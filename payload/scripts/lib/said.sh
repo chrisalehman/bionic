@@ -178,8 +178,8 @@ _said_in() {
       end' "$3" 2>/dev/null
 }
 
-# _said_scan <after|-> <answers|-> <used> <file> -> `<id> US <answer> US <n> US <typed>`; an ask's second may hold a
-# message before it. A message answers when it equals an answer, its capitals and a closing stop aside; the answer
+# _said_scan <after|-> <answers|-|*> <used> <file> -> `<id> US <answer> US <n> US <typed>`; an ask's second may hold a
+# message before it. With `*` every unused message, earliest first, its answer the message as the reader reads it. A message answers when it equals an answer, its capitals and a closing stop aside; the answer
 # read is the one stated, and for yes, or 1 where a slot is stated, the first: owed_open states those for a proposal. An answer's one `<n>`, beside words of its own,
 # stands for a number, digits or `,` grouping thousands: a bare number answers no ask, since a decision's options are
 # numbers.
@@ -204,6 +204,7 @@ _said_scan() {
         def num($w): (slot($w) | .[1]) // "";
         def literal($w): ($w | norm) as $v | first($l[] | select(norm == $v) | if yes then $a[0] else . end);
         if $ans == "-" then last(msgs) | [.[0], .[1], "", .[1]]
+        elif $ans == "*" then msgs | [.[0], (.[1] | norm), "", .[1]]
         else first(msgs | . as $m | (literal($m[1]) | [$m[0], ., num(.), $m[1]]) // (slot($m[1]) | [$m[0], .[0], .[1], $m[1]])) end
       | join("\u001f")' )
 }
@@ -218,13 +219,14 @@ _said_read() {
     tx="$(_said_transcript "$line" "$_SAID_ROOT")" && [ -r "$tx" ] && out="$(_said_scan "$3" "$4" "$5" "$tx")" || continue
     read=1
     [ -n "$out" ] || continue
+    [ "$4" != '*' ] || { SAID_LINES="${SAID_LINES:-}$(printf '%s\n' "$out" | sed "s/^/$line$(printf '\037')/")"$'\n'; continue; }
     SAID_SESSION="$line"; IFS=$'\037' read -r SAID_MESSAGE SAID_WORDS SAID_NUM SAID_TYPED <<< "$out"
     [ "$4" = - ] || return 0
   done <<SAID_SIDS
 $(_said_sessions "${1:-}")
 SAID_SIDS
   [ -n "$read" ] || return 2
-  [ -n "$SAID_MESSAGE" ]
+  [ -n "$SAID_MESSAGE${SAID_LINES:-}" ]
 }
 
 # said_answer <key> <plan> <root> -> 0 SAID_WORDS (the answer stated), SAID_MESSAGE, SAID_TYPED (the words typed),
@@ -241,7 +243,16 @@ said_answer() {
   used="${l%$'\034'*}"; at="${l##*$'\034'}"; ans="${at#*	}"; at="${at%%	*}"
   case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) return 3 ;; esac
   case "$ans" in ''|-) return 3 ;; esac
+  [ -z "${4:-}" ] || ans="$4"
   _said_read "$2" "$3" "$at" "$ans" "$used"
+}
+
+# said_messages <key> <plan> <root> -> said_answer's codes; on 0 SAID_LINES, `<session> US <id> US <answer> US <n> US
+# <typed>` a line for every unused message typed after the open round of <key>, earliest first: a reply that may
+# answer several asks at once is read by its verb's own grammar, never matched to one answer here.
+said_messages() {
+  SAID_LINES=""
+  said_answer "${1:-}" "${2:-}" "${3:-}" '*'
 }
 
 # said_approval_answers <name> -> the answers an approval's ask states: a size room's, the number in a slot.

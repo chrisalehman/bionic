@@ -2516,7 +2516,7 @@ RR_AGAINST_EOF
     done <<< "$RR_CARRY"
     if [ "$RR_N" -gt 0 ] || [ -n "$RR_CARRY_OPEN" ]; then
       # The card's own ask: one message answers it whole, or by number its decisions (`reply`).
-      OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers 'approved;all recommended;all default' reply:release \
+      OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$RR_WHOLE" reply:release \
         "release approval card" "poker: the release approval card at $RR_H8, answered by number, as \"1 <choice>, rest default\", or whole." \
         "$RR_DRAWN" >/dev/null 2>&1
       rr_record "$RR_TEXT"
@@ -2608,17 +2608,13 @@ RR_AGAINST_EOF
     esac
   }
 
-  # rp_message <normalised message> -> RP_HOW, RP_PICKS, RP_REST; 1 when it answers nothing on the page.
+  # rp_message <message as the reader reads it> -> RP_HOW, RP_PICKS, RP_REST; 1 when it answers nothing on the page.
   rp_message() {
-    local a
-    while IFS= read -r a; do
-      [ "$1" = "$a" ] || continue
-      case "${a##*: }" in
-        'all default') RP_HOW=all-default; RP_REST=default ;;
-        *) RP_HOW=all-recommended; RP_REST=recommended ;;
-      esac
-      RP_PICKS=" "; return 0
-    done <<< "$RP_WHOLE"
+    case ";$RR_WHOLE;" in
+      *";$1;"*) RP_PICKS=" "
+        if [ "$1" = 'all default' ]; then RP_HOW=all-default; RP_REST=default; else RP_HOW=all-recommended; RP_REST=recommended; fi
+        return 0 ;;
+    esac
     RP_HOW=by-number; rp_items "$1"
   }
 
@@ -2688,7 +2684,6 @@ RR_AGAINST_EOF
     RP_TABLE="$(/usr/bin/grep -E "^(release-approval|$RR_OLD_VERB)/v1\|dec=" "$RP_CARD" 2>/dev/null)"
     # What earlier replies to this page settled, one key a line.
     RP_SETTLED=$'\n'"$(sed -n -E 's/^(applied|withheld): ([^ ]+).*/\2/p' "$RP_CARD" 2>/dev/null | sed 's/$/ /')"$'\n'
-    RP_WHOLE="$(owed_answers_of reply:release "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
     said_messages reply:release "$PV_PLAN" "$PV_REPO"; rc=$?
     case "$rc" in
       2) die "REFUSED — the conversation's record could not be read, so no reply to $RP_CARD is known; the plan is unchanged. run again: session-poker.sh reply"; exit 2 ;;
@@ -2701,9 +2696,8 @@ RR_AGAINST_EOF
     RP_DONE=0; RP_HELD=0; RP_PAGE=""; RP_SAID=""; RP_LAST=""; RP_USED=0; RP_YES=""
     RP_LEFT="$(printf '%s\n' "$RP_TABLE" | /usr/bin/grep -c '|key=')"
     RP_LEFT=$(( RP_LEFT - $(printf '%s' "$RP_SETTLED" | /usr/bin/grep -c .) ))
-    while IFS=$'\037' read -r RP_SES RP_MSG RP_TEXT; do
+    while IFS=$'\037' read -r RP_SES RP_MSG RP_NORM _ RP_TEXT; do
       [ -n "$RP_MSG" ] && { [ "$RP_LEFT" -gt 0 ] || [ "$RP_USED" -eq 0 ]; } || continue
-      RP_NORM="$(printf '%s' "$RP_TEXT" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]"]*//' -e 's/[[:space:]".!]*$//' -e 's/[[:space:]][[:space:]]*/ /g')"
       [ "$RP_NORM" != yes ] || RP_YES=yes
       rp_message "$RP_NORM" || continue
       # A move to defer with no sentence would leave Known limits refusing after the approval, so it is refused first.
@@ -2733,7 +2727,7 @@ $SAID_LINES
 RP_MSGS
     if [ "$RP_USED" -eq 0 ]; then
       rm -f "$POKER_HOLD"
-      RP_X="$(owed_reply_line "$(printf '%s\n' "$RP_WHOLE" | paste -sd';' -)" 2>/dev/null)" || RP_X=""
+      RP_X="$(owed_reply_line "$(owed_answers_of reply:release "$PV_PLAN" "$PV_REPO" 2>/dev/null | paste -sd';' -)" 2>/dev/null)" || RP_X=""
       [ -z "$RP_YES" ] || RP_X="The person typed yes, and the release approval card takes approved, never yes: ask them to type approved to publish. $RP_X"
       die "REFUSED — no reply to $RP_CARD yet: no message the person typed after it was drawn answers it, so nothing is applied and the plan is unchanged. needs: the person — their reply. ${RP_X:+$RP_X }Then run again: session-poker.sh reply"
       exit 1
