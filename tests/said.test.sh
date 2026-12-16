@@ -91,8 +91,9 @@ SA_CALLED="$(cd "$BIONIC_SCRIPTS_DIR" && cat hooks/session-poker.sh hooks/poker/
   | /usr/bin/grep . | LC_ALL=C sort -u | paste -sd' ' -)"
 expect_eq "A5: every act a caller names is a row of the table" "" \
   "$(for a in $SA_CALLED; do printf '%s\n' "$SAID_ACTS" | cut -f1 | /usr/bin/grep -qx "$a" || printf '%s ' "$a"; done)"
-expect_contains "A5b: …read from real callers: the waiver among them" "waiver" "$SA_CALLED"
-expect_contains "A5c: …and the release card's reply" "release-reply" "$SA_CALLED"
+expect_contains "A5b: …read from real callers: a move by the orchestrator among them" "move" "$SA_CALLED"
+expect_eq "A5c: …and the waiver and the release card's reply none: each reads its ask's answer" "0" \
+  "$(printf '%s\n' $SA_CALLED | /usr/bin/grep -cxE 'waiver|release-reply')"
 
 section "NUMBER — a number stands in the words as a whole word, or it is not the person's"
 # fails-when: an id joined to digits holds a number; 3,000 is not 3000.
@@ -319,6 +320,32 @@ a page
 expect_eq "LA1: the second typed message, folded, with its id (0)" "0|order: hold T3|$LA_ID" "$(sw_latest)"
 SW_T='and the next' sw_add queued 2026-01-01T10:14:00.000Z '.attachment.prompt = env.SW_T'
 expect_eq "LA2: a queued message, once delivered, is the latest (0)" "0|and the next|$SW_ID" "$(sw_latest)"
+
+section "MESSAGES — every unused message typed after an ask, earliest first, for a verb that reads several answers in one"
+# fails-when: said_messages gives one message, the latest first, one typed before the round or used by a close, or
+# reads with no round open stating answers.
+sw_world said-msgs
+sw_msgs() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_messages "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|' "$?"
+  printf '%s' "$SAID_LINES" | awk -F'\037' -v s="$RSID" '$1 == s { printf "%s=%s=%s;", $2, $3, $5 }' ); }
+sw_typed 2026-01-01T10:05:00.000Z 'all default'
+sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'
+sw_typed 2026-01-01T10:12:00.000Z '1 withhold'; MS_A="$SW_ID"
+sw_typed 2026-01-01T10:13:00.000Z 'Approved.'; MS_B="$SW_ID"
+sw_typed 2026-01-01T10:14:00.000Z '2 waive'; MS_C="$SW_ID"
+expect_eq "MS1: the three typed after the ask, earliest first, each as the reader reads it beside its words (0)" \
+  "0|$MS_A=1 withhold=1 withhold;$MS_B=approved=Approved.;$MS_C=2 waive=2 waive;" "$(sw_msgs reply:release)"
+RUN_LOG="$(run_log "$SW_PLAN")" LOG_AT=2026-01-01T10:15:00Z log_append ask key=approve:release reply=reply "message=$MS_A" >/dev/null 2>&1
+expect_eq "MS2: a message a close names is used, and left (0)" "0|$MS_B=approved=Approved.;$MS_C=2 waive=2 waive;" "$(sw_msgs reply:release)"
+expect_eq "MS3: no round open stating answers (3)" "3|" "$(sw_msgs reply:none)"
+sw_typed 2026-01-01T10:16:00.000Z 'Release: all default'; MS_D="$SW_ID"; sw_typed 2026-01-01T10:17:00.000Z 'step2: approved'; MS_E="$SW_ID"
+expect_eq "MS4: a message opening on the ask's own name is read past it; one naming another ask is read whole (0)" \
+  "$MS_D=all default=Release: all default;$MS_E=step2: approved=step2: approved;" "$(sw_msgs reply:release | cut -d'|' -f2 | sed "s/^.*;\($MS_D=\)/\1/")"
+sw_world said-msgs-held
+sw_open "$SW_ASK" approve:copy:c0ffee000001 approved
+sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'
+sw_typed 2026-01-01T10:12:00.000Z 'approved'; MS_F="$SW_ID"; sw_typed 2026-01-01T10:13:00.000Z 'Release: approved'; MS_G="$SW_ID"
+expect_eq "MS5: another ask holding approved, the card's ask states release: approved; a plain approved reads as typed, never as the stated answer, and the stated answer typed reads as it (0)" \
+  "release: approved;all recommended;all default|0|$MS_F=approved=approved;$MS_G=release: approved=Release: approved;" "$(sw_ans reply:release)|$(sw_msgs reply:release)"
 
 section "READ — an ask with no stated answers, and a record that cannot be read, are told apart from none"
 # fails-when: an ask older code opened, or no ask, reads as none; no transcript reads as none.
