@@ -1,64 +1,5 @@
 #!/bin/bash
 # tests/reader.test.sh — payload/scripts/reader.sh: `reader <plan> <question>` folds a run's log and answers one question.
-#
-#   §FOLD     a repeated line counts once, a later value answers, a cancelled line is absent, a step written again answers;
-#             an act by hand taken again at another time counts again.
-#   §NAME     every answer over a planted log equals the answer over it with each line's fields moved.
-#   §FORM     a yes or no answer prints nothing; value lines are `key=value`; list lines start `run/v1|`; `log` prints
-#             the lines of the home's log verbatim.
-#   §UNKNOWN  an unlisted question exits 2 and prints the list.
-#   §REST     the twelve log-side questions each answer a planted log in their form, honour the fold, and
-#             answer the same with each line's fields moved.
-#   §STATUSES the one pass over every row the facts name answers each Tasks row as its own status ask does, the
-#             same with each line's fields moved, and the ledger's findings over it are the launched rows not
-#             dispatched under a name.
-#   §HEADER     the plan's header keys, its body never read as one, CR-only line ends too.
-#   §ROW        a Tasks row is its nine authored cells, named by the table's header.
-#   §CRITERION  a criterion is its Test design row, an escaped bar kept as a bar.
-#   §NEW-WORDS  a plan whose criteria table is headed Test design, with Test type and Test, answers every reader of
-#               the table, each criterion with its type, and the Step 2 card draws its spec.
-#   §OLD-WORDS  the same plan under Eval design, with Eval type and Eval, gives every one of those answers unchanged.
-#   §IN-PLACE   a plan holding no criteria table reads them from the spec its header names, and each criterion's task
-#               from the serves cells naming it; a plan holding its own table is read from it.
-#   §CELL       a criterion is discharged only by a standing proof, waiver or approval naming it; at 15 its
-#               verdict is the one an untimed proof the act wrote carries, else the evidence review at the head.
-#   §JOIN       a plan's log is found by its name; a header key pointing elsewhere is only words.
-#   §READY      ready reads a row's deps from its Tasks cell when the caller names none.
-#   §JOIN-15    a nine-cell row's waits are its deps and what its kind and step imply.
-#   §SECTION    a task's own section is the heading whose first word is its id, read to the next heading.
-#   §PLACES     a plan at each place the run walk admits reads its record; any other place is refused.
-#   §TABLE      a fenced table is prose, the heading reads in either case and may go on, the header line is the
-#               one naming the key column, and a lone CR ends a line.
-#   §WAITS      each row a read names carries the reads naming it; a row reading its own id waits on itself, and
-#               one reading live:head still writes the settled head.
-#   §HALF       a run is its log: a plan at 14 with its old homes and no log has no event, and the fold's key names
-#               the log and no other file of the record.
-#   §ASK-LOG    lib/owed.sh writes each act on an ask to the run's log on its own clock, and reads the log as one list.
-#   §ASK-DOORS  a passing reading closes its question's waiver; the Stop over an approved plan closes the step asks.
-#               A registered proof is one proof event in the run's log, the plan byte for byte as it was; a
-#               registered walk discharges each criterion it confirms by one proof naming it.
-#   §HANDS      an amend, a hold, an extension, an adoption, a by-hand landing and a person's stop of a run each leave
-#               one hand event with its reason, through the one writer that refuses an act with none; the tick's
-#               withdrawal of a request for the load leaves none.
-#   §SESSION    an order, a handoff and a session are the log's, each the last of its kind; a session counts once,
-#               by its first act.
-#   §HELD       the run's held place, its order and its sessions answer as the whole fold over every plan this suite built;
-#               the place is the run's log, a leftover beside it read by no ask, a stop event folded in, and a copy made again read whole.
-#   §FOLD-SHELL in a hold the step and an approval answer from the fold read into this shell, with no program on PATH, as
-#               the questions do; a fold loaded for a path and key is served from the shell, another key reads the file again.
-#   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside the facts the hold takes from
-#               the log or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
-#   §FILTER     each narrow asker's filter answers as the whole kept fold of its records, its first event load-bearing;
-#               a filter reads the hold's copy in a held command and keeps nothing; a log joined to no plan is unread;
-#               the overlay of a pending line is the fold of the facts and the line.
-#   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
-#               head, question, criterion, scope and point.
-#   §FLAG       a flag review's rows read their own verdicts, and the gate rules those it confirms.
-#   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
-#               fact of its own, and a run with no request answers nothing.
-#   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
-#   §GOALS      a goal's target written as a number word reads as its number; a goal record's result is its first
-#               flush-left verdict line, a prose result: line before it read as none; met reads reached, not met missed.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -679,6 +620,7 @@ expect_eq "a fenced table is prose, the heading reads in either case and may go 
   "$(for W in tfence tsuffix tlower tnote tcr; do printf '%s=%s ' $W "$(ask row T1 | sed -n 's/^task=//p')"; done)"
 
 section "WAITS"
+# A row reading its own id waits on itself, and one reading live:head still writes the settled head.
 cat > "$D/plans/epic-x/wr.plan.md" <<'EOF2'
 ## Tasks
 
