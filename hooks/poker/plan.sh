@@ -21,10 +21,10 @@ poker_fold_unread() {  # <verb and arguments to run again> -> the refusal, exit 
 }
 # run_calls <plan> <project root> <until> [<plan rows>] -> the hand-holds line over the window from the plan's approval
 # to <until>, then the calls the card draws: a `call` fact per call, amendment and raise of the person's, with its
-# minutes (its event's, else its row's size, else "-"), an amendment quoting the words its ask's close holds, else
-# the answer recorded; then an `overrun`, `instruction` or `repeat` line per overrun,
-# standing instruction and repeat of the person's, which are recorded, not drawn. A fact written after <until> is not
-# read. The plan rows are owed_plan_rows's, read when not given; 2 when the run's facts cannot be read.
+# minutes (its event's, else its row's size, else "-"), an amendment's words those its ask's close holds; then an
+# `overrun`, `instruction` or `repeat` line per overrun, standing instruction and repeat of the person's, which are
+# recorded, not drawn. A fact written after <until> is not read. The plan rows are owed_plan_rows's, read when not
+# given; 2 when the run's facts cannot be read.
 run_calls() {
   local plan="$1" root="$2" until="$3" rows since hh calls="" callp="" ruled a
   bionic_need proof.sh _proof_ask && bionic_need worktree.sh _wt_proofs_path && bionic_need owed.sh owed_plan_rows \
@@ -83,7 +83,7 @@ run_calls() {
       for (i = 1; i <= nj; i++) call("born", jo[i] ", born of a finding the fix policy leaves out", "-", J[jo[i]], "-", row_mins(jo[i]))
       printf "%s", o }'
 }
-_run_ruled() {  # <plan> -> the facts the calls are drawn from, then the amendments' ask closes, then the amendments they quote
+_run_ruled() {  # <plan> -> the facts the calls are drawn from, the amendments' ask closes, then the amendments
   local log
   _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
   _reader_of "$1" raise,repeat,born,ruling
@@ -95,10 +95,9 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, then the amendme
 # run_counts <plan> <project root> [<instant> [<plan rows> <calls>]] -> the run's counts over the facts written by
 # <instant>, else now, one line: `run: tasks=<n> landed=<n> planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n>
 # waived=<n> · calls=<n>` and each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand,
-# planned those its approved text held; a full run is a log a point or regression proof cites, counted once; a waived
-# criterion is never met; the calls are
-# run_calls's at <instant>. A caller holding owed_plan_rows's rows and run_calls's output passes them, so neither is
-# read twice. 2 unread.
+# planned those its approved text held; a full run is a log a point or regression proof cites; a waived criterion is
+# never met; the calls are run_calls's at <instant>. A caller holding owed_plan_rows's rows and run_calls's output passes
+# them, so neither is read twice. 2 unread.
 run_counts() {
   local plan="$1" root="$2" on="${3:-}" facts cells rows calls rc
   bionic_need proof.sh _proof_ask && bionic_need units.sh units_rows && bionic_need owed.sh owed_plan_rows || return 2
@@ -1129,13 +1128,10 @@ EOF
       TA_RATING="${TA_BORN#review }"
       fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }" || [ -n "${TA_JUDGED:-}" ] || TA_BORN_MARK="$TA_BORN_MARK promoted"
     elif [ -n "$TA_BORN" ] && [ "$TA_BORN" != own ]; then
-      # A typed rating names no question for the loop's guards, so while one stops a question the fix names its finding.
+      # A typed rating names no question, so while one owes a diagnosis the fix names its finding.
       for TA_Q in evidence adversarial structure; do
-        units_loop_stop "$TA_PLAN" "$TA_Q"
-        case $? in 0) TA_LS="is past its cap" ;; 1) [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ] || continue; TA_LS="owes a diagnosis" ;;
-          *) poker_fold_unread "task-add $TA_ID --born '$TA_BORN'" ;; esac
-        die "task-add refused — born: $TA_BORN names no finding, while $TA_Q $TA_LS: name the finding it fixes, task-add $TA_ID --born <record>#<n>. Nothing is born."
-        exit 1
+        units_loop_stop "$TA_PLAN" "$TA_Q" || [ $? = 1 ] || poker_fold_unread "task-add $TA_ID --born '$TA_BORN'"
+        [ -z "$UNITS_DIAG_Q" ] || [ -n "$UNITS_DIAG" ] || { die "task-add refused — born: $TA_BORN names no finding, while $TA_Q ${UNITS_LOOP_FULL:+is past its cap and }owes a diagnosis: name the finding it fixes, task-add $TA_ID --born <record>#<n>. Nothing is born."; exit 1; }
       done
     fi
     TA_CELL_TASK="$TA_TASK"; TA_BY=""; [ -z "${TA_JUDGED:-}" ] || TA_BY=orchestrator
