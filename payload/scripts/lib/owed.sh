@@ -321,6 +321,7 @@ owed_approved_ready() {
 
 OWED_NEVER_COVERED="the release|approve:release
 a step card|approve:step* approve:plan
+a change to the plan|approve:amend
 a merge|hold:merge approve:merge
 a push|gate:* approve:push
 a tag|gate:* approve:tag
