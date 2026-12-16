@@ -20,6 +20,21 @@ deferral_escape() {  # <folded sentence> -> as the plan holds it: \ for a backsl
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
+# proof_brief_calls <plan> <reader> -> the id of each call line (`call <id>: ...`) the reader's kept brief listed between its
+# `Working head:` and `Plan:` lines, one per line in the brief's order; nothing, rc 0, for a brief that lists none; rc 1 for a
+# reader whose brief does not stand as rendered (absent, unmarked, or edited since), so the caller holds it to every call recorded.
+proof_brief_calls() {
+  local docs
+  bionic_need brief.sh brief_file_read || return 1
+  docs="$(docs_root "$PV_REPO")"
+  brief_file_read "$docs" "$docs/record/$(proof_plan_slug "$1")/briefs/$2.md"
+  [ "$BRIEF_FILE_STATE" = ok ] || return 1
+  printf '%s\n' "$BRIEF_FILE_TEXT" | awk '
+    /^Working head: / { on = 1; next }
+    /^Plan: / { on = 0 }
+    on && /^call [^ :]+: / { s = $2; sub(/:$/, "", s); print s }'
+}
+
 # A run the gate did not admit exits 0 having run nothing (tests/run.sh, booked.sh, regression-run) and appends one
 # line to the file BIONIC_NOT_ADMITTED names. A verb that branches on whether it ran reads its own note, never the exit.
 poker_note_make() {  # -> a fresh empty note's path; rc 1 when none can be made
@@ -75,12 +90,35 @@ poker_verb_held() {
   [ -z "$out" ] || printf '%s\n' "$out"
   exit 0
 }
-poker_lines_open() {  # A reply (POKER_REPLY) opens the plan once.
-  [ -n "${POKER_REPLY:-}" ] && [ -n "${PV_PLAN:-}" ] || plan_verb_open "$1"
+poker_lines_open() {  # A reply opens the plan once.
+  [ -n "${RP_MSG:-}" ] && [ -n "${PV_PLAN:-}" ] || plan_verb_open "$1"
 }
-poker_said() {
-  [ -z "${POKER_REPLY:-}" ] || return 0
-  said_check "$@"
+# poker_answer <key> <verb> -> PA_WORDS, PA_MSG, PA_SES: the message the reply read, else the person's answer to <key>
+# (lib/said.sh said_answer); 1 none yet and 2 unread, both refused; 3 no ask of <key> that states its answers.
+poker_answer() {
+  local rc
+  PA_WORDS="${RP_TEXT:-}"; PA_MSG="${RP_MSG:-}"; PA_SES="${RP_SES:-}"
+  [ -z "$PA_MSG" ] || return 0
+  bionic_need said.sh said_answer || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written. Fix: reinstall the plugin, then run again."; return 2; }
+  said_answer "$1" "$PV_PLAN" "$PV_REPO"; rc=$?
+  case "$rc" in
+    0) PA_WORDS="$SAID_WORDS"; PA_MSG="$SAID_REPLY"; PA_SES="$SAID_SESSION" ;;
+    1) die "REFUSED — no answer to $1 yet: no message the person typed after its ask is one of its answers. Nothing was written. needs: the person — their answer; then run again: session-poker.sh $2" ;;
+    2) die "REFUSED — the conversation's record could not be read, so no answer to $1 is known; nothing was written. run again: session-poker.sh $2" ;;
+  esac
+  return "$rc"
+}
+# poker_asked <verb> <key> [<answers> <title> <question>]: an act on the person's answer, with no ask of it open,
+# opens the ask, or its caller did, and ends there (exit 0) saying what to ask; the act runs again on their reply.
+# An ask left open stating no answers is drawn again (sum `asked`), since no reply could ever answer it.
+poker_asked() {
+  [ $# -lt 5 ] || proof_owed open --answers "$3" "$2" "$4" "$5" asked
+  if [ -z "${OWED_PROMPT:-}" ]; then
+    die "REFUSED — no ask of $2 is open, and none could be opened in the run's log of $PV_PLAN; nothing is recorded. Fix: make the record directory beside the plan writable, then run the same command again."
+    exit 2
+  fi
+  say "$1 — asked: nothing is recorded, and the ask $2 is open. Ask the person: $OWED_PROMPT On their reply, typed after this, run the same command again."
+  exit 0
 }
 # review_readings <plan> -> `<record><TAB><question><TAB><head>` per record a standing review proof names, in the
 # order first registered, from the reader's `reviews` answer; waivers are left out. Exit 2, printing nothing, when the
@@ -114,15 +152,23 @@ waive_owed_findings() {  # [<readings, review_readings' answer read before the w
 }
 
 # proof_owed <open|close|answer> <key> <title, closer or answer> [<reply or event>] -> always 0, prints nothing: the
-# item moved on the register of PV_PLAN's run, whichever session runs the verb.
+# item moved on the register of PV_PLAN's run, whichever session runs the verb. `open` takes owed_open's operands.
 proof_owed() {
   declare -F owed_open >/dev/null 2>&1 || return 0
   case "$1" in
-    open)   OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$2" "$3" "${4:-}" >/dev/null 2>&1 ;;
+    open)   shift; OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$@" >/dev/null 2>&1 ;;
     close)  OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$2" "$3" >/dev/null 2>&1 ;;
     answer) declare -F owed_answer >/dev/null 2>&1 && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_answer "$2" "$3" "${4:-}" >/dev/null 2>&1 ;;
   esac
   return 0
+}
+# finding_ask_open <record>#<n> <S> <reach> <title> <question> [<drawn sum>]: the ask of a finding to fix, its answers
+# fix and defer.
+finding_ask_open() {
+  local dec="the person's: fix it, defer it, or waive $5" ans="fix;defer"
+  [ "$2" != S1 ] || { dec="the person's: fix it or waive $5 (an S1 is never deferred)"; ans=fix; }
+  OWED_ROOT="$PV_REPO" owed_open --answers "$ans" "$(finding_owed_key "$1")" "Finding $2 needs a ruling" \
+    "$(clean "$1") $2 $3: $(clean "$4") — $dec" ${6:+"$6"} >/dev/null 2>&1 || :
 }
 # carry_owed_key <record>#<n> -> the register's key of a carry no person ruled: `finding_owed_key`'s identity under
 # `carry:`, so the finding's own ruling item and its carry are two needs, never one key.
@@ -321,8 +367,9 @@ whole_run_at_head() {
   declare -F gate_whole_open >/dev/null 2>&1 && gate_whole_open "$4"
 }
 
-  # approve: one `approval key=<name> by=<git user> [head=] said=<reply> [sum=] [why=]` event, never the plan.
-  #   plan, step0-2  key step3 for plan; once, or on plan-amend's ask; no placeholder; asks close.
+  # approve: one `approval key=<name> by=<git user> [head=] said=<reply> message=<id> [sum=] [why=]` event, never the plan.
+  #   plan, step0-2  key step3 for plan; once on the step cards' asks, which close, or again on plan-amend's own ask
+  #                  (approve:amend), which alone closes.
   #   any other      a row's `approval:<name>` or the release (with its settlement), again only past the head the
   #                  standing one names. A decision's approval rules it in the same act, both or neither.
   #   raise <a> <n>  one raise event: <n>, standing in the words, above the stated allowance <a>.
@@ -334,11 +381,6 @@ whole_run_at_head() {
         exit 1 ;;
     esac
   }
-  approval_number() {  # -> AP_N, AP_NUM's number where it stands in AP_REPLY; else refused
-    AP_N="$(bionic_need said.sh said_number && said_number "$AP_REPLY" "$AP_NUM")" && return 0
-    die "REFUSED — ${AP_RAISE:-size-room}: '$(clean "$AP_NUM")' does not stand in the person's message \"$(clean "$AP_REPLY")\" as a whole word, so it is not the number they gave; nothing was appended. Fix: state the number their message gives: session-poker.sh approve ${AP_RAISE:+raise }${AP_RAISE:-size-room} <n> '<their whole message>'"
-    return 1
-  }
   approval_who() {  # -> AP_WHO, the project's git user, or exits refused
     AP_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
     if [ -z "$AP_WHO" ] || ! plan_verb_value_ok "$AP_WHO"; then
@@ -346,14 +388,46 @@ whole_run_at_head() {
       exit 1
     fi
   }
-  approval_not_placeholder() {  # <verb> <words> -> exits refused on a placeholder
-    # The gate's own placeholder test, asked of its library in a subshell as close-out asks it.
-    ( bionic_need walls.sh is_placeholder_value || exit 9
-      is_placeholder_value "$2" )
-    case $? in
-      0) die "REFUSED — '$2' is a placeholder, not the user's reply; nothing was appended. Fix: give their words verbatim: session-poker.sh $1 '<the user's reply>'"; exit 1 ;;
-      9) die "REFUSED — whether the reply is a placeholder is read by lib/walls.sh, which cannot be loaded from $BIONIC_LIB; nothing was appended. run again: session-poker.sh $1 '<the user's reply>'"; exit 2 ;;
+  # The release's answer leaves the machine: a bare whole word settles it only if no other ask that states that word
+  # was open when the person typed it, however long before it is read: the word's meaning was fixed then.
+  release_taken() {  # <typed> <word> <at> -> RT_SAID, the refusal's words; 1 when the word settles the release
+    case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in release:*|[0-9]*) return 1 ;; esac
+    RT_SAID="$(owed_lines "$PV_PLAN" "$PV_REPO" 2>/dev/null | RT_W="$2" RT_T="$3" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK"'
+      line_kv("key") !~ /^(reply|approve):release$/ { ask_held(ENVIRON["RT_T"]) }
+      END { w = ENVIRON["RT_W"]; for (a in HELD) if ((a == w || substr(a, length(a) - length(w) - 1) == ": " w) && (!m || HELD[a] < m)) m = HELD[a]
+        if (m) { $0 = HL[m]; p = line_kv("prompt"); printf "\"%s\" was typed while %s stated it too%s So the person types \"release: %s\" for the release.", w, line_kv("key"), (p == "" ? "." : ": " p), w } }')"
+    [ -n "$RT_SAID" ]
+  }
+  release_next() {  # -> SAID_*, the earliest unused answer to approve:release no other ask took as it was typed; 1 none
+    local a t
+    a=$'\n'"$(owed_answers_of approve:release "$PV_PLAN" "$PV_REPO" 2>/dev/null)"$'\n'
+    said_messages approve:release "$PV_PLAN" "$PV_REPO" || return 1
+    while IFS=$'\037' read -r SAID_SESSION SAID_MESSAGE SAID_WORDS SAID_NUM SAID_AT t; do
+      case "$a" in *$'\n'"$SAID_WORDS"$'\n'*) release_taken "$t" "$SAID_WORDS" "$SAID_AT" || { SAID_REPLY="$SAID_MESSAGE $t"; return 0; } ;; esac
+    done <<< "$SAID_LINES"
+    return 1
+  }
+  # approval_read -> AP_REPLY, AP_MSG, and AP_N for a slot's number: the person's first unused answer to AP_RK
+  # (lib/said.sh), the answer its round states, else refused. A card's numbered answer gives only as approve or confirm:
+  # one the release card offers to withhold gives nothing here, and the reply verb records it.
+  approval_read() {
+    local rc
+    bionic_need said.sh said_answer || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was appended. Fix: reinstall the plugin, then run again."; return 2; }
+    said_answer "$AP_RK" "$PV_PLAN" "$PV_REPO"; rc=$?
+    [ "$rc$AP_NAME" != 0release ] || ! release_taken "${SAID_REPLY#* }" "$SAID_WORDS" "$SAID_AT" || release_next || rc=5
+    [ "$rc" != 0 ] || [ -n "$AP_D" ] || [ -n "$SAID_NUM" ] || case "${SAID_WORDS##*: }" in [!0-9]*|[0-9]*' approve'|[0-9]*' confirm') ;; *) rc=4 ;; esac
+    case "$rc" in
+      0) AP_REPLY="$SAID_WORDS"; AP_MSG="$SAID_REPLY"; AP_N="$SAID_NUM"; AP_NUM="$AP_N"; return 0 ;;
+      1) die "REFUSED — no answer to $AP_RK yet: no message the person typed after its ask is one of its answers. Nothing was appended. needs: the person — their answer; then run again: session-poker.sh approve $AP_NAME" ;;
+      2) die "REFUSED — the conversation's record could not be read, so no answer to $AP_RK is known; nothing was appended. run again: session-poker.sh approve $AP_NAME"; return 2 ;;
+      3) case "$AP_NAME" in plan) rc="card.sh step3 or plan-amend" ;; step?) rc="card.sh $AP_NAME" ;; standing.*) rc="standing give or lift" ;;
+           copy:*) poker_asked approve "$AP_RK" "$(said_approval_answers "$AP_NAME")" "approval: $AP_NAME" "Keep $AP_NAME, a copy the copies check found?" ;;
+           D*) rc="decisions put $AP_NAME" ;; *) rc="a row that waits on it, or release-approval," ;; esac
+         die "REFUSED — no ask of $AP_RK that states its answers is open, so no reply gives it; nothing was appended. Fix: $rc opens it, and the person answers it." ;;
+      5) die "REFUSED — $RT_SAID Nothing was appended. needs: the person — their answer; then run again: session-poker.sh approve release" ;;
+      *) die "REFUSED — the person's answer to $AP_RK does not give $AP_NAME; it stays open for session-poker.sh reply. Nothing was appended." ;;
     esac
+    return 1
   }
 
   poker_verb_plan_amend() {
@@ -362,21 +436,23 @@ whole_run_at_head() {
     amend_read
     sum="$(cksum < "$PV_PLAN")"
     diff -u --label approved --label amended "${AM_KEPT:-/dev/null}" "$PV_PLAN"
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close approve:step3 "plan-amend" >/dev/null 2>&1
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open approve:step3 "approval: an amendment of the plan" \
-      'Do you approve this change to the plan? Reply "approved" to approve it.' "$sum" >/dev/null 2>&1
-    if [ "$(owed_drawn approve:step3 "$PV_PLAN" "$PV_REPO" 2>/dev/null)" != "$sum" ]; then
+    # Its own key, not the plan card's: the turn's end closes the step asks of an approved plan, and this one stays
+    # open until approve plan records the person's answer to it.
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close approve:amend "plan-amend" >/dev/null 2>&1
+    bionic_need said.sh said_approval_answers && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$(said_approval_answers amend)" --proposes approve:amend "approval: an amendment of the plan" \
+      'Do you approve this change to the plan?' "$sum" >/dev/null 2>&1
+    if [ "$(owed_drawn approve:amend "$PV_PLAN" "$PV_REPO" 2>/dev/null)" != "$sum" ]; then
       die "REFUSED — the change could not be asked in the run's log of $PV_PLAN; nothing was asked or adopted. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend"
       exit 2
     fi
-    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted. On the person's reply, typed after this: session-poker.sh approve plan '<their words>'."
+    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted: $OWED_PROMPT On the person's reply, typed after this: session-poker.sh approve plan."
     exit 0
   }
   # amend_read -> AM_KEPT, AM_FIELDS (what the plan adopts), or exits refused.
   amend_read() {
     local moved rows s l
     if ! proof_approved "$PV_PLAN" step3; then
-      die "REFUSED — the run of $PV_PLAN holds no approval of its plan, so there is none to amend; nothing was asked. Fix: the plan is approved first: session-poker.sh approve plan '<their words>'"
+      die "REFUSED — the run of $PV_PLAN holds no approval of its plan, so there is none to amend; nothing was asked. Fix: the plan is approved first: session-poker.sh approve plan"
       exit 1
     fi
     bionic_need owed.sh owed_plan_rows && bionic_need plan-read.sh allowance_amended || {
@@ -389,7 +465,7 @@ whole_run_at_head() {
     AM_FIELDS=(); l="$(allowance_amended "$PV_PLAN" "${AM_KEPT:-/dev/null}")"
     moved="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "moved" && index($2, "starts-raise ") == 1 { c = substr($2, 14)
       printf "REFUSED — the change moves %s from %s to %s, a ceiling the approved plan states, and no verb moves a stated ceiling within the run: %s'"'"'s starts come back under %s, or the next run'"'"'s plan states the new ceiling at its approval. Nothing was asked. Fix: put starts-raise: %s %s back as approved.\n", $2, $3, $4, c, $3, c, $3; next }
-      $1 == "moved" { printf "REFUSED — the change moves %s from %s to %s, an allowance the approved plan states, and an allowance moves only by the raise verb, which records the person'"'"'s words as its reason: session-poker.sh approve raise %s <n> '"'"'<their whole message>'"'"'. Nothing was asked. Fix: put %s back as approved.\n", $2, $3, $4, $2, $2 }')"
+      $1 == "moved" { printf "REFUSED — the change moves %s from %s to %s, an allowance the approved plan states, and an allowance moves only by the raise verb, which records the number in the person'"'"'s reply to its ask: session-poker.sh approve raise %s. Nothing was asked. Fix: put %s back as approved.\n", $2, $3, $4, $2, $2 }')"
     if [ -n "$moved" ]; then printf '%s\n' "$moved" | while IFS= read -r s; do die "$s"; done; exit 1; fi
     l="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "added" { printf "%s%s", (n++ ? "," : ""), $2 }')"
     rows="$(owed_plan_rows "$PV_PLAN")" || rows=""
@@ -415,15 +491,14 @@ whole_run_at_head() {
     esac
     AP_CELLS="$(_proof_ask "$PV_PLAN" reader_cells "$PV_PLAN" 2>/dev/null)"; AP_RC=$?
     if [ "$AP_RC" -gt 1 ]; then
-      die "REFUSED — the run's facts could not be read, so whether $AP_NAME is a criterion is not known; nothing was appended. run again: session-poker.sh approve $AP_NAME '<reply>'"
+      die "REFUSED — the run's facts could not be read, so whether $AP_NAME is a criterion is not known; nothing was appended. run again: session-poker.sh approve $AP_NAME"
       exit 2
     fi
     AP_TIER="$(printf '%s\n' "$AP_CELLS" | awk -F'\037' -v c="$AP_NAME" '$1 == c { print ($4 == "" ? "-" : $4); exit }')"
-    case "$AP_NAME" in plan|step0|step1|step2) approval_not_placeholder "approve $AP_NAME" "$AP_REPLY" ;; size-room) approval_number || exit 1 ;; esac
     if [ "$AP_NAME" = plan ]; then
       AP_KEY=step3
       if proof_approved "$PV_PLAN" step3; then
-        AP_AMEND="$(owed_drawn approve:step3 "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
+        AP_AMEND="$(owed_drawn approve:amend "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
         if [ -z "$AP_AMEND" ]; then
           die "REFUSED — the run of $PV_PLAN already holds the plan's approval. An approval is recorded once; nothing was appended. Fix: a change to the approved plan is edited, shown by session-poker.sh plan-amend, and approved here on the person's words typed after it."
           exit 1
@@ -464,24 +539,17 @@ whole_run_at_head() {
         fi
       fi
     fi
-    # Held to `user_said` once, after its ask (a decision's: the put), and last, so a reply bad in shape or name is
-    # refused for that.
-    AP_AFTER=""; AP_D=""; AP_ASK="approve:$AP_KEY"; [ -z "$AP_TIER" ] || AP_ASK="row:$AP_NAME"
+    # Read last, so a name or state refused is refused for that; the ask is closed only once the act is written.
+    AP_D=""; AP_ASK="approve:$AP_KEY"; [ -z "$AP_TIER" ] || AP_ASK="row:$AP_NAME"; AP_MSG=""
     case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
-    if [ -n "$AP_D" ]; then
-      AP_AFTER="$(decisions_asked "$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")/design-ledger.md" "$AP_NAME")"
-    elif declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
-      AP_OK="$(owed_key "$AP_ASK" 2>/dev/null)" || AP_OK=""
-      [ -z "$AP_OK" ] || AP_AFTER="$(owed_rounds "${AP_OK//./\\.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null \
-        | awk -F'\t' '$3 == "open" { a = $4 } END { print a }')"
-    fi
-    case "$AP_NAME" in plan|step[012]|release) AP_ACT="$AP_NAME" ;; standing.*) AP_ACT=standing ;; *) AP_ACT=approval ;; esac
-    [ -z "$AP_D" ] || AP_ACT=decision; [ -z "$AP_TIER" ] || AP_ACT=confirmation
-    poker_said "$AP_ACT" "$AP_REPLY" "$PV_PLAN" "$AP_AFTER" || exit $?
+    AP_RK="$AP_ASK"; [ -z "$AP_D" ] || AP_RK="decide:$AP_NAME"; [ -z "$AP_AMEND" ] || AP_RK=approve:amend
+    if [ -n "$RP_MSG" ]; then AP_REPLY="$RP_TEXT"; AP_MSG="$RP_MSG"
+    else approval_read || exit $?; fi
     AP_REPLY="$(said_recorded "$AP_REPLY")"; AP_WHY="$(said_recorded "$AP_WHY")"
-    # A step card's ask holds the plan's sum as drawn: the words approve those bytes, so a plan changed since is refused.
+    # A step card's ask, and an amendment's, holds the plan's sum as drawn: the words approve those bytes, so a plan
+    # changed since is refused.
     AP_SUM=""; AP_NOW=""
-    case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "approve:$AP_KEY" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")" ;; esac
+    case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")" ;; esac
     if [ -n "$AP_SUM" ] && [ "$AP_NOW" != "$AP_SUM" ]; then
       if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend) and ask again."
       else die "REFUSED — the plan changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."; fi
@@ -494,19 +562,19 @@ whole_run_at_head() {
     # One act: the ruling and the plan's text first; either refused writes no approval.
     AP_RC=-; AP_RULED=""
     if [ -n "$AP_D" ]; then
-      AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" said 2>&1)"; AP_RC=$?
+      AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" said "$AP_MSG" 2>&1)"; AP_RC=$?
       case "$AP_RC" in 0|3) ;; *)
-        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED#poker: } Fix: the person replies after the put, then run again: session-poker.sh approve $AP_NAME '<their words>'"
+        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED#poker: } Fix: the person replies after the put, then run again: session-poker.sh approve $AP_NAME"
         exit 1 ;;
       esac
     fi
     case "$AP_NAME" in plan|step[012]) approval_keep "$PV_PLAN" "$AP_NOW" approving || {
-      die "REFUSED — the text of $PV_PLAN could not be kept as approved, so its approval $AP_NAME is not written; nothing was appended. Fix: make the seal home of the repository's git directory writable, then run again: session-poker.sh approve $AP_NAME '<their words>'"
+      die "REFUSED — the text of $PV_PLAN could not be kept as approved, so its approval $AP_NAME is not written; nothing was appended. Fix: make the seal home of the repository's git directory writable, then run again: session-poker.sh approve $AP_NAME"
       exit 2; } ;; esac
     # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
     [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
     if { [ -n "$AP_AMEND" ] && ! proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$AP_REPLY" via=amend; } \
-       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_ST:+"$AP_ST"} "said=$AP_REPLY" ${AP_NUM:+"n=$AP_N"} ${AP_NOW:+"sum=$AP_NOW"} \
+       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_ST:+"$AP_ST"} "said=$AP_REPLY" ${AP_MSG:+"message=${AP_MSG%% *}"} ${AP_NUM:+"n=$AP_N"} ${AP_NOW:+"sum=$AP_NOW"} \
          ${AP_AMEND:+via=amend} ${AP_FIRST:+"first=$AP_FIRST"} ${AM_FIELDS[@]+"${AM_FIELDS[@]}"} ${AP_WHY:+"why=$AP_WHY"} \
        || { [ -n "$AP_SET" ] && ! proof_approval_event "$PV_PLAN" settlement "by=$AP_WHO" "head=$AP_HEAD" ${AP_RESTS:+"rests=$AP_RESTS"} "said=$AP_REPLY"; }; then
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)${AP_D:+; its ruling stands in the design ledger, so approve again to write the approval beside it}."
@@ -516,9 +584,12 @@ whole_run_at_head() {
     case "$AP_NAME" in
       plan)
         poker_owed_close "$PV_REPO" "approve:plan" "approve"
+        # The first approval answers the step cards; an amendment's approval answers its own ask and nothing else.
         if declare -F owed_close >/dev/null 2>&1; then
-          for AP_K in approve:step0 approve:step1 approve:step2 approve:step3; do
-            OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$AP_K" "approve plan" "${AP_AT:-}" >/dev/null 2>&1
+          AP_KS="approve:step0 approve:step1 approve:step2 approve:step3"; [ -z "$AP_AMEND" ] || AP_KS=approve:amend
+          for AP_K in $AP_KS; do
+            AP_M=""; [ "$AP_K" != "$AP_RK" ] || AP_M="$AP_MSG"
+            OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$AP_K" "approve plan" "${AP_AT:-}" "$AP_M" >/dev/null 2>&1
           done
         fi
         [ -z "$AP_AMEND" ] || { say "approve — plan: the change plan-amend showed is adopted by $AP_WHO: the approval before it is cancelled, and one made by the amendment, naming the sum of the amended text, appended to the run's log of $PV_PLAN, so every reader of the approved plan reads that text."; exit 0; }
@@ -526,12 +597,14 @@ whole_run_at_head() {
         exit 0 ;;
       step[012])
         if declare -F owed_close >/dev/null 2>&1; then
-          OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "approve:$AP_NAME" "approve $AP_NAME" "${AP_AT:-}" >/dev/null 2>&1
+          OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "approve:$AP_NAME" "approve $AP_NAME" "${AP_AT:-}" "$AP_MSG" >/dev/null 2>&1
         fi
         say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged. The commit gate reads it at Step $(( ${AP_NAME#step} + 1 ))."
         exit 0 ;;
     esac
-    poker_owed_close "$PV_REPO" "$AP_ASK" "approve"
+    # A decision's own ask the ruling closed, naming the message.
+    [ "$AP_RK" = "$AP_ASK" ] || { [ -n "$AP_D" ] || poker_owed_close "$PV_REPO" "$AP_RK" "approve" "$AP_MSG"; AP_MSG=""; }
+    poker_owed_close "$PV_REPO" "$AP_ASK" "approve" "$AP_MSG"
     say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged."
     case "$AP_RC" in
       -) : ;;
@@ -541,33 +614,47 @@ whole_run_at_head() {
     exit 0
   }
 
+  # A raise's ask: an overrun's is its budget's one ask, `budget:<b>`, which a landing past the budget opens too; any
+  # other allowance's is `raise:<a>`. It states the slot `raise <b|a> to <n>`, and the number is the one in the reply.
+  # Asking is the verb's act too, so it exits 0 having asked: a refusal would drop the held lines that ask.
+  raise_reask() {  # <root> <plan> <key> <slot> <title> <question>: the ask's next round
+    OWED_ROOT="$1" OWED_PLAN="$2" owed_open --answers "$4" "$3" "$5" "$6" >/dev/null 2>&1
+  }
   raise_lines() {
-    local was to
+    local was to key slot rc t q
     bionic_need plan-read.sh allowance_value && was="$(allowance_value "$PV_PLAN" "$AP_RAISE")" || was="$?"
     case "${was#* }" in raised|approved) ;; 2)
       die "REFUSED — $(budget_unkept "$PV_PLAN" "no allowance is read" "nothing was appended") Fix: $BUDGET_WAY_BACK"
       exit 1 ;; *)
-      die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise, so \"$AP_REPLY\" moves nothing. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
+      die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
       exit 1 ;; esac
-    approval_number || exit 1
-    to="$AP_N"
-    if [ "$to" -le "${was%% *}" ]; then
-      die "REFUSED — raise $AP_RAISE: $to is not above its value, ${was%% *}. Nothing was appended. Fix: the person names a higher number, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>'"
-      exit 1
-    fi
-    poker_said raise "$AP_REPLY" "$PV_PLAN" || exit $?
-    poker_by raise "$AP_REPLY" "$PV_PLAN" >/dev/null; case $? in 0) ;; 3)
-      die "REFUSED — a raise names who made it, and no git user.name is set for $PV_REPO; nothing was appended. Fix: set it, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>'"; exit 1 ;; *) exit 1 ;; esac
-    allowance_raise "$PV_PLAN" "$AP_RAISE" "${was%% *}" "$to" "$SAID_BY" "$(said_recorded "$AP_REPLY")" \
-      || { die "REFUSED — the raise of $AP_RAISE could not be appended to the run's log of $PV_PLAN. Nothing was appended. Fix: make the record directory beside the plan writable, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>'"; exit 2; }
-    # The raise answers each open ask of its budget.
-    case "$AP_RAISE" in overrun-?*)
-      bionic_need owed.sh owed_list_plan && owed_list_plan "$PV_PLAN" "$PV_REPO" 2>/dev/null | while IFS='	' read -r was _; do
-        case "$was" in "budget:${AP_RAISE#overrun-}"|"budget:${AP_RAISE#overrun-}:"?*)
-          OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$was" "raise $AP_RAISE" >/dev/null 2>&1 ;; esac
-      done ;;
+    case "$AP_RAISE" in overrun-?*) key="budget:${AP_RAISE#overrun-}" ;; *) key="raise:$AP_RAISE" ;; esac
+    slot="raise ${key#*:} to <n>"
+    bionic_need said.sh said_answer && bionic_need owed.sh owed_open \
+      || { die "REFUSED — lib/said.sh or lib/owed.sh cannot be loaded from $BIONIC_LIB; nothing was appended. run again: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"; exit 2; }
+    said_answer "$key" "$PV_PLAN" "$PV_REPO"; rc=$?
+    case "$rc" in
+      0) ;;
+      1) die "REFUSED — no answer to $key yet: no message the person typed after its ask is \"$slot\" with their number. Nothing was appended; run again once they reply: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"; exit 1 ;;
+      2) die "REFUSED — the conversation's record could not be read, so no answer to $key is known; nothing was appended. run again: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"; exit 1 ;;
+      *) raise_reask "$PV_REPO" "$PV_PLAN" "$key" "$slot" "${key%%:*}: ${key#*:}" "$AP_RAISE is ${was%% *}: the person names its new value" || OWED_PROMPT=""
+         say "approve raise — $AP_RAISE: not raised; no ask of $key stated its answer, so it is asked now${OWED_PROMPT:+: $OWED_PROMPT} Run again once they reply: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"
+         exit 0 ;;
     esac
-    say "approve raise — $AP_RAISE: ${was%% *} to $to, raised by $SAID_BY, appended to the run's log of $PV_PLAN."
+    to="$SAID_NUM"
+    if [ "$to" -le "${was%% *}" ]; then
+      # The reply is used, so the ask is closed naming it and asked again in its own words for a later reply.
+      IFS='	' read -r _ _ t q <<< "$(owed_list_plan "$PV_PLAN" "$PV_REPO" 2>/dev/null | awk -F'\t' -v k="$key" '$1 == k { l = $0 } END { print l }')"
+      OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$key" "raise $AP_RAISE" "" "$SAID_REPLY" >/dev/null 2>&1
+      poker_then raise_reask "$PV_REPO" "$PV_PLAN" "$key" "$slot" "${t:-${key%%:*}: ${key#*:}}" "${q%% Reply \"*}"
+      say "approve raise — $AP_RAISE: not raised; $to is not above its value, ${was%% *}, so $key is asked again. Run again once the person names a higher number: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"
+      exit 0
+    fi
+    approval_who
+    allowance_raise "$PV_PLAN" "$AP_RAISE" "${was%% *}" "$to" "$AP_ADDS" "$AP_WHO" "$(said_recorded "$SAID_WORDS")" \
+      || { die "REFUSED — the raise of $AP_RAISE could not be appended to the run's log of $PV_PLAN. Nothing was appended. Fix: make the record directory beside the plan writable, then run again: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"; exit 2; }
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$key" "raise $AP_RAISE" "" "$SAID_REPLY" >/dev/null 2>&1
+    say "approve raise — $AP_RAISE: ${was%% *} to $to, raised by $AP_WHO, appended to the run's log of $PV_PLAN."
     exit 0
   }
 
@@ -579,7 +666,7 @@ whole_run_at_head() {
     exit 0
   }
 
-  # end: the run ends on words `user_said` finds the person typed: one hand event, then the abandon line that closes it.
+  # end: the run ends on the person's latest message: one hand event, then the abandon line that closes it.
   poker_verb_end() {
     local sid
     sid="$(session_id 2>/dev/null)" || sid=""
@@ -588,11 +675,10 @@ whole_run_at_head() {
       die "REFUSED — this session has no open run to end; nothing was written. Fix: run it in the session bound to the run."
       exit 1
     fi
-    said_check end "$EN_WORDS" "$POKER_RUN_PLAN" || exit $?
-    EN_WORDS="$(said_recorded "$EN_WORDS")"
-    if ! { poker_hand end "$EN_WORDS" "session=$SAID_SESSION" 2>/dev/null \
-        && line_event "$POKER_RUN_PLAN" abandon "said=$EN_WORDS" "session=$SAID_SESSION"; }; then
-      die "REFUSED — the run's log could not take the end; run again: session-poker.sh end '<their words>'."
+    poker_latest "$POKER_RUN_PLAN" || exit 1
+    if ! { poker_hand end "$PK_SAID" "${PK_FIELDS[@]:1}" 2>/dev/null \
+        && line_event "$POKER_RUN_PLAN" abandon "${PK_FIELDS[@]}"; }; then
+      die "REFUSED — the run's log could not take the end; run again: session-poker.sh end."
       exit 2
     fi
     bionic_need log.sh log_publish && log_publish "$POKER_RUN_PLAN" \
@@ -602,7 +688,7 @@ whole_run_at_head() {
   }
 
   # instruct: one instruct event in the bound open run's log, read by lib/reader.sh `reader_q_instructions`: given (the
-  # next I<n>), lifted, or disposed to its home. Given takes typed words; a lift or file home, them or --by a ruling.
+  # next I<n>), lifted, or disposed to its home. Given takes the latest message; a lift or file home, it or --by a ruling.
   poker_verb_instruct() {
     local sid plan all n
     sid="$(session_id 2>/dev/null)" || sid=""
@@ -627,11 +713,7 @@ whole_run_at_head() {
         exit 1 ;;
       esac
     fi
-    if [ -n "$IN_WORDS" ]; then
-      n=instruct-home; [ "$IN_ACT" != given ] || n=instruct; [ "$IN_ACT" != lifted ] || n=instruct-lift
-      said_check "$n" "$IN_WORDS" "$plan" || exit $?
-      IN_WORDS="$(said_recorded "$(said_fold "$IN_WORDS")")"
-    fi
+    PK_FIELDS=(); [ -z "$IN_SAID" ] || poker_latest "$plan" || exit 1
     if [ -n "$IN_BY" ]; then
       IN_WORDS="$(in_log="$(reader_log "$plan")" && decisions_list "${in_log%/*}/design-ledger.md" puts | awk -F' · ' -v d="$IN_BY" -v i="$IN_ID" '$1 == d { l = $0; q = $2; r = (q ~ /^"/ && $3 !~ /^orchestrator( |$)/) }
           END { if (!r) exit 3; for (k = 0; k < 3; k++) l = substr(l, index(l, " · ") + length(" · "))
@@ -644,12 +726,12 @@ whole_run_at_head() {
       esac
     fi
     if ! line_event "$plan" instruct "act=$IN_ACT" "id=$IN_ID" ${IN_TO:+"to=$IN_TO"} ${IN_REF:+"ref=$IN_REF"} \
-        ${IN_WORDS:+"said=$IN_WORDS"} ${IN_BY:+"by=$IN_BY"} ${SAID_SESSION:+"session=$SAID_SESSION"}; then
+        ${PK_FIELDS[@]+"${PK_FIELDS[@]}"} ${IN_BY:+"said=$IN_WORDS" "by=$IN_BY"}; then
       die "REFUSED — the run's log of $plan could not take the instruction; nothing was written. run again: session-poker.sh instruct"
       exit 2
     fi
     case "$IN_ACT" in
-      given) say "instruct — $IN_ID given: \"$(clean "$IN_WORDS")\"; every agent started from now on is handed it, and the close holds until it has a home." ;;
+      given) say "instruct — $IN_ID given on the person's latest message; every agent started from now on is handed it, and the close holds until it has a home." ;;
       lifted) say "instruct — $IN_ID lifted on the person's words; no agent started from now on is handed it." ;;
       *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}${IN_BY:+, by $IN_BY}." ;;
     esac
@@ -670,10 +752,10 @@ whole_run_at_head() {
       scope="$(owed_standing "$PV_PLAN" | awk -F'\t' -v k="standing.$n" '$1 == k { print $2 }')"
       [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand. Fix: session-poker.sh standing lift <n> of one that does."; exit 1; }
     fi
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
+    bionic_need said.sh said_approval_answers && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$(said_approval_answers "standing.$n")" "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
       "$SG_ACT standing.$n: every ask of $scope until lifted or the run ends?" \
       || { die "REFUSED — the run's log took no ask. run again: session-poker.sh standing $SG_ACT $SG_ARG"; exit 2; }
-    say "standing — ask the person; record: session-poker.sh approve standing.$n '<their words>'"
+    say "standing — ask the person: $OWED_PROMPT Record: session-poker.sh approve standing.$n"
     exit 0
   }
 
@@ -876,12 +958,19 @@ PF_EVIDS_LIST
         [ -z "$_pf_p" ] || PF_PUSHED="${_pf_p#=}"
       done
       proof_pushed_severity "$PF_PUSHED" && PF_SEV=1
+      # A structure review is held to the calls its reader's kept brief listed; a call recorded after that brief was drawn is
+      # the next reading's to answer. A reader whose brief does not stand as rendered is held to every call since the approval.
       PF_CALLS=""
-      if [ "$PF_QUESTION" = structure ] && ! PF_CALLS="$(calls_since "$PV_PLAN")"; then
-        die "REFUSED — the calls recorded since the plan's approval cannot be read from the run's log, so the structure review cannot be held to them. The plan is unchanged. Fix: once the log reads, run proof-add review again."
-        exit 2
+      if [ "$PF_QUESTION" = structure ]; then
+        if PF_CALLS="$(proof_brief_calls "$PV_PLAN" "$PF_READER")"; then
+          [ -z "$PF_CALLS" ] || PF_CALLS="$(printf '%s\n' "$PF_CALLS" | paste -sd' ' -)"
+        elif ! PF_CALLS="$(calls_since "$PV_PLAN")"; then
+          die "REFUSED — the calls recorded since the plan's approval cannot be read from the run's log, so the structure review cannot be held to them. The plan is unchanged. Fix: once the log reads, run proof-add review again."
+          exit 2
+        elif [ -n "$PF_CALLS" ]; then
+          PF_CALLS="$(printf '%s\n' "$PF_CALLS" | cut -f1 | paste -sd' ' -)"
+        fi
       fi
-      [ -z "$PF_CALLS" ] || PF_CALLS="$(printf '%s\n' "$PF_CALLS" | cut -f1 | paste -sd' ' -)"
       if ! PF_RS="$(proof_reading "$PF_REAL" "$PF_QUESTION" "$BIONIC_LIB/../../context/checks-structure.md" "$PF_SEV" "$PF_CALLS" \
         && printf '\n=%s' "$PROOF_CALLS")"; then
         die "REFUSED — $(clean "$PF_RS"). The plan is unchanged."
@@ -957,7 +1046,15 @@ $(printf '%s\n' "$PF_LOOK" | sed 1d)
 PF_OWN_LIST
       [ -n "$PF_OWN" ] || ! units_pass_of "$_pf_cell" "$PF_REAL" || PF_OWN=1
       if [ -z "$PF_OWN" ]; then
-        die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): neither a roster row nor a dispatch of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it. The plan is unchanged."
+        # The spellings a reader's record is accepted under: each record its row names (the first reading), and that
+        # name with `-<n>` before `.md`, n from 2 (a later reading), the one rule `units_pass_of` holds.
+        PF_SPELL="$(printf '%s\n' "$PF_LOOK" | sed 1d | awk '
+          /\.md$/ && !/\.progress\.md$/ && !/[*?[]/ {
+            gsub(/`/, ""); s = substr($0, 1, length($0) - 3)
+            first = first (first == "" ? "" : ", ") $0; later = later (later == "" ? "" : ", ") s "-<n>.md" }
+          END { if (first != "") printf "%s (the first reading), %s (a later reading, n from 2)", first, later }')"
+        [ -z "$PF_SPELL" ] || PF_SPELL=" The spellings accepted for this reviewer: $(clean "$PF_SPELL")."
+        die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): neither a roster row nor a dispatch of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it.$PF_SPELL The plan is unchanged."
         exit 1
       fi
       # A record is one reader's: one that an open roster row of another name, past `intended` (`roster_open_names`),
@@ -1180,13 +1277,17 @@ PF_PAIRS_LIST
       if units_dispatch_back "$PV_PLAN" "$_pf_id" "$_pf_nm"; then PF_BACK="${PF_BACK:+$PF_BACK }$_pf_id"
       else say "proof-add — $_pf_id still reads running: its launch as $_pf_nm could not be taken back in the run's log; once $_pf_nm is stopped, bash ${HOOK_DIR}/stop-orders.sh stopped $_pf_nm takes it back."; fi
     done
-    # A failing reading opens the waive ask, under the judge's key; a passing one closes it unless a pass it replaced
-    # owes a fix.
+    # A failing reading opens the waive ask, past the cap its round at the cap; the judge's covered closes it.
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT" in
-        fail) proof_owed open "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
-                "proof-add: the $PF_QUESTION review $PF_REL failed at ${PF_HEAD:0:12}: fix it, or waive $PF_QUESTION" ;;
-        pass) proof_question_owes "$PV_PLAN" "$PV_REPO" "$PF_QUESTION"; [ $? -ne 1 ] || proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
+        fail) if units_loop_stop "$PV_PLAN" "$PF_QUESTION"; then poker_loop_ask "$PV_PLAN" "$PV_REPO"
+              else proof_owed open --answers waive "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
+                "proof-add: the $PF_QUESTION review $PF_REL failed at ${PF_HEAD:0:12}: fix it, or waive $PF_QUESTION"; fi ;;
+        *) _pf_js=""
+           if bionic_need proof.sh facts_state && _pf_wh="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; then
+             _pf_js="$(facts_state "$PV_PLAN" "$_pf_wh" 2>/dev/null)"; [ $? -ne 2 ] || _pf_js=""
+           fi
+           [ -z "$_pf_js" ] || ! facts_question_covered "$_pf_js" "$PF_QUESTION" || proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
       esac
     fi
     PF_FIELDS=""; [ -z "$PF_QUESTION" ] || PF_FIELDS=" question=$PF_QUESTION reader=$PF_READER result=$PF_RESULT scope=$PF_SCOPE ($PF_ROLE)"
@@ -1208,7 +1309,21 @@ PF_PAIRS_LIST
     exit 0
   }
 
-  # waive_criterion -> the criterion WV_Q waived on WV_REPLY's words (and WV_WHY_RAW's why): 0 written, 1 refused, 2
+  # waive_answer <question|criterion> -> WV_REPLY, WV_MSG: the person's answer to waive:<it>; with none open that
+  # states one, the ask is opened (`poker_asked`).
+  waive_answer() {
+    local rc
+    poker_answer "waive:$1" "waive $1"; rc=$?
+    [ "$rc" != 3 ] || poker_asked waive "waive:$1" waive "waiver: $1" "Waive $1 at the working head?"
+    # The ask at the loop's cap also takes another pass, which is diagnose's; it waives nothing and is not spent here.
+    if [ "$rc" = 0 ] && [ -z "${RP_MSG:-}" ]; then case "$PA_WORDS" in waive|*': waive') ;; *)
+      die "REFUSED — the person answered waive:$1 with $(clean "$PA_WORDS"), which waives nothing; nothing is written. It is diagnose's: bash ${HOOK_DIR}/session-poker.sh diagnose $1 '<what the next fix changes>' --cause '<the cause>' --belongs '<where>' --missed '<why the last attempt missed it>' --adds <minutes>"
+      rc=1 ;; esac; fi
+    WV_REPLY="$PA_WORDS"; WV_MSG="$PA_MSG"
+    return "$rc"
+  }
+
+  # waive_criterion -> the criterion WV_Q waived on the person's answer (and WV_WHY_RAW's why): 0 written, 1 refused, 2
   # when the libraries or the run's log cannot be reached.
   waive_criterion() {
     local who head why known ac="$WV_Q"
@@ -1230,27 +1345,26 @@ PF_PAIRS_LIST
       die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who waived; nothing is written."
       return 1
     fi
-    WV_REPLY="$(poker_one_line "$WV_REPLY")"
-    poker_said waiver "$WV_REPLY" "$PV_PLAN" || return $?
-    WV_REPLY="$(said_recorded "$WV_REPLY")"; why="$(said_recorded "$(deferral_fold "$WV_WHY_RAW")")"
+    waive_answer "$ac" || return $?
+    why="$(said_recorded "$(deferral_fold "$WV_WHY_RAW")")"
     head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
     case "$head" in *[!0-9a-f]*) head="" ;; esac
-    proof_waiver_event "$PV_PLAN" "ac=$ac" ${head:+"head=$head"} "by=$who" "said=$(said_fold "$WV_REPLY")" ${why:+"why=$why"} \
+    proof_waiver_event "$PV_PLAN" "ac=$ac" ${head:+"head=$head"} "by=$who" "said=$WV_REPLY" "message=${WV_MSG%% *}" ${why:+"why=$why"} \
       || { die "REFUSED — the waiver of $ac could not be written to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."; return 2; }
-    poker_owed_close "$PV_REPO" "waive:$ac" "waive"
-    say "waive — $ac waived on the user's words, by $(clean "$who"): one waiver event in the run's log."
+    poker_owed_close "$PV_REPO" "waive:$ac" "waive" "$WV_MSG"
+    say "waive — $ac waived on the person's answer, by $(clean "$who"): one waiver event in the run's log."
   }
 
-  # waive: one waiver event, on words `user_said` finds the person typed; the plan is not written:
+  # waive: one waiver event, on the person's answer to the ask waive:<q> (`waive_answer`); the plan is not written:
   #
-  #   waiver question=<q> head=<working head> by=<git user.name> said=<reply>
+  #   waiver question=<q> head=<working head> by=<git user.name> said=<answer> message=<its id>
   #
   # covering the question up to the working branch's head, the one the judge asks about; a fact after it in the log is
   # newer. `waive all` writes evidence, adversarial and structure, in that order. The regression is never waived.
   #
   # A criterion of the plan is waived by the same writer:
   #
-  #   waiver ac=<criterion> [head=<working head>] by=<git user.name> said=<the words> [why=<why>]
+  #   waiver ac=<criterion> [head=<working head>] by=<git user.name> said=<answer> message=<its id> [why=<why>]
   #
   # read as the criterion discharged by a waiver; the head is written when the branch names one. Its ask
   # `waive:<criterion>` closes as a question's does.
@@ -1266,12 +1380,6 @@ PF_PAIRS_LIST
       exit $?
     fi
     WV_QS="$WV_Q"; [ "$WV_Q" != all ] || WV_QS="$PROOF_QUESTIONS"
-    WV_REPLY="$(poker_one_line "$WV_REPLY")"
-    case "$WV_REPLY" in
-      *$'\n'*|*$'\r'*)
-        die "REFUSED — a waiver is one line, and the reply carries a line break; nothing is written."
-        exit 1 ;;
-    esac
     poker_lines_open waive
     WV_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
     if [ -z "$WV_WHO" ] || ! plan_verb_value_ok "$WV_WHO"; then
@@ -1287,36 +1395,59 @@ PF_PAIRS_LIST
         die "REFUSED — the plan's working-branch ${WV_WB:-(none named)} names no commit in $PV_REPO, so there is no head to waive at; the plan is unchanged."
         exit 1 ;;
     esac
-    # A QUESTION'S WAIVER LETS A FAILED REVIEW THROUGH ON THE PERSON'S WORD, held to lib/said.sh `user_said` as a criterion's is.
-    poker_said waiver "$WV_REPLY" "$PV_PLAN" || exit $?
-    WV_REPLY="$(said_recorded "$WV_REPLY")"
+    # A QUESTION'S WAIVER LETS A FAILED REVIEW THROUGH ON THE PERSON'S WORD: their answer to its ask, as a criterion's.
+    waive_answer "$WV_Q" || exit $?
     WV_READS="$(review_readings "$PV_PLAN")" \
       || { die "REFUSED — the run's facts could not be read, so the findings a waiver closes are not known; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh waive $WV_Q"; exit 2; }
     for _wv_q in $WV_QS; do
-      proof_waiver_event "$PV_PLAN" "question=$_wv_q" "head=$WV_HEAD" "by=$WV_WHO" "said=$WV_REPLY" \
+      proof_waiver_event "$PV_PLAN" "question=$_wv_q" "head=$WV_HEAD" "by=$WV_WHO" "said=$WV_REPLY" "message=${WV_MSG%% *}" \
         || { die "REFUSED — the $_wv_q waiver could not be written to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."; exit 2; }
-      poker_owed_close "$PV_REPO" "waive:$_wv_q" "waive"
+      poker_owed_close "$PV_REPO" "waive:$_wv_q" "waive" "$WV_MSG"
       waive_owed_findings "$PV_PLAN" "$PV_REPO" "$_wv_q" "$WV_READS"
       say "waive — question=$_wv_q head=$WV_HEAD by $WV_WHO: written to the run's log."
     done
+    [ "$WV_Q" != all ] || poker_owed_close "$PV_REPO" waive:all "waive" "$WV_MSG"
     exit 0
   }
 
-  # finding-move: a registered finding moves to defer or fix only on words `user_said` finds the user typed in a
-  # session the plan records, then this one. An S1, at `proof_finding_rating`'s rating, is never deferred. One finding
+  # finding-move: a registered finding moves to defer or fix only on the person's answer to its ask, finding:<id>
+  # (`finding_answer`), read from a session the plan records, then this one. An S1, at `proof_finding_rating`'s rating, is never deferred. One finding
   # event, no plan write:
   #
-  #   finding ref=<record>#<n> to=<defer|fix> by=<git user.name> words=<words> session=<sid> why=<why>
+  #   finding ref=<record>#<n> to=<defer|fix> by=<git user.name> words=<answer> message=<id> session=<sid> why=<why>
   #           [severity=<S> reach=<reach> title=<title> stated=<sentence>]          (the bracketed fields: a deferral)
   #
-  # session= names the transcript holding the words. The words fold by `said_fold`, the why by `deferral_fold`, both
-  # escaped by `deferral_escape`; a `|` in any of them is refused. A move to defer is the finding's deferral too.
+  # session= names the transcript holding the answer. The why folds by `deferral_fold`, both escaped by
+  # `deferral_escape`; a `|` in either is refused. A move to defer is the finding's deferral too.
   #
   # `finding-move <record>#<n> fixed <row>` says a row of `## Tasks` fixed it, and takes no words:
   #
   # The finding reads fix until the row lands green, then fixed (`proof_fixed`); it counts against no fix-cap, and its
   # owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=orchestrator session=<sid>`.
   poker_verb_finding_move() { poker_verb_held finding_move_lines finding-move; }
+  # finding_answer -> FM_WORDS, FM_MSG, FM_SES, FM_WHO: the person's answer to the finding's ask, which is the move
+  # named; with none open that states one, the ask is opened (`poker_asked`).
+  finding_answer() {
+    local rc k q
+    k="$(finding_owed_key "$FM_ID")"
+    poker_answer "$k" "finding-move $FM_ID $FM_TO '<why>'"; rc=$?
+    if [ "$rc" = 3 ]; then
+      q="$(printf '%s\n' "$FM_READS" | awk -F'\t' -v ev="$FM_REC" '$1 == ev { print $2; exit }')"
+      finding_ask_open "$FM_ID" "$FM_S" "$FM_R" "$FM_TITLE" "$q" asked
+      poker_asked finding-move "$k"
+    fi
+    [ "$rc" = 0 ] || return "$rc"
+    if [ -z "$RP_MSG" ] && [ "${PA_WORDS##*: }" != "$FM_TO" ]; then
+      die "REFUSED — the person's answer to $k is not $FM_TO, so the finding is not moved that way; nothing is written. Fix: move it as they answered: session-poker.sh finding-move $FM_ID <their answer> '<why>'"
+      return 1
+    fi
+    FM_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
+    if [ -z "$FM_WHO" ] || ! plan_verb_value_ok "$FM_WHO"; then
+      die "REFUSED — no git user.name is set for $PV_REPO, and a move records who made it; set it, then move again. The plan is unchanged."
+      return 1
+    fi
+    FM_WORDS="$PA_WORDS"; FM_MSG="$PA_MSG"; FM_SES="$PA_SES"
+  }
   finding_move_lines() {
     if ! bionic_need proof.sh proof_finding_rating \
        || ! declare -F _proof_moved_to >/dev/null 2>&1; then
@@ -1324,7 +1455,7 @@ PF_PAIRS_LIST
       exit 2
     fi
     [ -n "$FM_ROW" ] || said_load || exit 2
-    if [ -z "$FM_ROW" ]; then FM_WORDS="$(said_recorded "$(said_fold "$FM_RAW")")"; FM_WHY="$(said_recorded "$(deferral_fold "$FM_WHY_RAW")")"; fi
+    FM_WHY=""; [ -n "$FM_ROW" ] || FM_WHY="$(said_recorded "$(deferral_fold "$FM_WHY_RAW")")"
     FM_SENT=""; [ -z "$FM_SENT_RAW" ] || FM_SENT="$(said_recorded "$(deferral_fold "$FM_SENT_RAW")")"
     if [ "$FM_SENT" = "-" ]; then
       die "REFUSED — '-' is what the continuation writes for a deferral with no sentence, so it cannot be one; nothing is written."
@@ -1333,7 +1464,7 @@ PF_PAIRS_LIST
     poker_lines_open finding-move
     FM_REC="${FM_ID%#*}"; FM_N="${FM_ID##*#}"
     FM_READS="$(review_readings "$PV_PLAN")" \
-      || { die "REFUSED — the run's facts could not be read, so the reviews it registers are not known; the plan is unchanged. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same words"; exit 2; }
+      || { die "REFUSED — the run's facts could not be read, so the reviews it registers are not known; the plan is unchanged. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same arguments"; exit 2; }
     if ! printf '%s\n' "$FM_READS" | awk -F'\t' -v ev="$FM_REC" '$1 == ev { hit = 1 } END { exit !hit }'; then
       die "REFUSED — $(clean "$FM_REC") is no review the run registered (no review proof names it as its evidence), and only a registered finding is moved; the plan is unchanged."
       exit 1
@@ -1348,7 +1479,7 @@ PF_PAIRS_LIST
 $FM_F
 FM_FINDING
     FM_RATED="$(proof_finding_rating "$PV_PLAN" "$FM_ID" "$FM_S" "$FM_R")" \
-      || { die "REFUSED — the run's facts could not be read, so the finding's moves are not known; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same words"; exit 2; }
+      || { die "REFUSED — the run's facts could not be read, so the finding's moves are not known; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same arguments"; exit 2; }
     set -- $FM_RATED
     FM_S="$1"; FM_R="$2"
     if [ "$FM_TO" = defer ] && [ "$FM_S" = S1 ]; then
@@ -1370,14 +1501,11 @@ FM_FINDING
     FM_ROW_ST=""
     [ "$FM_TO" != carried ] || FM_ROW_ST="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v r="$FM_ROW" '$1 == r { print $10; exit }')"
     [ "$FM_ROW_ST" != landed ] || FM_TO=fixed
-    [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || poker_said move "$FM_RAW" "$PV_PLAN" || exit $?
-    poker_by move "$FM_RAW" "$PV_PLAN" >/dev/null; FM_RC=$?
-    if [ "$FM_RC" -eq 3 ]; then
-      die "REFUSED — no git user.name is set for $PV_REPO, and a move records who made it; set it, then move again. The plan is unchanged."
-      exit 1
+    if [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ]; then
+      FM_WHO=orchestrator; FM_SES="$(session_id 2>/dev/null)" || FM_SES=""; FM_MSG=""
+    else
+      finding_answer || exit $?
     fi
-    [ "$FM_RC" -eq 0 ] || exit "$FM_RC"
-    FM_WHO="$SAID_BY"; FM_SES="$SAID_BY_SESSION"
     # A SENTENCE MOVES NOTHING: it is the orchestrator's, given before the release card, so it asks for no words. Its
     # event restates where the finding stands (its newest `to=`, which the reader's standing fact keeps): none, the
     # registration's deferral or a person's defer. A finding moved to fix or to a row is no carry, and is refused.
@@ -1398,12 +1526,12 @@ FM_FINDING
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "row=$FM_ROW" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"}
     elif [ "$FM_TO" = defer ]; then
       FM_EV="to=defer by=$FM_WHO, its deferral${FM_SENT:+ and its sentence}"
-      proof_finding_event "$PV_PLAN" "ref=$FM_ID" to=defer "by=$FM_WHO" "words=$(deferral_escape "$FM_WORDS")" "session=$SAID_SESSION" \
+      proof_finding_event "$PV_PLAN" "ref=$FM_ID" to=defer "by=$FM_WHO" "words=$(deferral_escape "$FM_WORDS")" "message=${FM_MSG%% *}" "session=$FM_SES" \
         "why=$(deferral_escape "$FM_WHY")" "severity=$FM_S" "reach=$FM_R" "title=$(printf '%s' "$FM_TITLE" | tr '"' "'")" \
         ${FM_SENT:+"stated=$(deferral_escape "$FM_SENT")"}
     else
       FM_EV="to=$FM_TO by=$FM_WHO"
-      proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "by=$FM_WHO" "words=$(deferral_escape "$FM_WORDS")" "session=$SAID_SESSION" \
+      proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "by=$FM_WHO" "words=$(deferral_escape "$FM_WORDS")" "message=${FM_MSG%% *}" "session=$FM_SES" \
         "why=$(deferral_escape "$FM_WHY")"
     fi || { die "REFUSED — the move of $(clean "$FM_ID") could not be written to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."; exit 2; }
     proof_owed close "$(carry_owed_key "$FM_ID")" "finding-move $FM_TO"
@@ -1494,17 +1622,14 @@ FM_FINDING
           fix)
             DSP_STATE=open
             if [ -z "$DSP_ROWS" ] && [ -z "$DSP_MOVED" ] && declare -F owed_open >/dev/null 2>&1; then
-              if [ "$DSP_S" = S1 ]; then DSP_DEC="the person's: fix it or waive $DSP_Q (an S1 is never deferred)"
-              else DSP_DEC="the person's: fix it, defer it, or waive $DSP_Q"; fi
-              OWED_ROOT="$PV_REPO" owed_open "$(finding_owed_key "$DSP_FID")" "Finding $DSP_S needs a ruling" \
-                "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — $DSP_DEC" >/dev/null 2>&1 || :
+              finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" "$DSP_Q"
             fi ;;
           defer)
             DSP_STATE=deferred
             # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
             # is the person's ruling, owing nothing.
             [ -n "$DSP_MOVED" ] \
-              || proof_owed open "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
+              || proof_owed open --answers - "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
                    "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
             [ "$DSP_DEF" != 1 ] || DSP_STATED="$DSP_ST" ;;
           *) DSP_STATE=accepted ;;
@@ -1678,23 +1803,21 @@ DSP_READINGS
   # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
   # neither key nor runner it refuses, naming that way; `floor-attestation:` is refused first (`proof_floor_retired`).
   # RULE 1-3 below refuse a whole run. A head past the last run is run again.
-  # `starter=` on the run line: the orchestrator by default; `--starter person` carries `--reason`, a hand-hold.
+  # `starter=` on the run line: the orchestrator by default; `--starter person`, a hand-hold, the person's latest message.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
   # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
-  # budget (`proof_runs`); past it a person's start, on their typed words (`said_check`). `--repeat --why '<why>'` is
+  # budget (`proof_runs`); past it a person's start, on their latest message. `--repeat --why '<why>'` is
   # THE REPEAT, below, recorded by a `repeat` event before it runs; a further repeat is the person's,
-  # `--repeat --starter person --reason '<their words>'`. A point's run is held by the point's own rows alone; rule 3
+  # `--repeat --starter person`. A point's run is held by the point's own rows alone; rule 3
   # asks only that no whole run is running and no run of this point has its log at this head. Its log is
   # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
     FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""; FR_UNPL=""; FR_WHY=""; FR_REG=""
-    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0
+    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0; FR_ADDS=""; FR_ADDS_SAID=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
           FR_STARTER="$2"; shift 2 ;;
-        --reason) [ $# -ge 2 ] || usage "regression-run --reason takes the person's reason, in quotes."
-          FR_REASON="$2"; shift 2 ;;
         --for) IFS=, read -r -a _fr_ids <<< "${2:-}"; FR_FOR=""
           for _fr_r in "${_fr_ids[@]}"; do plan_verb_id_ok "$_fr_r" || FR_FOR=","; FR_FOR="$FR_FOR${FR_FOR:+,}$_fr_r"; done
           [ $# -ge 2 ] && [ -n "$FR_FOR" ] && [ "${FR_FOR#,}" = "$FR_FOR" ] || usage "regression-run --for takes the planned whole runs' row ids, comma-joined."
@@ -1703,9 +1826,12 @@ DSP_READINGS
           if [ "$1" = --why ]; then FR_WHY="$2"; else FR_UNPL=yes; FR_REASON="$2"; fi; shift 2 ;;
         --detach) FR_DETACH=yes; shift ;;
         --repeat) FR_REPEAT=yes; shift ;;
-        *) usage "regression-run takes only --for <row>[,<row>] (several with --why '<why>'), --unplanned '<reason>', --repeat --why '<why>', --starter <orchestrator|person>, with person --reason '<why>', and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
+        --adds) case "${2:-}" in ''|*[!0-9]*) usage "regression-run --adds takes the whole minutes the repeat adds." ;; esac
+          FR_ADDS_SAID="$2"; shift 2 ;;
+        *) usage "regression-run takes only --for <row>[,<row>] (several with --why '<why>'), --unplanned '<reason>', --repeat --why '<why>' [--adds <minutes>], --starter <orchestrator|person>, and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
       esac
     done
+    [ -z "$FR_ADDS_SAID" ] || [ -n "$FR_REPEAT" ] || usage "regression-run: --adds goes with --repeat, the one run whose minutes are stated where no task gives them."
     if [ -n "$FR_REPEAT" ] && [ -n "$FR_FOR$FR_UNPL" ]; then
       die "REFUSED — --repeat is one more full run of its own and answers no planned row or unplanned reason; name one act: regression-run --repeat --why '<why>'. Nothing was run."
       exit 1
@@ -1717,10 +1843,6 @@ DSP_READINGS
         die "REFUSED — a reason holds a line break, and the run line keeps it as one field; say it on one line. Nothing was run."
         exit 1 ;;
     esac
-    if [ "$FR_STARTER" = person ] && [ -z "${FR_REASON//[[:space:]]/}" ]; then
-      die "REFUSED — --starter person needs --reason '<why>': a person's whole run is a hand-hold, and its reason is kept on its run line. Nothing was run."
-      exit 1
-    fi
     if [ -n "$FR_REPEAT" ] && [ "$FR_STARTER" != person ] && [ -z "${FR_WHY//[[:space:]]/}" ]; then
       die "REFUSED — --repeat needs --why '<reason>': the repeat event and its run line keep why one more full run is owed; run again: regression-run --repeat --why '<why>'. Nothing was run."
       exit 1
@@ -1750,7 +1872,7 @@ DSP_READINGS
       exit 1
     fi
     plan_verb_open regression-run
-    [ "$FR_STARTER" != person ] || said_check whole-run "$FR_REASON" "$PV_PLAN" || exit $?
+    PK_FIELDS=(); [ "$FR_STARTER" != person ] || { poker_latest "$PV_PLAN" || exit 1; FR_REASON="$PK_SAID"; }
     said_load || exit 2; FR_REASON="$(said_recorded "$FR_REASON")"; FR_WHY="$(said_recorded "$FR_WHY")"
     FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
     if [ -n "$FR_UNPL" ]; then
@@ -1764,19 +1886,19 @@ DSP_READINGS
       case "$FR_A" in ''|*[!0-9]*) FR_A=0 ;; esac
       if [ "$FR_N" -ge $(( FR_M + FR_A )) ]; then
         FR_PAST="budget runs: $FR_N of $FR_M ran, and its rule of $FR_A over is spent"
-        proof_owed open budget:runs "budget: runs" "$FR_PAST: the person rules"
-        die "REFUSED — $FR_PAST, so the ask budget:runs is the person's; on their reply run regression-run --starter person --reason '<their words>'. Nothing was run."
+        proof_owed open --answers "run it" --proposes budget:runs "budget: runs" "$FR_PAST: the person rules"
+        die "REFUSED — $FR_PAST, so the ask budget:runs is the person's; on their reply run regression-run --starter person. Nothing was run."
         exit 1
       fi
       FR_N=$((FR_N + 1))
     fi
     if [ -z "$FR_FOR$FR_UNPL$FR_REPEAT" ] && [ "$FR_STARTER" != person ]; then
-      die "REFUSED — a whole run names the run it answers; run again: regression-run --for <row> for a planned one (${FR_RUNS:-this plan names none}), --unplanned '<reason>' for one the plan did not foresee, --repeat --why '<why>' for one more once code has landed past the last, or --starter person --reason '<why>' on the person's word. Nothing was run."
+      die "REFUSED — a whole run names the run it answers; run again: regression-run --for <row> for a planned one (${FR_RUNS:-this plan names none}), --unplanned '<reason>' for one the plan did not foresee, --repeat --why '<why>' for one more once code has landed past the last, or --starter person on the person's word. Nothing was run."
       exit 1
     fi
     printf -v FR_AGAIN '%q' "$FR_REASON"
     if [ -n "$FR_UNPL" ]; then FR_AGAIN="--unplanned $FR_AGAIN"
-    elif [ "$FR_STARTER" = person ]; then FR_AGAIN="${FR_REPEAT:+--repeat }${FR_FOR:+--for $FR_FOR }--starter person --reason $FR_AGAIN"
+    elif [ "$FR_STARTER" = person ]; then FR_AGAIN="${FR_REPEAT:+--repeat }${FR_FOR:+--for $FR_FOR }--starter person"
     elif [ -n "$FR_REPEAT" ]; then FR_AGAIN="--repeat"
     else FR_AGAIN="--for $FR_FOR"; fi
     [ -z "$FR_WHY" ] || FR_AGAIN="$FR_AGAIN --why $(printf '%q' "$FR_WHY")"
@@ -1823,7 +1945,20 @@ DSP_READINGS
       [ -z "$FR_RP_SAME" ] || FR_REPEAT_HAD=yes
       if [ "$FR_STARTER" != person ] && [ -n "$FR_RP_ELSE" ]; then
         FR_RP_BY="$(printf '%s\n' "$FR_RP_ELSE" | cut -f3)"
-        die "REFUSED — the full run was repeated once already, at ${FR_RP_ELSE:0:12} (by $FR_RP_BY), and a further repeat is the person's: on their typed words run regression-run --repeat --starter person --reason '<their words>'. Nothing was run."
+        die "REFUSED — the full run was repeated once already, at ${FR_RP_ELSE:0:12} (by $FR_RP_BY), and a further repeat is the person's: on their word run regression-run --repeat --starter person. Nothing was run."
+        exit 1
+      fi
+      # A repeat runs the regression row again: its size is the minutes, stated only where it gives none.
+      FR_REGROW="$(printf '%s\n' "$FR_WR" | awk -F'\t' '$3 == "regression" { print $1; exit }')"
+      [ -z "$FR_REGROW" ] || ! bionic_need plan-read.sh plan_row_minutes || FR_ADDS="$(plan_row_minutes "$PV_PLAN" "$FR_REGROW")" || FR_ADDS=""
+      if [ -n "$FR_ADDS" ] && [ -n "$FR_ADDS_SAID" ]; then
+        die "REFUSED — the repeat adds the $FR_ADDS minutes of $FR_REGROW, the regression row it runs again, so --adds is not taken; run again without it: regression-run $FR_AGAIN. Nothing was run."
+        exit 1
+      fi
+      FR_ADDS="${FR_ADDS:-$FR_ADDS_SAID}"
+      [ -z "$FR_ADDS_SAID" ] || FR_AGAIN="$FR_AGAIN --adds $FR_ADDS_SAID"
+      if [ -z "$FR_ADDS" ] && [ -z "$FR_REPEAT_HAD" ]; then
+        die "REFUSED — a repeat records the minutes it adds, and ${FR_REGROW:+the size cell of }${FR_REGROW:-no regression row of the plan} gives none; run again with them stated: regression-run $FR_AGAIN --adds <minutes>. Nothing was run."
         exit 1
       fi
     fi
@@ -1854,7 +1989,7 @@ DSP_READINGS
       FR_WHOLE=yes; FR_CMD="tests/run.sh"
       # RULE 1. The setting, not a run.
       if [ "$(plan_regression "$PV_PLAN")" = no ]; then
-        die "REFUSED — the plan declares regression: no (Step 0), so it owes no whole run, and no approval overrides the setting; put it to the user and change it with: bash ${HOOK_DIR}/session-poker.sh regression yes '<the user's reply>'. Nothing was run."
+        die "REFUSED — the plan declares regression: no (Step 0), so it owes no whole run, and no approval overrides the setting; put it to the user, whose approval of a plan-amend changing its regression: line is the only way to change it: bash ${HOOK_DIR}/session-poker.sh plan-amend. Nothing was run."
         exit 1
       fi
       # RULE 2. A row the regression waits on still writes the head (a point's, asked above).
@@ -1976,7 +2111,7 @@ DSP_READINGS
     # The repeat is recorded before it runs, once admitted: a repeat that cannot be recorded does not run.
     if [ -n "$FR_REPEAT" ] && [ -z "$FR_REPEAT_HAD" ]; then
       if ! bionic_need line.sh line_event \
-         || ! line_event "$PV_PLAN" repeat "head=$FR_HEAD" "from=$FR_FROM" "by=$FR_STARTER" "why=${FR_WHY:-$FR_REASON}" 2>/dev/null; then
+         || ! line_event "$PV_PLAN" repeat "head=$FR_HEAD" "from=$FR_FROM" "by=$FR_STARTER" "why=${FR_WHY:-$FR_REASON}" "adds=$FR_ADDS" 2>/dev/null; then
         [ "$FR_GATE_OWN" -ne 1 ] || gate_end "$FR_GATE" 1 >/dev/null 2>&1 || :
         die "REFUSED — the repeat event could not be written to the plan's run log, and a repeat runs only on its record; nothing was run. Once the log can be written, run again: regression-run $FR_AGAIN"
         exit 1
@@ -2042,7 +2177,7 @@ DSP_READINGS
     bionic_need line.sh line_event
     if [ -z "$FR_SHA" ] || ! declare -F line_event >/dev/null 2>&1 \
        || ! line_run_event "$(line_log "$PV_PLAN")" "log=$FR_REL" "head=$FR_HEAD" "dirty=$FR_DIRTY" "rc=$FR_RC" "sha256=$FR_SHA" \
-              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${FR_FOR:+"answers=$FR_FOR"} \
+              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${PK_FIELDS[@]+"${PK_FIELDS[@]:1}"} ${FR_FOR:+"answers=$FR_FOR"} \
               ${FR_UNPL:+answers=unplanned "unplanned=$FR_N/$FR_M"} ${FR_WHY:+"why=$FR_WHY"} 2>/dev/null; then
       die "regression-run — the run line for $FR_REL could not be written to the plan's landing record$([ -n "$FR_SHA" ] || printf ' (no sha256 tool answered)'), so proof-add regression will refuse this log as no recorded run."
     elif [ -n "$FR_UNPL" ] && [ "$FR_N" -gt "$FR_M" ]; then

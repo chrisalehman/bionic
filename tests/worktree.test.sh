@@ -469,7 +469,7 @@ sc_spawn() {  # <root> <row> <sid> -> the tree `create --for wx-<row>` made unde
 }
 sc_ready() {  # <tree> <sid> -> SC_OUT, SC_RC: ready from the tree, as <sid>, and the line's carry of it
   case "$1" in "$WORLD_ROOT"/*) [ -d "$1" ] || { SC_OUT="no tree at $1"; SC_RC=99; return; } ;; *) SC_OUT="not a world tree: $1"; SC_RC=99; return ;; esac
-  SC_OUT="$( cd "$1" && CLAUDE_CODE_SESSION_ID="$2" carry_call "$(carry_log "$(run_address "$(ll_plan "${1%%/.worktrees/*}")")")" 1200 bash "$SPAWN" ready )"; SC_RC=$?
+  SC_OUT="$( cd "$1" && CLAUDE_CODE_SESSION_ID="$2" carry_call "$(carry_log "$(run_address "$(ll_plan "${1%%/.worktrees/*}")")")" bash "$SPAWN" ready )"; SC_RC=$?
 }
 sc_head() {
   local l
@@ -549,11 +549,13 @@ expect_eq "(mc2) close-out's own last landing, from the session bound to the clo
   "$SC_RC $(sc_head "$SC_OUT")"
 [ "$SC_RC" = 0 ] || printf '      ready said: %s\n' "$SC_OUT"
 
-section "§HAND: a hand landing writes the person's verdicts before it publishes, so the born row's landing closes the review's ask"
-# `land --by-hand` with --suites records what the person says of the writer's run as green verdicts before the publish,
-# which reads the reviews the row answers again once the row reads landed. T3 is born of the one finding of a failing
-# adversarial review that `proof-add review` registered, which opened the waiver ask.
-# fails-when: the ask stays open after the hand landing's publish, or the verdicts follow the published line.
+section "§HAND: a hand landing writes the person's verdicts before it publishes, and the review's ask waits for a confirming read"
+# `land --by-hand` with --suites records what the person says of the writer's run as green verdicts before the publish.
+# T3 is born of the one finding of a failing adversarial review that `proof-add review` registered, which opened the
+# waiver ask. A fix answers its question only through a passing reading whose head holds its landing, so the landing
+# leaves the failed reading standing and the ask open; the passing reading of the fix, registered, closes it.
+# fails-when: the verdicts follow the published line, the landing closes the ask over a reading nobody confirmed, or a
+# passing reading of the fix leaves it open.
 HN="$(ll_world)"; HN_P="$(ll_plan "$HN")"; HN_RD="$HN/.bionic/docs/record/wave-x"; HN_REC="$(run_log "$HN_P")"; mkdir -p "$HN_RD"
 HN_T3="$(sc_spawn "$HN" T3 "$WORLD_SID")"
 HN_H="$(git -C "$HN" rev-parse wave/x)"; HN_B="$(git -C "$HN" rev-parse main)"
@@ -576,6 +578,20 @@ expect_eq "(hn1) the hand landing of the born row exits 0" "0" "$HN_RC"
 [ "$HN_RC" = 0 ] || printf '      land said: %s\n' "$HN_OUT"
 expect_eq "(hn2) the row's verdict is written before its published line" "verdict published" \
   "$(awk -F'|' '$3 == "row=T3" && ($2 == "ev=verdict" || $2 == "ev=published") { sub(/^ev=/, "", $2); printf "%s%s", s, $2; s = " " }' "$HN_REC" 2>/dev/null)"
-expect_eq "(hn3) …and the review's waiver ask is closed by the landing, with no regression and no waiver" "closed|landing T3" "$(hn_ask)"
+hn_judged() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && facts_state "$2" "$3"' _ "$REPO/payload/scripts/lib" "$HN_P" "$(git -C "$HN" rev-parse wave/x)" 2>/dev/null \
+  | awk -F'\t' '$1 == "review" && $2 == "adversarial" { print $5 "|" $7 }'; }
+expect_eq "(hn3) …the landing leaves the review's waiver ask open" "open|" "$(hn_ask)"
+expect_eq "(hn3b) …because the judge reads the failed reading standing, unconfirmed by any passing read of the fix" \
+  "failing|unconfirmed" "$(hn_judged)"
+HN_L="$(git -C "$HN" rev-parse wave/x)"
+printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: piece\nfindings: 0\n\nThe reader read the fix and found nothing.\n' \
+  "$HN_B" "$HN_L" > "$HN_RD/rev-2.md"
+printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$WORLD_SID" name=w-rev2 agent_id=a-w-rev2 subagent_type=bionic:critic \
+  launched_at=2026-10-01T00:00:00Z deliverable="$HN_RD/rev-2.md")" >> "$HN/.bionic/tmp/roster-$WORLD_SID.state"
+HN_PA="$( cd "$HN" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$REPO/hooks/session-poker.sh" proof-add review record/wave-x/rev-2.md --question adversarial --reader w-rev2 2>&1 )"; HN_PARC=$?
+expect_eq "(hn4) a passing reading of the fix at a head holding its landing, registered, closes the ask" \
+  "0|closed|passing reading" "$HN_PARC|$(hn_ask)"
+[ "$HN_PARC" = 0 ] || printf '      proof-add said: %s\n' "$HN_PA"
+expect_eq "(hn4b) …and the judge reads the question covered" "covered|" "$(hn_judged)"
 
 finish

@@ -395,11 +395,11 @@ expect_regex "DUE-7b …its landing line said, with its commit" '^poker: LANDED 
 
 st_beside() {
   rm -f "$ST_CTL/ran"; : > "$ST_CTL/hold"
-  ( cd "$RST" && exec env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" bash "$POKER" regression-run --starter person --reason 'the person asked' ) > "$TMPROOT/st-rr.out" 2>&1 &
+  ( cd "$RST" && exec env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" bash "$POKER" regression-run --starter person ) > "$TMPROOT/st-rr.out" 2>&1 &
   ST_RR=$!
   expect_true "$1-pre the verb's command is running, held" st_until 30 test -e "$ST_CTL/ran"
   expect_true "$1 AC-19.1 the gate holds an open whole request for the checkout while it runs" st_open
-  CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person --reason 'the person asked'
+  CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person
   expect_eq "$1b AC-19.1 …and a second regression-run beside it is refused (exit 1), naming the open whole request" "1|yes" \
     "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'open whole request' && echo yes)"
   rm -f "$ST_CTL/hold"; wait "$ST_RR"
@@ -417,7 +417,7 @@ DU_C="$(s57_commit "$ST_WT" lib/e.sh C)"
 expect_eq "DUE-11 AC-9.1 fix owed: none" "0" "$(du_n)"
 printf 'run/v1|ev=verdict|row=T9|commit=%s|suite=x.test.sh|result=green|log=/f|at=2026-10-12T13:55:00Z\nrun/v1|ev=published|row=T9|commit=%s|kind=land|by=w|at=2026-10-12T14:00:00Z\n' "$DU_C" "$DU_C" | du_add
 expect_eq "DUE-12 AC-9.1 landing greens it: none" "0" "$(du_n)"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person --reason 'the person asked'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person
 expect_eq "DUE-13 AC-9.1 verb refuses it" "1|yes" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'already proves' && echo yes)"
 du_rows() { DU_ROWS="$(for i in "$@"; do printf '| %s | 4 | test | a run%s | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/%s.md | — |\n' "${i%:*}" "${i#*:}" "${i%:*}"; done)" \
   awk '{ print } /^\| T11 \| 4 \| test/ { print ENVIRON["DU_ROWS"] }' "$PST.du" > "$PST"; }
@@ -441,15 +441,16 @@ POKE_BOUND="$ST_BOUND_WAS"
 
 section "§PLANNED: a planned whole run is owed until it ran or the person dropped it"
 # fails-when: facts_owed stops dealing the planned rows, so the advance passes with T12 neither run nor dropped; or a
-# planned run is dropped on words the person never typed.
+# planned run is dropped with no message of the person's to read.
 awk '{ print } /^\| T11 \| 4 \| test/ { print "| T12 | 4 | test | the whole run after T5 · point | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T12.md | — |" }' \
   "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
 pl_facts() { bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$PST" "$(git -C "$ST_WT" rev-parse HEAD)" 2>/dev/null | awk -F'\t' '$1 == "planned" { printf "%s %s;", $2, $3 }'; }
 expect_eq "PL-1 AC-3.3 the facts owe each planned run: T11 ran, T12 neither ran nor was dropped" "T11 covered;T12 absent;" "$(pl_facts)"
-poke "$RST" task-add T12 --drop 'the run after T5 is not needed'
-expect_eq "PL-2 AC-3.3 its drop on words the person never typed is refused (exit 1), the fact still owed" "1|T11 covered;T12 absent;" "$RC|$(pl_facts)"
-said_as typed "$RST" 'the run after T5 is not needed'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop 'the run after T5 is not needed'
-expect_eq "PL-3 AC-3.3 …and on the person's typed words it is dropped (exit 0), the fact held" "0|T11 covered;T12 covered;" "$RC|$(pl_facts)"
+poke "$RST" task-add T12 --drop
+expect_eq "PL-2 AC-3.3 its drop with no message of the person's to read is refused (exit 1), the fact still owed" "1|T11 covered;T12 absent;" "$RC|$(pl_facts)"
+said_as typed "$RST" 'the run after T5 is not needed'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop
+expect_eq "PL-3 AC-3.3 …and on the person's latest message it is dropped (exit 0), the fact held" "0|T11 covered;T12 covered;|1" \
+  "$RC|$(pl_facts)|$(/usr/bin/grep -c '|ev=drop|row=T12|why=the run after T5 is not needed|message=.*|session=' "$(plan_fixture_log "$PST")")"
 
 section "§VOID: a row born beside a running whole run it moves names the run void and the verb that stops it; no whole run starts over an open row"
 # fails-when: task-add prints no VOID line beside the open whole request (VD-1), prints one with none open (VD-2), or
@@ -711,7 +712,7 @@ awk '/^fix-forecast: / { print "fix-forecast: 0"; print "fix-cap: 5"; next } { p
 CG_LOG="$(run_log "$PCG")"; seal_fixture "$PCG" "$CG_LOG"; bind_marker "$RCG" "$PCG"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG"
 cg_born() { /usr/bin/grep -c "|ev=born|row=$1|" "$CG_LOG"; }
-cg_cause() { printf '\n## %s — %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\n' "$1" "$2" >> "$PCG"; }
+cg_cause() { printf '\n## %s — %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$1" "$2" >> "$PCG"; }
 expect_eq "CG-0 precondition: the plan forecasts no fix row under a cap of 5, and the approved text is kept" "fix-forecast: 0|fix-cap: 5|1" \
   "$(/usr/bin/grep '^fix-forecast:' "$PCG")|$(/usr/bin/grep '^fix-cap:' "$PCG")|$(bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null && echo 1' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG")"
 ta_put "$PCG" '| T9 | 4 | build | Fix it. The defect is gone. · born: own | — | 30 | REQ-1 | lib/a.sh | — |'; cg_cause T9 'Fix it'
@@ -733,5 +734,42 @@ expect_eq "CG-4 start of T8, which the approved text lacks, with no cause line: 
   "1|0" "$([ "$RC" -ne 0 ] && echo 1)|$(cg_born T8)"
 expect_contains "CG-4b …in the task-add guard's words" "T8 is added to the plan after its approval, and its section states no cause" "$OUT"
 POKE_BOUND="$CG_BOUND_WAS"
+
+section "§REPAIRED: a red result counts against a fix task until a newer green, the task's own or a full run's at a head that holds its landing (AC-6.1)"
+# fails-when: a red marks the task for good, so a repair landed green leaves its finding unfixed (RP-1, RP-2), or a green
+# that is no newer than the red, or one at a head that holds neither the landing nor the red, clears it (RP-2).
+RP_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+RRP="$(make_repo repaired)"; ( cd "$RRP" && git commit -q --allow-empty -m init ); RP_C1="$(git -C "$RRP" rev-parse HEAD)"
+RP_TREE="$(git -C "$RRP" rev-parse "${RP_C1}^{tree}")"; RP_C2="$(git -C "$RRP" commit-tree "$RP_TREE" -p "$RP_C1" -m c2)"
+RP_C3="$(git -C "$RRP" commit-tree "$RP_TREE" -p "$RP_C2" -m c3)"; RP_C4="$(git -C "$RRP" commit-tree "$RP_TREE" -p "$RP_C3" -m c4)"
+RP_C5="$(git -C "$RRP" commit-tree "$RP_TREE" -p "$RP_C4" -m c5)"; git -C "$RRP" update-ref refs/heads/wave/01-fixture "$RP_C5"
+PRP="$(s34_plan "$RRP" 4)"; RP_REC="record/wave-01-fixture/rev.md"; RP_LOG="$(run_log "$PRP")"
+mkdir -p "$RRP/.bionic/docs/record/wave-01-fixture"
+{ printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 6\n' "$RP_C1" "$RP_C1"
+  for n in 1 2 3 4 5 6; do printf 'finding: %s S1 on lib/r%s.sh:1 a defect you meet\nshown: %s cat lib/r%s.sh\nsentence: %s a defect you meet\n' "$n" "$n" "$n" "$n" "$n"; done; } > "$RRP/.bionic/docs/$RP_REC"
+sp_fact "$PRP" "proved: kind=review head=$RP_C1 at=2026-10-20T00:00:00Z evidence=$RP_REC question=structure reader=w-rev result=fail scope=piece"
+for n in 1 2 3 4 5 6; do ta_add "$RRP" "T$((n + 5))" 4 build "Fix $n. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/r$n.sh" --born "$RP_REC#$n"; done
+rp_ev() { printf 'run/v1|ev=%s|at=2026-10-20T00:00:00Z\n' "$1" >> "$RP_LOG"; }
+rp_green() { rp_ev "verdict|row=$1|commit=$2|suite=a.test.sh|result=green|log=-"; }                # <row> <commit>
+rp_whole_red() { rp_ev "verdict|row=$1|commit=$2|suite=e.test.sh|result=red|log=-|whole=$3"; }    # <row> <commit> <whole head>
+rp_land() { rp_ev "published|row=$1|commit=$2|kind=land|by=-|why=-"; }
+rp_full_green() { rp_ev "verdict|row=regression|commit=$1|suite=a.test.sh|result=green|log=-|admitted=-|width=-|kind=regression"; }
+rp_fixed() { bash -c '. "$1" && proof_fixed "$2" "$3"' _ "$S46_LIB" "$PRP" "$RRP" | awk -F'\t' '{ printf "%s%s=%s", s, $2, $3; s = " " }'; }
+rp_green T11 "$RP_C1"; rp_land T11 "$RP_C1"; seal_fixture "$PRP" "$RP_LOG"
+expect_eq "RP-0 precondition: six rows are born of the review, and T11, with a green and no red, reads fixed at its green" "6|T11=$RP_C1" \
+  "$(/usr/bin/grep -c '|ev=born|row=T[0-9]*|reason=review' "$RP_LOG")|$(rp_fixed)"
+# T6 is repaired by its own later green; T7 never is; T8 is repaired by a landing with no result of its own, then a full run; T9's red is newer than the full run's head; T10 landed past the full run's head.
+rp_green T6 "$RP_C1"; rp_land T6 "$RP_C1"; rp_whole_red T6 "$RP_C1" "$RP_C2"
+rp_green T7 "$RP_C1"; rp_land T7 "$RP_C1"; rp_whole_red T7 "$RP_C1" "$RP_C2"
+rp_green T8 "$RP_C1"; rp_land T8 "$RP_C1"; rp_whole_red T8 "$RP_C1" "$RP_C2"; rp_land T8 "$RP_C3"
+rp_green T9 "$RP_C1"; rp_land T9 "$RP_C1"; rp_whole_red T9 "$RP_C1" "$RP_C5"
+rp_green T10 "$RP_C1"; rp_whole_red T10 "$RP_C1" "$RP_C2"; rp_land T10 "$RP_C5"
+rp_green T6 "$RP_C3"; rp_land T6 "$RP_C3"
+seal_fixture "$PRP" "$RP_LOG"
+expect_eq "RP-1 every row has a red, T6 a newer green of its own, and no full run is green: only T6 reads fixed, at its repair (T11 as before)" "T6=$RP_C3 T11=$RP_C1" "$(rp_fixed)"
+rp_full_green "$RP_C4"; seal_fixture "$PRP" "$RP_LOG"
+expect_eq "RP-2 a full run green at a head holding T8's landing and the red it answers reads T7 and T8 fixed, T6 as before; T9 (a red past that head) and T10 (a landing past it) stay" \
+  "T6=$RP_C3 T7=$RP_C1 T8=$RP_C3 T11=$RP_C1" "$(rp_fixed)"
+POKE_BOUND="$RP_BOUND_WAS"
 
 finish

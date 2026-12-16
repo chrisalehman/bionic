@@ -4,20 +4,32 @@
 #   §CONSENT  with no release approval, or with one at an older head, publish exits non-zero before any network: the
 #             bare remote holds no working branch and the stand-in's log is empty; a run changed by hand, approved at its
 #             head, publishes and opens no ask.
+#   §UNCONFIRMED with the approval at the head and a review question failing unwaived, publish exits 1 naming it before
+#             any network; the person's waiver of it publishes.
 #   §OPEN     with the approval at the head, the remote holds the working head, the stand-in's log one create against
 #             the integration branch, the run's log the pull request; the local integration branch is unmoved; at that
 #             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept;
 #             a request already open for the branch that the log does not hold is adopted, and none is opened.
+#   §FOLLOW-UP once the host says the recorded request merged, publish at a later head opens a new one and records it;
+#             a state the host cannot say pushes nothing.
 #   §BODY     the request opens titled `<project> <release>: <the plan's title>`, its body the summary's three
 #             written sections then the four `pr-facts` prints, each count the reader's; a summary with an empty
 #             section, or a count the facts do not state, is refused before the push.
 #             The Testing line names the whole run that stands for the release head, with the landings since, or says none is
-#             recorded; an older commit's run is not the release's.
+#             recorded; an older commit's run is not the release's. A decision record whose header states no status
+#             shows the one its body states.
+#   §TEMPLATE with `pr-template:` naming a template, the body is its headings in order, read outside fences, or from
+#             the first fenced block that holds one, the path read from the person's home under `~/`; the tool fills
+#             its Proof from the facts, as rows when it shows a table; a summary heading outside its set, a Proof
+#             written by hand, or a template that cannot be read or holds no heading is refused before the push.
 #   §FAIL     with the remote unreachable, and with the stand-in exiting 1, publish exits non-zero and prints the cause,
 #             an ask waits on the person, the log holds no pull request and the sitrep does not read delivered.
 #   §ACCOUNT  with `host-account:` naming an account, the stand-in is asked its token once before any write, every
 #             other call it logs carries that token, and the push's credential is it over an inherited helper, in no
 #             argument; a token it cannot give, or an origin that is not https, refuses before the push.
+#   §CORRECTION past the release approval, a change to lines of this release's entry alone, recorded by `correction` on
+#             the person's latest message, publishes with no ask and no approval; a later change to the file needs another;
+#             an older entry's line, code or the manifest is refused by name and publishes nothing.
 #   §STATE    `reader <plan> pr` answers nothing before the publish and the request after it; the stand-in answers a
 #             request's state, merges by a merge commit and by a squash, and closes, each on the bare remote alone.
 #   §SEEN     lib/line.sh `line_merge_seen`, the one reader of the merge: unmerged while the request is open, merged
@@ -38,6 +50,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 . "$(dirname "$0")/pr-route.prelude.sh"
 
 section "§CONSENT: publish checks the release approval at the working head before any network"
@@ -77,6 +90,32 @@ expect_eq "CN-7 with the run changed by hand publish exits 0, the bare remote ho
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 expect_eq "CN-8 …the run's log holds the request, and no ask was opened" "1|0" \
   "$(prr_pr_events)|$(/usr/bin/grep -c '^run/v1|ev=ask|' "$L" | tr -d ' ')"
+
+section "§UNCONFIRMED: publish asks the judge, and a review question failing unwaived holds the request before any network"
+# fails-when: publish reads only the approved head, so with a question whose fixes landed and no reading has passed over
+# them it pushes or opens the request; or the person's waiver of that question still holds it.
+prr_case unconfirmed
+UC_C="$(prr_head)"; UC_EV=record/wave-x/critic-adversarial.md
+fr_record "$(git -C "$R" rev-parse --short=10 "$UC_C~1")" "${UC_C:0:10}" adversarial fail piece 1 > "$R/.bionic/docs/$UC_EV"
+prr_code; UC_F="$(prr_head)"
+awk -v row="$(fr_row T7 payload/scripts/lib/said.sh)" '{ print } index($0, "| T2 | ") == 1 { print row }' "$P" > "$P.n" && mv "$P.n" "$P"
+{ fr_proof "$UC_C" "$UC_EV" adversarial fail piece 2026-11-02T00:02:00Z; fr_born T7 "$UC_EV#1" 2026-11-02T00:03:00Z
+  fr_landed T7 "$UC_F" 04; } >> "$L"
+seal_fixture "$P" "$L"; prr_approve "$UC_F"
+uc_judge() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && facts_reviews "$2" "$3"' _ "$PRR_LIB" "$P" "$UC_F" 2>/dev/null | awk -F'\t' '$1 == "adversarial" { print $3 "|" $5 }'; }
+expect_eq "UC-0 precondition: the release approved at the head, the fix landed there and no reading after it: the judge reads adversarial failing, unconfirmed" \
+  "$UC_F|failing|unconfirmed" "$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")|$(uc_judge)"
+prr_publish
+expect_eq "UC-1 AC-3.5 publish exits 1, refused, naming the question and why it holds" "1|yes" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'REFUSED — the review question adversarial (its fixes landed and no reading has passed over them)' && echo yes)"
+[ "$DOOR_RC" = 1 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "UC-2 …before any network: the bare remote holds main alone, the stand-in's log is empty, the run's log holds no request" \
+  "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=fixture|said=ship it|at=2026-11-02T00:05:00Z\n' "$UC_F" >> "$L"; seal_fixture "$P" "$L"
+prr_publish
+expect_eq "UC-3 the person's waiver of the question passes it: publish exits 0, the remote holds the working head and the run's log the request" \
+  "0|$UC_F|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_pr_events)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 
 section "§OPEN: with the approval at the head, publish pushes, opens one request and records it, once a head"
 # fails-when: the remote lacks the working head, the stand-in holds no create or two, the create names another base or
@@ -135,6 +174,33 @@ expect_eq "OP-ADOPT-3 the bare remote holds the working branch at the working he
 expect_contains "OP-ADOPT-4 the run's log holds the adopted request as its published event" \
   "|ev=published|part=pr|url=$AD_URL|branch=$DOOR_BRANCH|commit=$AD_H|base=main|by=publish|at=" "$(log_untag < "$L")"
 
+section "§FOLLOW-UP: a request the host says merged takes no later head, so publish opens a new one (AC-16.2)"
+# fails-when: publish carries a later head on the merged request's address, asks the host nothing, records no new
+# request, or pushes when the host cannot say the state.
+prr_case followup
+FU_URL2="https://example.invalid/pull/2"
+prr_approve "$(prr_head)"; prr_publish; prr_gh pr merge 1 --merge
+prr_code; FU_H="$(prr_head)"; prr_approve "$FU_H"
+prr_publish
+expect_eq "FU-1 AC-16.2 the request merged, publish at a new approved head exits 0 and the stand-in holds a second create" "0|2" \
+  "$DOOR_RC|$(prr_gh_log | /usr/bin/grep -c '^pr create --base main ' | tr -d ' ')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "FU-1b …having asked the host the state of the recorded request" "1" \
+  "$(prr_gh_log | /usr/bin/grep -c "^pr view $PRR_URL1 --json state" | tr -d ' ')"
+expect_contains "FU-2 …the run's log holds the new request at the new head" \
+  "|ev=published|part=pr|url=$FU_URL2|branch=$DOOR_BRANCH|commit=$FU_H|base=main|by=publish|at=" "$(tail -1 "$L" | log_untag)"
+expect_eq "FU-2b …the remote holds the new head, and the reader's request is the new one" "$FU_H|$FU_URL2" \
+  "$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
+prr_code; FU_H2="$(prr_head)"; prr_approve "$FU_H2"
+printf 'HTTP 502: the host is down\n' > "$HD/bin/gh.fail"
+prr_publish
+rm -f "$HD/bin/gh.fail"
+expect_eq "FU-3 the host unable to say the state: publish exits 4 naming the cause, nothing is pushed or recorded" "4|yes|$FU_H|2" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF 'HTTP 502: the host is down' && echo yes)|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_pr_events)"
+prr_publish
+expect_eq "FU-4 the second request open, publish at the new head keeps it: no third create, the new head at its address" "0|2|$FU_H2|$FU_URL2" \
+  "$DOOR_RC|$(prr_gh_log | /usr/bin/grep -c '^pr create --base main ' | tr -d ' ')|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
+
 section "§BODY: the request is titled and its body is seven headings, the facts printed and the summary checked (AC-20.1, AC-20.2)"
 # fails-when: the body is commit subjects, a heading is missing or out of order, the title is not the project, the
 # release and the plan's title, a count under Testing, Review, Known limits or Decision records differs from the
@@ -160,6 +226,14 @@ prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on t
 mkdir -p "$R/.bionic/docs/adrs/epic-x"
 printf -- '---\nwave: wave-x\nstatus: accepted\n---\n# ADR-001 — the run'"'"'s own\n' > "$R/.bionic/docs/adrs/epic-x/adr-001-own.md"
 printf -- '---\nwave: wave-y\nstatus: accepted\n---\n# ADR-002 — another run'"'"'s\n' > "$R/.bionic/docs/adrs/epic-x/adr-002-other.md"
+# A record whose header states no status states it in its body: under a status heading, or on a status line, bold or plain.
+printf -- '---\nwave: wave-x\n---\n# ADR-003 — a status heading\n\n## Status\n\nAccepted (Step 7), ratified at the close.\n\n## Context\n\nStatus: not this one.\n' \
+  > "$R/.bionic/docs/adrs/epic-x/adr-003-heading.md"
+printf -- '---\nwave: wave-x\n---\n# ADR-004 — a bold status line\n\n**Status:** Proposed, 2026-12-01.\n' > "$R/.bionic/docs/adrs/epic-x/adr-004-bold.md"
+printf -- '---\nwave: wave-x\n---\n# ADR-005 — a plain status line\n\nStatus: SUPERSEDED by a later record (its own run).\n' > "$R/.bionic/docs/adrs/epic-x/adr-005-plain.md"
+printf -- '---\nwave: wave-x\n---\n# ADR-006 — none stated\n\nThe text names no state.\n' > "$R/.bionic/docs/adrs/epic-x/adr-006-none.md"
+# A template file on disk that no setting names is not read.
+mkdir -p "$R/.github" && printf '## Problem\n\n## Proof\n' > "$R/.github/pull_request_template.md"
 BD_G="$(bash "$PRR_READER" "$P" verdicts regression | /usr/bin/grep "|commit=$BD_H|" | /usr/bin/grep -c '|result=green|' | tr -d ' ')"
 BD_RV="$(bash "$PRR_READER" "$P" reviews | /usr/bin/grep -c . | tr -d ' ')"
 expect_eq "BD-0 precondition: the reader holds 2 green suites of the head's regression, one review and AC-1.1 discharged" \
@@ -175,9 +249,26 @@ expect_eq "BD-3 …its body the seven headings in order, no commit subject in it
   "Summary|What changed|Upgrade notes|Testing|Review|Known limits|Decision records|0|yes" \
   "$(sed -n 's/^## //p' "$HD/bin/gh.body" | paste -sd'|' -)|$(/usr/bin/grep -c "the row's work" "$HD/bin/gh.body" | tr -d ' ')|$([ -n "$BD_FACTS" ] && [ "$(sed -n '/^## Testing$/,$p' "$HD/bin/gh.body")" = "$BD_FACTS" ] && echo yes)"
 expect_eq "BD-4 …Testing names the reader's green suites of 3 and its criteria, Review its one review" \
-  "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q "$BD_G of 3 suites green" && echo yes)|$(bd_part Testing | /usr/bin/grep -q '1 of 1 criteria discharged' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
+  "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q "$BD_G of 3 suites green" && echo yes)|$(bd_part Testing | /usr/bin/grep -qx -- '- 1 of 1 criteria met, 0 waived.' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
 expect_eq "BD-5 …Known limits the deferral's sentence, Decision records the run's one ADR and not another run's" \
   "- The cap is not measured.|1|0" "$(bd_part 'Known limits')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-001' | tr -d ' ')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-002' | tr -d ' ')"
+expect_eq "BD-5b …a record with no status in its header shows the one its body states, by heading, bold line or plain line; one stating none says so" \
+  "- ADR-001 · accepted · the run's own|- ADR-003 · Accepted · a status heading|- ADR-004 · Proposed · a bold status line|- ADR-005 · SUPERSEDED by a later record · a plain status line|- ADR-006 · (no status) · none stated" \
+  "$(bd_part 'Decision records' | paste -sd'|' -)"
+BD_TASKS="$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ of [0-9]+ tasks landed: ')"
+expect_eq "BD-4b AC-25.1 …Testing names the tasks landed of the plan's rows, the planned and the added, then the full runs and the calls" \
+  "- 0 of $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') tasks landed: $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') planned, 0 added.|- 1 full run.|- The orchestrator's calls: none." \
+  "$BD_TASKS|$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ full runs?\.$')|$(bd_part Testing | /usr/bin/grep "^- The orchestrator's calls")"
+prr_case body-true; BT_S="$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_capture; prr_approve "$(prr_head)"
+prr_put proof_waiver_event ac=AC-1.1 by=fixture "said=I waive AC-1.1"
+BT_N="$(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ')"
+printf '## Summary\n\nOf %s tasks, 0 of %s tasks landed; 0 of 1 criteria met.\n\n## What changed\n\n- x\n\n## Upgrade notes\n\nNone.\n' "$BT_N" "$BT_N" > "$BT_S"
+prr_publish
+expect_eq "BD-8 AC-28.3 a summary stating the run's true count of tasks landed and of criteria met is opened: exit 0, the line in the body" \
+  "0|1" "$DOOR_RC|$(/usr/bin/grep -c "0 of $BT_N tasks landed; 0 of 1 criteria met" "$HD/bin/gh.body" 2>/dev/null | tr -d ' ')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "BD-9 AC-27.1 a waived criterion is counted apart from the met, never among them" \
+  "- 0 of 1 criteria met, 1 waived.|0" "$(bd_part Testing | /usr/bin/grep 'criteria met')|$(bd_part Testing | /usr/bin/grep -c '1 of 1 criteria' | tr -d ' ')"
 prr_case body-wrong; BW_S="$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_approve "$(prr_head)"
 printf '## Summary\n\nAll 137 of 137 suites green.\n\n## What changed\n\n- x\n\n## Upgrade notes\n\nNone.\n' > "$BW_S"
 prr_publish
@@ -210,6 +301,126 @@ expect_eq "BD-H3 a landing of code its suites did not prove past it: no run stan
 prr_put proof_event kind=regression "head=$BH_G" evidence=record/wave-x/reg.log
 expect_eq "BD-H4 a regression proof at the head with no verdicts: it says the proof's result" \
   "- The whole regression at $(bh_c "$BH_G"): its proof passed, no suite verdicts recorded." "$(bh_line)"
+
+section "§TEMPLATE: a template the project names sets the request's headings, and the tool fills its Proof from the facts (AC-26.1, AC-26.3)"
+# fails-when: publish ignores `pr-template:` and opens the seven fixed sections; the headings are read from the wrong
+# place (outside a fence when a fenced block holds the template, or never inside one); the Proof is left as the
+# template's placeholder or holds a count the facts do not print; a summary heading outside the template's set, or a
+# Proof the summary writes itself, is opened; a named template that cannot be read is passed over for the fixed shape.
+# FIXTURE FIDELITY: §BODY's case, its whole run two green suites at the head and one passing review. The three template
+# shapes are SYNTHESIZED here: GitHub's (headings outside, no fence), one fenced block alone, and a guide whose own
+# heading stands outside a fenced template, the shape of the person's own.
+tp_world() {  # <case> <the path the setting names> -> the case with its create captured, its facts planted, approved
+  prr_case "$1"; prr_capture
+  TP_H="$(prr_head)"; prr_approve "$TP_H"
+  for s in a b; do prr_put line_verdict_event row=regression "commit=$TP_H" "suite=$s.test.sh" result=green kind=regression; done
+  printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
+  prr_put proof_event kind=regression "head=$TP_H" evidence=record/wave-x/reg.log
+  : > "$R/.bionic/docs/record/wave-x/critic.md"
+  prr_put proof_event kind=review "head=$TP_H" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
+  printf 'pr-template: %s\n' "$2" >> "$R/.bionic/config.yaml"
+  TP_S="$R/.bionic/docs/record/wave-x/pr-summary.md"
+}
+tp_facts() {  # -> the lines pr-facts prints under Testing and Review
+  door_run "$R" bash "$DOOR_POKER" pr-facts
+  printf '%s\n' "$DOOR_OUT" | awk '/^## (Testing|Review)$/ { on = 1; next } /^## / { on = 0 } on && /^- /'
+}
+tp_sec() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && NF' "$HD/bin/gh.body"; }   # <heading> -> its lines in the body
+tp_heads() { sed -n 's/^## //p' "$HD/bin/gh.body" | paste -sd'|' -; }
+tp_counts() { /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u | paste -sd' ' -; }
+tp_refused() {  # <id> <what> <the words the refusal names> -> exit 2 naming them, nothing pushed, the host never called
+  expect_eq "$1 $2: exit 2 naming it, no push, no host call" "2|yes|main|" \
+    "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF -- "$3" && echo yes)|$(prr_remote_heads)|$(prr_gh_log)"
+}
+
+tp_world tpl-outside .github/pull_request_template.md
+mkdir -p "$R/.github"
+printf '<!-- Say what and why. -->\n\n## Problem\n\nWhat is broken.\n\n## Solution\n\nWhat mends it.\n\n## Proof\n\n- the command run, and its result\n' \
+  > "$R/.github/pull_request_template.md"
+printf '## Problem\n\nThe fixture broke.\n\n## Solution\n\nsaid.sh answers.\n' > "$TP_S"
+TP_F="$(tp_facts)"
+expect_eq "TP-0 precondition: the facts hold the whole run's line, 2 of 2 suites green, and the review's" "yes|yes" \
+  "$(printf '%s\n' "$TP_F" | /usr/bin/grep -q '2 of 2 suites green' && echo yes)|$(printf '%s\n' "$TP_F" | /usr/bin/grep -q '^- adversarial: pass' && echo yes)"
+prr_publish
+expect_eq "TP-1 with a template of headings outside any fence publish exits 0, its body those headings in order" \
+  "0|Problem|Solution|Proof" "$DOOR_RC|$(tp_heads)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "TP-2 …the summary's words under its two, the title as with no template" \
+  "The fixture broke.|said.sh answers.|$(basename "$R") $DOOR_VERSION: door fixture plan (tests/lib/door.sh)" \
+  "$(tp_sec Problem)|$(tp_sec Solution)|$(cat "$HD/bin/gh.title" 2>/dev/null)"
+expect_eq "TP-3 …the template showing lines under Proof, the Proof is the facts' lines of the run and the reviews, the placeholder gone" \
+  "$TP_F|0" "$(tp_sec Proof)|$(/usr/bin/grep -c 'the command run' "$HD/bin/gh.body" | tr -d ' ')"
+
+TP_T="$WORLD_ROOT/tpl-fenced/tpl/pr.md"; tp_world tpl-fenced "$TP_T"; mkdir -p "${TP_T%/*}"
+printf '```markdown\n## Why\n\n<why>\n\n## Proof\n\n<the runs>\n```\n' > "$TP_T"
+printf '## Why\n\nBecause.\n' > "$TP_S"
+TP_F="$(tp_facts)"
+prr_publish
+expect_eq "TP-4 with the headings inside one fenced block alone, its body those headings, the fence and its placeholders not carried" \
+  "0|Why|Proof|0|0" "$DOOR_RC|$(tp_heads)|$(/usr/bin/grep -c '^```' "$HD/bin/gh.body" | tr -d ' ')|$(/usr/bin/grep -c '<the runs>' "$HD/bin/gh.body" | tr -d ' ')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "TP-5 …the template showing no table under Proof, the facts' lines" "$TP_F" "$(tp_sec Proof)"
+
+tp_world tpl-refused .github/pr.md
+mkdir -p "$R/.github"; printf '## Why\n\n## Proof\n' > "$R/.github/pr.md"
+printf '## Why\n\nBecause.\n\n## Summary\n\nx\n' > "$TP_S"
+prr_publish; tp_refused TP-6 "a summary heading outside the template's set" "## Summary"
+printf '## Why\n\nBecause.\n\n## Proof\n\n- all of it\n' > "$TP_S"
+prr_publish; tp_refused TP-7 "a summary writing the Proof the tool fills" "## Proof"
+printf '## Why\n\nBecause.\n' > "$TP_S"; rm -f "$R/.github/pr.md"
+prr_publish; tp_refused TP-8 "a named template that cannot be read, not passed over for the fixed shape" ".github/pr.md"
+printf 'No heading in it.\n' > "$R/.github/pr.md"
+prr_publish; tp_refused TP-9 "a named template with no heading" ".github/pr.md"
+printf '## Why\n\n## Proof\n' > "$R/.github/pr.md"
+prr_publish
+expect_eq "TP-10 …the template mended, publish exits 0 with its headings" "0|Why|Proof" "$DOOR_RC|$(tp_heads)"
+
+tp_world tpl-guide '~/.claude/pr-template.md'
+TP_HOME="${R%/project}/home"; mkdir -p "$TP_HOME/.claude"
+cat > "$TP_HOME/.claude/pr-template.md" <<'TPL'
+## How to write one
+
+Keep it short; every heading below, in order.
+
+```markdown
+**<One sentence: what this does.>**
+
+## Problem
+<what is broken>
+
+## Solution
+<what is now true>
+
+## Not here
+- <what lives elsewhere>
+
+## Proof
+| Claim | How it was proven |
+|---|---|
+| <what is true> | <command or run, with its result> |
+The end-to-end claim is always a row.
+
+## Rollout
+<only when one exists>
+```
+
+Rules: no history.
+TPL
+printf '**The fixture answers.**\n\n## Problem\n\nThe fixture broke.\n\n## Solution\n\nsaid.sh answers.\n\n## Not here\n\n- The host.\n' > "$TP_S"
+TP_F="$(tp_facts)"
+door_run "$R" env PATH="$RH_GHPATH" HOME="$TP_HOME" BIONIC_CLAUDE_HOME="$TP_HOME/.claude" bash "$DOOR_POKER" publish
+expect_eq "TP-11 a guide whose own heading stands outside its fenced template, named from the person's home: exit 0, the fenced headings in order, an unwritten one left out" \
+  "0|Problem|Solution|Not here|Proof" "$DOOR_RC|$(tp_heads)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "TP-12 …the body opens on the summary's line before its first heading, as the template does" "**The fixture answers.**" \
+  "$(head -1 "$HD/bin/gh.body")"
+TP_P="$(tp_sec Proof)"
+expect_eq "TP-13 …the template showing a table under Proof: its header, then a row for the whole run and one for the review" \
+  "| Claim | How it was proven |@|---|---|@yes@yes" \
+  "$(printf '%s\n' "$TP_P" | sed -n 1p)@$(printf '%s\n' "$TP_P" | sed -n 2p)@$(printf '%s\n' "$TP_P" | /usr/bin/grep -qxF "| Testing: The whole regression at \`${TP_H:0:12}\` | 2 of 2 suites green |" && echo yes)@$(printf '%s\n' "$TP_P" | /usr/bin/grep -qxF '| Review: adversarial | pass by r, record/wave-x/critic.md |' && echo yes)"
+expect_eq "TP-14 …one row for each fact line, every count in it one the facts print, no placeholder row and no guide text" \
+  "$(( $(printf '%s\n' "$TP_F" | /usr/bin/grep -c .) + 2 ))|$(printf '%s\n' "$TP_F" | tp_counts)|0|0" \
+  "$(printf '%s\n' "$TP_P" | /usr/bin/grep -c '^|')|$(printf '%s\n' "$TP_P" | tp_counts)|$(/usr/bin/grep -c '<what is true>' "$HD/bin/gh.body" | tr -d ' ')|$(/usr/bin/grep -c 'How to write one\|Rules: no history' "$HD/bin/gh.body" | tr -d ' ')"
 
 section "§FAIL: a failed push or request exits non-zero with the cause and leaves an ask for the person"
 # fails-when: publish exits 0 on a failed push or create, prints no cause, opens no ask, opens one that waits on an
@@ -247,7 +458,7 @@ expect_eq "FL-3 once the host answers, publish exits 0, records the request and 
   "$DOOR_RC|$(prr_pr_events)|$(bash "$PRR_READER" "$P" asks | /usr/bin/grep '|key=pr:wave:01-x|')"
 
 section "§ACCOUNT: the account the project names makes every write publish makes (AC-10.3)"
-# fails-when: one host call publish makes is made outside publish_gh, so the stand-in logs it with no token or another;
+# fails-when: one host call publish makes is made outside lib/host.sh host_gh, so the stand-in logs it with no token or another;
 # the token is asked after a write or more than once, or put in an argument; the push goes out under an inherited
 # helper; or a token the stand-in cannot give, or an origin that is not https, lets the push or a create happen.
 prr_account() {  # <account> -> the project names <account>; the stand-in holds two accounts' tokens and git a helper of its own
@@ -299,6 +510,75 @@ expect_eq "AC-7 with an account named and origin not https publish exits 2, refu
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q REFUSED && echo yes)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "$AC_U" && echo yes)"
 expect_eq "AC-7b …nothing pushed, the host never called, no request in the run's log" "main||0" \
   "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+
+section "§CORRECTION: past the release approval, a change confined to this release's entry keeps it on the person's request"
+# fails-when: CHANGELOG.md is refused past the approved head whatever is recorded, so a corrected head never publishes;
+# the correction writes no event, or one without the person's message; publish opens an ask or records an approval for
+# it; a correction outlives a later change to the file; a whole-file diff is read as confined, so a line of an older
+# entry, code or the manifest is recorded as a correction.
+# FIXTURE FIDELITY: §OPEN's world with the release's entry committed and approved at CR_H; the person's message is the
+# transcript fixture's typed entry, in a config home of the case's own, so no real home is read.
+prr_case correction
+CR_CFG="${R%/project}/config" CR_FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move"
+cr_typed() {  # <words> -> the person's message in the world's session; CR_ID its id
+  local d
+  d="$CR_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$PRR_LIB" "$R")"
+  CR_N=$((${CR_N:-0} + 1)); CR_ID="$(printf '90000000-0000-4000-8000-%012d' "$CR_N")"
+  mkdir -p "$d" && { [ -s "$d/$WORLD_SID.jsonl" ] || cat "$CR_FX/frame.jsonl" > "$d/$WORLD_SID.jsonl"; }
+  jq -c --arg t "$1" --arg u "$CR_ID" --arg s "$WORLD_SID" \
+    '.message.content = $t | .uuid = $u | .sessionId = $s | .timestamp = "2026-12-01T10:00:00.000Z"' "$CR_FX/typed.jsonl" >> "$d/$WORLD_SID.jsonl"
+  [ -f "$R/.bionic/tmp/loaded-$WORLD_SID.state" ] || printf 'started=2026-12-01T09:00:00Z\ncwd=%s\n' "$R" > "$R/.bionic/tmp/loaded-$WORLD_SID.state"
+}
+cr_edit() {  # <path> <filter> [args] -> one commit on the working branch of the file run through the filter
+  local f="$R/$1"; shift
+  "$@" < "$f" > "$f.n" && mv "$f.n" "$f" && git -C "$R" commit --quiet -am "an edit"
+}
+cr_correct() { door_run "$R" env CLAUDE_CONFIG_DIR="$CR_CFG" bash "$DOOR_POKER" correction; }
+cr_events() { /usr/bin/grep -c '|ev=correction|' "$L" | tr -d ' '; }
+cr_asked() { /usr/bin/grep -cE '^run/v1\|ev=(ask|approval)\|' "$L" | tr -d ' '; }
+cr_remote() { git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
+cr_edit CHANGELOG.md awk '!d && /^## [0-9]/ { print "## 99.0.0 — 2026-12-15"; print ""; print "The one sentence."; print ""; d = 1 } { print }'
+CR_H="$(prr_head)"; prr_approve "$CR_H"
+cr_typed "Fix the release's sentence and publish it."
+cr_edit CHANGELOG.md sed 's/^The one sentence\.$/The one sentence, corrected./'; CR_C="$(prr_head)"
+expect_eq "CR-0 precondition: one line of the entry changed past the approved head, in CHANGELOG.md alone" "CHANGELOG.md|1" \
+  "$(git -C "$R" diff --name-only "$CR_H" "$CR_C")|$(git -C "$R" diff "$CR_H" "$CR_C" | /usr/bin/grep -c '^+The one sentence, corrected\.$')"
+prr_publish
+expect_eq "CR-1 with no correction recorded publish refuses the changelog past the approved head: exit 1, nothing pushed" \
+  "1|main" "$DOOR_RC|$(prr_remote_heads)"
+CR_ASKS="$(cr_asked)"
+cr_correct
+expect_eq "CR-2 correction exits 0 and writes one correction event" "0|1" "$DOOR_RC|$(cr_events)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_contains "CR-2b …naming the approved head, the corrected head, the file's blob and the person's message" \
+  "|ev=correction|from=$CR_H|head=$CR_C|changelog=$(git -C "$R" rev-parse "$CR_C:CHANGELOG.md")|message=$CR_ID|session=$WORLD_SID|" \
+  "$(log_untag < "$L")"
+prr_publish
+expect_eq "CR-3 publish exits 0 and the remote holds the corrected head" "0|$CR_C" "$DOOR_RC|$(cr_remote)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "CR-4 …with no ask opened and no approval recorded by the correction or the publish" "$CR_ASKS" "$(cr_asked)"
+printf 'A note.\n' > "$R/README.md"; git -C "$R" add README.md && git -C "$R" commit --quiet -m prose; CR_P="$(prr_head)"
+prr_publish
+expect_eq "CR-5 prose past the correction keeps it: publish exits 0, the remote at the new head" "0|$CR_P" "$DOOR_RC|$(cr_remote)"
+cr_edit CHANGELOG.md sed 's/corrected\.$/corrected twice./'
+prr_publish
+expect_eq "CR-6 a second change to the entry, unrecorded, is refused: exit 1, the remote unmoved" "1|$CR_P" "$DOOR_RC|$(cr_remote)"
+
+# Each change below stands alone past the approved head, with the person's request typed.
+cr_refused() {  # <label> <words the refusal names> -> correction refused naming them, no event, publish refused
+  local o rc
+  cr_correct; o="$DOOR_OUT"; rc="$DOOR_RC"; prr_publish
+  expect_eq "$1: correction exits 1 naming it, writes no event, and publish exits 1" "1|yes|1|1" \
+    "$rc|$(/usr/bin/grep -qF "$2" <<< "$o" && echo yes)|$(cr_events)|$DOOR_RC"
+  git -C "$R" reset --quiet --hard "$CR_H"
+}
+git -C "$R" reset --quiet --hard "$CR_H"
+cr_edit CHANGELOG.md awk '/^## [0-9]/ { h++ } h == 2 && !d && /^[A-Za-z]/ { $0 = $0 " An edit."; d = 1 } { print }'
+cr_refused "CR-7 a line of an older entry" "outside the ## 99.0.0 entry"
+printf '# x\n' >> "$R/hooks/session-poker.sh"; git -C "$R" commit --quiet -am code
+cr_refused "CR-8 a file under hooks/" "hooks/session-poker.sh"
+cr_edit payload/.claude-plugin/plugin.json sed '1s/{/{ /'
+cr_refused "CR-9 the plugin's manifest" "payload/.claude-plugin/plugin.json"
 
 section "§STATE: the reader answers the run's request, and the stand-in answers its state and merges it three ways"
 # fails-when: `reader pr` answers before the publish or answers nothing after it; the stand-in answers a state the
@@ -513,6 +793,9 @@ expect_eq "MG-3 …and the run reads delivered" "n=9 state=delivered" "$(prr_log
 expect_eq "MG-4 …origin/main is the remote's main, the local main where it was" "$MG_TIP|$MG_MAIN" "$(prr_origin)|$(prr_main)"
 expect_eq "MG-5 …the line names the account close-out wrote, which says the run was delivered" "yes|yes" \
   "$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -qF ".bionic/tmp/close-${WORLD_SID:0:8}.out" && echo yes)|$(prr_close_out | /usr/bin/grep -q '^step9: delivered: ' && echo yes)"
+# fails-when: the close pushes a delete of the working branch, or leaves it on the host unnamed.
+expect_eq "MG-5c …the working branch stays on the bare remote, the stand-in host logs its merge and no delete, and the close names it as left there" "yes|yes|0|yes" \
+  "$(prr_remote_heads | tr ' ' '\n' | /usr/bin/grep -qxF "$DOOR_BRANCH" && echo yes)|$(prr_gh_log | /usr/bin/grep -q 'pr merge' && echo yes)|$(prr_gh_log | /usr/bin/grep -ci 'delete' | tr -d ' ')|$(prr_close_out | /usr/bin/grep -qF "host-branch: $DOOR_BRANCH remains on origin, merged into main" && echo yes)"
 mg_hook() { door_run "$R" env HOME="${R%/project}/home" bash -c \
   'printf "{\"session_id\":\"%s\",\"cwd\":\"%s\"}" "$2" "$3" | bash "$1" 2>&1 >/dev/null; echo $?' _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"; }
 mg_hook; MG_D="$(grep -c '^bionic watch: DELIVERED' <<< "$DOOR_OUT")|${DOOR_OUT##*$'\n'}"

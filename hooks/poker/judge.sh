@@ -2,13 +2,12 @@
 # hooks/poker/judge.sh — the judge and the verbs that ask it (current, judge, cover). A part of
 # hooks/session-poker.sh, which sets every global and loads it; defines functions only.
 
-# cur8_owed_waivers settles the ledger (lib/owed.sh) by closing; the release card opens. A question not `failing`
+# cur8_owed_waivers settles the ledger (lib/owed.sh). A covered question
 # closes `waive:<question>`; given the unruled AC ids, each other `row:` item closes. Prints nothing.
 cur8_owed_waivers() {  # <facts_state output> [<unruled AC ids, one per line>] -> always 0
   local q k
   for q in $PROOF_QUESTIONS; do
-    printf '%s\n' "$1" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $(NF - 1) == "failing" { f = 1 } END { exit !f }' ||
-      poker_owed_close "$PV_REPO" "waive:$q" "no longer failing"
+    ! facts_question_covered "$1" "$q" || poker_owed_close "$PV_REPO" "waive:$q" "no longer failing"
   done
   [ "$#" -ge 2 ] || return 0
   while IFS= read -r k; do
@@ -65,13 +64,13 @@ cover_basis() {
 # order clause (empty with no release row), what is missing, and the working head. card.sh `_card_settles` reads this
 # function from this file, so a rewording changes both. A percent sign in it is written as two.
 cur8_unapproved_line() {
-  printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the user's word for the working head %s is approve release '<reply>'. The plan is unchanged."
+  printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the user's word for the working head %s is approve release. The plan is unchanged."
 }
 
 # cur8_stale_line -> the printf format of `current 8`'s refusal when code or a release-set file landed past the approved
 # head; its two %s are the working head and the approved one. Read by the card as `cur8_unapproved_line` is.
 cur8_stale_line() {
-  printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (approve release '<reply>'). The plan is unchanged."
+  printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (approve release). The plan is unchanged."
 }
 
 # cur8_release_holds <approved head> <working head> -> 0 when the approval covers the working head: the same head, or
@@ -149,7 +148,7 @@ cur7_judge() {
   fi
   for ac in $unruled; do printf '%s\n' "$(cur8_unruled_line "$ac")" >&2; done
   if [ "$rc" -eq 0 ]; then
-    die "current: 8 waits on a ruling of each row above; settle each on the release approval card, or waive it with waive <AC> '<their words>'. The plan is unchanged."
+    die "current: 8 waits on a ruling of each row above; settle each on the release approval card, or waive it on the person's answer to its ask with waive <AC>. The plan is unchanged."
     exit 1
   fi
   if [ "$rc" -eq 2 ]; then
@@ -180,7 +179,7 @@ COVER_LINE
   done <<COVER_JUDGED
 $(printf '%s\n' "$out" | awk -F'\t' '$NF != "covered"')
 COVER_JUDGED
-  die "Take the review or the regression run each line names and record it with proof-add, or have the user waive a question with waive <question> '<reply>'; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
+  die "Take the review or the regression run each line names and record it with proof-add, or have the user waive a question, their answer to its ask, with waive <question>; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
   exit 1
 }
 

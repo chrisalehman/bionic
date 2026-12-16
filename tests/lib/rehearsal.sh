@@ -10,7 +10,7 @@
 # output in <dir>/rehearsal.log, beside a `# by hand:` line for each file written by hand. A failing command stops the
 # rehearsal: its line and output go to stderr, rc 1, nothing on stdout; an unknown state is rc 2. After each command the
 # run's log is kept as <dir>/logs/<n>.log and the plan's checksum before and after is a line `<label>|<before>|<after>`
-# of <dir>/plan-sums. RH_WITHIN=<seconds> bounds each rehearsed ready's wait (300 unset).
+# of <dir>/plan-sums. Each rehearsed ready waits for its check's own end.
 # Every state starts at version 15 (_rh_fresh): Step 4 entered after Steps 0 to 3 through their cards. The states:
 #   delivered        the failed-review run carried through publish (the bare remote and
 #                    the stand-in gh), the merge and close-out to delivered: (rehearse prints the archived plan's path)
@@ -87,10 +87,10 @@ _rh_do() {
   printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /' >&2
   return 1
 }
-# _rh_ready <label> -> the row's ready with the line's carry (tests/lib/carry.sh), RH_WITHIN seconds at most: 0 only on LANDED.
+# _rh_ready <label> -> the row's ready with the line's carry (tests/lib/carry.sh): 0 only on LANDED.
 _rh_ready() {
   local why
-  _rh_run "$1" carry_call "$RH_REC/line" "$(( ${RH_WITHIN:-300} * 10 ))" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" ready
+  _rh_run "$1" carry_call "$RH_REC/line" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" ready
   printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^LANDED ' && return 0
   why="$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -m 1 -E '^(UNCARRIED|RED|CONFLICT|STALLED|GUARD|REFUSED) ')" || why="$(printf '%s\n' "$DOOR_OUT" | tail -n 1)"
   printf 'rehearse %s: %s did not land: %s\n' "$RH_STATE" "$1" "$why" >&2
@@ -110,7 +110,8 @@ _rh_sealed() { seal_fixture "$RH_PLAN" "$(run_log "$RH_PLAN")"; }
 _rh_row() { _rh_addrow "$2" "$3" "the run owes it · removed by: the row" && _rh_poker "$1" task-add "${@:3}"; }
 _rh_addrow() { RH_R="$1" RH_S="${3:+## $2
 
-cause: $3}" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] }; if (ENVIRON["RH_S"] != "") print "\n" ENVIRON["RH_S"] }' \
+cause: $3
+changes: none}" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] }; if (ENVIRON["RH_S"] != "") print "\n" ENVIRON["RH_S"] }' \
   "$RH_PLAN" > "$RH_PLAN.t" && mv "$RH_PLAN.t" "$RH_PLAN" && _rh_sealed && _rh_hand plan "the row $2"; }
 _rh_cell() {
   local w="$1"; shift
@@ -142,7 +143,9 @@ _rh_typed() {
   # Stamped the next whole second: after the ask it answers, which said.sh compares as text (an ask's `…SSZ` sorts after
   # a prompt's `…SS.000Z` in the same second), and before the panel _rh_stopped writes later, which must read fresh.
   at="$(s=$(( $(date +%s) + 1 )); date -u -r "$s" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$s" +%Y-%m-%dT%H:%M:%S.000Z)" || return 1
-  jq -c --arg t "$1" --arg s "$WORLD_SID" --arg at "$at" '.message.content = $t | .sessionId = $s | .timestamp = $at' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" \
+  # A message of its own, so an answer one ask used is never read again for the next.
+  jq -c --arg t "$1" --arg s "$WORLD_SID" --arg at "$at" --arg u "$(printf '50000000-0000-4000-8000-%012d' "$(wc -l < "$tr")")" \
+    '.message.content = $t | .sessionId = $s | .timestamp = $at | .uuid = $u' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" \
     >> "$tr" || return 1
   [ -f "$RH_ROOT/.bionic/tmp/loaded-$WORLD_SID.state" ] \
     || printf 'root=%s\nstarted=2026-10-01T00:00:00Z\ncwd=%s\n' "$RH_PLUGIN/hooks" "$RH_ROOT" \
@@ -166,8 +169,7 @@ _rh_stopped() {
 
 # _rh_reply <label> -> the user's typed reply to the newest release card, all as recommended, then replayed.
 _rh_reply() {
-  local w='all recommended'
-  _rh_typed "$w" && _rh_poker "$1" reply "$w"
+  _rh_typed 'all recommended' && _rh_poker "$1" reply
 }
 
 _rh_land() {
@@ -331,6 +333,9 @@ rh_remote() {
 #   pr view <n|address|head> [--json <f,...>] [--jq <expr>]   the request's JSON
 #   pr merge <sel> --merge | --squash       merges <h> into <b> on the remote by a merge commit | one commit
 #   pr close <sel>                          CLOSED, the remote unchanged
+#   issue view <n> [--json <f,...>] [--jq <expr>]   issue <n>'s number and state from <dir>/bin/gh.issues, one
+#                                           `<n>|<OPEN|CLOSED>` line each; an issue it holds no line for exits 1
+#   issue close <n> [--comment <text>]      issue <n> CLOSED
 #   auth token --user <u>                   the token of <u>'s `<u> <token>` line in <dir>/bin/gh.accounts, else exit 1
 # Each call's GH_TOKEN (`-` when none) and verb are appended to <dir>/bin/gh.token.
 # A merge sets MERGED and the new tip as the merge commit, made in a scratch clone of the calling repository's `origin`;
@@ -402,6 +407,17 @@ case "$verb" in
     IFS='|' read -r n s b h u m <<< "$l"
     put "$n" CLOSED -
     echo "closed pull request #$n" ;;
+  "issue view")
+    s="$(awk -F'|' -v n="${1:-}" '$1 == n { print $2; exit }' "$me/gh.issues" 2>/dev/null)"
+    [ -n "$s" ] || { echo "GraphQL: Could not resolve to an issue or pull request with the number of ${1:-}." >&2; exit 1; }
+    o="$(jq -cn --arg n "$1" --arg s "$s" '{number: ($n | tonumber), state: $s}')"; shift; q=""
+    while [ $# -gt 0 ]; do case "$1" in --jq|-q) q="$2"; shift ;; esac; shift; done
+    if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; else printf '%s\n' "$o"; fi ;;
+  "issue close")
+    n="${1:-}"; [ -n "$(awk -F'|' -v n="$n" '$1 == n' "$me/gh.issues" 2>/dev/null)" ] \
+      || { echo "GraphQL: Could not resolve to an issue or pull request with the number of $n." >&2; exit 1; }
+    awk -F'|' -v OFS='|' -v n="$n" '$1 == n { $2 = "CLOSED" } { print }' "$me/gh.issues" > "$me/gh.issues.n" && mv "$me/gh.issues.n" "$me/gh.issues"
+    echo "Closed issue #$n" ;;
   "auth token")
     u=""; while [ $# -gt 0 ]; do case "$1" in --user|-u) u="$2"; shift ;; esac; shift; done
     t="$(awk -v u="$u" '$1 == u { print $2; exit }' "$me/gh.accounts" 2>/dev/null)"
@@ -464,7 +480,7 @@ _rh_replay() {
 }
 
 _rh_card() { _rh_do "the Step ${1#step} card" bash "$RH_PLUGIN/scripts/card.sh" "$1" "$2"; }
-_rh_approve() { _rh_typed approved && _rh_poker "approve $1" approve "$1" approved; }
+_rh_approve() { _rh_typed approved && _rh_poker "approve $1" approve "$1"; }
 
 # rh_play <plan's page> <requirements> <spec> <plan's rows> -> RH_PLAN's run from the skill's invocation to Step 4, each
 # step ending on its card, approval and advance; the specs beside the plan's epic.
@@ -629,7 +645,7 @@ _rh_stage() {
     clean) _rh_build_ready && _rh_brief dw-T2 T2 && _rh_launch dw-T2 T2 ;;
     single-verify) _rh_cell "the release row moves to step 7" T2 step=7 && _rh_reg_row && _rh_verify ;;
     stop-rule)
-      _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' ;;
+      _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' --options 2 ;;
     release-waiting) _rh_release_card ;;
     failed-review)
       _rh_reply "the user's reply to the card" && _rh_poker "enter Step 8" current 8 \

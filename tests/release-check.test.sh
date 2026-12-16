@@ -2,24 +2,16 @@
 # tests/release-check.test.sh — tests/lib/release-check.sh, the release check, run as a release runs it: in a project
 # repository `$P` by a judge tree `$J`, a copy of this checkout's check and of the libraries it loads.
 #
-#   §LOCALE  the check gives one verdict whatever the caller's locale: run under LC_ALL=C and under
-#            LC_ALL=en_US.UTF-8 over an entry and a test file holding non-ASCII text, among it a byte no UTF-8
-#            reader can decode, it prints the same lines and exits the same (lc1).
-#   §UNREAD  a stated sentence the check could not read is reported unread and the check exits 2; it never reads as a
-#            deferral with no stated sentence (un1). `release_deferrals` says the same id is unread, and reads a
-#            sentence the entry holds as stated, both sides folded alike (un1e). A second pass of the question that
-#            restates a deferral is the one the check and `release_deferrals` read: one deferral, not three (un2).
-#   §LANDING the check renders the entry's landing numbers with the head's own release-note verb, not the judge's: an entry
-#            the head rendered is held (ln1); a head holding no verb is refused, rc 2 (ln2); a run leaves no scratch tree under its TMPDIR (ln3).
-#   §TWICE   a row that landed after the numbers and again at the commit pasting them is named once, at the landing
-#            the numbers miss (tw1): the check reads every landing of a row, not its newest.
-#   §FIGURES a figure the entry states twice is held to its other statement: an id the opening names as a limit not met
-#            or carried that Known limits omit (fg1), a size count tests/lib/size.ceiling (fg2) or the entry (fg2b) states
-#            at a head that differs from `--count` there, and a command's stated ceiling that differs from SC_CEILING's
-#            (fg3) are each refused, rc 1; an entry where all three agree passes with one `figures:` line (fg4); a
-#            head that is no commit here is not held, with one line (fg5).
-#   §COPIES  a refused copy opens its approval's ask on the bound run, once (cp1).
-#   §BASE    release_base: the nearest tag merged into the branch, read in one git start (RB-1) or tag by tag (RB-2).
+# Its sections, each title saying what it holds and each cell's name what it shows:
+#   §LOCALE
+#   §UNREAD
+#   §LANDING
+#   §COUNTS
+#   §TWICE
+#   §FIGURES
+#   §COPIES
+#   §BASE
+#   §WORDS
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
 # copies.sh, payload/scripts/lib/ and hooks/, copied from this checkout, so the check loads `$J`'s libraries. `$P` holds
@@ -217,6 +209,41 @@ expect_eq "(ln2) a head holding no release-note verb is refused, rc 2" \
   "$RC_RC|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -F 'holds no release-note verb')"
 P="$LN_P" RC_PLAN="$LN_PLAN" J="$LN_J"
 
+section "§COUNTS: the entry's line of the run's counts is drawn from the record, and a count that differs is refused"
+# fails-when: release-note prints no line of the run's counts, or one with a size of code no setting asked for; check 4
+# skips the line, so an entry stating 14 tasks added where the record holds one passes.
+CN_P="$P" CN_PLAN="$RC_PLAN"
+cp -R "$P" "$RC_ROOT/project-5" && P="$RC_ROOT/project-5" && RC_PLAN="$P/${CN_PLAN#"$CN_P"/}"
+# No count a constant: a row added past the approved text (one call), a point's run and the regression's, proved twice,
+# and a waiver.
+CN_LOG="$(plan_fixture_log "$RC_PLAN")" CN_H="$(git -C "$P" rev-parse HEAD)"
+( cd "$P" && bash -c '. "$1/seal.sh" && _seal_place "$2" && mkdir -p "$_SEAL_HOME" && cp "$2" "${_SEAL_FILE%.seal}.approved"' _ "$J/payload/scripts/lib" "$RC_PLAN" )
+awk '1; /^\|---/ && !d++ { print "| T9 | 4 | build | a row | — | 30 | REQ-1 | bin/tool.sh | — |" }' "$RC_PLAN" > "$RC_PLAN.n" && mv "$RC_PLAN.n" "$RC_PLAN"
+printf "run/v1|ev=proof|kind=%s|head=$CN_H|evidence=%s|at=2026-12-06T10:00:00Z\n" point p regression r regression r >> "$CN_LOG"
+printf 'run/v1|ev=waiver|ac=AC-1.1|at=2026-12-06T10:00:00Z\n' >> "$CN_LOG"; seal_fixture "$RC_PLAN" "$CN_LOG"
+rm -rf "$P/hooks" && cp -R "$J/hooks" "$P/hooks" && mkdir -p "$P/payload/scripts" && cp -R "$J/payload/scripts/lib" "$P/payload/scripts/lib" \
+  && git -C "$P" add -A && git -C "$P" commit -qm "the head's own verb, whole"
+CN_AT="$(git -C "$P" rev-parse HEAD)" CN_ROWS="$(/usr/bin/grep -c '^| T[0-9]' "$RC_PLAN" | tr -d ' ')"
+cn_entry() {  # <sed edit of the counts line> -> the entry's block as the head's verb renders it, the edit made, committed
+  { LC_ALL=C awk '/^### The landing numbers/ { exit } 1' "$P/CHANGELOG.md"
+    ( cd "$P" && LC_ALL=C bash hooks/session-poker.sh release-note --at "$CN_AT" --on "$RC_ON" "$RC_PLAN" ) | sed "/^run: /$1"; } \
+    > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam "the entry's numbers"
+}
+cn_entry 's/x/x/'
+CN_LINE="$(git -C "$P" show HEAD:CHANGELOG.md | /usr/bin/grep '^run: ')"
+expect_regex "(cn0) AC-25.1 the block holds one line of the run's counts: one row added and its call, two whole runs, a waiver" \
+  "^run: tasks=$CN_ROWS landed=0 planned=$((CN_ROWS - 1)) added=1 · full-runs=2 · criteria=[0-9]+ met=[0-9]+ waived=1 · calls=1 born=1\$" "$CN_LINE"
+expect_absent "(cn0b) AC-25.3 …and states no size of code" "size" "$CN_LINE"
+rc_run C
+expect_eq "(cn1) the check holds the line to the head's render" \
+  "landing-numbers: $RC_V agrees with the landing report at ${CN_AT:0:12}" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^landing-numbers: ')"
+git -C "$P" reset -q --hard HEAD~1 && cn_entry 's/ added=1 / added=14 /'
+rc_run C
+expect_eq "(cn2) AC-25.2 an entry stating 14 tasks added where the record holds one is refused by its field, rc 1" \
+  "1|release-check: the landing numbers of $RC_V say added=14 where the landing report at ${CN_AT:0:12} says added=1" \
+  "$RC_RC|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^release-check: the landing numbers ')"
+P="$CN_P" RC_PLAN="$CN_PLAN"
+
 section "§TWICE: a row that landed twice, the numbers pasted between its landings, is named at the landing they miss"
 # fails-when: the check reads a row's newest landing alone, so the landing the numbers miss is never read.
 TW_P="$P" TW_PLAN="$RC_PLAN"
@@ -293,13 +320,19 @@ expect_eq "(fg5) a head that is no commit here is not held, rc 0" \
   "$RC_RC|$FG_OUT"
 P="$FG_P" RC_PLAN="$FG_PLAN"
 
-section "§COPIES: a copy the check refuses opens its approval's ask on the bound run"
-# fails-when: the check asks for a copy's approval and opens no ask.
+section "§COPIES: a copy the check refuses names the one home and the command that puts it to the person, and opens no ask"
+# fails-when: the check opens an ask for a copy's approval, or its line names no command that puts the copy to the person.
 CP_B="$(git -C "$P" rev-parse HEAD)"; for f in 1 2; do seq -f 'echo copy%g' 6 > "$P/bin/c$f.sh"; done; git -C "$P" add bin && git -C "$P" commit -qm c
-cp_run() { local o; o="$(cd "$P" && env -u CLAUDE_CODE_SESSION_ID BIONIC_CHECK_PROJECT="$P" "$@" bash "$J/tests/lib/copies.sh" "$CP_B" HEAD)"
-  CP_N="$CP_N|$?|$(/usr/bin/grep -c "|key=approve:$(sed -n 's/.*(\(copy:[0-9a-f]*\)).*/\1/p' <<< "$o")|" "$(plan_fixture_log "$RC_PLAN")")"; }
-CP_N=; cp_run; mkdir -p "$P/.bionic/tmp" && echo "plan=$RC_PLAN" > "$P/.bionic/tmp/engaged-s.state"; cp_run CLAUDE_CODE_SESSION_ID=s; cp_run CLAUDE_CODE_SESSION_ID=s
-expect_eq "(cp1) unbound, the refusal opens no ask; bound, it opens approve:copy:<id> once over two checks" "|1|0|1|1|1|1" "$CP_N"
+cp_asks() { /usr/bin/grep -cF "|key=approve:copy:" "$(plan_fixture_log "$RC_PLAN")"; }
+cp_run() { CP_O="$(cd "$P" && env -u CLAUDE_CODE_SESSION_ID BIONIC_CHECK_PROJECT="$P" "$@" bash "$J/tests/lib/copies.sh" "$CP_B" HEAD)"
+  CP_N="$CP_N|$?|$(cp_asks)|$(/usr/bin/grep -cE 'call the one home.*session-poker\.sh approve copy:[0-9a-f]+ asks them' <<< "$CP_O")"; }
+CP_N=; cp_run; mkdir -p "$P/.bionic/tmp" && echo "plan=$RC_PLAN" > "$P/.bionic/tmp/engaged-s.state"; cp_run CLAUDE_CODE_SESSION_ID=s
+expect_eq "(cp1) unbound or bound, the refusal (rc 1) names the command and opens no ask" "|1|0|1|1|0|1" "$CP_N"
+CP_ID="$(sed -n 's/.*(\(copy:[0-9a-f]*\)).*/\1/p' <<< "$CP_O" | head -1)"
+CP_A="$(cd "$P" && CLAUDE_CODE_SESSION_ID=s bash "$SRC/hooks/session-poker.sh" approve "$CP_ID" 2>&1)"; CP_RC=$?
+expect_eq "(cp2) the command it names, with no ask open, asks it (exit 0) and opens approve:$CP_ID, the extractor cp1 read" "0|1|1" \
+  "$CP_RC|$(/usr/bin/grep -c "asked: nothing is recorded, and the ask approve:$CP_ID is open" <<< "$CP_A")|$(cp_asks)"
+[ "$CP_RC" = 0 ] || printf '      approve said: %s\n' "$CP_A"
 
 section "§BASE: the release base is the nearest tag merged into the branch"
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
@@ -318,5 +351,29 @@ RBV="$(git -C "$RBR/r" rev-parse 'v2^{commit}')"
 expect_eq "RB-1 the nearest tag merged into the branch, the head's own and a side branch's left out, read in one git start" "$RBV|tag v2 on main|1" "$(rb)"
 expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the same base" "$RBV|tag v2 on main|yes" \
   "$(rb old | awk -F'|' '{ print $1 "|" $2 "|" ($3 > 3 ? "yes" : $3) }')"
+
+section "§WORDS: a usage, a flag or a parse with a place for the person's words is refused; the tree under test holds none"
+# fails-when: the search misses a quoted placeholder for their words, a flag taking them or a parse of one, = form
+# included; or it refuses the tree under test, whose verbs take no words; or the full check runs no search.
+rc_run C
+expect_eq "(wd0) the full check runs the search: one words: line" "1" "$(/usr/bin/grep -c '^words: ' <<< "$RC_OUT")"
+WD="$RC_ROOT/words"; mkdir -p "$WD/payload" && git -C "$WD" init -q -b main && cp -R "$SRC/hooks" "$WD/hooks" \
+  && cp -R "$SRC/payload/scripts" "$WD/payload/scripts" && git -C "$WD" add -A && git -C "$WD" commit -qm tree
+wd_run() { WD_OUT="$(cd "$WD" && bash "$J/tests/lib/release-check.sh" --words HEAD 2>&1)"; WD_RC=$?; }
+wd_says() { /usr/bin/grep -c "^release-check: $1 has a place for the person's words" <<< "$WD_OUT"; }
+wd_run
+expect_eq "(wd1) the tree under test passes (rc 0): one words: line, no line refused" "0|1|0" \
+  "$WD_RC|$(/usr/bin/grep -c '^words: ' <<< "$WD_OUT")|$(/usr/bin/grep -c "place for the person's words" <<< "$WD_OUT")"
+# wd_plant <case> <file> <line> -> the line appended to <file> in a commit of its own, the search run, the commit undone.
+wd_plant() {
+  printf '%s\n' "$3" >> "$WD/$2" && git -C "$WD" commit -qam plant
+  local n; n="$(wc -l < "$WD/$2" | tr -d ' ')"; wd_run
+  expect_eq "($1) refused (rc 1), naming $2:<line>" "1|1" "$WD_RC|$(wd_says "$2:$n")"
+  git -C "$WD" reset -q --hard HEAD~1
+}
+wd_plant wd2 hooks/session-poker.sh "  die \"  bash \${HOOK_DIR}/session-poker.sh end '<their words>'   end the run on their word\""
+wd_plant wd3 payload/scripts/spawn-worktree.sh 'echo "usage: land <tree> --said <text>"'
+wd_plant wd4 hooks/poker/proof.sh '      --reply) AP_REPLY="$2"; shift 2 ;;'
+wd_plant wd5 payload/scripts/lib/line.sh '    --words=*) LINE_SAID="${1#*=}" ;;'
 
 finish

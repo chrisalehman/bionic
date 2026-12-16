@@ -1,68 +1,7 @@
 #!/bin/bash
 # tests/units.test.sh — payload/scripts/lib/units.sh: THE ONE READER OF `## Tasks`
 # The contract three callers bind to (the evidence gate's ledger and prototype checks, the tick's FILL and the Step-3
-# wall), so that none carries a parser of its own. The questions, one per section:
-#   §1 units_rows <plan>          the thirteen fields, in the FIXED order, whatever order the table's columns are written in;
-#                                 the `worktree` (11) and `base` (12) cells are OPTIONAL, absent reading empty, `base` a commit id
-#   §2 header names               reversed columns give identical output
-#   §3 the ## Tasks section       is read, and nothing else
-#   §4 units_ready <plan> <step>  which rows at that step may be dispatched now
-#   §6 units_validate <plan>      one line per broken invariant, naming the id and the rule
-#   §7 units_validate <plan>      a missing column is a violation of the table, not of a row
-#   §9 a markdown-escaped pipe    in a cell
-#   §ORDER   build, regression, review, release: units_validate refuses any other order naming the rows; units_order reads it
-#   §AFTER-PUBLISH  after the release is the record's publish order: a step-4 fix row published past the release
-#            is read as a piece; the record's order reversed refuses; no record falls back to the plan's order
-#   §JUDGE   covered at the last green whole run's head; past it each commit owes its row's suites, never a second whole run
-#   §WALK    the regression walk excuses a real release merge whose check passed, as the judge's cover reads it
-#   §SECOND  regression-run at a head past the plan's whole run refuses a second whole run in one line with nothing run,
-#            and at the head the whole run read it does not refuse
-#   §DEBT    a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts;
-#            task-add's cap refusal, its fourth-fix refusal and its count line each go red when removed
-#   §OWN     a row born on the orchestrator's own call counts against fix-cap:, refused past it, outside the plan's
-#            files (a suite or a tests/lib/ file aside) or after the release approval
-#   §COMMENTS    a landed change to comments alone is no fix on its file: line_comments_only reads it with the
-#            landing's lexer, and the fourth-fix count leaves the row out
-#   §OWN-DOCS    an own-call row whose Files are all prose by the prose list is born exempt from fix-cap:, one code or
-#            test path makes it counted and refused past the cap, read from the row's Files each time the cap is counted
-#   §CAUSE-LINE  a record or own birth with no cause line in its section is refused
-#   §ASK     a row edited by hand reads as lib/plan-read.sh's row reads it; a floor row whose review proof stands at
-#            an older head is ready only when the judge reads the reviews covered; the fix policy is the header's
-#   §LIVE    a launch the run's log holds reads active under its name and is not ready; a dry copy reads its plan's run
-#   §BORN    a row's born event, one per row, is read by the fix-cap's count, the findings and the marks; a marker in
-#            the page's text is none
-#   §BACK    a launch taken back by one function: a cancel for a launch in the log
-#   §TREE    a row's tree and base read from the newest tree event in the log
-#   §LEDGER  a landed row with no line asked of the reader: admitted when it answers landed
-#   §DROP    a drop in the run's log reads dropped to the reader and the fill at 15, launched or not; a wait on it is met
-#   §UNTIMED a dispatch or a tree line with no instant: the reader's dispatched and tree, never the fill's launch or tree
-#   §NAMED   a task at 15 names in its deps the approval it waits on; the fill takes every wait from plan_read_waits
-#   §ORDER-15  the order and its post-release exception hold at 15, a row's state the run's, the exception's waits the reader's
-#   §DEPS-15   a row at 15 waits by its deps and kind alone: no step hold; a questions tag judged
-#   §POINT-NONE  a plan with no point, or a task cell that only resembles the mark, reads the order, the waits and the
-#              whole run's open-row refusal as before
-#   §POINT-MARK  a test row marked ` · point` waits on its deps alone and is never the regression row; the validator
-#              admits the mark on a test row at step 5 or earlier only
-#   §POINT-RUN   a point's run is held by its own rows; an open point holds no whole run and writes no regression proof
-#   §UNBORN      a row added past the approval with no born event is not ready and holds no later row and no point
-#   §POINT-RED   a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows
-#   §REVIEW-WAITS  the planned whole runs are one list; a review row waits on each placed before it until it lands
-#   §WALK-WAITS a row of the kind walk is the walk; every review row waits on each walk row until it lands
-#   §LIVE-BUILD a review reading the live head waits on a build row still open, however late the row was born
-#   §HELD      inside a held command the table's answer and the status pass are kept, keyed by the plan and the row facts
-#   §ONCE      inside a held command the schedule, the run's place and the waits are worked out once for the plan
-#              and the facts, in a memo or a later one, and again after an append or an edit
-#   §RELEASE   whether a row is the plan's release is lib/plan-read.sh's one `release_row`, in each state its askers pass
-#   §KINDS     one list holds the kinds of row, the read-only kinds, and the role each kind draws or is offered; the tag's
-#              rule and the kind words are spelt in that library alone
-#   §LISTS     the measured keys follow their source
-#   §WIDTH     units_width: chain, peak, mean, narrow stretches, edge classes, implied rows
-#   §ASKS      the readers in units, plans, asks and walls ask the run's log
-# Header-keyed is the whole point: §2 reverses every column and the TSV must come out byte-identical. The table in
-# `tasks_table` is a verbatim specimen of a live plan's `## Tasks`, cut to the nine cells of a page at 15, because the plan
-# tree is absent from a worktree and a hand-copied one tests its own typing. The reversal is name-blind on purpose: a
-# permuter keyed on names would be a second implementation of the thing under test. §WALK alone is live tier: it reads
-# this repository's own release merges, read-only.
+# wall), so that none carries a parser of its own.
 # Usage: bash tests/units.test.sh
 
 set -uo pipefail
@@ -101,6 +40,8 @@ nlines() { [ -z "$1" ] && { printf '0'; return; }; printf '%s\n' "$1" | wc -l | 
 
 setup_section "0s — the fixtures"
 
+# A verbatim specimen of a live plan's `## Tasks`, cut to the nine cells of a page at 15: the plan tree is absent from
+# a worktree, and a hand-copied table tests its own typing.
 cat > "$SANDBOX/tasks-table.md" <<'TASKS_TABLE_EOF'
 | id | step | kind | task | deps | size | serves | Files | artifact |
 |---|---|---|---|---|---|---|---|---|
@@ -136,6 +77,7 @@ TASKS_TABLE_EOF
   printf -- '## Verification Matrix\n\n| AC | Criterion |\n|---|---|\n| AC-1e.1 | id | 4 | x |\n'
 } > "$SANDBOX/live.md"
 
+# The reversal is name-blind: a permuter keyed on header names would be a second implementation of the reader.
 reverse_cells() {
   awk '
     /^[[:space:]]*\|/ {
@@ -597,17 +539,17 @@ sec_poke --starter someone
 expect_eq "SEC-3 --starter that is neither of the two: a usage error (exit 2), nothing ran, no log" "2|no|$SEC_N" "$SEC_RC|$(sec_ran)|$(sec_logs)"
 expect_contains "SEC-3b …naming the two starters" "regression-run --starter takes orchestrator or person." "$SEC_OUT"
 sec_poke --starter person
-expect_eq "SEC-4 --starter person with no --reason: refused (exit 1), nothing ran, no log" "1|no|$SEC_N" "$SEC_RC|$(sec_ran)|$(sec_logs)"
-expect_contains "SEC-4b …asking for the reason" "--starter person needs --reason" "$SEC_OUT"
+expect_eq "SEC-4 --starter person with no message of the person's to read: refused (exit 1), nothing ran, no log" "1|no|$SEC_N" "$SEC_RC|$(sec_ran)|$(sec_logs)"
+expect_contains "SEC-4b …saying no message was read" "no message the person typed" "$SEC_OUT"
 d="$SEC_ROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SEC")"; mkdir -p "$d" "$SEC/.bionic/tmp"; printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$SEC" > "$SEC/.bionic/tmp/loaded-$SEC_SID.state"; { cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl"; jq -c --arg t 'the user asked for a second run' '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; } > "$d/$SEC_SID.jsonl"
-sec_poke --starter person --reason 'the user asked for a second run'
+sec_poke --starter person
 expect_eq "SEC-1 the working head is H+1, past the whole run at H: the regression runs (exit 0, marker written, one more log)" \
   "0|yes|$((SEC_N + 1))" "$SEC_RC|$(sec_ran)|$(sec_logs)"
 expect_contains "SEC-1b …and the verb reports the run at H+1, with its log" \
   "regression-run — head=$SEC_H1 dirty=0 rc=0 evidence=$SEC_REL/regression-run-$SEC_H1.log" "$SEC_OUT"
 expect_absent "SEC-1c …and no refusal names the whole run at H" "runs once" "$SEC_OUT"
-expect_contains "SEC-1d …and its run line names the person as its starter, with the reason" \
-  "|starter=person|reason=the user asked for a second run|at=" "$(sec_runline "regression-run-$SEC_H1.log")"
+expect_contains "SEC-1d …and its run line names the person as its starter, with their latest message as the reason" \
+  "|starter=person|reason=the user asked for a second run|message=" "$(sec_runline "regression-run-$SEC_H1.log")"
 
 section "§DEBT — the review-born count: exempt under fix-policy: or counted, and the three task-add rules each held by a row a removal turns red"
 # A review-born row rated inside fix-policy: is exempt from fix-cap:; one the person promoted from outside it, or born of
@@ -673,10 +615,18 @@ db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 b
   local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
   [ "$5" != own ] || t=own
   awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
-  case "${DB_NO_CAUSE:-}:$5" in :regression*) ;; :*) db_cause "$p" "$3" ;; esac
+  case "${DB_NO_CAUSE:-}:$5" in *:regression*) ;; :*) db_cause "$p" "$3" ;; *) printf '\n## %s — Fix %s\n\nchanges: none\n' "$3" "$3" >> "$p" ;; esac
   db_ta "$@"
 }
-db_cause() { printf '\n## %s — Fix %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\n' "$2" "$2" >> "$1"; }
+# db_cause <plan> <id>: the row's section states its cause and that it changes none; a section DB_NO_CAUSE wrote, holding
+# only the changes line, gains the cause line under its heading.
+db_cause() {
+  if /usr/bin/grep -q "^## $2 " "$1"; then
+    awk -v h="## $2 " '{ print } index($0, h) == 1 { print ""; print "cause: the defect · belongs: lib · removes · removed by: the fix" }' "$1" > "$1.t" && mv "$1.t" "$1"
+  else
+    printf '\n## %s — Fix %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$2" "$2" >> "$1"
+  fi
+}
 db_ta() {
   DB_RC=0
   DB_OUT="$(cd "$2" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
@@ -808,6 +758,12 @@ expect_eq "OWN-1 inside the plan's files and under the cap, task-add --born own 
   "0|yes" "$DB_RC|$(own_has "$DB_OUT" "T6 is born on the orchestrator's own call · counted 1 of 2")"
 expect_regex "OWN-1b …its one born event says it was the orchestrator's call" '\|reason=own\|.*by=orchestrator\|' "$(own_ev "$OW_R" T6)"
 expect_eq "OWN-1c …and the one counter counts it against fix-cap:" "T6	own	counted" "$(db_lib units_born_counted "$OW_P")"
+expect_contains "OWN-1d AC-35.1 …and its own call carries the row's size as the minutes it adds" "|belongs=lib|adds=30|opinion=o" \
+  "$(/usr/bin/grep -h '|ev=ruling|.*|row=T6|' "$(db_log "$OW_R")" 2>/dev/null || true)"
+OW_R="$(db_repo own-adds)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
+db_poke "$DB_POKER" "$OW_R" T6 a.sh own --adds 5
+expect_eq "OWN-1e AC-35.1 a row's size is its minutes: task-add --adds is the usage error (exit 2), and nothing is born" "2|yes|" \
+  "$DB_RC|$(own_has "$DB_OUT" "task-add takes no --adds")|$(own_ev "$OW_R" T6)"
 OW_R="$(db_repo own-cap)"
 OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")" 'fix-cap-raiser: person')"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
@@ -845,8 +801,8 @@ db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
 expect_eq "OWN-6a AC-16.1 the cap full and no --why: a raise says why, so the row is refused (exit 1) naming it, and no raise and no born event is written" \
   "1|yes|0|0" "$DB_RC|$(own_has "$DB_OUT" "a raise of fix-cap says why: task-add T6 --born")|$(own_born_n "$OW_R")|$(own_raises "$OW_R")"
 db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1" --why 'the cap is full and the row is owed'
-expect_eq "OWN-6a2 …and with its --why the same row is born (exit 0), one raise, and the raise's event holds the reason" \
-  "0|1|1|1" "$DB_RC|$(own_raises "$OW_R")|$(own_born_n "$OW_R")|$(/usr/bin/grep -c '|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|why=the cap is full and the row is owed|' "$(db_log "$OW_R")")"
+expect_eq "OWN-6a2 …and with its --why the same row is born (exit 0), one raise, and the raise's event holds the reason and the row's size as its minutes" \
+  "0|1|1|1" "$DB_RC|$(own_raises "$OW_R")|$(own_born_n "$OW_R")|$(/usr/bin/grep -c '|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|why=the cap is full and the row is owed|adds=30|' "$(db_log "$OW_R")")"
 own_cap_row own-raise-refused
 chmod a-w "$(db_log "$OW_R")"
 db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1" --why 'the cap is full and the row is owed'
@@ -960,7 +916,7 @@ cl_case() {  # <poker> <born> -> `<rc>|<line printed>|<born events>` without the
 }
 expect_eq "CL-1 --born <record>#1 with no cause line is refused, printing the line, and born with it" "1|1|0 0|1" "$(cl_case "$DB_POKER" "$DB_CARRIED/critic.md#1")"
 expect_eq "CL-2 --born own the same" "1|1|0 0|1" "$(cl_case "$DB_POKER" own)"
-DBM_CAUSE="$(db_mutant cause 'die "REFUSED — [$]TA_ID is [$]TA_OF, ')"
+DBM_CAUSE="$(db_mutant cause 'die "REFUSED — [$]TA_ID is [$]TA_OF, and its section states no cause line')"
 expect_eq "CL-3 precondition: the mutant removes the one refusal, parses, and differs" "1 0 differs" "$(db_mut_ok cause "$DBM_CAUSE")"
 expect_eq "CL-3b with the section unread, CL-1's row is born without the line, and the second add, with the line, is refused as registered already: one born event" "0|0|1 1|1" "$(cl_case "$DBM_CAUSE" "$DB_CARRIED/critic.md#1")"
 
@@ -1231,11 +1187,11 @@ expect_contains "UB-9 control: the tick over the run prints its plan report" "po
 expect_eq "UB-9 AC-24.1 the tick names the refused T6, the row T5 its wait holds, and the refusal" \
   "poker: UNBORN T6 — holds T5; refused: born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
   "$(printf '%s\n' "$UB_TICK" | /usr/bin/grep -F 'UNBORN ')"
-# A drop of an unborn row releases every row that waits on it, so it takes the person's typed words as a planned whole run's does.
-ub_drop() {  # <words> <config dir> -> UB_OUT, UB_RC: task-add T6 --drop <words>, the session's words read under <config dir>
+# A drop of an unborn row releases every row that waits on it, so it is recorded with the person's latest message.
+ub_drop() {  # <config dir> -> UB_OUT, UB_RC: task-add T6 --drop, the session's messages read under <config dir>
   UB_RC=0
-  UB_OUT="$(cd "$UB_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$2" \
-    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$DB_POKER" task-add T6 --drop "$1" 2>&1)" || UB_RC=$?
+  UB_OUT="$(cd "$UB_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$1" \
+    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$DB_POKER" task-add T6 --drop 2>&1)" || UB_RC=$?
 }
 ub_drops() { /usr/bin/grep -c '|ev=drop|row=T6|' "$(db_log "$UB_R")" || :; }
 ub_unb() { db_lib units_unborn "$UB_P" | cut -f1 | paste -sd' ' -; }
@@ -1244,11 +1200,12 @@ UB_SAID="$DB_ROOT/said-cfg"
 d="$UB_SAID/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$UB_R")"; mkdir -p "$d" "$UB_R/.bionic/tmp"
 printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$UB_R" > "$UB_R/.bionic/tmp/loaded-$DB_SID.state"
 { cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl"; jq -c --arg t "$UB_WORDS" '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; } > "$d/$DB_SID.jsonl"
-ub_drop 'remove the row T6 from the plan, the person has no use for it' "$UB_SAID"
-expect_eq "UB-10 AC-22.1 a drop of the unborn T6 on words the person never typed is refused (exit 1): no drop is written and T6 is still unborn" "1|0|T6" "$UB_RC|$(ub_drops)|$(ub_unb)"
-expect_contains "UB-10b …and the refusal names the drop of an unborn row as the person's own word" "the drop of an unborn row is the user's own word" "$UB_OUT"
-ub_drop "$UB_WORDS" "$UB_SAID"
-expect_eq "UB-10c control: on the person's typed words the same drop is written (exit 0) once, and T6 is unborn no more" "0|1|" "$UB_RC|$(ub_drops)|$(ub_unb)"
+ub_drop "$DB_ROOT/no-said-cfg"
+expect_eq "UB-10 AC-22.1 a drop of the unborn T6 with no message of the person's to read is refused (exit 1): no drop is written and T6 is still unborn" "1|0|T6" "$UB_RC|$(ub_drops)|$(ub_unb)"
+expect_contains "UB-10b …and the refusal says no message was read" "no message the person typed" "$UB_OUT"
+ub_drop "$UB_SAID"
+expect_eq "UB-10c control: on the person's latest message the same drop is written (exit 0) once, holding it, and T6 is unborn no more" "0|1|1|" \
+  "$UB_RC|$(ub_drops)|$(/usr/bin/grep -cF "|ev=drop|row=T6|why=$UB_WORDS|" "$(db_log "$UB_R")")|$(ub_unb)"
 
 UB_R="$SANDBOX/unb-step2"; UB_P="$UB_R/docs/plans/e/ua.plan.md"; mkdir -p "${UB_P%/*}"; git -C "$UB_R" init -q
 printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n' > "$UB_P"; UB_L="$(run_log "$UB_P")"; mkdir -p "${UB_L%/*}"
@@ -1438,7 +1395,7 @@ section "§KINDS — one list holds the kinds of row, which of them take a read-
 # fails-when: a kind reads a slot or a role other than the one its copies answered before the list, the validator's
 # refusal names other kinds, or the tag's rule or the kind words are spelt again outside the list's library.
 expect_eq "KD-1 the kinds, in the order the validator's refusal names them; the read-only kinds are verify, walk and review" \
-  "build test verify walk review doc integrate close prototype|verify walk review|build test|review" \
+  "build test verify walk review doc integrate close prototype correction|verify walk review|build test correction|review" \
   "$(call units_kinds)|$(call units_kinds slot readonly)|$(call units_kinds role tag)|$(call units_kinds role questions)"
 KD_GOT=""
 for KD_K in build test verify walk review doc integrate close prototype '' nope 'build test'; do
@@ -1454,15 +1411,28 @@ expect_eq "KD-3 the role offered a row that names none: the role its questions a
   "$(for KD_K in build test verify walk review doc integrate close prototype nope; do call units_kind_offer "$KD_K"; printf ' '; done | sed 's/ $//')"
 pt T1 4 nope b1 — a.sh T2 4 build b2 — b.sh
 expect_eq "KD-4 the validator refuses a kind the list does not hold, naming the list's kinds" \
-  "T1: kind nope is not one of build test verify walk review doc integrate close prototype" \
+  "T1: kind nope is not one of build test verify walk review doc integrate close prototype correction" \
   "$(call units_validate "$PT" | grep -F 'kind nope')"
+pt T1 7 correction c1 — a.sh T2 8 correction c2 — b.sh
+expect_eq "KD-4b a correction row comes after the merge: one at step 7 is refused naming step 8, one at step 8 is not" \
+  "T1: a correction row comes after the merge: put T1 at step 8" "$(call units_validate "$PT" | grep -F 'a correction row')"
+pt T1 4 build b1 — a.sh T6 8 integrate merge — record/pt/T6.md T7 8 correction fix — a.sh
+expect_eq "KD-4c …and reads the merge: it waits on the integrate row, not on the build row writing its file" "merge|T6" "$(pw T7)"
+pt T1 4 build b1 — a.sh T2 4 doc rel — CHANGELOG.md T6 8 integrate merge — record/pt/T6.md T7 8 correction fix — 'a.sh, CHANGELOG.md' \
+  T9 8 correction fix2 — a.sh
+expect_eq "KD-4d a release row reading head beside two corrections: the table stands with no cycle, the release row waits on the build row and on neither correction, each correction on the merge" \
+  "|approval:plan,head|T1|merge|T6|merge|T6" "$(call units_validate "$PT")|$(pw T2)|$(pw T7)|$(pw T9)"
+pt T1 4 build b1 — a.sh T6 8 integrate merge — record/pt/T6.md T7 8 correction fix — 'a.sh, CHANGELOG.md' \
+  T5 8 doc note CHANGELOG.md n.md T4 8 doc note2 T7 n2.md T8 9 close c CHANGELOG.md record/pt/T8.md
+expect_eq "KD-4e a path the correction writes: read at its step it is not waited on, read at a later step it is, and a deps cell naming the correction is obeyed" \
+  "approval:plan,head,CHANGELOG.md|T1|merge,CHANGELOG.md|T6 T7|approval:plan,head,T7|T1 T7" "$(pw T5)|$(pw T8)|$(pw T4)"
 kd_spelt() {  # <fixed string> -> the code files under payload/scripts and hooks that spell it, paths from the tree
   (cd "$REPO_ROOT" && /usr/bin/grep -rlF -- "$1" payload/scripts hooks 2>/dev/null | sort | paste -sd' ' -)
 }
 expect_eq "KD-5 the tag's rule is spelt in one file, the list's library" \
   "payload/scripts/lib/units.sh" "$(kd_spelt 'complexity:[[:space:]]*([[:alpha:]]+)')"
 expect_eq "KD-5b …and the kinds in one line nowhere, so the validator's words are the list's" \
-  "" "$(kd_spelt 'build test verify walk review doc integrate close prototype')"
+  "" "$(kd_spelt 'build test verify walk review doc integrate close prototype correction')"
 kd_reader() {  # -> the kinds hooks/poker/plan.sh reads as a reader row's, one record of its own owed, of every kind and a word none holds
   bash -c 'eval "$(/usr/bin/grep -E "^poker_reader_kind\(\) " "$1")" || exit 1
     for k in $2 nope; do poker_reader_kind "$k" && printf "%s " "$k"; done' _ "$BIONIC_HOOKS_DIR/poker/plan.sh" "$(call units_kinds)" | sed 's/ $//'
@@ -1599,4 +1569,14 @@ expect_eq "AS-6 units_record_landings handed a log no plan joins exits 2 with th
   "|rc=2|$AS_W" "$(as_say units_record_landings "$AS_ODD")"
 expect_eq "AS-6b units_landings refuses it too, never answering no landed rows" "|rc=2|$AS_W" "$(as_say units_landings "$AS_P" "$AS_ODD")"
 expect_eq "AS-6c …and units_unrecorded, never answering every merge unrecorded" "|rc=2|$AS_W" "$(as_say units_unrecorded "$AS_P" "$AS_ODD")"
+
+section "§LOOP-CAP — the cap on one question's failed passes of the loop is the header's review-loop-cap:, 3 when the plan states none"
+# fails-when: a plan stating no cap reads none (uncapped), a stated cap is not read, or a line below the header is.
+LC_P="$SANDBOX/loop-cap.plan.md"
+lc_cap() { printf -- "---\nrigor: double\n$1---\n\n# p\n\n${2:-}" > "$LC_P"
+  bash -c '. "$1/units.sh" && . "$1/run.sh" && units_review_loop_cap "$2"; echo "rc=$?"' _ "${LIB%/*}" "$LC_P" 2>/dev/null | paste -sd' ' -; }
+expect_eq "LC-1 a plan that states no cap reads 3" "3 rc=0" "$(lc_cap '')"
+expect_eq "LC-2 review-loop-cap: 2 reads 2, and 0 reads 0" "2 rc=0|0 rc=0" "$(lc_cap 'review-loop-cap: 2\n')|$(lc_cap 'review-loop-cap: 0\n')"
+expect_eq "LC-3 a review-loop-cap: line below the header is not the plan's cap: 3 answers" "3 rc=0" "$(lc_cap '' 'review-loop-cap: 1\n')"
+expect_eq "LC-4 a stated cap that is no whole number reads as the default, the write gate refusing it at the write" "3 rc=0" "$(lc_cap 'review-loop-cap: x\n')"
 finish

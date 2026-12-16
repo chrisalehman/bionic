@@ -230,19 +230,23 @@ poke() {  # <repo> <args...> -> sets OUT, RC; POKE_BASH names the interpreter (d
 }
 # said_as <shape> <repo> <words>... appends each word as a prompt to the session transcript under SAID_CFG, in the
 # shape of tests/fixtures/transcript-move/<shape>.jsonl (`typed` or `sdk`), and stands the load record lib/said.sh asks.
+# Each prompt is a message of its own: a fresh uuid, stamped SAID_AT when set, else the fixture's 10:05.
 # SAID_CFG is a config of its own so other ticks never read it: run a verb that holds words as
 # `CLAUDE_CONFIG_DIR="$SAID_CFG" poke …`.
-SAID_CFG="$TMPROOT/said-cfg"
+SAID_CFG="$TMPROOT/said-cfg"; SAID_N=0
 said_as() {
   local fx="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/$1.jsonl" d t
   d="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$2")"
   mkdir -p "$d" "$2/.bionic/tmp"; [ -s "$d/$SID.jsonl" ] || cat "${fx%/*}/frame.jsonl" > "$d/$SID.jsonl"
   [ -f "$2/.bionic/tmp/loaded-$SID.state" ] || printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$2" > "$2/.bionic/tmp/loaded-$SID.state"
-  for t in "${@:3}"; do jq -c --arg t "$t" '.message.content = $t' "$fx" >> "$d/$SID.jsonl"; done
+  for t in "${@:3}"; do SAID_N=$((SAID_N + 1))
+    jq -c --arg t "$t" --arg u "$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")" --arg at "${SAID_AT:-}" \
+      '.message.content = $t | .uuid = $u | if $at != "" then .timestamp = $at else . end' "$fx" >> "$d/$SID.jsonl"; done
 }
 
 # ta_add <repo> <id> <step> <kind> <task> <agent> <deps> <size> <serves> <Files> [<reads>] [--born <b>] [--questions <q>]
-#   -> OUT, RC; TA_PASTE=1 pastes the lines a short row's refusal prints and runs the verb again.
+#   -> OUT, RC; TA_PASTE=1 pastes the lines a short row's refusal prints and runs the verb again. The section gets a
+#   cause: line and a `changes: ${TA_CHANGES:-none}` line, none at all when TA_CHANGES is `-`.
 ta_add() {
   local repo="$1" b="" q="" p t; shift
   while [ $# -ge 2 ]; do case "${*: -2:1}" in --born) b="${*: -1}" ;; --questions) q="${*: -1}" ;; *) break ;; esac; set -- "${@:1:$(($# - 2))}"; done
@@ -252,7 +256,8 @@ ta_add() {
     BEGIN { split("id step kind task agent deps size serves files reads", k, " "); split(ENVIRON["TA_V"], v, "\t"); for (i in k) val[k[i]] = v[i]; val["status"] = "pending" }
     /^## / { t = ($0 ~ /^## [Tt]asks/) } t && /^\| *id *\|/ { n = split($0, h, "|"); r = "|"
       for (c = 2; c < n; c++) { x = tolower(h[c]); gsub(/^ +| +$/, "", x); r = r " " (val[x] == "" ? "—" : val[x]) " |" }; print r; exit }' "$p")"
-  case "$b" in regression:*) ;; *) awk -v id="$1" -v t="$4" -v c="cause: the defect it answers · belongs: lib · removes · removed by: the fix" '
+  case "$b" in regression:*) ;; *) awk -v id="$1" -v t="$4" -v c="cause: the defect it answers · belongs: lib · removes · removed by: the fix" -v g="${TA_CHANGES:-none}" '
+    BEGIN { if (g != "-") c = c "\nchanges: " g }
     { print } /^## / && $2 == id && !d { print ""; print c; d = 1 } END { if (!d) printf "\n## %s — %s\n\n%s\n", id, t, c }' "$p" > "$p.c" && mv "$p.c" "$p" ;; esac
   cp "$p" "$TMPROOT/s42-before"; poke "$repo" task-add "$1" ${b:+--born "$b"}
   [ "${TA_PASTE:-}$RC" = 11 ] && [ "${OUT/ is short /}" != "$OUT" ] && { ta_put "$p" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"; poke "$repo" task-add "$1" ${b:+--born "$b"}; }; :

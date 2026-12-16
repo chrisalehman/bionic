@@ -85,9 +85,9 @@ approved-by: fixture 2026-09-14T00:00Z "approved"
 
 ## Tasks
 
-REQ-6/D5/ADR-032: close-out's census reads this table's \`worktree\` cells directly —
-neither row's tree exists until a later helper creates the branch, and that is fine:
-\`wt_branches()\` only lists a registered row whose branch this repository actually holds.
+Each row's \`worktree\` cell becomes a tree fact naming its branch, which close-out's census reads.
+Neither row's tree exists until a later helper creates the branch, and that is fine:
+the census lists only a registered row whose branch this repository actually holds.
 
 | id | step | kind | task | agent | deps | size | serves | Files | status | worktree |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -227,7 +227,7 @@ co_page15() {
       if (c[2] ~ /^-+$/) { print "|---|---|---|---|---|---|---|---|---|"; next }
       printf "| %s | %s | %s | %s | %s | %s | %s | %s | — |\n", c[col["id"]], c[col["step"]], c[col["kind"]], c[col["task"]], c[col["deps"]], c[col["size"]], c[col["serves"]], c[col["Files"]]
       w = ("worktree" in col) ? c[col["worktree"]] : "—"; s = c[col["status"]]; if (s != "pending") ev("dispatch|row=" c[col["id"]] "|name=" c[col["agent"]])
-      if (w != "—" && w != "") ev("tree|row=" c[col["id"]] "|path=" w); if (s == "landed") ev("published|row=" c[col["id"]]); next }
+      if (w != "—" && w != "") ev("tree|row=" c[col["id"]] "|path=" w "|branch=wt/" w); if (s == "landed") ev("published|row=" c[col["id"]]); next }
     { print }' "$plan" "$plan" > "$plan.15" && mv "$plan.15" "$plan"
 }
 

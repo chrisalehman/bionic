@@ -63,7 +63,7 @@ _suite_load() {
 # _scrub_env sets _SCRUB_ENV, `env` with one `-u` per name of lib/suite.sh's BIONIC_SUITE_SCRUB; a tree without that library is scrubbed of the same names, spelt here again.
 _SCRUB_ENV=()
 _scrub_env() {
-  local _n _names="BIONIC_GATE_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK BIONIC_COUNT BASH_XTRACEFD SHELLOPTS BASH_ENV"
+  local _n _names="BIONIC_GATE_DIR BIONIC_GATE_RUN CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK BIONIC_COUNT BASH_XTRACEFD SHELLOPTS BASH_ENV"
   ! _suite_load || _names="$BIONIC_SUITE_SCRUB"
   _SCRUB_ENV=(env)
   for _n in $_names; do _SCRUB_ENV+=(-u "$_n"); done
@@ -197,8 +197,8 @@ fi
 # A whole run is asked as one, since a repeat recorded at the head is owed that run alone.
 _settled_mode=whole; [ "$ONLY" -eq 0 ] || _settled_mode=only
 if [ "$DRY_RUN" -eq 0 ] && declare -F gate_settled >/dev/null 2>&1 && _settled="$(gate_settled "$REPO" "$_settled_mode")"; then
-  echo "tests/run.sh: refused — the proof of ${_settled:0:8} is settled (${_settled#* }); a run nothing owes is the person's: decisions put D<n> '<title>'."
-  echo "tests/run.sh: owed, and run: a landing's own suites, a planned run (session-poker.sh regression-run --for <row>), one repeat once code has landed past the last full run (regression-run --repeat --why '<why>') and any further one on the person's words (regression-run --repeat --starter person --reason '<their words>'), a reviewer's declared suites, any run in a row's own tree. Nothing was run."
+  echo "tests/run.sh: refused — the proof of ${_settled:0:8} is settled (${_settled#* }); a run nothing owes is the person's: decisions put D<n> '<title>' --options <n>."
+  echo "tests/run.sh: owed, and run: a landing's own suites, a planned run (session-poker.sh regression-run --for <row>), one repeat once code has landed past the last full run (regression-run --repeat --why '<why>') and any further one on the person's word (regression-run --repeat --starter person), a reviewer's declared suites, any run in a row's own tree. Nothing was run."
   exit 1
 fi
 

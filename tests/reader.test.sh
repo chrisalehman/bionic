@@ -1,64 +1,5 @@
 #!/bin/bash
 # tests/reader.test.sh — payload/scripts/reader.sh: `reader <plan> <question>` folds a run's log and answers one question.
-#
-#   §FOLD     a repeated line counts once, a later value answers, a cancelled line is absent, a step written again answers;
-#             an act by hand taken again at another time counts again.
-#   §NAME     every answer over a planted log equals the answer over it with each line's fields moved.
-#   §FORM     a yes or no answer prints nothing; value lines are `key=value`; list lines start `run/v1|`; `log` prints
-#             the lines of the home's log verbatim.
-#   §UNKNOWN  an unlisted question exits 2 and prints the list.
-#   §REST     the twelve log-side questions each answer a planted log in their form, honour the fold, and
-#             answer the same with each line's fields moved.
-#   §STATUSES the one pass over every row the facts name answers each Tasks row as its own status ask does, the
-#             same with each line's fields moved, and the ledger's findings over it are the launched rows not
-#             dispatched under a name.
-#   §HEADER     the plan's header keys, its body never read as one, CR-only line ends too.
-#   §ROW        a Tasks row is its nine authored cells, named by the table's header.
-#   §CRITERION  a criterion is its Test design row, an escaped bar kept as a bar.
-#   §NEW-WORDS  a plan whose criteria table is headed Test design, with Test type and Test, answers every reader of
-#               the table, each criterion with its type, and the Step 2 card draws its spec.
-#   §OLD-WORDS  the same plan under Eval design, with Eval type and Eval, gives every one of those answers unchanged.
-#   §IN-PLACE   a plan holding no criteria table reads them from the spec its header names, and each criterion's task
-#               from the serves cells naming it; a plan holding its own table is read from it.
-#   §CELL       a criterion is discharged only by a standing proof, waiver or approval naming it; at 15 its
-#               verdict is the one an untimed proof the act wrote carries, else the evidence review at the head.
-#   §JOIN       a plan's log is found by its name; a header key pointing elsewhere is only words.
-#   §READY      ready reads a row's deps from its Tasks cell when the caller names none.
-#   §JOIN-15    a nine-cell row's waits are its deps and what its kind and step imply.
-#   §SECTION    a task's own section is the heading whose first word is its id, read to the next heading.
-#   §PLACES     a plan at each place the run walk admits reads its record; any other place is refused.
-#   §TABLE      a fenced table is prose, the heading reads in either case and may go on, the header line is the
-#               one naming the key column, and a lone CR ends a line.
-#   §WAITS      each row a read names carries the reads naming it; a row reading its own id waits on itself, and
-#               one reading live:head still writes the settled head.
-#   §HALF       a run is its log: a plan at 14 with its old homes and no log has no event, and the fold's key names
-#               the log and no other file of the record.
-#   §ASK-LOG    lib/owed.sh writes each act on an ask to the run's log on its own clock, and reads the log as one list.
-#   §ASK-DOORS  a passing reading closes its question's waiver; the Stop over an approved plan closes the step asks.
-#               A registered proof is one proof event in the run's log, the plan byte for byte as it was; a
-#               registered walk discharges each criterion it confirms by one proof naming it.
-#   §HANDS      an amend, a hold, an extension, an adoption, a by-hand landing and a person's stop of a run each leave
-#               one hand event with its reason, through the one writer that refuses an act with none; the tick's
-#               withdrawal of a request for the load leaves none.
-#   §SESSION    an order, a handoff and a session are the log's, each the last of its kind; a session counts once,
-#               by its first act.
-#   §HELD       the run's held place, its order and its sessions answer as the whole fold over every plan this suite built;
-#               the place is the run's log, a leftover beside it read by no ask, a stop event folded in, and a copy made again read whole.
-#   §FOLD-SHELL in a hold the step and an approval answer from the fold read into this shell, with no program on PATH, as
-#               the questions do; a fold loaded for a path and key is served from the shell, another key reads the file again.
-#   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside the facts the hold takes from
-#               the log or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
-#   §FILTER     each narrow asker's filter answers as the whole kept fold of its records, its first event load-bearing;
-#               a filter reads the hold's copy in a held command and keeps nothing; a log joined to no plan is unread;
-#               the overlay of a pending line is the fold of the facts and the line.
-#   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
-#               head, question, criterion, scope and point.
-#   §FLAG       a flag review's rows read their own verdicts, and the gate rules those it confirms.
-#   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
-#               fact of its own, and a run with no request answers nothing.
-#   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
-#   §GOALS      a goal's target written as a number word reads as its number; a goal record's result is its first
-#               flush-left verdict line, a prose result: line before it read as none; met reads reached, not met missed.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -67,6 +8,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
+pr_lib() { ( . "${READER%/*}/lib/$1" && "${@:2}" ); }  # <library> <function> [<arg>...] -> it, sourced in a subshell
 D="$(mktemp -d)/docs"; H="$(printf 'a%.0s' {1..40})"; G="$(printf 'b%.0s' {1..40})"
 plan() {
   mkdir -p "$D/plans/epic-x" "$D/record/$1"; printf '# %s\n' "$1" > "$D/plans/epic-x/$1.plan.md"
@@ -374,14 +316,14 @@ W=cr; plan cr < /dev/null; printf -- '---\rrigor: double\rabandoned: 2026-11-01\
 expect_eq "a CR-only header reads key by key, as a CRLF one does" "rigor=double abandoned=2026-11-01|rigor=double" \
   "$(flat header)|$(printf -- '---\r\nrigor: double\r\n---\r\n' > "$D/plans/epic-x/cr.plan.md"; ask header)"
 printf -- '---\ngoals: a · one (x)\nrigor: double\ngoals: b · two (y)\n---\ngoals: body\n' > "$D/plans/epic-x/cr.plan.md"
-every() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan-read.sh" && plan_read_header "$D/plans/epic-x/cr.plan.md" "$@" ) | tr '\n' '|'; }
+every() { pr_lib plan-read.sh plan_read_header "$D/plans/epic-x/cr.plan.md" "$@" | tr '\n' '|'; }
 expect_eq "a repeated key answers its first line, and with all every line of it in the header, the body not read" \
   "goals=a · one (x)||goals=a · one (x)|goals=b · two (y)|" "$(every goals)|$(every goals all)"
-headed() { printf -- "$1" > "$D/plans/epic-x/hd.plan.md"; ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan-read.sh" && plan_read_headed "$D/plans/epic-x/hd.plan.md" ); echo "$?"; }
+headed() { printf -- "$1" > "$D/plans/epic-x/hd.plan.md"; pr_lib plan-read.sh plan_read_headed "$D/plans/epic-x/hd.plan.md"; echo "$?"; }
 expect_eq "a page opens with a header when its first line is the fence, keyless, CRLF or CR-only alike" "0 0 0 0" \
   "$(headed '---\n---\n') $(headed '---\nrigor: double\n---\n') $(headed '---\r\n---\r\n') $(headed '---\rbody\r')"
 expect_eq "…and has none when its first line is anything else, the page empty, or no page there" "1 1 1 1 2" \
-  "$(headed '# A page\n') $(headed '\n---\nrigor: double\n---\n') $(headed ' ---\n---\n') $(headed '') $( ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan-read.sh" && plan_read_headed "$D/plans/epic-x/none.plan.md" ); echo "$?")"
+  "$(headed '# A page\n') $(headed '\n---\nrigor: double\n---\n') $(headed ' ---\n---\n') $(headed '') $(pr_lib plan-read.sh plan_read_headed "$D/plans/epic-x/none.plan.md"; echo "$?")"
 rm -f "$D/plans/epic-x/hd.plan.md"
 
 section "ROW"
@@ -457,9 +399,9 @@ words_wall() {
 words() {
   local p="$D/plans/epic-x/$1.plan.md"
   printf 'criterion %s\n' "$(W=$1 flat criterion AC-1.1)" "$(W=$1 flat criterion AC-1.2)"
-  printf 'tiers %s\n' "$( ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh" && reader_cells "$p" ) | awk -F'\037' '{ printf "%s:%s ", $1, $4 }')"
+  printf 'tiers %s\n' "$(pr_lib reader.sh reader_cells "$p" | awk -F'\037' '{ printf "%s:%s ", $1, $4 }')"
   printf 'fails-when %s\n' "$(words_wall "$p" matrix_fails_when_missing "$p")"
-  printf 'sums %s\n' "$( ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan-read.sh" && plan_read_criterion_sums "$p" test ) | tr '\t\n' ':;')"
+  printf 'sums %s\n' "$(pr_lib plan-read.sh plan_read_criterion_sums "$p" test | tr '\t\n' ':;')"
   printf 'close %s\n' "$(words_wall "$p" matrix_close_rows "$p" | paste -sd' ' -)"
 }
 words_card() {
@@ -519,18 +461,17 @@ printf -- '---\nsdlc-step: 2\n---\n\n## Goal\n\nThe criteria.\n\n## Test design\
 inplace_plan inplace specs/epic-x/inplace.spec.md
 inplace_plan inplace-own specs/epic-x/inplace.spec.md '| REQ-9 | its own | AC-9.1 | unit | `tests/own.test.sh` | it reds | T1 |'
 inplace_plan inplace-none specs/epic-x/absent.spec.md
-pr_lib() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh" && "$@" ); }
-ip_list() { pr_lib reader_cells "$D/plans/epic-x/$1.plan.md" | cut -d$'\037' -f1,8 | tr '\037\n' ': '; }
+ip_list() { pr_lib reader.sh reader_cells "$D/plans/epic-x/$1.plan.md" | cut -d$'\037' -f1,8 | tr '\037\n' ': '; }
 expect_eq "IP-1 a plan with no criteria table answers a criterion with the row of the spec its header names" \
   "requirement=REQ-1 approach=a suite criterion=AC-1.2 test-type=hermetic test=\`tests/x.test.sh §TWO\` fails-when=it reds" \
   "$(W=inplace flat criterion AC-1.2)"
 expect_eq "IP-2 every criterion of the spec is the plan's, in the spec's order, with its requirement" \
   "AC-1.1:REQ-1 AC-1.2:REQ-1 AC-1.3:REQ-1 " "$(ip_list inplace)"
 expect_eq "IP-3 a criterion's task is each row whose serves cell names it; a requirement there names no criterion" \
-  "AC-1.1	T2;AC-1.2	T1,T2;" "$(pr_lib plan_read_criterion_task "$D/plans/epic-x/inplace.plan.md" | tr '\n' ';')"
+  "AC-1.1	T2;AC-1.2	T1,T2;" "$(pr_lib reader.sh plan_read_criterion_task "$D/plans/epic-x/inplace.plan.md" | tr '\n' ';')"
 expect_eq "IP-4 a plan that holds its own table is read from it, its Task cell answering, though its header names a spec" \
-  "AC-9.1:REQ-9 |AC-9.1	T1" "$(ip_list inplace-own)|$(pr_lib plan_read_criterion_task "$D/plans/epic-x/inplace-own.plan.md")"
-pr_lib reader_cells "$D/plans/epic-x/inplace-none.plan.md" >/dev/null; IP_NONE=$?
+  "AC-9.1:REQ-9 |AC-9.1	T1" "$(ip_list inplace-own)|$(pr_lib reader.sh plan_read_criterion_task "$D/plans/epic-x/inplace-own.plan.md")"
+pr_lib reader.sh reader_cells "$D/plans/epic-x/inplace-none.plan.md" >/dev/null; IP_NONE=$?
 expect_eq "IP-5 a plan whose spec is not there names no criterion, beside IP-2's three over the same reader" "1|" \
   "$IP_NONE|$(ip_list inplace-none)"
 
@@ -550,7 +491,7 @@ EOF
 cells() { local c; for c in 1 2 3 4 5; do printf '%s; ' "$(flat cell "AC-7.$c")"; done; }
 expect_eq "discharged only with a standing proof, waiver or approval naming the criterion" \
   "state=pending; state=discharged by=approval; state=pending; state=discharged by=proof; state=discharged by=waiver; " "$(cells)"
-every() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh" && reader_cells "$D/plans/epic-x/$W.plan.md" "$@" ) | tr '\037\n' ',;'; }
+every() { pr_lib reader.sh reader_cells "$D/plans/epic-x/$W.plan.md" "$@" | tr '\037\n' ',;'; }
 expect_eq "at 15 every criterion in one fold: its state, its tier by its test type, its proof's evidence, the evidence review at the head (failed, a finding; no head, none), its approval" \
   "AC-7.1,pending,,T1,,CONFIRMED,,REQ-7;AC-7.2,discharged,approval,T1,,CONFIRMED,me 2026-11-01 AC-7.2,REQ-7;AC-7.3,pending,,T1,,CONFIRMED,,REQ-7;AC-7.4,discharged,proof,T1,record/new/e4.md,CONFIRMED,,REQ-7;AC-7.5,discharged,waiver,T1,,CONFIRMED,,REQ-7;|REFUTED|" "$(every "$H")|$(every "$G" | cut -d, -f6)|$(every | cut -d, -f6)"
 W=conf; plan conf <<< "run/v1|ev=proof|kind=eval|head=$H|ac=AC-7.4|rc=0|evidence=record/conf/e4.md|at=2026-11-01T00:00:05Z
@@ -620,7 +561,7 @@ section "SECTION"
 SP="$D/plans/epic-x/sec.plan.md"
 printf '%s\n' '## Tasks' '' '| id | task |' '|---|---|' '| T1 | one |' '' '## T1 — the first' '' 'Research to read: a.md' '' \
   'suites: a.test.sh, b.test.sh' '' '### T10: not the first' "T10's words." '## T2' > "$SP"
-sect() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan-read.sh" && plan_read_section "$SP" "$@" ); }
+sect() { pr_lib plan-read.sh plan_read_section "$SP" "$@"; }
 expect_eq "a section is the body under the heading whose first word is the id, to the next heading" \
   "Research to read: a.md||suites: a.test.sh, b.test.sh|" "$(sect T1 | tr '\n' '|')"
 expect_eq "the first word is the whole id, its trailing colon dropped" "T10's words." "$(sect T10)"
@@ -679,6 +620,7 @@ expect_eq "a fenced table is prose, the heading reads in either case and may go 
   "$(for W in tfence tsuffix tlower tnote tcr; do printf '%s=%s ' $W "$(ask row T1 | sed -n 's/^task=//p')"; done)"
 
 section "WAITS"
+# A row reading its own id waits on itself, and one reading live:head still writes the settled head.
 cat > "$D/plans/epic-x/wr.plan.md" <<'EOF2'
 ## Tasks
 
@@ -688,7 +630,7 @@ cat > "$D/plans/epic-x/wr.plan.md" <<'EOF2'
 | C2 | 6 | review | t | — | 30 | R | src/d.sh | — |
 | C3 | 5 | test | t | C1 | 30 | R | record/C3.md | — |
 EOF2
-rw() { ( . "${READER%/reader.sh}/lib/reader.sh" && plan_read_waits "$D/plans/epic-x/wr.plan.md" ) | awk -F'\t' '$2 == "row" { printf "%s>%s<%s ", $1, $3, $4 }'; }
+rw() { pr_lib reader.sh plan_read_waits "$D/plans/epic-x/wr.plan.md" | awk -F'\t' '$2 == "row" { printf "%s>%s<%s ", $1, $3, $4 }'; }
 expect_eq "each row a wait names, with the waits that name it" "C1>C1<C1 C2>C1<live:head C3>C1<head,C1 C3>C2<head " "$(rw)"
 section "HALF"
 # fails-when: the reader translates the old homes, or the key sums a home beside the log.
@@ -696,7 +638,7 @@ HD="$D/record/half"; mkdir -p "$HD"; HP="$D/plans/epic-x/half.plan.md"; printf '
 HDL="$(run_log "$HP")"
 printf 'line/v1|ev=published|row=T1|commit=c1|kind=queue|by=-|why=-|at=2026-11-01T00:00:01Z\n' > "$HD/beside-a.log"
 printf 'owed/v1|key=%s|state=open|sent=-|at=2026-11-01T00:00:0%s|title=t|reply=r\n' decide:D1 2 approve:x 3 > "$HD/beside-b.state"
-hev() { ( . "${READER%/reader.sh}/lib/reader.sh" && reader_events "$HP" ); }
+hev() { pr_lib reader.sh reader_events "$HP"; }
 expect_eq "files beside a page with no log yield no event" "" "$(hev)"
 printf 'run/v1|ev=published|row=T2|commit=c2|kind=queue|at=2026-11-03T00:00:05Z\n' > "$HDL"
 expect_eq "…and once it has a log, its events are the log's lines, byte for byte" "$(cat "$HDL")" "$(hev)"
@@ -743,9 +685,13 @@ expect_eq "the open list: the round open, with its title and prompt" "approve:st
 expect_eq "the answer reads on its closed round" "no 2026-11-02T00:02:00Z" "$(ao "$T0" owed_answer_of waive:new | cut -f1-2 | tr '\t' ' ')"
 expect_eq "the reader gives a round whole, folded once: opened, sent, answered and closed in four events, one line" \
   "run/v1|ev=ask|key=waive:new|state=closed|by=waive|at=2026-11-02T00:04:00Z|opened=2026-11-02T00:01:00Z|sent=2026-11-02T00:03:00Z|round=1|answer=no|answered=2026-11-02T00:02:00Z|event=-" \
-  "$(. "${READER%/reader.sh}/lib/reader.sh" && reader_ask_rounds "$AP" | /usr/bin/grep '|key=waive:new|')"
+  "$(pr_lib reader.sh reader_ask_rounds "$AP" | /usr/bin/grep '|key=waive:new|')"
 expect_eq "the library's open list and the reader's open asks agree, an approval with no reply beside the open round" "approve:step2|approve:step2 " \
   "$(ao "$T0" owed_list | cut -f1 | paste -sd' ' -)|$(W=askl; D="$AR/.bionic/docs"; keys asks)"
+# fails-when: a round drops the sum it was drawn at, so its readers fold the events again for it.
+ao $((T0 + 480)) owed_open --answers approved approve:step1 "t1" "poker: r1" "1234 55"
+expect_contains "a round drawn at a sum carries it by name on its line" "|key=approve:step1|state=open|" \
+  "$(pr_lib reader.sh reader_ask_rounds "$AP" | /usr/bin/grep -F '|plan_sum=1234 55')"
 
 section "ASK-DOORS"
 # fails-when: a passing reading leaves its waiver open; the Stop leaves step asks open or closes an unapproved plan's.

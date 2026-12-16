@@ -155,6 +155,22 @@ plan_read_rows() {  # <plan> <heading> [key] -> per row, its cells as tab-joined
     function row() { print line(); found = 1 }'
 }
 
+# _PLAN_MINUTES_AWK: `size_minutes(<size cell>)`, the minutes the cell states, its leading whole number; "" when it
+# states none. The one rule a size cell is read by, wherever its row was read.
+_PLAN_MINUTES_AWK='
+  function size_minutes(s) { return match(s, /^[0-9]+/) ? substr(s, 1, RLENGTH) + 0 : "" }'
+
+# <plan> [<id>] -> `<id><TAB><minutes>` per row whose size cell opens with a whole number, or <id>'s alone; 1 none.
+plan_row_minutes() {
+  [ -f "${1:-}" ] || return 2
+  plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' -v want="${2:-}" "$_PLAN_MINUTES_AWK"'
+    { split("", c); for (k = 1; k <= NF; k++) { e = index($k, "="); c[substr($k, 1, e - 1)] = substr($k, e + 1) }
+      id = c["id"]; m = size_minutes(c["size"]) }
+    id == "" || m == "" || (want != "" && id != want) { next }
+    { print (want == "" ? id "\t" m : m); f = 1 }
+    END { exit !f }'
+}
+
 # <plan> <heading> [key] -> `#<TAB>head` and the names, then each row as plan_read_rows prints it, a
 # row wider than the header followed by `#<TAB>over<TAB><key cell><TAB><cells>`. 0 with no rows.
 plan_read_table() {
@@ -222,7 +238,8 @@ plan_read_criterion_faults() {
 # wrote), then `<id><TAB>wait<TAB><token>` per wait naming no row and `<id><TAB>row<TAB><row><TAB><reads>` per row
 # waited on. A read names: a row id, that row; a path, each other row writing it; `head` or `record`, each other row
 # writing it that does not read it or stands earlier; `merge`, each integrate row; `proof:<kind>`, each row writing
-# that proof. `live:` reads as what it prefixes. An integrate or close row waits on `step:<n>`. A review row waits on each
+# that proof; a path, `head` or `record` names a correction row only to a correction or a row at a later step. `live:`
+# reads as what it prefixes. An integrate or close row waits on `step:<n>`. A review row waits on each
 # walk row, whatever their steps.
 plan_read_waits() {
   [ -f "${1:-}" ] || return 2
@@ -236,6 +253,8 @@ plan_read_waits() {
       if (!(j in rs)) { rr[++nr] = j; rs[j] = o }
       else if (index("," rs[j] ",", "," o ",") == 0) rs[j] = rs[j] "," o
     }
+    # past(i, j): a correction j stands after the merge, so no other row at its step or earlier waits on it unasked.
+    function past(i, j) { return knd[j] == "correction" && knd[i] != "correction" && stp[i] + 0 <= stp[j] + 0 }
     # writers(t): the rows whose Files write path t, found once per path.
     function writers(t,   j, k, s) {
       if (t in pw) return pw[t]
@@ -294,13 +313,13 @@ plan_read_waits() {
           t = tk[i, k]; o = rk[i, k]; p = substr(t, 7)
           if (t in at) { row(at[t], o); continue }
           if (t == "head" || t == "record") {
-            for (j = 1; j <= n; j++) if (j != i && (t == "head" ? code[j] : docs[j]) && (!(t == "head" ? rhead[j] : rrec[j]) || stp[j] + 0 < stp[i] + 0)) row(j, o)
+            for (j = 1; j <= n; j++) if (j != i && !past(i, j) && (t == "head" ? code[j] : docs[j]) && (!(t == "head" ? rhead[j] : rrec[j]) || stp[j] + 0 < stp[i] + 0)) row(j, o)
           } else if (t == "merge") {
             for (j = 1; j <= n; j++) if (j != i && knd[j] == "integrate") row(j, o)
           } else if (t ~ /^proof:/) {
             for (j = 1; j <= n; j++) if (j != i && (p == "regression" && (knd[j] == "verify" || knd[j] == "test" && !marked(tsk[j])) || p == "review" && knd[j] == "review")) row(j, o)
           } else if (t !~ /[ \t:!]/ && t ~ /[\/.*?]/) {
-            m = split(writers(t), w, " "); for (x = 1; x <= m; x++) if (w[x] != i) row(w[x], o)
+            m = split(writers(t), w, " "); for (x = 1; x <= m; x++) if (w[x] != i && !past(i, w[x])) row(w[x], o)
           }
           if (t !~ /^(head|record|merge)$/ && (t ~ /[ \t:!]/ || t !~ /[\/.*?]/)) put(i, "wait\t" t)
         }
@@ -505,14 +524,16 @@ allowance_amended() {
     END { for (i = 1; i <= n; i++) if (!(o[i] in P)) print "moved\tstarts-raise " o[i] "\t" K[o[i]] "\tnone" }'
 }
 
-# allowance_raise <plan> <allowance> <from> <to> <by> <said> [<row> [<why>]] -> one raise event; 2 refused. <said> is the
-# person's words, none for the orchestrator's own raise; <why> is the reason an orchestrator's raise carries.
+# allowance_raise <plan> <allowance> <from> <to> <adds> <by> <said> [<row> [<why>]] -> one raise event; 2 refused. <adds>
+# is the minutes the raise adds, a whole number every raise carries; <said> is the person's words, none for the
+# orchestrator's own raise; <why> is the reason an orchestrator's raise carries.
 allowance_raise() {
   local log
   case "${3:-}${4:-x}" in *[!0-9]*) return 2 ;; esac
-  [ "${5:-}" = orchestrator ] || [ -n "${6:-}" ] || return 2
+  case "${5:-x}" in *[!0-9]*) return 2 ;; esac
+  [ "${6:-}" = orchestrator ] || [ -n "${7:-}" ] || return 2
   bionic_need reader.sh reader_log && bionic_need log.sh log_append && log="$(reader_log "$1")" || return 2
-  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$5" ${6:+"said=$6"} ${7:+"row=$7"} ${8:+"why=$8"} || return 2
+  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$6" ${7:+"said=$7"} ${8:+"row=$8"} ${9:+"why=$9"} "adds=$5" || return 2
 }
 
 plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` each
@@ -541,7 +562,7 @@ budget_text() {  # <plan> -> BUDGET_TEXT: the text step3's approval kept (Steps 
   BUDGET_TEXT="$1"
 }
 
-BUDGET_WAY_BACK="session-poker.sh plan-amend shows the plan as it stands, then approve plan '<the person's words>' keeps it."
+BUDGET_WAY_BACK="session-poker.sh plan-amend shows the plan as it stands, then approve plan keeps it."
 budget_unkept() { printf "the run of %s holds the plan's approval and no kept text of it, so %s; %s.\n" "$1" "$2" "$3"; }
 
 budget_rule() {  # <plan> <budget> -> `<amount> <allowance, 0 with no rule> <raised|approved|plan>`

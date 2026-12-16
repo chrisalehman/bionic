@@ -12,6 +12,7 @@
 #     bash card.sh opening [<rigor> [<intent> <scale>]]   (the version, engaged and rigor lines)
 #     bash card.sh regression <scale> [<plan>]          (the regression line the Step-0 card prints)
 #     bash card.sh inherited <requirements file>       (the inherited deferrals, tagged; close-out's)
+#     bash card.sh issues <requirements file>          (each requirement's issues and criteria; close-out's)
 #     bash card.sh early <plan>                         (the CARD-EARLY line, or what the release approval card settles)
 #     bash card.sh task-cell <id> <cell> [<id> <cell>]...  (Tasks cells judged by the Step-3 title cap and sentence rule)
 #     bash card.sh release <record> <name> < facts      (the release approval card; <record> takes what it counts)
@@ -53,7 +54,7 @@ CARD_SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 CARD_SCALE="wave"
 
 _card_usage() {  # <message>
-  printf 'card.sh: %s — usage: card.sh <requirement|decision|ownership|test-design|task> with TSV rows on stdin, or card.sh <step0|step1|step2|step3> <artifact>, or card.sh inherited <requirements file>, or card.sh task-cell <id> <cell> [<id> <cell>]..., or card.sh release <record> <name> with its facts on stdin, or card.sh release-kinds, or card.sh release-shape, or card.sh <sitrep|sitrep-check> <sheet file> with the judgment or the card on stdin, or card.sh fold with its lines on stdin\n' \
+  printf 'card.sh: %s — usage: card.sh <requirement|decision|ownership|test-design|task> with TSV rows on stdin, or card.sh <step0|step1|step2|step3> <artifact>, or card.sh inherited <requirements file>, or card.sh issues <requirements file>, or card.sh task-cell <id> <cell> [<id> <cell>]..., or card.sh release <record> <name> with its facts on stdin, or card.sh release-kinds, or card.sh release-shape, or card.sh <sitrep|sitrep-check> <sheet file> with the judgment or the card on stdin, or card.sh fold with its lines on stdin\n' \
     "${1:-no row kind}" >&2
   exit 64
 }
@@ -496,7 +497,8 @@ function flush_req() {
   if (rprov == "") { err("REQ-" rid " has no provenance: line"); rid = ""; return }
   print "RROW" OFS "REQ-" rid OFS rtext OFS racs OFS rsent
   print "RDET" OFS "REQ-" rid OFS rprov OFS rcrit
-  rid = ""; rtext = ""; rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0
+  if (riss != "") print "RISS" OFS "REQ-" rid OFS riss OFS racids
+  rid = ""; rtext = ""; rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0; riss = ""; racids = ""; rlast = ""
 }
 # A decision title is its leading bold span, else its first sentence; the (D<n>; REQ-...) group is lifted out and
 # the text on both sides read as one. The concept keeps its backticks.
@@ -575,7 +577,7 @@ BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
     sec = "reqs"; sub2 = ""; sub(/^REQ-/, "", h)
     rid = h; sub(/[ \t].*$/, "", rid)
     rtext = h; sub(/^[^ \t]+[ \t]*/, "", rtext); sub(/^— */, "", rtext)
-    rtext = clean(rtext); rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0
+    rtext = clean(rtext); rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0; riss = ""; racids = ""; rlast = ""
   }
   else if (h ~ /Component boundaries/) sub2 = "dec"
   else if (h ~ /Ownership table/) { sub2 = "own"; orow = 0 }
@@ -609,10 +611,20 @@ sec == "nd" {
   else if (trim($0) == "") flush_nd()
   next
 }
-# The sentence is the first paragraph under the heading, before `provenance:`.
+# The sentence is the first paragraph under the heading, before `provenance:`. The issues a requirement delivers are
+# `issues: <n>[, <n>]` on the line directly after `provenance:`: lower, the line would read as the text of the last
+# criterion, so any other place, or a value that is not issue numbers, is refused. An issue named in the provenance text is none.
 sec == "reqs" && rid != "" {
-  if (/^provenance:/) { rprov = clean(substr($0, 12)); rsentdone = 1 }
-  else if (/^- AC-/) { crit_close(); racs++; rcur = clean(substr($0, 3)); rsentdone = 1 }
+  was = rlast; rlast = ""
+  if (/^issues:/) {
+    v = trim(substr($0, 8))
+    if (was != "provenance") err("REQ-" rid ": its issues: line is not directly after its provenance: line")
+    else if (v !~ /^[0-9]+([ \t]*,[ \t]*[0-9]+)*$/) err("REQ-" rid ": issues: takes issue numbers joined by commas, not " v)
+    else { gsub(/[ \t]*,[ \t]*/, " ", v); riss = v }
+  }
+  else if (/^provenance:/) { rprov = clean(substr($0, 12)); rsentdone = 1; rlast = "provenance" }
+  else if (/^- AC-/) { crit_close(); racs++; rcur = clean(substr($0, 3)); rsentdone = 1
+    split(rcur, w, /[ \t]+/); racids = racids (racids == "" ? "" : " ") w[1] }
   else if (trim($0) == "") { crit_close(); if (rsent != "") rsentdone = 1 }
   else if (rcur != "") rcur = rcur " " trim($0)
   else if (rsentdone != 1) { sline = $0; gsub(/\t/, " ", sline); rsent = rsent (rsent == "" ? "" : " ") trim(sline) }
@@ -688,7 +700,7 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
   WCARD_LEDGER=""; WCARD_REQS=""; WCARD_APPROACH=""; WCARD_WORTH=(); WCARD_CROW=()
   WCARD_SPEC=""; WCARD_DPTR=""
   WCARD_ND=(); WCARD_RROW=(); WCARD_DROW=(); WCARD_OROW=(); WCARD_EROW=(); WCARD_TROW=()
-  WCARD_RDET=(); WCARD_DDET=()
+  WCARD_RDET=(); WCARD_DDET=(); WCARD_RISS=()
   WCARD_ADRK=(); WCARD_ADRV=()
   local out line key rest k v wide="" _wc_rc
   while IFS= read -r line; do
@@ -732,6 +744,7 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
       CROW) WCARD_CROW[${#WCARD_CROW[@]}]="$rest" ;;
       RROW) WCARD_RROW[${#WCARD_RROW[@]}]="$rest" ;;
       RDET) WCARD_RDET[${#WCARD_RDET[@]}]="$rest" ;;
+      RISS) WCARD_RISS[${#WCARD_RISS[@]}]="$rest" ;;
       DROW) WCARD_DROW[${#WCARD_DROW[@]}]="$rest" ;;
       DDET) WCARD_DDET[${#WCARD_DDET[@]}]="$rest" ;;
       OROW) WCARD_OROW[${#WCARD_OROW[@]}]="$rest" ;;
@@ -1244,7 +1257,7 @@ _card_disposals() {  # <requirements file> -> `<adopted|again|closed>\t<id>\t<li
     /^## / { s = ($0 == "## Inherited deferrals"); next }
     !s { next }
     /^adopted:[ \t]+[^ \t]+#[^ \t]+[ \t]+as[ \t]+REQ-[0-9]+$/ { split($0, f, /[ \t]+/); print "adopted\t" f[2] "\t" $0; next }
-    /^again:[ \t]+[^ \t]+#[^ \t]+([ \t]+said=".+")?$/ { split($0, f, /[ \t]+/); print "again\t" f[2] "\t" $0; next }
+    /^again:[ \t]+[^ \t]+#[^ \t]+$/ { split($0, f, /[ \t]+/); print "again\t" f[2] "\t" $0; next }
     /^closed:[ \t]+[^ \t]+#[^ \t]+[ \t]+[^ \t]/ { split($0, f, /[ \t]+/); print "closed\t" f[2] "\t" $0; next }
     /^(adopted|again|closed):/ { print "shapeless\t-\t" $0 }' "$1"
 }
@@ -1290,10 +1303,10 @@ _card_inherit_refuse() {  # <the line> [<why>]
   exit 2
 }
 
-# A deferral whose `from=` is not the predecessor's own run was carried once already. Carrying it again takes the
-# person's words, held to a prompt they typed by `user_said`, the reader the verbs' check calls.
+# A deferral whose `from=` is not the predecessor's own run was carried once already; the person's reply to the ask
+# this card opens carries it again.
 _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 on the first such line unruled
-  local cont prev k l f id plan dl w
+  local cont prev k l f id
   case "$2" in *'deferred: '*) ;; *) return 0 ;; esac
   cont="$(_card_inherit_from "$1")"
   [ -n "$cont" ] || return 0
@@ -1304,14 +1317,23 @@ _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 o
     [ "$f" != "$l" ] && f="${f%% *}" && [ "$f" != "$prev" ] || continue
     id="${l#deferred: }"; id="${id%% *}"
     if [ "$k" = open ]; then
-      _card_inherit_refuse "$l" "carried twice already (from=$f), and unruled: fix it as REQ-<n> (adopted: $id as REQ-<n>), close it (closed: $id <reason>), or carry it with the person's words (again: $id said=\"<their words>\")"
+      _card_inherit_refuse "$l" "carried twice already (from=$f), and unruled: fix it as REQ-<n> (adopted: $id as REQ-<n>), close it (closed: $id <reason>), or carry it again on the person's reply to this card's ask (again: $id)"
     fi
-    dl="$(_card_disposals "$1" | awk -F'\t' -v id="$id" '$1 == "again" && $2 == id { print $3; exit }')"
-    case "$dl" in *' said="'*'"') w="${dl#*said=\"}"; w="${w%\"}" ;; *) w="" ;; esac
-    plan="$(_card_config_src "$1")"; case "$plan" in *.plan.md) ;; *) plan="" ;; esac
-    [ -n "$w" ] && bionic_need said.sh user_said && user_said "$w" "$plan" again && continue
-    _card_inherit_refuse "$l" "carried twice already (from=$f), and its again: carries no words the person typed: again: $id said=\"<their words>\", or fix it as REQ-<n>, or close it"
+    _card_again "$1" "$id" "$l" "$f"
   done <<< "$2"
+}
+
+_card_again() {  # <requirements file> <id> <deferred line> <from=> -> 0 carried, its ask closed; else exit 2
+  local key ans="carry $2 again" sid="${CLAUDE_CODE_SESSION_ID:-}" root plan
+  key="again:$(printf '%s' "$2" | LC_ALL=C tr -c 'A-Za-z0-9._-' ':')"
+  root="$(_card_plan_root "$1")"; plan="$(_card_config_src "$1")"; case "$plan" in *.plan.md) ;; *) plan="" ;; esac
+  if [ -n "$sid" ] && [ -n "$root" ] && bionic_need owed.sh owed_open && bionic_need said.sh said_answer; then
+    if OWED_ROOT="$root" OWED_SID="$sid" said_answer "$key" "$plan" "$root"; then
+      OWED_ROOT="$root" OWED_SID="$sid" owed_close "$key" "card.sh step1" "" "$SAID_REPLY" >/dev/null 2>&1; return 0
+    fi
+    OWED_ROOT="$root" OWED_SID="$sid" owed_open --answers "$ans" "$key" "carry again: $2" "$2 was carried twice already; carry it to this wave again?" >/dev/null 2>&1
+  fi
+  _card_inherit_refuse "$3" "carried twice already (from=$4): the ask $key is open, and the person's reply \"$ans\" carries it; or fix it as REQ-<n>, or close it"
 }
 
 # ── The Step 0 configuration card, from the frontmatter of the plan beside the requirements file
@@ -1387,6 +1409,7 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
   _card_review_field fix-cap "$(plan_frontmatter_get "$CARD_CFG" fix-cap)" "$(fix_cap_default "$lvl" 2>/dev/null)"
   v="$(plan_frontmatter_get "$CARD_CFG" fix-cap-raiser)"; [ "$v" = person ] || v=orchestrator
   _card_review_field fix-cap-raiser "$v" orchestrator "default"
+  _card_review_field review-loop-cap "$(plan_frontmatter_get "$CARD_CFG" review-loop-cap)" "$REVIEW_LOOP_CAP_DEFAULT" "default"
   rec="$(plan_frontmatter_get "$CARD_CFG" scale-recommendation)"
   _card_cfg_row 4 scale "${scale:-unknown} — ${rec:-(no recommendation recorded)}" 16
   _card_cfg_row 4 name "$(_card_stem "$CARD_CFG")" 16
@@ -1467,7 +1490,7 @@ _card_step0() {  # <artifact path as given>
   printf 'Step 0 · Plan Configuration\n\n  Purpose\n'
   _card_fold_at 4 "$WCARD_GOAL"
   _card_config "$1"
-  printf '\n%s\n' "$CARD_Q_STEP0"
+  printf '\n'; _card_q 0
 }
 
 _card_step1() {  # <citation path> <artifact path as given>
@@ -1490,7 +1513,7 @@ _card_step1() {  # <citation path> <artifact path as given>
   printf '\n'
   _card_inherited_line "$inh" "$2"
   printf '\n  Artifacts\n    requirements  %s\n\n' "$1"
-  printf '%s\n' "$CARD_Q_STEP1"
+  _card_q 1
   printf 'explain <requirement> · explain not-doing · set <flag>=<value>\n'
 }
 
@@ -1543,7 +1566,7 @@ _card_step2_task() {  # <citation path>
   printf '\n  Design\n'
   _card_fold_at 4 "$d"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
-  printf '\n%s\n' "$CARD_Q_STEP2"
+  printf '\n'; _card_q 2
 }
 
 # The docs root as a reader opens it: project-relative when under the project.
@@ -1635,7 +1658,7 @@ _card_step2() {  # <artifact path>
   _card_artifact_lines adr "$WCARD_ADRS" "$dp"
   _card_artifact_lines ledger "$WCARD_LEDGER" "$dp"
   _card_artifact_lines reqs "$WCARD_REQS" "$dp"
-  printf '\n%s\n' "$CARD_Q_STEP2"
+  printf '\n'; _card_q 2
   printf 'show tests <req> · explain <decision> · show ownership\n'
 }
 
@@ -1770,7 +1793,7 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_whole_runs "$2"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
-  printf '\n%s\n' "$CARD_Q_STEP3"
+  printf '\n'; _card_q 3
   printf 'show task <n> · explain <decision>\n'
 }
 
@@ -1937,12 +1960,23 @@ _card_render_batch() {  # <kind> — renders CARD_ROWS[], already set
 }
 
 # ── What the person owes: a whole card for the session's own run (the bound plan, or its stem) opens
-# `approve:step<n>` on the person's ledger with the card's question, closing the earlier steps' items; nothing else
-# changes what the card prints.
-CARD_Q_STEP0='Do you approve this configuration? Reply "approved" to approve it.'
-CARD_Q_STEP1='Do you approve these requirements? Reply "approved" to approve it.'
-CARD_Q_STEP2='Do you approve this design? Reply "approved" to approve it.'
-CARD_Q_STEP3='Do you approve this plan? Reply "approved" to approve it.'
+# `approve:step<n>` on the person's ledger with the card's question, closing the earlier steps' items; the card's
+# question line is the prompt that ask records, and nothing else the ledger holds changes what the card prints.
+CARD_Q_STEP0='Do you approve this configuration?'
+CARD_Q_STEP1='Do you approve these requirements?'
+CARD_Q_STEP2='Do you approve this design?'
+CARD_Q_STEP3='Do you approve this plan?'
+# What a step card's ask accepts. The card prints the prompt its ask records (CARD_PROMPT), so the answer it states
+# is the one the record holds, named when another open ask holds it too.
+CARD_ANSWERS=approved
+CARD_PROMPT=""
+_card_q() {  # <step 0-3> -> the card's question line: its ask's recorded prompt, else the question and its answers
+  local q r=""
+  [ -z "$CARD_PROMPT" ] || { printf '%s\n' "$CARD_PROMPT"; return 0; }
+  case "$1" in 0) q="$CARD_Q_STEP0" ;; 1) q="$CARD_Q_STEP1" ;; 2) q="$CARD_Q_STEP2" ;; *) q="$CARD_Q_STEP3" ;; esac
+  ! bionic_need owed.sh owed_reply_line || r="$(owed_reply_line "$CARD_ANSWERS")"
+  printf '%s%s\n' "$q" "${r:+ $r}"
+}
 
 _card_phys() {  # <path> -> its absolute physical path; rc 1 when its directory does not resolve
   local d
@@ -2004,7 +2038,8 @@ _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing
     OWED_ROOT="$root" OWED_SID="$sid" owed_close "approve:step$m" "card.sh step$n" >/dev/null 2>&1
     m=$((m + 1))
   done
-  OWED_ROOT="$root" OWED_SID="$sid" owed_open "approve:step$n" "$t" "$q" "$(cksum < "$plan")" >/dev/null 2>&1 && CARD_OWED=yes
+  OWED_ROOT="$root" OWED_SID="$sid" owed_open --answers "$CARD_ANSWERS" --proposes "approve:step$n" "$t" "$q" "$(cksum < "$plan")" >/dev/null 2>&1 \
+    && CARD_OWED=yes && CARD_PROMPT="$OWED_PROMPT"
   return 0
 }
 
@@ -2230,7 +2265,7 @@ CF_CHECKED
 #
 #   title       <project> <release> <clock> <head8> <tasks landed> <tasks>
 #   early       <why>    preview    criteria <in the matrix> <waived>    miss <AC>    owed <AC> <close|later>
-#   check       <path>   reply <word for the first decision's other choice>
+#   check       <path>   reply <word for the first decision's other choice>    failed <question>
 #   decision    <kind> <key> <default|other> <sentence> <default label> <other label> <what the default does> <what the other does>
 #   aside       <the ask's own text> <answer> <what it does> [<answer> <what it does>]...
 #   goal        <status> <mark> <name> <reading> <evidence>
@@ -2252,6 +2287,7 @@ CARD_RELEASE_KINDS='title|title|reason|every decision|||
 early|bottom|reason|every decision|||
 check|bottom|reason|approve:release|||
 miss|bottom|reason|row:<criterion>|||
+failed|bottom|reason|waive:<question>|||
 owed|bottom|count|approve:release|criterion owed at a later step/criteria owed at a later step|-|{1}, owed by {2}
 criteria|bottom|reason|row:<criterion>|||
 goal|goals|reason|approve:release|||
@@ -2283,10 +2319,12 @@ reply|end|decision|every decision|||'
 # The orchestrator's calls' sorts, in drawn order: <sort>|<one>/<many>.
 CARD_RELEASE_CALLS='design|design call/design calls
 fourth-fix|fourth-fix call/fourth-fix calls
+diagnosis|diagnosis/diagnoses
 raise|raise of the fix cap/raises of the fix cap
 repeat|repeated full run/repeated full runs
 born|task added/tasks added
-amend|plan amendment/plan amendments'
+amend|plan amendment/plan amendments
+person-raise|raise by the person/raises by the person'
 
 # Lines outside decisions, lines a decision, the line the first decision starts by.
 CARD_RELEASE_OUTSIDE=40
@@ -2451,8 +2489,8 @@ _card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace
   [ -n "$1" ] && mv -f "$1" "$2" 2>/dev/null || { [ -z "$1" ] || rm -f "$1" 2>/dev/null; return 1; }
 }
 
-# RL_CALLS_SAID, the calls' counts by sort; calls.md lists each with its reason, gone when none; an unknown sort is
-# listed, uncounted.
+# RL_CALLS_SAID, the calls' counts by sort; calls.md lists each with its reason and the minutes it adds, or that none
+# is recorded, gone when none; an unknown sort is listed, uncounted.
 _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
   local f="$1" tmp=""
   RL_CALLS_SAID=""
@@ -2463,10 +2501,11 @@ _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
     !facts { split($0, a, "|"); ord[++ns] = a[1]; noun[a[1]] = a[2]; next }
     { s = $2; if (!(s in n)) { if (!(s in noun)) un[++nu] = s }
       e = $3 (($4 != "" && $4 != "-") ? ": " $4 : "") (($5 != "" && $5 != "-") ? " — because " $5 : " — no reason recorded")
-      n[s]++; body[s] = body[s] "- " e (($6 != "" && $6 != "-") ? " · " $6 : "") "\n" }
+      e = e (($6 != "" && $6 != "-") ? " · " $6 : "") (($7 ~ /^[0-9]+$/) ? " · adds " $7 " min" : " · adds not recorded")
+      n[s]++; body[s] = body[s] "- " e "\n" }
     END {
       sub(/.*\//, "", t)
-      printf "# Orchestrator'"'"'s calls — %s at %s\n\nEach call the orchestrator made on its own, with its reason: one section a sort, one entry a call.\n", t, h > o
+      printf "# Orchestrator'"'"'s calls — %s at %s\n\nEach call the orchestrator made on its own, and each amendment and raise the person made, with its reason and the minutes it adds: one section a sort, one entry a call.\n", t, h > o
       for (i = 1; i <= ns; i++) { s = ord[i]; if (!(s in n)) continue
         printf "\n## %s — %d\n\n%s", s, n[s], body[s] > o
         split(noun[s], w, "/"); l = l (l == "" ? "" : " · ") n[s] " " (n[s] == 1 ? w[1] : w[2]) }
@@ -2497,14 +2536,27 @@ _card_release_n() {  # <kind>
   local n; n="$(printf '%s\n' "$RL_COUNTS" | awk -v k="$1" '$1 == k { print $2 }')"; printf '%s' "${n:-0}"
 }
 
+# A question whose newest reading failed stands where "every check holds" would.
 _card_release_bottom() {
-  local p l n act=0 acw=0 owed=0 x
-  local -a nums=() miss=() chk=()
+  local p l n act=0 acw=0 owed=0 x f=""
+  local -a nums=() miss=() chk=() fq=() fd=()
   while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; miss[${#miss[@]}]="${CARD_CELLS[1]:-}"; }; done <<< "$RLK_miss"
   while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; chk[${#chk[@]}]="${CARD_CELLS[1]:-}"; }; done <<< "$RLK_check"
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    _card_split "$l"; fq[${#fq[@]}]="${CARD_CELLS[1]:-}"; n="$(_card_release_dec_of "waive:${CARD_CELLS[1]:-}")" && fd[${#fd[@]}]="$n"
+  done <<< "$RLK_failed"
   [ -z "$RLK_criteria" ] || { _card_split "${RLK_criteria%%$'\n'*}"; act="${CARD_CELLS[1]:-0}"; acw="${CARD_CELLS[2]:-0}"; }
   owed="$(_card_release_n owed)"
-  if [ -n "$RL_EARLY" ]; then _card_line "- Not ready for your decisions: $RL_EARLY."
+  if [ "${#fq[@]}" -gt 0 ]; then
+    l=""
+    if [ "${#fd[@]}" -eq 1 ]; then l=" (decision ${fd[0]})"; elif [ "${#fd[@]}" -gt 1 ]; then l=" (decisions $(english_list 6 "${fd[@]}"))"; fi
+    if [ "${#fq[@]}" -eq 1 ]; then f="The ${fq[0]} review did not pass; a confirming read, or your waiver$l, answers it"
+    else f="The $(english_list 6 "${fq[@]}") reviews did not pass; a confirming read, or your waiver$l, answers each"; fi
+  fi
+  [ -z "$RL_EARLY" ] || _card_line "- Not ready for your decisions: $RL_EARLY."
+  if [ -n "$f" ]; then _card_line "- $f."
+  elif [ -n "$RL_EARLY" ]; then :
   elif [ "$RL_N" -gt 0 ]; then _card_line "- Ready for your decisions: every check holds at $RL_H8."
   else _card_line "- Every check holds at $RL_H8."; fi
   [ "${#chk[@]}" -eq 0 ] || _card_list_line "- This release changes the release check: " "." 2 0 \
@@ -2669,9 +2721,9 @@ _card_release_end() {
   if [ -n "$RLK_preview" ]; then printf 'Preview only: nothing is recorded, and reply cannot act on it.\n'; return 0; fi
   [ "$RL_N" -gt 0 ] || return 0
   _card_split "${RLK_reply%%$'\n'*}"
-  l="Reply \"approved\" (or \"all recommended\"), \"all default\", or by number, as \"1 ${CARD_CELLS[1]:-}, rest default\"."
+  l="Reply \"${CARD_CELLS[2]:-approved}\" (or \"${CARD_CELLS[3]:-all recommended}\"), \"${CARD_CELLS[4]:-all default}\", or by number, as \"1 ${CARD_CELLS[1]:-}, rest default\"."
   _bionic_cols_into "$l"
-  [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ] || l="Reply \"approved\", \"all default\", or by number, as \"1 ${CARD_CELLS[1]:-}, rest default\"."
+  [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ] || l="Reply \"${CARD_CELLS[2]:-approved}\", \"${CARD_CELLS[4]:-all default}\", or by number, as \"1 ${CARD_CELLS[1]:-}, rest default\"."
   _card_line "$l"
 }
 
@@ -3408,6 +3460,14 @@ case "$1" in
     [ -z "$l" ] || _card_inherit_refuse "$l"
     [ -z "$inh" ] || printf '%s\n' "$inh" | /usr/bin/grep -v -e "^unknown${CARD_TAB}" -e "^dropped${CARD_TAB}" || true
     exit 0 ;;
+  # `<REQ-n> TAB <issue numbers, space-joined> TAB <its criteria, space-joined>` per requirement naming an issue; a
+  # file the card refuses exits 2, saying why.
+  issues)
+    [ "$#" -eq 2 ] || _card_usage "issues takes exactly one requirements file path (got $(( $# - 1 )))"
+    [ -f "$2" ] && [ -r "$2" ] || _card_usage "issues: no readable requirements file at '$2'"
+    _card_load step1 "$2" || { printf 'card.sh: issues refused — %s\n' "$WCARD_ERR" >&2; exit 2; }
+    for _card_l in ${WCARD_RISS[@]+"${WCARD_RISS[@]}"}; do printf '%s\n' "$_card_l"; done
+    exit 0 ;;
   sitrep|sitrep-check)
     [ "$#" -eq 2 ] || _card_usage "$1 takes exactly one sheet file; the $([ "$1" = sitrep ] && echo judgment || echo card) comes on stdin (got $(( $# - 1 )))"
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable sheet at '$2'"
@@ -3479,13 +3539,14 @@ case "$1" in
       exit 0
     fi
     _card_art="$(_card_artifact_rel "$2")"
+    # The ask opens first, so the card prints the answers its record holds.
+    _card_owe "${1#step}" "$2"
     case "$1" in
       step0) _card_step0 "$2" ;;
       step1) _card_step1 "$_card_art" "$2" ;;
       step2) _card_step2 "$_card_art" ;;
       step3) _card_step3 "$_card_art" "$2" ;;
     esac
-    _card_owe "${1#step}" "$2"
     [ "${CARD_OWED:-}" != yes ] || [ "$1" = step0 ] || owed_unheard >&2 || :
     exit 0 ;;
 esac

@@ -213,7 +213,7 @@ DELIVER_FILES
 # the record's order, each counted run carrying promised= or actual= under it (`-` for a missing field; ratio `-`
 # then or over a promise of 0):
 #
-#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queued= gate= suites= rework= width=<J|-> held-by=<row>/<suite>:<m>m,…|-
+#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queued= gate= suites= rework= width=<J|-> held-by=<row>/<suite>:<m>m,…|- test-wait room=<s>s|- run=<s>s|-
 #     <suite> <result> promised=<s>s|- actual=<s>s|- ratio=<actual over promised, %.2f>|-
 #
 # The wait splits a queue landing's window (the row's first `ready` since it last landed, to its `published`; %.1f
@@ -229,6 +229,11 @@ DELIVER_FILES
 # minutes it overlaps the gate, over every run the lines hold when the report is drawn, the landing keeping only its gate's
 # spans; an `ev=run` is never named. width is the last numeric `width=` on the row's verdicts. A
 # hand or git landing prints `-` for all.
+#
+# test-wait: the row's writers' test runs, each an `ev=run` line booked.sh wrote with its agent=, asked=, admitted= and
+# ended=, credited to the row whose `dispatch` last named that agent. room sums admitted less asked (ended less asked
+# for a run never admitted), run sums ended less admitted; `-` with no timed run. Only the log is read: the gate's
+# request files are pruned after a day.
 #
 # Ready-to-landed: each row's newest queue landing, its `published` less its first `ready`; median and p75 interpolate
 # linearly, 0 when empty. Runs count verdicts by result, a row's at its own commits since it last landed: a `probe=`
@@ -325,6 +330,9 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       # Each run of a row made ready since it last landed, as the fold counts one.
       while (rl != "" && (getline < rl) > 0) if ((e = line_ev()) != "") { w = line_kv("row")
         if (e == "ready") RY[w] = 1; else if (e == "published") delete RY[w]; else if (e == "batch") BR[line_kv("id")] = line_kv("rows")
+        else if (e == "dispatch") NM[line_kv("name")] = w
+        else if (e == "run" && (g = line_kv("agent")) in NM && num(a = line_kv("asked")) && num(x = line_kv("ended"))) {
+          TW[w = NM[g]] = 1; if (num(d = line_kv("admitted"))) { WR[w] += d - a; WU[w] += x - d } else WR[w] += x - a }
         else if (e == "verdict" && (w in RY) && run_judged(line_kv("kind"), line_kv("result"), s = line_kv("suite")) \
           && (a = run_admitted(line_kv("reused"), line_kv("admitted"))) && (b = iso2epoch(line_kv("at"))) >= 0) {
           for (j = ++nro; j > 1 && RB[HX[j - 1]] > b; j--) HX[j] = HX[j - 1]; HX[j] = nro
@@ -335,7 +343,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
           a = RA[h] > y[1] + 0 ? RA[h] : y[1] + 0; b = RB[h] < y[2] + 0 ? RB[h] : y[2] + 0
           if (b > a) { if (!(RN[h] in HM)) HO[++nh] = RN[h]; HM[RN[h]] += b - a } } }
         for (j = 1; j <= nh; j++) hb = hb (j > 1 ? "," : "") sprintf("%s:%.1fm", HO[j], HM[HO[j]] / 60)
-        RO[LI[i]] = RO[LI[i]] " held-by=" (hb == "" ? "-" : hb) }
+        RO[LI[i]] = RO[LI[i]] " held-by=" (hb == "" ? "-" : hb) " test-wait " (LR[i] in TW ? "room=" (WR[LR[i]] + 0) "s run=" (WU[LR[i]] + 0) "s" : "room=- run=-") }
       for (i = 1; i <= no; i++) R = R RO[i] "\n"
       c = split(ENVIRON["LR_Q"], RU, "\n")
       for (i = 1; i <= c; i++) if (split(RU[i], q, "\t") == 4 && t0 != "" && num(q[1]) && q[1] >= t0 && (q[3] == root || index(q[3], root "/") == 1) && num(q[2]) && q[4] == 1) killed++
@@ -375,7 +383,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 # THE WINDOW. With `--since` a kind counts what follows the run's step-3 approval (`after=`), without it every line;
 # the end is the delivery or now, and nothing hand-held follows the delivery. `--own` takes both ends as written: the
 # fold reads a copy of the log cut at the end, its step-3 approval at the start. With either end set the line ends
-# ` · unplaced=<n>`. Read-only; an absent source counts zero.
+# ` · unplaced=<n>`. A call recorded after `--until` is not listed. Read-only; an absent source counts zero.
 hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] [--calls] [--own] -> the one hand-holds line, then with --calls each call since --since; rc 0, 2 unread
   local plan="$3" log hands="" hand=0 stp=0 ney=0 fl=0 wv=0 fix=0 amd=0 hld=0 ext=0 ado=0 acts=0
   local since="" until="" want="" own="" cp="" f="" src="$plan" part=state rc u1=0
@@ -389,8 +397,8 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
     # The calls are the state's unshown rulings and the lists' shown ones, in the order they were recorded.
     if [ -n "$want" ] && [ -n "$since" ]; then
       bionic_need roster.sh calls_since || return 2
-      part=both cp="$_ROSTER_CALL_AWK"'BEGIN { HH_CA = iso2epoch(HH_C) } $1 == "ruling" { $0 = "one|of=" $0 }
-        HH_CA >= 0 && (c = ruling_call(HH_CA)) != "" { for (i = ++nc; i > 1 && CR[i - 1] > line_kv("recorded") + 0; i--) { CR[i] = CR[i - 1]; CC[i] = CC[i - 1] }
+      part=both cp="$_ROSTER_CALL_AWK"'BEGIN { HH_CA = iso2epoch(HH_C); HH_UA = (HH_U == "" ? -1 : iso2epoch(HH_U)) } $1 == "ruling" { $0 = "one|of=" $0 }
+        HH_CA >= 0 && (HH_UA < 0 || line_kv("recorded") + 0 <= HH_UA) && (c = ruling_call(HH_CA)) != "" { for (i = ++nc; i > 1 && CR[i - 1] > line_kv("recorded") + 0; i--) { CR[i] = CR[i - 1]; CC[i] = CC[i - 1] }
           CR[i] = line_kv("recorded") + 0; CC[i] = c "\n" }'
     fi
     # A window of its own is counted over a copy of the log cut at its end, its step-3 approval at its start.
@@ -401,7 +409,7 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
         line_kv("ev") == "approval" && line_kv("key") == "step3" { next }
         u == "" || (t = z(line_kv("at"), ":00")) == "" || t <= u { print > f }' "$_LOG_FILE" && src=- || { rm -f "$f"; return 2; }
     fi
-    hands="$(reader_kept_read "$src" "$part" -v HH_C="$since" -v w="${since:+after}" "$_TIME_ISO_AWK$cp"'
+    hands="$(reader_kept_read "$src" "$part" -v HH_C="$since" -v HH_U="$until" -v w="${since:+after}" "$_TIME_ISO_AWK$cp"'
       $1 == "count" { k = line_kv("of"); C[k] = line_kv(w == "" ? "n" : w); if (k ~ /^hand[.]/) a += C[k] }
       END { printf "%d %d %d %d %d %d %d %d %d %d %d %d\n", C["landed.hand"] + C["hand.bypass"], C["hand.stop-run"] + C["hand.end"], C["needs"], C["second"],
         C["waiver"], C["fixed"], C["hand.amend"], C["hand.hold"], C["hand.extend"], C["hand.adopt"], a + C["landed.hand"], C["fixed.unplaced"]; for (i = 1; i <= nc; i++) printf "%s", CC[i] }' < "${f:-/dev/null}")"
@@ -598,25 +606,21 @@ poker_verb_reviews_part() {
 # and the request kept, a new event at the same address.
 # A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
-# Its host calls are publish_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
+# Its host calls are host_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
   local key cause
   key="$(line_ask_key pr "$1")"
   cause="$(printf '%s' "$4" | tr '\n\r\t|' '    ' | sed 's/  */ /g; s/^ //; s/ $//')"
-  proof_owed open "$key" "publish: the pull request" "publish of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
+  proof_owed open --answers - "$key" "publish: the pull request" "publish of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
   die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
-PUB_TOKEN=""
-publish_gh() {
-  if [ -n "$PUB_TOKEN" ]; then GH_TOKEN="$PUB_TOKEN" GH_PROMPT_DISABLED=1 gh "$@"; else GH_PROMPT_DISABLED=1 gh "$@"; fi
-}
 publish_push() {
   (
-    if [ -n "$PUB_TOKEN" ]; then
+    if [ -n "$HOST_TOKEN" ]; then
       n="${GIT_CONFIG_COUNT:-0}"
-      export BIONIC_PUSH_TOKEN="$PUB_TOKEN" "GIT_CONFIG_KEY_$n=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$n=" \
+      export BIONIC_PUSH_TOKEN="$HOST_TOKEN" "GIT_CONFIG_KEY_$n=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$n=" \
         "GIT_CONFIG_KEY_$((n + 1))=credential.https://github.com.helper" GIT_CONFIG_COUNT="$((n + 2))" \
         "GIT_CONFIG_VALUE_$((n + 1))=!f() { if [ \"\$1\" = get ]; then printf 'username=x-access-token\\npassword=%s\\n' \"\$BIONIC_PUSH_TOKEN\"; fi; }; f"
     fi
@@ -624,22 +628,14 @@ publish_push() {
   )
 }
 publish_account() {
-  local acct url ef err
-  acct="$(config_value "$PV_REPO" host-account "" 2>/dev/null)"
-  [ -n "$acct" ] || return 0
-  url="$(git -C "$PV_REPO" remote get-url --push origin 2>/dev/null)"
-  case "$url" in
-    https://github.com/*|https://*@github.com/*) ;;
-    *) die "REFUSED — the project names host-account: $acct, and origin's push address ${url:-(none)} is not https://github.com/, so a push as $acct cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+  host_account "$PV_REPO" push
+  case $? in
+    0) ;;
+    3) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and origin's push address $HOST_WHY is not https://github.com/, so a push as $HOST_ACCOUNT cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+       exit 2 ;;
+    *) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and gh gave no token for it: $HOST_WHY. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
        exit 2 ;;
   esac
-  ef="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || ef=/dev/null
-  PUB_TOKEN="$(GH_TOKEN="" GITHUB_TOKEN="" publish_gh auth token --user "$acct" 2> "$ef" < /dev/null)" || PUB_TOKEN=""
-  err="$(cat "$ef" 2>/dev/null)"; [ "$ef" = /dev/null ] || rm -f "$ef"
-  if [ -z "$PUB_TOKEN" ]; then
-    die "REFUSED — the project names host-account: $acct, and gh gave no token for it: ${err:-no cause given}. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
-    exit 2
-  fi
 }
 poker_verb_publish() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body=""
@@ -649,8 +645,8 @@ poker_verb_publish() {
     exit 2
   fi
   if ! _line_load_proof || ! declare -F proof_approved_head >/dev/null 2>&1 || ! _proof_reader_load \
-     || ! declare -F reader_q_pr >/dev/null 2>&1; then
-    die "REFUSED — the proof record (lib/proof.sh) or the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
+     || ! declare -F reader_q_pr >/dev/null 2>&1 || ! bionic_need host.sh host_account; then
+    die "REFUSED — the proof record (lib/proof.sh), the reader (lib/reader.sh) or the host's calls (lib/host.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
@@ -674,11 +670,22 @@ poker_verb_publish() {
     exit 2
   fi
   if [ -z "$ah" ]; then
-    die "REFUSED — publish leaves the machine at the head the user approved for release, and no approved: release line names a head; the user's word for the working head ${head:0:12} is recorded with bash $HOOK_DIR/session-poker.sh approve release '<reply>'. Nothing was pushed and no pull request was opened."
+    die "REFUSED — publish leaves the machine at the head the user approved for release, and no approved: release line names a head; the user's word for the working head ${head:0:12} is recorded with bash $HOOK_DIR/session-poker.sh approve release. Nothing was pushed and no pull request was opened."
     exit 1
   fi
   if ! cur8_release_holds "$ah" "$head"; then
-    die "REFUSED — publish leaves the machine at the head the user approved for release: the working head ${head:0:12} is not the approved head ${ah:0:12}, and a commit past it is code or a release-set file. Have the user approve this head, recorded with bash $HOOK_DIR/session-poker.sh approve release '<reply>'. Nothing was pushed and no pull request was opened."
+    die "REFUSED — publish leaves the machine at the head the user approved for release: the working head ${head:0:12} is not the approved head ${ah:0:12}, and a commit past it is code or a release-set file. Have the user approve this head, recorded with bash $HOOK_DIR/session-poker.sh approve release, or, for lines of this release's entry they asked for, bash $HOOK_DIR/session-poker.sh correction. Nothing was pushed and no pull request was opened."
+    exit 1
+  fi
+  # A review question failing at the head holds the request; only a passing reading or the person's waiver answers it.
+  out="$(facts_reviews "$PV_PLAN" "$head" 2>/dev/null)"; rc=$?
+  if [ "$rc" -eq 2 ]; then
+    die "REFUSED — the run's facts could not be read, so whether a review question is failing is not known; nothing was pushed. Run again: bash $HOOK_DIR/session-poker.sh publish"
+    exit 2
+  fi
+  out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "its fixes landed and no reading has passed over them" : "a finding of its newest reading stands") }')"
+  if [ -n "$out" ]; then
+    die "REFUSED — the review question $out is failing at ${head:0:12}, so the request is not opened. Nothing was pushed and no pull request was opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or record the person's waiver: bash $HOOK_DIR/session-poker.sh waive <question>. Then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?
@@ -695,24 +702,30 @@ poker_verb_publish() {
     say "publish — the pull request $pr_url already carries $wb at ${head:0:12} against $base; nothing was pushed or opened."
     exit 0
   fi
+  git -C "$PV_REPO" remote get-url origin >/dev/null 2>&1 \
+    || publish_failed "$wb" "$head" "no remote named origin in $PV_REPO" "add the project's remote as origin"
+  publish_account
+  # A merged request takes no more commits.
+  if [ -n "$pr_url" ]; then
+    out="$(cd "$PV_REPO" && host_gh pr view "$pr_url" --json state --jq .state < /dev/null 2>&1)" \
+      || publish_failed "$wb" "$head" "the state of $pr_url" "$out"
+    [ "$out" != MERGED ] || pr_url=""
+  fi
   if [ -z "$pr_url" ] && ! body="$(pr_body "$PV_PLAN" "$(docs_root "$PV_REPO")" "$PV_REPO")"; then
     die "REFUSED — $body. Nothing was pushed and no pull request was opened; mend it, then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
-  git -C "$PV_REPO" remote get-url origin >/dev/null 2>&1 \
-    || publish_failed "$wb" "$head" "no remote named origin in $PV_REPO" "add the project's remote as origin"
-  publish_account
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
   if [ -z "$pr_url" ]; then
-    pr_url="$(cd "$PV_REPO" && publish_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
+    pr_url="$(cd "$PV_REPO" && host_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
     case "$pr_url" in http://*|https://*) ;; *) pr_url="" ;; esac
   fi
   url="$pr_url"
   if [ -z "$url" ]; then
     command -v gh >/dev/null 2>&1 || publish_failed "$wb" "$head" "the pull request against $base" "gh, the host's command line tool, is not on the PATH"
     err="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || publish_failed "$wb" "$head" "the pull request against $base" "no temporary file for gh's errors"
-    out="$(cd "$PV_REPO" && publish_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
+    out="$(cd "$PV_REPO" && host_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
     if [ "$rc" -ne 0 ]; then
       out="$(cat "$err")"; rm -f "$err"
       publish_failed "$wb" "$head" "the pull request against $base (gh exited $rc)" "$out"
@@ -734,27 +747,91 @@ poker_verb_publish() {
   exit 0
 }
 
+# correction: the person's request that lines of this release's entry in CHANGELOG.md past the release approval keep
+# it. One event names both heads, the file's blob and their latest message (`poker_latest`); the request is the
+# authority, so no ask and no card. Code, a test, configuration or a line outside the entry is refused by name, exit 1.
+poker_verb_correction() {
+  local ah head ver f out plist blob
+  plan_verb_open correction
+  if ! _line_load_proof || ! _proof_reader_load || ! bionic_need prose.sh prose_path; then
+    die "REFUSED — the proof record or the reader cannot be loaded from $BIONIC_LIB; nothing was written. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh correction"
+    exit 2
+  fi
+  head="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || head=""
+  ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)" || ah=""
+  ver="$(plan_frontmatter_get "$PV_PLAN" release)"
+  if [ -z "$ah" ] || [ -z "$ver" ] || [ "$ah" = "$head" ] || ! git -C "$PV_REPO" merge-base --is-ancestor "$ah" "$head" 2>/dev/null; then
+    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the user's approval of the release first, recorded with bash $HOOK_DIR/session-poker.sh approve release."
+    exit 1
+  fi
+  plist="$(prose_list "$PV_REPO" 2>/dev/null)"
+  while IFS= read -r f; do
+    [ -z "$f" ] || [ "$f" = CHANGELOG.md ] || { ! _proof_release_path "$f" && prose_path "$f" "$plist"; } && continue
+    die "REFUSED — $f changed past the approved head ${ah:0:12}: code, a test or configuration is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release). Nothing was written."
+    exit 1
+  done <<CORRECTION_PATHS
+$(git -C "$PV_REPO" log --format= --name-only --no-renames "$ah..$head" 2>/dev/null)
+CORRECTION_PATHS
+  git -C "$PV_REPO" diff --quiet "$ah" "$head" -- CHANGELOG.md 2>/dev/null; case $? in
+    0) die "REFUSED — CHANGELOG.md is unchanged past the approved head ${ah:0:12}: there is nothing to correct, and prose past the approval keeps it already. Nothing was written. Fix: publish it as it stands: bash $HOOK_DIR/session-poker.sh publish"; exit 1 ;;
+    1) out="$(correction_outside "$ah" "$head" "$ver")" ;;
+    *) false ;;
+  esac || { die "REFUSED — git cannot read the change past ${ah:0:12}; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"; exit 2; }
+  if [ -n "$out" ]; then
+    die "REFUSED — CHANGELOG.md changes $out, outside the ## $ver entry: a line of another entry is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release). Nothing was written."
+    exit 1
+  fi
+  poker_latest "$PV_PLAN" || exit $?
+  blob="$(git -C "$PV_REPO" rev-parse -q --verify "$head:CHANGELOG.md")"
+  if ! line_event "$PV_PLAN" correction "from=$ah" "head=$head" "changelog=$blob" "${PK_FIELDS[@]:1}"; then
+    die "REFUSED — the run's log of $PV_PLAN could not take the correction; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"
+    exit 2
+  fi
+  say "correction — ${head:0:12} changes lines of the ## $ver entry past the approved head ${ah:0:12}, on the user's message $SAID_MESSAGE; publish carries it with no new approval: bash $HOOK_DIR/session-poker.sh publish"
+  exit 0
+}
+# correction_outside <from> <to> <release> -> nothing when each line CHANGELOG.md changes lies in the `## <release>`
+# entry on its own side, else the first that does not; rc 1 when git cannot diff.
+correction_outside() {
+  local d a b
+  d="$(git -C "$PV_REPO" diff -U0 --no-renames "$1" "$2" -- CHANGELOG.md 2>/dev/null)" || return 1
+  a="$(git -C "$PV_REPO" show "$1:CHANGELOG.md" 2>/dev/null | correction_span "$3")"
+  b="$(git -C "$PV_REPO" show "$2:CHANGELOG.md" 2>/dev/null | correction_span "$3")"
+  printf '%s\n' "$d" | awk -v a="${a:-0 0}" -v b="${b:-0 0}" '
+    function off(s, n, w,   r) { split(w, r, " "); return n > 0 && (s < r[1] + 0 || s + n - 1 > r[2] + 0) }
+    /^@@ / { split(substr($2, 2), o, ","); split(substr($3, 2), w, ",")
+      if (!(2 in o)) o[2] = 1; if (!(2 in w)) w[2] = 1
+      if (off(o[1] + 0, o[2] + 0, a)) { print "line " o[1] " of the approved head"; exit }
+      if (off(w[1] + 0, w[2] + 0, b)) { print "line " w[1]; exit } }'
+}
+correction_span() {  # <release> < changelog -> `<first> <last>` line of its `## <release>` entry; nothing when none
+  awk -v h="## $1 " 'e && /^## / { print s, NR - 1; e = 0; exit } !s && index($0 " ", h) == 1 { s = NR; e = 1 } END { if (e) print s, NR }'
+}
+
 # The request's body is seven sections in order. Summary, What changed and Upgrade notes are the orchestrator's, in
 # `pr-summary.md` beside the run's log; Testing, Review, Known limits and Decision records are printed by `pr-facts`:
 #   Testing           the whole regression that stands for the head (`proof_stands`: its landings since, its suites
-#                     green of those it ran), or none, and the Test design's criteria
-#                     discharged of all (`reader_cells`)
+#                     green of those it ran), or none, then the run's counts (`run_counts`): its tasks landed, its full
+#                     runs, its criteria met with the waived apart, and the orchestrator's calls by sort
 #   Review            each question's newest review proof or waiver
 #   Known limits      each open deferral's stated sentence (`known_limits_part`)
 #   Decision records  each ADR whose `wave:` is the run's (`decisions_all`)
 # A count is written `<n> of <m>`: publish refuses a summary stating a count the facts do not, one with a written
 # section missing or empty, and one with a heading of its own. The title is `<project> <release>: <the plan's title>`,
 # the plan's first heading with its run's name and any such prefix taken off.
+# A project that names a template (`pr-template:`, lib/roots.sh `pr_template`) gets that template's sections in its
+# order in place of the seven: the summary writes each but `## Proof`, which the tool fills from the facts, and a
+# section the summary leaves unwritten is left out, as a template's optional sections are. The title is the same.
 PR_WRITTEN='Summary|What changed|Upgrade notes'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
-  local plan="$1" vd cells rv kl slug adr rc t c st sst sf sn
+  local plan="$1" vd rv kl slug adr rc t c st sst sf sn counts
   { _line_load_proof && _proof_reader_load; } >/dev/null 2>&1 || return 2
   vd="$(reader_q_log "$plan" --ev verdict 2>/dev/null)"; rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
     || return 2
-  cells="$(reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
   kl="$(known_limits_part "$plan"; rc=$?; [ "$rc" -ne 1 ] || printf -- '- %s, deferred, states no sentence.\n' "$KL_UNSTATED"; exit "$rc")"
   [ "$?" -ne 2 ] || return 2
   st="$(proof_stands "$plan" "$3" 2>/dev/null)" || return 2
+  counts="$(run_counts "$plan" "$3")" || return 2
   IFS=$'\t' read -r sst sf sn _ <<PR_STANDS
 $st
 PR_STANDS
@@ -768,7 +845,12 @@ PR_STANDS
               else printf "its proof %s, no suite verdicts recorded.\n", (st == "red" ? "failed" : "passed") }')" ;;
     *) t="- No whole regression is recorded for this head." ;;
   esac
-  [ -z "$cells" ] || t="$t"$'\n'"$(printf '%s\n' "$cells" | awk -F'\037' '{ n++; if ($2 == "discharged") d++ } END { printf "- %d of %d criteria discharged.", d, n }')"
+  t="$t"$'\n'"$(printf '%s\n' "$counts" | awk '
+    { for (i = 2; i <= NF; i++) if (split($i, kv, "=") == 2) { if (k) c = c (c == "" ? "" : ", ") kv[2] " " kv[1]; else v[kv[1]] = kv[2]; k = k || kv[1] == "calls" } }
+    END { printf "- %d of %d tasks landed: %d planned, %d added.\n", v["landed"], v["tasks"], v["planned"], v["added"]
+          printf "- %d %s.\n", v["full-runs"], (v["full-runs"] == 1 ? "full run" : "full runs")
+          if (v["criteria"]) printf "- %d of %d criteria met, %d waived.\n", v["met"], v["criteria"], v["waived"]
+          printf "- The orchestrator'"'"'s calls: %s.", (c == "" ? "none" : c) }')"
   rv="$(printf '%s\n' "$rv" | awk -F'|' "$_READER_AWK"'
     { q = line_kv("question"); if (q == "") next; if (!(q in r)) o[++n] = q
       r[q] = (ev() == "waiver") ? "waived" : line_kv("result") " by " line_kv("reader") ", " line_kv("evidence") }
@@ -777,25 +859,90 @@ PR_STANDS
   c="$(printf '%s\n' "$kl" | /usr/bin/grep '^- ')" || c="- None deferred."
   printf '## Testing\n\n%s\n\n## Review\n\n%s\n\n## Known limits\n\n%s\n\n## Decision records\n\n%s\n' "$t" "$rv" "$c" "$adr"
 }
+# pr_template_shape <template> -> `lead` when it holds text before its first heading, `head<TAB><heading>` for each
+# `## ` heading in order, and `table<TAB><header><TAB><separator>` when its Proof section shows a table; rc 1 when it
+# holds no heading. A guide that wraps its template in a fence has headings of its own outside it, so the headings are
+# those of the first fenced block that holds one, and only when no fenced block does are they the ones outside fences.
+pr_template_shape() {
+  awk '
+    { sub(/\r$/, "") }
+    FNR == 1 { inf = 0; nb = 0; pass++ }
+    /^[ \t]*(```|~~~)/ { if (inf) inf = 0; else { inf = 1; nb++ } next }
+    pass == 1 { if (inf && !fb && /^## /) fb = nb; next }
+    (fb ? (inf && nb == fb) : !inf) {
+      if (/^## /) { h = substr($0, 4); sub(/[ \t]+$/, "", h); printf "head\t%s\n", h; hn++; cur = h; tl = 0; next }
+      if (!hn) { if (/[^[:space:]]/ && !ld) { print "lead"; ld = 1 } next }
+      if (cur == "Proof" && /^[ \t]*\|/ && !tb) {
+        if (++tl == 1) th = $0; else if (/^[ \t|:-]+$/) { printf "table\t%s\t%s\n", th, $0; tb = 1 } }
+    }
+    END { exit !hn }' "$1" "$1"
+}
+# pr_proof [<table header> <separator>] < the facts -> the Proof section: each line pr-facts prints of the whole run,
+# the tests and the reviews, as it prints it, or under a header as a row `| <section>: <subject> | <result> |`, the
+# subject being the line's words before its first `: ` (with none, the section alone), so no figure is one the facts lack.
+pr_proof() {
+  awk -v hd="${1:-}" -v sp="${2:-}" '
+    /^## / { sec = substr($0, 4); on = (sec == "Testing" || sec == "Review"); next }
+    on && /^- / {
+      if (hd == "") { print; next }
+      if (!rows++) { print hd; print sp }
+      b = substr($0, 3); sub(/\.$/, "", b); gsub(/\|/, "/", b)
+      k = index(b, ": ")
+      if (k) printf "| %s: %s | %s |\n", sec, substr(b, 1, k - 1), substr(b, k + 2); else printf "| %s | %s |\n", sec, b }'
+}
 # pr_body <plan> <docs root> <tree> -> the request's body: the summary's three written sections in their order, then the
-# facts; rc 1, printing only the fault, when the summary is refused or the facts cannot be read
+# facts; or, with a template named, the template's sections in its order and its Proof filled from the facts; rc 1,
+# printing only the fault, when the summary or the template is refused or the facts cannot be read
 pr_body() {
-  local sum facts out c
+  local sum facts out c tpl shape th="" sp="" order="$PR_WRITTEN" parts="$PR_WRITTEN" fill="" lead=0 proof=""
   sum="$(reader_log "$1" 2>/dev/null)" && sum="${sum%/*}/pr-summary.md" && facts="$(pr_facts "$1" "$2" "$3")" \
     || { printf "the run's facts could not be read"; return 1; }
-  [ -f "$sum" ] || { printf 'there is no summary at %s: write its ## Summary, ## What changed and ## Upgrade notes, the facts read with pr-facts' "$sum"; return 1; }
-  out="$(awk -v parts="$PR_WRITTEN" '
-    BEGIN { n = split(parts, p, "|"); for (i = 1; i <= n; i++) want[p[i]] = 1 }
+  tpl="$(pr_template "$3")"
+  if [ -n "$tpl" ]; then
+    [ -f "$tpl" ] && [ -r "$tpl" ] \
+      || { printf 'the pull request template %s, named by pr-template: in .bionic/config.yaml, cannot be read' "$tpl"; return 1; }
+    shape="$(pr_template_shape "$tpl")" \
+      || { printf 'the pull request template %s holds no ## heading, inside a fence or outside one' "$tpl"; return 1; }
+    order="$(printf '%s\n' "$shape" | awk -F'\t' '$1 == "head" { printf "%s%s", s, $2; s = "|" }')"
+    parts="$(printf '%s\n' "$shape" | awk -F'\t' '$1 == "head" && $2 != "Proof" { printf "%s%s", s, $2; s = "|" }')"
+    case "|$order|" in *"|Proof|"*) fill=Proof ;; esac
+    case "$shape" in lead|lead$'\n'*) lead=1 ;; esac
+    IFS=$'\t' read -r _ th sp <<PR_TABLE
+$(printf '%s\n' "$shape" | awk -F'\t' '$1 == "table"')
+PR_TABLE
+    proof="$(printf '%s\n' "$facts" | pr_proof "$th" "$sp")"
+  fi
+  if [ ! -f "$sum" ]; then
+    if [ -n "$tpl" ]; then
+      printf 'there is no summary at %s: write the sections of the template %s but ## Proof, the facts read with pr-facts' "$sum" "$tpl"
+    else
+      printf 'there is no summary at %s: write its ## Summary, ## What changed and ## Upgrade notes, the facts read with pr-facts' "$sum"
+    fi
+    return 1
+  fi
+  out="$(PR_FILL="$proof" awk -v parts="$parts" -v order="$order" -v fill="$fill" -v tpl="$tpl" -v lead="$lead" '
+    function trim(b) { sub(/^\n+/, "", b); sub(/\n+$/, "", b); return b }
+    BEGIN { n = split(parts, p, "|"); for (i = 1; i <= n; i++) want[p[i]] = 1; m = split(order, o, "|") }
     /^## / { h = substr($0, 4); if (!(h in want)) { bad = h; exit } cur = h; next }
     cur != "" { t[cur] = t[cur] $0 "\n"; if ($0 ~ /[^[:space:]]/) full[cur] = 1 }
-    END { if (bad != "") { print "its heading ## " bad " is none of the three written sections"; exit 1 }
-          for (i = 1; i <= n; i++) if (!full[p[i]]) { print "its section ## " p[i] " is empty or missing"; exit 1 }
-          for (i = 1; i <= n; i++) { b = t[p[i]]; sub(/^\n+/, "", b); sub(/\n+$/, "", b); printf "## %s\n\n%s\n\n", p[i], b } }' "$sum")" \
+    cur == "" && lead { t0 = t0 $0 "\n"; if ($0 ~ /[^[:space:]]/) full0 = 1 }
+    END { if (bad != "") {
+            if (tpl == "") print "its heading ## " bad " is none of the three written sections"
+            else if (bad == fill) print "its heading ## " bad " is the section the tool fills from the facts"
+            else print "its heading ## " bad " is none of the sections of the template " tpl
+            exit 1 }
+          if (tpl == "") { for (i = 1; i <= n; i++) if (!full[p[i]]) { print "its section ## " p[i] " is empty or missing"; exit 1 } }
+          else { for (i = 1; i <= n; i++) if (full[p[i]]) w = 1
+                 if (n && !w) { print "it writes none of the sections of the template " tpl; exit 1 } }
+          if (full0) printf "%s\n\n", trim(t0)
+          for (i = 1; i <= m; i++) {
+            if (o[i] == fill) b = ENVIRON["PR_FILL"]; else if (full[o[i]]) b = t[o[i]]; else continue
+            printf "## %s\n\n%s\n\n", o[i], trim(b) } }' "$sum")" \
     || { printf 'the summary %s is refused: %s' "$sum" "$out"; return 1; }
   c="$(comm -23 <(printf '%s\n' "$out" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) \
                 <(printf '%s\n' "$facts" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) | head -1)"
   [ -z "$c" ] || { printf "the summary %s states '%s', a count the facts pr-facts prints do not state" "$sum" "$c"; return 1; }
-  printf '%s\n%s\n' "$out" "$facts"
+  if [ -n "$tpl" ]; then printf '%s\n' "$out"; else printf '%s\n%s\n' "$out" "$facts"; fi
 }
 pr_title() {  # <plan> <project root> -> `<project> <release>: <the plan's title>`
   local proj="${2##*/}" ver slug t
@@ -887,7 +1034,7 @@ poker_verb_known_limits_part() {
     exit 2
   elif [ "$n" -ne 0 ]; then
     rm -rf "$tmp"
-    die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it on the person's words, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") defer '<their words>' '<why>' '<sentence>', then render again. Nothing was rendered."
+    die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it on the person's answer to its ask, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") defer '<why>' '<sentence>', then render again. Nothing was rendered."
     exit 2
   fi
   n="$(/usr/bin/grep -c '^- ' "$tmp/part" | tr -d ' ')"
@@ -910,12 +1057,13 @@ poker_verb_known_limits_part() {
 }
 
 # release-note [--at <commit>] [--on <instant>] [<plan>] prints the entry's `### The landing numbers` block: one line
-# naming the head and the instant, then `landing_report`'s line and rows in a fence, folded over the lines written at
-# or before the instant (a line with none is kept), so a block renders the same whenever it is rendered again. The
+# naming the head and the instant, then `landing_report`'s line and rows and `run_counts`'s line in a fence, folded over
+# the lines written at or before the instant (a line with none is kept), so a block renders the same whenever it is
+# rendered again. The
 # head is the working branch's (`proof_branch_head`), else the checkout's, or --at's; the instant now, or --on's. The
 # release check renders it again and holds the entry to it.
   poker_verb_release_note() {
-    local at="" on="" arg="" plan root head body
+    local at="" on="" arg="" plan root head body counts
     local use="release-note takes --at <commit> and --on <YYYY-MM-DDTHH:MM:SSZ> at most once each, and at most one plan."
     while [ $# -gt 0 ]; do
       case "$1" in
@@ -961,6 +1109,57 @@ poker_verb_known_limits_part() {
     fi
     [ -n "$on" ] || on="$(iso_now)"
     body="$(landing_report "$plan" "$root" yes "$on")"
-    printf '### The landing numbers\n\n`landing-report --rows` at %s on %s:\n\n```\n%s\n```\n' "$head" "$on" "$body"
+    if ! counts="$(run_counts "$plan" "$root" "$on")"; then
+      die "REFUSED — the run's counts cannot be folded from its facts, so no block is printed. Run again: bash ${HOOK_DIR}/session-poker.sh release-note $plan --at $head --on $on"
+      exit 2
+    fi
+    printf '### The landing numbers\n\n`landing-report --rows` at %s on %s:\n\n```\n%s\n%s\n```\n' "$head" "$on" "$body" "$counts"
     exit 0
   }
+
+# withdraw <row> · first <row>: how work lands is the person's to rule, so each is their act alone: on their latest
+# message naming the row as a word of its own, not in a longer id, else on their yes to the ask `<verb>:<row>`,
+# which no standing approval answers. A row off the line is not asked about; none of their words is printed. A
+# writer's tree is refused here, an agent at the Bash wall.
+poker_verb_queue() {
+  local root sid name who rc ask key="$VERB:$QA_ROW" fix="run it from the project's own checkout, in the session bound to the run."
+  root="$(project_root "$PWD")"
+  if bionic_need worktree.sh worktree_marker && name="$(worktree_marker "$PWD")"; then
+    die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. Fix: $fix"; exit 1
+  fi
+  sid="$(session_id 2>/dev/null)" || sid=""
+  [ -z "$sid" ] || resolve_run "${REPO_REAL:-$root}" "$sid"
+  [ "${POKER_RUN_OPEN:-}" = yes ] || { die "REFUSED — this session has no open run whose queue to change; nothing was written. Fix: $fix"; exit 1; }
+  poker_latest "$POKER_RUN_PLAN" || exit 1
+  who="$(git -C "$root" config user.name 2>/dev/null | tr -d '|\r\n')"
+  [ -n "$who" ] || { die "REFUSED — $VERB names who made it, and no git user.name is set for $root; nothing was written. Fix: set it, then run again."; exit 1; }
+  bionic_need line.sh line_withdraw && bionic_need owed.sh owed_open || exit 2
+  OWED_ROOT="$root"; OWED_PLAN="$POKER_RUN_PLAN"
+  if [ -n "$(_line_check_entry "$(line_record "$POKER_RUN_PLAN")" "$QA_ROW")" ] \
+      && ! grep -qiE -- "(^|[^[:alnum:]._-])${QA_ROW//./[.]}([^[:alnum:]_.-]|[.]([^[:alnum:]]|\$)|\$)" <<< "$PK_SAID"; then
+    said_answer "$key" "$POKER_RUN_PLAN" "$root"; rc=$?
+    PK_SAID="${SAID_REPLY#* }"; PK_FIELDS=("said=$PK_SAID" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
+    if [ "$rc" != 0 ]; then
+      ask="Withdraw $QA_ROW's landing?"; [ "$VERB" = withdraw ] || ask="Put $QA_ROW's landing first?"
+      [ "$rc" != 2 ] && owed_open --answers "$VERB $QA_ROW" --proposes "$key" "$key" "$ask" \
+        && [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — $key cannot be read or asked; nothing was written. Fix: run again."; exit 2; }
+      say "$VERB — asked, nothing written. Ask them: $OWED_PROMPT Then run again."
+      [ "$rc" = 3 ]; exit $?
+    fi
+  fi
+  set -- "by=$who" "${PK_FIELDS[@]:1}"
+  if [ "$VERB" = withdraw ]; then line_withdraw "$POKER_RUN_PLAN" "$QA_ROW" "${PK_FIELDS[0]}" "$@"; else line_first_put "$POKER_RUN_PLAN" "$QA_ROW" "$PK_SAID" "$@"; fi
+  rc=$?
+  [ "$rc" != 0 ] || owed_close "$key" "$who" "" "$SAID_MESSAGE" 2>/dev/null
+  case "$rc:$VERB" in
+    0:withdraw) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
+    0:first) say "first — $QA_ROW's landing is first: each other check of the run waits on it for room." ;;
+    1:*) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." ;;
+    3:*) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." ;;
+    75:*) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." ;;
+    *) die "REFUSED — the run's log could not take the $VERB; nothing was written. Fix: make the record directory beside the plan writable, then run again." ;;
+  esac
+  [ "$rc" = 0 ] || exit 1
+  exit 0
+}
+

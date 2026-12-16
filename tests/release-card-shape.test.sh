@@ -14,7 +14,7 @@
 # case reads them; KIND-2's three counted kinds, read through the same extractor, stand beside KIND-3's empty answer and
 # KIND-4's absent lines; KIND-5, KIND-8 and KIND-9 each pair an absence on the card with a presence in the record.
 # OPEN-0 proves the three numbers are read before any shape case compares against them; OPEN-1 proves the extractor finds
-# the six decisions of the real card, and LEN-1 that it read the card whole; MUT-0 proves each altered copy holds what its
+# the seven decisions of the real card, and LEN-1 that it read the card whole; MUT-0 proves each altered copy holds what its
 # case says before MUT-1 to MUT-3 read their refusals, and LEN-2, ANY-2 and ANY-5 show the same checks pass the cards drawn.
 # ANY-0 proves the made run draws every decision and section before ANY-1 to ANY-5 read it; ANY-2 reads more than 20
 # lines outside, and ANY-5 pairs each count line with the record's entries under its section.
@@ -117,7 +117,7 @@ kw_draw() {  # <record path> -> `<rc>|<count lines drawn>|<lines on stderr>` for
 ln -s /dev/null "$SANDBOX/kw-link.md"
 expect_eq "KIND-11 a record that cannot be written, a link or a missing folder, still draws its counts and says so once on stderr, as a written one draws them silently" \
   "0|1|0 0|1|1 0|1|1" "$(kw_draw "$SANDBOX/kw.md") $(kw_draw "$SANDBOX/kw-link.md") $(kw_draw "$SANDBOX/no-such-folder/kw.md")"
-expect_eq "KIND-7 the table holds no row for the raw hand-holds line, and each of the three numbered decisions marks one answer its default, never the dead default none" "0|3|3|0" \
+expect_eq "KIND-7 the table holds no row for the raw hand-holds line, and each of the four numbered decisions marks one answer its default, never the dead default none" "0|4|4|0" \
   "$(printf '%s\n' "$KINDS" | gc '^handholds	')|$(gc '^[0-9]\. ' "$ACT_OUT")|$(gc -E '^   - [a-z][a-z ,]* \((recommended, )?default\): ' "$ACT_OUT")|$(gc 'default: none' "$CARD_SH")"
 # The evidence piece pass and the evidence whole pass both raise the version the close's check prints.
 KD_T="the release landing changes the version the close's check prints"
@@ -174,8 +174,8 @@ section "OPENS: the card's second line says it is the page for the person's deci
 read -r SO_OWED SO_D SO_FIRST SO_LAST SO_OUT SO_LONG SO_STRAY <<< "$(shape_of "$CARD_OUT")"
 expect_eq "OPEN-0 precondition: the card names the three numbers it holds to, 40 outside decisions, 6 a decision, the first decision by line 10" \
   "40|6|10" "$S_OUT|$S_DEC|$S_FIRST"
-expect_eq "OPEN-1 AC-7.1 line 2 is the page for the person's decisions, and the count it names is the number of decisions drawn (the extractor read 6: 3 by reply, 3 asks)" \
-  "yes|6|6" "$(sed -n 2p "$CARD_OUT" | gq '^This page is for your decisions: you owe 6' && echo yes)|$SO_OWED|$SO_D"
+expect_eq "OPEN-1 AC-7.1 line 2 is the page for the person's decisions, and the count it names is the number of decisions drawn (the extractor read 7: 4 by reply, 3 asks)" \
+  "yes|7|7" "$(sed -n 2p "$CARD_OUT" | gq '^This page is for your decisions: you owe 7' && echo yes)|$SO_OWED|$SO_D"
 
 section "FIRST: the decisions come first, before every section"
 # fails-when: Bottom line, or any line that is no decision, is drawn above the last decision.
@@ -233,7 +233,10 @@ any_facts() {  # [preview] -> a run's facts, every kind the table names among th
   for i in 1 2 3; do printf 'run\trun %d rc=1 answers=unplanned\n' "$i"; done
   for i in $(seq 1 30); do printf 'overrun\truns\t7\t5\trow T%d\n' "$i"; done
   printf 'slow-suite\ta-suite-%d.test.sh\t700\n' 1 2
-  for q in evidence adversarial structure; do printf 'review\t➖ %s — critic at 0950c6e4, 6 commits behind, result fail, covered\tT39 at 3a664ef2\tT40 at 693bffe8\n' "$q"; done
+  for q in evidence adversarial structure; do
+    printf 'review\t✖️ %s — critic at 0950c6e4, 6 commits behind, 3 readings, 1 pass of the loop; fixes landed after the last reading, and no reviewer has read them\n' "$q"
+    printf 'failed\t%s\n' "$q"
+  done
   for i in 1 2 3 4; do printf 'finding\tS2\t%s (decision %d)\trecord/wave-any/critic.md#%d\t-\t-\t-\n' "$ANY_LONG" "$i" "$i"; done
   for k in fixed carried unlogged unstated; do printf 'finding-%s\tS3\ta finding %s\trecord/wave-any/critic.md#9\t-\t-\t-\n' "$k" "$k"; done
   printf 'handholds\thand-holds: total=3\n'

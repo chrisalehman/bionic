@@ -380,7 +380,7 @@ _wt_refuse_bionic() {  # <tree abs> <branch> <onto> <commit | dropped:<head>> <p
 # branch, clean, ahead. <need checkout> 0 admits a branch no checkout holds (`update-ref`). Sets _WT_ABS, _WT_ROOT,
 # _WT_BRANCH.
 _wt_land_checks() {  # <tree> <onto> <plan or empty> <need checkout 1|0> -> 0, or 2 having refused
-  local target="${1:-}" onto="${2:-}" plan="${3:-}" wt_abs root co rc judged_cur branch dirt ahead row
+  local target="${1:-}" onto="${2:-}" plan="${3:-}" wt_abs root co rc judged_cur branch dirt ahead row kind
   _WT_ABS=""; _WT_ROOT=""; _WT_BRANCH=""
   [ -n "$target" ] && [ -d "$target" ] || { _wt_refuse "no-such-worktree path=${target:-<none>}"; return 2; }
   # A linked tree's `.git` is a file; the main checkout's is a directory.
@@ -413,14 +413,16 @@ _wt_land_checks() {  # <tree> <onto> <plan or empty> <need checkout 1|0> -> 0, o
   esac
 
   # From `current: 8` the run is judged at the working head, so nothing lands until the step is set back, save a
-  # fix born of a failing review the judge reads (lib/line.sh `line_born_failing`, when loaded).
+  # fix born of a failing review the judge reads (lib/line.sh `line_born_failing`, when loaded), or a correction past the merge.
   if [ -n "$plan" ]; then
     judged_cur="$(_wt_plan_current "$plan")" || {
       _wt_refuse "place-unreadable plan=${plan} — the run's step could not be read, so whether it was judged for integration is not known; land again once the run's facts read"; return 2; }
     case "${judged_cur%[ab]}" in
-      8|9) row="$(_wt_proofs_row "$root" "$plan" "$wt_abs")" && [ "$(worktree_row_kind "$plan" "$row")" = integrate ] && {
+      8|9) row="$(_wt_proofs_row "$root" "$plan" "$wt_abs")" && kind="$(worktree_row_kind "$plan" "$row")" || kind=""
+           [ "$kind" = integrate ] && {
            _wt_refuse "integrate-row row=${row} kind=integrate path=${wt_abs} — an integrate row lands as a record, never through ready: remove its tree (spawn-worktree.sh remove ${wt_abs}), and once its writer ends with its contract met the tick lands the row (session-poker.sh tick)"; return 2; }
-           declare -F line_born_failing >/dev/null 2>&1 && line_born_failing "$plan" "$root" "$wt_abs" || {
+           { [ "$kind" = correction ] && bionic_need line.sh line_merge_seen && line_merge_seen "$plan" "$root" >/dev/null; } \
+           || { declare -F line_born_failing >/dev/null 2>&1 && line_born_failing "$plan" "$root" "$wt_abs"; } || {
            _wt_refuse "past-judgment why=current-${judged_cur} plan=${plan} — the run has been judged for integration at current: ${judged_cur}, and a landing would move the working branch past the head that was judged; set the step back (session-poker.sh current 7), land again"; return 2; } ;;
     esac
   fi
@@ -582,25 +584,29 @@ worktree_overrun_event() {  # <root> <plan> <budget> <n> <amount> <row>
   local rec
   rec="$(_wt_proofs_path "$1" "$2")" && _wt_log_put "$rec" overrun "budget=$3" "n=$4" "amount=$5" "row=${6:--}"
 }
+# The ask proposes the least rule letting it in, at two figures.
 _wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
-  local b n a r
+  local b n a r p s
   printf '%s\n' "${5-$WT_CHECK_OUT}" | LC_ALL=C sed -n "s|^overrun: \([a-z][a-z]*\) \([0-9][0-9]*\)/\([0-9][0-9]*\) · $4 \([0-9][0-9]*\)\$|\1 \2 \3 \4|p" \
     | while read -r b n a r; do
       if [ "$4" = within ]; then worktree_overrun_event "$1" "$2" "$b" "$n" "$a" "${3:-}"
-      elif [ -n "${3:-}" ] && bionic_need owed.sh owed_open; then OWED_ROOT="$1" OWED_PLAN="$2" owed_open "budget:$b:$3" "budget: $b of $3" \
-        "$b $n/$a at the landing of $3, past its rule of $r over: nothing landed, and the person rules" >/dev/null 2>&1; fi
+      elif [ -n "${3:-}" ] && bionic_need owed.sh owed_open; then
+        p=$((10#$n - 10#$a)) s=1; while [ "$p" -ge $((s * 100)) ]; do s=$((s * 10)); done; p=$(( (p + s - 1) / s * s ))
+        OWED_ROOT="$1" OWED_PLAN="$2" owed_open --answers "raise $b to $p;raise $b to <n>" --proposes "budget:$b" "budget: $b of $3" \
+          "$b $n/$a at the landing of $3, past its rule of $r over: nothing landed; raise $b to $p lets $3 in, and the person rules" >/dev/null 2>&1
+      fi
     done
   return 0
 }
-# Each open budget ask of <row> closed; with none open, no program started.
+# Each open budget ask of <row> closed; none open starts no program.
 worktree_budget_close() {  # <root> <plan> <row> <landed|dropped>
-  local log t k
+  local log t k n
   [ -n "${3:-}" ] && bionic_need owed.sh owed_list_plan && log="$(owed_register "$1" "$2")" && bionic_need line.sh line_held && line_held "$log" || return 0
   t="$(<"$_LOG_FILE")"
-  case "$t" in *"|ev=ask|key=budget:"*":$3|"*) ;; *) return 0 ;; esac
-  while IFS=$'\t' read -r k _; do
-    t="${k#budget:}"; t="${t%:"$3"}"
-    [ "$k" = "budget:$t:$3" ] && case "$t" in ''|*[!a-z]*) false ;; esac || continue
+  case "$t" in *"|ev=ask|key=budget:"*" of $3|"*) ;; *) return 0 ;; esac
+  while IFS=$'\t' read -r k _ n _; do
+    t="${k#budget:}"
+    [ "$n" = "budget: $t of $3" ] && case "$t" in ''|*[!a-z]*) false ;; esac || continue
     OWED_ROOT="$1" OWED_PLAN="$2" OWED_SID="${LINE_SID:-line}" owed_close "$k" "$4 $3" >/dev/null 2>&1
   done <<< "$(owed_list_plan "$2" "$1" 2>/dev/null)"
   return 0

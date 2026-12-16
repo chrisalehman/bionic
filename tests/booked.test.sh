@@ -14,12 +14,16 @@
 #   §DETACH-CEILING  a detached run the gate has not admitted within the bound ends
 #            75 with the one line, in its log, `<log>.rc` and its roster row; the command never ran.
 #   §RUNLINE  the run close writes the run's line to the bound plan's landing record, and the floor's one
-#            reader reads it.
+#            reader reads it; the line names its agent and when the run asked for room, was let in and ended,
+#            read from the gate's requests that name the run, the runner's suites' among them.
 #   §SIGNALS  a launcher started with HUP, INT and QUIT ignored hands what it launches all three at their
 #            defaults.
 #   §CLASS  a browser or compile run is asked as work with its class on the request; a bad class asks nothing.
 #   §EXPECT-RED  a run declared meant to fail exits 0 when its suite fails and 1 when it passes, while the
 #            stamp, the run log and the proof reader keep the suite's own code.
+#   §SUITE-RC  a command that exits 0 over a suite the runner saw fail or killed is recorded with that suite's
+#            exit, detached or not, and a nested runner's red is not its parent's; a suite the runner names not
+#            admitted is recorded not run, 75, and never masks a failure beside it.
 #
 # The caller is a real group leader killed by a real SIGKILL; the commands (a mark, a hold on a go-file, an `exit 3`)
 # stand for a suite. Every run is in the model world (tests/lib/world.sh).
@@ -31,6 +35,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 
 REPO="$BIONIC_SCRIPTS_DIR"
+. "$REPO/payload/scripts/lib/fields.sh" || exit 1
 BOOKED="$REPO/payload/scripts/booked.sh"
 
 . "$(dirname "$0")/lib/world.sh"
@@ -375,10 +380,36 @@ RL_SHA="$(rl_sha "${RL_LOG:-$D/none}")"
 expect_regex "BR-1b precondition: the log's hash reads as 64 hex" '^[0-9a-f]{64}$' "$RL_SHA"
 expect_eq "BR-2 AC-6.1 the run close appends exactly one run line to the bound plan's landing record" "1" \
   "$(rl_runs | awk 'END { print NR + 0 }')"
-expect_regex "BR-2b …in the grammar: the log from the project root, T1's head, dirty=0, rc=0, the log's sha256, the orchestrator as its starter (the command names none), when" \
-  "^run/v1[|]ev=run[|]log=${RL_LOG#"$RL_WR"/}[|]head=${RL_H}[|]dirty=0[|]rc=0[|]sha256=${RL_SHA}[|]starter=orchestrator[|]at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\$" \
+expect_regex "BR-2b …in the grammar: the log from the project root, T1's head, dirty=0, rc=0, the log's sha256, the orchestrator as its starter (the command names none), its agent and three times, when" \
+  "^run/v1[|]ev=run[|]log=${RL_LOG#"$RL_WR"/}[|]head=${RL_H}[|]dirty=0[|]rc=0[|]sha256=${RL_SHA}[|]starter=orchestrator[|]agent=wx-T1[|]asked=[0-9]+[|]admitted=[0-9]+[|]ended=[0-9]+[|]at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\$" \
   "$(rl_runs | tail -n 1 | log_untag)"
 RL_AT="$(rl_runs | tail -n 1 | tr '|' '\n' | sed -n 's/^at=//p')"
+# rl_kv <line> <field> -> its value
+rl_kv() { printf '%s\n' "$1" | tr '|' '\n' | sed -n "s/^$2=//p"; }
+# rl_req <log> -> the request whose run= names the run of <log>; rl_rf <file> <field> -> its last <field>=
+rl_req() { local f; for f in "$BIONIC_GATE_DIR"/requests/[0-9]*; do
+  [ "$(sed -n 's/^run=[0-9]*:[0-9]*://p' "$f" 2>/dev/null | tail -n 1)" != "$1" ] || printf '%s\n' "$f"; done; }
+rl_rf() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1; }
+RL_LINE="$(rl_runs | tail -n 1)"; RL_REQ="$(rl_req "$RL_LOG")"
+expect_eq "BR-2c precondition: one request names the run, and it was admitted and ended" "1|yes|yes" \
+  "$(printf '%s\n' "$RL_REQ" | grep -c .)|$([ -n "$(rl_rf "$RL_REQ" admitted)" ] && echo yes)|$([ -n "$(rl_rf "$RL_REQ" ended)" ] && echo yes)"
+expect_eq "BR-2d the line's asked and admitted are its request's run= time and admission; it ended at or after both" \
+  "$(rl_rf "$RL_REQ" run | cut -d: -f1) $(rl_rf "$RL_REQ" admitted) yes" \
+  "$(rl_kv "$RL_LINE" asked) $(rl_kv "$RL_LINE" admitted) $([ "$(rl_kv "$RL_LINE" ended)" -ge "$(rl_rf "$RL_REQ" admitted)" ] 2>/dev/null && echo yes)"
+# A runner's run asks nothing itself: each suite asks for itself, here two in turn a second apart, as tests/run.sh --one does.
+printf '. "%s" && gate_ask_here rw work "$1" && gate_end "$GATE_ASK_ID" 0\n' "$REPO/payload/scripts/lib/gate.sh" > "$D/rw-ask.sh"
+RW_CMD="bash '$D/rw-ask.sh' rw-a.test.sh; sleep 1; bash '$D/rw-ask.sh' rw-b.test.sh; exit 0"
+bk_caller rw "$RL_T" --detach --agent wx-T1 --runner --suites rw-a.test.sh,rw-b.test.sh -- "$RW_CMD"
+bk_wait 10 bk_grep '^booked: started ' "$D/rw.out"
+RW_LOG="$(bk_started rw log)"
+bk_wait 30 test -s "${RW_LOG:-$D/none}.rc"
+bk_kill_group "$BK_PG"
+RW_LINE="$(rl_runs | /usr/bin/grep -F "|log=${RW_LOG#"$RL_WR"/}|" | tail -n 1)"
+RW_A="$(rl_req "$RW_LOG" | while read -r f; do printf '%s %s\n' "$(rl_rf "$f" run | cut -d: -f1)" "$(rl_rf "$f" admitted)"; done | sort -n)"
+expect_eq "BR-8 precondition: the runner's run wrote its line, and its two suites' requests each name it, admitted a second or more apart" \
+  "yes|2|yes" "$([ -n "$RW_LINE" ] && echo yes)|$(printf '%s\n' "$RW_A" | grep -c .)|$(printf '%s\n' "$RW_A" | awk 'NR == 1 { a = $2 } NR == 2 && $2 > a { print "yes" }')"
+expect_eq "BR-8b the line's asked is the first suite's ask, its admitted the last suite's admission" \
+  "$(printf '%s\n' "$RW_A" | awk 'NR == 1 { a = $1 } NR == 2 { print a, $2 }')" "$(rl_kv "$RW_LINE" asked) $(rl_kv "$RW_LINE" admitted)"
 
 expect_eq "BR-3 AC-6.2 the floor's one reader accepts booked's log by its run line, and names the run (at, head, rc)" \
   "0|$RL_H|$RL_AT $RL_H 0" "$(rl_judge "$RL_PROOF" "$RL_LOG")"
@@ -549,5 +580,103 @@ expect_eq "ER.9c …and so does the log's last line" "rc=1" "$(tail -n 1 "$ER_LO
 
 ( cd "$T1" && bash "$BOOKED" --suites er-bad.test.sh --expect green -- true ) > /dev/null 2>&1; ER_RC=$?
 expect_eq "ER.10 --expect with any word but red is usage, 2" "2" "$ER_RC"
+
+section "§SUITE-RC — a run whose suite failed is recorded failed, whatever its command did after the suite"
+# The suites run through a byte copy of the shipped runner, which writes each suite's exit to the progress file the
+# shim names; the records are read in the bound plan's tree of §RUNLINE.
+RS="$D/rs-run"; rm -rf "$RS"; mkdir -p "$RS/tests/lib" "$RS/payload/scripts/lib"
+cp "$REPO/tests/run.sh" "$RS/tests/run.sh"
+cp "$REPO/tests/lib/resolve-roots.sh" "$REPO/tests/lib/assert.sh" "$RS/tests/lib/"
+cp "$REPO"/payload/scripts/lib/*.sh "$RS/payload/scripts/lib/" 2>/dev/null
+RS_ENV="BIONIC_GATE_DIR='$D/rs-gate' BIONIC_GATE_POLL=0.1 BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_BUSY_CORES=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_PRESSURE_RING='$D/rs-ring' BIONIC_TEST_JOBS_CEILING=2"
+rs_suite() {  # <name> <body> — a scratch suite of one section
+  printf '#!/bin/bash\nset -uo pipefail\n. "$(dirname "$0")/lib/assert.sh"\nsection "%s"\n%s\nfinish\n' "$1" "$2" > "$RS/tests/$1.test.sh"
+}
+rs_suite rs-red 'expect_eq "a planted red" "x" "y"'
+rs_suite rs-green 'expect_eq "a pass" "x" "x"'
+rs_suite rs-kill 'expect_eq "a pass" "x" "x"; kill -KILL $$'
+# rs-fork's output holds the shell's own refusal of a process, which the runner counts as never judged; rs-three fails.
+rs_suite rs-fork 'echo "tests/rs-fork.test.sh: fork: Resource temporarily unavailable" >&2; exit 1'
+rs_suite rs-three 'exit 3'
+# The nested runner keeps the scratch gate the suite's scrubbed environment drops.
+rs_suite rs-nest "$RS_ENV bash \"\$(dirname \"\$0\")/run.sh\" --only rs-red.test.sh >/dev/null 2>&1; r=\$?
+expect_eq \"the nested run is red\" 1 \"\$r\""
+printf "cd '%s' && exec env -u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT %s bash tests/run.sh \"\$@\"\n" "$RS" "$RS_ENV" > "$D/rs-go.sh"
+expect_true "(fixture) the scratch runner is a byte copy of the shipped one and its suites parse" \
+  bash -c 'cmp -s "$1" "$2" && for s in "$3"/rs-*.test.sh; do bash -n "$s" || exit 1; done' _ "$REPO/tests/run.sh" "$RS/tests/run.sh" "$RS/tests"
+RS_STAMPS="$(git -C "$RL_T" rev-parse --absolute-git-dir 2>/dev/null)/bionic-stamps"
+RS_RC=""; RS_LOG=""
+rs_run() {  # <name> <booked args...> — in the bound tree; sets RS_RC to the caller's exit and RS_LOG to the run's log
+  local n="$1"; shift
+  ( cd "$RL_T" && bash "$BOOKED" --agent wx-T1 "$@" ) > "$D/$n.out" 2> "$D/$n.err"; RS_RC=$?
+  RS_LOG="$(sed -n 's/^booked: started .*log=\([^ ]*\).*/\1/p' "$D/$n.out" | head -n 1)"
+}
+rs_rc_of() { line_field "$1" rc; }
+rs_stamp_rc() { rs_rc_of "$(tail -n 1 "$RS_STAMPS" 2>/dev/null)"; }
+rs_records() {  # -> "<newest stamp's rc>|<log>.rc|<the run line's rc>" for RS_LOG
+  printf '%s|%s|%s' "$(rs_stamp_rc)" "$(cat "${RS_LOG:-$D/none}.rc" 2>/dev/null)" \
+    "$(rs_rc_of "$(rl_runs | /usr/bin/grep -F "|log=${RS_LOG#"$RL_WR"/}|" | tail -n 1)")"
+}
+rs_prog() {  # <suite> -> the exits the run's progress file holds for it, its section lines left out
+  awk -F'\t' -v s="$1" '$2 == s && $3 ~ /^[0-9]+$/ { print $3 }' "${RS_LOG:-$D/none}.progress.tsv" 2>/dev/null | tr '\n' ' '
+}
+RS_GO="bash '$D/rs-go.sh' --only"
+
+rs_run rs-g0 --detach --runner --suites rs-green.test.sh -- "$RS_GO rs-green.test.sh; true"
+expect_eq "RS.0 control: a passing suite then true is recorded 0 in the stamp, <log>.rc and the run line" "0|0|0" "$(rs_records)"
+expect_eq "RS.0b …the runner wrote the suite's 0 to the run's progress file" "0 " "$(rs_prog rs-green.test.sh)"
+
+rs_run rs-t --detach --runner --suites rs-red.test.sh -- "$RS_GO rs-red.test.sh; true"
+expect_eq "RS.1a precondition: the runner wrote the suite's 1 to the run's progress file" "1 " "$(rs_prog rs-red.test.sh)"
+expect_eq "RS.1 a failing suite then true is recorded 1 in the stamp, <log>.rc and the run line" "1|1|1" "$(rs_records)"
+expect_eq "RS.1b …and its caller exits 1, as the record says" "1" "$RS_RC"
+
+rs_run rs-p --detach --runner --suites rs-red.test.sh -- "$RS_GO rs-red.test.sh 2>&1 | tail -n 1"
+expect_eq "RS.2a precondition: the failing suite piped into tail wrote its 1" "1 " "$(rs_prog rs-red.test.sh)"
+expect_eq "RS.2 …and the run is recorded 1, not tail's 0" "1|1|1" "$(rs_records)"
+
+rs_run rs-x --detach --runner --suites rs-green.test.sh -- "$RS_GO rs-green.test.sh; exit 3"
+expect_eq "RS.3a precondition: the passing suite wrote its 0" "0 " "$(rs_prog rs-green.test.sh)"
+expect_eq "RS.3 a passing suite then exit 3 keeps the command's 3" "3|3|3" "$(rs_records)"
+expect_eq "RS.3b …at its caller too" "3" "$RS_RC"
+
+rs_run rs-e --detach --runner --suites rs-red.test.sh --expect red -- "$RS_GO rs-red.test.sh; true"
+expect_eq "RS.4 a declared red over a failing suite then true exits 0" "0" "$RS_RC"
+expect_contains "RS.4b …and says it failed as declared, with the suite's 1" "failed as declared (rc=1" "$(cat "$D/rs-e.err" 2>/dev/null)"
+expect_eq "RS.4c …while the records keep the suite's 1" "1|1|1" "$(rs_records)"
+
+rs_run rs-n --detach --runner --suites rs-nest.test.sh -- "$RS_GO rs-nest.test.sh; true"
+expect_eq "RS.5a precondition: the suite whose nested run is red passed, its 0 the one line in the progress file" "0 " "$(rs_prog rs-nest.test.sh)"
+expect_eq "RS.5b …and the nested run's red reached none of it" "" "$(rs_prog rs-red.test.sh)"
+expect_eq "RS.5 …so the run is recorded 0" "0|0|0" "$(rs_records)"
+
+rs_run rs-k --detach --runner --suites rs-kill.test.sh --expect red -- "$RS_GO rs-kill.test.sh; true"
+expect_eq "RS.6a precondition: the runner wrote the killed suite's 137" "137 " "$(rs_prog rs-kill.test.sh)"
+expect_eq "RS.6 a killed suite then true is recorded 137, no verdict, in each record" "137|137|137" "$(rs_records)"
+expect_eq "RS.6b …and a declared red keeps it: the caller exits 137" "137" "$RS_RC"
+expect_contains "RS.6c …saying it is a signal and no verdict" "is a signal, no verdict" "$(cat "$D/rs-k.err" 2>/dev/null)"
+
+RS_N="$(wc -l < "$RS_STAMPS" 2>/dev/null | tr -d ' ')"
+rs_run rs-f --runner --suites rs-red.test.sh -- "$RS_GO rs-red.test.sh; true"
+expect_eq "RS.7a precondition: run in the foreground, the shim wrote one stamp and no run log" "$((RS_N + 1))|" \
+  "$(wc -l < "$RS_STAMPS" 2>/dev/null | tr -d ' ')|$RS_LOG"
+expect_eq "RS.7 in the foreground a failing suite then true is stamped 1" "1" "$(rs_stamp_rc)"
+expect_eq "RS.7b …and exits 1" "1" "$RS_RC"
+
+# A suite the machine refused a process ran and exited 1; the runner judges it never run, exits 0 and names it in the
+# not-admitted note, so its 1 is no failure of the run.
+rs_run rs-r --detach --runner --suites rs-fork.test.sh -- "$RS_GO rs-fork.test.sh"
+expect_eq "RS.8a precondition: the runner wrote the refused suite's own 1 to the run's progress file" "1 " "$(rs_prog rs-fork.test.sh)"
+expect_eq "RS.8 a suite refused a process is recorded not run, 75, in the stamp, <log>.rc and the run line" "75|75|75" "$(rs_records)"
+expect_eq "RS.8b …and its caller exits 0, an ordinary answer" "0" "$RS_RC"
+
+rs_run rs-r3 --detach --runner --suites rs-fork.test.sh,rs-three.test.sh -- \
+  "$RS_GO rs-fork.test.sh; $RS_GO rs-three.test.sh; true"
+expect_eq "RS.9a precondition: the progress file holds the refused suite's 1 and the failing suite's 3" "1 |3 " \
+  "$(rs_prog rs-fork.test.sh)|$(rs_prog rs-three.test.sh)"
+expect_eq "RS.9 a suite not run beside one that failed: the run is recorded with the failure's 3" "3|3|3" "$(rs_records)"
+
+rs_run rs-rf --runner --suites rs-fork.test.sh -- "$RS_GO rs-fork.test.sh"
+expect_eq "RS.10 in the foreground a suite refused a process is stamped 75 and its caller exits 0" "75|0" "$(rs_stamp_rc)|$RS_RC"
 
 finish

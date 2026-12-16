@@ -2,19 +2,7 @@
 # tests/notify.test.sh — THE PERSON'S LEDGER AND THE ONE SENDER.
 # The person's ledger (payload/scripts/lib/owed.sh, `.bionic/tmp/owed-<session>.state`) is written by the sources that
 # leave the person a decision (the Step cards, the tick's GATE) and closed by the verbs that record the answer; one sender
-# (payload/scripts/lib/notify.sh) is called by the Stop and the tick once per open item. Sections:
-#   §ONCE     one open key, a Stop sends 1; a second Stop 0; the answer verb closes; a new
-#             key sends 1
-#   §SOURCES  a tick deciding GATE sends 1, and the next tick 0
-#   §QUIET    a landing, a dispatch, a quiet tick send 0
-#   §ASKS     a named approval a row waits on opens one item, at the tick and at the dispatch wall; a waiver
-#             is not sent while a fix row born of its review is open
-#   §RESEND   a held ask is sent again at 0, 30, 45, 55, 65 minutes, and not after its ruling; one that holds
-#             nothing is sent once
-#   §PRIORITY high priority at an hour's hold, urgent at two
-#   §UNHEARD  with no channel declared, the commit wall, decisions put, the tick and the sitrep say so
-#   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
-#   §WATCHER  a watcher's facts file in the run's environment reaches no tick the suite starts
+# (payload/scripts/lib/notify.sh) is called by the Stop and the tick once per open item.
 # `curl` is a stub on PATH that counts its calls and records each one's title and body; HOME and CLAUDE_CONFIG_DIR are
 # scratch and the session id is the fixture's, so no real channel file, cron.env or live store is touched. Fixtures are
 # built from the shapes the shipped code writes; the channel file and cron.env are synthesized to the shape the brief names.
@@ -30,6 +18,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+. "$(dirname "$0")/lib/newest-bash.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "notify: jq absent — suite cannot run"; exit 1; }
 
@@ -85,10 +74,11 @@ channel_on() {
 }
 channel_off() { rm -f "$1/bionic/notify"; }
 
-# nt_owed <repo> <function> [args...] -> what owed.sh answers, in that repo, for the fixture session, sourced from the shipped library.
+# nt_owed <repo> <function> [args...] -> the shipped owed.sh's answer in that repo for the fixture session, run as a hook runs it.
+NT_BASH="$(ht_newest_bash)"
 nt_owed() {
   local repo="$1"; shift
-  ( cd "$repo" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && shift && "$@"' _ "$NT_LIB" "$@" ) 2>/dev/null
+  ( cd "$repo" && CLAUDE_CODE_SESSION_ID="$SID" "$NT_BASH" -uc '. "$1/owed.sh" && shift && "$@"' _ "$NT_LIB" "$@" ) 2>/dev/null
 }
 
 # nt_stop <repo> [event] [stop_hook_active] -> NT_OUT, NT_RC: the real Stop hook, fed the platform's payload, in the scratch home.
@@ -258,16 +248,16 @@ expect_eq "N3a …nor does the same card rendered again (the open is idempotent 
 nt_stop "$RO" Stop true
 expect_eq "N3b …nor a re-entry Stop" "1" "$(nt_calls)"
 
-nt_owed "$RO" owed_open approve:release "approval: release" 'Approve release? Reply "approved".' >/dev/null
+# nt_say <repo> <verb args...> -> the poker reading the person's words said_after or said_as wrote, bound at 180 s.
+nt_say() { POKE_BOUND=180 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$@"; }
+nt_owed "$RO" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
 expect_eq "N4 a second open key is unsent" "approve:release" "$(nt_owed "$RO" owed_unsent)"
 nt_stop "$RO" SubagentStop
 expect_eq "N4a a subagent's stop is not the person's turn end: it sends nothing" "1" "$(nt_calls)"
 nt_stop "$RO"
 expect_eq "N4b the next Stop sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
-expect_contains "N4c …with its own line" "body=Approve release? Reply \"approved\"." "$(nt_last)"
-POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_after "$RO" 'Ship it.'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RO" approve release 'Ship it.'
-POKE_BOUND="$POKE_BOUND_WAS"
+expect_contains "N4c …with its own line, its answer named since the card's open ask takes the bare one" "body=Approve release? Reply \"release: approved\"." "$(nt_last)"
+said_after "$RO" 'release: approved'; nt_say "$RO" approve release
 expect_eq "N5 the answer verb records the approval (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
@@ -416,7 +406,7 @@ CO_SIDB="nt-closeout-session-b2b2b2b2"; CO_SIDD="nt-closeout-session-d4d4d4d4"
 PW="$(co_fixture nt-wipe)"; advance_to "$PW" 8
 plant_tmp_session "$PW" "$CO_SIDA"
 for _s in "$CO_SIDA" "$CO_SIDB" "$CO_SIDD"; do
-  OWED_ROOT="$PW" OWED_SID="$_s" bash -c '. "$1/owed.sh" && owed_open approve:release "approval: release" "Approve release?"' _ "$NT_LIB"
+  OWED_SID="$_s" nt_owed "$PW" owed_open approve:release "approval: release" "Approve release?"
 done
 sleep 300 &
 NT_LIVE_PID=$!
@@ -429,7 +419,7 @@ run_close_as "$CO_SIDA" "$PW" run
 expect_eq "W1 the close runs (exit 0)" "0" "$CO_RC"
 expect_eq "W2 AC-2.3 the live neighbour's owed store survives the wipe" "yes" \
   "$([ -f "$PW/.bionic/tmp/owed-$CO_SIDB.state" ] && echo yes || echo no)"
-expect_eq "W2a …with its open item" "approve:release" "$(OWED_ROOT="$PW" OWED_SID="$CO_SIDB" bash -c '. "$1/owed.sh" && owed_list' _ "$NT_LIB" | cut -f1)"
+expect_eq "W2a …with its open item" "approve:release" "$(OWED_SID="$CO_SIDB" nt_owed "$PW" owed_list | cut -f1)"
 expect_eq "W3 this session's own store is removed, like the rest of its state" "no" \
   "$([ -f "$PW/.bionic/tmp/owed-$CO_SIDA.state" ] && echo yes || echo no)"
 expect_eq "W3a …and a dead session's store is removed" "no" \
@@ -462,7 +452,7 @@ NK_KEYS="$(nt_owed "$RK" owed_list | cut -f1)"
 expect_contains "AK2 AC-2.2 the WAIT on an approval opens an item keyed approve:<name>, the approve verb's key" \
   "approve:release" "$NK_KEYS"
 expect_absent "AK2a …and the row that also waits on other work opens none (same reader)" "approve:doctrine-growth" "$NK_KEYS"
-expect_eq "AK2b …carrying the line the tick printed" "poker: WAIT T4 — approval:release" "$(nk_reply "$RK" approve:release)"
+expect_eq "AK2b …carrying the line the tick printed, and the answer it records" 'poker: WAIT T4 — approval:release Reply "approved".' "$(nk_reply "$RK" approve:release)"
 expect_eq "AK2c the tick sends nothing for it by itself" "0" "$(nt_calls)"
 nt_stop "$RK"
 expect_eq "AK3 the Stop that ends the blocked turn sends one notification" "1" "$(nt_calls)"
@@ -472,9 +462,7 @@ nt_stop "$RK"
 expect_eq "AK4 a later turn on the same unresolved approval sends nothing" "1" "$(nt_calls)"
 expect_eq "AK4a …and the store holds one open item for it, not two" "1" \
   "$(nt_owed "$RK" owed_list | cut -f1 | /usr/bin/grep -c '^approve:release$')"
-POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_after "$RK" 'Ship it.'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RK" approve release 'Ship it.'
-POKE_BOUND="$POKE_BOUND_WAS"
+said_after "$RK" approved; nt_say "$RK" approve release
 expect_eq "AK5 the approve verb records the user's reply (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_contains "AK5a …and closes the item it answers" "|key=approve:release|state=closed|by=approve|" \
@@ -487,20 +475,22 @@ expect_eq "AK5b …so the next tick reopens nothing and the next Stop sends noth
 RKP="$(nk_world nt-ask-preflight)"
 poke_bind "$RKP"
 expect_eq "AK6 precondition: the store is empty before the dispatch" "" "$(nt_owed "$RKP" owed_list)"
+# nk_pre <repo> -> the preflight's both streams on NK_PAYLOAD, as the fixture session holding a marker key.
+nk_pre() { ( cd "$1" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" 2>&1 ); }
 NK_PAYLOAD=$(jq -nc --arg c "$RKP" --arg s "$SID" \
   '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Agent",tool_input:{description:"T4",prompt:"do T4\nRow: T4",subagent_type:"bionic:implementor",name:"w99-T4"}}')
-NK_OUT="$( cd "$RKP" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" 2>&1 )"
+NK_OUT="$(nk_pre "$RKP")"
 expect_contains "AK6a precondition: the wall refuses the dispatch for the approval" "row T4 waits for approval:release" "$NK_OUT"
 expect_contains "AK6b AC-2.2 the refusal opens approve:release" "approve:release" "$(nt_owed "$RKP" owed_list | cut -f1)"
 expect_contains "AK6c …carrying the refusal's line" "row T4 waits for approval:release" "$(nk_reply "$RKP" approve:release)"
-( cd "$RKP" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" ) >/dev/null 2>&1
+nk_pre "$RKP" >/dev/null
 RKS="$(nk_world nt-ask-standing "| T6 | 4 | build | x | implementor | approval:deploy-web | 15 | REQ-x | payload/w.sh | pending | |")"
 KL="$(run_log "$(nt_plan "$RKS")")"
 printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-*|said=yes|at=2026-10-11T00:00:00Z\n' >> "$KL"
 seal_fixture "$(nt_plan "$RKS")" "$KL"
 poke_bind "$RKS"
 NK_PAYLOAD="$(jq -c --arg c "$RKS" '.cwd = $c | .tool_input |= (.description = "T6" | .prompt = "do T6\nRow: T6" | .name = "w99-T6")' <<< "$NK_PAYLOAD")"
-NK_OUT="$( cd "$RKS" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" 2>&1 )"
+NK_OUT="$(nk_pre "$RKS")"
 expect_eq "AK7 a covered dispatch: no approval refusal, one approval line naming the standing approval, no ask open" \
   "1|0|1|" "$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'names no deliverable')|$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'waits for approval')|$(/usr/bin/grep -c 'key=deploy-web|by=standing.1' "$KL")|$(nt_owed "$RKS" owed_list)"
 
@@ -560,33 +550,33 @@ expect_eq "AK-7c precondition: a user-confirmed T4 row under a REFUTED auditor c
 expect_contains "AK-7d …naming the auditor's finding" "the auditor's finding on AC-2 stands" "$CW_ERR"
 expect_eq "AK-7e AC-4.1 that ask opens waive:AC-2" "waive:AC-1,waive:AC-2,waive:structure" "$(cw_open "$RCW")"
 
-# THE ANSWER CLOSES IT: `waive <AC>` writes the criterion's waiver event on the person's words and closes `waive:<AC>`; the
-# transcript sits under the repository's own name and the load record under the repository: the witnesses the words reader asks for.
+# THE ANSWER CLOSES IT: `waive <AC>` writes the criterion's waiver event on the person's answer to `waive:<AC>`, the one
+# its ask states, and closes it; the transcript sits under the repository's own name and the load record under the
+# repository: the witnesses the reader asks for.
 CW_CFG="$(fake_config_dir nt-asks)"
 cw_witness() {
   local d
   d="$CW_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$1")"
   mkdir -p "$d" "$1/.bionic/tmp"
-  jq -cn --arg c "I waive row AC-1, the live check moved to the next wave" --arg s "$SID" \
-    '{type:"user",isSidechain:false,origin:{kind:"human"},promptSource:"typed",message:{role:"user",content:$c},sessionId:$s}' \
+  CW_ANS="$(nt_owed "$1" owed_answers_of waive:AC-1 | head -1)"
+  jq -cn --arg c "$CW_ANS" --arg s "$SID" '{type:"user",isSidechain:false,origin:{kind:"human"},promptSource:"typed",
+    message:{role:"user",content:$c},sessionId:$s,timestamp:"2099-01-01T00:00:00.000Z",uuid:"90000000-0000-4000-8000-000000000001"}' \
     > "$d/$SID.jsonl"
   printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_SCRIPTS_DIR}/payload" "$1" > "$1/.bionic/tmp/loaded-$SID.state"
 }
 cw_waive() {
-  local keep="$CLAUDE_CONFIG_DIR" bound="$POKE_BOUND"
   cw_witness "$1"
-  export CLAUDE_CONFIG_DIR="$CW_CFG"; POKE_BOUND=180
-  poke "$1" waive AC-1 'I waive row AC-1, the live check moved to the next wave'
-  export CLAUDE_CONFIG_DIR="$keep"; POKE_BOUND="$bound"
+  POKE_BOUND=180 CLAUDE_CONFIG_DIR="$CW_CFG" poke "$1" waive AC-1
 }
 cw_na cw_world
 cw_waive "$RCW"
-expect_eq "AK-8 precondition: waive records the person's waiver of the criterion (exit 0)" "0" "$RC"
+expect_eq "AK-8 precondition: waive records the person's waiver of the criterion, the answer its ask states (exit 0)" "0|1" \
+  "$RC|$(printf '%s\n' "$CW_ANS" | /usr/bin/grep -c 'waive$')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
-expect_contains "AK-8 AC-4.1 …and closes the item the matrix ask opened" "|key=waive:AC-1|state=closed|by=waive|" \
-  "$(nt_owed "$RCW" owed_lines)"
+expect_regex "AK-8 AC-4.1 …and closes the item the matrix ask opened, naming the message" \
+  '\|key=waive:AC-1\|state=closed\|by=waive\|.*\|message=90000000-0000-4000-8000-000000000001(\||$)' "$(nt_owed "$RCW" owed_lines | /usr/bin/grep -F '|key=waive:AC-1|')"
 expect_regex "AK-8b …its one fact a waiver event naming the criterion, by the waiver's one writer" \
-  '^run/v1\|ev=waiver\|ac=AC-1\|.*by='"$GIT_AUTHOR_NAME"'\|said=I waive row AC-1, the live check moved to the next wave\|' \
+  '^run/v1\|ev=waiver\|ac=AC-1\|.*by='"$GIT_AUTHOR_NAME"'\|said='"$CW_ANS"'\|message=90000000-0000-4000-8000-000000000001\|' \
   "$(cat "$(run_log "$EG6_PAGE")" | grep '|ev=waiver|ac=')"
 expect_eq "AK-8a …and no other: the question's and the other row's stay open" "waive:AC-2,waive:structure" "$(cw_open "$RCW")"
 
@@ -639,14 +629,15 @@ bound_marker "$RFW" "$SID" "$(fp_plan_path "$RFW")" >/dev/null 2>&1
 FW_KA="finding:record:wave-01-fixture:adv.md:1"
 FW_K1="finding:record:wave-01-fixture:st.md:1"
 FW_K2="finding:record:wave-01-fixture:st.md:2"
-POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 for FW_K in "$FW_KA" "$FW_K1" "$FW_K2"; do nt_owed "$RFW" owed_open "$FW_K" "Finding needs a ruling" "$FW_K" >/dev/null; done; RC=$?
 expect_eq "AK-9 precondition: disposition exits 0" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9a precondition: it opens one item per finding needing the person: two of structure, one of adversarial" \
   "$FW_KA,$FW_K1,$FW_K2" "$(cw_open "$RFW")"
-said_as typed "$RFW" 'ship it as it stands'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RFW" waive structure 'ship it as it stands'
-POKE_BOUND="$POKE_BOUND_WAS"
+said_as typed "$RFW" 'ship it as it stands'; nt_say "$RFW" waive structure; FW_ASKED="$RC|$OUT"
+SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RFW" waive; nt_say "$RFW" waive structure
+expect_eq "AK-9d a waiver with no ask open asks it and waives nothing: the message typed before it is no waiver (exit 0)" "0|1" \
+  "${FW_ASKED%%|*}|$(printf '%s\n' "${FW_ASKED#*|}" | /usr/bin/grep -c 'asked: nothing is recorded, and the ask waive:structure is open')"
 expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
@@ -772,7 +763,7 @@ $(eg6_reading "$h" structure fail record/w27/structure-new.md)")"
 }
 channel_off "$NS_CFG"
 RUH="$(uh_world nt-unheard)"; PUH="$(nt_plan "$RUH")"
-poke "$RUH" decisions put D1 'which way the tick goes' T1
+poke "$RUH" decisions put D1 'which way the tick goes' T1 --options 2
 expect_eq "UH1 decisions put, no channel: the put prints the no-channel line once" "0|1" "$RC|$(uh_has "$OUT")"
 poke "$RUH" tick
 expect_eq "UH2 the tick over the decision on the person: ON-YOU, and the no-channel line once" "ON-YOU|1" \
@@ -784,7 +775,7 @@ uh_commit "$RUC"
 expect_eq "UH4 the commit wall's refusal that opens a waiver: refused, and the no-channel line once" "2|1" "$CW_RC|$(uh_has "$CW_ERR")"
 # THE SAME FOUR WITH THE CHANNEL DECLARED: each print still happens, and none carries the line.
 channel_on "$NS_CFG"
-poke "$RUH" decisions put D2 'which way the sitrep goes' T1
+poke "$RUH" decisions put D2 'which way the sitrep goes' T1 --options 2
 expect_eq "UH5 a channel declared: the put prints, without the line" "0|yes|0" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^put: D2 ' && echo yes)|$(uh_has "$OUT")"
 forget_digest "$RUH"; poke "$RUH" tick
@@ -799,7 +790,7 @@ section "§SWITCH: one variable silences every send, and a typed approval is sti
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 channel_on "$CLAUDE_CONFIG_DIR"
 RW="$(nt_run nt-switch)"
-nt_owed "$RW" owed_open approve:release "approval: release" 'Approve release? Reply "approved".' >/dev/null
+nt_owed "$RW" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
 expect_eq "W0 precondition: the item is open and unsent (the reader works on this fixture)" \
   "approve:release" "$(nt_owed "$RW" owed_unsent)"
 : > "$NT_CALLS"
@@ -818,10 +809,8 @@ expect_eq "W2 beside it, the same world without the switch sends the one item (t
 nt_owed "$RW" owed_open approve:step1 "approval: step1" 'Approve step 1?' >/dev/null
 BIONIC_NOTIFY=on nt_stop "$RW"
 expect_eq "W2a any value but off leaves the channel as declared: a new item is sent" "2" "$(nt_calls)"
-POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_after "$RW" 'Ship it.'
-BIONIC_NOTIFY=off CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RW" approve release 'Ship it.'
-POKE_BOUND="$POKE_BOUND_WAS"
+said_after "$RW" approved
+BIONIC_NOTIFY=off nt_say "$RW" approve release
 expect_eq "W3 AC-24.1 under the switch the typed approval is found: the verb records it (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_absent "W3a …and the approval's item is closed by it" "approve:release" "$(nt_owed "$RW" owed_list | cut -f1)"
@@ -848,5 +837,57 @@ expect_eq "WF1a …and leaves the watcher's file empty" "" "$(cat "$NX_F")"
 BIONIC_WATCH_FACTS="$NX_F" poke_pressure "$RX" 8192 1.0 tick
 expect_eq "WF2 beside it, the same tick handed the file itself sends the ask (the plant proved)" "1" "$(nt_calls)"
 expect_contains "WF2a …and writes the watcher's file" "watch-facts/v1" "$(cat "$NX_F")"
+
+section "§ANSWERS: an ask records the answers it accepts and states them where it is shown; one an open ask holds is named (AC-9.1)"
+# fails-when: owed_open drops the answers, the prompt states other words than the record holds, a second ask that
+# accepts `approved` records it bare, decisions put asks with no option count, or an opener of a person's ask passes none.
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
+an_kv() { nt_owed "$1" owed_lines | /usr/bin/grep -F "|key=$2|" | tail -1 | tr '|' '\n' | sed -n "s/^$3=//p"; }
+an_open() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && shift && owed_open "$@" && printf "%s|%s" "$OWED_ANSWERS" "$OWED_PROMPT"' _ "$NT_LIB" "${@:2}" ) 2>/dev/null; }
+RA="$(nt_run nt-answers)"
+nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"
+AN_Q='Do you approve these requirements? Reply "approved" or "yes".'
+expect_eq "AS1 the Step-1 card's ask records its answer, and yes, as it proposes" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
+expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
+expect_eq "AS1b …the card prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "$AN_Q" | tr -d ' ')"
+an_rounds() { nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
+AN_1="$(an_rounds)"; echo >> "$(nt_plan "$RA")"
+expect_eq "AS1c a step card drawn again is one round; over a changed plan, its round closes and the next opens" "1:open |1:closed 2:open " "$AN_1|$(an_rounds)"
+AN_R='Approve the release? Reply "release: approved".'
+expect_eq "AS2 a second ask that accepts approved while step1 is open states it with its name" "release: approved|$AN_R" \
+  "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"
+expect_eq "AS2a …and the record holds what the prompt states" "release: approved|$AN_R" \
+  "$(an_kv "$RA" approve:release answers)|$(an_kv "$RA" approve:release prompt)"
+expect_eq "AS2b …while the first keeps its bare answers" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
+expect_eq "AS3 a name already taken falls back to the whole key" "waive:release: approved;waive" \
+  "$(an_open "$RA" --answers 'approved; waive ;approved' waive:release 'waiver: release' 'Waive it?' | cut -d'|' -f1)"
+expect_eq "AS4 an open ask opened again keeps its record and says it" "release: approved|$AN_R" \
+  "$(an_open "$RA" --answers yes approve:release 'approval: release' 'Again?')"
+nt_owed "$RA" owed_open approve:old 'approval: old' 'Approve old?' >/dev/null
+expect_eq "AS5 an ask opened with no answers keeps its prompt as given" "Approve old?" "$(an_kv "$RA" approve:old prompt)"
+expect_eq "AS5a …and holds no answers field" "" "$(an_kv "$RA" approve:old answers)"
+expect_eq "AS5b owed_answers_of reads an open ask's answers" "release: approved" "$(nt_owed "$RA" owed_answers_of approve:release)"
+nt_owed "$RA" owed_answers_of approve:old; AN_RC=$?
+expect_eq "AS5c …and an ask older code opened as none, without error" "1|" "$AN_RC|$(nt_owed "$RA" owed_answers_of approve:old 2>&1)"
+nt_owed "$RA" owed_open --answers - gate:nt 'gate act: nt' 'poker: GATE nt' >/dev/null
+expect_eq "AS6 an ask an event closes records - and states no reply" "-|poker: GATE nt" \
+  "$(an_kv "$RA" gate:nt answers)|$(an_kv "$RA" gate:nt prompt)"
+# THE DECISION: its answers are its option numbers, named once another open decision holds them.
+RAD="$(uh_world nt-answers-decide)"
+poke "$RAD" decisions put D1 'the first' T1 --options 2
+expect_eq "AS7 decisions put records its options as the answers" "0|1;2" "$RC|$(an_kv "$RAD" decide:D1 answers)"
+expect_contains "AS7a …and prints the sentence the record states" 'Reply "1" or "2".' "$OUT"
+poke "$RAD" decisions put D2 'the second' T1 --options 3
+expect_eq "AS7b a second decision names the numbers the first holds" 'D2: 1;D2: 2;3' "$(an_kv "$RAD" decide:D2 answers)"
+expect_contains "AS7c …in its prompt" 'Reply "D2: 1", "D2: 2" or "3".' "$(an_kv "$RAD" decide:D2 prompt)"
+poke "$RAD" decisions put D3 'the third' T1
+expect_eq "AS7d a put with no option count is refused, naming the form" "1|yes|" \
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -q -- '--options <n>' && echo yes)|$(an_kv "$RAD" decide:D3 key)"
+# THE OPENERS: every call that opens an ask passes its answers; `-` for one an event closes.
+AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(owed_open|proof_owed open) ' hooks/*.sh hooks/poker/*.sh payload/scripts/*.sh payload/scripts/lib/*.sh \
+  | /usr/bin/grep -vE ':[0-9]+:[[:space:]]*#|declare -F owed_open|bionic_need owed.sh owed_open|owed_open\(\)|# owed_open|owed_open "\$@"')"
+expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/card.sh:.*approve:step')"
+expect_eq "AS8a every opener passes its answers" "" \
+  "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -v -- '--answers ' | cut -d: -f1 | sort -u | paste -sd' ' -)"
 
 finish

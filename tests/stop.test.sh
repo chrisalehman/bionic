@@ -3,34 +3,6 @@
 # The four verdicts keep their own suites (context-spend, landing-gate, patrol-duties-gate, patrol-revive) and
 # tests/fold.test.sh drives the composition mechanism with stubs; this file owns the composition of the REAL four in the
 # real process: what a turn end looks like when more than one of them has something to say.
-# THE CASES:
-#   §1  a bound session's landing refusal  -> one duty, nothing on the person's stream
-#   §2  one block and one advisory     -> the block first, the advisory kept
-#   §4  a SubagentStop payload         -> only the landing arm can speak
-#   §7  the real tick's turn, judged by the wall's own ready set
-#   §8  an amended Files: is the one the landing reads
-#   §9  the fill refusal's headline names only the rows the turn left out; the duty's quiet shape, and the
-#       duty verb that prints the whole refusal
-#   §PERSON  a refusal only the person can act on keeps its channel, alone and beside a duty
-#   §GAP     one width fact and one refusal: the wall asks the gate as the tick does, and names
-#            every unanswered row once
-#   §LOAD    over the line with no room the tick only holds: no writer is stopped, no row returned, none offered
-#   §UB      unbound means no run: two plans, two sessions, the real Stop per session
-#   §WAIT    a row waits by a dependency, a read of a ruling or an order; the refusal names the
-#            three, and a waiting row is not ready, so the turn ends
-#   §GONE    no verb records a wait in prose: decline is an unknown verb, and nothing writes a decline
-#            or a lapse
-#   §LOG     a step, an approval or an order the run's log alone holds moves the ready-with-room verdict
-#   §ONE     a stop is one event: the turn's end is the run's stop event, the reader's answer at 15, and a log the
-#            hook cannot write, or a plain directory, changes nothing it says
-#   §READS   one fold a turn end, at 4 or 40 rows landed
-#   §SESS    a long session list is cheap: the step reading of 1,000 sessions under a processor-time limit
-#   §GUARD   the stop guard's words, its roster writes, the verdict read and the agent guard's
-#            arming check, each a stop-library function called in a shell of its own
-#   §EVENTS  the orchestrator's stop of an agent (TaskStop's PreToolUse) and an agent's own stop
-#            (SubagentStop), each driven through this hook by its payload
-#   §RUNNING a tick of this session is running: its record is judged by the one alive rule, and a
-#            second tick exits at once
 # §1 goes red against first-block-wins, and against two verdicts in two processes on two wires.
 # Every fixture is a real tree with a real roster, plan and stamp, no stubs; nothing sleeps: staleness is a backdated mtime.
 # Usage: bash tests/stop.test.sh
@@ -365,6 +337,33 @@ fire "$D"
 expect_absent "8f: the stop wall counts lib/a.sh inside a contract declared as \"lib/a.sh\"" \
   "LANDING DIFF OUTSIDE" "$STOP_ERR$(reason_of)"
 expect_eq "8f: …and the stop is admitted" "0|" "$STOP_RC|$(verdict_of)"
+
+# 8g: a correction's tree stands on the merged integration branch, which holds someone else's side.txt the working
+# branch lacks; the landing counts the tree's change from the base its tree event recorded.
+s8g_fixture() {  # <base recorded: yes or empty> -> a project whose writer's tree, made on B, touched declared/one.sh
+  local d wt p l b
+  d=$(s8_project); p="$d/.bionic/docs/plans/wave-01.plan.md"
+  git -C "$d" checkout -q -b merged; echo side > "$d/side.txt"; git -C "$d" add side.txt; git -C "$d" commit -qm other
+  b=$(git -C "$d" rev-parse HEAD); git -C "$d" checkout -q main
+  wt="$d/.worktrees/s8g-writer"
+  git -C "$d" worktree add -q "$wt" -b wt/s8g-writer "$b" >/dev/null 2>&1
+  mkdir -p "$wt/declared"; echo one > "$wt/declared/one.sh"; git -C "$wt" add -A; git -C "$wt" commit -qm work
+  printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T9 | 8 | correction | a fix. One line. | — | 10 | R | declared/ | — |\n' >> "$p"
+  l=$(run_log "$p"); printf 'run/v1|ev=tree|row=T9|path=.worktrees/s8g-writer|branch=wt/s8g-writer|base=%s|by=s8g-writer|at=2026-10-04T01:00:00Z\n' "${1:+$b}" >> "$l"
+  seal_fixture "$p" "$l"
+  { roster_header
+    roster_row_fixture status=identified session="$SID" name=s8g-writer agent_id="$AID" deliverable=.bionic/docs/record/s8g.md \
+      launched_at=2026-09-01T00:00:00Z subagent_type=bionic:implementor files=declared/ suites_allowed=none suites_source=declared tool_use_id=toolu_S8G
+  } > "$d/.bionic/tmp/roster-$SID.state"
+  mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8g.md"
+  printf '%s' "$d"
+}
+fire "$(s8g_fixture)"
+expect_eq "8g0: the control — with no base recorded, the diff from the working branch counts side.txt, refused" "duty|yes" \
+  "$(verdict_of)|$(printf '%s' "$STOP_ERR$(reason_of)" | /usr/bin/grep -q 'LANDING DIFF OUTSIDE.*side.txt' && echo yes)"
+fire "$(s8g_fixture yes)"
+expect_eq "8g: AC-16.1 a correction's tree counted from its recorded base: only declared/one.sh, and the stop is admitted" "0|" \
+  "$STOP_RC|$(verdict_of)"
 
 section "9: the fill refusal's headline names only the rows the turn left out (wave-20 T11b; review R4; wave-36 T32)"
 
@@ -807,7 +806,7 @@ W_R="$(reason_of)"
 expect_contains "WAIT1b the refusal names the first form, a dependency: an edit adding the row's id to the deps cell" "a dependency: edit ID's deps cell in the plan to add RID" "$W_R"
 expect_contains "WAIT1d the second, a read of a ruling, the same edit adding the decision" "a read of a ruling: edit ID's deps cell in the plan to add approval:DN" "$W_R"
 expect_contains "WAIT1f the third, an order" "an order: bash " "$W_R"
-expect_contains "WAIT1g …the order verb with what the user said" "order 'WORDS'" "$W_R"
+expect_contains "WAIT1g …the order verb, on the user's word" "order, on the user's word" "$W_R"
 expect_absent "WAIT1h …and no decline anywhere in the refusal" "decline" "$W_R$STOP_ERR"
 expect_contains "WAIT1i the refusal's line names the row and the fix" "ready with room: T13 (dispatch, or make each wait)" "$(headline_of)"
 

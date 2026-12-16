@@ -1,9 +1,8 @@
 #!/bin/bash
 # payload/scripts/lib/units.sh — the one reader of a plan's `## Tasks` table and the questions asked of its rows.
-# lib/plan-read.sh `plan_read_table` parses it; each cell is mapped by its header name into thirteen slots: id step kind
-# task agent deps size serves Files status worktree base reads. Slots 5 and 10 to 13 are the run's: the parse fills
-# status `pending` and the others empty, and only the run's log moves them. Sourced, never executed; silent at source
-# time. bash 3.2 and POSIX awk.
+# lib/plan-read.sh `plan_read_table` parses it; each cell is mapped by its header name into a fixed slot. Slots 5 and
+# 10 to 13 are the run's: the parse fills status `pending` and the others empty, and only the run's log moves them.
+# Sourced, never executed; silent at source time. bash 3.2 and POSIX awk.
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need plan-read.sh plan_read_table || :
@@ -200,7 +199,6 @@ units_cancel() {
   shift 2
   RUN_LOG="$log" log_append cancel "of=$of" "$@"
 }
-# units_dispatch_back <plan> <row> <name> -> the dispatch cancelled, the row pending.
 units_dispatch_back() { units_cancel "${1:-}" dispatch "row=${2:-}" "name=${3:-}"; }
 
 # units_row_back <plan> <row> -> the row's active launch taken back (`units_dispatch_back`). 0 taken back or none was
@@ -232,11 +230,68 @@ units_record_stands() {
 }
 
 # units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] [<sum>]
-# -> the row's one `born` event, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
+# [<diagnoses>] -> the row's one `born` event, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to
+# write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"}
+  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"} ${12:+"diag=${12}"}
+}
+
+# A question's first failed reading is fixed directly; one after an earlier failed reading of it is a failed confirming
+# read, whose findings are fixed only after a diagnosis of the question recorded since its proof.
+# units_diagnosis <plan> <record|question> -> UNITS_DIAG: empty when the record's reading, or the question's newest, owes
+# no diagnosis, else the newest one since its proof as `diagnoses` prints it; rc 1 when none. UNITS_DIAG_Q, _REC, _AT and
+# _BEFORE: its question, record, proof time and earlier failed record. 2 unread.
+units_diagnosis() {
+  local got at
+  UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
+  bionic_need reader.sh reader_q_reviews && bionic_need time.sh iso_epoch && bionic_need roster.sh diagnoses || return 2
+  got="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
+    line_kv("ev") != "proof" { next }
+    { n++; E[n] = line_kv("evidence"); Q[n] = line_kv("question"); R[n] = line_kv("result"); A[n] = line_kv("at") }
+    E[n] == r || Q[n] == r && (!p || A[n] >= A[p]) { p = n }
+    END { if (!p || R[p] != "fail") exit
+      for (i = 1; i <= n; i++) if (i != p && Q[i] == Q[p] && R[i] == "fail" && E[i] != E[p] && (A[i] < A[p] || A[i] == A[p] && i < p)) b = E[i]
+      if (b != "") print Q[p] "\t" E[p] "\t" A[p] "\t" b }')" || return 2
+  [ -n "$got" ] || return 0
+  IFS=$'\t' read -r UNITS_DIAG_Q UNITS_DIAG_REC UNITS_DIAG_AT UNITS_DIAG_BEFORE <<< "$got"
+  at="$(iso_epoch "$UNITS_DIAG_AT")" || return 2
+  got="$(diagnoses "$1")" || return 2
+  got="$(printf '%s\n' "$got" | awk -F'\t' -v q="$UNITS_DIAG_Q" -v at="$at" '$2 == q && $3 + 0 >= at + 0 { d = $0 } END { print d }')"
+  [ -n "$got" ] || return 1
+  UNITS_DIAG="$got"
+}
+
+# units_review_loop_cap <plan> -> the header's review-loop-cap:; unstated, or no count, the default.
+units_review_loop_cap() {
+  local v
+  declare -F review_loop_cap_ok >/dev/null 2>&1 || return 1
+  v="$(plan_read_header "${1:-}" review-loop-cap)" && review_loop_cap_ok "${v#*=}" || v="=$REVIEW_LOOP_CAP_DEFAULT"
+  printf '%s\n' "$(( 10#${v#*=} ))"
+}
+
+# A pass of the loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+# units_loop_stop <plan> <record|question> -> 0 when the passes are full (UNITS_LOOP_FULL) and the newest failed
+# confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*.
+units_loop_stop() {
+  local q g
+  UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""
+  UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
+  bionic_need reader.sh reader_events && bionic_need run.sh review_loop_cap_ok || return 2
+  q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
+    line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
+  [ -n "$q" ] || return 1
+  units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
+  UNITS_LOOP="$(set -o pipefail; diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
+  [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
+  g="$(reader_events "$1")" || return 2
+  g="$(printf '%s\n' "$g" | awk -F'|' -v k="waive:$q" "$_LINE_FIELDS_AWK"'
+    line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }')"
+  UNITS_LOOP_CAP=$(( $(units_review_loop_cap "$1") + g ))
+  [ "$UNITS_LOOP_N" -ge "$UNITS_LOOP_CAP" ] || return 1
+  UNITS_LOOP_FULL=yes
+  [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]
 }
 
 # units_section_sum <plan> <row> -> the cksum of the row's section.
@@ -270,7 +325,7 @@ units_drop_event() {
   local log
   [ -n "${2:-}" ] && [ -n "${3:-}" ] || return 2
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append "${4:-drop}" "row=$2" "why=$3"
+  RUN_LOG="$log" log_append "${4:-drop}" "row=$2" "why=$3" "${@:5}"
 }
 
 # _units_born_facts <plan> -> `<row>\t<reason>\t<finding>\t<promoted>`, the first born event with a reason per row, in
@@ -413,7 +468,8 @@ review readonly questions
 doc writer senior-implementor
 integrate writer implementor
 close writer implementor
-prototype writer implementor'
+prototype writer implementor
+correction writer tag'
 
 # units_kinds [<slot|role> <word>] -> the kinds, space-joined; with a column and a word, those it holds.
 units_kinds() {
@@ -848,9 +904,7 @@ _units_sched_run() {
       -v extre="$(_units_ext_re)" 'BEGIN { livehead = tolower(livehead) }'"$(_units_proof_awk)$(_units_files_awk)$(_units_cell_awk)$(_units_sched_awk)"
 }
 
-# _units_floor_state <plan> -> lib/proof.sh `proof_state` of the change since the last regression proof, one line:
-# `covered…`, `owed<TAB><suites>` or `uncovered<TAB><reason>`, kept for the memo's command. What cannot be computed is
-# uncovered: a proof at the head is always the way out.
+# _units_floor_state <plan> -> lib/proof.sh `proof_state`'s line, kept for the memo's command.
 _units_floor_state() {
   local plan="${1:-}" tree st=""
   st="$(_units_floor_kept "$plan")"
@@ -968,10 +1022,42 @@ units_pass_of() {
   awk -v c="${1:-}" -v p="${2:-}" "$(_units_files_awk)"'BEGIN { exit !cell_covers(c, p, 1) }'
 }
 
+# units_changes <plan> <id> -> the shared functions the row's section says its change alters the meaning of, from its
+# `changes: <function>[, <function>]` line, one a line; nothing for `changes: none`. rc 1 when the section holds no
+# such line, 3 when the line is neither `none` nor a list of function names.
+units_changes() {
+  local v
+  v="$(plan_read_section "${1:-}" "${2:-}" changes 2>/dev/null)" || return 1
+  v="${v//\`/}"
+  [ "$v" != none ] || return 0
+  printf '%s\n' "$v" | awk '
+    { n = split($0, a, /[ \t]*,[ \t]*/); for (i = 1; i <= n; i++) { if (a[i] !~ /^[A-Za-z_][A-Za-z0-9_]*$/) exit 3; if (!s[a[i]]++) o[++m] = a[i] } }
+    END { if (!m) exit 3; for (i = 1; i <= m; i++) print o[i] }'
+}
+
+# units_uses <repo> <rev> <function>... -> `<function>\t<path>\t<line>` for each line of the tracked tree at <rev>,
+# outside the docs root, that holds the function's name as a whole word; a name no line holds prints
+# `<function>\t-\t-`, so a misspelling is told from an unused name by the caller. rc 2 when git cannot search <rev>.
+units_uses() {
+  local repo="${1:-}" rev="${2:-}" docs n out rc ex=()
+  shift 2 || return 2
+  bionic_need roots.sh docs_root || return 2
+  docs="$(docs_root "$repo")"
+  case "$docs" in "$repo"/?*) ex=(":(exclude)${docs#"$repo"/}") ;; esac
+  for n in "$@"; do
+    # -z keeps a path whole whatever it holds; the NULs become tabs before the shell holds the text, and git's own
+    # status rides the last line.
+    out="$({ git -C "$repo" grep -I -n -w -F -z -e "$n" "$rev" -- . ${ex[@]+"${ex[@]}"} 2>/dev/null; printf '\nrc=%s' "$?"; } | tr '\0' '\t')"
+    rc="${out##*rc=}"; out="${out%rc=*}"
+    case "$rc" in 0) ;; 1) printf '%s\t-\t-\n' "$n"; continue ;; *) return 2 ;; esac
+    printf '%s' "$out" | awk -F'\t' -v n="$n" -v pre="$rev:" 'index($1, pre) == 1 { print n "\t" substr($1, length(pre) + 1) "\t" $2 }'
+  done
+}
+
 # _units_cell_awk -> awk `marked(t)`, whether task cell t carries the whole-run point tag ` · point` (by `index`: it
 # holds a multibyte glyph), and `kdef(kind, step[, task])`, the reads of a row whose cell is empty. The floor, a test
 # row at Step 6 or later, reads the readings; a point reads the approval alone; at `regression: no` (`regno`) the
-# integrate row reads no floor.
+# integrate row reads no floor; a correction, the merge.
 _units_cell_awk() {
   printf '%s' '
     function marked(t) { return index(t " · ", " · point · ") > 0 }
@@ -981,7 +1067,7 @@ _units_cell_awk() {
       if (k == "verify" || k == "walk" || k == "test" || k == "doc") return "approval:plan, head"
       if (k == "review") return "approval:plan, live:head"
       if (k == "integrate") return (regno == "1") ? "proof:review, head" : "proof:regression, proof:review, head"
-      if (k == "close") return "merge"
+      if (k == "close" || k == "correction") return "merge"
       return "approval:plan"
     }
 '
@@ -997,7 +1083,6 @@ units_writes_head() {
   printf '%s\n' "${1:-}" | awk "$(_units_files_awk)"'{ exit !writes_head($0) }'
 }
 
-# _units_questions_awk -> awk `isq(q)`: 1 when q is one of PROOF_QUESTIONS (`pq`).
 _units_questions_awk() {
   printf '%s' '
     function isq(q,   a, m, k) {
@@ -1678,6 +1763,8 @@ units_validate() {
           if (!(knd[i] in kinds))
             printf "%s: kind %s is not one of %s\n", \
               id[i], (knd[i] == "" ? "(empty)" : knd[i]), kindw
+          if (knd[i] == "correction" && stp[i] != "8")
+            printf "%s: a correction row comes after the merge: put %s at step 8\n", id[i], id[i]
 
           # At 15 a review row alone declares questions: each one isq admits, once, comma-separated with no space.
           q = tsk[i]; e = index(q, " · questions:")

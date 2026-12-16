@@ -721,10 +721,10 @@ function ask_key(k) { return k ~ /^approve:D[0-9]+$/ ? "decide:" substr(k, 9) : 
 # An ask's round, by key and round (absent, 1).
 _READER_ASK_AWK="$_READER_KEY_AWK"'
 function ask_round(   r) { r = line_kv("round"); return ask_key(line_kv("key")) SUBSEP (r == "" ? 1 : r) }
-function ask_line(k, r, st, se, op, ti, pr, by, cl, rd, ad, ev) {
+function ask_line(k, r, st, se, op, ti, pr, by, cl, rd, ad, ev, an, ms, ps) {
   if (st == "open") printf "run/v1|ev=ask|key=%s|state=open|sent=%s|at=%s|title=%s|prompt=%s", k, se, op, ti, pr
-  else printf "run/v1|ev=ask|key=%s|state=closed|by=%s|at=%s|opened=%s|sent=%s", k, by, cl, op, se
-  printf "|round=%s%s\n", r, (rd != "" ? "|answer=" rd "|answered=" ad "|event=" ev : "") }
+  else printf "run/v1|ev=ask|key=%s|state=closed|by=%s|at=%s|opened=%s|sent=%s%s", k, by, cl, op, se, (ms != "" ? "|message=" ms : "")
+  printf "|round=%s%s%s%s\n", r, (rd != "" ? "|answer=" rd "|answered=" ad "|event=" ev : ""), (an != "" ? "|answers=" an : ""), (ps != "" ? "|plan_sum=" ps : "") }
 '
 
 reader_question asks list reader_q_asks
@@ -755,9 +755,12 @@ reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
       if ((v = line_kv("sent")) != "") SE[i] = v
       if ((v = line_kv("title")) != "") TI[i] = v
       if ((v = line_kv("prompt")) != "") PR[i] = v
+      # the answers it states; a round older code opened holds none
+      if ((v = line_kv("answers")) != "") AN[i] = v
+      if ((v = line_kv("plan_sum")) != "") PS[i] = v
       if ((v = line_kv("answer")) != "") { RD[i] = v; AD[i] = a; EV[i] = line_kv("event") }
-      if ((v = line_kv("reply")) != "") { ST[i] = "closed"; BY[i] = v; CL[i] = a } }
-    END { for (j = 1; j <= m; j++) { i = ord[j]; split(i, p, SUBSEP); ask_line(p[1], p[2], ST[i], SE[i], OP[i], TI[i], PR[i], BY[i], CL[i], RD[i], AD[i], EV[i]) } }' "$_READER_FILE"
+      if ((v = line_kv("reply")) != "") { ST[i] = "closed"; BY[i] = v; CL[i] = a; MS[i] = line_kv("message") } }
+    END { for (j = 1; j <= m; j++) { i = ord[j]; split(i, p, SUBSEP); ask_line(p[1], p[2], ST[i], SE[i], OP[i], TI[i], PR[i], BY[i], CL[i], RD[i], AD[i], EV[i], AN[i], MS[i], PS[i]) } }' "$_READER_FILE"
 )
 
 # holds, stop, status and ready also read the Tasks table through lib/plan-read.sh.
@@ -965,6 +968,9 @@ reader_q_judge() {  # <plan> -> the judge's fields, `ev=` and `key=` dropped; 1 
     ev() == "approval" && line_kv("key") == "judge" { l = $0 }
     END { if (l == "") exit 1; n = split(l, p, "|"); for (i = 2; i <= n; i++) if (p[i] !~ /^(ev|key)=/) print p[i] }'
 }
+
+reader_question correction value reader_q_correction
+reader_q_correction() { _reader_last "$1" correction; }  # <plan> -> the newest correction's fields, `ev=` dropped
 
 reader_question handoff value reader_q_handoff
 reader_q_handoff() {  # <plan> -> path= and at=

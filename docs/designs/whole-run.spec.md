@@ -34,6 +34,8 @@ created: 2026-10-24
 ---
 # bionic 1.28.0 — the measure counts every hand · spec (epic-23 wave-45)
 
+> **Changed since.** From 2.11.0 no verb takes the person's words: `decisions rule D<n>` and `approve plan` read the reply the person typed from the conversation's record (CHANGELOG.md, 2.11.0). The `approved-by:` line the walls read is gone since 2.0.0. The text below is the design as built in 1.28.0 and is left as it was.
+
 ## Goal
 
 Build bionic 1.28.0 so that the hand-holds measure is honest over the whole close and reads zero. One rule applied five ways: the act that learns a fact writes every cell the fact fills, and every reader of that fact reads the one cell. The window is a span read from the plan, from the last build landing to `delivered:`. A landing is one event with a settlement list, written in one act. Every record write has its verb. One function reads each fact the card, the gate, the sitrep and the handoff share. A spawned tree describes itself, so a clear costs no landing. The Step-1 card prints each requirement's own sentence. Accepted when the 1.28.0 close reads `hand-holds: total=0` over the widened window with an empty hand-edit log, and the 1.26.0 close replay reaches `delivered:` reading zero with its own log part held by its tests.

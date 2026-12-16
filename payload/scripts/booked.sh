@@ -1,15 +1,12 @@
 #!/bin/bash
 # booked.sh — run a command the gate admitted: stamp, ask, run, end, record rc
 #
-#   bash <plugin-root>/scripts/booked.sh [--agent <name>] [--kill-after <s>] [--max-wait <s>]
-#        [--shell <path>] [--stamp-dir <dir>] [--suites <names>] [--class browser|compile]
-#        [--runner] [--unplaced] [--detach [--no-wait]] [--expect red] -- '<command line, ONE word>'
-#
 # The Bash wall wraps a suite command in this shim so it asks the gate (lib/gate.sh) first. The
 # command is one word, run as given in the shim's child shell: a `cd` in it does not outlive it.
+# The synopsis is `booked_usage`'s.
 #
-# THE STAMP, from the head and dirty count read before the command (a green run proves the tree it
-# ran on), appended at every end but usage to the tree's git dir `bionic-stamps`:
+# THE STAMP, from the head and dirty count read before the command, appended at every end but usage
+# to the tree's git dir `bionic-stamps`:
 #   stamp/v1|head=<40-hex>|dirty=<count>|rc=<n>|at=<ISO-UTC>[|suites=<names>]|cmd=<first 120 chars>
 # cmd= has `|`, newline, CR and tab as spaces. A `.bionic` symlink's `?? .bionic` is not dirty.
 #
@@ -19,6 +16,7 @@
 #   --suites <names>   basenames, comma-joined, `?` for one unnamed; one name is the gate's key
 #   --agent <name>     exported as BIONIC_GATE_AGENT
 #   --runner           (or --suites run.sh) ask nothing: each suite asks for itself
+#   --allowed <names>  the writer's suites, comma-joined: one run alone after another prints a line
 #   --expect red       the console gets 0 for a failure, 1 for a pass; a code that is no verdict
 #                      (2 70 71 75 124 126 127, 128+) passes as it is; records keep the real code
 #   --kill-after <s>   past <s> seconds from the shim's start, wait included: group killed, 124
@@ -32,6 +30,8 @@
 # runs under its ancestor's admission. An unwritable store: it runs unadmitted, with one line.
 # A command that exits 0 with a line in the BIONIC_NOT_ADMITTED file the shim names is recorded 75.
 #
+# A command that exits 0 after a suite of it exited n (the runner's line in BIONIC_TEST_PROGRESS) is recorded n.
+#
 # --detach prints one line and copies the log every BIONIC_RUN_POLL seconds:
 #   booked: started pid=<pid> log=<path> run=<id>
 #   booked: attached pid=<pid> log=<path> run=<id>     (a live run of the same id, tree and command)
@@ -41,9 +41,6 @@
 # last line `rc=<n>`, beside .key, .pid, .progress.tsv and .rc (written last: the end a waiter
 # reads). The --agent roster row gets run_pid= run_log= run_head= run_cmd= run_started_at=, then
 # run_rc= run_ended_at=. A detached ask waits at most BIONIC_SETTLE_MAX_WAIT (1200 s).
-#
-# The command leads its own process group (`set -m`). HUP INT QUIT TERM go on to it as themselves;
-# what is left two seconds later gets TERM, then KILL.
 #
 # EXIT CODES. The command's own (under --detach, the run's), except:
 #   2      usage, `--quiet` among the unknown options
@@ -76,11 +73,12 @@ BOOKED_WAITED_RC=75
 BOOKED_KILLED_RC=124
 
 booked_usage() {
-  printf 'booked: usage: bash booked.sh [--agent <name>] [--kill-after <seconds>] [--max-wait <seconds>] [--shell <path>] [--stamp-dir <dir>] [--suites <names>] [--class <heavy class>] [--runner] [--unplaced] [--detach [--no-wait]] [--expect red] -- <command>\n' >&2
+  printf 'booked: usage: bash booked.sh [--agent <name>] [--kill-after <seconds>] [--max-wait <seconds>] [--shell <path>] [--stamp-dir <dir>] [--suites <names>] [--class <heavy class>] [--runner] [--allowed <names>] [--unplaced] [--detach [--no-wait]] [--expect red] -- <command>\n' >&2
   exit 2
 }
 
 kill_after=""; max_wait=""; sep=0; run_shell=""; stamp_dir=""; suites=""; cls=""; agent=""; runner=0; unplaced=0
+allowed=""
 detach=0; run_log=""; no_wait=0; expect=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -99,6 +97,8 @@ while [ "$#" -gt 0 ]; do
     --class)        [ "$#" -ge 2 ] && [ -n "$2" ] || booked_usage; cls="$2"; shift 2 ;;
     --class=*)      cls="${1#--class=}"; [ -n "$cls" ] || booked_usage; shift ;;
     --runner)       runner=1; shift ;;
+    --allowed)      [ "$#" -ge 2 ] && [ -n "$2" ] || booked_usage; allowed="$2"; shift 2 ;;
+    --allowed=*)    allowed="${1#--allowed=}"; [ -n "$allowed" ] || booked_usage; shift ;;
     --unplaced)     unplaced=1; shift ;;
     --detach)       detach=1; shift ;;
     --no-wait)      no_wait=1; shift ;;
@@ -186,7 +186,7 @@ booked_exit() {
 }
 
 CHILD=""; RUN_RC=0
-# BOOKED_OWN=1: this shim holds the request, and only a holder samples and ends it.
+# BOOKED_OWN=1: this shim holds the request; only a holder samples and ends it.
 BOOKED_ID=""; BOOKED_OWN=0; BOOKED_SAMPLE_TICKS=10
 
 booked_tree() {  # <pid> — the pid and its descendants, each stopped so none can fork
@@ -198,7 +198,7 @@ booked_tree() {  # <pid> — the pid and its descendants, each stopped so none c
 
 booked_kill_tree() {  # <pid> — TERM the whole tree, then KILL whatever outlives two seconds
   local all p i=0 any
-  # The group is stopped and signalled too: an orphan has left the tree `pgrep -P` walks, not the group.
+  # The group too: an orphan has left the tree `pgrep -P` walks, not the group.
   kill -STOP -- "-$1" 2>/dev/null
   all="$(booked_tree "$1")"
   for p in $all; do kill -TERM "$p" 2>/dev/null; kill -CONT "$p" 2>/dev/null; done
@@ -221,8 +221,8 @@ booked_over_limit() {  # the one line a command stopped at its short limit gets
 
 booked_run() {  # runs $cmd; sets RUN_RC
   local killed=0 q tick=0
-  # Its own process group, never the shim's. The shim's stderr is /dev/null for the fork alone:
-  # a lost parent-child setpgid race prints `child setpgid …` on the stderr the child holds.
+  # Its own process group, never the shim's; HUP INT QUIT TERM go on to it, and what is left two seconds later gets
+  # TERM, then KILL. Stderr is /dev/null for the fork alone: a lost setpgid race prints `child setpgid …` on it.
   exec 9>&2 2>/dev/null
   set -m
   if [ -n "$run_shell" ]; then
@@ -236,8 +236,8 @@ booked_run() {  # runs $cmd; sets RUN_RC
   set +m
   exec 2>&9 9>&-
   if [ -n "$kill_after" ] || [ "$BOOKED_OWN" -eq 1 ]; then
-    # The kill is timed from the shim's start. `gate_state` runs in a subshell: a trap taken
-    # inside it here would run gate_end while this shell held the lock.
+    # The kill is timed from the shim's start. `gate_state` runs in a subshell, so a trap taken inside it cannot
+    # run gate_end while this shell holds the lock.
     while kill -0 "$CHILD" 2>/dev/null; do
       if [ -n "$kill_after" ] && [ $((SECONDS - BOOKED_T0)) -gt "$kill_after" ]; then
         booked_kill_tree "$CHILD"
@@ -254,7 +254,7 @@ booked_run() {  # runs $cmd; sets RUN_RC
       sleep 0.2
     done
   fi
-  # Closed stderr: a killed `set -m` job draws a `Terminated: 15` notice, not the command's output.
+  # Closed stderr: a killed `set -m` job draws a `Terminated: 15` notice.
   { wait "$CHILD"; } 2>/dev/null; RUN_RC=$?
   CHILD=""
   if [ "$killed" -eq 1 ]; then
@@ -272,14 +272,12 @@ booked_end() {  # the request this shim holds is over: the gate records it with 
 booked_on_signal() {  # <signal number>
   local i=0
   if [ -n "$CHILD" ]; then
-    # The signal goes on as itself; two seconds later what is left gets booked_kill_tree.
     kill -"$1" -- "-$CHILD" 2>/dev/null
     while [ "$i" -lt 20 ] && kill -0 "$CHILD" 2>/dev/null; do i=$((i + 1)); sleep 0.1; done
     booked_kill_tree "$CHILD"
   fi
   CHILD=""
   RUN_RC=$((128 + $1))
-  # A shim stopped while it waited leaves its request to the gate.
   booked_end
   booked_stamp "$RUN_RC"
   exit "$RUN_RC"
@@ -288,7 +286,7 @@ trap 'booked_on_signal 1' HUP
 trap 'booked_on_signal 2' INT
 trap 'booked_on_signal 3' QUIT
 trap 'booked_on_signal 15' TERM
-trap 'rm -f ${GATE_ASK_FILE:+"$GATE_ASK_FILE"} ${BOOKED_NOTE:+"$BOOKED_NOTE"}' EXIT
+trap 'rm -f ${GATE_ASK_FILE:+"$GATE_ASK_FILE"} ${BOOKED_NOTE:+"$BOOKED_NOTE"} ${BOOKED_PROG_TMP:+"$BOOKED_PROG_TMP"}' EXIT
 
 # booked_req_field <id> <field> — the request's last <field>= line.
 booked_req_field() {
@@ -483,7 +481,7 @@ booked_detach() {  # the caller's whole part: attach or claim and start, report,
     exit 71
   fi
   booked_key > "$BOOKED_CLAIM.key" 2>/dev/null
-  # The detached side: this shim again, with the claimed log and the options but --max-wait.
+  # The detached side: this shim again, with the claimed log and every option but --max-wait.
   child=(bash "$BOOKED_SELF_DIR/booked.sh" --run-log "$BOOKED_CLAIM")
   [ -z "$agent" ] || child+=(--agent "$agent")
   [ -z "$kill_after" ] || child+=(--kill-after "$kill_after")
@@ -509,8 +507,9 @@ BOOKED_ROSTER=""
 booked_run_open() {  # at the start of the tail, in the detached side
   local r sid="${CLAUDE_CODE_SESSION_ID:-}"
   export BIONIC_TEST_PROGRESS="$run_log.progress.tsv"
+  export BIONIC_GATE_RUN="$$:$run_log"
   : >> "$BIONIC_TEST_PROGRESS" 2>/dev/null
-  # The exit trap writes the rc line on every exit and takes over the temp-file cleanup.
+  # The exit trap writes the rc line on every exit.
   trap 'booked_run_close $?' EXIT
   [ -n "$agent" ] || return 0
   case "$sid" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
@@ -525,10 +524,10 @@ booked_run_open() {  # at the start of the tail, in the detached side
 }
 
 # booked_run_line <rc> — after the log's rc line and before `<log>.rc`, one line in the run log of
-# the plan this session is bound to (lib/run.sh `session_plan`), which lib/proof.sh reads:
-#   run/v1|ev=run|log=<the log from the project root>|head=<40-hex>|dirty=<n>|rc=<n>|sha256=<log hash>|starter=<who>[|card=<before-card name>]|at=<ISO>
-# starter is the command's own `--starter orchestrator|person`, else orchestrator. No head, no
-# valid CLAUDE_CODE_SESSION_ID or no bound plan: nothing is written.
+# the plan this session is bound to, which lib/proof.sh reads:
+#   run/v1|ev=run|log=<the log from the project root>|head=<40-hex>|dirty=<n>|rc=<n>|sha256=<log hash>|starter=<who>[|card=<before-card name>][|agent=][|asked=[|admitted=]|ended=]|at=<ISO>
+# starter is the command's own `--starter orchestrator|person`, else orchestrator. The times are
+# BIONIC_GATE_RUN's at the gate, and the close. No head, session or bound plan: nothing is written.
 booked_starter() {  # -> the run line's starter
   local v=" $cmd "
   case "$v" in *" --starter "*) v="${v#* --starter }"; v="${v%%[!a-z]*}" ;; *) v="" ;; esac
@@ -536,7 +535,7 @@ booked_starter() {  # -> the run line's starter
 }
 
 booked_run_line() {
-  local r sid="${CLAUDE_CODE_SESSION_ID:-}" plan sha n card=""
+  local r sid="${CLAUDE_CODE_SESSION_ID:-}" plan sha n card="" t=()
   case "$stamp_head" in ''|*[!0-9a-f]*) return 0 ;; esac
   [ "${#stamp_head}" -eq 40 ] || return 0
   case "$sid" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
@@ -548,8 +547,10 @@ booked_run_line() {
   sha="$(_detect_sha256 "$run_log")" || return 0
   for n in $(bionic_need plan-read.sh plan_before_card && plan_before_card "$plan" 2>/dev/null); do
     case "${run_log%.log}" in *-"$n"|*-"$n"-[0-9]*) card="card=$n"; break ;; esac; done
+  [ -z "${BIONIC_GATE_RUN:-}" ] || read -r -a t <<< "$(gate_run_times "$BIONIC_GATE_RUN") ended=$(_res_now)"
+  [ "${#t[@]}" -gt 1 ] || t=()
   line_run_event "$(line_log "$plan")" "log=${run_log#"$r"/}" "head=$stamp_head" "dirty=${stamp_dirty:-0}" "rc=$1" "sha256=$sha" \
-    "starter=$(booked_starter)" ${card:+"$card"} 2>/dev/null
+    "starter=$(booked_starter)" ${card:+"$card"} ${agent:+"agent=$BIONIC_GATE_AGENT"} ${t[@]+"${t[@]}"} 2>/dev/null
   return 0
 }
 
@@ -566,6 +567,22 @@ booked_run_close() {  # <rc> — the exit trap of the detached side
   printf '%s\n' "$1" > "$run_log.rc"
 }
 
+# booked_nudge -> the --allowed line, on stderr from the caller; each call waits its own turn at the gate.
+booked_nudge() {
+  local l s
+  [ "$runner" -eq 1 ] && [ -n "$stamp_file" ] && [ -f "$stamp_file" ] || return 0
+  case "$allowed" in *,*) : ;; *) return 0 ;; esac
+  case "$suites" in ''|*,*|*'?'*|run.sh) return 0 ;; esac
+  while IFS= read -r l; do
+    case "$l" in *'|suites='*) s="${l#*|suites=}"; s="${s%%|*}" ;; *) continue ;; esac
+    case "$s" in "$suites"|*,*) continue ;; esac
+    case ",$allowed," in
+      *",$s,"*) printf 'bionic: put several suites in one call: tests/run.sh --only %s\n' "${allowed//,/ }" >&2; return 0 ;;
+    esac
+  done < "$stamp_file"
+}
+[ -n "$run_log" ] || booked_nudge
+
 # The caller's note gets the not-admitted line; a detached side's caller tells it instead.
 BOOKED_OUTER_NOTE="${BIONIC_NOT_ADMITTED:-}"; [ -z "$run_log" ] || BOOKED_OUTER_NOTE=""
 [ "$detach" -eq 0 ] || [ -n "$run_log" ] || booked_detach
@@ -573,6 +590,30 @@ BOOKED_NOTE="$(mktemp "${TMPDIR:-/tmp}/booked-note.XXXXXX" 2>/dev/null)" || BOOK
 if [ -n "$BOOKED_NOTE" ]; then export BIONIC_NOT_ADMITTED="$BOOKED_NOTE"; else unset BIONIC_NOT_ADMITTED; fi
 BOOKED_NOT_RUN=0
 [ -z "$run_log" ] || booked_run_open
+BOOKED_PROG_TMP=""; BOOKED_PROG_AT=0
+if [ -n "$run_log" ]; then :
+elif [ -n "${BIONIC_TEST_PROGRESS:-}" ]; then
+  BOOKED_PROG_AT="$(wc -c < "$BIONIC_TEST_PROGRESS" 2>/dev/null | tr -d ' ')"
+  case "$BOOKED_PROG_AT" in ''|*[!0-9]*) BOOKED_PROG_AT=0 ;; esac
+elif BOOKED_PROG_TMP="$(mktemp "${TMPDIR:-/tmp}/booked-progress.XXXXXX" 2>/dev/null)"; then
+  export BIONIC_TEST_PROGRESS="$BOOKED_PROG_TMP"
+else
+  BOOKED_PROG_TMP=""
+fi
+BOOKED_PROG="${BIONIC_TEST_PROGRESS:-}"
+
+booked_suite_rc() {  # a 0 over a suite that exited otherwise: RUN_RC is its exit, bar one the note names
+  local rc
+  [ "$RUN_RC" -eq 0 ] && [ -n "$BOOKED_PROG" ] && [ -s "$BOOKED_PROG" ] || return 0
+  rc="$(tail -c +"$((BOOKED_PROG_AT + 1))" "$BOOKED_PROG" 2>/dev/null \
+    | awk -F'\t' -v note="$BOOKED_NOTE" '
+        BEGIN {
+          if (note != "") while ((getline l < note) > 0)
+            if (sub(/^tests\/run\.sh: not admitted: /, "", l)) { n = split(l, w, " "); for (i = 1; i <= n; i++) skip[w[i]] = 1 }
+        }
+        $3 ~ /^[0-9]+$/ && $3 + 0 != 0 && !($2 in skip) { print $3 + 0; exit }')"
+  [ -z "$rc" ] || RUN_RC="$rc"
+}
 BOOKED_T0=$SECONDS
 BOOKED_WITHIN="$kill_after"
 if [ -n "$max_wait" ] && { [ -z "$BOOKED_WITHIN" ] || [ "$max_wait" -lt "$BOOKED_WITHIN" ]; }; then
@@ -591,6 +632,7 @@ if [ "$suites" != run.sh ] && [ "$runner" -eq 0 ]; then
   booked_ask work
 fi
 booked_run
+booked_suite_rc
 if [ "$RUN_RC" -eq 0 ] && [ -n "$BOOKED_NOTE" ] && [ -s "$BOOKED_NOTE" ]; then RUN_RC=$BOOKED_WAITED_RC; BOOKED_NOT_RUN=1; fi
 booked_end
 

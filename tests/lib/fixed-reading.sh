@@ -1,0 +1,52 @@
+# tests/lib/fixed-reading.sh — fixture writers, no assertion; each prints to stdout. Source tests/lib/plan-fixture.sh first.
+#   fr_record <from> <to> <question> <result> <scope> [<n>]  a reading record; finding k an S2 on lib/f<k>.sh
+#   fr_row <row> <Files>                                     a Tasks row: a build at step 4 born of a review
+#   fr_top <base-sha>                                        a page's head at 15 on wave/01-fixture, to its Tasks head
+#   fr_page <base-sha> [<row> <Files>]...                    fr_top, T1, each fix row, R1 reading adversarial
+#   fr_proof <head> <evidence> <question> <result> <scope> <at>  a reading's proof event
+#   fr_born <row> <evidence>#<n> <at>                        a fix row's born event
+#   fr_landed <row> <commit> <minute>                        its dispatch, green verdict and published, in 2026-11-02T00:<minute>
+#   fr_diagnosis <id> <question> <recorded> <at>             a diagnosis of the question, its opinion passed
+
+fr_record() {
+  local k=0
+  printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: %s\nfindings: %s\n' "$1" "$2" "$3" "$4" "$5" "${6:-0}"
+  while [ "$k" -lt "${6:-0}" ]; do
+    k=$((k + 1)); printf 'finding: %s S2 on lib/f%s.sh:1 the f%s writer drops its error\nshown: %s bash tests/a.test.sh\n' "$k" "$k" "$k" "$k"
+  done
+  printf '\nwhat the reader found\n'
+}
+
+fr_row() {
+  printf '| %s | 4 | build | a fix · born: review | — | 30 | REQ-1 | %s | — |\n' "$1" "$2"
+}
+
+fr_top() {
+  printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\nbase-sha: %s\n---\n\n# fixture\n\n' "$1"
+  plan_fixture_head
+}
+
+fr_page() {
+  fr_top "$1"; shift
+  printf '| T1 | 4 | build | the x code | — | 30 | REQ-1 | lib/x.sh | — |\n'
+  while [ $# -ge 2 ]; do fr_row "$1" "$2"; shift 2; done
+  printf '| R1 | 6 | review | the critic reads it · questions: adversarial | — | 30 | REQ-1 | record/wave-01-fixture/critic-adversarial.md | — |\n\n'
+}
+
+fr_proof() {
+  printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s|question=%s|reader=w-crit|result=%s|scope=%s|at=%s\n' "$1" "$2" "$3" "$4" "$5" "$6"
+}
+
+fr_born() {
+  printf 'run/v1|ev=born|row=%s|reason=review S2 on|finding=%s|at=%s\n' "$1" "$2" "$3"
+}
+
+fr_landed() {
+  printf 'run/v1|ev=dispatch|row=%s|name=w-%s|at=2026-11-02T00:%s:00Z\n' "$1" "$1" "$3"
+  printf 'run/v1|ev=verdict|row=%s|commit=%s|suite=a.test.sh|result=green|log=/fixture/%s.log|at=2026-11-02T00:%s:10Z\n' "$1" "$2" "$1" "$3"
+  printf 'run/v1|ev=published|row=%s|commit=%s|kind=land|by=w-%s|why=landed|at=2026-11-02T00:%s:20Z\n' "$1" "$2" "$1" "$3"
+}
+
+fr_diagnosis() {
+  printf 'run/v1|ev=ruling|id=%s|row=|writer=-|question=%s|recorded=%s|cause=each writer drops its error|belongs=lib/f1.sh|missed=each fix read one writer|adds=20|answer=pass|by=diagnosis|text=one error path for the writers|at=%s\n' "$1" "$2" "$3" "$4"
+}

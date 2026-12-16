@@ -158,6 +158,8 @@ patrol_rows_out() {
   rows="$(units_rows "$plan" 2>/dev/null)" || return 2
   fill_held_ids "$plan" "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 }')"
 }
+# patrol_rows_out_stop <path> -> the stop clause; builtins only
+patrol_rows_out_stop() { printf 'to stop one: bash %s order <name>, then %s stopped <name> once it is gone' "$1" "$1"; }
 
 patrol_rows_orphan() {
   local rows held rc
@@ -713,7 +715,7 @@ EOF
 watch_phone() {  # <root> <sid> <title> <body> -> one ask, sent
   local OWED_ROOT="$1" OWED_SID="$2"
   bionic_need owed.sh owed_open && notify_declared || return 0
-  owed_open "watch:$2" "$3" "$4" || return 0
+  owed_open --answers - "watch:$2" "$3" "$4" || return 0
   owed_send watch:
   owed_close "watch:$2" witness
 }

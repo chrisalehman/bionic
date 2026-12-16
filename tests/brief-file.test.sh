@@ -25,6 +25,12 @@
 #   §KEPT-SECTION a row's section renders only as approved or as task-add recorded it; one edited after either, a
 #            bare row's included, is refused, naming rule; amend, hold and task-add leave the plan's bytes as they were;
 #            a born row's section edited, then shown by plan-amend and approved on the person's words, renders.
+#   §USERS   a row's brief lists each use of the functions its `changes:` line names, by file and line, at the
+#            working head; a row saying none lists none.
+#   §FIXES-READ a review whose question is unconfirmed is briefed to read the fixes alone: from the failed reading's
+#            head to the working head, its findings and each fix task with its landing.
+#   §DIAGNOSIS-READ a review after a failed confirming read and its diagnosis holds the diagnosis and asks whether
+#            its cause is gone.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -32,6 +38,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"
@@ -43,8 +50,7 @@ cm() { git -C "$BR" commit -q --allow-empty -m "$1" && git -C "$BR" rev-parse HE
 O="$(cm old)"; A="$(cm a)"; B="$(cm b)"; C="$(cm c)"; HD="$(cm head)"
 REC="$BR/.bionic/docs/record/wave-01-fixture"; BD="$REC/briefs"; mkdir -p "$BD"
 BP="$BR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${BP%/*}"
-{ printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\nbase-sha: %s\n---\n\n# fixture\n\n' "${O:0:9}"
-  plan_fixture_head
+{ fr_top "${O:0:9}"
   printf '| T1 | 4 | build | the build with a section | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n'
   printf '| T2 | 4 | build | the build with none | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n'
   printf '| T3 | 4 | build | a section naming no verb | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n'
@@ -504,15 +510,128 @@ poke "$KS" brief T7 ks-T7
 expect_eq "KS-7b a section written after a bare birth is refused (exit 1), as differing from that birth" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | grep -c "T7's section differs from the one born at task-add")"
 
-# A row registered after approval, its section edited, then shown by plan-amend and approved on the person's words
+# A row registered after approval, its section edited, then shown by plan-amend and approved on the person's answer
 # typed after that ask: the born sum is read only while the approved text lacks the row, so the amended section renders.
 sed -i.bak 's/^Rulings: the words at birth\.$/Rulings: the words amended after birth./' "$KSP" && rm -f "$KSP.bak"
 poke "$KS" brief T5 ks-T5; KS_V="$RC"
 BIONIC_NOW_EPOCH=1767261600 poke "$KS" plan-amend; KS_V="$KS_V|$RC"
-said_as typed "$KS" 'adopt the amended T5'
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$KS" approve plan 'adopt the amended T5'; KS_V="$KS_V|$RC"
+said_as typed "$KS" approved
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$KS" approve plan; KS_V="$KS_V|$RC"
 poke "$KS" brief T5 ks-T5
 expect_eq "KS-8 a born row edited is refused (exit 1); shown (exit 0) and approved (exit 0) it renders (exit 0), with its amended words" \
   "1|0|0|0|1" "$KS_V|$RC|$(grep -c '^Rulings: the words amended after birth\.$' "$KSBD/ks-T5.md")"
+
+section "§USERS: a row's brief lists each use of the shared functions its changes line names, by file and line, beside the range"
+# FIXTURE FIDELITY: a committed working branch where lib/shared.sh:1 defines shared_fn and lib/a.sh:3 and lib/b.sh:7 call
+# it, and a later commit adds the call at lib/b.sh:7; the real verb.
+# fails-when: the brief prints file names without lines, drops a use, reads a tree other than the working head, lists
+# a name no file holds as if found, or lists uses for a row whose line says none.
+US="$(make_repo brief-users)"
+( cd "$US" && git checkout -q -b wave/01-fixture && mkdir -p lib && printf 'shared_fn() { :; }\n' > lib/shared.sh \
+  && printf '#!/bin/bash\n# the first caller\nshared_fn a\n' > lib/a.sh && git add lib && git commit -q -m tree \
+  && printf '#!/bin/bash\n\n\n\n\n# the second caller\nshared_fn b\n' > lib/b.sh && git add lib && git commit -q -m caller )
+USBD="$US/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$USBD"
+USP="$US/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${USP%/*}"
+{ bf_top
+  printf '| T1 | 4 | build | a fix naming what it changes | — | 30 | REQ-1 | lib/shared.sh, lib/a.sh, lib/b.sh | — |\n'
+  printf '| T2 | 4 | build | a fix changing none | — | 30 | REQ-1 | lib/c.sh | — |\n\n'
+  printf '## T1 — a fix naming what it changes\n\nRulings: none.\n\ncause: the defect · belongs: lib/shared.sh\nchanges: shared_fn, gone_fn\n\n'
+  printf '## T2 — a fix changing none\n\nRulings: none.\n\nchanges: none\n'
+} > "$USP"
+bind_marker "$US" "$USP"
+printf 'run/v1|ev=step|n=4|at=2026-11-01T00:04:00Z\n' > "$(run_log "$USP")"
+( cd "$US" && git checkout -q --detach HEAD~1 )
+poke "$US" brief T1 us-T1
+us_uses() { /usr/bin/grep '^use ' "$USBD/$1.md" || :; }
+expect_eq "US-1 AC-1.3 the brief of a row naming shared_fn is written (exit 0), listing each use at the working head by file and line" \
+  "0|$(printf '%s\n' 'use shared_fn: lib/a.sh:3' 'use shared_fn: lib/b.sh:7' 'use shared_fn: lib/shared.sh:1' 'use gone_fn: no tracked file outside the docs root holds it')" \
+  "$RC|$(us_uses us-T1)"
+expect_eq "US-1b …beside the range: after the working head, before the plan's line" "Working head|use|Plan" \
+  "$(awk '/^Working head: / { print "Working head" } /^use / && !u++ { print "use" } /^Plan: / { print "Plan" }' "$USBD/us-T1.md" | paste -sd'|' -)"
+poke "$US" brief T2 us-T2
+expect_eq "US-2 a row whose line says none is briefed (exit 0) with no use listed (US-1's lines read from the same render)" "0|" "$RC|$(us_uses us-T2)"
+
+section "§FIXES-READ: the brief of a review whose question is unconfirmed draws the read of the fixes alone"
+# FIXTURE FIDELITY: a working branch from the base through the code to the first fix and the second, a failed adversarial
+# reading at the code with two findings, a fix row born of each and landed with a green verdict, then a reviewer's pass
+# at the first fix that the second fix's landing left unconfirmed; the real verb.
+# fails-when: the range starts at the plan's base or at the last proof's head, or a finding of the failed reading or a
+# fix task with its landing is missing from the brief.
+FX="$(make_repo brief-fixes)"; ( cd "$FX" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+FX_B="$(git -C "$FX" rev-parse HEAD)"
+FX_C="$(s57_commit "$FX" lib/x.sh 'T1: the code')"; FX_F1="$(s57_commit "$FX" lib/f1.sh F1)"; FX_F2="$(s57_commit "$FX" lib/f2.sh F2)"
+FXBD="$FX/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$FXBD"; FX_EV=record/wave-01-fixture/critic-adversarial.md
+FXP="$FX/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${FXP%/*}"
+fr_page "$FX_B" F1 lib/f1.sh F2 lib/f2.sh | awk '{ print } /^\| R1 \|/ { print "| R2 | 6 | review | the auditor reads it · questions: evidence | — | 30 | REQ-1 | record/wave-01-fixture/auditor-evidence.md | — |" }' > "$FXP"
+bind_marker "$FX" "$FXP"
+fr_record "${FX_B:0:10}" "${FX_C:0:10}" adversarial fail piece 2 > "$FX/.bionic/docs/$FX_EV"
+{ printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
+  fr_proof "$FX_C" "$FX_EV" adversarial fail piece 2026-11-02T00:02:00Z
+  fr_born F1 "$FX_EV#1" 2026-11-02T00:03:01Z; fr_born F2 "$FX_EV#2" 2026-11-02T00:03:02Z
+  fr_landed F1 "$FX_F1" 04; fr_landed F2 "$FX_F2" 05
+  fr_proof "$FX_F1" record/wave-01-fixture/critic-adversarial-2.md adversarial pass piece 2026-11-02T00:06:00Z
+  fr_proof "$FX_C" record/wave-01-fixture/auditor-evidence.md evidence fail piece 2026-11-02T00:07:00Z; } > "$(run_log "$FXP")"
+poke "$FX" brief R1 fx-R1
+fx_lines() { /usr/bin/grep -E '^(Reviewed range:|Failed reading|finding|fix) ' "$FXBD/fx-R1.md" || :; }
+expect_eq "FX-1 AC-3.4 the brief renders (exit 0): the range runs from the failed reading's head to the working head, scope piece; then that reading, each finding and the fix that landed for it" \
+  "0|$(printf '%s\n' "Reviewed range: $FX_C..$FX_F2 (scope: piece)" "Failed reading (adversarial): $FX_EV at $FX_C" \
+    "finding $FX_EV#1: S2 on lib/f1.sh:1 the f1 writer drops its error" "fix F1: $FX_EV#1, landed at $FX_F1" \
+    "finding $FX_EV#2: S2 on lib/f2.sh:1 the f2 writer drops its error" "fix F2: $FX_EV#2, landed at $FX_F2")" "$RC|$(fx_lines)"
+expect_absent "FX-1b …and names no range from the plan's base (FX-1 read the range line)" "Reviewed range: ${FX_B:0:7}" "$(fx_lines)"
+# A confirming read is the same row dispatched again, whose Files still name the first reading's record.
+fx_rec() { /usr/bin/grep -E '^(Expected artifact|Files): ' "$FXBD/$1.md" || :; }
+FX_REC=record/wave-01-fixture
+expect_eq "FX-2 AC-7.1 the brief of a row whose question has two registered readings names the third reading's record as its artifact and in its Files, not the first's" \
+  "0|$(printf '%s\n' "Expected artifact: $FX_REC/critic-adversarial-3.md" "Files: $FX_REC/critic-adversarial-3.md")" "$RC|$(fx_rec fx-R1)"
+poke "$FX" brief R2 fx-R2
+expect_eq "FX-2b …a record of another stem is numbered by the same rule: auditor-evidence.md, read once, is followed by auditor-evidence-2.md" \
+  "0|$(printf '%s\n' "Expected artifact: $FX_REC/auditor-evidence-2.md" "Files: $FX_REC/auditor-evidence-2.md")" "$RC|$(fx_rec fx-R2)"
+poke "$FX" brief T1 fx-T1
+expect_eq "FX-2c …and a row that is no review's keeps its Files as its cell has them" "0|Files: lib/x.sh" "$RC|$(/usr/bin/grep '^Files: ' "$FXBD/fx-T1.md")"
+
+section "§DIAGNOSIS-READ: the brief of the review after a failed confirming read holds its diagnosis and asks whether the cause is gone"
+# FIXTURE FIDELITY: §FIXES-READ's world, a second failed adversarial reading at the first fix's head, a diagnosis of the
+# question recorded after it and one before, and a fix of the second reading landed; the real verb.
+# fails-when: the brief reads only the plan's section, so the diagnosis is missing; it prints the older diagnosis; it
+# does not ask whether the cause is gone; or a brief whose failed reading is the question's first prints one.
+DR="$(make_repo brief-diagnosis)"; ( cd "$DR" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+DR_B="$(git -C "$DR" rev-parse HEAD)"
+DR_C="$(s57_commit "$DR" lib/x.sh 'T1: the code')"; DR_F1="$(s57_commit "$DR" lib/f1.sh T31)"; DR_F2="$(s57_commit "$DR" lib/f1.sh T32)"
+DRBD="$DR/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$DRBD"
+DR_R1=record/wave-01-fixture/critic-adversarial.md; DR_R2=record/wave-01-fixture/critic-adversarial-2.md
+DRP="$DR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${DRP%/*}"
+fr_page "$DR_B" T31 lib/f1.sh T32 lib/f1.sh > "$DRP"
+bind_marker "$DR" "$DRP"
+fr_record "${DR_B:0:10}" "${DR_C:0:10}" adversarial fail piece 1 > "$DR/.bionic/docs/$DR_R1"
+fr_record "${DR_C:0:10}" "${DR_F1:0:10}" adversarial fail piece 1 > "$DR/.bionic/docs/$DR_R2"
+dr_at() { bash -c '. "$1/time.sh" && iso_epoch "$2"' _ "${S46_LIB%/*}" "$1"; }
+dr_diag() {  # <id> <at> <cause>
+  printf 'run/v1|ev=ruling|id=%s|row=|writer=-|question=adversarial|recorded=%s|cause=%s|belongs=lib/f1.sh|missed=each fix read one writer|adds=20|opinion=o1|answer=pass|by=diagnosis|text=one error path for the writers|at=%s\n' \
+    "$1" "$(dr_at "$2")" "$3" "$2"
+}
+dr_log() {  # <with the second reading: yes|no>
+  printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
+  fr_proof "$DR_C" "$DR_R1" adversarial fail piece 2026-11-02T00:02:00Z
+  fr_born T31 "$DR_R1#1" 2026-11-02T00:03:00Z; fr_landed T31 "$DR_F1" 04
+  dr_diag rdg-old 2026-11-02T00:04:30Z 'an older cause'
+  [ "$1" = yes ] || return 0
+  fr_proof "$DR_F1" "$DR_R2" adversarial fail piece 2026-11-02T00:05:00Z
+  dr_diag rdg-new 2026-11-02T00:06:00Z 'each writer drops its own error'
+  fr_born T32 "$DR_R2#1" 2026-11-02T00:06:30Z; fr_landed T32 "$DR_F2" 07
+}
+dr_lines() { /usr/bin/grep -E '^(Failed reading|Diagnosis|Is the cause gone)' "$DRBD/$1.md" || :; }
+dr_log yes > "$(run_log "$DRP")"; seal_fixture "$DRP"
+poke "$DR" brief R1 dr-R1
+expect_eq "DR-1 AC-5.4 the brief renders (exit 0): the failed confirming read, then the diagnosis recorded since it, then the question whether its cause is gone" \
+  "0|$(printf '%s\n' "Failed reading (adversarial): $DR_R2 at $DR_F1" \
+    "Diagnosis rdg-new (adversarial): the cause, each writer drops its own error · where it belongs, lib/f1.sh · why the last attempt missed it, each fix read one writer · what the fixes change, one error path for the writers" \
+    "Is the cause gone? Say in your record whether the working head still holds this cause, beside each finding above.")" \
+  "$RC|$(dr_lines dr-R1)"
+expect_absent "DR-1b …and not the diagnosis recorded before that read (DR-1 read the lines)" "an older cause" "$(dr_lines dr-R1)"
+dr_log no > "$(run_log "$DRP")"; seal_fixture "$DRP"
+poke "$DR" brief R1 drfirst-R1
+expect_eq "DR-2 a brief whose failed reading is the question's first names its reading and no diagnosis (exit 0)" \
+  "0|Failed reading (adversarial): $DR_R1 at $DR_C" "$RC|$(dr_lines drfirst-R1)"
+[ "$RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /'
 
 finish

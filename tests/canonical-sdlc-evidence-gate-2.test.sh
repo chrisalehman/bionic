@@ -555,11 +555,11 @@ od_git commit -q --allow-empty -m 'a second head'
 od_poke regression-run --unplanned 'a second look'
 expect_eq "UN-3 AC-3.2 a second unplanned run, budget 1, no rule: refused (exit 1), no run, one ask budget:runs, both naming budget, number and rule" "1||1|1" \
   "$OD_RC|$(od_run)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'budget runs: 1 of 1 ran.*rule of 0' || :)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 1 of 1 ran.*rule of 0' || :)"
-od_poke regression-run --starter person --reason 'run the whole suite once more'
-expect_eq "UN-4 AC-3.2 the person's start on words the session never typed is refused (exit 1), no run" "1|" "$OD_RC|$(od_run)"
-od_said 'run the whole suite once more'; od_poke regression-run --starter person --reason 'run the whole suite once more'
-expect_eq "UN-4b …and on the words typed it starts past the budget (exit 0), the person its starter" "0|yes" \
-  "$OD_RC|$(od_run | /usr/bin/grep -qF '|starter=person|reason=run the whole suite once more|' && echo yes)"
+od_poke regression-run --starter person
+expect_eq "UN-4 AC-3.2 the person's start with no message of theirs to read is refused (exit 1), no run" "1|" "$OD_RC|$(od_run)"
+od_said 'run the whole suite once more'; od_poke regression-run --starter person
+expect_eq "UN-4b …and on their latest message it starts past the budget (exit 0), the person its starter, the message's id and session beside it" "0|yes" \
+  "$OD_RC|$(od_run | /usr/bin/grep -qE "\|starter=person\|reason=run the whole suite once more\|message=[0-9a-f-]{36}\|session=$OD_SID\|" && echo yes)"
 od_git commit -q --allow-empty -m 'a head inside the rule'
 awk '{ print } /^base-sha: / { print "overrun-runs: 1" }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN" && seal_fixture "$OD_PLAN"
 od_poke regression-run --unplanned 'inside the rule'
@@ -648,7 +648,7 @@ expect_eq "wn3b …in at most six runs of b, one at the run, four halvings and o
 section "§REPEAT — one more full run once code has landed past the last one, its reason recorded; a further one is the person's"
 # A green whole run at B; a docs commit, then T6's code landing proved by its own suites; the repeat at C; T7 past it.
 # fails-when: the repeat is refused at a proved head code moved, or runs with no repeat event; a second repeat starts on
-# the orchestrator's call; the person's typed words do not start one; a repeat starts past prose alone.
+# the orchestrator's call; the person's typed words do not start one; a repeat starts past prose alone, or with no minutes.
 od_home rp
 rp_land() {  # <row> <text> -> a commit of <row> writing lib/b.sh, published, green on both suites at it: RP_X
   printf '%s\n' "$2" > "$OD/lib/b.sh"; od_git commit -qam "$1: a landing"; RP_X="$(od_git rev-parse HEAD)"
@@ -677,22 +677,33 @@ expect_eq "RP-3 a repeat with no reason is refused (exit 1), naming --why, and n
 expect_contains "RP-3b …naming the reason it lacks" "--repeat needs --why '<reason>'" "$OD_OUT"
 od_poke regression-run --repeat --for T2 --why 'both'
 expect_eq "RP-3c a repeat that also names a planned run is refused (exit 1): name one act" "1|1" "$OD_RC|$(od_logs)"
+rp_size() {  # <from> <to> -> the regression row T2's size cell set from <from> to <to>, resealed
+  awk -v f="| $1 | REQ-1 |" -v t="| $2 | REQ-1 |" 'index($0, "| T2 | ") == 1 && (i = index($0, f)) { $0 = substr($0, 1, i - 1) t substr($0, i + length(f)) } { print }' \
+    "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN"; seal_fixture "$OD_PLAN" "$(od_lrec)"
+}
+rp_size 30 —
+expect_eq "RP-3d precondition: the regression row's size cell now states no minutes" "1" "$(/usr/bin/grep -c '^| T2 | .* | — | REQ-1 |' "$OD_PLAN" || :)"
+od_poke regression-run --repeat --why 'T6 changed lib/b.sh'
+expect_eq "RP-3e a repeat whose regression row states no minutes, given no --adds, is refused (exit 1) and nothing ran" "1|1|0" "$OD_RC|$(od_logs)|$(rp_n)"
+expect_contains "RP-3f …naming the size cell and the run again with its minutes stated" \
+  "the size cell of T2 gives none; run again with them stated: regression-run --repeat --why T6\\ changed\\ lib/b.sh --adds <minutes>" "$OD_OUT"
+rp_size — 30
 od_poke regression-run --repeat --why 'T6 changed lib/b.sh'
 expect_eq "RP-4 AC-17.1 code past the last full run: the repeat runs at C (exit 0, a second log)" "0|2|yes" \
   "$OD_RC|$(od_logs)|$([ -f "$OD_REC/regression-run-$RP_C.log" ] && echo yes)"
 expect_eq "RP-4b AC-17.1 …recorded by one repeat event naming the head, the full run it repeats, its starter and its reason" \
-  "run/v1|ev=repeat|head=$RP_C|from=$OD_B|by=orchestrator|why=T6 changed lib/b.sh|" "$(rp_repeats | sed 's/at=.*$//')"
+  "run/v1|ev=repeat|head=$RP_C|from=$OD_B|by=orchestrator|why=T6 changed lib/b.sh|adds=30|" "$(rp_repeats | sed 's/at=.*$//')"
 expect_eq "RP-4c …written before the run line, which carries the same reason" "yes" \
   "$(od_lall | awk -v c="$RP_C" 'index($0, "run/v1|ev=repeat|head=" c "|") == 1 { r = NR } index($0, "run/v1|ev=run|") == 1 && index($0, "|head=" c "|") && index($0, "|why=T6 changed lib/b.sh|") { l = NR } END { if (r && l > r) print "yes" }')"
 od_poke proof-add regression "$OD_RL/regression-run-$RP_C.log"; rp_land T7 three; RP_E="$RP_X"
 od_poke regression-run --repeat --why 'T7 landed too'
 expect_eq "RP-5 AC-17.2 a second repeat on the orchestrator's call is refused (exit 1): no third log, still one repeat" "1|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
 expect_contains "RP-5b …naming the repeat it already had" "the full run was repeated once already, at ${RP_C:0:12}" "$OD_OUT"
-expect_contains "RP-5c …and the person's word as the way past" "regression-run --repeat --starter person --reason '<their words>'" "$OD_OUT"
+expect_contains "RP-5c …and the person's word as the way past" "run regression-run --repeat --starter person. Nothing" "$OD_OUT"
 od_poke regression-run --repeat --starter person --reason 'one more on my word'
-expect_eq "RP-6 AC-17.2 a person's repeat on words the session never typed is refused (exit 1), nothing ran" "1|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
-od_said 'one more on my word'; od_poke regression-run --repeat --starter person --reason 'one more on my word'
-expect_eq "RP-7 AC-17.2 …and on the words typed it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=one more on my word|" \
+expect_eq "RP-6 AC-17.2 a person's repeat passed words is the usage error (exit 2), nothing ran" "2|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
+od_said 'one more on my word'; od_poke regression-run --repeat --starter person
+expect_eq "RP-7 AC-17.2 …and on their latest message it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=one more on my word|adds=30|" \
   "$OD_RC|$(od_logs)|$(rp_n)|$(rp_repeats | tail -n 1 | sed 's/at=.*$//')"
 # A repeat whose run ended before its log was written is the same repeat when run again at its head.
 od_home rq; od_plan 5 '' "$(od_rows landed pending pending)"
@@ -702,5 +713,48 @@ printf 'run/v1|ev=repeat|head=%s|from=%s|by=orchestrator|why=cut short|at=2026-1
 expect_eq "RQ-0 precondition: the cut-short repeat at C is on record, read through the extractor RP-4b reads" "1" "$(rp_n)"
 od_poke regression-run --repeat --why 'cut short'
 expect_eq "RQ-1 its repeat at C runs again (exit 0, its log beside B's), and writes no second event" "0|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
+
+section "§CORRECTION-ROW — after the merge, a correction row's tree is made off the merged integration branch, and the commit check lets it stand"
+# fails-when: the validator refuses the kind correction; start makes the tree at the working head, or makes one before the
+# merge; the commit in the tree is refused; or Step 8's trees ask names the correction's tree as standing.
+# FIXTURE FIDELITY: the release W merged into main by a merge commit M, every fact Step 8 reads at W planted; the dispatch
+# event is the one the dispatch wall writes at the Agent call.
+od_home corr; od_git commit -q --allow-empty -m 'the release'; CR_W="$(od_git rev-parse HEAD)"; od_git branch main "$OD_B"
+CR_F="run/v1|ev=published|row=T5|commit=$CR_W|at=2026-10-04T02:00:00Z"
+for cr_q in evidence adversarial structure; do
+  CR_F="$CR_F"$'\n'"run/v1|ev=proof|evidence=$OD_RL/generic-evidence.md|head=$CR_W|kind=review|question=$cr_q|reader=r|result=pass|scope=piece|at=2026-10-04T02:01:00Z"
+done
+CR_F="$CR_F"$'\n'"run/v1|ev=proof|kind=regression|head=$CR_W|evidence=$OD_RL/generic-evidence.md|at=2026-10-04T02:02:00Z"
+CR_F="$CR_F"$'\n'"run/v1|ev=proof|kind=walk|head=$CR_W|evidence=$OD_RL/generic-evidence.md|at=2026-10-04T02:02:00Z"
+CR_F="$CR_F"$'\n'"run/v1|ev=approval|key=release|by=f|head=$CR_W|said=approved|at=2026-10-04T02:03:00Z"
+od_plan 8 "$CR_F" "$(od_rows landed landed landed; od_row T6 8 correction 'a correction. One line. · complexity: standard' implementor lib/b.sh pending T5)"
+printf '\n## T6 — a correction\n\ncause: the person asked for one line more after the merge · belongs: lib/b.sh · removed by: the row\n' >> "$OD_PLAN"
+seal_fixture "$OD_PLAN" "$OD_LOG"
+cr_wall() {  # <dir> -> CR_RC and CR_SAID: the commit wall's answer on `git commit` run from <dir>
+  local in; in="$(jq -n --arg c "git commit -m fix" --arg cwd "$1" --arg s "$OD_SID" '{session_id: $s, tool_input: {command: $c}, cwd: $cwd}')"
+  CR_RC=0; CR_SAID="$(cd "$1" && HOME="$OD_ROOT/home" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$OD_SID" BIONIC_WALL_VERBOSE=1 bash "$HOOK" <<< "$in" 2>&1 >/dev/null)" || CR_RC=$?
+}
+cr_trees() { git -C "$OD" worktree list --porcelain | /usr/bin/grep -c '^worktree ' | tr -d ' '; }
+od_poke start T6
+expect_eq "CR-1 AC-16.1 before the merge, start of a correction row is refused (exit 1) and makes no tree" "1|1" "$OD_RC|$(cr_trees)"
+expect_contains "CR-1b …naming the correction verb, the way before the merge" "session-poker.sh correction" "$OD_OUT"
+od_git checkout -q main; od_git merge -q --no-ff -m 'merge the release' wave/01-fixture; CR_M="$(od_git rev-parse HEAD)"; od_git checkout -q wave/01-fixture
+od_poke start T6
+CR_T="$OD/.worktrees/01-T6"
+expect_eq "CR-2 AC-16.1 once merged, start exits 0 and the row's tree stands at the merge commit M, not the working head W" \
+  "0|$CR_M|yes" "$OD_RC|$(git -C "$CR_T" rev-parse HEAD 2>/dev/null)|$([ "$CR_M" != "$CR_W" ] && echo yes)"
+printf 'run/v1|ev=dispatch|row=T6|name=T6|at=2026-10-04T03:00:00Z\n' >> "$OD_LOG"; seal_fixture "$OD_PLAN" "$OD_LOG"
+printf 'fix\n' >> "$CR_T/lib/b.sh"; git -C "$CR_T" add lib/b.sh
+cr_wall "$CR_T"
+expect_eq "CR-3 AC-16.1 at Step 8, the merge seen, the commit in the correction's tree is admitted (exit 0)" "0" "$CR_RC"
+[ "$CR_RC" = 0 ] || printf '%s\n' "$CR_SAID" | tail -6 | sed 's/^/    | /'
+cr_wall "$OD"
+expect_eq "CR-4 a commit in the main checkout is still asked Step 8's cleanup (exit 2)" "2|1" \
+  "$CR_RC|$(printf '%s\n' "$CR_SAID" | /usr/bin/grep -c "owed at 15: Step 8's cleanup")"
+expect_absent "CR-4b …and Step 8's trees does not name the correction's tree" "Step 8's trees" "$CR_SAID"
+sed -i.k 's/^| T6 | 8 | correction |/| T6 | 8 | build |/' "$OD_PLAN"; rm -f "$OD_PLAN.k"; seal_fixture "$OD_PLAN" "$OD_LOG"
+cr_wall "$OD"
+expect_contains "CR-4c …while the same tree of a build row is named as standing (the extractor CR-4b reads)" \
+  "owed at 15: Step 8's trees: .worktrees/01-T6 still stands" "$CR_SAID"
 
 finish

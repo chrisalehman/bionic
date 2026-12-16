@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 
 # The seam, as tests/session-poker.test.sh offers it, for red evidence against a mutated copy: W2_POKER_UNDER_TEST=/tmp/mutant.sh bash tests/session-poker-3.test.sh
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
@@ -453,12 +454,25 @@ expect_eq "57w8 a planted scope=whole line, whatever range its record read, is t
 expect_eq "57w7 a task-scale dealing owes no whole read" "" \
   "$(bash -c '. "$1" && facts_owed double task' _ "$S57_LIB" | /usr/bin/grep -F whole)"
 
-s57_reset; s42_snap "$R57" "$P57"; said_as typed "$R57" 'Ship it, the fix is one line.' 'keep C:\new\t as written' 'keep a | out' 'Ship it.' $'two\nlines'
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial 'Ship it, the fix is one line.'
-expect_eq "57v §WAIVE waive writes the waiver (exit 0)" "0" "$RC"
-expect_eq "57v2 …as one waiver event in the run's log, the plan unchanged" \
-  "run/v1|ev=waiver|question=adversarial|head=${S57_C4}|by=$GIT_AUTHOR_NAME|said=Ship it, the fix is one line.|same" \
+# A waiver is the person's answer to the ask waive:<q>: with none open the verb asks it and records nothing; the answer
+# its ask states, typed after it, is the waiver; a message typed after it that is no answer waives nothing.
+# fails-when: waive records a message no ask states, or the latest message whatever it says, or prints the words.
+s57_ans() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of "$4"' _ "${S57_LIB%/*}" "$R57" "$P57" "$1" | head -1; }
+s57_reset; s42_snap "$R57" "$P57"; said_as typed "$R57" 'Ship it, the fix is one line.'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial
+expect_eq "57v0 with no ask open, waive asks it (exit 0) and writes no waiver, the message typed before it none" "0|1|0|waive" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'asked: nothing is recorded, and the ask waive:adversarial is open')|$(/usr/bin/grep -c '|ev=waiver|' "$L57")|$(s57_ans waive:adversarial)"
+SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$R57" 'Ship it, the fix is one line.'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial
+expect_eq "57v0b a message typed after the ask that is not its answer waives nothing (exit 1), and the refusal prints none of it" "1|0|0" \
+  "$RC|$(/usr/bin/grep -c '|ev=waiver|' "$L57")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ship it')"
+SAID_AT=2099-01-01T00:00:01.000Z said_as typed "$R57" waive; S57_MSG="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial
+expect_eq "57v §WAIVE waive writes the waiver on the person's answer (exit 0)" "0" "$RC"
+expect_eq "57v2 …as one waiver event in the run's log naming the message, the plan unchanged" \
+  "run/v1|ev=waiver|question=adversarial|head=${S57_C4}|by=$GIT_AUTHOR_NAME|said=waive|message=$S57_MSG|same" \
   "$(/usr/bin/grep -F '|ev=waiver|' "$L57" 2>/dev/null | log_untag | sed 's/|at=.*//')|$(cmp -s "$TMPROOT/s42-before" "$P57" && echo same)"
+expect_eq "57v3 …and its ask's close names the same message" "1" "$(/usr/bin/grep -c "|ev=ask|key=waive:adversarial|.*|message=$S57_MSG|" "$L57")"
 expect_contains "57v4 …and the success line names it" "question=adversarial head=${S57_C4}" "$OUT"
 s57_state "$P57" "$S57_C4"
 expect_eq "57v5 …which the judge reads: adversarial covered at the working head" "covered" "$(s57_of "$S57_AD")"
@@ -466,24 +480,18 @@ s57_add "$P57" "$(bash -c '. "$1" && proof_line review "$2" "$(date -u -v+1M +%Y
   _ "$S57_LIB" "$S57_C4" record/wave-01-fixture/adversarial-fail-piece.md)"
 s57_state "$P57" "$S57_C4"
 expect_eq "57v7 …so a failing fact registered after it is newer than the waiver" "failing	record/wave-01-fixture/adversarial-fail-piece.md" "$(s57_of "$S57_AD")"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive structure 'keep C:\new\t as written'
-expect_eq "57v7b a reply with backslashes is written (exit 0)" "0" "$RC"
-expect_contains "57v7c …byte for byte" '|said=keep C:\new\t as written|' "$(/usr/bin/grep -F '|question=structure|' "$L57")"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive structure 'keep a | out'
-expect_eq "57v7d a reply holding a bar is written (exit 0), its bar as ¦" "0|1" \
-  "$RC|$(/usr/bin/grep -c '|said=keep a ¦ out|' "$L57")"
-s42_snap "$R57" "$P57"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive verdict 'Ship it.'
-s42_unchanged "57v8 a question outside the set" 1 "$P57"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive regression 'Ship it.'
-s42_unchanged "57v9 the regression is no question to waive: its whole run runs once" 1 "$P57"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial $'two\nlines'
-expect_eq "57v10 a reply quoted with its line break is folded and written on one line (exit 0), the plan unwritten" "0|1|yes" \
-  "$RC|$(/usr/bin/grep -c '|question=adversarial|.*|said=two lines|' "$L57")|$(cmp -s "$TMPROOT/s42-before" "$P57" && echo yes)"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial
-s42_unchanged "57v11 no reply (the usage error)" 2 "$P57"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial '   '
-s42_unchanged "57v12 a blank reply (the usage error)" 2 "$P57"
+expect_eq "57v7b the message one waiver used waives nothing again: its ask is closed, so waive asks it anew (exit 0)" "0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=waiver|' "$L57")"
+s42_snap "$R57" "$P57"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive verdict
+s42_unchanged "57v8 a question outside the set" 1 "$P57"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive regression
+s42_unchanged "57v9 the regression is no question to waive: its whole run runs once" 1 "$P57"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial 'Ship it.'
+s42_unchanged "57v11 words passed to waive (the usage error)" 2 "$P57"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive
+s42_unchanged "57v12 no question (the usage error)" 2 "$P57"
 expect_eq "57v13 no projection copy is left beside the plan" "" \
   "$(find "$R57/.bionic/docs/plans" -name '*.plan.md.*' 2>/dev/null)"
 
@@ -884,63 +892,74 @@ expect_contains "LR-3 finding-move takes the record as registered, and refuses o
 lr_reg owed_open finding:record:wave-01-fixture:adv-log.md:1 'fixture: the finding' 'poker: fixture item' >/dev/null 2>&1
 expect_contains "LR-4a precondition: the finding's item is open before the waiver" \
   "finding:record:wave-01-fixture:adv-log.md:1" "$(lr_owed)"
-said_as typed "$RLR" 'Ship it, the fix waits on the next release.'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RLR" waive adversarial 'Ship it, the fix waits on the next release.'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RLR" waive adversarial; SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RLR" waive
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RLR" waive adversarial
 expect_eq "LR-4 waive writes the waiver (exit 0)" "0" "$RC"
 expect_absent "LR-4b …and closes the finding's item of the review the log alone holds (LR-4a read the same register)" \
   "finding:record:wave-01-fixture:adv-log.md:1" "$(lr_owed)"
 POKE_BOUND="$LR_BOUND_WAS"
 
-section "§WHO: a short reply is the person's when they typed it after the decision was put, however the put was spelled; one found nowhere is refused, and the orchestrator's own ruling has its own form"
-# fails-when: a reply typed after puts made in a loop is refused, or one typed just before a put nothing else stood open at; or one typed while another decision stood open is recorded under anyone's name; or `--own` writes no ruling by the orchestrator. Each act is the real verb at a fixed log instant.
+section "§WHO: a decision is ruled by the person's own answer to its ask, typed after its put, one decision a message; an answer found nowhere is refused, and the orchestrator's own ruling has its own form"
+# fails-when: a decision's own typed answer is refused, or one message holding several answers rules any; an answer typed before its put rules, whether or not another decision stood open; or `--own` writes no ruling by the orchestrator. Each act is the real verb at a fixed log instant.
 RWHO="$(make_repo who)"; PWHO="$(s34_plan "$RWHO" 4)"; said_as typed "$RWHO"
 WHO_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWHO")/$SID.jsonl"
-who_tx() {
-  jq -c --arg t "$3" --arg at "2026-11-20T10:$2:00.000Z" '.timestamp = $at | if .type == "user" then .message.content = $t
+WHO_N=0
+who_tx() { WHO_N=$((WHO_N + 1))
+  jq -c --arg t "$3" --arg at "2026-11-20T10:$2:00.000Z" --arg u "$(printf '40000000-0000-4000-8000-%012d' "$WHO_N")" '.timestamp = $at | .uuid = $u | if .type == "user" then .message.content = $t
     else .message.content[0].input.command = $t end' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/$1.jsonl" >> "$WHO_TX"; }
-who_act() { LOG_AT="2026-11-20T10:$1Z" CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" decisions "${@:2}"; }
-who_tx put 00 'for d in D1 D2 D3; do decisions put "$d" "the decision $d"; done'; for d in D1 D2 D3; do who_act 00:00 put "$d" "the decision $d"; done
-WHO_M=$'D1: 1\nD2: 3\nD3: 1'; who_tx typed 02 "$WHO_M"; who_act 02:05 rule D2 'D2: 3'; WHO_Q="$RC"
-for d in D1 D2 D3; do who_act 02:10 rule "$d" "$WHO_M"; done
-who_tx typed 10 approved; who_tx put 11 "decisions put D4 'the fourth'; decisions rule D4 'approved'"; who_act 11:00 put D4 'the fourth'; who_act 11:01 rule D4 approved
-who_act 20:00 put D5 'the fifth'; who_tx typed 21 1; who_tx put 22 "decisions put D6 'the sixth'; decisions rule D6 '1'"; who_act 22:00 put D6 'the sixth'; who_act 22:01 rule D6 1; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "read: [^)]*$SID")"
-who_act 23:00 put D7 'the seventh'; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop'
+# <mm:ss> <decisions args>: the act at 10:<mm:ss>, the clock an ask opens by set to the same instant.
+who_act() { local m="${1%%:*}" s="${1#*:}"
+  BIONIC_NOW_EPOCH=$((1795168800 + 10#$m * 60 + 10#$s)) LOG_AT="2026-11-20T10:$1Z" CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" decisions "${@:2}"; }
+who_tx put 00 'for d in D1 D2 D3; do decisions put "$d" "the decision $d"; done'; for d in D1 D2 D3; do who_act 00:00 put "$d" "the decision $d" --options 3; done
+WHO_M=$'D1: 1\nD2: 3\nD3: 1'; who_tx typed 01 "$WHO_M"; who_act 01:30 rule D2
+WHO_Q="$RC|$(printf '%s\n' "$OUT" | grep -c 'holds several answers, and rules none: ask them to answer one decision in each message')"
+who_tx typed 02 'D1: 1'; who_tx typed 03 'D2: 3'; who_tx typed 04 'D3: 1'; for d in D1 D2 D3; do who_act 05:00 rule "$d"; done
+who_tx typed 10 1; who_tx put 11 "decisions put D4 'the fourth'; decisions rule D4"; who_act 11:00 put D4 'the fourth' --options 2; who_act 11:01 rule D4; WHO_D4="$RC|$(printf '%s\n' "$OUT" | grep -c 'no answer to D4 yet')"
+who_act 20:00 put D5 'the fifth' --options 2; who_tx typed 21 1; who_tx put 22 "decisions put D6 'the sixth'; decisions rule D6"; who_act 22:00 put D6 'the sixth' --options 2; who_act 22:01 rule D6; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c 'no answer to D6 yet')"
+who_act 23:00 put D7 'the seventh' --options 2; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --adds 0
 poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
-expect_eq "WHO-1 AC-27.2 one prompt answering three decisions, passed whole with its line breaks, rules each as the person's" \
-  "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D4=.*/ /')"
-expect_eq "WHO-1b …and its one line for D2, quoted alone, rules nothing (exit 1)" "1" "$WHO_Q"
-expect_contains "WHO-2 …as is a reply typed before its put, when nothing else stood open (WHO-1 read the same register)" "D4=$GIT_AUTHOR_NAME " "$WHO_BY"
-expect_eq "WHO-3 AC-5.2 …and one typed while another decision stood open, before this one's put, is refused (exit 1), naming the session read" "1|1" "$WHO_D6"
+expect_eq "WHO-1 AC-27.2 each decision is ruled by its own typed answer, its name before the option where another stood open, as the person's" \
+  "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D[4-9]=.*/ /')"
+expect_eq "WHO-1b …and one message holding all three answers, typed before them, rules none (exit 1), saying to answer one decision in each message" "1|1" "$WHO_Q"
+expect_eq "WHO-2 …and an answer typed before its put rules nothing (exit 1): no ruling of D4 (WHO-1 read the same register)" "1|1|0" "$WHO_D4|$(printf '%s' "$WHO_BY" | grep -c 'D4=')"
+expect_eq "WHO-3 AC-5.2 …and so is one typed while another decision stood open, before this one's put: refused (exit 1), saying no answer to D6 is typed yet" "1|1" "$WHO_D6"
 expect_contains "WHO-4 the orchestrator's own ruling is written as its own (WHO-1 read the same register)" "D7=orchestrator " "$WHO_BY"
 expect_absent "WHO-3b …and the refused reply writes no ruling of D6 (WHO-4 read the orchestrator's through the same extractor)" "D6=" "$WHO_BY"
-# fails-when: `approve D<n>` takes a whole prompt typed before the put and writes the approval while its ruling is refused, or
-# checks the words by another instant than the ruling's, so one of the two is written alone.
+# fails-when: `approve D<n>` takes an answer typed before the put, or writes the approval while its ruling is refused, so one
+# of the two is written alone; or reads another ask than the decision's, or its close omits the message.
 sed '/^| T5 | /s/| T1, T2 |/| T1, T2, approval:D8 |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
 who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$(run_log "$PWHO")"; }
-who_tx typed 29 yes; who_act 30:00 put D8 'the eighth'
-LOG_AT=2026-11-20T10:30:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes
-WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'after its ask')|$(who_appr)"
+who_act 30:00 put D8 'the eighth' --options 2
+WHO_A="$(bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of decide:D8' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWHO" "$PWHO" | head -1)"
+who_tx typed 29 "$WHO_A"
+LOG_AT=2026-11-20T10:30:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8
+WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'no answer to decide:D8 yet')|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | grep -c '^D8 · ')"
-expect_eq "WHO-5 D55 approve D8 on a whole prompt typed before D8 was put is refused for its time (exit 1): no approval and no ruling, one act" "1|1|0|0" "$WHO_D8"
-who_tx typed 31 yes; LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes; WHO_D8="$RC|$(who_appr)"
+expect_eq "WHO-5 D55 approve D8 with only an answer typed before D8 was put is refused (exit 1): no approval and no ruling, one act" "1|1|0|0" "$WHO_D8"
+# The decisions read between the answer and approve settles nothing, so approve still closes the ask on the message.
+who_tx typed 31 "$WHO_A"; poke "$RWHO" decisions
+LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8; WHO_D8="$RC|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$1 == "D8" { w = $3; sub(/ [0-9-]+$/, "", w); print w }')"
 expect_eq "WHO-6 …typed again after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|$GIT_AUTHOR_NAME" "$WHO_D8"
-# A reply grants the approval its put names for the number it gives this decision: after this decision's D<n> when it
-# names decisions, its first number when it names none, and no number when it names others but gives this one none.
-# fails-when: a reply naming decisions is read by its first number, so one message answering three grants by the first
-# answer; a reply naming none grants nothing; a question about a decision grants the number another was given.
+expect_eq "WHO-6b …the decision's answer, $WHO_A, read from its own ask, and that ask's close names the message, a decisions read before it closing nothing" "1|1" \
+  "$(/usr/bin/grep -c "|ev=approval|key=D8|.*|said=$WHO_A|message=40000000-0000-4000-8000-$(printf %012d "$WHO_N")|" "$(run_log "$PWHO")")|$(/usr/bin/grep -c "|ev=ask|key=decide:D8|.*|message=40000000-0000-4000-8000-$(printf %012d "$WHO_N")|" "$(run_log "$PWHO")")"
+# An answer grants the approval its decision's put names for the option it gives: each decision its own message, its
+# name before the option while others stand open.
+# fails-when: an answer grants another option's approval or another decision's; one naming no option of this decision
+# grants; words around an answer answer.
 sed '/^| T5 | /s/approval:D8 |/approval:D8, approval:room-a, approval:room-b, approval:room-c, approval:room-d, approval:room-e |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
 who_grant() { /usr/bin/grep -c "|ev=approval|key=$1|.*|via=$2|" "$(run_log "$PWHO")"; }
 for g in D10:3=room-a D11:1=room-b D12:1=room-c D13:2=room-d D14:1=room-e; do
-  who_act 40:00 put "${g%%:*}" "the room ${g%%:*}" --holds none --grants "${g#*:}:the room"; done
-who_act 40:00 put D15 'the room D15' --holds none
-WHO_M3=$'D10: 3\nD11: 2\nD12: 1'; who_tx typed 41 "$WHO_M3"
-for d in D10 D11 D12; do who_act 41:30 rule "$d" "$WHO_M3"; done
-expect_eq "GRANT-1 one message answering three decisions grants each the number it gives that decision: D10 its 3, D12 its 1, D11's 2 nothing" \
+  who_act 40:00 put "${g%%:*}" "the room ${g%%:*}" --holds none --grants "${g#*:}:the room" --options 3; done
+who_act 40:00 put D15 'the room D15' --holds none --options 2
+who_tx typed 41 'D10: 3'; who_tx typed 41 'D11: 2'; who_tx typed 41 'D12: 1'
+for d in D10 D11 D12; do who_act 41:30 rule "$d"; done
+expect_eq "GRANT-1 each decision's own answer grants its option's approval: D10 its 3, D12 its 1, D11's 2 nothing" \
   "1|0|1" "$(who_grant room-a D10)|$(who_grant room-b D11)|$(who_grant room-c D12)"
-who_tx typed 42 2; who_act 42:30 rule D13 2
-expect_eq "GRANT-2 a reply naming no decision grants by its first number" "0|1" "$RC|$(who_grant room-d D13)"
-WHO_M4='D15: 1, and a question on D14'; who_tx typed 43 "$WHO_M4"; who_act 43:30 rule D14 "$WHO_M4"; WHO_R14="$RC"
-expect_eq "GRANT-3 a reply naming decisions and giving D14 no number grants nothing on D14 (ruled, exit 0)" "0|0" "$WHO_R14|$(who_grant room-e D14)"
+who_tx typed 42 'D13: 2'; who_act 42:30 rule D13
+expect_eq "GRANT-2 …and D13's, its 2" "0|1" "$RC|$(who_grant room-d D13)"
+WHO_M4='D14: 1, and a question on D15'; who_tx typed 43 "$WHO_M4"; who_act 43:30 rule D14; WHO_R14="$RC"
+expect_eq "GRANT-3 words around D14's answer answer no ask: refused (exit 1), nothing granted (GRANT-1 read the same register)" "1|0" "$WHO_R14|$(who_grant room-e D14)"
 # An act names who made it: the person only beside words a prompt of theirs holds, else the orchestrator with its
 # session. git user.name is the person's throughout (tests/lib/identity.sh), and every act but the last runs under
 # CLAUDECODE=1, as the session's own calls do. The transcript holds no prompt, then one.
@@ -963,12 +982,13 @@ expect_eq "WHO-7 AC-9.1 finding-move … stated by orchestrator session=<id>: th
 wf_move "$WF_REC#2" fixed T1
 expect_eq "WHO-8 …and a move to a row, which takes no words, by orchestrator session=<id> (exit 0)" \
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#2|")"
-WF_W='carry the data loss to the next release'
-wf_move "$WF_REC#3" defer "$WF_W" 'it waits on the cache rewrite'; WF_D0="$RC|$(log_untag < "$WF_LOG" | /usr/bin/grep -cF "|ref=$WF_REC#3|")"
-said_as typed "$RWF" "$WF_W"
-wf_move "$WF_REC#3" defer "$WF_W" 'it waits on the cache rewrite'
-expect_eq "WHO-9 a defer on words no prompt holds is refused (exit 1) and writes nothing; typed, it is the person's, beside their words (exit 0)" \
-  "1|0|0|by=$GIT_AUTHOR_NAME words=$WF_W session=$SID" "$WF_D0|$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#3|")"
+wf_move "$WF_REC#3" defer 'it waits on the cache rewrite'; WF_D0="$RC|$(log_untag < "$WF_LOG" | /usr/bin/grep -cF "|ref=$WF_REC#3|")"
+WF_W="$(bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of "$4"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWF" "$PWF" \
+  "finding:record:wave-01-fixture:adv-who.md:3" | /usr/bin/grep 'defer$')"
+SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RWF" "$WF_W"
+wf_move "$WF_REC#3" defer 'it waits on the cache rewrite'
+expect_eq "WHO-9 a defer with no ask open asks it (exit 0) and writes nothing; answered, it is the person's, beside their answer (exit 0)" \
+  "0|0|0|by=$GIT_AUTHOR_NAME words=$WF_W session=$SID" "$WF_D0|$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#3|")"
 # The hand landing, through spawn-worktree.sh land, onto a working branch a spawned tree holds.
 WL="$TMPROOT/who-land"; mkdir -p "$WL/.bionic/docs/plans/epic-x" "$WL/.bionic/docs/record/wave-x" "$WL/.bionic/tmp"
 git -C "$WL" init -q; git -C "$WL" symbolic-ref HEAD refs/heads/main
@@ -997,11 +1017,11 @@ wl_land 1 CLAUDECODE=1 --
 expect_eq "WHO-10 a hand landing under Claude Code with no words is the orchestrator's, by orchestrator session=<id> (exit 0)" \
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T1|')"
 WL_W='land the second tree | by hand now'; said_as typed "$WL" "$WL_W"
-wl_land 2 CLAUDECODE=1 -- --words "$WL_W"
-expect_eq "WHO-11 …with --words a prompt of theirs holds, the person's, beside said= (exit 0)" \
-  "0|by=$GIT_AUTHOR_NAME said=${WL_W//|/¦}" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T2|')"
+wl_land 2 CLAUDECODE=1 -- --starter person
+expect_eq "WHO-11 …with --starter person, the person's, beside said= their latest message and its session (exit 0)" \
+  "0|by=$GIT_AUTHOR_NAME said=${WL_W//|/¦} session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T2|')"
 wl_land 3 CLAUDECODE=1 -- --words 'nobody typed these words at all'
-expect_eq "WHO-12 …with --words no prompt holds, refused (exit 2): T1 and T2 are published, T3 is not, and its tree stands" \
+expect_eq "WHO-12 …passed words, refused as an argument it does not take (exit 2): T1 and T2 are published, T3 is not, and its tree stands" \
   "2|T1 T2|yes" "$RC|$(wl_rows)|$([ -d "${WL_T[3]}" ] && echo yes)"
 WHO_EV="$(cat "$WF_LOG" "$WL_LOG" | log_untag | /usr/bin/grep -E '\|by=')"
 expect_eq "WHO-13 AC-9.2 no event names the person without said=: of the acts above, the person's 2 each carry their words, the orchestrator's 3 name the session" \
@@ -1010,7 +1030,7 @@ wl_land 4 -u CLAUDECODE --
 expect_eq "WHO-14 …and a hand landing from the person's own terminal, outside Claude Code, signs the git name as before (exit 0)" \
   "0|by=$GIT_AUTHOR_NAME" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T4|')"
 new_roster "$WL"; s56_row "$(roster_of "$WL")" w-rl implementor; said_as typed "$WL" 'rule it | as asked'
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$WL" rule w-rl 'the call' --cause c --belongs b --words 'rule it | as asked'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$WL" rule w-rl 'the call' --cause c --belongs b --adds 0 --starter person
 expect_eq "WHO-15 a ruling quoting a message that holds | records it as ¦, as a hand landing does (exit 0)" \
   "0|words=\"rule it ¦ as asked\"" "$RC|$(log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=ruling|' | /usr/bin/grep -o 'words="[^"]*"')"
 
@@ -1084,7 +1104,7 @@ expect_contains "CA-0d …the proof line is there (beside CA-0c, the same extrac
 ca_log "run/v1|ev=ruling|id=r1|row=T1|writer=w-a|recorded=1791080100|cause=the cause|belongs=lib/a.sh|opinion=o1|answer=pass|by=rule|text=the decision|at=2026-10-04T02:15:00Z" \
   "run/v1|ev=ruling|id=r2|row=T2|writer=-|d=D4|recorded=1791080200|cause=the second cause|belongs=lib/b.sh|opinion=o2|answer=object|kept=over-objection|fallback=the named design does not fit|by=decision|text=the second decision|at=2026-10-04T02:16:40Z" \
   "run/v1|ev=ruling|id=r1|row=T1|writer=w-a-r2|shown=1791080300|shown-by=ack|at=2026-10-04T02:18:20Z"
-CA_WANT="r1	T1	the cause	the decision	lib/a.sh	pass	-	-|r2	T2	the second cause	the second decision	lib/b.sh	object	over-objection	the named design does not fit|rc=0"
+CA_WANT="r1	T1	the cause	the decision	lib/a.sh	pass	-	-	-|r2	T2	the second cause	the second decision	lib/b.sh	object	over-objection	the named design does not fit	-|rc=0"
 expect_eq "CA-1 calls_since lists r1 and r2 once each, in written order, with their facts and the opinion's answer, and nothing else" \
   "$CA_WANT" "$(ca_calls)"
 ca_rec ca-none; ca_rec ca-r2 'call: r2 FAIL the design it named fits'
@@ -1105,11 +1125,100 @@ rm -f "$(roster_of "$CA_R")"
 expect_eq "CA-5 with the rosters gone, calls_since lists the same calls from the log" "$CA_WANT" "$(ca_calls)"
 ca_log "run/v1|ev=ruling|id=r3|row=T5|writer=w-b|recorded=1791080400|cause=a fence|belongs=lib/c.sh|kind=fences|leaves=the old path|text=the third decision|at=2026-10-04T02:20:00Z"
 expect_eq "CA-6 a ruling in 2.8.0's shape since the approval is a call, its opinion's answer -" \
-  "r3	T5	a fence	the third decision	lib/c.sh	-	-	-|rc=0" "$(ca_calls | tr '|' '\n' | sed -n '3,4p' | paste -sd'|' -)"
+  "r3	T5	a fence	the third decision	lib/c.sh	-	-	-	-|rc=0" "$(ca_calls | tr '|' '\n' | sed -n '3,4p' | paste -sd'|' -)"
 # ruling_fold, the reader of each ruling a writer has not been shown, reads the run's log the same way.
 new_roster "$CA_R"
 ca_fold() { bash -c '. "$1/roster.sh" && ruling_fold "$2" w-a' _ "${S46_LIB%/*}" "$(roster_of "$CA_R")" 2>/dev/null | tr '\037' ':' | cut -d: -f1-3,6-7 | paste -sd'|' -; }
 expect_eq "CA-8 ruling_fold lists w-a's rulings from the run's log, r1 with its shown stamp" \
   "r0:w-a:1791000000::|g1:w-a:1791080000::|r1:w-a:1791080100:1791080300:ack" "$(ca_fold)"
+
+# A structure reading is held to the calls its own instructions listed (the call lines of its kept brief), not to every call
+# recorded by the time it registers: r3 above is recorded after a brief that lists r1 and r2 was drawn.
+# fails-when: proof-add review reads calls_since at registration for a reader whose kept brief lists its calls, so a reading
+# that answers every call its brief listed is refused for r3; or reads the call lines of the whole brief, a line of the
+# judgment named r3 demanding it; or trusts a brief whose sum differs, or a reader with no brief, and demands no call.
+ca_brief() {  # <name> <listed id>... -> record/<wave>/briefs/<name>.md as the brief verb renders it, then a judgment line naming r3
+  local n="$1" b="$CA_REC/briefs/$1.md" t id; shift; mkdir -p "$CA_REC/briefs"; t="$(mktemp "$TMPROOT/brief.XXXXXX")"
+  { printf '<!-- mark -->\nRow: T9\n\n## The row\n\nthe task\n\nWorking head: %s\n' "$CA_C"
+    for id in "$@"; do printf 'call %s: the cause · the decision · lib/a.sh · -\n' "$id"; done
+    printf 'Plan: plan.md\n\n## Judgment\n\ncall r3: a line of the plan'"'"'s own words, not a listed call\n'; } > "$t"
+  { bash -c '. "$1/brief.sh" && brief_mark T9 "$3" "$(brief_sum "$2")"' _ "${S46_LIB%/*}" "$t" "$n"; printf '\n'; tail -n +2 "$t"; } > "$t.m" && mv -f "$t.m" "$b"; rm -f "$t"
+}
+ca_reader() { s56_row "$(roster_of "$CA_R")" "$1" bionic:critic structure "$(s56_files "$2")"; }
+ca_reader w-cut ca-cut; ca_reader w-cut-more ca-cut-more; ca_reader w-edit ca-edit; ca_reader w-nobrief ca-nobrief
+ca_brief w-cut r1 r2; ca_brief w-cut-more r1 r2 r3; ca_brief w-edit r1 r2
+printf '%s\n' 'an edit after the render' >> "$CA_REC/briefs/w-edit.md"
+expect_contains "CA-8b setup: the brief file holds the call lines it listed, through the extractor the verb reads them by" "call r2:" "$(cat "$CA_REC/briefs/w-cut.md")"
+ca_rec ca-cut 'call: r1 PASS the change removes its cause' 'call: r2 FAIL the design it named fits'
+ca_rec ca-cut-more 'call: r1 PASS the change removes its cause' 'call: r2 FAIL the design it named fits'
+ca_rec ca-edit 'call: r1 PASS the change removes its cause' 'call: r2 FAIL the design it named fits'
+ca_rec ca-nobrief 'call: r1 PASS the change removes its cause' 'call: r2 FAIL the design it named fits'
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-cut.md --question structure --reader w-cut
+expect_eq "CA-9 AC-8.1 a reading that answers each call its brief listed registers though r3 was recorded after, its proof holding calls=r1:PASS,r2:FAIL" "0|1" \
+  "$RC|$(ca_proof ca-cut | /usr/bin/grep -c '|calls=r1:PASS,r2:FAIL|')"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-cut-more.md --question structure --reader w-cut-more
+s42_unchanged "CA-10 AC-8.1 a reading that answers r1 and r2 beside a brief listing r3 too" 1 "$CA_P"
+expect_contains "CA-10b …is refused for r3, which its brief listed" "leaves call r3 unanswered" "$OUT"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-edit.md --question structure --reader w-edit
+s42_unchanged "CA-11 AC-8.1 a reading whose brief was edited after its render" 1 "$CA_P"
+expect_contains "CA-11b …is held to every call recorded, r3 among them" "leaves call r3 unanswered" "$OUT"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-nobrief.md --question structure --reader w-nobrief
+s42_unchanged "CA-12 AC-8.1 a reading whose reader has no kept brief" 1 "$CA_P"
+expect_contains "CA-12b …is held to every call recorded, r3 among them" "leaves call r3 unanswered" "$OUT"
+
+section "§CONFIRM: a failed question passes only on a reading whose head holds every fix landing, registered by a reviewer; a question already passed stays covered over the fixes"
+# fails-when: a fix landing covers its own question with no reading past it, so a pass taken before the second fix landed
+# reads covered; a fix task's writer registers the reading; a whole failed reading is never passed by the read of its
+# fixes; or a question that passed before the fixes reads uncovered over them.
+# The world: the base, T1's code, then the first fix and the second landed past the failed reading, each born of one of its findings.
+CF_R="$(make_repo confirm)"; ( cd "$CF_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+CF_B="$(git -C "$CF_R" rev-parse HEAD)"
+CF_C="$(s57_commit "$CF_R" lib/x.sh 'T1: the code')"
+CF_F1="$(s57_commit "$CF_R" lib/f1.sh 'F1: the first fix')"
+CF_F2="$(s57_commit "$CF_R" lib/f2.sh 'F2: the second fix')"
+CF_P="$CF_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${CF_P%/*}"
+CF_REC="$CF_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$CF_REC"; CF_EV=record/wave-01-fixture/critic-adversarial.md
+fr_page "$CF_B" F1 lib/f1.sh F2 lib/f2.sh > "$CF_P"
+bind_marker "$CF_R" "$CF_P"
+fr_record "${CF_B:0:10}" "${CF_C:0:10}" adversarial fail piece 2 > "$CF_R/.bionic/docs/$CF_EV"
+CF_LOG="$(run_log "$CF_P")"; mkdir -p "${CF_LOG%/*}"
+{ printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
+  printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-02T00:00:04Z\n'
+  fr_landed T1 "$CF_C" 01
+  fr_proof "$CF_C" "$CF_EV" adversarial fail piece 2026-11-02T00:02:00Z
+  fr_proof "$CF_C" record/wave-01-fixture/critic-structure.md structure pass piece 2026-11-02T00:02:01Z
+  fr_born F1 "$CF_EV#1" 2026-11-02T00:03:01Z; fr_born F2 "$CF_EV#2" 2026-11-02T00:03:02Z
+  fr_landed F1 "$CF_F1" 04; fr_landed F2 "$CF_F2" 05; } > "$CF_LOG"
+seal_fixture "$CF_P" "$CF_LOG"
+new_roster "$CF_R"
+s56_row "$(roster_of "$CF_R")" w-cf bionic:critic adversarial "$(s56_files critic-adversarial)"
+s56_row "$(roster_of "$CF_R")" w-F2 bionic:implementor
+cf_pass() { fr_record "$2" "$3" adversarial pass piece > "$CF_REC/critic-adversarial-$1.md"; }  # <n> <from> <to>
+cf_line() {  # <question> <scope> -> `<state>|<reason>` of that review line, as the judge reads it at the second fix
+  bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$CF_P" "$CF_F2" 2>/dev/null \
+    | awk -F'\t' -v q="$1" -v s="$2" '$1 == "review" && $2 == q && $4 == s { print $5 "|" $7 }'
+}
+cf_proofs() { log_untag < "$CF_LOG" | /usr/bin/grep -cF "evidence=record/wave-01-fixture/critic-adversarial-$1.md"; }
+expect_eq "CF-0 precondition: both fixes landed and no reading came after the failed one: adversarial failing, unconfirmed" \
+  "failing|unconfirmed" "$(cf_line adversarial piece)"
+expect_eq "CF-0b D8 the structure question, passed at C, stays covered over the two review fix landings" "covered|" "$(cf_line structure piece)"
+cf_pass 2 "${CF_C:0:10}" "$CF_F1"
+poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-2.md --question adversarial --reader w-cf
+expect_eq "CF-1 a reviewer's pass over C..F1 registers (exit 0), its proof line written" "0|1" "$RC|$(cf_proofs 2)"
+expect_eq "CF-1b AC-3.2 …its head is before F2 landed, so the question stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial piece)"
+cf_pass 3 "${CF_C:0:10}" "$CF_F2"
+poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-F2
+expect_eq "CF-2 AC-3.2 the same pass over C..F2 under F2's writer is refused (exit 1), no proof line written" "1|0" "$RC|$(cf_proofs 3)"
+expect_contains "CF-2b …by the refusal that stands, naming the way out: a reviewer registers it" "a review is registered for a reviewer, never a writer" "$OUT"
+poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-cf
+expect_eq "CF-3 AC-3.2 under the reviewer it registers (exit 0) and the question reads covered: its head holds both fix landings" \
+  "0|1|covered|" "$RC|$(cf_proofs 3)|$(cf_line adversarial piece)"
+expect_eq "CF-3b …and the structure question is still covered" "covered|" "$(cf_line structure piece)"
+# A whole reading that failed is passed by the read of its fixes alone, which is a piece.
+sed -i '' 's/^scope: piece$/scope: whole/' "$CF_R/.bionic/docs/$CF_EV"
+sed -i '' '/critic-adversarial\.md|question=adversarial/s/|scope=piece|/|scope=whole|/' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG"
+expect_eq "CF-4 the failed reading whole, answered by both fixes and read past both: the whole line reads covered" "covered|" "$(cf_line adversarial whole)"
+sed -i '' '/critic-adversarial-3\.md/d' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG"
+expect_eq "CF-4b …with only the pass before F2, the whole line stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial whole)"
 
 finish

@@ -12,6 +12,7 @@
 # §HEAD  the reader's head-proof over a whole run and two landings: the run, each landing and its suites, the state
 # §IFS   under a tab as the caller's only separator the fold's key still covers the log, and a rating and a verdict read
 #        as they do under the default
+# §LOAD  an open debt reads the same whether the record's fields were loaded before proof.sh or not
 # Fixture fidelity: close-out's own project at Step 8; `pah_world` lays the proof and landings as the real writers do.
 # Anti-vacuity: each extractor is shown non-empty first.
 # Usage: bash tests/proof-at-head.test.sh
@@ -286,10 +287,11 @@ PF_POKE() { TMPDIR="$(pf_tmp "p$RANDOM")" PAH_POKER="$PF_ST/hooks/session-poker.
 # The poker folds a bound run once before its verb runs, so a failure planted in the verb's own function is never reached.
 PF_PAT='whole suite: '; expect_eq "FOLD-3 the release card over a fold that fails is not drawn, exit 2; whole, drawn" "2|0|1~0|1|0" "$(PF_POKE reader_facts release-approval --preview "$PAH_PLAN")~$(PF_POKE none release-approval --preview "$PAH_PLAN")"
 PF_PAT='^hand-holds: total='; expect_eq "FOLD-4 the hand-holds count over a fold that fails says it could not tell, exit 2; whole, its total" "2|0|1~0|1|0" "$(PF_POKE reader_facts landing-report --hand-holds "$PAH_PLAN")~$(PF_POKE none landing-report --hand-holds "$PAH_PLAN")"
-# The person typed the waiver's words in this session: transcript and load record are the two witnesses the waive verb holds (lib/said.sh).
+# The person typed the waiver's stated answer in this session, after its ask: transcript and load record are the two witnesses the waive verb reads (lib/said.sh).
 PF_TX="$SANDBOX/pf-cfg/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$(cd "$PAH_P" && pwd -P)")"; mkdir -p "$PF_TX" "$PAH_P/.bionic/tmp"
-jq -c '.message.content = "waive it, the person said"' "$REPO_ROOT/tests/fixtures/transcript-move/typed.jsonl" > "$PF_TX/pah-fold.jsonl"; : > "$PAH_P/.bionic/tmp/loaded-pah-fold.state"
-PF_PAT='question=structure head='; expect_eq "FOLD-5 a waiver over a fold that fails is refused, nothing written; whole, its event is written to the run's log" "2|0|1~0|1|0" "$(CLAUDE_CONFIG_DIR="$SANDBOX/pf-cfg" PF_POKE reader_facts waive structure 'waive it, the person said')~$(CLAUDE_CONFIG_DIR="$SANDBOX/pf-cfg" PF_POKE none waive structure 'waive it, the person said')"
+jq -c '.message.content = "waive" | .timestamp = "2099-01-01T00:00:00.000Z"' "$REPO_ROOT/tests/fixtures/transcript-move/typed.jsonl" > "$PF_TX/pah-fold.jsonl"; : > "$PAH_P/.bionic/tmp/loaded-pah-fold.state"
+PF_PAT='asked: nothing is recorded'; expect_eq "FOLD-5a precondition: with no ask open the waiver asks it, exit 0" "0|1|0" "$(CLAUDE_CONFIG_DIR="$SANDBOX/pf-cfg" PF_POKE none waive structure)"
+PF_PAT='question=structure head='; expect_eq "FOLD-5 a waiver over a fold that fails is refused, nothing written; whole, its event is written to the run's log" "2|0|1~0|1|0" "$(CLAUDE_CONFIG_DIR="$SANDBOX/pf-cfg" PF_POKE reader_facts waive structure)~$(CLAUDE_CONFIG_DIR="$SANDBOX/pf-cfg" PF_POKE none waive structure)"
 PF_SS="$(sed -n '/^SS_FACTS_PLAN=/p;/^ss_ask() {/,/^}/p;/^print_bound_line() {/,/^}/p' "$BIONIC_HOOKS_DIR/session-start.sh")"
 PF_B='BIONIC_LIB="$1"; DOCS=""; HOOK_ROOT=x; . "$1/loader.sh"; eval "$2"; print_bound_line "bound-open $3"'
 PF_PAT='current: 8$'; expect_eq "FOLD-6 the bound line over a fold that fails says the facts could not be read where the step stands; whole, the step" "0|0|1~0|1|0" \
@@ -353,5 +355,16 @@ ifs_read() { bash -c '. "$1/proof.sh" || exit 1; IFS="$2"; printf "%s|%s" "$(pro
 expect_eq "IFS-2 precondition: under the default separators the standing finding reads rated and the green run attests the head" \
   "record/wave-01-fixture/ifs-pass.md#1 S2 off defer \"a title\"|$PL_H" "$(ifs_read $' \t\n')"
 expect_eq "IFS-3 under a tab as the only separator the rating and the verdict read as they do under the default" "$(ifs_read $' \t\n')" "$(ifs_read $'\t')"
+
+section "§LOAD: a library that loaded the record's fields alone leaves the proof readers whole"
+# fails-when: proof.sh takes a loaded fields.sh as the sign that line.sh is loaded, so a reader after it finds no
+# line_held and answers nothing: an open debt is read as none.
+LD_W="$SANDBOX/load-world"; mkdir -p "$LD_W" && git -C "$LD_W" init -q
+LD_P="$(plan_fixture --current 4 "$LD_W/.bionic/docs/plans/epic-99/w.plan.md" wave)"
+LD_REC="$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_debt_record "$2" "$3"' _ "$PAH_LIB" "$LD_P" "$LD_W")"
+bash -c '. "$1/log.sh" && RUN_LOG="$2" LOG_AT=2026-12-01T00:00:00Z log_append admitted id=d1 suite=a.test.sh token=approval:go' _ "$PAH_LIB" "$LD_REC"
+ld_read() { bash -c '[ -z "$3" ] || . "$1/fields.sh"; . "$1/run.sh" && . "$1/proof.sh" && proof_debts_read "$2"' _ "$PAH_LIB" "$LD_REC" "${1:-}" 2>&1; }
+expect_eq "LD-1 precondition: the open debt reads with proof.sh loaded first" "a.test.sh	approval:go	2026-12-01T00:00:00Z" "$(ld_read)"
+expect_eq "LD-2 …and the same with fields.sh loaded before it" "$(ld_read)" "$(ld_read fields)"
 
 finish

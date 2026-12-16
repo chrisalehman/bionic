@@ -2,7 +2,7 @@
 set +x +v
 # tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
-# THIRTEEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
+# FOURTEEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
@@ -40,6 +40,8 @@ set +x +v
 #  12. the project's own git config holds no identity.
 #  13. the figures the entry states twice (`figures_check`): a limit its opening names under Known limits, a size count
 #      stated at a head equal to `--count` there, a command's ceiling equal to SC_CEILING's. A pass prints one `figures:` line.
+#  14. no command takes the person's words (`words_check`): the tool reads them from the conversation's record. A pass
+#      prints one `words:` line.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -49,7 +51,7 @@ set +x +v
 # A mismatch prints ONE line naming both versions, exit 1. A missing list path, a list that is no file, and a pair that
 # cannot be read are each ONE line and exit 2.
 # COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code> <executable> <comment> <tools>` for the tree at <rev> and
-# exits with ratio_count's status; no revision named is a refusal, 2.
+# exits with ratio_count's status; no revision named is a refusal, 2. `release-check.sh --words <rev>` runs check 14 alone.
 # The whole check runs under LC_ALL=C, exported at its head, and so does every program it starts.
 # bash 3.2. Not part of the shipped plugin.
 unset BASH_ENV ENV
@@ -84,6 +86,26 @@ ratio_count() {
   printf '%s %s\n' "$n" "${w%% *}"
 }
 
+# words_check <rev> -> each line of <rev>'s shell files under hooks/ and payload/scripts/ with a place for the person's
+# words: a quoted placeholder naming them, or a flag taking them, its usage or its parse, `=` form included. 0 none, 1
+# a line, 2 unread.
+WORDS_RE="'<[^<>]*(words|reply|said|message|typed)[^<>]*>'|--(words|said|reply|typed)( +'?<|=)|--(words|said|reply|typed)(=[*])?[|)]"
+words_check() {
+  local out rc
+  git rev-parse -q --verify "$1^{tree}" >/dev/null 2>&1 || { echo "release-check: refused — the words search cannot read $1"; return 2; }
+  out="$(git grep -nIE -e "$WORDS_RE" "$1" -- 'hooks/*.sh' 'payload/scripts/*.sh' 2>&1)"; rc=$?
+  case "$rc" in
+    1) echo "words: no command at $1 takes the person's words"; return 0 ;;
+    0) printf '%s\n' "$out" | awk -v q="'" '{ sub(/^[^:]*:/, ""); split($0, f, ":")
+         print "release-check: " f[1] ":" f[2] " has a place for the person" q "s words; the tool reads them from the conversation, so drop it" }'
+       return 1 ;;
+  esac
+  echo "release-check: refused — the words search failed at $1: $out"; return 2
+}
+if [ "${1:-}" = --words ]; then
+  [ -n "${2:-}" ] || { echo "release-check: refused — usage: release-check.sh --words <rev>" >&2; exit 2; }
+  words_check "$2"; exit $?
+fi
 if [ "${1:-}" = --count ]; then
   [ -n "${2:-}" ] || { echo "release-check: refused — usage: release-check.sh --count <rev>" >&2; exit 2; }
   ratio_count "$2"; exit $?
@@ -604,6 +626,7 @@ dead_check() {
   return 1
 }
 dead_check; fold_rc $?
+words_check "$head"; fold_rc $?
 
 id_c="$(git config --local --get-regexp '^user\.(name|email)$' | tr '\n' ' ')"
 if [ -z "$id_c" ]; then echo "identity: the project's own config holds none"; else echo "release-check: the project's own git config holds ${id_c% }"; fold_rc 1; fi

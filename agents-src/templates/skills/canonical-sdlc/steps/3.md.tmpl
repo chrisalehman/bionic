@@ -26,15 +26,14 @@ split. A file that cannot be merged (`!` in `Files`) gets one short first task. 
 
 **Step 3 approves the plan and the matrix only**, against the card below.
 
-**The gate is the literal word `approved`, and nothing else is**; silence, a question or a
-partial reply is never transcribed as approval. On it run
-`session-poker.sh approve plan '<verbatim reply>'`.
+**The gate is an answer the card states, and nothing else is**. On it run
+`session-poker.sh approve plan`.
 
 Until the plan is approved no commit at Step 4 or later and no writer dispatch is admitted.
 
 **An approved plan is amended**: edit, `session-poker.sh plan-amend` shows and asks it, then
-`approve plan '<their whole message>'`. A stated allowance moves by `approve raise`, a stated `starts-raise:`
-never; an unstated one is added.
+`approve plan` on their reply. Who raises a stated allowance, "Whose call it is" in
+`skills/decision/SKILL.md` says.
 
 On approval, build the task list from the plan before the first dispatch: one `<step>/<n>: <title>` entry per `## Tasks` row, then one `<step>: <desc>` entry per remaining step. A row born after that owes one entry, added at the end of the list. Mark a row's entry in progress in the turn it is dispatched.
 
@@ -73,11 +72,11 @@ Step 3 · Plan
     plan  <docs-root>/plans/epic-NN-<slug>/wave-NN-<slug>.plan.md
     spec  <docs-root>/specs/epic-NN-<slug>/wave-NN-<slug>.spec.md
 
-Do you approve this plan? Reply "approved" to approve it.
+Do you approve this plan? Reply "approved" or "yes".
 show task <n> · explain <decision>
 ```
 
-Card: `bash <plugin-root>/scripts/card.sh step3 <plan.md>`. It refuses a plan whose header states no `fix-forecast: <n>` and one at `regression: yes` naming no whole run. The size tags are `operational-rules.md`'s. The code's net is set against the room the release check adds to its ceiling: `approve size-room <n> '<their whole message>'`, for a row waiting on `approval:size-room`.
+Card: `bash <plugin-root>/scripts/card.sh step3 <plan.md>`. It refuses a plan whose header states no `fix-forecast: <n>` and one at `regression: yes` naming no whole run. The size tags are `operational-rules.md`'s. The code's net is set against the room the release check adds to its ceiling: `approve size-room`, on their reply `size-room <n>`, for a row waiting on `approval:size-room`.
 
-**Wave shape locks at approval, and changes only by re-plan**, on a finding, a red test, an approved scope change, a task overrunning its size, a report naming follow-up work. A row is changed by an edit, and added by one: every cell its header carries, a review row's task cell ending ` · questions: <q>[,<q>]` when it owes fewer than its rigor deals, a whole-run point's test row ` · point`, its deps the rows it follows, a born row's ` · born: review` or ` · born: regression`; then `session-poker.sh task-add <id>` records its birth (`--born <record>#<n>`, `--born regression:<name>`, the test's name as written); a row added after the approval, or born of anything but a regression, first states a `cause:` line in its section. A pending row no longer owed is dropped by `session-poker.sh task-add <id> --drop '<their whole message>'`; neither writes the plan. A short row is refused with the lines to paste; a refused birth leaves the row unborn, the person's to remove. Any other discovery is a W+1 candidate; one that makes the wave impossible surfaces a Wake Note and halts.
+**Wave shape locks at approval, and changes only by re-plan**, on a finding, a red test, an approved scope change, a task overrunning its size, a report naming follow-up work. A row is changed by an edit, and added by one: every cell its header carries, a review row's task cell ending ` · questions: <q>[,<q>]` when it owes fewer than its rigor deals, a whole-run point's test row ` · point`, its deps the rows it follows, a born row's ` · born: review` or ` · born: regression`; then `session-poker.sh task-add <id>` records its birth (`--born <record>#<n>`, `--born regression:<name>`, the test's name as written); a row added after the approval, or born of anything but a regression, first states a `cause:` line in its section, and a fix row `changes:`, the shared functions whose meaning it changes or `none`. A pending row no longer owed is dropped on the person's word by `session-poker.sh task-add <id> --drop`; neither writes the plan. A short row is refused with the lines to paste; a refused birth leaves the row unborn, the person's to remove. Any other discovery is a W+1 candidate; one that makes the wave impossible surfaces a Wake Note and halts.
 
