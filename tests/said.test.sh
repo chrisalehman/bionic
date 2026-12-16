@@ -77,9 +77,9 @@ expect_eq "R5: a message's bar is recorded as ¦, and that form is the message t
 section "ACTS — whether an act's words must follow an open ask is the act's, in one table"
 # fails-when: an act owed its ask is taken with none open; one with none is held to an instant; a caller's act is no row.
 expect_eq "A1: the plan's approval with no ask open is refused whole message or not (4)" "4" "$(rule_rc "$RA" plan)"
-for a in step0 step1 step2 release standing decision fourth-fix release-reply confirmation; do
+for a in step0 step1 step2 release standing decision release-reply confirmation; do
   expect_eq "A1b: $a, owed its ask first, with none open (4)" "4" "$(rule_rc "$RA" "$a")"; done
-expect_eq "A2: an act with no ask reads any whole message of the run, an instant given or not (0)" "0" "$(rule_rc "$RN" raise "$T6")"
+expect_eq "A2: an act with no ask reads any whole message of the run, an instant given or not (0)" "0" "$(rule_rc "$RN" waiver "$T6")"
 expect_eq "A3: a row's approval typed before its ask is refused (1)…" "1" "$(rule_rc "$RN" approval "$T6")"
 expect_eq "A3b: …and with no ask open (4)…" "4" "$(rule_rc "$RN" approval)"
 expect_eq "A3c: …and typed after it, taken (0)" "0" "$(rule_rc "$RN" approval 2026-01-01T10:00:00Z)"
@@ -91,11 +91,11 @@ SA_CALLED="$(cd "$BIONIC_SCRIPTS_DIR" && cat hooks/session-poker.sh hooks/poker/
   | /usr/bin/grep . | LC_ALL=C sort -u | paste -sd' ' -)"
 expect_eq "A5: every act a caller names is a row of the table" "" \
   "$(for a in $SA_CALLED; do printf '%s\n' "$SAID_ACTS" | cut -f1 | /usr/bin/grep -qx "$a" || printf '%s ' "$a"; done)"
-expect_contains "A5b: …read from real callers: the release card's reply and the raise among them" "raise" "$SA_CALLED"
+expect_contains "A5b: …read from real callers: the waiver among them" "waiver" "$SA_CALLED"
 expect_contains "A5c: …and the release card's reply" "release-reply" "$SA_CALLED"
 
 section "NUMBER — a number stands in the words as a whole word, or it is not the person's"
-# fails-when: an id joined to digits holds a number; 3,000 is not 3000; a grant reads other than the word after its name.
+# fails-when: an id joined to digits holds a number; 3,000 is not 3000.
 num_is() { expect_eq "$1" "$2" "$(said_number "$3" "$4"; echo "rc=$?")"; }
 num_is "N1: the number the message gives stands in it" $'2\nrc=0' 'Give T9 one more fix: fix-cap 2' 2
 num_is "N1b: …and the task's id is no number of it" 'rc=1' 'Give T9 one more fix: fix-cap 2' 9
@@ -104,15 +104,6 @@ num_is "N2b: …stated as 3,000 too" $'3000\nrc=0' 'room to 3,000.' 3,000
 num_is "N3: REQ-2 and 2-3 hold no 2" 'rc=1' 'REQ-2 then 2-3' 2
 num_is "N3b: 1,2 is no number" 'rc=1' '1,2' 1
 num_is "N4: an operand that is no number" 'rc=2' 'fix-cap 2' two
-opt_is() { expect_eq "$1" "$2" "$(R="$3" LC_ALL=C awk "$_SAID_NUM_AWK"'BEGIN { print said_option(ENVIRON["R"], "D14") }')"; }
-opt_is "O1: the word after D14: is its option" 2 'D14: 2'
-opt_is "O1b: …and after D14 option" 2 'D14 option 2'
-opt_is "O1c: …and after D14:, joined" 2 'D14:2'
-opt_is "O1d: a bare number with no decision named is the option" 2 '2.'
-opt_is "O2: a question about D14 naming T2 gives no option" '' 'D13: 1. D14: what about T2 first?'
-opt_is "O2b: …nor one naming REQ-2" '' 'D14: not until REQ-2 is settled'
-opt_is "O2c: …nor D14 named last" '' 'D13: 1, and a question on D14'
-opt_is "O2d: …nor words with no decision named" '' 'option 2'
 
 # The asks below are opened in a run of their own, at a pinned instant, through lib/owed.sh as the openers do.
 bionic_need owed.sh owed_open && bionic_need log.sh log_append || exit 1
@@ -203,6 +194,103 @@ expect_eq "TO2: D4: 2 answers D4 (0)" "0|D4: 2|$TO_D" "$(sw_answer decide:D4)"
 expect_eq "TO3: …and neither answers D3 (1)" "1||" "$(sw_answer decide:D3)"
 sw_typed 2026-01-01T10:14:00.000Z 1
 expect_eq "TO3b: …which its own answer does (0)" "0|1|$SW_ID" "$(sw_answer decide:D3)"
+
+section "ADDRESS — a reply may open on its ask's own name and a colon; one naming another ask answers nothing here"
+# fails-when: the name before an answer is read as part of it, so "D3: 2" answers no ask stating 2; a reply naming
+# another ask answers this one; a bare number the first of two decisions holds answers the second.
+sw_world said-address
+sw_open "$SW_ASK" decide:D3 '1;2'
+sw_typed 2026-01-01T10:11:00.000Z 'D4: 2'
+expect_eq "AD1: a reply naming another ask answers nothing here (1)" "1||" "$(sw_answer decide:D3)"
+sw_typed 2026-01-01T10:12:00.000Z 'd3:  2.'
+expect_eq "AD1b: …one opening on its own name answers it, the answer read as stated (0)" "0|2|$SW_ID" "$(sw_answer decide:D3)"
+sw_open "$SW_ASK" approve:release approved
+sw_typed 2026-01-01T10:13:00.000Z 'release: approved'
+expect_eq "AD1c: …for every ask, stated bare or not (0)" "0|approved|$SW_ID" "$(sw_answer approve:release)"
+sw_world said-address-two
+sw_open "$SW_ASK" decide:D3 '1;2'
+sw_open "$SW_ASK" decide:D4 '1;2'
+sw_typed 2026-01-01T10:11:00.000Z 1
+expect_eq "AD2: with two decisions open, a bare number the first holds never answers the second (1)" "1||" "$(sw_answer decide:D4)"
+expect_eq "AD2b: …and answers the first (0)" "0|1|$SW_ID" "$(sw_answer decide:D3)"
+
+section "SLOT — an answer's <n> stands for one whole number, and the number read is the message's"
+# fails-when: a slot takes words around the number, a part not a number, or a bare number; the answer's other words
+# are read as a pattern; the number read is not the one the message holds.
+sw_n() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_answer "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_NUM" ); }
+sw_world said-slot
+sw_open "$SW_ASK" approve:size-room 'size-room <n>'
+sw_open "$SW_ASK" raise:fix-cap 'raise fix.cap to <n>'
+sw_open "$SW_ASK" approve:bare '<n>'
+for w in size-room 'size-room 2-3' 'size-room 1,2' 'size-room 22,000 please' 'size-room 22,000..' 'size-room T9' 22,000 \
+         'raise fixXcap to 4'; do sw_typed 2026-01-01T10:11:00.000Z "$w"; done
+expect_eq "SL1: no number, a part that is none, words around it, or a bare number answer nothing (1)" "1|||" "$(sw_n approve:size-room)"
+expect_eq "SL1b: …the answer's other words are words, never a pattern (1)" "1|||" "$(sw_n raise:fix-cap)"
+expect_eq "SL1c: …and an answer that is the slot alone takes no bare number (1)" "1|||" "$(sw_n approve:bare)"
+sw_typed 2026-01-01T10:12:00.000Z $'size-room   22,000\n'; SL_ID="$SW_ID"
+sw_typed 2026-01-01T10:12:30.000Z 'raise fix.cap to 007'; SL_R="$SW_ID"
+expect_eq "SL2: the message with the number where <n> stands, folded, its number with no comma (0)" "0|size-room 22,000|$SL_ID|22000" "$(sw_n approve:size-room)"
+expect_eq "SL2b: …a slot inside the answer reads the number there, as written in digits (0)" "0|raise fix.cap to 007|$SL_R|7" "$(sw_n raise:fix-cap)"
+expect_eq "SL3: an answer with no slot sets no number (0)" "0" "$(sw_open "$SW_ASK" approve:step2 approved; sw_typed 2026-01-01T10:13:00.000Z approved; sw_n approve:step2 | cut -d'|' -f1,4 | tr -d '|')"
+
+section "YES — an ask that proposes takes yes as its first answer; one that proposes nothing, or leaves the machine, does not"
+# fails-when: yes is read as itself and not as the proposal; a number's ask takes no 1, or an approval does; a second
+# ask taking yes states it bare; the release, a waiver or a goal takes yes; capitals or a closing stop break a match.
+sw_prop() { sw_owed "$1" owed_open --answers "$3" --proposes "$2" "ask $2" "Answer $2?" >/dev/null; }  # <instant> <key> <answers>
+sw_y() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_answer "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_NUM" "$SAID_TYPED" ); }
+sw_ans() { sw_owed "$SW_ASK" owed_answers_of "$1" | paste -sd';' -; }
+sw_world said-yes
+sw_prop "$SW_ASK" approve:step2 approved
+expect_eq "YS1: an approval that proposes states yes after its answer, and no 1" "approved;yes" "$(sw_ans approve:step2)"
+sw_typed 2026-01-01T10:11:00.000Z yes; YS_ID="$SW_ID"
+expect_eq "YS1b: yes is its first answer, the message's id and its typed words kept (0)" "0|approved|$YS_ID||yes" "$(sw_y approve:step2)"
+sw_owed 2026-01-01T10:12:00Z bash -c '. "$1/loader.sh" && bionic_need said.sh said_answer && bionic_need owed.sh owed_close \
+  && CLAUDE_CONFIG_DIR="$2" CLAUDE_CODE_SESSION_ID="$3" said_answer approve:step2 "$4" "$5" && owed_close approve:step2 approve "" "$SAID_MESSAGE"' \
+  _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RC_CFG" "$RSID" "$SW_PLAN" "$RP"
+sw_close() { /usr/bin/grep -F "|key=$1|" "$(run_log "$SW_PLAN")" | /usr/bin/grep -F '|reply=approve|' | /usr/bin/grep -F "|message=$YS_ID"; }  # <key>
+expect_eq "YS1c: the close of the ask read holds the message's id and the word typed" "1" "$(sw_close approve:step2 | /usr/bin/grep -c '|typed=yes')"
+sw_prop "$SW_ASK" approve:step1 approved
+sw_owed 2026-01-01T10:13:00Z owed_close approve:step1 approve "" "$YS_ID"
+expect_eq "YS1d: …and a close naming an id no read set holds the id and no typed words" "1|0" \
+  "$(sw_close approve:step1 | /usr/bin/grep -c .)|$(sw_close approve:step1 | /usr/bin/grep -c 'typed=')"
+sw_world said-yes-budget
+sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
+expect_eq "YS2: a budget's ask proposes its number first, keeps the slot, and takes yes and 1" \
+  "raise tests to 1,300;raise tests to <n>;yes;1" "$(sw_ans budget:tests)"
+sw_typed 2026-01-01T10:11:00.000Z 1
+expect_eq "YS2b: 1 is the raise it proposes, at its number (0)" "0|raise tests to 1,300|$SW_ID|1300|1" "$(sw_y budget:tests)"
+sw_world said-yes-other
+sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
+sw_typed 2026-01-01T10:11:00.000Z 'raise tests to 2,000'
+expect_eq "YS2c: …and another number is the slot's (0)" "0|raise tests to 2,000|$SW_ID|2000" "$(sw_y budget:tests | cut -d'|' -f1-4)"
+sw_world said-yes-two
+sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
+sw_prop "$SW_ASK" budget:code 'raise code to 900;raise code to <n>'
+expect_eq "YS4: a second ask that proposes, while one holds yes and 1, states them with its name" \
+  "raise code to 900;raise code to <n>;code: yes;code: 1" "$(sw_ans budget:code)"
+expect_contains "YS4b: …and the line it prints says so, before any answer" '"code: yes"' \
+  "$(sw_owed "$SW_ASK" owed_lines | /usr/bin/grep -F '|key=budget:code|' | tail -1)"
+sw_typed 2026-01-01T10:11:00.000Z yes; YS_A="$SW_ID"
+sw_typed 2026-01-01T10:12:00.000Z 'code: yes'; YS_B="$SW_ID"
+expect_eq "YS4c: yes answers the first (0)" "0|raise tests to 1,300|$YS_A" "$(sw_y budget:tests | cut -d'|' -f1-3)"
+expect_eq "YS4d: …and its name's yes the second (0)" "0|raise code to 900|$YS_B" "$(sw_y budget:code | cut -d'|' -f1-3)"
+sw_world said-yes-none
+sw_prop "$SW_ASK" approve:release approved
+sw_prop "$SW_ASK" waive:kinds waive
+sw_open "$SW_ASK" goal:G1 'keep the target;change course'
+expect_eq "YS5: the release approval and a waiver state no yes, though asked to" "approved|waive" "$(sw_ans approve:release)|$(sw_ans waive:kinds)"
+sw_typed 2026-01-01T10:11:00.000Z yes
+expect_eq "YS5b: yes answers neither, nor a missed goal (1 1 1)" "1 1 1" \
+  "$(for k in approve:release waive:kinds goal:G1; do sw_y "$k" | cut -d'|' -f1; done | paste -sd' ' -)"
+sw_typed 2026-01-01T10:12:00.000Z 'Change course.'
+expect_eq "YS5c: …which its own answer does (0)" "0|change course" "$(sw_y goal:G1 | cut -d'|' -f1-2)"
+sw_world said-yes-case
+sw_prop "$SW_ASK" approve:step2 approved
+sw_open "$SW_ASK" approve:size-room 'size-room <n>'
+sw_typed 2026-01-01T10:11:00.000Z 'YES.'
+sw_typed 2026-01-01T10:12:00.000Z 'Size-Room 22,000.'
+expect_eq "YS6: capitals and a closing stop do not matter to yes (0)" "0|approved" "$(sw_y approve:step2 | cut -d'|' -f1-2)"
+expect_eq "YS6b: …nor to a slot, its number read (0)" "0|size-room 22,000|22000" "$(sw_y approve:size-room | cut -d'|' -f1,2,4)"
 
 section "USED-ONCE — a message recorded as one ask's answer answers no other"
 # fails-when: the close leaves out the message's id, reader_ask_rounds drops it, or said_answer reads past it.
