@@ -135,9 +135,12 @@ function reply_line(s,   n, a, i, o) { n = split(s, a, ";"); if (!n || s == "-")
   o = "\"" a[1] "\""; for (i = 2; i < n; i++) o = o ", \"" a[i] "\""; if (n > 1) o = o " or \"" a[n] "\""
   return "Reply " o "." }'
 
-# ask_open(k), over reader_ask_rounds' lines -> 1 on k's round, OPEN its line while open: at the end, k's open round.
+# Over reader_ask_rounds' lines: ask_open(k) -> 1 on k's round, OPEN its line while open: at the end, k's open round.
+# ask_held() -> 1 on a round open stating answers; HELD[answer] the first such line's NR, HL[NR] the line.
 _OWED_OPEN_AWK="$_READER_ASK_AWK"'
-function ask_open(k) { if (ask_key(line_kv("key")) != ask_key(k)) return 0; OPEN = line_kv("state") == "open" ? $0 : ""; return 1 }'
+function ask_open(k) { if (ask_key(line_kv("key")) != ask_key(k)) return 0; OPEN = line_kv("state") == "open" ? $0 : ""; return 1 }
+function ask_held(   v, n, w, i) { if (!ask_open(line_kv("key")) || OPEN == "" || (v = line_kv("answers")) == "" || v == "-") return 0
+  HL[NR] = $0; n = split(v, w, ";"); for (i = 1; i <= n; i++) if (!(w[i] in HELD)) HELD[w[i]] = NR; return 1 }'
 
 # owed_reply_line <answers> -> Reply "a", "b" or "c".; rc 1 for none.
 owed_reply_line() {
@@ -170,14 +173,14 @@ owed_open() {
   # US-separated: the key's last round, its answers, prompt and sum, this ask's answers cleaned, their sentence
   out="$(printf '%s\n' "$out" | OWED_K="$key" OWED_A="$ans" OWED_Y="$yes" OWED_S="${ans//[!<]/}" OWED_N="${key#*:}" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK$_OWED_REPLY_AWK"'
     ask_open(ENVIRON["OWED_K"]) { L = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent"); A = line_kv("answers"); P = line_kv("prompt"); S = OPEN; next }
-    ask_open(line_kv("key")) && OPEN != "" && (v = line_kv("answers")) != "" && v != "-" { n = split(v, w, ";"); for (i = 1; i <= n; i++) T[w[i]] = 1 }
+    { ask_held() }
     END { s = ENVIRON["OWED_A"]; o = s
       if (s != "-") { n = split(s, w, ";"); m = split(ENVIRON["OWED_Y"], Y, ";"); for (i = 1; i <= m; i++) { w[n + i] = Y[i]; YI[n + i] = 1 }; o = ""
         for (i = 1; i <= n + m; i++) { b = w[i]; gsub(/[|\t\r\n ]+/, " ", b); sub(/^ /, "", b); sub(/ $/, "", b)
           if (!(i in YI) && (tolower(b) == "yes" || (ENVIRON["OWED_S"] != "" && b == "1"))) continue
           if (b == "" || (b in D)) continue; D[b] = 1; a = b
-          if (a in T) a = ENVIRON["OWED_N"] ": " b
-          if (a in T) a = ENVIRON["OWED_K"] ": " b
+          if (a in HELD) a = ENVIRON["OWED_N"] ": " b
+          if (a in HELD) a = ENVIRON["OWED_K"] ": " b
           if (a != b && (a in D)) continue; D[a] = 1
           o = o (o != "" ? ";" : "") a } }
       $0 = S; printf "%s\037%s\037%s\037%s\037%s\037%s\n", L, A, P, line_kv("plan_sum"), o, reply_line(o) }')" || return 1
