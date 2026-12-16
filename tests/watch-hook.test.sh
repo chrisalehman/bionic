@@ -110,9 +110,12 @@ expect_eq "HS2 no row but a live detached run: ten passes, the watcher up throug
 expect_eq "HS2.a …still running after the tenth, silent" "up||" "$WH_UP|$WH_OUT|$WH_ERR"
 wh_kill
 kill "$WH_RUNPID" 2>/dev/null; wait "$WH_RUNPID" 2>/dev/null; printf '0\n' > "$WH_RUNLOG.rc"
-wh_start "$RHD" Stop; wh_up "$RHD" 1
+# The word of whom the watcher waits on is written once its first pass ends, so the check waits for that word: a pass
+# counted or a sleep seen comes before it, since the tick counts itself at its start and the watcher's start floor is a sleep.
+wh_is() { [ "$(wh_field "$1" "$2")" = "$3" ]; }  # <repo> <field> <value>
+wh_start "$RHD" Stop; wait_for "$WH_BOUND" wh_is "$RHD" wait person
 expect_eq "HS2.b …and once the run has ended the next watcher waits on the person" "up|watching|person" \
-  "$WH_UP|$(wh_field "$RHD" state)|$(wh_field "$RHD" wait)"
+  "$(kill -0 "$WH_PID" 2>/dev/null && echo up)|$(wh_field "$RHD" state)|$(wh_field "$RHD" wait)"
 wh_kill
 
 section "§HOOK-REFUSED: a pass the tick refuses is counted and the watcher goes on, waking on the third in a row; a session bionic never engaged gets no watcher"
