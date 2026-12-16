@@ -864,7 +864,7 @@ an_kv() { nt_owed "$1" owed_lines | /usr/bin/grep -F "|key=$2|" | tail -1 | tr '
 an_open() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && shift && owed_open "$@" && printf "%s|%s" "$OWED_ANSWERS" "$OWED_PROMPT"' _ "$NT_LIB" "${@:2}" ) 2>/dev/null; }
 RA="$(nt_run nt-answers)"
 nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"
-AN_Q='Do you approve these requirements? Reply "approved".'
+AN_Q='Do you approve these requirements? Reply "approved" or "yes".'
 expect_eq "AS1 the Step-1 card's ask records its one answer" "approved" "$(an_kv "$RA" approve:step1 answers)"
 expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
 expect_eq "AS1b …the card prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "$AN_Q" | tr -d ' ')"

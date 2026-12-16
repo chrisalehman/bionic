@@ -141,7 +141,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why the design it names does not fit>'] [--starter person]] [--files+ <path>]... [--suites+ <suite>]...   record a binding call for a live writer once the second opinion is asked, --adds the whole minutes it adds to the run (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --starter person quotes the person's latest message, with its session; --files+ and --suites+ grant, with or without a call, widening the writer's row, and every later brief of its row carries the grant"
   die "  bash ${HOOK_DIR}/session-poker.sh ruling-ack <id>   the writer's acknowledgement of a ruling it was shown (marks it shown)"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); --born … --ruled '<the person's words>' admits one instead, once they typed those words after its refusal; --born … --why '<why this fix is owed past the cap>' is what a row registered past fix-cap: carries, since the raise of the cap is written with it and is refused without it; a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop says, on the person's word, that a pending row's work is no longer owed: one drop event, the plan not written"
+  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); --born … --ruled admits one instead on the person's reply to the ask its refusal opened; --born … --why '<why this fix is owed past the cap>' is what a row registered past fix-cap: carries, since the raise of the cap is written with it and is refused without it; a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop says a pending row's work is no longer owed: one drop event, the plan not written"
   die "  bash ${HOOK_DIR}/session-poker.sh start <id> [<name>] [--role <role>]   start row <id>, written into the bound plan first: its birth (as task-add), its brief (as brief) and its tree (spawn-worktree.sh create --for the name), then the Agent call printed whole and the one task-list entry it owes; an act that stands is kept, and a tree the row recorded is marked for the name"
   die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... [--suites+ <suite>]... [--suites=<a,b>] [--reexec+ '<cmd>']... --reason <why>   widen a live row's contract (--suites= narrows its suites): a successor row, judged by the dispatch grammar"
   die "  bash ${HOOK_DIR}/session-poker.sh current <N> [--check]   advance the run's step: judged as a commit at <N> would be, then one step event in the run's log, the plan unwritten (9 is close-out's); --check (5-8) runs the judgment, appends nothing, and answers would advance or would refuse on its first line, exiting 0 on either answer"
@@ -185,8 +185,8 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh resume <handoff.md>   the one door: engage this session when it is not, bind the plan the file names, adopt and tick; print the run in a dozen lines (bound, step, agents running, landed since, owed now, watch) and the path of the recap file holding the rest (task-list:, settled:, open:, the step file). A closed or no-run file binds nothing"
   die "  bash ${HOOK_DIR}/session-poker.sh promote <adr|design|requirement> <path>   copy one durable record into the project's tracked home (docs-tracked: in .bionic/config.yaml, docs/ when absent) as <home>/<kind>s/<name>, the run number dropped from the name; a plan, a log or a run record is refused and nothing is copied"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions [--all]   the bound run's rulings, D<n> · \"<reply>\" · <who> <date> · <title>, from record/<wave>/design-ledger.md and the run's log as one list; --all: every run's, keyed by wave, with the ADRs (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh decisions put D<n> '<what is decided>' [<row>…] --options <n>   during a run, append the decision's put to the run's log, ask it with its option numbers as the answers, and print its wait line: what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain"
-  die "  bash ${HOOK_DIR}/session-poker.sh decisions rule D<n> '<reply>'   during a run, on the user's reply, append the ruling, its reply and who said it, to the run's log and close the decision's ask; approve D<n> and a release approval card's reply rule through the same writer; a decision already ruled is refused"
+  die "  bash ${HOOK_DIR}/session-poker.sh decisions put D<n> '<what is decided>' [<row>…] --options <n> [--recommends <k>] [--grants <k>=<approval>:<words>|<k>=raise:<allowance>:<n>]…   during a run, append the decision's put to the run's log, ask it with its option numbers, bare and after its name, as the answers, the recommended first and yes taking it; ruling option k performs every grant it carries; print its wait line: what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain"
+  die "  bash ${HOOK_DIR}/session-poker.sh decisions rule D<n>   during a run, read the person's reply to the decision's ask, the first message they typed after its put that is one of its answers, append the ruling, that reply and who said it, to the run's log and close the ask naming the message; approve D<n> and a release approval card's reply rule through the same writer; a decision already ruled is refused"
   die "  bash ${HOOK_DIR}/session-poker.sh brief <row> [<name>]   render the dispatch brief of that plan row into record/<wave>/briefs/<name>.md (<name> the agent's, else the fill's for the row): the scaffold from the row, the judgment from the task's own section of the plan, the review range, Questions and Lands-red from the reader; it never rewrites a brief it did not render, and never changes the plan"
   exit 2
 }
@@ -348,6 +348,8 @@ case "$VERB" in
                 TA_CALL="$(ruling_clean "$2")"; shift 2 ;;
         --why) { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "task-add --why takes why this fix is owed past the cap: the reason the raise of fix-cap carries."
                 TA_WHY="$(ruling_clean "$2")"; shift 2 ;;
+        # The person's ruling of a fourth fix is their reply to its ask, read by the verb, never passed.
+        --ruled) TA_RULED=yes; shift ;;
         *) RULE_REST+=("$1"); shift ;;
       esac
     done
@@ -358,13 +360,6 @@ case "$VERB" in
       case "$TA_HAS" in *cause*belongs*|*belongs*cause*) ;; *) usage "task-add: --call takes --cause '<why>' and --belongs '<where>'." ;; esac
     elif [ "${#TA_CALL_FACTS[@]}" -gt 0 ]; then
       usage "task-add: --cause, --belongs and --kept go with --call '<what changed in the approach>'."
-    fi
-    # --ruled, last, takes the person's words that rule a fourth fix on one file; a line break is the usage error.
-    case "${*: -1}" in --ruled) usage "task-add: --ruled takes the person's words ruling the fourth fix." ;; esac
-    if [ $# -ge 2 ] && [ "${*: -2:1}" = "--ruled" ]; then
-      TA_RULED="${*: -1}"
-      case "$TA_RULED" in ''|*$'\n'*|*$'\r'*) usage "task-add: --ruled takes the person's words on one line, not empty." ;; esac
-      set -- "${@:1:$(($# - 2))}"
     fi
     # --judged, last, takes the orchestrator's why for a finding outside fix-policy:, as --drop takes the person's words.
     case "${*: -1}" in --judged) usage "task-add: --judged takes the orchestrator's why: the call that fixes a finding outside fix-policy:." ;; esac
@@ -407,7 +402,7 @@ case "$VERB" in
     [ -z "$TA_RULED" ] || [ -n "$TA_BORN$TA_BORN_IDS" ] || usage "task-add: --ruled rules a fourth fix: write it after --born <record>#<n>[,…], 'review S<n> <on|off>' or own."
     [ -z "$TA_CALL" ] || [ -n "$TA_BORN$TA_BORN_IDS" ] || usage "task-add: --call registers a fourth fix: write it with --born <record>#<n>[,…], 'review S<n> <on|off>' or own."
     [ -z "$TA_WHY" ] || [ -n "$TA_BORN$TA_BORN_IDS" ] || usage "task-add: --why gives the reason for a raise of fix-cap: write it with --born <record>#<n>[,…], 'review S<n> <on|off>' or own."
-    [ -z "$TA_CALL" ] || [ -z "$TA_RULED" ] || usage "task-add: a fourth fix is admitted by --call (the orchestrator's) or by --ruled (the person's words), not both."
+    [ -z "$TA_CALL" ] || [ -z "$TA_RULED" ] || usage "task-add: a fourth fix is admitted by --call (the orchestrator's) or by --ruled (the person's reply), not both."
     [ -z "$TA_JUDGED" ] || [ -n "$TA_BORN_IDS" ] || usage "task-add: --judged names a finding the row fixes: write it with --born <record>#<n>[,<record>#<n>…]."
     if [ $# -ne 1 ]; then
       usage "task-add takes the id of a row an edit of the plan has written ($PLAN_EDIT_HOW), then optionally --born <record>#<n>[,…], --born 'review S<n> <on|off>', --born own or --born regression:<name>. A review row's questions are written in its task cell, ' · questions: <q>[,<q>]'."
@@ -529,14 +524,13 @@ case "$VERB" in
     AP_RAISE=""; AP_NUM=""; AP_ADDS=""
     # A raise names no task, so it states the whole minutes it adds.
     if [ "${1:-}" = raise ]; then
-      [ $# -eq 6 ] && [ -n "${4//[[:space:]]/}" ] && [ "$5" = --adds ] && case "$6" in ''|*[!0-9]*) false ;; esac \
+      [ $# -eq 4 ] && [ "$3" = --adds ] && case "$4" in ''|*[!0-9]*) false ;; esac \
         && bionic_need plan-read.sh allowance_raised && allowance_raised "$2" \
-        || usage "approve raise takes an allowance the raise verb moves, $(allowance_raised 2>/dev/null | paste -sd, - | sed 's/,/, /g'), the number the person gives it, their whole message, and --adds <the minutes it adds>, a whole number."
-      AP_RAISE="$2"; AP_NUM="$3"; AP_ADDS="$6"; set -- raise "$4"
+        || usage "approve raise takes an allowance the raise verb moves, $(allowance_raised 2>/dev/null | paste -sd, - | sed 's/,/, /g'), and --adds <the minutes it adds>, a whole number; the number is the one in the person's reply to its ask, never passed."
+      AP_RAISE="$2"; AP_ADDS="$4"; set -- raise -
     elif [ "${1:-}" = size-room ]; then
-      [ $# -ge 3 ] && [ $# -le 4 ] && [ -n "${3//[[:space:]]/}" ] \
-        || usage "approve size-room takes the room the person gives, their whole message, and optionally why."
-      AP_NUM="$2"; set -- size-room "${@:3}"
+      [ $# -eq 1 ] || usage "approve size-room takes no number and no words: it reads the person's reply to its ask, \"size-room <n>\"."
+      set -- size-room -
     elif [ $# -ne 1 ] || [ -z "$1" ]; then
       usage "approve takes the approval's name alone: the person's reply is read from the conversation, never passed."
     fi
@@ -772,15 +766,17 @@ $1"; shift ;;
     ;;
   # THE REGISTER. At most one flag, --all.
   decisions)
-    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN="" DC_GRANT="" DC_OPTIONS=""
+    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN="" DC_GRANT="" DC_OPTIONS="" DC_REC=""
     if [ $# -eq 1 ] && [ "$1" = --all ]; then DC_ALL=yes
     elif [ $# -ge 1 ] && [ "$1" = put ]; then
       [ $# -ge 3 ] || usage "decisions put takes the decision's number, what is decided and the rows it holds or --holds none, as in: decisions put D7 'which findings reach the user' T4 T5."
       DC_PUT="$2"; DC_TITLE="$3"; shift 3
       while [ $# -gt 0 ]; do
         case "$1" in
-          --grants) { [ $# -ge 2 ] && [ -z "$DC_GRANT" ]; } || usage "decisions put takes one --grants and its value."
-            DC_GRANT="$2"; shift 2 ;;
+          --grants) [ $# -ge 2 ] || usage "decisions put takes --grants and its value, once for each grant."
+            DC_GRANT+="${DC_GRANT:+$'\n'}$2"; shift 2 ;;
+          --recommends) { [ $# -ge 2 ] && [ -z "$DC_REC" ]; } || usage "decisions put takes one --recommends and the option's number."
+            DC_REC="$2"; shift 2 ;;
           --options) { [ $# -ge 2 ] && [ -z "$DC_OPTIONS" ]; } || usage "decisions put takes one --options and the number of options."
             DC_OPTIONS="$2"; shift 2 ;;
           *) DC_HOLDS+="${DC_HOLDS:+ }$1"; shift ;;
@@ -791,9 +787,10 @@ $1"; shift ;;
         DC_OWN=yes; ruling_flags "${@:5}"
         set -- "$1" "$2" "$4" ${RULE_REST[@]+"${RULE_REST[@]}"}
       fi
-      [ $# -eq 3 ] || usage "decisions rule takes the decision's number and the user's reply, as in: decisions rule D7 '1', or --own and the rule the orchestrator applied, as in: decisions rule D7 --own 'the stop rule names it' --cause c --belongs b --adds 0, --adds the whole minutes it adds."
-      DC_RULE="$2"; DC_REPLY="$3"
-    elif [ $# -ne 0 ]; then usage "decisions takes --all, put D<n> '<what is decided>', rule D<n> '<reply>', or rule D<n> --own '<the rule applied>'."; fi
+      if [ -n "$DC_OWN" ]; then [ $# -eq 3 ]; else [ $# -eq 2 ]; fi \
+        || usage "decisions rule takes the decision's number alone, as in: decisions rule D7, and reads the person's reply to its ask; or --own and the rule the orchestrator applied, as in: decisions rule D7 --own 'the stop rule names it' --cause c --belongs b --adds 0, --adds the whole minutes it adds."
+      DC_RULE="$2"; DC_REPLY="${3:-}"
+    elif [ $# -ne 0 ]; then usage "decisions takes --all, put D<n> '<what is decided>', rule D<n>, or rule D<n> --own '<the rule applied>'."; fi
     ;;
   # brief <row> [<name>]: the shapes, and whether the plan has the row, are the verb's refusal (1).
   brief)
