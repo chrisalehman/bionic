@@ -10,3 +10,5 @@
   by SendMessage and end your turn: the reply resumes you; send a non-blocking one and keep
   working. A `bionic ruling`, in hook context or a refusal, binds you:
   act on it, then run its `ruling-ack` call.
+- **A place left open** is a `- ` item under `## Open` in your record; `ready` waits until it
+  opens `fixed:` or `ruled <id>:`.
