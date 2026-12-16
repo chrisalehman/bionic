@@ -151,8 +151,8 @@ A writer is the first act of a plan that cannot be taken back by closing a file.
 approval only a read-only role dispatches: ${4-}.
 
 Fix: put the Step-3 card to the user and wait for the literal word 'approved'; then
-     record it, their reply verbatim, in the run's log:
-       bash $(refuse_shell_word "${5-}/session-poker.sh") approve plan '<the reply, verbatim>'
+     record it in the run's log; the verb reads their reply itself:
+       bash $(refuse_shell_word "${5-}/session-poker.sh") approve plan
      Silence, a question, or a partial reply is never recorded as approval.
 
 Then retry the dispatch." ;;
@@ -192,7 +192,7 @@ An approval is an act of the user. The row waits for it, the ready set does not 
 dispatch starts it before the line exists.
 
 Fix: put the decision to the user; on their reply, record it, then retry the dispatch:
-       bash $(refuse_shell_word "${5-}/session-poker.sh") approve ${2-} '<the reply, verbatim>'
+       bash $(refuse_shell_word "${5-}/session-poker.sh") approve ${2-}
      Silence, a question, or a partial reply is never recorded as approval." ;;
     approval-unread)  # <row> <approval name> <dispatch name> <plan>
       _dispatch_words "the run's facts could not be read" "dispatch again" \

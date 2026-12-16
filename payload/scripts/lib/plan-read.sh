@@ -541,7 +541,7 @@ budget_text() {  # <plan> -> BUDGET_TEXT: the text step3's approval kept (Steps 
   BUDGET_TEXT="$1"
 }
 
-BUDGET_WAY_BACK="session-poker.sh plan-amend shows the plan as it stands, then approve plan '<the person's words>' keeps it."
+BUDGET_WAY_BACK="session-poker.sh plan-amend shows the plan as it stands, then approve plan keeps it."
 budget_unkept() { printf "the run of %s holds the plan's approval and no kept text of it, so %s; %s.\n" "$1" "$2" "$3"; }
 
 budget_rule() {  # <plan> <budget> -> `<amount> <allowance, 0 with no rule> <raised|approved|plan>`

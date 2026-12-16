@@ -346,8 +346,10 @@ ro_said() {
 }
 RO_PLAN="$RO/bionic/$FR_PLAN_REL"
 pa_in "$RO_PLAN" awk '/^## / { s = ($0 ~ /^## T1 /) } !(s && /^(suites|lands-on): /)'
-ro_said approved; pa_edited_before_words "$RO_PLAN"
+pa_edited_before_words "$RO_PLAN"
 _fr_env "$RO" env BIONIC_NOW_EPOCH="$PA_EARLY" bash "$BIONIC_HOOKS_DIR/session-poker.sh" plan-amend > "$RO_OUT" 2>&1; RO_RC=$?
+# The person types the amendment's answer as its ask states it.
+ro_said "$(_fr_env "$RO" bash -c '. "$1/owed.sh"; owed_answers_of approve:step3 "$2" "$PWD"' _ "$PA_LIB" "$RO_PLAN" | head -1)"
 ro_show
 ro_poke approve plan
 expect_eq "O-4 with the two lines taken out, the plan is adopted on one approval (exit 0)" "0|2|1" "$RO_RC|$(ro_appr)"

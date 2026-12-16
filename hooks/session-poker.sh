@@ -80,10 +80,10 @@ POKER_WORD="$(refuse_shell_word "${HOOK_DIR}/session-poker.sh")"
 
 # The person's ledger, sourced softly: the tick opens and sends each gate request, approve and waive close one.
 bionic_need owed.sh owed_send
-# poker_owed_close <root> <key> <by> -> always 0, prints nothing: the answer verb closes the item.
+# poker_owed_close <root> <key> <by> [<message>] -> always 0, prints nothing: the answer verb closes the item.
 poker_owed_close() {
   declare -F owed_close >/dev/null 2>&1 || return 0
-  OWED_ROOT="$1" owed_close "$2" "$3" >/dev/null 2>&1
+  OWED_ROOT="$1" owed_close "$2" "$3" "" "${4:-}" >/dev/null 2>&1
   return 0
 }
 
@@ -149,8 +149,8 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh order '<the user's words>'   record the user's order: an order event with the words in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift '<the user's words>'   end the open order on words the user typed: an order: lifted line with the time and the order's words"
   die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>'|--by D<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file '<their words>'|file --by D<n>   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
-  die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<glob>|budget:<name> | lift <n>   a standing approval's ask; approve standing.<n> '<words>' records the reply"
-  die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed; approve raise <allowance> <n> '<message>' and approve size-room <n> '<message>' record the number <n>, which stands in their message as a whole word"
+  die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<glob>|budget:<name> | lift <n>   a standing approval's ask; approve standing.<n> records the reply"
+  die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on the first message they typed after its ask that is one of its answers; approve raise <allowance> <n> '<message>' and approve size-room <n> '<message>' record the number <n>, which stands in their message as a whole word"
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
@@ -529,8 +529,8 @@ case "$VERB" in
       [ $# -ge 3 ] && [ $# -le 4 ] && [ -n "${3//[[:space:]]/}" ] \
         || usage "approve size-room takes the room the person gives, their whole message, and optionally why."
       AP_NUM="$2"; set -- size-room "${@:3}"
-    elif [ $# -lt 2 ] || [ $# -gt 3 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
-      usage "approve takes the approval's name, the user's reply, verbatim, and optionally why."
+    elif [ $# -ne 1 ] || [ -z "$1" ]; then
+      usage "approve takes the approval's name alone: the person's reply is read from the conversation, never passed."
     fi
     case "$1" in
       copy:????????????) case "${1#copy:}" in *[!0123456789abcdef]*) false ;; esac ;;
@@ -538,10 +538,10 @@ case "$VERB" in
         case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) false ;; esac ;;
       *) false ;;
     esac || usage "approve: '$1' is not an approval name: a letter or a digit, then letters, digits, '.', '_' or '-'; or copy:<12-hex>."
-    AP_NAME="$1"; AP_REPLY="$2"; AP_WHY="${3:-}"
+    AP_NAME="$1"; AP_REPLY="${2:-}"; AP_WHY="${3:-}"
     ;;
   plan-amend)
-    [ $# -eq 0 ] || usage "plan-amend takes no words: it shows the change and asks it; the person's reply, typed after that, is recorded by approve plan '<their words>'."
+    [ $# -eq 0 ] || usage "plan-amend takes no words: it shows the change and asks it; the person's reply, typed after that, is recorded by approve plan."
     ;;
   bypass)
     [ $# -eq 3 ] && [ "$2" = --why ] && [ -n "${1//[[:space:]]/}" ] && [ -n "${3//[[:space:]]/}" ] \
