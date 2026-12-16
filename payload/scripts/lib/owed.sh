@@ -135,11 +135,12 @@ function reply_line(s,   n, a, i, o) { n = split(s, a, ";"); if (!n || s == "-")
   o = "\"" a[1] "\""; for (i = 2; i < n; i++) o = o ", \"" a[i] "\""; if (n > 1) o = o " or \"" a[n] "\""
   return "Reply " o "." }'
 
-# Over reader_ask_rounds' lines: ask_open(k) -> 1 on k's round, OPEN its line while open; ask_held() -> HELD[answer],
-# the NR of the first open round stating it, HL[NR] its line.
+# Over reader_ask_rounds' lines: ask_open(k) -> 1 on k's round, OPEN its line while open; ask_held([t]) -> HELD[answer],
+# the NR of the first round stating it, open now or at second t, HL[NR] its line.
 _OWED_OPEN_AWK="$_READER_ASK_AWK"'
 function ask_open(k) { if (ask_key(line_kv("key")) != ask_key(k)) return 0; OPEN = line_kv("state") == "open" ? $0 : ""; return 1 }
-function ask_held(   v, n, w, i) { if (!ask_open(line_kv("key")) || OPEN == "" || (v = line_kv("answers")) == "" || v == "-") return 0
+function ask_held(t,   v, n, w, i) { ask_open(line_kv("key"))
+  if ((t == "" ? OPEN == "" : !(line_kv(OPEN == "" ? "opened" : "at") < t && (OPEN != "" || t <= line_kv("at")))) || (v = line_kv("answers")) == "" || v == "-") return 0
   HL[NR] = $0; n = split(v, w, ";"); for (i = 1; i <= n; i++) if (!(w[i] in HELD)) HELD[w[i]] = NR; return 1 }'
 
 # owed_reply_line <answers> -> Reply "a", "b" or "c".; rc 1 for none.
@@ -258,7 +259,8 @@ owed_plan_rows() {
 # owed_close <key> <by> [<at ISO-UTC>] [<message>] -> rc 0; the open round closed at <at>, else now. A key not open is
 # left. A message, `<id> <words typed>` or an id, is kept as `message=` and `typed=`.
 owed_close() {
-  local key="${1:-}" by at f st msg="${4%% *}" typed=""
+  local key="${1:-}" by at f st msg="${4:-}" typed=""
+  msg="${msg%% *}"
   _owed_key_ok "$key" || return 1
   case "$msg" in *[!A-Za-z0-9-]*) return 1 ;; esac
   key="$(owed_key "$key")"

@@ -652,7 +652,7 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
   [ -n "$belongs" ] || { _call_refused 'no belongs'; rc=2; }
   case "$adds" in '') _call_refused 'no minutes it adds'; rc=2 ;; *[!0-9]*) _call_refused "$adds is no whole number of minutes"; rc=2 ;; esac
   if [ "$by" = diagnosis ]; then
-    case "$question" in evidence|adversarial|structure) ;; *) _call_refused 'a diagnosis names its question: evidence, adversarial or structure'; rc=2 ;; esac
+    { bionic_need proof.sh proof_question_ok && proof_question_ok "$question"; } || { _call_refused 'a diagnosis names its question: evidence, adversarial or structure'; rc=2; }
     [ -n "$missed" ] || { _call_refused 'no missed: why the last attempt missed the cause'; rc=2; }
   elif [ -n "$question$missed" ]; then
     _call_refused "question and missed are a diagnosis's facts"; rc=2

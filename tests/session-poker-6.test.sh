@@ -13,6 +13,7 @@ POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"
+verb_said() { [ "$RC" = 0 ] || printf '      the verb said: %s\n' "${1-$OUT}" | head -4; }
 
 section "§SEV §FACT-rate §FACT-table §FACT-derive §FACT-shown §FACT-old §CUR8-sev: a reading pushed the severity scale carries each finding's severity and reach, and the tool derives the priority and the verdict (wave-28 T15; REQ-8 AC-8.1, AC-8.3, AC-8.4, AC-8.5, AC-8.6, AC-8.8; D19)"
 # With `severity` in the reader row's `pushed=`, `proof-add review` requires `findings: <n>`, that many `finding:` lines,
@@ -349,7 +350,7 @@ expect_eq "AW-2 a second refusal on the same failing question opens nothing new:
   "$RC|$(sev_store | /usr/bin/grep -c '|key=waive:adversarial|state=open|')|$([ "$(sev_store | /usr/bin/grep '|key=waive:adversarial|')" = "$SEV_AW" ] && echo same)"
 SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RSEV" waive; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RSEV" waive adversarial
 expect_eq "AW-3 the waive verb records the person's answer to the ask the refusal opened (exit 0)" "0" "$RC"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+verb_said
 expect_contains "AW-3a …and closes the item it answers" "|key=waive:adversarial|state=closed|by=waive|" "$(sev_store)"
 # The waiver taken back where it stands: no verb takes one back, so its event comes out of the run's log by hand.
 AW_LOG="$(run_log "$PSEV")"
@@ -534,9 +535,9 @@ awk '{ print } /^\| T5 \| 5 \| verify / {
   print "| T8 | 8 | integrate | the merge | — | 30 | REQ-1 | — | — |" }' "$PVG" > "$PVG.tmp" && mv "$PVG.tmp" "$PVG"
 printf 'run/v1|ev=%s|at=2026-10-04T00:4%s:00Z\n' 'dispatch|row=T6|name=test-runner' 0 'published|row=T6' 1 'dispatch|row=T7|name=implementor' 2 \
   'published|row=T7' 3 >> "$VG_LOG"
-# vg_relask: the release card's ask, at 10:00, before the typed 10:05.
-vg_relask() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1767261600 owed_open --answers approved approve:release "approve: release" r' _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"; }
-vg_relask; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release
+# vg_relask: the release card's ask, at 10:00, before the typed 10:05, then the approve verb.
+vg_relask() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1767261600 owed_open --answers approved approve:release "approve: release" r' _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release; }
+vg_relask
 expect_eq "VG-5 the plan is in the order, and the user approves the release at C2 (exit 0)" "0|T6|$VG_C2" \
   "$RC|$(bash -c '. "$1/units.sh" && units_order "$2"' _ "${S46_LIB%/*}" "$PVG")|$(bash -c '. "$1" && proof_approved_head "$2" release' _ "$S46_LIB" "$PVG")"
 s57_commit "$VG_WT" .bionic/docs/record/wave-01-fixture/notes.md P1 >/dev/null
@@ -560,7 +561,7 @@ VG_C3="$(s57_commit "$VG_WT" lib/b.sh C3)"
 { printf 'run/v1|ev=ready|row=T10|suites=a.test.sh|at=2026-10-04T14:00:00Z\n'; printf 'run/v1|ev=verdict|row=T10|commit=%s|suite=a.test.sh|result=green|log=/fixture/T10.log|at=2026-10-04T14:05:00Z\n' "$VG_C3"
   printf 'run/v1|ev=published|row=T10|commit=%s|kind=land|by=w-T10|why=landed|at=2026-10-04T14:10:00Z\n' "$VG_C3"; } >> "$VG_LOG"
 seal_fixture "$PVG" "$VG_LOG"
-vg_relask; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release
+vg_relask
 expect_eq "VG-5c precondition: the user approves the release at the code head C3 (exit 0), settling that head" "0|$VG_C3|$VG_C3" \
   "$RC|$(bash -c '. "$1" && proof_approved_head "$2" release && proof_approved_head "$2" settlement' _ "$S46_LIB" "$PVG" | paste -sd'|' -)"
 vg_mu ""  # The settlement taken out, the rows below read the head without it.
@@ -675,12 +676,12 @@ rs_typed 2026-10-21T00:00:30.000Z "$RS_LONG"
 poke "$RVG" approve step0
 expect_eq "RS-8b 'approved' opening a longer message typed after its ask was opened is no approval" "1|" "$RC|$(rs_approval step0)"
 rs_typed 2026-10-21T00:00:40.000Z 'approved'
-poke "$RVG" approve step0
+BIONIC_NOW_EPOCH=1792541000 poke "$RVG" approve step0
 expect_eq "RS-8c AC-18.2 the answer typed after its ask is the approval, recorded as typed (exit 0)" \
   "0|1" "$RC|$(rs_approval step0 | /usr/bin/grep -cF "|said=approved|")"
 RS_TWO=$'step1:\napproved'
 rs_typed 2026-10-21T00:01:00.000Z "$RS_TWO"
-poke "$RVG" approve step1
+BIONIC_NOW_EPOCH=1792541000 poke "$RVG" approve step1
 expect_eq "RS-9 AC-18.3 the person's answer, typed with a line break, is read and recorded folded to one line (exit 0)" \
   "0|1" "$RC|$(rs_approval step1 | /usr/bin/grep -c '|said=step1: approved|')"
 poke "$RVG" waive structure; rs_typed 2099-01-01T00:00:00.000Z $'waive\n'
@@ -865,7 +866,7 @@ AN="$(make_repo amend-narrow)"; new_roster "$AN"
 s30_row "$AN" suites_allowed="a.test.sh b.test.sh c.test.sh"
 poke "$AN" amend w1 --suites=a.test.sh,b.test.sh --reason 'c is not run by this row'
 expect_eq "AN-1 narrowing to a subset exits 0" "0" "$RC"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+verb_said
 expect_eq "AN-1b …the successor row holds exactly the narrower set" "a.test.sh b.test.sh" "$(s30_field "$(s30_last "$AN")" suites_allowed)"
 poke "$AN" amend w1 --suites=a.test.sh --reason 'b is not run either'
 expect_eq "AN-2 narrowing again exits 0, the set cut to a" "0|a.test.sh" \
@@ -959,7 +960,7 @@ vd_cell() { s48_row "$VD_P" "$1" | cut -d'|' -f"$2"; }  # <row> <4 task | 8 File
 expect_eq "RF-5 setup: the double plan reads rigor: double" "rigor: double" "$(/usr/bin/grep -m1 '^rigor:' "$VD_P")"
 TA_PASTE=1 ta_add "$VD" T9 6 review "the auditor's re-read. The auditor reads the evidence once." w01-audit — 30 REQ-1 "$VD_REC/auditor-evidence.md" --questions evidence
 expect_eq "RF-5 AC-5.1 task-add --questions evidence at double with one record is admitted (exit 0)" "0" "$RC"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+verb_said
 expect_contains "RF-5b …and the task cell carries questions: evidence" " · questions: evidence" "$(vd_cell T9 4)"
 expect_eq "RF-5c …its Files keep the one record, and its artifact cell names it" "$VD_REC/auditor-evidence.md|$VD_REC/auditor-evidence.md" \
   "$(vd_cell T9 8)|$(vd_cell T9 9)"
@@ -1045,7 +1046,7 @@ RP_BASE="$(git -C "$RP" rev-parse "$S59W_A^")"
 rp_rec critic-adversarial.md "$RP_BASE" "$S59W_C"; rp_add critic-adversarial.md
 expect_eq "rf9-0 control: the first pass, the record the row's Files name, registers (exit 0), its proof in the log once" "0|1" \
   "$RC|$(rp_regs critic-adversarial.md)"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT" | head -4
+verb_said
 # A fix lands (D) and the reviewer reads again, to the new head.
 ( printf 'D\n' >> "$RP/.worktrees/01-fixture/a.sh" && git -C "$RP/.worktrees/01-fixture" commit -qam "landing D" ) >/dev/null 2>&1
 RP_D="$(git -C "$RP/.worktrees/01-fixture" rev-parse HEAD)"; rp_launch
@@ -1053,7 +1054,7 @@ rp_rec critic-adversarial-2.md "$RP_BASE" "$RP_D"; rp_add critic-adversarial-2.m
 RP_OUT="$OUT"
 expect_eq "rf9 a second pass registers as the question's newest reading, rc 0, no amend line" "0|1|0" \
   "$RC|$(rp_regs critic-adversarial-2.md)|$(rp_amends)"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$RP_OUT" | head -4
+verb_said "$RP_OUT"
 expect_contains "rf9-back …and returns the relaunched review row it read for" "T6 back to pending" "$RP_OUT"
 expect_contains "rf9a …the newest reading of adversarial is the second pass, at the head" \
   "evidence=record/wave-01-fixture/critic-adversarial-2.md question=adversarial reader=w-crit" "$(s46_proved "$RP_P" | tail -1)"
@@ -1104,7 +1105,7 @@ lr_read() {  # <record name> <question> -> a registered passing reading of <ques
 lr_read critic-evidence.md evidence
 TA_PASTE=1 ta_add "$VC" T14 6 review "the critic's second read. The critic reads the run again." critic — 30 REQ-1 — head
 expect_eq "LR-1 AC-7.1 a review row of a question with one registered reading names the second reading's record, the other questions' first"   "0|$LR_REC/critic-evidence-2.md, $LR_REC/critic-adversarial.md, $LR_REC/critic-structure.md" "$RC|$(lr_cell T14 8)"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT" | head -4
+verb_said
 expect_eq "LR-1b …its artifact cell, the record its landing takes, is that second record" "$LR_REC/critic-evidence-2.md" "$(lr_cell T14 9)"
 lr_read critic-evidence-2.md evidence; lr_read critic-adversarial.md adversarial
 TA_PASTE=1 ta_add "$VC" T15 6 review "the critic's third read. The critic reads the run again." critic — 30 REQ-1 — head
