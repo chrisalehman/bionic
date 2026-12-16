@@ -160,11 +160,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at 38d72bde3e89e36edcba70d182595e0519219b4d on 2026-12-16T17:58:53Z:
+`landing-report --rows` at 23fbeb257734b65466a42949f7196cab5527ac61 on 2026-12-16T18:23:44Z:
 
 ```
-landings: queue=58 hand=0 git=0 · ready-to-landed median=17.3m p75=36.5m max=275.9m · runs: green=270 red=2 none=1 discarded=5 red-then-green=0 run=353 absent=0 reused=0 · waited median=3s · killed=13
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=3.3m · suites median=13.3m p75=22.9m · rework median=0.0m p75=5.0m
+landings: queue=59 hand=0 git=0 · ready-to-landed median=16.8m p75=36.4m max=275.9m · runs: green=270 red=2 none=1 discarded=5 red-then-green=0 run=355 absent=0 reused=0 · waited median=2s · killed=13
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=3.2m · suites median=13.1m p75=22.2m · rework median=0.0m p75=4.8m
 T44 queue ready=2026-12-15T15:45:57Z landed=2026-12-15T15:46:54Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=- run=-
 T2 queue ready=2026-12-15T15:40:23Z landed=2026-12-15T15:53:47Z minutes=13.4 runs=1 queued=0.0 gate=0.9 suites=6.2 rework=6.3 width=1 held-by=T17/session-poker-6.test.sh:0.4m test-wait room=- run=-
   landing-line-3.test.sh green promised=177s actual=238s ratio=1.34
@@ -501,7 +501,8 @@ T65 queue ready=2026-12-16T16:53:54Z landed=2026-12-16T17:12:27Z minutes=18.6 ru
 T66 queue ready=2026-12-16T17:11:52Z landed=2026-12-16T17:17:38Z minutes=5.8 runs=2 queued=0.0 gate=0.0 suites=5.7 rework=0.0 width=13 held-by=- test-wait room=76s run=1349s
   notify.test.sh green promised=118s actual=172s ratio=1.46
   notify.test.sh green promised=118s actual=172s ratio=1.46
-run: tasks=66 landed=61 planned=43 added=23 · full-runs=4 · criteria=86 met=84 waived=0 · calls=210 born=12 design=180 diagnosis=3 fourth-fix=5 person-raise=2 raise=7 repeat=1
+T41 queue ready=2026-12-16T18:01:45Z landed=2026-12-16T18:06:09Z minutes=4.4 runs=0 queued=0.0 gate=0.0 suites=1.7 rework=2.7 width=- held-by=- test-wait room=1s run=26s
+run: tasks=67 landed=62 planned=43 added=24 · full-runs=4 · criteria=86 met=84 waived=0 · calls=215 born=13 design=183 diagnosis=4 fourth-fix=5 person-raise=2 raise=7 repeat=1
 ```
 
 ## 2.10.0 — 2026-12-14
