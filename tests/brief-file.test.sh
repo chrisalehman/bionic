@@ -27,6 +27,8 @@
 #            a born row's section edited, then shown by plan-amend and approved on the person's words, renders.
 #   §USERS   a row's brief lists each use of the functions its `changes:` line names, by file and line, at the
 #            working head; a row saying none lists none.
+#   §FIXES-READ a review whose question is unconfirmed is briefed to read the fixes alone: from the failed reading's
+#            head to the working head, its findings and each fix task with its landing.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -34,6 +36,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"
@@ -546,5 +549,35 @@ expect_eq "US-1b …beside the range: after the working head, before the plan's 
   "$(awk '/^Working head: / { print "Working head" } /^use / && !u++ { print "use" } /^Plan: / { print "Plan" }' "$USBD/us-T1.md" | paste -sd'|' -)"
 poke "$US" brief T2 us-T2
 expect_eq "US-2 a row whose line says none is briefed (exit 0) with no use listed (US-1's lines read from the same render)" "0|" "$RC|$(us_uses us-T2)"
+
+section "§FIXES-READ: the brief of a review whose question is unconfirmed draws the read of the fixes alone"
+# FIXTURE FIDELITY: a working branch B..C..F1..F2, a failed adversarial reading at C with two findings, the fix rows F1 and
+# F2 born of them and landed at F1 and F2 with green verdicts, then a reviewer's pass at F1 that F2's landing left
+# unconfirmed; the real verb.
+# fails-when: the range starts at the plan's base or at the last proof's head, or a finding of the failed reading or a
+# fix task with its landing is missing from the brief.
+FX="$(make_repo brief-fixes)"; ( cd "$FX" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+FX_B="$(git -C "$FX" rev-parse HEAD)"
+FX_C="$(s57_commit "$FX" lib/x.sh 'T1: the code')"; FX_F1="$(s57_commit "$FX" lib/f1.sh F1)"; FX_F2="$(s57_commit "$FX" lib/f2.sh F2)"
+FXBD="$FX/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$FXBD"; FX_EV=record/wave-01-fixture/critic-adversarial.md
+FXP="$FX/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${FXP%/*}"
+{ bf_top | awk -v b="$FX_B" '{ print } /^working-branch:/ { print "base-sha: " b }'
+  fr_row F1 lib/f1.sh; fr_row F2 lib/f2.sh
+  printf '| R1 | 6 | review | the critic reads it · questions: adversarial | — | 30 | REQ-1 | %s | — |\n\n' "$FX_EV"
+} > "$FXP"
+bind_marker "$FX" "$FXP"
+fr_record "${FX_B:0:10}" "${FX_C:0:10}" adversarial fail piece 2 > "$FX/.bionic/docs/$FX_EV"
+{ printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
+  fr_proof "$FX_C" "$FX_EV" adversarial fail piece 2026-11-02T00:02:00Z
+  fr_born F1 "$FX_EV#1" 2026-11-02T00:03:01Z; fr_born F2 "$FX_EV#2" 2026-11-02T00:03:02Z
+  fr_landed F1 "$FX_F1" 04; fr_landed F2 "$FX_F2" 05
+  fr_proof "$FX_F1" record/wave-01-fixture/critic-adversarial-2.md adversarial pass piece 2026-11-02T00:06:00Z; } > "$(run_log "$FXP")"
+poke "$FX" brief R1 fx-R1
+fx_lines() { /usr/bin/grep -E '^(Reviewed range:|Failed reading|finding|fix) ' "$FXBD/fx-R1.md" || :; }
+expect_eq "FX-1 AC-3.4 the brief renders (exit 0): the range runs from the failed reading's head to the working head, scope piece; then that reading, each finding and the fix that landed for it" \
+  "0|$(printf '%s\n' "Reviewed range: $FX_C..$FX_F2 (scope: piece)" "Failed reading (adversarial): $FX_EV at $FX_C" \
+    "finding $FX_EV#1: S2 on lib/f1.sh:1 the f1 writer drops its error" "fix F1: $FX_EV#1, landed at $FX_F1" \
+    "finding $FX_EV#2: S2 on lib/f2.sh:1 the f2 writer drops its error" "fix F2: $FX_EV#2, landed at $FX_F2")" "$RC|$(fx_lines)"
+expect_absent "FX-1b …and names no range from the plan's base (FX-1 read the range line)" "Reviewed range: ${FX_B:0:7}" "$(fx_lines)"
 
 finish

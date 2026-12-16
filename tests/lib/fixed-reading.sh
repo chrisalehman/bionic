@@ -1,0 +1,28 @@
+# tests/lib/fixed-reading.sh — fixture writers, no assertion: a reading record, a fix row, its proof, born and landing events.
+
+fr_record() {  # <from> <to> <question> <result> <scope> [<findings>]; finding k an S2 on lib/f<k>.sh
+  local k=0
+  printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: %s\nfindings: %s\n' "$1" "$2" "$3" "$4" "$5" "${6:-0}"
+  while [ "$k" -lt "${6:-0}" ]; do
+    k=$((k + 1)); printf 'finding: %s S2 on lib/f%s.sh:1 the f%s writer drops its error\nshown: %s bash tests/a.test.sh\n' "$k" "$k" "$k" "$k"
+  done
+  printf '\nwhat the reader found\n'
+}
+
+fr_row() {  # <row> <Files>
+  printf '| %s | 4 | build | a fix · born: review | — | 30 | REQ-1 | %s | — |\n' "$1" "$2"
+}
+
+fr_proof() {  # <head> <evidence> <question> <result> <scope> <at>
+  printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s|question=%s|reader=w-crit|result=%s|scope=%s|at=%s\n' "$1" "$2" "$3" "$4" "$5" "$6"
+}
+
+fr_born() {  # <row> <evidence>#<n> <at>
+  printf 'run/v1|ev=born|row=%s|reason=review S2 on|finding=%s|at=%s\n' "$1" "$2" "$3"
+}
+
+fr_landed() {  # <row> <commit> <minute of 2026-11-02T00>: dispatched as w-<row>, green at <commit>, published
+  printf 'run/v1|ev=dispatch|row=%s|name=w-%s|at=2026-11-02T00:%s:00Z\n' "$1" "$1" "$3"
+  printf 'run/v1|ev=verdict|row=%s|commit=%s|suite=a.test.sh|result=green|log=/fixture/%s.log|at=2026-11-02T00:%s:10Z\n' "$1" "$2" "$1" "$3"
+  printf 'run/v1|ev=published|row=%s|commit=%s|kind=land|by=w-%s|why=landed|at=2026-11-02T00:%s:20Z\n' "$1" "$2" "$1" "$3"
+}

@@ -677,6 +677,17 @@ poker_verb_publish() {
     die "REFUSED — publish leaves the machine at the head the user approved for release: the working head ${head:0:12} is not the approved head ${ah:0:12}, and a commit past it is code or a release-set file. Have the user approve this head, recorded with bash $HOOK_DIR/session-poker.sh approve release '<reply>', or, for lines of this release's entry they asked for, bash $HOOK_DIR/session-poker.sh correction. Nothing was pushed and no pull request was opened."
     exit 1
   fi
+  # A review question failing at the head holds the request; only a passing reading or the person's waiver answers it.
+  out="$(facts_reviews "$PV_PLAN" "$head" 2>/dev/null)"; rc=$?
+  if [ "$rc" -eq 2 ]; then
+    die "REFUSED — the run's facts could not be read, so whether a review question is failing is not known; nothing was pushed. Run again: bash $HOOK_DIR/session-poker.sh publish"
+    exit 2
+  fi
+  out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "its fixes landed and no reading has passed over them" : "a finding of its newest reading stands") }')"
+  if [ -n "$out" ]; then
+    die "REFUSED — the review question $out is failing at ${head:0:12}, so the request is not opened. Nothing was pushed and no pull request was opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or record the person's waiver: bash $HOOK_DIR/session-poker.sh waive <question> '<their words>'. Then run again: bash $HOOK_DIR/session-poker.sh publish"
+    exit 1
+  fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?
   if [ "$rc" -gt 1 ]; then
     die "REFUSED — the run's facts could not be read, so whether its request is open is not known; nothing was pushed. Run again: bash $HOOK_DIR/session-poker.sh publish"
