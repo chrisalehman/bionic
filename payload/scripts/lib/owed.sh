@@ -11,8 +11,7 @@
 # opening order; events after the first name `round=<n>`, and a `reply=` closes it. A key (`<kind>:<id>`, letters,
 # digits and `:._-`) holds at most one open round, its last; closed rounds stay, as the run's clock.
 #
-# The root is OWED_ROOT, BIONIC_ROOT, else project_root; the session OWED_SID, BIONIC_SID, else
-# CLAUDE_CODE_SESSION_ID. Nothing on stderr. Bash 3.2.
+# Nothing on stderr. Bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need root.sh project_root || :
@@ -136,8 +135,7 @@ function reply_line(s,   n, a, i, o) { n = split(s, a, ";"); if (!n || s == "-")
   o = "\"" a[1] "\""; for (i = 2; i < n; i++) o = o ", \"" a[i] "\""; if (n > 1) o = o " or \"" a[n] "\""
   return "Reply " o "." }'
 
-# The open round of an ask, over reader_ask_rounds' lines: `ask_open(k)` is 1 on k's round, and OPEN its line while
-# open, so at the end OPEN is the round k holds open, read by line_kv once `$0 = OPEN`.
+# ask_open(k), over reader_ask_rounds' lines -> 1 on k's round, OPEN its line while open: at the end, k's open round.
 _OWED_OPEN_AWK="$_READER_ASK_AWK"'
 function ask_open(k) { if (ask_key(line_kv("key")) != ask_key(k)) return 0; OPEN = line_kv("state") == "open" ? $0 : ""; return 1 }'
 
@@ -169,7 +167,7 @@ owed_open() {
   _owed_dir_ok "$f" || return 1
   _owed_covered "$key" && return 0
   out="$(_owed_lines)" || return 1
-  # US-separated: the key's last round, its answers, prompt and open sum, this ask's answers cleaned, their sentence
+  # US-separated: the key's last round, its answers, prompt and sum, this ask's answers cleaned, their sentence
   out="$(printf '%s\n' "$out" | OWED_K="$key" OWED_A="$ans" OWED_Y="$yes" OWED_S="${ans//[!<]/}" OWED_N="${key#*:}" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK$_OWED_REPLY_AWK"'
     ask_open(ENVIRON["OWED_K"]) { L = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent"); A = line_kv("answers"); P = line_kv("prompt"); S = OPEN; next }
     ask_open(line_kv("key")) && OPEN != "" && (v = line_kv("answers")) != "" && v != "-" { n = split(v, w, ";"); for (i = 1; i <= n; i++) T[w[i]] = 1 }
@@ -252,7 +250,7 @@ owed_plan_rows() {
 }
 
 # owed_close <key> <by> [<at ISO-UTC>] [<message>] -> rc 0; the open round closed at <at>, else now. A key not open is
-# left. A message is said.sh's SAID_REPLY, `<id> <words typed>`, kept as `message=` and `typed=`, or an id alone.
+# left. A message, `<id> <words typed>` or an id, is kept as `message=` and `typed=`.
 owed_close() {
   local key="${1:-}" by at f st msg="${4%% *}" typed=""
   _owed_key_ok "$key" || return 1
