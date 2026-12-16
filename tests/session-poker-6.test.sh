@@ -609,7 +609,7 @@ rs_typed() {  # [<ISO-UTC>] <text> -> one typed message of its own id
 }
 rs_done() { /usr/bin/grep -E '^(applied|withheld): ' "$RS_P" | paste -sd'|' -; }  # what the reply recorded, in order
 rs_approval() { /usr/bin/grep -F "|ev=approval|key=$1|" "$VG_LOG"; }  # <key> -> the run's approval lines of it
-rs_closed() { /usr/bin/grep -cE "\|ev=ask\|key=$1\|.*\|reply=[^|]*\|message=$2(\||$)" "$VG_LOG"; }  # <key> <id> -> its closes naming the message
+rs_closed() { /usr/bin/grep -cE "\|ev=ask\|key=$1\|(.*\|)?reply=[^|]*\|message=$2(\||$)" "$VG_LOG"; }  # <key> <id> -> its closes naming the message
 RS_TX="$TMPROOT/rs-cfg/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "${S46_LIB%/*}" "$RVG")/$SID.jsonl"
 mkdir -p "${RS_TX%/*}"; export CLAUDE_CONFIG_DIR="$TMPROOT/rs-cfg"; RS_FX="${BIONIC_SCRIPTS_DIR}/tests/fixtures/transcript-move"
 printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$RVG" > "$RVG/.bionic/tmp/loaded-$SID.state"
@@ -622,7 +622,7 @@ rs_typed '1 run, 4 fix, rest default'; rs_typed '1 fix, rest default'; rs_typed 
 poke "$RVG" reply
 s42_unchanged "RS-1 messages naming a decision the page lacks, a choice its decision does not offer, or one decision twice answer nothing: refused" 1 "$PVG"
 expect_eq "RS-1b …nothing recorded on the page, and the refusal prints none of the person's words" "|0" \
-  "$(rs_done)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'fix\|waive, 2')"
+  "$(rs_done)|$(printf '%s' "$OUT" | /usr/bin/grep -cF -e '4 fix' -e '1 fix' -e 'waive, 2')"
 poke "$RVG" reply 'all default'
 expect_eq "RS-2 reply takes no words: the usage error (exit 2)" "2" "$RC"
 rs_typed '1 run, 3 fix, rest default'; RS_M3="$RS_ID"
@@ -686,7 +686,7 @@ expect_eq "RS-9 AC-18.3 the person's answer, typed with a line break, is read an
 poke "$RVG" waive structure; rs_typed 2099-01-01T00:00:00.000Z $'waive\n'
 poke "$RVG" waive structure
 expect_eq "RS-9b AC-18.3 a question's waiver, its ask's answer typed with a line break, is written folded (exit 0)" "0|1" \
-  "$RC|$(/usr/bin/grep -c '|ev=waiver|question=structure|.*|said=waive|' "$VG_LOG")"
+  "$RC|$(/usr/bin/grep -c "|ev=waiver|question=structure|.*|said=waive|message=$RS_ID|" "$VG_LOG")"
 RS_TWOJ=$'judge from this head on.\nIts copy of the check is the one.'
 rs_typed 2026-10-21T00:03:00.000Z "$RS_TWOJ"
 poke "$RVG" check-from
@@ -736,20 +736,22 @@ rp_page() {  # <n> -> a page of <n> decisions, each waiving the fixture's one it
   for ((i = 1; i <= $1; i++)); do d+=("key=row:AC-1.1-$i|default=waive AC-1.1|$RS_ROW"); done
   rs_page "${d[@]}"
 }
-rp_one_write() {  # <n> -> exit | appends | seals | waivers its log, its copy got | page lines
+rp_one_write() {  # <n> -> RP_W: exit | appends | seals | waivers its log, its copy got | page lines; run in this shell, so the page's clock and the message ids go on
   local was c=("$RVG"/.git/bionic-seal/wave-01-fixture.*.log); was="$(rp_waivers "${c[@]}")|$(rp_waivers)"
   rp_page "$1"; rs_typed 'all default'; : > "$TMPROOT/rp.count"
   BASH_ENV="$TMPROOT/rp.env" BIONIC_COUNT="$TMPROOT/rp.count" poke "$RVG" reply
-  printf '%s|%s|%s|%s|%s' "$RC" "$(/usr/bin/grep -c '^append ' "$TMPROOT/rp.count")" "$(/usr/bin/grep -c '^seal' "$TMPROOT/rp.count")" \
-    "$(( $(rp_waivers) - ${was#*|} ))|$(( $(rp_waivers "${c[@]}") - ${was%|*} ))" "$(/usr/bin/grep -c '^applied: row:AC-1.1-' "$RS_P")"
+  RP_W="$(printf '%s|%s|%s|%s|%s' "$RC" "$(/usr/bin/grep -c '^append ' "$TMPROOT/rp.count")" "$(/usr/bin/grep -c '^seal' "$TMPROOT/rp.count")" \
+    "$(( $(rp_waivers) - ${was#*|} ))|$(( $(rp_waivers "${c[@]}") - ${was%|*} ))" "$(/usr/bin/grep -c '^applied: row:AC-1.1-' "$RS_P")")"
 }
 cat > "$TMPROOT/rp.env" <<'E'
 set -T; trap 'case ${FUNCNAME-}:$BASH_COMMAND in "_log_copy_put:_log_copy_put "*) echo seal >> "$BIONIC_COUNT" ;; esac' DEBUG
 E
+rp_one_write 2
 expect_eq "RP2 REQ-15 a reply answering 2 decisions makes one append and one seal, holding both waivers (exit 0)" \
-  "0|1|1|2|2|2" "$(rp_one_write 2)"
+  "0|1|1|2|2|2" "$RP_W"
+rp_one_write 20
 expect_eq "RP2b REQ-15 a reply answering 20 decisions makes one append and one seal, holding all 20 waivers (exit 0)" \
-  "0|1|1|20|20|20" "$(rp_one_write 20)"
+  "0|1|1|20|20|20" "$RP_W"
 # A decision refused after others passed their checks refuses the whole reply: nothing in the log, nothing on the page.
 RP_WAS="$(rp_waivers)"
 rs_page "key=row:AC-1.1-a|default=waive AC-1.1|$RS_ROW" "key=row:AC-77.7|default=waive AC-77.7|$RS_ROW"

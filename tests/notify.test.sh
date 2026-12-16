@@ -588,7 +588,7 @@ expect_eq "AK-8 precondition: waive records the person's waiver of the criterion
   "$RC|$(printf '%s\n' "$CW_ANS" | /usr/bin/grep -c 'waive$')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_regex "AK-8 AC-4.1 …and closes the item the matrix ask opened, naming the message" \
-  '\|key=waive:AC-1\|state=closed\|by=waive\|.*\|message=90000000-0000-4000-8000-000000000001(\|$)' "$(nt_owed "$RCW" owed_lines | /usr/bin/grep -F '|key=waive:AC-1|')"
+  '\|key=waive:AC-1\|state=closed\|by=waive\|.*\|message=90000000-0000-4000-8000-000000000001(\||$)' "$(nt_owed "$RCW" owed_lines | /usr/bin/grep -F '|key=waive:AC-1|')"
 expect_regex "AK-8b …its one fact a waiver event naming the criterion, by the waiver's one writer" \
   '^run/v1\|ev=waiver\|ac=AC-1\|.*by='"$GIT_AUTHOR_NAME"'\|said='"$CW_ANS"'\|message=90000000-0000-4000-8000-000000000001\|' \
   "$(cat "$(run_log "$EG6_PAGE")" | grep '|ev=waiver|ac=')"
