@@ -27,7 +27,7 @@ Every suite ran whole at `375e9bb43`, after the build, and was red in `exits`, `
 other two. [The whole run at `38d72bde3`: its sentence comes from the orchestrator.] The walk ran through a nested
 session and the rehearsal's worlds. The three reviews read the whole at `7c97c21fa` and each failed; the fixes they
 asked for landed after them, each with its own test, and each question was then read again over its fixes alone, this
-release's own rule. The evidence review passed on that reading, at `7c24d964b`. The adversarial review passed at
+release's own rule. [The evidence review's last reading: its sentence comes from the orchestrator.] The adversarial review passed at
 `47d476cf6`. The structure review failed there on one copy, which T65 removed. [The structure review's confirming read:
 its sentence comes from the orchestrator.] The run's counts, the tasks planned and added, the whole
 runs, the criteria met and waived and the orchestrator's calls by sort, are the `run:` line of The landing numbers,
