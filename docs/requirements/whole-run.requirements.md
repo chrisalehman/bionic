@@ -32,6 +32,8 @@ release: 1.28.0
 ---
 # bionic 1.28.0 — the measure counts every hand · requirements (epic-23 wave-45)
 
+> **Changed since.** From 2.11.0 no verb takes the person's words: `decisions rule D<n>` and `approve plan` read the reply the person typed from the conversation's record (CHANGELOG.md, 2.11.0), so AC-8.1 and AC-9.2 show forms the tool now refuses. The `approved-by:` line of AC-9.2 is gone since 2.0.0. The criteria below are as proved in 1.28.0 and are left as they were.
+
 ## Goal
 
 The hand-holds measure is made honest over the whole close and then reads zero. Six themes, in the plan's order: the decision carries its referent and the requirement its concept, so every decision this wave puts to Chris names the thing it is about and a command to see it, and every requirement on the card says in one plain sentence what it makes true; the window is the whole close, from the last build landing to `delivered:`, and a landing settles every finding its fix carries; every cell has a verb, so no status, ruling, pointer or filled mark is typed by hand; the card and the gate read one fact, so no two surfaces disagree about a review, an ask or a goal; the binding outlives the session, so a clear costs no landing and close-out finishes its own paperwork; and the 1.26.0 and 1.27.0 leftovers a test can pin are taken, last, as the first cut at the day boundary. Accepted when the 1.28.0 close reads `hand-holds: total=0` over the widened window with an empty hand-edit log, and the 1.26.0 close replay reaches `delivered:` reading zero with its own log part held by its tests.

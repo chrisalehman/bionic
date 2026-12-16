@@ -8,6 +8,133 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
+## 2.11.0 — 2026-12-16
+
+This release reads your word once, ends reviews, uses the machine and writes its own paperwork. The tool now finds your
+reply in the conversation's record itself: every ask prints the answers it accepts, you type one, and no command takes
+your words or prints them. A review that failed stays failed until a reviewer who wrote none of its fixes has read
+them, or you waive it; a review that fails again is diagnosed before it is fixed again, and the loop stops at a cap and
+asks you once. A move of the working branch that shares only the test census with a landing re-runs none of its tests,
+a landing that no longer merges is returned before its next test, and the landing queue shows on the status line and
+can be ordered by you. The entry's counts, the pull request in your own template and the close are drawn from the run's
+record: the close closes the issues the release delivered, names those it left, lands its own task and deletes the
+run's merged branches. What the orchestrator may do without asking is stated once, on the decision page, in the text
+you approved, and every other page points to it.
+
+Every suite ran whole at `375e9bb43`, after the build, and was red in `exits`, `pr-route-2`,
+`time-target`, `watch-hook` and `worktree`; each red was traced to a landing that had not run that suite, and a fix
+task mended each (T50 to T54). Every suite ran whole again at `7c97c21fa` and was green. The walk ran through a nested
+session and the rehearsal's worlds, and confirmed every criterion it walked but the one about pasted text. One
+criterion is not met: a short paste is read as typed (Known limits). The three reviews read the whole at `7c97c21fa`
+and each failed; the fixes they asked for landed after them (T59 to T62), each with its own test, and the confirming
+reads of those fixes are this release's own rule at work. The run's counts, the tasks planned and added, the whole
+runs, the criteria met and waived and the orchestrator's calls by sort, are the `run:` line of The landing numbers,
+folded from the run's log.
+
+**Tasks added after the plan's approval.** By cause:
+- From the full run's reds: T50, a test run the gate did not let in is recorded as not run; T51, the hand landing's
+  check says that a fix's landing leaves a review's waiver ask open; T52, a correction made after a merge lands the first
+  time on a busy machine; T53, the check of what a watcher waits on reads it once written; T54, a quiet pass of the
+  watcher is back within its time.
+- From the reviews: T59, an ask's open round, a number in a reply and the approval's word each have one home, and a
+  command tag inside a message is not the message; T60, a release card drawn again at a new head is a new question, and
+  a bare "approved" counts for the release only while no other open question takes it; T61, putting a landing first or
+  withdrawing it rests on a message that names the task, or on your yes to that one question; T62, the counts name every
+  whole run, an amendment is quoted in the words you typed, and a fix born on a typed rating passes the loop's guards.
+- On the orchestrator's own call: T44, the size file states the comment count 2.10.0 was tagged at; T45 and T58, comments
+  and test headers that said a rule twice say it once; T46 to T49, the gate under this run's own load (a landing whose
+  base moved before its first test, only the queue's head taking the gate's lock, a landing keeping its place in the
+  queue, a run in which a suite failed recorded as failed); T55 to T57, from the walk (an amendment's ask stays open
+  until you answer it; the cap's question is put once, and an answer to it holds); T63, a confirming read started on the
+  reviewer's own row is told the next free record.
+
+**Left out of this release**, as the requirements state: issue 129, the stop at repeated fixes; 130, amending an
+older record; 131, a failed run's route to a fix; 146, the walk's kept sign-in, still the known limit 2.10.0 states; 62's comment,
+the task panel following the steps; and 60, Code Mode. A map from files to tests and the reuse of test results were
+ruled out again (D3), so of issues 115 and 116 this release builds the census rule, the recorded cause of a restart,
+the early conflict and the queue.
+
+**The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
+tools`: `3323737 2704798 2032000 672798 30473` at `c4be8d1b1`, the tag `v2.10.0`. The release check over `v2.10.0` to
+the head holds the code and the comments to 2.10.0's counts plus the overruns the approved plan allows, the tests to
+2.10.0's count plus the tasks' net and its overrun, and the workshop to 2.10.0's count. No check holds the code to fewer
+characters than the last release; the standing rule is on duplication, and the copy check finds none added since
+`c4be8d1b`. `tests/lib/size.ceiling` states the head's counts against 2.11.0, so the next release is held to them.
+
+**What you do when you upgrade.**
+- **Update the plugin and restart Claude Code with no agent out.** The reader of your word, the landing line, the gate,
+  the card and the close changed, and a session reads its hooks when it starts.
+- **Type the answer the ask prints.** Every ask prints the answers it accepts. Type one of them as your whole message;
+  the orchestrator then runs the verb with no words (`approve <name>`, `reply`, `decisions rule D<n>`, `waive <q>`,
+  `finding-move …`), and the tool finds your message. A reply that qualifies its answer, such as "1, but with this
+  exception", answers nothing, and you are asked again. When two open asks would take the same answer, the newer one
+  states its answers with its name.
+- **An act you start needs no words passed.** An end, an instruction, an order, a drop, a ruling's words and a landing
+  by hand are recorded with your latest whole message.
+- **A correction to the release's entry after you approve** is one request: the orchestrator records it with
+  `session-poker.sh correction`, which checks the change stays inside this release's entry, and it goes out with no
+  second card. After the merge, a correction is a task of kind `correction`, with a follow-up pull request.
+- **Name your pull request template** with `pr-template: <path>` in `.bionic/config.yaml`; `~/` is your home. The
+  request takes the template's headings in order, and the tool fills its Proof section from the run's facts.
+- **Name a requirement's issues** on an `issues: <n>[, <n>]` line directly after its `provenance:` line. The close
+  closes each issue whose requirements are all proved, as the repository's own account, and names the rest with why.
+- **A fix task states `changes:`**, the shared functions whose meaning it changes, or `none`; the tool refuses the task
+  until its files hold every file that uses each.
+- **A writer lists a place it left open** under `## Open` in its task's record; the task does not land until each item
+  is marked `fixed:` or `ruled <id>:`.
+- **A review that fails again is diagnosed first**: `session-poker.sh diagnose <question> …`, with the second opinion
+  asked. The plan's `review-loop-cap:` sets the number of passes, 3 when unstated.
+- **Order the landing queue** with `withdraw <row>` and `first <row>`, on your word; they are refused from an agent.
+- **Every call states the minutes it adds**: `rule`, `decisions rule --own`, `diagnose`, `approve raise` and a repeated
+  whole run take `--adds <minutes>` where the call names no task.
+- **Run several tests in one call**: `tests/run.sh --only a.test.sh b.test.sh`.
+- The plan format stays at `canonical_sdlc_version: 15`. It is a minor release.
+
+### What shipped
+
+**A failed review is read again over its fixes.**
+- A failed result is kept: the question stays failing, with the reason `unconfirmed` once its fixes answer every
+  finding; one rule closes a waiver's ask (T15).
+- The confirming read: the tool draws a read of the fixes alone, a passing reading whose head holds every fix makes the
+  question covered, and the publish is refused while a question reads failing (T16).
+- Diagnose, fix, review, capped: a failed confirming read owes a diagnosis before its fixes, each fix carries it, and
+  past `review-loop-cap:` one ask puts "another pass" or "waive" with each diagnosis and the open findings (T18, T19,
+  T56, T57, T62).
+- A fix states `changes:` and its files hold every use (T21); an open place holds a landing (T22); the card's bottom
+  line names a review that did not pass (T20); a repaired task reads fixed (T23); a second reading has its own record
+  (T17, T63); a structure reading is held to the calls its instructions listed (T24).
+
+**The tool reads your word.**
+- Every ask records and prints the answers it accepts, unique among open asks (T6).
+- One reader, `payload/scripts/lib/said.sh`, answers which message you typed after an ask that equals one of its
+  answers, and what your latest whole message is (T7, T59).
+- Every verb that took your words lost them, and the five old checkers were deleted (T8 to T12); a redrawn card is a new
+  question, and a bare approval publishes only while no other open ask takes it (T60).
+- A correction to the entry is an act with no ask (T13); a correction after the merge is a task of its own (T14); a
+  plan's amendment has its own ask (T55).
+
+**A census move re-runs nothing.**
+- The landing ignores the registry files, the test census among them, when the branch moves (T3); every restart records
+  its cause (T2).
+- Before each test the check asks whether the branch moved and tries the merge in git's object store (T31, T46).
+- The status line names the landing in progress, the queue and the last to land (T32); `withdraw` and `first` order it
+  on your word (T33, T61).
+- Every page says several tests in one call, and a writer's second single test prints one line (T1); a writer's run
+  records its wait for room and for the run (T34); the gate was mended under load (T47 to T50).
+
+**A release writes its own paperwork.**
+- One function folds the run's counts, drawn by the entry, the pull request and the card, a waived criterion counted
+  apart (T25, T62). The landing renders the numbers block with the candidate's own `release-note`, the copy the check
+  holds it to.
+- A named pull request template (T26); a requirement's `issues:` line, read by the close (T27); the close lands its own
+  task and holds one lock (T28); the archive moves files (T29); the close deletes the run's merged branches, prunes dead
+  worktree entries and dead sessions' scratch, and names what it keeps (T30).
+
+**One statement of whose call it is.**
+- "Whose call it is" stands on the decision page in the approved text; six pages hold a pointer, and a test holds it
+  over the rendered pages (T4, T35).
+- Every call and raise records the minutes it adds (T5).
+
 ## 2.10.0 — 2026-12-14
 
 This release makes the tool work in a project whose tests are not this repository's shell suites, turns the release
