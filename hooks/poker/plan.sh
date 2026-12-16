@@ -1222,6 +1222,35 @@ EOF
     exit 0
   }
 
+  # poker_brief_fixes <plan> <repo> <head> <questions> <reviews> <docs root> -> PBF_FROM, `<question>\t<head>` for each
+  # question whose failed reading every fix answers, and PBF_LINES, that reading with each finding and the fix tasks that
+  # landed for it; 1 when the judge cannot read the run. Such a question is read again over the fixes alone.
+  poker_brief_fixes() {
+    local fs fixed u q ev h got
+    PBF_FROM=""; PBF_LINES=""
+    [ -n "$3" ] && printf '%s\n' "$5" | awk -F'|' -v qs=",$4," "$_LINE_FIELDS_AWK"'
+      line_kv("ev") == "proof" && line_kv("result") == "fail" && index(qs, "," line_kv("question") ",") { f = 1 } END { exit !f }' || return 0
+    bionic_need proof.sh facts_state || return 1
+    fs="$(facts_state "$1" "$3" 2>/dev/null)"; [ $? -ne 2 ] && fixed="$(proof_fixed "$1" "$2")" || return 1
+    u="$(printf '%s\n' "$fs" | awk -F'\t' -v qs=",$4," '$1 == "review" && $5 == "failing" && $7 == "unconfirmed" && index(qs, "," $2 ",") && !s[$2]++ { print $2 "\t" $6 }')"
+    [ -n "$u" ] || return 0
+    u="$(printf '%s\n' "$5" | PBF_U="$u" awk -F'|' "$_LINE_FIELDS_AWK"'
+      BEGIN { n = split(ENVIRON["PBF_U"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], x, "\t") == 2) { o[++k] = x[1]; ev[x[1]] = x[2] } }
+      line_kv("ev") == "proof" && ((q = line_kv("question")) in ev) && line_kv("evidence") == ev[q] { h[q] = line_kv("head") }
+      END { for (i = 1; i <= k; i++) if (o[i] in h) print o[i] "\t" ev[o[i]] "\t" h[o[i]] }')"
+    while IFS='	' read -r q ev h; do
+      [ -n "$q" ] || continue
+      PBF_FROM="$PBF_FROM$q	$h"$'\n'
+      got="$(proof_findings "$6/$ev" 2>/dev/null)" || got=""
+      PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}Failed reading ($q): $ev at $h$(printf '%s\n' "$got" | PBF_E="$ev" PBF_F="$fixed" awk -F'\t' '
+        BEGIN { e = ENVIRON["PBF_E"]; n = split(ENVIRON["PBF_F"], L, "\n")
+          for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 3) fx[f[1]] = fx[f[1]] "\nfix " f[2] ": " f[1] ", landed at " f[3] }
+        NF >= 7 { printf "\nfinding %s#%s: %s %s %s %s%s", e, $1, $2, $3, $4, $7, fx[e "#" $1] }')"
+    done <<PBF_EOF
+$u
+PBF_EOF
+  }
+
   # brief: one file per dispatch, record/<wave>/briefs/<name>.md, <name> the agent's (given, else the one the fill
   # hands the row on this session's roster). All rendered: the scaffold from the cells, the judgment from the task's
   # section (`plan_read_section`), the review range, Questions and Lands-red from the reader. A judgment the plan
@@ -1357,8 +1386,9 @@ $BRF_PINNED"; fi
     fi
 
     # A review row's questions are its task's, held to the deal as task-add holds them; each range starts at the head
-    # of the question's last review proof, else at the run's base, and ends at the working head.
-    BRF_QS=""; BRF_QLINE=""; BRF_RANGE=""; BRF_RULES=""
+    # of the question's last review proof, the failed one where its fixes are unconfirmed, else at the run's base, and
+    # ends at the working head.
+    BRF_QS=""; BRF_QLINE=""; BRF_RANGE=""; BRF_RULES=""; PBF_LINES=""
     if [ "$BRF_KIND" = review ]; then
       BRF_QS="$(units_questions "$(printf '%s\t%s\t%s\t%s' "$BRF_ID" "$BRF_STEP" "$BRF_KIND" "$BRF_TASK")")"
       if [ -n "$BRF_QS" ] && ! poker_questions_dealt "$PV_PLAN" "$BRF_QS"; then
@@ -1381,13 +1411,15 @@ $BRF_PINNED"; fi
       # and piece with no base commit.
       BRF_BASEF=""
       case "$BRF_BASE" in ''|*[!0-9a-fA-F]*) : ;; *) BRF_BASEF="$(git -C "$PV_REPO" rev-parse --verify -q "$BRF_BASE^{commit}" 2>/dev/null)" || BRF_BASEF="" ;; esac
-      BRF_RANGE="$(printf '%s\n' "$BRF_ANS" | awk -F'|' -v qs=",$BRF_QS," -v base="${BRF_BASE:-(no review proof and no base-sha)}" \
+      poker_brief_fixes "$PV_PLAN" "$PV_REPO" "$BRF_SHA" "$BRF_QS" "$BRF_ANS" "$BRF_DOCS" || poker_fold_unread "brief $BRF_ID $BRF_NAME"
+      BRF_RANGE="$(printf '%s\n' "$BRF_ANS" | BRF_U="$PBF_FROM" awk -F'|' -v qs=",$BRF_QS," -v base="${BRF_BASE:-(no review proof and no base-sha)}" \
         -v bf="$BRF_BASEF" -v end="${BRF_SHA:-$BRF_HEAD}" "$_LINE_FIELDS_AWK"'
         function scope(a) { return (bf != "" && length(a) >= 7 && index(bf, a) == 1) ? "whole" : "piece" }
+        BEGIN { m = split(ENVIRON["BRF_U"], U, "\n"); for (i = 1; i <= m; i++) if (split(U[i], u, "\t") == 2) from[u[1]] = u[2] }
         line_kv("ev") == "proof" && index(qs, "," line_kv("question") ",") { last[line_kv("question")] = line_kv("head") }
         END {
           n = split(substr(qs, 2, length(qs) - 2), q, ",")
-          for (i = 1; i <= n; i++) { a[i] = (q[i] in last) ? last[q[i]] : base; if (a[i] != a[1]) mixed = 1 }
+          for (i = 1; i <= n; i++) { a[i] = (q[i] in from) ? from[q[i]] : (q[i] in last) ? last[q[i]] : base; if (a[i] != a[1]) mixed = 1 }
           if (!mixed) print "Reviewed range: " a[1] ".." end " (scope: " scope(a[1]) ")"
           else for (i = 1; i <= n; i++) print "Reviewed range (" q[i] "): " a[i] ".." end " (scope: " scope(a[i]) ")"
         }')"
@@ -1458,6 +1490,7 @@ BRF_EOF
       printf 'Working head: %s\n' "$BRF_HEAD"
       [ -z "$BRF_RET" ] || printf 'Returned: %s\n' "$BRF_RET"
       [ -z "$BRF_RANGE" ] || printf '%s\n' "$BRF_RANGE"
+      [ -z "$PBF_LINES" ] || printf '%s\n' "$PBF_LINES"
       [ -z "$BRF_RULES" ] || printf '%s\n' "$BRF_RULES"
       [ -z "$BRF_USES" ] || printf '%s\n' "$BRF_USES"
       printf 'Plan: %s\n\n## Judgment\n\n' "$(clean "${PV_PLAN#"$PV_REPO"/}")"
