@@ -1093,16 +1093,14 @@ EOF
           die "task-add refused — $(clean "$TA_BID") was moved to defer, and its newest move stands: $(clean "$(proof_move_line "$TA_PLAN" "$TA_BID")"); $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix '<their words>' '<why>', then task-add again."
           exit 1
         fi
-        units_loop_stop "$TA_PLAN" "${TA_BID%#*}"
-        case $? in
-          0) poker_loop_ask "$TA_PLAN" "$REPO_REAL"
-             die "task-add refused — $POKER_LOOP_SAID No fix of a $UNITS_DIAG_Q finding is born before the reply, so nothing is born. On another pass: diagnose $UNITS_DIAG_Q, then task-add $TA_ID again; on waive: bash ${HOOK_DIR}/session-poker.sh waive $UNITS_DIAG_Q"
-             exit 1 ;;
-          2) die "task-add refused — the run's facts could not be read, so whether $(clean "$TA_BID")'s question is past its cap is not known; nothing is born. Run again: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID with the same operands"
-             exit 2 ;;
-        esac
-        units_diagnosis "$TA_PLAN" "${TA_BID%#*}"
-        case $? in
+        units_loop_stop "$TA_PLAN" "${TA_BID%#*}"; TA_LS=$?
+        if [ "$TA_LS" = 0 ]; then
+          poker_loop_ask "$TA_PLAN" "$REPO_REAL"
+          die "task-add refused — $POKER_LOOP_SAID No fix of a $UNITS_DIAG_Q finding is born before the reply, so nothing is born. On another pass: diagnose $UNITS_DIAG_Q, then task-add $TA_ID again; on waive: bash ${HOOK_DIR}/session-poker.sh waive $UNITS_DIAG_Q"
+          exit 1
+        fi
+        units_diagnosis "$TA_PLAN" "${TA_BID%#*}"; TA_LS="$?:$TA_LS"
+        case "${TA_LS%:[01]}" in
           0) case ",$TA_DIAG," in *",${UNITS_DIAG%%$'\t'*},"*) ;; *) [ -z "$UNITS_DIAG" ] || TA_DIAG="${TA_DIAG:+$TA_DIAG,}${UNITS_DIAG%%$'\t'*}" ;; esac ;;
           1) die "task-add refused — $(clean "$UNITS_DIAG_REC") is a failed confirming read of $UNITS_DIAG_Q, after $(clean "$UNITS_DIAG_BEFORE") failed, and no diagnosis of $UNITS_DIAG_Q is recorded since its proof at $UNITS_DIAG_AT; nothing is born. Record the diagnosis, then task-add $TA_ID again: bash ${HOOK_DIR}/session-poker.sh diagnose $UNITS_DIAG_Q '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes>"
              exit 1 ;;
@@ -1384,13 +1382,13 @@ EOF
   # poker_loop_ask <plan> <repo> -> after units_loop_stop's 0, the question's waive ask at the cap, opened once per
   # failed reading; POKER_LOOP_SAID, and OWED_PROMPT while it is open.
   poker_loop_ask() {
-    local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" rs fs ds
+    local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" ev rs fs ds
     OWED_PROMPT=""
-    bionic_need owed.sh owed_open && bionic_need proof.sh proof_findings_standing || return 1
-    if ! reader_events "$1" | awk -F'|' -v k="$k" -v e="$UNITS_DIAG_REC" "$_LINE_FIELDS_AWK"'
+    bionic_need owed.sh owed_open && bionic_need proof.sh proof_findings_standing && ev="$(reader_events "$1")" || return 1
+    if ! printf '%s\n' "$ev" | awk -F'|' -v k="$k" -v e="$UNITS_DIAG_REC" "$_LINE_FIELDS_AWK"'
         line_kv("ev") == "proof" && line_kv("evidence") == e { p = 1 }
         p && line_kv("ev") == "ask" && line_kv("key") == k && index(";" line_kv("answers") ";", ";another pass;") { f = 1 } END { exit !f }'; then
-      rs="$(reader_q_reviews "$1" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == q { printf " %s ", line_kv("evidence") }')"
+      rs="$(printf '%s\n' "$ev" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == q { printf " %s ", line_kv("evidence") }')"
       fs="$(proof_findings_standing "$1" "$2" 2>/dev/null | awk -v rs="$rs" '{ r = $1; sub(/#[0-9]+$/, "", r) }
         index(rs, " " r " ") && $5 != "fixed" { t = $0; sub(/^[^"]*"/, "", t); sub(/"$/, "", t); printf "%s%s %s %s %s", (n++ ? "; " : ""), $1, $2, $3, t }')"
       ds="$(printf '%s\n' "$UNITS_LOOP" | awk -F'\t' 'NF { printf "%s%s (%s)", (n++ ? "; " : ""), $1, $4 }')"

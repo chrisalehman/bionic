@@ -285,7 +285,7 @@ units_loop_stop() {
     line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
   [ -n "$q" ] || return 1
   units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
-  UNITS_LOOP="$(diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
+  UNITS_LOOP="$(set -o pipefail; diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
   [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
   g="$(set -o pipefail; reader_events "$1" | awk -F'|' -v k="waive:$q" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }')" || return 2

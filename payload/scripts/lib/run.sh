@@ -493,7 +493,6 @@ rigor_print() {
 # fix_policy_bad <set> -> rc 0 when every word is in the vocabulary; else rc 1 and the first word outside it.
 # fix_policy_covers <set> <S<n>> <on|off> -> rc 0 when the set names the severity whole or at that reach.
 # fix_cap_render <field> <level> <rows> -> the count, a percent of <rows> rounded up, or the level's default; rc 1 else.
-# review_loop_cap_ok <field> -> rc 0 for a whole number: review-loop-cap:, one question's failed passes of the loop.
 REVIEW_CADENCE_DEFAULT="once"
 REVIEW_LOOP_CAP_DEFAULT=3
 FIX_POLICY_VOCAB="S1 S1-on S1-off S2 S2-on S2-off S3 S4"
