@@ -29,9 +29,9 @@ The three reviews read the whole at `7c97c21fa` and each failed; the fixes they 
 its own test, and each question was then read again over its fixes alone, this release's own rule. The adversarial
 review passed at `47d476cf6`. The structure review failed there on one copy, which T65 removed; its confirming read at
 `38d72bde3` passed, and the adversarial review was read again there and passed, both with notes for the next release
-and nothing to fix. The evidence review's last reading left two criteria refuted, each in one narrow case, and nothing
-to fix in this release; you rule them on the release card. An answer typed above a pasted block counts as the answer
-(AC-12.3), and a message that only names a task counts as a queue act (AC-20.3); both are Known limits. The run's
+and nothing to fix. The evidence review's last reading left AC-12.3 and AC-20.3 refuted, each in one narrow case, and
+nothing to fix in this release; you rule them on the release card. An answer typed above a pasted block counts as the
+answer (AC-12.3), and a message that only names a task counts as a queue act (AC-20.3); both are Known limits. The run's
 counts, the tasks planned and added, the whole runs, the criteria met and waived and the orchestrator's calls by sort,
 are the `run:` line of The landing numbers, folded from the run's log.
 
@@ -45,7 +45,8 @@ are the `run:` line of The landing numbers, folded from the run's log.
   a bare "approved" counts for the release only while no other open question takes it; T61, putting a landing first or
   withdrawing it rests on a message that names the task, or on your yes to that one question; T62, the counts name every
   whole run, an amendment is quoted in the words you typed, and a fix born on a typed rating passes the loop's guards;
-  T64, a word is judged by when it was typed; T65, the review questions are one list.
+  T64, a word is judged by when it was typed; T65, the review questions are one list; T67, a count and a size are each
+  written in one place.
 - From the third whole run: T66, an optional argument that stopped the requirements card and the watcher under the
   newer bash, and one log read too many on the release card.
 - On the orchestrator's own call: T44, the size file states the comment count 2.10.0 was tagged at; T45 and T58, comments
