@@ -606,10 +606,12 @@ rs_run() {  # <name> <booked args...> — in the bound tree; sets RS_RC to the c
   ( cd "$RL_T" && bash "$BOOKED" --agent wx-T1 "$@" ) > "$D/$n.out" 2> "$D/$n.err"; RS_RC=$?
   RS_LOG="$(sed -n 's/^booked: started .*log=\([^ ]*\).*/\1/p' "$D/$n.out" | head -n 1)"
 }
+# A subshell: lib/proof.sh loaded after lib/fields.sh skips line.sh, so the suite's own shell never loads it.
+rs_rc_of() { ( . "$REPO/payload/scripts/lib/fields.sh" && line_field "$1" rc ); }
+rs_stamp_rc() { rs_rc_of "$(tail -n 1 "$RS_STAMPS" 2>/dev/null)"; }
 rs_records() {  # -> "<newest stamp's rc>|<log>.rc|<the run line's rc>" for RS_LOG
-  printf '%s|%s|%s' "$(tail -n 1 "$RS_STAMPS" 2>/dev/null | sed -n 's/.*|rc=\([0-9]*\)|.*/\1/p')" \
-    "$(cat "${RS_LOG:-$D/none}.rc" 2>/dev/null)" \
-    "$(rl_runs | /usr/bin/grep -F "|log=${RS_LOG#"$RL_WR"/}|" | tail -n 1 | tr '|' '\n' | sed -n 's/^rc=//p')"
+  printf '%s|%s|%s' "$(rs_stamp_rc)" "$(cat "${RS_LOG:-$D/none}.rc" 2>/dev/null)" \
+    "$(rs_rc_of "$(rl_runs | /usr/bin/grep -F "|log=${RS_LOG#"$RL_WR"/}|" | tail -n 1)")"
 }
 rs_prog() {  # <suite> -> the exits the run's progress file holds for it, its section lines left out
   awk -F'\t' -v s="$1" '$2 == s && $3 ~ /^[0-9]+$/ { print $3 }' "${RS_LOG:-$D/none}.progress.tsv" 2>/dev/null | tr '\n' ' '
@@ -654,8 +656,7 @@ RS_N="$(wc -l < "$RS_STAMPS" 2>/dev/null | tr -d ' ')"
 rs_run rs-f --runner --suites rs-red.test.sh -- "$RS_GO rs-red.test.sh; true"
 expect_eq "RS.7a precondition: run in the foreground, the shim wrote one stamp and no run log" "$((RS_N + 1))|" \
   "$(wc -l < "$RS_STAMPS" 2>/dev/null | tr -d ' ')|$RS_LOG"
-expect_eq "RS.7 in the foreground a failing suite then true is stamped 1" "1" \
-  "$(tail -n 1 "$RS_STAMPS" 2>/dev/null | sed -n 's/.*|rc=\([0-9]*\)|.*/\1/p')"
+expect_eq "RS.7 in the foreground a failing suite then true is stamped 1" "1" "$(rs_stamp_rc)"
 expect_eq "RS.7b …and exits 1" "1" "$RS_RC"
 
 finish
