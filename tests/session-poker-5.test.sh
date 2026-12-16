@@ -1842,8 +1842,9 @@ expect_eq "LS-13 the same waive, unspent, waives the question (exit 0): one waiv
 ls_add T34 lib/f1.sh "$(ls_rec 6)#1"
 expect_eq "LS-14 after the waiver, a diagnosis and a fix of the newer reading are refused (exit 1 each) and put the ask no second time: no opinion asked, two rounds, none open" \
   "1|1|0|0|2|" "$LS_RC|$RC|$(op_count)|$(ls_born T34)|$(ls_cap_opens)|$(ls_answers)"
-expect_contains "LS-14b …the diagnosis's refusal saying the question is waived" "adversarial is waived" "$LS_OUT"
-expect_contains "LS-14c …and the fix's" "adversarial is waived" "$OUT"
+expect_regex "LS-14b …the diagnosis's refusal saying the question is waived and the run goes on" \
+  'diagnose refused — adversarial is waived: .* Go on: bash [^ ]*/session-poker\.sh tick says what is next\.' "$LS_OUT"
+expect_regex "LS-14c …and the fix's" 'task-add refused — adversarial is waived: .* Go on: bash [^ ]*/session-poker\.sh tick says what is next\.' "$OUT"
 expect_absent "LS-14d …asking the person nothing" "the person is asked" "$OUT"
 LS_H="$(git -C "$LS_WT" rev-parse HEAD)"
 ( printf 'F\n' >> "$LS_WT/a.sh" && git -C "$LS_WT" commit -qam "landing F" ) >/dev/null 2>&1

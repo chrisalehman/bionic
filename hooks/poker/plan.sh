@@ -1095,11 +1095,7 @@ EOF
         fi
         units_loop_stop "$TA_PLAN" "${TA_BID%#*}"; TA_LS=$?
         if [ "$TA_LS" = 0 ]; then
-          poker_loop_ask "$TA_PLAN" "$REPO_REAL"
-          if [ "$?" = 3 ]; then
-            die "task-add refused — $POKER_LOOP_SAID No fix of a $UNITS_DIAG_Q finding is born meanwhile, so nothing is born."
-            exit 1
-          fi
+          poker_loop_ask "$TA_PLAN" "$REPO_REAL" task-add
           die "task-add refused — $POKER_LOOP_SAID No fix of a $UNITS_DIAG_Q finding is born before the reply, so nothing is born. On another pass: diagnose $UNITS_DIAG_Q, then task-add $TA_ID again; on waive: bash ${HOOK_DIR}/session-poker.sh waive $UNITS_DIAG_Q"
           exit 1
         fi
@@ -1361,11 +1357,7 @@ EOF
     DG_MSG=""
     if [ "$DG_RC" = 0 ]; then
       # Past the cap only the person's another pass admits one; neither refusal spends the message.
-      poker_loop_ask "$PV_PLAN" "$PV_REPO"
-      if [ "$?" = 3 ]; then
-        die "REFUSED — $POKER_LOOP_SAID Nothing was written."
-        exit 1
-      fi
+      poker_loop_ask "$PV_PLAN" "$PV_REPO" diagnose
       if bionic_need said.sh said_answer; then said_answer "waive:$DG_Q" "$PV_PLAN" "$PV_REPO"; DG_RC=$?; else DG_RC=2; fi
       case "$DG_RC:$SAID_WORDS" in
         "0:another pass"|"0:"*": another pass") DG_MSG="$SAID_MESSAGE" ;;
@@ -1387,8 +1379,10 @@ EOF
     exit 0
   }
 
-  # poker_loop_ask <plan> <repo> -> after units_loop_stop's 0, the question's waive ask at the cap: 0, POKER_LOOP_SAID
-  # and OWED_PROMPT while a round is open; 3 when the person's answer stands, POKER_LOOP_SAID saying so; 1 unread.
+  # poker_loop_ask <plan> <repo> [<verb>] -> after units_loop_stop's 0, the question's waive ask at the cap: 0,
+  # POKER_LOOP_SAID and OWED_PROMPT while a round is open; 1 unread. When the person's answer stands, POKER_LOOP_SAID
+  # says so and <verb>, if named, is refused and the process exits 1: no fix and no diagnosis of the question is owed
+  # after that answer, so the run goes on.
   # The person is asked when a failed reading of the question is newer than their last answer to its waive ask and no
   # round taking another pass is open. An answer is a close naming the person's message, and it covers every reading
   # registered before it, whichever reading its round named; an open round stands, its first text kept, until they
@@ -1405,7 +1399,9 @@ EOF
       if [ "$by" = waive ]; then POKER_LOOP_SAID="$q is waived: the person answered waive after $UNITS_DIAG_REC failed"
       else POKER_LOOP_SAID="the person answered the waive ask of $q ($by) after $UNITS_DIAG_REC failed"; fi
       POKER_LOOP_SAID="$POKER_LOOP_SAID, and is asked again only once a reading of $q fails after that answer."
-      return 3
+      [ -n "${3:-}" ] || return 0
+      die "$3 refused — $POKER_LOOP_SAID No fix and no diagnosis of $q is owed after that answer, so nothing was written. Go on: bash ${HOOK_DIR}/session-poker.sh tick says what is next."
+      exit 1
     fi
     if ! owed_answers_of "$k" "$1" "$2" 2>/dev/null | awk '$0 == "another pass" || /: another pass$/ { f = 1 } END { exit !f }'; then
       rs="$(printf '%s\n' "$ev" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == q { printf " %s ", line_kv("evidence") }')"
