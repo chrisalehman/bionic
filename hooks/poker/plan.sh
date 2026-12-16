@@ -1095,7 +1095,7 @@ EOF
         fi
         units_loop_stop "$TA_PLAN" "${TA_BID%#*}"; TA_LS=$?
         if [ "$TA_LS" = 0 ]; then
-          poker_loop_ask "$TA_PLAN" "$REPO_REAL"
+          poker_loop_ask "$TA_PLAN" "$REPO_REAL" task-add
           die "task-add refused — $POKER_LOOP_SAID No fix of a $UNITS_DIAG_Q finding is born before the reply, so nothing is born. On another pass: diagnose $UNITS_DIAG_Q, then task-add $TA_ID again; on waive: bash ${HOOK_DIR}/session-poker.sh waive $UNITS_DIAG_Q"
           exit 1
         fi
@@ -1357,7 +1357,7 @@ EOF
     DG_MSG=""
     if [ "$DG_RC" = 0 ]; then
       # Past the cap only the person's another pass admits one; neither refusal spends the message.
-      poker_loop_ask "$PV_PLAN" "$PV_REPO"
+      poker_loop_ask "$PV_PLAN" "$PV_REPO" diagnose
       if bionic_need said.sh said_answer; then said_answer "waive:$DG_Q" "$PV_PLAN" "$PV_REPO"; DG_RC=$?; else DG_RC=2; fi
       case "$DG_RC:$SAID_WORDS" in
         "0:another pass"|"0:"*": another pass") DG_MSG="$SAID_MESSAGE" ;;
@@ -1379,18 +1379,31 @@ EOF
     exit 0
   }
 
-  # poker_loop_ask <plan> <repo> -> after units_loop_stop's 0, the question's waive ask at the cap; POKER_LOOP_SAID, and
-  # OWED_PROMPT while it is open. The person is asked once: a round taking another pass stands, its first text kept,
-  # until they answer it, whichever failed reading comes meanwhile; a round put since this reading is not put again.
-  # The waive ask from before the cap takes no another pass, so the round at the cap replaces it.
+  # poker_loop_ask <plan> <repo> [<verb>] -> after units_loop_stop's 0, the question's waive ask at the cap: 0,
+  # POKER_LOOP_SAID and OWED_PROMPT while a round is open; 1 unread. When the person's answer stands, POKER_LOOP_SAID
+  # says so and <verb>, if named, is refused and the process exits 1: no fix and no diagnosis of the question is owed
+  # after that answer, so the run goes on.
+  # The person is asked when a failed reading of the question is newer than their last answer to its waive ask and no
+  # round taking another pass is open. An answer is a close naming the person's message, and it covers every reading
+  # registered before it, whichever reading its round named; an open round stands, its first text kept, until they
+  # answer it. The waive ask from before the cap takes no another pass, so the round at the cap replaces it.
   poker_loop_ask() {
-    local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" ev rs fs ds
-    OWED_PROMPT=""
+    local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" ev rs fs ds by
+    OWED_PROMPT=""; POKER_LOOP_SAID=""
     bionic_need owed.sh owed_open && bionic_need proof.sh proof_findings_standing && ev="$(reader_events "$1")" || return 1
-    if ! owed_answers_of "$k" "$1" "$2" 2>/dev/null | awk '$0 == "another pass" || /: another pass$/ { f = 1 } END { exit !f }' \
-      && ! printf '%s\n' "$ev" | awk -F'|' -v k="$k" -v e="$UNITS_DIAG_REC" "$_LINE_FIELDS_AWK"'
-        line_kv("ev") == "proof" && line_kv("evidence") == e { p = 1 }
-        p && line_kv("ev") == "ask" && line_kv("key") == k && index(";" line_kv("answers") ";", ";another pass;") { f = 1 } END { exit !f }'; then
+    by="$(printf '%s\n' "$ev" | awk -F'|' -v k="$k" -v q="$q" "$_LINE_FIELDS_AWK"'
+      line_kv("ev") == "proof" && line_kv("question") == q && line_kv("result") == "fail" { by = "" }
+      line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") != "" && line_kv("message") != "" { by = line_kv("reply") }
+      END { print by }')"
+    if [ -n "$by" ]; then
+      if [ "$by" = waive ]; then POKER_LOOP_SAID="$q is waived: the person answered waive after $UNITS_DIAG_REC failed"
+      else POKER_LOOP_SAID="the person answered the waive ask of $q ($by) after $UNITS_DIAG_REC failed"; fi
+      POKER_LOOP_SAID="$POKER_LOOP_SAID, and is asked again only once a reading of $q fails after that answer."
+      [ -n "${3:-}" ] || return 0
+      die "$3 refused — $POKER_LOOP_SAID No fix and no diagnosis of $q is owed after that answer, so nothing was written. Go on: bash ${HOOK_DIR}/session-poker.sh tick says what is next."
+      exit 1
+    fi
+    if ! owed_answers_of "$k" "$1" "$2" 2>/dev/null | awk '$0 == "another pass" || /: another pass$/ { f = 1 } END { exit !f }'; then
       rs="$(printf '%s\n' "$ev" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == q { printf " %s ", line_kv("evidence") }')"
       fs="$(proof_findings_standing "$1" "$2" 2>/dev/null | awk -v rs="$rs" '{ r = $1; sub(/#[0-9]+$/, "", r) }
         index(rs, " " r " ") && $5 != "fixed" { t = $0; sub(/^[^"]*"/, "", t); sub(/"$/, "", t); printf "%s%s %s %s %s", (n++ ? "; " : ""), $1, $2, $3, t }')"
