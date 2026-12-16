@@ -1137,13 +1137,14 @@ expect_eq "(in4) …and none once it is removed, so the tick lands the row's rec
 
 R="$(ll_rworld)"; P="$(ll_plan "$R")"; echo '| T9 | 4 | test | w | T1 | 9 | REQ-1 | — | — |' >> "$P"; perl -pi -e 's|T2.txt|.bionic/n|' "$P"; seal_fixture "$P"
 # The whole run holds its request as a run does: killed, it ends it, so no later section meets an admitted holder.
-( cd "$R" && . "$REPO/payload/scripts/lib/gate.sh" && gate_ask_here ll-v1 whole k \
+rm -f "$WORLD_ROOT/v1-id"
+( cd "$R" && . "$REPO/payload/scripts/lib/gate.sh" && gate_ask_here ll-v1 whole k && echo "$GATE_ASK_ID" > "$WORLD_ROOT/v1-id" \
   && trap 'kill "$S" 2>/dev/null; gate_end "$GATE_ASK_ID" 143; exit 143' TERM && { sleep 60 & S=$!; wait "$S"; } ) >/dev/null & V=$!
-ll_wait_file "$BIONIC_GATE_DIR/requests/1"; vr() ( cd "$R/.worktrees/$1" && bash "$SPAWN" ready 2>&1 | grep -c "$2" )
+ll_wait_file "$WORLD_ROOT/v1-id"; V1="$BIONIC_GATE_DIR/requests/$(cat "$WORLD_ROOT/v1-id")"; vr() ( cd "$R/.worktrees/$1" && bash "$SPAWN" ready 2>&1 | grep -c "$2" )
 expect_eq "(v1) ready names the run void for T1, not T2" "1 0" "$(vr T1 'VOID.*stop-run') $(vr T2 VOID)"
 kill $V; wait $V 2>/dev/null; ll_kill_drain "$R"
 expect_eq "(v2) the killed whole run's request reads ended, rc 143" "1|rc=143" \
-  "$(/usr/bin/grep -c '^ended=' "$BIONIC_GATE_DIR/requests/1" | tr -d ' ')|$(/usr/bin/grep '^rc=' "$BIONIC_GATE_DIR/requests/1")"
+  "$(/usr/bin/grep -c '^ended=' "$V1" | tr -d ' ')|$(/usr/bin/grep '^rc=' "$V1")"
 
 bionic_need detect.sh project_slug
 # The gate store the earlier sections used still holds their open whole request, which gives a landing no room.
