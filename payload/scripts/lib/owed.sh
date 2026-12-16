@@ -2,8 +2,8 @@
 #
 # [WALL: tests/notify.test.sh]
 #
-# The code that leaves the person a decision opens an ask, the verb that records the answer closes it, and
-# lib/notify.sh sends each open ask at least once.
+# The code that leaves the person a decision opens an ask, the verb recording the answer closes it, lib/notify.sh
+# sends it.
 #
 # The store is the run's log (`<docs>/record/<run>/run.log`): each act on an ask is one `ask` event appended through
 # lib/log.sh, so an ask closed in one session is closed for all. A session acting for no run keeps
@@ -128,15 +128,15 @@ _owed_act() {
 }
 _owed_round() { local r="${1#*	}"; printf '%s\n' "${r%%	*}"; }  # <_owed_last line> -> its round
 
-# `answers=` holds an ask's replies, `;` between, and its prompt ends on their sentence, so the shown is the recorded;
+# `answers=` holds an ask's replies, and its prompt ends on their sentence, so the shown is the recorded;
 # `-` for an ask an event closes. An ask with none is older code's, never an error.
 _OWED_REPLY_AWK='
 function reply_line(s,   n, a, i, o) { n = split(s, a, ";"); if (!n || s == "-") return ""
   o = "\"" a[1] "\""; for (i = 2; i < n; i++) o = o ", \"" a[i] "\""; if (n > 1) o = o " or \"" a[n] "\""
   return "Reply " o "." }'
 
-# Over reader_ask_rounds' lines: ask_open(k) -> 1 on k's round, OPEN its line while open: at the end, k's open round.
-# ask_held() -> 1 on a round open stating answers; HELD[answer] the first such line's NR, HL[NR] the line.
+# Over reader_ask_rounds' lines: ask_open(k) -> 1 on k's round, OPEN its line while open; ask_held() -> HELD[answer],
+# the NR of the first open round stating it, HL[NR] its line.
 _OWED_OPEN_AWK="$_READER_ASK_AWK"'
 function ask_open(k) { if (ask_key(line_kv("key")) != ask_key(k)) return 0; OPEN = line_kv("state") == "open" ? $0 : ""; return 1 }
 function ask_held(   v, n, w, i) { if (!ask_open(line_kv("key")) || OPEN == "" || (v = line_kv("answers")) == "" || v == "-") return 0
@@ -150,8 +150,8 @@ owed_reply_line() {
 # owed_open [--answers <a>[;<b>…]|-] [--proposes] <key> <title> <question> [<plan sum>] -> rc 0; OWED_ANSWERS,
 # OWED_PROMPT the open round's.
 # An open key is left: a card drawn twice is one ask; at another `plan_sum=` it closes in the append that opens a
-# new round, unsent. An answer another open ask holds is stated `D3: 1` (the key past its kind), else by the whole
-# key, so a reply answers one open ask.
+# new round, unsent. An answer another open ask holds is stated `D3: 1`, else by the whole key, so a reply answers
+# one open ask.
 # --proposes: the asker recommends the first answer, an act in the run, so yes, and 1 for a number, take it; never
 # the release, a standing approval or a waiver.
 owed_open() {
