@@ -685,7 +685,7 @@ poker_verb_publish() {
   fi
   out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "its fixes landed and no reading has passed over them" : "a finding of its newest reading stands") }')"
   if [ -n "$out" ]; then
-    die "REFUSED — the review question $out is failing at ${head:0:12}, so the request is not opened. Nothing was pushed and no pull request was opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or record the person's waiver: bash $HOOK_DIR/session-poker.sh waive <question> '<their words>'. Then run again: bash $HOOK_DIR/session-poker.sh publish"
+    die "REFUSED — the review question $out is failing at ${head:0:12}, so the request is not opened. Nothing was pushed and no pull request was opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or record the person's waiver: bash $HOOK_DIR/session-poker.sh waive <question>. Then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?
@@ -748,13 +748,13 @@ poker_verb_publish() {
 }
 
 # correction: the person's request that lines of this release's entry in CHANGELOG.md past the release approval keep
-# it. One event names both heads, the file's blob and their latest message (`said_latest`); the request is the
+# it. One event names both heads, the file's blob and their latest message (`poker_latest`); the request is the
 # authority, so no ask and no card. Code, a test, configuration or a line outside the entry is refused by name, exit 1.
 poker_verb_correction() {
   local ah head ver f out plist blob
   plan_verb_open correction
-  if ! _line_load_proof || ! _proof_reader_load || ! bionic_need said.sh said_latest || ! bionic_need prose.sh prose_path; then
-    die "REFUSED — the proof record, the reader or lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh correction"
+  if ! _line_load_proof || ! _proof_reader_load || ! bionic_need prose.sh prose_path; then
+    die "REFUSED — the proof record or the reader cannot be loaded from $BIONIC_LIB; nothing was written. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh correction"
     exit 2
   fi
   head="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || head=""
@@ -781,13 +781,9 @@ CORRECTION_PATHS
     die "REFUSED — CHANGELOG.md changes $out, outside the ## $ver entry: a line of another entry is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release). Nothing was written."
     exit 1
   fi
-  said_latest "$PV_PLAN" "$PV_REPO"; case $? in
-    0) ;;
-    1) die "REFUSED — no message the user typed is found in the run's sessions, and a correction is recorded on their request. Nothing was written. needs: the user — their request for it, typed in this session; then run again: bash $HOOK_DIR/session-poker.sh correction"; exit 1 ;;
-    *) die "REFUSED — the user's messages cannot be read (jq, or the session's transcript), so their request is not known. Nothing was written. needs: the person — jq on the PATH and the session's transcript readable; then run again: bash $HOOK_DIR/session-poker.sh correction"; exit 2 ;;
-  esac
+  poker_latest "$PV_PLAN" || exit $?
   blob="$(git -C "$PV_REPO" rev-parse -q --verify "$head:CHANGELOG.md")"
-  if ! line_event "$PV_PLAN" correction "from=$ah" "head=$head" "changelog=$blob" "message=$SAID_MESSAGE" "session=$SAID_SESSION"; then
+  if ! line_event "$PV_PLAN" correction "from=$ah" "head=$head" "changelog=$blob" "${PK_FIELDS[@]:1}"; then
     die "REFUSED — the run's log of $PV_PLAN could not take the correction; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"
     exit 2
   fi
@@ -1133,14 +1129,12 @@ poker_verb_queue() {
   sid="$(session_id 2>/dev/null)" || sid=""
   [ -z "$sid" ] || resolve_run "${REPO_REAL:-$root}" "$sid"
   [ "${POKER_RUN_OPEN:-}" = yes ] || { die "REFUSED — this session has no open run whose queue to change; nothing was written. Fix: run it from the project's own checkout, in the session bound to the run."; exit 1; }
-  if ! { bionic_need said.sh said_latest && said_latest "$POKER_RUN_PLAN" "$root"; }; then
-    die "REFUSED — no message the person typed is found in this run's sessions, and $VERB is theirs to ask for; nothing was written. Fix: run it once their message asks for it."; exit 1
-  fi
+  poker_latest "$POKER_RUN_PLAN" || exit 1
   who="$(git -C "$root" config user.name 2>/dev/null | tr -d '|\r\n')"
   [ -n "$who" ] || { die "REFUSED — $VERB names who made it, and no git user.name is set for $root; nothing was written. Fix: set it, then run again."; exit 1; }
-  set -- "by=$who" "message=$SAID_MESSAGE" "session=$SAID_SESSION"
+  set -- "by=$who" "${PK_FIELDS[@]:1}"
   bionic_need line.sh line_withdraw || exit 2
-  if [ "$VERB" = withdraw ]; then line_withdraw "$POKER_RUN_PLAN" "$QA_ROW" "said=$SAID_WORDS" "$@"; else line_first_put "$POKER_RUN_PLAN" "$QA_ROW" "$SAID_WORDS" "$@"; fi
+  if [ "$VERB" = withdraw ]; then line_withdraw "$POKER_RUN_PLAN" "$QA_ROW" "${PK_FIELDS[0]}" "$@"; else line_first_put "$POKER_RUN_PLAN" "$QA_ROW" "$PK_SAID" "$@"; fi
   rc=$?
   case "$rc:$VERB" in
     0:withdraw) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;

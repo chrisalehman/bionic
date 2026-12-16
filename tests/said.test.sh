@@ -1,6 +1,6 @@
 #!/bin/bash
-# payload/scripts/lib/said.sh: `said_fold`'s bytes and time; the checkers of words given; the one reader's two questions
-# (`said_answer`, `said_latest`) over transcripts assembled from tests/fixtures/transcript-move.
+# payload/scripts/lib/said.sh: `said_fold`'s bytes and time; that it is the one reader; its two questions (`said_answer`,
+# `said_latest`) over transcripts assembled from tests/fixtures/transcript-move.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
@@ -41,59 +41,30 @@ fold_within 60 "$TMP/big.txt" "$TMP/big.out"; rc=$?
 expect_status "F7: ends inside 60 s (took ${SECONDS})" 0 "$rc"
 expect_eq "F7: the length the lines give" "$want" "$(tr -d '\n' < "$TMP/big.out" | wc -c | tr -d ' ')"
 
-section "RULE — the person's words are a whole message they typed, typed after the ask when there is one"
-# fails-when: a quote of a message counts, by any count of its words; a whole message typed before the ask counts.
 RP="$TMP/project"; RC_CFG="$TMP/cfg"; RSID=rule-session
 mkdir -p "$RP/.bionic/tmp" && git -C "$RP" init -q && RP="$(cd "$RP" && pwd -P)"
 printf 'root=%s\nstarted=2026-01-01T09:59:00Z\ncwd=%s\n' "$BIONIC_SCRIPTS_DIR" "$RP" > "$RP/.bionic/tmp/loaded-$RSID.state"
 bionic_need detect.sh project_slug || exit 1
 RTX="$RC_CFG/projects/$(project_slug "$RP")/$RSID.jsonl"; mkdir -p "${RTX%/*}"
-# rule_typed <instant> <message> -> the transcript holds <message> as a prompt the person typed at <instant>.
-rule_typed() {
-  jq -c --arg t "$2" --arg at "$1" '.message.content = $t | .timestamp = $at' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$RTX"
-}
-# rule_rc <words> <act> [<ask instant>] -> user_said's exit, read in the project as its session.
-rule_rc() {
-  ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" user_said "$1" "" "$2" "${3:-}" >/dev/null 2>&1; echo $? )
-}
-cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl" > "$RTX"
-RN='Not approved yet. Fix T3 first.' RA='adopt the second row' T6=2026-06-01T00:00:00Z
-rule_typed 2026-01-01T10:05:00.000Z "$RN"
-rule_typed 2026-01-01T10:20:00.000Z $'approved,  but\nhold T3'
-rule_typed 2026-01-01T10:30:00.000Z "$RA"
-expect_eq "R1: the whole message, typed after the ask, is the person's (0)" "0" "$(rule_rc "$RA" plan 2026-01-01T10:25:00Z)"
-expect_eq "R1b: …folded as typed, a line break and two spaces one space (0)" "0" "$(rule_rc 'approved, but hold T3' plan 2026-01-01T10:10:00Z)"
-expect_eq "R2: three words of a refusal typed before the ask are not (1)" "1" "$(rule_rc 'Not approved yet' plan "$T6")"
-expect_eq "R2b: …nor its other three words (1)" "1" "$(rule_rc 'Fix T3 first' plan "$T6")"
-expect_eq "R2c: …nor the whole refusal, typed before the ask (1)" "1" "$(rule_rc "$RN" plan "$T6")"
-expect_eq "R2d: …which for an act no ask is made for is the person's (0)" "0" "$(rule_rc "$RN" end)"
-expect_eq "R3: one word lifted from a longer message typed after the ask is not (1)" "1" "$(rule_rc approved plan 2026-01-01T10:10:00Z)"
-expect_eq "R3b: …nor three of its words (1)" "1" "$(rule_rc 'but hold T3' plan 2026-01-01T10:10:00Z)"
-expect_eq "R4: with no ask, three words of a message are not the person's (1)" "1" "$(rule_rc 'the second row' end)"
-expect_eq "R4b: …nor one (1)" "1" "$(rule_rc approved end)"
-rule_typed 2026-01-01T10:40:00.000Z 'approved | ship it'
-expect_eq "R5: a message's bar is recorded as ¦, and that form is the message typed (0)" "approved ¦ ship it|0" "$(said_recorded 'approved | ship it')|$(rule_rc 'approved ¦ ship it' end)"
+expect_eq "F8: a message's bar is recorded as ¦" "approved ¦ ship it" "$(said_recorded 'approved | ship it')"
 
-section "ACTS — whether an act's words must follow an open ask is the act's, in one table"
-# fails-when: an act owed its ask is taken with none open; one with none is held to an instant; a caller's act is no row.
-expect_eq "A1: the plan's approval with no ask open is refused whole message or not (4)" "4" "$(rule_rc "$RA" plan)"
-for a in step0 step1 step2 release standing decision release-reply confirmation; do
-  expect_eq "A1b: $a, owed its ask first, with none open (4)" "4" "$(rule_rc "$RA" "$a")"; done
-expect_eq "A2: an act with no ask reads any whole message of the run, an instant given or not (0)" "0" "$(rule_rc "$RN" waiver "$T6")"
-expect_eq "A3: a row's approval typed before its ask is refused (1)…" "1" "$(rule_rc "$RN" approval "$T6")"
-expect_eq "A3b: …and with no ask open (4)…" "4" "$(rule_rc "$RN" approval)"
-expect_eq "A3c: …and typed after it, taken (0)" "0" "$(rule_rc "$RN" approval 2026-01-01T10:00:00Z)"
-expect_eq "A4: an act the table does not list is refused (4)" "4" "$(rule_rc "$RA" no-such-act)"
-# The act each caller names as a literal; a pass-through ("$@") names none.
-SA_CALLED="$(cd "$BIONIC_SCRIPTS_DIR" && cat hooks/session-poker.sh hooks/poker/*.sh payload/scripts/card.sh payload/scripts/lib/line.sh | /usr/bin/grep -v '^ *#' | awk '
-  match($0, /(said_check|poker_said|poker_by) "?[a-z$][^" ]*|(said_by "\$3" "\$2"|user_said "\$w" "\$plan") [a-z-]+/) {
-    a = substr($0, RSTART, RLENGTH); sub(/.* "?/, "", a); if (a !~ /^\$/) print a }' \
-  | /usr/bin/grep . | LC_ALL=C sort -u | paste -sd' ' -)"
-expect_eq "A5: every act a caller names is a row of the table" "" \
-  "$(for a in $SA_CALLED; do printf '%s\n' "$SAID_ACTS" | cut -f1 | /usr/bin/grep -qx "$a" || printf '%s ' "$a"; done)"
-expect_contains "A5b: …read from real callers: a move by the orchestrator among them" "move" "$SA_CALLED"
-expect_eq "A5c: …and the waiver and the release card's reply none: each reads its ask's answer" "0" \
-  "$(printf '%s\n' $SA_CALLED | /usr/bin/grep -cxE 'waiver|release-reply')"
+section "ONE-READER — the person's words are read by lib/said.sh alone, and no checker of words given is left"
+# fails-when: code outside the reader tells a typed entry by its origin, a caller names a said.sh function that reads
+# words some other way, or a deleted checker is still named by code, a suite or the census.
+or_code() { (cd "$BIONIC_SCRIPTS_DIR" && find hooks payload/scripts -name '*.sh' -type f | LC_ALL=C sort); }
+OR_HUMAN="$(cd "$BIONIC_SCRIPTS_DIR" && or_code | xargs /usr/bin/grep -lE 'origin[?]?\.kind|"kind":"human"' 2>/dev/null)"
+expect_eq "OR1: only lib/said.sh tells the person's typed entry by its origin" "payload/scripts/lib/said.sh" "$OR_HUMAN"
+OR_FNS="$(/usr/bin/grep -oE '^_?[A-Za-z_]+\(\)' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/said.sh" | tr -d '()' | /usr/bin/grep -v '^_' | paste -sd'|' -)"
+OR_CALLS="$(cd "$BIONIC_SCRIPTS_DIR" && or_code | /usr/bin/grep -vx payload/scripts/lib/said.sh | xargs /usr/bin/grep -hoE "(^|[^A-Za-z0-9_])($OR_FNS)([^A-Za-z0-9_]|\$)" \
+  | /usr/bin/grep -oE "$OR_FNS" | LC_ALL=C sort -u)"
+expect_contains "OR2: callers outside the reader ask its answer question" "said_answer" "$OR_CALLS"
+expect_eq "OR2b: …and every said.sh function they call is the reader's, a fold or a reader of tool calls" "" \
+  "$(printf '%s\n' "$OR_CALLS" | /usr/bin/grep -vxE 'said_(answer|messages|latest|approval_answers|fold|recorded|number|marker|transcripts|failed)')"
+OR_GONE='(^|[^A-Za-z0-9_])(user_said|said_check|poker_said|said_by|poker_by|said_refuse|SAID_ACTS|said_act)([^A-Za-z0-9_]|$)'
+OR_LEFT="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE "$OR_GONE" hooks payload/scripts tests/*.sh tests/lib tests/CENSUS.md tests/fixtures/transcript-move skills agents 2>/dev/null | /usr/bin/grep -vx tests/said.test.sh)"
+expect_eq "OR3: no code, suite, census or page names a deleted checker" "" "$OR_LEFT"
+expect_contains "OR3b: …the same search finds the reader where it is named" "payload/scripts/lib/said.sh" \
+  "$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE "${OR_GONE/user_said/said_answer}" payload/scripts)"
 
 section "NUMBER — a number stands in the words as a whole word, or it is not the person's"
 # fails-when: an id joined to digits holds a number; 3,000 is not 3000.

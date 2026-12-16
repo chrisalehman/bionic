@@ -1,4 +1,4 @@
-# transcript-move — the entry shapes `user_said` reads (wave-28 T42; REQ-8 AC-8.9, D34)
+# transcript-move — the entry shapes the one reader, `payload/scripts/lib/said.sh`, reads (wave-28 T42; REQ-8 AC-8.9, D34)
 
 One file per kind of entry a session transcript (`<config>/projects/<slug>/<session-id>.jsonl`)
 carries, cut to the keys that tell the kinds apart. The key sets were measured on CLI 2.1.291

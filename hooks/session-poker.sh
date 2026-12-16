@@ -1383,61 +1383,23 @@ pv_next() {  # <verb> <operand>... -> the call on stderr, one line
   die "next call: $(launch_sync_hand "$@")"
 }
 
-# said_refuse: the one voice for words lib/said.sh `user_said` refused.
-said_refuse() {  # <user_said rc> <the words, folded> <the act, named> -> the refusal on stderr
-  local sr_l
-  case "$1" in
-    4) die "REFUSED — ${SAID_NOUN:-the act} answers an ask, and none is open, so no message the person typed answers it; nothing was appended. Fix: ${SAID_OPENS:-open its ask}, then pass their whole message, typed after it." ;;
-    2) die "REFUSED — the transcript cannot be found or read for any session read (${SAID_TRIED:-${CLAUDE_CODE_SESSION_ID:-none}} under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects), so the words cannot be held to what the user typed; the plan is unchanged." ;;
-    *) die "REFUSED — the words \"$(clean "$2")\" stand in no prompt the user typed as its whole message, after its ask where there is one, in this session or another session the run recorded (read: ${SAID_SESSIONS:-none}); $3 is the user's own word: pass their whole message, as typed. The plan is unchanged." ;;
-  esac
-  [ -n "${SAID_REFUSED:-}" ] || return 0
-  die "read: ${SAID_SESSIONS:-none}"
-  while IFS= read -r sr_l; do
-    [ -z "$sr_l" ] || die "refused: $(clean "$sr_l")"
-  done <<SAID_REFUSE
-$SAID_REFUSED
-SAID_REFUSE
-}
-
 said_load() {
-  bionic_need said.sh user_said && return 0
+  bionic_need said.sh said_answer && return 0
   die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing was written."
   return 2
 }
 
-# said_check: the one check that words are the person's whole prompt, after the act's ask (lib/said.sh SAID_ACTS).
-# 0 found, SAID_SESSION naming where; else the refusal said, 1 (2: said.sh unloaded).
-said_check() {  # <act> <words> <plan> [<ask ISO UTC>]
-  local rc
-  said_load || return 2
-  user_said "$2" "$3" "$1" "${4:-}"; rc=$?
-  [ "$rc" -eq 0 ] && return 0
-  said_refuse "$rc" "$(said_fold "$2")" "$SAID_NOUN"
-  return 1
-}
-
-# poker_latest <plan> -> PK_SAID, the person's latest message (lib/said.sh `said_latest`), and PK_FIELDS; 1 refused.
+# poker_latest <plan> -> PK_SAID, the person's latest message (lib/said.sh `said_latest`), and PK_FIELDS; 1 none, 2 unread.
 poker_latest() {
   local rc
   said_load || return 2
   said_latest "${1:-}" "${REPO_REAL:-$(project_root "$PWD")}"; rc=$?
   if [ "$rc" -ne 0 ]; then
-    die "REFUSED — no message the person typed $([ "$rc" = 2 ] && echo "can be read: no transcript of this session or another the run recorded is under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" || echo "is in this session or another the run recorded"), so the act carries no word of theirs; nothing was written."
-    return 1
+    die "REFUSED — no message the person typed $([ "$rc" = 2 ] && echo "can be read: no transcript of this session or another the run recorded is under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" || echo "is in this session or another the run recorded"), so the act carries no word of theirs; nothing was written. Fix: run it once their message asks for it, in the session bound to the run."
+    return "$rc"
   fi
   PK_SAID="$SAID_WORDS"; PK_FIELDS=("said=$SAID_WORDS" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
 }
-
-poker_by() {  # <act> <words|empty> <plan> [<iso>] -> lib/said.sh said_by, here; 1 refused, 2 unloaded, 3 no name
-  local rc
-  said_load || return 2
-  said_by "$2" "$3" "$1" "${4:-}"; rc=$?
-  [ "$rc" -eq 1 ] || return "$rc"
-  said_refuse "$SAID_RC" "$(said_fold "$2")" "$SAID_NOUN"
-  return 1
-}
-
 
 # A cell value the plan can hold: no pipe, tab or line break. 0 when it can.
 plan_verb_value_ok() {

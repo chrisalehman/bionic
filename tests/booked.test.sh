@@ -34,6 +34,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 
 REPO="$BIONIC_SCRIPTS_DIR"
+. "$REPO/payload/scripts/lib/fields.sh" || exit 1
 BOOKED="$REPO/payload/scripts/booked.sh"
 
 . "$(dirname "$0")/lib/world.sh"
@@ -606,8 +607,7 @@ rs_run() {  # <name> <booked args...> — in the bound tree; sets RS_RC to the c
   ( cd "$RL_T" && bash "$BOOKED" --agent wx-T1 "$@" ) > "$D/$n.out" 2> "$D/$n.err"; RS_RC=$?
   RS_LOG="$(sed -n 's/^booked: started .*log=\([^ ]*\).*/\1/p' "$D/$n.out" | head -n 1)"
 }
-# A subshell: lib/proof.sh loaded after lib/fields.sh skips line.sh, so the suite's own shell never loads it.
-rs_rc_of() { ( . "$REPO/payload/scripts/lib/fields.sh" && line_field "$1" rc ); }
+rs_rc_of() { line_field "$1" rc; }
 rs_stamp_rc() { rs_rc_of "$(tail -n 1 "$RS_STAMPS" 2>/dev/null)"; }
 rs_records() {  # -> "<newest stamp's rc>|<log>.rc|<the run line's rc>" for RS_LOG
   printf '%s|%s|%s' "$(rs_stamp_rc)" "$(cat "${RS_LOG:-$D/none}.rc" 2>/dev/null)" \

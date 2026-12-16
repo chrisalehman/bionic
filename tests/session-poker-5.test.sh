@@ -1253,7 +1253,7 @@ said_as typed "$RST" 'keep each reply under ten lines'
 spoke "$RST" instruct
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
-# fails-when: a disposal to the person's file takes only typed words through said_check, so a fate the person ruled by
+# fails-when: a disposal to the person's file takes only a typed message as its word, so a fate the person ruled by
 # number is refused; or --by takes a decision not yet ruled, or one whose put names another instruction.
 # The typed `2` is dated after both asks; D2, put while D1 holds the bare options, answers by its name.
 ST_T1="I1's fate: 1 lift it, 2 keep it in your own file, 3 carry it to the next wave"
@@ -1305,6 +1305,23 @@ expect_eq "AL-5 with no transcript to read, end is refused (exit 1) saying no me
 spoke "$RAL" end
 expect_eq "AL-6 end on the latest message (exit 0): the hand end and the abandon each hold it, its id and the session" "0|1|1" \
   "$RC|$(/usr/bin/grep -c "|ev=hand|what=end|.*message=$AL_ID|session=$SID|.*why=$AL_W|" "$ALL")|$(al_n '|ev=abandon|')"
+
+section "§SILENT: no verb that records an answer or an act prints the person's words, and no act opens an ask"
+# fails-when: a recorder, or its refusal, prints the message it read on stdout or stderr; an act opens an ask.
+RSL="$(made_repo silent)"; SLP="$(s34_plan "$RSL" 4)"; SLL="$(run_log "$SLP")"; git -C "$RSL" branch wave/01-fixture
+LOG_AT=2026-01-01T10:00:00Z poke "$RSL" decisions put D1 'the first' --holds none --options 2
+SL_W='zebra-17 hold on, I do not understand'; SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RSL" "$SL_W"
+sl_asks() { /usr/bin/grep -c '|ev=ask|' "$SLL"; }
+SL_OUT=""; SL_RC=""; sl() { spoke "$RSL" "$@"; SL_OUT="$SL_OUT$OUT"; SL_RC="$SL_RC$RC "; }
+sl approve plan; sl approve D1; sl decisions rule D1; sl waive evidence; sl waive AC-1.1; sl reply; sl approve raise fix-cap --adds 5
+SL_A="$(sl_asks)"
+sl instruct; sl order; sl order lift; sl task-add T5 --drop; sl check-from
+expect_eq "SL-1 the acts take the message (exit 0) and open no ask; asks stood open before them" "0 0 0 0 0 |$SL_A|yes" \
+  "${SL_RC#* * * * * * * }|$(sl_asks)|$([ "$SL_A" -gt 0 ] && echo yes)"
+sl end
+expect_eq "SL-2 the run's log holds the person's words, so the search below can find them" "yes" \
+  "$([ "$(/usr/bin/grep -c zebra-17 "$SLL")" -gt 0 ] && echo yes)"
+expect_eq "SL-3 …and no line any answer's verb, act or refusal printed holds them" "0" "$(printf '%s\n' "$SL_OUT" | /usr/bin/grep -c zebra-17)"
 
 section "§AGAIN-ASK: a deferral carried a second time is an ask the Step 1 card opens and the person's reply answers"
 # fails-when: the card reads words from the requirements file's again: line, opens no ask, renders before the reply,
