@@ -2202,7 +2202,7 @@ sitrep_tick_line() {
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
     gn="${g#*$'\t'}"; g="${g%%$'\t'*}"
     if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=${g#*:}" ${gn:+"n=$gn"} "via=$d"; then
-      die "REFUSED — $d is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*} '<their words>'"
+      die "REFUSED — $d is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*}"
       return 1
     fi
     [ -z "$g" ] || poker_owed_close "$root" "approve:${g%%:*}" "$d"
