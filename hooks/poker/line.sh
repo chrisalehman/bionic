@@ -1165,7 +1165,7 @@ poker_verb_queue() {
 poker_queue_place() {
   local rec
   rec="$(line_record "$1")" && [ -n "$(_line_check_entry "$rec" "$2")" ] && return 0
-  line_row_landings "$1" 2>/dev/null | cut -f1 | grep -qxF -- "$2" && return 1
+  line_row_landings "$1" 2>/dev/null | awk -F'\t' -v r="$2" '$1 == r { f = 1 } END { exit !f }' && return 1
   return 3
 }
 
