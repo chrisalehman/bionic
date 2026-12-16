@@ -151,6 +151,9 @@ Fix: leave 'canonical_sdlc_version: 15' as it stands, and write the change in th
     bad-cap)  # <fix-cap>
       _write_gate_frame "that fix-cap is no count" "a whole number, or a percent" \
         "invalid fix-cap: '$1' — allowed: a whole number (2) or a percent of the plan's ## Tasks rows (10%)" ;;
+    bad-loop-cap)  # <review-loop-cap>
+      _write_gate_frame "that review-loop-cap is no count" "a whole number" \
+        "invalid review-loop-cap: '$1' — allowed: a whole number of failed passes of the loop for one question (3)" ;;
     bad-walk)  # <walk>
       _write_gate_frame "that walk is not required or exempt" "use required or exempt" \
         "invalid walk: '$1' — allowed: required|exempt" ;;
@@ -251,8 +254,9 @@ Fix: group the REQs under three to six '## <theme>' sections, each opening on on
 }
 
 # write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> <has cap> <cap>
+#     [<has loop cap> <loop cap>]
 #     The header refusals, in this order: a declared `mode:`; the triple missing, then outside its sets; a
-#     present review-cadence:, fix-policy: or fix-cap: outside lib/run.sh's vocabulary; a walk: that is neither
+#     present review-cadence:, fix-policy:, fix-cap: or review-loop-cap: outside lib/run.sh's vocabulary; a walk: that is neither
 #     word. rc 0 with WG_FAULT the refusal key and its facts, for write_gate_refuse after the artifact; rc 1 and
 #     WG_FAULT empty when the header holds none.
 write_gate_header_fault() {
@@ -279,6 +283,7 @@ write_gate_header_fault() {
   if [ "${10}" = 1 ]; then
     { [ -n "$cap" ] && fix_cap_render "$cap" "$rigor" 0 >/dev/null; } || { WG_FAULT=(bad-cap "$cap"); return 0; }
   fi
+  [ "${12:-0}" != 1 ] || review_loop_cap_ok "${13:-}" || { WG_FAULT=(bad-loop-cap "${13:-}"); return 0; }
   case "$walk" in
     ''|required|exempt) ;;
     *) WG_FAULT=(bad-walk "$walk"); return 0 ;;
