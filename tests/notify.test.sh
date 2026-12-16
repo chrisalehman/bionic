@@ -2,20 +2,7 @@
 # tests/notify.test.sh — THE PERSON'S LEDGER AND THE ONE SENDER.
 # The person's ledger (payload/scripts/lib/owed.sh, `.bionic/tmp/owed-<session>.state`) is written by the sources that
 # leave the person a decision (the Step cards, the tick's GATE) and closed by the verbs that record the answer; one sender
-# (payload/scripts/lib/notify.sh) is called by the Stop and the tick once per open item. Sections:
-#   §ONCE     one open key, a Stop sends 1; a second Stop 0; the answer verb closes; a new
-#             key sends 1
-#   §SOURCES  a tick deciding GATE sends 1, and the next tick 0
-#   §QUIET    a landing, a dispatch, a quiet tick send 0
-#   §ASKS     a named approval a row waits on opens one item, at the tick and at the dispatch wall; a waiver
-#             is not sent while a fix row born of its review is open
-#   §RESEND   a held ask is sent again at 0, 30, 45, 55, 65 minutes, and not after its ruling; one that holds
-#             nothing is sent once
-#   §PRIORITY high priority at an hour's hold, urgent at two
-#   §UNHEARD  with no channel declared, the commit wall, decisions put, the tick and the sitrep say so
-#   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
-#   §WATCHER  a watcher's facts file in the run's environment reaches no tick the suite starts
-#   §ANSWERS  an ask records the answers it accepts and states them; one an open ask holds is named
+# (payload/scripts/lib/notify.sh) is called by the Stop and the tick once per open item.
 # `curl` is a stub on PATH that counts its calls and records each one's title and body; HOME and CLAUDE_CONFIG_DIR are
 # scratch and the session id is the fixture's, so no real channel file, cron.env or live store is touched. Fixtures are
 # built from the shapes the shipped code writes; the channel file and cron.env are synthesized to the shape the brief names.
@@ -259,6 +246,8 @@ expect_eq "N3a …nor does the same card rendered again (the open is idempotent 
 nt_stop "$RO" Stop true
 expect_eq "N3b …nor a re-entry Stop" "1" "$(nt_calls)"
 
+# nt_say <repo> <verb args...> -> the poker reading the person's words said_after or said_as wrote, bound at 180 s.
+nt_say() { POKE_BOUND=180 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$@"; }
 nt_owed "$RO" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
 expect_eq "N4 a second open key is unsent" "approve:release" "$(nt_owed "$RO" owed_unsent)"
 nt_stop "$RO" SubagentStop
@@ -266,9 +255,7 @@ expect_eq "N4a a subagent's stop is not the person's turn end: it sends nothing"
 nt_stop "$RO"
 expect_eq "N4b the next Stop sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
 expect_contains "N4c …with its own line, its answer named since the card's open ask takes the bare one" "body=Approve release? Reply \"release: approved\"." "$(nt_last)"
-POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_after "$RO" 'release: approved'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RO" approve release
-POKE_BOUND="$POKE_BOUND_WAS"
+said_after "$RO" 'release: approved'; nt_say "$RO" approve release
 expect_eq "N5 the answer verb records the approval (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
@@ -473,9 +460,7 @@ nt_stop "$RK"
 expect_eq "AK4 a later turn on the same unresolved approval sends nothing" "1" "$(nt_calls)"
 expect_eq "AK4a …and the store holds one open item for it, not two" "1" \
   "$(nt_owed "$RK" owed_list | cut -f1 | /usr/bin/grep -c '^approve:release$')"
-POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_after "$RK" approved; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RK" approve release
-POKE_BOUND="$POKE_BOUND_WAS"
+said_after "$RK" approved; nt_say "$RK" approve release
 expect_eq "AK5 the approve verb records the user's reply (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_contains "AK5a …and closes the item it answers" "|key=approve:release|state=closed|by=approve|" \
@@ -488,20 +473,22 @@ expect_eq "AK5b …so the next tick reopens nothing and the next Stop sends noth
 RKP="$(nk_world nt-ask-preflight)"
 poke_bind "$RKP"
 expect_eq "AK6 precondition: the store is empty before the dispatch" "" "$(nt_owed "$RKP" owed_list)"
+# nk_pre <repo> -> the preflight's both streams on NK_PAYLOAD, as the fixture session holding a marker key.
+nk_pre() { ( cd "$1" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" 2>&1 ); }
 NK_PAYLOAD=$(jq -nc --arg c "$RKP" --arg s "$SID" \
   '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Agent",tool_input:{description:"T4",prompt:"do T4\nRow: T4",subagent_type:"bionic:implementor",name:"w99-T4"}}')
-NK_OUT="$( cd "$RKP" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" 2>&1 )"
+NK_OUT="$(nk_pre "$RKP")"
 expect_contains "AK6a precondition: the wall refuses the dispatch for the approval" "row T4 waits for approval:release" "$NK_OUT"
 expect_contains "AK6b AC-2.2 the refusal opens approve:release" "approve:release" "$(nt_owed "$RKP" owed_list | cut -f1)"
 expect_contains "AK6c …carrying the refusal's line" "row T4 waits for approval:release" "$(nk_reply "$RKP" approve:release)"
-( cd "$RKP" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" ) >/dev/null 2>&1
+nk_pre "$RKP" >/dev/null
 RKS="$(nk_world nt-ask-standing "| T6 | 4 | build | x | implementor | approval:deploy-web | 15 | REQ-x | payload/w.sh | pending | |")"
 KL="$(run_log "$(nt_plan "$RKS")")"
 printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-*|said=yes|at=2026-10-11T00:00:00Z\n' >> "$KL"
 seal_fixture "$(nt_plan "$RKS")" "$KL"
 poke_bind "$RKS"
 NK_PAYLOAD="$(jq -c --arg c "$RKS" '.cwd = $c | .tool_input |= (.description = "T6" | .prompt = "do T6\nRow: T6" | .name = "w99-T6")' <<< "$NK_PAYLOAD")"
-NK_OUT="$( cd "$RKS" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" 2>&1 )"
+NK_OUT="$(nk_pre "$RKS")"
 expect_eq "AK7 a covered dispatch: no approval refusal, one approval line naming the standing approval, no ask open" \
   "1|0|1|" "$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'names no deliverable')|$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'waits for approval')|$(/usr/bin/grep -c 'key=deploy-web|by=standing.1' "$KL")|$(nt_owed "$RKS" owed_list)"
 
@@ -576,11 +563,8 @@ cw_witness() {
   printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_SCRIPTS_DIR}/payload" "$1" > "$1/.bionic/tmp/loaded-$SID.state"
 }
 cw_waive() {
-  local keep="$CLAUDE_CONFIG_DIR" bound="$POKE_BOUND"
   cw_witness "$1"
-  export CLAUDE_CONFIG_DIR="$CW_CFG"; POKE_BOUND=180
-  poke "$1" waive AC-1
-  export CLAUDE_CONFIG_DIR="$keep"; POKE_BOUND="$bound"
+  POKE_BOUND=180 CLAUDE_CONFIG_DIR="$CW_CFG" poke "$1" waive AC-1
 }
 cw_na cw_world
 cw_waive "$RCW"
@@ -643,15 +627,13 @@ bound_marker "$RFW" "$SID" "$(fp_plan_path "$RFW")" >/dev/null 2>&1
 FW_KA="finding:record:wave-01-fixture:adv.md:1"
 FW_K1="finding:record:wave-01-fixture:st.md:1"
 FW_K2="finding:record:wave-01-fixture:st.md:2"
-POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 for FW_K in "$FW_KA" "$FW_K1" "$FW_K2"; do nt_owed "$RFW" owed_open "$FW_K" "Finding needs a ruling" "$FW_K" >/dev/null; done; RC=$?
 expect_eq "AK-9 precondition: disposition exits 0" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9a precondition: it opens one item per finding needing the person: two of structure, one of adversarial" \
   "$FW_KA,$FW_K1,$FW_K2" "$(cw_open "$RFW")"
-said_as typed "$RFW" 'ship it as it stands'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RFW" waive structure; FW_ASKED="$RC|$OUT"
-SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RFW" waive; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RFW" waive structure
-POKE_BOUND="$POKE_BOUND_WAS"
+said_as typed "$RFW" 'ship it as it stands'; nt_say "$RFW" waive structure; FW_ASKED="$RC|$OUT"
+SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RFW" waive; nt_say "$RFW" waive structure
 expect_eq "AK-9d a waiver with no ask open asks it and waives nothing: the message typed before it is no waiver (exit 0)" "0|1" \
   "${FW_ASKED%%|*}|$(printf '%s\n' "${FW_ASKED#*|}" | /usr/bin/grep -c 'asked: nothing is recorded, and the ask waive:structure is open')"
 expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
@@ -825,10 +807,8 @@ expect_eq "W2 beside it, the same world without the switch sends the one item (t
 nt_owed "$RW" owed_open approve:step1 "approval: step1" 'Approve step 1?' >/dev/null
 BIONIC_NOTIFY=on nt_stop "$RW"
 expect_eq "W2a any value but off leaves the channel as declared: a new item is sent" "2" "$(nt_calls)"
-POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 said_after "$RW" approved
-BIONIC_NOTIFY=off CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RW" approve release
-POKE_BOUND="$POKE_BOUND_WAS"
+BIONIC_NOTIFY=off nt_say "$RW" approve release
 expect_eq "W3 AC-24.1 under the switch the typed approval is found: the verb records it (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_absent "W3a …and the approval's item is closed by it" "approve:release" "$(nt_owed "$RW" owed_list | cut -f1)"

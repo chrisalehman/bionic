@@ -227,9 +227,8 @@ sw_prop "$SW_ASK" approve:step2 approved
 expect_eq "YS1: an approval that proposes states yes after its answer, and no 1" "approved;yes" "$(sw_ans approve:step2)"
 sw_typed 2026-01-01T10:11:00.000Z yes; YS_ID="$SW_ID"
 expect_eq "YS1b: yes is its first answer, the message handed back as one value, its id and its typed words (0)" "0|approved|$YS_ID||$YS_ID yes" "$(sw_y approve:step2)"
-sw_owed 2026-01-01T10:12:00Z bash -c '. "$1/loader.sh" && bionic_need said.sh said_answer && bionic_need owed.sh owed_close \
-  && CLAUDE_CONFIG_DIR="$2" CLAUDE_CODE_SESSION_ID="$3" said_answer approve:step2 "$4" "$5" && owed_close approve:step2 approve "" "$SAID_REPLY"' \
-  _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RC_CFG" "$RSID" "$SW_PLAN" "$RP"
+sw_owed 2026-01-01T10:12:00Z eval 'CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_answer approve:step2 "$SW_PLAN" "$RP" \
+  && owed_close approve:step2 approve "" "$SAID_REPLY"'
 sw_close() { /usr/bin/grep -F "|key=$1|" "$(run_log "$SW_PLAN")" | /usr/bin/grep -F '|reply=approve|' | /usr/bin/grep -F "|message=$YS_ID"; }  # <key>
 expect_eq "YS1c: the close given the value holds the message's id and the word typed" "1" "$(sw_close approve:step2 | /usr/bin/grep -c '|typed=yes')"
 sw_prop "$SW_ASK" approve:step1 approved
@@ -249,7 +248,7 @@ expect_eq "YS2b: 1 is the raise it proposes, at its number (0)" "0|raise tests t
 sw_world said-yes-other
 sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
 sw_typed 2026-01-01T10:11:00.000Z 'raise tests to 2,000'
-expect_eq "YS2c: …and another number is the slot's (0)" "0|raise tests to 2,000|$SW_ID|2000" "$(sw_y budget:tests | cut -d'|' -f1-4)"
+expect_eq "YS2c: …and another number is the slot's (0)" "0|raise tests to 2,000|$SW_ID|2000" "$(sw_n budget:tests)"
 sw_world said-yes-two
 sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
 sw_prop "$SW_ASK" budget:code 'raise code to 900;raise code to <n>'
@@ -259,8 +258,8 @@ expect_contains "YS4b: …and the line it prints says so, before any answer" '"c
   "$(sw_owed "$SW_ASK" owed_lines | /usr/bin/grep -F '|key=budget:code|' | tail -1)"
 sw_typed 2026-01-01T10:11:00.000Z yes; YS_A="$SW_ID"
 sw_typed 2026-01-01T10:12:00.000Z 'code: yes'; YS_B="$SW_ID"
-expect_eq "YS4c: yes answers the first (0)" "0|raise tests to 1,300|$YS_A" "$(sw_y budget:tests | cut -d'|' -f1-3)"
-expect_eq "YS4d: …and its name's yes the second (0)" "0|raise code to 900|$YS_B" "$(sw_y budget:code | cut -d'|' -f1-3)"
+expect_eq "YS4c: yes answers the first (0)" "0|raise tests to 1,300|$YS_A" "$(sw_answer budget:tests)"
+expect_eq "YS4d: …and its name's yes the second (0)" "0|raise code to 900|$YS_B" "$(sw_answer budget:code)"
 sw_world said-yes-none
 sw_prop "$SW_ASK" approve:release approved
 sw_prop "$SW_ASK" waive:kinds waive
@@ -354,7 +353,6 @@ sw_typed 2026-01-01T10:12:00.000Z approved
 expect_eq "RD1: an ask with answers, answered (0)" "0" "$(sw_answer approve:step2 | cut -d'|' -f1)"
 expect_eq "RD2: an ask opened with no answers (3)" "3" "$(sw_answer approve:old | cut -d'|' -f1)"
 expect_eq "RD2b: …and a key not open (3)" "3" "$(sw_answer approve:none | cut -d'|' -f1)"
-expect_eq "RD3: no transcript to read (2)" "2|2" \
-  "$( ( cd "$RP" && CLAUDE_CONFIG_DIR="$TMP/no-cfg" CLAUDE_CODE_SESSION_ID="$RSID" said_answer approve:step2 "$SW_PLAN" "$RP"; printf '%s|' "$?"
-        CLAUDE_CONFIG_DIR="$TMP/no-cfg" CLAUDE_CODE_SESSION_ID="$RSID" said_latest "$SW_PLAN" "$RP"; printf '%s' "$?" ) 2>/dev/null )"
+RC_CFG="$TMP/no-cfg"
+expect_eq "RD3: no transcript to read (2)" "2|2" "$(sw_answer approve:step2 | cut -d'|' -f1)|$(sw_latest | cut -d'|' -f1)"
 finish
