@@ -321,18 +321,24 @@ fi
 
 # ─── Preflight
 # A closed run is answered before any tool is looked for, so a second call works where jq has since gone.
-# A delivered run with no `archived=` had its archive refused: `run` finishes it.
+# `run` finishes the archive of a delivered run with no `archived=`, whose archive refused, and of a delivered or
+# abandoned run whose list moves a file the archive lacks: a close before this one left its working records.
 co_unarchived() {
-  [ "$PARKED" = no ] && case "$PLAN" in "$DROOT"/plans/*) ;; *) return 1 ;; esac \
-    && case $'\n'"$CO_STEP" in *$'\n'archived=*) return 1 ;; esac
+  local l kind a b
+  [ "$PARKED" = no ] || return 1
+  case "$PLAN" in "$DROOT"/plans/*) ;; *) return 1 ;; esac
+  case $'\n'"$CO_STEP" in *$'\n'archived=*) ;; *) [ "$CO_STATE" = abandoned ] || return 0 ;; esac
+  l="$(archive_list "$PLAN" 2>/dev/null)" || return 0
+  while IFS=$'\t' read -r kind a b; do [ "$kind" != move ] || [ -e "$b" ] || return 0; done <<< "$l"
+  return 1
 }
-if [ "$CO_STATE" = delivered ]; then
+if [ "$CO_STATE" = delivered ] || [ "$CO_STATE" = abandoned ]; then
   co_unarchived || { say "already closed"; exit 0; }
   [ "$VERB" = run ] || { say "already closed, its archive unfinished: bash $0 $PLAN run finishes it"; exit 0; }
 fi
 
 command -v git >/dev/null 2>&1 || _co_refuse "git is not on PATH"
-[ "$CO_STATE" = delivered ] || command -v jq >/dev/null 2>&1 || _co_refuse "jq is not on PATH — the gate dry-run cannot be built without it"
+[ "$CO_STATE" = delivered ] || [ "$CO_STATE" = abandoned ] || command -v jq >/dev/null 2>&1 || _co_refuse "jq is not on PATH — the gate dry-run cannot be built without it"
 [ -n "$INTEGRATION" ] || _co_refuse "the plan names no integration-branch:; add 'integration-branch: <branch>' to the plan's header"
 [ -n "$WORKING" ]     || _co_refuse "the plan names no working-branch:; add 'working-branch: <branch>' to the plan's header"
 
@@ -1971,14 +1977,9 @@ act_archive() {
 
 # co_archive_preview -> archive_list's lines, the list the act reads, as the close would take them once the plan is closed
 co_archive_preview() {
-  local out kind a b
+  local out
   out="$(archive_list "$PLAN")" || { co_would "archived: WOULD REFUSE — ${out#bionic: archive refused — }" "the archive would refuse"; return 0; }
-  while IFS=$'\t' read -r kind a b; do
-    case "$kind" in
-      move) say "archived: would move $a -> $b" ;;
-      stay) say "archived: would keep $a — $b" ;;
-    esac
-  done <<< "$out"
+  printf '%s\n' "$out" | archive_said "$DROOT" "archived: would move" "archived: would keep"
 }
 
 # co_lift_seal -> the run's log published to its record, then its copy dropped, between the delivery's event and the
@@ -2254,12 +2255,12 @@ do_run() {
   act_disengage
 }
 
-# co_archive_tail -> the run moved, step 9 restated with its line
+# co_archive_tail -> the run moved, step 9 restated with its line; an abandoned run has no step 9 to restate
 co_archive_tail() {
   CO_LOG="$(reader_log "$PLAN" 2>/dev/null)" || _co_refuse "the run's log of $PLAN cannot be found, so the archive's line has nowhere to go; nothing was moved"
   co_lift_seal
   act_archive
-  co_close_archived "$CO_LOG"
+  [ "$CO_STATE" = abandoned ] || co_close_archived "$CO_LOG"
   say "archived: $ARCHIVED_LINE"
 }
 co_archive_finish() {
@@ -2288,7 +2289,7 @@ co_deliver_notice() {
 }
 
 case "$VERB" in
-  run)   if [ "$CO_STATE" = delivered ]; then co_archive_finish; else do_run; fi ;;
+  run)   case "$CO_STATE" in delivered) co_archive_finish ;; abandoned) co_archive_tail ;; *) do_run ;; esac ;;
   check) do_check; [ -z "$CO_HOLD_WHY" ] || co_hold "${CO_HOLD_SAYS:-close-out stopped}" "close-out check: $CO_HOLD_WHY" ;;
 esac
 exit 0
