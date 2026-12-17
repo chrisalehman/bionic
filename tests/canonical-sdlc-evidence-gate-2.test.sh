@@ -636,7 +636,8 @@ expect_eq "wn3b …in at most six runs of b, one at the run, four halvings and o
 section "§REPEAT — one more full run once code has landed past the last one, its reason recorded; a further one is the person's"
 # Green whole run at B; a docs commit; T6's code proved by its suites; the repeat at C; T7 past it.
 # fails-when: the repeat is refused at a proved head code moved, or runs with no event; a second starts on the
-# orchestrator's call; typed words start none; one starts past prose alone, or with no minutes.
+# orchestrator's call; typed words start none; one starts past prose alone, or with no minutes; the person's next
+# command, as the refusal prints it, is refused.
 od_home rp
 rp_land() {  # <row> <text> -> a commit of <row> writing lib/b.sh, published, green on both suites at it: RP_X
   printf '%s\n' "$2" > "$OD/lib/b.sh"; od_git commit -qam "$1: a landing"; RP_X="$(od_git rev-parse HEAD)"
@@ -687,14 +688,23 @@ od_poke proof-add regression "$OD_RL/regression-run-$RP_C.log"; rp_land T7 three
 od_poke regression-run --repeat --why 'T7 landed too'
 expect_eq "RP-5 AC-17.2 a second repeat on the orchestrator's call is refused (exit 1): no third log, still one repeat" "1|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
 expect_contains "RP-5b …naming the repeat it already had" "the full run was repeated once already, at ${RP_C:0:12}" "$OD_OUT"
-expect_contains "RP-5c …and the person's word as the way past" "run regression-run --repeat --starter person. Nothing" "$OD_OUT"
+expect_contains "RP-5c …and the person's word as the way past, the call's own reason kept" "run regression-run --repeat --why T7\\ landed\\ too --starter person. Nothing" "$OD_OUT"
+rp_size 30 —
+od_poke regression-run --repeat --why 'T7 landed too'
+expect_eq "RP-5d with no minutes stated, the further repeat is refused for them first (exit 1), asking the person nothing" "1|1|0" \
+  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'a repeat records the minutes it adds')|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'budget:runs')"
+od_poke regression-run --repeat --why 'T7 landed too' --adds 20
+expect_contains "RP-5e …and with them, the person's next command carries them" "run regression-run --repeat --why T7\\ landed\\ too --adds 20 --starter person. Nothing" "$OD_OUT"
+RP_NEXT="$(printf '%s\n' "$OD_OUT" | sed -n 's/^.*on their reply run regression-run \(.*\)\. Nothing was run\.$/\1/p' | tail -n 1)"
+expect_eq "RP-5f …read back from the refusal as printed" "--repeat --why T7\\ landed\\ too --adds 20 --starter person" "$RP_NEXT"
 od_poke regression-run --repeat --starter person --reason 'one more on my word'
 expect_eq "RP-6 AC-17.2 a person's repeat passed words is the usage error (exit 2), nothing ran" "2|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
-od_said 'one more on my word'; od_poke regression-run --repeat --starter person
+od_said 'one more on my word'; eval "od_poke regression-run $RP_NEXT"
 expect_eq "RP-7a …on a message that answers no budget:runs it is refused (exit 1), asking it: nothing ran, no repeat" "1|1|2|1" \
   "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'so the ask budget:runs is the person')|$(od_logs)|$(rp_n)"
-od_said yes 2099-01-01T00:00:00.000Z; od_poke regression-run --repeat --starter person
-expect_eq "RP-7 AC-17.2 …and on their yes it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=yes|adds=30|" \
+od_said yes 2099-01-01T00:00:00.000Z; eval "od_poke regression-run $RP_NEXT"
+expect_eq "RP-7 AC-17.2 …and on their yes the command the refusal printed runs at E (exit 0), its event the person's with the call's reason" \
+  "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=T7 landed too|adds=20|" \
   "$OD_RC|$(od_logs)|$(rp_n)|$(rp_repeats | tail -n 1 | sed 's/at=.*$//')"
 od_home rq; od_plan 5 '' "$(od_rows landed pending pending)"
 od_poke regression-run --for T2; od_poke proof-add regression "$OD_RL/regression-run-$OD_B.log"
