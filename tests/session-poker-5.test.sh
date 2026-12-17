@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §GRANTED-ACT, §EARLY-TICK, §ORDER, §QUIET-LANDING, §NOTREADY,
-# §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §FOURTH-CALL, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §START, §GREW,
+# §STEP, §TSENTENCE, §TASK-TITLE, §FIX-COUNT, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §START, §GREW,
 # §LIMITS-FIRST. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
@@ -9,10 +9,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/session-poker-5.prelude.sh"
-section "§CHECK: current <N> --check runs what current <N> runs before it writes, writes nothing, and answers as the advance would, exiting 0 on either answer"
-# fails-when: the check and the advance disagree on a fixture; the check writes a byte anywhere in the
-# repository; the check path loses the judge (the mutant below).
-bound 180
 CK_LIB="$SP_SCR/lib"
 RCK="$(make_repo check)"
 printf '.bionic\n' > "$RCK/.gitignore"
@@ -55,6 +51,33 @@ ck_unpid() {
 }
 CK_GOOD="$(ck_floor "$CK_C")
 $(ck_reads "$CK_C")"
+GR_AT=2030-01-01T00:00:00.000Z
+# <key> <plan> <root> -> the open ask's answers, `;`-joined, read by lib/owed.sh owed_answers_of
+sp_answers() { bash -c '. "$1/owed.sh" >/dev/null 2>&1 && owed_answers_of "$2" "$3" "$4"' _ "$SP_SCR/lib" "$@" | paste -sd';' -; }
+nr_fill() { outg '^poker: FILL T'; }   # -> the FILL line, never its "FILL —" sentence
+PA_LIB="$SP_SCR/lib"
+pa_lib() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$PA_LIB" "$@"; }
+# defer_finding <root> <head> <sentence> -> the run's one adversarial pass, its record holding one S3 on finding,
+# registered as proof-add registers it, then the person's move of that finding to defer with its sentence: on stdout,
+# the record written under <root>'s docs.
+defer_finding() {
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 the one title\nsentence: 1 the one limit\n' \
+    "${2:0:10}" "${2:0:10}" > "$1/.bionic/docs/record/wave-01-fixture/critic.md"
+  printf 'run/v1|ev=proof|kind=review|head=%s|evidence=record/wave-01-fixture/critic.md|question=adversarial|reader=critic|result=flag|scope=whole|at=2026-10-25T08:30:00Z\n' "$2"
+  printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by='"$GIT_AUTHOR_NAME"'|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' "$SID" "$3"
+}
+sr_world() {  # <label> -> RSR, its plan PSR holding T7 unstarted, bound
+  RSR="$(make_repo "$1")"
+  ( cd "$RSR" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
+  PSR="$(plan_fixture "$RSR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+    "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
+  ta_put "$PSR" '| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/s.sh, tests/s.test.sh | — |'
+  SR_LOG="$(plan_fixture_log "$PSR")"; seal_fixture "$PSR" "$SR_LOG"; bind_marker "$RSR" "$PSR"
+}
+section "§CHECK: current <N> --check runs what current <N> runs before it writes, writes nothing, and answers as the advance would, exiting 0 on either answer"
+# fails-when: the check and the advance disagree on a fixture; the check writes a byte anywhere in the
+# repository; the check path loses the judge (the mutant below).
+bound 180
 
 ck_case() {
   local label="$1" n="$2" cur="$3" want="$4" proofs="$5" verdict
@@ -225,13 +248,10 @@ section "§GRANTS: a decision's ask states its options, a reply may open on its 
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
 # Every reply is typed after every ask the section opens, so only the answers decide what a reply answers.
-GR_AT=2030-01-01T00:00:00.000Z
 gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" --options 2; GR_P=$RC; }
 gr_rule() { spoke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=size-room|.*|via=$1|" "$LG")"; }
 gr_typed() { SAID_AT="$GR_AT" said_as typed "$@"; }
 gr_ask() { bash "$SP_SCR/reader.sh" "$PG" asks | grep -c 'key=approve:size-room|'; }
-# <key> <plan> <root> -> the open ask's answers, `;`-joined, read by lib/owed.sh owed_answers_of
-sp_answers() { bash -c '. "$1/owed.sh" >/dev/null 2>&1 && owed_answers_of "$2" "$3" "$4"' _ "$SP_SCR/lib" "$@" | paste -sd';' -; }
 gr_answers() { sp_answers "decide:$1" "$PG" "$RG"; }
 gr_asked() { OWED_ROOT="$1" OWED_PLAN="$2" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "size-room <n>" approve:size-room t r' _ "$SP_SCR/lib"; }
 gr_asked "$RG" "$PG"
@@ -598,7 +618,6 @@ NR_P="$(s47_plan "$RNR" 8 \
   "| T4 | 4 | build | waits on nothing | implementor | — | 10 | REQ-x | payload/d.sh | pending | |")"
 NR_LOG="$(run_log "$NR_P")"
 nr_led() { /usr/bin/grep '^run/v1|ev=stop|' "$NR_LOG" 2>/dev/null | tail -1; }
-nr_fill() { outg '^poker: FILL T'; }   # -> the FILL line, never its "FILL —" sentence
 poke_pressure "$RNR" 8192 1.0 tick
 expect_eq "NR-0 the tick over the table exits 0" "0" "$RC"
 expect_eq "NR-1 FILL names only the row that waits on nothing" "poker: FILL T4" "$(nr_fill)"
@@ -693,7 +712,7 @@ expect_eq "TSENT-3c …and the plan is unchanged" "$(cat "$TMPROOT/s42-before")"
 
 unbound
 
-section "§CAP: task-add refuses a title over the card's cap where it is typed, in the card's words, the born suffix counted"
+section "§TASK-TITLE: task-add refuses a title over the card's cap where it is typed, in the card's words, the born suffix counted, and a row it adds ends on one line naming the task-list entry the turn owes, by its title"
 # fails-when: a verb writes a title the card would refuse, refuses a title the card would draw, says other words than
 # the card's check, names only one of two refused cells, or changes a byte of the plan when it refuses.
 bound 180
@@ -731,7 +750,6 @@ CP_BORN_LAST="$(printf '%s\n' "$OUT" | tail -1)"
 expect_contains "CAP-3e …with the tag written after the sentence" "| T8 | 7 | doc | ${CP_T30}. The fixture ships as one release. · born: review" "$(cp_row T8)"
 
 
-section "§OWED: task-add ends on one line naming the task-list entry the turn now owes, by the row's title"
 # fails-when: task-add ends on anything but that line, names the entry by anything but the row's title, or says it
 # of a refusal.
 ta_add "$RCP" T9 7 doc 'Make the entry. The entry is owed the same turn.' bionic:implementor 'T5' 30 REQ-1 '—'
@@ -743,7 +761,7 @@ expect_eq "OWED-2 a born row (CAP-3d's T8) ends on the same line, its title with
 ta_add "$RCP" T11 7 doc "${CP_T31}. Over the cap." bionic:implementor 'T5' 30 REQ-1 '—'
 expect_eq "OWED-3 a refused task-add says nothing is owed" "1|0" "$RC|$(outg -c 'owed:')"
 unbound
-section "§EXEMPT: a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts, and task-add says which count it applied"
+section "§FIX-COUNT: a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts, and task-add says which count it applied; the per-file cap does not count a file every test row must touch, and the person's reply to the fourth fix's ask admits a fourth; a fourth fix on one file is then registered on the orchestrator's call once the second opinion is asked"
 # fails-when: a third row inside the policy is refused at fix-cap: 2; a promoted or a carried row lands uncounted; a
 # third counted row lands; the refusal names neither the counted and exempt figures nor its exit; the line task-add
 # prints names the wrong count, or none.
@@ -853,7 +871,6 @@ expect_contains "RT-1b …naming the row as registered already" "T6 is registere
 expect_contains "RT-1c …and saying to change it with plan-amend" "plan-amend" "$OUT"
 unbound
 
-section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other; the person's reply to the fourth fix's ask admits a fourth"
 # fails-when: a fourth review-born row touching tests/CENSUS.md is refused as a fourth fix on it, or a fourth row on an
 # ordinary shared path is admitted, or its refusal names another path; the refusal opens no ask stating its answer; a
 # ruling is taken with no reply, on words not its answer, or with no ask open; the born event drops the reply or who
@@ -887,8 +904,7 @@ ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
 expect_eq "RG-5 a ruling with no ask of the row open is refused (exit 1), saying to ask first" "1|0|1" "$RC|$(rg_born T26)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ask first')"
 unbound
 
-section "§FOURTH-CALL: a fourth fix on one file is registered on the orchestrator's call once the second opinion is asked, and the tool still says it is the fourth"
-# FIXTURE FIDELITY: §REGISTRY's plan, where T21, T22, T23 and T25 fix lib/shared.sh; the real verb; the stub claude above.
+# FIXTURE FIDELITY: the plan above, where T21, T22, T23 and T25 fix lib/shared.sh; the real verb; the stub claude above.
 # fails-when: a fourth fix with neither a call nor a ruling is born, or its refusal does not name --call; a call is taken
 # with no cause, or beside a ruling; an objection is passed over with no --kept; a call is taken with no opinion asked,
 # is not recorded as a ruling of its row with its cause, belongs and words, or the line saying it is a fourth fix is gone.
@@ -1074,8 +1090,6 @@ section "§PARTS: the release-entry parts render in the checkout they run from: 
 # checkout no longer moves its branch; a checkout on main commits on main.
 PA_V=9.9.9
 PA_S1='The one limit the run defers, stated.'
-PA_LIB="$SP_SCR/lib"
-pa_lib() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$PA_LIB" "$@"; }
 pa_tip() { git -C "$RPA" rev-parse --verify -q "refs/heads/$1"; }
 pa_ev() { cat "$(run_log "$PPA")" 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }
 pa_has() { /usr/bin/grep -c "^$2" "$1/CHANGELOG.md" 2>/dev/null | tr -d ' '; }
@@ -1089,15 +1103,6 @@ awk -v v="$PA_V" 'NR == 1 { print; print "release: " v; next }
                print "| T4 | 8 | integrate | the pull request. The run reaches main. | — | 10 | REQ-1 | — | — |" }' \
   "$PPA" > "$PPA.n" && mv "$PPA.n" "$PPA"
 PA_H="$(pa_tip wave/01-fixture)"
-# defer_finding <root> <head> <sentence> -> the run's one adversarial pass, its record holding one S3 on finding,
-# registered as proof-add registers it, then the person's move of that finding to defer with its sentence: on stdout,
-# the record written under <root>'s docs.
-defer_finding() {
-  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 the one title\nsentence: 1 the one limit\n' \
-    "${2:0:10}" "${2:0:10}" > "$1/.bionic/docs/record/wave-01-fixture/critic.md"
-  printf 'run/v1|ev=proof|kind=review|head=%s|evidence=record/wave-01-fixture/critic.md|question=adversarial|reader=critic|result=flag|scope=whole|at=2026-10-25T08:30:00Z\n' "$2"
-  printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by='"$GIT_AUTHOR_NAME"'|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' "$SID" "$3"
-}
 defer_finding "$RPA" "$PA_H" "$PA_S1" >> "$PA_LOG"
 sp_fact "$PPA" "$(pa_lib proof_waiver_line adversarial "$PA_H" "$GIT_AUTHOR_NAME" 2026-10-25T10:00:00Z 'go on')"
 git -C "$RPA" worktree add -q -b wt/01-T3 "$TMPROOT/parts-T3" wave/01-fixture >/dev/null 2>&1
@@ -1153,12 +1158,7 @@ section "§START: start <id> records the birth, renders the brief and makes the 
 # fails-when: after start the log lacks the row's birth, or its brief or its tree is missing; the owed line names more
 # than one entry, or asks for the entries after it to be made again.
 bound 120
-RSR="$(make_repo start)"
-( cd "$RSR" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
-PSR="$(plan_fixture "$RSR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
-  "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
-ta_put "$PSR" '| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/s.sh, tests/s.test.sh | — |'
-SR_LOG="$(plan_fixture_log "$PSR")"; seal_fixture "$PSR" "$SR_LOG"; bind_marker "$RSR" "$PSR"
+sr_world start
 SR_TREE="$RSR/.worktrees/01-T7"; SR_BRIEFS="$RSR/.bionic/docs/record/wave-01-fixture/briefs"
 sr_owed() { outg -c "$1"; }
 poke "$RSR" start T7
@@ -1184,6 +1184,7 @@ unbound
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"
 # fails-when: the line asks for a delete or a recreate, names a row the digest already held, or names no entry.
 bound 120
+sr_world grew
 new_roster "$RSR"; forget_digest "$RSR"; poke "$RSR" tick
 ta_add "$RSR" T8 4 build 'Add the row. It is born mid-run.' bionic:implementor '—' 30 REQ-1 lib/g.sh
 expect_eq "GREW-0 precondition: task-add of the new row exits 0" "0" "$RC"

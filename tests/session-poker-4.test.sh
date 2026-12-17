@@ -24,6 +24,46 @@ row_states() {
     'BEGIN { n = split(ids, w, " ") } { s[$1] = $10 } END { for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? " " : ""), s[w[i]] }'
 }
 
+TL_RD="record/wave-01-fixture"; TL_D=".bionic/docs/$TL_RD"
+st_until() {
+  local n=$(( $1 * 10 )); shift
+  while [ "$n" -gt 0 ]; do "$@" && return 0; n=$((n - 1)); sleep 0.1; done
+  return 1
+}
+tl_pass() { printf 'question: evidence\nresult: pass\nscope: piece\nverdict: CONFIRMED\n' > "$1"; }  # <path> -> a passing review record there
+st_world() {  # <label> -> RST, its runner held by ST_CTL, plan PST at a regression proof at H0, its worktree ST_WT at H1
+  RST="$(make_repo "$1")"; ( cd "$RST" && git commit -q --allow-empty -m init )
+  ST_CTL="$TMPROOT/starter-ctl"; mkdir -p "$ST_CTL" "$RST/tests"
+  cat > "$RST/tests/run.sh" <<RUNNER
+#!/bin/bash
+: > "$ST_CTL/ran"; i=0; while [ -e "$ST_CTL/hold" ] && [ "\$i" -lt 600 ]; do i=\$((i + 1)); sleep 0.1; done
+[ ! -e "$ST_CTL/red" ] || { printf 'Gating: 0 passed, 1 failed\nFailed:\n    - r.test.sh\n'; exit 1; }
+printf 'Gating: 1 passed, 0 failed\n'
+RUNNER
+  ( cd "$RST" && git add tests/run.sh && git commit -qm runner ) >/dev/null 2>&1
+  ST_B="$(git -C "$RST" rev-parse HEAD)"
+  PST="$(s42_plan "$RST" 4 "  worktree: .worktrees/01-fixture
+  base-sha: ${ST_B:0:8}
+  branch: wave/01-fixture")"
+  git -C "$RST" worktree add -q -b wave/01-fixture "$RST/.worktrees/01-fixture" "$ST_B" >/dev/null 2>&1
+  ST_WT="$RST/.worktrees/01-fixture"; ST_DIR="$RST/.bionic/docs/record/wave-01-fixture"; mkdir -p "$ST_DIR"
+  ST_H0="$(s57_commit "$ST_WT" lib/a.sh H0)"
+  printf 'Gating: 1 passed, 0 failed\n' | regression_fixture "$PST" "$ST_DIR/whole-h0.log" "$ST_H0" 0 0
+  poke "$RST" proof-add regression record/wave-01-fixture/whole-h0.log
+  ST_H1="$(s57_commit "$ST_WT" lib/a.sh H1)"
+  new_roster "$RST"
+  s42_builds_landed "$PST"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:31:00Z\n' >> "$(plan_fixture_log "$PST")"
+  seal_fixture "$PST" "$(plan_fixture_log "$PST")"
+}
+wk_world() {  # <label> -> RWK, its plan PWK at step 5 with its builds landed
+  RWK="$(make_repo "$1")"; ( cd "$RWK" && git commit -q --allow-empty -m init )
+  WK_B="$(git -C "$RWK" rev-parse HEAD)"
+  PWK="$(s42_plan "$RWK" 5 "  worktree: .worktrees/01-fixture
+  base-sha: ${WK_B:0:8}
+  branch: wave/01-fixture")"
+  s42_builds_landed "$PWK"
+}
+
 section "§TICK-LANDS: the tick lands a record row on the registration its kind owes, one published event, no cell"
 # fails-when: a row lands on its file alone, a landing writes a cell or a step line, a reason is told at every tick,
 # a refusal names no fix, or a row that waits on a landed row stays unready. The reviews sit at the regression's step,
@@ -32,7 +72,6 @@ section "§TICK-LANDS: the tick lands a record row on the registration its kind 
 # tick a run use the wide bound.
 TL_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 TL="$(make_repo tick-lands)"; ( cd "$TL" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
-TL_RD="record/wave-01-fixture"; TL_D=".bionic/docs/$TL_RD"
 TL_P="$(vc_plan "$TL" \
   "| T20 | 4 | build | the build the record rows read | implementor | — | 30 | REQ-1 | lib/y.sh | landed | — | — |" \
   "| T22 | 5 | test | the regression | — | — | 30 | REQ-1 | $TL_D/t22.md | pending | approval:plan | $TL_D/t22.md |" \
@@ -48,7 +87,7 @@ tl_state() { row_states "$TL_P" "$@"; }
 tl_pub() { cat "$(run_log "$TL_P")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=published|row=$1|commit=$TL_H|kind=record|by=orchestrator|"; }
 tl_plant() { sp_fact "$TL_P" "$1"; }
 tl_said() { printf '%s\n' "$OUT" | /usr/bin/grep "NOT-LANDED $1 "; }
-for f in r21 t22 walk r24a r24b r26; do printf 'question: evidence\nresult: pass\nscope: piece\nverdict: CONFIRMED\n' > "$TL/$TL_D/$f.md"; done
+for f in r21 t22 walk r24a r24b r26; do tl_pass "$TL/$TL_D/$f.md"; done
 mkdir -p "$TL/.bionic/docs/record/wave-02-other"; printf 'what the check read\n' > "$TL/.bionic/docs/record/wave-02-other/walk.md"
 TL_ROWS0="$(/usr/bin/grep -E '^(\| T2[1-5] |- T2[1-5]:)' "$TL_P")"
 poke "$TL" tick; TL_O0="$OUT"
@@ -100,7 +139,10 @@ expect_eq "TL-11 a landed row is not landed twice" "1 1" "$(tl_pub T22) $(tl_pub
 poke "$TL" tick --watch
 expect_eq "TL-11b …and a pass names a landed row no more, the refused still" "yes|" "$(grep -q 'NOT-LANDED T2' <<< "$OUT" && echo yes)|$(grep -o 'NOT-LANDED [^-]*' <<< "$OUT" | grep -o T22)"
 
+POKE_BOUND="$TL_BOUND_WAS"
+
 section "§TEST-ROW-MOVED: the regression row lands on the head its fix rows reached, by the one judge of a proved head"
+TL_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 # The regression row lands when `proof_stands` at the working head reads its floor at that head or `covered`: a red
 # floor reads red only while a suite it owes has not run green at a later landing. Fixture: a regression proof red at
 # H owing a.test.sh, then a fix row's landing at H' with a.test.sh red (tm2), then green (tm1).
@@ -113,7 +155,7 @@ TM_P="$(vc_plan "$TM" \
   "| T22 | 5 | test | the regression | — | — | 30 | REQ-1 | $TM_D/t22.md | pending | approval:plan | $TM_D/t22.md |")"
 vc_15 "$TM" "$TM_P"; sed "s/^base-sha: abc1234$/base-sha: $(git -C "$TM" rev-parse main)/" "$TM_P" > "$TM_P.t" && mv "$TM_P.t" "$TM_P"
 ( cd "$TM" && git add -f "$TM_P" && git commit -qm base ) >/dev/null 2>&1; new_roster "$TM"
-cp "$TL/$TL_D/t22.md" "$TM/$TM_D/t22.md"
+tl_pass "$TM/$TM_D/t22.md"
 TM_H="$(s57_commit "$TM" lib/y.sh 'the build the regression reads')"
 sp_fact "$TM_P" "$(bash -c '. "$1" && proof_floor_line "$2" 2026-10-22T12:00:00Z "$3" a.test.sh' _ "$S46_LIB" "$TM_H" "$TM_RD/t22.md")"
 TM_H2="$(s57_commit "$TM" lib/a.sh 'the fix of a.test.sh')"
@@ -303,44 +345,18 @@ bash -c '. "$1/line.sh" >/dev/null 2>&1 && line_event "$2" verdict row=T2 "commi
 expect_eq "VT-17 the judge covers H, the landing's green having closed the suite G owed" "covered $VT_H" "$(vt_state)"
 POKE_BOUND="$VT_BOUND_WAS"
 
-section "§DUE: the tick starts no whole run; it names a planned run due, and the verb starts it detached"
+section "§PLANNED-RUN: the tick starts no whole run; it names a planned run due, and the verb starts it detached; a planned whole run is owed until it ran or the person dropped it"
 # fails-when: the tick calls a start again (a run line, an object or a whole request appears); the DUE line dropped or
 # printed for a point already proved; --starter tick taken; --detach waiting on the run, writing no object, or starting a
 # second beside a live one; the detached side without proof-add point; the point left unlanded on its proof; a run
 # held by its name alone; answers= read by no point.
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-RST="$(make_repo starter)"; ( cd "$RST" && git commit -q --allow-empty -m init )
-ST_CTL="$TMPROOT/starter-ctl"; mkdir -p "$ST_CTL" "$RST/tests"
-cat > "$RST/tests/run.sh" <<RUNNER
-#!/bin/bash
-: > "$ST_CTL/ran"; i=0; while [ -e "$ST_CTL/hold" ] && [ "\$i" -lt 600 ]; do i=\$((i + 1)); sleep 0.1; done
-[ ! -e "$ST_CTL/red" ] || { printf 'Gating: 0 passed, 1 failed\nFailed:\n    - r.test.sh\n'; exit 1; }
-printf 'Gating: 1 passed, 0 failed\n'
-RUNNER
-( cd "$RST" && git add tests/run.sh && git commit -qm runner ) >/dev/null 2>&1
-ST_B="$(git -C "$RST" rev-parse HEAD)"
-PST="$(s42_plan "$RST" 4 "  worktree: .worktrees/01-fixture
-  base-sha: ${ST_B:0:8}
-  branch: wave/01-fixture")"
-git -C "$RST" worktree add -q -b wave/01-fixture "$RST/.worktrees/01-fixture" "$ST_B" >/dev/null 2>&1
-ST_WT="$RST/.worktrees/01-fixture"; ST_DIR="$RST/.bionic/docs/record/wave-01-fixture"; mkdir -p "$ST_DIR"
-ST_H0="$(s57_commit "$ST_WT" lib/a.sh H0)"
-printf 'Gating: 1 passed, 0 failed\n' | regression_fixture "$PST" "$ST_DIR/whole-h0.log" "$ST_H0" 0 0
-poke "$RST" proof-add regression record/wave-01-fixture/whole-h0.log
+st_world starter
 expect_eq "DUE-0 precondition: the plan holds a regression proof at H0 (proof-add exit 0)" "0|$ST_H0" "$RC|$(s46_last "$PST" regression)"
-ST_H1="$(s57_commit "$ST_WT" lib/a.sh H1)"
-new_roster "$RST"
-s42_builds_landed "$PST"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:31:00Z\n' >> "$(plan_fixture_log "$PST")"
-seal_fixture "$PST" "$(plan_fixture_log "$PST")"
 st_started() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: regression-run started ' ; }
 st_due() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: DUE ' ; }
 st_objects() { /usr/bin/grep -F "|name=$1|" "$(roster_of "$RST")" 2>/dev/null; }
 st_open() { bash -c '. "$1/payload/scripts/lib/gate.sh" && gate_whole_open "$2"' _ "$BIONIC_SCRIPTS_DIR" "$ST_WT"; }
-st_until() {
-  local n=$(( $1 * 10 )); shift
-  while [ "$n" -gt 0 ]; do "$@" && return 0; n=$((n - 1)); sleep 0.1; done
-  return 1
-}
 st_rec() { run_log "$PST"; }
 st_runs() { /usr/bin/grep -c '|ev=run|' "$(st_rec)" 2>/dev/null || :; }
 
@@ -436,7 +452,6 @@ expect_eq "DUE-17 AC-21.3 …green, by proof-add regression alone: its point pro
 cp "$PST.du" "$PST"
 POKE_BOUND="$ST_BOUND_WAS"
 
-section "§PLANNED: a planned whole run is owed until it ran or the person dropped it"
 # fails-when: facts_owed stops dealing the planned rows, so the advance passes with T12 neither run nor dropped; or a
 # planned run is dropped with no message of the person's to read.
 awk '{ print } /^\| T11 \| 4 \| test/ { print "| T12 | 4 | test | the whole run after T5 · point | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T12.md | — |" }' \
@@ -456,6 +471,7 @@ section "§VOID: a row born beside a running whole run it moves names the run vo
 # fails-when: task-add prints no VOID line beside the open whole request (VD-1), prints one with none open (VD-2), or
 # regression-run starts the whole run, filing a request, while a row it waits on is open (VD-3).
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+st_world void
 ta_put "$PST" '| T13 | 4 | test | the whole run after the build | T1, T2 | 30 | REQ-1 | — | — |'
 vd_void() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: VOID ' ; }
 vd_reqs() { find "$SP_GATE_DIR/requests" -type f -name '[0-9]*' | awk 'END { print NR + 0 }'; }
@@ -479,12 +495,7 @@ POKE_BOUND="$ST_BOUND_WAS"
 
 section "§WALK: a walk's record discharges each criterion it confirms by one proof naming it, the plan unwritten"
 WK_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-RWK="$(make_repo walk)"; ( cd "$RWK" && git commit -q --allow-empty -m init )
-WK_B="$(git -C "$RWK" rev-parse HEAD)"
-PWK="$(s42_plan "$RWK" 5 "  worktree: .worktrees/01-fixture
-  base-sha: ${WK_B:0:8}
-  branch: wave/01-fixture")"
-s42_builds_landed "$PWK"
+wk_world walk
 printf '| REQ-1 | fixture | AC-1.%s | hermetic | `tests/%s.test.sh` | %s is wrong |\n' 2 b b 3 c c >> "$PWK"
 printf '| REQ-1 | fixture | %s | hermetic | `tests/%s.test.sh` | %s is wrong |\n' 'card prints whole' d d 'scorecard reads judge' e e >> "$PWK"
 sed -e 's/^rigor: .*/rigor: single/' -e 's/^walk: .*/walk: required/' "$PWK" > "$PWK.tmp" && mv "$PWK.tmp" "$PWK"
@@ -604,7 +615,11 @@ expect_eq "WS-6b a standing proof naming card, which the plan names no criterion
   "$RC|$(wk_cell AC-1.1 'card prints whole' 'scorecard reads judge')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 
+POKE_BOUND="$WK_BOUND_WAS"
+
 section "§HAND-HOLDS: the report of a run with no delivery says the run's log holds none yet (AC-27.1)"
+WK_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+wk_world hand-holds
 poke "$RWK" landing-report --hand-holds
 expect_contains "HH-1 AC-27.1 the run has no delivery: the report's window line says the run's log holds none yet" \
   "until now: the run's log holds no delivery yet" "$OUT"
