@@ -22,7 +22,9 @@
 #             the first fenced block that holds one, the path read from the person's home under `~/`; the tool fills
 #             its Proof from the facts, as rows when it shows a table; a summary heading outside its set, a Proof
 #             written by hand, or a template that cannot be read or holds no heading is refused before the push.
-#   §FAIL     with the remote unreachable, and with the stand-in exiting 1, publish exits non-zero and prints the cause,
+#   §STATED   a carried finding's stated sentence is the body's known limit word for word: a bullet of Known limits
+#             with no template, a `| Known limits | <sentence> |` row of a template's Proof table.
+#   §FAIL    with the remote unreachable, and with the stand-in exiting 1, publish exits non-zero and prints the cause,
 #             an ask waits on the person, the log holds no pull request and the sitrep does not read delivered.
 #   §ACCOUNT  with `host-account:` naming an account, the stand-in is asked its token once before any write, every
 #             other call it logs carries that token, and the push's credential is it over an inherited helper, in no

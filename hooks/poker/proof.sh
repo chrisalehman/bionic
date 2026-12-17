@@ -1488,10 +1488,9 @@ FM_FINDING
         ''|deferred|defer) : ;;
         *) die "REFUSED — $(clean "$FM_ID") stands moved to $FM_STAND, and a Known-limits sentence is a carried finding's; nothing is written. A move to fix or to a row is no carry: state the sentence of a deferred finding, or move this one again with finding-move."; exit 1 ;;
       esac
-      FM_SHOWN="$(proof_finding_sentence "$PV_PLAN" "$FM_ID")" \
-        || { die "REFUSED — the run's facts could not be read; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same sentence"; exit 2; }
+      FM_SHOWN="$(proof_finding_sentence "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same sentence"
       if [ "${FM_SHOWN%%$'\t'*}" = never ]; then
-        die "REFUSED — $(clean "$FM_ID") is rated $FM_RATED, and no page shows a Known-limits sentence for it: the card, the Known limits and the pull request draw a carried finding's, and the card's carry answer an open one's short of S1; nothing is written."
+        die "REFUSED — $(clean "$FM_ID") is rated $FM_RATED, and no page shows a Known-limits sentence for it: the card, the Known limits and the pull request draw a carried finding's, and the card's carry answer an open one's short of S1; nothing is written. Fix: once the person defers it, the sentence goes with that move: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$FM_ID") defer '<why>' '<sentence>'"
         exit 1
       fi
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" ${FM_STAND:+"to=$FM_STAND"} "stated=$(deferral_escape "$FM_SENT")" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"} \
