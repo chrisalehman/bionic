@@ -23,15 +23,13 @@ _PLAN_READ_RELEASE_AWK='
     }'
 
 # walk_row(kind): the one test of which rows are walks. A walk is known by its kind alone, never by its record's name.
-# reads_run(questions): the one test of which reviews read the walk and the full run: one whose comma-joined
-# questions hold evidence, or name none and so read every question. Such a review waits on each walk row and each
-# earlier whole run, and its proof is refused until their proofs stand; adversarial and structure read the code
-# alone, so they start once the build lands.
+# reads_run(questions): whether a review reads the walk and the full run: its questions hold evidence, or name none
+# and so read every question. Adversarial and structure read the code alone, so they start once the build lands.
 _PLAN_READ_WALK_AWK='
     function walk_row(k) { return k == "walk" }
     function reads_run(q) { return q == "" || index("," q ",", ",evidence,") > 0 }'
 
-# plan_reads_run <questions, comma-joined> -> 0 when a review of them reads the walk and the full run (`reads_run`).
+# plan_reads_run <questions, comma-joined> -> `reads_run` of them.
 plan_reads_run() { awk -v q="${1:-}" "$_PLAN_READ_WALK_AWK"'BEGIN { exit !reads_run(q) }'; }
 
 # <plan> -> the id of each walk row (`walk_row`), table order. 0 with one or more, 1 with none, 2 when no file.
@@ -320,7 +318,6 @@ plan_read_waits() {
     END {
       if (want != "" && !(want in at)) exit 1
       for (i = 1; i <= n; i++) if (release_row(knd[i], stp[i])) hasrel = 1
-      # A review that reads the run and writes no code waits on each earlier whole run (units_whole_runs).
       for (i = 1; i <= n; i++) if (knd[i] == "test" && stp[i] ~ /^[0-9]+$/ && (marked(tsk[i]) || !regi && stp[i] + 0 <= 5 && (regi = i))) whole[i] = 1
       for (i = 1; i <= n; i++) {
         code[i] = writes_head(fil[i]); m = split(fil[i], a, ",")

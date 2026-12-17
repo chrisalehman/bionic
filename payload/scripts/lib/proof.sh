@@ -1885,8 +1885,7 @@ _proof_facts_proofs() {
 # proof_run_owed <plan> <repo> -> `<id><TAB><kind><TAB><record>` per row whose proof a review reading the run
 # (lib/plan-read.sh `reads_run`) waits on and no proof of the run names: each open walk row (`plan_walk_rows`), <kind>
 # walk; and the plan's full run (`units_whole_runs`, regression), <kind> regression, while no regression proof stands,
-# unless the header reads `regression: no`. Only what the run owes is asked: a walk row the plan holds is owed whatever
-# `walk:` reads, since it lands only on its proof, and a plan with none owes no walk.
+# unless `regression: no`. A walk row is owed whatever `walk:` reads, since it lands only on its proof.
 # A walk proof names a row when its evidence is a record the row's artifact or Files cell names, both read as one path
 # (lib/root.sh `docs_path`). <record> is the row's artifact cell, else its first Files entry, docs-relative when it
 # lies under the docs root, else `-`. A landed row owes nothing, its landing refused without the proof; nor does a row

@@ -905,8 +905,6 @@ command: %s
         exit 1 ;;
     esac
     plan_verb_open proof-add
-    # A review that reads the run (lib/plan-read.sh `reads_run`) is refused while the walk or the full run owes its
-    # proof (`proof_run_owed`); adversarial and structure read the code alone and register once the build lands.
     [ "$PF_KIND" != review ] || poker_need plan-read.sh plan_reads_run "proof-add with the same arguments"
     if [ "$PF_KIND" = review ] && plan_reads_run "$PF_QUESTION"; then
       PF_WALKS="$(proof_run_owed "$PV_PLAN" "$PV_REPO")"
