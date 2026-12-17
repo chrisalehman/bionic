@@ -26,6 +26,9 @@
 #              the write, and the Step-3 card's Size block prints a line a kind, each with its sums and net.
 #   §WIDTH     a plan whose build row carries `· waits-run:` is admitted at the write; its Step-3 card prints the chain,
 #              peak, mean and the row waiting on a run with its reason; without the mark the card exits 64 naming it.
+#   §CHAIN     a task waiting on another it shares a file with carries `· waits-row:` saying what it needs, or the
+#              Step-3 card exits 64 naming the wait; a wait sharing only the census, or a wait by its kind's default
+#              alone, is not asked; the card prints the longest chain's tasks and minutes and the minutes in all.
 #   §UNAPPROVED a plan at Step 3 whose kept text is Step 2's: its card draws each row's depends cell and the chain.
 #   §RULE      every budget the plan card draws carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
 #              a plan stating a budget and no rule, or a rule that is no number, exits 64 naming it; budget-rule and
@@ -384,6 +387,32 @@ expect_contains "…and a declared cap beside it" "peak width     2 · room for 
 wdc "$(wdt '')"
 expect_status "a build row waiting on a point with no reason: the card exits 64" 64 "$WDX"
 expect_contains "…naming the row" "T3 waits on the whole run T2" "$WDC"
+
+section "CHAIN"
+# fails-when: a wait between two tasks that share a file is drawn with no reason; a wait sharing only the census, or
+# one its kind's default makes, is refused; the card shows the chain's tasks but not its minutes or the minutes in all.
+CHP="$PD/wave-14-ch.plan.md"
+cht() { printf '## Tasks\n\n%s\n%s\n%s\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 | REQ-1 | a.sh |/| The first. It builds. | — | 60 | REQ-1 | lib\/a.sh |/')" \
+  '| T2 | 4 | build | The second. It builds. | — | 90 | REQ-1 | lib/b.sh, tests/CENSUS.md | record/T2.md |' \
+  "| T3 | 4 | build | The third. It calls. $1| T1 | 30 | REQ-1 | lib/a.sh, lib/c.sh | record/T3.md |" \
+  '| T4 | 4 | build | The fourth. It counts. | T2 | 30 | REQ-1 | lib/d.sh, tests/CENSUS.md | record/T4.md |' \
+  '| T5 | 4 | doc | The page. It tells. | — | 30 | REQ-1 | lib/a.sh, README.md | record/T5.md |' | page 15 'fix-forecast: 1'; }
+chc() { printf '%s\n' "$1" > "$CHP"; CHC="$(pp_card3 "$CHP")"; CHX=$?; }
+CHT="$(cht '· waits-row: it calls the reader T1 adds ')"
+write_to "$CHP" "$CHT"
+expect_status "a plan whose waiting task carries · waits-row: is admitted at the write" 0 "$HOOK_EXIT"
+chc "$CHT"
+expect_status "the card draws a plan whose wait on a task sharing a file says what it needs" 0 "$CHX"
+expect_contains "…the wait with its reason" "waits on a row T3 on T1: it calls the reader T1 adds" "$CHC"
+expect_contains "…the longest chain's tasks and its minutes" "longest chain  T2 → T4 → T5 · 150 min" "$CHC"
+expect_contains "…and the minutes of work in all" "work in all    240 min" "$CHC"
+chc "$(cht '')"
+CH_REF="$(/usr/bin/grep '^REFUSED — ' <<< "$CHC")"
+expect_status "the same wait with no reason: the card exits 64" 64 "$CHX"
+expect_contains "…naming the waiting task, the task it waits on, and the mark to add" \
+  "REFUSED — T3 waits on T1 and both write one file, and its task cell says not what it needs from it: add ' · waits-row: <what it needs>' to it, or drop the wait" "$CH_REF"
+expect_absent "…and not the wait that shares only the census" "T4 waits" "$CH_REF"
+expect_absent "…nor the page's wait its kind makes on every task writing code" "T5 waits" "$CH_REF"
 
 section "UNAPPROVED"
 UAP="$PD/wave-12-ua.plan.md"; UAL="$(run_log "$UAP")"; mkdir -p "${UAL%/*}"

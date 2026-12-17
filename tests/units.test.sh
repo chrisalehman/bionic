@@ -1471,12 +1471,12 @@ expect_eq "LISTS-1 the keys hold tests.cap, and a measure planted in the sheet's
   "$([[ " $(ls_k "$LS_S") " == *" tests.cap "* ]] && echo yes)|$(ls_k "$SANDBOX/ls.sh")"
 
 section "§WIDTH — units_width: chain, peak, mean, narrow stretches with the rows running, each edge's class, implied rows"
-# fails-when: the mean over the rows; a stretch naming the chain's first row; the point read at the wrong
-# end of an edge; a registry file counted shared; all waits read as the kind's.
+# fails-when: the mean over the rows or the minutes in all left out; a stretch naming the chain's first row; the point
+# read at the wrong end of an edge; a registry file counted shared; all waits read as the kind's.
 wd() { tr ' ' '\t' | call units_width "$@" | tr '\t' ' ' | paste -sd'|' -; }
-expect_eq "WD-1 the mean is minutes over makespan: A then B, C alone, 60 each, is 1.5" "chain A,B 120|width 2|mean 1.5" \
+expect_eq "WD-1 the minutes in all are every row's, and the mean is them over makespan: A then B, C alone, 60 each, is 1.5" "chain A,B 120|width 2|total 180|mean 1.5" \
   "$({ printf 'N %s 60\n' A B C; echo E A B; } | wd 3)"
-expect_eq "WD-2 a narrow stretch names the row running: B alone while D waits, ceiling 3" "chain A,B,D 180|width 2|mean 1.3|narrow 60 120 1 B" \
+expect_eq "WD-2 a narrow stretch names the row running: B alone while D waits, ceiling 3" "chain A,B,D 180|width 2|total 240|mean 1.3|narrow 60 120 1 B" \
   "$({ printf 'N %s 60\n' A B C D; printf 'E %s %s\n' A B B D; } | wd 3)"
 WD="$SANDBOX/docs/plans/e/wd.plan.md"; PT="$WD" pt T1 4 build a — 'lib/a.sh, tests/CENSUS.md' T2 4 build b lib/a.sh lib/b.sh T3 4 build c T1 lib/a.sh \
   T4 4 build d T1 'lib/d.sh, tests/CENSUS.md' T5 4 build 'e from record/w/T1.md' T1 lib/e.sh T8 4 test 'run · point' T5 r T9 4 build f T8 lib/f.sh T6 4 doc g — CHANGELOG.md
