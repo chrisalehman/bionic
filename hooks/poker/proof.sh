@@ -1773,7 +1773,7 @@ DSP_READINGS
     printf '%s' "$cmd"
   }
 
-  # fr_kept <message> -> 0 when the newest round of act:full-run closed on <message> and no run names it yet.
+  # fr_kept <message> -> 0 when act:full-run last closed on <message> and no run names it.
   fr_kept() {
     local m
     bionic_need owed.sh owed_lines && bionic_need reader.sh reader_kinds || return 1
@@ -1804,7 +1804,7 @@ DSP_READINGS
   # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
   # neither key nor runner it refuses, naming that way.
   # RULE 1-3 below refuse a whole run. A head past the last run is run again.
-  # `starter=` on the run line: the orchestrator by default; `--starter person`, the person's word (`poker_door`).
+  # `starter=` on the run line: the orchestrator by default; `--starter person`, the person's word.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
   # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
   # budget (`proof_runs`); past it a person's start, on their word. `--repeat --why '<why>'` is
@@ -2035,10 +2035,9 @@ DSP_READINGS
       die "REFUSED — the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) is dirty (dirty=$FR_DIRTY): $(clean "$FR_PATHS")$FR_MORE. The whole run proves a committed head, and a log of a dirty tree is refused by proof-add regression yet would be the head's one whole run; nothing was run and no log was written; commit it and run regression-run $FR_AGAIN again."
       exit 1
     fi
-    # The person's run is taken on their word through the one door once nothing else refuses it, so a refusal spends
-    # none; a detached run's own side runs once on the message its start took, named by --message.
+    # The door comes last, so a refused run spends no word of the person's.
     if [ "$FR_STARTER" = person ] && [ -n "$FR_MSG" ]; then
-      fr_kept "$FR_MSG" || { die "REFUSED — no ask act:full-run was closed by message $FR_MSG for a run not yet recorded, so this run carries no word of the person's; nothing was run."; exit 1; }
+      fr_kept "$FR_MSG" || { die "REFUSED — no ask act:full-run was closed by message $FR_MSG for a run not yet recorded, so this run carries no word of the person's; nothing was run. Fix: run regression-run --starter person, which asks them."; exit 1; }
       PK_FIELDS=("said=" "message=$FR_MSG"); FR_REASON="their answer to act:full-run"
     elif [ "$FR_STARTER" = person ]; then
       poker_door "$PV_PLAN" act:full-run "Run the whole suite at ${FR_HEAD:0:12}, in your name?" \

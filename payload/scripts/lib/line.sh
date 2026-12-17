@@ -1360,8 +1360,7 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [p
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so $(bionic_unwritten "its row"); bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
   ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$person" )
 }
-# On person the landing is theirs only through the one door (lib/said.sh `said_door`): a message stating it, or their yes.
-_line_hand_by() {  # <root> <plan> <person|empty> <row> <onto> -> LINE_BY: git's, on person with their word; 2 refused
+_line_hand_by() {  # <root> <plan> <person|empty> <row> <onto> -> LINE_BY: git's, on person through said_door; 2 refused
   local k="act:land-${4//[!A-Za-z0-9._-]/-}" rc=6
   if [ -n "$3" ]; then
     ! bionic_need said.sh said_door || { said_door "$2" "$1" "$k" land "Land $4 by hand onto $5, in your name?" "land $4;land $4 by hand;land $4 now;land $4 by hand now"; rc=$?; }

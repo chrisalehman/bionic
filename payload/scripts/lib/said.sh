@@ -1,6 +1,6 @@
 #!/bin/bash
 # payload/scripts/lib/said.sh — the one reader of what the person typed in this run: `said_answer`, the answer to an
-# ask, `said_states`, of their latest message, and `said_door`, the one door of an act they start. Sourced; needs jq; bash 3.2.
+# ask, `said_states`, of their latest message, and `said_door`. Sourced; needs jq; bash 3.2.
 #
 # The sessions are the run's (lib/binding.sh `bind_sessions`, in bind order, since a `/clear` leaves words in the
 # predecessor's transcript) then this one. A `- session:` line is plan text a hand can append, so each is refused
@@ -286,7 +286,7 @@ said_states() {
   [ -n "$SAID_REST" ] || return 1
 }
 
-# said_granted <plan> <root> <key> -> 0 when a ruling closed the ask <key> last: SAID_TAKEN, SAID_MESSAGE, SAID_VIA.
+# said_granted <plan> <root> <key> -> 0 when a ruling closed <key> last: SAID_TAKEN, SAID_MESSAGE, SAID_VIA.
 said_granted() {
   local d
   bionic_need reader.sh reader_q_ledger || return 1
@@ -297,18 +297,12 @@ said_granted() {
   [ -n "$SAID_TAKEN" ] || { SAID_VIA=""; return 1; }
 }
 
-# said_door <plan> <root> <key> <by> <question> <wording>[;…] | --prefix <prefix> | --ask <answer> -> 0 the act may be
-# taken, SAID_TAKEN the words it rests on, SAID_MESSAGE, SAID_SESSION, the message used; 2 none can be read; 3 asked,
-# OWED_PROMPT the question; 4 the run's log kept no ask; 5 no message holds words to record; 6 lib/owed.sh unloaded;
-# 7 a grant not marked used. The one door of an act the person starts, so no word of theirs is taken for one they did
-# not state: a ruled option granting it (`said_granted`, SAID_VIA its decision), its ask closed so it grants once; their
-# latest message, when it equals a wording or, with --prefix, opens on it with the act's own words after; else their
-# answer to the ask <key>, a plain yes taking it; else that ask is opened. With --prefix the question quotes the latest
-# message for <words>, and a yes, or "record it", records those words. With --ask no message states the act: only
-# <answer> or a yes typed after <question> does, and a changed question is a new round, so a yes to one ruling takes
-# no other. The message is used once its round closes here, before the act, so it drives no second act even when
-# this one fails. A key is never `approve:`, so no standing approval answers it, and a key's name is never its
-# prefix's word, so a yes by the ask's name (`<name>: yes`) never reads as words after the prefix.
+# said_door <plan> <root> <key> <by> <question> <wording>[;…] | --prefix <prefix> | --ask <answer> -> 0 take the act:
+# SAID_TAKEN its words, SAID_MESSAGE, SAID_SESSION; 2 unread; 3 asked, OWED_PROMPT; 4 no ask kept; 5 no words; 6 owed.sh
+# unloaded; 7 a grant not marked used. The one door of an act the person starts: a ruled option granting it, else
+# their latest message equal to a wording (--prefix: opening on it, words after; --ask: never), else their answer to
+# its question, a yes taking it. The round closes on the message before the act, so it drives no second one. A
+# changed --ask question is a new round; no `approve:` key, so no standing approval answers.
 said_door() {
   local plan="$1" root="$2" key="$3" by="$4" q="$5" w="${6:-}" pre="" ans="" asum="" rc words sum="" title
   SAID_TAKEN=""; SAID_VIA=""
