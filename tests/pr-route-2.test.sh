@@ -2,7 +2,6 @@
 # tests/pr-route-2.test.sh — the pull request route, part 2: the release's tag, a correction's landing and the wall. The
 # fixture and the helpers every part calls are tests/pr-route.prelude.sh's; its fidelity is stated in
 # tests/pr-route.test.sh's header.
-#
 #   §TAG      the close of a merged, approved run leaves the release's tag on the remote at the merge commit and the
 #             run delivered; with no approval in the log, no release named, or the merge not seen, no tag is made; a tag
 #             that stands elsewhere is left and said and is never moved; a push the remote refuses holds the close with
@@ -17,7 +16,6 @@
 #   §CARRY-END the wait for a queued landing stands while its check runs and answers its carry; a check that ended with
 #             no carry is answered at once as uncarried, naming its log.
 #   §WALL    publish and correction are the orchestrator's: the Bash wall reads each as a verb a writer may not call.
-# Usage: bash tests/pr-route-2.test.sh
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"

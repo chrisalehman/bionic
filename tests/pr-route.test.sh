@@ -1,6 +1,5 @@
 #!/bin/bash
 # tests/pr-route.test.sh — the pull request route: `session-poker.sh publish` against a bare remote and a stand-in host.
-#
 #   §CONSENT  with no release approval, or with one at an older head, publish exits non-zero before any network: the
 #             bare remote holds no working branch and the stand-in's log is empty; a run changed by hand, approved at its
 #             head, publishes and opens no ask.
@@ -53,7 +52,6 @@
 #   §STRAY    the whole run a world's tick started detached is ended before the worlds go: none is alive at the end.
 #   §ANCHOR   any anchor is adopted; a line of no shape is refused.
 # Fixture fidelity: each case copies one door fixture (tests/lib/door.sh), built once with its remote and host, whose plan header names `integration-branch: main`; a case that starts from a published request copies one published once a suite (`prr_sent`); the remote is a bare repository (`rh_remote`), the host the stand-in gh (`rh_host`), the only gh on the PATH; nothing reaches a real remote or host.
-# Usage: bash tests/pr-route.test.sh
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -85,7 +83,6 @@ expect_eq "CN-4 with the approval at an older head publish exits 1, refused, nam
 expect_eq "CN-5 …the bare remote holds main and no working branch, the stand-in's log is empty, the run's log holds no request" \
   "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
 
-# A run changed by hand holds no publish: the person's approval at the head pushes it.
 prr_case consent-changed
 CN_H="$(prr_head)"; prr_approve "$CN_H"; seal_fixture "$P" "$L"
 printf 'run/v1|ev=hand|what=note|why=by hand|at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$L"
@@ -159,7 +156,6 @@ expect_eq "OP-7 at a new approved head publish exits 0, the remote holds the new
 expect_contains "OP-7b …and the run's log holds the request at the new head, the same address" \
   "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|at=" "$(tail -1 "$L" | log_untag)"
 
-# A request a person opened by hand for the branch, open and not in the run's log, is adopted: the head goes to it and none is opened.
 # fails-when: publish opens a second request beside one that is open, adopts a closed one, or pushes and records none.
 # FIXTURE FIDELITY: §OPEN's case with the person's requests made through the stand-in first: one closed, then one open, each
 # from the working branch against main, as `gh pr create` by hand leaves them.
@@ -237,7 +233,6 @@ prr_deferred "$BD_H" 'The cap is not measured.'
 mkdir -p "$R/.bionic/docs/adrs/epic-x"
 printf -- '---\nwave: wave-x\nstatus: accepted\n---\n# ADR-001 — the run'"'"'s own\n' > "$R/.bionic/docs/adrs/epic-x/adr-001-own.md"
 printf -- '---\nwave: wave-y\nstatus: accepted\n---\n# ADR-002 — another run'"'"'s\n' > "$R/.bionic/docs/adrs/epic-x/adr-002-other.md"
-# A record whose header states no status states it in its body: under a status heading, or on a status line, bold or plain.
 printf -- '---\nwave: wave-x\n---\n# ADR-003 — a status heading\n\n## Status\n\nAccepted (Step 7), ratified at the close.\n\n## Context\n\nStatus: not this one.\n' \
   > "$R/.bionic/docs/adrs/epic-x/adr-003-heading.md"
 printf -- '---\nwave: wave-x\n---\n# ADR-004 — a bold status line\n\n**Status:** Proposed, 2026-12-01.\n' > "$R/.bionic/docs/adrs/epic-x/adr-004-bold.md"
@@ -290,8 +285,6 @@ prr_publish
 expect_eq "BD-7 a summary with an empty section is refused, naming it: exit 2, no push, no create, no request" \
   "2|yes|main||0" "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'What changed' && echo yes)|$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
 
-# The Testing line names the whole run that stands for the release head (the proof on the head's first-parent
-# chain, its landings since), and says so when none does; a run at an older commit, last in the log, is not the release's.
 prr_case body-head
 bh_line() { door_run "$R" bash "$DOOR_POKER" pr-facts; printf '%s\n' "$DOOR_OUT" | sed -n '/^## Testing$/,/^## Review$/p' | /usr/bin/grep '^- The whole\|^- No whole' | head -1; }
 bh_c() { printf '`%s`' "${1:0:12}"; }
@@ -387,8 +380,6 @@ printf '## Why\n\n## Proof\n' > "$R/.github/pr.md"
 prr_publish
 expect_eq "TP-10 …the template mended, publish exits 0 with its headings" "0|Why|Proof" "$DOOR_RC|$(tp_heads)"
 
-# A template with no Proof takes no facts but the known limits: each carried finding's sentence, word for word, under
-# Known limits at the body's end; with none carried, nothing.
 tp_world tpl-noproof .github/pr.md
 mkdir -p "$R/.github"; printf '## Why\n\n<why>\n' > "$R/.github/pr.md"
 printf '# One idea\n\n## Why\n\nBecause.\n' > "$TP_S"

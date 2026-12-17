@@ -1,6 +1,5 @@
 #!/bin/bash
-# payload/scripts/lib/said.sh: `said_fold`'s bytes and time; that it is the one reader; its questions (`said_answer`, the
-# latest message as `said_states` reads it, the door `said_door`) over transcripts assembled from tests/fixtures/transcript-move.
+# lib/said.sh: said_fold's bytes and time, the one reader, and its questions, over tests/fixtures/transcript-move.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
@@ -8,7 +7,7 @@ set -uo pipefail
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 fold_is() { expect_eq "$1" "$2" "$(said_fold "$3")"; }
-# fold_within <seconds> <in> <out>: the fold is a job of its own group, so an overrun is stopped with its jq.
+# fold_within <seconds> <in> <out>: the fold runs in its own group, so an overrun is stopped with its jq.
 fold_within() {
   local pid i=0
   set -m; ( said_fold "$(cat "$2")" > "$3" ) & pid=$!; set +m
@@ -34,7 +33,6 @@ fold_is "F6: not UTF-8" $'bad\xef\xbf\xbd\xef\xbf\xbdbytes more' $'bad\xff\xfeby
 awk 'BEGIN { P = "  ab  \t"; while (length(P) < 99) P = P P
   for (i = 1; i <= 12000; i++) printf "%s\r\n", substr(P, 1, 81 + (i % 3 == 0)) }' > "$TMP/big.txt"
 expect_eq "F7: 1,000,000 bytes in 12,000 lines" "1000000 12000" "$(wc -c < "$TMP/big.txt" | tr -d ' ') $(wc -l < "$TMP/big.txt" | tr -d ' ')"
-# awk's own fold of it, for the length.
 want="$(awk '{ gsub(/[ \t\r]+/, " "); sub(/^ /, ""); sub(/ $/, "") } $0 != "" { n += length($0) + (m++ > 0) } END { print n }' "$TMP/big.txt")"
 SECONDS=0
 fold_within 60 "$TMP/big.txt" "$TMP/big.out"; rc=$?
@@ -49,8 +47,8 @@ RTX="$RC_CFG/projects/$(project_slug "$RP")/$RSID.jsonl"; mkdir -p "${RTX%/*}"
 expect_eq "F8: a message's bar is recorded as ¦" "approved ¦ ship it" "$(said_recorded 'approved | ship it')"
 
 section "ONE-READER — the person's words are read by lib/said.sh alone, and no checker of words given is left"
-# fails-when: code outside the reader tells a typed entry by its origin, a caller names a said.sh function that reads
-# words some other way, or a deleted checker is still named by code, a suite or the census.
+# fails-when: code outside the reader tells a typed entry by origin, a caller names a said.sh function reading words
+# another way, or anything names a deleted checker.
 or_code() { (cd "$BIONIC_SCRIPTS_DIR" && find hooks payload/scripts -name '*.sh' -type f | LC_ALL=C sort); }
 OR_HUMAN="$(cd "$BIONIC_SCRIPTS_DIR" && or_code | xargs /usr/bin/grep -lE 'origin[?]?\.kind|"kind":"human"' 2>/dev/null)"
 expect_eq "OR1: only lib/said.sh tells the person's typed entry by its origin" "payload/scripts/lib/said.sh" "$OR_HUMAN"
@@ -89,44 +87,44 @@ num_is "N4: an operand that is no number" 'rc=2' 'fix-cap 2' two
 expect_eq "N5: said.sh rules a number's thousands in _SAID_NUM_AWK alone" "in" "$(awk '/^_SAID_NUM_AWK=/ { n = 1 } /,\[0-9\]/ { print n ? "in" : "out" }
   n && /^  }.$/ { n = 0 }' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/said.sh" | LC_ALL=C sort -u | paste -sd' ' -)"
 
-# The asks below are opened in a run of their own, at a pinned instant, through lib/owed.sh as the openers do.
+# The asks below open in a run of their own, at a pinned instant, through lib/owed.sh.
 bionic_need owed.sh owed_open && bionic_need log.sh log_append || exit 1
 . "$(dirname "$0")/lib/plan-fixture.sh"
 SW_FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move" SW_N=0
-# sw_world <name> -> SW_PLAN, a run of its own in the project; the transcript holds the frame alone.
+# sw_world <name> -> SW_PLAN; the transcript holds the frame alone.
 sw_world() { SW_PLAN="$(plan_fixture --current 4 "$RP/.bionic/docs/plans/epic-99-said/$1.plan.md" wave)" && cat "$SW_FX/frame.jsonl" > "$RTX"; }
-# sw_owed <instant> <owed.sh function> <arg>... -> it run in the world's run, its clock at <instant>.
+# sw_owed <instant> <function> <arg>... -> run in the world's run at <instant>.
 sw_owed() {
   local at="$1"; shift
   ( cd "$RP" && OWED_ROOT="$RP" OWED_PLAN="$SW_PLAN" OWED_SID="$RSID" BIONIC_NOW_EPOCH="$(iso_epoch "$at")" "$@" 2>/dev/null )
 }
 sw_open() { sw_owed "$1" owed_open --answers "$3" "$2" "ask $2" "Answer $2?" >/dev/null; }  # <instant> <key> <answers>
 sw_step2() { sw_open "$SW_ASK" approve:step2 approved; }
-# sw_add <fixture> <instant> [<jq>] -> each entry of the fixture at <instant>, the jq applied, given a new id SW_ID.
+# sw_add <fixture> <instant> [<jq>] -> its entries at <instant>, jq applied, each a new id SW_ID.
 sw_add() {
   SW_N=$((SW_N + 1)); SW_ID="$(printf '90000000-0000-4000-8000-%012d' "$SW_N")"
   jq -c --arg at "$2" --arg u "$SW_ID" ".timestamp = \$at | .uuid = \$u | ${3:-.}" "$SW_FX/$1.jsonl" >> "$RTX"
 }
 sw_typed() { SW_T="$2" sw_add typed "$1" '.message.content = env.SW_T'; }  # <instant> <message>, as the person typed it
-# sw_said <said.sh function> [<key>] -> `<rc>|<words>|<id>|<n>|<value>`, read in the project as its session.
+# sw_said <function> [<key>] -> `<rc>|<words>|<id>|<n>|<value>`, read as the project's session.
 sw_said() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID"; "$1" ${2:+"$2"} "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_NUM" "$SAID_REPLY" ); }
 sw_answer() { sw_said said_answer "$1" | cut -d'|' -f1-3; }
-# sw_latest -> the latest message as said_states reads it before any wording is compared, through its one private read.
+# sw_latest -> the latest message said_states reads, before any wording is compared.
 sw_latest() { sw_said _sw_latest_read | cut -d'|' -f1-3; }
 _sw_latest_read() { _said_read "$1" "$2" - - ""; }
-# sw_msgs <key> -> `<rc>|` then `<id>=<answer>=<typed>;` for each message said_messages gives in this session.
+# sw_msgs <key> -> `<rc>|` then `<id>=<answer>=<typed>;` per message.
 sw_msgs() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_messages "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|' "$?"
   printf '%s' "$SAID_LINES" | awk -F'\037' -v s="$RSID" '$1 == s { printf "%s=%s=%s;", $2, $3, $6 }' ); }
 SW_ASK=2026-01-01T10:10:00Z
 
 section "NEWEST — the answer is the newest unused message typed after the ask that equals one of its answers"
-# fails-when: the first match is kept, so "D6: 1" then "D6: 2" is recorded as 1; a match typed before the ask is taken;
-# a slot's newest number is not the one read; an earlier session's answer wins over this session's.
+# fails-when: the first match is kept ("D6: 1" then "D6: 2" reads 1); a match before the ask is taken; a slot's
+# newest number is not read; an earlier session's answer wins.
 sw_world said-newest
 sw_typed 2026-01-01T10:05:00.000Z approved
 sw_step2
 sw_typed 2026-01-01T10:12:00.000Z 'Hold on'
-# A second ask taking the same answer, which owed_open never writes: the used id alone tells the two apart.
+# A second ask taking the same answer, which owed_open never writes: the used id alone parts them.
 RUN_LOG="$(run_log "$SW_PLAN")" LOG_AT=2026-01-01T10:11:00Z log_append ask key=approve:other sent=- 'title=ask other' 'prompt=Answer?' answers=approved >/dev/null 2>&1
 sw_typed 2026-01-01T10:15:00.000Z approved; NW_OLD="$SW_ID"
 sw_typed 2026-01-01T10:20:00.000Z $'approved\n'; NW_ID="$SW_ID"
@@ -145,7 +143,7 @@ sw_typed 2026-01-01T10:11:00.000Z 'size-room 2,000'
 sw_typed 2026-01-01T10:12:00.000Z 'size-room 3,000'; NW_S="$SW_ID"
 sw_typed 2026-01-01T10:13:00.000Z 'size-room 2-3'
 expect_eq "NW3: of two slot answers the newest that stands, its number read" "0|size-room 3,000|$NW_S|3000" "$(sw_said said_answer approve:size-room | cut -d'|' -f1-4)"
-# The run's sessions in bind order, a predecessor first, stand in for lib/binding.sh's list (binding.test.sh proves it).
+# The run's sessions in bind order stand in for lib/binding.sh's list.
 sw_world said-newest-sessions
 NW_PRE=pre-session
 printf 'root=%s\nstarted=2026-01-01T09:58:00Z\ncwd=%s\n' "$BIONIC_SCRIPTS_DIR" "$RP" > "$RP/.bionic/tmp/loaded-$NW_PRE.state"
@@ -172,7 +170,7 @@ expect_eq "NA2: one of its answers typed after it is the answer" "0|approved|$SW
 expect_eq "NA2b: …and reading it still writes nothing" "$NA_N" "$(wc -l < "$NA_LOG")"
 
 section "HOSTILE — a refusal holding the word, words typed before the ask, and words the person did not type are none"
-# fails-when: the match is containment; a message in the ask's second, or before it, counts; an entry not typed counts.
+# fails-when: the match is containment; a message in the ask's second, before it, or not typed counts.
 sw_world said-hostile
 sw_step2
 sw_typed 2026-01-01T10:09:59.000Z approved
@@ -192,9 +190,8 @@ SW_T="$SW_D" sw_add queued 2026-01-01T10:12:00.000Z '.attachment.prompt = env.SW
 expect_eq "H2b: …the same words delivered as typed are the answer" "0|$SW_D|$SW_ID" "$(sw_answer waive:kinds)"
 
 section "PASTED — a message is compared whole, a pasted block in it; its record shows each block as [pasted]"
-# fails-when: a pasted block is cut before the comparison, so "approved" above a pasted log is the approval, or a
-# message that is only a paste of the answer is; the mixed message uses the ask up, so the next plain answer is not
-# taken; a record of the message holds the pasted text, or loses the mark.
+# fails-when: a pasted block is cut before comparing, so "approved" above a paste, or a paste of the answer alone,
+# approves; the mixed message leaves the ask open; the record holds the paste or loses the mark.
 sw_paste() { SW_T="$2"$'\n<pasted_content id="p9">\n'"$3"$'\n</pasted_content id="p9">'"${4:+$'\n'$4}" sw_add typed "$1" '.message.content = env.SW_T'; }  # <instant> <above> <block> [<below>]
 sw_world said-pasted
 sw_open "$SW_ASK" approve:release approved
@@ -240,8 +237,8 @@ sw_typed 2026-01-01T10:14:00.000Z 1
 expect_eq "TO3b: …which its own answer does" "0|1|$SW_ID" "$(sw_answer decide:D3)"
 
 section "ADDRESS — a reply may open on its ask's own name and a colon; one naming another ask answers nothing here"
-# fails-when: the name before an answer is read as part of it, so "D3: 2" answers no ask stating 2; a reply naming
-# another ask answers this one; a bare number the first of two decisions holds answers the second.
+# fails-when: the name before an answer is read as part of it ("D3: 2" answers nothing); a reply naming another ask
+# answers this one; a bare number the first of two decisions holds answers the second.
 sw_world said-address
 sw_open "$SW_ASK" decide:D3 '1;2'
 sw_typed 2026-01-01T10:11:00.000Z 'D4: 2'
@@ -257,8 +254,8 @@ sw_open "$SW_ASK" decide:D4 '1;2'
 sw_typed 2026-01-01T10:11:00.000Z 1
 expect_eq "AD2: with two decisions open, a bare number the first holds never answers the second" "1||" "$(sw_answer decide:D4)"
 expect_eq "AD2b: …and answers the first" "0|1|$SW_ID" "$(sw_answer decide:D3)"
-# fails-when: the name is matched only with a space after its colon, so "D7:1" answers nothing; or the colon form
-# reads past the name, so "D6:1" answers D7, or "D7:1" answers where 1 is no answer of D7.
+# fails-when: the name matches only with a space after its colon ("D7:1" answers nothing); or reading past the name,
+# "D6:1" answers D7, or "D7:1" answers where 1 is no answer of D7.
 sw_typed 2026-01-01T10:12:00.000Z 'D4:2'
 expect_eq "AD3: the name and its colon with no space answer the ask it names, its answers named for it" "0|$SW_ID" "$(sw_answer decide:D4 | cut -d'|' -f1,3)"
 sw_world said-address-tight
@@ -275,8 +272,8 @@ sw_typed 2026-01-01T10:12:00.000Z 'D7:3'
 expect_eq "AD3e: …and \"D7:3\" does" "0|3|$SW_ID" "$(sw_answer decide:D7)"
 
 section "SLOT — an answer's <n> stands for one whole number, and the number read is the message's"
-# fails-when: a slot takes words around the number, a part not a number, or a bare number; the answer's other words
-# are read as a pattern; the number read is not the one the message holds.
+# fails-when: a slot takes words around the number, a non-number or a bare number; the answer's other words are a
+# pattern; the number read is not the message's.
 sw_n() { sw_said said_answer "$1" | cut -d'|' -f1-4; }
 sw_world said-slot
 sw_open "$SW_ASK" approve:size-room 'size-room <n>'
@@ -294,8 +291,8 @@ expect_eq "SL2b: …a slot inside the answer reads the number there, as written 
 expect_eq "SL3: an answer with no slot sets no number" "0" "$(sw_step2; sw_typed 2026-01-01T10:13:00.000Z approved; sw_n approve:step2 | cut -d'|' -f1,4 | tr -d '|')"
 
 section "YES — an ask that proposes takes yes as its first answer; one that proposes nothing, or leaves the machine, does not"
-# fails-when: yes is read as itself and not as the proposal; a number's ask takes no 1, or an approval does; a second
-# ask taking yes states it bare; the release, a waiver or a goal takes yes; capitals or a closing stop break a match.
+# fails-when: yes is not the proposal; a number's ask takes no 1, or an approval does; a second ask taking yes states
+# it bare; the release, a waiver or a goal takes yes; capitals or a closing stop break a match.
 sw_prop() { sw_owed "$1" owed_open --answers "$3" --proposes "$2" "ask $2" "Answer $2?" >/dev/null; }  # <instant> <key> <answers>
 sw_y() { sw_said said_answer "$1"; }
 sw_ans() { sw_owed "$SW_ASK" owed_answers_of "$1" | paste -sd';' -; }
@@ -359,7 +356,6 @@ section "USED-ONCE — a message recorded as one ask's answer answers no other"
 # fails-when: the close leaves out the message's id, reader_ask_rounds drops it, or said_answer reads past it.
 sw_world said-used
 sw_step2
-# Two open asks taking one answer, which owed_open never writes: the used id alone keeps one message to one ask.
 RUN_LOG="$(run_log "$SW_PLAN")" LOG_AT=2026-01-01T10:11:00Z log_append ask key=approve:other sent=- 'title=ask other' 'prompt=Answer?' answers=approved >/dev/null 2>&1
 sw_typed 2026-01-01T10:15:00.000Z approved; UO_ID="$SW_ID"
 expect_eq "UO1: the message answers the first ask" "0|approved|$UO_ID" "$(sw_answer approve:step2)"
@@ -371,8 +367,8 @@ sw_typed 2026-01-01T10:20:00.000Z approved
 expect_eq "UO3b: …a later message does" "0|approved|$SW_ID" "$(sw_answer approve:other)"
 
 section "LATEST — the person's latest whole message, typed and delivered"
-# fails-when: the first message is taken, or an entry the person did not type, or one not yet delivered; a message that
-# is only a paste is passed over, so the one before it is read as the latest.
+# fails-when: the first message, an entry not typed or one not yet delivered is taken; a message that is only a paste
+# is passed over, so the one before it is read.
 sw_world said-latest
 sw_typed 2026-01-01T10:11:00.000Z 'end the run'
 sw_typed 2026-01-01T10:12:00.000Z $'order:  hold\tT3'; LA_ID="$SW_ID"
@@ -386,9 +382,8 @@ SW_T='and the next' sw_add queued 2026-01-01T10:14:00.000Z '.attachment.prompt =
 expect_eq "LA2: a queued message, once delivered, is the latest" "0|and the next|$SW_ID" "$(sw_latest)"
 
 section "WHOLE-WORDING — the latest message states an act when, unused, it equals a wording whole, or opens on its prefix and words follow"
-# fails-when: a part of the message is matched, so "don't end the run" or "should we end the run?" states it; an older
-# message that equals a wording speaks for a later one; a message an ask has used states a second act; a wording above
-# a paste states it; a prefix with nothing after it, or written inside the message, states it.
+# fails-when: a part of the message matches ("don't end the run"); an older equal message speaks for a later one; a
+# used message states a second act; a wording above a paste, or a bare or inner prefix, states it.
 sw_states() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID"; said_states "$SW_PLAN" "$RP" "$1" "${2:-}" 2>/dev/null
   printf '%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_REST" ); }
 WW_END='end the run;stop the run'
@@ -420,9 +415,9 @@ expect_eq "WW6c: the prefix with no words after it, inside the message, or witho
 expect_eq "WW7: no transcript to read, beside the same read with one" "2|1" "$(RC_CFG="$TMP/no-cfg-states" sw_states "$WW_END" | cut -d'|' -f1)|$(sw_states "$WW_END" | cut -d'|' -f1)"
 
 section "DOOR-ASK — an act the door asks with --ask is taken only on a yes typed after its question, and a changed question asks again"
-# fails-when: the latest message, even the ask's own answer, takes the act with no question; a yes typed for one question
-# takes the act of another; or the yes typed after the question is not read.
-# sw_door <instant> <question> -> `<rc>|<words taken>|<message taken>`, the door run with --ask in the world's run, its clock at <instant>.
+# fails-when: the latest message, even the ask's answer, takes the act unasked; a yes for one question takes another's
+# act; or the yes after the question is not read.
+# sw_door <instant> <question> -> `<rc>|<words>|<message>`, the door run with --ask at <instant>.
 sw_door() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" BIONIC_NOW_EPOCH="$(iso_epoch "$1")"
   said_door "$SW_PLAN" "$RP" act:rule-w1 rule "$2" --ask 'rule it' >/dev/null 2>&1; set -- "$?"; printf '%s|%s|%s' "$1" "$SAID_TAKEN" "${SAID_MESSAGE:+$([ "$1" = 0 ] && printf '%s' "$SAID_MESSAGE")}" ); }
 sw_world said-door
@@ -435,8 +430,8 @@ expect_eq "DA3: the yes typed after the question takes it, its words and id read
 expect_eq "DA4: …once, the message used: the same act again is asked (3)" "3||" "$(sw_door 2026-01-01T10:17:00Z 'Rule "b"?')"
 
 section "MESSAGES — every unused message typed after an ask, earliest first, for a verb that reads several answers in one"
-# fails-when: said_messages gives one message, the latest first, one typed before the round or used by a close, or
-# reads with no round open stating answers.
+# fails-when: said_messages gives one message, the latest first, one before the round or used, or reads with no round
+# open stating answers.
 sw_world said-msgs
 sw_typed 2026-01-01T10:05:00.000Z 'all default'
 sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'

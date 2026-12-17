@@ -1,6 +1,5 @@
 #!/bin/bash
 # tests/landing-line-2.test.sh — the landing line, part 2 of 3; part 1 is tests/landing-line-1.test.sh.
-# Usage: bash tests/landing-line-2.test.sh
 
 set -uo pipefail
 
@@ -10,8 +9,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/seal-fixture.sh"
 
 section "§EVENTS: each event is one line, appended by one write, to the landing record"
-# The record is the run's log under the bound plan's record directory; a landing line separates its
-# fields with `|`, so a value holding `|` or a line break is refused unwritten.
 RE="$(ll_world)"
 expect_nonempty "(fixture) the world repository was made" "$RE"
 PE="$(ll_plan "$RE")"
@@ -110,7 +107,6 @@ bionic_need gate.sh _gate_row_done
 # Its caller, the gate's pass, clears what it read once a pass.
 ll_done() { _G_DONE_FOR=''; _gate_row_done "$(line_record "$PF2")" T1 "$1"; printf '%s' "$?"; }
 expect_eq "(as8) _gate_row_done: a returned row is done after the epoch 0 and not after the far future" "0 1" "$(ll_done 0) $(ll_done 9999999999)"
-# `ready` is one short command: its asks share one fill of the log in a hold, and the check it starts holds none.
 expect_eq "(as9) line_ready runs its body inside a hold it opened, and ends it" "held none" \
   "$(bash -c '. "$1" || exit 9; _line_ready() { printf "%s" "${BIONIC_HELD:+held}"; }; line_ready; printf " %s" "${BIONIC_HELD:-none}"' _ "$LINE" 2>/dev/null)"
 LLH="$WORLD_ROOT/held"; mkdir -p "$LLH"
@@ -1072,7 +1068,6 @@ expect_eq "(ba4) T1 answered the review's one finding and no reading came after,
   "$LL_RC $(printf '%s' "$LL_OUT" | grep -qF 'LANDED T3 ' && echo yes || echo no)"
 expect_eq "(ba5) AC-3.1 AC-3.3 with both fixes landed the judge reads the question failing with the reason unconfirmed, and the waiver's ask opened before them is still open" \
   "failing|unconfirmed|1" "$(ba_judged)|$(ba_asks)"
-# The person's waiver, the answer the ask states, typed in the session's transcript and read by the waive verb.
 ba_typed() {  # <words> -> the words typed in the world session's transcript, after every ask
   local fx="$REPO/tests/fixtures/transcript-move" d
   d="$CLAUDE_CONFIG_DIR/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO/payload/scripts/lib" "$RB")"

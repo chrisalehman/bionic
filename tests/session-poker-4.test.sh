@@ -1,6 +1,5 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 4: §TICK-LANDS to the end.
-# Shard 4 of the session-poker suite; the suite's design is in tests/session-poker.test.sh's header.
 
 set -uo pipefail
 
@@ -26,8 +25,6 @@ row_states() {
 }
 
 section "§TICK-LANDS: the tick lands a record row on the registration its kind owes, one published event, no cell"
-# A record row has no tree and no ready: the tick lands it (`record_row_land`) once its checks pass, a row that owes a
-# registration landing on it, never on its file; each reason a row waits is told once.
 # fails-when: a row lands on its file alone, a landing writes a cell or a step line, a reason is told at every tick,
 # a refusal names no fix, or a row that waits on a landed row stays unready. The reviews sit at the regression's step,
 # after it, so they wait on no planned run and the tick tells their registration at once.
@@ -71,8 +68,6 @@ poke "$TL" tick --watch; TL_W="$OUT"; poke "$TL" tick --watch
 expect_eq "TL-7b …while each pass after the session's ticks still names the act" "yes|$TL_W" "$(grep -q 'NOT-LANDED T2' <<< "$TL_W" && echo yes)|$OUT"
 tl_plant "$(bash -c '. "$1" && proof_line review "$2" 2026-10-22T12:00:00Z "$3" evidence w-crit pass piece' _ "$S46_LIB" "$TL_H" "$TL_RD/r21.md")"
 tl_plant "$(bash -c '. "$1" && proof_line regression "$2" 2026-10-22T12:00:00Z "$3"' _ "$S46_LIB" "$TL_H" "$TL_RD/t22.md")"
-# A review registered while a walk row has no walk proof naming its record is refused, naming the walk; once the proof
-# stands, the same registration goes through. The reviewer is a roster row dealt the question, its record in its files.
 roster_row_fixture session="$SID" name=w-tl agent_id=a-w-tl subagent_type=bionic:auditor files="$TL_D/rw.md" \
   | sed 's/$/|questions=evidence/' >> "$(roster_of "$TL")"
 printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: piece\n\nwhat the reader found\n' \
@@ -172,8 +167,6 @@ expect_absent "TL-12b …and no state section" "SDLC State" "$TW_SAID"
 /usr/bin/grep -v '^working-branch:' "$TW_P" > "$TW_P.t" && mv "$TW_P.t" "$TW_P"; poke "$TW" current 8 --check
 expect_contains "TL-13 the judge at 8 with no working-branch: refused, naming the header as its place" "working-branch: <branch>' to the plan's header" "$RC|$OUT"
 expect_absent "TL-13b …and no state section" "SDLC State" "$RC|$OUT"
-# A live review row lands only once the judge reads every question it carries covered at the working head; T12's writer
-# ends only after a code commit past the readings.
 LV="$(make_repo tick-live)"; ( cd "$LV" && git commit -q --allow-empty -m base && git branch -M main ) >/dev/null 2>&1
 LV_BASE="$(git -C "$LV" rev-parse main)"; LV_RD="record/wave-01-fixture"; LV_D="$LV/.bionic/docs/$LV_RD"
 LV_P="$(vc_plan "$LV" \
@@ -270,8 +263,6 @@ poke "$UL" tick
 expect_contains "UL-7 a new commit is a new tree head: the writer is told again" "NOT-LANDED T31 — w-T31" "$(ul_said T31)"
 
 section "§STACK: the regression's health is the judge's answer, and no verb writes it into the plan"
-# `proof-add regression` registers the whole run's proof and leaves the plan's text as it was; `proof_state` answers
-# covered only at a pass that left nothing owed, or once landings close what it owed.
 VT_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RVT="$(make_repo verdicts)"; ( cd "$RVT" && git commit -q --allow-empty -m init )
 VT_B="$(git -C "$RVT" rev-parse HEAD)"
@@ -313,11 +304,6 @@ expect_eq "VT-17 the judge covers H, the landing's green having closed the suite
 POKE_BOUND="$VT_BOUND_WAS"
 
 section "§DUE: the tick starts no whole run; it names a planned run due, and the verb starts it detached"
-# The tick prints `DUE <row> at <h8>` for a point in the ready set with no proof and starts nothing.
-# `regression-run --detach --for <row>` starts it as roster object `point-<row>@<h8>` and returns; the detached side
-# runs the verb and proof-add point, and the next tick lands the row on that proof. The foreground verb books its own
-# whole request and refuses a second beside it. The runner is the worktree's committed tests/run.sh stub: it holds while
-# a hold file stands, else reports a green whole run.
 # fails-when: the tick calls a start again (a run line, an object or a whole request appears); the DUE line dropped or
 # printed for a point already proved; --starter tick taken; --detach waiting on the run, writing no object, or starting a
 # second beside a live one; the detached side without proof-add point; the point left unlanded on its proof; a run
@@ -492,9 +478,6 @@ POKE_BOUND="$ST_BOUND_WAS"
 
 
 section "§WALK: a walk's record discharges each criterion it confirms by one proof naming it, the plan unwritten"
-# `proof-add walk <record>` appends one walk proof and, for each CONFIRMED row, one proof naming the criterion with the
-# record as evidence; the plan is not written. A run has one walk record and it only grows: a record that leaves out a
-# criterion a standing walk confirms is refused, naming the rows left out.
 WK_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RWK="$(make_repo walk)"; ( cd "$RWK" && git commit -q --allow-empty -m init )
 WK_B="$(git -C "$RWK" rev-parse HEAD)"
@@ -594,8 +577,6 @@ expect_eq "WK-WORDS-c the refused record left no proof, the registered one left 
   "$(printf '%s\n' "$WK_PROVED" | /usr/bin/grep -c 'evidence=record/wave-01-fixture/walk-words.md$')|$(printf '%s\n' "$WK_PROVED" | /usr/bin/grep -c 'kind=walk .* evidence=record/wave-01-fixture/walk-case.md$')"
 unset LOG_AT
 
-# A criterion whose name holds spaces is one criterion to the walk, never one per word; a standing proof of an id the
-# plan names no criterion of (one an older writer cut into words) is no walked criterion and refuses no record.
 # fails-when: a confirmed criterion whose name holds spaces reads pending after its walk, a proof names one word of it
 # (WS-1, WS-2), the ev=walk line counts its words (WS-3), the verb's line names them apart (WS-4), or a standing proof
 # of an id the plan names no criterion of refuses the whole record (WS-6b).
@@ -624,8 +605,6 @@ expect_eq "WS-6b a standing proof naming card, which the plan names no criterion
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 
 section "§HAND-HOLDS: the report of a run with no delivery says the run's log holds none yet (AC-27.1)"
-# The window ends at the delivery, read from the run's log (its Step 9 event), never from the plan; a run with no Step 9
-# event reports the window to now and says where it looked.
 poke "$RWK" landing-report --hand-holds
 expect_contains "HH-1 AC-27.1 the run has no delivery: the report's window line says the run's log holds none yet" \
   "until now: the run's log holds no delivery yet" "$OUT"
