@@ -390,7 +390,7 @@ row() {
   done
 }
 
-# The clock sections' seams. A seam first on PATH (awk; cat in HT_ONE; bash in HT_PROBE) holds each call, or each
+# A seam first on PATH (awk; cat in HT_ONE; bash in HT_PROBE) holds each call, or each
 # matching HT_ARGS, while the deadline is armed until it fires or 2 s pass; a `sleep` first on PATH marks the deadline's
 # sleeper (operand BIONIC_DEADLINE_S) armed, then fired.
 HT_SLOW="$SANDBOX/slow"; HT_ONE="$SANDBOX/one"; HT_PROBE="$SANDBOX/probe"; mkdir -p "$HT_SLOW" "$HT_ONE" "$HT_PROBE"
