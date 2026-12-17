@@ -138,7 +138,7 @@ printf '{}' > "$TMPROOT/wh.in"
 expect_eq "HR3 an input that names no session: exit 0, silent, no record" "0||no" \
   "$?|$(cat "$TMPROOT/wh.out" "$TMPROOT/wh.err")|$([ -e "$(wh_rec "$RHR")" ] && echo yes || echo no)"
 
-section "§HOOK-DAY: near its day's end a watcher with an agent out wakes once so the turn's end replaces it; with none it rests"
+section "§HOOK-DAY: near its day's end a watcher with an agent out wakes once so the turn's end replaces it; with none, or waiting on the person, it rests"
 RHL="$(wp_quiet_world wh-day)"; wh_fast "$RHL"
 plant_answer "$WP_TR" fresh "busy:running"
 poke "$RHL" tick >/dev/null
@@ -154,8 +154,9 @@ expect_eq "HL2 no agent out and the day nearly spent: the watcher exits 0, silen
 expect_eq "HL2.a …its record says resting, at its limit" "resting|limit" "$(wh_field "$RHN" state)|$(wh_field "$RHN" why)"
 wp_ask "$RHN" "$WP_PLAN" owed_open approve:step3 "approval: step3" "the plan is put to you"
 wh_start "$RHN" Stop BIONIC_WATCH_DEADLINE=3; wh_wait
-expect_eq "HL3 waiting on the person with the day nearly spent: the watcher wakes once, to be renewed" "$WP_WAKE" "$WH_RC"
-expect_regex "HL3.a …its line says so and to end the turn" '^bionic watch: RENEW - .*waiting on you.*turn' "$WH_ERR"
+expect_eq "HL3 waiting on the person with the day nearly spent: the watcher exits 0, silent; their reply starts the next" \
+  "0|" "$WH_RC|$WH_OUT$WH_ERR"
+expect_eq "HL3.a …its record says resting, at its limit" "resting|limit" "$(wh_field "$RHN" state)|$(wh_field "$RHN" why)"
 
 section "§HOOK-CLEARED: a watcher whose conversation was cleared ends silently; the new conversation's start brings its own"
 RHC="$(wp_quiet_world wh-cleared)"; wh_fast "$RHC"
