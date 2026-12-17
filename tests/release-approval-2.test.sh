@@ -53,6 +53,19 @@ fc_unpage() { rm -f "$FC_REC"/release-approval-*.md "$@"; }
 fc_in() { ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$@" ); }
 fc_tests() { fc_under Tests | fc_flat; }
 FC_READER="$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh"
+# The covered world's card is drawn once, acting, before any section: every section whose control is that world reads
+# its output, its exit and the records it wrote from here, so no section draws the same card again to read one more line.
+setup_section "the covered world's card, drawn once"
+FC_GOOD_REC="$TMPROOT/fc-good"; mkdir -p "$FC_GOOD_REC"
+fc_plan "$FC_GOOD"; fc_page; FC_GOOD_RC="$FC_RC"; FC_GOOD_OUT="$FC_OUT"
+for f in release-facts.md calls.md hand-acts.md; do [ ! -f "$FC_REC/$f" ] || cp "$FC_REC/$f" "$FC_GOOD_REC/"; done
+fc_good() {  # -> FC_RC, FC_OUT and the card's records as that one draw left them
+  local f; FC_RC="$FC_GOOD_RC"; FC_OUT="$FC_GOOD_OUT"
+  for f in release-facts.md calls.md hand-acts.md; do rm -f "$FC_REC/$f"; [ ! -f "$FC_GOOD_REC/$f" ] || cp "$FC_GOOD_REC/$f" "$FC_REC/"; done
+}
+expect_eq "GOOD-0 precondition: the covered world's card renders (exit 0), its Tests block and its record written" "0|yes|yes" \
+  "$FC_GOOD_RC|$(fc_has "$FC_GOOD_OUT" 'whole suite: ')|$([ -s "$FC_GOOD_REC/release-facts.md" ] && echo yes)"
+fc_unpage
 
 section "§JUDGE: the Tests block prints the full pass's state and the head's proof, and the release approval settles a head no pass proved"
 # fails-when: the page reads covered or green over a whole run behind the head, names a suite still owed, or leaves landings uncounted;
@@ -434,7 +447,7 @@ fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-f
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail-2.md"
 BF_FAIL="$(fr_proof "$FC_C" record/wave-x/bf-fail.md adversarial fail piece 2026-10-12T12:30:00Z)"
 BF_SAID="adversarial review did not pass; a confirming read, or your waiver"
-fc_plan "$FC_GOOD"; fc_page --preview; BF_B0="$(bf_bottom)"
+fc_good; BF_B0="$(bf_bottom)"
 expect_eq "BF-0 the control: every reading passed, so the bottom line says every check holds and names no review" "0|yes|" \
   "$FC_RC|$(fc_has "$BF_B0" "every check holds at")|$(fc_has "$BF_B0" "did not pass")"
 expect_eq "BF-0b AC-4.3 …and every question read shows its count: adversarial, passed piece and whole, 2 readings; evidence, read once, 1" "yes|yes" \
@@ -773,7 +786,7 @@ section "§OVERRUNS: the card lists each overrun line of the run's log with its 
 OV_EVS="$FC_GOOD
 run/v1|ev=overrun|budget=runs|n=7|amount=5|row=T4|at=2026-10-12T10:40:00Z
 run/v1|ev=overrun|budget=tests|n=31|amount=30|row=-|at=2026-10-12T10:41:00Z"
-fc_plan "$FC_GOOD"; fc_page --preview; OV_NONE="$(fc_tests)"
+fc_good; OV_NONE="$(fc_tests)"
 fc_plan "$OV_EVS"; fc_page; OV_T="$(fc_tests)"
 expect_eq "OV-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$OV_T" 'whole suite: ')"
 expect_eq "OV-1 a log with no overrun line: the card counts none" "" "$(fc_has "$OV_NONE" 'overrun')"
@@ -854,7 +867,7 @@ LE_EV='run/v1|ev=hand|what=turn-end-unjudged|deadline=7|why=ran out of time|at=2
 LE_EVS="$FC_GOOD
 run/v1|ev=hand|what=amend|why=widen the files|at=2026-10-12T10:30:00Z
 $(printf "$LE_EV\n" 41 42 43)"
-fc_plan "$FC_GOOD"; fc_page --preview; LE_NONE="$FC_RC|$(fc_out gc 'late turn end')"
+fc_good; LE_NONE="$FC_RC|$(fc_out gc 'late turn end')"
 fc_plan "$LE_EVS"; fc_page; LE_OUT="$(fc_out fc_flat)"
 LE_LINES="$(fc_out gc 'late turn end')"
 expect_eq "LE-0 precondition: the card renders and its record still counts the other hand act (amend 1)" "0|yes" "$FC_RC|$(fc_has "$(fc_facts handcount)" 'amend · 1 · record/wave-x/hand-acts.md')"
@@ -909,7 +922,7 @@ CA_REST="$(printf '%s\n' "$CA_OUT" | awk 'f && $0 == "" { f = 0 } index($0, "Orc
 expect_eq "CA-8 AC-12.1 no other line of the card prints a call: no count of calls or raises, no row the orchestrator added (the rest of the card read: its Tests block)" \
   "yes|0|0|0|0" \
   "$(fc_has "$CA_REST" 'whole suite: ')|$(printf '%s\n' "$CA_REST" | gc 'calls the orchestrator made')|$(printf '%s\n' "$CA_REST" | gc 'raise')|$(printf '%s\n' "$CA_REST" | gc "own call")|$(printf '%s\n' "$CA_REST" | gc 'calls\.md')"
-fc_plan "$FC_GOOD"; fc_page
+fc_good
 expect_eq "CA-9 a run with no call: the section says none, and the card renders" "0|Orchestrator's calls — none" "$FC_RC|$(fc_call_lines | fc_flat)"
 fc_plan "$FC_GOOD
 run/v1|ev=ruling|id=dg1|row=|writer=-|question=adversarial|recorded=1792000500|cause=each writer drops its error|belongs=lib/x.sh|missed=each fix read one writer|adds=20|answer=pass|by=diagnosis|text=one error path|at=2026-10-12T10:47:00Z"
@@ -968,7 +981,7 @@ expect_eq "AM-2 calls.md lists each with what it adopted and the person's words,
   "$(fc_calls amend | gc -xF 'added T5; changed T1; allowances added overrun-tools — because Pat approved it: "take T5 and the tools room" · adds 40 min')|$(fc_calls amend | gc -xF 'dropped T6 — because Pat approved it: "drop T6" · adds 0 min')"
 # The approved text goes back to the page the sections after this one were written against.
 fc_page15 > "$TMPROOT/am-page" && bash -c '. "$1/seal.sh" && _seal_place "$2" && cp "$3" "${_SEAL_FILE%.seal}.approved"' _ "$FC_LIB" "$PFC" "$TMPROOT/am-page"
-fc_plan "$FC_GOOD"; fc_page
+fc_good
 expect_eq "AM-3 a run with no amendment: the line says none, and calls.md lists none" "0|Orchestrator's calls — none|0" "$FC_RC|$(fc_call_lines | fc_flat)|$(fc_calls amend | gc .)"
 
 section "§RULINGS: calls.md lists each design call with the opinion's answer and the review's, and one kept over an objection"
@@ -1068,7 +1081,7 @@ section "§STANDING-USES: the card counts the standing approvals and their uses,
 SU_EVS="$FC_GOOD
 run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=approval:deploy-web|covers=deploy-web:T3:1.1|said=deploys are yours|at=2026-10-12T10:30:00Z
 run/v1|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=2026-10-13T10:31:00Z"
-fc_plan "$FC_GOOD"; fc_page; SU_NONE="$FC_RC|$(fc_out gc 'standing approval')|$(fc_facts standing | gc .)"
+fc_good; SU_NONE="$FC_RC|$(fc_out gc 'standing approval')|$(fc_facts standing | gc .)"
 fc_plan "$SU_EVS"; fc_page; SU_OUT="$(fc_out fc_flat)"
 expect_eq "SU-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$(fc_tests)" 'whole suite: ')"
 expect_eq "SU-1 a standing approval and one use: one count line, the record listing the approval with its words, then the use with its date" "1|yes|yes" \
@@ -1216,8 +1229,7 @@ printf '%s\n' "reviewed: ${FC_B:0:10}..${FC_C:0:10}" "question: structure" "resu
 fc_plan "$FC_GOOD"
 sr_count() { fc_out sed -n 's/^Findings — \([0-9][0-9]*\)$/\1/p'; }  # the card's count of findings, empty for none
 sr_carried() { fc_carried | gc .; }  # the carried findings the card draws
-# Each acting draw is taken while no reader is open.
-fc_page; SR_N0="$(sr_count)"; SR_C0="$(sr_carried)"
+fc_good; SR_N0="$(sr_count)"; SR_C0="$(sr_carried)"
 new_roster "$RFC"
 fc_crit sr-crit structure "$SR_REL"
 poke "$RFC" proof-add review "$SR_REL" --question structure --reader sr-crit; SR_RC="$RC"
@@ -1226,6 +1238,7 @@ poke "$RFC" finding-move "$SR_REL#1" stated "$SR_SAID"
 expect_eq "(sr0) precondition: the structure reading registers (exit 0) and writes the finding's deferral" "0|1" \
   "$SR_RC|$(gc "^run/v1|ev=finding|ref=$SR_REL#1|severity=S3|.*to=deferred" "$FC_LOG")"
 [ "$SR_RC" = 0 ] || fc_show
+# The acting draw is taken once the reader is acknowledged, while no reader is open.
 fc_page; SR_C1="$((SR_C0 + 1))"
 expect_eq "(sr1) the card's count of findings rises by one with the structure reading, and its carried findings with it" \
   "$(( ${SR_N0:-0} + 1 ))|$SR_C1" "$(sr_count)|$(sr_carried)"
