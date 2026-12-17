@@ -504,7 +504,7 @@ fixture_plan "$DN/plans/wave-d.plan.md" 4 ""
 put "$DN/specs/wave-d/wave-d.spec.md" $'---\nadrs: adrs/5.md\n---'
 for n in 1 2 3 4 5; do put "$DN/adrs/$n.md" "adr $n"; done; put "$DN/specs/req.md" 'requirements'
 OUTN="$(call_archive "$PN" "$DN/plans/wave-a.plan.md")"
-expect_eq "N1: what an open run names in a plan or spec stays; the rest moves" "yesyesyesyes|nonono" \
+expect_eq "N1: what an open run names in plan or spec stays; the rest moves" "yesyesyesyes|nonono" \
   "$(there "$DN/adrs/1.md")$(there "$DN/adrs/4.md")$(there "$DN/adrs/5.md")$(there "$DN/specs/req.md")|$(there "$DN/adrs/2.md")$(there "$DN/adrs/3.md")$(there "$DN/specs/a.spec.md")"
 expect_eq "N2: …and a kept file names the plan that names it" "1" \
   "$(printf '%s\n' "$OUTN" | /usr/bin/grep -cF "bionic: archive kept $DN/adrs/1.md — named by $DN/plans/wave-b.plan.md, not proved ended (its log reads open)")"
