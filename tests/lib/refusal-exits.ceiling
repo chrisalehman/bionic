@@ -11,4 +11,4 @@ hooks/poker/tick.sh 5 # counted at the first sweep, 2026-10-25
 hooks/preflight-probe.sh 10 # counted at the first sweep, 2026-10-25
 hooks/session-poker.sh 3 # lowered when task-add took one operand
 hooks/session-sweeper.sh 6 # counted at the first sweep, 2026-10-25
-hooks/stop-orders.sh 22 # lowered when a failed read, write or load took one helper
+hooks/stop-orders.sh 21 # lowered when a failed read, write or load took one helper
