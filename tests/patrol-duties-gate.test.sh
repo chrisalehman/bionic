@@ -461,7 +461,6 @@ sdo_order() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash "$HK/stop-orders.s
 sdo_tick() { forget_digest "$1"; poke "$1" tick; }
 sdo_say() {  # <key> <name> <repo> -> the tick's STANDDOWN lines for <name>, its patrol acks, its FILL, and the turn end's reason
   printf '%s.sd=%s\n' "$1" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "^poker: STANDDOWN $2 ")"
-  printf '%s.queued=%s\n' "$1" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "^poker: STANDDOWN $2 .*ready on the line")"
   printf '%s.ack=%s\n' "$1" "$(/usr/bin/grep "|name=$2|by=patrol|" "$(ack_ledger_of "$3")" 2>/dev/null | sed -n 's/.*|reason=\([a-z-]*\).*/\1/p' | tr '\n' ' ')"
   printf '%s.fill=%s\n' "$1" "$(printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: FILL T' | sed 's/^poker: FILL //')"
   s31_stop "$3" "$tr"; printf '%s.turn=%s\n' "$1" "$(s31_reason | tr '\n' ' ')"
@@ -476,7 +475,7 @@ sdo_tick "$r"; sdo_say sd3 W-1 "$r"
 r="$(sdo_world sd3r W-1-r2 met)"; sdo_order "$r" W-1-r2; sdo_stop W-1 "$(now_ts)" plain; sdo_tick "$r"; sdo_say sd3r W-1-r2 "$r"
 r="$(sdo_world sd4 W-2 unmet)"; sdo_tick "$r"; sdo_say sd4pre W-2 "$r"
 sdo_stop W-2 "$(now_ts)" plain; sdo_tick "$r"; sdo_say sd4 W-2 "$r"
-r="$(sdo_world sdq W-1 met)"
+r="$(sdo_world sdq W-1 met)"; sdo_tick "$r"; sdo_say sdqoff W-1 "$r"
 bash -c '. "$1/line.sh" && line_event "$2" ready row=T9 name=W-1 "commit=$(printf "c%.0s" $(seq 40))" branch=wt/T9 tree=/x/T9 suites=none debt=none "sid=$3"' \
   _ "$LIB" "$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" "$SID"
 printf 'turn-end/v1|at=%s|session=%s|name=W-1|agent_id=a-W-1-666666|state=MET\n' "$(iso_ago 60)" "$SID" >> "$(roster_of "$r")"
@@ -506,7 +505,8 @@ expect_eq "sd4 precondition: an unmet writer running holds the one slot, so the 
 expect_absent "sd4b precondition: …nor does the turn end owe a fill" "ready with room" "$(sdo sd4pre.turn)"
 expect_eq "sd4c a raw TaskStop of it, no order and no ack: the tick's fill names the row behind it" "T1" "$(sdo sd4.fill)"
 expect_contains "sd4d …and the turn end owes that fill" "ready with room" "$(sdo sd4.turn)"
-expect_eq "sdq precondition: a MET writer queued on the line, its turn ended, is stood down as queued" 1 "$(sdo sdqpre.queued)"
+expect_eq "sdq precondition: a landed MET writer on a fresh panel is stood down" 1 "$(sdo sdqoff.sd)"
+expect_eq "sdq1 …and once its work is queued on the line, its turn ended, it is kept: no STANDDOWN" 0 "$(sdo sdqpre.sd)"
 expect_eq "sdq2 stopped while its landing runs: the tick prints no STANDDOWN for it" 0 "$(sdo sdq.sd)"
 expect_eq "sdq3 …and acks it" "landed " "$(sdo sdq.ack)"
 [ "${SDO_RC:-1}" -eq 0 ] || printf 'sdo.err:\n%s\n' "$(tail -20 "$SDO_DIR/sdo.err")"
