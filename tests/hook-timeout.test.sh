@@ -390,6 +390,37 @@ row() {
   done
 }
 
+# The clock sections' seams. A seam first on PATH (awk; cat in HT_ONE; bash in HT_PROBE) holds each call, or each
+# matching HT_ARGS, while the deadline is armed until it fires or 2 s pass; a `sleep` first on PATH marks the deadline's
+# sleeper (operand BIONIC_DEADLINE_S) armed, then fired.
+HT_SLOW="$SANDBOX/slow"; HT_ONE="$SANDBOX/one"; HT_PROBE="$SANDBOX/probe"; mkdir -p "$HT_SLOW" "$HT_ONE" "$HT_PROBE"
+for p in "$HT_SLOW/awk" "$HT_ONE/cat" "$HT_PROBE/bash"; do
+  printf '#!/bin/bash\nn=0\nif [ -e "%s/armed" ] && [[ "$*" == ${HT_ARGS:-*} ]]; then until [ -e "%s/fired" ] || [ "$n" -ge 40 ]; do /bin/sleep 0.05; n=$((n + 1)); done; fi\nexec %s "$@"\n' \
+    "$HT_SLOW" "$HT_SLOW" "$(command -v "${p##*/}")" > "$p"
+done
+printf '#!/bin/bash\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/armed"\n/bin/sleep "$@"; rc=$?\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/fired"\nexit $rc\n' \
+  "$HT_SLOW" "$HT_SLOW" > "$HT_SLOW/sleep"
+chmod +x "$HT_SLOW/awk" "$HT_SLOW/sleep" "$HT_ONE/cat" "$HT_PROBE/bash"; ln -s "$HT_SLOW/sleep" "$HT_ONE/sleep"; ln -s "$HT_SLOW/sleep" "$HT_PROBE/sleep"
+HT_SECS=""
+ht_late() {  # <hook> <stdin-file> <cwd> [slow|<seam dir>] -> HT_RC, HT_OUT, HT_ERR, HT_SECS; a seam runs it with a 1 s deadline
+  local t0 seam="${4:-}"; t0=$(date +%s)
+  [ "$seam" != slow ] || { seam="$HT_SLOW"; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"; }
+  if [ -n "$seam" ]; then PATH="$seam:$PATH" BIONIC_DEADLINE_S=1 ht_run /bin/bash "$1" "$2" "$3"; else ht_run /bin/bash "$1" "$2" "$3"; fi
+  HT_SECS=$(( $(date +%s) - t0 ))
+}
+ht_limit() { jq -r --arg h "/hooks/$1" '[.hooks[][].hooks[] | select(.command | endswith($h)) | .timeout] | min' "$BIONIC_HOOKS_DIR/hooks.json"; }
+R_DLW="$(mk_repo dl-wall)"
+jq -nc --arg s "$SID" --arg d "$R_DLW" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",tool_name:"Bash",
+  tool_input:{command:"git commit -m x"}}' > "$SANDBOX/in/dl-wall.json"
+# dl_late_out -> what a late wall's stdout lacks: a PreToolUse deny; nothing when it holds one.
+dl_late_out() {
+  [ "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null)" = deny ] || printf 'no deny on stdout'
+}
+dl_until() {  # <shell test> -> 0 once it holds, 1 after 10 s: a poll that ends on its event
+  local n=0
+  until eval "$1"; do [ "$n" -lt 200 ] || return 1; /bin/sleep 0.05; n=$((n + 1)); done
+}
+
 section "1 — governing-skill: a 64 KB / 200 KB plan Edit near its start and near its end"
 echo "hook-timeout: shells = $SHELLS"
 row a1 "$GS_HOOK" "$R_GS" 2 "kind bogus" err
@@ -448,29 +479,9 @@ expect_eq "permission-answer [/bin/bash]: the carrier answers in as many command
 section "DEADLINE — a wall slowed past its own deadline answers before the platform's limit and says to run again"
 # fails-when: the deadline is cut from hooks/bash-walls.sh or hooks/canonical-sdlc-governing-skill.sh, so that wall,
 # slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when judged in time, so DL-1's
-# refusal proves nothing (DL-0). The commit wall answers late, the guard refuses. A seam first on PATH (awk; cat in
-# HT_ONE; bash in HT_PROBE) holds each call, or each matching HT_ARGS, while the deadline is armed until it fires or 2 s pass; a `sleep`
-# first on PATH marks the deadline's sleeper (operand BIONIC_DEADLINE_S) armed, then fired.
-HT_SLOW="$SANDBOX/slow"; HT_ONE="$SANDBOX/one"; HT_PROBE="$SANDBOX/probe"; mkdir -p "$HT_SLOW" "$HT_ONE" "$HT_PROBE"
-for p in "$HT_SLOW/awk" "$HT_ONE/cat" "$HT_PROBE/bash"; do
-  printf '#!/bin/bash\nn=0\nif [ -e "%s/armed" ] && [[ "$*" == ${HT_ARGS:-*} ]]; then until [ -e "%s/fired" ] || [ "$n" -ge 40 ]; do /bin/sleep 0.05; n=$((n + 1)); done; fi\nexec %s "$@"\n' \
-    "$HT_SLOW" "$HT_SLOW" "$(command -v "${p##*/}")" > "$p"
-done
-printf '#!/bin/bash\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/armed"\n/bin/sleep "$@"; rc=$?\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/fired"\nexit $rc\n' \
-  "$HT_SLOW" "$HT_SLOW" > "$HT_SLOW/sleep"
-chmod +x "$HT_SLOW/awk" "$HT_SLOW/sleep" "$HT_ONE/cat" "$HT_PROBE/bash"; ln -s "$HT_SLOW/sleep" "$HT_ONE/sleep"; ln -s "$HT_SLOW/sleep" "$HT_PROBE/sleep"
-HT_SECS=""
-ht_late() {  # <hook> <stdin-file> <cwd> [slow|<seam dir>] -> HT_RC, HT_OUT, HT_ERR, HT_SECS; a seam runs it with a 1 s deadline
-  local t0 seam="${4:-}"; t0=$(date +%s)
-  [ "$seam" != slow ] || { seam="$HT_SLOW"; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"; }
-  if [ -n "$seam" ]; then PATH="$seam:$PATH" BIONIC_DEADLINE_S=1 ht_run /bin/bash "$1" "$2" "$3"; else ht_run /bin/bash "$1" "$2" "$3"; fi
-  HT_SECS=$(( $(date +%s) - t0 ))
-}
-ht_limit() { jq -r --arg h "/hooks/$1" '[.hooks[][].hooks[] | select(.command | endswith($h)) | .timeout] | min' "$BIONIC_HOOKS_DIR/hooks.json"; }
-R_DLW="$(mk_repo dl-wall)"; R_DLG="$(mk_repo dl-guard)"
+# refusal proves nothing (DL-0). The commit wall answers late, the guard refuses.
+R_DLG="$(mk_repo dl-guard)"
 DL_PLAN_SRC="$(plan_fixture --current 3 "$SANDBOX/dl-plan/plans/epic-01-demo/wave-02-g.plan.md" task)"
-jq -nc --arg s "$SID" --arg d "$R_DLW" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",tool_name:"Bash",
-  tool_input:{command:"git commit -m x"}}' > "$SANDBOX/in/dl-wall.json"
 jq -nc --arg s "$SID" --arg d "$R_DLG" --rawfile c "$DL_PLAN_SRC" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",
   tool_name:"Write",tool_input:{file_path:"\($d)/.bionic/docs/plans/epic-01-demo/wave-02-g.plan.md",content:$c}}' > "$SANDBOX/in/dl-guard.json"
 dl_said() {  # <hook> -> 0 when the slowed hook answered as its kind does: the commit wall late, the guard refused
@@ -478,10 +489,6 @@ dl_said() {  # <hook> -> 0 when the slowed hook answered as its kind does: the c
     bash-walls.sh) [ "$HT_RC" = 0 ] && [ -z "$(dl_late_out)" ] ;;
     *) [ "$HT_RC" = 2 ] ;;
   esac
-}
-# dl_late_out -> what a late wall's stdout lacks: a PreToolUse deny; nothing when it holds one.
-dl_late_out() {
-  [ "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null)" = deny ] || printf 'no deny on stdout'
 }
 while read -r dl_key dl_hook dl_repo; do
   ht_late "$BIONIC_HOOKS_DIR/$dl_hook" "$SANDBOX/in/dl-$dl_key.json" "$dl_repo"
@@ -528,10 +535,6 @@ HT_HOLD="$SANDBOX/hold"; mkdir -p "$HT_HOLD"; DL_HOLDER="ht-holder-${SANDBOX##*.
 printf '#!/bin/bash\n[ -e "%s/started" ] && exec %s "$@"\nprintf "%%s\\n" "${BIONIC_HELD:-none}" > "%s/started"\nexec -a %s /bin/sleep 30\n' \
   "$HT_HOLD" "$(command -v awk)" "$HT_HOLD" "$DL_HOLDER" > "$HT_HOLD/awk"; chmod +x "$HT_HOLD/awk"
 dl_hands() { /usr/bin/grep -h '|ev=hand|what=wall-late|' "$(run_log "$DL_PLAN")" 2>/dev/null; }
-dl_until() {  # <shell test> -> 0 once it holds, 1 after 10 s: a poll that ends on its event
-  local n=0
-  until eval "$1"; do [ "$n" -lt 200 ] || return 1; /bin/sleep 0.05; n=$((n + 1)); done
-}
 ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-late.json" "$R_DLL" "$HT_HOLD"
 expect_true "DL-5 a commit wall with one child held past its 1 s deadline answered inside the host's 14 s (took ${HT_SECS} s)" \
   test "$HT_SECS" -lt "$(ht_limit bash-walls.sh)"

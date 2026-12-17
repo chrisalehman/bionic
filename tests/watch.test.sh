@@ -27,6 +27,35 @@ expect_eq "precondition: the library names the wake code" "2" "$WP_WAKE"
 expect_regex "precondition: …and the line's ceiling, the default interval and the ceiling on it" \
   '^[0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+$' "$WP_QUIET $WP_REST $WP_MAX $WP_IV_DEF $WP_IV_MAX"
 
+# wp_why <repo> -> the fact the tick says keeps the run off the rest, or `rest`: one plain tick, its watch facts read
+wp_why() {
+  rm -f "$TMPROOT/wp.facts"
+  ( cd "$1" && exec env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WATCH_FACTS="$TMPROOT/wp.facts" bash "$POKER" tick ) \
+    >/dev/null 2>&1
+  sed -n 's/^watch-facts\/v[0-9]*|.*rest=\([a-z]*\).*$/\1/p' "$TMPROOT/wp.facts" 2>/dev/null | head -1 | grep -q '^yes$' \
+    && { printf 'rest'; return; }
+  sed -n 's/^.*|why=\([^|]*\).*$/\1/p' "$TMPROOT/wp.facts" 2>/dev/null | head -1
+}
+WP_SH="$(printf 'b%.0s' $(seq 40))"
+wp_pr_line() { printf 'run/v1|ev=published|part=pr|url=https://host.invalid/o/r/pull/7|branch=wave/01-fixture|commit=%s|base=main|at=2026-11-18T00:00:00Z\n' "$WP_SH"; }
+# ws_tx <repo> <prompt time> -> a transcript of one person's prompt, kept outside the repo as the platform keeps it
+ws_tx() {
+  jq -nc --arg t "$2" '{type:"user",uuid:"u-ws",isSidechain:false,userType:"external",timestamp:$t,
+    message:{role:"user",content:"over to you"}}' > "$TMPROOT/ws-tx-${1##*/}.jsonl"
+  printf '%s' "$TMPROOT/ws-tx-${1##*/}.jsonl"
+}
+# ws_stop <repo> <transcript> [env...] -> WS_OUT WS_ERR WS_RC: the turn-end hook; WS_BG the running agents (JSON),
+# WS_ACTIVE the platform's stop_hook_active
+ws_stop() {
+  local repo="$1" tx="$2"; shift 2
+  jq -nc --arg s "$SID" --arg c "$repo" --arg t "$tx" --argjson bg "${WS_BG:-[]}" --argjson a "${WS_ACTIVE:-false}" \
+    '{session_id:$s,transcript_path:$t,cwd:$c,hook_event_name:"Stop",stop_hook_active:$a,background_tasks:$bg}' > "$TMPROOT/ws.in"
+  ( cd "$repo" && exec env CLAUDE_PROJECT_DIR= CLAUDE_CODE_SESSION_ID="$SID" BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 \
+      BIONIC_PROBE_FREE_PCT=80 BIONIC_PROBE_SWAP_PCT=0 "$@" bash "$WS_HOOK" < "$TMPROOT/ws.in" ) > "$TMPROOT/ws.out" 2> "$TMPROOT/ws.err"
+  WS_RC=$?; WS_OUT="$(cat "$TMPROOT/ws.out")"; WS_ERR="$(cat "$TMPROOT/ws.err")"
+}
+ws_iso() { date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ; }
+require_helpers ws_tx ws_stop ws_iso
 section "§QUIET: three passes over an unchanged run exit quiet, each runs its tick, and none writes the session's marks (AC-9.1, the hermetic half)"
 plant_answer "$WP_TR" fresh "busy:running"
 RQ="$(wp_quiet_world wp-quiet)"; WQ_M="$(digest_of "$RQ") $RQ/.bionic/tmp/line-told-$SID.state"
@@ -63,17 +92,6 @@ wp_pass "$RG"
 expect_eq "G4 its asker acked: the request no longer stands, no wake, and its ask is closed" "no|" \
   "$([ "$WP_RC" = "$WP_WAKE" ] && echo yes || echo no)|$(wp_owed "$RG" owed_list | cut -f1 | grep gate:)"
 
-# wp_why <repo> -> the fact the tick says keeps the run off the rest, or `rest`: one plain tick, its watch facts read
-wp_why() {
-  rm -f "$TMPROOT/wp.facts"
-  ( cd "$1" && exec env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WATCH_FACTS="$TMPROOT/wp.facts" bash "$POKER" tick ) \
-    >/dev/null 2>&1
-  sed -n 's/^watch-facts\/v[0-9]*|.*rest=\([a-z]*\).*$/\1/p' "$TMPROOT/wp.facts" 2>/dev/null | head -1 | grep -q '^yes$' \
-    && { printf 'rest'; return; }
-  sed -n 's/^.*|why=\([^|]*\).*$/\1/p' "$TMPROOT/wp.facts" 2>/dev/null | head -1
-}
-WP_SH="$(printf 'b%.0s' $(seq 40))"
-wp_pr_line() { printf 'run/v1|ev=published|part=pr|url=https://host.invalid/o/r/pull/7|branch=wave/01-fixture|commit=%s|base=main|at=2026-11-18T00:00:00Z\n' "$WP_SH"; }
 
 section "§ONLY-PERSON: with no row, nothing ready, no run, no pull request and every open ask the person's, the pass returns the rest code (AC-10.1, the hermetic half)"
 wp_person_world wp-person
@@ -338,24 +356,6 @@ expect_eq "NW0 precondition: the turn end's copy holds it 897 s past its start (
   "$(/bin/bash -c '. "$1" && sc_deadline stop && printf "%s" "$SC_S"' _ "$WS_PLUG/scripts/lib/ceilings.sh")"
 # The channel is declared, so every send of this section reaches the curl stub, never the network.
 wp_ntfy_stub; NW_PATH="$PATH"; PATH="$TMPROOT/nr-bin:$PATH"
-# ws_tx <repo> <prompt time> -> a transcript of one person's prompt, kept outside the repo as the platform keeps it
-ws_tx() {
-  jq -nc --arg t "$2" '{type:"user",uuid:"u-ws",isSidechain:false,userType:"external",timestamp:$t,
-    message:{role:"user",content:"over to you"}}' > "$TMPROOT/ws-tx-${1##*/}.jsonl"
-  printf '%s' "$TMPROOT/ws-tx-${1##*/}.jsonl"
-}
-# ws_stop <repo> <transcript> [env...] -> WS_OUT WS_ERR WS_RC: the turn-end hook; WS_BG the running agents (JSON),
-# WS_ACTIVE the platform's stop_hook_active
-ws_stop() {
-  local repo="$1" tx="$2"; shift 2
-  jq -nc --arg s "$SID" --arg c "$repo" --arg t "$tx" --argjson bg "${WS_BG:-[]}" --argjson a "${WS_ACTIVE:-false}" \
-    '{session_id:$s,transcript_path:$t,cwd:$c,hook_event_name:"Stop",stop_hook_active:$a,background_tasks:$bg}' > "$TMPROOT/ws.in"
-  ( cd "$repo" && exec env CLAUDE_PROJECT_DIR= CLAUDE_CODE_SESSION_ID="$SID" BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 \
-      BIONIC_PROBE_FREE_PCT=80 BIONIC_PROBE_SWAP_PCT=0 "$@" bash "$WS_HOOK" < "$TMPROOT/ws.in" ) > "$TMPROOT/ws.out" 2> "$TMPROOT/ws.err"
-  WS_RC=$?; WS_OUT="$(cat "$TMPROOT/ws.out")"; WS_ERR="$(cat "$TMPROOT/ws.err")"
-}
-ws_iso() { date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ; }
-require_helpers ws_tx ws_stop ws_iso
 
 wp_person_world ws-person
 RWS="$WP_R"; wh_fast "$RWS"
