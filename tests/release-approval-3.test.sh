@@ -819,8 +819,8 @@ wf_card; ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" rel
 expect_eq "SH-1 a draw cut off by its reader leaves page and ask" "release-approval-$FC_H8.md|approved;all recommended;all default" "$(fc_pages)|$(fc_states reply:release)"
 fc_ask budget:tests 'tests over'; fc_page
 expect_eq "SH-2 drawn again, the card lists the budget's ask, not its own" "0|1" "$FC_RC|$(fc_out gc 'Not by reply')"
-fc_crit w-late adversarial record/wave-x/adversarial.md; fc_page; fc_typed_id "$FC_WR" ${WF_M}e0; fc_reply; SH_R="$RC"; fc_ap release
-expect_eq "SH-3 an early draw withdraws the page: no reply or approve release approves" "1|0" "$SH_R|$(fc_nrel)"
+fc_crit w-late adversarial record/wave-x/adversarial.md; fc_page; fc_typed_id "$FC_WR" ${WF_M}e0; fc_reply; SH_R="$RC|$(fc_has "$OUT" "was withdrawn")"; fc_ap release
+expect_eq "SH-3 an early draw withdraws the page: no reply or approve release approves, and the refusal says it was withdrawn" "1|yes|0" "$SH_R|$(fc_nrel)"
 fc_reset; fc_unpage; fc_retype
 
 finish
