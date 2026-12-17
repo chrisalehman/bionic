@@ -396,11 +396,14 @@ words_wall() {
   bash -c 'L="$1"; shift; . "$L/root.sh" && . "$L/run.sh" && . "$L/units.sh" && . "$L/walls.sh" >/dev/null 2>&1 || exit 9
     PLAN="$1"; RIGOR="$(plan_frontmatter_get "$1" rigor)"; shift; "$@"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$@"
 }
+# fw_first <plan> -> the first criterion the one check (lib/units.sh `units_runnable`), which the commit check asks, names
+# for an empty Fails when cell.
+fw_first() { pr_lib units.sh units_runnable "$1" criteria | awk -F': ' 'index($0, "Fails when cell is empty") { print $1; exit }'; }
 words() {
   local p="$D/plans/epic-x/$1.plan.md"
   printf 'criterion %s\n' "$(W=$1 flat criterion AC-1.1)" "$(W=$1 flat criterion AC-1.2)"
   printf 'tiers %s\n' "$(pr_lib reader.sh reader_cells "$p" | awk -F'\037' '{ printf "%s:%s ", $1, $4 }')"
-  printf 'fails-when %s\n' "$(words_wall "$p" matrix_fails_when_missing "$p")"
+  printf 'fails-when %s\n' "$(fw_first "$p")"
   printf 'sums %s\n' "$(pr_lib plan-read.sh plan_read_criterion_sums "$p" test | tr '\t\n' ':;')"
   printf 'close %s\n' "$(words_wall "$p" matrix_close_rows "$p" | paste -sd' ' -)"
 }
@@ -522,10 +525,12 @@ expect_eq "TC-4 AC-11.1 the stale check sums each criterion of a shared cell and
 expect_eq "TC-5 AC-11.1 each criterion of a shared cell takes the row's Task cell" "AC-1.1	T1;AC-1.2	T1;AC-2.1	9;AC-2.2	9;" \
   "$(pr_lib reader.sh plan_read_criterion_task "$TP" | tr '\n' ';')"
 expect_eq "TC-6 AC-11.1 the commit check's fails-when wall names the first criterion of a shared cell with none" "AC-2.1" \
-  "$(words_wall "$TP" matrix_fails_when_missing "$TP")"
+  "$(fw_first "$TP")"
 expect_eq "TC-7 AC-11.1 the close's rows are both criteria of a shared cell owed at 9 on the close measure" "AC-2.1 AC-2.2" \
   "$(words_wall "$TP" matrix_close_rows "$TP" | paste -sd' ' -)"
-TC_CARD="$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" step3 "$TP" 2>&1)"; TC_RC=$?
+# The card refuses a criterion with no Fails when, so it draws the plan with the close's cell filled.
+TCC="$D/plans/epic-x/twocard.plan.md"; sed -e 's/| — | 9 |$/| the report is wrong | 9 |/' "$TP" > "$TCC"; mkdir -p "$(dirname "$(rl twocard)")"; cp "$(rl two)" "$(rl twocard)"
+TC_CARD="$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" step3 "$TCC" 2>&1)"; TC_RC=$?
 expect_eq "TC-8 AC-11.1 the plan's card draws and counts four criteria in two rows" "0|4 matrix rows" \
   "$TC_RC|$(printf '%s\n' "$TC_CARD" | /usr/bin/grep -o '[0-9]* matrix rows')"
 # A run past its design card whose cell carries words beside its id reads that cell whole, as one name, comma and all:

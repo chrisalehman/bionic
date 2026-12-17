@@ -934,7 +934,7 @@ expect_eq "RF-1 AC-9.1 the row's Files hold one record per question the rigor de
 expect_eq "RF-1b …and its artifact cell names the first, the record its landing takes" "$VC_REC/critic-evidence.md" "$(vc_cell T6 9)"
 ta_add "$VC" T7 6 review "a review on one record. The critic writes one record." critic — 30 REQ-1 "$VC_REC/critic.md" head
 s42_unchanged "RF-2 a review row written with one record for three questions" 1 "$VC_P"
-expect_contains "RF-2b …and the refusal names the rendered list" "$VC_THREE" "$OUT"
+expect_contains "RF-2b …and the refusal names the questions it owes a record each" "T7: its Files name 1 record(s), and a review row names one per question it owes (evidence adversarial structure)" "$OUT"
 TA_PASTE=1 ta_add "$VC" T7 6 review "a review on its three records. The critic writes three records." critic — 30 REQ-1 "$VC_THREE" head
 expect_eq "RF-3 control: a review row whose Files name its three records goes in as written, its artifact the first" \
   "0|$VC_THREE|$VC_REC/critic-evidence.md" "$RC|$(vc_cell T7 8)|$(vc_cell T7 9)"
@@ -978,7 +978,7 @@ expect_eq "RF-6 AC-5.2 --questions adversarial,structure with two records is adm
   "$RC|$(printf '%s' "$(vd_cell T12 4)" | /usr/bin/grep -c ' · questions: adversarial,structure')"
 ta_add "$VD" T13 6 review "the critic's code read. The critic reads the code once." critic — 30 REQ-1 "$VD_REC/critic.md" --questions adversarial,structure
 s42_unchanged "RF-6b …with one record it is refused" 1 "$VD_P"
-expect_contains "RF-6c …the refusal naming both questions' records" "$VD_TWO" "$OUT"
+expect_contains "RF-6c …the refusal naming both questions" "T13: its Files name 1 record(s), and a review row names one per question it owes (adversarial structure)" "$OUT"
 TA_PASTE=1 ta_add "$VD" T13 6 review "the critic's code read. The critic reads the code once." critic — 30 REQ-1 — --questions adversarial,structure
 expect_eq "RF-6d control: the same row with no Files is given one record per declared question, no more" "0|$VD_TWO" "$RC|$(vd_cell T13 8)"
 TA_PASTE=1 ta_add "$VD" T14 6 review "the critic's whole read. The critic reads the run once." critic — 30 REQ-1 —

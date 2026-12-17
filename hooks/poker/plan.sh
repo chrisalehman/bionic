@@ -238,20 +238,13 @@ poker_review_next() {
     END { print top + 1 }'
 }
 
-# poker_review_owed <plan> <questions> -> the questions a row owes, space-separated: the declared ones, else the rigor's deal.
-poker_review_owed() {
-  if [ -n "$2" ]; then printf '%s' "${2//,/ }"; return 0; fi
-  bionic_need proof.sh facts_owed || return 1
-  facts_owed "$(plan_frontmatter_get "$1" rigor)" "$(plan_frontmatter_get "$1" scale)" 2>/dev/null \
-    | awk -F'\t' '$1 == "review" && !seen[$2]++ { printf "%s%s", (n++ ? " " : ""), $2 }'
-}
 
 # poker_review_records <plan> <repo> [<questions>] -> a review row's Files, comma-joined: one `<record dir>/critic-<q>.md`
 # per question owed, or `critic-<q>-<n>.md` (`poker_review_next`) where the plan holds a reading of it, so a later reading is
 # its own record. Nothing and rc 1 when no question is owed.
 poker_review_records() {
   local plan="$1" repo="$2" qs dir q out="" lines="" n
-  qs="$(poker_review_owed "$plan" "${3:-}")"
+  qs="$(units_review_owed "$plan" "${3:-}")"
   [ -n "$qs" ] || return 1
   dir="$(docs_root "$repo")/record/$(proof_plan_slug "$plan")"
   case "$dir" in "$repo"/*) dir="${dir#"$repo"/}" ;; esac
@@ -269,7 +262,7 @@ poker_review_records() {
 poker_review_reread() {
   local n q spec="" lines=""
   if bionic_need proof.sh proof_lines && lines="$(proof_lines "$1" 2>/dev/null)"; then
-    for q in $(poker_review_owed "$1" "$3"); do
+    for q in $(units_review_owed "$1" "$3"); do
       n="$(poker_review_next "$lines" "$q")"
       case "$n" in 1|'') ;; *) spec="$spec $q:$n" ;; esac
     done
@@ -289,10 +282,8 @@ poker_review_reread() {
 }
 
 # poker_files_cell <id> <kind> <agent> <Files cell> <repo> <plan> -> PFC_OUT (the cell to write) and PFC_ART (the
-# record a reader row gained, or empty); 0, or 1 / 2 with the refusal printed. The one judge of a row's Files cell:
-# a reader row (verify, walk, test, review) naming no record owes <record dir>/<id>.md; each entry is read as the dispatch
-# wall reads a brief's `Files:` (`brief_contract`), and one it reads no path from is refused, named. `—`, `-` and
-# empty declare nothing.
+# record a reader row gained, or empty): a reader row (verify, walk, test, review) naming no record owes
+# <record dir>/<id>.md. Whether each entry is a path is lib/units.sh `units_runnable`'s.
 poker_files_cell() {
   local id="$1" kind="$2" files="$4" repo="$5" plan="$6"
   PFC_OUT="$files"; PFC_ART=""
@@ -301,19 +292,6 @@ poker_files_cell() {
     case "$PFC_ART" in "$repo"/*) PFC_ART="${PFC_ART#"$repo"/}" ;; esac
     case "$files" in ''|'—'|'-') PFC_OUT="$PFC_ART" ;; *) PFC_OUT="$files, $PFC_ART" ;; esac
   fi
-  case "$PFC_OUT" in
-    ''|'—'|'-') return 0 ;;
-  esac
-  if ! bionic_need brief.sh brief_contract; then
-    die "REFUSED — the brief library (lib/brief.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-    return 2
-  fi
-  if ! poker_additions_judged "$(printf '%s' "$PFC_OUT" | tr ',' '\n')" "" "" "$repo" "" ""; then
-    die "REFUSED — a dispatch of $id with Files: $PFC_OUT would carry an entry that is no path; the plan is unchanged:"
-    printf '%s' "$POKER_BRIEF_WORDS" >&2
-    return 1
-  fi
-  return 0
 }
 
 # A brief span from newline-joined additions: `Files:` and `Suites:` take the words as they are, `Re-executes:` marks
@@ -1010,14 +988,8 @@ EOF
     # The Files cell is read as the dispatch wall will read the brief's `Files:` line, so a template slot or a bare word
     # is refused now, in the grammar's words. `—` declares nothing.
     # A review row's Files are its questions' records, one each: a cell naming none owes the rendered list
-    # (`poker_review_records`), one naming fewer is refused with it. The first record named is the one deliver takes.
+    # (`poker_review_records`). The first record named is the one deliver takes.
     TA_REV_ART=""
-    # Declared questions (`--questions`) are judged before the records render, so a row no single reader could answer is
-    # refused in the deal's words with the plan unchanged.
-    if [ -n "$TA_QUESTIONS" ] && ! units_reader "$TA_PLAN" "$TA_QUESTIONS"; then
-      die "REFUSED — $TA_ID declares questions: $TA_QUESTIONS, which is not dealt: $UNITS_READER_SAID. Edit its task cell to the questions one role holds, then task-add $TA_ID again. The edit is made $PLAN_EDIT_HOW. Nothing is born."
-      exit 1
-    fi
     if [ "$TA_KIND" = review ] && TA_REVIEW="$(poker_review_records "$TA_PLAN" "$REPO_REAL" "$TA_QUESTIONS")"; then
       TA_HAVE="$(printf '%s\n' "$TA_FILES" | tr ',' '\n' | awk '
         { gsub(/`/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
@@ -1026,18 +998,10 @@ EOF
         case "$TA_FILES" in ''|'—'|'-') TA_FILES="$TA_REVIEW" ;; *) TA_FILES="$TA_FILES, $TA_REVIEW" ;; esac
         TA_REV_ART="${TA_REVIEW%%,*}"
       else
-        TA_QOWES="the plan's rigor deals"
-        [ -z "$TA_QUESTIONS" ] || TA_QOWES="it declares (${TA_QUESTIONS//,/, })"
-        TA_NHAVE="$(printf '%s\n' "$TA_HAVE" | awk 'NF' | wc -l | tr -d ' ')"
-        TA_NWANT="$(printf '%s' "$TA_REVIEW" | tr ',' '\n' | awk 'NF' | wc -l | tr -d ' ')"
-        if [ "$TA_NHAVE" -lt "$TA_NWANT" ]; then
-          die "REFUSED — $TA_ID is a review row, whose Files name one record per question $TA_QOWES:$TA_NWANT, and its Files name $TA_NHAVE; its Files are: $TA_REVIEW (write that list in its Files cell, or name a record of your own for each question). Nothing is born."
-          exit 1
-        fi
         TA_REV_ART="$(printf '%s\n' "$TA_HAVE" | sed -n 1p)"
       fi
     fi
-    poker_files_cell "$TA_ID" "$TA_KIND" "$TA_AGENT" "$TA_FILES" "$REPO_REAL" "$TA_PLAN" || exit $?
+    poker_files_cell "$TA_ID" "$TA_KIND" "$TA_AGENT" "$TA_FILES" "$REPO_REAL" "$TA_PLAN"
     TA_FILES="$PFC_OUT"; TA_ART="$PFC_ART"
     # Each function the changes line names is searched by whole word in the tracked tree at the working head, outside
     # the docs root: a name no file holds is a misspelling, and every file that uses one must be in the Files.
@@ -1275,6 +1239,12 @@ EOF
     TA_VIOL="$(units_validate "$TA_PLAN" 2>&1)"
     if [ -n "$TA_VIOL" ]; then
       die "REFUSED — the ## Tasks table holding $TA_ID breaks the Task invariants; nothing is born:"
+      printf '%s\n' "$TA_VIOL" >&2
+      exit 1
+    fi
+    # The row meets the plan card's own check, every fault named at once.
+    if ! TA_VIOL="$(units_runnable "$TA_PLAN" "$TA_ID")"; then
+      die "REFUSED — $TA_ID cannot run as written; nothing is born. Edit it $PLAN_EDIT_HOW, then task-add $TA_ID again:"
       printf '%s\n' "$TA_VIOL" >&2
       exit 1
     fi
@@ -1588,15 +1558,11 @@ PBF_EOF
 $BRF_PINNED"; fi
     fi
 
-    # A review row's questions are its task's, held to the deal as task-add holds them; each range starts at the head
-    # of the question's last review proof, the failed one where its fixes are unconfirmed, else at the run's base, and
-    # ends at the working head.
+    # A review row's questions are its task's, held to the deal at its birth (lib/units.sh `units_runnable`); each range
+    # starts at the head of the question's last review proof, the failed one where its fixes are unconfirmed, else at
+    # the run's base, and ends at the working head.
     BRF_QLINE=""; BRF_RANGE=""; BRF_RULES=""; PBF_LINES=""
     if [ "$BRF_KIND" = review ]; then
-      if [ -n "$BRF_QS" ] && ! units_reader "$PV_PLAN" "$BRF_QS"; then
-        die "REFUSED — row $BRF_ID declares the questions $BRF_QS, which are not dealt: $UNITS_READER_SAID. Nothing was written. Fix: make the row's questions one reviewer's, then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
-        exit 1
-      fi
       BRF_QLINE="${BRF_QS//,/, }"
       case ",$BRF_QS," in *,structure,*)
         BRF_CALLS="$(calls_since "$PV_PLAN")" || poker_fold_unread "brief $BRF_ID $BRF_NAME"

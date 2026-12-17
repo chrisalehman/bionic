@@ -1602,4 +1602,32 @@ expect_eq "LC-1 a plan that states no cap reads 3" "3 rc=0" "$(lc_cap '')"
 expect_eq "LC-2 review-loop-cap: 2 reads 2, and 0 reads 0" "2 rc=0|0 rc=0" "$(lc_cap 'review-loop-cap: 2\n')|$(lc_cap 'review-loop-cap: 0\n')"
 expect_eq "LC-3 a review-loop-cap: line below the header is not the plan's cap: 3 answers" "3 rc=0" "$(lc_cap '' 'review-loop-cap: 1\n')"
 expect_eq "LC-4 a stated cap that is no whole number reads as the default, the write gate refusing it at the write" "3 rc=0" "$(lc_cap 'review-loop-cap: x\n')"
+
+section "§CAN-RUN — whether a plan can run is one function: the plan card, a change to the plan and a task added later each refuse when it does"
+# FIXTURE FIDELITY: a planted plan at 15 the shipped check passes, run through the shipped card and poker and through a
+# copy whose lib/units.sh ends with units_runnable answering one planted fault; each verb is the real one, bound as DB_SID.
+# fails-when: one of the three keeps a check of its own, so a stubbed refusal leaves it answering as before.
+CN_M="$DB_ROOT/mut-runnable"; rm -rf "$CN_M"; mkdir -p "$CN_M/hooks" "$CN_M/scripts/lib"
+for s in "$REPO_ROOT/payload/scripts"/*; do [ "$(basename "$s")" = lib ] || ln -s "$s" "$CN_M/scripts/$(basename "$s")"; done
+for s in "$REPO_ROOT/payload/scripts/lib"/*; do [ "$(basename "$s")" = units.sh ] || ln -s "$s" "$CN_M/scripts/lib/$(basename "$s")"; done
+for s in "${BIONIC_HOOKS_DIR}"/*; do ln -s "$s" "$CN_M/hooks/$(basename "$s")"; done
+{ cat "$REPO_ROOT/payload/scripts/lib/units.sh"; printf '%s\n' "units_runnable() { printf 'a fault the stub plants\n'; return 1; }"; } > "$CN_M/scripts/lib/units.sh"
+cn_repo() {  # <label> -> CN_R, CN_P: a sound plan at 15, approved and bound to DB_SID, with one criterion and T5's record
+  CN_R="$(db_repo "$1")"; CN_P="$(db_plan "$CN_R" 2 "" "" 'fix-forecast: 1')"
+  sed 's#| T5 | 5 | verify | the floor | T1, T2 | 30 | REQ-1 | — | — |#| T5 | 5 | verify | the floor | T1, T2 | 30 | REQ-1 | record/T5.md | record/T5.md |#' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
+  printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n| REQ-1 | a run | AC-1.1 | hermetic | `tests/a.test.sh` | the run is wrong |\n' >> "$CN_P"
+}
+cn_card() { CN_OUT="$(cd "$CN_R" && HOME="$DB_ROOT/home" CLAUDE_CODE_SESSION_ID= bash "$1/card.sh" step3 "$CN_P" 2>&1)"; CN_RC=$?; }   # <scripts dir>
+cn_amend() { CN_OUT="$(cd "$CN_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$1" plan-amend 2>&1)"; CN_RC=$?; }   # <poker>
+cn_said() { printf '%s' "$CN_RC|$(printf '%s\n' "$CN_OUT" | /usr/bin/grep -c 'a fault the stub plants')"; }
+expect_eq "CN-0 precondition: the copy's units.sh parses and differs from the shipped one, which the check passes on this plan" "0 differs 0" \
+  "$(bash -n "$CN_M/scripts/lib/units.sh"; echo "$?") $(cmp -s "$CN_M/scripts/lib/units.sh" "$REPO_ROOT/payload/scripts/lib/units.sh" && echo same || echo differs) $(cn_repo cn-pre; db_lib units_runnable "$CN_P" >/dev/null; echo "$?")"
+cn_repo cn-card; cn_card "$REPO_ROOT/payload/scripts"; CN_A="$(cn_said)"; cn_card "$CN_M/scripts"
+expect_eq "CN-1 the plan card draws the sound plan, and with the check stubbed to refuse exits 64 naming its fault" "0|0 64|1" "$CN_A $(cn_said)"
+cn_repo cn-amend; printf '\n## A section added after approval\n' >> "$CN_P"
+cn_amend "$CN_M/hooks/session-poker.sh"; CN_A="$(cn_said)"; cn_amend "$DB_POKER"
+expect_eq "CN-2 a change to the plan is refused naming the stubbed fault, and asked by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
+cn_repo cn-add; db_poke "$CN_M/hooks/session-poker.sh" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"; CN_A="$(cn_said)"
+db_ta "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"
+expect_eq "CN-3 a task added later is refused naming the stubbed fault, and born by the shipped poker" "1|0 0|0" "$CN_A $(cn_said)"
 finish

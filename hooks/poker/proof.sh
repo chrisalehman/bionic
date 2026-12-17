@@ -462,6 +462,12 @@ whole_run_at_head() {
       die "REFUSED — $PV_PLAN is as approved, so there is no change to ask; nothing was asked. Fix: edit the plan first, then run plan-amend."
       exit 1
     fi
+    # The change meets the plan card's own check before it is asked or adopted.
+    if ! l="$(units_runnable "$PV_PLAN")"; then
+      printf '%s\n' "$l" | while IFS= read -r s; do die "REFUSED — $s"; done
+      die "The changed plan cannot run, so nothing was asked or adopted. Fix: correct each fault named, then run plan-amend again."
+      exit 1
+    fi
     AM_FIELDS=(); l="$(allowance_amended "$PV_PLAN" "${AM_KEPT:-/dev/null}")"
     moved="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "moved" && index($2, "starts-raise ") == 1 { c = substr($2, 14)
       printf "REFUSED — the change moves %s from %s to %s, a ceiling the approved plan states, and no verb moves a stated ceiling within the run: %s'"'"'s starts come back under %s, or the next run'"'"'s plan states the new ceiling at its approval. Nothing was asked. Fix: put starts-raise: %s %s back as approved.\n", $2, $3, $4, c, $3, c, $3; next }
