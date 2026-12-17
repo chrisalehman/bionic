@@ -982,7 +982,8 @@ ab_said() { printf '%s' "$1" | /usr/bin/grep -q "$2" && echo yes || echo no; }
 ab_at() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${S46_LIB%/*}" "$PAB" "$1"; }
 ab_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "${S46_LIB%/*}" "$RAB" "$PAB" | /usr/bin/grep -cx "$1"; }
 # ab_ask <n>…: each step's card ask, answered `approved`, at AB_T (default 10:00).
-ab_ask() { local n; for n in "$@"; do OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" BIONIC_NOW_EPOCH="${AB_T:-1767261600}" bash -c '. "$1" && owed_open --answers approved "approve:step$2" t q "$3"' _ "${S46_LIB%/*}/owed.sh" "$n" "$(cksum < "$PAB")"; done; }
+ab_ask() { local n d; for n in "$@"; do d="$PAB"; case "$n" in 1) d="${PAB%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md" ;; 2) d="${PAB%/plans/*}/specs/epic-99-fixture/wave-01-fixture.spec.md" ;; esac
+  OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" BIONIC_NOW_EPOCH="${AB_T:-1767261600}" bash -c '. "$1" && owed_open --answers approved "approve:step$2" t q "$3"' _ "${S46_LIB%/*}/owed.sh" "$n" "$(cksum < "$d")"; done; }
 ab_at 3; spoke "$RAB" approve plan 'approved'
 expect_eq "AB-0 approve given the reply is refused (exit 2), naming where the reply is read; nothing appended" "2|yes|0" "$RC|$(ab_said "$OUT" 'read from the conversation')|$(ab_k 'approval|key=step3|' | grep -c .)"
 SAID_AT=2026-01-01T10:05:00.000Z said_as typed "$RAB" approved
@@ -1004,17 +1005,40 @@ AB_V="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "${BIONIC_HOOKS_DIR}/../pay
 expect_regex "AB-1b …the git user, the answer read, the message's identity, the sum of the text it approved, the tool's version, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by='"$GIT_AUTHOR_NAME"'\|said=approved\|message='"$AB_ID"'\|sum='"$(cksum < "$PAB")"'\|v='"${AB_V//./\\.}"'\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
 expect_eq "AB-1c …and the ask's close names that message" "0|1" "$(ab_open approve:step3)|$(ab_k 'ask|key=approve:step3|' | grep -c "|reply=approve plan|message=$AB_ID|")"
 ab_at 3; AB_BEFORE="$(cat "$PAB")"; spoke "$RAB" approve plan
-expect_eq "AB-3 a second approve plan is refused (exit 1) as recorded once, the plan unchanged and nothing appended" "1|yes|1|yes" "$RC|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
+expect_eq "AB-3 a second approve plan over the unchanged plan answers already done (exit 0), the plan unchanged and nothing appended" "0|yes|1|yes" "$RC|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'already done')"
 printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=1767262800 poke "$RAB" plan-amend; SAID_AT=2026-01-01T10:21:00.000Z said_as typed "$RAB" approved
 spoke "$RAB" approve plan
 expect_eq "AB-4 AC-21.2 the approval of an amendment, shown by plan-amend, holds the tool's version too, as AB-1b's does (exit 0)" "0|1" \
   "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|at=")"
 AS=""; for k in 0 1 2; do AB_T=1767263400 ab_ask "$k"; SAID_AT=2026-01-01T10:31:00.000Z said_as typed "$RAB" approved; spoke "$RAB" approve "step$k"; AS="$AS$RC|"; done
 expect_eq "AS-1 each step's approval, its card drawn and answered, is taken (exit 0)" "0|0|0|" "$AS"
-AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the answer and its message, the plan's sum and the version, step1's ask closed at its instant naming that message and the word typed" \
-  "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=approved|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|sum=$(cksum < "$PAB")|v=$AB_V|1" \
+AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the answer and its message, the plan's sum, its requirements' sum and the version, step1's ask closed at its instant naming that message and the word typed" \
+  "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=approved|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|sum=$(cksum < "$PAB")|doc=$(cksum < "${PAB%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md")|v=$AB_V|1" \
   "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|typed=approved|${AS##*|}" | grep -c .)"
-spoke "$RAB" approve step1; expect_eq "AS-3 a second approve step1 is refused as recorded once, nothing appended" "1|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
+spoke "$RAB" approve step1; expect_eq "AS-3 a second approve step1 over its unchanged requirements answers already done (exit 0), nothing appended" "0|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'already done')"
+# fails-when: a step whose requirements changed with the plan file untouched answers already done, its card opens no new
+# ask, an answer typed before that ask records it, or an approval that names no sum of its own document is asked again.
+RAT="$(made_repo again-step)"; ATP="$(s34_plan "$RAT" 1)"; ATR="${ATP%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md"; ATL="$(run_log "$ATP")"
+/usr/bin/grep -v 'ev=approval' "$ATL" > "$ATL.t" && mv "$ATL.t" "$ATL"; seal_fixture "$ATP" "$ATL"
+printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '- Nothing.' '' '## Requirements and acceptance criteria' '' \
+  '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' '- AC-1.1 the criterion. Fails when: it does not hold.' > "$ATR"
+at_card() { (cd "$RAT" && env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" BIONIC_NOW_EPOCH="$1" bash "$SP_SCR/card.sh" step1 "$ATR" >/dev/null 2>&1); }
+at_n() { log_untag < "$(run_log "$ATP")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=approval|key=${2:-step1}|${1:-}" || :; }
+at_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "${S46_LIB%/*}" "$RAT" "$ATP" | /usr/bin/grep -cx approve:step1 || :; }
+at_card 1767261600; SAID_AT=2026-01-01T10:05:00.000Z said_as typed "$RAT" approved; spoke "$RAT" approve step1
+expect_eq "AT-1 the step 1 card drawn and answered: approved (exit 0), naming its requirements' sum" "0|1" "$RC|$(at_n ".*|doc=$(cksum < "$ATR")|")"
+AT_PLAN="$(cksum < "$ATP")"; spoke "$RAT" approve step1
+expect_eq "AT-2 approved again, the requirements unchanged: already done (exit 0), nothing appended" "0|1|yes" "$RC|$(at_n)|$(ab_said "$OUT" 'already done')"
+printf '\nA sentence added.\n' >> "$ATR"; spoke "$RAT" approve step1
+expect_eq "AT-3 the requirements changed, the plan file untouched: not already done; refused (exit 1) for want of a fresh answer, naming the card, nothing appended" \
+  "1|1|no|yes|$AT_PLAN" "$RC|$(at_n)|$(ab_said "$OUT" 'already done')|$(ab_said "$OUT" 'card.sh step1')|$(cksum < "$ATP")"
+at_card 1767262200; spoke "$RAT" approve step1
+expect_eq "AT-4 the card drawn again opens a fresh ask, and the answer typed before it records nothing (exit 1)" "1|1|1" "$(at_open)|$RC|$(at_n)"
+SAID_AT=2026-01-01T10:15:00.000Z said_as typed "$RAT" approved; spoke "$RAT" approve step1
+expect_eq "AT-5 on the person's fresh answer a new approval is recorded (exit 0), naming the changed requirements' sum" "0|2|1" "$RC|$(at_n)|$(at_n ".*|doc=$(cksum < "$ATR")|")"
+printf 'run/v1|ev=approval|key=step2|by=fixture|said=approved|sum=%s|at=2026-01-01T10:20:00Z\n' "$(cksum < "$ATP")" >> "$(run_log "$ATP")"; seal_fixture "$ATP" "$(run_log "$ATP")"
+printf '\nA design note.\n' >> "${ATR%.requirements.md}.spec.md"; spoke "$RAT" approve step2
+expect_eq "AT-6 an approval on record naming no sum of its own document stands: already done (exit 0) though the spec changed, nothing appended" "0|1|yes" "$RC|$(at_n '' step2)|$(ab_said "$OUT" 'already done')"
 RAB="$(made_repo approved-15)"; git -C "$RAB" checkout -q -b wave/01-fixture
 PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"; bound_marker "$RAB" "$SID" "$PAB"
 L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"

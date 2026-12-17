@@ -153,16 +153,22 @@ fi
 
 REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
 
-# stopped_row_back <name> -> the plan row running under <name> returned to pending, its launch taken
-# back by units_row_back, and said; 1 when no open-run row runs under the name or the take-back failed.
-stopped_row_back() {
-  local run plan rows id
+# stopped_row_of <name> -> _SR_PLAN, _SR_ID: the open run's row running under <name>; 1 none.
+stopped_row_of() {
+  local run rows
+  _SR_PLAN=""; _SR_ID=""
   bionic_need run.sh session_run && bionic_need units.sh units_row_back || return 1
   run="$(session_run "$REPO_REAL" "$SESSION_ID" 2>/dev/null)" || return 1
-  case "$run" in 'bound-open '*) plan="${run#bound-open }" ;; *) return 1 ;; esac
-  rows="$(units_rows "$plan" 2>/dev/null)" || return 1
-  id="$(printf '%s\n' "$rows" | awk -F'\t' -v n="$1" '$10 == "active" && $5 == n { print $1; exit }')"
-  [ -n "$id" ] || return 1
+  case "$run" in 'bound-open '*) _SR_PLAN="${run#bound-open }" ;; *) return 1 ;; esac
+  rows="$(units_rows "$_SR_PLAN" 2>/dev/null)" || return 1
+  _SR_ID="$(printf '%s\n' "$rows" | awk -F'\t' -v n="$1" '$10 == "active" && $5 == n { print $1; exit }')"
+  [ -n "$_SR_ID" ]
+}
+# stopped_row_back <name> -> that row pending again, its launch taken back, and said; 1 none or failed.
+stopped_row_back() {
+  local plan id
+  stopped_row_of "$1" || return 1
+  plan="$_SR_PLAN"; id="$_SR_ID"
   if ! units_row_back "$plan" "$id"; then
     die "stopped: $1 — its row $id still reads running: its launch could not be taken back; stopped $1 again takes it back."
     return 1
@@ -294,12 +300,12 @@ stop_address() {  # <roster-row> <name>
 # One panel read for every verb: _live_ok is 1 only for a fresh answer, and a caller that must see
 # refuses on 0. A name is matched by field equality, never as a pattern.
 _live=""; _live_ok=0
-read_panel() {  # -> sets _live (the fresh answer, one agent per line) and _live_ok (1 iff fresh)
+read_panel() {  # -> sets _live (the fresh answer less the stops since, one agent per line) and _live_ok (1 iff fresh)
   local own_tr
   _live=""; _live_ok=0
   own_tr=$(own_transcript) || own_tr=""
   [ -n "$own_tr" ] || return 0
-  if _live=$(live_agents "$own_tr" 2>/dev/null); then _live_ok=1; else _live=""; fi
+  if _live=$(live_agents_now "$own_tr" 2>/dev/null); then _live_ok=1; else _live=""; fi
   return 0
 }
 _is_live() {  # <name> -> 0 iff the fresh answer names it; never 0 on a stale read
@@ -434,11 +440,13 @@ EOF
         if [ -z "$_mark" ] || [ "$_m_at" \> "$_best_at" ]; then _mark="$_m"; _best_at="$_m_at"; _mark_sid="$_msid"; fi
       done <<< "$(roster_sessions_with_name "$STATE_DIR" "$_target")"
     fi
-    # A name acked with its row still running has its launch taken back, behind the same panel check.
+    # A name acked with its row still running has its launch taken back, behind the same panel check; else it is
+    # done, said before a stale panel can refuse.
     _acked=0; _back_only=0
     if [ "$(line_field "$_line" acked)" = "yes" ]; then
       [ -n "$_mark" ] || _back_only=1
       _acked=1
+      if [ "$_back_only" -eq 1 ] && ! stopped_row_of "$_target"; then say "stopped: $_target — already done: its row was closed before."; exit 0; fi
     fi
     # The reason follows the verdict. STILL-LIVE is deferred to the panel: a fresh panel that does
     # not list the name outweighs a progress file. FOLLOW-UP's reply cannot come once its agent is gone.
@@ -490,10 +498,7 @@ EOF
       say "panel-gone overrides STILL-LIVE (progress ${_age:-?}s old, cadence ${_cad:-?}s)"
     fi
     if [ "$_back_only" -eq 1 ]; then
-      if ! stopped_row_back "$_target"; then
-        die "REFUSED — $_target is already acked; a second ack would say nothing new."
-        exit 2
-      fi
+      stopped_row_back "$_target" || exit 2
       exit 0
     elif [ "$_acked" -eq 1 ]; then
       say "stopped: $_target — its row was already closed (acked)."

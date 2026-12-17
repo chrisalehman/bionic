@@ -1834,8 +1834,7 @@ sitrep_tick_line() {
       HO_TR="$(session_transcript "$HO_SID")" || HO_TR=""
       HO_LRC=4; HO_SET=""; HO_SINCE=""
       if [ -n "$HO_TR" ]; then
-        _la_ensure "$HO_TR" 2>/dev/null; HO_LRC=$?
-        HO_SET="$_LA_CACHE_OUT"
+        _la_ensure "$HO_TR" 2>/dev/null || :; HO_SET="$(live_agents_now "$HO_TR" 2>/dev/null)"; HO_LRC=$?
         [ "$HO_LRC" -ne 0 ] || HO_SINCE="$(live_agents_since_answer "$HO_TR" 2>/dev/null)"
       fi
       HO_WHY=""
@@ -1847,10 +1846,8 @@ sitrep_tick_line() {
       esac
       if [ -z "$HO_WHY" ]; then
         HO_VER="verified by the newest ListAgents answer"
-        HO_NAMES="$(printf '%s\n' "$HO_SET" | HO_GONE="$(printf '%s\n' "$HO_SINCE" | awk -F'\t' '$1 == "stopped" { print $2 }')" \
-          awk -F'|' -v idle="$_LA_ROW_CLOSED_STATUS" '
-            BEGIN { n = split(ENVIRON["HO_GONE"], g, "\n"); for (i = 1; i <= n; i++) if (g[i] != "") gone[g[i]] = 1 }
-            $1 != "" && $3 != idle && !($1 in gone) && !($1 in seen) { seen[$1] = 1; print $1 }')"
+        HO_NAMES="$(printf '%s\n' "$HO_SET" | awk -F'|' -v idle="$_LA_ROW_CLOSED_STATUS" '
+            $1 != "" && $3 != idle && !($1 in seen) { seen[$1] = 1; print $1 }')"
       else
         HO_VER="unverified — $HO_WHY; the roster's open rows"
         HO_NAMES="$(roster_open_names "$HO_RF" "$HO_ROOT/.bionic/tmp/sweeper-$HO_SID.state" "$HO_SID")"

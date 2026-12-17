@@ -25,7 +25,7 @@ plan_integration_branch() {
 # reached when none is pending, oncourse when one is discharged, overdue pending at Step 6 or later, unmeasured with
 # none in the matrix. A task-scale plan has one theme, `the run`.
 
-# plan_scale <plan> -> the plan's `scale:`, from its leading frontmatter; nothing when it names none.
+# plan_scale <plan> -> the plan's `scale:`, nothing when it names none.
 plan_scale() {
   local plan="${1:-}"
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
@@ -33,25 +33,42 @@ plan_scale() {
   return 0
 }
 
-# plan_requirements_file <plan> -> the `requirements:` path of its Step-1 line, else the sibling
-# <docs>/specs/<epic>/<slug>.requirements.md; nothing when neither is a file.
-plan_requirements_file() {
-  local plan="${1:-}" docs epic slug rel f
+# plan_step_document <plan> <step> -> its card's file: 1 the requirements, 2 the spec, else or not found the plan.
+plan_step_document() {
+  local plan="${1:-}" docs epic slug rel f k
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
+  case "${2:-}" in 1) k=requirements ;; 2) k=spec ;; *) printf '%s\n' "$plan"; return 0 ;; esac
   docs="${plan%/*}"; epic="${docs##*/}"; docs="${docs%/*}"; docs="${docs%/*}"
   slug="${plan##*/}"; slug="${slug%.plan.md}"
-  rel="$(_run_lines "$plan" | awk '
+  rel="$(_run_lines "$plan" | awk -v n="$2" -v k="$k" '
     /^[[:space:]]*```/ { fence = !fence; next }
     fence { next }
-    /^[[:space:]]*-[[:space:]]*Step 1:/ && match($0, /requirements:[ \t]*[^ \t;]+/) {
-      s = substr($0, RSTART, RLENGTH); sub(/^requirements:[ \t]*/, "", s); print s; exit }')"
-  for f in ${rel:+"$docs/$rel"} "$docs/specs/$epic/$slug.requirements.md"; do
+    $0 ~ "^[[:space:]]*-[[:space:]]*Step " n ":" && match($0, k ":[ \t]*[^ \t;]+") {
+      s = substr($0, RSTART + length(k) + 1, RLENGTH - length(k) - 1); sub(/^[ \t]*/, "", s); print s; exit }')"
+  for f in ${rel:+"$docs/$rel"} "$docs/specs/$epic/$slug.$k.md" "$plan"; do
     if [ -f "$f" ]; then printf '%s\n' "$f"; return 0; fi
   done
-  return 0
 }
 
-# plan_goal_paragraph <file> -> the first paragraph of its `## Goal` on one line; nothing when there is none.
+plan_requirements_file() {
+  local f; f="$(plan_step_document "${1:-}" 1)"
+  [ "$f" = "${1:-}" ] || printf '%s\n' "$f"
+}
+
+# plan_step_changed <plan> <step> -> 0 when its approval names its document's sum (`doc=`, or `sum=` for the plan)
+# and the document has another; an older approval naming none stays settled.
+plan_step_changed() {
+  local plan="${1:-}" doc was
+  doc="$(plan_step_document "$plan" "${2:-}")"
+  [ -n "$doc" ] && bionic_need proof.sh proof_facts_at && proof_facts_at "$plan" >/dev/null 2>&1 || return 1
+  was="$(_proof_facts_awk -F'|' "$(proof_fact_awk)"'
+    ev() == "approval" && line_kv("key") == k { v = line_kv("doc"); if (v == "" && p) v = line_kv("sum") }
+    ev() == "cancel" && line_kv("of") == "approval" && line_kv("key") == k { v = "" }
+    END { print v }' k="step${2:-}" p="$([ "$doc" = "$plan" ] && echo 1)")"
+  [ -n "$was" ] && [ "$was" != "$(cksum < "$doc")" ]
+}
+
+# plan_goal_paragraph <file> -> its `## Goal`'s first paragraph on one line.
 plan_goal_paragraph() {
   local f="${1:-}"
   [ -n "$f" ] && [ -f "$f" ] || return 0
