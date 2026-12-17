@@ -344,7 +344,7 @@ put "$DF/adrs/s-flat/adr-1.md" 'an adr'
 export HOME="$SANDBOX/home-pflat"; mkdir -p "$HOME"
 OUTF="$(call_archive "$PF" "$DF/plans/s-open.plan.md")"; RCO=$?
 expect_eq "f1: an open flat plan is skipped: rc 0, in place, the line naming it" "0|yes|yes" \
-  "$RCO|$(there "$DF/plans/s-open.plan.md")|$(contains "$OUTF" "open run")"
+  "$RCO|$(there "$DF/plans/s-open.plan.md")|$(contains "$OUTF" "s-open is not proved ended (its log reads open)")"
 # The close's archive act, read out of close-out.sh, run with the plan and its folder as the close sets them.
 ( cd "$PF" && PLAN="$DF/plans/s-flat.plan.md" bash -c '. "$1/lib/archive.sh" || exit 9; PLANS_DIR="${PLAN%/*}"; say() { :; }
   _co_refuse() { exit 2; }; eval "$(awk "index(\$0, \"act_archive() {\") == 1 { p = 1 } p { print } p && /^}/ { exit }" "$1/close-out.sh")"
@@ -362,22 +362,25 @@ fixture_plan "$DT/plans/epic-t/wave-01.plan.md" 9 yes "spec: specs/epic-t/wave-0
 requirements: specs/epic-t/wave-01.requirements.md"
 put "$DT/specs/epic-t/wave-01.spec.md" 'a tracked spec'
 put "$DT/specs/epic-t/wave-01.requirements.md" 'untracked requirements'
+put "$DT/record/wave-01/tracked-note.md" 'a tracked working record'
+put "$DT/record/wave-01/note.md" 'an untracked working record'
 printf '*\n' > "$PT/.bionic/.gitignore"
 ( cd "$PT" && git init -q . && git commit -q --allow-empty -m seed \
   && git add -f .bionic/docs/plans/epic-t/wave-01.plan.md .bionic/docs/specs/epic-t/wave-01.spec.md \
+    .bionic/docs/record/wave-01/tracked-note.md \
   && git commit -q -m tracked ) >/dev/null 2>&1
 export HOME="$SANDBOX/home-ptrack"; mkdir -p "$HOME"
 AT="$HOME/bionic-archive/ptrack/.bionic/docs"
-expect_eq "T0: precondition: git tracks the plan and its spec, and not the requirements" "2" \
+expect_eq "T0: precondition: git tracks the plan, its spec and one working record, and not the requirements" "3" \
   "$(git -C "$PT" ls-files .bionic | wc -l | tr -d ' ')"
 ST0="$(git -C "$PT" status --porcelain)"
 OUTT="$(call_archive "$PT" "$DT/plans/epic-t/wave-01.plan.md")"; RCT=$?
 expect_eq "T1: the close finishes, the tracked plan and spec in place, git status as before" "0|yes|yes|$ST0" \
   "$RCT|$(there "$DT/plans/epic-t/wave-01.plan.md")|$(there "$DT/specs/epic-t/wave-01.spec.md")|$(git -C "$PT" status --porcelain)"
-expect_eq "T2: each tracked file left is named, with git as the reason" "2" \
-  "$(printf '%s\n' "$OUTT" | /usr/bin/grep -cE '^bionic: archive kept .*/wave-01\.(plan|spec)\.md — tracked by git$')"
-expect_eq "T3: …while the file git does not track moves" "yes|no" \
-  "$(there "$AT/specs/epic-t/wave-01.requirements.md")|$(there "$DT/specs/epic-t/wave-01.requirements.md")"
+expect_eq "T2: each tracked file left is named, with git as the reason" "3" \
+  "$(printf '%s\n' "$OUTT" | /usr/bin/grep -cE '^bionic: archive kept .*/(wave-01\.(plan|spec)\.md|record/wave-01/tracked-note\.md) — tracked by git$')"
+expect_eq "T3: …while the files git does not track move, a working record among them" "yes|no|yes|no|yes" \
+  "$(there "$AT/specs/epic-t/wave-01.requirements.md")|$(there "$DT/specs/epic-t/wave-01.requirements.md")|$(there "$AT/record/wave-01/note.md")|$(there "$DT/record/wave-01/note.md")|$(there "$DT/record/wave-01/tracked-note.md")"
 
 section "LIST — the preview's list is the close's"
 # fails-when: the list leaves out a file the close moves, or a kept file has no reason; the working records go unnamed;
@@ -401,18 +404,19 @@ AL="$HOME/bionic-archive/plist/.bionic/docs"
 
 LIST="$(call_list "$PL" "$DL/plans/epic-l/wave-01.plan.md")"; RCL=$?
 L_MOVES="$(printf '%s\n' "$LIST" | awk -F'\t' '$1 == "move" { print $2 }' | LC_ALL=C sort)"
-expect_eq "L1: the list of a run open at its preview marks its plan, requirements and decision record move, each to its place in the archive: rc 0" \
+expect_eq "L1: the list of a run open at its preview marks its plan, requirements, decision record and working records move, each to its place in the archive: rc 0" \
   "0|$DL/adrs/epic-l/adr-001.md
 $DL/plans/epic-l/wave-01.plan.md
-$DL/specs/epic-l/wave-01.requirements.md|3" \
+$DL/record/wave-01/briefs/T1.md
+$DL/record/wave-01/briefs/T2.md
+$DL/record/wave-01/notes.md
+$DL/specs/epic-l/wave-01.requirements.md|6" \
   "$RCL|$L_MOVES|$(printf '%s\n' "$LIST" | awk -F'\t' -v d="$DL/" -v a="$AL/" '$1 == "move" && index($2, d) == 1 && $3 == a substr($2, length(d) + 1)' | wc -l | tr -d ' ')"
 expect_eq "L2: the tracked spec is marked stay, with git as the reason" "1" \
   "$(printf '%s\n' "$LIST" | /usr/bin/grep -c "^stay	$DL/specs/epic-l/wave-01.spec.md	tracked by git$")"
-expect_regex "L3: the working records are listed by folder, each with its number and size: the record's own files" \
-  "^stay	$DL/record/wave-01/	the run's working records: 2 files, [0-9]+ KB$" "$LIST"
-expect_regex "L3b: …and its briefs folder" \
-  "^stay	$DL/record/wave-01/briefs/	the run's working records: 2 files, [0-9]+ KB$" "$LIST"
-expect_eq "L4: every stay line carries a reason: three stay lines, none with an empty reason" "3|0" \
+expect_eq "L3: the run's log is marked stay, later work its reason" "1" \
+  "$(printf '%s\n' "$LIST" | /usr/bin/grep -c "^stay	$DL/record/wave-01/run.log	later work reads it$")"
+expect_eq "L4: every stay line carries a reason: two stay lines, none with an empty reason" "2|0" \
   "$(printf '%s\n' "$LIST" | awk -F'\t' '$1 == "stay"' | wc -l | tr -d ' ')|$(printf '%s\n' "$LIST" | awk -F'\t' '$1 == "stay" && $3 == ""' | wc -l | tr -d ' ')"
 
 fixture_plan "$DL/plans/epic-l/wave-01.plan.md" 9 yes "$LHEAD"
@@ -432,5 +436,70 @@ OUTL2="$( cd "$PL2" && /bin/bash -c '. "$1" || exit 1; D="$3" A="$4"
   archive_run "$2"' _ "$LIB" "$DL2/plans/epic-l/wave-01.plan.md" "$DL2" "$AL2" 2>&1 )"; RCL2=$?
 expect_eq "L6: the close acts on the list it is given: the one file listed moves, the plan and the adr not listed stay" "0|yes|yes|yes" \
   "$RCL2|$(there "$AL2/specs/epic-l/wave-01.requirements.md")|$(there "$DL2/plans/epic-l/wave-01.plan.md")|$(there "$DL2/adrs/epic-l/adr-001.md")"
+
+section "BULK — a finished run's working records and its charter move; the four files later work reads stay"
+# FIXTURE FIDELITY: SYNTHESIZED. The epic is open, as every epic of this project is, so each plan stays and only the
+# records and charters can move; a run's log names its step as the close writes it.
+# fails-when: the whole record stays; the log moves, so the run reads open; the continuation moves, so the next run
+# inherits nothing; a live lock moves; a charter that an unfinished or unproved run names moves; a run with no proof
+# of its end loses a file; an abandoned run keeps its records.
+PK="$(new_project pbulk)"; DK="$PK/.bionic/docs"; EK="$DK/plans/epic-k"
+export HOME="$SANDBOX/home-pbulk"; mkdir -p "$HOME"
+AK="$HOME/bionic-archive/pbulk/.bionic/docs"
+fixture_plan "$EK/epic.plan.md" 3
+fixture_plan "$EK/wave-01-a.plan.md" 9 yes "seed: ideas/charter-a.md"
+fixture_plan "$EK/wave-02-b.plan.md" 4 "" "seed: ideas/charter-c.md"
+fixture_plan "$EK/wave-03-c.plan.md" 9 yes "seed: ideas/charter-c.md"
+put "$EK/wave-04-d.plan.md" $'---\ncanonical_sdlc_version: 14\nseed: ideas/charter-e.md\n---'
+fixture_plan "$EK/wave-05-e.plan.md" 9 yes "seed: ideas/charter-e.md"
+fixture_plan "$EK/wave-06-f.plan.md" 6
+printf 'run/v1|ev=abandon|why=superseded|at=2026-10-04T00:01:00Z\n' >> "$(run_log "$EK/wave-06-f.plan.md")"
+RK="$DK/record/wave-01-a"
+put "$RK/continuation.md" $'## Deferrals\n\ndeferred: wave-01-a#1 a thing left for later'
+put "$RK/design-ledger.md" 'the decisions'
+put "$RK/assumptions.md" 'the assumptions'
+put "$RK/notes.md" 'a working note'
+put "$RK/briefs/T1.md" 'a brief'
+put "$RK/evidence/deep/run.log" 'an evidence log, not the run'"'"'s'
+put "$RK/close.lock/pid" '1'
+for w in wave-03-c wave-04-d wave-05-e wave-06-f; do put "$DK/record/$w/notes.md" "$w note"; done
+for c in a c e; do put "$DK/ideas/charter-$c.md" "charter $c"; done
+expect_eq "K0: precondition: the run's log stands in its record, and it reads delivered" "yes|n=9 state=delivered" \
+  "$(there "$RK/run.log")|$(step_of "$EK/wave-01-a.plan.md")"
+
+OUTK="$(call_archive "$PK" "$EK/wave-01-a.plan.md")"; RCK=$?
+expect_eq "K1: the working records and the charter are in the archive and gone from the project: rc 0" \
+  "0|yesyesyesyes|nononono" \
+  "$RCK|$(there "$AK/record/wave-01-a/notes.md")$(there "$AK/record/wave-01-a/briefs/T1.md")$(there "$AK/record/wave-01-a/evidence/deep/run.log")$(there "$AK/ideas/charter-a.md")|$(there "$RK/notes.md")$(there "$RK/briefs")$(there "$RK/evidence")$(there "$DK/ideas/charter-a.md")"
+expect_eq "K2: the four files later work reads stay, each named with its reason" "yesyesyesyes|4" \
+  "$(there "$RK/run.log")$(there "$RK/continuation.md")$(there "$RK/design-ledger.md")$(there "$RK/assumptions.md")|$(printf '%s\n' "$OUTK" | /usr/bin/grep -cE "^bionic: archive kept $RK/(run\.log|continuation\.md|design-ledger\.md|assumptions\.md) — later work reads it$")"
+expect_eq "K3: the moved records are said in one line, with their number" "1" \
+  "$(printf '%s\n' "$OUTK" | /usr/bin/grep -cF "bionic: archived the run's working records, 3 files: $RK/ -> $AK/record/wave-01-a/")"
+expect_eq "K4: a lock held in the record is no record: it stays" "yes|no" "$(there "$RK/close.lock/pid")|$(there "$AK/record/wave-01-a/close.lock")"
+expect_eq "K5: the run still reads delivered, and the plan of its open epic stays" "n=9 state=delivered|yes" \
+  "$(step_of "$EK/wave-01-a.plan.md")|$(there "$EK/wave-01-a.plan.md")"
+mkdir -p "$DK/specs/epic-k"
+expect_eq "K6: the next run's requirements card inherits the deferral the moved run carried" \
+  "open	deferred: wave-01-a#1 a thing left for later" \
+  "$(cd "$PK" && bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$DK/specs/epic-k/wave-07-g.requirements.md" 2>&1)"
+
+OUTK3="$(call_archive "$PK" "$EK/wave-03-c.plan.md")"
+expect_eq "K7: a charter an unfinished run also names stays, that run named; the run's own records move" "yes|1|yes" \
+  "$(there "$DK/ideas/charter-c.md")|$(printf '%s\n' "$OUTK3" | /usr/bin/grep -cF "bionic: archive kept $DK/ideas/charter-c.md — named by $EK/wave-02-b.plan.md, not proved ended (its log reads open)")|$(there "$AK/record/wave-03-c/notes.md")"
+OUTK5="$(call_archive "$PK" "$EK/wave-05-e.plan.md")"
+expect_eq "K8: so does a charter a run with no step in any log names" "yes|1" \
+  "$(there "$DK/ideas/charter-e.md")|$(printf '%s\n' "$OUTK5" | /usr/bin/grep -cF "bionic: archive kept $DK/ideas/charter-e.md — named by $EK/wave-04-d.plan.md, not proved ended")"
+
+K_BEFORE="$(sums "$EK/wave-04-d.plan.md" "$DK/record/wave-04-d" "$EK/wave-02-b.plan.md" "$DK/record/wave-02-b")"
+OUTK4="$(call_archive "$PK" "$EK/wave-04-d.plan.md")"; RCK4=$?
+OUTK2="$(call_archive "$PK" "$EK/wave-02-b.plan.md")"
+expect_eq "K9: a run whose log names no end stays whole and is named: rc 0, every file in place" "0|$K_BEFORE|yes|yes" \
+  "$RCK4|$(sums "$EK/wave-04-d.plan.md" "$DK/record/wave-04-d" "$EK/wave-02-b.plan.md" "$DK/record/wave-02-b")|$(contains "$OUTK4" "bionic: archive skipped — wave-04-d is not proved ended")|$(contains "$OUTK2" "bionic: archive skipped — wave-02-b is not proved ended (its log reads open)")"
+expect_eq "K9b: …its file is listed, so the skip is the run's state and not an empty list" "1" \
+  "$(call_list "$PK" "$EK/wave-04-d.plan.md" | /usr/bin/grep -c "^move	$DK/record/wave-04-d/notes.md	")"
+
+OUTK6="$(call_archive "$PK" "$EK/wave-06-f.plan.md")"; RCK6=$?
+expect_eq "K10: an abandoned run's working records move, its log stays and it still reads abandoned" "0|yes|no|yes|state=abandoned" \
+  "$RCK6|$(there "$AK/record/wave-06-f/notes.md")|$(there "$DK/record/wave-06-f/notes.md")|$(there "$DK/record/wave-06-f/run.log")|$(step_of "$EK/wave-06-f.plan.md" | sed 's/^n=[0-9]* //')"
 
 finish
