@@ -1239,7 +1239,7 @@ prd_poke T7 a.test.sh
 expect_eq "PRD-4 a suite the point's proof does not owe backs no birth: refused (exit 1), and no born event for T7 (PRD-2 read it for T6)" \
   "1|" "$DB_RC|$(prd_born T7)"
 
-section "§REVIEW-WAITS — the planned whole runs are one list, and a review row waits on each placed before it until it lands"
+section "§REVIEW-WAITS — the planned whole runs are one list, and a review row reading the run (evidence, or no question named) waits on each placed before it until it lands"
 # fails-when: the review kind's default waits drop the planned runs, so the review is ready while T3 is out; the list
 # leaves out the point or the regression row.
 pt T1 4 build b1 — a.sh T2 4 test 'the whole run after T1 · point' T1 record/pt/T2.md T3 5 test reg — record/pt/T3.md "${PT_TAIL[@]}"
@@ -1252,7 +1252,7 @@ pt_land T2 2 4 T3 3 5
 expect_eq "RW-3 once both land, the review T4 is ready and waits on no row" "1|" "$(rw_ready)|$(rw_wait)"
 u_log 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
 
-section "§WALK-WAITS — a row of the kind walk is the walk, and every review row waits on each walk row until it lands"
+section "§WALK-WAITS — a row of the kind walk is the walk, and every review row reading the run (evidence, or no question named) waits on each walk row until it lands"
 # fails-when: the walk is known by its record's name and not by its kind; a review row waits on no walk row, or only on
 # one placed at an earlier step; a review row is ready while a walk row is out; the validator refuses the kind.
 # FIXTURE FIDELITY: a version-15 plan as the Tasks table is written; the run's log as the landing writes it.
