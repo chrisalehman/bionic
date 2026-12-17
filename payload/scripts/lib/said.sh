@@ -298,22 +298,14 @@ said_granted() {
 
 _said_title() { owed_lines "$2" "$3" | awk -F'|' -v k="$1" "$_READER_AWK"'line_kv("key") == k { t = line_kv("title") } END { print t }'; }
 
-_said_no() {
-  said_messages "$1" "$2" "$3"
-  printf '%s' "$SAID_LINES" | awk -F'\037' -v w="$4" -v p="$5" 'BEGIN { n = split(tolower(w), W, ";") }
-    { no = p && index($3, p) > 1; for (i = 1; i <= n; i++) if ($3 == W[i]) next; else if (index($3, W[i])) no = 1 }
-    no { print $2 " " $6; exit }'
-}
-
 # said_door <plan> <root> <key> <by> <question> <wording>[;…] | --prefix <prefix> | --ask <answer> -> 0 take the act:
 # SAID_TAKEN its words, SAID_MESSAGE, SAID_SESSION; 2 unread; 3 asked, OWED_PROMPT; 4 no ask kept; 5 no words; 6 owed.sh
 # unloaded; 7 a grant not marked used. The one door of an act the person starts: a ruled option granting it, else
 # their latest message equal to a wording (--prefix: opening on it, words after; --ask: never), else their answer to
-# its question, a yes taking it; one after it naming the act and stating none asks anew. The
-# round closes before the act, so it drives no second one. A changed --ask question is a new round; no `approve:` key,
-# so no standing approval answers.
+# its question when it is the one message typed since; any other asks anew. The round closes before the act, so it
+# drives no second one. A changed --ask question is a new round; no `approve:` key, so no standing approval answers.
 said_door() {
-  local plan="$1" root="$2" key="$3" by="$4" q="$5" w="${6:-}" pre="" ans="" asum="" rc words sum="" title no
+  local plan="$1" root="$2" key="$3" by="$4" q="$5" w="${6:-}" pre="" ans="" asum="" rc words sum="" title
   SAID_TAKEN=""; SAID_VIA=""
   case "$w" in
     --prefix) pre="${7:-}"; w="" ;;
@@ -333,12 +325,12 @@ said_door() {
     0) SAID_TAKEN="${SAID_REST:-$SAID_WORDS}"; [ -z "$pre" ] || { title="$SAID_TAKEN"; q="${q//<words>/$SAID_TAKEN}"; }
        owed_open --answers "$ans" "$key" "$title" "$q" ${sum:+"$sum"} || rc=4 ;;
     1) if [ -n "$asum" ] && [ "$(owed_drawn "$key" "$plan" "$root")" != "$asum" ]; then rc=3
-       elif no="$(_said_no "$key" "$plan" "$root" "$ans" "$pre")" && [ -n "$no" ]; then
+       elif said_messages "$key" "$plan" "$root"; then
          words="$(_said_title "$key" "$plan" "$root")"
-         owed_close "$key" no "" "$no" || return 4; rc=3
-       else said_answer "$key" "$plan" "$root"; rc=$?
-         [ "$rc" = 0 ] && SAID_TAKEN="${SAID_REPLY#* }" && [ -n "$pre" ] && SAID_TAKEN="$(_said_title "$key" "$plan" "$root")"
-       fi ;;
+         if [ "$(printf '%s' "$SAID_LINES" | grep -c .)" = 1 ] && said_answer "$key" "$plan" "$root"; then
+           rc=0; SAID_TAKEN="${SAID_REPLY#* }"; [ -z "$pre" ] || SAID_TAKEN="$words"
+         else owed_close "$key" 'asked anew' || return 4; rc=3; fi
+       else rc=$?; fi ;;
   esac
   case "$rc" in
     0) ;;
