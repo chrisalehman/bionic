@@ -1,8 +1,7 @@
-# payload/scripts/lib/alive.sh — whether a session, a run or an agent is alive. One rule.
+# payload/scripts/lib/alive.sh — whether a session or a run is alive. One rule.
 #
 # A session or run is alive while the process its record names runs and started at the recorded
-# time (lib/slots.sh `_slots_live`), so a reused pid is not it; never by a file's age. An agent is
-# alive while its session is and its transcript does not show it finished. `/clear` keeps the
+# time (lib/slots.sh `_slots_live`), so a reused pid is not it; never by a file's age. `/clear` keeps the
 # process under a new conversation id, so alive_note records the process an id runs in, and a
 # predecessor is alive as long as that process. The caller's own session is alive to itself.
 #
@@ -11,7 +10,6 @@
 #   alive_session <sid>                     rc 0 alive
 #   alive_sessions                          -> session=<sid>|pid=<pid>|cwd=<path>, one per live session
 #   alive_note <sid>                        rc 0 when <sid>'s process is recorded; dead records go
-#   alive_agent <sid> <transcript> <name>   rc 1 when <sid> is dead, else `live_row_open`'s code
 #   alive_holder <sid>                      -> the pid of the CLI process whose file names <sid> now
 #   alive_current <pid>                     -> the conversation the CLI process <pid> holds now
 #   alive_shim <pid> <log>                  rc 0 while <pid> is still <log>'s detached booked.sh shim
@@ -137,10 +135,4 @@ alive_note() {
     _alive_record "$rec" && alive_run "$_A_PID" "$_A_START" || rm -f "$rec"
   done
   return 0
-}
-
-alive_agent() {  # <sid> <transcript> <name>
-  alive_session "${1:-}" || return 1
-  bionic_need agents.sh live_row_open || return 4
-  live_row_open "${2:-}" "${3:-}"
 }

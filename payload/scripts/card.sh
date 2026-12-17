@@ -1412,7 +1412,6 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
   _card_review_field fix-cap "$(plan_frontmatter_get "$CARD_CFG" fix-cap)" "$(fix_cap_default "$lvl" 2>/dev/null)"
   v="$(plan_frontmatter_get "$CARD_CFG" fix-cap-raiser)"; [ "$v" = person ] || v=orchestrator
   _card_review_field fix-cap-raiser "$v" orchestrator "default"
-  _card_review_field review-loop-cap "$(plan_frontmatter_get "$CARD_CFG" review-loop-cap)" "$REVIEW_LOOP_CAP_DEFAULT" "default"
   rec="$(plan_frontmatter_get "$CARD_CFG" scale-recommendation)"
   _card_cfg_row 4 scale "${scale:-unknown} — ${rec:-(no recommendation recorded)}" 16
   _card_cfg_row 4 name "$(_card_stem "$CARD_CFG")" 16

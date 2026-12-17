@@ -240,7 +240,7 @@ def dash_seg(n):
     return 'printf %s "' + ("—" * n) + '" > out.txt'
 
 # -- e, f, g: a python3 -c body, never a heredoc, so nothing strips it before the classifier.
-#    Many short lines, not a few long ones: cmd_class's line loop cost lines × length.
+#    Many short lines, not a few long ones: cmd_class_lines's line loop cost lines × length.
 def pybody(size, measure_bytes):
     b = ["import re", "p = \".bionic/docs/plans/active.md\"", "s = open(p).read()"]
     n = 0
