@@ -1752,7 +1752,7 @@ BRF_EOF
       die_run "REFUSED — row $ST_ID names no role: $ST_SAID" "$ST_AGAIN --role bionic:$ST_OFFER"
       exit 1
     fi
-    # The tick's waits (`units_waiting`), less a correction's merge, which start reads below.
+    # The tick's waits (`units_waiting`); start reads a correction's merge itself.
     ST_W="$(units_waiting "$PV_PLAN" "$(fill_step_token "$PV_PLAN")" 2>/dev/null | awk -F'\t' -v r="$ST_ID" -v k="$ST_KIND" \
       '$1 == r && $2 != "unborn" && ($2 != "merge" || k != "correction") { printf "%s; ", $2 }')"
     [ -z "$ST_W" ] || { die_run "REFUSED — row $ST_ID waits on ${ST_W%; }; start it once that is met. Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_ID"; exit 1; }
