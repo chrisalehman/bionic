@@ -710,8 +710,7 @@ return "$_adv"
 #   _ST_CURRENT _ST_STATE _ST_CEILING _ST_WIDTH _ST_OPEN _ST_FREE   the ledger's numbers
 #   _ST_ROSTER _ST_ACKS _ST_ORDERS _ST_STOPS   the slot owner's arguments
 #   _ST_READY _ST_READY_N _ST_SENT   every ready id, untrimmed; their count; how many this turn launched
-#   _ST_MISSED      min(free, ready writers not launched) + ready read-only rows not launched; the orchestrator's
-#                   publishing row is ready, and never counted
+#   _ST_MISSED      min(free, ready writers not launched) + ready read-only rows not launched
 #   _ST_GAP _ST_NAMED   the ready rows not launched, writers only while a slot is free, and their ids
 # The records, reset at every prompt, tab-separated, values squashed of tabs and newlines:
 #   USER <text> <ts> <uuid>   a user text record, less the fed-back Stop refusal (isMeta or isSynthetic, "Stop hook

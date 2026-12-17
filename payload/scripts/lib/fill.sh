@@ -123,10 +123,8 @@ fill_step_token() {
   esac
 }
 
-# fill_ready_set <plan> <rung> <open> -> the ids dispatchable now, one per line. Cheapest gate first, each silent:
-# the ledger and the user's order, then the arithmetic (a rung that is no number offers nothing), then the table:
-# units_ready at the step token, rows a roster holds open and a held merge left out, read-only rows offered
-# whatever the gap, writers trimmed to it in chain order. The trim is here, so the tick and the wall agree.
+# fill_ready_set <plan> <rung> <open> -> the ids dispatchable now, one per line: read-only rows whatever the gap,
+# writers trimmed to it in chain order. The trim is here, so the tick and the wall agree.
 fill_ready_set() {
   local plan="${1:-}" rung="${2:-}" open="${3:-}" gap
   fill_ledger_live "$plan" || return 0
@@ -270,8 +268,7 @@ FILL_GATE_OWED
   printf '%s' "$((n - shown))"
 }
 
-# fill_ready_tagged <plan> -> every ready id, untrimmed, as `<id><TAB>w`, `<id><TAB>r` or `<id><TAB>o`, for the stop wall:
-# `o` is the publishing row the orchestrator holds (units_orchestrator_rows), ready but never asked of a writer.
+# fill_ready_tagged <plan> -> every ready id, untrimmed, as `<id><TAB>w`, `r` or `o` (the orchestrator's), for the stop wall.
 fill_ready_tagged() {
   local plan="${1:-}"
   fill_ledger_live "$plan" || return 0
@@ -279,14 +276,13 @@ fill_ready_tagged() {
   units_memoised "$plan" _fill_ready_rows "$plan" 99999 tagged
 }
 
-# fill_ready_ids <plan> -> every ready id one per line, the orchestrator's rows too: ready is a fact of the plan,
-# whoever runs the row.
+# fill_ready_ids <plan> -> every ready id, the orchestrator's rows too.
 fill_ready_ids() {
   fill_ready_tagged "${1:-}" | cut -f1
 }
 
-# fill_readonly_ids <plan> -> space-joined ids whose kind takes a read-only slot (units.sh UNITS_KINDS) and whose
-# Files name no tracked path (units.sh writes_head). The kind, not the agent cell, which is free text.
+# fill_readonly_ids <plan> -> space-joined ids of a read-only kind whose Files write no head; the kind, never the
+# agent cell, which is free text.
 fill_readonly_ids() {
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v ro="$(units_kinds slot readonly)" "$(_units_files_awk)"'
     BEGIN { m = split(ro, r, " "); for (i = 1; i <= m; i++) rk[r[i]] = 1 }
