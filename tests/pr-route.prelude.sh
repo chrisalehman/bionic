@@ -1,4 +1,4 @@
-# tests/pr-route.prelude.sh — the fixture and the helpers pr-route.test.sh and pr-route-2.test.sh both call, sourced
+# tests/pr-route.prelude.sh — the fixture and the helpers pr-route.test.sh, pr-route-2.test.sh and pr-route-3.test.sh call, sourced
 # by each after tests/lib/assert.sh, with the rehearsal and world libraries they build on. Not a suite.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 . "$(dirname "$0")/lib/rehearsal.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/rehearsal.sh" >&2; exit 1; }
