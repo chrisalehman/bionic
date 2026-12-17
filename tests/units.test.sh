@@ -166,6 +166,101 @@ printf -- '---\ncanonical_sdlc_version: 15\n---\n\n## Notes\n\n- Step 4: in flig
 
 call_keep units_rows "$SANDBOX/live.md"; ROWS_LIVE="$CALL_OUT"; ROWS_LIVE_RC="$CALL_RC"
 
+DB_SID="6e5d4c3b-2a1f-4e0d-9c8b-7a6f5e4d3c2b"
+DB_ROOT="$SANDBOX/debt"; mkdir -p "$DB_ROOT/home" "$DB_ROOT/config/bionic" "$DB_ROOT/gate" "$DB_ROOT/no-plugins"
+# Every second opinion task-add asks here is this claude's, first on PATH: it counts each ask and prints the reply
+# file, so no case reaches the live model.
+DB_OP="$DB_ROOT/opinion"
+mkdir -p "$DB_OP" && printf '#!/bin/sh\necho ask >> "${0%%/*}/count"; cat "${0%%/*}/reply"\n' > "$DB_OP/claude" && chmod +x "$DB_OP/claude"
+db_op() { printf '{"result": "%s"}\n' "$1" > "$DB_OP/reply"; : > "$DB_OP/count"; }  # <the reply's JSON, quotes escaped>
+db_op_n() { /usr/bin/grep -c . "$DB_OP/count" 2>/dev/null || :; }
+db_op '{\"ok\": true}'
+DB_OWN="record/wave-01-debt"; DB_CARRIED="record/wave-00-prior"
+db_log() { run_log "$1/.bionic/docs/plans/epic-99-fixture/wave-01-debt.plan.md"; }  # <repo> -> its debt plan's log
+db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> the plan path at 15, bound to DB_SID
+  local f="$1/.bionic/docs/plans/epic-99-fixture/wave-01-debt.plan.md" h e n=0
+  mkdir -p "${f%/*}" "$1/.bionic/docs/specs/epic-99-fixture" "$1/.bionic/docs/$DB_OWN" "$1/.bionic/docs/$DB_CARRIED"
+  printf '# requirements\n' > "$1/.bionic/docs/specs/epic-99-fixture/wave-01-debt.requirements.md"
+  printf '# spec\n' > "$1/.bionic/docs/specs/epic-99-fixture/wave-01-debt.spec.md"
+  h="$(git -C "$1" rev-parse HEAD 2>/dev/null)"
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S2 on lib/c1.sh:1 the first carried defect\nfinding: 2 S2 on lib/c2.sh:1 the second carried defect\nshown: 1 cat lib/c1.sh\nshown: 2 cat lib/c2.sh\nsentence: 1 the first carried defect reaches you\nsentence: 2 the second carried defect reaches you\n' \
+    "$h" "$h" > "$1/.bionic/docs/$DB_CARRIED/critic.md"
+  {
+    printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: bugfix\n'
+    printf 'rigor: double\nfix-cap: %s\n%sscale: wave\nmulti_agent: true\nuse_worktree: true\nhas_ui: false\n' "$2" "${5:+$5
+}"
+    printf 'walk: exempt\ndeploy_target: n/a\nworking-branch: wave/01-debt\nbase-sha: abc1234\n'
+    printf 'parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user\n---\n\n# fixture wave\n\n## Tasks\n\n'
+    printf '| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+    printf '| T1 | 4 | build | the first build | — | 30 | REQ-1 | a.sh | — |\n| T2 | 4 | build | the second build | — | 30 | REQ-1 | b.sh | — |\n'
+    printf '%s' "${3:+$3
+}"
+    printf '| T5 | 5 | verify | the floor | T1, T2 | 30 | REQ-1 | — | — |\n\n'
+  } > "$f"
+  { printf '%s\n' 'step|n=1' 'step|n=2' 'step|n=3' 'step|n=4' 'approval|key=step3|by=fixture|said=approved' \
+      "proof|kind=review|head=$h|evidence=$DB_CARRIED/critic.md|question=adversarial|reader=w-adv|result=fail|scope=piece" \
+      'dispatch|row=T1|name=implementor' 'published|row=T1' 'dispatch|row=T2|name=w-T2' 'tree|row=T2|path=.worktrees/01-T2'
+    [ -z "$4" ] || printf '%s\n' "$4"
+  } | while IFS= read -r e; do n=$((n + 1)); printf 'run/v1|ev=%s|at=2026-10-20T00:00:%02dZ\n' "$e" "$n"; done > "$(db_log "$1")"
+  bound_marker "$1" "$DB_SID" "$f" >/dev/null 2>&1 || :
+  printf '%s' "$f"
+}
+db_repo() {  # <label> -> a fresh repository with one commit, engaged by DB_SID
+  local r="$DB_ROOT/$1"
+  rm -rf "$r"; mkdir -p "$r/.bionic/tmp"
+  git -C "$r" init -q; git -C "$r" commit -q --allow-empty -m init
+  : > "$r/.bionic/tmp/engaged-$DB_SID.state"
+  printf '%s' "$r"
+}
+db_row() { printf '| %s | 4 | build | fix %s | — | 30 | REQ-1 | %s | — |' "$1" "$1" "$2"; }
+db_led() {
+  local r="${2%% of=*}" f="" m=""; [ "$r" = "$2" ] || { f="${2#* of=}"; f="${f%% *}"; }
+  case "$2" in *' promoted') m='|promoted=yes' ;; esac
+  printf 'born|row=%s|reason=%s%s%s' "$1" "$r" "${f:+|finding=$f}" "$m"
+}
+db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 build row an edit adds, then task-add of it as DB_SID
+  local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
+  [ "$5" != own ] || t=own
+  awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
+  case "${DB_NO_CAUSE:-}:$5" in *:regression*) ;; :*) db_cause "$p" "$3" ;; *) printf '\n## %s — Fix %s\n\nchanges: none\n' "$3" "$3" >> "$p" ;; esac
+  db_ta "$@"
+}
+# db_cause <plan> <id>: the row's section states its cause and that it changes none; a section DB_NO_CAUSE wrote, holding
+# only the changes line, gains the cause line under its heading.
+db_cause() {
+  if /usr/bin/grep -q "^## $2 " "$1"; then
+    awk -v h="## $2 " '{ print } index($0, h) == 1 { print ""; print "cause: the defect · belongs: lib · removes · removed by: the fix" }' "$1" > "$1.t" && mv "$1.t" "$1"
+  else
+    printf '\n## %s — Fix %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$2" "$2" >> "$1"
+  fi
+}
+db_ta() {
+  DB_RC=0
+  DB_OUT="$(cd "$2" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
+    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$1" task-add "$3" --born "$5" "${@:6}" 2>&1)" || DB_RC=$?
+}
+db_lib() { bash -c '. "$1/units.sh" >/dev/null 2>&1 && . "$1/run.sh" >/dev/null 2>&1 || exit 9; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@"; }
+DB_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
+db_mutant() {  # <name> <ERE of the line to remove> -> the mutant poker's path; `<name>.n` holds the count removed
+  local m="$DB_ROOT/mut-$1" s
+  # From empty: a link made over an existing link to a directory would land inside the tree it points at.
+  rm -rf "$m"; mkdir -p "$m/hooks" "$m/scripts"
+  for s in "$REPO_ROOT/payload/scripts"/*; do ln -s "$s" "$m/scripts/$(basename "$s")"; done
+  for s in "${BIONIC_HOOKS_DIR}"/*; do
+    case "$(basename "$s")" in session-poker.sh|poker) continue ;; esac
+    ln -s "$s" "$m/hooks/$(basename "$s")"
+  done
+  cp "$DB_POKER" "$m/hooks/session-poker.sh"; cp -R "${BIONIC_HOOKS_DIR}/poker" "$m/hooks/poker"
+  # The line and, for a refusal, the `exit 1` under it become `:`, so the verb goes on past the rule and nothing else changes.
+  awk -v re="$2" 'skip && /^[[:space:]]*exit 1[[:space:]]*$/ { print ":"; skip = 0; next } { skip = 0 }
+    $0 ~ re { print ":"; n++; skip = 1; next } { print } END { print n + 0 > "/dev/stderr" }' \
+    "${BIONIC_HOOKS_DIR}/poker/plan.sh" > "$m/hooks/poker/plan.sh" 2> "$DB_ROOT/mut-$1.n"
+  printf '%s' "$m/hooks/session-poker.sh"
+}
+db_mut_ok() {  # <name> <mutant> -> `1 0 differs` when one line was removed, the copy parses, and it is not the shipped file
+  printf '%s %s %s' "$(cat "$DB_ROOT/mut-$1.n")" "$(bash -n "${2%/session-poker.sh}/poker/plan.sh" >/dev/null 2>&1; echo "$?")" \
+    "$(cmp -s "${2%/session-poker.sh}/poker/plan.sh" "${BIONIC_HOOKS_DIR}/poker/plan.sh" && echo same || echo differs)"
+}
 section "1 — units_rows: the live table, thirteen fields per row, in the fixed order"
 
 expect_eq "the live specimen yields one line per data row (22)" "22" "$(nlines "$ROWS_LIVE")"
@@ -564,80 +659,6 @@ section "§DEBT — the review-born count: exempt under fix-policy: or counted, 
 # a copy with one rule removed.
 # fails-when: the reader calls an exempt row counted or a promoted or carried one exempt; the landing line prints one
 # total; the cap refusal, the fourth-fix refusal or the count on task-add's line is removed and no row here goes red.
-DB_SID="6e5d4c3b-2a1f-4e0d-9c8b-7a6f5e4d3c2b"
-DB_ROOT="$SANDBOX/debt"; mkdir -p "$DB_ROOT/home" "$DB_ROOT/config/bionic" "$DB_ROOT/gate" "$DB_ROOT/no-plugins"
-# Every second opinion task-add asks here is this claude's, first on PATH: it counts each ask and prints the reply
-# file, so no case reaches the live model.
-DB_OP="$DB_ROOT/opinion"
-mkdir -p "$DB_OP" && printf '#!/bin/sh\necho ask >> "${0%%/*}/count"; cat "${0%%/*}/reply"\n' > "$DB_OP/claude" && chmod +x "$DB_OP/claude"
-db_op() { printf '{"result": "%s"}\n' "$1" > "$DB_OP/reply"; : > "$DB_OP/count"; }  # <the reply's JSON, quotes escaped>
-db_op_n() { /usr/bin/grep -c . "$DB_OP/count" 2>/dev/null || :; }
-db_op '{\"ok\": true}'
-DB_OWN="record/wave-01-debt"; DB_CARRIED="record/wave-00-prior"
-db_log() { run_log "$1/.bionic/docs/plans/epic-99-fixture/wave-01-debt.plan.md"; }  # <repo> -> its debt plan's log
-db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> the plan path at 15, bound to DB_SID
-  local f="$1/.bionic/docs/plans/epic-99-fixture/wave-01-debt.plan.md" h e n=0
-  mkdir -p "${f%/*}" "$1/.bionic/docs/specs/epic-99-fixture" "$1/.bionic/docs/$DB_OWN" "$1/.bionic/docs/$DB_CARRIED"
-  printf '# requirements\n' > "$1/.bionic/docs/specs/epic-99-fixture/wave-01-debt.requirements.md"
-  printf '# spec\n' > "$1/.bionic/docs/specs/epic-99-fixture/wave-01-debt.spec.md"
-  h="$(git -C "$1" rev-parse HEAD 2>/dev/null)"
-  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S2 on lib/c1.sh:1 the first carried defect\nfinding: 2 S2 on lib/c2.sh:1 the second carried defect\nshown: 1 cat lib/c1.sh\nshown: 2 cat lib/c2.sh\nsentence: 1 the first carried defect reaches you\nsentence: 2 the second carried defect reaches you\n' \
-    "$h" "$h" > "$1/.bionic/docs/$DB_CARRIED/critic.md"
-  {
-    printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: bugfix\n'
-    printf 'rigor: double\nfix-cap: %s\n%sscale: wave\nmulti_agent: true\nuse_worktree: true\nhas_ui: false\n' "$2" "${5:+$5
-}"
-    printf 'walk: exempt\ndeploy_target: n/a\nworking-branch: wave/01-debt\nbase-sha: abc1234\n'
-    printf 'parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user\n---\n\n# fixture wave\n\n## Tasks\n\n'
-    printf '| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
-    printf '| T1 | 4 | build | the first build | — | 30 | REQ-1 | a.sh | — |\n| T2 | 4 | build | the second build | — | 30 | REQ-1 | b.sh | — |\n'
-    printf '%s' "${3:+$3
-}"
-    printf '| T5 | 5 | verify | the floor | T1, T2 | 30 | REQ-1 | — | — |\n\n'
-  } > "$f"
-  { printf '%s\n' 'step|n=1' 'step|n=2' 'step|n=3' 'step|n=4' 'approval|key=step3|by=fixture|said=approved' \
-      "proof|kind=review|head=$h|evidence=$DB_CARRIED/critic.md|question=adversarial|reader=w-adv|result=fail|scope=piece" \
-      'dispatch|row=T1|name=implementor' 'published|row=T1' 'dispatch|row=T2|name=w-T2' 'tree|row=T2|path=.worktrees/01-T2'
-    [ -z "$4" ] || printf '%s\n' "$4"
-  } | while IFS= read -r e; do n=$((n + 1)); printf 'run/v1|ev=%s|at=2026-10-20T00:00:%02dZ\n' "$e" "$n"; done > "$(db_log "$1")"
-  bound_marker "$1" "$DB_SID" "$f" >/dev/null 2>&1 || :
-  printf '%s' "$f"
-}
-db_repo() {  # <label> -> a fresh repository with one commit, engaged by DB_SID
-  local r="$DB_ROOT/$1"
-  rm -rf "$r"; mkdir -p "$r/.bionic/tmp"
-  git -C "$r" init -q; git -C "$r" commit -q --allow-empty -m init
-  : > "$r/.bionic/tmp/engaged-$DB_SID.state"
-  printf '%s' "$r"
-}
-db_row() { printf '| %s | 4 | build | fix %s | — | 30 | REQ-1 | %s | — |' "$1" "$1" "$2"; }
-db_led() {
-  local r="${2%% of=*}" f="" m=""; [ "$r" = "$2" ] || { f="${2#* of=}"; f="${f%% *}"; }
-  case "$2" in *' promoted') m='|promoted=yes' ;; esac
-  printf 'born|row=%s|reason=%s%s%s' "$1" "$r" "${f:+|finding=$f}" "$m"
-}
-db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 build row an edit adds, then task-add of it as DB_SID
-  local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
-  [ "$5" != own ] || t=own
-  awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
-  case "${DB_NO_CAUSE:-}:$5" in *:regression*) ;; :*) db_cause "$p" "$3" ;; *) printf '\n## %s — Fix %s\n\nchanges: none\n' "$3" "$3" >> "$p" ;; esac
-  db_ta "$@"
-}
-# db_cause <plan> <id>: the row's section states its cause and that it changes none; a section DB_NO_CAUSE wrote, holding
-# only the changes line, gains the cause line under its heading.
-db_cause() {
-  if /usr/bin/grep -q "^## $2 " "$1"; then
-    awk -v h="## $2 " '{ print } index($0, h) == 1 { print ""; print "cause: the defect · belongs: lib · removes · removed by: the fix" }' "$1" > "$1.t" && mv "$1.t" "$1"
-  else
-    printf '\n## %s — Fix %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$2" "$2" >> "$1"
-  fi
-}
-db_ta() {
-  DB_RC=0
-  DB_OUT="$(cd "$2" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
-    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$1" task-add "$3" --born "$5" "${@:6}" 2>&1)" || DB_RC=$?
-}
-db_lib() { bash -c '. "$1/units.sh" >/dev/null 2>&1 && . "$1/run.sh" >/dev/null 2>&1 || exit 9; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@"; }
 
 DBR="$(db_repo reader)"
 DB_ROWS="$(db_row T3 lib/x.sh)
@@ -674,7 +695,6 @@ expect_eq "DEBT-3 the landing line prints the counted rows against the cap, the 
   "rows: 3 planned · 5 added, no forecast stated · 3 of cap 2 counted (2 exempt)"$'\n'"added: T3 · no cause recorded ; T4 · no cause recorded ; T6 · no cause recorded ; T7 · no cause recorded ; T8 · regression a.test.sh" \
   "$(bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_growth "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PDR")"
 
-DB_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 db_cap() {  # <poker> -> green when a counted row past fix-cap: 1 is refused naming the count and its exit
   local r p
   r="$(db_repo cap)"
@@ -714,26 +734,6 @@ expect_eq "DEBT-4 the cap: a counted row past fix-cap: 1 is refused, naming the 
 expect_eq "DEBT-5 the fourth fix on one file is refused" "green" "$(db_file "$DB_POKER")"
 expect_eq "DEBT-6 task-add's line says which count it applied: exempt under the policy, or counted <n> of <cap>" "green" "$(db_count "$DB_POKER")"
 
-db_mutant() {  # <name> <ERE of the line to remove> -> the mutant poker's path; `<name>.n` holds the count removed
-  local m="$DB_ROOT/mut-$1" s
-  # From empty: a link made over an existing link to a directory would land inside the tree it points at.
-  rm -rf "$m"; mkdir -p "$m/hooks" "$m/scripts"
-  for s in "$REPO_ROOT/payload/scripts"/*; do ln -s "$s" "$m/scripts/$(basename "$s")"; done
-  for s in "${BIONIC_HOOKS_DIR}"/*; do
-    case "$(basename "$s")" in session-poker.sh|poker) continue ;; esac
-    ln -s "$s" "$m/hooks/$(basename "$s")"
-  done
-  cp "$DB_POKER" "$m/hooks/session-poker.sh"; cp -R "${BIONIC_HOOKS_DIR}/poker" "$m/hooks/poker"
-  # The line and, for a refusal, the `exit 1` under it become `:`, so the verb goes on past the rule and nothing else changes.
-  awk -v re="$2" 'skip && /^[[:space:]]*exit 1[[:space:]]*$/ { print ":"; skip = 0; next } { skip = 0 }
-    $0 ~ re { print ":"; n++; skip = 1; next } { print } END { print n + 0 > "/dev/stderr" }' \
-    "${BIONIC_HOOKS_DIR}/poker/plan.sh" > "$m/hooks/poker/plan.sh" 2> "$DB_ROOT/mut-$1.n"
-  printf '%s' "$m/hooks/session-poker.sh"
-}
-db_mut_ok() {  # <name> <mutant> -> `1 0 differs` when one line was removed, the copy parses, and it is not the shipped file
-  printf '%s %s %s' "$(cat "$DB_ROOT/mut-$1.n")" "$(bash -n "${2%/session-poker.sh}/poker/plan.sh" >/dev/null 2>&1; echo "$?")" \
-    "$(cmp -s "${2%/session-poker.sh}/poker/plan.sh" "${BIONIC_HOOKS_DIR}/poker/plan.sh" && echo same || echo differs)"
-}
 DBM_CAP="$(db_mutant cap 'die "task-add refused — [$]LINE_CAP_COUNTS: ')"
 expect_eq "DEBT-7 precondition: the cap mutant removes the one cap refusal, parses, and differs" "1 0 differs" "$(db_mut_ok cap "$DBM_CAP")"
 expect_eq "DEBT-7b with the cap refusal removed, DEBT-4's check goes red: the counted row past the cap is admitted" "red: admitted" "$(db_cap "$DBM_CAP")"
