@@ -443,17 +443,68 @@ units_field() {  # <record> <column name> -> the cell, empty if absent; rc 1 on 
 }
 
 
+# units_mark <task cell> <name> -> the words of the cell's ` · <name>: <words>` mark, which end at the next ` · `;
+# nothing, exit 0, when the cell has none.
+units_mark() {
+  local _um_t="${1:-}"
+  case "$_um_t" in
+    *" · ${2:-}: "*) _um_t="${_um_t#*" · ${2:-}: "}"; printf '%s' "${_um_t%%" · "*}" ;;
+  esac
+  return 0
+}
+
 # units_questions <record> -> the questions a review row declares, comma-joined, off its task cell's
-# ` · questions: <q,…>` tag, which ends at the next ` · `; nothing, exit 0, when it declares none.
+# ` · questions: <q,…>` mark; nothing, exit 0, when it declares none.
 units_questions() {
   local _uq_t
   units_field_v _uq_t "${1:-}" task || return 1
-  case "$_uq_t" in
-    *" · questions: "*)
-      _uq_t="${_uq_t#*" · questions: "}"; _uq_t="${_uq_t%%" · "*}"
-      _uq_t="${_uq_t%%[!a-z,]*}"; _uq_t="${_uq_t%,}"
-      printf '%s' "$_uq_t" ;;
-  esac
+  _uq_t="$(units_mark "$_uq_t" questions)"
+  _uq_t="${_uq_t%%[!a-z,]*}"; printf '%s' "${_uq_t%,}"
+  return 0
+}
+
+# units_reader <plan> [<questions>] -> rc 0 when the questions (comma-joined; none given, every one the plan's rigor
+# owes) are one reader's at the plan's rigor and scale, with UNITS_READER that role, unprefixed; else rc 1 with
+# UNITS_READER_SAID the reason, naming the deal. At double the auditor holds `evidence` and the critic the other two; at
+# single the critic holds all three. A review row is one role's, so start, brief and task-add all ask this one deal.
+units_reader() {
+  local plan="${1:-}" decl="${2:-}" rigor scale lvl owed role q deal fix="" r qs first="" mixed=""
+  UNITS_READER_SAID=""; UNITS_READER=""
+  bionic_need run.sh plan_frontmatter_get && bionic_need proof.sh facts_owed || {
+    UNITS_READER_SAID="the library that deals the questions (lib/proof.sh) did not load"; return 1; }
+  rigor="$(plan_frontmatter_get "$plan" rigor)"; scale="$(plan_frontmatter_get "$plan" scale)"
+  lvl="$(rigor_level "$rigor" 2>/dev/null)" || lvl="${rigor:-none}"
+  if ! owed="$(facts_owed "$rigor" "$scale" 2>/dev/null)" || [ -z "$owed" ]; then
+    UNITS_READER_SAID="the plan's rigor (${rigor:-none}) and scale (${scale:-none}) deal no question, so there is none to declare"
+    return 1
+  fi
+  # One reader a line, `<role>:<its questions>`, in the dealing's order; the piece read writes the record.
+  deal="$(printf '%s\n' "$owed" | awk -F'\t' '$1 == "review" && $4 == "piece" {
+    r = $3; sub(/^bionic:/, "", r)
+    if (!(r in a)) ord[++k] = r
+    a[r] = a[r] (a[r] == "" ? "" : ",") $2 }
+    END { for (i = 1; i <= k; i++) print ord[i] ":" a[ord[i]] }')"
+  [ -n "$decl" ] || decl="$(printf '%s\n' "$deal" | awk -F: 'NF == 2 { printf "%s%s", (n++ ? "," : ""), $2 }')"
+  for q in ${decl//,/ }; do
+    role="$(printf '%s\n' "$deal" | awk -F: -v q="$q" '{ n = split($2, w, ","); for (i = 1; i <= n; i++) if (w[i] == q) { print $1; exit } }')"
+    if [ -z "$role" ]; then
+      UNITS_READER_SAID="$q is dealt to no role at $lvl rigor, scale ${scale:-none}"
+      return 1
+    fi
+    [ -n "$first" ] || first="$role"
+    [ "$role" = "$first" ] || mixed=1
+  done
+  if [ -n "$mixed" ]; then
+    while IFS=: read -r r qs; do
+      [ -n "$r" ] || continue
+      fix="${fix:+$fix, }${qs//,/ and } the $r's"
+    done <<EOF
+$deal
+EOF
+    UNITS_READER_SAID="${decl//,/ and } are dealt to different roles at $lvl rigor ($fix), and a review row is one role's"
+    return 1
+  fi
+  UNITS_READER="$first"
   return 0
 }
 
@@ -477,11 +528,17 @@ units_kinds() {
     c == "" || (c == "slot" && $2 == w) || (c == "role" && $3 == w) { printf "%s%s", (n++ ? " " : ""), $1 }'
 }
 
-# units_kind_role <kind> <task cell> -> on a `tag` kind, `senior-implementor` for `complexity: complex`, `implementor`
-# for standard; nothing otherwise: no role is guessed.
+# units_kind_role <kind> <task cell> [<plan>] -> on a `tag` kind, `senior-implementor` for `complexity: complex`,
+# `implementor` for standard; on a `questions` kind with <plan>, the one role its questions are dealt to
+# (`units_reader`); nothing otherwise: no role is guessed.
 units_kind_role() {
-  local re='^(.*[^[:alnum:]_-])?complexity:[[:space:]]*([[:alpha:]]+)'
-  [ "$(_units_kind_word "${1:-}")" = tag ] || return 0
+  local re='^(.*[^[:alnum:]_-])?complexity:[[:space:]]*([[:alpha:]]+)' word
+  word="$(_units_kind_word "${1:-}")"
+  if [ "$word" = questions ] && [ -n "${3:-}" ]; then
+    units_reader "$3" "$(units_questions "$(printf '\t\t%s\t%s' "$1" "${2:-}")")" && printf '%s' "$UNITS_READER"
+    return 0
+  fi
+  [ "$word" = tag ] || return 0
   [[ "${2:-}" =~ $re ]] || return 0
   case "${BASH_REMATCH[2]}" in complex) printf 'senior-implementor' ;; standard) printf 'implementor' ;; esac
 }
