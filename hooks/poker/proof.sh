@@ -1112,7 +1112,7 @@ PF_OTHER_LIST
     fi
     # The head is the one the evidence read (`proof_attested`); the working head only bounds it: a run's log read that
     # head on a clean tree, a review a commit on its history. A review's or reading's range starts at or before the last
-    # proof of its question. A config still carrying `floor-attestation:` is refused by name. No checkout is asked.
+    # proof of its question. No checkout is asked.
     # A floor's logs are each judged by the floor's grammar (`_proof_floor_log`), the first refusal is the verb's, and
     # logs at different heads are refused naming each. The owed reds are the union.
     PF_OWED=""
@@ -1794,7 +1794,7 @@ DSP_READINGS
   # run's record, opens `head=<40-hex> dirty=<n>`, then `command: <cmd>`, the output, and ends `rc=<n>`; the verb exits
   # with that code. It writes no proof: `proof-add regression` is its line's one writer and judges any log, so a project
   # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
-  # neither key nor runner it refuses, naming that way; `floor-attestation:` is refused first (`proof_floor_retired`).
+  # neither key nor runner it refuses, naming that way.
   # RULE 1-3 below refuse a whole run. A head past the last run is run again.
   # `starter=` on the run line: the orchestrator by default; `--starter person`, a hand-hold, the person's latest message.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
@@ -1858,10 +1858,6 @@ DSP_READINGS
     if ! bionic_need proof.sh proof_state \
        || ! declare -F proof_state >/dev/null 2>&1; then
       poker_unloaded "lib/proof.sh" "regression-run $FR_AGAIN"
-    fi
-    if FR_RETIRED="$(proof_floor_retired "$FR_ROOT")"; then
-      die "REFUSED — $(clean "$FR_RETIRED"). Nothing was run."
-      exit 1
     fi
     plan_verb_open regression-run
     PK_FIELDS=(); [ "$FR_STARTER" != person ] || { poker_latest "$PV_PLAN" || exit 1; FR_REASON="$PK_SAID"; }

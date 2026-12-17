@@ -1,7 +1,7 @@
 # bionic
 
 Bionic is a Claude Code plugin that brings one engineering lifecycle into every project you
-open. It ships a governed SDLC skill, four technique skills, six subagent roles Claude hands
+open. It ships a governed SDLC skill, three technique skills, six subagent roles Claude hands
 work to, and a small set of walls that refuse commands you would have regretted. It travels
 with you rather than with a repository: install it once and the same discipline applies
 wherever you open Claude Code.
@@ -162,17 +162,6 @@ the state you were about to measure.
 `/bionic:map-instrument-narrow` starts it. It produces a written architectural model,
 captured measurements, and a named root cause, each one written down before the next begins.
 
-### `excalidraw-diagram` — diagrams that argue
-
-Generates Excalidraw JSON for a picture that makes an argument — fan-out for one-to-many, a
-timeline for a sequence, convergence for aggregation — rather than a grid of labelled boxes.
-It then renders the diagram to PNG, looks at the render, and fixes what it sees, in a loop
-until the picture matches the design.
-
-Reach for it when a layout is genuinely hand-arranged. For a diagram whose structure can be
-composed, canonical-sdlc's own format policy prefers SVG, which is simultaneously the source,
-the shipped artifact and a test surface.
-
 ### `decision` — every decision in one shape
 
 Puts a decision to you under a numbered heading, `D<n> · Step <s>`, in four parts, always in
@@ -191,10 +180,6 @@ is weighty enough, and stays a local file unless you ask for a link.
 
 `/bionic:decision` with nothing after it puts whatever was last under discussion into the
 shape. Nothing is recorded per decision.
-
-`/bionic:excalidraw-diagram` starts it. The renderer it drives — a Python environment and a
-headless Chromium — is not installed with the plugin: the first render offers each half once,
-on consent, and `/bionic:doctor` reports both.
 
 ## The commands
 

@@ -469,7 +469,7 @@ record_row_land() {
 # and commits it where `part_target` says, so the branch the pull request is opened from carries it. In the release
 # order it refuses until `approved: release` is written, since its last lines are the release reply's waivers. The
 # judge holds the commit covered by its parent's check and approval while it is the fresh render (`proof_part_base`).
-# The landing record gains `ev=integrate|row=<row>|part=reviews|commit=<c>|branch=<b>|tree=<t>`. Nothing to render, or
+# The run's log gains `ev=published|part=reviews|commit=<c>|branch=<b>|tree=<t>|by=<row>`. Nothing to render, or
 # the part already listed: exit 0. The branch leaves the machine only by the person's push.
 #
 # part_target <plan> <root> [<row>] sets PT_TREE, PT_BRANCH and PT_HEAD: a doc or integrate row active with a tree takes
@@ -960,7 +960,7 @@ poker_verb_pr_facts() {
 # (`proof_findings_standing`), one bullet per stated sentence (`proof_finding_sentence`), in place of the written
 # section: a bullet written by hand is not kept, for a limit a fix removed must leave the entry, and an entry with no
 # deferral has none. Committed through `part_target` and `part_land`;
-# the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
+# the run's log gains `ev=published|part=known-limits|commit=<c>|branch=<b>|tree=<t>|by=<row>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
 KL_UNSTATED=""

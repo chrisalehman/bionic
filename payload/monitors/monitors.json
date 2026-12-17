@@ -1,0 +1,7 @@
+[
+  {
+    "name": "watch",
+    "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh\" --relay",
+    "description": "bionic watch"
+  }
+]
