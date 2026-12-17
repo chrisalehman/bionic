@@ -260,6 +260,62 @@ db_mut_ok() {  # <name> <mutant> -> `1 0 differs` when one line was removed, the
   printf '%s %s %s' "$(cat "$DB_ROOT/mut-$1.n")" "$(bash -n "${2%/session-poker.sh}/poker/plan.sh" >/dev/null 2>&1; echo "$?")" \
     "$(cmp -s "${2%/session-poker.sh}/poker/plan.sh" "${BIONIC_HOOKS_DIR}/poker/plan.sh" && echo same || echo differs)"
 }
+O5="$SANDBOX/docs/plans/e/o5.plan.md"; mkdir -p "${O5%/*}"
+o5() { printf -- "$U_PAGE" > "$O5"; printf '| %s | %s | %s | t | %s | 30m | R | %s | — |\n' "$@" >> "$O5"; }   # <id step kind deps files>...
+o5log() { O5_LOG="$(run_log "$O5")"; mkdir -p "${O5_LOG%/*}"; printf 'run/v1|ev=%s|at=2026-11-01T00:00:00Z\n' 'step|n=7' "$@" > "$O5_LOG"; }   # <event>... -> the run's log
+ov() { call_out_rc units_validate "$O5"; }
+O5_REG="T5 5 test — r/T5.md"; O5_REV="T6 6 review — r/T6.md"; O5_REL="T7 7 doc — CHANGELOG.md"
+OR_REGLINE='T5: the regression row comes after the review row T6; the order is build, regression, review, release: put T5 at step 5, ahead of T6'
+PO_ORD='T7: the release row comes ahead of the review row T9; the order is build, regression, review, release: put T7 at step 7, after T9'
+PROOF_LIB="$REPO_ROOT/payload/scripts/lib/proof.sh"
+LINE_LIB="$REPO_ROOT/payload/scripts/lib/line.sh"
+RR="$SANDBOX/release-repo"
+git init -q "$RR"
+printf 'a\n' > "$RR/a.sh"; git -C "$RR" add a.sh; git -C "$RR" commit -qm base; RB="$(git -C "$RR" rev-parse HEAD)"
+mkdir -p "$RR/payload/.claude-plugin" "$RR/payload/commands" "$RR/payload/integrity" "$RR/tests" "$RR/docs/adrs"
+for f in CHANGELOG.md payload/.claude-plugin/plugin.json payload/commands/help.md payload/integrity/rendered.sha256 \
+  docs/adrs/adr-001-a.md; do printf 'x\n' > "$RR/$f"; done
+git -C "$RR" add -A; git -C "$RR" commit -qm release; RH="$(git -C "$RR" rev-parse HEAD)"
+RP="$(plan_fixture --current 7 "$RR/.bionic/docs/plans/release.plan.md" task)"
+printf 'run/v1|ev=proof|kind=check|head=%s|evidence=check.log|at=2026-10-20T00:00:00Z\n' "$RH" >> "$(plan_fixture_log "$RP")"; seal_fixture "$RP" "$(plan_fixture_log "$RP")"
+bash -c '. "$1" && . "$2" || exit 1; for s in $(_proof_release_readers); do line_event "$3" verdict row=T8 "commit=$4" "suite=$s" result=green log=- admitted=1000 width=-; done' _ "$LINE_LIB" "$PROOF_LIB" "$RP" "$RH"
+cover() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; facts_cover "$2" "$3" "$4"; echo "rc=$?"' _ "$PROOF_LIB" "$RP" "$RB" "$RH"; }
+own_has() { case "$1" in *"$2"*) echo yes ;; esac; }
+own_ev() { /usr/bin/grep -h "|ev=born|row=$2|" "$(db_log "$1")" 2>/dev/null || true; }
+LV_P="$SANDBOX/docs/plans/e/w.plan.md"; mkdir -p "${LV_P%/*}"
+lv_world() {  # -> LV_P with T1 and T2 launched in LV_LOG, its log
+  { printf -- "$U_PAGE_GAP"
+    printf '| T1 | 4 | build | one | — | 30m | R | a.sh | — |\n| T2 | 4 | build | two | — | 30m | R | b.sh | — |\n'; } > "$LV_P"
+  LV_LOG="$(run_log "$LV_P")"; mkdir -p "${LV_LOG%/*}"
+  u_log > "$LV_LOG"
+  lv_log dispatch row=T1 name=a1 brief=b sum=s
+  lv_log dispatch row=T2 name=w-T2 brief=b sum=s
+}
+dp_world() {  # -> DP with three rows, LV_LOG its log
+  printf -- "$U_PAGE"'%s\n%s\n%s\n' '| T1 | 4 | build | one | — | 30m | R | a.sh | — |' '| T2 | 4 | build | two | T1 | 30m | R | b.sh | — |' '| T3 | 4 | build | three | — | 30m | R | c.sh | — |' > "$DP"
+  LV_LOG="$(run_log "$DP")"; mkdir -p "${LV_LOG%/*}"
+}
+u_cols() {  # <plan> <awk expression of a row> <ids, space-separated> -> that expression for each id, in the order asked, from one units_rows
+  call units_rows "$1" | awk -F'\t' -v ids="$3" "BEGIN { n = split(ids, w, \" \") } { s[\$1] = $2 } END { for (i = 1; i <= n; i++) printf \"%s%s\", (i > 1 ? \" \" : \"\"), s[w[i]] }"
+}
+lv() { u_cols "${2:-$LV_P}" '$10 "/" $5' "$1"; }  # <id or ids> [plan]
+lv_log() { bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append "${@:3}"' _ "${LIB%/*}" "$LV_LOG" "$@"; }
+DP="$SANDBOX/docs/plans/e/d.plan.md"; dq() { bash -c '. "$1/reader.sh" && reader_main "$2" "${@:3}"' _ "${LIB%/*}" "$DP" "$@"; }
+PT="$SANDBOX/docs/plans/e/pt.plan.md"; mkdir -p "${PT%/*}"
+pt() { printf -- "$U_PAGE" > "$PT"; printf '| %s | %s | %s | %s | %s | 30m | R | %s | — |\n' "$@" >> "$PT"; }
+pw() { call plan_read_waits "$PT" "$1" | awk -F'\t' '$2 == "kind" { k = $4 } $2 == "row" { r = r (r == "" ? "" : " ") $3 } END { printf "%s|%s", k, r }'; }
+PT_TAIL=(T4 6 review rev — record/pt/T4.md T5 7 doc rel — CHANGELOG.md T6 8 integrate merge — record/pt/T6.md)
+pt_land() { printf 'run/v1|ev=published|row=%s|commit=c%s|by=w|at=2026-11-01T00:00:0%sZ\n' "$@" >> "$PT_LOG"; }   # <row> <n> <second>... -> each row landed in PT's log
+PT_LOG="$(run_log "$PT")"; mkdir -p "${PT_LOG%/*}"
+u_log 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
+prd_poke() {  # <id> <suite> -> DB_OUT, DB_RC: a step-4 build row an edit adds, then task-add of it born of <suite>'s red
+  awk -v r="| $1 | 4 | build | Fix $2. It is green again. · born: regression | — | 30 | REQ-1 | lib/$1.sh | — |" '{ print } /^\| T3 \|/ { print r }' "$PRD_P" > "$PRD_P.t" && mv "$PRD_P.t" "$PRD_P"
+  DB_RC=0; DB_OUT="$(cd "$PRD_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
+    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$DB_POKER" task-add "$1" --born "regression:$2" 2>&1)" || DB_RC=$?
+}
+kd_spelt() {  # <fixed string> -> the code files under payload/scripts and hooks that spell it, paths from the tree
+  (cd "$REPO_ROOT" && /usr/bin/grep -rlF -- "$1" payload/scripts hooks 2>/dev/null | sort | paste -sd' ' -)
+}
 section "1 — units_rows: the live table, thirteen fields per row, in the fixed order"
 
 expect_eq "the live specimen yields one line per data row (22)" "22" "$(nlines "$ROWS_LIVE")"
@@ -481,12 +537,6 @@ expect_contains "T23's task cell keeps its pipe" "PreToolUse|Bash" \
   "$(printf '%s\n' "$ESC_T23" | cut -f4)"
 
 section "§ORDER — build, regression, review, release: units_validate refuses any other order naming the rows; units_order reads it"
-O5="$SANDBOX/docs/plans/e/o5.plan.md"; mkdir -p "${O5%/*}"
-o5() { printf -- "$U_PAGE" > "$O5"; printf '| %s | %s | %s | t | %s | 30m | R | %s | — |\n' "$@" >> "$O5"; }   # <id step kind deps files>...
-o5log() { O5_LOG="$(run_log "$O5")"; mkdir -p "${O5_LOG%/*}"; printf 'run/v1|ev=%s|at=2026-11-01T00:00:00Z\n' 'step|n=7' "$@" > "$O5_LOG"; }   # <event>... -> the run's log
-ov() { call_out_rc units_validate "$O5"; }
-O5_REG="T5 5 test — r/T5.md"; O5_REV="T6 6 review — r/T6.md"; O5_REL="T7 7 doc — CHANGELOG.md"
-OR_REGLINE='T5: the regression row comes after the review row T6; the order is build, regression, review, release: put T5 at step 5, ahead of T6'
 # shellcheck disable=SC2086
 o5 $O5_REG $O5_REV $O5_REL; o5log
 expect_eq "ORD-1b units_order names the regression row of the ordered page" "T5|0" "$(call_out_rc units_order "$O5")"
@@ -507,7 +557,6 @@ AP_P="$AP_REPO/.bionic/docs/plans/ap.plan.md"
 AP_H="$(printf '%040d' 1)"
 ap_state() { printf '%s|%s' "$(call_out_rc units_validate "$AP_P")" "$(call units_post_readers "$AP_P")"; }
 AP_T9="$(printf 'T9\tpending\tunread')"
-PO_ORD='T7: the release row comes ahead of the review row T9; the order is build, regression, review, release: put T7 at step 7, after T9'
 
 ap15() {  # <published row>... -> AP_P at 15, and its log
   local r
@@ -550,8 +599,6 @@ rm -f "$AP_COPY"
 
 section "§JUDGE — covered at the last green whole run's head; past it each commit owes its row's suites, never a second whole run"
 
-PROOF_LIB="$REPO_ROOT/payload/scripts/lib/proof.sh"
-LINE_LIB="$REPO_ROOT/payload/scripts/lib/line.sh"
 JR="$SANDBOX/judge-repo"
 git init -q "$JR"
 printf 'a\n' > "$JR/a.sh"; git -C "$JR" add a.sh; git -C "$JR" commit -qm H
@@ -577,17 +624,6 @@ proved() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _line_proved "$2" a.test
 expect_eq "a verdict at a commit proves its suite at that commit" "$(printf '%s\nrc=0' "$JH1")" "$(proved "$JH1")"
 expect_eq "…and a reads key in its place is refused" "rc=1" "$(proved "reads=$(printf '%064d' 7)")"
 
-RR="$SANDBOX/release-repo"
-git init -q "$RR"
-printf 'a\n' > "$RR/a.sh"; git -C "$RR" add a.sh; git -C "$RR" commit -qm base; RB="$(git -C "$RR" rev-parse HEAD)"
-mkdir -p "$RR/payload/.claude-plugin" "$RR/payload/commands" "$RR/payload/integrity" "$RR/tests" "$RR/docs/adrs"
-for f in CHANGELOG.md payload/.claude-plugin/plugin.json payload/commands/help.md payload/integrity/rendered.sha256 \
-  docs/adrs/adr-001-a.md; do printf 'x\n' > "$RR/$f"; done
-git -C "$RR" add -A; git -C "$RR" commit -qm release; RH="$(git -C "$RR" rev-parse HEAD)"
-RP="$(plan_fixture --current 7 "$RR/.bionic/docs/plans/release.plan.md" task)"
-printf 'run/v1|ev=proof|kind=check|head=%s|evidence=check.log|at=2026-10-20T00:00:00Z\n' "$RH" >> "$(plan_fixture_log "$RP")"; seal_fixture "$RP" "$(plan_fixture_log "$RP")"
-bash -c '. "$1" && . "$2" || exit 1; for s in $(_proof_release_readers); do line_event "$3" verdict row=T8 "commit=$4" "suite=$s" result=green log=- admitted=1000 width=-; done' _ "$LINE_LIB" "$PROOF_LIB" "$RP" "$RH"
-cover() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; facts_cover "$2" "$3" "$4"; echo "rc=$?"' _ "$PROOF_LIB" "$RP" "$RB" "$RH"; }
 expect_eq "a release commit with the check suite and a promoted ADR, a check and its readers green at it: release" "$(printf 'cover %s release\nrc=0' "$RH")" "$(cover)"
 
 section "§WALK — the regression walk excuses a release commit whose check passed, as the judge's cover reads it"
@@ -758,8 +794,6 @@ section "§OWN — a row born on the orchestrator's own call is counted by the o
 # The plan's files are the Files cells of its other rows; the cell carries ` · born: own` as an edit writes it.
 # fails-when: an own-call row is not counted against fix-cap:, one past the cap or naming a file no other row names is
 # taken, one inside both is refused, or its born event does not say who made it.
-own_has() { case "$1" in *"$2"*) echo yes ;; esac; }
-own_ev() { /usr/bin/grep -h "|ev=born|row=$2|" "$(db_log "$1")" 2>/dev/null || true; }
 OW_R="$(db_repo own-in)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
 expect_eq "OWN-1 inside the plan's files and under the cap, task-add --born own takes the row (exit 0) and says its count" \
@@ -956,24 +990,14 @@ expect_eq "ASK-4 a fix-policy: line below the header is not the plan's policy: t
   "$(bash -c '. "$1/units.sh" && . "$1/run.sh" && units_fix_policy "$2"' _ "${LIB%/*}" "$AK_P" 2>/dev/null)"
 
 section "§LIVE — a row's state and agent are the run's: a launch in the log, on the plan and its dry copy"
-LV_P="$SANDBOX/docs/plans/e/w.plan.md"; mkdir -p "${LV_P%/*}"
-{ printf -- "$U_PAGE_GAP"
-  printf '| T1 | 4 | build | one | — | 30m | R | a.sh | — |\n| T2 | 4 | build | two | — | 30m | R | b.sh | — |\n'; } > "$LV_P"
-LV_LOG="$(run_log "$LV_P")"; mkdir -p "${LV_LOG%/*}"
-u_cols() {  # <plan> <awk expression of a row> <ids, space-separated> -> that expression for each id, in the order asked, from one units_rows
-  call units_rows "$1" | awk -F'\t' -v ids="$3" "BEGIN { n = split(ids, w, \" \") } { s[\$1] = $2 } END { for (i = 1; i <= n; i++) printf \"%s%s\", (i > 1 ? \" \" : \"\"), s[w[i]] }"
-}
-lv() { u_cols "${2:-$LV_P}" '$10 "/" $5' "$1"; }  # <id or ids> [plan]
-lv_log() { bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append "${@:3}"' _ "${LIB%/*}" "$LV_LOG" "$@"; }
-u_log > "$LV_LOG"
-lv_log dispatch row=T1 name=a1 brief=b sum=s
-lv_log dispatch row=T2 name=w-T2 brief=b sum=s
+lv_world
 cp "$LV_P" "$LV_P.dry.1"
 expect_eq "LIVE-2 a launch in the log reads active under its name, on the plan and its dry copy, and is not ready" \
   "active/w-T2 active/w-T2 active/a1|" "$(lv T2 "$LV_P.dry.1") $(lv 'T2 T1')|$(call units_ready "$LV_P" 4)"
 call units_dispatch_back "$LV_P" T2 w-T2
 
 section "§BORN — a row's birth is one born event in the run's log, and a marker in the page's text is none"
+lv_world
 lv_ev() {  # <event> <id>... -> " <count>" per id, from one read of the facts
   local f r; f="$(bash -c '. "$1/reader.sh" && reader_facts "$2"' _ "${LIB%/*}" "$LV_P")"
   for r in "${@:2}"; do printf ' %s' "$(printf '%s\n' "$f" | grep -c "^run/v1|ev=$1|.*row=$r|")"; done
@@ -990,6 +1014,7 @@ expect_eq "BORN-3 a born marker in the page's text, with no born event, is no bo
 sed -i.bak '/^## SDLC State$/,$d' "$LV_P"
 
 section "§BACK — a launch taken back is the log's cancel, the plan untouched"
+lv_world; call units_dispatch_back "$LV_P" T2 w-T2
 lv_log dispatch row=T2 name=w-T2b brief=b sum=s; BK_SUM="$(cksum < "$LV_P")"
 call units_row_back "$LV_P" T2
 expect_eq "BACK-1 a launch in the log returns to pending by one cancel, the plan untouched" "pending/ 1 same" \
@@ -1013,13 +1038,11 @@ expect_eq "TREE-2 with its launch it reads active under its name in its newest t
   "active/w-T2/.worktrees/t2b/3333eeee same" "$(tv T2) $([ "$(cksum < "$TV_P")" = "$TV_SUM" ] && echo same)"
 
 section "§LEDGER — a landed row with no line of its own is the reader's to answer: admitted when it answers landed"
-LV_LOG="$(run_log "$LV_P")"; call units_dispatch_back "$LV_P" T1 a1; lv_log published row=T2 commit=abcdef1 by=w-T2b
+lv_world; call units_dispatch_back "$LV_P" T1 a1; lv_log published row=T2 commit=abcdef1 by=w-T2b
 expect_eq "LEDGER-1 T2 landed by its event, with no line in the plan, owes nothing: the reader answers landed" "landed|" "$(lv T2 | cut -d/ -f1)|$(call units_findings "$LV_P")"
 
 section "§DROP — a drop in the run's log is the row's one answer at 15: dropped for the reader and the fill, holding no slot, a wait on it met"
-DP="$SANDBOX/docs/plans/e/d.plan.md"; dq() { bash -c '. "$1/reader.sh" && reader_main "$2" "${@:3}"' _ "${LIB%/*}" "$DP" "$@"; }
-printf -- "$U_PAGE"'%s\n%s\n%s\n' '| T1 | 4 | build | one | — | 30m | R | a.sh | — |' '| T2 | 4 | build | two | T1 | 30m | R | b.sh | — |' '| T3 | 4 | build | three | — | 30m | R | c.sh | — |' > "$DP"
-LV_LOG="$(run_log "$DP")"; mkdir -p "${LV_LOG%/*}"
+dp_world
 u_log 'dispatch|row=T3|name=w-T3|brief=b|sum=s' 3Z 'drop|row=T1|why=no longer owed' 4Z 'drop|row=T3|why=no longer owed' 5Z > "$LV_LOG"
 expect_eq "DROP-1 T1 and T3, one of them launched, read dropped by the reader and the fill; T2's wait on T1 is met, the only row ready" \
   "state=dropped state=dropped dropped/ dropped/w-T3|T2|ready=T2" "$(dq status T1 | head -1) $(dq status T3 | head -1) $(lv 'T1 T3' "$DP")|$(call units_ready "$DP" 4)|$(dq stop | grep '^ready=')"
@@ -1027,6 +1050,7 @@ call units_drop_event "$DP" T2 'the person said so'; DP_RC=$CALL_RC; call units_
 expect_eq "DROP-2 the one writer appends the person's words, and refuses words holding a bar" "0 2 1 state=dropped" "$DP_RC $CALL_RC $(grep -c '|ev=drop|row=T2|why=the person said so|at=' "$LV_LOG") $(dq status T2 | head -1)"
 
 section "§UNTIMED — a dispatch with no instant, in the one row fold: the reader's dispatched while no other fact of its row stands, never the fill's launch"
+dp_world
 printf 'run/v1|ev=%s\n' 'step|n=4|at=2026-11-01T00:00:01Z' 'published|row=T2|commit=c2|by=w|at=2026-11-01T00:00:02Z' 'dispatch|row=T1|name=a1|brief=b|sum=s' 'dispatch|row=T2|name=a2|brief=b|sum=s' > "$LV_LOG"
 expect_eq "UNTIMED-1 alone it reads dispatched and after a landing landed, and the fill holds neither launched" "state=dispatched state=landed pending/ landed/" "$(dq status T1 | head -1) $(dq status T2 | head -1) $(lv 'T1 T2' "$DP")"
 printf 'run/v1|ev=%s\n' 'tree|row=T1|path=/x/t1|branch=wt/t1|base=aaaaaaaaaaaa' 'tree|row=T2|path=/x/t2|branch=wt/t2|base=bbbbbbbbbbbb|at=2026-11-01T00:00:03Z' >> "$LV_LOG"
@@ -1034,6 +1058,7 @@ expect_eq "UNTIMED-2 a tree line with no instant is the reader's tree and never 
   "$(dq status T1 | grep '^tree=') $(dq status T2 | grep '^tree=') $(call units_rows "$DP" | awk -F'\t' '$1 == "T1" || $1 == "T2" { printf "%s%s:%s/%s", s, $1, $11, $12; s = " " }')"
 
 section "§NAMED — a task at 15 names in its deps the approval it waits on: admitted, held until it stands, its name the one approve takes"
+dp_world
 sed 's/| T1 | 30m/| T1, approval:D7 | 30m/' "$DP" > "$DP.n"; mv "$DP.n" "$DP"; sed 's/approval:D7/aproval:D7/' "$DP" > "$DP.bad"; u_log 'published|row=T1|commit=c1|by=w' 3Z > "$LV_LOG"
 expect_eq "NAMED-1 the wait is admitted; a misspelled one is refused, naming it" "|T2: dep aproval:D7 names no row in the table" "$(call units_validate "$DP")|$(call units_validate "$DP.bad")"
 NM_A="$(call units_ready "$DP" 4)|$(dq stop | grep '^ready=')|$(call units_approval_names "$DP" | paste -sd' ' -)"; printf 'run/v1|ev=approval|key=D7|by=me|at=2026-11-01T00:00:04Z\n' >> "$LV_LOG"
@@ -1041,8 +1066,8 @@ expect_eq "NAMED-2 the fill and the reader hold T2 while D7 is absent and ready 
 expect_eq "NAMED-7 asked for one task, its names alone; a plan it cannot read is a failure it returns, where the whole list answers nothing" "D7 plan|1|0" "$(call units_approval_names "$DP" T2 | paste -sd' ' -)|$(call_rc units_approval_names "$DP.none" T2)|$(call_rc units_approval_names "$DP.none")"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=2' 1Z 'approval|key=step3|by=me' 2Z > "$LV_LOG"
 expect_eq "NAMED-4 every task waits on the plan's approval by its kind: with the run at step 2, the fill offers none at step 4, as the reader offers none" "|ready=" "$(call units_ready "$DP" 4)|$(dq stop | grep '^ready=')"
-RP="$SANDBOX/docs/plans/e/r.plan.md"; rw() { call units_waiting "$RP" 8 | awk -F'\t' '$2 ~ /^approval:/ { print $1 " " $2 }'; }
-sed 's/| T2 | 4 | build | two | T1, approval:D7 |/| T2 | 8 | integrate | two | approval:release |/' "$DP" > "$RP"; LV_LOG="$(run_log "$RP")"; mkdir -p "${LV_LOG%/*}"; printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=8' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$LV_LOG"; RW_A="$(rw)"; sed -i.bak 's/| approval:release |/| — |/' "$RP"
+NP="$SANDBOX/docs/plans/e/r.plan.md"; rw() { call units_waiting "$NP" 8 | awk -F'\t' '$2 ~ /^approval:/ { print $1 " " $2 }'; }
+sed 's/| T2 | 4 | build | two | T1, approval:D7 |/| T2 | 8 | integrate | two | approval:release |/' "$DP" > "$NP"; LV_LOG="$(run_log "$NP")"; mkdir -p "${LV_LOG%/*}"; printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=8' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$LV_LOG"; RW_A="$(rw)"; sed -i.bak 's/| approval:release |/| — |/' "$NP"
 expect_eq "NAMED-6 with no release row an integrate task waits on the release approval it names, never on the one its kind implies" "T2 approval:release|" "$RW_A|$(rw)"
 expect_eq "NAMED-3 the stop wall's edit that makes a row wait names the deps cell and a row's id at 15" "deps RID" "$(bash -c '. "$1/stop.sh" && stop_wait_cell "$2"' _ "${LIB%/*}" "$DP")"
 
@@ -1101,19 +1126,12 @@ CV_A="$(cv covered)"; printf 'run/v1|ev=proof|kind=review|head=%s|question=adver
 expect_eq "COVER-1 a dep on a review row is met by cover: unregistered it waits though the judge reads covered; registered it waits while a question is uncovered and no longer once covered" \
   "1|1|0" "$CV_A|$(cv 'review adversarial critic piece uncovered')|$(cv covered)"
 
-PT="$SANDBOX/docs/plans/e/pt.plan.md"; mkdir -p "${PT%/*}"
-pt() { printf -- "$U_PAGE" > "$PT"; printf '| %s | %s | %s | %s | %s | 30m | R | %s | — |\n' "$@" >> "$PT"; }
-pw() { call plan_read_waits "$PT" "$1" | awk -F'\t' '$2 == "kind" { k = $4 } $2 == "row" { r = r (r == "" ? "" : " ") $3 } END { printf "%s|%s", k, r }'; }
-PT_TAIL=(T4 6 review rev — record/pt/T4.md T5 7 doc rel — CHANGELOG.md T6 8 integrate merge — record/pt/T6.md)
-pt_land() { printf 'run/v1|ev=published|row=%s|commit=c%s|by=w|at=2026-11-01T00:00:0%sZ\n' "$@" >> "$PT_LOG"; }   # <row> <n> <second>... -> each row landed in PT's log
 
 section "§POINT-NONE — a plan with no point reads the order and the waits it read at 2.2.0, and the whole run's open-row refusal holds until its last build row lands"
 # fails-when: a task cell that only resembles the mark is read as one, so the regression row stops waiting on a code row,
 # the order names another row, or the refusal of regression-run (rule 2, `units_floor_holds`) clears while a build row is
 # open. The plain page and the lookalike page differ only in their task cells; every reader must answer them alike.
 pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 5 test reg — record/pt/T3.md "${PT_TAIL[@]}"
-PT_LOG="$(run_log "$PT")"; mkdir -p "${PT_LOG%/*}"
-u_log 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
 PN_W="$(call plan_read_waits "$PT")"; PN_A="$(pw T3)|$(call units_order "$PT")|$(call units_floor_holds "$PT" "" | cut -f1 | paste -sd' ' -)|$(call units_validate "$PT"; printf '%s' "$CALL_RC")"
 pt T1 4 build 'b1 · pointer' — a.sh T2 4 build 'b2 · point: none' — b.sh T3 5 test 'reg · points · born: regression' — record/pt/T3.md "${PT_TAIL[@]}"
 expect_true "PN-0 precondition: the reader reads the plain page (a T3 kind line and its rows)" test -n "$PN_W"
@@ -1238,11 +1256,6 @@ section "§POINT-RED — a suite red in a point's run is born as a fix row whose
 PRD_R="$(db_repo point-red)"; PRD_H="$(git -C "$PRD_R" rev-parse HEAD)"
 PRD_P="$(db_plan "$PRD_R" 4 '| T3 | 4 | test | the whole run after T1 and T2 · point | T1, T2 | 30 | REQ-1 | .bionic/docs/record/wave-01-debt/T3.md | — |' \
   "proof|kind=point|head=$PRD_H|evidence=$DB_OWN/point-run-T3-$PRD_H.log|owed=b.test.sh|point=T3")"
-prd_poke() {  # <id> <suite> -> DB_OUT, DB_RC: a step-4 build row an edit adds, then task-add of it born of <suite>'s red
-  awk -v r="| $1 | 4 | build | Fix $2. It is green again. · born: regression | — | 30 | REQ-1 | lib/$1.sh | — |" '{ print } /^\| T3 \|/ { print r }' "$PRD_P" > "$PRD_P.t" && mv "$PRD_P.t" "$PRD_P"
-  DB_RC=0; DB_OUT="$(cd "$PRD_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
-    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$DB_POKER" task-add "$1" --born "regression:$2" 2>&1)" || DB_RC=$?
-}
 prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$(db_log "$PRD_R")" || :; } | log_untag | sed -e 's/^run\/v1//' -e 's/|at=.*//'; }
 prd_poke T6 b.test.sh
 expect_eq "PRD-1 task-add born of b.test.sh, which the point's proof owes, exits 0" "0" "$DB_RC"
@@ -1459,9 +1472,6 @@ pt T1 4 build b1 — a.sh T6 8 integrate merge — record/pt/T6.md T7 8 correcti
   T5 8 doc note CHANGELOG.md n.md T4 8 doc note2 T7 n2.md T8 9 close c CHANGELOG.md record/pt/T8.md
 expect_eq "KD-4e a path the correction writes: read at its step it is not waited on, read at a later step it is, and a deps cell naming the correction is obeyed" \
   "approval:plan,head,CHANGELOG.md|T1|merge,CHANGELOG.md|T6 T7|approval:plan,head,T7|T1 T7" "$(pw T5)|$(pw T8)|$(pw T4)"
-kd_spelt() {  # <fixed string> -> the code files under payload/scripts and hooks that spell it, paths from the tree
-  (cd "$REPO_ROOT" && /usr/bin/grep -rlF -- "$1" payload/scripts hooks 2>/dev/null | sort | paste -sd' ' -)
-}
 expect_eq "KD-5 the tag's rule is spelt in one file, the list's library" \
   "payload/scripts/lib/units.sh" "$(kd_spelt 'complexity:[[:space:]]*([[:alpha:]]+)')"
 expect_eq "KD-5b …and the kinds in one line nowhere, so the validator's words are the list's" \
