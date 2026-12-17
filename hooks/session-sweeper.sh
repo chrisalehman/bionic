@@ -398,10 +398,8 @@ transcript_of() {  # <session id> -> path on stdout, empty when there is none
 }
 
 # Records in order, TAB-separated: `S <to> <ts>` a send, `R <name> <ts> <body>` a reply, `N <id> <ts>`
-# a completed task-notification. A reply sent while the session is in its turn waits in the queue, and the session's
-# record of it is the queued one: it is the reply from then, and its later delivery is the same reply, not a second.
-# A queued record is read only when it opens with an agent's envelope, and only as that agent's reply: the person's own
-# words, and the notifications, are queued the same way.
+# a completed task-notification. A reply queued while the session is busy counts from then, once; a queued record
+# counts only as the reply of the agent whose envelope opens it.
 transcript_events() {  # <transcript>
   grep -F -e '"name":"SendMessage"' -e '<teammate-message' -e '<agent-message' -e '<task-notification' "$1" 2>/dev/null \
     | jq -R -r '
