@@ -173,9 +173,6 @@ claims_live() {  # <pattern>
   ps -eo command 2>/dev/null | grep -qF -- "$pat"
 }
 
-# The machine's clock, never a suite's pinned one.
-now_epoch() { date -u +%s; }
-
 # Folds `|` and control characters to a space, cut at 400. The body is hooks/session-poker.sh's
 # `clean`, whose second argument this file never passes.
 clean() {  # <value>
@@ -358,12 +355,12 @@ row_still_live() {  # <claims> <progress> <cadence> <launched_at> <roster row>
   p="$(abs_path "$prog")"
   if [ -e "$p" ]; then
     mtime="$(file_mtime "$p" || echo 0)"
-    age=$(( $(now_epoch) - mtime ))
+    age=$(( $(clock_epoch) - mtime ))
   else
     # Never written: dated from the launch.
     le="$(iso_epoch "$launched")"
     [ -n "$le" ] || return 1
-    age=$(( $(now_epoch) - le ))
+    age=$(( $(clock_epoch) - le ))
   fi
   [ "$age" -le "$cad_s" ] || return 1
   row_turn_ended "$5" && return 1
@@ -785,7 +782,7 @@ EOF
         fi
       fi
       # name= stays where readers find it, and detail=, the one field holding a sentence, stays last.
-      ledger_write "${LEDGER_SCHEMA}|event=ack|at=$(iso_now)|epoch=$(now_epoch)|pid=$$|session=${SESSION_ID}|name=${_name}${_ack_attr}${_ack_suffix}"
+      ledger_write "${LEDGER_SCHEMA}|event=ack|at=$(iso_now)|epoch=$(clock_epoch)|pid=$$|session=${SESSION_ID}|name=${_name}${_ack_attr}${_ack_suffix}"
       _recorded="${_recorded}${_recorded:+, }${_name}"
     done
     [ -n "$_recorded" ] || usage "ack needs at least one non-empty row name."
