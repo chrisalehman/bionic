@@ -13,7 +13,9 @@ awk 'NR == 1 { print; print "integration-branch: main"; next } { print }' "$PRR_
 printf 'rehearsal_landed() { return 0; }\n' > "$PRR_BASE/payload/scripts/lib/said.sh" \
   && git -C "$PRR_BASE" add -A && git -C "$PRR_BASE" commit --quiet -m "the row's work"
 
-printf '## Summary\n\nThe fixture'"'"'s one change.\n\n## What changed\n\n- said.sh answers.\n\n## Upgrade notes\n\nNone.\n' \
+# The summary's first line is the request's title.
+PRR_TITLE="The fixture answers from said.sh"
+printf '# %s\n\n## Summary\n\nThe fixture'"'"'s one change.\n\n## What changed\n\n- said.sh answers.\n\n## Upgrade notes\n\nNone.\n' "$PRR_TITLE" \
   > "$PRR_BASE/.bionic/docs/record/wave-x/pr-summary.md"
 
 # prr_set <base> <dir> -> <dir>/project a copy of <base>, <dir>/project.git its bare remote, <dir>/h the stand-in host: built once

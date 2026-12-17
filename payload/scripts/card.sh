@@ -965,26 +965,12 @@ _card_plan_root() {  # <plan path> -> the project root it resolves under, or ""
   project_root "$d" 2>/dev/null
 }
 
-# A plan at regression: yes names at least one planned whole run, and its budget of unplanned runs is a whole number.
-_card_runs_or_refuse() {  # <plan path> — returns when it holds, else exits 64
-  local b
-  b="$(plan_frontmatter_get "$1" unplanned-runs)"
-  case "${b:-1}" in *[!0-9]*)
-    printf 'REFUSED — unplanned-runs: reads %s; it takes a whole number of unplanned whole runs, 1 when absent\n' "$b" >&2; exit 64 ;;
-  esac
-  [ "$(plan_regression "$1")" = yes ] && [ -z "$(units_whole_runs "$1")" ] || return 0
-  printf 'REFUSED — the plan reads regression: yes and names no whole run: add a test row at step 5 or earlier for the run after the last build row, or a test row whose task carries '"'"' · point'"'"'\n' >&2
-  exit 64
-}
-
-# A plan that reads walk: required holds a task of the kind walk (lib/plan-read.sh `plan_walk_rows`), the row every
-# review waits on; one that does not say so owes none here.
-_card_walk_or_refuse() {  # <plan path> — returns when it holds, else exits 64
-  [ "$(plan_frontmatter_get "$1" walk)" = required ] || return 0
-  bionic_need plan-read.sh plan_walk_rows || { printf 'card.sh: step3 refused — the plan reader (lib/plan-read.sh) cannot be loaded\n' >&2; exit 1; }
-  plan_walk_rows "$1" >/dev/null && return 0
-  printf 'REFUSED — the plan reads walk: required and holds no task of the kind walk: add the walk as a task whose kind is walk, its record its artifact, or set walk: exempt at Step 0\n' >&2
-  exit 64
+# Every fault the plan's text shows that a later step refuses, at once: lib/units.sh `units_runnable`.
+_card_runnable_or_refuse() {  # <plan path> — returns when the plan can run, else exits 64 (1 when it cannot be read)
+  local f rc
+  f="$(units_runnable "$1")" && return 0
+  rc=$?; printf '%s\n' "$f" | sed 's/^/REFUSED — /' >&2
+  [ "$rc" = 1 ] && exit 64; exit 1
 }
 
 # Each planned whole run, their count, and the unplanned budget with its rule.
@@ -1121,14 +1107,7 @@ _card_chain() {  # <plan> <writer ceiling>
   CARD_CHAIN=""; CARD_CHAIN_MIN=0; CARD_TOTAL=0; CARD_PEAK=0; CARD_MEAN=0; CARD_RUNWAIT=""; CARD_ROWWAIT=""; CARD_CHAIN_ERR=""
   _card_units_rows "${1:-}"; rows="$CARD_UROWS"
   CARD_EDGES="$(units_edges "${1:-}" 2>/dev/null)" || CARD_EDGES=""
-  out="$( { printf '%s\n' "$rows" | awk -F'\t' '
-              $1 != "" && ($10 == "pending" || $10 == "active") {
-                m = 0; if (match($7, /^[0-9]+/)) m = substr($7, 1, RLENGTH) + 0
-                print "N\t" $1 "\t" m
-              }'
-            printf '%s\n' "$CARD_EDGES" | awk -F'\t' 'NF >= 2 && $1 != "" && !(($1, $2) in seen) {
-                seen[$1, $2] = 1; print "E\t" $1 "\t" $2 }'
-          } | units_width "${2:-1}" "${1:-}" 2>&1 )" || { CARD_CHAIN_ERR="${out#units_width: }"; return 1; }
+  out="$(units_plan_chain "${1:-}" "${2:-1}" "$rows" "$CARD_EDGES")" || { CARD_CHAIN_ERR="${out#units_width: }"; return 1; }
   while IFS= read -r line; do
     rest="${line#*"$CARD_TAB"}"
     case "$line" in
@@ -1138,16 +1117,11 @@ _card_chain() {  # <plan> <writer ceiling>
       width"$CARD_TAB"*) CARD_PEAK="${rest:-0}" ;;
       total"$CARD_TAB"*) CARD_TOTAL="${rest:-0}" ;;
       mean"$CARD_TAB"*) CARD_MEAN="$rest" ;;
-      edge"$CARD_TAB"*"$CARD_TAB"after-point)
-        rest="${rest%"$CARD_TAB"*}"; CARD_RUNWAIT="${CARD_RUNWAIT}${rest#*"$CARD_TAB"} ${rest%%"$CARD_TAB"*}"$'\n' ;;
+      wait"$CARD_TAB"waits-run"$CARD_TAB"*) rest="${rest#*"$CARD_TAB"}"; CARD_RUNWAIT="${CARD_RUNWAIT}${rest/"$CARD_TAB"/ }"$'\n' ;;
+      wait"$CARD_TAB"waits-row"$CARD_TAB"*) rest="${rest#*"$CARD_TAB"}"; CARD_ROWWAIT="${CARD_ROWWAIT}${rest/"$CARD_TAB"/ }"$'\n' ;;
     esac
   done < <(printf '%s\n' "$out")
   [ -n "$CARD_CHAIN_MIN" ] || CARD_CHAIN_MIN=0
-  # A shared file is asked of a wait the author wrote, the row's own id in its reads; a kind's default wait is not theirs.
-  CARD_ROWWAIT="$( { printf '%s\n' "$CARD_EDGES"; printf '\034\n'; printf '%s\n' "$out"; } | awk -F'\t' '
-    $0 == "\034" { part = 1; next }
-    !part { if (NF >= 3) rd[$1, $2] = "," $3 ","; next }
-    $1 == "edge" && $4 == "shared-file" && index(rd[$2, $3], "," $2 ",") { print $3 " " $2 }')"
   return 0
 }
 
@@ -1163,22 +1137,8 @@ _card_waits() {  # <mark>
   done <<< "$list"
 }
 
-# A wait on a whole run says why, and one on a row sharing a file what it needs from it, so a plan never holds a wait
-# no one can account for; the chain is read here, before any line draws.
-_card_waits_or_refuse() {  # <plan> — returns when each says why, else exits 64
-  local bad
-  CARD_CHAIN_RC=0
-  _card_chain "$1" "$(_card_chain_ceil "$1")" || CARD_CHAIN_RC=1
-  bad="$(_card_waits waits-run | awk 'NF == 2 { printf "%s%s waits on the whole run %s", (n++ ? "; " : ""), $1, $2 }')"
-  if [ -n "$bad" ]; then
-    printf 'REFUSED — %s, and its task cell says no why: add '"'"' · waits-run: <reason>'"'"' to it, or wait on what it reads\n' "$bad" >&2
-    exit 64
-  fi
-  bad="$(_card_waits waits-row | awk 'NF == 2 { printf "%s%s waits on %s and both write one file", (n++ ? "; " : ""), $1, $2 }')"
-  [ -n "$bad" ] || return 0
-  printf 'REFUSED — %s, and its task cell says not what it needs from it: add '"'"' · waits-row: <what it needs>'"'"' to it, or drop the wait\n' "$bad" >&2
-  exit 64
-}
+# The chain is read before any line draws; whether each wait says why is lib/units.sh `units_runnable`'s.
+_card_chain_read() { CARD_CHAIN_RC=0; _card_chain "$1" "$(_card_chain_ceil "$1")" || CARD_CHAIN_RC=1; }   # <plan>
 
 # On a table with a `reads` column or a page at 15, depends is what a row waits on: the ids `units_edges` puts
 # before it, then the cell's `approval:` and `ext:` tokens; a dash when none.
@@ -1801,7 +1761,7 @@ _card_step3() {  # <citation path> <artifact path as given>
   printf 'Step 3 · Plan\n\n'
   _card_branches 2 "$2"
   printf '\n'
-  _card_task_rows
+  _card_task_rows "$2"
   _card_render_batch task
   printf '\n'
   _card_chain_block "$2"
@@ -1872,20 +1832,20 @@ _card_size_net() {  # <plan> -> `<tests net> <tools net>`
   plan_budgets "$1" "$BUDGET_TEXT" | awk '$1 == "tests" { t = $2 } $1 == "tools" { w = $2 } END { print t + 0, w + 0 }'
 }
 
-_card_task_rows() {  # sets CARD_ROWS[] from WCARD_TROW[]
+_card_task_rows() {  # <plan> — sets CARD_ROWS[] from WCARD_TROW[]
   local row serves
   CARD_ROWS=()
   for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do
     _card_split "$row"
     serves="${CARD_CELLS[5]:-}"; [ -n "$serves" ] || serves="—"
-    CARD_ROWS[${#CARD_ROWS[@]}]="${CARD_CELLS[0]}${CARD_TAB}$(_card_title cell "${CARD_CELLS[1]:-}")${CARD_TAB}${serves}${CARD_TAB}${CARD_CELLS[2]:-}${CARD_TAB}$(_card_range "${CARD_CELLS[3]:-}")${CARD_TAB}$(_card_task_role "${CARD_CELLS[2]:-}" "${CARD_CELLS[6]:-}")${CARD_TAB}$(_card_cell_sentence "${CARD_CELLS[6]:-}")"
+    CARD_ROWS[${#CARD_ROWS[@]}]="${CARD_CELLS[0]}${CARD_TAB}$(_card_title cell "${CARD_CELLS[1]:-}")${CARD_TAB}${serves}${CARD_TAB}${CARD_CELLS[2]:-}${CARD_TAB}$(_card_range "${CARD_CELLS[3]:-}")${CARD_TAB}$(_card_task_role "${CARD_CELLS[2]:-}" "${CARD_CELLS[6]:-}" "$1")${CARD_TAB}$(_card_cell_sentence "${CARD_CELLS[6]:-}")"
   done
 }
 
 # The role is `units_kind_role`'s; no role is guessed.
-_card_task_role() {  # <kind> <Tasks cell> -> senior-implementor, implementor or —, on stdout
+_card_task_role() {  # <kind> <Tasks cell> <plan> -> the role, or —, on stdout
   local r
-  r="$(units_kind_role "${1:-}" "${2:-}")"
+  r="$(units_kind_role "${1:-}" "${2:-}" "${3:-}")"
   printf '%s' "${r:-—}"
 }
 
@@ -2326,7 +2286,7 @@ slow-suite|tests|count|approve:release|suite over ten minutes/suites over ten mi
 review|reviews|reason|waive:<question>|||
 finding|findings|reason|finding:<record>#<n>|||
 finding-fixed|findings|count|approve:release|finding fixed/findings fixed|-|*5
-finding-carried|findings|count|approve:release|finding carried as a known limit/findings carried as known limits|-|*5
+finding-carried|findings|reason|approve:release|||
 finding-unlogged|findings|count|approve:release|finding carried by its record alone/findings carried by their records alone|-|*5
 finding-unstated|findings|count|approve:release|finding with no sentence/findings with no sentence|-|*5
 decision|decisions|decision|every decision|||
@@ -2721,17 +2681,20 @@ _card_release_reviews() {
   done <<< "$RLK_review"
 }
 
+# A carried finding is drawn in the sentence the release entry and the pull request state for it, never counted.
 _card_release_findings() {
-  local l
+  local l k v
   _card_release_counts findings
-  [ -n "$RLK_finding" ] || return 0
-  printf 'Awaiting your decision\n'
-  while IFS= read -r l; do
-    [ -n "$l" ] || continue
-    _card_split "$l"
-    _card_line "  ${CARD_CELLS[1]:-}   ${CARD_CELLS[2]:-}"
-    [ "${CARD_CELLS[5]:--}" = - ] || { RL_CENSUS="${CARD_CELLS[6]:-}"; _card_line "       $(_card_unrun "${CARD_CELLS[5]#not run again: }")"; }
-  done <<< "$RLK_finding"
+  for k in finding finding-carried; do
+    v="RLK_${k//-/_}"; [ -n "${!v}" ] || continue
+    if [ "$k" = finding ]; then printf 'Awaiting your decision\n'; else printf 'Carried as known limits\n'; fi
+    while IFS= read -r l; do
+      [ -n "$l" ] || continue
+      _card_split "$l"
+      _card_line "  ${CARD_CELLS[1]:-}   ${CARD_CELLS[2]:-}"
+      [ "${CARD_CELLS[5]:--}" = - ] || { RL_CENSUS="${CARD_CELLS[6]:-}"; _card_line "       $(_card_unrun "${CARD_CELLS[5]#not run again: }")"; }
+    done <<< "${!v}"
+  done
 }
 
 _card_release_end() {
@@ -3547,7 +3510,7 @@ case "$1" in
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable artifact at '$2'"
     _card_load "$1" "$2" || _card_usage "$2: ${WCARD_ERR}"
     case "$1" in step1|step2|step3) _card_titles_or_refuse "$1" ;; esac
-    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_walk_or_refuse "$2"; _card_waits_or_refuse "$2"; _card_rules_or_refuse "$2"; }
+    [ "$1" != step3 ] || { _card_runnable_or_refuse "$2"; _card_chain_read "$2"; _card_rules_or_refuse "$2"; }
     if [ "$#" -gt 2 ]; then
       case "$1" in
         step1) shift; _card_step1_view "$@" ;;

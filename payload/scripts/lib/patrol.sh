@@ -795,6 +795,68 @@ watch_room_count() {
   echo "$n"
 }
 
+# ─── THE RELAY ───
+#
+# The plugin's monitor runs `hooks/watch.sh --relay` all session: a line it prints wakes the model with no error
+# label. A monitor's end costs a turn, so the relay ends only with its CLI. Its folder holds `relay` (`pid=`,
+# `start=`) and the handed lines; a rename claims each, so the relay prints it or the watcher takes it back.
+WATCH_RELAY_POLL=5
+WATCH_RELAY_WAIT=10
+
+watch_relay_dir() {  # <cli pid> -> path
+  case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
+  bionic_need roots.sh claude_home && printf '%s/bionic/watch/%s' "$(claude_home)" "$1"
+}
+
+# watch_relay_pid <cli pid> -> its live relay's pid; rc 1 none, or the number now another process's.
+watch_relay_pid() {
+  local d l p='' s=''
+  d="$(watch_relay_dir "${1:-}")" && [ -f "$d/relay" ] && [ ! -L "$d/relay" ] || return 1
+  while IFS= read -r l; do case "$l" in pid=*) p="${l#pid=}" ;; start=*) s="${l#start=}" ;; esac; done < "$d/relay"
+  case "$p" in ''|*[!0-9]*) return 1 ;; esac
+  [ -n "$s" ] && bionic_need alive.sh alive_run && alive_run "$p" "$s" && printf '%s\n' "$p"
+}
+
+# watch_relay_hand <cli pid> <line> -> rc 0 once the relay printed it; rc 1, taken back, past WATCH_RELAY_WAIT.
+watch_relay_hand() {
+  local d r f i=0
+  r="$(watch_relay_pid "${1:-}")" || return 1
+  d="$(watch_relay_dir "$1")"
+  bionic_need root.sh bionic_new && bionic_new "$d/.line" || return 1
+  f="$d/$(date +%s).$$.line"
+  { printf '%s\n' "${2:-}" >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$f"; } 2>/dev/null || { rm -f "$BIONIC_NEW"; return 1; }
+  kill -USR1 "$r" 2>/dev/null
+  while [ -e "$f" ] || [ -e "$f.taken" ]; do
+    [ "$i" -lt $(( WATCH_RELAY_WAIT * 10 )) ] || { rm "$f" 2>/dev/null || rm -f "$f.taken"; return 1; }
+    sleep 0.1; i=$(( i + 1 ))
+  done
+}
+
+# watch_relay <cli pid> -> each handed line printed on stdout, until the CLI ends; rc 1 with no CLI named.
+watch_relay() {
+  local d p f
+  bionic_need alive.sh alive_since && d="$(watch_relay_dir "${1:-}")" || return 1
+  kill -0 "$1" 2>/dev/null || return 0
+  for p in "${d%/*}"/*; do
+    case "${p##*/}" in ''|*[!0-9]*) continue ;; esac
+    [ -d "$p" ] && [ ! -L "$p" ] && ! kill -0 "${p##*/}" 2>/dev/null || continue
+    rm -f "$p/relay" "$p"/*.line* 2>/dev/null; rmdir "$p" 2>/dev/null
+  done
+  mkdir -p "$d" 2>/dev/null && _watch_write "$d/relay" "$d/.relay" "pid=$$" "start=$(alive_since "$$")" || return 1
+  _WRL_S=""
+  trap '[ -z "$_WRL_S" ] || kill "$_WRL_S" 2>/dev/null' USR1
+  while kill -0 "$1" 2>/dev/null; do
+    for f in "$d"/*.line; do
+      [ -f "$f" ] && mv "$f" "$f.taken" 2>/dev/null || continue
+      cat "$f.taken"; rm -f "$f.taken"
+    done
+    sleep "$WATCH_RELAY_POLL" & _WRL_S=$!
+    wait "$_WRL_S" 2>/dev/null; _WRL_S=""
+  done
+  rm -f "$d/relay"; rmdir "$d" 2>/dev/null
+  return 0
+}
+
 # ─── WHETHER A DISPATCH IS WATCHED ───
 #
 # watch_verdict <root> <sid> <engaged-at ISO> <transcript> -> one line, rc 0 admits a dispatch: watching, resting or

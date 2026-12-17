@@ -798,18 +798,6 @@ _matrix_urows() {
   _MATRIX_UROWS="$(units_rows "$1" 2>/dev/null)"
 }
 
-# matrix_fails_when_missing <plan> -> the first criterion whose Test design row has an empty Fails when cell.
-# [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-matrix_fails_when_missing() {
-  declare -F reader_criteria >/dev/null 2>&1 || _proof_reader_load >/dev/null 2>&1 || return 0
-  { reader_criteria "$1" 2>/dev/null; printf '\034\n'; plan_read_criteria "$1" 2>/dev/null; } | awk -F'\t' '
-    $0 == "\034" { part++; next }
-    !part { if ($0 != "") ord[++n] = $0; next }
-    { c = ""; f = ""; for (i = 1; i <= NF; i++) { if (index($i, "criterion=") == 1) c = substr($i, 11); if (index($i, "fails-when=") == 1) f = substr($i, 12) }
-      gsub(/^[ \t]+|[ \t]+$/, "", f); if (f == "—" || f == "-") f = ""; if (c != "") { ed[c] = 1; fw[c] = f } }
-    END { for (i = 1; i <= n; i++) { c = ord[i]; if ((c in ed) && fw[c] == "") { print c; exit } } }'
-}
-
 # user_confirmed_attributed: the form <user> <YYYY-MM-DD> <what>; it records who and when, and cannot prove the
 # person said it.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
@@ -1528,22 +1516,6 @@ Plan: $PLAN
 Fix: on the user's literal 'approved', record that approval of step3 — never on silence, a question, or a partial reply."
 }
 
-# validate_fails_when: from Step 4 each Test design row names the defect its test goes red on.
-# [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-validate_fails_when() {
-  local step ac
-  step=$(k2_step_num)
-  [ -n "$step" ] || return 0
-  [ "$step" -ge 4 ] || return 0
-  ac="$(matrix_fails_when_missing "$PLAN")"
-  [ -n "$ac" ] || return 0
-  _eg_detail="canonical-sdlc step ${CURRENT} — criterion '${ac}' names no 'fails-when:'; a test with no nameable failure is not a test.
-Plan: $PLAN
-Fix: write the planted defect this test must go red on in the criterion's '## Test design' Fails when cell."
-  refuse exit2 commit "that matrix row names no 'fails-when:'" "add a 'fails-when:' line" "$_eg_detail"
-  return 0
-}
-
 # validate_prototype_no_matrix_row: a prototype never discharges a criterion, so a kind prototype task named as
 # the task of a criterion is refused. Inert below Step 4.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
@@ -1972,7 +1944,6 @@ POINTER_STEPS="1 2 3 4"  # Step 6 must reach dispatch for the matrix prefix chec
 # The Step 4 arms, called before the pointer-step exit; validate_net_zero runs after them, at every step.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 validate_approved_by
-validate_fails_when
 validate_prototype_no_matrix_row
 validate_net_zero
 
@@ -2018,22 +1989,18 @@ validate_matrix() {
       "the run's facts could not be read, so no criterion's state can be judged." \
       "run the commit again; if it is refused the same way, the run's log or its record cannot be read: bash payload/scripts/reader.sh <plan> step names why."
   fi
-  if [ -z "$MATRIX_CELLS" ]; then
-    block_matrix "this plan has no verification matrix yet" "add one row per criterion" \
-      "the Verify gate requires the run's criteria: a '## Test design' row per criterion, read in the spec the plan's spec: line names, or in the plan's own table." \
-      "add the '## Test design' table to the spec, one row per criterion. See canonical-sdlc/SKILL.md Step 5."
+  # The plan card's own check of the criteria (lib/units.sh `units_runnable`): a plan edited after its card reaches
+  # this step too, and is never verified on criteria that cannot be.
+  if ! _eg_f="$(units_runnable "$PLAN" criteria)"; then
+    block_matrix "the plan's criteria cannot be verified" "correct each criterion named" \
+      "$(printf '%s\n' "$_eg_f" | paste -sd';' - | sed 's/;/; /g')." \
+      "correct each in the '## Test design' table, in the spec the plan's spec: line names or in the plan."
   fi
 
   rows="$(matrix_table_rows)"
   while IFS=$'\037' read -r ac tier status ev aud ucv row_is_waived; do
     [ -n "$ac" ] || continue
     aud="$(placeholder_cell "$aud")"
-    #     The tier comes from the test type of the Test design, through the scale profile.
-    case "$tier" in T[0-4]) ;; *)
-      block_matrix "${ac}'s tier is unknown" "use T0 through T4" \
-        "criterion '${ac}' has an invalid tier '${tier}' (want T0..T4: a test type of static, unit, hermetic, live or human)." \
-        "set the criterion's test type to one of static, unit, hermetic, live, human." ;;
-    esac
     #     The evidence of a criterion is its discharging proof, its confirmation the approval naming it. A row not
     #     yet owed (deferred) owes neither the per-tier keys nor the auditor arm.
     # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]

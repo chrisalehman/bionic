@@ -58,6 +58,13 @@ pr_template() {
   _roots_join "$1" "$v"
 }
 
+pr_draft() {  # <root> -> 0 true, 1 false or unset, 2 any other, printed: a typo is not off
+  local v
+  v="$(config_value "$1" pr-draft "")"
+  case "$v" in true) return 0 ;; ""|false) return 1 ;; esac
+  printf '%s' "$v"; return 2
+}
+
 # _roots_join <root> <value> -> <value> if absolute, else <root>/<value>: the rule every configurable root shares.
 _roots_join() {
   case "${2:-}" in

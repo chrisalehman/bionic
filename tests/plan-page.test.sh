@@ -27,7 +27,7 @@
 #   §WIDTH     a plan whose build row carries `· waits-run:` is admitted at the write; its Step-3 card prints the chain,
 #              peak, mean and the row waiting on a run with its reason; without the mark the card exits 64 naming it.
 #   §CHAIN     a task waiting on another it shares a file with carries `· waits-row:` saying what it needs, or the
-#              Step-3 card exits 64 naming the wait; a wait sharing only the census, or a wait by its kind's default
+#              Step-3 card exits 64 naming the wait (lib/units.sh `units_runnable`); a wait sharing only the census, or a wait by its kind's default
 #              alone, is not asked; the card prints the longest chain's tasks and minutes and the minutes in all.
 #   §UNAPPROVED a plan at Step 3 whose kept text is Step 2's: its card draws each row's depends cell and the chain.
 #   §RULE      every budget the plan card draws carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
@@ -40,6 +40,9 @@
 #   §LEAD      a plan whose base is two commits above the integration branch's last tag draws a `lead` row in the Step-3
 #              card's Branches block, naming the two commits and the change in code the release check counts; a plan whose
 #              base is the tagged commit draws no such row; a project declaring no release check names the commits alone.
+#   §CAN-RUN   the Step-3 card refuses, every fault at once and each with its fix, a plan whose full run is only a
+#              point, whose design holds no criteria or a criterion with no tier or no Fails when, whose review row's
+#              questions, records or artifact a start would refuse, whose Files hold no path, or whose fix-cap is no number.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -76,6 +79,13 @@ page() {
   printf -- '---\n\n## Goal\n\nA plan written by a person.\n\n'
   cat
 }
+# card_page [extra header line]... -> a plan the Step-3 card draws: page 15 with a forecast and one sound criterion.
+TD='## Test design
+
+| Requirement | Approach | Criterion | Test type | Test | Fails when |
+|---|---|---|---|---|---|
+| REQ-1 | a run | AC-1.1 | hermetic | `tests/a.test.sh` | the run is wrong |'
+card_page() { { cat; printf '\n%s\n' "$TD"; } | page 15 'fix-forecast: 1' "$@"; }
 
 # write_to <path> <text> -> HOOK_EXIT, and HOOK_SAID: the refusal with its detail (BIONIC_WALL_VERBOSE=1).
 write_plan() { write_to "$PD/wave-01-x.plan.md" "$1"; }
@@ -355,7 +365,7 @@ expect_status "…and the commit is admitted once the person approves step 2" 0 
 section "SIZE-KINDS"
 SKP="$PD/wave-09-sk.plan.md"
 SKT="$(printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first |/| The first. It grows. · adds: 50 · tests-adds: 300 · tools-adds: 7 |/')" \
-  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | page 15 'fix-forecast: 1' 'overrun-code: 0' 'overrun-tests: 0' 'overrun-tools: 0')"
+  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | card_page 'overrun-code: 0' 'overrun-tests: 0' 'overrun-tools: 0')"
 write_to "$SKP" "$SKT"
 expect_status "a plan whose rows state the four size tags of the tests and the workshop is admitted" 0 "$HOOK_EXIT"
 printf '%s\n' "$SKT" > "$SKP"
@@ -369,7 +379,7 @@ WDP="$PD/wave-10-wd.plan.md"
 wdt() { printf '## Tasks\n\n%s\n%s\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. | — | 60 |/')" \
   '| T2 | 4 | test | The run. It proves. · point | T1 | 60 | REQ-1 | record/T2.md | record/T2.md |' \
   "| T3 | 4 | build | The third. It reads. $1| T2 | 60 | REQ-1 | c.sh | record/T3.md |" \
-  '| T4 | 4 | build | The fourth. It builds. | — | 90 | REQ-1 | d.sh | record/T4.md |' | page 15 'fix-forecast: 1' ${2:+"$2"}; }
+  '| T4 | 4 | build | The fourth. It builds. | — | 90 | REQ-1 | d.sh | record/T4.md |' | card_page ${2:+"$2"}; }
 WDT="$(wdt '· waits-run: it reads the verdicts ')"
 write_to "$WDP" "$WDT"
 expect_status "a plan whose build row carries · waits-run: is admitted at the write" 0 "$HOOK_EXIT"
@@ -396,7 +406,7 @@ cht() { printf '## Tasks\n\n%s\n%s\n%s\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed
   '| T2 | 4 | build | The second. It builds. | — | 90 | REQ-1 | lib/b.sh, tests/CENSUS.md | record/T2.md |' \
   "| T3 | 4 | build | The third. It calls. $1| T1 | 30 | REQ-1 | lib/a.sh, lib/c.sh | record/T3.md |" \
   '| T4 | 4 | build | The fourth. It counts. | T2 | 30 | REQ-1 | lib/d.sh, tests/CENSUS.md | record/T4.md |' \
-  '| T5 | 4 | doc | The page. It tells. | — | 30 | REQ-1 | lib/a.sh, README.md | record/T5.md |' | page 15 'fix-forecast: 1'; }
+  '| T5 | 4 | doc | The page. It tells. | — | 30 | REQ-1 | lib/a.sh, README.md | record/T5.md |' | card_page; }
 chc() { printf '%s\n' "$1" > "$CHP"; CHC="$(pp_card3 "$CHP")"; CHX=$?; }
 CHT="$(cht '· waits-row: it calls the reader T1 adds ')"
 write_to "$CHP" "$CHT"
@@ -431,7 +441,7 @@ RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-
 rlt() { local IFS=$'\n'
   printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed "s/| the first |/| The first. It grows. · adds: 50 · tests-adds: $1 · tools-adds: 7 |/")" \
     '| T2 | 4 | test | The run. It proves. · point · tests-removes: 100 · tools-removes: 2 | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |' \
-    | page 15 'fix-forecast: 1' 'unplanned-runs: 2' $(printf '%s\n' "$RL_RULES" | /usr/bin/grep -vE "^overrun-($2):") ${3:+"$3"}; }
+    | card_page 'unplanned-runs: 2' $(printf '%s\n' "$RL_RULES" | /usr/bin/grep -vE "^overrun-($2):") ${3:+"$3"}; }
 rlr() { RLR="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$PP_CARD" "$@" 2>&1)"; RLX=$?; }
 rlc() { printf '%s\n' "$1" > "$RLP"; rlr step3 "$RLP"; }
 RLT="$(rlt 300 none)"
@@ -476,7 +486,7 @@ section "WALK"
 WKP="$PD/wave-13-wk.plan.md"
 WK_REV='| T2 | 6 | review | The read. It reads. · questions: evidence | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |'
 WK_WALK='| T3 | 5 | walk | The walk. It walks. | T1 | 30 | REQ-1 | record/walk.md | record/walk.md |'
-wkt() { printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. | — | 60 |/')" "$1" | page 15 'fix-forecast: 1' "$2"; }   # <rows> <walk: line> -> the plan
+wkt() { printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. | — | 60 |/')" "$1" | card_page "$2"; }   # <rows> <walk: line> -> the plan
 wkc() { printf '%s\n' "$1" > "$WKP"; WKC="$(pp_card3 "$WKP")"; WKX=$?; }
 WKT="$(wkt "$WK_REV"$'\n'"$WK_WALK" 'walk: required')"
 write_to "$WKP" "$WKT"
@@ -516,7 +526,7 @@ printf 'echo one\n# a comment\necho three four\n' > "$LD/payload/a.sh"; ldg comm
 LD_TAG="$(ldg rev-parse v1)"; LD_TIP="$(ldg rev-parse HEAD)"
 # ldp <base-sha> -> the Step-3 card of a plan on `main` whose base is <base-sha>, drawn in the scratch project
 ldp() {
-  printf '## Tasks\n\n%s\n' "${NINE/the first/The first. It builds.}" | page 15 'fix-forecast: 1' 'working-branch: wave/ld' 'integration-branch: main' "base-sha: $1" > "$LD/.bionic/docs/plans/epic-01-demo/wave-13-ld.plan.md"
+  printf '## Tasks\n\n%s\n' "${NINE/the first/The first. It builds.}" | card_page 'working-branch: wave/ld' 'integration-branch: main' "base-sha: $1" > "$LD/.bionic/docs/plans/epic-01-demo/wave-13-ld.plan.md"
   LDC="$(cd "$LD" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$PP_CARD" step3 "$LD/.bionic/docs/plans/epic-01-demo/wave-13-ld.plan.md" 2>&1)"; LDX=$?
 }
 printf 'release-check: bash %s/tests/lib/release-check.sh /dev/null\n' "$BIONIC_SCRIPTS_DIR" > "$LD/.bionic/config.yaml"
@@ -534,5 +544,43 @@ printf 'echo hi\n' > "$LD/.bionic/none.sh"; : > "$LD/.bionic/config.yaml"
 ldp "$LD_TIP"
 expect_contains "a project declaring no release check: the row names the commits alone" "lead          2 commits · above tag v1" "$LDC"
 expect_eq "…and drawing the card wrote no ref in the scratch repository" "$LD_REFS" "$(ldg for-each-ref | sha1sum)"
+
+section "CAN-RUN"
+# fails-when: a point taken as the final run, no criteria, an untyped or unfailable criterion, a review row no one
+# reader holds or short of records, its artifact or questions mark out of place, a Files entry no start carries, or a
+# cap that is no number is drawn; or the card names the first fault and stops.
+CRP="$PD/wave-14-cr.plan.md"
+CR_B='| T1 | 4 | build | The first. It builds. | — | 60 | REQ-1 | a.sh | record/T1.md |'
+CR_P='| T2 | 4 | test | The run. It proves. · point | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |'
+CR_F='| T3 | 5 | test | The full run. It proves. | T1 | 30 | REQ-1 | record/T3.md | record/T3.md |'
+crc() { printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n%s\n' "$1" \
+  | card_page "${@:2}" > "$CRP"; CRC="$(pp_card3 "$CRP")"; CRX=$?; }   # <rows> [<header line>]... -> CRC, CRX
+crc "$CR_B"$'\n'"$CR_P"$'\n'"$CR_F" 'regression: yes'
+expect_status "CR-0 control: a plan whose full run follows the build is drawn" 0 "$CRX"
+crc "$CR_B"$'\n'"$CR_P" 'regression: yes'
+expect_status "CR-1 a plan owing the full run whose only run is a point in the build: the card exits 64" 64 "$CRX"
+expect_contains "…naming the fix" "REFUSED — the plan reads regression: yes and runs the whole suite only at a point in the build: add a test row at step 5 or earlier" "$CRC"
+crc "$CR_B"; printf '%s\n' "$(sed '/^## Test design$/,$d' "$CRP")" > "$CRP"; CRC="$(pp_card3 "$CRP")"; CRX=$?
+expect_status "CR-2 a plan with no criteria: the card exits 64" 64 "$CRX"
+expect_contains "…naming the fix" "REFUSED — the design holds no criteria: add its ## Test design table" "$CRC"
+TD="${TD/| hermetic |/| bogus |}"; TD="${TD/the run is wrong/—}"; crc "$CR_B"; TD="${TD/| bogus |/| hermetic |}"; TD="${TD/| — |/| the run is wrong |}"
+expect_eq "CR-3 a criterion untyped and unfailable: the card exits 64, naming both at once" "64|1|1" \
+  "$CRX|$(/usr/bin/grep -c 'REFUSED — AC-1.1: its test type reads "bogus"' <<< "$CRC")|$(/usr/bin/grep -c 'REFUSED — AC-1.1: its Fails when cell is empty' <<< "$CRC")"
+CR_R='| T4 | 6 | review | The read. It reads. · questions: evidence | T1 | 30 | REQ-1 | record/T4.md | record/T4.md |'
+crc "$CR_B"$'\n'"$CR_R"
+expect_eq "CR-4 control: a review row whose questions are one reader's, with its record as artifact, is drawn with that reader" "0|auditor" \
+  "$CRX|$(printf '%s\n' "$CRC" | awk '$1 == "T4"' | /usr/bin/grep -o auditor)"
+crc "$CR_B"$'\n''| T4 | 6 | review | The read. It reads. | T1 | 30 | REQ-1 | — | — |'
+expect_eq "CR-5 a review row with no questions and no records at double: refused once, both named" "64|1|1" \
+  "$CRX|$(/usr/bin/grep -c 'REFUSED — T4: evidence and adversarial and structure are dealt to different roles' <<< "$CRC")|$(/usr/bin/grep -c 'REFUSED — T4: its Files name 0 record(s), and a review row names one per question it owes (evidence adversarial structure)' <<< "$CRC")"
+crc "$CR_B"$'\n''| T4 | 6 | review | The read. It reads. · questions: evidence · reruns: a.test.sh | T1 | 30 | REQ-1 | record/T4.md | record/other.md |'
+expect_eq "CR-6 a review row whose artifact is not its first record and whose questions mark is not last: both named" "64|1|1" \
+  "$CRX|$(/usr/bin/grep -c 'REFUSED — T4: its artifact cell reads "record/other.md", and a review row.s artifact is its first record: write record/T4.md' <<< "$CRC")|$(/usr/bin/grep -c 'REFUSED — T4: its · questions: mark is not last' <<< "$CRC")"
+crc "${CR_B/| a.sh |/| a.sh, <the lib> |}"
+expect_eq "CR-7 a Files entry a start carries no path from: named" "64|1" "$CRX|$(/usr/bin/grep -c 'REFUSED — T1: its Files cell "a.sh, <the lib>" holds an entry that is no path' <<< "$CRC")"
+crc "$CR_B" 'fix-cap: lots'
+expect_eq "CR-8 a fix cap that is no number: named" "64|1" "$CRX|$(/usr/bin/grep -c 'REFUSED — fix-cap: reads "lots" under rigor: double, which gives no cap' <<< "$CRC")"
+expect_eq "CR-9 the one check read alone answers the card's faults, and rc 1" "fix-cap: reads \"lots\"|1" \
+  "$(bash -c '. "$1" && units_runnable "$2" | cut -c1-21; exit "${PIPESTATUS[0]}"' _ "$PP_LIB/units.sh" "$CRP")|$?"
 
 finish
