@@ -333,6 +333,16 @@ a tag|gate:* approve:tag
 a rewrite of history|gate:* approve:rewrite
 the judge's move|approve:judge approve:check-from"
 
+# owed_grantable <key> -> 0 when an option may grant the act asking <key>; any other asks its own.
+OWED_GRANTABLE="act:end act:order-lift act:drop-* act:lift-I* act:file-I*"
+owed_grantable() {
+  local g e
+  read -ra g <<< "$OWED_GRANTABLE"
+  case "${1#act:}" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  for e in "${g[@]}"; do case "$1" in $e) return 0 ;; esac; done
+  return 1
+}
+
 owed_never_covered() {
   local a g e
   while IFS='|' read -r a g; do

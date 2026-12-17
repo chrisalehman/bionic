@@ -216,13 +216,12 @@ _rh_review() {
 
 _rh_rigor() { awk '/^---$/ { n++; next } n == 1 && /^rigor:/ { sub(/^rigor:[[:space:]]*/, ""); print; exit }' "$RH_PLAN"; }
 
-# _rh_verify -> the build landed, the evidence review at the landed head, the walk registered, the regression proved, Step 5 entered.
+# _rh_verify -> the build landed, the walk registered, the regression proved, the evidence review at the landed head,
+# which reads both, Step 5 entered.
 _rh_verify() {
   local dbl=no
   [ "$(_rh_rigor)" != double ] || dbl=yes
   _rh_build_ready || return 1
-  _rh_review w-evidence-whole evidence whole "$RH_BASE" "$(_rh_head)" pass || return 1
-  _rh_stopped w-evidence-whole || return 1
   printf '# walk\n\n| AC | verdict | why |\n|---|---|---|\n| AC-1.1 | CONFIRMED | the build row read whole |\n\nverdict: CONFIRMED — the one criterion\n' > "$RH_REC/walk.md"
   if [ "$dbl" = yes ]; then
     printf 'CONFIRMED: the one criterion is proved\n' > "$RH_REC/audit.md"
@@ -233,6 +232,8 @@ _rh_verify() {
   _rh_poker "register the walk" proof-add walk record/wave-x/walk.md || return 1
   _rh_poker "run the regression" regression-run --for T3 || return 1
   _rh_poker "record the regression" proof-add regression "record/wave-x/regression-run-$(_rh_head).log" || return 1
+  _rh_review w-evidence-whole evidence whole "$RH_BASE" "$(_rh_head)" pass || return 1
+  _rh_stopped w-evidence-whole || return 1
   _rh_poker "enter Step 5" current 5
 }
 

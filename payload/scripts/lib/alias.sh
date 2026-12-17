@@ -3,7 +3,7 @@
 # what is refused. A record already written stays valid, so readers keep an old spelling a plan
 # carries; one a person types or a config file holds is refused with a sentence naming the new one.
 #
-#   ALIAS_MAP   plan-read rows, read silently (alias_read, alias_alt, alias_awk_norm)
+#   ALIAS_MAP   plan-read rows, read silently (alias_read, alias_awk_norm)
 #   ALIAS_GONE  typed and config rows, refused: `<old as written> is gone; write <new as written>`
 # `reads` is in both. No production line outside this file spells an old token.
 #
@@ -35,23 +35,6 @@ alias_read() {
 $ALIAS_MAP
 ALIAS_MAP_EOF
   return 0
-}
-
-# alias_spellings <kind> -> the new spelling, then each old one, one per line.
-alias_spellings() {
-  local k="${1:-}" mk mo mn mos mns first=""
-  while IFS='|' read -r mk mo mn mos mns; do
-    [ "$mk" = "$k" ] || continue
-    [ -n "$first" ] || { first=1; printf '%s\n' "$mn"; }
-    printf '%s\n' "$mo"
-  done <<ALIAS_MAP_EOF
-$ALIAS_MAP
-ALIAS_MAP_EOF
-}
-
-# alias_alt <kind> -> the spellings as one ERE alternation, `new|old…`, for a reader's pattern.
-alias_alt() {
-  alias_spellings "${1:-}" | paste -sd'|' -
 }
 
 # alias_awk_norm <kind> <awk variable> -> awk statements that set the variable to its canonical

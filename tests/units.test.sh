@@ -646,12 +646,13 @@ $(db_led T6 "review S2 on of=$DB_CARRIED/critic.md#1")
 $(db_led T7 "review S1 off of=$DB_OWN/rev.md#2")
 $(db_led T8 'regression a.test.sh of=floor')"
 PDR="$(db_plan "$DBR" 2 "$DB_ROWS" "$DB_LEDS")"
-expect_eq "DEBT-1 units_born_counted: the policy's own rows exempt, the promoted and the carried rows counted, the regression-born row absent" \
+expect_eq "DEBT-1 units_born_counted: the policy's own rows exempt, the promoted, the carried and the regression-born rows counted" \
   "T3	S2 on	exempt
 T4	S3 on	counted
 T6	S2 on	counted
-T7	S1 off	exempt" "$(db_lib units_born_counted "$PDR")"
-expect_eq "DEBT-1b …and units_born, which the fourth-fix rule reads, still names every review-born row with its Files" \
+T7	S1 off	exempt
+T8	regression	counted" "$(db_lib units_born_counted "$PDR")"
+expect_eq "DEBT-1b …and units_born, which the fourth-fix rule reads, names every review-born row with its Files and no regression-born one" \
   "T3	S2 on	lib/x.sh
 T4	S3 on	lib/y.sh
 T6	S2 on	lib/z.sh
@@ -661,10 +662,11 @@ expect_eq "DEBT-2 the policy is the plan's own: at fix-policy: S1 the S2 on row 
   "T3	S2 on	counted
 T4	S3 on	counted
 T6	S2 on	counted
-T7	S1 off	exempt" "$(db_lib units_born_counted "$PDR1")"
+T7	S1 off	exempt
+T8	regression	counted" "$(db_lib units_born_counted "$PDR1")"
 PDR="$(db_plan "$DBR" 2 "$DB_ROWS" "$DB_LEDS")"
 expect_eq "DEBT-3 the landing line prints the counted rows against the cap, the exempt ones beside, in its growth line" \
-  "rows: 3 planned · 5 added, no forecast stated · 2 of cap 2 counted (2 exempt)"$'\n'"added: T3 · no cause recorded ; T4 · no cause recorded ; T6 · no cause recorded ; T7 · no cause recorded ; T8 · regression a.test.sh" \
+  "rows: 3 planned · 5 added, no forecast stated · 3 of cap 2 counted (2 exempt)"$'\n'"added: T3 · no cause recorded ; T4 · no cause recorded ; T6 · no cause recorded ; T7 · no cause recorded ; T8 · regression a.test.sh" \
   "$(bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_growth "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PDR")"
 
 DB_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
@@ -970,12 +972,12 @@ lv_ev() { bash -c '. "$1/reader.sh" && reader_facts "$2"' _ "${LIB%/*}" "$LV_P" 
 call units_born_event "$LV_P" T2 "review S1 on" "record/w/r.md#1"; BN_RC=$CALL_RC
 call units_born_event "$LV_P" T1
 expect_eq "BORN-1 the writer appends one born event per row, the reader lists each once" "0 1 1" "$BN_RC $(lv_ev born T2) $(lv_ev born T1)"
-expect_eq "BORN-2 the cap's count, the findings and the marks read the review-born row from the log; the plain one is none of them" \
-  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1|T2	review	S1 on" \
-  "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")|$(call units_born_marks "$LV_P")"
+expect_eq "BORN-2 the cap's count and the findings read the review-born row from the log; the plain one is neither of them" \
+  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1" \
+  "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")"
 printf '\n## SDLC State\n\n- T1: born: review S2 on of=record/w/r.md#2\n' >> "$LV_P"
 expect_eq "BORN-3 a born marker in the page's text, with no born event, is no born row: the born rows are the log's alone" \
-  "T2	review	S1 on|T2	pending	record/w/r.md#1" "$(call units_born_marks "$LV_P")|$(call units_born_findings "$LV_P")"
+  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1" "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")"
 sed -i.bak '/^## SDLC State$/,$d' "$LV_P"
 
 section "§BACK — a launch taken back is the log's cancel, the plan untouched"
@@ -1243,7 +1245,21 @@ prd_poke T7 a.test.sh
 expect_eq "PRD-4 a suite the point's proof does not owe backs no birth: refused (exit 1), and no born event for T7 (PRD-2 read it for T6)" \
   "1|" "$DB_RC|$(prd_born T7)"
 
-section "§REVIEW-WAITS — the planned whole runs are one list, and a review row waits on each placed before it until it lands"
+section "§RED-ROUTE — a fix born of a failed whole run is counted against fix-cap:"
+# fails-when: units_born_counted holds no row for a regression-born fix or reads it exempt, task-add counts none against
+# the cap, or units_born, which the fourth-fix rule reads, names the fix.
+# FIXTURE FIDELITY: §POINT-RED's prd_poke on a plan whose regression proof owes b.test.sh, as proof-add writes the line.
+PRD_R="$(db_repo red-route)"
+PRD_P="$(db_plan "$PRD_R" 3 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")
+proof|kind=regression|head=$(git -C "$PRD_R" rev-parse HEAD)|evidence=$DB_OWN/whole.log|owed=b.test.sh")"
+RR_BEFORE="$(db_lib units_born_counted "$PRD_P")"
+prd_poke T6 b.test.sh
+expect_eq "RR-1 AC-14.2 a fix born of the red raises the count from one to two; the fourth-fix list is unchanged" \
+  "T3	S2 on	counted|0|T3	S2 on	counted
+T6	regression	counted|T3	S2 on	lib/c1.sh" "$RR_BEFORE|$DB_RC|$(db_lib units_born_counted "$PRD_P")|$(db_lib units_born "$PRD_P")"
+expect_contains "RR-1b …and the verb says so" "counted 2 of 3" "$DB_OUT"
+
+section "§REVIEW-WAITS — the planned whole runs are one list, and a review row reading the run (evidence, or no question named) waits on each placed before it until it lands"
 # fails-when: the review kind's default waits drop the planned runs, so the review is ready while T3 is out; the list
 # leaves out the point or the regression row.
 pt T1 4 build b1 — a.sh T2 4 test 'the whole run after T1 · point' T1 record/pt/T2.md T3 5 test reg — record/pt/T3.md "${PT_TAIL[@]}"
@@ -1256,7 +1272,7 @@ pt_land T2 2 4 T3 3 5
 expect_eq "RW-3 once both land, the review T4 is ready and waits on no row" "1|" "$(rw_ready)|$(rw_wait)"
 u_log 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
 
-section "§WALK-WAITS — a row of the kind walk is the walk, and every review row waits on each walk row until it lands"
+section "§WALK-WAITS — a row of the kind walk is the walk, and every review row reading the run (evidence, or no question named) waits on each walk row until it lands"
 # fails-when: the walk is known by its record's name and not by its kind; a review row waits on no walk row, or only on
 # one placed at an earlier step; a review row is ready while a walk row is out; the validator refuses the kind.
 # FIXTURE FIDELITY: a version-15 plan as the Tasks table is written; the run's log as the landing writes it.
