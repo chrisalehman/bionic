@@ -2660,14 +2660,13 @@ fi
 return 0
 }
 
-# _wall_poker_contract_verb <command> [<verb>] -> 0 with _WALL_POKER_VERB when a segment runs a session-poker.sh
-# verb that changes the contract (ruling-ack and rulings are reads), or spawn-worktree.sh land --by-hand (verb land)
-# · 1 else. Read as argv (git_argv_expand, _git_argv_skip): the script, or an interpreter running it, then the verb;
-# a quoted mention is never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by
-# GIT_ARGV_US) carry the call. A second argument matches that verb.
+# _wall_poker_contract_verb <command> -> 0 with _WALL_POKER_VERB when a segment runs a session-poker.sh verb that
+# changes the contract (rulings is a read), or spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv
+# (git_argv_expand, _git_argv_skip): the script, or an interpreter running it, then the verb; a quoted mention is
+# never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by GIT_ARGV_US) carry the call.
 _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
-_wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <verb> (sets _WALL_POKER_VERB) · 1 not
-  local _line _oldifs _w _i _script _next _want="${2:-}"
+_wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKER_VERB) · 1 not
+  local _line _oldifs _w _i _script _next
   _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
@@ -2694,13 +2693,6 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
       session-poker.sh)
         shift
         _next="${1:-}"
-        if [ -n "$_want" ]; then
-          [ "$_next" = "$_want" ] || continue
-          _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
-          _WALL_POKER_CALL="$GIT_ARGV_REST"
-          _oldifs="$IFS"; IFS="$GIT_ARGV_US"; _WALL_POKER_ARGS="${*:2}"; IFS="$_oldifs"
-          return 0
-        fi
         case "$_next" in
           amend|extend|task-add|diagnose|hold|current|proof-add|approve|plan-amend|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing|withdraw|first|correction)
             _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
@@ -2709,7 +2701,6 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
             return 0 ;;
         esac ;;
       spawn-worktree.sh)
-        [ -z "$_want" ] || continue
         shift
         [ "${1:-}" = land ] || continue
         for _next in "$@"; do

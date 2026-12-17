@@ -603,7 +603,7 @@ roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
 #
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<call or grant>|text=<one line>
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|pushed=<epoch>|call=<tool_use_id>  a push claimed (the hook)
-#     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|shown-by=<ack|commit|ready|deliver> read
+#     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|shown-by=<push|commit|ready|deliver> read
 #
 # The first stamp of each kind wins, so a push claimed by appending then reading is exactly-once. An older roster's
 # `ruling/v1` lines are still read. The flag `ruling-pending-<sid>.state`, the push hook's fast path, stands while a
@@ -879,13 +879,8 @@ RULING_ADOPT
   ruling_flag_settle "$own"
 }
 
-ruling_plugin_root() {  # -> the plugin root, or <plugin-root>
-  ( cd "$_RULING_LIB_DIR/../.." 2>/dev/null && pwd -P ) || printf '<plugin-root>'
-}
-
 ruling_render() {  # <id> <text> -> one line
-  printf 'bionic ruling %s from the orchestrator (binding): %s — acknowledge with: bash %s/hooks/session-poker.sh ruling-ack %s' \
-    "${1:-}" "${2:-}" "$(ruling_plugin_root)" "${1:-}"
+  printf 'bionic ruling %s from the orchestrator (binding): %s' "${1:-}" "${2:-}"
 }
 
 # 0 when this call's `pushed=` stamp came first.
@@ -921,32 +916,12 @@ RULING_FOLD
   return 0
 }
 
-# The wall's two refusals stage `fold_block` and return 2, or return 0 silently; neither reads a payload.
+# The wall's refusal stages `fold_block` and returns 2, or returns 0 silently; it reads no payload.
 
 ruling_unread_refusal() {  # <writer> <rendered unread rulings> -> 0 nothing · 2 block
   [ -n "${2:-}" ] || return 0
   fold_block exit2 commit "an orchestrator ruling for you is unread" "read it below, commit again" \
     "${1:-this writer}, shown now:
 $2"
-  return 2
-}
-
-# An acknowledgement is its writer's receipt, one a call. <caller> and <agent> are empty for the main thread.
-ruling_ack_refusal() {  # <id> <writer> <caller> <agent> <acks> -> 0 nothing · 2 block
-  local id="${1:-}" w="${2:-}" who="the main thread"
-  [ -n "$w" ] || return 0
-  if [ "${3:-}" = "$w" ]; then
-    [ "${5:-}" = 1 ] && return 0
-    fold_block exit2 ruling-ack "one acknowledgement a call" "run each ack alone" \
-      "ruling $id is yours, $w, and this call runs ${5:-more than one} acknowledgements; the wall reads one a call. Run each by itself:
-    bash <plugin>/hooks/session-poker.sh ruling-ack $id"
-    return 2
-  fi
-  [ -z "${4:-}" ] || who="${3:-an agent no roster row names}"
-  fold_block exit2 ruling-ack "this ruling is ${w}'s to ack" "the addressed writer acks it" \
-    "ruling $id is addressed to $w, not to $who. An acknowledgement is the writer's receipt
-that it read the ruling, so one from anyone else would mark it read while its writer never saw it. It stays unread:
-$w's next tool result carries it, and its commit and ready wait on it until $w runs
-    bash <plugin>/hooks/session-poker.sh ruling-ack $id"
   return 2
 }
