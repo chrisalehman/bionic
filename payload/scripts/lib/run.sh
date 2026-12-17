@@ -294,35 +294,17 @@ open_runs() {
   return 0
 }
 
-# live_runs <root> [<open set>] -> those of the set (default open_runs) modified within `live-window:` (Nd|Nh|Nm|Ns,
-# default 7d, `BIONIC_NOW_EPOCH` for now); rc 1 when none. A filter, never a second walk.
+# live_runs <root> [<open set>] -> those of the set (default open_runs) modified within the last seven days
+# (`BIONIC_NOW_EPOCH` for now); rc 1 when none. A filter, never a second walk.
 live_runs() {
   local root="$1"
-  local open_set raw try n u mult secs="" now cutoff f mt cnt=0
-  local window_default="7d"
+  local open_set now cutoff f mt cnt=0
 
   if [ "$#" -ge 2 ]; then open_set="$2"; else open_set=$(open_runs "$root") || return 1; fi
   [ -n "$open_set" ] || return 1
 
-  raw=$(config_value "$root" "live-window" "$window_default")
-  for try in "$raw" "$window_default"; do
-    n="${try%[dhms]}"
-    u="${try#"$n"}"
-    case "$n" in ''|*[!0-9]*) continue ;; esac
-    case "$u" in
-      d) mult=86400 ;;
-      h) mult=3600 ;;
-      m) mult=60 ;;
-      s) mult=1 ;;
-      *) continue ;;
-    esac
-    secs=$(( 10#$n * mult ))
-    break
-  done
-  [ -n "$secs" ] || return 1
-
   now="$(time_now)"
-  cutoff=$(( now - secs ))
+  cutoff=$(( now - 604800 ))
 
   # A path that cannot be stat'ed is not live.
   while IFS= read -r f; do
@@ -494,7 +476,6 @@ rigor_print() {
 # fix_policy_covers <set> <S<n>> <on|off> -> rc 0 when the set names the severity whole or at that reach.
 # fix_cap_render <field> <level> <rows> -> the count, a percent of <rows> rounded up, or the level's default; rc 1 else.
 REVIEW_CADENCE_DEFAULT="once"
-REVIEW_LOOP_CAP_DEFAULT=3
 FIX_POLICY_VOCAB="S1 S1-on S1-off S2 S2-on S2-off S3 S4"
 FIX_POLICY_DEFAULT="S1,S2-on"
 
@@ -531,8 +512,6 @@ fix_policy_covers() {
   done
   return 1
 }
-
-review_loop_cap_ok() { case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac; }
 
 fix_cap_default() {
   case "$(rigor_level "${1:-}")" in

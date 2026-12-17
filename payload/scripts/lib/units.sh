@@ -242,22 +242,16 @@ units_diagnosis() {
   UNITS_DIAG="$got"
 }
 
-# units_review_loop_cap <plan> -> the header's review-loop-cap:; unstated, or no count, the default.
-units_review_loop_cap() {
-  local v
-  declare -F review_loop_cap_ok >/dev/null 2>&1 || return 1
-  v="$(plan_read_header "${1:-}" review-loop-cap)" && review_loop_cap_ok "${v#*=}" || v="=$REVIEW_LOOP_CAP_DEFAULT"
-  printf '%s\n' "$(( 10#${v#*=} ))"
-}
-
-# A pass of the loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+# The failed passes of the loop one question takes before its next pass or its waiver is the person's. A pass of the
+# loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+UNITS_LOOP_PASSES=3
 # units_loop_stop <plan> <record|question> -> 0 when the passes are full (UNITS_LOOP_FULL) and the newest failed
 # confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*.
 units_loop_stop() {
   local q g
   UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
-  bionic_need reader.sh reader_events && bionic_need run.sh review_loop_cap_ok || return 2
+  bionic_need reader.sh reader_events || return 2
   q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
   [ -n "$q" ] || return 1
@@ -267,7 +261,7 @@ units_loop_stop() {
   g="$(reader_events "$1")" || return 2
   g="$(printf '%s\n' "$g" | awk -F'|' -v k="waive:$q" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }')"
-  UNITS_LOOP_CAP=$(( $(units_review_loop_cap "$1") + g ))
+  UNITS_LOOP_CAP=$(( UNITS_LOOP_PASSES + g ))
   [ "$UNITS_LOOP_N" -ge "$UNITS_LOOP_CAP" ] || return 1
   UNITS_LOOP_FULL=yes
   [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]

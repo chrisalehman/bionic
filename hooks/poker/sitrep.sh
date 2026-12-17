@@ -2144,19 +2144,6 @@ sitrep_tick_line() {
     exit 0
   }
 
-  # decisions_asked <ledger> <D<n>> -> the instant a reply to D<n> is held after: its newest put, or the register's line
-  # before it when no other decision stood open then; nothing when it was never put.
-  decisions_asked() {
-    local m
-    m="$(_sitrep_ledger_facts "$1" | awk -F'|' -v d="$2" '
-      { split("", f); for (i = 2; i <= NF; i++) { e = index($i, "="); f[substr($i, 1, e - 1)] = substr($i, e + 1) } }
-      f["ev"] != "decision" { next }
-      f["d"] == d && f["verb"] == "put" { for (k in st) if (k != d && st[k] == "put") prev = ""; m = (prev == "") ? f["at"] : prev }
-      { st[f["d"]] = f["verb"]; prev = f["at"] }
-      END { print m }')"
-    printf '%s\n' "$m"
-  }
-
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
   # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single, line breaks folded.
   # With no reply passed it is the person's answer to the ask `decide:D<n>` (lib/said.sh `said_answer`); `said`: the
