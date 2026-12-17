@@ -297,7 +297,7 @@ done
 FC_AT='|by=me|at=2026-10-12T14:00:00Z'; fc_ua; printf 'run/v1|ev=approval|key=%s|head=%s%s\n' release "$FC_R" "$FC_AT" settlement "$FC_R" "$FC_AT" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
 FC_S0="$(cksum < "$PFC")"; fc_ap release; FC_UA1="$RC|$(cksum < "$PFC")"
 fc_plan "$(fc_floor "$FC_B")" '/|ev=approval|key=step3|/d'; printf 'run/v1|ev=approval|key=step3%s\n' "$FC_AT" >> "$FC_LOG"; FC_S1="$(cksum < "$PFC")"; fc_ap plan
-expect_eq "UA-1b an approval the log holds at the working head, settled there, and the plan's, is not given again (exit 1), the plan unchanged" "1|$FC_S0|1|$FC_S1" "$FC_UA1|$RC|$(cksum < "$PFC")"
+expect_eq "UA-1b an approval the log holds at the working head, settled there, is not given again (exit 1); the plan's repeat answers already done (exit 0); the plan unchanged by either" "1|$FC_S0|0|$FC_S1" "$FC_UA1|$RC|$(cksum < "$PFC")"
 fc_plan "$FC_GOOD" 's/| approval:merge |/| approval:merge, approval:size-room |/'; fc_page
 expect_eq "UA-2 a size room an open row waits on is no numbered answer: the card names the command that states it" "0|yes|0" \
   "$FC_RC|$(fc_has "$(fc_out fc_flat)" 'reply "size-room <n>"')|$(fc_keys | gc size-room)"
@@ -337,6 +337,11 @@ cv_t4_row() {  # <page> -> the page with T4's Tasks row after T2's, dispatched
   printf 'run/v1|ev=dispatch|row=T4|name=implementor|at=\n' >> "$FC_EV"
 }
 FC_CV_BORN="run/v1|ev=born|row=T4|reason=review S2 on|finding=record/wave-x/adversarial-fail.md#1|at=2026-10-12T12:45:00Z"
+for cv_q in evidence structure; do fc_record "$cv_q-2" "$cv_q" piece; done
+cv_past() {  # <head> -> a passing evidence and structure reading at <head>: what one reading past a fix registers
+  fc_line review "$1" 2026-10-12T14:30:00Z record/wave-x/evidence-2.md evidence w-read pass piece
+  fc_line review "$1" 2026-10-12T14:30:00Z record/wave-x/structure-2.md structure w-read pass piece
+}
 fc_plan "$FC_GOOD
 $FC_CV_FAIL
 $FC_CV_BORN" "" cv_t4_row
@@ -345,7 +350,9 @@ expect_eq "COVERED-1 AC-3.1 the fix landed at the head and no reading came after
   "failing|unconfirmed" "$(cv_judge)"
 expect_contains "COVERED-1b …the card's adversarial line says the reason in words" "fixes landed after the last reading, and no reviewer has read them" "$(cv_adv)"
 expect_absent "COVERED-1c …and never covered (COVERED-1b read the same line)" "covered" "$(cv_adv)"
-expect_eq "COVERED-1d …the failed reading keeps the fail mark; the evidence pass beside it keeps ✅" "✖️|✅" "$(cv_mark adversarial)|$(cv_mark evidence)"
+expect_eq "COVERED-1d …the failed reading keeps the fail mark; the evidence pass beside it, read before the fix landed, loses ✅" "✖️|➖" "$(cv_mark adversarial)|$(cv_mark evidence)"
+expect_contains "COVERED-1e AC-33.3 …and its line says it owes one reading of what landed since it passed" "evidence — " "$(cv_reviews)"
+expect_contains "COVERED-1f …in those words (COVERED-1e found the line)" "passed, and owes one reading of what landed since" "$(cv_line evidence)"
 FC_CV1_CARD="$(cv_card_failing)"; FC_CV1_SR="$(cv_sitrep_failed)"
 expect_eq "COVERED-2 the sitrep's failed count over the same fixture agrees with the card: one failing on each" "1|1" "$FC_CV1_CARD|$FC_CV1_SR"
 # fails-when: the reason is given when a finding that fails the reading is still open.
@@ -356,6 +363,11 @@ expect_eq "COVERED-2b with a second failing finding no fix answers, the question
   "failing|" "$(cv_judge)"
 cp "$TMPROOT/cv-one.md" "$FC_REC/adversarial-fail.md"
 # fails-when: a reviewer's `unrun:` note is not drawn, or is drawn with no landing beside it whose suite ran it or whose census lines name its code.
+# The passed questions read past the fix, so the card renders over the failing one.
+fc_plan "$FC_GOOD
+$FC_CV_FAIL
+$FC_CV_BORN
+$(cv_past "$FC_CV_F")" "" cv_t4_row
 cv_unrun() {  # <note> <census line> -> yes|yes when the finding's note is drawn, and T4's landing beside it
   sed -i '' '/^unrun:/d' "$FC_REC/adversarial-fail.md"; printf 'unrun: 1 %s\n' "$1" >> "$FC_REC/adversarial-fail.md"; printf '%s\n' "$2" > "$RFC/tests/CENSUS.md"
   fc_page; local f; f="$(fc_under Findings | fc_flat) $(fc_flat < "$FC_FACTS" 2>/dev/null)"; printf '%s|%s' "$(fc_has "$f" "not run again: $1")" "$(fc_has "$f" "T4 at ${FC_CV_F:0:8}")"
@@ -379,6 +391,22 @@ expect_eq "COVERED-3a the plant changed the copy's sitrep (it reads the one read
   "$(cmp -s "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$FC_CVM/hooks/poker/sitrep.sh" && echo 0 || echo 1)"
 expect_eq "COVERED-3b …and the planted sitrep counts the waived review failed while the card reads none: the readers diverge" "0|1" \
   "$FC_CV3_CARD|$(cv_sitrep_failed "$FC_CVM/hooks/session-poker.sh")"
+# fails-when: the release card is approved while a fix landed past a question that passed is unread, or it stays
+# refused once one reading past the last fix covers it.
+fc_page
+expect_eq "COVERED-7 AC-33.3 every question passed or waived and one fix landed past the passes: the card is refused as early (exit 0), and no page is recorded at that head" \
+  "0|yes|" "$FC_RC|$(fc_has "$FC_ERR" "CARD-EARLY — ")|$(fc_has "$(fc_pages)" "release-approval-${FC_CV_F:0:8}")"
+expect_contains "COVERED-7b …naming a question unread at the fix's head" "unregistered at ${FC_CV_F:0:8}" "$FC_ERR"
+fc_plan "$FC_GOOD
+$FC_CV_FAIL
+$FC_CV_BORN
+$FC_CV_W
+$(cv_past "$FC_CV_F")" "" cv_t4_row
+expect_eq "COVERED-7c one piece reading of each past the fix covers it: every question, its whole lines too, reads covered at the head" \
+  "covered" "$(fc_lib 'facts_reviews "$2" "$4"' "$FC_CV_F" | cut -f3 | sort -u | paste -sd, -)"
+fc_page
+expect_eq "COVERED-7d …and the card renders (exit 0), its page recorded at that head" "0|yes" "$FC_RC|$(fc_has "$(fc_pages)" "release-approval-${FC_CV_F:0:8}")"
+[ "$FC_RC" = 0 ] || printf '      the card said: %s\n' "$FC_ERR"
 fc_reset
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/adversarial-fail.md" "$RFC/tests/CENSUS.md"
 printf 'question: adversarial\nresult: flag\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S3 off lib/x.sh:1 a name could be plainer\n\nwhat the reader found\n' \
@@ -455,7 +483,8 @@ expect_contains "BF-3b AC-4.3 …and counts its three readings, the piece and wh
   "3 readings, no loop" "$(cv_adv)"
 fc_plan "$FC_GOOD
 $BF_FAIL
-$(fr_born T4 record/wave-x/bf-fail.md#1 2026-10-12T12:45:00Z)" "" cv_t4_row
+$(fr_born T4 record/wave-x/bf-fail.md#1 2026-10-12T12:45:00Z)
+$(cv_past "$BF_F")" "" cv_t4_row
 bf_ask; fc_page; BF_N="$(fc_decision "The adversarial review" | sed -n '1s/^\([0-9]*\)\. .*/\1/p')"
 expect_eq "BF-4 drawn for real with the waiver's ask open, the bottom line names the decision that waives it" \
   "0|yes|yes" "$FC_RC|${BF_N:+yes}|$(fc_has "$(bf_bottom)" "your waiver (decision $BF_N), answers it.")"

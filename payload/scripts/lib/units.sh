@@ -2475,18 +2475,6 @@ _units_born_findings_made() {
     r != "" && $3 != "" { n = split($3, ids, ","); for (i = 1; i <= n; i++) if (ids[i] ~ /^[^#]+#[1-9][0-9]*$/) printf "%s\t%s\t%s\n", $1, $5, ids[i] }'
 }
 
-# units_born_marks <plan> -> `<id>\t<review|regression>\t<rating or suite>` per born event whose reason is
-# `review S<n> <on|off>` or a regression one, in fact order; exit 1 when the plan cannot be read.
-units_born_marks() {
-  local plan="${1:-}" out alt="regression"
-  [ -n "$plan" ] && [ -r "$plan" ] || return 1
-  declare -F _proof_alias_born >/dev/null 2>&1 && alt="$(_proof_alias_born)"
-  out="$(_units_born_facts "$plan")" || return 1
-  [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' -v balt="$alt" "$_UNITS_REVIEW_AWK"'
-    r != "" { printf "%s\treview\t%s\n", $1, r; next }
-    $2 ~ ("^(" balt ") [^ \t;]") { s = $2; sub(/^[^ ]+ /, "", s); sub(/[ \t;].*$/, "", s); printf "%s\tregression\t%s\n", $1, s }'
-}
-
 # units_fix_cap <plan> -> the fix cap; rc lib/plan-read.sh `allowance_value`'s.
 units_fix_cap() {
   declare -F fix_cap_render >/dev/null 2>&1 && bionic_need plan-read.sh allowance_value || return 1
