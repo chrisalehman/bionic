@@ -10,5 +10,5 @@ hooks/poker/sitrep.sh 20 # lowered when a failed read, write or load took one he
 hooks/poker/tick.sh 5 # counted at the first sweep, 2026-10-25
 hooks/preflight-probe.sh 10 # counted at the first sweep, 2026-10-25
 hooks/session-poker.sh 3 # lowered when task-add took one operand
-hooks/session-sweeper.sh 6 # counted at the first sweep, 2026-10-25
-hooks/stop-orders.sh 21 # lowered when a failed read, write or load took one helper
+hooks/session-sweeper.sh 5 # lowered when the linked state directory took one refusal
+hooks/stop-orders.sh 19 # lowered when the linked state directory and the panel took one refusal each

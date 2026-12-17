@@ -314,25 +314,8 @@ _eg_git_cwd() {
         [ -n "$_line" ] || continue
         git_argv_parse "$_line" || continue
         [ "$GIT_SUB" = "$_sub" ] || continue
-        _git_argv_skip "$_line"
-        [ -n "$GIT_ARGV_REST" ] || break
-        git_argv_split_on
-        # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-        set -- $GIT_ARGV_REST
-        git_argv_split_off
-        shift   # argv[0], the git binary
-        _gc=""
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            -C) shift
-                if [ $# -gt 0 ]; then _gc="$1"; fi
-                break ;;
-            -c|--namespace|--git-dir|--work-tree|--exec-path|--config-env|--super-prefix)
-              shift; [ $# -gt 0 ] && shift ;;
-            -*) shift ;;
-            *) break ;;
-          esac
-        done
+        _eg_git_globals "$_line" || break
+        _gc="$_EG_GC"
         case "$_gc" in /*) _EG_CWD="$_gc"; _EG_CWD_SRC="-C"; return 0 ;; esac
         #         An absolute env directory, joined with a relative git -C. env-C is never exempted as outside.
         case "$GIT_ARGV_ENV_CHDIR" in
@@ -391,24 +374,31 @@ _eg_commit_count() {
     [ "$GIT_SUB" = commit ] || continue
     _EG_COMMITS=$((_EG_COMMITS + 1))
     _EG_COMMIT_NC=0
-    _git_argv_skip "$_line"
-    [ -n "$GIT_ARGV_REST" ] || continue
-    [ -z "$GIT_ARGV_ENV_CHDIR" ] || _EG_COMMIT_NC=$((_EG_COMMIT_NC + 1))
-    git_argv_split_on
-    # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-    set -- $GIT_ARGV_REST
-    git_argv_split_off
-    shift   # argv[0], the git binary
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -C) _EG_COMMIT_NC=$((_EG_COMMIT_NC + 1)); shift; [ $# -gt 0 ] && shift ;;
-        -c|--namespace|--git-dir|--work-tree|--exec-path|--config-env|--super-prefix)
-          shift; [ $# -gt 0 ] && shift ;;
-        -*) shift ;;
-        *) break ;;
-      esac
-    done
+    _eg_git_globals "$_line" || continue
+    _EG_COMMIT_NC=$_EG_NC; [ -z "$GIT_ARGV_ENV_CHDIR" ] || _EG_COMMIT_NC=$((_EG_NC + 1))
   done <<< "$(git_argv_expand "$COMMAND")"
+  return 0
+}
+
+# _eg_git_globals <segment> -> _EG_GC, the first git -C value, and _EG_NC, the -C count · 1 no argv
+_eg_git_globals() {
+  _EG_GC=""; _EG_NC=0
+  _git_argv_skip "$1"
+  [ -n "$GIT_ARGV_REST" ] || return 1
+  git_argv_split_on
+  # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
+  set -- $GIT_ARGV_REST
+  git_argv_split_off
+  shift   # argv[0], the git binary
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -C) _EG_NC=$((_EG_NC + 1)); shift; [ $# -eq 0 ] || { [ "$_EG_NC" -gt 1 ] || _EG_GC="$1"; shift; } ;;
+      -c|--namespace|--git-dir|--work-tree|--exec-path|--config-env|--super-prefix)
+        shift; [ $# -gt 0 ] && shift ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
   return 0
 }
 
@@ -461,11 +451,7 @@ _eg_placed() {
   local _dq
   _EG_PLACED_WHY=""
   _wall_screen "$COMMAND"; _dq="$_WALL_STRIPPED"
-  case "$COMMAND" in
-    *--git-dir*|*--work-tree*|*GIT_DIR*|*GIT_WORK_TREE*|*GIT_COMMON_DIR*)
-      _EG_PLACED_WHY="it names the repository outright (--git-dir, --work-tree or a GIT_DIR-family variable)"; return 1 ;;
-  esac
-  case "$_dq" in
+  case "$COMMAND"$'\n'"$_dq" in
     *--git-dir*|*--work-tree*|*GIT_DIR*|*GIT_WORK_TREE*|*GIT_COMMON_DIR*)
       _EG_PLACED_WHY="it names the repository outright (--git-dir, --work-tree or a GIT_DIR-family variable)"; return 1 ;;
   esac
@@ -2911,15 +2897,10 @@ _bsg_wrap_only() {
 # alone in one call. Sets _BSG_DL_OWN and _BSG_DL_TARGET for the detail.
 _BSG_DL_OWN=""; _BSG_DL_TARGET=""
 _bsg_own_row() {
-  local _pick _seg _segs _l _n=0
+  local _pick _l _n=0
   _BSG_DL_OWN=""; _BSG_DL_TARGET=""
   wall_libs background-suite-guard roster.sh || return 1
-  if _pick="$(roster_row_for_id "$_bsg_roster" "$ACTOR")"; then
-    IFS='|' read -r -a _segs <<< "$_pick"
-    for _seg in "${_segs[@]}"; do
-      case "$_seg" in row=*) _BSG_DL_OWN="${_seg#row=}"; break ;; esac
-    done
-  fi
+  if _pick="$(roster_row_for_id "$_bsg_roster" "$ACTOR")"; then line_field_v _BSG_DL_OWN "${_pick%%$'\n'*}" row; fi
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
   set -- $_WALL_POKER_ARGS
@@ -3065,15 +3046,10 @@ _bsg_commit_outside() {
 # the caller, alone in one call: only --files+ and one --reason · 1 else. _BSG_AM_OWN and _BSG_AM_TARGET name rows.
 _BSG_AM_OWN=""; _BSG_AM_TARGET=""; _BSG_AM_UPD=""
 _bsg_own_amend() {
-  local _pick _seg _segs _l _n=0 _files=0 _reason=0 _cmd="" _w
+  local _pick _l _n=0 _files=0 _reason=0 _cmd="" _w
   _BSG_AM_UPD=""
   wall_libs background-suite-guard roster.sh || return 1
-  if _pick="$(roster_row_for_id "$_bsg_roster" "$ACTOR")"; then
-    IFS='|' read -r -a _segs <<< "$_pick"
-    for _seg in "${_segs[@]}"; do
-      case "$_seg" in name=*) _BSG_AM_OWN="${_seg#name=}"; break ;; esac
-    done
-  fi
+  if _pick="$(roster_row_for_id "$_bsg_roster" "$ACTOR")"; then line_field_v _BSG_AM_OWN "${_pick%%$'\n'*}" name; fi
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
   set -- $_WALL_POKER_ARGS
