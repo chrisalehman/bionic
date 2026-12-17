@@ -1,7 +1,8 @@
 #!/bin/bash
 # hooks/ruling-push.sh — PostToolUse, every tool: a writer's pending ruling rides its next tool result
-# as additionalContext headed `bionic ruling`, claimed once across concurrent calls. Always exits 0:
-# a ruling not pushed is still held by the commit wall and `ready`. While none is pending it forks
+# as additionalContext headed `bionic ruling`, claimed once across concurrent calls, and is stamped
+# shown once that print succeeds. Always exits 0: a ruling not shown is still held by the commit wall
+# and `ready`. While none is pending it forks
 # nothing; without CLAUDE_CODE_SESSION_ID or CLAUDE_PROJECT_DIR the payload's ids stand in.
 #
 # [WALL: tests/inbox.test.sh]
@@ -43,12 +44,13 @@ if [ -z "$_rp_call" ]; then
   { bionic_need root.sh bionic_id && bionic_id; } 2>/dev/null || exit 0
   _rp_call="pid$BIONIC_ID"
 fi
-# A ruling already shown (acknowledged, or printed by a guard) is never pushed.
-_rp_ctx=""
+# A ruling already shown (pushed, or printed by a guard) is never pushed.
+_rp_ctx=""; _rp_ids=""
 while IFS="$RULING_US" read -r _rp_id _rp_w _rp_rec _rp_p _rp_c _rp_s _rp_b _rp_t; do
   [ -n "$_rp_id" ] && [ -z "$_rp_p" ] && [ -z "$_rp_s" ] || continue
   [ -n "$_rp_name" ] && [ "$_rp_w" = "$_rp_name" ] || continue
   ruling_push_claim "$_rp_roster" "$_rp_id" "$_rp_w" "$_rp_call" || continue
+  _rp_ids="$_rp_ids $_rp_id"
   _rp_ctx="${_rp_ctx:+$_rp_ctx
 }$(ruling_render "$_rp_id" "$_rp_t")"
 done <<RP_FOLD
@@ -57,5 +59,13 @@ RP_FOLD
 # The flag stays up while any writer's ruling is still pending.
 ruling_flag_settle "$_rp_roster"
 [ -n "$_rp_ctx" ] || exit 0
-jq -nc --arg c "$_rp_ctx" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $c}}' 2>/dev/null
+_rp_out="$(jq -nc --arg c "$_rp_ctx" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $c}}' 2>/dev/null)" \
+  && [ -n "$_rp_out" ] || exit 0
+# Shown only once the print has gone out: a ruling claimed but never printed stays unread, so the commit wall and
+# `ready` still refuse once and print it.
+printf '%s\n' "$_rp_out" 2>/dev/null || exit 0
+_rp_now="$(date +%s)"
+for _rp_id in $_rp_ids; do
+  ruling_stamp "$_rp_roster" "$_rp_id" "$_rp_name" "shown=$_rp_now" "shown-by=push"
+done
 exit 0
