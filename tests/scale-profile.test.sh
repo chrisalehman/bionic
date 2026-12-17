@@ -398,8 +398,8 @@ sp_plant "$SP_Q" ""
 expect_eq "Q.8 …and with the constant gone, the render refuses, naming it" "1|1" \
   "$(cd "$SP_Q" && bash agents-src/render.sh >/dev/null 2>"$SANDBOX/q8.err"; echo $?)|$(/usr/bin/grep -c 'declares no FIRST_PRINCIPLES' "$SANDBOX/q8.err")"
 
-section "§REVIEW-START — one page says when a review starts; two point there"
-sp_rs() { (cd "$SP_REPO/skills/canonical-sdlc" && /usr/bin/grep -lF "$1" steps/*.md dispatch.md SKILL.md operational-rules.md | tr '\n' ' '); }
+section "§REVIEW-START — when a review starts"
+sp_rs() { (cd "$SP_REPO/skills/canonical-sdlc" && /usr/bin/grep -lF "$1" steps/*.md *.md | tr '\n' ' '); }
 expect_eq "RS.1 one page says it, two point there" "steps/6.md |steps/5.md dispatch.md " "$(sp_rs '**When a review starts.**')|$(sp_rs 'when `steps/6.md` says a review starts')"
 
 finish
