@@ -564,6 +564,9 @@ od_git commit -q --allow-empty -m 'a head past the spent budget'
 od_poke regression-run --starter person
 expect_eq "UN-6b …and the next person's start, at a budget their own runs spent, asks (exit 1): no run, one ask budget:runs naming 4 of 4" "1||1" \
   "$OD_RC|$(od_run)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 4 of 4' || :)"
+od_poke regression-run --starter person --for T2
+expect_eq "UN-6c a person's run answering a planned row, at a budget their own runs spent, starts (exit 0) with no question and counts nothing" "0|1|no" \
+  "$OD_RC|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 4 of 4' || :)|$(od_run | /usr/bin/grep -qF '|answers=unplanned|' && echo yes || echo no)"
 od_git commit -q --allow-empty -m 'a third head'
 od_poke regression-run --for T2,T9
 expect_eq "MV-1 AC-3.4 one run for two planned rows with no --why is refused (exit 1), naming --why" "1|yes" \

@@ -173,7 +173,7 @@ archive_said() {
   local in k a b f=() z=0
   in="$(cat)"
   while IFS=$'\t' read -r k a b _; do
-    case "$k$a" in "move$1/record/"*) f+=("$a" "$b") ;; esac
+    case "$k$a" in "move$1/record/"*) if [ -e "$a" ]; then f+=("$a"); else f+=("$b"); fi ;; esac
   done <<< "$in"
   [ "${#f[@]}" = 0 ] || z=$(( $(cat "${f[@]}" 2>/dev/null | wc -c) ))
   awk -F'\t' -v r="$1/record/" -v m="$2" -v k="$3" -v z="$z" '
