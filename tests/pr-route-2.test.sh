@@ -22,15 +22,17 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/pr-route.prelude.sh"
 
+# The release's tag is `v` and the release the plan's header names.
+TG_TAG="v${DOOR_VERSION}"
+prr_tag_there() { git -C "$B" rev-parse --verify -q "refs/tags/$TG_TAG^{commit}" 2>/dev/null; }
+prr_tag_here() { git -C "$R" rev-parse --verify -q "refs/tags/$TG_TAG^{commit}" 2>/dev/null; }
+
 section "§TAG: the close tags the merge once the release is approved, and never moves a tag (AC-21.1, AC-21.2)"
 # fails-when: the close of a merged, approved run leaves the remote with no tag, or one at a commit other than the
 # merge's; makes a tag with no release approval in the log, no release named, or the merge not seen; moves a tag that
 # stands elsewhere, here or on the remote, or says nothing of it; a refused push leaves a tag made, the run closed, or no
 # ask open; or the close made again after the push can be made does not tag and deliver.
-# §MERGE's world, the tag `v` plus the release the plan's header names; the refused push is a pre-receive hook on the bare remote.
-TG_TAG="v${DOOR_VERSION}"
-prr_tag_there() { git -C "$B" rev-parse --verify -q "refs/tags/$TG_TAG^{commit}" 2>/dev/null; }
-prr_tag_here() { git -C "$R" rev-parse --verify -q "refs/tags/$TG_TAG^{commit}" 2>/dev/null; }
+# §MERGE's world; the refused push is a pre-receive hook on the bare remote.
 prr_tag() {  # <commit> [--check] -> DOOR_OUT, DOOR_RC: line_tag_merge's line and answer over the case
   door_run "$R" env PATH="$RH_GHPATH" bash -c '. "$1/line.sh" && line_tag_merge "$2" "$3" "$4" ${5:-}' _ "$PRR_LIB" "$P" "$R" "$1" "${2:-}"
 }
