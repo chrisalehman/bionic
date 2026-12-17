@@ -154,8 +154,8 @@ expect_eq "W-8b …in the kept fold too, whose asks and counts since the approva
   "$(pa_lib time.sh -- 'iso_epoch 2026-10-04T00:05:00Z')" \
   "$(pa_lib reader.sh -- 'reader_kept_read "$1" state "\$1 == \"run\" { print line_kv(\"step3\") }"' "$PW")"
 pa_approve "$RW"
-expect_eq "W-9 with no ask open, approve plan over the approved plan is refused (exit 1) as recorded once" "1|1|2" \
-  "$RC|$(pa_out 'recorded once')|$(pa_ev "$PW" "$PA_AP")"
+expect_eq "W-9 with no ask open, approve plan over the plan as approved answers already done (exit 0), nothing appended" "0|1|2" \
+  "$RC|$(pa_out 'already done')|$(pa_ev "$PW" "$PA_AP")"
 
 section "§TURN-END: the amendment's ask is its own, so the turn's end leaves it open until approve plan reads the answer"
 # fails-when: plan-amend asks under the plan card's key, so the Stop that ends the turn closes it once the plan reads

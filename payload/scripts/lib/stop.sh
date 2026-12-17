@@ -899,6 +899,7 @@ ST_WANT
       _ST_SENT=$((_ST_SENT + 1))
       continue
     fi
+    [ "$slot" = o ] && continue
     if [ "$slot" = r ]; then
       rcount=$((rcount + 1))
       rgap=$((rgap + 1))

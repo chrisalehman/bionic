@@ -483,6 +483,7 @@ whole_run_at_head() {
     [ -z "$l" ] || AM_FIELDS+=("allowances=$l")
   }
   approval_keep() { bionic_need owed.sh owed_approved_keep && owed_approved_keep "$@"; }
+  approve_done() { say "approve — $AP_NAME: already done: the run of $PV_PLAN holds it, its document unchanged; nothing was appended."; exit 0; }
   approve_lines() {
     # Whether an approval already stands is judged on a fill no older than the log (lib/proof.sh `_PROOF_FRESH`).
     local _PROOF_FRESH=1
@@ -507,17 +508,16 @@ whole_run_at_head() {
       if proof_approved "$PV_PLAN" step3; then
         AP_AMEND="$(owed_drawn approve:amend "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
         if [ -z "$AP_AMEND" ]; then
-          die "REFUSED — the run of $PV_PLAN already holds the plan's approval. An approval is recorded once; nothing was appended. Fix: a change to the approved plan is edited, shown by session-poker.sh plan-amend, and approved here on the person's words typed after it."
+          AM_KEPT="$(owed_approved "$PV_PLAN")" || AM_KEPT=""
+          if [ -n "$AM_KEPT" ]; then ! cmp -s "$AM_KEPT" "$PV_PLAN" || approve_done; else plan_step_changed "$PV_PLAN" 3 || approve_done; fi
+          die "REFUSED — the plan changed since its approval, and a change is approved only as an amendment; nothing was appended. Fix: show it by session-poker.sh plan-amend, and approve it here on the person's words typed after it."
           exit 1
         fi
         amend_read
       fi
       AP_AT="$(owed_now 2>/dev/null)" || AP_AT=""
     elif [ "$AP_NAME" = step0 ] || [ "$AP_NAME" = step1 ] || [ "$AP_NAME" = step2 ]; then
-      if proof_approved "$PV_PLAN" "$AP_NAME"; then
-        die "REFUSED — the run of $PV_PLAN already holds the approval $AP_NAME. An approval is recorded once; nothing was appended. Fix: none; it stands, and the gate reads it at Step $(( ${AP_NAME#step} + 1 ))."
-        exit 1
-      fi
+      ! proof_approved "$PV_PLAN" "$AP_NAME" || plan_step_changed "$PV_PLAN" "${AP_NAME#step}" || approve_done
       AP_AT="$(owed_now 2>/dev/null)" || AP_AT=""
     elif [ -n "$AP_ST" ]; then :
     elif [ -n "$AP_TIER" ]; then
@@ -555,11 +555,13 @@ whole_run_at_head() {
     AP_REPLY="$(said_recorded "$AP_REPLY")"; AP_WHY="$(said_recorded "$AP_WHY")"
     # A step card's ask, and an amendment's, holds the plan's sum as drawn: the words approve those bytes, so a plan
     # changed since is refused.
-    AP_SUM=""; AP_NOW=""
-    case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")" ;; esac
-    if [ -n "$AP_SUM" ] && [ "$AP_NOW" != "$AP_SUM" ]; then
+    AP_SUM=""; AP_NOW=""; AP_DOC=""; AP_DSUM=""
+    case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")"
+      AP_DOC="$(plan_step_document "$PV_PLAN" "${AP_KEY#step}")"; AP_DSUM="$(cksum < "${AP_DOC:-$PV_PLAN}")" ;; esac
+    [ "$AP_DOC" != "$PV_PLAN" ] || AP_DOC=""
+    if [ -n "$AP_SUM" ] && [ "$AP_DSUM" != "$AP_SUM" ]; then
       if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend) and ask again."
-      else die "REFUSED — the plan changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."; fi
+      else die "REFUSED — ${AP_DOC:-the plan} changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."; fi
       exit 1
     fi
     AP_FIRST=""
@@ -581,7 +583,7 @@ whole_run_at_head() {
     # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
     [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
     if { [ -n "$AP_AMEND" ] && ! proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$AP_REPLY" via=amend; } \
-       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_STF[@]+"${AP_STF[@]}"} "said=$AP_REPLY" ${AP_MSG:+"message=${AP_MSG%% *}"} ${AP_NUM:+"n=$AP_N"} ${AP_NOW:+"sum=$AP_NOW"} \
+       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_STF[@]+"${AP_STF[@]}"} "said=$AP_REPLY" ${AP_MSG:+"message=${AP_MSG%% *}"} ${AP_NUM:+"n=$AP_N"} ${AP_NOW:+"sum=$AP_NOW"} ${AP_DOC:+"doc=$AP_DSUM"} \
          ${AP_AMEND:+via=amend} ${AP_FIRST:+"first=$AP_FIRST"} ${AM_FIELDS[@]+"${AM_FIELDS[@]}"} ${AP_WHY:+"why=$AP_WHY"} \
        || { [ -n "$AP_SET" ] && ! proof_approval_event "$PV_PLAN" settlement "by=$AP_WHO" "head=$AP_HEAD" ${AP_RESTS:+"rests=$AP_RESTS"} "said=$AP_REPLY"; }; then
       poker_unwritten "the approval $AP_NAME in the run's log of $PV_PLAN (make the record directory beside the plan writable${AP_D:+; its ruling stands in the design ledger})" "approve $AP_NAME"

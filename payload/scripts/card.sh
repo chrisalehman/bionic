@@ -1975,10 +1975,11 @@ _card_writer() {  # -> 0 when the working tree is a linked tree marked with a di
   local gitdir
   gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
 }
-_card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded or the renderer is a writer
+_card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded, its document unchanged, or the renderer is a writer
   local facts
   _card_writer && return 0
   _proof_reader_load || return 1
+  [ "$1" = 3 ] || ! plan_step_changed "$2" "$1" || return 1
   proof_facts_at "$2" || return 2
   facts="$_PROOF_FACTS_TEXT"
   ( _PROOF_READ_FILE="$_PROOF_FACTS_FILE"; reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then cat "$_PROOF_READ_FILE"; else printf '%s' "$facts"; fi; }
@@ -2016,7 +2017,7 @@ _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing
     OWED_ROOT="$root" OWED_SID="$sid" owed_close "approve:step$m" "card.sh step$n" >/dev/null 2>&1
     m=$((m + 1))
   done
-  OWED_ROOT="$root" OWED_SID="$sid" owed_open --answers "$CARD_ANSWERS" --proposes "approve:step$n" "$t" "$q" "$(cksum < "$plan")" >/dev/null 2>&1 \
+  OWED_ROOT="$root" OWED_SID="$sid" owed_open --answers "$CARD_ANSWERS" --proposes "approve:step$n" "$t" "$q" "$(cksum < "$(plan_step_document "$plan" "$n")")" >/dev/null 2>&1 \
     && CARD_OWED=yes && CARD_PROMPT="$OWED_PROMPT"
   return 0
 }

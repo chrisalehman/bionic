@@ -212,6 +212,23 @@ add_row "$RU" name=w-u agent_id=aw-u2 deliverable="$RU/absent.md" duration="4 ho
 printf 'turn-end/v1|at=%s|session=%s|name=w-u|agent_id=aw-u2|state=UNMET\n' "$(iso_ago 10)" "$SID" >> "$(roster_of "$RU")"
 wp_pass "$RU"
 expect_regex "N1.c …started again and ended unmet, the earlier stop does not cover it: it wakes" '^bionic watch: UNMET w-u - ' "$WP_OUT"
+# fails-when: a turn end older than a message the session sent the agent (N1.d), or than a live run of its own (N1.e),
+# is owed UNMET; or a turn end with neither is not (N1.e's first pass).
+jq -nc --arg t "$(iso_ago 5 | sed 's/Z$/.100Z/')" '{type:"assistant",timestamp:$t,message:{role:"assistant",content:[{type:"tool_use",id:"n-msg",name:"SendMessage",input:{to:"w-u",message:"go on"}}]}}' >> "$WP_TR"
+jq -nc --arg t "$(iso_ago 5 | sed 's/Z$/.300Z/')" '{type:"user",timestamp:$t,message:{role:"user",content:[{type:"tool_result",tool_use_id:"n-msg",content:"sent"}]}}' >> "$WP_TR"
+wp_pass "$RU"
+expect_eq "N1.d …a message the session sent it after that turn end: it is at work again, and the pass names no UNMET" "" \
+  "$(printf '%s' "$WP_OUT" | grep -o 'UNMET w-u')"
+add_row "$RU" name=w-r agent_id=aw-r deliverable="$RU/absent.md" duration="4 hours" launched_at="$(iso_ago 900)"
+printf 'turn-end/v1|at=%s|session=%s|name=w-r|agent_id=aw-r|state=UNMET\n' "$(iso_ago 30)" "$SID" >> "$(roster_of "$RU")"
+n_owed() { poke "$RU" tick; printf '%s\n' "$OUT" | /usr/bin/grep -c "UNMET $1 — its turn ended" || :; }
+expect_eq "N1.e another ended unmet with no run and no message since: the tick owes it UNMET" "1" "$(n_owed w-r)"
+mkdir -p "$RU/.bionic/tmp/runs"; N_LOG="$RU/.bionic/tmp/runs/w-r-a.test.sh.log"; : > "$N_LOG"; wp_run_shim
+bash "$TMPROOT/shim/booked.sh" --run-log "$N_LOG" >/dev/null 2>&1 & N_PID=$!
+roster_row_fixture session="$SID" name=w-r agent_id=aw-r launched_at="$(iso_ago 900)" subagent_type=implementor \
+  run_log="$N_LOG" run_pid="$N_PID" run_started_at="$(iso_ago 20)" >> "$(roster_of "$RU")"
+expect_eq "N1.e2 …once a run of its own is live, its older turn end owes no UNMET" "0" "$(n_owed w-r)"
+kill "$N_PID" 2>/dev/null; wait "$N_PID" 2>/dev/null
 # fails-when: a finished writer with no row waiting for its place wakes the pass (N2); the next tick does not tell it (N2.a).
 plant_answer "$TMPROOT/wk.panel" fresh "w-1:idle"
 { head -1 "$TMPROOT/wk.panel"; wk_msg w-1; tail -n +2 "$TMPROOT/wk.panel"; } > "$WP_TR"

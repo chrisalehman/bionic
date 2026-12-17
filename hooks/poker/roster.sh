@@ -429,13 +429,8 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
     ADOPT_PANEL_RC=4; ADOPT_PANEL=""
     ADOPT_TR="$(session_transcript "$SESSION_ID")" || ADOPT_TR=""
     if [ -n "$ADOPT_TR" ]; then
-      _la_ensure "$ADOPT_TR" 2>/dev/null; ADOPT_PANEL_RC=$?
-      if [ "$ADOPT_PANEL_RC" -eq 0 ]; then
-        ADOPT_PANEL="$(printf '%s\n' "$_LA_CACHE_OUT" | ADOPT_GONE="$(live_agents_since_answer "$ADOPT_TR" 2>/dev/null \
-          | awk -F'\t' '$1 == "stopped" { print $2 }')" awk -F'|' '
-            BEGIN { n = split(ENVIRON["ADOPT_GONE"], g, "\n"); for (i = 1; i <= n; i++) if (g[i] != "") gone[g[i]] = 1 }
-            $1 != "" && !($1 in gone) { print $1 "|" $3 }')"
-      fi
+      ADOPT_PANEL="$(live_agents_now "$ADOPT_TR" 2>/dev/null)"; ADOPT_PANEL_RC=$?
+      if [ "$ADOPT_PANEL_RC" -eq 0 ]; then ADOPT_PANEL="$(printf '%s\n' "$ADOPT_PANEL" | awk -F'|' '{ print $1 "|" $3 }')"; else ADOPT_PANEL=""; fi
     fi
     ADOPT_READS_FILE="$ADOPT_DIR/adopt-reads.state"
     ADOPT_READS_OLD=""
