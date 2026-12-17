@@ -796,7 +796,7 @@ prr_gate() {  # -> GATE_SAID: what the gate says of a commit from the case's pro
   in="$(jq -n --arg s "$WORLD_SID" --arg c "$R" '{session_id: $s, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: "git commit -m x"}}')"
   GATE_SAID="$(cd "$R" && env PATH="$RH_GHPATH" HOME="$WORLD_ROOT/gate-home" CLAUDE_PROJECT_DIR= CLAUDE_CODE_SESSION_ID="$WORLD_SID" BIONIC_WALL_VERBOSE=1 bash "$R/hooks/bash-walls.sh" <<< "$in" 2>&1 >/dev/null)"
 }
-prr_sent gate 8; prr_seen --fetch
+prr_sent step8 8; prr_seen --fetch
 GA_H="$(prr_head)"; GA_REC="$R/.bionic/docs/record/wave-x"
 for q in evidence adversarial structure; do
   : > "$GA_REC/$q.md"

@@ -1239,7 +1239,7 @@ section "§KEEPS-PLACE: while a landing has a suite left, one runner of it waits
 # wait; a whole run or another landing's request is planted the same way. fails-when: a pass with no place free starts no
 # runner, so the place a writer's run frees goes to the writers' older requests (qu1, qu4, qu5); a red's second run waits
 # for a free place the same way (qu6); it stands one beside another landing's waiting request or a whole run (qu2, qu3).
-QU_ASKER="$WORLD_ROOT/qu-ask.sh"; QU_GATE0="$BIONIC_GATE_DIR"
+bionic_need gate.sh gate_width_ask; QU_ASKER="$WORLD_ROOT/qu-ask.sh"; QU_GATE0="$BIONIC_GATE_DIR"
 printf '%s\n' '#!/bin/bash' '. "$1/gate.sh" || exit 9' '[ -z "${5:-}" ] || export BIONIC_GATE_LANDING="$5"' \
   'gate_ask_here qu "$4" "qu-$3" || exit 0' ': > "$2/$3.in"' 'while [ ! -e "$2/$3.go" ]; do sleep 0.1; done' \
   'gate_end "$GATE_ASK_ID" 0 >/dev/null 2>&1' > "$QU_ASKER"
