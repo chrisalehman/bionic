@@ -116,7 +116,7 @@ PLAN_HEAD
 }
 
 # fixture_epic_text -> an epic page at 15 that is itself open, carrying a shipped wave table with one existing row: an open
-# epic keeps `archive_run` from moving its wave's files.
+# epic keeps `archive_run` from moving its wave's plan, spec and ADRs; the run's working records and its charter still move.
 fixture_epic_text() {
   cat <<'EPIC'
 ---
