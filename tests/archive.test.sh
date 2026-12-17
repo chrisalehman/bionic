@@ -112,7 +112,7 @@ fixture_plan "$DO/plans/epic-o/wave-01-a.plan.md" 9 yes "adrs: adrs/epic-o/adr-0
 fixture_plan "$DO/plans/epic-o/wave-02-b.plan.md" 9 yes "adrs: adrs/epic-o/adr-002-b.md, adrs/epic-o/adr-004-b.md"
 fixture_plan "$DO/plans/epic-o/task-03-c.plan.md" 4
 fixture_plan "$DO/plans/epic-o/wave-02-bb.plan.md" 9 yes
-# wave-02-b names no spec: or requirements:, so its own are found by name; its spec names two more records.
+# The closing run names no spec: or requirements:, so its own are found by name; its spec names two more records.
 put "$DO/specs/epic-o/wave-02-b.spec.md" '---
 adrs: adrs/epic-o/adr-005-b.md · adrs/epic-o/adr-006-b.md
 ---
