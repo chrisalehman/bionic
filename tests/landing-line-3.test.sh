@@ -683,6 +683,42 @@ expect_true "(AD-7-pre) a regression run dated after the approval is written to 
   ad_write "$PAD" 2099-01-01T00:00:09Z proof_event kind=regression head="$KAD" evidence=record/ad-floor.log
 expect_empty "(AD-7) a regression run after the event clears it: nothing is held open" "$(ad_open "$PAD")"
 
+section "§LANDING-TIMES: tests/lib/landing-times.sh reads each landing's window, test time and slowest wait from a log"
+# fails-when: a row that landed twice counts twice, a probe, carried or regression verdict adds test time, a landing's
+# wait names a suite that did not overlap its gate, or the median is not the landing report's interpolation.
+. "$REPO/payload/scripts/lib/time.sh"
+lt_at() { printf 'run/v1|ev=%s|row=%s|%s|at=2026-12-15T%sZ\n' "$1" "$2" "$3" "$4"; }   # <ev> <row> <fields> <time>
+lt_t0="$(iso_epoch 2026-12-15T10:00:00Z)"
+LT_LOG="$WORLD_ROOT/landing-times.log"
+{
+  lt_at ready A x=1 10:00:00
+  lt_at verdict A "suite=a.test.sh|result=green|asked=$lt_t0|admitted=$lt_t0|actual=600" 10:10:00
+  lt_at published A kind=queue 10:10:30
+  lt_at ready B x=1 10:02:00
+  lt_at verdict B "suite=b.test.sh|result=green|asked=$((lt_t0 + 120))|admitted=$((lt_t0 + 600))|actual=60" 10:11:00
+  lt_at verdict B "suite=p.test.sh|result=green|admitted=$lt_t0|actual=900|probe=p.test.sh" 10:11:10
+  lt_at verdict B "suite=c.test.sh|result=green|admitted=$lt_t0|actual=900|carried=abc" 10:11:20
+  lt_at verdict B "suite=r.test.sh|result=green|admitted=$lt_t0|actual=900|kind=regression" 10:11:30
+  lt_at published B kind=queue 10:12:00
+  lt_at ready C x=1 10:03:00
+  lt_at published C kind=queue 10:03:30
+  lt_at published C kind=record 10:20:00
+  lt_at ready D x=1 09:00:00
+  lt_at published D kind=queue 09:30:00
+  lt_at ready D x=1 11:00:00
+  lt_at published D kind=queue 11:06:00
+  lt_at published E kind=queue 12:00:00
+} > "$LT_LOG"
+LT_OUT="$(bash "$REPO/tests/lib/landing-times.sh" "$LT_LOG" 2>&1)"
+expect_eq "(LT-1) B waited 8.0 minutes on A's suite, and its probe, carried and regression verdicts add no test time" \
+  "B ready=2026-12-15T10:02:00Z landed=2026-12-15T10:12:00Z minutes=10.0 tests=1.0m slowest-wait=A/a.test.sh:8.0m" \
+  "$(grep '^B ' <<< "$LT_OUT")"
+expect_eq "(LT-2) D, landed twice, is its second landing alone; E, never ready, is left out" \
+  "D ready=2026-12-15T11:00:00Z landed=2026-12-15T11:06:00Z minutes=6.0 tests=0.0m slowest-wait=-|0" \
+  "$(grep '^D ' <<< "$LT_OUT")|$(grep -c '^E ' <<< "$LT_OUT" || :)"
+expect_eq "(LT-3) the summary: four landings, the interpolated median and p75, the two counted runs" \
+  "landings: 4 · ready-to-landed median=8.0m p75=10.1m max=10.5m · tests total=11.0m over 2 runs" "$(tail -1 <<< "$LT_OUT")"
+
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"

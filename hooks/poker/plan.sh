@@ -2523,7 +2523,7 @@ RR_AGAINST_EOF
     # a passed newest reading draws the pass mark. A plan the judge cannot deal shows the recorded result.
     # Each question counts its readings (review proofs) and its passes of the loop (diagnoses).
     RR_REVIEWS=""; RR_FAILED=""; RR_READ=""
-    RR_COV="$(facts_reviews "$PV_PLAN" "$RR_HEAD" --landings 2>/dev/null)"
+    RR_COV="$(facts_reviews "$PV_PLAN" "$RR_HEAD" 2>/dev/null)"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_header rigor; RR_RIGOR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^rigor=//p')"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
     while IFS= read -r line; do
@@ -2540,11 +2540,7 @@ RR_AGAINST_EOF
       if [ "$h" = "$RR_HEAD" ] || [ "$behind" = 0 ]; then nm="$role at this head"
       elif [ -n "$behind" ]; then nm="$role at ${h:0:8}, $(english_plural "$behind" commit commits) behind"
       else nm="$role at ${h:0:8}"; fi
-      IFS=$'\t' read -r _ _ cst clands cwhy <<< "$(printf '%s\n' "$RR_COV" | awk -F'\t' -v q="$q" '$1 == q { print; exit }')"
-      case "${clands:--}" in
-        -) clands="" ;;
-        *) clands="$(printf '%s' "$clands" | tr ',' '\n' | awk -F'@' 'NF == 2 { printf "\t%s", ($1 == "-" ? "" : $1 " at ") substr($2, 1, 8) }')" ;;
-      esac
+      IFS=$'\t' read -r _ _ cst _ cwhy <<< "$(printf '%s\n' "$RR_COV" | awk -F'\t' -v q="$q" '$1 == q { print; exit }')"
       # The mark is `facts_review_mark`'s; the words say why.
       case "$(facts_review_mark "${cst:-}" "$r")" in pass) mk="✅" ;; fail) mk="✖️" ;; *) mk="➖" ;; esac
       nr=0; np=0; cnt=""
@@ -2555,15 +2551,15 @@ RR_AGAINST_EOF
       case "${cst:-}:$r" in
         failing:*|:fail) why=", failing"; RR_FAILED="$RR_FAILED $q"
           [ "${cwhy:-}" != unconfirmed ] || why="; fixes landed after the last reading, and no reviewer has read them" ;;
-        covered:pass) why="${clands:+, covered}" ;;
-        covered:*) why=", result ${r:-none}, covered"; [ -n "$clands" ] || why="$why at this head" ;;
+        covered:pass) why="" ;;
+        covered:*) why=", result ${r:-none}, covered at this head" ;;
+        uncovered:pass) why=", passed, and owes one reading of what landed since" ;;
         uncovered:*) why=", not covered at this head" ;;
         absent:*) why=", a review still owed at this head" ;;
         :pass) why="" ;;
         *) why=", ${r:-no result}" ;;
       esac
-      [ "${cst:-}" = covered ] || clands=""
-      RR_REVIEWS="${RR_REVIEWS}$mk $q — $cnt$nm$why$clands"$'\n'
+      RR_REVIEWS="${RR_REVIEWS}$mk $q — $cnt$nm$why"$'\n'
     done
 
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS" --no-rows)"
