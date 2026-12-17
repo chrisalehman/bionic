@@ -958,7 +958,7 @@ lr_review "$WF_REC" "$WF_H" "$PWF" "$WF_LOG"
 said_as typed "$RWF"
 wf_move() { CLAUDECODE=1 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWF" finding-move "$@"; }
 # who_sign <log> <pattern> -> by=, said=, words=, session= of the newest event holding it
-who_sign() { log_untag < "$1" | /usr/bin/grep -F -- "$2" | tail -1 | tr '|' '\n' | /usr/bin/grep -E '^(by|said|words|session)=' | paste -sd' ' -; }
+who_sign() { log_untag < "$1" | /usr/bin/grep -F -- "$2" | tail -1 | tr '|' '\n' | /usr/bin/grep -E '^(by|said|words|latest|session)=' | paste -sd' ' -; }
 wf_move "$WF_REC#1" stated 'The data is lost on a restart.'
 expect_eq "WHO-7 AC-9.1 finding-move … stated by orchestrator session=<id>: the git name is the person's, and no prompt of theirs holds words (exit 0)" \
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#1|")"
@@ -1000,31 +1000,27 @@ expect_eq "WHO-10 a hand landing under Claude Code with no words is the orchestr
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T1|')"
 said_as typed "$WL" 'land the second tree | by hand now'
 wl_land 2 CLAUDECODE=1 -- --starter person
-expect_eq "WHO-11 AC-5.1 …with --starter person on a message that states no landing: refused (exit 2), asking it, and T2 is not published" \
-  "2|1|T1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'REFUSED reason=asked key=act:land-wt-22-T2 .*Ask them: Land wt/22-T2 by hand onto wave/22-who, in your name?')|$(wl_rows)"
-SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$WL" yes; wl_land 2 CLAUDECODE=1 -- --starter person
-expect_eq "WHO-11b AC-5.2 AC-5.5 …their yes, typed after, lands it as the person's, beside said= the yes and its session (exit 0)" \
-  "0|by=$GIT_AUTHOR_NAME said=yes session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T2|')"
+expect_eq "WHO-11 AC-5.7 …with --starter person on a message that states no landing: landed as the person's with no question (exit 0), beside their latest message, its session and the way back" \
+  "0|0|by=$GIT_AUTHOR_NAME latest=land the second tree ¦ by hand now session=$SID|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them')|$(who_sign "$WL_LOG" '|branch=wt/22-T2|')|$(log_untag < "$WL_LOG" | /usr/bin/grep -F '|branch=wt/22-T2|' | /usr/bin/grep -c '|undo=a row that reverts it|')"
 wl_land 3 CLAUDECODE=1 -- --words 'nobody typed these words at all'
 expect_eq "WHO-12 …passed words, refused as an argument it does not take (exit 2): T1 and T2 are published, T3 is not, and its tree stands" \
   "2|T1 T2|yes" "$RC|$(wl_rows)|$([ -d "${WL_T[3]}" ] && echo yes)"
 said_as typed "$WL" 'Land wt/22-T5 by hand.'; wl_land 5 CLAUDECODE=1 -- --starter person
-expect_eq "WHO-11c AC-5.3 …a message stating the landing lands it with no question (exit 0), said= the message" \
-  "0|0|by=$GIT_AUTHOR_NAME said=Land wt/22-T5 by hand. session=$SID" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them')|$(who_sign "$WL_LOG" '|branch=wt/22-T5|')"
+expect_eq "WHO-11c …a message stating the landing lands it the same (exit 0), latest= the message" \
+  "0|by=$GIT_AUTHOR_NAME latest=Land wt/22-T5 by hand. session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T5|')"
 WHO_EV="$(cat "$WF_LOG" "$WL_LOG" | log_untag | /usr/bin/grep -E '\|by=')"
 expect_eq "WHO-13 AC-9.2 no event names the person without said=: of the acts above, the person's 3 each carry their words, the orchestrator's 3 name the session" \
-  "3|0|3" "$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -cF "|by=$GIT_AUTHOR_NAME|")|$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -F "|by=$GIT_AUTHOR_NAME|" | /usr/bin/grep -vcE '\|(said|words)=')|$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -cF "|by=orchestrator|session=$SID|")"
+  "3|0|3" "$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -cF "|by=$GIT_AUTHOR_NAME|")|$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -F "|by=$GIT_AUTHOR_NAME|" | /usr/bin/grep -vcE '\|(said|words|latest)=')|$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -cF "|by=orchestrator|session=$SID|")"
 wl_land 4 -u CLAUDECODE --
 expect_eq "WHO-14 …and a hand landing from the person's own terminal, outside Claude Code, signs the git name as before (exit 0)" \
   "0|by=$GIT_AUTHOR_NAME" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T4|')"
 new_roster "$WL"; s56_row "$(roster_of "$WL")" w-rl implementor; said_as typed "$WL" 'rule it'
 who_rule() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$WL" rule w-rl 'the call' --cause c --belongs b --adds 0 --starter person; }
 who_rule
-expect_eq "WHO-15 a ruling in the person's name always asks, quoting the ruling: on their latest message, even its own answer, refused (exit 1), no ruling" \
-  "1|1|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them: Rule for w-rl, in your name: "the call"?')|$(log_untag < "$WL_LOG" | /usr/bin/grep -cF '|ev=ruling|')"
-SAID_AT=2099-01-01T00:01:00.000Z said_as typed "$WL" yes; who_rule
-expect_eq "WHO-15b …their yes, typed after, records it (exit 0), its words the yes, with its message" \
-  "0|words=\"yes\" message=30000000-0000-4000-8000-$(printf %012d "$SAID_N")" "$RC|$(log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=ruling|' | /usr/bin/grep -o 'words="[^"]*" message=[^ |]*')"
+expect_eq "WHO-15 AC-5.7 a ruling in the person's name is recorded with no question (exit 0), beside their latest message and its id, and says how to undo it" \
+  "0|0|latest=\"rule it\" message=30000000-0000-4000-8000-$(printf %012d "$SAID_N")|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them')|$(log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=ruling|' | /usr/bin/grep -o 'latest="[^"]*" message=[^ |]*')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'rule — undo: a new ruling for w-rl')"
 
 section "§EARLY-YES: an early yes names each approval and the task that waits on it, answers only those, and lapses for a task that changes (REQ-7)"
 # fails-when: a grant matches by pattern (EY-2); a changed or later task is answered (EY-3); a kind is unlisted (EY-4);

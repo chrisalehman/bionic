@@ -1209,7 +1209,7 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
     judged="${WT_CHECK_JUDGE:0:12}"; chg="$(_wt_check_judge "$root" "$head" "$cand" 2>/dev/null)" || chg=""
   fi
   line_published_event "$plan" "row=${row}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" \
-    ${LINE_SAID:+"said=${LINE_SAID}"} ${LINE_MESSAGE:+"message=${LINE_MESSAGE}"} ${LINE_BY_SESSION:+"session=${LINE_BY_SESSION}"} "why=${LINE_WHY}" \
+    ${LINE_SAID:+"latest=${LINE_SAID}" "undo=a row that reverts it"} ${LINE_MESSAGE:+"message=${LINE_MESSAGE}"} ${LINE_BY_SESSION:+"session=${LINE_BY_SESSION}"} "why=${LINE_WHY}" \
     ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
     "suites=${sui:-none}" ${LINE_COMMAND_RC:+"command=${LINE_COMMAND_RC}"} ${LINE_COMMAND_LOG:+"command-log=${LINE_COMMAND_LOG}"} >/dev/null
   worktree_budget_close "$root" "$plan" "$row" landed
@@ -1350,17 +1350,11 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [p
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so $(bionic_unwritten "its row"); bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
   ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$person" )
 }
-_line_hand_by() {  # <root> <plan> <person|empty> <row> <onto> -> LINE_BY: git's, on person through said_door; 2 refused
-  local k="act:land-${4//[!A-Za-z0-9._-]/-}" rc=6
+_line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY: git's, on person with their latest message; 2 refused
   if [ -n "$3" ]; then
-    ! bionic_need said.sh said_door || { said_door "$2" "$1" "$k" land "Land $4 by hand onto $5, in your name?" "land $4;land $4 by hand;land $4 now;land $4 by hand now"; rc=$?; }
-    case "$rc" in
-      0) LINE_SAID="$SAID_TAKEN"; LINE_MESSAGE="$SAID_MESSAGE"; LINE_BY_SESSION="$SAID_SESSION" ;;
-      2) _wt_refuse "message-unread rc=2 — no message the person typed can be read in a session the run recorded, so their landing carries no word of theirs"; return 2 ;;
-      3) _wt_refuse "asked key=$k — the person's latest message states no such landing, so it waits on their word and nothing was landed. Ask them: $OWED_PROMPT On their reply, typed after this, land again"; return 2 ;;
-      6) _wt_refuse "unloaded — $(bionic_unloaded "lib/said.sh or lib/owed.sh")"; return 2 ;;
-      *) _wt_refuse "ask-unwritten key=$k — $(bionic_unwritten "the ask that marks their message used, in the run's log,"); land again"; return 2 ;;
-    esac
+    bionic_need said.sh said_note || { _wt_refuse "unloaded — $(bionic_unloaded "lib/said.sh")"; return 2; }
+    said_note "$2" "$1"
+    LINE_SAID="$SAID_LATEST"; LINE_MESSAGE="$SAID_MESSAGE"; LINE_BY_SESSION="$SAID_SESSION"
   elif [ "${CLAUDECODE:-}" = 1 ]; then
     bionic_need session.sh session_id && LINE_BY_SESSION="$(session_id 2>/dev/null)" || LINE_BY_SESSION=-
     LINE_BY=orchestrator; return 0
@@ -1398,7 +1392,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   row="$(_wt_proofs_row "$root" "$plan" "$wt")" || row="$branch"
   case "$row" in *'|'*) _wt_refuse "row-unwritable branch=${branch}"; return 2 ;; esac
   _line_goal_verdicts "$plan" "$row" || return 2
-  _line_hand_by "$root" "$plan" "$person" "$row" "$onto" || return 2
+  _line_hand_by "$root" "$plan" "$person" || return 2
   _line_hand_ready "$plan" "$row" "$head" "$branch" "$wt" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   if [ -n "$suites" ]; then
     _line_hand_verdicts "$plan" "$row" "$g" "$suites" "$vlog" \

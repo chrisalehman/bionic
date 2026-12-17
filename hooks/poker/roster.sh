@@ -1266,9 +1266,9 @@ EOF
           exit 2
         fi
         if [ -n "$RULE_PERSON" ]; then
-          poker_needs_open_run "to keep the ask of a ruling in the person's name" "$REPO_REAL" "$SESSION_ID"
-          poker_door "$POKER_RUN_PLAN" "act:rule-${RULE_WRITER//[!A-Za-z0-9._-]/-}" "Rule for $RULE_WRITER, in your name: \"$RULE_TEXT\"?" --ask 'rule it' || exit 1
-          RULE_TEXT="$RULE_TEXT words=\"$(printf '%s' "$PK_SAID" | tr '"' "'")\" ${PK_FIELDS[1]} ${PK_FIELDS[2]}"
+          poker_needs_open_run "to record a ruling in the person's name" "$REPO_REAL" "$SESSION_ID"
+          poker_note "$POKER_RUN_PLAN" "a new ruling for $RULE_WRITER"
+          RULE_Q="'"; RULE_TEXT="$RULE_TEXT latest=\"${PK_LATEST//\"/$RULE_Q}\"${SAID_MESSAGE:+ message=$SAID_MESSAGE session=$SAID_SESSION}"
         fi
         # The call first, so an objected or refused one widens nothing; amend's checks need its write.
         rule_unwritten() { poker_unwritten "the ruling, in the run $RULE_WRITER's row names or the one this session is bound to${1:+ (${1#; })}," ""; }
@@ -1276,7 +1276,7 @@ EOF
         if [ -n "$RULE_CALL" ]; then
           RULE_ID="$(ruling_record "$ROSTER_FILE" "$RULE_WRITER" "$RULE_TEXT" ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} by=rule)"; RULE_RC=$?
           case "$RULE_RC" in
-            0) say "ruling $RULE_ID recorded for $RULE_WRITER$RULE_SAID" ;;
+            0) say "ruling $RULE_ID recorded for $RULE_WRITER$RULE_SAID"; poker_undo_say ;;
             1|2) exit "$RULE_RC" ;;
             *) rule_unwritten ;;
           esac

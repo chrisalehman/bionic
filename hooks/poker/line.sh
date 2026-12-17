@@ -1109,30 +1109,23 @@ poker_verb_known_limits_part() {
     exit 0
   }
 
-# withdraw <row> · first <row>: how work lands is the person's to rule, so each is their act alone, through the one door
-# (`poker_door`): their latest message stating it, else their yes to its question. A row off the line is not asked
-# about; none of their words is printed. A writer's tree is refused here, an agent at the Bash wall.
+# withdraw <row> · first <row>: an act on the landing queue, easy to undo, so it asks nothing and records the person's
+# latest message (`poker_note`). A writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
-  local root name who rc fix="run it from the project's own checkout, in the session bound to the run." r="$QA_ROW"
+  local root name rc fix="run it from the project's own checkout, in the session bound to the run." r="$QA_ROW"
   root="$(project_root "$PWD")"
   if bionic_need worktree.sh worktree_marker && name="$(worktree_marker "$PWD")"; then
     die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. Fix: $fix"; exit 1
   fi
   poker_needs_open_run "whose queue to change" "${REPO_REAL:-$root}"
-  said_load; person_name "$root" || { die "$PERSON_SAID"; exit 1; }; who="$PERSON_NAME"
   poker_need line.sh line_withdraw "$VERB $r"
-  PK_SAID=""; PK_FIELDS=()
-  if [ -n "$(_line_check_entry "$(line_record "$POKER_RUN_PLAN")" "$r")" ]; then
-    if [ "$VERB" = withdraw ]; then
-      poker_door "$POKER_RUN_PLAN" "act:withdraw-$r" "Withdraw $r's landing?" \
-        "withdraw $r;withdraw $r's landing;withdraw $r from the line;take $r off the line;pull $r from the line" || exit 1
-    else
-      poker_door "$POKER_RUN_PLAN" "act:first-$r" "Put $r's landing first?" \
-        "first $r;put $r first;land $r first;put $r's landing first;move $r to the front" || exit 1
-    fi
+  if [ "$VERB" = withdraw ]; then
+    poker_note "$POKER_RUN_PLAN" "the writer of $r says ready again"
+    line_withdraw "$POKER_RUN_PLAN" "$r" "${PK_FIELDS[@]}"
+  else
+    poker_note "$POKER_RUN_PLAN" "first <another row>"
+    line_first_put "$POKER_RUN_PLAN" "$r" "$PK_LATEST" "${PK_FIELDS[@]}"
   fi
-  set -- "by=$who" ${PK_FIELDS[@]+"${PK_FIELDS[@]:1}"}
-  if [ "$VERB" = withdraw ]; then line_withdraw "$POKER_RUN_PLAN" "$r" ${PK_FIELDS[@]+"${PK_FIELDS[0]}"} "$@"; else line_first_put "$POKER_RUN_PLAN" "$r" "$PK_SAID" "$@"; fi
   rc=$?
   case "$rc:$VERB" in
     0:withdraw) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
@@ -1143,6 +1136,7 @@ poker_verb_queue() {
     *) poker_unwritten "the $VERB in the run's log (make the record directory beside the plan writable)" "$VERB $QA_ROW" 1 ;;
   esac
   [ "$rc" = 0 ] || exit 1
+  poker_undo_say
   exit 0
 }
 

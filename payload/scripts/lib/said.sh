@@ -1,6 +1,6 @@
 #!/bin/bash
 # payload/scripts/lib/said.sh — the one reader of what the person typed in this run: `said_answer`, the answer to an
-# ask, `said_states`, of their latest message, and `said_door`. Sourced; needs jq; bash 3.2.
+# ask, `said_states`, of their latest message, `said_door` and `said_note`. Sourced; needs jq; bash 3.2.
 #
 # The sessions are the run's (lib/binding.sh `bind_sessions`, in bind order, since a `/clear` leaves words in the
 # predecessor's transcript) then this one. A `- session:` line is plan text a hand can append, so each is refused
@@ -260,26 +260,26 @@ said_messages() { said_answer "${1:-}" "${2:-}" "${3:-}" '*'; }
 # said_approval_answers <name> -> the answers an approval's ask states: a size room's, the number in a slot.
 said_approval_answers() { case "${1:-}" in size-room) printf 'size-room <n>' ;; *) printf approved ;; esac; }
 
-# said_states <plan> <root> <wording>[;…] [<prefix>] -> said_answer's, of the latest message (one queued this turn is
-# not yet there); 0 when, unused, it equals a wording as an answer does, or opens on <prefix> with words after,
-# SAID_REST; 1 not; 2 unread.
+# said_states <plan> <root> <wording>[;…] -> said_answer's, of the latest message (one queued this turn is not yet
+# there); 0 when, unused, it equals a wording as an answer does; 1 not; 2 unread.
 said_states() {
-  local used m="" rc n
-  SAID_REST=""
+  local used m="" rc
   bionic_need owed.sh owed_lines && used="$(owed_lines "${1:-}" "${2:-}")" || return 2
   used="$(printf '%s\n' "$used" | awk -F'|' "$_READER_AWK$_SAID_USED_AWK")"
-  if [ -n "${3:-}" ]; then
-    _said_read "$1" "$2" - "$3" "$used"; rc=$?
-    [ "$rc" != 2 ] || return 2
-    [ "$rc" != 0 ] || m="$SAID_MESSAGE"
-  fi
+  _said_read "$1" "$2" - "$3" "$used"; rc=$?
+  [ "$rc" != 2 ] || return 2
+  [ "$rc" != 0 ] || m="$SAID_MESSAGE"
   _said_read "${1:-}" "${2:-}" - - "" || return
   case $'\n'"$used"$'\n' in *$'\n'"$SAID_MESSAGE"$'\n'*) return 1 ;; esac
-  [ -z "$m" ] || { [ "$m" = "$SAID_MESSAGE" ]; return; }
-  n="${#4}"
-  [ "$n" -gt 0 ] && [ "$(printf '%s' "${SAID_WORDS:0:$n}" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$4" | tr '[:upper:]' '[:lower:]')" ] || return 1
-  SAID_REST="${SAID_WORDS:$n}"; SAID_REST="${SAID_REST# }"
-  [ -n "$SAID_REST" ] || return 1
+  [ -n "$m" ] && [ "$m" = "$SAID_MESSAGE" ]
+}
+
+# said_note <plan> <root> -> 0, SAID_NOTE (message=, session=, latest=) and SAID_LATEST: the person's latest message,
+# else latest= saying none was read. A note for an act's record, never a permission.
+said_note() {
+  SAID_LATEST="none: no message of the person's could be read"; SAID_NOTE=("latest=$SAID_LATEST")
+  _said_read "${1:-}" "${2:-}" - - "" || return 0
+  SAID_LATEST="$SAID_WORDS"; SAID_NOTE=("message=$SAID_MESSAGE" "session=$SAID_SESSION" "latest=$SAID_LATEST")
 }
 
 # said_granted <plan> <root> <key> -> 0 when a ruling closed <key> last: SAID_TAKEN, SAID_MESSAGE, SAID_VIA.
@@ -293,50 +293,31 @@ said_granted() {
   [ -n "$SAID_TAKEN" ] || { SAID_VIA=""; return 1; }
 }
 
-_said_title() { owed_lines "$2" "$3" | awk -F'|' -v k="$1" "$_READER_AWK"'line_kv("key") == k { t = line_kv("title") } END { print t }'; }
-
-# said_door <plan> <root> <key> <by> <question> <wording>[;…] | --prefix <prefix> | --ask <answer> -> 0 take the act:
-# SAID_TAKEN its words, SAID_MESSAGE, SAID_SESSION; 2 unread; 3 asked, OWED_PROMPT; 4 no ask kept; 5 no words; 6 owed.sh
-# unloaded; 7 a grant not marked used. The one door of an act the person starts: a ruled option granting it, else
-# their latest message equal to a wording (--prefix: opening on it, words after; --ask: never), else their answer to
-# its question when it is the one message typed since; any other asks anew. The round closes before the act, so it
-# drives no second one. A changed --ask question is a new round; no `approve:` key, so no standing approval answers.
+# said_door <plan> <root> <key> <by> <question> <wording>[;…] -> 0 take the act (SAID_TAKEN, SAID_MESSAGE,
+# SAID_SESSION); 2 unread; 3 asked, OWED_PROMPT; 4 no ask kept; 6 owed.sh unloaded; 7 a grant not marked used. The door
+# of an act hard to undo; the round closes before the act, so its message drives no second one.
 said_door() {
-  local plan="$1" root="$2" key="$3" by="$4" q="$5" w="${6:-}" pre="" ans="" asum="" rc words sum="" title
+  local plan="$1" root="$2" key="$3" by="$4" q="$5" w="${6:-}" rc
   SAID_TAKEN=""; SAID_VIA=""
-  case "$w" in
-    --prefix) pre="${7:-}"; w="" ;;
-    --ask) ans="${7:-}"; w=""; asum="$(printf '%s' "$q" | cksum)"; asum="${asum%% *}"; sum="$asum" ;;
-  esac
-  ans="${ans:-${w:-record it}}"
   bionic_need owed.sh owed_open || return 6
   OWED_ROOT="$root"; OWED_PLAN="$plan"
-  if [ -z "$pre" ] && said_granted "$plan" "$root" "$key"; then
+  if said_granted "$plan" "$root" "$key"; then
     owed_open --answers - "$key" "$q" "$q" && owed_close "$key" "$by" "" "$SAID_MESSAGE" && return 0
     return 7
   fi
-  said_states "$plan" "$root" "$w" "$pre"; rc=$?
-  [ -z "$pre" ] || sum="$SAID_MESSAGE"
-  words="$SAID_WORDS"; title="$q"
+  said_states "$plan" "$root" "$w"; rc=$?
   case "$rc" in
-    0) SAID_TAKEN="${SAID_REST:-$SAID_WORDS}"; [ -z "$pre" ] || { title="$SAID_TAKEN"; q="${q//<words>/$SAID_TAKEN}"; }
-       owed_open --answers "$ans" "$key" "$title" "$q" ${sum:+"$sum"} || rc=4 ;;
-    1) if [ -n "$asum" ] && [ "$(owed_drawn "$key" "$plan" "$root")" != "$asum" ]; then rc=3
-       elif said_messages "$key" "$plan" "$root"; then
-         words="$(_said_title "$key" "$plan" "$root")"
+    0) SAID_TAKEN="$SAID_WORDS"; owed_open --answers "$w" "$key" "$q" "$q" || rc=4 ;;
+    1) if said_messages "$key" "$plan" "$root"; then
          if [ "$(printf '%s' "$SAID_LINES" | grep -c .)" = 1 ] && said_answer "$key" "$plan" "$root"; then
-           rc=0; SAID_TAKEN="${SAID_REPLY#* }"; [ -z "$pre" ] || SAID_TAKEN="$words"
+           rc=0; SAID_TAKEN="${SAID_REPLY#* }"
          else owed_close "$key" 'asked anew' || return 4; rc=3; fi
        else rc=$?; fi ;;
   esac
   case "$rc" in
     0) ;;
     2|4) return "$rc" ;;
-    *) if [ -n "$pre" ]; then
-         [ -n "$words" ] || return 5
-         q="${q//<words>/$words}"; title="$words"
-       fi
-       owed_open --answers "$ans" --proposes "$key" "$title" "$q" ${sum:+"$sum"} && [ -n "${OWED_PROMPT:-}" ] || return 4
+    *) owed_open --answers "$w" --proposes "$key" "$q" "$q" && [ -n "${OWED_PROMPT:-}" ] || return 4
        return 3 ;;
   esac
   owed_close "$key" "$by" "" "$SAID_REPLY" || return 4

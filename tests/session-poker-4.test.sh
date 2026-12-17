@@ -415,10 +415,7 @@ st_beside() {
   expect_false "$1c …and the verb ended its request when its command ended" st_open
 }
 said_as typed "$RST" 'the person asked'; ST_H2="$(s57_commit "$ST_WT" lib/b.sh H2)"; rm -f "$ST_CTL/ran"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person
-expect_eq "DUE-8-ask a full run in the person's name on a message that states none is refused (exit 1), asking it, and nothing runs" "1|1|no" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them: Run the whole suite at ')|$([ -e "$ST_CTL/ran" ] && echo yes || echo no)"
-said_as typed "$RST" 'run the whole suite'; st_beside DUE-8
+st_beside DUE-8
 ST_H3="$(s57_commit "$ST_WT" lib/c.sh H3)"; printf 'regression-command: bash tests/run.sh\n' > "$RST/.bionic/config.yaml"
 said_as typed "$RST" 'Run the full suite.'; st_beside DUE-9; rm -f "$RST/.bionic/config.yaml"
 cp "$PST" "$PST.du"; awk '{ print } /^\| T11 \| 4 \| test/ { print "| T13 | 4 | test | the whole run | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T13.md | — |" }' "$PST.du" > "$PST"
@@ -453,19 +450,14 @@ cp "$PST.du" "$PST"
 POKE_BOUND="$ST_BOUND_WAS"
 
 # fails-when: facts_owed stops dealing the planned rows, so the advance passes with T12 neither run nor dropped; or a
-# planned run is dropped with no message of the person's to read.
+# planned run's drop does not hold the fact.
 awk '{ print } /^\| T11 \| 4 \| test/ { print "| T12 | 4 | test | the whole run after T5 · point | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T12.md | — |" }' \
   "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
 pl_facts() { bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$PST" "$(git -C "$ST_WT" rev-parse HEAD)" 2>/dev/null | awk -F'\t' '$1 == "planned" { printf "%s %s;", $2, $3 }'; }
 expect_eq "PL-1 AC-3.3 the facts owe each planned run: T11 ran, T12 neither ran nor was dropped" "T11 covered;T12 absent;" "$(pl_facts)"
-poke "$RST" task-add T12 --drop
-expect_eq "PL-2 AC-3.3 its drop with no message of the person's to read is refused (exit 1), the fact still owed" "1|T11 covered;T12 absent;" "$RC|$(pl_facts)"
 said_as typed "$RST" 'the run after T5 is not needed'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop
-expect_eq "PL-2b …on a message that states no drop it is refused (exit 1), asking it, the fact still owed" "1|1|T11 covered;T12 absent;" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them: Drop T12')|$(pl_facts)"
-said_as typed "$RST" 'drop T12'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop
-expect_eq "PL-3 AC-3.3 …and on the person's message stating the drop it is dropped (exit 0), the fact held" "0|T11 covered;T12 covered;|1" \
-  "$RC|$(pl_facts)|$(/usr/bin/grep -c '|ev=drop|row=T12|why=drop T12|message=.*|session=' "$(plan_fixture_log "$PST")")"
+expect_eq "PL-3 AC-3.3 …and its drop is done (exit 0) with the person's latest message, the fact held" "0|T11 covered;T12 covered;|1" \
+  "$RC|$(pl_facts)|$(/usr/bin/grep -c '|ev=drop|row=T12|why=the run after T5 is not needed|.*|message=.*|session=' "$(plan_fixture_log "$PST")")"
 
 section "§VOID: a row born beside a running whole run it moves names the run void and the verb that stops it; no whole run starts over an open row"
 # fails-when: task-add prints no VOID line beside the open whole request (VD-1), prints one with none open (VD-2), or

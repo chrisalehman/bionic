@@ -673,23 +673,16 @@ SEC_N="$(sec_logs)"
 sec_poke --starter someone
 expect_eq "SEC-3 --starter that is neither of the two: a usage error (exit 2), nothing ran, no log" "2|no|$SEC_N" "$SEC_RC|$(sec_ran)|$(sec_logs)"
 expect_contains "SEC-3b …naming the two starters" "regression-run --starter takes orchestrator or person." "$SEC_OUT"
-sec_poke --starter person
-expect_eq "SEC-4 --starter person with no message of the person's to read: refused (exit 1), nothing ran, no log" "1|no|$SEC_N" "$SEC_RC|$(sec_ran)|$(sec_logs)"
-expect_contains "SEC-4b …saying no message was read" "no message the person typed" "$SEC_OUT"
 d="$SEC_ROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SEC")"; mkdir -p "$d" "$SEC/.bionic/tmp"; printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$SEC" > "$SEC/.bionic/tmp/loaded-$SEC_SID.state"; { cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl"; jq -c --arg t 'the user asked for a second run' '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; } > "$d/$SEC_SID.jsonl"
-sec_poke --starter person
-expect_eq "SEC-4c a message that states no run is refused (exit 1), asking it: nothing ran, no log" "1|1|no|$SEC_N" \
-  "$SEC_RC|$(printf '%s\n' "$SEC_OUT" | /usr/bin/grep -c 'Ask them: Run the whole suite at ')|$(sec_ran)|$(sec_logs)"
-jq -c '.message.content = "yes" | .uuid = "60000000-0000-4000-8000-000000000001" | .timestamp = "2099-01-01T00:00:00.000Z"' \
-  "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$SEC_SID.jsonl"
 sec_poke --starter person
 expect_eq "SEC-1 the working head is H+1, past the whole run at H: the regression runs (exit 0, marker written, one more log)" \
   "0|yes|$((SEC_N + 1))" "$SEC_RC|$(sec_ran)|$(sec_logs)"
 expect_contains "SEC-1b …and the verb reports the run at H+1, with its log" \
   "regression-run — head=$SEC_H1 dirty=0 rc=0 evidence=$SEC_REL/regression-run-$SEC_H1.log" "$SEC_OUT"
 expect_absent "SEC-1c …and no refusal names the whole run at H" "runs once" "$SEC_OUT"
-expect_contains "SEC-1d …and its run line names the person as its starter, with their yes and its message as the reason" \
-  "|starter=person|reason=yes|message=60000000-0000-4000-8000-000000000001|" "$(sec_runline "regression-run-$SEC_H1.log")"
+expect_contains "SEC-1d …and its run line names the person as its starter, with their latest message and no way back" \
+  "|latest=the user asked for a second run|undo=none: a whole run is not undone; its log stays|" "$(sec_runline "regression-run-$SEC_H1.log")"
+expect_contains "SEC-1e …the starter first" "|starter=person|by=" "$(sec_runline "regression-run-$SEC_H1.log")"
 
 section "§DEBT — the review-born count: exempt under fix-policy: or counted, and the three task-add rules each held by a row a removal turns red"
 # FIXTURE FIDELITY: planted plans at 15, the page's nine cells and the run's log, the born events as `task-add --born`
@@ -1228,15 +1221,9 @@ UB_SAID="$DB_ROOT/said-cfg"
 d="$UB_SAID/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$UB_R")"; mkdir -p "$d" "$UB_R/.bionic/tmp"
 printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$UB_R" > "$UB_R/.bionic/tmp/loaded-$DB_SID.state"
 { cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl"; jq -c --arg t "$UB_WORDS" '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; } > "$d/$DB_SID.jsonl"
-ub_drop "$DB_ROOT/no-said-cfg"
-expect_eq "UB-10 AC-22.1 a drop of the unborn T6 with no message of the person's to read is refused (exit 1): no drop is written and T6 is still unborn" "1|0|T6" "$UB_RC|$(ub_drops)|$(ub_unb)"
-expect_contains "UB-10b …and the refusal says no message was read" "no message the person typed" "$UB_OUT"
+expect_eq "UB-10 precondition: T6 is unborn before its drop" "T6" "$(ub_unb)"
 ub_drop "$UB_SAID"
-expect_eq "UB-10b2 on a message that states no drop, none is written (exit 1), and T6 is still unborn" "1|0|T6" "$UB_RC|$(ub_drops)|$(ub_unb)"
-UB_WORDS='drop T6'
-jq -c --arg t "$UB_WORDS" '.message.content = $t | .uuid = "d0000000-0000-4000-8000-0000000000e6"' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$DB_SID.jsonl"
-ub_drop "$UB_SAID"
-expect_eq "UB-10c control: on the person's latest message the same drop is written (exit 0) once, holding it, and T6 is unborn no more" "0|1|1|" \
+expect_eq "UB-10 AC-22.1 a drop of the unborn T6 is written at once (exit 0), once, holding the person's latest message, and T6 is unborn no more" "0|1|1|" \
   "$UB_RC|$(ub_drops)|$(/usr/bin/grep -cF "|ev=drop|row=T6|why=$UB_WORDS|" "$(db_log "$UB_R")")|$(ub_unb)"
 
 UB_R="$SANDBOX/unb-step2"; UB_P="$UB_R/docs/plans/e/ua.plan.md"; mkdir -p "${UB_P%/*}"; git -C "$UB_R" init -q
