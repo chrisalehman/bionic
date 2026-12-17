@@ -1,16 +1,13 @@
 #!/bin/bash
 # payload/scripts/lib/archive.sh — Step 9's move of a closed run's own files into the archive.
 #
-#   archive_list <plan>    The run's files, each marked move or stay and why: what the preview prints.
-#   archive_run <plan>     Moves the list's `move` files to `<archive-root>/<project>/.bionic/<same path>`.
-#
 # A run's files are its plan, the files named after it beside the plan and in `specs/<folder>/`, the `spec:` and
 # `requirements:` its header names, and the `adrs:` of its plan and its spec; a flat plan's `specs/<slug>/` and
 # `adrs/<slug>/` are its own too. Nothing is taken by its folder, which other runs share. A file git tracks stays,
 # and so do those files of a wave while its epic reads open or names a wave not yet delivered.
 #
 # So are its record and its `seed:` charter. The record's log, continuation, decisions and assumptions stay: later
-# work reads them. A lock is live state. The charter stays while a run not proved ended names it.
+# work reads them. A lock is live state. A file another run not proved ended names stays.
 #
 # `archive-on-close: false` keeps every file. Refused before any `mv`, so nothing moves in part: a file whose place
 # holds other bytes, or an origin file naming another root. Only a run the reader answers delivered or abandoned
@@ -82,7 +79,6 @@ _archive_waves_open() {
   return 1
 }
 
-# _archive_add <path, absolute or under the docs root> -> appended to _ARCHIVE_CANDS once, when it is a file.
 _archive_add() {
   local p="$1" i=0
   case "$p" in /*) ;; *) p="$_ARCHIVE_DROOT/$p" ;; esac
@@ -94,13 +90,45 @@ _archive_add() {
   _ARCHIVE_CANDS[${#_ARCHIVE_CANDS[@]}]="$p"
 }
 
-# _archive_add_adrs <file> -> each path its `adrs:` names, joined by `, ` or ` · `.
-_archive_add_adrs() {
-  local p
-  for p in $(plan_frontmatter_get "$1" adrs); do
+# _archive_names <plan> -> its requirements, its spec and the `adrs:` of both, absolute, a line each.
+_archive_names() {
+  local dir="${1%/*}" slug="${1##*/}" folder spec p
+  slug="${slug%.md}"; slug="${slug%.plan}"
+  folder="${dir##*/}"; [ "$dir" != "$_ARCHIVE_DROOT/plans" ] || folder="$slug"
+  spec="$(plan_frontmatter_get "$1" spec)"; [ -n "$spec" ] || spec="specs/$folder/$slug.spec.md"
+  case "$spec" in /*) ;; *) spec="$_ARCHIVE_DROOT/$spec" ;; esac
+  for p in "$(plan_frontmatter_get "$1" requirements)" "$spec" $(plan_frontmatter_get "$1" adrs) $(plan_frontmatter_get "$spec" adrs); do
     p="${p%,}"
-    case "$p" in */*) _archive_add "$p" ;; esac
+    case "$p" in /*) printf '%s\n' "$p" ;; */*) printf '%s/%s\n' "$_ARCHIVE_DROOT" "$p" ;; esac
   done
+}
+
+# _archive_named <closing plan> <seed> -> _ARCHIVE_NAMED, `\n<file>\t<why>` for each candidate another plan not proved
+# ended names. One pass over the folders, reading only a plan whose text holds a candidate's name.
+_archive_named() {
+  local f n sn cands="" why="" found="" i=0
+  local pat=()
+  _ARCHIVE_NAMED=""
+  while [ "$i" -lt "${#_ARCHIVE_CANDS[@]}" ]; do
+    [ "${_ARCHIVE_CANDS[$i]}" = "$1" ] || { cands="$cands${_ARCHIVE_CANDS[$i]}"$'\n'; pat[${#pat[@]}]="-e"; pat[${#pat[@]}]="${_ARCHIVE_CANDS[$i]##*/}"; }
+    i=$((i + 1))
+  done
+  [ -z "$2" ] || { cands="$cands$2"$'\n'; pat[${#pat[@]}]="-e"; pat[${#pat[@]}]="${2##*/}"; }
+  [ "${#pat[@]}" != 0 ] || return 0
+  while IFS= read -r -d '' f; do
+    [ "$f" != "$1" ] || continue
+    found=""
+    sn="$(plan_frontmatter_get "$f" seed)"
+    case "$sn" in '') ;; /*) ;; *) sn="$_ARCHIVE_DROOT/$sn" ;; esac
+    while IFS= read -r n; do
+      case $'\n'"$cands" in *$'\n'"$n"$'\n'*) found="$found$n"$'\n' ;; esac
+    done < <(_archive_names "$f"; echo "$sn")
+    [ -n "$found" ] && ! _archive_ended "$f" || continue
+    why="named by $f, not proved ended (its log reads ${_ARCHIVE_STATE:-nothing})"
+    while IFS= read -r n; do
+      [ -z "$n" ] || case "$_ARCHIVE_NAMED" in *$'\n'"$n"$'\t'*) ;; *) _ARCHIVE_NAMED="$_ARCHIVE_NAMED"$'\n'"$n"$'\t'"$why" ;; esac
+    done <<< "$found"
+  done < <(find "$_ARCHIVE_DROOT/plans" "$_ARCHIVE_DROOT/incidents" -name '*.plan.md' -type f -exec /usr/bin/grep -lF "${pat[@]}" {} + 2>/dev/null | LC_ALL=C sort | tr '\n' '\0')
 }
 
 # _archive_ended <plan> -> 0 when the reader answers delivered or abandoned; the answer in _ARCHIVE_STATE.
@@ -110,10 +138,13 @@ _archive_ended() {
 }
 
 # _archive_mark <file> <why it stays, or nothing> -> its line into _ARCHIVE_OUT; 1, refused, when its place holds
-# other bytes.
+# other bytes. A file another plan not proved ended names stays.
 _archive_mark() {
   local dest why="$2"
   case $'\n'"$_ARCHIVE_TRACKED" in *$'\n'"$1"$'\n'*) why="tracked by git" ;; esac
+  if [ -z "$why" ]; then
+    case "$_ARCHIVE_NAMED" in *$'\n'"$1"$'\t'*) why="${_ARCHIVE_NAMED#*$'\n'"$1"$'\t'}"; why="${why%%$'\n'*}" ;; esac
+  fi
   if [ -n "$why" ]; then _ARCHIVE_OUT[${#_ARCHIVE_OUT[@]}]=$'stay\t'"$1"$'\t'"$why"; return 0; fi
   dest="$_ARCHIVE_BASE/.bionic/${1#"$_ARCHIVE_ROOT/.bionic"/}"
   if { [ -e "$dest" ] || [ -L "$dest" ]; } && ! { [ -f "$dest" ] && cmp -s "$1" "$dest"; }; then
@@ -142,7 +173,7 @@ archive_list() {
     printf 'bionic: archive refused — %s is not a plan\n' "$1"
     return 1
   fi
-  local plan="$_ARCHIVE_PLAN" dir="${_ARCHIVE_PLAN%/*}" root droot slug folder spec hold="" off="" rec seed t
+  local plan="$_ARCHIVE_PLAN" dir="${_ARCHIVE_PLAN%/*}" root droot slug folder hold="" off="" rec seed t
   if ! _archive_place; then
     printf 'bionic: archive refused — no project root from the current directory\n'
     return 1
@@ -165,12 +196,7 @@ archive_list() {
     while IFS= read -r -d '' t; do _archive_add "$t"; done \
       < <(find "$droot/specs/$slug" "$droot/adrs/$slug" -type f -print0 2>/dev/null)
   fi
-  _archive_add "$(plan_frontmatter_get "$plan" requirements)"
-  spec="$(plan_frontmatter_get "$plan" spec)"
-  _archive_add "$spec"
-  case "$spec" in '') spec="$droot/specs/$folder/$slug.spec.md" ;; /*) ;; *) spec="$droot/$spec" ;; esac
-  _archive_add_adrs "$plan"
-  _archive_add_adrs "$spec"
+  while IFS= read -r t; do _archive_add "$t"; done < <(_archive_names "$plan")
 
   if [ "$(config_value "$root" "archive-on-close" "true")" = false ]; then
     off="archive-on-close: false"
@@ -187,6 +213,7 @@ archive_list() {
   case "$seed" in '') ;; /*) ;; *) seed="$droot/$seed" ;; esac
   case "$seed" in "$droot"/ideas/*) [ -f "$seed" ] || seed="" ;; *) seed="" ;; esac
   # One question to git: an ignore rule never untracks a file, so `check-ignore` cannot say what is tracked.
+  _archive_named "$plan" "$seed"
   _ARCHIVE_TRACKED=""
   while IFS= read -r -d '' t; do _ARCHIVE_TRACKED="$_ARCHIVE_TRACKED$root/$t"$'\n'; done \
     < <(git -C "$root" ls-files -z -- "${_ARCHIVE_CANDS[@]}" ${rec:+"$rec"} ${seed:+"$seed"} 2>/dev/null)
@@ -214,12 +241,7 @@ archive_list() {
     done < <(find "$rec" -name '*.lock' -prune -o -type f -print0 2>/dev/null | LC_ALL=C sort -z)
   fi
   if [ -n "$seed" ]; then
-    t="$off"
-    while [ -z "$t" ] && IFS= read -r -d '' f; do
-      [ "$f" != "$plan" ] && [ "$(plan_frontmatter_get "$f" seed)" = "${seed#"$droot"/}" ] && ! _archive_ended "$f" \
-        && t="named by $f, not proved ended (its log reads ${_ARCHIVE_STATE:-nothing})"
-    done < <(find "$droot/plans" "$droot/incidents" -name '*.plan.md' -type f -exec /usr/bin/grep -lF -- "${seed##*/}" {} + 2>/dev/null | tr '\n' '\0')
-    _archive_mark "$seed" "$t" || return 1
+    _archive_mark "$seed" "$off" || return 1
   fi
   if case "${_ARCHIVE_OUT[*]-}" in *move$'\t'*) true ;; *) false ;; esac && [ -f "$_ARCHIVE_BASE/origin" ]; then
     recorded="$(cat "$_ARCHIVE_BASE/origin" 2>/dev/null)"
@@ -232,7 +254,6 @@ archive_list() {
   [ "${#_ARCHIVE_OUT[@]}" = 0 ] || printf '%s\n' "${_ARCHIVE_OUT[@]}"
 }
 
-# _archive_said_run -> archive_run's `said` lines so far, through archive_said; reads its `said` and `droot`.
 _archive_said_run() {
   [ "${#said[@]}" = 0 ] || printf '%s\n' "${said[@]}" | archive_said "$droot" "bionic: archived" "bionic: archive kept"
 }

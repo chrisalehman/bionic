@@ -1940,12 +1940,14 @@ gate_preflight() {
 # ─── Act 7: the archive
 #
 # archive_run prints a line a file; the archive's field is one log value, so they are joined with `; `.
+ARCHIVED_OUT=""
 ARCHIVED_LINE=""
 act_archive() {
   local out rc
   out="$(archive_run "$PLAN" 2>&1)"
   rc=$?
-  ARCHIVED_LINE="$(printf '%s' "$out" | tr '\n' '\036' | sed -E 's/\036$//; s/\036/; /g')"
+  ARCHIVED_OUT="$out"
+  ARCHIVED_LINE="${out//$'\n'/; }"
   if [ "$rc" -ne 0 ]; then
     say "$out"
     _co_refuse "the archive step refused; the plan is closed and the refusal above is what to fix"
@@ -2230,13 +2232,18 @@ do_run() {
   act_disengage
 }
 
+co_say_archived() {
+  local l
+  while IFS= read -r l; do say "archived: $l"; done <<< "$ARCHIVED_OUT"
+}
+
 # co_archive_tail -> the run moved, step 9 restated with its line; an abandoned run has no step 9 to restate
 co_archive_tail() {
   CO_LOG="$(reader_log "$PLAN" 2>/dev/null)" || _co_refuse "the run's log of $PLAN cannot be found, so the archive's line has nowhere to go; nothing was moved"
   co_lift_seal
   act_archive
   [ "$CO_STATE" = abandoned ] || co_close_archived "$CO_LOG"
-  say "archived: $ARCHIVED_LINE"
+  co_say_archived
 }
 co_archive_finish() {
   local l
