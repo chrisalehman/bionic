@@ -61,7 +61,6 @@ sums() {
   find "$@" -type f 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s\n' "$f" "$(cksum < "$f")"; done
 }
 
-# co_fn <script> <name> -> that function's definition, for eval in a bash -c.
 co_fn() { awk -v n="$2() {" 'index($0, n) == 1 { p = 1 } p { print } p && /^}/ { exit }' "$1"; }
 export -f co_fn
 
@@ -497,7 +496,9 @@ fixture_plan "$DN/plans/wave-a.plan.md" 9 yes "spec: specs/a.spec.md
 requirements: specs/req.md
 adrs: adrs/1.md, adrs/2.md, adrs/5.md"
 fixture_plan "$DN/plans/wave-b.plan.md" 4 "" "requirements: specs/req.md
-adrs: adrs/1.md, adrs/4.md"
+adrs: adrs/1.md"
+fixture_plan "$DN/incidents/e/e.plan.md" 4 "" "spec: incidents/e/spec.md"
+put "$DN/incidents/e/spec.md" $'---\nadrs: adrs/4.md\n---'
 fixture_plan "$DN/plans/wave-c.plan.md" 9 yes "adrs: adrs/3.md"
 put "$DN/specs/a.spec.md" $'---\nadrs: adrs/3.md · adrs/4.md\n---'
 fixture_plan "$DN/plans/wave-d.plan.md" 4 ""
