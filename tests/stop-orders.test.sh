@@ -827,24 +827,27 @@ qd_land() {  # <repo> <row> <name> -> its landing in the run's log and its roste
   qd_ev "$1" published "row=$2" "commit=$c" kind=queue by=line
   so_mark "$1" "$3" "$c"
 }
-qd_ev() { bash -c '. "$1/line.sh" && line_event "$@"' _ "$QD_LIB" "$(sed -n 's/^plan=//p' "$1/.bionic/tmp/engaged-$SID.state")" "${@:2}"; }  # <repo> <ev> <key=value>...
+qd_plan() { sed -n 's/^plan=//p' "$1/.bionic/tmp/engaged-$SID.state"; }  # <repo>
+qd_ev() { bash -c '. "$1/line.sh" && shift && line_event "$@"' _ "$QD_LIB" "$(qd_plan "$1")" "${@:2}"; }  # <repo> <ev> <key=value>...
+qd_evs() { bash -c '. "$1/line.sh" && bionic_need reader.sh reader_events && reader_events "$2"' _ "$QD_LIB" "$(qd_plan "$1")" | /usr/bin/grep -c "^run/v1|ev=$2|row=T1|"; }  # <repo> <ev>
 qd_acked() { cat "$1/.bionic/tmp/sweeper-$SID.state" 2>/dev/null | /usr/bin/grep -c "|name=$2|by=patrol|reason=landed"; }  # <repo> <name>
 
 RK="$(qd_world k "T1 w1 — MET yes")"
 qd_ev "$RK" held row=T1 until=row:T9 "by=$SID"
 qd_tick "$RK"
 expect_eq "(k1) a met writer on the line, its turn ended, no panel read, the log holding a hold-until-fact event: the tick reads it, orders nothing, owes nothing, and the writer keeps its slot" \
-  "0||1|" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'STANDDOWN w1')|$(qd_orders "$RK")|$(qd_occupied)|$(qd_owed "$RK")"
+  "1|0||1|" "$(qd_evs "$RK" held)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'STANDDOWN w1')|$(qd_orders "$RK")|$(qd_occupied)|$(qd_owed "$RK")"
 qd_panel "$RK" w1
 qd_tick "$RK"
 expect_eq "(k2) a fresh panel that lists it: still kept" "0|" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'STANDDOWN w1')|$(qd_orders "$RK")"
 qd_ev "$RK" returned row=T1 why=red detail=- log=-
 qd_tick "$RK"
-expect_eq "(k3) the line returns its work: no order, and its row stays open for the return" "|0" \
-  "$(qd_orders "$RK")|$(qd_acked "$RK" w1)"
+expect_eq "(k3) the line returns its work: no order, and its row stays open for the return" "1||0" \
+  "$(qd_evs "$RK" returned)|$(qd_orders "$RK")|$(qd_acked "$RK" w1)"
+qd_ev "$RK" ready row=T1 name=w1 "commit=$(printf 'd%.0s' $(seq 40))" branch=wt/T1 tree=/x/T1 suites=none debt=none "sid=$SID"
 qd_land "$RK" T1 w1
 qd_tick "$RK"
-expect_eq "(k4) the first tick after its landing orders it stood down" "w1" "$(qd_orders "$RK")"
+expect_eq "(k4) its fix said ready again and landed: the first tick after the landing orders it stood down" "w1" "$(qd_orders "$RK")"
 expect_contains "(k4) …saying why" "STANDDOWN w1 — contract MET and the agent is still on the panel" "$OUT"
 
 RQB="$(qd_world qb "T2 b-dep T9 UNMET yes" "T1 w1 — MET yes")"
