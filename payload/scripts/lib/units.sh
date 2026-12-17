@@ -934,7 +934,7 @@ _units_sched_run() {
     printf '\034rows\n'; printf '%s\n' "$4"
     printf '\034facts\n'; _units_facts_cat | awk 'index($0, "|ev=approval|")'
     printf '\034waits\n'; printf '%s\n' "${7:-}"
-    _units_facts_cat | grep -qF '|by=standing.' && bionic_need owed.sh owed_waiting && owed_waiting "$2"
+    _units_facts_cat | grep -F '|by=standing.' >/dev/null && bionic_need owed.sh owed_waiting && owed_waiting "$2"
     printf '\034proofs\n'; printf '%s\n' "${8:-}"
   } | _UNITS_FLOOR_ST="$5" _UNITS_READ_ST="${6:-}" _UNITS_FACTS_ST="${UNITS_FACTS_STATE:-}" awk -F'\t' -v mode="$1" -v want="$3" \
       -v livehead="${UNITS_LIVE_HEAD:-}" -v evid="${_UNITS_EVIDENCE:-}" \

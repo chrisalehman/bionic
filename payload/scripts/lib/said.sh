@@ -298,7 +298,7 @@ said_granted() {
 _said_title() { owed_lines "$2" "$3" | awk -F'|' -v k="$1" "$_READER_AWK"'line_kv("key") == k { t = line_kv("title") } END { print t }'; }
 
 _said_no() {
-  said_messages "$1" "$2" "$3" || return
+  said_messages "$1" "$2" "$3"
   printf '%s' "$SAID_LINES" | awk -F'\037' -v w="$4" -v p="$5" 'BEGIN { n = split(tolower(w), W, ";") }
     { no = p && index($3, p) > 1; for (i = 1; i <= n; i++) if ($3 == W[i]) next; else if (index($3, W[i])) no = 1 }
     no { print $2 " " $6; exit }'
