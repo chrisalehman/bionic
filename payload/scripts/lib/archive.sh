@@ -151,7 +151,7 @@ _archive_ended() {
 }
 
 # _archive_mark <file> <why it stays, or nothing> -> its line into _ARCHIVE_OUT; 1, refused, when its place holds
-# other bytes. A file another plan not proved ended names stays.
+# other bytes.
 _archive_mark() {
   local dest why="$2"
   case $'\n'"$_ARCHIVE_TRACKED" in *$'\n'"$1"$'\n'*) why="tracked by git" ;; esac
