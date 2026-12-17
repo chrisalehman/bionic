@@ -130,6 +130,19 @@ _gate_steal() {
   return 1
 }
 
+_gate_held() { _gate_lock && return 0; echo "gate: the lock could not be had" >&2; return 1; }
+
+# _gate_scanned -> _G_READING; rc 2 the store, rc 1 the lock
+_gate_scanned() {
+  _gate_store || return 2
+  _gate_held || return 1
+  reading="$(_gate_reading)"
+  _gate_scan
+  _gate_idle "$reading"
+  _gate_unlock
+  _G_READING="$reading"
+}
+
 _gate_unlock() {
   [ "$(_slots_pid_of "$_GD/lock")" = "$_GATE_ME" ] && rm -rf "$_GD/lock"
 }
@@ -1073,8 +1086,7 @@ _gate_cpu() {
 # gate_end runs in the holder's own shell, never inside `$( )`, so `times` reads the run.
 gate_end() {
   local id="${1:-}" rc="${2:-}" f now secs reading cf ld cores blob i=0 by='' why='-' own=''
-  case "$id" in ''|*[!0-9]*) echo "gate: usage: gate_end <id> <rc> [--by <sid> [--why <reason>]]" >&2; return 2 ;; esac
-  case "$rc" in ''|*[!0-9]*) echo "gate: usage: gate_end <id> <rc> [--by <sid> [--why <reason>]]" >&2; return 2 ;; esac
+  case "$id,$rc" in ,*|*,|*,*,*|*[!0-9,]*) echo "gate: usage: gate_end <id> <rc> [--by <sid> [--why <reason>]]" >&2; return 2 ;; esac
   shift 2
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -1135,12 +1147,8 @@ gate_end() {
 # gate_state — one line, the gate as it stands after the scan.
 gate_state() {
   local reading share used room load promised
-  _gate_store || return 2
-  _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
-  reading="$(_gate_reading)"
-  _gate_scan
-  _gate_idle "$reading"
-  _gate_unlock
+  _gate_scanned || return
+  reading="$_G_READING"
   share="$(gate_share)"
   used="$(gate_usage "$reading")"
   room="$(_gate_room_line "$reading" 0)"
@@ -1183,12 +1191,8 @@ gate_room() {
     esac
   done
   case "$owed" in ''|*[!0-9]*) echo "gate: --owed takes a whole number, not '$owed'" >&2; return 2 ;; esac
-  _gate_store || return 2
-  _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
-  reading="$(_gate_reading)"
-  _gate_scan
-  _gate_idle "$reading"
-  _gate_unlock
+  _gate_scanned || return
+  reading="$_G_READING"
   _gate_room_line "$reading" "$((10#$owed))"
 }
 
@@ -1264,7 +1268,7 @@ gate_landing_open() {
   local f now first='' seq='' n rc
   [ "$#" -eq 2 ] && [ -n "${2:-}" ] || { echo "gate: usage: gate_landing_open <landing key> <carrier pid[:start]>" >&2; return 2; }
   _gate_lease_args gate_landing_open "$1" "$2" || return 2
-  _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
+  _gate_held || return 1
   if _gate_lease_read "$(_gate_lease_file "$1")" && _gate_lease_state && [ "$_L_state" != spent ]; then
     first="$_L_first" seq="$_L_seq"
   fi
@@ -1294,7 +1298,7 @@ gate_landing_close() {
   local f rc=0
   [ "$#" -ge 1 ] && [ "$#" -le 2 ] || { echo "gate: usage: gate_landing_close <landing key> [<carrier pid[:start]>]" >&2; return 2; }
   _gate_lease_args gate_landing_close "$1" "${2:-}" || return 2
-  _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
+  _gate_held || return 1
   f="$(_gate_lease_file "$1")"
   if _gate_lease_read "$f"; then
     if [ -z "$_G_CARRIER" ] || [ "$_L_carrier" = "$_G_CARRIER" ]; then rm -f "$f" || rc=2
@@ -1322,12 +1326,8 @@ gate_width_ask() {
 # the readers' shape.
 _gate_width() {
   local land="$1" reading busy
-  _gate_store || return 2
-  _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
-  reading="$(_gate_reading)"
-  _gate_scan
-  _gate_idle "$reading"
-  _gate_unlock
+  _gate_scanned || return
+  reading="$_G_READING"
   busy="$(_res_busy_cores 2>/dev/null)"
   printf '%s' "$_G_LAND" | awk -v land="$land" \
       -v p="$(_gate_cores_for landing)" -v r="$reading" -v u="$(gate_usage "$reading")" \
@@ -1417,7 +1417,7 @@ gate_whole_open() {
 gate_list() {
   local row id st
   _gate_store || return 2
-  _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
+  _gate_held || return 1
   _gate_pass "$_GD"/requests/[0-9]*
   while IFS= read -r row; do
     _gate_take "$row" || continue
