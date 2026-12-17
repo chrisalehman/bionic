@@ -398,7 +398,10 @@ transcript_of() {  # <session id> -> path on stdout, empty when there is none
 }
 
 # Records in order, TAB-separated: `S <to> <ts>` a send, `R <name> <ts> <body>` a reply, `N <id> <ts>`
-# a completed task-notification.
+# a completed task-notification. A reply sent while the session is in its turn waits in the queue, and the session's
+# record of it is the queued one: it is the reply from then, and its later delivery is the same reply, not a second.
+# A queued record is read only when it opens with an agent's envelope, and only as that agent's reply: the person's own
+# words, and the notifications, are queued the same way.
 transcript_events() {  # <transcript>
   grep -F -e '"name":"SendMessage"' -e '<teammate-message' -e '<agent-message' -e '<task-notification' "$1" 2>/dev/null \
     | jq -R -r '
@@ -433,7 +436,15 @@ transcript_events() {  # <transcript>
              | select(type == "object" and .type == "queued_command")
              | .prompt | select(type == "string")
              | said | "\(.[0])\t\(.[1])\t\($ts)\t\(.[2])")
-          else empty end' 2>/dev/null
+          elif .type == "queue-operation" and .operation == "enqueue" then
+            (.content | select(type == "string")
+             | select(test("^\\s*<(?:teammate-message teammate_id|agent-message from)=\""))
+             | replies | "\(.[0])\t\(.[1])\t\($ts)\t\(.[2])\tqueued")
+          else empty end' 2>/dev/null \
+    | awk -F'\t' -v OFS='\t' '
+        $1 == "R" && $5 == "queued" { q[$2 FS $4]++; print $1, $2, $3, $4; next }
+        $1 == "R" && q[$2 FS $4] > 0 { q[$2 FS $4]--; next }
+        { print }'
 }
 
 # This session's events, read once a process; EVENTS_OWN_FOUND says a transcript was there.
