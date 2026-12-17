@@ -28,6 +28,8 @@
 #             character opened.
 #   §DRAFT    with no setting the request opens ready for review; with `pr-draft: true` it opens as a draft and publish
 #             says marking it ready is the person's; a value neither true nor false is refused before the push.
+#   §STATED   a carried finding's stated sentence is the body's known limit word for word: a bullet of Known limits
+#             with no template, a `| Known limits | <sentence> |` row of a template's Proof table.
 #   §FAIL     with the remote unreachable, and with the stand-in exiting 1, publish exits non-zero and prints the cause,
 #             an ask waits on the person, the log holds no pull request and the sitrep does not read delivered.
 #   §ACCOUNT  with `host-account:` naming an account, the stand-in is asked its token once before any write, every
@@ -217,6 +219,12 @@ prr_capture() {  # -> the stand-in keeps the title and the body its create is ha
     'for i in "${!a[@]}"; do case "${a[i]}" in --title) printf "%s\n" "${a[i+1]}" > "$me/gh.title" ;; --body) printf "%s\n" "${a[i+1]}" > "$me/gh.body" ;; esac; done' \
     'exec "$me/gh.real" "$@"' > "$HD/bin/gh" && chmod +x "$HD/bin/gh"
 }
+prr_deferred() {  # <head> <sentence> -> a passing review at <head> whose one S3 on finding is deferred, <sentence> its stated sentence
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 t\nsentence: 1 the cap\n' \
+    "${1:0:10}" "${1:0:10}" > "$R/.bionic/docs/record/wave-x/critic.md"
+  prr_put proof_event kind=review "head=$1" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
+  prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=$2"
+}
 bd_part() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && /^- /' "$HD/bin/gh.body"; }   # <heading> -> its bullets
 prr_case body; prr_capture
 BD_H="$(prr_head)"; prr_approve "$BD_H"
@@ -225,10 +233,7 @@ prr_put line_verdict_event row=regression "commit=$BD_H" suite=c.test.sh result=
 printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
 prr_put proof_event kind=regression "head=$BD_H" evidence=record/wave-x/reg.log
 prr_put proof_event kind=task "head=$BD_H" evidence=record/wave-x/T1.md ac=AC-1.1 rc=0
-printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 t\nsentence: 1 the cap\n' \
-  "${BD_H:0:10}" "${BD_H:0:10}" > "$R/.bionic/docs/record/wave-x/critic.md"
-prr_put proof_event kind=review "head=$BD_H" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
-prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=The cap is not measured."
+prr_deferred "$BD_H" 'The cap is not measured.'
 mkdir -p "$R/.bionic/docs/adrs/epic-x"
 printf -- '---\nwave: wave-x\nstatus: accepted\n---\n# ADR-001 — the run'"'"'s own\n' > "$R/.bionic/docs/adrs/epic-x/adr-001-own.md"
 printf -- '---\nwave: wave-y\nstatus: accepted\n---\n# ADR-002 — another run'"'"'s\n' > "$R/.bionic/docs/adrs/epic-x/adr-002-other.md"
@@ -327,9 +332,10 @@ tp_world() {  # <case> <the path the setting names> -> the case with its create 
   printf 'pr-template: %s\n' "$2" >> "$R/.bionic/config.yaml"
   TP_S="$R/.bionic/docs/record/wave-x/pr-summary.md"
 }
-tp_facts() {  # -> the lines pr-facts prints under Testing and Review
+tp_facts() {  # -> the lines pr-facts prints under Testing and Review, then each of its Known limits led by `Known limits: `
   door_run "$R" bash "$DOOR_POKER" pr-facts
-  printf '%s\n' "$DOOR_OUT" | awk '/^## (Testing|Review)$/ { on = 1; next } /^## / { on = 0 } on && /^- /'
+  printf '%s\n' "$DOOR_OUT" | awk '/^## (Testing|Review|Known limits)$/ { on = 1; kl = ($0 == "## Known limits"); next } /^## / { on = 0 }
+    on && /^- / { if (kl) $0 = "- Known limits: " substr($0, 3); print }'
 }
 tp_sec() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && NF' "$HD/bin/gh.body"; }   # <heading> -> its lines in the body
 tp_heads() { sed -n 's/^## //p' "$HD/bin/gh.body" | paste -sd'|' -; }
@@ -390,9 +396,7 @@ prr_publish
 expect_eq "TP-15 a template with no Proof and nothing carried: exit 0, its one heading alone, no Known limits" "0|Why" "$DOOR_RC|$(tp_heads)"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 prr_gh pr merge 1 --merge
-printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 t\nsentence: 1 the cap\n' \
-  "${TP_H:0:10}" "${TP_H:0:10}" > "$R/.bionic/docs/record/wave-x/critic.md"
-prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=The cap is not measured; a long run may stop."
+prr_deferred "$TP_H" 'The cap is not measured; a long run may stop.'
 prr_code; prr_approve "$(prr_head)"
 prr_publish
 expect_eq "TP-16 …a finding carried: exit 0, Known limits last, holding its sentence word for word" \
@@ -496,6 +500,23 @@ prr_code; prr_approve "$(prr_head)"
 prr_publish
 expect_eq "DR-4 a value neither true nor false is refused naming it: exit 2, the remote still at the request's head" \
   "2|yes|$DR_H" "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF 'pr-draft: yes please' && echo yes)|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
+
+section "§STATED: the request gives each carried finding's stated sentence a row of its known limits, with a template and without (AC-15.2)"
+# fails-when: a template's Proof leaves the Known limits out, or the sentence in either body is cut, split at its colon or
+# reworded.
+ST_SAID='A cap of 5: it is not measured, so a run can pass it.'
+prr_case st-plain; prr_capture; ST_H="$(prr_head)"; prr_approve "$ST_H"; prr_deferred "$ST_H" "$ST_SAID"
+prr_publish
+expect_eq "STATED-1 with no template publish exits 0, its Known limits the stated sentence word for word" \
+  "0|- $ST_SAID" "$DOOR_RC|$(bd_part 'Known limits')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+tp_world st-tpl .github/pr.md; prr_deferred "$TP_H" "$ST_SAID"
+mkdir -p "$R/.github"; printf '## Why\n\n## Proof\n\n| Claim | How it was proven |\n|---|---|\n| <claim> | <proof> |\n' > "$R/.github/pr.md"
+printf '# One idea\n\n## Why\n\nBecause.\n' > "$TP_S"
+prr_publish
+expect_eq "STATED-2 with a template whose Proof is a table publish exits 0, its Proof a Known limits row holding the sentence word for word beside the review's row" \
+  "0|1|1" "$DOOR_RC|$(tp_sec Proof | /usr/bin/grep -cxF "| Known limits | $ST_SAID |")|$(tp_sec Proof | /usr/bin/grep -c '^| Review: adversarial | ')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 
 section "§FAIL: a failed push or request exits non-zero with the cause and leaves an ask for the person"
 # fails-when: publish exits 0 on a failed push or create, prints no cause, opens no ask, opens one that waits on an
