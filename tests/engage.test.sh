@@ -660,7 +660,7 @@ e10_argv() {  # <command> -> argc, then each word, one per line, as a shell read
 }
 e10_class() {  # <command> -> its class; `no command` for an empty one, so a silent hook cannot read none
   [ -n "$1" ] || { printf "no command"; return; }
-  bash -c '. "$1" || exit 9; cmd_class "$2"' _ "$E10_CMDLIB" "$1" 2>/dev/null; }
+  bash -c '. "$1" || exit 9; cmd_class_pick "$(cmd_class_lines "$2")"; printf "%s" "$CMD_CLASS_PICKED"' _ "$E10_CMDLIB" "$1" 2>/dev/null; }
 
 E10_N=0; S=""
 e10_sid() { E10_N=$((E10_N + 1)); S="$(printf "e10e10e1-0000-4000-8000-%012d" "$E10_N")"; }
@@ -849,5 +849,14 @@ E11_CTX="$(e10_ctx)"
 expect_contains "E11g a setting naming no folder is told it no longer applies" "docs-root: no longer applies" "$E11_CTX"
 expect_contains "E11g …and that the folder is not there" "$R21/gone/folder does not exist" "$E11_CTX"
 expect_absent "E11g …and is given no command" "$E11_LEAD" "$E11_CTX"
+
+section "E12 — a run touched within seven days is live, and one older is not"
+# fails-when: the window is not seven days, or is read from anywhere but the code.
+R22="$(make_repo e12)"; P22="$R22/.bionic/docs/plans/wave-01.plan.md"
+touch -t "$(rel_stamp 518400)" "$P22"
+e12_live() { bash -c '. "$1" || exit 9; live_runs "$2"' _ "$LIB" "$R22" 2>/dev/null; }
+expect_eq "E12a a six-day-old run is live" "$P22" "$(e12_live)"
+touch -t "$(rel_stamp 691200)" "$P22"
+expect_eq "E12b …and an eight-day-old run is not" "" "$(e12_live)"
 
 finish

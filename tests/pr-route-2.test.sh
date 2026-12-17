@@ -10,6 +10,8 @@
 #             after the merge still reads the run as merged; a change to what the tick reads, a writer out, or a
 #             request closed unmerged runs the tick; over a fresh state folder, a file the tick writes in its own
 #             first pass moves nothing, so the first quiet pass keeps its look.
+#   §DRAFT    a draft's pass is quiet as an open request's, the close's wait names the draft and `gh pr ready`, and
+#             once the person marks it ready and it merges the next pass closes the run.
 #   §TAG      the close of a merged, approved run leaves the release's tag on the remote at the merge commit and the
 #             run delivered; with no approval in the log, no release named, or the merge not seen, no tag is made; a tag
 #             that stands elsewhere is left and said and is never moved; a push the remote refuses holds the close with
@@ -157,6 +159,31 @@ prr_gh pr merge 1 --squash
 prr_look_pass lookfresh 3
 expect_eq "LK-9 …and the pass after the merge reads the run as merged: it wakes, naming the merge" "$PRR_WAKE|yes" \
   "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: DELIVERED - merged' && echo yes)"
+
+section "§DRAFT: a draft waits as any open request does, the wait naming it and the person's act, and the run closes once it merges (AC-17.3)"
+# fails-when: the draft is read as closed or merged, so the pass rests on the person's ask or the run closes; the wait
+# does not name the draft and that marking it ready is the person's (gh pr ready); or, once it is marked ready and
+# merged, the next pass does not close the run.
+# FIXTURE FIDELITY: §WAIT's world, `pr-draft: true` set before the publish; the stand-in takes no merge of a draft, as the host takes none.
+prr_case8 draftwait
+printf 'pr-draft: true\n' >> "$R/.bionic/config.yaml"
+: > "$R/.bionic/tmp/roster-$WORLD_SID.state"
+prr_approve "$(prr_head)"; prr_publish; prr_owed
+prr_gh pr view 1 --json state,isDraft --jq '.state + " " + (.isDraft | tostring)'; DW_ST="$DOOR_OUT"
+prr_gh pr merge 1 --merge
+expect_eq "DW-0 precondition: the run's request is open on the stand-in as a draft, and the stand-in takes no merge of it" \
+  "OPEN true|1" "$DW_ST|$DOOR_RC"
+prr_pass
+expect_eq "DW-1 the draft open: the pass is quiet and prints nothing, as over any open request" "$PRR_QUIET|" "$PASS_RC|$PASS_OUT"
+prr_close check
+expect_eq "DW-2 the wait names the draft and the person's act that ends it" "yes" \
+  "$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep '^merge: WOULD REFUSE' | /usr/bin/grep -F "$PRR_URL1 is a draft" | /usr/bin/grep -qF "gh pr ready $PRR_URL1" && echo yes)"
+expect_eq "DW-2b …and lands nothing: the run still at step 8" "0|n=8 state=open" "$(prr_landed)|$(prr_log_step)"
+prr_gh pr ready 1; prr_gh pr merge 1 --merge
+prr_pass
+expect_eq "DW-3 marked ready and merged: the next pass wakes naming the delivered run, and the run reads delivered" \
+  "$PRR_WAKE|yes|n=9 state=delivered" \
+  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: DELIVERED - ' && echo yes)|$(prr_log_step)"
 
 section "§TAG: the close tags the merge once the release is approved, and never moves a tag (AC-21.1, AC-21.2)"
 # fails-when: the close of a merged, approved run leaves the remote with no tag, or one at a commit other than the

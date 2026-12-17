@@ -602,6 +602,32 @@ proof_finding_stated() {
   [ -z "$l" ] || printf '%s\n' "$l" | LC_ALL=C sed -e 's/\\\(.\)/\1/g'
   [ -n "$d" ]
 }
+# proof_finding_sentence <plan> <record>#<n> [<S> <priority>] -> `<where><TAB><sentence>`: the finding's newest stated
+# sentence and where it is shown, by its standing rating (read from `proof_findings_standing` when not given):
+#   carried  at defer: the release card, the release entry's Known limits and the pull request; with none, one is owed
+#   offered  at fix, short of S1 and moved nowhere: the release card's carry answer, whose reply carries it
+#   never    otherwise: no page draws it
+# 2 unread. The sentence is read by `proof_finding_stated`, so a check that replaces that reader replaces it here too.
+proof_finding_sentence() {
+  local s="${3:-}" p="${4:-}" st to w=never id="$2" l="" n=0
+  if [ -z "$p" ]; then
+    st="$(proof_findings_standing "$1")" && _proof_restated_load "$1" || return 2
+    # An id a later pass restates stands as the restating id.
+    while [ -n "$id" ] && [ "$n" -lt 32 ]; do
+      l="$(printf '%s\n' "$st" | awk -v id="$id" '$1 == id { print; exit }')"; [ -z "$l" ] || break
+      id="$(printf '%s\n' "$_PROOF_RESTATED" | awk -F'\t' -v e="$id" '$2 == e { print $1; exit }')"; n=$((n + 1))
+    done
+    read -r _ s _ p _ <<< "$l"
+  fi
+  _proof_finding_item "$1" "$2" || return 2
+  line_field_v to "$_PROOF_ITEM" to
+  st="$(proof_finding_stated "$1" "$2")"; [ "$?" -ne 2 ] || return 2
+  case "$p" in
+    defer) w=carried ;;
+    fix) [ "$s" = S1 ] || [ -n "$to" ] || w=offered ;;
+  esac
+  printf '%s\t%s\n' "$w" "$st"
+}
 # _proof_finding_item <plan> <record>#<n> -> 0, _PROOF_ITEM its finding item's fields or empty; 2 unread
 _proof_finding_item() {
   local l
@@ -907,7 +933,6 @@ proof_attested() {
   head="$(git -C "$co" rev-parse --verify -q "${7:-HEAD}^{commit}" 2>/dev/null)" \
     || { printf 'the checkout %s has no head to hold the evidence against' "$co"; return 1; }
   if [ "$kind" = regression ]; then
-    proof_floor_retired "$root" && return 1
     _proof_floor_log "$ev" "$head" "$co" "$plan" "$root"; return $?
   fi
   if [ "$kind" = check ]; then
@@ -1243,16 +1268,6 @@ proof_floor_run() {
   _proof_floor_match "${1:-}" "${2:-}" "${3:-}" "${hdr%% *}" "${rc#rc=}"
 }
 
-# proof_floor_retired <root> -> exit 0 with the refusal when the config carries the retired `floor-attestation:`.
-proof_floor_retired() {
-  local v
-  [ -n "${1:-}" ] || return 1
-  _proof_roots_load
-  v="$(config_value "$1" floor-attestation "" 2>/dev/null)"
-  [ -n "$v" ] || return 1
-  printf '.bionic/config.yaml carries floor-attestation: %s, a key bionic removed (wave-36): the regression is the log of a run, never a person'"'"'s word. Delete the line, then cite the regression'"'"'s log with proof-add regression <log> [<log>...]' "$v"
-}
-
 # proof_plan_base <plan> [<repo>] -> the first word of `base-sha:`, as written.
 proof_plan_base() {
   local c
@@ -1292,7 +1307,6 @@ proof_awk() {
 #     proof_bound(line)       the `<record>#<n>` a finding item is keyed to, else ""
 #     proof_binding(line)     1 when keyed to a finding and saying where it goes (`to=`)
 #     proof_binds(line, rec)  1 when binding and keyed to a finding of <rec>
-#     proof_defers(line)      1 once deferred
 #     proof_move_of(line)     `defer`, `fix` or `fixed`, its newest whole move, else ""
 #     proof_move_row(line)    the <T> of that move to fixed, else ""
 proof_bind_awk() {
@@ -1302,7 +1316,6 @@ proof_bind_awk() {
     function proof_bound(s) { return (index(s, "finding|") == 1) ? proof_fkv(s, "ref") : "" }
     function proof_binding(s) { return proof_bound(s) != "" && proof_fkv(s, "to") != "" }
     function proof_binds(s, rec) { return proof_binding(s) && index(proof_bound(s), rec "#") == 1 }
-    function proof_defers(s) { return proof_bound(s) != "" && proof_fkv(s, "deferred") != "" }
     function proof_move_of(s) { return proof_bound(s) != "" ? proof_fkv(s, "mto") : "" }
     function proof_move_row(s) { return proof_move_of(s) == "fixed" ? proof_fkv(s, "mrow") : "" }
   '

@@ -3,7 +3,7 @@
   <!--
     canonical-sdlc — hook chain.
 
-    THIS FILE IS THE SOURCE. There is no .excalidraw beside it and no export step:
+    THIS FILE IS THE SOURCE. There is no other source beside it and no export step:
     the picture is composed text. No test reads it, so the hook chips (class="hook-entry"
     with data-event, data-matcher, data-hook, data-arg), the header's timeouts and the
     drawn version (class="version-pin") are kept in step by hand with hooks/hooks.json and
