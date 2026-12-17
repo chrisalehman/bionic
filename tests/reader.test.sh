@@ -845,7 +845,8 @@ sg() {
   printf 'key=k%s\nkind=work\nwho=%s:w-q%s\nasked=1000\nholder=-\n' "$1" "$SID" "$1" > "$BIONIC_GATE_DIR/requests/$1"
   ( cd "$HR" && CLAUDE_CODE_SESSION_ID="$SID" SR_WHY="$2" P="$HP" bash -c 'H="$1"; shift; say() { :; }; die() { :; }
     resolve_run() { POKER_RUN_PLAN="$P"; POKER_RUN_OPEN=yes; }; for l in roots session gate slots run line; do . "$H/../payload/scripts/lib/$l.sh"; done
-    . "$H/poker/roster.sh"; REPO_REAL="$PWD"; SR_REPORT_ONLY=no; stop_run_gate "$@"' _ "$BIONIC_HOOKS_DIR" "$1" ) >/dev/null 2>&1
+    . "$H/poker/roster.sh"; eval "$(sed -n "/^poker_run_open() {/,/^}/p" "$H/session-poker.sh")"
+    REPO_REAL="$PWD"; SR_REPORT_ONLY=no; stop_run_gate "$@"' _ "$BIONIC_HOOKS_DIR" "$1" ) >/dev/null 2>&1
 }
 sg 901 'a person stopped it'
 expect_eq "a request a person stops is a hand event" \
@@ -1160,7 +1161,11 @@ expect_eq "PR-3 the reviews part at that commit still stands beside it, and the 
 
 section "USES"
 # fails-when: a use line is not logged, or a list drops its uses.
-printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-*|said=deploys are yours|at=2026-11-02T00:09:00Z\n' >> "$ADL"
+# An early yes lists each approval with the row waiting on it at that row's sum (lib/owed.sh `owed_waiting`).
+printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | Deploy the web. It ships. | approval:deploy-web | 30 | REQ-1 | web.sh | — |\n' >> "$AP"
+UC="$(bash -c '. "$1/roots.sh" && . "$1/owed.sh" && owed_waiting "$2"' _ "${READER%/reader.sh}/lib" "$AP" | awk -F'\t' '$1 == "deploy-web" { print $1 ":" $2 ":" $3 }')"
+expect_true "U0 setup: the plan's row waiting on approval:deploy-web is read with its sum" test -n "$UC"
+printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=%s|said=deploys are yours|at=2026-11-02T00:09:00Z\n' "$UC" >> "$ADL"
 seal_fixture "$AP" "$ADL"
 ao $((T0 + 700)) owed_open approve:deploy-web "t" "poker: r"
 SU="$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; . "$1/reader.sh"; eval "$(sed -n "/^sitrep_standing()/,/^}/p" "$2")"; sitrep_standing "$3"' _ \
@@ -1168,7 +1173,7 @@ SU="$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; . "$1/reader.sh"; eval "$(sed -n
 UD="$(sed -n 's/.*|key=deploy-web|by=standing.1|.*|at=\(.\{10\}\).*/\1/p' "$ADL")"
 expect_regex "U1 the answered ask leaves one use line naming the approval, its words and a date" '^1[|]20[0-9-]{8}$' \
   "$(/usr/bin/grep -c '|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=' "$ADL")|$UD"
-expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-* — deploys are yours|  standing.1 covered deploy-web · $UD" \
+expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-web — deploys are yours|  standing.1 covered deploy-web · $UD" \
   "$(printf '%s\n' "$SU" | paste -sd'|' -)"
 U3_OUT="$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release "$D/release-facts.md" record/x/release-facts.md)"
 expect_eq "U3 the release card counts both lines on one, and its record lists the use" "1|1" \
