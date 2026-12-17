@@ -1418,9 +1418,8 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
   printf '\n  Paths\n'
   if [ -n "$root" ]; then
     _card_cfg_row 4 project "$root" 14
-    docs="$(docs_root "$root")"; docs="${docs#"$root"/}"
-    t="(default)"; [ -z "$(config_value "$root" docs-root "")" ] || t="(from config.yaml)"
-    _card_cfg_row 4 docs "$docs  $t" 14
+    docs="$(docs_root "$root")"
+    _card_cfg_row 4 docs "${docs#"$root"/}" 14
     _card_cfg_row 4 tmp ".bionic/tmp  (default)" 14
     v="$(plan_frontmatter_get "$CARD_CFG" archive-root)"
     if [ -z "$v" ]; then

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# hooks/poker/roster.sh — the verbs adopt, sweep, bind, extend, hold, rule, ruling-ack, rulings and stop-run, and
+# hooks/poker/roster.sh — the verbs adopt, sweep, bind, extend, hold, rule, rulings and stop-run, and
 # the run readers. A part of hooks/session-poker.sh, which sets every global and loads it.
 #
 # A run is a detached shim's (payload/scripts/booked.sh --detach): `<id>.log` (last line `rc=<n>`), `.log.pid`,
@@ -1327,21 +1327,6 @@ EOF
           || rule_unwritten "; its row is widened, its grant unwritten"
         say "ruling $RULE_ID recorded for $RULE_WRITER, its row widened by the grant$RULE_SAID"
         rule_line
-        exit 0 ;;
-      ruling-ack)
-        RA_LINE="$(ruling_fold "$ROSTER_FILE" | awk -F"$RULING_US" -v id="$RULING_ID" '$1 == id { print; exit }')"
-        if [ -z "$RA_LINE" ]; then
-          die "REFUSED — no ruling $RULING_ID on this session's roster ($ROSTER_FILE)."
-          exit 2
-        fi
-        IFS="$RULING_US" read -r RA_ID RA_W RA_REC RA_P RA_C RA_S RA_B RA_T <<< "$RA_LINE"
-        if [ -n "$RA_S" ]; then
-          say "ruling $RA_ID was already shown to $RA_W (shown=$RA_S by=${RA_B:-?}); nothing to do"
-          exit 0
-        fi
-        RA_NOW="$(date +%s)"
-        ruling_stamp "$ROSTER_FILE" "$RA_ID" "$RA_W" "shown=$RA_NOW" "shown-by=ack" || poker_unwritten "$ROSTER_FILE" "ruling-ack with the same arguments"
-        say "ruling $RA_ID acknowledged — shown=$RA_NOW; your commit and ready no longer wait on it"
         exit 0 ;;
       rulings)
         RS_ANY=no

@@ -1,12 +1,13 @@
 #!/bin/bash
 # tests/inbox.test.sh — a ruling reaches the writer it is for.
 # `session-poker.sh rule <writer> '<text>' <facts>` records an `ev=ruling` line; hooks/ruling-push.sh pushes it once as
-# `additionalContext` headed `bionic ruling`. The writer's commit and `ready` refuse while it is unread, print it and
-# mark it shown; `ruling-ack <id>` also marks it shown.
+# `additionalContext` headed `bionic ruling` and marks it shown once printed. The writer's commit and `ready` refuse
+# while one is unread, print it and mark it shown.
 # SECTIONS. §PUSH: the push carries the ruling once, on one call, whichever of several
 # concurrent calls completes first; the orchestrator's own calls carry nothing and consume nothing.
 # §STATE: `rulings` reads unread, pushed=, shown= off the roster. §SCOPE: another
-# writer's call carries nothing; a closed or unknown row is refused at once with the reason.
+# writer's call carries nothing; a closed or unknown row is refused at once with the reason. §SHOWN: a pushed
+# ruling is read, and one whose print failed still refuses the commit once.
 # §GUARD: the commit and `ready`, refused with the ruling unread and passing once shown.
 # §SHAPE: a call missing a fact is refused naming it, nothing written; stamps and adoptions need none.
 # §DOOR: a call asks the second opinion once and records its answer before the call; a grant asks nothing.
@@ -135,7 +136,7 @@ P_MAIN="$(in_ctx "$IN_OUT")"
 in_push "$W" b00T1 toolu_p_1
 P_CTX1="$(in_ctx "$IN_OUT")"
 expect_eq "(p3) the writer's call: the hook exits 0" "0" "$IN_RC"
-expect_contains "(p3) …with the acknowledgement call" "hooks/session-poker.sh ruling-ack $P_ID" "$P_CTX1"
+expect_contains "(p3) …carrying the ruling" "bionic ruling $P_ID " "$P_CTX1"
 expect_eq "(p3) …on the PostToolUse channel" "PostToolUse" \
   "$(printf '%s' "$IN_OUT" | jq -r '.hookSpecificOutput.hookEventName // empty' 2>/dev/null)"
 expect_eq "(p2) the orchestrator's call before it carried nothing and consumed nothing" "" "$P_MAIN"
@@ -168,19 +169,12 @@ in_push "$W" b00T2 toolu_s_1
 expect_contains "(s2) pushed: the push carried it" "bionic ruling $S_ID " "$(in_ctx "$IN_OUT")"
 S_LINE1="$(in_state "$W" wx-T2 "$S_ID")"
 expect_regex "(s2) …rulings reads pushed=<epoch>" "pushed=[0-9]+" "$S_LINE1"
-expect_contains "(s2) …and still unread: a push is seen, not acknowledged" "unread" "$S_LINE1"
-( cd "$W/.worktrees/T2" && bash "$POKER" ruling-ack "$S_ID" ) >/dev/null 2>&1
-S_ACK_RC=$?
-expect_eq "(s3) the writer acknowledges from its own tree (exit 0)" "0" "$S_ACK_RC"
-S_LINE2="$(in_state "$W" wx-T2 "$S_ID")"
-expect_regex "(s3) …rulings reads shown=<epoch>" "shown=[0-9]+" "$S_LINE2"
-expect_absent "(s3) …and no longer unread" "unread" "$S_LINE2"
+expect_regex "(s3) …and shown=<epoch> by the push" "shown=[0-9]+ by=push" "$S_LINE1"
+expect_absent "(s3) …and no longer unread" "unread" "$S_LINE1"
 REC="$(in_log "$W")"
 expect_eq "(s4) the ruling, its push and its showing are events of the run, named by row" "3" \
   "$(/usr/bin/grep -c "^run/v1|ev=ruling|id=${S_ID}|row=T2|writer=wx-T2|" "$REC")"
 expect_false "(s4) …and no roster carries it" /usr/bin/grep -q "id=${S_ID}|" "$ROSTER"
-in_poker "$W" ruling-ack r-no-such-ruling
-expect_eq "(s5) ruling-ack of an id no ruling carries is refused (exit 2)" "2" "$IN_RC"
 
 section "§SCOPE: only the named writer sees it; a closed row is refused at once (AC-1.3)"
 
@@ -210,41 +204,33 @@ in_rule "$W" wx-T1 '   '
 expect_eq "(c4) a call with no text is refused (exit 2)" "2" "$IN_RC"
 expect_contains "(c4) …as no decision" "bionic: call refused — no decision" "$IN_OUT"
 
-section "§ACK: a ruling acknowledged before its push is never pushed; the flag follows (T31)"
-
-FLAG="$W/.bionic/tmp/ruling-pending-$WORLD_SID.state"
-in_rule "$W" wx-T1 'acknowledged before any push'
-K_ID1="$(in_rid "$IN_OUT")"
-in_rule "$W" wx-T2 'acknowledged too'
-K_ID2="$(in_rid "$IN_OUT")"
-expect_nonempty "(k0) two rulings are recorded, one per writer" "$K_ID1$K_ID2"
-expect_true "(k1) the pending flag is up once they are recorded" test -e "$FLAG"
-( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$K_ID1" ) >/dev/null 2>&1
-expect_true "(k2) wx-T1's acknowledged; wx-T2's is not: the flag stays up" test -e "$FLAG"
-( cd "$W/.worktrees/T2" && bash "$POKER" ruling-ack "$K_ID2" ) >/dev/null 2>&1
-expect_false "(k3) both acknowledged, none unread for any writer: the flag is down" test -e "$FLAG"
-in_push "$W" b00T1 toolu_k_1
-K_CTX="$(in_ctx "$IN_OUT")"
-expect_eq "(k4) wx-T1's next call exits 0" "0" "$IN_RC"
-expect_absent "(k4) …and carries no acknowledged ruling" "bionic ruling $K_ID1 " "$K_CTX"
-expect_absent "(k4) …the push claimed nothing for it" "pushed=" "$(in_state "$W" wx-T1 "$K_ID1")"
-expect_false "(k4) …and the flag is still down" test -e "$FLAG"
-in_rule "$W" wx-T1 'a fresh one rides the next call'
-K_ID3="$(in_rid "$IN_OUT")"
-in_push "$W" b00T1 toolu_k_2
-expect_contains "(k5) control: a fresh ruling, the same call shape, is carried" "bionic ruling $K_ID3 " "$(in_ctx "$IN_OUT")"
-expect_false "(k5) …and once it is pushed the flag is down" test -e "$FLAG"
-( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$K_ID3" ) >/dev/null 2>&1
+section "§SHOWN: a ruling put in front of its writer is read; one never shown still refuses its commit, once (AC-30.1, AC-30.2)"
+# fails-when: the push leaves the ruling unread, so the writer's commit is refused for want of a command (sn1, sn2); the
+# stamp is written before the print, so a ruling whose print failed reads shown and its commit passes unshown (sn3, sn4).
+in_rule "$W" wx-T1 'shown by the push'
+SN_ID1="$(in_rid "$IN_OUT")"
+expect_nonempty "(sn0) a ruling for wx-T1 is recorded" "$SN_ID1"
+in_push "$W" b00T1 toolu_sn_1
+expect_contains "(sn1) the push puts it in front of wx-T1" "bionic ruling $SN_ID1 " "$(in_ctx "$IN_OUT")"
+in_walls "$W" b00T1 'git commit -m "T1: work"'
+expect_eq "(sn2) AC-30.1 wx-T1 commits with no command to say it was read (exit 0)" "0" "$IN_RC"
+in_rule "$W" wx-T1 'recorded after the last step'
+SN_ID2="$(in_rid "$IN_OUT")"
+expect_nonempty "(sn3) a second ruling for wx-T1 is recorded" "$SN_ID2"
+( in_payload "$W" b00T1 toolu_sn_2 | env CLAUDE_PROJECT_DIR="$W" CLAUDE_CODE_SESSION_ID="$IN_SID" bash "$PUSH" >&- 2>/dev/null )
+SN_S2="$(in_state "$W" wx-T1 "$SN_ID2")"
+expect_regex "(sn3) a push whose print fails claims it" "pushed=[0-9]+" "$SN_S2"
+expect_contains "(sn3) …and leaves it unread" "unread" "$SN_S2"
+in_walls "$W" b00T1 'git commit -m "T1: work"'
+expect_eq "(sn4) AC-30.2 the commit of a writer never shown the ruling is refused (exit 2)" "2" "$IN_RC"
+expect_contains "(sn4) …printing it" "bionic ruling $SN_ID2 " "$IN_OUT"
+in_walls "$W" b00T1 'git commit -m "T1: work"'
+expect_eq "(sn5) …once: the refusal showed it, and the same commit passes (exit 0)" "0" "$IN_RC"
 
 section "§OPEN-GUARD: no ready while a place the writer left open has neither a fix nor a ruling (AC-2.2)"
 # fails-when: ready queues the row with a place of its record's `## Open` unanswered, a ruled mark naming an id the run's
 # log lacks reads answered, or the refusal names none of the places. §GUARD's (g8) lands T1 over the answered record.
 OG_REC="$W/.bionic/docs/record/wave-x/T1.md"
-og_unread() { in_poker "$W" rulings wx-T1; printf '%s\n' "$IN_OUT" | sed -n 's/.*ruling \([^ ]*\) wx-T1 recorded=[0-9]* \(pushed=[0-9]* \)\{0,1\}unread —.*/\1/p'; }
-OG_UNREAD="$(og_unread)"
-expect_nonempty "(og0) §PUSH left a ruling for wx-T1 pushed and unread, which ready would refuse first" "$OG_UNREAD"
-for OG_ID in $OG_UNREAD; do ( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$OG_ID" ) >/dev/null 2>&1; done
-expect_eq "(og0) …each acknowledged, none stands unread, read by the same extractor" "" "$(og_unread)"
 printf '# T1\n\n## Assumptions\n\n- A-T1.1 — kept.\n\n## Open\n\n- lib/a.sh:12 the empty list is not handled\n- lib/b.sh:3 the second caller is\n  not checked\n- fixed: lib/c.sh:9 the tab split\n\n## Reuse\n\n- lib/d.sh:4 a reuse line, no place\n' > "$OG_REC"
 in_ready "$W" T1
 OG_OUT1="$IN_OUT"
@@ -265,7 +251,7 @@ expect_absent "(og2) …and not the place since marked fixed" "lib/b.sh:3" "$OG_
 in_rule "$W" wx-T1 'the empty list is the caller'"'"'s to handle'
 OG_ID="$(in_rid "$IN_OUT")"
 expect_nonempty "(og3) a ruling for wx-T1 answers the place" "$OG_ID"
-( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$OG_ID" ) >/dev/null 2>&1
+in_push "$W" b00T1 toolu_og_3
 og_open() { bash -c '. "$1" && line_open_places "$2" T1' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh" "$W/.bionic/docs/plans/epic-x/wave-x.plan.md" 2>&1; }
 expect_contains "(og3) the reader the refusal reads lists the place while its mark names the missing id" \
   "ruled r-no-such-ruling: lib/a.sh:12" "$(og_open)"
@@ -281,23 +267,26 @@ expect_eq "(g0) control: wx-T2, nothing unread, commits (exit 0)" "0" "$IN_RC"
 in_rule "$W" wx-T1 'rename the flag before you commit'
 G_ID="$(in_rid "$IN_OUT")"
 expect_nonempty "(g1) a ruling for wx-T1 is recorded" "$G_ID"
-in_push "$W" b00T1 toolu_g_1
-expect_contains "(g1) …and pushed (seen, not acknowledged)" "bionic ruling $G_ID " "$(in_ctx "$IN_OUT")"
 in_walls "$W" b00T1 'ls -la'
 expect_eq "(g2) a call that is no commit is not held (exit 0)" "0" "$IN_RC"
 in_walls "$W" b00T1 'git add -A && git commit -m "T1: work"'
 G_OUT1="$IN_OUT"
 expect_eq "(g3) wx-T1's commit with the ruling unread is refused (exit 2)" "2" "$IN_RC"
-expect_contains "(g3) …and the acknowledgement call" "ruling-ack $G_ID" "$G_OUT1"
+expect_contains "(g3) …carrying the ruling" "bionic ruling $G_ID " "$G_OUT1"
 expect_regex "(g4) the refusal marked it shown" "shown=[0-9]+" "$(in_state "$W" wx-T1 "$G_ID")"
 in_walls "$W" b00T1 'git add -A && git commit -m "T1: work"'
 expect_eq "(g5) the same commit once shown passes (exit 0)" "0" "$IN_RC"
+in_rule "$W" wx-T1 'a fresh one beside it'
+G_ID2="$(in_rid "$IN_OUT")"
+in_push "$W" b00T1 toolu_g_5
+G_CTX="$(in_ctx "$IN_OUT")"
+expect_contains "(g5b) the writer's next call carries the fresh ruling" "bionic ruling $G_ID2 " "$G_CTX"
+expect_absent "(g5b) …and not the one its commit's refusal showed" "bionic ruling $G_ID " "$G_CTX"
 
 in_rule "$W" wx-T1 'land only after the rename'
 R_ID="$(in_rid "$IN_OUT")"
 expect_nonempty "(g6) a ruling for wx-T1 is recorded" "$R_ID"
 in_ready "$W" T1
-G_OUT6="$IN_OUT"
 expect_eq "(g6) wx-T1's ready with the ruling unread is refused (exit 2)" "2" "$IN_RC"
 expect_contains "(g6) …saying why" "REFUSED reason=ruling-unread" "$IN_OUT"
 expect_contains "(g6) …carrying the ruling" "land only after the rename" "$IN_OUT"
@@ -322,22 +311,6 @@ expect_contains "(w1) …saying so, and carrying the ruling to the writer" "an o
 expect_contains "(w1) …and the ruling itself" "wx-T1, shown now:"$'\n'"bionic ruling r-w1 " "$IN_OUT"
 in_say ruling_unread_refusal wx-T1 ""
 expect_eq "(w2) with nothing unread it is admitted, silent" "0 " "$IN_RC $IN_OUT"
-in_say ruling_ack_refusal r-w3 wx-T1 wx-T1 b00T1 1
-expect_eq "(w3) a call holding one acknowledgement, from its writer, is admitted, silent" "0 " "$IN_RC $IN_OUT"
-in_say ruling_ack_refusal r-w3 wx-T1 wx-T1 b00T1 2
-expect_eq "(w4) a call holding two acknowledgements, from the writer, is refused (exit 2)" "2" "$IN_RC"
-expect_contains "(w4) …saying it is one a call, and how many it ran" "one acknowledgement a call" "$IN_OUT"
-expect_contains "(w4) …counting them" "this call runs 2 acknowledgements" "$IN_OUT"
-in_say ruling_ack_refusal r-w3 wx-T1 "" "" 1
-expect_eq "(w5) one from the main thread is refused (exit 2)" "2" "$IN_RC"
-expect_contains "(w5) …naming the writer it needs" "ruling r-w3 is addressed to wx-T1, not to the main thread." "$IN_OUT"
-in_say ruling_ack_refusal r-w3 wx-T1 wx-T2 b00T2 1
-expect_contains "(w6) one from another writer is refused, naming both" "2 bionic: ruling-ack refused — this ruling is wx-T1's to ack" "$IN_RC $IN_OUT"
-expect_contains "(w6) …the other by its roster name" "addressed to wx-T1, not to wx-T2." "$IN_OUT"
-in_say ruling_ack_refusal r-w3 wx-T1 "" a-nested-delegate 1
-expect_contains "(w7) one from an agent no row names is refused as that" "not to an agent no roster row names." "$IN_OUT"
-in_say ruling_ack_refusal r-no-such-ruling "" "" "" 1
-expect_eq "(w8) an id no ruling carries has no writer, and the verb refuses it, not the wall" "0 " "$IN_RC $IN_OUT"
 
 section "§SHAPE: a new call states its cause and where the thing belongs, and carries no verdict (AC-8.2)"
 
@@ -346,7 +319,8 @@ section "§SHAPE: a new call states its cause and where the thing belongs, and c
 # names no task is written with no minutes, or with minutes that are no whole number (sh13-sh15, so7); a row whose size
 # cell states none has its own call written (ta3).
 in_bytes() { cksum < "$1"; }
-in_ack() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$IN_SID" bash "$POKER" ruling-ack "$2" ) >/dev/null 2>&1; }
+IN_N=0
+in_shown() { IN_N=$((IN_N + 1)); in_push "$W" "$1" "toolu_shown_$IN_N"; }  # <agent_id>: its rulings pushed, so shown
 sh_door() {  # -> `<file> <function>[ cause]` per line of hooks/ and payload/scripts/ handing a line to _ruling_log
   find -L "$BIONIC_HOOKS_DIR" "$BIONIC_SCRIPTS_DIR/payload/scripts" -name '*.sh' -type f -exec awk '
     FNR == 1 { fn = "" }
@@ -401,18 +375,17 @@ expect_absent "(sh13) …and no fact it was given" "no cause" "$IN_OUT"
 in_refused sh14 "bionic: call refused — soon is no whole number of minutes" --cause c --belongs b --adds soon
 in_refused sh15 "rule --adds takes a value." --cause c --belongs b --adds
 
-in_ack "$W" "$SH_ID1"
+in_shown b00T2
 SH_S="$(/usr/bin/grep "^run/v1|ev=ruling|id=${SH_ID1}|.*|shown=" "$REC")"
-expect_contains "(sh9) the acknowledgement's stamp is written" "|shown-by=ack|" "$SH_S"
+expect_contains "(sh9) the push's shown stamp is written" "|shown-by=push|" "$SH_S"
 expect_absent "(sh9) …with no cause=" "cause=" "$SH_S"
-in_ack "$W" "$SH_ID2"
 SH_PRED="$WORLD_ROOT/roster-predecessor.state"
 printf 'ruling/v1|id=r-shape-adopt|writer=wx-T2|recorded=1|text=an older roster held it\n' > "$SH_PRED"
 ( cd "$W" && ruling_adopt "$SH_PRED" "$ROSTER" wx-T2 ) >/dev/null 2>&1
 SH_A="$(/usr/bin/grep "^run/v1|ev=ruling|id=r-shape-adopt|" "$REC")"
 expect_contains "(sh10) a predecessor's ruling is adopted into the run" "|recorded=1|text=an older roster held it|" "$SH_A"
 expect_absent "(sh10) …with no cause=" "cause=" "$SH_A"
-in_ack "$W" r-shape-adopt
+in_shown b00T2
 expect_regex "(sh10) …and is read, so later sections start with none unread" "shown=[0-9]+" "$(in_state "$W" wx-T2 r-shape-adopt)"
 
 SH_RB="$(in_bytes "$REC")"
@@ -499,7 +472,7 @@ expect_contains "(d2) the call names that opinion and its answer" \
 expect_contains "(d2) …in the order of the call line" \
   "|cause=the reader splits on commas|belongs=lib/ledger.sh|adds=5|opinion=$DR_OID|answer=pass|by=rule|text=read the ledger by tabs|" \
   "$(printf '%s\n' "$DR_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
-in_ack "$W" "$DR_ID"
+in_shown b00T2
 
 op_reply '{\"ok\": true}'
 DR_N="$(/usr/bin/grep -c . "$REC")"
@@ -511,7 +484,7 @@ expect_eq "(d3) …one line, the grant, in the tool's words" \
   "1 |files=lib/door.sh|by=grant|text=granted: files lib/door.sh|" \
   "$(printf '%s\n' "$DR_G" | /usr/bin/grep -c .) $(printf '%s\n' "$DR_G" | /usr/bin/grep -o '|files=.*|text=[^|]*|')"
 expect_absent "(d3) …holding no cause=" "cause=" "$DR_G"
-in_ack "$W" "$DR_GID"
+in_shown b00T2
 
 op_reply '{\"ok\": true}'
 DR_N="$(/usr/bin/grep -c . "$REC")"
@@ -524,7 +497,7 @@ expect_contains "(d5) …and the grant-only command" "session-poker.sh rule wx-T
 expect_eq "(d5) …one ruling line written, the call, and no grant" "rule" \
   "$(in_new "$DR_N" | /usr/bin/grep "^run/v1|ev=ruling|id=r" | sed -n 's/.*|by=\([a-z]*\)|.*/\1/p' | paste -sd' ' -)"
 expect_contains "(d5) …the call on record by its id" "|id=$DR_AID|row=T2|writer=wx-T2|" "$(in_new "$DR_N" | /usr/bin/grep '^run/v1|ev=ruling|')"
-in_ack "$W" "$DR_AID"
+in_shown b00T2
 
 DR_N="$(/usr/bin/grep -c . "$REC")"
 in_poker "$W" rule wx-T2 'name the reader once' --cause 'two readers' --belongs 'lib/ledger.sh' --adds 5
@@ -535,7 +508,7 @@ expect_contains "(d4) …answer=none on the call, the answer read" "|answer=none
 expect_eq "(d4) …and the first line printed names it" \
   "bionic: the second opinion gave no answer (claude exited 1); the call is recorded unchallenged and the card lists it" \
   "$(printf '%s\n' "$IN_OUT" | head -1)"
-in_ack "$W" "$DR_NID"
+in_shown b00T2
 
 # fails-when: decisions rule --own or task-add --born own records its call without asking, or its round or its birth
 # before the call (d6, d7).
@@ -575,7 +548,7 @@ expect_eq "(ob2) …one call line" "1" "$(printf '%s\n' "$OB_NEW" | /usr/bin/gre
 expect_contains "(ob2) …naming the objection it is kept over, and why" \
   "|opinion=$OB_OID|answer=object|kept=over-objection|fallback=y|by=rule|" "$(printf '%s\n' "$OB_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
 expect_eq "(ob2) PASS §OBJECTED --kept asks no second time" "1" "$(op_count)"
-in_ack "$W" "$OB_ID"
+in_shown b00T2
 OB_LB="$(in_bytes "$REC")"; OB_RB="$(in_bytes "$ROSTER")"
 in_ask "$W" rule wx-T2 'never objected to' --cause 'the reader splits on commas' --belongs 'lib/ledger.sh' --adds 5 --kept 'y'
 expect_eq "(ob3) --kept with no objection to these facts on record is refused (exit 2)" "2" "$IN_RC"
@@ -629,41 +602,6 @@ expect_contains "(dg5) …what was missed beside where it belongs" "|belongs=lib
 expect_contains "(dg6) the opinion is asked the cause with why the last attempt missed it" \
   '--cause \"each writer drops its error; the last attempt missed it: each fix read one writer\"' "$(cat "$DG_OP/args" 2>/dev/null)"
 
-section "§ROOT: one plugin root in every ruling's acknowledgement call (wave-34 T4; debt ruling-plugin-root)"
-
-in_root() { printf '%s\n' "$1" | sed -n 's/.*acknowledge with: bash \(.*\)\/hooks\/session-poker\.sh ruling-ack .*/\1/p' | head -1; }
-RT_WANT="$(cd "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/../.." && pwd -P)"
-expect_nonempty "(rt0) precondition: the push's ruling names a root" "$(in_root "$P_CTX1")"
-expect_eq "(rt1) the push names the plugin that holds lib/roster.sh" "$RT_WANT" "$(in_root "$P_CTX1")"
-expect_eq "(rt2) the commit wall's refusal names the same root" "$RT_WANT" "$(in_root "$G_OUT1")"
-expect_eq "(rt3) ready's refusal names the same root" "$RT_WANT" "$(in_root "$G_OUT6")"
-
-section "§ONE: a call holding exactly one acknowledgement is admitted, whatever else it runs; one holding two is refused (AC-15.1)"
-
-in_rule "$W" wx-T2 'first ruling for the call tests'
-O_ID1="$(in_rid "$IN_OUT")"
-in_rule "$W" wx-T2 'second ruling for the call tests'
-O_ID2="$(in_rid "$IN_OUT")"
-expect_nonempty "(o0) two rulings for wx-T2 are recorded" "$O_ID1$O_ID2"
-in_walls "$W" b00T2 "cd $W || exit 1; bash $POKER ruling-ack $O_ID1"
-expect_eq "(o1) AC-15.1 the writer's ack behind a cd guard is admitted (exit 0)" "0" "$IN_RC"
-in_walls "$W" b00T2 "bash $POKER ruling-ack $O_ID1 && git status --porcelain"
-expect_eq "(o2) AC-15.1 …joined to another command (exit 0)" "0" "$IN_RC"
-in_walls "$W" b00T2 "bash $POKER ruling-ack $O_ID1 2>&1 | tail -5"
-expect_eq "(o3) AC-15.1 …piped into tail (exit 0)" "0" "$IN_RC"
-in_walls "$W" b00T2 "bash -c 'cd $W; bash $POKER ruling-ack $O_ID1'"
-expect_eq "(o4) AC-15.1 …inside a bash -c string, counted once (exit 0)" "0" "$IN_RC"
-in_walls "$W" b00T2 "bash $POKER ruling-ack $O_ID1; bash $POKER ruling-ack $O_ID2"
-expect_eq "(o5) AC-15.1 two acknowledgements in one call are refused (exit 2)" "2" "$IN_RC"
-expect_contains "(o5) …saying it is one a call" "one acknowledgement a call" "$IN_OUT"
-in_walls "$W" b00T2 "bash -c 'bash $POKER ruling-ack $O_ID1; bash $POKER ruling-ack $O_ID2'"
-expect_eq "(o6) AC-15.1 …two inside a bash -c string too (exit 2)" "2" "$IN_RC"
-in_walls "$W" b00T1 "cd $W || exit 1; bash $POKER ruling-ack $O_ID1"
-expect_eq "(o7) one acknowledgement is still checked as before: another writer's is refused (exit 2)" "2" "$IN_RC"
-expect_contains "(o7) …naming the writer it needs" "addressed to wx-T2, not to wx-T1." "$IN_OUT"
-in_poker "$W" ruling-ack "$O_ID1"; in_poker "$W" ruling-ack "$O_ID2"
-expect_regex "(o8) …and both are read, so the sections below start from none unread of these" "shown=[0-9]+" "$(in_state "$W" wx-T2 "$O_ID2")"
-
 section "§CLEAR: a ruling crosses a /clear in both orders, and one a roster held still reaches its writer (AC-12.1, AC-12.2)"
 
 # A new session bound to the same plan runs `adopt`, which carries the writer's row to its own roster; both the old (A)
@@ -682,10 +620,8 @@ in_push "$W" a00T2 toolu_x_1
 X_CTX="$(in_ctx "$IN_OUT")"
 expect_contains "(x2) AC-12.1 the adopted writer's next tool result carries the ruling made before the clear" "bionic ruling $X_ID " "$X_CTX"
 expect_contains "(x3) …and the one the old roster held" "bionic ruling r-legacy-1 " "$X_CTX"
-( cd "$W/.worktrees/T2" && CLAUDE_CODE_SESSION_ID="$SID_B" bash "$POKER" ruling-ack "$X_ID" ) >/dev/null 2>&1
-expect_eq "(x4) AC-12.1 the writer acknowledges it under the adopting session (exit 0)" "0" "$?"
-expect_regex "(x5) AC-12.1 the adopting session lists it, shown" "shown=[0-9]+ by=ack" "$(in_state "$W" wx-T2 "$X_ID")"
-expect_contains "(x5) …and lists the old roster's, unread" "unread" "$(in_state "$W" wx-T2 r-legacy-1)"
+expect_regex "(x5) AC-12.1 the adopting session lists it, shown by that push" "shown=[0-9]+ by=push" "$(in_state "$W" wx-T2 "$X_ID")"
+expect_regex "(x5) …and the old roster's too" "shown=[0-9]+ by=push" "$(in_state "$W" wx-T2 r-legacy-1)"
 
 FLAG_A="$W/.bionic/tmp/ruling-pending-$SID_A.state"
 IN_SID="$SID_A"; in_push "$W" b00T2 toolu_y_0
@@ -698,8 +634,12 @@ IN_SID="$SID_A"
 in_push "$W" b00T2 toolu_y_1
 expect_contains "(y1) AC-12.2 it rides the writer's next tool result under the old session's key" "bionic ruling $Y_ID " "$(in_ctx "$IN_OUT")"
 in_walls "$W" b00T2 'git commit -m "T2: work"'
-expect_eq "(y2) AC-12.2 the writer's commit with it pushed and not shown is refused (exit 2)" "2" "$IN_RC"
-expect_contains "(y2) …carrying it" "ruling-ack $Y_ID" "$IN_OUT"
+expect_eq "(y2) …so the writer's commit, shown it there, passes (exit 0)" "0" "$IN_RC"
+IN_SID="$SID_B"; in_rule "$W" wx-T2 'commit after the clear'
+V_ID="$(in_rid "$IN_OUT")"; IN_SID="$SID_A"
+in_walls "$W" b00T2 'git commit -m "T2: work"'
+expect_eq "(y3) AC-12.2 the writer's commit with the adopting session's ruling never shown is refused (exit 2)" "2" "$IN_RC"
+expect_contains "(y3) …carrying it" "bionic ruling $V_ID " "$IN_OUT"
 in_walls "$W" b00T2 'git commit -m "T2: work"'
 expect_eq "(y3) …and passes once shown (exit 0)" "0" "$IN_RC"
 IN_SID="$SID_B"; in_rule "$W" wx-T2 'land after the clear'
@@ -752,6 +692,5 @@ expect_eq "(ln1) …and its last line is the fixed ruling line" \
   "bionic ruling $LN_ID for gx-T1: read it with session-poker.sh rulings gx-T1" "$(printf '%s\n' "$IN_OUT" | tail -1)"
 in_ask "$W" rule gx-T1 'no cause given' --belongs 'its row' --adds 5
 expect_eq "(ln1.b) a refused call prints no ruling line" "2|0" "$IN_RC|$(printf '%s\n' "$IN_OUT" | /usr/bin/grep -c '^bionic ruling ' || true)"
-in_ack "$W" "$LN_ID"
 
 finish
