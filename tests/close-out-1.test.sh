@@ -168,6 +168,8 @@ expect_eq "1ak: the step answer at the close's step 8 carries what it cleaned" "
 P1_S9="$(co_step_answer "$P1")"
 expect_eq "1al: …and after the close it carries the delivery and the archive's line, the run delivered" "n=9|yes|yes|state=delivered" \
   "$(printf '%s\n' "$P1_S9" | sed -n 1p)|$(contains "$P1_S9" "delivered=")|$(contains "$P1_S9" "archived=bionic: archive")|$(printf '%s\n' "$P1_S9" | tail -1)"
+expect_eq "1al2: …the archive's line naming the plan kept, its open epic the reason" "yes" \
+  "$(contains "$P1_S9" "archived=bionic: archive kept $(cd "$P1" && pwd -P)/$PLAN_REL — the epic epic-fx is open (epic.plan.md)")"
 
 # A close run under a session bound to no run, or to another run's plan, sweeps none of that session's scratch.
 for P1S in none other; do
@@ -182,8 +184,12 @@ for P1S in none other; do
 done
 
 PA="$(co_fixture p-arch)"; advance_to "$PA" 8; rm -f "$PA/$EPIC_REL"
+run_close "$PA" check
+PA_TO="$(printf '%s\n' "$CO_OUT" | awk -v r="/$PLAN_REL -> " 'index($0, "archived: would move ") == 1 && index($0, r) { print substr($0, index($0, r) + length(r)) }')"
 run_close "$PA" run
 PA_MOVED="$(find "$SANDBOX/p-arch-archive" -name "${PLAN_REL##*/}" -type f 2>/dev/null | head -1)"
+expect_eq "1am0: the preview named the plan's place in the archive, and the close put it there" "yes|yes" \
+  "$([ -n "$PA_TO" ] && echo yes || echo no)|$([ -f "$PA_TO" ] && echo yes || echo no)"
 expect_eq "1am: the close archives: rc 0, the plan in the archive and gone from the project" "0|yes|no" \
   "$CO_RC|$([ -n "$PA_MOVED" ] && echo yes || echo no)|$([ -f "$PA/$PLAN_REL" ] && echo yes || echo no)"
 expect_eq "1an: the project's log holds the archive's field on the delivery's step, and the archive holds no record" "yes|yes|0" \
@@ -252,6 +258,7 @@ expect_eq "2o: …while this wave's own wt/01-x is still deleted as before" "no"
 section "4 — check is a diagnosis: it reports and changes nothing"
 
 P4="$(co_fixture p4)"; advance_to "$P4" 8
+mkdir -p "$P4/.bionic/docs/record/wave-01-fixture/briefs"; printf 'a brief\n' > "$P4/.bionic/docs/record/wave-01-fixture/briefs/T1.md"
 PLAN4_SHA="$(sha_of "$P4/$PLAN_REL")"
 run_close "$P4" check
 
@@ -263,6 +270,11 @@ expect_eq "4h: no continuation was written" "no" \
   "$([ -f "$P4/$CONT_REL" ] && echo yes || echo no)"
 expect_eq "4i: .bionic/tmp/ still holds its three entries" "3" "$(tmp_entries "$P4")"
 expect_eq "4j: wt/01-x still exists" "yes" "$(branch_exists "$P4" "wt/01-x")"
+CO4_KEEP="$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -F "archived: would keep ")"
+expect_eq "4k: the preview names the plan kept while its epic is open" "yes" \
+  "$(printf '%s\n' "$CO4_KEEP" | /usr/bin/grep -qF "/$PLAN_REL — the epic epic-fx is open (epic.plan.md)" && echo yes || echo no)"
+expect_regex "4k2: …and the run's working records by folder, with their number and size" \
+  "/record/wave-01-fixture/briefs/ — the run's working records: 1 file, [0-9]+ KB$" "$CO4_KEEP"
 
 section "4c — critic3 P-1 (T17): run asks the gate first; check and run agree"
 P18="$(co_fixture p18)"; advance_to "$P18" 8

@@ -77,14 +77,13 @@ poker_hold_put() {
 poker_then() { printf '%s\n' "$@" > "$POKER_HOLD.then"; }
 poker_verb_held() {
   local out rc l then=()
-  poker_hold_make || { die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose $2's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written. Fix: make ${TMPDIR:-/tmp} writable or reinstall the plugin, then run again: bash $HOOK_DIR/session-poker.sh $2 <the same arguments>"; exit 2; }
+  poker_hold_make || poker_unwritten "a hold in ${TMPDIR:-/tmp} for $2's lines, or lib/log.sh, which writes it," "$2 with the same arguments"
   out="$(poker_held "$1")"; rc=$?
   [ ! -f "$POKER_HOLD.then" ] || while IFS= read -r l; do then+=("$l"); done < "$POKER_HOLD.then"
   rm -f "$POKER_HOLD.then"
   if [ "$rc" -ne 0 ]; then rm -f "$POKER_HOLD"; [ -z "$out" ] || printf '%s\n' "$out"; exit "$rc"; fi
   if ! poker_hold_put; then
-    die "REFUSED — $2's lines could not be appended to the run's log of ${PV_PLAN:-the bound plan} (no record directory beside the plan, or the log cannot be written); nothing is written. Fix: make the record directory beside the plan writable, then run again: bash $HOOK_DIR/session-poker.sh $2 <the same arguments>"
-    exit 2
+    poker_unwritten "$2's lines in the run's log of ${PV_PLAN:-the bound plan} (make the record directory beside the plan writable)" "$2 with the same arguments"
   fi
   [ "${#then[@]}" -eq 0 ] || "${then[@]}"
   [ -z "$out" ] || printf '%s\n' "$out"
@@ -99,12 +98,12 @@ poker_answer() {
   local rc
   PA_WORDS="${RP_TEXT:-}"; PA_MSG="${RP_MSG:-}"; PA_SES="${RP_SES:-}"
   [ -z "$PA_MSG" ] || return 0
-  bionic_need said.sh said_answer || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written. Fix: reinstall the plugin, then run again."; return 2; }
+  poker_need said.sh said_answer "$2"
   said_answer "$1" "$PV_PLAN" "$PV_REPO"; rc=$?
   case "$rc" in
     0) PA_WORDS="$SAID_WORDS"; PA_MSG="$SAID_REPLY"; PA_SES="$SAID_SESSION" ;;
     1) die "REFUSED — no answer to $1 yet: no message the person typed after its ask is one of its answers. Nothing was written. needs: the person — their answer; then run again: session-poker.sh $2" ;;
-    2) die "REFUSED — the conversation's record could not be read, so no answer to $1 is known; nothing was written. run again: session-poker.sh $2" ;;
+    2) poker_unread "the conversation's record" "$2" ;;
   esac
   return "$rc"
 }
@@ -330,8 +329,7 @@ walk_register() {
 walk_append() {
   local ac
   if ! proof_event "$WALK_PLAN" "${WALK_EV[@]}"; then
-    die "REFUSED — the walk proof at ${WALK_HEAD:0:12} could not be appended to the run's log of $WALK_PLAN; the plan is unchanged."
-    return 1
+    poker_unwritten "the walk proof at ${WALK_HEAD:0:12} in the run's log of $WALK_PLAN" "proof-add with the same arguments"
   fi
   while IFS= read -r ac; do
     [ -n "$ac" ] || continue
@@ -414,14 +412,14 @@ whole_run_at_head() {
   # one the release card offers to withhold gives nothing here, and the reply verb records it.
   approval_read() {
     local rc
-    bionic_need said.sh said_answer || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was appended. Fix: reinstall the plugin, then run again."; return 2; }
+    poker_need said.sh said_answer "approve $AP_NAME"
     said_answer "$AP_RK" "$PV_PLAN" "$PV_REPO"; rc=$?
     [ "$rc$AP_NAME" != 0release ] || ! release_taken "${SAID_REPLY#* }" "$SAID_WORDS" "$SAID_AT" || release_next || rc=5
     [ "$rc" != 0 ] || [ -n "$AP_D" ] || [ -n "$SAID_NUM" ] || case "${SAID_WORDS##*: }" in [!0-9]*|[0-9]*' approve'|[0-9]*' confirm') ;; *) rc=4 ;; esac
     case "$rc" in
       0) AP_REPLY="$SAID_WORDS"; AP_MSG="$SAID_REPLY"; AP_N="$SAID_NUM"; AP_NUM="$AP_N"; return 0 ;;
       1) die "REFUSED — no answer to $AP_RK yet: no message the person typed after its ask is one of its answers. Nothing was appended. needs: the person — their answer; then run again: session-poker.sh approve $AP_NAME" ;;
-      2) die "REFUSED — the conversation's record could not be read, so no answer to $AP_RK is known; nothing was appended. run again: session-poker.sh approve $AP_NAME"; return 2 ;;
+      2) poker_unread "the conversation's record" "approve $AP_NAME" ;;
       3) case "$AP_NAME" in plan) rc="card.sh step3 or plan-amend" ;; step?) rc="card.sh $AP_NAME" ;; standing.*) rc="standing give or lift" ;;
            copy:*) poker_asked approve "$AP_RK" "$(said_approval_answers "$AP_NAME")" "approval: $AP_NAME" "Keep $AP_NAME, a copy the copies check found?" ;;
            D*) rc="decisions put $AP_NAME" ;; *) rc="a row that waits on it, or release-approval," ;; esac
@@ -457,8 +455,8 @@ whole_run_at_head() {
       die "REFUSED — the run of $PV_PLAN holds no approval of its plan, so there is none to amend; nothing was asked. Fix: the plan is approved first: session-poker.sh approve plan"
       exit 1
     fi
-    bionic_need owed.sh owed_plan_rows && bionic_need plan-read.sh allowance_amended || {
-      die "REFUSED — lib/owed.sh or lib/plan-read.sh cannot be loaded from $BIONIC_LIB; nothing was asked. Fix: reinstall the plugin, then run again."; exit 2; }
+    { bionic_need owed.sh owed_plan_rows && bionic_need plan-read.sh allowance_amended; } \
+        || poker_unloaded "lib/owed.sh or lib/plan-read.sh" plan-amend
     AM_KEPT="$(owed_approved "$PV_PLAN")" || AM_KEPT=""
     if [ -n "$AM_KEPT" ] && cmp -s "$AM_KEPT" "$PV_PLAN"; then
       die "REFUSED — $PV_PLAN is as approved, so there is no change to ask; nothing was asked. Fix: edit the plan first, then run plan-amend."
@@ -486,15 +484,15 @@ whole_run_at_head() {
     poker_lines_open approve
     [ -z "${AP_RAISE:-}" ] || { raise_lines; return; }
     approval_who
-    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_AMEND=""; AM_FIELDS=()
+    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_STF=(); AP_AMEND=""; AM_FIELDS=()
     case "$AP_NAME" in standing.[1-9]*)
       AP_ST="$(owed_standing_asked "${AP_NAME#standing.}" "$PV_PLAN" "$PV_REPO")" \
-        || { die "REFUSED — no ask of $AP_NAME is open. Fix: session-poker.sh standing give <scope> or lift <n>."; exit 1; } ;;
+        || { die "REFUSED — no ask of $AP_NAME is open. Fix: session-poker.sh standing give <scope> or lift <n>."; exit 1; }
+      IFS=" " read -ra AP_STF <<< "$AP_ST" ;;
     esac
     AP_CELLS="$(_proof_ask "$PV_PLAN" reader_cells "$PV_PLAN" 2>/dev/null)"; AP_RC=$?
     if [ "$AP_RC" -gt 1 ]; then
-      die "REFUSED — the run's facts could not be read, so whether $AP_NAME is a criterion is not known; nothing was appended. run again: session-poker.sh approve $AP_NAME"
-      exit 2
+      poker_fold_unread "approve $AP_NAME"
     fi
     AP_TIER="$(printf '%s\n' "$AP_CELLS" | awk -F'\037' -v c="$AP_NAME" '$1 == c { print ($4 == "" ? "-" : $4); exit }')"
     if [ "$AP_NAME" = plan ]; then
@@ -576,11 +574,10 @@ whole_run_at_head() {
     # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
     [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
     if { [ -n "$AP_AMEND" ] && ! proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$AP_REPLY" via=amend; } \
-       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_ST:+"$AP_ST"} "said=$AP_REPLY" ${AP_MSG:+"message=${AP_MSG%% *}"} ${AP_NUM:+"n=$AP_N"} ${AP_NOW:+"sum=$AP_NOW"} \
+       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_STF[@]+"${AP_STF[@]}"} "said=$AP_REPLY" ${AP_MSG:+"message=${AP_MSG%% *}"} ${AP_NUM:+"n=$AP_N"} ${AP_NOW:+"sum=$AP_NOW"} \
          ${AP_AMEND:+via=amend} ${AP_FIRST:+"first=$AP_FIRST"} ${AM_FIELDS[@]+"${AM_FIELDS[@]}"} ${AP_WHY:+"why=$AP_WHY"} \
        || { [ -n "$AP_SET" ] && ! proof_approval_event "$PV_PLAN" settlement "by=$AP_WHO" "head=$AP_HEAD" ${AP_RESTS:+"rests=$AP_RESTS"} "said=$AP_REPLY"; }; then
-      die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)${AP_D:+; its ruling stands in the design ledger, so approve again to write the approval beside it}."
-      exit 2
+      poker_unwritten "the approval $AP_NAME in the run's log of $PV_PLAN (make the record directory beside the plan writable${AP_D:+; its ruling stands in the design ledger})" "approve $AP_NAME"
     fi
     case "$AP_NAME" in plan|step[012]) poker_then approval_keep "$PV_PLAN" "$AP_NOW" ;; esac
     case "$AP_NAME" in
@@ -633,12 +630,12 @@ whole_run_at_head() {
     case "$AP_RAISE" in overrun-?*) key="budget:${AP_RAISE#overrun-}" ;; *) key="raise:$AP_RAISE" ;; esac
     slot="raise ${key#*:} to <n>"
     bionic_need said.sh said_answer && bionic_need owed.sh owed_open \
-      || { die "REFUSED — lib/said.sh or lib/owed.sh cannot be loaded from $BIONIC_LIB; nothing was appended. run again: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"; exit 2; }
+      || poker_unloaded "lib/said.sh or lib/owed.sh" "approve raise $AP_RAISE --adds $AP_ADDS"
     said_answer "$key" "$PV_PLAN" "$PV_REPO"; rc=$?
     case "$rc" in
       0) ;;
       1) die "REFUSED — no answer to $key yet: no message the person typed after its ask is \"$slot\" with their number. Nothing was appended; run again once they reply: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"; exit 1 ;;
-      2) die "REFUSED — the conversation's record could not be read, so no answer to $key is known; nothing was appended. run again: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"; exit 1 ;;
+      2) poker_unread "the conversation's record" "approve raise $AP_RAISE --adds $AP_ADDS" 1 ;;
       *) raise_reask "$PV_REPO" "$PV_PLAN" "$key" "$slot" "${key%%:*}: ${key#*:}" "$AP_RAISE is ${was%% *}: the person names its new value" || OWED_PROMPT=""
          say "approve raise — $AP_RAISE: not raised; no ask of $key stated its answer, so it is asked now${OWED_PROMPT:+: $OWED_PROMPT} Run again once they reply: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"
          exit 0 ;;
@@ -654,7 +651,7 @@ whole_run_at_head() {
     fi
     approval_who
     allowance_raise "$PV_PLAN" "$AP_RAISE" "${was%% *}" "$to" "$AP_ADDS" "$AP_WHO" "$(said_recorded "$SAID_WORDS")" \
-      || { die "REFUSED — the raise of $AP_RAISE could not be appended to the run's log of $PV_PLAN. Nothing was appended. Fix: make the record directory beside the plan writable, then run again: session-poker.sh approve raise $AP_RAISE --adds $AP_ADDS"; exit 2; }
+      || poker_unwritten "the raise of $AP_RAISE in the run's log of $PV_PLAN (make the record directory beside the plan writable)" "approve raise $AP_RAISE --adds $AP_ADDS"
     OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$key" "raise $AP_RAISE" "" "$SAID_REPLY" >/dev/null 2>&1
     say "approve raise — $AP_RAISE: ${was%% *} to $to, raised by $AP_WHO, appended to the run's log of $PV_PLAN."
     exit 0
@@ -662,8 +659,8 @@ whole_run_at_head() {
 
   # bypass: one hand event, `what=bypass act=<what was done> why=<reason>`, in the bound open run's log.
   poker_verb_bypass() {
-    poker_hand bypass "$BY_WHY" "act=$BY_ACT" 2>/dev/null \
-      || { die "REFUSED — this session has no open run to record it in; nothing was written. Fix: run it in the session bound to the run."; exit 1; }
+    poker_needs_open_run "to record it in"
+    poker_hand bypass "$BY_WHY" "act=$BY_ACT" 2>/dev/null || poker_unwritten "the bypass in the run's log" "bypass with the same arguments" 1
     say "bypass — $(clean "$BY_ACT"): one hand event in the run's log."
     exit 0
   }
@@ -671,18 +668,11 @@ whole_run_at_head() {
   # end: the run ends on the person's word through the door (`poker_door`): one hand event, then the abandon line that
   # closes it.
   poker_verb_end() {
-    local sid
-    sid="$(session_id 2>/dev/null)" || sid=""
-    [ -z "$sid" ] || resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid"
-    if [ "${POKER_RUN_OPEN:-}" != yes ]; then
-      die "REFUSED — this session has no open run to end; nothing was written. Fix: run it in the session bound to the run."
-      exit 1
-    fi
+    poker_needs_open_run "to end"
     poker_door "$POKER_RUN_PLAN" act:end "End the run of ${POKER_RUN_PLAN##*/}? Nothing undoes it." 'end the run;stop the run;abandon the run' || exit 1
     if ! { poker_hand end "$PK_SAID" "${PK_FIELDS[@]:1}" 2>/dev/null \
         && line_event "$POKER_RUN_PLAN" abandon "${PK_FIELDS[@]}"; }; then
-      die "REFUSED — the run's log could not take the end; run again: session-poker.sh end."
-      exit 2
+      poker_unwritten "the end in the run's log" end
     fi
     bionic_need log.sh log_publish && log_publish "$POKER_RUN_PLAN" \
       || { die "end — the run is ended; its log stays in the home and reads through reader.sh <plan> log: the copy to the record failed"; exit 1; }
@@ -695,18 +685,12 @@ whole_run_at_head() {
   # typed after "instruction:" or a yes to the question quoting their message; a lift or file home, its wording or a
   # yes, or --by a ruling.
   poker_verb_instruct() {
-    local sid plan all n
-    sid="$(session_id 2>/dev/null)" || sid=""
-    [ -z "$sid" ] || resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid"
-    if [ "${POKER_RUN_OPEN:-}" != yes ]; then
-      die "REFUSED — this session has no open run to hold the instruction; nothing was written. Fix: run it in the session bound to the run."
-      exit 1
-    fi
+    local plan all n
+    poker_needs_open_run "to hold the instruction"
     plan="$POKER_RUN_PLAN"
     if ! { bionic_need reader.sh reader_q_instructions && bionic_need line.sh line_event \
         && all="$(reader_q_instructions "$plan" all)"; }; then
-      die "REFUSED — the run's instructions cannot be read through lib/reader.sh; nothing was written. needs: the person — the plugin's lib/ restored"
-      exit 2
+      poker_unread "the run's instructions, through lib/reader.sh," "instruct with the same arguments"
     fi
     if [ "$IN_ACT" = given ]; then
       n="$(printf '%s\n' "$all" | awk -F'|' "$_READER_AWK"'{ v = substr(line_kv("id"), 2) + 0; if (v > m) m = v } END { print m + 1 }')"
@@ -734,13 +718,12 @@ whole_run_at_head() {
         0) ;;
         3) die "REFUSED — $IN_BY is no ruling of the person's; nothing was written. Fix: put $IN_ID's fate, rule it with their reply, then name it."; exit 1 ;;
         4) die "REFUSED — $IN_BY's put does not name $IN_ID; nothing was written. Fix: name the decision whose put names $IN_ID."; exit 1 ;;
-        *) die "REFUSED — the run's decisions cannot be read; nothing was written. needs: the person — the plugin's lib/ restored"; exit 2 ;;
+        *) poker_unread "the run's decisions" "instruct with the same arguments" ;;
       esac
     fi
     if ! line_event "$plan" instruct "act=$IN_ACT" "id=$IN_ID" ${IN_TO:+"to=$IN_TO"} ${IN_REF:+"ref=$IN_REF"} \
         ${PK_FIELDS[@]+"${PK_FIELDS[@]}"} ${IN_BY:+"said=$IN_WORDS" "by=$IN_BY"}; then
-      die "REFUSED — the run's log of $plan could not take the instruction; nothing was written. run again: session-poker.sh instruct"
-      exit 2
+      poker_unwritten "the instruction in the run's log of $plan" "instruct with the same arguments"
     fi
     case "$IN_ACT" in
       given) say "instruct — $IN_ID given on the person's word; every agent started from now on is handed it, and the close holds until it has a home." ;;
@@ -750,23 +733,44 @@ whole_run_at_head() {
     exit 0
   }
 
+  # An early yes names each approval and the rows that wait on it, each at the sum of its text, and covers those
+  # alone: a pattern would cover a name added later, and a budget no ask at all, so both are refused.
   poker_verb_standing() {
-    local n="$SG_ARG" scope act
+    local n="$SG_ARG" scope="" names covers="" asked="" title k rows t w act
     plan_verb_open standing
     if [ "$SG_ACT" = give ]; then
-      scope="$(owed_scope_key "$SG_ARG")" || usage "standing give takes approval:<glob> or budget:<name>."
-      if act="$(owed_never_covered "$scope")"; then
-        die "REFUSED — $SG_ARG reaches $act; needs: the person — always theirs."; exit 1
-      fi
-      scope="$SG_ARG"
+      case "$SG_ARG" in
+        budget:*) die "REFUSED — an early yes covers named approvals, never a budget: $SG_ARG. Fix: session-poker.sh standing give approval:<name>[,<name>…]."; exit 1 ;;
+        approval:?*) names="${SG_ARG#approval:}" ;;
+        *) usage "standing give takes approval:<name>[,<name>…]." ;;
+      esac
+      case ",$names," in *[!A-Za-z0-9._,-]*|*,,*|*,[!A-Za-z0-9]*)
+        die "REFUSED — $SG_ARG is a pattern, and an early yes covers only the approvals it names. Fix: name each, as approval:deploy-db,deploy-web."; exit 1 ;;
+      esac
+      rows="$(owed_waiting "$PV_PLAN")" || poker_unread "the Tasks table of $PV_PLAN" "standing give $SG_ARG"
+      IFS=, read -ra w <<< "$names"
+      for k in "${w[@]}"; do
+        case ",$scope," in *",$k,"*) continue ;; esac
+        if act="$(owed_never_covered "approve:$k")"; then
+          die "REFUSED — approval:$k reaches $act; needs: the person — always theirs."; exit 1
+        fi
+        t="$(printf '%s\n' "$rows" | awk -F'\t' -v k="$k" '$1 == k { r[++n] = $2 }
+          END { for (i = 1; i <= n; i++) printf "%s%s", (i == 1 ? "" : i == n ? " and " : ", "), r[i]; if (n) printf " %s", (n == 1 ? "waits" : "wait") }')"
+        [ -n "$t" ] || { die "REFUSED — no row of the plan waits on approval:$k, so an early yes of it would cover nothing; nothing was asked. Fix: name an approval a row's deps cell reads."; exit 1; }
+        covers="$covers$(printf '%s\n' "$rows" | awk -F'\t' -v k="$k" '$1 == k { printf ",%s:%s:%s", $1, $2, $3 }')"
+        scope="${scope:+$scope,}$k"; asked="${asked:+$asked, and }approval $k, which $t on"
+      done
+      scope="approval:$scope"; title="$scope ${covers#,}"
       n="$(owed_rounds 'approve:standing\.[0-9]+' "$PV_PLAN" "$PV_REPO" | awk '{ v = substr($1, 18) + 0; if (v > m) m = v } END { print m + 1 }')"
+      asked="give standing.$n: $asked, until lifted or the run ends? A row added or changed after it is asked about again."
     else
       scope="$(owed_standing "$PV_PLAN" | awk -F'\t' -v k="standing.$n" '$1 == k { print $2 }')"
       [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand. Fix: session-poker.sh standing lift <n> of one that does."; exit 1; }
+      title="$scope"; asked="lift standing.$n: $scope is asked about again from now on?"
     fi
-    bionic_need said.sh said_approval_answers && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$(said_approval_answers "standing.$n")" "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
-      "$SG_ACT standing.$n: every ask of $scope until lifted or the run ends?" \
-      || { die "REFUSED — the run's log took no ask. run again: session-poker.sh standing $SG_ACT $SG_ARG"; exit 2; }
+    bionic_need said.sh said_approval_answers && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$(said_approval_answers "standing.$n")" "approve:standing.$n" "$SG_ACT standing.$n: $title" \
+      "$asked" \
+      || poker_unwritten "the ask in the run's log" "standing $SG_ACT $SG_ARG"
     say "standing — ask the person: $OWED_PROMPT Record: session-poker.sh approve standing.$n"
     exit 0
   }
@@ -777,16 +781,14 @@ whole_run_at_head() {
   # pf_append -> the proof (PF_EV) appended once nothing can refuse, the pending proof cleared; 1 when it could not be.
   pf_append() {
     if ! proof_event "$PV_PLAN" "${PF_EV[@]}"; then
-      die "REFUSED — the ${PF_EV[0]#kind=} proof could not be appended to the run's log of $PV_PLAN; the plan is unchanged. Run proof-add again."
-      return 1
+      poker_unwritten "the ${PF_EV[0]#kind=} proof in the run's log of $PV_PLAN" "proof-add with the same arguments"
     fi
     proof_pending
   }
   poker_verb_proof_add() {
     if ! bionic_need proof.sh proof_last \
        || ! declare -F proof_event >/dev/null 2>&1; then
-      die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-      exit 2
+      poker_unloaded "lib/proof.sh" "proof-add with the same arguments"
     fi
     # INHERITED: a suite the floor's whole run left red that is also red at `base-sha:` is debt the run inherited. The
     # verb runs it in a scratch tree at the base (tests/run.sh --only, else the suite file), keeps the log in the
@@ -866,8 +868,7 @@ command: %s
           exit 1 ;;
       esac
       if ! proof_event "$PV_PLAN" kind=inherited "head=$PF_FHEAD" "evidence=$PF_REL" "suite=$PF_SUITE" "base=$PF_BASEH"; then
-        die "REFUSED — $PF_SUITE is red at the base ${PF_BASEH:0:12} (its log: $PF_REL), and its proof could not be appended to the run's log of $PV_PLAN; run proof-add inherited again. The plan is unchanged."
-        exit 1
+        poker_unwritten "the inherited proof of $PF_SUITE, red at the base ${PF_BASEH:0:12} (its log: $PF_REL), in the run's log of $PV_PLAN" "proof-add inherited with the same arguments" 1
       fi
       say "proof-add — inherited: $PF_SUITE red at the base ${PF_BASEH:0:12} (rc=$PF_RC) and at the regression's head ${PF_FHEAD:0:12}; written to the run's log, its log $PF_REL; the regression stands on the rest."
       exit 0
@@ -903,8 +904,7 @@ command: %s
           exit 1 ;;
         1) : ;;
         *)
-          die "REFUSED — the plan's walk rows or the run's walk proofs cannot be read, so whether a walk is owed before this review is not known; run proof-add again. The plan is unchanged."
-          exit 1 ;;
+          poker_unread "the plan's walk rows or the run's walk proofs" "proof-add with the same arguments" 1 ;;
       esac
     fi
     PF_DOCS="$(docs_root "$PV_REPO")"
@@ -977,8 +977,7 @@ PF_EVIDS_LIST
         if PF_CALLS="$(proof_brief_calls "$PV_PLAN" "$PF_READER")"; then
           [ -z "$PF_CALLS" ] || PF_CALLS="$(printf '%s\n' "$PF_CALLS" | paste -sd' ' -)"
         elif ! PF_CALLS="$(calls_since "$PV_PLAN")"; then
-          die "REFUSED — the calls recorded since the plan's approval cannot be read from the run's log, so the structure review cannot be held to them. The plan is unchanged. Fix: once the log reads, run proof-add review again."
-          exit 2
+          poker_unread "the calls recorded since the plan's approval, in the run's log," "proof-add review with the same arguments"
         elif [ -n "$PF_CALLS" ]; then
           PF_CALLS="$(printf '%s\n' "$PF_CALLS" | cut -f1 | paste -sd' ' -)"
         fi
@@ -1180,7 +1179,7 @@ PF_PAIRS_LIST
     # is refused (`proof_bind_awk`); a relaunched reader registering again at the same head is admitted.
     if [ -n "$PF_QUESTION" ]; then
       PF_PASS="$(proof_pass_conflict "$PV_PLAN" "$PF_REL" "$PF_HEAD")" \
-        || { die "REFUSED — the run's facts could not be read, so whether $(clean "$PF_REL") is already a settled pass is not known; the plan is unchanged."; exit 2; }
+        || poker_fold_unread "proof-add with the same arguments"
       case "$PF_PASS" in
         head\ *)
           die "REFUSED — $(clean "$PF_REL") is already registered at $(clean "${PF_PASS#head }" | cut -c1-12), not ${PF_HEAD:0:12}: write the pass to a new record path. The plan is unchanged."
@@ -1243,7 +1242,7 @@ PF_PAIRS_LIST
     # PF_HELD names it till then.
     PF_BACK=""; PF_HELD=""
     PF_LIVE=""; [ "$PF_KIND" != review ] || PF_LIVE="$(_units_live "$PV_PLAN")" \
-      || { die "REFUSED — the run's facts cannot be read, so a review row's launch cannot be taken back; the plan is unchanged; run again: the same proof-add."; exit 1; }
+      || poker_fold_unread "proof-add with the same arguments" 1
     if [ "$PF_KIND" = review ]; then
       PF_DOCREL="$(docs_root "$PV_REPO")"
       case "$PF_DOCREL" in "$PV_REPO"/*) PF_DOCREL="${PF_DOCREL#"$PV_REPO"/}/$PF_REL" ;; *) PF_DOCREL="" ;; esac
@@ -1342,8 +1341,7 @@ PF_PAIRS_LIST
     said_load || return 2
     _proof_reader_load
     if ! declare -F reader_criteria >/dev/null 2>&1; then
-      die "REFUSED — a criterion's waiver needs lib/reader.sh, which cannot be loaded from $BIONIC_LIB; nothing is written."
-      return 2
+      poker_unloaded "lib/reader.sh" "waive $WV_Q"
     fi
     poker_lines_open waive
     known="$(reader_criteria "$PV_PLAN" 2>/dev/null)"
@@ -1362,7 +1360,7 @@ PF_PAIRS_LIST
     head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
     case "$head" in *[!0-9a-f]*) head="" ;; esac
     proof_waiver_event "$PV_PLAN" "ac=$ac" ${head:+"head=$head"} "by=$who" "said=$WV_REPLY" "message=${WV_MSG%% *}" ${why:+"why=$why"} \
-      || { die "REFUSED — the waiver of $ac could not be written to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."; return 2; }
+      || poker_unwritten "the waiver of $ac in the run's log of $PV_PLAN" "waive $WV_Q"
     poker_owed_close "$PV_REPO" "waive:$ac" "waive" "$WV_MSG"
     say "waive — $ac waived on the person's answer, by $(clean "$who"): one waiver event in the run's log."
   }
@@ -1384,8 +1382,7 @@ PF_PAIRS_LIST
   waive_lines() {
     if ! bionic_need proof.sh proof_waiver_event \
        || ! declare -F proof_waiver_event >/dev/null 2>&1; then
-      die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-      exit 2
+      poker_unloaded "lib/proof.sh" "waive $WV_Q"
     fi
     if ! proof_question_ok "$WV_Q" waive; then
       waive_criterion
@@ -1410,10 +1407,10 @@ PF_PAIRS_LIST
     # A QUESTION'S WAIVER LETS A FAILED REVIEW THROUGH ON THE PERSON'S WORD: their answer to its ask, as a criterion's.
     waive_answer "$WV_Q" || exit $?
     WV_READS="$(review_readings "$PV_PLAN")" \
-      || { die "REFUSED — the run's facts could not be read, so the findings a waiver closes are not known; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh waive $WV_Q"; exit 2; }
+      || poker_fold_unread "waive $WV_Q"
     for _wv_q in $WV_QS; do
       proof_waiver_event "$PV_PLAN" "question=$_wv_q" "head=$WV_HEAD" "by=$WV_WHO" "said=$WV_REPLY" "message=${WV_MSG%% *}" \
-        || { die "REFUSED — the $_wv_q waiver could not be written to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."; exit 2; }
+        || poker_unwritten "the $_wv_q waiver in the run's log of $PV_PLAN" "waive $WV_Q"
       poker_owed_close "$PV_REPO" "waive:$_wv_q" "waive" "$WV_MSG"
       waive_owed_findings "$PV_PLAN" "$PV_REPO" "$_wv_q" "$WV_READS"
       say "waive — question=$_wv_q head=$WV_HEAD by $WV_WHO: written to the run's log."
@@ -1463,8 +1460,7 @@ PF_PAIRS_LIST
   finding_move_lines() {
     if ! bionic_need proof.sh proof_finding_rating \
        || ! declare -F _proof_moved_to >/dev/null 2>&1; then
-      die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-      exit 2
+      poker_unloaded "lib/proof.sh" "finding-move with the same arguments"
     fi
     [ -n "$FM_ROW" ] || said_load || exit 2
     FM_WHY=""; [ -n "$FM_ROW" ] || FM_WHY="$(said_recorded "$(deferral_fold "$FM_WHY_RAW")")"
@@ -1476,7 +1472,7 @@ PF_PAIRS_LIST
     poker_lines_open finding-move
     FM_REC="${FM_ID%#*}"; FM_N="${FM_ID##*#}"
     FM_READS="$(review_readings "$PV_PLAN")" \
-      || { die "REFUSED — the run's facts could not be read, so the reviews it registers are not known; the plan is unchanged. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same arguments"; exit 2; }
+      || poker_fold_unread "finding-move with the same arguments"
     if ! printf '%s\n' "$FM_READS" | awk -F'\t' -v ev="$FM_REC" '$1 == ev { hit = 1 } END { exit !hit }'; then
       die "REFUSED — $(clean "$FM_REC") is no review the run registered (no review proof names it as its evidence), and only a registered finding is moved; the plan is unchanged."
       exit 1
@@ -1491,7 +1487,7 @@ PF_PAIRS_LIST
 $FM_F
 FM_FINDING
     FM_RATED="$(proof_finding_rating "$PV_PLAN" "$FM_ID" "$FM_S" "$FM_R")" \
-      || { die "REFUSED — the run's facts could not be read, so the finding's moves are not known; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same arguments"; exit 2; }
+      || poker_fold_unread "finding-move with the same arguments"
     set -- $FM_RATED
     FM_S="$1"; FM_R="$2"
     if [ "$FM_TO" = defer ] && [ "$FM_S" = S1 ]; then
@@ -1522,7 +1518,7 @@ FM_FINDING
     # event restates where the finding stands (its newest `to=`, which the reader's standing fact keeps): none, the
     # registration's deferral or a person's defer. A finding moved to fix or to a row is no carry, and is refused.
     if [ "$FM_TO" = stated ]; then
-      _proof_findings_load "$PV_PLAN" || { die "REFUSED — the run's facts could not be read; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same sentence"; exit 2; }
+      _proof_findings_load "$PV_PLAN" || poker_fold_unread "finding-move with the same sentence"
       FM_STAND="$(printf '%s\n' "$_PROOF_FINDINGS" | awk -v id="$FM_ID" "$(proof_bind_awk)"'proof_bound($0) == id { t = proof_fkv($0, "to") } END { print t }')"
       case "$FM_STAND" in
         ''|deferred|defer) : ;;
@@ -1583,14 +1579,14 @@ FM_FINDING
   # unread facts are said on stderr, and the return is 2.
   finding_disposition() {
     bionic_need proof.sh proof_findings_standing \
-      || { die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; no finding is read."; return 2; }
+      || poker_unloaded "lib/proof.sh" release-approval
     DSP_DOCS="$(docs_root "$PV_REPO")"
     _proof_findings_load "$PV_PLAN" "$PV_REPO" && DSP_FEV="$_PROOF_FINDINGS" \
       && DSP_STAND="$(proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
-      || { die "REFUSED — the run's facts could not be read, so no finding is read or opened. Run again: bash ${HOOK_DIR}/session-poker.sh release-approval"; return 2; }
+      || poker_fold_unread release-approval
     DSP_BORN="$(units_born_findings "$PV_PLAN" 2>/dev/null)" || DSP_BORN=""
     DSP_READS="$(review_readings "$PV_PLAN")" \
-      || { die "REFUSED — the run's facts could not be read, so no finding is read or opened. Run again: bash ${HOOK_DIR}/session-poker.sh release-approval"; return 2; }
+      || poker_fold_unread release-approval
     # Per finding `<id> TAB <newest move> TAB <its fixed row> TAB <1 deferred> TAB <sentence>`, and `<id> TAB <born rows>`.
     DSP_FMOVES="$(printf '%s\n' "$DSP_FEV" | awk "$(proof_bind_awk)"'
   function unesc(s,   o, i, c) { o = ""; for (i = 1; i <= length(s); i++) { c = substr(s, i, 1); if (c == "\\" && i < length(s)) { i++; c = substr(s, i, 1) } o = o c }; return o }
@@ -1673,8 +1669,7 @@ DSP_READINGS
     [ -n "$RC_CMD" ] || exit 0
     if ! bionic_need proof.sh proof_event \
        || ! declare -F proof_event >/dev/null 2>&1; then
-      die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; nothing was run and the plan is unchanged."
-      exit 2
+      poker_unloaded "lib/proof.sh" "release-check with the same arguments"
     fi
     plan_verb_open release-check
     RC_WB="$(plan_working_branch "$PV_PLAN")"
@@ -1745,8 +1740,7 @@ DSP_READINGS
               [ -z "$RC_LEFT" ] || printf 'check-dirtied: the check %s\n' "$RC_LEFT"
               printf '\n'
               [ -z "$RC_OUT" ] || printf '%s\n' "$RC_OUT"; } > "$RC_LOG" 2>/dev/null; then
-      die "REFUSED — the check exited $RC_RC, but its log $RC_LOG cannot be written; the plan is unchanged.$RC_SAID"
-      exit 1
+      poker_unwritten "the log $RC_LOG of the check, which exited $RC_RC (the plan is unchanged.$RC_SAID)" "" 1
     fi
     if [ "$RC_RC" -ne 0 ] || [ -n "$RC_LEFT" ]; then
       if ! proof_event "$PV_PLAN" kind=check "head=$RC_HEAD" "evidence=$RC_REL" result=fail; then
@@ -1765,8 +1759,7 @@ DSP_READINGS
       exit 1
     fi
     if ! proof_event "$PV_PLAN" kind=check "head=$RC_AT" "evidence=$RC_REL"; then
-      die "REFUSED — the check proof at ${RC_AT:0:12} could not be appended to the run's log of $PV_PLAN; its log is $RC_LOG. Run release-check again."
-      exit 1
+      poker_unwritten "the check proof at ${RC_AT:0:12} in the run's log of $PV_PLAN (its log is $RC_LOG)" "release-check with the same arguments" 1
     fi
     say "release-check — kind=check head=$RC_AT base=$RC_BASE ($RC_FROM) evidence=$RC_REL: written to the run's log.$RC_SAID"
     # Each standing finding not fixed, with its priority (`proof_findings_standing`).
@@ -1876,8 +1869,7 @@ DSP_READINGS
     FR_CMD="$(config_value "$FR_ROOT" regression-command "" 2>/dev/null)"
     if ! bionic_need proof.sh proof_state \
        || ! declare -F proof_state >/dev/null 2>&1; then
-      die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; nothing was run."
-      exit 2
+      poker_unloaded "lib/proof.sh" "regression-run $FR_AGAIN"
     fi
     if FR_RETIRED="$(proof_floor_retired "$FR_ROOT")"; then
       die "REFUSED — $(clean "$FR_RETIRED"). Nothing was run."
@@ -1949,8 +1941,7 @@ DSP_READINGS
         exit 1
       fi
       if ! bionic_need gate.sh gate_repeats || ! FR_RPS="$(gate_repeats "$PV_PLAN")"; then
-        die "REFUSED — the run's log cannot be read, so no earlier repeat can be counted; nothing was run. Once it reads, run again: regression-run $FR_AGAIN"
-        exit 2
+        poker_unread "the run's log, which counts the earlier repeats," "regression-run $FR_AGAIN"
       fi
       FR_RP_SAME="$(printf '%s\n' "$FR_RPS" | awk -F'\t' -v h="$FR_HEAD" '$1 == h { print; exit }')"
       FR_RP_ELSE="$(printf '%s\n' "$FR_RPS" | awk -F'\t' -v h="$FR_HEAD" 'NF && $1 != h { print; exit }')"
@@ -2064,8 +2055,7 @@ DSP_READINGS
       FR_ROSTER=""; [ -z "$FR_SID" ] || FR_ROSTER="$(roster_path "$PV_REPO" "$FR_SID")"
       if [ -z "$FR_ROSTER" ] || [ -L "$FR_ROSTER" ] || ! tmp_dir_ok "${FR_ROSTER%/*}" \
          || { [ ! -f "$FR_ROSTER" ] && ! roster_header > "$FR_ROSTER" 2>/dev/null; }; then
-        die "REFUSED — --detach puts the run on this session's roster, and ${FR_ROSTER:-none can be named (no CLAUDE_CODE_SESSION_ID)} cannot be written safely; run regression-run $FR_AGAIN without --detach. Nothing was run."
-        exit 1
+        poker_unwritten "this session's roster ${FR_ROSTER:-(none can be named: no CLAUDE_CODE_SESSION_ID)}, safely, which --detach puts the run on," "regression-run $FR_AGAIN without --detach" 1
       fi
       FR_NAME="regression@${FR_HEAD:0:8}"; FR_KIND=regression
       [ -z "$FR_POINT" ] || { FR_NAME="point-$FR_POINT@${FR_HEAD:0:8}"; FR_KIND=point; }
@@ -2077,8 +2067,7 @@ DSP_READINGS
         subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
         waiver="a whole run regression-run started detached, not an agent: its log and its proof are its record" \
         suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN" ${FR_FOR:+"for=$FR_FOR"})" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
-        die "REFUSED — the run's row could not be written to $FR_ROSTER; run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run $FR_AGAIN. Nothing was run."
-        exit 1
+        poker_unwritten "the run's row in $FR_ROSTER (nothing was run)" "regression-run $FR_AGAIN in the foreground" 1
       }
       FR_ARGS="$FR_AGAIN"
       FR_OUT="$( cd "$PV_REPO" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$FR_SID" "${BASH:-bash}" "$BIONIC_LIB/../booked.sh" \
@@ -2125,14 +2114,12 @@ DSP_READINGS
       if ! bionic_need line.sh line_event \
          || ! line_event "$PV_PLAN" repeat "head=$FR_HEAD" "from=$FR_FROM" "by=$FR_STARTER" "why=${FR_WHY:-$FR_REASON}" "adds=$FR_ADDS" 2>/dev/null; then
         [ "$FR_GATE_OWN" -ne 1 ] || gate_end "$FR_GATE" 1 >/dev/null 2>&1 || :
-        die "REFUSED — the repeat event could not be written to the plan's run log, and a repeat runs only on its record; nothing was run. Once the log can be written, run again: regression-run $FR_AGAIN"
-        exit 1
+        poker_unwritten "the repeat event in the plan's run log, which a repeat runs only on (nothing was run)" "regression-run $FR_AGAIN" 1
       fi
     fi
     FR_TMP="$(mktemp "${TMPDIR:-/tmp}/bionic-regression-run.XXXXXX")" || {
       [ "$FR_GATE_OWN" -ne 1 ] || gate_end "$FR_GATE" 1 >/dev/null 2>&1 || :
-      die "REFUSED — no scratch file for the regression's output can be made under ${TMPDIR:-/tmp}; nothing was run."
-      exit 1
+      poker_unwritten "a scratch file for the regression's output under ${TMPDIR:-/tmp} (nothing was run)" "regression-run $FR_AGAIN" 1
     }
     # A verb started with HUP, INT or QUIT ignored hands that to the whole run, which no bash can undo; perl can. Both
     # arms exec through one perl that resets the three and execs the command unchanged (an exec failure ends 127 or
@@ -2177,8 +2164,7 @@ DSP_READINGS
     if ! mkdir -p "${FR_LOG%/*}" 2>/dev/null \
        || ! { printf 'head=%s dirty=%s\ncommand: %s\n' "$FR_HEAD" "$FR_DIRTY" "$FR_CMD"; awk '{ print }' "$FR_TMP"; printf 'rc=%s\n' "$FR_RC"; } > "$FR_LOG" 2>/dev/null; then
       cat "$FR_TMP"; rm -f "$FR_TMP"
-      die "REFUSED — the regression exited $FR_RC, but its log $FR_LOG cannot be written."
-      exit 1
+      poker_unwritten "the log $FR_LOG of the regression, which exited $FR_RC," "" 1
     fi
     # The runner's seconds rows live and die with the log.
     [ ! -s "$FR_TMP.sec" ] || mv "$FR_TMP.sec" "${FR_LOG%.log}.sec" 2>/dev/null

@@ -2,13 +2,13 @@
 # them: `<path> <count> # <reason or date>`. The count only falls. A file whose count drops writes its new number
 # here; a file not named has ceiling 0, so a new refusal ships with its exit.
 hooks/poker/judge.sh 7 # counted at the first sweep, 2026-10-25
-hooks/poker/line.sh 40 # lowered when the landing stopped writing the plan
-hooks/poker/plan.sh 49 # the plan verbs' refusals that name no exit
-hooks/poker/proof.sh 69 # lowered when a bar in a message was recorded, not refused
-hooks/poker/roster.sh 21 # the roster verbs' refusals that name no exit
-hooks/poker/sitrep.sh 32 # lowered when a decision reply folded its line breaks
+hooks/poker/line.sh 29 # lowered when a failed read, write or load took one helper
+hooks/poker/plan.sh 35 # lowered when a failed read, write or load took one helper
+hooks/poker/proof.sh 54 # lowered when a failed read, write or load took one helper
+hooks/poker/roster.sh 17 # lowered when a failed read, write or load took one helper
+hooks/poker/sitrep.sh 21 # lowered when a failed read, write or load took one helper
 hooks/poker/tick.sh 5 # counted at the first sweep, 2026-10-25
 hooks/preflight-probe.sh 10 # counted at the first sweep, 2026-10-25
 hooks/session-poker.sh 3 # lowered when task-add took one operand
 hooks/session-sweeper.sh 6 # counted at the first sweep, 2026-10-25
-hooks/stop-orders.sh 23 # counted at the first sweep, 2026-10-25
+hooks/stop-orders.sh 22 # lowered when a failed read, write or load took one helper

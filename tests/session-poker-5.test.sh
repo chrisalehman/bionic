@@ -1383,39 +1383,34 @@ ag_req ' said="carry it"'; ag_card
 expect_eq "AG-4 an again: line holding words is no line of the shape: refused (exit 2), naming it as no disposal" "2|1|1" \
   "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again: r/n.md#q-1 said=')|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'a disposal names a deferral')"
 
-section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
-# fails-when: no reader of the answer (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing answering
-# with the kept state unusable, or a key used twice listed twice.
+section "§STANDING-APPROVAL: an early yes is asked, recorded on the person's answer and lifted on it; a closed run's stands in no next run (REQ-2)"
+# fails-when: no reader of the answer (SA1b); every log read (SA5b); owed_standing answering with the kept state unusable,
+# or a key used twice listed twice. What an early yes covers is session-poker-3.test.sh §EARLY-YES.
 SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; SAL="$(run_log "$SAP")"
+ta_put "$SAP" "| T6 | 4 | build | deploy the web | approval:deploy-web | 30 | REQ-1 | web.sh | — |
+| T7 | 4 | build | deploy the database | approval:deploy-db | 30 | REQ-1 | db.sh | — |"
 sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
 sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$SP_SCR/lib" "$1" | cut -f1,2${2:+,$2} | sed 's/@[0-9-]*//g' | tr '\t\n' ' ;'; }
 sa_put() { BIONIC_NOW_EPOCH=1767261720 poke "$SAR" standing "$@"; }
 sa_ap() { spoke "$SAR" approve "standing.$1"; }
 sa_ok() { said_as typed "$SAR" approved; sa_ap "$@"; }
-said_as typed "$SAR" 'Yes, let the deploy rows through.'; sa_put give 'approval:deploy-*'
-expect_eq "SA1 give asks, naming the scope" "0|1" "$RC|$(sa_n '|key=approve:standing.1|.*|prompt=[^|]*approval:deploy-\*')"
+said_as typed "$SAR" 'Yes, let the deploy rows through.'; sa_put give 'approval:deploy-web'
+expect_eq "SA1 give asks, naming the approval and its task" "0|1" "$RC|$(sa_n '|key=approve:standing.1|.*|prompt=[^|]*approval deploy-web, which T6 waits on')"
 sa_ap 1; SA_B="$RC|$(outg -c 'no answer to approve:standing.1 yet')"
 expect_eq "SA1b a message that is no stated answer records nothing" "1|1|0" "$SA_B|$(sa_n '|ev=approval|key=standing')"
 sa_ok 1
-expect_eq "SA1c the answer after it records it, with its message" "0|1|standing.1 approval:deploy-*;" \
-  "$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-\*|said=approved|message=30000000-')|$(sa_reg "$SAP")"
-for SA in 'release|the release' 'step2|a step' 'merge|a merge' 'push|a push' 'tag|a tag' 'rewrite|a rewrite' 'judge|the judge' 'st*|a step'; do
-  sa_put give "approval:${SA%%|*}"
-  expect_eq "SA4 ${SA%%|*} is refused" "1|1|0" "$RC|$(outg -c "${SA#*|}")|$(sa_n 'approve:standing.2|')"
-done
-sa_put give 'budget:tests'; sa_ok 2; sa_put lift 1; SA_L="$RC|$(sa_reg "$SAP")"
+expect_eq "SA1c the answer after it records it, with its message" "0|1|standing.1 approval:deploy-web;" \
+  "$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=deploy-web:T6:[0-9.]*|said=approved|message=30000000-')|$(sa_reg "$SAP")"
+sa_put give 'approval:deploy-db'; sa_ok 2; sa_put lift 1; SA_L="$RC|$(sa_reg "$SAP")"
 sa_ok 1
-expect_eq "SA5 lift asks; the reply ends it" "0|standing.1 approval:deploy-*;standing.2 budget:tests;|0|1|standing.2 budget:tests;" \
+expect_eq "SA5 lift asks; the reply ends it" "0|standing.1 approval:deploy-web;standing.2 approval:deploy-db;|0|1|standing.2 approval:deploy-db;" \
   "$SA_L|$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|lifted=1|')|$(sa_reg "$SAP")"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" owed_open approve:deploy-web t r' _ "$SP_SCR/lib" "$SAR" "$SAP" "$SID"
 printf 'run/v1|ev=abandon|at=2026-12-01T00:00:00Z\n' >> "$SAL"; SAB="${SAP%/*}/wave-02-fixture.plan.md"; sed 's/wave-01/wave-02/g' "$SAP" > "$SAB"
 SA2="$(run_log "$SAB")"; mkdir -p "${SA2%/*}"; printf 'run/v1|ev=step|n=4|at=2026-12-02T00:00:00Z\n' > "$SA2"
-expect_eq "SA5b its kind is asked; a closed run's stands in no next run" "1||standing.2 budget:tests;" \
+expect_eq "SA5b its kind is asked once lifted; a closed run's stands in no next run" "1||standing.2 approval:deploy-db;" \
   "$(sa_n '|ev=ask|key=approve:deploy-web|')|$(sa_reg "$SAB")|$(sa_reg "$SAP")"
 SAL="$SA2"; printf 'run/v1|ev=approval|key=standing.1|scope=approval:*|at=2026-12-02T00:00:00Z\n' >> "$SAL"
-OWED_ROOT="$SAR" OWED_PLAN="$SAB" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open approve:release t r; owed_open approve:deploy-web t r; owed_unsent approve:' _ "$SP_SCR/lib" > "$SAR/sa6"
-expect_eq "SA6 a standing approval of every approval answers the deploy and not the release, whose ask is put" "approve:release|1|0" \
-  "$(cat "$SAR/sa6")|$(sa_n '|key=deploy-web|by=standing.1|')|$(sa_n '|key=release|by=standing')"
 RUN_LOG="$SAL" bash -c '. "$1/log.sh" && log_append approval key=deploy-web by=standing.1 said=y' _ "$SP_SCR/lib"
 sa_rc() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2" | grep -c "^standing\."; echo "rc=${PIPESTATUS[0]}"' _ "${SA_LIB:-$SP_SCR/lib}" "$1" | paste -sd' ' -; }
 # A copy of the library whose reader of the log fails stands in for a log that cannot be read.
@@ -1430,10 +1425,11 @@ RS_B=$'\036'; RSR="$(make_repo standing-rs)"; RSP="$(s34_plan "$RSR" 4)"; git -C
 RS_LIB="$SP_SCR/lib"
 rs_n() { /usr/bin/grep -c "$1" "$RSL" || true; }
 rs_dump() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$RS_LIB" "$1"; }  # <plan> -> the standing answer, in a fresh process
-BIONIC_NOW_EPOCH=1767261720 poke "$RSR" standing give 'approval:deploy-*'
+ta_put "$RSP" '| T6 | 4 | build | deploy the web | approval:deploy-web | 30 | REQ-1 | web.sh | — |'
+BIONIC_NOW_EPOCH=1767261720 poke "$RSR" standing give 'approval:deploy-web'
 said_as typed "$RSR" approved; spoke "$RSR" approve standing.1
-expect_eq "SA-RS the approval exits 0 and is in the log" "0|1" "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-\*|said=approved|')"
-expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 approval:deploy-*;" \
+expect_eq "SA-RS the approval exits 0 and is in the log" "0|1" "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=[^|]*|said=approved|')"
+expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 approval:deploy-web;" \
   "$(rs_dump "$RSP" | tail -n 1 | cut -f1,2 | tr '\t\n' ' ;')"
 
 # SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the

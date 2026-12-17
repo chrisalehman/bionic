@@ -103,19 +103,16 @@ if bionic_need proof.sh proof_hold_begin && proof_hold_begin; then trap 'proof_h
 # launches made in answer to a refusal. The recorder prints nothing and refuses nothing.
 stop_fill_ledger "$EVENT" 2>/dev/null
 
-# A re-entry is judged by the stop line alone; an agent's is recorded by the landing arm.
+# A re-entry passes; an agent's is recorded by the landing arm.
 if [ "$(bionic_jq .stop_hook_active)" = "true" ]; then
-  _st_fold=stop_watch_line; [ "$EVENT" = SubagentStop ] && _st_fold=stop_landing_gate
-  bionic_fold "$EVENT" "$_st_fold"
-  _st_rc=$?
+  _st_rc=0
+  [ "$EVENT" != SubagentStop ] || { bionic_fold "$EVENT" stop_landing_gate; _st_rc=$?; }
 else
-  # THE STOP LINE IS LAST: it speaks only when no wall before it refused the turn.
   bionic_fold "$EVENT" \
     stop_context_spend \
     stop_landing_gate \
     stop_patrol_duties \
-    stop_patrol_revive \
-    stop_watch_line
+    stop_patrol_revive
   _st_rc=$?
 fi
 bionic_deadline_disarm
