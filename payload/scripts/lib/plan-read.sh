@@ -209,13 +209,14 @@ _PLAN_CELL_AWK='
 # each its own copy of the row, its `criterion=` that one id; a cell criteria_of cannot read is passed whole.
 plan_read_criteria() {
   [ -f "${1:-}" ] || return 2
-  local rows
-  rows="$(plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion)" || return
-  printf '%s\n' "$rows" | awk -F'\t' 'BEGIN { OFS = "\t" }'"$_PLAN_READ_CRITERIA_AWK"'
-    { for (k = 1; k <= NF && index($k, "criterion=") != 1; k++) ;
-      n = (k <= NF) ? criteria_of(substr($k, 11), ids) : 0
-      if (n < 2) { print; next }
-      for (j = 1; j <= n; j++) { $k = "criterion=" ids[j]; print } }'
+  _plan_read_walk "$1" "$PLAN_READ_CRITERIA" criterion "" "$_PLAN_READ_CRITERIA_AWK"'
+    function start() { }
+    function row(   n, j, ids, c) {
+      found = 1; c = r[kc]; n = criteria_of(c, ids)
+      if (n < 2) { print line(); return }
+      for (j = 1; j <= n; j++) { r[kc] = ids[j]; print line() }
+      r[kc] = c
+    }'
 }
 
 # <plan> <criterion> -> its criteria row as `name=value` per cell, the header's order, read through plan_read_criteria;

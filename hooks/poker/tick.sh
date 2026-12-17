@@ -307,7 +307,7 @@ tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCH
   [ -n "$rows" ] || return 0
   waiting="$(units_waiting "$SCHED_PLAN" "$SCHED_STEP" 2>/dev/null)"; SCHED_WAITING="$waiting"
   all="${SCHED_READY_ALL:-}"
-  own="$(units_orchestrator_rows "$SCHED_PLAN" integrate | cut -f1 | tr '\n' ' ')"
+  own="$(units_orchestrator_ids "$SCHED_PLAN" integrate)"
   offered="$(printf '%s' "${SCHED_READY:-}" | tr '\n' ' ')"
   # A pending row open on any roster waits on that writer (`fill_held_ids`).
   held="$(fill_held_ids "$SCHED_PLAN" "$(printf '%s\n' "$rows" | awk -F'\t' '$10 == "pending" { print $1 }')" 2>/dev/null)"

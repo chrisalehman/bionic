@@ -50,6 +50,14 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/door-landing.prelude.sh"
 
+# dl_cover_copy <dir> -> DV, a copy whose T2 is the release row (a doc row at step 7).
+dl_cover_copy() {
+  read -r DV DV_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/$1")
+EOF
+  sed -i.orig 's/^| T2 | 4 | doc |/| T2 | 7 | doc |/' "$DV/$DOOR_PLAN_REL" && rm -f "$DV/$DOOR_PLAN_REL.orig" && seal_fixture "$DV/$DOOR_PLAN_REL"
+}
+
 section "§JUDGE: the verb and the door judge with the release base's copy, never the target's or the head's"
 
 # The fixture has no tag, so its release base is the plan's `base-sha:`: that commit's check is the judge, and the
@@ -267,13 +275,6 @@ expect_absent "(hm1c) MUTANT …with no refusal by the door's check" "REFUSED re
 
 section "§COVER: the release row's landing reads the judge's cover over its own candidate and names a path outside the set"
 
-# dl_cover_copy <dir> -> DV, a copy whose T2 is the release row (a doc row at step 7).
-dl_cover_copy() {
-  read -r DV DV_H0 <<EOF
-$(door_copy "$DW" "$WORLD_ROOT/$1")
-EOF
-  sed -i.orig 's/^| T2 | 4 | doc |/| T2 | 7 | doc |/' "$DV/$DOOR_PLAN_REL" && rm -f "$DV/$DOOR_PLAN_REL.orig" && seal_fixture "$DV/$DOOR_PLAN_REL"
-}
 # dl_cover_world <dir> -> DV as dl_cover_copy makes it, with T1 landed ahead of T2; DV_T1_OUT is what T1's landing printed.
 dl_cover_world() {
   dl_cover_copy "$1"

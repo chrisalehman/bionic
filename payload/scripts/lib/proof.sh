@@ -34,7 +34,6 @@ proof_kind_ok() {
   case " $PROOF_KINDS " in *" ${1:-} "*) [ -n "${1:-}" ] ;; *) return 1 ;; esac
 }
 
-# proof_question_ok <question> [waive] -> 0 when <question> is one of PROOF_QUESTIONS; the waive mode also takes `all`.
 proof_question_ok() {
   local qs="$PROOF_QUESTIONS"
   [ "${2:-}" != waive ] || qs="$qs all"
@@ -100,7 +99,6 @@ proof_inherited() {
     END { if (o != "") print o }'
 }
 
-# proof_approved <plan> <name> -> 0 when an approval of <name> stands (`reader approved`); 1 otherwise.
 proof_approved() {
   [ -f "${1:-}" ] && [ -n "${2:-}" ] || return 1
   _proof_ask "$1" reader_q_approved "$1" "$2" >/dev/null
@@ -424,7 +422,6 @@ PROOF_READING
   printf '%s %s %s' "$rr" "$rs" "$rv"
 }
 
-# proof_word_in <value> <set> -> 0 when <value> is one whole word of <set>, split on its own IFS.
 proof_word_in() {
   local w IFS=$' \t\n'
   for w in $2; do [ "$1" = "$w" ] && return 0; done
@@ -441,7 +438,6 @@ proof_word_in() {
 #
 # A `priority:` not the table's is refused.
 
-# proof_pushed_severity <pushed> -> 0 when the roster row's `pushed=` list names `severity`.
 proof_pushed_severity() {
   case ",${1:-}," in *,severity,*) return 0 ;; *) return 1 ;; esac
 }
@@ -580,7 +576,6 @@ PROOF_RESULT_LINES
   if [ "$fix" = 1 ]; then _PROOF_RESULT=fail; elif [ "$any" = 1 ]; then _PROOF_RESULT=flag; else _PROOF_RESULT=pass; fi
 }
 
-# proof_finding_lines <record path> <proof_findings lines> -> `deferred: <record>#<n> <S> <reach> "<title>"` per deferral.
 proof_finding_lines() {
   printf '%s\n' "${2:-}" | REC="$1" awk -F'\t' '
     NF >= 7 && $5 == "defer" { t = $7; gsub(/"/, "'"'"'", t); printf "deferred: %s#%s %s %s \"%s\"\n", ENVIRON["REC"], $1, $2, $3, t }'
@@ -646,7 +641,6 @@ _proof_finding_item() {
   case "$l" in *$'\n'"finding|ref=$2|"*) l="${l#*$'\n'"finding|ref=$2|"}"; _PROOF_ITEM="|${l%%$'\n'*}" ;; esac
 }
 
-# proof_finding_deferrals <plan> <record path> <proof_findings lines> -> one `to=deferred` event per deferral.
 proof_finding_deferrals() {
   local plan="$1" rec="$2" n s r t
   while IFS='	' read -r n s r t; do
@@ -920,7 +914,6 @@ PROOF_READING_FINDINGS
   _proof_result_var "$open"; [ "$_PROOF_RESULT" = fail ] || PROOF_ANSWERED=1
 }
 
-# proof_checkout <repo> <branch> -> the checkout of <repo> that has <branch> out; exit 1 when none does.
 proof_checkout() {
   local repo="$1" branch="$2" wt
   [ -n "$branch" ] || return 1
@@ -1278,7 +1271,6 @@ proof_floor_run() {
   _proof_floor_match "${1:-}" "${2:-}" "${3:-}" "${hdr%% *}" "${rc#rc=}"
 }
 
-# proof_plan_base <plan> [<repo>] -> the first word of `base-sha:`, as written.
 proof_plan_base() {
   local c
   [ -f "$1" ] && _proof_reader_load 2>/dev/null || return 0
@@ -1473,11 +1465,13 @@ _proof_kept() {
 _proof_kept_made() { _reader_fold_lines "$1" "$2"; }
 # _proof_kept_had <plan> -> 0 and the kept state and lists when this held command has folded them already; 1 when not
 _proof_kept_had() {
-  local _PROOF_FACTS_FILE=""
+  local _PROOF_FACTS_FILE="" t=""
   _proof_held_dir && _proof_facts_hold "$1" && [ -n "$_PROOF_HELD_FOLD" ] || return 1
   _PROOF_FACTS_FILE="$_PROOF_HELD_FOLD"
   [ -f "$_PROOF_HELD_DIR/derive-kept-state" ] && _proof_derive_key "$1" || return 1
-  _proof_derive_got "$_PROOF_HELD_DIR/derive-kept-state" "kept-state"$'\035'"$_PROOF_DERIVE_KEY" && cat "$_PROOF_DERIVE_GOT"
+  _proof_derive_got "$_PROOF_HELD_DIR/derive-kept-state" "kept-state"$'\035'"$_PROOF_DERIVE_KEY" || return 1
+  IFS= read -r -d '' t < "$_PROOF_DERIVE_GOT" || :
+  printf '%s' "$t"
 }
 # _proof_facts_libsum -> 0 with _PROOF_FACTS_LIBSUM and _PROOF_DERIVE_LIBSUM summed once a process;
 # 1 when a reader library cannot be read. _PROOF_DERIVE_LIBS is what `_proof_derive`'s functions read, transitively.
@@ -1517,11 +1511,9 @@ proof_facts_at() {
   _PROOF_FACTS_TEXT="$(_proof_facts_out)" || { _PROOF_FACTS_TEXT=""; return 2; }
   [ -z "$_PROOF_FACTS_TEXT" ] || _PROOF_FACTS_TEXT="$_PROOF_FACTS_TEXT"$'\n'
 }
-# _proof_facts_awk <awk args…> -> awk over the ready facts, by file or on stdin; its exit is awk's.
 _proof_facts_awk() {
   if [ -n "$_PROOF_FACTS_FILE" ]; then awk "$@" "$_PROOF_FACTS_FILE"; else printf '%s' "$_PROOF_FACTS_TEXT" | awk "$@"; fi
 }
-# _proof_facts_read <plan> <awk args…> -> the facts made ready and the awk run over them; 2 when they cannot be read
 _proof_facts_read() {
   local plan="$1"; shift
   proof_facts_at "$plan" || return 2
@@ -1639,7 +1631,6 @@ _proof_tree_key() {
   c="$(cksum < "$1" 2>/dev/null)" && [ -n "$c" ] || return 1
   _PROOF_TREE_KEY="$1"$'\035'"$2"$'\035'"${3:-}"$'\035'"plan=$c"
 }
-# _proof_derive_ready <plan> -> 0 inside a held command with the facts ready for the key; 1 otherwise.
 _proof_derive_ready() {
   _proof_held_dir && { _proof_held_facts_at "$1" || proof_facts_at "$1"; } 2>/dev/null
 }
@@ -1678,7 +1669,6 @@ _proof_out_at() {
   fi
   _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"; READER_HELD_FILE="$o" READER_HELD_KEY="$_PROOF_FACTS_KEY"
 }
-# _proof_state_at <plan> -> 0 with _PROOF_FACTS_KEY its run's facts' key; 2 unread or no run
 _proof_state_at() { _proof_reader_load && _proof_facts "$1" >/dev/null && [ -n "$_PROOF_FACTS_KEY" ]; }
 # _proof_findings_load <plan> [<tree>] -> 0 with _PROOF_FINDINGS the lists' finding items, a restated one's then its
 # earlier id's fields, read once a load, or the hold's; 2 unread
@@ -1775,7 +1765,6 @@ _proof_findings_hold() {
   _PROOF_HELD_FINDINGS="$_PROOF_FINDINGS"; _PROOF_HELD_REVIEWS="$_PROOF_REVIEWS"; _PROOF_HELD_FACTS="$_PROOF_FACTS"; _PROOF_HELD_PLAN="$1"
   _PROOF_HELD_FACTS_FILE=""; ! _proof_held_dir || _PROOF_HELD_FACTS_FILE="$_PROOF_HELD_FOLD"
 }
-# _proof_held_facts_at <plan> -> 0 with the held facts ready; 1 when none are held or a proof is pending.
 _PROOF_HELD_FACTS_FILE=""
 _proof_held_facts_at() {
   _proof_dry_step
@@ -1884,7 +1873,6 @@ proof_lines() {
   _proof_held_facts_at "$plan" || proof_facts_at "$plan" || return 2
   _proof_derive proof_lines "$plan" _proof_facts_proofs
 }
-# proof_fact_lines [<facts file>] < facts -> each proof among the facts as `proof_lines` prints it.
 proof_fact_lines() {
   awk 'index($0, "run/v1|ev=proof|") == 1' "$@" | awk -F'|' "$(proof_fact_awk)"'proof_fact() { print proof_fact_line() }'
 }
@@ -1955,7 +1943,6 @@ proof_green_floor() {
   return 1
 }
 
-# proof_last <plan> <kind> [<question>] -> the head of the newest standing proof of <kind> (and <question>).
 proof_last() {
   _proof_last_read "$1" "$2" head "${3:-}"
 }
@@ -1978,7 +1965,6 @@ proof_chain_head() {
     END { if (h != "") print h " " w }'
 }
 
-# proof_floor_absent <plan> -> `no regression proof on this plan yet`, exit 0, when the log holds none; else 1.
 proof_floor_absent() {
   [ -n "$(proof_last "${1:-}" regression)" ] && return 1
   printf '%s' 'no regression proof on this plan yet'
@@ -2308,7 +2294,6 @@ proof_settle_asked() {
     && proof_merge_ask "$1" "$2" "$3" >/dev/null 2>&1
 }
 
-# proof_owed_needs <suites> -> the exit of a red floor: a fix row with <suites> landed green, then the pass.
 proof_owed_needs() {
   printf 'needs: the pass — a fix row for %s, then the pass (session-poker.sh regression-run --for <row>)\n' "${1:-the red suites}"
 }
@@ -2488,8 +2473,6 @@ _proof_open_reds() {
 
 _proof_run_load() { bionic_need run.sh plan_working_branch; return 0; }
 
-# proof_regression <plan> -> `no` when the frontmatter says `regression: no` (lib/run.sh `plan_regression`), else
-# `yes`: only the explicit word relaxes anything.
 proof_regression() {
   bionic_need run.sh plan_regression
   if [ "$(plan_regression "${1:-}")" = no ]; then printf 'no\n'; else printf 'yes\n'; fi
@@ -2933,7 +2916,6 @@ PROOF_LATER
 # so the question owes one more reading of the range from that head; one reading past the last fix covers them all.
 # `facts_cover` and `facts_state` ask one walk.
 
-# _facts_confirms <tree> <head> <proof_fixed lines> <records> -> 0 when no fix of <records> landed past <head>.
 _facts_confirms() {
   local r rs
   read -ra rs <<< "$4"
@@ -2942,7 +2924,6 @@ _facts_confirms() {
   done
 }
 
-# _facts_docs_prefix <tree> -> the docs root relative to <tree>, `/`-ended, or nothing.
 _facts_docs_prefix() {
   local tree="${1:-}" droot p
   [ -n "$tree" ] && declare -F docs_root >/dev/null 2>&1 || return 0
@@ -2992,7 +2973,6 @@ PROOF_DOCS_FILES
   return "$rc"
 }
 
-# _facts_holds <args of _facts_walk> -> its answer, unprinted.
 _facts_holds() {
   _facts_walk "$@" >/dev/null
 }
@@ -3074,12 +3054,10 @@ facts_reviews() {
   return "$rc"
 }
 
-# facts_question_covered <lines> <q> -> 0 when each review line of <q> reads covered.
 facts_question_covered() {
   printf '%s\n' "${1:-}" | awk -F'\t' -v q="${2:-}" '$1 == "review" && $2 == q && $5 != "covered" { f = 1 } END { exit f }'
 }
 
-# facts_review_mark <state> <result> -> `pass`, `fail` or `neither`, the one mark of a review question.
 facts_review_mark() {
   case "${1:-}:${2:-}" in
     failing:*|:fail) printf 'fail\n' ;;
