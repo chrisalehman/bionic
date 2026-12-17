@@ -141,16 +141,7 @@ REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
 PROJECT_DIR="$REPO_REAL"
 DOCS_ROOT="$(docs_root "$PROJECT_DIR")"
 
-BIONIC_DIR="$REPO_REAL/.bionic"
-STATE_DIR="$BIONIC_DIR/tmp"
-for _component in "$BIONIC_DIR" "$STATE_DIR"; do
-  if [ -L "$_component" ]; then
-    die "REFUSED — $_component is a symbolic link."
-    die "The state directory must be a real directory inside the repo. Remove the link"
-    die "and re-run; nothing was written."
-    exit 2
-  fi
-done
+roster_state_dir "$REPO_REAL" sweeper || exit 2
 
 ROSTER_FILE="$STATE_DIR/${ROSTER_PREFIX}${SESSION_ID}${ROSTER_SUFFIX}"
 LEDGER_FILE="$STATE_DIR/sweeper-${SESSION_ID}.state"

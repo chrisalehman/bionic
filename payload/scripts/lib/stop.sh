@@ -747,6 +747,7 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
   stop_facts_load
 
   _ST_STREAM=$(tail -n "$SCAN_WINDOW_LINES" "$tr" 2>/dev/null | jq -Rr '
+    def one: tostring | gsub("[\n\t\r]"; " ");
     . as $line
     | (($line | fromjson?) // null) as $r
     | ($r != null
@@ -766,7 +767,7 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
              or ( ((($r.isMeta // false) == true) or (($r.isSynthetic // false) == true))
                   and (($auth // "") | startswith("Stop hook feedback:")) ) )) as $cont
     | (if ($r != null and $r.type == "system" and $r.subtype == "stop_hook_summary")
-       then "END\t" + ((($r.timestamp // "") | tostring) | gsub("[\n\t\r]"; " ")) else empty end),
+       then "END\t" + ($r.timestamp // "" | one) else empty end),
       ( if ($main and $r.type == "user" and (($r.message.content // []) | type) == "array") then
           $r.message.content[]?
           | select(.type == "tool_result" and (.is_error // false) == true)
@@ -780,21 +781,17 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
       (
         if ($main | not) then empty
         elif $r.type == "user" then
-          ( if ($r.message.content | type) == "string" then $r.message.content
-            else ([$r.message.content[]? | select(.type == "text") | .text] | join(" "))
-            end ) as $t
+          $auth as $t
           | select(($t // "") != "" and ($cont | not))
-          | "USER\t" + ($t | gsub("[\n\t\r]"; " "))
-            + "\t" + ((($r.timestamp // "") | tostring) | gsub("[\n\t\r]"; " "))
-            + "\t" + ((($r.uuid // "") | tostring) | gsub("[\n\t\r]"; " "))
+          | "USER\t" + ($t | one) + "\t" + ($r.timestamp // "" | one) + "\t" + ($r.uuid // "" | one)
         elif $r.type == "assistant" then
           $r.message.content[]?
           | select(.type == "tool_use")
           | ( "TOOL\t" + (.name // "")
-              + "\t" + (((.input.file_path // .input.path // .input.command // "") | tostring) | gsub("[\n\t\r]"; " "))
+              + "\t" + (.input.file_path // .input.path // .input.command // "" | one)
               + "\t" + (([.input.name?, .input.description?, .input.subagent_type?, .input.prompt?,
                           .input.task_id?]
-                         | map(select(. != null) | tostring) | join(" ")) | gsub("[\n\t\r]"; " ")) ),
+                         | map(select(. != null) | tostring) | join(" ")) | one) ),
             ( if .name == "Agent" then
                 "AGENT\t" + (((.input.name // .input.subagent_type // "agent") | tostring) | gsub("[\n\t\r|, ]"; "_"))
                 + "\t" + ((.id // "") | tostring)

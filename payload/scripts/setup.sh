@@ -423,7 +423,7 @@ _setup_install_one() {  # <name>
 }
 
 _setup_install_class() {  # <class>
-  local name raw present
+  local name raw present unsure
   # fd 3, not stdin: install_dep prompts.
   while IFS= read -r name <&3; do
     [ -n "$name" ] || continue
@@ -437,19 +437,16 @@ _setup_install_class() {  # <class>
       yes)
         item "$SETUP_OK" "$name" "present"
         ;;
-      unknown)
-        [ "$SETUP_ALL" = "1" ] || item "$SETUP_NIL" "$name" "presence unknown — bionic cannot read whether this one is here"
-        if _setup_install_one "$name"; then
-          [ "$SETUP_ALL" = "1" ] && item "$SETUP_OK" "$name" "installed — $(_setup_extra_why "$name")"
-        else
-          action "install ${name} by hand: $(_jit_fix_line "$name") — bionic could not confirm whether it is already there; $(_setup_answer_yes "tool:${name}")"
-        fi
-        ;;
       *)
+        unsure=""
+        if [ "$present" = unknown ]; then
+          unsure="bionic could not confirm whether it is already there; "
+          [ "$SETUP_ALL" = "1" ] || item "$SETUP_NIL" "$name" "presence unknown — bionic cannot read whether this one is here"
+        fi
         if _setup_install_one "$name"; then
           [ "$SETUP_ALL" = "1" ] && item "$SETUP_OK" "$name" "installed — $(_setup_extra_why "$name")"
         else
-          action "install ${name} by hand: $(_jit_fix_line "$name") — $(_setup_answer_yes "tool:${name}")"
+          action "install ${name} by hand: $(_jit_fix_line "$name") — ${unsure}$(_setup_answer_yes "tool:${name}")"
         fi
         ;;
     esac

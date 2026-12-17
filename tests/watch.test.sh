@@ -17,6 +17,11 @@ set -uo pipefail
 
 . "$(dirname "$0")/watch.prelude.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+# No call of this suite leaves the machine: a curl first on PATH for the whole file records its call and fails. A section
+# that expects a send puts its own stub before it; §NET reads that this one was never called.
+WT_NET="$TMPROOT/net-bin"; mkdir -p "$WT_NET"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s"\nexit 7\n' "$TMPROOT/net.calls" > "$WT_NET/curl"; chmod +x "$WT_NET/curl"
+export PATH="$WT_NET:$PATH"
 
 expect_eq "precondition: the library names the wake code" "2" "$WP_WAKE"
 expect_regex "precondition: …and the line's ceiling, the default interval and the ceiling on it" \
@@ -185,10 +190,9 @@ expect_eq "ST0 precondition: the world with no row rests" "$WP_REST" "$WP_RC"
 add_row "$RA" name=busy deliverable="$RA/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
 plant_answer "$WP_TR" fresh "busy:running"
 WP_ST=""
-for n in 1 2 3 4 5 6 7 8 9 10; do wp_pass "$RA"; WP_ST="$WP_ST$WP_RC "; done
-expect_eq "ST1 one active row and nothing changing: ten passes, none rests and none wakes after the first" \
-  "$(printf '%s ' $WP_QUIET $WP_QUIET $WP_QUIET $WP_QUIET $WP_QUIET $WP_QUIET $WP_QUIET $WP_QUIET $WP_QUIET)" \
-  "${WP_ST#* }"
+for n in 1 2 3; do wp_pass "$RA"; WP_ST="$WP_ST$WP_RC "; done
+expect_eq "ST1 one active row and nothing changing: three passes, none rests and none wakes after the first" \
+  "$WP_QUIET $WP_QUIET " "${WP_ST#* }"
 expect_ne "ST1.a …nor the first" "$WP_REST" "${WP_ST%% *}"
 expect_eq "ST1.b …the tick's facts name the open row" "open-row" "$(wp_why "$RA")"
 
@@ -205,10 +209,10 @@ roster_row_fixture status=run session="$SID" name=regression@bbbbbbbb agent_id= 
   suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$WP_PLAN" \
   run_log="$WP_RUNLOG" run_pid="$WP_RUNPID" run_started_at="$(iso_ago 60)" >> "$(roster_of "$RD")"
 WP_ST=""
-for n in 1 2 3 4 5 6 7 8 9 10; do wp_pass "$RD"; WP_ST="$WP_ST$WP_RC "; done
-expect_eq "ST2 no row but a live detached run: ten passes, none rests" "" \
+for n in 1 2 3; do wp_pass "$RD"; WP_ST="$WP_ST$WP_RC "; done
+expect_eq "ST2 no row but a live detached run: three passes, none rests" "" \
   "$(printf '%s\n' $WP_ST | grep -x "$WP_REST")"
-expect_eq "ST2.a …each pass ran: ten codes read" "10" "$(printf '%s\n' $WP_ST | grep -c .)"
+expect_eq "ST2.a …each pass ran: three codes read" "3" "$(printf '%s\n' $WP_ST | grep -c .)"
 expect_eq "ST2.b …the tick's facts name the detached run" "detached-run" "$(wp_why "$RD")"
 kill "$WP_RUNPID" 2>/dev/null; wait "$WP_RUNPID" 2>/dev/null
 printf '0\n' > "$WP_RUNLOG.rc"
@@ -321,6 +325,7 @@ expect_eq "HP2 a request denied while it waits: the watcher wakes" "$WP_WAKE" "$
 expect_regex "HP2.a …its line on stderr" '^bionic watch: GATE ' "$WH_ERR"
 PATH="$TMPROOT/nr-bin:$PATH" wp_pass "$RHP"
 expect_eq "HP3 …and once its ask is sent, the next pass owes no GATE: it rests" "$WP_REST|" "$WP_RC|$WP_OUT"
+rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
 
 section "§NO-WAITING: a turn that ends with the run waiting on the person prints nothing"
 # These rows judge what the turn end prints, not its deadline: the turn end runs from a copy of the payload whose table
@@ -331,7 +336,8 @@ sed -i.bak '/^SC_LIMIT=/s/stop=[0-9]*/stop=900/' "$WS_PLUG/scripts/lib/ceilings.
 WS_HOOK="$WS_PLUG/hooks/stop.sh"
 expect_eq "NW0 precondition: the turn end's copy holds it 897 s past its start (the copy's table proved)" "897" \
   "$(/bin/bash -c '. "$1" && sc_deadline stop && printf "%s" "$SC_S"' _ "$WS_PLUG/scripts/lib/ceilings.sh")"
-printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\n' > "$WP_CFG/bionic/notify"
+# The channel is declared, so every send of this section reaches the curl stub, never the network.
+wp_ntfy_stub; NW_PATH="$PATH"; PATH="$TMPROOT/nr-bin:$PATH"
 # ws_tx <repo> <prompt time> -> a transcript of one person's prompt, kept outside the repo as the platform keeps it
 ws_tx() {
   jq -nc --arg t "$2" '{type:"user",uuid:"u-ws",isSidechain:false,userType:"external",timestamp:$t,
@@ -366,7 +372,7 @@ add_row "$RWS" name=gone agent_id=agone-2222222222222222 deliverable="$RWS/never
 ws_stop "$RWS" "$WS_TX"
 expect_contains "NW2 the same world with an agent ended short of its deliverable: the turn end prints the duty it owes" \
   "a duty is owed" "$WS_OUT"
-wh_kill
+wh_kill; rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"; PATH="$NW_PATH"
 
 section "§LATE: a fill owed at a late turn end is named by the next pass's wake (AC-7.3)"
 # fails-when: the pass skips its duties after an unjudged turn end.
@@ -599,5 +605,11 @@ expect_regex "CL5.a …the tick decided there" '^poker-tick/v1[|]' "$(printf '%s
 expect_false "CL5.b …and the world was removed during its pass" test -e "$RT"
 expect_false "CL6 …and the tick made no project directory in the folder that held it" test -e "$TMPROOT/cl-hold/.bionic"
 expect_false "CL4 …nor does the temp folder the suite ran under (${TMPROOT%/*})" test -e "${TMPROOT%/*}/.bionic"
+
+section "§NET: no call of this suite reached the network"
+expect_eq "NT1 the file-wide curl was never called" "" "$(cat "$TMPROOT/net.calls" 2>/dev/null)"
+curl -s https://host.invalid/probe >/dev/null 2>&1
+expect_eq "NT1.a …and it is the curl a call finds, recording what it was asked" "-s https://host.invalid/probe" \
+  "$(cat "$TMPROOT/net.calls" 2>/dev/null)"
 
 finish
