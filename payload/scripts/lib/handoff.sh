@@ -10,6 +10,7 @@
 #     handoff_is_one <file> <no-link|link-ok>  rc 0 for a regular file whose first line is `bionic-handoff/v1`;
 #                                       no-link also refuses a symlink
 #     handoff_compose                   stdin sections to `<section> TAB <item>` lines (below)
+#     handoff_steps_typed <composed>    each step number the Summary's prose names, one a line
 #     handoff_redact <count file>       stdin to stdout with secrets and mail addresses replaced (below)
 #
 # <root> defaults to the project root of the plan's directory, physical. Needs lib/root.sh and lib/roots.sh.
@@ -86,6 +87,16 @@ handoff_compose() {
       if (fence) close_block()
       for (i = 1; i <= m; i++) printf "%s\t%s\n", S[i], T[i]
       printf "@\tleft=%d stray=%d\n", left, stray }'
+}
+
+# A step the Summary names in words, `step 3` or `step: 3`, any case: the run's log is the only source of the step.
+handoff_steps_typed() {  # <composed> -> each number named, in order
+  printf '%s\n' "$1" | awk -F'\t' '$1 == "Summary" {
+    t = tolower($2)
+    while (match(t, /(^|[^a-z0-9_])step[ \t]*:?[ \t]*[0-9]+/)) {
+      m = substr(t, RSTART, RLENGTH); t = substr(t, RSTART + RLENGTH)
+      gsub(/[^0-9]/, "", m); print m + 0
+    } }'
 }
 
 # THE REDACTION. Model, service, GitHub, AWS and Slack tokens, JSON web tokens, a bearer value, a key, token, secret
