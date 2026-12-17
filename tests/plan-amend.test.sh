@@ -369,11 +369,11 @@ pa_run "$PCR"; PCR_KEPT="$(pa_kept "$PCR")"
 pa_in "$PCR" /usr/bin/grep -vF "$PCR_F"; PCR_SUM="$(cksum < "$PCR")"
 pa_show "$RCR"
 expect_eq "CR-1 a change that removes the final run is refused (exit 1), naming the fix; nothing asked, the plan and the kept copy unchanged" \
-  "1|1||$PCR_SUM|$PCR_KEPT" "$RC|$(pa_out 'REFUSED — the plan reads regression: yes and runs the whole suite only at a point in the build: add a test row')|$(pa_drawn "$PCR")|$(cksum < "$PCR")|$(pa_kept "$PCR")"
+  "1|1||$PCR_SUM|$PCR_KEPT" "$RC|$(pa_out '^the plan reads regression: yes and runs the whole suite only at a point in the build: add a test row')|$(pa_drawn "$PCR")|$(cksum < "$PCR")|$(pa_kept "$PCR")"
 ta_put "$PCR" "$PCR_F"; pa_in "$PCR" sed '/^## Test design$/,$d'
 pa_show "$RCR"
 expect_eq "CR-2 a change that removes every criterion is refused (exit 1), naming the fix, and nothing asked" "1|1|" \
-  "$RC|$(pa_out 'REFUSED — the design holds no criteria: add its ## Test design table')|$(pa_drawn "$PCR")"
+  "$RC|$(pa_out '^the design holds no criteria: add its ## Test design table')|$(pa_drawn "$PCR")"
 printf '\n%s\n' "$PA_TD" >> "$PCR"; ta_put "$PCR" '| T3 | 4 | build | a third row | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |'
 pa_show "$RCR"
 expect_eq "CR-3 control: a change that keeps both is shown and asked (exit 0)" "0|$(cksum < "$PCR")" "$RC|$(pa_drawn "$PCR")"
@@ -387,7 +387,7 @@ expect_eq "CR-4 a change beside two faults the approved plan showed is asked (ex
 pa_in "$PCS" sed 's/| the floor |/| the floor, run twice |/'
 pa_show "$RCS"
 expect_eq "CR-5 …and a change that edits the faulty row is refused (exit 1), naming its fault and not the walk's" "1|1|0" \
-  "$RC|$(pa_out 'REFUSED — T2: a verify row.s Files name no record')|$(pa_out 'walk: required')"
+  "$RC|$(pa_out '^T2: a verify row.s Files name no record')|$(pa_out 'walk: required')"
 
 section "§WALL: plan-amend is the orchestrator's verb, refused to a dispatched agent as approve is"
 # fails-when: the Bash wall's list of verbs a dispatched agent may not run leaves plan-amend or diagnose off.

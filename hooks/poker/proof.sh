@@ -466,9 +466,9 @@ whole_run_at_head() {
     if ! l="$(units_runnable "$PV_PLAN")"; then
       moved=""; [ -z "$AM_KEPT" ] || moved="$(units_runnable_of "$PV_PLAN" "$AM_KEPT")"
       l="$(printf '%s\n' "$l" | units_judged "$(printf '%s\n' "$rows" | awk -F'\t' '$2 == "added" || $2 == "changed" { printf "%s%s", (n++ ? "," : ""), $1 }')" "$moved")"
-      if printf '%s\n' "$l" | /usr/bin/grep -q '^refuse'; then
-        printf '%s\n' "$l" | sed -n 's/^refuse\t//p' | while IFS= read -r s; do die "REFUSED — $s"; done
-        die "The changed plan cannot run, so nothing was asked or adopted. Fix: correct each fault named, then run plan-amend again."
+      if case "$l" in refuse*|*$'\n'refuse*) true ;; *) false ;; esac; then
+        die "REFUSED — the changed plan cannot run, so nothing was asked or adopted. Fix: correct each fault below, then run plan-amend again:"
+        printf '%s\n' "$l" | sed -n 's/^refuse\t//p' >&2
         exit 1
       fi
       printf '%s\n' "$l" | sed -n 's/^note\t//p' | while IFS= read -r s; do say "note — the approved plan already shows this, so it is not refused: $s"; done

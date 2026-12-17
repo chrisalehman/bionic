@@ -1606,7 +1606,7 @@ expect_eq "LC-4 a stated cap that is no whole number reads as the default, the w
 section "§CAN-RUN — whether a plan can run is one function: the plan card, a change to the plan and a task added later each refuse when it does"
 # FIXTURE FIDELITY: a planted plan at 15 the shipped check passes, run through the shipped card and poker and through a
 # copy whose lib/units.sh ends with units_runnable planting a fault in every row; each verb is the real one, bound as
-# DB_SID. A change and a task added later answer for the rows they touch, so the change edits T1 and the task adds T6.
+# DB_SID. A change and a task added later answer for the rows they touch, so the change edits the first build row.
 # fails-when: one of the three keeps a check of its own, so a stubbed refusal leaves it answering as before.
 CN_M="$DB_ROOT/mut-runnable"; rm -rf "$CN_M"; mkdir -p "$CN_M/hooks" "$CN_M/scripts/lib"
 for s in "$REPO_ROOT/payload/scripts"/*; do [ "$(basename "$s")" = lib ] || ln -s "$s" "$CN_M/scripts/$(basename "$s")"; done

@@ -1752,7 +1752,7 @@ units_runnable() {
   if [ -z "$only" ]; then
     v="$(plan_frontmatter_get "$plan" unplanned-runs)"
     case "${v:-1}" in *[!0-9]*) out="$out"$'\n'"unplanned-runs: reads $v; it takes a whole number of unplanned whole runs, 1 when absent" ;; esac
-    [ "$(plan_regression "$plan")" != yes ] || _units_table "$plan" | _units_whole_runs | /usr/bin/grep -q 'regression$' \
+    [ "$(plan_regression "$plan")" != yes ] || [ -n "$(_units_table "$plan" | _units_whole_runs | /usr/bin/grep 'regression$')" ] \
       || out="$out"$'\n'"the plan reads regression: yes and runs the whole suite only at a point in the build: add a test row at step 5 or earlier, not marked · point, for the run after the last build row"
     [ "$(plan_frontmatter_get "$plan" walk)" != required ] || plan_walk_rows "$plan" >/dev/null \
       || out="$out"$'\n'"the plan reads walk: required and holds no task of the kind walk: add the walk as a task whose kind is walk, its record its artifact, or set walk: exempt at Step 0"

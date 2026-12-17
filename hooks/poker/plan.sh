@@ -1236,7 +1236,7 @@ EOF
     fi
     [ "$TA_RC" -lt 2 ] || { die "REFUSED — $TA_VIOL; nothing is born. Fix: reinstall bionic, then task-add $TA_ID again."; exit 1; }
     TA_FAULTS="$(printf '%s\n' "$TA_VIOL" | units_judged "$TA_ID" "$TA_VIOL")"
-    if printf '%s\n' "$TA_FAULTS" | /usr/bin/grep -q '^refuse'; then
+    if case "$TA_FAULTS" in refuse*|*$'\n'refuse*) true ;; *) false ;; esac; then
       die "REFUSED — $TA_ID cannot run as written; nothing is born. Edit it $PLAN_EDIT_HOW, then task-add $TA_ID again:"
       printf '%s\n' "$TA_FAULTS" | sed -n 's/^refuse\t//p' >&2
       exit 1
