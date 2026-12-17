@@ -7,15 +7,12 @@
 # unless a binding act wrote it, `.bionic/tmp/loaded-<sid>.state` stands under this root, and its transcript is
 # `<config>/projects/<slug>/<sid>.jsonl` for this root's slug or its load record's start cwd, by equality, no link.
 #
-# Only a whole prompt counts, folded, typed after its ask: a quote lifted from one is no answer, nor is a command's
-# invocation, which is the latest message as typed, its name and arguments. Of several that answer, the newest counts:
-# a person who types a second answer before the first is recorded has changed their mind.
+# Only a whole prompt counts, folded, typed after its ask, the newest of several: a quote lifted from one is no answer,
+# nor is a command's invocation, which is the latest message as typed, its name and arguments.
 #
 # A typed prompt is a main-thread `user` entry's content or `queued_command` attachment's prompt with `origin.kind:
 # human`, not `isMeta`; a program's prompt is not the person's word. Each entry is parsed as JSON, so a word in a
-# string cannot forge a key. A block Claude Code marks as pasted stays in the message as `[pasted]`, so an answer typed
-# above a pasted log equals no answer, and a record shows what was typed beside it, not the pasted text. A short paste
-# Claude Code records as typed text carries no mark, so it reads as typed.
+# string cannot forge a key. A marked paste reads `[pasted]`, so an answer above one is none; an unmarked one is typed.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need session.sh session_id || :
@@ -84,7 +81,7 @@ _SAID_FOLD_JQ='def fold: gsub("[\\s\\p{Cc}]+"; " ") | sub("^ "; "") | sub(" $"; 
 
 # A log field holds no `|`: a message is written, and compared, with each as `¦`.
 SAID_BAR='¦'
-said_recorded() {  # <text> -> the text as the run's log records it
+said_recorded() {
   printf '%s' "${1//|/$SAID_BAR}"
 }
 
@@ -165,9 +162,9 @@ _SAID_TYPED_JQ="$_SAID_FOLD_JQ"'
   def rec: gsub("[|]"; $bar);
   def said: (try typed catch empty) | marked | if test("^<command-(message|name)>") then select($after == "-") | invoked else . end;'
 
-# _said_scan <after|-> <answers|-|*> <used> <file> [<name>] -> `<id> US <answer> US <n> US <at> US <typed>` of the newest
-# unused message that answers; an ask's second may hold a message before it. With `*;<answers>` every unused message,
-# earliest first, its answer the one it states, else the message as the reader reads it. A message answers when it equals an answer, its capitals and a closing stop aside, or
+# _said_scan <after|-> <answers|-|*> <used> <file> [<name>] -> `<id> US <answer> US <n> US <at> US <typed>`; an ask's second may
+# hold a message before it. With `*;<answers>` every unused message, earliest first, its answer the one it states,
+# else the message as the reader reads it. A message answers when it equals an answer, its capitals and a closing stop aside, or
 # opens on the ask's own name and a colon and the rest does: the name is an address, so one naming another ask
 # answers nothing here. The answer read is the one stated, and for yes, or 1 where a slot is stated, the first:
 # owed_open states those for a proposal. An answer's one `<n>`, beside words of its own, stands for a run of digits and
@@ -207,7 +204,6 @@ _said_jq() {
       | join("\u001f")' )
 }
 
-# The sessions are read in bind order, the oldest first, so the last one holding a match holds the newest.
 _said_read() {
   local line tx out read="" t
   SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""; SAID_REPLY=""; SAID_AT=""
@@ -245,8 +241,8 @@ said_answer() {
 }
 
 # said_messages <key> <plan> <root> -> said_answer's codes; on 0 SAID_LINES, `<session> US <id> US <answer> US <n> US
-# <at> US <typed>` a line for every unused message typed after the open round of <key>, earliest first: a reply that may
-# answer several asks at once is read by its verb's own grammar past the answers the round states.
+# <at> US <typed>` a line for every unused message typed after the open round of <key>, earliest first, for a verb that
+# reads several answers in one reply.
 said_messages() {
   SAID_LINES=""
   said_answer "${1:-}" "${2:-}" "${3:-}" '*'
