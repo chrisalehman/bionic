@@ -15,6 +15,16 @@ poker_fold_ask() {
   [ "$_pfa_rc" -lt 2 ] || poker_fold_unread "$_pfa_run"
   printf -v "$_pfa_v" '%s' "$_pfa_a"
 }
+# poker_say_notes <reason> <units_judged lines>: each note said; past three, the first and a count of the rest.
+poker_say_notes() {
+  local _psn_n _psn_t _psn_i=0
+  _psn_n="$(printf '%s\n' "$2" | sed -n 's/^note\t//p' | /usr/bin/grep -c .)"
+  while IFS= read -r _psn_t; do
+    _psn_i=$((_psn_i + 1))
+    if [ "$_psn_n" -le 3 ] || [ "$_psn_i" -eq 1 ]; then say "note — $1: $_psn_t"; fi
+  done < <(printf '%s\n' "$2" | sed -n 's/^note\t//p')
+  [ "$_psn_n" -le 3 ] || say "note — $((_psn_n - 1)) more faults the same way, $1."
+}
 # run_calls <plan> <project root> <until> [<plan rows>] -> the hand-holds line over the window from the plan's approval
 # to <until>, then the calls the card draws: a `call` fact per call, amendment and raise of the person's, with its
 # minutes (its event's, else its row's size, else "-"), an amendment's words those its ask's close holds; then an
@@ -1223,7 +1233,7 @@ EOF
     [ "$TA_CELL_TASK" = "$TA_CELL" ] || TA_SHORT="${TA_SHORT}, its task cell's tags"
     [ -z "$TA_ART_CELL" ] || [ "$TA_ART_CELL" = "$(ta_cell artifact)" ] || TA_SHORT="${TA_SHORT}, its artifact"
     # The row as task-add accepts it meets the plan card's own check before anything is written, its faults named at
-    # once; a fault elsewhere was judged at the plan's approval, so it is noted, not refused.
+    # once; a fault in a row the approved plan holds unchanged was judged at its approval, so it is noted, not refused.
     if [ -n "$TA_SHORT" ]; then
       TA_COPY="$(mktemp "${TMPDIR:-/tmp}/bionic-row.XXXXXX")" || poker_unwritten "a scratch file in ${TMPDIR:-/tmp}" "task-add $TA_ID"
       TA_LINE="$(ta_line "$TA_ID" files="$(ta_none "$TA_FILES")" task="$TA_CELL_TASK" ${TA_ART_CELL:+artifact="$TA_ART_CELL"})"
@@ -1235,7 +1245,12 @@ EOF
       TA_VIOL="$(units_runnable "$TA_PLAN")"; TA_RC=$?
     fi
     [ "$TA_RC" -lt 2 ] || { die "REFUSED — $TA_VIOL; nothing is born. Fix: reinstall bionic, then task-add $TA_ID again."; exit 1; }
-    TA_FAULTS="$(printf '%s\n' "$TA_VIOL" | units_judged "$TA_ID" "$TA_VIOL")"
+    TA_JROW="$TA_ID"
+    if bionic_need owed.sh owed_plan_rows && TA_CHG="$(owed_plan_rows "$TA_PLAN" 2>/dev/null)" \
+       && ! printf '%s\n' "$TA_CHG" | awk -F'\t' -v r="$TA_ID" '$1 == r && ($2 == "added" || $2 == "changed") { f = 1 } END { exit !f }'; then
+      TA_JROW=""
+    fi
+    TA_FAULTS="$(printf '%s\n' "$TA_VIOL" | units_judged "$TA_JROW" "$TA_VIOL")"
     if case "$TA_FAULTS" in refuse*|*$'\n'refuse*) true ;; *) false ;; esac; then
       die "REFUSED — $TA_ID cannot run as written; nothing is born. Edit it $PLAN_EDIT_HOW, then task-add $TA_ID again:"
       printf '%s\n' "$TA_FAULTS" | sed -n 's/^refuse\t//p' >&2
@@ -1252,12 +1267,10 @@ EOF
       printf '%s\n' "$TA_VIOL" >&2
       exit 1
     fi
-    printf '%s\n' "$TA_FAULTS" | sed -n 's/^note\t//p' | while IFS= read -r TA_T; do say "note — judged at the plan's approval, so not refused: $TA_T"; done
+    poker_say_notes "judged at the plan's approval, so not refused" "$TA_FAULTS"
 
-    # The raise is written first, so a refused raise births no row; then one born event, through the one writer, carries
-    # the rating and findings, or the regression and its record.
+    # The raise is written first, so a refused raise births no row.
     case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
-    # Each call and raise here names this row: its size is the minutes they add.
     TA_MIN=""
     if [ "$TA_BORN" = own ] || { [ -n "${TA_CALL:-}" ] && [ -n "$TA_FOURTHS" ]; } || [ -n "${TA_RAISED:-}" ]; then
       TA_MIN="$(plan_row_minutes "$TA_PLAN" "$TA_ID")" || {

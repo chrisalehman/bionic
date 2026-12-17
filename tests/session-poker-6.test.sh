@@ -1138,4 +1138,37 @@ section "§PROOF-USAGE: proof-add's usage says where its path is read from"
 poke "$AN" proof-add
 expect_contains "PU-1 proof-add with no operand names the docs root" "read from the docs root" "$OUT"
 
+section "§APPROVED-ROW: a row that reads as the approved plan has it is noted for its faults and started; a row new or changed since answers for its own"
+# A wait on a point with no reason is a fault of the row that waits. The approved plan holds five such rows; the verb
+# refuses a fault only in a row the plan's approved text does not hold as it stands.
+AR="$(make_repo approved-row)"; ( cd "$AR" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+ar_row() { printf '| %s | 4 | build | %s. It builds. | implementor | T2 | %s | REQ-1 | lib/%s.sh | pending | — | — |\n' "$1" "the row $1" "${2:-30}" "$1"; }
+AR_P="$(vc_plan "$AR" \
+  '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |' \
+  '| T2 | 4 | test | The run. It proves. · point | test-runner | T1 | 30 | REQ-1 | record/T2.md | pending | — | — |' \
+  "$(ar_row T3)" "$(ar_row T5)" "$(ar_row T7)" "$(ar_row T8)" "$(ar_row T9)")"
+for ar_id in T3 T5 T7 T8 T9; do printf '\n## %s — the row %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' "$ar_id" "$ar_id" >> "$AR_P"; done
+vc_15 "$AR" "$AR_P"; new_roster "$AR"
+AR_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
+poke "$AR" task-add T3
+expect_eq "AR-1 with no approved text kept, the row's own fault refuses it (exit 1), nothing born" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T3 cannot run as written')"
+bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$AR_LIB" "$AR_P"
+poke "$AR" task-add T3
+expect_eq "AR-2 the same row as the approved plan holds it is born (exit 0) with a note, where it was refused" "0|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "note — judged at the plan's approval")"
+verb_said
+expect_eq "AR-3 five faults known: the first is printed whole, and one line counts the other four (2 note lines)" "2|1" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: note —')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'note — 4 more')"
+sed -i '' 's/^| T5 \(.*\)| 30 | REQ-1/| T5 \1| 45 | REQ-1/' "$AR_P"
+poke "$AR" task-add T5
+expect_eq "AR-4 the row edited after the approval is refused (exit 1) for its own fault" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T5 cannot run as written')"
+awk -v row="$(/usr/bin/grep '^| T9 ' "$AR_P" | sed 's/T9/T6/g')" '{ print } /^\| T9 / { print row }' "$AR_P" > "$AR_P.new" && mv "$AR_P.new" "$AR_P"
+printf '\n## T6 — the row T6\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' >> "$AR_P"
+poke "$AR" task-add T6
+verb_said
+expect_eq "AR-5 a row new since the approval is refused (exit 1) for its own fault" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T6 cannot run as written')"
+
 finish
