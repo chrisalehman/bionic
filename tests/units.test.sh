@@ -1563,7 +1563,7 @@ section "§ASKS — the readers in units, plans, asks and walls ask the run's lo
 AS_R="$(db_repo asks)"; AS_H="$(printf 'a%.0s' {1..40})"
 AS_P="$(db_plan "$AS_R" 10 "" "$(printf '%s\n' 'published|row=T2|commit=ABCDEF1' \
   'verdict|row=T2|commit=c0ffee1200|suite=a.test.sh|result=green|log=-' \
-  'approval|key=standing.1|scope=approval:ship-*|said=ships are yours' 'approval|key=ship-a|by=standing.1|said=s' \
+  'approval|key=standing.1|scope=approval:ship-a|covers=ship-a:T1:1.2|said=ships are yours' 'approval|key=ship-a|by=standing.1|said=s' \
   'ask|key=approve:x|title=t|prompt=p' 'ask|key=approve:x|reply=me|answer=yes' \
   "proof|kind=walk|head=$AS_H|evidence=walk.md|result=pass|scope=whole|environments=local,ci")" \
   'goals: gate · a green (a.test.sh §ONE)')"
@@ -1572,7 +1572,7 @@ AS_REC="$AS_R/.bionic/docs/$DB_OWN/run.log"
 as_ask() { bash -c 'for l in units plan owed walls line; do . "$1/$l.sh" >/dev/null 2>&1 || exit 9; done; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@" 2>/dev/null; }
 expect_eq "AS-1 units_record_landings: each published row in order, its commit in lower case" "$(printf '1\tT1\t\n2\tT2\tabcdef1')" "$(as_ask units_record_landings "$AS_REC")"
 expect_eq "AS-2 plan_goals_read: a suite goal reads its newest green" "$(printf 'reached\tgate\ta green\ta.test.sh green at c0ffee12')" "$(as_ask plan_goals_read "$AS_P" "$AS_REC" "")"
-expect_eq "AS-3 owed_standing: the standing rule, its scope and its use" "$(printf 'standing.1\tapproval:ship-*\t2026-10-20T00:00:13Z\tships are yours\tship-a@2026-10-20')" "$(as_ask owed_standing "$AS_P")"
+expect_eq "AS-3 owed_standing: the standing rule, its scope, its use and the list it covers" "$(printf 'standing.1\tapproval:ship-a\t2026-10-20T00:00:13Z\tships are yours\tship-a@2026-10-20\tship-a:T1:1.2')" "$(as_ask owed_standing "$AS_P")"
 expect_eq "AS-4 owed_stops: the asks after Step 3 and their minutes" "$(printf '1\t0')" "$(as_ask owed_stops "$AS_P")"
 # The evidence gate defines its readers inside its own body, so this one is taken from the file as written.
 AS_WALK="$(sed -n '/^_eg_v15_walk_envs() {/,/^}/p' "$REPO_ROOT/payload/scripts/lib/walls.sh")"
