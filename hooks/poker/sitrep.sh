@@ -1794,15 +1794,9 @@ sitrep_tick_line() {
       HO_ROOT="$PV_REPO"
       trap 'rm -f "$PV_NEW" "$PV_NEW.2" ${PV_MARK:+"$PV_MARK"} "$HO_CF"' EXIT
       if [ "$HO_MODE" = open ]; then
-        if [ -n "${PV_CUR_UNREAD:-}" ]; then
-          die "REFUSED — the run's step cannot be read, so it cannot be handed off; the plan is unchanged."
-          exit 1
-        fi
+        [ -z "${PV_CUR_UNREAD:-}" ] || poker_unread "the run's step" "handoff with the same arguments" 1
       fi
-      if ! bionic_need proof.sh proof_plan_slug; then
-        die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-        exit 2
-      fi
+      poker_need proof.sh proof_plan_slug "handoff with the same arguments"
       bionic_need line.sh _line_entries || :
       HO_SLUG="$(proof_plan_slug "$PV_PLAN")"
       HO_RUNWORD="$HO_SLUG"
@@ -1825,10 +1819,7 @@ sitrep_tick_line() {
     fi
     # never tracked: the bionic folder with its ignore file, else the handoffs folder given one
     HO_HAD_HOME=yes; [ -d "$HO_ROOT/.bionic" ] || HO_HAD_HOME=no
-    if ! mkdir -p "${HO_FILE%/*}" 2>/dev/null; then
-      die "REFUSED — the handoffs folder cannot be made at ${HO_FILE%/*}; nothing was written."
-      exit 2
-    fi
+    mkdir -p "${HO_FILE%/*}" 2>/dev/null || poker_unwritten "the handoffs folder ${HO_FILE%/*}" "handoff with the same arguments"
     [ "$HO_HAD_HOME" = yes ] || printf '*\n' > "$HO_ROOT/.bionic/.gitignore"
     if is_repo "$HO_ROOT" && ! git -C "$HO_ROOT" check-ignore -q "$HO_FILE" 2>/dev/null; then
       [ -e "${HO_FILE%/*}/.gitignore" ] || printf '*\n' > "${HO_FILE%/*}/.gitignore"
@@ -1950,7 +1941,7 @@ sitrep_tick_line() {
     if [ "$HO_MODE" = none ]; then HO_LAST="Read $HO_REL whole, then do Next 1."; else HO_LAST="/bionic:canonical-sdlc $HO_REL"; fi
     if [ "$HO_MODE" != none ]; then HO_TMP="$PV_NEW.2"
     elif bionic_need root.sh bionic_new && bionic_new "$HO_FILE.tmp"; then HO_TMP="$BIONIC_NEW"
-    else die "REFUSED — no temporary file can be made beside $HO_FILE; nothing was written. Fix: make ${HO_FILE%/*} writable, then run the handoff again."; exit 2
+    else poker_unwritten "a temporary file beside $HO_FILE (make ${HO_FILE%/*} writable)" "handoff with the same arguments"
     fi
     ho_state() {  # -> the State section's lines, each with its fold indent
       printf '2\twritten: %s\n' "$(sitrep_clock "$HO_E" "$HO_E")"
@@ -2002,7 +1993,7 @@ sitrep_tick_line() {
         printf '0\tResume\n'
       } | handoff_redact "$HO_CF" | "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" fold
       printf '%s\n' "$HO_LAST"
-    } >| "$HO_TMP" 2>/dev/null || { die "REFUSED — the handoff cannot be written at $HO_FILE; nothing was written."; exit 2; }
+    } >| "$HO_TMP" 2>/dev/null || poker_unwritten "the handoff at $HO_FILE" "handoff with the same arguments"
     # stdout is the resume line alone, which carries the file's path; stderr is empty on success.
     if [ "$HO_MODE" = none ]; then
       if ! mv -f "$HO_TMP" "$HO_FILE" 2>/dev/null; then
@@ -2050,10 +2041,7 @@ sitrep_tick_line() {
     [ -n "$LR_ROOT" ] || LR_ROOT="$REPO_REAL"
     # the scorecard reads the proof record, loaded as the sitrep verb loads it
     if [ "$LR_SC" = yes ]; then
-      if ! bionic_need proof.sh proof_plan_slug; then
-        die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB."
-        exit 2
-      fi
+      poker_need proof.sh proof_plan_slug "landing-report with the same arguments"
       scorecard_report "$LR_PLAN" "$LR_ROOT"
       exit 0
     fi
@@ -2087,9 +2075,7 @@ sitrep_tick_line() {
   # design ledger is a person's file, never written. 1, the refusal said, when the log refuses.
   decisions_append() {
     local plan="$1"; shift
-    proof_decision_event "$plan" "$@" && return 0
-    die "REFUSED — the run's log cannot take this round (no record for the plan, or a value holding a |); nothing is written."
-    return 1
+    proof_decision_event "$plan" "$@" || poker_unwritten "this round in the run's log (no record for the plan, or a value holding a |)" "decisions with the same arguments" 1
   }
   # THE PUT: one round, by orchestrator, with its title, the rows it holds (a sealed plan cannot gain an approval
   # read, so the put names them), its wait line and grant, then an ask on the register; prints round and wait.
@@ -2284,14 +2270,14 @@ sitrep_tick_line() {
   # with no word of theirs, 1.
   decisions_read() {
     local rc
-    bionic_need said.sh said_answer || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing is written. run again: session-poker.sh decisions rule $3"; return 1; }
+    poker_need said.sh said_answer "decisions rule $3" 1
     said_answer "decide:$3" "$1" "$2"; rc=$?
     case "$rc" in
       0) return 0 ;;
       1) die "REFUSED — no answer to $3 yet: no message the person typed after its put is one of its answers. Nothing is written; run again once they reply: session-poker.sh decisions rule $3"
          said_latest "$1" "$2" && case "$SAID_WORDS" in *[Dd][0-9]*:*[Dd][0-9]*:*)
            die "  their latest message holds several answers, and rules none: ask them to answer one decision in each message, as \"$3: 1\"." ;; esac ;;
-      2) die "REFUSED — the conversation's record could not be read, so no answer to $3 is known; nothing is written. run again: session-poker.sh decisions rule $3" ;;
+      2) poker_unread "the conversation's record" "decisions rule $3" 1 ;;
       *) die "REFUSED — no ask of $3 that states its answers is open, so no reply rules it; nothing is written. Fix: put it again, which asks it: session-poker.sh decisions put $3 '<what is decided>' <row>… --options <n>" ;;
     esac
     return 1
@@ -2317,10 +2303,7 @@ sitrep_tick_line() {
       die "REFUSED — this session has no run to read; bind its plan first, or read every run's: decisions --all."
       exit 2
     fi
-    if ! bionic_need proof.sh proof_plan_slug; then
-      die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB."
-      exit 2
-    fi
+    poker_need proof.sh proof_plan_slug "decisions with the same arguments"
     DC_LEDGER="$DC_DOCS/record/$(proof_plan_slug "$DC_PLAN")/design-ledger.md"
     decisions_settle "$DC_PLAN" "$DC_LEDGER"
     [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}" "${DC_OPTIONS:-}" "${DC_REC:-}"
@@ -2388,17 +2371,13 @@ sitrep_tick_line() {
       die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty); a resume binds ONE session."
       exit 3
     fi
-    if ! bionic_need proof.sh proof_plan_slug; then
-      die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; nothing was bound."
-      exit 2
-    fi
+    poker_need proof.sh proof_plan_slug "resume with the same arguments"
     # Every line from here, sub-verbs included, goes to the run's resume-recap.md, rewritten each resume; the
     # terminal gets about a dozen lines and its path, and a refusal names it on stderr.
     RS_RECAP="$RS_DOCS/record/$(proof_plan_slug "$RS_PLAN")/resume-recap.md"
     RS_RECAP_REL="${RS_RECAP#"$REPO_REAL"/}"
     if ! mkdir -p "${RS_RECAP%/*}" 2>/dev/null || [ -L "$RS_RECAP" ] || ! : > "$RS_RECAP" 2>/dev/null; then
-      die "REFUSED — the recap file cannot be written at $RS_RECAP_REL; nothing was bound."
-      exit 2
+      poker_unwritten "the recap file at $RS_RECAP_REL (nothing was bound)" "resume with the same arguments"
     fi
     exec 3>&1 >> "$RS_RECAP"
     rs_sub() { ( cd "$REPO_REAL" && CLAUDE_CODE_SESSION_ID="$SESSION_ID" "${BASH:-bash}" "$HOOK_DIR/session-poker.sh" "$@" ) 2>&1; }
@@ -2585,10 +2564,7 @@ sitrep_tick_line() {
         exit 2
       fi
     fi
-    if ! bionic_need proof.sh proof_plan_slug; then
-      die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB."
-      exit 2
-    fi
+    poker_need proof.sh proof_plan_slug "sitrep with the same arguments"
     SR_ROOT="$(cd "$(project_root "${SR_PLAN%/*}")" 2>/dev/null && pwd -P)"
     [ -n "$SR_ROOT" ] || SR_ROOT="$REPO_REAL"
     REPO_REAL="$SR_ROOT" decisions_settle "$SR_PLAN" "$(docs_root "$SR_ROOT")/record/$(proof_plan_slug "$SR_PLAN")/design-ledger.md"
@@ -2611,7 +2587,7 @@ sitrep_tick_line() {
       exit 1
     fi
     _sitrep_hold "$SR_PLAN" || { die "$(line_untold "no card is drawn; run again: bash ${HOOK_DIR}/session-poker.sh sitrep card $SR_PLAN, the judgment on its stdin")"; exit 2; }
-    SR_SHEET="$(mktemp "${TMPDIR:-/tmp}/bionic-sheet.XXXXXX")" || { die "REFUSED — no temporary file for the sheet; no card is drawn."; exit 2; }
+    SR_SHEET="$(mktemp "${TMPDIR:-/tmp}/bionic-sheet.XXXXXX")" || poker_unwritten "a temporary file for the sheet in ${TMPDIR:-/tmp} (no card is drawn)" "sitrep card $SR_PLAN, the judgment on its stdin"
     # the saved sheet is the facts and only its asks are read again; a reached theme's goals are its met ones
     SR_SAVED="$(sitrep_saved "$SR_ROOT" "$SR_PLAN")"
     SR_GOALS_MET="$(plan_goal_sheet "$SR_SAVED" | awk -F'\t' -v met="$(plan_goal_status reached)" '$3 == met { print "reached\t" $2 }')"

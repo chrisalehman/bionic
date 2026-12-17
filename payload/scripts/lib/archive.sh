@@ -188,11 +188,7 @@ archive_run() {
     [ "$leader:${flat:+f}" != plans:f ] || src="$flat"
     i=$((i + 1))
     [ -d "$src" ] || [ "$src" = "$flat" ] || continue
-    # The path relative to bionic_root; absolute when docs-root: lies outside it.
-    case "$src" in
-      "$broot"/*) rel="${src#"$broot"/}" ;;
-      *) rel="${src#/}" ;;
-    esac
+    rel="${src#"$broot"/}"
     dest="$dest_base/.bionic/$rel"
     srcs[${#srcs[@]}]="$src"
     dests[${#dests[@]}]="$dest"

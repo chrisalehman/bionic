@@ -1013,7 +1013,7 @@ reader_q_row() {  # <plan> <id> -> the nine authored cells as key=value; 1 no ro
 reader_question criterion value reader_q_criterion
 reader_q_criterion() {  # <plan> <id> -> its criteria row as key=value; 1 none
   _reader_needs criterion '<id>' "${2:-}" || return 2
-  plan_read_row "$1" "$PLAN_READ_CRITERIA" Criterion "$2"
+  plan_read_criterion "$1" "$2"
 }
 
 reader_question cell value reader_q_cell
@@ -1033,7 +1033,7 @@ reader_q_cell() {  # <plan> <criterion> -> state= and by=; 1 not in the plan
 # else the review, at <head>. 1 for none.
 reader_cells() {
   local _rc_plan="$1" _rc_head="${2:-}" _rc_test _rc_facts _rc_flag="${3:-}"
-  _rc_test="$(plan_read_rows "$_rc_plan" "$PLAN_READ_CRITERIA" criterion 2>/dev/null)" || _rc_test=""
+  _rc_test="$(plan_read_criteria "$_rc_plan" 2>/dev/null)" || _rc_test=""
   [ -n "$_rc_test" ] || return 1
   _rc_facts="$(reader_facts "$_rc_plan")" || return
   printf 'E\n%s\nF\n%s\n' "$_rc_test" "$_rc_facts" | awk -F'|' -v h="$_rc_head" -v fh="$_rc_flag" "$_READER_AWK$(scale_tier_awk)"'
