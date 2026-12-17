@@ -1286,15 +1286,16 @@ expect_eq "BE-4 AC-33.2 an evidence reading with both owed is refused (exit 1), 
 expect_contains "BE-4b …naming the walk row and the verb that registers it" "T3, its walk (register it: bash" "$OUT"
 expect_contains "BE-4c …and the walk's verb" "proof-add walk $BE_RD/walk.md" "$OUT"
 expect_contains "BE-4d …and the full run's row" "T2, its full run" "$OUT"
-# Each half asks only for what the run owes: a walk exempt, a run with no regression, a row the person dropped.
+# Each half asks only for what the run owes: a plan exempt from the walk that plans none, a run with no regression, a
+# row the person dropped.
 be_owed() { bash -c '. "$1" && proof_run_owed "$2" "$3"' _ "$S46_LIB" "$BE_P" "$BE_R" 2>/dev/null | cut -f1,2 | tr '\t' ':' | paste -sd' ' -; }
 be_header() {  # <line> -> the plan with <line> added to its header, sealed with its log
   awk -v l="$1" '{ print } $0 == "rigor: double" { print l }' "$BE_P" > "$BE_P.t" && mv "$BE_P.t" "$BE_P"; seal_fixture "$BE_P" "$BE_LOG"
 }
 cp "$BE_P" "$TMPROOT/be-plan"
 expect_eq "BE-4e precondition: with both owed, the check names the walk T3 and the full run T2" "T3:walk T2:regression" "$(be_owed)"
-be_header 'walk: exempt'
-expect_eq "BE-4f a plan reading walk: exempt owes no walk: only the full run T2" "T2:regression" "$(be_owed)"
+/usr/bin/grep -v '^| T3 ' "$BE_P" > "$BE_P.t" && mv "$BE_P.t" "$BE_P"; be_header 'walk: exempt'
+expect_eq "BE-4f a plan reading walk: exempt with no walk row owes no walk: only the full run T2" "T2:regression" "$(be_owed)"
 cp "$TMPROOT/be-plan" "$BE_P"; be_header 'regression: no'
 expect_eq "BE-4g a plan reading regression: no owes no full run: only the walk T3" "T3:walk" "$(be_owed)"
 cp "$TMPROOT/be-plan" "$BE_P"; seal_fixture "$BE_P" "$BE_LOG"

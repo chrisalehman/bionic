@@ -1871,8 +1871,9 @@ _proof_facts_proofs() {
 
 # proof_run_owed <plan> <repo> -> `<id><TAB><kind><TAB><record>` per row whose proof a review reading the run
 # (lib/plan-read.sh `reads_run`) waits on and no proof of the run names: each open walk row (`plan_walk_rows`), <kind>
-# walk, unless the header reads `walk: exempt`; and the plan's full run (`units_whole_runs`, regression), <kind>
-# regression, while no regression proof stands, unless it reads `regression: no`. Only what the run owes is asked.
+# walk; and the plan's full run (`units_whole_runs`, regression), <kind> regression, while no regression proof stands,
+# unless the header reads `regression: no`. Only what the run owes is asked: a walk row the plan holds is owed whatever
+# `walk:` reads, since it lands only on its proof, and a plan with none owes no walk.
 # A walk proof names a row when its evidence is a record the row's artifact or Files cell names, both read as one path
 # (lib/root.sh `docs_path`). <record> is the row's artifact cell, else its first Files entry, docs-relative when it
 # lies under the docs root, else `-`. A landed row owes nothing, its landing refused without the proof; nor does a row
@@ -1882,7 +1883,6 @@ proof_run_owed() {
   bionic_need plan-read.sh plan_walk_rows && bionic_need units.sh units_rows && bionic_need root.sh docs_path && bionic_need roots.sh docs_root || return 2
   docs="$(docs_root "$repo")" || return 2
   ids="$(plan_walk_rows "$plan")"; case $? in 0|1) : ;; *) return 2 ;; esac
-  [ "$(plan_read_header "$plan" walk 2>/dev/null)" != walk=exempt ] || ids=""
   rows="$(units_rows "$plan")" && pl="$(proof_lines "$plan")" || return 2
   runs=""
   [ "$(proof_regression "$plan")" = no ] || runs="$(units_whole_runs "$plan" | awk -F'\t' '$3 == "regression" { print $1 }')"
