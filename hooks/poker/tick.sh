@@ -81,7 +81,6 @@ gate_requests() {  # <gate file> <session id> <sent keys, comma-separated> <stan
 }
 
 # --- the scheduler
-#
 # FILL is sized at the gate (`fill_gate_width`, lib/fill.sh), and every tick prints one gate line:
 #   gate share=<n> used=<n>% load=<1m>/<5m> of <cores> promised=<n> admitted=<n> waiting=<n> room=<yes|no> widths: <key>=<n>[,<key>=<n>…]|none
 # A FILL is advisory: the orchestrator dispatches, and hooks/patrol-duties-gate.sh holds its turn until it does.
@@ -161,7 +160,6 @@ sched_owed() {
 }
 
 # --- the plan report
-#
 # The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn_holds`) lines, said once by every arm that
 # decides; the step holds stay in `SCHED_HOLDS` for the no-FILL line. An unborn row that holds a row or was refused is
 # owed, so the watch wakes on it; one only written and holding nothing is said. Called under `tick_plan_memoised`.
@@ -241,9 +239,7 @@ tick_owed_approval() {  # <reason> <printed line> -> always 0, prints nothing
       *) return 0 ;;
     esac
     names="$names ${c#approval:}"
-  done <<TOA
-$(printf '%s\n' "$1" | awk '{ n = split($0, a, /; /); for (i = 1; i <= n; i++) print a[i] }')
-TOA
+  done <<< "${1//; /$'\n'}"
   bionic_need said.sh said_approval_answers || return 0
   for c in $names; do
     OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers "$(said_approval_answers "$c")" "approve:$c" "approval: $c" "$2" >/dev/null 2>&1
@@ -709,7 +705,6 @@ tick_stopped_since_start() {
 }
 
 # --- the decision line
-#
 # The tick's last line. `decision=` is the ranked maximum DISARM > NOTIFY > FILL > QUIET; the trailing fields print
 # only when they carry something, so the `decision=|total=|open=` run stays adjacent for its readers.
 tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [tree paths] [gate]
@@ -725,7 +720,6 @@ tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [
 }
 
 # --- the run waits only on the person
-#
 # tick_waits_only_on_person -> rc 0 when only the person can move the run: QUIET, nothing open, ready, filled or
 # detached, undelivered, its plan readable, no pull request open, and every open ask on the person (the sitrep's
 # gather, so the status line agrees). rc 1 otherwise, TICK_REST_WHY naming the first fact. Prints nothing.
@@ -1025,7 +1019,6 @@ tick_watch_facts() {  # <file>
           # The ask an ON-YOU tick names is news when it changes; its age is not.
           [ -z "$TICK_ONYOU_KEY" ] || printf 'on-you=%s\n' "$TICK_ONYOU_KEY"
           [ -z "${TICK_RUNS_KEY:-}" ] || printf '%s\n' "$TICK_RUNS_KEY"
-          # Which arm names each NOTIFY row.
           [ -z "${TICK_NOTIFY_ARMS:-}" ] || printf 'arms=%s\n' "$TICK_NOTIFY_ARMS"
           printf '%s\n' "$VERDICT_OUT" | awk -F'|' "$_LINE_FIELDS_AWK"'
             $1 == "landing-verdict/v1" { print line_kv("name") "|" line_kv("state") "|" line_kv("acked") }' | LC_ALL=C sort

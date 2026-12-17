@@ -2093,7 +2093,7 @@ sitrep_tick_line() {
       case "$g" in *'|'*|*';'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
       case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
         act) owed_grantable "${g#*=}" && continue
-          die "REFUSED — option ${g%%=*} grants ${g#*=}, an act no option may grant: it needs its own question, put when the act runs; nothing is written. Fix: put $d without it. An option grants only an end of the run, a lift of the order, a drop of a task, or a lift or filing of an instruction."
+          die "REFUSED — option ${g%%=*} grants ${g#*=}, an act no option may grant: it needs its own question, put when the act runs; nothing is written. Fix: put $d without it. An option grants only $(owed_grantable_words)."
           exit 1 ;;
         *) case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac ;; esac
       if [ -z "$h" ]; then

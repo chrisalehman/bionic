@@ -124,7 +124,7 @@ w_failed() {
   local e
   if [ "$W_RC" = 124 ]; then e="ran past its limit of ${W_LIM}s"; else e="$(head -n 1 "$W_PE" 2>/dev/null)"; fi
   e="bionic watch: FAILED - the pass failed $1 times: $(printf '%s' "${e:-exit $W_RC}" | LC_ALL=C tr -c ' -~' '?')"
-  [ "${#e}" -le "$WATCH_LINE_MAX" ] || e="${e:0:$(( WATCH_LINE_MAX - 3 ))}..."
+  [ "${#e}" -le "$WATCH_LINE_MAX" ] || { e="${e:0:$(( WATCH_LINE_MAX - 2 ))}"; e="${e% *}..."; }
   printf '%s\n' "$e"
 }
 
