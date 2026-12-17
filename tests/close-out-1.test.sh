@@ -560,8 +560,12 @@ run_close "$PI" run
 expect_eq "IX-4 …so the close is still held, naming I2 and no longer I1" "yes|yes|no|no" \
   "$([ "$CO_RC" -ne 0 ] && echo yes || echo no)|$(contains "$CO_OUT" "I2 ")|$(contains "$CO_OUT" "I1 ")|$(pi_delivered)"
 pi_poke dispose I2 file
+expect_eq "IX-5a on a message that states no disposal, none is written (exit 1), the question asked" "1|0|yes" \
+  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$(co_log "$PI")")|$(contains "$PI_OUT" "Ask them: Keep instruction I2 in your own file")"
+jq -c '.message.content = "keep I2 in my own file" | .uuid = "c105e0a1-0000-4000-8000-0000000000d2"' "$REPO_ROOT/tests/fixtures/transcript-move/typed.jsonl" >> "$PI_TX"
+pi_poke dispose I2 file
 expect_eq "IX-5 on the person's latest message, the disposal to their file is written (exit 0)" "0|1" \
-  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|said=put the reply rule in my own file|' "$(co_log "$PI")")"
+  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|said=keep I2 in my own file|' "$(co_log "$PI")")"
 run_close "$PI" run
 expect_eq "IX-6 every instruction disposed, the close delivers (exit 0)" "0|yes" "$CO_RC|$(pi_delivered)"
 

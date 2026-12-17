@@ -690,9 +690,12 @@ expect_eq "RS-9b AC-18.3 a question's waiver, its ask's answer typed with a line
   "$RC|$(/usr/bin/grep -c "|ev=waiver|question=structure|.*|said=waive|message=$RS_ID|" "$VG_LOG")"
 RS_TWOJ=$'judge from this head on.\nIts copy of the check is the one.'
 rs_typed 2026-10-21T00:03:00.000Z "$RS_TWOJ"
+RS_JN="$(rs_approval judge | /usr/bin/grep -c .)"; poke "$RVG" check-from
+expect_eq "RS-9c0 a message that states no move of the judge moves nothing (exit 1)" "1|$RS_JN" "$RC|$(rs_approval judge | /usr/bin/grep -c .)"
+rs_typed 2026-10-21T00:04:00.000Z $'check from\nhere'
 poke "$RVG" check-from
 expect_eq "RS-9c AC-18.3 the judge moved on the person's latest message, its line break recorded folded (exit 0)" "0|1" \
-  "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=judge from this head on. Its copy of the check is the one.|')"
+  "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=check from here|')"
 
 section "§REPLY-PART: a message that answers some of the card's decisions settles those, each in the order typed, and the card's ask closes on the one that settles its last"
 # fails-when: a message naming some decisions defaults the others, or is read again by a later reply; an item's ask
