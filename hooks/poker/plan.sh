@@ -1863,20 +1863,23 @@ BRF_EOF
     printf '%s' "$v"
   }
 
-  # rr_rows <plan> <current> [head] -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<person>\037<reason>`
-  # per criterion, in the reader's order. Unruled exactly when the gate settles `row:<AC>` (RR_SETTLE). A row
-  # deferred at <current> is `owed:<step>`. The person's part: `confirmed`, `awaits` or `-`. The reason is empty.
-  # Exit 2 when walls.sh or the facts cannot be read.
+  # rr_rows <plan> <current> [head] -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<person>\037`
+  # per criterion, in the reader's order. Unruled where the gate settles `row:<AC>`; an early card holds no settle, so
+  # there as walls.sh rules it at Step 8. Deferred at <current>: `owed:<step>`. Exit 2 when the facts cannot be read.
   rr_rows() {
     [ -f "$BIONIC_LIB/walls.sh" ] || return 2
     ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_row_awaits >/dev/null 2>&1 \
         && declare -F matrix_row_deferred >/dev/null 2>&1 || exit 2
-      PLAN="$1"
+      PLAN="$1"; unruled="$RR_SETTLE"
       matrix_load "$PLAN" "${3:-}" || exit 2
       matrix_owing_load "$PLAN" >/dev/null 2>&1
+      if [ -n "$RR_EARLY" ]; then
+        unruled="$(RIGOR="$(plan_frontmatter_get "$PLAN" rigor)" matrix_unruled_held "$PLAN" 8)" || exit 2
+        unruled="$(printf '%s\n' "$unruled" | sed 's/^/row:/')"
+      fi
       while IFS=$'\037' read -r ac tier status ev aud conf waiver; do
         [ -n "$ac" ] || continue
-        ruled=1; case $'\n'"$RR_SETTLE"$'\n' in *$'\n'"row:$ac"$'\n'*) ruled=0 ;; esac
+        ruled=1; case $'\n'"$unruled"$'\n' in *$'\n'"row:$ac"$'\n'*) ruled=0 ;; esac
         person=-
         if [ "$tier" = T4 ] && user_confirmed_attributed "$conf"; then person=confirmed
         elif matrix_row_awaits "$tier" "$status" "$aud" "$conf" "$waiver"; then person=awaits; fi
@@ -2248,8 +2251,7 @@ $RR_WAIVE
 RR_WAIVES
 
     # Rows, as `rr_rows` rules them: proved when discharged and ruled, waived when ruled waived. Every other row is a
-    # decision: a discharged `awaits` row the user's to confirm or waive, any other waived or run. The step is the
-    # reader's `step`, the plan's `current:` only where the log has none.
+    # decision: a discharged `awaits` row the user's to confirm or waive, any other waived or run.
     RR_ACP=0; RR_ACY=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
     RR_REFS="$(proof_refutes "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
