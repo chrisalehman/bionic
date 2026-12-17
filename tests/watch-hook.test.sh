@@ -1,6 +1,7 @@
 #!/bin/bash
 # Tests for the shipped watcher hook, hooks/watch.sh, run as the platform runs it: its registration, its passes over an
-# unchanged run, the pass stamp, its look file, a stopped run, a refused pass, its day's end, a cleared conversation and the relay that prints its wake.
+# unchanged run, the pass stamp, its look file, a stopped run, a refused pass, its day's end, a cleared conversation
+# and the relay that prints its wake.
 # The fixtures are tests/watch.prelude.sh's, shared with tests/watch.test.sh.
 # Usage: bash tests/watch-hook.test.sh
 
@@ -233,7 +234,8 @@ wr_start CLAUDE_PID="$WH_CLI"; wait_for "$WH_BOUND" wp_gone "$WR_PID" >/dev/null
 expect_eq "RL4.b a relay started for a CLI already gone ends at once, silent" "gone|" \
   "$(wp_gone "$WR_PID" && echo gone)|$(cat "$TMPROOT/wr.out" "$TMPROOT/wr.err")"
 wr_start CLAUDE_PID=
-sleep 3
+wr_idle() { pgrep -P "$WR_PID" -f '^sleep 3600$' >/dev/null; }
+wait_for "$WH_BOUND" wr_idle
 expect_eq "RL5 a relay with no CLI to serve stays up and says nothing" "up|" \
   "$(kill -0 "$WR_PID" 2>/dev/null && echo up)|$(cat "$TMPROOT/wr.out" "$TMPROOT/wr.err")"
 kill "$WR_PID" 2>/dev/null; wait "$WR_PID" 2>/dev/null

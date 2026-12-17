@@ -797,10 +797,9 @@ watch_room_count() {
 
 # ─── THE RELAY ───
 #
-# The plugin's monitor runs `hooks/watch.sh --relay` for the whole session. A line it prints reaches the model as a
-# monitor event, which wakes an idle session with no error label; an asyncRewake exit carries the hook's. A monitor
-# that ends costs a turn, so the relay ends only with its CLI. One folder a CLI process: `relay` (`pid=`, `start=`) and
-# the lines handed to it, each claimed by a rename, so either the relay prints it or the watcher takes it back.
+# The plugin's monitor runs `hooks/watch.sh --relay` all session: a line it prints wakes the model with no error
+# label. A monitor's end costs a turn, so the relay ends only with its CLI. Its folder holds `relay` (`pid=`,
+# `start=`) and the handed lines; a rename claims each, so the relay prints it or the watcher takes it back.
 WATCH_RELAY_POLL=5
 WATCH_RELAY_WAIT=10
 
@@ -809,7 +808,7 @@ watch_relay_dir() {  # <cli pid> -> path
   bionic_need roots.sh claude_home && printf '%s/bionic/watch/%s' "$(claude_home)" "$1"
 }
 
-# watch_relay_pid <cli pid> -> the pid of that CLI's live relay; rc 1 none, or its number now another process's.
+# watch_relay_pid <cli pid> -> its live relay's pid; rc 1 none, or the number now another process's.
 watch_relay_pid() {
   local d l p='' s=''
   d="$(watch_relay_dir "${1:-}")" && [ -f "$d/relay" ] && [ ! -L "$d/relay" ] || return 1
@@ -818,8 +817,7 @@ watch_relay_pid() {
   [ -n "$s" ] && bionic_need alive.sh alive_run && alive_run "$p" "$s" && printf '%s\n' "$p"
 }
 
-# watch_relay_hand <cli pid> <line> -> rc 0 once that CLI's relay has printed <line>; rc 1, the line taken back, when
-# none has within WATCH_RELAY_WAIT.
+# watch_relay_hand <cli pid> <line> -> rc 0 once the relay printed it; rc 1, taken back, past WATCH_RELAY_WAIT.
 watch_relay_hand() {
   local d r f i=0
   r="$(watch_relay_pid "${1:-}")" || return 1
@@ -834,7 +832,7 @@ watch_relay_hand() {
   done
 }
 
-# watch_relay <cli pid> -> each line handed to it printed on stdout, until that CLI ends; rc 1 with no CLI named.
+# watch_relay <cli pid> -> each handed line printed on stdout, until the CLI ends; rc 1 with no CLI named.
 watch_relay() {
   local d p f
   bionic_need slots.sh _slots_since && d="$(watch_relay_dir "${1:-}")" || return 1
