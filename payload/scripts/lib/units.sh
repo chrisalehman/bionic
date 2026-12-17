@@ -1244,7 +1244,7 @@ _units_sched_awk() {
       at[$1] = n
       next
     }
-    # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits), owed_waiting's.
+    # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits), then owed_waiting lines.
     part == 3 {
       if (NF == 3) wsum[$1, $2] = $3
       if ($2 == "kind") { wl[$1] = $4; wim[$1] = "," $5 "," }
