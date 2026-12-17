@@ -1955,7 +1955,7 @@ gate_preflight() {
 
 # ─── Act 7: the archive
 #
-# archive_run prints a line per moved tree; the archive's field is one log value, so they are joined with `; `.
+# archive_run prints a line a file; the archive's field is one log value, so they are joined with `; `.
 ARCHIVED_LINE=""
 act_archive() {
   local out rc
@@ -1967,6 +1967,18 @@ act_archive() {
     _co_refuse "the archive step refused; the plan is closed and the refusal above is what to fix"
   fi
   return 0
+}
+
+# co_archive_preview -> archive_list's lines, the list the act reads, as the close would take them once the plan is closed
+co_archive_preview() {
+  local out kind a b
+  out="$(archive_list "$PLAN")" || { co_would "archived: WOULD REFUSE — ${out#bionic: archive refused — }" "the archive would refuse"; return 0; }
+  while IFS=$'\t' read -r kind a b; do
+    case "$kind" in
+      move) say "archived: would move $a -> $b" ;;
+      stay) say "archived: would keep $a — $b" ;;
+    esac
+  done <<< "$out"
 }
 
 # co_lift_seal -> the run's log published to its record, then its copy dropped, between the delivery's event and the
@@ -2115,8 +2127,7 @@ do_check() {
   else
     say "handoff: would write the closed form (resume point NONE) to $CO_HO_REL; the run's log would name it"
     co_issues_line check
-    # The archive is named, never asked: archive_run has no dry mode.
-    say "archived: archive_run would be asked for $PLAN into $(archive_root "$ROOT") once the plan reads closed"
+    co_archive_preview
   fi
 
   # The gate, asked twice, writing only synthetic markers: about the plan as it stands (at 8 usually a refusal), and
