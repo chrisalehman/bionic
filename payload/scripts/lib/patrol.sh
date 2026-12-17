@@ -469,8 +469,8 @@ watch_owe() {
 WATCH_RESTART_ACT="tell the person: exit claude and start it again"
 
 # watch_wake_line <owed list> [<room_n>] [<news>] -> one ASCII line of at most WATCH_LINE_MAX, the lead the first kind
-# in `order` not news and its act, `; also` the rest; a kind owed twice shows its last act. BIONIC_WATCH_KEYS: line 2
-# keys each act, `@` its fact.
+# in `order` not news and its act, `; also` the rest, cut by item, counted; a kind owed twice shows its last act.
+# BIONIC_WATCH_KEYS: line 2 keys each act, `@` its fact.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
@@ -493,12 +493,12 @@ watch_wake_line() {
     }
     BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
     $1 == "" || ($1 == "WIDTH" && room + 0 < rooms) { next }
-    { seen[$1] = 1; act[$1] = $3; n = split($2, w, " ")
+    { seen[$1] = 1; act[$1] = ascii($3); n = split($2, w, " ")
       for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } }
       if ($4 != "") { s = fact($4); if (!(($1, s) in hasf)) { hasf[$1, s] = 1; facts[$1] = facts[$1] (facts[$1] == "" ? "" : ",") s } } }
     END {
       k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY STANDDOWN RETURNED NOT-LANDED DUE STUCK UNBORN LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
-      lead = ""; tail = ""; keys = ""; m = split(news, nw, " "); for (i = 1; i <= m; i++) isnews[nw[i]] = 1
+      lead = ""; t = 0; keys = ""; m = split(news, nw, " "); for (i = 1; i <= m; i++) isnews[nw[i]] = 1
       for (i = 1; i <= k; i++) if (order[i] in seen && !(order[i] in isnews)) { first = i; break }
       if (!first) exit
       for (i = 1; i <= k; i++) {
@@ -509,11 +509,13 @@ watch_wake_line() {
           lead = "bionic watch: " order[i] (s == "" ? "" : " " s) " - " act[order[i]]
         } else {
           s = cap(subj[order[i]], 16)
-          tail = tail (tail == "" ? "; also " : ", ") order[i] (s == "" ? "" : " " s)
+          it[++t] = order[i] (s == "" ? "" : " " s)
         }
       }
-      out = ascii(lead tail)
-      if (length(out) > max) out = substr(out, 1, max - 3) "..."
+      out = lead
+      for (i = 1; i <= t; i++) { s = out (i == 1 ? "; also " : ", ") it[i]; if (length(s) + (i < t) * 12 > max) break; out = s }
+      s = out (i > 1 ? " and " : "; also ") (t - i + 1) " more"; if (i <= t && length(s) <= max) out = s
+      if (length(out) > max) { out = substr(out, 1, max - 2); sub(/ [^ ]*$/, "...", out) }
       print out
       if (ENVIRON["BIONIC_WATCH_KEYS"] != "") print keys
     }' "$1" 2>/dev/null)"
