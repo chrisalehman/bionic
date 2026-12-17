@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §GRANTED-ACT, §EARLY-TICK, §ORDER, §QUIET-LANDING, §NOTREADY,
-# §STEP, §TSENTENCE, §TASK-TITLE, §FIX-COUNT, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §START, §GREW,
+# §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-COUNT, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §START, §GREW,
 # §LIMITS-FIRST. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
@@ -174,7 +174,6 @@ expect_eq "CK-mut2 the mutant flips CK-7r on CK-7r's plan: its check says would 
 unbound
 
 section "§ROUNDS: decisions put appends a put round to the run's log and decisions rule closes its ask, so the decision is owed from its put to its ruling; each put prints what an hour's wait moves, from the tasks that read it and the longest chain"
-# fails-when: a put opens no ask or the ruling leaves it open; the wait line is absent or ignores the chain.
 RW="$(make_repo rounds)"; PW="$(s34_plan "$RW" 4)"
 RW_L="$RW/.bionic/docs/record/wave-01-fixture/design-ledger.md"
 RW_LG="$(run_log "$PW")"; /usr/bin/grep -Ev '[|]row=T[25][|]' "$RW_LG" > "$RW_LG.t"; mv "$RW_LG.t" "$RW_LG"   # T1 landed, no other row launched
@@ -263,7 +262,6 @@ gr_typed "$RG" 1; GR_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"
 expect_eq "GR-1 the typed 1 rules D1 and writes the approval by the person, their reply its word, the put's text its grant, via D1, which the room reads, both asks closed, the decision's naming the message" "0|0|1|1|1|1|22000 $GIT_AUTHOR_NAME|1|0|1" \
   "$(gr_rule D1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|message=$GR_M|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=1|grant=22,000|n=22000|via=D1|" "$LG")|$(bash "$SP_SCR/card.sh" size-room "$PG")|$GR_ASK|$(gr_ask)|$(grep -c "|ev=ask|key=decide:D1|.*|message=$GR_M" "$LG")"
 gr_put D2; gr_typed "$RG" 2; expect_eq "GR-2 a typed 2 rules D2 and grants nothing" "0|0|0|1" "$(gr_rule D2)|$(grep -c '|d=D2|verb=ruled|said=2|' "$LG")"
-# fails-when: a reply naming one decision answers another, or the named form is stated twice.
 gr_put D6 '2=size-room:22,000'; gr_put D7
 expect_eq "GR-6 D7, put while D6 holds 1 and 2, states each answer once, with its name" "D7: 1;D7: 2" "$(gr_answers D7)"
 gr_typed "$RG" 'D7: 1'; GR_6="$(gr_rule D6)"; GR_7="$(gr_rule D7)"
@@ -271,7 +269,6 @@ expect_eq "GR-6b \"D7: 1\" answers D7 alone: D6 none (exit 1), D7 ruled and gran
 gr_typed "$RG" 'D6: 2'; spoke "$RG" decisions rule D6; GR_6="$RC|$(grep -c '|ev=approval|key=size-room|.*|via=D6|' "$LG")"
 expect_eq "GR-6c …and \"D6: 2\" rules D6, granting its option 2, and the ruling prints no reply" "0|1|0" "$GR_6|$(grep -c 'D6: 2' <<< "$OUT")"
 expect_contains "GR-6d …the ruling names the option it read (GR-6c read the same output)" "ruled: D6 · option 2" "$OUT"
-# fails-when: the room is read from words around the number, or a number passed to the verb.
 R7="$(make_repo room)"; P7="$(s34_plan "$R7" 4)"; L7="$(run_log "$P7")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$P7" > "$P7.t"; mv "$P7.t" "$P7"
 gr_asked "$R7" "$P7"; spoke "$R7" approve size-room 3000; GR_R="$RC"
@@ -607,8 +604,6 @@ ql_clear
 unbound
 
 section "§NOTREADY: a row reading an unruled decision or waiting on an open row is not ready: the tick prints its WAIT and offers FILL only for a row that waits on nothing, an open order offers none, and the wall ends the turn"
-# fails-when: FILL names T1 or T3; either prints no WAIT; the wall refuses a turn with no row ready; an open order
-# leaves a FILL; the tick prints a decline.
 NR_REC=".bionic/docs/record/wave-01-fixture/T2-held.md"
 RNR="$(make_repo notready)"; new_roster "$RNR"
 NR_P="$(s47_plan "$RNR" 8 \
@@ -651,9 +646,16 @@ seal_fixture "$NR_P" "$NR_LOG"
 forget_digest "$RNR"; poke_pressure "$RNR" 8192 1.0 tick
 expect_eq "NR-9 the control: the order lifted, T4 is offered again" "poker: FILL T4" "$(nr_fill)"
 
+section "§EARLY-CHANGE: an approval an early yes gave holds for its task at the sum its grant holds, so the task changed waits, asked again"
+REC="$(make_repo early-change)"; new_roster "$REC"; EC_P="$(s34_plan "$REC" 4)"; EC_L="$(run_log "$EC_P")"
+ec() { ta_put "$EC_P" "| T5 | 4 | build | $1 | approval:web | 10 | REQ-x | a.sh | — |"; }
+et() { forget_digest "$REC"; poke_pressure "$REC" 8192 1.0 tick; }
+ec x; BIONIC_NOW_EPOCH=1767261720 poke "$REC" standing give approval:web; said_as typed "$REC" approved; spoke "$REC" approve standing.1; et; et
+expect_eq "EC-1 the early yes gives web, and T5 fills" "1|poker: FILL T5" "$(grep -c '|key=web|by=standing.1|' "$EC_L")|$(nr_fill)"
+ec y; et
+expect_eq "EC-2 T5 changed waits, asked again" "|1" "$(nr_fill)|$(grep -c '|key=approve:web|sent=-|' "$EC_L")"
+
 section "§STEP: the approval line alone readies nothing: a plan at current: 2 that carries approved-by: offers no FILL and the wall ends the turn; at current: 4 the same table fills"
-# fails-when: at current: 2 the tick prints FILL, the wall refuses, or units_ready names T1; at current: 4 any of
-# the three disagrees.
 RST="$(make_repo step)"; new_roster "$RST"
 ST_P="$(s47_plan "$RST" 8 "| T1 | 4 | build | ready from step 4 | implementor | — | 10 | REQ-x | payload/a.sh | pending | |")"
 st_at() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "$SP_SCR/lib" "$ST_P" "$1"; }
@@ -1182,7 +1184,6 @@ expect_contains "START-4 a name typed as the row is refused, naming the form tha
 unbound
 
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"
-# fails-when: the line asks for a delete or a recreate, names a row the digest already held, or names no entry.
 bound 120
 sr_world grew
 new_roster "$RSR"; forget_digest "$RSR"; poke "$RSR" tick
@@ -1193,7 +1194,6 @@ GR_LINE="$(outg 'poker: RECONCILE' || :)"
 expect_eq "GREW-1 the tick over the grown plan says one RECONCILE line, naming the new row's entry and no other" \
   "poker: RECONCILE — the ## Tasks table grew since the last tick: add the task-list entry 4/T8: Add the row at the end of the list" "$GR_LINE"
 expect_eq "GREW-1b …and it asks for no delete and no recreate" "0" "$(printf '%s\n' "$GR_LINE" | /usr/bin/grep -c 'delete\|recreate\|rebuild')"
-# fails-when: the line names the table's last row (T8, held since the last tick) for a row put ahead of it.
 GR2_PLAN="$(sed -n 's/^plan=//p' "$(marker_of "$RSR")")"
 expect_true "GREW-2 precondition: the plan holds the row T8, which the last tick read" /usr/bin/grep -q '^| T8 |' "$GR2_PLAN"
 awk '/^\| *T1 *\|/ && !d { print "| T9 | 4 | build | Put the row above. It sits mid-table. | — | 30 | REQ-1 | lib/h.sh | — |"; d = 1 } { print }' "$GR2_PLAN" > "$GR2_PLAN.mid" && mv "$GR2_PLAN.mid" "$GR2_PLAN"
