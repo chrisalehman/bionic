@@ -2361,18 +2361,18 @@ _units_width_run() {
 REGISTRY_FILES="tests/CENSUS.md"
 
 # units_born <plan> -> `<id>\t<S<n> <reach>|own>\t<Files cell>` per born event whose reason is `review S<n> <on|off>`
-# or `own`, in fact order; exit 1 when the plan cannot be read. The born event is what the fix-cap counts.
+# or `own`, in fact order; exit 1 when the plan cannot be read. A regression-born row is left out.
 units_born() {
   local out
   out="$(_units_born_scan "${1:-}")" || return 1
-  [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' -v OFS='\t' '{ print $1, $2, $3 }'
+  [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' -v OFS='\t' '$2 != "regression" { print $1, $2, $3 }'
 }
 
 _units_born_scan() {
   local out
   out="$(_units_born_rows "${1:-}" 9)" || return 1
   [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' "$_UNITS_REVIEW_AWK"'
-    $2 == "own" { r = "own" } r != "" { printf "%s\t%s\t%s\t%s\n", $1, r, $5, ($3 != "" ? "of=" $3 : "") ($4 != "" ? " promoted" : "") }'
+    $2 == "own" { r = "own" } $2 ~ /^regression / { r = "regression" } r != "" { printf "%s\t%s\t%s\t%s\n", $1, r, $5, ($3 != "" ? "of=" $3 : "") ($4 != "" ? " promoted" : "") }'
 }
 
 # _units_born_rows <plan> <column> -> `_units_born_facts`' lines, the row's <column> of `units_rows` fifth.
@@ -2398,14 +2398,14 @@ units_fix_policy() {
   if v="$(plan_read_header "${1:-}" fix-policy)"; then printf '%s' "${v#*=}"; else printf '%s' "$FIX_POLICY_DEFAULT"; fi
 }
 
-# units_born_class <plan> <policy> <S<n> <reach>|own> <marker words> [<row id>] -> `exempt` for an `own` row whose
-# Files are all prose, and for a rating inside <policy> whose every ` of=` finding is in this plan's own record
-# directory (a defect its own review may raise unasked); else `counted`, as are ` promoted` and every row when
-# lib/run.sh is not loaded.
+# units_born_class <plan> <policy> <S<n> <reach>|own|regression> <marker words> [<row id>] -> `exempt` for an `own` row
+# whose Files are all prose, and for a rating inside <policy> whose every ` of=` finding is in this plan's own record
+# directory (a defect its own review may raise unasked); else `counted`, as are `regression`, ` promoted` and every row
+# when lib/run.sh is not loaded.
 units_born_class() {
   local plan="${1:-}" pol="${2:-}" rating="${3:-}" words=" ${4:-} " row="${5:-}" own ids id
   [ "$rating" != own ] || ! _units_prose_row "$plan" "$row" || { echo exempt; return 0; }
-  case "$rating:$words" in own:*|*" promoted "*) echo counted; return 0 ;; esac
+  case "$rating:$words" in own:*|regression:*|*" promoted "*) echo counted; return 0 ;; esac
   if ! declare -F fix_policy_covers >/dev/null 2>&1 || ! fix_policy_covers "$pol" "${rating% *}" "${rating#* }"; then
     echo counted; return 0
   fi
@@ -2440,7 +2440,7 @@ UNITS_PROSE_ROW
   [ "$n" = 1 ]
 }
 
-# units_born_counted <plan> -> `<id>\t<S<n> <reach>|own>\t<exempt|counted>` per `units_born` row, in its order; exit 1
+# units_born_counted <plan> -> `<id>\t<S<n> <reach>|own|regression>\t<exempt|counted>` per born row, in its order; exit 1
 # when the plan or its policy cannot be read. `task-add --born` refuses a counted row at fix-cap:.
 units_born_counted() {
   local plan="${1:-}" pol out id r words

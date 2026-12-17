@@ -1091,8 +1091,8 @@ EOF
       done
     fi
     TA_CELL_TASK="$TA_TASK"; TA_BY=""; [ -z "${TA_JUDGED:-}" ] || TA_BY=orchestrator
-    if [ -n "$TA_BORN" ]; then
-      TA_RATING="${TA_BORN#review }"
+    if [ -n "$TA_BORN$TA_BORN_SUITE" ]; then
+      TA_RATING="${TA_BORN#review }"; [ -z "$TA_BORN_SUITE" ] || TA_RATING=regression
       # A row on the orchestrator's own call stays before the release approval and inside the files the other rows
       # name, its tests aside: any tests/<name>.test.sh and any file under tests/lib/ is the fix's own to name. Past
       # either the fix is the person's.
@@ -1113,10 +1113,11 @@ EOF
 $(_units_files_tokens "$TA_FILES")
 EOF
         if [ -n "$TA_OUT" ]; then
-          die "task-add refused — born: own names files outside the plan's: $TA_OUT, $TA_THEIRS; needs: the person — their ruling."
+          TA_RED="$(_proof_last_read "$TA_PLAN" regression owed)"
+          die "task-add refused — born: own names files outside the plan's: $TA_OUT, $TA_THEIRS; needs: the person — their ruling. A fix born of a failed whole run is counted against fix-cap:; end its task cell with ' · born: regression' and run: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID --born regression:${TA_RED%%,*}"
           exit 1
         fi
-      elif [ -z "$TA_BORN_IDS" ] && ! fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }"; then
+      elif [ -z "$TA_BORN_IDS$TA_BORN_SUITE" ] && ! fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }"; then
         die "task-add refused — born: $TA_BORN is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; a typed rating carries no finding to judge: to fix one anyway: task-add $TA_ID --born <record>#<n> --judged '<why>' (yours, counted against fix-cap:)."
         exit 1
       fi
@@ -1130,18 +1131,19 @@ EOF
       TA_COUNT_SAID="exempt under fix-policy: $TA_POL"; TA_RAISED=""; [ "$TA_BORN" != own ] || TA_COUNT_SAID="a document fix, not counted under fix-cap"
       if [ "$TA_CLASS" = counted ]; then
         TA_CAP="$(units_fix_cap "$TA_PLAN")" || case $? in 2) poker_unkept "$TA_PLAN" "no fix-cap: is read and $TA_ID stands in the plan unborn" ;; *)
-          die "task-add refused — born: $TA_BORN has no cap to count against: fix-cap: '$(plan_frontmatter_get "$TA_PLAN" fix-cap)' is no count, or the plan names no rigor: to default it from; $TA_ID stands in the plan unborn, the person's to remove."
+          die "task-add refused — born: ${TA_BORN:-regression:$TA_BORN_SUITE} has no cap to count against: fix-cap: '$(plan_frontmatter_get "$TA_PLAN" fix-cap)' is no count, or the plan names no rigor: to default it from; $TA_ID stands in the plan unborn, the person's to remove."
           exit 1 ;; esac
         if [ "$TA_NCOUNT" -ge "$TA_CAP" ]; then
           if [ "$(plan_frontmatter_get "$TA_PLAN" fix-cap-raiser)" != person ]; then
             TA_RAISED="$TA_NCOUNT"; TA_CAP=$((TA_NCOUNT + 1))
             [ -n "${TA_WHY:-}" ] || {
-              die "task-add refused — $TA_NCOUNT of cap $TA_NCOUNT rows are counted, and a raise of fix-cap says why: task-add $TA_ID --born '${TA_BORN:-$TA_BORN_IDS}' --why '<why this fix is owed past the cap>'; $TA_ID stands in the plan unborn until then. Nothing was written."
+              die "task-add refused — $TA_NCOUNT of cap $TA_NCOUNT rows are counted, and a raise of fix-cap says why: task-add $TA_ID --born '${TA_BORN:-${TA_BORN_IDS:-regression:$TA_BORN_SUITE}}' --why '<why this fix is owed past the cap>'; $TA_ID stands in the plan unborn until then. Nothing was written."
               exit 1
             }
           else
             [ "$TA_BORN" != own ] || { die "task-add refused — born: own is past fix-cap: $TA_NCOUNT of cap $TA_CAP rows are counted, $TA_THEIRS; or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."; exit 1; }
-            die "task-add refused — $LINE_CAP_COUNTS: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
+            TA_DISP="this finding goes to the review findings disposition, or "; [ -z "$TA_BORN_SUITE" ] || TA_DISP=""
+            die "task-add refused — $LINE_CAP_COUNTS: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; ${TA_DISP}the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
             exit 1
           fi
         fi
@@ -1198,13 +1200,13 @@ EOF
           TA_FOURTHS="${TA_FOURTHS}${TA_FOURTH#a fourth fix on }"$'\n'
         fi
       done <<EOF
-$(_units_files_tokens "$TA_FILES")
+$([ -n "$TA_BORN_SUITE" ] || _units_files_tokens "$TA_FILES")
 EOF
       if [ -n "${TA_CALL:-}" ] && [ -z "$TA_FOURTHS" ]; then
         die "task-add refused — --call registers a fourth fix on one file, and $TA_ID is no fourth fix on any file; task-add $TA_ID again without --call, --cause, --belongs and --kept."
         exit 1
       fi
-      TA_CELL_TASK="$TA_CELL_TASK · born: ${TA_BORN%% *}"
+      [ -z "$TA_BORN" ] || TA_CELL_TASK="$TA_CELL_TASK · born: ${TA_BORN%% *}"
     fi
     # A floor-born marker is admitted only with a recorded red behind it (`born_floor_backing`), and names it:
     # ` of=regression`, ` of=point@<12-hex>`, ` of=standing@<12-hex>` or ` of=run@<12-hex>`; a point's red also names
@@ -1222,7 +1224,6 @@ EOF
       TA_BORN_OF="$BFB_OF"; TA_CELL_TASK="$TA_CELL_TASK · born: regression"
     fi
 
-    # The declaration rides the task cell beside the born tag, where `units_questions` lifts it.
     [ -z "$TA_QUESTIONS" ] || TA_CELL_TASK="$TA_CELL_TASK · questions: $TA_QUESTIONS"
     pv_task_cells_or_refuse "$TA_ID" "$TA_CELL_TASK"
     TA_ART_CELL=""
@@ -1278,14 +1279,12 @@ EOF
         exit 1
       }
     fi
-    # An own row's call is what is decided, the section's first sentence, asked before the row is born.
     if [ "$TA_BORN" = own ]; then
       TA_DECIDED="$(plan_read_section "$TA_PLAN" "$TA_ID" | awk 'NF { sub(/\. .*/, "."); print; exit }')"
       TA_BELONGS="$(printf '%s\n' "$TA_CAUSE" | awk -F' · ' '{ for (i = 2; i <= NF; i++) if (sub(/^belongs: */, "", $i)) print $i }')"
       ruling_call "$TA_PLAN" - "$TA_DECIDED" "row=$TA_ID" "cause=${TA_CAUSE%%" · "*}" "belongs=$TA_BELONGS" "adds=$TA_MIN" by=task-add >/dev/null \
         || { TA_RC=$?; DIE_SAID="— its own call is not recorded"; exit "$TA_RC"; }
     fi
-    # A fourth fix taken on the orchestrator's call is that call, recorded once the second opinion is asked.
     if [ -n "${TA_CALL:-}" ] && [ -n "$TA_FOURTHS" ]; then
       TA_CALL_ID="$(ruling_call "$TA_PLAN" - "$TA_CALL" "row=$TA_ID" ${TA_CALL_FACTS[@]+"${TA_CALL_FACTS[@]}"} "adds=$TA_MIN" by=fourth-fix)" \
         || { TA_RC=$?; DIE_SAID="— its call on a fourth fix is not recorded"; exit "$TA_RC"; }
@@ -1312,8 +1311,7 @@ EOF
     [ -z "$TA_REV_ART" ] || say "task-add — $TA_ID is a review row: its Files carry one record per question it is dealt${TA_ART_CELL:+, its artifact cell the first, $TA_ART_CELL}."
     [ "$TA_BORN" != own ] || say "task-add — $TA_ID is born on the orchestrator's own call · $TA_COUNT_SAID; the release card lists it."
     [ -z "$TA_BORN" ] || [ "$TA_BORN" = own ] || say "task-add — $TA_ID is review-born ($TA_BORN); say so in the review findings disposition · $TA_COUNT_SAID"
-    [ -z "$TA_BORN_SUITE" ] || say "task-add — $TA_ID is regression-born ($TA_BORN_SUITE), backed by of=$TA_BORN_OF${BFB_POINT:+, a red of the run of point $BFB_POINT, after ${BFB_ROWS//,/, }}: its landing holds every review's cover (D9), and it counts against no fix-cap."
-    # The row answers each finding it names, so its owed item closes.
+    [ -z "$TA_BORN_SUITE" ] || say "task-add — $TA_ID is regression-born ($TA_BORN_SUITE), backed by of=$TA_BORN_OF${BFB_POINT:+, a red of the run of point $BFB_POINT, after ${BFB_ROWS//,/, }}: its landing holds every review's cover (D9) · $TA_COUNT_SAID."
     for TA_BID in $(printf '%s' "$TA_BORN_IDS" | tr ',' ' '); do
       poker_owed_close "$REPO_REAL" "$(finding_owed_key "$TA_BID")" "task-add $TA_ID"
       say "task-add — $TA_ID answers $(clean "$TA_BID")"

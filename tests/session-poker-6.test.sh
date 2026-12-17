@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §REPLY-SEQ, §BRIEF-PINS,
-# §AMEND-NARROW, §REVIEW-FILES. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
+# §AMEND-NARROW, §REVIEW-FILES, §RED-ROUTE. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
 
 set -uo pipefail
 
@@ -1136,6 +1136,23 @@ expect_eq "ADV-3b …both of them, as the page does" "$(adv_kind "$SEV_REPO/$ADV
 ADV_PLAIN="$(sev_render plain)"; ADV_TREE="${ADV_PLAIN#*|}"; ADV_TREE="${ADV_TREE%/$SEV_PAGE}"
 expect_eq "ADV-4 the render leaves the page as committed (render exit 0, page identical)" "0|0" \
   "${ADV_PLAIN%%|*}|$(cmp -s "$SEV_REPO/$ADV_PAGE" "$ADV_TREE/$ADV_PAGE"; echo $?)"
+
+section "§RED-ROUTE: the refusal of an outside own-call fix prints the route of a fix born of a failed run"
+# fails-when: the refusal names no route for a fix born of a failed whole run, or the command it prints does not register
+# the fix, with the suite the plan's red owes in its born event.
+RR="$(make_repo red-route)"; ( cd "$RR" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+RR_P="$(vc_plan "$RR" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |')"; vc_15 "$RR" "$RR_P"
+printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/x.log|owed=b.test.sh|at=2026-10-22T10:00:00Z\n' "$(git -C "$RR" rev-parse HEAD)" >> "$(plan_fixture_log "$RR_P")"
+seal_fixture "$RR_P" "$(plan_fixture_log "$RR_P")"
+printf '\n## T9 — Fix the red\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' >> "$RR_P"
+rr_row() { ta_put "$RR_P" "| T9 | 4 | build | Fix the red. It is green.$1 | — | 30 | REQ-1 | lib/zz.sh | — |"; }
+rr_row ' · born: own'; poke "$RR" task-add T9 --born own
+RR_CMD="${OUT##*run: }"; RR_CMD="${RR_CMD%%$'\n'*}"
+expect_eq "RR-1 an own-call fix outside the plan is refused (exit 1), printing the command for the suite the red owes" \
+  "1|bash ${BIONIC_HOOKS_DIR}/session-poker.sh task-add T9 --born regression:b.test.sh" "$RC|$RR_CMD"
+rr_row ' · born: regression'; RR_RC=0; ( cd "$RR" && env CLAUDE_CODE_SESSION_ID="$SID" bash -c "$RR_CMD" ) >/dev/null 2>&1 || RR_RC=$?
+expect_eq "RR-2 AC-14.1 the command as printed registers the fix (exit 0): one born event" "0|1" \
+  "$RR_RC|$(/usr/bin/grep -c '|ev=born|row=T9|reason=regression b.test.sh|' "$(plan_fixture_log "$RR_P")" || :)"
 
 section "§PROOF-USAGE: proof-add's usage says where its path is read from"
 poke "$AN" proof-add
