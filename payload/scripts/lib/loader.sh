@@ -126,6 +126,13 @@ bionic_need() {
   return 1
 }
 
+# The one wording of a failed read, write or load, given what failed; the caller adds what follows.
+bionic_unread() { printf '%s could not be read' "$1"; }
+bionic_unwritten() { printf '%s could not be written' "$1"; }
+bionic_unloaded() {
+  printf '%s could not be loaded from %s; reinstall the plugin (claude plugin install bionic@bionic)' "$1" "${BIONIC_LIB:-${_bionic_loader_dir:-the plugin lib/}}"
+}
+
 # The stub, printed for a hook to carry and for a probe to run with "$0" set to a hook's path. Without
 # this file beside the hook it defines the two calls in the loader's own words.
 bionic_loader_pin() {

@@ -120,17 +120,17 @@ trap 'run_last $?' EXIT
 # A record that cannot be read or written, or a library that cannot be loaded, is refused in one form by every verb, so
 # each names what failed and the whole command to run again the same way. Each exits with its site's code, else 2.
 poker_unread() {  # <what could not be read> <verb and arguments to run again> [exit code]
-  die "REFUSED — $1 could not be read, so nothing was written; run again: bash ${HOOK_DIR}/session-poker.sh $2"
+  die "REFUSED — $(bionic_unread "$1"), so nothing was written; run again: bash ${HOOK_DIR}/session-poker.sh $2"
   exit "${3:-2}"
 }
 poker_fold_unread() { poker_unread "the run's facts" "$@"; }  # <verb and arguments to run again> [exit code]
 # An empty <verb> names no command to run again: the act is done, and only the fix <what> names mends its record.
 poker_unwritten() {  # <what could not be written> <verb and arguments to run again, or empty> [exit code]
-  die "REFUSED — $1 could not be written${2:+; run again: bash ${HOOK_DIR}/session-poker.sh $2}"
+  die "REFUSED — $(bionic_unwritten "$1")${2:+; run again: bash ${HOOK_DIR}/session-poker.sh $2}"
   exit "${3:-2}"
 }
 poker_unloaded() {  # <the library or libraries> <verb and arguments to run again> [exit code]
-  die "REFUSED — $1 could not be loaded from ${BIONIC_LIB:-the plugin lib/}, so nothing was written. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash ${HOOK_DIR}/session-poker.sh $2"
+  die "REFUSED — $(bionic_unloaded "$1"), then run again: bash ${HOOK_DIR}/session-poker.sh $2. Nothing was written."
   exit "${3:-2}"
 }
 poker_need() { bionic_need "$1" "$2" || poker_unloaded "lib/$1" "$3" "${4:-2}"; }  # <lib> <function> <verb to run again> [exit code]
@@ -827,9 +827,9 @@ $1"; shift ;;
   *) usage "unknown verb: $VERB" ;;
 esac
 
-# -- portable facts. now_epoch reads the machine's clock, never a suite's pinned one.
+# -- portable facts. now_epoch: lib/time.sh clock_epoch, by the poker's name.
 
-now_epoch() { time_local -1 %s; }
+now_epoch() { clock_epoch; }
 
 # row_has_key: whether the line carries <key> at all, since present-and-empty and absent differ.
 row_has_key() {  # <line> <key>

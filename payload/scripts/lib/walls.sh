@@ -776,8 +776,8 @@ matrix_load() {  # <plan> [head]
         for (i = 2; i <= NF; i++) { if ($i ~ /^question=/) q = substr($i, 10); if ($i ~ /^head=/) x = substr($i, 6); if ($i ~ /^result=/) r = substr($i, 8) }
         if (q == "evidence") { last = (r == "pass") ? x : ""; fl = (r == "flag") ? x : "" } } END { print last "," fl }')"
     fh="${lh#*,}"; lh="${lh%,*}"
-    if [ -n "$lh" ] && { [ "$lh" = "$h" ] || facts_cover "$rp" "$lh" "$h" evidence >/dev/null 2>&1; }; then h="$lh"
-    elif [ -z "$fh" ] || ! { [ "$fh" = "$h" ] || facts_cover "$rp" "$fh" "$h" evidence >/dev/null 2>&1; }; then fh=""; fi
+    if [ -n "$lh" ] && { [ "$lh" = "$h" ] || facts_cover "$rp" "$lh" "$h" >/dev/null 2>&1; }; then h="$lh"
+    elif [ -z "$fh" ] || ! { [ "$fh" = "$h" ] || facts_cover "$rp" "$fh" "$h" >/dev/null 2>&1; }; then fh=""; fi
   fi
   MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$h" "$fh")" || rc=$?
   case "$rc" in 0) ;; 1) MATRIX_CELLS="" ;; *) return 2 ;; esac
@@ -1171,7 +1171,7 @@ Cannot open:   $_ls
 Nothing in it can be checked, so no commit is admitted against it. It is not closed and it
 is not gone, so no other plan is read in its place.
 Fix: restore read access (for example: chmod u+r on the plan, u+rx on its folder), then commit."
-  refuse exit2 commit "the bound plan cannot be read" "restore read access to the plan" "$_eg_detail"
+  refuse exit2 commit "$(bionic_unread "the bound plan")" "restore read access to the plan" "$_eg_detail"
 }
 
 # _eg_refuse_shape -> the refusal for _eg_f, plan_shape_faults' lines: a gone plan names its approved copy; any other
@@ -1282,8 +1282,8 @@ Fix: name the plan for its directory, then commit again:
 # refused. With no log, no canonical_sdlc_version or 14 is no run.
 # [WALL: tests/plan-page.test.sh]
 _eg_v15_unreadable() {
-  refuse exit2 commit "the run's facts could not be read" "run the commit again" \
-"canonical-sdlc plan at version ${SDLC_VERSION}: the run's facts could not be read, so nothing this commit owes can be judged.
+  refuse exit2 commit "$(bionic_unread "the run's facts")" "run the commit again" \
+"canonical-sdlc plan at version ${SDLC_VERSION}: $(bionic_unread "the run's facts"), so nothing this commit owes can be judged.
 Plan: $PLAN
 Fix: run the commit again; the fold's own line above names why it failed."
 }
@@ -1412,8 +1412,8 @@ _eg_refuse_readings() {
   local gaps lines _eg_debts
   gaps="$(_eg_reading_gaps "$2")"
   [ -n "$gaps" ] || return 0
-  lines="$(printf '%s\n' "$gaps" | awk -F'\t' -v failing="$(eg_review_failing_line)" '
-    $1 == "unreadable" { print "- the review record cannot be read here: lib/proof.sh is not loaded beside units.sh" }
+  lines="$(printf '%s\n' "$gaps" | awk -F'\t' -v failing="$(eg_review_failing_line)" -v unl="$(bionic_unloaded lib/proof.sh)" '
+    $1 == "unreadable" { print "- the review record is unread here: " unl }
     $1 == "absent"     { print "- " $2 ": no review, and no waiver" }
     $1 == "failing"    { printf failing "\n", $2, $3 }')"
   #   A declared debt alone is not a reading: its own fact and fix.
@@ -1454,7 +1454,7 @@ _eg_refuse_floor_absent() {
     why="$(proof_floor_absent "$(proof_run_plan "$PLAN")")" || return 0
     why="the run holds no regression proof: ${why} (the judge's regression absent)"
   else
-    why="the regression's proof line cannot be read here: lib/proof.sh is not loaded beside units.sh"
+    why="the regression's proof line is unread here: $(bionic_unloaded lib/proof.sh)"
   fi
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step ${from} the regression is owed: ${why}.
 Plan: $PLAN
@@ -1634,7 +1634,7 @@ validate_net_zero() {
   case $? in
     0) ;;
     1) lacks="${lacks:+$lacks; }the run holds no approval of doctrine-growth" ;;
-    *) lacks="${lacks:+$lacks; }the run's facts could not be read, so no approval of doctrine-growth is known" ;;
+    *) lacks="${lacks:+$lacks; }$(bionic_unread "the run's facts"), so no approval of doctrine-growth is known" ;;
   esac
   [ -n "$lacks" ] || return 0
 
@@ -1880,7 +1880,7 @@ _eg_v15_step_asks() {
        elif [ "$miss" = 0 ]; then
          #          A landing stands for a merge only while the merge reads over the integration branch as last fetched.
          v="$( { . "$BIONIC_LIB/plan.sh" && . "$BIONIC_LIB/line.sh"; } >/dev/null 2>&1 \
-                 || { printf 'unread\t-\t-\tlib/line.sh cannot be loaded'; exit 2; }
+                 || { printf 'unread\t-\t-\t%s' "$(bionic_unloaded lib/line.sh)"; exit 2; }
                [ -n "$(plan_integration_branch "$PLAN")" ] || exit 0
                line_merge_seen "$PLAN" "$BIONIC_ROOT")" \
            || _eg_v15_ask "Step 8's merge: the integrate row's landing, with no merge read: $(printf '%s' "$v" | cut -f4)"
@@ -1985,9 +1985,9 @@ validate_matrix() {
   local rows ac tier status ev aud key val deferred row_is_waived ev_abs ucv owed live_exit
 
   if ! _eg_matrix_once; then
-    block_matrix "the run's facts could not be read" "run the commit again" \
-      "the run's facts could not be read, so no criterion's state can be judged." \
-      "run the commit again; if it is refused the same way, the run's log or its record cannot be read: bash payload/scripts/reader.sh <plan> step names why."
+    block_matrix "$(bionic_unread "the run's facts")" "run the commit again" \
+      "$(bionic_unread "the run's facts"), so no criterion's state can be judged." \
+      "run the commit again; if it is refused the same way, bash payload/scripts/reader.sh <plan> step names why the run's log or its record is unread."
   fi
   # The plan card's own check of the criteria (lib/units.sh `units_runnable`): a plan edited after its card reaches
   # this step too, and is never verified on criteria that cannot be.
