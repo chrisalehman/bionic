@@ -2,7 +2,7 @@
 # tests/slow-suite.test.sh — time refuses no landing, and a slow suite is shown: a row whose suite ran past the limit lands
 # through `ready`; the scheduler's tick names the suite and its seconds and the release card counts it, from one reader,
 # payload/scripts/lib/line.sh `line_slow_open`, until the suite's next landing run comes in under the limit. The card's
-# record, which only a draw past early writes, is read in release-approval-2.test.sh §SLOW-RECORD.
+# record, which only a draw past early writes, is read in the release card suite's §SLOW-RECORD.
 # Usage: bash tests/slow-suite.test.sh
 #
 # FIXTURE FIDELITY (rule "Fixture fidelity", .claude/rules/test-harness.md): the landing's model world (tests/lib/world.sh,
