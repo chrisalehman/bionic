@@ -5,8 +5,8 @@
 # superset of `(^|[;&| ])bash +tests/run\.sh`: any new arm is a wall, so measure both directions. bash 3.2, POSIX awk.
 #
 # Exports, each taking the command as $1:
-#   cmd_class                         -> the class by priority: suite > bootstrap > install > build > heavy > none
 #   cmd_class_lines                   -> "<class><TAB><segment>" per non-empty segment
+#   cmd_class_pick <class lines>      -> CMD_CLASS_PICKED: suite > bootstrap > install > build > heavy > none
 #   cmd_suite_claims <cmd> [<root>] [<cwd>] -> "<kind>\t<target>\t<run>" per suite segment
 #   cmd_claim_scope <root> <basename> <path> -> rc 0 <root>/tests/<basename>, 1 elsewhere, 2 unplaceable
 #   cmd_suite_loop_lines              -> one `bash <path>` per suite a literal `for` header names
@@ -102,16 +102,18 @@ CMD_RUN_NORM_AWK='
 # `fc`. git-argv.sh `cmd_word_fold` is the shell twin. `cmd_head_fold` folds only the first word: macOS awk walks
 # even an anchored regex over the whole string. No apostrophe may appear in this text.
 CMD_WORD_FOLD_AWK='
-    function cmd_word_fold(w,   n, C, i, j, o) {
-      if (w !~ /[ABCDEFGHIJKLMNOPQRSTUVWXYZ]/) return w
-      if (w ~ /^[!-~]*$/) o = tolower(w)
-      else {
-        n = split(w, C, ""); o = ""
-        for (i = 1; i <= n; i++) {
-          j = index("ABCDEFGHIJKLMNOPQRSTUVWXYZ", C[i])
-          o = o (j ? substr("abcdefghijklmnopqrstuvwxyz", j, 1) : C[i])
-        }
+    function word_lower(w,   n, C, i, j, o) {
+      if (w ~ /^[!-~]*$/) return tolower(w)
+      n = split(w, C, ""); o = ""
+      for (i = 1; i <= n; i++) {
+        j = index("ABCDEFGHIJKLMNOPQRSTUVWXYZ", C[i])
+        o = o (j ? substr("abcdefghijklmnopqrstuvwxyz", j, 1) : C[i])
       }
+      return o
+    }
+    function cmd_word_fold(w,   o) {
+      if (w !~ /[ABCDEFGHIJKLMNOPQRSTUVWXYZ]/) return w
+      o = word_lower(w)
       if (o ~ /^(cd|pushd|popd|wait|exit|return|exec|eval|source|if|then|else|elif|fi|case|esac|for|select|while|until|do|done|in|function)$/) return w
       return o
     }
@@ -209,16 +211,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       c = fc(c)
       return (c == "test.sh" || c ~ /\.test\.sh$/)
     }
-    function fc(w,   n, C, i, j, o) {
-      if (!FOLD || w !~ /[ABCDEFGHIJKLMNOPQRSTUVWXYZ]/) return w
-      if (w ~ /^[!-~]*$/) return tolower(w)
-      n = split(w, C, ""); o = ""
-      for (i = 1; i <= n; i++) {
-        j = index("ABCDEFGHIJKLMNOPQRSTUVWXYZ", C[i])
-        o = o (j ? substr("abcdefghijklmnopqrstuvwxyz", j, 1) : C[i])
-      }
-      return o
-    }
+    function fc(w) { return (!FOLD || w !~ /[ABCDEFGHIJKLMNOPQRSTUVWXYZ]/) ? w : word_lower(w) }
     # A claim path folded to meet the case-exact `cmd_claim_scope`: under the root it takes the root spelling;
     # the `tests` directory and the file name fold, other components stay as typed.
     function fold_path(p,   r, b, d, x) {
@@ -2125,14 +2118,8 @@ cmd_suite_loop_lines() {  # <command> -> one `bash <path>` line per suite a lite
   printf '%s' "${1-}" | _cmd_class_awk looplines
 }
 
-cmd_class() {  # <command> -> the class name, by priority (none when it has none)
-  # `case` matches the class column without a fork, a newline before and a tab or newline after, so `not-suite`
-  # never answers `suite`. `cmd_class_pick` holds the order.
-  cmd_class_pick "$(cmd_class_lines "${1-}")"
-  printf '%s' "$CMD_CLASS_PICKED"
-}
-
-# The class of the command from its `cmd_class_lines`, by priority, assigned to CMD_CLASS_PICKED: no fork.
+# The class of the command from its `cmd_class_lines`, by priority, assigned to CMD_CLASS_PICKED: no fork. `case`
+# matches the class column with a newline before and a tab or newline after, so `not-suite` never answers `suite`.
 CMD_CLASS_PICKED=""
 cmd_class_pick() {  # <class lines> -> sets CMD_CLASS_PICKED to the highest-priority class, else none
   local lines=$'\n'"${1-}"$'\n' c

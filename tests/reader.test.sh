@@ -396,11 +396,14 @@ words_wall() {
   bash -c 'L="$1"; shift; . "$L/root.sh" && . "$L/run.sh" && . "$L/units.sh" && . "$L/walls.sh" >/dev/null 2>&1 || exit 9
     PLAN="$1"; RIGOR="$(plan_frontmatter_get "$1" rigor)"; shift; "$@"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$@"
 }
+# fw_first <plan> -> the first criterion the one check (lib/units.sh `units_runnable`), which the commit check asks, names
+# for an empty Fails when cell.
+fw_first() { pr_lib units.sh units_runnable "$1" criteria | awk -F': ' 'index($0, "Fails when cell is empty") { print $1; exit }'; }
 words() {
   local p="$D/plans/epic-x/$1.plan.md"
   printf 'criterion %s\n' "$(W=$1 flat criterion AC-1.1)" "$(W=$1 flat criterion AC-1.2)"
   printf 'tiers %s\n' "$(pr_lib reader.sh reader_cells "$p" | awk -F'\037' '{ printf "%s:%s ", $1, $4 }')"
-  printf 'fails-when %s\n' "$(words_wall "$p" matrix_fails_when_missing "$p")"
+  printf 'fails-when %s\n' "$(fw_first "$p")"
   printf 'sums %s\n' "$(pr_lib plan-read.sh plan_read_criterion_sums "$p" test | tr '\t\n' ':;')"
   printf 'close %s\n' "$(words_wall "$p" matrix_close_rows "$p" | paste -sd' ' -)"
 }
@@ -522,10 +525,12 @@ expect_eq "TC-4 AC-11.1 the stale check sums each criterion of a shared cell and
 expect_eq "TC-5 AC-11.1 each criterion of a shared cell takes the row's Task cell" "AC-1.1	T1;AC-1.2	T1;AC-2.1	9;AC-2.2	9;" \
   "$(pr_lib reader.sh plan_read_criterion_task "$TP" | tr '\n' ';')"
 expect_eq "TC-6 AC-11.1 the commit check's fails-when wall names the first criterion of a shared cell with none" "AC-2.1" \
-  "$(words_wall "$TP" matrix_fails_when_missing "$TP")"
+  "$(fw_first "$TP")"
 expect_eq "TC-7 AC-11.1 the close's rows are both criteria of a shared cell owed at 9 on the close measure" "AC-2.1 AC-2.2" \
   "$(words_wall "$TP" matrix_close_rows "$TP" | paste -sd' ' -)"
-TC_CARD="$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" step3 "$TP" 2>&1)"; TC_RC=$?
+# The card refuses a criterion with no Fails when, so it draws the plan with the close's cell filled.
+TCC="$D/plans/epic-x/twocard.plan.md"; sed -e 's/| — | 9 |$/| the report is wrong | 9 |/' "$TP" > "$TCC"; mkdir -p "$(dirname "$(rl twocard)")"; cp "$(rl two)" "$(rl twocard)"
+TC_CARD="$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" step3 "$TCC" 2>&1)"; TC_RC=$?
 expect_eq "TC-8 AC-11.1 the plan's card draws and counts four criteria in two rows" "0|4 matrix rows" \
   "$TC_RC|$(printf '%s\n' "$TC_CARD" | /usr/bin/grep -o '[0-9]* matrix rows')"
 # A run past its design card whose cell carries words beside its id reads that cell whole, as one name, comma and all:
@@ -840,7 +845,8 @@ sg() {
   printf 'key=k%s\nkind=work\nwho=%s:w-q%s\nasked=1000\nholder=-\n' "$1" "$SID" "$1" > "$BIONIC_GATE_DIR/requests/$1"
   ( cd "$HR" && CLAUDE_CODE_SESSION_ID="$SID" SR_WHY="$2" P="$HP" bash -c 'H="$1"; shift; say() { :; }; die() { :; }
     resolve_run() { POKER_RUN_PLAN="$P"; POKER_RUN_OPEN=yes; }; for l in roots session gate slots run line; do . "$H/../payload/scripts/lib/$l.sh"; done
-    . "$H/poker/roster.sh"; REPO_REAL="$PWD"; SR_REPORT_ONLY=no; stop_run_gate "$@"' _ "$BIONIC_HOOKS_DIR" "$1" ) >/dev/null 2>&1
+    . "$H/poker/roster.sh"; eval "$(sed -n "/^poker_run_open()/,/^}/p" "$H/session-poker.sh")"
+    REPO_REAL="$PWD"; SR_REPORT_ONLY=no; stop_run_gate "$@"' _ "$BIONIC_HOOKS_DIR" "$1" ) >/dev/null 2>&1
 }
 sg 901 'a person stopped it'
 expect_eq "a request a person stops is a hand event" \
@@ -1155,7 +1161,11 @@ expect_eq "PR-3 the reviews part at that commit still stands beside it, and the 
 
 section "USES"
 # fails-when: a use line is not logged, or a list drops its uses.
-printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-*|said=deploys are yours|at=2026-11-02T00:09:00Z\n' >> "$ADL"
+# An early yes lists each approval with the row waiting on it at that row's sum (lib/owed.sh `owed_waiting`).
+printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | Deploy the web. It ships. | approval:deploy-web | 30 | REQ-1 | web.sh | — |\n' >> "$AP"
+UC="$(bash -c '. "$1/roots.sh" && . "$1/owed.sh" && owed_waiting "$2"' _ "${READER%/reader.sh}/lib" "$AP" | awk -F'\t' '$1 == "deploy-web" { print $1 ":" $2 ":" $3 }')"
+expect_true "U0 setup: the plan's row waiting on approval:deploy-web is read with its sum" test -n "$UC"
+printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=%s|said=deploys are yours|at=2026-11-02T00:09:00Z\n' "$UC" >> "$ADL"
 seal_fixture "$AP" "$ADL"
 ao $((T0 + 700)) owed_open approve:deploy-web "t" "poker: r"
 SU="$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; . "$1/reader.sh"; eval "$(sed -n "/^sitrep_standing()/,/^}/p" "$2")"; sitrep_standing "$3"' _ \
@@ -1163,7 +1173,7 @@ SU="$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; . "$1/reader.sh"; eval "$(sed -n
 UD="$(sed -n 's/.*|key=deploy-web|by=standing.1|.*|at=\(.\{10\}\).*/\1/p' "$ADL")"
 expect_regex "U1 the answered ask leaves one use line naming the approval, its words and a date" '^1[|]20[0-9-]{8}$' \
   "$(/usr/bin/grep -c '|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=' "$ADL")|$UD"
-expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-* — deploys are yours|  standing.1 covered deploy-web · $UD" \
+expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-web — deploys are yours|  standing.1 covered deploy-web · $UD" \
   "$(printf '%s\n' "$SU" | paste -sd'|' -)"
 U3_OUT="$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release "$D/release-facts.md" record/x/release-facts.md)"
 expect_eq "U3 the release card counts both lines on one, and its record lists the use" "1|1" \

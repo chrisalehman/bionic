@@ -532,19 +532,17 @@ esac
 # The triple is required from its enums; `mode:` is refused.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-# review-cadence:, fix-policy:, fix-cap:, review-loop-cap: and walk: are judged only when present, against
+# review-cadence:, fix-policy:, fix-cap: and walk: are judged only when present, against
 # lib/run.sh's vocabularies; an empty fix-policy: is refused.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 INTENT=$(yaml_get intent); RIGOR=$(yaml_get rigor); SCALE=$(yaml_get scale)
-HAS_CAD=0; HAS_POL=0; HAS_CAP=0; HAS_LOOP=0
+HAS_CAD=0; HAS_POL=0; HAS_CAP=0
 gs_has_key review-cadence && HAS_CAD=1
 gs_has_key fix-policy && HAS_POL=1
 gs_has_key fix-cap && HAS_CAP=1
-gs_has_key review-loop-cap && HAS_LOOP=1
 if write_gate_header_fault "$(yaml_get mode)" "$INTENT" "$RIGOR" "$SCALE" "$(yaml_get walk)" \
-    "$HAS_CAD" "$(yaml_get review-cadence)" "$HAS_POL" "$(yaml_get fix-policy)" "$HAS_CAP" "$(yaml_get fix-cap)" \
-    "$HAS_LOOP" "$(yaml_get review-loop-cap)"; then
+    "$HAS_CAD" "$(yaml_get review-cadence)" "$HAS_POL" "$(yaml_get fix-policy)" "$HAS_CAP" "$(yaml_get fix-cap)"; then
   _gs_refuse "${WG_FAULT[@]}"
 fi
 
@@ -725,18 +723,11 @@ case "$BASENAME" in
       elif ! plan_read_heading "$GS_PAGE" Design >/dev/null; then
         block_design "no design. It carries no '## Design' section, no 'design:' pointer and no waiver."
       fi
-    fi
-    ;;
-esac
 
-# ---------- adrs: pointer arm ----------
-# [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-#
-# Each path of a spec's `adrs:` (joined by ` · `) resolves as `design:` does, is refused on
-# `..`, and from `sdlc-step` 3 must exist. Its own resolver: the design arm's may not exist.
-case "$BASENAME" in
-  *.spec.md)
-    if [ "$TOOL" = "Write" ] && { [ "$SCALE" = "wave" ] || [ "$SCALE" = "epic" ]; }; then
+      # ---------- adrs: pointer arm ----------
+      # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
+      # Each path of a spec's `adrs:` (joined by ` · `) resolves as `design:` does, is refused on
+      # `..`, and from `sdlc-step` 3 must exist.
       ADRS_STEP=$(yaml_get sdlc-step)
       case "$ADRS_STEP" in
         ''|*[!0-9]*) ;;  # non-numeric or empty sdlc-step -> not in scope
@@ -744,19 +735,12 @@ case "$BASENAME" in
           if [ "$ADRS_STEP" -ge 3 ] 2>/dev/null; then
             ADRS_RAW=$(yaml_get adrs)
             if [ -n "$ADRS_RAW" ]; then
-              resolve_adrs_path() {  # $1 = one raw adrs: path
-                case "$1" in
-                  /*) printf '%s\n' "$1" ;;
-                  specs/*|plans/*|adrs/*|incidents/*|record/*) printf '%s/%s\n' "$DOCS_ROOT" "$1" ;;
-                  *)  printf '%s/%s\n' "$PROJECT_ROOT_FROM_PATH" "$1" ;;
-                esac
-              }
               while IFS= read -r ADR_ONE; do
                 [ -n "$ADR_ONE" ] || continue
                 if grep -qE '(^|/)\.\.(/|$)' <<< "$ADR_ONE"; then
                   _gs_refuse adrs-climb "$ADRS_STEP" "$ADR_ONE"
                 fi
-                ADR_ABS=$(resolve_adrs_path "$ADR_ONE")
+                ADR_ABS=$(resolve_design_path "$ADR_ONE")
                 if [ ! -f "$ADR_ABS" ]; then
                   _gs_refuse adrs-missing "$ADRS_STEP" "$ADR_ONE" "$ADR_ABS"
                 fi

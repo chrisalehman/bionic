@@ -87,7 +87,7 @@ _units_table() {
   _units_read "${1:-}"
 }
 
-# _units_live <plan> -> `<id><TAB><state><TAB><agent><TAB><tree><TAB><base><TAB><held fact>` per row the log moves
+# _units_live <plan> -> `<id><TAB><state><TAB><agent><TAB><tree><TAB><base>` per row the log moves
 # (lib/reader.sh `_READER_ROW_AWK`): `active`, `landed` or `dropped`; the newest tree. Nothing without a log; 2 a failed fold
 _units_live() {
   local plan="${1:-}" log
@@ -104,28 +104,7 @@ _units_live() {
 _units_live_made() {
   _proof_facts_awk -F'|' "$_READER_AWK$_READER_DROP_AWK$_READER_ROW_AWK"'
     END { for (i = 1; i <= _rows; i++) { r = _row_order[i]; s = dropped(r) ? "dropped" : _row_held[r]; $0 = _row_tree_held[r]
-      if (s != "" || $0 != "" || _row_until[r] != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", r, s, _row_name[r], line_kv("path"), substr(line_kv("base"), 1, 8), _row_until[r] } }'
-}
-
-# units_held_fact <plan> <fact> <root> <docs root> -> 0 arrived, 1 not yet, 2 names nothing the run holds, 3 unreadable
-units_held_fact() {
-  local plan="${1:-}" fact="${2:-}" v out
-  v="${fact#*:}"
-  case "$fact" in
-    row:T[0-9]*)
-      [ -n "$(plan_read_row "$plan" Tasks id "$v" 2>/dev/null)" ] || return 2
-      out="$(_units_live "$plan")" || return 3
-      printf '%s\n' "$out" | awk -F'\t' -v id="$v" '$1 == id && ($2 == "landed" || $2 == "dropped") { f = 1 } END { exit !f }' ;;
-    record:?*)
-      units_record_stands "$plan" "" "$v" "${3:-}" "${4:-}" && return 0
-      return 1 ;;
-    decision:D[0-9]*)
-      bionic_need proof.sh _proof_ask && bionic_need reader.sh reader_q_ledger || return 3
-      out="$(_proof_ask "$plan" reader_q_ledger "$plan" "$v")" || return 3
-      [ -n "$out" ] || return 2
-      printf '%s\n' "$out" | awk -F'|' "$_READER_AWK"'{ v = line_kv("verb") } END { exit v == "put" }' ;;
-    *) return 2 ;;
-  esac
+      if (s != "" || $0 != "") printf "%s\t%s\t%s\t%s\t%s\n", r, s, _row_name[r], line_kv("path"), substr(line_kv("base"), 1, 8) } }'
 }
 
 # _units_proofs <plan> -> one `proved:` line per standing proof of the run, in fact order; nothing without lib/proof.sh;
@@ -263,22 +242,16 @@ units_diagnosis() {
   UNITS_DIAG="$got"
 }
 
-# units_review_loop_cap <plan> -> the header's review-loop-cap:; unstated, or no count, the default.
-units_review_loop_cap() {
-  local v
-  declare -F review_loop_cap_ok >/dev/null 2>&1 || return 1
-  v="$(plan_read_header "${1:-}" review-loop-cap)" && review_loop_cap_ok "${v#*=}" || v="=$REVIEW_LOOP_CAP_DEFAULT"
-  printf '%s\n' "$(( 10#${v#*=} ))"
-}
-
-# A pass of the loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+# The failed passes of the loop one question takes before its next pass or its waiver is the person's. A pass of the
+# loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+UNITS_LOOP_PASSES=3
 # units_loop_stop <plan> <record|question> -> 0 when the passes are full (UNITS_LOOP_FULL) and the newest failed
 # confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*.
 units_loop_stop() {
   local q g
   UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
-  bionic_need reader.sh reader_events && bionic_need run.sh review_loop_cap_ok || return 2
+  bionic_need reader.sh reader_events || return 2
   q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
   [ -n "$q" ] || return 1
@@ -288,7 +261,7 @@ units_loop_stop() {
   g="$(reader_events "$1")" || return 2
   g="$(printf '%s\n' "$g" | awk -F'|' -v k="waive:$q" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }')"
-  UNITS_LOOP_CAP=$(( $(units_review_loop_cap "$1") + g ))
+  UNITS_LOOP_CAP=$(( UNITS_LOOP_PASSES + g ))
   [ "$UNITS_LOOP_N" -ge "$UNITS_LOOP_CAP" ] || return 1
   UNITS_LOOP_FULL=yes
   [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]
@@ -330,12 +303,13 @@ units_drop_event() {
 
 # _units_born_facts <plan> -> `<row>\t<reason>\t<finding>\t<promoted>`, the first born event with a reason per row, in
 # fact order; 2 a failed fold.
-_units_born_facts() {
+_units_born_facts() { _units_born_derive _units_born_facts "${1:-}" _units_born_made; }
+_units_born_derive() {
   local plan
-  plan="$(_units_origin "${1:-}")"
+  plan="$(_units_origin "$2")"
   [ -f "$plan" ] && bionic_need proof.sh _proof_facts || return 0
   _proof_fields && _units_facts_at "$plan" || return 2
-  _proof_derive _units_born_facts "$plan" _units_born_made
+  _proof_derive "$1" "$plan" "$3"
 }
 _units_born_made() {
   _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
@@ -471,7 +445,7 @@ units_reader() {
   local plan="${1:-}" decl="${2:-}" rigor scale lvl owed role q deal fix="" r qs first="" mixed=""
   UNITS_READER_SAID=""; UNITS_READER=""
   bionic_need run.sh plan_frontmatter_get && bionic_need proof.sh facts_owed || {
-    UNITS_READER_SAID="the library that deals the questions (lib/proof.sh) did not load"; return 1; }
+    UNITS_READER_SAID="$(bionic_unloaded lib/proof.sh)"; return 1; }
   rigor="$(plan_frontmatter_get "$plan" rigor)"; scale="$(plan_frontmatter_get "$plan" scale)"
   lvl="$(rigor_level "$rigor" 2>/dev/null)" || lvl="${rigor:-none}"
   if ! owed="$(facts_owed "$rigor" "$scale" 2>/dev/null)" || [ -z "$owed" ]; then
@@ -552,6 +526,15 @@ units_kind_offer() {
 }
 
 _units_kind_word() { printf '%s\n' "$UNITS_KINDS" | awk -v k="${1:-}" '$1 == k { print $3; exit }'; }
+
+# units_orchestrator_rows <plan> [<kind>] -> `<id> TAB <kind> TAB <files>` per pending record row no agent was
+# dispatched for: the tick lands it; the fill never asks a writer for an integrate one.
+units_orchestrator_rows() {
+  units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v only="${2:-}" "$(_units_cell_awk)"'
+    $10 == "pending" && $11 !~ /[A-Za-z0-9]/ && $3 ~ /^(test|verify|walk|review|doc|integrate)$/ && (only == "" || $3 == only) \
+      && !($3 == "test" && marked($4)) && ($5 == "" || $5 == "-" || $5 == "—" || tolower($5) == "orchestrator") {
+      printf "%s\t%s\t%s\n", $1, $3, $9 }'
+}
 
 # units_rows <plan> -> the thirteen slots tab-separated, one line per row, in table order, never sorted: the order is
 # the orchestrator's. Exit 1 with no table; 2 a failed fold.
@@ -839,8 +822,9 @@ units_points() {
 }
 
 # units_whole_runs <plan> [<id>] -> `<id> <status> point|regression`, tab-split, per planned run; rc 1: no such <id>.
-units_whole_runs() {
-  units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v want="${2:-}" "$(_units_cell_awk)"'
+units_whole_runs() { units_rows "${1:-}" 2>/dev/null | _units_whole_runs "${2:-}"; }
+_units_whole_runs() {  # [<id>] -> the same, of the rows on stdin
+  awk -F'\t' -v want="${1:-}" "$(_units_cell_awk)"'
     $3 != "test" || tolower($10) == "dropped" || $2 !~ /^[0-9]+$/ { next }
     { k = marked($4) ? "point" : (!reg && $2 + 0 <= 5 && (reg = 1)) ? "regression" : "" }
     k != "" && (want == "" || $1 == want) { printf "%s\t%s\t%s\n", $1, $10, k; f = 1 }
@@ -992,7 +976,7 @@ _units_readings_state() {
   # Exit 2 is the judge's could-not-deal; its stderr tells a failed fold from a plan it cannot deal.
   out="$(facts_state "$plan" "$head" 2>&1)"; rc=$?
   case "$rc:$out" in
-    2:*"could not be read"*) printf "the run's facts could not be read: its facts did not fold; ask again"; return 0 ;;
+    2:*"$(bionic_unread '')"*) printf '%s: its facts did not fold; ask again' "$(bionic_unread "the run's facts")"; return 0 ;;
     2:*) printf "the plan's rigor and scale cannot be dealt"; return 0 ;;
   esac
   out="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $NF != "covered" { $1 = $1; printf "%s%s", (n++ ? "; " : ""), $0 }' OFS=' ')"
@@ -1734,6 +1718,129 @@ units_columns() {
   else printf 'id | step | kind | task | agent | deps | size | serves | Files | worktree | base | status. A reads column is optional and may sit anywhere in the header.'; fi
 }
 
+# units_runs_budget <plan> -> unplanned-runs, 1 when absent; rc 1 with its fault
+units_runs_budget() {
+  local v; v="$(plan_frontmatter_get "${1:-}" unplanned-runs)"
+  case "${v:-1}" in *[!0-9]*) printf 'unplanned-runs: reads %s; it takes a whole number of unplanned whole runs, 1 when absent' "$v"; return 1 ;; esac
+  printf '%s' "${v:-1}"
+}
+
+# units_runnable <plan> [criteria] -> one line a fault the plan's text shows that a later step refuses, each naming its
+# fix, a row's opening on its id; rc 1 with any, 0 none, 2 when the readers do not load. It reads the plan, the design
+# its spec: line names and its header, never the run's log, so the plan card, a change to the plan, a task added later
+# and the commit check ask one question. `criteria` asks the criteria's faults alone.
+units_runnable() {
+  local plan="${1:-}" only="${2:-}" out="" v id kind task files art qs owed n first k r p
+  bionic_need run.sh fix_cap_render && bionic_need scale.sh scale_tier_awk && bionic_need brief.sh brief_contract \
+    && bionic_need proof.sh facts_owed || { printf '%s, so whether it can run is not known\n' "$(bionic_unloaded "the readers of a plan")"; return 2; }
+  case "$only" in ''|criteria) out="$(plan_read_criteria "$plan" 2>/dev/null | awk -F'\t' "$(scale_tier_awk)$_PLAN_CELL_AWK"'
+    { c = cell("criterion"); if (c == "" || seen[c]++) next; n++; t = cell("test-type"); f = cell("fails-when"); gsub(/^[ \t]+|[ \t]+$/, "", f)
+      if (tier_of(t) !~ /^T[0-4]$/) print c ": its test type reads \"" t "\", none of static, unit, hermetic, live and human: write the one its test is"
+      if (f == "" || f == "—" || f == "-") print c ": its Fails when cell is empty: write the defect its test goes red on" }
+    END { if (!n) print "the design holds no criteria: add its ## Test design table, a row per criterion, to the spec the plan'"'"'s spec: line names or to the plan" }')" ;; esac
+  if [ -z "$only" ]; then
+    v="$(units_runs_budget "$plan")" || out="$out"$'\n'"$v"
+    [ "$(plan_regression "$plan")" != yes ] || [ -n "$(_units_table "$plan" | _units_whole_runs | /usr/bin/grep 'regression$')" ] \
+      || out="$out"$'\n'"the plan reads regression: yes and runs the whole suite only at a point in the build: add a test row at step 5 or earlier, not marked · point, for the run after the last build row"
+    [ "$(plan_frontmatter_get "$plan" walk)" != required ] || plan_walk_rows "$plan" >/dev/null \
+      || out="$out"$'\n'"the plan reads walk: required and holds no task of the kind walk: add the walk as a task whose kind is walk, its record its artifact, or set walk: exempt at Step 0"
+    v="$(plan_frontmatter_get "$plan" fix-cap)"
+    fix_cap_render "$v" "$(plan_frontmatter_get "$plan" rigor)" 0 >/dev/null \
+      || out="$out"$'\n'"fix-cap: reads \"$v\" under rigor: $(plan_frontmatter_get "$plan" rigor), which gives no cap: write a whole number or a percent of the rows (fix-cap: 10%)"
+  fi
+  [ -z "$only" ] || { out="${out#$'\n'}"; [ -z "$out" ] || { printf '%s\n' "$out"; return 1; }; return 0; }
+  v="$(_units_table "$plan")"; v="${v#*$'\n'}"
+  while IFS=$'\t' read -r k k r p; do
+    [ -n "$r" ] || continue
+    task="$(printf '%s\n' "$v" | awk -F'\t' -v r="$r" '$1 == r { print $4; exit }')"
+    [ -z "$(plan_read_mark "$task" "$k")" ] || continue
+    case "$k" in
+      waits-run) out="$out"$'\n'"$r waits on the whole run $p, and its task cell says no why: add ' · waits-run: <reason>' to it, or wait on what it reads" ;;
+      *) out="$out"$'\n'"$r waits on $p and both write one file, and its task cell says not what it needs from it: add ' · waits-row: <what it needs>' to it, or drop the wait" ;;
+    esac
+  done <<UNITS_WAITS
+$(units_plan_chain "$plan" 1 "$v" "$( (_UNITS_MEMO_PLAN=""; _units_live() { :; }; _units_held_cmd() { return 1; }; units_edges "$plan") 2>/dev/null)" 2>/dev/null | /usr/bin/grep '^wait	')
+UNITS_WAITS
+  while IFS=$'\037' read -r id kind task files art; do
+    case "$files" in ''|'—'|'-') ;; *)
+      n="$(printf '%s' "$files" | tr ',' '\n' | awk '{ gsub(/`/, ""); gsub(/^[ \t]+|[ \t]+$/, "") } NF && !s[$0]++' | wc -l)"
+      v="$(brief_contract "Files: $files" | sed -n 's/^files=//p' | tr ',' '\n' | /usr/bin/grep -c .)"
+      [ "$v" -ge "$n" ] || out="$out"$'\n'"$id: its Files cell \"$files\" holds an entry that is no path: write each entry as a path a start carries" ;;
+    esac
+    case "$kind" in verify|walk|test|review) ;; *) continue ;; esac
+    first="$(printf '%s' "$files" | tr ',' '\n' | awk '{ gsub(/`/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+      index($0, "record/") && /\.md$/ && !/\.progress\.md$/ && !/(^|\/)assumptions\.md$/ && !s[$0]++')"
+    n="$(printf '%s' "$first" | /usr/bin/grep -c .)"; first="${first%%$'\n'*}"
+    if [ "$kind" != review ]; then
+      [ "$n" -gt 0 ] || out="$out"$'\n'"$id: a $kind row's Files name no record: add its record under record/, named $id.md"
+      continue
+    fi
+    qs="$(units_questions "$(printf '%s\t\t%s\t%s' "$id" "$kind" "$task")")"
+    units_reader "$plan" "$qs" || out="$out"$'\n'"$id: $UNITS_READER_SAID: make its questions one role's"
+    owed="$(units_review_owed "$plan" "$qs")"; set -- $owed
+    [ "$n" -ge "$#" ] || out="$out"$'\n'"$id: its Files name $n record(s), and a review row names one per question it owes ($owed): name a record for each"
+    [ "$n" = 0 ] || [ "$art" = "$first" ] || out="$out"$'\n'"$id: its artifact cell reads \"$art\", and a review row's artifact is its first record: write $first"
+    case "$task" in *" · questions: "*" · "*) out="$out"$'\n'"$id: its · questions: mark is not last in its task cell: move it to the end" ;; esac
+  done <<UNITS_RUNNABLE
+$(plan_read_rows "$plan" Tasks id 2>/dev/null | awk -F'\t' '{ for (i = 1; i <= NF; i++) { k = $i; sub(/=.*/, "", k); c[k] = substr($i, length(k) + 2) }
+  print c["id"] "\037" c["kind"] "\037" c["task"] "\037" c["files"] "\037" c["artifact"]; delete c }')
+UNITS_RUNNABLE
+  out="${out#$'\n'}"
+  [ -n "$out" ] || return 0
+  printf '%s\n' "$out"; return 1
+}
+
+# units_runnable_of <plan> <text> -> units_runnable of the plan text in file <text>, read in <plan>'s place, its
+# relative spec: line naming the spec <plan>'s names: the check of a plan's text not on disk as the plan.
+units_runnable_of() {
+  local d spec rc
+  d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-runnable.XXXXXX")" \
+    || { printf 'no scratch folder holds a copy of the plan, so whether it can run is not known\n'; return 2; }
+  spec="$(plan_read_spec "${1:-}")" && case "$spec" in /*) ;; *) spec="$PWD/$spec" ;; esac
+  awk -v spec="$spec" 'NR == 1 && $0 == "---" { fm = 1; print; next } fm && $0 == "---" { fm = 0 }
+    fm && spec != "" && /^spec:/ { print "spec: " spec; next } { print }' "${2:-}" > "$d/plan.md"
+  units_runnable "$d/plan.md"; rc=$?
+  rm -rf "$d"; return "$rc"
+}
+
+# units_judged <rows> <faults known before> -> each units_runnable line on stdin opened `refuse<TAB>` when its first
+# word, a colon dropped, is one of <rows> (comma-joined) or it is not among <faults known before>, else `note<TAB>`.
+# An approved plan was judged at its approval, so a later act answers for what it changed and only notes the rest.
+units_judged() {
+  { printf '%s\n' "${2:-}"; printf '\034\n'; cat; } | awk -v rows=",${1:-}," '
+    $0 == "\034" { part = 1; next }
+    !part { known[$0] = 1; next }
+    NF { w = $1; sub(/:$/, "", w); print ((index(rows, "," w ",") || !($0 in known)) ? "refuse" : "note") "\t" $0 }'
+}
+
+# units_plan_chain <plan> <writer ceiling> <rows> <edges> -> units_width's lines over the pending and active <rows>, then
+# `wait TAB <waits-run|waits-row> TAB <row> TAB <on>` per wait that owes a reason: a build row's on a whole run no file
+# explains, and one its author wrote on a row it shares a file with, the row's own id in its reads; rc 1, units_width's
+# words, when no chain is read.
+units_plan_chain() {
+  local out
+  out="$( { printf '%s\n' "$3" | awk -F'\t' '$1 != "" && ($10 == "pending" || $10 == "active") {
+        m = 0; if (match($7, /^[0-9]+/)) m = substr($7, 1, RLENGTH) + 0; print "N\t" $1 "\t" m }'
+      printf '%s\n' "$4" | awk -F'\t' 'NF >= 2 && $1 != "" && !(($1, $2) in seen) { seen[$1, $2] = 1; print "E\t" $1 "\t" $2 }'
+    } | units_width "$2" "$1" 2>&1 )" || { printf '%s\n' "$out"; return 1; }
+  printf '%s\n' "$out"
+  { printf '%s\n' "$4"; printf '\034\n'; printf '%s\n' "$3"; printf '\034\n'; printf '%s\n' "$out"; } | awk -F'\t' '
+    $0 == "\034" { part++; next }
+    part == 0 { if (NF >= 3) rd[$1, $2] = "," $3 ","; next }
+    part == 1 { kind[$1] = $3; next }
+    $1 == "edge" && $4 == "after-point" && kind[$3] == "build" { print "wait\twaits-run\t" $3 "\t" $2 }
+    $1 == "edge" && $4 == "shared-file" && index(rd[$2, $3], "," $2 ",") { print "wait\twaits-row\t" $3 "\t" $2 }'
+}
+
+# units_review_owed <plan> <questions> -> the questions a review row owes, space-separated: the declared ones, else
+# the rigor's deal.
+units_review_owed() {
+  if [ -n "$2" ]; then printf '%s' "${2//,/ }"; return 0; fi
+  bionic_need proof.sh facts_owed || return 1
+  facts_owed "$(plan_frontmatter_get "$1" rigor)" "$(plan_frontmatter_get "$1" scale)" 2>/dev/null \
+    | awk -F'\t' '$1 == "review" && !seen[$2]++ { printf "%s%s", (n++ ? " " : ""), $2 }'
+}
+
 # units_validate <plan> [<origin>] -> one line per broken invariant, each naming its row (or `## Tasks`) and the rule;
 # exit 1 if any, else 0. Every fault is reported, not only the first. <origin>: the plan a copy was made from, whose
 # landing record orders "after the release". No git is asked: the library is a function of the file.
@@ -2091,11 +2198,11 @@ _units_files_tokens() {
 # running at once at earliest starts under the ceiling. A cycle or a bad line: one stderr line, rc 2.
 units_chain() { _units_width_run units_chain "${1-}" 0 ""; }
 
-# units_width <writer ceiling> [<plan>] -> `units_chain`'s lines, `mean` (minutes over makespan) and `narrow <start> <end>
-# <running> <ids>` per stretch where at most half the ceiling runs while a row waits. With <plan>, `edge <from> <to>
-# <class>`, the first that holds: into-point, path (a deps path), shared-file (outside REGISTRY_FILES and the record),
-# artifact, after-point, else unexplained, a read to name and never a wait to remove; `implied <id>` per row waiting
-# by its kind's default alone.
+# units_width <writer ceiling> [<plan>] -> `units_chain`'s lines, `total` (every row's minutes), `mean` (them over
+# makespan) and `narrow <start> <end> <running> <ids>` per stretch where at most half the ceiling runs while a row
+# waits. With <plan>, `edge <from> <to> <class>`, the first that holds: into-point, path (a deps path), shared-file
+# (outside REGISTRY_FILES and the record), artifact, after-point, else unexplained, a read to name and never a wait to
+# remove; `implied <id>` per row waiting by its kind's default alone.
 units_width() {
   local facts=""
   if [ -n "${2:-}" ]; then facts="$(_units_width_facts "$2")" || return 1; fi
@@ -2230,7 +2337,7 @@ _units_width_run() {
       printf "chain\t%s\t%d\nwidth\t%d\n", path, f[start], peak
       if (!full) exit
       for (i = 1; i <= n; i++) area += mins[i]
-      printf "mean\t%.1f\n", (t > 0) ? area / t : 0
+      printf "total\t%d\nmean\t%.1f\n", area, (t > 0) ? area / t : 0
       for (k = 1; k <= nn; k++) printf "narrow\t%d\t%d\t%d\t%s\n", nbeg[k], nend[k], nrun[k], nh[k]
       if (!classes) exit
       for (k = 1; k <= ne; k++) {
@@ -2254,18 +2361,18 @@ _units_width_run() {
 REGISTRY_FILES="tests/CENSUS.md"
 
 # units_born <plan> -> `<id>\t<S<n> <reach>|own>\t<Files cell>` per born event whose reason is `review S<n> <on|off>`
-# or `own`, in fact order; exit 1 when the plan cannot be read. The born event is what the fix-cap counts.
+# or `own`, in fact order; exit 1 when the plan cannot be read. A regression-born row is left out.
 units_born() {
   local out
   out="$(_units_born_scan "${1:-}")" || return 1
-  [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' -v OFS='\t' '{ print $1, $2, $3 }'
+  [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' -v OFS='\t' '$2 != "regression" { print $1, $2, $3 }'
 }
 
 _units_born_scan() {
   local out
   out="$(_units_born_rows "${1:-}" 9)" || return 1
   [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' "$_UNITS_REVIEW_AWK"'
-    $2 == "own" { r = "own" } r != "" { printf "%s\t%s\t%s\t%s\n", $1, r, $5, ($3 != "" ? "of=" $3 : "") ($4 != "" ? " promoted" : "") }'
+    $2 == "own" { r = "own" } $2 ~ /^regression / { r = "regression" } r != "" { printf "%s\t%s\t%s\t%s\n", $1, r, $5, ($3 != "" ? "of=" $3 : "") ($4 != "" ? " promoted" : "") }'
 }
 
 # _units_born_rows <plan> <column> -> `_units_born_facts`' lines, the row's <column> of `units_rows` fifth.
@@ -2291,14 +2398,14 @@ units_fix_policy() {
   if v="$(plan_read_header "${1:-}" fix-policy)"; then printf '%s' "${v#*=}"; else printf '%s' "$FIX_POLICY_DEFAULT"; fi
 }
 
-# units_born_class <plan> <policy> <S<n> <reach>|own> <marker words> [<row id>] -> `exempt` for an `own` row whose
-# Files are all prose, and for a rating inside <policy> whose every ` of=` finding is in this plan's own record
-# directory (a defect its own review may raise unasked); else `counted`, as are ` promoted` and every row when
-# lib/run.sh is not loaded.
+# units_born_class <plan> <policy> <S<n> <reach>|own|regression> <marker words> [<row id>] -> `exempt` for an `own` row
+# whose Files are all prose, and for a rating inside <policy> whose every ` of=` finding is in this plan's own record
+# directory (a defect its own review may raise unasked); else `counted`, as are `regression`, ` promoted` and every row
+# when lib/run.sh is not loaded.
 units_born_class() {
   local plan="${1:-}" pol="${2:-}" rating="${3:-}" words=" ${4:-} " row="${5:-}" own ids id
   [ "$rating" != own ] || ! _units_prose_row "$plan" "$row" || { echo exempt; return 0; }
-  case "$rating:$words" in own:*|*" promoted "*) echo counted; return 0 ;; esac
+  case "$rating:$words" in own:*|regression:*|*" promoted "*) echo counted; return 0 ;; esac
   if ! declare -F fix_policy_covers >/dev/null 2>&1 || ! fix_policy_covers "$pol" "${rating% *}" "${rating#* }"; then
     echo counted; return 0
   fi
@@ -2333,7 +2440,7 @@ UNITS_PROSE_ROW
   [ "$n" = 1 ]
 }
 
-# units_born_counted <plan> -> `<id>\t<S<n> <reach>|own>\t<exempt|counted>` per `units_born` row, in its order; exit 1
+# units_born_counted <plan> -> `<id>\t<S<n> <reach>|own|regression>\t<exempt|counted>` per born row, in its order; exit 1
 # when the plan or its policy cannot be read. `task-add --born` refuses a counted row at fix-cap:.
 units_born_counted() {
   local plan="${1:-}" pol out id r words
@@ -2366,18 +2473,6 @@ _units_born_findings_made() {
   out="$(_units_born_rows "${1:-}" 10)" || return 1
   [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' "$_UNITS_REVIEW_AWK"'
     r != "" && $3 != "" { n = split($3, ids, ","); for (i = 1; i <= n; i++) if (ids[i] ~ /^[^#]+#[1-9][0-9]*$/) printf "%s\t%s\t%s\n", $1, $5, ids[i] }'
-}
-
-# units_born_marks <plan> -> `<id>\t<review|regression>\t<rating or suite>` per born event whose reason is
-# `review S<n> <on|off>` or a regression one, in fact order; exit 1 when the plan cannot be read.
-units_born_marks() {
-  local plan="${1:-}" out alt="regression"
-  [ -n "$plan" ] && [ -r "$plan" ] || return 1
-  declare -F _proof_alias_born >/dev/null 2>&1 && alt="$(_proof_alias_born)"
-  out="$(_units_born_facts "$plan")" || return 1
-  [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' -v balt="$alt" "$_UNITS_REVIEW_AWK"'
-    r != "" { printf "%s\treview\t%s\n", $1, r; next }
-    $2 ~ ("^(" balt ") [^ \t;]") { s = $2; sub(/^[^ ]+ /, "", s); sub(/[ \t;].*$/, "", s); printf "%s\tregression\t%s\n", $1, s }'
 }
 
 # units_fix_cap <plan> -> the fix cap; rc lib/plan-read.sh `allowance_value`'s.
@@ -2429,13 +2524,7 @@ units_growth() {
 }
 
 # _units_born_firsts <plan> -> `<row>\t<reason>` of each row's first born event; 2 a failed fold.
-_units_born_firsts() {
-  local plan
-  plan="$(_units_origin "${1:-}")"
-  [ -f "$plan" ] && bionic_need proof.sh _proof_facts || return 0
-  _proof_fields && _units_facts_at "$plan" || return 2
-  _proof_derive _units_born_firsts "$plan" _units_born_firsts_made
-}
+_units_born_firsts() { _units_born_derive _units_born_firsts "${1:-}" _units_born_firsts_made; }
 _units_born_firsts_made() {
   _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
     line_ev() == "born" && line_kv("row") != "" && !seen[line_kv("row")]++ { printf "%s\t%s\n", line_kv("row"), line_kv("reason") }'

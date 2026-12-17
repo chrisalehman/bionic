@@ -19,6 +19,11 @@ POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"
+# row_states <plan> <id>... -> each row's state, a space between, from one units_rows: one read serves every row a check names.
+row_states() {
+  ( . "$(dirname "$S46_LIB")/units.sh" >/dev/null 2>&1; units_rows "$1" ) | awk -F'\t' -v ids="${*:2}" \
+    'BEGIN { n = split(ids, w, " ") } { s[$1] = $10 } END { for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? " " : ""), s[w[i]] }'
+}
 
 section "§TICK-LANDS: the tick lands a record row on the registration its kind owes, one published event, no cell"
 # A record row has no tree and no ready: the tick lands it (`record_row_land`) once its checks pass, a row that owes a
@@ -42,18 +47,18 @@ TL_P="$(vc_plan "$TL" \
   "| T27 | 5 | verify | a check whose record is named walk.md | — | — | 30 | REQ-1 | .bionic/docs/record/wave-02-other/walk.md | pending | approval:plan | .bionic/docs/record/wave-02-other/walk.md |")"
 vc_15 "$TL" "$TL_P"; sed "s/^base-sha: abc1234$/base-sha: $(git -C "$TL" rev-parse main)/" "$TL_P" > "$TL_P.t" && mv "$TL_P.t" "$TL_P"
 ( cd "$TL" && git add -f "$TL_P" && git commit -qm base ) >/dev/null 2>&1; TL_H="$(s57_commit "$TL" lib/y.sh 'the build the record rows read')"; new_roster "$TL"
-tl_state() { ( . "$(dirname "$S46_LIB")/units.sh" >/dev/null 2>&1; units_rows "$TL_P" ) | awk -F'\t' -v r="$1" '$1 == r { print $10 }'; }
+tl_state() { row_states "$TL_P" "$@"; }
 tl_pub() { cat "$(run_log "$TL_P")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=published|row=$1|commit=$TL_H|kind=record|by=orchestrator|"; }
 tl_plant() { sp_fact "$TL_P" "$1"; }
 tl_said() { printf '%s\n' "$OUT" | /usr/bin/grep "NOT-LANDED $1 "; }
 for f in r21 t22 walk r24a r24b r26; do printf 'question: evidence\nresult: pass\nscope: piece\nverdict: CONFIRMED\n' > "$TL/$TL_D/$f.md"; done
 mkdir -p "$TL/.bionic/docs/record/wave-02-other"; printf 'what the check read\n' > "$TL/.bionic/docs/record/wave-02-other/walk.md"
 TL_ROWS0="$(/usr/bin/grep -E '^(\| T2[1-5] |- T2[1-5]:)' "$TL_P")"
-poke "$TL" tick
+poke "$TL" tick; TL_O0="$OUT"
 expect_eq "TL-1 every record stands and nothing is registered: no row lands" "pending pending pending pending|0" \
-  "$(tl_state T21) $(tl_state T22) $(tl_state T23) $(tl_state T24)|$(cat "$(run_log "$TL_P")" 2>/dev/null | /usr/bin/grep -c '|ev=published|row=T2[1-6]|')"
-expect_eq "TL-2 a review row waits on the walk T23 while it is out: the tick tells no registration of T21 or T26 (TL-3 and TL-4 read the same lines)" \
-  "|" "$(tl_said T21)|$(tl_said T26)"
+  "$(tl_state T21 T22 T23 T24)|$(cat "$(run_log "$TL_P")" 2>/dev/null | /usr/bin/grep -c '|ev=published|row=T2[1-6]|')"
+expect_eq "TL-2 the evidence review T21 waits on the walk T23 while it is out: the tick tells no registration of it, and tells the structure review T26's at once (TL-3 and TL-4 read the same lines)" \
+  "|1" "$(tl_said T21)|$(tl_said T26 | /usr/bin/grep -c 'proof-add review')"
 expect_contains "TL-3 the regression row waits on the whole run's proof at the head" "proof-add regression" "$(tl_said T22)"
 expect_contains "TL-4 the walk row waits on the walk's proof naming its record" "proof-add walk $TL_RD/walk.md" "$(tl_said T23)"
 expect_contains "TL-5 a record row naming two records and no artifact cell names the edit" "edit the artifact cell of T24 in the plan" "$(tl_said T24)"
@@ -83,9 +88,10 @@ expect_eq "TL-WK3 once a walk proof names the walk's record, the same registrati
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 TL_ROWS1="$(/usr/bin/grep -E '^(\| T2[1-5] |- T2[1-5]:)' "$TL_P")"
 poke "$TL" tick
-expect_eq "TL-8 registered, the regression row lands at the next tick: one published event of the record kind at the working head" "landed 1" "$(tl_state T22) $(tl_pub T22)"
+TL_S="$(tl_state T22 T23)"
+expect_eq "TL-8 registered, the regression row lands at the next tick: one published event of the record kind at the working head" "landed 1" "${TL_S%% *} $(tl_pub T22)"
 expect_eq "TL-PENDING the walk row's proof discharged none of the plan's criteria: no published event, one line naming the row" "pending 0|1" \
-  "$(tl_state T23) $(tl_pub T23)|$(tl_said T23 | /usr/bin/grep -c 'T23 registers .*, and every criterion of the plan still reads pending')"
+  "${TL_S#* } $(tl_pub T23)|$(tl_said T23 | /usr/bin/grep -c 'T23 registers .*, and every criterion of the plan still reads pending')"
 printf 'run/v1|ev=proof|ac=AC-1.1|evidence=%s|at=2026-10-22T12:00:01Z\n' "$TL_RD/walk.md" >> "$(plan_fixture_log "$TL_P")"; seal_fixture "$TL_P" "$(plan_fixture_log "$TL_P")"
 poke "$TL" tick; TL_O1="$OUT"
 expect_eq "TL-PENDING-b the same row after one criterion is discharged lands: one published event" "landed 1" "$(tl_state T23) $(tl_pub T23)"
@@ -93,8 +99,8 @@ expect_eq "TL-9 …and no row or step line of theirs is written" "$TL_ROWS1" "$(
 expect_eq "TL-9b …the rows read as they did before any tick" "$TL_ROWS0" "$TL_ROWS1"
 expect_eq "TL-10 T22 landed, T25 is ready" "T25" "$(cd "$TL" && bash -c '. "$1/fill.sh" >/dev/null 2>&1; fill_ready_set "$2" 99999 0' _ "$(dirname "$S46_LIB")" "$TL_P" 2>/dev/null | /usr/bin/grep -x T25)"
 poke "$TL" tick
-expect_contains "TL-5b once the walk lands, the review row is told its registration; its task cell's escaped bar leaves the artifact cell its own" \
-  "proof-add review" "$(OUT="$TL_O1"$'\n'"$OUT"; tl_said T26)"
+expect_contains "TL-5b the structure review row is told its registration; its task cell's escaped bar leaves the artifact cell its own" \
+  "proof-add review" "$(OUT="$TL_O0"$'\n'"$TL_O1"$'\n'"$OUT"; tl_said T26)"
 expect_eq "TL-11 a landed row is not landed twice" "1 1" "$(tl_pub T22) $(tl_pub T23)"
 poke "$TL" tick --watch
 expect_eq "TL-11b …and a pass names a landed row no more, the refused still" "yes|" "$(grep -q 'NOT-LANDED T2' <<< "$OUT" && echo yes)|$(grep -o 'NOT-LANDED [^-]*' <<< "$OUT" | grep -o T22)"
@@ -120,7 +126,7 @@ tm_add() { cat >> "$(plan_fixture_log "$TM_P")"; seal_fixture "$TM_P" "$(plan_fi
 tm_land() {  # <result> -> a fix row's landing at H' with a.test.sh at <result>
   printf 'run/v1|ev=verdict|row=T30|commit=%s|suite=a.test.sh|result=%s|log=/f|at=2026-10-22T13:0%s:00Z\n' "$TM_H2" "$1" "$2" | tm_add
 }
-tm_state() { ( . "$(dirname "$S46_LIB")/units.sh" >/dev/null 2>&1; units_rows "$TM_P" ) | awk -F'\t' -v r="$1" '$1 == r { print $10 }'; }
+tm_state() { row_states "$TM_P" "$@"; }
 tm_pub() { /usr/bin/grep -c "^run/v1|ev=published|row=$1|commit=$TM_H2|kind=record|" "$(run_log "$TM_P")" 2>/dev/null || :; }
 tm_hand() { /usr/bin/grep -c '|ev=hand|' "$(run_log "$TM_P")" 2>/dev/null || :; }
 tm_land red 1
@@ -185,7 +191,7 @@ done
 new_roster "$LV"
 add_row "$LV" name=w-T11 deliverable="$LV_D/live-adversarial.md" duration="1 minute" launched_at="$(iso_ago 600)"
 add_row "$LV" name=w-T12 deliverable="$LV_D/T12-done.md" duration="1 minute" launched_at="$(iso_ago 600)"
-lv_state() { ( . "$(dirname "$S46_LIB")/units.sh" >/dev/null 2>&1; units_rows "$LV_P" ) | awk -F'\t' -v r="$1" '$1 == r { print $10 }'; }
+lv_state() { row_states "$LV_P" "$@"; }
 lv_pub() { cat "$(run_log "$LV_P")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=published|row=$1|.*|kind=record|"; }
 poke "$LV" tick
 expect_eq "TL-12 a launched live review row whose question the judge reads covered lands at the tick, one published event"   "landed 1" "$(lv_state T11) $(lv_pub T11)"
@@ -383,9 +389,10 @@ expect_eq "DUE-5 a second --detach beside the live run is refused (exit 1), and 
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^poker: REFUSED — .* running' && echo yes)|$(st_objects "point-T11@${ST_H1:0:8}" | tr '|' '\n' | /usr/bin/grep '^run_log=' | sort -u | awk 'END { print NR + 0 }')"
 rm -f "$ST_CTL/hold"
 expect_true "DUE-6-pre the detached run ends once the runner is let go" st_until 60 test -s "$ST_LOG.rc"
+DUE_PROVED="$(s46_proved "$PST")"
 expect_eq "DUE-6 its proof is the point's own kind at the head it ran, recorded by the detached side's proof-add" "1" \
-  "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$ST_H1 .*point=T11" || :)"
-[ "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$ST_H1 " || :)" = 1 ] || sed -n '1,40p' "$ST_LOG"
+  "$(printf '%s\n' "$DUE_PROVED" | /usr/bin/grep -c "^proved: kind=point head=$ST_H1 .*point=T11" || :)"
+[ "$(printf '%s\n' "$DUE_PROVED" | /usr/bin/grep -c "^proved: kind=point head=$ST_H1 " || :)" = 1 ] || sed -n '1,40p' "$ST_LOG"
 expect_contains "DUE-6b AC-2.4 …from a run whose run line names the orchestrator as its starter and the point it answers" "|starter=orchestrator|answers=T11|" \
   "$(/usr/bin/grep -F "|ev=run|log=record/wave-01-fixture/point-run-T11-$ST_H1.log|" "$(st_rec)" | tail -n 1)"
 forget_digest "$RST"; poke "$RST" tick
@@ -449,8 +456,11 @@ expect_eq "PL-1 AC-3.3 the facts owe each planned run: T11 ran, T12 neither ran 
 poke "$RST" task-add T12 --drop
 expect_eq "PL-2 AC-3.3 its drop with no message of the person's to read is refused (exit 1), the fact still owed" "1|T11 covered;T12 absent;" "$RC|$(pl_facts)"
 said_as typed "$RST" 'the run after T5 is not needed'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop
-expect_eq "PL-3 AC-3.3 …and on the person's latest message it is dropped (exit 0), the fact held" "0|T11 covered;T12 covered;|1" \
-  "$RC|$(pl_facts)|$(/usr/bin/grep -c '|ev=drop|row=T12|why=the run after T5 is not needed|message=.*|session=' "$(plan_fixture_log "$PST")")"
+expect_eq "PL-2b …on a message that states no drop it is refused (exit 1), asking it, the fact still owed" "1|1|T11 covered;T12 absent;" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them: Drop T12')|$(pl_facts)"
+said_as typed "$RST" 'drop T12'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop
+expect_eq "PL-3 AC-3.3 …and on the person's message stating the drop it is dropped (exit 0), the fact held" "0|T11 covered;T12 covered;|1" \
+  "$RC|$(pl_facts)|$(/usr/bin/grep -c '|ev=drop|row=T12|why=drop T12|message=.*|session=' "$(plan_fixture_log "$PST")")"
 
 section "§VOID: a row born beside a running whole run it moves names the run void and the verb that stops it; no whole run starts over an open row"
 # fails-when: task-add prints no VOID line beside the open whole request (VD-1), prints one with none open (VD-2), or
@@ -496,8 +506,10 @@ sed -e 's/^rigor: .*/rigor: single/' -e 's/^walk: .*/walk: required/' "$PWK" > "
 WK_WT="$RWK/.worktrees/01-fixture"; WK_DIR="$RWK/.bionic/docs/record/wave-01-fixture"; WK_LOG="$(run_log "$PWK")"; mkdir -p "$WK_DIR"
 WK_A="$(s57_commit "$WK_WT" lib/a.sh A)"
 WK_C="$(s57_commit "$WK_WT" lib/c.sh C)"
-wk_cell() {
-  bash -c '. "$1/reader.sh" && reader_cells "$2"' _ "${S46_LIB%/*}" "$PWK" 2>/dev/null | awk -F'\037' -v c="$1" '$1 == c { print $2 " " $3 " " $5 }'
+wk_cell() {  # <criterion>... -> each one's cells, a bar between, from one read of the plan
+  local ids; ids="$(printf '%s\037' "$@")"
+  bash -c '. "$1/reader.sh" && reader_cells "$2"' _ "${S46_LIB%/*}" "$PWK" 2>/dev/null | awk -F'\037' -v ids="${ids%?}" \
+    'BEGIN { n = split(ids, w, "\037") } { s[$1] = $2 " " $3 " " $5 } END { for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? "|" : ""), s[w[i]] }'
 }
 wk_recfile() { run_log "$PWK"; }
 wk_ev() { cat "$(wk_recfile)" 2>/dev/null | /usr/bin/grep -F "|ev=$1|" | log_untag; }   # <ev> -> its lines in the record, the run's log
@@ -514,7 +526,7 @@ WK_ROWS=('| AC-1.1 | CONFIRMED | the card printed whole |' '| AC-1.2 | CONFIRMED
   '| AC-1.3 | REFUTED | the scorecard read the ledger |')
 
 ( cd "$RWK" && git add -f "$PWK" && git commit -qm settled ) >/dev/null 2>&1
-expect_eq "WK-0 precondition: the three criteria read pending" "pending  |pending  |pending  " "$(wk_cell AC-1.1)|$(wk_cell AC-1.2)|$(wk_cell AC-1.3)"
+expect_eq "WK-0 precondition: the three criteria read pending" "pending  |pending  |pending  " "$(wk_cell AC-1.1 AC-1.2 AC-1.3)"
 # The window opens at a planted instant and every line the walk's verbs write is stamped (LOG_AT) ten seconds past it, so
 # the walk's lines fall inside the window with no second to wait out and the setup's, stamped by the clock, fall before it.
 wk_iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
@@ -536,7 +548,7 @@ expect_eq "WK-3 §WALK AC-8.1 AC-8.2 the record with the table and one verdict: 
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "WK-4 AC-8.2 each CONFIRMED criterion reads discharged by a proof naming the walk record; the REFUTED one stays pending" \
   "discharged proof record/wave-01-fixture/walk.md|discharged proof record/wave-01-fixture/walk.md|pending  " \
-  "$(wk_cell AC-1.1)|$(wk_cell AC-1.2)|$(wk_cell AC-1.3)"
+  "$(wk_cell AC-1.1 AC-1.2 AC-1.3)"
 expect_eq "WK-8 AC-8.2 one walk proof at the working head, naming the record" "1" \
   "$(s46_proved "$PWK" | /usr/bin/grep -c "^proved: kind=walk head=$WK_C at=[0-9TZ:-]* evidence=record/wave-01-fixture/walk.md$")"
 expect_eq "WK-9 AC-8.2 the run's log gains one ev=walk line, naming the record and the two criteria it discharged" "1" \
@@ -558,7 +570,7 @@ wk_rec walk-again 'verdict: CONFIRMED — every card read the judge' "head: $WK_
 wk_add walk-again
 expect_eq "WK-11c the whole record registers at its head: line's head (exit 0), and every criterion's proof names it" \
   "0|1|discharged proof record/wave-01-fixture/walk-again.md|discharged proof record/wave-01-fixture/walk-again.md|discharged proof record/wave-01-fixture/walk-again.md" \
-  "$RC|$(s46_proved "$PWK" | /usr/bin/grep -c "^proved: kind=walk head=$WK_A .* evidence=record/wave-01-fixture/walk-again.md$")|$(wk_cell AC-1.1)|$(wk_cell AC-1.2)|$(wk_cell AC-1.3)"
+  "$RC|$(s46_proved "$PWK" | /usr/bin/grep -c "^proved: kind=walk head=$WK_A .* evidence=record/wave-01-fixture/walk-again.md$")|$(wk_cell AC-1.1 AC-1.2 AC-1.3)"
 wk_rec walk-nohead 'verdict: CONFIRMED — fine' "head: 0123456789012345678901234567890123456789" '| AC-1.2 | CONFIRMED | — |'
 s42_snap "$RWK" "$PWK"; wk_add walk-nohead
 s42_unchanged "WK-12 a head: line naming no commit of the working branch" 1 "$PWK"
@@ -572,9 +584,10 @@ expect_contains "WK-WORDS-a2 …and the four words" "CONFIRMED, REFUTED, UNVERIF
 wk_rec walk-case 'verdict: confirmed — all three' - '| AC-1.1 | confirmed | again |' '| AC-1.2 | Confirmed | again |' '| AC-1.3 | waived | set aside |'
 wk_add walk-case
 expect_eq "WK-WORDS-b lower case registers (exit 0) as CONFIRMED: two criteria read discharged by it" \
-  "0|discharged proof record/wave-01-fixture/walk-case.md|discharged proof record/wave-01-fixture/walk-case.md" "$RC|$(wk_cell AC-1.1)|$(wk_cell AC-1.2)"
+  "0|discharged proof record/wave-01-fixture/walk-case.md|discharged proof record/wave-01-fixture/walk-case.md" "$RC|$(wk_cell AC-1.1 AC-1.2)"
+WK_PROVED="$(s46_proved "$PWK")"
 expect_eq "WK-WORDS-c the refused record left no proof, the registered one left one" "0|1" \
-  "$(s46_proved "$PWK" | /usr/bin/grep -c 'evidence=record/wave-01-fixture/walk-words.md$')|$(s46_proved "$PWK" | /usr/bin/grep -c 'kind=walk .* evidence=record/wave-01-fixture/walk-case.md$')"
+  "$(printf '%s\n' "$WK_PROVED" | /usr/bin/grep -c 'evidence=record/wave-01-fixture/walk-words.md$')|$(printf '%s\n' "$WK_PROVED" | /usr/bin/grep -c 'kind=walk .* evidence=record/wave-01-fixture/walk-case.md$')"
 unset LOG_AT
 
 # A criterion whose name holds spaces is one criterion to the walk, never one per word; a standing proof of an id the
@@ -588,7 +601,7 @@ wk_rec walk-spaces 'verdict: REFUTED — the scorecard is refuted' "head: $WK_A"
   '| card prints whole | CONFIRMED | whole |' '| scorecard reads judge | REFUTED | the ledger |'
 wk_add walk-spaces
 expect_eq "WS-1 a record naming a criterion whose id holds a space registers (exit 0): it reads discharged by the record, the refuted one pending" \
-  "0|discharged proof record/wave-01-fixture/walk-spaces.md|pending  " "$RC|$(wk_cell 'card prints whole')|$(wk_cell 'scorecard reads judge')"
+  "0|discharged proof record/wave-01-fixture/walk-spaces.md|pending  " "$RC|$(wk_cell 'card prints whole' 'scorecard reads judge')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "WS-2 one proof names the criterion whole, and none names a word of it" "1|0|0|0" \
   "$(ws_proofs 'card prints whole')|$(ws_proofs card)|$(ws_proofs prints)|$(ws_proofs whole)"
@@ -603,7 +616,7 @@ wk_rec walk-spaces2 'verdict: CONFIRMED — every card read the judge' "head: $W
 wk_add walk-spaces2
 expect_eq "WS-6b a standing proof naming card, which the plan names no criterion of, refuses nothing: the whole record registers (exit 0), every criterion's proof names it" \
   "0|discharged proof record/wave-01-fixture/walk-spaces2.md|discharged proof record/wave-01-fixture/walk-spaces2.md|discharged proof record/wave-01-fixture/walk-spaces2.md" \
-  "$RC|$(wk_cell AC-1.1)|$(wk_cell 'card prints whole')|$(wk_cell 'scorecard reads judge')"
+  "$RC|$(wk_cell AC-1.1 'card prints whole' 'scorecard reads judge')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 
 section "§HAND-HOLDS: the report of a run with no delivery says the run's log holds none yet (AC-27.1)"
@@ -616,13 +629,13 @@ expect_eq "HH-2 …on the window line, after the start it read, and nowhere says
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^hand-holds window: since .* · until now: the run.s log holds no delivery yet$')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'the plan names no delivered')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 # fails-when: the window starts at the newest build landing again, so a landing after the acts drops them (HH-3)
-hh_total() { poke "$RWK" landing-report --hand-holds; printf '%s\n' "$OUT" | sed -n 's/^hand-holds: total=\([0-9]*\) .*/\1/p'; }
+hh_total() { printf '%s\n' "$OUT" | sed -n 's/^hand-holds: total=\([0-9]*\) .*/\1/p'; }
 HH_N0="$(hh_total)"
 HH_LOG="$(run_log "$PWK")"
 printf 'run/v1|ev=hand|what=stop-run|row=T2|at=2026-10-05T10:10:00Z\nrun/v1|ev=hand|what=stop-run|row=T2|at=2026-10-05T10:20:00Z\n' >> "$HH_LOG"
-seal_fixture "$PWK" "$HH_LOG"; HH_N1="$(hh_total)"
+seal_fixture "$PWK" "$HH_LOG"; poke "$RWK" landing-report --hand-holds; HH_N1="$(hh_total)"
 printf 'run/v1|ev=published|row=T2|kind=queue|commit=abc1234|at=2026-10-05T10:30:00Z\n' >> "$HH_LOG"
-seal_fixture "$PWK" "$HH_LOG"; HH_N2="$(hh_total)"; poke "$RWK" landing-report --hand-holds
+seal_fixture "$PWK" "$HH_LOG"; poke "$RWK" landing-report --hand-holds; HH_N2="$(hh_total)"
 expect_eq "HH-3 AC-23.3 two acts after the approval count, and a build row landing after them leaves the total and the window's start as they were"   "2|$HH_N1|1" "$((HH_N1 - HH_N0))|$HH_N2|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "^hand-holds window: since 2026-10-04T00:06:00Z (the plan's approval) · ")"
 
 POKE_BOUND="$WK_BOUND_WAS"
@@ -634,6 +647,7 @@ RBR="$(make_repo born-red)"; ( cd "$RBR" && git commit -q --allow-empty -m init 
 BR_TREE="$(git -C "$RBR" rev-parse "${BR_C1}^{tree}")"; BR_C2="$(git -C "$RBR" commit-tree "$BR_TREE" -p "$BR_C1" -m second)"
 BR_OFF="$(git -C "$RBR" commit-tree "$BR_TREE" -m off-branch)"; git -C "$RBR" update-ref refs/heads/wave/01-fixture "$BR_C2"
 PBR="$(s42_plan "$RBR" 4 $'  worktree: .worktrees/01-fixture\n  base-sha: abc1234\n  branch: wave/01-fixture\n  working-branch: wave/01-fixture')"
+awk '{ print } /^rigor: / { print "fix-cap: 8" }' "$PBR" > "$PBR.n" && mv "$PBR.n" "$PBR"
 ( cd "$RBR" && git add -f "$PBR" && git commit -qm plan ) >/dev/null 2>&1; BR_DIR="$RBR/.bionic/docs/record/wave-01-fixture"; BR_LOG="$(run_log "$PBR")"; mkdir -p "$BR_DIR"
 br_verdict() { printf 'run/v1|ev=verdict|row=regression|commit=%s|suite=%s|result=%s|log=-|admitted=-|width=-|kind=regression|at=2026-11-04T10:00:00Z\n' "$1" "$2" "$3" >> "$BR_LOG"; seal_fixture "$PBR" "$BR_LOG"; }
 br_log() { printf 'head=%s dirty=%s\nGating: 1 passed, 1 failed\nrc=%s\n' "$1" "$2" "$3" > "$BR_DIR/regression-run-$1.log"; touch -t "$4" "$BR_DIR/regression-run-$1.log"; }  # <sha> <dirty> <rc> <mtime>

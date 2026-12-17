@@ -191,7 +191,6 @@ case "$COMMAND" in
     fi ;;
 esac
 
-# wall_ruling_unread — a writer's commit with a ruling unread is refused, carrying it.
 wall_ruling_unread() {  # <event> -> 0 nothing · 2 block
   declare -F ruling_unread_refusal >/dev/null 2>&1 || return 0
   ruling_unread_refusal "$BIONIC_RULINGS_WRITER" "$BIONIC_RULINGS_UNREAD"
@@ -226,15 +225,26 @@ exit $_bw_rc
 # A killed body leaves its hold.
 bw_late_record() {
   local plan _bw_d
-  _bionic_late_count && printf 'n=%s\n' "$((${_BIONIC_LATE_N:-0} + 1))" > "$_BIONIC_LATE_F"
+  [ -n "$BIONIC_DEADLINE_SOFT" ] || ! _bionic_late_count || printf 'n=%s\n' "$((${_BIONIC_LATE_N:-0} + 1))" > "$_BIONIC_LATE_F"
   if bionic_need proof.sh proof_hold_end; then
     for _bw_d in "${TMPDIR:-/tmp}/bionic-held-$$".*; do [ ! -d "$_bw_d" ] || BIONIC_HELD="$_bw_d" proof_hold_end; done
   fi
   bionic_context 2>/dev/null && bionic_need line.sh line_hand_event || return 0
   plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" && [ -n "$plan" ] || return 0
-  line_hand_event "$plan" wall-late "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"
+  line_hand_event "$plan" "${BIONIC_DEADLINE_SOFT:-wall-late}" "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"
 }
 
-# THE DEADLINE, armed before the read.
+# Late, only a command whose input names an act hard to undo is refused: a word as written, read before the clock.
+bw_hard() {
+  local w
+  case "$BIONIC_INPUT" in *.git*|*bionic-seal*) return 0 ;; esac
+  shopt -s nocasematch
+  for w in commit push merge rebase cherry-pick reset revert checkout restore clean stash reflog branch tag worktree \
+    update-ref prune rm rmdir unlink delete truncate mv drop memory psql mysql mariadb sqlite3 mongo mongosh cqlsh pg; do
+    case "$BIONIC_INPUT" in *[!A-Za-z0-9]"$w"[!A-Za-z0-9]*|*\\[nrt]"$w"[!A-Za-z0-9]*) shopt -u nocasematch; return 0 ;; esac
+  done
+  shopt -u nocasematch; return 1
+}
+BIONIC_DEADLINE_SOFT=""; bw_hard || BIONIC_DEADLINE_SOFT=command-unjudged
 bionic_deadline_group wall bw_body bw_late_record command command "run the command again"
 exit $?

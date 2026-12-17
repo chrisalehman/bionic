@@ -179,7 +179,8 @@ expect_allow "27c a wave at 15, rigor double, its requirements file standing, co
 expect_block "27d …and with that file gone is refused for it, named as before" "$(wv_home no)" 'git commit -m "x"' "owed at 15: Step 1's requirements: specs/epic-99-fixture/wave-01-fixture.requirements.md"
 
 # fails-when: an unknown tier (28b), blanks (28c), a live N/A (28d) or a `..` path (28e) is admitted, or a sound cell
-# refused (28a).
+# refused (28a); a run past its card whose criterion lost its Fails when (28f) or whose design lost its table (28g) is
+# verified at Step 5.
 
 section "Section 28: a criterion's cells are read in the shell"
 
@@ -190,10 +191,16 @@ mc_home() {  # <test type> <evidence> -> 26d's sandbox, its criterion of that ty
 }
 mc_block() { expect_block "28$1" "$(mc_home "$2" "$3")" 'git commit -m "x"' "$4"; }  # <id and label> <type> <evidence> <words>
 expect_allow "28a a cell naming a file under record/ is admitted" "$(mc_home hermetic record/generic-evidence.md)" 'git commit -m "x"'
-mc_block "b an unknown test type is refused" bogus record/generic-evidence.md "tier is unknown"
+mc_block "b an unknown test type is refused" bogus record/generic-evidence.md "the plan's criteria cannot be verified"
 mc_block "c blanks are refused" hermetic '  ' "evidence is blank"
 mc_block "d a live N/A is refused" live N/A "evidence n/a"
 mc_block "e a path climbing out is refused" hermetic record/../x.md "climbs out of record/"
+mc_edit() {  # <sed script> -> 26d's sandbox, its plan edited by the script
+  local h p; h=$(wg_home walk.md); p="$h/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
+  sed -i '' "$1" "$p"; seal_fixture "$p"; printf '%s' "$h"
+}
+expect_block "28f a criterion whose Fails when cell is emptied after the card is refused at Step 5" "$(mc_edit 's/| the fixture is wrong |/| — |/')" 'git commit -m "x"' "the plan's criteria cannot be verified"
+expect_block "28g …and so is a design whose test table is gone" "$(mc_edit '/^## Test design$/,$d')" 'git commit -m "x"' "the plan's criteria cannot be verified"
 
 # fails-when: a read served from the gate's hold (lib/plan-read.sh `plan_read_hold`) answers otherwise than the parse
 # of the file (HP-1), the held header and line reads start a program (HP-2), or a page saved with CR alone is judged

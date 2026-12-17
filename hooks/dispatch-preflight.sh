@@ -111,13 +111,17 @@ dp_message() {
   ! roster_landed "$f" "$to" >/dev/null || return 0
   bionic_need fill.sh fill_plan_approved && fill_plan_approved "$BIONIC_RUN_PLAN" || return 0
   printf '%s\n' "checkpoint: a message to writer $to during the build is a recorded ruling — bash $HOOK_DIR/session-poker.sh rule $to '<text>' --cause '<why>' --belongs '<row>', then send the line it prints." \
-    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to --until <fact>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
+    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to <reason>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
   return 2
 }
 [ "$TOOL_NAME" != SendMessage ] || { dp_message; exit; }
 
 # THE DEADLINE (lib/context.sh).
-dp_deadline_hit() { dispatch_refuse deny deadline "$BIONIC_DEADLINE_SECS" "${ROSTER_FILE:-}"; }
+dp_deadline_hit() {
+  [ -z "$DP_RECORDED" ] || { DP_ADMITTED=1; [ -n "$PLAN" ] && bionic_need line.sh line_hand_event && line_hand_event "$PLAN" \
+    dispatch-unjudged "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"; exit 0; }
+  dispatch_refuse deny deadline "$BIONIC_DEADLINE_SECS" "${ROSTER_FILE:-}"
+}
 DP_RECORDED=""; DP_ADMITTED=""
 # A recorded launch refused (exit 0 with its deny, or 2) appends its row as `refused` and takes its event back.
 # Any other exit is the host's cut (143: bash 3.2 hands an untrapped signal's exit trap 0) or a fault, and the
@@ -183,7 +187,8 @@ fi
 
 # == THE COMBINED PREFLIGHT
 # An absent attestation is no evidence either way, so the probe runs; only its refusal blocks.
-if ! attested; then
+dp_probe() {
+  ! attested || return 0
   PROBE_SCRIPT="${HOOK_DIR}/preflight-probe.sh"
   [ -f "$PROBE_SCRIPT" ] || PROBE_SCRIPT="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/preflight-probe.sh"
 
@@ -201,7 +206,7 @@ if ! attested; then
 
   printf 'dispatch-preflight: no this-session attestation was present; the environment check was run automatically and passed (%s)\n' \
     "$STATE_FILE" >&2
-fi
+}
 
 # == THE RECORD, BEFORE ANY JUDGMENT
 # The row is appended as `launching` with the run's `dispatch` event before any arm judges. An admitted launch
@@ -492,6 +497,7 @@ if ! is_agent_context && [ -z "$DP_INFLIGHT$DP_LIVE_WRITER" ]; then
   DP_RECORDED=1
   roster_dispatch_event "$ROW"
 fi
+dp_probe
 
 
 # ============================================================== THE WATCH WALL

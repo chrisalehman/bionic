@@ -69,8 +69,8 @@ handoff_running_lines() {  # <root> -> `  - <run id> · pid <pid> · log <path>`
 handoff_items() {  # <composed> <section>
   printf '%s\n' "$1" | awk -F'\t' -v s="$2" '$1 == s { sub(/^[^\t]*\t/, ""); print }'
 }
-handoff_render() {  # <composed> <section>
-  handoff_items "$1" "$2" | awk -v sec="$2" '
+handoff_render() {  # <composed> <section> [<step the Summary states>]
+  handoff_items "$1" "$2" | awk -v sec="$2" -v step="${3:-}" '
     function sourced(s,   n, w, i, t) {
       if (s ~ /unverified/ || index(s, "(a copied block of ") == 1) return 1
       n = split(s, w, /[ \t]+/)
@@ -96,7 +96,8 @@ handoff_render() {  # <composed> <section>
     sec == "Findings" && !sourced($0) { printf "2\t- %s — unverified\n", $0; n++; next }
     { printf "2\t- %s\n", $0; n++ }
     END {
-      if (sec == "Summary") { for (i = 1; i <= nk; i++) printf "2\t- %s: %s\n", K[i], ((i in V) && V[i] != "") ? V[i] : "(not given)"; exit }
+      if (sec == "Summary") { for (i = 1; i <= nk; i++) printf "2\t- %s: %s\n", K[i], ((i in V) && V[i] != "") ? V[i] : "(not given)"
+        if (step != "") printf "2\t- Step: %s\n", step; exit }
       if (n == 0) printf "2\t- none.\n" }'
 }
 # The register: every ruling and put is a decision round, read from the run's log beside design-ledger.md (a
@@ -1090,7 +1091,7 @@ SITREP_ASKS
 # sitrep_gather <plan> <root> <sheet|line|status> -> the sheet's facts in SG_*, rc 0; `line` reads what the status, asks
 # and tasks need, `status` counts the tasks. rc 2, SG_UNREAD set, when the fold fails.
 sitrep_gather() {
-  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges lheld edges
+  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges edges
   local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
   # the findings held for this gather end with it, as fresh as its fold
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
@@ -1127,15 +1128,10 @@ sitrep_gather() {
     case "$sit" in *T$'\t'*) SG_QUEUE="${sit##*T$'\t'}" ;; esac
   else
   ledges="$(printf '%s\n' "$edges" | awk -F'\t' 'NF >= 2 { print "E\t" $1 "\t" $2 }')"
-  lheld="$(_units_live "$plan" 2>/dev/null | awk -F'\t' '$2 == "active" && $6 != "" { print $1 "\t" $6 }' \
-    | while IFS='	' read -r hid hfact; do
-        hrc=0; units_held_fact "$plan" "$hfact" "$root" "$(docs_root "$root" 2>/dev/null)" || hrc=$?
-        [ "$hrc" -ne 1 ] || printf 'H\t%s\t%s\n' "$hid" "$hfact"
-      done)"
   sit="$( { printf '%s\n' "$red_rows" | awk 'NF { print "X\t" $1 }'
             printf '%s\n' "$approvals" | awk 'NF { print "A\t" $1 }'
             sitrep_facts "$plan" published
-            printf '%s\n' "$lq" "$lwait" "$ledges" "$lheld" | awk 'NF'
+            printf '%s\n' "$lq" "$lwait" "$ledges" | awk 'NF'
             [ -z "$pr_url" ] || printf 'Y\t%s\n' "$pr_url"
             printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { x = $1; gsub(/^[ \t]+|[ \t]+$/, "", x); if (x != "") print x "\t" $4 }' \
               | while IFS='	' read -r id desc; do printf 'N\t%s\t%s\n' "$id" "$(plan_task_title "$desc")"; done
@@ -1180,7 +1176,6 @@ sitrep_gather() {
       w = ($4 != "" && $4 != "-" && t !~ /^(step:|approval:|proof:review$|head$|merge$)/) ? "@" $4 : words($3)
       wait_on($2, w); next }
     $1 == "E" { ne++; ef[ne] = $2; et[ne] = $3; next }
-    $1 == "H" { hf[$2] = $3; next }
     $1 == "V" { na[$2]++; ap[$2, na[$2]] = $3; next }
     $1 == "U" {
       s = tolower(trim($11)); if (s == "dropped") next
@@ -1211,7 +1206,7 @@ sitrep_gather() {
         row(i, "s", note); prev = qr[q]
       }
       for (i = 1; i <= n; i++) if (st[i] == "active" && !(i in placed)) {
-        note = (id[i] in hf) ? "held for " hf[id[i]] : "building"
+        note = "building"
         if (g[i] == "X" && nb[i] > 0) note = waits("held:" id[i])
         row(i, "s", note)
       }
@@ -1811,6 +1806,12 @@ sitrep_tick_line() {
       [ -n "$HO_SLUG" ] || HO_SLUG="$(handoff_slug "$(git -C "$HO_ROOT" symbolic-ref --short -q HEAD 2>/dev/null)")"
       [ -n "$HO_SLUG" ] || HO_SLUG=session
     fi
+    HO_COMP="$(printf '%s\n' "$HO_IN" | handoff_compose)"
+    HO_STEP=""; [ "$HO_MODE" != open ] || HO_STEP="$PV_CUR"
+    if [ -n "$HO_STEP" ] && HO_TYPED="$(handoff_steps_typed "$HO_COMP" | awk -v s="$HO_STEP" '$1 != s')" && [ -n "$HO_TYPED" ]; then
+      die "REFUSED — the Summary names step $(printf '%s' "$HO_TYPED" | head -n 1), and the run's log holds step $HO_STEP; the verb writes the step itself; nothing was written; run again: handoff with the step left out of the Summary."
+      exit 2
+    fi
     HO_FILE="$(handoff_home_file "$HO_ROOT" "$HO_SLUG")"
     HO_REL="${HO_FILE#"$HO_ROOT"/}"
     if [ -L "$HO_FILE" ] || [ -d "$HO_FILE" ] || [ -L "${HO_FILE%/*}" ]; then
@@ -1824,7 +1825,6 @@ sitrep_tick_line() {
     if is_repo "$HO_ROOT" && ! git -C "$HO_ROOT" check-ignore -q "$HO_FILE" 2>/dev/null; then
       [ -e "${HO_FILE%/*}/.gitignore" ] || printf '*\n' > "${HO_FILE%/*}/.gitignore"
     fi
-    HO_COMP="$(printf '%s\n' "$HO_IN" | handoff_compose)"
     HO_TREE="$(handoff_tree_lines "$HO_ROOT")"
     HO_RUNS="$(handoff_running_lines "$HO_ROOT")"
     [ "$HO_MODE" != open ] || HO_RUNS="$(printf '%s\n%s\n' "$HO_RUNS" "$(handoff_landing_lines "$PV_PLAN" "$HO_ROOT")" | awk 'NF')"
@@ -1840,8 +1840,7 @@ sitrep_tick_line() {
       HO_TR="$(session_transcript "$HO_SID")" || HO_TR=""
       HO_LRC=4; HO_SET=""; HO_SINCE=""
       if [ -n "$HO_TR" ]; then
-        _la_ensure "$HO_TR" 2>/dev/null; HO_LRC=$?
-        HO_SET="$_LA_CACHE_OUT"
+        _la_ensure "$HO_TR" 2>/dev/null || :; HO_SET="$(live_agents_now "$HO_TR" 2>/dev/null)"; HO_LRC=$?
         [ "$HO_LRC" -ne 0 ] || HO_SINCE="$(live_agents_since_answer "$HO_TR" 2>/dev/null)"
       fi
       HO_WHY=""
@@ -1853,10 +1852,8 @@ sitrep_tick_line() {
       esac
       if [ -z "$HO_WHY" ]; then
         HO_VER="verified by the newest ListAgents answer"
-        HO_NAMES="$(printf '%s\n' "$HO_SET" | HO_GONE="$(printf '%s\n' "$HO_SINCE" | awk -F'\t' '$1 == "stopped" { print $2 }')" \
-          awk -F'|' -v idle="$_LA_ROW_CLOSED_STATUS" '
-            BEGIN { n = split(ENVIRON["HO_GONE"], g, "\n"); for (i = 1; i <= n; i++) if (g[i] != "") gone[g[i]] = 1 }
-            $1 != "" && $3 != idle && !($1 in gone) && !($1 in seen) { seen[$1] = 1; print $1 }')"
+        HO_NAMES="$(printf '%s\n' "$HO_SET" | awk -F'|' -v idle="$_LA_ROW_CLOSED_STATUS" '
+            $1 != "" && $3 != idle && !($1 in seen) { seen[$1] = 1; print $1 }')"
       else
         HO_VER="unverified — $HO_WHY; the roster's open rows"
         HO_NAMES="$(roster_open_names "$HO_RF" "$HO_ROOT/.bionic/tmp/sweeper-$HO_SID.state" "$HO_SID")"
@@ -1870,7 +1867,6 @@ sitrep_tick_line() {
         HO_ST="no run"
         if run_load_row "$(run_row_of "$HO_RF" "$HO_NAME")" "$HO_RF"; then run_read; HO_ST="$(run_state_words)"; fi
         HO_BRIEF="in its dispatch"
-        # a brief is named for the agent, or for its row when rendered before dispatch
         HO_ID="$(printf '%s\n' "$HO_UROWS" | awk -F'\t' -v n="$HO_NAME" '$5 == n { print $1; exit }')"
         for HO_BF in "$HO_NAME" ${HO_ID:+"$HO_ID"}; do
           [ -f "$(docs_root "$HO_ROOT")/record/$HO_SLUG/briefs/$HO_BF.md" ] || continue
@@ -1883,7 +1879,6 @@ sitrep_tick_line() {
     fi
     if [ "$HO_MODE" != none ]; then
       HO_PLAN_REL="${PV_PLAN#"$PV_REPO"/}"
-      # the watch as lib/patrol.sh `watch_state` reads it
       HO_WS="$(watch_state "$HO_ROOT" "$HO_SID" 2>/dev/null)" || HO_WS=""
       case "$HO_WS" in
         watching\ *) HO_PATROL="watching" ;;
@@ -1923,7 +1918,6 @@ sitrep_tick_line() {
         sitrep_gather "$PV_PLAN" "$HO_SRR" line 2>/dev/null
         HO_RUNLINE="$(sitrep_status)"; HO_ASKS="$(sitrep_ask_words)"; HO_BLOCKED="$(sitrep_blocked_on_you)"
         [ -z "${SG_UNREAD:-}" ] || { HO_BLOCKED="not read"; HO_NOROWS="not read"; }
-        # the open tasks: each the sheet does not read as done, joined to its row's agent and worktree
         HO_ROWS="$( { printf '%s\n' "$SG_TASKS" | awk '/^task: id=/ { id = $2; sub(/^id=/, "", id)
                           st = $4; sub(/^state=/, "", st); if (st != "done") print "S\t" id "\t" st }'
                       units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' 'NF >= 11 { print "U\t" $1 "\t" $5 "\t" $11 }'
@@ -1986,7 +1980,7 @@ sitrep_tick_line() {
               else
                 handoff_render "$HO_COMP" Decisions
               fi ;;
-            *) handoff_render "$HO_COMP" "$HO_S" ;;
+            *) handoff_render "$HO_COMP" "$HO_S" "$HO_STEP" ;;
           esac
           printf '0\t\n'
         done
@@ -2108,9 +2102,12 @@ sitrep_tick_line() {
       case "${g%%=*}" in ''|0*|*[!0-9]*) h="" ;; esac
       case "$g" in *'|'*|*';'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
       case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
+        act) owed_grantable "${g#*=}" && continue
+          die "REFUSED — option ${g%%=*} grants ${g#*=}, an act no option may grant: it needs its own question, put when the act runs; nothing is written. Fix: put $d without it. An option grants only an end of the run, a lift of the order, a drop of a task, or a lift or filing of an instruction."
+          exit 1 ;;
         *) case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac ;; esac
       if [ -z "$h" ]; then
-        die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, or <option>=raise:<allowance the plan states>:<number>, no | ; or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
+        die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, <option>=raise:<allowance the plan states>:<number>, or <option>=act:<the key of the act's question>, no | ; or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
         exit 1
       fi
       if [ "$h" = size-room ] && ! { bionic_need said.sh said_number && said_number "${g#*:}" "${g#*:}" >/dev/null; }; then
@@ -2150,19 +2147,6 @@ sitrep_tick_line() {
     exit 0
   }
 
-  # decisions_asked <ledger> <D<n>> -> the instant a reply to D<n> is held after: its newest put, or the register's line
-  # before it when no other decision stood open then; nothing when it was never put.
-  decisions_asked() {
-    local m
-    m="$(_sitrep_ledger_facts "$1" | awk -F'|' -v d="$2" '
-      { split("", f); for (i = 2; i <= NF; i++) { e = index($i, "="); f[substr($i, 1, e - 1)] = substr($i, e + 1) } }
-      f["ev"] != "decision" { next }
-      f["d"] == d && f["verb"] == "put" { for (k in st) if (k != d && st[k] == "put") prev = ""; m = (prev == "") ? f["at"] : prev }
-      { st[f["d"]] = f["verb"]; prev = f["at"] }
-      END { print m }')"
-    printf '%s\n' "$m"
-  }
-
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
   # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single, line breaks folded.
   # With no reply passed it is the person's answer to the ask `decide:D<n>` (lib/said.sh `said_answer`); `said`: the
@@ -2190,12 +2174,7 @@ sitrep_tick_line() {
     esac
     sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
     if [ "${5:-}" != own ]; then
-      who="$(git -C "$root" config user.name 2>/dev/null)"
-      case "$who" in
-        ''|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*|*'('*|*')'*)
-          die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who ruled; nothing is written."
-          return 1 ;;
-      esac
+      said_load; person_name "$root" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
       # An answer is an option's number, bare or after the decision's own name.
       opt="${reply#"$d": }"; case "$opt" in ''|*[!0-9]*) opt="" ;; esac
     fi
@@ -2242,7 +2221,7 @@ sitrep_tick_line() {
     done <<< "$3"
   }
   # decisions_grant <plan> <root> <D<n>> <who> <reply> <message> <grants> -> each grant performed: an approval
-  # written and its ask closed, an allowance raised and its ask closed; DG_SAID the lines saying so. 1 refused.
+  # written, an allowance raised or an act's ask closed by <D<n>>, and its ask closed; DG_SAID the lines saying so. 1 refused.
   decisions_grant() {
     local g n a v key
     DG_SAID=""
@@ -2257,6 +2236,11 @@ sitrep_tick_line() {
           case "$a" in overrun-?*) key="budget:${a#overrun-}" ;; *) key="raise:$a" ;; esac
           OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$key" "raise $a" "" "$6" >/dev/null 2>&1
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raised: $a · $v to $n · via $3" ;;
+        act:*) if ! OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers - "$g" "$3" "$3" || ! OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$g" "$3" "" "$6"; then
+            die "REFUSED — $3 is ruled; its grant of $g is not written, so the act asks its own question. Fix: session-poker.sh decisions put $3 '<title>' --grants <k>=$g, then rule it again"
+            return 1
+          fi
+          DG_SAID="${DG_SAID:+$DG_SAID$'\n'}granted: $g · via $3" ;;
         *) if ! proof_approval_event "$1" "${g%%:*}" "by=$4" "said=$5" "grant=${g#*:}" ${n:+"n=$n"} "via=$3" ${6:+"message=${6%% *}"}; then
             die "REFUSED — $3 is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*}"
             return 1

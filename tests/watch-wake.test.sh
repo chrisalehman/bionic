@@ -63,10 +63,10 @@ wk_msg() {
 report
 </teammate-message>" '{type:"user",timestamp:"2026-09-05T00:50:10.000Z",message:{role:"user",content:$b}}'
 }
-wk_reported() {  # <label> [subagent_type] -> repo; w-1 reported, on the panel, its row not landed
+wk_reported() {  # <label> [subagent_type] [R1 status] -> repo; w-1 reported, on the panel, its row not landed
   local r p; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
   p="$(wave_plan_at "$r" "epic-99-fixture/wave-41.plan.md" "writers=1 suites=2 worktrees=8 test_jobs=8 source=user" \
-    "| R1 | 4 | build | ready row | implementor | — | 15m | REQ-x | r1.sh | pending |")"
+    "| R1 | 4 | build | ready row | implementor | — | 15m | REQ-x | r1.sh | ${3:-pending} |")"
   bind_marker "$r" "$p"
   echo "done" > "$r/w1-report.md"; backdate "$r/w1-report.md" 300
   add_row "$r" name=w-1 agent_id=aw1-41414141414141 deliverable="$r/w1-report.md" ${2:+subagent_type="$2"} \
@@ -86,8 +86,9 @@ bash -c '. "$1/roster.sh" && roster_mark_landed "$2" w-1 "$3" 2026-09-05T00:51:0
 wp_pass "$RS"
 WK_SD="$WP_OUT"
 expect_eq "W2 the same writer once its row has landed: the pass wakes" "$WP_WAKE" "$WP_RC"
-expect_contains "W2.a …its line names the agent" "STANDDOWN w-1" "$WK_SD"
-expect_contains "W2.b …and the act" "TaskStop" "$WK_SD"
+expect_contains "W2.a …its line names the agent, riding on the ready row it does not hold up" "also STANDDOWN w-1" "$WK_SD"
+poke "$RS" tick; WK_SDT="$OUT"
+expect_contains "W2.b …and the next tick names the act" "TaskStop" "$WK_SDT"
 expect_contains "W2.c …and the stop order is written" "|target=w-1" "$(wk_orders "$RS")"
 wp_pass "$RS"
 expect_eq "W2.c2 …and the next pass, the order standing, names it again and writes no second" "$WK_SD|1" "$WP_OUT|$(wk_orders "$RS" | grep -c '|target=w-1$')"
@@ -165,12 +166,16 @@ wk_kind() {  # <kind> -> the line the composer makes over that kind owed alone, 
   local l="$TMPROOT/wk-kind.list"; : > "$l"
   bash -c '. "$1/patrol.sh" && watch_owe "$2" "$3" subj "do-$3" && watch_wake_line "$2" 2' _ "$WP_LIB" "$l" "$1" 2>/dev/null
 }
-WK_BAD=""; WK_N=0
+WK_NEWS="$(wp_const WATCH_NEWS)"
+WK_BAD=""; WK_N=0; WK_NB=""
 for wk in $WK_ORDER; do
-  WK_N=$((WK_N + 1)); WK_L="$(wk_kind "$wk")"
+  WK_L="$(wk_kind "$wk")"
+  case " $WK_NEWS " in *" $wk "*) [ -z "$WK_L" ] || WK_NB="$WK_NB $wk"; continue ;; esac
+  WK_N=$((WK_N + 1))
   [ "$(printf '%s\n' "$WK_L" | awk 'END { print NR }')" = 1 ] && case "$WK_L" in "bionic watch: $wk subj - do-$wk") ;; *) false ;; esac || WK_BAD="$WK_BAD $wk"
 done
-expect_eq "P-KINDS1 each of the composer's $WK_N kinds, owed alone, composes one line naming it and its act" "" "$WK_BAD"
+expect_eq "P-KINDS1 each of the composer's $WK_N kinds that is not news, owed alone, composes one line naming it and its act" "" "$WK_BAD"
+expect_eq "P-KINDS1.a …and each news kind ($WK_NEWS), owed alone, composes none" "" "$WK_NB"
 WK_SITES="$(/usr/bin/grep -E '(watch_owe|tick_owe) ' "$BIONIC_HOOKS_DIR/poker/tick.sh" | /usr/bin/grep -c 'MERGED')"
 WK_HOLD="$(/usr/bin/grep -E '(watch_owe|tick_owe) ' "$BIONIC_HOOKS_DIR/poker/tick.sh" | /usr/bin/grep -c 'rows out')"
 expect_eq "P-KINDS2 the tick's owing sites include the MERGED close that held, and none for rows out: a writer at work is a hold (its pass, quiet: pr-route-2 MO-2)" \
@@ -181,6 +186,59 @@ WK_MISS=""; for wk in $WK_ORDER FAILED RENEW; do case "$WK_KINDS," in *", $wk,"*
 expect_eq "P-KINDS3 the dispatch page lists every kind that wakes, the composer's and the loop's FAILED and RENEW" "" "$WK_MISS"
 expect_eq "P-KINDS3.a …and RECONCILE, which no longer wakes, is not among them" "0" "$(printf '%s' "$WK_PAGE" | /usr/bin/grep -c RECONCILE)"
 expect_regex "P-KINDS3.b …the extractor found the sentence" '^The kinds, the person.s first: GATE, ' "$WK_PAGE"
+
+section "§NEWS: news wakes nobody and is told at the next tick; wakes within a minute join; an agent the session stopped is never reported stopped without its work"
+# fails-when: an UNMET turn end is owed though the session's own TaskStop of that agent stands after its start (N1.a);
+# a stop of an earlier start silences a later one (N1.b).
+RU="$(make_repo wn-unmet)"; new_roster "$RU"; bound_ago "$RU"
+add_row "$RU" name=w-u agent_id=aw-u deliverable="$RU/absent.md" duration="4 hours" launched_at="$(iso_ago 900)"
+printf 'turn-end/v1|at=%s|session=%s|name=w-u|agent_id=aw-u|state=UNMET\n' "$(iso_ago 300)" "$SID" >> "$(roster_of "$RU")"
+plant_answer "$WP_TR" fresh "w-u:idle"
+wp_pass "$RU"
+expect_regex "N1 an agent whose turn ended without its deliverable wakes the pass" '^bionic watch: UNMET w-u - ' "$WP_OUT"
+n_stop() {  # <target> <seconds ago> -> the session's TaskStop of it, admitted
+  jq -nc --arg t "$(iso_ago "$2" | sed 's/Z$/.244Z/')" --arg a "$1" \
+    '{type:"assistant",timestamp:$t,message:{role:"assistant",content:[{type:"tool_use",id:"n-stop",name:"TaskStop",input:{task_id:$a}}]}}' >> "$WP_TR"
+  jq -nc --arg t "$(iso_ago "$2" | sed 's/Z$/.692Z/')" \
+    '{type:"user",timestamp:$t,message:{role:"user",content:[{type:"tool_result",tool_use_id:"n-stop",content:"stopped"}]}}' >> "$WP_TR"
+}
+n_stop w-u 120; wp_pass "$RU"
+expect_eq "N1.a the session stops it with TaskStop after its turn ended: the pass names no UNMET" "" \
+  "$(printf '%s' "$WP_OUT" | grep -o 'UNMET w-u')"
+plant_answer "$WP_TR" fresh "w-u:idle"; n_stop w-u 400; wp_pass "$RU"
+expect_eq "N1.b …stopped as its turn ended, the stop's own end judged unmet: no UNMET either" "" \
+  "$(printf '%s' "$WP_OUT" | grep -o 'UNMET w-u')"
+add_row "$RU" name=w-u agent_id=aw-u2 deliverable="$RU/absent.md" duration="4 hours" launched_at="$(iso_ago 60)"
+printf 'turn-end/v1|at=%s|session=%s|name=w-u|agent_id=aw-u2|state=UNMET\n' "$(iso_ago 10)" "$SID" >> "$(roster_of "$RU")"
+wp_pass "$RU"
+expect_regex "N1.c …started again and ended unmet, the earlier stop does not cover it: it wakes" '^bionic watch: UNMET w-u - ' "$WP_OUT"
+# fails-when: a turn end older than a message the session sent the agent (N1.d), or than a live run of its own (N1.e),
+# is owed UNMET; or a turn end with neither is not (N1.e's first pass).
+jq -nc --arg t "$(iso_ago 5 | sed 's/Z$/.100Z/')" '{type:"assistant",timestamp:$t,message:{role:"assistant",content:[{type:"tool_use",id:"n-msg",name:"SendMessage",input:{to:"w-u",message:"go on"}}]}}' >> "$WP_TR"
+jq -nc --arg t "$(iso_ago 5 | sed 's/Z$/.300Z/')" '{type:"user",timestamp:$t,message:{role:"user",content:[{type:"tool_result",tool_use_id:"n-msg",content:"sent"}]}}' >> "$WP_TR"
+wp_pass "$RU"
+expect_eq "N1.d …a message the session sent it after that turn end: it is at work again, and the pass names no UNMET" "" \
+  "$(printf '%s' "$WP_OUT" | grep -o 'UNMET w-u')"
+add_row "$RU" name=w-r agent_id=aw-r deliverable="$RU/absent.md" duration="4 hours" launched_at="$(iso_ago 900)"
+printf 'turn-end/v1|at=%s|session=%s|name=w-r|agent_id=aw-r|state=UNMET\n' "$(iso_ago 30)" "$SID" >> "$(roster_of "$RU")"
+n_owed() { poke "$RU" tick; printf '%s\n' "$OUT" | /usr/bin/grep -c "UNMET $1 — its turn ended" || :; }
+expect_eq "N1.e another ended unmet with no run and no message since: the tick owes it UNMET" "1" "$(n_owed w-r)"
+mkdir -p "$RU/.bionic/tmp/runs"; N_LOG="$RU/.bionic/tmp/runs/w-r-a.test.sh.log"; : > "$N_LOG"; wp_run_shim
+bash "$TMPROOT/shim/booked.sh" --run-log "$N_LOG" >/dev/null 2>&1 & N_PID=$!
+roster_row_fixture session="$SID" name=w-r agent_id=aw-r launched_at="$(iso_ago 900)" subagent_type=implementor \
+  run_log="$N_LOG" run_pid="$N_PID" run_started_at="$(iso_ago 20)" >> "$(roster_of "$RU")"
+expect_eq "N1.e2 …once a run of its own is live, its older turn end owes no UNMET" "0" "$(n_owed w-r)"
+kill "$N_PID" 2>/dev/null; wait "$N_PID" 2>/dev/null
+# fails-when: a finished writer with no row waiting for its place wakes the pass (N2); the next tick does not tell it (N2.a).
+plant_answer "$TMPROOT/wk.panel" fresh "w-1:idle"
+{ head -1 "$TMPROOT/wk.panel"; wk_msg w-1; tail -n +2 "$TMPROOT/wk.panel"; } > "$WP_TR"
+RNS="$(wk_reported wn-news "" landed)"
+bash -c '. "$1/roster.sh" && roster_mark_landed "$2" w-1 "$3" 2026-09-05T00:51:00Z' _ "$WP_LIB" "$(roster_of "$RNS")" \
+  "$(printf 'b%.0s' $(seq 1 40))"
+wp_pass "$RNS"
+expect_eq "N2 a writer landed and met, no row waiting for its place: the pass is quiet" "$WP_QUIET|" "$WP_RC|$WP_OUT"
+poke "$RNS" tick
+expect_contains "N2.a …and the next tick tells it" "STANDDOWN w-1" "$OUT"
 
 section "§PROMPT: the wake text over each wake fixture is one line of at most 120 characters (AC-9.3)"
 for wk in FILL SD NT IV; do
@@ -204,14 +262,21 @@ expect_contains "P1.e …and the other kinds named after it" "also" "$WP_ALL"
 printf 'FILL\tT5 T11\tready\nFILL\tT11\tready\n' > "$TMPROOT/fill.owed"; : > "$TMPROOT/none.owed"
 expect_eq "P2 a row owed twice is named once" "bionic watch: FILL T5 T11 - ready" "$(wp_line "$TMPROOT/fill.owed")"
 printf 'LANDED\tT2\tmark its task completed\n' > "$TMPROOT/landed.owed"
-expect_regex "P2.b a landing that readies nothing composes its own line" '^bionic watch: LANDED T2 ' "$(wp_line "$TMPROOT/landed.owed")"
+expect_eq "P2.b a landing alone is news: it composes no line" "" "$(wp_line "$TMPROOT/landed.owed")"
+printf 'RETURNED\tT4\tsend its writer the line\n' >> "$TMPROOT/landed.owed"
+expect_eq "P2.c …beside an act, the act leads and the landing rides on it" "bionic watch: RETURNED T4 - send its writer the line; also LANDED T2" \
+  "$(wp_line "$TMPROOT/landed.owed")"
+printf 'STANDDOWN\tw-1\tmet: TaskStop it\n' > "$TMPROOT/sd.owed"
+wp_news() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2" 0 "$3"' _ "$WP_LIB" "$1" "$2"; }
+expect_eq "P2.d a finished agent alone is news, and with a writer row waiting for its place it leads" \
+  "|bionic watch: STANDDOWN w-1 - met: TaskStop it" "$(wp_line "$TMPROOT/sd.owed")|$(wp_news "$TMPROOT/sd.owed" LANDED)"
 expect_eq "P3 an empty list composes no line" "" "$(wp_line "$TMPROOT/none.owed")"
 wk_hold_ok() {  # <label> <wake text> <repo>
   expect_contains "P4-$1 the met wake offers the hold verb" "hold" "$2"
   poke "$3" hold w-1 "kept up on purpose"
   expect_eq "P4-$1.a …and hold, run in its world, accepts the row (exit 0)" "0|held — w-1" "$RC|$(printf '%s' "$OUT" | grep -o 'held — w-1' | head -1)"
 }
-wk_hold_ok SD "$WK_SD" "$RS"; wk_hold_ok RO "$WK_RO" "$RR"
+poke "$RR" tick; WK_ROT="$OUT"; wk_hold_ok SD "$WK_SDT" "$RS"; wk_hold_ok RO "$WK_ROT" "$RR"
 
 section "§HOOK-WAKE: a pass that wakes ends the watcher with the wake code and the pass's line on stderr, and nothing else"
 wh_fill() {  # <label> -> a fixture run whose one ready row wakes the watcher
@@ -236,9 +301,11 @@ section "§OWED: the same owed key wakes again at a gap from its last wake on th
 # woken key past its gap wakes again (OW14.a). Only a turn's end takes a wake, so a dead turn's watcher drives the gap.
 wh_end() { printf '%s/.bionic/tmp/watch-%s.ended' "$1" "$SID"; }
 ow_at() {  # <seconds ago> -> the record's last wake moved back, and the last turn's end with it: the clocks owed reads
-  local a d e
+  local a d e w
   a="$(wh_field "$RHW" owed_at)"; d=$(( a - $(date +%s) + $1 ))
-  sed "s/^owed_at=.*/owed_at=$(( a - d ))/" "$(wh_rec "$RHW")" > "$TMPROOT/ow.rec" && cat "$TMPROOT/ow.rec" > "$(wh_rec "$RHW")"
+  w="$(wh_field "$RHW" woke)"
+  sed "s/^owed_at=.*/owed_at=$(( a - d ))/; s/^woke=.*/woke=$(( ${w:-$a} - d ))/" "$(wh_rec "$RHW")" > "$TMPROOT/ow.rec" \
+    && cat "$TMPROOT/ow.rec" > "$(wh_rec "$RHW")"
   e="$(cat "$(wh_end "$RHW")" 2>/dev/null)"; [ -z "$e" ] || printf '%s\n' "$(( e - d ))" > "$(wh_end "$RHW")"
 }
 ow_quiet() {  # <label> [event] -> a watcher inside the gap: its pass ran, and it is up and silent
@@ -255,9 +322,9 @@ expect_eq "OW3 past one interval the same key wakes again, its count two" "$WP_W
 ow_at 61; ow_quiet "OW4 past one interval but not two"
 ow_at 121; wh_start "$RHW" StopFailure; wh_wait
 expect_eq "OW5 past two intervals it wakes, its count three" "$WP_WAKE|FILL:T3|3" "$(ow_n)"
-ow_at 0; gate_line lead leaves-the-machine "git push origin wave/99-o" >> "$(gate_of "$RHW")"
+ow_at 61; gate_line lead leaves-the-machine "git push origin wave/99-o" >> "$(gate_of "$RHW")"
 wh_start "$RHW" Stop; wh_wait
-expect_regex "OW6 inside the gap a new key wakes at once, its count one, keyed by the request" \
+expect_regex "OW6 inside the gap, a minute past the last wake, a new key wakes at once, its count one, keyed by the request" \
   "^$WP_WAKE[|]GATE:leaves-the-machine@[0-9]+-[0-9]+[|]1\$" "$(ow_n)"
 ow_at 7200; wh_start "$RHW" StopFailure; wh_wait
 expect_regex "OW14 a dead turn's wake past its gap is sent again" "^$WP_WAKE[|]GATE:[^|]*[|]2\$" "$(ow_n)"
@@ -287,6 +354,19 @@ expect_eq "OW8 the same wake, the record naming another watcher: exit 0, silent"
 printf 'state=resting\nowed=FILL:T3\nowed_at=%s\nowed_n=1\n' "$(date +%s)" > "$(wh_rec "$RFL")"; OW_O="$(wh_field "$RFL" owed)"
 WH_HOOK="$OW_H/watch.sh" wh_start "$RFL" Stop OW_Q=1; wh_up "$RFL" 1
 expect_eq "OW13 the watcher's quiet pass settles the record's act" "FILL:T3|1|up|" "$OW_O|$WH_SEEN|$WH_UP|$(wh_field "$RFL" owed)"; wh_kill
+
+section "§JOIN: a wake within a minute of the last waits out the minute and names what is owed by then, in one line"
+# fails-when: the watcher wakes on its first pass inside the minute, so the act seen after it is not named (J1.a); or
+# waits outside the minute (J2).
+j_seed() { printf 'state=resting\nwhy=woke\nat=%s\nwoke=%s\n' "$(iso_ago "$2")" "$(( $(date +%s) - $2 ))" > "$(wh_rec "$1")"; }
+RJ="$(wh_fill wh-join)"; j_seed "$RJ" 55
+: > "$TMPROOT/wh.count"; wh_start "$RJ" Stop; wh_passes "$RJ" 1
+gate_line lead leaves-the-machine "git push origin wave/99-j" >> "$(gate_of "$RJ")"; wh_wait
+expect_eq "J1 a ready row owed 55 s after the last wake, a request denied while it waits: one wake" "$WP_WAKE|1" "$WH_RC|$(wp_lines "$WH_ERR")"
+expect_regex "J1.a …naming both acts" '^bionic watch: GATE .*also FILL T3' "$WH_ERR"
+RJ2="$(wh_fill wh-join-past)"; j_seed "$RJ2" 120
+: > "$TMPROOT/wh.count"; wh_start "$RJ2" Stop; wh_wait
+expect_regex "J2 the same row owed two minutes after the last wake wakes on its first pass" "^$WP_WAKE[|]bionic watch: FILL T3 " "$WH_RC|$WH_ERR"
 
 section "§WITNESS: a wake no watcher claims in the limit is sent once, naming the run and the act; a claim sends nothing; a killed watcher is sent once; an act a turn took and left owed is sent once"
 wp_ntfy_stub

@@ -10,8 +10,9 @@
 # 64 KB / 200 KB plan; b2-b4, c, d, e, f, g, k bash-walls commands (heredoc, quote-dense, `&&` chain, `python3 -c`).
 # Every row runs under /bin/bash (3.2) and the newest bash on PATH, and asserts the verdict only the far side of its
 # hot path gives, so an early exit cannot count equal.
-# THE TRACER is a BASH_ENV prelude pointing xtrace at fd 87 with a marker in PS4; 3.2 lacks BASH_XTRACEFD, so it gets a
-# DEBUG trap that re-points fd 2 before each command. Markers are counted as bytes (`LC_ALL=C`): pipeline stages share
+# THE TRACER is a BASH_ENV prelude pointing xtrace at fd 87 with a marker in PS4; 3.2 lacks BASH_XTRACEFD, so its DEBUG
+# trap writes the marker to fd 87 before each command and stderr stays the hook's. Each case runs once, traced, and every
+# check reads that run. Markers are counted as bytes (`LC_ALL=C`): pipeline stages share
 # the fd and a UTF-8 grep skipped a marker after half an em dash.
 # §3 is the mutation control: copies of the hooks with a loop over the input planted count more on the large input, and
 # the base hot lines that walked in shell steps, copied verbatim, do too, while the shipped hook counts the same.
@@ -72,36 +73,38 @@ case "$(ht_version /bin/bash)" in 3.*) OLD_IS_32=1 ;; esac
 HT_PRELUDE="$SANDBOX/xtrace-prelude.sh"
 cat > "$HT_PRELUDE" <<'PRELUDE'
 exec 87>>"$HT_TRACE_OUT"
-PS4='+|HTCOUNT|${BASH_SOURCE##*/}:${LINENO}| '
 if [ "${BASH_VERSINFO[0]}" -ge 5 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 1 ]; }; then
+  PS4='+|HTCOUNT|${BASH_SOURCE##*/}:${LINENO}| '
   BASH_XTRACEFD=87
+  set -x
 else
-  exec 2>&87
   set -T
-  trap 'exec 2>&87' DEBUG
+  trap 'printf "|HTCOUNT|\n" >&87' DEBUG
 fi
-set -x
 PRELUDE
 
 HT_RC=""; HT_OUT=""; HT_ERR=""; HT_N=""
-# ht_run <shell> <script> <stdin-file> <cwd> — one untraced run: HT_RC, HT_OUT, HT_ERR.
+# ht_run <shell> <script> <stdin-file> <cwd> [env assignment...] — one untraced run: HT_RC, HT_OUT, HT_ERR.
 ht_run() {
-  ( cd "$4" && env HOME="$FAKE_HOME" TMPDIR="$HT_TMP" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
-      BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" LANG=en_US.UTF-8 LC_ALL= LC_CTYPE= \
-      "$1" "$2" < "$3" > "$SANDBOX/.out" 2> "$SANDBOX/.err" )
+  local sh="$1" script="$2" in="$3" cwd="$4"; shift 4
+  ( cd "$cwd" && env HOME="$FAKE_HOME" TMPDIR="$HT_TMP" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
+      BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" LANG=en_US.UTF-8 LC_ALL= LC_CTYPE= "$@" \
+      "$sh" "$script" < "$in" > "$SANDBOX/.out" 2> "$SANDBOX/.err" )
   HT_RC=$?
   HT_OUT=$(cat "$SANDBOX/.out" 2>/dev/null); HT_ERR=$(cat "$SANDBOX/.err" 2>/dev/null)
 }
-# ht_count <shell> <script> <stdin-file> <cwd> — one traced run: HT_N (commands executed), HT_RC, HT_OUT.
+# ht_warm <shell> <script> <stdin-file> <cwd> — once per hook and repo, an uncounted call: a hook's first call there writes
+# state every later call reads (the seal's keys file, the gate's record), and both sizes of a count must read the same.
+HT_WARM=" "
+ht_warm() {
+  case "$HT_WARM" in *" $2|$4 "*) return 0 ;; esac
+  HT_WARM="$HT_WARM$2|$4 "; ht_run "$@"
+}
+# ht_count <shell> <script> <stdin-file> <cwd> — ht_run traced: HT_N (commands executed) too.
 ht_count() {
   local tr="$SANDBOX/.trace"
   : > "$tr"
-  ( cd "$4" && env HOME="$FAKE_HOME" TMPDIR="$HT_TMP" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
-      BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" LANG=en_US.UTF-8 LC_ALL= LC_CTYPE= \
-      HT_TRACE_OUT="$tr" BASH_ENV="$HT_PRELUDE" \
-      "$1" "$2" < "$3" > "$SANDBOX/.out" 2>/dev/null )
-  HT_RC=$?
-  HT_OUT=$(cat "$SANDBOX/.out" 2>/dev/null)
+  ht_run "$@" HT_TRACE_OUT="$tr" BASH_ENV="$HT_PRELUDE"
   HT_N=$(LC_ALL=C grep -o '|HTCOUNT|' "$tr" 2>/dev/null | wc -l | tr -d ' ')
   rm -f "$tr"
 }
@@ -240,7 +243,7 @@ def dash_seg(n):
     return 'printf %s "' + ("—" * n) + '" > out.txt'
 
 # -- e, f, g: a python3 -c body, never a heredoc, so nothing strips it before the classifier.
-#    Many short lines, not a few long ones: cmd_class's line loop cost lines × length.
+#    Many short lines, not a few long ones: cmd_class_lines's line loop cost lines × length.
 def pybody(size, measure_bytes):
     b = ["import re", "p = \".bionic/docs/plans/active.md\"", "s = open(p).read()"]
     n = 0
@@ -354,16 +357,17 @@ done
 expect_contains "fixture: …and g's cwd does" "memory" "$(jq -r .cwd "$SANDBOX/in/g.json")"
 
 
-# pair <label> <shell> <script> <cwd> <small stdin> <large stdin> <want rc> <witness> <chan>: counts at both sizes,
-# asserts equal; a witness of SILENT asserts empty stdout. PAIR_NS / PAIR_NL hold the counts for §3.
+# pair <label> <shell> <script> <cwd> <small stdin> <large stdin> <want rc> <witness> <chan>: one traced run at each
+# size; a witness of SILENT asserts empty stdout. PAIR_NS / PAIR_NL hold the counts row compares.
 PAIR_NS=""; PAIR_NL=""
 pair() {
   local label="$1" sh="$2" script="$3" cwd="$4" small="$5" large="$6" want_rc="$7" witness="$8" chan="$9"
   local size inp got n_s="" n_l=""
+  ht_warm "$sh" "$script" "$small" "$cwd"
   for size in small large; do
     if [ "$size" = small ]; then inp="$small"; else inp="$large"; fi
     rm -f "$cwd/.bionic/tmp/farm-out.state"
-    ht_run "$sh" "$script" "$inp" "$cwd"
+    ht_count "$sh" "$script" "$inp" "$cwd"
     expect_eq "$label, $size: exit $want_rc" "$want_rc" "$HT_RC"
     if [ "$chan" = out ]; then got="$HT_OUT"; else got="$HT_ERR"; fi
     if [ "$witness" = SILENT ]; then
@@ -371,9 +375,6 @@ pair() {
     else
       expect_contains "$label, $size: the hot path was reached — $witness" "$witness" "$got"
     fi
-    rm -f "$cwd/.bionic/tmp/farm-out.state"
-    ht_count "$sh" "$script" "$inp" "$cwd"
-    expect_eq "$label, $size: the traced run took the same exit" "$want_rc" "$HT_RC"
     if [ "$size" = small ]; then n_s="$HT_N"; else n_l="$HT_N"; fi
   done
   PAIR_NS="$n_s"; PAIR_NL="$n_l"
@@ -432,13 +433,12 @@ ht_run /bin/bash "$PA_HOOK" "$SANDBOX/in/pa-small.json" "$R_CHAIN"
 expect_eq "permission-answer small [/bin/bash]: answered (denied: this unbound session's payload names no scratch)" \
   "deny" "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.decision.behavior // "none"' 2>/dev/null)"
 PA_NS=""; PA_NL=""
+ht_warm /bin/bash "$PA_HOOK" "$SANDBOX/in/pa.json" "$R_CHAIN"
 for _sz in "" -l; do
-  ht_run /bin/bash "$PA_HOOK" "$SANDBOX/in/pa$_sz.json" "$R_CHAIN"
+  ht_count /bin/bash "$PA_HOOK" "$SANDBOX/in/pa$_sz.json" "$R_CHAIN"
   expect_eq "permission-answer pa$_sz [/bin/bash]: exit 0" "0" "$HT_RC"
   expect_contains "permission-answer pa$_sz: the reading got past the body to the push — a reserved denial" \
     "leaves the machine" "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.decision.message // ""' 2>/dev/null)"
-  ht_count /bin/bash "$PA_HOOK" "$SANDBOX/in/pa$_sz.json" "$R_CHAIN"
-  expect_eq "permission-answer pa$_sz [/bin/bash]: the traced run took the same exit" "0" "$HT_RC"
   if [ -z "$_sz" ]; then PA_NS="$HT_N"; else PA_NL="$HT_N"; fi
 done
 echo "hook-timeout: permission-answer under /bin/bash ($(ht_version /bin/bash)): $PA_NS commands at $(meta pa) bytes, $PA_NL at $(meta pa-l)"
@@ -449,16 +449,16 @@ section "DEADLINE — a wall slowed past its own deadline answers before the pla
 # fails-when: the deadline is cut from hooks/bash-walls.sh or hooks/canonical-sdlc-governing-skill.sh, so that wall,
 # slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when judged in time, so DL-1's
 # refusal proves nothing (DL-0). The commit wall answers late, the guard refuses. A seam first on PATH (awk; cat in
-# HT_ONE) holds each call, or each matching HT_ARGS, while the deadline is armed until it fires or 2 s pass; a `sleep`
+# HT_ONE; bash in HT_PROBE) holds each call, or each matching HT_ARGS, while the deadline is armed until it fires or 2 s pass; a `sleep`
 # first on PATH marks the deadline's sleeper (operand BIONIC_DEADLINE_S) armed, then fired.
-HT_SLOW="$SANDBOX/slow"; HT_ONE="$SANDBOX/one"; mkdir -p "$HT_SLOW" "$HT_ONE"
-for p in "$HT_SLOW/awk" "$HT_ONE/cat"; do
+HT_SLOW="$SANDBOX/slow"; HT_ONE="$SANDBOX/one"; HT_PROBE="$SANDBOX/probe"; mkdir -p "$HT_SLOW" "$HT_ONE" "$HT_PROBE"
+for p in "$HT_SLOW/awk" "$HT_ONE/cat" "$HT_PROBE/bash"; do
   printf '#!/bin/bash\nn=0\nif [ -e "%s/armed" ] && [[ "$*" == ${HT_ARGS:-*} ]]; then until [ -e "%s/fired" ] || [ "$n" -ge 40 ]; do /bin/sleep 0.05; n=$((n + 1)); done; fi\nexec %s "$@"\n' \
     "$HT_SLOW" "$HT_SLOW" "$(command -v "${p##*/}")" > "$p"
 done
 printf '#!/bin/bash\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/armed"\n/bin/sleep "$@"; rc=$?\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/fired"\nexit $rc\n' \
   "$HT_SLOW" "$HT_SLOW" > "$HT_SLOW/sleep"
-chmod +x "$HT_SLOW/awk" "$HT_SLOW/sleep" "$HT_ONE/cat"; ln -s "$HT_SLOW/sleep" "$HT_ONE/sleep"
+chmod +x "$HT_SLOW/awk" "$HT_SLOW/sleep" "$HT_ONE/cat" "$HT_PROBE/bash"; ln -s "$HT_SLOW/sleep" "$HT_ONE/sleep"; ln -s "$HT_SLOW/sleep" "$HT_PROBE/sleep"
 HT_SECS=""
 ht_late() {  # <hook> <stdin-file> <cwd> [slow|<seam dir>] -> HT_RC, HT_OUT, HT_ERR, HT_SECS; a seam runs it with a 1 s deadline
   local t0 seam="${4:-}"; t0=$(date +%s)
@@ -604,8 +604,8 @@ expect_empty "JW-3 context.sh turns job control on nowhere" "$JW_BARE"
 expect_true "JW-3 …while lib/suite.sh, the one helper, does" /usr/bin/grep -q 'set -m' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/suite.sh"
 
 section "ONE-ANSWER — a wall whose deadline passes after it printed an answer prints one answer"
-# fails-when: the late deny follows the fold's: two documents on stdout.
-jq -c '.tool_input.command = "make"' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-make.json"
+# fails-when: the late deny follows the fold's: two documents on stdout. The deletion makes the build one a late wall refuses.
+jq -c '.tool_input.command = "make && rm -f out.txt"' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-make.json"
 rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
 HT_ARGS='*/bionic-fold.*' ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-make.json" "$R_DLW" "$HT_ONE"
 expect_eq "ONE-1 a deny held past its 1 s deadline once printed: the deadline fired, one document on stdout, exit 0" \
@@ -628,6 +628,54 @@ for n in 1 2 3; do
 done
 te_stop
 expect_eq "TE-4 a turn end judged in time passes, and writes no hand line" "0|$te_want" "$HT_RC|$(te_hands)"
+
+section "LATE — a check out of time refuses only an act that is hard to undo; the rest goes ahead, logged unchecked"
+# fails-when: the command wall reads no words before its clock, so a late commit, push or deletion runs, or a late listing
+# is refused (LT-1 to LT-4); a late listing writes no line, or a refusal's (LT-4); a listing judged in time writes one (LT-5);
+# an agent start late after its record is refused or leaves no line, or a start late before its record goes ahead (LT-6, LT-7).
+R_LT="$(mk_repo late)"; LT_PLAN="$R_LT/.bionic/docs/plans/epic-01-demo/wave-01-n.plan.md"
+bound_marker "$R_LT" "$SID" "$(plan_fixture --current 5 "$LT_PLAN" wave)"
+lt_hands() { /usr/bin/grep -h "|ev=hand|what=$1|" "$(run_log "$LT_PLAN")" 2>/dev/null | /usr/bin/grep -c . ; }
+lt_fired() { [ ! -e "$HT_SLOW/fired" ] || printf fired; }
+lt_wall() {  # <command> [slow] -> one call of the command wall on it
+  jq -c --arg d "$R_LT" --arg c "$1" '.cwd = $d | .tool_input.command = $c' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/lt.json"
+  rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"; ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/lt.json" "$R_LT" "${2:-}"
+}
+lt_n=0
+for lt_c in "git commit -m x" "git push origin feature/t4" "rm -f README.md"; do
+  lt_n=$((lt_n + 1)); lt_wall "$lt_c" slow
+  expect_eq "LT-$lt_n '$lt_c', slowed past its deadline: refused late, a deny on stdout" "0||fired" "$HT_RC|$(dl_late_out)|$(lt_fired)"
+  expect_contains "LT-$lt_n …for time" "ran out of time" "$HT_ERR"
+  dl_until '[ "$(lt_hands wall-late)" = "$lt_n" ]'
+  expect_eq "LT-$lt_n …with one wall-late hand line more" "$lt_n" "$(lt_hands wall-late)"
+done
+lt_wall "ls -la" slow
+expect_eq "LT-4 a listing slowed past its deadline goes ahead: exit 0, silent on both streams" "0|||fired" "$HT_RC|$HT_OUT|$HT_ERR|$(lt_fired)"
+dl_until '[ "$(lt_hands command-unjudged)" = 1 ]'
+expect_eq "LT-4 …and the log says it went unchecked: one command-unjudged line, no refusal's more" "1|3" \
+  "$(lt_hands command-unjudged)|$(lt_hands wall-late)"
+lt_wall "ls -la"
+expect_eq "LT-5 the listing judged in time passes, its deadline unfired, and writes no line" "0||1" "$HT_RC|$(lt_fired)|$(lt_hands command-unjudged)"
+lt_agent() {  # <name> -> an agent start's payload, in the late repo
+  jq -nc --arg s "$SID" --arg d "$R_LT" --arg n "$1" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",tool_name:"Agent",
+    tool_use_id:("toolu_" + $n),tool_input:{subagent_type:"bionic:implementor",name:$n,description:"x",prompt:"Your task: x."}}' > "$SANDBOX/in/lt-$1.json"
+}
+lt_roster() { /usr/bin/grep -h "|name=$1|" "$R_LT/.bionic/tmp/roster-$SID.state" 2>/dev/null | /usr/bin/grep -oE 'status=[a-z]+' | xargs; }
+lt_agent lt0; ht_late "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" "$SANDBOX/in/lt-lt0.json" "$R_LT"
+expect_eq "LT-6 an agent start judged in time is refused here (a deny), and its record closed" "|status=launching status=refused" \
+  "$(dl_late_out)|$(lt_roster lt0)"
+lt_agent lt1; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired" "$R_LT/.bionic/tmp/preflight-$SID.state"
+HT_ARGS='*preflight-probe.sh*' ht_late "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" "$SANDBOX/in/lt-lt1.json" "$R_LT" "$HT_PROBE"
+expect_eq "LT-6 the same start held past its deadline at the environment check, after its record: it goes ahead, silent" \
+  "0|||fired" "$HT_RC|$HT_OUT|$HT_ERR|$(lt_fired)"
+expect_eq "LT-6 …its launch left recorded, not refused, for the recorder, and the log says it went unchecked" "status=launching|1" \
+  "$(lt_roster lt1)|$(lt_hands dispatch-unjudged)"
+lt_agent lt2; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
+HT_ARGS='*_roster_open_of(ENVIRON*' ht_late "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" "$SANDBOX/in/lt-lt2.json" "$R_LT" "$HT_SLOW"
+expect_eq "LT-7 a start held past its deadline before its record is refused for time, and leaves no row" "|fired|" \
+  "$(dl_late_out)|$(lt_fired)|$(lt_roster lt2)"
+expect_contains "LT-7 …in the deadline's words" "ran out of time" "$HT_ERR"
+expect_eq "LT-7 …and no unchecked line" "1" "$(lt_hands dispatch-unjudged)"
 
 section "LONG-RUN — on the speed tool's 20,000-line copy each hook runs under /bin/bash inside its bar"
 # fails-when: the wall reads the log whole, or the fold keeps every stop line.

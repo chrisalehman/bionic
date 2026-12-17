@@ -87,7 +87,7 @@ _wall_mentions_git() {  # <command text> -> 0 maybe · 1 provably not
   return 1
 }
 
-# _wall_class_read: the cmd_class reading of the whole text, kept for the last text read; never a segment.
+# _wall_class_read: cmd_class_lines over the whole text, kept for the last text read; never a segment.
 _WALL_CLASS_READ=0; _WALL_CLASS_TEXT=""; _WALL_CLASS_LINES=""; _WALL_CLASS=""
 _wall_class_read() {  # <whole command text> -> sets _WALL_CLASS_LINES and _WALL_CLASS
   [ "$_WALL_CLASS_READ" = 1 ] && [ "$_WALL_CLASS_TEXT" = "$1" ] && return 0
@@ -314,25 +314,8 @@ _eg_git_cwd() {
         [ -n "$_line" ] || continue
         git_argv_parse "$_line" || continue
         [ "$GIT_SUB" = "$_sub" ] || continue
-        _git_argv_skip "$_line"
-        [ -n "$GIT_ARGV_REST" ] || break
-        git_argv_split_on
-        # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-        set -- $GIT_ARGV_REST
-        git_argv_split_off
-        shift   # argv[0], the git binary
-        _gc=""
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            -C) shift
-                if [ $# -gt 0 ]; then _gc="$1"; fi
-                break ;;
-            -c|--namespace|--git-dir|--work-tree|--exec-path|--config-env|--super-prefix)
-              shift; [ $# -gt 0 ] && shift ;;
-            -*) shift ;;
-            *) break ;;
-          esac
-        done
+        _eg_git_globals "$_line" || break
+        _gc="$_EG_GC"
         case "$_gc" in /*) _EG_CWD="$_gc"; _EG_CWD_SRC="-C"; return 0 ;; esac
         #         An absolute env directory, joined with a relative git -C. env-C is never exempted as outside.
         case "$GIT_ARGV_ENV_CHDIR" in
@@ -391,24 +374,31 @@ _eg_commit_count() {
     [ "$GIT_SUB" = commit ] || continue
     _EG_COMMITS=$((_EG_COMMITS + 1))
     _EG_COMMIT_NC=0
-    _git_argv_skip "$_line"
-    [ -n "$GIT_ARGV_REST" ] || continue
-    [ -z "$GIT_ARGV_ENV_CHDIR" ] || _EG_COMMIT_NC=$((_EG_COMMIT_NC + 1))
-    git_argv_split_on
-    # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-    set -- $GIT_ARGV_REST
-    git_argv_split_off
-    shift   # argv[0], the git binary
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -C) _EG_COMMIT_NC=$((_EG_COMMIT_NC + 1)); shift; [ $# -gt 0 ] && shift ;;
-        -c|--namespace|--git-dir|--work-tree|--exec-path|--config-env|--super-prefix)
-          shift; [ $# -gt 0 ] && shift ;;
-        -*) shift ;;
-        *) break ;;
-      esac
-    done
+    _eg_git_globals "$_line" || continue
+    _EG_COMMIT_NC=$_EG_NC; [ -z "$GIT_ARGV_ENV_CHDIR" ] || _EG_COMMIT_NC=$((_EG_NC + 1))
   done <<< "$(git_argv_expand "$COMMAND")"
+  return 0
+}
+
+# _eg_git_globals <segment> -> _EG_GC, the first git -C value, and _EG_NC, the -C count · 1 no argv
+_eg_git_globals() {
+  _EG_GC=""; _EG_NC=0
+  _git_argv_skip "$1"
+  [ -n "$GIT_ARGV_REST" ] || return 1
+  git_argv_split_on
+  # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
+  set -- $GIT_ARGV_REST
+  git_argv_split_off
+  shift   # argv[0], the git binary
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -C) _EG_NC=$((_EG_NC + 1)); shift; [ $# -eq 0 ] || { [ "$_EG_NC" -gt 1 ] || _EG_GC="$1"; shift; } ;;
+      -c|--namespace|--git-dir|--work-tree|--exec-path|--config-env|--super-prefix)
+        shift; [ $# -gt 0 ] && shift ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
   return 0
 }
 
@@ -461,11 +451,7 @@ _eg_placed() {
   local _dq
   _EG_PLACED_WHY=""
   _wall_screen "$COMMAND"; _dq="$_WALL_STRIPPED"
-  case "$COMMAND" in
-    *--git-dir*|*--work-tree*|*GIT_DIR*|*GIT_WORK_TREE*|*GIT_COMMON_DIR*)
-      _EG_PLACED_WHY="it names the repository outright (--git-dir, --work-tree or a GIT_DIR-family variable)"; return 1 ;;
-  esac
-  case "$_dq" in
+  case "$COMMAND"$'\n'"$_dq" in
     *--git-dir*|*--work-tree*|*GIT_DIR*|*GIT_WORK_TREE*|*GIT_COMMON_DIR*)
       _EG_PLACED_WHY="it names the repository outright (--git-dir, --work-tree or a GIT_DIR-family variable)"; return 1 ;;
   esac
@@ -776,8 +762,8 @@ matrix_load() {  # <plan> [head]
         for (i = 2; i <= NF; i++) { if ($i ~ /^question=/) q = substr($i, 10); if ($i ~ /^head=/) x = substr($i, 6); if ($i ~ /^result=/) r = substr($i, 8) }
         if (q == "evidence") { last = (r == "pass") ? x : ""; fl = (r == "flag") ? x : "" } } END { print last "," fl }')"
     fh="${lh#*,}"; lh="${lh%,*}"
-    if [ -n "$lh" ] && { [ "$lh" = "$h" ] || facts_cover "$rp" "$lh" "$h" evidence >/dev/null 2>&1; }; then h="$lh"
-    elif [ -z "$fh" ] || ! { [ "$fh" = "$h" ] || facts_cover "$rp" "$fh" "$h" evidence >/dev/null 2>&1; }; then fh=""; fi
+    if [ -n "$lh" ] && { [ "$lh" = "$h" ] || facts_cover "$rp" "$lh" "$h" >/dev/null 2>&1; }; then h="$lh"
+    elif [ -z "$fh" ] || ! { [ "$fh" = "$h" ] || facts_cover "$rp" "$fh" "$h" >/dev/null 2>&1; }; then fh=""; fi
   fi
   MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$h" "$fh")" || rc=$?
   case "$rc" in 0) ;; 1) MATRIX_CELLS="" ;; *) return 2 ;; esac
@@ -796,18 +782,6 @@ _matrix_urows() {
     _MATRIX_UROWS="${MATRIX_UROWS:-}"; return "${MATRIX_UROWS_RC:-1}"
   fi
   _MATRIX_UROWS="$(units_rows "$1" 2>/dev/null)"
-}
-
-# matrix_fails_when_missing <plan> -> the first criterion whose Test design row has an empty Fails when cell.
-# [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-matrix_fails_when_missing() {
-  declare -F reader_criteria >/dev/null 2>&1 || _proof_reader_load >/dev/null 2>&1 || return 0
-  { reader_criteria "$1" 2>/dev/null; printf '\034\n'; plan_read_criteria "$1" 2>/dev/null; } | awk -F'\t' '
-    $0 == "\034" { part++; next }
-    !part { if ($0 != "") ord[++n] = $0; next }
-    { c = ""; f = ""; for (i = 1; i <= NF; i++) { if (index($i, "criterion=") == 1) c = substr($i, 11); if (index($i, "fails-when=") == 1) f = substr($i, 12) }
-      gsub(/^[ \t]+|[ \t]+$/, "", f); if (f == "—" || f == "-") f = ""; if (c != "") { ed[c] = 1; fw[c] = f } }
-    END { for (i = 1; i <= n; i++) { c = ord[i]; if ((c in ed) && fw[c] == "") { print c; exit } } }'
 }
 
 # user_confirmed_attributed: the form <user> <YYYY-MM-DD> <what>; it records who and when, and cannot prove the
@@ -1183,7 +1157,7 @@ Cannot open:   $_ls
 Nothing in it can be checked, so no commit is admitted against it. It is not closed and it
 is not gone, so no other plan is read in its place.
 Fix: restore read access (for example: chmod u+r on the plan, u+rx on its folder), then commit."
-  refuse exit2 commit "the bound plan cannot be read" "restore read access to the plan" "$_eg_detail"
+  refuse exit2 commit "$(bionic_unread "the bound plan")" "restore read access to the plan" "$_eg_detail"
 }
 
 # _eg_refuse_shape -> the refusal for _eg_f, plan_shape_faults' lines: a gone plan names its approved copy; any other
@@ -1294,8 +1268,8 @@ Fix: name the plan for its directory, then commit again:
 # refused. With no log, no canonical_sdlc_version or 14 is no run.
 # [WALL: tests/plan-page.test.sh]
 _eg_v15_unreadable() {
-  refuse exit2 commit "the run's facts could not be read" "run the commit again" \
-"canonical-sdlc plan at version ${SDLC_VERSION}: the run's facts could not be read, so nothing this commit owes can be judged.
+  refuse exit2 commit "$(bionic_unread "the run's facts")" "run the commit again" \
+"canonical-sdlc plan at version ${SDLC_VERSION}: $(bionic_unread "the run's facts"), so nothing this commit owes can be judged.
 Plan: $PLAN
 Fix: run the commit again; the fold's own line above names why it failed."
 }
@@ -1424,8 +1398,8 @@ _eg_refuse_readings() {
   local gaps lines _eg_debts
   gaps="$(_eg_reading_gaps "$2")"
   [ -n "$gaps" ] || return 0
-  lines="$(printf '%s\n' "$gaps" | awk -F'\t' -v failing="$(eg_review_failing_line)" '
-    $1 == "unreadable" { print "- the review record cannot be read here: lib/proof.sh is not loaded beside units.sh" }
+  lines="$(printf '%s\n' "$gaps" | awk -F'\t' -v failing="$(eg_review_failing_line)" -v unl="$(bionic_unloaded lib/proof.sh)" '
+    $1 == "unreadable" { print "- the review record is unread here: " unl }
     $1 == "absent"     { print "- " $2 ": no review, and no waiver" }
     $1 == "failing"    { printf failing "\n", $2, $3 }')"
   #   A declared debt alone is not a reading: its own fact and fix.
@@ -1466,7 +1440,7 @@ _eg_refuse_floor_absent() {
     why="$(proof_floor_absent "$(proof_run_plan "$PLAN")")" || return 0
     why="the run holds no regression proof: ${why} (the judge's regression absent)"
   else
-    why="the regression's proof line cannot be read here: lib/proof.sh is not loaded beside units.sh"
+    why="the regression's proof line is unread here: $(bionic_unloaded lib/proof.sh)"
   fi
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step ${from} the regression is owed: ${why}.
 Plan: $PLAN
@@ -1526,22 +1500,6 @@ validate_approved_by() {
   refuse exit2 commit "the log holds no Step-3 approval" "record the literal approval" "canonical-sdlc step ${CURRENT} — the run's log holds no approval of step3; the Step-3 approval is what admits Step 4.
 Plan: $PLAN
 Fix: on the user's literal 'approved', record that approval of step3 — never on silence, a question, or a partial reply."
-}
-
-# validate_fails_when: from Step 4 each Test design row names the defect its test goes red on.
-# [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-validate_fails_when() {
-  local step ac
-  step=$(k2_step_num)
-  [ -n "$step" ] || return 0
-  [ "$step" -ge 4 ] || return 0
-  ac="$(matrix_fails_when_missing "$PLAN")"
-  [ -n "$ac" ] || return 0
-  _eg_detail="canonical-sdlc step ${CURRENT} — criterion '${ac}' names no 'fails-when:'; a test with no nameable failure is not a test.
-Plan: $PLAN
-Fix: write the planted defect this test must go red on in the criterion's '## Test design' Fails when cell."
-  refuse exit2 commit "that matrix row names no 'fails-when:'" "add a 'fails-when:' line" "$_eg_detail"
-  return 0
 }
 
 # validate_prototype_no_matrix_row: a prototype never discharges a criterion, so a kind prototype task named as
@@ -1662,7 +1620,7 @@ validate_net_zero() {
   case $? in
     0) ;;
     1) lacks="${lacks:+$lacks; }the run holds no approval of doctrine-growth" ;;
-    *) lacks="${lacks:+$lacks; }the run's facts could not be read, so no approval of doctrine-growth is known" ;;
+    *) lacks="${lacks:+$lacks; }$(bionic_unread "the run's facts"), so no approval of doctrine-growth is known" ;;
   esac
   [ -n "$lacks" ] || return 0
 
@@ -1908,7 +1866,7 @@ _eg_v15_step_asks() {
        elif [ "$miss" = 0 ]; then
          #          A landing stands for a merge only while the merge reads over the integration branch as last fetched.
          v="$( { . "$BIONIC_LIB/plan.sh" && . "$BIONIC_LIB/line.sh"; } >/dev/null 2>&1 \
-                 || { printf 'unread\t-\t-\tlib/line.sh cannot be loaded'; exit 2; }
+                 || { printf 'unread\t-\t-\t%s' "$(bionic_unloaded lib/line.sh)"; exit 2; }
                [ -n "$(plan_integration_branch "$PLAN")" ] || exit 0
                line_merge_seen "$PLAN" "$BIONIC_ROOT")" \
            || _eg_v15_ask "Step 8's merge: the integrate row's landing, with no merge read: $(printf '%s' "$v" | cut -f4)"
@@ -1972,7 +1930,6 @@ POINTER_STEPS="1 2 3 4"  # Step 6 must reach dispatch for the matrix prefix chec
 # The Step 4 arms, called before the pointer-step exit; validate_net_zero runs after them, at every step.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 validate_approved_by
-validate_fails_when
 validate_prototype_no_matrix_row
 validate_net_zero
 
@@ -2014,26 +1971,22 @@ validate_matrix() {
   local rows ac tier status ev aud key val deferred row_is_waived ev_abs ucv owed live_exit
 
   if ! _eg_matrix_once; then
-    block_matrix "the run's facts could not be read" "run the commit again" \
-      "the run's facts could not be read, so no criterion's state can be judged." \
-      "run the commit again; if it is refused the same way, the run's log or its record cannot be read: bash payload/scripts/reader.sh <plan> step names why."
+    block_matrix "$(bionic_unread "the run's facts")" "run the commit again" \
+      "$(bionic_unread "the run's facts"), so no criterion's state can be judged." \
+      "run the commit again; if it is refused the same way, bash payload/scripts/reader.sh <plan> step names why the run's log or its record is unread."
   fi
-  if [ -z "$MATRIX_CELLS" ]; then
-    block_matrix "this plan has no verification matrix yet" "add one row per criterion" \
-      "the Verify gate requires the run's criteria: a '## Test design' row per criterion, read in the spec the plan's spec: line names, or in the plan's own table." \
-      "add the '## Test design' table to the spec, one row per criterion. See canonical-sdlc/SKILL.md Step 5."
+  # The plan card's own check of the criteria (lib/units.sh `units_runnable`): a plan edited after its card reaches
+  # this step too, and is never verified on criteria that cannot be.
+  if ! _eg_f="$(units_runnable "$PLAN" criteria)"; then
+    block_matrix "the plan's criteria cannot be verified" "correct each criterion named" \
+      "$(printf '%s\n' "$_eg_f" | paste -sd';' - | sed 's/;/; /g')." \
+      "correct each in the '## Test design' table, in the spec the plan's spec: line names or in the plan."
   fi
 
   rows="$(matrix_table_rows)"
   while IFS=$'\037' read -r ac tier status ev aud ucv row_is_waived; do
     [ -n "$ac" ] || continue
     aud="$(placeholder_cell "$aud")"
-    #     The tier comes from the test type of the Test design, through the scale profile.
-    case "$tier" in T[0-4]) ;; *)
-      block_matrix "${ac}'s tier is unknown" "use T0 through T4" \
-        "criterion '${ac}' has an invalid tier '${tier}' (want T0..T4: a test type of static, unit, hermetic, live or human)." \
-        "set the criterion's test type to one of static, unit, hermetic, live, human." ;;
-    esac
     #     The evidence of a criterion is its discharging proof, its confirmation the approval naming it. A row not
     #     yet owed (deferred) owes neither the per-tier keys nor the auditor arm.
     # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
@@ -2565,7 +2518,7 @@ _fo_short_can() {  # -> _FO_SHORT_CAN 1: the call passes at the limit
   _FO_SHORT_WHY="$_why"; WALL_SHORT_KILL_AFTER=""
 }
 
-# Tier 2 reads cmd_unwrap_head, the reduction cmd_class makes.
+# Tier 2 reads cmd_unwrap_head, cmd_class_lines's reduction.
 
 role_for_class() {  # $1=class → the role a redirect names
   case "$1" in suite) printf 'test-runner' ;; *) printf 'implementor' ;; esac
@@ -2944,15 +2897,10 @@ _bsg_wrap_only() {
 # alone in one call. Sets _BSG_DL_OWN and _BSG_DL_TARGET for the detail.
 _BSG_DL_OWN=""; _BSG_DL_TARGET=""
 _bsg_own_row() {
-  local _pick _seg _segs _l _n=0
+  local _pick _l _n=0
   _BSG_DL_OWN=""; _BSG_DL_TARGET=""
   wall_libs background-suite-guard roster.sh || return 1
-  if _pick="$(roster_row_for_id "$_bsg_roster" "$ACTOR")"; then
-    IFS='|' read -r -a _segs <<< "$_pick"
-    for _seg in "${_segs[@]}"; do
-      case "$_seg" in row=*) _BSG_DL_OWN="${_seg#row=}"; break ;; esac
-    done
-  fi
+  if _pick="$(roster_row_for_id "$_bsg_roster" "$ACTOR")"; then line_field_v _BSG_DL_OWN "${_pick%%$'\n'*}" row; fi
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
   set -- $_WALL_POKER_ARGS
@@ -3098,15 +3046,10 @@ _bsg_commit_outside() {
 # the caller, alone in one call: only --files+ and one --reason · 1 else. _BSG_AM_OWN and _BSG_AM_TARGET name rows.
 _BSG_AM_OWN=""; _BSG_AM_TARGET=""; _BSG_AM_UPD=""
 _bsg_own_amend() {
-  local _pick _seg _segs _l _n=0 _files=0 _reason=0 _cmd="" _w
+  local _pick _l _n=0 _files=0 _reason=0 _cmd="" _w
   _BSG_AM_UPD=""
   wall_libs background-suite-guard roster.sh || return 1
-  if _pick="$(roster_row_for_id "$_bsg_roster" "$ACTOR")"; then
-    IFS='|' read -r -a _segs <<< "$_pick"
-    for _seg in "${_segs[@]}"; do
-      case "$_seg" in name=*) _BSG_AM_OWN="${_seg#name=}"; break ;; esac
-    done
-  fi
+  if _pick="$(roster_row_for_id "$_bsg_roster" "$ACTOR")"; then line_field_v _BSG_AM_OWN "${_pick%%$'\n'*}" name; fi
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
   set -- $_WALL_POKER_ARGS

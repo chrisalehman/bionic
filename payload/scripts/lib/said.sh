@@ -1,6 +1,6 @@
 #!/bin/bash
-# payload/scripts/lib/said.sh — the one reader of what the person typed in this run, by its two questions:
-# `said_answer`, the answer to an ask, and `said_latest`, their latest message. Sourced; needs jq; bash 3.2.
+# payload/scripts/lib/said.sh — the one reader of what the person typed in this run: `said_answer`, the answer to an
+# ask, and `said_states` and `said_latest`, of their latest message. Sourced; needs jq; bash 3.2.
 #
 # The sessions are the run's (lib/binding.sh `bind_sessions`, in bind order, since a `/clear` leaves words in the
 # predecessor's transcript) then this one. A `- session:` line is plan text a hand can append, so each is refused
@@ -71,7 +71,7 @@ said_marker() {
   { printf 'root=%s\n' "$plug"; [ -z "$commit" ] || printf 'commit=%s\n' "$commit"
     printf 'started=%s\ncwd=%s\nhashes=unknown\n' "$at" "$cwd"
   } >| "$new" 2>/dev/null && mv -f "$new" "$root/.bionic/tmp/loaded-$sid.state" 2>/dev/null \
-    || { rm -f "$new" 2>/dev/null; SAID_MARKER="the record could not be written"; return 2; }
+    || { rm -f "$new" 2>/dev/null; SAID_MARKER="$(bionic_unwritten "the record")"; return 2; }
   SAID_MARKER="$root/.bionic/tmp/loaded-$sid.state"
   return 0
 }
@@ -83,6 +83,17 @@ _SAID_FOLD_JQ='def fold: gsub("[\\s\\p{Cc}]+"; " ") | sub("^ "; "") | sub(" $"; 
 SAID_BAR='¦'
 said_recorded() {
   printf '%s' "${1//|/$SAID_BAR}"
+}
+
+# person_name <root> -> PERSON_NAME, git's user name; rc 1 with PERSON_SAID if unset or a record could not keep it whole.
+person_name() {
+  PERSON_NAME="$(git -C "${1:-.}" config user.name 2>/dev/null)"; PERSON_SAID=""
+  case "$PERSON_NAME" in
+    ''|*'|'*|*$'\t'*|*$'\n'*|*$'\r'*|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*|*'('*|*')'*)
+      PERSON_NAME=""
+      PERSON_SAID="REFUSED — no usable git user name is set for ${1:-.}, and the record names who made it; nothing was written. Fix: git config user.name '<name>', then run again."
+      return 1 ;;
+  esac
 }
 
 # said_fold <text> -> runs of white space and controls made one space, ends trimmed. A line at a time: a whole text is quadratic.
@@ -189,11 +200,11 @@ _said_jq() {
       | [$a[] | select(index("<n>") | not)] as $l
       | [$a[] | split("<n>") | select(length == 2 and . != ["", ""])
           | {p: .[0], q: .[1], r: ("^" + (.[0] | norm | esc) + "(?<n>[0-9][0-9,]*[0-9]|[0-9])" + (.[1] | norm | esc) + "$")}] as $s
-      | def yes: norm | sub("^.*: "; "") | . == "yes" or (. == "1" and ($s | length) > 0);
+      | def yes: norm | sub("^.*: ?"; "") | . == "yes" or (. == "1" and ($s | length) > 0);
         def msgs: inputs | fromjson? | objects | select((.uuid | strings) != "" and ($u[.uuid] | not)
           and ((.timestamp | strings | ms) // -1) >= $from) | (said | rec) as $w | select($w != "") | [.uuid, $w, ((.timestamp | strings | .[0:19] + "Z") // "")];
-        ($name | fold | rec | norm | if . == "" then null else . + ": " end) as $to
-        | def forms($w): $w | norm | ., (select($to != null and startswith($to)) | .[($to | length):] | sub("^ "; ""));
+        ($name | fold | rec | norm | if . == "" then null else . + ":" end) as $to
+        | def forms($w): $w | norm | ., (select($to != null and startswith($to)) | .[($to | length):] | sub("^ "; "") | $to + " " + ., .);
         def slot($w): first(forms($w) as $v | $s[] as $o | $v | capture($o.r) | [$o.p + .n + $o.q, .n]);
         def num($w): (slot($w) | .[1]) // "";
         def literal($w): first(forms($w) as $v | $l[] | select(norm == $v) | if yes then $a[0] else . end);
@@ -223,6 +234,9 @@ SAID_SIDS
   [ -n "$SAID_MESSAGE${SAID_LINES:-}" ]
 }
 
+# A message a close used answers no other ask and states no act.
+_SAID_USED_AWK='(m = line_kv("message")) != "" { print m }'
+
 # said_answer <key> <plan> <root> -> 0 SAID_WORDS (the answer stated), SAID_MESSAGE, SAID_REPLY (`<id> <words typed>`,
 # one value), SAID_NUM (a slot's number), SAID_AT (when typed); 1 none; 2 unread; 3 no answers. Writes nothing:
 #   said_answer <key> <plan> <root>, then the act, then owed_close <key> <by> "" "$SAID_REPLY"
@@ -230,8 +244,7 @@ said_answer() {
   local k l at ans used
   SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""; SAID_REPLY=""; SAID_AT=""
   bionic_need owed.sh owed_lines && k="$(owed_key "${1:-}")" && l="$(owed_lines "${2:-}" "${3:-}")" || return 2
-  l="$(printf '%s\n' "$l" | awk -F'|' -v k="$k" "$_READER_AWK$_OWED_OPEN_AWK"'
-    (m = line_kv("message")) != "" { print m }
+  l="$(printf '%s\n' "$l" | awk -F'|' -v k="$k" "$_READER_AWK$_OWED_OPEN_AWK$_SAID_USED_AWK"'
     { ask_open(k) } END { $0 = OPEN; print "\034" line_kv("at") "\t" line_kv("answers") }')"
   used="${l%$'\034'*}"; at="${l##*$'\034'}"; ans="${at#*	}"; at="${at%%	*}"
   case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) return 3 ;; esac
@@ -250,6 +263,27 @@ said_messages() {
 
 # said_approval_answers <name> -> the answers an approval's ask states: a size room's, the number in a slot.
 said_approval_answers() { case "${1:-}" in size-room) printf 'size-room <n>' ;; *) printf approved ;; esac; }
+
+# said_states <plan> <root> <wording>[;…] [<prefix>] -> said_latest's; 0 when the latest message, unused, equals
+# a wording as an answer does, or opens on <prefix> with words after, SAID_REST; 1 not; 2 unread.
+said_states() {
+  local used m="" rc n
+  SAID_REST=""
+  bionic_need owed.sh owed_lines && used="$(owed_lines "${1:-}" "${2:-}")" || return 2
+  used="$(printf '%s\n' "$used" | awk -F'|' "$_READER_AWK$_SAID_USED_AWK")"
+  if [ -n "${3:-}" ]; then
+    _said_read "$1" "$2" - "$3" "$used"; rc=$?
+    [ "$rc" != 2 ] || return 2
+    [ "$rc" != 0 ] || m="$SAID_MESSAGE"
+  fi
+  _said_read "${1:-}" "${2:-}" - - "" || return
+  case $'\n'"$used"$'\n' in *$'\n'"$SAID_MESSAGE"$'\n'*) return 1 ;; esac
+  [ -z "$m" ] || { [ "$m" = "$SAID_MESSAGE" ]; return; }
+  n="${#4}"
+  [ "$n" -gt 0 ] && [ "$(printf '%s' "${SAID_WORDS:0:$n}" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$4" | tr '[:upper:]' '[:lower:]')" ] || return 1
+  SAID_REST="${SAID_WORDS:$n}"; SAID_REST="${SAID_REST# }"
+  [ -n "$SAID_REST" ] || return 1
+}
 
 # said_latest <plan> <root> -> said_answer's, of the latest message; one queued this turn is not yet there.
 said_latest() {

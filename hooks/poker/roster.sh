@@ -429,13 +429,8 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
     ADOPT_PANEL_RC=4; ADOPT_PANEL=""
     ADOPT_TR="$(session_transcript "$SESSION_ID")" || ADOPT_TR=""
     if [ -n "$ADOPT_TR" ]; then
-      _la_ensure "$ADOPT_TR" 2>/dev/null; ADOPT_PANEL_RC=$?
-      if [ "$ADOPT_PANEL_RC" -eq 0 ]; then
-        ADOPT_PANEL="$(printf '%s\n' "$_LA_CACHE_OUT" | ADOPT_GONE="$(live_agents_since_answer "$ADOPT_TR" 2>/dev/null \
-          | awk -F'\t' '$1 == "stopped" { print $2 }')" awk -F'|' '
-            BEGIN { n = split(ENVIRON["ADOPT_GONE"], g, "\n"); for (i = 1; i <= n; i++) if (g[i] != "") gone[g[i]] = 1 }
-            $1 != "" && !($1 in gone) { print $1 "|" $3 }')"
-      fi
+      ADOPT_PANEL="$(live_agents_now "$ADOPT_TR" 2>/dev/null)"; ADOPT_PANEL_RC=$?
+      if [ "$ADOPT_PANEL_RC" -eq 0 ]; then ADOPT_PANEL="$(printf '%s\n' "$ADOPT_PANEL" | awk -F'|' '{ print $1 "|" $3 }')"; else ADOPT_PANEL=""; fi
     fi
     ADOPT_READS_FILE="$ADOPT_DIR/adopt-reads.state"
     ADOPT_READS_OLD=""
@@ -1193,7 +1188,7 @@ EOF
   # name's row carrying `held=<at> <reason> fp=<fingerprint>`. While the fingerprint holds, the tick prints
   # `held <name>` and orders no stop; a new launch, a rewritten deliverable or a new completion message voids
   # it. The launch is copied, so the row stays MET.
-  # `--until` logs a `held` event. Exit 3 no session key; 0 unengaged; 1 refused; 2 unwritten. Bash wall: no subagent.
+  # Exit 3 no session key; 0 unengaged; 1 refused; 2 unwritten. Bash wall: no subagent.
   poker_verb_hold() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
     if [ -z "$SESSION_ID" ]; then
@@ -1221,24 +1216,9 @@ EOF
     HOLD_VERDICT="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
       bash "$SWEEPER" verdict "$HOLD_NAME" 2>/dev/null | grep -F "landing-verdict/v1|" | tail -1 )"
     HOLD_STATE="$(line_field "$HOLD_VERDICT" state)"
-    if [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] || { [ -z "$HOLD_UNTIL" ] && [ "$HOLD_STATE" != MET ]; }; then
+    if [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] || [ "$HOLD_STATE" != MET ]; then
       die "REFUSED — $HOLD_NAME reads ${HOLD_STATE:-no verdict}$( [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] && printf ', closed'); a hold answers a stand-down, and only a MET, open row is stood down."
       exit 1
-    fi
-    HOLD_PLAN_ROW=""
-    if [ -n "$HOLD_UNTIL" ]; then
-      HOLD_PLAN_ROW="$(line_field "$HOLD_ROW" row)"
-      if [ -z "$HOLD_PLAN_ROW" ]; then
-        die "REFUSED — $HOLD_NAME's roster row names no plan row, so there is no row to hold for $HOLD_UNTIL. Nothing was written. Fix: hold it with a reason in place of --until."
-        exit 1
-      fi
-      poker_needs_open_run "whose log can hold $HOLD_PLAN_ROW for $HOLD_UNTIL" "$REPO_REAL" "$SESSION_ID"
-      HOLD_FACT_RC=0
-      units_held_fact "$POKER_RUN_PLAN" "$HOLD_UNTIL" "$REPO_REAL" "$(docs_root "$REPO_REAL" 2>/dev/null)" || HOLD_FACT_RC=$?
-      case "$HOLD_FACT_RC" in
-        2) die "REFUSED — $HOLD_UNTIL names nothing this run holds: no row of the plan's Tasks table, or no decision of its register. Nothing was written. Fix: name a row of the plan or a decision it has put."; exit 1 ;;
-        3) poker_fold_unread "hold with the same arguments" ;;
-      esac
     fi
     HOLD_TR="$(session_transcript "$SESSION_ID")" || HOLD_TR=""
     HOLD_FP="$(hold_fingerprint "$HOLD_ROW" "$REPO_REAL" "$HOLD_TR")"
@@ -1254,15 +1234,6 @@ EOF
       exit 2
     fi
     printf '%s\n' "$HOLD_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || poker_unwritten "$ROSTER_FILE" "hold with the same arguments"
-    if [ -n "$HOLD_UNTIL" ]; then
-      if ! { declare -F line_event >/dev/null 2>&1 || bionic_need line.sh line_event; } \
-         || ! line_event "$POKER_RUN_PLAN" held "row=$HOLD_PLAN_ROW" "until=$HOLD_UNTIL" "by=$SESSION_ID"; then
-        die "REFUSED — the roster holds $HOLD_NAME, but the run's log did not take the held event: the tick still owes $HOLD_PLAN_ROW its landing; run again: the same hold."
-        exit 2
-      fi
-      say "held — $HOLD_PLAN_ROW ($HOLD_NAME) is held for $HOLD_UNTIL: the tick owes it no landing until that fact arrives: $(line_log "$POKER_RUN_PLAN" 2>/dev/null)"
-      exit 0
-    fi
     poker_hand hold "$HOLD_REASON" "name=$HOLD_NAME" 2>/dev/null || :
     say "held — $HOLD_NAME stays up while its launch, deliverable and messages are unchanged (fp=$HOLD_FP); the tick prints it held and orders no stop: $ROSTER_FILE"
     exit 0

@@ -75,53 +75,37 @@ ORDER_AT=""
 # is a person at a terminal; the Patrol orders the stop of a MET row whose agent is still listed.
 ORDER_BY="human"
 case "$VERB" in
-  order)
-    [ $# -ge 1 ] || usage "order needs a target."
-    case "$1" in -*) usage "the target comes first: '$1' is an option, not a target." ;; esac
-    ORDER_TARGET="$1"; shift
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        # `--at` lets a suite place an order either side of the window; backdating only expires it sooner.
-        --at)
-          [ $# -ge 2 ] || usage "--at needs an epoch."
-          case "$2" in ''|*[!0-9]*) usage "--at takes epoch seconds; got '$2'." ;; esac
-          ORDER_AT="$2"; shift 2 ;;
-        --by)
-          [ $# -ge 2 ] || usage "--by needs a value."
-          case "$2" in
-            human|patrol) ORDER_BY="$2" ;;
-            *) usage "--by takes human or patrol; got '$2'." ;;
-          esac
-          shift 2 ;;
-        *) usage "unknown argument: $1" ;;
-      esac
-    done
-    ;;
-  stopped)
-    [ $# -ge 1 ] || usage "stopped needs a target."
-    case "$1" in -*) usage "the target comes first: '$1' is an option, not a target." ;; esac
-    ORDER_TARGET="$1"; shift
-    [ $# -eq 0 ] || usage "stopped takes one target and no options; got $1."
-    ;;
-  unrostered)
-    [ $# -ge 2 ] || usage "unrostered needs a name and a reason: unrostered <name> '<why>'."
-    case "$1" in -*) usage "the target comes first: '$1' is an option, not a target." ;; esac
-    ORDER_TARGET="$1"; ORDER_WHY="$2"; shift 2
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        --at)
-          [ $# -ge 2 ] || usage "--at needs an epoch."
-          case "$2" in ''|*[!0-9]*) usage "--at takes epoch seconds; got '$2'." ;; esac
-          ORDER_AT="$2"; shift 2 ;;
-        *) usage "unknown argument: $1" ;;
-      esac
-    done
-    ;;
-  standdown)
-    [ $# -eq 0 ] || usage "standdown takes no arguments; got $#."
-    ;;
+  order|stopped) [ $# -ge 1 ] || usage "$VERB needs a target." ;;
+  unrostered) [ $# -ge 2 ] || usage "unrostered needs a name and a reason: unrostered <name> '<why>'." ;;
+  standdown) [ $# -eq 0 ] || usage "standdown takes no arguments; got $#." ;;
   *) usage "unknown verb: $VERB" ;;
 esac
+if [ "$VERB" != standdown ]; then
+  case "$1" in -*) usage "the target comes first: '$1' is an option, not a target." ;; esac
+  ORDER_TARGET="$1"; shift
+fi
+case "$VERB" in
+  stopped) [ $# -eq 0 ] || usage "stopped takes one target and no options; got $1." ;;
+  unrostered) ORDER_WHY="$1"; shift ;;
+esac
+while [ $# -gt 0 ]; do
+  case "$1" in
+    # `--at` lets a suite place an order either side of the window; backdating only expires it sooner.
+    --at)
+      [ $# -ge 2 ] || usage "--at needs an epoch."
+      case "$2" in ''|*[!0-9]*) usage "--at takes epoch seconds; got '$2'." ;; esac
+      ORDER_AT="$2"; shift 2 ;;
+    --by)
+      [ "$VERB" = order ] || usage "unknown argument: $1"
+      [ $# -ge 2 ] || usage "--by needs a value."
+      case "$2" in
+        human|patrol) ORDER_BY="$2" ;;
+        *) usage "--by takes human or patrol; got '$2'." ;;
+      esac
+      shift 2 ;;
+    *) usage "unknown argument: $1" ;;
+  esac
+done
 
 # Fails open: a reporting verb must not die with what it reports on.
 BIONIC_LIB_WANT="root.sh session.sh agents.sh"
@@ -153,16 +137,22 @@ fi
 
 REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
 
-# stopped_row_back <name> -> the plan row running under <name> returned to pending, its launch taken
-# back by units_row_back, and said; 1 when no open-run row runs under the name or the take-back failed.
-stopped_row_back() {
-  local run plan rows id
+# stopped_row_of <name> -> _SR_PLAN, _SR_ID: the open run's row running under <name>; 1 none.
+stopped_row_of() {
+  local run rows
+  _SR_PLAN=""; _SR_ID=""
   bionic_need run.sh session_run && bionic_need units.sh units_row_back || return 1
   run="$(session_run "$REPO_REAL" "$SESSION_ID" 2>/dev/null)" || return 1
-  case "$run" in 'bound-open '*) plan="${run#bound-open }" ;; *) return 1 ;; esac
-  rows="$(units_rows "$plan" 2>/dev/null)" || return 1
-  id="$(printf '%s\n' "$rows" | awk -F'\t' -v n="$1" '$10 == "active" && $5 == n { print $1; exit }')"
-  [ -n "$id" ] || return 1
+  case "$run" in 'bound-open '*) _SR_PLAN="${run#bound-open }" ;; *) return 1 ;; esac
+  rows="$(units_rows "$_SR_PLAN" 2>/dev/null)" || return 1
+  _SR_ID="$(printf '%s\n' "$rows" | awk -F'\t' -v n="$1" '$10 == "active" && $5 == n { print $1; exit }')"
+  [ -n "$_SR_ID" ]
+}
+# stopped_row_back <name> -> that row pending again, its launch taken back, and said; 1 none or failed.
+stopped_row_back() {
+  local plan id
+  stopped_row_of "$1" || return 1
+  plan="$_SR_PLAN"; id="$_SR_ID"
   if ! units_row_back "$plan" "$id"; then
     die "stopped: $1 — its row $id still reads running: its launch could not be taken back; stopped $1 again takes it back."
     return 1
@@ -170,17 +160,8 @@ stopped_row_back() {
   say "stopped: $1 — its row $id is pending again, its launch taken back, and is offered at the next tick."
 }
 
-BIONIC_DIR="$REPO_REAL/.bionic"
-STATE_DIR="$BIONIC_DIR/tmp"
-# A symlink anywhere on the write path is refused, never followed: a repo controls its own .bionic/.
-for _component in "$BIONIC_DIR" "$STATE_DIR"; do
-  if [ -L "$_component" ]; then
-    die "REFUSED — $_component is a symbolic link."
-    die "The state directory must be a real directory inside the repo. Remove the link"
-    die "and re-run; nothing was written."
-    exit 2
-  fi
-done
+bionic_need roster.sh roster_state_dir
+roster_state_dir "$REPO_REAL" stop-orders || exit 2
 
 # This session's transcript, found as hooks/stop-check.sh finds it; empty leaves the annotation off.
 own_transcript() {  # -> the transcript file of THIS session, or nothing
@@ -198,7 +179,6 @@ own_transcript() {  # -> the transcript file of THIS session, or nothing
   return 1
 }
 
-bionic_need roster.sh roster_path
 ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
 ORDERS_FILE="$STATE_DIR/stop-orders-${SESSION_ID}.state"
 
@@ -209,15 +189,14 @@ if [ -L "$ORDERS_FILE" ]; then
 fi
 
 SWEEPER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-sweeper.sh"
-state_dir_made() {
+orders_open() {
   mkdir -p "$STATE_DIR" 2>/dev/null
-  [ -d "$STATE_DIR" ] && return 0
-  die "REFUSED — the state directory could not be created ($STATE_DIR)."
-  exit 2
+  [ -d "$STATE_DIR" ] || { die "REFUSED — the state directory could not be created ($STATE_DIR)."; exit 2; }
+  _at="${ORDER_AT:-$(clock_epoch)}"
+  [ -f "$ORDERS_FILE" ] || printf '# bionic stop orders — schema %s — machine-local, safe to delete\n' \
+    "$ORDER_SCHEMA" >> "$ORDERS_FILE" 2>/dev/null
 }
 
-# The machine's clock, never a suite's pinned one.
-now_epoch() { date -u +%s; }
 bionic_need time.sh _time_epoch
 
 bionic_need fields.sh line_field_v
@@ -294,12 +273,12 @@ stop_address() {  # <roster-row> <name>
 # One panel read for every verb: _live_ok is 1 only for a fresh answer, and a caller that must see
 # refuses on 0. A name is matched by field equality, never as a pattern.
 _live=""; _live_ok=0
-read_panel() {  # -> sets _live (the fresh answer, one agent per line) and _live_ok (1 iff fresh)
+read_panel() {  # -> sets _live (the fresh answer less the stops since, one agent per line) and _live_ok (1 iff fresh)
   local own_tr
   _live=""; _live_ok=0
   own_tr=$(own_transcript) || own_tr=""
   [ -n "$own_tr" ] || return 0
-  if _live=$(live_agents "$own_tr" 2>/dev/null); then _live_ok=1; else _live=""; fi
+  if _live=$(live_agents_now "$own_tr" 2>/dev/null); then _live_ok=1; else _live=""; fi
   return 0
 }
 _is_live() {  # <name> -> 0 iff the fresh answer names it; never 0 on a stale read
@@ -339,11 +318,7 @@ case "$VERB" in
     _target="$(line_field_clean "$ORDER_TARGET" 400)"
     [ -n "$_target" ] || usage "order needs a non-empty target."
 
-    state_dir_made
-
-    _at="${ORDER_AT:-$(now_epoch)}"
-    [ -f "$ORDERS_FILE" ] || printf '# bionic stop orders — schema %s — machine-local, safe to delete\n' \
-      "$ORDER_SCHEMA" >> "$ORDERS_FILE" 2>/dev/null
+    orders_open
     # `by=` sits before `target=`: target= stays last, so the readers' anchored matches stay exact.
     if ! printf '%s|at=%s|epoch=%s|session=%s|by=%s|target=%s\n' \
          "$ORDER_SCHEMA" "$(iso_now)" "$_at" "$SESSION_ID" "$ORDER_BY" "$_target" >> "$ORDERS_FILE" 2>/dev/null; then
@@ -434,11 +409,13 @@ EOF
         if [ -z "$_mark" ] || [ "$_m_at" \> "$_best_at" ]; then _mark="$_m"; _best_at="$_m_at"; _mark_sid="$_msid"; fi
       done <<< "$(roster_sessions_with_name "$STATE_DIR" "$_target")"
     fi
-    # A name acked with its row still running has its launch taken back, behind the same panel check.
+    # A name acked with its row still running has its launch taken back, behind the same panel check; else it is
+    # done, said before a stale panel can refuse.
     _acked=0; _back_only=0
     if [ "$(line_field "$_line" acked)" = "yes" ]; then
       [ -n "$_mark" ] || _back_only=1
       _acked=1
+      if [ "$_back_only" -eq 1 ] && ! stopped_row_of "$_target"; then say "stopped: $_target — already done: its row was closed before."; exit 0; fi
     fi
     # The reason follows the verdict. STILL-LIVE is deferred to the panel: a fresh panel that does
     # not list the name outweighs a progress file. FOLLOW-UP's reply cannot come once its agent is gone.
@@ -463,17 +440,11 @@ EOF
     [ -z "$_mark" ] || { _reason=landed; _still_live=0; }
     _live_ok=1; _live=""
     [ -n "$_mark" ] || read_panel
-    if [ "$_live_ok" -ne 1 ]; then
+    if [ "$_live_ok" -ne 1 ] || _is_live "$_target"; then
       if [ "$_still_live" -eq 1 ]; then
         die "REFUSED — $_target's contract is STILL-LIVE; retry after the cadence elapses, or when a fresh panel no longer lists it."
-      else
+      elif [ "$_live_ok" -ne 1 ]; then
         die "REFUSED — no fresh panel reading; a verb that cannot see does not ack $_target ($_state)."
-      fi
-      exit 2
-    fi
-    if _is_live "$_target"; then
-      if [ "$_still_live" -eq 1 ]; then
-        die "REFUSED — $_target's contract is STILL-LIVE; retry after the cadence elapses, or when a fresh panel no longer lists it."
       else
         die "REFUSED — $_target ($_state) is still on the panel (live); stop it, then stopped closes its row."
       fi
@@ -490,10 +461,7 @@ EOF
       say "panel-gone overrides STILL-LIVE (progress ${_age:-?}s old, cadence ${_cad:-?}s)"
     fi
     if [ "$_back_only" -eq 1 ]; then
-      if ! stopped_row_back "$_target"; then
-        die "REFUSED — $_target is already acked; a second ack would say nothing new."
-        exit 2
-      fi
+      stopped_row_back "$_target" || exit 2
       exit 0
     elif [ "$_acked" -eq 1 ]; then
       say "stopped: $_target — its row was already closed (acked)."
@@ -511,11 +479,7 @@ EOF
     # A marked row's tree goes now: the recorded tree, else the plan's cell, else the convention's,
     # removed by worktree_remove_landed, never the branch, never a tree whose head is not landed.
     if [ -n "$_mark" ]; then
-      _wt_lib="${HOOK_DIR}/../payload/scripts/lib/worktree.sh"
-      [ -f "$_wt_lib" ] || _wt_lib="${HOOK_DIR}/../scripts/lib/worktree.sh"
-      # shellcheck source=/dev/null
-      [ -f "$_wt_lib" ] && . "$_wt_lib"
-      if declare -f worktree_remove_landed >/dev/null 2>&1; then
+      if bionic_need worktree.sh worktree_remove_landed; then
         # A tree a predecessor made is in neither record, so the plan's cell answers next.
         _tree="$(workspace_for_name "$REPO_REAL" "$SESSION_ID" "$_target" 2>/dev/null)" \
           || { [ -n "$_mark_sid" ] && _tree="$(workspace_for_name "$REPO_REAL" "$_mark_sid" "$_target" 2>/dev/null)"; } \
@@ -573,10 +537,7 @@ EOF
       die "REFUSED — $_target is not listed by the fresh panel; nothing was recorded."
       exit 2
     fi
-    state_dir_made
-    _at="${ORDER_AT:-$(now_epoch)}"
-    [ -f "$ORDERS_FILE" ] || printf '# bionic stop orders — schema %s — machine-local, safe to delete\n' \
-      "$ORDER_SCHEMA" >> "$ORDERS_FILE" 2>/dev/null
+    orders_open
     if ! printf '%s|at=%s|epoch=%s|session=%s|by=orchestrator|why=%s|target=%s\n' \
          "$UNROSTERED_SCHEMA" "$(iso_now)" "$_at" "$SESSION_ID" "$_why" "$_target" >> "$ORDERS_FILE" 2>/dev/null; then
       die "REFUSED — the record could not be written to $ORDERS_FILE."
@@ -607,10 +568,7 @@ EOF
 
     # Standdown lands nothing: a row lands by `ready`, which marks its roster line, and its tree
     # goes at `stopped`. The worktree library maps a name to its tree; the roster library reads the mark.
-    _wt_lib="${HOOK_DIR}/../payload/scripts/lib/worktree.sh"
-    [ -f "$_wt_lib" ] || _wt_lib="${HOOK_DIR}/../scripts/lib/worktree.sh"
-    # shellcheck source=/dev/null
-    [ -f "$_wt_lib" ] && . "$_wt_lib"
+    bionic_need worktree.sh worktree_for_row
     bionic_need roster.sh roster_landed
     _mark_of() { declare -F roster_landed >/dev/null 2>&1 && roster_landed "$ROSTER_FILE" "$1" 2>/dev/null; }   # <name>
 
