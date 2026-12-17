@@ -461,13 +461,25 @@ whole_run_at_head() {
       die "REFUSED — $PV_PLAN is as approved, so there is no change to ask; nothing was asked. Fix: edit the plan first, then run plan-amend."
       exit 1
     fi
+    rows="$(owed_plan_rows "$PV_PLAN")" || rows=""
+    # The change meets the plan card's own check before it is asked or adopted: a fault in a row it adds or changes,
+    # or one the approved plan did not show, refuses it; one the approved plan showed was judged at its approval.
+    if ! l="$(units_runnable "$PV_PLAN")"; then
+      moved=""; [ -z "$AM_KEPT" ] || moved="$(units_runnable_of "$PV_PLAN" "$AM_KEPT")"
+      l="$(printf '%s\n' "$l" | units_judged "$(printf '%s\n' "$rows" | awk -F'\t' '$2 == "added" || $2 == "changed" { printf "%s%s", (n++ ? "," : ""), $1 }')" "$moved")"
+      if case "$l" in refuse*|*$'\n'refuse*) true ;; *) false ;; esac; then
+        die "REFUSED — the changed plan cannot run, so nothing was asked or adopted. Fix: correct each fault below, then run plan-amend again:"
+        printf '%s\n' "$l" | sed -n 's/^refuse\t//p' >&2
+        exit 1
+      fi
+      printf '%s\n' "$l" | sed -n 's/^note\t//p' | while IFS= read -r s; do say "note — the approved plan already shows this, so it is not refused: $s"; done
+    fi
     AM_FIELDS=(); l="$(allowance_amended "$PV_PLAN" "${AM_KEPT:-/dev/null}")"
     moved="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "moved" && index($2, "starts-raise ") == 1 { c = substr($2, 14)
       printf "REFUSED — the change moves %s from %s to %s, a ceiling the approved plan states, and no verb moves a stated ceiling within the run: %s'"'"'s starts come back under %s, or the next run'"'"'s plan states the new ceiling at its approval. Nothing was asked. Fix: put starts-raise: %s %s back as approved.\n", $2, $3, $4, c, $3, c, $3; next }
       $1 == "moved" { printf "REFUSED — the change moves %s from %s to %s, an allowance the approved plan states, and an allowance moves only by the raise verb, which records the number in the person'"'"'s reply to its ask: session-poker.sh approve raise %s. Nothing was asked. Fix: put %s back as approved.\n", $2, $3, $4, $2, $2 }')"
     if [ -n "$moved" ]; then printf '%s\n' "$moved" | while IFS= read -r s; do die "$s"; done; exit 1; fi
     l="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "added" { printf "%s%s", (n++ ? "," : ""), $2 }')"
-    rows="$(owed_plan_rows "$PV_PLAN")" || rows=""
     for s in added changed dropped; do
       s="$s=$(printf '%s\n' "$rows" | awk -F'\t' -v s="$s" '$2 == s { printf "%s%s", (n++ ? "," : ""), $1 }')"
       [ -z "${s#*=}" ] || AM_FIELDS+=("$s")

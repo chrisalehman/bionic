@@ -1597,4 +1597,47 @@ expect_eq "AS-6 units_record_landings handed a log no plan joins exits 2 with th
 expect_eq "AS-6b units_landings refuses it too, never answering no landed rows" "|rc=2|$AS_W" "$(as_say units_landings "$AS_P" "$AS_ODD")"
 expect_eq "AS-6c …and units_unrecorded, never answering every merge unrecorded" "|rc=2|$AS_W" "$(as_say units_unrecorded "$AS_P" "$AS_ODD")"
 
+section "§CAN-RUN — whether a plan can run is one function: the plan card, a change to the plan and a task added later each refuse when it does"
+# FIXTURE FIDELITY: a planted plan at 15 the shipped check passes, run through the shipped card and poker and through a
+# copy whose lib/units.sh ends with units_runnable planting a fault in every row; each verb is the real one, bound as
+# DB_SID. A change and a task added later answer for the rows they touch, so the change edits the first build row.
+# fails-when: one of the three keeps a check of its own, so a stubbed refusal leaves it answering as before.
+CN_M="$DB_ROOT/mut-runnable"; rm -rf "$CN_M"; mkdir -p "$CN_M/hooks" "$CN_M/scripts/lib"
+for s in "$REPO_ROOT/payload/scripts"/*; do [ "$(basename "$s")" = lib ] || ln -s "$s" "$CN_M/scripts/$(basename "$s")"; done
+for s in "$REPO_ROOT/payload/scripts/lib"/*; do [ "$(basename "$s")" = units.sh ] || ln -s "$s" "$CN_M/scripts/lib/$(basename "$s")"; done
+for s in "${BIONIC_HOOKS_DIR}"/*; do ln -s "$s" "$CN_M/hooks/$(basename "$s")"; done
+{ cat "$REPO_ROOT/payload/scripts/lib/units.sh"; cat <<'STUB'; } > "$CN_M/scripts/lib/units.sh"
+units_runnable() { plan_read_rows "$1" Tasks id | awk -F'\t' '{ sub(/^id=/, "", $1); print $1 ": a fault the stub plants" }'; return 1; }
+STUB
+cn_repo() {  # <label> -> CN_R, CN_P: a plan at 15 the card draws, approved and bound to DB_SID, with one criterion
+  CN_R="$(db_repo "$1")"; CN_P="$(db_plan "$CN_R" 2 "" "" 'fix-forecast: 1')"
+  sed -e 's#| T5 | 5 | verify | the floor | T1, T2 | 30 | REQ-1 | — | — |#| T5 | 5 | verify | The floor. The suite runs once. | T1, T2 | 30 | REQ-1 | record/T5.md | record/T5.md |#' \
+    -e 's/| the first build |/| The first build. One script is written. |/' -e 's/| the second build |/| The second build. One script is written. |/' \
+    -e 's/^# fixture wave$/&\
+\
+## Goal\
+\
+A fixture./' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
+  plan_fixture_criteria >> "$CN_P"
+  ( cd "$CN_R" && HOME="$DB_ROOT/home" bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$CN_P" ) \
+    || printf 'units: the approved text of %s was not kept\n' "$CN_P" >&2
+}
+cn_card() { CN_OUT="$(cd "$CN_R" && HOME="$DB_ROOT/home" CLAUDE_CODE_SESSION_ID= bash "$1/card.sh" step3 "$CN_P" 2>&1)"; CN_RC=$?; }   # <scripts dir>
+cn_amend() { CN_OUT="$(cd "$CN_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$1" plan-amend 2>&1)"; CN_RC=$?; }   # <poker>
+cn_said() { printf '%s' "$CN_RC|$(printf '%s\n' "$CN_OUT" | /usr/bin/grep -q 'a fault the stub plants' && echo 1 || echo 0)"; }
+expect_eq "CN-0 precondition: the copy's units.sh parses and differs from the shipped one, which the check passes on this plan" "0 differs 0" \
+  "$(bash -n "$CN_M/scripts/lib/units.sh"; echo "$?") $(cmp -s "$CN_M/scripts/lib/units.sh" "$REPO_ROOT/payload/scripts/lib/units.sh" && echo same || echo differs) $(cn_repo cn-pre; db_lib units_runnable "$CN_P" >/dev/null; echo "$?")"
+cn_repo cn-card; cn_card "$REPO_ROOT/payload/scripts"; CN_A="$(cn_said)"; cn_card "$CN_M/scripts"
+expect_eq "CN-1 the plan card draws the sound plan, and with the check stubbed to refuse exits 64 naming its fault" "0|0 64|1" "$CN_A $(cn_said)"
+cn_repo cn-amend; sed 's/| The first build. One script is written. |/| The first build. One script is written twice. |/' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
+cn_amend "$CN_M/hooks/session-poker.sh"; CN_A="$(cn_said)"; cn_amend "$DB_POKER"
+expect_eq "CN-2 a change to the plan is refused naming the stubbed fault, and asked by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
+cn_repo cn-add; db_poke "$CN_M/hooks/session-poker.sh" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"; CN_A="$(cn_said)"
+db_ta "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"
+expect_eq "CN-3 a task added later is refused naming the stubbed fault, and born by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
+# An approved plan was judged at its approval: a fault in a row it already held is noted, and the new row is born.
+CN_R="$(db_repo cn-since)"; db_plan "$CN_R" 2 "" "" 'fix-forecast: 1' >/dev/null
+db_poke "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'
+expect_eq "CN-4 a task added beside an approved row whose Files name no record is born (exit 0), that fault printed as a note" "0|1" \
+  "$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'note — .*T5: a verify row.s Files name no record')"
 finish
