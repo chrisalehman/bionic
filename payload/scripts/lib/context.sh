@@ -318,8 +318,8 @@ _bionic_deadline_late() {
   BIONIC_DEADLINE_LIVE=0
   kill -TERM "$_BIONIC_DEADLINE_BODY" 2>/dev/null
   if [ "$_BIONIC_DEADLINE_AT" = passed ]; then printf '%s' "$_BIONIC_DEADLINE_ANS" >&76; exit "$_BIONIC_DEADLINE_RC"; fi
-  printf '%s\n' "$_BIONIC_DEADLINE_OUT" >&76
-  printf '%s\n' "$_BIONIC_DEADLINE_ERR" >&77
+  [ -n "${BIONIC_DEADLINE_SOFT:-}" ] || printf '%s\n' "$_BIONIC_DEADLINE_OUT" >&76
+  [ -n "${BIONIC_DEADLINE_SOFT:-}" ] || printf '%s\n' "$_BIONIC_DEADLINE_ERR" >&77
   if [ -n "$_BIONIC_DEADLINE_REC" ]; then
     bionic_job _bionic_deadline_recorder
   fi
