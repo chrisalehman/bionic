@@ -288,48 +288,6 @@ poker_review_reread() {
       print }'
 }
 
-# poker_questions_dealt <plan> <questions> -> rc 0 when the declared questions (comma-joined) are one reader's at the
-# plan's rigor and scale, with PQD_ROLE that role, unprefixed; else rc 1 with PQD_SAID the reason, naming the deal. At
-# double the auditor holds `evidence` and the critic the other two; at single the critic holds all three.
-poker_questions_dealt() {
-  local plan="$1" decl="$2" rigor scale lvl owed role q deal fix="" r qs first="" mixed=""
-  PQD_SAID=""; PQD_ROLE=""
-  bionic_need proof.sh facts_owed
-  rigor="$(plan_frontmatter_get "$plan" rigor)"; scale="$(plan_frontmatter_get "$plan" scale)"
-  lvl="$(rigor_level "$rigor" 2>/dev/null)" || lvl="${rigor:-none}"
-  if ! declare -F facts_owed >/dev/null 2>&1 || ! owed="$(facts_owed "$rigor" "$scale" 2>/dev/null)" || [ -z "$owed" ]; then
-    PQD_SAID="the plan's rigor (${rigor:-none}) and scale (${scale:-none}) deal no question, so there is none to declare"
-    return 1
-  fi
-  # One reader a line, `<role>:<its questions>`, in the dealing's order; the piece read writes the record.
-  deal="$(printf '%s\n' "$owed" | awk -F'\t' '$1 == "review" && $4 == "piece" {
-    r = $3; sub(/^bionic:/, "", r)
-    if (!(r in a)) ord[++k] = r
-    a[r] = a[r] (a[r] == "" ? "" : ",") $2 }
-    END { for (i = 1; i <= k; i++) print ord[i] ":" a[ord[i]] }')"
-  for q in ${decl//,/ }; do
-    role="$(printf '%s\n' "$deal" | awk -F: -v q="$q" '{ n = split($2, w, ","); for (i = 1; i <= n; i++) if (w[i] == q) { print $1; exit } }')"
-    if [ -z "$role" ]; then
-      PQD_SAID="$q is dealt to no role at $lvl rigor, scale ${scale:-none}"
-      return 1
-    fi
-    [ -n "$first" ] || first="$role"
-    [ "$role" = "$first" ] || mixed=1
-  done
-  if [ -n "$mixed" ]; then
-    while IFS=: read -r r qs; do
-      [ -n "$r" ] || continue
-      fix="${fix:+$fix, }${qs//,/ and } the $r's"
-    done <<EOF
-$deal
-EOF
-    PQD_SAID="${decl//,/ and } are dealt to different roles at $lvl rigor ($fix), and a review row is one role's"
-    return 1
-  fi
-  PQD_ROLE="$first"
-  return 0
-}
-
 # poker_files_cell <id> <kind> <agent> <Files cell> <repo> <plan> -> PFC_OUT (the cell to write) and PFC_ART (the
 # record a reader row gained, or empty); 0, or 1 / 2 with the refusal printed. The one judge of a row's Files cell:
 # a reader row (verify, walk, test, review) naming no record owes <record dir>/<id>.md; each entry is read as the dispatch
@@ -401,7 +359,8 @@ poker_added() {  # <, or space> <old> <new> -> new members, comma-joined
 #   Progress artifact   the Files entry ending .progress.md, else <record dir>/<row>.progress.md, with Cadence; both
 #                       only for a size of 15 or more
 #   Files               the row's Files cell, verbatim, then each path its Suites pin, marked `(pinned by <suite>)`
-#   Suites              `poker_row_suites`'s answer: the Files cell's shell suites, else `none`
+#   Suites              `poker_row_suites`'s answer: the Files cell's shell suites and a review row's reruns
+#                       mark's, else `none`
 #   Re-executes         the project's `landing-command:`, backticked, for a row writing code; absent with no setting
 #   Row                 the row's id
 # A re-render keeps everything from `## Judgment` on, the orchestrator's; the verb writes there only the two marked
@@ -464,12 +423,15 @@ poker_brief_suites() {
     print out }'
 }
 
-# poker_row_suites <plan> <row id> <Files cell> <repo> -> PRS_SUITES.
-# The one reader of a row's suites, for the brief: the Files cell's *.test.sh entries and nothing a section says; a row
-# naming none gets `none` whatever it writes, so a task with no shell suite starts with no hand edit; what its landing
-# says then is `line_quick_words`'s.
+# poker_row_suites <Files cell> <kind> <task cell> -> PRS_SUITES.
+# The one reader of a row's suites, for the brief: the Files cell's *.test.sh entries and nothing a section says, and
+# for a review row the tests its task cell's ` · reruns: <suite>[, <suite>]` mark names, which a review re-runs without
+# writing them, so it stays a reader with no tree; a row naming none gets `none` whatever it writes, so a task with no
+# shell suite starts with no hand edit; what its landing says then is `line_quick_words`'s.
 poker_row_suites() {
-  PRS_SUITES="$(poker_brief_suites "$3")"
+  local cell="$1"
+  [ "$2" != review ] || cell="$cell, $(units_mark "$3" reruns)"
+  PRS_SUITES="$(poker_brief_suites "$cell")"
   [ -n "$PRS_SUITES" ] || PRS_SUITES=none
 }
 
@@ -1052,8 +1014,8 @@ EOF
     TA_REV_ART=""
     # Declared questions (`--questions`) are judged before the records render, so a row no single reader could answer is
     # refused in the deal's words with the plan unchanged.
-    if [ -n "$TA_QUESTIONS" ] && ! poker_questions_dealt "$TA_PLAN" "$TA_QUESTIONS"; then
-      die "REFUSED — $TA_ID declares questions: $TA_QUESTIONS, which is not dealt: $PQD_SAID. Edit its task cell to the questions one role holds, then task-add $TA_ID again. The edit is made $PLAN_EDIT_HOW. Nothing is born."
+    if [ -n "$TA_QUESTIONS" ] && ! units_reader "$TA_PLAN" "$TA_QUESTIONS"; then
+      die "REFUSED — $TA_ID declares questions: $TA_QUESTIONS, which is not dealt: $UNITS_READER_SAID. Edit its task cell to the questions one role holds, then task-add $TA_ID again. The edit is made $PLAN_EDIT_HOW. Nothing is born."
       exit 1
     fi
     if [ "$TA_KIND" = review ] && TA_REVIEW="$(poker_review_records "$TA_PLAN" "$REPO_REAL" "$TA_QUESTIONS")"; then
@@ -1606,8 +1568,8 @@ PBF_EOF
       if [ -n "$BRF_SHA" ]; then BRF_HEAD="$BRF_SHA ($(clean "$BRF_WB"))"; else BRF_HEAD="(no branch $(clean "$BRF_WB") in this repository)"; fi
     fi
 
-    # The suites are `poker_row_suites`'s answer: the Files cell's.
-    poker_row_suites "$PV_PLAN" "$BRF_ID" "$BRF_FILES" "$PV_REPO"
+    # The suites are `poker_row_suites`'s answer: the Files cell's, and a review row's reruns mark.
+    poker_row_suites "$BRF_FILES" "$BRF_KIND" "$BRF_TASK"
     BRF_SUITES="$PRS_SUITES"
 
     # A ruling's grants ride every later brief of the row; a landing's suites follow the row's change, not a grant.
@@ -1631,8 +1593,8 @@ $BRF_PINNED"; fi
     # ends at the working head.
     BRF_QLINE=""; BRF_RANGE=""; BRF_RULES=""; PBF_LINES=""
     if [ "$BRF_KIND" = review ]; then
-      if [ -n "$BRF_QS" ] && ! poker_questions_dealt "$PV_PLAN" "$BRF_QS"; then
-        die "REFUSED — row $BRF_ID declares the questions $BRF_QS, which are not dealt: $PQD_SAID. Nothing was written. Fix: make the row's questions one reviewer's, then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
+      if [ -n "$BRF_QS" ] && ! units_reader "$PV_PLAN" "$BRF_QS"; then
+        die "REFUSED — row $BRF_ID declares the questions $BRF_QS, which are not dealt: $UNITS_READER_SAID. Nothing was written. Fix: make the row's questions one reviewer's, then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
         exit 1
       fi
       BRF_QLINE="${BRF_QS//,/, }"
@@ -1808,26 +1770,23 @@ BRF_EOF
     st_cell() { printf '%s\n' "$ST_ROW" | sed -n "s/^$1=//p" | head -1; }
     ST_KIND="$(st_cell kind)"; ST_TASK="$(st_cell task)"; ST_STEP="$(st_cell step)"; ST_FILES="$(st_cell files)"
     ST_TITLE="$(clean_whole "$(plan_task_title "$ST_TASK")")"
-    # The role: --role, else the agent cell, else the one the kind draws from its complexity tag (`units_kind_role`);
-    # never guessed. The refusal offers the kind's role (`units_kind_offer`): for a review row the role the rigor deals
-    # its questions, else the critic; the implementor where the role is the tag.
+    # The role: --role, else the agent cell, else the one the kind draws from the row's own words (`units_kind_role`):
+    # its complexity tag, or for a review row the one role its questions are dealt to; never guessed. The refusal
+    # offers the kind's role (`units_kind_offer`): the critic for a review row, the implementor where the role is the tag.
     [ -n "$ST_ROLE" ] || { ST_ROLE="$(st_cell agent)"; ! poker_brief_none "$ST_ROLE" || ST_ROLE=""; }
-    [ -n "$ST_ROLE" ] || ST_ROLE="$(units_kind_role "$ST_KIND" "$ST_TASK")"
+    [ -n "$ST_ROLE" ] || ST_ROLE="$(units_kind_role "$ST_KIND" "$ST_TASK" "$PV_PLAN")"
     if [ -z "$ST_ROLE" ]; then
-      ST_OFFER="$(units_kind_offer "$ST_KIND")"; ST_WHY="the role a $(clean "$ST_KIND") row is run by"
+      ST_OFFER="$(units_kind_offer "$ST_KIND")"
       if [ "$ST_OFFER" = questions ]; then
-        ST_QS="$(units_questions "$(printf '%s\t%s\t%s\t%s' "$ST_ID" "$ST_STEP" "$ST_KIND" "$ST_TASK")")"
-        ST_OFFER=critic; ST_WHY="the role of a review row whose questions no one role holds"
-        if [ -n "$ST_QS" ] && poker_questions_dealt "$PV_PLAN" "$ST_QS"; then
-          ST_OFFER="$PQD_ROLE"; ST_WHY="the role the plan's rigor deals its questions (${ST_QS//,/, })"
-        fi
-      fi
-      if [ "$ST_OFFER" = implementor ]; then
-        ST_SAY="Name one, bionic:implementor for a standard row or bionic:senior-implementor for a complex one."
+        units_reader "$PV_PLAN" "$(units_questions "$(printf '%s\t%s\t%s\t%s' "$ST_ID" "$ST_STEP" "$ST_KIND" "$ST_TASK")")"
+        ST_OFFER=critic
+        ST_SAID="no agent cell, and its questions are no one role's: $UNITS_READER_SAID. Nothing was done. Make its questions one role's, or name the role: bionic:critic, the role of a review row whose questions no one role holds."
+      elif [ "$ST_OFFER" = implementor ]; then
+        ST_SAID="no agent cell, and its kind ($(clean "$ST_KIND")) or its task cell names no complexity a role is drawn from. Nothing was done. Name one, bionic:implementor for a standard row or bionic:senior-implementor for a complex one."
       else
-        ST_SAY="Name one: bionic:$ST_OFFER, $ST_WHY."
+        ST_SAID="no agent cell, and its kind ($(clean "$ST_KIND")) or its task cell names no complexity a role is drawn from. Nothing was done. Name one: bionic:$ST_OFFER, the role a $(clean "$ST_KIND") row is run by."
       fi
-      die_run "REFUSED — row $ST_ID names no role: no agent cell, and its kind ($(clean "$ST_KIND")) or its task cell names no complexity a role is drawn from. Nothing was done. $ST_SAY" "$ST_AGAIN --role bionic:$ST_OFFER"
+      die_run "REFUSED — row $ST_ID names no role: $ST_SAID" "$ST_AGAIN --role bionic:$ST_OFFER"
       exit 1
     fi
     case "$ST_ROLE" in *:*) : ;; *) ST_ROLE="bionic:$ST_ROLE" ;; esac
