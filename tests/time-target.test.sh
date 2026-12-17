@@ -1,14 +1,13 @@
 #!/bin/bash
-# tests/time-target.test.sh — the keys of payload/scripts/lib/ceilings.sh that tt_part gives part 1, each within its target
-# in tests/lib/time.target, and every key within its program-start ceiling:
+# tests/time-target.test.sh — the keys tt_part gives part 1 within their targets, and every key within its ceiling:
 #   §TIME     each key's least wall over the 11,701-line copy within its target, the tick's planted fold caught, the
 #             targets' reader, and nothing left beside the log by any key
-#   §TOOL     tools/speed.sh: the least= of its median line, the stop at a run within SPEED_WITHIN, the ready copy's tree
+#   §TOOL     tools/speed.sh's least=, its stop at a run within, the ready copy's tree
 #   §BUDGET   the turn end folding the log four times is caught on the speed tool's copies
 #   §CEILING  each key's program starts at 1,914 lines within its ceiling
 #   §KEPT     a pass over a still run reads no byte of the log
 # FIXTURE FIDELITY: every figure is the speed tool's own run of the command, under the shell the host starts it with, on copies
-# of a 100-row run the generator writes with each event's own writer (tests/lib/fixture-run.sh). The copies live under the
+# of the generator's 100-row run (tests/lib/fixture-run.sh). The copies live under the
 # suite's TMPDIR, outside any `.bionic` path, so the governing-skill wall answers the guard key's edit on its usual path.
 # ANTI-VACUITY: t2's red sits beside the tick's row on the same copy and the same reader; t3's two refusals beside the real
 # table read whole; each plant is proven planted once and taken out.
@@ -21,7 +20,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/newest-bash.sh"
 NEWEST_BASH="$(ht_newest_bash)"
 
-# fl_count <copy> <key> [<as>] -> its count line kept as <copy>/fl/<as>.line
 fl_count() {
   mkdir -p "$1/fl" && SPEED_DIR="$1" bash "$SPT" count "$2" 2>/dev/null | sed -n '/^starts=/{p;q;}' > "$1/fl/${3:-$2}.line"
 }
@@ -190,7 +188,7 @@ expect_eq "C0 meta: the table's own loop measures each of its keys" "0 $TT_KN" "
 while read -r k s v; do
   expect_true "C-$k starts within its ceiling, $(sc_ceil "$SCT" "$k"): $s starts at 1,914 lines" test "$v" = within
 done <<< "$FC"
-# fl_mut <copy> <as> <line> <awk over l> -> the close counted as <as> with close-out.sh edited; `clean` before and after
+# fl_mut <copy> <as> <line> <awk over l> -> the close counted as <as> on an edited close-out.sh
 fl_mut() {
   local p="$1/plain/proj" t="$1/plain/proj/payload/scripts/close-out.sh"
   printf '%s ' "$(tt_clean "$p")"
