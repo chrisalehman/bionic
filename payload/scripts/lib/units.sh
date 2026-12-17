@@ -536,6 +536,13 @@ units_orchestrator_rows() {
       printf "%s\t%s\t%s\n", $1, $3, $9 }'
 }
 
+# units_orchestrator_ids <plan> [<kind>] -> the ids of those rows, each followed by a space.
+units_orchestrator_ids() {
+  local id ids=""
+  while IFS=$'\t' read -r id _; do ids="$ids$id "; done < <(units_orchestrator_rows "$@")
+  printf '%s' "$ids"
+}
+
 # units_rows <plan> -> the thirteen slots tab-separated, one line per row, in table order, never sorted: the order is
 # the orchestrator's. Exit 1 with no table; 2 a failed fold.
 units_rows() {

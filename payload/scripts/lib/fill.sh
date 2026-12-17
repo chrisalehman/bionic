@@ -151,7 +151,7 @@ _fill_ready_rows() {
   if [ -n "$merge" ] && fill_merge_hold "$plan" >/dev/null; then
     held="$held$merge "
   fi
-  own=" $(units_orchestrator_rows "$plan" integrate | cut -f1 | tr '\n' ' ')"
+  own=" $(units_orchestrator_ids "$plan" integrate)"
   while IFS= read -r id; do
     [ -n "$id" ] || continue
     case "$held" in *" $id "*) continue ;; esac
@@ -278,7 +278,8 @@ fill_ready_tagged() {
 
 # fill_ready_ids <plan> -> every ready id, the orchestrator's rows too.
 fill_ready_ids() {
-  fill_ready_tagged "${1:-}" | cut -f1
+  local id
+  while IFS=$'\t' read -r id _; do printf '%s\n' "$id"; done < <(fill_ready_tagged "${1:-}")
 }
 
 # fill_readonly_ids <plan> -> space-joined ids of a read-only kind whose Files write no head; the kind, never the
