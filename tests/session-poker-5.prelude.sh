@@ -1,20 +1,18 @@
 # The setup both parts of shard 5 share, session-poker-5.test.sh and -7: the libraries, the poker under test, the
 # second-opinion stub and the small readers every section calls. Sourced after resolve-roots.sh and assert.sh; not a suite.
 
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/regression-fixture.sh"
-. "$(dirname "$0")/lib/plan-fixture.sh"
-
 # W2_POKER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 
 SP_SCR="$BIONIC_SCRIPTS_DIR/payload/scripts"
 S46_LIB="$SP_SCR/lib/proof.sh"
 S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
-. "$(dirname "$0")/session-poker.prelude.sh"
+# A helper is found beside this file; one that does not load stops the suite before any section runs.
+SP5_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+for SP5_HELPER in lib/bound-marker lib/roster-row lib/swept-marker lib/live-answer lib/regression-fixture lib/plan-fixture session-poker.prelude; do
+  [ -r "$SP5_HERE/$SP5_HELPER.sh" ] && . "$SP5_HERE/$SP5_HELPER.sh" \
+    || { echo "session-poker-5.prelude.sh: cannot load $SP5_HERE/$SP5_HELPER.sh" >&2; exit 1; }
+done
 # Every second opinion a verb asks here is this claude's, first on PATH: it counts each ask and prints the reply file,
 # so no case reaches the live model.
 OP_DIR="$TMPROOT/opinion"
