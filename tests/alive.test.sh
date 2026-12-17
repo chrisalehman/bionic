@@ -2,7 +2,7 @@
 # tests/alive.test.sh — payload/scripts/lib/alive.sh: alive is a running process with its recorded start.
 #
 #   §ONE    a session whose pid answers but whose recorded start differs reads dead to every library
-#           caller (the rule, the Patrol's live and dead sets, the agent rule), and one whose start
+#           caller (the rule, the Patrol's live and dead sets), and one whose start
 #           matches reads alive to each of them.
 #   §CLEAR  after a cleared conversation the CLI's file names the successor, and the predecessor reads
 #           alive for as long as the process it ran in does: the answer keys on the process, not on
@@ -12,7 +12,6 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/own-pid.sh"
 
 LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
@@ -25,7 +24,7 @@ trap 'own_end -TERM $P_REC; rm -rf "$SANDBOX"' EXIT
 export BIONIC_CLAUDE_HOME="$SANDBOX/home" CLAUDE_CODE_SESSION_ID=""
 ROOT="$SANDBOX/repo"; mkdir -p "$BIONIC_CLAUDE_HOME/sessions" "$ROOT/.bionic/tmp"
 # shellcheck disable=SC1091
-. "$LIB/alive.sh"; . "$LIB/patrol.sh"; . "$LIB/agents.sh"
+. "$LIB/alive.sh"; . "$LIB/patrol.sh"
 
 # cli_file <pid> <sid> <procStart>: the CLI's session file, in its own shape.
 cli_file() {
@@ -45,13 +44,6 @@ expect_eq "…and the one whose pid answers with another start is dead, its tran
   "1" "$(rc alive_session "$BAD")"
 expect_eq "the Patrol's live set holds the matching one alone" "$GOOD" "$(patrol_live_session_ids)"
 expect_eq "…and its dead set holds the other alone" "$BAD" "$(patrol_dead_sessions "$ROOT")"
-live_answer_running "$SANDBOX/t.jsonl"
-NAME="$(live_agents "$SANDBOX/t.jsonl" 2>/dev/null | cut -d'|' -f1)"
-expect_eq "the transcript lists a running teammate" "research-code-map" "$NAME"
-expect_eq "the agent rule: a running teammate of the live session is alive" "0" \
-  "$(rc alive_agent "$GOOD" "$SANDBOX/t.jsonl" "$NAME")"
-expect_eq "…and the same teammate of the dead session is dead" "1" \
-  "$(rc alive_agent "$BAD" "$SANDBOX/t.jsonl" "$NAME")"
 expect_eq "the caller's own session is alive to itself with no CLI file" "0" \
   "$(CLAUDE_CODE_SESSION_ID=33333333-0000-4000-8000-000000000003 rc alive_session 33333333-0000-4000-8000-000000000003)"
 

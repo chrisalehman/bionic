@@ -1,6 +1,7 @@
 #!/bin/bash
 # Tests for the shipped watcher hook, hooks/watch.sh, run as the platform runs it: its registration, its passes over an
-# unchanged run, the pass stamp, its look file, a stopped run, a refused pass, its day's end and a cleared conversation.
+# unchanged run, the pass stamp, its look file, a stopped run, a refused pass, its day's end, a cleared conversation
+# and the relay that prints its wake.
 # The fixtures are tests/watch.prelude.sh's, shared with tests/watch.test.sh.
 # Usage: bash tests/watch-hook.test.sh
 
@@ -176,5 +177,67 @@ wh_wait 20
 expect_eq "HC1 the CLI's file now names another conversation: the watcher exits 0, silent" "0|" "$WH_RC|$WH_OUT$WH_ERR"
 expect_eq "HC1.a …its record says resting, cleared" "resting|cleared" "$(wh_field "$RHC" state)|$(wh_field "$RHC" why)"
 kill "$WH_CLI" 2>/dev/null; wait "$WH_CLI" 2>/dev/null; rm -f "$WP_CFG/sessions/$WH_CLI.json"
+
+section "§HOOK-RELAY: the session's monitor prints a watcher's wake, so it reaches the model as a monitor event and not as a hook error; a wake the relay does not answer for wakes by the exit code, once"
+# fails-when: the watcher wakes by its exit code while the session's relay runs, so every wake carries the hook's error
+# label; a relay that stalls or died swallows the wake, or prints it after the watcher has woken by its exit code; or a
+# relay outlives its session, or ends while the session lives, which costs a turn.
+WR_MON="${BIONIC_SCRIPTS_DIR}/payload/monitors/monitors.json"
+expect_eq "RL0 the plugin declares one monitor that runs the watcher's relay from session start, with a description" \
+  "1|\"\${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh\" --relay|always|yes" \
+  "$(jq -r 'length' "$WR_MON" 2>/dev/null)|$(jq -r '.[0].command' "$WR_MON" 2>/dev/null)|$(jq -r '.[0].when // "always"' "$WR_MON" 2>/dev/null)|$(jq -r 'if (.[0].description // "") != "" then "yes" else "no" end' "$WR_MON" 2>/dev/null)"
+# wr_start [env assignment...] -> WR_PID: the relay, started as the monitor starts it, its stdout in wr.out
+wr_start() {
+  ( exec env "$@" bash "$WH_HOOK" --relay < /dev/null ) > "$TMPROOT/wr.out" 2> "$TMPROOT/wr.err" &
+  WR_PID=$!; WH_ALL+="$(own_pid $WR_PID) "
+}
+wr_dir() { printf '%s/bionic/watch/%s' "$WP_CFG" "$WH_CLI"; }
+wr_up() { wait_for "$WH_BOUND" test -s "$(wr_dir)/relay" >/dev/null; }
+wr_lines() { grep -c "^$1" "$TMPROOT/wr.out" 2>/dev/null | tr -d ' '; }
+wr_left() { find "$(wr_dir)" -name '*.line*' 2>/dev/null | wc -l | tr -d ' '; }
+# wr_gate <label> -> repo: a world whose pass wakes on a denied request
+wr_gate() { local r; r="$(wp_quiet_world "$1")"; wh_fast "$r"; gate_line lead leaves-the-machine "git push origin wave/99-q" >> "$(gate_of "$r")"; printf '%s' "$r"; }
+sleep 600 & WH_CLI=$!
+WH_CLI_START="$(_slots_since "$WH_CLI")"
+plant_answer "$WP_TR" fresh "busy:running"
+RRL="$(wr_gate wh-relay)"; wh_cli "$SID"
+wr_start CLAUDE_PID="$WH_CLI"; wr_up
+wh_start "$RRL" Stop; wh_wait
+expect_eq "RL1 a session whose relay runs: the relay prints the wake, once" "1" "$(wr_lines 'bionic watch: GATE ')"
+expect_eq "RL1.a …and the watcher exits 0 with nothing on stderr, so no hook error is shown" "0|" "$WH_RC|$WH_ERR"
+expect_eq "RL1.b …its record rests, woken" "resting|woke" "$(wh_field "$RRL" state)|$(wh_field "$RRL" why)"
+expect_eq "RL1.c …the relay is still up, since a monitor that ends costs a turn, and no handed line is left" \
+  "up|0" "$(kill -0 "$WR_PID" 2>/dev/null && echo up)|$(wr_left)"
+kill -STOP "$WR_PID"
+wh_start "$(wr_gate wh-relay-stalled)" Stop; wh_wait
+expect_regex "RL2 the relay stalled: the watcher takes its line back and wakes by its exit code" \
+  "^$WP_WAKE[|]bionic watch: GATE " "$WH_RC|$WH_ERR"
+kill -CONT "$WR_PID"
+wh_start "$(wr_gate wh-relay-back)" Stop; wh_wait
+expect_eq "RL2.a …the relay, going again, prints only the next wake: none is told twice" "0|2|0" \
+  "$WH_RC|$(wr_lines 'bionic watch: GATE ')|$(wr_left)"
+kill "$WR_PID" 2>/dev/null; wait "$WR_PID" 2>/dev/null
+wh_start "$(wr_gate wh-relay-gone)" Stop; wh_wait
+expect_regex "RL3 the relay dead and its record left: the watcher wakes by its exit code" "^$WP_WAKE[|]bionic watch: GATE " "$WH_RC|$WH_ERR"
+printf 'pid=%s\nstart=%s\n' "$WH_CLI" "Thu Jan  1 00:00:00 1970" > "$(wr_dir)/relay"
+wh_start "$(wr_gate wh-relay-reused)" Stop; wh_wait
+expect_regex "RL3.a the record's process number now another process's: the watcher wakes by its exit code" \
+  "^$WP_WAKE[|]bionic watch: GATE " "$WH_RC|$WH_ERR"
+expect_eq "RL3.b …and that process is left alone" "up" "$(kill -0 "$WH_CLI" 2>/dev/null && echo up)"
+rm -f "$(wr_dir)/relay"; wr_start CLAUDE_PID="$WH_CLI"; wr_up
+expect_eq "RL4 precondition: a relay serves the CLI" "up" "$(kill -0 "$WR_PID" 2>/dev/null && echo up)"
+kill "$WH_CLI" 2>/dev/null; wait "$WH_CLI" 2>/dev/null; rm -f "$WP_CFG/sessions/$WH_CLI.json"
+wait_for "$WH_BOUND" wp_gone "$WR_PID" >/dev/null
+expect_eq "RL4.a its session's CLI ended: the relay ends too, silent, and leaves no process" "gone|" \
+  "$(wp_gone "$WR_PID" && echo gone)|$(cat "$TMPROOT/wr.out" "$TMPROOT/wr.err")"
+wr_start CLAUDE_PID="$WH_CLI"; wait_for "$WH_BOUND" wp_gone "$WR_PID" >/dev/null
+expect_eq "RL4.b a relay started for a CLI already gone ends at once, silent" "gone|" \
+  "$(wp_gone "$WR_PID" && echo gone)|$(cat "$TMPROOT/wr.out" "$TMPROOT/wr.err")"
+wr_start CLAUDE_PID=
+wr_idle() { pgrep -P "$WR_PID" -f '^sleep 3600$' >/dev/null; }
+wait_for "$WH_BOUND" wr_idle
+expect_eq "RL5 a relay with no CLI to serve stays up and says nothing" "up|" \
+  "$(kill -0 "$WR_PID" 2>/dev/null && echo up)|$(cat "$TMPROOT/wr.out" "$TMPROOT/wr.err")"
+kill "$WR_PID" 2>/dev/null; wait "$WR_PID" 2>/dev/null
 
 finish

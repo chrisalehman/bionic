@@ -87,7 +87,7 @@ _wall_mentions_git() {  # <command text> -> 0 maybe · 1 provably not
   return 1
 }
 
-# _wall_class_read: the cmd_class reading of the whole text, kept for the last text read; never a segment.
+# _wall_class_read: cmd_class_lines over the whole text, kept for the last text read; never a segment.
 _WALL_CLASS_READ=0; _WALL_CLASS_TEXT=""; _WALL_CLASS_LINES=""; _WALL_CLASS=""
 _wall_class_read() {  # <whole command text> -> sets _WALL_CLASS_LINES and _WALL_CLASS
   [ "$_WALL_CLASS_READ" = 1 ] && [ "$_WALL_CLASS_TEXT" = "$1" ] && return 0
@@ -2532,7 +2532,7 @@ _fo_short_can() {  # -> _FO_SHORT_CAN 1: the call passes at the limit
   _FO_SHORT_WHY="$_why"; WALL_SHORT_KILL_AFTER=""
 }
 
-# Tier 2 reads cmd_unwrap_head, the reduction cmd_class makes.
+# Tier 2 reads cmd_unwrap_head, cmd_class_lines's reduction.
 
 role_for_class() {  # $1=class → the role a redirect names
   case "$1" in suite) printf 'test-runner' ;; *) printf 'implementor' ;; esac

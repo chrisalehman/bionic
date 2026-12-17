@@ -386,7 +386,6 @@ _doctor_source_of() {  # <name> -> one of the source words
     uv-tool)            echo "uv tool" ;;
     mcp-server)         echo "MCP" ;;
     statusline)         echo "npm -g" ;;
-    playwright-browser) echo "playwright cache" ;;
     pnpm-store)         echo "pnpm" ;;
     *)
       case "$mech" in
@@ -599,8 +598,6 @@ while IFS= read -r dep_name; do
          else dep_sym="$DOCTOR_OK"; fi ;;
     no)  if [ "$dep_class" = "when-needed" ]; then dep_sym="$DOCTOR_NIL"
          else dep_sym="$DOCTOR_BAD"; fi ;;
-    # Stale is a repair.
-    stale) dep_sym="$DOCTOR_BAD" ;;
     *)   # A cache with no presence surface is never a ✗, or doctor could never
          # say there is nothing to do.
          case "${dep_class}/${kind}" in
@@ -644,8 +641,6 @@ while IFS= read -r dep_name; do
       if   [ "$dep_class" = "when-needed" ]; then third_state="installs on demand"
       elif [ "$dep_class" = "core" ]; then third_state="absent"; third_keep="${_doctor_dep_hint:+ → ${_doctor_dep_hint}}"
       else third_state="not installed${_doctor_dep_hint:+ → ${_doctor_dep_hint}}"; fi ;;
-    stale)
-      third_state="stale against uv.lock${_doctor_dep_hint:+ — re-sync with ${_doctor_dep_hint}}" ;;
     *)
       third_state="$(_doctor_unknown_cause "$kind")"
       case "${dep_class}/${kind}" in
@@ -672,8 +667,6 @@ while IFS= read -r dep_name; do
         esac
       fi
       ;;
-    stale)
-      fix "${dep_name} is stale against the shipped uv.lock${_doctor_dep_hint:+ → run ${_doctor_dep_hint}}" ;;
     no)
       case "$dep_class" in
         when-needed) : ;;

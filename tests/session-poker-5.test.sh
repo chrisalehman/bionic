@@ -1716,11 +1716,11 @@ expect_eq "DG-7c a diagnosis of no question the run reads is refused (exit 1), n
 unbound
 
 
-section "§LOOP-STOP: past review-loop-cap: a question takes no diagnosis and no fix, its waive ask opens once with two answers, and the rest of the run carries on"
-# FIXTURE FIDELITY: §59's world at Step 4 with review-loop-cap: 1 and the reviewer w-crit dealt adversarial; each
+section "§LOOP-STOP: past the cap of three passes a question takes no diagnosis and no fix, its waive ask opens once with two answers, and the rest of the run carries on"
+# FIXTURE FIDELITY: §59's world at Step 4 and the reviewer w-crit dealt adversarial; each
 # adversarial reading registered by proof-add, the structure reading planted; the real verbs, the stub claude above and
 # replies typed into the session's record; the commit wall's and the release card's openers called with their operands.
-# fails-when: the cap is not read, so a second diagnosis is taken (LS-2); the failed reading past the cap opens no ask, a
+# fails-when: the cap is under three, so the second diagnosis is refused (LS-1b); a fourth diagnosis is taken (LS-2); the failed reading past the cap opens no ask, a
 # second, or one without both answers, the diagnosis or the finding (LS-3); a diagnosis or a fix of the question is
 # taken before the reply (LS-4, LS-5); a refusal or another opener opens a second round (LS-6); the stop holds a fix of
 # another question (LS-7); a further failed reading closes the open round unanswered and puts it again (LS-7b, LS-7c);
@@ -1734,7 +1734,6 @@ LS_ADV="$S59_REL/critic-adversarial.md"
 s59_world loop-stop "" "| T1 | 4 | build | the code | implementor | — | 30 | REQ-1 | a.sh | — | — | landed |  |" \
   "| T6 | 6 | review | the critic's read | — | — | 30 | REQ-1 | $LS_ADV | — | — | pending | approval:plan, live:head:adversarial |"
 RLS="$R59W"; PLS="$P59W"; LLS="$(plan_fixture_log "$PLS")"; LS_WT="$RLS/.worktrees/01-fixture"
-awk '{ print } /^rigor: / && !d { print "review-loop-cap: 1"; d = 1 }' "$PLS" > "$PLS.n" && mv "$PLS.n" "$PLS"
 printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=w-crit agent_id=a-w-crit subagent_type=bionic:critic \
   status=confirmed deliverable="$LS_ADV" files="$LS_ADV")" >> "$(roster_of "$RLS")"
 ls_log() { log_untag < "$LLS"; }
@@ -1754,11 +1753,6 @@ ls_answers() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN
 ls_prompt() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list' _ "$SP_SCR/lib" "$RLS" "$PLS" | awk -F'\t' '$1 == "waive:adversarial" { print $4 }'; }
 ls_loops() { ls_log | /usr/bin/grep -cE '\|ev=ask\|key=waive:adversarial\|(.*\|)?reply=loop' || :; }
 ls_opener() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_open --answers "$4" waive:adversarial "$5" "$6"' _ "$SP_SCR/lib" "$RLS" "$PLS" "$@"; }
-ls_card() {
-  awk '/^## (SDLC State|Tasks)/ && !g { print "## Goal\n\nA fixture goal.\n"; g = 1 } { print }' "$PLS" > "${PLS%.plan.md}.card.plan.md"
-  bash "$SP_SCR/card.sh" step0 "${PLS%.plan.md}.card.plan.md" 2>&1 | /usr/bin/grep 'review-loop-cap' || :
-}
-expect_regex "LS-0 the configuration card shows the plan's cap as set" 'review-loop-cap +1  \(set\)' "$(ls_card)"
 LS_BASE="$(git -C "$RLS" rev-parse "$S59W_A^")"
 op_reply '{\"ok\": true}'
 ls_read 1 "$LS_BASE" "$S59W_A"; LS_RC="$RC"; ls_add T31 lib/f1.sh "$(ls_rec 1)#1"; LS_RC="$LS_RC|$RC"
@@ -1768,33 +1762,37 @@ ls_add T32 lib/f1.sh "$(ls_rec 2)#1"; LS_RC="$LS_RC|$RC"
 expect_eq "LS-1 setup: two failed readings registered, the first fixed directly, the diagnosis of the second recorded and its fix born" \
   "0|0|0|0|0|1|1" "$LS_RC|$(ls_diags)|$(ls_born T32)"
 [ "$LS_RC" = "0|0|0|0|0" ] || show_out 4
+ls_read 3 "$S59W_A" "$S59W_B"; LS_RC="$RC"; ls_diag; LS_RC="$LS_RC|$RC"
+ls_read 4 "$S59W_A" "$S59W_B"; LS_RC="$LS_RC|$RC"; ls_diag; LS_RC="$LS_RC|$RC"
+expect_eq "LS-1b two more failed readings each take their diagnosis, three in all, under the cap of three" \
+  "0|0|0|0|3" "$LS_RC|$(ls_diags)"
 : > "$OP_DIR/count"; ls_diag
-expect_eq "LS-2 AC-5.5 a second diagnosis within the pass, the cap of 1 spent, is refused (exit 1): no opinion asked, one diagnosis" "1|0|1" \
+expect_eq "LS-2 AC-5.5 a fourth diagnosis within the pass, the cap of 3 spent, is refused (exit 1): no opinion asked, three diagnoses" "1|0|3" \
   "$RC|$(op_count)|$(ls_diags)"
-expect_contains "LS-2b …naming the plan's cap" "review-loop-cap: 1" "$OUT"
-ls_read 3 "$S59W_B" "$S59W_C"
+expect_contains "LS-2b …naming the cap" "3 diagnoses, the cap of 3" "$OUT"
+ls_read 5 "$S59W_B" "$S59W_C"
 LS_OPEN="$(ls_log | /usr/bin/grep '|ev=ask|key=waive:adversarial|.*|answers=another pass;waive' || :)"
 expect_eq "LS-3 AC-5.6 the third failed reading, past the cap, registers (exit 0) and opens one round of its waive ask, its two answers another pass and waive" \
   "0|1|another pass;waive" "$RC|$(ls_cap_opens)|$(ls_answers)"
 expect_eq "LS-3b …the round open before it closed by the loop, with no answer and no message" "1|0" \
   "$(ls_loops)|$(ls_log | /usr/bin/grep -E '\|ev=ask\|key=waive:adversarial\|(.*\|)?reply=loop' | /usr/bin/grep -c 'message=' || :)"
 expect_contains "LS-3c …its question names the diagnosis" "$LS_D1" "$LS_OPEN"
-expect_contains "LS-3d …and the open finding" "$(ls_rec 3)#1" "$LS_OPEN"
+expect_contains "LS-3d …and the open finding" "$(ls_rec 5)#1" "$LS_OPEN"
 LS_P1="$(ls_prompt)"
-expect_contains "LS-3e …its open round's text names the reading it was put for" "failed again at $(ls_rec 3)," "$LS_P1"
+expect_contains "LS-3e …its open round's text names the reading it was put for" "failed again at $(ls_rec 5)," "$LS_P1"
 SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RLS" 'carry on'
 : > "$OP_DIR/count"; ls_diag
-expect_eq "LS-4 AC-5.6 before the reply a diagnosis is refused (exit 1): no opinion asked, one diagnosis, the ask unchanged" "1|0|1|1" \
+expect_eq "LS-4 AC-5.6 before the reply a diagnosis is refused (exit 1): no opinion asked, three diagnoses, the ask unchanged" "1|0|3|1" \
   "$RC|$(op_count)|$(ls_diags)|$(ls_cap_opens)"
 expect_contains "LS-4b …saying how the person answers" 'Reply "another pass" or "waive".' "$OUT"
-ls_add T33 lib/f1.sh "$(ls_rec 3)#1"
+ls_add T33 lib/f1.sh "$(ls_rec 5)#1"
 expect_eq "LS-5 AC-5.6 a fix of the failed reading's finding is refused (exit 1): nothing born, one unborn event" "1|0|1" \
   "$RC|$(ls_born T33)|$(ls_log | /usr/bin/grep -c '|ev=unborn|row=T33|' || :)"
 expect_contains "LS-5b …naming the cap and the ask" "past its cap" "$OUT"
 ls_add T37 lib/f3.sh 'review S2 on'
 expect_eq "LS-5c …and of a typed rating, told to name its finding: no second round" "1|0|1|1" \
   "$RC|$(ls_born T37)|$(ls_cap_opens)|$(outg -c 'names no finding, while adversarial is past its cap')"
-ls_add T33 lib/f1.sh "$(ls_rec 3)#1"; LS_RC="$RC"
+ls_add T33 lib/f1.sh "$(ls_rec 5)#1"; LS_RC="$RC"
 ls_opener waive "waiver: adversarial" "commit refused — adversarial: the newest review is result=fail"; LS_RC="$LS_RC|$?"
 ls_opener "1;waive;withhold" "waive: adversarial" "poker: adversarial is decision 1 on the release approval card"; LS_RC="$LS_RC|$?"
 expect_eq "LS-6 AC-5.6 a second refusal, the commit wall's opener and the release card's leave the one round, its answers kept" \
@@ -1805,47 +1803,47 @@ printf '%s\n' "$(fr_proof "$S59W_C" "$LS_S" structure fail piece 2026-11-02T00:3
 ls_add T40 lib/s1.sh "$LS_S#1"
 expect_eq "LS-7 AC-5.7 a fix of a structure finding is born (exit 0) while adversarial is stopped" "0|1" "$RC|$(ls_born T40)"
 ( printf 'C2\n' >> "$LS_WT/a.sh" && git -C "$LS_WT" commit -qam "landing C2" ) >/dev/null 2>&1
-ls_read 4 "$S59W_C" "$(git -C "$LS_WT" rev-parse HEAD)"; [ "$RC" = 0 ] || show_out 4
+ls_read 6 "$S59W_C" "$(git -C "$LS_WT" rev-parse HEAD)"; [ "$RC" = 0 ] || show_out 4
 expect_eq "LS-7b AC-5.6 one more failed reading while the round at the cap is open registers (exit 0) and leaves that one round open, unanswered, its answers kept" \
   "0|1|1|another pass;waive" "$RC|$(ls_cap_opens)|$(ls_loops)|$(ls_answers)"
 expect_eq "LS-7c …its text the one first put" "$LS_P1" "$(ls_prompt)"
 expect_contains "LS-7d …while the reading's own finding stands open where the tick and the release check read findings" \
-  "$(ls_rec 4)#1" "$(bash -c '. "$1/proof.sh" || exit 1; proof_findings_standing "$2" "$3"' _ "$SP_SCR/lib" "$PLS" "$RLS" | awk '{ print $1 }')"
+  "$(ls_rec 6)#1" "$(bash -c '. "$1/proof.sh" || exit 1; proof_findings_standing "$2" "$3"' _ "$SP_SCR/lib" "$PLS" "$RLS" | awk '{ print $1 }')"
 SAID_AT=2030-01-01T00:00:30.000Z said_as typed "$RLS" 'another pass'; LS_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"
 ls_waivers() { ls_log | /usr/bin/grep -c '|ev=waiver|question=adversarial|' || :; }
 spoke "$RLS" waive adversarial
 expect_eq "LS-8a the person's another pass waives nothing: waive is refused (exit 1), no waiver event, the round open with both answers" \
   "1|0|another pass;waive" "$RC|$(ls_waivers)|$(ls_answers)"
 expect_contains "LS-8a2 …naming the verb that acts on it" "session-poker.sh diagnose adversarial" "$OUT"
-ls_add T35 lib/f1.sh "$(ls_rec 4)#1"
+ls_add T35 lib/f1.sh "$(ls_rec 6)#1"
 expect_eq "LS-8a3 after the another pass, a fix of the newer reading's finding is refused (exit 1) before the diagnosis and opens no round: the one, open, its answers kept" \
   "1|0|1|another pass;waive" "$RC|$(ls_born T35)|$(ls_cap_opens)|$(ls_answers)"
 : > "$OP_DIR/count"; ls_diag
-expect_eq "LS-8 the person's another pass admits the diagnosis (exit 0), asked of the second opinion once" "0|1|2" "$RC|$(op_count)|$(ls_diags)"
+expect_eq "LS-8 the person's another pass admits the diagnosis (exit 0), asked of the second opinion once" "0|1|4" "$RC|$(op_count)|$(ls_diags)"
 expect_eq "LS-8b …and closes the round by the diagnosis, naming the message" "1" \
   "$(ls_log | /usr/bin/grep -c "|ev=ask|key=waive:adversarial|.*|reply=diagnose|message=$LS_M" || :)"
 ls_diag
-expect_eq "LS-9 another pass admits one diagnosis and no more: the next is refused (exit 1), opening no round" "1|2|1|" \
+expect_eq "LS-9 another pass admits one diagnosis and no more: the next is refused (exit 1), opening no round" "1|4|1|" \
   "$RC|$(ls_diags)|$(ls_cap_opens)|$(ls_answers)"
-ls_add T33 lib/f1.sh "$(ls_rec 3)#1"
+ls_add T33 lib/f1.sh "$(ls_rec 5)#1"
 expect_eq "LS-10 the fix of the failed reading's finding is born now (exit 0)" "0|1" "$RC|$(ls_born T33)"
 ( printf 'D\n' >> "$LS_WT/a.sh" && git -C "$LS_WT" commit -qam "landing D" ) >/dev/null 2>&1
-ls_read 5 "$S59W_C" "$(git -C "$LS_WT" rev-parse HEAD)"
+ls_read 7 "$S59W_C" "$(git -C "$LS_WT" rev-parse HEAD)"
 expect_eq "LS-11 the next failed reading, past the cap again, opens the ask at the cap again with both answers" "0|2|another pass;waive" \
   "$RC|$(ls_cap_opens)|$(ls_answers)"
 LS_H="$(git -C "$LS_WT" rev-parse HEAD)"
 ( printf 'E\n' >> "$LS_WT/a.sh" && git -C "$LS_WT" commit -qam "landing E" ) >/dev/null 2>&1
-ls_read 6 "$LS_H" "$(git -C "$LS_WT" rev-parse HEAD)"; LS_RC="$RC"
+ls_read 8 "$LS_H" "$(git -C "$LS_WT" rev-parse HEAD)"; LS_RC="$RC"
 SAID_AT=2030-01-01T00:01:00.000Z said_as typed "$RLS" 'waive'
 ls_diag
 expect_eq "LS-12 one more failed reading registered (exit 0) before the reply, the person's waive admits no diagnosis (exit 1): the count stays, the round open" \
-  "0|1|2|2|another pass;waive" "$LS_RC|$RC|$(ls_diags)|$(ls_cap_opens)|$(ls_answers)"
+  "0|1|4|2|another pass;waive" "$LS_RC|$RC|$(ls_diags)|$(ls_cap_opens)|$(ls_answers)"
 expect_contains "LS-12b …naming the verb that acts on it" "session-poker.sh waive adversarial" "$OUT"
 spoke "$RLS" waive adversarial
 expect_eq "LS-13 the same waive, unspent, waives the question (exit 0): one waiver event, the ask closed" "0|1|" \
   "$RC|$(ls_waivers)|$(ls_answers)"
 : > "$OP_DIR/count"; ls_diag; LS_RC="$RC"; LS_OUT="$OUT"
-ls_add T34 lib/f1.sh "$(ls_rec 6)#1"
+ls_add T34 lib/f1.sh "$(ls_rec 8)#1"
 expect_eq "LS-14 after the waiver, a diagnosis and a fix of the newer reading are refused (exit 1 each) and put the ask no second time: no opinion asked, two rounds, none open" \
   "1|1|0|0|2|" "$LS_RC|$RC|$(op_count)|$(ls_born T34)|$(ls_cap_opens)|$(ls_answers)"
 expect_regex "LS-14b …the diagnosis's refusal saying the question is waived and the run goes on" \
@@ -1854,7 +1852,7 @@ expect_regex "LS-14c …and the fix's" 'task-add refused — adversarial is waiv
 expect_absent "LS-14d …asking the person nothing" "the person is asked" "$OUT"
 LS_H="$(git -C "$LS_WT" rev-parse HEAD)"
 ( printf 'F\n' >> "$LS_WT/a.sh" && git -C "$LS_WT" commit -qam "landing F" ) >/dev/null 2>&1
-ls_read 7 "$LS_H" "$(git -C "$LS_WT" rev-parse HEAD)"
+ls_read 9 "$LS_H" "$(git -C "$LS_WT" rev-parse HEAD)"
 expect_eq "LS-15 a reading that fails after the waiver registers (exit 0) and opens the ask at the cap again with both answers" \
   "0|3|another pass;waive" "$RC|$(ls_cap_opens)|$(ls_answers)"
 unbound

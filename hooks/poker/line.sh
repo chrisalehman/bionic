@@ -469,7 +469,7 @@ record_row_land() {
 # and commits it where `part_target` says, so the branch the pull request is opened from carries it. In the release
 # order it refuses until `approved: release` is written, since its last lines are the release reply's waivers. The
 # judge holds the commit covered by its parent's check and approval while it is the fresh render (`proof_part_base`).
-# The landing record gains `ev=integrate|row=<row>|part=reviews|commit=<c>|branch=<b>|tree=<t>`. Nothing to render, or
+# The run's log gains `ev=published|part=reviews|commit=<c>|branch=<b>|tree=<t>|by=<row>`. Nothing to render, or
 # the part already listed: exit 0. The branch leaves the machine only by the person's push.
 #
 # part_target <plan> <root> [<row>] sets PT_TREE, PT_BRANCH and PT_HEAD: a doc or integrate row active with a tree takes
@@ -775,7 +775,7 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 #                     green of those it ran), or none, then the run's counts (`run_counts`): its tasks landed, its full
 #                     runs, its criteria met with the waived apart, and the orchestrator's calls by sort
 #   Review            each question's newest review proof or waiver
-#   Known limits      each open deferral's stated sentence (`known_limits_part`)
+#   Known limits      each carried finding's stated sentence (`known_limits_part`)
 #   Decision records  each ADR whose `wave:` is the run's (`decisions_all`)
 # A count is written `<n> of <m>`: publish refuses a summary stating a count the facts do not, one with a written
 # section missing or empty, and one with a heading of its own. The title is `<project> <release>: <the plan's title>`,
@@ -841,13 +841,17 @@ pr_template_shape() {
 # pr_proof [<table header> <separator>] < the facts -> the Proof section: each line pr-facts prints of the whole run,
 # the tests and the reviews, as it prints it, or under a header as a row `| <section>: <subject> | <result> |`, the
 # subject being the line's words before its first `: ` (with none, the section alone), so no figure is one the facts lack.
+# A known limit is `- Known limits: <sentence>` or `| Known limits | <sentence> |`, its sentence whole.
 pr_proof() {
   awk -v hd="${1:-}" -v sp="${2:-}" '
-    /^## / { sec = substr($0, 4); on = (sec == "Testing" || sec == "Review"); next }
+    /^## / { sec = substr($0, 4); on = (sec == "Testing" || sec == "Review" || sec == "Known limits"); next }
     on && /^- / {
-      if (hd == "") { print; next }
+      b = substr($0, 3)
+      if (hd == "") { print (sec == "Known limits" ? "- " sec ": " b : $0); next }
       if (!rows++) { print hd; print sp }
-      b = substr($0, 3); sub(/\.$/, "", b); gsub(/\|/, "/", b)
+      gsub(/\|/, "/", b)
+      if (sec == "Known limits") { printf "| %s | %s |\n", sec, b; next }
+      sub(/\.$/, "", b)
       k = index(b, ": ")
       if (k) printf "| %s: %s | %s |\n", sec, substr(b, 1, k - 1), substr(b, k + 2); else printf "| %s | %s |\n", sec, b }'
 }
@@ -923,23 +927,25 @@ poker_verb_pr_facts() {
   exit 0
 }
 
-# known-limits-part <row> draws `### Known limits` whole from the standing findings at `defer`
-# (`proof_findings_standing`), one bullet per stated sentence (`proof_finding_stated`), in place of the written
+# known-limits-part <row> draws `### Known limits` whole from the standing findings carried
+# (`proof_findings_standing`), one bullet per stated sentence (`proof_finding_sentence`), in place of the written
 # section: a bullet written by hand is not kept, for a limit a fix removed must leave the entry, and an entry with no
 # deferral has none. Committed through `part_target` and `part_land`;
-# the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
+# the run's log gains `ev=published|part=known-limits|commit=<c>|branch=<b>|tree=<t>|by=<row>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
 KL_UNSTATED=""
 known_limits_part() {  # <plan> -> the part, heading to its closing blank line; nothing when no deferral is owed.
   # rc 1, KL_UNSTATED naming it, at the first open deferral that states no sentence; rc 2 when the run's facts cannot
   # be read.
-  local plan="$1" id s r p t st n=0 body="" owed
+  local plan="$1" id s r p t w st n=0 body="" owed
   KL_UNSTATED=""
   owed="$(proof_findings_standing "$plan" 2>/dev/null)" || return 2
   while read -r id s r p t; do
-    [ "$p" = defer ] || continue
-    st="$(proof_finding_stated "$plan" "$id")"; [ "$?" -ne 2 ] || return 2
+    [ -n "$id" ] || continue
+    st="$(proof_finding_sentence "$plan" "$id" "$s" "$p")" || return 2
+    w="${st%%$'\t'*}"; st="${st#*$'\t'}"
+    [ "$w" = carried ] || continue
     if [ -z "$st" ] || [ "$st" = - ]; then KL_UNSTATED="$id"; return 1; fi
     case $'\n'"$body" in *$'\n'"- $st"$'\n'*) continue ;; esac
     body="${body}- ${st}"$'\n'; n=$((n + 1))
