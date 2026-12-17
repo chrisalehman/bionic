@@ -1779,7 +1779,7 @@ DSP_READINGS
       poker_unwritten "the close of budget:runs, which spends their answer on one run," "regression-run $FR_AGAIN" 1
     fi
     proof_owed open --answers "run it" --proposes budget:runs "budget: runs" "$1: the person rules"
-    die "REFUSED — $1, so the ask budget:runs is the person's; on their reply run regression-run ${FR_REPEAT:+--repeat }--starter person. Nothing was run."
+    die "REFUSED — $1, so the ask budget:runs is the person's; on their reply run regression-run ${FR_REPEAT:+--repeat }${FR_FOR:+--for $FR_FOR }${FR_WHY:+--why $(printf '%q' "$FR_WHY") }${FR_ADDS_SAID:+--adds $FR_ADDS_SAID }--starter person. Nothing was run."
     exit 1
   }
 
@@ -1804,7 +1804,6 @@ DSP_READINGS
   # with that code. It writes no proof: `proof-add regression` is its line's one writer and judges any log, so a project
   # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
   # neither key nor runner it refuses, naming that way.
-  # RULE 1-3 below refuse a whole run. A head past the last run is run again.
   # `starter=` on the run line: the orchestrator by default; `--starter person`, with the person's latest message.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
   # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
@@ -1878,7 +1877,6 @@ DSP_READINGS
       FR_A=0; [ "$FR_N" -lt "$FR_M" ] || { bionic_need plan-read.sh budget_rule && read -r _ FR_A _ <<< "$(budget_rule "$PV_PLAN" runs 2>/dev/null)"; }
       case "$FR_A" in ''|*[!0-9]*) FR_A=0 ;; esac
       [ "$FR_N" -lt $(( FR_M + FR_A )) ] || FR_PAST="budget runs: $FR_N of $FR_M ran, and its rule of $FR_A over is spent"
-      [ -z "$FR_PAST" ] || [ "$FR_STARTER" = person ] || fr_ruled "$FR_PAST"
       FR_N=$((FR_N + 1))
     fi
     if [ -z "$FR_FOR$FR_UNPL$FR_REPEAT" ] && [ "$FR_STARTER" != person ]; then
@@ -1931,10 +1929,6 @@ DSP_READINGS
       FR_RP_SAME="$(printf '%s\n' "$FR_RPS" | awk -F'\t' -v h="$FR_HEAD" '$1 == h { print; exit }')"
       FR_RP_ELSE="$(printf '%s\n' "$FR_RPS" | awk -F'\t' -v h="$FR_HEAD" 'NF && $1 != h { print; exit }')"
       [ -z "$FR_RP_SAME" ] || FR_REPEAT_HAD=yes
-      if [ -n "$FR_RP_ELSE" ]; then
-        FR_PAST="the full run was repeated once already, at ${FR_RP_ELSE:0:12} (by $(printf '%s\n' "$FR_RP_ELSE" | cut -f3)), and a further repeat is the person's"
-        [ "$FR_STARTER" = person ] || fr_ruled "$FR_PAST"
-      fi
       # A repeat runs the regression row again: its size is the minutes, stated only where it gives none.
       FR_REGROW="$(printf '%s\n' "$FR_WR" | awk -F'\t' '$3 == "regression" { print $1; exit }')"
       [ -z "$FR_REGROW" ] || ! bionic_need plan-read.sh plan_row_minutes || FR_ADDS="$(plan_row_minutes "$PV_PLAN" "$FR_REGROW")" || FR_ADDS=""
@@ -1948,6 +1942,7 @@ DSP_READINGS
         die "REFUSED — a repeat records the minutes it adds, and ${FR_REGROW:+the size cell of }${FR_REGROW:-no regression row of the plan} gives none; run again with them stated: regression-run $FR_AGAIN --adds <minutes>. Nothing was run."
         exit 1
       fi
+      [ -z "$FR_RP_ELSE" ] || FR_PAST="the full run was repeated once already, at ${FR_RP_ELSE:0:12} (by $(printf '%s\n' "$FR_RP_ELSE" | cut -f3)), and a further repeat is the person's"
     fi
     FR_WHOLE=""
     if [ -n "$FR_POINT" ]; then
@@ -2028,9 +2023,9 @@ DSP_READINGS
       die "REFUSED — the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) is dirty (dirty=$FR_DIRTY): $(clean "$FR_PATHS")$FR_MORE. The whole run proves a committed head, and a log of a dirty tree is refused by proof-add regression yet would be the head's one whole run; nothing was run and no log was written; commit it and run regression-run $FR_AGAIN again."
       exit 1
     fi
-    # The answer is spent last, so a refused run spends none.
+    # Asked and spent last: a run refused otherwise asks and spends nothing, and the command its refusal names runs.
+    [ -z "$FR_PAST" ] || fr_ruled "$FR_PAST"
     if [ "$FR_STARTER" = person ]; then
-      [ -z "$FR_PAST" ] || fr_ruled "$FR_PAST"
       poker_note "$PV_PLAN" "none: a whole run is not undone; its log stays"
     fi
     FR_STEM="regression-run"; [ -z "$FR_POINT" ] || FR_STEM="point-run-$FR_POINT"
