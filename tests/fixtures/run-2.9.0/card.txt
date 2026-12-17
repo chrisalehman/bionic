@@ -37,7 +37,7 @@ Bottom line
 Goals — 9 of 9 reached
 
 run.so-far: 81 acts taken by hand · 11 open asks
-26 late turn ends, left unjudged — recorded when the card is drawn for real
+26 late checks, left unjudged — recorded when the card is drawn for real
 test-size: 3167992/2927023 · over 240969
 copies: none added since efd51c18
 
@@ -57,8 +57,7 @@ Reviews
 ➖ evidence — 3 readings, no loop; auditor at this head, result flag, covered at this head
 ✖️ adversarial — 3 readings, no loop; critic at 0950c6e4, 6 commits behind;
 fixes landed after the last reading, and no reviewer has read them
-➖ structure — 3 readings, no loop;
-critic at 0950c6e4, 6 commits behind, result flag, covered by 2 landings
+✅ structure — 4 readings, no loop; critic at this head
 
 Findings — 14
 5 findings fixed — recorded when the card is drawn for real
