@@ -165,9 +165,6 @@ WY4="$(wp_tick "$RY")"
 expect_eq "OY4 the ask closed: the band falls back to QUIET" "QUIET" "$(wp_decision "$WY4")"
 
 section "§UNCHANGED-KEPT: of two passes over an unchanged run with no pull request open, the second runs no tick (AC-1.9)"
-# fails-when: a pass keeps its look only while a pull request is open, so every pass over a run that nothing out holds
-# runs the whole tick; a kept pass loses the rest code; a kept look outlives a change the tick reads (a denied request,
-# an ask put); or a look is kept while a row is out, whose cadence and duration the tick's clock reads.
 wk_pass() {  # <repo> <stem> <n> -> one pass with the look file <stem>.look; counts in <stem>.count.<n>
   : > "$TMPROOT/$2.count.$3"
   BIONIC_WATCH_LOOK="$TMPROOT/$2.look" BIONIC_COUNT="$TMPROOT/$2.count.$3" wp_pass "$1"
@@ -372,7 +369,6 @@ expect_contains "NW2 the same world with an agent ended short of its deliverable
 wh_kill; rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"; PATH="$NW_PATH"
 
 section "§LATE: a fill owed at a late turn end is named by the next pass's wake (AC-7.3)"
-# fails-when: the pass skips its duties after an unjudged turn end.
 RL="$(make_repo wp-late)"; new_roster "$RL"; bound_ago "$RL"
 LT_P="$(sp_plan_at_step "$RL" 4 "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
   "| T3 | 4 | build | ordinary, ready | implementor | T1 | 15m | REQ-x | c.sh | pending |")"
@@ -580,6 +576,17 @@ expect_eq "WD-PERSON.a …and the room event keeps both waiting rows" "2" "$(wd3
 printf '%s\n' "| T4 | 4 | build | d | implementor | T1 | 5 | REQ-x | payload/d.sh | pending | |" >> "$WD3_P"; seal_fixture "$WD3_P" "$WD3_G"
 printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RW3")"
 expect_regex "WD-MIXED one row waits on another row: WIDTH is asked and names it alone" 'WIDTH T4 - split, reorder' "$(wd3; wd3)"
+
+section "§WHOLE-WORDS: a wake over the ceiling is cut between items, counted, never inside a word"
+wl() { printf "$1" > "$TMPROOT/wl"; bash -c '. "$1/patrol.sh" && watch_wake_line "$2"' _ "$WP_LIB" "$TMPROOT/wl"; }
+WL_A='send its writer the RETURNED line; it fixes and says ready again'
+expect_eq "WL-1 the items that fit, then a count" "bionic watch: RETURNED T2 - $WL_A; also DUE T6 and 2 more" \
+  "$(wl "RETURNED\tT2\t$WL_A\nDUE\tT6\tgo\nSTUCK\tT4\tgo\nUNBORN\tT7\tgo\n")"
+WL_W="$(printf 'abcdefghi %.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14)"
+expect_eq "WL-2 a long act ends on a whole word" "bionic watch: GATE x - ${WL_W:0:89}..." "$(wl "GATE\tx\t$WL_W\n")"
+printf 'x %s' "$WL_W" > "$TMPROOT/wf"
+expect_eq "WL-3 so does a failed pass's" "bionic watch: FAILED - the pass failed 3 times: x ${WL_W:0:59}..." \
+  "$(bash -c '. "$1/patrol.sh"; eval "$(sed -n "/^w_failed()/,/^}/p" "$2")"; W_RC=1 W_PE="$3" w_failed 3' _ "$WP_LIB" "$BIONIC_HOOKS_DIR/watch.sh" "$TMPROOT/wf")"
 
 section "§CLEAN: a watcher a row left running ends before its world is removed, and the temp folder holds no project directory"
 RZ="$(wp_quiet_world wh-clean)"; wh_fast "$RZ"; plant_answer "$WP_TR" fresh "busy:running"

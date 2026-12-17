@@ -153,7 +153,6 @@ sev_rec r-pri-ok flag "findings: 1" "finding: 1 S2 off - written as the table wr
 sev_add r-pri-ok
 expect_eq "SEV-table4 …and one that writes the table's own priority registers (exit 0)" "0" "$RC"
 
-# fails-when: registration takes a finding to fix or defer with no sentence for the person, or asks one of a note.
 sev_rec s-nosaid flag "findings: 2" "finding: 1 S3 on - a side path breaks" "finding: 2 S4 off - a typo"
 sev_rec s-nofix fail "findings: 1" "finding: 1 S1 on lib/a.sh:2 data lost" "shown: 1 bash lib/a.sh --lose"
 for f in s-nosaid s-nofix; do
@@ -413,8 +412,6 @@ POKE_BOUND="$SEV_BOUND_WAS"
 
 section "§FLAG-FINDING: a structure flag is a numbered finding rated on the harm table, and a debt: line is no line of a review's grammar"
 # A duplication is rated S2 on, which the table sends to fix, so the reuse check that raises it answers FAIL beside it.
-# fails-when: a debt: line is read as a finding again, so a flag with no numbered finding reads flag and never reaches the
-# card's count.
 ff_rows() { bash -c '. "$1"; proof_findings "$2" | cut -f1-5 | tr "\t" " " | paste -sd"|" -' _ "$SEV_LIB" "$SEV_DIR/$1.md" 2>/dev/null; }
 sev_st ff-dup fail FAIL "findings: 1" "finding: 1 S2 on lib/b.sh:2 tree_count is counted again beside lib/c.sh:5" \
   "shown: 1 grep -n tree_count lib/b.sh lib/c.sh" "sentence: 1 Two copies of the tree count can drift apart."
@@ -428,7 +425,6 @@ expect_contains "FF-3 a FLAG check whose flag is written only as a debt: line is
   "its findings give pass" "$(sev_stread ff-debt)"
 
 section "§NO-DEBT: the debt verb is gone: each of its subcommands is refused as an unknown verb and writes nothing"
-# fails-when: the verb's arm is left in session-poker.sh, so a subcommand answers or writes the run's log.
 ND_LOG="$(run_log "$PSEV")"; mkdir -p "${ND_LOG%/*}"
 printf 'run/v1|ev=%s\n' 'debt|concept=tree_count|kind=duplicate|sites=lib/b.sh:2|raised-by=record/x.md|touches=1|at=2026-10-01T00:00:01Z' > "$ND_LOG"
 cp "$ND_LOG" "$TMPROOT/nd-before"
@@ -523,7 +519,6 @@ expect_eq "VG-2f a record carrying the scope the brief printed registers on its 
 /usr/bin/grep -v '^| R9 |' "$PVG" > "$PVG.tmp" && mv "$PVG.tmp" "$PVG"
 
 # §CUR7-COVERED: prose landed past the whole run is green, code landed past it is unproved
-# fails-when: prose past the run reads unproved; code past it reads green; a word at another head admits it.
 VG_C2="$(s57_commit "$VG_WT" lib/b.sh C2)"
 printf 'Gating: 3 passed, 0 failed\n' | regression_fixture "$PVG" "$VG_DIR/whole-c2.log" "$VG_C2" 0 0
 poke "$RVG" proof-add regression record/wave-01-fixture/whole-c2.log
@@ -642,8 +637,6 @@ expect_eq "RS-4 AC-13.3 'all recommended' takes the orchestrator's choice on eac
 
 # A reply is the person's when it is a whole message they typed after the card's ask opened; the same message typed
 # only before is not, nor a quote lifted from a longer one. A message typed with its line breaks is folded.
-# fails-when: a whole reply typed after its ask is refused; one typed only before it, or a quote inside a longer
-# message, is taken; a reply typed with a line break is refused for its shape.
 RS_CARRY="${RS_FIND/pick=other/pick=default}"
 rs_page "$RS_CARRY"
 rs_typed "$(rs_iso $((RS_CLOCK - 60))).000Z" 'all default'
@@ -698,9 +691,6 @@ expect_eq "RS-9c AC-18.3 the judge moved on the person's latest message, its lin
   "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=check from here|')"
 
 section "§REPLY-PART: a message that answers some of the card's decisions settles those, each in the order typed, and the card's ask closes on the one that settles its last"
-# fails-when: a message naming some decisions defaults the others, or is read again by a later reply; an item's ask
-# closes naming no message; an answer to one decision keeps another from being taken; the card's ask closes before its
-# last decision is settled; yes is taken as the release's approval.
 RS_CLOCK=1792541400; RS_PA='approve release'; RS_PB="key=row:AC-1.1|default=waive AC-1.1|$RS_ROW"
 rs_page "key=approve:release|default=$RS_PA|other=-|pick=default|choices=approve/withhold|why=-" "$RS_PB"
 rs_typed 'yes'
@@ -725,7 +715,6 @@ section "§REPLY: one reply is one write, and 'approved' is the release card's a
 # The reply reads every item and makes every decision's checks before it writes, composes each decision's lines in its
 # own process, and appends them to the run's log in one write, so once under one seal; a refusal anywhere writes
 # nothing. The word approved takes every recommendation, as all recommended does.
-# fails-when: reply takes only numbered answers and the two `all` words; reply starts one verb, so one write, a decision.
 RP_KEPT="$RS_H|$RS_P"; RP_H="$(s57_commit "$VG_WT" lib/c.sh C4)"; RS_H="$RP_H"; RS_P="$VG_DIR/release-approval-${RS_H:0:8}.md"
 rs_page 'key=approve:release|default=approve release|other=-|pick=default|choices=approve/withhold|why=-'
 rs_typed 'approved'; RS_M1="$RS_ID"
@@ -765,8 +754,6 @@ expect_eq "RP3 REQ-15 a reply whose second decision is refused writes neither, a
   "1|0|0|1" "$RC|$(( $(rp_waivers) - RP_WAS ))|$(/usr/bin/grep -c '^applied: ' "$RS_P")|$(printf '%s' "$OUT" | /usr/bin/grep -c 'AC-77.7')"
 # Inside a held command (lib/proof.sh `proof_hold_begin`) a fold is carried over a line its own process appends; a
 # finding is not, it is folded again. The reply's one write puts a waiver line first and a finding move after it.
-# fails-when: the carry tests only the first line of the text put, so the held fold keeps the findings it had before
-# the reply and the deferral is not read in the same held command.
 rs_page "key=row:AC-1.1-h|default=waive AC-1.1|$RS_ROW" \
   "key=finding:$RS_F|default=finding-move $RS_F defer|other=-|pick=default|choices=carry/hold|why=carried this release|stated=It reads a side path."
 rs_typed 'all default'
@@ -1138,8 +1125,6 @@ expect_eq "ADV-4 the render leaves the page as committed (render exit 0, page id
   "${ADV_PLAIN%%|*}|$(cmp -s "$SEV_REPO/$ADV_PAGE" "$ADV_TREE/$ADV_PAGE"; echo $?)"
 
 section "§RED-ROUTE: the refusal of an outside own-call fix prints the route of a fix born of a failed run"
-# fails-when: the refusal names no route for a fix born of a failed whole run, or the command it prints does not register
-# the fix, with the suite the plan's red owes in its born event.
 RR="$(make_repo red-route)"; ( cd "$RR" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
 RR_P="$(vc_plan "$RR" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |')"; vc_15 "$RR" "$RR_P"
 printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/x.log|owed=b.test.sh|at=2026-10-22T10:00:00Z\n' "$(git -C "$RR" rev-parse HEAD)" >> "$(plan_fixture_log "$RR_P")"
@@ -1190,5 +1175,14 @@ poke "$AR" task-add T6
 verb_said
 expect_eq "AR-5 a row new since the approval is refused (exit 1) for its own fault" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T6 cannot run as written')"
+
+section "§GRANT-WORDS: an act no option may grant is refused in the list's own words"
+GW="$(made_repo grant-words)"; s34_plan "$GW" 4 >/dev/null
+gw() { bash -c '. "$1/owed.sh" && OWED_GRANTABLE="$OWED_GRANTABLE$2" && owed_grantable act:sweep-1; printf "%s|" $?; owed_grantable_words' _ "${S46_LIB%/*}" "$1"; }
+GW_W="$(gw '')"; poke "$GW" decisions put D1 'a grant' --holds none --options 2 --grants 1=act:land-T5
+expect_eq "GW-1 the refusal (exit 1) says the list" "1|an end of the run, a lift of the order|1|1" \
+  "${GW_W%%, a drop*}|$RC|$(printf '%s' "$OUT" | /usr/bin/grep -cF "only ${GW_W#*|}.")"
+GW_A="$(gw $'\na sweep|act:sweep-*')"
+expect_eq "GW-2 an act added is granted and said" "0|, or a sweep" "${GW_A%%|*}|${GW_A: -12}"
 
 finish
