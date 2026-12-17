@@ -227,6 +227,55 @@ if [ "$ROOT_MODE" -eq 0 ]; then
   fi
 fi
 
+# ---------- THE RETIRED SETTING, TOLD ONCE ----------
+#
+# `docs-root:` no longer moves the working files, and a project that still sets it carries on under .bionic/docs. It
+# is told once, at its first engagement: where its old files are, what is unfinished or deferred there, and one
+# command that copies them over and never overwrites. Nothing in the old folder is written. The mark lives in .bionic,
+# not its tmp, which a close wipes. A run's log may stand only in the tool's home, keyed by the record's place, so the
+# command puts that log at the copied record's address, where the reader takes it in.
+ENGAGE_TOLD="$BDIR/docs-root-told"
+if [ -f "$MARKER" ] && [ ! -e "$ENGAGE_TOLD" ] && [ ! -L "$ENGAGE_TOLD" ] \
+   && ENGAGE_OLD=$(docs_root_retired "$REPO"); then
+  ENGAGE_NEW="$(docs_root "$REPO")"
+  ENGAGE_NOTE="bionic: tell the person this once, with any command whole.
+bionic: .bionic/config.yaml still sets docs-root:, but docs-root: no longer applies: this project's working files are now always under $ENGAGE_NEW, and runs start there. The old folder, $ENGAGE_OLD, is left as it is."
+  if [ ! -d "$ENGAGE_OLD" ] || ! ENGAGE_OLD_P="$(cd "$ENGAGE_OLD" 2>/dev/null && pwd -P)"; then
+    ENGAGE_NOTE="$ENGAGE_NOTE
+bionic: $ENGAGE_OLD does not exist, so there is nothing to bring over."
+  else
+    ENGAGE_RUNS="" ENGAGE_DIRS="" ENGAGE_LOGS="" ENGAGE_IDEAS=""
+    bionic_need log.sh log_file && bionic_need reader.sh reader_log || :
+    while IFS= read -r -d '' _p; do
+      run_open "$_p" || continue
+      ENGAGE_RUNS="${ENGAGE_RUNS:+$ENGAGE_RUNS; }$_p (step $KEYS_STEP)"
+      _a="$(reader_log "$_p" 2>/dev/null)" && log_file "$_a" && [ "$_LOG_FILE" != "$_a" ] || continue
+      case "$_a" in "$ENGAGE_OLD_P"/*) _a="$ENGAGE_NEW/${_a#"$ENGAGE_OLD_P"/}" ;; *) continue ;; esac
+      ENGAGE_DIRS="$ENGAGE_DIRS $(_engage_word "${_a%/*}")"
+      ENGAGE_LOGS="$ENGAGE_LOGS cp -n $(_engage_word "$_LOG_FILE") $(_engage_word "$_a");"
+    done < <(_run_candidates "$ENGAGE_OLD_P" 2>/dev/null)
+    while IFS= read -r _p; do
+      [ -n "$_p" ] && ENGAGE_IDEAS="${ENGAGE_IDEAS:+$ENGAGE_IDEAS; }$_p"
+    done < <(find "$ENGAGE_OLD_P/ideas" -type f ! -name '.*' 2>/dev/null | LC_ALL=C sort)
+    ENGAGE_SRCS=""
+    for _d in specs plans adrs incidents spikes record ideas; do
+      [ -d "$ENGAGE_OLD_P/$_d" ] && ENGAGE_SRCS="$ENGAGE_SRCS $(_engage_word "$ENGAGE_OLD_P/$_d")"
+    done
+    ENGAGE_NOTE="$ENGAGE_NOTE
+bionic: unfinished there: ${ENGAGE_RUNS:-none}.
+bionic: deferred work there: ${ENGAGE_IDEAS:-none}."
+    if [ -n "$ENGAGE_SRCS" ]; then
+      ENGAGE_NOTE="$ENGAGE_NOTE
+bionic: to bring it over, run this one command; it copies and never overwrites a file already there: mkdir -p $(_engage_word "$ENGAGE_NEW")$ENGAGE_DIRS;$ENGAGE_LOGS cp -Rn$ENGAGE_SRCS $(_engage_word "$ENGAGE_NEW/")"
+    fi
+  fi
+  ENGAGE_NOTE="$ENGAGE_NOTE
+bionic: once it is over, the docs-root: line can be deleted from .bionic/config.yaml. This is said once for this project."
+  ENGAGE_CTX="${ENGAGE_CTX:+$ENGAGE_CTX
+}$ENGAGE_NOTE"
+  printf '%s\n' "$ENGAGE_OLD" > "$ENGAGE_TOLD" 2>/dev/null || :
+fi
+
 # One object.
 if [ -n "$ENGAGE_CTX" ]; then
   ENGAGE_EVENT=$(_jq '.hook_event_name')

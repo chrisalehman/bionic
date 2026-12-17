@@ -71,15 +71,22 @@ bionic_root() {
   printf '%s\n' "$1/.bionic"
 }
 
-# docs_root <root> -> <root>'s `docs-root:` config value, joined onto <root> when relative, else <root>/.bionic/docs.
+# docs_root <root> -> <root>/.bionic/docs, where every working file lives, whatever config.yaml says.
 docs_root() {
-  local root="$1" override
-  override="$(config_value "$root" "docs-root" "")"
-  if [ -n "$override" ]; then
-    _roots_join "$root" "$override"
-    return 0
-  fi
-  printf '%s\n' "$(bionic_root "$root")/docs"
+  printf '%s/.bionic/docs\n' "$1"
+}
+
+# docs_root_retired <root> -> the folder a `docs-root:` line in config.yaml still names, joined onto <root> when
+# relative, when it is another folder than docs_root; rc 1, silent, otherwise. The line moves nothing: this answer only
+# lets a project that set it be told where its old files are.
+docs_root_retired() {
+  local v d
+  v="$(config_value "$1" docs-root "")"
+  [ -n "$v" ] || return 1
+  path_normal "$(_roots_join "$1" "$v")"; v="$PATH_NORMAL"
+  path_normal "$(docs_root "$1")"; d="$PATH_NORMAL"
+  [ "$v" != "$d" ] || return 1
+  printf '%s\n' "$v"
 }
 
 # tmp_root <root> -> <root>/.bionic/tmp, where every session-keyed state file lives.

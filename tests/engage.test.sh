@@ -764,4 +764,90 @@ expect_eq "E10e …and that line is one JSON object" "object" "$(printf '%s' "$H
 expect_contains "E10e …holding the held sentence" "was left unbound" "$(e10_ctx)"
 expect_eq "E10e …and the resume command" "$H18" "$(e10_argv "$(e10_cmd)" | sed -n 5p)"
 
+section "E11 — one home for working files: a docs-root: setting is told once, and its files are copied only by hand"
+
+E11_LEAD="it copies and never overwrites a file already there: "
+e11_sum() { (cd "$1" 2>/dev/null && find . -type f | LC_ALL=C sort | while IFS= read -r f; do shasum "$f"; done); }
+e11_step() { bash -c '. "$1" || exit 9; run_step "$2"' _ "$LIB" "$1" 2>/dev/null | paste -sd' ' -; }
+e11_docs() { bash -c '. "$1" || exit 9; docs_root "$2"' _ "$LIB" "$1" 2>/dev/null; }
+e11_page() { mkdir -p "${1%/*}" && mk_page "$1" "$2"; }   # <plan> <step>: its folder first, so its log has a place
+
+R19="$(make_repo_fresh)"
+O19="$R19/docs/bionic"
+mkdir -p "$R19/.bionic/tmp" "$O19/ideas"
+printf 'docs-root: docs/bionic\n' > "$R19/.bionic/config.yaml"
+e11_page "$O19/plans/wave-07-old.plan.md" 4
+e11_page "$O19/plans/epic-02-x/wave-03-y.plan.md" 2
+e11_page "$O19/plans/wave-06-done.plan.md" 9
+printf 'a brief for later\n' > "$O19/ideas/later.md"
+expect_eq "E11 the old run reads at its step where it stands (non-vacuity)" "n=4 state=open" \
+  "$(e11_step "$O19/plans/wave-07-old.plan.md")"
+E11_OLD="$(e11_sum "$O19")"
+expect_contains "E11 the old folder holds the plans and the brief (non-vacuity)" "./ideas/later.md" "$E11_OLD"
+
+# AC-4.1: the one answer every writer composes from ignores the setting, relative or absolute.
+expect_eq "E11a with docs-root: set, the docs root is still .bionic/docs" "$R19/.bionic/docs" "$(e11_docs "$R19")"
+printf 'docs-root: %s\n' "$O19" > "$R19/.bionic/config.yaml"
+expect_eq "E11a …and with an absolute setting too" "$R19/.bionic/docs" "$(e11_docs "$R19")"
+printf 'docs-root: docs/bionic\n' > "$R19/.bionic/config.yaml"
+
+# AC-4.2: engaged, and told.
+fire "$SID" "$(skill_payload "$SID" "$R19" "bionic:canonical-sdlc")"
+E11_CTX="$(e10_ctx)"
+expect_eq "E11b the project with the setting is engaged" "0:plan=none" \
+  "$HOOK_RC:$(head -1 "$(marker_path "$R19" "$SID")" 2>/dev/null)"
+expect_contains "E11b …and told the setting no longer applies" "docs-root: no longer applies" "$E11_CTX"
+expect_contains "E11b …and where the working files are now" "$R19/.bionic/docs" "$E11_CTX"
+expect_contains "E11b …and where its old files are" "$O19" "$E11_CTX"
+if [ -f "$R19/.bionic/docs-root-told" ]; then ok "E11b …and the project is marked told, in .bionic"; else
+  no "E11b …and the project is marked told, in .bionic" "no file at $R19/.bionic/docs-root-told"
+fi
+
+# AC-4.3: the unfinished runs and the deferred work are named; a delivered run is not.
+expect_contains "E11c the unfinished run is named, at its step" "$O19/plans/wave-07-old.plan.md (step 4)" "$E11_CTX"
+expect_contains "E11c …and the one in an epic folder" "$O19/plans/epic-02-x/wave-03-y.plan.md (step 2)" "$E11_CTX"
+expect_contains "E11c …and the deferred work" "$O19/ideas/later.md" "$E11_CTX"
+expect_absent "E11c …and the delivered run is not named among them" "wave-06-done" "$E11_CTX"
+E11_CMD="$(printf '%s\n' "$E11_CTX" | grep -F -- "$E11_LEAD" | head -n 1 | sed "s/^.*${E11_LEAD}//")"
+expect_contains "E11c …and one command is given" "cp -Rn" "$E11_CMD"
+
+# AC-4.4: starting the run moved, copied and changed nothing.
+expect_eq "E11d engaging left every old file as it was" "$E11_OLD" "$(e11_sum "$O19")"
+expect_eq "E11d …and copied nothing into .bionic/docs" "" "$(e11_sum "$R19/.bionic/docs")"
+
+# Told once: a second session engages and hears nothing.
+fire "$OTHER_SID" "$(skill_payload "$OTHER_SID" "$R19" "bionic:canonical-sdlc")"
+expect_eq "E11b a second session is engaged too" "0:plan=none" \
+  "$HOOK_RC:$(head -1 "$(marker_path "$R19" "$OTHER_SID")" 2>/dev/null)"
+expect_empty "E11b …and is not told again" "$HOOK_OUT"
+
+# The command as printed brings the runs over readable and overwrites nothing.
+mkdir -p "$R19/.bionic/docs/ideas"; printf 'kept\n' > "$R19/.bionic/docs/ideas/later.md"
+(cd "$SANDBOX" && bash -c "$E11_CMD") >/dev/null 2>&1
+expect_eq "E11e the copied run reads at its step" "n=4 state=open" \
+  "$(e11_step "$R19/.bionic/docs/plans/wave-07-old.plan.md")"
+expect_eq "E11e …and so does the one in the epic folder" "n=2 state=open" \
+  "$(e11_step "$R19/.bionic/docs/plans/epic-02-x/wave-03-y.plan.md")"
+call_open_runs "$R19"
+expect_contains "E11e …and both are open runs of the project" "$R19/.bionic/docs/plans/epic-02-x/wave-03-y.plan.md" "$OR_OUT"
+expect_eq "E11e …and a file already there is kept" "kept" "$(cat "$R19/.bionic/docs/ideas/later.md" 2>/dev/null)"
+expect_eq "E11e …and the old folder is still as it was" "$E11_OLD" "$(e11_sum "$O19")"
+
+# A setting naming the docs root itself is no other folder: nothing is said.
+R20="$(make_repo_fresh)"; mkdir -p "$R20/.bionic/tmp"
+printf 'docs-root: .bionic/docs/\n' > "$R20/.bionic/config.yaml"
+fire "$SID" "$(skill_payload "$SID" "$R20" "bionic:canonical-sdlc")"
+expect_eq "E11f a setting naming .bionic/docs engages" "0:plan=none" \
+  "$HOOK_RC:$(head -1 "$(marker_path "$R20" "$SID")" 2>/dev/null)"
+expect_empty "E11f …and says nothing" "$HOOK_OUT"
+
+# A setting naming a folder that is not there is told, with nothing to copy.
+R21="$(make_repo_fresh)"; mkdir -p "$R21/.bionic/tmp"
+printf 'docs-root: gone/folder\n' > "$R21/.bionic/config.yaml"
+fire "$SID" "$(skill_payload "$SID" "$R21" "bionic:canonical-sdlc")"
+E11_CTX="$(e10_ctx)"
+expect_contains "E11g a setting naming no folder is told it no longer applies" "docs-root: no longer applies" "$E11_CTX"
+expect_contains "E11g …and that the folder is not there" "$R21/gone/folder does not exist" "$E11_CTX"
+expect_absent "E11g …and is given no command" "$E11_LEAD" "$E11_CTX"
+
 finish
