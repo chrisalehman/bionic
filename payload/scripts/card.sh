@@ -2271,7 +2271,7 @@ owed|bottom|count|approve:release|criterion owed at a later step/criteria owed a
 criteria|bottom|reason|row:<criterion>|||
 goal|goals|reason|approve:release|||
 sofar|middle|reason|approve:release|||
-lateends|middle|count|approve:release|late turn end, left unjudged/late turn ends, left unjudged|1|{1}
+lateends|middle|count|approve:release|late check, left unjudged/late checks, left unjudged|1|{1}
 planrow|middle|count|approve:release|plan row changed since its approval/plan rows changed since its approval|-|{1} {2}
 instruction|middle|count|approve:release|standing instruction with no home/standing instructions with no home|-|{1}: "{2}"
 call|calls|call|approve:release|||

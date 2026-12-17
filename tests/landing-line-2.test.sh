@@ -1,6 +1,5 @@
 #!/bin/bash
 # tests/landing-line-2.test.sh — the landing line, part 2 of 3; part 1 is tests/landing-line-1.test.sh.
-# Usage: bash tests/landing-line-2.test.sh
 
 set -uo pipefail
 
@@ -10,8 +9,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/seal-fixture.sh"
 
 section "§EVENTS: each event is one line, appended by one write, to the landing record"
-# The record is the run's log under the bound plan's record directory; a landing line separates its
-# fields with `|`, so a value holding `|` or a line break is refused unwritten.
 RE="$(ll_world)"
 expect_nonempty "(fixture) the world repository was made" "$RE"
 PE="$(ll_plan "$RE")"
@@ -110,7 +107,6 @@ bionic_need gate.sh _gate_row_done
 # Its caller, the gate's pass, clears what it read once a pass.
 ll_done() { _G_DONE_FOR=''; _gate_row_done "$(line_record "$PF2")" T1 "$1"; printf '%s' "$?"; }
 expect_eq "(as8) _gate_row_done: a returned row is done after the epoch 0 and not after the far future" "0 1" "$(ll_done 0) $(ll_done 9999999999)"
-# `ready` is one short command: its asks share one fill of the log in a hold, and the check it starts holds none.
 expect_eq "(as9) line_ready runs its body inside a hold it opened, and ends it" "held none" \
   "$(bash -c '. "$1" || exit 9; _line_ready() { printf "%s" "${BIONIC_HELD:+held}"; }; line_ready; printf " %s" "${BIONIC_HELD:-none}"' _ "$LINE" 2>/dev/null)"
 LLH="$WORLD_ROOT/held"; mkdir -p "$LLH"
@@ -1072,7 +1068,6 @@ expect_eq "(ba4) T1 answered the review's one finding and no reading came after,
   "$LL_RC $(printf '%s' "$LL_OUT" | grep -qF 'LANDED T3 ' && echo yes || echo no)"
 expect_eq "(ba5) AC-3.1 AC-3.3 with both fixes landed the judge reads the question failing with the reason unconfirmed, and the waiver's ask opened before them is still open" \
   "failing|unconfirmed|1" "$(ba_judged)|$(ba_asks)"
-# The person's waiver, the answer the ask states, typed in the session's transcript and read by the waive verb.
 ba_typed() {  # <words> -> the words typed in the world session's transcript, after every ask
   local fx="$REPO/tests/fixtures/transcript-move" d
   d="$CLAUDE_CONFIG_DIR/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO/payload/scripts/lib" "$RB")"
@@ -1149,10 +1144,10 @@ qa_verb "$RQ" withdraw T1
 expect_eq "(wd1) with no message the person typed, withdraw is refused (exit 1), naming its way out, and writes nothing" "1|yes|0" \
   "$QA_RC|$(qa_says)|$(ret_n "$RQ" T1)"
 qa_said "$RQ" 'Hold T11 and wt-T1.2 back, zebra-18.'
-qa_verb "$RQ" withdraw T1; WA="$QA_RC|$(qa_says "Withdraw T1's landing?")|$(qa_ask "$RQ" withdraw:T1)"; qa_verb "$RQ" withdraw T1
-expect_eq "(wd5) a message naming T11 and T1.2, not T1: asked (exit 0, withdraw:T1 open), asked again (exit 1), their words unprinted, no return" \
-  "0|yes|open 1|yes| 0" "$WA $QA_RC|$(qa_says "Withdraw T1's landing?")|$(qa_says zebra-18) $(ret_n "$RQ" T1)"
-qa_said "$RQ" 'Take T1 off the line, zebra-17.'
+qa_verb "$RQ" withdraw T1; WA="$QA_RC|$(qa_says "Withdraw T1's landing?")|$(qa_ask "$RQ" act:withdraw-T1)"; qa_verb "$RQ" withdraw T1
+expect_eq "(wd5) a message naming T11 and T1.2, not T1: asked (exit 1, its ask open), asked again (exit 1), their words unprinted, no return" \
+  "1|yes|open 1|yes| 0" "$WA $QA_RC|$(qa_says "Withdraw T1's landing?")|$(qa_says zebra-18) $(ret_n "$RQ" T1)"
+qa_said "$RQ" 'Take T1 off the line.'
 worktree_mark "$RQ/.worktrees/T1" wx-T1
 qa_verb "$RQ/.worktrees/T1" withdraw T1
 expect_eq "(wd1) …from a writer's tree it is refused (exit 1), naming its way out, and writes nothing" "1|yes|0" \
@@ -1161,10 +1156,10 @@ expect_eq "(wd1) …and the Bash wall reads withdraw and first as verbs a dispat
   "$(QA_WL 'bash hooks/session-poker.sh withdraw T1') $(QA_WL 'bash hooks/session-poker.sh first T2')"
 qa_verb "$RQ" withdraw T1
 WQ="$(qa_last "$RQ" returned T1)"
-expect_eq "(wd2) on the main thread after the typed message: exit 0, T1's return written withdrawn, with who, the message and its session" \
-  "0|withdrawn|$BIONIC_TEST_NAME|Take T1 off the line, zebra-17.|$QA_ID|$WORLD_SID" "$QA_RC|$(qa_fields "$WQ" why by said message session)"
-expect_absent "(wd2) …and the verb prints none of the person's words" "zebra-17" "$QA_OUT"
-expect_eq "(wd2) …closing withdraw:T1 by that message" "closed:$QA_ID" "$(qa_ask "$RQ" withdraw:T1)"
+expect_eq "(wd2) on the main thread after a message stating it: exit 0, T1's return written withdrawn, with who, the message and its session" \
+  "0|withdrawn|$BIONIC_TEST_NAME|Take T1 off the line.|$QA_ID|$WORLD_SID" "$QA_RC|$(qa_fields "$WQ" why by said message session)"
+expect_absent "(wd2) …and the verb prints none of the person's words" "Take T1" "$QA_OUT"
+expect_eq "(wd2) …closing its ask by that message" "closed:$QA_ID" "$(qa_ask "$RQ" act:withdraw-T1)"
 touch "$LL_SIG/q-T1.go"; ll_wait_file "$WORLD_ROOT/q-T1.out.rc" 300
 expect_eq "(wd3) let through, nothing publishes T1: ready's answer is its return, and the head stands" "RETURNED T1 withdrawn|0|$HQ" \
   "$(grep -o '^RETURNED T1 withdrawn' "$WORLD_ROOT/q-T1.out")|$(ll_ev "$RQ" published | grep -c '|row=T1|')|$(ll_head "$RQ")"
@@ -1175,7 +1170,7 @@ ll_ready "$RQ" T2 "$(ll_carrier)" >/dev/null
 line_event "$(ll_plan "$RQ")" published row=T2 "commit=$HQ" kind=queue by=- why=- >/dev/null
 qa_verb "$RQ" withdraw T2
 expect_eq "(wd4) …and a row that landed is landed already (exit 1), with no return written and nothing asked" "1|landed already|0|" \
-  "$QA_RC|$(printf '%s' "$QA_OUT" | grep -o 'landed already' | head -1)|$(ret_n "$RQ" T2)|$(qa_ask "$RQ" withdraw:T2)"
+  "$QA_RC|$(printf '%s' "$QA_OUT" | grep -o 'landed already' | head -1)|$(ret_n "$RQ" T2)|$(qa_ask "$RQ" act:withdraw-T2)"
 ll_kill_drain "$RQ"
 
 section "§FIRST: the person puts a named landing first, and every other check of the run yields to it"
@@ -1199,12 +1194,12 @@ expect_eq "(fs1) a row with no landing on the line is not put first (exit 1), na
   "$QA_RC|$(qa_says)|$(ll_ev "$RS" hand | grep -c '|what=first|')"
 printf 'run/v1|ev=approval|key=standing.1|by=t|scope=approval:*|said=s|at=2026-10-04T13:00:00Z\n' >> "$(ll_log "$RS")"
 seal_fixture "$(ll_plan "$RS")" "$(ll_log "$RS")"; qa_verb "$RS" first T2
-expect_eq "(fs5) a message naming no T2, a standing approval of all: asked (exit 0, first:T2 open), no hand line" \
-  "0|yes|open|0" "$QA_RC|$(qa_says "Put T2's landing first?")|$(qa_ask "$RS" first:T2)|$(ll_ev "$RS" hand | grep -c '|what=first|')"
+expect_eq "(fs5) a message naming no T2, a standing approval of all: asked (exit 1, its ask open), no hand line" \
+  "1|yes|open|0" "$QA_RC|$(qa_says "Put T2's landing first?")|$(qa_ask "$RS" act:first-T2)|$(ll_ev "$RS" hand | grep -c '|what=first|')"
 qa_said "$RS" 'yes'; qa_verb "$RS" first T2
 FQ="$(ll_ev "$RS" hand | grep -F '|what=first|' | tail -1)"
 expect_eq "(fs1) on their yes: exit 0, a hand line of the row, who, the yes, its message and session; the ask closed by it" \
-  "0|T2|$BIONIC_TEST_NAME|yes|$QA_ID|$WORLD_SID closed:$QA_ID" "$QA_RC|$(qa_fields "$FQ" row by why message session) $(qa_ask "$RS" first:T2)"
+  "0|T2|$BIONIC_TEST_NAME|yes|$QA_ID|$WORLD_SID closed:$QA_ID" "$QA_RC|$(qa_fields "$FQ" row by why message session) $(qa_ask "$RS" act:first-T2)"
 FS_N2="$(ll_lines "$LL_SIG/asks-T2")"; ll_wait_lines "$LL_SIG/asks-T2" $((FS_N2 + 2)) 100
 FS_N1="$(ll_lines "$LL_SIG/asks-T1")"; FS_N2="$(ll_lines "$LL_SIG/asks-T2")"
 expect_true "(fs2) T2's check asks on" ll_wait_lines "$LL_SIG/asks-T2" $((FS_N2 + 5)) 100
@@ -1217,6 +1212,27 @@ expect_eq "(fs4) the run's log names T2 first while its landing is open" "T2" "$
 line_event "$(ll_plan "$RS")" returned row=T2 why=red detail=- >/dev/null
 expect_eq "(fs4) …and none once it closes" "" "$(_line_first "$(line_record "$(ll_plan "$RS")")")"
 ll_kill_bg "$FS_B1"; ll_kill_bg "$FS_B2" "$RS"
+
+section "§NAMED-ONLY: a message that names a queued landing and states no act leaves the queue as it was and asks; one yes takes the act"
+# fails-when: the row's name in a message is taken as the act, so "how is T1 doing?" withdraws T1 or puts T2 first; no
+# question is opened; or the yes to the question is not read, or is read for another act than its own.
+# FIXTURE FIDELITY: a line world whose two rows are entered by their ready events alone, each carried by an idle
+# process, so no check runs and the queue changes only by the verbs under test.
+RN="$(ll_rworld)"; ll_ready "$RN" T1 "$(ll_carrier)" >/dev/null; ll_ready "$RN" T2 "$(ll_carrier)" >/dev/null
+nm_entries() { local r; for r in T1 T2; do [ -n "$(_line_check_entry "$(line_record "$(ll_plan "$RN")")" "$r")" ] && printf '%s ' "$r"; done; }
+expect_eq "(nm0) both rows wait on the line" "T1 T2 " "$(nm_entries)"
+qa_said "$RN" 'how is T1 doing?'; qa_verb "$RN" withdraw T1
+expect_eq "(nm1) withdraw T1 on \"how is T1 doing?\": refused (exit 1), asking it; the queue as it was, no return" \
+  "1|yes|open|T1 T2 |0" "$QA_RC|$(qa_says "Withdraw T1's landing?")|$(qa_ask "$RN" act:withdraw-T1)|$(nm_entries)|$(ret_n "$RN" T1)"
+qa_said "$RN" 'yes'; qa_verb "$RN" withdraw T1
+expect_eq "(nm2) …their one yes withdraws it (exit 0), the return naming the yes and its message, the ask closed by it" \
+  "0|withdrawn|yes|$QA_ID|closed:$QA_ID|T2 " "$QA_RC|$(qa_fields "$(qa_last "$RN" returned T1)" why said message)|$(qa_ask "$RN" act:withdraw-T1)|$(nm_entries)"
+qa_said "$RN" 'how is T2 doing?'; qa_verb "$RN" first T2
+expect_eq "(nm3) first T2 on \"how is T2 doing?\": refused (exit 1), asking it; no row put first" \
+  "1|yes|open|" "$QA_RC|$(qa_says "Put T2's landing first?")|$(qa_ask "$RN" act:first-T2)|$(_line_first "$(line_record "$(ll_plan "$RN")")")"
+qa_said "$RN" 'yes'; qa_verb "$RN" first T2
+expect_eq "(nm4) …their one yes puts it first (exit 0), the ask closed by it" "0|T2|closed:$QA_ID" \
+  "$QA_RC|$(_line_first "$(line_record "$(ll_plan "$RN")")")|$(qa_ask "$RN" act:first-T2)"
 
 section "§KEEPS-PLACE: while a landing has a suite left, one runner of it waits in the gate's queue, where a landing goes first"
 # Each cell has a gate store of its own. Writers ask it from their own shells until the room is full and older writers

@@ -1266,8 +1266,8 @@ EOF
           exit 2
         fi
         if [ -n "$RULE_PERSON" ]; then
-          RULE_PLAN="$(session_plan "$REPO_REAL" "$SESSION_ID" 2>/dev/null)" || RULE_PLAN=""
-          poker_latest "$RULE_PLAN" || exit 2
+          poker_needs_open_run "to keep the ask of a ruling in the person's name" "$REPO_REAL" "$SESSION_ID"
+          poker_door "$POKER_RUN_PLAN" "act:rule-${RULE_WRITER//[!A-Za-z0-9._-]/-}" "Rule for $RULE_WRITER, in your name: \"$RULE_TEXT\"?" --ask 'rule it' || exit 1
           RULE_TEXT="$RULE_TEXT words=\"$(printf '%s' "$PK_SAID" | tr '"' "'")\" ${PK_FIELDS[1]} ${PK_FIELDS[2]}"
         fi
         # The call first, so an objected or refused one widens nothing; amend's checks need its write.
