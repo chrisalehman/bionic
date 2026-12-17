@@ -21,7 +21,8 @@
 #   §TEMPLATE with `pr-template:` naming a template, the body is its headings in order, read outside fences, or from
 #             the first fenced block that holds one, the path read from the person's home under `~/`; the tool fills
 #             its Proof from the facts, as rows when it shows a table; a summary heading outside its set, a Proof
-#             written by hand, or a template that cannot be read or holds no heading is refused before the push.
+#             written by hand, or a template that cannot be read or holds no heading is refused before the push. A
+#             template with no Proof ends the body with Known limits, each carried finding's sentence, when one is.
 #   §TITLE    the title is the summary's first line `# <title>`, the plan's heading nowhere; a summary with none, an
 #             empty one or one over 72 characters is refused before the push, a 72-character one with a two-byte
 #             character opened.
@@ -379,6 +380,24 @@ prr_publish; tp_refused TP-9 "a named template with no heading" ".github/pr.md"
 printf '## Why\n\n## Proof\n' > "$R/.github/pr.md"
 prr_publish
 expect_eq "TP-10 …the template mended, publish exits 0 with its headings" "0|Why|Proof" "$DOOR_RC|$(tp_heads)"
+
+# A template with no Proof takes no facts but the known limits: each carried finding's sentence, word for word, under
+# Known limits at the body's end; with none carried, nothing.
+tp_world tpl-noproof .github/pr.md
+mkdir -p "$R/.github"; printf '## Why\n\n<why>\n' > "$R/.github/pr.md"
+printf '# One idea\n\n## Why\n\nBecause.\n' > "$TP_S"
+prr_publish
+expect_eq "TP-15 a template with no Proof and nothing carried: exit 0, its one heading alone, no Known limits" "0|Why" "$DOOR_RC|$(tp_heads)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+prr_gh pr merge 1 --merge
+printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 t\nsentence: 1 the cap\n' \
+  "${TP_H:0:10}" "${TP_H:0:10}" > "$R/.bionic/docs/record/wave-x/critic.md"
+prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=The cap is not measured; a long run may stop."
+prr_code; prr_approve "$(prr_head)"
+prr_publish
+expect_eq "TP-16 …a finding carried: exit 0, Known limits last, holding its sentence word for word" \
+  "0|Why|Known limits|- The cap is not measured; a long run may stop." "$DOOR_RC|$(tp_heads)|$(tp_sec 'Known limits')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 
 tp_world tpl-guide '~/.claude/pr-template.md'
 TP_HOME="${R%/project}/home"; mkdir -p "$TP_HOME/.claude"
