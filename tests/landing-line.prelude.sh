@@ -3,7 +3,7 @@
 # index follows it from each `source` line. The suite is cut at a section boundary into three parts of near cost (§OWED stays with
 # part 1 because it reads what §ROW's ready run printed); this file holds the model world, the pins, the helpers every section uses,
 # and each helper a section of part 1 defined that a later part calls, never a fixture. `ll_carrier_env` is the one piece of state: the
-# carrier's environment, set at the top of part 1 and where the carrier section begins in parts 2 and 3.
+# carrier's environment, set at the top of parts 1 and 2 and where the carrier section begins in part 3.
 # The model world (tests/lib/world.sh): a throwaway repository with the working branch `wave/x`, a bound plan and two row trees, T1
 # and T2. An entry `ready` wrote is present while it is open; one whose event names a carrier is present while that process lives,
 # and the fixtures' carrier is a sleeping process (`ll_carrier`). Mutants run in their own process (`LL_MUTANT`, a sed over

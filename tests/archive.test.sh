@@ -24,7 +24,6 @@ contains() {
   esac
 }
 
-# there <path> -> yes|no
 there() { [ -e "$1" ] && echo yes || echo no; }
 
 # fixture_plan <plan> <current> [delivered] [header lines]: a plan and its run's log; 9 delivered is CLOSED, else OPEN.
@@ -37,7 +36,6 @@ fixture_plan() {
   printf 'run/v1|ev=step|n=%s%s|at=2026-10-04T00:00:00Z\n' "$current" "$held" > "$log"
 }
 
-# put <file> <text>: the file written, its folder made.
 put() { mkdir -p "${1%/*}"; printf '%s\n' "$2" > "$1"; }
 
 new_project() {
@@ -58,11 +56,14 @@ call_list() {
   ( cd "$cwd" && /bin/bash -c '. "$1" || exit 1; archive_list "$2"' _ "$LIB" "$plan" ) 2>&1
 }
 
-# sums <dir>... -> one `<path> <cksum>` line per file under the dirs, sorted: what "in place, unchanged" compares.
 sums() {
   local f
   find "$@" -type f 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s\n' "$f" "$(cksum < "$f")"; done
 }
+
+# co_fn <script> <name> -> that function's definition, for eval in a bash -c.
+co_fn() { awk -v n="$2() {" 'index($0, n) == 1 { p = 1 } p { print } p && /^}/ { exit }' "$1"; }
+export -f co_fn
 
 section "1 — a closed run's plan, requirements, design and decision records move; a rename; the record stays"
 
@@ -95,7 +96,6 @@ expect_eq "1i: an origin file was written naming this project's absolute root" \
 expect_eq "1j: one printed line a file, each naming its move" "4|yes" \
   "$(printf '%s\n' "$OUT1" | /usr/bin/grep -c '^bionic: archived ')|$(contains "$OUT1" "$DEST1/plans/epic-01/wave-01.plan.md")"
 
-# fails-when: the archived plan reads open at step 0 (no origin arm in reader_record), or reads its log lost with the origin standing.
 ARCHED="$DEST1/plans/epic-01/wave-01.plan.md"
 step_of() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$1" step 2>&1 | paste -sd' ' -; }
 expect_eq "1l: the archived plan reads its own log through the origin file: step 9, delivered" "n=9 state=delivered" "$(step_of "$ARCHED")"
@@ -104,15 +104,12 @@ expect_eq "1m: with the origin removed the archived plan reads unlogged, never o
 mv "$SANDBOX/p1.origin" "$HOME/bionic-archive/p1/origin"
 
 section "OWN — closing one run of a shared folder moves its files and no other's"
-# fails-when: the folder is the subject again, so the other runs' and the group's files move with the closing run's;
-# or a file is found by its folder, or by a name that only begins with the run's.
 
 PO="$(new_project pown)"; DO="$PO/.bionic/docs"
 fixture_plan "$DO/plans/epic-o/wave-01-a.plan.md" 9 yes "adrs: adrs/epic-o/adr-001-a.md"
 fixture_plan "$DO/plans/epic-o/wave-02-b.plan.md" 9 yes "adrs: adrs/epic-o/adr-002-b.md, adrs/epic-o/adr-004-b.md"
 fixture_plan "$DO/plans/epic-o/task-03-c.plan.md" 4
 fixture_plan "$DO/plans/epic-o/wave-02-bb.plan.md" 9 yes
-# The closing run names no spec: or requirements:, so its own are found by name; its spec names two more records.
 put "$DO/specs/epic-o/wave-02-b.spec.md" '---
 adrs: adrs/epic-o/adr-005-b.md · adrs/epic-o/adr-006-b.md
 ---
@@ -189,7 +186,6 @@ call_archive "$SANDBOX/p2ws" "$SANDBOX/p2ws/.bionic/docs/plans/epic-w/wave-01.pl
 expect_eq "2w.4: the paired positive — wave 02 SHIPPED, the run's plan moves and the epic's own plan stays" "yes|no|yes" \
   "$(there "$HOME/bionic-archive/p2ws/.bionic/docs/plans/epic-w/wave-01.plan.md")|$(there "$SANDBOX/p2ws/.bionic/docs/plans/epic-w/wave-01.plan.md")|$(there "$SANDBOX/p2ws/.bionic/docs/plans/epic-w/epic.plan.md")"
 
-# The closing run is open at the preview: a table naming it in progress does not hold its own list.
 epic_w p2wo 'IN PROGRESS' 8 01 wave-01.plan.md
 OUT2WO="$(call_list "$SANDBOX/p2wo" "$SANDBOX/p2wo/.bionic/docs/plans/epic-w/wave-01.plan.md")"
 expect_eq "2w.5: the list of a wave the table names in progress, at its preview, marks its plan move" "1|0" \
@@ -216,8 +212,6 @@ expect_eq "3e: the one printed line names the occupied file" \
   "1|yes" "$(printf '%s\n' "$OUT3" | wc -l | tr -d ' ')|$(contains "$OUT3" "plans/epic-03/wave-01.plan.md")"
 
 section "EACH-WAVE — AC-31.1: an epic whose archive folder holds earlier waves takes the later wave's files"
-# fails-when: the archive refuses because the epic's folder exists, moves over an earlier wave's file, leaves the
-# source's emptied folders behind, or keeps in the project a file the archive already holds byte for byte.
 PE="$(new_project pew)"; DE="$PE/.bionic/docs"
 export HOME="$SANDBOX/home-pew"; mkdir -p "$HOME"
 AE="$HOME/bionic-archive/pew/.bionic/docs"
@@ -345,18 +339,18 @@ export HOME="$SANDBOX/home-pflat"; mkdir -p "$HOME"
 OUTF="$(call_archive "$PF" "$DF/plans/s-open.plan.md")"; RCO=$?
 expect_eq "f1: an open flat plan is skipped: rc 0, in place, the line naming it" "0|yes|yes" \
   "$RCO|$(there "$DF/plans/s-open.plan.md")|$(contains "$OUTF" "s-open is not proved ended (its log reads open)")"
-# The close's archive act, read out of close-out.sh, run with the plan and its folder as the close sets them.
-( cd "$PF" && PLAN="$DF/plans/s-flat.plan.md" bash -c '. "$1/lib/archive.sh" || exit 9; PLANS_DIR="${PLAN%/*}"; say() { :; }
-  _co_refuse() { exit 2; }; eval "$(awk "index(\$0, \"act_archive() {\") == 1 { p = 1 } p { print } p && /^}/ { exit }" "$1/close-out.sh")"
-  act_archive' _ "$REPO_ROOT/payload/scripts" ) >/dev/null 2>&1; RCF=$?
+OUTF2="$( cd "$PF" && PLAN="$DF/plans/s-flat.plan.md" bash -c '. "$1/lib/archive.sh" || exit 9; PLANS_DIR="${PLAN%/*}"; say() { printf "%s\n" "$*"; }
+  _co_refuse() { exit 2; }; eval "$(co_fn "$1/close-out.sh" act_archive)"; eval "$(co_fn "$1/close-out.sh" co_say_archived)"
+  act_archive; co_say_archived; printf "LINE=%s\n" "$ARCHIVED_LINE"' _ "$REPO_ROOT/payload/scripts" 2>&1 )"; RCF=$?
 AF="$HOME/bionic-archive/pflat/.bionic/docs"
 expect_eq "f2: the close's act on a closed one moves it by its name with its adrs, the sibling and its record left: rc 0" "0|no|yes|yes|yes|yes" \
   "$RCF|$(there "$DF/plans/s-flat.plan.md")|$(there "$AF/plans/s-flat.plan.md")|$(there "$AF/adrs/s-flat/adr-1.md")|$(there "$DF/plans/s-open.plan.md")|$(there "$SF_LOG")"
 expect_eq "f3: …and the archived flat plan reads its log through the origin" "n=9 state=delivered" "$(step_of "$AF/plans/s-flat.plan.md")"
+expect_eq "f4: the close prints each archive line on its own, no record-separator byte, and the log's value joins them with a semicolon" "2|0|1" \
+  "$(printf '%s\n' "$OUTF2" | /usr/bin/grep -c '^archived: bionic: archived /[^ ]* -> /[^ ]*$')|$(printf '%s' "$OUTF2" | /usr/bin/grep -c "$(printf '\036')")|$(printf '%s\n' "$OUTF2" | /usr/bin/grep -c '^LINE=bionic: archived [^;]*; bionic: archive')"
 
 section "TRACKED — a file git tracks stays and is named, and the close finishes"
 # The ignore file says `*`, and the plan and its spec were added past it: git tracks them all the same.
-# fails-when: a tracked file moves, so git status shows a deletion; or it stays unnamed; or it stops the close.
 PT="$(new_project ptrack)"; DT="$PT/.bionic/docs"
 fixture_plan "$DT/plans/epic-t/wave-01.plan.md" 9 yes "spec: specs/epic-t/wave-01.spec.md
 requirements: specs/epic-t/wave-01.requirements.md"
@@ -383,8 +377,6 @@ expect_eq "T3: …while the files git does not track move, a working record amon
   "$(there "$AT/specs/epic-t/wave-01.requirements.md")|$(there "$DT/specs/epic-t/wave-01.requirements.md")|$(there "$AT/record/wave-01/note.md")|$(there "$DT/record/wave-01/note.md")|$(there "$DT/record/wave-01/tracked-note.md")"
 
 section "LIST — the preview's list is the close's"
-# fails-when: the list leaves out a file the close moves, or a kept file has no reason; the working records go unnamed;
-# the list refuses a run that is open at its preview; or the close moves by a rule of its own.
 PL="$(new_project plist)"; DL="$PL/.bionic/docs"
 LHEAD="spec: specs/epic-l/wave-01.spec.md
 requirements: specs/epic-l/wave-01.requirements.md
@@ -424,7 +416,6 @@ OUTL="$(call_archive "$PL" "$DL/plans/epic-l/wave-01.plan.md")"; RCLA=$?
 A_MOVED="$(find "$AL" -type f 2>/dev/null | sed "s|^$AL/|$DL/|" | LC_ALL=C sort)"
 expect_eq "L5: once closed, the close moves exactly the files the preview listed to move" "0|$L_MOVES" "$RCLA|$A_MOVED"
 
-# The act is handed a list of one file: it moves that file and no other, so no rule of its own decides.
 PL2="$(new_project plist2)"; DL2="$PL2/.bionic/docs"
 fixture_plan "$DL2/plans/epic-l/wave-01.plan.md" 9 yes "$LHEAD"
 put "$DL2/specs/epic-l/wave-01.requirements.md" 'requirements'
@@ -440,9 +431,6 @@ expect_eq "L6: the close acts on the list it is given: the one file listed moves
 section "BULK — a finished run's working records and its charter move; the four files later work reads stay"
 # FIXTURE FIDELITY: SYNTHESIZED. The epic is open, as every epic of this project is, so each plan stays and only the
 # records and charters can move; a run's log names its step as the close writes it.
-# fails-when: the whole record stays; the log moves, so the run reads open; the continuation moves, so the next run
-# inherits nothing; a live lock moves; a charter that an unfinished or unproved run names moves; a run with no proof
-# of its end loses a file; an abandoned run keeps its records.
 PK="$(new_project pbulk)"; DK="$PK/.bionic/docs"; EK="$DK/plans/epic-k"
 export HOME="$SANDBOX/home-pbulk"; mkdir -p "$HOME"
 AK="$HOME/bionic-archive/pbulk/.bionic/docs"
@@ -501,5 +489,22 @@ expect_eq "K9b: …its file is listed, so the skip is the run's state and not an
 OUTK6="$(call_archive "$PK" "$EK/wave-06-f.plan.md")"; RCK6=$?
 expect_eq "K10: an abandoned run's working records move, its log stays and it still reads abandoned" "0|yes|no|yes|state=abandoned" \
   "$RCK6|$(there "$AK/record/wave-06-f/notes.md")|$(there "$DK/record/wave-06-f/notes.md")|$(there "$DK/record/wave-06-f/run.log")|$(step_of "$EK/wave-06-f.plan.md" | sed 's/^n=[0-9]* //')"
+
+section "NAMED — a file an open run names stays"
+PN="$(new_project pnamed)"; DN="$PN/.bionic/docs"
+export HOME="$SANDBOX/home-pnamed"; mkdir -p "$HOME"
+fixture_plan "$DN/plans/wave-a.plan.md" 9 yes "spec: specs/a.spec.md
+requirements: specs/req.md
+adrs: adrs/1.md, adrs/2.md"
+fixture_plan "$DN/plans/wave-b.plan.md" 4 "" "requirements: specs/req.md
+adrs: adrs/1.md, adrs/4.md"
+fixture_plan "$DN/plans/wave-c.plan.md" 9 yes "adrs: adrs/3.md"
+put "$DN/specs/a.spec.md" $'---\nadrs: adrs/3.md · adrs/4.md\n---'
+for n in 1 2 3 4; do put "$DN/adrs/$n.md" "adr $n"; done; put "$DN/specs/req.md" 'requirements'
+OUTN="$(call_archive "$PN" "$DN/plans/wave-a.plan.md")"
+expect_eq "N1: what an open run names stays (two records, the requirements); the rest moves, an ended run's record with it" "yesyesyes|nonono" \
+  "$(there "$DN/adrs/1.md")$(there "$DN/adrs/4.md")$(there "$DN/specs/req.md")|$(there "$DN/adrs/2.md")$(there "$DN/adrs/3.md")$(there "$DN/specs/a.spec.md")"
+expect_eq "N2: …and a kept file names the plan that names it" "1" \
+  "$(printf '%s\n' "$OUTN" | /usr/bin/grep -cF "bionic: archive kept $DN/adrs/1.md — named by $DN/plans/wave-b.plan.md, not proved ended (its log reads open)")"
 
 finish

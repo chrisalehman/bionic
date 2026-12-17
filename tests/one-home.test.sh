@@ -33,8 +33,6 @@ oh_calls() {
 }
 
 section "§ONE-HOME: each concept is spelled once, in its home, and its former sites call the home (AC-27.1)"
-# fails-when: a former site keeps its own copy (the tick's slow-suite sentence, the report's run rule, the roster's
-# ruling fold), or the home's function is missing.
 expect_eq "(h1) the key states are listed once, in keys.sh" "1 payload/scripts/lib/keys.sh" "$(oh_where 'open|delivered|abandoned)')"
 expect_eq "(h1) …and keys_read, keys_write and keys_mend each ask keys_state_ok" "3" \
   "$(oh_sites 'keys_state_ok "' | /usr/bin/grep -c '^payload/scripts/lib/keys.sh:')"
@@ -61,7 +59,6 @@ expect_eq "(h6) …the fill and the kept fold call it, and the roster asks the r
   "$(oh_sites 'first_add(X, 3)' | /usr/bin/grep -c '^payload/scripts/lib/reader.sh:')|$(oh_calls 'reader_filter "$log" ruling both' payload/scripts/lib/roster.sh)"
 
 section "§CLAUDE-HOME: the kept pair names one path in three environments, and a third spelling is refused (AC-27.1)"
-# fails-when: remove.sh's copy and claude_home part in any environment, or the check admits a third spelling.
 eval "$(/usr/bin/grep -E '^_rm_claude_home\(\)' "$REPO/payload/scripts/remove.sh")"
 oh_pair() {  # <BIONIC_CLAUDE_HOME> <CLAUDE_CONFIG_DIR> -> `<roots> <remove>` under HOME=/h
   local a="$1" b="$2"
@@ -90,7 +87,6 @@ expect_eq "(c3) the tree spells the chain in claude_home and the remover alone" 
   "$(oh_where 'BIONIC_CLAUDE_HOME:-')"
 
 section "§VERSION: the manifest's version has one reader (AC-27.1)"
-# fails-when: lib/detect.sh or close-out reads the manifest's version itself.
 expect_eq "(v1) of the three that read the plugin's manifest, only roots.sh parses its version field" "payload/scripts/lib/roots.sh" \
   "$(oh_sites '"version"[[:space:]]*:' | cut -d: -f1 | /usr/bin/grep -E '^payload/scripts/(lib/roots|lib/detect|close-out)[.]sh$' | LC_ALL=C sort -u | paste -sd, -)"
 expect_eq "(v1) …and the detect library and close-out call plugin_version" "yes yes" \
@@ -100,8 +96,6 @@ V="$(mkdir -p "$SANDBOX/pv/.claude-plugin" && printf '{\n  "name": "x",\n  "vers
 expect_eq "(v2) plugin_version reads a named root's manifest, and says unknown with none" "9.8.7 unknown" "$V"
 
 section "§ONE-JOB: each repeated job of the poker is worked out once, and a planted second copy is named"
-# fails-when: a poker verb words its own failed read, write or load, or tests for an open run itself; or a planted
-# copy is not found.
 OH_POKER="hooks/session-poker.sh hooks/poker/line.sh hooks/poker/plan.sh hooks/poker/proof.sh hooks/poker/roster.sh hooks/poker/sitrep.sh hooks/poker/tick.sh"
 # oh_job_sites <root> <ERE> [<files>] -> `<file>:<line>` of each matching code line of the files under <root>
 oh_job_sites() {
@@ -153,8 +147,6 @@ expect_eq "(j6-pre) the copied parts hold the one home, as the source does" "$(o
 expect_contains "(j6) a planted second copy of the failed read is found by its site" "$OH_PLANT" "$(oh_job_sites "$OH_T" "$OH_UNREAD")"
 
 section "§ONE-JOB-LIB: the libraries and scripts say a failed read, a failed write and an unloaded library in one place"
-# fails-when: a library or script words its own failed read, write or load instead of lib/loader.sh's sentence, the
-# poker's helpers word their own, or a planted copy is not found.
 OH_LIBS="payload/scripts/lib/loader.sh payload/scripts/lib/line.sh payload/scripts/lib/proof.sh payload/scripts/lib/said.sh payload/scripts/lib/worktree.sh payload/scripts/lib/reader.sh payload/scripts/lib/time.sh payload/scripts/lib/walls.sh payload/scripts/lib/units.sh payload/scripts/card.sh payload/scripts/close-out.sh payload/scripts/spawn-worktree.sh hooks/poker/judge.sh hooks/preflight-probe.sh"
 OH_L_UNREAD='(could not|cannot) be read'
 OH_L_UNWRITTEN='(could not|cannot) be (written|appended)'
@@ -176,8 +168,6 @@ expect_eq "(l6-pre) the copied files hold the one home, as the source does" "$(o
 expect_contains "(l6) a planted second copy of the failed write is found by its site" "$OH_PLANT" "$(oh_job_sites "$OH_T" "$OH_L_UNWRITTEN" "$OH_LIBS")"
 
 section "§ONE-JOB-FACT: the person's name, the time now, a named log's events and the unplanned budget each have one function"
-# fails-when: a second reader of git's user name, the clock, a named log or unplanned-runs is found, or the one
-# function answers wrongly.
 OH_ALL="$OH_POKER $OH_LIBS hooks/stop-orders.sh hooks/session-sweeper.sh"
 expect_eq "(f1) git's user name is read once, in said.sh" "1 payload/scripts/lib/said.sh" "$(oh_job 'git .*config user[.]name 2>' "$OH_ALL")"
 expect_regex "(f1) …and the readers call person_name" 'line[.]sh=[1-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$(oh_job_calls person_name)"
@@ -189,11 +179,16 @@ oh_who() {  # <user.name> [said] -> `<name>/<rc>` as person_name reads it; with 
   env -u GIT_CONFIG_COUNT bash -c '. "$1/payload/scripts/lib/said.sh" >/dev/null 2>&1; person_name "$2"; r=$?
     if [ -n "$3" ]; then printf "%s" "$PERSON_SAID"; else printf "%s/%s" "$PERSON_NAME" "$r"; fi' _ "$REPO" "$OH_G" "${2:-}"
 }
-expect_eq "(f2) a plain name is the person's" "Ada Lovelace/0" "$(oh_who 'Ada Lovelace')"
-expect_eq "(f2) …an empty one, one holding a bar, a date or a bracket is refused" "/1 /1 /1 /1" \
-  "$(oh_who ''; printf ' '; oh_who 'a|b'; printf ' '; oh_who 'Ada 2026-12-16'; printf ' '; oh_who 'Ada (x)')"
-OH_SAID="$(oh_who '' said)"
-expect_contains "(f2) …in one refusal naming git's setting" "git config user.name" "$OH_SAID"
+expect_eq "(f2) a name, with a bracket or date too, is taken" "Ada Lovelace/0|Ada (x) 2026-12-16/0" \
+  "$(oh_who 'Ada Lovelace')|$(oh_who 'Ada (x) 2026-12-16')"
+expect_eq "(f2) …an empty one, or one holding a bar, is refused" "/1 /1" "$(oh_who ''; printf ' '; oh_who 'a|b')"
+expect_contains "(f2) …the refusal naming git's setting" "git config user.name" "$(oh_who '' said)"
+expect_contains "(f2) …and the bar the name holds" "holds a bar" "$(oh_who 'a|b' said)"
+OH_P="$OH_G/.bionic/docs/plans/w.plan.md"; mkdir -p "${OH_P%/*}"; : > "$OH_P"
+OH_RB="$(HOME="$SANDBOX" bash -c '. "$1/proof.sh" && proof_approval_event "$2" release "by=$3" && proof_decision_event "$2" d=D1 verb=ruled "by=$3" \
+  && proof_approval_lines "$2" && reader_q_ledger "$2"' _ "$REPO/payload/scripts/lib" "$OH_P" 'Ada (x) 2026-12-16' 2>&1)"
+expect_eq "(f2) …and reads back whole from an approval and a ruling" "1|1" \
+  "$(/usr/bin/grep -c '^approved: release by Ada (x) 2026-12-16 2' <<< "$OH_RB")|$(/usr/bin/grep -c '|by=Ada (x) 2026-12-16|' <<< "$OH_RB")"
 expect_eq "(f3) the machine's clock is read once, in time.sh" "1 payload/scripts/lib/time.sh" \
   "$(oh_job 'date (-u )?[+]%s|time_local -1 %s' "$OH_ALL hooks/session-poker.sh")"
 expect_eq "(f3) …and the hooks that read it call clock_epoch" "yes yes yes" \

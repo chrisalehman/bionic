@@ -333,24 +333,28 @@ a tag|gate:* approve:tag
 a rewrite of history|gate:* approve:rewrite
 the judge's move|approve:judge approve:check-from"
 
-# owed_grantable <key> -> 0 when an option may grant the act asking <key>; any other asks its own.
-OWED_GRANTABLE="act:end act:order-lift act:drop-* act:lift-I* act:file-I*"
+# Each act an option may grant: its words, then its question's keys.
+OWED_GRANTABLE="an end of the run|act:end
+a lift of the order|act:order-lift
+a drop of a task|act:drop-*
+a lift or filing of an instruction|act:lift-I* act:file-I*"
 owed_grantable() {
-  local g e
-  read -ra g <<< "$OWED_GRANTABLE"
   case "${1#act:}" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  for e in "${g[@]}"; do case "$1" in $e) return 0 ;; esac; done
-  return 1
+  _owed_words "$OWED_GRANTABLE" "$1" >/dev/null
+}
+owed_grantable_words() {
+  awk -F'|' '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' <<< "$OWED_GRANTABLE"
 }
 
-owed_never_covered() {
+owed_never_covered() { _owed_words "$OWED_NEVER_COVERED" "$1"; }
+_owed_words() {
   local a g e
   while IFS='|' read -r a g; do
     read -ra g <<< "$g"
     for e in "${g[@]}"; do
-      case "$1" in $e) echo "$a"; return ;; esac
+      case "$2" in $e) echo "$a"; return ;; esac
     done
-  done <<< "$OWED_NEVER_COVERED"
+  done <<< "$1"
   return 1
 }
 
