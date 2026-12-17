@@ -66,7 +66,6 @@ handoff_running_lines() {  # <root> -> `  - <run id> · pid <pid> · log <path>`
 # `handoff_items` is one composed section's items; `handoff_render` prints them as card.sh's fold takes them
 # (`<indent> TAB <text>`): Summary as its four labelled lines, a missing one `(not given)`; Next numbered; a Finding
 # naming no source (a path, a file:line, a URL, a commit) marked `unverified`; others as bullets; empty, `- none.`.
-# A bound open run's Summary ends on `Step: <n>`, the step the run's log holds.
 handoff_items() {  # <composed> <section>
   printf '%s\n' "$1" | awk -F'\t' -v s="$2" '$1 == s { sub(/^[^\t]*\t/, ""); print }'
 }
@@ -1810,7 +1809,7 @@ sitrep_tick_line() {
     HO_COMP="$(printf '%s\n' "$HO_IN" | handoff_compose)"
     HO_STEP=""; [ "$HO_MODE" != open ] || HO_STEP="$PV_CUR"
     if [ -n "$HO_STEP" ] && HO_TYPED="$(handoff_steps_typed "$HO_COMP" | awk -v s="$HO_STEP" '$1 != s')" && [ -n "$HO_TYPED" ]; then
-      die "REFUSED — the Summary names step $(printf '%s' "$HO_TYPED" | head -n 1), and the run's log holds step $HO_STEP; the verb writes the step itself, so leave it out of the prose. Nothing was written."
+      die "REFUSED — the Summary names step $(printf '%s' "$HO_TYPED" | head -n 1), and the run's log holds step $HO_STEP; the verb writes the step itself; nothing was written; run again: handoff with the step left out of the Summary."
       exit 2
     fi
     HO_FILE="$(handoff_home_file "$HO_ROOT" "$HO_SLUG")"
@@ -1871,7 +1870,6 @@ sitrep_tick_line() {
         HO_ST="no run"
         if run_load_row "$(run_row_of "$HO_RF" "$HO_NAME")" "$HO_RF"; then run_read; HO_ST="$(run_state_words)"; fi
         HO_BRIEF="in its dispatch"
-        # a brief is named for the agent, or for its row when rendered before dispatch
         HO_ID="$(printf '%s\n' "$HO_UROWS" | awk -F'\t' -v n="$HO_NAME" '$5 == n { print $1; exit }')"
         for HO_BF in "$HO_NAME" ${HO_ID:+"$HO_ID"}; do
           [ -f "$(docs_root "$HO_ROOT")/record/$HO_SLUG/briefs/$HO_BF.md" ] || continue
@@ -1884,7 +1882,6 @@ sitrep_tick_line() {
     fi
     if [ "$HO_MODE" != none ]; then
       HO_PLAN_REL="${PV_PLAN#"$PV_REPO"/}"
-      # the watch as lib/patrol.sh `watch_state` reads it
       HO_WS="$(watch_state "$HO_ROOT" "$HO_SID" 2>/dev/null)" || HO_WS=""
       case "$HO_WS" in
         watching\ *) HO_PATROL="watching" ;;
@@ -1924,7 +1921,6 @@ sitrep_tick_line() {
         sitrep_gather "$PV_PLAN" "$HO_SRR" line 2>/dev/null
         HO_RUNLINE="$(sitrep_status)"; HO_ASKS="$(sitrep_ask_words)"; HO_BLOCKED="$(sitrep_blocked_on_you)"
         [ -z "${SG_UNREAD:-}" ] || { HO_BLOCKED="not read"; HO_NOROWS="not read"; }
-        # the open tasks: each the sheet does not read as done, joined to its row's agent and worktree
         HO_ROWS="$( { printf '%s\n' "$SG_TASKS" | awk '/^task: id=/ { id = $2; sub(/^id=/, "", id)
                           st = $4; sub(/^state=/, "", st); if (st != "done") print "S\t" id "\t" st }'
                       units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' 'NF >= 11 { print "U\t" $1 "\t" $5 "\t" $11 }'
