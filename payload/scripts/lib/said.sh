@@ -242,7 +242,7 @@ _SAID_USED_AWK='(m = line_kv("message")) != "" { print m }'
 # one value), SAID_NUM (a slot's number), SAID_AT (when typed); 1 none; 2 unread; 3 no answers. Writes nothing.
 said_answer() {
   local k l at ans used
-  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""; SAID_REPLY=""; SAID_AT=""
+  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""; SAID_REPLY=""; SAID_AT=""; SAID_LINES=""
   bionic_need owed.sh owed_lines && k="$(owed_key "${1:-}")" && l="$(owed_lines "${2:-}" "${3:-}")" || return 2
   l="$(printf '%s\n' "$l" | awk -F'|' -v k="$k" "$_READER_AWK$_OWED_OPEN_AWK$_SAID_USED_AWK"'
     { ask_open(k) } END { $0 = OPEN; print "\034" line_kv("at") "\t" line_kv("answers") }')"
@@ -255,10 +255,7 @@ said_answer() {
 
 # said_messages <key> <plan> <root> -> said_answer's codes; on 0 SAID_LINES, `<session> US <id> US <answer> US <n> US
 # <at> US <typed>` a line for every unused message typed after the open round of <key>, earliest first.
-said_messages() {
-  SAID_LINES=""
-  said_answer "${1:-}" "${2:-}" "${3:-}" '*'
-}
+said_messages() { said_answer "${1:-}" "${2:-}" "${3:-}" '*'; }
 
 # said_approval_answers <name> -> the answers an approval's ask states: a size room's, the number in a slot.
 said_approval_answers() { case "${1:-}" in size-room) printf 'size-room <n>' ;; *) printf approved ;; esac; }

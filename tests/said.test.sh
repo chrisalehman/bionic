@@ -419,8 +419,8 @@ expect_eq "DA4: …once, the message used: the same act again is asked (3)" "3||
 sw_two() { local m t=0; sw_world "said-door-$SW_N"; sw_door 2026-01-01T10:12:00Z 'Rule "a"?' >/dev/null
   for m; do t=$((t + 1)); case "$m" in @) sw_add teammate "2026-01-01T10:13:0$t.000Z" ;; *) sw_typed "2026-01-01T10:13:0$t.000Z" "$m" ;; esac; done
   DA_T="$DA_T $(sw_door 2026-01-01T10:14:00Z 'Rule "a"?' | cut -d'|' -f1)"; }
-DA_T=""; for c in 'yes;@' 'no;yes' "don't end the run;yes" 'yes;wait, stop' 'yes;no'; do IFS=';' read -ra DA_M <<< "$c"; sw_two "${DA_M[@]}"; done
-expect_eq "DA5: a yes beside a teammate's message, no person's, takes it; beside any other typed, asked anew (3)" " 0 3 3 3 3" "$DA_T"
+DA_T=""; for c in 'yes;@' thanks 'no;yes' "don't end the run;yes" 'yes;wait, stop' 'yes;no'; do IFS=';' read -ra DA_M <<< "$c"; sw_two "${DA_M[@]}"; done
+expect_eq "DA5: a yes beside a teammate's message, no person's, takes it; beside any other typed, asked anew (3)" " 0 3 3 3 3 3" "$DA_T"
 sw_typed 2026-01-01T10:15:00.000Z yes
 expect_eq "DA6: …and the yes to that question takes it" "0|yes|$SW_ID" "$(sw_door 2026-01-01T10:16:00Z 'Rule "a"?')"
 
