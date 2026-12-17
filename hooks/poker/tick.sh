@@ -1330,7 +1330,7 @@ EOF
     # ---------- the landing of a record row: its writer ended with its contract met ----------
     # A row with no tree whose roster row reads MET while the plan row is `active` is landed by the tick
     # (`record_row_land`, in a subshell); a failed check is said on every tick. A row with a tree lands by `ready`.
-    if [ "${POKER_RUN_OPEN:-}" = yes ] && [ -n "${POKER_RUN_PLAN:-}" ] && [ -f "$POKER_RUN_PLAN" ]; then
+    if poker_run_open "$REPO_REAL" "$SESSION_ID"; then
       TICK_MET="$(printf '%s\n' "$VERDICT_OUT" | awk -F'|' '$1 == "landing-verdict/v1" { n = ""; s = ""
           for (i = 2; i <= NF; i++) { if ($i ~ /^name=/) n = substr($i, 6); else if ($i ~ /^state=/) s = substr($i, 7) }
           if (s == "MET" && n != "") printf " %s", n }
@@ -2019,10 +2019,8 @@ EOF
     local out facts rc line="" room=0 rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v own="" mf=""
     [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] && look="$BIONIC_WATCH_LOOK"
     out="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
-      && facts="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" || {
-      die "REFUSED — no scratch file for the owed list; the pass did not run. Once the temporary directory takes a file, run again: bash $HOOK_DIR/session-poker.sh tick --watch"
-      exit "$WATCH_RC_REFUSED"
-    }
+      && facts="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
+      || poker_unwritten "a scratch file for the owed list in ${TMPDIR:-/tmp} (the pass did not run)" "tick --watch" "$WATCH_RC_REFUSED"
     if watch_pass_kept; then root="$WP_ROOT"
       pr="$WL_PR"; rest="$WL_REST"; pr_root="$WL_REPO"; pr_plan="$WL_PLAN"; mf="$WL_MERGE"
     else
@@ -2088,7 +2086,7 @@ EOF
     [ "$plan" != "$run" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
       && log="$(reader_log "$plan" 2>/dev/null)" && key="$(tick_room_last "$plan")" && key="${key##*|key=}" \
       && [ -n "$key" ] && RUN_LOG="$log" log_append width "key=$key" "why=$WD_WHY" \
-      || { die "REFUSED — no WIDTH question stands: no open run bound here, or the last pass asked none; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass that names WIDTH"; exit 1; }
+      || { die "REFUSED — no WIDTH question stands: the run bound here is not open, or the last pass asked none; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass that names WIDTH"; exit 1; }
     say "width — answered: $WD_WHY; WIDTH is quiet until a row lands, a wait moves or the room does."
     exit 0
   }
