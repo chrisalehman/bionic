@@ -1042,13 +1042,13 @@ rm -f "$(fc_on_log owed_approved "$PFC")"
 section "§STANDING-USES: the card counts the standing approvals and their uses, the record lists each with one line per use and its date, and none when the log holds none"
 # fails-when: rr_facts stops passing the standing approvals or their uses to the card, or the card draws one for a log with none.
 SU_EVS="$FC_GOOD
-run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=approval:deploy-*|said=deploys are yours|at=2026-10-12T10:30:00Z
+run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=approval:deploy-web|covers=deploy-web:T3:1.1|said=deploys are yours|at=2026-10-12T10:30:00Z
 run/v1|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=2026-10-13T10:31:00Z"
 fc_plan "$FC_GOOD"; fc_page; SU_NONE="$FC_RC|$(fc_out gc 'standing approval')|$(fc_facts standing | gc .)"
 fc_plan "$SU_EVS"; fc_page; SU_OUT="$(fc_out fc_flat)"
 expect_eq "SU-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$(fc_tests)" 'whole suite: ')"
 expect_eq "SU-1 a standing approval and one use: one count line, the record listing the approval with its words, then the use with its date" "1|yes|yes" \
-  "$(fc_count '2 standing approvals and uses')|$(fc_has "$(fc_facts standing)" 'standing: standing.1 approval:deploy-* — deploys are yours')|$(fc_has "$(fc_facts standing)" 'standing.1 covered deploy-web · 2026-10-13')"
+  "$(fc_count '2 standing approvals and uses')|$(fc_has "$(fc_facts standing)" 'standing: standing.1 approval:deploy-web — deploys are yours')|$(fc_has "$(fc_facts standing)" 'standing.1 covered deploy-web · 2026-10-13')"
 expect_eq "SU-2 a log with no standing approval: the card renders and neither it nor its record names one" "0|0|0" "$SU_NONE"
 
 section "§STANDING-RED: a standing red is named by the tick, the sitrep and the card, each with its suite and head, until its suite next runs green"
