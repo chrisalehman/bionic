@@ -907,7 +907,6 @@ proof_attested() {
   head="$(git -C "$co" rev-parse --verify -q "${7:-HEAD}^{commit}" 2>/dev/null)" \
     || { printf 'the checkout %s has no head to hold the evidence against' "$co"; return 1; }
   if [ "$kind" = regression ]; then
-    proof_floor_retired "$root" && return 1
     _proof_floor_log "$ev" "$head" "$co" "$plan" "$root"; return $?
   fi
   if [ "$kind" = check ]; then
@@ -1241,16 +1240,6 @@ proof_floor_run() {
   ends="$(_proof_floor_ends "${1:-}")"; hdr="${ends%%$'\n'*}"; rc="${ends#*$'\n'}"
   [ "$ends" != "$hdr" ] || rc=""
   _proof_floor_match "${1:-}" "${2:-}" "${3:-}" "${hdr%% *}" "${rc#rc=}"
-}
-
-# proof_floor_retired <root> -> exit 0 with the refusal when the config carries the retired `floor-attestation:`.
-proof_floor_retired() {
-  local v
-  [ -n "${1:-}" ] || return 1
-  _proof_roots_load
-  v="$(config_value "$1" floor-attestation "" 2>/dev/null)"
-  [ -n "$v" ] || return 1
-  printf '.bionic/config.yaml carries floor-attestation: %s, a key bionic removed (wave-36): the regression is the log of a run, never a person'"'"'s word. Delete the line, then cite the regression'"'"'s log with proof-add regression <log> [<log>...]' "$v"
 }
 
 # proof_plan_base <plan> [<repo>] -> the first word of `base-sha:`, as written.

@@ -3,14 +3,10 @@
 #     . "$(dirname "$0")/lib/resolve-roots.sh"      # first, so BIONIC_SCRIPTS_DIR is set
 #     . "$(dirname "$0")/lib/live-answer.sh"
 # The corpus is the owner: the ListAgents answer is written by the Claude Code harness, never by bionic, so the fixture's anchor is the
-# committed corpus tests/fixtures/claude/listagents-answers.jsonl (26 real answers captured verbatim). Every body this file emits is a
-# corpus line verbatim; only the envelope around it is synthesized.
+# committed corpus tests/fixtures/claude/listagents-answers.jsonl (26 real answers captured verbatim). Every body this file emits is
+# built from corpus lines.
 #   live_answer_content   <n>            -> corpus line <n>'s answer body, verbatim
-#   live_answer_ts        <n>            -> corpus line <n>'s captured timestamp
-#   live_answer_tool_use_id <n>          -> corpus line <n>'s captured tool_use_id
-#   live_answer_build <out> <n> [prompt_ts] writes a transcript at <out> carrying corpus line <n> as the sole ListAgents answer; a
-#   <prompt_ts> adds a trailing user prompt at that timestamp, since freshness is measured against the last prompt.
-#   live_answer_running <out>   -> FRESH, one teammate, running (corpus line 0)
+#   _live_answer_entry_tool_use, _tool_result, _prompt -> one transcript line each, the envelope around a body
 # Needs BIONIC_SCRIPTS_DIR set (source lib/resolve-roots.sh first), and jq.
 
 if [ -z "${BIONIC_SCRIPTS_DIR:-}" ]; then
@@ -35,14 +31,6 @@ live_answer_content() {  # <n> -> the answer body, verbatim
   _live_answer_raw "$1" | jq -r '.content'
 }
 
-live_answer_ts() {  # <n> -> the captured timestamp
-  _live_answer_raw "$1" | jq -r '.ts'
-}
-
-live_answer_tool_use_id() {  # <n> -> the captured tool_use_id
-  _live_answer_raw "$1" | jq -r '.tool_use_id'
-}
-
 _live_answer_json_str() { printf '%s' "$1" | jq -Rs .; }
 
 _live_answer_entry_tool_use() {
@@ -59,21 +47,6 @@ _live_answer_entry_prompt() {
   printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":%s}}\n' \
     "$1" "$(_live_answer_json_str "$2")"
 }
-
-live_answer_build() {
-  local out="$1" n="$2" prompt_ts="${3:-}" ts tid content
-  ts="$(live_answer_ts "$n")"
-  tid="$(live_answer_tool_use_id "$n")"
-  content="$(live_answer_content "$n")"
-  mkdir -p "$(dirname "$out")"
-  {
-    _live_answer_entry_tool_use "$ts" "$tid"
-    _live_answer_entry_tool_result "$ts" "$tid" "$content"
-    [ -z "$prompt_ts" ] || _live_answer_entry_prompt "$prompt_ts" "a later turn"
-  } > "$out"
-}
-
-live_answer_running() { live_answer_build "$1" "$LIVE_ANSWER_RUNNING_LINE"; }
 
 # Composing an answer that names the suite's own teammates: the corpus's own lines are reused and only the values a case names are
 # substituted, so the indent, ref suffix and separator stay the bytes the harness wrote. The malformed shapes tests/live-agents.test.sh
