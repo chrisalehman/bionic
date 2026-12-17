@@ -342,7 +342,7 @@ said_as typed "$RGA" 'thanks again'; spoke "$RGA" order lift; GA_O="$GA_O $RC"
 ga_put D2 'the order: 1 lift it, 2 keep it' 1=act:order-lift; ga_rule D2 'D2: 1' 2030-01-01T00:01:00.000Z
 spoke "$RGA" order lift
 expect_eq "GA-3 a grant answers the question the act already asked: order lift is taken on D2 (exit 0), naming it" \
-  "0 1|0|0|1" "$GA_O|$RC|$(outg -c 'Ask them')|$(ga_n "|ev=order|act=lifted|said=the order: 1 lift it, 2 keep it — \"D2: 1\"|message=$GA_M|via=D2|")"
+  "0 1|0|0|1" "$GA_O|$RC|$(outg -c 'Ask them')|$(ga_n "|ev=order|act=lifted|said=the order: 1 lift it, 2 keep it — \"1\"|message=$GA_M|via=D2|")"
 said_as typed "$RGA" 'order: hold them again'; spoke "$RGA" order; GA_O="$RC"
 said_as typed "$RGA" 'thanks'; spoke "$RGA" order lift
 expect_eq "GA-4 the grant is used once: the next lift asks (exit 1), and one lift names D2" "0|1|1|1" \
@@ -1330,8 +1330,8 @@ poke "$RST" instruct dispose I2 file --by D2; ST_R="$RC"; spoke "$RST" instruct 
 expect_eq "ST-5 a disposal no longer takes --by (exit 2), and D2 ruled 1, the option that never named filing I2, files nothing: the disposal asks (exit 1)" "2|1|1|0" \
   "$ST_R|$RC|$(outg -c 'Ask them: Keep instruction I2 in your own file')|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")"
 spoke "$RST" instruct dispose I1 file
-expect_eq "ST-7 instruct dispose I1 file exits 0 on D1's option 2 alone, with no question: one disposal whose said= holds D1's title and the person's reply, via D1" "0|0|1" \
-  "$RC|$(outg -c 'Ask them')|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"D1: 2\"|message=$ST_M|via=D1|" "$ST_LOG")"
+expect_eq "ST-7 instruct dispose I1 file exits 0 on D1's option 2 alone, with no question: one disposal whose said= holds D1's title and the option the person's reply rules, via D1" "0|0|1" \
+  "$RC|$(outg -c 'Ask them')|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|message=$ST_M|via=D1|" "$ST_LOG")"
 [ "$RC" = 0 ] || show_out 4
 said_as typed "$RST" 'instruction: go on | stop'; spoke "$RST" instruct
 expect_eq "ST-8 instruct takes words holding a bar, as ¦" "0|1" "$RC|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")"
