@@ -827,7 +827,7 @@ $1"; shift ;;
   *) usage "unknown verb: $VERB" ;;
 esac
 
-# -- portable facts. now_epoch is lib/time.sh's machine clock under the name the poker's parts call.
+# -- portable facts. now_epoch: lib/time.sh clock_epoch, by the poker's name.
 
 now_epoch() { clock_epoch; }
 

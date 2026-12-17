@@ -1,12 +1,12 @@
 # The unexcused refusals of each file under hooks/ and payload/scripts/, as tests/shell-lint.test.sh §EXIT counts
 # them: `<path> <count> # <reason or date>`. The count only falls. A file whose count drops writes its new number
 # here; a file not named has ceiling 0, so a new refusal ships with its exit.
-hooks/poker/judge.sh 7 # counted at the first sweep, 2026-10-25
+hooks/poker/judge.sh 4 # lowered when a failed read, write or load took one helper
 hooks/poker/line.sh 29 # lowered when a failed read, write or load took one helper
 hooks/poker/plan.sh 33 # lowered when task-add asked the one check of a plan whether it can run
-hooks/poker/proof.sh 53 # lowered when the retired-setting refusal went
+hooks/poker/proof.sh 49 # lowered when a failed read, write or load took one helper
 hooks/poker/roster.sh 17 # lowered when a failed read, write or load took one helper
-hooks/poker/sitrep.sh 21 # lowered when a failed read, write or load took one helper
+hooks/poker/sitrep.sh 20 # lowered when a failed read, write or load took one helper
 hooks/poker/tick.sh 5 # counted at the first sweep, 2026-10-25
 hooks/preflight-probe.sh 10 # counted at the first sweep, 2026-10-25
 hooks/session-poker.sh 3 # lowered when task-add took one operand

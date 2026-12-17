@@ -1708,7 +1708,7 @@ units_columns() {
   else printf 'id | step | kind | task | agent | deps | size | serves | Files | worktree | base | status. A reads column is optional and may sit anywhere in the header.'; fi
 }
 
-# units_runs_budget <plan> -> the unplanned whole runs it allows, 1 when absent; rc 1 with the fault when not a whole number
+# units_runs_budget <plan> -> unplanned-runs, 1 when absent; rc 1 with its fault
 units_runs_budget() {
   local v; v="$(plan_frontmatter_get "${1:-}" unplanned-runs)"
   case "${v:-1}" in *[!0-9]*) printf 'unplanned-runs: reads %s; it takes a whole number of unplanned whole runs, 1 when absent' "$v"; return 1 ;; esac

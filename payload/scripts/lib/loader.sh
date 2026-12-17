@@ -126,11 +126,10 @@ bionic_need() {
   return 1
 }
 
-# A failed read, a failed write and a library that did not load read the same in every script and the poker: each
-# names what failed, and the caller says, in its own form, what follows from it.
-bionic_unread() { printf '%s could not be read' "$1"; }  # <what>
-bionic_unwritten() { printf '%s could not be written' "$1"; }  # <what>
-bionic_unloaded() {  # <the library or libraries>
+# The one wording of a failed read, write or load, given what failed; the caller adds what follows.
+bionic_unread() { printf '%s could not be read' "$1"; }
+bionic_unwritten() { printf '%s could not be written' "$1"; }
+bionic_unloaded() {
   printf '%s could not be loaded from %s; reinstall the plugin (claude plugin install bionic@bionic)' "$1" "${BIONIC_LIB:-${_bionic_loader_dir:-the plugin lib/}}"
 }
 

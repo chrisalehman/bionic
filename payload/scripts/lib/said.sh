@@ -85,8 +85,7 @@ said_recorded() {
   printf '%s' "${1//|/$SAID_BAR}"
 }
 
-# person_name <root> -> 0 with PERSON_NAME, git's user name under <root>; 1 with PERSON_SAID, the refusal, when it is unset
-# or holds what a record cannot keep apart from its fields: a bar, a tab, a line break, a date or a bracket.
+# person_name <root> -> PERSON_NAME, git's user name; rc 1 with PERSON_SAID if unset or a record could not keep it whole.
 person_name() {
   PERSON_NAME="$(git -C "${1:-.}" config user.name 2>/dev/null)"; PERSON_SAID=""
   case "$PERSON_NAME" in
