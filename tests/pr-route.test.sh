@@ -616,13 +616,13 @@ section "§CORRECTION: past the release approval, a change confined to this rele
 # transcript fixture's typed entry, in a config home of the case's own, so no real home is read.
 prr_case correction
 CR_CFG="${R%/project}/config" CR_FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move"
-cr_typed() {  # <words> -> the person's message in the world's session; CR_ID its id
+cr_typed() {  # <words> [<at>] -> the person's message in the world's session, typed at <at>; CR_ID its id
   local d
   d="$CR_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$PRR_LIB" "$R")"
   CR_N=$((${CR_N:-0} + 1)); CR_ID="$(printf '90000000-0000-4000-8000-%012d' "$CR_N")"
   mkdir -p "$d" && { [ -s "$d/$WORLD_SID.jsonl" ] || cat "$CR_FX/frame.jsonl" > "$d/$WORLD_SID.jsonl"; }
-  jq -c --arg t "$1" --arg u "$CR_ID" --arg s "$WORLD_SID" \
-    '.message.content = $t | .uuid = $u | .sessionId = $s | .timestamp = "2026-12-01T10:00:00.000Z"' "$CR_FX/typed.jsonl" >> "$d/$WORLD_SID.jsonl"
+  jq -c --arg t "$1" --arg u "$CR_ID" --arg s "$WORLD_SID" --arg at "${2:-2026-12-01T10:00:00.000Z}" \
+    '.message.content = $t | .uuid = $u | .sessionId = $s | .timestamp = $at' "$CR_FX/typed.jsonl" >> "$d/$WORLD_SID.jsonl"
   [ -f "$R/.bionic/tmp/loaded-$WORLD_SID.state" ] || printf 'started=2026-12-01T09:00:00Z\ncwd=%s\n' "$R" > "$R/.bionic/tmp/loaded-$WORLD_SID.state"
 }
 cr_edit() {  # <path> <filter> [args] -> one commit on the working branch of the file run through the filter
@@ -642,9 +642,12 @@ expect_eq "CR-0 precondition: one line of the entry changed past the approved he
 prr_publish
 expect_eq "CR-1 with no correction recorded publish refuses the changelog past the approved head: exit 1, nothing pushed" \
   "1|main" "$DOOR_RC|$(prr_remote_heads)"
-CR_ASKS="$(cr_asked)"
 cr_correct
-expect_eq "CR-2 correction exits 0 and writes one correction event" "0|1" "$DOOR_RC|$(cr_events)"
+expect_eq "CR-2a AC-5.1 a correction on a message that states none is refused (exit 1), asking it, and writes no event" "1|1|0" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -c "Ask them: Publish the lines of the ## 99.0.0 entry changed past ${CR_H:0:12}, at ${CR_C:0:12}, as a correction, with no new approval?")|$(cr_events)"
+cr_typed yes 2099-01-01T00:00:00.000Z
+cr_correct; CR_ASKS="$(cr_asked)"
+expect_eq "CR-2 AC-5.2 …their yes, typed after, records it: correction exits 0 and writes one correction event" "0|1" "$DOOR_RC|$(cr_events)"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 expect_contains "CR-2b …naming the approved head, the corrected head, the file's blob and the person's message" \
   "|ev=correction|from=$CR_H|head=$CR_C|changelog=$(git -C "$R" rev-parse "$CR_C:CHANGELOG.md")|message=$CR_ID|session=$WORLD_SID|" \
@@ -652,7 +655,7 @@ expect_contains "CR-2b …naming the approved head, the corrected head, the file
 prr_publish
 expect_eq "CR-3 publish exits 0 and the remote holds the corrected head" "0|$CR_C" "$DOOR_RC|$(cr_remote)"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
-expect_eq "CR-4 …with no ask opened and no approval recorded by the correction or the publish" "$CR_ASKS" "$(cr_asked)"
+expect_eq "CR-4 …with no ask opened and no approval recorded by the publish" "$CR_ASKS" "$(cr_asked)"
 printf 'A note.\n' > "$R/README.md"; git -C "$R" add README.md && git -C "$R" commit --quiet -m prose; CR_P="$(prr_head)"
 prr_publish
 expect_eq "CR-5 prose past the correction keeps it: publish exits 0, the remote at the new head" "0|$CR_P" "$DOOR_RC|$(cr_remote)"

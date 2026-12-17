@@ -2251,8 +2251,8 @@ sitrep_tick_line() {
     case "$rc" in
       0) return 0 ;;
       1) die "REFUSED — no answer to $3 yet: no message the person typed after its put is one of its answers. Nothing is written; run again once they reply: session-poker.sh decisions rule $3"
-         said_latest "$1" "$2" && case "$SAID_WORDS" in *[Dd][0-9]*:*[Dd][0-9]*:*)
-           die "  their latest message holds several answers, and rules none: ask them to answer one decision in each message, as \"$3: 1\"." ;; esac ;;
+         said_messages "decide:$3" "$1" "$2" && case "$(printf '%s\n' "$SAID_LINES" | cut -d$'\037' -f6)" in *[Dd][0-9]*:*[Dd][0-9]*:*)
+           die "  a message of theirs typed after it holds several answers, and rules none: ask them to answer one decision in each message, as \"$3: 1\"." ;; esac ;;
       2) poker_unread "the conversation's record" "decisions rule $3" 1 ;;
       *) die "REFUSED — no ask of $3 that states its answers is open, so no reply rules it; nothing is written. Fix: put it again, which asks it: session-poker.sh decisions put $3 '<what is decided>' <row>… --options <n>" ;;
     esac

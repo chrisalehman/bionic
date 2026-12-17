@@ -1360,11 +1360,18 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [p
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so $(bionic_unwritten "its row"); bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
   ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$person" )
 }
-_line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY: git's, on person with their latest message; 2 refused
+# On person the landing is theirs only through the one door (lib/said.sh `said_door`): a message stating it, or their yes.
+_line_hand_by() {  # <root> <plan> <person|empty> <row> <onto> -> LINE_BY: git's, on person with their word; 2 refused
+  local k="act:land-${4//[!A-Za-z0-9._-]/-}" rc=6
   if [ -n "$3" ]; then
-    bionic_need said.sh said_latest && said_latest "$2" "$1" \
-      || { _wt_refuse "message-unread rc=$? — no message the person typed can be read in a session the run recorded, so their landing carries no word of theirs"; return 2; }
-    LINE_SAID="$SAID_WORDS"; LINE_MESSAGE="$SAID_MESSAGE"; LINE_BY_SESSION="$SAID_SESSION"
+    ! bionic_need said.sh said_door || { said_door "$2" "$1" "$k" land "Land $4 by hand onto $5, in your name?" "land $4;land $4 by hand;land $4 now;land $4 by hand now"; rc=$?; }
+    case "$rc" in
+      0) LINE_SAID="$SAID_TAKEN"; LINE_MESSAGE="$SAID_MESSAGE"; LINE_BY_SESSION="$SAID_SESSION" ;;
+      2) _wt_refuse "message-unread rc=2 — no message the person typed can be read in a session the run recorded, so their landing carries no word of theirs"; return 2 ;;
+      3) _wt_refuse "asked key=$k — the person's latest message states no such landing, so it waits on their word and nothing was landed. Ask them: $OWED_PROMPT On their reply, typed after this, land again"; return 2 ;;
+      6) _wt_refuse "unloaded — $(bionic_unloaded "lib/said.sh or lib/owed.sh")"; return 2 ;;
+      *) _wt_refuse "ask-unwritten key=$k — $(bionic_unwritten "the ask that marks their message used, in the run's log,"); land again"; return 2 ;;
+    esac
   elif [ "${CLAUDECODE:-}" = 1 ]; then
     bionic_need session.sh session_id && LINE_BY_SESSION="$(session_id 2>/dev/null)" || LINE_BY_SESSION=-
     LINE_BY=orchestrator; return 0
@@ -1402,7 +1409,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   row="$(_wt_proofs_row "$root" "$plan" "$wt")" || row="$branch"
   case "$row" in *'|'*) _wt_refuse "row-unwritable branch=${branch}"; return 2 ;; esac
   _line_goal_verdicts "$plan" "$row" || return 2
-  _line_hand_by "$root" "$plan" "$person" || return 2
+  _line_hand_by "$root" "$plan" "$person" "$row" "$onto" || return 2
   _line_hand_ready "$plan" "$row" "$head" "$branch" "$wt" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   if [ -n "$suites" ]; then
     _line_hand_verdicts "$plan" "$row" "$g" "$suites" "$vlog" \

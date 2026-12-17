@@ -422,7 +422,7 @@ prr_publish; CL_P0="$DOOR_RC"
 CL_CFG="${R%/project}/config" CL_FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move"
 CL_PJ="$CL_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$PRR_LIB" "$R")"
 mkdir -p "$CL_PJ" && cat "$CL_FX/frame.jsonl" > "$CL_PJ/$WORLD_SID.jsonl"
-jq -c --arg t "Add the line to the entry." --arg s "$WORLD_SID" '.message.content = $t | .sessionId = $s | .timestamp = "2026-12-01T10:00:00.000Z"' \
+jq -c --arg t "Correct the entry." --arg s "$WORLD_SID" '.message.content = $t | .sessionId = $s | .timestamp = "2026-12-01T10:00:00.000Z"' \
   "$CL_FX/typed.jsonl" >> "$CL_PJ/$WORLD_SID.jsonl"
 [ -f "$R/.bionic/tmp/loaded-$WORLD_SID.state" ] || printf 'started=2026-12-01T09:00:00Z\ncwd=%s\n' "$R" > "$R/.bionic/tmp/loaded-$WORLD_SID.state"
 door_run "$R" env CLAUDE_CONFIG_DIR="$CL_CFG" bash "$DOOR_POKER" correction; CL_CR="$DOOR_RC"; prr_publish

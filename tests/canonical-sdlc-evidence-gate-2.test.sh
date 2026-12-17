@@ -539,11 +539,13 @@ od_suites
 od_plan 5 '' "$(od_rows landed pending pending; od_row T9 4 test 'the whole run after T1 · point' test-runner — pending T1)"
 od_run() { od_lall | /usr/bin/grep -F "|ev=run|log=$OD_RL/regression-run-$(od_git rev-parse HEAD).log|" || :; }
 od_probes() { od_lall | /usr/bin/grep -c '|ev=verdict|.*|suite=b.test.sh|.*|probe=b.test.sh' || :; }   # the bisect's runs of b
-od_said() {  # <words> -> typed by the person in this session's transcript
+od_said() {  # <words> [<at>] -> typed by the person in this session's transcript, at <at>, as a message of its own
   local fx="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move" d
   d="$OD_ROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$OD_LIB" "$OD")"; mkdir -p "$d"
   [ -f "$OD/.bionic/tmp/loaded-$OD_SID.state" ] || printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$OD" > "$OD/.bionic/tmp/loaded-$OD_SID.state"
-  { [ -s "$d/$OD_SID.jsonl" ] || cat "$fx/frame.jsonl"; jq -c --arg t "$1" '.message.content = $t' "$fx/typed.jsonl"; } >> "$d/$OD_SID.jsonl"
+  OD_N=$((${OD_N:-0} + 1))
+  { [ -s "$d/$OD_SID.jsonl" ] || cat "$fx/frame.jsonl"; jq -c --arg t "$1" --arg at "${2:-}" --arg u "$(printf '70000000-0000-4000-8000-%012d' "$OD_N")" \
+    '.message.content = $t | .uuid = $u | if $at != "" then .timestamp = $at else . end' "$fx/typed.jsonl"; } >> "$d/$OD_SID.jsonl"
 }
 od_poke regression-run --unplanned ''
 expect_eq "UN-1 AC-3.1 an unplanned run with no reason is refused (exit 1), naming the reason" "1|yes" \
@@ -703,7 +705,10 @@ expect_contains "RP-5c …and the person's word as the way past" "run regression
 od_poke regression-run --repeat --starter person --reason 'one more on my word'
 expect_eq "RP-6 AC-17.2 a person's repeat passed words is the usage error (exit 2), nothing ran" "2|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
 od_said 'one more on my word'; od_poke regression-run --repeat --starter person
-expect_eq "RP-7 AC-17.2 …and on their latest message it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=one more on my word|adds=30|" \
+expect_eq "RP-7a …on a message that states no run it is refused (exit 1), asking it: nothing ran, no repeat" "1|1|2|1" \
+  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'Ask them: Run the whole suite at ')|$(od_logs)|$(rp_n)"
+od_said yes 2099-01-01T00:00:00.000Z; od_poke regression-run --repeat --starter person
+expect_eq "RP-7 AC-17.2 …and on their yes it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=yes|adds=30|" \
   "$OD_RC|$(od_logs)|$(rp_n)|$(rp_repeats | tail -n 1 | sed 's/at=.*$//')"
 # A repeat whose run ended before its log was written is the same repeat when run again at its head.
 od_home rq; od_plan 5 '' "$(od_rows landed pending pending)"

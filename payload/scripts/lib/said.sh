@@ -1,6 +1,6 @@
 #!/bin/bash
 # payload/scripts/lib/said.sh — the one reader of what the person typed in this run: `said_answer`, the answer to an
-# ask, and `said_states` and `said_latest`, of their latest message. Sourced; needs jq; bash 3.2.
+# ask, `said_states`, of their latest message, and `said_door`, the one door of an act they start. Sourced; needs jq; bash 3.2.
 #
 # The sessions are the run's (lib/binding.sh `bind_sessions`, in bind order, since a `/clear` leaves words in the
 # predecessor's transcript) then this one. A `- session:` line is plan text a hand can append, so each is refused
@@ -264,8 +264,9 @@ said_messages() {
 # said_approval_answers <name> -> the answers an approval's ask states: a size room's, the number in a slot.
 said_approval_answers() { case "${1:-}" in size-room) printf 'size-room <n>' ;; *) printf approved ;; esac; }
 
-# said_states <plan> <root> <wording>[;…] [<prefix>] -> said_latest's; 0 when the latest message, unused, equals
-# a wording as an answer does, or opens on <prefix> with words after, SAID_REST; 1 not; 2 unread.
+# said_states <plan> <root> <wording>[;…] [<prefix>] -> said_answer's, of the latest message (one queued this turn is
+# not yet there); 0 when, unused, it equals a wording as an answer does, or opens on <prefix> with words after,
+# SAID_REST; 1 not; 2 unread.
 said_states() {
   local used m="" rc n
   SAID_REST=""
@@ -285,9 +286,50 @@ said_states() {
   [ -n "$SAID_REST" ] || return 1
 }
 
-# said_latest <plan> <root> -> said_answer's, of the latest message; one queued this turn is not yet there.
-said_latest() {
-  _said_read "${1:-}" "${2:-}" - - ""
+# said_door <plan> <root> <key> <by> <question> <wording>[;…] | --prefix <prefix> | --ask <answer> -> 0 the act may be
+# taken, SAID_TAKEN the words it rests on, SAID_MESSAGE, SAID_SESSION, the message used; 2 none can be read; 3 asked,
+# OWED_PROMPT the question; 4 the run's log kept no ask; 5 no message holds words to record; 6 lib/owed.sh unloaded.
+# The one door of an act the person starts, so no word of theirs is taken for one they did not state: their latest
+# message, when it equals a wording or, with --prefix, opens on it with the act's own words after; else their answer
+# to the ask <key>, a plain yes taking it; else that ask is opened. With --prefix the question quotes the latest
+# message for <words>, and a yes, or "record it", records those words. With --ask no message states the act: only
+# <answer> or a yes typed after <question> does, and a changed question is a new round, so a yes to one ruling takes
+# no other. The message is used once its round closes here, before the act, so it drives no second act even when
+# this one fails. A key is never `approve:`, so no standing approval answers it, and a key's name is never its
+# prefix's word, so a yes by the ask's name (`<name>: yes`) never reads as words after the prefix.
+said_door() {
+  local plan="$1" root="$2" key="$3" by="$4" q="$5" w="${6:-}" pre="" ans="" asum="" rc words sum="" title
+  SAID_TAKEN=""
+  case "$w" in
+    --prefix) pre="${7:-}"; w="" ;;
+    --ask) ans="${7:-}"; w=""; asum="$(printf '%s' "$q" | cksum)"; asum="${asum%% *}"; sum="$asum" ;;
+  esac
+  ans="${ans:-${w:-record it}}"
+  bionic_need owed.sh owed_open || return 6
+  OWED_ROOT="$root"; OWED_PLAN="$plan"
+  said_states "$plan" "$root" "$w" "$pre"; rc=$?
+  [ -z "$pre" ] || sum="$SAID_MESSAGE"
+  words="$SAID_WORDS"; title="$q"
+  case "$rc" in
+    0) SAID_TAKEN="${SAID_REST:-$SAID_WORDS}"; [ -z "$pre" ] || { title="$SAID_TAKEN"; q="${q//<words>/$SAID_TAKEN}"; }
+       owed_open --answers "$ans" "$key" "$title" "$q" ${sum:+"$sum"} || rc=4 ;;
+    1) if [ -n "$asum" ] && [ "$(owed_drawn "$key" "$plan" "$root")" != "$asum" ]; then rc=3
+       else said_answer "$key" "$plan" "$root"; rc=$?
+         [ "$rc" = 0 ] && SAID_TAKEN="${SAID_REPLY#* }" && [ -n "$pre" ] && SAID_TAKEN="$(owed_lines "$plan" "$root" | awk -F'|' -v k="$key" "$_READER_AWK"'
+           line_kv("key") == k && line_kv("state") == "open" { t = line_kv("title") } END { print t }')"
+       fi ;;
+  esac
+  case "$rc" in
+    0) ;;
+    2|4) return "$rc" ;;
+    *) if [ -n "$pre" ]; then
+         [ -n "$words" ] || return 5
+         q="${q//<words>/$words}"; title="$words"
+       fi
+       owed_open --answers "$ans" --proposes "$key" "$title" "$q" ${sum:+"$sum"} && [ -n "${OWED_PROMPT:-}" ] || return 4
+       return 3 ;;
+  esac
+  owed_close "$key" "$by" "" "$SAID_REPLY" || return 4
 }
 
 # A number: digits, `,` grouping thousands, joined to no letter, digit or `-` (an id holds none). The act states it; the

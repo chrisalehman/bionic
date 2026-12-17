@@ -220,4 +220,35 @@ expect_eq "(f5) unplanned-runs is tested as a whole number once, in units.sh" "1
 expect_eq "(f5) …and the plan check and regression-run call units_runs_budget" "yes yes" \
   "$(oh_calls 'units_runs_budget ' payload/scripts/lib/units.sh hooks/poker/proof.sh)"
 
+section "§ONE-DOOR: the person's latest message is read in one function, the door's, and a verb that reads it is named"
+# fails-when: a function that took any latest message as an act's word is still defined or called; the latest message is
+# read outside lib/said.sh said_states; the poker or the hand landing takes an act past the door; or a planted verb that
+# reads the latest message is not named by its file, line and function.
+# oh_latest <root> -> `<file>:<line>:<function>` for each code line under hooks/ and payload/scripts/ that reads the
+# latest message: a call of either old reader, or lib/said.sh _said_read with no ask (`- -`).
+oh_latest() {
+  ( cd "$1" && /usr/bin/grep -rlE -- 'said_latest|poker_latest|_said_read ' hooks payload/scripts | LC_ALL=C sort | while IFS= read -r f; do
+    awk -v f="$f" '/^[[:space:]]*#/ { next }
+      match($0, /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\(\)/) { fn = substr($0, RSTART, RLENGTH); sub(/^[[:space:]]*/, "", fn); sub(/\(\)$/, "", fn) }
+      /(^|[^A-Za-z0-9_])(said_latest|poker_latest)([^A-Za-z0-9_]|$)|_said_read [^ ]+ [^ ]+ - - / { print f ":" FNR ":" fn }' "$f"; done )
+}
+OH_LATEST="$(oh_latest "$REPO")"
+expect_eq "(d1) the latest message is read once, in lib/said.sh said_states" "payload/scripts/lib/said.sh:said_states" \
+  "$(printf '%s\n' "$OH_LATEST" | /usr/bin/grep . | cut -d: -f1,3 | LC_ALL=C sort -u)"
+OH_SAID_FILES="$(cd "$REPO" && /usr/bin/grep -rlE 'said_|poker_' hooks payload/scripts | LC_ALL=C sort | paste -sd' ' -)"
+expect_eq "(d1) …and the old readers are gone: neither is defined or called, where the reader that stays is found" "0 |yes" \
+  "$(oh_job '(^|[^A-Za-z0-9_])(said_latest|poker_latest)([^A-Za-z0-9_]|$)' "$OH_SAID_FILES")|$(oh_job '^said_states[(][)]' "$OH_SAID_FILES" | /usr/bin/grep -q '^1 payload/scripts/lib/said.sh$' && echo yes)"
+expect_eq "(d2) the door is called by the poker's door and by the hand landing" "yes yes" \
+  "$(oh_calls 'said_door ' hooks/session-poker.sh payload/scripts/lib/line.sh)"
+expect_regex "(d2) …and every act of the poker that the person starts goes through poker_door" \
+  'line[.]sh=[3-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*roster[.]sh=[1-9]' "$(oh_job_calls poker_door)"
+OH_T="$SANDBOX/door"; mkdir -p "$OH_T/hooks/poker" "$OH_T/payload/scripts/lib"
+cp "$REPO/hooks/poker/tick.sh" "$OH_T/hooks/poker/tick.sh"; cp "$REPO/payload/scripts/lib/said.sh" "$OH_T/payload/scripts/lib/said.sh"
+expect_eq "(d3-pre) the copies read the latest message where the source does" "payload/scripts/lib/said.sh:said_states" \
+  "$(oh_latest "$OH_T" | cut -d: -f1,3 | LC_ALL=C sort -u)"
+printf '%s\n' 'oh_planted_verb() {' '  _said_read "$1" "$2" - - "" && line_event "$1" abandon "said=$SAID_WORDS"' '}' >> "$OH_T/hooks/poker/tick.sh"
+expect_eq "(d3) a planted verb that reads the latest message is named by its file, line and function" \
+  "hooks/poker/tick.sh:$(($(/usr/bin/grep -c '' "$OH_T/hooks/poker/tick.sh") - 1)):oh_planted_verb" \
+  "$(oh_latest "$OH_T" | /usr/bin/grep '^hooks/')"
+
 finish

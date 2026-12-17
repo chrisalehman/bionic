@@ -1,6 +1,6 @@
 #!/bin/bash
-# payload/scripts/lib/said.sh: `said_fold`'s bytes and time; that it is the one reader; its two questions (`said_answer`,
-# `said_latest`) over transcripts assembled from tests/fixtures/transcript-move.
+# payload/scripts/lib/said.sh: `said_fold`'s bytes and time; that it is the one reader; its questions (`said_answer`, the
+# latest message as `said_states` reads it, the door `said_door`) over transcripts assembled from tests/fixtures/transcript-move.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
@@ -58,8 +58,8 @@ OR_FNS="$(/usr/bin/grep -oE '^_?[A-Za-z_]+\(\)' "$BIONIC_SCRIPTS_DIR/payload/scr
 OR_CALLS="$(cd "$BIONIC_SCRIPTS_DIR" && or_code | /usr/bin/grep -vx payload/scripts/lib/said.sh | xargs /usr/bin/grep -hoE "(^|[^A-Za-z0-9_])($OR_FNS)([^A-Za-z0-9_]|\$)" \
   | /usr/bin/grep -oE "$OR_FNS" | LC_ALL=C sort -u)"
 expect_contains "OR2: callers outside the reader ask its answer question" "said_answer" "$OR_CALLS"
-expect_eq "OR2b: …and every said.sh function they call is the reader's, a fold or a reader of tool calls" "" \
-  "$(printf '%s\n' "$OR_CALLS" | /usr/bin/grep -vxE 'said_(answer|messages|latest|states|approval_answers|fold|recorded|number|marker|transcripts|failed)')"
+expect_eq "OR2b: …and every said.sh function they call is the reader's, the person's name, a fold or a reader of tool calls" "" \
+  "$(printf '%s\n' "$OR_CALLS" | /usr/bin/grep -vxE 'person_name|said_(answer|messages|door|states|approval_answers|fold|recorded|number|marker|transcripts|failed)')"
 OR_GONE='(^|[^A-Za-z0-9_])(user_said|said_check|poker_said|said_by|poker_by|said_refuse|SAID_ACTS|said_act)([^A-Za-z0-9_]|$)'
 OR_LEFT="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE "$OR_GONE" hooks payload/scripts tests/*.sh tests/lib tests/CENSUS.md tests/fixtures/transcript-move skills agents 2>/dev/null | /usr/bin/grep -vx tests/said.test.sh)"
 expect_eq "OR3: no code, suite, census or page names a deleted checker" "" "$OR_LEFT"
@@ -111,7 +111,9 @@ sw_typed() { SW_T="$2" sw_add typed "$1" '.message.content = env.SW_T'; }  # <in
 # sw_said <said.sh function> [<key>] -> `<rc>|<words>|<id>|<n>|<value>`, read in the project as its session.
 sw_said() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID"; "$1" ${2:+"$2"} "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_NUM" "$SAID_REPLY" ); }
 sw_answer() { sw_said said_answer "$1" | cut -d'|' -f1-3; }
-sw_latest() { sw_said said_latest | cut -d'|' -f1-3; }
+# sw_latest -> the latest message as said_states reads it before any wording is compared, through its one private read.
+sw_latest() { sw_said _sw_latest_read | cut -d'|' -f1-3; }
+_sw_latest_read() { _said_read "$1" "$2" - - ""; }
 # sw_msgs <key> -> `<rc>|` then `<id>=<answer>=<typed>;` for each message said_messages gives in this session.
 sw_msgs() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_messages "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|' "$?"
   printf '%s' "$SAID_LINES" | awk -F'\037' -v s="$RSID" '$1 == s { printf "%s=%s=%s;", $2, $3, $6 }' ); }
@@ -416,6 +418,21 @@ WW_N=""; for w in 'order:' 'the order: hold T3' 'order hold T3'; do
 expect_eq "WW6c: the prefix with no words after it, inside the message, or without its colon states nothing" \
   "1|order:|;1|the order: hold T3|;1|order hold T3|;" "$WW_N"
 expect_eq "WW7: no transcript to read, beside the same read with one" "2|1" "$(RC_CFG="$TMP/no-cfg-states" sw_states "$WW_END" | cut -d'|' -f1)|$(sw_states "$WW_END" | cut -d'|' -f1)"
+
+section "DOOR-ASK — an act the door asks with --ask is taken only on a yes typed after its question, and a changed question asks again"
+# fails-when: the latest message, even the ask's own answer, takes the act with no question; a yes typed for one question
+# takes the act of another; or the yes typed after the question is not read.
+# sw_door <instant> <question> -> `<rc>|<words taken>|<message taken>`, the door run with --ask in the world's run, its clock at <instant>.
+sw_door() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" BIONIC_NOW_EPOCH="$(iso_epoch "$1")"
+  said_door "$SW_PLAN" "$RP" act:rule-w1 rule "$2" --ask 'rule it' >/dev/null 2>&1; set -- "$?"; printf '%s|%s|%s' "$1" "$SAID_TAKEN" "${SAID_MESSAGE:+$([ "$1" = 0 ] && printf '%s' "$SAID_MESSAGE")}" ); }
+sw_world said-door
+sw_typed 2026-01-01T10:11:00.000Z 'rule it'
+expect_eq "DA1: the latest message, the ask's own answer, takes nothing: the question is asked (3)" "3||" "$(sw_door 2026-01-01T10:12:00Z 'Rule "a"?')"
+sw_typed 2026-01-01T10:13:00.000Z 'yes'; DA_ID="$SW_ID"
+expect_eq "DA2: a yes for one question takes no act of another: asked again (3)" "3||" "$(sw_door 2026-01-01T10:14:00Z 'Rule "b"?')"
+sw_typed 2026-01-01T10:15:00.000Z 'yes'; DA_ID="$SW_ID"
+expect_eq "DA3: the yes typed after the question takes it, its words and id read" "0|yes|$DA_ID" "$(sw_door 2026-01-01T10:16:00Z 'Rule "b"?')"
+expect_eq "DA4: …once, the message used: the same act again is asked (3)" "3||" "$(sw_door 2026-01-01T10:17:00Z 'Rule "b"?')"
 
 section "MESSAGES — every unused message typed after an ask, earliest first, for a verb that reads several answers in one"
 # fails-when: said_messages gives one message, the latest first, one typed before the round or used by a close, or

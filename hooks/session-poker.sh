@@ -155,7 +155,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh bind <plan>   name the open run this session is working (rewrites its binding)"
   die "  bash ${HOOK_DIR}/session-poker.sh extend <name> <reason>   re-open a MET row for <name>: a fresh row goes on the roster, launched now, so the next tick reads it live again"
   die "  bash ${HOOK_DIR}/session-poker.sh hold <name> <reason>   answer a STANDDOWN by keeping <name> up: the tick prints it held, and orders no stop, until its launch, deliverable or messages change"
-  die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why the design it names does not fit>'] [--starter person]] [--files+ <path>]... [--suites+ <suite>]...   record a binding call for a live writer once the second opinion is asked, --adds the whole minutes it adds to the run (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --starter person quotes the person's latest message, with its session; --files+ and --suites+ grant, with or without a call, widening the writer's row, and every later brief of its row carries the grant"
+  die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why the design it names does not fit>'] [--starter person]] [--files+ <path>]... [--suites+ <suite>]...   record a binding call for a live writer once the second opinion is asked, --adds the whole minutes it adds to the run (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --starter person asks the person first, quoting the call, and records their yes with its message; --files+ and --suites+ grant, with or without a call, widening the writer's row, and every later brief of its row carries the grant"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); --born … --ruled admits one instead on the person's reply to the ask its refusal opened; --born … --why '<why this fix is owed past the cap>' is what a row registered past fix-cap: carries, since the raise of the cap is written with it and is refused without it; a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop says, on the person's word, that a pending row's work is no longer owed: one drop event, the plan not written"
   die "  bash ${HOOK_DIR}/session-poker.sh diagnose <question> '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes> [--kept '<why the design it names does not fit>']   record the orchestrator's diagnosis of a question whose confirming read failed, once the second opinion is asked (an objection refuses it): the fixes of that read's findings are born only after it, and each carries it"
@@ -176,7 +176,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh check-from [<commit>]   the person's word that the commit, the working head unless named, judges every landing and release check after it: one approval of key judge in the run's log, on their latest message \"check from here\" (or \"check from <commit>\"), or a yes to the question the verb opens, naming that message and who typed it"
   die "  bash ${HOOK_DIR}/session-poker.sh reviews-part <id>   the integrate row's render, before its push and pull request: the release entry's ### The reviews from the plan's review and waiver lines, committed on the working branch and named in the landing record (never pushed)"
   die "  bash ${HOOK_DIR}/session-poker.sh publish   the bound run's pull request, on the release approval at the working head and nothing else: the working branch pushed to origin and the request opened against the integration branch through gh, recorded as a published event of part pr; at a head already published it does nothing, at a new head it pushes and keeps the request; a failed push or request exits 4 with the cause and opens an ask for the user"
-  die "  bash ${HOOK_DIR}/session-poker.sh correction   record the user's request that a change past the release approval keep it: lines of this release's entry in CHANGELOG.md alone, with prose elsewhere; one correction event naming both heads, the file and the user's latest message, so publish carries it with no ask; code, a test, configuration or a line of another entry is refused by its path"
+  die "  bash ${HOOK_DIR}/session-poker.sh correction   record the user's request that a change past the release approval keep it: lines of this release's entry in CHANGELOG.md alone, with prose elsewhere; one correction event naming both heads, the file and the message their word rests on: one stating it, or their yes to the question it opens; publish carries it with no approval; code, a test, configuration or a line of another entry is refused by its path"
   die "  bash ${HOOK_DIR}/session-poker.sh pr-facts   the bound run's pull request facts, printed from the reader and never typed: ## Testing, ## Review, ## Known limits and ## Decision records, the four sections publish puts after the orchestrator's ## Summary, ## What changed and ## Upgrade notes from record/<wave>/pr-summary.md (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh known-limits-part <id>   the entry row's render (doc or integrate): the release entry's ### Known limits from the plan's deferrals, each its stated sentence, committed on the working branch and named in the landing record (never pushed)"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add <regression|point|review|task|walk> <evidence>   record a proof in the run's log, naming the head its evidence read; proof-add regression <log> [<log>…] takes one log or several, each opening head=<40-hex> dirty=0 and ending rc=0; proof-add point <log> records the run regression-run --for wrote, a proof of its own kind that never proves the head"
@@ -186,7 +186,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all>   record the person's answer to that question's waiver ask, or of all three, at the working head, one waiver event each in the run's log; with no ask open it opens one and records nothing"
   die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> ['<why>']   record the person's answer to that criterion's waiver ask: one waiver event naming it in the run's log, which discharges it; with no ask open it opens one and records nothing"
   die "  bash ${HOOK_DIR}/session-poker.sh release-check   run .bionic/config.yaml's release-check: command from the last release to the working head; record its log and a kind=check proof line, result=fail on a non-zero exit"
-  die "  bash ${HOOK_DIR}/session-poker.sh regression-run --for <row>[,<row>…] [--why '<why>'] | --unplanned '<reason>' | --repeat --why '<why>' [--adds <minutes>] | [--repeat] --starter person [--detach]   run the regression in the working branch's checkout, .bionic/config.yaml's regression-command: command, else tests/run.sh whole (held to the full-run rules); write its log, opening head=<40-hex> dirty=<n> and closing rc=<n>, for proof-add regression to cite; --for names the planned whole runs it answers, and a point's run is held by that point's own rows alone, its log point-run-<row>-<head>.log for proof-add point; --repeat is one more full run once code has landed past the last one, recorded by a repeat event before it runs with the minutes of the plan's regression row, or with --adds where that row states none, and a further repeat is the person's; --starter names who started it, and person's reason is their latest message; --detach starts it and returns"
+  die "  bash ${HOOK_DIR}/session-poker.sh regression-run --for <row>[,<row>…] [--why '<why>'] | --unplanned '<reason>' | --repeat --why '<why>' [--adds <minutes>] | [--repeat] --starter person [--detach] [--message <id>]   run the regression in the working branch's checkout, .bionic/config.yaml's regression-command: command, else tests/run.sh whole (held to the full-run rules); write its log, opening head=<40-hex> dirty=<n> and closing rc=<n>, for proof-add regression to cite; --for names the planned whole runs it answers, and a point's run is held by that point's own rows alone, its log point-run-<row>-<head>.log for proof-add point; --repeat is one more full run once code has landed past the last one, recorded by a repeat event before it runs with the minutes of the plan's regression row, or with --adds where that row states none, and a further repeat is the person's; --starter names who started it, and person's is taken on their message stating it or their yes to its question; --detach starts it and returns, its own side running once on --message, the id that start took"
   die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <defer|fix> '<why>' ['<changelog sentence>']   move a finding across the line on the person's answer to its ask, a deferral with its one changelog sentence, as a finding event in the run's log"
   die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> fixed <row>   name the ## Tasks row that fixed a finding, landed before the review or after it, as a finding event in the run's log"
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report [--rows] [--hand-holds [--since <ISO>] [--until <ISO>]] [<plan>]   the run's landings, waits and runs, folded from its landing record and the gate's requests; --rows adds a line per landed row; --hand-holds adds the count of escape-hatch uses by kind, folded from the lines their verbs wrote, over the window from the plan's approval to delivered:, or the window --since and --until name, and the window's two ends"
@@ -299,8 +299,8 @@ case "$VERB" in
     HOLD_NAME="$1"
     HOLD_REASON="$2"
     ;;
-  # rule <writer> [<text>] <facts>; a grant alone takes no text. --starter person quotes the person's latest
-  # message. --files+ and --suites+, each repeatable, grant: the row widens as amend does.
+  # rule <writer> [<text>] <facts>; a grant alone takes no text. --starter person asks the person, quoting the
+  # call. --files+ and --suites+, each repeatable, grant: the row widens as amend does.
   rule)
     RULE_PERSON=""; RULE_FILES=""; RULE_SUITES=""; RULE_TEXT=""; RULE_CALL=""
     if [ $# -lt 1 ] || [ -z "${1//[[:space:]]/}" ]; then
@@ -478,7 +478,7 @@ case "$VERB" in
     [ $# -eq 0 ] || usage "pr-facts takes no argument: it prints the bound run's facts."
     ;;
   correction)
-    [ $# -eq 0 ] || usage "correction takes no argument: the user's request is their latest message, which it reads."
+    [ $# -eq 0 ] || usage "correction takes no argument: the user's word is their message stating it, or their yes to its question."
     ;;
   # THE ENTRY ROW'S RENDER OF THE KNOWN LIMITS: the row id alone; the head is the working branch's.
   known-limits-part)
@@ -1394,60 +1394,23 @@ pv_next() {  # <verb> <operand>... -> the call on stderr, one line
 
 said_load() { poker_need said.sh said_answer "$VERB with the same arguments"; }  # what the person typed is read by lib/said.sh
 
-# poker_latest <plan> -> PK_SAID, the person's latest message (lib/said.sh `said_latest`), and PK_FIELDS; 1 none, 2 unread.
-poker_latest() {
-  local rc
-  said_load || return 2
-  said_latest "${1:-}" "${REPO_REAL:-$(project_root "$PWD")}"; rc=$?
-  if [ "$rc" -ne 0 ]; then
-    die "REFUSED — no message the person typed $([ "$rc" = 2 ] && echo "can be read: no transcript of this session or another the run recorded is under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" || echo "is in this session or another the run recorded"), so the act carries no word of theirs; nothing was written. Fix: run it once their message asks for it, in the session bound to the run."
-    return "$rc"
-  fi
-  PK_SAID="$SAID_WORDS"; PK_FIELDS=("said=$SAID_WORDS" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
-}
-
-# poker_door <plan> <key> <question> <wording>[;<wording>…] | --prefix <prefix> -> 0: the act may be taken, PK_SAID the
-# words it rests on and PK_FIELDS said=, message=, session=; 1 refused, said; 3 asked, its question said. The one door of
-# an act the person starts, so no word of theirs is taken for one they did not state: their latest message, when it
-# equals a wording or, with --prefix, opens on it with the act's own words after; else their answer to the ask <key>,
-# whose question <question> is, a plain yes taking it; else that ask is opened and nothing more is written. With
-# --prefix the question quotes the latest message for <words>, and a yes, or "record it", records those words. The message is used once
-# its round closes here, before the act, so it drives no second act even when this one fails. A key is never
-# `approve:`, so no standing approval answers it, and a key's name is never its prefix's word, so a yes by the ask's name
-# (`<name>: yes`) never reads as words after the prefix.
+# poker_door <plan> <key> <question> <wording>[;<wording>…] | --prefix <prefix> | --ask <answer> -> 0: the act may be
+# taken, PK_SAID the words it rests on and PK_FIELDS said=, message=, session=; 1 refused, said; 3 asked, its question
+# said. The poker's side of the one door, lib/said.sh `said_door`, which says what each form takes.
 poker_door() {
-  local plan="$1" key="$2" q="$3" w="$4" pre="" root rc words sum="" title
-  [ "$w" != --prefix ] || { pre="$5"; w=""; }
-  said_load || return 1
-  root="${REPO_REAL:-$(project_root "$PWD")}"
-  bionic_need owed.sh owed_open || { die "REFUSED — lib/owed.sh cannot be loaded from $BIONIC_LIB, so no ask of the act is kept; nothing was written."; return 1; }
-  OWED_ROOT="$root"; OWED_PLAN="$plan"
-  said_states "$plan" "$root" "$w" "$pre"; rc=$?
-  [ -z "$pre" ] || sum="$SAID_MESSAGE"
-  words="$SAID_WORDS"; title="$q"
+  local rc why="states no such act${5:+ and does not open on \"$5\"}"
+  said_load
+  said_door "$1" "${REPO_REAL:-$(project_root "$PWD")}" "$2" "$VERB" "$3" "$4" "${5:-}"; rc=$?
+  [ "$4" != --ask ] || why="is no yes to its question, which this act always asks"
   case "$rc" in
-    0) PK_SAID="${SAID_REST:-$SAID_WORDS}"; [ -z "$pre" ] || { title="$PK_SAID"; q="${q//<words>/$PK_SAID}"; }
-       owed_open --answers "${w:-record it}" "$key" "$title" "$q" ${sum:+"$sum"} || rc=4 ;;
-    1) said_answer "$key" "$plan" "$root"; rc=$?
-       [ "$rc" = 0 ] && PK_SAID="${SAID_REPLY#* }" && [ -n "$pre" ] && PK_SAID="$(owed_lines "$plan" "$root" | awk -F'|' -v k="$key" "$_READER_AWK"'
-         line_kv("key") == k && line_kv("state") == "open" { t = line_kv("title") } END { print t }')" ;;
-  esac
-  case "$rc" in
-    0) ;;
-    4) die "REFUSED — the ask $key, which marks the message used, cannot be kept in the run's log; nothing was written. Fix: make the record directory beside the plan writable, then run again."; return 1 ;;
+    0) PK_SAID="$SAID_TAKEN"; PK_FIELDS=("said=$PK_SAID" "message=$SAID_MESSAGE" "session=$SAID_SESSION"); return 0 ;;
     2) die "REFUSED — no message the person typed can be read: no transcript of this session or another the run recorded is under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects, so the act carries no word of theirs; nothing was written. Fix: run it in the session bound to the run."; return 1 ;;
-    *) if [ -n "$pre" ]; then
-         [ -n "$words" ] || { die "REFUSED — no message the person typed is in this session or another the run recorded, so there are no words to record; nothing was written. Fix: they type \"$pre <words>\", then run it again."; return 1; }
-         q="${q//<words>/$words}"; title="$words"
-       fi
-       owed_open --answers "${w:-record it}" --proposes "$key" "$title" "$q" ${sum:+"$sum"} && [ -n "${OWED_PROMPT:-}" ] \
-         || { die "REFUSED — the ask $key cannot be opened in the run's log; nothing was written. Fix: make the record directory beside the plan writable, then run again."; return 1; }
-       die "REFUSED — the person's latest message states no such act${pre:+ and does not open on \"$pre\"}, so it waits on their word: the ask $key is open and nothing else was written. Ask them: $OWED_PROMPT On their reply, typed after this, run the same command again."
+    3) die "REFUSED — the person's latest message $why, so it waits on their word: the ask $2 is open and nothing else was written. Ask them: $OWED_PROMPT On their reply, typed after this, run the same command again."
        return 3 ;;
+    5) die "REFUSED — no message the person typed is in this session or another the run recorded, so there are no words to record; nothing was written. Fix: they type \"$5 <words>\", then run it again."; return 1 ;;
+    6) poker_unloaded "lib/owed.sh, which keeps the act's ask," "$VERB with the same arguments" 1 ;;
+    *) poker_unwritten "the ask $2, which marks the message the act rests on used, in the run's log" "$VERB with the same arguments" 1 ;;
   esac
-  PK_FIELDS=("said=$PK_SAID" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
-  owed_close "$key" "$VERB" "" "$SAID_REPLY" \
-    || { die "REFUSED — the message the act rests on cannot be marked used in the run's log; nothing was written. Fix: run again."; return 1; }
 }
 
 # A cell value the plan can hold: no pipe, tab or line break. 0 when it can.

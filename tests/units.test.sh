@@ -543,13 +543,18 @@ expect_eq "SEC-4 --starter person with no message of the person's to read: refus
 expect_contains "SEC-4b …saying no message was read" "no message the person typed" "$SEC_OUT"
 d="$SEC_ROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SEC")"; mkdir -p "$d" "$SEC/.bionic/tmp"; printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$SEC" > "$SEC/.bionic/tmp/loaded-$SEC_SID.state"; { cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl"; jq -c --arg t 'the user asked for a second run' '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; } > "$d/$SEC_SID.jsonl"
 sec_poke --starter person
+expect_eq "SEC-4c a message that states no run is refused (exit 1), asking it: nothing ran, no log" "1|1|no|$SEC_N" \
+  "$SEC_RC|$(printf '%s\n' "$SEC_OUT" | /usr/bin/grep -c 'Ask them: Run the whole suite at ')|$(sec_ran)|$(sec_logs)"
+jq -c '.message.content = "yes" | .uuid = "60000000-0000-4000-8000-000000000001" | .timestamp = "2099-01-01T00:00:00.000Z"' \
+  "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$SEC_SID.jsonl"
+sec_poke --starter person
 expect_eq "SEC-1 the working head is H+1, past the whole run at H: the regression runs (exit 0, marker written, one more log)" \
   "0|yes|$((SEC_N + 1))" "$SEC_RC|$(sec_ran)|$(sec_logs)"
 expect_contains "SEC-1b …and the verb reports the run at H+1, with its log" \
   "regression-run — head=$SEC_H1 dirty=0 rc=0 evidence=$SEC_REL/regression-run-$SEC_H1.log" "$SEC_OUT"
 expect_absent "SEC-1c …and no refusal names the whole run at H" "runs once" "$SEC_OUT"
-expect_contains "SEC-1d …and its run line names the person as its starter, with their latest message as the reason" \
-  "|starter=person|reason=the user asked for a second run|message=" "$(sec_runline "regression-run-$SEC_H1.log")"
+expect_contains "SEC-1d …and its run line names the person as its starter, with their yes and its message as the reason" \
+  "|starter=person|reason=yes|message=60000000-0000-4000-8000-000000000001|" "$(sec_runline "regression-run-$SEC_H1.log")"
 
 section "§DEBT — the review-born count: exempt under fix-policy: or counted, and the three task-add rules each held by a row a removal turns red"
 # A review-born row rated inside fix-policy: is exempt from fix-cap:; one the person promoted from outside it, or born of

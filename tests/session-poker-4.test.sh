@@ -405,9 +405,13 @@ st_beside() {
   rm -f "$ST_CTL/hold"; wait "$ST_RR"
   expect_false "$1c …and the verb ended its request when its command ended" st_open
 }
-said_as typed "$RST" 'the person asked'; ST_H2="$(s57_commit "$ST_WT" lib/b.sh H2)"; st_beside DUE-8
+said_as typed "$RST" 'the person asked'; ST_H2="$(s57_commit "$ST_WT" lib/b.sh H2)"; rm -f "$ST_CTL/ran"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person
+expect_eq "DUE-8-ask a full run in the person's name on a message that states none is refused (exit 1), asking it, and nothing runs" "1|1|no" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them: Run the whole suite at ')|$([ -e "$ST_CTL/ran" ] && echo yes || echo no)"
+said_as typed "$RST" 'run the whole suite'; st_beside DUE-8
 ST_H3="$(s57_commit "$ST_WT" lib/c.sh H3)"; printf 'regression-command: bash tests/run.sh\n' > "$RST/.bionic/config.yaml"
-st_beside DUE-9; rm -f "$RST/.bionic/config.yaml"
+said_as typed "$RST" 'Run the full suite.'; st_beside DUE-9; rm -f "$RST/.bionic/config.yaml"
 cp "$PST" "$PST.du"; awk '{ print } /^\| T11 \| 4 \| test/ { print "| T13 | 4 | test | the whole run | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T13.md | — |" }' "$PST.du" > "$PST"
 du_n() { forget_digest "$RST"; poke "$RST" tick; printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: DUE T13 at '; }
 du_add() { cat >> "$(plan_fixture_log "$PST")"; seal_fixture "$PST" "$(plan_fixture_log "$PST")"; }
