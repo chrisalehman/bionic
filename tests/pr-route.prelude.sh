@@ -1,4 +1,4 @@
-# tests/pr-route.prelude.sh — the fixture and the helpers pr-route.test.sh and pr-route-2.test.sh both call, sourced
+# tests/pr-route.prelude.sh — the fixture and the helpers pr-route.test.sh, pr-route-2.test.sh and pr-route-3.test.sh call, sourced
 # by each after tests/lib/assert.sh, with the rehearsal and world libraries they build on. Not a suite.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 . "$(dirname "$0")/lib/rehearsal.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/rehearsal.sh" >&2; exit 1; }
@@ -26,10 +26,10 @@ prr_set() {
     && PRR_GHREST="${RH_GHPATH#"$(cd "$2" && pwd -P)/h/bin"}"
 }
 PRR_SET="$WORLD_ROOT/set"; prr_set "$PRR_BASE" "$PRR_SET"
-# prr_case <name> -> a copy of PRR_SET under WORLD_ROOT/<name>, its remote and host its own; sets R, B (bare remote),
-# HD (host dir), P (plan), L (run's log)
+# prr_case <name> [<from>] -> a copy of <from> (PRR_SET) under WORLD_ROOT/<name>, its remote and host its own; sets R, B
+# (bare remote), HD (host dir), P (plan), L (run's log)
 prr_case() {
-  door_relocate "$PRR_SET" "$WORLD_ROOT/$1" || return 1
+  door_relocate "${2:-$PRR_SET}" "$WORLD_ROOT/$1" || return 1
   R="$(cd "$WORLD_ROOT/$1" && pwd -P)/project"; B="$R.git"; HD="${R%/project}/h"; RH_GHPATH="$HD/bin$PRR_GHREST"
   P="$R/$DOOR_PLAN_REL"; L="$(run_log "$P")"; LA="$(run_address "$P")"
   bound_marker "$R" "$WORLD_SID" "$P"
@@ -82,7 +82,21 @@ awk '{ print } /^\| T2 \|/ { print "| T3 | 8 | integrate | the pull request | T1
   && mv "$PRR_BASE8/p.n" "$PRR_BASE8/$DOOR_PLAN_REL"
 printf 'run/v1|ev=step|n=%s|at=2026-10-04T01:0%s:00Z\n' 5 1 6 2 7 3 8 4 >> "$(run_log "$PRR_BASE8/$DOOR_PLAN_REL")"
 PRR_SET8="$WORLD_ROOT/set8"; prr_set "$PRR_BASE8" "$PRR_SET8"
-prr_case8() { local s="$PRR_SET"; PRR_SET="$PRR_SET8"; prr_case "$1"; PRR_SET="$s"; }
+prr_case8() { prr_case "$1" "$PRR_SET8"; }
+# prr_sent <name> [8|owed] -> a case whose release is approved at its head and whose request is published: of the set, of
+# the Step-8 set, or of the Step-8 set holding every fact the steps owe (`prr_owed`). Each is built once a suite and copied,
+# so a case that starts from a published request makes no publish of its own.
+prr_sent() {
+  local s="$WORLD_ROOT/sent-${2:-4}"
+  if [ ! -d "$s" ]; then
+    case "${2:-4}" in
+      owed) prr_sent "${s##*/}" 8 && prr_owed ;;
+      8) prr_case8 "${s##*/}" && prr_approve "$(prr_head)" && prr_publish ;;
+      *) prr_case "${s##*/}" && prr_approve "$(prr_head)" && prr_publish ;;
+    esac || return 1
+  fi
+  prr_case "$1" "$s"
+}
 
 # The watcher's pass over a run waiting on its merge: §OPEN-ONLY's Step-8 fixture, request published, earlier facts held (`prr_owed`); the pass is the shipped `session-poker.sh tick --watch`.
 prr_watch_rc() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && eval "printf %s \"\${$2:-}\""' _ "$PRR_LIB" "$1"; }
@@ -108,10 +122,8 @@ prr_owed() {  # -> every fact the run owes at the working head, each a passing p
   seal_fixture "$P" "$L"
 }
 prr_watch_world() {  # <name> [bare] -> §OPEN-ONLY's fixture armed and published; with `bare`, nothing the steps owe
-  prr_case8 "$1"
+  if [ "${2:-}" = bare ]; then prr_sent "$1" 8; else prr_sent "$1" owed; fi
   : > "$R/.bionic/tmp/roster-$WORLD_SID.state"
-  prr_approve "$(prr_head)"; prr_publish
-  [ "${2:-}" = bare ] || prr_owed
 }
 prr_pass() {
   door_run "$R" env PATH="$RH_GHPATH" HOME="${R%/project}/home" BIONIC_CLAUDE_HOME="${R%/project}/home/.claude" "$@" \
