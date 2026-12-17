@@ -171,11 +171,7 @@ archive_list() {
     fi
     case $'\n'"$tracked" in *$'\n'"$f"$'\n'*) out="$out"$'stay\t'"$f"$'\ttracked by git\n'; continue ;; esac
     [ -z "$hold" ] || { out="$out"$'stay\t'"$f"$'\t'"$hold"$'\n'; continue; }
-    # The path relative to the state folder; absolute when docs-root: lies outside it.
-    case "$f" in
-      "$root/.bionic"/*) dest="$_ARCHIVE_BASE/.bionic/${f#"$root/.bionic"/}" ;;
-      *) dest="$_ARCHIVE_BASE/.bionic/${f#/}" ;;
-    esac
+    dest="$_ARCHIVE_BASE/.bionic/${f#"$root/.bionic"/}"
     if { [ -e "$dest" ] || [ -L "$dest" ]; } && ! { [ -f "$dest" ] && cmp -s "$f" "$dest"; }; then
       printf 'bionic: archive refused — %s already holds other content; nothing was moved\n' "$dest"
       return 1

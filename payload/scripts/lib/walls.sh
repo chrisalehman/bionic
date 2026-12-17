@@ -802,7 +802,7 @@ _matrix_urows() {
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 matrix_fails_when_missing() {
   declare -F reader_criteria >/dev/null 2>&1 || _proof_reader_load >/dev/null 2>&1 || return 0
-  { reader_criteria "$1" 2>/dev/null; printf '\034\n'; plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion 2>/dev/null; } | awk -F'\t' '
+  { reader_criteria "$1" 2>/dev/null; printf '\034\n'; plan_read_criteria "$1" 2>/dev/null; } | awk -F'\t' '
     $0 == "\034" { part++; next }
     !part { if ($0 != "") ord[++n] = $0; next }
     { c = ""; f = ""; for (i = 1; i <= NF; i++) { if (index($i, "criterion=") == 1) c = substr($i, 11); if (index($i, "fails-when=") == 1) f = substr($i, 12) }
@@ -946,7 +946,7 @@ matrix_close_rows() {
     [ -n "$ac" ] && [ "$status" = pending ] || continue
     _matrix_owing "$PLAN" "$ac"
     [ "$_MO_STEP" = 9 ] || continue
-    if matrix_close_test "$(plan_read_row "$PLAN" "$PLAN_READ_CRITERIA" Criterion "$ac" 2>/dev/null | grep '^test=')"; then
+    if matrix_close_test "$(plan_read_criterion "$PLAN" "$ac" 2>/dev/null | grep '^test=')"; then
       [ "${2:-}" = all ] && printf '%s\tclose\n' "$ac" || printf '%s\n' "$ac"
     elif [ "${2:-}" = all ]; then printf '%s\tother\n' "$ac"
     fi
@@ -2660,14 +2660,13 @@ fi
 return 0
 }
 
-# _wall_poker_contract_verb <command> [<verb>] -> 0 with _WALL_POKER_VERB when a segment runs a session-poker.sh
-# verb that changes the contract (ruling-ack and rulings are reads), or spawn-worktree.sh land --by-hand (verb land)
-# · 1 else. Read as argv (git_argv_expand, _git_argv_skip): the script, or an interpreter running it, then the verb;
-# a quoted mention is never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by
-# GIT_ARGV_US) carry the call. A second argument matches that verb.
+# _wall_poker_contract_verb <command> -> 0 with _WALL_POKER_VERB when a segment runs a session-poker.sh verb that
+# changes the contract (rulings is a read), or spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv
+# (git_argv_expand, _git_argv_skip): the script, or an interpreter running it, then the verb; a quoted mention is
+# never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by GIT_ARGV_US) carry the call.
 _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
-_wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <verb> (sets _WALL_POKER_VERB) · 1 not
-  local _line _oldifs _w _i _script _next _want="${2:-}"
+_wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKER_VERB) · 1 not
+  local _line _oldifs _w _i _script _next
   _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
@@ -2694,13 +2693,6 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
       session-poker.sh)
         shift
         _next="${1:-}"
-        if [ -n "$_want" ]; then
-          [ "$_next" = "$_want" ] || continue
-          _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
-          _WALL_POKER_CALL="$GIT_ARGV_REST"
-          _oldifs="$IFS"; IFS="$GIT_ARGV_US"; _WALL_POKER_ARGS="${*:2}"; IFS="$_oldifs"
-          return 0
-        fi
         case "$_next" in
           amend|extend|task-add|diagnose|hold|current|proof-add|approve|plan-amend|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing|withdraw|first|correction)
             _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
@@ -2709,7 +2701,6 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
             return 0 ;;
         esac ;;
       spawn-worktree.sh)
-        [ -z "$_want" ] || continue
         shift
         [ "${1:-}" = land ] || continue
         for _next in "$@"; do

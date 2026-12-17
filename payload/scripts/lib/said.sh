@@ -7,12 +7,12 @@
 # unless a binding act wrote it, `.bionic/tmp/loaded-<sid>.state` stands under this root, and its transcript is
 # `<config>/projects/<slug>/<sid>.jsonl` for this root's slug or its load record's start cwd, by equality, no link.
 #
-# Only a whole prompt counts, folded, typed after its ask: a quote lifted from one is no answer, nor is a command's
-# invocation, which is the latest message as typed, its name and arguments.
+# Only a whole prompt counts, folded, typed after its ask, the newest of several: a quote lifted from one is no answer,
+# nor is a command's invocation, which is the latest message as typed, its name and arguments.
 #
 # A typed prompt is a main-thread `user` entry's content or `queued_command` attachment's prompt with `origin.kind:
-# human`, not `isMeta`, pasted blocks removed; a program's prompt is not the person's word. Each entry is parsed as
-# JSON, so a word in a string cannot forge a key.
+# human`, not `isMeta`; a program's prompt is not the person's word. Each entry is parsed as JSON, so a word in a
+# string cannot forge a key. A marked paste reads `[pasted]`, so an answer above one is none; an unmarked one is typed.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need session.sh session_id || :
@@ -81,7 +81,7 @@ _SAID_FOLD_JQ='def fold: gsub("[\\s\\p{Cc}]+"; " ") | sub("^ "; "") | sub(" $"; 
 
 # A log field holds no `|`: a message is written, and compared, with each as `¦`.
 SAID_BAR='¦'
-said_recorded() {  # <text> -> the text as the run's log records it
+said_recorded() {
   printf '%s' "${1//|/$SAID_BAR}"
 }
 
@@ -158,9 +158,9 @@ _SAID_TYPED_JQ="$_SAID_FOLD_JQ"'
     if .type == "user" and .isMeta != true and .isSidechain != true and (.origin.kind? // "") == "human" then .message.content | words
     elif .type == "attachment" and .isSidechain != true and .attachment.type? == "queued_command" and .attachment.isMeta != true and (.attachment.origin.kind? // "") == "human" then .attachment.prompt | words
     else empty end;
-  def unpasted: gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content\\b[^>]*>"; " ") | fold;
+  def marked: gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content\\b[^>]*>"; " [pasted] ") | fold;
   def rec: gsub("[|]"; $bar);
-  def said: (try typed catch empty) | unpasted | if test("^<command-(message|name)>") then select($after == "-") | invoked else . end;'
+  def said: (try typed catch empty) | marked | if test("^<command-(message|name)>") then select($after == "-") | invoked else . end;'
 
 # _said_scan <after|-> <answers|-|*> <used> <file> [<name>] -> `<id> US <answer> US <n> US <at> US <typed>`; an ask's second may
 # hold a message before it. With `*;<answers>` every unused message, earliest first, its answer the one it states,
@@ -168,10 +168,10 @@ _SAID_TYPED_JQ="$_SAID_FOLD_JQ"'
 # opens on the ask's own name and a colon and the rest does: the name is an address, so one naming another ask
 # answers nothing here. The answer read is the one stated, and for yes, or 1 where a slot is stated, the first:
 # owed_open states those for a proposal. An answer's one `<n>`, beside words of its own, stands for a run of digits and
-# `,` that _SAID_NUM_AWK alone reads, the first that stands kept: a bare number answers no ask, a decision's options being numbers.
+# `,` that _SAID_NUM_AWK alone reads, the newest that stands kept: a bare number answers no ask, a decision's options being numbers.
 _said_scan() {
   case "$2" in '*;'*) ;; *'<n>'*) ( set -o pipefail; _said_jq "$@" | LC_ALL=C awk -F'\037' -v OFS='\037' "$_SAID_NUM_AWK"'
-    !d && ($3 = $3 == "" ? "" : said_num($3)) != "" || $6 == "" { if (!d++) print $1, $2, $3, $4, $5 }' ); return ;; esac
+    { $3 = $3 == "" ? "" : said_num($3) } $3 != "" || $6 == "" { k = $1 OFS $2 OFS $3 OFS $4 OFS $5 } END { if (k != "") print k }' ); return ;; esac
   _said_jq "$@"
 }
 _said_jq() {
@@ -200,7 +200,7 @@ _said_jq() {
         if $ans == "-" then last(msgs) | [.[0], .[1], "", .[2], .[1]]
         elif $every then msgs | . as $m | [$m[0], (literal($m[1]) // ([forms($m[1])] | last)), "", $m[2], $m[1]]
         else (def c: msgs | . as $m | (literal($m[1]) | [$m[0], ., num(.), $m[2], $m[1]]) // (slot($m[1]) | [$m[0], .[0], .[1], $m[2], $m[1], 1]);
-          if $s == [] then first(c) else c end) end
+          if $s == [] then [c][-1] // empty else c end) end
       | join("\u001f")' )
 }
 
@@ -216,7 +216,6 @@ _said_read() {
     [ -n "$out" ] || continue
     [ "${4#\*;}" = "$4" ] || { SAID_LINES="${SAID_LINES:-}$(printf '%s\n' "$out" | sed "s/^/$line$(printf '\037')/")"$'\n'; continue; }
     SAID_SESSION="$line"; IFS=$'\037' read -r SAID_MESSAGE SAID_WORDS SAID_NUM SAID_AT t <<< "$out"; SAID_REPLY="$SAID_MESSAGE $t"
-    [ "$4" = - ] || return 0
   done <<SAID_SIDS
 $(_said_sessions "${1:-}")
 SAID_SIDS
@@ -242,8 +241,8 @@ said_answer() {
 }
 
 # said_messages <key> <plan> <root> -> said_answer's codes; on 0 SAID_LINES, `<session> US <id> US <answer> US <n> US
-# <at> US <typed>` a line for every unused message typed after the open round of <key>, earliest first: a reply that may
-# answer several asks at once is read by its verb's own grammar past the answers the round states.
+# <at> US <typed>` a line for every unused message typed after the open round of <key>, earliest first, for a verb that
+# reads several answers in one reply.
 said_messages() {
   SAID_LINES=""
   said_answer "${1:-}" "${2:-}" "${3:-}" '*'

@@ -180,16 +180,50 @@ plan_read_table() {
     function row() { print line(); if (rn > nh) printf "#\tover\t%s\t%d\n", r[kc], rn }'
 }
 
+# criteria_of(cell, ids): the criteria a Criterion cell names, split on its commas into ids[1..n]; n, or 0 when the
+# cell is empty or any part is not one id (letters, digits, `.`, `_`, `-`). The one rule a Criterion cell is read by:
+# the design card refuses a cell it answers 0 for, and the readers below take such a cell whole, as one name.
+_PLAN_READ_CRITERIA_AWK='
+  function criteria_of(s, ids,   n, i) {
+    n = split(s, ids, /[ \t]*,[ \t]*/)
+    for (i = 1; i <= n; i++) if (ids[i] !~ /^[A-Za-z0-9._-]+$/) return 0
+    return n
+  }'
+
+# <plan> -> the criteria table's rows as plan_read_rows prints them, one per criterion: a cell naming several gives
+# each its own copy of the row, its `criterion=` that one id; a cell criteria_of cannot read is passed whole.
+plan_read_criteria() {
+  [ -f "${1:-}" ] || return 2
+  local rows
+  rows="$(plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion)" || return
+  printf '%s\n' "$rows" | awk -F'\t' 'BEGIN { OFS = "\t" }'"$_PLAN_READ_CRITERIA_AWK"'
+    { for (k = 1; k <= NF && index($k, "criterion=") != 1; k++) ;
+      n = (k <= NF) ? criteria_of(substr($k, 11), ids) : 0
+      if (n < 2) { print; next }
+      for (j = 1; j <= n; j++) { $k = "criterion=" ids[j]; print } }'
+}
+
+# <plan> <criterion> -> its criteria row as `name=value` per cell, the header's order, read through plan_read_criteria;
+# 1 none.
+plan_read_criterion() {
+  [ -f "${1:-}" ] || return 2
+  plan_read_criteria "$1" 2>/dev/null | awk -F'\t' -v want="criterion=${2:-}" '
+    { for (k = 1; k <= NF && $k != want; k++) ; if (k > NF) next
+      for (k = 1; k <= NF; k++) print $k
+      f = 1; exit }
+    END { exit !f }'
+}
+
 # <plan> [test] -> `<criterion><TAB><sum>[<TAB><test cell>]`: a 32-bit hash of its first row
 # in the old key words (`eval-type=`, `eval=`) so a sum kept at dispatch matches either spelling.
 plan_read_criterion_sums() {
   [ -f "${1:-}" ] || return 2
-  plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion 2>/dev/null | LC_ALL=C awk -F'\t' -v ev="${2:-}" '
+  plan_read_criteria "$1" 2>/dev/null | LC_ALL=C awk -F'\t' -v ev="${2:-}" "$_PLAN_READ_CRITERIA_AWK"'
     BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
     { c = ""; e = ""
       for (i = 1; i <= NF; i++) { k = index($i, "="); f = substr($i, 1, k - 1)
         if (f == "criterion") c = substr($i, k + 1); else if (f == "test") e = substr($i, k + 1) }
-      if (c !~ /^[A-Za-z0-9._-]+$/ || (c in seen)) next; seen[c] = 1
+      if (criteria_of(c, x) != 1 || (c in seen)) next; seen[c] = 1
       s = "\t" $0; gsub(/\ttest-type=/, "\teval-type=", s); gsub(/\ttest=/, "\teval=", s); s = substr(s, 2)
       h = 5381; for (i = 1; i <= length(s); i++) h = (h * 33 + ord[substr(s, i, 1)]) % 4294967296
       printf "%s\t%.0f%s\n", c, h, (ev != "" ? "\t" e : ""); n++ }
@@ -203,7 +237,7 @@ plan_read_criterion_task() {
   local v crit tasks=""
   v="$(plan_read_header "$1" canonical_sdlc_version 2>/dev/null)" || v=""
   [ "${v#*=}" = 15 ] || return 1
-  crit="$(plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion 2>/dev/null)" || return 1
+  crit="$(plan_read_criteria "$1" 2>/dev/null)" || return 1
   case "$crit" in *$'\t'task=*) ;; *) tasks="$(plan_read_rows "$1" Tasks 2>/dev/null)" || return 1 ;; esac
   printf '%s\n\034\n%s\n' "$crit" "$tasks" | awk -F'\t' -v want="${2:-}" '
     function cell(k,   i, e) { for (i = 1; i <= NF; i++) { e = index($i, "="); if (substr($i, 1, e - 1) == k) return substr($i, e + 1) } return "" }
