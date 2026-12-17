@@ -1060,14 +1060,10 @@ return "$_adv"
 # hooks/stop.sh's TaskStop arm calls it with its directory, from which every printed fix path comes. A stop is
 # irreversible: once engaged, the guard is closed and loud, and the person's order is the one override.
 #
-# stop_guard_keys prints every refusal's key; stop_guard_say leaves SG_FACT, SG_FIX and SG_DETAIL empty and returns 2
-# for a key it does not know. Every other verb's contract is at its definition.
+# stop_guard_say leaves SG_FACT, SG_FIX and SG_DETAIL empty and returns 2 for a key it does not know. Every other
+# verb's contract is at its definition.
 
 SG_FACT=""; SG_FIX=""; SG_DETAIL=""
-
-stop_guard_keys() {
-  printf '%s\n' deadline no-target no-transcript state-link unrecorded no-row ambiguous alias no-id
-}
 
 # The frame of every refusal about the target; an empty target prints the placeholder, so the fix stays runnable.
 _sg_frame() {

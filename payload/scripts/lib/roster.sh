@@ -65,14 +65,6 @@ ROSTER_WN_TYPES
   printf '%s' "$out"
 }
 
-budget_open_writers() {  # <roster file>; stdin: the open names -> how many are writers
-  local nm n=0
-  while IFS= read -r nm; do [ -n "$nm" ] && n=$((n + 1)); done <<ROSTER_BOW
-$(roster_writer_names "${1:-}")
-ROSTER_BOW
-  printf '%s' "$n"
-}
-
 roster_header() {  # -> the roster file's first line
   printf '# bionic session roster — schema roster-state/%s — machine-local, safe to delete\n' \
     "$ROSTER_SCHEMA_VERSION"

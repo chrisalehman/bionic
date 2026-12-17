@@ -51,40 +51,6 @@ _dep_ccstatusline_layout_match() {  # <shipped> <installed>
 
 _dep_known_marketplaces() { echo "${BIONIC_KNOWN_MARKETPLACES_FILE:-$(_dep_claude_home)/plugins/known_marketplaces.json}"; }
 _dep_skills_dir()       { echo "$(_dep_claude_home)/skills"; }
-_dep_playwright_cache() {
-  if [ -n "${BIONIC_PLAYWRIGHT_CACHE:-}" ]; then echo "$BIONIC_PLAYWRIGHT_CACHE"; return; fi
-  case "$(uname -s 2>/dev/null || echo Darwin)" in
-    Linux) echo "$HOME/.cache/ms-playwright" ;;
-    *)     echo "$HOME/Library/Caches/ms-playwright" ;;
-  esac
-}
-
-# The excalidraw skill's uv project: where `pyproject.toml` and `uv.lock` are read. Empty when no plugin root
-# resolves, which the probe reports as unknown, never as no.
-_dep_excalidraw_refs() {
-  if [ -n "${BIONIC_EXCALIDRAW_REFS:-}" ]; then echo "$BIONIC_EXCALIDRAW_REFS"; return; fi
-  local root; root="$(plugin_root)"
-  [ -n "$root" ] || { echo ""; return; }
-  echo "${root}/skills/excalidraw-diagram/references"
-}
-
-# The venv's own path, under the XDG data dir: a plugin upgrade moves the project, never the venv.
-_dep_excalidraw_venv_dir() {
-  echo "${XDG_DATA_HOME:-$HOME/.local/share}/bionic/excalidraw-venv"
-}
-
-# The `uv.lock` hash the venv was synced against, beside the venv: `uv sync` owns everything inside it.
-_dep_excalidraw_lock_hash_file() { echo "$(_dep_excalidraw_venv_dir).lock.sha256"; }
-
-# sha256 by shasum (macOS) or sha256sum; this file does not source detect.sh. Empty when neither is on PATH, so a
-# comparison can only mismatch.
-_dep_sha256() {
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1" 2>/dev/null | awk '{print $1}'
-  elif command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" 2>/dev/null | awk '{print $1}'
-  fi
-}
 
 # The permission mode setup offers to write, and the one value remove resets. A variable: remove.sh's standalone door
 # keeps a copy.
@@ -118,10 +84,8 @@ docker|basic|substrate|brew:docker|any|brew-dep|keep-shared
 aws|basic|substrate|brew:awscli|any|brew-dep|keep-shared
 perl|basic|substrate|brew:perl|any|brew-dep|keep-shared
 impeccable|extra|skills/canonical-sdlc/SKILL.md|https://github.com/pbakaus/impeccable.git|^4.1.0|native|native-uninstall-offer
-excalidraw-renderer|extra|payload/skills/excalidraw-diagram/SKILL.md|uv:sync|any|uv-project|remove-on-consent
 @playwright/cli|extra|skills/browser-verify/SKILL.md|npm:@playwright/cli|any|npm-global|remove-on-consent
 chrome-devtools|extra|skills/browser-verify/SKILL.md|npm:chrome-devtools-mcp@latest|any|mcp-server|remove-on-consent
-playwright-chromium|extra|payload/skills/excalidraw-diagram/SKILL.md|npx:playwright@latest|any|playwright-browser|remove-on-consent
 motion|extra|extra|pnpm:motion|any|pnpm-store|remove-on-consent
 ccstatusline|extra|extra|npm:ccstatusline|any|statusline|remove-on-consent
 notebooklm|extra|extra|uv:notebooklm-py|any|uv-tool|remove-on-consent
@@ -132,9 +96,6 @@ document-skills|extra|extra|marketplace:anthropic-agent-skills#anthropics/skills
 example-skills|extra|extra|marketplace:anthropic-agent-skills#anthropics/skills|any|native|native-uninstall-offer
 TABLE
 )"
-
-# `uv:sync` names an operation on the plugin's own project, not a package: `_dep_locator_target` yields `sync`, the
-# subcommand the argv runs, and `_dep_excalidraw_refs` gives the directory.
 
 dep_names() { printf '%s\n' "$BIONIC_DEP_TABLE" | while IFS='|' read -r n _; do [ -n "$n" ] && echo "$n"; done; }
 
@@ -409,48 +370,6 @@ _dep_check_pnpm_store() {
   if [ -n "$ver" ]; then echo "yes|${ver}"; else echo "no|unknown"; fi
 }
 
-# A filesystem probe, never a `--dry-run`: doctor is offline. It proves some completed chromium build exists, not a
-# project's pinned one.
-_dep_check_playwright_browser() {
-  local cache marker
-  cache="$(_dep_playwright_cache)"
-  [ -d "$cache" ] || { echo "no|unknown"; return 0; }
-  for marker in "$cache"/chromium-*/INSTALLATION_COMPLETE; do
-    [ -f "$marker" ] || continue
-    local dir="${marker%/INSTALLATION_COMPLETE}"
-    echo "yes|${dir##*chromium-}"
-    return 0
-  done
-  echo "no|unknown"
-}
-
-# The venv `uv sync` leaves, at its own path; `refs` is read only for the shipped `uv.lock`. The version is the
-# playwright the sync pinned. `unknown` when no plugin root locates the project. `stale` when the hash recorded beside
-# the venv differs from the shipped lock's, so setup re-syncs rather than offering an install; no hash file or no
-# shipped lock reads `yes`.
-_dep_check_uv_project() {
-  local refs venv ver shipped_lock hash_file current_hash stored_hash
-  refs="$(_dep_excalidraw_refs)"
-  [ -n "$refs" ] || { echo "unknown|unknown"; return 0; }
-  venv="$(_dep_excalidraw_venv_dir)"
-  [ -x "${venv}/bin/python" ] || { echo "no|unknown"; return 0; }
-  ver="$(cat "${venv}"/lib/python*/site-packages/playwright-*.dist-info/METADATA 2>/dev/null \
-         | /usr/bin/grep -m1 '^Version:' | sed 's/^Version:[[:space:]]*//' | tr -d '[:space:]')"
-  ver="${ver:-unknown}"
-
-  shipped_lock="${refs}/uv.lock"
-  hash_file="$(_dep_excalidraw_lock_hash_file)"
-  if [ -f "$shipped_lock" ] && [ -f "$hash_file" ]; then
-    current_hash="$(_dep_sha256 "$shipped_lock")"
-    stored_hash="$(cat "$hash_file" 2>/dev/null)"
-    if [ -n "$current_hash" ] && [ "$current_hash" != "$stored_hash" ]; then
-      echo "stale|${ver}"
-      return 0
-    fi
-  fi
-  echo "yes|${ver}"
-}
-
 # Present when SKILL.md is readable, not when a directory of the name exists: an interrupted clone leaves one. A
 # cloned skill has no version to read.
 _dep_check_github_skill() {
@@ -497,8 +416,6 @@ check_dep() {  # <name> -> present=<yes|no|unknown>|version=<v|unknown>|verdict=
     uv-tool)            raw="$(_dep_check_uv_tool "$name")" ;;
     pnpm-store)         raw="$(_dep_check_pnpm_store "$name")" ;;
     mcp-server)         raw="$(_dep_check_mcp_server "$name")" ;;
-    playwright-browser) raw="$(_dep_check_playwright_browser "$name")" ;;
-    uv-project)         raw="$(_dep_check_uv_project "$name")" ;;
     github-skill)       raw="$(_dep_check_github_skill "$name")" ;;
     statusline)         raw="$(_dep_check_statusline "$name")" ;;
     *)                  raw="unknown|unknown" ;;
@@ -615,12 +532,6 @@ _dep_install_argv() {  # <name> — one token per line
     uv-tool)            printf '%s\n' uv tool install "$target" --quiet ;;
     pnpm-store)         printf '%s\n' pnpm store add "${target}@latest" ;;
     mcp-server)         printf '%s\n' claude mcp add "$name" -s user -- npx -y "$target" ;;
-    playwright-browser) printf '%s\n' npx --yes "$target" install chromium ;;
-    # `--project`, not a `cd`: install_dep execs an argv. No project directory, no argv.
-    uv-project)
-      local refs; refs="$(_dep_excalidraw_refs)"
-      [ -n "$refs" ] || return 1
-      printf '%s\n' uv "$target" --project "$refs" ;;
     # One clone into the destination, so the plan printed is the command run.
     github-skill)       printf '%s\n' git clone --depth 1 "https://github.com/${target}.git" "$(_dep_skills_dir)/${name}" ;;
     statusline)         return 1 ;;  # not an argv — see _dep_install_statusline
@@ -737,9 +648,6 @@ install_dep() {  # <name>
 
   # The mechanism's output goes to the log, stderr stays: one line per item, and a failure keeps its reason.
   local quiet_log="${BIONIC_INSTALL_LOG:-${TMPDIR:-/tmp}/bionic-install.log}"
-  # `uv sync` takes the venv path from `UV_PROJECT_ENVIRONMENT`, exported here: the argv's subshell cannot.
-  [ "$(dep_field "$name" install_fn_or_check)" = "uv-project" ] && \
-    export UV_PROJECT_ENVIRONMENT="$(_dep_excalidraw_venv_dir)"
   if [ "${#argv[@]}" -gt 0 ]; then
     if "${argv[@]}" >>"$quiet_log" 2>&1; then
       if [ "$name" = "notebooklm" ]; then
@@ -747,18 +655,6 @@ install_dep() {  # <name>
           echo "$(_dep_indent)installed, but 'notebooklm skill install' failed." >&2
           return 1
         }
-      fi
-      if [ "$(dep_field "$name" install_fn_or_check)" = "uv-project" ]; then
-        # The hash the next probe compares. No readable lock or hash tool, no hash file.
-        local _xr_refs _xr_hash
-        _xr_refs="$(_dep_excalidraw_refs)"
-        if [ -n "$_xr_refs" ] && [ -f "${_xr_refs}/uv.lock" ]; then
-          _xr_hash="$(_dep_sha256 "${_xr_refs}/uv.lock")"
-          if [ -n "$_xr_hash" ]; then
-            mkdir -p "$(dirname "$(_dep_excalidraw_lock_hash_file)")" 2>/dev/null
-            printf '%s\n' "$_xr_hash" > "$(_dep_excalidraw_lock_hash_file)"
-          fi
-        fi
       fi
       _dep_record_installed "$name"
       [ "${SETUP_ALL:-0}" = "1" ] || echo "$(_dep_indent)installed."
@@ -1025,10 +921,6 @@ _dep_remove_plan() {  # <name> -> the plan, one line
       fi ;;
     mcp-server)         echo "claude mcp remove ${name} -s user" ;;
     github-skill)       echo "rm -rf $(_dep_skills_dir)/${name}" ;;
-    # `ms-playwright` holds every project's browsers, so it is never named whole.
-    playwright-browser)
-      echo "npx --yes playwright@latest uninstall — its cache is shared with your other projects, so nothing here removes it whole" ;;
-    uv-project)         echo "rm -rf $(_dep_excalidraw_venv_dir) $(_dep_excalidraw_lock_hash_file)" ;;
     # A content-addressed store others hard-link from: prune removes only what nothing references.
     pnpm-store)
       echo "pnpm store prune — the store is shared with your other projects, so this removes only the packages none of them references" ;;
@@ -1065,18 +957,12 @@ _dep_statusline_leftovers() {  # <name> -> 0 when this machine carries statuslin
   return 1
 }
 
-# The status line by its leftovers; the venv by its directory alone, since a stale venv is still on disk (`unknown`
-# when no home locates it); every other row by `check_dep`.
+# The status line by its leftovers; every other row by `check_dep`.
 dep_teardown_state() {  # <name> -> yes | no | unknown
   local name="${1:-}" raw
   case "$(dep_field "$name" install_fn_or_check)" in
     statusline)
       if _dep_statusline_leftovers "$name"; then echo "yes"; else echo "no"; fi
-      return 0 ;;
-    uv-project)
-      if [ -z "${XDG_DATA_HOME:-${HOME:-}}" ]; then echo "unknown"
-      elif [ -d "$(_dep_excalidraw_venv_dir)" ]; then echo "yes"
-      else echo "no"; fi
       return 0 ;;
   esac
   raw="$(check_dep "$name")" || return 1
@@ -1094,8 +980,8 @@ dep_named_only() {  # <name>
 
 # The kinds in a cache every project shares, recorded and never acted on: the table's kind or the recorded one.
 _dep_shared_cache() {  # <name>
-  case "$(dep_field "${1:-}" kind 2>/dev/null)" in playwright-browser|pnpm-store) return 0 ;; esac
-  case "$(dep_record_kind "${1:-}" 2>/dev/null)" in playwright-browser|pnpm-store) return 0 ;; esac
+  case "$(dep_field "${1:-}" kind 2>/dev/null)" in pnpm-store) return 0 ;; esac
+  case "$(dep_record_kind "${1:-}" 2>/dev/null)" in pnpm-store) return 0 ;; esac
   return 1
 }
 
@@ -1121,8 +1007,6 @@ _dep_remove_act() {  # <name>
       _dep_rm_owned "$(_dep_claude_home)/skills/notebooklm" ;;
     mcp-server)   claude mcp remove "$name" -s user ;;
     github-skill) _dep_rm_owned "$(_dep_skills_dir)/${name}" ;;
-    uv-project)
-      _dep_rm_owned "$(_dep_excalidraw_venv_dir)" && rm -f "$(_dep_excalidraw_lock_hash_file)" ;;
     # The package best-effort, `.statusLine` only if it names ccstatusline, the layout directory last.
     statusline)
       _dep_have npm && npm uninstall -g "$target" >/dev/null 2>&1

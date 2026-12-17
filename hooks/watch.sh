@@ -1,7 +1,8 @@
 #!/bin/bash
-# hooks/watch.sh — the watcher: the tick's pass looped with no model, waking it only by exit code.
+# hooks/watch.sh — the watcher: the tick's pass looped with no model, waking it only through the session's relay.
 # Started async (asyncRewake) on Stop, StopFailure, SessionStart and SubagentStop, with WATCH_LIFE_MAX
-# as its timeout. Exit 2 wakes the model with stderr as its message; nothing else it prints is shown.
+# as its timeout. A wake goes to the relay (`--relay`, the plugin's monitor, lib/patrol.sh watch_relay); with none
+# that prints it, exit 2 wakes the model with stderr as its message. Nothing else it prints is shown.
 # One a session: the record is the lock (watch_claim). A Stop stamps its end before the claim. Once stop.sh beside
 # it writes the turn end, an agent's stop pokes a live holder (USR1): it passes now, or at once after the pass under way.
 #
@@ -26,9 +27,6 @@
 
 set -u
 
-command -v jq >/dev/null 2>&1 || exit 0
-if [ -t 0 ]; then BIONIC_INPUT=""; else BIONIC_INPUT="$(cat)"; fi
-
 BIONIC_LIB_WANT="patrol.sh alive.sh root.sh roots.sh run.sh detect.sh owed.sh notify.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
@@ -38,17 +36,26 @@ if [ -r "$_bl_l" ]; then . "$_bl_l"; bionic_load; else
   loader_fail_open() { echo "$1: library $BIONIC_LIB_MISSING not found at $BIONIC_LIB_CANDS — hook stepping aside; run /bionic:doctor" >&2; exit 0; }
   loader_fail_closed() { set -- "$1"; [ "${#1}" -le 25 ] || set -- "${1:0:24}…"; echo "bionic: load refused — $1 cannot load the bionic library (run /bionic:doctor)" >&2; exit 2; }
 fi
+if [ -z "$BIONIC_LIB_MISSING" ]; then
+  # shellcheck source=/dev/null
+  . "$BIONIC_LIB/root.sh"
+  # shellcheck source=/dev/null
+  . "$BIONIC_LIB/run.sh"
+  # shellcheck source=/dev/null
+  . "$BIONIC_LIB/patrol.sh"
+  # shellcheck source=/dev/null
+  . "$BIONIC_LIB/detect.sh"
+fi
+# The relay never ends while its session lives: a monitor's end costs the session a turn.
+if [ "${1:-}" = --relay ]; then
+  [ -n "$BIONIC_LIB_MISSING" ] || ! watch_relay "${CLAUDE_PID:-}" || exit 0
+  while :; do sleep 3600; done
+fi
+
+command -v jq >/dev/null 2>&1 || exit 0
+if [ -t 0 ]; then BIONIC_INPUT=""; else BIONIC_INPUT="$(cat)"; fi
 # With no library the watcher steps aside and never wakes, as every advisory hook does.
 [ -z "$BIONIC_LIB_MISSING" ] || loader_fail_open watch
-
-# shellcheck source=/dev/null
-. "$BIONIC_LIB/root.sh"
-# shellcheck source=/dev/null
-. "$BIONIC_LIB/run.sh"
-# shellcheck source=/dev/null
-. "$BIONIC_LIB/patrol.sh"
-# shellcheck source=/dev/null
-. "$BIONIC_LIB/detect.sh"
 
 W_POKER="$(cd "$_bl_dir" 2>/dev/null && pwd -P)/session-poker.sh"
 W_DOCTOR="$BIONIC_LIB/../doctor.sh"
@@ -107,6 +114,7 @@ w_wake() {  # <line> [why]
   w_wait "$W_FLOOR"
   watch_holds "$W_ROOT" "$W_SID" "$$" || exit 0
   watch_rest "$W_ROOT" "$W_SID" "$$" "${2:-woke}" >/dev/null 2>&1
+  [ -z "$W_CLI" ] || ! watch_relay_hand "$W_CLI" "$1" || exit 0
   printf '%s\n' "$1" >&2
   exit "$WATCH_RC_WAKE"
 }
