@@ -502,7 +502,7 @@ _proof_findings_span() {
 _PROOF_NOSPAN='the review %s carries no reviewed: <a>..<b> line; write the range it read'
 _proof_findings_awk() {
   local m="$1"; shift
-  PROOF_NOSPAN="$_PROOF_NOSPAN" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" awk -v pass=$((m > 0)) -v each=$((m > 1)) '
+  PROOF_NOSPAN="$_PROOF_NOSPAN" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" awk -v pass=$((m > 0)) -v each=$((m > 1)) -v ref=$((m > 2)) '
     BEGIN {
       rec = ENVIRON["PROOF_REC"]; nrv = !pass
       n = split(ENVIRON["PROOF_PRI"], c, " ")
@@ -533,11 +533,12 @@ _proof_findings_awk() {
       S[id] = f[3]; R[id] = f[4]; W[id] = f[5]; T[id] = t; ord[++cnt] = id
       next
     }
-    /^(shown|sentence|restates):/ {
+    /^(shown|sentence|restates|refutes):/ {
       m = split($0, f, /[ \t]+/); k = f[1]; sub(/:$/, "", k)
-      if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : k == "restates" ? "<record>#<n>" : "<what goes wrong for the person>")); next }
+      if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : k == "restates" ? "<record>#<n>" : k == "refutes" ? "<criterion>" : "<what goes wrong for the person>")); next }
       if (k == "shown") sh[f[2]] = 1
       else if (k == "restates") rs[f[2]] = f[3]
+      else if (k == "refutes") rf[f[2]] = f[3]
       else if (f[2] in said) { bad("gives finding " f[2] " two sentence: lines; write one"); next }
       else said[f[2]] = rest($0, 2)
       named[f[2]] = k; next
@@ -555,8 +556,9 @@ _proof_findings_awk() {
         else if (p == "fix" && !(W[id] != "-" && (id in sh))) bad("sends finding " id " (" S[id] " " R[id] ") to fix, but shows it nowhere; write its <path>:<line> and shown: " id " <command>")
       }
       if (err != "") print (each ? rec "\t" : "") "!" err
+      else if (ref) for (id in rf) print rec "\t" id "\t" rf[id]
       else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s%s\n", (each ? rec "\t" : ""), id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id], (each ? "\t" ((id in rs) ? rs[id] : "-") : "") }
-      split("", S); split("", R); split("", W); split("", T); split("", ord); split("", sh); split("", said); split("", named); split("", wp); split("", rs)
+      split("", S); split("", R); split("", W); split("", T); split("", ord); split("", sh); split("", said); split("", named); split("", wp); split("", rs); split("", rf)
       hf = cnt = 0; want = err = ""
     }' "$@"
 }
@@ -601,6 +603,15 @@ proof_finding_stated() {
   line_field_v l "$_PROOF_ITEM" said; line_field_v d "$_PROOF_ITEM" deferred
   [ -z "$l" ] || printf '%s\n' "$l" | LC_ALL=C sed -e 's/\\\(.\)/\1/g'
   [ -n "$d" ]
+}
+# proof_refutes <plan> [<finding>] -> `<finding> <criterion>` per standing finding a `refutes:` line names, with <finding> its criterion; 2 unread
+proof_refutes() {
+  local st d f
+  st="$(proof_findings_standing "$1")" || return 2
+  d="$(docs_root "$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)")/"
+  f="$(printf '%s\n' "$st" | awk -v d="$d" '{ sub(/#[0-9]+$/, "", $1) } $1 != "" && !s[$1]++ { print d $1 }')"
+  [ -z "$f" ] || _proof_findings_awk 3 $f | ST="$st" awk -F'\t' -v d="$d" 'BEGIN { n = split(ENVIRON["ST"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], w, " "); s[w[1]] } }
+      NF == 3 && (r = substr($1, length(d) + 1) "#" $2) in s { print (k == "" ? r " " $3 : r == k ? $3 : "") }' k="${2:-}" | awk NF
 }
 # proof_finding_sentence <plan> <record>#<n> [<S> <priority>] -> `<where><TAB><sentence>`: the finding's newest stated
 # sentence and where it is shown, by its standing rating (read from `proof_findings_standing` when not given):

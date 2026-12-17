@@ -712,15 +712,27 @@ expect_eq "OC-5 a run on a side branch outside the head's history answers nothin
   "$(oc_line "$(oc_ans ✖️ 'T7, a planned whole run' "$FC_H8" 1)")|$(oc_line '❔ T8, a planned point run — not run')|$(oc_line '❔ T9, a planned point run — not run')"
 fc_reset
 
-section "§REFUTED: a criterion the auditor refuted reads refuted on its decision line, never not run"
-# fails-when: the row's reason sets the not-run words before the auditor's cell is read, so a refuted row reads not run.
+section "§WAIVER-WORDS: a refuted criterion's waiver is the sentence stated for the finding that refutes it, the card is refused while there is none, and a limit the person carried is not put again (AC-16.1, AC-16.2)"
+# fails-when: the waiver prints the test row's words or the criterion's name, or reads not run; the card renders with
+# no sentence; the person's carry of the finding writes no waiver, so the criterion is put to them again.
+WW_ID=record/wave-x/evidence.md#1
+WW_SAID="If you open two pages at once, the second shows the first page's words."
+fc_record evidence evidence piece $'finding: 1 S2 on lib/x.sh:1 the cache key leaves out the page\nshown: 1 cat lib/x.sh\nrefutes: 1 AC-1.2'
 fc_plan "$FC_GOOD
 $(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)" "" fc_owed_now; fc_page
-RF_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"
-expect_eq "RF-0 precondition: the card renders and holds a decision for the criterion the auditor refuted, with a why" "0|yes" "$FC_RC|$(fc_has "$RF_T" '|why=')"
-expect_eq "RF-1 the refuted criterion's decision reads refuted by the auditor and holds no not-run words" "yes|" \
-  "$(fc_has "$RF_T" '|why=refuted by the auditor')|$(fc_has "$RF_T" 'not run on this release')"
-fc_unpage
+expect_eq "WW-1 no sentence stated: the card refuses (exit 1), naming the criterion and the command that states the sentence, and records no page" \
+  "1|yes|yes|" "$FC_RC|$(fc_has "$FC_ERR" 'REFUSED — AC-1.2 ')|$(fc_has "$FC_ERR" "run: bash $BIONIC_HOOKS_DIR/session-poker.sh finding-move $WW_ID stated")|$(fc_pages)"
+poke "$RFC" finding-move "$WW_ID" stated "$WW_SAID"; WW_RC="$RC"; fc_page
+WW_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"; WW_D="$(fc_decision "$WW_SAID")"
+expect_eq "WW-2 stated (exit 0), the card renders (exit 0): the waiver's decision reads the sentence, refuted by the auditor, carries the finding, and is the finding's one decision" \
+  "0|0|yes|yes|yes|" "$WW_RC|$FC_RC|$(fc_has "${WW_D%%$'\n'*}" "$WW_SAID")|$(fc_has "$WW_T" '|why=refuted by the auditor')|$(fc_has "$WW_T" "|default=finding-move $WW_ID defer|")|$(fc_has "$WW_T" 'not run on this release')$(fc_keys | /usr/bin/grep -xF "finding:$WW_ID")"
+expect_eq "WW-3 …its heading names no criterion and no file" "0" "$(printf '%s\n' "${WW_D%%$'\n'*}" | gc -E 'AC-[0-9]|[a-z]+\.(sh|md)')"
+poke "$RFC" finding-move "$WW_ID" defer 'the person carries it'
+fc_typed "$(bash -c '. "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of "$(finding_owed_key "$4")"' _ "$FC_LIB" "$RFC" "$PFC" "$WW_ID" 2>/dev/null | /usr/bin/grep 'defer$')"
+poke "$RFC" finding-move "$WW_ID" defer 'the person carries it'; WW_RC="$RC"; fc_page
+expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the card (exit 0) lists the limit carried and waived, and puts neither again, by number or as an open ask" \
+  "0|1|0|1|yes|0" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -xF "  S2   $WW_SAID")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out gc -F 'AC-1.2')"
+fc_record evidence evidence piece; fc_retype; fc_unpage
 
 section "§RUNS: the scorecard counts the whole runs from their run lines, and the narrow minutes from the room events"
 # fails-when: the whole runs are counted from their proofs alone, so a stopped run is missing, or its booked copy is not
@@ -790,7 +802,7 @@ $(awk 'BEGIN { for (i = 0; i < 193; i++) {
   t = sprintf("2026-10-12T14:%02d:%02dZ", int(i / 60), i % 60)
   if (i < 164) printf "run/v1|ev=hand|what=amend|name=w-%d|by=fixture|why=widen the files|at=%s\n", i, t
   else printf "run/v1|ev=hand|what=bypass|act=landed T%d by hand|by=fixture|why=the line was down|at=%s\n", i, t }
-  for (i = 1; i <= 3; i++) printf "run/v1|ev=hand|what=turn-end-unjudged|deadline=7|why=ran out of time|at=2026-10-12T15:00:0%dZ\n", i }')"
+  for (i = 1; i <= 3; i++) printf "run/v1|ev=hand|what=%s-unjudged|deadline=7|why=ran out of time|at=2026-10-12T15:00:0%dZ\n", (i == 1 ? "turn-end" : i == 2 ? "command" : "dispatch"), i }')"
 fc_plan "$CN_EVS"; rm -f "$FC_REC/hand-acts.md"; fc_page; CN_OUT="$FC_OUT"
 CN_HAND="$(fc_facts handcount)"
 expect_eq "CN-0 precondition: the card renders and its record lists a kind of hand act" "0|yes" "$FC_RC|$(fc_has "$CN_HAND" 'amend · ')"
@@ -848,18 +860,19 @@ expect_eq "SC-2 …one line counts the 70 landings, and no line holds a landing'
 fc_reset
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/hand-acts.md"
 
-section "§LATE-ENDS: the card counts the run's late turn ends in one line, and prints none when there are none"
-# fails-when: the card draws a line for each late end, counts none, or prints a line when the run had none.
-LE_EV='run/v1|ev=hand|what=turn-end-unjudged|deadline=7|why=ran out of time|at=2026-10-12T10:%s:00Z'
+section "§LATE-ENDS: the card counts the run's checks that ran late, a turn end's, a command's and a dispatch's, in one line, and prints none when there are none"
+# fails-when: the card draws a line for each late check, counts none or only the turn ends, counts a late command or
+# dispatch as an act by hand, or prints a line when the run had none.
+LE_EV='run/v1|ev=hand|what=%s-unjudged|deadline=7|why=ran out of time|at=2026-10-12T10:%s:00Z'
 LE_EVS="$FC_GOOD
 run/v1|ev=hand|what=amend|why=widen the files|at=2026-10-12T10:30:00Z
-$(printf "$LE_EV\n" 41 42 43)"
-fc_plan "$FC_GOOD"; fc_page --preview; LE_NONE="$FC_RC|$(fc_out gc 'late turn end')"
+$(printf "$LE_EV\n" turn-end 41 turn-end 42 turn-end 43 command 44 dispatch 45)"
+fc_plan "$FC_GOOD"; fc_page --preview; LE_NONE="$FC_RC|$(fc_out gc 'late check')"
 fc_plan "$LE_EVS"; fc_page; LE_OUT="$(fc_out fc_flat)"
-LE_LINES="$(fc_out gc 'late turn end')"
+LE_LINES="$(fc_out gc 'late check')"
 expect_eq "LE-0 precondition: the card renders and its record still counts the other hand act (amend 1)" "0|yes" "$FC_RC|$(fc_has "$(fc_facts handcount)" 'amend · 1 · record/wave-x/hand-acts.md')"
-expect_eq "LE-1 three late ends in the log: one line carries the count 3 and the record's path, and no hand entry names an end" "1|1|0" \
-  "$LE_LINES|$(fc_count '3 late turn ends, left unjudged')|$(printf '%s\n%s\n' "$FC_OUT" "$(fc_facts handcount)" | gc 'turn-end-unjudged')"
+expect_eq "LE-1 five late checks in the log: one line carries the count 5 and the record's path, and no hand entry names one" "1|1|0" \
+  "$LE_LINES|$(fc_count '5 late checks, left unjudged')|$(printf '%s\n%s\n' "$FC_OUT" "$(fc_facts handcount)" | gc -e '-unjudged')"
 expect_eq "LE-2 a run with no late end: the card renders and prints no late-end line" "0|0" "$LE_NONE"
 
 section "§CALLS: the orchestrator's calls are one section, one line of counts by sort and calls.md, whatever their number"
