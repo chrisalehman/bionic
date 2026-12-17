@@ -104,7 +104,7 @@ _archive_names() {
 }
 
 # _archive_named <closing plan> <seed> -> _ARCHIVE_NAMED, `\n<file>\t<why>` for each candidate another plan not proved
-# ended names. One pass over the folders, reading only a plan whose text holds a candidate's name.
+# ended names. One pass over the folders, reading only a plan that may name a candidate.
 _archive_named() {
   local f n sn cands="" why="" found="" i=0
   local pat=()
@@ -128,7 +128,21 @@ _archive_named() {
     while IFS= read -r n; do
       [ -z "$n" ] || case "$_ARCHIVE_NAMED" in *$'\n'"$n"$'\t'*) ;; *) _ARCHIVE_NAMED="$_ARCHIVE_NAMED"$'\n'"$n"$'\t'"$why" ;; esac
     done <<< "$found"
-  done < <(find "$_ARCHIVE_DROOT/plans" "$_ARCHIVE_DROOT/incidents" -name '*.plan.md' -type f -exec /usr/bin/grep -lF "${pat[@]}" {} + 2>/dev/null | LC_ALL=C sort | tr '\n' '\0')
+  done < <(_archive_holders "${pat[@]}")
+}
+
+# _archive_holders <grep -e patterns> -> the plans that may name one, NUL apart: those whose text holds one, and the plan
+# of each spec that does, by its usual place or by a plan whose `spec:` names it.
+_archive_holders() {
+  local s b f own="" pats=("$@")
+  while IFS= read -r s; do
+    b="${s##*/}"; f="${s%/*}"; f="${f##*/}"
+    pats[${#pats[@]}]="-e"; pats[${#pats[@]}]="$b"
+    b="${b%.spec.md}"
+    own="$own$_ARCHIVE_DROOT/plans/$f/$b.plan.md"$'\n'"$_ARCHIVE_DROOT/plans/$b.plan.md"$'\n'"$_ARCHIVE_DROOT/incidents/$b.plan.md"$'\n'
+  done < <(find "$_ARCHIVE_DROOT/specs" -type f -exec /usr/bin/grep -lF "$@" {} + 2>/dev/null)
+  { find "$_ARCHIVE_DROOT/plans" "$_ARCHIVE_DROOT/incidents" -name '*.plan.md' -type f -exec /usr/bin/grep -lF "${pats[@]}" {} + 2>/dev/null
+    printf '%s' "$own"; } | LC_ALL=C sort -u | while IFS= read -r f; do [ ! -f "$f" ] || printf '%s\0' "$f"; done
 }
 
 # _archive_ended <plan> -> 0 when the reader answers delivered or abandoned; the answer in _ARCHIVE_STATE.
