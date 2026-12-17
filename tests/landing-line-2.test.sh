@@ -8,7 +8,6 @@ set -uo pipefail
 . "$(dirname "$0")/landing-line.prelude.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
 
-ll_carrier_env
 KD="$WORLD_ROOT/kinds"; ORK="$REPO/payload/scripts/one-reader-check.sh"
 kd_tree() {  # <name> <sed program for lib/log.sh> <hook line>... -> the judged tree's path
   local t="$KD/$1" p="$2"; shift 2
@@ -85,6 +84,7 @@ qa_last() { ll_ev "$1" "$2" | grep -F "|row=$3|" | tail -1; }   # <root> <event>
 qa_fields() { local l="$1" f o=""; shift; for f in "$@"; do o="$o|$(ll_field "$l" "$f")"; done; printf '%s' "${o#|}"; }
 QA_WL() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; printf "%s|%s" "$?" "$_WALL_POKER_VERB"' \
   _ "$REPO/payload/scripts/lib" "$1" 2>/dev/null; }
+ll_carrier_env
 
 section "§EVENTS: each event is one line, appended by one write, to the landing record"
 RE="$(ll_world)"
