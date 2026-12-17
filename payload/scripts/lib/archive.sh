@@ -1,7 +1,7 @@
 #!/bin/bash
 # payload/scripts/lib/archive.sh — Step 9's move of a closed run's own files into the archive.
 #
-#   archive_list <plan>    The run's files, each marked move or stay with its reason: what the preview prints.
+#   archive_list <plan>    The run's files, each marked move or stay and why: what the preview prints.
 #   archive_run <plan>     Moves the list's `move` files to `<archive-root>/<project>/.bionic/<same path>`.
 #
 # A run's files are its plan, the files named after it beside the plan and in `specs/<folder>/`, the `spec:` and
@@ -9,14 +9,12 @@
 # `adrs/<slug>/` are its own too. Nothing is taken by its folder, which other runs share. A file git tracks stays,
 # and so do those files of a wave while its epic reads open or names a wave not yet delivered.
 #
-# The run's record and its `seed:` charter are its files too. Four record files stay, since later work reads them:
-# the log keeps the run delivered, the continuation is what the next run inherits, and the decisions and assumptions
-# are read across runs. A lock is live state, not a record. The charter stays while a run its reader does not answer
-# delivered or abandoned names it too.
+# So are its record and its `seed:` charter. The record's log, continuation, decisions and assumptions stay: later
+# work reads them. A lock is live state. The charter stays while a run not proved ended names it.
 #
 # `archive-on-close: false` keeps every file. Refused before any `mv`, so nothing moves in part: a file whose place
-# holds other bytes, or an origin file naming another root. A run moves only once its reader answers delivered or
-# abandoned. Exit 0 for a move or a benign no-op, 1 for a refusal. Bash 3.2.
+# holds other bytes, or an origin file naming another root. Only a run the reader answers delivered or abandoned
+# moves. Exit 0 for a move or a benign no-op, 1 for a refusal. Bash 3.2.
 #
 # [WALL: tests/archive.test.sh]
 
@@ -105,14 +103,14 @@ _archive_add_adrs() {
   done
 }
 
-# _archive_ended <plan> -> 0 when the reader answers the run delivered or abandoned; its state in _ARCHIVE_STATE.
+# _archive_ended <plan> -> 0 when the reader answers delivered or abandoned; the answer in _ARCHIVE_STATE.
 _archive_ended() {
   _ARCHIVE_STATE="$(reader_q_step "$1" 2>/dev/null | sed -n 's/^state=//p')"
   case "$_ARCHIVE_STATE" in delivered|abandoned) ;; *) return 1 ;; esac
 }
 
-# _archive_mark <file> <why it stays, or nothing> -> its list line into _ARCHIVE_OUT; 1, the refusal said, when its
-# place in the archive holds other bytes.
+# _archive_mark <file> <why it stays, or nothing> -> its line into _ARCHIVE_OUT; 1, refused, when its place holds
+# other bytes.
 _archive_mark() {
   local dest why="$2"
   case $'\n'"$_ARCHIVE_TRACKED" in *$'\n'"$1"$'\n'*) why="tracked by git" ;; esac
@@ -125,8 +123,8 @@ _archive_mark() {
   _ARCHIVE_OUT[${#_ARCHIVE_OUT[@]}]=$'move\t'"$1"$'\t'"$dest"
 }
 
-# archive_said <docs root> <said of a move> <said of a stay> -> the list on stdin, a line a file, the moves out of the
-# record counted into one line.
+# archive_said <docs root> <move word> <stay word> -> the list on stdin as a person reads it, the record's moves in one
+# line.
 archive_said() {
   awk -F'\t' -v r="$1/record/" -v m="$2" -v k="$3" '
     $1 == "stay" { print k " " $2 " — " $3 }
@@ -137,8 +135,8 @@ archive_said() {
 }
 
 # archive_list <plan> -> one line a file of the closing run: `move<TAB><src><TAB><dest>` or `stay<TAB><path><TAB><why>`;
-# 1 and one refusal line when the move could not happen. Whether the closing run itself has ended is left to the
-# caller: at the preview it has not.
+# 1 and one refusal line when the move could not happen. Whether the run has ended is the caller's question: at the
+# preview it has not.
 archive_list() {
   if ! _archive_subject "$1"; then
     printf 'bionic: archive refused — %s is not a plan\n' "$1"
@@ -234,14 +232,13 @@ archive_list() {
   [ "${#_ARCHIVE_OUT[@]}" = 0 ] || printf '%s\n' "${_ARCHIVE_OUT[@]}"
 }
 
-# _archive_said_run -> archive_run's `said` lines so far, as archive_said says them; it reads the caller's `said` and
-# `droot`.
+# _archive_said_run -> archive_run's `said` lines so far, through archive_said; reads its `said` and `droot`.
 _archive_said_run() {
   [ "${#said[@]}" = 0 ] || printf '%s\n' "${said[@]}" | archive_said "$droot" "bionic: archived" "bionic: archive kept"
 }
 
-# _archive_prune <dir> -> <dir> and the folders above it removed while empty, short of the docs root's own folders; it
-# reads the caller's `droot`. The list is sorted, so a folder is tried once its files have gone.
+# _archive_prune <dir> -> <dir> and empty folders above it removed, short of the docs root's own; reads its
+# caller's `droot`. Sorted, a folder is tried once its files are gone.
 _archive_prune() {
   local d="$1"
   while case "$d" in "$droot"/plans|"$droot"/specs|"$droot"/adrs|"$droot"/record|"$droot"/ideas) false ;; "$droot"/*) true ;; *) false ;; esac; do
@@ -250,8 +247,8 @@ _archive_prune() {
   done
 }
 
-# archive_run <plan> -> the list acted on, said as archive_said says it. A copy the archive holds byte for byte is
-# dropped, so a rerun finishes; folders the move empties go.
+# archive_run <plan> -> the list acted on, said through archive_said. A copy the archive holds byte for byte is
+# dropped, so a rerun finishes.
 archive_run() {
   local list kind a b droot slug moved=0 held said=() made="" from=""
   list="$(archive_list "$1")" || { printf '%s\n' "$list"; return 1; }
