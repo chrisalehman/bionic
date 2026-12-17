@@ -1924,12 +1924,12 @@ RR_MATRIX
     return 1
   }
 
-  rr_gap() {  # <what is missing> <the command that states it> [<what to do>]
+  rr_gap() {  # <what is missing> <the command that states it>
     die_run "REFUSED — $1: ${3:-state it} before the card, then render again; no page is recorded and no approval is put." "bash ${HOOK_DIR}/session-poker.sh $2"
     [ "$RR_PREVIEW" = yes ] || exit 1
   }
   rr_unstated() {
-    if proof_findings_standing "$PV_PLAN" 2>/dev/null | /usr/bin/grep -q "^$2 S1 "; then
+    if proof_findings_standing "$PV_PLAN" 2>/dev/null | /usr/bin/grep "^$2 S1 " >/dev/null; then
       rr_gap "$1, and its finding ($2) is an S1, never waived" "brief <review row>" "fix it with a row, then draw its reader with that command,"
     else
       rr_gap "$1, and no finding${2:+ ($2)} states what you would see go wrong if it is waived" "finding-move ${2:-<record>#<n>} stated '<what goes wrong>'"
