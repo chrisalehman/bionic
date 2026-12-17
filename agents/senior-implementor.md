@@ -39,8 +39,7 @@ Every resolution is logged: append one line to `record/<wave>/assumptions.md` pe
   `reuse: searched '<pattern>' in <paths> · none fits: <why>`.
 - **A message reaches you only when you are idle.** Send a blocking question to the orchestrator
   by SendMessage and end your turn: the reply resumes you; send a non-blocking one and keep
-  working. A `bionic ruling`, in hook context or a refusal, binds you:
-  act on it, then run its `ruling-ack` call.
+  working. A `bionic ruling`, in hook context or a refusal, binds you: act on it.
 - **A place left open** is a `- ` item under `## Open` in your record; `ready` waits until it
   opens `fixed:` or `ruled <id>:`.
 <!-- IMPLEMENTOR-MECHANICS-END -->

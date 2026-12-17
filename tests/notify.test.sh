@@ -198,7 +198,7 @@ Answer the fixture's requirement with a design small enough to read whole.
 
 | Requirement | Approach | Criterion | Test type | Test | Fails when |
 |---|---|---|---|---|---|
-| REQ-1 | source pin | AC-1.1 the first criterion | static | `grep` | the pin is gone |
+| REQ-1 | source pin | AC-1.1 | static | `grep` | the pin is gone |
 FIXEOF
   bound_marker "$r" "$SID" "$p"
   ( cd "$r" && git add -f .bionic/docs && git commit -qm fixture ) >/dev/null 2>&1
@@ -889,5 +889,25 @@ AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(ow
 expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/card.sh:.*approve:step')"
 expect_eq "AS8a every opener passes its answers" "" \
   "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -v -- '--answers ' | cut -d: -f1 | sort -u | paste -sd' ' -)"
+
+
+section "§PASTED: an approval typed above a pasted log is not recorded; the ask stays open and the next plain answer is"
+# fails-when: lib/said.sh cuts a pasted block before it compares, so "approved" above a pasted log closes the release's
+# ask and is recorded as its approval, or the mixed message uses the ask up, so the plain answer after it is refused.
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
+RPS="$(nt_run nt-pasted)"
+nt_owed "$RPS" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
+ps_approvals() { /usr/bin/grep -cF '|ev=approval|key=release|' "$(run_log "$(nt_plan "$RPS")")"; }
+expect_eq "PS0 precondition: the ask is open and no approval is recorded" "approve:release|0" "$(nt_owed "$RPS" owed_list | cut -f1)|$(ps_approvals)"
+said_after "$RPS" $'approved\n<pasted_content id="p1">\nERROR: build failed\napproved\n</pasted_content id="p1">'
+nt_say "$RPS" approve release
+expect_eq "PS1 approved above a pasted log is refused and records no approval" "1|0" "$([ "$RC" != 0 ] && echo 1)|$(ps_approvals)"
+expect_contains "PS1a …and the ask stays open" "approve:release" "$(nt_owed "$RPS" owed_list | cut -f1)"
+said_after "$RPS" approved; PS_ID="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"
+nt_say "$RPS" approve release
+expect_eq "PS2 the next plain answer is recorded, with its own message" "0|1|1" \
+  "$RC|$(ps_approvals)|$(/usr/bin/grep -F '|ev=approval|key=release|' "$(run_log "$(nt_plan "$RPS")")" | /usr/bin/grep -cF "|message=$PS_ID")"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+expect_absent "PS2a …and closes the ask" "approve:release" "$(nt_owed "$RPS" owed_list | cut -f1)"
 
 finish
