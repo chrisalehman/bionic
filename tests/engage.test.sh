@@ -849,7 +849,7 @@ E11_CTX="$(e10_ctx)"
 expect_contains "E11g a setting naming no folder is told it no longer applies" "docs-root: no longer applies" "$E11_CTX"
 expect_contains "E11g …and that the folder is not there" "$R21/gone/folder does not exist" "$E11_CTX"
 expect_absent "E11g …and is given no command" "$E11_LEAD" "$E11_CTX"
-expect_eq "E11h no page offers the setting: only the message names it" "hooks/engage.sh" "$(cd "$BIONIC_SCRIPTS_DIR" &&
+expect_eq "E11h only the message names the setting" "hooks/engage.sh" "$(cd "$BIONIC_SCRIPTS_DIR" &&
   /usr/bin/grep -rlF 'docs-root:' hooks/engage.sh skills agents agents-src payload/context payload/commands README.md)"
 
 section "E12 — a run touched within seven days is live, and one older is not"
