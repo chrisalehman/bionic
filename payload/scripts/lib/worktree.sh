@@ -416,7 +416,7 @@ _wt_land_checks() {  # <tree> <onto> <plan or empty> <need checkout 1|0> -> 0, o
   # fix born of a failing review the judge reads (lib/line.sh `line_born_failing`, when loaded), or a correction past the merge.
   if [ -n "$plan" ]; then
     judged_cur="$(_wt_plan_current "$plan")" || {
-      _wt_refuse "place-unreadable plan=${plan} — the run's step could not be read, so whether it was judged for integration is not known; land again once the run's facts read"; return 2; }
+      _wt_refuse "place-unreadable plan=${plan} — $(bionic_unread "the run's step"), so whether it was judged for integration is not known; land again once the run's facts read"; return 2; }
     case "${judged_cur%[ab]}" in
       8|9) row="$(_wt_proofs_row "$root" "$plan" "$wt_abs")" && kind="$(worktree_row_kind "$plan" "$row")" || kind=""
            [ "$kind" = integrate ] && {
@@ -683,9 +683,9 @@ _wt_proofs_cut() {  # <record path> -> 0 cut, 1 not
 _wt_log_put() {  # <record or log path> <event type> <key=value>... -> 0 appended, 1 not (proofs=unwritten)
   local log
   _WT_PROOFS_SAW=""
-  bionic_need reader.sh reader_log_in && log="$(reader_log_in "${1%/*}")" || { _WT_PROOFS_SAW="lib/reader.sh could not be loaded"; return 1; }
+  bionic_need reader.sh reader_log_in && log="$(reader_log_in "${1%/*}")" || { _WT_PROOFS_SAW="$(bionic_unloaded lib/reader.sh)"; return 1; }
   shift
-  bionic_need log.sh log_append || { _WT_PROOFS_SAW="lib/log.sh could not be loaded"; return 1; }
+  bionic_need log.sh log_append || { _WT_PROOFS_SAW="$(bionic_unloaded lib/log.sh)"; return 1; }
   RUN_LOG="$log" log_append "$@" && return 0
   _WT_PROOFS_SAW="${_WT_PROOFS_SAW:-the appender of the log refused the line}"
   return 1
@@ -699,7 +699,7 @@ _wt_proofs_write() {  # <file> <text> -> 0 appended, 1 not (the proofs=unwritten
   ! _wt_proofs_cut "$1" || lead="$nl"
   _wt_proofs_private "$1" || { _WT_PROOFS_SAW="no private file could be made beside the record"; return 1; }
   priv="$BIONIC_NEW"
-  { printf '%s%s\n' "$lead" "$block" >| "$priv"; } 2>/dev/null || { rm -f "$priv"; _WT_PROOFS_SAW="the private file could not be written"; return 1; }
+  { printf '%s%s\n' "$lead" "$block" >| "$priv"; } 2>/dev/null || { rm -f "$priv"; _WT_PROOFS_SAW="$(bionic_unwritten "the private file")"; return 1; }
   size="$(wc -c < "$priv" 2>/dev/null)"; size="${size//[!0-9]/}"
   before=0; [ ! -e "$1" ] || { before="$(wc -c < "$1" 2>/dev/null)"; before="${before//[!0-9]/}"; }
   if [ -z "$size" ] || [ -z "$before" ]; then rm -f "$priv"; _WT_PROOFS_SAW="the block or the record could not be measured"; return 1; fi
@@ -851,7 +851,7 @@ worktree_remove_landed() {  # <root> <tree> <landed commit> -> 0 · 1 · 2
 $(_wt_checkouts "$root" | tail -n +2 | cut -f2)
 EOF
   [ -n "$linked" ] || { printf 'it is not a linked tree of %s' "$root"; return 2; }
-  head="$(git -C "$wt" rev-parse --verify -q HEAD 2>/dev/null)" || { printf 'its head cannot be read'; return 2; }
+  head="$(git -C "$wt" rev-parse --verify -q HEAD 2>/dev/null)" || { bionic_unread 'its head'; return 2; }
   git -C "$root" merge-base --is-ancestor "$head" "$3" 2>/dev/null \
     || { printf 'its head %.12s is not in the landed commit %.12s' "$head" "$3"; return 2; }
   _wt_tree_remove "$wt" "$root" || { printf 'git worktree remove refused it (changes in the tree?)'; return 2; }

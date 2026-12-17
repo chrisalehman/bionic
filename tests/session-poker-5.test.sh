@@ -1268,12 +1268,15 @@ RST="$(make_repo standing)"; STG_P="$(s34_plan "$RST" 4)"
 ST_LOG="$(run_log "$STG_P")"
 st_ev() { /usr/bin/grep -c '|ev=instruct|' "$ST_LOG" 2>/dev/null; }
 said_as typed "$RST" 'push as the named account only'
+spoke "$RST" instruct; ST_Q="$RC|$(st_ev)"
+expect_eq "ST-0 a message with no prefix gives nothing (exit 1): no instruct event" "1|0" "$ST_Q"
+said_as typed "$RST" 'instruction: push as the named account only'
 spoke "$RST" instruct
-expect_eq "ST-1 the person's latest message is given (exit 0): one instruct event, I1, carrying it" "0|1" \
+expect_eq "ST-1 the words the person typed after \"instruction:\" are given (exit 0): one instruct event, I1, carrying them" "0|1" \
   "$RC|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I1|said=push as the named account only|' "$ST_LOG")"
 spoke "$RST" instruct 'words nobody typed'
 expect_eq "ST-2 words passed to the verb are its usage error (exit 2), and no event is written" "2|1" "$RC|$(st_ev)"
-said_as typed "$RST" 'keep each reply under ten lines'
+said_as typed "$RST" 'Instruction: keep each reply under ten lines'
 spoke "$RST" instruct
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
@@ -1297,54 +1300,87 @@ poke "$RST" instruct dispose I1 file --by D1
 expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: one disposal whose said= holds D1's title and the person's reply, by=D1" "0|1" \
   "$RC|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|by=D1|" "$ST_LOG")"
 [ "$RC" = 0 ] || show_out 4
-said_as typed "$RST" 'go on | stop'; spoke "$RST" instruct; ST_B="$RC"; said_as typed "$RST" 'that is all | thanks'; spoke "$RST" end
-expect_eq "ST-8 instruct and end take words holding a bar, each as ¦" "0|1|0|1" "$ST_B|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")|$RC|$(grep -c '|ev=abandon|said=that is all ¦ thanks|' "$ST_LOG")"
+said_as typed "$RST" 'instruction: go on | stop'; spoke "$RST" instruct
+expect_eq "ST-8 instruct takes words holding a bar, as ¦" "0|1" "$RC|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")"
 
-section "§ACT-LATEST: an act the person starts records their latest whole message, its id and its session, and prints none of it"
-# fails-when: an act reads a words argument, takes the first message of the run, takes a teammate's entry as the
-# person's, writes no message= or session=, prints the words, or writes an event when no message can be read.
-RAL="$(made_repo act-latest)"; ALP="$(s34_plan "$RAL" 4)"; ALL="$(run_log "$ALP")"; git -C "$RAL" branch wave/01-fixture
-AL_W='zebra-17 is the latest word'
-said_as typed "$RAL" 'an older message, not the act' "$AL_W"; said_as teammate "$RAL" 'a teammate wrote this after'
-AL_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$SP_SCR/lib" "$RAL")/$SID.jsonl"
-AL_ID="$(jq -r 'select(.origin.kind? == "human") | .uuid' "$AL_TX" | tail -1)"
-expect_contains "AL-0 the fixture's latest typed entry has an id" "-" "$AL_ID"
-al_n() { /usr/bin/grep -c "${1%|}|\(.*|\)\{0,1\}${2:-said}=$AL_W|message=$AL_ID|session=$SID|" "$ALL"; }  # <event prefix> [<field>]
-AL_OUT=""; AL_RC=""; al() { spoke "$RAL" "$@"; AL_OUT="$AL_OUT$OUT"; AL_RC="$AL_RC$RC "; }
-al instruct; al instruct dispose I1 file; al instruct lift I1; al order; al order lift; al task-add T5 --drop; al check-from
-expect_eq "AL-1 instruct, its home in the person's file, its lift, order, its lift, a drop and check-from take no words and exit 0" \
-  "0 0 0 0 0 0 0 " "$AL_RC"
-expect_eq "AL-2 …each event holds the latest message, its id and the session: given, disposed, lifted, order given and lifted, drop, judge" \
-  "1 1 1 1 1 1 1" "$(al_n '|ev=instruct|act=given|id=I1|') $(al_n '|ev=instruct|act=disposed|id=I1|to=file|') $(al_n '|ev=instruct|act=lifted|id=I1|') $(al_n '|ev=order|act=given|') $(al_n '|ev=order|act=lifted|') $(al_n '|ev=drop|row=T5|' why) $(al_n '|ev=approval|key=judge|')"
-expect_eq "AL-3 …and no line they print holds the words" "0" "$(printf '%s\n' "$AL_OUT" | /usr/bin/grep -c zebra-17)"
-AL_U=""; for a in 'end words' 'order words' 'task-add T5 --drop words' 'instruct lift I1 words'; do
+section "§CLEAR-YES: an act the person starts is taken on their latest message stating it, or on a yes to the one question it opens; any other message takes none"
+# fails-when: an act is taken on "thanks, looks good", "don't end the run" or "should we end the run?"; the refusal puts
+# no question, or a second one for the same act; the answer its question states is not taken; a stated wording opens a
+# question; an act's event names a message that neither states nor answers it; one message drives the act twice.
+RCY="$(made_repo clear-yes)"; CYP="$(s34_plan "$RCY" 4)"; CYL="$(run_log "$CYP")"; git -C "$RCY" branch wave/01-fixture
+cy_n() { /usr/bin/grep -c "$1" "$CYL" || :; }
+cy_acts() { cy_n '|ev=\(instruct\|order\|drop\|abandon\)|\||ev=approval|key=judge|'; }
+cy_yes() { case "$1" in yes|*': yes') echo yes ;; esac; }  # <reply> -> yes when it is a plain yes, or one by the ask's name
+cy_id() { printf '30000000-0000-4000-8000-%012d' "$SAID_N"; }  # the id said_as gave the last message
+# cy_reply -> the reply the last refusal's question states last: a plain yes, or yes by the ask's name
+cy_reply() { printf '%s\n' "$OUT" | sed -n 's/.*"\([^"]*\)"\. On their reply.*/\1/p'; }
+CY_OUT=""; CY_RC=""; cy() { spoke "$RCY" "$@"; CY_OUT="$CY_OUT$OUT"$'\n'; CY_RC="$CY_RC$RC "; }
+said_as typed "$RCY" 'thanks, looks good'
+cy end; cy order; cy instruct; cy task-add T5 --drop; cy check-from
+expect_eq "CY-1 AC-5.1 end, order, instruct, a drop and check-from on \"thanks, looks good\" are each refused (exit 1), and no act is written" \
+  "1 1 1 1 1 |0" "$CY_RC|$(cy_acts)"
+CY_Q=""; for q in 'End the run of wave-01-fixture.plan.md?' 'Record "thanks, looks good" as an order' 'Record "thanks, looks good" as a standing instruction' \
+  'Drop T5, so it is never built?' 'Judge every landing and the release check from '; do
+  CY_Q="$CY_Q$(printf '%s\n' "$CY_OUT" | /usr/bin/grep -c "Ask them: $q.*yes\"\. On their reply")"; done
+expect_eq "CY-2 AC-5.2 …each refusal puts one question stating its act, which a yes answers" "11111" "$CY_Q"
+said_as typed "$RCY" "don't end the run"; spoke "$RCY" end; CY_D="$RC"; said_as typed "$RCY" 'should we end the run?'; spoke "$RCY" end
+expect_eq "CY-3 AC-5.4 \"don't end the run\" and \"should we end the run?\" end nothing (exit 1 each), the act asked once" \
+  "1 1|1|0" "$CY_D $RC|$(cy_n '|ev=ask|key=act:end|')|$(cy_n '|ev=abandon|')"
+spoke "$RCY" task-add T5 --drop; CY_A="$(cy_reply)"; SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RCY" "$CY_A"; CY_ID="$(cy_id)"
+spoke "$RCY" task-add T5 --drop
+expect_eq "CY-4 AC-5.2 AC-5.5 the answer its question states, typed after it, drops T5 (exit 0): the drop and the ask's close name that message" \
+  "yes|0|1|1" "$(cy_yes "$CY_A")|$RC|$(cy_n "|ev=drop|row=T5|why=$CY_A|message=$CY_ID|session=$SID|")|$(cy_n "|ev=ask|key=act:drop-T5|.*reply=task-add|message=$CY_ID|")"
+said_as typed "$RCY" 'check from here'; CY_ID="$(cy_id)"; CY_OUT=""; CY_RC=""; cy check-from
+expect_eq "CY-5 AC-5.3 AC-5.5 \"check from here\" moves the judge (exit 0) with no question, the approval naming the message" \
+  "0 |1|0" "$CY_RC|$(cy_n "|ev=approval|key=judge|.*|said=check from here|message=$CY_ID|session=$SID|")|$(printf '%s' "$CY_OUT" | /usr/bin/grep -c 'Ask them')"
+spoke "$RCY" check-from
+expect_eq "CY-6 …the message used, the same act run again is asked (exit 1), and the judge moved once" "1|1" "$RC|$(cy_n '|ev=approval|key=judge|')"
+CY_OUT=""; CY_RC=""
+said_as typed "$RCY" $'Order:  hold\tthe suites'; CY_O="$(cy_id)"; cy order
+said_as typed "$RCY" 'lift the order'; CY_L="$(cy_id)"; cy order lift
+said_as typed "$RCY" 'instruction: keep each reply short'; CY_I="$(cy_id)"; cy instruct
+said_as typed "$RCY" 'Lift I1.'; CY_IL="$(cy_id)"; cy instruct lift I1
+expect_eq "CY-7 AC-5.3 an order and an instruction typed after their prefix, and the wordings of their lifts, are each taken (exit 0) with no question" \
+  "0 0 0 0 |0" "$CY_RC|$(printf '%s' "$CY_OUT" | /usr/bin/grep -c 'Ask them')"
+expect_eq "CY-7b AC-5.5 …each event holds the words it rests on and that message's id: the order's and instruction's own words, the lifts' wordings" "1 1 1 1" \
+  "$(cy_n "|ev=order|act=given|said=hold the suites|message=$CY_O|") $(cy_n "|ev=order|act=lifted|said=lift the order|message=$CY_L|") $(cy_n "|ev=instruct|act=given|id=I1|said=keep each reply short|message=$CY_I|") $(cy_n "|ev=instruct|act=lifted|id=I1|said=Lift I1.|message=$CY_IL|")"
+said_as typed "$RCY" 'hold every suite until I say'; spoke "$RCY" order; CY_A="$(cy_reply)"; CY_R="$RC"
+expect_eq "CY-8 a message with no prefix is refused as an order (exit 1), the question quoting it" "1|1" \
+  "$CY_R|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them: Record "hold every suite until I say" as an order')"
+SAID_AT=2030-01-01T00:01:00.000Z said_as typed "$RCY" "$CY_A"; CY_ID="$(cy_id)"; spoke "$RCY" order
+expect_eq "CY-8b AC-5.2 AC-5.5 …its yes records the quoted words as the order (exit 0), naming the yes" "yes|0|1|1" \
+  "$(cy_yes "$CY_A")|$RC|$(cy_n "|ev=order|act=given|said=hold every suite until I say|message=$CY_ID|")|$(cy_n "|ev=ask|key=act:give-order|.*reply=order|message=$CY_ID|")"
+said_as typed "$RCY" 'End the run.'; CY_ID="$(cy_id)"; spoke "$RCY" end
+expect_eq "CY-9 AC-5.3 \"End the run.\" ends it (exit 0): the hand end and the abandon each name the message" "0|1|1" \
+  "$RC|$(cy_n "|ev=hand|what=end|.*message=$CY_ID|session=$SID|.*why=End the run.|")|$(cy_n "|ev=abandon|said=End the run.|message=$CY_ID|session=$SID|")"
+CY_U=""; for a in 'end words' 'order words' 'task-add T5 --drop words' 'instruct lift I1 words'; do
   # shellcheck disable=SC2086  # each case's words split as the verb's operands
-  spoke "$RAL" $a; AL_U="$AL_U$RC "; done
-spoke "$RAL" check-from 'the person said so'; AL_U="$AL_U$RC "
-expect_eq "AL-4 an act passed words is its usage error (exit 2) and writes nothing" "2 2 2 2 2 |1" \
-  "$AL_U|$(/usr/bin/grep -c '|ev=order|act=given|' "$ALL")"
+  spoke "$RCY" $a; CY_U="$CY_U$RC "; done
+spoke "$RCY" check-from 'the person said so'; CY_U="$CY_U$RC "
+expect_eq "CY-10 an act passed words is its usage error (exit 2) and writes nothing" "2 2 2 2 2 |2" \
+  "$CY_U|$(cy_n '|ev=order|act=given|')"
 RAN="$(made_repo act-unread)"; ANP="$(s34_plan "$RAN" 4)"; spoke "$RAN" end
-expect_eq "AL-5 with no transcript to read, end is refused (exit 1) saying no message was read, and no end is written" "1|1|0" \
+expect_eq "CY-11 with no transcript to read, end is refused (exit 1) saying no message was read, and no end is written" "1|1|0" \
   "$RC|$(outg -c 'no message the person typed')|$(/usr/bin/grep -c '|ev=abandon|' "$(run_log "$ANP")")"
-spoke "$RAL" end
-expect_eq "AL-6 end on the latest message (exit 0): the hand end and the abandon each hold it, its id and the session" "0|1|1" \
-  "$RC|$(/usr/bin/grep -c "|ev=hand|what=end|.*message=$AL_ID|session=$SID|.*why=$AL_W|" "$ALL")|$(al_n '|ev=abandon|')"
 
-section "§SILENT: no verb that records an answer or an act prints the person's words, and no act opens an ask"
-# fails-when: a recorder, or its refusal, prints the message it read on stdout or stderr; an act opens an ask.
+section "§SILENT: no verb that records an answer prints the person's words; an act on words stating none asks, quoting them only to record them as an order or an instruction"
+# fails-when: a recorder, or its refusal, prints the message it read on stdout or stderr; an act on such words is taken,
+# or opens no ask; the question of an act that records no words of theirs quotes them.
 RSL="$(made_repo silent)"; SLP="$(s34_plan "$RSL" 4)"; SLL="$(run_log "$SLP")"; git -C "$RSL" branch wave/01-fixture
 LOG_AT=2026-01-01T10:00:00Z poke "$RSL" decisions put D1 'the first' --holds none --options 2
 SL_W='zebra-17 hold on, I do not understand'; SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RSL" "$SL_W"
 sl_asks() { /usr/bin/grep -c '|ev=ask|' "$SLL"; }
 SL_OUT=""; SL_RC=""; sl() { spoke "$RSL" "$@"; SL_OUT="$SL_OUT$OUT"; SL_RC="$SL_RC$RC "; }
 sl approve plan; sl approve D1; sl decisions rule D1; sl waive evidence; sl waive AC-1.1; sl reply; sl approve raise fix-cap --adds 5
-SL_A="$(sl_asks)"
-sl instruct; sl order; sl order lift; sl task-add T5 --drop; sl check-from; sl end
-expect_eq "SL-1 the acts, end the last, take the message (exit 0) and open no ask; asks stood open before them" "0 0 0 0 0 0 |$SL_A|yes" \
-  "${SL_RC#* * * * * * * }|$(sl_asks)|$([ "$SL_A" -gt 0 ] && echo yes)"
+SL_A="$(sl_asks)"; SL_RC=""
+sl task-add T5 --drop; sl check-from; sl end
+SL_Q=""; spoke "$RSL" instruct; SL_Q="$SL_Q$OUT"$'\n'; SL_RC="$SL_RC$RC "; spoke "$RSL" order; SL_Q="$SL_Q$OUT"$'\n'; SL_RC="$SL_RC$RC "
+expect_eq "SL-1 a drop, check-from, end, instruct and order on it are refused (exit 1), each opening its ask; asks stood open before them" "1 1 1 1 1 |$((SL_A + 5))|yes" \
+  "$SL_RC|$(sl_asks)|$([ "$SL_A" -gt 0 ] && echo yes)"
 expect_eq "SL-2 the run's log holds the person's words, so the search below can find them" "yes" \
   "$([ "$(/usr/bin/grep -c zebra-17 "$SLL")" -gt 0 ] && echo yes)"
-expect_eq "SL-3 …and no line any answer's verb, act or refusal printed holds them" "0" "$(printf '%s\n' "$SL_OUT" | /usr/bin/grep -c zebra-17)"
+expect_eq "SL-3 …no line any answer's verb, refusal, or the drop's, check-from's or end's question printed holds them; the instruction's and the order's questions quote them" "0|2" \
+  "$(printf '%s\n' "$SL_OUT" | /usr/bin/grep -c zebra-17)|$(printf '%s\n' "$SL_Q" | /usr/bin/grep -c "Ask them: Record \"$SL_W\" as ")"
 
 section "§AGAIN-ASK: a deferral carried a second time is an ask the Step 1 card opens and the person's reply answers"
 # fails-when: the card reads words from the requirements file's again: line, opens no ask, renders before the reply,
@@ -1424,14 +1460,14 @@ expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 appr
 # line it read, so the zero is read through an extractor that found the line. The waiver is the stated answer to its ask.
 spoke "$RSR" waive adversarial; SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RSR" waive
 spoke "$RSR" waive adversarial; RS_W="$RC"; RS_WOUT="$OUT"
-SAID_AT=2099-01-01T00:00:01.000Z said_as typed "$RSR" "the row${RS_B}is not needed"
+SAID_AT=2099-01-01T00:00:01.000Z said_as typed "$RSR" "drop${RS_B}T5"
 spoke "$RSR" task-add T5 --drop; RS_D="$RC"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need line.sh line_hand_event && line_hand_event "$2" amend "$3"' _ "$RS_LIB" "$RSP" "an amend${RS_B}for a reason"; RS_H="$?"
 bash -c '. "$1/proof.sh" >/dev/null 2>&1; proof_finding_event "$2" "ref=rec#1" to=defer "title=$3"' _ "$RS_LIB" "$RSP" "A title${RS_B}of a finding"; RS_F="$?"
 expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the finding" "0 0 0 0" "$RS_W $RS_D $RS_H $RS_F"
 [ "$RS_W" = 0 ] || printf '%s\n' "$RS_WOUT" | head -3
 expect_eq "SA-RS2b …and each is in the log with a space where the byte was: waiver, drop, hand act, finding" "1 1 1 1" \
-  "$(rs_n '|ev=waiver|question=adversarial|.*|said=waive|') $(rs_n '|ev=drop|row=T5|why=the row is not needed|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
+  "$(rs_n '|ev=waiver|question=adversarial|.*|said=waive|') $(rs_n '|ev=drop|row=T5|why=drop T5|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
 expect_eq "SA-RS2c …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"

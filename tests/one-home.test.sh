@@ -115,21 +115,22 @@ section "§ONE-JOB: each repeated job of the poker is worked out once, and a pla
 # not load, or makes its own test of an open run, instead of calling the one helper in hooks/session-poker.sh; or a
 # second copy planted in a part is not found by its site.
 OH_POKER="hooks/session-poker.sh hooks/poker/line.sh hooks/poker/plan.sh hooks/poker/proof.sh hooks/poker/roster.sh hooks/poker/sitrep.sh hooks/poker/tick.sh"
-# oh_job_sites <root> <ERE> -> `<file>:<line>` of each code line of the poker's files under <root> matching it
+# oh_job_sites <root> <ERE> [<files>] -> `<file>:<line>` of each code line of the files (the poker's) under <root> matching it
 oh_job_sites() {
   # shellcheck disable=SC2086 # the file list splits on its spaces: each is one relative path, no space in it
-  ( cd "$1" && /usr/bin/grep -nE -- "$2" $OH_POKER ) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1,2
+  ( cd "$1" && /usr/bin/grep -nE -- "$2" ${3:-$OH_POKER} ) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1,2
 }
-# oh_job <ERE> -> `<n> <files>` over the source tree, as oh_where counts
+# oh_job <ERE> [<files>] -> `<n> <files>` over the source tree, as oh_where counts
 oh_job() {
-  local s; s="$(oh_job_sites "$REPO" "$1")"
+  local s; s="$(oh_job_sites "$REPO" "$1" "${2:-}")"
   printf '%s %s' "$(printf '%s' "$s" | /usr/bin/grep -c .)" "$(printf '%s\n' "$s" | cut -d: -f1 | /usr/bin/grep . | LC_ALL=C sort -u | paste -sd, -)"
 }
 # A refusal opens on `REFUSED —` or `<verb> refused —`; a WARN line refuses nothing and is not one of these jobs.
 OH_REFUSAL='die "(REFUSED|[a-z-]+ refused) — [^"]*'
-OH_UNREAD="$OH_REFUSAL(could not|cannot) be (read|opened)"
-OH_UNWRITTEN="$OH_REFUSAL((could not|cannot) (be written|be appended|be made|take|write)|took no|no (temporary|scratch))"
-OH_UNLOADED="$OH_REFUSAL(cannot be loaded|could not be loaded|did not load)"
+# The one refusal of each says its sentence through lib/loader.sh, so the call is its site.
+OH_UNREAD="$OH_REFUSAL(could not|cannot) be (read|opened)|die \"REFUSED — [$][(]bionic_unread "
+OH_UNWRITTEN="$OH_REFUSAL((could not|cannot) (be written|be appended|be made|take|write)|took no|no (temporary|scratch))|die \"REFUSED — [$][(]bionic_unwritten "
+OH_UNLOADED="$OH_REFUSAL(cannot be loaded|could not be loaded|did not load)|die \"REFUSED — [$][(]bionic_unloaded "
 OH_NO_RUN="$OH_REFUSAL(no open run|bound to no open run)"
 expect_eq "(j1) a record that could not be read is refused in one line, in session-poker.sh" "1 hooks/session-poker.sh" "$(oh_job "$OH_UNREAD")"
 expect_eq "(j2) a record that could not be written is refused in one line, in session-poker.sh" "1 hooks/session-poker.sh" "$(oh_job "$OH_UNWRITTEN")"
@@ -153,7 +154,7 @@ expect_regex "(j5) …the parts that write them call poker_unwritten" 'line[.]sh
 OH_CALLS="$(oh_job_calls poker_need)"
 expect_regex "(j5) …the parts that load a library call poker_need" 'line[.]sh=[1-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$OH_CALLS"
 OH_CALLS="$(oh_job_calls poker_needs_open_run)"
-expect_regex "(j5) …and the verbs that write to the open run call poker_needs_open_run" 'line[.]sh=[1-9].*proof[.]sh=[1-9].*roster[.]sh=[1-9]' "$OH_CALLS"
+expect_regex "(j5) …and the verbs that write to the open run call poker_needs_open_run" 'line[.]sh=[1-9].*proof[.]sh=[1-9]' "$OH_CALLS"
 
 # A second copy planted in a part's copy is found, and named by its file and line.
 OH_T="$SANDBOX/job"; mkdir -p "$OH_T/hooks/poker"
@@ -163,5 +164,60 @@ OH_PLANT="hooks/poker/tick.sh:$(/usr/bin/grep -c '' "$OH_T/hooks/poker/tick.sh")
 expect_eq "(j6-pre) the copied parts hold the one home, as the source does" "$(oh_job_sites "$REPO" "$OH_UNREAD")" \
   "$(oh_job_sites "$OH_T" "$OH_UNREAD" | /usr/bin/grep -v "^hooks/poker/tick.sh:")"
 expect_contains "(j6) a planted second copy of the failed read is found by its site" "$OH_PLANT" "$(oh_job_sites "$OH_T" "$OH_UNREAD")"
+
+section "§ONE-JOB-LIB: the libraries and scripts say a failed read, a failed write and an unloaded library in one place"
+# fails-when: a library or script words its own failed read, failed write or unloaded library instead of calling
+# lib/loader.sh's sentence, the poker's helpers word their own, or a planted copy is not found by its site.
+OH_LIBS="payload/scripts/lib/loader.sh payload/scripts/lib/line.sh payload/scripts/lib/proof.sh payload/scripts/lib/said.sh payload/scripts/lib/worktree.sh payload/scripts/lib/reader.sh payload/scripts/lib/time.sh payload/scripts/lib/walls.sh payload/scripts/lib/units.sh payload/scripts/card.sh payload/scripts/close-out.sh payload/scripts/spawn-worktree.sh hooks/poker/judge.sh hooks/preflight-probe.sh"
+OH_L_UNREAD='(could not|cannot) be read'
+OH_L_UNWRITTEN='(could not|cannot) be (written|appended)'
+OH_L_UNLOADED='(could not|cannot) be loaded|(did|do) not load'
+expect_eq "(l1) a failed read is worded once, in loader.sh" "1 payload/scripts/lib/loader.sh" "$(oh_job "$OH_L_UNREAD" "$OH_LIBS")"
+expect_eq "(l2) a failed write is worded once, in loader.sh" "1 payload/scripts/lib/loader.sh" "$(oh_job "$OH_L_UNWRITTEN" "$OH_LIBS")"
+expect_eq "(l3) an unloaded library is worded once, in loader.sh" "1 payload/scripts/lib/loader.sh" "$(oh_job "$OH_L_UNLOADED" "$OH_LIBS")"
+expect_eq "(l4) the poker's helpers say them through loader.sh" "1 1 1" \
+  "$(for f in bionic_unread bionic_unwritten bionic_unloaded; do oh_job_sites "$REPO" "[$][(]$f " hooks/session-poker.sh | /usr/bin/grep -c .; done | paste -sd' ' -)"
+OH_SAID="$(bash -c '. "$1/payload/scripts/lib/loader.sh"; BIONIC_LIB=/x/lib; printf "%s|%s|%s" "$(bionic_unread "the log")" "$(bionic_unwritten "the log")" "$(bionic_unloaded lib/a.sh)"' _ "$REPO")"
+expect_eq "(l5) each sentence names what failed, and an unloaded library where it was looked for and the fix" \
+  "the log could not be read|the log could not be written|lib/a.sh could not be loaded from /x/lib; reinstall the plugin (claude plugin install bionic@bionic)" "$OH_SAID"
+OH_T="$SANDBOX/job-lib"; mkdir -p "$OH_T/hooks/poker" "$OH_T/payload/scripts/lib"
+for f in $OH_LIBS; do cp "$REPO/$f" "$OH_T/$f"; done
+printf '%s\n' 'oh_plant() { _co_refuse "the run'"'"'s log could not be written"; }' >> "$OH_T/payload/scripts/close-out.sh"
+OH_PLANT="payload/scripts/close-out.sh:$(/usr/bin/grep -c '' "$OH_T/payload/scripts/close-out.sh")"
+expect_eq "(l6-pre) the copied files hold the one home, as the source does" "$(oh_job_sites "$REPO" "$OH_L_UNWRITTEN" "$OH_LIBS")" \
+  "$(oh_job_sites "$OH_T" "$OH_L_UNWRITTEN" "$OH_LIBS" | /usr/bin/grep -v "^payload/scripts/close-out.sh:")"
+expect_contains "(l6) a planted second copy of the failed write is found by its site" "$OH_PLANT" "$(oh_job_sites "$OH_T" "$OH_L_UNWRITTEN" "$OH_LIBS")"
+
+section "§ONE-JOB-FACT: the person's name, the time now, a named log's events and the unplanned budget each have one function"
+# fails-when: a second reader of git's user name, of the machine's clock, of a named log by path or of unplanned-runs
+# as a whole number is found, or the one function answers wrongly.
+OH_ALL="$OH_POKER $OH_LIBS hooks/stop-orders.sh hooks/session-sweeper.sh"
+expect_eq "(f1) git's user name is read once, in said.sh" "1 payload/scripts/lib/said.sh" "$(oh_job 'git .*config user[.]name 2>' "$OH_ALL")"
+expect_regex "(f1) …and the readers call person_name" 'line[.]sh=[1-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$(oh_job_calls person_name)"
+expect_eq "(f1) …lib/line.sh among them" "yes" "$(oh_calls 'person_name ' payload/scripts/lib/line.sh)"
+OH_G="$SANDBOX/who"; git init -q "$OH_G" 2>/dev/null
+# The suite's own identity is set in git's environment, over any config file: each read here sets it aside.
+oh_who() {  # <user.name> [said] -> `<name>/<rc>` as person_name reads it; with `said`, its refusal
+  git -C "${OH_G:?}" config user.name "$1"  # fails-when: the project's own config is the subject
+  env -u GIT_CONFIG_COUNT bash -c '. "$1/payload/scripts/lib/said.sh" >/dev/null 2>&1; person_name "$2"; r=$?
+    if [ -n "$3" ]; then printf "%s" "$PERSON_SAID"; else printf "%s/%s" "$PERSON_NAME" "$r"; fi' _ "$REPO" "$OH_G" "${2:-}"
+}
+expect_eq "(f2) a plain name is the person's" "Ada Lovelace/0" "$(oh_who 'Ada Lovelace')"
+expect_eq "(f2) …an empty one, one holding a bar, a date or a bracket is refused" "/1 /1 /1 /1" \
+  "$(oh_who ''; printf ' '; oh_who 'a|b'; printf ' '; oh_who 'Ada 2026-12-16'; printf ' '; oh_who 'Ada (x)')"
+OH_SAID="$(oh_who '' said)"
+expect_contains "(f2) …in one refusal naming git's setting" "git config user.name" "$OH_SAID"
+expect_eq "(f3) the machine's clock is read once, in time.sh" "1 payload/scripts/lib/time.sh" \
+  "$(oh_job 'date (-u )?[+]%s|time_local -1 %s' "$OH_ALL hooks/session-poker.sh")"
+expect_eq "(f3) …and the hooks that read it call clock_epoch" "yes yes yes" \
+  "$(oh_calls 'clock_epoch' hooks/stop-orders.sh hooks/session-sweeper.sh hooks/session-poker.sh)"
+OH_SAID="$(BIONIC_NOW_EPOCH=5 bash -c '. "$1/payload/scripts/lib/time.sh"; printf "%s %s" "$(time_now)" "$(clock_epoch)"' _ "$REPO")"
+expect_regex "(f3) …which reads the machine's clock where time_now honours the pin" '^5 1[0-9]{9}$' "$OH_SAID"
+expect_eq "(f4) a named log's events are read through reader_lines, never by cat" "0 " "$(oh_job 'reader_events\(\) \{ cat ' "$OH_ALL")"
+expect_eq "(f4) …close-out reads its named log through it" "yes" "$(oh_calls 'reader_events() { reader_lines ' payload/scripts/close-out.sh)"
+expect_eq "(f5) unplanned-runs is tested as a whole number once, in units.sh" "1 payload/scripts/lib/units.sh" \
+  "$(oh_job 'a whole number of unplanned' "$OH_ALL")"
+expect_eq "(f5) …and the plan check and regression-run call units_runs_budget" "yes yes" \
+  "$(oh_calls 'units_runs_budget ' payload/scripts/lib/units.sh hooks/poker/proof.sh)"
 
 finish

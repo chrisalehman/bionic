@@ -222,8 +222,6 @@ state_dir_made() {
   exit 2
 }
 
-# The machine's clock, never a suite's pinned one.
-now_epoch() { date -u +%s; }
 bionic_need time.sh _time_epoch
 
 bionic_need fields.sh line_field_v
@@ -347,7 +345,7 @@ case "$VERB" in
 
     state_dir_made
 
-    _at="${ORDER_AT:-$(now_epoch)}"
+    _at="${ORDER_AT:-$(clock_epoch)}"
     [ -f "$ORDERS_FILE" ] || printf '# bionic stop orders — schema %s — machine-local, safe to delete\n' \
       "$ORDER_SCHEMA" >> "$ORDERS_FILE" 2>/dev/null
     # `by=` sits before `target=`: target= stays last, so the readers' anchored matches stay exact.
@@ -579,7 +577,7 @@ EOF
       exit 2
     fi
     state_dir_made
-    _at="${ORDER_AT:-$(now_epoch)}"
+    _at="${ORDER_AT:-$(clock_epoch)}"
     [ -f "$ORDERS_FILE" ] || printf '# bionic stop orders — schema %s — machine-local, safe to delete\n' \
       "$ORDER_SCHEMA" >> "$ORDERS_FILE" 2>/dev/null
     if ! printf '%s|at=%s|epoch=%s|session=%s|by=orchestrator|why=%s|target=%s\n' \

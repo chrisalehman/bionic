@@ -320,9 +320,12 @@ expect_eq "END-0 precondition: the bound run reads open" open "$(en_state)"
 poke end 'words nobody typed here'
 expect_eq "END-1 words passed to end: the usage error (exit 2), the run stays open, nothing is written" "2|open|0|0" "$PRC|$(en_state)|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
 poke end
-expect_eq "END-2 on the person's latest message: exit 0, the run reads abandoned" "0|abandoned" "$PRC|$(en_state)"
-expect_eq "END-3 one abandon line and one hand line, each carrying the words" "1|1" \
-  "$(en_n '|ev=abandon|.*said=stop this run here')|$(en_n '|ev=hand|what=end|.*why=stop this run here')"
+expect_eq "END-2a on words that state no end: exit 1, the run still open, one question asked" "1|open|1" "$PRC|$(en_state)|$(/usr/bin/grep -c 'Ask them: End the run' "$SB/poke.out")"
+jq -c '.message.content = "yes" | .uuid = "e0d00000-0000-4000-8000-000000000001" | .timestamp = "2099-01-01T00:00:00.000Z"' "$FX/typed.jsonl" >> "$CFG/$SID.jsonl"
+poke end
+expect_eq "END-2 on the person's yes to that question: exit 0, the run reads abandoned" "0|abandoned" "$PRC|$(en_state)"
+expect_eq "END-3 one abandon line and one hand line, each carrying the yes and its message" "1|1" \
+  "$(en_n '|ev=abandon|said=yes|message=e0d00000-0000-4000-8000-000000000001|')|$(en_n '|ev=hand|what=end|.*message=e0d00000-0000-4000-8000-000000000001|.*why=yes')"
 EN_A="$GR/run.log"; EN_B="$(wc -c < "$EN_A" 2>/dev/null | tr -d ' ')"
 expect_eq "O-3 end publishes after its abandon line: the record's run.log is the home's log as it stood, its last line the abandon" \
   "same|abandon" "$(head -c "${EN_B:-0}" "$GL" | cmp -s - "$EN_A" && echo same)|$(tail -n 1 "$EN_A" | sed -n 's/^run\/v1|ev=\([a-z]*\)|.*/\1/p')"
