@@ -7,6 +7,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+. "$(dirname "$0")/lib/identity.sh"; git_reads_no_machine
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 LIB="$REPO_ROOT/payload/scripts/lib/archive.sh"
@@ -362,9 +363,9 @@ requirements: specs/epic-t/wave-01.requirements.md"
 put "$DT/specs/epic-t/wave-01.spec.md" 'a tracked spec'
 put "$DT/specs/epic-t/wave-01.requirements.md" 'untracked requirements'
 printf '*\n' > "$PT/.bionic/.gitignore"
-( cd "$PT" && git init -q . && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m seed \
+( cd "$PT" && git init -q . && git commit -q --allow-empty -m seed \
   && git add -f .bionic/docs/plans/epic-t/wave-01.plan.md .bionic/docs/specs/epic-t/wave-01.spec.md \
-  && git -c user.email=t@t -c user.name=t commit -q -m tracked ) >/dev/null 2>&1
+  && git commit -q -m tracked ) >/dev/null 2>&1
 export HOME="$SANDBOX/home-ptrack"; mkdir -p "$HOME"
 AT="$HOME/bionic-archive/ptrack/.bionic/docs"
 expect_eq "T0: precondition: git tracks the plan and its spec, and not the requirements" "2" \
@@ -394,7 +395,7 @@ put "$DL/record/wave-01/briefs/T1.md" 'brief one'
 put "$DL/record/wave-01/briefs/T2.md" 'brief two'
 printf '*\n' > "$PL/.bionic/.gitignore"
 ( cd "$PL" && git init -q . && git add -f .bionic/docs/specs/epic-l/wave-01.spec.md \
-  && git -c user.email=t@t -c user.name=t commit -q -m tracked ) >/dev/null 2>&1
+  && git commit -q -m tracked ) >/dev/null 2>&1
 export HOME="$SANDBOX/home-plist"; mkdir -p "$HOME"
 AL="$HOME/bionic-archive/plist/.bionic/docs"
 
