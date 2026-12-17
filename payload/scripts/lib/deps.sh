@@ -446,13 +446,28 @@ _dep_consent() {  # <prompt> -> 0 yes, 1 an explicit no, 2 EOF (nobody there to 
   case "$answer" in y|Y|yes|YES|Yes) return 0 ;; *) return 1 ;; esac
 }
 
-# EOF is not a decline: nobody was there to answer.
-_dep_not_asked() {  # <name> — <name> stays absent, not asked
-  printf '%snot asked — %s stays absent.\n' "$(_dep_indent)" "$1"
+# _dep_asked <question> <name> <what a no leaves> [<what no answer leaves>] -> 0 yes · 1 a no · 2 nobody there to
+# answer, which is not a decline; a no and no answer are said.
+_dep_asked() {
+  _dep_consent "$(_dep_indent)$1"
+  case $? in
+    0) return 0 ;;
+    2) echo "$(_dep_indent)not asked — $2 ${4:-stays absent}."; return 2 ;;
+  esac
+  echo "$(_dep_indent)declined — $2 $3."; return 1
 }
 
-_dep_not_asked_left() {  # <name> — <name> left in place, not asked
-  printf '%snot asked — %s left in place.\n' "$(_dep_indent)" "$1"
+# _dep_plugin_id <name> -> <name>@<its row's catalog, else bionic's>
+_dep_plugin_id() {
+  local m
+  m="$(dep_marketplace "$1" 2>/dev/null)" || m=""
+  printf '%s@%s\n' "$1" "${m:-${BIONIC_DEP_MARKETPLACE:-bionic}}"
+}
+
+# A plugin installed or restored mid-run loads after /reload-plugins.
+_dep_plugin_changed() {
+  [ "${SETUP_ALL:-0}" = "1" ] || echo "$(_dep_indent)Takes effect after /reload-plugins or a new session."
+  SETUP_PLUGIN_CHANGED=yes
 }
 
 # The install record: what `remove_dep` acts on, since a package looks the same whoever installed it. One line per
@@ -639,35 +654,24 @@ install_dep() {  # <name>
   # Under --all the page has already named this item.
   [ "${SETUP_ALL:-0}" = "1" ] || [ "${RM_ALL:-0}" = "1" ] || \
     echo "$(_dep_indent)${name} — not installed; bionic would run: ${plan}"
-  _dep_consent "$(_dep_indent)Install ${name} now?"
-  case $? in
-    0) ;;
-    2) _dep_not_asked "$name"; return 2 ;;
-    *) echo "$(_dep_indent)declined — ${name} stays absent."; return 1 ;;
-  esac
+  _dep_asked "Install ${name} now?" "$name" "stays absent" || return
 
   # The mechanism's output goes to the log, stderr stays: one line per item, and a failure keeps its reason.
   local quiet_log="${BIONIC_INSTALL_LOG:-${TMPDIR:-/tmp}/bionic-install.log}"
   if [ "${#argv[@]}" -gt 0 ]; then
-    if "${argv[@]}" >>"$quiet_log" 2>&1; then
-      if [ "$name" = "notebooklm" ]; then
-        notebooklm skill install >>"$quiet_log" 2>&1 || {
-          echo "$(_dep_indent)installed, but 'notebooklm skill install' failed." >&2
-          return 1
-        }
-      fi
-      _dep_record_installed "$name"
-      [ "${SETUP_ALL:-0}" = "1" ] || echo "$(_dep_indent)installed."
-      return 0
+    "${argv[@]}" >>"$quiet_log" 2>&1 || return 1
+    if [ "$name" = "notebooklm" ]; then
+      notebooklm skill install >>"$quiet_log" 2>&1 || {
+        echo "$(_dep_indent)installed, but 'notebooklm skill install' failed." >&2
+        return 1
+      }
     fi
   else
-    _dep_install_statusline && {
-      _dep_record_installed "$name"
-      [ "${SETUP_ALL:-0}" = "1" ] || echo "$(_dep_indent)installed."
-      return 0
-    }
+    _dep_install_statusline || return 1
   fi
-  return 1
+  _dep_record_installed "$name"
+  [ "${SETUP_ALL:-0}" = "1" ] || echo "$(_dep_indent)installed."
+  return 0
 }
 
 # A record that cannot be written leaves the install: remove will name the tool rather than remove it.
@@ -755,15 +759,13 @@ dep_marketplace_sha() {  # <name> -> the pinned commit, or nothing
 # One consented restore: the registry entry, and `enabledPlugins` unless already true, since the two stores disagree
 # freely.
 restore_plugin_row() {  # <name>
-  local name="${1:-}" marketplace id build version sha reg settings now
+  local name="${1:-}" id build version sha reg settings now
   [ -n "$name" ] || { echo "deps.sh: restore_plugin_row needs a plugin name" >&2; return 1; }
   _dep_have jq || {
     echo "$(_dep_indent)jq is not on PATH, so bionic cannot read or write the list of installed plugins."
     return 1
   }
-  marketplace="$(dep_marketplace "$name" 2>/dev/null)" || marketplace=""
-  [ -n "$marketplace" ] || marketplace="${BIONIC_DEP_MARKETPLACE:-bionic}"
-  id="${name}@${marketplace}"
+  id="$(_dep_plugin_id "$name")"
   build="$(dep_cached_build "$name")" || {
     echo "$(_dep_indent)${name}: no files are left in the plugin cache, so there is no record to restore."
     return 1
@@ -773,12 +775,7 @@ restore_plugin_row() {  # <name>
   if [ "${SETUP_ALL:-0}" != "1" ]; then
     echo "$(_dep_indent)${name} — the plugin's files are still on disk at ${build}, and only its entry in the list of installed plugins is missing; bionic would write that entry back and download nothing."
   fi
-  _dep_consent "$(_dep_indent)Restore ${name}'s entry now?"
-  case $? in
-    0) ;;
-    2) _dep_not_asked "$name"; return 2 ;;
-    *) echo "$(_dep_indent)declined — ${name} stays unregistered."; return 1 ;;
-  esac
+  _dep_asked "Restore ${name}'s entry now?" "$name" "stays unregistered" || return
 
   reg="$(_dep_installed_json)"
   mkdir -p "${reg%/*}" 2>/dev/null || true
@@ -805,8 +802,7 @@ restore_plugin_row() {  # <name>
   fi
 
   echo "$(_dep_indent)${name} ${version} — entry restored from the plugin cache; nothing was downloaded."
-  [ "${SETUP_ALL:-0}" = "1" ] || echo "$(_dep_indent)Takes effect after /reload-plugins or a new session."
-  SETUP_PLUGIN_CHANGED=yes
+  _dep_plugin_changed
   return 0
 }
 
@@ -827,9 +823,7 @@ install_plugin_native() {  # <name>
     return 1
   }
   # The row's catalog; bionic's for no row (setup's first step installs bionic itself).
-  marketplace="$(dep_marketplace "$name" 2>/dev/null)" || marketplace=""
-  [ -n "$marketplace" ] || marketplace="${BIONIC_DEP_MARKETPLACE:-bionic}"
-  id="${name}@${marketplace}"
+  id="$(_dep_plugin_id "$name")"; marketplace="${id##*@}"
 
   # An unregistered catalog is added in the same plan, under the same one question.
   source="$(dep_marketplace_source "$name" 2>/dev/null)" || source=""
@@ -842,12 +836,7 @@ install_plugin_native() {  # <name>
       echo "$(_dep_indent)${name} — not installed; bionic would run: claude plugin install ${id} --scope user --yes"
     fi
   fi
-  _dep_consent "$(_dep_indent)Install ${name} now?"
-  case $? in
-    0) ;;
-    2) _dep_not_asked "$name"; return 2 ;;
-    *) echo "$(_dep_indent)declined — ${name} stays absent."; return 1 ;;
-  esac
+  _dep_asked "Install ${name} now?" "$name" "stays absent" || return
 
   # The add's exit is not the verdict (a registered catalog fails it); the install is.
   local quiet_log="${BIONIC_INSTALL_LOG:-${TMPDIR:-/tmp}/bionic-install.log}"
@@ -856,8 +845,7 @@ install_plugin_native() {  # <name>
   fi
 
   if claude plugin install "$id" --scope user --yes >>"$quiet_log" 2>&1; then
-    [ "${SETUP_ALL:-0}" = "1" ] || echo "$(_dep_indent)Takes effect after /reload-plugins or a new session."
-    SETUP_PLUGIN_CHANGED=yes
+    _dep_plugin_changed
     return 0
   fi
   return 1
@@ -865,23 +853,16 @@ install_plugin_native() {  # <name>
 
 # The counterpart of install_plugin_native. The caller has established presence with `check_dep`.
 remove_plugin_native() {  # <name>
-  local name="${1:-}" marketplace id
+  local name="${1:-}" id
   [ -n "$name" ] || { echo "deps.sh: remove_plugin_native needs a plugin name" >&2; return 1; }
   _dep_have claude || {
     echo "$(_dep_indent)the Claude Code CLI is not on PATH — bionic cannot uninstall a plugin without it."
     return 1
   }
-  marketplace="$(dep_marketplace "$name" 2>/dev/null)" || marketplace=""
-  [ -n "$marketplace" ] || marketplace="${BIONIC_DEP_MARKETPLACE:-bionic}"
-  id="${name}@${marketplace}"
+  id="$(_dep_plugin_id "$name")"
 
   echo "$(_dep_indent)${name}: bionic would run: claude plugin uninstall ${id} --yes"
-  _dep_consent "$(_dep_indent)Remove ${name} now?"
-  case $? in
-    0) ;;
-    2) _dep_not_asked_left "$name"; return 2 ;;
-    *) echo "$(_dep_indent)declined — ${name} left in place."; return 1 ;;
-  esac
+  _dep_asked "Remove ${name} now?" "$name" "left in place" "left in place" || return
 
   claude plugin uninstall "$id" --yes || return 1
   return 0
@@ -890,11 +871,9 @@ remove_plugin_native() {  # <name>
 # `ours` is `<name>@<the row's own catalog>`; `other` the name under another catalog, the user's own; `absent` no such
 # name; `unknown` a registry that cannot be read (no jq).
 _dep_native_registry_state() {  # <name> -> ours|other|absent|unknown
-  local name="${1:-}" id file out marketplace
+  local name="${1:-}" id file out
   [ -n "$name" ] || { echo unknown; return 0; }
-  marketplace="$(dep_marketplace "$name" 2>/dev/null)" || marketplace=""
-  [ -n "$marketplace" ] || marketplace="${BIONIC_DEP_MARKETPLACE:-bionic}"
-  id="${name}@${marketplace}"
+  id="$(_dep_plugin_id "$name")"
   _dep_have jq || { echo unknown; return 0; }
   file="$(_dep_installed_json)"
   [ -f "$file" ] || { echo absent; return 0; }
@@ -1028,12 +1007,7 @@ _dep_remove_act() {  # <name>
 _dep_remove_recorded() {  # <name> <plan>
   local name="$1"
   echo "$(_dep_indent)${name}: bionic's install record says bionic installed it; bionic would run: $(_dep_home_form "$2")"
-  _dep_consent "$(_dep_indent)Remove ${name} now?"
-  case $? in
-    0) ;;
-    2) _dep_not_asked_left "$name"; return 1 ;;
-    *) echo "$(_dep_indent)declined — ${name} left in place."; return 1 ;;
-  esac
+  _dep_asked "Remove ${name} now?" "$name" "left in place" "left in place" || return 1
   if ! _dep_remove_act "$name"; then
     echo "$(_dep_indent)the removal failed — ${name} is still installed and still on the install record."
     return 1

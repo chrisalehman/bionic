@@ -546,6 +546,19 @@ roster_sessions_with_name() {  # <state dir> <name> -> "<session-id>|<status>" p
 
 roster_path() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$2"; }   # <project root> <session id>
 
+# roster_state_dir <project root> <who> -> STATE_DIR · 1, said as <who>, when it or .bionic is a symbolic link: a
+# repo controls its own .bionic/, so a link on the write path is refused, never followed.
+roster_state_dir() {
+  local d l
+  STATE_DIR="$1/.bionic/tmp"
+  for d in "$1/.bionic" "$STATE_DIR"; do
+    [ -L "$d" ] || continue
+    for l in "REFUSED — $d is a symbolic link." "The state directory must be a real directory inside the repo. Remove the link" \
+      "and re-run; nothing was written."; do printf '%s: %s\n' "$2" "$l" >&2; done
+    return 1
+  done
+}
+
 # One `dispatch` event in the log of the run whose `<record>/briefs/<name>.md` the launch was given; nothing for a
 # launch with no row or brief. `cancel` takes back a launch the wall refused after recording it. It keeps the
 # questions, deliverable and files past the roster.
