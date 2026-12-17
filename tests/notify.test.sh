@@ -486,7 +486,10 @@ expect_contains "AK6c …carrying the refusal's line" "row T4 waits for approval
 nk_pre "$RKP" >/dev/null
 RKS="$(nk_world nt-ask-standing "| T6 | 4 | build | x | implementor | approval:deploy-web | 15 | REQ-x | payload/w.sh | pending | |")"
 KL="$(run_log "$(nt_plan "$RKS")")"
-printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-*|said=yes|at=2026-10-11T00:00:00Z\n' >> "$KL"
+# An early yes lists each approval with the row waiting on it at that row's sum (lib/owed.sh `owed_waiting`).
+KC="$(bash -c '. "$1/roots.sh" && . "$1/owed.sh" && owed_waiting "$2"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$(nt_plan "$RKS")" | awk -F'\t' '$1 == "deploy-web" { print $1 ":" $2 ":" $3 }')"
+expect_contains "AK7-0 setup: T6 is read waiting on approval:deploy-web" "deploy-web:T6:" "$KC"
+printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=%s|said=yes|at=2026-10-11T00:00:00Z\n' "$KC" >> "$KL"
 seal_fixture "$(nt_plan "$RKS")" "$KL"
 poke_bind "$RKS"
 NK_PAYLOAD="$(jq -c --arg c "$RKS" '.cwd = $c | .tool_input |= (.description = "T6" | .prompt = "do T6\nRow: T6" | .name = "w99-T6")' <<< "$NK_PAYLOAD")"
