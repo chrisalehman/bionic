@@ -773,7 +773,7 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
         print clean($1) "\t" clean($4) "\t" clean($3) "\t" clean($6) "\t\t" sv "\t" $4 }')
     WCARD_MROWS="$(_proof_ask "$2" reader_cells "$2")"; _wc_rc=$?
     case "$_wc_rc" in 0) WCARD_MROWS="$(printf '%s\n' "$WCARD_MROWS" | grep -c .)" ;; 1) WCARD_MROWS=0 ;;
-      *) WCARD_ERR="the run's facts could not be read, so its criteria are not counted"; return 1 ;; esac
+      *) WCARD_ERR="$(bionic_unread "the run's facts"), so its criteria are not counted"; return 1 ;; esac
   fi
   # The person's writer cap, a whole `writers=` field, or not declared.
   WCARD_WRITERS="$(budget_cap "$2")"; WCARD_WRITERS="${WCARD_WRITERS#writers=}"
@@ -966,7 +966,7 @@ _card_plan_root() {  # <plan path> -> the project root it resolves under, or ""
 }
 
 # Every fault the plan's text shows that a later step refuses, at once: lib/units.sh `units_runnable`.
-_card_runnable_or_refuse() {  # <plan path> — returns when the plan can run, else exits 64 (1 when it cannot be read)
+_card_runnable_or_refuse() {  # <plan path> — returns when the plan can run, else exits 64 (1 when it is unread)
   local f rc
   f="$(units_runnable "$1")" && return 0
   rc=$?; printf '%s\n' "$f" | sed 's/^/REFUSED — /' >&2
@@ -1796,7 +1796,7 @@ _card_rules_or_refuse() {  # <plan path> — exits 64 naming each budget stated 
   local b n a st bad=""
   CARD_BUDGETS="$(plan_budgets "$1")"
   [ "$(printf '%s\n' "$CARD_BUDGETS" | awk 'NF == 4' | wc -l | tr -d ' ')" = "$(set -- $PLAN_BUDGETS; echo $#)" ] \
-    || { printf 'card.sh: step3 refused — the budgets of %s cannot be read\n' "$1" >&2; exit 1; }
+    || { printf 'card.sh: step3 refused — %s\n' "$(bionic_unread "the budgets of $1")" >&2; exit 1; }
   while read -r b n a st; do
     case "$a" in
       '?') printf 'REFUSED — overrun-%s: reads %s; it takes a whole number, how far over the %s budget may land and be listed (0: none)\n' \
@@ -2469,7 +2469,7 @@ _card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace
 
 # RL_CALLS_SAID, the calls' counts by sort; calls.md lists each with its reason and the minutes it adds, or that none
 # is recorded, gone when none; an unknown sort is listed, uncounted.
-_card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
+_card_release_calls() {  # <calls.md> -> 0; 1 when the write failed
   local f="$1" tmp=""
   RL_CALLS_SAID=""
   if [ -z "$RLK_call" ]; then [ -n "$RLK_preview" ] || [ -L "$f" ] || [ ! -e "$f" ] || rm -f "$f" 2>/dev/null; return 0; fi
@@ -2779,7 +2779,7 @@ _card_release() {  # <record file> <its name on the card>; facts on stdin -> the
   RL_REC_AT="$2"; RL_CALLS_AT="${2%/*}/calls.md"
   [ -z "$RLK_preview" ] || { RL_REC_AT="recorded when the card is drawn for real"; RL_CALLS_AT="$RL_REC_AT"; }
   _card_release_record "$1"
-  _card_release_calls "${1%/*}/calls.md" || printf 'card.sh: release: %s could not be written; the calls are still counted\n' "${1%/*}/calls.md" >&2
+  _card_release_calls "${1%/*}/calls.md" || printf 'card.sh: release: %s; the calls are still counted\n' "$(bionic_unwritten "${1%/*}/calls.md")" >&2
   l="${RLK_goal//[!$'\n']/}"; RL_GOALS="${#l}"; RL_GOALS_MET=0
   while IFS= read -r l; do case "$l" in "goal${CARD_TAB}reached${CARD_TAB}"*) RL_GOALS_MET=$((RL_GOALS_MET + 1)) ;; esac; done <<< "$RLK_goal"
   RL_FINDINGS=0
@@ -2791,7 +2791,7 @@ _card_release() {  # <record file> <its name on the card>; facts on stdin -> the
   _card_release_decisions
   _card_release_outside
   [ -n "$RLK_preview" ] || _card_release_put "$RL_REC_TMP" "$1" \
-    || printf 'card.sh: release: the record %s could not be written; its counts are still drawn\n' "$1" >&2
+    || printf 'card.sh: release: %s; its counts are still drawn\n' "$(bionic_unwritten "the record $1")" >&2
 }
 
 # ── The sitrep card. The sheet (hooks/poker/sitrep.sh) gives every fact row; the model writes the judgment, one
@@ -3495,7 +3495,7 @@ case "$1" in
     [ "$#" -eq 2 ] || _card_usage "$1 takes exactly one plan path (got $(( $# - 1 )))"
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable plan at '$2'"
     bionic_need owed.sh owed_list && bionic_need roster.sh roster_open_names && bionic_need refuse.sh refuse_ordinary_exit \
-      || { printf 'card.sh: %s: lib/owed.sh, lib/roster.sh and lib/refuse.sh cannot be loaded beside this file\n' "$1" >&2; exit 1; }
+      || { printf 'card.sh: %s: %s\n' "$1" "$(bionic_unloaded "lib/owed.sh, lib/roster.sh and lib/refuse.sh")" >&2; exit 1; }
     _card_early_ctx "$2" || { printf 'card.sh: %s: %s\n' "$1" "$CF_ERR" >&2; exit 1; }
     if declare -F _proof_facts >/dev/null 2>&1; then _proof_facts "$CF_PLAN" >/dev/null 2>&1 || :; _proof_facts_libsum || :; fi
     ! bionic_need plan-read.sh plan_read_hold || plan_read_hold "$CF_PLAN" || :

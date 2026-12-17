@@ -71,7 +71,7 @@ said_marker() {
   { printf 'root=%s\n' "$plug"; [ -z "$commit" ] || printf 'commit=%s\n' "$commit"
     printf 'started=%s\ncwd=%s\nhashes=unknown\n' "$at" "$cwd"
   } >| "$new" 2>/dev/null && mv -f "$new" "$root/.bionic/tmp/loaded-$sid.state" 2>/dev/null \
-    || { rm -f "$new" 2>/dev/null; SAID_MARKER="the record could not be written"; return 2; }
+    || { rm -f "$new" 2>/dev/null; SAID_MARKER="$(bionic_unwritten "the record")"; return 2; }
   SAID_MARKER="$root/.bionic/tmp/loaded-$sid.state"
   return 0
 }
@@ -83,6 +83,17 @@ _SAID_FOLD_JQ='def fold: gsub("[\\s\\p{Cc}]+"; " ") | sub("^ "; "") | sub(" $"; 
 SAID_BAR='¦'
 said_recorded() {
   printf '%s' "${1//|/$SAID_BAR}"
+}
+
+# person_name <root> -> PERSON_NAME, git's user name; rc 1 with PERSON_SAID if unset or a record could not keep it whole.
+person_name() {
+  PERSON_NAME="$(git -C "${1:-.}" config user.name 2>/dev/null)"; PERSON_SAID=""
+  case "$PERSON_NAME" in
+    ''|*'|'*|*$'\t'*|*$'\n'*|*$'\r'*|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*|*'('*|*')'*)
+      PERSON_NAME=""
+      PERSON_SAID="REFUSED — no usable git user name is set for ${1:-.}, and the record names who made it; nothing was written. Fix: git config user.name '<name>', then run again."
+      return 1 ;;
+  esac
 }
 
 # said_fold <text> -> runs of white space and controls made one space, ends trimmed. A line at a time: a whole text is quadratic.

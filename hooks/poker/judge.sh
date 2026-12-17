@@ -49,15 +49,15 @@ cur8_unruled_line() {
   printf 'bionic: commit refused — the auditor has not confirmed %s (rule it: the auditor confirms it, the row is waived, or a T4 row carries its user'"'"'s confirmation)' "$1"
 }
 
-# cover_basis <plan> <question> <a> <b> -> lib/proof.sh `facts_cover`'s lines for that range and question, with its rc;
+# cover_basis <plan> <a> <b> -> lib/proof.sh `facts_cover`'s lines for that range, with its rc;
 # rc 2 with no library. The one call, shared by `cur7_judge` and the `cover` verb so both say one thing of a range.
 # Only a person's ask reaches it: never the tick or a wall.
 cover_basis() {
   if ! bionic_need proof.sh facts_cover; then
-    printf 'cover: the proof record (lib/proof.sh) cannot be loaded from %s\n' "$BIONIC_LIB" >&2
+    printf 'cover: %s\n' "$(bionic_unloaded lib/proof.sh)" >&2
     return 2
   fi
-  facts_cover "$1" "$3" "$4" "$2"
+  facts_cover "$1" "$2" "$3"
 }
 
 # cur8_unapproved_line -> the printf format of `current 8`'s refusal with no release approval; its three %s are the
@@ -107,10 +107,7 @@ cur8_approved_head() {
 # It judges on a fill no older than the log (`_PROOF_FRESH`).
 cur7_judge() {
   local step="$1" wb out rc err _PROOF_FRESH=1
-  if ! bionic_need proof.sh facts_state; then
-    die "REFUSED — current: $step is admitted on the facts the run owes, and the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-    exit 2
-  fi
+  poker_need proof.sh facts_state "current $step"
   wb="$(plan_working_branch "$PV_PLAN")"
   if [ -z "$wb" ]; then
     die "REFUSED — current: $step is admitted on the facts the run owes at the working head, and the plan names no working-branch:, so the regression is uncovered; add 'working-branch: <branch>' to the plan's header; the plan is unchanged."
@@ -126,10 +123,7 @@ cur7_judge() {
   PV_ORDER="$(units_order "$PV_PLAN" 2>/dev/null)" || PV_ORDER=""
   PV_INTEG=""; ! units_release_asked "$PV_PLAN" 2>/dev/null || PV_INTEG=yes
   local unruled="" ac
-  if [ "$step" = 8 ] && ! unruled="$(cur8_unruled)"; then
-    die "REFUSED — current: 8 is admitted only when every matrix row is ruled, and the matrix check (walls.sh matrix_unruled) cannot be loaded from $BIONIC_LIB or the run's facts could not be read; the plan is unchanged."
-    exit 2
-  fi
+  [ "$step" != 8 ] || unruled="$(cur8_unruled)" || poker_unread "whether every matrix row is ruled" "current 8"
   # A row awaiting its person is unruled at any rigor: the commit gate asks its confirmation from 8.
   PV_AWAIT8=""
   [ "$step" != 8 ] || PV_AWAIT8="$(cur8_unruled awaiting 2>/dev/null)" || PV_AWAIT8=""
@@ -173,7 +167,7 @@ COVER_LINE
     case "$cv_k:$cv_st:$cv_rng" in
       review:uncovered:?*..?*)
         printf '%s\n' "$cv_line" >&2
-        cover_basis "$PV_PLAN" "$cv_q" "${cv_rng%%..*}" "${cv_rng##*..}" >&2 || : ;;
+        cover_basis "$PV_PLAN" "${cv_rng%%..*}" "${cv_rng##*..}" >&2 || : ;;
       *) printf '%s\n' "$cv_line" >&2 ;;
     esac
   done <<COVER_JUDGED
@@ -233,10 +227,7 @@ advance_judge() {
     esac
     ! declare -F git_hold >/dev/null 2>&1 || git_hold "$(_bionic_root_abs "$PWD")" || :
     plan_verb_open current
-    if [ -n "${PV_CUR_UNREAD:-}" ]; then
-      die "REFUSED — the step of $PV_PLAN could not be read (the run's facts did not fold), so the advance is judged from no step; nothing was appended. run again: session-poker.sh current $PV_KEY, once the fold's own line above is mended."
-      exit 2
-    fi
+    [ -z "${PV_CUR_UNREAD:-}" ] || poker_unread "the step of $PV_PLAN" "current $PV_KEY"
     if [ -n "$PV_CHECK" ]; then
       local rc
       advance_judge "$PV_KEY"; rc=$?
@@ -247,10 +238,7 @@ advance_judge() {
       say "current — the run already stands at step $PV_KEY; nothing was appended."
       exit 0
     fi
-    if ! proof_step_event "$PV_PLAN" "$PV_KEY"; then
-      die "REFUSED — step $PV_KEY could not be appended to the run's log of $PV_PLAN; nothing was appended."
-      exit 2
-    fi
+    proof_step_event "$PV_PLAN" "$PV_KEY" || poker_unwritten "the run's log of $PV_PLAN" "current $PV_KEY"
     say "current — step $PV_KEY appended to the run's log (was ${PV_CUR:-none}); $PV_PLAN is unchanged; $PV_HOW."
     exit 0
   }
@@ -286,10 +274,7 @@ advance_judge() {
   poker_verb_judge() {
     local n rc worst=0
     plan_verb_open current
-    if [ -n "${PV_CUR_UNREAD:-}" ]; then
-      die "REFUSED — the step of $PV_PLAN could not be read (the run's facts did not fold), so the advance is judged from no step; nothing was appended. run again: session-poker.sh current $PV_KEY, once the fold's own line above is mended."
-      exit 2
-    fi
+    [ -z "${PV_CUR_UNREAD:-}" ] || poker_unread "the step of $PV_PLAN" "current $PV_KEY"
     # The fold is taken once here, so every step's subshell inherits it.
     ! declare -F _proof_facts >/dev/null 2>&1 || _proof_facts "$PV_PLAN" >/dev/null 2>&1 || :
     judge_gate_hold "$@"

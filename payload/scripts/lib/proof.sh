@@ -3042,7 +3042,7 @@ facts_cover() {
   done
   _proof_roots_load
   rel="$(_proof_release_proved "$plan" "$tree")" \
-    || { printf 'facts_cover: the facts of %s cannot be read\n' "$plan" >&2; return 2; }
+    || { printf 'facts_cover: %s\n' "$(bionic_unread "the facts of $plan")" >&2; return 2; }
   _facts_walk "$tree" "$(_facts_docs_prefix "$tree")" "$2" "$3" "$rel"
 }
 
