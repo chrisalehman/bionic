@@ -100,8 +100,8 @@ V="$(mkdir -p "$SANDBOX/pv/.claude-plugin" && printf '{\n  "name": "x",\n  "vers
 expect_eq "(v2) plugin_version reads a named root's manifest, and says unknown with none" "9.8.7 unknown" "$V"
 
 section "§ONE-JOB: each repeated job of the poker is worked out once, and a planted second copy is named"
-# fails-when: a poker verb words its own refusal for a failed read, write or load, or tests for an open run itself,
-# not through hooks/session-poker.sh's helper; or a copy planted in a part is not found.
+# fails-when: a poker verb words its own failed read, write or load, or tests for an open run itself; or a planted
+# copy is not found.
 OH_POKER="hooks/session-poker.sh hooks/poker/line.sh hooks/poker/plan.sh hooks/poker/proof.sh hooks/poker/roster.sh hooks/poker/sitrep.sh hooks/poker/tick.sh"
 # oh_job_sites <root> <ERE> [<files>] -> `<file>:<line>` of each matching code line of the files under <root>
 oh_job_sites() {
@@ -113,7 +113,7 @@ oh_job() {
   local s; s="$(oh_job_sites "$REPO" "$1" "${2:-}")"
   printf '%s %s' "$(printf '%s' "$s" | /usr/bin/grep -c .)" "$(printf '%s\n' "$s" | cut -d: -f1 | /usr/bin/grep . | LC_ALL=C sort -u | paste -sd, -)"
 }
-# A WARN line refuses nothing, so a refusal is one opening `REFUSED —` or `<verb> refused —`.
+# A WARN line refuses nothing: a refusal opens `REFUSED —` or `<verb> refused —`.
 OH_REFUSAL='die "(REFUSED|[a-z-]+ refused) — [^"]*'
 # Each refusal says its sentence through lib/loader.sh, so the call is its site.
 OH_UNREAD="$OH_REFUSAL(could not|cannot) be (read|opened)|die \"REFUSED — [$][(]bionic_unread "
@@ -176,8 +176,8 @@ expect_eq "(l6-pre) the copied files hold the one home, as the source does" "$(o
 expect_contains "(l6) a planted second copy of the failed write is found by its site" "$OH_PLANT" "$(oh_job_sites "$OH_T" "$OH_L_UNWRITTEN" "$OH_LIBS")"
 
 section "§ONE-JOB-FACT: the person's name, the time now, a named log's events and the unplanned budget each have one function"
-# fails-when: a second reader of git's user name, the clock, a named log by path or unplanned-runs is found, or the
-# one function answers wrongly.
+# fails-when: a second reader of git's user name, the clock, a named log or unplanned-runs is found, or the one
+# function answers wrongly.
 OH_ALL="$OH_POKER $OH_LIBS hooks/stop-orders.sh hooks/session-sweeper.sh"
 expect_eq "(f1) git's user name is read once, in said.sh" "1 payload/scripts/lib/said.sh" "$(oh_job 'git .*config user[.]name 2>' "$OH_ALL")"
 expect_regex "(f1) …and the readers call person_name" 'line[.]sh=[1-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$(oh_job_calls person_name)"

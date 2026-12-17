@@ -1,6 +1,6 @@
 #!/bin/bash
 # hooks/session-poker.sh, shard 3 of 4: Sections 56 to 74.
-# Design: tests/session-poker.test.sh's header. Sections 57 to 70 share repositories; 56's helpers serve 57 to 63.
+# Design: tests/session-poker.test.sh's header. Sections 57 to 70 share repositories.
 
 set -uo pipefail
 
@@ -24,7 +24,7 @@ S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
 
 section "Section 56 §FACT: a reading is a review proof with a question, a reader, a result and a scope (wave-27 T2; REQ-2 AC-2.1, REQ-1 AC-1.4, REQ-4 AC-4.3; D1, D7)"
 # Every refusal of proof-add review leaves the plan byte-identical.
-# `questions=` is appended to roster rows by hand; the checks file is in a copy so a case can remove it.
+# Roster `questions=` are by hand; the checks file is a copy a case may remove.
 S56_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 s56_last() {
   bash -c '. "$1" && proof_last "$2" "$3" "$4"' _ "$S46_LIB" "$1" "$2" "${3:-}" 2>/dev/null
@@ -423,7 +423,7 @@ s57_state "$TMPROOT/s57-norigor.plan.md" "$S57_C4"
 expect_eq "57f6 a plan whose rigor cannot be read is judged nothing: rc 2" "2" "$S57_RC"
 expect_eq "57f7 …and no line is printed for it" "" "$S57_OUT"
 
-# A proof line carries no range start: the judge relies on the verb refusing a whole read starting past the base.
+# A proof line has no range start: the verb refuses a whole read starting past the base.
 s57_reset; s57_floor "$S57_C4"
 for s57q in evidence adversarial structure; do s57_fact "$s57q" "$S57_C4" pass piece; done
 s57_state "$P57" "$S57_C4"
@@ -855,7 +855,7 @@ expect_contains "59g2 …T4 waits, naming the row that goes first" "poker: WAIT 
 POKE_BOUND="$S59_BOUND_WAS"
 
 section "§LOG-REVIEW: waive, the release approval card and finding-move read a run's review proofs through the reader, so one its log alone holds is read"
-# fails-when: a reader under hooks/poker reads the plan's proved: lines. The log's lines are by hand: no writer appends one yet.
+# fails-when: a reader under hooks/poker reads the plan's proved: lines. The log's lines are by hand.
 LR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RLR="$(make_repo s-log-review)"; ( cd "$RLR" && git commit -q --allow-empty -m init )
 PLR="$(s42_plan "$RLR" 6)"; git -C "$RLR" branch -q wave/01-fixture
@@ -890,7 +890,7 @@ expect_absent "LR-4b …and closes the finding's item of the review the log alon
 POKE_BOUND="$LR_BOUND_WAS"
 
 section "§WHO: a decision is ruled by the person's own answer to its ask, typed after its put, one decision a message; an answer found nowhere is refused, and the orchestrator's own ruling has its own form"
-# fails-when: a decision's own answer is refused; one message of several answers rules; an answer before its put rules; `--own` writes no ruling.
+# fails-when: a decision's own answer is refused; a message of several answers rules; an answer before its put rules; --own writes no ruling.
 RWHO="$(make_repo who)"; PWHO="$(s34_plan "$RWHO" 4)"; said_as typed "$RWHO"
 WHO_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWHO")/$SID.jsonl"
 WHO_N=0
@@ -914,8 +914,7 @@ expect_eq "WHO-2 …and an answer typed before its put rules nothing (exit 1): n
 expect_eq "WHO-3 AC-5.2 …and so is one typed while another decision stood open, before this one's put: refused (exit 1), saying no answer to D6 is typed yet" "1|1" "$WHO_D6"
 expect_contains "WHO-4 the orchestrator's own ruling is written as its own (WHO-1 read the same register)" "D7=orchestrator " "$WHO_BY"
 expect_absent "WHO-3b …and the refused reply writes no ruling of D6 (WHO-4 read the orchestrator's through the same extractor)" "D6=" "$WHO_BY"
-# fails-when: approve takes an answer typed before the put, or writes the approval alone while its ruling is refused;
-# reads another ask than the decision's; or its close omits the message.
+# fails-when: approve takes an answer before the put, writes the approval alone, reads another ask, or its close omits the message.
 sed '/^| T5 | /s/| T1, T2 |/| T1, T2, approval:D8 |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
 who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$(run_log "$PWHO")"; }
 who_act 30:00 put D8 'the eighth' --options 2
@@ -931,7 +930,7 @@ poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$
 expect_eq "WHO-6 …typed again after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|$GIT_AUTHOR_NAME" "$WHO_D8"
 expect_eq "WHO-6b …the decision's answer, $WHO_A, read from its own ask, and that ask's close names the message, a decisions read before it closing nothing" "1|1" \
   "$(/usr/bin/grep -c "|ev=approval|key=D8|.*|said=$WHO_A|message=40000000-0000-4000-8000-$(printf %012d "$WHO_N")|" "$(run_log "$PWHO")")|$(/usr/bin/grep -c "|ev=ask|key=decide:D8|.*|message=40000000-0000-4000-8000-$(printf %012d "$WHO_N")|" "$(run_log "$PWHO")")"
-# fails-when: an answer grants another option or decision; one naming no option of this decision, or words around it, grant.
+# fails-when: an answer grants another option or decision; one naming no option here, or words around it, grant.
 sed '/^| T5 | /s/approval:D8 |/approval:D8, approval:room-a, approval:room-b, approval:room-c, approval:room-d, approval:room-e |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
 who_grant() { /usr/bin/grep -c "|ev=approval|key=$1|.*|via=$2|" "$(run_log "$PWHO")"; }
 for g in D10:3=room-a D11:1=room-b D12:1=room-c D13:2=room-d D14:1=room-e; do
@@ -945,7 +944,7 @@ who_tx typed 42 'D13: 2'; who_act 42:30 rule D13
 expect_eq "GRANT-2 …and D13's, its 2" "0|1" "$RC|$(who_grant room-d D13)"
 WHO_M4='D14: 1, and a question on D15'; who_tx typed 43 "$WHO_M4"; who_act 43:30 rule D14; WHO_R14="$RC"
 expect_eq "GRANT-3 words around D14's answer answer no ask: refused (exit 1), nothing granted (GRANT-1 read the same register)" "1|0" "$WHO_R14|$(who_grant room-e D14)"
-# An act names the person only beside words a prompt of theirs holds, else the orchestrator (tests/lib/identity.sh).
+# The person signs an act only beside words a prompt of theirs holds (tests/lib/identity.sh).
 # All but the last act run under CLAUDECODE=1; the transcript holds no prompt, then one.
 # fails-when: finding-move stated, or a move to a row, signs the git name; a defer is signed without its words; a hand
 # landing under Claude Code signs the git name, or takes words no prompt holds.
@@ -1028,8 +1027,8 @@ expect_eq "WHO-15b …their yes, typed after, records it (exit 0), its words the
   "0|words=\"yes\" message=30000000-0000-4000-8000-$(printf %012d "$SAID_N")" "$RC|$(log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=ruling|' | /usr/bin/grep -o 'words="[^"]*" message=[^ |]*')"
 
 section "§EARLY-YES: an early yes names each approval and the task that waits on it, answers only those, and lapses for a task that changes (REQ-7)"
-# fails-when: the grant matches by pattern (EY-2); a changed or later task is answered (EY-3); a kind is left off the list
-# (EY-4); a pattern, a budget or an older pattern grant is read (EY-5); an earlier ask stays open (EY-6); one ask counts twice (EY-7, EY-8).
+# fails-when: a grant matches by pattern (EY-2); a changed or later task is answered (EY-3); a kind is unlisted (EY-4);
+# a pattern, budget or old pattern grant is read (EY-5); an earlier ask stays open (EY-6); one ask counts twice (EY-7, EY-8).
 EYR="$(make_repo early-yes)"; EYP="$(s34_plan "$EYR" 4)"; EYL="$(run_log "$EYP")"
 ey_row() { printf '| %s | 4 | build | %s | approval:%s | 30 | REQ-1 | %s.sh | — |' "$@"; }
 ta_put "$EYP" "$(ey_row T6 'deploy the database' deploy-db db; echo; ey_row T7 'deploy the web' deploy-web web; echo; ey_row T8 'deploy the cache' deploy-cache cache)"
@@ -1124,7 +1123,7 @@ expect_eq "CA-0c …and a structure record with no call: line registers (exit 0)
   "$RC|$(ca_proof ca-bare | /usr/bin/grep -c 'calls=')"
 expect_contains "CA-0d …the proof line is there (beside CA-0c, the same extractor)" "question=structure" "$(ca_proof ca-bare)"
 
-# Two calls since the approval, one kept over an objection; a stamp of the first by the writer's second name.
+# Two calls since the approval, one kept over an objection; a stamp of the first by a second name.
 ca_log "run/v1|ev=ruling|id=r1|row=T1|writer=w-a|recorded=1791080100|cause=the cause|belongs=lib/a.sh|opinion=o1|answer=pass|by=rule|text=the decision|at=2026-10-04T02:15:00Z" \
   "run/v1|ev=ruling|id=r2|row=T2|writer=-|d=D4|recorded=1791080200|cause=the second cause|belongs=lib/b.sh|opinion=o2|answer=object|kept=over-objection|fallback=the named design does not fit|by=decision|text=the second decision|at=2026-10-04T02:16:40Z" \
   "run/v1|ev=ruling|id=r1|row=T1|writer=w-a-r2|shown=1791080300|shown-by=ack|at=2026-10-04T02:18:20Z"
@@ -1155,8 +1154,8 @@ expect_eq "CA-8 ruling_fold lists w-a's rulings from the run's log, r1 with its 
   "r0:w-a:1791000000::|g1:w-a:1791080000::|r1:w-a:1791080100:1791080300:ack" "$(ca_fold)"
 
 # r3 is recorded after a brief listing r1 and r2.
-# fails-when: a reader whose kept brief lists its calls is held to every call since (r3), or to a judgment line naming
-# r3; or a brief whose sum differs, or no brief, demands no call.
+# fails-when: a reader with a kept brief is held to every call since (r3) or a judgment line naming r3; a brief whose
+# sum differs, or none, demands no call.
 ca_brief() {  # <name> <listed id>... -> record/<wave>/briefs/<name>.md as the brief verb renders it, then a judgment line naming r3
   local n="$1" b="$CA_REC/briefs/$1.md" t id; shift; mkdir -p "$CA_REC/briefs"; t="$(mktemp "$TMPROOT/brief.XXXXXX")"
   { printf '<!-- mark -->\nRow: T9\n\n## The row\n\nthe task\n\nWorking head: %s\n' "$CA_C"
@@ -1187,8 +1186,8 @@ s42_unchanged "CA-12 AC-8.1 a reading whose reader has no kept brief" 1 "$CA_P"
 expect_contains "CA-12b …is held to every call recorded, r3 among them" "leaves call r3 unanswered" "$OUT"
 
 section "§CONFIRM: a failed question passes only on a reading whose head holds every fix landing, registered by a reviewer; a question that passed before the fixes owes one reading of them all"
-# fails-when: a fix landing covers its question with no reading past it; a fix's writer registers the reading; a failed
-# whole reading is never passed by the read of its fixes; a pass before the fixes covers them; or each fix owes a reading.
+# fails-when: a fix landing covers its question unread; a fix's writer registers the reading; a failed whole reading is
+# never passed by its fixes' read; a pass before the fixes covers them; or each fix owes a reading.
 # Base, T1's code, then two fixes past the failed reading, each from one of its findings.
 CF_R="$(make_repo confirm)"; ( cd "$CF_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
 CF_B="$(git -C "$CF_R" rev-parse HEAD)"
@@ -1254,8 +1253,7 @@ sed -i '' '/critic-adversarial-3\.md/d' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG
 expect_eq "CF-4b …with only the pass before F2, the whole line stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial whole)"
 
 section "§BUILD-END: the adversarial and structure reviews start once the build has landed, beside the full run and the walk; the evidence review waits for both"
-# fails-when: adversarial or structure waits on the walk or the full run; or an evidence review registers, or stops
-# waiting, before both proofs stand.
+# fails-when: adversarial or structure waits on the walk or full run; or evidence registers, or stops waiting, before both proofs.
 # Base and T1 landed; the full run T2 and the walk T3 owed; the critic's and the auditor's rows.
 BE_R="$(make_repo build-end)"; ( cd "$BE_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
 BE_B="$(git -C "$BE_R" rev-parse HEAD)"
@@ -1276,7 +1274,7 @@ seal_fixture "$BE_P" "$BE_LOG"
 new_roster "$BE_R"
 s56_row "$(roster_of "$BE_R")" w-be-crit bionic:critic adversarial,structure "$BE_RD/critic-adversarial.md,$BE_RD/critic-structure.md"
 s56_row "$(roster_of "$BE_R")" w-be-aud bionic:auditor evidence "$BE_RD/auditor-evidence.md"
-# be_rec <name> <from> <to> <question> <scope> -> a passing record answering each check of checks-structure.md.
+# be_rec <name> <from> <to> <question> <scope> -> a passing record; a structure one answers checks-structure.md.
 be_rec() {
   { fr_record "$2" "$3" "$4" pass "$5" | sed '/^$/,$d'
     [ "$4" != structure ] || sed -n 's/^- \*\*\([a-z-]*\)\*\*.*/check: \1 PASS nothing to report/p' "$BIONIC_HOOKS_DIR/../payload/context/checks-structure.md"
@@ -1331,8 +1329,8 @@ poke "$BE_R" proof-add review "$BE_RD/auditor-evidence.md" --question evidence -
 expect_eq "BE-6 AC-33.2 once the full run's proof and the walk's stand, the same evidence reading registers (exit 0), one proof" "0|1" "$RC|$(be_proofs evidence)"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 
-# fails-when: a fix is offered for reading while one is open; the range starts anywhere but the passed head; one past
-# the last fix leaves anything owed; or a pass counts as a pass of the review loop.
+# fails-when: a fix is offered while one is open; the range starts anywhere but the passed head; one past the last fix
+# leaves anything owed; or a pass counts as a review-loop pass.
 # Two fix tasks: the first lands, the second is open.
 BE_F1="$(s57_commit "$BE_R" lib/f1.sh 'F1: the first fix')"
 sed -i '' 's#^| R1 | 6 |#| F1 | 6 | build | the first fix | — | 30 | REQ-1 | lib/f1.sh | — |\n| F2 | 6 | build | the second fix | — | 30 | REQ-1 | lib/f2.sh | — |\n&#' "$BE_P"

@@ -111,7 +111,7 @@ expect_block "m32-ph a criterion whose proof names a placeholder for its evidenc
 m32_home 8 double human fail "$m32_ap"
 expect_block "m32-t4r a T4 row its approval confirms is refused while the auditor's REFUTED stands" "$M32_H" 'git commit -m "x"' "finding on AC-1.1 stands"
 
-# With no engagement marker: exit 0, both streams empty; each arm is refused with the marker back.
+# No engagement marker: exit 0, both streams empty; each arm is refused with the marker back.
 
 section "Section 34: no engagement marker — the gate is not there at all"
 
@@ -456,8 +456,8 @@ od_s8 "$(od_appr "$OD_A")"$'\n'"$(od_mu "$OD_A")"; od_poke current 8 --check
 expect_eq "AH-1b …and with the person's settlement at head A beside it: passes" "0:advance" "$(ck_said "$OD_RC" "$OD_OUT")"
 od_s8 "$(od_appr "$OD_A")"$'\n'"$(od_mu "$OD_C")"; od_poke current 8 --check
 expect_eq "AH-1c …the same word naming a head that is not A leaves it refused" "0:refuse" "$(ck_said "$OD_RC" "$OD_OUT")"
-# fails-when: current 7 over a covered head wants a word, over an uncovered head names a reply or a release card;
-# current 8 stops naming the reply; or a docs commit past the run is refused at 7.
+# fails-when: current 7 over a covered head wants a word, over an uncovered one names a reply or card; 8 stops naming
+# the reply; or a docs commit past the run is refused at 7.
 OD_N7='needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach --for T2'
 od_x7() { OD_FL="$2" OD_S=$(($1 - 1)) od_s8 "$(od_appr "$OD_A")"; od_poke current "$1" --check; }  # <step> <floor line> -> the plan one step before it, asked for <step>
 od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }'; }
@@ -515,8 +515,8 @@ expect_eq "SB-1b …and the same log names the same suite in a UTF-8 locale" "a.
 expect_eq "SB-3 the log's header and close read in a UTF-8 locale as they do in the C locale" "$(sb_read C _proof_floor_ends | paste -sd'|' -)" "$(sb_read en_US.UTF-8 _proof_floor_ends | paste -sd'|' -)"
 
 section "§UNPLANNED — an unplanned run and its budget, a merged run, and a red traced to its landing, through regression-run"
-# fails-when: the run line drops reason= or its count; a budget of 1 admits two runs; --why goes unasked for two rows;
-# or a red is recorded without the bisect's verdict.
+# fails-when: the run line drops reason= or its count; a budget of 1 admits two; --why goes unasked for two rows; or a
+# red is recorded with no bisect verdict.
 od_suites() {  # -> a.test.sh and b.test.sh print their verdict, red when tests/red names them; committed
   local s
   for s in a b; do printf 'cd "$(dirname "$0")"; grep -qx %s.test.sh red && { echo "%s.test.sh: 0/1 passed, 1 failed"; exit 1; }; echo "%s.test.sh: 1/1 passed, 0 failed"\n' $s $s $s > "$OD/tests/$s.test.sh"; done
@@ -704,8 +704,8 @@ od_poke regression-run --repeat --why 'cut short'
 expect_eq "RQ-1 its repeat at C runs again (exit 0, its log beside B's), and writes no second event" "0|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
 
 section "§CORRECTION-ROW — after the merge, a correction row's tree is made off the merged integration branch, and the commit check lets it stand"
-# fails-when: the validator refuses kind correction; start makes the tree at the working head, or before the merge; the
-# tree's commit is refused; or Step 8's trees ask names the correction's tree as standing.
+# fails-when: the validator refuses kind correction; start makes the tree at the working head or before the merge; its
+# commit is refused; or Step 8's trees ask names it as standing.
 # FIXTURE FIDELITY: release W merged into main by merge commit M, each fact Step 8 reads planted at W; the dispatch
 # event is the dispatch wall's at the Agent call.
 od_home corr; od_git commit -q --allow-empty -m 'the release'; CR_W="$(od_git rev-parse HEAD)"; od_git branch main "$OD_B"

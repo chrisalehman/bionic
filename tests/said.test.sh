@@ -1,5 +1,5 @@
 #!/bin/bash
-# lib/said.sh: said_fold's bytes and time, the one reader, and its questions, over tests/fixtures/transcript-move.
+# lib/said.sh: said_fold's bytes and time, the one reader, and its questions.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
@@ -63,7 +63,7 @@ OR_LEFT="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE "$OR_GONE" hooks paylo
 expect_eq "OR3: no code, suite, census or page names a deleted checker" "" "$OR_LEFT"
 expect_contains "OR3b: …the same search finds the reader where it is named" "payload/scripts/lib/said.sh" \
   "$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE "${OR_GONE/user_said/said_answer}" payload/scripts)"
-# fails-when: an approval's word is spelled outside said_approval_answers; a reader of an open round tests it itself.
+# fails-when: an approval's word is spelled outside said_approval_answers, or a round's reader tests it itself.
 OR_APP="$(cd "$BIONIC_SCRIPTS_DIR" && or_code | xargs /usr/bin/grep -hE -- '--answers "?(approved|\$\(said_approval)|"\$AP_RK" approved|in approved[|]')"
 expect_eq "OR4: every approval's ask states said_approval_answers, and no reader spells its word" "" "$(/usr/bin/grep -v said_approval <<< "$OR_APP")"
 expect_contains "OR4b: …the same search finds the openers that call it" said_approval_answers "$OR_APP"
@@ -118,8 +118,8 @@ sw_msgs() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$R
 SW_ASK=2026-01-01T10:10:00Z
 
 section "NEWEST — the answer is the newest unused message typed after the ask that equals one of its answers"
-# fails-when: the first match is kept ("D6: 1" then "D6: 2" reads 1); a match before the ask is taken; a slot's
-# newest number is not read; an earlier session's answer wins.
+# fails-when: the first match is kept ("D6: 1" then "D6: 2" reads 1); a match before the ask, or an earlier session's,
+# wins; a slot's newest number is not read.
 sw_world said-newest
 sw_typed 2026-01-01T10:05:00.000Z approved
 sw_step2
@@ -222,7 +222,7 @@ expect_eq "OA1: 2 answers the decision" "0|2|$SW_ID" "$(sw_answer decide:D3)"
 expect_eq "OA1b: …and not the approval" "1||" "$(sw_answer approve:step2)"
 
 section "TWO-OPEN — with two asks open, a reply to one leaves the other; a decision's named answer is its own"
-# fails-when: one reply answers both, or a bare option is read for one ask out of a message naming another.
+# fails-when: one reply answers both, or a bare option answers one ask from a message naming another.
 sw_world said-two
 sw_open "$SW_ASK" decide:D3 '1;2'
 sw_step2
@@ -237,8 +237,8 @@ sw_typed 2026-01-01T10:14:00.000Z 1
 expect_eq "TO3b: …which its own answer does" "0|1|$SW_ID" "$(sw_answer decide:D3)"
 
 section "ADDRESS — a reply may open on its ask's own name and a colon; one naming another ask answers nothing here"
-# fails-when: the name before an answer is read as part of it ("D3: 2" answers nothing); a reply naming another ask
-# answers this one; a bare number the first of two decisions holds answers the second.
+# fails-when: "D3: 2" answers nothing; a reply naming another ask answers this one; a bare number of the first of two
+# decisions answers the second.
 sw_world said-address
 sw_open "$SW_ASK" decide:D3 '1;2'
 sw_typed 2026-01-01T10:11:00.000Z 'D4: 2'
@@ -272,8 +272,8 @@ sw_typed 2026-01-01T10:12:00.000Z 'D7:3'
 expect_eq "AD3e: …and \"D7:3\" does" "0|3|$SW_ID" "$(sw_answer decide:D7)"
 
 section "SLOT — an answer's <n> stands for one whole number, and the number read is the message's"
-# fails-when: a slot takes words around the number, a non-number or a bare number; the answer's other words are a
-# pattern; the number read is not the message's.
+# fails-when: a slot takes words around the number, a non-number or a bare number; other words are a pattern; the
+# number read is not the message's.
 sw_n() { sw_said said_answer "$1" | cut -d'|' -f1-4; }
 sw_world said-slot
 sw_open "$SW_ASK" approve:size-room 'size-room <n>'
@@ -291,8 +291,8 @@ expect_eq "SL2b: …a slot inside the answer reads the number there, as written 
 expect_eq "SL3: an answer with no slot sets no number" "0" "$(sw_step2; sw_typed 2026-01-01T10:13:00.000Z approved; sw_n approve:step2 | cut -d'|' -f1,4 | tr -d '|')"
 
 section "YES — an ask that proposes takes yes as its first answer; one that proposes nothing, or leaves the machine, does not"
-# fails-when: yes is not the proposal; a number's ask takes no 1, or an approval does; a second ask taking yes states
-# it bare; the release, a waiver or a goal takes yes; capitals or a closing stop break a match.
+# fails-when: yes is not the proposal; a number's ask takes no 1, or an approval does; a second ask's yes states it bare;
+# the release, a waiver or a goal takes yes; capitals or a closing stop break a match.
 sw_prop() { sw_owed "$1" owed_open --answers "$3" --proposes "$2" "ask $2" "Answer $2?" >/dev/null; }  # <instant> <key> <answers>
 sw_y() { sw_said said_answer "$1"; }
 sw_ans() { sw_owed "$SW_ASK" owed_answers_of "$1" | paste -sd';' -; }
@@ -367,8 +367,8 @@ sw_typed 2026-01-01T10:20:00.000Z approved
 expect_eq "UO3b: …a later message does" "0|approved|$SW_ID" "$(sw_answer approve:other)"
 
 section "LATEST — the person's latest whole message, typed and delivered"
-# fails-when: the first message, an entry not typed or one not yet delivered is taken; a message that is only a paste
-# is passed over, so the one before it is read.
+# fails-when: the first message, one not typed or not yet delivered is taken; a paste alone is passed over, so the one
+# before it is read.
 sw_world said-latest
 sw_typed 2026-01-01T10:11:00.000Z 'end the run'
 sw_typed 2026-01-01T10:12:00.000Z $'order:  hold\tT3'; LA_ID="$SW_ID"
@@ -415,8 +415,8 @@ expect_eq "WW6c: the prefix with no words after it, inside the message, or witho
 expect_eq "WW7: no transcript to read, beside the same read with one" "2|1" "$(RC_CFG="$TMP/no-cfg-states" sw_states "$WW_END" | cut -d'|' -f1)|$(sw_states "$WW_END" | cut -d'|' -f1)"
 
 section "DOOR-ASK — an act the door asks with --ask is taken only on a yes typed after its question, and a changed question asks again"
-# fails-when: the latest message, even the ask's answer, takes the act unasked; a yes for one question takes another's
-# act; or the yes after the question is not read.
+# fails-when: the latest message, even the ask's answer, takes the act unasked; a yes for one question takes another's;
+# or the yes after it is not read.
 # sw_door <instant> <question> -> `<rc>|<words>|<message>`, the door run with --ask at <instant>.
 sw_door() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" BIONIC_NOW_EPOCH="$(iso_epoch "$1")"
   said_door "$SW_PLAN" "$RP" act:rule-w1 rule "$2" --ask 'rule it' >/dev/null 2>&1; set -- "$?"; printf '%s|%s|%s' "$1" "$SAID_TAKEN" "${SAID_MESSAGE:+$([ "$1" = 0 ] && printf '%s' "$SAID_MESSAGE")}" ); }
@@ -430,8 +430,7 @@ expect_eq "DA3: the yes typed after the question takes it, its words and id read
 expect_eq "DA4: …once, the message used: the same act again is asked (3)" "3||" "$(sw_door 2026-01-01T10:17:00Z 'Rule "b"?')"
 
 section "MESSAGES — every unused message typed after an ask, earliest first, for a verb that reads several answers in one"
-# fails-when: said_messages gives one message, the latest first, one before the round or used, or reads with no round
-# open stating answers.
+# fails-when: said_messages gives one message, latest first, one before the round or used, or reads with no round open.
 sw_world said-msgs
 sw_typed 2026-01-01T10:05:00.000Z 'all default'
 sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'
