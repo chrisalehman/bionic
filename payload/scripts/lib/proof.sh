@@ -376,7 +376,7 @@ PROOF_READING
     || { printf 'the review %s says scope: '"'"'%s'"'"', which is not one of piece or whole; write the scope the reviewer read' "$rec" "$rs"; return 1; }
   if [ "$q" = structure ]; then
     [ -n "$ck" ] && [ -f "$ck" ] && [ -r "$ck" ] \
-      || { printf 'the structure checks file %s cannot be read, so the check ids a structure review answers are unknown; reinstall the plugin' "$ck"; return 1; }
+      || { printf '%s, so the check ids a structure review answers are unknown; reinstall the plugin' "$(bionic_unread "the structure checks file $ck")"; return 1; }
     ids="$(awk '/^- \*\*[a-z][a-z-]*\*\*/ { s = $0; sub(/^- \*\*/, "", s); sub(/\*\*.*$/, "", s); print s }' "$ck" 2>/dev/null)"
     [ -n "$ids" ] \
       || { printf 'the structure checks file %s names no check id (a - **<id>** item); reinstall the plugin' "$ck"; return 1; }
@@ -501,7 +501,7 @@ _proof_findings_span() {
 _PROOF_NOSPAN='the review %s carries no reviewed: <a>..<b> line; write the range it read'
 _proof_findings_awk() {
   local m="$1"; shift
-  PROOF_NOSPAN="$_PROOF_NOSPAN" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" awk -v pass=$((m > 0)) -v each=$((m > 1)) '
+  PROOF_NOSPAN="$_PROOF_NOSPAN" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" awk -v pass=$((m > 0)) -v each=$((m > 1)) -v ref=$((m > 2)) '
     BEGIN {
       rec = ENVIRON["PROOF_REC"]; nrv = !pass
       n = split(ENVIRON["PROOF_PRI"], c, " ")
@@ -532,11 +532,12 @@ _proof_findings_awk() {
       S[id] = f[3]; R[id] = f[4]; W[id] = f[5]; T[id] = t; ord[++cnt] = id
       next
     }
-    /^(shown|sentence|restates):/ {
+    /^(shown|sentence|restates|refutes):/ {
       m = split($0, f, /[ \t]+/); k = f[1]; sub(/:$/, "", k)
-      if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : k == "restates" ? "<record>#<n>" : "<what goes wrong for the person>")); next }
+      if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : k == "restates" ? "<record>#<n>" : k == "refutes" ? "<criterion>" : "<what goes wrong for the person>")); next }
       if (k == "shown") sh[f[2]] = 1
       else if (k == "restates") rs[f[2]] = f[3]
+      else if (k == "refutes") rf[f[2]] = f[3]
       else if (f[2] in said) { bad("gives finding " f[2] " two sentence: lines; write one"); next }
       else said[f[2]] = rest($0, 2)
       named[f[2]] = k; next
@@ -554,8 +555,9 @@ _proof_findings_awk() {
         else if (p == "fix" && !(W[id] != "-" && (id in sh))) bad("sends finding " id " (" S[id] " " R[id] ") to fix, but shows it nowhere; write its <path>:<line> and shown: " id " <command>")
       }
       if (err != "") print (each ? rec "\t" : "") "!" err
+      else if (ref) for (id in rf) print rec "\t" id "\t" rf[id]
       else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s%s\n", (each ? rec "\t" : ""), id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id], (each ? "\t" ((id in rs) ? rs[id] : "-") : "") }
-      split("", S); split("", R); split("", W); split("", T); split("", ord); split("", sh); split("", said); split("", named); split("", wp); split("", rs)
+      split("", S); split("", R); split("", W); split("", T); split("", ord); split("", sh); split("", said); split("", named); split("", wp); split("", rs); split("", rf)
       hf = cnt = 0; want = err = ""
     }' "$@"
 }
@@ -600,6 +602,15 @@ proof_finding_stated() {
   line_field_v l "$_PROOF_ITEM" said; line_field_v d "$_PROOF_ITEM" deferred
   [ -z "$l" ] || printf '%s\n' "$l" | LC_ALL=C sed -e 's/\\\(.\)/\1/g'
   [ -n "$d" ]
+}
+# proof_refutes <plan> [<finding>] -> `<finding> <criterion>` per standing finding a `refutes:` line names, with <finding> its criterion; 2 unread
+proof_refutes() {
+  local st d f
+  st="$(proof_findings_standing "$1")" || return 2
+  d="$(docs_root "$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)")/"
+  f="$(printf '%s\n' "$st" | awk -v d="$d" '{ sub(/#[0-9]+$/, "", $1) } $1 != "" && !s[$1]++ { print d $1 }')"
+  [ -z "$f" ] || _proof_findings_awk 3 $f | ST="$st" awk -F'\t' -v d="$d" 'BEGIN { n = split(ENVIRON["ST"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], w, " "); s[w[1]] } }
+      NF == 3 && (r = substr($1, length(d) + 1) "#" $2) in s { print (k == "" ? r " " $3 : r == k ? $3 : "") }' k="${2:-}" | awk NF
 }
 # proof_finding_sentence <plan> <record>#<n> [<S> <priority>] -> `<where><TAB><sentence>`: the finding's newest stated
 # sentence and where it is shown, by its standing rating (read from `proof_findings_standing` when not given):
@@ -718,7 +729,7 @@ proof_findings_standing() {
     esac
     case "$nl$seen" in *"$nl$rec$nl"*) continue ;; esac; seen="$seen$rec$nl"
     if ! _proof_findings_of "$ga" "$docs/$rec"; then
-      printf 'proof_findings_standing: the review %s cannot be read: %s\n' "$rec" "$_PROOF_GOT" >&2
+      printf 'proof_findings_standing: %s: %s\n' "$(bionic_unread "the review $rec")" "$_PROOF_GOT" >&2
       continue
     fi
     got="$_PROOF_GOT"
@@ -1170,7 +1181,7 @@ _proof_floor_log() {
   # A run at an ancestor covers the head when every commit since is excused or proved (`_proof_past_f`).
   if [ "$sha" != "$head" ]; then
     if [ -n "$plan" ] && git -C "$co" merge-base --is-ancestor "$sha" "$head" 2>/dev/null; then
-      inh="$(proof_inherited "$plan")" || { printf 'the run'"'"'s facts cannot be read, so the suites it carries as inherited debt are not known; run it again'; return 1; }
+      inh="$(proof_inherited "$plan")" || { printf '%s, so the suites it carries as inherited debt are not known; run it again' "$(bionic_unread "the run's facts")"; return 1; }
       [ -z "$owed" ] || [ -z "$inh" ] || owed="$(PROOF_I=",$inh," awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !index(ENVIRON["PROOF_I"], "," $i ",")) o = o (o == "" ? "" : ",") $i; print o }' <<PROOF_LOG_OWED
 $owed
 PROOF_LOG_OWED
@@ -1228,7 +1239,7 @@ _proof_floor_match() {
   [ -z "$plan" ] || rec="$(proof_debt_record "$plan" "$root" 2>/dev/null)" || rec=""
   key="$(_proof_run_key "$log" "$root")"
   if [ -f "$plan" ] && ! proof_facts_at "$plan"; then
-    printf 'the facts of %s could not be read, so the run that wrote the log %s cannot be matched; run proof-add regression again' "$plan" "$log"
+    printf '%s, so the run that wrote the log %s cannot be matched; run proof-add regression again' "$(bionic_unread "the facts of $plan")" "$log"
     return 2
   fi
   [ -f "$plan" ] && got="$(_proof_facts_awk -F'|' -v key="$key" -v h="$hash" -v hd="$sha" -v rc="$rc" "$(proof_fact_awk)"'
@@ -1359,7 +1370,7 @@ _proof_facts_clear() { _PROOF_FACTS=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
 _proof_log_at() {
   local plan="${1:-}" rc=0
   [ -f "$plan" ] || { _proof_facts_clear; return 1; }
-  _proof_reader_load || { _proof_facts_clear; printf '_proof_facts: lib/reader.sh cannot be loaded, so the facts of %s are not read\n' "$plan" >&2; return 2; }
+  _proof_reader_load || { _proof_facts_clear; printf '_proof_facts: %s, so the facts of %s are not read\n' "$(bionic_unloaded lib/reader.sh)" "$plan" >&2; return 2; }
   _PROOF_LOG="$(reader_log "$plan" 2>/dev/null)" || rc=$?
   case "$rc" in
     0) ;;
@@ -1410,7 +1421,7 @@ _proof_held_id() {  # <plan> -> the name its files take in a held command's dire
 # process, take those files until an append (lib/log.sh `_log_moved` removes every `key-`); a judgment's entry
 # (`_PROOF_FRESH`) takes them only while the log's size is their key's.
 _PROOF_HELD_ID=""; _PROOF_HELD_FOLD=""; _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; _PROOF_FACTS_LIBSUM=""; _PROOF_TEXT_IX=""
-_proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empty for no run) and _PROOF_FACTS_KEY its key; 2, one line on stderr, when they cannot be read
+_proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empty for no run) and _PROOF_FACTS_KEY its key; 2, one line on stderr, when unread
   local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" f h g fresh="" z
   _PROOF_HELD_FOLD=""
   [ -f "$plan" ] || { _proof_facts_clear; return 0; }
@@ -1781,7 +1792,7 @@ proof_step_held() {  # <plan> -> n=<step> when one stands, state=open|delivered|
   local plan="${1:-}" got rc=0 IFS=$' \t\n'
   _PROOF_PLACE=""; _PROOF_PLACE_ORDER=""; _PROOF_PLACE_SESSIONS=""
   [ -f "$plan" ] || return 0
-  _proof_reader_load || { printf 'proof_step_held: lib/reader.sh cannot be loaded, so the place of %s is not read\n' "$plan" >&2; return 2; }
+  _proof_reader_load || { printf 'proof_step_held: %s, so the place of %s is not read\n' "$(bionic_unloaded lib/reader.sh)" "$plan" >&2; return 2; }
   ! _proof_dry_refused || return 2
   _PROOF_PENDING="" proof_facts_at "$plan" || rc=$?
   if [ "$rc" -eq 0 ] && [ -n "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_PLACE_MEMO_KEY" = "$_PROOF_FACTS_KEY|$_PROOF_DRY" ]; then
@@ -2094,7 +2105,7 @@ proof_head() {
   [ -f "$plan" ] || { printf 'proof_head: %s is not a plan file\n' "$plan" >&2; return 2; }
   if [ -n "${3:-}" ]; then c="$(git -C "$tree" rev-parse --verify -q "${3}^{commit}" 2>/dev/null)" || c=""
   else c="$(proof_branch_head "$plan" "$tree")" || c=""; fi
-  facts="$(_proof_ask "$plan" reader_facts "$plan")" || { printf 'proof_head: the facts of %s could not be read\n' "$plan" >&2; return 2; }
+  facts="$(_proof_ask "$plan" reader_facts "$plan")" || { printf 'proof_head: %s\n' "$(bionic_unread "the facts of $plan")" >&2; return 2; }
   if [ -n "$c" ]; then
     printf '%s\n' "$facts" | awk -F'|' "$(proof_fact_awk)"'
       function ph_kv(k) { return line_kv(k) == "" ? "" : " " k "=" line_kv(k) }
@@ -2256,7 +2267,7 @@ _proof_whole_made() {
         passed) printf "no whole run in this head's history; the newest, at %.8s, passed\n" "$f" ;;
         *) printf 'none\n' ;;
       esac ;;
-    *) printf "the run's facts cannot be read\n" ;;
+    *) printf '%s\n' "$(bionic_unread "the run's facts")" ;;
   esac
 }
 
@@ -2365,7 +2376,7 @@ _proof_floor_made() {
   [ "$behind" = 1 ] \
     || { printf 'uncovered\tthe last whole run read %.12s, which is not in the history of %.12s\n' "$h" "$c"; return 0; }
   why="$(_proof_past_f "$plan" "$tree" "$h" "$c" "")" && { printf 'covered\n'; return 0; }
-  printf 'uncovered\t%s\n' "${why:-the commits since ${h:0:12} cannot be read}"
+  printf 'uncovered\t%s\n' "${why:-$(bionic_unread "the commits since ${h:0:12}")}"
 }
 
 # _proof_past_f <plan> <tree> <F> <head> <owed> [closes|list] -> 0 when every first-parent commit F..<head> is excused
@@ -2380,7 +2391,7 @@ _proof_past_f() {
   recs="$(_proof_records "$tree" "$rec")"
   [ "$only" != closes ] || { printf '%s\n%s\n' "$walk" "$recs" | _proof_past_f_awk closes "$owed"; return $?; }
   _proof_roots_load
-  chk="$(proof_check_passes "$plan" "$tree")" || { printf 'the run'"'"'s facts cannot be read, so no check at a commit past %s is known' "${from:0:12}"; return 1; }
+  chk="$(proof_check_passes "$plan" "$tree")" || { printf '%s, so no check at a commit past %s is known' "$(bionic_unread "the run's facts")" "${from:0:12}"; return 1; }
   _proof_path_walk "$tree" "$from" "$to" || :
   printf '%s\n%s\n%s\n%s\n' "$walk" "$recs" "$_PROOF_WALK" "$(printf '%s\n' "$chk" | sed '/^$/d; s/^/K	/')" \
     | _proof_past_f_awk "${only:-all}" "$owed"
@@ -2841,15 +2852,15 @@ _facts_settled() {  # <plan> <tree> <head> <state> -> `unproved<TAB><text><TAB><
     *) printf '%s\n' "$4" ;;
   esac
 }
-_facts_before_step() {  # <plan> <n> -> 0 when the run's step reads below <n>; 1 at or past it, or when it cannot be read
+_facts_before_step() {  # <plan> <n> -> 0 when the run's step reads below <n>; 1 at or past it, or when it is unread
   local n
   # Read with builtins alone: the tick and the sitrep ask this on their path, under a ceiling of program starts.
   n="$(_proof_ask "$1" reader_q_step "$1" 2>/dev/null)" || return 1
   case "$n" in n=[0-9]*) n="${n%%$'\n'*}"; n="${n#n=}"; n="${n%%[!0-9]*}" ;; *) return 1 ;; esac
   [ "$n" -lt "$2" ]
 }
-_facts_unread() {  # <plan> -> the judge's line for facts that could not be read, on stderr; exit 2, its "could not deal"
-  printf 'facts_state: the facts of %s could not be read, so no fact it owes is judged; ask again\n' "$1" >&2
+_facts_unread() {  # <plan> -> the judge's line for unread facts, on stderr; exit 2, its "could not deal"
+  printf 'facts_state: %s, so no fact it owes is judged; ask again\n' "$(bionic_unread "the facts of $1")" >&2
   return 2
 }
 

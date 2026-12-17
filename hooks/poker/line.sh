@@ -722,8 +722,8 @@ poker_verb_publish() {
 }
 
 # correction: the person's request that lines of this release's entry in CHANGELOG.md past the release approval keep
-# it. One event names both heads, the file's blob and their latest message (`poker_latest`); the request is the
-# authority, so no ask and no card. Code, a test, configuration or a line outside the entry is refused by name, exit 1.
+# it. One event names both heads, the file's blob and the message their word rests on (`poker_door`), which is the
+# authority, so no card. Code, a test, configuration or a line outside the entry is refused by name, exit 1.
 poker_verb_correction() {
   local ah head ver f out plist blob
   plan_verb_open correction
@@ -753,7 +753,8 @@ CORRECTION_PATHS
     die "REFUSED — CHANGELOG.md changes $out, outside the ## $ver entry: a line of another entry is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release). Nothing was written."
     exit 1
   fi
-  poker_latest "$PV_PLAN" || exit $?
+  poker_door "$PV_PLAN" "act:correct-${head:0:12}" "Publish the lines of the ## $ver entry changed past ${ah:0:12}, at ${head:0:12}, as a correction, with no new approval?" \
+    'correct the entry;correct the changelog;correct the release entry;make the correction;publish the correction;publish the corrected entry' || exit 1
   blob="$(git -C "$PV_REPO" rev-parse -q --verify "$head:CHANGELOG.md")"
   line_event "$PV_PLAN" correction "from=$ah" "head=$head" "changelog=$blob" "${PK_FIELDS[@]:1}" \
     || poker_unwritten "the correction in the run's log of $PV_PLAN" correction
@@ -1108,37 +1109,31 @@ poker_verb_known_limits_part() {
     exit 0
   }
 
-# withdraw <row> · first <row>: how work lands is the person's to rule, so each is their act alone: on their latest
-# message naming the row as a word of its own, not in a longer id, else on their yes to the ask `<verb>:<row>`,
-# which no standing approval answers. A row off the line is not asked about; none of their words is printed. A
-# writer's tree is refused here, an agent at the Bash wall.
+# withdraw <row> · first <row>: how work lands is the person's to rule, so each is their act alone, through the one door
+# (`poker_door`): their latest message stating it, else their yes to its question. A row off the line is not asked
+# about; none of their words is printed. A writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
-  local root sid name who rc ask key="$VERB:$QA_ROW" fix="run it from the project's own checkout, in the session bound to the run."
+  local root name who rc fix="run it from the project's own checkout, in the session bound to the run." r="$QA_ROW"
   root="$(project_root "$PWD")"
   if bionic_need worktree.sh worktree_marker && name="$(worktree_marker "$PWD")"; then
     die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. Fix: $fix"; exit 1
   fi
   poker_needs_open_run "whose queue to change" "${REPO_REAL:-$root}"
-  poker_latest "$POKER_RUN_PLAN" || exit 1
   said_load; person_name "$root" || { die "$PERSON_SAID"; exit 1; }; who="$PERSON_NAME"
-  bionic_need line.sh line_withdraw && bionic_need owed.sh owed_open || exit 2
-  OWED_ROOT="$root"; OWED_PLAN="$POKER_RUN_PLAN"
-  if [ -n "$(_line_check_entry "$(line_record "$POKER_RUN_PLAN")" "$QA_ROW")" ] \
-      && ! grep -qiE -- "(^|[^[:alnum:]._-])${QA_ROW//./[.]}([^[:alnum:]_.-]|[.]([^[:alnum:]]|\$)|\$)" <<< "$PK_SAID"; then
-    said_answer "$key" "$POKER_RUN_PLAN" "$root"; rc=$?
-    PK_SAID="${SAID_REPLY#* }"; PK_FIELDS=("said=$PK_SAID" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
-    if [ "$rc" != 0 ]; then
-      ask="Withdraw $QA_ROW's landing?"; [ "$VERB" = withdraw ] || ask="Put $QA_ROW's landing first?"
-      [ "$rc" != 2 ] && owed_open --answers "$VERB $QA_ROW" --proposes "$key" "$key" "$ask" \
-        && [ -n "${OWED_PROMPT:-}" ] || poker_unread "the ask $key" "$VERB $QA_ROW"
-      say "$VERB — asked, nothing written. Ask them: $OWED_PROMPT Then run again."
-      [ "$rc" = 3 ]; exit $?
+  poker_need line.sh line_withdraw "$VERB $r"
+  PK_SAID=""; PK_FIELDS=()
+  if [ -n "$(_line_check_entry "$(line_record "$POKER_RUN_PLAN")" "$r")" ]; then
+    if [ "$VERB" = withdraw ]; then
+      poker_door "$POKER_RUN_PLAN" "act:withdraw-$r" "Withdraw $r's landing?" \
+        "withdraw $r;withdraw $r's landing;withdraw $r from the line;take $r off the line;pull $r from the line" || exit 1
+    else
+      poker_door "$POKER_RUN_PLAN" "act:first-$r" "Put $r's landing first?" \
+        "first $r;put $r first;land $r first;put $r's landing first;move $r to the front" || exit 1
     fi
   fi
-  set -- "by=$who" "${PK_FIELDS[@]:1}"
-  if [ "$VERB" = withdraw ]; then line_withdraw "$POKER_RUN_PLAN" "$QA_ROW" "${PK_FIELDS[0]}" "$@"; else line_first_put "$POKER_RUN_PLAN" "$QA_ROW" "$PK_SAID" "$@"; fi
+  set -- "by=$who" ${PK_FIELDS[@]+"${PK_FIELDS[@]:1}"}
+  if [ "$VERB" = withdraw ]; then line_withdraw "$POKER_RUN_PLAN" "$r" ${PK_FIELDS[@]+"${PK_FIELDS[0]}"} "$@"; else line_first_put "$POKER_RUN_PLAN" "$r" "$PK_SAID" "$@"; fi
   rc=$?
-  [ "$rc" != 0 ] || owed_close "$key" "$who" "" "$SAID_MESSAGE" 2>/dev/null
   case "$rc:$VERB" in
     0:withdraw) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
     0:first) say "first — $QA_ROW's landing is first: each other check of the run waits on it for room." ;;

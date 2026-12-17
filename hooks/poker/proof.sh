@@ -1331,6 +1331,14 @@ PF_PAIRS_LIST
     return "$rc"
   }
 
+  waive_write() {  # <criterion> <by> <said> <message> <why> <rerun>
+    local h
+    h="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || h=""; case "$h" in *[!0-9a-f]*) h="" ;; esac
+    proof_waiver_event "$PV_PLAN" "ac=$1" ${h:+"head=$h"} "by=$2" "said=$3" "message=${4%% *}" ${5:+"why=$5"} \
+      || poker_unwritten "the waiver of $1 in the run's log of $PV_PLAN" "$6"
+    poker_owed_close "$PV_REPO" "waive:$1" "waive" "$4"; poker_owed_close "$PV_REPO" "row:$1" "waive" "$4"
+  }
+
   # waive_criterion -> the criterion WV_Q waived on the person's answer (and WV_WHY_RAW's why): 0 written, 1 refused, 2
   # when the libraries or the run's log cannot be reached.
   waive_criterion() {
@@ -1350,11 +1358,7 @@ PF_PAIRS_LIST
     said_load; person_name "$PV_REPO" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
     waive_answer "$ac" || return $?
     why="$(said_recorded "$(deferral_fold "$WV_WHY_RAW")")"
-    head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
-    case "$head" in *[!0-9a-f]*) head="" ;; esac
-    proof_waiver_event "$PV_PLAN" "ac=$ac" ${head:+"head=$head"} "by=$who" "said=$WV_REPLY" "message=${WV_MSG%% *}" ${why:+"why=$why"} \
-      || poker_unwritten "the waiver of $ac in the run's log of $PV_PLAN" "waive $WV_Q"
-    poker_owed_close "$PV_REPO" "waive:$ac" "waive" "$WV_MSG"
+    waive_write "$ac" "$who" "$WV_REPLY" "$WV_MSG" "$why" "waive $WV_Q"
     say "waive — $ac waived on the person's answer, by $(clean "$who"): one waiver event in the run's log."
   }
 
@@ -1510,7 +1514,8 @@ FM_FINDING
         *) die "REFUSED — $(clean "$FM_ID") stands moved to $FM_STAND, and a Known-limits sentence is a carried finding's; nothing is written. A move to fix or to a row is no carry: state the sentence of a deferred finding, or move this one again with finding-move."; exit 1 ;;
       esac
       FM_SHOWN="$(proof_finding_sentence "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same sentence"
-      if [ "${FM_SHOWN%%$'\t'*}" = never ]; then
+      FM_AC="$(proof_refutes "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same sentence"
+      if [ "${FM_SHOWN%%$'\t'*}" = never ] && [ -z "$FM_AC" ]; then
         die "REFUSED — $(clean "$FM_ID") is rated $FM_RATED, and no page shows a Known-limits sentence for it: the card, the Known limits and the pull request draw a carried finding's, and the card's carry answer an open one's short of S1; nothing is written. Fix: once the person defers it, the sentence goes with that move: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$FM_ID") defer '<why>' '<sentence>'"
         exit 1
       fi
@@ -1523,6 +1528,7 @@ FM_FINDING
       FM_EV="to=$FM_TO row=$FM_ROW by=$FM_WHO"
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "row=$FM_ROW" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"}
     elif [ "$FM_TO" = defer ]; then
+      FM_AC="$(proof_refutes "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same arguments"
       FM_EV="to=defer by=$FM_WHO, its deferral${FM_SENT:+ and its sentence}"
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" to=defer "by=$FM_WHO" "words=$(deferral_escape "$FM_WORDS")" "message=${FM_MSG%% *}" "session=$FM_SES" \
         "why=$(deferral_escape "$FM_WHY")" "severity=$FM_S" "reach=$FM_R" "title=$(printf '%s' "$FM_TITLE" | tr '"' "'")" \
@@ -1532,6 +1538,8 @@ FM_FINDING
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "by=$FM_WHO" "words=$(deferral_escape "$FM_WORDS")" "message=${FM_MSG%% *}" "session=$FM_SES" \
         "why=$(deferral_escape "$FM_WHY")"
     fi || { die "REFUSED — the move of $(clean "$FM_ID") could not be written to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."; exit 2; }
+    # The person's carry accepts the limit: the criterion its finding refutes is waived with it.
+    [ "$FM_TO" != defer ] || [ -z "$FM_AC" ] || waive_write "$FM_AC" "$FM_WHO" "$(deferral_escape "$FM_WORDS")" "$FM_MSG" "$(deferral_escape "$FM_WHY")" "finding-move with the same arguments"
     proof_owed close "$(carry_owed_key "$FM_ID")" "finding-move $FM_TO"
     # A DEFERRAL IS THE USER'S ANSWER, NOT THE END OF THE ASK: the finding is carried, so its item stays open answered
     # carry and waits on the release approval card, whose reply closes it.
@@ -1773,6 +1781,15 @@ DSP_READINGS
     printf '%s' "$cmd"
   }
 
+  # fr_kept <message> -> 0 when act:full-run last closed on <message> and no run names it.
+  fr_kept() {
+    local m
+    bionic_need owed.sh owed_lines && bionic_need reader.sh reader_kinds || return 1
+    m="$(owed_lines "$PV_PLAN" "$PV_REPO" | awk -F'|' "$_READER_AWK"'
+      line_kv("key") == "act:full-run" { m = line_kv("state") == "closed" ? line_kv("message") : "" } END { print m }')"
+    [ "$m" = "$1" ] && [ -z "$(reader_kinds "$(line_record "$PV_PLAN")" run -v m="$1" 'line_kv("message") == m { print; exit }')" ]
+  }
+
   # fr_code_past -> FR_FROM, the newest full run on FR_HEAD's first-parent chain (`proof_stands`), empty when none;
   # FR_CODE, the commits past it that are no prose or release path (`_proof_past_f` list).
   fr_code_past() {
@@ -1795,17 +1812,17 @@ DSP_READINGS
   # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
   # neither key nor runner it refuses, naming that way.
   # RULE 1-3 below refuse a whole run. A head past the last run is run again.
-  # `starter=` on the run line: the orchestrator by default; `--starter person`, a hand-hold, the person's latest message.
+  # `starter=` on the run line: the orchestrator by default; `--starter person`, the person's word.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
   # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
-  # budget (`proof_runs`); past it a person's start, on their latest message. `--repeat --why '<why>'` is
+  # budget (`proof_runs`); past it a person's start, on their word. `--repeat --why '<why>'` is
   # THE REPEAT, below, recorded by a `repeat` event before it runs; a further repeat is the person's,
   # `--repeat --starter person`. A point's run is held by the point's own rows alone; rule 3
   # asks only that no whole run is running and no run of this point has its log at this head. Its log is
   # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
     FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""; FR_UNPL=""; FR_WHY=""; FR_REG=""
-    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0; FR_ADDS=""; FR_ADDS_SAID=""
+    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0; FR_ADDS=""; FR_ADDS_SAID=""; FR_MSG=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
@@ -1817,6 +1834,8 @@ DSP_READINGS
         --unplanned|--why) [ $# -ge 2 ] || usage "regression-run $1 takes its reason, in quotes."
           if [ "$1" = --why ]; then FR_WHY="$2"; else FR_UNPL=yes; FR_REASON="$2"; fi; shift 2 ;;
         --detach) FR_DETACH=yes; shift ;;
+        --message) [ $# -ge 2 ] || usage "regression-run --message takes the id of the message its detached start took."
+          FR_MSG="$2"; shift 2 ;;
         --repeat) FR_REPEAT=yes; shift ;;
         --adds) case "${2:-}" in ''|*[!0-9]*) usage "regression-run --adds takes the whole minutes the repeat adds." ;; esac
           FR_ADDS_SAID="$2"; shift 2 ;;
@@ -1859,7 +1878,7 @@ DSP_READINGS
       poker_unloaded "lib/proof.sh" "regression-run $FR_AGAIN"
     fi
     plan_verb_open regression-run
-    PK_FIELDS=(); [ "$FR_STARTER" != person ] || { poker_latest "$PV_PLAN" || exit 1; FR_REASON="$PK_SAID"; }
+    PK_FIELDS=(); [ -z "$FR_MSG" ] || [ "$FR_STARTER" = person ] || usage "regression-run --message goes with --starter person."
     said_load || exit 2; FR_REASON="$(said_recorded "$FR_REASON")"; FR_WHY="$(said_recorded "$FR_WHY")"
     FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
     if [ -n "$FR_UNPL" ]; then
@@ -2024,6 +2043,15 @@ DSP_READINGS
       die "REFUSED — the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) is dirty (dirty=$FR_DIRTY): $(clean "$FR_PATHS")$FR_MORE. The whole run proves a committed head, and a log of a dirty tree is refused by proof-add regression yet would be the head's one whole run; nothing was run and no log was written; commit it and run regression-run $FR_AGAIN again."
       exit 1
     fi
+    # The door comes last, so a refused run spends no word of the person's.
+    if [ "$FR_STARTER" = person ] && [ -n "$FR_MSG" ]; then
+      fr_kept "$FR_MSG" || { die "REFUSED — no ask act:full-run was closed by message $FR_MSG for a run not yet recorded, so this run carries no word of the person's; nothing was run. Fix: run regression-run --starter person, which asks them."; exit 1; }
+      PK_FIELDS=("said=" "message=$FR_MSG"); FR_REASON="their answer to act:full-run"
+    elif [ "$FR_STARTER" = person ]; then
+      poker_door "$PV_PLAN" act:full-run "Run the whole suite at ${FR_HEAD:0:12}, in your name?" \
+        'run the whole suite;run the full suite;run the full regression;run all the tests;run the whole suite once more;run the whole suite again;run the full suite again;run all the tests again' || exit 1
+      FR_REASON="$(said_recorded "$PK_SAID")"
+    fi
     FR_STEM="regression-run"; [ -z "$FR_POINT" ] || FR_STEM="point-run-$FR_POINT"
     FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD.log"; FR_NTH=1
     while [ -e "$FR_DOCS/$FR_REL" ]; do FR_NTH=$((FR_NTH + 1)); FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD-$FR_NTH.log"; done
@@ -2049,7 +2077,7 @@ DSP_READINGS
         suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN" ${FR_FOR:+"for=$FR_FOR"})" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
         poker_unwritten "the run's row in $FR_ROSTER (nothing was run)" "regression-run $FR_AGAIN in the foreground" 1
       }
-      FR_ARGS="$FR_AGAIN"
+      FR_ARGS="$FR_AGAIN"; [ -z "${PK_FIELDS[*]:-}" ] || FR_ARGS="$FR_ARGS --message ${SAID_MESSAGE:-$FR_MSG}"
       FR_OUT="$( cd "$PV_REPO" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$FR_SID" "${BASH:-bash}" "$BIONIC_LIB/../booked.sh" \
         --detach --no-wait --agent "$FR_NAME" --suites run.sh --stamp-dir "$FR_CO" \
         -- "$(regression_detach_cmd "$PV_REPO" "$HOOK_DIR/session-poker.sh" "$FR_ARGS" "$FR_KIND" "$FR_DOCS/$FR_REL" "$FR_REL")" 2>&1 </dev/null )"

@@ -2,7 +2,7 @@
 # Written by agents-src/render.sh alongside the finals themselves; regenerate with
 # `bash agents-src/render.sh`. /bionic:doctor reads it to report whether an installed
 # machine's rendered files are stock or locally modified.
-ce06cc67c4e41b8dcdf764394560d24e707886df1fdce98d963f8beb0a1c9334  agents/auditor.md
+ec50c5468566e744977465642cc98006596995fb806c001b0137e8cbe16e12e8  agents/auditor.md
 ab6d64144589713483c60b3b7dab8f07a0a7bfcd99339c418b51089ddd95b593  agents/critic.md
 fe0b83e01b9f92e3eba8aebbacce832b20de13b7eb73c2b65698c6b67b538ea1  agents/implementor.md
 5020c6366e024e91e07eb5873a2e74354005f470ca178d83a2d1ea60251a51bd  agents/researcher.md
