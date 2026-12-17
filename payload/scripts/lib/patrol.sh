@@ -718,7 +718,7 @@ EOF
       g="$5"; o="$n"
       while [ "$o" -gt 1 ] && [ "$g" -lt "$WATCH_GAP_MAX" ]; do g=$(( g * 2 )); o=$(( o - 1 )); done
       [ "$g" -le "$WATCH_GAP_MAX" ] || g="$WATCH_GAP_MAX"
-      if [ "$e" -le "$at" ]; then [ "$now" -lt $(( at + g )) ] || rc=0
+      if [ "$e" -le "$at" ] || [ "${_WR_WOKE:-0}" -lt "$at" ]; then [ "$now" -lt $(( at + g )) ] || rc=0
       elif [ -z "$p" ] && [ "$now" -ge $(( at + WATCH_GAP_MAX )) ]; then p=1; ph="$ph $k"; fi ;;
     esac
     keep="$keep${keep:+$nl}$k $at $n${p:+ $p}"; stamp="$stamp${stamp:+$nl}$k $now $(( n + 1 ))"

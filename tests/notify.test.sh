@@ -854,8 +854,8 @@ expect_eq "AS1 the Step-1 card's ask records its answer, and yes, as it proposes
 expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
 expect_eq "AS1b …the card prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "$AN_Q" | tr -d ' ')"
 an_rounds() { nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
-AN_1="$(an_rounds)"; echo >> "$(nt_plan "$RA")"
-expect_eq "AS1c a step card drawn again is one round; over a changed plan, its round closes and the next opens" "1:open |1:closed 2:open " "$AN_1|$(an_rounds)"
+AN_1="$(an_rounds)"; echo >> "$(nt_plan "$RA")"; AN_2="$(an_rounds)"; echo >> "$(nt_req "$RA")"
+expect_eq "AS1c a step card drawn again is one round, over a changed plan too; over a changed step document, its round closes and the next opens" "1:open |1:open |1:closed 2:open " "$AN_1|$AN_2|$(an_rounds)"
 AN_R='Approve the release? Reply "release: approved".'
 expect_eq "AS2 a second ask that accepts approved while step1 is open states it with its name" "release: approved|$AN_R" \
   "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"

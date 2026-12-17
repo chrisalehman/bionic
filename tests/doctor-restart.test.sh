@@ -308,9 +308,10 @@ run_watch BIONIC_WATCH_DEADLINE=3
 expect_eq "WAT-2 the next watcher over the same restart does not wake again: it ends at its limit, quietly" "0|" "$WRC|$WERR"
 printf 'gate/v1|at=2026-10-11T00:00:00Z|session=%s|asker=lead|category=leaves-the-machine|head=git push origin wave/99-r\n' \
   "$SID_LIVE" >> "${PROJ}/.bionic/tmp/gate-${SID_LIVE}.state"
-run_watch BIONIC_WATCH_DEADLINE=3
-expect_eq "WAT-2r the restart told, a request denied moves the print: the pass wakes on the request, its line not saying the told restart (yes) again" "2|no" \
-  "$WRC|$(printf '%s' "$WERR" | grep '^bionic watch: GATE ' | sed 's/.*restart.*/yes/; /^yes$/!s/.*/no/')"
+run_watch BIONIC_WATCH_DEADLINE=3; W_J="$WRC|$WERR"; W_R="${PROJ}/.bionic/tmp/watch-${SID_LIVE}.state"
+sed "s/^woke=.*/woke=$(( $(date +%s) - 61 ))/" "$W_R" > "$TMP/w.rec" && cat "$TMP/w.rec" > "$W_R"; run_watch BIONIC_WATCH_DEADLINE=3
+expect_eq "WAT-2r the restart told, a request denied moves the print: inside a minute of the wake the watcher waits, quiet; past it, the pass wakes on the request, its line not saying the told restart (yes) again" "0||2|no" \
+  "$W_J|$WRC|$(printf '%s' "$WERR" | grep '^bionic watch: GATE ' | sed 's/.*restart.*/yes/; /^yes$/!s/.*/no/')"
 rm -f "${PROJ}/.bionic/tmp/"{watch,gate}-"${SID_LIVE}.state"
 run_watch BIONIC_WATCH_DEADLINE=3
 expect_eq "WAT-2a the same restart, the record gone: the watcher wakes on its own read, the print unchanged" "2" "$WRC"
