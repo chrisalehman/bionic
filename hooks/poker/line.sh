@@ -616,7 +616,7 @@ publish_account() {
   esac
 }
 poker_verb_publish() {
-  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body=""
+  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft
   plan_verb_open publish
   if bionic_need plan-read.sh plan_shape_faults && out="$(plan_shape_faults "$PV_PLAN")"; then
     die "REFUSED — the plan breaks the rules its write is held to, so nothing was pushed:"$'\n'"${out//$'\t'/: }"$'\n'"Repair each part named, then run again: bash $HOOK_DIR/session-poker.sh publish"
@@ -639,6 +639,12 @@ poker_verb_publish() {
     die "REFUSED — the working branch $wb names no commit in $PV_REPO; nothing was pushed. Commit the work on it, then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
+  draft="$(pr_draft "$PV_REPO")"; rc=$?
+  if [ "$rc" -eq 2 ]; then
+    die "REFUSED — .bionic/config.yaml says pr-draft: $draft, which is neither true nor false, so whether the request opens as a draft is not known. Nothing was pushed and no pull request was opened. Set it to true or false, or take it out, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    exit 2
+  fi
+  draft=""; [ "$rc" -ne 0 ] || draft=--draft
   # The consent, first: nothing below it runs without the approval at this head.
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)"; rc=$?
   [ "$rc" -ne 2 ] || poker_fold_unread publish
@@ -674,13 +680,14 @@ poker_verb_publish() {
   publish_account
   # A merged request takes no more commits.
   if [ -n "$pr_url" ]; then
-    out="$(cd "$PV_REPO" && host_gh pr view "$pr_url" --json state --jq .state < /dev/null 2>&1)" \
-      || publish_failed "$wb" "$head" "the state of $pr_url" "$out"
-    [ "$out" != MERGED ] || pr_url=""
+    out="$(line_pr_state "$PV_REPO" "$pr_url")" || publish_failed "$wb" "$head" "the state of $pr_url" "$out"
+    [ "${out%% *}" != MERGED ] || pr_url=""
   fi
-  if [ -z "$pr_url" ] && ! body="$(pr_body "$PV_PLAN" "$(docs_root "$PV_REPO")" "$PV_REPO")"; then
-    die "REFUSED — $body. Nothing was pushed and no pull request was opened; mend it, then run again: bash $HOOK_DIR/session-poker.sh publish"
-    exit 2
+  if [ -z "$pr_url" ]; then
+    body="$(pr_body "$PV_PLAN" "$(docs_root "$PV_REPO")" "$PV_REPO")" && title="$(pr_title "$PV_PLAN")" || {
+      die "REFUSED — ${title:-$body}. Nothing was pushed and no pull request was opened; mend it, then run again: bash $HOOK_DIR/session-poker.sh publish"
+      exit 2
+    }
   fi
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
@@ -692,7 +699,7 @@ poker_verb_publish() {
   if [ -z "$url" ]; then
     command -v gh >/dev/null 2>&1 || publish_failed "$wb" "$head" "the pull request against $base" "gh, the host's command line tool, is not on the PATH"
     err="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || publish_failed "$wb" "$head" "the pull request against $base" "no temporary file for gh's errors"
-    out="$(cd "$PV_REPO" && host_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
+    out="$(cd "$PV_REPO" && host_gh pr create --base "$base" --head "$wb" --title "$title" --body "$body" ${draft:+--draft} < /dev/null 2> "$err")"; rc=$?
     if [ "$rc" -ne 0 ]; then
       out="$(cat "$err")"; rm -f "$err"
       publish_failed "$wb" "$head" "the pull request against $base (gh exited $rc)" "$out"
@@ -706,6 +713,8 @@ poker_verb_publish() {
   proof_owed close "$(line_ask_key pr "$wb")" publish
   if [ -n "$pr_url" ]; then
     say "publish — $wb at ${head:0:12} pushed to origin; the pull request $url carries it against $base."
+  elif [ -n "$draft" ]; then
+    say "publish — $wb at ${head:0:12} pushed to origin; pull request $url opened as a draft against $base. The host merges a draft only once the person marks it ready: gh pr ready $url"
   else
     say "publish — $wb at ${head:0:12} pushed to origin; pull request $url opened against $base."
   fi
@@ -778,12 +787,14 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 #   Known limits      each carried finding's stated sentence (`known_limits_part`)
 #   Decision records  each ADR whose `wave:` is the run's (`decisions_all`)
 # A count is written `<n> of <m>`: publish refuses a summary stating a count the facts do not, one with a written
-# section missing or empty, and one with a heading of its own. The title is `<project> <release>: <the plan's title>`,
-# the plan's first heading with its run's name and any such prefix taken off.
+# section missing or empty, and one with a heading of its own. The title is the summary's first line, `# <title>`,
+# which the body does not carry; a summary with none, or one over 72 characters, is refused before the push.
 # A project that names a template (`pr-template:`, lib/roots.sh `pr_template`) gets that template's sections in its
 # order in place of the seven: the summary writes each but `## Proof`, which the tool fills from the facts, and a
-# section the summary leaves unwritten is left out, as a template's optional sections are. The title is the same.
+# section the summary leaves unwritten is left out, as a template's optional sections are. The title is the same. A
+# template with no Proof ends the body with `## Known limits` when a finding is carried.
 PR_WRITTEN='Summary|What changed|Upgrade notes'
+PR_KL_NONE='- None deferred.'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
   local plan="$1" vd rv kl slug adr rc t c st sst sf sn counts
   { _line_load_proof && _proof_reader_load; } >/dev/null 2>&1 || return 2
@@ -817,7 +828,7 @@ PR_STANDS
       r[q] = (ev() == "waiver") ? "waived" : line_kv("result") " by " line_kv("reader") ", " line_kv("evidence") }
     END { if (!n) print "- No review is recorded."; for (i = 1; i <= n; i++) print "- " o[i] ": " r[o[i]] }')"
   adr="$(decisions_all "$2" | awk -v s="$slug ADR-" 'index($0, s) == 1 { print "- " substr($0, length(s) - 3); f = 1 } END { if (!f) print "- None written." }')"
-  c="$(printf '%s\n' "$kl" | /usr/bin/grep '^- ')" || c="- None deferred."
+  c="$(printf '%s\n' "$kl" | /usr/bin/grep '^- ')" || c="$PR_KL_NONE"
   printf '## Testing\n\n%s\n\n## Review\n\n%s\n\n## Known limits\n\n%s\n\n## Decision records\n\n%s\n' "$t" "$rv" "$c" "$adr"
 }
 # pr_template_shape <template> -> `lead` when it holds text before its first heading, `head<TAB><heading>` for each
@@ -860,7 +871,7 @@ pr_proof() {
 # printing only the fault, when the summary or the template is refused or the facts cannot be read
 pr_body() {
   local sum facts out c tpl shape th="" sp="" order="$PR_WRITTEN" parts="$PR_WRITTEN" fill="" lead=0 proof=""
-  sum="$(reader_log "$1" 2>/dev/null)" && sum="${sum%/*}/pr-summary.md" && facts="$(pr_facts "$1" "$2" "$3")" \
+  sum="$(pr_summary_file "$1")" && facts="$(pr_facts "$1" "$2" "$3")" \
     || { printf "the run's facts could not be read"; return 1; }
   tpl="$(pr_template "$3")"
   if [ -n "$tpl" ]; then
@@ -888,6 +899,7 @@ PR_TABLE
   out="$(PR_FILL="$proof" awk -v parts="$parts" -v order="$order" -v fill="$fill" -v tpl="$tpl" -v lead="$lead" '
     function trim(b) { sub(/^\n+/, "", b); sub(/\n+$/, "", b); return b }
     BEGIN { n = split(parts, p, "|"); for (i = 1; i <= n; i++) want[p[i]] = 1; m = split(order, o, "|") }
+    NR == 1 && /^# / { next }
     /^## / { h = substr($0, 4); if (!(h in want)) { bad = h; exit } cur = h; next }
     cur != "" { t[cur] = t[cur] $0 "\n"; if ($0 ~ /[^[:space:]]/) full[cur] = 1 }
     cur == "" && lead { t0 = t0 $0 "\n"; if ($0 ~ /[^[:space:]]/) full0 = 1 }
@@ -907,14 +919,31 @@ PR_TABLE
   c="$(comm -23 <(printf '%s\n' "$out" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) \
                 <(printf '%s\n' "$facts" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) | head -1)"
   [ -z "$c" ] || { printf "the summary %s states '%s', a count the facts pr-facts prints do not state" "$sum" "$c"; return 1; }
+  # A template with no Proof takes no facts, but a known limit is the person's to read wherever the body is shaped.
+  if [ -n "$tpl" ] && [ -z "$fill" ]; then
+    c="$(printf '%s\n' "$facts" | awk -v none="$PR_KL_NONE" '/^## / { on = ($0 == "## Known limits"); next } on && /^- / && $0 != none')"
+    [ -z "$c" ] || out="$out"$'\n\n'"## Known limits"$'\n\n'"$c"
+  fi
   if [ -n "$tpl" ]; then printf '%s\n' "$out"; else printf '%s\n%s\n' "$out" "$facts"; fi
 }
-pr_title() {  # <plan> <project root> -> `<project> <release>: <the plan's title>`
-  local proj="${2##*/}" ver slug t
-  ver="$(plan_frontmatter_get "$1" release)"; slug="$(proof_plan_slug "$1")"
-  t="$(awk 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { fm = 0; next } !fm && /^# / { print substr($0, 3); exit }' "$1")"
-  t="${t#"$slug — "}"; t="${t#"$proj${ver:+ $ver}: "}"
-  printf '%s%s: %s' "$proj" "${ver:+ $ver}" "${t:-$slug}"
+pr_summary_file() {  # <plan> -> pr-summary.md beside the run's log; rc 1 when the log cannot be read
+  local l
+  l="$(reader_log "$1" 2>/dev/null)" || return 1
+  printf '%s/pr-summary.md' "${l%/*}"
+}
+# The title is counted in characters, not bytes: one byte in each that does not continue a UTF-8 character.
+PR_TITLE_MAX=72
+pr_title() {  # <plan> -> the summary's first line `# <title>`, as the title; rc 1, printing the fault, when it is missing, empty or long
+  local sum t="" n
+  sum="$(pr_summary_file "$1")" || { printf "the run's facts could not be read"; return 1; }
+  [ ! -f "$sum" ] || IFS= read -r t < "$sum" || :
+  case "$t" in "# "*) t="${t#"# "}" ;; *) t="" ;; esac
+  t="${t#"${t%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"
+  [ -n "$t" ] || { printf 'the summary %s opens with no title: write its first line as `# <the title>`, one idea in %s characters at most' "$sum" "$PR_TITLE_MAX"; return 1; }
+  n="$(printf '%s' "$t" | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c | tr -d ' ')"
+  [ "$n" -le "$PR_TITLE_MAX" ] \
+    || { printf 'the title on the first line of the summary %s is %s characters: shorten it to one idea in %s at most' "$sum" "$n" "$PR_TITLE_MAX"; return 1; }
+  printf '%s' "$t"
 }
 poker_verb_pr_facts() {
   local out
