@@ -1331,6 +1331,14 @@ PF_PAIRS_LIST
     return "$rc"
   }
 
+  waive_write() {  # <criterion> <by> <said> <message> <why> <rerun>
+    local h
+    h="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || h=""; case "$h" in *[!0-9a-f]*) h="" ;; esac
+    proof_waiver_event "$PV_PLAN" "ac=$1" ${h:+"head=$h"} "by=$2" "said=$3" "message=${4%% *}" ${5:+"why=$5"} \
+      || poker_unwritten "the waiver of $1 in the run's log of $PV_PLAN" "$6"
+    poker_owed_close "$PV_REPO" "waive:$1" "waive" "$4"; poker_owed_close "$PV_REPO" "row:$1" "waive" "$4"
+  }
+
   # waive_criterion -> the criterion WV_Q waived on the person's answer (and WV_WHY_RAW's why): 0 written, 1 refused, 2
   # when the libraries or the run's log cannot be reached.
   waive_criterion() {
@@ -1350,11 +1358,7 @@ PF_PAIRS_LIST
     said_load; person_name "$PV_REPO" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
     waive_answer "$ac" || return $?
     why="$(said_recorded "$(deferral_fold "$WV_WHY_RAW")")"
-    head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
-    case "$head" in *[!0-9a-f]*) head="" ;; esac
-    proof_waiver_event "$PV_PLAN" "ac=$ac" ${head:+"head=$head"} "by=$who" "said=$WV_REPLY" "message=${WV_MSG%% *}" ${why:+"why=$why"} \
-      || poker_unwritten "the waiver of $ac in the run's log of $PV_PLAN" "waive $WV_Q"
-    poker_owed_close "$PV_REPO" "waive:$ac" "waive" "$WV_MSG"
+    waive_write "$ac" "$who" "$WV_REPLY" "$WV_MSG" "$why" "waive $WV_Q"
     say "waive — $ac waived on the person's answer, by $(clean "$who"): one waiver event in the run's log."
   }
 
@@ -1510,7 +1514,8 @@ FM_FINDING
         *) die "REFUSED — $(clean "$FM_ID") stands moved to $FM_STAND, and a Known-limits sentence is a carried finding's; nothing is written. A move to fix or to a row is no carry: state the sentence of a deferred finding, or move this one again with finding-move."; exit 1 ;;
       esac
       FM_SHOWN="$(proof_finding_sentence "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same sentence"
-      if [ "${FM_SHOWN%%$'\t'*}" = never ]; then
+      FM_AC="$(proof_refutes "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same sentence"
+      if [ "${FM_SHOWN%%$'\t'*}" = never ] && [ -z "$FM_AC" ]; then
         die "REFUSED — $(clean "$FM_ID") is rated $FM_RATED, and no page shows a Known-limits sentence for it: the card, the Known limits and the pull request draw a carried finding's, and the card's carry answer an open one's short of S1; nothing is written. Fix: once the person defers it, the sentence goes with that move: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$FM_ID") defer '<why>' '<sentence>'"
         exit 1
       fi
@@ -1523,6 +1528,7 @@ FM_FINDING
       FM_EV="to=$FM_TO row=$FM_ROW by=$FM_WHO"
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "row=$FM_ROW" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"}
     elif [ "$FM_TO" = defer ]; then
+      FM_AC="$(proof_refutes "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same arguments"
       FM_EV="to=defer by=$FM_WHO, its deferral${FM_SENT:+ and its sentence}"
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" to=defer "by=$FM_WHO" "words=$(deferral_escape "$FM_WORDS")" "message=${FM_MSG%% *}" "session=$FM_SES" \
         "why=$(deferral_escape "$FM_WHY")" "severity=$FM_S" "reach=$FM_R" "title=$(printf '%s' "$FM_TITLE" | tr '"' "'")" \
@@ -1532,6 +1538,8 @@ FM_FINDING
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "by=$FM_WHO" "words=$(deferral_escape "$FM_WORDS")" "message=${FM_MSG%% *}" "session=$FM_SES" \
         "why=$(deferral_escape "$FM_WHY")"
     fi || { die "REFUSED — the move of $(clean "$FM_ID") could not be written to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."; exit 2; }
+    # The person's carry accepts the limit: the criterion its finding refutes is waived with it.
+    [ "$FM_TO" != defer ] || [ -z "$FM_AC" ] || waive_write "$FM_AC" "$FM_WHO" "$(deferral_escape "$FM_WORDS")" "$FM_MSG" "$(deferral_escape "$FM_WHY")" "finding-move with the same arguments"
     proof_owed close "$(carry_owed_key "$FM_ID")" "finding-move $FM_TO"
     # A DEFERRAL IS THE USER'S ANSWER, NOT THE END OF THE ASK: the finding is carried, so its item stays open answered
     # carry and waits on the release approval card, whose reply closes it.

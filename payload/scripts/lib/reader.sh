@@ -10,6 +10,8 @@ declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${
 _READER_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
 # shellcheck source=/dev/null
 . "$_READER_LIB_DIR/fields.sh"
+# The checks that ran late, which are no act by hand.
+READER_LATE='/^(turn-end|command|dispatch)-unjudged$/'
 # The record's field reader; `ev()` is a line's event.
 _READER_AWK="${_LINE_FIELDS_AWK}"'
 function ev() { return line_kv("ev") }
@@ -213,7 +215,7 @@ READER_HOLD_IDS="run=log,head,key,tree,landing,request, stop= room="
 _READER_FILL_AWK='
   { RB += length($0) + 1; if (cp != "") print > cp; E = line_kv("ev"); T = line_kv("at"); J = 0 }
   E == "run" { RN++ }
-  E == "hand" && line_kv("what") == "turn-end-unjudged" { LN++ }
+  E == "hand" && line_kv("what") ~ '"$READER_LATE"' { LN++ }
   E == "run" && (line_kv("log") line_kv("kind") ~ /regression|point/ || line_kv("answers") line_kv("point") != "") { J = 1 }
   E ~ /^(ruling|dispatch|decision|born|unborn|width)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "width" ? "key" : "row"
     X = E SUBSEP f "=" line_kv(f); J = !(X in OS); if (J) { OS[X] = 1; FV[X, f] = line_kv(f) }
@@ -224,7 +226,7 @@ _READER_FILL_AWK='
   $1 == "run/v1" && E == "cancel" && line_kv("of") == "approval" { s = "," AP ","; V = line_kv("key")
     if (i = index(s, "," V ",")) s = substr(s, 1, i) substr(s, i + length(V) + 2); AP = substr(s, 2, length(s) - 2) }
   E == "run" { rf("run/v1|ev=run|n=" RN "|at=" T) }
-  E == "hand" && line_kv("what") == "turn-end-unjudged" { rf("run/v1|ev=hand|what=turn-end-unjudged|n=" LN "|at=" T); next }
+  E == "hand" && line_kv("what") ~ '"$READER_LATE"' { rf("run/v1|ev=hand|what=" line_kv("what") "|n=" LN "|at=" T); next }
   E == "run" && !J { if (B != "") rf("run/v1|ev=cancel|of=run" B); rf($0); next }
   J || E !~ /^(born|ruling|run|carry)$/ { rf($0) }
   END { if (cp != "") close(cp); rf_hot(); s = AP; gsub(",", "|", s)
@@ -440,7 +442,7 @@ _READER_STATE_AWK='
     if (sE == "run") { st("run"); if (vf("answers") vf("for") vf("point") vf("card") != "" || vf("log") ~ /(regression|point)[^\/]*(-run-|_[0-9a-f]+-run\.sh)/) sn("\001whole|n=" SLN "|" sh) }
     if (sE == "run" && (vf("kind") == "regression" || index(vf("log"), "regression-run-"))) { st("regrun"); if (sg("count|of=regrun", "n") + 0 > 1 && vf("starter") == "person") st("second")
       if (vf("starter") != "") { sn(X = "last|of=regrun"); ss(X, "log", vf("log")) } }
-    if (sE == "hand" && (W = vf("what")) == "turn-end-unjudged") st("late")
+    if (sE == "hand" && (W = vf("what")) ~ '"$READER_LATE"') st("late")
     else if (sE == "hand") { st("hand." W); sn("\001hand|n=" SLN "|" $2 "|" sh); if (vf("needs") == "person") st("needs")
       if (W == "commit-unjudged" && sC != "") { sn(X = "unjudged|commit=" sC); ss(X, "at", sT) }
       if (W == "bypass") for (X in SA) if (index(X, "unjudged|") == 1 && index(vf("act"), sg(X, "commit"))) delete SA[X] }

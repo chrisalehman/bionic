@@ -1522,7 +1522,7 @@ sitrep_so_far() {
   local h a o="" l n=0
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2
   [ "${3:-}" = --no-rows ] || o="$(sitrep_own_rows "$@" | awk -F'\t' 'NF { l = l (c++ ? ", " : "") $1 } END { if (c) printf "%d\t%s", c, l }')"
-  h="$(printf '%s\n' "$h" | awk -F'|' "$_READER_AWK"'NF && !(ev() == "hand" && line_kv("what") == "turn-end-unjudged") { n++ }
+  h="$(printf '%s\n' "$h" | awk -F'|' "$_READER_AWK"'NF && !(ev() == "hand" && line_kv("what") ~ '"$READER_LATE"') { n++ }
     END { print n + 0 }')"
   while IFS= read -r l; do [ -z "$l" ] || n=$((n + 1)); done <<< "$a"; a="$n"
   [ -z "$o" ] || o=" · ${o%%	*} $(english_noun "${o%%	*}" row rows) made on the orchestrator's own call: ${o#*	}"

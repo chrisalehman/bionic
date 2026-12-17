@@ -1927,6 +1927,13 @@ RR_MATRIX
     return 1
   }
 
+  rr_gap() {  # <what is missing> <the command that states it>
+    set -- "REFUSED — $1: state it before the card, then render again; no page is recorded and no approval is put." "$2"
+    [ "$RR_PREVIEW" = yes ] || { die_run "$1" "bash ${HOOK_DIR}/session-poker.sh $2"; exit 1; }
+    printf '%s\n' "$1" >&2
+  }
+  rr_ref() { printf '%s\n' "$RR_REFS" | awk -v k="$1" -v c="$2" '$c == k { print $(3 - c); exit }'; }  # <finding|criterion> <1|2> -> the other
+
   rr_add() {  # <kind> <key> <default verb> <other verb> <why> <sentence> <default label> <other label> <what the default does> <what the other does>
     RR_KIND[RR_N]="$1"; RR_KEY[RR_N]="$2"; RR_DO[RR_N]="$3"; RR_ELSE[RR_N]="$4"; RR_WHYS[RR_N]="$5"
     RR_SUBJ[RR_N]="$6"; RR_DLAB[RR_N]="$7"; RR_OLAB[RR_N]="$8"; RR_DDO[RR_N]="$9"; RR_ODO[RR_N]="${10}"
@@ -2111,7 +2118,7 @@ RR_MATRIX
     printf '%s' "$RR_FLINES"
   }
 
-  # A late turn end is no act: it has its own line on the card.
+  # A check that ran late is no act: it has its own line on the card.
   rr_hand_list() {  # -> writes RR_HAP, never at a preview, and RR_HFACTS, its kinds' counts and the late ends
     local f="$RR_DIR/hand-acts.md" o=""
     if [ "$RR_PREVIEW" != yes ]; then
@@ -2119,7 +2126,7 @@ RR_MATRIX
       [ ! -d "$RR_DIR" ] || [ -L "$f" ] || ! bionic_need root.sh bionic_new || ! bionic_new "$f.new" || o="$BIONIC_NEW"
     fi
     RR_HFACTS="$(reader_kept_read "$PV_PLAN" both -v o="$o" -v p="$RR_HAP" -v t="${RR_DIR##*/} at $RR_H8" '
-      BEGIN { if (o != "") printf "# Hand acts — %s\n\nEach act taken by hand, from the run\047s log: kind · when · what it was done to · why. The late turn ends\nare not acts and are counted on the card\047s own line.\n\n", t > o }
+      BEGIN { if (o != "") printf "# Hand acts — %s\n\nEach act taken by hand, from the run\047s log: kind · when · what it was done to · why. The checks that ran\nlate are not acts and are counted on the card\047s own line.\n\n", t > o }
       !_pl && $1 == "count" && $2 == "of=late" { late = line_kv("n") }
       _pl && $1 == "hand" {
         if (line_kv("ev") == "published") { k = "landing"; d = line_kv("row") }
@@ -2157,7 +2164,7 @@ RR_MATRIX
   }
 
   poker_verb_release_approval() {
-    local nm line key reply ac tier st au ruled person why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again fo fw fs fd ad od mk fk ftl u ua ub uc
+    local wv nm line key reply ac tier st au ruled person why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again fo fw fs fd ad od mk fk ftl u ua ub uc
     if ! bionic_need proof.sh proof_last_line || ! _proof_reader_load; then
       poker_unloaded "lib/proof.sh or lib/reader.sh" "release-approval with the same arguments"
     fi
@@ -2180,7 +2187,6 @@ RR_MATRIX
     esac
     RR_H8="${RR_HEAD:0:8}"
     RR_DIR="$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")"
-    # The three facts are `card.sh early`'s, asked as this session in the run's root.
     RR_EOUT="$( cd "$PV_REPO" && "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" early "$PV_PLAN" 2>&1 )"; RR_ERC=$?
     # `card.sh early` exits 0 on CARD-EARLY, non-zero only when it could not ask, its first line the reason.
     RR_EARLY=""
@@ -2200,9 +2206,8 @@ RR_MATRIX
     # Every deferral the release entry's Known limits will list (`known_limits_part`) states its sentence before the
     # card puts the approval.
     if ! known_limits_part "$PV_PLAN" >/dev/null && [ -n "$KL_UNSTATED" ]; then
-      RR_GAP="REFUSED — $(clean "$KL_UNSTATED") is carried with no Known-limits sentence, and the release entry cannot list it: state it before the card, then render again; no page is recorded and no approval is put."
-      [ "$RR_PREVIEW" = yes ] || { die_run "$RR_GAP" "bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") stated '<its sentence>'"; exit 1; }
-      printf '%s\n' "$RR_GAP" >&2
+      rr_gap "$(clean "$KL_UNSTATED") is carried with no Known-limits sentence, and the release entry cannot list it" \
+        "finding-move $(clean "$KL_UNSTATED") stated '<its sentence>'"
     fi
 
     # Every fact is a reader answer over the kept fold, so the page says what the log holds now; rows are
@@ -2215,7 +2220,6 @@ RR_MATRIX
     # The hand-holds run from the plan's approval (`hand_holds_window`) to this render, whose instant is the page's
     # end and the replay line's `at=`; acts after the card count in landing-report, not here.
     RR_AT="$(iso_now)"
-    # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
     RR_PROWS="$(owed_plan_rows "$PV_PLAN")" || RR_PROWS=""
     RR_HH="$(run_calls "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_PROWS")" || poker_fold_unread "$RR_AGAIN"
     # The tasks and criteria are the run's counts at the page's instant, the ones the entry and the pull request print.
@@ -2265,6 +2269,7 @@ RR_WAIVES
     # reader's `step`, the plan's `current:` only where the log has none.
     RR_ACP=0; RR_ACY=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
+    RR_REFS="$(proof_refutes "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}" "$RR_HEAD")"; then
       poker_unread "each matrix row's ruling (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
@@ -2298,7 +2303,16 @@ RR_WAIVES
         elif [ "$tier" = T4 ] && [ "$au" != - ]; then why="the auditor's finding stands ($au)"
         else why="not confirmed by the auditor on this release"; fi
       fi
-      rr_add row "row:$ac" "waive $ac" "-" "$why" "$(rr_criterion_says "$ac" "$why")" waive "run it" \
+      # A refuted criterion's waiver says what goes wrong: the sentence stated for the finding that refutes it.
+      sent=""; wv="waive $ac"
+      if [ "$au" = REFUTED ]; then
+        fid="$(rr_ref "$ac" 2)"; [ -z "$fid" ] || sent="$(proof_finding_stated "$PV_PLAN" "$fid")"
+        [ -n "$sent" ] || rr_gap "$ac is refuted, and no finding${fid:+ ($fid)} states what you would see go wrong if it is waived" \
+          "finding-move ${fid:-<record>#<n>} stated '<what goes wrong>'"
+        case "$(proof_finding_sentence "$PV_PLAN" "$fid" 2>/dev/null)" in offered$'\t'*) wv="finding-move $fid defer" ;; esac
+      fi
+      sent="${sent:-$(rr_criterion_says "$ac" "$why")}"
+      rr_add row "row:$ac" "$wv" "-" "$why" "${sent%.}." waive "run it" \
         "$ac is waived on your word, and the release goes without it" "$ac stays open, and the release waits until its test passes at this head"
     done <<RR_ROWS_EOF
 $RR_ROWS
@@ -2319,11 +2333,7 @@ RR_ROWS_EOF
       RR_TACC="$RR_TACC acceptance — $RR_ACP of $(english_plural "$RR_ACT" criterion criteria) proved${line:+; $line}"
     fi
 
-    # Findings: one sentence each, a decision only when recommended against. The state is the disposition's, read from
-    # lib/proof.sh `proof_findings_standing`; the newest finding event says only whether a move was made, and the
-    # question is the newest review proof citing the record. Each is one fact of the kind its group gives, `finding`
-    # when it awaits the person, a carried one in its stated sentence whole, and a counted kind otherwise
-    # (`card.sh release-kinds`); one with no sentence is counted, by its title.
+    # Findings: one fact each, a decision only when one awaits the person; one with no sentence is counted by its title.
     RR_FLINES=""; RR_FIDS=""; RR_CARRY=""; RR_FKEYS=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_findings
     RR_RFIND="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'
@@ -2362,10 +2372,11 @@ RR_ROWS_EOF
         done
         [ "$state" = fixed ] || [ -z "$dec" ] || sent="$sent (not landed yet)"
         dec=""
+      elif ac="$(rr_ref "$fid" 1)" && [ -n "$ac" ] && dec="$(rr_dec_of "row:$ac")"; then
+        grp=A
       elif [ "$state" = open ] && [ -z "${to:-}" ] && ! rr_dec_of "waive:$q" >/dev/null; then
         # A finding open with no row and no move of the person's is a numbered decision, the policy's fix first. An S1
-        # is never carried. A waiver of its question on the page answers it, so it waits on that decision. Its carry
-        # is drawn with the sentence stated before the card.
+        # is never carried. A waiver of its question on the page answers it, so it waits on that decision.
         fs=""
         if [ "$sev" = S1 ]; then fo="-"; fw="hold"; fd="nothing moves, and the release waits until it is fixed"
         else fo="finding-move $fid defer"; fw="carry"; fs="$(proof_finding_sentence "$PV_PLAN" "$fid" 2>/dev/null)"
@@ -2381,11 +2392,8 @@ RR_ROWS_EOF
           "$sent (${q:-a review} #$num)." carry "fix now, one row" "it stays carried as a known limit of this release" \
           "a row is added to fix it, and the release waits until that row lands"
         grp=A; dec="$RR_N"
-      else
-        for ac in $(printf '%s' "$sent" | /usr/bin/grep -oE 'AC-[0-9]+\.[0-9]+'); do
-          dec="$(rr_dec_of "row:$ac")" && { grp=A; break; }
-        done
-        if [ "$grp" = C ] && [ "$state" = open ]; then grp=A; dec="$(rr_dec_of "waive:$q")" || dec=""; fi
+      elif [ "$state" = open ]; then
+        grp=A; dec="$(rr_dec_of "waive:$q")" || dec=""
       fi
       # A carried finding the reader holds no deferral of is counted apart; nothing is written to the log to make the
       # two agree.
