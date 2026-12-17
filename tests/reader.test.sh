@@ -845,7 +845,7 @@ sg() {
   printf 'key=k%s\nkind=work\nwho=%s:w-q%s\nasked=1000\nholder=-\n' "$1" "$SID" "$1" > "$BIONIC_GATE_DIR/requests/$1"
   ( cd "$HR" && CLAUDE_CODE_SESSION_ID="$SID" SR_WHY="$2" P="$HP" bash -c 'H="$1"; shift; say() { :; }; die() { :; }
     resolve_run() { POKER_RUN_PLAN="$P"; POKER_RUN_OPEN=yes; }; for l in roots session gate slots run line; do . "$H/../payload/scripts/lib/$l.sh"; done
-    . "$H/poker/roster.sh"; eval "$(sed -n "/^poker_run_open() {/,/^}/p" "$H/session-poker.sh")"
+    . "$H/poker/roster.sh"; eval "$(sed -n "/^poker_run_open()/,/^}/p" "$H/session-poker.sh")"
     REPO_REAL="$PWD"; SR_REPORT_ONLY=no; stop_run_gate "$@"' _ "$BIONIC_HOOKS_DIR" "$1" ) >/dev/null 2>&1
 }
 sg 901 'a person stopped it'

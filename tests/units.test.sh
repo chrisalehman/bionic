@@ -1624,7 +1624,7 @@ cn_repo() {  # <label> -> CN_R, CN_P: a plan at 15 the card draws, approved and 
 ## Goal\
 \
 A fixture./' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
-  printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n| REQ-1 | a run | AC-1.1 | hermetic | `tests/a.test.sh` | the run is wrong |\n' >> "$CN_P"
+  plan_fixture_criteria >> "$CN_P"
   ( cd "$CN_R" && HOME="$DB_ROOT/home" bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$CN_P" ) \
     || printf 'units: the approved text of %s was not kept\n' "$CN_P" >&2
 }
