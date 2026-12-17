@@ -5,8 +5,8 @@
 # superset of `(^|[;&| ])bash +tests/run\.sh`: any new arm is a wall, so measure both directions. bash 3.2, POSIX awk.
 #
 # Exports, each taking the command as $1:
-#   cmd_class                         -> the class by priority: suite > bootstrap > install > build > heavy > none
 #   cmd_class_lines                   -> "<class><TAB><segment>" per non-empty segment
+#   cmd_class_pick <class lines>      -> CMD_CLASS_PICKED: suite > bootstrap > install > build > heavy > none
 #   cmd_suite_claims <cmd> [<root>] [<cwd>] -> "<kind>\t<target>\t<run>" per suite segment
 #   cmd_claim_scope <root> <basename> <path> -> rc 0 <root>/tests/<basename>, 1 elsewhere, 2 unplaceable
 #   cmd_suite_loop_lines              -> one `bash <path>` per suite a literal `for` header names
@@ -2125,14 +2125,8 @@ cmd_suite_loop_lines() {  # <command> -> one `bash <path>` line per suite a lite
   printf '%s' "${1-}" | _cmd_class_awk looplines
 }
 
-cmd_class() {  # <command> -> the class name, by priority (none when it has none)
-  # `case` matches the class column without a fork, a newline before and a tab or newline after, so `not-suite`
-  # never answers `suite`. `cmd_class_pick` holds the order.
-  cmd_class_pick "$(cmd_class_lines "${1-}")"
-  printf '%s' "$CMD_CLASS_PICKED"
-}
-
-# The class of the command from its `cmd_class_lines`, by priority, assigned to CMD_CLASS_PICKED: no fork.
+# The class of the command from its `cmd_class_lines`, by priority, assigned to CMD_CLASS_PICKED: no fork. `case`
+# matches the class column with a newline before and a tab or newline after, so `not-suite` never answers `suite`.
 CMD_CLASS_PICKED=""
 cmd_class_pick() {  # <class lines> -> sets CMD_CLASS_PICKED to the highest-priority class, else none
   local lines=$'\n'"${1-}"$'\n' c

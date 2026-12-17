@@ -168,6 +168,8 @@ expect_eq "1ak: the step answer at the close's step 8 carries what it cleaned" "
 P1_S9="$(co_step_answer "$P1")"
 expect_eq "1al: …and after the close it carries the delivery and the archive's line, the run delivered" "n=9|yes|yes|state=delivered" \
   "$(printf '%s\n' "$P1_S9" | sed -n 1p)|$(contains "$P1_S9" "delivered=")|$(contains "$P1_S9" "archived=bionic: archive")|$(printf '%s\n' "$P1_S9" | tail -1)"
+expect_eq "1al2: …the archive's line naming the plan kept, its open epic the reason" "yes" \
+  "$(contains "$P1_S9" "archived=bionic: archive kept $(cd "$P1" && pwd -P)/$PLAN_REL — the epic epic-fx is open (epic.plan.md)")"
 
 # A close run under a session bound to no run, or to another run's plan, sweeps none of that session's scratch.
 for P1S in none other; do
@@ -182,12 +184,17 @@ for P1S in none other; do
 done
 
 PA="$(co_fixture p-arch)"; advance_to "$PA" 8; rm -f "$PA/$EPIC_REL"
+mkdir -p "$PA/.bionic/docs/record/wave-01-fixture/briefs"; printf 'a brief\n' > "$PA/.bionic/docs/record/wave-01-fixture/briefs/T1.md"
+run_close "$PA" check
+PA_TO="$(printf '%s\n' "$CO_OUT" | awk -v r="/$PLAN_REL -> " 'index($0, "archived: would move ") == 1 && index($0, r) { print substr($0, index($0, r) + length(r)) }')"
 run_close "$PA" run
 PA_MOVED="$(find "$SANDBOX/p-arch-archive" -name "${PLAN_REL##*/}" -type f 2>/dev/null | head -1)"
+expect_eq "1am0: the preview named the plan's place in the archive, and the close put it there" "yes|yes" \
+  "$([ -n "$PA_TO" ] && echo yes || echo no)|$([ -f "$PA_TO" ] && echo yes || echo no)"
 expect_eq "1am: the close archives: rc 0, the plan in the archive and gone from the project" "0|yes|no" \
   "$CO_RC|$([ -n "$PA_MOVED" ] && echo yes || echo no)|$([ -f "$PA/$PLAN_REL" ] && echo yes || echo no)"
-expect_eq "1an: the project's log holds the archive's field on the delivery's step, and the archive holds no record" "yes|yes|0" \
-  "$(contains "$(co_step_answer "$PA" 9)" "archived=bionic: archived ")|$(contains "$(co_step_answer "$PA" 9)" "delivered=")|$(find "$SANDBOX/p-arch-archive" -type d -name record | grep -c .)"
+expect_eq "1an: the project's log holds the archive's field on the delivery's step; the archive holds the run's working records and the project its log" "yes|yes|yes|no|yes" \
+  "$(contains "$(co_step_answer "$PA" 9)" "archived=bionic: archived ")|$(contains "$(co_step_answer "$PA" 9)" "delivered=")|$([ -f "$SANDBOX/p-arch-archive/${PA##*/}/.bionic/docs/record/wave-01-fixture/briefs/T1.md" ] && echo yes || echo no)|$([ -e "$PA/.bionic/docs/record/wave-01-fixture/briefs" ] && echo yes || echo no)|$([ -f "$PA/$LOG_REL" ] && echo yes || echo no)"
 mkdir -p "$PA/${PLAN_REL%/*}"; cp "$PA_MOVED" "$PA/$PLAN_REL"
 PA_HO="$(sed -n 's/^resume point: NONE — DELIVERED at \([^;]*\);.*/\1/p' "$PA"/.bionic/docs/record/handoffs/*-wave-01-fixture.md 2>/dev/null | head -1)"
 run_close "$PA" closed-form
@@ -252,6 +259,7 @@ expect_eq "2o: …while this wave's own wt/01-x is still deleted as before" "no"
 section "4 — check is a diagnosis: it reports and changes nothing"
 
 P4="$(co_fixture p4)"; advance_to "$P4" 8
+mkdir -p "$P4/.bionic/docs/record/wave-01-fixture/briefs"; printf 'a brief\n' > "$P4/.bionic/docs/record/wave-01-fixture/briefs/T1.md"
 PLAN4_SHA="$(sha_of "$P4/$PLAN_REL")"
 run_close "$P4" check
 
@@ -263,6 +271,13 @@ expect_eq "4h: no continuation was written" "no" \
   "$([ -f "$P4/$CONT_REL" ] && echo yes || echo no)"
 expect_eq "4i: .bionic/tmp/ still holds its three entries" "3" "$(tmp_entries "$P4")"
 expect_eq "4j: wt/01-x still exists" "yes" "$(branch_exists "$P4" "wt/01-x")"
+CO4_KEEP="$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -F "archived: would keep ")"
+expect_eq "4k: the preview names the plan kept while its epic is open" "yes" \
+  "$(printf '%s\n' "$CO4_KEEP" | /usr/bin/grep -qF "/$PLAN_REL — the epic epic-fx is open (epic.plan.md)" && echo yes || echo no)"
+expect_regex "4k2: …and the run's working records in one line, with their number" \
+  "^archived: would move the run's working records, [0-9]+ files?: [^ ]*/record/wave-01-fixture/ -> [^ ]*/record/wave-01-fixture/$" "$CO_OUT"
+expect_eq "4k3: …a working record not said alone, and still in place" "0|yes" \
+  "$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -c 'briefs/T1\.md')|$([ -f "$P4/.bionic/docs/record/wave-01-fixture/briefs/T1.md" ] && echo yes || echo no)"
 
 section "4c — critic3 P-1 (T17): run asks the gate first; check and run agree"
 P18="$(co_fixture p18)"; advance_to "$P18" 8
@@ -737,6 +752,40 @@ expect_eq "AG3: …its archived: line printed, and no second delivery said" "yes
 mkdir -p "$PG/${PLAN_REL%/*}"; cp "$PG_AT" "$PG/$PLAN_REL"; PG_SUM="$(lk_sum "$PG")"
 run_close "$PG" run
 expect_eq "AG4: once the archive's line stands, the close says already closed and writes nothing" "0|already closed|$PG_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PG")"
+
+section "BULK-AGAIN — closing again a run delivered or abandoned earlier clears its working records the same way"
+# FIXTURE FIDELITY: the delivered run is closed by this script and records are then planted in its record, the state
+# an older close leaves; the abandoned run's log carries the abandon event a stop writes. Both sit in an open epic.
+# fails-when: only the run in hand can be cleared, so the second close answers `already closed` and moves nothing; the
+# run's log or continuation moves; an abandoned run is written delivered; a close after the clearing moves or writes.
+ba_in() { [ -f "$1" ] && echo yes || echo no; }
+PB="$(co_fixture p-bulk-again)"; advance_to "$PB" 8
+run_close "$PB" run
+PB_R="$PB/.bionic/docs/record/wave-01-fixture"; PB_A="$SANDBOX/p-bulk-again-archive/${PB##*/}/.bionic/docs/record/wave-01-fixture"
+expect_eq "BA0: precondition: the first close delivers, its archive's line standing, the plan kept by the open epic" "0|state=delivered|yes|yes" \
+  "$CO_RC|$(co_step_answer "$PB" | tail -1)|$(contains "$(co_step_answer "$PB")" "archived=")|$(ba_in "$PB/$PLAN_REL")"
+mkdir -p "$PB_R/older"; printf 'an older brief\n' > "$PB_R/older/T1.md"; printf 'left\n' > "$PB_R/left.md"
+run_close "$PB" check
+expect_eq "BA1: check on it says run finishes it, and moves nothing" "0|yes|yes" \
+  "$CO_RC|$(contains "$CO_OUT" "already closed, its archive unfinished")|$(ba_in "$PB_R/left.md")"
+run_close "$PB" run
+expect_eq "BA2: closing the delivered run again moves its working records, its log and continuation stay, and it reads delivered" \
+  "0|yes|yes|no|no|yes|yes|state=delivered" \
+  "$CO_RC|$(ba_in "$PB_A/older/T1.md")|$(ba_in "$PB_A/left.md")|$(ba_in "$PB_R/older/T1.md")|$(ba_in "$PB_R/left.md")|$(ba_in "$PB/$LOG_REL")|$(ba_in "$PB/$CONT_REL")|$(co_step_answer "$PB" | tail -1)"
+expect_eq "BA3: …the moved records said in the archive's line" "yes" "$(contains "$CO_OUT" "bionic: archived the run's working records, 2 files: $(cd "$PB" && pwd -P)/.bionic/docs/record/wave-01-fixture/ -> ")"
+PB_SUM="$(lk_sum "$PB")"; run_close "$PB" run
+expect_eq "BA4: a close after it says already closed and writes nothing" "0|already closed|$PB_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PB")"
+
+PD="$(co_fixture p-bulk-gone)"; advance_to "$PD" 6
+printf 'run/v1|ev=abandon|why=superseded|at=2026-10-04T12:30:00Z\n' >> "$(co_log "$PD")"
+PD_R="$PD/.bionic/docs/record/wave-01-fixture"; PD_A="$SANDBOX/p-bulk-gone-archive/${PD##*/}/.bionic/docs/record/wave-01-fixture"
+mkdir -p "$PD_R/briefs"; printf 'a brief\n' > "$PD_R/briefs/T1.md"
+run_close "$PD" run
+expect_eq "BA5: closing an abandoned run moves its working records; its log stays and it reads abandoned at its own step" \
+  "0|yes|no|yes|n=6|state=abandoned" \
+  "$CO_RC|$(ba_in "$PD_A/briefs/T1.md")|$(ba_in "$PD_R/briefs/T1.md")|$(ba_in "$PD/$LOG_REL")|$(co_step_answer "$PD" | sed -n 1p)|$(co_step_answer "$PD" | tail -1)"
+PD_SUM="$(lk_sum "$PD")"; run_close "$PD" run
+expect_eq "BA6: a close after it says already closed and writes nothing" "0|already closed|$PD_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PD")"
 
 section "ROWS-OUT — AC-31.3: the close's refusal and the tick's account for a writer still out name the command that stops it"
 # The two callers are read out of their scripts and run over the real lib/patrol.sh, its roster reader a stub.

@@ -263,22 +263,16 @@ units_diagnosis() {
   UNITS_DIAG="$got"
 }
 
-# units_review_loop_cap <plan> -> the header's review-loop-cap:; unstated, or no count, the default.
-units_review_loop_cap() {
-  local v
-  declare -F review_loop_cap_ok >/dev/null 2>&1 || return 1
-  v="$(plan_read_header "${1:-}" review-loop-cap)" && review_loop_cap_ok "${v#*=}" || v="=$REVIEW_LOOP_CAP_DEFAULT"
-  printf '%s\n' "$(( 10#${v#*=} ))"
-}
-
-# A pass of the loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+# The failed passes of the loop one question takes before its next pass or its waiver is the person's. A pass of the
+# loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+UNITS_LOOP_PASSES=3
 # units_loop_stop <plan> <record|question> -> 0 when the passes are full (UNITS_LOOP_FULL) and the newest failed
 # confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*.
 units_loop_stop() {
   local q g
   UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
-  bionic_need reader.sh reader_events && bionic_need run.sh review_loop_cap_ok || return 2
+  bionic_need reader.sh reader_events || return 2
   q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
   [ -n "$q" ] || return 1
@@ -288,7 +282,7 @@ units_loop_stop() {
   g="$(reader_events "$1")" || return 2
   g="$(printf '%s\n' "$g" | awk -F'|' -v k="waive:$q" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }')"
-  UNITS_LOOP_CAP=$(( $(units_review_loop_cap "$1") + g ))
+  UNITS_LOOP_CAP=$(( UNITS_LOOP_PASSES + g ))
   [ "$UNITS_LOOP_N" -ge "$UNITS_LOOP_CAP" ] || return 1
   UNITS_LOOP_FULL=yes
   [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]
@@ -2091,11 +2085,11 @@ _units_files_tokens() {
 # running at once at earliest starts under the ceiling. A cycle or a bad line: one stderr line, rc 2.
 units_chain() { _units_width_run units_chain "${1-}" 0 ""; }
 
-# units_width <writer ceiling> [<plan>] -> `units_chain`'s lines, `mean` (minutes over makespan) and `narrow <start> <end>
-# <running> <ids>` per stretch where at most half the ceiling runs while a row waits. With <plan>, `edge <from> <to>
-# <class>`, the first that holds: into-point, path (a deps path), shared-file (outside REGISTRY_FILES and the record),
-# artifact, after-point, else unexplained, a read to name and never a wait to remove; `implied <id>` per row waiting
-# by its kind's default alone.
+# units_width <writer ceiling> [<plan>] -> `units_chain`'s lines, `total` (every row's minutes), `mean` (them over
+# makespan) and `narrow <start> <end> <running> <ids>` per stretch where at most half the ceiling runs while a row
+# waits. With <plan>, `edge <from> <to> <class>`, the first that holds: into-point, path (a deps path), shared-file
+# (outside REGISTRY_FILES and the record), artifact, after-point, else unexplained, a read to name and never a wait to
+# remove; `implied <id>` per row waiting by its kind's default alone.
 units_width() {
   local facts=""
   if [ -n "${2:-}" ]; then facts="$(_units_width_facts "$2")" || return 1; fi
@@ -2230,7 +2224,7 @@ _units_width_run() {
       printf "chain\t%s\t%d\nwidth\t%d\n", path, f[start], peak
       if (!full) exit
       for (i = 1; i <= n; i++) area += mins[i]
-      printf "mean\t%.1f\n", (t > 0) ? area / t : 0
+      printf "total\t%d\nmean\t%.1f\n", area, (t > 0) ? area / t : 0
       for (k = 1; k <= nn; k++) printf "narrow\t%d\t%d\t%d\t%s\n", nbeg[k], nend[k], nrun[k], nh[k]
       if (!classes) exit
       for (k = 1; k <= ne; k++) {

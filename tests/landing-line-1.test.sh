@@ -350,6 +350,14 @@ expect_eq "(k0) precondition: the standing findings read two deferrals, and the 
   "record/wave-x/critic.md#1 defer|record/wave-x/critic.md#3 defer|$KL_S2" \
   "$(kl_lib proof_findings_standing "$PK" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')|$(/usr/bin/grep -F 'critic.md#3|' "$(ll_log "$RK")" | sed -n 's/^.*|stated=\([^|]*\)|.*$/\1/p')"
 expect_eq "(k0b) …and the entry on the branch carries the hand's limit" "- a limit typed by hand" "$(kl_part "$RK" | /usr/bin/grep '^- ')"
+# `proof_finding_sentence` is the one reader of a finding's stated sentence and of where it is shown: carried at defer,
+# offered at fix while unmoved and short of S1, never otherwise. #9 is a finding no event names.
+# fails-when: a carried finding's sentence reads never shown, or escaped; a note, an S1 or a moved finding reads shown.
+kl_where() { kl_lib proof_finding_sentence "$PK" "record/wave-x/critic.md#$1" "${@:2}" | tr '\t' '>'; }
+expect_eq "(k0c) a carried finding's sentence is shown carried, unescaped, by the rating given or read from the standing" \
+  "carried>$KL_S1|carried>$KL_S2" "$(kl_where 1 S3 defer)|$(kl_where 3)"
+expect_eq "(k0d) …an unmoved open finding short of S1 is offered; an S1, a note and a deferred finding rated fix are never shown" \
+  "offered>|never>|never>|never>$KL_S1" "$(kl_where 9 S2 fix)|$(kl_where 9 S1 fix)|$(kl_where 9 S3 note)|$(kl_where 1 S2 fix)"
 KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 KL_T="$(kl_tip "$RK")"
 expect_eq "(k1) known-limits-part renders the part: exit 0, a commit by the checkout's own author on the old head" "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$KL_H" \
@@ -427,9 +435,9 @@ expect_eq "(k9-m) the plant reads moves alone, and under it the born-landed find
 KL9_CARD="$(ww_poke "$RK9" release-approval --preview "$PK9" | awk 'f && $0 == "" { exit } index($0, "Findings — ") == 1 { f = 1 } f')"
 KL9_SR="$(ww_poke "$RK9" sitrep "$PK9" | sed -n 's/^findings\.open: \([0-9]*\) .*/\1/p')"
 KL9_TICK="$(ww_poke "$RK9" tick | sed -n 's/^poker: FINDING \([^ ]*\) .* \([a-z]*\) ".*/\1 \2/p' | paste -sd'|' -)"
-expect_eq "(k9-card) the card counts the born-landed finding fixed and the other carried" \
+expect_eq "(k9-card) the card counts the born-landed finding fixed and draws the other carried, in its stated sentence" \
   "Findings — 2|1|1" \
-  "$(printf '%s\n' "$KL9_CARD" | head -1)|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^1 finding fixed — ')|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^1 finding carried as a known limit — ')"
+  "$(printf '%s\n' "$KL9_CARD" | head -1)|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^1 finding fixed — ')|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -cxF "  S3   $KL_S2")"
 expect_eq "(k9-sitrep) the sitrep counts one open finding, the standing deferral" "1" "$KL9_SR"
 expect_eq "(k9-tick) the tick names the standing deferral alone" "record/wave-x/critic.md#3 defer" "$KL9_TICK"
 ww_put "$RK9" "$KL9_AT" proof_finding_event ref=record/wave-x/critic.md#3 to=fixed row=T6 by=x; ww_poke "$RK9" known-limits-part T3 >/dev/null

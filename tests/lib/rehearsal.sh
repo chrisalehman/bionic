@@ -326,13 +326,16 @@ rh_remote() {
 
 # rh_host <dir> [pull] -> the stand-in for the host's CLI at <dir>/bin/gh, and RH_GHPATH: that directory, then every PATH
 # entry holding no gh. Calls are appended to <dir>/bin/gh.log; requests live in <dir>/bin/gh.prs, one
-# `<n>|<state>|<b>|<h>|<address>|<merge commit or ->` line each. It answers:
-#   pr create --base <b> --head <h> [...]   opens request <n> OPEN and prints https://example.invalid/pull/<n>
+# `<n>|<state>|<b>|<h>|<address>|<merge commit or ->|<draft 1 or 0>` line each. It answers as gh does of a draft: one
+# is OPEN, says isDraft, and takes no merge until it is marked ready.
+#   pr create --base <b> --head <h> [--draft] [...]   opens request <n> OPEN, a draft with --draft, and prints
+#                                           https://example.invalid/pull/<n>
 #   pr list [--head <h>] [--base <b>] [--state open|closed|merged|all] [--json <f,...>] [--jq <expr>]
 #                                           the requests matching, newest first (open alone by default), as pr view's
 #                                           fields in one JSON array, --jq through jq -r
 #   pr view <n|address|head> [--json <f,...>] [--jq <expr>]   the request's JSON
 #   pr merge <sel> --merge | --squash       merges <h> into <b> on the remote by a merge commit | one commit
+#   pr ready <sel>                          the draft marked ready for review
 #   pr close <sel>                          CLOSED, the remote unchanged
 #   issue view <n> [--json <f,...>] [--jq <expr>]   issue <n>'s number and state from <dir>/bin/gh.issues, one
 #                                           `<n>|<OPEN|CLOSED>` line each; an issue it holds no line for exits 1
@@ -355,17 +358,17 @@ touch "$db"
 want() {  # <selector> -> the request's line: by number, by address, else the newest naming the selector as its head
   awk -F'|' -v s="$1" '$1 == s || $5 == s { l = $0 } $4 == s && l == "" { h = $0 } END { if (l == "") l = h; if (l != "") print l; else exit 1 }' "$db"
 }
-put() {  # <n> <state> <merge> -> the request's line rewritten
-  awk -F'|' -v OFS='|' -v n="$1" -v s="$2" -v m="$3" '$1 == n { $2 = s; $6 = m } { print }' "$db" > "$db.n" && mv "$db.n" "$db"
+put() {  # <n> <state> <merge> [<draft>] -> the request's line rewritten
+  awk -F'|' -v OFS='|' -v n="$1" -v s="$2" -v m="$3" -v d="${4:-}" '$1 == n { $2 = s; $6 = m; if (d != "") $7 = d } { print }' "$db" > "$db.n" && mv "$db.n" "$db"
 }
 verb="${1:-} ${2:-}"; shift 2 2>/dev/null
 case "$verb" in
   "pr create")
-    b=""; h=""
-    while [ $# -gt 0 ]; do case "$1" in --base) b="$2"; shift ;; --head) h="$2"; shift ;; esac; shift; done
+    b=""; h=""; d=0
+    while [ $# -gt 0 ]; do case "$1" in --base) b="$2"; shift ;; --head) h="$2"; shift ;; --draft|-d) d=1 ;; --title|--body) shift ;; esac; shift; done
     [ -n "$b" ] && [ -n "$h" ] || { echo "stand-in: pr create needs --base and --head" >&2; exit 1; }
     n=$(( $(wc -l < "$db") + 1 ))
-    printf '%s|OPEN|%s|%s|https://example.invalid/pull/%s|-\n' "$n" "$b" "$h" "$n" >> "$db"
+    printf '%s|OPEN|%s|%s|https://example.invalid/pull/%s|-|%s\n' "$n" "$b" "$h" "$n" "$d" >> "$db"
     echo "https://example.invalid/pull/$n" ;;
   "pr list")
     b=""; h=""; st=open; f=""; q=""
@@ -373,24 +376,26 @@ case "$verb" in
     st="$(printf '%s' "$st" | tr '[:lower:]' '[:upper:]')"
     o="$(awk -F'|' -v b="$b" -v h="$h" -v s="$st" '(b == "" || $3 == b) && (h == "" || $4 == h) && (s == "ALL" || $2 == s)' "$db" \
       | jq -Rnc '[inputs | split("|") | {number: (.[0] | tonumber), state: .[1], url: .[4], baseRefName: .[2], headRefName: .[3],
-          mergeCommit: (if .[5] == "-" then null else {oid: .[5]} end)}] | reverse')"
+          mergeCommit: (if .[5] == "-" then null else {oid: .[5]} end), isDraft: (.[6] == "1")}] | reverse')"
     [ -z "$f" ] || o="$(printf '%s' "$o" | jq -c --arg f "$f" '[.[] | . as $o | [$f | split(",")[] | {(.): $o[.]}] | add]')"
     if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; else printf '%s\n' "$o"; fi ;;
   "pr view")
     l="$(want "${1:-}")" || { echo "no pull requests found for ${1:-}" >&2; exit 1; }; shift
     f=""; q=""
     while [ $# -gt 0 ]; do case "$1" in --json) f="$2"; shift ;; --jq|-q) q="$2"; shift ;; esac; shift; done
-    IFS='|' read -r n s b h u m <<< "$l"
-    o="$(jq -cn --argjson n "$n" --arg s "$s" --arg b "$b" --arg h "$h" --arg u "$u" --arg m "$m" \
-      '{number: $n, state: $s, url: $u, baseRefName: $b, headRefName: $h, mergeCommit: (if $m == "-" then null else {oid: $m} end)}')"
+    IFS='|' read -r n s b h u m d <<< "$l"
+    o="$(jq -cn --argjson n "$n" --arg s "$s" --arg b "$b" --arg h "$h" --arg u "$u" --arg m "$m" --arg d "$d" \
+      '{number: $n, state: $s, url: $u, baseRefName: $b, headRefName: $h, mergeCommit: (if $m == "-" then null else {oid: $m} end),
+        isDraft: ($d == "1")}')"
     [ -z "$f" ] || o="$(printf '%s' "$o" | jq -c --arg f "$f" '. as $o | [$f | split(",")[] | {(.): $o[.]}] | add')"
     if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; elif [ -n "$f" ]; then printf '%s\n' "$o"; else printf '%s\t%s\n' "$s" "$u"; fi ;;
   "pr merge")
     l="$(want "${1:-}")" || { echo "no pull requests found for ${1:-}" >&2; exit 1; }; shift
     how=""; for a in "$@"; do case "$a" in --merge|--squash) how="${a#--}" ;; esac; done
     [ -n "$how" ] || { echo "stand-in: pr merge takes --merge or --squash" >&2; exit 1; }
-    IFS='|' read -r n s b h u m <<< "$l"
+    IFS='|' read -r n s b h u m d <<< "$l"
     [ "$s" = OPEN ] || { echo "stand-in: pull request #$n is $s" >&2; exit 1; }
+    [ "$d" != 1 ] || { echo "Pull request #$n is still a draft" >&2; exit 1; }
     r="$(git remote get-url origin)" || exit 1
     w="$(mktemp -d "${TMPDIR:-/tmp}/gh-merge.XXXXXX")" || exit 1
     g() { git -C "$w" -c commit.gpgsign=false "$@"; }
@@ -403,9 +408,14 @@ case "$verb" in
     put "$n" MERGED "$m"
     [ ! -f "$me/gh.pull" ] || git fetch --quiet origin "refs/heads/$b:refs/heads/$b" || exit 1
     echo "merged pull request #$n ($how) into $b at $m" ;;
+  "pr ready")
+    l="$(want "${1:-}")" || { echo "no pull requests found for ${1:-}" >&2; exit 1; }
+    IFS='|' read -r n s b h u m d <<< "$l"
+    put "$n" "$s" "$m" 0
+    echo "Pull request #$n is marked as \"ready for review\"" ;;
   "pr close")
     l="$(want "${1:-}")" || { echo "no pull requests found for ${1:-}" >&2; exit 1; }
-    IFS='|' read -r n s b h u m <<< "$l"
+    IFS='|' read -r n s b h u m d <<< "$l"
     put "$n" CLOSED -
     echo "closed pull request #$n" ;;
   "issue view")
@@ -461,9 +471,9 @@ _rh_replay() {
   _rh_poker "the release approval card at the fix's head" release-approval "$RH_PLAN" || return 1
   _rh_reply "the user's reply to the card at the fix's head" || return 1
   _rh_poker "the integrate row reads the pull request's facts" pr-facts || return 1
-  printf '## Summary\n\nThe release answers the structure finding its review failed: a caller reaches the library change.\n\n## What changed\n\n- tests/rehearsal-row.test.sh calls rehearsal_landed in payload/scripts/lib/said.sh.\n\n## Upgrade notes\n\nNone.\n' \
+  printf '# A caller reaches the library change\n\n## Summary\n\nThe release answers the structure finding its review failed: a caller reaches the library change.\n\n## What changed\n\n- tests/rehearsal-row.test.sh calls rehearsal_landed in payload/scripts/lib/said.sh.\n\n## Upgrade notes\n\nNone.\n' \
     > "$RH_REC/pr-summary.md" || return 1
-  _rh_hand record "the pull request's summary record/wave-x/pr-summary.md: its ## Summary, ## What changed and ## Upgrade notes"
+  _rh_hand record "the pull request's summary record/wave-x/pr-summary.md: its title line, ## Summary, ## What changed and ## Upgrade notes"
   _rh_poker "the integrate row renders the entry's reviews part" reviews-part T4 || return 1
   { [ -d "$dir/remote.git" ] || rh_remote "$RH_ROOT" "$dir/remote.git"; } && rh_host "$dir" pull \
     || { echo "rehearse $RH_STATE: the bare remote or the stand-in gh could not be made under $dir" >&2; return 1; }

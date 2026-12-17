@@ -1055,91 +1055,15 @@ fi
 return "$_adv"
 }
 
-# ─── the stop line: a turn end that leaves the run waiting only on the person says so, once ───
-#
-# On `fold_say`'s quiet channel, within 66 columns after its `Stop says: ` prefix. The watcher starts with this hook,
-# which waits, inside its timeout, for that watcher's first pass. Once per digest key; last in the fold, so a refused
-# turn marks nothing. The 66 holds with a channel declared; with none, WATCH_LINE_MAX.
-STOP_WATCH_LINE="bionic watch: waiting on you - it sends again until you reply"
-STOP_WATCH_WAIT_DEFAULT=6
-STOP_WATCH_CLAIM_GRACE=3
-STOP_WATCH_SLACK=5
-
-stop_said_path() {  # <root> <sid> -> the session's record of the last stop line said, or nothing
-  [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
-  case "$2" in *[!A-Za-z0-9_-]*) return 1 ;; esac
-  printf '%s/.bionic/tmp/stop-said-%s.state' "$1" "$2"
-}
-
-stop_watch_line() {  # <event> -> 0 nothing · 1 the line staged
-  [ "${1:-}" = Stop ] || return 0
-  [ "${BIONIC_ENGAGED:-0}" = 1 ] || return 0
-  [ "${BIONIC_FOLD_BLOCKS:-0}" -eq 0 ] || return 0
-  declare -F watch_record_path >/dev/null 2>&1 || return 0
-  local rec prompt bound grace fresh live said key tmp w u
-  rec="$(watch_record_path "$BIONIC_ROOT" "$BIONIC_SID")" || return 0
-  _watch_read "$rec" || return 0
-  stop_turn_facts >/dev/null 2>&1
-  prompt="${_ST_MARK_TS%%.*}"; prompt="${prompt%Z}"
-  [ -n "$prompt" ] || return 0
-  prompt="${prompt}Z"
-  bound="${BIONIC_STOP_WATCH_WAIT:-$STOP_WATCH_WAIT_DEFAULT}"
-  case "$bound" in ''|*[!0-9]*) bound="$STOP_WATCH_WAIT_DEFAULT" ;; esac
-  grace="$STOP_WATCH_CLAIM_GRACE"; [ "$grace" -le "$bound" ] || grace="$bound"
-  fresh="$(date -u -v-"$((SECONDS + STOP_WATCH_SLACK))"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null     || date -u -d "-$((SECONDS + STOP_WATCH_SLACK)) seconds" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)"
-  while :; do
-    case "$_WR_STATE" in
-      resting)
-        [[ "$_WR_AT" < "$prompt" ]] || break
-        [ "$SECONDS" -lt "$grace" ] || break ;;
-      watching)
-        [ "$_WR_WAIT" != person ] || break
-        live=no
-        case "$_WR_PID" in ''|*[!0-9]*) : ;; *) kill -0 "$_WR_PID" 2>/dev/null && live=yes ;; esac
-        if [ "$live" = yes ] && [ -n "$fresh" ] && ! [[ "$_WR_AT" < "$fresh" ]]; then
-          [ "$SECONDS" -lt "$bound" ] || break
-        else
-          [ "$live" = no ] && [ "$SECONDS" -lt "$grace" ] || break
-        fi ;;
-      *) [ "$SECONDS" -lt "$grace" ] || break ;;
-    esac
-    sleep 0.2
-    _watch_read "$rec" || return 0
-  done
-  [ "$_WR_STATE" = watching ] && [ "$_WR_WAIT" = person ] || return 0
-  case "$_WR_PID" in ''|*[!0-9]*) return 0 ;; esac
-  kill -0 "$_WR_PID" 2>/dev/null || return 0
-  [[ "$_WR_AT" < "$prompt" ]] && return 0
-  [ -z "$(roster_open_names "$(roster_path "$BIONIC_ROOT" "$BIONIC_SID")" \
-    "$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" "$BIONIC_SID" 2>/dev/null)" ] || return 0
-  key="$(tick_digest_field "$(tick_digest_path "$BIONIC_ROOT" "$BIONIC_SID")" digest)"
-  key="digest=${key:-at $_WR_AT}"
-  said="$(stop_said_path "$BIONIC_ROOT" "$BIONIC_SID")" || return 0
-  [ -f "$said" ] && [ ! -L "$said" ] && [ "$(cat "$said" 2>/dev/null)" = "$key" ] && return 0
-  # Renamed in, never written through a link; a line that cannot be marked said is not said.
-  [ -L "$said" ] && return 0
-  tmp="$(mktemp "${said%/*}/.stop-said.XXXXXX" 2>/dev/null)" || return 0
-  printf '%s\n' "$key" > "$tmp" 2>/dev/null && mv -f "$tmp" "$said" 2>/dev/null || { rm -f "$tmp"; return 0; }
-  w="$STOP_WATCH_LINE"
-  if ! declare -F owed_unheard >/dev/null 2>&1; then w="bionic watch: waiting on you"
-  elif u="$(owed_unheard)"; then w="bionic watch: waiting on you - ${u#notify: }"; fi
-  fold_say "$w"
-  return 1
-}
-
 # ─── the stop guard: the judgement of a TaskStop, its words and its roster writes ───
 #
 # hooks/stop.sh's TaskStop arm calls it with its directory, from which every printed fix path comes. A stop is
 # irreversible: once engaged, the guard is closed and loud, and the person's order is the one override.
 #
-# stop_guard_keys prints every refusal's key; stop_guard_say leaves SG_FACT, SG_FIX and SG_DETAIL empty and returns 2
-# for a key it does not know. Every other verb's contract is at its definition.
+# stop_guard_say leaves SG_FACT, SG_FIX and SG_DETAIL empty and returns 2 for a key it does not know. Every other
+# verb's contract is at its definition.
 
 SG_FACT=""; SG_FIX=""; SG_DETAIL=""
-
-stop_guard_keys() {
-  printf '%s\n' deadline no-target no-transcript state-link unrecorded no-row ambiguous alias no-id
-}
 
 # The frame of every refusal about the target; an empty target prints the placeholder, so the fix stays runnable.
 _sg_frame() {

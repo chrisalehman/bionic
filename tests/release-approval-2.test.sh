@@ -23,9 +23,12 @@ fc_facts() { fc_entries "$1" "$FC_FACTS"; }  # <kind> -> the entries the card's 
 # The orchestrator's calls: fc_calls <sort> -> the entries calls.md lists under that sort; fc_call_lines -> their
 # section on the card, its line folded.
 fc_calls() { fc_entries "$1" "$FC_REC/calls.md"; }
+fc_deferred() { for f; do printf 'run/v1|ev=finding|ref=%s|severity=S3|reach=on|to=deferred|title=t|at=2026-10-12T12:10:00Z\n' "$f"; done; }  # <ref>... -> the log line of a deferred S3 finding for each
 fc_out() { printf '%s\n' "$FC_OUT" | "$@"; }  # <command> [<arg>...] -> the card through it
 fc_call_lines() { fc_out awk 'f && $0 == "" { exit } index($0, "Orchestrator'"'"'s calls — ") == 1 { f = 1 } f'; }
 fc_count() { fc_out gc -x -- "$1 — record/wave-x/release-facts.md"; }  # <n noun> -> 1 when the card prints that count line
+# fc_carried -> the card's carried findings, one a line, as drawn under Findings' "Carried as known limits"
+fc_carried() { fc_under Findings | awk 'f && !/^  / { exit } f { print } $0 == "Carried as known limits" { f = 1 }'; }
 # The card's decisions, first on it: from the line under the opening line to the first blank line.
 fc_decisions() { fc_out awk 'NR > 2 && $0 == "" { exit } NR > 2 { print }'; }
 # fc_decision <words> -> the one decision whose lines, joined, hold <words>: its heading and the lines under it
@@ -624,7 +627,7 @@ fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a name could b
 fc_record structure-whole structure whole $'finding: 1 S3 on lib/x.sh:1 a word could be plainer\nsentence: 1 a word you read is hard'
 fc_aw $'finding: 1 S2 on lib/x.sh:1 a path could break\nshown: 1 cat lib/x.sh\nsentence: 1 a path you use could break'
 fc_plan "$FC_GOOD
-$(for f in "$FC_SA" "$FC_SB"; do printf 'run/v1|ev=finding|ref=%s|severity=S3|reach=on|to=deferred|title=t|at=2026-10-12T12:10:00Z\n' "$f"; done)"
+$(fc_deferred "$FC_SA" "$FC_SB")"
 fc_said() { poke "$RFC" finding-move "$1" stated "The sentence of ${1##*/}."; printf '%s' "$RC"; }
 fc_snum() { fc_table | /usr/bin/grep -F "|key=finding:$FC_SC|" | sed -n 's/^release-approval\/v1|dec=\([0-9]*\)|.*/\1/p'; }
 fc_page
@@ -635,8 +638,8 @@ FC_SN="$(fc_said "$FC_SA")$(fc_said "$FC_SB")"
 fc_page; FC_SNN="$(fc_snum)"; FC_SNR="${FC_SNN:-0} carry, rest default"; fc_typed "$FC_SNR"
 expect_eq "SENT-2 each deferral states its sentence (exit 0), standing deferred still; the card renders (exit 0), records its page and opens the approval" \
   "00|2|0|release-approval-$FC_H8.md|approve:release" "$FC_SN|$(bash "$FC_READER" "$PFC" findings | gc 'to=deferred')|$FC_RC|$(fc_pages)|$(fc_owed | /usr/bin/grep -x approve:release)"
-expect_eq "SENT-2b …counting the carried findings on one line under Findings, the record listing each one's sentence" "1|yes|yes" \
-  "$(fc_under Findings | gc -x '2 findings carried as known limits — record/wave-x/release-facts.md')|$(fc_has "$(fc_facts finding-carried)" "The sentence of structure.md#1")|$(fc_has "$(fc_facts finding-carried)" "The sentence of structure-whole.md#1")"
+expect_eq "SENT-2b …drawing each carried finding under Findings in its sentence, and no count line in place of them" "yes|yes|0" \
+  "$(fc_has "$(fc_carried)" "The sentence of structure.md#1.")|$(fc_has "$(fc_carried)" "The sentence of structure-whole.md#1.")|$(fc_under Findings | gc 'carried as known limit')"
 fc_reply
 expect_eq "SENT-3 the reply that carries the open S2, which states none, refuses (exit 1) naming it, and writes no approval" "1|yes|" \
   "$RC|$(fc_has "$OUT" "the reply carries $FC_SC (decision $FC_SNN), which states no Known-limits sentence")|$(fc_appr release)"
@@ -669,6 +672,27 @@ expect_eq "SENT-7b AC-10.2 …a finding that states no sentence is counted on on
   "1|yes|0|" \
   "$(fc_count "1 finding with no sentence")|$(fc_has "$(fc_facts finding-unstated)" "a message could be clearer · record/wave-x/adversarial.md#1")|$(fc_out gc 'states no sentence')|$(fc_has "$FC_OUT" "a message could be clearer")"
 fc_aw
+
+section "§STATED: a carried finding is drawn on the release card in its stated sentence, word for word, and a sentence no page would show is refused when stated (AC-15.1)"
+# fails-when: the card draws a carried finding as a count, or its sentence cut or reworded; a sentence stated for a note or
+# an open S1, which no page draws, is written.
+ST_SAID='A page cached before an edit is shown again, so you read words: the old ones.'
+ST_ID=record/wave-x/structure.md#1
+fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a cache keeps a page\nsentence: 1 a cached page is shown'
+fc_aw $'finding: 1 S1 on lib/x.sh:1 a write is lost\nshown: 1 cat lib/x.sh\nsentence: 1 a write you make is lost'
+fc_plan "$FC_GOOD
+$(fc_deferred "$ST_ID")"
+st_stated() { gc '|ev=finding|.*|stated=' "$FC_LOG"; }  # -> the sentences the run's log holds
+poke "$RFC" finding-move "$ST_ID" stated "$ST_SAID"; ST_RC="$RC"
+fc_page --preview
+expect_eq "STATED-1 the carried finding's sentence is stated (exit 0) and written; the card (exit 0) draws it under Findings word for word, and no count of carried findings" \
+  "0|1|0|1|0" "$ST_RC|$(st_stated)|$FC_RC|$(fc_carried | gc -xF "  S3   $ST_SAID")|$(fc_under Findings | gc 'carried as known limit')"
+poke "$RFC" finding-move "$FC_FID" stated 'A note no page shows.'; ST_RN="$RC"; ST_ON="$OUT"
+poke "$RFC" finding-move record/wave-x/adversarial-whole.md#1 stated 'An S1 no release carries.'; ST_R1="$RC"; ST_O1="$OUT"
+expect_eq "STATED-2 a sentence for a note, and one for an open S1, is refused (exit 1 each) naming the finding and that no page shows it; the log still holds the one sentence" \
+  "1|yes|yes|1|yes|yes|1" \
+  "$ST_RN|$(fc_has "$ST_ON" "REFUSED — $FC_FID ")|$(fc_has "$ST_ON" 'no page shows')|$ST_R1|$(fc_has "$ST_O1" 'REFUSED — record/wave-x/adversarial-whole.md#1 ')|$(fc_has "$ST_O1" 'no page shows')|$(st_stated)"
+fc_record structure structure piece; fc_aw; fc_unpage
 
 section "§OWED-CHECKS: the card states each check owed before it, the whole-range release check, each planned whole run and each declared name, as run with its result and head, or not run"
 # fails-when: rr_facts drops the fact, so the card says nothing of a check that is owed; or a run behind the head counts.
@@ -1071,13 +1095,13 @@ rm -f "$(fc_on_log owed_approved "$PFC")"
 section "§STANDING-USES: the card counts the standing approvals and their uses, the record lists each with one line per use and its date, and none when the log holds none"
 # fails-when: rr_facts stops passing the standing approvals or their uses to the card, or the card draws one for a log with none.
 SU_EVS="$FC_GOOD
-run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=approval:deploy-*|said=deploys are yours|at=2026-10-12T10:30:00Z
+run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=approval:deploy-web|covers=deploy-web:T3:1.1|said=deploys are yours|at=2026-10-12T10:30:00Z
 run/v1|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=2026-10-13T10:31:00Z"
 fc_plan "$FC_GOOD"; fc_page; SU_NONE="$FC_RC|$(fc_out gc 'standing approval')|$(fc_facts standing | gc .)"
 fc_plan "$SU_EVS"; fc_page; SU_OUT="$(fc_out fc_flat)"
 expect_eq "SU-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$(fc_tests)" 'whole suite: ')"
 expect_eq "SU-1 a standing approval and one use: one count line, the record listing the approval with its words, then the use with its date" "1|yes|yes" \
-  "$(fc_count '2 standing approvals and uses')|$(fc_has "$(fc_facts standing)" 'standing: standing.1 approval:deploy-* — deploys are yours')|$(fc_has "$(fc_facts standing)" 'standing.1 covered deploy-web · 2026-10-13')"
+  "$(fc_count '2 standing approvals and uses')|$(fc_has "$(fc_facts standing)" 'standing: standing.1 approval:deploy-web — deploys are yours')|$(fc_has "$(fc_facts standing)" 'standing.1 covered deploy-web · 2026-10-13')"
 expect_eq "SU-2 a log with no standing approval: the card renders and neither it nor its record names one" "0|0|0" "$SU_NONE"
 
 section "§STANDING-RED: a standing red is named by the tick, the sitrep and the card, each with its suite and head, until its suite next runs green"
@@ -1220,7 +1244,7 @@ printf '%s\n' "reviewed: ${FC_B:0:10}..${FC_C:0:10}" "question: structure" "resu
   "finding: 1 S3 on lib/x.sh:1 the page size is computed in two places" "sentence: 1 $SR_SAID" > "$RFC/.bionic/docs/$SR_REL"
 fc_plan "$FC_GOOD"
 sr_count() { fc_out sed -n 's/^Findings — \([0-9][0-9]*\)$/\1/p'; }  # the card's count of findings, empty for none
-sr_carried() { fc_facts finding-carried | gc .; }  # the carried findings the card's record lists
+sr_carried() { fc_carried | gc .; }  # the carried findings the card draws
 # Each acting draw is taken while no reader is open.
 fc_page; SR_N0="$(sr_count)"; SR_C0="$(sr_carried)"
 new_roster "$RFC"
@@ -1232,11 +1256,10 @@ expect_eq "(sr0) precondition: the structure reading registers (exit 0) and writ
   "$SR_RC|$(gc "^run/v1|ev=finding|ref=$SR_REL#1|severity=S3|.*to=deferred" "$FC_LOG")"
 [ "$SR_RC" = 0 ] || fc_show
 fc_page; SR_C1="$((SR_C0 + 1))"
-SR_NOUN="findings carried as known limits"; [ "$SR_C1" != 1 ] || SR_NOUN="finding carried as a known limit"
-expect_eq "(sr1) the card's count of findings rises by one with the structure reading, and its count line of carried findings with it" \
-  "$(( ${SR_N0:-0} + 1 ))|$SR_C1|1" "$(sr_count)|$(sr_carried)|$(fc_count "$SR_C1 $SR_NOUN")"
-expect_eq "(sr2) …the record that count line names lists the structure finding with its sentence, and the reviewer's record holds that sentence" "1|1" \
-  "$(fc_facts finding-carried | /usr/bin/grep -F "$SR_REL#1" | gc -F "${SR_SAID%.}")|$(gc -xF "sentence: 1 $SR_SAID" "$RFC/.bionic/docs/$SR_REL")"
+expect_eq "(sr1) the card's count of findings rises by one with the structure reading, and its carried findings with it" \
+  "$(( ${SR_N0:-0} + 1 ))|$SR_C1" "$(sr_count)|$(sr_carried)"
+expect_eq "(sr2) …the card draws the structure finding in its sentence, which the reviewer's record holds" "1|1" \
+  "$(fc_carried | gc -xF "  S3   $SR_SAID")|$(gc -xF "sentence: 1 $SR_SAID" "$RFC/.bionic/docs/$SR_REL")"
 # A duplication is rated S2: nothing carries it, so it waits on the person as one line, as any open finding does.
 SR_REL2=record/wave-x/critic-structure-2.md
 sed -e 's/^result: flag$/result: fail/' -e 's/^check: reuse FLAG /check: reuse FAIL /' -e 's/^finding: 1 S3 /finding: 1 S2 /' -e 's/^sentence: 1 .*/shown: 1 cat lib\/x.sh\n&/' "$RFC/.bionic/docs/$SR_REL" > "$RFC/.bionic/docs/$SR_REL2"

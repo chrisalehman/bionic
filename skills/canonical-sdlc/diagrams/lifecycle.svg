@@ -3,7 +3,7 @@
   <!--
     canonical-sdlc — lifecycle diagram.
 
-    THIS FILE IS THE SOURCE. There is no .excalidraw beside it and no export step:
+    THIS FILE IS THE SOURCE. There is no other source beside it and no export step:
     the picture is composed text. No test reads it, so the title's drawn version
     (class="version-pin") and the ten class="step" elements (data-step, data-step-name) are
     kept in step by hand with the gates and with the ## Steps table in ../SKILL.md.
