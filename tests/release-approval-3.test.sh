@@ -8,6 +8,49 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/release-approval.prelude.sh"
 
+# rp_plant <state|lists> <record>… -> the path of a 2.8.0 fold's leftover beside PFC's log
+rp_plant() {
+  local c h
+  c="$(_seal_copy "$PFC")" && [ -f "$c" ] || return 0
+  h="off=$(wc -c < "$c" | tr -d ' ')"; [ "$1" = lists ] || h="$h|lines=$(awk 'END { print NR }' "$c")"
+  if [ "$1" = state ]; then seal_leftover "$PFC" ".3124615347.$1" "state/v1|plugin=2.8.0|fold=3124615347|$h" "edge|$(tail -1 "$c")" "${@:2}"
+  else seal_leftover "$PFC" ".3124615347.$1" "lists/v1|plugin=2.8.0|fold=3124615347|$h" "${@:2}"; fi
+}
+CN_EVS="$FC_GOOD
+$(awk 'BEGIN { for (i = 0; i < 193; i++) {
+  t = sprintf("2026-10-12T14:%02d:%02dZ", int(i / 60), i % 60)
+  if (i < 164) printf "run/v1|ev=hand|what=amend|name=w-%d|by=fixture|why=widen the files|at=%s\n", i, t
+  else printf "run/v1|ev=hand|what=bypass|act=landed T%d by hand|by=fixture|why=the line was down|at=%s\n", i, t }
+  for (i = 1; i <= 3; i++) printf "run/v1|ev=hand|what=%s-unjudged|deadline=7|why=ran out of time|at=2026-10-12T15:00:0%dZ\n", (i == 1 ? "turn-end" : i == 2 ? "command" : "dispatch"), i }')"
+CA_EVS="$FC_GOOD
+run/v1|ev=ruling|id=f1|row=T7|recorded=1792000300|writer=-|cause=three rows fix lib/x.sh|belongs=lib/x.sh|answer=pass|by=fourth-fix|text=split the reader|adds=20|at=2026-10-12T10:40:00Z
+run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T7|why=the fourth fix is owed past the cap|adds=30|at=2026-10-12T10:41:00Z
+run/v1|ev=born|row=T7|reason=review S2 on|at=2026-10-12T10:41:30Z
+run/v1|ev=repeat|head=$FC_R|from=$FC_C|by=orchestrator|why=code landed past the full run|adds=45|at=2026-10-12T10:42:00Z
+run/v1|ev=ruling|id=b5|row=T5|recorded=1792000400|writer=-|cause=the tick misreads a row|belongs=lib/x.sh|answer=pass|by=task-add|text=Read the row.|adds=25|at=2026-10-12T10:43:00Z
+run/v1|ev=born|row=T5|reason=own|at=2026-10-12T10:43:30Z
+run/v1|ev=born|row=T6|reason=review S4 off|judged=a leftover in code this run opened|by=orchestrator|at=2026-10-12T10:44:00Z
+run/v1|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=Pat|said=raise tests to 12000|adds=10|at=2026-10-12T10:45:00Z
+run/v1|ev=repeat|head=$FC_R|from=$FC_C|by=person|why=run it once more|at=2026-10-12T10:46:00Z"
+IN_W="the run keeps moving while the person is away, staging around each item only the person can settle,"
+RU_EVS="$FC_GOOD
+run/v1|ev=ruling|id=r1|recorded=1792000000|cause=c|answer=pass|at=2026-10-12T10:30:00Z
+run/v1|ev=ruling|id=r1|shown=2|at=2026-10-12T10:31:00Z
+run/v1|ev=ruling|id=r2|recorded=1792000100|cause=c|answer=object|kept=over-objection|fallback=f|at=2026-10-12T10:32:00Z
+run/v1|ev=ruling|id=r3|recorded=1792000200|cause=c|at=2026-10-12T10:32:30Z
+$(fc_line review "$FC_C" 2026-10-12T12:30:00Z 'record/wave-x/structure-whole.md|calls=r1:PASS,r2:FAIL' structure w-read pass whole)
+run/v1|ev=instruct|act=given|id=I1|said=keep the run moving|at=2026-10-12T10:33:00Z
+run/v1|ev=instruct|act=given|id=I2|said=stage around the person|at=2026-10-12T10:34:00Z
+run/v1|ev=instruct|act=disposed|id=I2|to=carried|ref=continuation.md|at=2026-10-12T10:35:00Z
+run/v1|ev=instruct|act=given|id=I3|said=$IN_W and so on|at=2026-10-12T10:35:30Z
+run/v1|ev=raise|from=2|to=3|row=T9|by=orchestrator|at=2026-10-12T10:36:00Z"
+ru_page() { fc_plan "$RU_EVS"; fc_page; }
+sd_tick() { rm -f "$RFC/.bionic/tmp/tick-digest-$SID.state" "$RFC/.bionic/tmp/line-told-$SID.state"; sd_tick_on; }  # -> the tick's output, as a session's first
+sd_tick_on() { POKE_BOUND=180 poke_pressure "$RFC" 8192 1.0 tick; printf '%s\n' "$OUT"; }  # -> the tick's output, past what the session was told
+fc_crit() {  # <name> <question> <record>... -> a critic's roster row pushed the severity scale, its Files those records
+  local n="$1" q="$2" f; shift 2; f="$(printf ',.bionic/docs/%s' "$@")"
+  printf '%s|questions=%s\n' "$(roster_row_fixture session="$SID" name="$n" agent_id="a-$n" subagent_type=bionic:critic pushed=severity files="${f#,}")" "$q" >> "$(roster_of "$RFC")"
+}
 section "§SENTENCE: a carry holds its sentence: stated before the card, drawn on it, carried by the reply's move, refused at the card when missing"
 # fails-when: the card renders over a carry with no sentence or puts its approval first; the reply drops a decision
 # from the move; or the Known limits refuse after it.
@@ -174,14 +217,6 @@ rr_card() {  # <the stopped run's line> -> the scorecard's whole-runs and waste 
 $1" "" rr_rows
   rr_score
 }
-# rp_plant <state|lists> <record>… -> the path of a 2.8.0 fold's leftover beside PFC's log
-rp_plant() {
-  local c h
-  c="$(_seal_copy "$PFC")" && [ -f "$c" ] || return 0
-  h="off=$(wc -c < "$c" | tr -d ' ')"; [ "$1" = lists ] || h="$h|lines=$(awk 'END { print NR }' "$c")"
-  if [ "$1" = state ]; then seal_leftover "$PFC" ".3124615347.$1" "state/v1|plugin=2.8.0|fold=3124615347|$h" "edge|$(tail -1 "$c")" "${@:2}"
-  else seal_leftover "$PFC" ".3124615347.$1" "lists/v1|plugin=2.8.0|fold=3124615347|$h" "${@:2}"; fi
-}
 RR_OUT="$(rr_card "$(rr_run $RR_W/point-run-T5-a.log "$FC_B" 143 'answers=T5|' 10)")"
 expect_contains "RUNS-1 AC-13.1 two planned rows run, one unplanned run and one stopped, three proofs: the stopped run is without a result" \
   "whole runs: 2 planned, 1 unplanned, 1 without a result · target 2 planned, at most 1 unplanned" "$RR_OUT"
@@ -213,12 +248,6 @@ expect_eq "OV-2 AC-9.1 two overrun lines in the log: one line counts them, and t
 section "§COUNTS: the record lists each kind of hand act with its count and the list's path, the card prints none of them, and the three counts of hand acts are one"
 # fails-when: one fact per act; a line per kind of act or the raw hand-holds line on the card; the so-far line counts
 # the late checks, so the three counts differ; or no list is written.
-CN_EVS="$FC_GOOD
-$(awk 'BEGIN { for (i = 0; i < 193; i++) {
-  t = sprintf("2026-10-12T14:%02d:%02dZ", int(i / 60), i % 60)
-  if (i < 164) printf "run/v1|ev=hand|what=amend|name=w-%d|by=fixture|why=widen the files|at=%s\n", i, t
-  else printf "run/v1|ev=hand|what=bypass|act=landed T%d by hand|by=fixture|why=the line was down|at=%s\n", i, t }
-  for (i = 1; i <= 3; i++) printf "run/v1|ev=hand|what=%s-unjudged|deadline=7|why=ran out of time|at=2026-10-12T15:00:0%dZ\n", (i == 1 ? "turn-end" : i == 2 ? "command" : "dispatch"), i }')"
 fc_plan "$CN_EVS"; rm -f "$FC_REC/hand-acts.md"; fc_page; CN_OUT="$FC_OUT"
 CN_HAND="$(fc_facts handcount)"
 expect_eq "CN-0 precondition: the card renders and its record lists a kind of hand act" "0|yes" "$FC_RC|$(fc_has "$CN_HAND" 'amend · ')"
@@ -310,16 +339,6 @@ expect_eq "CA-1 AC-12.1 twenty calls take the lines five take, and each names ca
 expect_eq "CA-2 calls.md lists each call with what was decided and its reason" "1" \
   "$(fc_calls design | gc -x 'd7: call 7 — because cause 7 · opinion pass · review unanswered · adds 15 min')"
 
-CA_EVS="$FC_GOOD
-run/v1|ev=ruling|id=f1|row=T7|recorded=1792000300|writer=-|cause=three rows fix lib/x.sh|belongs=lib/x.sh|answer=pass|by=fourth-fix|text=split the reader|adds=20|at=2026-10-12T10:40:00Z
-run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T7|why=the fourth fix is owed past the cap|adds=30|at=2026-10-12T10:41:00Z
-run/v1|ev=born|row=T7|reason=review S2 on|at=2026-10-12T10:41:30Z
-run/v1|ev=repeat|head=$FC_R|from=$FC_C|by=orchestrator|why=code landed past the full run|adds=45|at=2026-10-12T10:42:00Z
-run/v1|ev=ruling|id=b5|row=T5|recorded=1792000400|writer=-|cause=the tick misreads a row|belongs=lib/x.sh|answer=pass|by=task-add|text=Read the row.|adds=25|at=2026-10-12T10:43:00Z
-run/v1|ev=born|row=T5|reason=own|at=2026-10-12T10:43:30Z
-run/v1|ev=born|row=T6|reason=review S4 off|judged=a leftover in code this run opened|by=orchestrator|at=2026-10-12T10:44:00Z
-run/v1|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=Pat|said=raise tests to 12000|adds=10|at=2026-10-12T10:45:00Z
-run/v1|ev=repeat|head=$FC_R|from=$FC_C|by=person|why=run it once more|at=2026-10-12T10:46:00Z"
 fc_plan "$CA_EVS"; fc_page; CA_OUT="$FC_OUT"; CA_SEC="$(fc_call_lines | fc_flat)"
 expect_eq "CA-3 precondition: the card draws the section" "0|yes" "$FC_RC|$(fc_has "$CA_SEC" "Orchestrator's calls — ")"
 expect_eq "CA-4 AC-19.1 AC-35.1 the section counts the fourth fix, the raise and the repeat, each in its sort, the two tasks added, and the person's raise as theirs" \
@@ -398,25 +417,14 @@ expect_eq "AM-3 a run with no amendment: the line says none, and calls.md lists 
 
 section "§RULINGS: calls.md lists each design call with the opinion's answer and the review's, and one kept over an objection"
 # fails-when: rr_facts lists only passed calls, counts a stamp, or reads the wrong review answer.
-IN_W="the run keeps moving while the person is away, staging around each item only the person can settle,"
-RU_EVS="$FC_GOOD
-run/v1|ev=ruling|id=r1|recorded=1792000000|cause=c|answer=pass|at=2026-10-12T10:30:00Z
-run/v1|ev=ruling|id=r1|shown=2|at=2026-10-12T10:31:00Z
-run/v1|ev=ruling|id=r2|recorded=1792000100|cause=c|answer=object|kept=over-objection|fallback=f|at=2026-10-12T10:32:00Z
-run/v1|ev=ruling|id=r3|recorded=1792000200|cause=c|at=2026-10-12T10:32:30Z
-$(fc_line review "$FC_C" 2026-10-12T12:30:00Z 'record/wave-x/structure-whole.md|calls=r1:PASS,r2:FAIL' structure w-read pass whole)
-run/v1|ev=instruct|act=given|id=I1|said=keep the run moving|at=2026-10-12T10:33:00Z
-run/v1|ev=instruct|act=given|id=I2|said=stage around the person|at=2026-10-12T10:34:00Z
-run/v1|ev=instruct|act=disposed|id=I2|to=carried|ref=continuation.md|at=2026-10-12T10:35:00Z
-run/v1|ev=instruct|act=given|id=I3|said=$IN_W and so on|at=2026-10-12T10:35:30Z
-run/v1|ev=raise|from=2|to=3|row=T9|by=orchestrator|at=2026-10-12T10:36:00Z"
-fc_plan "$RU_EVS"; fc_page; RU_OUT="$(fc_out fc_flat)"
+ru_page; RU_OUT="$(fc_out fc_flat)"
 expect_eq "RU-0 precondition: the card renders (exit 0) and draws its Tests block" "0|yes" "$FC_RC|$(fc_has "$RU_OUT" 'whole suite: ')"
 expect_eq "RU-1 r1, r2 kept over the objection, and r3 with no answer: an entry each, written before calls carried minutes, so none is recorded, and three design calls counted" "1|1|1|yes" \
   "$(fc_calls design | gc -x 'r1 — because c · opinion pass · review PASS · adds not recorded')|$(fc_calls design | gc -x 'r2 — because c · opinion object · kept over-objection · fallback f · review FAIL · adds not recorded')|$(fc_calls design | gc -x 'r3 — because c · opinion not asked · review unanswered · adds not recorded')|$(fc_has "$RU_OUT" "Orchestrator's calls — 3 design calls · 1 raise of the fix cap")"
 
 section "§INSTRUCTIONS: the card counts each standing instruction with no home, and none that has one"
 # fails-when: rr_facts reads no instruction lines, or names a disposed one.
+ru_page
 expect_eq "IN-1 I1 and I3 given and not disposed, I2 disposed: one line counts two, the record names I1 with its words, and none names I2" "1|1|0" \
   "$(fc_count '2 standing instructions with no home')|$(fc_facts instruction | gc '^I1: "keep the run moving"$')|$(fc_facts instruction | gc '^I2')"
 expect_eq "IN-2 the record keeps long words whole" "yes" "$(fc_has "$(fc_facts instruction)" "I3: \"$IN_W and so on\"")"
@@ -428,6 +436,7 @@ section "§RAISES: an allowance the approved plan states is raised on the person
 ra_rule() { sed 's/^release: 1\.0\.0$/&\noverrun-tests: 10000/' "$1" > "$1.n" && mv "$1.n" "$1"; }
 ra_said() { gc '|ev=raise|' "$FC_LOG" || :; }
 ra_lib() { ( cd "$RFC" && bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/plan-read.sh" && shift && "$@"' _ "$FC_LIB" "$@" 2>&1 ); }
+ru_page
 expect_eq "RA-1 a raise line written before raises named their allowance reads as the fix cap's: listed with its row among the calls, and the cap is its 3" \
   "1|3" "$(fc_calls raise | gc -x 'T9: fix-cap 2 to 3 — no reason recorded · adds not recorded')|$(ra_lib units_fix_cap "$PFC")"
 fc_plan "$FC_GOOD
@@ -508,8 +517,6 @@ SD_STAND="run/v1|ev=standing|head=$FC_C|suite=a.test.sh|lines=1|log=/fixture/sta
 SD_PUB="run/v1|ev=published|row=T6|commit=$FC_F6|kind=queue|by=w-T6|why=landed|at=2026-10-12T14:10:00Z"
 sd_card() { fc_page --preview; fc_tests; }  # -> the card's Tests block
 sd_sitrep() { fc_in "$POKER" sitrep "$PFC" 2>/dev/null; }
-sd_tick() { rm -f "$RFC/.bionic/tmp/tick-digest-$SID.state" "$RFC/.bionic/tmp/line-told-$SID.state"; sd_tick_on; }  # -> the tick's output, as a session's first
-sd_tick_on() { POKE_BOUND=180 poke_pressure "$RFC" 8192 1.0 tick; printf '%s\n' "$OUT"; }  # -> the tick's output, past what the session was told
 sd_names() {  # <text> -> yes when the text holds the line
   case "$(printf '%s\n' "$1" | fc_flat)" in *"$SD_LINE"*) echo yes ;; esac
 }
@@ -555,10 +562,6 @@ sf_rec critic-adversarial $'finding: 1 S3 on lib/x.sh:1 the cache keeps an old p
 sf_rec critic-adversarial-2 $'finding: 1 S3 on lib/x.sh:1 the cache serves a page from before an edit\nsentence: 1 After an edit the cache may still show the page as it was.\nrestates: 1 record/wave-x/critic-adversarial.md#9' 1
 fc_plan "$FC_GOOD"
 new_roster "$RFC"
-fc_crit() {  # <name> <question> <record>... -> a critic's roster row pushed the severity scale, its Files those records
-  local n="$1" q="$2" f; shift 2; f="$(printf ',.bionic/docs/%s' "$@")"
-  printf '%s|questions=%s\n' "$(roster_row_fixture session="$SID" name="$n" agent_id="a-$n" subagent_type=bionic:critic pushed=severity files="${f#,}")" "$q" >> "$(roster_of "$RFC")"
-}
 fc_crit sf-crit adversarial "$SF_A" "$SF_B"
 poke "$RFC" proof-add review "$SF_A" --question adversarial --reader sf-crit; SF_R1="$RC"; SF_O1="$OUT"
 poke "$RFC" proof-add review "$SF_B" --question adversarial --reader sf-crit; SF_R2="$RC"; SF_O2="$OUT"
