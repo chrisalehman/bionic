@@ -17,7 +17,7 @@ Typed as `/bionic:handoff` with no argument, it hands off whatever this session 
 ## The steps
 
 1. Compose the sections from this session, tailored to the purpose when one was given. Plain and specific, one line per item:
-   - **Summary**, exactly four lines: `Doing:` what is in motion and where it stands; `Learned:` what the next session would otherwise relearn; `Open:` the question that decides what comes next; `First:` the first thing to do.
+   - **Summary**, exactly four lines: `Doing:` what is in motion and where it stands; `Learned:` what the next session would otherwise relearn; `Open:` the question that decides what comes next; `First:` the first thing to do. With a run bound the verb adds `- Step: <n>` from the run's log, and refuses a Summary that names another step.
    - **Goal**: the person's own words, quoted verbatim, with who said them and when. Never a summary of them.
    - **Findings**: one fact per line, each ending on its source: a path with its line, a log, a commit or a URL. A finding you cannot source ends on `unverified`; the verb marks any line with no source that way.
    - **Decisions**: each ruling with who made it, when, and their words in quotes. A call you made yourself says so: `(the agent's call)`.
