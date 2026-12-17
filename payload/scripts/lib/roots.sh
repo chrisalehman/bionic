@@ -58,10 +58,7 @@ pr_template() {
   _roots_join "$1" "$v"
 }
 
-# pr_draft <root> -> rc 0 when `pr-draft: true` asks the project's requests opened as drafts, 1 when it is false or
-# unset, 2 printing the value when it is neither: a misspelt word read as off would open a request the person meant
-# to hold back.
-pr_draft() {
+pr_draft() {  # <root> -> 0 true, 1 false or unset, 2 any other, printed: a typo is not off
   local v
   v="$(config_value "$1" pr-draft "")"
   case "$v" in true) return 0 ;; ""|false) return 1 ;; esac
