@@ -65,14 +65,14 @@ ba_world() {
 bionic_need detect.sh project_slug
 # ll_gate_own <name> -> a gate store of the section's own: a whole request another section left admitted gives a landing no room.
 ll_gate_own() { export BIONIC_GATE_DIR="$WORLD_ROOT/gate-$1"; }
-# qa_said <root> <message> -> the session's transcript holds <message> as a prompt the person typed a second from now,
+# qa_said <root> <message> -> the session's transcript holds <message> as a prompt the person typed QA_AT (1) seconds from now,
 # QA_ID its id; the session's load record stands under the root, as lib/said.sh asks of a session it reads.
 qa_said() {
   local tx="$CLAUDE_CONFIG_DIR/projects/$(project_slug "$1")/$WORLD_SID.jsonl" fx="$REPO/tests/fixtures/transcript-move"
   printf 'root=%s\nstarted=2026-01-01T09:59:00Z\ncwd=%s\n' "$REPO" "$1" > "$1/.bionic/tmp/loaded-$WORLD_SID.state"
   [ -f "$tx" ] || { mkdir -p "${tx%/*}" && cat "$fx/frame.jsonl" > "$tx"; }
   QA_N=$((${QA_N:-0} + 1)); QA_ID="$(printf '90000000-0000-4000-8000-%012d' "$QA_N")"
-  QA_T="$2" jq -c --arg u "$QA_ID" --arg at "$(epoch_iso "$(($(date +%s) + 1))")" \
+  QA_T="$2" jq -c --arg u "$QA_ID" --arg at "$(epoch_iso "$(($(date +%s) + ${QA_AT:-1}))")" \
     '.message.content = env.QA_T | .uuid = $u | .timestamp = $at' "$fx/typed.jsonl" >> "$tx"
 }
 qa_ask() { ll_ev "$1" ask | grep -F "|key=$2|" | tail -1 | sed -E -e 's/.*[|]reply=[^|]*[|]message=([^|]*).*/closed:\1/' -e t -e 's/.*/open/'; }
@@ -1187,7 +1187,7 @@ LL_MUTANT="$FS_FIX" LL_MUTANT_FN=_line_width_ask ll_drive "$RS" T1 "$WORLD_ROOT/
 expect_true "(fs0-pre) T1's check asks for room and is answered none" ll_wait_lines "$LL_SIG/asks-T1" 1
 LL_MUTANT="$FS_FIX" LL_MUTANT_FN=_line_width_ask ll_drive "$RS" T2 "$WORLD_ROOT/f-T2.out"; FS_B2=$!
 expect_true "(fs0-pre) …and so does T2's, the younger" ll_wait_lines "$LL_SIG/asks-T2" 1
-qa_said "$RS" 'Carry on.'
+QA_AT=-1 qa_said "$RS" 'Carry on.'
 qa_verb "$RS" first T9
 expect_eq "(fs1) a row with no landing on the line is not put first (exit 1), naming its way out" "1|yes|0" \
   "$QA_RC|$(qa_says)|$(ll_ev "$RS" hand | grep -c '|what=first|')"
@@ -1221,13 +1221,13 @@ ll_gate_own named
 RN="$(ll_rworld)"; ll_ready "$RN" T1 "$(ll_carrier)" >/dev/null; ll_ready "$RN" T2 "$(ll_carrier)" >/dev/null
 nm_entries() { local r; for r in T1 T2; do [ -n "$(_line_check_entry "$(line_record "$(ll_plan "$RN")")" "$r")" ] && printf '%s ' "$r"; done; }
 expect_eq "(nm0) both rows wait on the line" "T1 T2 " "$(nm_entries)"
-qa_said "$RN" 'how is T1 doing?'; qa_verb "$RN" withdraw T1
+QA_AT=-1 qa_said "$RN" 'how is T1 doing?'; qa_verb "$RN" withdraw T1
 expect_eq "(nm1) withdraw T1 on \"how is T1 doing?\": refused (exit 1), asking it; the queue as it was, no return" \
   "1|yes|open|T1 T2 |0" "$QA_RC|$(qa_says "Withdraw T1's landing?")|$(qa_ask "$RN" act:withdraw-T1)|$(nm_entries)|$(ret_n "$RN" T1)"
 qa_said "$RN" 'yes'; qa_verb "$RN" withdraw T1
 expect_eq "(nm2) …their one yes withdraws it (exit 0), the return naming the yes and its message, the ask closed by it" \
   "0|withdrawn|yes|$QA_ID|closed:$QA_ID|T2 " "$QA_RC|$(qa_fields "$(qa_last "$RN" returned T1)" why said message)|$(qa_ask "$RN" act:withdraw-T1)|$(nm_entries)"
-qa_said "$RN" 'how is T2 doing?'; qa_verb "$RN" first T2
+QA_AT=-1 qa_said "$RN" 'how is T2 doing?'; qa_verb "$RN" first T2
 expect_eq "(nm3) first T2 on \"how is T2 doing?\": refused (exit 1), asking it; no row put first" \
   "1|yes|open|" "$QA_RC|$(qa_says "Put T2's landing first?")|$(qa_ask "$RN" act:first-T2)|$(_line_first "$(line_record "$(ll_plan "$RN")")")"
 qa_said "$RN" 'yes'; qa_verb "$RN" first T2

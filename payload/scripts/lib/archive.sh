@@ -136,10 +136,10 @@ _archive_holders() {
   local s b f own="" pats=("$@")
   while IFS= read -r s; do
     b="${s##*/}"; f="${s%/*}"; f="${f##*/}"
-    pats[${#pats[@]}]="-e"; pats[${#pats[@]}]="$b"
+    pats[${#pats[@]}]="-e"; pats[${#pats[@]}]="$f/$b"
     b="${b%.spec.md}"
     own="$own$_ARCHIVE_DROOT/plans/$f/$b.plan.md"$'\n'"$_ARCHIVE_DROOT/plans/$b.plan.md"$'\n'"$_ARCHIVE_DROOT/incidents/$b.plan.md"$'\n'
-  done < <(find "$_ARCHIVE_DROOT/specs" -type f -exec /usr/bin/grep -lF "$@" {} + 2>/dev/null)
+  done < <(find "$_ARCHIVE_DROOT/specs" "$_ARCHIVE_DROOT/incidents" -type f ! -name '*.plan.md' -exec /usr/bin/grep -lF "$@" {} + 2>/dev/null)
   { find "$_ARCHIVE_DROOT/plans" "$_ARCHIVE_DROOT/incidents" -name '*.plan.md' -type f -exec /usr/bin/grep -lF "${pats[@]}" {} + 2>/dev/null
     printf '%s' "$own"; } | LC_ALL=C sort -u | while IFS= read -r f; do [ ! -f "$f" ] || printf '%s\0' "$f"; done
 }

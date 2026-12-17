@@ -74,7 +74,6 @@ expect_eq "OR5: each reader of an ask's open round calls ask_open, the two searc
       b { o += gsub(/ask_open\(/, ""); h += gsub(/ask_held\(/, ""); s += gsub(/"state"\) == "open"/, "") } b && $0 == e { print o + 0, h + 0, s + 0; exit }' "$BIONIC_SCRIPTS_DIR/${f%%:*}"; done | paste -sd'|' -)"
 
 section "NUMBER — a number stands in the words as a whole word, or it is not the person's"
-# fails-when: an id joined to digits holds a number; 3,000 is not 3000.
 num_is() { expect_eq "$1" "$2" "$(said_number "$3" "$4"; echo "rc=$?")"; }
 num_is "N1: the number the message gives stands in it" $'2\nrc=0' 'Give T9 one more fix: fix-cap 2' 2
 num_is "N1b: …and the task's id is no number of it" 'rc=1' 'Give T9 one more fix: fix-cap 2' 9
@@ -83,7 +82,6 @@ num_is "N2b: …stated as 3,000 too" $'3000\nrc=0' 'room to 3,000.' 3,000
 num_is "N3: REQ-2 and 2-3 hold no 2" 'rc=1' 'REQ-2 then 2-3' 2
 num_is "N3b: 1,2 is no number" 'rc=1' '1,2' 1
 num_is "N4: an operand that is no number" 'rc=2' 'fix-cap 2' two
-# fails-when: a slot reads a number by a rule of its own beside _SAID_NUM_AWK's.
 expect_eq "N5: said.sh rules a number's thousands in _SAID_NUM_AWK alone" "in" "$(awk '/^_SAID_NUM_AWK=/ { n = 1 } /,\[0-9\]/ { print n ? "in" : "out" }
   n && /^  }.$/ { n = 0 }' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/said.sh" | LC_ALL=C sort -u | paste -sd' ' -)"
 
@@ -348,7 +346,6 @@ expect_eq "YS6: capitals and a closing stop do not matter to yes" "0|approved" "
 expect_eq "YS6b: …nor to a slot, its number read" "0|size-room 22,000|22000" "$(sw_y approve:size-room | cut -d'|' -f1,2,4)"
 
 section "USED-ONCE — a message recorded as one ask's answer answers no other"
-# fails-when: the close leaves out the message's id, reader_ask_rounds drops it, or said_answer reads past it.
 sw_world said-used
 sw_step2
 RUN_LOG="$(run_log "$SW_PLAN")" LOG_AT=2026-01-01T10:11:00Z log_append ask key=approve:other sent=- 'title=ask other' 'prompt=Answer?' answers=approved >/dev/null 2>&1
@@ -362,8 +359,6 @@ sw_typed 2026-01-01T10:20:00.000Z approved
 expect_eq "UO3b: …a later message does" "0|approved|$SW_ID" "$(sw_answer approve:other)"
 
 section "LATEST — the person's latest whole message, typed and delivered"
-# fails-when: the first message, one not typed or not yet delivered is taken; a paste alone is passed over, so the one
-# before it is read.
 sw_world said-latest
 sw_typed 2026-01-01T10:11:00.000Z 'end the run'
 sw_typed 2026-01-01T10:12:00.000Z $'order:  hold\tT3'; LA_ID="$SW_ID"
@@ -409,7 +404,7 @@ expect_eq "WW6c: the prefix with no words after it, inside the message, or witho
   "1|order:|;1|the order: hold T3|;1|order hold T3|;" "$WW_N"
 expect_eq "WW7: no transcript to read, beside the same read with one" "2|1" "$(RC_CFG="$TMP/no-cfg-states" sw_states "$WW_END" | cut -d'|' -f1)|$(sw_states "$WW_END" | cut -d'|' -f1)"
 
-section "DOOR-ASK — an act the door asks with --ask is taken only on a yes typed after its question, not past a no, and a changed question asks again"
+section "DOOR-ASK — an act the door asks with --ask is taken only on a yes, the one message typed since its question; a changed question asks again"
 # sw_door <instant> <question> -> `<rc>|<words>|<message>`, the door run with --ask at <instant>.
 sw_door() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" BIONIC_NOW_EPOCH="$(iso_epoch "$1")"
   said_door "$SW_PLAN" "$RP" act:rule-w1 rule "$2" --ask 'rule it' >/dev/null 2>&1; set -- "$?"; printf '%s|%s|%s' "$1" "$SAID_TAKEN" "${SAID_MESSAGE:+$([ "$1" = 0 ] && printf '%s' "$SAID_MESSAGE")}" ); }
@@ -418,13 +413,16 @@ sw_typed 2026-01-01T10:11:00.000Z 'rule it'
 expect_eq "DA1: the latest message, the ask's own answer, takes nothing: the question is asked (3)" "3||" "$(sw_door 2026-01-01T10:12:00Z 'Rule "a"?')"
 sw_typed 2026-01-01T10:13:00.000Z 'yes'; DA_ID="$SW_ID"
 expect_eq "DA2: a yes for one question takes no act of another: asked again (3)" "3||" "$(sw_door 2026-01-01T10:14:00Z 'Rule "b"?')"
-sw_typed 2026-01-01T10:14:30.000Z 'thanks, looks good'; sw_typed 2026-01-01T10:15:00.000Z 'yes'; DA_ID="$SW_ID"
-expect_eq "DA3: the yes typed after the question, past a message naming no act, takes it, its words and id read" "0|yes|$DA_ID" "$(sw_door 2026-01-01T10:16:00Z 'Rule "b"?')"
+sw_typed 2026-01-01T10:15:00.000Z 'yes'
+expect_eq "DA3: the yes alone typed after the question takes it, its words and id read" "0|yes|$SW_ID" "$(sw_door 2026-01-01T10:16:00Z 'Rule "b"?')"
 expect_eq "DA4: …once, the message used: the same act again is asked (3)" "3||" "$(sw_door 2026-01-01T10:17:00Z 'Rule "b"?')"
-sw_typed 2026-01-01T10:18:00.000Z "don't rule it"; sw_typed 2026-01-01T10:19:00.000Z yes
-expect_eq "DA5: a message naming the act and stating none is a no: the yes after it is asked anew (3)" "3||" "$(sw_door 2026-01-01T10:20:00Z 'Rule "b"?')"
-sw_typed 2026-01-01T10:21:00.000Z yes
-expect_eq "DA6: …and the yes to that question takes it" "0|yes|$SW_ID" "$(sw_door 2026-01-01T10:22:00Z 'Rule "b"?')"
+sw_two() { local m t=0; sw_world "said-door-$SW_N"; sw_door 2026-01-01T10:12:00Z 'Rule "a"?' >/dev/null
+  for m; do t=$((t + 1)); case "$m" in @) sw_add teammate "2026-01-01T10:13:0$t.000Z" ;; *) sw_typed "2026-01-01T10:13:0$t.000Z" "$m" ;; esac; done
+  DA_T="$DA_T $(sw_door 2026-01-01T10:14:00Z 'Rule "a"?' | cut -d'|' -f1)"; }
+DA_T=""; for c in 'yes;@' thanks 'no;yes' "don't end the run;yes" 'yes;wait, stop' 'yes;no'; do IFS=';' read -ra DA_M <<< "$c"; sw_two "${DA_M[@]}"; done
+expect_eq "DA5: a yes beside a teammate's message, no person's, takes it; beside any other typed, asked anew (3)" " 0 3 3 3 3 3" "$DA_T"
+sw_typed 2026-01-01T10:15:00.000Z yes
+expect_eq "DA6: …and the yes to that question takes it" "0|yes|$SW_ID" "$(sw_door 2026-01-01T10:16:00Z 'Rule "a"?')"
 
 section "MESSAGES — every unused message typed after an ask, earliest first, for a verb that reads several answers in one"
 sw_world said-msgs
