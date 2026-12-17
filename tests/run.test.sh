@@ -84,6 +84,11 @@ rt_said; rt_poke order 'words nobody typed here'
 expect_eq "O7 AC-5.1 order passed words is its usage error (exit 2), and no order stands (O1 reads one through the same reader)" \
   "2|none" "$RC|$(rt_order | head -1)"
 rt_said "$WORDS"; rt_poke order
+expect_eq "O1a words with no \"order:\" before them give no order (exit 1); the question quotes them" "1|none|1" \
+  "$RC|$(rt_order | head -1)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "Ask them: Record \"$WORDS\" as an order")"
+rt_yes() { jq -c --arg u "$1" --arg at "$2" '.message.content = "yes" | .uuid = $u | .timestamp = $at' "$REPO/tests/fixtures/transcript-move/typed.jsonl" \
+  >> "$TMPROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO/payload/scripts/lib" "$W")/$SID.jsonl"; }  # <id> <instant>: a plain yes typed then
+rt_yes e0d00000-0000-4000-8000-0000000000a1 2099-01-01T00:00:00.000Z; rt_poke order
 expect_eq "O1 order records the order on the person's latest message (exit 0), the reader's standing order with its words, the plan's sum unchanged" \
   "0|given|$WORDS
 $RT_SUM" "$RC|$(rt_order)"
@@ -101,6 +106,8 @@ rt_poke order lift 'an agent wrote this'
 expect_eq "O8 AC-5.1 a lift passed words is its usage error (exit 2), and the order stands" \
   "2|given|$WORDS" "$RC|$(rt_order | head -1)"
 rt_said 'lift the order now'; rt_poke order lift
+expect_eq "O4a words that state no lift lift nothing (exit 1), and the order stands" "1|given|$WORDS" "$RC|$(rt_order | head -1)"
+rt_yes e0d00000-0000-4000-8000-0000000000a2 2099-01-01T00:01:00.000Z; rt_poke order lift
 expect_eq "O4 order lift on the person's latest message ends it (exit 0): no order stands, the plan's sum unchanged" "0|none
 $RT_SUM" "$RC|$(rt_order)"
 

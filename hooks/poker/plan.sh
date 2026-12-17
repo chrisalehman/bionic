@@ -234,20 +234,13 @@ poker_review_next() {
     END { print top + 1 }'
 }
 
-# poker_review_owed <plan> <questions> -> the questions a row owes, space-separated: the declared ones, else the rigor's deal.
-poker_review_owed() {
-  if [ -n "$2" ]; then printf '%s' "${2//,/ }"; return 0; fi
-  bionic_need proof.sh facts_owed || return 1
-  facts_owed "$(plan_frontmatter_get "$1" rigor)" "$(plan_frontmatter_get "$1" scale)" 2>/dev/null \
-    | awk -F'\t' '$1 == "review" && !seen[$2]++ { printf "%s%s", (n++ ? " " : ""), $2 }'
-}
 
 # poker_review_records <plan> <repo> [<questions>] -> a review row's Files, comma-joined: one `<record dir>/critic-<q>.md`
 # per question owed, or `critic-<q>-<n>.md` (`poker_review_next`) where the plan holds a reading of it, so a later reading is
 # its own record. Nothing and rc 1 when no question is owed.
 poker_review_records() {
   local plan="$1" repo="$2" qs dir q out="" lines="" n
-  qs="$(poker_review_owed "$plan" "${3:-}")"
+  qs="$(units_review_owed "$plan" "${3:-}")"
   [ -n "$qs" ] || return 1
   dir="$(docs_root "$repo")/record/$(proof_plan_slug "$plan")"
   case "$dir" in "$repo"/*) dir="${dir#"$repo"/}" ;; esac
@@ -265,7 +258,7 @@ poker_review_records() {
 poker_review_reread() {
   local n q spec="" lines=""
   if bionic_need proof.sh proof_lines && lines="$(proof_lines "$1" 2>/dev/null)"; then
-    for q in $(poker_review_owed "$1" "$3"); do
+    for q in $(units_review_owed "$1" "$3"); do
       n="$(poker_review_next "$lines" "$q")"
       case "$n" in 1|'') ;; *) spec="$spec $q:$n" ;; esac
     done
@@ -285,10 +278,8 @@ poker_review_reread() {
 }
 
 # poker_files_cell <id> <kind> <agent> <Files cell> <repo> <plan> -> PFC_OUT (the cell to write) and PFC_ART (the
-# record a reader row gained, or empty); 0, or 1 / 2 with the refusal printed. The one judge of a row's Files cell:
-# a reader row (verify, walk, test, review) naming no record owes <record dir>/<id>.md; each entry is read as the dispatch
-# wall reads a brief's `Files:` (`brief_contract`), and one it reads no path from is refused, named. `—`, `-` and
-# empty declare nothing.
+# record a reader row gained, or empty): a reader row (verify, walk, test, review) naming no record owes
+# <record dir>/<id>.md. Whether each entry is a path is lib/units.sh `units_runnable`'s.
 poker_files_cell() {
   local id="$1" kind="$2" files="$4" repo="$5" plan="$6"
   PFC_OUT="$files"; PFC_ART=""
@@ -297,18 +288,6 @@ poker_files_cell() {
     case "$PFC_ART" in "$repo"/*) PFC_ART="${PFC_ART#"$repo"/}" ;; esac
     case "$files" in ''|'—'|'-') PFC_OUT="$PFC_ART" ;; *) PFC_OUT="$files, $PFC_ART" ;; esac
   fi
-  case "$PFC_OUT" in
-    ''|'—'|'-') return 0 ;;
-  esac
-  if ! bionic_need brief.sh brief_contract; then
-    poker_unloaded "lib/brief.sh" "task-add $1 with the same arguments"
-  fi
-  if ! poker_additions_judged "$(printf '%s' "$PFC_OUT" | tr ',' '\n')" "" "" "$repo" "" ""; then
-    die "REFUSED — a dispatch of $id with Files: $PFC_OUT would carry an entry that is no path; the plan is unchanged:"
-    printf '%s' "$POKER_BRIEF_WORDS" >&2
-    return 1
-  fi
-  return 0
 }
 
 # A brief span from newline-joined additions: `Files:` and `Suites:` take the words as they are, `Re-executes:` marks
@@ -860,7 +839,8 @@ EOF
     printf '%s\n' "$out"
   }
 
-  # task-add <id> --drop: one drop event on the person's latest message, the plan unwritten, the row's budget asks closed.
+  # task-add <id> --drop: one drop event on the person's word through the door (`poker_door`), the plan unwritten, the
+  # row's budget asks closed.
   # Only a pending row past Step-3 approval: a landed row is done, a row in flight has a writer to stand down first,
   # and before approval a row is removed by an edit.
   poker_verb_task_drop() {
@@ -882,11 +862,11 @@ EOF
       landed) die "REFUSED — $TA_ID has landed: its work is done, not dropped. Nothing is dropped; work owed again is a new row, written by an edit and born by task-add <id>. The edit is made $PLAN_EDIT_HOW."; exit 1 ;;
       *) die "REFUSED — $TA_ID is ${st:-unread}: a writer holds it. Stand it down first (its dispatch's cancel returns it to pending), then task-add $TA_ID --drop again. Nothing is dropped."; exit 1 ;;
     esac
-    poker_latest "$TA_PLAN" || exit 1
+    poker_door "$TA_PLAN" "act:drop-$TA_ID" "Drop $TA_ID, so it is never built?" "drop $TA_ID;drop task $TA_ID" || exit 1
     units_drop_event "$TA_PLAN" "$TA_ID" "$PK_SAID" "" "${PK_FIELDS[@]:1}" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
-    say "task-add — $TA_ID is dropped: its drop is in the run's log with the person's latest message, and $TA_PLAN is unchanged."
+    say "task-add — $TA_ID is dropped: its drop is in the run's log with the person's word, and $TA_PLAN is unchanged."
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
     exit 0
   }
@@ -1001,14 +981,8 @@ EOF
     # The Files cell is read as the dispatch wall will read the brief's `Files:` line, so a template slot or a bare word
     # is refused now, in the grammar's words. `—` declares nothing.
     # A review row's Files are its questions' records, one each: a cell naming none owes the rendered list
-    # (`poker_review_records`), one naming fewer is refused with it. The first record named is the one deliver takes.
+    # (`poker_review_records`). The first record named is the one deliver takes.
     TA_REV_ART=""
-    # Declared questions (`--questions`) are judged before the records render, so a row no single reader could answer is
-    # refused in the deal's words with the plan unchanged.
-    if [ -n "$TA_QUESTIONS" ] && ! units_reader "$TA_PLAN" "$TA_QUESTIONS"; then
-      die "REFUSED — $TA_ID declares questions: $TA_QUESTIONS, which is not dealt: $UNITS_READER_SAID. Edit its task cell to the questions one role holds, then task-add $TA_ID again. The edit is made $PLAN_EDIT_HOW. Nothing is born."
-      exit 1
-    fi
     if [ "$TA_KIND" = review ] && TA_REVIEW="$(poker_review_records "$TA_PLAN" "$REPO_REAL" "$TA_QUESTIONS")"; then
       TA_HAVE="$(printf '%s\n' "$TA_FILES" | tr ',' '\n' | awk '
         { gsub(/`/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
@@ -1017,18 +991,10 @@ EOF
         case "$TA_FILES" in ''|'—'|'-') TA_FILES="$TA_REVIEW" ;; *) TA_FILES="$TA_FILES, $TA_REVIEW" ;; esac
         TA_REV_ART="${TA_REVIEW%%,*}"
       else
-        TA_QOWES="the plan's rigor deals"
-        [ -z "$TA_QUESTIONS" ] || TA_QOWES="it declares (${TA_QUESTIONS//,/, })"
-        TA_NHAVE="$(printf '%s\n' "$TA_HAVE" | awk 'NF' | wc -l | tr -d ' ')"
-        TA_NWANT="$(printf '%s' "$TA_REVIEW" | tr ',' '\n' | awk 'NF' | wc -l | tr -d ' ')"
-        if [ "$TA_NHAVE" -lt "$TA_NWANT" ]; then
-          die "REFUSED — $TA_ID is a review row, whose Files name one record per question $TA_QOWES:$TA_NWANT, and its Files name $TA_NHAVE; its Files are: $TA_REVIEW (write that list in its Files cell, or name a record of your own for each question). Nothing is born."
-          exit 1
-        fi
         TA_REV_ART="$(printf '%s\n' "$TA_HAVE" | sed -n 1p)"
       fi
     fi
-    poker_files_cell "$TA_ID" "$TA_KIND" "$TA_AGENT" "$TA_FILES" "$REPO_REAL" "$TA_PLAN" || exit $?
+    poker_files_cell "$TA_ID" "$TA_KIND" "$TA_AGENT" "$TA_FILES" "$REPO_REAL" "$TA_PLAN"
     TA_FILES="$PFC_OUT"; TA_ART="$PFC_ART"
     # Each function the changes line names is searched by whole word in the tracked tree at the working head, outside
     # the docs root: a name no file holds is a misspelling, and every file that uses one must be in the Files.
@@ -1257,6 +1223,25 @@ EOF
     [ "$(ta_none "$TA_FILES")" = "$(ta_none "$TA_READ_FILES")" ] || TA_SHORT="${TA_SHORT}, its Files"
     [ "$TA_CELL_TASK" = "$TA_CELL" ] || TA_SHORT="${TA_SHORT}, its task cell's tags"
     [ -z "$TA_ART_CELL" ] || [ "$TA_ART_CELL" = "$(ta_cell artifact)" ] || TA_SHORT="${TA_SHORT}, its artifact"
+    # The row as task-add accepts it meets the plan card's own check before anything is written, its faults named at
+    # once; a fault elsewhere was judged at the plan's approval, so it is noted, not refused.
+    if [ -n "$TA_SHORT" ]; then
+      TA_COPY="$(mktemp "${TMPDIR:-/tmp}/bionic-row.XXXXXX")" || poker_unwritten "a scratch file in ${TMPDIR:-/tmp}" "task-add $TA_ID"
+      TA_LINE="$(ta_line "$TA_ID" files="$(ta_none "$TA_FILES")" task="$TA_CELL_TASK" ${TA_ART_CELL:+artifact="$TA_ART_CELL"})"
+      awk -v id="$TA_ID" -v line="$TA_LINE" '/^## / { t = ($0 ~ /^## [Tt]asks[ \t]*$/) }
+        t && $0 ~ /^[ \t]*[|]/ { c = $0; sub(/^[ \t]*[|][ \t]*/, "", c); sub(/[ \t]*[|].*/, "", c); if (c == id) { print line; next } } { print }' \
+        "$TA_PLAN" > "$TA_COPY"
+      TA_VIOL="$(units_runnable_of "$TA_PLAN" "$TA_COPY")"; TA_RC=$?; rm -f "$TA_COPY"
+    else
+      TA_VIOL="$(units_runnable "$TA_PLAN")"; TA_RC=$?
+    fi
+    [ "$TA_RC" -lt 2 ] || { die "REFUSED — $TA_VIOL; nothing is born. Fix: reinstall bionic, then task-add $TA_ID again."; exit 1; }
+    TA_FAULTS="$(printf '%s\n' "$TA_VIOL" | units_judged "$TA_ID" "$TA_VIOL")"
+    if case "$TA_FAULTS" in refuse*|*$'\n'refuse*) true ;; *) false ;; esac; then
+      die "REFUSED — $TA_ID cannot run as written; nothing is born. Edit it $PLAN_EDIT_HOW, then task-add $TA_ID again:"
+      printf '%s\n' "$TA_FAULTS" | sed -n 's/^refuse\t//p' >&2
+      exit 1
+    fi
     if [ -n "$TA_SHORT" ]; then
       die "REFUSED — $TA_ID is short of the row task-add accepts: ${TA_SHORT#, }. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Edit the ## Tasks table to these lines, $TA_ID first, then task-add $TA_ID again:"
       ta_line "$TA_ID" files="$(ta_none "$TA_FILES")" task="$TA_CELL_TASK" ${TA_ART_CELL:+artifact="$TA_ART_CELL"} >&2
@@ -1268,6 +1253,7 @@ EOF
       printf '%s\n' "$TA_VIOL" >&2
       exit 1
     fi
+    printf '%s\n' "$TA_FAULTS" | sed -n 's/^note\t//p' | while IFS= read -r TA_T; do say "note — judged at the plan's approval, so not refused: $TA_T"; done
 
     # The raise is written first, so a refused raise births no row; then one born event, through the one writer, carries
     # the rating and findings, or the regression and its record.
@@ -1573,15 +1559,11 @@ PBF_EOF
 $BRF_PINNED"; fi
     fi
 
-    # A review row's questions are its task's, held to the deal as task-add holds them; each range starts at the head
-    # of the question's last review proof, the failed one where its fixes are unconfirmed, else at the run's base, and
-    # ends at the working head.
+    # A review row's questions are its task's, held to the deal at its birth (lib/units.sh `units_runnable`); each range
+    # starts at the head of the question's last review proof, the failed one where its fixes are unconfirmed, else at
+    # the run's base, and ends at the working head.
     BRF_QLINE=""; BRF_RANGE=""; BRF_RULES=""; PBF_LINES=""
     if [ "$BRF_KIND" = review ]; then
-      if [ -n "$BRF_QS" ] && ! units_reader "$PV_PLAN" "$BRF_QS"; then
-        die "REFUSED — row $BRF_ID declares the questions $BRF_QS, which are not dealt: $UNITS_READER_SAID. Nothing was written. Fix: make the row's questions one reviewer's, then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
-        exit 1
-      fi
       BRF_QLINE="${BRF_QS//,/, }"
       case ",$BRF_QS," in *,structure,*)
         BRF_CALLS="$(calls_since "$PV_PLAN")" || poker_fold_unread "brief $BRF_ID $BRF_NAME"
@@ -2870,14 +2852,15 @@ RP_MSGS
     exit 0
   }
 
-  # order records the user's latest message as the order every suite obeys; `order lift` ends it. A bound run gets one
-  # order event (said= the message, with its id and session), else one line of record/orders.log:
+  # order records the order every suite obeys, the words the person typed after "order:", or their message on a yes to
+  # the question quoting it (`poker_door`); `order lift` ends it on its wording or a yes. A bound run gets one order
+  # event (said= the words, with the message's id and session), else one line of record/orders.log:
   #
   #   order: given <ISO-UTC> "<words>"
   #   order: lifted <ISO-UTC> "<the lift's message>"
   #
   # tests/run.sh asks `gate_order`, the one reader of both. A newer order replaces the open one. REFUSED (1),
-  # nothing written: a lift with nothing open, the log a link, no message of the user's read.
+  # nothing written: a lift with nothing open, the log a link, no word of the user's that states it.
   poker_verb_order() {
     local sid mode=log root log open plan="" run line
     if ! declare -F gate_order_of >/dev/null 2>&1; then
@@ -2905,7 +2888,11 @@ RP_MSGS
         exit 1
       fi
     fi
-    poker_latest "$plan" || exit 1
+    if [ -z "$OR_LIFT" ]; then
+      poker_door "$plan" act:give-order "Record \"<words>\" as an order: while it stands, no suite starts?" --prefix order: || exit 1
+    else
+      poker_door "$plan" act:order-lift "Lift the order, so suites start again?" 'lift the order;end the order;resume the tests' || exit 1
+    fi
     OR_KIND=given; [ -z "$OR_LIFT" ] || OR_KIND=lifted; OR_AT="$OR_KIND $(iso_now)"; line="order: $OR_AT \"$PK_SAID\""
     if [ "$mode" = log ]; then
       # A bionic folder made here gets its ignore file, as the handoff's does: the log is never tracked.
@@ -2926,8 +2913,8 @@ RP_MSGS
 
   # check-from [<commit>] names the commit whose release check judges every landing and the release
   # check after it, in place of the release base (`release_base`). One approval of key `judge`, read by the reader's
-  # `judge`: `head=` (the working head unless given), `by=`, and the person's latest message, its id and session, so no
-  # agent moves the judge alone. A commit the working head does not hold is refused.
+  # `judge`: `head=` (the working head unless given), `by=`, and the person's word through the door (`poker_door`), its
+  # message's id and session, so no agent moves the judge alone. A commit the working head does not hold is refused.
   poker_verb_check_from() {
     local head jc who
     plan_verb_open check-from
@@ -2945,7 +2932,8 @@ RP_MSGS
       die "REFUSED — the project has no usable git user name to record as the one whose word moved the judge; nothing was written. Fix: git config user.name '<name>'."
       exit 1
     fi
-    poker_latest "$PV_PLAN" || exit 1
+    if [ -n "$CF_AT" ]; then set -- "judge from $CF_AT;check from $CF_AT"; else set -- 'judge from here;check from here'; fi
+    poker_door "$PV_PLAN" "act:judge-${jc:0:12}" "Judge every landing and the release check from ${jc:0:12} on?" "$1" || exit 1
     if ! proof_approval_event "$PV_PLAN" judge "by=$who" "head=$jc" "${PK_FIELDS[@]}"; then
       poker_unwritten "the judge event in the run's log of $PV_PLAN" check-from
     fi

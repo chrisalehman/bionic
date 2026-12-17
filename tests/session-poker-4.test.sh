@@ -449,8 +449,11 @@ expect_eq "PL-1 AC-3.3 the facts owe each planned run: T11 ran, T12 neither ran 
 poke "$RST" task-add T12 --drop
 expect_eq "PL-2 AC-3.3 its drop with no message of the person's to read is refused (exit 1), the fact still owed" "1|T11 covered;T12 absent;" "$RC|$(pl_facts)"
 said_as typed "$RST" 'the run after T5 is not needed'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop
-expect_eq "PL-3 AC-3.3 …and on the person's latest message it is dropped (exit 0), the fact held" "0|T11 covered;T12 covered;|1" \
-  "$RC|$(pl_facts)|$(/usr/bin/grep -c '|ev=drop|row=T12|why=the run after T5 is not needed|message=.*|session=' "$(plan_fixture_log "$PST")")"
+expect_eq "PL-2b …on a message that states no drop it is refused (exit 1), asking it, the fact still owed" "1|1|T11 covered;T12 absent;" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them: Drop T12')|$(pl_facts)"
+said_as typed "$RST" 'drop T12'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop
+expect_eq "PL-3 AC-3.3 …and on the person's message stating the drop it is dropped (exit 0), the fact held" "0|T11 covered;T12 covered;|1" \
+  "$RC|$(pl_facts)|$(/usr/bin/grep -c '|ev=drop|row=T12|why=drop T12|message=.*|session=' "$(plan_fixture_log "$PST")")"
 
 section "§VOID: a row born beside a running whole run it moves names the run void and the verb that stops it; no whole run starts over an open row"
 # fails-when: task-add prints no VOID line beside the open whole request (VD-1), prints one with none open (VD-2), or

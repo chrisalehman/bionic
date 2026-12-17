@@ -395,16 +395,18 @@ whole_run_at_head() {
         if (m) { $0 = HL[m]; p = line_kv("prompt"); printf "\"%s\" was typed while %s stated it too%s So the person types \"release: %s\" for the release.", w, line_kv("key"), (p == "" ? "." : ": " p), w } }')"
     [ -n "$RT_SAID" ]
   }
-  release_next() {  # -> SAID_*, the earliest unused answer to approve:release no other ask took as it was typed; 1 none
-    local a t
+  release_next() {  # -> SAID_*, the newest unused answer to approve:release no other ask took as it was typed; 1 none
+    local a t l k=""
     a=$'\n'"$(owed_answers_of approve:release "$PV_PLAN" "$PV_REPO" 2>/dev/null)"$'\n'
     said_messages approve:release "$PV_PLAN" "$PV_REPO" || return 1
-    while IFS=$'\037' read -r SAID_SESSION SAID_MESSAGE SAID_WORDS SAID_NUM SAID_AT t; do
-      case "$a" in *$'\n'"$SAID_WORDS"$'\n'*) release_taken "$t" "$SAID_WORDS" "$SAID_AT" || { SAID_REPLY="$SAID_MESSAGE $t"; return 0; } ;; esac
+    while IFS= read -r l; do
+      IFS=$'\037' read -r SAID_SESSION SAID_MESSAGE SAID_WORDS SAID_NUM SAID_AT t <<< "$l"
+      case "$a" in *$'\n'"$SAID_WORDS"$'\n'*) release_taken "$t" "$SAID_WORDS" "$SAID_AT" || k="$l" ;; esac
     done <<< "$SAID_LINES"
-    return 1
+    [ -n "$k" ] || return 1
+    IFS=$'\037' read -r SAID_SESSION SAID_MESSAGE SAID_WORDS SAID_NUM SAID_AT t <<< "$k"; SAID_REPLY="$SAID_MESSAGE $t"
   }
-  # approval_read -> AP_REPLY, AP_MSG, and AP_N for a slot's number: the person's first unused answer to AP_RK
+  # approval_read -> AP_REPLY, AP_MSG, and AP_N for a slot's number: the person's newest unused answer to AP_RK
   # (lib/said.sh), the answer its round states, else refused. A card's numbered answer gives only as approve or confirm:
   # one the release card offers to withhold gives nothing here, and the reply verb records it.
   approval_read() {
@@ -459,13 +461,25 @@ whole_run_at_head() {
       die "REFUSED — $PV_PLAN is as approved, so there is no change to ask; nothing was asked. Fix: edit the plan first, then run plan-amend."
       exit 1
     fi
+    rows="$(owed_plan_rows "$PV_PLAN")" || rows=""
+    # The change meets the plan card's own check before it is asked or adopted: a fault in a row it adds or changes,
+    # or one the approved plan did not show, refuses it; one the approved plan showed was judged at its approval.
+    if ! l="$(units_runnable "$PV_PLAN")"; then
+      moved=""; [ -z "$AM_KEPT" ] || moved="$(units_runnable_of "$PV_PLAN" "$AM_KEPT")"
+      l="$(printf '%s\n' "$l" | units_judged "$(printf '%s\n' "$rows" | awk -F'\t' '$2 == "added" || $2 == "changed" { printf "%s%s", (n++ ? "," : ""), $1 }')" "$moved")"
+      if case "$l" in refuse*|*$'\n'refuse*) true ;; *) false ;; esac; then
+        die "REFUSED — the changed plan cannot run, so nothing was asked or adopted. Fix: correct each fault below, then run plan-amend again:"
+        printf '%s\n' "$l" | sed -n 's/^refuse\t//p' >&2
+        exit 1
+      fi
+      printf '%s\n' "$l" | sed -n 's/^note\t//p' | while IFS= read -r s; do say "note — the approved plan already shows this, so it is not refused: $s"; done
+    fi
     AM_FIELDS=(); l="$(allowance_amended "$PV_PLAN" "${AM_KEPT:-/dev/null}")"
     moved="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "moved" && index($2, "starts-raise ") == 1 { c = substr($2, 14)
       printf "REFUSED — the change moves %s from %s to %s, a ceiling the approved plan states, and no verb moves a stated ceiling within the run: %s'"'"'s starts come back under %s, or the next run'"'"'s plan states the new ceiling at its approval. Nothing was asked. Fix: put starts-raise: %s %s back as approved.\n", $2, $3, $4, c, $3, c, $3; next }
       $1 == "moved" { printf "REFUSED — the change moves %s from %s to %s, an allowance the approved plan states, and an allowance moves only by the raise verb, which records the number in the person'"'"'s reply to its ask: session-poker.sh approve raise %s. Nothing was asked. Fix: put %s back as approved.\n", $2, $3, $4, $2, $2 }')"
     if [ -n "$moved" ]; then printf '%s\n' "$moved" | while IFS= read -r s; do die "$s"; done; exit 1; fi
     l="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "added" { printf "%s%s", (n++ ? "," : ""), $2 }')"
-    rows="$(owed_plan_rows "$PV_PLAN")" || rows=""
     for s in added changed dropped; do
       s="$s=$(printf '%s\n' "$rows" | awk -F'\t' -v s="$s" '$2 == s { printf "%s%s", (n++ ? "," : ""), $1 }')"
       [ -z "${s#*=}" ] || AM_FIELDS+=("$s")
@@ -662,10 +676,11 @@ whole_run_at_head() {
     exit 0
   }
 
-  # end: the run ends on the person's latest message: one hand event, then the abandon line that closes it.
+  # end: the run ends on the person's word through the door (`poker_door`): one hand event, then the abandon line that
+  # closes it.
   poker_verb_end() {
     poker_needs_open_run "to end"
-    poker_latest "$POKER_RUN_PLAN" || exit 1
+    poker_door "$POKER_RUN_PLAN" act:end "End the run of ${POKER_RUN_PLAN##*/}? Nothing undoes it." 'end the run;stop the run;abandon the run' || exit 1
     if ! { poker_hand end "$PK_SAID" "${PK_FIELDS[@]:1}" 2>/dev/null \
         && line_event "$POKER_RUN_PLAN" abandon "${PK_FIELDS[@]}"; }; then
       poker_unwritten "the end in the run's log" end
@@ -677,7 +692,9 @@ whole_run_at_head() {
   }
 
   # instruct: one instruct event in the bound open run's log, read by lib/reader.sh `reader_q_instructions`: given (the
-  # next I<n>), lifted, or disposed to its home. Given takes the latest message; a lift or file home, it or --by a ruling.
+  # next I<n>), lifted, or disposed to its home. Each on the person's word through the door (`poker_door`): given, words
+  # typed after "instruction:" or a yes to the question quoting their message; a lift or file home, its wording or a
+  # yes, or --by a ruling.
   poker_verb_instruct() {
     local plan all n
     poker_needs_open_run "to hold the instruction"
@@ -696,7 +713,14 @@ whole_run_at_head() {
         exit 1 ;;
       esac
     fi
-    PK_FIELDS=(); [ -z "$IN_SAID" ] || poker_latest "$plan" || exit 1
+    PK_FIELDS=()
+    if [ -n "$IN_SAID" ]; then
+      case "$IN_ACT" in
+        given) poker_door "$plan" act:give-instruction "Record \"<words>\" as a standing instruction, handed to every agent started from now on?" --prefix instruction: ;;
+        lifted) poker_door "$plan" "act:lift-$IN_ID" "Lift instruction $IN_ID, so no agent started from now on is handed it?" "lift $IN_ID;lift instruction $IN_ID" ;;
+        *) poker_door "$plan" "act:file-$IN_ID" "Keep instruction $IN_ID in your own file, as its home?" "file $IN_ID;keep $IN_ID in my own file" ;;
+      esac || exit 1
+    fi
     if [ -n "$IN_BY" ]; then
       IN_WORDS="$(in_log="$(reader_log "$plan")" && decisions_list "${in_log%/*}/design-ledger.md" puts | awk -F' · ' -v d="$IN_BY" -v i="$IN_ID" '$1 == d { l = $0; q = $2; r = (q ~ /^"/ && $3 !~ /^orchestrator( |$)/) }
           END { if (!r) exit 3; for (k = 0; k < 3; k++) l = substr(l, index(l, " · ") + length(" · "))
@@ -713,7 +737,7 @@ whole_run_at_head() {
       poker_unwritten "the instruction in the run's log of $plan" "instruct with the same arguments"
     fi
     case "$IN_ACT" in
-      given) say "instruct — $IN_ID given on the person's latest message; every agent started from now on is handed it, and the close holds until it has a home." ;;
+      given) say "instruct — $IN_ID given on the person's word; every agent started from now on is handed it, and the close holds until it has a home." ;;
       lifted) say "instruct — $IN_ID lifted on the person's words; no agent started from now on is handed it." ;;
       *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}${IN_BY:+, by $IN_BY}." ;;
     esac

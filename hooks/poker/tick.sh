@@ -583,9 +583,9 @@ tick_point_land() {
 }
 
 # tick_unlanded_tree <row> <writer> <Files cell> <tree> -> one NOT-LANDED line, on every tick, for a writer
-# whose tree holds its record and a clean commit past the working head, not landing nor held (`units_held_fact` 1).
+# whose tree holds its record and a clean commit past the working head, not landing.
 tick_unlanded_tree() {
-  local id="$1" writer="$2" tree="$4" recs th wh n sw until rc
+  local id="$1" writer="$2" tree="$4" recs th wh n sw
   case "$tree" in /*) ;; *) tree="$REPO_REAL/${tree#./}" ;; esac
   [ -d "$tree" ] && [ ! -L "$tree" ] || return 0
   recs="$(printf '%s\n' "$3" | tr ',' '\n' | /usr/bin/grep 'record/' | paste -sd, -)"
@@ -597,11 +597,6 @@ tick_unlanded_tree() {
   case "$n" in ''|*[!0-9]*|0) return 0 ;; esac
   [ -z "$(git -C "$tree" status --porcelain --untracked-files=no 2>/dev/null)" ] || return 0
   landing_carrier_names "$POKER_RUN_PLAN" | /usr/bin/grep -qxF -- "$writer" && return 0
-  until="$(_units_live "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' -v id="$id" '$1 == id { print $6 }')"
-  if [ -n "$until" ]; then
-    rc=0; units_held_fact "$POKER_RUN_PLAN" "$until" "$REPO_REAL" "$(docs_root "$REPO_REAL" 2>/dev/null)" || rc=$?
-    [ "$rc" -ne 1 ] || return 0
-  fi
   sw="$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/spawn-worktree.sh"
   tick_owe NOT-LANDED "$id" "its landing waits: read the refusal the tick prints and repair it" "NOT-LANDED $id — $(clean "$writer") met its record and committed ${th:0:12} in $(clean "$tree"), and has not landed: its last act, from that tree, is bash $sw ready --within <seconds under its Bash timeout>" "${th:0:12}"
 }
@@ -1586,9 +1581,10 @@ EOF
     # ---- END a reader started without its checks ----
 
     # ---------- the stand-down: the tick names it, and writes the order ------
-    # MET and on a fresh panel, or queued on the line with its turn ended: ordered (`stop-orders.sh order <name>
-    # --by patrol`). MET and stopped or gone by the slot owner, or a gone duplicate start: acked. The tick stops nothing.
-    # A hold answers a stand-down while its recorded fingerprint still matches.
+    # MET, on a fresh panel and landed (a read-only role: its record is its work): ordered (`stop-orders.sh order <name>
+    # --by patrol`). A writer whose work is on the line is kept, its slot with it, so a return reaches the writer that
+    # knows the change. MET and stopped or gone by the slot owner, or a gone duplicate start: acked. The tick stops
+    # nothing. A hold answers a stand-down while its recorded fingerprint still matches.
     tick_hold_stands() {  # <roster row> -> 0 while its hold stands, the hold printed
       local held rest
       held="$(line_field "$1" held)"
@@ -1597,12 +1593,10 @@ EOF
       rest="${held#* }"
       say "held $(line_field "$1" name) since ${held%% *} — ${rest% fp=*}"
     }
-    SD_QUEUED="|"; SD_PANELLED=""; SD_CLOSED="|"
+    SD_KEPT="|"; SD_PANELLED=""; SD_CLOSED="|"
     SD_LINE=$'\n'"$(landing_carrier_names "${POKER_RUN_PLAN:-}")"$'\n'
     for SD_NAME in $STANDDOWN_NAMES; do
-      case "$SD_LINE" in
-        *$'\n'"$SD_NAME"$'\n'*) tick_turn_ended "$SD_NAME" && { SD_QUEUED="${SD_QUEUED}${SD_NAME}|"; continue; } ;;
-      esac
+      case "$SD_LINE" in *$'\n'"$SD_NAME"$'\n'*) SD_KEPT="${SD_KEPT}${SD_NAME}|"; continue ;; esac
       SD_PANELLED="${SD_PANELLED} ${SD_NAME}"
     done
     if [ -n "$STANDDOWN_NAMES" ] || [ -n "$DUP_START_NAMES" ] || [ -n "$GONE_CANDIDATE_NAMES" ]; then
@@ -1653,7 +1647,7 @@ EOF
               || tick_owe NOTIFY "$SD_NAME" "needs a look: ListAgents and message the agent" "NOTIFY ${SD_NAME} — contract MET, the agent is gone, and the row could NOT be closed: $(clean "$(printf '%s' "$SD_OUT" | head -1)")"
             ;;
           *)
-            case "$SD_QUEUED" in *"|${SD_NAME}|"*) continue ;; esac
+            case "$SD_KEPT" in *"|${SD_NAME}|"*) continue ;; esac
             # A held row whose hold stands prints the hold and gets no order.
             SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
               | grep -F "|name=${SD_NAME}|" | tail -1)"
@@ -1731,13 +1725,6 @@ EOF
         [ -n "$TICK_TR" ] && [ "${SD_LRC:-4}" -eq 3 ] && SD_WHY=stale
         [ -z "$SD_DEFERRED" ] || note "stand-down deferred for ${SD_DEFERRED} — the panel reading is ${SD_WHY}; ListAgents and the next tick decides"
       fi
-      for SD_NAME in $STANDDOWN_NAMES; do
-        case "$SD_QUEUED" in *"|${SD_NAME}|"*) ;; *) continue ;; esac
-        case "$SD_CLOSED" in *"|${SD_NAME}|"*) continue ;; esac
-        tick_hold_stands "$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=${SD_NAME}|" | tail -1)" && continue
-        tick_owe STANDDOWN "$SD_NAME" "met: TaskStop it, or keep it up with the hold verb" "STANDDOWN ${SD_NAME} — contract MET, ready on the line, and its turn has ended; TaskStop it (the order is written), or keep it up with: bash ${POKER_WORD} hold ${SD_NAME} ${HOLD_REASON_SLOT}"
-        SD_ORDER_NAMES="${SD_ORDER_NAMES}${SD_ORDER_NAMES:+ }${SD_NAME}"
-      done
     fi
     tick_write_orders
 

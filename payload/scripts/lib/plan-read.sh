@@ -129,15 +129,22 @@ _PLAN_READ_TABLE="$_PLAN_READ_NAMED"'
     { rn = cells($0, r); if (r[kc] == "" || r[kc] ~ /^[-: ]+$/) next; row() }
     END { exit found ? 0 : seen ? 1 : 3 }'
 
+# <plan> -> the path its `spec:` names, a relative one under the docs root above its `plans/`; 1 none.
+plan_read_spec() {
+  local spec d
+  spec="$(plan_read_header "${1:-}" spec)" || return 1
+  spec="${spec#spec=}"
+  case "$spec" in /*) ;; *) case "/$1" in */plans/*) d="/$1"; d="${d%/plans/*}"; d="${d#/}"; spec="${d:-.}/$spec" ;; *) return 1 ;; esac ;; esac
+  printf '%s\n' "$spec"
+}
+
 # <plan> <heading> <key> <want> <reader> -> the walk over the plan, or over its spec when the criteria
 # heading is absent (the walk's exit 3).
 _plan_read_walk() {
-  local rc spec d
+  local rc spec
   _plan_read_lines "$1" | awk -v sec="$2" -v key="$3" -v want="$4" "$5$_PLAN_READ_TABLE"; rc=$?
   [ "$rc" = 3 ] || return "$rc"
-  [ "$2" = "$PLAN_READ_CRITERIA" ] && spec="$(plan_read_header "$1" spec)" || return 1
-  spec="${spec#spec=}"
-  case "$spec" in /*) ;; *) case "/$1" in */plans/*) d="/$1"; d="${d%/plans/*}"; d="${d#/}"; spec="${d:-.}/$spec" ;; *) return 1 ;; esac ;; esac
+  [ "$2" = "$PLAN_READ_CRITERIA" ] && spec="$(plan_read_spec "$1")" || return 1
   [ -f "$spec" ] || return 1
   _plan_read_lines "$spec" | awk -v sec="$2" -v key="$3" -v want="$4" "$5$_PLAN_READ_TABLE"; rc=$?
   [ "$rc" != 3 ] || rc=1

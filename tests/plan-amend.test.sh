@@ -20,6 +20,8 @@
 #             unstated, is refused, and so is a starts-raise: line moving a ceiling the approved plan states.
 #   §ONE-LIST the verb's parse, the reader of an allowance's value and the amendment follow one function's list.
 #   §WALL     a dispatched agent's plan-amend is refused by the Bash wall, as its approve is.
+#   §CAN-RUN  a change that leaves the plan unable to run is refused before it is asked, every fault named and the plan
+#             unchanged; a fault the approved plan already showed is noted, unless the change edits its row.
 #   §RESUME-OLDER a run whose plan and log 2.9.0 wrote, cut at its plan approval, resumes; a task whose section types no
 #             contract label starts with no approval, and the next task, whose section types two, starts once the lines
 #             are taken out and the plan amended: one approval.
@@ -78,8 +80,13 @@ expect_eq "CN-2 …and after the approval that follows it, each holds it approve
 pa_plan() {
   mkdir -p "${1%/*}"
   { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n%s---\n\n# fixture\n\n' "$2"
-    plan_fixture_head; printf '%s\n' "$3"; printf '%s' "$4"; } > "$1"
+    plan_fixture_head; printf '%s\n' "$3"; printf '%s' "$4"; printf '\n%s\n' "$PA_TD"; } > "$1"
 }
+PA_TD='## Test design
+
+| Requirement | Approach | Criterion | Test type | Test | Fails when |
+|---|---|---|---|---|---|
+| REQ-1 | a run | AC-1.1 | hermetic | `tests/a.test.sh` | the run is wrong |'
 pa_run() {
   local repo="${1%/.bionic/*}"
   printf 'run/v1|ev=step|n=3|at=2026-10-04T00:03:00Z\nrun/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\nrun/v1|ev=step|n=4|at=2026-10-04T00:06:00Z\n' \
@@ -352,6 +359,36 @@ expect_eq "OL-1 the shipped function holds no extra-cap: the parse refuses it, i
 expect_eq "OL-2 with extra-cap added to the one function alone, all three hold it: the parse admits it, its value reads the approved 5, and the amendment moves it" \
   "admitted|5 approved|extra-cap,overrun-code" "$(po_three "$PO_T/payload/scripts/lib" "$PO_T/hooks/session-poker.sh")"
 
+section "§CAN-RUN: a change that leaves the plan unable to run is refused before it is asked, every fault named (AC-10.3)"
+# fails-when: a change that removes the final run or every criterion is shown and asked, or only the first approval
+# runs the check.
+RCR="$(pa_repo can-run)"; PCR="$RCR/$PA_REL"
+PCR_F='| T2 | 5 | test | the full run | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |'
+pa_plan "$PCR" $'regression: yes\n' '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |'$'\n'"$PCR_F" ''
+pa_run "$PCR"; PCR_KEPT="$(pa_kept "$PCR")"
+pa_in "$PCR" /usr/bin/grep -vF "$PCR_F"; PCR_SUM="$(cksum < "$PCR")"
+pa_show "$RCR"
+expect_eq "CR-1 a change that removes the final run is refused (exit 1), naming the fix; nothing asked, the plan and the kept copy unchanged" \
+  "1|1||$PCR_SUM|$PCR_KEPT" "$RC|$(pa_out '^the plan reads regression: yes and runs the whole suite only at a point in the build: add a test row')|$(pa_drawn "$PCR")|$(cksum < "$PCR")|$(pa_kept "$PCR")"
+ta_put "$PCR" "$PCR_F"; pa_in "$PCR" sed '/^## Test design$/,$d'
+pa_show "$RCR"
+expect_eq "CR-2 a change that removes every criterion is refused (exit 1), naming the fix, and nothing asked" "1|1|" \
+  "$RC|$(pa_out '^the design holds no criteria: add its ## Test design table')|$(pa_drawn "$PCR")"
+printf '\n%s\n' "$PA_TD" >> "$PCR"; ta_put "$PCR" '| T3 | 4 | build | a third row | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |'
+pa_show "$RCR"
+expect_eq "CR-3 control: a change that keeps both is shown and asked (exit 0)" "0|$(cksum < "$PCR")" "$RC|$(pa_drawn "$PCR")"
+# An approved plan was judged at its approval: a fault it already showed is noted, unless the change edits its row.
+RCS="$(pa_repo can-run-since)"; PCS="$RCS/$PA_REL"
+pa_plan "$PCS" $'walk: required\n' '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |'$'\n''| T2 | 5 | verify | the floor | T1 | 30 | REQ-1 | — | — |' ''
+pa_run "$PCS"; ta_put "$PCS" "$PA_T3"
+pa_show "$RCS"
+expect_eq "CR-4 a change beside two faults the approved plan showed is asked (exit 0), each fault printed as a note" "0|$(cksum < "$PCS")|1|1|0" \
+  "$RC|$(pa_drawn "$PCS")|$(pa_out 'note — .*walk: required and holds no task of the kind walk')|$(pa_out 'note — .*T2: a verify row.s Files name no record')|$(pa_out REFUSED)"
+pa_in "$PCS" sed 's/| the floor |/| the floor, run twice |/'
+pa_show "$RCS"
+expect_eq "CR-5 …and a change that edits the faulty row is refused (exit 1), naming its fault and not the walk's" "1|1|0" \
+  "$RC|$(pa_out '^T2: a verify row.s Files name no record')|$(pa_out 'walk: required')"
+
 section "§WALL: plan-amend is the orchestrator's verb, refused to a dispatched agent as approve is"
 # fails-when: the Bash wall's list of verbs a dispatched agent may not run leaves plan-amend or diagnose off.
 RWL="$(make_repo wall)"; new_roster "$RWL"
@@ -408,6 +445,7 @@ ro_said() {
   jq -c --arg t "$1" '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$FR_SID.jsonl"
 }
 RO_PLAN="$RO/bionic/$FR_PLAN_REL"
+# 2.9.0 approved it at walk: required with no walk row; the change leaves that, a fault judged at the approval.
 pa_in "$RO_PLAN" awk '/^## / { s = ($0 ~ /^## T1 /) } !(s && /^(suites|lands-on): /)'
 pa_edited_before_words "$RO_PLAN"
 _fr_env "$RO" env BIONIC_NOW_EPOCH="$PA_EARLY" bash "$BIONIC_HOOKS_DIR/session-poker.sh" plan-amend > "$RO_OUT" 2>&1; RO_RC=$?

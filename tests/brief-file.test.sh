@@ -425,6 +425,7 @@ KSP="$KS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "
   printf '## T8 — a verb built here\n\nRun bash /x/hooks/session-poker.sh floor-run first.\n\n'
   printf '## T1 — the row left as approved\n\nRulings: the approved words.\n\n'
   printf '## T2 — the row edited after approval\n\nRulings: the approved design.\n'
+  plan_fixture_criteria
 } > "$KSP"
 bind_marker "$KS" "$KSP"
 KSL="$(run_log "$KSP")"
