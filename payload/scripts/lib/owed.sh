@@ -343,7 +343,7 @@ owed_grantable() {
   _owed_words "$OWED_GRANTABLE" "$1" >/dev/null
 }
 owed_grantable_words() {
-  awk -F'|' '{ w[NR] = $1 } END { for (i = 1; i <= NR; i++) printf "%s%s", (i == 1 ? "" : i == NR ? ", or " : ", "), w[i] }' <<< "$OWED_GRANTABLE"
+  awk -F'|' '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' <<< "$OWED_GRANTABLE"
 }
 
 owed_never_covered() { _owed_words "$OWED_NEVER_COVERED" "$1"; }

@@ -1177,12 +1177,12 @@ expect_eq "AR-5 a row new since the approval is refused (exit 1) for its own fau
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T6 cannot run as written')"
 
 section "§GRANT-WORDS: an act no option may grant is refused in the list's own words"
-GW="$(made_repo grant-words)"; s34_plan "$GW" 4 >/dev/null
+GW="$(make_repo grant-words)"; git -C "$GW" commit -q --allow-empty -m i; s34_plan "$GW" 4 >/dev/null
 gw() { bash -c '. "$1/owed.sh" && OWED_GRANTABLE="$OWED_GRANTABLE$2" && owed_grantable act:sweep-1; printf "%s|" $?; owed_grantable_words' _ "${S46_LIB%/*}" "$1"; }
 GW_W="$(gw '')"; poke "$GW" decisions put D1 'a grant' --holds none --options 2 --grants 1=act:land-T5
 expect_eq "GW-1 the refusal (exit 1) says the list" "1|an end of the run, a lift of the order|1|1" \
   "${GW_W%%, a drop*}|$RC|$(printf '%s' "$OUT" | /usr/bin/grep -cF "only ${GW_W#*|}.")"
 GW_A="$(gw $'\na sweep|act:sweep-*')"
-expect_eq "GW-2 an act added is granted and said" "0|, or a sweep" "${GW_A%%|*}|${GW_A: -12}"
+expect_eq "GW-2 an act added is granted and said" "0|, a sweep" "${GW_A%%|*}|${GW_A: -9}"
 
 finish
