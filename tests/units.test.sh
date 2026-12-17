@@ -646,12 +646,13 @@ $(db_led T6 "review S2 on of=$DB_CARRIED/critic.md#1")
 $(db_led T7 "review S1 off of=$DB_OWN/rev.md#2")
 $(db_led T8 'regression a.test.sh of=floor')"
 PDR="$(db_plan "$DBR" 2 "$DB_ROWS" "$DB_LEDS")"
-expect_eq "DEBT-1 units_born_counted: the policy's own rows exempt, the promoted and the carried rows counted, the regression-born row absent" \
+expect_eq "DEBT-1 units_born_counted: the policy's own rows exempt, the promoted, the carried and the regression-born rows counted" \
   "T3	S2 on	exempt
 T4	S3 on	counted
 T6	S2 on	counted
-T7	S1 off	exempt" "$(db_lib units_born_counted "$PDR")"
-expect_eq "DEBT-1b …and units_born, which the fourth-fix rule reads, still names every review-born row with its Files" \
+T7	S1 off	exempt
+T8	regression	counted" "$(db_lib units_born_counted "$PDR")"
+expect_eq "DEBT-1b …and units_born, which the fourth-fix rule reads, names every review-born row with its Files and no regression-born one" \
   "T3	S2 on	lib/x.sh
 T4	S3 on	lib/y.sh
 T6	S2 on	lib/z.sh
@@ -661,10 +662,11 @@ expect_eq "DEBT-2 the policy is the plan's own: at fix-policy: S1 the S2 on row 
   "T3	S2 on	counted
 T4	S3 on	counted
 T6	S2 on	counted
-T7	S1 off	exempt" "$(db_lib units_born_counted "$PDR1")"
+T7	S1 off	exempt
+T8	regression	counted" "$(db_lib units_born_counted "$PDR1")"
 PDR="$(db_plan "$DBR" 2 "$DB_ROWS" "$DB_LEDS")"
 expect_eq "DEBT-3 the landing line prints the counted rows against the cap, the exempt ones beside, in its growth line" \
-  "rows: 3 planned · 5 added, no forecast stated · 2 of cap 2 counted (2 exempt)"$'\n'"added: T3 · no cause recorded ; T4 · no cause recorded ; T6 · no cause recorded ; T7 · no cause recorded ; T8 · regression a.test.sh" \
+  "rows: 3 planned · 5 added, no forecast stated · 3 of cap 2 counted (2 exempt)"$'\n'"added: T3 · no cause recorded ; T4 · no cause recorded ; T6 · no cause recorded ; T7 · no cause recorded ; T8 · regression a.test.sh" \
   "$(bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_growth "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PDR")"
 
 DB_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
@@ -1243,6 +1245,20 @@ prd_poke T7 a.test.sh
 expect_eq "PRD-4 a suite the point's proof does not owe backs no birth: refused (exit 1), and no born event for T7 (PRD-2 read it for T6)" \
   "1|" "$DB_RC|$(prd_born T7)"
 
+section "§RED-ROUTE — a fix born of a failed whole run is counted against fix-cap:"
+# fails-when: units_born_counted holds no row for a regression-born fix or reads it exempt, task-add counts none against
+# the cap, or units_born, which the fourth-fix rule reads, names the fix.
+# FIXTURE FIDELITY: §POINT-RED's prd_poke on a plan whose regression proof owes b.test.sh, as proof-add writes the line.
+PRD_R="$(db_repo red-route)"
+PRD_P="$(db_plan "$PRD_R" 3 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")
+proof|kind=regression|head=$(git -C "$PRD_R" rev-parse HEAD)|evidence=$DB_OWN/whole.log|owed=b.test.sh")"
+RR_BEFORE="$(db_lib units_born_counted "$PRD_P")"
+prd_poke T6 b.test.sh
+expect_eq "RR-1 AC-14.2 a fix born of the red raises the count from one to two; the fourth-fix list is unchanged" \
+  "T3	S2 on	counted|0|T3	S2 on	counted
+T6	regression	counted|T3	S2 on	lib/c1.sh" "$RR_BEFORE|$DB_RC|$(db_lib units_born_counted "$PRD_P")|$(db_lib units_born "$PRD_P")"
+expect_contains "RR-1b …and the verb says so" "counted 2 of 3" "$DB_OUT"
+
 section "§REVIEW-WAITS — the planned whole runs are one list, and a review row reading the run (evidence, or no question named) waits on each placed before it until it lands"
 # fails-when: the review kind's default waits drop the planned runs, so the review is ready while T3 is out; the list
 # leaves out the point or the regression row.
@@ -1640,4 +1656,16 @@ CN_R="$(db_repo cn-since)"; db_plan "$CN_R" 2 "" "" 'fix-forecast: 1' >/dev/null
 db_poke "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'
 expect_eq "CN-4 a task added beside an approved row whose Files name no record is born (exit 0), that fault printed as a note" "0|1" \
   "$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'note — .*T5: a verify row.s Files name no record')"
+section "§OWN-PUBLISH — the publishing row the orchestrator holds is one function's answer, asked of the plan and the log"
+# fails-when: the rule is spelt again in the tick, so a row the tick lands is no longer the one the fill leaves out; a
+# dispatched row, a point, a row with a tree or a kind outside the six is named; the kind filter names another kind.
+OP="$SANDBOX/docs/plans/e/op.plan.md"; mkdir -p "${OP%/*}"
+printf -- "$U_PAGE"'| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n| T2 | 4 | doc | d | — | 30m | R | CHANGELOG.md | — |\n| T3 | 8 | integrate | merge | — | 30m | R | r/T3.md | — |\n| T4 | 8 | integrate | merge two | — | 30m | R | r/T4.md | — |\n| T5 | 4 | test | pt · point · | — | 30m | R | r/T5.md | — |\n' > "$OP"
+OP_LOG="$(run_log "$OP")"; mkdir -p "${OP_LOG%/*}"
+printf 'run/v1|ev=%s|at=2026-12-01T00:00:0%sZ\n' 'step|n=8' 1 'approval|key=step3|by=me|said=approved' 2 > "$OP_LOG"
+op_ids() { call units_orchestrator_rows "$OP" "$@" | awk -F'\t' '{ printf "%s%s:%s", (n++ ? " " : ""), $1, $2 }'; }
+expect_eq "OP-1 every pending record row of the six kinds is the orchestrator's, a build row and a point are not; with a kind, only that kind" \
+  "T2:doc T3:integrate T4:integrate|T3:integrate T4:integrate|" "$(op_ids)|$(op_ids integrate)|$(op_ids build)"
+printf 'run/v1|ev=dispatch|row=T3|agent=w-T3|at=2026-12-01T00:00:05Z\n' >> "$OP_LOG"
+expect_eq "OP-2 a row an agent was dispatched for is no longer the orchestrator's, the other integrate row still is" "T4:integrate" "$(op_ids integrate)"
 finish

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §REPLY-SEQ, §BRIEF-PINS,
-# §AMEND-NARROW, §REVIEW-FILES. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
+# §AMEND-NARROW, §REVIEW-FILES, §RED-ROUTE. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
 
 set -uo pipefail
 
@@ -1137,8 +1137,58 @@ ADV_PLAIN="$(sev_render plain)"; ADV_TREE="${ADV_PLAIN#*|}"; ADV_TREE="${ADV_TRE
 expect_eq "ADV-4 the render leaves the page as committed (render exit 0, page identical)" "0|0" \
   "${ADV_PLAIN%%|*}|$(cmp -s "$SEV_REPO/$ADV_PAGE" "$ADV_TREE/$ADV_PAGE"; echo $?)"
 
+section "§RED-ROUTE: the refusal of an outside own-call fix prints the route of a fix born of a failed run"
+# fails-when: the refusal names no route for a fix born of a failed whole run, or the command it prints does not register
+# the fix, with the suite the plan's red owes in its born event.
+RR="$(make_repo red-route)"; ( cd "$RR" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+RR_P="$(vc_plan "$RR" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |')"; vc_15 "$RR" "$RR_P"
+printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/x.log|owed=b.test.sh|at=2026-10-22T10:00:00Z\n' "$(git -C "$RR" rev-parse HEAD)" >> "$(plan_fixture_log "$RR_P")"
+seal_fixture "$RR_P" "$(plan_fixture_log "$RR_P")"
+printf '\n## T9 — Fix the red\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' >> "$RR_P"
+rr_row() { ta_put "$RR_P" "| T9 | 4 | build | Fix the red. It is green.$1 | — | 30 | REQ-1 | lib/zz.sh | — |"; }
+rr_row ' · born: own'; poke "$RR" task-add T9 --born own
+RR_CMD="${OUT##*run: }"; RR_CMD="${RR_CMD%%$'\n'*}"
+expect_eq "RR-1 an own-call fix outside the plan is refused (exit 1), printing the command for the suite the red owes" \
+  "1|bash ${BIONIC_HOOKS_DIR}/session-poker.sh task-add T9 --born regression:b.test.sh" "$RC|$RR_CMD"
+rr_row ' · born: regression'; RR_RC=0; ( cd "$RR" && env CLAUDE_CODE_SESSION_ID="$SID" bash -c "$RR_CMD" ) >/dev/null 2>&1 || RR_RC=$?
+expect_eq "RR-2 AC-14.1 the command as printed registers the fix (exit 0): one born event" "0|1" \
+  "$RR_RC|$(/usr/bin/grep -c '|ev=born|row=T9|reason=regression b.test.sh|' "$(plan_fixture_log "$RR_P")" || :)"
+
 section "§PROOF-USAGE: proof-add's usage says where its path is read from"
 poke "$AN" proof-add
 expect_contains "PU-1 proof-add with no operand names the docs root" "read from the docs root" "$OUT"
+
+section "§APPROVED-ROW: a row that reads as the approved plan has it is noted for its faults and started; a row new or changed since answers for its own"
+# A wait on a point with no reason is a fault of the row that waits. The approved plan holds five such rows; the verb
+# refuses a fault only in a row the plan's approved text does not hold as it stands.
+AR="$(make_repo approved-row)"; ( cd "$AR" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+ar_row() { printf '| %s | 4 | build | %s. It builds. | implementor | T2 | %s | REQ-1 | lib/%s.sh | pending | — | — |\n' "$1" "the row $1" "${2:-30}" "$1"; }
+AR_P="$(vc_plan "$AR" \
+  '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |' \
+  '| T2 | 4 | test | The run. It proves. · point | test-runner | T1 | 30 | REQ-1 | record/T2.md | pending | — | — |' \
+  "$(ar_row T3)" "$(ar_row T5)" "$(ar_row T7)" "$(ar_row T8)" "$(ar_row T9)")"
+for ar_id in T3 T5 T7 T8 T9; do printf '\n## %s — the row %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' "$ar_id" "$ar_id" >> "$AR_P"; done
+vc_15 "$AR" "$AR_P"; new_roster "$AR"
+AR_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
+poke "$AR" task-add T3
+expect_eq "AR-1 with no approved text kept, the row's own fault refuses it (exit 1), nothing born" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T3 cannot run as written')"
+bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$AR_LIB" "$AR_P"
+poke "$AR" task-add T3
+expect_eq "AR-2 the same row as the approved plan holds it is born (exit 0) with a note, where it was refused" "0|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "note — judged at the plan's approval")"
+verb_said
+expect_eq "AR-3 five faults known: the first is printed whole, and one line counts the other four (2 note lines)" "2|1" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: note —')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'note — 4 more')"
+sed -i '' 's/^| T5 \(.*\)| 30 | REQ-1/| T5 \1| 45 | REQ-1/' "$AR_P"
+poke "$AR" task-add T5
+expect_eq "AR-4 the row edited after the approval is refused (exit 1) for its own fault" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T5 cannot run as written')"
+awk -v row="$(/usr/bin/grep '^| T9 ' "$AR_P" | sed 's/T9/T6/g')" '{ print } /^\| T9 / { print row }' "$AR_P" > "$AR_P.new" && mv "$AR_P.new" "$AR_P"
+printf '\n## T6 — the row T6\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' >> "$AR_P"
+poke "$AR" task-add T6
+verb_said
+expect_eq "AR-5 a row new since the approval is refused (exit 1) for its own fault" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T6 cannot run as written')"
 
 finish

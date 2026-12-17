@@ -607,15 +607,15 @@ gr_plan() {  # <label> <keep the approved text: 1|0> <T5's born reason or empty>
 }
 GR_P="$(gr_plan kept 1 own)"
 expect_eq "GROWTH-1 an approved text that holds T1-T4: T5 (own, cause: x) and T6 (regression) are added, each with its cause, against the forecast and the cap" \
-  "rows: 4 planned · 2 added of 3 forecast · 1 of cap 5 counted (0 exempt)
+  "rows: 4 planned · 2 added of 3 forecast · 2 of cap 5 counted (0 exempt)
 added: T5 · x ; T6 · regression y.test.sh" "$(GR_RUN "$GR_P")"
 GR_P="$(gr_plan bare-kept 1 '')"
 expect_eq "GROWTH-2 the approved text decides, not the born event: T5 born bare by the start verb, lacking from that text, is added" \
-  "rows: 4 planned · 2 added of 3 forecast · 0 of cap 5 counted (0 exempt)
+  "rows: 4 planned · 2 added of 3 forecast · 1 of cap 5 counted (0 exempt)
 added: T5 · x ; T6 · regression y.test.sh" "$(GR_RUN "$GR_P")"
 GR_P="$(gr_plan bare-none 0 '')"
 expect_eq "GROWTH-3 with no approved text a bare birth is the start verb's of a planned row; a reason= marks the added one" \
-  "rows: 5 planned · 1 added of 3 forecast · 0 of cap 5 counted (0 exempt)
+  "rows: 5 planned · 1 added of 3 forecast · 1 of cap 5 counted (0 exempt)
 added: T6 · regression y.test.sh" "$(GR_RUN "$GR_P")"
 GR_W="$(ll_rworld)"
 ll_verb "$GR_W" T1
