@@ -38,7 +38,7 @@ _archive_place() {
 
 # archive_binding_check <project-root> <plan> -> 0 and silent when the plan's `archive-root:` (the destination the
 # run's approval fixed) is the one config gives today, or the plan carries none; 1 and one line naming both when they
-# differ. Both sides are joined by `_roots_join`, so a relative and an absolute spelling compare equal.
+# differ.
 archive_binding_check() {
   local root="$1" approved live
   _archive_subject "$2" || return 0
@@ -131,8 +131,7 @@ _archive_named() {
   done < <(_archive_holders "${pat[@]}")
 }
 
-# _archive_holders <grep -e patterns> -> the plans that may name one, NUL apart: those whose text holds one, and the plan
-# of each spec that does, by its usual place or by a plan whose `spec:` names it.
+# _archive_holders <grep patterns> -> the plans that may name one, NUL apart: by their text, or by the spec that does.
 _archive_holders() {
   local s b f own="" pats=("$@")
   while IFS= read -r s; do
