@@ -310,12 +310,14 @@ _reader_plan_of() {
   printf '%s\n' "$_LOG_PLAN"
 }
 # The kept fold: the flag MF (a landing event short of a field its readers need, counted by the state), and the state
-# and lists.
+# and lists. A line's fields are split once into LV, its first field of each name as line_kv finds it, and vf reads
+# them there: the fold asks a line for dozens of fields, and line_kv walks every field at each ask.
 _READER_MF_AWK='
-  { _e = line_kv("ev"); _k = line_kv("kind"); MF = _e ~ /^(ready|verdict|returned|published)$/ && !(_e == "published" && _k ~ /^(record|close)?$/) && !(_e == "verdict" && _k == "regression") \
-    && (line_kv("row") == "" || iso2epoch(line_kv("at")) < 0 || _e == "verdict" && !run_judged(_k, line_kv("result"), line_kv("suite")) || _e == "published" && _k !~ /^(queue|hand|git)$/) }'
+  { split("", LV); for (_i = 2; _i <= NF; _i++) if ((_q = index($_i, "=")) > 1 && !(substr($_i, 1, _q - 1) in LV)) LV[substr($_i, 1, _q - 1)] = substr($_i, _q + 1)
+    _e = vf("ev"); _k = vf("kind"); MF = _e ~ /^(ready|verdict|returned|published)$/ && !(_e == "published" && _k ~ /^(record|close)?$/) && !(_e == "verdict" && _k == "regression") \
+    && (vf("row") == "" || iso2epoch(vf("at")) < 0 || _e == "verdict" && !run_judged(_k, vf("result"), vf("suite")) || _e == "published" && _k !~ /^(queue|hand|git)$/) }'
 _READER_STATE_AWK='
-  function vf(f) { return line_kv(f) }
+  function vf(f) { return (f in LV) ? LV[f] : "" }
   function sg(k, f,   l, i) { if (!(k in SA) || !(i = index(l = SA[k] "|", "|" f "="))) return ""
     l = substr(l, i + length(f) + 2); return substr(l, 1, index(l, "|") - 1) }
   function su(k, f,   l, i, j) { if (i = index(l = SA[k] "|", "|" f "=")) { j = index(l = substr(l, i + 1), "|")
