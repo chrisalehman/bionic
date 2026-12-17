@@ -38,7 +38,7 @@ bionic_need slots.sh _slots_take_one
 bionic_need suite.sh bionic_suite_start
 
 # The caller of `line_publish` names itself: the queue by default; the hand landing sets kind=hand, by, why and LINE_SID.
-LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""; LINE_PUBLISHED_SUITES=none; LINE_SAID=""; LINE_BY_SESSION=""; LINE_MESSAGE=""
+LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""; LINE_PUBLISHED_SUITES=none; LINE_NOTE=()
 LINE_PROMISED=-; LINE_ACTUAL=-   # the last run's promised and actual seconds
 
 # The limit a suite's landing run is shown slow past, in seconds; it refuses nothing.
@@ -1209,7 +1209,7 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
     judged="${WT_CHECK_JUDGE:0:12}"; chg="$(_wt_check_judge "$root" "$head" "$cand" 2>/dev/null)" || chg=""
   fi
   line_published_event "$plan" "row=${row}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" \
-    ${LINE_SAID:+"latest=${LINE_SAID}" "undo=a row that reverts it"} ${LINE_MESSAGE:+"message=${LINE_MESSAGE}"} ${LINE_BY_SESSION:+"session=${LINE_BY_SESSION}"} "why=${LINE_WHY}" \
+    ${LINE_NOTE[@]+"${LINE_NOTE[@]}"} "why=${LINE_WHY}" \
     ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
     "suites=${sui:-none}" ${LINE_COMMAND_RC:+"command=${LINE_COMMAND_RC}"} ${LINE_COMMAND_LOG:+"command-log=${LINE_COMMAND_LOG}"} >/dev/null
   worktree_budget_close "$root" "$plan" "$row" landed
@@ -1354,9 +1354,9 @@ _line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY: git's, on person w
   if [ -n "$3" ]; then
     bionic_need said.sh said_note || { _wt_refuse "unloaded — $(bionic_unloaded "lib/said.sh")"; return 2; }
     said_note "$2" "$1"
-    LINE_SAID="$SAID_LATEST"; LINE_MESSAGE="$SAID_MESSAGE"; LINE_BY_SESSION="$SAID_SESSION"
+    LINE_NOTE=("${SAID_NOTE[@]}" "undo=a row that reverts it")
   elif [ "${CLAUDECODE:-}" = 1 ]; then
-    bionic_need session.sh session_id && LINE_BY_SESSION="$(session_id 2>/dev/null)" || LINE_BY_SESSION=-
+    bionic_need session.sh session_id && LINE_NOTE=("session=$(session_id 2>/dev/null)") || LINE_NOTE=("session=-")
     LINE_BY=orchestrator; return 0
   fi
   if bionic_need said.sh person_name && person_name "$1"; then LINE_BY="$PERSON_NAME"; else LINE_BY=-; fi

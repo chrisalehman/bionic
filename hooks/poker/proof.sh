@@ -1806,8 +1806,8 @@ DSP_READINGS
   # neither key nor runner it refuses, naming that way.
   # `starter=` on the run line: the orchestrator by default; `--starter person`, with the person's latest message.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
-  # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
-  # budget (`proof_runs`). `--repeat --why '<why>'` is THE REPEAT, below, recorded by a `repeat` event before it runs.
+  # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` and a person's start naming no row answer
+  # none, counted against the plan's budget (`proof_runs`). `--repeat --why '<why>'` is THE REPEAT, below.
   # Past the budget, or for a further repeat, a run is the person's, on their answer to budget:runs (`fr_ruled`).
   # A point's run is held by the point's own rows alone; rule 3 asks only that no whole run is running and no run of
   # this point has its log at this head. Its log is `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
@@ -1870,6 +1870,7 @@ DSP_READINGS
     PK_FIELDS=()
     said_load || exit 2; FR_REASON="$(said_recorded "$FR_REASON")"; FR_WHY="$(said_recorded "$FR_WHY")"
     FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
+    FR_COUNT="$FR_UNPL"; [ "$FR_STARTER$FR_FOR$FR_REPEAT" != person ] || FR_COUNT=yes
     if [ -n "$FR_UNPL" ] || [ "$FR_STARTER" = person ]; then
       read -r FR_N _ <<< "$(proof_runs "$PV_PLAN")"
       FR_M="$(units_runs_budget "$PV_PLAN")" && [ -n "$FR_N" ] \
@@ -2151,17 +2152,16 @@ DSP_READINGS
       poker_unwritten "the log $FR_LOG of the regression, which exited $FR_RC," "" 1
     fi
     [ ! -s "$FR_TMP.sec" ] || mv "$FR_TMP.sec" "${FR_LOG%.log}.sec" 2>/dev/null
-    # The run is recorded where its proof looks: one `ev=run` line in the run log (`line_run_event`) with the log's
-    # record path, the head and dirty count read before, the exit and the log's sha256, so `proof-add` accepts this
-    # log as it is now and no hand-written one.
+    # One `ev=run` line in the run log (`line_run_event`) holds the log's path, head, dirty count, exit and sha256, so
+    # `proof-add` accepts this log as it is now and no hand-written one.
     FR_SHA="$(_proof_sha256 "$FR_LOG")" || FR_SHA=""
     bionic_need line.sh line_event
     if [ -z "$FR_SHA" ] || ! declare -F line_event >/dev/null 2>&1 \
        || ! line_run_event "$(line_log "$PV_PLAN")" "log=$FR_REL" "head=$FR_HEAD" "dirty=$FR_DIRTY" "rc=$FR_RC" "sha256=$FR_SHA" \
               "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${PK_FIELDS[@]+"${PK_FIELDS[@]}"} ${FR_FOR:+"answers=$FR_FOR"} \
-              ${FR_UNPL:+answers=unplanned "unplanned=$FR_N/$FR_M"} ${FR_WHY:+"why=$FR_WHY"} 2>/dev/null; then
+              ${FR_COUNT:+answers=unplanned "unplanned=$FR_N/$FR_M"} ${FR_WHY:+"why=$FR_WHY"} 2>/dev/null; then
       die "regression-run — the run line for $FR_REL could not be written to the plan's landing record$([ -n "$FR_SHA" ] || printf ' (no sha256 tool answered)'), so proof-add regression will refuse this log as no recorded run."
-    elif [ -n "$FR_UNPL" ] && [ "$FR_N" -gt "$FR_M" ]; then
+    elif [ -n "$FR_COUNT" ] && [ "$FR_N" -gt "$FR_M" ]; then
       { bionic_need worktree.sh worktree_overrun_event && worktree_overrun_event "$PV_REPO" "$PV_PLAN" runs "$FR_N" "$FR_M"; } 2>/dev/null || :
     fi
     if [ -n "$FR_WHOLE" ] && [ -z "$FR_POINT" ] && [ "$FR_DIRTY" -eq 0 ] && ! proof_regression_fold "$PV_PLAN" "$FR_CO" "$FR_HEAD" "$FR_LOG" "$FR_REL" 2>/dev/null; then

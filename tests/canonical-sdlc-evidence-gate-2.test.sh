@@ -548,13 +548,22 @@ od_said 'run the whole suite once more'; od_poke regression-run --starter person
 expect_eq "UN-4 AC-3.2 past the budget the person's start waits on their answer to budget:runs: on a message that answers none, refused (exit 1), no run, the ask put again" "1||yes" \
   "$OD_RC|$(od_run)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'so the ask budget:runs is the person' && echo yes)"
 od_said yes 2099-01-01T00:00:00.000Z; od_poke regression-run --starter person
-expect_eq "UN-4b …and on their yes it starts past the budget (exit 0), the person its starter, the message's id and session beside it" "0|yes" \
-  "$OD_RC|$(od_run | /usr/bin/grep -qE "\|starter=person\|by=[^|]*\|message=[0-9a-f-]{36}\|session=$OD_SID\|latest=yes\|" && echo yes)"
+expect_eq "UN-4b …and on their yes it starts past the budget (exit 0), the person its starter, the message's id and session beside it, counted as unplanned" "0|yes" \
+  "$OD_RC|$(od_run | /usr/bin/grep -qE "\|starter=person\|by=[^|]*\|message=[0-9a-f-]{36}\|session=$OD_SID\|latest=yes\|undo=[^|]*\|answers=unplanned\|unplanned=2/1\|" && echo yes)"
 od_git commit -q --allow-empty -m 'a head inside the rule'
-awk '{ print } /^base-sha: / { print "overrun-runs: 1" }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN" && seal_fixture "$OD_PLAN"
+awk '{ print } /^base-sha: / { print "overrun-runs: 2" }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN" && seal_fixture "$OD_PLAN"
 od_poke regression-run --unplanned 'inside the rule'
-expect_eq "UN-5 AC-1.2 with overrun-runs: 1 the second unplanned run starts (exit 0) with one overrun line" "0|1|1" \
-  "$OD_RC|$(od_run | /usr/bin/grep -c '|answers=unplanned|unplanned=2/1|' || :)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=overrun|budget=runs|n=2|amount=1|row=-|' || :)"
+expect_eq "UN-5 AC-1.2 with overrun-runs: 2 the third unplanned run, the person's among them, starts (exit 0) with its overrun line" "0|1|1" \
+  "$OD_RC|$(od_run | /usr/bin/grep -c '|answers=unplanned|unplanned=3/1|' || :)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=overrun|budget=runs|n=3|amount=1|row=-|' || :)"
+awk '/^overrun-runs: / { print "unplanned-runs: 4"; print "overrun-runs: 0"; next } { print }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN" && seal_fixture "$OD_PLAN"
+od_git commit -q --allow-empty -m 'a head inside the raised budget'
+od_poke regression-run --starter person
+expect_eq "UN-6 a person's start with no row to answer, inside the budget, runs with no question (exit 0) and is counted: unplanned=4/4" "0|0|yes" \
+  "$OD_RC|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 4 of 4' || :)|$(od_run | /usr/bin/grep -qF '|starter=person|' && od_run | /usr/bin/grep -qF '|answers=unplanned|unplanned=4/4|' && echo yes)"
+od_git commit -q --allow-empty -m 'a head past the spent budget'
+od_poke regression-run --starter person
+expect_eq "UN-6b …and the next person's start, at a budget their own runs spent, asks (exit 1): no run, one ask budget:runs naming 4 of 4" "1||1" \
+  "$OD_RC|$(od_run)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 4 of 4' || :)"
 od_git commit -q --allow-empty -m 'a third head'
 od_poke regression-run --for T2,T9
 expect_eq "MV-1 AC-3.4 one run for two planned rows with no --why is refused (exit 1), naming --why" "1|yes" \
