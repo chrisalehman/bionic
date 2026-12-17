@@ -66,19 +66,16 @@ _roots_join() {
   esac
 }
 
-# bionic_root <root> -> <root>/.bionic, the state directory.
 bionic_root() {
   printf '%s\n' "$1/.bionic"
 }
 
-# docs_root <root> -> <root>/.bionic/docs, where every working file lives, whatever config.yaml says.
+# docs_root <root> -> <root>/.bionic/docs, whatever config.yaml says.
 docs_root() {
   printf '%s/.bionic/docs\n' "$1"
 }
 
-# docs_root_retired <root> -> the folder a `docs-root:` line in config.yaml still names, joined onto <root> when
-# relative, when it is another folder than docs_root; rc 1, silent, otherwise. The line moves nothing: this answer only
-# lets a project that set it be told where its old files are.
+# docs_root_retired <root> -> the other folder an old `docs-root:` line names, so engage can say where; rc 1 if none.
 docs_root_retired() {
   local v d
   v="$(config_value "$1" docs-root "")"
@@ -89,7 +86,6 @@ docs_root_retired() {
   printf '%s\n' "$v"
 }
 
-# tmp_root <root> -> <root>/.bionic/tmp, where every session-keyed state file lives.
 tmp_root() {
   printf '%s\n' "$(bionic_root "$1")/tmp"
 }
@@ -108,8 +104,7 @@ scratch_home_ours() {
   [ ! -L "$SCRATCH_HOME" ] && [ ! -L "$SCRATCH_SESSION" ] && [ -O "$SCRATCH_HOME" ]
 }
 
-# archive_root <root> -> where a closed run's directory is moved: the `archive-root:` value, joined onto <root> when
-# relative, else $HOME/bionic-archive.
+# archive_root <root> -> where a closed run is moved: `archive-root:`, else $HOME/bionic-archive.
 archive_root() {
   local root="$1" override
   override="$(config_value "$root" "archive-root" "")"
@@ -120,8 +115,7 @@ archive_root() {
   printf '%s\n' "${HOME:-/nonexistent}/bionic-archive"
 }
 
-# docs_tracked <root> -> the project's tracked home for durable records: the `docs-tracked:` value, joined onto
-# <root> when relative, else <root>/docs.
+# docs_tracked <root> -> the tracked home for durable records: `docs-tracked:`, else <root>/docs.
 docs_tracked() {
   local root="$1" override
   override="$(config_value "$root" "docs-tracked" "")"

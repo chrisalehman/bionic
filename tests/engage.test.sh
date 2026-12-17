@@ -785,13 +785,13 @@ expect_eq "E11 the old run reads at its step where it stands (non-vacuity)" "n=4
 E11_OLD="$(e11_sum "$O19")"
 expect_contains "E11 the old folder holds the plans and the brief (non-vacuity)" "./ideas/later.md" "$E11_OLD"
 
-# AC-4.1: the one answer every writer composes from ignores the setting, relative or absolute.
+# The one answer every writer composes from ignores the setting, relative or absolute.
 expect_eq "E11a with docs-root: set, the docs root is still .bionic/docs" "$R19/.bionic/docs" "$(e11_docs "$R19")"
 printf 'docs-root: %s\n' "$O19" > "$R19/.bionic/config.yaml"
 expect_eq "E11a …and with an absolute setting too" "$R19/.bionic/docs" "$(e11_docs "$R19")"
 printf 'docs-root: docs/bionic\n' > "$R19/.bionic/config.yaml"
 
-# AC-4.2: engaged, and told.
+# Engaged, and told.
 fire "$SID" "$(skill_payload "$SID" "$R19" "bionic:canonical-sdlc")"
 E11_CTX="$(e10_ctx)"
 expect_eq "E11b the project with the setting is engaged" "0:plan=none" \
@@ -803,7 +803,7 @@ if [ -f "$R19/.bionic/docs-root-told" ]; then ok "E11b …and the project is mar
   no "E11b …and the project is marked told, in .bionic" "no file at $R19/.bionic/docs-root-told"
 fi
 
-# AC-4.3: the unfinished runs and the deferred work are named; a delivered run is not.
+# The unfinished runs and the deferred work are named; a delivered run is not.
 expect_contains "E11c the unfinished run is named, at its step" "$O19/plans/wave-07-old.plan.md (step 4)" "$E11_CTX"
 expect_contains "E11c …and the one in an epic folder" "$O19/plans/epic-02-x/wave-03-y.plan.md (step 2)" "$E11_CTX"
 expect_contains "E11c …and the deferred work" "$O19/ideas/later.md" "$E11_CTX"
@@ -811,7 +811,7 @@ expect_absent "E11c …and the delivered run is not named among them" "wave-06-d
 E11_CMD="$(printf '%s\n' "$E11_CTX" | grep -F -- "$E11_LEAD" | head -n 1 | sed "s/^.*${E11_LEAD}//")"
 expect_contains "E11c …and one command is given" "cp -Rn" "$E11_CMD"
 
-# AC-4.4: starting the run moved, copied and changed nothing.
+# Starting the run moved, copied and changed nothing.
 expect_eq "E11d engaging left every old file as it was" "$E11_OLD" "$(e11_sum "$O19")"
 expect_eq "E11d …and copied nothing into .bionic/docs" "" "$(e11_sum "$R19/.bionic/docs")"
 
