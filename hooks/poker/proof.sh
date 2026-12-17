@@ -379,11 +379,7 @@ whole_run_at_head() {
     esac
   }
   approval_who() {  # -> AP_WHO, the project's git user, or exits refused
-    AP_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
-    if [ -z "$AP_WHO" ] || ! plan_verb_value_ok "$AP_WHO"; then
-      die "REFUSED — the project has no usable git user name (git config user.name) to record as the approver; nothing was appended."
-      exit 1
-    fi
+    said_load; person_name "$PV_REPO" || { die "$PERSON_SAID"; exit 1; }; AP_WHO="$PERSON_NAME"
   }
   # The release's answer leaves the machine: a bare whole word settles it only if no other ask that states that word
   # was open when the person typed it, however long before it is read: the word's meaning was fixed then.
@@ -1348,11 +1344,7 @@ PF_PAIRS_LIST
       *) die "REFUSED — '$(clean "$ac")' is neither a question to waive (evidence, adversarial, structure or all) nor a criterion $PV_PLAN names; nothing is written."
          return 1 ;;
     esac
-    who="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
-    if [ -z "$who" ] || ! plan_verb_value_ok "$who"; then
-      die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who waived; nothing is written."
-      return 1
-    fi
+    said_load; person_name "$PV_REPO" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
     waive_answer "$ac" || return $?
     why="$(said_recorded "$(deferral_fold "$WV_WHY_RAW")")"
     head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
@@ -1388,11 +1380,7 @@ PF_PAIRS_LIST
     fi
     WV_QS="$WV_Q"; [ "$WV_Q" != all ] || WV_QS="$PROOF_QUESTIONS"
     poker_lines_open waive
-    WV_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
-    if [ -z "$WV_WHO" ] || ! plan_verb_value_ok "$WV_WHO"; then
-      die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who waived; the plan is unchanged."
-      exit 1
-    fi
+    said_load; person_name "$PV_REPO" || { die "$PERSON_SAID"; exit 1; }; WV_WHO="$PERSON_NAME"
     # The head is the working branch's ref (`proof_branch_head`), the one the judge reads the waiver against.
     WV_WB="$(plan_working_branch "$PV_PLAN")"
     WV_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || WV_HEAD=""
@@ -1448,11 +1436,7 @@ PF_PAIRS_LIST
       die "REFUSED — the person's answer to $k is not $FM_TO, so the finding is not moved that way; nothing is written. Fix: move it as they answered: session-poker.sh finding-move $FM_ID <their answer> '<why>'"
       return 1
     fi
-    FM_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
-    if [ -z "$FM_WHO" ] || ! plan_verb_value_ok "$FM_WHO"; then
-      die "REFUSED — no git user.name is set for $PV_REPO, and a move records who made it; set it, then move again. The plan is unchanged."
-      return 1
-    fi
+    said_load; person_name "$PV_REPO" || { die "$PERSON_SAID"; return 1; }; FM_WHO="$PERSON_NAME"
     FM_WORDS="$PA_WORDS"; FM_MSG="$PA_MSG"; FM_SES="$PA_SES"
   }
   finding_move_lines() {
@@ -1876,12 +1860,9 @@ DSP_READINGS
     said_load || exit 2; FR_REASON="$(said_recorded "$FR_REASON")"; FR_WHY="$(said_recorded "$FR_WHY")"
     FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
     if [ -n "$FR_UNPL" ]; then
-      read -r FR_N FR_M _ <<< "$(proof_runs "$PV_PLAN")"
-      case "$FR_N:$FR_M" in
-        *[!0-9:]*|:*|*:)
-          die "REFUSED — unplanned-runs: ${FR_M:-(unread)} is no budget to count against; run again: regression-run --unplanned once it reads a whole number. Nothing was run."
-          exit 1 ;;
-      esac
+      read -r FR_N _ <<< "$(proof_runs "$PV_PLAN")"
+      FR_M="$(units_runs_budget "$PV_PLAN")" && [ -n "$FR_N" ] \
+        || { die "REFUSED — ${FR_M:-the unplanned runs could not be counted}; run again: regression-run --unplanned once it reads a whole number. Nothing was run."; exit 1; }
       FR_A=0; [ "$FR_N" -lt "$FR_M" ] || { bionic_need plan-read.sh budget_rule && read -r _ FR_A _ <<< "$(budget_rule "$PV_PLAN" runs 2>/dev/null)"; }
       case "$FR_A" in ''|*[!0-9]*) FR_A=0 ;; esac
       if [ "$FR_N" -ge $(( FR_M + FR_A )) ]; then

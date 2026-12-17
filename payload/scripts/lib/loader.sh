@@ -126,6 +126,14 @@ bionic_need() {
   return 1
 }
 
+# A failed read, a failed write and a library that did not load read the same in every script and the poker: each
+# names what failed, and the caller says, in its own form, what follows from it.
+bionic_unread() { printf '%s could not be read' "$1"; }  # <what>
+bionic_unwritten() { printf '%s could not be written' "$1"; }  # <what>
+bionic_unloaded() {  # <the library or libraries>
+  printf '%s could not be loaded from %s; reinstall the plugin (claude plugin install bionic@bionic)' "$1" "${BIONIC_LIB:-${_bionic_loader_dir:-the plugin lib/}}"
+}
+
 # The stub, printed for a hook to carry and for a probe to run with "$0" set to a hook's path. Without
 # this file beside the hook it defines the two calls in the loader's own words.
 bionic_loader_pin() {

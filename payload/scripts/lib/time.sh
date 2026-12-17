@@ -55,9 +55,12 @@ epoch_iso() {
   _time_fmt "$1"
 }
 
+# clock_epoch -> epoch seconds from the machine's clock, never a pin: an order, a sweep and a lease are dated by it.
+clock_epoch() { time_local -1 %s; }
+
 # time_now -> epoch seconds: BIONIC_NOW_EPOCH when digits, else the clock, so a mistyped pin is never handed on as now.
 time_now() {
-  case "${BIONIC_NOW_EPOCH:-}" in ''|*[!0-9]*) time_local -1 %s ;; *) printf '%s\n' "$BIONIC_NOW_EPOCH" ;; esac
+  case "${BIONIC_NOW_EPOCH:-}" in ''|*[!0-9]*) clock_epoch ;; *) printf '%s\n' "$BIONIC_NOW_EPOCH" ;; esac
 }
 
 # file_mtime <path> -> epoch seconds, rc 1 when it cannot be stat'ed. GNU first: its `stat -f` exits 0 with other text.

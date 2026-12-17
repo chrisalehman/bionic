@@ -444,7 +444,7 @@ units_reader() {
   local plan="${1:-}" decl="${2:-}" rigor scale lvl owed role q deal fix="" r qs first="" mixed=""
   UNITS_READER_SAID=""; UNITS_READER=""
   bionic_need run.sh plan_frontmatter_get && bionic_need proof.sh facts_owed || {
-    UNITS_READER_SAID="the library that deals the questions (lib/proof.sh) did not load"; return 1; }
+    UNITS_READER_SAID="$(bionic_unloaded lib/proof.sh)"; return 1; }
   rigor="$(plan_frontmatter_get "$plan" rigor)"; scale="$(plan_frontmatter_get "$plan" scale)"
   lvl="$(rigor_level "$rigor" 2>/dev/null)" || lvl="${rigor:-none}"
   if ! owed="$(facts_owed "$rigor" "$scale" 2>/dev/null)" || [ -z "$owed" ]; then
@@ -966,7 +966,7 @@ _units_readings_state() {
   # Exit 2 is the judge's could-not-deal; its stderr tells a failed fold from a plan it cannot deal.
   out="$(facts_state "$plan" "$head" 2>&1)"; rc=$?
   case "$rc:$out" in
-    2:*"could not be read"*) printf "the run's facts could not be read: its facts did not fold; ask again"; return 0 ;;
+    2:*"$(bionic_unread '')"*) printf '%s: its facts did not fold; ask again' "$(bionic_unread "the run's facts")"; return 0 ;;
     2:*) printf "the plan's rigor and scale cannot be dealt"; return 0 ;;
   esac
   out="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $NF != "covered" { $1 = $1; printf "%s%s", (n++ ? "; " : ""), $0 }' OFS=' ')"
@@ -1708,6 +1708,13 @@ units_columns() {
   else printf 'id | step | kind | task | agent | deps | size | serves | Files | worktree | base | status. A reads column is optional and may sit anywhere in the header.'; fi
 }
 
+# units_runs_budget <plan> -> the unplanned whole runs it allows, 1 when absent; rc 1 with the fault when not a whole number
+units_runs_budget() {
+  local v; v="$(plan_frontmatter_get "${1:-}" unplanned-runs)"
+  case "${v:-1}" in *[!0-9]*) printf 'unplanned-runs: reads %s; it takes a whole number of unplanned whole runs, 1 when absent' "$v"; return 1 ;; esac
+  printf '%s' "${v:-1}"
+}
+
 # units_runnable <plan> [criteria] -> one line a fault the plan's text shows that a later step refuses, each naming its
 # fix, a row's opening on its id; rc 1 with any, 0 none, 2 when the readers do not load. It reads the plan, the design
 # its spec: line names and its header, never the run's log, so the plan card, a change to the plan, a task added later
@@ -1715,7 +1722,7 @@ units_columns() {
 units_runnable() {
   local plan="${1:-}" only="${2:-}" out="" v id kind task files art qs owed n first k r p
   bionic_need run.sh fix_cap_render && bionic_need scale.sh scale_tier_awk && bionic_need brief.sh brief_contract \
-    && bionic_need proof.sh facts_owed || { printf 'the readers of a plan do not load, so whether it can run is not known\n'; return 2; }
+    && bionic_need proof.sh facts_owed || { printf '%s, so whether it can run is not known\n' "$(bionic_unloaded "the readers of a plan")"; return 2; }
   case "$only" in ''|criteria) out="$(plan_read_criteria "$plan" 2>/dev/null | awk -F'\t' "$(scale_tier_awk)"'
     function cell(k,   i) { for (i = 1; i <= NF; i++) if (index($i, k "=") == 1) return substr($i, length(k) + 2); return "" }
     { c = cell("criterion"); if (c == "" || seen[c]++) next; n++; t = cell("test-type"); f = cell("fails-when"); gsub(/^[ \t]+|[ \t]+$/, "", f)
@@ -1723,8 +1730,7 @@ units_runnable() {
       if (f == "" || f == "—" || f == "-") print c ": its Fails when cell is empty: write the defect its test goes red on" }
     END { if (!n) print "the design holds no criteria: add its ## Test design table, a row per criterion, to the spec the plan'"'"'s spec: line names or to the plan" }')" ;; esac
   if [ -z "$only" ]; then
-    v="$(plan_frontmatter_get "$plan" unplanned-runs)"
-    case "${v:-1}" in *[!0-9]*) out="$out"$'\n'"unplanned-runs: reads $v; it takes a whole number of unplanned whole runs, 1 when absent" ;; esac
+    v="$(units_runs_budget "$plan")" || out="$out"$'\n'"$v"
     [ "$(plan_regression "$plan")" != yes ] || [ -n "$(_units_table "$plan" | _units_whole_runs | /usr/bin/grep 'regression$')" ] \
       || out="$out"$'\n'"the plan reads regression: yes and runs the whole suite only at a point in the build: add a test row at step 5 or earlier, not marked · point, for the run after the last build row"
     [ "$(plan_frontmatter_get "$plan" walk)" != required ] || plan_walk_rows "$plan" >/dev/null \
