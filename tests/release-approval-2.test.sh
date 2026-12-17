@@ -393,7 +393,7 @@ wc_ask() { fc_on_log owed_open waive:structure "waiver: structure" "proof-add: t
 WC_S="The page is sized twice."; WC_RUN="finding-move record/wave-x/structure-fail.md#1 stated"
 fc_plan "$FC_GOOD
 $WC_FAIL"; wc_ask; fc_page --preview; WC_P="$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")"; fc_page
-expect_eq "WC-0 no sentence stated: refused (exit 1) naming the command that states it, as the preview names it (exit 0)" "1yes|0yes" "$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")|$WC_P"
+expect_eq "WC-0 no sentence: the draw (exit 1) and its preview (exit 0) name its command" "1yes|0yes" "$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")|$WC_P"
 wc_draw() {  # <events> -> `<waive:structure decisions on the page>|<waive:structure asks open after the draw>`
   fc_plan "$1"; wc_ask; poke "$RFC" finding-move record/wave-x/structure-fail.md#1 stated "$WC_S"
   local o; o="$(fc_owed | gc -x waive:structure)"; fc_page

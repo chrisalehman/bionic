@@ -814,13 +814,13 @@ WF_MUT="$TMPROOT/wf-mut"; fc_copy "$WF_MUT"; ln -sf ../hooks "$WF_MUT/payload"; 
 wf_card; POKER="$WF_MUT/hooks/session-poker.sh" fc_page; WF_A="$FC_RC|$(fc_states reply:release)"; fc_page
 expect_eq "WF-10 a draw card.sh refuses opens no ask, and the next opens it" "2||0|approved;all recommended;all default" "$WF_A|$FC_RC|$(fc_states reply:release)"
 
-section "§SHOWN: a page before its asks; an early draw withdraws it; no ask of its own on the card"
+section "§SHOWN: a page before its asks, withdrawn when early"
 wf_card; ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" release-approval "$PFC" ) 2>&1 | true
-expect_eq "SH-1 a draw cut off by its reader leaves its page beside its ask" "release-approval-$FC_H8.md|approved;all recommended;all default" "$(fc_pages)|$(fc_states reply:release)"
+expect_eq "SH-1 a draw cut off by its reader leaves page and ask" "release-approval-$FC_H8.md|approved;all recommended;all default" "$(fc_pages)|$(fc_states reply:release)"
 fc_ask budget:tests 'tests over'; fc_page
 expect_eq "SH-2 drawn again, the card lists the budget's ask, not its own" "0|1" "$FC_RC|$(fc_out gc 'Not by reply')"
 fc_crit w-late adversarial record/wave-x/adversarial.md; fc_page; fc_typed_id "$FC_WR" ${WF_M}e0; fc_reply; SH_R="$RC"; fc_ap release
-expect_eq "SH-3 an early draw withdraws the page: neither reply nor approve release approves" "1|0" "$SH_R|$(fc_nrel)"
+expect_eq "SH-3 an early draw withdraws the page: no reply or approve release approves" "1|0" "$SH_R|$(fc_nrel)"
 fc_reset; fc_unpage; fc_retype
 
 finish
