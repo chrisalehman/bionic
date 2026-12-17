@@ -140,7 +140,7 @@ fill_ready_set() {
 
 # _fill_ready_rows <plan> <gap> [tagged]: under units_memoised, so the ready rows and the kinds are one parse.
 _fill_ready_rows() {
-  local plan="${1:-}" gap="${2:-0}" tag="${3:-}" step ready id n=0 ro held merge tab=$'\t'
+  local plan="${1:-}" gap="${2:-0}" tag="${3:-}" step ready id n=0 ro held merge own tab=$'\t'
   step="$(fill_step_token "$plan")"
   [ -n "$step" ] || return 0
   ready="$(units_ready "$plan" "$step")" || return 0
@@ -153,9 +153,11 @@ _fill_ready_rows() {
   if [ -n "$merge" ] && fill_merge_hold "$plan" >/dev/null; then
     held="$held$merge "
   fi
+  own=" $(units_orchestrator_rows "$plan" integrate | cut -f1 | tr '\n' ' ')"
   while IFS= read -r id; do
     [ -n "$id" ] || continue
     case "$held" in *" $id "*) continue ;; esac
+    case "$own" in *" $id "*) [ -z "$tag" ] || printf '%s%so\n' "$id" "$tab"; continue ;; esac
     case "$ro" in *" $id "*) printf '%s%s\n' "$id" "${tag:+${tab}r}"; continue ;; esac
     [ "$n" -lt "$gap" ] || continue
     printf '%s%s\n' "$id" "${tag:+${tab}w}"
@@ -268,12 +270,19 @@ FILL_GATE_OWED
   printf '%s' "$((n - shown))"
 }
 
-# fill_ready_tagged <plan> -> every ready id, untrimmed, as `<id><TAB>w` or `<id><TAB>r`, for the stop wall.
+# fill_ready_tagged <plan> -> every ready id, untrimmed, as `<id><TAB>w`, `<id><TAB>r` or `<id><TAB>o`, for the stop wall:
+# `o` is the publishing row the orchestrator holds (units_orchestrator_rows), ready but never asked of a writer.
 fill_ready_tagged() {
   local plan="${1:-}"
   fill_ledger_live "$plan" || return 0
   fill_order_open "$plan" >/dev/null && return 0
   units_memoised "$plan" _fill_ready_rows "$plan" 99999 tagged
+}
+
+# fill_ready_ids <plan> -> every ready id one per line, the orchestrator's rows too: ready is a fact of the plan,
+# whoever runs the row.
+fill_ready_ids() {
+  fill_ready_tagged "${1:-}" | cut -f1
 }
 
 # fill_readonly_ids <plan> -> space-joined ids whose kind takes a read-only slot (units.sh UNITS_KINDS) and whose

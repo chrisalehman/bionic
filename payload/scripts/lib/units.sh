@@ -526,6 +526,17 @@ units_kind_offer() {
 
 _units_kind_word() { printf '%s\n' "$UNITS_KINDS" | awk -v k="${1:-}" '$1 == k { print $3; exit }'; }
 
+# units_orchestrator_rows <plan> [<kind>] -> `<id> TAB <kind> TAB <files>` per pending row the orchestrator holds, in
+# table order: a record row (no tree) of kind test, verify, walk, review, doc or integrate, not a point, that no agent
+# was dispatched for. The one home of that rule: the tick lands such a row once its record stands, and the fill and the
+# turn end never ask for a writer for an `integrate` row, the publishing task. With <kind>, only the rows of it.
+units_orchestrator_rows() {
+  units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v only="${2:-}" "$(_units_cell_awk)"'
+    $10 == "pending" && $11 !~ /[A-Za-z0-9]/ && $3 ~ /^(test|verify|walk|review|doc|integrate)$/ && (only == "" || $3 == only) \
+      && !($3 == "test" && marked($4)) && ($5 == "" || $5 == "-" || $5 == "—" || tolower($5) == "orchestrator") {
+      printf "%s\t%s\t%s\n", $1, $3, $9 }'
+}
+
 # units_rows <plan> -> the thirteen slots tab-separated, one line per row, in table order, never sorted: the order is
 # the orchestrator's. Exit 1 with no table; 2 a failed fold.
 units_rows() {

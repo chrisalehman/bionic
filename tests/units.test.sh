@@ -1636,4 +1636,16 @@ CN_R="$(db_repo cn-since)"; db_plan "$CN_R" 2 "" "" 'fix-forecast: 1' >/dev/null
 db_poke "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'
 expect_eq "CN-4 a task added beside an approved row whose Files name no record is born (exit 0), that fault printed as a note" "0|1" \
   "$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'note — .*T5: a verify row.s Files name no record')"
+section "§OWN-PUBLISH — the publishing row the orchestrator holds is one function's answer, asked of the plan and the log"
+# fails-when: the rule is spelt again in the tick, so a row the tick lands is no longer the one the fill leaves out; a
+# dispatched row, a point, a row with a tree or a kind outside the six is named; the kind filter names another kind.
+OP="$SANDBOX/docs/plans/e/op.plan.md"; mkdir -p "${OP%/*}"
+printf -- "$U_PAGE"'| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n| T2 | 4 | doc | d | — | 30m | R | CHANGELOG.md | — |\n| T3 | 8 | integrate | merge | — | 30m | R | r/T3.md | — |\n| T4 | 8 | integrate | merge two | — | 30m | R | r/T4.md | — |\n| T5 | 4 | test | pt · point · | — | 30m | R | r/T5.md | — |\n' > "$OP"
+OP_LOG="$(run_log "$OP")"; mkdir -p "${OP_LOG%/*}"
+printf 'run/v1|ev=%s|at=2026-12-01T00:00:0%sZ\n' 'step|n=8' 1 'approval|key=step3|by=me|said=approved' 2 > "$OP_LOG"
+op_ids() { call units_orchestrator_rows "$OP" "$@" | awk -F'\t' '{ printf "%s%s:%s", (n++ ? " " : ""), $1, $2 }'; }
+expect_eq "OP-1 every pending record row of the six kinds is the orchestrator's, a build row and a point are not; with a kind, only that kind" \
+  "T2:doc T3:integrate T4:integrate|T3:integrate T4:integrate|" "$(op_ids)|$(op_ids integrate)|$(op_ids build)"
+printf 'run/v1|ev=dispatch|row=T3|agent=w-T3|at=2026-12-01T00:00:05Z\n' >> "$OP_LOG"
+expect_eq "OP-2 a row an agent was dispatched for is no longer the orchestrator's, the other integrate row still is" "T4:integrate" "$(op_ids integrate)"
 finish
