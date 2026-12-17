@@ -168,14 +168,20 @@ _archive_mark() {
 }
 
 # archive_said <docs root> <move word> <stay word> -> the list on stdin as a person reads it, the record's moves in one
-# line.
+# line: their number and size, read in one call.
 archive_said() {
-  awk -F'\t' -v r="$1/record/" -v m="$2" -v k="$3" '
+  local in k a b f=() z=0
+  in="$(cat)"
+  while IFS=$'\t' read -r k a b _; do
+    case "$k$a" in "move$1/record/"*) f+=("$a" "$b") ;; esac
+  done <<< "$in"
+  [ "${#f[@]}" = 0 ] || z=$(( $(cat "${f[@]}" 2>/dev/null | wc -c) ))
+  awk -F'\t' -v r="$1/record/" -v m="$2" -v k="$3" -v z="$z" '
     $1 == "stay" { print k " " $2 " — " $3 }
     $1 != "move" { next }
     index($2, r) != 1 { print m " " $2 " -> " $3 $4; next }
     !n++ { s = substr($2, length(r) + 1); s = substr(s, 1, index(s, "/")); d = substr($3, 1, length($3) - length($2) + length(r)) s }
-    END { if (n) printf "%s the run'"'"'s working records, %d file%s: %s%s -> %s\n", m, n, (n == 1 ? "" : "s"), r, s, d }'
+    END { if (n) printf "%s the run'"'"'s working records, %d file%s, %s: %s%s -> %s\n", m, n, (n == 1 ? "" : "s"), (z < 1024 ? z " B" : sprintf("%.1f KB", z/1024)), r, s, d }' <<< "$in"
 }
 
 # archive_list <plan> -> one line a file of the closing run: `move<TAB><src><TAB><dest>` or `stay<TAB><path><TAB><why>`;

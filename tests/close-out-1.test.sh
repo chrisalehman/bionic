@@ -330,8 +330,8 @@ expect_eq "4j: wt/01-x still exists" "yes" "$(branch_exists "$CK" "wt/01-x")"
 CO4_KEEP="$(printf '%s\n' "$CK_OUT" | /usr/bin/grep -F "archived: would keep ")"
 expect_eq "4k: the preview names the plan kept while its epic is open" "yes" \
   "$(printf '%s\n' "$CO4_KEEP" | /usr/bin/grep -qF "/$PLAN_REL — the epic epic-fx is open (epic.plan.md)" && echo yes || echo no)"
-expect_regex "4k2: …and the run's working records in one line, with their number" \
-  "^archived: would move the run's working records, [0-9]+ files?: [^ ]*/record/wave-01-fixture/ -> [^ ]*/record/wave-01-fixture/$" "$CK_OUT"
+expect_regex "4k2: …and the run's working records in one line, with their number and size" \
+  "^archived: would move the run's working records, [0-9]+ files?, [0-9.]+ (B|KB): [^ ]*/record/wave-01-fixture/ -> [^ ]*/record/wave-01-fixture/$" "$CK_OUT"
 expect_eq "4k3: …a working record not said alone, and still in place" "0|yes" \
   "$(printf '%s\n' "$CK_OUT" | /usr/bin/grep -c 'briefs/T1\.md')|$(co_has "$CK/.bionic/docs/record/wave-01-fixture/briefs/T1.md")"
 
@@ -767,7 +767,7 @@ run_close "$PB" run
 expect_eq "BA2: closing the delivered run again moves its working records, its log and continuation stay, and it reads delivered" \
   "0|yes|yes|no|no|yes|yes|state=delivered" \
   "$CO_RC|$(ba_in "$PB_A/older/T1.md")|$(ba_in "$PB_A/left.md")|$(ba_in "$PB_R/older/T1.md")|$(ba_in "$PB_R/left.md")|$(ba_in "$PB/$LOG_REL")|$(ba_in "$PB/$CONT_REL")|$(co_step_answer "$PB" | tail -1)"
-expect_eq "BA3: …the moved records said in the archive's line" "yes" "$(contains "$CO_OUT" "bionic: archived the run's working records, 2 files: $(cd "$PB" && pwd -P)/.bionic/docs/record/wave-01-fixture/ -> ")"
+expect_eq "BA3: …the moved records said in the archive's line, with their size" "yes" "$(contains "$CO_OUT" "bionic: archived the run's working records, 2 files, 20 B: $(cd "$PB" && pwd -P)/.bionic/docs/record/wave-01-fixture/ -> ")"
 PB_SUM="$(lk_sum "$PB")"; run_close "$PB" run
 expect_eq "BA4: a close after it says already closed and writes nothing" "0|already closed|$PB_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PB")"
 

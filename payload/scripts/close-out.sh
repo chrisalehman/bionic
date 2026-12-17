@@ -945,19 +945,12 @@ CONT_LINE=""
 # The standing deferrals (lib/proof.sh `proof_findings_standing`), in the form the next Step 1 card reads:
 #     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
 co_deferrals() {  # -> the lines, or nothing
-  local id s r p t owed said st
-  owed="$(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')"
-  if [ -n "$owed" ]; then
-    # `<record>#<n><TAB>y<sentence>` per finding, its newest from the lists
-    said="$(reader_kept_read "$PLAN" lists '
-      $1 == "finding" { printf "%s\ty%s\n", line_kv("ref"), line_kv("said") }')" || return 2
-    while read -r id s r p t; do
-      st="$(printf '%s\n' "$said" | CO_ID="$id" awk -F'\t' '$1 == ENVIRON["CO_ID"] { print $2; exit }')"
-      [ -n "$st" ] || continue
-      st="${st#y}"
-      printf 'deferred: %s %s %s %s stated="%s" from=%s\n' "$id" "$s" "$r" "$t" "${st:--}" "$WAVE_SLUG"
-    done <<< "$owed"
-  fi
+  local id s r p t st
+  while read -r id s r p t; do
+    st="$(proof_finding_sentence "$PLAN" "$id" "$s" "$p")" || return 2
+    st="${st#*$'\t'}"
+    printf 'deferred: %s %s %s %s stated="%s" from=%s\n' "$id" "$s" "$r" "$t" "${st:--}" "$WAVE_SLUG"
+  done < <(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')
 }
 
 # The inherited deferrals not settled (card.sh `inherited`), carried as written. With no requirements file the path
