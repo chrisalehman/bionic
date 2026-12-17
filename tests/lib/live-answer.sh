@@ -15,8 +15,6 @@ if [ -z "${BIONIC_SCRIPTS_DIR:-}" ]; then
 fi
 
 LIVE_ANSWER_RUNNING_LINE=0
-LIVE_ANSWER_IDLE_LINE=8
-LIVE_ANSWER_NONE_LINE=1
 
 live_answer_corpus_path() {
   printf '%s/tests/fixtures/claude/listagents-answers.jsonl' "$BIONIC_SCRIPTS_DIR"
@@ -60,9 +58,6 @@ _live_answer_entry_prompt() {
 _LIVE_ANSWER_SELF=""
 _LIVE_ANSWER_HDR=""
 _LIVE_ANSWER_ROW=""
-
-# The real 03:07:41.801Z answer: one writer idle beside one running, the one corpus line with two teammates in different states.
-LIVE_ANSWER_MIXED_LINE=7
 
 _live_answer_template() {
   [ -n "$_LIVE_ANSWER_SELF" ] && return 0

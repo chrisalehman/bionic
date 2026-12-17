@@ -1204,6 +1204,10 @@ ub_drop "$DB_ROOT/no-said-cfg"
 expect_eq "UB-10 AC-22.1 a drop of the unborn T6 with no message of the person's to read is refused (exit 1): no drop is written and T6 is still unborn" "1|0|T6" "$UB_RC|$(ub_drops)|$(ub_unb)"
 expect_contains "UB-10b …and the refusal says no message was read" "no message the person typed" "$UB_OUT"
 ub_drop "$UB_SAID"
+expect_eq "UB-10b2 on a message that states no drop, none is written (exit 1), and T6 is still unborn" "1|0|T6" "$UB_RC|$(ub_drops)|$(ub_unb)"
+UB_WORDS='drop T6'
+jq -c --arg t "$UB_WORDS" '.message.content = $t | .uuid = "d0000000-0000-4000-8000-0000000000e6"' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$DB_SID.jsonl"
+ub_drop "$UB_SAID"
 expect_eq "UB-10c control: on the person's latest message the same drop is written (exit 0) once, holding it, and T6 is unborn no more" "0|1|1|" \
   "$UB_RC|$(ub_drops)|$(/usr/bin/grep -cF "|ev=drop|row=T6|why=$UB_WORDS|" "$(db_log "$UB_R")")|$(ub_unb)"
 

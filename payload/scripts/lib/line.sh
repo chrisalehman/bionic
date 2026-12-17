@@ -187,7 +187,7 @@ line_unjudged_fix() {
 # say. A draft reads OPEN and the host merges none, so the draft is read beside the state.
 line_pr_state() {
   local err ans
-  command -v gh >/dev/null 2>&1 || { printf 'gh, the host'"'"'s command line tool, is not on the PATH, so the state of %s cannot be read' "$2"; return 2; }
+  command -v gh >/dev/null 2>&1 || { printf 'gh, the host'"'"'s command line tool, is not on the PATH, so %s' "$(bionic_unread "the state of $2")"; return 2; }
   err="$(mktemp "${TMPDIR:-/tmp}/pr-state.XXXXXX")" || { printf 'no temporary file for gh'"'"'s errors'; return 2; }
   ans="$(cd "$1" && _line_gh pr view "$2" --json state,mergeCommit,isDraft \
     --jq '.state + " " + (.mergeCommit.oid // "-") + " " + (if .isDraft then "draft" else "ready" end)' < /dev/null 2> "$err")" \
@@ -214,7 +214,7 @@ line_merge_seen() {
   shift 2 2>/dev/null || set --
   while [ $# -gt 0 ]; do case "$1" in --fetch) mode=--fetch ;; --kept) kept="${2:-}"; shift ;; esac; shift; done
   bionic_need run.sh plan_working_branch && bionic_need proof.sh proof_branch_head && bionic_need plan.sh plan_integration_branch \
-    || { printf 'unread\t-\t-\tthe plan readers (lib/run.sh, lib/proof.sh, lib/plan.sh) cannot be loaded\n'; return 2; }
+    || { printf 'unread\t-\t-\t%s\n' "$(bionic_unloaded "lib/run.sh, lib/proof.sh or lib/plan.sh")"; return 2; }
   wb="$(plan_working_branch "$plan")"; ib="$(plan_integration_branch "$plan")"
   [ -n "$wb" ] || { printf 'unread\t-\t-\tthe plan names no working branch in its header\n'; return 2; }
   [ -n "$ib" ] || { printf 'unread\t-\t-\tthe plan names no integration branch in its header\n'; return 2; }
@@ -314,7 +314,7 @@ line_tag_commit() {
 line_tag_merge() {
   local plan="${1:-}" root="${2:-}" c="${3:-}" mode="${4:-}" rel tag ah here="" there="" out err made=no s
   bionic_need run.sh plan_working_branch && bionic_need proof.sh _proof_records \
-    || { printf 'none\t-\tthe plan readers (lib/run.sh, lib/proof.sh) cannot be loaded\n'; return 1; }
+    || { printf 'none\t-\t%s\n' "$(bionic_unloaded "lib/run.sh or lib/proof.sh")"; return 1; }
   rel="$(plan_frontmatter_get "$plan" release 2>/dev/null)"
   [ -n "$rel" ] || { printf 'none\t-\tno tag: the plan names no release:\n'; return 1; }
   tag="v${rel#v}"
@@ -328,7 +328,7 @@ line_tag_merge() {
   here="$(git -C "$root" rev-parse --verify -q "refs/tags/$tag^{commit}" 2>/dev/null)" || here=""
   if git -C "$root" remote get-url origin >/dev/null 2>&1; then
     out="$(GIT_TERMINAL_PROMPT=0 git -C "$root" ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}" 2>&1)" \
-      || { printf 'failed\t%s\tthe tags of origin cannot be read: %s\n' "$tag" "$(printf '%s' "$out" | tr '\t\n' '  ')"; return 2; }
+      || { printf 'failed\t%s\t%s: %s\n' "$tag" "$(bionic_unread "the tags of origin")" "$(printf '%s' "$out" | tr '\t\n' '  ')"; return 2; }
     there="$(printf '%s\n' "$out" | awk '$2 ~ /\^\{\}$/ { p = $1 } $2 !~ /\^\{\}$/ { t = $1 } END { print (p != "" ? p : t) }')"
   fi
   if [ -n "$here" ] && [ "$here" != "$c" ]; then
@@ -381,7 +381,7 @@ _line_merge_ask() {
 line_held() {  # <run log> -> 0 when the log stands, in the home or at its address (lib/log.sh `log_file`), no link
   [ -n "$1" ] && bionic_need log.sh log_file && log_file "$1" && [ ! -L "$_LOG_FILE" ]
 }
-line_untold() { printf "could not tell: the run's kept answers did not load%s\n" "${1:+ — $1}"; return 2; }
+line_untold() { printf 'could not tell: %s%s\n' "$(bionic_unread "the run's kept answers")" "${1:+ — $1}"; return 2; }
 
 # The events a landing entry's records are made of: its row, the verdicts seen at its candidate, the standing reds.
 LINE_ENTRY_EVENTS=ready,candidate,stalled,verdict,returned,published,standing
@@ -793,9 +793,9 @@ _line_numbers() {  # <plan> <record> <root> <row> <candidate> -> 0 LINE_NUMBERS 
   LINE_NUMBERS=""; LINE_NUMBERS_SAID=""
   _line_release_row "$plan" "$row" && return 0
   landed="$(_line_release_landed "$plan" "$rec")" \
-    || { LINE_NUMBERS_SAID="the run's log ${rec} could not be read for its landings, so no release row can be told landed"; return 1; }
+    || { LINE_NUMBERS_SAID="$(bionic_unread "the run's log ${rec}"), so no release row can be told landed"; return 1; }
   [ -n "$landed" ] || return 0
-  bionic_need run.sh plan_working_branch || { LINE_NUMBERS_SAID="the run library ($_LINE_LIB_DIR/run.sh) cannot be loaded to read the release"; return 1; }
+  bionic_need run.sh plan_working_branch || { LINE_NUMBERS_SAID="$(bionic_unloaded lib/run.sh)"; return 1; }
   ver="$(plan_frontmatter_get "$plan" release)"
   [ -n "$ver" ] || return 0
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/line-numbers.XXXXXX")" || { LINE_NUMBERS_SAID="no temporary directory"; return 1; }
@@ -803,7 +803,7 @@ _line_numbers() {  # <plan> <record> <root> <row> <candidate> -> 0 LINE_NUMBERS 
   awk -v v="## ${ver} " '/^## / { inb = (index($0, v) == 1) }
     inb && /^### / { t = $0; sub(/[[:space:]]+$/, "", t); if (t == "### The landing numbers") f = 1 }
     END { exit !f }' "$tmp/old" || { rm -rf "$tmp"; return 0; }
-  now="$(date -u +%s)"
+  now="$(clock_epoch)"
   on="$(epoch_iso "$((now - 1))")"
   # The candidate's own renderer, the one the release check holds the entry to; in a project holding none, the plugin's.
   jt=""; rn="$(plugin_root 2>/dev/null)/hooks/session-poker.sh"
@@ -894,7 +894,7 @@ LINE_RV_STATE=""; LINE_RV_VER=""; LINE_RV_N=0; LINE_RV_SAID=""
 line_reviews_state() {
   local plan="$1" root="$2" c="$3" nm="$4" out="$5" tmp
   LINE_RV_STATE=none; LINE_RV_VER=""; LINE_RV_N=0; LINE_RV_SAID=""
-  bionic_need run.sh plan_working_branch || { LINE_RV_SAID="the run library ($_LINE_LIB_DIR/run.sh) cannot be loaded to read the release"; return 1; }
+  bionic_need run.sh plan_working_branch || { LINE_RV_SAID="$(bionic_unloaded lib/run.sh)"; return 1; }
   LINE_RV_VER="$(plan_frontmatter_get "$plan" release)"
   [ -n "$LINE_RV_VER" ] || { LINE_RV_SAID="the plan names no release:"; return 0; }
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/line-reviews.XXXXXX")" || { LINE_RV_SAID="no temporary directory"; return 1; }
@@ -906,8 +906,8 @@ line_reviews_state() {
   fi
   line_reviews_part "$plan" > "$tmp/part"; case $? in
     0) ;;
-    2) rm -rf "$tmp"; LINE_RV_SAID="the run's facts could not be read, so its reviews are not rendered; run again"; return 1 ;;
-    *) rm -rf "$tmp"; LINE_RV_SAID="the proof library ($_LINE_LIB_DIR/proof.sh) cannot be loaded to read the plan's reviews"; return 1 ;;
+    2) rm -rf "$tmp"; LINE_RV_SAID="$(bionic_unread "the run's facts"), so its reviews are not rendered; run again"; return 1 ;;
+    *) rm -rf "$tmp"; LINE_RV_SAID="$(bionic_unloaded lib/proof.sh)"; return 1 ;;
   esac
   LINE_RV_N="$(/usr/bin/grep -c '^- ' "$tmp/part" | tr -d ' ')"
   [ "${LINE_RV_N:-0}" -gt 0 ] || { rm -rf "$tmp"; LINE_RV_N=0; LINE_RV_SAID="the plan registers no review and no waiver"; return 0; }
@@ -1117,7 +1117,7 @@ line_settled() {
   local plan="$1" root="$2" row="$3" com="$4" id k
   for id in $LINE_SETTLED_F; do
     proof_finding_event "$plan" "ref=$id" to=fixed "row=$row" by=landing "landing=$com" \
-      || printf 'line: the landing of %s settled %s, and its move to fixed could not be written to the run log\n' "$row" "$id" >&2
+      || printf 'line: the landing of %s settled %s, and %s\n' "$row" "$id" "$(bionic_unwritten "its move to fixed, in the run log,")" >&2
   done
   if [ -n "$LINE_SETTLED_F" ]; then
     bionic_need owed.sh owed_close || return 1
@@ -1333,7 +1333,7 @@ _line_bound_to() {  # <root> <sid> <plan> -> 0 when <sid>'s binding names <plan>
 
 _line_unwritable() {  # <record> <branch> [<again>] -> the refusal of an unwritable log
   local t=""
-  [ -z "${3:-}" ] || t=" — the run's log cannot be written, so nothing is published; make it writable, $3"
+  [ -z "${3:-}" ] || t=" — $(bionic_unwritten "the run's log"), so nothing is published; make it writable, $3"
   _wt_refuse "record-unwritable why=proofs-unwritable path=${1} branch=${2}${t}"
 }
 
@@ -1357,7 +1357,7 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [p
   line_tree_run "$target" "$root" "$sid" || { _wt_refuse "$LINE_RUN_WHY"; return 2; }
   onto="$LINE_RUN_ONTO"; plan="$LINE_RUN_PLAN"
   for s in "$sid" "$LINE_RUN_BY"; do _line_bound_to "$root" "$s" "$plan" && break; s=""; done
-  [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
+  [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so $(bionic_unwritten "its row"); bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
   ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$person" )
 }
 _line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY: git's, on person with their latest message; 2 refused
@@ -1369,9 +1369,7 @@ _line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY: git's, on person w
     bionic_need session.sh session_id && LINE_BY_SESSION="$(session_id 2>/dev/null)" || LINE_BY_SESSION=-
     LINE_BY=orchestrator; return 0
   fi
-  LINE_BY="$(git -C "$1" config user.name 2>/dev/null)"
-  [ -n "$LINE_BY" ] || LINE_BY="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
-  LINE_BY="${LINE_BY//|/}"; LINE_BY="${LINE_BY:--}"
+  if bionic_need said.sh person_name && person_name "$1"; then LINE_BY="$PERSON_NAME"; else LINE_BY=-; fi
 }
 # Both precede the publish: the judge reads the ready, `_line_born_close` the verdicts. LINE_ME is the carrier.
 _line_hand_ready() {  # <plan> <row> <commit> <branch> <tree> -> 0 written
@@ -1575,7 +1573,7 @@ _line_ready() {
   done
   launch="$LINE_LAUNCH"; now="$LINE_NOW"; name="$LINE_WRITER"
   [ -n "$now" ] || { _wt_refuse "no-launch-row row=${row} roster=${roster0} — ready reads the row's writer off the roster row the walls read"; return 2; }
-  _line_bound_to "$root" "$lsid" "$plan" || { _wt_refuse "no-bound-session row=${row} plan=${plan} roster=${roster} — the session that holds the row's launch line is not bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), say ready again"; return 2; }
+  _line_bound_to "$root" "$lsid" "$plan" || { _wt_refuse "no-bound-session row=${row} plan=${plan} roster=${roster} — the session that holds the row's launch line is not bound to the tree's plan, so $(bionic_unwritten "its row"); bind this session to it (session-poker.sh bind ${plan}), say ready again"; return 2; }
   [ -n "$launch" ] || launch="$now"
   # An unread ruling for this writer is printed, marked shown, and the row is not entered.
   if bionic_need roster.sh roster_row_for_id && c="$(ruling_take_unread "$roster" "$name" ready)" && [ -n "$c" ]; then
@@ -2668,7 +2666,7 @@ _line_debt_write() {  # <rec> <row> <row commit> <candidate> <row branch> <at>
     LINE_DEBT_ID="$BIONIC_ID"
     _wt_debt_write "$1" "$LINE_DEBT_ID" "$2" "$5" "$3" "$d" "${LINE_DEBT_TOKEN:--}" && return 0
   fi
-  _wt_refuse "debt-unwritten why=proofs-unwritable suite=${d} path=${1} row=${2} — the declared red's debt cannot be written to the landing record (${_WT_PROOFS_SAW:-the append failed}), so nothing is published; make it writable, say ready again"
+  _wt_refuse "debt-unwritten why=proofs-unwritable suite=${d} path=${1} row=${2} — $(bionic_unwritten "the declared red's debt, in the landing record,") (${_WT_PROOFS_SAW:-the append failed}), so nothing is published; make it writable, say ready again"
   LINE_DEBT_ID=""; return 1
 }
 

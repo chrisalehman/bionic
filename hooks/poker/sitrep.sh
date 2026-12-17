@@ -2171,12 +2171,7 @@ sitrep_tick_line() {
     esac
     sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
     if [ "${5:-}" != own ]; then
-      who="$(git -C "$root" config user.name 2>/dev/null)"
-      case "$who" in
-        ''|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*|*'('*|*')'*)
-          die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who ruled; nothing is written."
-          return 1 ;;
-      esac
+      said_load; person_name "$root" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
       # An answer is an option's number, bare or after the decision's own name.
       opt="${reply#"$d": }"; case "$opt" in ''|*[!0-9]*) opt="" ;; esac
     fi

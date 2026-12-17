@@ -45,16 +45,10 @@ fold_update_input() {
   _BF_PEND_UPDATED_INPUT="${1:-}"
 }
 
-# fold_say <line>: stage the person's systemMessage line, then return 1; it rides only a clean fold.
-fold_say() {
-  _BF_PEND_SAY="${_BF_PEND_SAY:-}${_BF_PEND_SAY:+
-}${1:-}"
-}
-
 _fold_clear_pending() {
   _BF_PEND_MODE=""; _BF_PEND_VERB=""; _BF_PEND_FACT=""
   _BF_PEND_FIX=""; _BF_PEND_DETAIL=""; _BF_PEND_ADVICE=""; _BF_PEND_CONTEXT=""
-  _BF_PEND_UPDATED_INPUT=""; _BF_PEND_SAY=""
+  _BF_PEND_UPDATED_INPUT=""
 }
 
 # _fold_emit_context <event> <context> [<updated-input-json>] -> one hookSpecificOutput object, by jq.
@@ -90,7 +84,6 @@ bionic_fold() {
   BIONIC_FOLD_CONTEXT=""
   BIONIC_FOLD_UPDATED_INPUT=""
   BIONIC_FOLD_LINES=""
-  BIONIC_FOLD_SAY=""
 
   local _fn _rc _m _errf _out _rrc _ctx _bline _bi _own _i _pick
   local -a _FB_MODE _FB_VERB _FB_FACT _FB_FIX _FB_DETAIL
@@ -135,10 +128,6 @@ $_BF_PEND_CONTEXT"
       if [ -n "${_BF_PEND_UPDATED_INPUT:-}" ]; then
         BIONIC_FOLD_UPDATED_INPUT="$_BF_PEND_UPDATED_INPUT"
       fi
-      if [ -n "${_BF_PEND_SAY:-}" ]; then
-        BIONIC_FOLD_SAY="${BIONIC_FOLD_SAY}${BIONIC_FOLD_SAY:+
-}$_BF_PEND_SAY"
-      fi
     fi
   done
   _fold_clear_pending
@@ -152,16 +141,6 @@ $_BF_PEND_CONTEXT"
       else
         BIONIC_FOLD_ADVICE="${BIONIC_FOLD_ADVICE}${BIONIC_FOLD_ADVICE:+
 }$BIONIC_FOLD_CONTEXT"
-      fi
-    fi
-    if [ -n "$BIONIC_FOLD_SAY" ]; then
-      _ctx="$_out"; [ -n "$_ctx" ] || _ctx='{}'
-      _ctx=$(printf '%s' "$_ctx" | jq -c --arg s "$BIONIC_FOLD_SAY" '. + {systemMessage: $s}' 2>/dev/null)
-      if [ -n "$_ctx" ]; then
-        _out="$_ctx"
-      else
-        BIONIC_FOLD_ADVICE="${BIONIC_FOLD_ADVICE}${BIONIC_FOLD_ADVICE:+
-}$BIONIC_FOLD_SAY"
       fi
     fi
     [ -n "$_out" ] && printf '%s\n' "$_out"
