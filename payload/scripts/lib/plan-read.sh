@@ -197,6 +197,9 @@ _PLAN_READ_CRITERIA_AWK='
     return n
   }'
 
+_PLAN_CELL_AWK='
+  function cell(k,   i, e) { for (i = 1; i <= NF; i++) { e = index($i, "="); if (substr($i, 1, e - 1) == k) return substr($i, e + 1) } return "" }'
+
 # <plan> -> the criteria table's rows as plan_read_rows prints them, one per criterion: a cell naming several gives
 # each its own copy of the row, its `criterion=` that one id; a cell criteria_of cannot read is passed whole.
 plan_read_criteria() {
@@ -246,8 +249,7 @@ plan_read_criterion_task() {
   [ "${v#*=}" = 15 ] || return 1
   crit="$(plan_read_criteria "$1" 2>/dev/null)" || return 1
   case "$crit" in *$'\t'task=*) ;; *) tasks="$(plan_read_rows "$1" Tasks 2>/dev/null)" || return 1 ;; esac
-  printf '%s\n\034\n%s\n' "$crit" "$tasks" | awk -F'\t' -v want="${2:-}" '
-    function cell(k,   i, e) { for (i = 1; i <= NF; i++) { e = index($i, "="); if (substr($i, 1, e - 1) == k) return substr($i, e + 1) } return "" }
+  printf '%s\n\034\n%s\n' "$crit" "$tasks" | awk -F'\t' -v want="${2:-}" "$_PLAN_CELL_AWK"'
     $0 == "\034" { part = 1; next }
     !part { c = cell("criterion"); if (c == "" || (c in seen)) next; seen[c] = 1; ord[++n] = c; t[c] = cell("task"); next }
     { id = cell("id"); s = cell("serves"); gsub(/`/, "", s); m = split(s, a, /[ \t,]+/)
