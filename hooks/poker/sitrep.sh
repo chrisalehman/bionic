@@ -278,7 +278,6 @@ sitrep_close_weights() {
       }'
 }
 
-# decision_writers <plan> -> the rows not landed or dropped whose writer a roster holds open (lib/fill.sh), one a line
 decision_writers() {
   bionic_need fill.sh fill_held_ids || return 0
   fill_held_ids "$1" "$(units_rows "$1" 2>/dev/null | awk -F'\t' 'tolower($10) !~ /landed|dropped/ { print $1 }')" | cut -f1
@@ -637,7 +636,6 @@ sitrep_task_label() {
 }
 
 
-# sitrep_dur <minutes> -> `<h> h <m> min`, `<h> h` or `<m> min`, to the whole minute
 sitrep_dur() {
   awk -v m="$1" 'BEGIN { m = int(m + 0.5); h = int(m / 60); r = m - h * 60
     if (h == 0) printf "%d min\n", r; else if (r == 0) printf "%d h\n", h; else printf "%d h %d min\n", h, r }'
@@ -930,7 +928,6 @@ sitrep_card_puts() {
       k = $0; sub(/^.*\|key=/, "", k); sub(/\|.*$/, "", k); print k "\t" at }' "$@" 2>/dev/null
 }
 
-# sitrep_bar -> LINE_LANDING_BAR in minutes, the scorecard's target; nothing when unread.
 sitrep_bar() {
   bionic_need line.sh line_held
   case "${LINE_LANDING_BAR:-}" in ''|*[!0-9]*) return 0 ;; esac
@@ -1111,7 +1108,6 @@ sitrep_gather() {
   if [ "$mode" != status ]; then
   reds="$(sitrep_reds "$plan")"
   red_rows="$(printf '%s\n' "$reds" | awk -F'\t' '$1 == "R" { print $2 }')"
-  # an approval or a numbered decision the user owes holds the tasks that read it
   approvals="$(printf '%s\n' "$SG_ASKS" | awk -F'\t' 'index($1, "approve:") == 1 { print substr($1, 9) } $1 ~ /^decide:D[0-9]+$/ { print substr($1, 8) }')"
   cur="$(_sitrep_ask "$plan" reader_q_step "$plan" | sed -n 's/^n=\([0-9][0-9]*\).*/\1/p')"
 
@@ -1320,9 +1316,7 @@ SITREP_SIT
     SG_W_TT="$tn $(english_noun "$tn" task tasks), $to min against $ts sized min"
     [ "${nol:-0}" -eq 0 ] || SG_W_TT="$SG_W_TT; $nol landed $(english_noun "$nol" task tasks) with no launch or landing on record"
   fi
-  # the chain is the heaviest by weight; build tasks scale once 3 or more have landed, else 1×
   if [ "${bn:-0}" -ge 3 ] && [ "${bs:-0}" -gt 0 ]; then ratio="$bo/$bs"; else ratio="1/1"; fi
-  # only an ask waiting on the user holds a task on you
   held="$(printf '%s\n' "$SG_ASKS" | awk -F'\t' 'NF >= 2 && $1 != "" && $5 == "user" { h = $2; gsub(/,| and /, " ", h); m = split(h, w, " "); for (i = 1; i <= m; i++) print w[i] }')"
   wts="$(sitrep_close_weights "$rows" "$now" "$ratio" "$held" "$launches")"
   chain="$(sitrep_chain "$plan" "$rows" "$wts" "$edges")" || chain=""
@@ -1534,10 +1528,8 @@ sitrep_standing() {
     for (i = 1; i <= n; i++) { k = index(u[i], "@"); print "  " $1 " covered " substr(u[i], 1, k - 1) " · " substr(u[i], k + 1) } }'
 }
 
-# sitrep_m <key> <value> <what it measures> <unit> <source: … or basis: …> -> one measured line of the sheet
 sitrep_m() { printf '%s: %s — %s · unit: %s · %s\n' "$1" "$2" "$3" "$4" "$5"; }
 
-# sitrep_sheet -> the sheet from sitrep_gather's SG_* facts, in its order
 sitrep_sheet() {
   printf '%s\n' "$SITREP_SHEET_HEAD"
   printf 'run.release: %s\nrun.name: %s\nrun.wave: %s\nrun.now: %s\nrun.step: %s\n' "$SG_RELEASE" "$SG_NAME" "$SG_WAVE" "$SG_NOWW" "$SG_STEP"
@@ -1615,7 +1607,6 @@ sitrep_save() {
   fi
 }
 
-# sitrep_saved_age <root> <plan> -> the saved sheet's age in seconds, or `missing` when there is none for this plan
 sitrep_saved_age() {
   local f at plan now
   f="$(sitrep_saved "$1" "$2")"
@@ -1719,7 +1710,6 @@ sitrep_whole_runs() {
   printf '%d planned, %d unplanned, %d without a result · target %d planned, at most %s unplanned\n' "${p:-0}" "${u:-0}" "${x:-0}" "${t:-0}" "${m:-1}"
 }
 
-# sitrep_ask_words -> `<title> — holds <what>` per ask, ` · waits on <what>` for an event wait
 sitrep_ask_words() {
   printf '%s\n' "$SG_ASKS" | awk -F'\t' 'NF >= 3 && $1 != "" { w = ""; if (index($5, "event ") == 1) w = " · waits on " substr($5, 7); print $3 " — holds " $2 w }'
 }
@@ -2175,7 +2165,6 @@ sitrep_tick_line() {
     sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
     if [ "${5:-}" != own ]; then
       said_load; person_name "$root" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
-      # An answer is an option's number, bare or after the decision's own name.
       opt="${reply#"$d": }"; case "$opt" in ''|*[!0-9]*) opt="" ;; esac
     fi
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
@@ -2331,7 +2320,6 @@ sitrep_tick_line() {
         printf '%s\n' "$RS_L2"
         for RS_K in plan branch "working branch" continuation; do handoff_line "$RS_FILE" "$RS_K"; done
         exit 0 ;;
-      # a parked run is closed and its work left on its branch: nothing is bound
       'resume point: PARKED on '*)
         say "resume — '$RS_SHOWN' is the closed form, and the run is parked: its work is kept on its branch, not merged; the plan's Wake Note says what it waits on. Nothing was bound or adopted."
         printf '%s\n' "$RS_L2"
@@ -2339,7 +2327,6 @@ sitrep_tick_line() {
         exit 0 ;;
     esac
     RS_PLAN_REL="$(handoff_line "$RS_FILE" plan)"; RS_PLAN_REL="${RS_PLAN_REL#plan: }"
-    # a document written with no run names no plan: its Next is printed
     if [ -z "$RS_PLAN_REL" ]; then
       say "resume — '$RS_SHOWN' was written with no run bound: nothing to bind or adopt. Read it whole, then do Next 1:"
       awk '$0 == "Next" { f = 1; next } f && $0 == "" { exit } f { print }' "$RS_FILE"
@@ -2387,7 +2374,6 @@ sitrep_tick_line() {
       fi
       RS_ENGAGED=now
     fi
-    # a scale with no Patrol (lib/scale.sh `scale_patrol`) is not ticked
     RS_PATROL=yes
     if bionic_need scale.sh scale_patrol && [ "$(scale_patrol "$RS_PLAN")" = no ]; then
       RS_PATROL=no
@@ -2414,7 +2400,6 @@ sitrep_tick_line() {
     else printf 'settled: none — no ruling in the run'"'"'s log, %s\n' "${RS_LOG#"$REPO_REAL"/}"; fi
     RS_OWED="$( { bind_sessions "$RS_PLAN" 2>/dev/null; printf '%s\n' "$SESSION_ID"; } | awk 'NF && !s[$0]++' \
       | while IFS= read -r RS_S; do OWED_ROOT="$REPO_REAL" OWED_SID="$RS_S" owed_list 2>/dev/null; done | awk -F'\t' 'NF && !k[$1]++')"
-    # the sheet's reader of open decisions, each owed once
     RS_PAGES="$(pages_open "$RS_PLAN" "$RS_LEDGER")"
     RS_OWED="$(printf '%s\n' "$RS_OWED" | pages_owed "$RS_PAGES")"
     RS_OPEN="$(printf '%s\n' "$RS_OWED" | awk -F'\t' 'NF && $1 != "" { k = $1; r = $4; sub(/^poker: /, "", r); if (r == "") r = $3
@@ -2489,7 +2474,6 @@ sitrep_tick_line() {
     else printf 'running: none\n'; fi
     RS_AT="$(handoff_line "$RS_FILE" instant)"; RS_AT="${RS_AT#instant: }"
     [ -n "$RS_AT" ] || { RS_AT="$(handoff_line "$RS_FILE" written)"; RS_AT="${RS_AT#written: }"; }
-    # landed after the handoff, in landing order, from the held fold
     if { [ "$_SITREP_FACTS_PLAN" = "$RS_PLAN" ] || _sitrep_hold "$RS_PLAN"; } && RS_PUB="$(sitrep_facts "$RS_PLAN" published)"; then
       RS_LANDED="$(printf '%s\n' "$RS_PUB" | awk -F'|' -v at="$RS_AT" "$_READER_AWK"'
         { r = line_kv("row"); t = line_kv("at") }

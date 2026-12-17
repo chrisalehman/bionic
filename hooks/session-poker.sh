@@ -350,7 +350,6 @@ case "$VERB" in
     # orchestrator's call that registers a fourth fix on one file, through lib/roster.sh `ruling_call`.
     ruling_flags "$@"; set -- ${RULE_REST[@]+"${RULE_REST[@]}"}
     TA_CALL_FACTS=(${RULE_PARTS[@]+"${RULE_PARTS[@]}"}); RULE_REST=()
-    # A task-add call names its row, whose size is its minutes.
     case " ${TA_CALL_FACTS[*]-} " in *" adds="*) usage "task-add takes no --adds: the row's size cell is the minutes its call adds." ;; esac
     while [ $# -gt 0 ]; do
       case "$1" in
@@ -386,7 +385,6 @@ case "$VERB" in
     case "${*: -1}" in --born) usage "task-add: --born takes a value: the findings the row answers, <record>#<n>[,<record>#<n>…], 'review S<n> <on|off>', the reviewer's rating, own, the orchestrator's own call, or regression:<name>, the test whose regression red the row fixes." ;; esac
     if [ $# -ge 2 ] && [ "${*: -2:1}" = "--born" ]; then
       TA_BORN="${*: -1}"
-      # THE OPERAND'S OLD SPELLING IS REFUSED: the row is not written.
       case "$TA_BORN" in *:*) if declare -F alias_gone >/dev/null 2>&1 && alias_gone born-operand "${TA_BORN%%:*}:"; then die "REFUSED — $ALIAS_GONE_SAID. The plan is unchanged."; exit 1; fi ;; esac
       case "$TA_BORN" in
         'review S'[1-4]' on'|'review S'[1-4]' off'|own) : ;;
@@ -568,7 +566,6 @@ case "$VERB" in
     [ $# -eq 1 ] && case "$1" in ''|*[!A-Za-z0-9._-]*) false ;; esac || usage "$VERB takes the plan row's id, as T7."
     QA_ROW="$1"
     ;;
-  # The commit, the working head when none; a commit holds no space, so words are the usage error.
   check-from)
     [ $# -le 1 ] && case "${1:-}" in *[[:space:]]*) false ;; esac || usage "check-from takes no words, only optionally a commit the working head holds: the person's word is read from what they typed."
     CF_AT="${1:-}"
@@ -592,7 +589,6 @@ case "$VERB" in
     case "$#:${1:-}" in 2:give|2:lift) ;; *) usage "standing takes give <scope> or lift <n>." ;; esac
     SG_ACT="$1"; SG_ARG="$2"
     ;;
-  # No words: the order is the words the user typed after "order:"; lift ends the open order.
   order)
     OR_LIFT=""
     case "$#:${1:-}" in 0:) ;; 1:lift) OR_LIFT=yes ;; *) usage "order takes no words, or lift: the order is the words the user typed after \"order:\"." ;; esac
@@ -664,13 +660,11 @@ $1"; shift ;;
     FM_ID="$1"; FM_TO="$2"; FM_WHY_RAW=""
     [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || FM_WHY_RAW="$3"
     ;;
-  # No operand: the range is the last release to the working head.
   release-check)
     [ $# -eq 0 ] || usage "release-check takes no arguments: it runs from the nearest tag reachable from the plan's integration-branch that is a proper ancestor of the working head (else its base-sha) to that head."
     ;;
   # The command is the project's regression-command:, else tests/run.sh; the verb reads and refuses its own flags.
   regression-run) : ;;
-  # Each takes `--watch` or nothing.
   tick|interval)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --watch ]; } || usage "$VERB takes no arguments, or --watch."
     ;;
@@ -745,7 +739,6 @@ $1"; shift ;;
     done
     [ -n "$SR_ARG" ] || usage "stop-run takes the name of a roster row (or a run id, or a gate request id) whose run to stop."
     case "$SR_WHY" in *$'\n'*|*$'\r'*|*'|'*) usage "stop-run --why takes one line, without a '|'." ;; esac
-    # A stop by hand, or by a --machine caller, says why; a report sends nothing and needs none.
     case "$SR_REPORT_ONLY:$SR_WHY" in
       yes:*|*:*[![:space:]-]*) ;;
       *) die "REFUSED — stop-run stops a run by hand, and says why: --why '<what went wrong, what the tool lacked>'. Nothing was stopped."; exit 2 ;;
@@ -961,7 +954,6 @@ resolve_run() {  # <project root> <session id> -> sets POKER_RUN_PLAN / POKER_RU
     bound-open)
       POKER_RUN_PLAN="$path"; POKER_RUN_OPEN=yes ;;
     fallback)
-      # Announced through lib/run.sh's advisory, never acted on; `die` prints and the verb goes on.
       POKER_RUN_PLAN=""; POKER_RUN_OPEN=no
       die "$(run_unbound_advisory "$path")" ;;
     bound-closed)
@@ -969,14 +961,12 @@ resolve_run() {  # <project root> <session id> -> sets POKER_RUN_PLAN / POKER_RU
       POKER_RUN_PLAN="$path"; POKER_RUN_OPEN=no
       die "bound plan closed — $path; this session has no open run" ;;
     bound-unreadable)
-      # Carried, and open is neither yes nor no.
       POKER_RUN_PLAN="$path"; POKER_RUN_OPEN=unreadable
       die "bound plan unreadable — $path; restore read access to it" ;;
     none)
       POKER_RUN_PLAN="$(active_plan "$repo")" || POKER_RUN_PLAN=""
       POKER_RUN_OPEN=no ;;
     *)
-      # A verdict this tick does not know resolves nothing.
       POKER_RUN_PLAN=""; POKER_RUN_OPEN=no ;;
   esac
   return 0
@@ -1141,13 +1131,11 @@ sched_facts_state() {  # <project root> -> sets UNITS_FACTS_STATE, or clears it
   return 0
 }
 
-# run_row_of <roster file> <name> -> the name's latest row on that roster carrying a run record
 run_row_of() {
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
   awk -v k="|name=$2|" 'index($0 "|", k) && index($0, "|run_log=") { l = $0 } END { if (l != "") print l }' "$1" 2>/dev/null
 }
 
-# run_load_row <row> <roster file> -> RUN_* from a roster row's run record; 1 when it carries none
 run_load_row() {
   RUN_OUT="$(line_field "$1" run_log)"
   [ -n "$RUN_OUT" ] || return 1
@@ -1188,7 +1176,6 @@ run_read() {
   return 0
 }
 
-# run_state_words -> the state as adopt and the tick print it, after run_read
 run_state_words() {
   case "$RUN_STATE" in
     RUNNING)  printf 'RUNNING pid=%s elapsed=%ss run=%s' "$RUN_PID" "${RUN_ELAPSED:-?}" "$RUN_ID" ;;
@@ -1412,7 +1399,6 @@ poker_door() {
   esac
 }
 
-# A cell value the plan can hold: no pipe, tab or line break. 0 when it can.
 plan_verb_value_ok() {
   case "$1" in *'|'*|*$'\t'*|*$'\n'*|*$'\r'*) return 1 ;; esac
   return 0
@@ -1461,7 +1447,6 @@ FINDING_READ
   return 0
 }
 
-# The command a person runs for one of the plan-row verbs, quoted where it must be.
 launch_sync_hand() {  # <verb> <operand>...
   local out a
   out="bash ${POKER_WORD} $1"; shift

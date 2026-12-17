@@ -75,8 +75,9 @@ land    a person's landing (the line lands a row with ready). With
         publish lock; then removes the tree, prunes, keeps the branch. The
         record's published line carries who, the time and the reason:
         under CLAUDECODE=1 the orchestrator, or on --starter person the
-        git user and the person's latest message. With --suites <a,b> --green-at
-        <commit> --log <path>, all three or none, what the person says of
+        git user and the message the one door took: one that states the act,
+        or a yes to its question. With --suites <a,b> --green-at <commit>
+        --log <path>, all three or none, what the person says of
         the writer's run is recorded too: one green verdict per suite,
         keyed by that commit (one the row's head holds), its log that
         path; nothing is run for it. Reads the session from

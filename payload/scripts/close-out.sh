@@ -123,7 +123,6 @@ co_delivered_now() {
   proof_hold_end
   [ "$(co_ask reader_q_step 2>/dev/null | sed -n 's/^state=//p')" = delivered ]
 }
-# co_hold_release -> always 0, prints nothing: the delivered run's merge is no longer held
 co_hold_release() {
   [ "$CO_HOLD" = yes ] || return 0
   CO_HOLD=no
@@ -146,7 +145,6 @@ usage() {
   echo "       --deployed, --verified, --monitored  what was deployed, how it was verified and how it is monitored," >&2
   echo "                    owed when the plan names a deploy_target and refused when it names none" >&2
 }
-# co_deploy_ask <deployed|verified|monitored> -> what that option asks for, in a person's words
 co_deploy_ask() {
   case "$1" in deployed) printf 'what was deployed, and where' ;; verified) printf 'how the deploy was verified' ;; *) printf 'how the deploy is monitored' ;; esac
 }
@@ -282,20 +280,17 @@ scale_cell "$CO_SCALE" branch >/dev/null 2>&1 || CO_SCALE=wave
 
 # The merge is read, never made (lib/line.sh `line_merge_seen`); the tail runs once it says merged.
 CO_INTEGRATE="$(scale_cell "$CO_SCALE" integrate 2>/dev/null)" || CO_INTEGRATE=pr
-# co_pr_owed -> 0 when the act is `pr` and the working branch exists, not yet reachable from the integration branch
 co_pr_owed() {
   [ "$CO_INTEGRATE" = pr ] || return 1
   git -C "$ROOT" rev-parse --verify -q "refs/heads/$WORKING" >/dev/null 2>&1 || return 1
   ! git -C "$ROOT" merge-base --is-ancestor "$WORKING" "$INTEGRATION" 2>/dev/null
 }
-# co_into -> `merged`, or `to be pulled` while the pull request is owed and no merge was read
 co_into() { if [ -z "${CO_MERGE_COMMIT:-}" ] && co_pr_owed; then printf 'to be pulled'; else printf 'merged'; fi; }
 # The closed form's two lines, which session-poker.sh `handoff` prints too, through `closed-form`.
 co_resume_point() {
   if [ "$PARKED" = yes ]; then
     printf 'resume point: PARKED on %s @ %s — %s' "$WORKING" "$(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null || printf '?')" "$PARKED_WHY"
   else
-    # The instant asked for, else the delivery fact's, else the minute close-out holds.
     local at="${CO_AT:-}"
     [ -n "$at" ] || at="$(co_step9_at 2>/dev/null)" || at=""
     [ -n "$at" ] || at="$NOW"
@@ -352,7 +347,6 @@ fi
 # ─── Act 1: merge
 
 MERGE_LINE=""
-# co_parked_merge_line -> the merge line of a parked plan: where the work is, unmerged
 co_parked_merge_line() {
   printf 'parked on %s @ %s — not merged into %s (%s)' "$WORKING" "$(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null || printf '?')" "$INTEGRATION" "$PARKED_WHY"
 }
@@ -389,7 +383,6 @@ co_merge_verdict() {
     *) printf 'WOULD REFUSE — %s: %s' "$(bionic_unread "whether $WORKING @ ${CO_MERGE_WS:-?} is merged")" "$CO_MERGE_WHY"; return 1 ;;
   esac
 }
-# co_merge_holds -> a merge not seen, in the ask title's few words
 co_merge_holds() {
   case "$CO_MERGE_RC" in
     1) case "$CO_MERGE_WHY" in "correction "*) printf 'a correction row stands open' ;; *) printf 'the working branch is not merged' ;; esac ;;
@@ -601,7 +594,6 @@ co_hand_holds() {  # -> sets CO_HH_LINE
   if [ -n "$out" ]; then CO_HH_LINE="$out"
   else CO_HH_LINE="hand-holds: not read — $(bionic_unread "session-poker.sh landing-report --hand-holds $PLAN")"; fi
 }
-# The hand acts: per kind, its count and each distinct reason once; none, no section.
 CO_HA_LINES=""
 CO_HA_READ=no
 co_hand_acts() {  # -> CO_HA_LINES: `hand act: <kind> · <n> · <reasons>` per kind, or a failed read's sentence
@@ -616,7 +608,6 @@ co_hand_acts() {  # -> CO_HA_LINES: `hand act: <kind> · <n> · <reasons>` per k
     END { for (i = 1; i <= m; i++) printf "hand act: %s · %d · %s\n", o[i], n[o[i]], r[o[i]] }')" \
     || CO_HA_LINES="hand acts: not read — $(bionic_unread "the run's facts")"
 }
-# co_hand_acts_section -> `## Hand acts` and its lines, fenced; a failed read unfenced; nothing with no act
 co_hand_acts_section() {
   [ "$CO_HA_READ" = yes ] || co_hand_acts
   [ -n "$CO_HA_LINES" ] || return 0
@@ -1127,7 +1118,6 @@ co_cont_has_heading() {  # <heading> -> 0 when the existing continuation carries
        END { exit !found }' "$CONT" 2>/dev/null
 }
 co_cont_has_deferrals() { co_cont_has_heading "## Deferrals"; }
-# co_deferrals_section -> the heading, always, then this run's deferrals and what it carries
 co_deferrals_section() {
   local lines="$CO_DEFER"
   [ -z "$CO_CARRIED" ] || lines="${lines:+$lines
@@ -1192,7 +1182,6 @@ co_added_ids() {  # <lines> -> the ids, space-joined
 # The other sections are inserted when absent and take missing lines, none twice; any `hand-holds: ` or
 # `governed-by: ` line counts, since a second close's reading must not contradict the first.
 co_cont_missing_under() {  # <heading> <prefix|""> <wanted lines> -> the wanted lines the section lacks, in order;
-  # CO_UNFENCED=1 counts only the section's unfenced lines as present
   CO_WANT="$3" CO_HEAD="$1" CO_PFX="$2" CO_UNF="${CO_UNFENCED:-}" awk '
     BEGIN { n = split(ENVIRON["CO_WANT"], w, "\n"); p = ENVIRON["CO_PFX"]; unf = (ENVIRON["CO_UNF"] == "1") }
     /^[[:space:]]*```/ { fence = !fence; next }
@@ -1280,7 +1269,6 @@ co_landings_section() {
   fi
 }
 
-# co_hand_holds_section -> `## Hand-holds` and CO_HH_LINE, fenced; a failed reading is its sentence, unfenced.
 co_hand_holds_section() {
   [ -n "$CO_HH_LINE" ] || co_hand_holds
   printf '## Hand-holds\n\n'
@@ -1290,7 +1278,6 @@ co_hand_holds_section() {
   esac
 }
 
-# co_scorecard_section -> `## Scorecard` and CO_SC_LINES, as the hand-holds are.
 co_scorecard_section() {
   [ -n "$CO_SC_LINES" ] || co_scorecard
   printf '## Scorecard\n\n'
@@ -1300,7 +1287,6 @@ co_scorecard_section() {
   esac
 }
 
-# co_governed_section -> `## Governed by` and CO_GOV_LINES, fenced.
 co_governed_section() {
   [ -n "$CO_GOV_LINES" ] || co_governed
   printf '## Governed by\n\n```\n%s\n```\n' "$CO_GOV_LINES"
@@ -1315,7 +1301,6 @@ co_inherited_section() {
   printf '## Inherited debt\n\n```\n%s\n```\n' "$lines"
 }
 
-# co_task_count -> the plan's build rows not dropped; 0 with no table.
 co_task_count() {
   units_rows "$PLAN" 2>/dev/null | awk -F'\t' '$3 == "build" && $10 != "dropped" { n++ } END { print n + 0 }'
 }
@@ -1363,7 +1348,6 @@ continuation_template() {
     fi
   fi
   reviews="$(co_reviews_text)"
-  # A parked run's header says where the work is, and why.
   if [ "$PARKED" = yes ]; then
     ws="$(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null)"
     head="Parked $NOW on \`$WORKING\` @ ${ws:-?}; the merge into \`$INTEGRATION\` ($INTEGRATION at $sha) was not made: $PARKED_WHY
@@ -1551,9 +1535,7 @@ epic_row_missing() {
   fi
   return 0
 }
-# co_epic_branch -> the integration branch, or a parked run's working branch
 co_epic_branch() { if [ "$PARKED" = yes ]; then printf '%s' "$WORKING"; else printf '%s' "$INTEGRATION"; fi; }
-# co_shipped_sha [branch] -> the merge this close read, else <branch>'s head (the epic branch's), short.
 co_shipped_sha() { git -C "$ROOT" rev-parse --short "${CO_MERGE_COMMIT:-${1:-$(co_epic_branch)}}" 2>/dev/null; }
 
 epic_row() {
@@ -1566,7 +1548,6 @@ epic_row() {
   [ -z "$missing" ] || _co_refuse "$missing"
   sha="$(co_shipped_sha)"
   adrs="$(epic_adrs_cell)"
-  # The shipped cell of a parked wave reads `parked <date>, <working branch> @ <sha>`.
   printf '| %s | %s | `%s` | `%s`, `.requirements.md` | %s | %s%s, %s @ %s |\n' \
     "$WAVE_NUM" "${RELEASE:-—}" "${PLAN##*/}" "$spec" "$adrs" "$([ "$PARKED" = yes ] && printf 'parked ')" "$TODAY" "$(co_epic_branch)" "$sha"
 }
@@ -1770,7 +1751,6 @@ co_handoff_write() {  # -> the closed document written, a session's sections kep
   return 1
 }
 
-# co_close_handoff -> the closed handoff written, its place appended to the run's log, both read back
 co_close_handoff() {
   local got
   co_handoff_write || _co_refuse "$(bionic_unwritten "the closed handoff at $CO_HO_FILE")"
@@ -1831,7 +1811,6 @@ PREFLIGHT_RC=0
 PREFLIGHT_LINE=""
 PREFLIGHT_ERR=""
 
-# co_parked_wt_line -> the worktree line of a parked plan: nothing removed, its trees named
 co_parked_wt_line() {
   co_census
   printf 'none — parked, the work is kept%s' "${CO_WT_ALL:+ ($(printf '%s' "$CO_WT_ALL" | sed 's/ /, /g'))}"
@@ -1839,7 +1818,6 @@ co_parked_wt_line() {
 
 # presence_missing -> the first thing a later act needs that the files lack, or nothing; asked before the first act.
 presence_missing() {
-  # A `|` in release: would split the epic row's version cell.
   case "$RELEASE" in
     *'|'*) printf 'the release: field of the plan holds a | (%s), which would split the version cell of the epic row; write the release without one' "$RELEASE"; return 0 ;;
   esac
@@ -2166,8 +2144,6 @@ co_pause_after_wipe() {
 }
 
 do_run() {
-  # Nothing is touched until each passes, in order: the step, rows out, the deploy, presence, the owed criteria, the
-  # standing instructions, the session's binding, the merge, the census, the facts and the gate's pre-flight.
   [ "$CURRENT" = 8 ] || _co_refuse "$STEP_REFUSAL"
   co_rows_out
   co_deploy_judge
@@ -2178,7 +2154,6 @@ do_run() {
   [ -z "$CO_OWED_WHY" ] || _co_held "a criterion owed at step 9 is unproved" "$CO_OWED_WHY — nothing was done"
   co_instructions
   [ -z "$CO_INSTRUCT_WHY" ] || _co_held "a standing instruction has no home" "$CO_INSTRUCT_WHY — nothing was done"
-  # A parked plan has no landing, merge readback or census.
   CO_LANDS=""
   if [ "$PARKED" = no ]; then
     CO_LANDS="$(co_lands_rows)"
