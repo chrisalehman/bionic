@@ -970,12 +970,12 @@ lv_ev() { bash -c '. "$1/reader.sh" && reader_facts "$2"' _ "${LIB%/*}" "$LV_P" 
 call units_born_event "$LV_P" T2 "review S1 on" "record/w/r.md#1"; BN_RC=$CALL_RC
 call units_born_event "$LV_P" T1
 expect_eq "BORN-1 the writer appends one born event per row, the reader lists each once" "0 1 1" "$BN_RC $(lv_ev born T2) $(lv_ev born T1)"
-expect_eq "BORN-2 the cap's count, the findings and the marks read the review-born row from the log; the plain one is none of them" \
-  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1|T2	review	S1 on" \
-  "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")|$(call units_born_marks "$LV_P")"
+expect_eq "BORN-2 the cap's count and the findings read the review-born row from the log; the plain one is neither of them" \
+  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1" \
+  "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")"
 printf '\n## SDLC State\n\n- T1: born: review S2 on of=record/w/r.md#2\n' >> "$LV_P"
 expect_eq "BORN-3 a born marker in the page's text, with no born event, is no born row: the born rows are the log's alone" \
-  "T2	review	S1 on|T2	pending	record/w/r.md#1" "$(call units_born_marks "$LV_P")|$(call units_born_findings "$LV_P")"
+  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1" "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")"
 sed -i.bak '/^## SDLC State$/,$d' "$LV_P"
 
 section "§BACK — a launch taken back is the log's cancel, the plan untouched"

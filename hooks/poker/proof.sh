@@ -860,17 +860,19 @@ command: %s
         exit 1 ;;
     esac
     plan_verb_open proof-add
-    # A review reads what the walk left: it is refused while a walk row owes its walk proof (`proof_walks_owed`).
-    if [ "$PF_KIND" = review ]; then
-      PF_WALKS="$(proof_walks_owed "$PV_PLAN" "$PV_REPO")"
+    # A review that reads the run (lib/plan-read.sh `reads_run`) is refused while the walk or the full run owes its
+    # proof (`proof_run_owed`); adversarial and structure read the code alone and register once the build lands.
+    [ "$PF_KIND" != review ] || poker_need plan-read.sh plan_reads_run "proof-add with the same arguments"
+    if [ "$PF_KIND" = review ] && plan_reads_run "$PF_QUESTION"; then
+      PF_WALKS="$(proof_run_owed "$PV_PLAN" "$PV_REPO")"
       case $? in
         0)
-          die "REFUSED — a review waits on every walk, and no walk proof names the record of $(printf '%s\n' "$PF_WALKS" \
-            | awk -F'\t' -v c="bash $HOOK_DIR/session-poker.sh" '{ printf "%s%s (register it: %s proof-add walk %s)", (n++ ? ", " : ""), $1, c, $2 }'); register the walk, then this review again. The plan is unchanged."
+          die "REFUSED — ${PF_QUESTION:-a review naming no question} reads the walk and the full run, and no proof stands for $(printf '%s\n' "$PF_WALKS" \
+            | awk -F'\t' -v c="bash $HOOK_DIR/session-poker.sh" '{ printf "%s%s, its %s (register it: %s proof-add %s %s)", (n++ ? "; " : ""), $1, ($2 == "walk" ? "walk" : "full run"), c, $2, $3 }'); register them, then this review again. The plan is unchanged."
           exit 1 ;;
         1) : ;;
         *)
-          poker_unread "the plan's walk rows or the run's walk proofs" "proof-add with the same arguments" 1 ;;
+          poker_unread "the plan's walk and full-run rows or the run's proofs of them" "proof-add with the same arguments" 1 ;;
       esac
     fi
     PF_DOCS="$(docs_root "$PV_REPO")"

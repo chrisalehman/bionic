@@ -49,11 +49,11 @@ tl_said() { printf '%s\n' "$OUT" | /usr/bin/grep "NOT-LANDED $1 "; }
 for f in r21 t22 walk r24a r24b r26; do printf 'question: evidence\nresult: pass\nscope: piece\nverdict: CONFIRMED\n' > "$TL/$TL_D/$f.md"; done
 mkdir -p "$TL/.bionic/docs/record/wave-02-other"; printf 'what the check read\n' > "$TL/.bionic/docs/record/wave-02-other/walk.md"
 TL_ROWS0="$(/usr/bin/grep -E '^(\| T2[1-5] |- T2[1-5]:)' "$TL_P")"
-poke "$TL" tick
+poke "$TL" tick; TL_O0="$OUT"
 expect_eq "TL-1 every record stands and nothing is registered: no row lands" "pending pending pending pending|0" \
   "$(tl_state T21) $(tl_state T22) $(tl_state T23) $(tl_state T24)|$(cat "$(run_log "$TL_P")" 2>/dev/null | /usr/bin/grep -c '|ev=published|row=T2[1-6]|')"
-expect_eq "TL-2 a review row waits on the walk T23 while it is out: the tick tells no registration of T21 or T26 (TL-3 and TL-4 read the same lines)" \
-  "|" "$(tl_said T21)|$(tl_said T26)"
+expect_eq "TL-2 the evidence review T21 waits on the walk T23 while it is out: the tick tells no registration of it, and tells the structure review T26's at once (TL-3 and TL-4 read the same lines)" \
+  "|1" "$(tl_said T21)|$(tl_said T26 | /usr/bin/grep -c 'proof-add review')"
 expect_contains "TL-3 the regression row waits on the whole run's proof at the head" "proof-add regression" "$(tl_said T22)"
 expect_contains "TL-4 the walk row waits on the walk's proof naming its record" "proof-add walk $TL_RD/walk.md" "$(tl_said T23)"
 expect_contains "TL-5 a record row naming two records and no artifact cell names the edit" "edit the artifact cell of T24 in the plan" "$(tl_said T24)"
@@ -93,8 +93,8 @@ expect_eq "TL-9 …and no row or step line of theirs is written" "$TL_ROWS1" "$(
 expect_eq "TL-9b …the rows read as they did before any tick" "$TL_ROWS0" "$TL_ROWS1"
 expect_eq "TL-10 T22 landed, T25 is ready" "T25" "$(cd "$TL" && bash -c '. "$1/fill.sh" >/dev/null 2>&1; fill_ready_set "$2" 99999 0' _ "$(dirname "$S46_LIB")" "$TL_P" 2>/dev/null | /usr/bin/grep -x T25)"
 poke "$TL" tick
-expect_contains "TL-5b once the walk lands, the review row is told its registration; its task cell's escaped bar leaves the artifact cell its own" \
-  "proof-add review" "$(OUT="$TL_O1"$'\n'"$OUT"; tl_said T26)"
+expect_contains "TL-5b the structure review row is told its registration; its task cell's escaped bar leaves the artifact cell its own" \
+  "proof-add review" "$(OUT="$TL_O0"$'\n'"$TL_O1"$'\n'"$OUT"; tl_said T26)"
 expect_eq "TL-11 a landed row is not landed twice" "1 1" "$(tl_pub T22) $(tl_pub T23)"
 poke "$TL" tick --watch
 expect_eq "TL-11b …and a pass names a landed row no more, the refused still" "yes|" "$(grep -q 'NOT-LANDED T2' <<< "$OUT" && echo yes)|$(grep -o 'NOT-LANDED [^-]*' <<< "$OUT" | grep -o T22)"
