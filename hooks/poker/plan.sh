@@ -1752,7 +1752,7 @@ BRF_EOF
       die_run "REFUSED — row $ST_ID names no role: $ST_SAID" "$ST_AGAIN --role bionic:$ST_OFFER"
       exit 1
     fi
-    # A row waits as the tick reads it (`units_waiting`), but for a correction's merge, which start reads itself below.
+    # The tick's waits (`units_waiting`), less a correction's merge, which start reads below.
     ST_W="$(units_waiting "$PV_PLAN" "$(fill_step_token "$PV_PLAN")" 2>/dev/null | awk -F'\t' -v r="$ST_ID" -v k="$ST_KIND" \
       '$1 == r && $2 != "unborn" && ($2 != "merge" || k != "correction") { printf "%s; ", $2 }')"
     [ -z "$ST_W" ] || { die_run "REFUSED — row $ST_ID waits on ${ST_W%; }; start it once that is met. Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_ID"; exit 1; }
@@ -1928,7 +1928,7 @@ RR_MATRIX
   rr_unstated() {
     rr_gap "$1, and no finding${2:+ ($2)} states what you would see go wrong if it is waived" "finding-move ${2:-<record>#<n>} stated '<what goes wrong>'"
   }
-  # An early draw withdraws the newest unanswered page: its asks close; the reply refuses it.
+  # An early draw withdraws the newest unanswered page and closes its asks.
   rr_withdraw() {
     local f k; f="$(ls -t "$RR_DIR"/release-approval-*.md 2>/dev/null | head -1)"
     [ -f "$f" ] && ! /usr/bin/grep -q '^replied: ' "$f" || return 0
@@ -2250,7 +2250,7 @@ RR_OWED
         continue
       fi
       line="$(proof_last_line "$PV_PLAN" review "$q" 2>/dev/null)"; why="not held at this head"; fid=""
-      # A failing review's waiver says what its worst standing finding lets go wrong.
+      # A failing review's waiver is its worst standing finding's sentence.
       if [ "$(rr_proof_field "$line" result)" = fail ]; then why="failing at this head"
         fid="$(proof_findings_standing "$PV_PLAN" 2>/dev/null | awk -v e="$(rr_proof_field "$line" evidence)#" \
           'index($1, e) == 1 && $4 != "fixed" && (f == "" || $2 < b) { f = $1; b = $2 } END { print f }')"; fi
@@ -2594,7 +2594,7 @@ RR_AGAINST_EOF
       [ -n "$fid" ] || continue
       case $'\n'"$RR_OPEN_ASKS"$'\n' in *$'\n'"$(carry_owed_key "$fid")"$'\n'*) RR_CARRY_OPEN=yes ;; esac
     done <<< "$RR_CARRY"
-    # The page is written before any ask of it opens; drawn again if its ask states other forms.
+    # The page is written before its asks open; drawn again if its ask states other forms.
     RR_PUT=""; [ "$RR_PREVIEW" = yes ] || { [ "$RR_N" -eq 0 ] && [ -z "$RR_CARRY_OPEN" ]; } || RR_FORMS="$RELEASE_WHOLE"
     rr_draw() { RR_TEXT="$(rr_facts | "${BASH:-bash}" "$BIONIC_LIB/../card.sh" release "$RR_DIR/release-facts.md" "${RR_HAP%/*}/release-facts.md")"; }
     if ! rr_draw; then
