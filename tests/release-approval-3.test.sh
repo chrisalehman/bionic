@@ -9,7 +9,8 @@ set -uo pipefail
 . "$(dirname "$0")/release-approval.prelude.sh"
 
 section "§SENTENCE: a carry holds its sentence: stated before the card, drawn on it, carried by the reply's move, refused at the card when missing"
-# fails-when: the card renders over a carry with no sentence, or puts its approval first; the reply drops a decision from the move; or the Known limits refuse after the one reply.
+# fails-when: the card renders over a carry with no sentence or puts its approval first; the reply drops a decision
+# from the move; or the Known limits refuse after it.
 FC_SA=record/wave-x/structure.md#1; FC_SB=record/wave-x/structure-whole.md#1; FC_SC=record/wave-x/adversarial-whole.md#1
 fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a name could be clearer\nsentence: 1 a name you read is unclear'
 fc_record structure-whole structure whole $'finding: 1 S3 on lib/x.sh:1 a word could be plainer\nsentence: 1 a word you read is hard'
@@ -129,8 +130,8 @@ expect_eq "OC-5 a run on a side branch outside the head's history answers nothin
 fc_reset
 
 section "§WAIVER-WORDS: a refuted criterion's waiver is the sentence stated for the finding that refutes it, the card is refused while there is none, and a limit the person carried is not put again (AC-16.1, AC-16.2)"
-# fails-when: the waiver prints the test row's words or the criterion's name, or reads not run; the card renders with
-# no sentence; the person's carry of the finding writes no waiver, so the criterion is put to them again.
+# fails-when: the waiver prints the test row's words, the criterion's name or not run; the card renders with no
+# sentence; the person's carry writes no waiver, so the criterion is put again.
 WW_ID=record/wave-x/evidence.md#1
 WW_SAID="If you open two pages at once, the second shows the first page's words."
 fc_record evidence evidence piece $'finding: 1 S2 on lib/x.sh:1 the cache key leaves out the page\nshown: 1 cat lib/x.sh\nrefutes: 1 AC-1.2'
@@ -151,8 +152,8 @@ expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the c
 fc_record evidence evidence piece; fc_retype; fc_unpage
 
 section "§RUNS: the scorecard counts the whole runs from their run lines, and the narrow minutes from the room events"
-# fails-when: the whole runs are counted from their proofs alone, so a stopped run is missing, or its booked copy is not
-# read; or the narrow minutes are counted only while a row is ready, so an hour with rows waiting and room adds nothing.
+# fails-when: whole runs counted from their proofs alone, so a stopped run or its booked copy is missed; or the narrow
+# minutes counted only while a row is ready.
 rr_run() { printf 'run/v1|ev=run|log=%s|head=%s|dirty=0|rc=%s|sha256=0|starter=orchestrator|%sat=2026-10-12T10:%s:00Z\n' "$@"; }  # <log> <head> <rc> <answer fields and a bar, or nothing> <minute>
 rr_rows() {  # <page> -> the page holding the planned whole runs: T5 a point, T9 the regression row
   fc_after_t2 "$1" '| T5 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |\n| T9 | 5 | test | the whole run | T5 | 30 | REQ-1 | — | — |'
@@ -210,9 +211,8 @@ expect_eq "OV-2 AC-9.1 two overrun lines in the log: one line counts them, and t
   "$(fc_has "$OV_T" '2 allowance overruns — record/wave-x/release-facts.md')|$(fc_has "$(fc_facts overrun)" 'runs 7/5, row T4')|$(fc_has "$(fc_facts overrun)" 'tests 31/30, no row')|$(fc_has "$OV_T" 'runs 7/5')"
 
 section "§COUNTS: the record lists each kind of hand act with its count and the list's path, the card prints none of them, and the three counts of hand acts are one"
-# fails-when: rr_facts emits one fact per act; the card draws a line per kind of act or the raw hand-holds line; or the
-# so-far line counts the late turn ends, so it, the hand-holds line's acts= and the sum of the per-kind entries are three
-# numbers; or the verb writes no list.
+# fails-when: one fact per act; a line per kind of act or the raw hand-holds line on the card; the so-far line counts
+# the late checks, so the three counts differ; or no list is written.
 CN_EVS="$FC_GOOD
 $(awk 'BEGIN { for (i = 0; i < 193; i++) {
   t = sprintf("2026-10-12T14:%02d:%02dZ", int(i / 60), i % 60)
@@ -277,8 +277,8 @@ fc_reset
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/hand-acts.md"
 
 section "§LATE-ENDS: the card counts the run's checks that ran late, a turn end's, a command's and a dispatch's, in one line, and prints none when there are none"
-# fails-when: the card draws a line for each late check, counts none or only the turn ends, counts a late command or
-# dispatch as an act by hand, or prints a line when the run had none.
+# fails-when: a line per late check, none, or only the turn ends counted; a late command or dispatch counted as an act
+# by hand; or a line when there were none.
 LE_EV='run/v1|ev=hand|what=%s-unjudged|deadline=7|why=ran out of time|at=2026-10-12T10:%s:00Z'
 LE_EVS="$FC_GOOD
 run/v1|ev=hand|what=amend|why=widen the files|at=2026-10-12T10:30:00Z
@@ -292,9 +292,9 @@ expect_eq "LE-1 five late checks in the log: one line carries the count 5 and th
 expect_eq "LE-2 a run with no late end: the card renders and prints no late-end line" "0|0" "$LE_NONE"
 
 section "§CALLS: the orchestrator's calls are one section, one line of counts by sort and calls.md, whatever their number"
-# fails-when: twenty calls take more lines than five; the section names no record, or its record lists a call without its
-# reason; the card prints a call anywhere else: a count line of calls or raises, or the so-far line's rows. An entry
-# of calls.md ends in no minutes and does not say none is recorded, or the person's raise is not listed as theirs.
+# fails-when: twenty calls take more lines than five; the section names no record, or a listed call has no reason; a
+# call prints elsewhere on the card; a calls.md entry has no minutes and no none recorded, or the person's raise is not
+# listed as theirs.
 ca_rulings() {  # <n> -> n design calls, each with its cause and what was decided
   awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) printf "run/v1|ev=ruling|id=d%d|recorded=%d|writer=-|cause=cause %d|belongs=lib/x.sh|adds=15|answer=pass|by=rule|text=call %d|at=2026-10-12T10:%02d:00Z\n", i, 1792000000 + i, i, i, i }'
 }
@@ -373,9 +373,8 @@ expect_eq "RC-3 AC-25.1 the card prints the tasks landed, the criteria and the w
   "$(rc_card)|$(rn_counts 2026-10-15T00:00:00Z | awk '{ for (i = 1; i <= NF; i++) { split($i, k, "="); v[k[1]] = k[2] } } END { printf "landed=%s tasks=%s criteria=%s waived=%s", v["landed"], v["tasks"], v["criteria"], v["waived"] }')"
 
 section "§AMENDMENTS: the line of calls counts each amendment of the approved plan, and calls.md lists each with the person's words and what it adopted"
-# fails-when: an amendment is on no line of the card; calls.md omits it, its words, what it adopted or the minutes of the
-# rows it added, or quotes the answer recorded where its ask's close holds the words typed; a run with no amendment reads
-# otherwise than before.
+# fails-when: an amendment is on no card line; calls.md omits it, its words, what it adopted or its rows' minutes, or
+# quotes the recorded answer, not the words typed; a run with no amendment reads otherwise.
 AM_EVS="$FC_GOOD
 run/v1|ev=cancel|of=approval|key=step3|by=Pat|said=take T5 and the tools room|via=amend|at=2026-10-12T10:50:00Z
 run/v1|ev=approval|key=step3|by=Pat|said=approved|message=m-1|via=amend|first=2026-10-12T09:00:00Z|added=T5|changed=T1|allowances=overrun-tools|at=2026-10-12T10:50:00Z
@@ -423,9 +422,9 @@ expect_eq "IN-1 I1 and I3 given and not disposed, I2 disposed: one line counts t
 expect_eq "IN-2 the record keeps long words whole" "yes" "$(fc_has "$(fc_facts instruction)" "I3: \"$IN_W and so on\"")"
 
 section "§RAISES: an allowance the approved plan states is raised on the person's reply to its ask, the number in it, and every reader of it reads the raise"
-# fails-when: a raise line of the run's log is absent from the card; budget-rule, the code room or the fix cap reads the
-# approved text past a raise; a raise is written with no reply to its ask, on a number passed to the verb, for an
-# allowance the plan does not state, or names the person with no words beside it, or with no minutes.
+# fails-when: a raise is absent from the card; budget-rule, the code room or the fix cap read the text past a raise; a
+# raise is written with no reply, on a number passed to the verb, for an unstated allowance, or without the person's
+# words or minutes.
 ra_rule() { sed 's/^release: 1\.0\.0$/&\noverrun-tests: 10000/' "$1" > "$1.n" && mv "$1.n" "$1"; }
 ra_said() { gc '|ev=raise|' "$FC_LOG" || :; }
 ra_lib() { ( cd "$RFC" && bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/plan-read.sh" && shift && "$@"' _ "$FC_LIB" "$@" 2>&1 ); }
@@ -489,7 +488,7 @@ expect_eq "RA-12 a budget's ask that proposes a number: yes raises it to that nu
 rm -f "$(fc_on_log owed_approved "$PFC")"
 
 section "§STANDING-USES: the card counts the standing approvals and their uses, the record lists each with one line per use and its date, and none when the log holds none"
-# fails-when: rr_facts stops passing the standing approvals or their uses to the card, or the card draws one for a log with none.
+# fails-when: the standing approvals or their uses do not reach the card, or it draws one for a log with none.
 SU_EVS="$FC_GOOD
 run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=approval:deploy-web|covers=deploy-web:T3:1.1|said=deploys are yours|at=2026-10-12T10:30:00Z
 run/v1|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=2026-10-13T10:31:00Z"
@@ -501,7 +500,8 @@ expect_eq "SU-1 a standing approval and one use: one count line, the record list
 expect_eq "SU-2 a log with no standing approval: the card renders and neither it nor its record names one" "0|0|0" "$SU_NONE"
 
 section "§STANDING-RED: a standing red is named by the tick, the sitrep and the card, each with its suite and head, until its suite next runs green"
-# fails-when: one of the three prints nothing of an open standing red, the card's `standing-red` fact is not emitted, or one of them still names it after a later green verdict of its suite.
+# fails-when: one of the three omits an open standing red, the card's fact is not emitted, or one still names it after
+# a later green verdict of its suite.
 SD_WORDS="its failing lines fail at the accepted head too"
 SD_LINE="standing red a.test.sh at ${FC_C:0:8}: $SD_WORDS"
 SD_STAND="run/v1|ev=standing|head=$FC_C|suite=a.test.sh|lines=1|log=/fixture/standing-a.log|cause=code|against=-|at=2026-10-12T14:00:00Z"
@@ -596,8 +596,8 @@ expect_eq "(sf1-m) the plant keys passes by record path, and under it the card, 
 fc_reset; fc_unpage "$FC_REC"/critic-adversarial*.md "$(roster_of "$RFC")"
 
 section "§PLAIN: a decision says in a sentence what is decided, and for each answer what follows"
-# fails-when: a decision is drawn as an id and a status word alone: a criterion's without its Test design row's words, a
-# finding's without its sentence, an ask's without its own text; an answer names no consequence.
+# fails-when: a decision drawn as an id and a status word alone, without its row's words, its sentence or its own text;
+# an answer names no consequence.
 # pl_plain <decision> -> `<heading words>|<answers>|<answers of four words or more>`
 pl_plain() {
   local a; a="$(fc_answers "$1")"
@@ -664,8 +664,8 @@ expect_eq "(sr3) a structure finding rated S2 registers open (exit 0), and the c
 rm -f "$RFC/.bionic/docs/$SR_REL" "$RFC/.bionic/docs/$SR_REL2" "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
 
 section "§FINDING-STANDS: a finding stands from the pass that raised it until it is settled, whatever pass of its question comes after"
-# fails-when: a replaced pass's open finding leaves the standing list or the card when a later pass registers, or a
-# restated finding loses the sentence its earlier id carries, or keeps a fix the restating pass read.
+# fails-when: a replaced pass's open finding leaves the list or the card when a later pass registers, or a restated
+# finding loses its earlier id's sentence, or keeps a fix the restating pass read.
 fst_rec() {  # <name> <question> <result> <count> [<line>...] -> a pass over B..C in the readers' grammar
   local n="$1" q="$2" r="$3" c="$4"; shift 4
   { printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: piece\nfindings: %s\n' "${FC_B:0:10}" "${FC_C:0:10}" "$q" "$r" "$c"
@@ -729,9 +729,9 @@ expect_eq "(fst8) with no link, two titles are two findings: the earlier lock fi
 fc_reset; fc_unpage "$FC_SEED" "$FC_REC"/critic-adversarial*.md
 
 section "§SLOW-RECORD: the card's record lists each suite past the limit with its seconds, in the tick's sentence, until it next runs under it (AC-38.2, AC-27.1)"
-# fails-when: plan.sh's `slow-suite` fact is not emitted or card.sh lists it nowhere in the record; line_slow_open takes a
-# discarded verdict's time as the suite's newest, or keeps a suite its later run brought under the limit; or the card or
-# the tick spells the slow sentence itself. The limit is one second, as tests/slow-suite.test.sh sets it.
+# fails-when: the `slow-suite` fact is not emitted or not recorded; line_slow_open takes a discarded verdict's time, or
+# keeps a suite a later run brought under the limit; or the card or tick spells the sentence itself. The limit is one
+# second, as tests/slow-suite.test.sh sets it.
 export BIONIC_LINE_SUITE_BAR=1
 sl_v() { printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=tests/%s|result=%s|log=-|actual=%s|at=2026-10-12T10:%s:00Z\n' "$FC_C" "$@"; }
 sl_draw() {  # <events> -> SL_REC, the slow suites the acting draw's record lists; SL_TICK, the tick's slow lines
@@ -755,9 +755,9 @@ expect_eq "sl3 later, a discarded b and c move no time and d runs under the limi
 unset BIONIC_LINE_SUITE_BAR
 
 section "§WHOLE-FORM: the card's ask states the three whole answers, and a whole answer counts only in a form it states"
-# fails-when: the card's ask states any other line; an approved typed for another ask publishes the release or is spent
-# by the reply; the stated form leaves the card unanswered, or its close drops the words typed; or the card's last line
-# names a form its ask does not state.
+# fails-when: the ask states another line; an approved typed for another ask publishes the release or is spent by the
+# reply; the stated form leaves the card unanswered or its close drops the words; or the last line names a form the ask
+# does not state.
 fc_states() { fc_on_log owed_answers_of "$1" "$PFC" "$RFC" | paste -sd';' -; }  # <key>
 fc_said() { gc -F "|message=$1" "$FC_LOG"; }  # <message id> -> how many lines of the run's log name it
 wf_card() { fc_plan "$FC_GOOD"; fc_unpage; fc_typed; }
@@ -783,9 +783,9 @@ expect_eq "WF-5 …approve $WF_COPY still takes it (exit 0), closing its ask on 
 fc_typed_id 'release: approved' ${WF_M}a2; fc_reply
 expect_eq "WF-6 then release: approved answers the card (exit 0), approving the release on that message" "0|1|1" \
   "$RC|$(fc_nrel)|$(gc -F "message=${WF_M}a2" "$WF_P")"
-# fails-when: a word typed to the card's page answers the card drawn again at a new head; or a plain approved typed
-# while another ask stated it approves the release, by the reply or approve release, even once that ask closed; or one
-# typed before that ask opened does not.
+# fails-when: a word typed to the page answers the card redrawn at a new head; a plain approved answers the release
+# while another ask stated it approves it, by the reply or approve release, even once closed; or one typed before that
+# ask opened does not.
 wf_rel() { fc_typed_id "$1" "$2" "$3"; shift 3; poke "$RFC" "$@"; WF_R="$RC|$(fc_nrel)"; }  # <typed> <id> <year> <verb>...
 fc_reset; wf_card; fc_page; fc_typed_id '1 approve' ${WF_M}b0
 s57_commit "$RFC" CHANGELOG.md 'T2: again' >/dev/null; BIONIC_NOW_EPOCH=4102444800 fc_page; fc_ap release; WF_A="$RC"; fc_reply
