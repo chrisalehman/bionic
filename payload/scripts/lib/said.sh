@@ -286,12 +286,24 @@ said_states() {
   [ -n "$SAID_REST" ] || return 1
 }
 
+# said_granted <plan> <root> <key> -> 0 when a ruling closed the ask <key> last: SAID_TAKEN, SAID_MESSAGE, SAID_VIA.
+said_granted() {
+  local d
+  bionic_need reader.sh reader_q_ledger || return 1
+  d="$(owed_lines "$1" "$2" | awk -F'|' -v k="$3" "$_READER_AWK"'line_kv("key") == k { b = line_kv("by"); m = line_kv("message") }
+    END { if (b ~ /^D[1-9][0-9]*$/) print b " " m }')" && [ -n "$d" ] || return 1
+  SAID_MESSAGE="${d#* }"; SAID_VIA="${d%% *}"; SAID_SESSION=""
+  SAID_TAKEN="$(reader_q_ledger "$1" "$SAID_VIA" | awk -F'|' "$_READER_AWK"'line_kv("verb") == "ruled" { s = line_kv("title") " — \"" line_kv("said") "\"" } END { print s }')"
+  [ -n "$SAID_TAKEN" ] || { SAID_VIA=""; return 1; }
+}
+
 # said_door <plan> <root> <key> <by> <question> <wording>[;…] | --prefix <prefix> | --ask <answer> -> 0 the act may be
 # taken, SAID_TAKEN the words it rests on, SAID_MESSAGE, SAID_SESSION, the message used; 2 none can be read; 3 asked,
-# OWED_PROMPT the question; 4 the run's log kept no ask; 5 no message holds words to record; 6 lib/owed.sh unloaded.
-# The one door of an act the person starts, so no word of theirs is taken for one they did not state: their latest
-# message, when it equals a wording or, with --prefix, opens on it with the act's own words after; else their answer
-# to the ask <key>, a plain yes taking it; else that ask is opened. With --prefix the question quotes the latest
+# OWED_PROMPT the question; 4 the run's log kept no ask; 5 no message holds words to record; 6 lib/owed.sh unloaded;
+# 7 a grant not marked used. The one door of an act the person starts, so no word of theirs is taken for one they did
+# not state: a ruled option granting it (`said_granted`, SAID_VIA its decision), its ask closed so it grants once; their
+# latest message, when it equals a wording or, with --prefix, opens on it with the act's own words after; else their
+# answer to the ask <key>, a plain yes taking it; else that ask is opened. With --prefix the question quotes the latest
 # message for <words>, and a yes, or "record it", records those words. With --ask no message states the act: only
 # <answer> or a yes typed after <question> does, and a changed question is a new round, so a yes to one ruling takes
 # no other. The message is used once its round closes here, before the act, so it drives no second act even when
@@ -299,7 +311,7 @@ said_states() {
 # prefix's word, so a yes by the ask's name (`<name>: yes`) never reads as words after the prefix.
 said_door() {
   local plan="$1" root="$2" key="$3" by="$4" q="$5" w="${6:-}" pre="" ans="" asum="" rc words sum="" title
-  SAID_TAKEN=""
+  SAID_TAKEN=""; SAID_VIA=""
   case "$w" in
     --prefix) pre="${7:-}"; w="" ;;
     --ask) ans="${7:-}"; w=""; asum="$(printf '%s' "$q" | cksum)"; asum="${asum%% *}"; sum="$asum" ;;
@@ -307,6 +319,10 @@ said_door() {
   ans="${ans:-${w:-record it}}"
   bionic_need owed.sh owed_open || return 6
   OWED_ROOT="$root"; OWED_PLAN="$plan"
+  if [ -z "$pre" ] && said_granted "$plan" "$root" "$key"; then
+    owed_open --answers - "$key" "$q" "$q" && owed_close "$key" "$by" "" "$SAID_MESSAGE" && return 0
+    return 7
+  fi
   said_states "$plan" "$root" "$w" "$pre"; rc=$?
   [ -z "$pre" ] || sum="$SAID_MESSAGE"
   words="$SAID_WORDS"; title="$q"

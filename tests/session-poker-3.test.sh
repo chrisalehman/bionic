@@ -1210,10 +1210,11 @@ poke "$CA_R" proof-add review record/wave-01-fixture/ca-nobrief.md --question st
 s42_unchanged "CA-12 AC-8.1 a reading whose reader has no kept brief" 1 "$CA_P"
 expect_contains "CA-12b …is held to every call recorded, r3 among them" "leaves call r3 unanswered" "$OUT"
 
-section "§CONFIRM: a failed question passes only on a reading whose head holds every fix landing, registered by a reviewer; a question already passed stays covered over the fixes"
+section "§CONFIRM: a failed question passes only on a reading whose head holds every fix landing, registered by a reviewer; a question that passed before the fixes owes one reading of them all"
 # fails-when: a fix landing covers its own question with no reading past it, so a pass taken before the second fix landed
 # reads covered; a fix task's writer registers the reading; a whole failed reading is never passed by the read of its
-# fixes; or a question that passed before the fixes reads uncovered over them.
+# fixes; a question that passed before the fixes reads covered over them with no reading past them; or it owes a
+# reading per fix where one past the last covers them all.
 # The world: the base, T1's code, then the first fix and the second landed past the failed reading, each born of one of its findings.
 CF_R="$(make_repo confirm)"; ( cd "$CF_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
 CF_B="$(git -C "$CF_R" rev-parse HEAD)"
@@ -1226,9 +1227,13 @@ fr_page "$CF_B" F1 lib/f1.sh F2 lib/f2.sh > "$CF_P"
 bind_marker "$CF_R" "$CF_P"
 fr_record "${CF_B:0:10}" "${CF_C:0:10}" adversarial fail piece 2 > "$CF_R/.bionic/docs/$CF_EV"
 CF_LOG="$(run_log "$CF_P")"; mkdir -p "${CF_LOG%/*}"
-{ printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
+sp3_log_open() {  # <T1's commit> <step>… -> a run log entering each step, approved at Step 3, T1 landed at the commit
+  local c="$1" i=0 n; shift
+  for n in "$@"; do i=$((i + 1)); printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' "$n" "$i"; done
   printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-02T00:00:04Z\n'
-  fr_landed T1 "$CF_C" 01
+  fr_landed T1 "$c" 01
+}
+{ sp3_log_open "$CF_C" 4 5 6
   fr_proof "$CF_C" "$CF_EV" adversarial fail piece 2026-11-02T00:02:00Z
   fr_proof "$CF_C" record/wave-01-fixture/critic-structure.md structure pass piece 2026-11-02T00:02:01Z
   fr_born F1 "$CF_EV#1" 2026-11-02T00:03:01Z; fr_born F2 "$CF_EV#2" 2026-11-02T00:03:02Z
@@ -1245,7 +1250,12 @@ cf_line() {  # <question> <scope> -> `<state>|<reason>` of that review line, as 
 cf_proofs() { log_untag < "$CF_LOG" | /usr/bin/grep -cF "evidence=record/wave-01-fixture/critic-adversarial-$1.md"; }
 expect_eq "CF-0 precondition: both fixes landed and no reading came after the failed one: adversarial failing, unconfirmed" \
   "failing|unconfirmed" "$(cf_line adversarial piece)"
-expect_eq "CF-0b D8 the structure question, passed at C, stays covered over the two review fix landings" "covered|" "$(cf_line structure piece)"
+cf_range() {  # <question> -> the range the judge reads it uncovered over, as `<from12>..<to12>`
+  bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$CF_P" "$CF_F2" 2>/dev/null \
+    | awk -F'\t' -v q="$1" '$1 == "review" && $2 == q && $4 == "piece" && $5 == "uncovered" { split($6, r, /\.\./); print substr(r[1], 1, 12) ".." substr(r[2], 1, 12) }'
+}
+expect_eq "CF-0b AC-33.3 the structure question, passed at C, owes one reading of the two review fix landings past it: uncovered from C to F2" \
+  "uncovered||${CF_C:0:12}..${CF_F2:0:12}" "$(cf_line structure piece)|$(cf_range structure)"
 cf_pass 2 "${CF_C:0:10}" "$CF_F1"
 poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-2.md --question adversarial --reader w-cf
 expect_eq "CF-1 a reviewer's pass over C..F1 registers (exit 0), its proof line written" "0|1" "$RC|$(cf_proofs 2)"
@@ -1257,12 +1267,131 @@ expect_contains "CF-2b …by the refusal that stands, naming the way out: a revi
 poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-cf
 expect_eq "CF-3 AC-3.2 under the reviewer it registers (exit 0) and the question reads covered: its head holds both fix landings" \
   "0|1|covered|" "$RC|$(cf_proofs 3)|$(cf_line adversarial piece)"
-expect_eq "CF-3b …and the structure question is still covered" "covered|" "$(cf_line structure piece)"
+expect_eq "CF-3b …and the structure question still owes its reading: the adversarial pass reads no other question" "uncovered|" "$(cf_line structure piece)"
+printf '%s\n' "$(fr_proof "$CF_F1" record/wave-01-fixture/critic-structure-2.md structure pass piece 2026-11-02T00:06:00Z)" >> "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG"
+expect_eq "CF-3c a structure pass at F1 reads the first fix alone: the question still owes the reading of F2" \
+  "uncovered||${CF_F1:0:12}..${CF_F2:0:12}" "$(cf_line structure piece)|$(cf_range structure)"
+printf '%s\n' "$(fr_proof "$CF_F2" record/wave-01-fixture/critic-structure-3.md structure pass piece 2026-11-02T00:06:01Z)" >> "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG"
+expect_eq "CF-3d one structure pass at F2 covers both fixes: the question reads covered" "covered|" "$(cf_line structure piece)"
 # A whole reading that failed is passed by the read of its fixes alone, which is a piece.
 sed -i '' 's/^scope: piece$/scope: whole/' "$CF_R/.bionic/docs/$CF_EV"
 sed -i '' '/critic-adversarial\.md|question=adversarial/s/|scope=piece|/|scope=whole|/' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG"
 expect_eq "CF-4 the failed reading whole, answered by both fixes and read past both: the whole line reads covered" "covered|" "$(cf_line adversarial whole)"
 sed -i '' '/critic-adversarial-3\.md/d' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG"
 expect_eq "CF-4b …with only the pass before F2, the whole line stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial whole)"
+
+section "§BUILD-END: the adversarial and structure reviews start once the build has landed, beside the full run and the walk; the evidence review waits for both"
+# fails-when: a review reading adversarial or structure waits on the walk or the full run, at registration or in the
+# plan's waits; or an evidence review registers, or stops waiting, before the walk's proof and the full run's proof stand.
+# The world: the base and T1's code landed; the full run T2 and the walk T3 owed; the critic's row and the auditor's.
+BE_R="$(make_repo build-end)"; ( cd "$BE_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+BE_B="$(git -C "$BE_R" rev-parse HEAD)"
+BE_C="$(s57_commit "$BE_R" lib/x.sh 'T1: the code')"
+BE_P="$BE_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${BE_P%/*}"
+BE_REC="$BE_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$BE_REC"; BE_RD=record/wave-01-fixture
+{ fr_top "$BE_B"
+  printf '| T1 | 4 | build | the x code | — | 30 | REQ-1 | lib/x.sh | — |\n'
+  printf '| T2 | 5 | test | the full run | — | 30 | REQ-1 | %s/T2.md | — |\n' "$BE_RD"
+  printf '| T3 | 5 | walk | the walk | — | 30 | REQ-1 | %s/walk.md | — |\n' "$BE_RD"
+  printf '| R1 | 6 | review | the critic reads it · questions: adversarial,structure | — | 30 | REQ-1 | %s/critic-adversarial.md, %s/critic-structure.md | — |\n' "$BE_RD" "$BE_RD"
+  printf '| R2 | 6 | review | the auditor reads it · questions: evidence | — | 30 | REQ-1 | %s/auditor-evidence.md | — |\n\n' "$BE_RD"
+} > "$BE_P"
+bind_marker "$BE_R" "$BE_P"
+BE_LOG="$(run_log "$BE_P")"; mkdir -p "${BE_LOG%/*}"
+sp3_log_open "$BE_C" 4 5 > "$BE_LOG"
+seal_fixture "$BE_P" "$BE_LOG"
+new_roster "$BE_R"
+s56_row "$(roster_of "$BE_R")" w-be-crit bionic:critic adversarial,structure "$BE_RD/critic-adversarial.md,$BE_RD/critic-structure.md"
+s56_row "$(roster_of "$BE_R")" w-be-aud bionic:auditor evidence "$BE_RD/auditor-evidence.md"
+# be_rec <name> <from> <to> <question> <scope> -> a passing reading record; a structure one answers each check the
+# real tree's checks-structure.md names, as the verb requires.
+be_rec() {
+  { fr_record "$2" "$3" "$4" pass "$5" | sed '/^$/,$d'
+    [ "$4" != structure ] || sed -n 's/^- \*\*\([a-z-]*\)\*\*.*/check: \1 PASS nothing to report/p' "$BIONIC_HOOKS_DIR/../payload/context/checks-structure.md"
+    printf '\nwhat the reader found\n'; } > "$BE_REC/$1.md"
+}
+for be_q in adversarial structure; do be_rec "critic-$be_q" "${BE_B:0:10}" "${BE_C:0:10}" "$be_q" whole; done
+fr_record "${BE_B:0:10}" "${BE_C:0:10}" evidence pass whole > "$BE_REC/auditor-evidence.md"
+be_proofs() { log_untag < "$BE_LOG" | /usr/bin/grep -c "|ev=proof|kind=review|.*|question=$1|"; }
+be_rows() {  # <row> -> the rows the plan's waits name for it, sorted, space-joined
+  bash -c '. "$1/units.sh" >/dev/null 2>&1 && . "$1/plan-read.sh" && plan_read_waits "$2" "$3"' _ "$(dirname "$S46_LIB")" "$BE_P" "$1" 2>/dev/null \
+    | awk -F'\t' '$2 == "row" { print $3 }' | sort | paste -sd' ' -
+}
+be_plant() { printf '%s\n' "$1" >> "$BE_LOG"; seal_fixture "$BE_P" "$BE_LOG"; }
+expect_eq "BE-0 precondition: the plan's waits are read: the auditor's row R2 waits on the build T1" "T1" "$(be_rows R2 | /usr/bin/grep -o T1)"
+expect_eq "BE-1 AC-33.1 the critic's row R1 waits on neither the full run T2 nor the walk T3; the auditor's row R2 waits on both" \
+  "T1|T1 T2 T3" "$(be_rows R1)|$(be_rows R2)"
+poke "$BE_R" proof-add review "$BE_RD/critic-adversarial.md" --question adversarial --reader w-be-crit
+expect_eq "BE-2 AC-33.1 with the walk and the full run both owed, an adversarial reading registers (exit 0), one proof" "0|1" "$RC|$(be_proofs adversarial)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+poke "$BE_R" proof-add review "$BE_RD/critic-structure.md" --question structure --reader w-be-crit
+expect_eq "BE-3 AC-33.1 …and so does a structure reading (exit 0), one proof" "0|1" "$RC|$(be_proofs structure)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+poke "$BE_R" proof-add review "$BE_RD/auditor-evidence.md" --question evidence --reader w-be-aud
+expect_eq "BE-4 AC-33.2 an evidence reading with both owed is refused (exit 1), no proof written" "1|0" "$RC|$(be_proofs evidence)"
+expect_contains "BE-4b …naming the walk row and the verb that registers it" "T3, its walk (register it: bash" "$OUT"
+expect_contains "BE-4c …and the walk's verb" "proof-add walk $BE_RD/walk.md" "$OUT"
+expect_contains "BE-4d …and the full run's row" "T2, its full run" "$OUT"
+# Each half asks only for what the run owes: a plan exempt from the walk that plans none, a run with no regression, a
+# row the person dropped.
+be_owed() { bash -c '. "$1" && proof_run_owed "$2" "$3"' _ "$S46_LIB" "$BE_P" "$BE_R" 2>/dev/null | cut -f1,2 | tr '\t' ':' | paste -sd' ' -; }
+be_header() {  # <line> -> the plan with <line> added to its header, sealed with its log
+  awk -v l="$1" '{ print } $0 == "rigor: double" { print l }' "$BE_P" > "$BE_P.t" && mv "$BE_P.t" "$BE_P"; seal_fixture "$BE_P" "$BE_LOG"
+}
+cp "$BE_P" "$TMPROOT/be-plan"
+expect_eq "BE-4e precondition: with both owed, the check names the walk T3 and the full run T2" "T3:walk T2:regression" "$(be_owed)"
+/usr/bin/grep -v '^| T3 ' "$BE_P" > "$BE_P.t" && mv "$BE_P.t" "$BE_P"; be_header 'walk: exempt'
+expect_eq "BE-4f a plan reading walk: exempt with no walk row owes no walk: only the full run T2" "T2:regression" "$(be_owed)"
+cp "$TMPROOT/be-plan" "$BE_P"; be_header 'regression: no'
+expect_eq "BE-4g a plan reading regression: no owes no full run: only the walk T3" "T3:walk" "$(be_owed)"
+cp "$TMPROOT/be-plan" "$BE_P"; seal_fixture "$BE_P" "$BE_LOG"
+be_plant 'run/v1|ev=drop|row=T3|why=the person dropped it|at=2026-11-02T00:09:00Z'
+expect_eq "BE-4h a walk row the person dropped counts as settled: only the full run T2" "T2:regression" "$(be_owed)"
+/usr/bin/grep -v '|ev=drop|row=T3|' "$BE_LOG" > "$BE_LOG.t" && mv "$BE_LOG.t" "$BE_LOG"; seal_fixture "$BE_P" "$BE_LOG"
+expect_eq "BE-4i …and with the drop taken back, both are owed again" "T3:walk T2:regression" "$(be_owed)"
+sp_fact "$BE_P" "$(bash -c '. "$1" && proof_line walk "$2" 2026-11-02T00:10:00Z "$3"' _ "$S46_LIB" "$BE_C" "$BE_RD/walk.md")"
+poke "$BE_R" proof-add review "$BE_RD/auditor-evidence.md" --question evidence --reader w-be-aud
+expect_eq "BE-5 AC-33.2 the walk proved and the full run still owed: refused (exit 1), no proof written" "1|0" "$RC|$(be_proofs evidence)"
+expect_contains "BE-5b …naming the full run's row and the verb that registers it" "T2, its full run (register it: bash" "$OUT"
+expect_contains "BE-5c …the regression's verb" "proof-add regression" "$OUT"
+expect_absent "BE-5d …and no longer the walk (BE-4b read the same words)" "T3, its walk" "$OUT"
+sp_fact "$BE_P" "$(bash -c '. "$1" && proof_line regression "$2" 2026-11-02T00:11:00Z "$3"' _ "$S46_LIB" "$BE_C" "$BE_RD/T2.md")"
+poke "$BE_R" proof-add review "$BE_RD/auditor-evidence.md" --question evidence --reader w-be-aud
+expect_eq "BE-6 AC-33.2 once the full run's proof and the walk's stand, the same evidence reading registers (exit 0), one proof" "0|1" "$RC|$(be_proofs evidence)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+
+# fails-when: a review is offered the reading of the fixes while a fix task is still open; the reading's range starts
+# anywhere but the passed head; one reading past the last fix leaves the question or its whole line owed; or a reading
+# that passes is counted as a pass of the review loop.
+# Two fix tasks follow the build's end; the first lands, the second is still open.
+BE_F1="$(s57_commit "$BE_R" lib/f1.sh 'F1: the first fix')"
+sed -i '' 's#^| R1 | 6 |#| F1 | 6 | build | the first fix | — | 30 | REQ-1 | lib/f1.sh | — |\n| F2 | 6 | build | the second fix | — | 30 | REQ-1 | lib/f2.sh | — |\n&#' "$BE_P"
+be_plant "$(fr_landed F1 "$BE_F1" 20)"
+be_ready() { UNITS_LIVE_HEAD="$1" bash -c '. "$1" >/dev/null 2>&1 && units_ready "$2" 6' _ "$(dirname "$S46_LIB")/units.sh" "$BE_P" 2>/dev/null | paste -sd' ' -; }
+be_waiting() { UNITS_LIVE_HEAD="$1" bash -c '. "$1" >/dev/null 2>&1 && units_waiting "$2" 6' _ "$(dirname "$S46_LIB")/units.sh" "$BE_P" 2>/dev/null \
+  | awk -F'\t' -v r="$2" '$1 == r { print $2 }'; }
+be_in() { case " $1 " in *" $2 "*) printf '%s' "$2" ;; esac; }  # <words> <word> -> <word> when it is one of <words>
+be_has() { case "$1" in *"$2"*) printf '%s' "$2" ;; esac; }  # <text> <words> -> <words> when <text> holds them
+be_line() {  # <question> <scope> -> the judge's state of that review line at <head> ($3)
+  bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$BE_P" "$3" 2>/dev/null | awk -F'\t' -v q="$1" -v s="$2" '$1 == "review" && $2 == q && $4 == s { print $5 }'
+}
+expect_eq "BE-7 precondition: the plan's rows read F2 pending, so the fill can be asked of it: F2 is ready" "F2" "$(be_in "$(be_ready "$BE_F1")" F2)"
+expect_eq "BE-7b with F1 landed and F2 open, the questions that passed at C read uncovered, and the critic's row R1 is not offered: it waits on F2, open" \
+  "uncovered uncovered||F2 is open" "$(be_line adversarial piece "$BE_F1") $(be_line structure piece "$BE_F1")|$(be_in "$(be_ready "$BE_F1")" R1)|$(be_has "$(be_waiting "$BE_F1" R1)" "F2 is open")"
+BE_F2="$(s57_commit "$BE_R" lib/f2.sh 'F2: the second fix')"
+be_plant "$(fr_landed F2 "$BE_F2" 21)"
+be_range() { UNITS_LIVE_HEAD="$BE_F2" bash -c '. "$1" >/dev/null 2>&1 && units_live_range "$2" R1' _ "$(dirname "$S46_LIB")/units.sh" "$BE_P" 2>/dev/null; }
+expect_eq "BE-8 once F2 lands the critic's row R1 is offered, its range from the passed head C to F2: the fixes alone, not the build again" \
+  "R1|$BE_C..$BE_F2" "$(be_in "$(be_ready "$BE_F2")" R1)|$(be_range)"
+for be_q in adversarial structure; do be_rec "critic-$be_q-2" "${BE_C:0:10}" "${BE_F2:0:10}" "$be_q" piece; done
+s56_row "$(roster_of "$BE_R")" w-be-crit2 bionic:critic adversarial,structure "$BE_RD/critic-adversarial-2.md,$BE_RD/critic-structure-2.md"
+poke "$BE_R" proof-add review "$BE_RD/critic-adversarial-2.md" --question adversarial --reader w-be-crit2; BE_RC9="$RC"
+poke "$BE_R" proof-add review "$BE_RD/critic-structure-2.md" --question structure --reader w-be-crit2
+expect_eq "BE-9 one reading of each question past F2 registers (exit 0 each)" "0|0" "$BE_RC9|$RC"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+expect_eq "BE-9b …and covers both fixes: each question's piece and whole lines read covered at F2" "covered covered covered covered" \
+  "$(be_line adversarial piece "$BE_F2") $(be_line adversarial whole "$BE_F2") $(be_line structure piece "$BE_F2") $(be_line structure whole "$BE_F2")"
+be_loop() { bash -c '. "$1/units.sh" >/dev/null 2>&1 && . "$1/proof.sh" && units_loop_stop "$2" "$3"; echo "rc=$? n=$UNITS_LOOP_N"' _ "$(dirname "$S46_LIB")" "$BE_P" "$1" 2>/dev/null | tail -1; }
+expect_eq "BE-10 the passing readings are no pass of the review loop: no diagnosis is counted for either question" "rc=1 n=0|rc=1 n=0" "$(be_loop adversarial)|$(be_loop structure)"
 
 finish

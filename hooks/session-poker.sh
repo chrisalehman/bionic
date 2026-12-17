@@ -66,10 +66,8 @@ fi
 . "$BIONIC_LIB/fill.sh"
 # Sourced softly: a hook copy whose library lacks gate.sh says the gate is unreadable rather than failing to load.
 bionic_need gate.sh gate_room
-# `parse_seconds`.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/observe.sh"
-# A row's field: `line_field` in the shell, `line_kv_of` in awk.
 bionic_need fields.sh line_field_v
 # The clock: `iso_now`, `iso_epoch`, `epoch_iso`, `file_mtime`, which prints nothing for a path it cannot stat.
 bionic_need time.sh _time_epoch
@@ -100,8 +98,6 @@ PATROL_DIGEST_SCHEMA="patrol-digest/v1"
 # The hold's reason as every fix line prints it, quoted so a pasted line is one argument (lib/stop.sh
 # `STANDDOWN_HOLDS` prints the same words).
 HOLD_REASON_SLOT="'why it stays up'"
-
-# The scheduler keeps no state across ticks: width is the gate's answer at the moment of use.
 
 # adopt's schema, and the floor and cap its report tail is cut to: display constants that decide nothing.
 ADOPT_SCHEMA="poker-adopt/v1"
@@ -165,7 +161,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh judge <N> [<N>…]   the advance's judgment for each step from 5 to 8 in one process: what current <N> --check prints for each, each closed by judged <N> exit <rc>, the step's code (1 would refuse), which is what a caller reads; appends nothing; exits 0 when every step answered, else the highest code a step gave"
   die "  bash ${HOOK_DIR}/session-poker.sh order   record the user's order, the words they typed after \"order:\" or their message on a yes to the question quoting it: an order event in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift   end the open order on the user's word: an order: lifted line with the time and the order's words"
-  die "  bash ${HOOK_DIR}/session-poker.sh instruct | lift I<n> [--by D<n>] | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file [--by D<n>]   a standing instruction of the run, the words the user typed after \"instruction:\" or their message on a yes to the question quoting it; a lift or a file home on its wording or a yes: every agent started after it is handed it, and the close holds while one has no home"
+  die "  bash ${HOOK_DIR}/session-poker.sh instruct | lift I<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file   a standing instruction of the run, the words the user typed after \"instruction:\" or their message on a yes to the question quoting it; a lift or a file home on its wording or a yes: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<name>[,<name>…] | lift <n>   an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on the newest unused message they typed after its ask that is one of its answers; approve raise <allowance> --adds <minutes> (the whole minutes the raise adds) records the number in the person's reply to its ask, \"raise <name> to <n>\", or the one its ask proposes when they answer yes, and approve size-room records the room in theirs, \"size-room <n>\""
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
@@ -202,7 +198,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh resume <handoff.md>   the one door: engage this session when it is not, bind the plan the file names, adopt and tick; print the run in a dozen lines (bound, step, agents running, landed since, owed now, watch) and the path of the recap file holding the rest (task-list:, settled:, open:, the step file). A closed or no-run file binds nothing"
   die "  bash ${HOOK_DIR}/session-poker.sh promote <adr|design|requirement> <path>   copy one durable record into the project's tracked home (docs-tracked: in .bionic/config.yaml, docs/ when absent) as <home>/<kind>s/<name>, the run number dropped from the name; a plan, a log or a run record is refused and nothing is copied"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions [--all]   the bound run's rulings, D<n> · \"<reply>\" · <who> <date> · <title>, from record/<wave>/design-ledger.md and the run's log as one list; --all: every run's, keyed by wave, with the ADRs (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh decisions put D<n> '<what is decided>' [<row>…] --options <n> [--recommends <k>] [--grants <k>=<approval>:<words>|<k>=raise:<allowance>:<n>]…   during a run, append the decision's put to the run's log, ask it with its option numbers as the answers, the recommended first and yes taking it, a reply opening on D<n>: addressed to it; ruling option k performs every grant it carries; print its wait line: what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain"
+  die "  bash ${HOOK_DIR}/session-poker.sh decisions put D<n> '<what is decided>' [<row>…] --options <n> [--recommends <k>] [--grants <k>=<approval>:<words>|<k>=raise:<allowance>:<n>|<k>=act:<the key of the act's question>]…   during a run, append the decision's put to the run's log, ask it with its option numbers as the answers, the recommended first and yes taking it, a reply opening on D<n>: addressed to it; ruling option k performs every grant it carries; print its wait line: what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions rule D<n>   during a run, read the person's reply to the decision's ask, the newest unused message they typed after its put that is one of its answers, append the ruling, that reply and who said it, to the run's log and close the ask naming the message; approve D<n> and a release approval card's reply rule through the same writer; a decision already ruled is refused"
   die "  bash ${HOOK_DIR}/session-poker.sh brief <row> [<name>]   render the dispatch brief of that plan row into record/<wave>/briefs/<name>.md (<name> the agent's, else the fill's for the row): the scaffold from the row, the judgment from the task's own section of the plan, the review range, Questions and Lands-red from the reader; it never rewrites a brief it did not render, and never changes the plan"
   exit 2
@@ -291,7 +287,6 @@ case "$VERB" in
     EXTEND_NAME="$1"
     EXTEND_REASON="$2"
     ;;
-  # A reason is not blank.
   hold)
     if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
       usage "hold takes two arguments, the name to keep up and the reason."
@@ -578,15 +573,15 @@ case "$VERB" in
     [ $# -le 1 ] && case "${1:-}" in *[[:space:]]*) false ;; esac || usage "check-from takes no words, only optionally a commit the working head holds: the person's word is read from what they typed."
     CF_AT="${1:-}"
     ;;
-  # instruct | lift I<n> [--by D<n>] | dispose I<n> <home>, the homes the usage line names
+  # instruct | lift I<n> | dispose I<n> <home>, the homes the usage line names
   instruct)
-    IN_ACT=given; IN_ID=""; IN_TO=""; IN_REF=""; IN_SAID=yes; IN_BY=""
+    IN_ACT=given; IN_ID=""; IN_TO=""; IN_REF=""; IN_SAID=yes
     case "${1:-}" in
-      lift) case "$#:${3:-}" in 2:|4:--by) ;; *) usage "instruct lift takes the instruction's id, and optionally --by D<n>, as in: instruct lift I1." ;; esac
-        IN_ACT=lifted; IN_ID="$2"; [ $# -eq 2 ] || { IN_SAID=""; IN_BY="$4"; } ;;
+      lift) [ $# -eq 2 ] || usage "instruct lift takes the instruction's id, as in: instruct lift I1."
+        IN_ACT=lifted; IN_ID="$2" ;;
       dispose) IN_ACT=disposed; IN_ID="${2:-}"; IN_TO="${3:-}"; IN_REF="${4:-}"; IN_SAID=""
-        case "$#:$IN_TO:$IN_REF" in 5:file:--by) IN_REF=""; IN_BY="$5" ;; 4:mechanism:T[0-9]*|4:requirement:REQ-[0-9]*|4:carried:*[![:space:]]*) ;; 3:file:) IN_SAID=yes ;;
-          *) usage "instruct dispose takes the id and its home: mechanism T<n>, requirement REQ-<n>, carried <path>, or file, or file --by D<n>." ;; esac ;;
+        case "$#:$IN_TO:$IN_REF" in 4:mechanism:T[0-9]*|4:requirement:REQ-[0-9]*|4:carried:*[![:space:]]*) ;; 3:file:) IN_SAID=yes ;;
+          *) usage "instruct dispose takes the id and its home: mechanism T<n>, requirement REQ-<n>, carried <path>, or file." ;; esac ;;
       *) [ $# -eq 0 ] || usage "instruct takes no words: it gives the words the person typed after \"instruction:\"; or lift or dispose." ;;
     esac
     case "$IN_ACT:$IN_ID" in given:|*:I[1-9]*) ;; *) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
@@ -1396,19 +1391,23 @@ said_load() { poker_need said.sh said_answer "$VERB with the same arguments"; } 
 
 # poker_door <plan> <key> <question> <wording>[;<wording>…] | --prefix <prefix> | --ask <answer> -> 0: the act may be
 # taken, PK_SAID the words it rests on and PK_FIELDS said=, message=, session=; 1 refused, said; 3 asked, its question
-# said. The poker's side of the one door, lib/said.sh `said_door`, which says what each form takes.
+# said; with via= in place of session= when a ruled option granted it. The poker's side of the one door, lib/said.sh
+# `said_door`, which says what each form takes.
 poker_door() {
   local rc why="states no such act${5:+ and does not open on \"$5\"}"
   said_load
   said_door "$1" "${REPO_REAL:-$(project_root "$PWD")}" "$2" "$VERB" "$3" "$4" "${5:-}"; rc=$?
   [ "$4" != --ask ] || why="is no yes to its question, which this act always asks"
   case "$rc" in
-    0) PK_SAID="$SAID_TAKEN"; PK_FIELDS=("said=$PK_SAID" "message=$SAID_MESSAGE" "session=$SAID_SESSION"); return 0 ;;
+    0) PK_SAID="$SAID_TAKEN"; PK_FIELDS=("said=$PK_SAID" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
+       [ -z "$SAID_VIA" ] || PK_FIELDS=("said=$PK_SAID" ${SAID_MESSAGE:+"message=$SAID_MESSAGE"} "via=$SAID_VIA")
+       return 0 ;;
     2) die "REFUSED — no message the person typed can be read: no transcript of this session or another the run recorded is under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects, so the act carries no word of theirs; nothing was written. Fix: run it in the session bound to the run."; return 1 ;;
     3) die "REFUSED — the person's latest message $why, so it waits on their word: the ask $2 is open and nothing else was written. Ask them: $OWED_PROMPT On their reply, typed after this, run the same command again."
        return 3 ;;
     5) die "REFUSED — no message the person typed is in this session or another the run recorded, so there are no words to record; nothing was written. Fix: they type \"$5 <words>\", then run it again."; return 1 ;;
     6) poker_unloaded "lib/owed.sh, which keeps the act's ask," "$VERB with the same arguments" 1 ;;
+    7) die "REFUSED — the grant of $2 cannot be marked used in the run's log, so it would take a second act; nothing was written. Fix: run again."; return 1 ;;
     *) poker_unwritten "the ask $2, which marks the message the act rests on used, in the run's log" "$VERB with the same arguments" 1 ;;
   esac
 }
