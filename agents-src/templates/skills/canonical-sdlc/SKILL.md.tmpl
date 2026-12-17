@@ -208,4 +208,4 @@ A step's evidence is events in the run's log and the header a person wrote; `rea
 
 `diagrams/lifecycle.svg` — the 10 steps, the two gates, and the commit rhythm. `diagrams/hook-chain.svg` — which hook fires on which tool event, and which arms block versus log. Neither is redrawn for version 15: read them for the hooks and the steps, not for what a gate reads.
 
-**Format policy.** Composed SVG is the default for a diagram here; Excalidraw (`bionic:excalidraw-diagram`) is the backup, for a drawing whose layout is genuinely hand-arranged.
+**Format policy.** A diagram here is composed SVG.

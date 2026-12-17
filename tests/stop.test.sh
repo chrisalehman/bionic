@@ -971,7 +971,7 @@ expect_eq "GD1 each key says the guard's fact and fix" "$(printf '%s\n' \
   'the stop could not be recorded (make the roster writable)' 'this target is on no roster row of this session (name a rostered agent or id)' \
   'that name has more than one live row (name the full agent id)' 'that alias is not accepted for this agent (use the agent'"'"'s own name)' \
   'the session roster carries no id for it (stop it yourself or order it)')" \
-  "$(gcall eval 'for k in $(stop_guard_keys); do stop_guard_say "$k" /h 7 || echo "rc=$?"; printf "%s (%s)\n" "$SG_FACT" "$SG_FIX"; done')"
+  "$(gcall eval 'for k in deadline no-target no-transcript state-link unrecorded no-row ambiguous alias no-id; do stop_guard_say "$k" /h 7 || echo "rc=$?"; printf "%s (%s)\n" "$SG_FACT" "$SG_FIX"; done')"
 expect_eq "GD2 an unknown key says nothing and returns 2" "2||" "$(gcall eval 'stop_guard_say nosuch /h; printf "%s|%s|%s" "$?" "$SG_FACT" "$SG_DETAIL"')"
 expect_eq "GD3 a frame key's detail is the reason, then the look and the order" "Target 'victim' is on no roster row of this session and wears no agent-address or
 background-bash-task-id shape, so this gate cannot tell which Agent-tool dispatch,
