@@ -293,11 +293,12 @@ Q_SLUG=$(printf '%s' "$Q_REPO" | sed 's/[^a-zA-Z0-9]/-/g')
 mkdir -p "$CLAUDE_CONFIG_DIR/projects/$Q_SLUG"
 printf '{}\n' > "$CLAUDE_CONFIG_DIR/projects/$Q_SLUG/$SID_A.jsonl"
 
-# An unattested world whose state directory is unwritable (chmod 500): the auto-probe has a real, deterministic reason
-# to refuse, the surviving REFUSE direction.
+# An unattested world whose state directory is unwritable (chmod 500) but for the roster, which records the launch first:
+# the auto-probe has a real, deterministic reason to refuse, the surviving REFUSE direction.
 IFS='|' read -r U_REPO U_TR U_SUB <<< "$(make_world probeblocked yes)"
 plant_agent "$U_SUB" "aworker-1111111111111111" "worker"
 mkdir -p "$U_REPO/.bionic/tmp"
+: > "$U_REPO/.bionic/tmp/roster-$SID_A.state"
 chmod 500 "$U_REPO/.bionic/tmp"
 
 # A2: a scratch directory inside the active project, outside any git tree: `project_root` walks for the nearest `.bionic`.
@@ -549,6 +550,10 @@ while IFS='|' read -r surface cond want_exit want_loud row; do
 done <<EOF
 $(printf '%s' "$TABLE")
 EOF
+
+section "a probe that refuses after the launch is recorded closes the record"
+expect_eq "start/probe-refuses: its launch recorded, then turned refused, so nothing reads it as running" \
+  "status=launching status=refused" "$(/usr/bin/grep -oE 'status=[a-z]+' "$U_REPO/.bionic/tmp/roster-$SID_A.state" | xargs)"
 
 section "the probe asks no sign-in"
 expect_contains "a session signed in where no probe can see is attested" "attestation written" \
