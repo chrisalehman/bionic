@@ -189,11 +189,11 @@ _said_jq() {
       | [$a[] | select(index("<n>") | not)] as $l
       | [$a[] | split("<n>") | select(length == 2 and . != ["", ""])
           | {p: .[0], q: .[1], r: ("^" + (.[0] | norm | esc) + "(?<n>[0-9][0-9,]*[0-9]|[0-9])" + (.[1] | norm | esc) + "$")}] as $s
-      | def yes: norm | sub("^.*: "; "") | . == "yes" or (. == "1" and ($s | length) > 0);
+      | def yes: norm | sub("^.*: ?"; "") | . == "yes" or (. == "1" and ($s | length) > 0);
         def msgs: inputs | fromjson? | objects | select((.uuid | strings) != "" and ($u[.uuid] | not)
           and ((.timestamp | strings | ms) // -1) >= $from) | (said | rec) as $w | select($w != "") | [.uuid, $w, ((.timestamp | strings | .[0:19] + "Z") // "")];
-        ($name | fold | rec | norm | if . == "" then null else . + ": " end) as $to
-        | def forms($w): $w | norm | ., (select($to != null and startswith($to)) | .[($to | length):] | sub("^ "; ""));
+        ($name | fold | rec | norm | if . == "" then null else . + ":" end) as $to
+        | def forms($w): $w | norm | ., (select($to != null and startswith($to)) | .[($to | length):] | sub("^ "; "") | $to + " " + ., .);
         def slot($w): first(forms($w) as $v | $s[] as $o | $v | capture($o.r) | [$o.p + .n + $o.q, .n]);
         def num($w): (slot($w) | .[1]) // "";
         def literal($w): first(forms($w) as $v | $l[] | select(norm == $v) | if yes then $a[0] else . end);

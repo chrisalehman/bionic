@@ -255,6 +255,22 @@ sw_open "$SW_ASK" decide:D4 '1;2'
 sw_typed 2026-01-01T10:11:00.000Z 1
 expect_eq "AD2: with two decisions open, a bare number the first holds never answers the second" "1||" "$(sw_answer decide:D4)"
 expect_eq "AD2b: …and answers the first" "0|1|$SW_ID" "$(sw_answer decide:D3)"
+# fails-when: the name is matched only with a space after its colon, so "D7:1" answers nothing; or the colon form
+# reads past the name, so "D6:1" answers D7, or "D7:1" answers where 1 is no answer of D7.
+sw_typed 2026-01-01T10:12:00.000Z 'D4:2'
+expect_eq "AD3: the name and its colon with no space answer the ask it names, its answers named for it" "0|$SW_ID" "$(sw_answer decide:D4 | cut -d'|' -f1,3)"
+sw_world said-address-tight
+sw_open "$SW_ASK" decide:D7 '1;2'
+sw_typed 2026-01-01T10:11:00.000Z 'D6:1'
+expect_eq "AD3b: \"D6:1\" answers nothing for D7" "1||" "$(sw_answer decide:D7)"
+sw_typed 2026-01-01T10:12:00.000Z 'D7:1'
+expect_eq "AD3c: \"D7:1\" answers D7, the answer read as stated" "0|1|$SW_ID" "$(sw_answer decide:D7)"
+sw_world said-address-not-one
+sw_open "$SW_ASK" decide:D7 '2;3'
+sw_typed 2026-01-01T10:11:00.000Z 'D7:1'
+expect_eq "AD3d: \"D7:1\" answers nothing where 1 is no answer of D7" "1||" "$(sw_answer decide:D7)"
+sw_typed 2026-01-01T10:12:00.000Z 'D7:3'
+expect_eq "AD3e: …and \"D7:3\" does" "0|3|$SW_ID" "$(sw_answer decide:D7)"
 
 section "SLOT — an answer's <n> stands for one whole number, and the number read is the message's"
 # fails-when: a slot takes words around the number, a part not a number, or a bare number; the answer's other words
