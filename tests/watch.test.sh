@@ -17,6 +17,11 @@ set -uo pipefail
 
 . "$(dirname "$0")/watch.prelude.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+# No call of this suite leaves the machine: a curl first on PATH for the whole file records its call and fails. A section
+# that expects a send puts its own stub before it; §NET reads that this one was never called.
+WT_NET="$TMPROOT/net-bin"; mkdir -p "$WT_NET"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s"\nexit 7\n' "$TMPROOT/net.calls" > "$WT_NET/curl"; chmod +x "$WT_NET/curl"
+export PATH="$WT_NET:$PATH"
 
 expect_eq "precondition: the library names the wake code" "2" "$WP_WAKE"
 expect_regex "precondition: …and the line's ceiling, the default interval and the ceiling on it" \
@@ -600,5 +605,11 @@ expect_regex "CL5.a …the tick decided there" '^poker-tick/v1[|]' "$(printf '%s
 expect_false "CL5.b …and the world was removed during its pass" test -e "$RT"
 expect_false "CL6 …and the tick made no project directory in the folder that held it" test -e "$TMPROOT/cl-hold/.bionic"
 expect_false "CL4 …nor does the temp folder the suite ran under (${TMPROOT%/*})" test -e "${TMPROOT%/*}/.bionic"
+
+section "§NET: no call of this suite reached the network"
+expect_eq "NT1 the file-wide curl was never called" "" "$(cat "$TMPROOT/net.calls" 2>/dev/null)"
+curl -s https://host.invalid/probe >/dev/null 2>&1
+expect_eq "NT1.a …and it is the curl a call finds, recording what it was asked" "-s https://host.invalid/probe" \
+  "$(cat "$TMPROOT/net.calls" 2>/dev/null)"
 
 finish
