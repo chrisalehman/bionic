@@ -189,7 +189,6 @@ if [ -L "$ORDERS_FILE" ]; then
 fi
 
 SWEEPER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-sweeper.sh"
-# orders_open -> _at, the order's epoch, with the state directory and the orders file's header made.
 orders_open() {
   mkdir -p "$STATE_DIR" 2>/dev/null
   [ -d "$STATE_DIR" ] || { die "REFUSED — the state directory could not be created ($STATE_DIR)."; exit 2; }

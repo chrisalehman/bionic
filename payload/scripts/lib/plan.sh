@@ -118,16 +118,15 @@ _PLAN_AC_REQ_AWK='
 # _plan_task_theme <plan> -> `the run<TAB><REQ ids><TAB><opener>`: the `### REQ-` headings with a matrix row, or the
 # REQs the rows name when there is no heading; the opener is the first sentence of the plan's Goal.
 _plan_task_theme() {
-  local plan="$1" q ids heads goal acs
+  local plan="$1" q f ids heads goal acs
   q="$(plan_requirements_file "$plan")"
-  heads="$([ -z "$q" ] || _run_lines "$q" | awk '
-    /^[[:space:]]*```/ { fence = !fence; next }
-    fence { next }
-    /^### REQ-/ { id = substr($0, 9); if (match(id, /^[A-Za-z0-9]+/)) print "R\t" substr(id, 1, RLENGTH) }')"
-  [ -n "$heads" ] || heads="$(_run_lines "$plan" | awk '
-    /^[[:space:]]*```/ { fence = !fence; next }
-    fence { next }
-    /^### REQ-/ { id = substr($0, 9); if (match(id, /^[A-Za-z0-9]+/)) print "R\t" substr(id, 1, RLENGTH) }')"
+  for f in "$q" "$plan"; do
+    heads="$([ -z "$f" ] || _run_lines "$f" | awk '
+      /^[[:space:]]*```/ { fence = !fence; next }
+      fence { next }
+      /^### REQ-/ { id = substr($0, 9); if (match(id, /^[A-Za-z0-9]+/)) print "R\t" substr(id, 1, RLENGTH) }')"
+    [ -z "$heads" ] || break
+  done
   acs="$(_plan_matrix_acs "$plan")" || return 2
   ids="$({ printf '%s\n' "$heads"; printf '%s\n' "$acs" | awk -F'\t' "$_PLAN_AC_REQ_AWK"'NF { r = _plan_ac_req($2, $4); if (r != "") print "M\t" r }'; } | awk -F'\t' '
     $1 == "R" { if (!($2 in rs)) { rs[$2] = 1; ro[++rn] = $2 }; next }

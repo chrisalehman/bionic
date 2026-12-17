@@ -380,8 +380,7 @@ _eg_commit_count() {
   return 0
 }
 
-# _eg_git_globals <segment> -> _EG_GC, the value of its first git -C, and _EG_NC, the count of -C before the
-# subcommand · 1 when the segment has no argv.
+# _eg_git_globals <segment> -> _EG_GC, the first git -C value, and _EG_NC, the -C count · 1 no argv
 _eg_git_globals() {
   _EG_GC=""; _EG_NC=0
   _git_argv_skip "$1"

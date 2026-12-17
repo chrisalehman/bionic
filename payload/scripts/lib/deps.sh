@@ -446,8 +446,7 @@ _dep_consent() {  # <prompt> -> 0 yes, 1 an explicit no, 2 EOF (nobody there to 
   case "$answer" in y|Y|yes|YES|Yes) return 0 ;; *) return 1 ;; esac
 }
 
-# _dep_asked <question> <name> <what a no leaves> [<what no answer leaves>] -> 0 yes · 1 a no · 2 nobody there to
-# answer, which is not a decline; a no and no answer are said.
+# _dep_asked <question> <name> <a no leaves> [<no answer leaves>] -> 0 yes · 1 no · 2 no answer, not a decline
 _dep_asked() {
   _dep_consent "$(_dep_indent)$1"
   case $? in
@@ -457,14 +456,12 @@ _dep_asked() {
   echo "$(_dep_indent)declined — $2 $3."; return 1
 }
 
-# _dep_plugin_id <name> -> <name>@<its row's catalog, else bionic's>
 _dep_plugin_id() {
   local m
   m="$(dep_marketplace "$1" 2>/dev/null)" || m=""
   printf '%s@%s\n' "$1" "${m:-${BIONIC_DEP_MARKETPLACE:-bionic}}"
 }
 
-# A plugin installed or restored mid-run loads after /reload-plugins.
 _dep_plugin_changed() {
   [ "${SETUP_ALL:-0}" = "1" ] || echo "$(_dep_indent)Takes effect after /reload-plugins or a new session."
   SETUP_PLUGIN_CHANGED=yes

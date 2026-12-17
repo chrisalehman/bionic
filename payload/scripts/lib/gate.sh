@@ -132,7 +132,7 @@ _gate_steal() {
 
 _gate_held() { _gate_lock && return 0; echo "gate: the lock could not be had" >&2; return 1; }
 
-# _gate_scanned -> _G_READING after a locked scan; rc 2 the store, rc 1 the lock.
+# _gate_scanned -> _G_READING; rc 2 the store, rc 1 the lock
 _gate_scanned() {
   _gate_store || return 2
   _gate_held || return 1

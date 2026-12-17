@@ -303,12 +303,13 @@ units_drop_event() {
 
 # _units_born_facts <plan> -> `<row>\t<reason>\t<finding>\t<promoted>`, the first born event with a reason per row, in
 # fact order; 2 a failed fold.
-_units_born_facts() {
+_units_born_facts() { _units_born_derive _units_born_facts "${1:-}" _units_born_made; }
+_units_born_derive() {
   local plan
-  plan="$(_units_origin "${1:-}")"
+  plan="$(_units_origin "$2")"
   [ -f "$plan" ] && bionic_need proof.sh _proof_facts || return 0
   _proof_fields && _units_facts_at "$plan" || return 2
-  _proof_derive _units_born_facts "$plan" _units_born_made
+  _proof_derive "$1" "$plan" "$3"
 }
 _units_born_made() {
   _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
@@ -2523,13 +2524,7 @@ units_growth() {
 }
 
 # _units_born_firsts <plan> -> `<row>\t<reason>` of each row's first born event; 2 a failed fold.
-_units_born_firsts() {
-  local plan
-  plan="$(_units_origin "${1:-}")"
-  [ -f "$plan" ] && bionic_need proof.sh _proof_facts || return 0
-  _proof_fields && _units_facts_at "$plan" || return 2
-  _proof_derive _units_born_firsts "$plan" _units_born_firsts_made
-}
+_units_born_firsts() { _units_born_derive _units_born_firsts "${1:-}" _units_born_firsts_made; }
 _units_born_firsts_made() {
   _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
     line_ev() == "born" && line_kv("row") != "" && !seen[line_kv("row")]++ { printf "%s\t%s\n", line_kv("row"), line_kv("reason") }'

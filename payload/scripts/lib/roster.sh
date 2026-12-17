@@ -286,16 +286,19 @@ _ROSTER_OPEN_AWK="$_LINE_FIELDS_AWK"'
     if (cand == "") cand = _roster_kv(line, "launched_at")
     return cand
   }
-  function _roster_open_of(f, ledger, sid, rpfx,   ACK, seen, order, born, n, line, rs, nm, i, out, cand) {
+  function _roster_live_name(line, sid, rpfx,   rs, nm) {
+    if (index(line, rpfx) != 1 || !_roster_live(_roster_kv(line, "status"))) return ""
+    rs = _roster_kv(line, "session")
+    if (sid != "" && rs != "" && rs != sid) return ""
+    nm = _roster_kv(line, "name"); if (nm == "") nm = "(unnamed)"
+    gsub(/\t/, " ", nm)
+    return nm
+  }
+  function _roster_open_of(f, ledger, sid, rpfx,   ACK, seen, order, born, n, line, nm, i, out, cand) {
     _roster_acks(ledger, ACK)
     n = 0
     while ((getline line < f) > 0) {
-      if (index(line, rpfx) != 1) continue
-      if (!_roster_live(_roster_kv(line, "status"))) continue
-      rs = _roster_kv(line, "session")
-      if (sid != "" && rs != "" && rs != sid) continue
-      nm = _roster_kv(line, "name"); if (nm == "") nm = "(unnamed)"
-      gsub(/\t/, " ", nm)
+      if ((nm = _roster_live_name(line, sid, rpfx)) == "") continue
       if (!(nm in seen)) { seen[nm] = 1; order[++n] = nm }
       cand = _roster_occupied_at(line)
       # The latest stamp, not the last row, since adoption appends older rows; an unreadable stamp sticks.
@@ -366,13 +369,7 @@ roster_slot_holders() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [
       for (i = 1; i <= nn; i++) if (name[i] != "") want[name[i]] = 1
       f = ENVIRON["ROSTER_SH_F"]
       while ((getline line < f) > 0) {
-        if (index(line, rpfx) != 1) continue
-        if (!_roster_live(_roster_kv(line, "status"))) continue
-        rs = _roster_kv(line, "session")
-        if (sid != "" && rs != "" && rs != sid) continue
-        k = _roster_kv(line, "name"); if (k == "") k = "(unnamed)"
-        gsub(/\t/, " ", k)
-        if (!(k in want)) continue
+        if ((k = _roster_live_name(line, sid, rpfx)) == "" || !(k in want)) continue
         cand = _roster_occupied_at(line)
         # A later row wins a tie, so a hold row is read.
         if ((k in la) && !(_roster_stamp_ok(la[k]) && (!_roster_stamp_ok(cand) || cand "" >= la[k] ""))) continue
@@ -546,8 +543,7 @@ roster_sessions_with_name() {  # <state dir> <name> -> "<session-id>|<status>" p
 
 roster_path() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$2"; }   # <project root> <session id>
 
-# roster_state_dir <project root> <who> -> STATE_DIR · 1, said as <who>, when it or .bionic is a symbolic link: a
-# repo controls its own .bionic/, so a link on the write path is refused, never followed.
+# roster_state_dir <root> <who> -> STATE_DIR · 1, said as <who>, on a linked .bionic or tmp: a repo controls its own.
 roster_state_dir() {
   local d l
   STATE_DIR="$1/.bionic/tmp"
