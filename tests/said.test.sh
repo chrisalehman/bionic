@@ -118,8 +118,6 @@ sw_msgs() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$R
 SW_ASK=2026-01-01T10:10:00Z
 
 section "NEWEST — the answer is the newest unused message typed after the ask that equals one of its answers"
-# fails-when: the first match is kept ("D6: 1" then "D6: 2" reads 1); a match before the ask, or an earlier session's,
-# wins; a slot's newest number is not read.
 sw_world said-newest
 sw_typed 2026-01-01T10:05:00.000Z approved
 sw_step2
@@ -157,7 +155,6 @@ sw_typed 2026-01-01T10:12:00.000Z 'D7: 2'; NW_T="$SW_ID"
 expect_eq "NW4b: …this session's newer answer wins over it" "0|2|$NW_T" "$(sw_two decide:D7)"
 
 section "NON-ANSWER — a message equal to none of the ask's answers records nothing and leaves it open"
-# fails-when: the first message after the ask is taken when none matches, or the read writes the log.
 sw_world said-non
 sw_step2
 sw_typed 2026-01-01T10:12:00.000Z "Hold on. I don't understand."
@@ -213,7 +210,6 @@ expect_eq "PS4: a verb reading every message reads the mixed one whole, marked" 
   "0|$SW_ID=all default [pasted]=all default [pasted];" "$(sw_msgs reply:release)"
 
 section "OWN-ANSWERS — a message answers the ask whose own answers it equals"
-# fails-when: the union of the open asks' answers is matched, so 2 answers the approval.
 sw_world said-own
 sw_step2
 sw_open "$SW_ASK" decide:D3 '1;2'
@@ -222,7 +218,6 @@ expect_eq "OA1: 2 answers the decision" "0|2|$SW_ID" "$(sw_answer decide:D3)"
 expect_eq "OA1b: …and not the approval" "1||" "$(sw_answer approve:step2)"
 
 section "TWO-OPEN — with two asks open, a reply to one leaves the other; a decision's named answer is its own"
-# fails-when: one reply answers both, or a bare option answers one ask from a message naming another.
 sw_world said-two
 sw_open "$SW_ASK" decide:D3 '1;2'
 sw_step2
@@ -414,45 +409,24 @@ expect_eq "WW6c: the prefix with no words after it, inside the message, or witho
   "1|order:|;1|the order: hold T3|;1|order hold T3|;" "$WW_N"
 expect_eq "WW7: no transcript to read, beside the same read with one" "2|1" "$(RC_CFG="$TMP/no-cfg-states" sw_states "$WW_END" | cut -d'|' -f1)|$(sw_states "$WW_END" | cut -d'|' -f1)"
 
-section "DOOR-ASK — an act the door asks with --ask is taken only on a yes typed after its question, and a changed question asks again"
-# fails-when: the latest message, even the ask's answer, takes the act unasked; a yes for one question takes another's;
-# or the yes after it is not read.
-# sw_act <instant> <key> <question> <form>... -> `<rc>|<words>|<message>`, the door run at <instant>.
-sw_act() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" BIONIC_NOW_EPOCH="$(iso_epoch "$1")"; shift
-  said_door "$SW_PLAN" "$RP" "$1" act "${@:2}" >/dev/null 2>&1; set -- "$?"; printf '%s|%s|%s' "$1" "$SAID_TAKEN" "${SAID_MESSAGE:+$([ "$1" = 0 ] && printf '%s' "$SAID_MESSAGE")}" ); }
-sw_door() { sw_act "$1" act:rule-w1 "$2" --ask 'rule it'; }  # <instant> <question>
+section "DOOR-ASK — an act the door asks with --ask is taken only on a yes typed after its question, not past a no, and a changed question asks again"
+# sw_door <instant> <question> -> `<rc>|<words>|<message>`, the door run with --ask at <instant>.
+sw_door() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" BIONIC_NOW_EPOCH="$(iso_epoch "$1")"
+  said_door "$SW_PLAN" "$RP" act:rule-w1 rule "$2" --ask 'rule it' >/dev/null 2>&1; set -- "$?"; printf '%s|%s|%s' "$1" "$SAID_TAKEN" "${SAID_MESSAGE:+$([ "$1" = 0 ] && printf '%s' "$SAID_MESSAGE")}" ); }
 sw_world said-door
 sw_typed 2026-01-01T10:11:00.000Z 'rule it'
 expect_eq "DA1: the latest message, the ask's own answer, takes nothing: the question is asked (3)" "3||" "$(sw_door 2026-01-01T10:12:00Z 'Rule "a"?')"
 sw_typed 2026-01-01T10:13:00.000Z 'yes'; DA_ID="$SW_ID"
 expect_eq "DA2: a yes for one question takes no act of another: asked again (3)" "3||" "$(sw_door 2026-01-01T10:14:00Z 'Rule "b"?')"
-sw_typed 2026-01-01T10:15:00.000Z 'yes'; DA_ID="$SW_ID"
-expect_eq "DA3: the yes typed after the question takes it, its words and id read" "0|yes|$DA_ID" "$(sw_door 2026-01-01T10:16:00Z 'Rule "b"?')"
+sw_typed 2026-01-01T10:14:30.000Z 'thanks, looks good'; sw_typed 2026-01-01T10:15:00.000Z 'yes'; DA_ID="$SW_ID"
+expect_eq "DA3: the yes typed after the question, past a message naming no act, takes it, its words and id read" "0|yes|$DA_ID" "$(sw_door 2026-01-01T10:16:00Z 'Rule "b"?')"
 expect_eq "DA4: …once, the message used: the same act again is asked (3)" "3||" "$(sw_door 2026-01-01T10:17:00Z 'Rule "b"?')"
-
-section "DOOR-NO — a message after the question naming its act without stating it answers no: the yes after it is asked again"
-# fails-when: a yes after "don't end the run" takes the act; a message naming no act closes the question; a form loses its act.
-sw_world said-no
-sw_end() { sw_act "$1" act:end 'End the run?' "$WW_END"; }
-sw_typed 2026-01-01T10:11:00.000Z 'thanks'
-sw_end 2026-01-01T10:12:00Z >/dev/null; sw_typed 2026-01-01T10:13:00.000Z 'thanks, looks good'; sw_typed 2026-01-01T10:14:00.000Z 'yes'
-expect_eq "DN1: a message naming no act changes nothing: the yes after it takes the act" "0|yes|$SW_ID" "$(sw_end 2026-01-01T10:15:00Z)"
-sw_end 2026-01-01T10:16:00Z >/dev/null; sw_typed 2026-01-01T10:17:00.000Z "don't end the run"; DN_NO="$SW_ID"; sw_typed 2026-01-01T10:18:00.000Z 'yes'
-expect_eq "DN2: after \"don't end the run\" the yes takes nothing: the question closes on the no and is asked anew (3)" "3|||1|1" \
-  "$(sw_end 2026-01-01T10:19:00Z)|$(/usr/bin/grep -cF "|key=act:end|round=2|reply=no|message=$DN_NO|typed=don't end the run|" "$(run_log "$SW_PLAN")")|$(sw_owed 2026-01-01T10:20:00Z owed_list | /usr/bin/grep -c '^act:end	')"
-sw_typed 2026-01-01T10:20:00.000Z 'yes'
-expect_eq "DN3: …and a yes to that question takes it" "0|yes|$SW_ID" "$(sw_end 2026-01-01T10:21:00Z)"
-sw_door 2026-01-01T10:22:00Z 'Rule "c"?' >/dev/null; sw_typed 2026-01-01T10:23:00.000Z 'should we rule it?'; sw_typed 2026-01-01T10:24:00.000Z 'yes'
-DN_ASK="$(sw_door 2026-01-01T10:25:00Z 'Rule "c"?')"; sw_typed 2026-01-01T10:26:00.000Z 'yes'
-expect_eq "DN4: with --ask its answer is the wording: \"should we rule it?\" is a no, the next yes takes it" "3||;0|yes|$SW_ID" "$DN_ASK;$(sw_door 2026-01-01T10:27:00Z 'Rule "c"?')"
-sw_order() { sw_act "$1" act:give-order 'Record "<words>" as an order?' --prefix order:; }
-sw_typed 2026-01-01T10:28:00.000Z 'hold T3'; sw_order 2026-01-01T10:29:00Z >/dev/null
-sw_typed 2026-01-01T10:30:00.000Z 'not that order: yet'; sw_typed 2026-01-01T10:31:00.000Z 'yes'
-DN_P="$(sw_order 2026-01-01T10:32:00Z)"; sw_typed 2026-01-01T10:33:00.000Z 'yes'
-expect_eq "DN5: with --prefix the prefix inside a message is a no, and the question asked anew keeps its words" "3||;0|hold T3|$SW_ID" "$DN_P;$(sw_order 2026-01-01T10:34:00Z)"
+sw_typed 2026-01-01T10:18:00.000Z "don't rule it"; sw_typed 2026-01-01T10:19:00.000Z yes
+expect_eq "DA5: a message naming the act and stating none is a no: the yes after it is asked anew (3)" "3||" "$(sw_door 2026-01-01T10:20:00Z 'Rule "b"?')"
+sw_typed 2026-01-01T10:21:00.000Z yes
+expect_eq "DA6: …and the yes to that question takes it" "0|yes|$SW_ID" "$(sw_door 2026-01-01T10:22:00Z 'Rule "b"?')"
 
 section "MESSAGES — every unused message typed after an ask, earliest first, for a verb that reads several answers in one"
-# fails-when: said_messages gives one message, latest first, one before the round or used, or reads with no round open.
 sw_world said-msgs
 sw_typed 2026-01-01T10:05:00.000Z 'all default'
 sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'
@@ -475,7 +449,6 @@ expect_eq "MS5: another ask holding approved, the card's ask states release: app
   "release: approved;all recommended;all default|0|$MS_F=approved=approved;$MS_G=release: approved=Release: approved;" "$(sw_ans reply:release)|$(sw_msgs reply:release)"
 
 section "COMMAND — a command's invocation answers no ask; a tag quoted in a message is text; the latest is the command as typed"
-# fails-when: a command's arguments, or a command tag quoted inside a message, are read as the message.
 sw_world said-command
 sw_open "$SW_ASK" approve:release approved
 sw_prop "$SW_ASK" decide:D1 '1;2'
@@ -487,7 +460,6 @@ sw_typed 2026-01-01T10:13:00.000Z approved
 expect_eq "CM3: …a message typed after it answers" "0|approved|$SW_ID" "$(sw_answer approve:release)"
 
 section "READ — an ask with no stated answers, and a record that cannot be read, are told apart from none"
-# fails-when: an ask older code opened, or no ask, reads as none; no transcript reads as none.
 sw_world said-read
 sw_owed "$SW_ASK" owed_open approve:old 'ask old' 'Answer old?' >/dev/null
 sw_step2

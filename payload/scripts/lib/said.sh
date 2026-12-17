@@ -238,8 +238,7 @@ SAID_SIDS
 _SAID_USED_AWK='(m = line_kv("message")) != "" { print m }'
 
 # said_answer <key> <plan> <root> -> 0 SAID_WORDS (the answer stated), SAID_MESSAGE, SAID_REPLY (`<id> <words typed>`,
-# one value), SAID_NUM (a slot's number), SAID_AT (when typed); 1 none; 2 unread; 3 no answers. Writes nothing:
-#   said_answer <key> <plan> <root>, then the act, then owed_close <key> <by> "" "$SAID_REPLY"
+# one value), SAID_NUM (a slot's number), SAID_AT (when typed); 1 none; 2 unread; 3 no answers. Writes nothing.
 said_answer() {
   local k l at ans used
   SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""; SAID_REPLY=""; SAID_AT=""
@@ -254,8 +253,7 @@ said_answer() {
 }
 
 # said_messages <key> <plan> <root> -> said_answer's codes; on 0 SAID_LINES, `<session> US <id> US <answer> US <n> US
-# <at> US <typed>` a line for every unused message typed after the open round of <key>, earliest first, for a verb that
-# reads several answers in one reply.
+# <at> US <typed>` a line for every unused message typed after the open round of <key>, earliest first.
 said_messages() {
   SAID_LINES=""
   said_answer "${1:-}" "${2:-}" "${3:-}" '*'
@@ -297,28 +295,23 @@ said_granted() {
   [ -n "$SAID_TAKEN" ] || { SAID_VIA=""; return 1; }
 }
 
-_said_title() { owed_lines "$2" "$3" | awk -F'|' -v k="$1" "$_READER_AWK"'line_kv("key") == k && line_kv("state") == "open" { t = line_kv("title") } END { print t }'; }
+_said_title() { owed_lines "$2" "$3" | awk -F'|' -v k="$1" "$_READER_AWK"'line_kv("key") == k { t = line_kv("title") } END { print t }'; }
 
-# _said_no <key> <plan> <root> <wording>[;…] [<prefix>] -> `<id> <typed>` of the first message after <key>'s open
-# question that holds a wording, or the prefix past its start, and is no answer.
+# _said_no <key> <plan> <root> <wording>[;…] [<prefix>] -> `<id> <typed>` of a message after the round naming the act.
 _said_no() {
-  said_messages "$1" "$2" "$3" || return 0
-  printf '%s' "$SAID_LINES" | LC_ALL=C awk -F'\037' -v w="$4" -v p="$5" -v k="$1" '
-    BEGIN { n = split(tolower(w), W, ";"); p = tolower(p); k = tolower(k); m = k; sub(/^[^:]*:/, "", m) }
-    { r = tolower($3); sub(/ ?[.]$/, "", r)
-      if (index(r, k ": ") == 1) r = substr(r, length(k) + 3); else if (index(r, m ": ") == 1) r = substr(r, length(m) + 3)
-      no = p != "" && index(r, p) > 1
-      for (i = 1; i <= n; i++) { if (r == W[i]) next; if (index(r, W[i])) no = 1 }
-      if (no) { print $2 " " $6; exit } }'
+  said_messages "$1" "$2" "$3" || return
+  printf '%s' "$SAID_LINES" | awk -F'\037' -v w="$4" -v p="$5" 'BEGIN { n = split(tolower(w), W, ";") }
+    { no = p && index($3, p) > 1; for (i = 1; i <= n; i++) if ($3 == W[i]) next; else if (index($3, W[i])) no = 1 }
+    no { print $2 " " $6; exit }'
 }
 
 # said_door <plan> <root> <key> <by> <question> <wording>[;…] | --prefix <prefix> | --ask <answer> -> 0 take the act:
 # SAID_TAKEN its words, SAID_MESSAGE, SAID_SESSION; 2 unread; 3 asked, OWED_PROMPT; 4 no ask kept; 5 no words; 6 owed.sh
 # unloaded; 7 a grant not marked used. The one door of an act the person starts: a ruled option granting it, else
 # their latest message equal to a wording (--prefix: opening on it, words after; --ask: never), else their answer to
-# its question, a yes taking it, unless a message after it named the act and stated none: that no closes it, and the
-# question is put anew. The round closes before the act, so it drives no second one. A changed --ask question is a new
-# round; no `approve:` key, so no standing approval answers.
+# its question, a yes taking it; one after it naming the act and stating none asks anew. The
+# round closes before the act, so it drives no second one. A changed --ask question is a new round; no `approve:` key,
+# so no standing approval answers.
 said_door() {
   local plan="$1" root="$2" key="$3" by="$4" q="$5" w="${6:-}" pre="" ans="" asum="" rc words sum="" title no
   SAID_TAKEN=""; SAID_VIA=""
@@ -341,7 +334,7 @@ said_door() {
        owed_open --answers "$ans" "$key" "$title" "$q" ${sum:+"$sum"} || rc=4 ;;
     1) if [ -n "$asum" ] && [ "$(owed_drawn "$key" "$plan" "$root")" != "$asum" ]; then rc=3
        elif no="$(_said_no "$key" "$plan" "$root" "$ans" "$pre")" && [ -n "$no" ]; then
-         [ -z "$pre" ] || words="$(_said_title "$key" "$plan" "$root")"
+         words="$(_said_title "$key" "$plan" "$root")"
          owed_close "$key" no "" "$no" || return 4; rc=3
        else said_answer "$key" "$plan" "$root"; rc=$?
          [ "$rc" = 0 ] && SAID_TAKEN="${SAID_REPLY#* }" && [ -n "$pre" ] && SAID_TAKEN="$(_said_title "$key" "$plan" "$root")"

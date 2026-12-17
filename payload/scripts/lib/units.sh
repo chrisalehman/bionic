@@ -932,9 +932,9 @@ _units_sched_on() {
 _units_sched_run() {
   {
     printf '\034rows\n'; printf '%s\n' "$4"
-    printf '\034facts\n'
-    if [ -n "${_UNITS_FACTS_FILE:-}" ]; then awk 'index($0, "|ev=approval|")' "$_UNITS_FACTS_FILE"; else printf '%s\n' "${_UNITS_FACTS:-}"; fi
+    printf '\034facts\n'; _units_facts_cat | awk 'index($0, "|ev=approval|")'
     printf '\034waits\n'; printf '%s\n' "${7:-}"
+    _units_facts_cat | grep -qF '|by=standing.' && bionic_need owed.sh owed_waiting && owed_waiting "$2"
     printf '\034proofs\n'; printf '%s\n' "${8:-}"
   } | _UNITS_FLOOR_ST="$5" _UNITS_READ_ST="${6:-}" _UNITS_FACTS_ST="${UNITS_FACTS_STATE:-}" awk -F'\t' -v mode="$1" -v want="$3" \
       -v livehead="${UNITS_LIVE_HEAD:-}" -v evid="${_UNITS_EVIDENCE:-}" \
@@ -1244,14 +1244,15 @@ _units_sched_awk() {
       at[$1] = n
       next
     }
-    # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits).
+    # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits), owed_waiting's.
     part == 3 {
+      if (NF == 3) wsum[$1, $2] = $3
       if ($2 == "kind") { wl[$1] = $4; wim[$1] = "," $5 "," }
       if ($2 == "row") { m = split($4, a, ","); for (k = 1; k <= m; k++) wr[$1, a[k]] = wr[$1, a[k]] " " $3 }
       next
     }
     part == 2 {
-      if (index($0, "|ev=approval|") && match($0, /\|key=[^|]+/)) appr[substr($0, RSTART + 5, RLENGTH - 5)] = 1
+      if (index($0, "|ev=approval|") && match($0, /\|key=[^|]+/)) { appr[ak = substr($0, RSTART + 5, RLENGTH - 5)] = $0 "|"; gsub(/,/, "|", appr[ak]) }
       next
     }
     part == 4 {
@@ -1268,10 +1269,10 @@ _units_sched_awk() {
     function isopen(j) { return (st[j] == "pending" || st[j] == "active") }
     # stn(j): the state a wait names its writer by; an unborn row is pending to every rule and named unborn.
     function stn(j) { return unb[j] ? "unborn" : st[j] }
-    # apprmet(nm): approval:plan needs the approval and a step of 4 or later; any other, its approval.
-    function apprmet(nm) {
+    # apprmet(nm, i): approval:plan needs the approval and a step of 4 or later; any other, its approval.
+    function apprmet(nm, i) {
       if (nm == "plan") return (planapby && plancur ~ /^[0-9]+$/ && plancur + 0 >= 4)
-      return (nm in appr)
+      return (nm in appr) && (!index(appr[nm], "|covers=") || index(appr[nm], nm ":" id[i] ":" wsum[nm, id[i]] "|"))
     }
     function writes(j, p,   k) {
       for (k = 1; k <= nfe[j]; k++) if (overlap(fe[j, k], p) || (knd[j] == "review" && pass_of(fe[j, k], p))) return 1
@@ -1374,7 +1375,7 @@ _units_sched_awk() {
       if (a == "head" || substr(a, 1, 5) == "head:") return !head_open(i, t) && live_head(i)
       if (a == "record") return 1
       if (substr(a, 1, 6) == "proof:") return (substr(a, 7) in proved)
-      if (substr(a, 1, 9) == "approval:") return apprmet(substr(a, 10))
+      if (substr(a, 1, 9) == "approval:") return apprmet(substr(a, 10), i)
       if (a !~ /[\/.*?]/ || a ~ /[ \t:!]/) return 0
       lw = 0; ow = 0; cand(i, t)
       for (c = 1; c <= ncw; c++) {
@@ -1486,7 +1487,7 @@ _units_sched_awk() {
       nw = 0; lwhy = ""
       if (t ~ extre) return 0
       if (t == "approval:release" && knd[i] == "integrate" && !hasrel && index(wim[id[i]], ",approval:release,")) return 1
-      if (substr(t, 1, 9) == "approval:") return apprmet(substr(t, 10))
+      if (substr(t, 1, 9) == "approval:") return apprmet(substr(t, 10), i)
       if (substr(t, 1, 5) == "live:") return live_sat(i, substr(t, 6), t)
       cand(i, t)
       if (substr(t, 1, 6) == "proof:") {
