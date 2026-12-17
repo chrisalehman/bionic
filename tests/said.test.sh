@@ -59,7 +59,7 @@ OR_CALLS="$(cd "$BIONIC_SCRIPTS_DIR" && or_code | /usr/bin/grep -vx payload/scri
   | /usr/bin/grep -oE "$OR_FNS" | LC_ALL=C sort -u)"
 expect_contains "OR2: callers outside the reader ask its answer question" "said_answer" "$OR_CALLS"
 expect_eq "OR2b: …and every said.sh function they call is the reader's, a fold or a reader of tool calls" "" \
-  "$(printf '%s\n' "$OR_CALLS" | /usr/bin/grep -vxE 'said_(answer|messages|latest|approval_answers|fold|recorded|number|marker|transcripts|failed)')"
+  "$(printf '%s\n' "$OR_CALLS" | /usr/bin/grep -vxE 'said_(answer|messages|latest|states|approval_answers|fold|recorded|number|marker|transcripts|failed)')"
 OR_GONE='(^|[^A-Za-z0-9_])(user_said|said_check|poker_said|said_by|poker_by|said_refuse|SAID_ACTS|said_act)([^A-Za-z0-9_]|$)'
 OR_LEFT="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE "$OR_GONE" hooks payload/scripts tests/*.sh tests/lib tests/CENSUS.md tests/fixtures/transcript-move skills agents 2>/dev/null | /usr/bin/grep -vx tests/said.test.sh)"
 expect_eq "OR3: no code, suite, census or page names a deleted checker" "" "$OR_LEFT"
@@ -255,6 +255,22 @@ sw_open "$SW_ASK" decide:D4 '1;2'
 sw_typed 2026-01-01T10:11:00.000Z 1
 expect_eq "AD2: with two decisions open, a bare number the first holds never answers the second" "1||" "$(sw_answer decide:D4)"
 expect_eq "AD2b: …and answers the first" "0|1|$SW_ID" "$(sw_answer decide:D3)"
+# fails-when: the name is matched only with a space after its colon, so "D7:1" answers nothing; or the colon form
+# reads past the name, so "D6:1" answers D7, or "D7:1" answers where 1 is no answer of D7.
+sw_typed 2026-01-01T10:12:00.000Z 'D4:2'
+expect_eq "AD3: the name and its colon with no space answer the ask it names, its answers named for it" "0|$SW_ID" "$(sw_answer decide:D4 | cut -d'|' -f1,3)"
+sw_world said-address-tight
+sw_open "$SW_ASK" decide:D7 '1;2'
+sw_typed 2026-01-01T10:11:00.000Z 'D6:1'
+expect_eq "AD3b: \"D6:1\" answers nothing for D7" "1||" "$(sw_answer decide:D7)"
+sw_typed 2026-01-01T10:12:00.000Z 'D7:1'
+expect_eq "AD3c: \"D7:1\" answers D7, the answer read as stated" "0|1|$SW_ID" "$(sw_answer decide:D7)"
+sw_world said-address-not-one
+sw_open "$SW_ASK" decide:D7 '2;3'
+sw_typed 2026-01-01T10:11:00.000Z 'D7:1'
+expect_eq "AD3d: \"D7:1\" answers nothing where 1 is no answer of D7" "1||" "$(sw_answer decide:D7)"
+sw_typed 2026-01-01T10:12:00.000Z 'D7:3'
+expect_eq "AD3e: …and \"D7:3\" does" "0|3|$SW_ID" "$(sw_answer decide:D7)"
 
 section "SLOT — an answer's <n> stands for one whole number, and the number read is the message's"
 # fails-when: a slot takes words around the number, a part not a number, or a bare number; the answer's other words
@@ -366,6 +382,40 @@ a page
 expect_eq "LA1b: a message that is only a paste is the latest, its block marked" "0|[pasted]|$SW_ID" "$(sw_latest)"
 SW_T='and the next' sw_add queued 2026-01-01T10:14:00.000Z '.attachment.prompt = env.SW_T'
 expect_eq "LA2: a queued message, once delivered, is the latest" "0|and the next|$SW_ID" "$(sw_latest)"
+
+section "WHOLE-WORDING — the latest message states an act when, unused, it equals a wording whole, or opens on its prefix and words follow"
+# fails-when: a part of the message is matched, so "don't end the run" or "should we end the run?" states it; an older
+# message that equals a wording speaks for a later one; a message an ask has used states a second act; a wording above
+# a paste states it; a prefix with nothing after it, or written inside the message, states it.
+sw_states() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID"; said_states "$SW_PLAN" "$RP" "$1" "${2:-}" 2>/dev/null
+  printf '%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_REST" ); }
+WW_END='end the run;stop the run'
+sw_world said-whole
+sw_typed 2026-01-01T10:11:00.000Z 'End the run.'
+expect_eq "WW1: a wording, its capitals and closing stop aside, states the act, the message's words and id read" "0|End the run.|$SW_ID|" "$(sw_states "$WW_END")"
+WW_N=""; for w in 'should we end the run?' "don't end the run" 'please end the run' 'end the run!' 'end the run now'; do
+  sw_typed 2026-01-01T10:12:00.000Z "$w"; WW_N="$WW_N$(sw_states "$WW_END" | cut -d'|' -f1-2);"; done
+expect_eq "WW2: a question, a refusal and a longer message holding a wording state nothing, each read as the latest" \
+  "1|should we end the run?;1|don't end the run;1|please end the run;1|end the run!;1|end the run now;" "$WW_N"
+sw_typed 2026-01-01T10:13:00.000Z 'stop the run'; WW_ID="$SW_ID"
+sw_typed 2026-01-01T10:14:00.000Z 'thanks, looks good'
+expect_eq "WW3: a wording typed before the latest message speaks for nothing: the latest is read" "1|thanks, looks good|$SW_ID|" "$(sw_states "$WW_END")"
+sw_typed 2026-01-01T10:15:00.000Z 'stop the run'; WW_ID="$SW_ID"
+expect_eq "WW4: the wording typed again states it" "0|stop the run|$WW_ID|" "$(sw_states "$WW_END")"
+sw_owed 2026-01-01T10:16:00Z owed_open --answers 'stop the run' act:end 'End the run?' 'End the run?' >/dev/null
+sw_owed 2026-01-01T10:16:00Z owed_close act:end end "" "$WW_ID"
+expect_eq "WW4b: …once an ask's close has used it, it states no other act" "1|stop the run|$WW_ID|" "$(sw_states "$WW_END")"
+sw_paste 2026-01-01T10:17:00.000Z 'end the run' 'a log of the run'
+expect_eq "WW5: a wording above a paste states nothing: the message is read whole" "1|end the run [pasted]|$SW_ID|" "$(sw_states "$WW_END")"
+sw_typed 2026-01-01T10:18:00.000Z $'Order:  hold\tT3.'
+expect_eq "WW6: a message opening on the prefix, its capitals aside, states the act, the words after it read" \
+  "0|Order: hold T3.|$SW_ID|hold T3." "$(sw_states '' 'order:')"
+expect_eq "WW6b: …and the prefix given as a wording is compared whole" "1|Order: hold T3.|$SW_ID|" "$(sw_states 'order:')"
+WW_N=""; for w in 'order:' 'the order: hold T3' 'order hold T3'; do
+  sw_typed 2026-01-01T10:19:00.000Z "$w"; WW_N="$WW_N$(sw_states '' 'order:' | cut -d'|' -f1,2,4);"; done
+expect_eq "WW6c: the prefix with no words after it, inside the message, or without its colon states nothing" \
+  "1|order:|;1|the order: hold T3|;1|order hold T3|;" "$WW_N"
+expect_eq "WW7: no transcript to read, beside the same read with one" "2|1" "$(RC_CFG="$TMP/no-cfg-states" sw_states "$WW_END" | cut -d'|' -f1)|$(sw_states "$WW_END" | cut -d'|' -f1)"
 
 section "MESSAGES — every unused message typed after an ask, earliest first, for a verb that reads several answers in one"
 # fails-when: said_messages gives one message, the latest first, one typed before the round or used by a close, or
