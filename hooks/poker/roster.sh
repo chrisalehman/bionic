@@ -77,10 +77,8 @@ stop_run_request() {
 # rc 2 with no reason.
 poker_hand() {
   local sid
-  sid="$(session_id 2>/dev/null)" || sid=""
-  [ -n "$sid" ] || return 1
-  resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid" 2>/dev/null
-  [ "${POKER_RUN_OPEN:-}" = yes ] && [ -n "$POKER_RUN_PLAN" ] && [ -f "$POKER_RUN_PLAN" ] || return 1
+  poker_run_open 2>/dev/null || return 1
+  sid="$(session_id 2>/dev/null)"
   # This part is also sourced alone, beside libraries loaded without the loader, so a loaded writer is taken first.
   declare -F line_hand_event >/dev/null 2>&1 || bionic_need line.sh line_hand_event || return 1
   line_hand_event "$POKER_RUN_PLAN" "$@" "by=$sid"
@@ -1093,15 +1091,10 @@ EOF
       exit 0
     else
       if [ "$BIND_RC" -ge 2 ] && [ "${BIND_REFUSAL:-}" = record-failed ]; then
-        die "REFUSED — the binding record could not be written; once the git directory of the repository is writable, run again: bash $HOOK_DIR/session-poker.sh bind $BIND_PATH"
-        die "The marker names $BIND_PATH, and the record beside the seal could not be written."
-        exit 2
+        poker_unwritten "the binding record beside the seal (the marker names $BIND_PATH; make the git directory of the repository writable)" "bind $BIND_PATH"
       fi
       if [ "$BIND_RC" -ge 2 ]; then
-        die "REFUSED — marker write failed"
-        die "The binding was valid; the marker could not be written. Check that"
-        die "$REPO_REAL/.bionic/tmp is a writable real directory."
-        exit 2
+        poker_unwritten "the marker (the binding was valid; $REPO_REAL/.bionic/tmp must be a writable real directory)" "bind $BIND_PATH"
       fi
       # Which refusal, from where the path is: a file in a plan directory of this root is a run not open;
       # anything else is no plan of this root.
@@ -1190,10 +1183,7 @@ EOF
       die "REFUSED — could not build the extended row for $EXTEND_NAME."
       exit 2
     fi
-    printf '%s\n' "$EXTEND_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
-      die "REFUSED — could not write to $ROSTER_FILE."
-      exit 2
-    }
+    printf '%s\n' "$EXTEND_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || poker_unwritten "$ROSTER_FILE" "extend with the same arguments"
     poker_hand extend "$EXTEND_REASON" "name=$EXTEND_NAME" 2>/dev/null || :
     say "extended — $EXTEND_NAME is open again: $ROSTER_FILE"
     exit 0
@@ -1242,16 +1232,12 @@ EOF
         die "REFUSED — $HOLD_NAME's roster row names no plan row, so there is no row to hold for $HOLD_UNTIL. Nothing was written. Fix: hold it with a reason in place of --until."
         exit 1
       fi
-      resolve_run "$REPO_REAL" "$SESSION_ID" 2>/dev/null
-      if [ "${POKER_RUN_OPEN:-}" != yes ] || [ -z "${POKER_RUN_PLAN:-}" ] || [ ! -f "$POKER_RUN_PLAN" ]; then
-        die "REFUSED — this session is bound to no open run, so no log can hold $HOLD_PLAN_ROW for $HOLD_UNTIL. Nothing was written. Fix: bind this session to its run, then hold again."
-        exit 1
-      fi
+      poker_needs_open_run "whose log can hold $HOLD_PLAN_ROW for $HOLD_UNTIL" "$REPO_REAL" "$SESSION_ID"
       HOLD_FACT_RC=0
       units_held_fact "$POKER_RUN_PLAN" "$HOLD_UNTIL" "$REPO_REAL" "$(docs_root "$REPO_REAL" 2>/dev/null)" || HOLD_FACT_RC=$?
       case "$HOLD_FACT_RC" in
         2) die "REFUSED — $HOLD_UNTIL names nothing this run holds: no row of the plan's Tasks table, or no decision of its register. Nothing was written. Fix: name a row of the plan or a decision it has put."; exit 1 ;;
-        3) die "REFUSED — the run's facts cannot be read, so $HOLD_UNTIL cannot be checked. Nothing was written; run again: the same hold."; exit 2 ;;
+        3) poker_fold_unread "hold with the same arguments" ;;
       esac
     fi
     HOLD_TR="$(session_transcript "$SESSION_ID")" || HOLD_TR=""
@@ -1267,10 +1253,7 @@ EOF
       die "REFUSED — could not build the held row for $HOLD_NAME."
       exit 2
     fi
-    printf '%s\n' "$HOLD_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
-      die "REFUSED — could not write to $ROSTER_FILE."
-      exit 2
-    }
+    printf '%s\n' "$HOLD_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || poker_unwritten "$ROSTER_FILE" "hold with the same arguments"
     if [ -n "$HOLD_UNTIL" ]; then
       if ! { declare -F line_event >/dev/null 2>&1 || bionic_need line.sh line_event; } \
          || ! line_event "$POKER_RUN_PLAN" held "row=$HOLD_PLAN_ROW" "until=$HOLD_UNTIL" "by=$SESSION_ID"; then
@@ -1317,7 +1300,7 @@ EOF
           RULE_TEXT="$RULE_TEXT words=\"$(printf '%s' "$PK_SAID" | tr '"' "'")\" ${PK_FIELDS[1]} ${PK_FIELDS[2]}"
         fi
         # The call first, so an objected or refused one widens nothing; amend's checks need its write.
-        rule_unwritten() { die "REFUSED — could not write the ruling to the run $RULE_WRITER's row names, or this session is bound to${1-}."; exit 2; }
+        rule_unwritten() { poker_unwritten "the ruling, in the run $RULE_WRITER's row names or the one this session is bound to${1:+ (${1#; })}," ""; }
         RULE_ID=""; RULE_SAID=" — its next tool result carries it, and its commit and ready are refused until it is shown; read it with: rulings $RULE_WRITER"
         if [ -n "$RULE_CALL" ]; then
           RULE_ID="$(ruling_record "$ROSTER_FILE" "$RULE_WRITER" "$RULE_TEXT" ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} by=rule)"; RULE_RC=$?

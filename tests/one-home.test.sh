@@ -110,4 +110,58 @@ V="$(mkdir -p "$SANDBOX/pv/.claude-plugin" && printf '{\n  "name": "x",\n  "vers
   && ( . "$REPO/payload/scripts/lib/roots.sh" && printf '%s %s' "$(plugin_version "$SANDBOX/pv")" "$(plugin_version "$SANDBOX/none")" ))"
 expect_eq "(v2) plugin_version reads a named root's manifest, and says unknown with none" "9.8.7 unknown" "$V"
 
+section "§ONE-JOB: each repeated job of the poker is worked out once, and a planted second copy is named"
+# fails-when: a verb of the poker words its own refusal for a record it could not read or write or a library it could
+# not load, or makes its own test of an open run, instead of calling the one helper in hooks/session-poker.sh; or a
+# second copy planted in a part is not found by its site.
+OH_POKER="hooks/session-poker.sh hooks/poker/line.sh hooks/poker/plan.sh hooks/poker/proof.sh hooks/poker/roster.sh hooks/poker/sitrep.sh hooks/poker/tick.sh"
+# oh_job_sites <root> <ERE> -> `<file>:<line>` of each code line of the poker's files under <root> matching it
+oh_job_sites() {
+  # shellcheck disable=SC2086 # the file list splits on its spaces: each is one relative path, no space in it
+  ( cd "$1" && /usr/bin/grep -nE -- "$2" $OH_POKER ) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1,2
+}
+# oh_job <ERE> -> `<n> <files>` over the source tree, as oh_where counts
+oh_job() {
+  local s; s="$(oh_job_sites "$REPO" "$1")"
+  printf '%s %s' "$(printf '%s' "$s" | /usr/bin/grep -c .)" "$(printf '%s\n' "$s" | cut -d: -f1 | /usr/bin/grep . | LC_ALL=C sort -u | paste -sd, -)"
+}
+# A refusal opens on `REFUSED —` or `<verb> refused —`; a WARN line refuses nothing and is not one of these jobs.
+OH_REFUSAL='die "(REFUSED|[a-z-]+ refused) — [^"]*'
+OH_UNREAD="$OH_REFUSAL(could not|cannot) be (read|opened)"
+OH_UNWRITTEN="$OH_REFUSAL((could not|cannot) (be written|be appended|be made|take|write)|took no|no (temporary|scratch))"
+OH_UNLOADED="$OH_REFUSAL(cannot be loaded|could not be loaded|did not load)"
+OH_NO_RUN="$OH_REFUSAL(no open run|bound to no open run)"
+expect_eq "(j1) a record that could not be read is refused in one line, in session-poker.sh" "1 hooks/session-poker.sh" "$(oh_job "$OH_UNREAD")"
+expect_eq "(j2) a record that could not be written is refused in one line, in session-poker.sh" "1 hooks/session-poker.sh" "$(oh_job "$OH_UNWRITTEN")"
+expect_eq "(j3) a library that could not be loaded is refused in one line, in session-poker.sh" "1 hooks/session-poker.sh" "$(oh_job "$OH_UNLOADED")"
+expect_eq "(j4) a session with no open run is refused in one line, in session-poker.sh" "1 hooks/session-poker.sh" "$(oh_job "$OH_NO_RUN")"
+expect_eq "(j4) …and the open run is tested in one function, which the parts call" "1 hooks/session-poker.sh" \
+  "$(oh_job 'POKER_RUN_OPEN:-}" (=|!=) yes')"
+# The calls, counted per part: a count of each helper's callers in each part, so a site that drops its call is seen.
+oh_job_calls() {  # <function> -> `<file>=<n>` for each of the parts holding a call of it, space-joined
+  local f n out=""
+  for f in $OH_POKER; do
+    n="$(oh_job_sites "$REPO" "(^|[^_a-z])$1( |;|\$)" | /usr/bin/grep -c "^$f:")"
+    [ "$n" -eq 0 ] || out="$out ${f##*/}=$n"
+  done
+  printf '%s' "${out# }"
+}
+OH_CALLS="$(oh_job_calls poker_unread)"
+expect_regex "(j5) the parts that read the run's records call poker_unread" 'line[.]sh=[1-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$OH_CALLS"
+OH_CALLS="$(oh_job_calls poker_unwritten)"
+expect_regex "(j5) …the parts that write them call poker_unwritten" 'line[.]sh=[1-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*roster[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$OH_CALLS"
+OH_CALLS="$(oh_job_calls poker_need)"
+expect_regex "(j5) …the parts that load a library call poker_need" 'line[.]sh=[1-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$OH_CALLS"
+OH_CALLS="$(oh_job_calls poker_needs_open_run)"
+expect_regex "(j5) …and the verbs that write to the open run call poker_needs_open_run" 'line[.]sh=[1-9].*proof[.]sh=[1-9].*roster[.]sh=[1-9]' "$OH_CALLS"
+
+# A second copy planted in a part's copy is found, and named by its file and line.
+OH_T="$SANDBOX/job"; mkdir -p "$OH_T/hooks/poker"
+for f in $OH_POKER; do cp "$REPO/$f" "$OH_T/$f"; done
+printf '%s\n' 'oh_plant() { die "REFUSED — the roster could not be read; nothing was written."; exit 2; }' >> "$OH_T/hooks/poker/tick.sh"
+OH_PLANT="hooks/poker/tick.sh:$(/usr/bin/grep -c '' "$OH_T/hooks/poker/tick.sh")"
+expect_eq "(j6-pre) the copied parts hold the one home, as the source does" "$(oh_job_sites "$REPO" "$OH_UNREAD")" \
+  "$(oh_job_sites "$OH_T" "$OH_UNREAD" | /usr/bin/grep -v "^hooks/poker/tick.sh:")"
+expect_contains "(j6) a planted second copy of the failed read is found by its site" "$OH_PLANT" "$(oh_job_sites "$OH_T" "$OH_UNREAD")"
+
 finish
