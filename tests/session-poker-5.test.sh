@@ -66,7 +66,7 @@ defer_finding() {
   printf 'run/v1|ev=proof|kind=review|head=%s|evidence=record/wave-01-fixture/critic.md|question=adversarial|reader=critic|result=flag|scope=whole|at=2026-10-25T08:30:00Z\n' "$2"
   printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by='"$GIT_AUTHOR_NAME"'|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' "$SID" "$3"
 }
-sr_world() {  # <label> -> RSR, its plan PSR holding T7 unstarted, bound
+sr_world() {  # <label> -> RSR, PSR
   RSR="$(make_repo "$1")"
   ( cd "$RSR" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
   PSR="$(plan_fixture "$RSR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \

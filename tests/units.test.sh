@@ -160,7 +160,6 @@ canonical_sdlc_version: 15
 | T1 | build | no step column anywhere | — | 15m | REQ-x | a.sh | — |
 MISSING_EOF
 
-# no-table.md — a page at 15 with no `## Tasks` at all.
 printf -- '---\ncanonical_sdlc_version: 15\n---\n\n## Notes\n\n- Step 4: in flight\n' > "$SANDBOX/no-table.md"
 
 call_keep units_rows "$SANDBOX/live.md"; ROWS_LIVE="$CALL_OUT"; ROWS_LIVE_RC="$CALL_RC"
@@ -283,7 +282,7 @@ cover() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; facts_cover "$2" "$3" "$4
 own_has() { case "$1" in *"$2"*) echo yes ;; esac; }
 own_ev() { /usr/bin/grep -h "|ev=born|row=$2|" "$(db_log "$1")" 2>/dev/null || true; }
 LV_P="$SANDBOX/docs/plans/e/w.plan.md"; mkdir -p "${LV_P%/*}"
-lv_world() {  # -> LV_P with T1 and T2 launched in LV_LOG, its log
+lv_world() {  # -> T1 and T2 launched
   { printf -- "$U_PAGE_GAP"
     printf '| T1 | 4 | build | one | — | 30m | R | a.sh | — |\n| T2 | 4 | build | two | — | 30m | R | b.sh | — |\n'; } > "$LV_P"
   LV_LOG="$(run_log "$LV_P")"; mkdir -p "${LV_LOG%/*}"
@@ -291,8 +290,8 @@ lv_world() {  # -> LV_P with T1 and T2 launched in LV_LOG, its log
   lv_log dispatch row=T1 name=a1 brief=b sum=s
   lv_log dispatch row=T2 name=w-T2 brief=b sum=s
 }
-lv_back() { lv_world; call units_dispatch_back "$LV_P" T2 w-T2; }  # -> the same, T2's launch taken back
-dp_world() {  # -> DP with three rows, LV_LOG its log
+lv_back() { lv_world; call units_dispatch_back "$LV_P" T2 w-T2; }
+dp_world() {
   printf -- "$U_PAGE"'%s\n%s\n%s\n' '| T1 | 4 | build | one | — | 30m | R | a.sh | — |' '| T2 | 4 | build | two | T1 | 30m | R | b.sh | — |' '| T3 | 4 | build | three | — | 30m | R | c.sh | — |' > "$DP"
   LV_LOG="$(run_log "$DP")"; mkdir -p "${LV_LOG%/*}"
 }

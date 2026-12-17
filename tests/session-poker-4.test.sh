@@ -30,8 +30,8 @@ st_until() {
   while [ "$n" -gt 0 ]; do "$@" && return 0; n=$((n - 1)); sleep 0.1; done
   return 1
 }
-tl_pass() { printf 'question: evidence\nresult: pass\nscope: piece\nverdict: CONFIRMED\n' > "$1"; }  # <path> -> a passing review record there
-st_world() {  # <label> -> RST, its runner held by ST_CTL, plan PST at a regression proof at H0, its worktree ST_WT at H1
+tl_pass() { printf 'question: evidence\nresult: pass\nscope: piece\nverdict: CONFIRMED\n' > "$1"; }
+st_world() {  # <label> -> RST, PST, ST_WT
   RST="$(make_repo "$1")"; ( cd "$RST" && git commit -q --allow-empty -m init )
   ST_CTL="$TMPROOT/starter-ctl"; mkdir -p "$ST_CTL" "$RST/tests"
   cat > "$RST/tests/run.sh" <<RUNNER
@@ -55,7 +55,7 @@ RUNNER
   s42_builds_landed "$PST"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:31:00Z\n' >> "$(plan_fixture_log "$PST")"
   seal_fixture "$PST" "$(plan_fixture_log "$PST")"
 }
-wk_world() {  # <label> -> RWK, its plan PWK at step 5 with its builds landed
+wk_world() {  # <label> -> RWK, PWK
   RWK="$(make_repo "$1")"; ( cd "$RWK" && git commit -q --allow-empty -m init )
   WK_B="$(git -C "$RWK" rev-parse HEAD)"
   PWK="$(s42_plan "$RWK" 5 "  worktree: .worktrees/01-fixture

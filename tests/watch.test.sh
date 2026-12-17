@@ -301,7 +301,6 @@ ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
 echo "s $(ms)" >> "$BO_LOG"; sleep "$BO_SLEEP"; echo "e $(ms)" >> "$BO_LOG"; exit 0
 BOEOF
 bo_n() { grep -c "^$1 " "$BO_LOG" 2>/dev/null; }
-# bo_t <s|e> <n> -> the <n>th stamp of that kind, in ms
 bo_t() { awk -v k="$1" -v n="$2" '$1 == k && ++c == n { print $2 }' "$BO_LOG"; }
 # bo_run <name> <pass seconds> <s|e> <count> [env...] -> BO_LOG: the watcher run until <count> stamps of that kind, then ended
 bo_run() {

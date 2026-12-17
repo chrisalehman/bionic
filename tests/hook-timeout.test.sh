@@ -381,7 +381,6 @@ pair() {
   echo "hook-timeout: $label: $n_s commands at $(ht_bytes "$small") bytes, $n_l at $(ht_bytes "$large") bytes"
   expect_true "$label: the tracer counted the run (${n_s:-0} commands)" test "${n_s:-0}" -gt 0
 }
-# row <id> <hook> <repo> <expected exit> <witness substring> <channel: out|err>
 row() {
   local id="$1" hook="$2" repo="$3" want_rc="$4" witness="$5" chan="$6" sh
   for sh in $SHELLS; do
@@ -412,7 +411,6 @@ ht_limit() { jq -r --arg h "/hooks/$1" '[.hooks[][].hooks[] | select(.command | 
 R_DLW="$(mk_repo dl-wall)"
 jq -nc --arg s "$SID" --arg d "$R_DLW" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",tool_name:"Bash",
   tool_input:{command:"git commit -m x"}}' > "$SANDBOX/in/dl-wall.json"
-# dl_late_out -> what a late wall's stdout lacks: a PreToolUse deny; nothing when it holds one.
 dl_late_out() {
   [ "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null)" = deny ] || printf 'no deny on stdout'
 }
