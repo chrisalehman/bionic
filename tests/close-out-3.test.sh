@@ -258,8 +258,7 @@ NC_CARD="$(bash "$REPO_ROOT/payload/scripts/card.sh" step1 "$NC_REQ" 2>/dev/null
 expect_eq "NC-5 control: a continuation with no debt: line draws the Inherited line and no word of debt" "1|0" \
   "$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c '0 inherited' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c 'debt: line' || true)"
 
-section "CARRIED-SENTENCE — the continuation says a deferral's sentence as the release card does"
-# fails-when: the continuation carries a sentence still escaped, as the log stores it.
+# The continuation says a deferral's sentence as the release card does; it fails when the sentence is still escaped.
 CS="$(co_fixture carried-sentence)"; advance_to "$CS" 8
 CS_R="$CS/.bionic/docs/record/wave-01-fixture"
 { printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: 1\n' "$(printf 'd%.0s' $(seq 40))" "$(printf 'c%.0s' $(seq 40))"
