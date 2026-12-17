@@ -2389,8 +2389,8 @@ RR_ROWS_EOF
     # Findings: one sentence each, a decision only when recommended against. The state is the disposition's, read from
     # lib/proof.sh `proof_findings_standing`; the newest finding event says only whether a move was made, and the
     # question is the newest review proof citing the record. Each is one fact of the kind its group gives, `finding`
-    # when it awaits the person and a counted kind otherwise (`card.sh release-kinds`); one with no sentence is
-    # counted, by its title.
+    # when it awaits the person, a carried one in its stated sentence whole, and a counted kind otherwise
+    # (`card.sh release-kinds`); one with no sentence is counted, by its title.
     RR_FLINES=""; RR_FIDS=""; RR_CARRY=""; RR_FKEYS=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_findings
     RR_RFIND="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'
@@ -2435,7 +2435,8 @@ RR_ROWS_EOF
         # is drawn with the sentence stated before the card.
         fs=""
         if [ "$sev" = S1 ]; then fo="-"; fw="hold"; fd="nothing moves, and the release waits until it is fixed"
-        else fo="finding-move $fid defer"; fw="carry"; fs="$(proof_finding_stated "$PV_PLAN" "$fid" 2>/dev/null)"
+        else fo="finding-move $fid defer"; fw="carry"; fs="$(proof_finding_sentence "$PV_PLAN" "$fid" 2>/dev/null)"
+          case "$fs" in offered$'\t'*) fs="${fs#*$'\t'}" ;; *) fs="" ;; esac
           fd="it ships as a known limit of this release${fs:+, which reads: $fs}"; fi
         rr_add finding "finding:$fid" "finding-move $fid fix" "$fo" "the release approval card: fixed" "$sent (${q:-a review} #$num)." \
           "fix now, one row" "$fw" "a row is added to fix it, and the release waits until that row lands" "$fd"
@@ -2459,7 +2460,7 @@ RR_ROWS_EOF
       case "$grp" in
         F) [ -n "$fk" ] || fk=finding-fixed; ftl="${q:-a review} #$num${rows:+ · fixed by $(printf '%s' "$rows" | sed 's/,/, /g')}" ;;
         A) [ -n "$fk" ] || fk=finding; ftl="${q:-a review} #$num" ;;
-        C) [ -n "$fk" ] || fk=finding-carried; ftl="${q:-a review} #$num" ;;
+        C) [ -n "$fk" ] || fk=finding-carried; ftl="${q:-a review} #$num"; [ -z "$stated" ] || sent="$stated" ;;
         R) [ -n "$fk" ] || fk=finding-unlogged; ftl="${q:-a review} #$num, with no deferral in the run's log" ;;
       esac
       # A reviewer's `unrun: <n> <path or suite>` note rides with its finding, with the census that maps code to suites.
