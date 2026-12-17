@@ -246,12 +246,10 @@ wp_tabled_world() {
   bind_marker "$WP_R" "$WP_PLAN"
 }
 WT_ROW='| T1 | 4 | build | a row | busy | — | 60 | REQ-x | a.sh | active |'
-# wp_still <label> <repo>: one pass that ran its tick, did not wake and printed nothing
 wp_still() {
   wp_pass "$2"
   expect_eq "$1" "1|1|" "$(wp_ran)|$([ "$WP_RC" != "$WP_WAKE" ] && echo 1)|$WP_OUT"
 }
-# wp_names_gone <label> <repo>: a fresh pass wakes naming the row GONE
 wp_names_gone() {
   forget_digest "$2"; wp_pass "$2"
   expect_eq "$1" "$WP_WAKE|1" "$WP_RC|$(printf '%s\n' "$WP_OUT" | grep -c '^bionic watch: GONE T1 - ')"
