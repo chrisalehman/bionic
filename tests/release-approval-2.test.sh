@@ -8,7 +8,45 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/release-approval.prelude.sh"
 
-section "§JUDGE: the Tests block prints the full pass's state and the head's proof, and the release approval settles a head no pass proved"
+fc_settle() { fc_appr settlement; }
+fc_dec() { fc_table | /usr/bin/grep -F "|key=approve:$1|" | sed -n 's/^release-approval\/v1|dec=\([0-9]*\)|.*/\1/p'; }  # <name> -> its decision's number
+# ck_ans -> the checked advance's answer from RC and OUT: 0 advance, 1 refuse, x<exit> a check that exited non-zero.
+ck_ans() {
+  case "$RC:$(printf '%s\n' "$OUT" | awk 'index($0, "--check: would advance") { print "advance"; exit }
+      index($0, "--check: would refuse") { print "refuse"; exit }')" in
+    0:advance) printf 0 ;; 0:refuse) printf 1 ;; *) printf 'x%s' "$RC" ;;
+  esac
+}
+fc_c8() { poke "$RFC" current 8 --check; }
+fc_mu() { fc_lib 'proof_merge_ask "$2" "$3" "$4"; echo "rc=$?"' "$1" | paste -sd'|' -; }  # <head> -> its line, then rc=
+fc_fj() { fc_lib '_proof_floor_judge "$2" "$3" "$4"' "$FC_R"; }
+fc_regline() { printf '%s\n' "$OUT" | /usr/bin/grep -E '^regression	'; }
+cv_reviews() { fc_under Reviews | fc_flat; }
+cv_line() {  # <question> -> its line of the Reviews section, unfolded
+  cv_reviews | awk -v q="$1 — " '{ i = index($0, q); if (!i) exit; split(substr($0, i), a, /(✅|✖️|❔|➖)/); sub(/ +$/, "", a[1]); print a[1] }'
+}
+cv_adv() { cv_line adversarial; }
+cv_judge() {  # -> the judge's adversarial state and its reason, `<state>|<reason>`, at the working head
+  fc_lib 'facts_reviews "$2" "$4"' "$(git -C "$RFC" rev-parse wave/01-fixture)" | awk -F'\t' '$1 == "adversarial" { print $3 "|" $5 }'
+}
+cv_t4_row() {  # <page> -> the page with T4's Tasks row after T2's, dispatched
+  fc_after_t2 "$1" '| T4 | 4 | build | fix the x error · born: review | — | 30 | REQ-1 | lib/x.sh | — |'
+  printf 'run/v1|ev=dispatch|row=T4|name=implementor|at=\n' >> "$FC_EV"
+}
+cv_past() {  # <head> -> a passing evidence and structure reading at <head>, their records written: what one reading past a fix registers
+  local q; for q in evidence structure; do fc_record "$q-2" "$q" piece
+    fc_line review "$1" 2026-10-12T14:30:00Z "record/wave-x/$q-2.md" "$q" w-read pass piece; done
+}
+fc_task() {  # <page> -> the page as a task-scale run at rigor FC_RIGOR
+  sed -e "s/^rigor: double$/rigor: $FC_RIGOR/" -e 's/^scale: wave$/scale: task\nregression: no/' -e '/^release: /d' \
+    -e 's/^| T2 | 7 | doc .*$/| T2 | 5 | verify | the walk | T1 | 10 | REQ-1 | .bionic\/docs\/record\/wave-x\/walk.md | — |\n| T4 | 6 | review | the critic · questions: evidence,adversarial,structure | T1 | 15 | REQ-1 | .bionic\/docs\/record\/wave-x\/critic.md | — |/' \
+    -e 's/^\(| T3 | 8 | integrate | merge into main | \)approval:merge |/\1T2, T4 |/' -e 's/^| — | AC-1\.1 | T1 |/| — | AC-1.1 | T4 |/' \
+    "$1" > "$1.n" && mv "$1.n" "$1" && fc_owed_now "$1"
+  [ "$FC_RIGOR" = double ] || { sed 's/|auditor=CONFIRMED|/|/' "$FC_EV" > "$FC_EV.n" && mv "$FC_EV.n" "$FC_EV"; }
+  printf 'run/v1|ev=%s|at=\n' 'dispatch|row=T4|name=critic' 'proof|ac=AC-1.2|evidence=record/generic-evidence.md' >> "$FC_EV"
+}
+
+section "§JUDGE: the Tests block prints the full pass's state and the head's proof, and the release approval writes the settlement on exactly the floors the gate honours it on, covered or uncovered, never owed"
 # fails-when: the page reads covered or green over a whole run behind the head, names a suite still owed, or leaves landings uncounted;
 # a merge decision apart from the release is put; the reply writes no settlement at the head; or `current 8 --check` passes before it, or refuses after.
 git -C "$RFC" reset -q --hard "$FC_F6"
@@ -18,8 +56,6 @@ fc_judge_plan() {  # <floor's owed suites> -> PFC: the whole run at C left <suit
 $(fc_reads "$FC_C")
 run/v1|ev=born|row=T6|reason=review S3 off|finding=record/wave-x/adversarial.md#1|at=2026-10-12T12:45:00Z" "" fc_t6_row
 }
-fc_settle() { fc_appr settlement; }
-fc_dec() { fc_table | /usr/bin/grep -F "|key=approve:$1|" | sed -n 's/^release-approval\/v1|dec=\([0-9]*\)|.*/\1/p'; }  # <name> -> its decision's number
 fc_judge_plan a.test.sh
 expect_eq "JUDGE-00 precondition: the page stands at 15 with no State, and T6's row and landing are the run's" \
   "15|0|state=landed|commit=$FC_F6" "$(sed -n 's/^canonical_sdlc_version: //p' "$PFC")|$(gc '^## SDLC State' "$PFC")|$(bash "$FC_READER" "$PFC" status T6 | /usr/bin/grep -E '^(state|commit)=' | paste -sd'|' -)"
@@ -40,16 +76,7 @@ expect_absent "JUDGE-2c …and does not read covered" "covered" "$(fc_tests)"
 expect_contains "JUDGE-2d …and the card puts its decisions, the release among them" "Release 1.0.0" "$(fc_decisions | fc_flat)"
 fc_unpage
 # fails-when: the printer reads green only at the pass's own head, so the card asks the merge at a docs head.
-# ck_ans -> the checked advance's answer from RC and OUT: 0 advance, 1 refuse, x<exit> a check that exited non-zero.
-ck_ans() {
-  case "$RC:$(printf '%s\n' "$OUT" | awk 'index($0, "--check: would advance") { print "advance"; exit }
-      index($0, "--check: would refuse") { print "refuse"; exit }')" in
-    0:advance) printf 0 ;; 0:refuse) printf 1 ;; *) printf 'x%s' "$RC" ;;
-  esac
-}
-fc_c8() { poke "$RFC" current 8 --check; }
 ck_said() { [ "$(ck_ans)" = 0 ] || printf '      current 8 --check said: %s\n' "$(printf '%s\n' "$OUT" | tail -4)"; }
-fc_mu() { fc_lib 'proof_merge_ask "$2" "$3" "$4"; echo "rc=$?"' "$1" | paste -sd'|' -; }  # <head> -> its line, then rc=
 fc_plan "$FC_GOOD"
 FC_J4="$(s57_commit "$RFC" README.md 'prose past the whole run')"
 fc_page; FC_J4T="$(/usr/bin/grep '^release-approval/v1|dec=' "$FC_REC/release-approval-${FC_J4:0:8}.md" 2>/dev/null)"
@@ -111,6 +138,48 @@ fc_page; FC_J5="$(fc_tests)"; FC_J5R="$(fc_facts run | fc_flat)"
 expect_eq "JUDGE-5 AC-4.5 AC-9.1 the record names each run with its head and what it answered, the reason or the why, the Tests block counts them in one line and the landings since in one more, with no suite list" \
   "0|yes|yes|yes|1|yes||" "$FC_RC|$(fc_has "$FC_J5R" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5R" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5R" "answers=T9,T10 why=one run serves both")|$(fc_count "$(fc_facts run | gc .) runs behind the whole-suite line")|$(fc_has "$FC_J5" "2 landings since the whole run: 1 green, 0 red, 0 with no run, 1 prose or release")|$(fc_has "$FC_J5" "suites=")|$(fc_has "$FC_J5" "answers=T5")"
 
+# fails-when: the approval writes a settlement current 8 --check will not honour, or none where it will; words never typed write one; or the owed refusal names a reply.
+fc_judged() { fc_fj | cut -f1; }
+rm -f "$FC_SEED"
+fc_plan "$(fc_floor "$FC_B")
+$(fc_reads "$FC_C")"
+expect_eq "WORD-0 precondition: with no run recorded for T1's code commit, the judge reads the head uncovered" "uncovered" "$(fc_judged)"
+fc_page
+FC_WDN="$(fc_dec release)"
+expect_eq "WORD-1 at an uncovered head the card renders (exit 0); the number its table gives the release is the one the judge's exit reads (proof_merge_decision)" "0|${FC_WDN:-none}" \
+  "$FC_RC|$(fc_lib 'proof_merge_decision "$2" "$3" "$4"' "$FC_R")"
+FC_WDM="${FC_WDN:-0} approve, rest default"
+fc_typed; fc_reply; FC_WDU="$RC|$(fc_settle)"; fc_c8
+expect_eq "WORD-1b AC-4.3 the reply with no answer the person typed after the card: refused (exit 1), no settlement written, and current 8 --check still refuses" "1||1" "$FC_WDU|$(ck_ans)"
+fc_typed "$FC_WDM"; fc_reply
+expect_regex "WORD-1c AC-4.3 typed, reply ${FC_WDM} replays (exit 0), writing the settlement at the head with the runs it rests on and the user's words" "^0\\|run/v1\\|ev=approval\\|key=settlement\\|by=$GIT_AUTHOR_NAME\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_WDM\\|v=[^|]+\\|at=[0-9T:Z-]+\$" "$RC|$(fc_settle | log_untag)"
+FC_WD_UNC=no; [ -z "$(fc_settle)" ] || FC_WD_UNC=yes
+fc_c8; FC_WY_UNC="$(ck_ans)"
+expect_eq "WORD-1d …and current 8 --check is admitted (exit 0) over the uncovered floor" "0" "$(ck_ans)"
+/usr/bin/grep -v '|ev=approval|key=settlement|' "$FC_LOG" > "$FC_LOG.new"; mv "$FC_LOG.new" "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+fc_c8; FC_WN_UNC="$(ck_ans)"
+expect_eq "WORD-1e …the settlement taken out, the release approval kept: refused (exit 0: would refuse) on the regression unproved, so the settlement is what admits" "1|unproved" "$(ck_ans)|$(fc_regline | cut -f2)"
+fc_retype; fc_unpage
+fc_plan "$(fc_floor "$FC_C" a.test.sh)
+$(fc_reads "$FC_C")"
+expect_eq "WORD-2 precondition: the whole run at C left a.test.sh red and nothing greened it since: the judge reads the head owed" "owed" "$(fc_judged)"
+fc_typed_id approved 60000000-0000-4000-8000-000000000001; fc_ap release
+expect_eq "WORD-2d with no release card's ask open, the typed answer approves nothing (exit 1), naming what opens the ask" "1|0|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" 'release-approval, opens it')"
+fc_relask; fc_c8; FC_WN_OWED="$(ck_ans)"; fc_ap release
+FC_WD_OWED=no; [ -z "$(fc_settle)" ] || FC_WD_OWED=yes
+fc_c8; FC_WY_OWED="$(ck_ans)"
+expect_eq "WORD-2e with the release approved at the head, no settlement is written and current 8 --check refuses (exit 0: would refuse) on the regression owed" "1|1|owed" "$(fc_nrel)|$(ck_ans)|$(fc_regline | cut -f2)"
+expect_contains "WORD-2f …the refusal names the pass as the exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_regline)"
+expect_absent "WORD-2g …and names no reply" "reply" "$(fc_regline)"
+fc_wrow() { local h=no; [ "$3" = 0 ] || [ "$4" != 0 ] || h=yes; printf '%s:draw=%s:honour=%s ' "$1" "$2" "$h"; }  # <state> <draw> <exit without the word> <with it, or -> -> one cell
+FC_WT="$(fc_wrow covered "$FC_WD_COV" "$FC_WN_COV" "$FC_WY_COV")$(fc_wrow uncovered "$FC_WD_UNC" "$FC_WN_UNC" "$FC_WY_UNC")$(fc_wrow owed "$FC_WD_OWED" "$FC_WN_OWED" "$FC_WY_OWED")$(fc_wrow green "$FC_WD_GREEN" "$FC_WN_GREEN" -)"
+expect_eq "WORD-3 the table: the settlement written and honoured on covered and uncovered, neither on owed, needed on green by neither" \
+  "covered:draw=yes:honour=yes uncovered:draw=yes:honour=yes owed:draw=no:honour=no green:draw=no:honour=no " "$FC_WT"
+expect_eq "WORD-3b …each row read from the check's answers (1 would refuse, 0 would advance): covered and uncovered refused without the settlement and admitted with it, owed refused with the release approved, green admitted without it" \
+  "1/0|1/0|1/1|0" "$FC_WN_COV/$FC_WY_COV|$FC_WN_UNC/$FC_WY_UNC|$FC_WN_OWED/$FC_WY_OWED|$FC_WN_GREEN"
+expect_eq "WORD-3c AC-4.4 one predicate: what the card asks and what approve admits and settles are both proof_settle_asked, defined once; no merge-unproved name is left in the code" "1|1|1|0" \
+  "$(gc '^proof_settle_asked()' "$FC_LIB/proof.sh")|$(gc 'proof_settle_asked "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/plan.sh")|$(gc 'proof_settle_asked "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/proof.sh")|$(cat "$FC_LIB/proof.sh" "$BIONIC_HOOKS_DIR"/poker/*.sh "$FC_LIB/../card.sh" | gc merge-unproved)"
+
 section "§IN-PLACE: with no whole run at the head the Tests line names what stands in its place: the last whole run's count and head, the landings since, and each of its reds with the landing that ran it green since"
 # fails-when: the line names no count, or reads the whole suite red when every red of the floor ran green since; or a batch commit is named by one of its rows.
 printf 'head=%s dirty=0\nPASS: b.test.sh\nGating: 2 passed, 1 failed\nFailed:\n    - tests/a.test.sh (rc=1)\nrc=1\n' "$FC_C" > "$FC_REC/floor.log"
@@ -159,51 +228,6 @@ expect_eq "(ip3) a batch commit that published T3 and T5 is named (T3,T5)" \
 fc_reset
 rm -f "$FC_SEED" "$FC_REC/floor.log" "$FC_REC"/release-approval-*.md
 
-section "§WORD: the release approval settles absence: it writes the settlement on exactly the floors the gate honours it on, covered or uncovered, never owed"
-# fails-when: the approval writes a settlement current 8 --check will not honour, or none where it will; words never typed write one; or the owed refusal names a reply.
-fc_fj() { fc_lib '_proof_floor_judge "$2" "$3" "$4"' "$FC_R"; }
-fc_judged() { fc_fj | cut -f1; }
-fc_regline() { printf '%s\n' "$OUT" | /usr/bin/grep -E '^regression	'; }
-rm -f "$FC_SEED"
-fc_plan "$(fc_floor "$FC_B")
-$(fc_reads "$FC_C")"
-expect_eq "WORD-0 precondition: with no run recorded for T1's code commit, the judge reads the head uncovered" "uncovered" "$(fc_judged)"
-fc_page
-FC_WDN="$(fc_dec release)"
-expect_eq "WORD-1 at an uncovered head the card renders (exit 0); the number its table gives the release is the one the judge's exit reads (proof_merge_decision)" "0|${FC_WDN:-none}" \
-  "$FC_RC|$(fc_lib 'proof_merge_decision "$2" "$3" "$4"' "$FC_R")"
-FC_WDM="${FC_WDN:-0} approve, rest default"
-fc_typed; fc_reply; FC_WDU="$RC|$(fc_settle)"; fc_c8
-expect_eq "WORD-1b AC-4.3 the reply with no answer the person typed after the card: refused (exit 1), no settlement written, and current 8 --check still refuses" "1||1" "$FC_WDU|$(ck_ans)"
-fc_typed "$FC_WDM"; fc_reply
-expect_regex "WORD-1c AC-4.3 typed, reply ${FC_WDM} replays (exit 0), writing the settlement at the head with the runs it rests on and the user's words" "^0\\|run/v1\\|ev=approval\\|key=settlement\\|by=$GIT_AUTHOR_NAME\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_WDM\\|v=[^|]+\\|at=[0-9T:Z-]+\$" "$RC|$(fc_settle | log_untag)"
-FC_WD_UNC=no; [ -z "$(fc_settle)" ] || FC_WD_UNC=yes
-fc_c8; FC_WY_UNC="$(ck_ans)"
-expect_eq "WORD-1d …and current 8 --check is admitted (exit 0) over the uncovered floor" "0" "$(ck_ans)"
-/usr/bin/grep -v '|ev=approval|key=settlement|' "$FC_LOG" > "$FC_LOG.new"; mv "$FC_LOG.new" "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
-fc_c8; FC_WN_UNC="$(ck_ans)"
-expect_eq "WORD-1e …the settlement taken out, the release approval kept: refused (exit 0: would refuse) on the regression unproved, so the settlement is what admits" "1|unproved" "$(ck_ans)|$(fc_regline | cut -f2)"
-fc_retype; fc_unpage
-fc_plan "$(fc_floor "$FC_C" a.test.sh)
-$(fc_reads "$FC_C")"
-expect_eq "WORD-2 precondition: the whole run at C left a.test.sh red and nothing greened it since: the judge reads the head owed" "owed" "$(fc_judged)"
-fc_typed_id approved 60000000-0000-4000-8000-000000000001; fc_ap release
-expect_eq "WORD-2d with no release card's ask open, the typed answer approves nothing (exit 1), naming what opens the ask" "1|0|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" 'release-approval, opens it')"
-fc_relask; fc_c8; FC_WN_OWED="$(ck_ans)"; fc_ap release
-FC_WD_OWED=no; [ -z "$(fc_settle)" ] || FC_WD_OWED=yes
-fc_c8; FC_WY_OWED="$(ck_ans)"
-expect_eq "WORD-2e with the release approved at the head, no settlement is written and current 8 --check refuses (exit 0: would refuse) on the regression owed" "1|1|owed" "$(fc_nrel)|$(ck_ans)|$(fc_regline | cut -f2)"
-expect_contains "WORD-2f …the refusal names the pass as the exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_regline)"
-expect_absent "WORD-2g …and names no reply" "reply" "$(fc_regline)"
-fc_wrow() { local h=no; [ "$3" = 0 ] || [ "$4" != 0 ] || h=yes; printf '%s:draw=%s:honour=%s ' "$1" "$2" "$h"; }  # <state> <draw> <exit without the word> <with it, or -> -> one cell
-FC_WT="$(fc_wrow covered "$FC_WD_COV" "$FC_WN_COV" "$FC_WY_COV")$(fc_wrow uncovered "$FC_WD_UNC" "$FC_WN_UNC" "$FC_WY_UNC")$(fc_wrow owed "$FC_WD_OWED" "$FC_WN_OWED" "$FC_WY_OWED")$(fc_wrow green "$FC_WD_GREEN" "$FC_WN_GREEN" -)"
-expect_eq "WORD-3 the table: the settlement written and honoured on covered and uncovered, neither on owed, needed on green by neither" \
-  "covered:draw=yes:honour=yes uncovered:draw=yes:honour=yes owed:draw=no:honour=no green:draw=no:honour=no " "$FC_WT"
-expect_eq "WORD-3b …each row read from the check's answers (1 would refuse, 0 would advance): covered and uncovered refused without the settlement and admitted with it, owed refused with the release approved, green admitted without it" \
-  "1/0|1/0|1/1|0" "$FC_WN_COV/$FC_WY_COV|$FC_WN_UNC/$FC_WY_UNC|$FC_WN_OWED/$FC_WY_OWED|$FC_WN_GREEN"
-expect_eq "WORD-3c AC-4.4 one predicate: what the card asks and what approve admits and settles are both proof_settle_asked, defined once; no merge-unproved name is left in the code" "1|1|1|0" \
-  "$(gc '^proof_settle_asked()' "$FC_LIB/proof.sh")|$(gc 'proof_settle_asked "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/plan.sh")|$(gc 'proof_settle_asked "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/proof.sh")|$(cat "$FC_LIB/proof.sh" "$BIONIC_HOOKS_DIR"/poker/*.sh "$FC_LIB/../card.sh" | gc merge-unproved)"
-
 section "§OWED-FIRST: the red the whole run left outranks a commit no run proved: the floor reads owed, settled and honoured nowhere"
 # fails-when: past a floor whose owed suite no landing greened, a code commit no run proved leaves the judge covered, so the release approval settles over a known red; or the same where the floor is not in the head's history.
 fc_plan "$(fc_floor "$FC_B" a.test.sh)
@@ -221,11 +245,10 @@ $(fc_reads "$FC_C")"
 expect_eq "OF-4 a floor not in the head's history keeps its red: the judge reads owed, and the ask draws nothing" "owed	a.test.sh|a.test.sh|rc=2" "$(fc_fj)|$(fc_mu "$FC_R")"
 fc_unpage
 
-fc_published T1 "$FC_C" > "$FC_SEED"; fc_unpage
-fc_retype words
-
 section "§UNPROVED-ASK: the card's one approval is one approve admits, where an integrate row waits on the release and where none does"
 # fails-when: approve admits the release only where an open integrate row reads it, so the reply the card asks on the plan whose row is dropped is refused; or the card asks a merge decision apart from the release.
+fc_published T1 "$FC_C" > "$FC_SEED"; fc_unpage
+fc_retype words
 fc_ua_row() {  # <page> -> the integrate row reading no approval, as FC_UA_ST says
   fc_inplace "$1" sed 's/^\(| T3 | 8 | integrate | merge into main | \)approval:merge |/\1— |/'
   [ "$FC_UA_ST" != dropped ] || printf 'run/v1|ev=drop|row=T3|why=dropped|at=\n' >> "$FC_EV"
@@ -256,18 +279,10 @@ section "§COVERED: a failed review its fix landing answered stays failing, with
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the x writer drops its error\nshown: 1 bash tests/a.test.sh\nsentence: 1 an error in the x writer goes unreported\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/adversarial-fail.md"
 FC_CV_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/adversarial-fail.md adversarial w-read fail piece)"
-cv_reviews() { fc_under Reviews | fc_flat; }
-cv_line() {  # <question> -> its line of the Reviews section, unfolded
-  cv_reviews | awk -v q="$1 — " '{ i = index($0, q); if (!i) exit; split(substr($0, i), a, /(✅|✖️|❔|➖)/); sub(/ +$/, "", a[1]); print a[1] }'
-}
-cv_adv() { cv_line adversarial; }
 cv_card_failing() { fc_under Reviews | gc '^ *✖️'; }
 cv_sitrep_failed() {  # [<poker>] -> the sitrep's failed review count over PFC
   fc_in "${1:-$POKER}" sitrep "$PFC" 2>/dev/null \
     | sed -n 's/^reviews: [0-9]* passed, \([0-9]*\) failed, .*/\1/p'
-}
-cv_judge() {  # -> the judge's adversarial state and its reason, `<state>|<reason>`, at the working head
-  fc_lib 'facts_reviews "$2" "$4"' "$(git -C "$RFC" rev-parse wave/01-fixture)" | awk -F'\t' '$1 == "adversarial" { print $3 "|" $5 }'
 }
 fc_plan "$FC_GOOD
 $FC_CV_FAIL"
@@ -278,16 +293,7 @@ expect_eq "COVERED-0c …the judge reads it failing with no reason yet, and the 
   "failing||1|1" "$(cv_judge)|$(cv_card_failing)|$(cv_sitrep_failed)"
 FC_CV_F="$(s57_commit "$RFC" lib/x.sh 'T4: the fix the adversarial reading asked for')"
 fc_published T4 "$FC_CV_F" > "$FC_SEED"
-cv_t4_row() {  # <page> -> the page with T4's Tasks row after T2's, dispatched
-  fc_after_t2 "$1" '| T4 | 4 | build | fix the x error · born: review | — | 30 | REQ-1 | lib/x.sh | — |'
-  printf 'run/v1|ev=dispatch|row=T4|name=implementor|at=\n' >> "$FC_EV"
-}
 FC_CV_BORN="run/v1|ev=born|row=T4|reason=review S2 on|finding=record/wave-x/adversarial-fail.md#1|at=2026-10-12T12:45:00Z"
-for cv_q in evidence structure; do fc_record "$cv_q-2" "$cv_q" piece; done
-cv_past() {  # <head> -> a passing evidence and structure reading at <head>: what one reading past a fix registers
-  fc_line review "$1" 2026-10-12T14:30:00Z record/wave-x/evidence-2.md evidence w-read pass piece
-  fc_line review "$1" 2026-10-12T14:30:00Z record/wave-x/structure-2.md structure w-read pass piece
-}
 fc_plan "$FC_GOOD
 $FC_CV_FAIL
 $FC_CV_BORN" "" cv_t4_row
@@ -450,14 +456,6 @@ fc_unpage "$FC_REC/bf-fail.md" "$FC_REC/bf-fail-2.md"
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its card asks what the gate owes"
 # fails-when: current 8 or the close admits the run with its card unanswered, or refuses after the typed reply; or the card's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
-fc_task() {  # <page> -> the page as a task-scale run at rigor FC_RIGOR
-  sed -e "s/^rigor: double$/rigor: $FC_RIGOR/" -e 's/^scale: wave$/scale: task\nregression: no/' -e '/^release: /d' \
-    -e 's/^| T2 | 7 | doc .*$/| T2 | 5 | verify | the walk | T1 | 10 | REQ-1 | .bionic\/docs\/record\/wave-x\/walk.md | — |\n| T4 | 6 | review | the critic · questions: evidence,adversarial,structure | T1 | 15 | REQ-1 | .bionic\/docs\/record\/wave-x\/critic.md | — |/' \
-    -e 's/^\(| T3 | 8 | integrate | merge into main | \)approval:merge |/\1T2, T4 |/' -e 's/^| — | AC-1\.1 | T1 |/| — | AC-1.1 | T4 |/' \
-    "$1" > "$1.n" && mv "$1.n" "$1" && fc_owed_now "$1"
-  [ "$FC_RIGOR" = double ] || { sed 's/|auditor=CONFIRMED|/|/' "$FC_EV" > "$FC_EV.n" && mv "$FC_EV.n" "$FC_EV"; }
-  printf 'run/v1|ev=%s|at=\n' 'dispatch|row=T4|name=critic' 'proof|ac=AC-1.2|evidence=record/generic-evidence.md' >> "$FC_EV"
-}
 fc_task_plan() {  # <rigor> -> PFC: the task-scale run at <rigor>
   local q; FC_RIGOR="$1"
   fc_plan "$(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read "$([ "$q" = evidence ] && echo flag || echo pass)" whole; done)" "" fc_task
@@ -543,12 +541,12 @@ ra_adv
 expect_eq "st9 precondition: current 8 refuses on the failing review and on AC-1.1" "yes|yes" \
   "$(fc_has "$OUT" "$(printf 'review\tadversarial\t')")|$(fc_has "$OUT" 'AC-1.1')"
 expect_eq "(st9) a refused advance leaves the ledger as it was" "approve:merge|1|approve:merge" "$RA"
-cp "$FC_LIB/proof.sh" "$IP_M/payload/scripts/lib/proof.sh"
+AG_M="$TMPROOT/ag-mut"; fc_copy "$AG_M"
 awk '/^cur8_owed_waivers\(\)/ { w = 1 } w && /^  \[ "\$#" -ge 2 \] \|\| return 0$/ { print; print "  for k in $2; do OWED_ROOT=\"$PV_REPO\" owed_open \"row:$k\" \"row: $k\" x >/dev/null 2>&1; done"; w = 0; n++; next }
-  { print } END { print n + 0 > "/dev/stderr" }' "$BIONIC_HOOKS_DIR/poker/judge.sh" > "$IP_M/hooks/poker/judge.sh" 2> "$TMPROOT/ra-mut.n"
-ra_adv "$IP_M/hooks/session-poker.sh"
+  { print } END { print n + 0 > "/dev/stderr" }' "$BIONIC_HOOKS_DIR/poker/judge.sh" > "$AG_M/hooks/poker/judge.sh" 2> "$TMPROOT/ra-mut.n"
+ra_adv "$AG_M/hooks/session-poker.sh"
 expect_eq "st9-mut the judge's copy opening each unruled row's ask adds one line and parses; its advance still refuses and opens row:AC-1.1, so st9 reads red" \
-  "1 0|approve:merge|1|approve:merge row:AC-1.1" "$(cat "$TMPROOT/ra-mut.n") $(bash -n "$IP_M/hooks/poker/judge.sh"; echo "$?")|$RA"
+  "1 0|approve:merge|1|approve:merge row:AC-1.1" "$(cat "$TMPROOT/ra-mut.n") $(bash -n "$AG_M/hooks/poker/judge.sh"; echo "$?")|$RA"
 AG_S="$AG_A
 $(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read pass whole; done)"
 FC_RIGOR=single; ag "$AG_S" fc_task
