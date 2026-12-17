@@ -330,8 +330,8 @@ expect_eq "4j: wt/01-x still exists" "yes" "$(branch_exists "$CK" "wt/01-x")"
 CO4_KEEP="$(printf '%s\n' "$CK_OUT" | /usr/bin/grep -F "archived: would keep ")"
 expect_eq "4k: the preview names the plan kept while its epic is open" "yes" \
   "$(printf '%s\n' "$CO4_KEEP" | /usr/bin/grep -qF "/$PLAN_REL — the epic epic-fx is open (epic.plan.md)" && echo yes || echo no)"
-expect_regex "4k2: …and the run's working records in one line, with their number" \
-  "^archived: would move the run's working records, [0-9]+ files?: [^ ]*/record/wave-01-fixture/ -> [^ ]*/record/wave-01-fixture/$" "$CK_OUT"
+expect_regex "4k2: …and the run's working records in one line, with their number and size" \
+  "^archived: would move the run's working records, [0-9]+ files?, [0-9.]+ (B|KB): [^ ]*/record/wave-01-fixture/ -> [^ ]*/record/wave-01-fixture/$" "$CK_OUT"
 expect_eq "4k3: …a working record not said alone, and still in place" "0|yes" \
   "$(printf '%s\n' "$CK_OUT" | /usr/bin/grep -c 'briefs/T1\.md')|$(co_has "$CK/.bionic/docs/record/wave-01-fixture/briefs/T1.md")"
 
@@ -570,12 +570,8 @@ run_close "$PI" run
 expect_eq "IX-4 …so the close is still held, naming I2 and no longer I1" "yes|yes|no|no" \
   "$([ "$CO_RC" -ne 0 ] && echo yes || echo no)|$(contains "$CO_OUT" "I2 ")|$(contains "$CO_OUT" "I1 ")|$(pi_delivered)"
 pi_poke dispose I2 file
-expect_eq "IX-5a on a message that states no disposal, none is written (exit 1), the question asked" "1|0|yes" \
-  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$(co_log "$PI")")|$(contains "$PI_OUT" "Ask them: Keep instruction I2 in your own file")"
-jq -c '.message.content = "keep I2 in my own file" | .uuid = "c105e0a1-0000-4000-8000-0000000000d2"' "$REPO_ROOT/tests/fixtures/transcript-move/typed.jsonl" >> "$PI_TX"
-pi_poke dispose I2 file
-expect_eq "IX-5 on the person's latest message, the disposal to their file is written (exit 0)" "0|1" \
-  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|said=keep I2 in my own file|' "$(co_log "$PI")")"
+expect_eq "IX-5 filing it to the person's own file is easy to undo: done at once on an unrelated message (exit 0), asking nothing, its one disposal holding that message as latest=" "0|0|1|1" \
+  "$PI_RC|$(contains "$PI_OUT" "Ask them" | /usr/bin/grep -c yes)|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|' "$(co_log "$PI")")|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|.*latest=put the reply rule in my own file' "$(co_log "$PI")")"
 run_close "$PI" run
 expect_eq "IX-6 every instruction disposed, the close delivers (exit 0)" "0|yes" "$CO_RC|$(pi_delivered)"
 
@@ -767,7 +763,7 @@ run_close "$PB" run
 expect_eq "BA2: closing the delivered run again moves its working records, its log and continuation stay, and it reads delivered" \
   "0|yes|yes|no|no|yes|yes|state=delivered" \
   "$CO_RC|$(ba_in "$PB_A/older/T1.md")|$(ba_in "$PB_A/left.md")|$(ba_in "$PB_R/older/T1.md")|$(ba_in "$PB_R/left.md")|$(ba_in "$PB/$LOG_REL")|$(ba_in "$PB/$CONT_REL")|$(co_step_answer "$PB" | tail -1)"
-expect_eq "BA3: …the moved records said in the archive's line" "yes" "$(contains "$CO_OUT" "bionic: archived the run's working records, 2 files: $(cd "$PB" && pwd -P)/.bionic/docs/record/wave-01-fixture/ -> ")"
+expect_eq "BA3: …the moved records said in the archive's line, with their size" "yes" "$(contains "$CO_OUT" "bionic: archived the run's working records, 2 files, 20 B: $(cd "$PB" && pwd -P)/.bionic/docs/record/wave-01-fixture/ -> ")"
 PB_SUM="$(lk_sum "$PB")"; run_close "$PB" run
 expect_eq "BA4: a close after it says already closed and writes nothing" "0|already closed|$PB_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PB")"
 

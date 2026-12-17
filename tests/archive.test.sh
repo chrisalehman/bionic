@@ -454,14 +454,20 @@ for c in a c e; do put "$DK/ideas/charter-$c.md" "charter $c"; done
 expect_eq "K0: precondition: the run's log stands in its record, and it reads delivered" "yes|n=9 state=delivered" \
   "$(there "$RK/run.log")|$(step_of "$EK/wave-01-a.plan.md")"
 
+K_SAID="$(cd "$PK" && /bin/bash -c '. "$1" || exit 1; archive_list "$2" | archive_said "$3" "said" "kept"' _ "$LIB" "$EK/wave-01-a.plan.md" "$DK" 2>&1)"
 OUTK="$(call_archive "$PK" "$EK/wave-01-a.plan.md")"; RCK=$?
 expect_eq "K1: the working records and the charter are in the archive and gone from the project: rc 0" \
   "0|yesyesyesyes|nononono" \
   "$RCK|$(there "$AK/record/wave-01-a/notes.md")$(there "$AK/record/wave-01-a/briefs/T1.md")$(there "$AK/record/wave-01-a/evidence/deep/run.log")$(there "$AK/ideas/charter-a.md")|$(there "$RK/notes.md")$(there "$RK/briefs")$(there "$RK/evidence")$(there "$DK/ideas/charter-a.md")"
 expect_eq "K2: the four files later work reads stay, each named with its reason" "yesyesyesyes|4" \
   "$(there "$RK/run.log")$(there "$RK/continuation.md")$(there "$RK/design-ledger.md")$(there "$RK/assumptions.md")|$(printf '%s\n' "$OUTK" | /usr/bin/grep -cE "^bionic: archive kept $RK/(run\.log|continuation\.md|design-ledger\.md|assumptions\.md) — later work reads it$")"
-expect_eq "K3: the moved records are said in one line, with their number" "1" \
-  "$(printf '%s\n' "$OUTK" | /usr/bin/grep -cF "bionic: archived the run's working records, 3 files: $RK/ -> $AK/record/wave-01-a/")"
+expect_eq "K3: the moved records are said in one line, with their number and their size" "1" \
+  "$(printf '%s\n' "$OUTK" | /usr/bin/grep -cF "bionic: archived the run's working records, 3 files, 54 B: $RK/ -> $AK/record/wave-01-a/")"
+expect_eq "K3b: …the preview before the move says the same size" "1" \
+  "$(printf '%s\n' "$K_SAID" | /usr/bin/grep -cF "said the run's working records, 3 files, 54 B: $RK/ -> $AK/record/wave-01-a/")"
+mkdir -p "$SANDBOX/bigdocs/record/wave-x" && head -c 3000 /dev/zero > "$SANDBOX/bigdocs/record/wave-x/big.md"
+expect_eq "K3c: …a folder past a thousand bytes is said in KB, one file in the singular" "yes" \
+  "$(contains "$(printf 'move\t%s\t%s\n' "$SANDBOX/bigdocs/record/wave-x/big.md" "$SANDBOX/arch/record/wave-x/big.md" | /bin/bash -c '. "$1" || exit 1; archive_said "$2" m s' _ "$LIB" "$SANDBOX/bigdocs")" "the run's working records, 1 file, 2.9 KB: ")"
 expect_eq "K4: a lock held in the record is no record: it stays" "yes|no" "$(there "$RK/close.lock/pid")|$(there "$AK/record/wave-01-a/close.lock")"
 expect_eq "K5: the run still reads delivered, and the plan of its open epic stays" "n=9 state=delivered|yes" \
   "$(step_of "$EK/wave-01-a.plan.md")|$(there "$EK/wave-01-a.plan.md")"

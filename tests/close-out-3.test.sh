@@ -258,6 +258,19 @@ NC_CARD="$(bash "$REPO_ROOT/payload/scripts/card.sh" step1 "$NC_REQ" 2>/dev/null
 expect_eq "NC-5 control: a continuation with no debt: line draws the Inherited line and no word of debt" "1|0" \
   "$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c '0 inherited' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c 'debt: line' || true)"
 
+# The continuation says a deferral's sentence as the release card does; it fails when the sentence is still escaped.
+CS="$(co_fixture carried-sentence)"; advance_to "$CS" 8
+CS_R="$CS/.bionic/docs/record/wave-01-fixture"
+{ printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: 1\n' "$(printf 'd%.0s' $(seq 40))" "$(printf 'c%.0s' $(seq 40))"
+  printf 'finding: 1 S3 on lib/x.sh:1 the title\nsentence: 1 the limit\n\nbody\n'; } > "$CS_R/adversarial-piece.md"
+printf 'run/v1|ev=finding|ref=%s|severity=S3|reach=on|to=deferred|title=the title|stated=%s|at=2026-10-04T12:01:00Z\n' \
+  'record/wave-01-fixture/adversarial-piece.md#1' 'The limit says \"quoted\" words.' >> "$(co_log "$CS")"
+seal_fixture "$CS/$PLAN_REL" "$CS/$LOG_REL"
+run_close "$CS" run
+expect_eq "CS-1 the close carries the finding with its sentence unescaped, from the wave" \
+  '0|deferred: record/wave-01-fixture/adversarial-piece.md#1 S3 on "the title" stated="The limit says "quoted" words." from=wave-01-fixture' \
+  "$CO_RC|$(carry_section "$CS/$CONT_REL")"
+
 section "SHAPELESS — a disposal of no shape makes the close refuse, naming it"
 # fails-when: the close throws away the words of the card's refusal.
 PSL="$(co_fixture shapeless1)"; advance_to "$PSL" 8

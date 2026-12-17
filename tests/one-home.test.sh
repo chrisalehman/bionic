@@ -201,6 +201,14 @@ expect_eq "(f5) unplanned-runs is tested as a whole number once, in units.sh" "1
   "$(oh_job 'a whole number of unplanned' "$OH_ALL")"
 expect_eq "(f5) …and the plan check and regression-run call units_runs_budget" "yes yes" \
   "$(oh_calls 'units_runs_budget ' payload/scripts/lib/units.sh hooks/poker/proof.sh)"
+expect_eq "(f6) the agents now running are the live ones less their stops, worked out once, in agents.sh" "1 payload/scripts/lib/agents.sh" \
+  "$(oh_job '[$]1 == "stopped"' "$OH_ALL payload/scripts/lib/agents.sh")"
+expect_eq "(f6) …and the stop order, the roster and the sitrep call live_agents_now" "yes yes yes" \
+  "$(oh_calls 'live_agents_now ' hooks/stop-orders.sh hooks/poker/roster.sh hooks/poker/sitrep.sh)"
+expect_eq "(f7) a finding's sentence is read from its item by no program of the close or the parts" "0 " \
+  "$(oh_job '"finding" [{] printf .*line_kv\("said"\)' "$OH_ALL")"
+expect_eq "(f7) …the release card, the entry and the continuation ask proof_finding_sentence" "yes yes yes" \
+  "$(oh_calls 'proof_finding_sentence ' hooks/poker/proof.sh hooks/poker/line.sh payload/scripts/close-out.sh)"
 
 section "§ONE-DOOR: the person's latest message is read in two functions, the door's and the note's, and a verb that reads it is named"
 # fails-when: a function taking any latest message as an act's word is defined or called; the latest message is read
