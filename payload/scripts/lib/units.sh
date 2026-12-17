@@ -154,7 +154,6 @@ _units_place() {
   case "$a" in *$'\n'*) printf '%s %s' "$(a="${a%$'\n'*}"; printf '%s' "${a%[ab]}")" "${a##*$'\n'}" ;; *) printf ' %s' "$a" ;; esac
 }
 
-# _units_origin <plan> -> the plan a verb's copy `<plan>.<verb>.<pid>` was made from, when it stands; else <plan>.
 _units_origin() {
   local o="${1%%.plan.md.*}.plan.md"
   case "$1" in *.plan.md.*) ;; *) printf '%s' "$1"; return 0 ;; esac
@@ -171,7 +170,6 @@ _units_overlay() {
     { print }'
 }
 
-# units_cancel <plan> <of> [<field>=<value>…] -> one `cancel of=<of>`; 2 no log to write.
 units_cancel() {
   local log of="${2:-}"
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
@@ -267,7 +265,6 @@ units_loop_stop() {
   [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]
 }
 
-# units_section_sum <plan> <row> -> the cksum of the row's section.
 units_section_sum() {
   local s
   s="$(plan_read_section "${1:-}" "${2:-}" 2>/dev/null)" || s=""
@@ -496,7 +493,6 @@ close writer implementor
 prototype writer implementor
 correction writer tag'
 
-# units_kinds [<slot|role> <word>] -> the kinds, space-joined; with a column and a word, those it holds.
 units_kinds() {
   printf '%s\n' "$UNITS_KINDS" | awk -v c="${1:-}" -v w="${2:-}" '
     c == "" || (c == "slot" && $2 == w) || (c == "role" && $3 == w) { printf "%s%s", (n++ ? " " : ""), $1 }'
@@ -517,8 +513,6 @@ units_kind_role() {
   case "${BASH_REMATCH[2]}" in complex) printf 'senior-implementor' ;; standard) printf 'implementor' ;; esac
 }
 
-# units_kind_offer <kind> -> the role offered a row naming none: its <role> word; `implementor` for `tag` or an
-# unknown kind.
 units_kind_offer() {
   local o
   o="$(_units_kind_word "${1:-}")"
@@ -831,7 +825,6 @@ _units_whole_runs() {  # [<id>] -> the same, of the rows on stdin
     END { exit (want != "" && !f) }'
 }
 
-# units_point_rows <plan> <id> -> the rows the point follows, comma-joined, as its deps cell names them.
 units_point_rows() {
   bionic_need plan-read.sh plan_read_waits || return 2
   plan_read_waits "${1:-}" "${2:-}" 2>/dev/null | awk -F'\t' '$2 == "row" { printf "%s%s", (n++ ? "," : ""), $3 }'
@@ -869,8 +862,6 @@ units_order() {
     END { if (reg == "" || !rel) exit 1; print reg }'
 }
 
-# units_release_asked <plan> -> 0 when the run is asked the release approval: an integrate row not dropped, or the
-# release order (`units_order`); 1 otherwise. Prints nothing.
 units_release_asked() {
   units_order "${1:-}" >/dev/null 2>&1 && return 0
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' '$3 == "integrate" && tolower($10) != "dropped" { f = 1; exit } END { exit !f }'
@@ -1114,7 +1105,6 @@ _units_cell_awk() {
 '
 }
 
-# _units_regno <plan> -> `1` when lib/proof.sh `proof_regression` reads `no`, else nothing: fail-closed.
 _units_regno() {
   declare -F proof_regression >/dev/null 2>&1 || return 0
   [ "$(proof_regression "${1:-}")" != no ] || printf '1'
@@ -1718,7 +1708,6 @@ units_columns() {
   else printf 'id | step | kind | task | agent | deps | size | serves | Files | worktree | base | status. A reads column is optional and may sit anywhere in the header.'; fi
 }
 
-# units_runs_budget <plan> -> unplanned-runs, 1 when absent; rc 1 with its fault
 units_runs_budget() {
   local v; v="$(plan_frontmatter_get "${1:-}" unplanned-runs)"
   case "${v:-1}" in *[!0-9]*) printf 'unplanned-runs: reads %s; it takes a whole number of unplanned whole runs, 1 when absent' "$v"; return 1 ;; esac
@@ -1832,8 +1821,6 @@ units_plan_chain() {
     $1 == "edge" && $4 == "shared-file" && index(rd[$2, $3], "," $2 ",") { print "wait\twaits-row\t" $3 "\t" $2 }'
 }
 
-# units_review_owed <plan> <questions> -> the questions a review row owes, space-separated: the declared ones, else
-# the rigor's deal.
 units_review_owed() {
   if [ -n "$2" ]; then printf '%s' "${2//,/ }"; return 0; fi
   bionic_need proof.sh facts_owed || return 1
@@ -2187,7 +2174,6 @@ $k
 UNITS_ROWKEY
 }
 
-# _units_files_tokens <Files cell> -> one entry per line, as the scheduler reads the cell.
 _units_files_tokens() {
   printf '%s\n' "${1:-}" | tr ',' '\n' \
     | awk '{ gsub(/^[ \t]+|[ \t]+$/, ""); sub(/^\.\//, ""); sub(/!$/, ""); if ($0 ~ /[A-Za-z0-9]/) print }'
@@ -2387,7 +2373,6 @@ _units_born_rows() {
     !b { if ($1 != "" && !($1 in v)) v[$1] = $c; next }
     { print $0 "\t" v[$1] }'
 }
-# _UNITS_REVIEW_AWK -> `r`, the rating of a born line whose reason is `review S<n> <on|off>`, else empty.
 _UNITS_REVIEW_AWK='{ split($2, w, " "); r = (w[1] == "review" && w[2] ~ /^S[0-9]+$/ && w[3] ~ /^o(n|ff)$/) ? w[2] " " w[3] : "" }'
 
 # units_fix_policy <plan> -> the header's `fix-policy:` verbatim, else FIX_POLICY_DEFAULT (lib/run.sh); an empty field
@@ -2491,7 +2476,6 @@ units_fix_cap_of() {
 }
 
 
-# units_fix_forecast <plan> -> the header's `fix-forecast:` as a whole number; rc 1 when absent or no number.
 units_fix_forecast() {
   local v
   bionic_need run.sh plan_frontmatter_get || return 1
@@ -2523,7 +2507,6 @@ units_growth() {
       if (a) printf "%s\tadded\t%s\n", id, c; else printf "%s\tplanned\t\n", id } }' - "$plan"
 }
 
-# _units_born_firsts <plan> -> `<row>\t<reason>` of each row's first born event; 2 a failed fold.
 _units_born_firsts() { _units_born_derive _units_born_firsts "${1:-}" _units_born_firsts_made; }
 _units_born_firsts_made() {
   _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
@@ -2548,7 +2531,6 @@ units_unborn() {
     p == 1 && $1 == "drop" { b[$2] = 1; next }
     $2 == "added" && !($1 in b) { print $1 "\t" w[$1] }'
 }
-# _units_unborn_facts_made -> `why<TAB><row><TAB><newest unborn why>` and `drop<TAB><row>` per row the log names so
 _units_unborn_facts_made() {
   _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
     line_ev() == "unborn" && line_kv("row") != "" { w[line_kv("row")] = line_kv("why") }
