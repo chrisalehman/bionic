@@ -300,13 +300,14 @@ tick_card_early() {  # <units_rows output> -> always 0; says the card's CARD-EAR
 }
 
 tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCHED_*; sets SCHED_BEHIND (ready rows parked for width), SCHED_WAITING, SCHED_CHAIN
-  local rows waiting all offered held line chain ids mins edges split sp_id sp_sz sp_nf sp_k wl mhold mh_title mh_id
+  local rows waiting all offered held line chain ids mins edges split sp_id sp_sz sp_nf sp_k wl mhold mh_title mh_id own
   SCHED_WAITING=""; SCHED_CHAIN=""
   [ -n "${SCHED_PLAN:-}" ] && [ -n "${SCHED_STEP:-}" ] || return 0
   rows="$(units_rows "$SCHED_PLAN" 2>/dev/null)" || return 0
   [ -n "$rows" ] || return 0
   waiting="$(units_waiting "$SCHED_PLAN" "$SCHED_STEP" 2>/dev/null)"; SCHED_WAITING="$waiting"
   all="${SCHED_READY_ALL:-}"
+  own="$(units_orchestrator_rows "$SCHED_PLAN" integrate | cut -f1 | tr '\n' ' ')"
   offered="$(printf '%s' "${SCHED_READY:-}" | tr '\n' ' ')"
   # A pending row open on any roster waits on that writer (`fill_held_ids`).
   held="$(fill_held_ids "$SCHED_PLAN" "$(printf '%s\n' "$rows" | awk -F'\t' '$10 == "pending" { print $1 }')" 2>/dev/null)"
@@ -324,7 +325,7 @@ tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCH
     tick_owed_approval "${line#* — }" "poker: $wl"
   done <<TICK_WAIT
 $(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s' "$rows" "$waiting" "$held" "$mhold" | awk -F'\t' \
-    -v offered=" $offered " -v all=" $all " -v gap="${SCHED_GAP:-0}" '
+    -v offered=" $offered " -v all=" $all " -v own=" $own" -v gap="${SCHED_GAP:-0}" '
   $0 == SUBSEP "rows" { part = 1; next }
   $0 == SUBSEP "wait" { part = 2; next }
   $0 == SUBSEP "held" { part = 4; next }
@@ -360,7 +361,7 @@ $(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s' "$rows" "$wai
           }
           reason = reason (reason == "" ? "" : "; ") t
         }
-      } else if (index(all, " " i " ")) {
+      } else if (index(all, " " i " ") && !index(own, " " i " ")) {
         reason = "ready; no writer slot free (gap " gap ")"
       } else if (i in hold) {
         reason = hold[i]
@@ -963,7 +964,7 @@ tick_watch_facts() {  # <file>
     # gate request raises NOTIFY. The task-list duty is owed only when a status or the ready set moved, or the plan.
     tick_change_rows() {  # -> the plan's id|status lines in table order, then its ready set
       units_rows "$SCHED_PLAN" 2>/dev/null | awk -F'\t' 'NF { print $1 "|" $10 }'
-      printf 'ready=%s\n' "$(tick_words fill_ready_set "$SCHED_PLAN" 99999 0)"
+      printf 'ready=%s\n' "$(tick_words fill_ready_ids "$SCHED_PLAN")"
     }
     # RECONCILE is owed when the digest's `current:` was 3 and is 4 now (`step4`), or the table grew (`grew`).
     TICK_RECONCILE=""
@@ -1390,9 +1391,7 @@ BACKSTOP_ROWS
         fi
       fi
       # A record row nobody launches lands the same way once ready and its record stands; a reason is said on every tick.
-      TICK_OWN="$(units_rows "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' "$(_units_cell_awk)"'$10 == "pending" && $11 !~ /[A-Za-z0-9]/ \
-          && $3 ~ /^(test|verify|walk|review|doc|integrate)$/ && !($3 == "test" && marked($4)) && ($5 == "" || $5 == "-" || $5 == "—" || tolower($5) == "orchestrator") {
-        printf "%s\t%s\t%s\n", $1, $3, $9 }')"
+      TICK_OWN="$(units_orchestrator_rows "$POKER_RUN_PLAN")"
       TICK_OWN_STANDS=""; TICK_DOCS="$(docs_root "$REPO_REAL" 2>/dev/null)"
       while IFS=$'\t' read -r BS_ID BS_KIND BS_FILES; do
         [ -n "$BS_ID" ] && units_record_stands "$POKER_RUN_PLAN" "$BS_ID" "$BS_FILES" "$REPO_REAL" "$TICK_DOCS" && TICK_OWN_STANDS="${TICK_OWN_STANDS}${BS_ID}"$'\t'"${BS_KIND}"$'\n'
@@ -1400,7 +1399,7 @@ BACKSTOP_ROWS
       if [ -n "$TICK_OWN_STANDS" ]; then
         # The facts are judged first: an integrate row waits on that judgment.
         sched_budget_read "$REPO_REAL" "$SESSION_ID"; fill_merge_hold_keep "${SCHED_PLAN:-}"
-        TICK_OWN_READY=" $(tick_words fill_ready_set "$POKER_RUN_PLAN" 99999 0) "
+        TICK_OWN_READY=" $(tick_words fill_ready_ids "$POKER_RUN_PLAN") "
         while IFS=$'\t' read -r BS_ID BS_KIND; do
           [ -n "$BS_ID" ] || continue
           case "$TICK_OWN_READY" in *" $BS_ID "*) : ;; *) continue ;; esac
@@ -1779,7 +1778,7 @@ EOF
     # The untrimmed ready set: "nothing ready" is said only when it is empty.
     SCHED_READY_ALL=""; SCHED_IDLE_AT=""; SCHED_IDLE_OWED=""; SCHED_IDLE_SLOTS=""
     if [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
-      SCHED_READY_ALL="$(tick_words fill_ready_set "$SCHED_PLAN" 99999 0)"
+      SCHED_READY_ALL="$(tick_words fill_ready_ids "$SCHED_PLAN")"
     fi
 
     # ── FILL. gap = the gate's width − RUNNING, ready = pending tasks whose deps all landed. Below Step 4, or with
