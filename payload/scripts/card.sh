@@ -2326,7 +2326,7 @@ slow-suite|tests|count|approve:release|suite over ten minutes/suites over ten mi
 review|reviews|reason|waive:<question>|||
 finding|findings|reason|finding:<record>#<n>|||
 finding-fixed|findings|count|approve:release|finding fixed/findings fixed|-|*5
-finding-carried|findings|count|approve:release|finding carried as a known limit/findings carried as known limits|-|*5
+finding-carried|findings|reason|approve:release|||
 finding-unlogged|findings|count|approve:release|finding carried by its record alone/findings carried by their records alone|-|*5
 finding-unstated|findings|count|approve:release|finding with no sentence/findings with no sentence|-|*5
 decision|decisions|decision|every decision|||
@@ -2721,17 +2721,20 @@ _card_release_reviews() {
   done <<< "$RLK_review"
 }
 
+# A carried finding is drawn in the sentence the release entry and the pull request state for it, never counted.
 _card_release_findings() {
-  local l
+  local l k v
   _card_release_counts findings
-  [ -n "$RLK_finding" ] || return 0
-  printf 'Awaiting your decision\n'
-  while IFS= read -r l; do
-    [ -n "$l" ] || continue
-    _card_split "$l"
-    _card_line "  ${CARD_CELLS[1]:-}   ${CARD_CELLS[2]:-}"
-    [ "${CARD_CELLS[5]:--}" = - ] || { RL_CENSUS="${CARD_CELLS[6]:-}"; _card_line "       $(_card_unrun "${CARD_CELLS[5]#not run again: }")"; }
-  done <<< "$RLK_finding"
+  for k in finding finding-carried; do
+    v="RLK_${k//-/_}"; [ -n "${!v}" ] || continue
+    if [ "$k" = finding ]; then printf 'Awaiting your decision\n'; else printf 'Carried as known limits\n'; fi
+    while IFS= read -r l; do
+      [ -n "$l" ] || continue
+      _card_split "$l"
+      _card_line "  ${CARD_CELLS[1]:-}   ${CARD_CELLS[2]:-}"
+      [ "${CARD_CELLS[5]:--}" = - ] || { RL_CENSUS="${CARD_CELLS[6]:-}"; _card_line "       $(_card_unrun "${CARD_CELLS[5]#not run again: }")"; }
+    done <<< "${!v}"
+  done
 }
 
 _card_release_end() {
