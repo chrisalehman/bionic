@@ -970,12 +970,12 @@ lv_ev() { bash -c '. "$1/reader.sh" && reader_facts "$2"' _ "${LIB%/*}" "$LV_P" 
 call units_born_event "$LV_P" T2 "review S1 on" "record/w/r.md#1"; BN_RC=$CALL_RC
 call units_born_event "$LV_P" T1
 expect_eq "BORN-1 the writer appends one born event per row, the reader lists each once" "0 1 1" "$BN_RC $(lv_ev born T2) $(lv_ev born T1)"
-expect_eq "BORN-2 the cap's count, the findings and the marks read the review-born row from the log; the plain one is none of them" \
-  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1|T2	review	S1 on" \
-  "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")|$(call units_born_marks "$LV_P")"
+expect_eq "BORN-2 the cap's count and the findings read the review-born row from the log; the plain one is neither of them" \
+  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1" \
+  "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")"
 printf '\n## SDLC State\n\n- T1: born: review S2 on of=record/w/r.md#2\n' >> "$LV_P"
 expect_eq "BORN-3 a born marker in the page's text, with no born event, is no born row: the born rows are the log's alone" \
-  "T2	review	S1 on|T2	pending	record/w/r.md#1" "$(call units_born_marks "$LV_P")|$(call units_born_findings "$LV_P")"
+  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1" "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")"
 sed -i.bak '/^## SDLC State$/,$d' "$LV_P"
 
 section "§BACK — a launch taken back is the log's cancel, the plan untouched"
@@ -1204,6 +1204,10 @@ ub_drop "$DB_ROOT/no-said-cfg"
 expect_eq "UB-10 AC-22.1 a drop of the unborn T6 with no message of the person's to read is refused (exit 1): no drop is written and T6 is still unborn" "1|0|T6" "$UB_RC|$(ub_drops)|$(ub_unb)"
 expect_contains "UB-10b …and the refusal says no message was read" "no message the person typed" "$UB_OUT"
 ub_drop "$UB_SAID"
+expect_eq "UB-10b2 on a message that states no drop, none is written (exit 1), and T6 is still unborn" "1|0|T6" "$UB_RC|$(ub_drops)|$(ub_unb)"
+UB_WORDS='drop T6'
+jq -c --arg t "$UB_WORDS" '.message.content = $t | .uuid = "d0000000-0000-4000-8000-0000000000e6"' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$DB_SID.jsonl"
+ub_drop "$UB_SAID"
 expect_eq "UB-10c control: on the person's latest message the same drop is written (exit 0) once, holding it, and T6 is unborn no more" "0|1|1|" \
   "$UB_RC|$(ub_drops)|$(/usr/bin/grep -cF "|ev=drop|row=T6|why=$UB_WORDS|" "$(db_log "$UB_R")")|$(ub_unb)"
 
@@ -1239,7 +1243,7 @@ prd_poke T7 a.test.sh
 expect_eq "PRD-4 a suite the point's proof does not owe backs no birth: refused (exit 1), and no born event for T7 (PRD-2 read it for T6)" \
   "1|" "$DB_RC|$(prd_born T7)"
 
-section "§REVIEW-WAITS — the planned whole runs are one list, and a review row waits on each placed before it until it lands"
+section "§REVIEW-WAITS — the planned whole runs are one list, and a review row reading the run (evidence, or no question named) waits on each placed before it until it lands"
 # fails-when: the review kind's default waits drop the planned runs, so the review is ready while T3 is out; the list
 # leaves out the point or the regression row.
 pt T1 4 build b1 — a.sh T2 4 test 'the whole run after T1 · point' T1 record/pt/T2.md T3 5 test reg — record/pt/T3.md "${PT_TAIL[@]}"
@@ -1252,7 +1256,7 @@ pt_land T2 2 4 T3 3 5
 expect_eq "RW-3 once both land, the review T4 is ready and waits on no row" "1|" "$(rw_ready)|$(rw_wait)"
 u_log 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
 
-section "§WALK-WAITS — a row of the kind walk is the walk, and every review row waits on each walk row until it lands"
+section "§WALK-WAITS — a row of the kind walk is the walk, and every review row reading the run (evidence, or no question named) waits on each walk row until it lands"
 # fails-when: the walk is known by its record's name and not by its kind; a review row waits on no walk row, or only on
 # one placed at an earlier step; a review row is ready while a walk row is out; the validator refuses the kind.
 # FIXTURE FIDELITY: a version-15 plan as the Tasks table is written; the run's log as the landing writes it.
