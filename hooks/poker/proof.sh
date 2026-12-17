@@ -1871,7 +1871,7 @@ DSP_READINGS
     said_load || exit 2; FR_REASON="$(said_recorded "$FR_REASON")"; FR_WHY="$(said_recorded "$FR_WHY")"
     FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
     FR_COUNT="$FR_UNPL"; [ "$FR_STARTER$FR_FOR$FR_REPEAT" != person ] || FR_COUNT=yes
-    if [ -n "$FR_UNPL" ] || [ "$FR_STARTER" = person ]; then
+    if [ -n "$FR_COUNT" ]; then
       read -r FR_N _ <<< "$(proof_runs "$PV_PLAN")"
       FR_M="$(units_runs_budget "$PV_PLAN")" && [ -n "$FR_N" ] \
         || { die "REFUSED — ${FR_M:-the unplanned runs could not be counted}; run again: regression-run --unplanned once it reads a whole number. Nothing was run."; exit 1; }
