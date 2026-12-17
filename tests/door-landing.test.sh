@@ -755,8 +755,12 @@ DBD_CFG="$WORLD_ROOT/drop-config"; DBD_TX="$DBD_CFG/projects/$(bash -c '. "$1/de
 mkdir -p "${DBD_TX%/*}" && jq -c '.message.content = "T1 is not wanted now"' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" > "$DBD_TX"
 printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$BIONIC_SCRIPTS_DIR" "$DBD" > "$DBD/.bionic/tmp/loaded-$WORLD_SID.state"
 door_run "$DBD" env CLAUDE_CONFIG_DIR="$DBD_CFG" bash "$DOOR_POKER" task-add T1 --drop
+expect_eq "(o5a) on a message that states no drop, task-add --drop drops nothing (exit 1) and leaves T1's ask open" "1|0|0" \
+  "$DOOR_RC|$(dl_n "$DBD" 'drop|row=T1|')|$(dl_ask "$DBD" 'reply=dropped T1|')"
+jq -c '.message.content = "drop T1" | .uuid = "d0000000-0000-4000-8000-0000000000d1"' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$DBD_TX"
+door_run "$DBD" env CLAUDE_CONFIG_DIR="$DBD_CFG" bash "$DOOR_POKER" task-add T1 --drop
 expect_eq "(o5) task-add --drop closes T1's ask: dropped, one opening, one close by the drop" "0|1|1|1" \
-  "$DOOR_RC|$(dl_n "$DBD" 'drop|row=T1|why=T1 is not wanted now|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=dropped T1|')"
+  "$DOOR_RC|$(dl_n "$DBD" 'drop|row=T1|why=drop T1|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=dropped T1|')"
 
 # The close itself, over asks opened by owed_open: two budgets naming T2, one T22, one T4, and the run's budget with no row.
 # A close is run under a PATH whose every program is a stub that marks its start, then runs the real one.

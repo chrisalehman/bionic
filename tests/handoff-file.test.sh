@@ -714,5 +714,41 @@ expect_eq "PI16 four calls of the predicate, one at each door" "4" "$(printf '%s
 expect_eq "PI17 two doors refuse a link" "2" "$(printf '%s\n' "$PI_TEXT" | grep -c 'handoff_is_one "[^"]*" no-link')"
 expect_eq "PI18 two doors leave a link to their own refusal" "2" "$(printf '%s\n' "$PI_TEXT" | grep -c 'handoff_is_one "[^"]*" link-ok')"
 
+section "§SUMMARY-STEP: a bound run's Summary ends on the step the run's log holds; a different step typed into its prose is refused and nothing is written"
+hf_world sstep
+hf_sstep() {  # <Doing text> -> a composed Summary with that Doing line, in the file hf-sstep.md
+  printf 'Summary\n- Doing: %s\n- Learned: the closure is derived three times.\n- Open: none.\n- First: rerun the timing.\n' "$1" > "$TMPROOT/hf-sstep.md"
+}
+hf_sstep "finding out why the judge is slow."
+hf_poke "$HF_R" "$TMPROOT/hf-sstep.md" handoff
+expect_eq "SS1 a Summary naming no step is written: exit 0" "0" "$RC"
+expect_eq "SS1b …and its Summary ends on the log's step, once" "- Step: 4|1" \
+  "$(hf_sec "$HF_F" Summary | grep '^- Step: ')|$(hf_sec "$HF_F" Summary | grep -c '^- Step: ')"
+expect_eq "SS1c …after the four labelled lines (the same Summary extractor)" "- Doing: finding out why the judge is slow." "$(hf_sec "$HF_F" Summary | sed -n 1p)"
+hf_sstep "at Step 4, finding out why."
+hf_poke "$HF_R" "$TMPROOT/hf-sstep.md" handoff
+expect_eq "SS2 a Summary typing the log's own step is written: exit 0" "0" "$RC"
+expect_eq "SS2b …with the one Step line the tool wrote" "1" "$(hf_sec "$HF_F" Summary | grep -c '^- Step: 4$')"
+rm -f "$HF_F"
+hf_sstep "at Step 3, finding out why."
+hf_poke "$HF_R" "$TMPROOT/hf-sstep.md" handoff
+expect_eq "SS3 a different step typed into the Summary is refused: exit 2" "2" "$RC"
+expect_contains "SS3b …the refusal names the step typed and the step the log holds" "names step 3, and the run's log holds step 4" "$OUT"
+expect_false "SS3c …and no file is written" test -e "$HF_F"
+hf_sstep "waiting on step: 5, finding out why."
+hf_poke "$HF_R" "$TMPROOT/hf-sstep.md" handoff
+expect_eq "SS4 the colon form in lower case is refused too" "2|names step 5" "$RC|$(printf '%s' "$OUT" | grep -o 'names step 5')"
+hf_sstep "step 4 is done and STEP 6 is next."
+hf_poke "$HF_R" "$TMPROOT/hf-sstep.md" handoff
+expect_eq "SS5 one right step beside a wrong one is refused" "2|names step 6" "$RC|$(printf '%s' "$OUT" | grep -o 'names step 6')"
+printf 'Summary\n- Doing: finding out.\n\nFindings\n- Step 3 was approved — run.log\n' > "$TMPROOT/hf-sstep.md"
+hf_poke "$HF_R" "$TMPROOT/hf-sstep.md" handoff
+expect_eq "SS6 a step named in another section is not the Summary's: exit 0, the Finding kept" "0|1" \
+  "$RC|$(hf_sec "$HF_F" Findings | grep -c 'Step 3 was approved')"
+hf_sstep "at Step 3, finding out why."
+HF_NOKEY=1 hf_poke "$HF_NR" "$TMPROOT/hf-sstep.md" handoff
+expect_eq "SS7 with no run bound there is no log step: the same prose is written, and no Step line stands" "0|0" \
+  "$RC|$(hf_sec "$HF_NR_F" Summary | grep -c '^- Step: ')"
+expect_eq "SS7b …the Summary is there to read (SS7 read the same extractor)" "- Doing: at Step 3, finding out why." "$(hf_sec "$HF_NR_F" Summary | sed -n 1p)"
 
 finish

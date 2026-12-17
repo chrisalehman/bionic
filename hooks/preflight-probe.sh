@@ -385,7 +385,7 @@ fi
   printf 'version=%s\n'      "$RECORD_VERSION"
   printf 'kind=%s\n'         "preflight-attestation"
   printf 'session_id=%s\n'   "$SESSION_ID"
-  printf 'written_at=%s\n'   "$(date -u +%s)"
+  printf 'written_at=%s\n'   "$(clock_epoch)"
   printf 'written_at_iso=%s\n' "$(iso_now)"
   printf 'repo=%s\n'         "$REPO_REAL"
   printf 'git_branch=%s\n'   "$GIT_BRANCH"

@@ -1120,8 +1120,7 @@ poker_verb_queue() {
   fi
   poker_needs_open_run "whose queue to change" "${REPO_REAL:-$root}"
   poker_latest "$POKER_RUN_PLAN" || exit 1
-  who="$(git -C "$root" config user.name 2>/dev/null | tr -d '|\r\n')"
-  [ -n "$who" ] || { die "REFUSED — $VERB names who made it, and no git user.name is set for $root; nothing was written. Fix: set it, then run again."; exit 1; }
+  said_load; person_name "$root" || { die "$PERSON_SAID"; exit 1; }; who="$PERSON_NAME"
   bionic_need line.sh line_withdraw && bionic_need owed.sh owed_open || exit 2
   OWED_ROOT="$root"; OWED_PLAN="$POKER_RUN_PLAN"
   if [ -n "$(_line_check_entry "$(line_record "$POKER_RUN_PLAN")" "$QA_ROW")" ] \
