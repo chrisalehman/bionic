@@ -10,8 +10,9 @@
 # 64 KB / 200 KB plan; b2-b4, c, d, e, f, g, k bash-walls commands (heredoc, quote-dense, `&&` chain, `python3 -c`).
 # Every row runs under /bin/bash (3.2) and the newest bash on PATH, and asserts the verdict only the far side of its
 # hot path gives, so an early exit cannot count equal.
-# THE TRACER is a BASH_ENV prelude pointing xtrace at fd 87 with a marker in PS4; 3.2 lacks BASH_XTRACEFD, so it gets a
-# DEBUG trap that re-points fd 2 before each command. Markers are counted as bytes (`LC_ALL=C`): pipeline stages share
+# THE TRACER is a BASH_ENV prelude pointing xtrace at fd 87 with a marker in PS4; 3.2 lacks BASH_XTRACEFD, so its DEBUG
+# trap writes the marker to fd 87 before each command and stderr stays the hook's. Each case runs once, traced, and every
+# check reads that run. Markers are counted as bytes (`LC_ALL=C`): pipeline stages share
 # the fd and a UTF-8 grep skipped a marker after half an em dash.
 # §3 is the mutation control: copies of the hooks with a loop over the input planted count more on the large input, and
 # the base hot lines that walked in shell steps, copied verbatim, do too, while the shipped hook counts the same.
@@ -72,36 +73,38 @@ case "$(ht_version /bin/bash)" in 3.*) OLD_IS_32=1 ;; esac
 HT_PRELUDE="$SANDBOX/xtrace-prelude.sh"
 cat > "$HT_PRELUDE" <<'PRELUDE'
 exec 87>>"$HT_TRACE_OUT"
-PS4='+|HTCOUNT|${BASH_SOURCE##*/}:${LINENO}| '
 if [ "${BASH_VERSINFO[0]}" -ge 5 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 1 ]; }; then
+  PS4='+|HTCOUNT|${BASH_SOURCE##*/}:${LINENO}| '
   BASH_XTRACEFD=87
+  set -x
 else
-  exec 2>&87
   set -T
-  trap 'exec 2>&87' DEBUG
+  trap 'printf "|HTCOUNT|\n" >&87' DEBUG
 fi
-set -x
 PRELUDE
 
 HT_RC=""; HT_OUT=""; HT_ERR=""; HT_N=""
-# ht_run <shell> <script> <stdin-file> <cwd> — one untraced run: HT_RC, HT_OUT, HT_ERR.
+# ht_run <shell> <script> <stdin-file> <cwd> [env assignment...] — one untraced run: HT_RC, HT_OUT, HT_ERR.
 ht_run() {
-  ( cd "$4" && env HOME="$FAKE_HOME" TMPDIR="$HT_TMP" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
-      BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" LANG=en_US.UTF-8 LC_ALL= LC_CTYPE= \
-      "$1" "$2" < "$3" > "$SANDBOX/.out" 2> "$SANDBOX/.err" )
+  local sh="$1" script="$2" in="$3" cwd="$4"; shift 4
+  ( cd "$cwd" && env HOME="$FAKE_HOME" TMPDIR="$HT_TMP" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
+      BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" LANG=en_US.UTF-8 LC_ALL= LC_CTYPE= "$@" \
+      "$sh" "$script" < "$in" > "$SANDBOX/.out" 2> "$SANDBOX/.err" )
   HT_RC=$?
   HT_OUT=$(cat "$SANDBOX/.out" 2>/dev/null); HT_ERR=$(cat "$SANDBOX/.err" 2>/dev/null)
 }
-# ht_count <shell> <script> <stdin-file> <cwd> — one traced run: HT_N (commands executed), HT_RC, HT_OUT.
+# ht_warm <shell> <script> <stdin-file> <cwd> — once per hook and repo, an uncounted call: a hook's first call there writes
+# state every later call reads (the seal's keys file, the gate's record), and both sizes of a count must read the same.
+HT_WARM=" "
+ht_warm() {
+  case "$HT_WARM" in *" $2|$4 "*) return 0 ;; esac
+  HT_WARM="$HT_WARM$2|$4 "; ht_run "$@"
+}
+# ht_count <shell> <script> <stdin-file> <cwd> — ht_run traced: HT_N (commands executed) too.
 ht_count() {
   local tr="$SANDBOX/.trace"
   : > "$tr"
-  ( cd "$4" && env HOME="$FAKE_HOME" TMPDIR="$HT_TMP" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
-      BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" LANG=en_US.UTF-8 LC_ALL= LC_CTYPE= \
-      HT_TRACE_OUT="$tr" BASH_ENV="$HT_PRELUDE" \
-      "$1" "$2" < "$3" > "$SANDBOX/.out" 2>/dev/null )
-  HT_RC=$?
-  HT_OUT=$(cat "$SANDBOX/.out" 2>/dev/null)
+  ht_run "$@" HT_TRACE_OUT="$tr" BASH_ENV="$HT_PRELUDE"
   HT_N=$(LC_ALL=C grep -o '|HTCOUNT|' "$tr" 2>/dev/null | wc -l | tr -d ' ')
   rm -f "$tr"
 }
@@ -354,16 +357,17 @@ done
 expect_contains "fixture: …and g's cwd does" "memory" "$(jq -r .cwd "$SANDBOX/in/g.json")"
 
 
-# pair <label> <shell> <script> <cwd> <small stdin> <large stdin> <want rc> <witness> <chan>: counts at both sizes,
-# asserts equal; a witness of SILENT asserts empty stdout. PAIR_NS / PAIR_NL hold the counts for §3.
+# pair <label> <shell> <script> <cwd> <small stdin> <large stdin> <want rc> <witness> <chan>: one traced run at each
+# size; a witness of SILENT asserts empty stdout. PAIR_NS / PAIR_NL hold the counts row compares.
 PAIR_NS=""; PAIR_NL=""
 pair() {
   local label="$1" sh="$2" script="$3" cwd="$4" small="$5" large="$6" want_rc="$7" witness="$8" chan="$9"
   local size inp got n_s="" n_l=""
+  ht_warm "$sh" "$script" "$small" "$cwd"
   for size in small large; do
     if [ "$size" = small ]; then inp="$small"; else inp="$large"; fi
     rm -f "$cwd/.bionic/tmp/farm-out.state"
-    ht_run "$sh" "$script" "$inp" "$cwd"
+    ht_count "$sh" "$script" "$inp" "$cwd"
     expect_eq "$label, $size: exit $want_rc" "$want_rc" "$HT_RC"
     if [ "$chan" = out ]; then got="$HT_OUT"; else got="$HT_ERR"; fi
     if [ "$witness" = SILENT ]; then
@@ -371,9 +375,6 @@ pair() {
     else
       expect_contains "$label, $size: the hot path was reached — $witness" "$witness" "$got"
     fi
-    rm -f "$cwd/.bionic/tmp/farm-out.state"
-    ht_count "$sh" "$script" "$inp" "$cwd"
-    expect_eq "$label, $size: the traced run took the same exit" "$want_rc" "$HT_RC"
     if [ "$size" = small ]; then n_s="$HT_N"; else n_l="$HT_N"; fi
   done
   PAIR_NS="$n_s"; PAIR_NL="$n_l"
@@ -432,13 +433,12 @@ ht_run /bin/bash "$PA_HOOK" "$SANDBOX/in/pa-small.json" "$R_CHAIN"
 expect_eq "permission-answer small [/bin/bash]: answered (denied: this unbound session's payload names no scratch)" \
   "deny" "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.decision.behavior // "none"' 2>/dev/null)"
 PA_NS=""; PA_NL=""
+ht_warm /bin/bash "$PA_HOOK" "$SANDBOX/in/pa.json" "$R_CHAIN"
 for _sz in "" -l; do
-  ht_run /bin/bash "$PA_HOOK" "$SANDBOX/in/pa$_sz.json" "$R_CHAIN"
+  ht_count /bin/bash "$PA_HOOK" "$SANDBOX/in/pa$_sz.json" "$R_CHAIN"
   expect_eq "permission-answer pa$_sz [/bin/bash]: exit 0" "0" "$HT_RC"
   expect_contains "permission-answer pa$_sz: the reading got past the body to the push — a reserved denial" \
     "leaves the machine" "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.decision.message // ""' 2>/dev/null)"
-  ht_count /bin/bash "$PA_HOOK" "$SANDBOX/in/pa$_sz.json" "$R_CHAIN"
-  expect_eq "permission-answer pa$_sz [/bin/bash]: the traced run took the same exit" "0" "$HT_RC"
   if [ -z "$_sz" ]; then PA_NS="$HT_N"; else PA_NL="$HT_N"; fi
 done
 echo "hook-timeout: permission-answer under /bin/bash ($(ht_version /bin/bash)): $PA_NS commands at $(meta pa) bytes, $PA_NL at $(meta pa-l)"
