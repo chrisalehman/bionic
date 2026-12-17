@@ -646,15 +646,14 @@ seal_fixture "$NR_P" "$NR_LOG"
 forget_digest "$RNR"; poke_pressure "$RNR" 8192 1.0 tick
 expect_eq "NR-9 the control: the order lifted, T4 is offered again" "poker: FILL T4" "$(nr_fill)"
 
-section "§EARLY-CHANGE: the approval a tick gives from an early yes holds its task's sum, so the task changed waits, asked again"
+section "§EARLY-CHANGE: an approval an early yes gave holds for its task at the sum its grant holds, so the task changed waits, asked again"
 REC="$(make_repo early-change)"; new_roster "$REC"; EC_P="$(s34_plan "$REC" 4)"; EC_L="$(run_log "$EC_P")"
 ec() { ta_put "$EC_P" "| T5 | 4 | build | $1 | approval:web | 10 | REQ-x | a.sh | — |"; }
 et() { forget_digest "$REC"; poke_pressure "$REC" 8192 1.0 tick; }
 ec x; BIONIC_NOW_EPOCH=1767261720 poke "$REC" standing give approval:web; said_as typed "$REC" approved; spoke "$REC" approve standing.1; et; et
-expect_eq "EC-1 the approval names T5 at its sum, and T5 fills" "1|poker: FILL T5" "$(grep -c '|key=web|by=standing.1|.*|covers=web:T5:' "$EC_L")|$(nr_fill)"
-ec y; et; EC_2="$(nr_fill)|$(grep -c '|key=approve:web|sent=-|' "$EC_L")"
-printf 'run/v1|ev=approval|key=web|by=standing.1|said=approved|at=2026-12-01T00:00:00Z\n' >> "$EC_L"; seal_fixture "$EC_P" "$EC_L"; et
-expect_eq "EC-2 T5 changed waits, asked again, and an early yes approval with no sum of its own stands for it no more" "|1|" "$EC_2|$(nr_fill)"
+expect_eq "EC-1 the early yes gives web, and T5 fills" "1|poker: FILL T5" "$(grep -c '|key=web|by=standing.1|' "$EC_L")|$(nr_fill)"
+ec y; et
+expect_eq "EC-2 T5 changed waits, asked again" "|1" "$(nr_fill)|$(grep -c '|key=approve:web|sent=-|' "$EC_L")"
 
 section "§STEP: the approval line alone readies nothing: a plan at current: 2 that carries approved-by: offers no FILL and the wall ends the turn; at current: 4 the same table fills"
 RST="$(make_repo step)"; new_roster "$RST"

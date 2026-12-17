@@ -1269,14 +1269,12 @@ _units_sched_awk() {
     function isopen(j) { return (st[j] == "pending" || st[j] == "active") }
     # stn(j): the state a wait names its writer by; an unborn row is pending to every rule and named unborn.
     function stn(j) { return unb[j] ? "unborn" : st[j] }
-    # apprmet(nm, i): approval:plan needs the approval and a step of 4 or later; any other, its approval, an early yes
-    # one at the sum row i had when given, by its own covers= or else its grant (a lifted grant shows none).
-    function apprmet(nm, i,   c) {
+    # apprmet(nm, i): approval:plan needs the approval and a step of 4 or later; any other, its approval, and one an
+    # early yes gave only at the sum its grant holds for row i, so a changed row is asked again; a lifted grant holds none.
+    function apprmet(nm, i) {
       if (nm == "plan") return (planapby && plancur ~ /^[0-9]+$/ && plancur + 0 >= 4)
-      if (!(nm in appr)) return 0
-      c = appr[nm]
-      if (!index(c, "|covers=") && match(c, /\|by=standing[.][0-9]+\|/)) c = appr[substr(c, RSTART + 4, RLENGTH - 5)] "covers="
-      return !index(c, "covers=") || index(c, nm ":" id[i] ":" wsum[nm, id[i]] "|")
+      if (!(nm in appr) || !match(appr[nm], /\|by=standing[.][0-9]+\|/)) return (nm in appr)
+      return index(appr[substr(appr[nm], RSTART + 4, RLENGTH - 5)], nm ":" id[i] ":" wsum[nm, id[i]] "|")
     }
     function writes(j, p,   k) {
       for (k = 1; k <= nfe[j]; k++) if (overlap(fe[j, k], p) || (knd[j] == "review" && pass_of(fe[j, k], p))) return 1

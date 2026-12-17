@@ -387,7 +387,7 @@ _owed_covered() {
     [ -n "$now" ] || now="$(owed_waiting "$_OWED_P" | awk -F'\t' -v k="$k" '$1 == k { print $1 ":" $2 ":" $3 }')" || return 1
     [ -n "$now" ] || return 1
     for e in $now; do case ",$c," in *",$e,"*) ;; *) continue 2 ;; esac; done
-    case " $u" in *" $k@"*) ;; *) RUN_LOG="$_OWED_F" log_append approval "key=$k" "by=$n" "said=$w" "covers=${now//$'\n'/,}" >/dev/null 2>&1 || return 1 ;; esac
+    case " $u" in *" $k@"*) ;; *) RUN_LOG="$_OWED_F" log_append approval "key=$k" "by=$n" "said=$w" >/dev/null 2>&1 || return 1 ;; esac
     st="$(_owed_last "$1")" && case "$st" in open*) _owed_act "$_OWED_F" - "$1" "$(_owed_round "$st")" "reply=$n" ;; esac
     return 0
   done <<< "$(owed_standing "$_OWED_P" | tr '\t' '\037')"
