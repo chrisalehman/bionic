@@ -111,7 +111,7 @@ dp_message() {
   ! roster_landed "$f" "$to" >/dev/null || return 0
   bionic_need fill.sh fill_plan_approved && fill_plan_approved "$BIONIC_RUN_PLAN" || return 0
   printf '%s\n' "checkpoint: a message to writer $to during the build is a recorded ruling — bash $HOOK_DIR/session-poker.sh rule $to '<text>' --cause '<why>' --belongs '<row>', then send the line it prints." \
-    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to --until <fact>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
+    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to <reason>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
   return 2
 }
 [ "$TOOL_NAME" != SendMessage ] || { dp_message; exit; }

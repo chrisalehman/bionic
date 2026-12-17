@@ -780,12 +780,14 @@ expect_eq "(bk1b) …its row reads pending and is offered, by exactly one cancel
 run_orders_cfg "$RB" stopped w-log
 expect_status "(bk3) once its row is back, a closed name is refused as ever (exit 2)" 2 "$ST"
 
-section "§QUEUED: a met writer whose row is open on the line and whose turn has ended is ordered stood down, panel or not, and the fill leaves it out; an unmet one is left up (REQ-3)"
+section "§KEPT: a met writer whose work waits on the line is kept, its turn ended or not, a panel read or not, a return between, and keeps its slot; the first tick after its landing orders it stood down"
 # FIXTURE FIDELITY: the tick itself over a plan, its run's log and the line's record written by line.sh `line_event`; the
-# turn-end line by stop.sh's own `turn_end_write`; the machine, the gate and the metadata root (one a repo, since a
-# transcript is found by the session's id alone) are the sandbox's.
-# fails-when: the landed test is put back in the stand-down decision, so a queued writer gets no order (q1); the
-# stand-down takes every writer with a turn-end line, met or not (qb); the occupancy reads anything but the turn end (q2).
+# turn-end line by stop.sh's own `turn_end_write`; the landing's roster mark by roster.sh's own `roster_mark_landed`; the
+# machine, the gate and the metadata root (one a repo, since a transcript is found by the session's id alone) are the
+# sandbox's.
+# fails-when: a writer on the line is ordered stood down, with no panel (k1) or a fresh one that lists it (k2); its
+# order or its turn end drops it from the fill's count (k1); a return closes it (k3); its landing leaves it up (k4); a
+# log that holds a hold-until-fact event no longer reads (k1, k4).
 eval "$(/usr/bin/grep -m1 '^TURN_END_SCHEMA=' "$BIONIC_SWEPT_SOURCE")"
 eval "$(sed -n '/^turn_end_write()/,/^}/p' "$BIONIC_SWEPT_SOURCE")"
 require_helpers turn_end_write
@@ -820,30 +822,36 @@ qd_orders() { awk -F'|' '/\|by=patrol\|/ { sub(/^target=/, "", $NF); printf "%s%
 qd_owed() { awk -F'\t' '$2 !~ /^T[0-9]+$/ { printf "%s%s %s", s, $1, $2; s = "; " }' "$1/owed" 2>/dev/null; }
 qd_occupied() { printf '%s\n' "$OUT" | sed -n 's/^.* occupied=\([0-9]*\) .*$/\1/p' | head -1; }
 
-RQ1="$(qd_world q1 "T1 w1 — MET yes")"
-qd_tick "$RQ1"
-expect_eq "(q1) a met writer queued on the line, its turn ended, no panel read: the pass orders it stood down" "w1" "$(qd_orders "$RQ1")"
-expect_contains "(q1) …saying why" "STANDDOWN w1 — contract MET, ready on the line, and its turn has ended" "$OUT"
-expect_eq "(q1) …and the fill's occupied count leaves it out" "0" "$(qd_occupied)"
-expect_eq "(q1) …the one act it owes is that stand-down" "STANDDOWN w1" "$(qd_owed "$RQ1")"
-RQ2="$(qd_world q2 "T1 w1 — MET no")"
-qd_tick "$RQ2"
-expect_eq "(q2) the same roster with the turn-end line removed: no order, one slot occupied, no act owed" "|1|" \
-  "$(qd_orders "$RQ2")|$(qd_occupied)|$(qd_owed "$RQ2")"
-RQB="$(qd_world qb "T2 b-dep T9 UNMET yes" "T3 b-ruling approval:D1 UNMET yes" "T4 b-person ext:person UNMET yes" "T1 w1 — MET yes")"
-qd_tick "$RQB"
-expect_eq "(qb) three unmet writers with turn ends, waiting on a row, a ruling and the person, beside one met: the order names the met one alone" \
-  "w1" "$(qd_orders "$RQB")"
+qd_land() {  # <repo> <row> <name> -> its landing in the run's log and its roster mark
+  local c; c="$(printf 'c%.0s' $(seq 40))"
+  qd_ev "$1" published "row=$2" "commit=$c" kind=queue by=line
+  so_mark "$1" "$3" "$c"
+}
+qd_ev() { bash -c '. "$1/line.sh" && line_event "$@"' _ "$QD_LIB" "$(sed -n 's/^plan=//p' "$1/.bionic/tmp/engaged-$SID.state")" "${@:2}"; }  # <repo> <ev> <key=value>...
+qd_acked() { cat "$1/.bionic/tmp/sweeper-$SID.state" 2>/dev/null | /usr/bin/grep -c "|name=$2|by=patrol|reason=landed"; }  # <repo> <name>
 
-RQF="$(qd_world qf "T1 w1 — MET yes")"
-qd_panel "$RQF" w1
-qd_tick "$RQF"
-expect_eq "(q3) a fresh panel that lists the queued writer: ordered on its turn end, its row not landed" "w1" "$(qd_orders "$RQF")"
-RQG="$(qd_world qg "T1 w1 — MET yes")"
-qd_panel "$RQG" other
-qd_tick "$RQG"
-expect_eq "(q3b) a fresh panel that shows it gone: acked landed as before, and no order" "1|" \
-  "$(grep -c '|name=w1|by=patrol|reason=landed' "$RQG/.bionic/tmp/sweeper-$SID.state" 2>/dev/null)|$(qd_orders "$RQG")"
+RK="$(qd_world k "T1 w1 — MET yes")"
+qd_ev "$RK" held row=T1 until=row:T9 "by=$SID"
+qd_tick "$RK"
+expect_eq "(k1) a met writer on the line, its turn ended, no panel read, the log holding a hold-until-fact event: the tick reads it, orders nothing, owes nothing, and the writer keeps its slot" \
+  "0||1|" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'STANDDOWN w1')|$(qd_orders "$RK")|$(qd_occupied)|$(qd_owed "$RK")"
+qd_panel "$RK" w1
+qd_tick "$RK"
+expect_eq "(k2) a fresh panel that lists it: still kept" "0|" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'STANDDOWN w1')|$(qd_orders "$RK")"
+qd_ev "$RK" returned row=T1 why=red detail=- log=-
+qd_tick "$RK"
+expect_eq "(k3) the line returns its work: no order, and its row stays open for the return" "|0" \
+  "$(qd_orders "$RK")|$(qd_acked "$RK" w1)"
+qd_land "$RK" T1 w1
+qd_tick "$RK"
+expect_eq "(k4) the first tick after its landing orders it stood down" "w1" "$(qd_orders "$RK")"
+expect_contains "(k4) …saying why" "STANDDOWN w1 — contract MET and the agent is still on the panel" "$OUT"
+
+RQB="$(qd_world qb "T2 b-dep T9 UNMET yes" "T1 w1 — MET yes")"
+qd_panel "$RQB" other
+qd_tick "$RQB"
+expect_eq "(k5) a fresh panel that shows the queued writer gone: acked landed as before, and no order" "1|" \
+  "$(qd_acked "$RQB" w1)|$(qd_orders "$RQB")"
 
 section "§FINISHED: stopped closes a read-only row whose deliverable stands landed, and a writer in the same state abandoned"
 # fails-when: a reader whose only fault is that no message named its record closes abandoned, or a writer in that state closes landed.

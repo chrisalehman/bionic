@@ -1090,7 +1090,7 @@ SITREP_ASKS
 # sitrep_gather <plan> <root> <sheet|line|status> -> the sheet's facts in SG_*, rc 0; `line` reads what the status, asks
 # and tasks need, `status` counts the tasks. rc 2, SG_UNREAD set, when the fold fails.
 sitrep_gather() {
-  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges lheld edges
+  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges edges
   local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
   # the findings held for this gather end with it, as fresh as its fold
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
@@ -1127,15 +1127,10 @@ sitrep_gather() {
     case "$sit" in *T$'\t'*) SG_QUEUE="${sit##*T$'\t'}" ;; esac
   else
   ledges="$(printf '%s\n' "$edges" | awk -F'\t' 'NF >= 2 { print "E\t" $1 "\t" $2 }')"
-  lheld="$(_units_live "$plan" 2>/dev/null | awk -F'\t' '$2 == "active" && $6 != "" { print $1 "\t" $6 }' \
-    | while IFS='	' read -r hid hfact; do
-        hrc=0; units_held_fact "$plan" "$hfact" "$root" "$(docs_root "$root" 2>/dev/null)" || hrc=$?
-        [ "$hrc" -ne 1 ] || printf 'H\t%s\t%s\n' "$hid" "$hfact"
-      done)"
   sit="$( { printf '%s\n' "$red_rows" | awk 'NF { print "X\t" $1 }'
             printf '%s\n' "$approvals" | awk 'NF { print "A\t" $1 }'
             sitrep_facts "$plan" published
-            printf '%s\n' "$lq" "$lwait" "$ledges" "$lheld" | awk 'NF'
+            printf '%s\n' "$lq" "$lwait" "$ledges" | awk 'NF'
             [ -z "$pr_url" ] || printf 'Y\t%s\n' "$pr_url"
             printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { x = $1; gsub(/^[ \t]+|[ \t]+$/, "", x); if (x != "") print x "\t" $4 }' \
               | while IFS='	' read -r id desc; do printf 'N\t%s\t%s\n' "$id" "$(plan_task_title "$desc")"; done
@@ -1180,7 +1175,6 @@ sitrep_gather() {
       w = ($4 != "" && $4 != "-" && t !~ /^(step:|approval:|proof:review$|head$|merge$)/) ? "@" $4 : words($3)
       wait_on($2, w); next }
     $1 == "E" { ne++; ef[ne] = $2; et[ne] = $3; next }
-    $1 == "H" { hf[$2] = $3; next }
     $1 == "V" { na[$2]++; ap[$2, na[$2]] = $3; next }
     $1 == "U" {
       s = tolower(trim($11)); if (s == "dropped") next
@@ -1211,7 +1205,7 @@ sitrep_gather() {
         row(i, "s", note); prev = qr[q]
       }
       for (i = 1; i <= n; i++) if (st[i] == "active" && !(i in placed)) {
-        note = (id[i] in hf) ? "held for " hf[id[i]] : "building"
+        note = "building"
         if (g[i] == "X" && nb[i] > 0) note = waits("held:" id[i])
         row(i, "s", note)
       }
