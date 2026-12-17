@@ -495,15 +495,17 @@ PN="$(new_project pnamed)"; DN="$PN/.bionic/docs"
 export HOME="$SANDBOX/home-pnamed"; mkdir -p "$HOME"
 fixture_plan "$DN/plans/wave-a.plan.md" 9 yes "spec: specs/a.spec.md
 requirements: specs/req.md
-adrs: adrs/1.md, adrs/2.md"
+adrs: adrs/1.md, adrs/2.md, adrs/5.md"
 fixture_plan "$DN/plans/wave-b.plan.md" 4 "" "requirements: specs/req.md
 adrs: adrs/1.md, adrs/4.md"
 fixture_plan "$DN/plans/wave-c.plan.md" 9 yes "adrs: adrs/3.md"
 put "$DN/specs/a.spec.md" $'---\nadrs: adrs/3.md · adrs/4.md\n---'
-for n in 1 2 3 4; do put "$DN/adrs/$n.md" "adr $n"; done; put "$DN/specs/req.md" 'requirements'
+fixture_plan "$DN/plans/wave-d.plan.md" 4 ""
+put "$DN/specs/wave-d/wave-d.spec.md" $'---\nadrs: adrs/5.md\n---'
+for n in 1 2 3 4 5; do put "$DN/adrs/$n.md" "adr $n"; done; put "$DN/specs/req.md" 'requirements'
 OUTN="$(call_archive "$PN" "$DN/plans/wave-a.plan.md")"
-expect_eq "N1: what an open run names stays (two records, the requirements); the rest moves, an ended run's record with it" "yesyesyes|nonono" \
-  "$(there "$DN/adrs/1.md")$(there "$DN/adrs/4.md")$(there "$DN/specs/req.md")|$(there "$DN/adrs/2.md")$(there "$DN/adrs/3.md")$(there "$DN/specs/a.spec.md")"
+expect_eq "N1: what an open run names in plan or spec stays; the rest moves" "yesyesyesyes|nonono" \
+  "$(there "$DN/adrs/1.md")$(there "$DN/adrs/4.md")$(there "$DN/adrs/5.md")$(there "$DN/specs/req.md")|$(there "$DN/adrs/2.md")$(there "$DN/adrs/3.md")$(there "$DN/specs/a.spec.md")"
 expect_eq "N2: …and a kept file names the plan that names it" "1" \
   "$(printf '%s\n' "$OUTN" | /usr/bin/grep -cF "bionic: archive kept $DN/adrs/1.md — named by $DN/plans/wave-b.plan.md, not proved ended (its log reads open)")"
 
