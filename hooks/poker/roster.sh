@@ -1268,7 +1268,11 @@ EOF
         if [ -n "$RULE_PERSON" ]; then
           poker_needs_open_run "to record a ruling in the person's name" "$REPO_REAL" "$SESSION_ID"
           poker_note "$POKER_RUN_PLAN" "a new ruling for $RULE_WRITER"
-          RULE_Q="'"; RULE_TEXT="$RULE_TEXT latest=\"${PK_LATEST//\"/$RULE_Q}\"${SAID_MESSAGE:+ message=$SAID_MESSAGE session=$SAID_SESSION}"
+          RULE_Q="'"
+          for RULE_F in "${PK_FIELDS[@]:1}"; do
+            RULE_V="${RULE_F#*=}"; case "$RULE_V" in *[[:space:]]*) RULE_V="\"${RULE_V//\"/$RULE_Q}\"" ;; esac
+            RULE_TEXT="$RULE_TEXT ${RULE_F%%=*}=$RULE_V"
+          done
         fi
         # The call first, so an objected or refused one widens nothing; amend's checks need its write.
         rule_unwritten() { poker_unwritten "the ruling, in the run $RULE_WRITER's row names or the one this session is bound to${1:+ (${1#; })}," ""; }

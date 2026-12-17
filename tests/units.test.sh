@@ -683,6 +683,7 @@ expect_absent "SEC-1c …and no refusal names the whole run at H" "runs once" "$
 expect_contains "SEC-1d …and its run line names the person as its starter, with their latest message and no way back" \
   "|latest=the user asked for a second run|undo=none: a whole run is not undone; its log stays|" "$(sec_runline "regression-run-$SEC_H1.log")"
 expect_contains "SEC-1e …the starter first" "|starter=person|by=" "$(sec_runline "regression-run-$SEC_H1.log")"
+expect_contains "SEC-1f …and answers no planned row, so it counts as an unplanned run" "|answers=unplanned|unplanned=1/1|" "$(sec_runline "regression-run-$SEC_H1.log")"
 
 section "§DEBT — the review-born count: exempt under fix-policy: or counted, and the three task-add rules each held by a row a removal turns red"
 # FIXTURE FIDELITY: planted plans at 15, the page's nine cells and the run's log, the born events as `task-add --born`
