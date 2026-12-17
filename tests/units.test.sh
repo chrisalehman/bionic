@@ -1625,6 +1625,8 @@ cn_repo() {  # <label> -> CN_R, CN_P: a plan at 15 the card draws, approved and 
 \
 A fixture./' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
   printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n| REQ-1 | a run | AC-1.1 | hermetic | `tests/a.test.sh` | the run is wrong |\n' >> "$CN_P"
+  ( cd "$CN_R" && HOME="$DB_ROOT/home" bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$CN_P" ) \
+    || printf 'units: the approved text of %s was not kept\n' "$CN_P" >&2
 }
 cn_card() { CN_OUT="$(cd "$CN_R" && HOME="$DB_ROOT/home" CLAUDE_CODE_SESSION_ID= bash "$1/card.sh" step3 "$CN_P" 2>&1)"; CN_RC=$?; }   # <scripts dir>
 cn_amend() { CN_OUT="$(cd "$CN_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$1" plan-amend 2>&1)"; CN_RC=$?; }   # <poker>
@@ -1639,4 +1641,9 @@ expect_eq "CN-2 a change to the plan is refused naming the stubbed fault, and as
 cn_repo cn-add; db_poke "$CN_M/hooks/session-poker.sh" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"; CN_A="$(cn_said)"
 db_ta "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"
 expect_eq "CN-3 a task added later is refused naming the stubbed fault, and born by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
+# An approved plan was judged at its approval: a fault in a row it already held is noted, and the new row is born.
+CN_R="$(db_repo cn-since)"; db_plan "$CN_R" 2 "" "" 'fix-forecast: 1' >/dev/null
+db_poke "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'
+expect_eq "CN-4 a task added beside an approved row whose Files name no record is born (exit 0), that fault printed as a note" "0|1" \
+  "$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'note — .*T5: a verify row.s Files name no record')"
 finish

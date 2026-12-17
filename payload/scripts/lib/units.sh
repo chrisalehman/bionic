@@ -1771,7 +1771,7 @@ units_runnable() {
       *) out="$out"$'\n'"$r waits on $p and both write one file, and its task cell says not what it needs from it: add ' · waits-row: <what it needs>' to it, or drop the wait" ;;
     esac
   done <<UNITS_WAITS
-$(units_chain "$plan" 1 "$v" "$( (_UNITS_MEMO_PLAN=""; _units_live() { :; }; _units_held_cmd() { return 1; }; units_edges "$plan") 2>/dev/null)" 2>/dev/null | /usr/bin/grep '^wait	')
+$(units_plan_chain "$plan" 1 "$v" "$( (_UNITS_MEMO_PLAN=""; _units_live() { :; }; _units_held_cmd() { return 1; }; units_edges "$plan") 2>/dev/null)" 2>/dev/null | /usr/bin/grep '^wait	')
 UNITS_WAITS
   while IFS=$'\037' read -r id kind task files art; do
     case "$files" in ''|'—'|'-') ;; *)
@@ -1825,11 +1825,11 @@ units_judged() {
     NF { w = $1; sub(/:$/, "", w); print ((index(rows, "," w ",") || !($0 in known)) ? "refuse" : "note") "\t" $0 }'
 }
 
-# units_chain <plan> <writer ceiling> <rows> <edges> -> units_width's lines over the pending and active <rows>, then
+# units_plan_chain <plan> <writer ceiling> <rows> <edges> -> units_width's lines over the pending and active <rows>, then
 # `wait TAB <waits-run|waits-row> TAB <row> TAB <on>` per wait that owes a reason: a build row's on a whole run no file
 # explains, and one its author wrote on a row it shares a file with, the row's own id in its reads; rc 1, units_width's
 # words, when no chain is read.
-units_chain() {
+units_plan_chain() {
   local out
   out="$( { printf '%s\n' "$3" | awk -F'\t' '$1 != "" && ($10 == "pending" || $10 == "active") {
         m = 0; if (match($7, /^[0-9]+/)) m = substr($7, 1, RLENGTH) + 0; print "N\t" $1 "\t" m }'

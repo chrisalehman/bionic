@@ -20,6 +20,8 @@
 #             unstated, is refused, and so is a starts-raise: line moving a ceiling the approved plan states.
 #   §ONE-LIST the verb's parse, the reader of an allowance's value and the amendment follow one function's list.
 #   §WALL     a dispatched agent's plan-amend is refused by the Bash wall, as its approve is.
+#   §CAN-RUN  a change that leaves the plan unable to run is refused before it is asked, every fault named and the plan
+#             unchanged; a fault the approved plan already showed is noted, unless the change edits its row.
 #   §RESUME-OLDER a run whose plan and log 2.9.0 wrote, cut at its plan approval, resumes; a task whose section types no
 #             contract label starts with no approval, and the next task, whose section types two, starts once the lines
 #             are taken out and the plan amended: one approval.
@@ -375,6 +377,17 @@ expect_eq "CR-2 a change that removes every criterion is refused (exit 1), namin
 printf '\n%s\n' "$PA_TD" >> "$PCR"; ta_put "$PCR" '| T3 | 4 | build | a third row | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |'
 pa_show "$RCR"
 expect_eq "CR-3 control: a change that keeps both is shown and asked (exit 0)" "0|$(cksum < "$PCR")" "$RC|$(pa_drawn "$PCR")"
+# An approved plan was judged at its approval: a fault it already showed is noted, unless the change edits its row.
+RCS="$(pa_repo can-run-since)"; PCS="$RCS/$PA_REL"
+pa_plan "$PCS" $'walk: required\n' '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |'$'\n''| T2 | 5 | verify | the floor | T1 | 30 | REQ-1 | — | — |' ''
+pa_run "$PCS"; ta_put "$PCS" "$PA_T3"
+pa_show "$RCS"
+expect_eq "CR-4 a change beside two faults the approved plan showed is asked (exit 0), each fault printed as a note" "0|$(cksum < "$PCS")|1|1|0" \
+  "$RC|$(pa_drawn "$PCS")|$(pa_out 'note — .*walk: required and holds no task of the kind walk')|$(pa_out 'note — .*T2: a verify row.s Files name no record')|$(pa_out REFUSED)"
+pa_in "$PCS" sed 's/| the floor |/| the floor, run twice |/'
+pa_show "$RCS"
+expect_eq "CR-5 …and a change that edits the faulty row is refused (exit 1), naming its fault and not the walk's" "1|1|0" \
+  "$RC|$(pa_out 'REFUSED — T2: a verify row.s Files name no record')|$(pa_out 'walk: required')"
 
 section "§WALL: plan-amend is the orchestrator's verb, refused to a dispatched agent as approve is"
 # fails-when: the Bash wall's list of verbs a dispatched agent may not run leaves plan-amend or diagnose off.
@@ -432,8 +445,8 @@ ro_said() {
   jq -c --arg t "$1" '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$FR_SID.jsonl"
 }
 RO_PLAN="$RO/bionic/$FR_PLAN_REL"
-# 2.9.0 approved it at walk: required with no walk row, which the check of a change refuses; the change says exempt.
-pa_in "$RO_PLAN" awk '/^## / { s = ($0 ~ /^## T1 /) } !(s && /^(suites|lands-on): /) { sub(/^walk: required$/, "walk: exempt"); print }'
+# 2.9.0 approved it at walk: required with no walk row; the change leaves that, a fault judged at the approval.
+pa_in "$RO_PLAN" awk '/^## / { s = ($0 ~ /^## T1 /) } !(s && /^(suites|lands-on): /)'
 pa_edited_before_words "$RO_PLAN"
 _fr_env "$RO" env BIONIC_NOW_EPOCH="$PA_EARLY" bash "$BIONIC_HOOKS_DIR/session-poker.sh" plan-amend > "$RO_OUT" 2>&1; RO_RC=$?
 # The person types the amendment's answer as its ask states it.

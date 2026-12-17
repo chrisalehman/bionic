@@ -27,7 +27,7 @@
 #   §WIDTH     a plan whose build row carries `· waits-run:` is admitted at the write; its Step-3 card prints the chain,
 #              peak, mean and the row waiting on a run with its reason; without the mark the card exits 64 naming it.
 #   §CHAIN     a task waiting on another it shares a file with carries `· waits-row:` saying what it needs, or the
-#              Step-3 card exits 64 naming the wait; a wait sharing only the census, or a wait by its kind's default
+#              Step-3 card exits 64 naming the wait (lib/units.sh `units_runnable`); a wait sharing only the census, or a wait by its kind's default
 #              alone, is not asked; the card prints the longest chain's tasks and minutes and the minutes in all.
 #   §UNAPPROVED a plan at Step 3 whose kept text is Step 2's: its card draws each row's depends cell and the chain.
 #   §RULE      every budget the plan card draws carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
@@ -40,6 +40,9 @@
 #   §LEAD      a plan whose base is two commits above the integration branch's last tag draws a `lead` row in the Step-3
 #              card's Branches block, naming the two commits and the change in code the release check counts; a plan whose
 #              base is the tagged commit draws no such row; a project declaring no release check names the commits alone.
+#   §CAN-RUN   the Step-3 card refuses, every fault at once and each with its fix, a plan whose full run is only a
+#              point, whose design holds no criteria or a criterion with no tier or no Fails when, whose review row's
+#              questions, records or artifact a start would refuse, whose Files hold no path, or whose fix-cap is no number.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -403,7 +406,7 @@ cht() { printf '## Tasks\n\n%s\n%s\n%s\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed
   '| T2 | 4 | build | The second. It builds. | — | 90 | REQ-1 | lib/b.sh, tests/CENSUS.md | record/T2.md |' \
   "| T3 | 4 | build | The third. It calls. $1| T1 | 30 | REQ-1 | lib/a.sh, lib/c.sh | record/T3.md |" \
   '| T4 | 4 | build | The fourth. It counts. | T2 | 30 | REQ-1 | lib/d.sh, tests/CENSUS.md | record/T4.md |' \
-  '| T5 | 4 | doc | The page. It tells. | — | 30 | REQ-1 | lib/a.sh, README.md | record/T5.md |' | page 15 'fix-forecast: 1'; }
+  '| T5 | 4 | doc | The page. It tells. | — | 30 | REQ-1 | lib/a.sh, README.md | record/T5.md |' | card_page; }
 chc() { printf '%s\n' "$1" > "$CHP"; CHC="$(pp_card3 "$CHP")"; CHX=$?; }
 CHT="$(cht '· waits-row: it calls the reader T1 adds ')"
 write_to "$CHP" "$CHT"

@@ -981,10 +981,10 @@ s42_unchanged "RF-6b …with one record it is refused" 1 "$VD_P"
 expect_contains "RF-6c …the refusal naming both questions" "T13: its Files name 1 record(s), and a review row names one per question it owes (adversarial structure)" "$OUT"
 TA_PASTE=1 ta_add "$VD" T13 6 review "the critic's code read. The critic reads the code once." critic — 30 REQ-1 — --questions adversarial,structure
 expect_eq "RF-6d control: the same row with no Files is given one record per declared question, no more" "0|$VD_TWO" "$RC|$(vd_cell T13 8)"
+# With no operand the rigor's full deal is owed; at double it is two roles', so no one reader can start the row.
 TA_PASTE=1 ta_add "$VD" T14 6 review "the critic's whole read. The critic reads the run once." critic — 30 REQ-1 —
-VD_THREE="$VD_REC/critic-evidence.md, $VD_REC/critic-adversarial.md, $VD_REC/critic-structure.md"
-expect_eq "RF-7 RF-1 holds: with no operand the rigor's full deal is owed, three records" "0|$VD_THREE" "$RC|$(vd_cell T14 8)"
-expect_eq "RF-7b …and the cell carries no declaration" "0" "$(printf '%s' "$(vd_cell T14 4)" | /usr/bin/grep -c 'questions:')"
+s42_unchanged "RF-7 a review row declaring no questions at double, whose full deal two roles hold, is refused" 1 "$VD_P"
+expect_contains "RF-7b …naming each role's questions" "T14: evidence and adversarial and structure are dealt to different roles" "$OUT"
 
 ta_add "$VD" T15 6 review "a mixed read. A reader reads it." critic — 30 REQ-1 "$VD_REC/critic-evidence.md, $VD_REC/critic-adversarial.md" --questions evidence,adversarial
 s42_unchanged "RF-8 AC-5.2 --questions evidence,adversarial at double (the auditor's and the critic's) is refused as not dealt to one role" 1 "$VD_P"
