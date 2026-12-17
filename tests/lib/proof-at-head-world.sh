@@ -5,6 +5,7 @@
 
 declare -F co_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/close-out-fixture.sh" ] && . "${BASH_SOURCE[0]%/*}/close-out-fixture.sh"; } \
   || { echo "proof-at-head-world.sh: cannot load ${BASH_SOURCE[0]%/*}/close-out-fixture.sh" >&2; return 1; }
+. "${BASH_SOURCE[0]%/*}/fixed-reading.sh" || return 1
 
 # pah_world <label> <owed suites, comma-joined, or empty> <landings> -> PAH_P, PAH_PLAN, PAH_F (the whole run's head)
 # and PAH_H (the working head): the close-out fixture at Step 8 with a whole run at F that left <owed> red, then
@@ -55,6 +56,9 @@ pah_world() {
       LOG_AT=2026-10-04T14:00:00Z proof_approval_event "$2" settlement by=fixture "head=$3" "said=merge it"' \
       _ "$PAH_LIB" "$plan" "$PAH_H" || return 1
   fi
+  for k in $(sed -n 's/.*|ev=proof|kind=review|.*|evidence=\([^|]*\)|.*/\1/p' "$log"); do
+    s="${k##*/}"; s="${s%.md}"; mkdir -p "$p/.bionic/docs/${k%/*}"; fr_record "$PAH_F" "$PAH_H" "${s%-*}" pass "${s##*-}" > "$p/.bionic/docs/$k"
+  done
   PAH_P="$p"; PAH_PLAN="$plan"
 }
 

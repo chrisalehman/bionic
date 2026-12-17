@@ -942,6 +942,8 @@ expect_eq "FC-5 a fourth fix on the orchestrator's call, the opinion passing: bo
 expect_contains "FC-5b …the tool still says it is a fourth fix on the file" "T28 is a fourth fix on lib/shared.sh: T21, T22, T23, T25, T27 already fix it" "$OUT"
 expect_regex "FC-5c …and the call is one ruling of the row, written as a fourth fix's: its cause, where it belongs, the opinion's answer and the call's words" \
   "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|adds=30\|opinion=o[^|]+\|answer=pass\|by=fourth-fix\|text=$FC_CALL\|" "$(fc_ruling T28)"
+expect_eq "FC-6 a regression birth takes --why, --ruled and --call as any birth: the verb answers T6, born already (exit 1)" "111" \
+  "$(for f in '--why x' --ruled '--call x --cause y --belongs z'; do poke "$REX" task-add T6 $f --born regression:a; printf %s "$RC"; done)"
 unbound
 
 section "§SHARED-NAMES: a fix says which shared functions it changes, or none, and is born only when its Files hold every file that uses each"

@@ -407,9 +407,8 @@ case "$VERB" in
       esac
       set -- "${@:1:$(($# - 2))}"
     fi
-    [ -z "$TA_RULED" ] || [ -n "$TA_BORN$TA_BORN_IDS" ] || usage "task-add: --ruled rules a fourth fix: write it after --born <record>#<n>[,…], 'review S<n> <on|off>' or own."
-    [ -z "$TA_CALL" ] || [ -n "$TA_BORN$TA_BORN_IDS" ] || usage "task-add: --call registers a fourth fix: write it with --born <record>#<n>[,…], 'review S<n> <on|off>' or own."
-    [ -z "$TA_WHY" ] || [ -n "$TA_BORN$TA_BORN_IDS" ] || usage "task-add: --why gives the reason for a raise of fix-cap: write it with --born <record>#<n>[,…], 'review S<n> <on|off>' or own."
+    [ -z "$TA_RULED$TA_CALL$TA_WHY" ] || [ -n "$TA_BORN$TA_BORN_IDS$TA_BORN_SUITE" ] \
+      || usage "task-add: --ruled and --call admit a fourth fix and --why gives the reason for a raise of fix-cap: write each with --born <record>#<n>[,…], 'review S<n> <on|off>', own or regression:<name>."
     [ -z "$TA_CALL" ] || [ -z "$TA_RULED" ] || usage "task-add: a fourth fix is admitted by --call (the orchestrator's) or by --ruled (the person's reply), not both."
     [ -z "$TA_JUDGED" ] || [ -n "$TA_BORN_IDS" ] || usage "task-add: --judged names a finding the row fixes: write it with --born <record>#<n>[,<record>#<n>…]."
     if [ $# -ne 1 ]; then
