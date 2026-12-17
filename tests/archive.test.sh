@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/archive.test.sh — payload/scripts/lib/archive.sh: Step 9 archives a closed run's own files.
+# payload/scripts/lib/archive.sh: Step 9 archives a closed run's own files.
 # Each case sets HOME to its own sandbox directory, so none touches the real ~/bionic-archive.
 
 set -uo pipefail
