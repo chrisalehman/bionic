@@ -468,6 +468,7 @@ _rh_replay() {
   _rh_hand record "T5's report record/wave-x/T5.md"
   _rh_stopped w-T5 || return 1
   _rh_poker "the release check at the fix's head" release-check || return 1
+  _rh_review w-evidence-whole-2 evidence whole "$RH_BASE" "$(_rh_head)" pass && _rh_stopped w-evidence-whole-2 || return 1
   _rh_poker "the release approval card at the fix's head" release-approval "$RH_PLAN" || return 1
   _rh_reply "the user's reply to the card at the fix's head" || return 1
   _rh_poker "the integrate row reads the pull request's facts" pr-facts || return 1

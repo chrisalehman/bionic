@@ -180,8 +180,8 @@ WW_SAID="If you open two pages at once, the second shows the first page's words.
 fc_record evidence evidence piece $'finding: 1 S2 on lib/x.sh:1 the cache key leaves out the page\nshown: 1 cat lib/x.sh\nrefutes: 1 AC-1.2'
 fc_plan "$FC_GOOD
 $(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)" "" fc_owed_now; fc_page
-expect_eq "WW-1 no sentence stated: the card refuses (exit 1), naming the criterion and the command that states the sentence, and records no page" \
-  "1|yes|yes|" "$FC_RC|$(fc_has "$FC_ERR" 'REFUSED — AC-1.2 ')|$(fc_has "$FC_ERR" "run: bash $BIONIC_HOOKS_DIR/session-poker.sh finding-move $WW_ID stated")|$(fc_pages)"
+expect_eq "WW-1 no sentence stated: the card refuses (exit 1), naming the review and the command that states the sentence, and records no page" \
+  "1|yes|yes|" "$FC_RC|$(fc_has "$FC_ERR" 'REFUSED — the evidence review fails')|$(fc_has "$FC_ERR" "run: bash $BIONIC_HOOKS_DIR/session-poker.sh finding-move $WW_ID stated")|$(fc_pages)"
 poke "$RFC" finding-move "$WW_ID" stated "$WW_SAID"; WW_RC="$RC"; fc_page
 WW_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"; WW_D="$(fc_decision "$WW_SAID")"
 expect_eq "WW-2 stated (exit 0), the card renders (exit 0): the waiver's decision reads the sentence, refuted by the auditor, carries the finding, and is the finding's one decision" \
@@ -812,7 +812,15 @@ fc_reset; wf_card; fc_page; fc_typed_id approved ${WF_M}b6; BIONIC_NOW_EPOCH=410
 expect_eq "WF-9d approved typed before a copy's ask opened answers the card" "0|1" "$RC|$(fc_nrel)"
 WF_MUT="$TMPROOT/wf-mut"; fc_copy "$WF_MUT"; ln -sf ../hooks "$WF_MUT/payload"; { echo '[ "$1" != release ] || exit 64'; cat "$FC_LIB/../card.sh"; } > "$WF_MUT/payload/scripts/card.sh"
 wf_card; POKER="$WF_MUT/hooks/session-poker.sh" fc_page; WF_A="$FC_RC|$(fc_states reply:release)"; fc_page
-expect_eq "WF-10 a draw card.sh refuses closes the card's ask, and the next opens it" "2||0|approved;all recommended;all default" "$WF_A|$FC_RC|$(fc_states reply:release)"
+expect_eq "WF-10 a draw card.sh refuses opens no ask, and the next opens it" "2||0|approved;all recommended;all default" "$WF_A|$FC_RC|$(fc_states reply:release)"
+
+section "§SHOWN: a page before its asks, withdrawn when early"
+wf_card; ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" release-approval "$PFC" ) 2>&1 | true
+expect_eq "SH-1 a draw cut off by its reader leaves page and ask" "release-approval-$FC_H8.md|approved;all recommended;all default" "$(fc_pages)|$(fc_states reply:release)"
+fc_ask budget:tests 'tests over'; fc_page
+expect_eq "SH-2 drawn again, the card lists the budget's ask, not its own" "0|1" "$FC_RC|$(fc_out gc 'Not by reply')"
+fc_crit w-late adversarial record/wave-x/adversarial.md; fc_page; fc_typed_id "$FC_WR" ${WF_M}e0; fc_reply; SH_R="$RC"; fc_ap release
+expect_eq "SH-3 an early draw withdraws the page: no reply or approve release approves" "1|0" "$SH_R|$(fc_nrel)"
 fc_reset; fc_unpage; fc_retype
 
 finish

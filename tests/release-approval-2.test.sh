@@ -390,16 +390,20 @@ WC_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/structure-f
 fc_record structure-pass structure piece
 WC_PASS="$(fc_line review "$FC_C" 2026-10-12T12:40:00Z record/wave-x/structure-pass.md structure w-read pass piece)"
 wc_ask() { fc_on_log owed_open waive:structure "waiver: structure" "proof-add: the structure review failed" >/dev/null; }
+WC_S="The page is sized twice."; WC_RUN="finding-move record/wave-x/structure-fail.md#1 stated"
+fc_plan "$FC_GOOD
+$WC_FAIL"; wc_ask; fc_page --preview; WC_P="$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")"; fc_page
+expect_eq "WC-0 no sentence: the draw (exit 1) and its preview (exit 0) name its command" "1yes|0yes" "$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")|$WC_P"
 wc_draw() {  # <events> -> `<waive:structure decisions on the page>|<waive:structure asks open after the draw>`
-  fc_plan "$1"; wc_ask
+  fc_plan "$1"; wc_ask; poke "$RFC" finding-move record/wave-x/structure-fail.md#1 stated "$WC_S"
   local o; o="$(fc_owed | gc -x waive:structure)"; fc_page
-  printf '%s|%s|%s' "$o" "$(fc_keys | gc -x waive:structure)" "$(fc_owed | gc -x waive:structure)"
+  printf '%s|%s|%s|%s' "$o" "$(fc_keys | gc -x waive:structure)" "$(fc_owed | gc -x waive:structure)" "$(fc_decisions | gc -xE "[0-9]+\. $WC_S")"
 }
 expect_eq "WC-1 the control: with the failed reading newest, the ask is open, the card puts its waiver decision and the ask stays open" \
-  "1|1|1" "$(wc_draw "$FC_GOOD
+  "1|1|1|1" "$(wc_draw "$FC_GOOD
 $WC_FAIL")"
 expect_eq "WC-2 AC-28.1 a passing reading after it at the head: the open ask gets no waiver decision on the card (WC-1's extractor), and no such ask is open after it" \
-  "1|0|0" "$(wc_draw "$FC_GOOD
+  "1|0|0|0" "$(wc_draw "$FC_GOOD
 $WC_FAIL
 $WC_PASS")"
 fc_unpage "$FC_REC/structure-fail.md" "$FC_REC/structure-pass.md"

@@ -430,9 +430,9 @@ ro_poke resume "$RO_DOOR"
 expect_eq "O-1 resume exits 0" "0" "$RO_RC"
 ro_show
 ro_appr() { printf '%s|%s' "$(/usr/bin/grep -c '|ev=approval|key=step3|' "$RO_LOG")" "$(/usr/bin/grep -c '|ev=cancel|of=approval|' "$RO_LOG")"; }
-ro_poke start T2 --role bionic:senior-implementor
+/usr/bin/grep '|ev=approval|key=targets|' "$FR_FIXTURE/run.log" >> "$RO_LOG"; ro_poke start T5 --role bionic:senior-implementor
 expect_eq "O-2 a task whose section types no contract label starts (exit 0): born and briefed, with no approval appended" "0|1|1|1|0" \
-  "$RO_RC|$(/usr/bin/grep -c '|ev=born|row=T2|' "$RO_LOG")|$(test -s "$RO/bionic/.bionic/docs/record/wave-60-read-the-log/briefs/T2.md" && echo 1)|$(ro_appr)"
+  "$RO_RC|$(/usr/bin/grep -c '|ev=born|row=T5|' "$RO_LOG")|$(test -s "$RO/bionic/.bionic/docs/record/wave-60-read-the-log/briefs/T5.md" && echo 1)|$(ro_appr)"
 ro_show
 ro_poke start T1 --role bionic:senior-implementor
 expect_eq "O-3 T1, whose 2.9.0 section types suites: and lands-on:, is refused at its brief (exit 1), naming the label" "1|1" \

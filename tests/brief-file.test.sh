@@ -650,10 +650,11 @@ RV_REC=record/wave-01-fixture
 RVP="$(plan_fixture --current 6 "$RV/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
   "| T1 | 6 | review | The critic reads it. It reads the build. · reruns: tests/a.test.sh, b.test.sh · questions: adversarial,structure | — | — | — | 30 | REQ-1 | $RV_REC/critic-adversarial.md, $RV_REC/critic-structure.md | — | — | pending |" \
   "| T2 | 6 | review | The auditor reads it. It reads the proof. · questions: evidence | — | — | — | 30 | REQ-1 | $RV_REC/auditor-evidence.md | — | — | pending |" \
-  "| T3 | 6 | review | Both read it. They read it all. · questions: evidence,adversarial | — | — | — | 30 | REQ-1 | $RV_REC/auditor-evidence.md, $RV_REC/critic-adversarial.md | — | — | pending |")"
+  "| T3 | 6 | review | Both read it. They read it all. · questions: evidence,adversarial | — | — | — | 30 | REQ-1 | $RV_REC/auditor-evidence.md, $RV_REC/critic-adversarial.md | — | — | pending |" \
+  "| T4 | 4 | build | The build. | implementor | — | — | 30 | REQ-1 | lib/a.sh | — | — | landed |")"
 # A review row's artifact is its first record, as task-add writes it; the fixture writes it so the row stands as accepted.
 awk -F'|' -v OFS='|' -v b="$RV_BASE" '/^rigor: / { print "rigor: double"; next } /^base-sha: / { print "base-sha: " b; next }
-  $2 ~ /^ T[0-9] $/ { a = $9; sub(/,.*/, "", a); sub(/^ +/, "", a); $10 = " " a " " } { print }' "$RVP" > "$RVP.n" && mv "$RVP.n" "$RVP"
+  $2 ~ /^ T[1-3] $/ { a = $9; sub(/,.*/, "", a); sub(/^ +/, "", a); $10 = " " a " " } { print }' "$RVP" > "$RVP.n" && mv "$RVP.n" "$RVP"
 printf '\n## T1 — The critic reads it\n\nRead the build.\n\n## T2 — The auditor reads it\n\nRead the proof.\n\n## T3 — Both read it\n\nRead both.\n' >> "$RVP"
 seal_fixture "$RVP" "$(run_log "$RVP")"; bind_marker "$RV" "$RVP"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$RVP"
