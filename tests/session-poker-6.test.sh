@@ -1180,6 +1180,8 @@ expect_eq "AR-2 the same row as the approved plan holds it is born (exit 0) with
 verb_said
 expect_eq "AR-3 five faults known: the first is printed whole, and one line counts the other four (2 note lines)" "2|1" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: note —')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'note — 4 more')"
+poke "$AR" start T3 --role bionic:implementor
+expect_eq "AR-3b start of a row the tick holds is refused (exit 1), naming its wait" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'row T3 waits on T2')"
 sed -i '' 's/^| T5 \(.*\)| 30 | REQ-1/| T5 \1| 45 | REQ-1/' "$AR_P"
 poke "$AR" task-add T5
 expect_eq "AR-4 the row edited after the approval is refused (exit 1) for its own fault" "1|1" \
