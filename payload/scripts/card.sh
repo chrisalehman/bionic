@@ -1113,11 +1113,12 @@ _card_batch_widths() {  # <plan> <rung> -> one `batch <k> · <n> of <rung>` per 
 }
 
 # ── The longest chain, peak and mean width, `units_width` over the open rows weighted by `size` minutes. Sets
-# CARD_CHAIN, CARD_CHAIN_MIN, CARD_PEAK, CARD_MEAN, CARD_EDGES and CARD_RUNWAIT (`<row> <point>` per wait on a
-# whole run no file explains), or returns 1 with CARD_CHAIN_ERR. Split by expansion, since `read` folds a run of tabs.
+# CARD_CHAIN, CARD_CHAIN_MIN, CARD_TOTAL, CARD_PEAK, CARD_MEAN, CARD_EDGES, CARD_RUNWAIT (`<row> <point>` per wait on
+# a whole run no file explains) and CARD_ROWWAIT (`<row> <on>` per wait its deps cell names on a row it shares a file
+# with), or returns 1 with CARD_CHAIN_ERR. Split by expansion, since `read` folds a run of tabs.
 _card_chain() {  # <plan> <writer ceiling>
   local rows out line rest
-  CARD_CHAIN=""; CARD_CHAIN_MIN=0; CARD_PEAK=0; CARD_MEAN=0; CARD_RUNWAIT=""; CARD_CHAIN_ERR=""
+  CARD_CHAIN=""; CARD_CHAIN_MIN=0; CARD_TOTAL=0; CARD_PEAK=0; CARD_MEAN=0; CARD_RUNWAIT=""; CARD_ROWWAIT=""; CARD_CHAIN_ERR=""
   _card_units_rows "${1:-}"; rows="$CARD_UROWS"
   CARD_EDGES="$(units_edges "${1:-}" 2>/dev/null)" || CARD_EDGES=""
   out="$( { printf '%s\n' "$rows" | awk -F'\t' '
@@ -1135,33 +1136,47 @@ _card_chain() {  # <plan> <writer ceiling>
         CARD_CHAIN="${rest%%"$CARD_TAB"*}"
         case "$rest" in *"$CARD_TAB"*) CARD_CHAIN_MIN="${rest#*"$CARD_TAB"}" ;; esac ;;
       width"$CARD_TAB"*) CARD_PEAK="${rest:-0}" ;;
+      total"$CARD_TAB"*) CARD_TOTAL="${rest:-0}" ;;
       mean"$CARD_TAB"*) CARD_MEAN="$rest" ;;
       edge"$CARD_TAB"*"$CARD_TAB"after-point)
         rest="${rest%"$CARD_TAB"*}"; CARD_RUNWAIT="${CARD_RUNWAIT}${rest#*"$CARD_TAB"} ${rest%%"$CARD_TAB"*}"$'\n' ;;
     esac
   done < <(printf '%s\n' "$out")
   [ -n "$CARD_CHAIN_MIN" ] || CARD_CHAIN_MIN=0
+  # A shared file is asked of a wait the author wrote, the row's own id in its reads; a kind's default wait is not theirs.
+  CARD_ROWWAIT="$( { printf '%s\n' "$CARD_EDGES"; printf '\034\n'; printf '%s\n' "$out"; } | awk -F'\t' '
+    $0 == "\034" { part = 1; next }
+    !part { if (NF >= 3) rd[$1, $2] = "," $3 ","; next }
+    $1 == "edge" && $4 == "shared-file" && index(rd[$2, $3], "," $2 ",") { print $3 " " $2 }')"
   return 0
 }
 
-# Each build row waiting on a whole run: `<row> <point> <its task cell's waits-run: reason, or nothing>`.
-_card_run_waits() {
-  local r p cell
+# Each wait owing a reason, `<row> <on> <its task cell's mark, or nothing>`: with waits-run a build row's wait on a
+# whole run, with waits-row a wait on a row it shares a file with.
+_card_waits() {  # <mark>
+  local list="$CARD_ROWWAIT" r p cell
+  [ "$1" != waits-run ] || list="$CARD_RUNWAIT"
   while read -r r p; do
     [ -n "$r" ] || continue
-    cell="$(printf '%s\n' "$CARD_UROWS" | awk -F'\t' -v r="$r" '$1 == r && $3 == "build" { print $4; f = 1; exit } END { exit !f }')" || continue
-    printf '%s %s %s\n' "$r" "$p" "$(plan_read_mark "$cell" waits-run)"
-  done <<< "$CARD_RUNWAIT"
+    cell="$(printf '%s\n' "$CARD_UROWS" | awk -F'\t' -v r="$r" -v k="$1" '$1 == r && (k != "waits-run" || $3 == "build") { print $4; f = 1; exit } END { exit !f }')" || continue
+    printf '%s %s %s\n' "$r" "$p" "$(plan_read_mark "$cell" "$1")"
+  done <<< "$list"
 }
 
-# A build row waits on a whole run only when its task cell says why; the chain is read here, before any line draws.
-_card_run_waits_or_refuse() {  # <plan> — returns when each says why, else exits 64
+# A wait on a whole run says why, and one on a row sharing a file what it needs from it, so a plan never holds a wait
+# no one can account for; the chain is read here, before any line draws.
+_card_waits_or_refuse() {  # <plan> — returns when each says why, else exits 64
   local bad
   CARD_CHAIN_RC=0
   _card_chain "$1" "$(_card_chain_ceil "$1")" || CARD_CHAIN_RC=1
-  bad="$(_card_run_waits | awk 'NF == 2 { printf "%s%s waits on the whole run %s", (n++ ? "; " : ""), $1, $2 }')"
+  bad="$(_card_waits waits-run | awk 'NF == 2 { printf "%s%s waits on the whole run %s", (n++ ? "; " : ""), $1, $2 }')"
+  if [ -n "$bad" ]; then
+    printf 'REFUSED — %s, and its task cell says no why: add '"'"' · waits-run: <reason>'"'"' to it, or wait on what it reads\n' "$bad" >&2
+    exit 64
+  fi
+  bad="$(_card_waits waits-row | awk 'NF == 2 { printf "%s%s waits on %s and both write one file", (n++ ? "; " : ""), $1, $2 }')"
   [ -n "$bad" ] || return 0
-  printf 'REFUSED — %s, and its task cell says no why: add '"'"' · waits-run: <reason>'"'"' to it, or wait on what it reads\n' "$bad" >&2
+  printf 'REFUSED — %s, and its task cell says not what it needs from it: add '"'"' · waits-row: <what it needs>'"'"' to it, or drop the wait\n' "$bad" >&2
   exit 64
 }
 
@@ -1226,9 +1241,11 @@ _card_chain_block() {  # <plan>
     chain="not computed: ${CARD_CHAIN_ERR}"; peak="not computed"
   fi
   _card_labelled 4 "longest chain" "$chain" 15
+  _card_labelled 4 "work in all" "$([ "${CARD_CHAIN_RC:-1}" -eq 0 ] && printf '%s min' "$CARD_TOTAL" || printf 'not computed')" 15
   _card_labelled 4 "peak width" "$peak" 15
   _card_labelled 4 "mean width" "$mean" 15
-  while read -r r p why; do _card_labelled 4 "waits on a run" "$r on $p: $why" 15; done < <(_card_run_waits)
+  while read -r r p why; do _card_labelled 4 "waits on a run" "$r on $p: $why" 15; done < <(_card_waits waits-run)
+  while read -r r p why; do _card_labelled 4 "waits on a row" "$r on $p: $why" 15; done < <(_card_waits waits-row)
   _card_batch_widths "$plan" "$WCARD_WRITERS" || :
 }
 
@@ -3530,7 +3547,7 @@ case "$1" in
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable artifact at '$2'"
     _card_load "$1" "$2" || _card_usage "$2: ${WCARD_ERR}"
     case "$1" in step1|step2|step3) _card_titles_or_refuse "$1" ;; esac
-    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_walk_or_refuse "$2"; _card_run_waits_or_refuse "$2"; _card_rules_or_refuse "$2"; }
+    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_walk_or_refuse "$2"; _card_waits_or_refuse "$2"; _card_rules_or_refuse "$2"; }
     if [ "$#" -gt 2 ]; then
       case "$1" in
         step1) shift; _card_step1_view "$@" ;;
