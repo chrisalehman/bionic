@@ -2237,7 +2237,7 @@ sitrep_tick_line() {
           OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$key" "raise $a" "" "$6" >/dev/null 2>&1
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raised: $a · $v to $n · via $3" ;;
         act:*) if ! OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers - "$g" "$3" "$3" || ! OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$g" "$3" "" "$6"; then
-            die "REFUSED — $3 is ruled; its grant of $g is not written, so the act asks its own question when it runs."
+            die "REFUSED — $3 is ruled; its grant of $g is not written, so the act asks its own question. Fix: session-poker.sh decisions put $3 '<title>' --grants <k>=$g, then rule it again"
             return 1
           fi
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}granted: $g · via $3" ;;
