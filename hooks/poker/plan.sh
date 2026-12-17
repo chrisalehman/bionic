@@ -841,8 +841,8 @@ EOF
     printf '%s\n' "$out"
   }
 
-  # task-add <id> --drop: one drop event on the person's word through the door (`poker_door`), the plan unwritten, the
-  # row's budget asks closed.
+  # task-add <id> --drop: one drop event with the person's latest message (`poker_note`), the plan unwritten, the row's
+  # budget asks closed.
   # Only a pending row past Step-3 approval: a landed row is done, a row in flight has a writer to stand down first,
   # and before approval a row is removed by an edit.
   poker_verb_task_drop() {
@@ -864,11 +864,12 @@ EOF
       landed) die "REFUSED — $TA_ID has landed: its work is done, not dropped. Nothing is dropped; work owed again is a new row, written by an edit and born by task-add <id>. The edit is made $PLAN_EDIT_HOW."; exit 1 ;;
       *) die "REFUSED — $TA_ID is ${st:-unread}: a writer holds it. Stand it down first (its dispatch's cancel returns it to pending), then task-add $TA_ID --drop again. Nothing is dropped."; exit 1 ;;
     esac
-    poker_door "$TA_PLAN" "act:drop-$TA_ID" "Drop $TA_ID, so it is never built?" "drop $TA_ID;drop task $TA_ID" || exit 1
-    units_drop_event "$TA_PLAN" "$TA_ID" "$PK_SAID" "" "${PK_FIELDS[@]:1}" \
+    poker_note "$TA_PLAN" "a new row, written by an edit and born by task-add <id>"
+    units_drop_event "$TA_PLAN" "$TA_ID" "$PK_LATEST" "" "${PK_FIELDS[@]}" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
-    say "task-add — $TA_ID is dropped: its drop is in the run's log with the person's word, and $TA_PLAN is unchanged."
+    say "task-add — $TA_ID is dropped: its drop is in the run's log with the person's latest message, and $TA_PLAN is unchanged."
+    poker_undo_say
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
     exit 0
   }
@@ -2855,15 +2856,14 @@ RP_MSGS
     exit 0
   }
 
-  # order records the order every suite obeys, the words the person typed after "order:", or their message on a yes to
-  # the question quoting it (`poker_door`); `order lift` ends it on its wording or a yes. A bound run gets one order
-  # event (said= the words, with the message's id and session), else one line of record/orders.log:
+  # order records the order every suite obeys, its words; `order lift` ends it. Each with the person's latest message
+  # (`poker_note`). A bound run gets one order event, else one line of record/orders.log:
   #
   #   order: given <ISO-UTC> "<words>"
-  #   order: lifted <ISO-UTC> "<the lift's message>"
+  #   order: lifted <ISO-UTC> "<the person's latest message>"
   #
   # tests/run.sh asks `gate_order`, the one reader of both. A newer order replaces the open one. REFUSED (1),
-  # nothing written: a lift with nothing open, the log a link, no word of the user's that states it.
+  # nothing written: a lift with nothing open, the log a link.
   poker_verb_order() {
     local sid mode=log root log open plan="" run line
     if ! declare -F gate_order_of >/dev/null 2>&1; then
@@ -2891,12 +2891,10 @@ RP_MSGS
         exit 1
       fi
     fi
-    if [ -z "$OR_LIFT" ]; then
-      poker_door "$plan" act:give-order "Record \"<words>\" as an order: while it stands, no suite starts?" --prefix order: || exit 1
-    else
-      poker_door "$plan" act:order-lift "Lift the order, so suites start again?" 'lift the order;end the order;resume the tests' || exit 1
-    fi
-    OR_KIND=given; [ -z "$OR_LIFT" ] || OR_KIND=lifted; OR_AT="$OR_KIND $(iso_now)"; line="order: $OR_AT \"$PK_SAID\""
+    OR_KIND=given; [ -z "$OR_LIFT" ] || OR_KIND=lifted
+    poker_note "$plan" "$([ -n "$OR_LIFT" ] && echo 'order <words>' || echo 'order lift')"
+    OR_SAID="$PK_LATEST"; [ -n "$OR_LIFT" ] || OR_SAID="$(said_recorded "$OR_WORDS")"
+    OR_AT="$OR_KIND $(iso_now)"; line="order: $OR_AT \"$OR_SAID\""
     if [ "$mode" = log ]; then
       # A bionic folder made here gets its ignore file, as the handoff's does: the log is never tracked.
       [ -d "$root/.bionic" ] || { mkdir -p "$root/.bionic" 2>/dev/null && printf '*\n' > "$root/.bionic/.gitignore"; }
@@ -2904,13 +2902,15 @@ RP_MSGS
         poker_unwritten "$log" order
       fi
       say "order — $OR_AT, in $log (no run is bound)."
+      poker_undo_say
       exit 0
     fi
     if ! bionic_need proof.sh proof_order_event \
-       || ! proof_order_event "$plan" "$OR_KIND" "$PK_SAID" "${PK_FIELDS[@]:1}"; then
+       || ! proof_order_event "$plan" "$OR_KIND" "$OR_SAID" "${PK_FIELDS[@]}"; then
       poker_unwritten "the order in the run's log of $plan" order
     fi
     say "order — $OR_AT, in the run's log of $plan; the plan is unchanged."
+    poker_undo_say
     exit 0
   }
 

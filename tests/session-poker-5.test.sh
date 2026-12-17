@@ -1,6 +1,6 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §GRANTED-ACT, §EARLY-TICK, §ORDER, §QUIET-LANDING, §NOTREADY,
-# §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-COUNT, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §START, §GREW,
+# Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §GRANTED-ACT, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
+# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-COUNT, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §START, §GREW,
 # §LIMITS-FIRST. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
@@ -310,41 +310,56 @@ for g in '--recommends 3' '--recommends x' '--grants 1=raise:overrun-tools:5' '-
   expect_eq "REC-5 a recommendation no option is, or a raise of no allowance or number ($g), is refused, the log unchanged" "1|$RC_SUM" "$RC|$(cksum < "$LR")"
 done
 
-section "§GRANTED-ACT: an option may name an act by the key of its question; ruling that option takes the act once with no question, its record naming the decision, and ruling another option grants nothing"
-# fails-when: the granted act asks again, or its record names the latest message and not the decision; the grant is
-# taken twice; an act is taken on a ruling of an option that never named it; an act no list allows is put as a grant.
+section "§GRANTED-ACT: an option may name an act that asks by the key of its question; ruling that option takes the act once with no question, its record naming the decision, and ruling another option grants nothing"
+# fails-when: the granted act asks again, or its record names the latest message and not the decision; an act is taken
+# on a ruling of an option that never named it; an act no list allows, one that asks nothing among them, is put as a grant.
 RGA="$(made_repo granted-act)"; GAP="$(s34_plan "$RGA" 4)"; GAL="$(run_log "$GAP")"; git -C "$RGA" branch wave/01-fixture
 ga_n() { /usr/bin/grep -cF -- "$1" "$GAL" || :; }
 ga_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RGA" decisions put "$1" "$2" --holds none --options 2 --grants "$3"; }
 # ga_rule <D<n>> <reply> <at> -> the reply typed at <at>, after every ask, then the ruling; GA_M the reply's id
 ga_rule() { SAID_AT="$3" said_as typed "$RGA" "$2"; GA_M="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"; spoke "$RGA" decisions rule "$1"; }
-ga_put D1 'T5: 1 drop it, 2 keep it' 1=act:drop-T5; GA_P="$RC|$(ga_n '|d=D1|verb=put|')"
-ga_rule D1 1 2030-01-01T00:00:00.000Z
-expect_eq "GA-1 a put granting act:drop-T5 is written, and ruling its option 1 says the grant" "0|1|0|1" \
-  "$GA_P|$RC|$(outg -c 'granted: act:drop-T5 · via D1')"
-said_as typed "$RGA" 'thanks, looks good'; spoke "$RGA" task-add T5 --drop
-expect_eq "GA-2 the drop is taken on the ruling (exit 0) with no question, its record naming D1 and the ruling's message, not the latest" \
-  "0|0|1|0" "$RC|$(outg -c 'Ask them')|$(ga_n "|ev=drop|row=T5|why=T5: 1 drop it, 2 keep it — \"1\"|message=$GA_M|via=D1|")|$(ga_n 'thanks, looks good')"
-said_as typed "$RGA" 'order: hold the suites'; spoke "$RGA" order; GA_O="$RC"
-said_as typed "$RGA" 'thanks again'; spoke "$RGA" order lift; GA_O="$GA_O $RC"
-ga_put D2 'the order: 1 lift it, 2 keep it' 1=act:order-lift; ga_rule D2 'D2: 1' 2030-01-01T00:01:00.000Z
-spoke "$RGA" order lift
-expect_eq "GA-3 a grant answers the question the act already asked: order lift is taken on D2 (exit 0), naming it" \
-  "0 1|0|0|1" "$GA_O|$RC|$(outg -c 'Ask them')|$(ga_n "|ev=order|act=lifted|said=the order: 1 lift it, 2 keep it — \"1\"|message=$GA_M|via=D2|")"
-said_as typed "$RGA" 'order: hold them again'; spoke "$RGA" order; GA_O="$RC"
-said_as typed "$RGA" 'thanks'; spoke "$RGA" order lift
-expect_eq "GA-4 the grant is used once: the next lift asks (exit 1), and one lift names D2" "0|1|1|1" \
-  "$GA_O|$RC|$(outg -c 'Ask them: Lift the order')|$(ga_n '|via=D2|')"
-ga_put D3 'the run: 1 end it, 2 go on' 1=act:end; ga_rule D3 2 2030-01-01T00:02:00.000Z; GA_R="$RC|$(outg -c 'granted:')"
+ga_put D1 'the run: 1 end it, 2 go on' 1=act:end; ga_rule D1 2 2030-01-01T00:00:00.000Z; GA_R="$RC|$(outg -c 'granted:')"
 said_as typed "$RGA" 'ok'; spoke "$RGA" end
-expect_eq "GA-5 D3 ruled 2, the option that never named act:end, grants nothing: end asks (exit 1) and the run stands" \
+expect_eq "GA-5 D1 ruled 2, the option that never named act:end, grants nothing: end asks (exit 1) and the run stands" \
   "0|0|1|1|0" "$GA_R|$RC|$(outg -c 'Ask them: End the run')|$(ga_n '|ev=abandon|')"
-for g in 1=act:judge-0123456789ab 1=act:land-T5 1=act:give-order 1=act:give-instruction 1=act:drop-T5:x '1=act:drop T5' 1=act:; do
-  GA_SUM="$(cksum < "$GAL")"; ga_put D4 'a grant' "$g"
+ga_put D2 'the run: 1 end it, 2 keep it' 1=act:end; GA_P="$RC|$(ga_n '|d=D2|verb=put|')"
+ga_rule D2 1 2030-01-01T00:01:00.000Z
+expect_eq "GA-1 a put granting act:end is written, and ruling its option 1 says the grant" "0|1|0|1" \
+  "$GA_P|$RC|$(outg -c 'granted: act:end · via D2')"
+for g in 1=act:judge-0123456789ab 1=act:land-T5 1=act:drop-T5 1=act:order-lift 1=act:file-I1 '1=act:end x' 1=act:; do
+  GA_SUM="$(cksum < "$GAL")"; ga_put D3 'a grant' "$g"
   expect_eq "GA-6 a grant of an act no list allows, or no key ($g), is refused, the log unchanged" "1|$GA_SUM" "$RC|$(cksum < "$GAL")"
 done
 expect_contains "GA-6b …and an act no list allows is refused as needing its own question" \
-  "needs its own question" "$(ga_put D4 'a grant' 1=act:judge-0123456789ab; printf '%s' "$OUT")"
+  "needs its own question" "$(ga_put D3 'a grant' 1=act:judge-0123456789ab; printf '%s' "$OUT")"
+said_as typed "$RGA" 'thanks, looks good'; spoke "$RGA" end
+expect_eq "GA-2 end is taken on the ruling (exit 0) with no question, its record naming D2 and the ruling's message, not the latest" \
+  "0|0|1|0" "$RC|$(outg -c 'Ask them')|$(ga_n "|ev=abandon|said=the run: 1 end it, 2 keep it — \"1\"|message=$GA_M|via=D2|")|$(ga_n 'thanks, looks good')"
+
+section "§NO-ASK: an act easy to undo is done at once after \"thanks, looks good\": it opens no ask, and its event holds the message and how to undo it"
+# fails-when: an act easy to undo asks, or is refused for want of a wording; its event names no message, or no way
+# back; with no message to read it is not done, or its record does not say none was read.
+RNA="$(made_repo no-ask)"; NAP="$(s34_plan "$RNA" 4)"; NAL="$(run_log "$NAP")"
+said_as typed "$RNA" 'thanks, looks good'; NA_M="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"
+na_asks() { /usr/bin/grep -c '|ev=ask|' "$NAL" || :; }
+NA_A="$(na_asks)"
+while IFS='	' read -r na_cmd na_ev; do
+  # shellcheck disable=SC2086  # the verb and its operands split on their spaces
+  spoke "$RNA" $na_cmd
+  expect_eq "NA-1 $na_cmd acts (exit 0) with no question, its event holding the message and its undo" "0|0|1" \
+    "$RC|$(outg -c 'Ask them')|$(/usr/bin/grep -cF "|message=$NA_M|session=$SID|latest=thanks, looks good|undo=" <<< "$(/usr/bin/grep -F "$na_ev" "$NAL")")"
+done <<'NA'
+task-add T5 --drop	|ev=drop|row=T5|
+order hold the suites	|ev=order|act=given|said=hold the suites|
+order lift	|ev=order|act=lifted|said=thanks, looks good|
+instruct keep replies short	|ev=instruct|act=given|id=I1|said=keep replies short|
+instruct dispose I1 file	|ev=instruct|act=disposed|id=I1|to=file|
+instruct lift I1	|ev=instruct|act=lifted|id=I1|
+NA
+expect_eq "NA-2 …and no act opened an ask, while each printed its way back" "$NA_A|yes" "$(na_asks)|$(outg -q 'instruct — undo: instruct <words>' && echo yes)"
+RNU="$(made_repo no-ask-unread)"; NUP="$(s34_plan "$RNU" 4)"; spoke "$RNU" task-add T5 --drop
+expect_eq "NA-3 with no message to read, the drop is done (exit 0) and its record says none was read" "0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=drop|row=T5|.*|latest=none: no message' "$(run_log "$NUP")")"
 
 section "§EARLY-TICK: the tick says CARD-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
 # fails-when: the tick stays silent while a fact fails; it says CARD-EARLY on a settled run, or with no open

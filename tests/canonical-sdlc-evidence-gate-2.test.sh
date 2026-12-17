@@ -544,11 +544,12 @@ od_git commit -q --allow-empty -m 'a second head'
 od_poke regression-run --unplanned 'a second look'
 expect_eq "UN-3 AC-3.2 a second unplanned run, budget 1, no rule: refused (exit 1), no run, one ask budget:runs, both naming budget, number and rule" "1||1|1" \
   "$OD_RC|$(od_run)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'budget runs: 1 of 1 ran.*rule of 0' || :)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 1 of 1 ran.*rule of 0' || :)"
-od_poke regression-run --starter person
-expect_eq "UN-4 AC-3.2 the person's start with no message of theirs to read is refused (exit 1), no run" "1|" "$OD_RC|$(od_run)"
 od_said 'run the whole suite once more'; od_poke regression-run --starter person
-expect_eq "UN-4b …and on their latest message it starts past the budget (exit 0), the person its starter, the message's id and session beside it" "0|yes" \
-  "$OD_RC|$(od_run | /usr/bin/grep -qE "\|starter=person\|reason=run the whole suite once more\|message=[0-9a-f-]{36}\|session=$OD_SID\|" && echo yes)"
+expect_eq "UN-4 AC-3.2 past the budget the person's start waits on their answer to budget:runs: on a message that answers none, refused (exit 1), no run, the ask put again" "1||yes" \
+  "$OD_RC|$(od_run)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'so the ask budget:runs is the person' && echo yes)"
+od_said yes 2099-01-01T00:00:00.000Z; od_poke regression-run --starter person
+expect_eq "UN-4b …and on their yes it starts past the budget (exit 0), the person its starter, the message's id and session beside it" "0|yes" \
+  "$OD_RC|$(od_run | /usr/bin/grep -qE "\|starter=person\|by=[^|]*\|message=[0-9a-f-]{36}\|session=$OD_SID\|latest=yes\|" && echo yes)"
 od_git commit -q --allow-empty -m 'a head inside the rule'
 awk '{ print } /^base-sha: / { print "overrun-runs: 1" }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN" && seal_fixture "$OD_PLAN"
 od_poke regression-run --unplanned 'inside the rule'
@@ -690,8 +691,8 @@ expect_contains "RP-5c …and the person's word as the way past" "run regression
 od_poke regression-run --repeat --starter person --reason 'one more on my word'
 expect_eq "RP-6 AC-17.2 a person's repeat passed words is the usage error (exit 2), nothing ran" "2|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
 od_said 'one more on my word'; od_poke regression-run --repeat --starter person
-expect_eq "RP-7a …on a message that states no run it is refused (exit 1), asking it: nothing ran, no repeat" "1|1|2|1" \
-  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'Ask them: Run the whole suite at ')|$(od_logs)|$(rp_n)"
+expect_eq "RP-7a …on a message that answers no budget:runs it is refused (exit 1), asking it: nothing ran, no repeat" "1|1|2|1" \
+  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'so the ask budget:runs is the person')|$(od_logs)|$(rp_n)"
 od_said yes 2099-01-01T00:00:00.000Z; od_poke regression-run --repeat --starter person
 expect_eq "RP-7 AC-17.2 …and on their yes it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=yes|adds=30|" \
   "$OD_RC|$(od_logs)|$(rp_n)|$(rp_repeats | tail -n 1 | sed 's/at=.*$//')"

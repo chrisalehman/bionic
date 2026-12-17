@@ -685,9 +685,8 @@ whole_run_at_head() {
   }
 
   # instruct: one instruct event in the bound open run's log, read by lib/reader.sh `reader_q_instructions`: given (the
-  # next I<n>), lifted, or disposed to its home. Each on the person's word through the door (`poker_door`): given, words
-  # typed after "instruction:" or a yes to the question quoting their message; a lift or file home, its wording, a
-  # yes or a ruling granting it.
+  # next I<n>, its words), lifted, or disposed to its home. Given, lifted or filed in the person's file, it records their
+  # latest message (`poker_note`).
   poker_verb_instruct() {
     local plan all n
     poker_needs_open_run "to hold the instruction"
@@ -706,23 +705,24 @@ whole_run_at_head() {
         exit 1 ;;
       esac
     fi
-    PK_FIELDS=()
+    PK_FIELDS=(); PK_UNDO=""
     if [ -n "$IN_SAID" ]; then
       case "$IN_ACT" in
-        given) poker_door "$plan" act:give-instruction "Record \"<words>\" as a standing instruction, handed to every agent started from now on?" --prefix instruction: ;;
-        lifted) poker_door "$plan" "act:lift-$IN_ID" "Lift instruction $IN_ID, so no agent started from now on is handed it?" "lift $IN_ID;lift instruction $IN_ID" ;;
-        *) poker_door "$plan" "act:file-$IN_ID" "Keep instruction $IN_ID in your own file, as its home?" "file $IN_ID;keep $IN_ID in my own file" ;;
-      esac || exit 1
+        given) poker_note "$plan" "instruct lift $IN_ID"; PK_FIELDS=("said=$(said_recorded "$IN_WORDS")" "${PK_FIELDS[@]}") ;;
+        lifted) poker_note "$plan" "instruct <words>, a new instruction" ;;
+        *) poker_note "$plan" "none: a home stands; instruct <words> gives a new instruction" ;;
+      esac
     fi
     if ! line_event "$plan" instruct "act=$IN_ACT" "id=$IN_ID" ${IN_TO:+"to=$IN_TO"} ${IN_REF:+"ref=$IN_REF"} \
         ${PK_FIELDS[@]+"${PK_FIELDS[@]}"}; then
       poker_unwritten "the instruction in the run's log of $plan" "instruct with the same arguments"
     fi
     case "$IN_ACT" in
-      given) say "instruct — $IN_ID given on the person's word; every agent started from now on is handed it, and the close holds until it has a home." ;;
-      lifted) say "instruct — $IN_ID lifted on the person's words; no agent started from now on is handed it." ;;
+      given) say "instruct — $IN_ID given; every agent started from now on is handed it, and the close holds until it has a home." ;;
+      lifted) say "instruct — $IN_ID lifted; no agent started from now on is handed it." ;;
       *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}." ;;
     esac
+    poker_undo_say
     exit 0
   }
 
@@ -1770,13 +1770,17 @@ DSP_READINGS
     printf '%s' "$cmd"
   }
 
-  # fr_kept <message> -> 0 when act:full-run last closed on <message> and no run names it.
-  fr_kept() {
-    local m
-    bionic_need owed.sh owed_lines && bionic_need reader.sh reader_kinds || return 1
-    m="$(owed_lines "$PV_PLAN" "$PV_REPO" | awk -F'|' "$_READER_AWK"'
-      line_kv("key") == "act:full-run" { m = line_kv("state") == "closed" ? line_kv("message") : "" } END { print m }')"
-    [ "$m" = "$1" ] && [ -z "$(reader_kinds "$(line_record "$PV_PLAN")" run -v m="$1" 'line_kv("message") == m { print; exit }')" ]
+  # fr_ruled <why> -> 0 on the person's answer to budget:runs, its round closed where the run starts (a detached run's
+  # own side), so it starts one run; else the question put and the run refused. Only the person raises a limit on runs.
+  fr_ruled() {
+    if [ "$FR_STARTER" = person ] && said_answer budget:runs "$PV_PLAN" "$PV_REPO"; then
+      [ -z "$FR_DETACH" ] || return 0
+      OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close budget:runs person "" "$SAID_REPLY" && return 0
+      poker_unwritten "the close of budget:runs, which spends their answer on one run," "regression-run $FR_AGAIN" 1
+    fi
+    proof_owed open --answers "run it" --proposes budget:runs "budget: runs" "$1: the person rules"
+    die "REFUSED — $1, so the ask budget:runs is the person's; on their reply run regression-run ${FR_REPEAT:+--repeat }--starter person. Nothing was run."
+    exit 1
   }
 
   # fr_code_past -> FR_FROM, the newest full run on FR_HEAD's first-parent chain (`proof_stands`), empty when none;
@@ -1801,17 +1805,16 @@ DSP_READINGS
   # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
   # neither key nor runner it refuses, naming that way.
   # RULE 1-3 below refuse a whole run. A head past the last run is run again.
-  # `starter=` on the run line: the orchestrator by default; `--starter person`, the person's word.
+  # `starter=` on the run line: the orchestrator by default; `--starter person`, with the person's latest message.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
   # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
-  # budget (`proof_runs`); past it a person's start, on their word. `--repeat --why '<why>'` is
-  # THE REPEAT, below, recorded by a `repeat` event before it runs; a further repeat is the person's,
-  # `--repeat --starter person`. A point's run is held by the point's own rows alone; rule 3
-  # asks only that no whole run is running and no run of this point has its log at this head. Its log is
-  # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
+  # budget (`proof_runs`). `--repeat --why '<why>'` is THE REPEAT, below, recorded by a `repeat` event before it runs.
+  # Past the budget, or for a further repeat, a run is the person's, on their answer to budget:runs (`fr_ruled`).
+  # A point's run is held by the point's own rows alone; rule 3 asks only that no whole run is running and no run of
+  # this point has its log at this head. Its log is `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
     FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""; FR_UNPL=""; FR_WHY=""; FR_REG=""
-    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0; FR_ADDS=""; FR_ADDS_SAID=""; FR_MSG=""
+    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0; FR_ADDS=""; FR_ADDS_SAID=""; FR_PAST=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
@@ -1823,8 +1826,6 @@ DSP_READINGS
         --unplanned|--why) [ $# -ge 2 ] || usage "regression-run $1 takes its reason, in quotes."
           if [ "$1" = --why ]; then FR_WHY="$2"; else FR_UNPL=yes; FR_REASON="$2"; fi; shift 2 ;;
         --detach) FR_DETACH=yes; shift ;;
-        --message) [ $# -ge 2 ] || usage "regression-run --message takes the id of the message its detached start took."
-          FR_MSG="$2"; shift 2 ;;
         --repeat) FR_REPEAT=yes; shift ;;
         --adds) case "${2:-}" in ''|*[!0-9]*) usage "regression-run --adds takes the whole minutes the repeat adds." ;; esac
           FR_ADDS_SAID="$2"; shift 2 ;;
@@ -1867,21 +1868,17 @@ DSP_READINGS
       poker_unloaded "lib/proof.sh" "regression-run $FR_AGAIN"
     fi
     plan_verb_open regression-run
-    PK_FIELDS=(); [ -z "$FR_MSG" ] || [ "$FR_STARTER" = person ] || usage "regression-run --message goes with --starter person."
+    PK_FIELDS=()
     said_load || exit 2; FR_REASON="$(said_recorded "$FR_REASON")"; FR_WHY="$(said_recorded "$FR_WHY")"
     FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
-    if [ -n "$FR_UNPL" ]; then
+    if [ -n "$FR_UNPL" ] || [ "$FR_STARTER" = person ]; then
       read -r FR_N _ <<< "$(proof_runs "$PV_PLAN")"
       FR_M="$(units_runs_budget "$PV_PLAN")" && [ -n "$FR_N" ] \
         || { die "REFUSED — ${FR_M:-the unplanned runs could not be counted}; run again: regression-run --unplanned once it reads a whole number. Nothing was run."; exit 1; }
       FR_A=0; [ "$FR_N" -lt "$FR_M" ] || { bionic_need plan-read.sh budget_rule && read -r _ FR_A _ <<< "$(budget_rule "$PV_PLAN" runs 2>/dev/null)"; }
       case "$FR_A" in ''|*[!0-9]*) FR_A=0 ;; esac
-      if [ "$FR_N" -ge $(( FR_M + FR_A )) ]; then
-        FR_PAST="budget runs: $FR_N of $FR_M ran, and its rule of $FR_A over is spent"
-        proof_owed open --answers "run it" --proposes budget:runs "budget: runs" "$FR_PAST: the person rules"
-        die "REFUSED — $FR_PAST, so the ask budget:runs is the person's; on their reply run regression-run --starter person. Nothing was run."
-        exit 1
-      fi
+      [ "$FR_N" -lt $(( FR_M + FR_A )) ] || FR_PAST="budget runs: $FR_N of $FR_M ran, and its rule of $FR_A over is spent"
+      [ -z "$FR_PAST" ] || [ "$FR_STARTER" = person ] || fr_ruled "$FR_PAST"
       FR_N=$((FR_N + 1))
     fi
     if [ -z "$FR_FOR$FR_UNPL$FR_REPEAT" ] && [ "$FR_STARTER" != person ]; then
@@ -1934,10 +1931,9 @@ DSP_READINGS
       FR_RP_SAME="$(printf '%s\n' "$FR_RPS" | awk -F'\t' -v h="$FR_HEAD" '$1 == h { print; exit }')"
       FR_RP_ELSE="$(printf '%s\n' "$FR_RPS" | awk -F'\t' -v h="$FR_HEAD" 'NF && $1 != h { print; exit }')"
       [ -z "$FR_RP_SAME" ] || FR_REPEAT_HAD=yes
-      if [ "$FR_STARTER" != person ] && [ -n "$FR_RP_ELSE" ]; then
-        FR_RP_BY="$(printf '%s\n' "$FR_RP_ELSE" | cut -f3)"
-        die "REFUSED — the full run was repeated once already, at ${FR_RP_ELSE:0:12} (by $FR_RP_BY), and a further repeat is the person's: on their word run regression-run --repeat --starter person. Nothing was run."
-        exit 1
+      if [ -n "$FR_RP_ELSE" ]; then
+        FR_PAST="the full run was repeated once already, at ${FR_RP_ELSE:0:12} (by $(printf '%s\n' "$FR_RP_ELSE" | cut -f3)), and a further repeat is the person's"
+        [ "$FR_STARTER" = person ] || fr_ruled "$FR_PAST"
       fi
       # A repeat runs the regression row again: its size is the minutes, stated only where it gives none.
       FR_REGROW="$(printf '%s\n' "$FR_WR" | awk -F'\t' '$3 == "regression" { print $1; exit }')"
@@ -2032,14 +2028,10 @@ DSP_READINGS
       die "REFUSED — the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) is dirty (dirty=$FR_DIRTY): $(clean "$FR_PATHS")$FR_MORE. The whole run proves a committed head, and a log of a dirty tree is refused by proof-add regression yet would be the head's one whole run; nothing was run and no log was written; commit it and run regression-run $FR_AGAIN again."
       exit 1
     fi
-    # The door comes last, so a refused run spends no word of the person's.
-    if [ "$FR_STARTER" = person ] && [ -n "$FR_MSG" ]; then
-      fr_kept "$FR_MSG" || { die "REFUSED — no ask act:full-run was closed by message $FR_MSG for a run not yet recorded, so this run carries no word of the person's; nothing was run. Fix: run regression-run --starter person, which asks them."; exit 1; }
-      PK_FIELDS=("said=" "message=$FR_MSG"); FR_REASON="their answer to act:full-run"
-    elif [ "$FR_STARTER" = person ]; then
-      poker_door "$PV_PLAN" act:full-run "Run the whole suite at ${FR_HEAD:0:12}, in your name?" \
-        'run the whole suite;run the full suite;run the full regression;run all the tests;run the whole suite once more;run the whole suite again;run the full suite again;run all the tests again' || exit 1
-      FR_REASON="$(said_recorded "$PK_SAID")"
+    # The answer is spent last, so a refused run spends none.
+    if [ "$FR_STARTER" = person ]; then
+      [ -z "$FR_PAST" ] || fr_ruled "$FR_PAST"
+      poker_note "$PV_PLAN" "none: a whole run is not undone; its log stays"
     fi
     FR_STEM="regression-run"; [ -z "$FR_POINT" ] || FR_STEM="point-run-$FR_POINT"
     FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD.log"; FR_NTH=1
@@ -2066,7 +2058,7 @@ DSP_READINGS
         suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN" ${FR_FOR:+"for=$FR_FOR"})" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
         poker_unwritten "the run's row in $FR_ROSTER (nothing was run)" "regression-run $FR_AGAIN in the foreground" 1
       }
-      FR_ARGS="$FR_AGAIN"; [ -z "${PK_FIELDS[*]:-}" ] || FR_ARGS="$FR_ARGS --message ${SAID_MESSAGE:-$FR_MSG}"
+      FR_ARGS="$FR_AGAIN"
       FR_OUT="$( cd "$PV_REPO" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$FR_SID" "${BASH:-bash}" "$BIONIC_LIB/../booked.sh" \
         --detach --no-wait --agent "$FR_NAME" --suites run.sh --stamp-dir "$FR_CO" \
         -- "$(regression_detach_cmd "$PV_REPO" "$HOOK_DIR/session-poker.sh" "$FR_ARGS" "$FR_KIND" "$FR_DOCS/$FR_REL" "$FR_REL")" 2>&1 </dev/null )"
@@ -2109,7 +2101,7 @@ DSP_READINGS
     # The repeat is recorded before it runs, once admitted: a repeat that cannot be recorded does not run.
     if [ -n "$FR_REPEAT" ] && [ -z "$FR_REPEAT_HAD" ]; then
       if ! bionic_need line.sh line_event \
-         || ! line_event "$PV_PLAN" repeat "head=$FR_HEAD" "from=$FR_FROM" "by=$FR_STARTER" "why=${FR_WHY:-$FR_REASON}" "adds=$FR_ADDS" 2>/dev/null; then
+         || ! line_event "$PV_PLAN" repeat "head=$FR_HEAD" "from=$FR_FROM" "by=$FR_STARTER" "why=${FR_WHY:-${FR_REASON:-${PK_LATEST:-}}}" "adds=$FR_ADDS" 2>/dev/null; then
         [ "$FR_GATE_OWN" -ne 1 ] || gate_end "$FR_GATE" 1 >/dev/null 2>&1 || :
         poker_unwritten "the repeat event in the plan's run log, which a repeat runs only on (nothing was run)" "regression-run $FR_AGAIN" 1
       fi
@@ -2171,7 +2163,7 @@ DSP_READINGS
     bionic_need line.sh line_event
     if [ -z "$FR_SHA" ] || ! declare -F line_event >/dev/null 2>&1 \
        || ! line_run_event "$(line_log "$PV_PLAN")" "log=$FR_REL" "head=$FR_HEAD" "dirty=$FR_DIRTY" "rc=$FR_RC" "sha256=$FR_SHA" \
-              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${PK_FIELDS[@]+"${PK_FIELDS[@]:1}"} ${FR_FOR:+"answers=$FR_FOR"} \
+              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${PK_FIELDS[@]+"${PK_FIELDS[@]}"} ${FR_FOR:+"answers=$FR_FOR"} \
               ${FR_UNPL:+answers=unplanned "unplanned=$FR_N/$FR_M"} ${FR_WHY:+"why=$FR_WHY"} 2>/dev/null; then
       die "regression-run — the run line for $FR_REL could not be written to the plan's landing record$([ -n "$FR_SHA" ] || printf ' (no sha256 tool answered)'), so proof-add regression will refuse this log as no recorded run."
     elif [ -n "$FR_UNPL" ] && [ "$FR_N" -gt "$FR_M" ]; then

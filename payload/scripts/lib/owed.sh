@@ -334,10 +334,7 @@ a rewrite of history|gate:* approve:rewrite
 the judge's move|approve:judge approve:check-from"
 
 # Each act an option may grant: its words, then its question's keys.
-OWED_GRANTABLE="an end of the run|act:end
-a lift of the order|act:order-lift
-a drop of a task|act:drop-*
-a lift or filing of an instruction|act:lift-I* act:file-I*"
+OWED_GRANTABLE="an end of the run|act:end"
 owed_grantable() {
   case "${1#act:}" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
   _owed_words "$OWED_GRANTABLE" "$1" >/dev/null
