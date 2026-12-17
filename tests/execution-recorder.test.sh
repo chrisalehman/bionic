@@ -399,7 +399,8 @@ bound_marker "$IN_REPO" "$SID_A" "$IN_PLAN" >/dev/null 2>&1
 IN_TX="$IN_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$IN_REPO")/$SID_A.jsonl"
 mkdir -p "${IN_TX%/*}"; cat "${BIONIC_SCRIPTS_DIR}/tests/fixtures/transcript-move/frame.jsonl" > "$IN_TX"
 printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${HERE%/*}" "$IN_REPO" > "$IN_REPO/.bionic/tmp/loaded-$SID_A.state"
-in_typed() { jq -c --arg t "$1" '.message.content = $t' "${BIONIC_SCRIPTS_DIR}/tests/fixtures/transcript-move/typed.jsonl" >> "$IN_TX"; }
+IN_M=0  # each typed message its own id, as the CLI gives one: an act's door tells a used message by it
+in_typed() { IN_M=$((IN_M + 1)); jq -c --arg t "$1" --arg u "$(printf 'e0000000-0000-4000-8000-%012d' "$IN_M")" '.message.content = $t | .uuid = $u' "${BIONIC_SCRIPTS_DIR}/tests/fixtures/transcript-move/typed.jsonl" >> "$IN_TX"; }
 in_poke() { IN_OUT="$(cd "$IN_REPO" && env CLAUDE_CONFIG_DIR="$IN_CFG" CLAUDE_CODE_SESSION_ID="$SID_A" CLAUDE_PROJECT_DIR= bash "$HERE/session-poker.sh" "$@" 2>&1)"; IN_RC=$?; }
 IN_N=0
 in_start() {  # <agent_type> -> the additionalContext the start is pushed
@@ -414,7 +415,10 @@ printf 'bionic-handoff/v1\nresume point: Step 4, the build in flight\nwritten: 2
   "${IN_PLAN#"$IN_REPO"/}" > "$IN_HF"
 in_resume() { in_poke resume "$IN_HF"; printf '%s\n' "$IN_OUT" | /usr/bin/grep '^instruction'; }
 IN_W1='push as the named account only'; IN_W2='keep each reply under ten lines'
-in_typed "$IN_W1"; in_poke instruct; IN_G="$IN_RC"; in_typed "$IN_W2"; in_poke instruct
+in_typed "$IN_W1"; in_poke instruct
+expect_eq "IN-0a words with no \"instruction:\" before them give nothing (exit 1), and the question quotes them" "1|1" \
+  "$IN_RC|$(printf '%s\n' "$IN_OUT" | /usr/bin/grep -c "Ask them: Record \"$IN_W1\" as a standing instruction")"
+in_typed "instruction: $IN_W1"; in_poke instruct; IN_G="$IN_RC"; in_typed "instruction: $IN_W2"; in_poke instruct
 expect_eq "IN-0 precondition: I1 and I2 are given, each on the person's latest message (exit 0 and 0)" "0|0" "$IN_G|$IN_RC"
 IN_L1="instruction: I1 — $IN_W1"; IN_L2="instruction: I2 — $IN_W2"
 IN_RS="$(in_start bionic:researcher)"
@@ -426,7 +430,7 @@ expect_absent "IN-2b …with no survival terms, which stay bionic:*'s (IN-1 read
 IN_RL="$(in_resume)"
 expect_eq "IN-3 resume prints the instruction lines the push carries, in order" "$IN_L1
 $IN_L2" "$IN_RL"
-in_typed 'lift the account rule now'; in_poke instruct lift I1
+in_typed 'lift I1'; in_poke instruct lift I1
 expect_eq "IN-4 instruct lift I1 on the person's latest message exits 0" "0" "$IN_RC"
 IN_RS="$(in_start bionic:researcher)"; IN_GP="$(in_start general-purpose)"; IN_RL="$(in_resume)"
 expect_eq "IN-4b …and the next pushes and resume lack I1 and still carry I2" "0|1|0|1|$IN_L2" \
@@ -436,7 +440,7 @@ IN_GP="$(in_start general-purpose)"
 expect_eq "IN-5 a lift passed words is the usage error (exit 2), and I2 is still pushed" "2|1" \
   "$IN_RC|$(printf '%s\n' "$IN_GP" | /usr/bin/grep -cxF -- "$IN_L2")"
 IN_W3="the long rule:$(printf ' every word of this stays as typed%.0s' $(seq 1 120))"
-in_typed "$IN_W3"; in_poke instruct
+in_typed "instruction: $IN_W3"; in_poke instruct
 IN_RS="$(in_start bionic:researcher)"
 expect_eq "IN-6 past the push's size (I3 given, exit 0), the start keeps the terms and names the reader's question in place of the lines" "0|1|1|0" \
   "$IN_RC|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c 'SURVIVAL-BEGIN')|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c 'reader.sh .* instructions')|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c 'the long rule: every word')"
