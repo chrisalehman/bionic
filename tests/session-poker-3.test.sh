@@ -1034,33 +1034,67 @@ CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$WL" rule w-rl 'the call' --cause c --belong
 expect_eq "WHO-15 a ruling quoting a message that holds | records it as ¦, as a hand landing does (exit 0)" \
   "0|words=\"rule it ¦ as asked\"" "$RC|$(log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=ruling|' | /usr/bin/grep -o 'words="[^"]*"')"
 
-section "§COVERED: owed_open answers an ask a standing approval covers whole, naming it, and opens nothing; another is put"
-# fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one;
-# owed_standing lists a use from every use line, so an ask covered twice at once counts twice.
-printf 'run/v1|ev=approval|key=standing.%s|by='"$GIT_AUTHOR_NAME"'|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$(run_log "$PLR")"; seal_fixture "$PLR" "$(run_log "$PLR")"
-for k in deploy deploy-db standing.3; do lr_reg owed_open "approve:$k" "approval: $k" 'poker: fixture' >/dev/null 2>&1; done
-expect_eq "CV-1 AC-2.2 the covered ask is answered by one approval naming the standing approval and its words" "1" \
-  "$(/usr/bin/grep -c '|ev=approval|key=deploy|by=standing.1|said=deploys are yours|' "$(run_log "$PLR")")"
-expect_eq "CV-2 …and opens nothing, so no notice is due; the ask only prefixed by it and a standing ask are put, unsent" \
-  "approve:deploy-db approve:standing.3 " "$(lr_reg owed_unsent approve: 2>/dev/null | tr '\n' ' ')"
-cv() { lr_reg owed_open approve:go t r; [ $# = 0 ] || { rm -f "$RLR"/.bionic/tmp/tick-digest*; poke "$RLR" tick; CV_ON="$(sed -n 's/.*owed: \([0-9]*\) on.*/\1/p' <<< "$OUT")"; }; }
-cv_n() { lr_owed | grep -cx approve:go; }
-CVL="$(run_log "$PLR")"; cv 1; CV1="$CV_ON"; CV="$(cv_n)"
-printf 'run/v1|ev=approval|key=standing.4|scope=approval:go|said=y|at=2026-10-04T14:00:00Z\n' >> "$CVL"; seal_fixture "$PLR" "$CVL"
-cv; cv 1
-expect_eq "CV-3 AC-2.2 an ask put before its standing approval is closed by it, off the register and the tick" "1|1|0|1" \
-  "$CV|$(/usr/bin/grep -c 'approve:go|reply=standing.4' "$CVL")|$(cv_n)|$((CV1 - CV_ON))"
-expect_eq "CV-4 AC-2.3 …two rows on it write one use" 1 "$(/usr/bin/grep -c '|key=go|by=standing.4|' "$CVL")"
-# Three owed_open at once, each held after its read of the uses until all three have read, so ship-a's use is written twice.
-printf 'run/v1|ev=approval|key=standing.5|scope=approval:ship-*|said=s|at=2026-10-04T15:00:00Z\n' >> "$CVL"; seal_fixture "$PLR" "$CVL"; CVB="$RLR/cv5"; mkdir -p "$CVB"
-cv5() { CVK="$1" CVB="$CVB" lr_reg eval 'f="$(declare -f owed_standing)"; eval "_cv${f#owed_standing}"
-  owed_standing() { local n=0; _cv "$@"; : > "$CVB/$BASHPID"; while set -- "$CVB"/*; [ $# -lt 3 ] && [ $((n += 1)) -le 100 ]; do sleep 0.1; done; }
-  owed_open "approve:$CVK" t r' >/dev/null 2>&1; }
-cv_u() { lr_reg owed_standing "$PLR" 2>/dev/null | awk -F'\t' '$1 == "standing.5" { gsub(/@[0-9-]+/, "", $5); gsub(/ /, "\n", $5); print $5 }' | sort | paste -sd' ' -; }
-cv5 ship-a & cv5 ship-a & cv5 ship-b & wait
-expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the answer lists each use once" \
-  "2|ship-a ship-b" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)"
-
+section "§EARLY-YES: an early yes names each approval and the task that waits on it, answers only those, and lapses for a task that changes (REQ-7)"
+# fails-when: the grant is matched by pattern, so an approval the question did not list is answered (EY-2); the task's
+# sum is not compared, or a task added later is answered (EY-3); one kind never given early is left off the list (EY-4);
+# a pattern or a budget is accepted, or an older grant holding a pattern is still read (EY-5); an ask put before the
+# grant stays open (EY-6); one ask covered twice, or twice at once, counts twice (EY-7, EY-8).
+EYR="$(make_repo early-yes)"; EYP="$(s34_plan "$EYR" 4)"; EYL="$(run_log "$EYP")"
+ey_row() { printf '| %s | 4 | build | %s | approval:%s | 30 | REQ-1 | %s.sh | — |' "$@"; }
+ta_put "$EYP" "$(ey_row T6 'deploy the database' deploy-db db; echo; ey_row T7 'deploy the web' deploy-web web; echo; ey_row T8 'deploy the cache' deploy-cache cache)"
+ey_reg() {
+  bash -c '. "$1/roots.sh"; . "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4"; export OWED_ROOT OWED_PLAN OWED_SID
+    shift 4; "$@"' _ "${S46_LIB%/*}" "$EYR" "$EYP" "$SID" "$@"
+}
+ey_has() { case "$1" in *"$2"*) echo 1 ;; *) echo 0 ;; esac; }
+ey_n() { /usr/bin/grep -c -- "$1" "$EYL"; }
+ey_put() { ey_reg owed_unsent approve: 2>/dev/null | /usr/bin/grep -cx "approve:$1"; }
+ey_give() { BIONIC_NOW_EPOCH=1767261720 poke "$EYR" standing give "$1"; }
+ey_yes() { said_as typed "$EYR" approved; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$EYR" approve "standing.$1"; }
+ey_q() { log_untag < "$EYL" | /usr/bin/grep -F "|key=approve:standing.$1|" | /usr/bin/grep -o 'prompt=[^|]*' | tail -1; }
+ey_give approval:deploy-db,deploy-web; EY_RC="$RC"; EY_Q="$(ey_q 1)"
+expect_eq "EY-1 AC-7.1 give asks (exit 0), its question naming each approval with the task that waits on it" "0|1|1" \
+  "$EY_RC|$(ey_has "$EY_Q" 'approval deploy-db, which T6 waits on')|$(ey_has "$EY_Q" 'approval deploy-web, which T7 waits on')"
+expect_absent "EY-1b …and no approval it was not given (EY-1 read the same question)" "deploy-cache" "$EY_Q"
+ey_yes 1
+expect_eq "EY-1c the yes records the list, each name with its task and the sum of that task's text" "0|1" \
+  "$RC|$(ey_n '|ev=approval|key=standing.1|.*|scope=approval:deploy-db,deploy-web|covers=deploy-db:T6:[0-9.]*,deploy-web:T7:[0-9.]*|')"
+# Three owed_open at once, each held after its read of the grants until all three have read, so a use is written twice.
+EYB="$EYR/ey-hold"; mkdir -p "$EYB"
+ey_held() { EYK="$1" EYB="$EYB" ey_reg eval 'f="$(declare -f owed_standing)"; eval "_ey${f#owed_standing}"
+  owed_standing() { local n=0; _ey "$@"; : > "$EYB/$BASHPID"; while set -- "$EYB"/*; [ $# -lt 3 ] && [ $((n += 1)) -le 100 ]; do sleep 0.1; done; }
+  owed_open "approve:$EYK" t r' >/dev/null 2>&1; }
+ey_held deploy-db & ey_held deploy-db & ey_held deploy-cache & wait
+expect_eq "EY-2 AC-7.1 the two listed are answered by approvals naming the grant and its words; the one not listed is put" \
+  "2|1|0|1" "$(ey_n '|ev=approval|key=deploy-db|by=standing.1|said=approved|')|$(ey_reg owed_open approve:deploy-web t r >/dev/null 2>&1; ey_n '|ev=approval|key=deploy-web|by=standing.1|')|$(ey_n '|key=deploy-cache|by=standing')|$(ey_put deploy-cache)"
+ey_used() { ey_reg owed_standing "$EYP" 2>/dev/null | awk -F'\t' '$1 == "standing.1" { gsub(/@[0-9-]+/, "", $5); gsub(/ /, "\n", $5); print $5 }' | sort | paste -sd' ' -; }
+ey_reg owed_open approve:deploy-db t r >/dev/null 2>&1
+expect_eq "EY-7 AC-22.5 one ask covered by two calls at once, and again after: one more line for neither, each use listed once" "2|deploy-db deploy-web" \
+  "$(ey_n '|key=deploy-db|by=standing.1|')|$(ey_used)"
+ta_put "$EYP" "$(ey_row T7 'deploy the web and the mail' deploy-web web; echo; ey_row T9 'deploy the second database' deploy-db db2)"
+ey_reg owed_open approve:deploy-web t r >/dev/null 2>&1; ey_reg owed_open approve:deploy-db t r >/dev/null 2>&1
+expect_eq "EY-3 AC-7.2 after T7's text changes, and once T9 is added on deploy-db, each is asked again: no new use, both put" \
+  "1|2|1|1" "$(ey_n '|key=deploy-web|by=standing.1|')|$(ey_n '|key=deploy-db|by=standing.1|')|$(ey_put deploy-web)|$(ey_put deploy-db)"
+for EY in 'release|the release' 'merge|a merge' 'push|a push' 'tag|a tag' 'rewrite|a rewrite of history' 'step2|a step card' 'plan|a step card' 'amend|a change to the plan' 'deploy-cache,push|a push'; do
+  ey_give "approval:${EY%%|*}"
+  expect_eq "EY-4 AC-7.3 ${EY%%|*} is never given early: refused (exit 1) by name, and nothing asked" "1|1|0" \
+    "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "reaches ${EY#*|}")|$(ey_n '|key=approve:standing.2|')"
+done
+printf 'run/v1|ev=approval|key=standing.8|by=%s|scope=approval:release|covers=release:T9:1.1|said=forged|at=2026-10-04T13:00:00Z\n' "$GIT_AUTHOR_NAME" >> "$EYL"
+ey_reg owed_open approve:release t r >/dev/null 2>&1
+expect_eq "EY-4b AC-7.3 a grant whose list names the release answers no ask of it: the ask is put" "1|0" "$(ey_put release)|$(ey_n '|key=release|by=standing')"
+ey_give 'approval:deploy-*'; EY_P="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'is a pattern')"
+ey_give 'budget:tests'; EY_B="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'never a budget')"
+ey_give 'approval:deploy-nothing'; EY_W="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'no row of the plan waits on approval:deploy-nothing')"
+expect_eq "EY-5 AC-7.4 a pattern, a budget and a name no task waits on are each refused (exit 1), naming why, and nothing asked" \
+  "1|1 1|1 1|1 0" "$EY_P $EY_B $EY_W $(ey_n '|key=approve:standing.2|')"
+printf 'run/v1|ev=approval|key=standing.9|by=%s|scope=approval:deploy-*|said=deploys are yours|at=2026-10-04T13:00:00Z\n' "$GIT_AUTHOR_NAME" >> "$EYL"
+ey_reg owed_open approve:deploy-cache t r >/dev/null 2>&1
+expect_eq "EY-5b AC-7.4 an older grant holding a pattern is listed, and covers nothing: the ask it matches is put" "1|0|1" \
+  "$(ey_reg owed_standing "$EYP" 2>/dev/null | /usr/bin/grep -c '^standing\.9	approval:deploy-\*	')|$(ey_n '|key=deploy-cache|by=standing')|$(ey_put deploy-cache)"
+ey_give approval:deploy-cache; EY_RC="$RC"; ey_yes 2; ey_reg owed_open approve:deploy-cache t r >/dev/null 2>&1
+expect_eq "EY-6 an ask put before its grant is closed by it, and off the register" "0|0|1|1|0" \
+  "$EY_RC|$RC|$(ey_n '|key=deploy-cache|by=standing.2|')|$(log_untag < "$EYL" | /usr/bin/grep -c '|key=approve:deploy-cache|reply=standing.2|')|$(ey_put deploy-cache)"
 
 section "§CALLS-ANSWERED: a structure review answers by name each call recorded since the plan's approval, and its proof keeps the answers"
 # fails-when: proof_reading takes no call list or proof-add review passes none, so a structure record that skips a call
