@@ -291,6 +291,7 @@ lv_world() {  # -> LV_P with T1 and T2 launched in LV_LOG, its log
   lv_log dispatch row=T1 name=a1 brief=b sum=s
   lv_log dispatch row=T2 name=w-T2 brief=b sum=s
 }
+lv_back() { lv_world; call units_dispatch_back "$LV_P" T2 w-T2; }  # -> the same, T2's launch taken back
 dp_world() {  # -> DP with three rows, LV_LOG its log
   printf -- "$U_PAGE"'%s\n%s\n%s\n' '| T1 | 4 | build | one | — | 30m | R | a.sh | — |' '| T2 | 4 | build | two | T1 | 30m | R | b.sh | — |' '| T3 | 4 | build | three | — | 30m | R | c.sh | — |' > "$DP"
   LV_LOG="$(run_log "$DP")"; mkdir -p "${LV_LOG%/*}"
@@ -994,10 +995,9 @@ lv_world
 cp "$LV_P" "$LV_P.dry.1"
 expect_eq "LIVE-2 a launch in the log reads active under its name, on the plan and its dry copy, and is not ready" \
   "active/w-T2 active/w-T2 active/a1|" "$(lv T2 "$LV_P.dry.1") $(lv 'T2 T1')|$(call units_ready "$LV_P" 4)"
-call units_dispatch_back "$LV_P" T2 w-T2
 
 section "§BORN — a row's birth is one born event in the run's log, and a marker in the page's text is none"
-lv_world
+lv_back
 lv_ev() {  # <event> <id>... -> " <count>" per id, from one read of the facts
   local f r; f="$(bash -c '. "$1/reader.sh" && reader_facts "$2"' _ "${LIB%/*}" "$LV_P")"
   for r in "${@:2}"; do printf ' %s' "$(printf '%s\n' "$f" | grep -c "^run/v1|ev=$1|.*row=$r|")"; done
@@ -1014,7 +1014,7 @@ expect_eq "BORN-3 a born marker in the page's text, with no born event, is no bo
 sed -i.bak '/^## SDLC State$/,$d' "$LV_P"
 
 section "§BACK — a launch taken back is the log's cancel, the plan untouched"
-lv_world; call units_dispatch_back "$LV_P" T2 w-T2
+lv_back
 lv_log dispatch row=T2 name=w-T2b brief=b sum=s; BK_SUM="$(cksum < "$LV_P")"
 call units_row_back "$LV_P" T2
 expect_eq "BACK-1 a launch in the log returns to pending by one cancel, the plan untouched" "pending/ 1 same" \
