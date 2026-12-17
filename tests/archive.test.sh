@@ -468,6 +468,13 @@ expect_eq "K3b: …the preview before the move says the same size" "1" \
 mkdir -p "$SANDBOX/bigdocs/record/wave-x" && head -c 3000 /dev/zero > "$SANDBOX/bigdocs/record/wave-x/big.md"
 expect_eq "K3c: …a folder past a thousand bytes is said in KB, one file in the singular" "yes" \
   "$(contains "$(printf 'move\t%s\t%s\n' "$SANDBOX/bigdocs/record/wave-x/big.md" "$SANDBOX/arch/record/wave-x/big.md" | /bin/bash -c '. "$1" || exit 1; archive_said "$2" m s' _ "$LIB" "$SANDBOX/bigdocs")" "the run's working records, 1 file, 2.9 KB: ")"
+# A close run before leaves a file at both places (the archive's copy equal, the source not yet cleared): the preview
+# counts it once. a.md stands at both places (10 B), b.md at its source only (3 B), c.md at its destination only (5 B).
+TW="$SANDBOX/twice"; mkdir -p "$TW/docs/record/r" "$TW/arch/record/r"
+printf '0123456789' > "$TW/docs/record/r/a.md"; cp "$TW/docs/record/r/a.md" "$TW/arch/record/r/a.md"
+printf 'abc' > "$TW/docs/record/r/b.md"; printf 'hello' > "$TW/arch/record/r/c.md"
+expect_eq "K3d: …a file at its source and at its destination is sized once, a file at one place by that place" "yes" \
+  "$(contains "$(for n in a b c; do printf 'move\t%s\t%s\n' "$TW/docs/record/r/$n.md" "$TW/arch/record/r/$n.md"; done | /bin/bash -c '. "$1" || exit 1; archive_said "$2" m s' _ "$LIB" "$TW/docs")" "the run's working records, 3 files, 18 B: ")"
 expect_eq "K4: a lock held in the record is no record: it stays" "yes|no" "$(there "$RK/close.lock/pid")|$(there "$AK/record/wave-01-a/close.lock")"
 expect_eq "K5: the run still reads delivered, and the plan of its open epic stays" "n=9 state=delivered|yes" \
   "$(step_of "$EK/wave-01-a.plan.md")|$(there "$EK/wave-01-a.plan.md")"
