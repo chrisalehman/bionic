@@ -161,8 +161,6 @@ proof_owed() {
   esac
   return 0
 }
-# finding_ask_open <record>#<n> <S> <reach> <title> <question> [<drawn sum>]: the ask of a finding to fix, its answers
-# fix and defer.
 finding_ask_open() {
   local dec="the person's: fix it, defer it, or waive $5" ans="fix;defer"
   [ "$2" != S1 ] || { dec="the person's: fix it or waive $5 (an S1 is never deferred)"; ans=fix; }
@@ -323,8 +321,6 @@ walk_register() {
   WALK_N="$(printf '%s\n' "$WALK_DONE" | awk 'NF { n++ } END { print n + 0 }')"
   return 0
 }
-# walk_append -> the walk's proof, then one proof per criterion it confirms, appended to the run's log by the proof
-# library's one writer; 1 when the walk's own proof could not be.
 walk_append() {
   local ac
   if ! proof_event "$WALK_PLAN" "${WALK_EV[@]}"; then
@@ -592,7 +588,6 @@ whole_run_at_head() {
     case "$AP_NAME" in
       plan)
         poker_owed_close "$PV_REPO" "approve:plan" "approve"
-        # The first approval answers the step cards; an amendment's approval answers its own ask and nothing else.
         if declare -F owed_close >/dev/null 2>&1; then
           AP_KS="approve:step0 approve:step1 approve:step2 approve:step3"; [ -z "$AP_AMEND" ] || AP_KS=approve:amend
           for AP_K in $AP_KS; do
@@ -875,7 +870,6 @@ command: %s
       die "REFUSED — '$(clean "$PF_KIND")' is not a proof kind: name regression, point, review, task or walk (or proof-add inherited <suite>). The plan is unchanged."
       exit 1
     fi
-    # A check fact is written by the verb that ran the check, never from a log handed in.
     if [ "$PF_KIND" = check ]; then
       die "REFUSED — a check proof is written by release-check, which runs the project's declared command and keeps its log; run release-check. The plan is unchanged."
       exit 1
@@ -1109,7 +1103,6 @@ PF_OTHER_LIST
         die "REFUSED — working-branch $(clean "$PF_WB") names no commit in $PV_REPO, so its head cannot be read; name a branch that exists as working-branch: in the plan's header and run proof-add again. The plan is unchanged."
         exit 1 ;;
     esac
-    # A walk is registered whole by walk_register; the plan is not written.
     if [ "$PF_KIND" = walk ]; then
       if ! walk_register "$PV_PLAN" "$PF_REAL" "$PF_REL" "$PF_HEAD" "$PV_REPO"; then
         die "REFUSED — $(clean_whole "$WALK_WHY"), then proof-add walk again. The plan is unchanged."
@@ -1149,7 +1142,6 @@ PF_OTHER_LIST
           die "REFUSED — $(clean_whole "$_pf_h"). The plan is unchanged."
           exit 1
         fi
-        # The proof names the recorded run the judge matched the log to.
         _pf_run="$(proof_floor_run "$_pf_real" "$PV_PLAN" "$PV_REPO")" || _pf_run=""
         PF_RUNAT="${PF_RUNAT:+$PF_RUNAT,}$(printf '%s' "$_pf_run" | cut -d' ' -f1)"
         PF_RUNRC="${PF_RUNRC:+$PF_RUNRC,}$(printf '%s' "$_pf_run" | cut -d' ' -f3)"
@@ -1757,13 +1749,10 @@ DSP_READINGS
       poker_unwritten "the check proof at ${RC_AT:0:12} in the run's log of $PV_PLAN (its log is $RC_LOG)" "release-check with the same arguments" 1
     fi
     say "release-check — kind=check head=$RC_AT base=$RC_BASE ($RC_FROM) evidence=$RC_REL: written to the run's log.$RC_SAID"
-    # Each standing finding not fixed, with its priority (`proof_findings_standing`).
     proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null | while IFS= read -r _rc_f; do
       case "$_rc_f" in *' fixed "'*) ;; *) say "release-check — finding $(clean "$_rc_f")" ;; esac
     done
-    # Each deferral, stated or not in the head's CHANGELOG.md; it refuses nothing.
     release_deferrals "$PV_PLAN" "$RC_CO/CHANGELOG.md"
-    # The run's numbers: the report's line and each landed row, printed only.
     landing_report "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" "$(cd "$PV_REPO" 2>/dev/null && pwd -P)" yes \
       | while IFS= read -r _rc_l; do say "release-check — $_rc_l"; done
     exit 0
@@ -2174,7 +2163,6 @@ DSP_READINGS
       cat "$FR_TMP"; rm -f "$FR_TMP"
       poker_unwritten "the log $FR_LOG of the regression, which exited $FR_RC," "" 1
     fi
-    # The runner's seconds rows live and die with the log.
     [ ! -s "$FR_TMP.sec" ] || mv "$FR_TMP.sec" "${FR_LOG%.log}.sec" 2>/dev/null
     # The run is recorded where its proof looks: one `ev=run` line in the run log (`line_run_event`) with the log's
     # record path, the head and dirty count read before, the exit and the log's sha256, so `proof-add` accepts this
@@ -2189,7 +2177,6 @@ DSP_READINGS
     elif [ -n "$FR_UNPL" ] && [ "$FR_N" -gt "$FR_M" ]; then
       { bionic_need worktree.sh worktree_overrun_event && worktree_overrun_event "$PV_REPO" "$PV_PLAN" runs "$FR_N" "$FR_M"; } 2>/dev/null || :
     fi
-    # A clean whole run folds into one verdict per suite at its head (`proof_regression_fold`); a dirty run folds nothing.
     if [ -n "$FR_WHOLE" ] && [ -z "$FR_POINT" ] && [ "$FR_DIRTY" -eq 0 ] && ! proof_regression_fold "$PV_PLAN" "$FR_CO" "$FR_HEAD" "$FR_LOG" "$FR_REL" 2>/dev/null; then
       say "regression-run — this run's per-suite facts could not be written to the plan's landing record; the judge reads the run's proof line at ${FR_HEAD:0:12} alone."
     fi
@@ -2201,7 +2188,6 @@ DSP_READINGS
       if [ "$FR_DIRTY" -ne 0 ]; then
         say "$FR_DIRTY_SAY"
       else
-        # Each red suite is traced to its landing before this run is recorded.
         for FR_S in $([ "$FR_RC" -eq 0 ] || proof_floor_owed "$FR_LOG" | tr , ' '); do
           FR_B="$(line_whole_red "$PV_PLAN" "$FR_S" "$FR_HEAD")"; [ -z "$FR_B" ] || say "regression-run — $FR_B"; done
         if [ -n "$FR_POINT" ]; then
