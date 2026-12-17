@@ -1,22 +1,17 @@
 #!/bin/bash
-# tests/time-target.test.sh — each timed command of payload/scripts/lib/ceilings.sh SC_CEILING but the poker's verbs and the
-# close (tests/time-target-2.test.sh times those), over the long generated log, within its target in tests/lib/time.target,
-# and every key within its program-start ceiling:
-#   §TIME     each of this suite's keys' least wall of up to TT_RUNS runs over `fixture_run 100 11700` within its target, the
-#             tick's planted fold caught, the targets' reader, and nothing left beside the log by any key
+# tests/time-target.test.sh — the keys of payload/scripts/lib/ceilings.sh that tt_part gives part 1, each within its target
+# in tests/lib/time.target, and every key within its program-start ceiling:
+#   §TIME     each key's least wall over the 11,701-line copy within its target, the tick's planted fold caught, the
+#             targets' reader, and nothing left beside the log by any key
 #   §TOOL     tools/speed.sh: the least= of its median line, the stop at a run within SPEED_WITHIN, the ready copy's tree
 #   §BUDGET   the turn end folding the log four times is caught on the speed tool's copies
 #   §CEILING  each key's program starts at 1,914 lines within its ceiling
 #   §KEPT     a pass over a still run reads no byte of the log
-# The least of several runs is the figure, because a run is slowed by the machine and never sped up by it; the runs stop at
-# the first one within the target, which leaves the verdict the least of all of them would give.
 # FIXTURE FIDELITY: every figure is the speed tool's own run of the command, under the shell the host starts it with, on copies
 # of a 100-row run the generator writes with each event's own writer (tests/lib/fixture-run.sh). The copies live under the
 # suite's TMPDIR, outside any `.bionic` path, so the governing-skill wall answers the guard key's edit on its usual path.
 # ANTI-VACUITY: t2's red sits beside the tick's row on the same copy and the same reader; t3's two refusals beside the real
 # table read whole; each plant is proven planted once and taken out.
-# The copies take about a minute and a half to build and measure the committed head.
-# Usage: bash tests/time-target.test.sh
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -26,8 +21,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/newest-bash.sh"
 NEWEST_BASH="$(ht_newest_bash)"
 
-# fl_count <copy> <key> [<as>] -> the key counted once on its copy, its count line kept as <copy>/fl/<as>.line; fl_f reads a
-# field of it by name.
+# fl_count <copy> <key> [<as>] -> its count line kept as <copy>/fl/<as>.line
 fl_count() {
   mkdir -p "$1/fl" && SPEED_DIR="$1" bash "$SPT" count "$2" 2>/dev/null | sed -n '/^starts=/{p;q;}' > "$1/fl/${3:-$2}.line"
 }
@@ -37,7 +31,7 @@ sc_ceil() { tr ' ' '\n' <<< "$1" | awk -F= -v k="$2" '$1 == k { print $2; exit }
 sc_judge() { local c; c="$(sc_ceil "$1" "$2")"; case "$c" in '') echo none ;; *[!0-9]*) echo nan ;; *) [[ $3 =~ ^[0-9]+$ ]] && [ "$3" -le "$c" ] && echo within || echo over ;; esac; }  # <table> <command> <starts>
 tt_clean() { [ -z "$(git -C "$1" status --porcelain)" ] && echo clean; }  # <tree> -> clean when nothing differs
 
-# Both lengths at once: the long one is timed, the short one counted, and neither is timed while the other builds.
+# Both built before any timing, so no timed run shares the machine with a build.
 tt_build 1900 & tt_build 11700 & wait
 FS="$(fl_copy 1900)"; FL="$(fl_copy 11700)"; BT_S="$FS"; BT_L="$FL"
 
@@ -47,9 +41,7 @@ section "TIME — each timed command over the 11,701-line log within its bound"
 # or compares the other way (t2, planted); a key of the table with no target, or a target that is no number, passes, as when the
 # loop reads the targets' keys and not the table's (t3).
 tt_time_part 1
-# The plant: the tick folds the log whole twenty times where it reads the record, about as many folds as a 2.6.0 command
-# made. One fold costs the tick about half a second here, inside the margin a target keeps over the tick's own time, so twenty
-# pass it.
+# One whole fold costs the tick about half a second here, inside the margin a target keeps; twenty pass it.
 TT_PLANT='    bionic_need reader.sh reader_facts && for _tt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do reader_facts "$POKER_RUN_PLAN" >/dev/null; done'
 anchor insert hooks/poker/tick.sh '    [ -z "$LT_REC" ] || { bionic_need line.sh line_held && bionic_need reader.sh reader_kept_read; }' "$TT_PLANT" "$SANDBOX/tick.sh"
 TT_TB="$(printf '%s\n' "$TT_B" | awk '$1 == "tick" { print $2 }')"
@@ -81,20 +73,19 @@ expect_eq "(t4) a line with a third field fails, where the table as written pass
   "$TT_IR $(printf '%s\n' "$TT_I" | grep -F ': a third field')|$TT_BR"
 # fails-when: a command writes a file of answers beside the log, or leaves an empty file in the home (o1); the reader of the home
 # misses a planted leftover and an empty token (o1 meta).
-# tt_leave <copies> -> each command run once on its copy from the snapshot, then tt_home of each copy
 tt_leave() {
   ( . "$SPT" || exit 9; for c in plain pr ready dispatch; do sp_restore "$1/$c" || exit 9; done
     for k in $TT_KEYS; do sp_cmd "$k" "$1"; in="$(sp_input "$1/$SP_COPY" "$k-leave")"; sp_env "$1/$SP_COPY" "${SP_CMD[@]}" < "$in" > /dev/null 2>&1; done
     for c in plain pr ready dispatch; do sp_settle "$1/$c"; tt_home "$1/$c" "$c"; done )
 }
-tt_home() {  # <copy> <name> -> `<name> <file>` for each file of the copy's home named for its log, or empty
+tt_home() {  # <copy> <name> -> `<name> <file>` per file of the home named for its log, or empty
   local h="$1/proj/.git/bionic-seal" f s
   s="$(cd "$h" && ls -- *.copy 2>/dev/null | head -1)"; s="${s%.copy}"
   for f in "$h"/* "$h"/.[!.]*; do [ -f "$f" ] || continue
     case "${f##*/}" in "$s".*) printf '%s %s\n' "$2" "${f##*/}" ;; *) [ -s "$f" ] || printf '%s %s\n' "$2" "${f##*/}" ;; esac
   done | sed "s|$s|<log>|"
 }
-tt_left() { /usr/bin/grep -v -E ' <log>\.(log|keys|copy)$' || true; }  # <tt_home lines on stdin> -> what is beside the log but its own three files
+tt_left() { /usr/bin/grep -v -E ' <log>\.(log|keys|copy)$' || true; }
 TT_L="$(tt_leave "$FL")"
 expect_eq "o1 meta: each copy's home holds the log, its keys and its record" "4 4 4" \
   "$(for x in log keys copy; do printf '%s\n' "$TT_L" | grep -c " <log>\.$x\$"; done | paste -sd' ' -)"
@@ -187,7 +178,7 @@ section "CEILING — each key's program starts at 1,914 lines within its ceiling
 # fails-when: a key's starts at 1,914 lines pass its ceiling (C-<key>); a key added to the table goes unmeasured, as when
 # the loop reads a fixed list (C0).
 for k in $TT_KEYS; do fl_count "$FS" "$k"; done
-fl_ceilings() {  # <ceilings file> <copy> -> `<key> <starts> <within|over|none|nan>` per key; `<key>: no measurement` and 1 for a key not counted
+fl_ceilings() {  # <ceilings file> <copy> -> `<key> <starts> <verdict>` per key; `<key>: no measurement` and 1 for one not counted
   local k s t rc=0; t="$( . "$1" && printf '%s' "$SC_CEILING")"
   for k in $(fl_keys "$1"); do s="$(fl_f "$2" "$k" starts)"
     case "$s" in ''|*[!0-9]*) echo "$k: no measurement"; rc=1 ;; *) echo "$k $s $(sc_judge "$t" "$k" "$s")" ;; esac
@@ -199,8 +190,7 @@ expect_eq "C0 meta: the table's own loop measures each of its keys" "0 $TT_KN" "
 while read -r k s v; do
   expect_true "C-$k starts within its ceiling, $(sc_ceil "$SCT" "$k"): $s starts at 1,914 lines" test "$v" = within
 done <<< "$FC"
-# fl_mut <copy> <as> <line> <awk program over l> -> the close counted once with the awk program's edit of close-out.sh (l the line it
-# lays), kept as <as>, and taken out; prints `clean` before and after.
+# fl_mut <copy> <as> <line> <awk over l> -> the close counted as <as> with close-out.sh edited; `clean` before and after
 fl_mut() {
   local p="$1/plain/proj" t="$1/plain/proj/payload/scripts/close-out.sh"
   printf '%s ' "$(tt_clean "$p")"

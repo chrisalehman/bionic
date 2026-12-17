@@ -1,7 +1,5 @@
-# tests/time-target.prelude.sh — what tests/time-target.test.sh and tests/time-target-2.test.sh share: the speed tool's
-# copies, the targets read against the ceilings table, and each key timed on the long copy and judged. The table's keys
-# are split between the two by command (tt_part), so every key is timed by exactly one of them, with all its runs.
-# A suite sources it after tests/lib/assert.sh.
+# tests/time-target.prelude.sh — the helpers tests/time-target.test.sh and tests/time-target-2.test.sh share, sourced after
+# tests/lib/assert.sh.
 
 . "$(dirname "$0")/lib/run-log.sh" || exit 1
 SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; TARGETS="$BIONIC_SCRIPTS_DIR/tests/lib/time.target"
@@ -41,8 +39,8 @@ tt_bounds() {
     }' "$2"
 }
 tt_kv() { printf '%s\n' "$2" | awk -v f="$1=" '{ for (i = 1; i <= NF; i++) if (index($i, f) == 1) { print substr($i, length(f) + 1); exit } }'; }  # <field> <line>
-# tt_time <copies> <key> <bound> <as> -> the key timed on its copy, at most TT_RUNS valid runs and none past the first within
-# <bound>; the tool's median line kept as $SPD/time/<as>.line and printed.
+# tt_time <copies> <key> <bound> <as> -> the tool's median line, kept as $SPD/time/<as>.line. The least of the runs is the
+# figure, as load slows a run and never speeds it, so the runs stop at the first within <bound>.
 tt_time() {
   mkdir -p "$SPD/time"
   SPEED_DIR="$1" SPEED_WITHIN="$3" SPEED_LOAD_WAIT="${TT_LOAD_WAIT:-60}" bash "$SPT" time "$2" "$TT_RUNS" 2>/dev/null < /dev/null \
@@ -50,14 +48,13 @@ tt_time() {
 }
 tt_within() { awk -v l="$1" -v b="$2" -v p="${3:-}" 'BEGIN { exit !(l ~ /^[0-9]+(\.[0-9]+)?$/ && b ~ /^[0-9]+(\.[0-9]+)?$/ && (l + 0 > b + 0) == (p != "")) }'; }  # <least> <bound> [past]
 tt_past() { tt_within "$1" "$2" past; }
-# tt_part <key> <copies> -> 2 for a command the speed tool starts on the plain copy with no hook's payload (the poker's verbs
-# and the close), else 1. The rule reads the tool, not a list, so a key added to the table is timed by one suite.
+# tt_part <key> <copies> -> 2 for a command the tool starts on the plain copy with no hook's payload, else 1: read from the
+# tool, so a key added to the table is timed by one suite.
 tt_part() {
   ( . "$SPT" && sp_cmd "$1" "$2" && [ "$SP_COPY" = plain ] && [ -z "$SP_IN" ] ) < /dev/null > /dev/null 2>&1 && echo 2 || echo 1
 }
 
-# tt_time_part <part> -> the long copy and the targets proved read, then each key of that part timed and judged (T-<key>)
-# and all of them at once (t1). Sets TT_B, TT_BR, TT_KEYS, TT_KN and TT_PN, the part's count. FL is the long copy.
+# tt_time_part <part> -> T-<key> for each key of the part on FL, then t1; sets TT_B, TT_BR, TT_KEYS, TT_KN and TT_PN.
 tt_time_part() {
   local k t l w n=0 over="" lines
   lines="$(awk 'END { print NR }' "$(run_log "$FL/plain/proj/$BT_PLAN")" 2>/dev/null)"
