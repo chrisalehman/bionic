@@ -791,7 +791,6 @@ printf 'docs-root: %s\n' "$O19" > "$R19/.bionic/config.yaml"
 expect_eq "E11a …and with an absolute setting too" "$R19/.bionic/docs" "$(e11_docs "$R19")"
 printf 'docs-root: docs/bionic\n' > "$R19/.bionic/config.yaml"
 
-# Engaged, and told.
 fire "$SID" "$(skill_payload "$SID" "$R19" "bionic:canonical-sdlc")"
 E11_CTX="$(e10_ctx)"
 expect_eq "E11b the project with the setting is engaged" "0:plan=none" \
@@ -803,7 +802,6 @@ if [ -f "$R19/.bionic/docs-root-told" ]; then ok "E11b …and the project is mar
   no "E11b …and the project is marked told, in .bionic" "no file at $R19/.bionic/docs-root-told"
 fi
 
-# The unfinished runs and the deferred work are named; a delivered run is not.
 expect_contains "E11c the unfinished run is named, at its step" "$O19/plans/wave-07-old.plan.md (step 4)" "$E11_CTX"
 expect_contains "E11c …and the one in an epic folder" "$O19/plans/epic-02-x/wave-03-y.plan.md (step 2)" "$E11_CTX"
 expect_contains "E11c …and the deferred work" "$O19/ideas/later.md" "$E11_CTX"
@@ -811,11 +809,9 @@ expect_absent "E11c …and the delivered run is not named among them" "wave-06-d
 E11_CMD="$(printf '%s\n' "$E11_CTX" | grep -F -- "$E11_LEAD" | head -n 1 | sed "s/^.*${E11_LEAD}//")"
 expect_contains "E11c …and one command is given" "cp -Rn" "$E11_CMD"
 
-# Starting the run moved, copied and changed nothing.
 expect_eq "E11d engaging left every old file as it was" "$E11_OLD" "$(e11_sum "$O19")"
 expect_eq "E11d …and copied nothing into .bionic/docs" "" "$(e11_sum "$R19/.bionic/docs")"
 
-# Told once: a second session engages and hears nothing.
 fire "$OTHER_SID" "$(skill_payload "$OTHER_SID" "$R19" "bionic:canonical-sdlc")"
 expect_eq "E11b a second session is engaged too" "0:plan=none" \
   "$HOOK_RC:$(head -1 "$(marker_path "$R19" "$OTHER_SID")" 2>/dev/null)"
@@ -849,6 +845,8 @@ E11_CTX="$(e10_ctx)"
 expect_contains "E11g a setting naming no folder is told it no longer applies" "docs-root: no longer applies" "$E11_CTX"
 expect_contains "E11g …and that the folder is not there" "$R21/gone/folder does not exist" "$E11_CTX"
 expect_absent "E11g …and is given no command" "$E11_LEAD" "$E11_CTX"
+expect_eq "E11h only the message names the setting" "hooks/engage.sh" "$(cd "$BIONIC_SCRIPTS_DIR" &&
+  /usr/bin/grep -rlF 'docs-root:' hooks/engage.sh skills agents-src README.md)"
 
 section "E12 — a run touched within seven days is live, and one older is not"
 # fails-when: the window is not seven days, or is read from anywhere but the code.

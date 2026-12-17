@@ -192,7 +192,6 @@ if [ "$IS_PUSH" -eq 0 ]; then
   return 0
 fi
 
-# Block 3: a push from a tree on main or master, the tree as _eg_git_cwd places it; an unsure place is refused.
 _eg_git_cwd push
 _tree="${_EG_CWD:-${BIONIC_CWD:-$PWD}}"; _why=""
 if [ "$_EG_CWD_SRC" = moving ] || [ ! -d "$_tree" ]; then _why="where this push runs is unsure"
@@ -492,7 +491,6 @@ eg_commit_outside_root() {
   return 1
 }
 
-# eg_step_reads_readings <current> -> 0 when current is step 6 or later (a sub-step letter binds as its step).
 eg_step_reads_readings() {
   local _c="${1%[ab]}"
   case "$_c" in ''|*[!0-9]*) return 1 ;; esac
@@ -731,7 +729,6 @@ keys_for_tier() {
   esac
 }
 
-# placeholder_cell: an em dash, a bare hyphen and n/a in any case mean none; anything with content does not.
 placeholder_cell() {  # $1 = a cell's text -> the text, or empty when it means "none"
   case "$1" in
     '—'|'-'|'n/a'|'N/A'|'n/A'|'N/a') printf '' ;;
@@ -776,7 +773,6 @@ matrix_load() {  # <plan> [head]
   return 0
 }
 
-# _matrix_urows <plan> -> 0 with _MATRIX_UROWS, held when matrix_load loaded this plan · 1 none.
 _matrix_urows() {
   if [ "${MATRIX_TASKS_OF:-}" = "$1" ] && [ "${MATRIX_UROWS_OF:-}" = "$1" ]; then
     _MATRIX_UROWS="${MATRIX_UROWS:-}"; return "${MATRIX_UROWS_RC:-1}"
@@ -864,7 +860,6 @@ matrix_owing_load() {
   MATRIX_OWING_OF="$1"
 }
 
-# _matrix_owing <plan> <AC> -> _MO_STEP and _MO_OPEN, from MATRIX_OWING when it holds plan, else asked alone.
 _matrix_owing() {
   local r
   if [ "${MATRIX_OWING_OF:-}" != "$1" ] || [ "${MATRIX_TASKS_OF:-}" != "$1" ]; then
@@ -890,8 +885,6 @@ matrix_row_deferred() {
   [ "$2" = 9 ] && [ "$n" = 9 ] && run_open "$1"
 }
 
-# The repair of a live row: register the walk record, have the person change the Test design row, or have the
-# user waive it. The refusal says whose move it is.
 matrix_live_row_exit() {  # <AC> -> the repair prose of a live row's evidence refusal
   printf '%s' "the row is live past the step that owes it: if the walk proved it, register its record: session-poker.sh proof-add walk <its record>; if its test cannot fire, needs: the user — its ## Test design row changed; otherwise needs: the user — a waiver, their answer to its ask: session-poker.sh waive $1 '<why>'."
 }
@@ -1020,8 +1013,6 @@ MATRIX_ROWS
   return 0
 }
 
-# matrix_row_awaits <tier> <status> <auditor> <confirmed> <waiver> -> 0 when an attributed confirmation would rule
-# an unruled tier-4 row · 1 else.
 matrix_row_awaits() {
   [ "$1" = T4 ] || return 1
   ! matrix_row_ruled "$1" "$2" "$3" "$4" "$5" || return 1
@@ -1096,8 +1087,6 @@ if _eg_outside; then
   exit 0
 fi
 
-# An outside commit the wall cannot place exactly is refused for the split, before any plan is read; the refusal
-# names the one exempt shape.
 if [ -n "$_EG_JUR_UNPLACED" ]; then
   refuse exit2 commit "cannot place this outside commit" "split it: setup, then commit alone" \
 "evidence-gate: $_EG_JUR_TOP is outside the engaged repository ($BIONIC_ROOT), but the wall cannot place this commit exactly as git will: $_EG_JUR_UNPLACED.
@@ -1105,8 +1094,6 @@ An outside commit the wall cannot place is not exempt, and this run's plan is no
 Split it: run the setup as its own command, then commit alone with: git -C $_EG_JUR_TOP commit"
 fi
 
-# A move ahead of the first git that the placement reader cannot follow is refused with place_moving_line,
-# before any plan is read, from any cwd.
 if [ "$_EG_CWD_SRC" = moving ]; then
   refuse exit2 commit "the wall cannot follow this commit's move" "cd first, or commit alone" \
 "evidence-gate: $(place_moving_line "$_EG_MOVING").
@@ -1227,7 +1214,6 @@ Fix: move it under $DOCS_ROOT/plans/ (or $DOCS_ROOT/incidents/ for an incident r
   exit 0
 fi
 
-# The plan is named but not on disk: allow, and say why; poker bind names a live run.
 if [ ! -f "$PLAN" ]; then
   echo "evidence-gate: the plan this session is bound to is not on disk — $PLAN" >&2
   echo "  Nothing is validated for this commit. Name a live run for this session with:" >&2
@@ -1302,7 +1288,6 @@ Fix: set 'canonical_sdlc_version: 15' — a plan is written at 15."
   refuse exit2 commit "this plan declares an unsupported sdlc version" "set the supported version" "$_eg_detail"
 fi
 
-# A fact a step owes is asked where it is held, and named once as owed when missing.
 # [WALL: tests/plan-page.test.sh]
 _EG_OWED=""
 _eg_v15_ask() { _EG_OWED="${_EG_OWED}
@@ -1448,7 +1433,6 @@ Fix: run the whole run with 'session-poker.sh regression-run --for <row>' and re
   refuse exit2 commit "no regression proof on this plan yet" "record it with proof-add regression" "$_eg_detail"
 }
 
-# _eg_roster_path: the run rosters (units_run_rosters), this session first.
 _eg_roster_path() {
   local own=""
   [ -z "${BIONIC_SID:-}" ] || own="$BIONIC_ROOT/.bionic/tmp/roster-${BIONIC_SID}.state"
@@ -1541,7 +1525,6 @@ PROTO_TASKS
   return 0
 }
 
-# _eg_commit_repo -> sets _EG_REPO: the repository git places the commit in, else the engaged root.
 _eg_commit_repo() {
   _EG_REPO="${_EG_CWD:-}"
   is_repo "$_EG_REPO" || _EG_REPO="$BIONIC_ROOT"
@@ -1812,8 +1795,6 @@ if [ -n "$_EG_WT" ]; then
         elif [ "$_EG_RSTEP" -gt "$_EG_CURNUM" ] 2>/dev/null \
              && [ "$_EG_RSTATUS" = "active" ] && [ "$_EG_CURNUM" -ge 4 ] 2>/dev/null \
              && [ "$_EG_RKIND" != "integrate" ] && [ "$_EG_RKIND" != "close" ]; then
-          #           An active work row ahead of the run is judged by the task arms; a row not active, an integrate or
-          #           close row, or a run below Step 4 is refused.
           printf "evidence-gate: judged by row %s's task arms (run at current: %s)\n" \
             "$_EG_RID" "$CURRENT" >&2
           CURRENT=4
@@ -2047,12 +2028,10 @@ validate_matrix() {
         #         It is the last key, so a missing user-confirmed is refused first.
         # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
         if [ "$key" = "evidence" ]; then
-          #           A trailing note after the first space-em-dash-space is dropped before any test.
           # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
           case "$val" in
             *" — "*) val="${val%% — *}" ;;
           esac
-          #           One path per criterion: a ; is refused with the rule, ahead of the file tests.
           # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
           case "$val" in
             *\;*)
@@ -2110,7 +2089,6 @@ validate_matrix() {
 
 }
 
-# walk_mode: walk: exempt makes the walk arm inert; required, absent or any other value arms it.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 walk_mode() {
   case "$(frontmatter_get walk)" in
@@ -2119,7 +2097,6 @@ walk_mode() {
   esac
 }
 
-# resolve_walk_path: absolute as written, record/... against the docs root, else against the project root.
 # The caller checks containment.
 resolve_walk_path() {  # $1 = raw walk-artifact value
   case "$1" in
@@ -2152,7 +2129,6 @@ validate_walk_artifact() {
       "run the walk first and register its record: session-poker.sh proof-add walk record/<file>.md. Frontmatter 'walk: exempt' is the only way past this arm, and it is a Step-0 decision."
   fi
 
-  #   A .. component is refused, not normalized.
   case "/${raw//$'\n'//}/" in */../*)
     block_matrix "the walk file's path climbs out of record/" "name it under record/" \
       "the walk gate: walk-artifact '${raw}' climbs out of the record directory and so does not resolve under ${DOCS_ROOT}/record/." \
@@ -2437,7 +2413,6 @@ emit_nudge() {  # $1=class $2=role
   return 1
 }
 
-# scrub_secrets: a hex run of 32 or more, and a KEY=, TOKEN= or SECRET= assignment, are scrubbed.
 scrub_secrets() {  # stdin → stdout
   sed -E -e 's/[A-Fa-f0-9]{32,}/[REDACTED]/g' \
          -e 's/([A-Za-z0-9_]*(KEY|TOKEN|SECRET)=)[^[:space:]]+/\1[REDACTED]/g'
@@ -2591,12 +2566,10 @@ TARGET="$_WALL_HEAD"
 CHAIN_COUNT="$_WALL_CHAIN_COUNT"
 CLASS=""; ROLE=""
 
-# Tier 1, single command: deny (a nudge under advisory). A chain of three or more defers to the chain arm.
 if [ "${CHAIN_COUNT:-0}" -lt 3 ] && classify_tier1; then
   emit_tier1 "$CLASS" "$ROLE"; return $?
 fi
 
-# Chain tier 1: a segment, read with the assignments before it, denies as class chain.
 if [ "${CHAIN_COUNT:-0}" -ge 3 ]; then
   CHAIN_ROLE=""
   ! classify_tier1 "$_WALL_CHAIN_CLASS" || CHAIN_ROLE="$ROLE"
@@ -2605,7 +2578,6 @@ if [ "${CHAIN_COUNT:-0}" -ge 3 ]; then
   if [ -n "$CHAIN_ROLE" ]; then emit_tier1 "chain" "$CHAIN_ROLE"; return $?; fi
 fi
 
-# Tier-2 single command → nudge once per (session, class).
 if classify_tier2 "$TARGET"; then
   nudge_once "$CLASS" "$ROLE"; return $?
 fi
@@ -3130,7 +3102,6 @@ wall_background_suite_guard() {  # <event> -> 0 nothing · 2 block
   [ "$(bionic_jq .tool_name)" = "Bash" ] || return 0
   [ -n "$COMMAND" ] || return 0
 
-  #   ARM M: the mark is this wall's to write; a typed one is refused, whoever types it.
   case "$COMMAND" in
     *BIONIC_GATE_MARK=*)
       fold_block exit2 suite-run "BIONIC_GATE_MARK is the suite wall's to write" "drop the assignment" \
@@ -3472,7 +3443,6 @@ On the budget: ${2:-(nothing — this brief declared Suites: none)}
 ${_spell}"
       return 2 ;;
   esac
-  #   A suite claimed through a script is refused by its own name, with the command that ran it beside it.
   local _via=""
   case "${_run:-}" in
     ''|*"$1"*) : ;;
@@ -3495,7 +3465,6 @@ $(_budget_remedy_line "$1")"
   return 2
 }
 
-# budget_unrecorded <refused> -> no set is recorded: refused, naming the row, or the agent id.
 budget_unrecorded() {  # <the refused suite or run>
   local _how
   _how="$(_budget_remedy_line "$1")"
@@ -3536,7 +3505,6 @@ _budget_remedy_line() {  # <the refused suite or run>
     *[[:space:]]*) : ;;
     *.test.sh) _widen="--suites+ $(refuse_shell_word "$1")" ;;
   esac
-  #   The script path is one word. The target is the row name, else the agent id.
   printf "widen it: bash %s amend %s %s --reason '<why>' (main runs it)" \
     "$(refuse_shell_word "$(refuse_plugin_root)/hooks/session-poker.sh")" \
     "$(refuse_shell_word "${_BUDGET_ROW_NAME:-$ACTOR}" '<name>')" "$_widen"
@@ -3591,8 +3559,6 @@ If the change reaches past your suites, say so in your report: the orchestrator
 widens the brief or dispatches the runner."
     return 2
   fi
-  #   The one door: a dispatched agent runs a suite through tests/run.sh --only; a bare form is refused, where
-  #   the project has the door.
   if [ "$_kind" = "file" ] && [ "$_DOOR_HERE" = yes ]; then
     _door_name="$_target"
     case "$_door_name" in *'$'*|*'`'*|'') _door_name='<suite>' ;; esac
@@ -3639,7 +3605,6 @@ Several suites go in one call: tests/run.sh --only a.test.sh b.test.sh"
   esac
 done <<< "$_CLAIMS"
 
-# A command that runs no suite and claims no run is admitted as typed, neither repaired nor booked.
 if ! _bsg_booked_class "$_WALL_CLASS" && [ "$_BSG_RUNS" = 0 ]; then
   return 0
 fi
@@ -3668,7 +3633,6 @@ if [ -z "$_BSG_TIMEOUT" ] || [ "$_BSG_TIMEOUT" -lt "$_BSG_MAX" ]; then
   #   jq built nothing, which the preamble of hooks/bash-walls.sh makes unexpected: the call passes unrepaired.
 fi
 
-# Nothing to repair: the call is allowed, and booked.
 _bsg_stage_input yes && return 1
 return 0
 }
@@ -3697,7 +3661,6 @@ _wall_stash_run() {  # <command> -> it, 0 · 1 none
   return 1
 }
 
-# wall_stash: an agent never touches the stash, one shelf every worker shares. Handed BIONIC_STASH_RUN.
 # [WALL: tests/stash-wall.test.sh]
 wall_stash() {  # <event> -> 0 nothing · 2 block
   [ -n "${BIONIC_STASH_RUN:-}" ] || return 0
