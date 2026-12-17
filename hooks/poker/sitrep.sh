@@ -69,8 +69,8 @@ handoff_running_lines() {  # <root> -> `  - <run id> · pid <pid> · log <path>`
 handoff_items() {  # <composed> <section>
   printf '%s\n' "$1" | awk -F'\t' -v s="$2" '$1 == s { sub(/^[^\t]*\t/, ""); print }'
 }
-handoff_render() {  # <composed> <section>
-  handoff_items "$1" "$2" | awk -v sec="$2" '
+handoff_render() {  # <composed> <section> [<step the Summary states>]
+  handoff_items "$1" "$2" | awk -v sec="$2" -v step="${3:-}" '
     function sourced(s,   n, w, i, t) {
       if (s ~ /unverified/ || index(s, "(a copied block of ") == 1) return 1
       n = split(s, w, /[ \t]+/)
@@ -96,7 +96,8 @@ handoff_render() {  # <composed> <section>
     sec == "Findings" && !sourced($0) { printf "2\t- %s — unverified\n", $0; n++; next }
     { printf "2\t- %s\n", $0; n++ }
     END {
-      if (sec == "Summary") { for (i = 1; i <= nk; i++) printf "2\t- %s: %s\n", K[i], ((i in V) && V[i] != "") ? V[i] : "(not given)"; exit }
+      if (sec == "Summary") { for (i = 1; i <= nk; i++) printf "2\t- %s: %s\n", K[i], ((i in V) && V[i] != "") ? V[i] : "(not given)"
+        if (step != "") printf "2\t- Step: %s\n", step; exit }
       if (n == 0) printf "2\t- none.\n" }'
 }
 # The register: every ruling and put is a decision round, read from the run's log beside design-ledger.md (a
@@ -1805,6 +1806,12 @@ sitrep_tick_line() {
       [ -n "$HO_SLUG" ] || HO_SLUG="$(handoff_slug "$(git -C "$HO_ROOT" symbolic-ref --short -q HEAD 2>/dev/null)")"
       [ -n "$HO_SLUG" ] || HO_SLUG=session
     fi
+    HO_COMP="$(printf '%s\n' "$HO_IN" | handoff_compose)"
+    HO_STEP=""; [ "$HO_MODE" != open ] || HO_STEP="$PV_CUR"
+    if [ -n "$HO_STEP" ] && HO_TYPED="$(handoff_steps_typed "$HO_COMP" | awk -v s="$HO_STEP" '$1 != s')" && [ -n "$HO_TYPED" ]; then
+      die "REFUSED — the Summary names step $(printf '%s' "$HO_TYPED" | head -n 1), and the run's log holds step $HO_STEP; the verb writes the step itself; nothing was written; run again: handoff with the step left out of the Summary."
+      exit 2
+    fi
     HO_FILE="$(handoff_home_file "$HO_ROOT" "$HO_SLUG")"
     HO_REL="${HO_FILE#"$HO_ROOT"/}"
     if [ -L "$HO_FILE" ] || [ -d "$HO_FILE" ] || [ -L "${HO_FILE%/*}" ]; then
@@ -1818,7 +1825,6 @@ sitrep_tick_line() {
     if is_repo "$HO_ROOT" && ! git -C "$HO_ROOT" check-ignore -q "$HO_FILE" 2>/dev/null; then
       [ -e "${HO_FILE%/*}/.gitignore" ] || printf '*\n' > "${HO_FILE%/*}/.gitignore"
     fi
-    HO_COMP="$(printf '%s\n' "$HO_IN" | handoff_compose)"
     HO_TREE="$(handoff_tree_lines "$HO_ROOT")"
     HO_RUNS="$(handoff_running_lines "$HO_ROOT")"
     [ "$HO_MODE" != open ] || HO_RUNS="$(printf '%s\n%s\n' "$HO_RUNS" "$(handoff_landing_lines "$PV_PLAN" "$HO_ROOT")" | awk 'NF')"
@@ -1864,7 +1870,6 @@ sitrep_tick_line() {
         HO_ST="no run"
         if run_load_row "$(run_row_of "$HO_RF" "$HO_NAME")" "$HO_RF"; then run_read; HO_ST="$(run_state_words)"; fi
         HO_BRIEF="in its dispatch"
-        # a brief is named for the agent, or for its row when rendered before dispatch
         HO_ID="$(printf '%s\n' "$HO_UROWS" | awk -F'\t' -v n="$HO_NAME" '$5 == n { print $1; exit }')"
         for HO_BF in "$HO_NAME" ${HO_ID:+"$HO_ID"}; do
           [ -f "$(docs_root "$HO_ROOT")/record/$HO_SLUG/briefs/$HO_BF.md" ] || continue
@@ -1877,7 +1882,6 @@ sitrep_tick_line() {
     fi
     if [ "$HO_MODE" != none ]; then
       HO_PLAN_REL="${PV_PLAN#"$PV_REPO"/}"
-      # the watch as lib/patrol.sh `watch_state` reads it
       HO_WS="$(watch_state "$HO_ROOT" "$HO_SID" 2>/dev/null)" || HO_WS=""
       case "$HO_WS" in
         watching\ *) HO_PATROL="watching" ;;
@@ -1917,7 +1921,6 @@ sitrep_tick_line() {
         sitrep_gather "$PV_PLAN" "$HO_SRR" line 2>/dev/null
         HO_RUNLINE="$(sitrep_status)"; HO_ASKS="$(sitrep_ask_words)"; HO_BLOCKED="$(sitrep_blocked_on_you)"
         [ -z "${SG_UNREAD:-}" ] || { HO_BLOCKED="not read"; HO_NOROWS="not read"; }
-        # the open tasks: each the sheet does not read as done, joined to its row's agent and worktree
         HO_ROWS="$( { printf '%s\n' "$SG_TASKS" | awk '/^task: id=/ { id = $2; sub(/^id=/, "", id)
                           st = $4; sub(/^state=/, "", st); if (st != "done") print "S\t" id "\t" st }'
                       units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' 'NF >= 11 { print "U\t" $1 "\t" $5 "\t" $11 }'
@@ -1980,7 +1983,7 @@ sitrep_tick_line() {
               else
                 handoff_render "$HO_COMP" Decisions
               fi ;;
-            *) handoff_render "$HO_COMP" "$HO_S" ;;
+            *) handoff_render "$HO_COMP" "$HO_S" "$HO_STEP" ;;
           esac
           printf '0\t\n'
         done
