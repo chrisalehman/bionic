@@ -8,6 +8,84 @@ set -uo pipefail
 . "$(dirname "$0")/landing-line.prelude.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
 
+ll_carrier_env
+KD="$WORLD_ROOT/kinds"; ORK="$REPO/payload/scripts/one-reader-check.sh"
+kd_tree() {  # <name> <sed program for lib/log.sh> <hook line>... -> the judged tree's path
+  local t="$KD/$1" p="$2"; shift 2
+  mkdir -p "$t/hooks" "$t/payload/scripts/lib"
+  sed "$p" "$REPO/payload/scripts/lib/log.sh" > "$t/payload/scripts/lib/log.sh"; printf '%s\n' "$@" > "$t/hooks/probe.sh"
+  printf '%s' "$t"
+}
+kd_run() { KD_OUT="$(bash "$ORK" "$1" 2>"$1.err")"; KD_RC=$?; KD_ERR="$(cat "$1.err")"; }
+kd_line() { printf '%s\n' "$KD_OUT" | /usr/bin/grep -E "^$1"$'\t' | head -1; }
+dd_world() {  # <T1's a> -> a world whose head fails one line of a, T1 on that head
+  local r; r="$(ll_world)"
+  ( cd "$r" && world_suite a red >/dev/null ) && git -C "$r" commit -qam "a fails one line"
+  git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && ll_commit_suite "$r" T1 a "$1" && ll_launch "$r" T1 a.test.sh && printf '%s' "$r"
+}
+ch_row() {  # <world> [<roster field>] -> T1's launch line, naming the suites a list written before the change would
+  printf '%s|row=T1%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$1")")" \
+    "${2:+|$2}" >> "$1/.bionic/tmp/roster-$WORLD_SID.state"
+}
+ns_world() {  # -> a world whose T1 commit changes lib/x.sh alone
+  local r t
+  r="$(ll_world)" || return 1; t="$r/.worktrees/T1"
+  ch_row "$r"
+  mkdir -p "$t/lib" && printf 'x=1\n' > "$t/lib/x.sh" && git -C "$t" add lib && git -C "$t" commit -qm "T1: lib/x.sh" \
+    && printf '%s' "$r"
+}
+ch_verdicts() { ll_ev "$1" verdict | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | LC_ALL=C sort | paste -sd' ' -; }
+ch_landed() { printf '%s\n' "$1" | grep '^landed ' | tail -1; }
+ll_check() { LL_OUT="$( cd "$1" && bash "$SPAWN" check "$(ll_plan "$1")" "$2" 2>&1 )"; LL_RC=$?; }   # <root> <row>
+ck_states() { ll_ev "$1" check | awk -F'|' "$_LINE_FIELDS_AWK"'{ w = line_kv("why"); printf "%s%s:%s:%s", s, line_kv("state"), line_kv("row"), (w == "" ? line_kv("commit") : w); s = " " }'; }
+ck_returned() { ll_ev "$1" returned | awk -F'|' "$_LINE_FIELDS_AWK"'{ printf "%s%s:%s", s, line_kv("row"), line_kv("why"); s = " " }'; }
+ret_n() { ll_ev "$1" returned | grep -c "${2:+|row=$2|}"; }   # <root> [<row>] -> its returns
+ll_t3() {  # <root> <suite>: a third row, T3, with a tree of one commit on wt/T3, in the plan, the log and the roster
+  local r="$1" p
+  p="$(ll_plan "$r")"
+  git -C "$r" worktree add --quiet -b wt/T3 "$r/.worktrees/T3" wave/x >/dev/null 2>&1 && ln -s "$r/.bionic" "$r/.worktrees/T3/.bionic" \
+    && printf 'T3 work\n' > "$r/.worktrees/T3/T3.txt" && git -C "$r/.worktrees/T3" add T3.txt && git -C "$r/.worktrees/T3" commit -qm "T3: one commit"
+  awk '{ print } /^\| T2 \|/ { print "| T3 | 4 | build | row three | — | 10 | REQ-1 | T3.txt | — |" }' "$p" > "$p.n" && mv "$p.n" "$p"
+  printf 'run/v1|ev=%s|at=2026-10-20T00:09:0%s\n' 'dispatch|row=T3|name=wx-T3' 1Z 'tree|row=T3|path=.worktrees/T3' 2Z >> "$(ll_log "$r")"; seal_fixture "$p" "$(ll_log "$r")"
+  roster_row_fixture session="$WORLD_SID" name=wx-T3 agent_id=a00T3 plan="$p" >> "$r/.bionic/tmp/roster-$WORLD_SID.state"; ll_launch "$r" T3 "$2"
+}
+ba_born() { LOG_AT=2026-10-20T00:00:00Z bash -c '. "$1/units.sh" && units_born_event "${@:2}"' _ "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "${@:2}"; }
+ba_world() {
+  local r p h b
+  r="$(ll_rworld)" || return 1
+  p="$(ll_plan "$r")"; h="$(ll_head "$r")"; b="$(git -C "$r" rev-parse main)"
+  printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T1.txt:1 the row is wrong\nshown: 1 cat T1.txt\nsentence: 1 the row you read is wrong\n' \
+    "$b" "$h" > "$r/.bionic/docs/record/wave-x/rev.md"
+  BA_B="$b" awk '{ print } /^working-branch: / && !fm { fm = 1; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["BA_B"] }' \
+    "$p" > "$p.n" && mv "$p.n" "$p"
+  printf 'run/v1|ev=%s|at=2026-10-20T00:0%s:00Z\n' 'step|n=5' 1 'step|n=6' 2 'step|n=7' 3 'step|n=8' 4 \
+    "proof|kind=review|head=$h|evidence=record/wave-x/rev.md|question=structure|reader=w-rev|result=fail|scope=piece" 5 >> "$(ll_log "$r")"
+  seal_fixture "$p" "$(ll_log "$r")"; ba_born "$r" T1 "review S1 off" record/wave-x/rev.md#1 || return 1
+  printf '%s' "$r"
+}
+bionic_need detect.sh project_slug
+# ll_gate_own <name> -> a gate store of the section's own: a whole request another section left admitted gives a landing no room.
+ll_gate_own() { export BIONIC_GATE_DIR="$WORLD_ROOT/gate-$1"; }
+# qa_said <root> <message> -> the session's transcript holds <message> as a prompt the person typed a second from now,
+# QA_ID its id; the session's load record stands under the root, as lib/said.sh asks of a session it reads.
+qa_said() {
+  local tx="$CLAUDE_CONFIG_DIR/projects/$(project_slug "$1")/$WORLD_SID.jsonl" fx="$REPO/tests/fixtures/transcript-move"
+  printf 'root=%s\nstarted=2026-01-01T09:59:00Z\ncwd=%s\n' "$REPO" "$1" > "$1/.bionic/tmp/loaded-$WORLD_SID.state"
+  [ -f "$tx" ] || { mkdir -p "${tx%/*}" && cat "$fx/frame.jsonl" > "$tx"; }
+  QA_N=$((${QA_N:-0} + 1)); QA_ID="$(printf '90000000-0000-4000-8000-%012d' "$QA_N")"
+  QA_T="$2" jq -c --arg u "$QA_ID" --arg at "$(epoch_iso "$(($(date +%s) + 1))")" \
+    '.message.content = env.QA_T | .uuid = $u | .timestamp = $at' "$fx/typed.jsonl" >> "$tx"
+}
+qa_ask() { ll_ev "$1" ask | grep -F "|key=$2|" | tail -1 | sed -E -e 's/.*[|]reply=[^|]*[|]message=([^|]*).*/closed:\1/' -e t -e 's/.*/open/'; }
+qa_says() { printf '%s' "$QA_OUT" | grep -qF -- "${1:-Fix: }" && echo yes; }   # [<text>] -> yes when printed
+qa_verb() {  # <cwd> <verb> <row> -> QA_OUT, both streams, and QA_RC: the verb run on the main thread of the world's session
+  QA_OUT="$( cd "$1" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$2" "$3" 2>&1 )"; QA_RC=$?
+}
+qa_last() { ll_ev "$1" "$2" | grep -F "|row=$3|" | tail -1; }   # <root> <event> <row> -> its latest such line
+qa_fields() { local l="$1" f o=""; shift; for f in "$@"; do o="$o|$(ll_field "$l" "$f")"; done; printf '%s' "${o#|}"; }
+QA_WL() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; printf "%s|%s" "$?" "$_WALL_POKER_VERB"' \
+  _ "$REPO/payload/scripts/lib" "$1" 2>/dev/null; }
+
 section "§EVENTS: each event is one line, appended by one write, to the landing record"
 RE="$(ll_world)"
 expect_nonempty "(fixture) the world repository was made" "$RE"
@@ -44,7 +122,7 @@ expect_eq "(e7) worktree.sh alone: bionic_need and worktree_root, and no private
 expect_eq "(e8) gate.sh alone: bionic_need and gate_ask, and no private loader" "bionic_need gate_ask" \
   "$(ll_alone gate.sh 'bionic_need|gate_ask|_gate_self_dir|_gate_load_line')"
 
-section "§FOLD: line_state prints each open entry in record order, each based on the accepted head"
+section "§FOLD: line_state prints each open entry in record order, each based on the accepted head, and the line's readers ask the reader over the run's log"
 # `<row> <name> <commit> <present> <base> <candidate> <outcome> <suites>`, tab-separated; an absent entry holds nothing.
 # Each row here changes a.test.sh.
 ll_cand_suites() {  # <root> <row> <base> -> the candidate, its event written by the line's own writer
@@ -84,8 +162,6 @@ expect_eq "(f4) …and every open entry's base is the accepted head" "$HF2 $HF2"
   "$(printf '%s\n' "$SF2" | awk -F'\t' '{ printf "%s%s", s, $5; s = " " }')"
 line_event "$PF2" returned row=T1 why=red detail=- >/dev/null
 expect_eq "(f5) a returned entry leaves the fold" "T2" "$(line_state "$PF2" | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
-
-section "§ASKS: the line's readers ask the reader over the run's log"
 RCF="$(line_record "$PF")"; TU="$RF/.worktrees/T1"
 for FT in u1 u2; do printf '%s\n' "$FT" > "$TU/$FT.txt"; git -C "$TU" add "$FT.txt"; git -C "$TU" commit -qm "T1: $FT"; done
 U2="$(git -C "$TU" rev-parse HEAD)"; U1="$(git -C "$TU" rev-parse HEAD^)"
@@ -131,15 +207,6 @@ section "§KINDS: the one-reader check rules the log kinds the judged tree decla
 # beside this tree's lib/log.sh with its LOG_TYPES lines edited by one sed program.
 # fails-when: the check takes its kinds from the lib/log.sh beside the checker (k1, k2b), rules a kind no table
 # declares (k2), sources the judged tree's lib/log.sh (k5), or reads a LOG_TYPES line outside its grammar (k3, k4).
-KD="$WORLD_ROOT/kinds"; ORK="$REPO/payload/scripts/one-reader-check.sh"
-kd_tree() {  # <name> <sed program for lib/log.sh> <hook line>... -> the judged tree's path
-  local t="$KD/$1" p="$2"; shift 2
-  mkdir -p "$t/hooks" "$t/payload/scripts/lib"
-  sed "$p" "$REPO/payload/scripts/lib/log.sh" > "$t/payload/scripts/lib/log.sh"; printf '%s\n' "$@" > "$t/hooks/probe.sh"
-  printf '%s' "$t"
-}
-kd_run() { KD_OUT="$(bash "$ORK" "$1" 2>"$1.err")"; KD_RC=$?; KD_ERR="$(cat "$1.err")"; }
-kd_line() { printf '%s\n' "$KD_OUT" | /usr/bin/grep -E "^$1"$'\t' | head -1; }
 KD_ADD='/^LOG_TYPES=.* "$/s/ "$/ probe "/'
 expect_eq "(k0-pre) the judge's own lib/log.sh declares no probe, and the edit declares it in the judged tree" "0 1" \
   "$(/usr/bin/grep -c ' probe ' "$REPO/payload/scripts/lib/log.sh") $(sed "$KD_ADD" "$REPO/payload/scripts/lib/log.sh" | /usr/bin/grep -c '^LOG_TYPES=.* probe "$')"
@@ -241,8 +308,6 @@ expect_eq "(s2) a commit to the branch past the candidate's base, in no file T2 
   "0 $KS2N $HS2" "$LL_RC $(ll_head "$RS") $(git -C "$RS" rev-parse -q --verify "$KS2N^1")"
 VS2="$(ll_ev "$RS" verdict | grep -F "|row=T2|commit=$KS2N|" | tail -1)"
 expect_eq "(s2) …its green carried to the new candidate" "green $KS2" "$(ll_field "$VS2" result) $(ll_field "$VS2" carried)"
-
-ll_carrier_env
 
 section "§CLOSES: the landing closes its row: the roster row acked, the tree gone, the record's assumptions in the run's once, the stop alone owed (AC-15.1, AC-15.3)"
 # fails-when: a command is owed to close the row or remove the tree; the assumptions are absent, or there twice.
@@ -460,11 +525,6 @@ expect_contains "(x5) …printing the user's words" 'the user'"'"'s order stands
 expect_eq "(x5) …no suite started and the row is returned for the order" "0 $HO order" "$(ll_ev "$RO" verdict | wc -l | tr -d ' ') $(ll_head "$RO") $(ll_field "$(ll_ev "$RO" returned)" why)"
 ll_order "$RO" 2026-10-20T00:01:00Z lifted "go on"; ll_verb "$RO" T1
 expect_eq "(x6) (q2) once lifted, the same ready runs the suite and lands beside a red stamp (exit 0, a green verdict)" "0 green" "$LL_RC $(ll_field "$(ll_ev "$RO" verdict)" result)"
-dd_world() {  # <T1's a> -> a world whose head fails one line of a, T1 on that head
-  local r; r="$(ll_world)"
-  ( cd "$r" && world_suite a red >/dev/null ) && git -C "$r" commit -qam "a fails one line"
-  git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && ll_commit_suite "$r" T1 a "$1" && ll_launch "$r" T1 a.test.sh && printf '%s' "$r"
-}
 RD="$(dd_world 'echo "PASS: a ran"; if then')"; HD="$(ll_head "$RD")"; ll_verb "$RD" T1
 expect_eq "(dd1) a dies on a head failing one line of it: no verdict twice, stalled, never standing, nothing lands" \
   "70 none none 1 0 $HD" "$LL_RC $(ll_results "$RD" T1 "$(ll_last_cand "$RD" T1)") $(ll_ev "$RD" stalled | grep -c .) $(ll_ev "$RD" standing | grep -c .) $(ll_head "$RD")"
@@ -474,10 +534,6 @@ expect_eq "(dd2) a finishes with the head's one failing line: standing, it lands
 
 section "§CHANGED: a landing runs the suites its change adds or changes, read off its candidate (AC-3.1, AC-3.2)"
 # fails-when: the check runs a list older than the change.
-ch_row() {  # <world> [<roster field>] -> T1's launch line, naming the suites a list written before the change would
-  printf '%s|row=T1%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$1")")" \
-    "${2:+|$2}" >> "$1/.bionic/tmp/roster-$WORLD_SID.state"
-}
 ch_world() {  # -> a world whose T1 launch line names b.test.sh, and whose T1 commit changes a and adds c
   local r t
   r="$(ll_world)" || return 1; t="$r/.worktrees/T1"
@@ -486,15 +542,6 @@ ch_world() {  # -> a world whose T1 launch line names b.test.sh, and whose T1 co
   ( cd "$t" && world_suite c green >/dev/null ) && git -C "$t" add tests && git -C "$t" commit -qm "T1: a changed, c added" \
     && printf '%s' "$r"
 }
-ns_world() {  # -> a world whose T1 commit changes lib/x.sh alone
-  local r t
-  r="$(ll_world)" || return 1; t="$r/.worktrees/T1"
-  ch_row "$r"
-  mkdir -p "$t/lib" && printf 'x=1\n' > "$t/lib/x.sh" && git -C "$t" add lib && git -C "$t" commit -qm "T1: lib/x.sh" \
-    && printf '%s' "$r"
-}
-ch_verdicts() { ll_ev "$1" verdict | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | LC_ALL=C sort | paste -sd' ' -; }
-ch_landed() { printf '%s\n' "$1" | grep '^landed ' | tail -1; }
 RCH="$(ch_world)"
 expect_nonempty "(fixture) the changed world was made" "$RCH"
 ll_verb "$RCH" T1; KCH="$(ll_last_cand "$RCH" T1)"
@@ -647,9 +694,6 @@ section "§CHECK: a row's check proves and publishes that row alone, and any fai
 # fails-when: `check` is no verb (ck1); the check carries every open entry (ck2); a refusal returns every open entry
 # (ck3); the check takes no lock, so a second runs beside a live one (ck4); a check's verdict carries no tree= (ck5).
 # The driver runs the check in the foreground; entries are written by `ll_ready` with no carrier (`-`).
-ll_check() { LL_OUT="$( cd "$1" && bash "$SPAWN" check "$(ll_plan "$1")" "$2" 2>&1 )"; LL_RC=$?; }   # <root> <row>
-ck_states() { ll_ev "$1" check | awk -F'|' "$_LINE_FIELDS_AWK"'{ w = line_kv("why"); printf "%s%s:%s:%s", s, line_kv("state"), line_kv("row"), (w == "" ? line_kv("commit") : w); s = " " }'; }
-ck_returned() { ll_ev "$1" returned | awk -F'|' "$_LINE_FIELDS_AWK"'{ printf "%s%s:%s", s, line_kv("row"), line_kv("why"); s = " " }'; }
 ck_gone() { ! kill -0 "$1" 2>/dev/null; }
 ck_cands() { ll_ev "$1" candidate | awk -F'|' "$_LINE_FIELDS_AWK"'{ printf "%s%s", s, line_kv("row"); s = " " }'; }
 RK="$(ll_rworld)"; HK="$(ll_head "$RK")"; TK1="$(git -C "$RK/.worktrees/T1" rev-parse HEAD)"
@@ -762,15 +806,6 @@ expect_true "(a4m) MUTANT the files test removed: the moved head discards T1's r
 ll_kill_bg "$M_BG" "$RA2"
 # fails-when: a check returns its row on the first new red, with no second run (AR-FLAKY, AR-THREE); a check's failure
 # returns every open entry (AR-THREE, AR-JUDGE).
-ll_t3() {  # <root> <suite>: a third row, T3, with a tree of one commit on wt/T3, in the plan, the log and the roster
-  local r="$1" p
-  p="$(ll_plan "$r")"
-  git -C "$r" worktree add --quiet -b wt/T3 "$r/.worktrees/T3" wave/x >/dev/null 2>&1 && ln -s "$r/.bionic" "$r/.worktrees/T3/.bionic" \
-    && printf 'T3 work\n' > "$r/.worktrees/T3/T3.txt" && git -C "$r/.worktrees/T3" add T3.txt && git -C "$r/.worktrees/T3" commit -qm "T3: one commit"
-  awk '{ print } /^\| T2 \|/ { print "| T3 | 4 | build | row three | — | 10 | REQ-1 | T3.txt | — |" }' "$p" > "$p.n" && mv "$p.n" "$p"
-  printf 'run/v1|ev=%s|at=2026-10-20T00:09:0%s\n' 'dispatch|row=T3|name=wx-T3' 1Z 'tree|row=T3|path=.worktrees/T3' 2Z >> "$(ll_log "$r")"; seal_fixture "$p" "$(ll_log "$r")"
-  roster_row_fixture session="$WORLD_SID" name=wx-T3 agent_id=a00T3 plan="$p" >> "$r/.bionic/tmp/roster-$WORLD_SID.state"; ll_launch "$r" T3 "$2"
-}
 ar_rc() { cat "$WORLD_ROOT/$1.out.rc" 2>/dev/null || echo open; }
 ar_published() { ll_ev "$1" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | sort | tr '\n' ' ' | sed 's/ $//'; }
 # a's first run is red and every later one green, counted in a file: the head holds the world's own green a.
@@ -811,7 +846,6 @@ expect_eq "(AR-JUDGE) T1, whose release judgment fails, is returned refused alon
 touch "$LL_SIG/j-T2.go"; ll_wait_file "$WORLD_ROOT/j-T2.out.rc" 300
 expect_eq "(AR-JUDGE) …and T2 publishes: exit 0, T1 the only return" "0 T2 T1:refused" "$(ar_rc j-T2) $(ar_published "$RJ") $(ck_returned "$RJ")"
 
-ret_n() { ll_ev "$1" returned | grep -c "${2:+|row=$2|}"; }   # <root> [<row>] -> its returns
 section "§RETURN-RECORDED: a return is cleaned and read, and no check carries a commit twice with nothing recorded"
 # The driver runs one row's check, or one line_returned_event, in a process of its own. A check runs twice, as the tick
 # starts it, unless its log ends stopped at $PD_CHECK. PD_MUTANT is a sed over PD_MUTANT_FN; mode `refuse` refuses every
@@ -1019,20 +1053,6 @@ expect_eq "(nj4) with no verb in the candidate the row lands, its block the plug
 section "§BORN-AT-8: past judgment only a fix born of a failing review lands; any other row is refused past-judgment; the fix keeps the question failing, and only the person's waiver covers it"
 # The reading, the waiver's ask and the markers are planted in the shapes `proof-add review` and `task-add --born` write them.
 # fails-when: lib/worktree.sh `_wt_land_checks` keeps the past-judgment refusal for the born row (ba3), or admits a row the born rule does not name: unborn (ba1), regression-born (ba2); or a landed fix turns the question covered, so a second fix of the same finding is refused (ba4) or the waiver's ask closes with no reply and no passing reading (ba5).
-ba_born() { LOG_AT=2026-10-20T00:00:00Z bash -c '. "$1/units.sh" && units_born_event "${@:2}"' _ "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "${@:2}"; }
-ba_world() {
-  local r p h b
-  r="$(ll_rworld)" || return 1
-  p="$(ll_plan "$r")"; h="$(ll_head "$r")"; b="$(git -C "$r" rev-parse main)"
-  printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T1.txt:1 the row is wrong\nshown: 1 cat T1.txt\nsentence: 1 the row you read is wrong\n' \
-    "$b" "$h" > "$r/.bionic/docs/record/wave-x/rev.md"
-  BA_B="$b" awk '{ print } /^working-branch: / && !fm { fm = 1; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["BA_B"] }' \
-    "$p" > "$p.n" && mv "$p.n" "$p"
-  printf 'run/v1|ev=%s|at=2026-10-20T00:0%s:00Z\n' 'step|n=5' 1 'step|n=6' 2 'step|n=7' 3 'step|n=8' 4 \
-    "proof|kind=review|head=$h|evidence=record/wave-x/rev.md|question=structure|reader=w-rev|result=fail|scope=piece" 5 >> "$(ll_log "$r")"
-  seal_fixture "$p" "$(ll_log "$r")"; ba_born "$r" T1 "review S1 off" record/wave-x/rev.md#1 || return 1
-  printf '%s' "$r"
-}
 ba_step() { bash "$REPO/payload/scripts/reader.sh" "$1" step 2>/dev/null | sed -n 's/^n=//p'; }
 ba_ready_rows() { ll_ev "$1" ready | sed -n 's/^[a-z]*\/v1|ev=ready|row=\([^|]*\)|.*/\1/p' | tr '\n' ' ' | sed 's/ $//'; }
 RB="$(ba_world)"; PB="$(ll_plan "$RB")"
@@ -1109,33 +1129,11 @@ kill $V; wait $V 2>/dev/null; ll_kill_drain "$R"
 expect_eq "(v2) the killed whole run's request reads ended, rc 143" "1|rc=143" \
   "$(/usr/bin/grep -c '^ended=' "$V1" | tr -d ' ')|$(/usr/bin/grep '^rc=' "$V1")"
 
-bionic_need detect.sh project_slug
-# The gate store the earlier sections used still holds their open whole request, which gives a landing no room.
-export BIONIC_GATE_DIR="$WORLD_ROOT/gate-queue"
-# qa_said <root> <message> -> the session's transcript holds <message> as a prompt the person typed a second from now,
-# QA_ID its id; the session's load record stands under the root, as lib/said.sh asks of a session it reads.
-qa_said() {
-  local tx="$CLAUDE_CONFIG_DIR/projects/$(project_slug "$1")/$WORLD_SID.jsonl" fx="$REPO/tests/fixtures/transcript-move"
-  printf 'root=%s\nstarted=2026-01-01T09:59:00Z\ncwd=%s\n' "$REPO" "$1" > "$1/.bionic/tmp/loaded-$WORLD_SID.state"
-  [ -f "$tx" ] || { mkdir -p "${tx%/*}" && cat "$fx/frame.jsonl" > "$tx"; }
-  QA_N=$((${QA_N:-0} + 1)); QA_ID="$(printf '90000000-0000-4000-8000-%012d' "$QA_N")"
-  QA_T="$2" jq -c --arg u "$QA_ID" --arg at "$(epoch_iso "$(($(date +%s) + 1))")" \
-    '.message.content = env.QA_T | .uuid = $u | .timestamp = $at' "$fx/typed.jsonl" >> "$tx"
-}
-qa_ask() { ll_ev "$1" ask | grep -F "|key=$2|" | tail -1 | sed -E -e 's/.*[|]reply=[^|]*[|]message=([^|]*).*/closed:\1/' -e t -e 's/.*/open/'; }
-qa_says() { printf '%s' "$QA_OUT" | grep -qF -- "${1:-Fix: }" && echo yes; }   # [<text>] -> yes when printed
-qa_verb() {  # <cwd> <verb> <row> -> QA_OUT, both streams, and QA_RC: the verb run on the main thread of the world's session
-  QA_OUT="$( cd "$1" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$2" "$3" 2>&1 )"; QA_RC=$?
-}
-qa_last() { ll_ev "$1" "$2" | grep -F "|row=$3|" | tail -1; }   # <root> <event> <row> -> its latest such line
-qa_fields() { local l="$1" f o=""; shift; for f in "$@"; do o="$o|$(ll_field "$l" "$f")"; done; printf '%s' "${o#|}"; }
-QA_WL() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; printf "%s|%s" "$?" "$_WALL_POKER_VERB"' \
-  _ "$REPO/payload/scripts/lib" "$1" 2>/dev/null; }
-
 section "§WITHDRAW: the person withdraws a queued landing, which then lands nothing; a writer's tree and an agent are refused"
 # fails-when: the withdrawal is a note no check reads, so T1 publishes once its run is let through (wd3); the act is
 # written with no typed message, on one naming no T1, from a writer's tree, or by an agent the wall lets through (wd1,
 # wd2, wd5); it prints the person's words (wd2, wd5); a row that landed is withdrawn again or asked about (wd4).
+ll_gate_own withdraw
 RQ="$(ll_rworld)"; HQ="$(ll_head "$RQ")"
 ll_commit_suite "$RQ" T1 a "$(ll_block_body q-T1 a green)"
 ll_verb_bg "$RQ" T1 "$WORLD_ROOT/q-T1.out"
@@ -1177,6 +1175,7 @@ section "§FIRST: the person puts a named landing first, and every other check o
 # A fixture gate stands for a scarce machine that gives its one room to the older landing: T1 on its first ask once
 # room appears, T2 only on its third; it says a landing's request waits, so no check stands a runner in the queue. fails-when: the checks start by age alone, so T1 asks on and takes the room
 # (fs2, fs3); the put-first is no act of the person's (fs1, fs5); it outlives its row's close (fs4).
+ll_gate_own first
 FS_FIX='s|_gate_width "\$1"|{ _G_WHOLE=0 _G_LWAIT=1; bash "$LL_SIG/room.sh" "$1"; }|'
 printf '%s\n' '#!/bin/bash' 'k="${1##*:}"; printf "%s\n" "$k" >> "$LL_SIG/asks-$k"' \
   '[ -e "$LL_SIG/room" ] || { echo "0 - 0"; exit 0; }; printf "%s\n" "$k" >> "$LL_SIG/room"' \
@@ -1218,6 +1217,7 @@ section "§NAMED-ONLY: a message that names a queued landing and states no act l
 # question is opened; or the yes to the question is not read, or is read for another act than its own.
 # FIXTURE FIDELITY: a line world whose two rows are entered by their ready events alone, each carried by an idle
 # process, so no check runs and the queue changes only by the verbs under test.
+ll_gate_own named
 RN="$(ll_rworld)"; ll_ready "$RN" T1 "$(ll_carrier)" >/dev/null; ll_ready "$RN" T2 "$(ll_carrier)" >/dev/null
 nm_entries() { local r; for r in T1 T2; do [ -n "$(_line_check_entry "$(line_record "$(ll_plan "$RN")")" "$r")" ] && printf '%s ' "$r"; done; }
 expect_eq "(nm0) both rows wait on the line" "T1 T2 " "$(nm_entries)"

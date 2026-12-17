@@ -59,6 +59,39 @@ set -uo pipefail
 . "$(dirname "$0")/lib/fixed-reading.sh"
 . "$(dirname "$0")/pr-route.prelude.sh"
 
+prr_put() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/line.sh" && "${@:2}"' _ "$PRR_LIB" "$1" "$P" "${@:2}"; }   # <writer> <field>=<value>…
+prr_capture() {  # -> the stand-in keeps the title and the body its create is handed, in gh.title and gh.body
+  mv "$HD/bin/gh" "$HD/bin/gh.real" && printf '%s\n' '#!/bin/bash' 'me="$(cd "$(dirname "$0")" && pwd -P)"; a=("$@")' \
+    'for i in "${!a[@]}"; do case "${a[i]}" in --title) printf "%s\n" "${a[i+1]}" > "$me/gh.title" ;; --body) printf "%s\n" "${a[i+1]}" > "$me/gh.body" ;; esac; done' \
+    'exec "$me/gh.real" "$@"' > "$HD/bin/gh" && chmod +x "$HD/bin/gh"
+}
+prr_deferred() {  # <head> <sentence> -> a passing review at <head> whose one S3 on finding is deferred, <sentence> its stated sentence
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 t\nsentence: 1 the cap\n' \
+    "${1:0:10}" "${1:0:10}" > "$R/.bionic/docs/record/wave-x/critic.md"
+  prr_put proof_event kind=review "head=$1" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
+  prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=$2"
+}
+bd_part() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && /^- /' "$HD/bin/gh.body"; }   # <heading> -> its bullets
+tp_world() {  # <case> <the path the setting names> -> the case with its create captured, its facts planted, approved
+  prr_case "$1"; prr_capture
+  TP_H="$(prr_head)"; prr_approve "$TP_H"
+  for s in a b; do prr_put line_verdict_event row=regression "commit=$TP_H" "suite=$s.test.sh" result=green kind=regression; done
+  printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
+  prr_put proof_event kind=regression "head=$TP_H" evidence=record/wave-x/reg.log
+  : > "$R/.bionic/docs/record/wave-x/critic.md"
+  prr_put proof_event kind=review "head=$TP_H" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
+  printf 'pr-template: %s\n' "$2" >> "$R/.bionic/config.yaml"
+  TP_S="$R/.bionic/docs/record/wave-x/pr-summary.md"
+}
+tp_sec() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && NF' "$HD/bin/gh.body"; }   # <heading> -> its lines in the body
+prr_refused() {  # <id> <what> <the words the refusal names> -> exit 2 naming them, nothing pushed, the host never called
+  expect_eq "$1 $2: exit 2 naming it, no push, no host call" "2|yes|main|" \
+    "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF -- "$3" && echo yes)|$(prr_remote_heads)|$(prr_gh_log)"
+}
+# The machine read as full: a pass asks no WIDTH, and the run a world's tick starts detached waits at the gate for §STRAY.
+FULL=(BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_USED_PCT=99 BIONIC_PROBE_FREE_PCT=1 BIONIC_PROBE_FREE_MB=81
+  BIONIC_PROBE_BUSY_CORES=64 BIONIC_PROBE_BUSY_CORES_5M=64 BIONIC_PROBE_LOAD_1M=64 BIONIC_PROBE_SWAP_PCT=0)
+
 section "§CONSENT: publish checks the release approval at the working head before any network"
 # fails-when: publish pushes or calls the host with no release approval, or with one at a head the working head moved
 # past with code; or it holds a run changed by hand.
@@ -209,19 +242,6 @@ section "§BODY: the request is titled and its body is seven headings, the facts
 # fails-when: the body is commit subjects, a heading is missing or out of order, the title is not the summary's first
 # line or the body carries it, a count under Testing, Review, Known limits or Decision records differs from the
 # reader's, or a summary with an empty section or a count the facts do not state is opened.
-prr_put() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/line.sh" && "${@:2}"' _ "$PRR_LIB" "$1" "$P" "${@:2}"; }   # <writer> <field>=<value>…
-prr_capture() {  # -> the stand-in keeps the title and the body its create is handed, in gh.title and gh.body
-  mv "$HD/bin/gh" "$HD/bin/gh.real" && printf '%s\n' '#!/bin/bash' 'me="$(cd "$(dirname "$0")" && pwd -P)"; a=("$@")' \
-    'for i in "${!a[@]}"; do case "${a[i]}" in --title) printf "%s\n" "${a[i+1]}" > "$me/gh.title" ;; --body) printf "%s\n" "${a[i+1]}" > "$me/gh.body" ;; esac; done' \
-    'exec "$me/gh.real" "$@"' > "$HD/bin/gh" && chmod +x "$HD/bin/gh"
-}
-prr_deferred() {  # <head> <sentence> -> a passing review at <head> whose one S3 on finding is deferred, <sentence> its stated sentence
-  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 t\nsentence: 1 the cap\n' \
-    "${1:0:10}" "${1:0:10}" > "$R/.bionic/docs/record/wave-x/critic.md"
-  prr_put proof_event kind=review "head=$1" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
-  prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=$2"
-}
-bd_part() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && /^- /' "$HD/bin/gh.body"; }   # <heading> -> its bullets
 prr_case body; prr_capture
 BD_H="$(prr_head)"; prr_approve "$BD_H"
 for s in a b; do prr_put line_verdict_event row=regression "commit=$BD_H" "suite=$s.test.sh" result=green kind=regression; done
@@ -314,29 +334,13 @@ section "§TEMPLATE: a template the project names sets the request's headings, a
 # FIXTURE FIDELITY: §BODY's case, its whole run two green suites at the head and one passing review. The three template
 # shapes are SYNTHESIZED here: GitHub's (headings outside, no fence), one fenced block alone, and a guide whose own
 # heading stands outside a fenced template, the shape of the person's own.
-tp_world() {  # <case> <the path the setting names> -> the case with its create captured, its facts planted, approved
-  prr_case "$1"; prr_capture
-  TP_H="$(prr_head)"; prr_approve "$TP_H"
-  for s in a b; do prr_put line_verdict_event row=regression "commit=$TP_H" "suite=$s.test.sh" result=green kind=regression; done
-  printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
-  prr_put proof_event kind=regression "head=$TP_H" evidence=record/wave-x/reg.log
-  : > "$R/.bionic/docs/record/wave-x/critic.md"
-  prr_put proof_event kind=review "head=$TP_H" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
-  printf 'pr-template: %s\n' "$2" >> "$R/.bionic/config.yaml"
-  TP_S="$R/.bionic/docs/record/wave-x/pr-summary.md"
-}
 tp_facts() {  # -> the lines pr-facts prints under Testing and Review, then each of its Known limits led by `Known limits: `
   door_run "$R" bash "$DOOR_POKER" pr-facts
   printf '%s\n' "$DOOR_OUT" | awk '/^## (Testing|Review|Known limits)$/ { on = 1; kl = ($0 == "## Known limits"); next } /^## / { on = 0 }
     on && /^- / { if (kl) $0 = "- Known limits: " substr($0, 3); print }'
 }
-tp_sec() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && NF' "$HD/bin/gh.body"; }   # <heading> -> its lines in the body
 tp_heads() { sed -n 's/^## //p' "$HD/bin/gh.body" | paste -sd'|' -; }
 tp_counts() { /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u | paste -sd' ' -; }
-tp_refused() {  # <id> <what> <the words the refusal names> -> exit 2 naming them, nothing pushed, the host never called
-  expect_eq "$1 $2: exit 2 naming it, no push, no host call" "2|yes|main|" \
-    "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF -- "$3" && echo yes)|$(prr_remote_heads)|$(prr_gh_log)"
-}
 
 tp_world tpl-outside .github/pull_request_template.md
 mkdir -p "$R/.github"
@@ -369,13 +373,13 @@ expect_eq "TP-5 …the template showing no table under Proof, the facts' lines" 
 tp_world tpl-refused .github/pr.md
 mkdir -p "$R/.github"; printf '## Why\n\n## Proof\n' > "$R/.github/pr.md"
 printf '# One idea\n\n## Why\n\nBecause.\n\n## Summary\n\nx\n' > "$TP_S"
-prr_publish; tp_refused TP-6 "a summary heading outside the template's set" "## Summary"
+prr_publish; prr_refused TP-6 "a summary heading outside the template's set" "## Summary"
 printf '# One idea\n\n## Why\n\nBecause.\n\n## Proof\n\n- all of it\n' > "$TP_S"
-prr_publish; tp_refused TP-7 "a summary writing the Proof the tool fills" "## Proof"
+prr_publish; prr_refused TP-7 "a summary writing the Proof the tool fills" "## Proof"
 printf '# One idea\n\n## Why\n\nBecause.\n' > "$TP_S"; rm -f "$R/.github/pr.md"
-prr_publish; tp_refused TP-8 "a named template that cannot be read, not passed over for the fixed shape" ".github/pr.md"
+prr_publish; prr_refused TP-8 "a named template that cannot be read, not passed over for the fixed shape" ".github/pr.md"
 printf 'No heading in it.\n' > "$R/.github/pr.md"
-prr_publish; tp_refused TP-9 "a named template with no heading" ".github/pr.md"
+prr_publish; prr_refused TP-9 "a named template with no heading" ".github/pr.md"
 printf '## Why\n\n## Proof\n' > "$R/.github/pr.md"
 prr_publish
 expect_eq "TP-10 …the template mended, publish exits 0 with its headings" "0|Why|Proof" "$DOOR_RC|$(tp_heads)"
@@ -448,19 +452,15 @@ section "§TITLE: the request's title is the summary's first line, and a missing
 prr_case title; prr_capture; prr_approve "$(prr_head)"
 TT_S="$R/.bionic/docs/record/wave-x/pr-summary.md"
 tt_sum() { printf '%s## Summary\n\nThe change.\n\n## What changed\n\n- x\n\n## Upgrade notes\n\nNone.\n' "$1" > "$TT_S"; }   # <title part>
-tt_refused() {  # <id> <what> <the words the refusal names> -> exit 2 naming them, nothing pushed, the host never called
-  expect_eq "$1 $2: exit 2 naming it, no push, no host call" "2|yes|main|" \
-    "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF -- "$3" && echo yes)|$(prr_remote_heads)|$(prr_gh_log)"
-}
 TT_72="$(printf 'a%.0s' $(seq 1 35))—$(printf 'b%.0s' $(seq 1 36))"
 expect_eq "TT-0 precondition: the long title is 72 characters and 74 bytes" "72|74" \
   "$(printf '%s' "$TT_72" | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c | tr -d ' ')|$(printf '%s' "$TT_72" | LC_ALL=C wc -c | tr -d ' ')"
 tt_sum ""; prr_publish
-tt_refused TT-1 "a summary with no title line, the line to add named" '# <the title>'
+prr_refused TT-1 "a summary with no title line, the line to add named" '# <the title>'
 tt_sum $'# \n\n'; prr_publish
-tt_refused TT-2 "an empty title line" '# <the title>'
+prr_refused TT-2 "an empty title line" '# <the title>'
 tt_sum "# ${TT_72}c"$'\n\n'; prr_publish
-tt_refused TT-3 "a title of 73 characters, its length named" '73 characters'
+prr_refused TT-3 "a title of 73 characters, its length named" '73 characters'
 tt_sum "# $TT_72"$'\n\n'; prr_publish
 expect_eq "TT-4 a title of 72 characters, one of them two bytes: publish exits 0, the request titled by it whole, the plan's heading nowhere" \
   "0|$TT_72|0" "$DOOR_RC|$(cat "$HD/bin/gh.title" 2>/dev/null)|$(/usr/bin/grep -c 'door fixture plan' "$HD/bin/gh.title" "$HD/bin/gh.body" | awk -F: '{ n += $NF } END { print n + 0 }')"
@@ -836,9 +836,6 @@ door_run "$R" env PATH="$RH_GHPATH" HOME="$WORLD_ROOT/wait-home" BIONIC_CLAUDE_H
   _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"
 expect_eq "WT-3c the watcher's day ends with nothing on the roster and the request open: it wakes once to be renewed" "rc=$PRR_WAKE|yes" \
   "$(printf '%s\n' "$DOOR_OUT" | tail -1)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^bionic watch: RENEW - .*pull request open' && echo yes)"
-# The machine read as full: a pass asks no WIDTH, and the run a world's tick starts detached waits at the gate for §STRAY.
-FULL=(BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_USED_PCT=99 BIONIC_PROBE_FREE_PCT=1 BIONIC_PROBE_FREE_MB=81
-  BIONIC_PROBE_BUSY_CORES=64 BIONIC_PROBE_BUSY_CORES_5M=64 BIONIC_PROBE_LOAD_1M=64 BIONIC_PROBE_SWAP_PCT=0)
 prr_gh pr merge "$PRR_URL1" --merge
 prr_pass "${FULL[@]}"
 expect_eq "WT-4 merged by a merge commit: the next pass wakes, with one line" "$PRR_WAKE|1" "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | awk 'END { print NR }')"
