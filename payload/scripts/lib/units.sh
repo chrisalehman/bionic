@@ -2091,11 +2091,11 @@ _units_files_tokens() {
 # running at once at earliest starts under the ceiling. A cycle or a bad line: one stderr line, rc 2.
 units_chain() { _units_width_run units_chain "${1-}" 0 ""; }
 
-# units_width <writer ceiling> [<plan>] -> `units_chain`'s lines, `mean` (minutes over makespan) and `narrow <start> <end>
-# <running> <ids>` per stretch where at most half the ceiling runs while a row waits. With <plan>, `edge <from> <to>
-# <class>`, the first that holds: into-point, path (a deps path), shared-file (outside REGISTRY_FILES and the record),
-# artifact, after-point, else unexplained, a read to name and never a wait to remove; `implied <id>` per row waiting
-# by its kind's default alone.
+# units_width <writer ceiling> [<plan>] -> `units_chain`'s lines, `total` (every row's minutes), `mean` (them over
+# makespan) and `narrow <start> <end> <running> <ids>` per stretch where at most half the ceiling runs while a row
+# waits. With <plan>, `edge <from> <to> <class>`, the first that holds: into-point, path (a deps path), shared-file
+# (outside REGISTRY_FILES and the record), artifact, after-point, else unexplained, a read to name and never a wait to
+# remove; `implied <id>` per row waiting by its kind's default alone.
 units_width() {
   local facts=""
   if [ -n "${2:-}" ]; then facts="$(_units_width_facts "$2")" || return 1; fi
@@ -2230,7 +2230,7 @@ _units_width_run() {
       printf "chain\t%s\t%d\nwidth\t%d\n", path, f[start], peak
       if (!full) exit
       for (i = 1; i <= n; i++) area += mins[i]
-      printf "mean\t%.1f\n", (t > 0) ? area / t : 0
+      printf "total\t%d\nmean\t%.1f\n", area, (t > 0) ? area / t : 0
       for (k = 1; k <= nn; k++) printf "narrow\t%d\t%d\t%d\t%s\n", nbeg[k], nend[k], nrun[k], nh[k]
       if (!classes) exit
       for (k = 1; k <= ne; k++) {
