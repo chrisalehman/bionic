@@ -1178,6 +1178,14 @@ verb_said
 expect_eq "AR-5 a row new since the approval is refused (exit 1) for its own fault" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T6 cannot run as written')"
 
+section "§START-WAITS: start gives a review row the wait the tick gives, and names brief for one held for its failed reading"
+s59_world sw "proved: kind=review head=@A at=2026-10-04T10:01:00Z evidence=$S59_REL/w.md question=adversarial reader=w-crit result=fail scope=whole" \
+  "$S60_T1" "$(s59w_q T3 adversarial)" "$S59W_T5"
+poke "$R59W" start T3; SW_S="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'session-poker.sh brief T3')|$(printf '%s\n' "$OUT" | sed -n 's/.*waits on \(.*\); brief draws.*/\1/p')"
+s60_tick; SW_T="$(printf '%s\n' "$OUT" | sed -n 's/.*WAIT T3 — //p')"
+expect_nonempty "SW-0 the tick's wait line is read" "$SW_T"
+expect_eq "SW-1 start (exit 1) says the tick's wait and names brief" "1|1|$SW_T" "$SW_S"
+
 section "§GRANT-WORDS: an act no option may grant is refused in the list's own words"
 GW="$(make_repo grant-words)"; git -C "$GW" commit -q --allow-empty -m i; s34_plan "$GW" 4 >/dev/null
 gw() { bash -c '. "$1/owed.sh" && OWED_GRANTABLE="$OWED_GRANTABLE$2" && owed_grantable act:sweep-1; printf "%s|" $?; owed_grantable_words' _ "${S46_LIB%/*}" "$1"; }

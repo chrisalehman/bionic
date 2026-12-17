@@ -1754,9 +1754,12 @@ BRF_EOF
       exit 1
     fi
     # The tick's waits (`units_waiting`); start reads a correction's merge itself.
+    sched_budget_read "$PV_REPO" "$(session_id)"
     ST_W="$(units_waiting "$PV_PLAN" "$(fill_step_token "$PV_PLAN")" 2>/dev/null | awk -F'\t' -v r="$ST_ID" -v k="$ST_KIND" \
       '$1 == r && $2 != "unborn" && ($2 != "merge" || k != "correction") { printf "%s; ", $2 }')"
-    [ -z "$ST_W" ] || { die_run "REFUSED — row $ST_ID waits on ${ST_W%; }; start it once that is met. Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_ID"; exit 1; }
+    ST_MET="start it once that is met"
+    case "$ST_W" in *"is read again"*) ST_MET="brief draws its reader" ;; esac
+    [ -z "$ST_W" ] || { die_run "REFUSED — row $ST_ID waits on ${ST_W%; }; $ST_MET. Nothing was done." "bash ${HOOK_DIR}/session-poker.sh ${ST_MET%% *} $ST_ID"; exit 1; }
     case "$ST_ROLE" in *:*) : ;; *) ST_ROLE="bionic:$ST_ROLE" ;; esac
     [ -n "$ST_NAME" ] || ST_NAME="$(fill_name "$(roster_path "$PV_REPO" "$(session_id)")" "$ST_ID")"
     if ! plan_verb_id_ok "$ST_NAME" || ! fill_row_launched "$ST_ID" "$ST_NAME"; then
@@ -1923,11 +1926,15 @@ RR_MATRIX
   }
 
   rr_gap() {  # <what is missing> <the command that states it>
-    die_run "REFUSED — $1: state it before the card, then render again; no page is recorded and no approval is put." "bash ${HOOK_DIR}/session-poker.sh $2"
+    die_run "REFUSED — $1: ${3:-state it} before the card, then render again; no page is recorded and no approval is put." "bash ${HOOK_DIR}/session-poker.sh $2"
     [ "$RR_PREVIEW" = yes ] || exit 1
   }
   rr_unstated() {
-    rr_gap "$1, and no finding${2:+ ($2)} states what you would see go wrong if it is waived" "finding-move ${2:-<record>#<n>} stated '<what goes wrong>'"
+    if proof_findings_standing "$PV_PLAN" 2>/dev/null | /usr/bin/grep "^$2 S1 " >/dev/null; then
+      rr_gap "$1, and its finding ($2) is an S1, never waived" "brief <review row>" "fix it with a row, then draw its reader with that command,"
+    else
+      rr_gap "$1, and no finding${2:+ ($2)} states what you would see go wrong if it is waived" "finding-move ${2:-<record>#<n>} stated '<what goes wrong>'"
+    fi
   }
   # An early draw withdraws the newest unanswered page and closes its asks.
   rr_withdraw() {
@@ -2173,8 +2180,7 @@ RR_MATRIX
     plan_verb_open release-approval
     _proof_facts_libsum || :; plan_read_hold "$PV_PLAN" || :
     if [ -n "$RR_ARG" ]; then
-      rr_phys() { case "$1" in */*) set -- "${1%/*}" "${1##*/}" ;; *) set -- . "$1" ;; esac; printf '%s/%s' "$(cd "${1:-/}" 2>/dev/null && pwd -P)" "$2"; }
-      if [ "$(rr_phys "$RR_ARG")" != "$(rr_phys "$PV_PLAN")" ]; then
+      if [ "$(sitrep_plan_real "$RR_ARG")" != "$(sitrep_plan_real "$PV_PLAN")" ]; then
         die "REFUSED — '$(clean "$RR_ARG")' is not the run this session is bound to ($PV_PLAN); the release approval card is the bound run's, and nothing is written."
         exit 1
       fi
@@ -2773,8 +2779,9 @@ RR_AGAINST_EOF
       die "REFUSED — the release approval card $RP_CARD was rendered at $(printf '%.8s' "${RP_RHEAD:-(no head)}") and the working head is $(printf '%.8s' "${RP_HEAD:-(none)}") now: render it again with release-approval and show that page to the person; the plan is unchanged."
       exit 1
     fi
-    if /usr/bin/grep -q '^replied: ' "$RP_CARD" 2>/dev/null; then
-      die "REFUSED — the release approval card $RP_CARD is already answered ($(clean "$(/usr/bin/grep -m1 '^replied: ' "$RP_CARD")")); render it again for what is still open; the plan is unchanged."
+    if RP_REP="$(/usr/bin/grep -m1 '^replied: ' "$RP_CARD" 2>/dev/null)"; then
+      case "$RP_REP" in "replied: withdrawn"*) RP_WD="was withdrawn, so a new card is needed" ;; esac
+      die "REFUSED — the release approval card $RP_CARD ${RP_WD:-is already answered} ($(clean "$RP_REP")); render it again for what is still open; the plan is unchanged."
       exit 1
     fi
     RP_TABLE="$(/usr/bin/grep -E "^(release-approval|$RR_OLD_VERB)/v1\|dec=" "$RP_CARD" 2>/dev/null)"

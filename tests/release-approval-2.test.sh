@@ -138,7 +138,6 @@ fc_page; FC_J5="$(fc_tests)"; FC_J5R="$(fc_facts run | fc_flat)"
 expect_eq "JUDGE-5 AC-4.5 AC-9.1 the record names each run with its head and what it answered, the reason or the why, the Tests block counts them in one line and the landings since in one more, with no suite list" \
   "0|yes|yes|yes|1|yes||" "$FC_RC|$(fc_has "$FC_J5R" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5R" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5R" "answers=T9,T10 why=one run serves both")|$(fc_count "$(fc_facts run | gc .) runs behind the whole-suite line")|$(fc_has "$FC_J5" "2 landings since the whole run: 1 green, 0 red, 0 with no run, 1 prose or release")|$(fc_has "$FC_J5" "suites=")|$(fc_has "$FC_J5" "answers=T5")"
 
-# fails-when: the approval writes a settlement current 8 --check will not honour, or none where it will; words never typed write one; or the owed refusal names a reply.
 fc_judged() { fc_fj | cut -f1; }
 rm -f "$FC_SEED"
 fc_plan "$(fc_floor "$FC_B")
@@ -181,7 +180,6 @@ expect_eq "WORD-3c AC-4.4 one predicate: what the card asks and what approve adm
   "$(gc '^proof_settle_asked()' "$FC_LIB/proof.sh")|$(gc 'proof_settle_asked "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/plan.sh")|$(gc 'proof_settle_asked "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/proof.sh")|$(cat "$FC_LIB/proof.sh" "$BIONIC_HOOKS_DIR"/poker/*.sh "$FC_LIB/../card.sh" | gc merge-unproved)"
 
 section "§IN-PLACE: with no whole run at the head the Tests line names what stands in its place: the last whole run's count and head, the landings since, and each of its reds with the landing that ran it green since"
-# fails-when: the line names no count, or reads the whole suite red when every red of the floor ran green since; or a batch commit is named by one of its rows.
 printf 'head=%s dirty=0\nPASS: b.test.sh\nGating: 2 passed, 1 failed\nFailed:\n    - tests/a.test.sh (rc=1)\nrc=1\n' "$FC_C" > "$FC_REC/floor.log"
 IP_L="$(s57_commit "$RFC" lib/x.sh 'T5: the fix that greens a')"
 ip_landed() {  # <commit> <row>... -> each row's landing at <commit>, green on a.test.sh, published there
@@ -229,7 +227,6 @@ fc_reset
 rm -f "$FC_SEED" "$FC_REC/floor.log" "$FC_REC"/release-approval-*.md
 
 section "§OWED-FIRST: the red the whole run left outranks a commit no run proved: the floor reads owed, settled and honoured nowhere"
-# fails-when: past a floor whose owed suite no landing greened, a code commit no run proved leaves the judge covered, so the release approval settles over a known red; or the same where the floor is not in the head's history.
 fc_plan "$(fc_floor "$FC_B" a.test.sh)
 $(fc_reads "$FC_C")"
 expect_eq "OF-1 a whole run at B left a.test.sh red and T1's code at C has no run: the judge reads the head owed, naming the suite" "owed	a.test.sh" "$(fc_fj)"
@@ -246,7 +243,6 @@ expect_eq "OF-4 a floor not in the head's history keeps its red: the judge reads
 fc_unpage
 
 section "§UNPROVED-ASK: the card's one approval is one approve admits, where an integrate row waits on the release and where none does"
-# fails-when: approve admits the release only where an open integrate row reads it, so the reply the card asks on the plan whose row is dropped is refused; or the card asks a merge decision apart from the release.
 fc_published T1 "$FC_C" > "$FC_SEED"; fc_unpage
 fc_retype words
 fc_ua_row() {  # <page> -> the integrate row reading no approval, as FC_UA_ST says
@@ -275,7 +271,6 @@ fc_retype
 fc_unpage "$FC_SEED"
 
 section "§COVERED: a failed review its fix landing answered stays failing, with the reason unconfirmed, and the judge, the card and the sitrep read one state"
-# fails-when: the judge rewrites the failed result from its fixed findings, so the question reads covered after the fix landed; a fix answering one of two findings reads unconfirmed; the card or the sitrep reads a state the judge does not.
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the x writer drops its error\nshown: 1 bash tests/a.test.sh\nsentence: 1 an error in the x writer goes unreported\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/adversarial-fail.md"
 FC_CV_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/adversarial-fail.md adversarial w-read fail piece)"
@@ -326,7 +321,6 @@ cv_unrun() {  # <note> <census line> -> yes|yes when the finding's note is drawn
 }
 expect_eq "COVERED-5 AC-7.2 a finding's note of code not run again draws beside it the landing whose suite's census lines name that code; a suite named is matched by the landing that ran it; a census naming it only for a suite no landing ran draws the note with no landing" \
   "yes|yes~yes|yes~yes|" "$(cv_unrun lib/x.sh 'a.test.sh | §A | keep | lib/x.sh: the writer | none')~$(cv_unrun a.test.sh 'b.test.sh | §B | keep | lib/y.sh | none')~$(cv_unrun lib/x.sh 'b.test.sh | §B | keep | lib/x.sh | none')"
-# fails-when: the person's waiver covers the question on the judge but not on the card or the sitrep, or a sitrep counting by the recorded result is not told apart from one reading the judge.
 FC_CV_W="run/v1|ev=waiver|question=adversarial|head=$FC_CV_F|by=$GIT_AUTHOR_NAME|said=ship it|at=2026-10-12T14:20:00Z"
 fc_plan "$FC_GOOD
 $FC_CV_FAIL
@@ -394,6 +388,9 @@ WC_S="The page is sized twice."; WC_RUN="finding-move record/wave-x/structure-fa
 fc_plan "$FC_GOOD
 $WC_FAIL"; wc_ask; fc_page --preview; WC_P="$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")"; fc_page
 expect_eq "WC-0 no sentence: the draw (exit 1) and its preview (exit 0) name its command" "1yes|0yes" "$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")|$WC_P"
+sed -i '' 's/ S2 on / S1 on /' "$FC_REC/structure-fail.md"; fc_page
+expect_eq "WC-0b an S1 finding: the draw (exit 1) names a fix drawn by brief, and no command that states it" "1yes|" "$FC_RC$(fc_has "$FC_ERR" "brief <review row>")|$(fc_has "$FC_ERR" "$WC_RUN")"
+sed -i '' 's/ S1 on / S2 on /' "$FC_REC/structure-fail.md"
 wc_draw() {  # <events> -> `<waive:structure decisions on the page>|<waive:structure asks open after the draw>`
   fc_plan "$1"; wc_ask; poke "$RFC" finding-move record/wave-x/structure-fail.md#1 stated "$WC_S"
   local o; o="$(fc_owed | gc -x waive:structure)"; fc_page

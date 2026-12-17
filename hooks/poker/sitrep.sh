@@ -1588,7 +1588,7 @@ sitrep_saved() {  # <root> <plan> -> the path of the plan's saved sheet
   printf '%s/.bionic/tmp/sitrep/%s.sheet\n' "$1" "$b"
 }
 
-sitrep_plan_real() { printf '%s/%s\n' "$(cd "${1%/*}" 2>/dev/null && pwd -P)" "${1##*/}"; }   # <plan> -> its real path
+sitrep_plan_real() { printf '%s/%s\n' "$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" "${1##*/}"; }   # <plan> -> its real path
 
 # sitrep_save <root> <plan> -> the sheet on stdout; saved with its stamp when .bionic/tmp takes a write, else printed
 # alone, and the card verb then finds no sheet to draw from
