@@ -60,14 +60,13 @@ Nothing that gates or reviews this run reads the store. Reading it stays open." 
       WG_DETAIL="This $1 changes $2, in the seal's home ($3).
 The home holds the seals and bindings that vouch for each run, and only the tool's own writers
 change it, engaged or not. Reading the home stays open." ;;
-    misplaced)  # <docs root> <subdir> <project root>
+    misplaced)  # <docs root> <subdir>
       WG_FACT="this artifact is outside the docs root"; WG_FIX="write it under the docs root"
       WG_DETAIL="canonical-sdlc artifact '$BASENAME' is misplaced.
 Path: $FILE_PATH
 It declares canonical-sdlc frontmatter but does not live under this project's docs root.
 Docs root: $1
-Fix: write it under $1/$2/ instead.
-     (the docs root is <project>/.bionic/docs by default; override with 'docs-root:' in $3/.bionic/config.yaml)" ;;
+Fix: write it under $1/$2/ instead." ;;
     unpinned)  # <target .bionic> <pinned .bionic>
       WG_FACT="this write targets an unpinned .bionic root"; WG_FIX="write under the pinned root"
       WG_DETAIL="artifact write targets '$1', not this project's pinned .bionic root.
