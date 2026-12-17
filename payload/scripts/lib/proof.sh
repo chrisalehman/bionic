@@ -1465,11 +1465,13 @@ _proof_kept() {
 _proof_kept_made() { _reader_fold_lines "$1" "$2"; }
 # _proof_kept_had <plan> -> 0 and the kept state and lists when this held command has folded them already; 1 when not
 _proof_kept_had() {
-  local _PROOF_FACTS_FILE=""
+  local _PROOF_FACTS_FILE="" t=""
   _proof_held_dir && _proof_facts_hold "$1" && [ -n "$_PROOF_HELD_FOLD" ] || return 1
   _PROOF_FACTS_FILE="$_PROOF_HELD_FOLD"
   [ -f "$_PROOF_HELD_DIR/derive-kept-state" ] && _proof_derive_key "$1" || return 1
-  _proof_derive_got "$_PROOF_HELD_DIR/derive-kept-state" "kept-state"$'\035'"$_PROOF_DERIVE_KEY" && cat "$_PROOF_DERIVE_GOT"
+  _proof_derive_got "$_PROOF_HELD_DIR/derive-kept-state" "kept-state"$'\035'"$_PROOF_DERIVE_KEY" || return 1
+  IFS= read -r -d '' t < "$_PROOF_DERIVE_GOT" || :
+  printf '%s' "$t"
 }
 # _proof_facts_libsum -> 0 with _PROOF_FACTS_LIBSUM and _PROOF_DERIVE_LIBSUM summed once a process;
 # 1 when a reader library cannot be read. _PROOF_DERIVE_LIBS is what `_proof_derive`'s functions read, transitively.
