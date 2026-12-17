@@ -1755,7 +1755,7 @@ BRF_EOF
     # A row waits as the tick reads it (`units_waiting`), but for a correction's merge, which start reads itself below.
     ST_W="$(units_waiting "$PV_PLAN" "$(fill_step_token "$PV_PLAN")" 2>/dev/null | awk -F'\t' -v r="$ST_ID" -v k="$ST_KIND" \
       '$1 == r && $2 != "unborn" && ($2 != "merge" || k != "correction") { printf "%s; ", $2 }')"
-    [ -z "$ST_W" ] || { die "REFUSED — row $ST_ID waits on ${ST_W%; }; start it once that is met. Nothing was done."; exit 1; }
+    [ -z "$ST_W" ] || { die_run "REFUSED — row $ST_ID waits on ${ST_W%; }; start it once that is met. Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_ID"; exit 1; }
     case "$ST_ROLE" in *:*) : ;; *) ST_ROLE="bionic:$ST_ROLE" ;; esac
     [ -n "$ST_NAME" ] || ST_NAME="$(fill_name "$(roster_path "$PV_REPO" "$(session_id)")" "$ST_ID")"
     if ! plan_verb_id_ok "$ST_NAME" || ! fill_row_launched "$ST_ID" "$ST_NAME"; then
