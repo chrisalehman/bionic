@@ -835,14 +835,14 @@ watch_relay_hand() {
 # watch_relay <cli pid> -> each handed line printed on stdout, until the CLI ends; rc 1 with no CLI named.
 watch_relay() {
   local d p f
-  bionic_need slots.sh _slots_since && d="$(watch_relay_dir "${1:-}")" || return 1
+  bionic_need alive.sh alive_since && d="$(watch_relay_dir "${1:-}")" || return 1
   kill -0 "$1" 2>/dev/null || return 0
   for p in "${d%/*}"/*; do
     case "${p##*/}" in ''|*[!0-9]*) continue ;; esac
     [ -d "$p" ] && [ ! -L "$p" ] && ! kill -0 "${p##*/}" 2>/dev/null || continue
     rm -f "$p/relay" "$p"/*.line* 2>/dev/null; rmdir "$p" 2>/dev/null
   done
-  mkdir -p "$d" 2>/dev/null && _watch_write "$d/relay" "$d/.relay" "pid=$$" "start=$(_slots_since "$$")" || return 1
+  mkdir -p "$d" 2>/dev/null && _watch_write "$d/relay" "$d/.relay" "pid=$$" "start=$(alive_since "$$")" || return 1
   _WRL_S=""
   trap '[ -z "$_WRL_S" ] || kill "$_WRL_S" 2>/dev/null' USR1
   while kill -0 "$1" 2>/dev/null; do
