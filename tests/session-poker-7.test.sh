@@ -26,25 +26,22 @@ said_as typed "$RST" 'Instruction: keep each reply under ten lines'
 spoke "$RST" instruct
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
-# fails-when: a disposal to the person's file takes only a typed message as its word, so a fate the person ruled by
-# number is refused; or --by takes a decision not yet ruled, or one whose put names another instruction.
-# The typed `2` is dated after both asks; D2, put while D1 holds the bare options, answers by its name.
-ST_T1="I1's fate: 1 lift it, 2 keep it in your own file, 3 carry it to the next wave"
-LOG_AT=2026-01-01T10:00:00Z poke "$RST" decisions put D1 "$ST_T1" --holds none --options 2
-LOG_AT=2026-01-01T10:01:00Z poke "$RST" decisions put D2 "I2's fate: 1 lift it, 2 keep it in your own file" --holds none --options 2
-SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RST" '2'
-spoke "$RST" decisions rule D1
-expect_eq "ST-4 precondition: D1, put naming I1, is ruled on the person's typed 2 (exit 0)" "0|1" \
-  "$RC|$(/usr/bin/grep -c "|ev=decision|.*d=D1|.*verb=ruled|" "$ST_LOG")"
-poke "$RST" instruct dispose I2 file --by D2
-expect_eq "ST-5 a disposal --by a decision not yet ruled is refused (exit 1), writing no disposal" "1|0" \
-  "$RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")"
-poke "$RST" instruct dispose I2 file --by D1
-expect_eq "ST-6 a disposal --by a ruled decision whose put names another instruction is refused (exit 1), writing no disposal, its refusal naming the way out" "1|0|1" \
-  "$RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")|$(outg -c "put does not name I2; .*Fix: ")"
-poke "$RST" instruct dispose I1 file --by D1
-expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: one disposal whose said= holds D1's title and the person's reply, by=D1" "0|1" \
-  "$RC|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|by=D1|" "$ST_LOG")"
+# fails-when: a fate the person ruled by number files no instruction; an instruction is filed on a ruling of an option
+# that never granted it; a disposal still takes a decision by --by.
+# Each reply is dated after both asks and answers by the decision's name.
+ST_T1="I1's fate: 1 lift it, 2 keep it in your own file"
+LOG_AT=2026-01-01T10:00:00Z poke "$RST" decisions put D1 "$ST_T1" --holds none --options 2 --grants 2=act:file-I1
+LOG_AT=2026-01-01T10:01:00Z poke "$RST" decisions put D2 "I2's fate: 1 lift it, 2 keep it in your own file" --holds none --options 2 --grants 2=act:file-I2
+SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RST" 'D1: 2'; ST_M="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"; spoke "$RST" decisions rule D1; ST_R="$RC"
+SAID_AT=2030-01-01T00:00:01.000Z said_as typed "$RST" 'D2: 1'; spoke "$RST" decisions rule D2
+expect_eq "ST-4 precondition: D1 is ruled 2 and D2 ruled 1 on the person's typed replies (exit 0 each)" "0|0|1|1" \
+  "$ST_R|$RC|$(/usr/bin/grep -c "|ev=decision|.*d=D1|.*verb=ruled|" "$ST_LOG")|$(/usr/bin/grep -c "|ev=decision|.*d=D2|.*verb=ruled|" "$ST_LOG")"
+poke "$RST" instruct dispose I2 file --by D2; ST_R="$RC"; spoke "$RST" instruct dispose I2 file
+expect_eq "ST-5 a disposal no longer takes --by (exit 2), and D2 ruled 1, the option that never named filing I2, files nothing: the disposal asks (exit 1)" "2|1|1|0" \
+  "$ST_R|$RC|$(outg -c 'Ask them: Keep instruction I2 in your own file')|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")"
+spoke "$RST" instruct dispose I1 file
+expect_eq "ST-7 instruct dispose I1 file exits 0 on D1's option 2 alone, with no question: one disposal whose said= holds D1's title and the option the person's reply rules, via D1" "0|0|1" \
+  "$RC|$(outg -c 'Ask them')|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|message=$ST_M|via=D1|" "$ST_LOG")"
 [ "$RC" = 0 ] || show_out 4
 said_as typed "$RST" 'instruction: go on | stop'; spoke "$RST" instruct
 expect_eq "ST-8 instruct takes words holding a bar, as ¦" "0|1" "$RC|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")"
