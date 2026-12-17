@@ -52,7 +52,7 @@
 #             and a close that holds wakes once.
 #   §STRAY    the whole run a world's tick started detached is ended before the worlds go: none is alive at the end.
 #   §ANCHOR   any anchor is adopted; a line of no shape is refused.
-# Fixture fidelity: each case copies one door fixture (tests/lib/door.sh), built once with its remote and host, whose plan header names `integration-branch: main`; the remote is a bare repository (`rh_remote`), the host the stand-in gh (`rh_host`), the only gh on the PATH; nothing reaches a real remote or host.
+# Fixture fidelity: each case copies one door fixture (tests/lib/door.sh), built once with its remote and host, whose plan header names `integration-branch: main`; a case that starts from a published request copies one published once a suite (`prr_sent`); the remote is a bare repository (`rh_remote`), the host the stand-in gh (`rh_host`), the only gh on the PATH; nothing reaches a real remote or host.
 # Usage: bash tests/pr-route.test.sh
 
 set -uo pipefail
@@ -185,9 +185,9 @@ expect_contains "OP-ADOPT-4 the run's log holds the adopted request as its publi
 section "§FOLLOW-UP: a request the host says merged takes no later head, so publish opens a new one (AC-16.2)"
 # fails-when: publish carries a later head on the merged request's address, asks the host nothing, records no new
 # request, or pushes when the host cannot say the state.
-prr_case followup
+prr_sent followup
 FU_URL2="https://example.invalid/pull/2"
-prr_approve "$(prr_head)"; prr_publish; prr_gh pr merge 1 --merge
+prr_gh pr merge 1 --merge
 prr_code; FU_H="$(prr_head)"; prr_approve "$FU_H"
 prr_publish
 expect_eq "FU-1 AC-16.2 the request merged, publish at a new approved head exits 0 and the stand-in holds a second create" "0|2" \
@@ -685,9 +685,10 @@ ST_H="$(prr_head)"; ST_MAIN="$(git -C "$R" rev-parse --verify -q refs/heads/main
 ST_NONE="$(bash "$PRR_READER" "$P" pr)"; ST_RC=$?
 expect_eq "ST-1 before the publish the reader's pr answers nothing, exit 1" "1|" "$ST_RC|$ST_NONE"
 prr_approve "$ST_H"; prr_publish
+ST_PR="$(bash "$PRR_READER" "$P" pr)"; ST_RC=$?
 expect_eq "ST-2 after it the reader's pr answers the request: its address, branch, head and base" \
   "0|$PRR_URL1|$DOOR_BRANCH|$ST_H|main" \
-  "$(bash "$PRR_READER" "$P" pr >/dev/null; echo $?)|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')|$(bash "$PRR_READER" "$P" pr | sed -n 's/^branch=//p')|$(bash "$PRR_READER" "$P" pr | sed -n 's/^commit=//p')|$(bash "$PRR_READER" "$P" pr | sed -n 's/^base=//p')"
+  "$ST_RC|$(printf '%s\n' "$ST_PR" | sed -n 's/^url=//p')|$(printf '%s\n' "$ST_PR" | sed -n 's/^branch=//p')|$(printf '%s\n' "$ST_PR" | sed -n 's/^commit=//p')|$(printf '%s\n' "$ST_PR" | sed -n 's/^base=//p')"
 prr_gh pr view "$PRR_URL1" --json state,mergeCommit --jq '.state + " " + (.mergeCommit.oid // "-")'
 expect_eq "ST-3 the stand-in answers the open request's state, with no merge commit" "0|OPEN -" "$DOOR_RC|$DOOR_OUT"
 prr_gh pr merge "$PRR_URL1" --merge
@@ -697,8 +698,7 @@ expect_eq "ST-4 merged by a merge commit: MERGED, the remote's main the merge co
   "0|MERGED $ST_TIP|$ST_MAIN $ST_H" "$DOOR_RC|$DOOR_OUT|$(git -C "$B" rev-list --parents -n 1 "$ST_TIP" | cut -d' ' -f2-)"
 expect_eq "ST-4b …and the local main has not moved" "$ST_MAIN" "$(git -C "$R" rev-parse --verify -q refs/heads/main)"
 
-prr_case state-squash
-ST_H="$(prr_head)"; prr_approve "$ST_H"; prr_publish
+prr_sent state-squash; ST_H="$(prr_head)"
 prr_gh pr merge 1 --squash
 ST_TIP="$(git -C "$B" rev-parse --verify -q refs/heads/main)"
 prr_gh pr view 1 --json state,mergeCommit --jq '.state + " " + .mergeCommit.oid'
@@ -708,8 +708,7 @@ expect_eq "ST-5 merged by a squash: MERGED, one commit on the remote's main whos
 expect_eq "ST-5b …the working head is not on the remote's main, and the local main has not moved" "no|$ST_MAIN" \
   "$(git -C "$B" merge-base --is-ancestor "$ST_H" "$ST_TIP" && echo yes || echo no)|$(git -C "$R" rev-parse --verify -q refs/heads/main)"
 
-prr_case state-close
-prr_approve "$(prr_head)"; prr_publish
+prr_sent state-close
 prr_gh pr close "$PRR_URL1"
 prr_gh pr view "$PRR_URL1" --json state,mergeCommit
 expect_eq "ST-6 closed: CLOSED with no merge commit, the remote's main where it was" \
@@ -719,8 +718,7 @@ section "§SEEN: one reader says whether the working branch is merged, read on t
 # fails-when: the reader answers merged while neither the working head nor the host's merge commit is on the fetched
 # remote branch; answers unmerged after a merge commit or a squash the remote holds; reads a closed request as open or
 # opens no ask for it; writes an ask or fetches without --fetch; or the local integration branch moves.
-prr_case seen-merge
-SN_MAIN="$(prr_main)"; prr_approve "$(prr_head)"; prr_publish
+prr_sent seen-merge; SN_MAIN="$(prr_main)"
 prr_seen --fetch
 expect_eq "SN-1 the request open: unmerged (1), naming it, the branch read origin/main" "1|unmerged|origin/main|yes" \
   "$DOOR_RC|$(printf '%s' "$DOOR_OUT" | cut -f1)|$(printf '%s' "$DOOR_OUT" | cut -f3)|$(printf '%s' "$DOOR_OUT" | /usr/bin/grep -qF "$PRR_URL1 is open" && echo yes)"
@@ -733,8 +731,7 @@ expect_eq "SN-3 with --fetch the merge commit is seen: merged (0) at the remote'
   "$DOOR_RC|$(printf '%s' "$DOOR_OUT" | cut -f1)|$(printf '%s' "$DOOR_OUT" | cut -f2)|$(printf '%s' "$DOOR_OUT" | cut -f4)"
 expect_eq "SN-3b …origin/main fetched to the remote's tip, and the local main where it was" "$SN_TIP|$SN_MAIN" "$(prr_origin)|$(prr_main)"
 
-prr_case seen-squash
-SN_MAIN="$(prr_main)"; SN_H="$(prr_head)"; prr_approve "$SN_H"; prr_publish
+prr_sent seen-squash; SN_MAIN="$(prr_main)"; SN_H="$(prr_head)"
 prr_gh pr merge 1 --squash; SN_TIP="$(git -C "$B" rev-parse --verify -q refs/heads/main)"
 prr_seen --fetch
 expect_eq "SN-4 a squash: the head is on no remote branch, and the host names its commit: merged (0) at it, by the host" \
@@ -751,8 +748,7 @@ prr_seen --fetch
 expect_eq "SN-6 a working head past the request the host merged: unmerged (1), the work past it is in no merge" "1|unmerged|yes" \
   "$DOOR_RC|$(printf '%s' "$DOOR_OUT" | cut -f1)|$(printf '%s' "$DOOR_OUT" | /usr/bin/grep -q 'is past it' && echo yes)"
 
-prr_case seen-close
-prr_approve "$(prr_head)"; prr_publish; prr_seen --fetch; prr_gh pr close "$PRR_URL1"
+prr_sent seen-close; prr_seen --fetch; prr_gh pr close "$PRR_URL1"
 prr_seen
 expect_eq "SN-7 closed unmerged, read without --fetch: closed (3), and no ask written" "3|closed|" \
   "$DOOR_RC|$(printf '%s' "$DOOR_OUT" | cut -f1)|$(prr_ask pr-closed:wave:01-x)"
@@ -773,8 +769,7 @@ section "§OPEN-ONLY: with the pull request open and unmerged, close-out holds a
 # fails-when: close-out's run exits 0, or the log gains a landing of the integrate row, while neither the working head
 # nor the host's merge commit is on the remote's integration branch; or check reads a merge the remote does not hold, or
 # misses one it does; or anything moves the local integration branch. No fetch is typed here: close-out makes its own.
-prr_case8 only-open
-OO_MAIN="$(prr_main)"; prr_approve "$(prr_head)"; prr_publish
+prr_sent only-open 8; OO_MAIN="$(prr_main)"
 prr_close run
 expect_eq "OO-1 the request open: close-out's run holds (exit 0), saying the working branch is not reachable from origin/main" "0|yes" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'is not reachable from origin/main' && echo yes)"
@@ -788,14 +783,12 @@ expect_eq "OO-4 merged by a merge commit: check reads it on origin/main after it
   "$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q "^merge: wave/01-x @ [0-9a-f]* reachable from origin/main @ ${OO_TIP:0:7}" && echo yes)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q "^rows-landed: run would land T3 at origin/main @ ${OO_TIP:0:7}" && echo yes)"
 expect_eq "OO-4b …the local main is where it was" "$OO_MAIN" "$(prr_main)"
 
-prr_case8 only-squash
-prr_approve "$(prr_head)"; prr_publish; prr_gh pr merge 1 --squash; OO_TIP="$(git -C "$B" rev-parse --verify -q refs/heads/main)"
+prr_sent only-squash 8; prr_gh pr merge 1 --squash; OO_TIP="$(git -C "$B" rev-parse --verify -q refs/heads/main)"
 prr_close check
 expect_eq "OO-5 merged by a squash: check reads the host's merge commit on origin/main" "yes|yes" \
   "$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q "^merge: wave/01-x @ [0-9a-f]* merged into origin/main by the pull request $PRR_URL1 as ${OO_TIP:0:7}" && echo yes)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q "^rows-landed: run would land T3 at origin/main @ ${OO_TIP:0:7}" && echo yes)"
 
-prr_case8 only-closed
-prr_approve "$(prr_head)"; prr_publish; prr_gh pr close "$PRR_URL1"
+prr_sent only-closed 8; prr_gh pr close "$PRR_URL1"
 prr_close run
 expect_eq "OO-6 closed unmerged: run holds naming it, lands nothing, and the person's ask is open" "2|yes|0|yes" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "$PRR_URL1 was closed unmerged" && echo yes)|$(prr_landed)|$([ -n "$(prr_ask pr-closed:wave:01-x)" ] && echo yes)"
@@ -809,8 +802,7 @@ prr_gate() {  # -> GATE_SAID: what the gate says of a commit from the case's pro
   in="$(jq -n --arg s "$WORLD_SID" --arg c "$R" '{session_id: $s, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: "git commit -m x"}}')"
   GATE_SAID="$(cd "$R" && env PATH="$RH_GHPATH" HOME="$WORLD_ROOT/gate-home" CLAUDE_PROJECT_DIR= CLAUDE_CODE_SESSION_ID="$WORLD_SID" BIONIC_WALL_VERBOSE=1 bash "$R/hooks/bash-walls.sh" <<< "$in" 2>&1 >/dev/null)"
 }
-prr_case8 gate
-prr_approve "$(prr_head)"; prr_publish; prr_seen --fetch
+prr_sent gate 8; prr_seen --fetch
 GA_H="$(prr_head)"; GA_REC="$R/.bionic/docs/record/wave-x"
 for q in evidence adversarial structure; do
   : > "$GA_REC/$q.md"

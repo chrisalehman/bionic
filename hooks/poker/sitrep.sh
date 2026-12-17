@@ -2102,9 +2102,12 @@ sitrep_tick_line() {
       case "${g%%=*}" in ''|0*|*[!0-9]*) h="" ;; esac
       case "$g" in *'|'*|*';'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
       case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
+        act) owed_grantable "${g#*=}" && continue
+          die "REFUSED — option ${g%%=*} grants ${g#*=}, an act no option may grant: it needs its own question, put when the act runs; nothing is written. Fix: put $d without it. An option grants only an end of the run, a lift of the order, a drop of a task, or a lift or filing of an instruction."
+          exit 1 ;;
         *) case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac ;; esac
       if [ -z "$h" ]; then
-        die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, or <option>=raise:<allowance the plan states>:<number>, no | ; or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
+        die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, <option>=raise:<allowance the plan states>:<number>, or <option>=act:<the key of the act's question>, no | ; or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
         exit 1
       fi
       if [ "$h" = size-room ] && ! { bionic_need said.sh said_number && said_number "${g#*:}" "${g#*:}" >/dev/null; }; then
@@ -2218,7 +2221,7 @@ sitrep_tick_line() {
     done <<< "$3"
   }
   # decisions_grant <plan> <root> <D<n>> <who> <reply> <message> <grants> -> each grant performed: an approval
-  # written and its ask closed, an allowance raised and its ask closed; DG_SAID the lines saying so. 1 refused.
+  # written, an allowance raised or an act's ask closed by <D<n>>, and its ask closed; DG_SAID the lines saying so. 1 refused.
   decisions_grant() {
     local g n a v key
     DG_SAID=""
@@ -2233,6 +2236,11 @@ sitrep_tick_line() {
           case "$a" in overrun-?*) key="budget:${a#overrun-}" ;; *) key="raise:$a" ;; esac
           OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$key" "raise $a" "" "$6" >/dev/null 2>&1
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raised: $a · $v to $n · via $3" ;;
+        act:*) if ! OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers - "$g" "$3" "$3" || ! OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$g" "$3" "" "$6"; then
+            die "REFUSED — $3 is ruled; its grant of $g is not written, so the act asks its own question. Fix: session-poker.sh decisions put $3 '<title>' --grants <k>=$g, then rule it again"
+            return 1
+          fi
+          DG_SAID="${DG_SAID:+$DG_SAID$'\n'}granted: $g · via $3" ;;
         *) if ! proof_approval_event "$1" "${g%%:*}" "by=$4" "said=$5" "grant=${g#*:}" ${n:+"n=$n"} "via=$3" ${6:+"message=${6%% *}"}; then
             die "REFUSED — $3 is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*}"
             return 1
