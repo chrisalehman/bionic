@@ -1244,7 +1244,7 @@ _units_sched_awk() {
       at[$1] = n
       next
     }
-    # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits), then owed_waiting lines.
+    # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits), then owed_waiting.
     part == 3 {
       if (NF == 3) wsum[$1, $2] = $3
       if ($2 == "kind") { wl[$1] = $4; wim[$1] = "," $5 "," }
@@ -1269,8 +1269,8 @@ _units_sched_awk() {
     function isopen(j) { return (st[j] == "pending" || st[j] == "active") }
     # stn(j): the state a wait names its writer by; an unborn row is pending to every rule and named unborn.
     function stn(j) { return unb[j] ? "unborn" : st[j] }
-    # apprmet(nm, i): approval:plan needs the approval and a step of 4 or later; any other, its approval, and one an
-    # early yes gave only at the sum its grant holds for row i, so a changed row is asked again; a lifted grant holds none.
+    # apprmet(nm, i): approval:plan needs the approval and a step of 4 or later; any other, its approval, an early yes
+    # one only at the sum its grant holds for row i.
     function apprmet(nm, i) {
       if (nm == "plan") return (planapby && plancur ~ /^[0-9]+$/ && plancur + 0 >= 4)
       if (!(nm in appr) || !match(appr[nm], /\|by=standing[.][0-9]+\|/)) return (nm in appr)

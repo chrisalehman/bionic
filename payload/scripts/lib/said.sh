@@ -297,7 +297,6 @@ said_granted() {
 
 _said_title() { owed_lines "$2" "$3" | awk -F'|' -v k="$1" "$_READER_AWK"'line_kv("key") == k { t = line_kv("title") } END { print t }'; }
 
-# _said_no <key> <plan> <root> <wording>[;…] [<prefix>] -> `<id> <typed>` of a message after the round naming the act.
 _said_no() {
   said_messages "$1" "$2" "$3" || return
   printf '%s' "$SAID_LINES" | awk -F'\037' -v w="$4" -v p="$5" 'BEGIN { n = split(tolower(w), W, ";") }
