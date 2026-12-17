@@ -1186,7 +1186,7 @@ expect_eq "(fs1) a row with no landing on the line is not put first (exit 1), na
 qa_verb "$RS" first T2
 FQ="$(ll_ev "$RS" hand | grep -F '|what=first|' | tail -1)"
 expect_eq "(fs1) AC-6.1 AC-6.2 on a message naming no T2: exit 0 with no question, a hand line of the row, who, the message, its session and the way back" \
-  "0|0|T2|$BIONIC_TEST_NAME|Carry on.|$QA_ID|$WORLD_SID|first <another row>" \
+  "0|0|T2|$BIONIC_TEST_NAME|Carry on.|$QA_ID|$WORLD_SID|the hold ends when T2 lands or is withdrawn; first <another row> moves it" \
   "$QA_RC|$(printf '%s' "$QA_OUT" | grep -c 'Ask them')|$(qa_fields "$FQ" row by why message session undo)"
 FS_N2="$(ll_lines "$LL_SIG/asks-T2")"; ll_wait_lines "$LL_SIG/asks-T2" $((FS_N2 + 2)) 100
 FS_N1="$(ll_lines "$LL_SIG/asks-T1")"; FS_N2="$(ll_lines "$LL_SIG/asks-T2")"

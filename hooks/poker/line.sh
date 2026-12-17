@@ -1123,7 +1123,7 @@ poker_verb_queue() {
     poker_note "$POKER_RUN_PLAN" "the writer of $r says ready again"
     line_withdraw "$POKER_RUN_PLAN" "$r" "${PK_FIELDS[@]}"
   else
-    poker_note "$POKER_RUN_PLAN" "first <another row>"
+    poker_note "$POKER_RUN_PLAN" "the hold ends when $r lands or is withdrawn; first <another row> moves it"
     line_first_put "$POKER_RUN_PLAN" "$r" "$PK_LATEST" "${PK_FIELDS[@]}"
   fi
   rc=$?
