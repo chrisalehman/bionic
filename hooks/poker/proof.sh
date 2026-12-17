@@ -1781,6 +1781,15 @@ DSP_READINGS
     printf '%s' "$cmd"
   }
 
+  # fr_kept <message> -> 0 when act:full-run last closed on <message> and no run names it.
+  fr_kept() {
+    local m
+    bionic_need owed.sh owed_lines && bionic_need reader.sh reader_kinds || return 1
+    m="$(owed_lines "$PV_PLAN" "$PV_REPO" | awk -F'|' "$_READER_AWK"'
+      line_kv("key") == "act:full-run" { m = line_kv("state") == "closed" ? line_kv("message") : "" } END { print m }')"
+    [ "$m" = "$1" ] && [ -z "$(reader_kinds "$(line_record "$PV_PLAN")" run -v m="$1" 'line_kv("message") == m { print; exit }')" ]
+  }
+
   # fr_code_past -> FR_FROM, the newest full run on FR_HEAD's first-parent chain (`proof_stands`), empty when none;
   # FR_CODE, the commits past it that are no prose or release path (`_proof_past_f` list).
   fr_code_past() {
@@ -1803,17 +1812,17 @@ DSP_READINGS
   # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
   # neither key nor runner it refuses, naming that way.
   # RULE 1-3 below refuse a whole run. A head past the last run is run again.
-  # `starter=` on the run line: the orchestrator by default; `--starter person`, a hand-hold, the person's latest message.
+  # `starter=` on the run line: the orchestrator by default; `--starter person`, the person's word.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
   # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
-  # budget (`proof_runs`); past it a person's start, on their latest message. `--repeat --why '<why>'` is
+  # budget (`proof_runs`); past it a person's start, on their word. `--repeat --why '<why>'` is
   # THE REPEAT, below, recorded by a `repeat` event before it runs; a further repeat is the person's,
   # `--repeat --starter person`. A point's run is held by the point's own rows alone; rule 3
   # asks only that no whole run is running and no run of this point has its log at this head. Its log is
   # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
     FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""; FR_UNPL=""; FR_WHY=""; FR_REG=""
-    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0; FR_ADDS=""; FR_ADDS_SAID=""
+    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0; FR_ADDS=""; FR_ADDS_SAID=""; FR_MSG=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
@@ -1825,6 +1834,8 @@ DSP_READINGS
         --unplanned|--why) [ $# -ge 2 ] || usage "regression-run $1 takes its reason, in quotes."
           if [ "$1" = --why ]; then FR_WHY="$2"; else FR_UNPL=yes; FR_REASON="$2"; fi; shift 2 ;;
         --detach) FR_DETACH=yes; shift ;;
+        --message) [ $# -ge 2 ] || usage "regression-run --message takes the id of the message its detached start took."
+          FR_MSG="$2"; shift 2 ;;
         --repeat) FR_REPEAT=yes; shift ;;
         --adds) case "${2:-}" in ''|*[!0-9]*) usage "regression-run --adds takes the whole minutes the repeat adds." ;; esac
           FR_ADDS_SAID="$2"; shift 2 ;;
@@ -1867,7 +1878,7 @@ DSP_READINGS
       poker_unloaded "lib/proof.sh" "regression-run $FR_AGAIN"
     fi
     plan_verb_open regression-run
-    PK_FIELDS=(); [ "$FR_STARTER" != person ] || { poker_latest "$PV_PLAN" || exit 1; FR_REASON="$PK_SAID"; }
+    PK_FIELDS=(); [ -z "$FR_MSG" ] || [ "$FR_STARTER" = person ] || usage "regression-run --message goes with --starter person."
     said_load || exit 2; FR_REASON="$(said_recorded "$FR_REASON")"; FR_WHY="$(said_recorded "$FR_WHY")"
     FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
     if [ -n "$FR_UNPL" ]; then
@@ -2032,6 +2043,15 @@ DSP_READINGS
       die "REFUSED — the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) is dirty (dirty=$FR_DIRTY): $(clean "$FR_PATHS")$FR_MORE. The whole run proves a committed head, and a log of a dirty tree is refused by proof-add regression yet would be the head's one whole run; nothing was run and no log was written; commit it and run regression-run $FR_AGAIN again."
       exit 1
     fi
+    # The door comes last, so a refused run spends no word of the person's.
+    if [ "$FR_STARTER" = person ] && [ -n "$FR_MSG" ]; then
+      fr_kept "$FR_MSG" || { die "REFUSED — no ask act:full-run was closed by message $FR_MSG for a run not yet recorded, so this run carries no word of the person's; nothing was run. Fix: run regression-run --starter person, which asks them."; exit 1; }
+      PK_FIELDS=("said=" "message=$FR_MSG"); FR_REASON="their answer to act:full-run"
+    elif [ "$FR_STARTER" = person ]; then
+      poker_door "$PV_PLAN" act:full-run "Run the whole suite at ${FR_HEAD:0:12}, in your name?" \
+        'run the whole suite;run the full suite;run the full regression;run all the tests;run the whole suite once more;run the whole suite again;run the full suite again;run all the tests again' || exit 1
+      FR_REASON="$(said_recorded "$PK_SAID")"
+    fi
     FR_STEM="regression-run"; [ -z "$FR_POINT" ] || FR_STEM="point-run-$FR_POINT"
     FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD.log"; FR_NTH=1
     while [ -e "$FR_DOCS/$FR_REL" ]; do FR_NTH=$((FR_NTH + 1)); FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD-$FR_NTH.log"; done
@@ -2057,7 +2077,7 @@ DSP_READINGS
         suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN" ${FR_FOR:+"for=$FR_FOR"})" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
         poker_unwritten "the run's row in $FR_ROSTER (nothing was run)" "regression-run $FR_AGAIN in the foreground" 1
       }
-      FR_ARGS="$FR_AGAIN"
+      FR_ARGS="$FR_AGAIN"; [ -z "${PK_FIELDS[*]:-}" ] || FR_ARGS="$FR_ARGS --message ${SAID_MESSAGE:-$FR_MSG}"
       FR_OUT="$( cd "$PV_REPO" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$FR_SID" "${BASH:-bash}" "$BIONIC_LIB/../booked.sh" \
         --detach --no-wait --agent "$FR_NAME" --suites run.sh --stamp-dir "$FR_CO" \
         -- "$(regression_detach_cmd "$PV_REPO" "$HOOK_DIR/session-poker.sh" "$FR_ARGS" "$FR_KIND" "$FR_DOCS/$FR_REL" "$FR_REL")" 2>&1 </dev/null )"

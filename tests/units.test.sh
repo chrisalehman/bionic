@@ -2,7 +2,6 @@
 # tests/units.test.sh — payload/scripts/lib/units.sh: THE ONE READER OF `## Tasks`
 # The contract three callers bind to (the evidence gate's ledger and prototype checks, the tick's FILL and the Step-3
 # wall), so that none carries a parser of its own.
-# Usage: bash tests/units.test.sh
 
 set -uo pipefail
 
@@ -548,17 +547,20 @@ expect_eq "SEC-4 --starter person with no message of the person's to read: refus
 expect_contains "SEC-4b …saying no message was read" "no message the person typed" "$SEC_OUT"
 d="$SEC_ROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SEC")"; mkdir -p "$d" "$SEC/.bionic/tmp"; printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$SEC" > "$SEC/.bionic/tmp/loaded-$SEC_SID.state"; { cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl"; jq -c --arg t 'the user asked for a second run' '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; } > "$d/$SEC_SID.jsonl"
 sec_poke --starter person
+expect_eq "SEC-4c a message that states no run is refused (exit 1), asking it: nothing ran, no log" "1|1|no|$SEC_N" \
+  "$SEC_RC|$(printf '%s\n' "$SEC_OUT" | /usr/bin/grep -c 'Ask them: Run the whole suite at ')|$(sec_ran)|$(sec_logs)"
+jq -c '.message.content = "yes" | .uuid = "60000000-0000-4000-8000-000000000001" | .timestamp = "2099-01-01T00:00:00.000Z"' \
+  "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$SEC_SID.jsonl"
+sec_poke --starter person
 expect_eq "SEC-1 the working head is H+1, past the whole run at H: the regression runs (exit 0, marker written, one more log)" \
   "0|yes|$((SEC_N + 1))" "$SEC_RC|$(sec_ran)|$(sec_logs)"
 expect_contains "SEC-1b …and the verb reports the run at H+1, with its log" \
   "regression-run — head=$SEC_H1 dirty=0 rc=0 evidence=$SEC_REL/regression-run-$SEC_H1.log" "$SEC_OUT"
 expect_absent "SEC-1c …and no refusal names the whole run at H" "runs once" "$SEC_OUT"
-expect_contains "SEC-1d …and its run line names the person as its starter, with their latest message as the reason" \
-  "|starter=person|reason=the user asked for a second run|message=" "$(sec_runline "regression-run-$SEC_H1.log")"
+expect_contains "SEC-1d …and its run line names the person as its starter, with their yes and its message as the reason" \
+  "|starter=person|reason=yes|message=60000000-0000-4000-8000-000000000001|" "$(sec_runline "regression-run-$SEC_H1.log")"
 
 section "§DEBT — the review-born count: exempt under fix-policy: or counted, and the three task-add rules each held by a row a removal turns red"
-# A review-born row rated inside fix-policy: is exempt from fix-cap:; one the person promoted from outside it, or born of
-# a finding in another plan's record directory, counts. `units_born_counted` is the one reader of that test.
 # FIXTURE FIDELITY: planted plans at 15, the page's nine cells and the run's log, the born events as `task-add --born`
 # writes them; every task-add is the real verb, run as a session bound to the plan, against the shipped tree and against
 # a copy with one rule removed.
@@ -744,7 +746,6 @@ expect_eq "DEBT-8b with the fourth-fix refusal removed, DEBT-5's check goes red:
 DBM_COUNT="$(db_mutant count 'say "task-add — [$]TA_ID is review-born ')"
 expect_eq "DEBT-9 precondition: the count mutant removes the one line, parses, and differs" "1 0 differs" "$(db_mut_ok count "$DBM_COUNT")"
 expect_eq "DEBT-9b with the count line removed, DEBT-6's check goes red: the row lands and its line says no count" "red: no exempt" "$(db_count "$DBM_COUNT")"
-# A call registers a fourth fix and nothing else: on a row that is no fourth fix it is refused before any opinion is asked.
 DB_R="$(db_repo call-none)"; db_plan "$DB_R" 9 "$(db_row T3 lib/x.sh)" "$(db_led T3 'review S2 on')" >/dev/null; db_op '{\"ok\": true}'
 db_poke "$DB_POKER" "$DB_R" T7 lib/x.sh 'review S2 on' --call 'the helper is split' --cause 'two fixes on it' --belongs 'lib/x.sh'
 expect_eq "DEBT-10 --call on a row that is no fourth fix is refused (exit 1): nothing born, no opinion asked, no call recorded" "1|0|0|0" \
@@ -795,7 +796,6 @@ OW_R="$(db_repo own-unkept)"; OW_P="$(db_plan "$OW_R" 2 "" 'approval|key=step3|b
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
 expect_eq "OWN-5b the plan's approval standing with no text of it kept, the cap is unread: refused (exit 1), naming the way back" \
   "1|yes" "$DB_RC|$(own_has "$DB_OUT" "plan-amend shows the plan as it stands, then approve plan")"
-# The raise is recorded before the row is born: a raise the log refuses leaves no born event and no row.
 own_raises() { /usr/bin/grep -c '|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|' "$(db_log "$1")" 2>/dev/null || true; }
 own_born_n() { /usr/bin/grep -c "|ev=born|row=T6|" "$(db_log "$1")" 2>/dev/null || true; }
 own_cap_row() {  # <label> -> a plan at its cap of 1 with T3 counted, the orchestrator raising, T6 edited in and not yet born
@@ -841,8 +841,6 @@ db_ta "$OW_MUT" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1" --why 'the cap is
 chmod u+w "$(db_log "$OW_R")"
 expect_eq "OWN-8b with the born event appended before the raise, OWN-6's check goes red: the refusal names the born event, not the raise" \
   "1|" "$DB_RC|$(own_has "$DB_OUT" "the raise of fix-cap for T6 could not be appended")"
-# A test file is the fix's own: any tests/<name>.test.sh and any file under tests/lib/ is taken outside the plan's files
-# with no ruling; a file anywhere else under tests/ is held as any other.
 OW_R="$(db_repo own-tests)"; OW_P="$(db_plan "$OW_R" 2 "" "")"; db_op '{\"ok\": true}'
 db_poke "$DB_POKER" "$OW_R" T6 "a.sh, tests/zz.test.sh, tests/lib/zz.sh" own
 expect_eq "OWN-9 a row naming a suite and a test library file no other row names is born (exit 0) on the orchestrator's call, the stub's opinion asked once" \
@@ -1201,7 +1199,6 @@ expect_contains "UB-9 control: the tick over the run prints its plan report" "po
 expect_eq "UB-9 AC-24.1 the tick names the refused T6, the row T5 its wait holds, and the refusal" \
   "poker: UNBORN T6 — holds T5; refused: born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
   "$(printf '%s\n' "$UB_TICK" | /usr/bin/grep -F 'UNBORN ')"
-# A drop of an unborn row releases every row that waits on it, so it is recorded with the person's latest message.
 ub_drop() {  # <config dir> -> UB_OUT, UB_RC: task-add T6 --drop, the session's messages read under <config dir>
   UB_RC=0
   UB_OUT="$(cd "$UB_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$1" \
@@ -1669,7 +1666,6 @@ expect_eq "CN-2 a change to the plan is refused naming the stubbed fault, and as
 cn_repo cn-add; db_poke "$CN_M/hooks/session-poker.sh" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"; CN_A="$(cn_said)"
 db_ta "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"
 expect_eq "CN-3 a task added later is refused naming the stubbed fault, and born by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
-# An approved plan was judged at its approval: a fault in a row it already held is noted, and the new row is born.
 CN_R="$(db_repo cn-since)"; db_plan "$CN_R" 2 "" "" 'fix-forecast: 1' >/dev/null
 db_poke "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'
 expect_eq "CN-4 a task added beside an approved row whose Files name no record is born (exit 0), that fault printed as a note" "0|1" \
