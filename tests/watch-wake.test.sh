@@ -178,7 +178,7 @@ expect_eq "P-KINDS1 each of the composer's $WK_N kinds that is not news, owed al
 expect_eq "P-KINDS1.a …and each news kind ($WK_NEWS), owed alone, composes none" "" "$WK_NB"
 WK_SITES="$(/usr/bin/grep -E '(watch_owe|tick_owe) ' "$BIONIC_HOOKS_DIR/poker/tick.sh" | /usr/bin/grep -c 'MERGED')"
 WK_HOLD="$(/usr/bin/grep -E '(watch_owe|tick_owe) ' "$BIONIC_HOOKS_DIR/poker/tick.sh" | /usr/bin/grep -c 'rows out')"
-expect_eq "P-KINDS2 the tick's owing sites include the MERGED close that held, and none for rows out: a writer at work is a hold (its pass, quiet: pr-route-2 MO-2)" \
+expect_eq "P-KINDS2 the tick's owing sites include the MERGED close that held, and none for rows out: a writer at work is a hold (its pass, quiet: pr-route-3 MO-2)" \
   "1|0" "$WK_SITES|$WK_HOLD"
 WK_PAGE="$(grep -F 'The kinds, the person' "$BIONIC_SKILLS_DIR/canonical-sdlc/dispatch.md" | sed 's/^.*The kinds, the person/The kinds, the person/; s/\. .*$//')"
 WK_KINDS=", ${WK_PAGE#*first: }"
