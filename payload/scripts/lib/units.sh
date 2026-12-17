@@ -1735,12 +1735,12 @@ units_columns() {
   else printf 'id | step | kind | task | agent | deps | size | serves | Files | worktree | base | status. A reads column is optional and may sit anywhere in the header.'; fi
 }
 
-# units_runnable <plan> [<row>|criteria] -> one line a fault the plan's text shows that a later step refuses, each
-# naming its fix; rc 1 with any, 0 none, 2 when the readers do not load. It reads the plan, the design its spec: line
-# names and its header, never the run's log, so the plan card, a change to the plan, a task added later and the
-# commit check ask one question. <row> asks that row's faults alone, `criteria` the criteria's.
+# units_runnable <plan> [criteria] -> one line a fault the plan's text shows that a later step refuses, each naming its
+# fix, a row's opening on its id; rc 1 with any, 0 none, 2 when the readers do not load. It reads the plan, the design
+# its spec: line names and its header, never the run's log, so the plan card, a change to the plan, a task added later
+# and the commit check ask one question. `criteria` asks the criteria's faults alone.
 units_runnable() {
-  local plan="${1:-}" only="${2:-}" out="" v id kind task files art qs owed n first
+  local plan="${1:-}" only="${2:-}" out="" v id kind task files art qs owed n first k r p
   bionic_need run.sh fix_cap_render && bionic_need scale.sh scale_tier_awk && bionic_need brief.sh brief_contract \
     && bionic_need proof.sh facts_owed || { printf 'the readers of a plan do not load, so whether it can run is not known\n'; return 2; }
   case "$only" in ''|criteria) out="$(plan_read_criteria "$plan" 2>/dev/null | awk -F'\t' "$(scale_tier_awk)"'
@@ -1760,8 +1760,20 @@ units_runnable() {
     fix_cap_render "$v" "$(plan_frontmatter_get "$plan" rigor)" 0 >/dev/null \
       || out="$out"$'\n'"fix-cap: reads \"$v\" under rigor: $(plan_frontmatter_get "$plan" rigor), which gives no cap: write a whole number or a percent of the rows (fix-cap: 10%)"
   fi
-  [ "$only" = criteria ] || while IFS=$'\037' read -r id kind task files art; do
-    [ -z "$only" ] || [ "$id" = "$only" ] || continue
+  [ -z "$only" ] || { out="${out#$'\n'}"; [ -z "$out" ] || { printf '%s\n' "$out"; return 1; }; return 0; }
+  v="$(_units_table "$plan")"; v="${v#*$'\n'}"
+  while IFS=$'\t' read -r k k r p; do
+    [ -n "$r" ] || continue
+    task="$(printf '%s\n' "$v" | awk -F'\t' -v r="$r" '$1 == r { print $4; exit }')"
+    [ -z "$(plan_read_mark "$task" "$k")" ] || continue
+    case "$k" in
+      waits-run) out="$out"$'\n'"$r waits on the whole run $p, and its task cell says no why: add ' · waits-run: <reason>' to it, or wait on what it reads" ;;
+      *) out="$out"$'\n'"$r waits on $p and both write one file, and its task cell says not what it needs from it: add ' · waits-row: <what it needs>' to it, or drop the wait" ;;
+    esac
+  done <<UNITS_WAITS
+$(units_chain "$plan" 1 "$v" "$( (_UNITS_MEMO_PLAN=""; _units_live() { :; }; _units_held_cmd() { return 1; }; units_edges "$plan") 2>/dev/null)" 2>/dev/null | /usr/bin/grep '^wait	')
+UNITS_WAITS
+  while IFS=$'\037' read -r id kind task files art; do
     case "$files" in ''|'—'|'-') ;; *)
       n="$(printf '%s' "$files" | tr ',' '\n' | awk '{ gsub(/`/, ""); gsub(/^[ \t]+|[ \t]+$/, "") } NF && !s[$0]++' | wc -l)"
       v="$(brief_contract "Files: $files" | sed -n 's/^files=//p' | tr ',' '\n' | /usr/bin/grep -c .)"
@@ -1788,6 +1800,48 @@ UNITS_RUNNABLE
   out="${out#$'\n'}"
   [ -n "$out" ] || return 0
   printf '%s\n' "$out"; return 1
+}
+
+# units_runnable_of <plan> <text> -> units_runnable of the plan text in file <text>, read in <plan>'s place, its
+# relative spec: line naming the spec <plan>'s names: the check of a plan's text not on disk as the plan.
+units_runnable_of() {
+  local d spec rc
+  d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-runnable.XXXXXX")" \
+    || { printf 'no scratch folder holds a copy of the plan, so whether it can run is not known\n'; return 2; }
+  spec="$(plan_read_spec "${1:-}")" && case "$spec" in /*) ;; *) spec="$PWD/$spec" ;; esac
+  awk -v spec="$spec" 'NR == 1 && $0 == "---" { fm = 1; print; next } fm && $0 == "---" { fm = 0 }
+    fm && spec != "" && /^spec:/ { print "spec: " spec; next } { print }' "${2:-}" > "$d/plan.md"
+  units_runnable "$d/plan.md"; rc=$?
+  rm -rf "$d"; return "$rc"
+}
+
+# units_judged <rows> <faults known before> -> each units_runnable line on stdin opened `refuse<TAB>` when its first
+# word, a colon dropped, is one of <rows> (comma-joined) or it is not among <faults known before>, else `note<TAB>`.
+# An approved plan was judged at its approval, so a later act answers for what it changed and only notes the rest.
+units_judged() {
+  { printf '%s\n' "${2:-}"; printf '\034\n'; cat; } | awk -v rows=",${1:-}," '
+    $0 == "\034" { part = 1; next }
+    !part { known[$0] = 1; next }
+    NF { w = $1; sub(/:$/, "", w); print ((index(rows, "," w ",") || !($0 in known)) ? "refuse" : "note") "\t" $0 }'
+}
+
+# units_chain <plan> <writer ceiling> <rows> <edges> -> units_width's lines over the pending and active <rows>, then
+# `wait TAB <waits-run|waits-row> TAB <row> TAB <on>` per wait that owes a reason: a build row's on a whole run no file
+# explains, and one its author wrote on a row it shares a file with, the row's own id in its reads; rc 1, units_width's
+# words, when no chain is read.
+units_chain() {
+  local out
+  out="$( { printf '%s\n' "$3" | awk -F'\t' '$1 != "" && ($10 == "pending" || $10 == "active") {
+        m = 0; if (match($7, /^[0-9]+/)) m = substr($7, 1, RLENGTH) + 0; print "N\t" $1 "\t" m }'
+      printf '%s\n' "$4" | awk -F'\t' 'NF >= 2 && $1 != "" && !(($1, $2) in seen) { seen[$1, $2] = 1; print "E\t" $1 "\t" $2 }'
+    } | units_width "$2" "$1" 2>&1 )" || { printf '%s\n' "$out"; return 1; }
+  printf '%s\n' "$out"
+  { printf '%s\n' "$4"; printf '\034\n'; printf '%s\n' "$3"; printf '\034\n'; printf '%s\n' "$out"; } | awk -F'\t' '
+    $0 == "\034" { part++; next }
+    part == 0 { if (NF >= 3) rd[$1, $2] = "," $3 ","; next }
+    part == 1 { kind[$1] = $3; next }
+    $1 == "edge" && $4 == "after-point" && kind[$3] == "build" { print "wait\twaits-run\t" $3 "\t" $2 }
+    $1 == "edge" && $4 == "shared-file" && index(rd[$2, $3], "," $2 ",") { print "wait\twaits-row\t" $3 "\t" $2 }'
 }
 
 # units_review_owed <plan> <questions> -> the questions a review row owes, space-separated: the declared ones, else
@@ -2156,11 +2210,11 @@ _units_files_tokens() {
 # running at once at earliest starts under the ceiling. A cycle or a bad line: one stderr line, rc 2.
 units_chain() { _units_width_run units_chain "${1-}" 0 ""; }
 
-# units_width <writer ceiling> [<plan>] -> `units_chain`'s lines, `mean` (minutes over makespan) and `narrow <start> <end>
-# <running> <ids>` per stretch where at most half the ceiling runs while a row waits. With <plan>, `edge <from> <to>
-# <class>`, the first that holds: into-point, path (a deps path), shared-file (outside REGISTRY_FILES and the record),
-# artifact, after-point, else unexplained, a read to name and never a wait to remove; `implied <id>` per row waiting
-# by its kind's default alone.
+# units_width <writer ceiling> [<plan>] -> `units_chain`'s lines, `total` (every row's minutes), `mean` (them over
+# makespan) and `narrow <start> <end> <running> <ids>` per stretch where at most half the ceiling runs while a row
+# waits. With <plan>, `edge <from> <to> <class>`, the first that holds: into-point, path (a deps path), shared-file
+# (outside REGISTRY_FILES and the record), artifact, after-point, else unexplained, a read to name and never a wait to
+# remove; `implied <id>` per row waiting by its kind's default alone.
 units_width() {
   local facts=""
   if [ -n "${2:-}" ]; then facts="$(_units_width_facts "$2")" || return 1; fi
@@ -2295,7 +2349,7 @@ _units_width_run() {
       printf "chain\t%s\t%d\nwidth\t%d\n", path, f[start], peak
       if (!full) exit
       for (i = 1; i <= n; i++) area += mins[i]
-      printf "mean\t%.1f\n", (t > 0) ? area / t : 0
+      printf "total\t%d\nmean\t%.1f\n", area, (t > 0) ? area / t : 0
       for (k = 1; k <= nn; k++) printf "narrow\t%d\t%d\t%d\t%s\n", nbeg[k], nend[k], nrun[k], nh[k]
       if (!classes) exit
       for (k = 1; k <= ne; k++) {

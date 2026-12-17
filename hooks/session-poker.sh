@@ -117,6 +117,23 @@ run_line() { RUN_SAID=1; printf 'run: %s\n' "$1" >&2; }
 die_run() { die "$1"; run_line "$2"; }  # <the refusal> <the command to type>
 run_last() { [ "$1" -eq 0 ] || [ -n "$RUN_SAID" ] || [ -z "$RUN_DEFAULT" ] || run_line "$RUN_DEFAULT"; }  # <exit status>
 trap 'run_last $?' EXIT
+# A record that cannot be read or written, or a library that cannot be loaded, is refused in one form by every verb, so
+# each names what failed and the whole command to run again the same way. Each exits with its site's code, else 2.
+poker_unread() {  # <what could not be read> <verb and arguments to run again> [exit code]
+  die "REFUSED — $1 could not be read, so nothing was written; run again: bash ${HOOK_DIR}/session-poker.sh $2"
+  exit "${3:-2}"
+}
+poker_fold_unread() { poker_unread "the run's facts" "$@"; }  # <verb and arguments to run again> [exit code]
+# An empty <verb> names no command to run again: the act is done, and only the fix <what> names mends its record.
+poker_unwritten() {  # <what could not be written> <verb and arguments to run again, or empty> [exit code]
+  die "REFUSED — $1 could not be written${2:+; run again: bash ${HOOK_DIR}/session-poker.sh $2}"
+  exit "${3:-2}"
+}
+poker_unloaded() {  # <the library or libraries> <verb and arguments to run again> [exit code]
+  die "REFUSED — $1 could not be loaded from ${BIONIC_LIB:-the plugin lib/}, so nothing was written. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash ${HOOK_DIR}/session-poker.sh $2"
+  exit "${3:-2}"
+}
+poker_need() { bionic_need "$1" "$2" || poker_unloaded "lib/$1" "$3" "${4:-2}"; }  # <lib> <function> <verb to run again> [exit code]
 
 # Every argument error exits 2. RA_USAGE is the card's usage line, said by `usage` and `release-approval --help`.
 RA_USAGE="release-approval [--preview] [--against <key>]... [<plan>]   the release approval card of the bound run: Bottom line, Goals, Tests, Reviews, Findings and Decisions; --against names a decision or finding the orchestrator recommends against its default, or a row or criterion it would fix first; --preview renders it whatever the facts and records nothing"
@@ -149,7 +166,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh order   record the user's order, their latest message: an order event in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift   end the open order on the user's word: an order: lifted line with the time and the order's words"
   die "  bash ${HOOK_DIR}/session-poker.sh instruct | lift I<n> [--by D<n>] | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file [--by D<n>]   a standing instruction of the run, the user's latest message: every agent started after it is handed it, and the close holds while one has no home"
-  die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<glob>|budget:<name> | lift <n>   a standing approval's ask; approve standing.<n> records the reply"
+  die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<name>[,<name>…] | lift <n>   an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on the first message they typed after its ask that is one of its answers; approve raise <allowance> --adds <minutes> (the whole minutes the raise adds) records the number in the person's reply to its ask, \"raise <name> to <n>\", or the one its ask proposes when they answer yes, and approve size-room records the room in theirs, \"size-room <n>\""
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
@@ -985,6 +1002,19 @@ resolve_run() {  # <project root> <session id> -> sets POKER_RUN_PLAN / POKER_RU
   esac
   return 0
 }
+# poker_run_open [<project root> <session id>] -> 0 when the session (this one by default) is bound to an open run whose
+# plan is on disk, named by POKER_RUN_PLAN; else 1. With no session key no run is resolved, so none is open.
+poker_run_open() {
+  local sid="${2:-}"
+  [ -n "$sid" ] || sid="$(session_id 2>/dev/null)" || sid=""
+  [ -z "$sid" ] || resolve_run "${1:-${REPO_REAL:-$(project_root "$PWD")}}" "$sid"
+  [ "${POKER_RUN_OPEN:-}" = yes ] && [ -n "${POKER_RUN_PLAN:-}" ] && [ -f "$POKER_RUN_PLAN" ]
+}
+poker_needs_open_run() {  # <what the run is for> [<project root> <session id>] -> once poker_run_open holds; else exit 1
+  poker_run_open "${2:-}" "${3:-}" && return 0
+  die "REFUSED — this session has no open run $1; nothing was written. Fix: run it in the session bound to the run, or bind this session to its run first (this script's bind verb)."
+  exit 1
+}
 
 # run_dated_by <root> <sid> -> the record whose mtime is when this session bound its run: the binding beside the
 # seal, which a hand cannot rewrite, else the engaged file; or rc 1.
@@ -1378,11 +1408,7 @@ pv_next() {  # <verb> <operand>... -> the call on stderr, one line
   die "next call: $(launch_sync_hand "$@")"
 }
 
-said_load() {
-  bionic_need said.sh said_answer && return 0
-  die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing was written."
-  return 2
-}
+said_load() { poker_need said.sh said_answer "$VERB with the same arguments"; }  # what the person typed is read by lib/said.sh
 
 # poker_latest <plan> -> PK_SAID, the person's latest message (lib/said.sh `said_latest`), and PK_FIELDS; 1 none, 2 unread.
 poker_latest() {
@@ -1555,7 +1581,7 @@ plan_verb_open() {
     'bound-unreadable '*)
       # Bound, and the run could not be read: exit 2. An unopenable plan is told apart from facts that did not fold.
       if plan_unreadable "${run#bound-unreadable }" >/dev/null; then
-        die "REFUSED — the run's facts could not be read: its plan ${run#bound-unreadable } is there and cannot be opened, so $verb writes nothing. Restore read access to it, then run $verb again."
+        poker_unread "the plan ${run#bound-unreadable } (it is there: restore read access to it)" "$verb with the same arguments"
       else
         die "$(bionic_need line.sh line_untold && line_untold "${run#bound-unreadable }: $verb writes nothing")"
       fi
@@ -1671,7 +1697,7 @@ case "$VERB" in
 
   # THE LOAD RECORD, WRITTEN AGAIN (lib/said.sh `said_marker`, which says what it holds). A record that stands is kept.
   marker)
-    bionic_need said.sh said_marker || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written."; exit 3; }
+    poker_need said.sh said_marker marker 3
     said_marker; MK_RC=$?
     case "$MK_RC" in
       0) printf 'poker: marker — %s written again from the transcript; its hashes are unknown, so doctor cannot tell whether this session needs a restart\n' "$SAID_MARKER" ;;
@@ -1688,13 +1714,13 @@ case "$VERB" in
         0) printf '%s\n' "$SECS"; exit 0 ;;
         2) die "REFUSED — the configured watch-interval is ${SECS}s, above the ceiling of $((WATCH_INTERVAL_MAX / 60))m; it is not taken."
            die "Set 'watch-interval:' in .bionic/config.yaml to $((WATCH_INTERVAL_MAX / 60))m or less, or remove it for the default of $((WATCH_INTERVAL_DEFAULT / 60))m." ;;
-        *) die "REFUSED — the configured watch-interval could not be read as a duration."
+        *) die "REFUSED — the configured watch-interval is no duration."
            die "Fix or remove the 'watch-interval:' line in .bionic/config.yaml; the default is $((WATCH_INTERVAL_DEFAULT / 60))m." ;;
       esac
       exit 2
     fi
     SECS="$(poker_interval_seconds)" || {
-      die "REFUSED — the configured poker-interval could not be read as a duration."
+      die "REFUSED — the configured poker-interval is no duration."
       die "Fix or remove the 'poker-interval:' line in .bionic/config.yaml; the default is $POKER_INTERVAL_DEFAULT."
       exit 2
     }
@@ -1709,10 +1735,7 @@ case "$VERB" in
   share)
     SH_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic"
     if [ "$SH_SET" = no ] || [ "$SH_RSET" = yes ]; then
-      if ! declare -F _gate_share_cores >/dev/null 2>&1; then
-        die "REFUSED — lib/gate.sh did not load, so the share cannot be read."
-        exit 3
-      fi
+      declare -F _gate_share_cores >/dev/null 2>&1 || poker_unloaded "lib/gate.sh, which reads the share," share 3
     fi
     if [ "$SH_SET" = no ] && [ "$SH_RSET" = no ]; then
       printf 'share=%s reserve=%s cores=%s room=%s\n' \
@@ -1734,7 +1757,7 @@ case "$VERB" in
       die "REFUSED — reserve $(printf '%q' "${SH_RES:0:20}") is not a decimal from 0 to the machine's cores ($(_res_cores)); usage: share [<1-100>] [reserve=<cores>]; nothing was changed."
       exit 2
     fi
-    mkdir -p "$SH_DIR" 2>/dev/null || { die "REFUSED — the share file could not be written; the share is unchanged."; exit 1; }
+    mkdir -p "$SH_DIR" 2>/dev/null || poker_unwritten "the share file (the share is unchanged)" "share with the same arguments" 1
     for SH_W in "share:$SH_SET:${SH_N:-}" "reserve:$SH_RSET:$SH_RES"; do
       IFS=: read -r SH_NAME SH_DO SH_VAL <<< "$SH_W"
       [ "$SH_DO" = yes ] || continue
@@ -1744,8 +1767,7 @@ case "$VERB" in
         say "$SH_NAME set to $SH_VAL"
       else
         [ -z "$SH_TMP" ] || rm -f "$SH_TMP" 2>/dev/null
-        die "REFUSED — the $SH_NAME file could not be written; the $SH_NAME is unchanged."
-        exit 1
+        poker_unwritten "the $SH_NAME file (the $SH_NAME is unchanged)" "share with the same arguments" 1
       fi
     done
     exit 0

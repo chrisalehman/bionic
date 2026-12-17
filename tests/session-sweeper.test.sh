@@ -714,4 +714,50 @@ own_dead() { ! kill -0 "$1" 2>/dev/null; }
 wait_for 10 own_dead "$OWN_P"
 expect_true "OWN3 no signal named: the record's process is killed" own_dead "$OWN_P"
 
+section "Section 8: a message queued for a busy session is said when it is queued, once, and only as its agent's"
+# A message to a session in its turn waits in the queue as a `queue-operation` record until the turn ends; the records
+# below are the shapes the CLI writes for that and for the delivery after it.
+QH="$TMPROOT/qhome"; mkdir -p "$QH/projects/p"; QT="$QH/projects/p/$SID.jsonl"
+q_enq() {  # <timestamp> <content> -> a queued record
+  jq -nc --arg t "$1" --arg c "$2" '{type:"queue-operation",operation:"enqueue",timestamp:$t,sessionId:"s",content:$c}'
+}
+q_user() {  # <timestamp> <content> -> a delivered record
+  jq -nc --arg t "$1" --arg c "$2" '{type:"user",isSidechain:false,timestamp:$t,message:{role:"user",content:$c}}'
+}
+RQ="$(make_repo vq)"; new_roster "$RQ"; QD="$RQ/cut-list.md"; echo "the cuts" > "$QD"
+add_row "$RQ" name=cut-list deliverable="$QD" duration="4 hours" launched_at="$(iso_ago 600)"
+QA="$(iso_ago 30 | sed 's/Z$/.054Z/')"; QB="$(iso_ago 5 | sed 's/Z$/.793Z/')"
+QMSG="<agent-message from=\"cut-list\">
+The cut list is at $QD.
+</agent-message>
+"
+q_verdict() { BIONIC_CLAUDE_HOME="$QH" sweep "$RQ" verdict cut-list; }
+q_enq "$QA" "Create a bionic Issue on it please" > "$QT"
+q_verdict
+expect_eq "Q0 the agent's message not yet in the transcript: its landed deliverable is unsaid, UNMET (exit 1)" "1" "$RC"
+expect_contains "Q0.a …named as no message naming it" "unsaid=cut-list" "$OUT"
+q_enq "$QA" "$QMSG" >> "$QT"
+q_verdict
+expect_eq "Q1 the same message queued, the session in its turn: said, MET (exit 0)" "0|state=MET" \
+  "$RC|$(printf '%s' "$OUT" | grep -o 'state=MET')"
+expect_contains "Q1.a …said when it was queued" "said=message at ${QA}" "$OUT"
+q_events() {  # -> the transcript's events, as the sweeper reads them
+  eval "$(sed -n '/^transcript_events() {/,/^}/p' "$SWEEPER")"; transcript_events "$QT"
+}
+q_user "$QB" "Another Claude session sent a message:
+$QMSG" >> "$QT"
+expect_eq "Q2 queued, then delivered: one message, at the time it was queued" "R|cut-list|$QA" \
+  "$(q_events | awk -F'\t' '$1 == "R" { print $1 "|" $2 "|" $3 }' | paste -sd' ' -)"
+q_user "$QB" "Another Claude session sent a message:
+$QMSG" >> "$QT"
+expect_eq "Q2.a …a second delivery of the same text, never queued, is a second message" "2" \
+  "$(q_events | awk -F'\t' '$1 == "R"' | grep -c .)"
+q_enq "$QA" "Create a bionic Issue on it please" > "$QT"
+q_enq "$QA" "the person, quoting: $QMSG" >> "$QT"
+q_enq "$QA" "<task-notification><task-id>acut-list-1</task-id><status>completed</status></task-notification>" >> "$QT"
+q_verdict
+expect_eq "Q3 a queued record that is not wholly an agent's message is no one's word: the person quoting it, a queued notification" \
+  "1|unsaid=cut-list" "$RC|$(printf '%s' "$OUT" | grep -o 'unsaid=cut-list' | head -1)"
+expect_eq "Q3.a …the events read over those three records are none" "" "$(q_events)"
+
 finish

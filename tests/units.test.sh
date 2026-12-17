@@ -1471,12 +1471,12 @@ expect_eq "LISTS-1 the keys hold tests.cap, and a measure planted in the sheet's
   "$([[ " $(ls_k "$LS_S") " == *" tests.cap "* ]] && echo yes)|$(ls_k "$SANDBOX/ls.sh")"
 
 section "§WIDTH — units_width: chain, peak, mean, narrow stretches with the rows running, each edge's class, implied rows"
-# fails-when: the mean over the rows; a stretch naming the chain's first row; the point read at the wrong
-# end of an edge; a registry file counted shared; all waits read as the kind's.
+# fails-when: the mean over the rows or the minutes in all left out; a stretch naming the chain's first row; the point
+# read at the wrong end of an edge; a registry file counted shared; all waits read as the kind's.
 wd() { tr ' ' '\t' | call units_width "$@" | tr '\t' ' ' | paste -sd'|' -; }
-expect_eq "WD-1 the mean is minutes over makespan: A then B, C alone, 60 each, is 1.5" "chain A,B 120|width 2|mean 1.5" \
+expect_eq "WD-1 the minutes in all are every row's, and the mean is them over makespan: A then B, C alone, 60 each, is 1.5" "chain A,B 120|width 2|total 180|mean 1.5" \
   "$({ printf 'N %s 60\n' A B C; echo E A B; } | wd 3)"
-expect_eq "WD-2 a narrow stretch names the row running: B alone while D waits, ceiling 3" "chain A,B,D 180|width 2|mean 1.3|narrow 60 120 1 B" \
+expect_eq "WD-2 a narrow stretch names the row running: B alone while D waits, ceiling 3" "chain A,B,D 180|width 2|total 240|mean 1.3|narrow 60 120 1 B" \
   "$({ printf 'N %s 60\n' A B C D; printf 'E %s %s\n' A B B D; } | wd 3)"
 WD="$SANDBOX/docs/plans/e/wd.plan.md"; PT="$WD" pt T1 4 build a — 'lib/a.sh, tests/CENSUS.md' T2 4 build b lib/a.sh lib/b.sh T3 4 build c T1 lib/a.sh \
   T4 4 build d T1 'lib/d.sh, tests/CENSUS.md' T5 4 build 'e from record/w/T1.md' T1 lib/e.sh T8 4 test 'run · point' T5 r T9 4 build f T8 lib/f.sh T6 4 doc g — CHANGELOG.md
@@ -1605,29 +1605,38 @@ expect_eq "LC-4 a stated cap that is no whole number reads as the default, the w
 
 section "§CAN-RUN — whether a plan can run is one function: the plan card, a change to the plan and a task added later each refuse when it does"
 # FIXTURE FIDELITY: a planted plan at 15 the shipped check passes, run through the shipped card and poker and through a
-# copy whose lib/units.sh ends with units_runnable answering one planted fault; each verb is the real one, bound as DB_SID.
+# copy whose lib/units.sh ends with units_runnable planting a fault in every row; each verb is the real one, bound as
+# DB_SID. A change and a task added later answer for the rows they touch, so the change edits T1 and the task adds T6.
 # fails-when: one of the three keeps a check of its own, so a stubbed refusal leaves it answering as before.
 CN_M="$DB_ROOT/mut-runnable"; rm -rf "$CN_M"; mkdir -p "$CN_M/hooks" "$CN_M/scripts/lib"
 for s in "$REPO_ROOT/payload/scripts"/*; do [ "$(basename "$s")" = lib ] || ln -s "$s" "$CN_M/scripts/$(basename "$s")"; done
 for s in "$REPO_ROOT/payload/scripts/lib"/*; do [ "$(basename "$s")" = units.sh ] || ln -s "$s" "$CN_M/scripts/lib/$(basename "$s")"; done
 for s in "${BIONIC_HOOKS_DIR}"/*; do ln -s "$s" "$CN_M/hooks/$(basename "$s")"; done
-{ cat "$REPO_ROOT/payload/scripts/lib/units.sh"; printf '%s\n' "units_runnable() { printf 'a fault the stub plants\n'; return 1; }"; } > "$CN_M/scripts/lib/units.sh"
-cn_repo() {  # <label> -> CN_R, CN_P: a sound plan at 15, approved and bound to DB_SID, with one criterion and T5's record
+{ cat "$REPO_ROOT/payload/scripts/lib/units.sh"; cat <<'STUB'; } > "$CN_M/scripts/lib/units.sh"
+units_runnable() { plan_read_rows "$1" Tasks id | awk -F'\t' '{ sub(/^id=/, "", $1); print $1 ": a fault the stub plants" }'; return 1; }
+STUB
+cn_repo() {  # <label> -> CN_R, CN_P: a plan at 15 the card draws, approved and bound to DB_SID, with one criterion
   CN_R="$(db_repo "$1")"; CN_P="$(db_plan "$CN_R" 2 "" "" 'fix-forecast: 1')"
-  sed 's#| T5 | 5 | verify | the floor | T1, T2 | 30 | REQ-1 | — | — |#| T5 | 5 | verify | the floor | T1, T2 | 30 | REQ-1 | record/T5.md | record/T5.md |#' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
+  sed -e 's#| T5 | 5 | verify | the floor | T1, T2 | 30 | REQ-1 | — | — |#| T5 | 5 | verify | The floor. The suite runs once. | T1, T2 | 30 | REQ-1 | record/T5.md | record/T5.md |#' \
+    -e 's/| the first build |/| The first build. One script is written. |/' -e 's/| the second build |/| The second build. One script is written. |/' \
+    -e 's/^# fixture wave$/&\
+\
+## Goal\
+\
+A fixture./' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
   printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n| REQ-1 | a run | AC-1.1 | hermetic | `tests/a.test.sh` | the run is wrong |\n' >> "$CN_P"
 }
 cn_card() { CN_OUT="$(cd "$CN_R" && HOME="$DB_ROOT/home" CLAUDE_CODE_SESSION_ID= bash "$1/card.sh" step3 "$CN_P" 2>&1)"; CN_RC=$?; }   # <scripts dir>
 cn_amend() { CN_OUT="$(cd "$CN_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$1" plan-amend 2>&1)"; CN_RC=$?; }   # <poker>
-cn_said() { printf '%s' "$CN_RC|$(printf '%s\n' "$CN_OUT" | /usr/bin/grep -c 'a fault the stub plants')"; }
+cn_said() { printf '%s' "$CN_RC|$(printf '%s\n' "$CN_OUT" | /usr/bin/grep -q 'a fault the stub plants' && echo 1 || echo 0)"; }
 expect_eq "CN-0 precondition: the copy's units.sh parses and differs from the shipped one, which the check passes on this plan" "0 differs 0" \
   "$(bash -n "$CN_M/scripts/lib/units.sh"; echo "$?") $(cmp -s "$CN_M/scripts/lib/units.sh" "$REPO_ROOT/payload/scripts/lib/units.sh" && echo same || echo differs) $(cn_repo cn-pre; db_lib units_runnable "$CN_P" >/dev/null; echo "$?")"
 cn_repo cn-card; cn_card "$REPO_ROOT/payload/scripts"; CN_A="$(cn_said)"; cn_card "$CN_M/scripts"
 expect_eq "CN-1 the plan card draws the sound plan, and with the check stubbed to refuse exits 64 naming its fault" "0|0 64|1" "$CN_A $(cn_said)"
-cn_repo cn-amend; printf '\n## A section added after approval\n' >> "$CN_P"
+cn_repo cn-amend; sed 's/| The first build. One script is written. |/| The first build. One script is written twice. |/' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
 cn_amend "$CN_M/hooks/session-poker.sh"; CN_A="$(cn_said)"; cn_amend "$DB_POKER"
 expect_eq "CN-2 a change to the plan is refused naming the stubbed fault, and asked by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
 cn_repo cn-add; db_poke "$CN_M/hooks/session-poker.sh" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"; CN_A="$(cn_said)"
 db_ta "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"
-expect_eq "CN-3 a task added later is refused naming the stubbed fault, and born by the shipped poker" "1|0 0|0" "$CN_A $(cn_said)"
+expect_eq "CN-3 a task added later is refused naming the stubbed fault, and born by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
 finish

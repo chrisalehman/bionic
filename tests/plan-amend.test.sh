@@ -197,9 +197,10 @@ said_as typed "$RT" yes; TE_ID="$(pa_id)"; pa_approve "$RT"
 expect_eq "TE-3 the same with yes: open past the turn's end, then adopted (exit 0), the close naming the message and the word typed" \
   "approve:amend|0|$(cksum < "$PT")|1" \
   "$TE_OPEN|$RC|$(pa_kept "$PT")|$(pa_ev "$PT" "ask|key=approve:amend|.*reply=approve plan|message=$TE_ID|typed=yes|")"
-BIONIC_NOW_EPOCH="$PA_EARLY" poke "$RT" standing give 'approval:deploy-*'; TE_RC="$RC"
-BIONIC_NOW_EPOCH="$PA_EARLY" poke "$RT" standing give 'approval:a*'
-expect_eq "TE-4 a standing approval is asked for deploy rows (exit 0), but one reaching the amendment's key is refused (exit 1), naming a change to the plan, and nothing more is asked" \
+ta_put "$PT" '| T4 | 4 | build | the deploy | approval:deploy | 30 | REQ-1 | lib/d.sh | — |'
+BIONIC_NOW_EPOCH="$PA_EARLY" poke "$RT" standing give 'approval:deploy'; TE_RC="$RC"
+BIONIC_NOW_EPOCH="$PA_EARLY" poke "$RT" standing give 'approval:deploy,amend'
+expect_eq "TE-4 an early yes is asked for the deploy row (exit 0), but one naming the amendment's key is refused (exit 1), naming a change to the plan, and nothing more is asked" \
   "0|1|1|1" "$TE_RC|$RC|$(pa_out 'reaches a change to the plan')|$(pa_ev "$PT" 'ask|key=approve:standing\.')"
 RF="$(pa_repo first)"; PF="$RF/$PA_REL"
 pa_plan "$PF" "" '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' ''

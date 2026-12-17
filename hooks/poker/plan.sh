@@ -15,10 +15,6 @@ poker_fold_ask() {
   [ "$_pfa_rc" -lt 2 ] || poker_fold_unread "$_pfa_run"
   printf -v "$_pfa_v" '%s' "$_pfa_a"
 }
-poker_fold_unread() {  # <verb and arguments to run again> -> the refusal, exit 2
-  die "REFUSED — the run's facts could not be read, so nothing is written from them; run again: bash ${HOOK_DIR}/session-poker.sh $1"
-  exit 2
-}
 # run_calls <plan> <project root> <until> [<plan rows>] -> the hand-holds line over the window from the plan's approval
 # to <until>, then the calls the card draws: a `call` fact per call, amendment and raise of the person's, with its
 # minutes (its event's, else its row's size, else "-"), an amendment's words those its ask's close holds; then an
@@ -528,8 +524,7 @@ amend_unplaced() {  # <agent id> <the last row carrying it, or empty> -> the ver
     return 1
   fi
   if ! bionic_need brief.sh brief_contract; then
-    die "REFUSED — the brief library (lib/brief.sh) cannot be loaded from $BIONIC_LIB; nothing was written."
-    return 2
+    poker_unloaded "lib/brief.sh" "amend with the same arguments"
   fi
   if [ -n "$prior" ]; then
     old_sa="$(line_field "$prior" suites_allowed)"
@@ -565,8 +560,7 @@ EOF
     return 2
   fi
   printf '%s\n' "$row" >> "$ROSTER_FILE" 2>/dev/null || {
-    die "REFUSED — could not write to $ROSTER_FILE."
-    return 2
+    poker_unwritten "$ROSTER_FILE" "amend with the same arguments"
   }
   poker_hand amend "$AMEND_REASON" "name=$aid" 2>/dev/null || :
   pick="$(roster_row_for_id "$ROSTER_FILE" "$aid")" || pick=""
@@ -685,8 +679,7 @@ pv_header_cells() {
       exit 1
     fi
     if ! bionic_need brief.sh brief_contract; then
-      die "REFUSED — the brief library (lib/brief.sh) cannot be loaded from $BIONIC_LIB; nothing was written."
-      exit 2
+      poker_unloaded "lib/brief.sh" "amend with the same arguments"
     fi
 
     AM_OLD_FILES="$(line_field "$AM_ROW" files)"
@@ -778,8 +771,7 @@ EOF
     AM_A="$(poker_added ' ' "$AM_OLD_SA" "$AM_SA")"; [ -z "$AM_A" ] || AM_EV+=("suites=+$AM_A")
     [ -z "$AM_ADD_RUNS" ] || AM_EV+=("runs=+$AM_ADD_RUNS")
     printf '%s\n' "$AM_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
-      die "REFUSED — could not write to $ROSTER_FILE."
-      exit 2
+      poker_unwritten "$ROSTER_FILE" "amend with the same arguments"
     }
     [ -n "${AMEND_RULED:-}" ] || poker_hand amend "$AMEND_REASON" "${AM_EV[@]}" 2>/dev/null || :
     # The success line asks `roster_row_for_id`, the budget wall's own pick, whether the row just written is the one
@@ -887,7 +879,7 @@ EOF
     [ -z "${TA_DROP:-}" ] || poker_verb_task_drop
     plan_verb_open task-add
     TA_PLAN="$PV_PLAN"; REPO_REAL="$PV_REPO"
-    bionic_need proof.sh proof_question_ok || { die "REFUSED — lib/proof.sh cannot be loaded from $BIONIC_LIB; nothing is born. Fix: reinstall the plugin, then run again."; exit 2; }
+    poker_need proof.sh proof_question_ok "task-add $TA_ID with the same arguments"
     TA_CUR="${PV_CUR%[ab]}"
     case "$TA_CUR" in
       ''|*[!0-9]*)
@@ -1047,7 +1039,7 @@ EOF
           exit 1
         fi
         TA_MV="$(_proof_moved_to "$TA_PLAN" "$TA_BID")" \
-          || { die "task-add refused — the run's facts could not be read, so the moves of $(clean "$TA_BID") are not known; nothing is born. Run again: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID with the same operands"; exit 2; }
+          || poker_fold_unread "task-add $TA_ID with the same arguments"
         if [ "$TA_MV" = defer ]; then
           die "task-add refused — $(clean "$TA_BID") was moved to defer, and its newest move stands: $(clean "$(proof_move_line "$TA_PLAN" "$TA_BID")"); $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix '<why>', then task-add again."
           exit 1
@@ -1063,8 +1055,7 @@ EOF
           0) case ",$TA_DIAG," in *",${UNITS_DIAG%%$'\t'*},"*) ;; *) [ -z "$UNITS_DIAG" ] || TA_DIAG="${TA_DIAG:+$TA_DIAG,}${UNITS_DIAG%%$'\t'*}" ;; esac ;;
           1) die "task-add refused — $(clean "$UNITS_DIAG_REC") is a failed confirming read of $UNITS_DIAG_Q, after $(clean "$UNITS_DIAG_BEFORE") failed, and no diagnosis of $UNITS_DIAG_Q is recorded since its proof at $UNITS_DIAG_AT; nothing is born. Record the diagnosis, then task-add $TA_ID again: bash ${HOOK_DIR}/session-poker.sh diagnose $UNITS_DIAG_Q '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes>"
              exit 1 ;;
-          *) die "task-add refused — the run's facts could not be read, so whether $(clean "$TA_BID") owes a diagnosis is not known; nothing is born. Run again: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID with the same operands"
-             exit 2 ;;
+          *) poker_fold_unread "task-add $TA_ID with the same arguments" ;;
         esac
         TA_RANK="${FR_S#S}$( [ "$FR_R" = on ] && printf 0 || printf 1 )"
         if [ -z "$TA_BEST" ] || [ "$TA_RANK" -lt "$TA_BEST" ]; then TA_BEST="$TA_RANK"; TA_BORN="review $FR_S $FR_R"; fi
@@ -1150,12 +1141,12 @@ EOF
       # person's reply to the ask `fourth-fix:<row>` its refusal opened.
       ta_ruled() {
         local rc
-        bionic_need said.sh said_answer || { die "task-add refused — $1; lib/said.sh cannot be loaded, so no ruling is read; nothing is born. run again: task-add $TA_ID --born … --ruled"; return 1; }
+        poker_need said.sh said_answer "task-add $TA_ID --born … --ruled" 1
         said_answer "fourth-fix:$TA_ID" "$TA_PLAN" "$REPO_REAL"; rc=$?
         case "$rc" in
           0) ;;
           1) die "task-add refused — $1; no answer to fourth-fix:$TA_ID yet: no message the person typed after its ask is one of its answers. Nothing is born; run again once they reply: task-add $TA_ID --born … --ruled"; return 1 ;;
-          2) die "task-add refused — $1; the conversation's record could not be read, so no ruling is known; nothing is born. run again: task-add $TA_ID --born … --ruled"; return 1 ;;
+          2) poker_unread "the conversation's record" "task-add $TA_ID --born … --ruled" 1 ;;
           *) die "task-add refused — $1; no ask of $TA_ID's fourth fix is open, so the person was not asked: ask first, by task-add $TA_ID --born … without --ruled, which opens it."; return 1 ;;
         esac
         TA_BY="$(git -C "$REPO_REAL" config user.name 2>/dev/null)"
@@ -1231,6 +1222,25 @@ EOF
     [ "$(ta_none "$TA_FILES")" = "$(ta_none "$TA_READ_FILES")" ] || TA_SHORT="${TA_SHORT}, its Files"
     [ "$TA_CELL_TASK" = "$TA_CELL" ] || TA_SHORT="${TA_SHORT}, its task cell's tags"
     [ -z "$TA_ART_CELL" ] || [ "$TA_ART_CELL" = "$(ta_cell artifact)" ] || TA_SHORT="${TA_SHORT}, its artifact"
+    # The row as task-add accepts it meets the plan card's own check before anything is written, its faults named at
+    # once; a fault elsewhere was judged at the plan's approval, so it is noted, not refused.
+    if [ -n "$TA_SHORT" ]; then
+      TA_COPY="$(mktemp "${TMPDIR:-/tmp}/bionic-row.XXXXXX")" || poker_unwritten "a scratch file in ${TMPDIR:-/tmp}" "task-add $TA_ID"
+      TA_LINE="$(ta_line "$TA_ID" files="$(ta_none "$TA_FILES")" task="$TA_CELL_TASK" ${TA_ART_CELL:+artifact="$TA_ART_CELL"})"
+      awk -v id="$TA_ID" -v line="$TA_LINE" '/^## / { t = ($0 ~ /^## [Tt]asks[ \t]*$/) }
+        t && $0 ~ /^[ \t]*[|]/ { c = $0; sub(/^[ \t]*[|][ \t]*/, "", c); sub(/[ \t]*[|].*/, "", c); if (c == id) { print line; next } } { print }' \
+        "$TA_PLAN" > "$TA_COPY"
+      TA_VIOL="$(units_runnable_of "$TA_PLAN" "$TA_COPY")"; TA_RC=$?; rm -f "$TA_COPY"
+    else
+      TA_VIOL="$(units_runnable "$TA_PLAN")"; TA_RC=$?
+    fi
+    [ "$TA_RC" -lt 2 ] || { die "REFUSED — $TA_VIOL; nothing is born. Fix: reinstall bionic, then task-add $TA_ID again."; exit 1; }
+    TA_FAULTS="$(printf '%s\n' "$TA_VIOL" | units_judged "$TA_ID" "$TA_VIOL")"
+    if printf '%s\n' "$TA_FAULTS" | /usr/bin/grep -q '^refuse'; then
+      die "REFUSED — $TA_ID cannot run as written; nothing is born. Edit it $PLAN_EDIT_HOW, then task-add $TA_ID again:"
+      printf '%s\n' "$TA_FAULTS" | sed -n 's/^refuse\t//p' >&2
+      exit 1
+    fi
     if [ -n "$TA_SHORT" ]; then
       die "REFUSED — $TA_ID is short of the row task-add accepts: ${TA_SHORT#, }. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Edit the ## Tasks table to these lines, $TA_ID first, then task-add $TA_ID again:"
       ta_line "$TA_ID" files="$(ta_none "$TA_FILES")" task="$TA_CELL_TASK" ${TA_ART_CELL:+artifact="$TA_ART_CELL"} >&2
@@ -1242,12 +1252,7 @@ EOF
       printf '%s\n' "$TA_VIOL" >&2
       exit 1
     fi
-    # The row meets the plan card's own check, every fault named at once.
-    if ! TA_VIOL="$(units_runnable "$TA_PLAN" "$TA_ID")"; then
-      die "REFUSED — $TA_ID cannot run as written; nothing is born. Edit it $PLAN_EDIT_HOW, then task-add $TA_ID again:"
-      printf '%s\n' "$TA_VIOL" >&2
-      exit 1
-    fi
+    printf '%s\n' "$TA_FAULTS" | sed -n 's/^note\t//p' | while IFS= read -r TA_T; do say "note — judged at the plan's approval, so not refused: $TA_T"; done
 
     # The raise is written first, so a refused raise births no row; then one born event, through the one writer, carries
     # the rating and findings, or the regression and its record.
@@ -1317,8 +1322,7 @@ EOF
     fi
     units_loop_stop "$PV_PLAN" "$DG_Q"; DG_RC=$?
     if [ "$DG_RC" = 2 ]; then
-      die "REFUSED — the run's facts could not be read, so whether $DG_Q owes a diagnosis is not known. Nothing was written. Run again: bash ${HOOK_DIR}/session-poker.sh diagnose with the same operands"
-      exit 2
+      poker_fold_unread "diagnose with the same arguments"
     fi
     if [ -z "$UNITS_DIAG_Q" ]; then
       die "REFUSED — no failed confirming read of $DG_Q is the newest reading: a first failed reading's findings are fixed directly, and a diagnosis answers a reading that failed again after them. Nothing was written. Fix each finding directly: bash ${HOOK_DIR}/session-poker.sh task-add <row> --born <record>#<n>"
@@ -1335,8 +1339,7 @@ EOF
              exit 1 ;;
         1:*|3:*) die "REFUSED — $POKER_LOOP_SAID Nothing was written. Once they reply another pass, run the same diagnose again; on waive: bash ${HOOK_DIR}/session-poker.sh waive $DG_Q"
              exit 1 ;;
-        *) die "REFUSED — the conversation's record could not be read, so the person's reply to waive:$DG_Q is not known. Nothing was written. Run again: bash ${HOOK_DIR}/session-poker.sh diagnose with the same operands"
-           exit 2 ;;
+        *) poker_unread "the conversation's record" "diagnose with the same arguments" ;;
       esac
     elif [ -n "$UNITS_LOOP_FULL" ]; then
       die "REFUSED — the passes of $DG_Q are full: $UNITS_LOOP_N diagnoses, review-loop-cap: $(units_review_loop_cap "$PV_PLAN")$( [ "$UNITS_LOOP_CAP" = "$(units_review_loop_cap "$PV_PLAN")" ] || printf ' and %s more passes the person allowed' "$(( UNITS_LOOP_CAP - $(units_review_loop_cap "$PV_PLAN") ))"). Nothing was written. The fixes of ${UNITS_DIAG%%$'\t'*} go ahead: bash ${HOOK_DIR}/session-poker.sh task-add <row> --born <record>#<n>; if the next reading fails, the person is asked."
@@ -1430,8 +1433,7 @@ PBF_EOF
       exit 1
     fi
     if ! bionic_need plan-read.sh plan_read_section; then
-      die "REFUSED — the plan parser (lib/plan-read.sh) cannot be loaded from $BIONIC_LIB. Nothing was written. Fix: reinstall the plugin, then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID"
-      exit 2
+      poker_unloaded "lib/plan-read.sh" "brief $BRF_ID"
     fi
     BRF_ROWS="$(plan_read_rows "$PV_PLAN" Tasks 2>/dev/null)" || BRF_ROWS=""
     if [ -z "$BRF_ROWS" ]; then
@@ -1452,8 +1454,7 @@ PBF_EOF
     fi
     BRF_LABELS="$(poker_brief_labels)" || BRF_LABELS=""
     if [ -z "$BRF_LABELS" ]; then
-      die "REFUSED — the shipped scaffold cannot be read (${HOOK_DIR}/../skills/canonical-sdlc/dispatch.md, its ### Scaffold fence); a brief is rendered from it, never from a copy. Nothing was written."
-      exit 2
+      poker_unread "the shipped scaffold (${HOOK_DIR}/../skills/canonical-sdlc/dispatch.md, its ### Scaffold fence, which a brief is rendered from)" "brief $BRF_ID $BRF_NAME"
     fi
     # The cells are named by the table's header; a cell the table lacks is empty.
     BRF_CELLS="$(plan_read_row "$PV_PLAN" Tasks id "$BRF_ID")"
@@ -1480,8 +1481,7 @@ PBF_EOF
     fi
     BRF_OUT="$BRF_RECDIR/briefs/$BRF_NAME.md"
     if ! bionic_need brief.sh brief_contract || ! declare -F brief_mark >/dev/null 2>&1; then
-      die "REFUSED — the brief's mark (lib/brief.sh) cannot be loaded from $BIONIC_LIB. Nothing was written. Fix: reinstall the plugin, then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
-      exit 2
+      poker_unloaded "lib/brief.sh" "brief $BRF_ID $BRF_NAME"
     fi
     # The mark names the row and the name; a file this verb wrote is known by the mark's opening words whatever its sum.
     BRF_MARKED="<!-- brief: rendered from row $BRF_ID for $BRF_NAME;"
@@ -1622,7 +1622,7 @@ $BRF_PINNED"; fi
     poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_status "$BRF_ID"; BRF_STATUS="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^state=//p')"
     # The landing script by its path, a sibling of the library's directory, so the brief's command runs as written.
     BRF_LANDSH="$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/spawn-worktree.sh"
-    BRF_BODY="$(mktemp "${TMPDIR:-/tmp}/brief.XXXXXX")" || { die "REFUSED — no scratch file can be made. Nothing was written."; exit 2; }
+    BRF_BODY="$(mktemp "${TMPDIR:-/tmp}/brief.XXXXXX")" || poker_unwritten "a scratch file in ${TMPDIR:-/tmp}" "brief $BRF_ID $BRF_NAME"
     case "$BRF_SIZE" in ''|*[!0-9]*) BRF_BIG=no ;; *) if [ "$BRF_SIZE" -ge 15 ]; then BRF_BIG=yes; else BRF_BIG=no; fi ;; esac
     BRF_PROG="$(poker_brief_record_entry "$BRF_FILES" progress "$BRF_ID")"
     # A writer of code may run the project's landing command, the one its landing runs (lib/roots.sh `landing_command`).
@@ -1707,8 +1707,7 @@ BRF_EOF
     mkdir -p "${BRF_OUT%/*}" 2>/dev/null
     if ! mv -f "$BRF_BODY" "$BRF_OUT" 2>/dev/null; then
       rm -f "$BRF_BODY"
-      die "REFUSED — $BRF_OUT cannot be written. The plan is unchanged."
-      exit 2
+      poker_unwritten "$BRF_OUT" "brief $BRF_ID $BRF_NAME"
     fi
     if [ -n "$BRF_JUDG" ]; then BRF_SAID="the plan's section for $BRF_ID"; elif [ -n "$UNITS_KEPT" ]; then BRF_SAID="NONE — $BRF_ID had no words when $UNITS_KEPT; give its writer a ruling"
     else BRF_SAID="NONE — the plan has no words for $BRF_ID; write its section and render again"; fi
@@ -2149,8 +2148,7 @@ RR_MATRIX
   poker_verb_release_approval() {
     local nm line key reply ac tier st au ruled person why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again fo fw fs fd ad od mk fk ftl u ua ub uc
     if ! bionic_need proof.sh proof_last_line || ! _proof_reader_load; then
-      die "REFUSED — the release approval card is read through lib/proof.sh, which cannot be loaded from $BIONIC_LIB; nothing is written."
-      exit 2
+      poker_unloaded "lib/proof.sh or lib/reader.sh" "release-approval with the same arguments"
     fi
     plan_verb_open release-approval
     _proof_facts_libsum || :; plan_read_hold "$PV_PLAN" || :
@@ -2257,8 +2255,7 @@ RR_WAIVES
     RR_ACP=0; RR_ACY=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}" "$RR_HEAD")"; then
-      die "REFUSED — the release approval card asks walls.sh for each matrix row's ruling, and $BIONIC_LIB/walls.sh cannot be loaded or the run's facts could not be read; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh $RR_AGAIN"
-      exit 2
+      poker_unread "each matrix row's ruling (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
     while IFS=$'\037' read -r ac tier st au ruled person reason; do
       [ -n "$ac" ] || continue
@@ -2755,8 +2752,7 @@ RR_AGAINST_EOF
     local rc
     said_load || exit 2
     if ! bionic_need proof.sh proof_branch_head || ! bionic_need fields.sh line_field_v || ! bionic_need said.sh said_messages; then
-      die "REFUSED — the reply is read through lib/proof.sh, lib/fields.sh and lib/said.sh, and one cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-      exit 2
+      poker_unloaded "lib/proof.sh, lib/fields.sh or lib/said.sh" reply
     fi
     plan_verb_open reply
     RP_DIR="$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")"
@@ -2783,13 +2779,12 @@ RR_AGAINST_EOF
     RP_SETTLED=$'\n'"$(sed -n -E 's/^(applied|withheld): ([^ ]+).*/\2/p' "$RP_CARD" 2>/dev/null | sed 's/$/ /')"$'\n'
     said_messages reply:release "$PV_PLAN" "$PV_REPO"; rc=$?
     case "$rc" in
-      2) die "REFUSED — the conversation's record could not be read, so no reply to $RP_CARD is known; the plan is unchanged. run again: session-poker.sh reply"; exit 2 ;;
+      2) poker_unread "the conversation's record" reply ;;
       3) die "REFUSED — the card's ask reply:release is not open, so no message answers $RP_CARD; the plan is unchanged. Fix: render it again with release-approval, show that page to the person, and run reply on their answer."; exit 1 ;;
     esac
     RP_FORMS="$(owed_answers_of reply:release "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
     if ! poker_hold_make; then
-      die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose the reply's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written and the plan is unchanged. Fix: make ${TMPDIR:-/tmp} writable or reinstall the plugin, then run again: bash $HOOK_DIR/session-poker.sh reply"
-      exit 2
+      poker_unwritten "a hold in ${TMPDIR:-/tmp} for the reply's lines, or lib/log.sh, which writes it," reply
     fi
     RP_DONE=0; RP_HELD=0; RP_PAGE=""; RP_SAID=""; RP_LAST=""; RP_USED=0; RP_YES=""; RP_TAKEN=""
     RP_LEFT="$(printf '%s\n' "$RP_TABLE" | /usr/bin/grep -c '|key=')"
@@ -2844,8 +2839,7 @@ RP_MSGS
     fi
     [ "$RP_LEFT" -gt 0 ] || poker_held rp_owed_close reply:release "$RP_LAST"
     if ! poker_hold_put; then
-      die "REFUSED — the reply's lines could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written); nothing is written and $RP_CARD is as it was. Fix: make the record directory beside the plan writable, then run again: bash $HOOK_DIR/session-poker.sh reply"
-      exit 2
+      poker_unwritten "the reply's lines in the run's log of $PV_PLAN (make the record directory beside the plan writable; $RP_CARD is as it was)" reply
     fi
     printf '%s' "$RP_PAGE" >> "$RP_CARD"
     [ "$RP_LEFT" -gt 0 ] || printf 'replied: at=%s reply=%s message=%s\n' "$(iso_now)" "$RP_HOW" "${RP_LAST%% *}" >> "$RP_CARD"
@@ -2871,8 +2865,7 @@ RP_MSGS
   poker_verb_order() {
     local sid mode=log root log open plan="" run line
     if ! declare -F gate_order_of >/dev/null 2>&1; then
-      die "REFUSED — the order lookup (lib/gate.sh gate_order_of) cannot be loaded from $BIONIC_LIB; nothing was written."
-      exit 2
+      poker_unloaded "lib/gate.sh" order
     fi
     sid="$(session_id 2>/dev/null)" || sid=""
     root="$(project_root_or_refuse "$PWD")" || exit 2
@@ -2902,16 +2895,14 @@ RP_MSGS
       # A bionic folder made here gets its ignore file, as the handoff's does: the log is never tracked.
       [ -d "$root/.bionic" ] || { mkdir -p "$root/.bionic" 2>/dev/null && printf '*\n' > "$root/.bionic/.gitignore"; }
       if ! mkdir -p "${log%/*}" 2>/dev/null || ! printf '%s\n' "$line" >> "$log" 2>/dev/null; then
-        die "REFUSED — $log cannot be written; nothing was written."
-        exit 2
+        poker_unwritten "$log" order
       fi
       say "order — $OR_AT, in $log (no run is bound)."
       exit 0
     fi
     if ! bionic_need proof.sh proof_order_event \
        || ! proof_order_event "$plan" "$OR_KIND" "$PK_SAID" "${PK_FIELDS[@]:1}"; then
-      die "REFUSED — the order cannot be appended to the run's log of $plan (lib/proof.sh proof_order_event from $BIONIC_LIB); nothing was written. run again: session-poker.sh order"
-      exit 2
+      poker_unwritten "the order in the run's log of $plan" order
     fi
     say "order — $OR_AT, in the run's log of $plan; the plan is unchanged."
     exit 0
@@ -2925,8 +2916,7 @@ RP_MSGS
     local head jc who
     plan_verb_open check-from
     if ! bionic_need proof.sh proof_approval_event; then
-      die "REFUSED — lib/proof.sh cannot be loaded from $BIONIC_LIB; nothing was written. needs: the person — the plugin's lib/ restored; then run again: session-poker.sh check-from"
-      exit 2
+      poker_unloaded "lib/proof.sh" check-from
     fi
     head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
     jc="$head"; [ -z "$CF_AT" ] || jc="$(git -C "$PV_REPO" rev-parse --verify -q "${CF_AT}^{commit}" 2>/dev/null)" || jc=""
@@ -2941,8 +2931,7 @@ RP_MSGS
     fi
     poker_latest "$PV_PLAN" || exit 1
     if ! proof_approval_event "$PV_PLAN" judge "by=$who" "head=$jc" "${PK_FIELDS[@]}"; then
-      die "REFUSED — the judge event could not be appended to the run's log of $PV_PLAN; the judge is unchanged. run again: session-poker.sh check-from"
-      exit 2
+      poker_unwritten "the judge event in the run's log of $PV_PLAN" check-from
     fi
     say "check-from — the release check is judged by ${jc:0:12}'s copy from now on, on the word of $who in session $SAID_SESSION, appended to the run's log of $PV_PLAN."
     exit 0
@@ -2984,8 +2973,7 @@ RP_MSGS
     if ! { mkdir -p "${to%/*}" && bionic_need root.sh bionic_new && bionic_new "$to.promote" \
            && cp "$src" "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$to"; }; then
       [ -z "$BIONIC_NEW" ] || rm -f "$BIONIC_NEW"
-      die "REFUSED — cannot write $to. Nothing was copied."
-      exit 2
+      poker_unwritten "$to (nothing was copied)" "promote with the same arguments"
     fi
     if [ "$top" = "$root" ]; then
       say "promote — ${src#"$root"/} is promoted to ${to#"$root"/}."

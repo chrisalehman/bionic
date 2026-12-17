@@ -89,7 +89,6 @@ _owed_clean() {  # <value> -> the value with | TAB CR LF folded to a space
 # owed_now -> now, ISO-UTC (BIONIC_NOW_EPOCH when a number).
 owed_now() { epoch_iso "$(time_now)"; }
 
-# _owed_dir_ok <store> -> 0 when neither it nor its directory is a link.
 _owed_dir_ok() {
   local d="${1%/*}"
   [ -L "$d" ] && return 1
@@ -339,45 +338,58 @@ owed_never_covered() {
   while IFS='|' read -r a g; do
     read -ra g <<< "$g"
     for e in "${g[@]}"; do
-      case "$1" in $e) ;; *) case "$e" in $1) ;; *) continue; esac; esac
-      echo "$a"; return
+      case "$1" in $e) echo "$a"; return ;; esac
     done
   done <<< "$OWED_NEVER_COVERED"
   return 1
 }
 
-owed_scope_key() {
-  case "$1" in
-    approval:[A-Za-z0-9*]*) case "${1#*:}" in *[!A-Za-z0-9._*-]*) return 1; esac; echo "approve:${1#*:}" ;;
-    budget:[A-Za-z0-9]*) case "${1#*:}" in *[!A-Za-z0-9._-]*) return 1; esac; echo "$1" ;;
-    *) return 1
-  esac
-}
+# owed_waiting <plan> -> `<name> TAB <row> TAB <sum>` per approval a Tasks row waits on, the sum of its planned cells.
+owed_waiting() (
+  set -o pipefail
+  bionic_need plan-read.sh plan_read_waits || exit 2
+  { plan_read_rows "${1:-}" Tasks && printf '\034\n' && plan_read_waits "$1"; } 2>/dev/null | awk -F'\t' '
+    $0 == "\034" { w = 1; next }
+    !w { id = ""; s = ""
+      for (i = 1; i <= NF; i++) { e = index($i, "="); k = substr($i, 1, e - 1)
+        if (k == "id") id = substr($i, e + 1); else if (k ~ /^(step|kind|task|deps|files)$/) s = s "\037" $i }
+      if (id != "") T[id] = s; next }
+    $2 == "wait" && ($1 in T) && $3 ~ /^approval:[A-Za-z0-9][A-Za-z0-9._-]*$/ { print substr($3, 10) "\t" $1 "\t" T[$1] }' \
+  | while IFS=$'\t' read -r name id text; do
+      s="$(printf '%s' "$text" | cksum)" || exit 2
+      printf '%s\t%s\t%s\n' "$name" "$id" "${s// /.}"
+    done
+)
 
 owed_standing() {
   bionic_need reader.sh reader_kept_read || return 2
   reader_kept_read "$1" state '$1 == "rule" && line_kv("scope") != "" { u = line_kv("used"); gsub(",", " ", u)
-      print line_kv("key") "\t" line_kv("scope") "\t" line_kv("at") "\t" line_kv("said") "\t" u }'
+      print line_kv("key") "\t" line_kv("scope") "\t" line_kv("at") "\t" line_kv("said") "\t" u "\t" line_kv("covers") }'
 }
 
+# _owed_covered <key> -> 0 when an early yes lists <key> with each row now waiting on it, at its sum.
 _owed_covered() {
-  local n g a w u st
+  local n g a w u c st k="${1#approve:}" now="" e
   case "$1" in approve:standing.*|approve:*[!A-Za-z0-9._-]*) return 1 ;; approve:?*) ;; *) return 1 ;; esac
   [ -f "$_OWED_P" ] && ! owed_never_covered "$1" >/dev/null && bionic_need log.sh log_append || return 1
-  while IFS=$'\t' read -r n g a w u; do
-    g="$(owed_scope_key "$g")" || continue
-    case "$1" in $g) ;; *) continue ;; esac
-    case " $u" in *" ${1#*:}@"*) ;; *) RUN_LOG="$_OWED_F" log_append approval "key=${1#*:}" "by=$n" "said=$w" >/dev/null 2>&1 || return 1 ;; esac
+  while IFS=$'\037' read -r n g a w u c; do
+    case ",$c" in *",$k:"*) ;; *) continue ;; esac
+    [ -n "$now" ] || now="$(owed_waiting "$_OWED_P" | awk -F'\t' -v k="$k" '$1 == k { print $1 ":" $2 ":" $3 }')" || return 1
+    [ -n "$now" ] || return 1
+    for e in $now; do case ",$c," in *",$e,"*) ;; *) continue 2 ;; esac; done
+    case " $u" in *" $k@"*) ;; *) RUN_LOG="$_OWED_F" log_append approval "key=$k" "by=$n" "said=$w" >/dev/null 2>&1 || return 1 ;; esac
     st="$(_owed_last "$1")" && case "$st" in open*) _owed_act "$_OWED_F" - "$1" "$(_owed_round "$st")" "reply=$n" ;; esac
     return 0
-  done <<< "$(owed_standing "$_OWED_P")"
+  done <<< "$(owed_standing "$_OWED_P" | tr '\t' '\037')"
   return 1
 }
 
+# owed_standing_asked <n> <plan> <root> -> the fields its open ask gives the approval; 1 none.
 owed_standing_asked() {
   owed_lines "$2" "$3" | awk -F'|' -v key="approve:standing.$1" "$_READER_AWK"'
     line_kv("key") == key { st = line_kv("state"); t = line_kv("title") }
-    END { if (st != "open" || split(t, w, " ") != 3) exit 1; print (w[1] == "lift") ? "lifted=1" : "scope=" w[3] }'
+    END { n = split(t, w, " "); if (st != "open") exit 1
+      if (w[1] == "lift" && n == 3) print "lifted=1"; else if (w[1] == "give" && n == 4) print "scope=" w[3] " covers=" w[4]; else exit 1 }'
 }
 
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.
