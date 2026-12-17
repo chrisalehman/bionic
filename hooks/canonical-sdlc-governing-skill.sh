@@ -48,8 +48,7 @@ fi
 # In scope: under an artifact directory of the docs root, with an enforced name.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 # The project root is lib/root.sh `project_root`, a linked worktree mapped onto its main
-# repository, so every worktree shares one `.bionic/`. `docs-root:` in config.yaml moves
-# the docs root from <root>/.bionic/docs/.
+# repository, so every worktree shares one `.bionic/`, whose docs/ is the docs root.
 
 # Paths are compared in physical form, or a project reached through a symlink (macOS /tmp)
 # would be false-blocked. `.` and `..` fold lexically first (`path_normal`), since the climb
@@ -258,7 +257,6 @@ if [ "$EVENT" = "PostToolUse" ]; then
   # Both sides physicalized, as the wall below does.
   GS_BIND_TARGET=$(physicalize "$FILE_PATH")
   GS_BIND_DOCS=$(physicalize "$(docs_root "$GS_BIND_SAY_ROOT")")
-  GS_BIND_DEFAULT=$(physicalize "$GS_BIND_SAY_ROOT/.bionic/docs")
   GS_BIND_FOLDED=""
   if [ -n "$GS_BIND_ROOT" ]; then
     case "$GS_BIND_TARGET" in
@@ -272,14 +270,12 @@ if [ "$EVENT" = "PostToolUse" ]; then
   #
   #   run      a plan or incident of this root: the only shape that binds
   #   docs     under its docs tree, neither
-  #   default  under `<root>/.bionic/docs` while `docs-root:` points elsewhere
   #   foreign  a plan path of another root
   #   other    not a bionic artifact: nothing is said
   GS_BIND_SHAPE=other
   case "$GS_BIND_TARGET" in
     "$GS_BIND_DOCS"/plans/*|"$GS_BIND_DOCS"/incidents/*) GS_BIND_SHAPE=run ;;
     "$GS_BIND_DOCS"/*)                                   GS_BIND_SHAPE=docs ;;
-    "$GS_BIND_DEFAULT"/*)                                GS_BIND_SHAPE=default ;;
     */docs/plans/*|*/docs/incidents/*)                   GS_BIND_SHAPE=foreign ;;
   esac
   [ "$GS_BIND_SHAPE" = other ] && exit 0
@@ -297,9 +293,6 @@ if [ "$EVENT" = "PostToolUse" ]; then
   case "$GS_BIND_SHAPE" in
     docs)
       gs_bind_decline "not under plans/ or incidents/ of $GS_BIND_DOCS"
-      exit 0 ;;
-    default)
-      gs_bind_decline "the engaged root's docs root is $GS_BIND_DOCS, not $GS_BIND_DEFAULT"
       exit 0 ;;
     foreign)
       gs_bind_decline "outside the engaged root $GS_BIND_ROOT"
@@ -482,7 +475,7 @@ if [ "$UNDER_DOCS_ROOT" -eq 0 ]; then
       adr-*.md)                    MISPLACED_SUBDIR=adrs ;;
       *)                           MISPLACED_SUBDIR=plans ;;
     esac
-    _gs_refuse misplaced "$DOCS_ROOT" "$MISPLACED_SUBDIR" "$PROJECT_ROOT_FROM_PATH"
+    _gs_refuse misplaced "$DOCS_ROOT" "$MISPLACED_SUBDIR"
   fi
   # A write into a `.bionic` tree that is not the pinned one is refused.
   # [WALL: tests/canonical-sdlc-governing-skill.test.sh]

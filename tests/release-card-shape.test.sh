@@ -18,6 +18,8 @@
 # case says before MUT-1 to MUT-3 read their refusals, and LEN-2, ANY-2 and ANY-5 show the same checks pass the cards drawn.
 # ANY-0 proves the made run draws every decision and section before ANY-1 to ANY-5 read it; ANY-2 reads more than 20
 # lines outside, and ANY-5 pairs each count line with the record's entries under its section.
+# CELL-0 proves the spec's copy draws as written before CELL-2 reads a refusal of it; CELL-3 proves the decision
+# extractor finds the kept card's decision before CELL-5 counts it over the shared cell.
 
 set -uo pipefail
 
@@ -277,5 +279,41 @@ expect_eq "MUT-0 precondition: the long copy holds one line past the constant ou
 expect_eq "MUT-1 AC-7.4 the card one line too long is refused by the length check alone" "outside" "$(shape_refusals "$M_LONG")"
 expect_eq "MUT-2 AC-7.4 the card with its decisions moved last is refused by the order checks" "first order" "$(shape_refusals "$M_LAST")"
 expect_eq "MUT-3 AC-7.4 the card with one decision of seven lines is refused, naming the decision, by the decision check alone" "decision" "$(shape_refusals "$M_DEC")"
+
+section "CELL: a Criterion cell holds criterion ids joined by commas; the design card refuses any other words, naming the cell"
+# fails-when: the design card draws a spec whose Criterion cell holds words that are no criterion, so the cell is skipped
+# or read as one name later; it refuses a cell naming two criteria; the release card's decision for a criterion of a
+# shared cell leaves out that row's approach, or names the pair as one criterion.
+FR_SPEC="$FR/bionic/.bionic/docs/specs/epic-23-bionic-tech-debt/wave-60-read-the-log.spec.md"
+# cell_card <cell> -> the design card over a copy of the frozen spec with one Criterion cell reading <cell>: `rc=<exit>`
+# and its stderr
+cell_card() {
+  local c="$SANDBOX/cell.spec.md"
+  awk -v cell="$1" '{ if (index($0, "| REQ-12 |") == 1) sub(/[|] AC-12[.]1 [|]/, "| " cell " |"); print }' "$FR_SPEC" > "$c"
+  bash "$CARD_SH" step2 "$c" > /dev/null 2> "$SANDBOX/cell.err"; printf 'rc=%s\n' "$?"; cat "$SANDBOX/cell.err"
+}
+expect_eq "CELL-0 precondition: the frozen spec holds the AC-12.1 row, and its copy draws as written, exit 0" "1|rc=0" \
+  "$(gc '^| REQ-12 | [^|]* | AC-12\.1 |' "$FR_SPEC")|$(cell_card 'AC-12.1')"
+expect_eq "CELL-1 AC-11.2 a cell naming two criteria, with or without a blank after the comma, draws" "rc=0|rc=0" \
+  "$(cell_card 'AC-12.1, AC-33.3')|$(cell_card 'AC-12.1,AC-33.3')"
+for CELL_WORDS in 'see AC-12.1 and AC-33.3' 'AC-12.1 the card over wave 58' 'AC-12.1,'; do
+  CELL_OUT="$(cell_card "$CELL_WORDS")"
+  expect_eq "CELL-2 AC-11.2 a cell reading '$CELL_WORDS' is refused at the design card, naming its row and the cell" "rc=64|1" \
+    "$(printf '%s\n' "$CELL_OUT" | head -1)|$(printf '%s\n' "$CELL_OUT" | gc -F "REQ-12: the Criterion cell '$CELL_WORDS'")"
+done
+# The release card over the frozen run with one criterion moved into another's cell: each is its own decision, and
+# each sentence names the shared row's approach.
+CELL_APPROACH="2.8.0's card over wave 58's run, and each fixed line driven"
+cell_decisions() { gc -E "^[0-9]+\. AC-(12\.1|33\.3) \($CELL_APPROACH\)" "$1"; }
+expect_eq "CELL-3 precondition: the kept card holds AC-12.1's decision with its row's approach, and AC-33.3's with its own" "1|1" \
+  "$(cell_decisions "$CARD_OUT")|$(gc -E '^[0-9]+\. AC-33\.3 \(the numbers record read as text' "$CARD_OUT")"
+awk '{ if (index($0, "| REQ-33 |") == 1 && index($0, "| AC-33.3 |")) next
+       if (index($0, "| REQ-12 |") == 1) sub(/[|] AC-12[.]1 [|]/, "| AC-12.1, AC-33.3 |"); print }' "$FR_SPEC" > "$SANDBOX/shared.spec.md" \
+  && cp "$SANDBOX/shared.spec.md" "$FR_SPEC"
+frozen_draw "$FR" --preview > "$SANDBOX/cell-card.out" 2> "$SANDBOX/cell-card.err"; CELL_RC=$?
+expect_eq "CELL-4 the frozen spec now holds the two criteria in one cell and no AC-33.3 row of its own, and the card draws, exit 0" "1|0|0" \
+  "$(gc -F '| AC-12.1, AC-33.3 |' "$FR_SPEC")|$(gc -F '| AC-33.3 |' "$FR_SPEC")|$CELL_RC"
+expect_eq "CELL-5 AC-11.1 each criterion of the shared cell is its own decision, its sentence naming the shared row's approach" "2" \
+  "$(cell_decisions "$SANDBOX/cell-card.out")"
 
 finish

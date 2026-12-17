@@ -209,6 +209,12 @@ if [ -L "$ORDERS_FILE" ]; then
 fi
 
 SWEEPER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-sweeper.sh"
+state_dir_made() {
+  mkdir -p "$STATE_DIR" 2>/dev/null
+  [ -d "$STATE_DIR" ] && return 0
+  die "REFUSED — the state directory could not be created ($STATE_DIR)."
+  exit 2
+}
 
 # The machine's clock, never a suite's pinned one.
 now_epoch() { date -u +%s; }
@@ -251,8 +257,7 @@ $(awk -v pfx="roster-state/${ROSTER_VERSION}|" '
       sub(/^ +/, "", name)
       sub(/ +$/, "", name)
       name = substr(name, 1, 400)
-      # An empty name could never match a caller name, which the standdown loop already
-      # requires to be non-empty, so it is dropped rather than carried.
+      # An empty name matches no caller name, so it is dropped.
       if (name == "") next
       if (!(name in row)) order[++n] = name
       row[name] = $0
@@ -334,11 +339,7 @@ case "$VERB" in
     _target="$(line_field_clean "$ORDER_TARGET" 400)"
     [ -n "$_target" ] || usage "order needs a non-empty target."
 
-    mkdir -p "$STATE_DIR" 2>/dev/null
-    if [ ! -d "$STATE_DIR" ]; then
-      die "REFUSED — the state directory could not be created ($STATE_DIR)."
-      exit 2
-    fi
+    state_dir_made
 
     _at="${ORDER_AT:-$(now_epoch)}"
     [ -f "$ORDERS_FILE" ] || printf '# bionic stop orders — schema %s — machine-local, safe to delete\n' \
@@ -572,11 +573,7 @@ EOF
       die "REFUSED — $_target is not listed by the fresh panel; nothing was recorded."
       exit 2
     fi
-    mkdir -p "$STATE_DIR" 2>/dev/null
-    if [ ! -d "$STATE_DIR" ]; then
-      die "REFUSED — the state directory could not be created ($STATE_DIR)."
-      exit 2
-    fi
+    state_dir_made
     _at="${ORDER_AT:-$(now_epoch)}"
     [ -f "$ORDERS_FILE" ] || printf '# bionic stop orders — schema %s — machine-local, safe to delete\n' \
       "$ORDER_SCHEMA" >> "$ORDERS_FILE" 2>/dev/null

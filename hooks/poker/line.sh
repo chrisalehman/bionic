@@ -32,10 +32,7 @@ deliver_check() {
   local row kind files wt status art docs drel abs real rel e n=0 cands="" call fix wb head sid roster rulings live lrc pl
   local st sn
   call="bash $HOOK_DIR/session-poker.sh"
-  if ! bionic_need proof.sh proof_branch_head || ! bionic_need plan-read.sh plan_walk_rows; then
-    die "REFUSED — the proof record (lib/proof.sh) or the plan reader (lib/plan-read.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-    exit 2
-  fi
+  poker_need proof.sh proof_branch_head tick; poker_need plan-read.sh plan_walk_rows tick
   row="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v id="$PV_ID" '$1 == id { print; exit }')"
   if [ -z "$row" ]; then
     die "REFUSED — the ## Tasks table of $PV_PLAN carries no row $PV_ID; the plan is unchanged."
@@ -122,8 +119,7 @@ DELIVER_FILES
   # is known by `plan_walk_rows` alone, whatever its record is named.
   if plan_walk_rows "$PV_PLAN" 2>/dev/null | awk -v id="$PV_ID" '$0 == id { f = 1 } END { exit !f }'; then RL_WALK="$rel"; fi
   if [ "$kind" = review ] || [ -n "$RL_WALK" ]; then
-    pl="$(proof_lines "$PV_PLAN")" \
-      || { die "REFUSED — the run's facts cannot be read, so whether the registration $PV_ID owes stands is not known; the next tick asks again."; exit 2; }
+    pl="$(proof_lines "$PV_PLAN")" || poker_fold_unread tick
   fi
   if [ "$kind" = review ]; then
     if [ -z "$(printf '%s\n' "$pl" | awk -v rec="$rel" "$(proof_awk)"'
@@ -150,10 +146,7 @@ DELIVER_FILES
       exit 2
     fi
     e="$( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && matrix_load "$PV_PLAN" >/dev/null 2>&1 && printf 'ok\n%s' "$MATRIX_CELLS" )"
-    if [ -z "$e" ]; then
-      die "REFUSED — the plan's criteria cannot be read, so whether the walk $PV_ID registers discharged one is not known; run the registration again: $call proof-add walk $RL_WALK."
-      exit 2
-    fi
+    [ -n "$e" ] || poker_unread "the plan's criteria" "proof-add walk $RL_WALK"
     e="${e#ok}"
     if [ -n "$e" ] && [[ "$e" != *$'\037'discharged$'\037'* ]]; then
       die "REFUSED — $PV_ID registers $RL_WALK, and every criterion of the plan still reads pending; record a verdict table that confirms one criterion, then register it again: $call proof-add walk $RL_WALK, and the next tick lands it."
@@ -171,16 +164,10 @@ DELIVER_FILES
   # An integrate row lands with the entry's reviews rendered: its pull request would never carry a part rendered
   # after it. Nothing to render holds nothing back.
   if [ "$kind" = integrate ]; then
-    if ! bionic_need line.sh line_reviews_state \
-       || ! e="$(mktemp "${TMPDIR:-/tmp}/deliver-reviews.XXXXXX")"; then
-      die "REFUSED — $PV_ID is the integrate row, and whether the release entry lists the plan's reviews cannot be read (lib/line.sh from $BIONIC_LIB); the plan is unchanged."
-      exit 2
-    fi
-    if ! line_reviews_state "$PV_PLAN" "$PV_REPO" "$head" "$wb" "$e"; then
-      rm -f "$e"
-      die "REFUSED — $PV_ID is the integrate row, and whether the release entry lists the plan's reviews cannot be read: $LINE_RV_SAID; the plan is unchanged."
-      exit 2
-    fi
+    poker_need line.sh line_reviews_state tick
+    e="$(mktemp "${TMPDIR:-/tmp}/deliver-reviews.XXXXXX")" || poker_unwritten "a temporary file in ${TMPDIR:-/tmp}" tick
+    line_reviews_state "$PV_PLAN" "$PV_REPO" "$head" "$wb" "$e" \
+      || { rm -f "$e"; poker_unread "the reviews the release entry lists for $PV_ID, the integrate row ($LINE_RV_SAID)" tick; }
     rm -f "$e"
     if [ "$LINE_RV_STATE" = renders ]; then
       die "REFUSED — $PV_ID is the integrate row, and the $LINE_RV_VER entry's ### The reviews on $wb does not list the plan's $LINE_RV_N review and waiver lines, so its pull request would carry the entry without them; render them before the pull request: $call reviews-part $PV_ID; the next tick lands it."
@@ -191,10 +178,7 @@ DELIVER_FILES
   # printed and stamped shown (`ruling_take_unread`), and the row lands at the next tick.
   sid="$(session_id)" || sid=""
   roster="$(roster_path "$PV_REPO" "$sid")"
-  if ! row_writer "$roster" "$PV_PLAN" "$PV_ID" "$(units_field "$row" agent)"; then
-    die "REFUSED — the row's writer cannot be read: lib/line.sh cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-    exit 2
-  fi
+  row_writer "$roster" "$PV_PLAN" "$PV_ID" "$(units_field "$row" agent)" || poker_unloaded "lib/line.sh, which reads the row's writer," tick
   if [ -n "$sid" ] && declare -F ruling_take_unread >/dev/null 2>&1 \
      && rulings="$(ruling_take_unread "$roster" "$ROW_WRITER" deliver)" && [ -n "$rulings" ]; then
     die "REFUSED — an orchestrator ruling for $(clean "$ROW_WRITER") is unread ($(printf '%s\n' "$rulings" | sed -n 's/^bionic ruling \([^ ]*\) .*/\1/p' | paste -sd, - | sed 's/,/, /g')); read it below, act on it; the next tick lands it."
@@ -473,8 +457,8 @@ record_row_land() {
   deliver_check
   # A row nobody launched is the orchestrator's own, and its landing says so.
   case "$ROW_WRITER" in ''|-|—) ROW_WRITER=orchestrator ;; esac
-  line_published_event "$PV_PLAN" "row=$PV_ID" "commit=$RL_COMMIT" kind=record "by=$ROW_WRITER" "why=$RL_ARTIFACT" >/dev/null || {
-    die "REFUSED — the run's log cannot take the landing of $PV_ID; nothing is landed."; exit 1; }
+  line_published_event "$PV_PLAN" "row=$PV_ID" "commit=$RL_COMMIT" kind=record "by=$ROW_WRITER" "why=$RL_ARTIFACT" >/dev/null \
+    || poker_unwritten "the landing of $PV_ID in the run's log" tick 1
   line_landing_writes "$PV_PLAN" "$PV_ID" "$RL_COMMIT" "$RL_AT" \
     || say "UNSETTLED $PV_ID — landed at $RL_COMMIT; the findings it settles are not moved or their asks not closed"
   say "landed $PV_ID — its record $RL_ARTIFACT at the working head $RL_COMMIT"
@@ -540,10 +524,8 @@ part_land() {
     die "REFUSED — $PT_BRANCH could not be moved from ${PT_HEAD:0:12} to ${LINE_RV_COMMIT:0:12}; nothing was published."
     exit 2
   fi
-  if ! line_published_event "$PV_PLAN" "part=$2" "commit=$LINE_RV_COMMIT" "branch=$PT_BRANCH" "tree=$PT_TREE" "by=$PV_ID"; then
-    die "REFUSED — $PT_BRANCH moved to ${LINE_RV_COMMIT:0:12}, and the run's log could not be written: append ev=published|part=$2|commit=$LINE_RV_COMMIT|branch=$PT_BRANCH|tree=$PT_TREE|by=$PV_ID to $(line_log "$PV_PLAN" 2>/dev/null || printf 'the log')."
-    exit 1
-  fi
+  line_published_event "$PV_PLAN" "part=$2" "commit=$LINE_RV_COMMIT" "branch=$PT_BRANCH" "tree=$PT_TREE" "by=$PV_ID" \
+    || poker_unwritten "the run's log ($PT_BRANCH moved to ${LINE_RV_COMMIT:0:12}; append ev=published|part=$2|commit=$LINE_RV_COMMIT|branch=$PT_BRANCH|tree=$PT_TREE|by=$PV_ID to $(line_log "$PV_PLAN" 2>/dev/null || printf 'the log') by hand)" "" 1
 }
 poker_verb_reviews_part() {
   local row kind status head ah tmp call="bash $HOOK_DIR/session-poker.sh"
@@ -552,11 +534,7 @@ poker_verb_reviews_part() {
     exit 1
   fi
   plan_verb_open reviews-part
-  if ! bionic_need line.sh line_reviews_state \
-     || ! declare -F proof_branch_head >/dev/null 2>&1; then
-    die "REFUSED — the renderer (lib/line.sh) or the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; nothing was rendered."
-    exit 2
-  fi
+  poker_need line.sh line_reviews_state "reviews-part $PV_ID"; poker_need proof.sh proof_branch_head "reviews-part $PV_ID"
   row="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v id="$PV_ID" '$1 == id { print; exit }')"
   if [ -z "$row" ]; then
     die "REFUSED — the ## Tasks table of $PV_PLAN carries no row $PV_ID; nothing was rendered."
@@ -583,7 +561,7 @@ poker_verb_reviews_part() {
     die "REFUSED — $PT_SAID; nothing was rendered."
     exit 2
   fi
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/reviews-part.XXXXXX")" || { die "REFUSED — no temporary directory; nothing was rendered."; exit 2; }
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/reviews-part.XXXXXX")" || poker_unwritten "a temporary directory in ${TMPDIR:-/tmp}" "reviews-part $PV_ID"
   if ! line_reviews_state "$PV_PLAN" "$PT_TREE" "$head" "$PT_BRANCH" "$tmp/new"; then
     rm -rf "$tmp"; die "REFUSED — the part cannot be rendered: $LINE_RV_SAID. Nothing was rendered."; exit 2
   fi
@@ -644,11 +622,9 @@ poker_verb_publish() {
     die "REFUSED — the plan breaks the rules its write is held to, so nothing was pushed:"$'\n'"${out//$'\t'/: }"$'\n'"Repair each part named, then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
-  if ! _line_load_proof || ! declare -F proof_approved_head >/dev/null 2>&1 || ! _proof_reader_load \
-     || ! declare -F reader_q_pr >/dev/null 2>&1 || ! bionic_need host.sh host_account; then
-    die "REFUSED — the proof record (lib/proof.sh), the reader (lib/reader.sh) or the host's calls (lib/host.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
-    exit 2
-  fi
+  { _line_load_proof && declare -F proof_approved_head >/dev/null 2>&1 && _proof_reader_load \
+    && declare -F reader_q_pr >/dev/null 2>&1 && bionic_need host.sh host_account; } \
+    || poker_unloaded "lib/proof.sh, lib/reader.sh or lib/host.sh" publish
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
   if [ -z "$wb" ]; then
     die "REFUSED — the plan's header names no working-branch:, and publish opens the working branch's request against the integration branch. Nothing was pushed. Add it to the header, then run again: bash $HOOK_DIR/session-poker.sh publish"
@@ -665,10 +641,7 @@ poker_verb_publish() {
   fi
   # The consent, first: nothing below it runs without the approval at this head.
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)"; rc=$?
-  if [ "$rc" -eq 2 ]; then
-    die "REFUSED — the run's facts could not be read, so the release approval is not known; nothing was pushed. Run again: bash $HOOK_DIR/session-poker.sh publish"
-    exit 2
-  fi
+  [ "$rc" -ne 2 ] || poker_fold_unread publish
   if [ -z "$ah" ]; then
     die "REFUSED — publish leaves the machine at the head the user approved for release, and no approved: release line names a head; the user's word for the working head ${head:0:12} is recorded with bash $HOOK_DIR/session-poker.sh approve release. Nothing was pushed and no pull request was opened."
     exit 1
@@ -679,20 +652,14 @@ poker_verb_publish() {
   fi
   # A review question failing at the head holds the request; only a passing reading or the person's waiver answers it.
   out="$(facts_reviews "$PV_PLAN" "$head" 2>/dev/null)"; rc=$?
-  if [ "$rc" -eq 2 ]; then
-    die "REFUSED — the run's facts could not be read, so whether a review question is failing is not known; nothing was pushed. Run again: bash $HOOK_DIR/session-poker.sh publish"
-    exit 2
-  fi
+  [ "$rc" -ne 2 ] || poker_fold_unread publish
   out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "its fixes landed and no reading has passed over them" : "a finding of its newest reading stands") }')"
   if [ -n "$out" ]; then
     die "REFUSED — the review question $out is failing at ${head:0:12}, so the request is not opened. Nothing was pushed and no pull request was opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or record the person's waiver: bash $HOOK_DIR/session-poker.sh waive <question>. Then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?
-  if [ "$rc" -gt 1 ]; then
-    die "REFUSED — the run's facts could not be read, so whether its request is open is not known; nothing was pushed. Run again: bash $HOOK_DIR/session-poker.sh publish"
-    exit 2
-  fi
+  [ "$rc" -le 1 ] || poker_fold_unread publish
   if [ "$rc" -eq 0 ]; then
     pr_url="$(printf '%s\n' "$pr" | sed -n 's/^url=//p')"; pr_commit="$(printf '%s\n' "$pr" | sed -n 's/^commit=//p')"
     pr_branch="$(printf '%s\n' "$pr" | sed -n 's/^branch=//p')"; pr_base="$(printf '%s\n' "$pr" | sed -n 's/^base=//p')"
@@ -734,10 +701,8 @@ poker_verb_publish() {
     url="$(printf '%s\n' "$out" | /usr/bin/grep -E '^https?://' | tail -1)"
     [ -n "$url" ] || publish_failed "$wb" "$head" "the pull request against $base" "gh answered no address: $out"
   fi
-  if ! line_published_event "$PV_PLAN" part=pr "url=$url" "branch=$wb" "commit=$head" "base=$base" by=publish; then
-    die "REFUSED — $wb at ${head:0:12} is on origin and its pull request is $url, and the run's log could not be written: append ev=published|part=pr|url=$url|branch=$wb|commit=$head|base=$base|by=publish to $(line_log "$PV_PLAN" 2>/dev/null || printf 'the log'). Fix: once the log takes a line, append it, or run again: bash $HOOK_DIR/session-poker.sh publish."
-    exit 1
-  fi
+  line_published_event "$PV_PLAN" part=pr "url=$url" "branch=$wb" "commit=$head" "base=$base" by=publish \
+    || poker_unwritten "the run's log ($wb at ${head:0:12} is on origin and its pull request is $url; append ev=published|part=pr|url=$url|branch=$wb|commit=$head|base=$base|by=publish to $(line_log "$PV_PLAN" 2>/dev/null || printf 'the log') by hand)" publish 1
   proof_owed close "$(line_ask_key pr "$wb")" publish
   if [ -n "$pr_url" ]; then
     say "publish — $wb at ${head:0:12} pushed to origin; the pull request $url carries it against $base."
@@ -753,10 +718,8 @@ poker_verb_publish() {
 poker_verb_correction() {
   local ah head ver f out plist blob
   plan_verb_open correction
-  if ! _line_load_proof || ! _proof_reader_load || ! bionic_need prose.sh prose_path; then
-    die "REFUSED — the proof record or the reader cannot be loaded from $BIONIC_LIB; nothing was written. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh correction"
-    exit 2
-  fi
+  { _line_load_proof && _proof_reader_load && bionic_need prose.sh prose_path; } \
+    || poker_unloaded "lib/proof.sh, lib/reader.sh or lib/prose.sh" correction
   head="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || head=""
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)" || ah=""
   ver="$(plan_frontmatter_get "$PV_PLAN" release)"
@@ -783,10 +746,8 @@ CORRECTION_PATHS
   fi
   poker_latest "$PV_PLAN" || exit $?
   blob="$(git -C "$PV_REPO" rev-parse -q --verify "$head:CHANGELOG.md")"
-  if ! line_event "$PV_PLAN" correction "from=$ah" "head=$head" "changelog=$blob" "${PK_FIELDS[@]:1}"; then
-    die "REFUSED — the run's log of $PV_PLAN could not take the correction; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"
-    exit 2
-  fi
+  line_event "$PV_PLAN" correction "from=$ah" "head=$head" "changelog=$blob" "${PK_FIELDS[@]:1}" \
+    || poker_unwritten "the correction in the run's log of $PV_PLAN" correction
   say "correction — ${head:0:12} changes lines of the ## $ver entry past the approved head ${ah:0:12}, on the user's message $SAID_MESSAGE; publish carries it with no new approval: bash $HOOK_DIR/session-poker.sh publish"
   exit 0
 }
@@ -1002,11 +963,8 @@ poker_verb_known_limits_part() {
     exit 1
   fi
   plan_verb_open known-limits-part
-  if ! bionic_need line.sh line_reviews_commit \
-     || ! _line_load_proof || ! declare -F proof_findings_standing >/dev/null 2>&1; then
-    die "REFUSED — the renderer (lib/line.sh) or the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; nothing was rendered."
-    exit 2
-  fi
+  { bionic_need line.sh line_reviews_commit && _line_load_proof && declare -F proof_findings_standing >/dev/null 2>&1; } \
+    || poker_unloaded "lib/line.sh or lib/proof.sh" "known-limits-part $PV_ID"
   row="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v id="$PV_ID" '$1 == id { print; exit }')"
   if [ -z "$row" ]; then
     die "REFUSED — the ## Tasks table of $PV_PLAN carries no row $PV_ID; nothing was rendered."
@@ -1032,12 +990,10 @@ poker_verb_known_limits_part() {
     die "REFUSED — $PT_SAID; nothing was rendered."
     exit 2
   fi
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/known-limits-part.XXXXXX")" || { die "REFUSED — no temporary directory; nothing was rendered."; exit 2; }
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/known-limits-part.XXXXXX")" || poker_unwritten "a temporary directory in ${TMPDIR:-/tmp}" "known-limits-part $PV_ID"
   known_limits_part "$PV_PLAN" > "$tmp/part"; n=$?
   if [ "$n" -eq 2 ]; then
-    rm -rf "$tmp"
-    die "REFUSED — the run's facts could not be read, so its deferrals are not known; nothing was rendered. Run again: $call known-limits-part $PV_ID"
-    exit 2
+    rm -rf "$tmp"; poker_fold_unread "known-limits-part $PV_ID"
   elif [ "$n" -ne 0 ]; then
     rm -rf "$tmp"
     die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it on the person's answer to its ask, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") defer '<why>' '<sentence>', then render again. Nothing was rendered."
@@ -1133,9 +1089,7 @@ poker_verb_queue() {
   if bionic_need worktree.sh worktree_marker && name="$(worktree_marker "$PWD")"; then
     die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. Fix: $fix"; exit 1
   fi
-  sid="$(session_id 2>/dev/null)" || sid=""
-  [ -z "$sid" ] || resolve_run "${REPO_REAL:-$root}" "$sid"
-  [ "${POKER_RUN_OPEN:-}" = yes ] || { die "REFUSED — this session has no open run whose queue to change; nothing was written. Fix: $fix"; exit 1; }
+  poker_needs_open_run "whose queue to change" "${REPO_REAL:-$root}"
   poker_latest "$POKER_RUN_PLAN" || exit 1
   who="$(git -C "$root" config user.name 2>/dev/null | tr -d '|\r\n')"
   [ -n "$who" ] || { die "REFUSED — $VERB names who made it, and no git user.name is set for $root; nothing was written. Fix: set it, then run again."; exit 1; }
@@ -1148,7 +1102,7 @@ poker_verb_queue() {
     if [ "$rc" != 0 ]; then
       ask="Withdraw $QA_ROW's landing?"; [ "$VERB" = withdraw ] || ask="Put $QA_ROW's landing first?"
       [ "$rc" != 2 ] && owed_open --answers "$VERB $QA_ROW" --proposes "$key" "$key" "$ask" \
-        && [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — $key cannot be read or asked; nothing was written. Fix: run again."; exit 2; }
+        && [ -n "${OWED_PROMPT:-}" ] || poker_unread "the ask $key" "$VERB $QA_ROW"
       say "$VERB — asked, nothing written. Ask them: $OWED_PROMPT Then run again."
       [ "$rc" = 3 ]; exit $?
     fi
@@ -1163,7 +1117,7 @@ poker_verb_queue() {
     1:*) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." ;;
     3:*) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." ;;
     75:*) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." ;;
-    *) die "REFUSED — the run's log could not take the $VERB; nothing was written. Fix: make the record directory beside the plan writable, then run again." ;;
+    *) poker_unwritten "the $VERB in the run's log (make the record directory beside the plan writable)" "$VERB $QA_ROW" 1 ;;
   esac
   [ "$rc" = 0 ] || exit 1
   exit 0

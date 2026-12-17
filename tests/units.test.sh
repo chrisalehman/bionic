@@ -1440,6 +1440,29 @@ kd_reader() {  # -> the kinds hooks/poker/plan.sh reads as a reader row's, one r
 expect_eq "KD-6 a reader row, which owes a record of its own when its Files name none, is a test, verify, walk or review row" \
   "test verify walk review" "$(kd_reader)"
 
+section "§READER — a review row's reader is the one role its questions are dealt to, asked of the library, and a mark of its task cell is read by one function"
+# fails-when: the deal answers a role for questions two roles hold, or none for one role's (RD-1, RD-2); a review row's
+# kind draws no role from its questions with the plan given (RD-3); a mark is read past the next one, or a cell with none
+# reads words (RD-4); or the deal is spelt again outside the library (RD-5).
+for RD_R in double single; do printf -- '---\ncanonical_sdlc_version: 15\nrigor: %s\nscale: wave\n---\n' "$RD_R" > "$SANDBOX/rd-$RD_R.md"; done
+rd_deal() {  # <plan> <questions> -> rc:role:the reason's first words
+  bash -c '. "$1" >/dev/null 2>&1 || exit 127; units_reader "$2" "$3"; r=$?; printf "%s:%s:%s" "$r" "$UNITS_READER" "${UNITS_READER_SAID%% rigor*}"' \
+    _ "$LIB" "$1" "$2"
+}
+expect_eq "RD-1 at double rigor evidence is the auditor's and adversarial with structure the critic's; evidence with adversarial, none named, or an unknown word is no one role's, the reason naming the deal" \
+  "0:auditor:|0:critic:|1::evidence and adversarial are dealt to different roles at double|1::evidence and adversarial and structure are dealt to different roles at double|1::bogus is dealt to no role at double" \
+  "$(rd_deal "$SANDBOX/rd-double.md" evidence)|$(rd_deal "$SANDBOX/rd-double.md" adversarial,structure)|$(rd_deal "$SANDBOX/rd-double.md" evidence,adversarial)|$(rd_deal "$SANDBOX/rd-double.md" '')|$(rd_deal "$SANDBOX/rd-double.md" bogus)"
+expect_eq "RD-2 at single rigor the critic holds every question, so none named is the critic's too" \
+  "0:critic:|0:critic:" "$(rd_deal "$SANDBOX/rd-single.md" evidence,adversarial)|$(rd_deal "$SANDBOX/rd-single.md" '')"
+expect_eq "RD-3 a review row's kind draws the role its questions are dealt to when the plan is given, and none without it" \
+  "auditor|critic|critic|" \
+  "$(call units_kind_role review 'a · questions: evidence' "$SANDBOX/rd-double.md")|$(call units_kind_role review 'a · questions: adversarial,structure' "$SANDBOX/rd-double.md")|$(call units_kind_role review 'a · questions: evidence' "$SANDBOX/rd-single.md")|$(call units_kind_role review 'a · questions: evidence')"
+expect_eq "RD-4 a mark's words end at the next mark; a cell holding another mark only reads none, and the questions read through the same reader" \
+  "tests/a.test.sh, b.test.sh||z.test.sh|x,y" \
+  "$(call units_mark 'a · reruns: tests/a.test.sh, b.test.sh · questions: x' reruns)|$(call units_mark 'a · questions: x' reruns)|$(call units_mark 'a · reruns: z.test.sh' reruns)|$(call units_questions "$(printf 'T1\t6\treview\ta · reruns: q.test.sh · questions: x,y')")"
+expect_eq "RD-5 the deal's refusal is spelt in one file, the library's" \
+  "payload/scripts/lib/units.sh" "$(kd_spelt 'and a review row is one role')"
+
 section "§LISTS — the measured keys follow their source"
 LS_S="$BIONIC_HOOKS_DIR/poker/sitrep.sh"
 ls_k() { (. "$REPO_ROOT/tests/lib/rehearsal-read.sh"; rt_measured_keys "$1"); }

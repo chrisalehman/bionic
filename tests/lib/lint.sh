@@ -283,7 +283,7 @@ hd != "" { t = $0; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t == hd) hd = ""; next }
 CLOCK_AWK_EOF
 
 EXIT_VERBS="finding-move known-limits-part landing-report proof-add regression-run release-approval
-  release-check release-note reviews-part ruling-ack stop-run task-add"
+  release-check release-note reviews-part stop-run task-add"
 EXIT_WORDS="adopt amend approve bind extend reply ready resume waive"
 EXIT_AWK="$LINT_TMP/exit.awk"
 cat > "$EXIT_AWK" <<'EXIT_AWK_EOF'

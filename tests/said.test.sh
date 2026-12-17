@@ -112,17 +112,49 @@ sw_typed() { SW_T="$2" sw_add typed "$1" '.message.content = env.SW_T'; }  # <in
 sw_said() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID"; "$1" ${2:+"$2"} "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_NUM" "$SAID_REPLY" ); }
 sw_answer() { sw_said said_answer "$1" | cut -d'|' -f1-3; }
 sw_latest() { sw_said said_latest | cut -d'|' -f1-3; }
+# sw_msgs <key> -> `<rc>|` then `<id>=<answer>=<typed>;` for each message said_messages gives in this session.
+sw_msgs() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_messages "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|' "$?"
+  printf '%s' "$SAID_LINES" | awk -F'\037' -v s="$RSID" '$1 == s { printf "%s=%s=%s;", $2, $3, $6 }' ); }
 SW_ASK=2026-01-01T10:10:00Z
 
-section "FIRST-AFTER — the answer is the earliest message typed after the ask that equals one of its answers"
-# fails-when: the last match is kept, or a match typed before the ask is taken.
-sw_world said-first
+section "NEWEST — the answer is the newest unused message typed after the ask that equals one of its answers"
+# fails-when: the first match is kept, so "D6: 1" then "D6: 2" is recorded as 1; a match typed before the ask is taken;
+# a slot's newest number is not the one read; an earlier session's answer wins over this session's.
+sw_world said-newest
 sw_typed 2026-01-01T10:05:00.000Z approved
 sw_step2
 sw_typed 2026-01-01T10:12:00.000Z 'Hold on'
-sw_typed 2026-01-01T10:15:00.000Z $'approved\n'; FA_ID="$SW_ID"
-sw_typed 2026-01-01T10:20:00.000Z approved
-expect_eq "FA1: the 10:15 message, whole and folded, with its id" "0|approved|$FA_ID" "$(sw_answer approve:step2)"
+# A second ask taking the same answer, which owed_open never writes: the used id alone tells the two apart.
+RUN_LOG="$(run_log "$SW_PLAN")" LOG_AT=2026-01-01T10:11:00Z log_append ask key=approve:other sent=- 'title=ask other' 'prompt=Answer?' answers=approved >/dev/null 2>&1
+sw_typed 2026-01-01T10:15:00.000Z approved; NW_OLD="$SW_ID"
+sw_typed 2026-01-01T10:20:00.000Z $'approved\n'; NW_ID="$SW_ID"
+sw_typed 2026-01-01T10:21:00.000Z 'Hold on'
+expect_eq "NW1: the 10:20 message, whole and folded, with its id" "0|approved|$NW_ID" "$(sw_answer approve:step2)"
+sw_owed 2026-01-01T10:22:00Z owed_close approve:step2 approve "" "$NW_ID"
+expect_eq "NW1b: …and once a close uses it, the newest unused one answers the other ask" "0|approved|$NW_OLD" "$(sw_answer approve:other)"
+sw_world said-newest-decision
+sw_open "$SW_ASK" decide:D6 '1;2'
+sw_typed 2026-01-01T10:11:00.000Z 'D6: 1'
+sw_typed 2026-01-01T10:11:02.000Z 'D6: 2'; NW_D="$SW_ID"
+expect_eq "NW2: D6: 1 then D6: 2, two seconds apart, is 2" "0|2|$NW_D" "$(sw_answer decide:D6)"
+sw_world said-newest-slot
+sw_open "$SW_ASK" approve:size-room 'size-room <n>'
+sw_typed 2026-01-01T10:11:00.000Z 'size-room 2,000'
+sw_typed 2026-01-01T10:12:00.000Z 'size-room 3,000'; NW_S="$SW_ID"
+sw_typed 2026-01-01T10:13:00.000Z 'size-room 2-3'
+expect_eq "NW3: of two slot answers the newest that stands, its number read" "0|size-room 3,000|$NW_S|3000" "$(sw_said said_answer approve:size-room | cut -d'|' -f1-4)"
+# The run's sessions in bind order, a predecessor first, stand in for lib/binding.sh's list (binding.test.sh proves it).
+sw_world said-newest-sessions
+NW_PRE=pre-session
+printf 'root=%s\nstarted=2026-01-01T09:58:00Z\ncwd=%s\n' "$BIONIC_SCRIPTS_DIR" "$RP" > "$RP/.bionic/tmp/loaded-$NW_PRE.state"
+sw_open "$SW_ASK" decide:D7 '1;2'
+NW_RTX="$RTX"; RTX="${RTX%/*}/$NW_PRE.jsonl"; cat "$SW_FX/frame.jsonl" > "$RTX"
+sw_typed 2026-01-01T10:11:00.000Z 'D7: 1'; NW_P="$SW_ID"
+RTX="$NW_RTX"
+sw_two() { ( _said_sessions() { printf '%s\n' "$NW_PRE" "$RSID"; }; sw_answer "$1" ); }
+expect_eq "NW4: the predecessor session's answer, read alone" "0|1|$NW_P" "$(sw_two decide:D7)"
+sw_typed 2026-01-01T10:12:00.000Z 'D7: 2'; NW_T="$SW_ID"
+expect_eq "NW4b: …this session's newer answer wins over it" "0|2|$NW_T" "$(sw_two decide:D7)"
 
 section "NON-ANSWER — a message equal to none of the ask's answers records nothing and leaves it open"
 # fails-when: the first message after the ask is taken when none matches, or the read writes the log.
@@ -156,6 +188,30 @@ for f in pasted teammate peer peer-queued orchestrator tool-result hook-context 
 expect_eq "H2: the answer in an entry the person did not type, or pasted, or not yet delivered, is none" "1||" "$(sw_answer waive:kinds)"
 SW_T="$SW_D" sw_add queued 2026-01-01T10:12:00.000Z '.attachment.prompt = env.SW_T'
 expect_eq "H2b: …the same words delivered as typed are the answer" "0|$SW_D|$SW_ID" "$(sw_answer waive:kinds)"
+
+section "PASTED — a message is compared whole, a pasted block in it; its record shows each block as [pasted]"
+# fails-when: a pasted block is cut before the comparison, so "approved" above a pasted log is the approval, or a
+# message that is only a paste of the answer is; the mixed message uses the ask up, so the next plain answer is not
+# taken; a record of the message holds the pasted text, or loses the mark.
+sw_paste() { SW_T="$2"$'\n<pasted_content id="p9">\n'"$3"$'\n</pasted_content id="p9">'"${4:+$'\n'$4}" sw_add typed "$1" '.message.content = env.SW_T'; }  # <instant> <above> <block> [<below>]
+sw_world said-pasted
+sw_open "$SW_ASK" approve:release approved
+sw_paste 2026-01-01T10:11:00.000Z approved $'ERROR line 1\napproved\nline 3'; PS_MIX="$SW_ID"
+sw_paste 2026-01-01T10:11:30.000Z '' approved
+expect_eq "PS1: approved above a pasted log, and a paste of approved alone, answer nothing" "1||" "$(sw_answer approve:release)"
+expect_contains "PS1b: …and the ask stays open" "approve:release" "$(sw_owed "$SW_ASK" owed_list | cut -f1)"
+sw_typed 2026-01-01T10:12:00.000Z 'Approved.'; PS_ID="$SW_ID"
+expect_eq "PS2: the next plain answer is taken" "0|approved|$PS_ID" "$(sw_answer approve:release)"
+sw_paste 2026-01-01T10:13:00.000Z 'read this' 'a page of text' 'please'
+expect_eq "PS3: the record of a pasted message keeps the words typed and marks the block" "0|read this [pasted] please|$SW_ID" "$(sw_latest)"
+SW_T=$'see\n<pasted_content id="a">\none\n</pasted_content id="a">\nand\n<pasted_content id="b">\ntwo\n</pasted_content id="b">\nboth' \
+  sw_add typed 2026-01-01T10:14:00.000Z '.message.content = env.SW_T'
+expect_eq "PS3b: …each block marked, the words between kept" "0|see [pasted] and [pasted] both|$SW_ID" "$(sw_latest)"
+sw_world said-pasted-msgs
+sw_open "$SW_ASK" reply:release 'approved;all default'
+sw_paste 2026-01-01T10:11:00.000Z 'all default' 'the card as I read it'
+expect_eq "PS4: a verb reading every message reads the mixed one whole, marked" \
+  "0|$SW_ID=all default [pasted]=all default [pasted];" "$(sw_msgs reply:release)"
 
 section "OWN-ANSWERS — a message answers the ask whose own answers it equals"
 # fails-when: the union of the open asks' answers is matched, so 2 answers the approval.
@@ -297,15 +353,17 @@ sw_typed 2026-01-01T10:20:00.000Z approved
 expect_eq "UO3b: …a later message does" "0|approved|$SW_ID" "$(sw_answer approve:other)"
 
 section "LATEST — the person's latest whole message, typed and delivered"
-# fails-when: the first message is taken, or an entry the person did not type, or one not yet delivered.
+# fails-when: the first message is taken, or an entry the person did not type, or one not yet delivered; a message that
+# is only a paste is passed over, so the one before it is read as the latest.
 sw_world said-latest
 sw_typed 2026-01-01T10:11:00.000Z 'end the run'
 sw_typed 2026-01-01T10:12:00.000Z $'order:  hold\tT3'; LA_ID="$SW_ID"
 for f in teammate peer peer-queued orchestrator tool-result hook-context sidechain enqueued; do sw_add "$f" 2026-01-01T10:13:00.000Z; done
+expect_eq "LA1: the second typed message, folded, with its id" "0|order: hold T3|$LA_ID" "$(sw_latest)"
 SW_T='<pasted_content id="p1">
 a page
 </pasted_content id="p1">' sw_add typed 2026-01-01T10:13:30.000Z '.message.content = env.SW_T'
-expect_eq "LA1: the second typed message, folded, with its id" "0|order: hold T3|$LA_ID" "$(sw_latest)"
+expect_eq "LA1b: a message that is only a paste is the latest, its block marked" "0|[pasted]|$SW_ID" "$(sw_latest)"
 SW_T='and the next' sw_add queued 2026-01-01T10:14:00.000Z '.attachment.prompt = env.SW_T'
 expect_eq "LA2: a queued message, once delivered, is the latest" "0|and the next|$SW_ID" "$(sw_latest)"
 
@@ -313,8 +371,6 @@ section "MESSAGES — every unused message typed after an ask, earliest first, f
 # fails-when: said_messages gives one message, the latest first, one typed before the round or used by a close, or
 # reads with no round open stating answers.
 sw_world said-msgs
-sw_msgs() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_messages "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|' "$?"
-  printf '%s' "$SAID_LINES" | awk -F'\037' -v s="$RSID" '$1 == s { printf "%s=%s=%s;", $2, $3, $6 }' ); }
 sw_typed 2026-01-01T10:05:00.000Z 'all default'
 sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'
 sw_typed 2026-01-01T10:12:00.000Z '1 withhold'; MS_A="$SW_ID"
