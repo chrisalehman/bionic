@@ -9,7 +9,8 @@
 #     exit 4  NONE  — no answer, no result, or a body carrying none of the section markers
 #     stderr  exactly one line: `live-agents: <fresh|stale|none> age=<seconds|none>`
 #
-#   live_stops <transcript.jsonl>  stdout `<name> <ts>` per main-thread TaskStop that did not fail; exit 0.
+#   live_stops, live_messages <transcript.jsonl>  `<name> <ts>` per main-thread TaskStop, SendMessage not failed; a
+#     later message to a stopped agent resumes it, so that stop is none. live_agents_now: live_agents less those stops.
 #
 # An answer is a tool_result whose tool_use_id joins an assistant ListAgents tool_use, so a tool
 # that echoes the words cannot impersonate the harness. An unrecognised body is NONE, never an
@@ -47,23 +48,33 @@ _la_norm_ts() {
   printf '%s.%s' "$base" "${frac:0:3}"
 }
 
+_LA_NTS_AWK='
+    function nts(t,   i, base, frac) {
+      if (t == "") return ""
+      i = index(t, ".")
+      if (i > 0) { base = substr(t, 1, i - 1); frac = substr(t, i + 1) }
+      else       { base = t;                   frac = "" }
+      sub(/Z$/, "", base); sub(/Z$/, "", frac)
+      frac = frac "000"
+      return base "." substr(frac, 1, 3)
+    }'
+
 _LA_JQ_TOOL_USES='(fromjson? // empty) as $e
     | ($e.timestamp // "") as $ts
     | if ($e.type? == "assistant") and (($e.message?.content? // null) | type == "array") then
         $e.message.content[]
         | select(.type? == "tool_use")'
 
-# Pass 1, with no bodies; `fromjson?` drops a torn last line. U <id>: a ListAgents call; R <id> <ts>:
-# a tool_result; P <ts>: a prompt, a user entry whose content is a string, or an array with a
-# `text` block and no `tool_result` block; S <id> <target> <ts>: a main-thread TaskStop; X <id>: an error result.
+# Pass 1, no bodies; `fromjson?` drops a torn last line. U: a ListAgents call; R: a result; P: a prompt, a user
+# entry with no tool_result; S, M: a main-thread TaskStop, SendMessage; X: an error result.
 _la_scan() {  # <transcript>
   jq -Rr "$_LA_JQ_TOOL_USES"'
         | if .name? == "ListAgents" then
             "U\t" + (.id // "")
-          elif .name? == "TaskStop" and ($e.isSidechain? // false) != true
+          elif (.name? == "TaskStop" or .name? == "SendMessage") and ($e.isSidechain? // false) != true
                and ((($e.agentId? // $e.agent_id?) // "") | tostring) == "" then
-            "S\t" + (.id // "") + "\t"
-            + (([.input?.task_id?, .input?.name?, .input?.shell_id?]
+            (if .name == "TaskStop" then "S" else "M" end) + "\t" + (.id // "") + "\t"
+            + (([.input?.task_id?, .input?.name?, .input?.shell_id?, (.input?.to? | strings | sub(" \\[[^]]*\\]$"; ""))]
                 | map(select(. != null) | tostring) | first // "") | gsub("[\t\n\r]"; "_"))
             + "\t" + $ts
           else empty
@@ -86,7 +97,7 @@ _la_scan() {  # <transcript>
   ' "$1" 2>/dev/null
 }
 
-# Pass 2: the body of one tool_result, joined by id; `content` is a string or an array of text blocks.
+# Pass 2: one tool_result's body, by id.
 _la_body() {  # <transcript> <tool_use_id>
   jq -Rr --arg id "$2" '
     (fromjson? // empty)
@@ -147,6 +158,7 @@ _LA_CACHE_RC=0
 _LA_CACHE_ANS_TS=""
 _LA_STOPS_KEY=""
 _LA_STOPS_OUT=""
+_LA_MSGS_OUT=""
 
 _la_cache_key() {  # <transcript> -> path|bytes|mtime, empty when the file cannot be read
   local f="${1:-}" fact
@@ -177,12 +189,15 @@ live_agents() {  # <transcript.jsonl>
   return "$rc"
 }
 
-_la_stops_of() {
+_la_calls_of() {  # <S|M>
   local target ts
-  LC_ALL=C awk -F'\t' '
-    $1 == "S" { n++; id[n] = $2; tg[n] = $3; at[n] = $4; sub(/@.*$/, "", tg[n]); next }
+  LC_ALL=C awk -F'\t' -v want="$1" "$_LA_NTS_AWK"'
+    $1 == "S" || $1 == "M" { n++; k[n] = $1; id[n] = $2; tg[n] = $3; at[n] = nts($4); sub(/@.*$/, "", tg[n]); next }
     $1 == "X" { bad[$2] = 1; next }
-    END { for (i = 1; i <= n; i++) if (!(id[i] in bad) && tg[i] != "") printf "%s\t%s\n", tg[i], at[i] }
+    END {
+      for (i = 1; i <= n; i++) if (k[i] == "M" && !(id[i] in bad) && at[i] > sent[tg[i]]) sent[tg[i]] = at[i]
+      for (i = 1; i <= n; i++) if (k[i] == want && !(id[i] in bad) && tg[i] != "" && (want == "M" || !(sent[tg[i]] > at[i])))
+        printf "%s\t%s\n", tg[i], at[i] }
   ' | while IFS="$(printf '\t')" read -r target ts; do
     printf '%s %s\n' "$target" "$(_la_norm_ts "$ts")"
   done
@@ -191,6 +206,11 @@ _la_stops_of() {
 live_stops() {  # <transcript.jsonl>
   _la_ensure "${1:-}" 2>/dev/null || :
   [ -z "$_LA_STOPS_OUT" ] || printf '%s\n' "$_LA_STOPS_OUT"
+  return 0
+}
+live_messages() {  # <transcript.jsonl>
+  _la_ensure "${1:-}" 2>/dev/null || :
+  [ -z "$_LA_MSGS_OUT" ] || printf '%s\n' "$_LA_MSGS_OUT"
   return 0
 }
 
@@ -203,25 +223,17 @@ _la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_C
   _LA_CACHE_RC=4
   _LA_CACHE_ANS_TS=""
   _LA_STOPS_OUT=""
+  _LA_MSGS_OUT=""
 
   if [ -z "$transcript" ] || [ ! -r "$transcript" ]; then
     return 0
   fi
 
   scan="$(_la_scan "$transcript")" || scan=""
-  _LA_STOPS_OUT="$(printf '%s\n' "$scan" | _la_stops_of)" || _LA_STOPS_OUT=""
+  _LA_STOPS_OUT="$(printf '%s\n' "$scan" | _la_calls_of S)" || _LA_STOPS_OUT=""
+  _LA_MSGS_OUT="$(printf '%s\n' "$scan" | _la_calls_of M)" || _LA_MSGS_OUT=""
 
-  index="$(printf '%s\n' "$scan" | LC_ALL=C awk -F'\t' '
-    function nts(t,   i, base, frac) {
-      if (t == "") return ""
-      i = index(t, ".")
-      if (i > 0) { base = substr(t, 1, i - 1); frac = substr(t, i + 1) }
-      else       { base = t;                   frac = "" }
-      sub(/Z$/, "", base)
-      sub(/Z$/, "", frac)
-      frac = frac "000"
-      return base "." substr(frac, 1, 3)
-    }
+  index="$(printf '%s\n' "$scan" | LC_ALL=C awk -F'\t' "$_LA_NTS_AWK"'
     $1 == "U" { ids[$2] = 1; next }
     $1 == "R" {
       if (($2 in ids) && $3 != "") {
@@ -276,11 +288,8 @@ _la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_C
   return 0
 }
 
-#   live_agents_status <transcript.jsonl> <name>
-#     exit 0  present exactly once: its status word on stdout and in _LA_STATUS_WORD
-#     exit 1  absent, or an empty name
-#     exit 2  present more than once (two sessions may launch same-named agents)
-#     exit 3/4 propagated from live_agents
+#   live_agents_status <transcript.jsonl> <name> -> its status word, exit 0, when listed once; 1 absent, 2 listed
+#     twice (two sessions may launch one name), 3/4 as live_agents
 _LA_STATUS_WORD=""
 
 live_agents_status() {  # <transcript.jsonl> <name>
@@ -309,12 +318,9 @@ live_agents_status() {  # <transcript.jsonl> <name>
   esac
 }
 
-#   live_row_open <transcript.jsonl> <name> — does this roster row still hold a writer slot; the
-#   budget wall and the tick both ask it here, so they cannot disagree.
-#     exit 0  OPEN     — present once with a status other than `idle`, or present more than once
-#     exit 1  NOT OPEN — absent, empty name, or present once and `idle`
-#     exit 3/4         — propagated from live_agents
-# Fails closed: `idle` is the one word seen for finished, so any other holds the slot.
+#   live_row_open <transcript.jsonl> <name> — does the row hold a writer slot, asked here by the budget wall and the
+#   tick so they agree: 0 listed twice or not `idle`, 1 absent or `idle`, 3/4 as live_agents. `idle` is the one word
+#   seen for finished, so any other holds the slot.
 _LA_ROW_CLOSED_STATUS="idle"
 
 live_row_open() {  # <transcript.jsonl> <name>
@@ -345,16 +351,7 @@ live_agents_since_answer() {  # <transcript.jsonl>
   { jq -Rr "$_LA_JQ_TOOL_USES"'
         | if (.name? == "Agent") or (.name? == "Task") then "A\t" + $ts else empty end
       else empty end
-  ' "$tr" 2>/dev/null; printf '%s\n' "$_LA_STOPS_OUT"; } | LC_ALL=C awk -F'\t' -v since="$_LA_CACHE_ANS_TS" '
-    function nts(t,   i, base, frac) {
-      if (t == "") return ""
-      i = index(t, ".")
-      if (i > 0) { base = substr(t, 1, i - 1); frac = substr(t, i + 1) }
-      else       { base = t;                   frac = "" }
-      sub(/Z$/, "", base); sub(/Z$/, "", frac)
-      frac = frac "000"
-      return base "." substr(frac, 1, 3)
-    }
+  ' "$tr" 2>/dev/null; printf '%s\n' "$_LA_STOPS_OUT"; } | LC_ALL=C awk -F'\t' -v since="$_LA_CACHE_ANS_TS" "$_LA_NTS_AWK"'
     BEGIN { s = nts(since) }
     $1 == "A" { if (nts($2) > s) print "dispatched\t" $2; next }
     NF == 1 && (i = match($0, / [^ ]*$/)) > 1 && substr($0, i + 1) > s { print "stopped\t" substr($0, 1, i - 1) }
@@ -362,3 +359,14 @@ live_agents_since_answer() {  # <transcript.jsonl>
   return "$rc"
 }
 
+
+live_agents_now() {  # <transcript.jsonl>
+  local rc=0 gone
+  _la_ensure "${1:-}" || rc=$?
+  [ -n "$_LA_CACHE_OUT" ] || return "$rc"
+  gone="$(live_agents_since_answer "$1" 2>/dev/null | awk -F'\t' '$1 == "stopped" { print $2 }')"
+  printf '%s\n' "$_LA_CACHE_OUT" | LA_GONE="$gone" awk -F'|' '
+    BEGIN { n = split(ENVIRON["LA_GONE"], g, "\n"); for (i = 1; i <= n; i++) if (g[i] != "") gone[g[i]] = 1 }
+    $1 != "" && !($1 in gone)'
+  return "$rc"
+}

@@ -673,16 +673,18 @@ tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end sin
 }
 
 # An agent the session stopped since its last start owes no UNMET: the stop is the act UNMET names, and a stop's own
-# turn end, judged before its report is read, is no news of it.
+# turn end, judged before its report is read, is no news of it. Nor one a later message or its live run set to work.
 tick_unmet_ends() {  # -> UNMET owed per unacked name whose turn ended unmet, keyed on its at
-  local n at st ends stopped=""
+  local n at st ends stopped="" sent=""
   ends="$(roster_turn_ends "$ROSTER_FILE")"
   case "$ends" in *$'\t'UNMET*) ;; *) return 0 ;; esac
   [ -n "${TICK_TR:-}" ] || TICK_TR="$(session_transcript "$SESSION_ID")" || TICK_TR=""
-  [ -z "$TICK_TR" ] || stopped="$(tick_stopped_since_start "$(live_stops "$TICK_TR")")"
+  [ -z "$TICK_TR" ] || { stopped="$(tick_stopped_since_start "$(live_stops "$TICK_TR")")"; sent="$(live_messages "$TICK_TR")"; }
   while IFS=$'\t' read -r n _ at st; do
     n="$(clean "$n")"
     case "$stopped" in *"|$n|"*) continue ;; esac
+    case "${TICK_RUNS_KEY:-}" in "RUNNING $n "*|*$'\n'"RUNNING $n "*) continue ;; esac
+    printf '%s\n' "$sent" | awk -v n="$n" -v at="$(_la_norm_ts "$at")" '$1 == n && $2 > at { f = 1 } END { exit !f }' && continue
     case "$st|"$'\n'"$TICK_UNACKED_NAMES" in UNMET\|*$'\n'"$n"$'\n'*)
       tick_owe UNMET "$n" "stopped without its deliverable: send it the UNMET line, or stop it" "UNMET $n — its turn ended at $at and its contract is unmet" "$at" ;;
     esac
