@@ -2003,7 +2003,7 @@ RR_MATRIX
   # A criterion's sentence, from its Test design row's Approach and Fails when cells.
   rr_criterion_says() {  # <criterion> <why> -> the decision's sentence
     local c ap="" fw=""
-    c="$(plan_read_row "$PV_PLAN" "$PLAN_READ_CRITERIA" criterion "$1" 2>/dev/null)" || c=""
+    c="$(plan_read_criterion "$PV_PLAN" "$1" 2>/dev/null)" || c=""
     ap="$(printf '%s\n' "$c" | sed -n 's/^approach=//p')"; fw="$(printf '%s\n' "$c" | sed -n 's/^fails-when=//p')"
     case "$ap" in -|—) ap="" ;; esac; case "$fw" in -|—) fw="" ;; esac
     printf '%s%s, %s' "$1" "${ap:+ (${ap%.})}" "$2"

@@ -479,7 +479,9 @@ function dec_out(id, serves, title, detail,   sent) {
   print "DDET" OFS id OFS clean(detail)
 }
 '
-_CARD_AWK="${_CARD_DEC_AWK}"'
+# A Criterion cell is read by lib/plan-read.sh's criteria_of, the rule every reader of the table shares.
+bionic_need plan-read.sh plan_read_criteria || :
+_CARD_AWK="${_CARD_DEC_AWK}${_PLAN_READ_CRITERIA_AWK:-}"'
 function cells(line, arr,   n, i) {
   gsub(/\\\|/, "\001", line)
   sub(/^[ \t]*\|/, "", line); sub(/\|[ \t]*$/, "", line)
@@ -639,8 +641,9 @@ sec == "test" && /^[ \t]*\|/ {
   r = c[1]
   ncrit++; crow[ncrit] = r OFS c[3] OFS c[4] OFS c[5] OFS c[6]
   if (verb == "step2") {
-    erowid = c[3]; sub(/[ \t].*$/, "", erowid); erowid = "Test design row " r " " erowid
-    if (craw[2] ~ /`/) err(erowid ": the Approach cell carries a backtick: " craw[2])
+    erowid = "Test design row " r " " c[3]
+    if (criteria_of(craw[3], cids) == 0) err("Test design row " r ": the Criterion cell \047" craw[3] "\047 holds words that are no criterion; write its criterion ids, several joined by commas")
+    else if (craw[2] ~ /`/) err(erowid ": the Approach cell carries a backtick: " craw[2])
     else if ((r in eapp) && eapp[r] != c[2]) err(erowid ": a second approach for " r ": " c[2] " (the first: " eapp[r] ")")
     if (!(r in eapp)) print "EAPP" OFS erowid OFS c[2]
   }
