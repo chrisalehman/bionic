@@ -213,6 +213,12 @@ prr_capture() {  # -> the stand-in keeps the title and the body its create is ha
     'for i in "${!a[@]}"; do case "${a[i]}" in --title) printf "%s\n" "${a[i+1]}" > "$me/gh.title" ;; --body) printf "%s\n" "${a[i+1]}" > "$me/gh.body" ;; esac; done' \
     'exec "$me/gh.real" "$@"' > "$HD/bin/gh" && chmod +x "$HD/bin/gh"
 }
+prr_deferred() {  # <head> <sentence> -> a passing review at <head> whose one S3 on finding is deferred, <sentence> its stated sentence
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 t\nsentence: 1 the cap\n' \
+    "${1:0:10}" "${1:0:10}" > "$R/.bionic/docs/record/wave-x/critic.md"
+  prr_put proof_event kind=review "head=$1" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
+  prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=$2"
+}
 bd_part() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && /^- /' "$HD/bin/gh.body"; }   # <heading> -> its bullets
 prr_case body; prr_capture
 BD_H="$(prr_head)"; prr_approve "$BD_H"
@@ -221,10 +227,7 @@ prr_put line_verdict_event row=regression "commit=$BD_H" suite=c.test.sh result=
 printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
 prr_put proof_event kind=regression "head=$BD_H" evidence=record/wave-x/reg.log
 prr_put proof_event kind=task "head=$BD_H" evidence=record/wave-x/T1.md ac=AC-1.1 rc=0
-printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 t\nsentence: 1 the cap\n' \
-  "${BD_H:0:10}" "${BD_H:0:10}" > "$R/.bionic/docs/record/wave-x/critic.md"
-prr_put proof_event kind=review "head=$BD_H" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
-prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=The cap is not measured."
+prr_deferred "$BD_H" 'The cap is not measured.'
 mkdir -p "$R/.bionic/docs/adrs/epic-x"
 printf -- '---\nwave: wave-x\nstatus: accepted\n---\n# ADR-001 — the run'"'"'s own\n' > "$R/.bionic/docs/adrs/epic-x/adr-001-own.md"
 printf -- '---\nwave: wave-y\nstatus: accepted\n---\n# ADR-002 — another run'"'"'s\n' > "$R/.bionic/docs/adrs/epic-x/adr-002-other.md"
@@ -429,18 +432,12 @@ section "§STATED: the request gives each carried finding's stated sentence a ro
 # fails-when: a template's Proof leaves the Known limits out, or the sentence in either body is cut, split at its colon or
 # reworded.
 ST_SAID='A cap of 5: it is not measured, so a run can pass it.'
-st_defer() {  # <head> -> a passing review at <head> whose one S3 on finding is deferred, ST_SAID its stated sentence
-  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 t\nsentence: 1 the cap\n' \
-    "${1:0:10}" "${1:0:10}" > "$R/.bionic/docs/record/wave-x/critic.md"
-  prr_put proof_event kind=review "head=$1" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
-  prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=$ST_SAID"
-}
-prr_case st-plain; prr_capture; ST_H="$(prr_head)"; prr_approve "$ST_H"; st_defer "$ST_H"
+prr_case st-plain; prr_capture; ST_H="$(prr_head)"; prr_approve "$ST_H"; prr_deferred "$ST_H" "$ST_SAID"
 prr_publish
 expect_eq "STATED-1 with no template publish exits 0, its Known limits the stated sentence word for word" \
   "0|- $ST_SAID" "$DOOR_RC|$(bd_part 'Known limits')"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
-tp_world st-tpl .github/pr.md; st_defer "$TP_H"
+tp_world st-tpl .github/pr.md; prr_deferred "$TP_H" "$ST_SAID"
 mkdir -p "$R/.github"; printf '## Why\n\n## Proof\n\n| Claim | How it was proven |\n|---|---|\n| <claim> | <proof> |\n' > "$R/.github/pr.md"
 printf '## Why\n\nBecause.\n' > "$TP_S"
 prr_publish

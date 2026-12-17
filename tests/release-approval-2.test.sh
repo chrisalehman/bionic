@@ -23,6 +23,7 @@ fc_facts() { fc_entries "$1" "$FC_FACTS"; }  # <kind> -> the entries the card's 
 # The orchestrator's calls: fc_calls <sort> -> the entries calls.md lists under that sort; fc_call_lines -> their
 # section on the card, its line folded.
 fc_calls() { fc_entries "$1" "$FC_REC/calls.md"; }
+fc_deferred() { for f; do printf 'run/v1|ev=finding|ref=%s|severity=S3|reach=on|to=deferred|title=t|at=2026-10-12T12:10:00Z\n' "$f"; done; }  # <ref>... -> the log line of a deferred S3 finding for each
 fc_out() { printf '%s\n' "$FC_OUT" | "$@"; }  # <command> [<arg>...] -> the card through it
 fc_call_lines() { fc_out awk 'f && $0 == "" { exit } index($0, "Orchestrator'"'"'s calls — ") == 1 { f = 1 } f'; }
 fc_count() { fc_out gc -x -- "$1 — record/wave-x/release-facts.md"; }  # <n noun> -> 1 when the card prints that count line
@@ -597,7 +598,7 @@ fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a name could b
 fc_record structure-whole structure whole $'finding: 1 S3 on lib/x.sh:1 a word could be plainer\nsentence: 1 a word you read is hard'
 fc_aw $'finding: 1 S2 on lib/x.sh:1 a path could break\nshown: 1 cat lib/x.sh\nsentence: 1 a path you use could break'
 fc_plan "$FC_GOOD
-$(for f in "$FC_SA" "$FC_SB"; do printf 'run/v1|ev=finding|ref=%s|severity=S3|reach=on|to=deferred|title=t|at=2026-10-12T12:10:00Z\n' "$f"; done)"
+$(fc_deferred "$FC_SA" "$FC_SB")"
 fc_said() { poke "$RFC" finding-move "$1" stated "The sentence of ${1##*/}."; printf '%s' "$RC"; }
 fc_snum() { fc_table | /usr/bin/grep -F "|key=finding:$FC_SC|" | sed -n 's/^release-approval\/v1|dec=\([0-9]*\)|.*/\1/p'; }
 fc_page
@@ -651,7 +652,7 @@ ST_ID=record/wave-x/structure.md#1
 fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a cache keeps a page\nsentence: 1 a cached page is shown'
 fc_aw $'finding: 1 S1 on lib/x.sh:1 a write is lost\nshown: 1 cat lib/x.sh\nsentence: 1 a write you make is lost'
 fc_plan "$FC_GOOD
-$(printf 'run/v1|ev=finding|ref=%s|severity=S3|reach=on|to=deferred|title=t|at=2026-10-12T12:10:00Z\n' "$ST_ID")"
+$(fc_deferred "$ST_ID")"
 st_stated() { gc '|ev=finding|.*|stated=' "$FC_LOG"; }  # -> the sentences the run's log holds
 poke "$RFC" finding-move "$ST_ID" stated "$ST_SAID"; ST_RC="$RC"
 fc_page --preview
