@@ -676,14 +676,37 @@ tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end sin
   return 1
 }
 
+# An agent the session stopped since its last start owes no UNMET: the stop is the act UNMET names, and a stop's own
+# turn end, judged before its report is read, is no news of it.
 tick_unmet_ends() {  # -> UNMET owed per unacked name whose turn ended unmet, keyed on its at
-  local n at st
+  local n at st ends stopped=""
+  ends="$(roster_turn_ends "$ROSTER_FILE")"
+  case "$ends" in *$'\t'UNMET*) ;; *) return 0 ;; esac
+  [ -n "${TICK_TR:-}" ] || TICK_TR="$(session_transcript "$SESSION_ID")" || TICK_TR=""
+  [ -z "$TICK_TR" ] || stopped="$(tick_stopped_since_start "$(live_stops "$TICK_TR")")"
   while IFS=$'\t' read -r n _ at st; do
     n="$(clean "$n")"
+    case "$stopped" in *"|$n|"*) continue ;; esac
     case "$st|"$'\n'"$TICK_UNACKED_NAMES" in UNMET\|*$'\n'"$n"$'\n'*)
       tick_owe UNMET "$n" "stopped without its deliverable: send it the UNMET line, or stop it" "UNMET $n — its turn ended at $at and its contract is unmet" "$at" ;;
     esac
-  done < <(roster_turn_ends "$ROSTER_FILE")
+  done <<< "$ends"
+}
+# tick_stopped_since_start <live_stops lines> -> `|<name>|...` for each roster name a TaskStop named, by name, address or
+# id, at or after the name's last (re)start.
+tick_stopped_since_start() {
+  [ -n "${1:-}" ] || return 0
+  TICK_STOPS="$1" awk -F'|' "$_LINE_FIELDS_AWK"'
+    BEGIN { m = split(ENVIRON["TICK_STOPS"], sl, "\n") }
+    index($0, "roster-state/") == 1 { n = line_kv("name"); if (n == "") next
+      s = line_kv("restarted_at"); l = line_kv("launched_at"); if (l > s) s = l
+      if (substr(s, 1, 19) > go[n]) go[n] = substr(s, 1, 19)
+      a = line_kv("agent_id"); if (a != "") who[a] = n; who[n] = n }
+    END { out = "|"
+      for (i = 1; i <= m; i++) { t = sl[i]; sub(/ .*$/, "", t); sub(/@.*$/, "", t); at = substr(sl[i], index(sl[i], " ") + 1, 19)
+        if (!(t in who)) continue; n = who[t]
+        if (at >= go[n] && index(out, "|" n "|") == 0) out = out n "|" }
+      print out }' "$ROSTER_FILE" 2>/dev/null
 }
 
 # --- the decision line
@@ -820,6 +843,7 @@ tick_pr_watched() {
 
 # tick_watch_facts <file> -> writes `watch-facts/v1|rest=yes` (ON-YOU, resending the asks due) or
 # `watch-facts/v1|rest=no|why=<fact>`, with `|plan=unreadable`, `|pr=open`, `|still=yes` (no clock can move it),
+# `|room=waits` (a ready writer row waits for a place, so a finished agent is an act, not news),
 # then `root=`, `plan=` and, after the tick's own room append, `own=<bytes> <log>` lines, for the watcher's pass.
 tick_watch_facts() {  # <file>
   local f="${1:-}" line more="" still=""
@@ -833,6 +857,7 @@ tick_watch_facts() {  # <file>
   [ "${POKER_RUN_OPEN:-}" != unreadable ] || line="${line}|plan=unreadable"
   tick_pr_watched && line="${line}|pr=open" && more=1
   [ -z "$still" ] || line="${line}|still=yes"
+  [ -z "${TICK_ROOM_WAITS:-}" ] || line="${line}|room=waits"
   [ -z "$more$still" ] || more="root=${REPO_REAL}"$'\n'"plan=${SCHED_PLAN}"$'\n'
   [ -z "${TICK_ROOM_OWN:-}" ] || more="${more}own=${TICK_ROOM_OWN}"$'\n'
   printf '%s\n%s' "$line" "$more" > "$f" 2>/dev/null || :
@@ -1819,7 +1844,7 @@ EOF
       SCHED_RO_READY=""
       [ "$SCHED_GAP" -eq 0 ] && SCHED_RO_READY="$(fill_ready_set "$SCHED_PLAN" "$SCHED_WIDTH" "$TICK_OCCUPIED")"
       if [ "$SCHED_GAP" -eq 0 ] && [ -z "$SCHED_RO_READY" ] && [ "$SCHED_READY_W" -gt 0 ]; then
-        SCHED_READY=""
+        SCHED_READY=""; TICK_ROOM_WAITS=1
         if [ -n "$SCHED_CAP" ] && [ "$TICK_OCCUPIED" -ge "$SCHED_CAP" ]; then
           say "no FILL — the cap writers=${SCHED_CAP} is reached by ${TICK_OCCUPIED} unacked roster row(s); ${SCHED_READY_W} writer row(s) wait."
         else
@@ -2017,6 +2042,7 @@ EOF
   # and the look kept.
   poker_verb_watch_pass() {
     local out facts rc line="" room=0 rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v own="" mf=""
+    local news="$WATCH_NEWS"
     [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] && look="$BIONIC_WATCH_LOOK"
     out="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
       && facts="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
@@ -2043,11 +2069,12 @@ EOF
       case "$fl" in watch-facts/v[0-9]*) ;; *) fl="" ;; esac
       case "$fl" in *'|rest=yes'*) rest=yes ;; esac
       case "$fl" in *'|pr=open'*) pr=open ;; esac
-      room="$(watch_room_count "$root" "${CLAUDE_CODE_SESSION_ID:-}" "$out")"; line="$(watch_wake_line "$out" "$room")"
+      case "$fl" in *'|room=waits'*) news="${news//STANDDOWN/}" ;; esac
+      room="$(watch_room_count "$root" "${CLAUDE_CODE_SESSION_ID:-}" "$out")"; line="$(watch_wake_line "$out" "$room" "$news")"
       # Only the person can restore read access to the plan: owed while the facts say so.
       [ -n "$line" ] || case "$fl" in *'|plan=unreadable'*)
         watch_owe "$out" PLAN unreadable "only the person can restore read access to the bound plan: tell them"
-        line="$(watch_wake_line "$out" "$room")" ;; esac
+        line="$(watch_wake_line "$out" "$room" "$news")" ;; esac
       # KEPT ONLY over a tick that woke nothing and named its answer still, whose own writes moved nothing it reads.
       # With the request open, the merge facts are read before the stillness check, and kept with the look.
       if [ -n "$stamp" ] && [ -z "$line" ]; then
@@ -2066,8 +2093,8 @@ EOF
     if [ -z "$line" ]; then
       poker_watch_interval_seconds >/dev/null \
         || watch_owe "$out" watch-interval refused "set watch-interval: to $((WATCH_INTERVAL_MAX / 60))m or less in .bionic/config.yaml"
-      [ -n "$(watch_wake_line "$out" "$room")" ] || [ "$pr" = no ] || watch_merge_look "$pr_root" "$pr_plan" "$out" "$mf"
-      line="$(watch_wake_line "$out" "$room")"
+      [ -n "$(watch_wake_line "$out" "$room" "$news")" ] || [ "$pr" = no ] || watch_merge_look "$pr_root" "$pr_plan" "$out" "$mf"
+      line="$(watch_wake_line "$out" "$room" "$news")"
     fi
     rm -f "$out" "$facts"
     if [ -n "$line" ]; then

@@ -7,7 +7,8 @@
 #
 # Each loop: the record mine and the conversation this process's, then one
 # `session-poker.sh tick --watch` pass; by its code:
-#   wake    -> its line to stderr, record resting woke, exit 2; in its gap (watch_owed), quiet
+#   wake    -> its line to stderr, record resting woke, exit 2; in its gap (watch_owed), quiet; inside WATCH_JOIN of
+#              the last wake, the next pass after it wakes
 #   wait    -> waits only on the person: record wait=person, sleep the interval, pass again
 #   quiet   -> sleep the interval, pass again
 #   other   -> `fails=` one more, sleep, pass again; the third in a row wakes FAILED, in its gap
@@ -16,8 +17,8 @@
 # A pass that wakes nothing wakes once on a restart doctor says this session needs
 # (told=). No wake is under 2 s: the platform caps quick wakes.
 # BIONIC_WATCH_LOOK keeps a pass's look at a run waiting on its request alone.
-# Before the platform's timeout it ends itself: an agent out, the request open (BIONIC_WATCH_PR) or
-# the person waited on wakes once; else it rests. BIONIC_WATCH_DEADLINE (seconds) replaces the span.
+# Before the platform's timeout it ends itself: an agent out or the request open (BIONIC_WATCH_PR) wakes once; else it
+# rests. BIONIC_WATCH_DEADLINE (seconds) replaces the span.
 #
 # By hand: printf '{"session_id":"<sid>","cwd":"<project>","hook_event_name":"SessionStart"}' \
 #   | bash <plugin-root>/hooks/watch.sh
@@ -69,7 +70,7 @@ engaged_session "$W_ROOT" "$W_SID" || [ -f "$W_ROOT/$(close_account "$W_SID")" ]
 W_BORN="$(date +%s)"
 [ "$W_EV" != Stop ] || watch_turn_end "$W_ROOT" "$W_SID" "$W_BORN"
 W_SLEEP=""; W_POKED=""
-trap 'W_POKED=1; W_HIT=1; [ -z "$W_SLEEP" ] || kill "$W_SLEEP" 2>/dev/null' USR1
+trap 'W_POKED=1; W_HIT=1; [ -z "$W_SLEEP" ] || [ -n "${W_JOIN:-}" ] || kill "$W_SLEEP" 2>/dev/null' USR1
 if [ "$W_EV" = SubagentStop ]; then
   W_AID="$(printf '%s' "$BIONIC_INPUT" | jq -r '.agent_id // empty' 2>/dev/null)"; W_P="$(epoch_iso $(( W_BORN - WATCH_POKE_WAIT )))"
   until [ -z "$W_AID" ] || [ $(( $(date +%s) - W_BORN )) -ge "$WATCH_POKE_WAIT" ] || roster_turn_ends "$(roster_path "$W_ROOT" "$W_SID")" \
@@ -86,7 +87,7 @@ W_FLOOR=$!
 W_SPAN="${BIONIC_WATCH_DEADLINE:-$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN ))}"
 case "$W_SPAN" in ''|*[!0-9]*) W_SPAN=$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN )) ;; esac
 W_CLI="$(alive_holder "$W_SID" 2>/dev/null)" || W_CLI=""
-W_WAIT=""; W_PASS=""
+W_WAIT=""; W_PASS=""; W_JOINED=""
 W_PR="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pr.XXXXXX" 2>/dev/null)" || W_PR=""
 W_LOOK="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-look.XXXXXX" 2>/dev/null)" || W_LOOK=""
 W_PO="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-out.XXXXXX" 2>/dev/null)" || W_PO=/dev/null
@@ -156,18 +157,22 @@ while :; do
   watch_pass "$W_ROOT" "$W_SID" "$$" "$(date +%s)" "$W_TOOK" "$W_IV" >/dev/null 2>&1
   W_LINE="$(cat "$W_PO")"
   case "$W_RC" in "$WATCH_RC_WAKE"|"$WATCH_RC_REST"|"$WATCH_RC_QUIET") watch_fails "$W_ROOT" "$W_SID" "$$" >/dev/null 2>&1 ;; esac
+  W_JOIN=""
   case "$W_RC" in
     "$WATCH_RC_WAKE")
       W_KEYS="$(sed -n 2p "$W_PO")"; W_LINE="${W_LINE%%$'\n'*}"
-      if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" "$W_LINE" 2>/dev/null; then
-        case " $W_KEYS " in
-          *" restart: "*)
-            W_KEY="$(w_restart)"
-            [ -z "$W_KEY" ] || watch_told "$W_ROOT" "$W_SID" "$$" "$W_KEY" >/dev/null 2>&1 ;;
-        esac
-        w_wake "$W_LINE"
+      if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" "$W_LINE" 2>/dev/null || [ -n "$W_JOINED" ]; then
+        if [ -z "$W_JOINED" ] && W_JOIN="$(watch_join_left "$W_ROOT" "$W_SID")"; then W_JOINED=1
+        else
+          case " $W_KEYS " in
+            *" restart: "*)
+              W_KEY="$(w_restart)"
+              [ -z "$W_KEY" ] || watch_told "$W_ROOT" "$W_SID" "$$" "$W_KEY" >/dev/null 2>&1 ;;
+          esac
+          w_wake "$W_LINE"
+        fi
       fi
-      w_restart_once; W_WAIT="" ;;
+      [ -n "$W_JOIN" ] || w_restart_once; W_WAIT="" ;;
     "$WATCH_RC_REST"|"$WATCH_RC_QUIET")
       watch_owed "$W_ROOT" "$W_SID" "$$" "" "$W_IV" 2>/dev/null
       engaged_session "$W_ROOT" "$W_SID" || w_rest delivered
@@ -180,19 +185,20 @@ while :; do
       fi
       W_WAIT="" ;;
   esac
+  [ -n "$W_JOIN" ] || W_JOINED=""
   watch_wait "$W_ROOT" "$W_SID" "$$" "$W_WAIT" >/dev/null 2>&1
 
   if [ $(( $(date +%s) - W_BORN + W_IV )) -ge "$W_SPAN" ]; then
     W_OPEN="$(roster_open_names "$(roster_path "$W_ROOT" "$W_SID")" "$W_ROOT/.bionic/tmp/sweeper-$W_SID.state" "$W_SID")"
     [ -n "$W_OPEN" ] && w_wake "bionic watch: RENEW - the watch has run its day with an agent still out: end this turn; its end starts a new watch"
-    [ -z "$W_WAIT" ] || w_wake "bionic watch: RENEW - the watch has run its day waiting on you: end this turn; its end starts a new watch"
     [ -n "$W_PR" ] && [ -s "$W_PR" ] || w_rest limit
     w_wake "bionic watch: RENEW - the watch has run its day with the pull request open: end this turn; its end starts a new watch"
   fi
   W_REST="$W_IV"; [ "$W_RC" = 124 ] || [ "$W_TOOK" -le "$W_REST" ] || W_REST="$W_TOOK"
+  [ -z "$W_JOIN" ] || W_REST="$W_JOIN"
   sleep "$W_REST" &
   W_SLEEP=$!
-  [ -z "$W_POKED" ] || kill "$W_SLEEP" 2>/dev/null
-  wait "$W_SLEEP" 2>/dev/null
+  [ -z "$W_POKED" ] || [ -n "$W_JOIN" ] || kill "$W_SLEEP" 2>/dev/null
+  w_wait "$W_SLEEP"
   W_SLEEP=""
 done
