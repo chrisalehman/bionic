@@ -77,7 +77,7 @@ FC_SN="$(fc_said "$FC_SC")"; fc_page
 expect_eq "SENT-4 stated, the decision's carry answer draws the sentence it carries, and its replay line holds it" "0|yes|yes" \
   "$FC_SN|$(fc_has "$(fc_answers "$(fc_decision 'a path you use could break')" | /usr/bin/grep '^carry')" "it ships as a known limit of this release, which reads: The sentence of adversarial-whole.md#1.")|$(fc_has "$(fc_table)" "|key=finding:$FC_SC|default=finding-move $FC_SC fix|other=finding-move $FC_SC defer|pick=default|choices=fix/carry|why=the release approval card: fixed|stated=The sentence of adversarial-whole.md#1.")"
 fc_approved
-printf 'run/v1|ev=finding|ref=%s|to=defer|by=fixture|why=carried|stated=The sentence of adversarial-whole.md#1.|at=2026-10-12T15:00:00Z\n' "$FC_SC" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+printf 'run/v1|ev=finding|ref=%s|to=defer|by=fixture|words=carry|why=carried|stated=The sentence of adversarial-whole.md#1.|at=2026-10-12T15:00:00Z\n' "$FC_SC" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
 fc_changelog
 poke "$RFC" known-limits-part T3
 expect_eq "SENT-6 with the carry's move and the release approved, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \

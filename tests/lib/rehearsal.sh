@@ -167,11 +167,11 @@ _rh_stopped() {
   for n; do _rh_do "the orchestrator closes $n's row" bash "$RH_PLUGIN/hooks/stop-orders.sh" stopped "$n" || return 1; done
 }
 
-# _rh_released <label> -> the release approved at the working head, as release records it before its push.
+# _rh_released <label> -> the release approved at the working head and its ask closed, as release does before its push.
 _rh_released() {
   _rh_hand typed "$1"
-  _rh_do "$1" bash -c '. "$1/loader.sh" && bionic_need proof.sh proof_approval_event && proof_approval_event "$2" release by=rehearsal "head=$3" "said=release $4"' \
-    _ "$RH_PLUGIN/scripts/lib" "$RH_PLAN" "$(_rh_head)" "$DOOR_VERSION"
+  _rh_do "$1" bash -c '. "$1/loader.sh" && bionic_need proof.sh proof_approval_event && bionic_need owed.sh owed_close && proof_approval_event "$2" release by=rehearsal "head=$3" "said=release $4" \
+    && OWED_ROOT="$5" OWED_PLAN="$2" owed_close approve:release release' _ "$RH_PLUGIN/scripts/lib" "$RH_PLAN" "$(_rh_head)" "$DOOR_VERSION" "$RH_ROOT"
 }
 
 _rh_land() {

@@ -69,6 +69,8 @@ _fr_env "$FR" bash "$BIONIC_HOOKS_DIR/session-poker.sh" proof-add review "$FR_RE
 expect_eq "EARLY-2 precondition: the structure review past the last fix is registered at the card's head, passing" "1" \
   "$(gc -F "kind=review head=$FR_HEAD evidence=$FR_REVIEW question=structure reader=T20-r4 result=pass" "$SANDBOX/review.out")"
 
+_fr_env "$FR" bash -c '. "$1/tests/lib/resolve-roots.sh" && . "$1/tests/lib/rehearsal.sh" && rh_prove "$PWD/$2" "$3"' _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL" "$FR_HEAD"
+
 section "BASELINE: the card drawn over the frozen 2.9.0 run equals the kept text; a preview writes nothing, the acting draw its records"
 # fails-when: the copy stands anywhere but the card's head, or keeps a remote a draw could reach; the card's code draws other
 # text over the same run, so a change to the card's shape lands unseen; the preview writes a record; the acting draw none.
@@ -152,7 +154,7 @@ kw_draw() {  # <record path> -> `<rc>|<count lines drawn>|<lines on stderr>` for
 ln -s /dev/null "$SANDBOX/kw-link.md"
 expect_eq "KIND-11 a record that cannot be written, a link or a missing folder, still draws its counts and says so once on stderr, as a written one draws them silently" \
   "0|1|0 0|1|1 0|1|1" "$(kw_draw "$SANDBOX/kw.md") $(kw_draw "$SANDBOX/kw-link.md") $(kw_draw "$SANDBOX/no-such-folder/kw.md")"
-expect_eq "KIND-7 the table holds no row for the raw hand-holds line, and each of the three numbered decisions (the release not asked on its unproven version) marks one answer its default, never the dead default none" "0|3|3|0" \
+expect_eq "KIND-7 the table holds no row for the raw hand-holds line, and each of the four numbered decisions marks one answer its default, never the dead default none" "0|4|4|0" \
   "$(printf '%s\n' "$KINDS" | gc '^handholds	')|$(gc '^[0-9]\. ' "$ACT_OUT")|$(gc -E '^   - [a-z][a-z ,]* \((recommended, )?default\): ' "$ACT_OUT")|$(gc 'default: none' "$CARD_SH")"
 # The evidence piece pass and the evidence whole pass both raise the version the close's check prints.
 KD_T="the release landing changes the version the close's check prints"

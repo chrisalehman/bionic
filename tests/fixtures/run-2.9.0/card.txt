@@ -1,22 +1,21 @@
 Release approval · bionic 2.9.0 · Saturday 6:19 PM · head 37a5cc9b · 37 of 40 tasks landed
-This page is for your decisions: you owe 7, 3 answered by your reply and 4 in your own words.
-1. The adversarial review, failing at this head.
+This page is for your decisions: you owe 7, 4 answered by your reply and 3 in your own words.
+1. Release 2.9.0.
+   - approve (recommended, default): it is approved at 37a5cc9b, and what waits on it goes on
+   - withhold: nothing is released, and the run waits at this head
+2. The adversarial review, failing at this head.
    - waive (recommended, default): the release goes without a passing adversarial review at this
      head, and the waiver is recorded as yours
    - withhold: the adversarial review must pass at this head before the release
-2. AC-12.1 (2.8.0's card over wave 58's run, and each fixed line driven), the auditor's finding
+3. AC-12.1 (2.8.0's card over wave 58's run, and each fixed line driven), the auditor's finding
    stands (UNVERIFIABLE). Its test fails when: a line marked gone that the drawn card prints.
    - waive (recommended, default): AC-12.1 is waived on your word, and the release goes without it
    - run it: AC-12.1 stays open, and the release waits until its test passes at this head
-3. AC-33.3 (the numbers record read as text, the approval from the log), the auditor's finding
+4. AC-33.3 (the numbers record read as text, the approval from the log), the auditor's finding
    stands (UNVERIFIABLE). Its test fails when: a build row dispatched with no approval of the
    targets in the log.
    - waive (recommended, default): AC-33.3 is waived on your word, and the release goes without it
    - run it: AC-33.3 stays open, and the release waits until its test passes at this head
-- Not by reply: Release 2.9.0 is not asked: the version 37a5cc9b is not proven: newest 37a5cc9b ·
-   proven 399364b6 · the follower not started; the next tick starts it; ask again once it has run.
-   - answer: say what to do; the orchestrator acts on your words, and the ask closes once that is
-     done
 - Not by reply: tests 213636/0 at the landing of T5, past its rule of 80000 over: nothing landed,
    and the person rules.
    - raise: reply "raise tests to <n>"; overrun-tests is raised to that number, and this ask closes
@@ -31,9 +30,9 @@ This page is for your decisions: you owe 7, 3 answered by your reply and 4 in yo
    - keep: the rule stands, and the row past it lands only once its change fits under it
 
 Bottom line
-- The adversarial review did not pass; a confirming read, or your waiver (decision 1), answers it.
+- The adversarial review did not pass; a confirming read, or your waiver (decision 2), answers it.
 - This release changes the release check: hooks/poker/judge.sh, hooks/poker/line.sh and 54 more.
-- 2 criteria not proved: AC-12.1 and AC-33.3 (decisions 2 to 3).
+- 2 criteria not proved: AC-12.1 and AC-33.3 (decisions 3 to 4).
 
 Goals — 9 of 9 reached
 
@@ -46,11 +45,10 @@ Orchestrator's calls — 15 design calls · 8 tasks added — recorded when the 
 
 Tests
 ✖️ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor
-✖️ whole suite: 5 of 6 landings not covered since green at 399364b6: 93b9659e and 4 more
-  6 landings since the whole run: 5 of code, 1 prose or release
+✅ whole suite: green at 37a5cc9b, 0/0
 ✅ release check over efd51c18..37a5cc9b — ran rc=0 at 37a5cc9b
 ✖️ T11, a planned whole run — answered by the whole run at 03a9cde8, rc=1
-4 runs behind the whole-suite line — recorded when the card is drawn for real
+5 runs behind the whole-suite line — recorded when the card is drawn for real
 46 allowance overruns — recorded when the card is drawn for real
 2 suites over ten minutes — recorded when the card is drawn for real
 

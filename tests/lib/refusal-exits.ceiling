@@ -3,7 +3,7 @@
 # here; a file not named has ceiling 0, so a new refusal ships with its exit.
 hooks/poker/judge.sh 4 # lowered when a failed read, write or load took one helper
 hooks/poker/line.sh 29 # lowered when a failed read, write or load took one helper
-hooks/poker/plan.sh 33 # lowered when task-add asked the one check of a plan whether it can run
+hooks/poker/plan.sh 32 # lowered when the reply verb went, release approving the release itself
 hooks/poker/proof.sh 49 # lowered when a failed read, write or load took one helper
 hooks/poker/roster.sh 17 # lowered when a failed read, write or load took one helper
 hooks/poker/sitrep.sh 20 # lowered when a failed read, write or load took one helper

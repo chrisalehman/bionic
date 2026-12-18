@@ -143,10 +143,10 @@ gc() { /usr/bin/grep -c "$@"; }
 fc_nrel() { fc_appr release | gc .; }  # -> how many release approvals stand
 fc_retype() { fc_typed "$FC_WD" "$FC_WR" "$@"; }  # the transcript back to the two whole answers
 fc_release() { poke "$RFC" release 1.0.0; }
-# fc_approved -> the release approved at the working head, as release records it before its push; RC its status.
+# fc_approved -> the release approved at the working head and its ask closed, as release does before its push; RC its status.
 fc_approved() {
   bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" "said=release 1.0.0"' _ \
-    "$FC_LIB" "$PFC" "$(git -C "$RFC" rev-parse --verify -q refs/heads/wave/01-fixture)"; RC=$?
+    "$FC_LIB" "$PFC" "$(git -C "$RFC" rev-parse --verify -q refs/heads/wave/01-fixture)" && fc_on_log owed_close approve:release release; RC=$?
 }
 fc_changelog() { s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture release' >/dev/null; }
 fc_ap() { poke "$RFC" approve "$@"; }
