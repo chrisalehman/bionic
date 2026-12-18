@@ -127,6 +127,42 @@ run_counts() {
       printf "\n" }'
 }
 
+# release_figures <plan> <project root> <head> <instant> -> the entry's measured figures, a line each: `figure: <label> ·
+# 2.12.0 <was> · now <now>`, `-` for a figure that cannot be read. The six the tool measures come first: the follower's
+# newest green result at or before <instant> gives the run's seconds and the files' from its log's `Wall:` line and the
+# files over 300 from the `.sec` file beside the log; the tests' characters are counted at <head>; the alerts answered
+# are the `answer` and `width` events; the time runs from the newest queue landing of a row born in the run to the first
+# `ready` of a release row after it, `none` when no such row landed. The one-off figures follow, a line of the record's
+# `figures.tsv` each (label, 2.12.0's, this release's, tab-separated). 2 when the log cannot be read.
+release_figures() {
+  local plan="$1" root="$2" head="$3" on="$4" ev log sec wall over t n s tsv
+  bionic_need reader.sh reader_q_log && bionic_need line.sh _line_release_rows || return 2
+  ev="$(reader_q_log "$plan" --ev follow,answer,width,published,born,ready 2>/dev/null)" || return 2
+  ev="$(printf '%s\n' "$ev" | awk -F'|' -v t="$on" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t')"
+  log="$(printf '%s\n' "$ev" | awk -F'|' "$_LINE_FIELDS_AWK"'line_kv("ev") == "follow" && line_kv("result") == "green" { l = line_kv("log") } END { print l }')"
+  [ -z "$log" ] || [ -f "$log" ] || log="$(docs_path "$root" "$log")"
+  sec="${log%.log}.sec"
+  wall="$(awk '/^Wall: [0-9]+s/ { w = $2; k = $0; sub(/s.*/, "", w); sub(/.* work /, "", k); sub(/s.*/, "", k); print w, k }' "$log" 2>/dev/null | tail -n 1)"
+  over="$(awk -F'\t' '$2 ~ /^[0-9]+$/ { m = 1; if ($2 > 300) n++ } END { if (m) print n + 0 }' "$sec" 2>/dev/null)"
+  t="$(git -C "$root" grep -h -I -e '' "$head" -- 'tests/*.sh' 2>/dev/null | LC_ALL=C tr -d '[:space:]' | wc -c | tr -d ' ')"
+  n="$(printf '%s\n' "$ev" | awk -F'|' "$_LINE_FIELDS_AWK"'line_kv("ev") == "answer" || line_kv("ev") == "width" { n++ } END { print n + 0 }')"
+  s="$(printf '%s\n' "$ev" | RR="$(_line_release_rows "$plan")" awk -F'|' "$_TIME_ISO_AWK$_LINE_FIELDS_AWK"'
+    BEGIN { n = split(ENVIRON["RR"], L, "\n"); for (i = 1; i <= n; i++) R[L[i]] = 1 }
+    { e = line_kv("ev"); r = line_kv("row"); a = line_kv("at") }
+    e == "born" && r != "" { B[r] = 1 }
+    e == "published" && line_kv("kind") == "queue" && r != "" { P[r] = a }
+    e == "ready" && (r in R) { D[++nd] = a }
+    END { for (r in P) if ((r in B) && !(r in R) && P[r] > lf) lf = P[r]
+      if (lf == "") { print "none"; exit }
+      for (i = 1; i <= nd; i++) if (D[i] > lf) { print iso2epoch(D[i]) - iso2epoch(lf); exit }
+      print "-" }')"
+  printf 'figure: %s · 2.12.0 %s · now %s\n' run-seconds 1846 "${wall%% *}" file-seconds 21088 "${wall##* }" \
+    files-over-300 25 "$over" tests-characters 3683271 "$([ "${t:-0}" -gt 0 ] && echo "$t")" alerts-answered 43 "$n" \
+    fix-to-ready-seconds 1163 "$s" | sed 's/now $/now -/'
+  tsv="$(reader_log "$plan" 2>/dev/null)"; tsv="${tsv%/*}/figures.tsv"
+  [ ! -f "$tsv" ] || awk -F'\t' '$1 != "" { printf "figure: %s · 2.12.0 %s · now %s\n", $1, ($2 == "" ? "-" : $2), ($3 == "" ? "-" : $3) }' "$tsv"
+}
+
 poker_unkept() {
   bionic_need plan-read.sh budget_unkept; die "REFUSED — $(budget_unkept "$1" "$2" "nothing was written") Fix: $BUDGET_WAY_BACK"
   exit 1
