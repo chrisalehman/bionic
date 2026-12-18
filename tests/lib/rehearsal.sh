@@ -235,6 +235,23 @@ _rh_proven() {
   RH_PROVEN_LOG="$(printf '%s\n' "$DOOR_OUT" | tail -n 1 | cut -f2)"
 }
 
+# rh_prove <plan> [<head>] -> <head> (the working head when none) proven green, as the follower records its green: the
+# whole run's log, its run line, the regression proof citing that log and the `follow` event. For a world whose branch
+# carries no suite, where no follower can prove the version and publish, the release approval and the release card
+# refuse it; the rehearsal, whose branch carries one, waits on its own follower instead (`_rh_proven`).
+rh_prove() {
+  bash -c '. "$1/loader.sh" && bionic_need line.sh line_event && bionic_need proof.sh proof_event && bionic_need roots.sh docs_root || exit 1
+    plan="$2"; h="${3:-$(line_head "$2")}"; rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || exit 1
+    docs="$(cd "$(docs_root "$root")" && pwd -P)" && d="$(cd "${rec%/*}" && pwd -P)" || exit 1
+    rel="${d#"$docs"/}/follow-$h.log"; log="$docs/$rel"
+    printf "head=%s dirty=0\ncommand: tests/run.sh\nGating: 0 passed, 0 failed\nrc=0\n" "$h" > "$log" || exit 1
+    line_run_event "$rec" "log=$rel" "head=$h" dirty=0 rc=0 "sha256=$(_proof_sha256 "$log")" starter=follower || exit 1
+    at="$(proof_floor_run "$log" "$plan" "$root")" && at="${at%% *}" && [ -n "$at" ] || exit 1
+    proof_event "$plan" kind=regression "head=$h" "evidence=$rel" "run=$at" rc=0 \
+      && line_event "$plan" follow "head=$h" result=green "log=$rel"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" "${2:-}" \
+    || maker_stop rh_prove "no green whole run recorded at ${2:-the working head} of '$1'"
+}
+
 # _rh_verify -> the build landed, the walk registered, the follower's green at the landed head, the evidence review at
 # that head, which reads both, Step 5 entered.
 _rh_verify() {

@@ -35,8 +35,10 @@ prr_case() {
   bound_marker "$R" "$WORLD_SID" "$P"
 }
 prr_head() { git -C "$R" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
-prr_approve() {  # <head> -> the release approved at <head>, as the approve verb records it
-  bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved' _ "$PRR_LIB" "$P" "$1"
+# prr_approve <head> -> <head> proven (`rh_prove`: the world's branch carries no suite) and the release approved at it, as
+# the approve verb records it: the verb approves only a proven version, and publish leaves the machine only on one.
+prr_approve() {
+  rh_prove "$P" "$1" && bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved' _ "$PRR_LIB" "$P" "$1"
 }
 prr_code() {  # -> one commit of code on the working branch: past an approval, it is no prose
   printf 'rehearsal_landed() { return 0; }\n# %s\n' "$RANDOM" >> "$R/payload/scripts/lib/said.sh"
