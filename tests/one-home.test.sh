@@ -249,4 +249,51 @@ expect_eq "(d3) a planted verb that reads the latest message is named by its fil
   "hooks/poker/tick.sh:$(($(/usr/bin/grep -c '' "$OH_T/hooks/poker/tick.sh") - 1)):oh_planted_verb" \
   "$(oh_latest "$OH_T" | /usr/bin/grep '^hooks/')"
 
+section "§SORTED: every verb that acts is sorted into ask or free in one table, and the never-covered list is read from it"
+# fails-when: a verb added to a dispatcher and not to the table of acts (so it asks unsorted, or a sorted one goes
+# missing) (s1 to s3); an unknown verb passes unasked (s4); owed.sh keeps its own copy of what an early yes never
+# covers, so the two lists drift (s5, s6).
+OH_LIB="$REPO/payload/scripts/lib"
+oh_verbs() {  # <file> -> the labels of each top-level `case "$VERB"` or `case "${1:-}"` table, one per line
+  awk '/^case "\$(VERB|\{1:-\})" in/ { t = 1; next } t && /^esac/ { t = 0 }
+       t && /^  [-a-z|]+\)/ { l = $1; sub(/\).*/, "", l); n = split(l, a, "|"); for (i = 1; i <= n; i++) print a[i] }' "$REPO/$1" \
+    | /usr/bin/grep -vE '^(-h|--help)$' | LC_ALL=C sort -u
+}
+oh_unsorted() {  # <file> <script> -> the verbs that file dispatches and the table has no row for, space-joined
+  local v out=""
+  while IFS= read -r v; do
+    bash -c '. "$1/acts.sh" && acts_row "$2"' _ "$OH_LIB" "$2 $v" || out="$out $v"
+  done <<< "$(oh_verbs "$1")"
+  printf '%s' "${out# }"
+}
+oh_ask() {  # <command> -> `<kind of the first act asked about>|<words>` as acts_ask reads it, or `free|`
+  bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" || exit 9
+    if acts_ask "$2"; then printf "ask|%s" "$ACTS_SAY"; else printf "free|"; fi' _ "$OH_LIB" "$1"
+}
+require_helpers oh_verbs oh_unsorted oh_ask
+for oh_f in hooks/session-poker.sh:session-poker.sh payload/scripts/close-out.sh:close-out.sh \
+            payload/scripts/spawn-worktree.sh:spawn-worktree.sh; do
+  oh_n="$(oh_verbs "${oh_f%%:*}" | /usr/bin/grep -c .)"
+  expect_true "(s1) ${oh_f%%:*}'s verb tables are read: $oh_n verbs" test "$oh_n" -ge 3
+  expect_eq "(s2) …and each has its row in the table of acts" "" "$(oh_unsorted "${oh_f%%:*}" "${oh_f##*:}")"
+done
+expect_eq "(s2b) the same reader names every verb of a script the table has no rows for" "check closed-form run" \
+  "$(oh_unsorted payload/scripts/close-out.sh unlisted.sh)"
+expect_contains "(s3) the reader sees a verb the session-poker table holds, and one of close-out's" "waive closed-form" \
+  "$(oh_verbs hooks/session-poker.sh | /usr/bin/grep -x waive) $(oh_verbs payload/scripts/close-out.sh | /usr/bin/grep -x closed-form)"
+expect_eq "(s4) a listed free verb is free; a verb the table does not hold asks, named as unsorted" \
+  "free||ask" "$(oh_ask 'bash hooks/session-poker.sh tick')|$(oh_ask 'bash hooks/session-poker.sh frobnicate' | cut -d'|' -f1)"
+expect_contains "(s4b) …in words naming it" "run session-poker.sh frobnicate, a bionic command not yet sorted into ask or free" \
+  "$(oh_ask 'bash hooks/session-poker.sh frobnicate')"
+expect_eq "(s5) owed.sh keeps no list of its own; it asks the table" "0 |yes" \
+  "$(oh_where 'OWED_NEVER_COVERED')|$(oh_calls 'acts_never_covered' payload/scripts/lib/owed.sh)"
+oh_nc() {  # <key> [<extra table row>] -> what owed_never_covered says an early yes leaves uncovered
+  bash -c '. "$1/loader.sh" && . "$1/acts.sh" || exit 9; [ -z "$3" ] || ACTS_TABLE="$ACTS_TABLE
+$3"; . "$1/owed.sh" && owed_never_covered "$2"' _ "$OH_LIB" "$1" "${2:-}" 2>/dev/null
+}
+expect_eq "(s6) the table's keeps answer: a push, a merge, the release" "a push|a merge|the release" \
+  "$(oh_nc gate:git-push)|$(oh_nc hold:merge)|$(oh_nc approve:release)"
+expect_eq "(s6b) …a row planted in the table is owed.sh's answer at once, and a key no row keeps is covered" \
+  "a planted act|" "$(oh_nc approve:planted "$(printf 'x.sh planted\task\tplant\t-\ta planted act=approve:planted')")|$(oh_nc approve:planted)"
+
 finish

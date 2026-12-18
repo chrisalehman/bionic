@@ -201,7 +201,7 @@ for c in 'cd /tmp && ./build.sh && ./deploy.sh' 'cd x && git status && rm -rf bu
   fresh_state
   run_hook "$(mk_payload "$ENGAGED" "$c")"
   expect_empty "4r: a chain the retired arm nudged for is silent [$c]" "$(ctx_of)"
-  expect_empty "4s: …and is no deny [$c]" "$(decision_of)"
+  expect_ne "4s: …and is no deny [$c]" "deny" "$(decision_of)"
 done
 
 for c in 'cd x && make && echo ok' 'cd x && git status && bash tests/a.test.sh' \

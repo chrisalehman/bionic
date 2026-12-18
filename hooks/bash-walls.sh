@@ -21,7 +21,7 @@ bw_read() {
 }
 
 # ---------- the library ----------
-BIONIC_LIB_WANT="context.sh fold.sh git-argv.sh refuse.sh root.sh run.sh session.sh units.sh walls.sh"
+BIONIC_LIB_WANT="acts.sh context.sh fold.sh git-argv.sh refuse.sh root.sh run.sh session.sh units.sh walls.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
 # shellcheck source=/dev/null
@@ -63,6 +63,8 @@ bw_read
 . "$BIONIC_LIB/fold.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/walls.sh"
+# shellcheck source=/dev/null
+. "$BIONIC_LIB/acts.sh"
 
 [ -z "$BW_NOTHING" ] || { bionic_nothing_to_read bash-walls; exit $?; }
 
@@ -84,6 +86,17 @@ bw_open_asks() {
     OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${OWED_PLAN:-}" owed_open --answers waive "$_bw_key" "$_bw_title" "$_bw_reply" >/dev/null 2>&1
   done <<< "$BIONIC_WALL_OWED"
   owed_unheard >&2 || :
+}
+
+# bw_record_asked — what the fold asked, recorded with the call's id (lib/acts.sh); a plan verb's dry commit records none.
+bw_record_asked() {
+  local use="" re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"' by
+  case "$BIONIC_SID" in planverb-*) return 0 ;; esac
+  ACTS_ASKS="$BIONIC_WALL_ASKS"
+  [[ $BIONIC_INPUT =~ $re ]] && use="${BASH_REMATCH[1]}"
+  by="$(bionic_jq .agent_id)"; by="${by:+agent $by}"
+  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
+    acts_record_asked "$use" "${by:-lead}" "$COMMAND" || :
 }
 
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:
@@ -197,6 +210,7 @@ wall_ruling_unread() {  # <event> -> 0 nothing · 2 block
 }
 
 bionic_fold "$EVENT" \
+  wall_ask \
   wall_protect_main \
   wall_protect_database \
   wall_evidence_gate \
@@ -219,6 +233,7 @@ fi
 bionic_deadline_passed "$_bw_rc"
 
 bw_open_asks
+[ "${BIONIC_FOLD_ASKED:-0}" = 1 ] && bw_record_asked
 exit $_bw_rc
 }
 
