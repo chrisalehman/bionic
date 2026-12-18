@@ -1416,7 +1416,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
         line_returned_event "$plan" "row=${row}" why=conflict "detail=${c:-?}" >/dev/null
         _wt_refuse "conflict branch=${branch} onto=${onto} files=${c:-<unreadable>} — the row does not merge onto what is ahead of it; merge ${onto} into the tree, land again"; rc=2; break
       fi
-      lo="$(_line_lint_all "$root" "$lt" "$base" "$c")"; lc=$?
+      lo="$(_line_lint_all "$root" "$lt" "$base" "$c" "$rec")"; lc=$?
       case $lc in
         0) ;;
         1) line_returned_event "$plan" "row=${row}" why=lint "detail=$(printf '%s\n' "$lo" | head -1)" >/dev/null
@@ -1820,7 +1820,7 @@ _line_checks() {  # <plan> <root> <row> <base> <candidate> <again>
   esac
   # 3b. The lints: a hit returns the row, one LINT line each.
   [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$root")" || { _LINE_LT=""; _wt_refuse "landing-tree-unavailable root=${root}"; return 2; }
-  c="$(_line_lint_all "$root" "$_LINE_LT" "$cbase" "$cand")"; rc=$?
+  c="$(_line_lint_all "$root" "$_LINE_LT" "$cbase" "$cand" "$(line_record "$plan")")"; rc=$?
   case $rc in
     0) ;;
     1) line_returned_event "$plan" "row=${row}" why=lint "detail=$(printf '%s\n' "$c" | head -1)" >/dev/null
@@ -2296,15 +2296,86 @@ line_row_landings() {  # <plan>
     END { for (r in c) printf "%d\t%s\t%s\t%s\n", o[r], r, (b[c[r]] != "" ? b[c[r]] : "-"), c[r] }' | sort -n | cut -f2-
 }
 
-# The comment lint, then the project's static checks: one hit a line; 0 none · 1 hits · 2 unreadable, with why.
-_line_lint_all() {  # <root> <tree> <base> <candidate>
-  local a b ra rb
+# The comment lint, the cut lint, then the project's static checks: one hit a line; 0 none · 1 hits · 2 unreadable, with why.
+_line_lint_all() {  # <root> <tree> <base> <candidate> <run log>
+  local a b c ra rb rc
   a="$(_line_comment_lint "$1" "$3" "$4")"; ra=$?
   [ "$ra" -le 1 ] || { printf '%s\n' "$a"; return 2; }
+  c="$(_line_cut_lint "$1" "$3" "$4" "$5")"; rc=$?
+  [ "$rc" -le 1 ] || { printf '%s\n' "$c"; return 2; }
   b="$(_line_lints "$1" "$2" "$3" "$4")"; rb=$?
   [ "$rb" -le 1 ] || { printf '%s\n' "$b"; return 2; }
-  [ "$ra$rb" != 00 ] || return 0
-  printf '%s\n' "$a" "$b" | awk 'NF'
+  [ "$ra$rc$rb" != 000 ] || return 0
+  printf '%s\n' "$a" "$c" "$b" | awk 'NF'
+  return 1
+}
+
+# Each `section "<title>"` of tests/*.test.sh at <rev>, `<file> TAB <title>`, the title read as the census reads it
+# (tests/RUBRIC.md): the text to the line's last quote, a leading `§` dropped. 2 when git cannot read <rev>.
+_line_sections() {  # <root> <rev>
+  local out rc
+  out="$(git -C "$1" grep -I --no-color -e '^[[:space:]]*section[[:space:]][[:space:]]*"' "$2" -- 'tests/*.test.sh' 2>&1)"; rc=$?
+  [ "$rc" -le 1 ] || { printf 'sections-unreadable at=%s — %s\n' "$2" "$(printf '%s\n' "$out" | head -1)"; return 2; }
+  [ "$rc" -eq 0 ] || return 0
+  printf '%s\n' "$out" | LC_ALL=C awk -v n="$((${#2} + 2))" '{ s = substr($0, n); i = index(s, ":"); t = substr(s, i + 1)
+    sub(/^[[:space:]]*section[[:space:]]+"/, "", t); sub(/"[^"]*$/, "", t); if (index(t, "§") == 1) t = substr(t, length("§") + 1)
+    gsub(/\t/, " ", t); print substr(s, 1, i - 1) "\t" t }'
+}
+# _line_defines <root> <rev> <path> [<function>] -> 0 when <rev> holds the path, and with a function, a line defining it.
+_line_defines() {
+  [ -n "${4:-}" ] || { git -C "$1" cat-file -e "$2:$3" 2>/dev/null; return; }
+  local b
+  b="$(git -C "$1" show "$2:$3" 2>/dev/null)" || return 1
+  grep -Eq "^[[:space:]]*(function[[:space:]]+)?$4[[:space:]]*\(\)" <<< "$b"
+}
+
+# THE CUT LINT: a section title tests/*.test.sh hold fewer times in a suite at the candidate than at <base>, and fewer
+# times in them all, owes a `cut:` line in the cuts record beside the run's log (lib/proof.sh `proof_cuts_lines`). A
+# title moved to another suite is no cut; one changed in place is. A cut's caught-by section stands in the candidate and
+# its red log fails under it, or its gone-with code stands at <base> and not in the candidate. A rewrite keeps its
+# title, so no lint finds it: its line is held by `session-poker.sh record-check`.
+_line_cut_lint() {  # <root> <base> <candidate> <run log> -> `CUT <file> § <title> — <why>` per hit; 0 · 1 · 2 unreadable
+  local root="$1" base="$2" cand="$3" cuts="${4%/*}/cuts.md" docs ch was now cut lines="" file title row fn p why hits="" cf ct gw red
+  ch="$(git -C "$root" diff --name-only --no-renames "$base" "$cand" -- 'tests/*.test.sh' 2>&1)" \
+    || { printf 'diff-unreadable base=%s candidate=%s — %s\n' "$base" "$cand" "$(printf '%s\n' "$ch" | head -1)"; return 2; }
+  [ -n "$ch" ] || return 0
+  was="$(_line_sections "$root" "$base")" || { printf '%s\n' "$was"; return 2; }
+  now="$(_line_sections "$root" "$cand")" || { printf '%s\n' "$now"; return 2; }
+  cut="$(LINE_NOW="$now" LC_ALL=C awk -F'\t' 'BEGIN { n = split(ENVIRON["LINE_NOW"], L, "\n")
+      for (i = 1; i <= n; i++) if (L[i] != "") { split(L[i], x, "\t"); c[L[i]]++; tc[x[2]]++ } }
+    NF { b[$0]++; tb[$2]++ } END { for (k in b) { split(k, x, "\t"); if (b[k] > c[k] && tb[x[2]] > tc[x[2]]) print k } }' <<< "$was" | LC_ALL=C sort)"
+  [ -n "$cut" ] || return 0
+  [ -n "$4" ] || { printf 'run-log-unknown — the cut lint reads the cuts record beside the run log\n'; return 2; }
+  bionic_need proof.sh proof_cuts_red && bionic_need roots.sh docs_root \
+    || { printf 'library-unloadable — lib/proof.sh or lib/roots.sh under %s\n' "$_LINE_LIB_DIR"; return 2; }
+  docs="$(docs_root "$root")"
+  [ ! -f "$cuts" ] || lines="$(proof_cuts_lines "$cuts")" || { printf 'cuts-unreadable path=%s\n' "$cuts"; return 2; }
+  while IFS=$'\t' read -r file title; do
+    [ -n "$file" ] || continue
+    row="$(printf '%s\n' "$lines" | LC_ALL=C awk -F'\t' -v f="$file" -v t="$title" '
+      function same(a, b) { return index(a, b) == 1 && length(a) == length(b) }
+      $2 == "cut" && same($3, f) && same($4, t) { r = $0 } END { if (r != "") print r }')"
+    why=""
+    if [ -z "$row" ]; then
+      why="no cut: line names it in ${cuts#"$docs/"}; write \`cut: ${file} § ${title} · fault: <what was planted> · caught-by: <file> § <title> · red: <log>\` or \`cut: ${file} § ${title} · gone-with: <deleted path>[:<function>]\` there, then land again"
+    else
+      IFS=$'\t' read -r _ _ _ _ _ cf ct gw red <<< "$row"
+      if [ "$gw" != - ]; then
+        p="${gw%%:*}"; fn=""; case "$gw" in *:*) fn="${gw#*:}" ;; esac
+        case "$fn" in *[!A-Za-z0-9_]*) why="its gone-with code ${gw} is not <path>:<function>" ;; esac
+        [ -n "$why" ] || ! _line_defines "$root" "$cand" "$p" "$fn" || why="its gone-with code ${gw} stands in the candidate"
+        [ -n "$why" ] || _line_defines "$root" "$base" "$p" "$fn" || why="its gone-with code ${gw} is not in the base, so the change deleted no such code"
+      elif ! LC_ALL=C awk -F'\t' -v f="$cf" -v t="$ct" '
+          function same(a, b) { return index(a, b) == 1 && length(a) == length(b) } same($1, f) && same($2, t) { h = 1; exit } END { exit !h }' <<< "$now"; then
+        why="its caught-by section ${cf} § ${ct} is not in the candidate"
+      else
+        why="$(proof_cuts_red "$docs" "$red" "$ct")" && why=""
+      fi
+    fi
+    [ -z "$why" ] || hits="${hits}CUT ${file} § ${title} — ${why}"$'\n'
+  done <<< "$cut"
+  [ -n "$hits" ] || return 0
+  printf '%s' "$hits"
   return 1
 }
 
