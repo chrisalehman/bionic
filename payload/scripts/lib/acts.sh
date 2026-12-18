@@ -34,6 +34,7 @@ session-poker.sh reply	free	replay the release card'"'"'s replies	none: each rep
 session-poker.sh order	free	put an order that stops new suites	session-poker.sh order lift	-
 session-poker.sh reviews-part	free	commit the reviews part of the release entry	git revert <the commit>	-
 session-poker.sh decisions	free	put, rule or list a decision	session-poker.sh decisions put <D> again	-
+session-poker.sh asks	free	close an open question with a reason	none needed: the question opens again at its next act	-
 session-poker.sh bypass	free	record an act done by hand	none: the record stands	-
 session-poker.sh end	free	end the run	none yet	-
 session-poker.sh instruct	free	record an instruction	session-poker.sh instruct lift <I>	-
