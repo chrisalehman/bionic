@@ -321,14 +321,6 @@ owed_approved_ready() {
     END { if (e != "" && e >= 0) print e }'
 }
 
-OWED_NEVER_COVERED="the release|approve:release
-a step card|approve:step* approve:plan
-a change to the plan|approve:amend
-a merge|hold:merge approve:merge
-a push|gate:* approve:push
-a tag|gate:* approve:tag
-a rewrite of history|gate:* approve:rewrite
-the judge's move|approve:judge approve:check-from"
 
 # Each act an option may grant: its words, then its question's keys.
 OWED_GRANTABLE="an end of the run|act:end"
@@ -378,7 +370,12 @@ owed_closer_kinds() {
   awk -F'|' '{ n = split($1, g, " "); for (i = 1; i <= n; i++) { k = g[i]; sub(/:.*/, "", k); if (!(k in s)) { s[k] = 1; print k } } }' <<< "$OWED_CLOSERS"
 }
 
-owed_never_covered() { _owed_words "$OWED_NEVER_COVERED" "$1"; }
+owed_never_covered() {
+  local l
+  bionic_need acts.sh acts_never_covered && l="$(acts_never_covered 2>/dev/null)" && [ -n "$l" ] \
+    || { echo "the table of acts, unread"; return 0; }
+  _owed_words "$l" "$1"
+}
 _owed_words() {
   local a g e
   while IFS='|' read -r a g; do

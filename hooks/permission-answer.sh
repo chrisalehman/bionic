@@ -4,8 +4,9 @@
 # (grant.sh reads nothing itself). Unattended, the stock dialog would halt the asker.
 #
 # Silent (exit 0, the stock dialog shows) when: not engaged, `permission-answers: false` (only that literal), the tool
-# asks the human (AskUserQuestion, ExitPlanMode), or a parsed question's `permission_mode` is not exactly
-# `bypassPermissions` or `auto`. A failure before engagement is known is silent too: bionic claims no authority it
+# asks the human (AskUserQuestion, ExitPlanMode), a parsed question's `permission_mode` is not exactly
+# `bypassPermissions` or `auto`, or lib/acts.sh sorts the command as asking: that prompt is the person's.
+# A failure before engagement is known is silent too: bionic claims no authority it
 # cannot establish, and the loader's exit 2 is not honoured on this event, so the dialog shows.
 # After that, a trap makes every exit an answer: a failure is a denial that names it, never an allow, never empty
 # stdout. This fail direction differs from every other hook's.
@@ -20,7 +21,7 @@ command -v jq >/dev/null 2>&1 || exit 0
 
 BIONIC_INPUT=$(cat) || exit 0
 
-BIONIC_LIB_WANT="cmd-class.sh context.sh git-argv.sh grant.sh root.sh roots.sh roster.sh run.sh session.sh worktree.sh"
+BIONIC_LIB_WANT="acts.sh cmd-class.sh context.sh git-argv.sh grant.sh root.sh roots.sh roster.sh run.sh session.sh worktree.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
 # shellcheck source=/dev/null
@@ -91,6 +92,13 @@ esac
 # Any other mode is one where the user chose to be asked: their dialog shows.
 if [ "$PA_PARSED" = 1 ] && [ "$PA_MODE_OURS" != true ]; then
   exit 0
+fi
+
+if [ "$PA_TOOL" = Bash ]; then
+  # shellcheck source=/dev/null
+  . "$BIONIC_LIB/acts.sh"
+  PA_ASKED="$(printf '%s' "$BIONIC_INPUT" | jq -r '.tool_input.command | if type == "string" then . else empty end' 2>/dev/null)"
+  [ -z "$PA_ASKED" ] || ! acts_ask "$PA_ASKED" || exit 0
 fi
 
 # _pa_clean <text> [<max chars>] -> the text cut to <max> (default 2000), with `|`, CR and LF as spaces. The cut

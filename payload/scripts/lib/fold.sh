@@ -5,8 +5,11 @@
 # A folded function stages its words, returns its verdict, and never calls `exit`:
 #   fold_block <mode> <verb> <fact> <fix> <detail>   then return 2
 #   fold_advise <text>                               then return 1
+#   fold_ask <words>                                 then return 3
 #   (stage nothing)                                  then return 0
 # Text staged under a 0 is discarded. One blocker renders through `refuse` as it would alone.
+# An ask is Claude Code's own prompt, `permissionDecision: "ask"`; asks join in order, and a block beside one blocks.
+# BIONIC_FOLD_ASKED is 1 when the fold printed one.
 # [WALL: tests/fold.test.sh]
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
@@ -40,6 +43,11 @@ ${1:-}"
   fi
 }
 
+# fold_ask <words>: stage the words of the person's prompt.
+fold_ask() {
+  _BF_PEND_ASK="${1:-}"
+}
+
 # fold_update_input <json-object>: stage a rewrite of tool_input, applied only if nothing blocked.
 fold_update_input() {
   _BF_PEND_UPDATED_INPUT="${1:-}"
@@ -48,13 +56,18 @@ fold_update_input() {
 _fold_clear_pending() {
   _BF_PEND_MODE=""; _BF_PEND_VERB=""; _BF_PEND_FACT=""
   _BF_PEND_FIX=""; _BF_PEND_DETAIL=""; _BF_PEND_ADVICE=""; _BF_PEND_CONTEXT=""
-  _BF_PEND_UPDATED_INPUT=""
+  _BF_PEND_UPDATED_INPUT=""; _BF_PEND_ASK=""
 }
 
-# _fold_emit_context <event> <context> [<updated-input-json>] -> one hookSpecificOutput object, by jq.
+# _fold_emit_context <event> <context> [<updated-input-json> [<ask words>]] -> one hookSpecificOutput object, by jq.
 _fold_emit_context() {
-  local _e="${1:-}" _c="${2:-}" _u="${3:-}"
-  if [ -n "$_u" ]; then
+  local _e="${1:-}" _c="${2:-}" _u="${3:-}" _a="${4:-}"
+  if [ -n "$_a" ]; then
+    jq -n --arg e "$_e" --arg c "$_c" --arg a "$_a" --arg u "${_u:-null}" \
+      '{hookSpecificOutput:({hookEventName:$e,permissionDecision:"ask",permissionDecisionReason:$a}
+        + (if $c == "" then {} else {additionalContext:$c} end)
+        + (($u | fromjson) as $v | if $v == null then {} else {updatedInput:$v} end))}' 2>/dev/null
+  elif [ -n "$_u" ]; then
     if [ -n "$_c" ]; then
       jq -n --arg e "$_e" --arg c "$_c" --argjson u "$_u" \
         '{hookSpecificOutput:{hookEventName:$e,additionalContext:$c,updatedInput:$u}}' 2>/dev/null
@@ -84,6 +97,8 @@ bionic_fold() {
   BIONIC_FOLD_CONTEXT=""
   BIONIC_FOLD_UPDATED_INPUT=""
   BIONIC_FOLD_LINES=""
+  BIONIC_FOLD_ASK=""
+  BIONIC_FOLD_ASKED=0
 
   local _fn _rc _m _errf _out _rrc _ctx _bline _bi _own _i _pick
   local -a _FB_MODE _FB_VERB _FB_FACT _FB_FIX _FB_DETAIL
@@ -104,10 +119,12 @@ bionic_fold() {
         _FB_FACT[$_bi]="$_BF_PEND_FACT"; _FB_FIX[$_bi]="$_BF_PEND_FIX"; _FB_DETAIL[$_bi]="$_BF_PEND_DETAIL"
         ;;
       1) : ;;
+      3)
+        [ -z "$_BF_PEND_ASK" ] || BIONIC_FOLD_ASK="${BIONIC_FOLD_ASK}${BIONIC_FOLD_ASK:+ }${_BF_PEND_ASK}" ;;
       *) _fold_clear_pending ;;
     esac
 
-    if [ "$_rc" -eq 1 ] || [ "$_rc" -eq 2 ]; then
+    if [ "$_rc" -ge 1 ] && [ "$_rc" -le 3 ]; then
       if [ -n "${_BF_PEND_ADVICE:-}" ]; then
         if [ -z "$BIONIC_FOLD_ADVICE" ]; then
           BIONIC_FOLD_ADVICE="$_BF_PEND_ADVICE"
@@ -132,9 +149,21 @@ $_BF_PEND_CONTEXT"
   done
   _fold_clear_pending
 
+  # An ask whose prompt cannot be written refuses: what it guards cannot be taken back.
+  _out=""
+  if [ "$BIONIC_FOLD_BLOCKS" -eq 0 ] && [ -n "$BIONIC_FOLD_ASK" ]; then
+    _out=$(_fold_emit_context "$_event" "$BIONIC_FOLD_CONTEXT" "$BIONIC_FOLD_UPDATED_INPUT" "$BIONIC_FOLD_ASK")
+    if [ -z "$_out" ]; then
+      BIONIC_FOLD_BLOCKS=1; BIONIC_FOLD_MODES=exit2
+      _FB_MODE[0]=exit2; _FB_VERB[0]=command; _FB_FACT[0]="no prompt could be written"
+      _FB_FIX[0]="run it yourself"; _FB_DETAIL[0]="$BIONIC_FOLD_ASK"
+    fi
+  fi
+
   if [ "$BIONIC_FOLD_BLOCKS" -eq 0 ]; then
-    _out=""
-    if [ -n "$BIONIC_FOLD_CONTEXT" ] || [ -n "$BIONIC_FOLD_UPDATED_INPUT" ]; then
+    if [ -n "$BIONIC_FOLD_ASK" ]; then
+      BIONIC_FOLD_ASKED=1
+    elif [ -n "$BIONIC_FOLD_CONTEXT" ] || [ -n "$BIONIC_FOLD_UPDATED_INPUT" ]; then
       _out=$(_fold_emit_context "$_event" "$BIONIC_FOLD_CONTEXT" "$BIONIC_FOLD_UPDATED_INPUT")
       if [ -n "$_out" ]; then
         :
