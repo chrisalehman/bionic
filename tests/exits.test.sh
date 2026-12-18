@@ -58,11 +58,6 @@ ex_records() {  # <suite key> -> the proof reader's R lines for the key at the w
   bash -c '. "$1/roots.sh" && . "$1/proof.sh" && _proof_records "$2"' _ "$REPO/payload/scripts/lib" "$W" 2>/dev/null \
     | awk -F'\t' -v h="$WH" -v k="$1" '$1 == "R" && $3 == h && $4 == k { printf "%s%s", (n++ ? "," : ""), $5 } END { print "" }'
 }
-ex_wait_rc() {  # <log> -> 0 once <log>.rc exists, within 30 s
-  local i=0
-  while [ ! -s "$1.rc" ] && [ "$i" -lt 150 ]; do i=$((i + 1)); sleep 0.2; done
-  [ -s "$1.rc" ]
-}
 
 section "§CALLERS: a run the gate did not admit exits 0, and every caller that needs the answer reads it, never the exit"
 # fails-when: the shim stamps an unadmitted run with the door's 0, so it reads green; the detached run's records lose
