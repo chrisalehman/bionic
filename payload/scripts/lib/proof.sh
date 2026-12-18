@@ -1511,9 +1511,21 @@ proof_facts_at() {
   _PROOF_FACTS_TEXT="$(_proof_facts_out)" || { _PROOF_FACTS_TEXT=""; return 2; }
   [ -z "$_PROOF_FACTS_TEXT" ] || _PROOF_FACTS_TEXT="$_PROOF_FACTS_TEXT"$'\n'
 }
-_proof_facts_awk() {
-  if [ -n "$_PROOF_FACTS_FILE" ]; then awk "$@" "$_PROOF_FACTS_FILE"; else printf '%s' "$_PROOF_FACTS_TEXT" | awk "$@"; fi
+# proof_facts_read <file> <text> [<awk argument>…] -> the facts: the file when it is named, else the text; through awk
+# when given its arguments, else as they stand; 2 when the named file cannot be read. The one place the file or the
+# text is chosen. A file is streamed by a program: the shell's own read of a held fold costs more per question than
+# the start it saves (bash 3.2 takes `$(<f)` of 300 KB in about 13 ms more than cat, `read -d ''` in about 100).
+proof_facts_read() {
+  local file="$1" text="$2"
+  shift 2
+  if [ -z "$file" ]; then
+    if [ "$#" -eq 0 ]; then printf '%s' "$text"; else printf '%s' "$text" | awk "$@"; fi
+    return
+  fi
+  [ -r "$file" ] || return 2
+  if [ "$#" -eq 0 ]; then cat "$file"; else awk "$@" "$file"; fi
 }
+_proof_facts_awk() { proof_facts_read "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_TEXT" "$@"; }
 _proof_facts_read() {
   local plan="$1"; shift
   proof_facts_at "$plan" || return 2

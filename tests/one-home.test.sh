@@ -209,10 +209,77 @@ expect_eq "(f7) a finding's sentence is read from its item by no program of the 
   "$(oh_job '"finding" [{] printf .*line_kv\("said"\)' "$OH_ALL")"
 expect_eq "(f7) …the release card, the entry and the continuation ask proof_finding_sentence" "yes yes yes" \
   "$(oh_calls 'proof_finding_sentence ' hooks/poker/proof.sh hooks/poker/line.sh payload/scripts/close-out.sh)"
+# oh_facts_choosers <root> -> `<file>:<function>` of each function under hooks/ and payload/scripts/, but
+# proof_facts_read, that chooses between the saved facts' file and their text. A choice is spelled three ways: a
+# function testing a facts file's name for emptiness, reading that file (by a program, a redirect or as an operand set
+# only when it is) and printing text in the other arm; one line testing any name, reading the file it names and
+# printing text in the other arm; or a reader_facts() override that tests a name for emptiness.
+OH_FACTS_FILES='_UNITS_FACTS_FILE|_PROOF_FACTS_FILE|_SITREP_FACTS_FILE|_PROOF_HELD_FOLD|_PROOF_HELD_FACTS_FILE|_PROOF_READ_FILE|_READER_AT_FILE'
+oh_facts_choosers() {
+  ( cd "$1" && find hooks payload/scripts -name '*.sh' -type f | LC_ALL=C sort | xargs awk -v V="$OH_FACTS_FILES" '
+    function flush() { if (fn != "" && fn != "proof_facts_read" && (one || (tst && rd && txt))) print FILENAME ":" fn; tst = rd = txt = one = 0 }
+    function reads(x) { return $0 ~ ("(^|[^A-Za-z0-9_])(awk|cat|grep|sed|head|tail)( [^|;&]*)? \"?[$][{]?(" x ")[}\"]") \
+      || $0 ~ ("<[ ]*\"?[$][{]?(" x ")[}\"]") || $0 ~ ("[$][{](" x "):[+]\"[$]") }
+    FNR == 1 { flush(); fn = "" }
+    /^[[:space:]]*#/ { next }
+    /^[A-Za-z_][A-Za-z0-9_]*\(\) *\{/ { flush(); fn = $0; sub(/\(.*/, "", fn) }
+    {
+      if ($0 ~ ("-[nz] \"[$][{]?(" V ")[}\":]") || $0 ~ ("[$][{](" V "):[+]")) tst = 1
+      if (reads(V)) rd = 1
+      if ($0 ~ /(then|else|\|\|) *[{]? *printf .%s. / || $0 ~ /reader_facts\(\) [{] *printf .%s. /) txt = 1
+      s = $0
+      while (match(s, /-[nz] "[$][{]?[A-Za-z_][A-Za-z0-9_]*/)) {
+        v = substr(s, RSTART, RLENGTH); sub(/^-[nz] "[$][{]?/, "", v); s = substr(s, RSTART + RLENGTH)
+        if (reads(v) && $0 ~ /else printf .%s. /) one = 1
+      }
+      if (match($0, /reader_facts\(\) [{].*[}]/) && substr($0, RSTART, RLENGTH) ~ /-[nz] "|:[+]/) one = 1
+    }
+    /^[}]/ { flush(); fn = "" }
+    END { flush() }' | LC_ALL=C sort -u )
+}
+# Each spelling planted once, in its own function, in a copy of the tree: the copy's choosers are the plants alone.
+OH_FC="$SANDBOX/facts-choice"; mkdir -p "$OH_FC/payload" && cp -R "$REPO/hooks" "$OH_FC/" && cp -R "$REPO/payload/scripts" "$OH_FC/payload/"
+cat >> "$OH_FC/payload/scripts/lib/units.sh" <<'OH_PLANT'
+_oh_units() {
+  if [ -n "${_UNITS_FACTS_FILE:-}" ]; then awk 1 "$_UNITS_FACTS_FILE"; else printf '%s' "$t"; fi
+}
+_oh_proof() {
+  { [ -n "$_PROOF_FACTS_FILE" ] || printf '%s' "$t"; } |
+    awk 1 - ${_PROOF_FACTS_FILE:+"$_PROOF_FACTS_FILE"}
+}
+_oh_sitrep() {
+  if [ -n "$_SITREP_FACTS_FILE" ]; then
+    t="$(<"$_SITREP_FACTS_FILE")"; printf '%s\n' "$t"
+  else printf '%s' "$t"; fi
+}
+_oh_fold() {
+  if [ -z "$_PROOF_HELD_FOLD" ]; then printf '%s' "$t"; else sed -n p "$_PROOF_HELD_FOLD"; fi
+}
+_oh_held() {
+  if [ -n "$_PROOF_HELD_FACTS_FILE" ]; then
+    cat "$_PROOF_HELD_FACTS_FILE"
+  else printf '%s' "$t"; fi
+}
+_oh_override() {
+  ( reader_facts() { if [ -n "$g" ]; then cat "$g"; else printf '%s' "$t"; fi; }; reader_q_step "$1" )
+}
+_oh_other_name() {
+  if [ -n "$_OH_NEW_FILE" ]; then awk 1 "$_OH_NEW_FILE"; else printf '%s' "$t"; fi
+}
+OH_PLANT
 OH_U="payload/scripts/lib/units.sh"
-expect_eq "(f8) the held facts are read from their file at one site, the line under _units_facts_cat's name" \
-  "$OH_U:$(($(/usr/bin/grep -n '^_units_facts_cat() {' "$REPO/$OH_U" | cut -d: -f1) + 1))" \
-  "$(oh_job_sites "$REPO" '(^|[^a-z_])(awk|cat|grep|sed) .*"[$][{]?_UNITS_FACTS_FILE[:}-]*"' "$OH_ALL" | paste -sd' ' -)"
+expect_eq "(f8) the facts' file or their text is chosen in proof_facts_read alone: in a copy of the tree, each spelling planted is found and nothing else" \
+  "$(printf "$OH_U:%s\n" _oh_fold _oh_held _oh_other_name _oh_override _oh_proof _oh_sitrep _oh_units | paste -sd' ' -)" \
+  "$(oh_facts_choosers "$OH_FC" | paste -sd' ' -)"
+OH_FR="$SANDBOX/facts-read"; printf 'run/v1|ev=a\nrun/v1|ev=b\n' > "$OH_FR"
+expect_eq "(f8) …which reads the file when named, else the text, through awk when given its arguments" \
+  "run/v1|ev=a+run/v1|ev=b+|run/v1|ev=b+|text+|run/v1|ev=b+|rc=2" \
+  "$(bash -c '. "$1/payload/scripts/lib/roots.sh" && . "$1/payload/scripts/lib/proof.sh" || exit 9
+    { proof_facts_read "$2" "$3"; printf "|"; proof_facts_read "$2" "$3" /ev=b/; printf "|"
+      proof_facts_read "" "$3"; printf "|"; proof_facts_read "" "$4" /ev=b/; printf "|"
+      proof_facts_read "$2.gone" "$3"; printf "rc=%s" "$?"; } | tr "\n" +' _ "$REPO" "$OH_FR" $'text\n' $'run/v1|ev=a\nrun/v1|ev=b\n' 2>/dev/null)"
+expect_eq "(f8) …and each place that chose calls it" "yes yes yes yes yes yes" \
+  "$(oh_calls 'proof_facts_read ' payload/scripts/lib/units.sh payload/scripts/lib/proof.sh hooks/poker/sitrep.sh payload/scripts/card.sh payload/scripts/lib/plan.sh payload/scripts/lib/reader.sh)"
 expect_eq "(f8) …and the scheduler pass asks it with its filter" "yes" \
   "$(sed -n '/^_units_sched_run() {/,/^}/p' "$REPO/$OH_U" | /usr/bin/grep -q "_units_facts_cat '" && echo yes)"
 
