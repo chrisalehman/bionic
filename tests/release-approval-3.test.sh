@@ -8,6 +8,10 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/release-approval.prelude.sh"
 
+fc_states() { fc_on_log owed_answers_of "$1" "$PFC" "$RFC" | paste -sd';' -; }  # <key>
+wf_card() { fc_plan "$FC_GOOD"; fc_unpage; fc_typed; }
+WF_M=60000000-0000-4000-8000-0000000000
+
 # rp_plant <state|lists> <record>… -> the path of a 2.8.0 fold's leftover beside PFC's log
 rp_plant() {
   local c h
@@ -761,10 +765,8 @@ section "§WHOLE-FORM: the card's ask states the three whole answers, and a whol
 # fails-when: the ask states another line; an approved typed for another ask publishes the release or is spent by the
 # reply; the stated form leaves the card unanswered or its close drops the words; or the last line names a form the ask
 # does not state.
-fc_states() { fc_on_log owed_answers_of "$1" "$PFC" "$RFC" | paste -sd';' -; }  # <key>
 fc_said() { gc -F "|message=$1" "$FC_LOG"; }  # <message id> -> how many lines of the run's log name it
-wf_card() { fc_plan "$FC_GOOD"; fc_unpage; fc_typed; }
-WF_COPY=copy:c0ffee000001; WF_M=60000000-0000-4000-8000-0000000000; WF_P="$FC_REC/release-approval-$FC_H8.md"
+WF_COPY=copy:c0ffee000001; WF_P="$FC_REC/release-approval-$FC_H8.md"
 wf_card; fc_page
 expect_eq "WF-0 drawn by release-approval with no other ask open, the card's ask states the three whole answers, and its last line names the first" \
   "0|approved;all recommended;all default|yes" "$FC_RC|$(fc_states reply:release)|$(fc_has "$(fc_out fc_flat)" 'Reply "approved"')"
