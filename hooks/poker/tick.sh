@@ -686,14 +686,14 @@ tick_follow() {
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure || return 0
   follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || :
 }
-# One BREAK owed for each break the follower could not take out, until a version past its red one is proven.
+# One BREAK owed for each break the follower named, until a version past its red one is proven.
 tick_breaks() {
   local rec p ev h
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_proven && rec="$(line_record "$SCHED_PLAN")" || return 0
   p="$(follow_proven "$SCHED_PLAN" "$REPO_REAL" "$(line_head "$SCHED_PLAN" 2>/dev/null)" 2>/dev/null)"
   while IFS= read -r ev; do
     h="$(line_field "$ev" head)"
-    [ -n "$h" ] && [ "$(line_field "$ev" revert)" = none ] || continue
+    [ -n "$h" ] || continue
     [ -n "$p" ] && [ "$p" != "$h" ] && git -C "$REPO_REAL" merge-base --is-ancestor "$h" "$p" 2>/dev/null && continue
     tick_owe BREAK "$(line_field "$ev" test)" "open the fix task it names" "BREAK $(line_break_said "$ev")" "${h:0:12}"
   done < <(reader_kinds "$rec" break '{ print }' 2>/dev/null)
@@ -813,14 +813,61 @@ tick_waits_only_on_person() {
   return 1
 }
 
+# tick_late <event> [<deep>] -> 0 when nothing in motion brings the event a task waits on (units.sh `units_state`):
+# proven while no follower runs or can start; a cover while no reviewer lives and no open row writes the code, whose
+# settling the reading waits for; an approval while none is asked of the person; a task while its own wait is late.
+tick_late() {
+  local s
+  case "$1" in
+    proven) bionic_need follow.sh follow_state || return 0
+      case "$(follow_state "$POKER_RUN_PLAN" "$REPO_REAL")" in running*) return 1 ;; esac
+      ! _follow_due "$POKER_RUN_PLAN" "$REPO_REAL" >/dev/null 2>&1 ;;
+    cover*) ! units_rows "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' "$(_units_files_awk)"'
+        ($10 == "pending" || $10 == "active") && writes_head($9) { f = 1 } END { exit !f }' || return 1
+      while IFS= read -r s; do
+        [ -n "$s" ] || continue
+        case "$(line_field "$(grep -F "|name=$s|" "$ROSTER_FILE" 2>/dev/null | grep -F 'roster-state/v1|' | tail -1)" subagent_type)" in
+          *critic|*auditor) return 1 ;; esac
+      done <<< "${OPEN_NAMES:-}"
+      return 0 ;;
+    approval:*) [ -z "$(tick_open_asks approve:)" ] ;;
+    *) [ -z "${2:-}" ] || return 1
+      s="$(units_state "$POKER_RUN_PLAN" "$1" 2>/dev/null)"
+      case "$s" in "waiting "*) tick_late "${s#waiting }" deep ;; *) return 1 ;; esac ;;
+  esac
+}
+# tick_waits <row> <words> -> 0 when the row is waiting (`units_state`): said as WAITING while its event is in motion,
+# else owed NOT-LANDED naming the event and the act it owes, once a tick (TICK_WAITED); 1 when it is not waiting.
+tick_waits() {
+  local s ev act
+  case " ${TICK_WAITED:-} " in *" $1 "*) return 0 ;; esac
+  s="$(units_state "$POKER_RUN_PLAN" "$1" 2>/dev/null)"
+  case "$s" in "waiting "*) ev="${s#waiting }"; TICK_WAITED="${TICK_WAITED:-} $1" ;; *) return 1 ;; esac
+  tick_late "$ev" || { say "WAITING $1 on $ev — $2"; return 0; }
+  case "$ev" in
+    proven) act="run the whole suite at the head and register it: proof-add regression <its log>" ;;
+    cover*) act="dispatch a reviewer to read the head (${ev#cover})" ;;
+    approval:*) act="put ${ev#approval:}'s approval to the person" ;;
+    *) act="move $ev, whose own wait is late" ;;
+  esac
+  tick_owe NOT-LANDED "$1" "$act" "NOT-LANDED $1 — it waits on $ev and nothing in motion brings it: $act; $2" "$ev"
+}
+
 tick_stuck_report() {
   local head st q s subj="" run="" qs=""
   [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
   tick_line_entries "$SCHED_PLAN"; [ -z "${TICK_CARRIERS:-}" ] || return 0
+  # Before the plan is approved the run waits on the step's card, late here: nothing is asked of the person.
+  if tick_ask reader_q_approved step3; [ $? = 1 ]; then
+    tick_owe STUCK approval:plan "put the step's card to the person" "STUCK — the run waits on the step's card, and nothing is asked of the person: put the step's card to the person" plan
+    return 0
+  fi
   bionic_need proof.sh facts_reviews && bionic_need units.sh _units_floor_state || return 0
   _proof_roots_load
   head="$(proof_branch_head "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)" || return 0
   st="$(_units_floor_state "$SCHED_PLAN")"
+  # A follower that runs or can start brings the whole run: that wait is not late.
+  case "$st" in covered*) ;; *) tick_late proven || st=covered ;; esac
   case "$st" in covered*) ;; owed"	"*) subj=regression; run="run the regression (${st#owed	})" ;;
     *) subj=regression; run="run the regression (the whole run)" ;; esac
   while IFS=$'\t' read -r q _ s _; do
@@ -840,10 +887,12 @@ tick_orphan_report() {
     && tick_plan_memoised patrol_rows_orphan "$SCHED_PLAN" "$(landing_carrier_names "$SCHED_PLAN")$runs")"; rc=$?
   [ "$rc" -ne 0 ] || [ -n "$out" ] || return 0
   ! { bionic_need reader.sh reader_main && reader_main "$SCHED_PLAN" pr >/dev/null 2>&1; } || return 0
-  TICK_ORPHANS="${out:-unread}"
-  [ "$rc" -eq 0 ] || { tick_owe "GONE?" unread ListAgents "GONE? — the rosters cannot be read"; return 0; }
+  [ "$rc" -eq 0 ] || { TICK_ORPHANS=unread; tick_owe "GONE?" unread ListAgents "GONE? — the rosters cannot be read"; return 0; }
+  # A task that did its part and waits is not gone: stopping its agent raises nothing until its wait is late.
   while IFS=$'\t' read -r id nm; do
     id="$(clean "$id")"
+    tick_waits "$id" "on no roster, its work done" && continue
+    TICK_ORPHANS="${TICK_ORPHANS:+$TICK_ORPHANS }$id"
     tick_owe GONE "$id" "on no roster: dispatch it again" "GONE $id — active under $(clean "$nm"), on no roster: dispatch it again"
   done <<EOF
 $out
@@ -1428,7 +1477,8 @@ EOF
           if tick_row_land "$BS_ID"; then
             tick_landed "$BS_ID" "$(clean "$BS_AGENT") ended (MET); the tick landed its row: $BS_OUT"
           else
-            tick_owe NOT-LANDED "$BS_ID" "its landing waits: read the refusal the tick prints and repair it" "NOT-LANDED $BS_ID — $(clean "$BS_AGENT") ended (MET), and its landing waits: $(clean "$BS_WHY")" "$BS_WHY"
+            tick_waits "$BS_ID" "$(clean "$BS_AGENT") ended (MET): $(clean "$BS_WHY")" \
+              || tick_owe NOT-LANDED "$BS_ID" "its landing waits: read the refusal the tick prints and repair it" "NOT-LANDED $BS_ID — $(clean "$BS_AGENT") ended (MET), and its landing waits: $(clean "$BS_WHY")" "$BS_WHY"
           fi
         done <<BACKSTOP_ROWS
 $(units_rows "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' -v met="$TICK_MET" '$10 == "active" && $5 != "" && index(met, " " $5 " ") { printf "%s\t%s\t%s\t%s\n", $1, $5, ($9 == "" ? "-" : $9), ($11 == "" ? "-" : $11) }')
@@ -1454,7 +1504,8 @@ BACKSTOP_ROWS
             tick_landed "$BS_ID" "the orchestrator's $BS_KIND row; the tick landed it: $BS_OUT"
           else
             case "$BS_WHY" in *"lands through ready"*) continue ;; esac
-            tick_owe NOT-LANDED "$BS_ID" "its landing waits: read the refusal the tick prints and repair it" "NOT-LANDED $BS_ID — the orchestrator's $BS_KIND row waits: $(clean "$BS_WHY")" "$BS_WHY"
+            tick_waits "$BS_ID" "the orchestrator's $BS_KIND row: $(clean "$BS_WHY")" \
+              || tick_owe NOT-LANDED "$BS_ID" "its landing waits: read the refusal the tick prints and repair it" "NOT-LANDED $BS_ID — the orchestrator's $BS_KIND row waits: $(clean "$BS_WHY")" "$BS_WHY"
           fi
         done <<< "$TICK_OWN_STANDS"
       fi

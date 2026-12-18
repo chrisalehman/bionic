@@ -3,8 +3,7 @@
 # makes its tree. `usage` below states each verb; ready and the watcher start a row's check, `check <plan> <row>`,
 # detached.
 # A create prints one line, only for what it read back, and on any failure removes what it made. head= and base= are
-# full SHAs, so a reader sees they are equal without resolving anything, unless restored= names a break's revert the
-# tree put back; tests/spawn-worktree.test.sh pins the line:
+# full SHAs, so a reader sees they are equal without resolving anything; tests/spawn-worktree.test.sh pins the line:
 #   spawn-worktree: OK path=<abs> branch=<b> head=<sha> base=<sha>
 # The planted `.bionic` link makes a plain relative write from the tree land in the main checkout's state. It stays
 # out of every index, and `land` refuses a range that commits it.
@@ -268,17 +267,6 @@ cmd_create() {
   [ "$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null)" = "$branch" ] \
     || abort_created branch-mismatch
 
-  # A row a break returned opens with its change back: the revert that took it out, reverted. One that does not apply
-  # leaves the tree at the base, and the line names the revert owed.
-  local back="" back_field=""
-  # shellcheck source=/dev/null
-  [ -z "$tree_row" ] || back="$( . "$LIB_WORKTREE" 2>/dev/null && worktree_break_back "$main_root" "$sid" "$tree_row" "$base_sha" )"
-  if [ -n "$back" ] && git -C "$wt" revert --no-edit "$back" >/dev/null 2>&1; then
-    head="$(git -C "$wt" rev-parse HEAD 2>/dev/null)"; back_field=" restored=${back}"
-  elif [ -n "$back" ]; then
-    git -C "$wt" revert --abort >/dev/null 2>&1; back_field=" unrestored=${back}"
-  fi
-
   # Plant the link only when nothing is there: a `.bionic` the branch tracks, of any kind, is its own content.
   local alias_field=""
   if [ ! -e "${wt}/.bionic" ] && [ ! -L "${wt}/.bionic" ]; then
@@ -316,7 +304,7 @@ cmd_create() {
   # After the tree is verified and recorded, so an aborted create leaves no exclude line; never fails the create.
   exclude_lines "$main_root" "$(tree_parent_line "$main_root" "$parent_abs" "$wt")" "${alias_field:+/.bionic}"
 
-  contract "OK path=${wt} branch=${branch} head=${head} base=${base_sha}${alias_field}${row_field}${back_field}"
+  contract "OK path=${wt} branch=${branch} head=${head} base=${base_sha}${alias_field}${row_field}"
 }
 
 # Re-dispatch: a linked tree handed to a successor row names the successor, so what it starts asks the gate as it

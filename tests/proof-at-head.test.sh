@@ -335,6 +335,30 @@ printf 'run/v1|ev=verdict|row=T3|commit=%s|suite=a.test.sh|result=red|log=/rec/T
 seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
 expect_eq "HEAD-3b …and a red verdict of its suite at it changes nothing printed" "$PH_3" "$(ph_read | tail -2)"
 
+section "§RANGES: a later read is the change since the record's last range, added to the same record; its ranges are its cover (AC-17.1)"
+# fails-when: a code commit past a passed review owes more than the change since its last range; a record that gains a
+# range is refused or read at its first range; or its findings are its first range's.
+pah_world ranges "" 0; RG_F="$PAH_F"; pah_past payload/scripts/x.sh; RG_C="$PAH_H"
+RG_REC="record/wave-01-fixture/adversarial-piece.md"; RG_ABS="$PAH_P/.bionic/docs/$RG_REC"
+rg_lib() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && shift && "$@"' _ "$PAH_LIB" "$@" 2>&1; }  # <function> [<arg>...]
+rg_fact() { rg_lib facts_state "$PAH_PLAN" "$RG_C" | awk -F'\t' -v q="$1" '$1 == "review" && $2 == q && $4 == "piece" { print $5, $6 }'; }  # <question> -> its piece line's state
+rg_add() { printf '\nreviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: piece\nfindings: 1\nfinding: 2 S3 on payload/scripts/x.sh:1 %s\n' "$1" "$RG_C" "$2" >> "$RG_ABS"; }  # <from> <title> -> a range appended
+expect_eq "RG-1 a code commit past the passed review: the question owes the change since the record's range, and no more" \
+  "uncovered $RG_F..$RG_C" "$(rg_fact adversarial)"
+cp "$RG_ABS" "$RG_ABS.one"; rg_add "${RG_F:0:10}" 'the x writer drops its error'
+expect_eq "RG-2 the record with that range appended reads as one record (exit 0): its newest range's result and start" \
+  "pass piece ${RG_F:0:10}|0" "$(rg_lib proof_reading "$RG_ABS" adversarial; printf '|%s' $?)"
+expect_eq "RG-3 …its head is the newest range's end, and its findings are the newest range's" \
+  "$RG_C~2 S3 on payload/scripts/x.sh:1 defer 0 the x writer drops its error" \
+  "$(rg_lib proof_attested review "$RG_ABS" "$PAH_P" "$PAH_PLAN" adversarial "$PAH_P" "$RG_C")~$(rg_lib proof_findings "$RG_ABS" | cut -f1-7 | tr '\t' ' ')"
+printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s|question=adversarial|reader=w-read|result=pass|scope=piece|at=2026-10-04T14:00:00Z\n' "$RG_C" "$RG_REC" >> "$(co_log "$PAH_P")"
+seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
+expect_eq "RG-4 registered at its end, the record covers the question, and a question read only to F still owes F..C" \
+  "covered ~uncovered $RG_F..$RG_C" "$(rg_fact adversarial)~$(rg_fact structure)"
+cp "$RG_ABS.one" "$RG_ABS"; rg_add "$(fixture_git "$PAH_P" rev-list --max-parents=0 HEAD | head -1)" 'a range that skips'
+expect_eq "RG-5 a range that does not start where the record's last one ended is refused (exit 1), naming that end" \
+  "1|yes" "$(o="$(rg_lib proof_reading "$RG_ABS" adversarial)"; printf '%s|' $?; case "$o" in (*"ended at $RG_F"*|*"ended at ${RG_F:0:10}"*) echo yes ;; (*) echo "$o" ;; esac)"
+
 section "§IFS: the library splits its own lists, whatever separators its caller set"
 # fails-when: the fold's key splits its lists of libraries and homes on the caller's IFS, so under a tab it covers the
 # plan alone and a fold kept before the run's log gained a proof is served after it.
