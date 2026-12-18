@@ -536,7 +536,7 @@ whole_run_at_head() {
       AP_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || AP_HEAD=""
       case "$AP_HEAD" in *[!0-9a-f]*|'') AP_HEAD="" ;; esac
       if [ "$AP_NAME" = release ] && [ -n "$AP_HEAD" ] && AP_UNP="$(proof_unproven "$PV_PLAN" "$PV_REPO" "$AP_HEAD")"; then
-        die "REFUSED — a release is approved only on a proven version: $AP_UNP. Nothing was appended."
+        die "REFUSED — a release is approved only on a proven version: $AP_UNP. Nothing was appended. Run again once it is proven: bash $HOOK_DIR/session-poker.sh approve release"
         exit 1
       fi
       case "$AP_NAME" in copy:*) AP_READ="$AP_NAME" ;; *)
