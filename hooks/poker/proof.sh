@@ -46,7 +46,7 @@ proof_finding_unsaid() {
     "$id" "$(clean "$1")" "$id"
 }
 
-# A run the gate did not admit exits 0 having run nothing (tests/run.sh, booked.sh, regression-run) and appends one
+# A run the gate did not admit exits 0 having run nothing (tests/run.sh, booked.sh) and appends one
 # line to the file BIONIC_NOT_ADMITTED names. A verb that branches on whether it ran reads its own note, never the exit.
 poker_note_make() {  # -> a fresh empty note's path; rc 1 when none can be made
   mktemp "${TMPDIR:-/tmp}/bionic-note.XXXXXX" 2>/dev/null
@@ -56,10 +56,6 @@ poker_note_said() {  # <note> <rc> -> 75 when the note holds a line (the run nev
   if [ -n "$1" ] && [ -s "$1" ]; then r=75; fi
   [ -z "$1" ] || rm -f "$1"
   printf '%s' "$r"
-}
-poker_note_tell() {  # <line> -> the caller's note gets it, when the caller named one; always 0
-  [ -z "${BIONIC_NOT_ADMITTED:-}" ] || printf '%s\n' "$1" >> "$BIONIC_NOT_ADMITTED" 2>/dev/null
-  return 0
 }
 
 # A verb's lines are held (`poker_held`), then put in one write, then its `poker_then` step; lib/log.sh loads first, or it puts

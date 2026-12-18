@@ -160,14 +160,14 @@ rt_log 'proof|kind=regression|evidence=record/wave-01-fixture/r.log|rc=0' 2; rt_
 expect_eq "S5 proved by a whole run at the head while build row T1 is open: x runs (exit 0)" "0|$((RT_N + 1))" "$RC|$(rt_runs)"
 rt_log 'drop|row=T1|why=not owed' 3; rt_run
 expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how, and x never ran" "1|1|$((RT_N + 1))" "$RC|$(printf '%s\n' "$OUT" | grep -c 'settled (proved, no build row open)')|$(rt_runs)"
-expect_contains "S7 AC-17.1 …and the refusal names the one repeat and the person's word past it" \
-  "regression-run --repeat --why '<why>') and any further one on the person's word (regression-run --repeat --starter person)" "$OUT"
+expect_contains "S7 AC-17.1 …and the refusal names the follower's whole run behind the merges as owed" \
+  "the follower's whole run behind the merges (session-poker.sh regression-run prints its state)" "$OUT"
 expect_eq "S2 …a run under a landing's or a whole run's admission is owed and runs (exit 0); one under a suite's own admission is refused" "0 0 1 " "$(rt_adm landing; rt_adm whole; rt_adm work)"
 expect_eq "S3 …a run in a row's own tree runs (exit 0)" "0|ran" "$(cd "$TMPROOT/wt" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; printf '%s|%s' "$?" "$(cat ran.log)")"
 
 section "§REPEAT: a repeat recorded at the settled head is owed its whole run, and that run alone"
-# fails-when: the settled-head refusal reads no repeat, so the repeat's own run is refused under a suite's admission
-# (a detached regression-run runs under booked's work admission); or it admits more than the whole run at that head.
+# fails-when: the settled-head refusal reads no repeat, so the repeat's own run is refused under a suite's admission;
+# or it admits more than the whole run at that head.
 rt_refused() { printf '%s\n' "$OUT" | grep -c 'refused — the proof of' || :; }
 RT_N="$(rt_runs)"
 printf 'run/v1|ev=repeat|head=%s|from=%s|by=orchestrator|why=elsewhere|at=2026-10-04T12:30:04Z\n' "$(printf '0%.0s' $(seq 40))" "$(git -C "$W" rev-parse HEAD)" >> "$RT_L"

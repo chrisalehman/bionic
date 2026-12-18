@@ -1118,9 +1118,6 @@ expect_eq "ID2 a proof is declared once, naming kind, head, question, criterion,
   "$(id_decl "$RL" | grep -c '^proof$') $(grep '^reader_identity proof ' "$RL")"
 ID_PLANT="$(mktemp -d)/reader.sh"; { cat "$RL"; echo 'reader_identity proof kind head question'; } > "$ID_PLANT"
 expect_eq "ID3 a second declaration planted for proof is found" "proof" "$(id_dups "$ID_PLANT")"
-printf 'run/v1|ev=proof|kind=point|head=%s|evidence=r|point=%s|at=2026-11-03T00:00:0%s\n' "$H" T3 1 "$H" T5 2 | plan pts
-expect_eq "ID4 two point proofs at one head are both read" "T3 T5" \
-  "$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_points "$2"' _ "${RL%/*}" "$D/plans/epic-x/pts.plan.md" | cut -f1 | paste -sd' ' -)"
 
 section "FLAG"
 # fails-when: a flag review reads every criterion REFUTED, or only a pass review covers the rows its record confirms.
