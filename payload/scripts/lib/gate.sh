@@ -3,7 +3,7 @@
 #
 # The store, `${BIONIC_GATE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate}`, one per machine:
 #   requests/<id>  one file a request, <id> the highest present plus one. Lines: key= kind=<landing|
-#                  work|whole> who=<session id>:<agent> tree= asked= holder=<pid>:<start>; a landing's
+#                  work|follow|whole> who=<session id>:<agent> tree= asked= holder=<pid>:<start>; a landing's
 #                  run: landing= within= record=; handed back: holder=- left=; class=; admitted:
 #                  admitted= promise=<mem>:<cores>:<seconds> load= cpu0=; ended: ended= rc=<n|gone>,
 #                  and by= why= from stop-run; looked=<now> while waiting; run=<epoch>:<run> by each
@@ -30,9 +30,10 @@
 # BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
 #
 # Admission takes the head of the order (whole when nothing admitted is unfinished, then landing, then
-# work, by asked, then id) while gate_usage fits the share and the busy cores, faded promises and its
-# own fit `_gate_share_cores`. Unknown memory admits only into an idle gate; a whole request runs
-# alone. Time is `_res_now`. Bash 3.2.
+# work, then follow, by asked, then id) while gate_usage fits the share and the busy cores, faded promises
+# and its own fit `_gate_share_cores`. Follow is the whole suite's run file by file, last so a merge's
+# check and an agent's test go first and it takes only the room they leave. Unknown memory admits only
+# into an idle gate; a whole request runs alone. Time is `_res_now`. Bash 3.2.
 #
 # [WALL: tests/gate.test.sh]
 
@@ -503,7 +504,7 @@ _gate_head() {
   printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" '
     NF >= 3 {
       if ($1 == "whole") { if (unf > 0) next; r = 0 }
-      else r = ($1 == "landing" ? 1 : 2)
+      else r = ($1 == "landing" ? 1 : ($1 == "follow" ? 3 : 2))
       print r, $2, $3
     }' | sort -n -k1,1 -k2,2 -k3,3 | awk 'NR == 1 { print $3 }'
 }
@@ -998,7 +999,7 @@ gate_ask() {
   local who='' id='' noted=0 rc land='' rec='' class='' run='' old w
   _GATE_REFUSED_FOR="" _GATE_REFUSED_LINE="" _G_ADMIT_T0=""
   if [ "$#" -lt 2 ]; then
-    echo "gate: usage: gate_ask <landing|work|whole> <key> [--within <seconds>] [--class <heavy class>]" >&2
+    echo "gate: usage: gate_ask <landing|work|follow|whole> <key> [--within <seconds>] [--class <heavy class>]" >&2
     return 2
   fi
   shift 2
@@ -1009,7 +1010,7 @@ gate_ask() {
       *) echo "gate: gate_ask: unknown option $1" >&2; return 2 ;;
     esac
   done
-  case "$kind" in landing|work|whole) ;; *) echo "gate: kind is landing, work or whole, not '$kind'" >&2; return 2 ;; esac
+  case "$kind" in landing|work|follow|whole) ;; *) echo "gate: kind is landing, work, follow or whole, not '$kind'" >&2; return 2 ;; esac
   case "$within" in *[!0-9]*) echo "gate: --within takes whole seconds, not '$within'" >&2; return 2 ;; esac
   [ -z "$class" ] || _gate_class_heavy "$class" || { echo "gate: --class is not a heavy class: '${class:0:20}'" >&2; return 2; }
   key="${key//$'\n'/ }"
