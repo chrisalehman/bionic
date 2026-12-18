@@ -326,14 +326,13 @@ expect_eq "(fg5) a head that is no commit here is not held, rc 0" \
   "$RC_RC|$FG_OUT"
 P="$FG_P" RC_PLAN="$FG_PLAN"
 
-section "§ENTRY-FIGURES: the entry states each measured figure beside 2.12.0's, and a figure missing, unread or without 2.12.0's is refused"
-# fails-when: release-note reads a figure from the wrong source (the follower's log, the tests at the head, the answered alerts, the
-# last fix's landing to a release row's ready, a line of figures.tsv), or the check lets an entry through that lacks one, states `-`, or
-# leaves out 2.12.0's, or refuses an entry of a release before 2.13.0.
+section "§ENTRY-FIGURES: the entry states each measured figure beside 2.12.0's; one missing, unread or without 2.12.0's is refused"
+# fails-when: release-note reads a figure from the wrong source, or the check lets an entry lacking one, stating `-` or leaving out
+# 2.12.0's through, or asks a release before 2.13.0 for them.
 EF_P="$P" EF_PLAN="$RC_PLAN"
 cp -R "$P" "$RC_ROOT/project-6" && P="$RC_ROOT/project-6" && RC_PLAN="$P/${EF_PLAN#"$EF_P"/}"
 EF_LOG="$(plan_fixture_log "$RC_PLAN")" EF_C="$(git -C "$P" rev-list --max-parents=0 HEAD)"
-awk '1; /^\|---/ && !d++ { print "| T7 | 7 | doc | the entry | — | 30 | REQ-1 | bin/tool.sh | —  |"; print "| T8 | 4 | build | a fix | — | 30 | REQ-1 | bin/tool.sh | — |" }' \
+awk '1; /^\|---/ && !d++ { print "| T7 | 7 | doc | a | — | 30 | REQ-1 | bin/tool.sh | — |"; print "| T8 | 4 | build | b | — | 30 | REQ-1 | bin/tool.sh | — |" }' \
   "$RC_PLAN" > "$RC_PLAN.n" && mv "$RC_PLAN.n" "$RC_PLAN"
 printf 'run/v1|ev=%s|at=2026-12-06T%s\n' 'born|row=T8|reason=own' 09:00:00Z "published|row=T8|commit=$EF_C|kind=queue" 10:00:00Z 'ready|row=T7' 10:05:30Z \
   'answer|key=a' 11:00:00Z 'width|key=b' 11:00:01Z >> "$EF_LOG"; seal_fixture "$RC_PLAN" "$EF_LOG"
@@ -352,29 +351,19 @@ figure: alerts-answered · 2.12.0 43 · now 2
 figure: fix-to-ready-seconds · 2.12.0 1163 · now 330
 figure: typed words code characters · 2.12.0 34000 · now 0" "$(git -C "$P" show HEAD:CHANGELOG.md | /usr/bin/grep '^figure: ')"
 rc_run C
-expect_eq "(ef2) the check holds all seven and says so" "figures-stated: $RC_V states 7 figures beside 2.12.0's" \
-  "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^figures-stated: ')"
-# ef_try <case> <label> <awk program over the entry's lines> -> the entry so edited, committed, the check run, the commit undone.
-ef_try() {
-  LC_ALL=C awk -v l="figure: $2 · " "$3" "$P/CHANGELOG.md" > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam "$1"
-  rc_run C
-  expect_eq "($1) $2 left out, unread or without 2.12.0's is refused" "release-check: the landing numbers of $RC_V hold no figure $2 beside 2.12.0's|0" \
-    "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^release-check: the landing numbers of .* hold no figure ')|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -c '^figures-stated: ')"
+expect_eq "(ef2) the check holds all seven" "figures-stated: $RC_V states 7 figures beside 2.12.0's" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^figures-stated: ')"
+# ef_edit <case> <awk program> <expected refusals, one a line> -> the entry so edited, committed, checked, the commit undone.
+ef_edit() {
+  LC_ALL=C awk "$2" "$P/CHANGELOG.md" > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam "$1"; rc_run C
+  expect_eq "($1) refused, naming each figure, and no figure held" "$(printf "$3" | sed "s/.*/release-check: the landing numbers of $RC_V hold no figure & beside 2.12.0's/")
+0" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^release-check: the landing numbers of .* hold no figure ')
+$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -c '^figures-stated: ')"
   git -C "$P" reset -q --hard HEAD~1
 }
-LC_ALL=C awk '/^figure: /{next} 1' "$P/CHANGELOG.md" > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam none
-rc_run C
-expect_eq "(ef3) an entry with none of the seven is refused for each, by name, and says nothing passed" \
-  "$(printf "release-check: the landing numbers of $RC_V hold no figure %s beside 2.12.0's|" run-seconds file-seconds files-over-300 \
-    tests-characters alerts-answered fix-to-ready-seconds "typed words code characters")0" \
-  "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^release-check: the landing numbers of .* hold no figure ' | paste -sd'|' -)|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -c '^figures-stated: ')"
-git -C "$P" reset -q --hard HEAD~1
-ef_try ef4 tests-characters 'index($0, l) == 1 { sub(/ · now .*/, " · now -") } 1'
-ef_try ef5 alerts-answered 'index($0, l) == 1 { sub(/2[.]12[.]0 [0-9]+/, "2.12.0 -") } 1'
-LC_ALL=C sed "s/^## $RC_V /## 2.12.0 /; /^figure: /d" "$P/CHANGELOG.md" > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam old
-rc_run C
-expect_eq "(ef6) an entry of a release before 2.13.0 is asked for no figure" "0" \
-  "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -c 'hold no figure \|^figures-stated: ')"
+ef_edit ef3 '!/^figure: /' 'run-seconds\nfile-seconds\nfiles-over-300\ntests-characters\nalerts-answered\nfix-to-ready-seconds\ntyped words code characters'
+ef_edit ef4 '/^figure: tests-characters/ { sub(/ · now .*/, " · now -") } /^figure: alerts-answered/ { sub(/2[.]12[.]0 [0-9]+/, "2.12.0 -") } 1' 'tests-characters\nalerts-answered'
+LC_ALL=C sed "s/^## $RC_V /## 2.12.0 /; /^figure: /d" "$P/CHANGELOG.md" > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam old; rc_run C
+expect_eq "(ef5) an entry of a release before 2.13.0 is asked for no figure" "0" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -c 'hold no figure \|^figures-stated: ')"
 P="$EF_P" RC_PLAN="$EF_PLAN"
 
 section "§COPIES: a copy the check refuses names the one home and the command that puts it to the person, and opens no ask"
