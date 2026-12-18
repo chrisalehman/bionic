@@ -164,8 +164,7 @@ claims_live() {  # <pattern>
   ps -eo command 2>/dev/null | grep -qF -- "$pat"
 }
 
-# Folds `|` and control characters to a space, cut at 400. hooks/session-poker.sh's `clean` adds an uncut
-# arm for the roster's list fields; no field this file writes is one.
+# Folds `|` and control characters to a space, cut at 400.
 clean() {  # <value>
   local out="${1//[[:cntrl:]|]/ }"
   while :; do case "$out" in *"  "*) out="${out//  / }" ;; *) break ;; esac; done
