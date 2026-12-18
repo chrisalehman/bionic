@@ -123,7 +123,6 @@ co_delivered_now() {
   proof_hold_end
   [ "$(co_ask reader_q_step 2>/dev/null | sed -n 's/^state=//p')" = delivered ]
 }
-# co_hold_release -> always 0, prints nothing: the delivered run's merge is no longer held
 co_hold_release() {
   [ "$CO_HOLD" = yes ] || return 0
   CO_HOLD=no
@@ -146,7 +145,6 @@ usage() {
   echo "       --deployed, --verified, --monitored  what was deployed, how it was verified and how it is monitored," >&2
   echo "                    owed when the plan names a deploy_target and refused when it names none" >&2
 }
-# co_deploy_ask <deployed|verified|monitored> -> what that option asks for, in a person's words
 co_deploy_ask() {
   case "$1" in deployed) printf 'what was deployed, and where' ;; verified) printf 'how the deploy was verified' ;; *) printf 'how the deploy is monitored' ;; esac
 }
@@ -222,7 +220,7 @@ RELEASE="$(plan_frontmatter_get "$PLAN" release)"
 # ─── The run, as the reader answers it
 # Every fact of the run is a reader answer (lib/reader.sh over the run's log). The plan is read for its header and its
 # rows' kinds, and never written.
-_proof_reader_load || _co_refuse "the reader (lib/reader.sh) cannot be loaded from $CO_LIB, so the run's facts cannot be read"
+_proof_reader_load || _co_refuse "$(bionic_unloaded lib/reader.sh)"
 # One `run` at a time: a lib/slots.sh lock in the record folder, which neither wipe nor archive moves.
 CO_LOCK="$DROOT/record/$WAVE_SLUG/close.lock"
 CO_LOCKED=no
@@ -242,11 +240,11 @@ co_ask() {  # <reader question's function> [args] -> its answer, over the kept f
 co_facts() {  # <event type> [<field>] -> the standing facts of that type, or that field of each; 2 unreadable
   _proof_facts_read "$PLAN" -F'|' -v t="$1" -v k="${2:-}" "$_READER_AWK"'ev() == t { if (k == "") print; else print line_kv(k) }'
 }
-co_step9_at() {  # -> the instant of the run's delivery, or nothing; 2 when the facts cannot be read
+co_step9_at() {  # -> the instant of the run's delivery, or nothing; 2 when the facts are unread
   _proof_facts_read "$PLAN" -F'|' "$_READER_AWK"'ev() == "step" && line_kv("n") == "9" { t = line_kv("at") } END { print t }'
 }
 # A failed fold reads as an empty run, so the continuation's reads take it in this shell first (co_heard).
-CO_UNREAD="the run's facts could not be read, so nothing is written from them; run again: bash $0 $PLAN $VERB"
+CO_UNREAD="$(bionic_unread "the run's facts"), so nothing is written from them; run again: bash $0 $PLAN $VERB"
 co_heard() { _proof_facts "$PLAN" >/dev/null || _co_refuse "$CO_UNREAD"; }
 
 INTEGRATION="$(plan_integration_branch "$PLAN")"
@@ -254,7 +252,7 @@ WORKING="$(plan_working_branch "$PLAN")"
 
 co_lock_take() {  # -> 0 held; else says closed or closing, exit 0
   local s
-  bionic_need slots.sh _slots_take_one || _co_refuse "$CO_LIB/slots.sh, the close's lock, cannot be loaded — nothing was done"
+  bionic_need slots.sh _slots_take_one || _co_refuse "$(bionic_unloaded lib/slots.sh) — nothing was done"
   mkdir -p "${CO_LOCK%/*}" 2>/dev/null || _co_refuse "${CO_LOCK%/*}, the folder of the close's lock, cannot be made — nothing was done"
   if _slots_take_one "${CO_LOCK%/*}" "$CO_LOCK" "$$" close; then CO_LOCKED=yes; return 0; fi
   s="$(co_ask reader_q_step 2>/dev/null | sed -n 's/^state=//p')"
@@ -282,20 +280,17 @@ scale_cell "$CO_SCALE" branch >/dev/null 2>&1 || CO_SCALE=wave
 
 # The merge is read, never made (lib/line.sh `line_merge_seen`); the tail runs once it says merged.
 CO_INTEGRATE="$(scale_cell "$CO_SCALE" integrate 2>/dev/null)" || CO_INTEGRATE=pr
-# co_pr_owed -> 0 when the act is `pr` and the working branch exists, not yet reachable from the integration branch
 co_pr_owed() {
   [ "$CO_INTEGRATE" = pr ] || return 1
   git -C "$ROOT" rev-parse --verify -q "refs/heads/$WORKING" >/dev/null 2>&1 || return 1
   ! git -C "$ROOT" merge-base --is-ancestor "$WORKING" "$INTEGRATION" 2>/dev/null
 }
-# co_into -> `merged`, or `to be pulled` while the pull request is owed and no merge was read
 co_into() { if [ -z "${CO_MERGE_COMMIT:-}" ] && co_pr_owed; then printf 'to be pulled'; else printf 'merged'; fi; }
 # The closed form's two lines, which session-poker.sh `handoff` prints too, through `closed-form`.
 co_resume_point() {
   if [ "$PARKED" = yes ]; then
     printf 'resume point: PARKED on %s @ %s — %s' "$WORKING" "$(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null || printf '?')" "$PARKED_WHY"
   else
-    # The instant asked for, else the delivery fact's, else the minute close-out holds.
     local at="${CO_AT:-}"
     [ -n "$at" ] || at="$(co_step9_at 2>/dev/null)" || at=""
     [ -n "$at" ] || at="$NOW"
@@ -321,18 +316,24 @@ fi
 
 # ─── Preflight
 # A closed run is answered before any tool is looked for, so a second call works where jq has since gone.
-# A delivered run with no `archived=` had its archive refused: `run` finishes it.
+# `run` finishes the archive of a delivered run with no `archived=`, whose archive refused, and of a delivered or
+# abandoned run whose list moves a file the archive lacks: a close before this one left its working records.
 co_unarchived() {
-  [ "$PARKED" = no ] && case "$PLAN" in "$DROOT"/plans/*) ;; *) return 1 ;; esac \
-    && case $'\n'"$CO_STEP" in *$'\n'archived=*) return 1 ;; esac
+  local l kind a b
+  [ "$PARKED" = no ] || return 1
+  case "$PLAN" in "$DROOT"/plans/*) ;; *) return 1 ;; esac
+  case $'\n'"$CO_STEP" in *$'\n'archived=*) ;; *) [ "$CO_STATE" = abandoned ] || return 0 ;; esac
+  l="$(archive_list "$PLAN" 2>/dev/null)" || return 0
+  while IFS=$'\t' read -r kind a b; do [ "$kind" != move ] || [ -e "$b" ] || return 0; done <<< "$l"
+  return 1
 }
-if [ "$CO_STATE" = delivered ]; then
+if [ "$CO_STATE" = delivered ] || [ "$CO_STATE" = abandoned ]; then
   co_unarchived || { say "already closed"; exit 0; }
   [ "$VERB" = run ] || { say "already closed, its archive unfinished: bash $0 $PLAN run finishes it"; exit 0; }
 fi
 
 command -v git >/dev/null 2>&1 || _co_refuse "git is not on PATH"
-[ "$CO_STATE" = delivered ] || command -v jq >/dev/null 2>&1 || _co_refuse "jq is not on PATH — the gate dry-run cannot be built without it"
+[ "$CO_STATE" = delivered ] || [ "$CO_STATE" = abandoned ] || command -v jq >/dev/null 2>&1 || _co_refuse "jq is not on PATH — the gate dry-run cannot be built without it"
 [ -n "$INTEGRATION" ] || _co_refuse "the plan names no integration-branch:; add 'integration-branch: <branch>' to the plan's header"
 [ -n "$WORKING" ]     || _co_refuse "the plan names no working-branch:; add 'working-branch: <branch>' to the plan's header"
 
@@ -346,7 +347,6 @@ fi
 # ─── Act 1: merge
 
 MERGE_LINE=""
-# co_parked_merge_line -> the merge line of a parked plan: where the work is, unmerged
 co_parked_merge_line() {
   printf 'parked on %s @ %s — not merged into %s (%s)' "$WORKING" "$(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null || printf '?')" "$INTEGRATION" "$PARKED_WHY"
 }
@@ -359,7 +359,7 @@ co_merge_read() {
   if bionic_need line.sh line_merge_seen; then
     out="$(line_merge_seen "$PLAN" "$ROOT" --fetch)"; CO_MERGE_RC=$?
   else
-    out="$(printf 'unread\t-\t%s\t%s/line.sh, the merge'"'"'s reader, cannot be loaded' "$INTEGRATION" "$CO_LIB")"; CO_MERGE_RC=2
+    out="$(printf 'unread\t-\t%s\t%s' "$INTEGRATION" "$(bionic_unloaded lib/line.sh)")"; CO_MERGE_RC=2
   fi
   c="$(printf '%s' "$out" | cut -f2)"
   CO_MERGE_REF="$(printf '%s' "$out" | cut -f3)"; CO_MERGE_WHY="$(printf '%s' "$out" | cut -f4-)"
@@ -380,15 +380,14 @@ co_merge_verdict() {
     1\|correction\ *) printf 'WOULD REFUSE — %s @ %s is merged, and the correction row %s stands open: the close waits for it to land and its request to merge, or for it to be dropped' "$WORKING" "${CO_MERGE_WS:-?}" "${CO_MERGE_WHY#correction }"; return 1 ;;
     1\|*) printf 'WOULD REFUSE — %s @ %s is not reachable from %s (%s)' "$WORKING" "${CO_MERGE_WS:-?}" "$CO_MERGE_REF" "$CO_MERGE_WHY"; return 1 ;;
     3\|*) printf 'WOULD REFUSE — %s @ %s is not merged: %s; reopen it, or park the run with a ## Wake Note' "$WORKING" "${CO_MERGE_WS:-?}" "$CO_MERGE_WHY"; return 1 ;;
-    *) printf 'WOULD REFUSE — whether %s @ %s is merged cannot be read: %s' "$WORKING" "${CO_MERGE_WS:-?}" "$CO_MERGE_WHY"; return 1 ;;
+    *) printf 'WOULD REFUSE — %s: %s' "$(bionic_unread "whether $WORKING @ ${CO_MERGE_WS:-?} is merged")" "$CO_MERGE_WHY"; return 1 ;;
   esac
 }
-# co_merge_holds -> a merge not seen, in the ask title's few words
 co_merge_holds() {
   case "$CO_MERGE_RC" in
     1) case "$CO_MERGE_WHY" in "correction "*) printf 'a correction row stands open' ;; *) printf 'the working branch is not merged' ;; esac ;;
     3) printf 'the pull request was closed unmerged' ;;
-    *) printf 'the merge cannot be read' ;;
+    *) bionic_unread 'the merge' ;;
   esac
 }
 act_merge() {
@@ -413,7 +412,7 @@ co_tag_merge() {
   [ "${1:-run}" != check ] || flag=--check
   [ -n "$CO_MERGE_COMMIT" ] || { TAG_LINE="none — no merge was read, so there is no commit to tag"; return 0; }
   if ! bionic_need line.sh line_tag_merge; then
-    TAG_LINE="none — $CO_LIB/line.sh, the tag's writer, cannot be loaded"; return 0
+    TAG_LINE="none — $(bionic_unloaded lib/line.sh)"; return 0
   fi
   why="the release tag was not pushed"
   if c="$(line_tag_commit "$PLAN" "$ROOT" "$CO_MERGE_COMMIT")"; then
@@ -459,7 +458,7 @@ co_lands_refusal() {  # <rows> -> why this session cannot land them, or nothing
 co_rows_out() {
   local held said
   held="$(patrol_rows_out "$PLAN")" \
-    || _co_held "who is out cannot be read" "the rows of $PLAN or the rosters that hold them cannot be read, so whether a writer is out is unknown — nothing was done"
+    || _co_held "$(bionic_unread "who is out")" "$(bionic_unread "the rows of $PLAN or the rosters that hold them"), so whether a writer is out is unknown — nothing was done"
   [ -n "$held" ] || return 0
   said="$(printf '%s\n' "$held" | awk -F'\t' '$1 != "" { printf "%s%s (%s on roster %s)", (n++ ? ", " : ""), $1, $2, substr($3, 1, 8) }')"
   _co_held "rows of the run are out" "rows out: $said — the close runs once each writer is acked or gone; $(patrol_rows_out_stop "$(plugin_root)/hooks/stop-orders.sh") — nothing was done"
@@ -490,12 +489,12 @@ act_lands() {  # <rows> [after] -> each landed at the merge commit, a close row 
   fi
   ih="$CO_MERGE_COMMIT"
   [ -n "$ih" ] || _co_refuse "no merge was read, so rows $rows have no commit to land at"
-  bionic_need line.sh line_published_event || _co_refuse "rows $rows cannot be landed: $CO_LIB/line.sh, the landing record's writer, cannot be loaded"
+  bionic_need line.sh line_published_event || _co_refuse "rows $rows cannot be landed: $(bionic_unloaded lib/line.sh)"
   open="$(co_lands_open "$rows")"
   for id in $rows; do
     case " $open " in *" $id "*) continue ;; esac
     line_published_event "$PLAN" "row=$id" "commit=$ih" kind=close by=close-out why=merged >/dev/null \
-      || _co_refuse "the landing of $id cannot be written to the run's log — rows before it are landed; run close-out again"
+      || _co_refuse "$(bionic_unwritten "the landing of $id, in the run's log,") — rows before it are landed; run close-out again"
     landed="$landed${landed:+ }$id"
   done
   # The readback: asked, not assumed.
@@ -593,9 +592,8 @@ co_hand_holds() {  # -> sets CO_HH_LINE
   local out
   out="$(cd "$ROOT" && bash "$(co_poker)" landing-report --hand-holds "$PLAN" 2>/dev/null | /usr/bin/grep '^hand-holds: ' | head -n 1)" || out=""
   if [ -n "$out" ]; then CO_HH_LINE="$out"
-  else CO_HH_LINE="hand-holds: not read — session-poker.sh landing-report --hand-holds $PLAN could not be read"; fi
+  else CO_HH_LINE="hand-holds: not read — $(bionic_unread "session-poker.sh landing-report --hand-holds $PLAN")"; fi
 }
-# The hand acts: per kind, its count and each distinct reason once; none, no section.
 CO_HA_LINES=""
 CO_HA_READ=no
 co_hand_acts() {  # -> CO_HA_LINES: `hand act: <kind> · <n> · <reasons>` per kind, or a failed read's sentence
@@ -608,9 +606,8 @@ co_hand_acts() {  # -> CO_HA_LINES: `hand act: <kind> · <n> · <reasons>` per k
       w = line_kv("why"); if (w == "" || w == "-") w = "no reason given"
       if (!((k SUBSEP w) in seen)) { seen[k SUBSEP w] = 1; r[k] = r[k] (r[k] == "" ? "" : "; ") w } }
     END { for (i = 1; i <= m; i++) printf "hand act: %s · %d · %s\n", o[i], n[o[i]], r[o[i]] }')" \
-    || CO_HA_LINES="hand acts: not read — the run's facts could not be read"
+    || CO_HA_LINES="hand acts: not read — $(bionic_unread "the run's facts")"
 }
-# co_hand_acts_section -> `## Hand acts` and its lines, fenced; a failed read unfenced; nothing with no act
 co_hand_acts_section() {
   [ "$CO_HA_READ" = yes ] || co_hand_acts
   [ -n "$CO_HA_LINES" ] || return 0
@@ -647,7 +644,7 @@ co_matrix_settle() {  # -> CO_MX_LINES, one `matrix: <AC> <state>` line per crit
     elif proof_event "$PLAN" "ac=$ac" "evidence=$CONT_REL"; then
       CO_MX_LINES="${CO_MX_LINES:+$CO_MX_LINES$'\n'}matrix: $ac discharged, evidence $CONT_REL"
     else
-      CO_MX_LINES="${CO_MX_LINES:+$CO_MX_LINES$'\n'}matrix: $ac not written — its proof could not be appended to the run's log; the line it owes is $CO_HH_LINE"
+      CO_MX_LINES="${CO_MX_LINES:+$CO_MX_LINES$'\n'}matrix: $ac not written — $(bionic_unwritten "its proof, in the run's log,"); the line it owes is $CO_HH_LINE"
     fi
   done
   return 0
@@ -659,7 +656,7 @@ co_scorecard() {  # -> sets CO_SC_LINES
   local out
   out="$(cd "$ROOT" && bash "$(co_poker)" landing-report --scorecard "$PLAN" 2>/dev/null)" || out=""
   if [ -n "$out" ]; then CO_SC_LINES="$out"
-  else CO_SC_LINES="scorecard: not read — session-poker.sh landing-report --scorecard $PLAN could not be read"; fi
+  else CO_SC_LINES="scorecard: not read — $(bionic_unread "session-poker.sh landing-report --scorecard $PLAN")"; fi
 }
 
 # The release entry's `### The reviews` part (lib/line.sh `line_reviews_state`), when no earlier verb wrote it: `run`
@@ -672,7 +669,7 @@ co_reviews_prepare() {  # <check|run> -> CO_RV_LINE, and in run CO_RV_COMMIT; rc
   [ -n "$RELEASE" ] || { CO_RV_LINE="none — the plan names no release:"; return 0; }
   tip="$(git -C "$ROOT" rev-parse --verify -q "refs/heads/${WORKING}^{commit}" 2>/dev/null)" \
     || { CO_RV_LINE="none — $WORKING is not a branch in $ROOT"; return 0; }
-  bionic_need line.sh line_reviews_state || { CO_RV_LINE="not rendered — $CO_LIB/line.sh, the renderer and the landing record's writer, cannot be loaded"; return 1; }
+  bionic_need line.sh line_reviews_state || { CO_RV_LINE="not rendered — $(bionic_unloaded lib/line.sh)"; return 1; }
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/close-out-reviews.XXXXXX")" || { CO_RV_LINE="not rendered — no temporary directory"; return 1; }
   if ! line_reviews_state "$PLAN" "$ROOT" "$tip" "$WORKING" "$tmp/new"; then
     rm -rf "$tmp"; CO_RV_LINE="not rendered — $LINE_RV_SAID"; return 1
@@ -707,7 +704,7 @@ co_reviews_publish() {  # -> the branch at CO_RV_COMMIT, its event recorded; rc 
     return 1
   fi
   line_published_event "$PLAN" part=reviews "commit=$CO_RV_COMMIT" "branch=$WORKING" by=close-out && return 0
-  CO_RV_LINE="$WORKING moved to ${CO_RV_COMMIT:0:12}, and its published event (part=reviews commit=$CO_RV_COMMIT branch=$WORKING) could not be appended to the run's log $(reader_log "$PLAN" 2>/dev/null || printf 'of %s' "$PLAN")"
+  CO_RV_LINE="$WORKING moved to ${CO_RV_COMMIT:0:12}, and $(bionic_unwritten "its published event (part=reviews commit=$CO_RV_COMMIT branch=$WORKING)") to the run's log $(reader_log "$PLAN" 2>/dev/null || printf 'of %s' "$PLAN")"
   return 1
 }
 # What governed the run: hooks/session-start.sh's load records, read before act 3 removes them, from the run's Step 4
@@ -948,19 +945,12 @@ CONT_LINE=""
 # The standing deferrals (lib/proof.sh `proof_findings_standing`), in the form the next Step 1 card reads:
 #     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
 co_deferrals() {  # -> the lines, or nothing
-  local id s r p t owed said st
-  owed="$(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')"
-  if [ -n "$owed" ]; then
-    # `<record>#<n><TAB>y<sentence>` per finding, its newest from the lists
-    said="$(reader_kept_read "$PLAN" lists '
-      $1 == "finding" { printf "%s\ty%s\n", line_kv("ref"), line_kv("said") }')" || return 2
-    while read -r id s r p t; do
-      st="$(printf '%s\n' "$said" | CO_ID="$id" awk -F'\t' '$1 == ENVIRON["CO_ID"] { print $2; exit }')"
-      [ -n "$st" ] || continue
-      st="${st#y}"
-      printf 'deferred: %s %s %s %s stated="%s" from=%s\n' "$id" "$s" "$r" "$t" "${st:--}" "$WAVE_SLUG"
-    done <<< "$owed"
-  fi
+  local id s r p t st
+  while read -r id s r p t; do
+    st="$(proof_finding_sentence "$PLAN" "$id" "$s" "$p")" || return 2
+    st="${st#*$'\t'}"
+    printf 'deferred: %s %s %s %s stated="%s" from=%s\n' "$id" "$s" "$r" "$t" "${st:--}" "$WAVE_SLUG"
+  done < <(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')
 }
 
 # The inherited deferrals not settled (card.sh `inherited`), carried as written. With no requirements file the path
@@ -994,7 +984,7 @@ co_issues() {  # -> 0 with CO_ISS_DONE (space-joined) and CO_ISS_LEFT (`<n> (<wh
   named="$(bash "$CO_SCRIPTS/card.sh" issues "$req" 2>&1)" || { CO_ISS_WHY="${named#card.sh: }"; return 2; }
   [ -n "$named" ] || return 1
   cells="$(co_ask reader_cells)"; rc=$?
-  [ "$rc" -le 1 ] || { CO_ISS_WHY="the run's criteria could not be read through lib/reader.sh"; return 2; }
+  [ "$rc" -le 1 ] || { CO_ISS_WHY="$(bionic_unread "the run's criteria")"; return 2; }
   out="$(printf 'N\n%s\nC\n%s\n' "$named" "$cells" | awk -F'\t' '
     $0 == "N" || $0 == "C" { part = $0; next }
     part == "N" && NF >= 2 { r[++nr] = $1; iss[$1] = $2; crit[$1] = $3; next }
@@ -1037,7 +1027,7 @@ co_issues_line() {
 co_issues_close() {
   local n st out why="" comment
   [ -n "$CO_ISS_DONE" ] || return 0
-  if ! bionic_need host.sh host_account; then why="$CO_LIB/host.sh, the host's calls, cannot be loaded"
+  if ! bionic_need host.sh host_account; then why="$(bionic_unloaded lib/host.sh)"
   elif ! command -v gh >/dev/null 2>&1; then why="gh, the host's command line tool, is not on the PATH"
   elif ! host_account "$ROOT"; then why="gh gave no token for host-account: $HOST_ACCOUNT: $HOST_WHY"
   fi
@@ -1121,7 +1111,6 @@ co_cont_has_heading() {  # <heading> -> 0 when the existing continuation carries
        END { exit !found }' "$CONT" 2>/dev/null
 }
 co_cont_has_deferrals() { co_cont_has_heading "## Deferrals"; }
-# co_deferrals_section -> the heading, always, then this run's deferrals and what it carries
 co_deferrals_section() {
   local lines="$CO_DEFER"
   [ -z "$CO_CARRIED" ] || lines="${lines:+$lines
@@ -1186,7 +1175,6 @@ co_added_ids() {  # <lines> -> the ids, space-joined
 # The other sections are inserted when absent and take missing lines, none twice; any `hand-holds: ` or
 # `governed-by: ` line counts, since a second close's reading must not contradict the first.
 co_cont_missing_under() {  # <heading> <prefix|""> <wanted lines> -> the wanted lines the section lacks, in order;
-  # CO_UNFENCED=1 counts only the section's unfenced lines as present
   CO_WANT="$3" CO_HEAD="$1" CO_PFX="$2" CO_UNF="${CO_UNFENCED:-}" awk '
     BEGIN { n = split(ENVIRON["CO_WANT"], w, "\n"); p = ENVIRON["CO_PFX"]; unf = (ENVIRON["CO_UNF"] == "1") }
     /^[[:space:]]*```/ { fence = !fence; next }
@@ -1210,7 +1198,7 @@ co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was or would be added;
     fi
   fi
   lines="$(proof_inherited_lines "$PLAN" 2>/dev/null)" \
-    || _co_refuse "the run's facts cannot be read, so the inherited debt it carries is not known; run close-out again"
+    || _co_refuse "$CO_UNREAD"
   if [ -n "$lines" ]; then
     if ! co_cont_has_heading "## Inherited debt"; then
       phr="${phr:+$phr and }the ## Inherited debt section"
@@ -1270,11 +1258,10 @@ co_landings_section() {
       *) printf '```\n%s\n```\n' "$out" ;;
     esac
   else
-    printf 'landings: not read — session-poker.sh landing-report --rows %s could not be read.\n' "$PLAN"
+    printf 'landings: not read — %s.\n' "$(bionic_unread "session-poker.sh landing-report --rows $PLAN")"
   fi
 }
 
-# co_hand_holds_section -> `## Hand-holds` and CO_HH_LINE, fenced; a failed reading is its sentence, unfenced.
 co_hand_holds_section() {
   [ -n "$CO_HH_LINE" ] || co_hand_holds
   printf '## Hand-holds\n\n'
@@ -1284,7 +1271,6 @@ co_hand_holds_section() {
   esac
 }
 
-# co_scorecard_section -> `## Scorecard` and CO_SC_LINES, as the hand-holds are.
 co_scorecard_section() {
   [ -n "$CO_SC_LINES" ] || co_scorecard
   printf '## Scorecard\n\n'
@@ -1294,7 +1280,6 @@ co_scorecard_section() {
   esac
 }
 
-# co_governed_section -> `## Governed by` and CO_GOV_LINES, fenced.
 co_governed_section() {
   [ -n "$CO_GOV_LINES" ] || co_governed
   printf '## Governed by\n\n```\n%s\n```\n' "$CO_GOV_LINES"
@@ -1309,7 +1294,6 @@ co_inherited_section() {
   printf '## Inherited debt\n\n```\n%s\n```\n' "$lines"
 }
 
-# co_task_count -> the plan's build rows not dropped; 0 with no table.
 co_task_count() {
   units_rows "$PLAN" 2>/dev/null | awk -F'\t' '$3 == "build" && $10 != "dropped" { n++ } END { print n + 0 }'
 }
@@ -1340,7 +1324,7 @@ continuation_template() {
   sha="$(co_shipped_sha "$INTEGRATION")"
   acts="$(co_hand_acts_section)"
   inherited="$(co_inherited_section)" \
-    || _co_refuse "the run's facts cannot be read, so the inherited debt it carries is not known; run close-out again"
+    || _co_refuse "$CO_UNREAD"
   tasks="$(co_task_count)"
   # The regression: the whole pass's state at the working head (proof_whole_text), the proof's instant and log.
   if [ "$(proof_regression "$PLAN")" = no ]; then
@@ -1357,7 +1341,6 @@ continuation_template() {
     fi
   fi
   reviews="$(co_reviews_text)"
-  # A parked run's header says where the work is, and why.
   if [ "$PARKED" = yes ]; then
     ws="$(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null)"
     head="Parked $NOW on \`$WORKING\` @ ${ws:-?}; the merge into \`$INTEGRATION\` ($INTEGRATION at $sha) was not made: $PARKED_WHY
@@ -1460,7 +1443,7 @@ act_continuation_write() {
   local missing
   co_heard; CO_DEFER="$(co_deferrals)" || _co_refuse "$CO_UNREAD"
   { co_inherited && CO_CARRIED="$(co_carried)"; } \
-    || _co_refuse "could not read the deferrals this run inherited (card.sh inherited) — no continuation written"
+    || _co_refuse "$(bionic_unread "the deferrals this run inherited (card.sh inherited)") — no continuation written"
   co_settle
   if [ -f "$CONT" ]; then
     # An existing continuation keeps every byte but the `deferred:` lines this run settled; owed deferrals and
@@ -1537,17 +1520,15 @@ epic_adrs_cell() {
 # epic_row_missing -> what the epic row cannot be written whole without, or nothing.
 epic_row_missing() {
   if ! epic_adrs_cell >/dev/null; then
-    printf 'the wave %s row of %s cannot be written whole: neither the spec nor the plan carries an adrs: line naming the ADRs this wave shipped (adr-<n> paths joined by " · ") — write "adrs: none" in the plan if it shipped none' "$WAVE_NUM" "${EPIC_PLAN##*/}"
+    printf '%s whole: neither the spec nor the plan carries an adrs: line naming the ADRs this wave shipped (adr-<n> paths joined by " · ") — write "adrs: none" in the plan if it shipped none' "$(bionic_unwritten "the wave $WAVE_NUM row of ${EPIC_PLAN##*/}")"
     return 0
   fi
   if ! git -C "$ROOT" rev-parse --short "$(co_epic_branch)" >/dev/null 2>&1; then
-    printf 'the wave %s row of %s cannot be written whole: the branch %s has no commit to name as the SHA' "$WAVE_NUM" "${EPIC_PLAN##*/}" "$(co_epic_branch)"
+    printf '%s whole: the branch %s has no commit to name as the SHA' "$(bionic_unwritten "the wave $WAVE_NUM row of ${EPIC_PLAN##*/}")" "$(co_epic_branch)"
   fi
   return 0
 }
-# co_epic_branch -> the integration branch, or a parked run's working branch
 co_epic_branch() { if [ "$PARKED" = yes ]; then printf '%s' "$WORKING"; else printf '%s' "$INTEGRATION"; fi; }
-# co_shipped_sha [branch] -> the merge this close read, else <branch>'s head (the epic branch's), short.
 co_shipped_sha() { git -C "$ROOT" rev-parse --short "${CO_MERGE_COMMIT:-${1:-$(co_epic_branch)}}" 2>/dev/null; }
 
 epic_row() {
@@ -1560,7 +1541,6 @@ epic_row() {
   [ -z "$missing" ] || _co_refuse "$missing"
   sha="$(co_shipped_sha)"
   adrs="$(epic_adrs_cell)"
-  # The shipped cell of a parked wave reads `parked <date>, <working branch> @ <sha>`.
   printf '| %s | %s | `%s` | `%s`, `.requirements.md` | %s | %s%s, %s @ %s |\n' \
     "$WAVE_NUM" "${RELEASE:-—}" "${PLAN##*/}" "$spec" "$adrs" "$([ "$PARKED" = yes ] && printf 'parked ')" "$TODAY" "$(co_epic_branch)" "$sha"
 }
@@ -1616,7 +1596,7 @@ co_close_step8() {
   st="$(co_ask reader_q_step)" || _co_refuse "$CO_UNREAD"
   case "$st" in "n=8"$'\n'*cleanup=*) CO_STEP8_KEPT=yes; return 0 ;; esac
   proof_step_event "$PLAN" 8 cleanup=done "tmp-wiped=$TMP_LINE" "tasks-completed=$TASKS_LINE" \
-    || _co_refuse "what step 8 cleaned could not be appended to the run's log of $PLAN"
+    || _co_refuse "$(bionic_unwritten "what step 8 cleaned, in the run's log of $PLAN,")"
   st="$(co_ask reader_q_step)" || _co_refuse "$CO_UNREAD"
   case "$st" in "n=8"$'\n'*cleanup=*) ;; *) _co_refuse "step 8's fields did not land in the run's log of $PLAN" ;; esac
 }
@@ -1645,7 +1625,7 @@ co_deploy_judge() {  # -> CO_DEPLOY_WHY, why the deploy given cannot be taken, o
        CO_DEPLOY_WHY="the plan names no deploy target (deploy_target: ${CO_TARGET:-none}), so the words given to --${CO_DEPLOY_GIVEN// / --} have no job here: give them only for a run whose plan names the target it deployed to"
        return 0 ;;
     *) CO_DEPLOY_SAYS="the deploy question cannot be asked"
-       CO_DEPLOY_WHY="the gate's deploy question (lib/walls.sh deploy_target_named) cannot be asked from $CO_LIB, so whether this run owes a deploy cannot be read"
+       CO_DEPLOY_WHY="the gate's deploy question (lib/walls.sh deploy_target_named) cannot be asked: $(bionic_unloaded lib/walls.sh), so whether this run owes a deploy is unknown"
        return 0 ;;
   esac
   for k in deployed verified monitored; do
@@ -1672,7 +1652,7 @@ co_close_step9() {
   local st
   CO_DELIVERED="$(co_delivered_words)"
   proof_step_event "$PLAN" 9 "delivered=$CO_DELIVERED" ${CO_DEPLOY_FIELDS[@]+"${CO_DEPLOY_FIELDS[@]}"} \
-    || _co_refuse "the delivery could not be appended to the run's log of $PLAN"
+    || _co_refuse "$(bionic_unwritten "the delivery, in the run's log of $PLAN,")"
   st="$(co_ask reader_q_step)" || _co_refuse "$CO_UNREAD"
   case "$st" in *state=delivered) ;; *) _co_refuse "the delivery did not land: the run's log of $PLAN reads it open" ;; esac
   CO_DELIVERED_AT="$(co_step9_at)" || _co_refuse "$CO_UNREAD"
@@ -1764,12 +1744,11 @@ co_handoff_write() {  # -> the closed document written, a session's sections kep
   return 1
 }
 
-# co_close_handoff -> the closed handoff written, its place appended to the run's log, both read back
 co_close_handoff() {
   local got
-  co_handoff_write || _co_refuse "the closed handoff could not be written to $CO_HO_FILE"
+  co_handoff_write || _co_refuse "$(bionic_unwritten "the closed handoff at $CO_HO_FILE")"
   co_handoff_closed || _co_refuse "the closed form did not land in the handoff file $CO_HO_FILE"
-  proof_handoff_event "$PLAN" "$CO_HO_REL" || _co_refuse "the handoff's place could not be appended to the run's log of $PLAN"
+  proof_handoff_event "$PLAN" "$CO_HO_REL" || _co_refuse "$(bionic_unwritten "the handoff's place, in the run's log of $PLAN,")"
   got="$(co_ask reader_q_handoff | sed -n 's/^path=//p')" || _co_refuse "$CO_UNREAD"
   [ "$got" = "$CO_HO_REL" ] || _co_refuse "the run's log does not name the handoff at $CO_HO_REL (it names ${got:-none})"
 }
@@ -1825,7 +1804,6 @@ PREFLIGHT_RC=0
 PREFLIGHT_LINE=""
 PREFLIGHT_ERR=""
 
-# co_parked_wt_line -> the worktree line of a parked plan: nothing removed, its trees named
 co_parked_wt_line() {
   co_census
   printf 'none — parked, the work is kept%s' "${CO_WT_ALL:+ ($(printf '%s' "$CO_WT_ALL" | sed 's/ /, /g'))}"
@@ -1833,7 +1811,6 @@ co_parked_wt_line() {
 
 # presence_missing -> the first thing a later act needs that the files lack, or nothing; asked before the first act.
 presence_missing() {
-  # A `|` in release: would split the epic row's version cell.
   case "$RELEASE" in
     *'|'*) printf 'the release: field of the plan holds a | (%s), which would split the version cell of the epic row; write the release without one' "$RELEASE"; return 0 ;;
   esac
@@ -1848,12 +1825,12 @@ presence_missing() {
 #
 # The close is judged by lib/proof.sh `facts_state` at the working head, as `current 8` is. FACTS_RC (0 covered, 1 not,
 # 2 undealt, 9 unasked), FACTS_HEAD, FACTS_LINES (what does not hold), FACTS_WHY, FACTS_SAYS (the hold's words).
-FACTS_RC=9; FACTS_HEAD=""; FACTS_LINES=""; FACTS_WHY=""; FACTS_SAYS="the run's proofs cannot be read"
+FACTS_RC=9; FACTS_HEAD=""; FACTS_LINES=""; FACTS_WHY=""; FACTS_SAYS="$(bionic_unread "the run's proofs")"
 facts_judge() {
   # The close judges on a fill no older than the log (lib/proof.sh `_PROOF_FRESH`).
   local out err ah ef _PROOF_FRESH=1
   if ! declare -F facts_state >/dev/null 2>&1; then
-    FACTS_WHY="the proof record (lib/proof.sh) cannot be loaded from $CO_LIB, so the facts the run owes cannot be judged"
+    FACTS_WHY="$(bionic_unloaded lib/proof.sh), so the facts the run owes cannot be judged"
     return 0
   fi
   # The head is `refs/heads/<branch>` (proof_branch_head), never a checkout's head or a tag of the same name.
@@ -1869,7 +1846,7 @@ facts_judge() {
     ah="$(proof_approved_head "$PLAN" release 2>/dev/null)" || ah=""
     if [ -z "$ah" ]; then
       FACTS_RC=1
-      FACTS_WHY="no approved: release line names a head, so the head the user approved for release cannot be read; the user's word for the working head $FACTS_HEAD is approve release"
+      FACTS_WHY="no approved: release line names a head, so the head the user approved for release is unknown; the user's word for the working head $FACTS_HEAD is approve release"
       ! units_order "$PLAN" >/dev/null 2>&1 || FACTS_WHY="the plan is in the release order and $FACTS_WHY"
       FACTS_SAYS="the release is not approved"
       return 0
@@ -1937,7 +1914,7 @@ co_instructions() {
   local rows
   CO_INSTRUCT_WHY=""
   if ! rows="$(co_ask reader_q_instructions undisposed)"; then
-    CO_INSTRUCT_WHY="the run's standing instructions cannot be read through lib/reader.sh"; return 0
+    CO_INSTRUCT_WHY="$(bionic_unread "the run's standing instructions")"; return 0
   fi
   [ -n "$rows" ] || return 0
   rows="$(printf '%s\n' "$rows" | awk -F'|' "$_READER_AWK"'NF { printf "%s%s (\"%s\")", (n++ ? ", " : ""), line_kv("id"), line_kv("said") }')"
@@ -1955,18 +1932,27 @@ gate_preflight() {
 
 # ─── Act 7: the archive
 #
-# archive_run prints a line per moved tree; the archive's field is one log value, so they are joined with `; `.
+# archive_run prints a line a file; the archive's field is one log value, so they are joined with `; `.
+ARCHIVED_OUT=""
 ARCHIVED_LINE=""
 act_archive() {
   local out rc
   out="$(archive_run "$PLAN" 2>&1)"
   rc=$?
-  ARCHIVED_LINE="$(printf '%s' "$out" | tr '\n' '\036' | sed -E 's/\036$//; s/\036/; /g')"
+  ARCHIVED_OUT="$out"
+  ARCHIVED_LINE="${out//$'\n'/; }"
   if [ "$rc" -ne 0 ]; then
     say "$out"
     _co_refuse "the archive step refused; the plan is closed and the refusal above is what to fix"
   fi
   return 0
+}
+
+# co_archive_preview -> archive_list's lines, the list the act reads, as the close would take them once the plan is closed
+co_archive_preview() {
+  local out
+  out="$(archive_list "$PLAN")" || { co_would "archived: WOULD REFUSE — ${out#bionic: archive refused — }" "the archive would refuse"; return 0; }
+  printf '%s\n' "$out" | archive_said "$DROOT" "archived: would move" "archived: would keep"
 }
 
 # co_lift_seal -> the run's log published to its record, then its copy dropped, between the delivery's event and the
@@ -1990,9 +1976,9 @@ co_lift_seal() {
 co_close_archived() {
   local log="$1" last
   LOG_AT="$CO_DELIVERED_AT" proof_step_event "$log" 9 "delivered=$CO_DELIVERED" ${CO_DEPLOY_FIELDS[@]+"${CO_DEPLOY_FIELDS[@]}"} "archived=$ARCHIVED_LINE" \
-    || _co_refuse "the archive's line could not be appended to the run's log $log"
+    || _co_refuse "$(bionic_unwritten "the archive's line, in the run's log $log,")"
   last="$(
-    reader_events() { cat "$log"; }
+    reader_events() { reader_lines "$log"; }
     reader_q_step "$PLAN" 2>/dev/null
   )"
   case $'\n'"$last" in *$'\n'archived=*) ;; *) _co_refuse "the archive's line did not land in the run's log $log" ;; esac
@@ -2014,7 +2000,7 @@ do_check() {
   elif [ "$CO_DEPLOY_NAMED" = yes ]; then say "deploy: deployed, verified and monitored given for $CO_TARGET; run writes them on the delivery's step"
   else say "deploy: none owed — the plan names no deploy target"; fi
   MISSING="$(presence_missing)"
-  [ -z "$MISSING" ] || co_would "presence: WOULD REFUSE — $MISSING" "the epic plan's row cannot be written"
+  [ -z "$MISSING" ] || co_would "presence: WOULD REFUSE — $MISSING" "$(bionic_unwritten "the epic plan's row")"
   co_owed_other
   if [ -z "$CO_OWED_WHY" ]; then say "owed: no criterion owed at step 9 is left unproved"
   else co_would "owed: WOULD REFUSE — $CO_OWED_WHY" "a criterion owed at step 9 is unproved"; fi
@@ -2086,7 +2072,7 @@ do_check() {
       CK_LINE="continuation: $CONT_REL already written — run appends the ## Deferrals section"
     else
       { co_inherited && CO_CARRIED="$(co_carried)"; } \
-        || _co_refuse "could not read the deferrals this run inherited (card.sh inherited)"
+        || _co_refuse "$(bionic_unread "the deferrals this run inherited (card.sh inherited)")"
       CO_DEFER="$(co_deferrals)" || _co_refuse "$CO_UNREAD"
       co_settle
       CK_DROP="$(co_cont_settled ids)"
@@ -2104,7 +2090,7 @@ do_check() {
     say "continuation: $CONT_REL would be written from the close-out template"
   fi
   if [ -f "$EPIC_PLAN" ] && [ -n "$(epic_row_missing)" ]; then
-    co_would "shipped-row: WOULD REFUSE — $(epic_row_missing)" "the epic plan's row cannot be written"
+    co_would "shipped-row: WOULD REFUSE — $(epic_row_missing)" "$(bionic_unwritten "the epic plan's row")"
   else
     co_epic_print
   fi
@@ -2115,8 +2101,7 @@ do_check() {
   else
     say "handoff: would write the closed form (resume point NONE) to $CO_HO_REL; the run's log would name it"
     co_issues_line check
-    # The archive is named, never asked: archive_run has no dry mode.
-    say "archived: archive_run would be asked for $PLAN into $(archive_root "$ROOT") once the plan reads closed"
+    co_archive_preview
   fi
 
   # The gate, asked twice, writing only synthetic markers: about the plan as it stands (at 8 usually a refusal), and
@@ -2154,19 +2139,16 @@ co_pause_after_wipe() {
 }
 
 do_run() {
-  # Nothing is touched until each passes, in order: the step, rows out, the deploy, presence, the owed criteria, the
-  # standing instructions, the session's binding, the merge, the census, the facts and the gate's pre-flight.
   [ "$CURRENT" = 8 ] || _co_refuse "$STEP_REFUSAL"
   co_rows_out
   co_deploy_judge
   [ -z "$CO_DEPLOY_WHY" ] || _co_held "$CO_DEPLOY_SAYS" "$CO_DEPLOY_WHY — nothing was done"
   MISSING="$(presence_missing)"
-  [ -z "$MISSING" ] || _co_held "the epic plan's row cannot be written" "$MISSING — nothing was done"
+  [ -z "$MISSING" ] || _co_held "$(bionic_unwritten "the epic plan's row")" "$MISSING — nothing was done"
   co_owed_other
   [ -z "$CO_OWED_WHY" ] || _co_held "a criterion owed at step 9 is unproved" "$CO_OWED_WHY — nothing was done"
   co_instructions
   [ -z "$CO_INSTRUCT_WHY" ] || _co_held "a standing instruction has no home" "$CO_INSTRUCT_WHY — nothing was done"
-  # A parked plan has no landing, merge readback or census.
   CO_LANDS=""
   if [ "$PARKED" = no ]; then
     CO_LANDS="$(co_lands_rows)"
@@ -2243,13 +2225,18 @@ do_run() {
   act_disengage
 }
 
-# co_archive_tail -> the run moved, step 9 restated with its line
+co_say_archived() {
+  local l
+  while IFS= read -r l; do say "archived: $l"; done <<< "$ARCHIVED_OUT"
+}
+
+# co_archive_tail -> the run moved, step 9 restated with its line; an abandoned run has no step 9 to restate
 co_archive_tail() {
   CO_LOG="$(reader_log "$PLAN" 2>/dev/null)" || _co_refuse "the run's log of $PLAN cannot be found, so the archive's line has nowhere to go; nothing was moved"
   co_lift_seal
   act_archive
-  co_close_archived "$CO_LOG"
-  say "archived: $ARCHIVED_LINE"
+  [ "$CO_STATE" = abandoned ] || co_close_archived "$CO_LOG"
+  co_say_archived
 }
 co_archive_finish() {
   local l
@@ -2277,7 +2264,7 @@ co_deliver_notice() {
 }
 
 case "$VERB" in
-  run)   if [ "$CO_STATE" = delivered ]; then co_archive_finish; else do_run; fi ;;
+  run)   case "$CO_STATE" in delivered) co_archive_finish ;; abandoned) co_archive_tail ;; *) do_run ;; esac ;;
   check) do_check; [ -z "$CO_HOLD_WHY" ] || co_hold "${CO_HOLD_SAYS:-close-out stopped}" "close-out check: $CO_HOLD_WHY" ;;
 esac
 exit 0

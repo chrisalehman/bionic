@@ -198,7 +198,7 @@ Answer the fixture's requirement with a design small enough to read whole.
 
 | Requirement | Approach | Criterion | Test type | Test | Fails when |
 |---|---|---|---|---|---|
-| REQ-1 | source pin | AC-1.1 the first criterion | static | `grep` | the pin is gone |
+| REQ-1 | source pin | AC-1.1 | static | `grep` | the pin is gone |
 FIXEOF
   bound_marker "$r" "$SID" "$p"
   ( cd "$r" && git add -f .bionic/docs && git commit -qm fixture ) >/dev/null 2>&1
@@ -486,7 +486,10 @@ expect_contains "AK6c …carrying the refusal's line" "row T4 waits for approval
 nk_pre "$RKP" >/dev/null
 RKS="$(nk_world nt-ask-standing "| T6 | 4 | build | x | implementor | approval:deploy-web | 15 | REQ-x | payload/w.sh | pending | |")"
 KL="$(run_log "$(nt_plan "$RKS")")"
-printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-*|said=yes|at=2026-10-11T00:00:00Z\n' >> "$KL"
+# An early yes lists each approval with the row waiting on it at that row's sum (lib/owed.sh `owed_waiting`).
+KC="$(bash -c '. "$1/roots.sh" && . "$1/owed.sh" && owed_waiting "$2"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$(nt_plan "$RKS")" | awk -F'\t' '$1 == "deploy-web" { print $1 ":" $2 ":" $3 }')"
+expect_contains "AK7-0 setup: T6 is read waiting on approval:deploy-web" "deploy-web:T6:" "$KC"
+printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=%s|said=yes|at=2026-10-11T00:00:00Z\n' "$KC" >> "$KL"
 seal_fixture "$(nt_plan "$RKS")" "$KL"
 poke_bind "$RKS"
 NK_PAYLOAD="$(jq -c --arg c "$RKS" '.cwd = $c | .tool_input |= (.description = "T6" | .prompt = "do T6\nRow: T6" | .name = "w99-T6")' <<< "$NK_PAYLOAD")"
@@ -851,8 +854,8 @@ expect_eq "AS1 the Step-1 card's ask records its answer, and yes, as it proposes
 expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
 expect_eq "AS1b …the card prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "$AN_Q" | tr -d ' ')"
 an_rounds() { nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
-AN_1="$(an_rounds)"; echo >> "$(nt_plan "$RA")"
-expect_eq "AS1c a step card drawn again is one round; over a changed plan, its round closes and the next opens" "1:open |1:closed 2:open " "$AN_1|$(an_rounds)"
+AN_1="$(an_rounds)"; echo >> "$(nt_plan "$RA")"; AN_2="$(an_rounds)"; echo >> "$(nt_req "$RA")"
+expect_eq "AS1c a step card drawn again is one round, over a changed plan too; over a changed step document, its round closes and the next opens" "1:open |1:open |1:closed 2:open " "$AN_1|$AN_2|$(an_rounds)"
 AN_R='Approve the release? Reply "release: approved".'
 expect_eq "AS2 a second ask that accepts approved while step1 is open states it with its name" "release: approved|$AN_R" \
   "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"
@@ -889,5 +892,25 @@ AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(ow
 expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/card.sh:.*approve:step')"
 expect_eq "AS8a every opener passes its answers" "" \
   "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -v -- '--answers ' | cut -d: -f1 | sort -u | paste -sd' ' -)"
+
+
+section "§PASTED: an approval typed above a pasted log is not recorded; the ask stays open and the next plain answer is"
+# fails-when: lib/said.sh cuts a pasted block before it compares, so "approved" above a pasted log closes the release's
+# ask and is recorded as its approval, or the mixed message uses the ask up, so the plain answer after it is refused.
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
+RPS="$(nt_run nt-pasted)"
+nt_owed "$RPS" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
+ps_approvals() { /usr/bin/grep -cF '|ev=approval|key=release|' "$(run_log "$(nt_plan "$RPS")")"; }
+expect_eq "PS0 precondition: the ask is open and no approval is recorded" "approve:release|0" "$(nt_owed "$RPS" owed_list | cut -f1)|$(ps_approvals)"
+said_after "$RPS" $'approved\n<pasted_content id="p1">\nERROR: build failed\napproved\n</pasted_content id="p1">'
+nt_say "$RPS" approve release
+expect_eq "PS1 approved above a pasted log is refused and records no approval" "1|0" "$([ "$RC" != 0 ] && echo 1)|$(ps_approvals)"
+expect_contains "PS1a …and the ask stays open" "approve:release" "$(nt_owed "$RPS" owed_list | cut -f1)"
+said_after "$RPS" approved; PS_ID="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"
+nt_say "$RPS" approve release
+expect_eq "PS2 the next plain answer is recorded, with its own message" "0|1|1" \
+  "$RC|$(ps_approvals)|$(/usr/bin/grep -F '|ev=approval|key=release|' "$(run_log "$(nt_plan "$RPS")")" | /usr/bin/grep -cF "|message=$PS_ID")"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+expect_absent "PS2a …and closes the ask" "approve:release" "$(nt_owed "$RPS" owed_list | cut -f1)"
 
 finish

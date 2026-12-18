@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# hooks/poker/roster.sh — the verbs adopt, sweep, bind, extend, hold, rule, ruling-ack, rulings and stop-run, and
+# hooks/poker/roster.sh — the verbs adopt, sweep, bind, extend, hold, rule, rulings and stop-run, and
 # the run readers. A part of hooks/session-poker.sh, which sets every global and loads it.
 #
 # A run is a detached shim's (payload/scripts/booked.sh --detach): `<id>.log` (last line `rc=<n>`), `.log.pid`,
@@ -77,10 +77,8 @@ stop_run_request() {
 # rc 2 with no reason.
 poker_hand() {
   local sid
-  sid="$(session_id 2>/dev/null)" || sid=""
-  [ -n "$sid" ] || return 1
-  resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid" 2>/dev/null
-  [ "${POKER_RUN_OPEN:-}" = yes ] && [ -n "$POKER_RUN_PLAN" ] && [ -f "$POKER_RUN_PLAN" ] || return 1
+  poker_run_open 2>/dev/null || return 1
+  sid="$(session_id 2>/dev/null)"
   # This part is also sourced alone, beside libraries loaded without the loader, so a loaded writer is taken first.
   declare -F line_hand_event >/dev/null 2>&1 || bionic_need line.sh line_hand_event || return 1
   line_hand_event "$POKER_RUN_PLAN" "$@" "by=$sid"
@@ -431,13 +429,8 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
     ADOPT_PANEL_RC=4; ADOPT_PANEL=""
     ADOPT_TR="$(session_transcript "$SESSION_ID")" || ADOPT_TR=""
     if [ -n "$ADOPT_TR" ]; then
-      _la_ensure "$ADOPT_TR" 2>/dev/null; ADOPT_PANEL_RC=$?
-      if [ "$ADOPT_PANEL_RC" -eq 0 ]; then
-        ADOPT_PANEL="$(printf '%s\n' "$_LA_CACHE_OUT" | ADOPT_GONE="$(live_agents_since_answer "$ADOPT_TR" 2>/dev/null \
-          | awk -F'\t' '$1 == "stopped" { print $2 }')" awk -F'|' '
-            BEGIN { n = split(ENVIRON["ADOPT_GONE"], g, "\n"); for (i = 1; i <= n; i++) if (g[i] != "") gone[g[i]] = 1 }
-            $1 != "" && !($1 in gone) { print $1 "|" $3 }')"
-      fi
+      ADOPT_PANEL="$(live_agents_now "$ADOPT_TR" 2>/dev/null)"; ADOPT_PANEL_RC=$?
+      if [ "$ADOPT_PANEL_RC" -eq 0 ]; then ADOPT_PANEL="$(printf '%s\n' "$ADOPT_PANEL" | awk -F'|' '{ print $1 "|" $3 }')"; else ADOPT_PANEL=""; fi
     fi
     ADOPT_READS_FILE="$ADOPT_DIR/adopt-reads.state"
     ADOPT_READS_OLD=""
@@ -1093,15 +1086,10 @@ EOF
       exit 0
     else
       if [ "$BIND_RC" -ge 2 ] && [ "${BIND_REFUSAL:-}" = record-failed ]; then
-        die "REFUSED — the binding record could not be written; once the git directory of the repository is writable, run again: bash $HOOK_DIR/session-poker.sh bind $BIND_PATH"
-        die "The marker names $BIND_PATH, and the record beside the seal could not be written."
-        exit 2
+        poker_unwritten "the binding record beside the seal (the marker names $BIND_PATH; make the git directory of the repository writable)" "bind $BIND_PATH"
       fi
       if [ "$BIND_RC" -ge 2 ]; then
-        die "REFUSED — marker write failed"
-        die "The binding was valid; the marker could not be written. Check that"
-        die "$REPO_REAL/.bionic/tmp is a writable real directory."
-        exit 2
+        poker_unwritten "the marker (the binding was valid; $REPO_REAL/.bionic/tmp must be a writable real directory)" "bind $BIND_PATH"
       fi
       # Which refusal, from where the path is: a file in a plan directory of this root is a run not open;
       # anything else is no plan of this root.
@@ -1190,10 +1178,7 @@ EOF
       die "REFUSED — could not build the extended row for $EXTEND_NAME."
       exit 2
     fi
-    printf '%s\n' "$EXTEND_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
-      die "REFUSED — could not write to $ROSTER_FILE."
-      exit 2
-    }
+    printf '%s\n' "$EXTEND_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || poker_unwritten "$ROSTER_FILE" "extend with the same arguments"
     poker_hand extend "$EXTEND_REASON" "name=$EXTEND_NAME" 2>/dev/null || :
     say "extended — $EXTEND_NAME is open again: $ROSTER_FILE"
     exit 0
@@ -1203,7 +1188,7 @@ EOF
   # name's row carrying `held=<at> <reason> fp=<fingerprint>`. While the fingerprint holds, the tick prints
   # `held <name>` and orders no stop; a new launch, a rewritten deliverable or a new completion message voids
   # it. The launch is copied, so the row stays MET.
-  # `--until` logs a `held` event. Exit 3 no session key; 0 unengaged; 1 refused; 2 unwritten. Bash wall: no subagent.
+  # Exit 3 no session key; 0 unengaged; 1 refused; 2 unwritten. Bash wall: no subagent.
   poker_verb_hold() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
     if [ -z "$SESSION_ID" ]; then
@@ -1231,28 +1216,9 @@ EOF
     HOLD_VERDICT="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
       bash "$SWEEPER" verdict "$HOLD_NAME" 2>/dev/null | grep -F "landing-verdict/v1|" | tail -1 )"
     HOLD_STATE="$(line_field "$HOLD_VERDICT" state)"
-    if [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] || { [ -z "$HOLD_UNTIL" ] && [ "$HOLD_STATE" != MET ]; }; then
+    if [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] || [ "$HOLD_STATE" != MET ]; then
       die "REFUSED — $HOLD_NAME reads ${HOLD_STATE:-no verdict}$( [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] && printf ', closed'); a hold answers a stand-down, and only a MET, open row is stood down."
       exit 1
-    fi
-    HOLD_PLAN_ROW=""
-    if [ -n "$HOLD_UNTIL" ]; then
-      HOLD_PLAN_ROW="$(line_field "$HOLD_ROW" row)"
-      if [ -z "$HOLD_PLAN_ROW" ]; then
-        die "REFUSED — $HOLD_NAME's roster row names no plan row, so there is no row to hold for $HOLD_UNTIL. Nothing was written. Fix: hold it with a reason in place of --until."
-        exit 1
-      fi
-      resolve_run "$REPO_REAL" "$SESSION_ID" 2>/dev/null
-      if [ "${POKER_RUN_OPEN:-}" != yes ] || [ -z "${POKER_RUN_PLAN:-}" ] || [ ! -f "$POKER_RUN_PLAN" ]; then
-        die "REFUSED — this session is bound to no open run, so no log can hold $HOLD_PLAN_ROW for $HOLD_UNTIL. Nothing was written. Fix: bind this session to its run, then hold again."
-        exit 1
-      fi
-      HOLD_FACT_RC=0
-      units_held_fact "$POKER_RUN_PLAN" "$HOLD_UNTIL" "$REPO_REAL" "$(docs_root "$REPO_REAL" 2>/dev/null)" || HOLD_FACT_RC=$?
-      case "$HOLD_FACT_RC" in
-        2) die "REFUSED — $HOLD_UNTIL names nothing this run holds: no row of the plan's Tasks table, or no decision of its register. Nothing was written. Fix: name a row of the plan or a decision it has put."; exit 1 ;;
-        3) die "REFUSED — the run's facts cannot be read, so $HOLD_UNTIL cannot be checked. Nothing was written; run again: the same hold."; exit 2 ;;
-      esac
     fi
     HOLD_TR="$(session_transcript "$SESSION_ID")" || HOLD_TR=""
     HOLD_FP="$(hold_fingerprint "$HOLD_ROW" "$REPO_REAL" "$HOLD_TR")"
@@ -1267,19 +1233,7 @@ EOF
       die "REFUSED — could not build the held row for $HOLD_NAME."
       exit 2
     fi
-    printf '%s\n' "$HOLD_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
-      die "REFUSED — could not write to $ROSTER_FILE."
-      exit 2
-    }
-    if [ -n "$HOLD_UNTIL" ]; then
-      if ! { declare -F line_event >/dev/null 2>&1 || bionic_need line.sh line_event; } \
-         || ! line_event "$POKER_RUN_PLAN" held "row=$HOLD_PLAN_ROW" "until=$HOLD_UNTIL" "by=$SESSION_ID"; then
-        die "REFUSED — the roster holds $HOLD_NAME, but the run's log did not take the held event: the tick still owes $HOLD_PLAN_ROW its landing; run again: the same hold."
-        exit 2
-      fi
-      say "held — $HOLD_PLAN_ROW ($HOLD_NAME) is held for $HOLD_UNTIL: the tick owes it no landing until that fact arrives: $(line_log "$POKER_RUN_PLAN" 2>/dev/null)"
-      exit 0
-    fi
+    printf '%s\n' "$HOLD_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || poker_unwritten "$ROSTER_FILE" "hold with the same arguments"
     poker_hand hold "$HOLD_REASON" "name=$HOLD_NAME" 2>/dev/null || :
     say "held — $HOLD_NAME stays up while its launch, deliverable and messages are unchanged (fp=$HOLD_FP); the tick prints it held and orders no stop: $ROSTER_FILE"
     exit 0
@@ -1312,17 +1266,21 @@ EOF
           exit 2
         fi
         if [ -n "$RULE_PERSON" ]; then
-          RULE_PLAN="$(session_plan "$REPO_REAL" "$SESSION_ID" 2>/dev/null)" || RULE_PLAN=""
-          poker_latest "$RULE_PLAN" || exit 2
-          RULE_TEXT="$RULE_TEXT words=\"$(printf '%s' "$PK_SAID" | tr '"' "'")\" ${PK_FIELDS[1]} ${PK_FIELDS[2]}"
+          poker_needs_open_run "to record a ruling in the person's name" "$REPO_REAL" "$SESSION_ID"
+          poker_note "$POKER_RUN_PLAN" "a new ruling for $RULE_WRITER"
+          RULE_Q="'"
+          for RULE_F in "${PK_FIELDS[@]:1}"; do
+            RULE_V="${RULE_F#*=}"; case "$RULE_V" in *[[:space:]]*) RULE_V="\"${RULE_V//\"/$RULE_Q}\"" ;; esac
+            RULE_TEXT="$RULE_TEXT ${RULE_F%%=*}=$RULE_V"
+          done
         fi
         # The call first, so an objected or refused one widens nothing; amend's checks need its write.
-        rule_unwritten() { die "REFUSED — could not write the ruling to the run $RULE_WRITER's row names, or this session is bound to${1-}."; exit 2; }
+        rule_unwritten() { poker_unwritten "the ruling, in the run $RULE_WRITER's row names or the one this session is bound to${1:+ (${1#; })}," ""; }
         RULE_ID=""; RULE_SAID=" — its next tool result carries it, and its commit and ready are refused until it is shown; read it with: rulings $RULE_WRITER"
         if [ -n "$RULE_CALL" ]; then
           RULE_ID="$(ruling_record "$ROSTER_FILE" "$RULE_WRITER" "$RULE_TEXT" ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} by=rule)"; RULE_RC=$?
           case "$RULE_RC" in
-            0) say "ruling $RULE_ID recorded for $RULE_WRITER$RULE_SAID" ;;
+            0) say "ruling $RULE_ID recorded for $RULE_WRITER$RULE_SAID"; poker_undo_say ;;
             1|2) exit "$RULE_RC" ;;
             *) rule_unwritten ;;
           esac
@@ -1344,24 +1302,6 @@ EOF
           || rule_unwritten "; its row is widened, its grant unwritten"
         say "ruling $RULE_ID recorded for $RULE_WRITER, its row widened by the grant$RULE_SAID"
         rule_line
-        exit 0 ;;
-      ruling-ack)
-        RA_LINE="$(ruling_fold "$ROSTER_FILE" | awk -F"$RULING_US" -v id="$RULING_ID" '$1 == id { print; exit }')"
-        if [ -z "$RA_LINE" ]; then
-          die "REFUSED — no ruling $RULING_ID on this session's roster ($ROSTER_FILE)."
-          exit 2
-        fi
-        IFS="$RULING_US" read -r RA_ID RA_W RA_REC RA_P RA_C RA_S RA_B RA_T <<< "$RA_LINE"
-        if [ -n "$RA_S" ]; then
-          say "ruling $RA_ID was already shown to $RA_W (shown=$RA_S by=${RA_B:-?}); nothing to do"
-          exit 0
-        fi
-        RA_NOW="$(date +%s)"
-        ruling_stamp "$ROSTER_FILE" "$RA_ID" "$RA_W" "shown=$RA_NOW" "shown-by=ack" || {
-          die "REFUSED — could not write to $ROSTER_FILE."
-          exit 2
-        }
-        say "ruling $RA_ID acknowledged — shown=$RA_NOW; your commit and ready no longer wait on it"
         exit 0 ;;
       rulings)
         RS_ANY=no

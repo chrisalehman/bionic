@@ -884,6 +884,35 @@ s7_fire "$LOG_D1" "$LOG_TX"
 expect_eq "LOG4 a cancel the log appends after LOG1's approval leaves no row ready: the turn ends unrefused" "|" \
   "$(verdict_of)|$(s9_headline)"
 
+section "OWN-PUBLISH: a ready integrate row is the orchestrator's: no turn is stopped to ask a writer for it, and a build row beside it is still asked for"
+# fails-when: the fill counts the integrate row a wanted writer, so the turn that launched the one build row is refused, or
+# the quiet covers a build row, so a turn that launched nothing is not refused for T16.
+# T15 is ready once the build rows have landed and the tick's digest holds the facts covered; a docs-only build row holds no head, so T15 does not wait on it.
+op_fixture() {  # -> the project
+  local d p l
+  d="$(s9_fixture '| T15 | 4 | integrate | merge | — | — | 15m | REQ-x | .bionic/docs/record/wave-09-fixture/T15.md | pending | — |
+| T16 | 4 | build | free | implementor | — | 15m | REQ-x | .bionic/docs/record/wave-09-fixture/T16.md | pending | — |')"
+  p="$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"; l="$(run_log "$p")"
+  sed -i.bak 's/^governing-skill: .*/&\nregression: no/' "$p" && rm -f "$p.bak"
+  printf '%s\n' "${LOG_FACTS[@]}" 'run/v1|ev=published|row=T13|commit=c1|by=w|at=2026-11-01T00:00:04Z' \
+    'run/v1|ev=published|row=T14|commit=c2|by=w|at=2026-11-01T00:00:05Z' > "$l"
+  seal_fixture "$p" "$l"
+  printf 'at=2099-01-01T00:00:00Z\nfacts_state=covered\n' > "$d/.bionic/tmp/tick-digest-$SID.state"
+  printf '%s' "$d"
+}
+OP_D="$(op_fixture)"
+roster_row_fixture status=intended session="$SID" name=w9-T16 agent_id=aw9T160000000001 deliverable= >> "$OP_D/.bionic/tmp/roster-$SID.state"
+OP_TX="$(mktemp)"; s9_transcript "$OP_TX" w9-T16
+s7_fire "$OP_D" "$OP_TX"
+OP_LED="$(stop_led "$OP_D/.bionic/docs/record/wave-09-fixture")"
+expect_contains "OP-1 the integrate row is ready beside the build row" "|ready=T15,T16|" "$OP_LED"
+expect_contains "OP-2 …the build row launched, nothing is missed" "|missed=0" "$OP_LED"
+expect_absent "OP-3 …so the turn is not refused for the fill" "ready with room:" "$(reason_of)$STOP_ERR"
+OP_D0="$(op_fixture)"; OP_TX0="$(mktemp)"; s9_transcript "$OP_TX0"
+s7_fire "$OP_D0" "$OP_TX0"
+expect_contains "OP-4 with the build row not launched it is asked for, alone" "ready with room: T16 (" "$(s9_headline)"
+expect_absent "OP-5 …the integrate row named in neither the headline nor the reason" "T15" "$(s9_headline)$(reason_of | sed -E 's#[^ ]*session-poker\.sh##g')"
+
 section "ONE: a stop is one event: the turn's end the hook records is the run's stop event, the reader's answer at 15, and a log it cannot write changes nothing the hook says"
 
 one_fixture() {  # -> project, its page at 15
@@ -971,7 +1000,7 @@ expect_eq "GD1 each key says the guard's fact and fix" "$(printf '%s\n' \
   'the stop could not be recorded (make the roster writable)' 'this target is on no roster row of this session (name a rostered agent or id)' \
   'that name has more than one live row (name the full agent id)' 'that alias is not accepted for this agent (use the agent'"'"'s own name)' \
   'the session roster carries no id for it (stop it yourself or order it)')" \
-  "$(gcall eval 'for k in $(stop_guard_keys); do stop_guard_say "$k" /h 7 || echo "rc=$?"; printf "%s (%s)\n" "$SG_FACT" "$SG_FIX"; done')"
+  "$(gcall eval 'for k in deadline no-target no-transcript state-link unrecorded no-row ambiguous alias no-id; do stop_guard_say "$k" /h 7 || echo "rc=$?"; printf "%s (%s)\n" "$SG_FACT" "$SG_FIX"; done')"
 expect_eq "GD2 an unknown key says nothing and returns 2" "2||" "$(gcall eval 'stop_guard_say nosuch /h; printf "%s|%s|%s" "$?" "$SG_FACT" "$SG_DETAIL"')"
 expect_eq "GD3 a frame key's detail is the reason, then the look and the order" "Target 'victim' is on no roster row of this session and wears no agent-address or
 background-bash-task-id shape, so this gate cannot tell which Agent-tool dispatch,

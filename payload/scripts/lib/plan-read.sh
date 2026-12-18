@@ -22,10 +22,15 @@ _PLAN_READ_RELEASE_AWK='
       return 1
     }'
 
-# walk_row(kind): the one test of which rows are walks. A walk is known by its kind alone, never by its record's name:
-# every review row waits on each walk row, and a review proof is refused while one has no walk proof.
+# walk_row(kind): the one test of which rows are walks. A walk is known by its kind alone, never by its record's name.
+# reads_run(questions): whether a review reads the walk and the full run: its questions hold evidence, or name none
+# and so read every question. Adversarial and structure read the code alone, so they start once the build lands.
 _PLAN_READ_WALK_AWK='
-    function walk_row(k) { return k == "walk" }'
+    function walk_row(k) { return k == "walk" }
+    function reads_run(q) { return q == "" || index("," q ",", ",evidence,") > 0 }'
+
+# plan_reads_run <questions, comma-joined> -> `reads_run` of them.
+plan_reads_run() { awk -v q="${1:-}" "$_PLAN_READ_WALK_AWK"'BEGIN { exit !reads_run(q) }'; }
 
 # <plan> -> the id of each walk row (`walk_row`), table order. 0 with one or more, 1 with none, 2 when no file.
 plan_walk_rows() {
@@ -122,15 +127,22 @@ _PLAN_READ_TABLE="$_PLAN_READ_NAMED"'
     { rn = cells($0, r); if (r[kc] == "" || r[kc] ~ /^[-: ]+$/) next; row() }
     END { exit found ? 0 : seen ? 1 : 3 }'
 
+# <plan> -> the path its `spec:` names, a relative one under the docs root above its `plans/`; 1 none.
+plan_read_spec() {
+  local spec d
+  spec="$(plan_read_header "${1:-}" spec)" || return 1
+  spec="${spec#spec=}"
+  case "$spec" in /*) ;; *) case "/$1" in */plans/*) d="/$1"; d="${d%/plans/*}"; d="${d#/}"; spec="${d:-.}/$spec" ;; *) return 1 ;; esac ;; esac
+  printf '%s\n' "$spec"
+}
+
 # <plan> <heading> <key> <want> <reader> -> the walk over the plan, or over its spec when the criteria
 # heading is absent (the walk's exit 3).
 _plan_read_walk() {
-  local rc spec d
+  local rc spec
   _plan_read_lines "$1" | awk -v sec="$2" -v key="$3" -v want="$4" "$5$_PLAN_READ_TABLE"; rc=$?
   [ "$rc" = 3 ] || return "$rc"
-  [ "$2" = "$PLAN_READ_CRITERIA" ] && spec="$(plan_read_header "$1" spec)" || return 1
-  spec="${spec#spec=}"
-  case "$spec" in /*) ;; *) case "/$1" in */plans/*) d="/$1"; d="${d%/plans/*}"; d="${d#/}"; spec="${d:-.}/$spec" ;; *) return 1 ;; esac ;; esac
+  [ "$2" = "$PLAN_READ_CRITERIA" ] && spec="$(plan_read_spec "$1")" || return 1
   [ -f "$spec" ] || return 1
   _plan_read_lines "$spec" | awk -v sec="$2" -v key="$3" -v want="$4" "$5$_PLAN_READ_TABLE"; rc=$?
   [ "$rc" != 3 ] || rc=1
@@ -180,16 +192,54 @@ plan_read_table() {
     function row() { print line(); if (rn > nh) printf "#\tover\t%s\t%d\n", r[kc], rn }'
 }
 
+# criteria_of(cell, ids): the criteria a Criterion cell names, split on its commas into ids[1..n]; n, or 0 when the
+# cell is empty or any part is not one id (letters, digits, `.`, `_`, `-`). The one rule a Criterion cell is read by:
+# the design card refuses a cell it answers 0 for, and the readers below take such a cell whole, as one name.
+_PLAN_READ_CRITERIA_AWK='
+  function criteria_of(s, ids,   n, i) {
+    n = split(s, ids, /[ \t]*,[ \t]*/)
+    for (i = 1; i <= n; i++) if (ids[i] !~ /^[A-Za-z0-9._-]+$/) return 0
+    return n
+  }'
+
+_PLAN_CELL_AWK='
+  function cell(k,   i, e) { for (i = 1; i <= NF; i++) { e = index($i, "="); if (substr($i, 1, e - 1) == k) return substr($i, e + 1) } return "" }'
+
+# <plan> -> the criteria table's rows as plan_read_rows prints them, one per criterion: a cell naming several gives
+# each its own copy of the row, its `criterion=` that one id; a cell criteria_of cannot read is passed whole.
+plan_read_criteria() {
+  [ -f "${1:-}" ] || return 2
+  _plan_read_walk "$1" "$PLAN_READ_CRITERIA" criterion "" "$_PLAN_READ_CRITERIA_AWK"'
+    function start() { }
+    function row(   n, j, ids, c) {
+      found = 1; c = r[kc]; n = criteria_of(c, ids)
+      if (n < 2) { print line(); return }
+      for (j = 1; j <= n; j++) { r[kc] = ids[j]; print line() }
+      r[kc] = c
+    }'
+}
+
+# <plan> <criterion> -> its criteria row as `name=value` per cell, the header's order, read through plan_read_criteria;
+# 1 none.
+plan_read_criterion() {
+  [ -f "${1:-}" ] || return 2
+  plan_read_criteria "$1" 2>/dev/null | awk -F'\t' -v want="criterion=${2:-}" '
+    { for (k = 1; k <= NF && $k != want; k++) ; if (k > NF) next
+      for (k = 1; k <= NF; k++) print $k
+      f = 1; exit }
+    END { exit !f }'
+}
+
 # <plan> [test] -> `<criterion><TAB><sum>[<TAB><test cell>]`: a 32-bit hash of its first row
 # in the old key words (`eval-type=`, `eval=`) so a sum kept at dispatch matches either spelling.
 plan_read_criterion_sums() {
   [ -f "${1:-}" ] || return 2
-  plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion 2>/dev/null | LC_ALL=C awk -F'\t' -v ev="${2:-}" '
+  plan_read_criteria "$1" 2>/dev/null | LC_ALL=C awk -F'\t' -v ev="${2:-}" "$_PLAN_READ_CRITERIA_AWK"'
     BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
     { c = ""; e = ""
       for (i = 1; i <= NF; i++) { k = index($i, "="); f = substr($i, 1, k - 1)
         if (f == "criterion") c = substr($i, k + 1); else if (f == "test") e = substr($i, k + 1) }
-      if (c !~ /^[A-Za-z0-9._-]+$/ || (c in seen)) next; seen[c] = 1
+      if (criteria_of(c, x) != 1 || (c in seen)) next; seen[c] = 1
       s = "\t" $0; gsub(/\ttest-type=/, "\teval-type=", s); gsub(/\ttest=/, "\teval=", s); s = substr(s, 2)
       h = 5381; for (i = 1; i <= length(s); i++) h = (h * 33 + ord[substr(s, i, 1)]) % 4294967296
       printf "%s\t%.0f%s\n", c, h, (ev != "" ? "\t" e : ""); n++ }
@@ -203,10 +253,9 @@ plan_read_criterion_task() {
   local v crit tasks=""
   v="$(plan_read_header "$1" canonical_sdlc_version 2>/dev/null)" || v=""
   [ "${v#*=}" = 15 ] || return 1
-  crit="$(plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion 2>/dev/null)" || return 1
+  crit="$(plan_read_criteria "$1" 2>/dev/null)" || return 1
   case "$crit" in *$'\t'task=*) ;; *) tasks="$(plan_read_rows "$1" Tasks 2>/dev/null)" || return 1 ;; esac
-  printf '%s\n\034\n%s\n' "$crit" "$tasks" | awk -F'\t' -v want="${2:-}" '
-    function cell(k,   i, e) { for (i = 1; i <= NF; i++) { e = index($i, "="); if (substr($i, 1, e - 1) == k) return substr($i, e + 1) } return "" }
+  printf '%s\n\034\n%s\n' "$crit" "$tasks" | awk -F'\t' -v want="${2:-}" "$_PLAN_CELL_AWK"'
     $0 == "\034" { part = 1; next }
     !part { c = cell("criterion"); if (c == "" || (c in seen)) next; seen[c] = 1; ord[++n] = c; t[c] = cell("task"); next }
     { id = cell("id"); s = cell("serves"); gsub(/`/, "", s); m = split(s, a, /[ \t,]+/)
@@ -239,8 +288,8 @@ plan_read_criterion_faults() {
 # waited on. A read names: a row id, that row; a path, each other row writing it; `head` or `record`, each other row
 # writing it that does not read it or stands earlier; `merge`, each integrate row; `proof:<kind>`, each row writing
 # that proof; a path, `head` or `record` names a correction row only to a correction or a row at a later step. `live:`
-# reads as what it prefixes. An integrate or close row waits on `step:<n>`. A review row waits on each
-# walk row, whatever their steps.
+# reads as what it prefixes. An integrate or close row waits on `step:<n>`. A review row that reads the run
+# (`reads_run`) waits on each walk row, whatever their steps.
 plan_read_waits() {
   [ -f "${1:-}" ] || return 2
   local rows
@@ -272,7 +321,6 @@ plan_read_waits() {
     END {
       if (want != "" && !(want in at)) exit 1
       for (i = 1; i <= n; i++) if (release_row(knd[i], stp[i])) hasrel = 1
-      # A review writing no code waits on each earlier whole run (units_whole_runs).
       for (i = 1; i <= n; i++) if (knd[i] == "test" && stp[i] ~ /^[0-9]+$/ && (marked(tsk[i]) || !regi && stp[i] + 0 <= 5 && (regi = i))) whole[i] = 1
       for (i = 1; i <= n; i++) {
         code[i] = writes_head(fil[i]); m = split(fil[i], a, ",")
@@ -281,15 +329,17 @@ plan_read_waits() {
           if (e == "" || e !~ /[\/.*?]/ || e ~ /[ \t]/) continue
           sub(/!$/, "", e); nfe[i]++; fe[i, nfe[i]] = e; if (in_docs(e)) docs[i] = 1
         }
-        r = kdef(knd[i], stp[i], tsk[i])
+        r = kdef(knd[i], stp[i], tsk[i]); q = ""
         # A review row reads the questions its task cell declares, as `live:head:<q>[+<q>]`.
-        if (knd[i] == "review" && (q = index(tsk[i], " · questions: "))) {
-          q = substr(tsk[i], q + length(" · questions: ")); e = index(q, " · "); if (e) q = substr(q, 1, e - 1)
-          sub(/[^a-z,].*$/, "", q); sub(/,$/, "", q); gsub(/,/, "+", q)
-          if (q != "") sub(/live:head/, "live:head:" q, r)
+        if (knd[i] == "review" && (e = index(tsk[i], " · questions: "))) {
+          q = substr(tsk[i], e + length(" · questions: ")); e = index(q, " · "); if (e) q = substr(q, 1, e - 1)
+          sub(/[^a-z,].*$/, "", q); sub(/,$/, "", q)
+          if (q != "") { t = q; gsub(/,/, "+", t); sub(/live:head/, "live:head:" t, r) }
         }
-        if (knd[i] == "review" && !code[i]) for (j = 1; j <= n; j++) if (whole[j] && stp[j] + 0 < stp[i] + 0) r = r ", " id[j]
-        if (knd[i] == "review") for (j = 1; j <= n; j++) if (walk_row(knd[j])) r = r ", " id[j]
+        if (knd[i] == "review" && reads_run(q)) {
+          if (!code[i]) for (j = 1; j <= n; j++) if (whole[j] && stp[j] + 0 < stp[i] + 0) r = r ", " id[j]
+          for (j = 1; j <= n; j++) if (walk_row(knd[j])) r = r ", " id[j]
+        }
         # An approval:release the deps cell already names is not added again.
         if (hasrel && knd[i] == "integrate" && (" " r "," dep[i] ",") !~ /[ \t,]approval:release[ \t]*,/) r = r ", approval:release"
         mr = split(r, a, ","); m = split(r "," dep[i], a, ","); split("", wr1); split("", im1)

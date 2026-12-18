@@ -9,6 +9,11 @@
 # fails-when in an `## Eval design`, and the run's log (`plan_fixture_log`) holding what the agent, worktree and status cells say.
 # Each builder seals the plan and the log (tests/lib/seal-fixture.sh); a test that writes more by hand calls `seal_fixture` itself.
 plan_fixture_head() { [ -z "${1:-}" ] || echo; printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'; }
+# plan_fixture_criteria -> the fixture's `## Test design`, one criterion with its tier and its Fails when, a blank line first.
+plan_fixture_criteria() {
+  printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n'
+  printf '| REQ-1 | fixture | AC-1.1 | hermetic | `tests/a.test.sh` | the fixture is wrong |\n'
+}
 
 plan_fixture() {
   local cur=4 path scale docs rel stem epic
@@ -44,8 +49,7 @@ plan_fixture() {
     fi
     plan_fixture_head
     _plan_fixture_rows "$(plan_fixture_log "$path")" "$cur" "$@" || return 1
-    printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n'
-    printf '| REQ-1 | fixture | AC-1.1 | hermetic | `tests/a.test.sh` | the fixture is wrong |\n'
+    plan_fixture_criteria
   } > "$path" || return 1
   seal_fixture "$path" "$(plan_fixture_log "$path")"
   printf '%s' "$path"

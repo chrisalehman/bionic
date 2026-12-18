@@ -10,6 +10,8 @@ declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${
 _READER_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
 # shellcheck source=/dev/null
 . "$_READER_LIB_DIR/fields.sh"
+# The checks that ran late, which are no act by hand.
+READER_LATE='/^(turn-end|command|dispatch)-unjudged$/'
 # The record's field reader; `ev()` is a line's event.
 _READER_AWK="${_LINE_FIELDS_AWK}"'
 function ev() { return line_kv("ev") }
@@ -213,7 +215,7 @@ READER_HOLD_IDS="run=log,head,key,tree,landing,request, stop= room="
 _READER_FILL_AWK='
   { RB += length($0) + 1; if (cp != "") print > cp; E = line_kv("ev"); T = line_kv("at"); J = 0 }
   E == "run" { RN++ }
-  E == "hand" && line_kv("what") == "turn-end-unjudged" { LN++ }
+  E == "hand" && line_kv("what") ~ '"$READER_LATE"' { LN++ }
   E == "run" && (line_kv("log") line_kv("kind") ~ /regression|point/ || line_kv("answers") line_kv("point") != "") { J = 1 }
   E ~ /^(ruling|dispatch|decision|born|unborn|width)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "width" ? "key" : "row"
     X = E SUBSEP f "=" line_kv(f); J = !(X in OS); if (J) { OS[X] = 1; FV[X, f] = line_kv(f) }
@@ -224,7 +226,7 @@ _READER_FILL_AWK='
   $1 == "run/v1" && E == "cancel" && line_kv("of") == "approval" { s = "," AP ","; V = line_kv("key")
     if (i = index(s, "," V ",")) s = substr(s, 1, i) substr(s, i + length(V) + 2); AP = substr(s, 2, length(s) - 2) }
   E == "run" { rf("run/v1|ev=run|n=" RN "|at=" T) }
-  E == "hand" && line_kv("what") == "turn-end-unjudged" { rf("run/v1|ev=hand|what=turn-end-unjudged|n=" LN "|at=" T); next }
+  E == "hand" && line_kv("what") ~ '"$READER_LATE"' { rf("run/v1|ev=hand|what=" line_kv("what") "|n=" LN "|at=" T); next }
   E == "run" && !J { if (B != "") rf("run/v1|ev=cancel|of=run" B); rf($0); next }
   J || E !~ /^(born|ruling|run|carry)$/ { rf($0) }
   END { if (cp != "") close(cp); rf_hot(); s = AP; gsub(",", "|", s)
@@ -310,12 +312,14 @@ _reader_plan_of() {
   printf '%s\n' "$_LOG_PLAN"
 }
 # The kept fold: the flag MF (a landing event short of a field its readers need, counted by the state), and the state
-# and lists.
+# and lists. A line's fields are split once into LV, its first field of each name as line_kv finds it, and vf reads
+# them there: the fold asks a line for dozens of fields, and line_kv walks every field at each ask.
 _READER_MF_AWK='
-  { _e = line_kv("ev"); _k = line_kv("kind"); MF = _e ~ /^(ready|verdict|returned|published)$/ && !(_e == "published" && _k ~ /^(record|close)?$/) && !(_e == "verdict" && _k == "regression") \
-    && (line_kv("row") == "" || iso2epoch(line_kv("at")) < 0 || _e == "verdict" && !run_judged(_k, line_kv("result"), line_kv("suite")) || _e == "published" && _k !~ /^(queue|hand|git)$/) }'
+  { split("", LV); for (_i = 2; _i <= NF; _i++) if ((_q = index($_i, "=")) > 1 && !(substr($_i, 1, _q - 1) in LV)) LV[substr($_i, 1, _q - 1)] = substr($_i, _q + 1)
+    _e = vf("ev"); _k = vf("kind"); MF = _e ~ /^(ready|verdict|returned|published)$/ && !(_e == "published" && _k ~ /^(record|close)?$/) && !(_e == "verdict" && _k == "regression") \
+    && (vf("row") == "" || iso2epoch(vf("at")) < 0 || _e == "verdict" && !run_judged(_k, vf("result"), vf("suite")) || _e == "published" && _k !~ /^(queue|hand|git)$/) }'
 _READER_STATE_AWK='
-  function vf(f) { return line_kv(f) }
+  function vf(f) { return (f in LV) ? LV[f] : "" }
   function sg(k, f,   l, i) { if (!(k in SA) || !(i = index(l = SA[k] "|", "|" f "="))) return ""
     l = substr(l, i + length(f) + 2); return substr(l, 1, index(l, "|") - 1) }
   function su(k, f,   l, i, j) { if (i = index(l = SA[k] "|", "|" f "=")) { j = index(l = substr(l, i + 1), "|")
@@ -385,7 +389,7 @@ _READER_STATE_AWK='
     if (sU >= 0 && (sE == "verdict" && vf("kind") != "regression" || sE == "ready" && sZ == "") && (sg("run", "t0") == "" || sU < sg("run", "t0") + 0)) ss("run", "t0", sU)
     if (sE == "step") ss("run", "step", vf("n"))
     else if (sE == "abandon") ss("run", "gone", 1)
-    else if (sE == "approval" && (V = vf("key")) ~ /^standing[.]/) { X = "rule|key=" V; if (vf("lifted") != "") delete SA[X]; else { sn(X); sc(X, "scope at said"); if (sg(X, "uses") == "") ss(X, "uses", 0) } }
+    else if (sE == "approval" && (V = vf("key")) ~ /^standing[.]/) { X = "rule|key=" V; if (vf("lifted") != "") delete SA[X]; else { sn(X); sc(X, "scope covers at said"); if (sg(X, "uses") == "") ss(X, "uses", 0) } }
     else if (sE == "approval" && V != "") { sd("run", "approved", V); if (V == "step3") ss("run", "step3", (W = vf("first")) != "" ? iso2epoch(W) : sU); sn(X = "approval|key=" V); sw(X, "^key=") }
     else if (sE == "cancel" && vf("of") == "approval") { V = vf("key"); delete SA["rule|key=" V]; delete SA["approval|key=" V]; ss("run", "approved", sdr(sg("run", "approved"), V)) }
     else if (sE == "cancel" && vf("of") == "dispatch" && (X = "one|of=dispatch|row=" sR) in SA && sg(X, "name") == vf("name")) ss(X, "cancelled", 1)
@@ -440,7 +444,7 @@ _READER_STATE_AWK='
     if (sE == "run") { st("run"); if (vf("answers") vf("for") vf("point") vf("card") != "" || vf("log") ~ /(regression|point)[^\/]*(-run-|_[0-9a-f]+-run\.sh)/) sn("\001whole|n=" SLN "|" sh) }
     if (sE == "run" && (vf("kind") == "regression" || index(vf("log"), "regression-run-"))) { st("regrun"); if (sg("count|of=regrun", "n") + 0 > 1 && vf("starter") == "person") st("second")
       if (vf("starter") != "") { sn(X = "last|of=regrun"); ss(X, "log", vf("log")) } }
-    if (sE == "hand" && (W = vf("what")) == "turn-end-unjudged") st("late")
+    if (sE == "hand" && (W = vf("what")) ~ '"$READER_LATE"') st("late")
     else if (sE == "hand") { st("hand." W); sn("\001hand|n=" SLN "|" $2 "|" sh); if (vf("needs") == "person") st("needs")
       if (W == "commit-unjudged" && sC != "") { sn(X = "unjudged|commit=" sC); ss(X, "at", sT) }
       if (W == "bypass") for (X in SA) if (index(X, "unjudged|") == 1 && index(vf("act"), sg(X, "commit"))) delete SA[X] }
@@ -463,8 +467,8 @@ _READER_STATE_AWK='
       sn(X = "last|of=decision"); V = vf("d"); W = vf("entry"); sub(/^D/, "", V); sub(/^[^0-9]*/, "", W)
       if (V ~ /^[0-9]+$/ && V + 0 >= substr(sg(X, "d"), 2) + 0) ss(X, "d", "D" V); if (W ~ /^[0-9]+$/ && W + 0 >= sg(X, "entry") + 0) ss(X, "entry", W) }
     if (sE == "ruling" && ("\001ruling|id=" vf("id")) in SA) return
-    if (sE ~ /^(ruling|dispatch|born|unborn|width|held)$/) { F[1] = sE == "ruling" ? "id" : sE == "width" ? "key" : "row"
-      sn(X = "one|of=" sE "|" F[1] "=" vf(F[1])); if (sE ~ /^(dispatch|unborn|held)$/) { W = sh; sub("[|]?" F[1] "=[^|]*", "", W); SA[X] = X (W == "" || substr(W, 1, 1) == "|" ? "" : "|") W }
+    if (sE ~ /^(ruling|dispatch|born|unborn|width)$/) { F[1] = sE == "ruling" ? "id" : sE == "width" ? "key" : "row"
+      sn(X = "one|of=" sE "|" F[1] "=" vf(F[1])); if (sE ~ /^(dispatch|unborn)$/) { W = sh; sub("[|]?" F[1] "=[^|]*", "", W); SA[X] = X (W == "" || substr(W, 1, 1) == "|" ? "" : "|") W }
       else { FV[X, F[1]] = vf(F[1]); first_add(X, 3); SA[X] = X first_rec(X) }
       if (sE == "ruling" && sg(X, "shown") != "") { W = "\001ruling|id=" vf("id"); sn(W); SA[W] = W substr(SA[X], length(X) + 1); delete SA[X] } }
     if (sE == "ask") { if ((V = vf("key")) ~ /^approve:D[0-9]+$/) V = "decide:" substr(V, 9); sn(X = "ask|key=" V "|round=" (R = (W = vf("round")) == "" ? 1 : W))
@@ -782,15 +786,14 @@ function dropped(r) { return (r in _dropped) && !(r in _landed) }
 '
 
 # The row fold: per row `_row_state` (latest of dispatched, candidate, ready, returned, stalled, landed), `_row_held`,
-# `_row_name`, `_row_dispatch`, `_row_commit`, `_row_tree`, `_row_tree_nr`, `_row_tree_held` (the last timed), `_row_until`.
+# `_row_name`, `_row_dispatch`, `_row_commit`, `_row_tree`, `_row_tree_nr`, `_row_tree_held` (the last timed).
 _READER_ROW_AWK='
 { _r = line_kv("row"); _e = (_r == "") ? "" : ev() }
 _r != "" && !(_r in _row_seen) { _row_seen[_r] = 1; _row_order[++_rows] = _r }
 _e == "dispatch" { _row_dispatch[_r] = $0 }
 # an untimed dispatch sets the state only while no other fact of the row stands
 _e == "dispatch" && line_kv("at") == "" { if (!(_r in _row_state)) _row_state[_r] = "dispatched"; _e = "" }
-_e == "dispatch" { _row_state[_r] = "dispatched"; _row_held[_r] = "active"; _row_name[_r] = line_kv("name"); delete _row_until[_r] }
-_e == "held" { _row_until[_r] = line_kv("until") }
+_e == "dispatch" { _row_state[_r] = "dispatched"; _row_held[_r] = "active"; _row_name[_r] = line_kv("name") }
 _e == "published" { _row_state[_r] = _row_held[_r] = "landed"; _row_commit[_r] = line_kv("commit") }
 _e == "candidate" || _e == "ready" || _e == "returned" || _e == "stalled" { _row_state[_r] = _e }
 # an untimed tree holds none for the scheduler
@@ -1011,7 +1014,7 @@ reader_q_row() {  # <plan> <id> -> the nine authored cells as key=value; 1 no ro
 reader_question criterion value reader_q_criterion
 reader_q_criterion() {  # <plan> <id> -> its criteria row as key=value; 1 none
   _reader_needs criterion '<id>' "${2:-}" || return 2
-  plan_read_row "$1" "$PLAN_READ_CRITERIA" Criterion "$2"
+  plan_read_criterion "$1" "$2"
 }
 
 reader_question cell value reader_q_cell
@@ -1031,7 +1034,7 @@ reader_q_cell() {  # <plan> <criterion> -> state= and by=; 1 not in the plan
 # else the review, at <head>. 1 for none.
 reader_cells() {
   local _rc_plan="$1" _rc_head="${2:-}" _rc_test _rc_facts _rc_flag="${3:-}"
-  _rc_test="$(plan_read_rows "$_rc_plan" "$PLAN_READ_CRITERIA" criterion 2>/dev/null)" || _rc_test=""
+  _rc_test="$(plan_read_criteria "$_rc_plan" 2>/dev/null)" || _rc_test=""
   [ -n "$_rc_test" ] || return 1
   _rc_facts="$(reader_facts "$_rc_plan")" || return
   printf 'E\n%s\nF\n%s\n' "$_rc_test" "$_rc_facts" | awk -F'|' -v h="$_rc_head" -v fh="$_rc_flag" "$_READER_AWK$(scale_tier_awk)"'

@@ -65,14 +65,6 @@ ROSTER_WN_TYPES
   printf '%s' "$out"
 }
 
-budget_open_writers() {  # <roster file>; stdin: the open names -> how many are writers
-  local nm n=0
-  while IFS= read -r nm; do [ -n "$nm" ] && n=$((n + 1)); done <<ROSTER_BOW
-$(roster_writer_names "${1:-}")
-ROSTER_BOW
-  printf '%s' "$n"
-}
-
 roster_header() {  # -> the roster file's first line
   printf '# bionic session roster — schema roster-state/%s — machine-local, safe to delete\n' \
     "$ROSTER_SCHEMA_VERSION"
@@ -294,16 +286,19 @@ _ROSTER_OPEN_AWK="$_LINE_FIELDS_AWK"'
     if (cand == "") cand = _roster_kv(line, "launched_at")
     return cand
   }
-  function _roster_open_of(f, ledger, sid, rpfx,   ACK, seen, order, born, n, line, rs, nm, i, out, cand) {
+  function _roster_live_name(line, sid, rpfx,   rs, nm) {
+    if (index(line, rpfx) != 1 || !_roster_live(_roster_kv(line, "status"))) return ""
+    rs = _roster_kv(line, "session")
+    if (sid != "" && rs != "" && rs != sid) return ""
+    nm = _roster_kv(line, "name"); if (nm == "") nm = "(unnamed)"
+    gsub(/\t/, " ", nm)
+    return nm
+  }
+  function _roster_open_of(f, ledger, sid, rpfx,   ACK, seen, order, born, n, line, nm, i, out, cand) {
     _roster_acks(ledger, ACK)
     n = 0
     while ((getline line < f) > 0) {
-      if (index(line, rpfx) != 1) continue
-      if (!_roster_live(_roster_kv(line, "status"))) continue
-      rs = _roster_kv(line, "session")
-      if (sid != "" && rs != "" && rs != sid) continue
-      nm = _roster_kv(line, "name"); if (nm == "") nm = "(unnamed)"
-      gsub(/\t/, " ", nm)
+      if ((nm = _roster_live_name(line, sid, rpfx)) == "") continue
       if (!(nm in seen)) { seen[nm] = 1; order[++n] = nm }
       cand = _roster_occupied_at(line)
       # The latest stamp, not the last row, since adoption appends older rows; an unreadable stamp sticks.
@@ -374,13 +369,7 @@ roster_slot_holders() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [
       for (i = 1; i <= nn; i++) if (name[i] != "") want[name[i]] = 1
       f = ENVIRON["ROSTER_SH_F"]
       while ((getline line < f) > 0) {
-        if (index(line, rpfx) != 1) continue
-        if (!_roster_live(_roster_kv(line, "status"))) continue
-        rs = _roster_kv(line, "session")
-        if (sid != "" && rs != "" && rs != sid) continue
-        k = _roster_kv(line, "name"); if (k == "") k = "(unnamed)"
-        gsub(/\t/, " ", k)
-        if (!(k in want)) continue
+        if ((k = _roster_live_name(line, sid, rpfx)) == "" || !(k in want)) continue
         cand = _roster_occupied_at(line)
         # A later row wins a tie, so a hold row is read.
         if ((k in la) && !(_roster_stamp_ok(la[k]) && (!_roster_stamp_ok(cand) || cand "" >= la[k] ""))) continue
@@ -554,6 +543,18 @@ roster_sessions_with_name() {  # <state dir> <name> -> "<session-id>|<status>" p
 
 roster_path() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$2"; }   # <project root> <session id>
 
+# roster_state_dir <root> <who> -> STATE_DIR · 1, said as <who>, on a linked .bionic or tmp: a repo controls its own.
+roster_state_dir() {
+  local d l
+  STATE_DIR="$1/.bionic/tmp"
+  for d in "$1/.bionic" "$STATE_DIR"; do
+    [ -L "$d" ] || continue
+    for l in "REFUSED — $d is a symbolic link." "The state directory must be a real directory inside the repo. Remove the link" \
+      "and re-run; nothing was written."; do printf '%s: %s\n' "$2" "$l" >&2; done
+    return 1
+  done
+}
+
 # One `dispatch` event in the log of the run whose `<record>/briefs/<name>.md` the launch was given; nothing for a
 # launch with no row or brief. `cancel` takes back a launch the wall refused after recording it. It keeps the
 # questions, deliverable and files past the roster.
@@ -603,7 +604,7 @@ roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
 #
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<call or grant>|text=<one line>
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|pushed=<epoch>|call=<tool_use_id>  a push claimed (the hook)
-#     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|shown-by=<ack|commit|ready|deliver> read
+#     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|shown-by=<push|commit|ready|deliver> read
 #
 # The first stamp of each kind wins, so a push claimed by appending then reading is exactly-once. An older roster's
 # `ruling/v1` lines are still read. The flag `ruling-pending-<sid>.state`, the push hook's fast path, stands while a
@@ -879,13 +880,8 @@ RULING_ADOPT
   ruling_flag_settle "$own"
 }
 
-ruling_plugin_root() {  # -> the plugin root, or <plugin-root>
-  ( cd "$_RULING_LIB_DIR/../.." 2>/dev/null && pwd -P ) || printf '<plugin-root>'
-}
-
 ruling_render() {  # <id> <text> -> one line
-  printf 'bionic ruling %s from the orchestrator (binding): %s — acknowledge with: bash %s/hooks/session-poker.sh ruling-ack %s' \
-    "${1:-}" "${2:-}" "$(ruling_plugin_root)" "${1:-}"
+  printf 'bionic ruling %s from the orchestrator (binding): %s' "${1:-}" "${2:-}"
 }
 
 # 0 when this call's `pushed=` stamp came first.
@@ -921,32 +917,12 @@ RULING_FOLD
   return 0
 }
 
-# The wall's two refusals stage `fold_block` and return 2, or return 0 silently; neither reads a payload.
+# The wall's refusal stages `fold_block` and returns 2, or returns 0 silently; it reads no payload.
 
 ruling_unread_refusal() {  # <writer> <rendered unread rulings> -> 0 nothing · 2 block
   [ -n "${2:-}" ] || return 0
   fold_block exit2 commit "an orchestrator ruling for you is unread" "read it below, commit again" \
     "${1:-this writer}, shown now:
 $2"
-  return 2
-}
-
-# An acknowledgement is its writer's receipt, one a call. <caller> and <agent> are empty for the main thread.
-ruling_ack_refusal() {  # <id> <writer> <caller> <agent> <acks> -> 0 nothing · 2 block
-  local id="${1:-}" w="${2:-}" who="the main thread"
-  [ -n "$w" ] || return 0
-  if [ "${3:-}" = "$w" ]; then
-    [ "${5:-}" = 1 ] && return 0
-    fold_block exit2 ruling-ack "one acknowledgement a call" "run each ack alone" \
-      "ruling $id is yours, $w, and this call runs ${5:-more than one} acknowledgements; the wall reads one a call. Run each by itself:
-    bash <plugin>/hooks/session-poker.sh ruling-ack $id"
-    return 2
-  fi
-  [ -z "${4:-}" ] || who="${3:-an agent no roster row names}"
-  fold_block exit2 ruling-ack "this ruling is ${w}'s to ack" "the addressed writer acks it" \
-    "ruling $id is addressed to $w, not to $who. An acknowledgement is the writer's receipt
-that it read the ruling, so one from anyone else would mark it read while its writer never saw it. It stays unread:
-$w's next tool result carries it, and its commit and ready wait on it until $w runs
-    bash <plugin>/hooks/session-poker.sh ruling-ack $id"
   return 2
 }

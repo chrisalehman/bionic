@@ -141,16 +141,7 @@ REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
 PROJECT_DIR="$REPO_REAL"
 DOCS_ROOT="$(docs_root "$PROJECT_DIR")"
 
-BIONIC_DIR="$REPO_REAL/.bionic"
-STATE_DIR="$BIONIC_DIR/tmp"
-for _component in "$BIONIC_DIR" "$STATE_DIR"; do
-  if [ -L "$_component" ]; then
-    die "REFUSED — $_component is a symbolic link."
-    die "The state directory must be a real directory inside the repo. Remove the link"
-    die "and re-run; nothing was written."
-    exit 2
-  fi
-done
+roster_state_dir "$REPO_REAL" sweeper || exit 2
 
 ROSTER_FILE="$STATE_DIR/${ROSTER_PREFIX}${SESSION_ID}${ROSTER_SUFFIX}"
 LEDGER_FILE="$STATE_DIR/sweeper-${SESSION_ID}.state"
@@ -172,9 +163,6 @@ claims_live() {  # <pattern>
   fi
   ps -eo command 2>/dev/null | grep -qF -- "$pat"
 }
-
-# The machine's clock, never a suite's pinned one.
-now_epoch() { date -u +%s; }
 
 # Folds `|` and control characters to a space, cut at 400. The body is hooks/session-poker.sh's
 # `clean`, whose second argument this file never passes.
@@ -358,12 +346,12 @@ row_still_live() {  # <claims> <progress> <cadence> <launched_at> <roster row>
   p="$(abs_path "$prog")"
   if [ -e "$p" ]; then
     mtime="$(file_mtime "$p" || echo 0)"
-    age=$(( $(now_epoch) - mtime ))
+    age=$(( $(clock_epoch) - mtime ))
   else
     # Never written: dated from the launch.
     le="$(iso_epoch "$launched")"
     [ -n "$le" ] || return 1
-    age=$(( $(now_epoch) - le ))
+    age=$(( $(clock_epoch) - le ))
   fi
   [ "$age" -le "$cad_s" ] || return 1
   row_turn_ended "$5" && return 1
@@ -398,7 +386,8 @@ transcript_of() {  # <session id> -> path on stdout, empty when there is none
 }
 
 # Records in order, TAB-separated: `S <to> <ts>` a send, `R <name> <ts> <body>` a reply, `N <id> <ts>`
-# a completed task-notification.
+# a completed task-notification. A reply queued while the session is busy counts from then, once; a queued record
+# counts only as the reply of the agent whose envelope opens it.
 transcript_events() {  # <transcript>
   grep -F -e '"name":"SendMessage"' -e '<teammate-message' -e '<agent-message' -e '<task-notification' "$1" 2>/dev/null \
     | jq -R -r '
@@ -433,7 +422,15 @@ transcript_events() {  # <transcript>
              | select(type == "object" and .type == "queued_command")
              | .prompt | select(type == "string")
              | said | "\(.[0])\t\(.[1])\t\($ts)\t\(.[2])")
-          else empty end' 2>/dev/null
+          elif .type == "queue-operation" and .operation == "enqueue" then
+            (.content | select(type == "string")
+             | select(test("^\\s*<(?:teammate-message teammate_id|agent-message from)=\""))
+             | replies | "\(.[0])\t\(.[1])\t\($ts)\t\(.[2])\tqueued")
+          else empty end' 2>/dev/null \
+    | awk -F'\t' -v OFS='\t' '
+        $1 == "R" && $5 == "queued" { q[$2 FS $4]++; print $1, $2, $3, $4; next }
+        $1 == "R" && q[$2 FS $4] > 0 { q[$2 FS $4]--; next }
+        { print }'
 }
 
 # This session's events, read once a process; EVENTS_OWN_FOUND says a transcript was there.
@@ -776,7 +773,7 @@ EOF
         fi
       fi
       # name= stays where readers find it, and detail=, the one field holding a sentence, stays last.
-      ledger_write "${LEDGER_SCHEMA}|event=ack|at=$(iso_now)|epoch=$(now_epoch)|pid=$$|session=${SESSION_ID}|name=${_name}${_ack_attr}${_ack_suffix}"
+      ledger_write "${LEDGER_SCHEMA}|event=ack|at=$(iso_now)|epoch=$(clock_epoch)|pid=$$|session=${SESSION_ID}|name=${_name}${_ack_attr}${_ack_suffix}"
       _recorded="${_recorded}${_recorded:+, }${_name}"
     done
     [ -n "$_recorded" ] || usage "ack needs at least one non-empty row name."

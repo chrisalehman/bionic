@@ -52,7 +52,7 @@ create  makes the branch AND the worktree at exactly <base-sha>, verifies
         --for <name>, also appends one workspace/v1 line for that agent to
         <main-root>/.bionic/tmp/workspaces-<session>.state (session from
         CLAUDE_CODE_SESSION_ID); refused, before anything is made, with no
-        session or when the record could not be written. --for also writes
+        session or when the record is not written. --for also writes
         the name, one line, to the tree's own git directory as bionic-agent,
         which the gate reads as who asks when no name is carried, and the
         tree's own record beside it as bionic-tree (its path, the session's
@@ -75,8 +75,9 @@ land    a person's landing (the line lands a row with ready). With
         publish lock; then removes the tree, prunes, keeps the branch. The
         record's published line carries who, the time and the reason:
         under CLAUDECODE=1 the orchestrator, or on --starter person the
-        git user and the person's latest message. With --suites <a,b> --green-at
-        <commit> --log <path>, all three or none, what the person says of
+        git user and the person's latest message, asking nothing: a row
+        that reverts it undoes it. With --suites <a,b> --green-at <commit>
+        --log <path>, all three or none, what the person says of
         the writer's run is recorded too: one green verdict per suite,
         keyed by that commit (one the row's head holds), its log that
         path; nothing is run for it. Reads the session from
@@ -359,7 +360,7 @@ cmd_remove() {
   local sid; sid="$( . "${LIB_WORKTREE%/*}/session.sh" 2>/dev/null && session_id 2>/dev/null )" || sid=""
   # shellcheck source=/dev/null
   ( . "$LIB_WORKTREE" 2>/dev/null && worktree_tree_gone "$root" "$sid" "$wt_abs" "$plan" ) >/dev/null 2>&1 \
-    || _wt_refuse "tree-event-unwritten path=${wt_abs} branch=${wt_branch} kept=yes — the tree is removed, but its row's tree event could not be written to the run's log, so the row still reads the tree: run /bionic:doctor for why the log refused it"
+    || _wt_refuse "tree-event-unwritten path=${wt_abs} branch=${wt_branch} kept=yes — the tree is removed, but $(bionic_unwritten "its row's tree event") to the run's log, so the row still reads the tree: run /bionic:doctor for why the log refused it"
 
   # kept=yes is the contract: the branch outlives its tree.
   contract "REMOVED path=${wt_abs} branch=${wt_branch} kept=yes"
@@ -368,7 +369,7 @@ cmd_remove() {
 # A person's landing (lib/line.sh `line_land_by_hand`); the session names the bound plan and its working branch.
 # Only the main thread may run it.
 cmd_land() {
-  local target="" by_hand=0 why="" person="" suites="" at="" log="" lib_session sid root
+  local target="" by_hand=0 why="" person="" suites="" at="" log="" sid root
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --by-hand) by_hand=1; shift ;;
@@ -390,17 +391,7 @@ cmd_land() {
     printf '%s\n' "land: the line lands a row with \"ready\"; a person lands one with \"land <tree> --by-hand --reason '<why>'\""
     exit 2
   fi
-  if [ ! -f "$LIB_WORKTREE" ]; then
-    contract "REFUSED reason=library-missing path=${LIB_WORKTREE}"
-    exit 2
-  fi
-  # shellcheck source=/dev/null
-  . "$LIB_WORKTREE" || { contract "REFUSED reason=library-unloadable path=${LIB_WORKTREE}"; exit 2; }
-  lib_session="${LIB_WORKTREE%/*}/session.sh"
-  # shellcheck source=/dev/null
-  . "$lib_session" 2>/dev/null || { contract "REFUSED reason=library-unloadable path=${lib_session}"; exit 2; }
-  # shellcheck source=/dev/null
-  . "${LIB_WORKTREE%/*}/line.sh" 2>/dev/null || { contract "REFUSED reason=library-unloadable path=${LIB_WORKTREE%/*}/line.sh"; exit 2; }
+  line_libs
   sid="$(session_id 2>/dev/null)" || sid=""
   root="$(worktree_root "${target:-.}" 2>/dev/null)" || root="$(worktree_root 2>/dev/null)" || root=""
   WORKTREE_CONTRACT_PROG="$PROG" line_land_by_hand "$target" "$root" "$sid" "$why" "$suites" "$at" "$log" "$person"

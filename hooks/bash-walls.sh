@@ -191,61 +191,9 @@ case "$COMMAND" in
     fi ;;
 esac
 
-# wall_ruling_unread — a writer's commit with a ruling unread is refused, carrying it.
 wall_ruling_unread() {  # <event> -> 0 nothing · 2 block
   declare -F ruling_unread_refusal >/dev/null 2>&1 || return 0
   ruling_unread_refusal "$BIONIC_RULINGS_WRITER" "$BIONIC_RULINGS_UNREAD"
-}
-
-# _bw_runs_ack — 0 when one expanded segment runs `session-poker.sh ruling-ack`. Never
-# expanded again, or a `bash -c` string's segments would count twice.
-_bw_runs_ack() {  # <segment> -> 0 runs the verb · 1 does not
-  local _oldifs="$IFS" _hadf=0
-  _git_argv_skip "$1"
-  [ -n "$GIT_ARGV_REST" ] || return 1
-  case "$-" in *f*) _hadf=1 ;; esac
-  set -f; IFS="$GIT_ARGV_US"
-  # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-  set -- $GIT_ARGV_REST
-  IFS="$_oldifs"; [ "$_hadf" -eq 1 ] || set +f
-  [ $# -gt 0 ] || return 1
-  cmd_word_fold "${1##*/}"
-  case "$CMD_WORD_FOLDED" in
-    bash|sh|zsh|dash|ksh|.|source)
-      shift
-      while [ $# -gt 0 ]; do case "$1" in -*) shift ;; *) break ;; esac; done ;;
-  esac
-  [ "${1##*/}" = session-poker.sh ] && [ "${2:-}" = ruling-ack ]
-}
-
-# THE FACTS OF AN ACKNOWLEDGEMENT, for `wall_ruling_ack`: the ruling's writer, the caller's
-# roster name from `agent_id`, and how many acknowledgements the call runs. Only the writer
-# a ruling is addressed to has read it.
-BIONIC_ACK_ID=""; BIONIC_ACK_WRITER=""; BIONIC_ACK_CALLER=""; BIONIC_ACK_AGENT=""; BIONIC_ACK_COUNT=0
-case "$COMMAND" in
-  *ruling-ack*)
-    if _wall_poker_contract_verb "$COMMAND" ruling-ack && bionic_need roster.sh ruling_fold && bionic_need fields.sh line_value; then
-      BIONIC_ACK_ID="${_WALL_POKER_ARGS%%"$GIT_ARGV_US"*}"
-      _bw_roster="$(roster_path "$BIONIC_ROOT" "$BIONIC_SID")"
-      if [ -n "$BIONIC_ACK_ID" ]; then
-        BIONIC_ACK_WRITER="$(ruling_fold "$_bw_roster" | awk -F"$RULING_US" -v id="$BIONIC_ACK_ID" '$1 == id { print $2; exit }')"
-      fi
-      BIONIC_ACK_AGENT="$(bionic_jq .agent_id)"
-      if [ -n "$BIONIC_ACK_AGENT" ] && _bw_row="$(roster_row_for_id "$_bw_roster" "$BIONIC_ACK_AGENT")"; then
-        BIONIC_ACK_CALLER="$(line_value "$_bw_row" name)"
-      fi
-      while IFS= read -r _bw_l; do
-        [ -z "$_bw_l" ] || ! _bw_runs_ack "$_bw_l" || BIONIC_ACK_COUNT=$((BIONIC_ACK_COUNT + 1))
-      done <<< "$(git_argv_expand "$COMMAND")"
-      [ "$BIONIC_ACK_COUNT" -ge 1 ] || BIONIC_ACK_COUNT=1
-    fi ;;
-esac
-
-# wall_ruling_ack — an acknowledgement from anyone but the ruling's writer, or one of two in
-# a call, is refused; the ruling stays unread.
-wall_ruling_ack() {  # <event> -> 0 nothing · 2 block
-  declare -F ruling_ack_refusal >/dev/null 2>&1 || return 0
-  ruling_ack_refusal "$BIONIC_ACK_ID" "$BIONIC_ACK_WRITER" "$BIONIC_ACK_CALLER" "$BIONIC_ACK_AGENT" "$BIONIC_ACK_COUNT"
 }
 
 bionic_fold "$EVENT" \
@@ -257,7 +205,6 @@ bionic_fold "$EVENT" \
   wall_memory_store \
   wall_stash \
   wall_ruling_unread \
-  wall_ruling_ack \
   wall_commit_unjudged
 _bw_rc=$?
 # The admit hooks/execution-recorder.sh reads.
@@ -278,15 +225,26 @@ exit $_bw_rc
 # A killed body leaves its hold.
 bw_late_record() {
   local plan _bw_d
-  _bionic_late_count && printf 'n=%s\n' "$((${_BIONIC_LATE_N:-0} + 1))" > "$_BIONIC_LATE_F"
+  [ -n "$BIONIC_DEADLINE_SOFT" ] || ! _bionic_late_count || printf 'n=%s\n' "$((${_BIONIC_LATE_N:-0} + 1))" > "$_BIONIC_LATE_F"
   if bionic_need proof.sh proof_hold_end; then
     for _bw_d in "${TMPDIR:-/tmp}/bionic-held-$$".*; do [ ! -d "$_bw_d" ] || BIONIC_HELD="$_bw_d" proof_hold_end; done
   fi
   bionic_context 2>/dev/null && bionic_need line.sh line_hand_event || return 0
   plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" && [ -n "$plan" ] || return 0
-  line_hand_event "$plan" wall-late "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"
+  line_hand_event "$plan" "${BIONIC_DEADLINE_SOFT:-wall-late}" "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"
 }
 
-# THE DEADLINE, armed before the read.
+# Late, only a command whose input names an act hard to undo is refused: a word as written, read before the clock.
+bw_hard() {
+  local w
+  case "$BIONIC_INPUT" in *.git*|*bionic-seal*) return 0 ;; esac
+  shopt -s nocasematch
+  for w in commit push merge rebase cherry-pick reset revert checkout restore clean stash reflog branch tag worktree \
+    update-ref prune rm rmdir unlink delete truncate mv drop memory psql mysql mariadb sqlite3 mongo mongosh cqlsh pg; do
+    case "$BIONIC_INPUT" in *[!A-Za-z0-9]"$w"[!A-Za-z0-9]*|*\\[nrt]"$w"[!A-Za-z0-9]*) shopt -u nocasematch; return 0 ;; esac
+  done
+  shopt -u nocasematch; return 1
+}
+BIONIC_DEADLINE_SOFT=""; bw_hard || BIONIC_DEADLINE_SOFT=command-unjudged
 bionic_deadline_group wall bw_body bw_late_record command command "run the command again"
 exit $?

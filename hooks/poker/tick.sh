@@ -81,7 +81,6 @@ gate_requests() {  # <gate file> <session id> <sent keys, comma-separated> <stan
 }
 
 # --- the scheduler
-#
 # FILL is sized at the gate (`fill_gate_width`, lib/fill.sh), and every tick prints one gate line:
 #   gate share=<n> used=<n>% load=<1m>/<5m> of <cores> promised=<n> admitted=<n> waiting=<n> room=<yes|no> widths: <key>=<n>[,<key>=<n>…]|none
 # A FILL is advisory: the orchestrator dispatches, and hooks/patrol-duties-gate.sh holds its turn until it does.
@@ -161,7 +160,6 @@ sched_owed() {
 }
 
 # --- the plan report
-#
 # The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn_holds`) lines, said once by every arm that
 # decides; the step holds stay in `SCHED_HOLDS` for the no-FILL line. An unborn row that holds a row or was refused is
 # owed, so the watch wakes on it; one only written and holding nothing is said. Called under `tick_plan_memoised`.
@@ -241,9 +239,7 @@ tick_owed_approval() {  # <reason> <printed line> -> always 0, prints nothing
       *) return 0 ;;
     esac
     names="$names ${c#approval:}"
-  done <<TOA
-$(printf '%s\n' "$1" | awk '{ n = split($0, a, /; /); for (i = 1; i <= n; i++) print a[i] }')
-TOA
+  done <<< "${1//; /$'\n'}"
   bionic_need said.sh said_approval_answers || return 0
   for c in $names; do
     OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers "$(said_approval_answers "$c")" "approve:$c" "approval: $c" "$2" >/dev/null 2>&1
@@ -300,17 +296,16 @@ tick_card_early() {  # <units_rows output> -> always 0; says the card's CARD-EAR
 }
 
 tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCHED_*; sets SCHED_BEHIND (ready rows parked for width), SCHED_WAITING, SCHED_CHAIN
-  local rows waiting all offered held line chain ids mins edges split sp_id sp_sz sp_nf sp_k wl mhold mh_title mh_id
+  local rows waiting all offered held line chain ids mins edges split sp_id sp_sz sp_nf sp_k wl mhold mh_title mh_id own
   SCHED_WAITING=""; SCHED_CHAIN=""
   [ -n "${SCHED_PLAN:-}" ] && [ -n "${SCHED_STEP:-}" ] || return 0
   rows="$(units_rows "$SCHED_PLAN" 2>/dev/null)" || return 0
   [ -n "$rows" ] || return 0
   waiting="$(units_waiting "$SCHED_PLAN" "$SCHED_STEP" 2>/dev/null)"; SCHED_WAITING="$waiting"
   all="${SCHED_READY_ALL:-}"
+  own="$(units_orchestrator_ids "$SCHED_PLAN" integrate)"
   offered="$(printf '%s' "${SCHED_READY:-}" | tr '\n' ' ')"
-  # A pending row open on any roster waits on that writer (`fill_held_ids`).
   held="$(fill_held_ids "$SCHED_PLAN" "$(printf '%s\n' "$rows" | awk -F'\t' '$10 == "pending" { print $1 }')" 2>/dev/null)"
-  # While `hold:merge` is open the integrate row waits on it alone.
   mhold=""
   if mh_title="$(fill_merge_hold "$SCHED_PLAN" 2>/dev/null)"; then
     for mh_id in $(fill_integrate_ids "$SCHED_PLAN"); do mhold="${mhold}${mh_id}"$'\t'"${mh_title}"$'\n'; done
@@ -324,7 +319,7 @@ tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCH
     tick_owed_approval "${line#* — }" "poker: $wl"
   done <<TICK_WAIT
 $(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s' "$rows" "$waiting" "$held" "$mhold" | awk -F'\t' \
-    -v offered=" $offered " -v all=" $all " -v gap="${SCHED_GAP:-0}" '
+    -v offered=" $offered " -v all=" $all " -v own=" $own" -v gap="${SCHED_GAP:-0}" '
   $0 == SUBSEP "rows" { part = 1; next }
   $0 == SUBSEP "wait" { part = 2; next }
   $0 == SUBSEP "held" { part = 4; next }
@@ -360,7 +355,7 @@ $(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s' "$rows" "$wai
           }
           reason = reason (reason == "" ? "" : "; ") t
         }
-      } else if (index(all, " " i " ")) {
+      } else if (index(all, " " i " ") && !index(own, " " i " ")) {
         reason = "ready; no writer slot free (gap " gap ")"
       } else if (i in hold) {
         reason = hold[i]
@@ -448,7 +443,6 @@ $(proof_findings_standing "$SCHED_PLAN" 2>/dev/null)
 TICK_FINDINGS
 }
 
-# tick_holder_state <name> -> its state by the slot owner (TICK_HOLDERS), empty when unlisted.
 tick_holder_state() {
   local n st at
   while IFS=$'\t' read -r n st at; do [ "$n" != "$1" ] || { printf '%s' "$st"; return 0; }; done <<< "${TICK_HOLDERS:-}"
@@ -519,7 +513,6 @@ tick_starts_unended() {
     e = line_kv("event"); if (e == "start") { if (!(a in s)) o[++n] = a; s[a] = $0 } else if (e == "end") s[a] = "" }
     END { for (i = 1; i <= n; i++) if (s[o[i]] != "") print s[o[i]] }' "$ROSTER_FILE" 2>/dev/null
 }
-# tick_start_acked <agent id> -> rc 0 when a roster row carrying the id is acked
 tick_start_acked() {
   local n
   for n in $(awk -F'|' -v k="|agent_id=$1|" "$_LINE_FIELDS_AWK"'index($0, "roster-state/") == 1 && index($0 "|", k) { print line_kv("name") }' "$ROSTER_FILE" 2>/dev/null); do
@@ -540,6 +533,12 @@ tick_untold() {
     $1 == "ret" { r = r substr($0, length($1 $2) + 3) "\n" }
     $1 == "wait" { l = substr($0, length($1 $2) + 3); if (!(l in t)) w = w l "\n" }
     END { printf "%s%s", r, w; if (p) print "landed" }' 2>/dev/null
+}
+# tick_row_land <row> -> 0 with BS_OUT, its landing's words · 1 with BS_WHY, its refusal
+tick_row_land() {
+  BS_OUT="$( cd "$REPO_REAL" && PV_PLAN="$POKER_RUN_PLAN" PV_REPO="$REPO_REAL" record_row_land "$1" 2>&1 )" || {
+    BS_WHY="$(printf '%s\n' "$BS_OUT" | /usr/bin/grep -m1 'REFUSED' | sed 's/^poker: //')"; return 1; }
+  BS_OUT="$(clean "$(printf '%s\n' "$BS_OUT" | sed -n 's/^poker: landed [^ ]* — //p' | head -1)")"
 }
 # tick_landed <row> <words> -> `LANDED <row> <commit>` owed, as a writer is sent it; its words said apart
 tick_landed() {
@@ -583,9 +582,9 @@ tick_point_land() {
 }
 
 # tick_unlanded_tree <row> <writer> <Files cell> <tree> -> one NOT-LANDED line, on every tick, for a writer
-# whose tree holds its record and a clean commit past the working head, not landing nor held (`units_held_fact` 1).
+# whose tree holds its record and a clean commit past the working head, not landing.
 tick_unlanded_tree() {
-  local id="$1" writer="$2" tree="$4" recs th wh n sw until rc
+  local id="$1" writer="$2" tree="$4" recs th wh n sw
   case "$tree" in /*) ;; *) tree="$REPO_REAL/${tree#./}" ;; esac
   [ -d "$tree" ] && [ ! -L "$tree" ] || return 0
   recs="$(printf '%s\n' "$3" | tr ',' '\n' | /usr/bin/grep 'record/' | paste -sd, -)"
@@ -597,16 +596,10 @@ tick_unlanded_tree() {
   case "$n" in ''|*[!0-9]*|0) return 0 ;; esac
   [ -z "$(git -C "$tree" status --porcelain --untracked-files=no 2>/dev/null)" ] || return 0
   landing_carrier_names "$POKER_RUN_PLAN" | /usr/bin/grep -qxF -- "$writer" && return 0
-  until="$(_units_live "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' -v id="$id" '$1 == id { print $6 }')"
-  if [ -n "$until" ]; then
-    rc=0; units_held_fact "$POKER_RUN_PLAN" "$until" "$REPO_REAL" "$(docs_root "$REPO_REAL" 2>/dev/null)" || rc=$?
-    [ "$rc" -ne 1 ] || return 0
-  fi
   sw="$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/spawn-worktree.sh"
   tick_owe NOT-LANDED "$id" "its landing waits: read the refusal the tick prints and repair it" "NOT-LANDED $id — $(clean "$writer") met its record and committed ${th:0:12} in $(clean "$tree"), and has not landed: its last act, from that tree, is bash $sw ready --within <seconds under its Bash timeout>" "${th:0:12}"
 }
 
-# tick_plan_memoised <command> [args…] -> runs it with the bound plan's table parsed once (`units_memoised`).
 tick_plan_memoised() {
   if [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
     units_memoised "$SCHED_PLAN" "$@"
@@ -676,18 +669,42 @@ tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end sin
   return 1
 }
 
+# An agent the session stopped since its last start owes no UNMET: the stop is the act UNMET names, and a stop's own
+# turn end, judged before its report is read, is no news of it. Nor one a later message or its live run set to work.
 tick_unmet_ends() {  # -> UNMET owed per unacked name whose turn ended unmet, keyed on its at
-  local n at st
+  local n at st ends stopped="" sent=""
+  ends="$(roster_turn_ends "$ROSTER_FILE")"
+  case "$ends" in *$'\t'UNMET*) ;; *) return 0 ;; esac
+  [ -n "${TICK_TR:-}" ] || TICK_TR="$(session_transcript "$SESSION_ID")" || TICK_TR=""
+  [ -z "$TICK_TR" ] || { stopped="$(tick_stopped_since_start "$(live_stops "$TICK_TR")")"; sent="$(live_messages "$TICK_TR")"; }
   while IFS=$'\t' read -r n _ at st; do
     n="$(clean "$n")"
+    case "$stopped" in *"|$n|"*) continue ;; esac
+    case "${TICK_RUNS_KEY:-}" in "RUNNING $n "*|*$'\n'"RUNNING $n "*) continue ;; esac
+    printf '%s\n' "$sent" | awk -v n="$n" -v at="$(_la_norm_ts "$at")" '$1 == n && $2 > at { f = 1 } END { exit !f }' && continue
     case "$st|"$'\n'"$TICK_UNACKED_NAMES" in UNMET\|*$'\n'"$n"$'\n'*)
       tick_owe UNMET "$n" "stopped without its deliverable: send it the UNMET line, or stop it" "UNMET $n — its turn ended at $at and its contract is unmet" "$at" ;;
     esac
-  done < <(roster_turn_ends "$ROSTER_FILE")
+  done <<< "$ends"
+}
+# tick_stopped_since_start <live_stops lines> -> `|<name>|...` for each roster name a TaskStop named, by name, address or
+# id, at or after the name's last (re)start.
+tick_stopped_since_start() {
+  [ -n "${1:-}" ] || return 0
+  TICK_STOPS="$1" awk -F'|' "$_LINE_FIELDS_AWK"'
+    BEGIN { m = split(ENVIRON["TICK_STOPS"], sl, "\n") }
+    index($0, "roster-state/") == 1 { n = line_kv("name"); if (n == "") next
+      s = line_kv("restarted_at"); l = line_kv("launched_at"); if (l > s) s = l
+      if (substr(s, 1, 19) > go[n]) go[n] = substr(s, 1, 19)
+      a = line_kv("agent_id"); if (a != "") who[a] = n; who[n] = n }
+    END { out = "|"
+      for (i = 1; i <= m; i++) { t = sl[i]; sub(/ .*$/, "", t); sub(/@.*$/, "", t); at = substr(sl[i], index(sl[i], " ") + 1, 19)
+        if (!(t in who)) continue; n = who[t]
+        if (at >= go[n] && index(out, "|" n "|") == 0) out = out n "|" }
+      print out }' "$ROSTER_FILE" 2>/dev/null
 }
 
 # --- the decision line
-#
 # The tick's last line. `decision=` is the ranked maximum DISARM > NOTIFY > FILL > QUIET; the trailing fields print
 # only when they carry something, so the `decision=|total=|open=` run stays adjacent for its readers.
 tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [tree paths] [gate]
@@ -703,7 +720,6 @@ tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [
 }
 
 # --- the run waits only on the person
-#
 # tick_waits_only_on_person -> rc 0 when only the person can move the run: QUIET, nothing open, ready, filled or
 # detached, undelivered, its plan readable, no pull request open, and every open ask on the person (the sitrep's
 # gather, so the status line agrees). rc 1 otherwise, TICK_REST_WHY naming the first fact. Prints nothing.
@@ -820,6 +836,7 @@ tick_pr_watched() {
 
 # tick_watch_facts <file> -> writes `watch-facts/v1|rest=yes` (ON-YOU, resending the asks due) or
 # `watch-facts/v1|rest=no|why=<fact>`, with `|plan=unreadable`, `|pr=open`, `|still=yes` (no clock can move it),
+# `|room=waits` (a ready writer row waits for a place, so a finished agent is an act, not news),
 # then `root=`, `plan=` and, after the tick's own room append, `own=<bytes> <log>` lines, for the watcher's pass.
 tick_watch_facts() {  # <file>
   local f="${1:-}" line more="" still=""
@@ -833,6 +850,7 @@ tick_watch_facts() {  # <file>
   [ "${POKER_RUN_OPEN:-}" != unreadable ] || line="${line}|plan=unreadable"
   tick_pr_watched && line="${line}|pr=open" && more=1
   [ -z "$still" ] || line="${line}|still=yes"
+  [ -z "${TICK_ROOM_WAITS:-}" ] || line="${line}|room=waits"
   [ -z "$more$still" ] || more="root=${REPO_REAL}"$'\n'"plan=${SCHED_PLAN}"$'\n'
   [ -z "${TICK_ROOM_OWN:-}" ] || more="${more}own=${TICK_ROOM_OWN}"$'\n'
   printf '%s\n%s' "$line" "$more" > "$f" 2>/dev/null || :
@@ -943,7 +961,7 @@ tick_watch_facts() {  # <file>
     # gate request raises NOTIFY. The task-list duty is owed only when a status or the ready set moved, or the plan.
     tick_change_rows() {  # -> the plan's id|status lines in table order, then its ready set
       units_rows "$SCHED_PLAN" 2>/dev/null | awk -F'\t' 'NF { print $1 "|" $10 }'
-      printf 'ready=%s\n' "$(tick_words fill_ready_set "$SCHED_PLAN" 99999 0)"
+      printf 'ready=%s\n' "$(tick_words fill_ready_ids "$SCHED_PLAN")"
     }
     # RECONCILE is owed when the digest's `current:` was 3 and is 4 now (`step4`), or the table grew (`grew`).
     TICK_RECONCILE=""
@@ -1001,7 +1019,6 @@ tick_watch_facts() {  # <file>
           # The ask an ON-YOU tick names is news when it changes; its age is not.
           [ -z "$TICK_ONYOU_KEY" ] || printf 'on-you=%s\n' "$TICK_ONYOU_KEY"
           [ -z "${TICK_RUNS_KEY:-}" ] || printf '%s\n' "$TICK_RUNS_KEY"
-          # Which arm names each NOTIFY row.
           [ -z "${TICK_NOTIFY_ARMS:-}" ] || printf 'arms=%s\n' "$TICK_NOTIFY_ARMS"
           printf '%s\n' "$VERDICT_OUT" | awk -F'|' "$_LINE_FIELDS_AWK"'
             $1 == "landing-verdict/v1" { print line_kv("name") "|" line_kv("state") "|" line_kv("acked") }' | LC_ALL=C sort
@@ -1240,7 +1257,6 @@ EOF
 "
                     # A GONE candidate: unacked and not MET/WAIVED.
                     GONE_CANDIDATE_NAMES="${GONE_CANDIDATE_NAMES}${GONE_CANDIDATE_NAMES:+ }$(clean "$RNAME")"
-                    # `clean` keeps the record to three fields.
                     GONE_CANDIDATE_INFO="${GONE_CANDIDATE_INFO}$(clean "$RNAME")|${RSTATE}|$(clean "$(line_field "$LINE" detail)")
 "
                     ;;
@@ -1330,7 +1346,7 @@ EOF
     # ---------- the landing of a record row: its writer ended with its contract met ----------
     # A row with no tree whose roster row reads MET while the plan row is `active` is landed by the tick
     # (`record_row_land`, in a subshell); a failed check is said on every tick. A row with a tree lands by `ready`.
-    if [ "${POKER_RUN_OPEN:-}" = yes ] && [ -n "${POKER_RUN_PLAN:-}" ] && [ -f "$POKER_RUN_PLAN" ]; then
+    if poker_run_open "$REPO_REAL" "$SESSION_ID"; then
       TICK_MET="$(printf '%s\n' "$VERDICT_OUT" | awk -F'|' '$1 == "landing-verdict/v1" { n = ""; s = ""
           for (i = 2; i <= NF; i++) { if ($i ~ /^name=/) n = substr($i, 6); else if ($i ~ /^state=/) s = substr($i, 7) }
           if (s == "MET" && n != "") printf " %s", n }
@@ -1354,12 +1370,9 @@ EOF
             fi
             continue
           fi
-          BS_RC=0
-          BS_OUT="$( cd "$REPO_REAL" && PV_PLAN="$POKER_RUN_PLAN" PV_REPO="$REPO_REAL" record_row_land "$BS_ID" 2>&1 )" || BS_RC=$?
-          if [ "$BS_RC" -eq 0 ]; then
-            tick_landed "$BS_ID" "$(clean "$BS_AGENT") ended (MET); the tick landed its row: $(clean "$(printf '%s\n' "$BS_OUT" | sed -n 's/^poker: landed [^ ]* — //p' | head -1)")"
+          if tick_row_land "$BS_ID"; then
+            tick_landed "$BS_ID" "$(clean "$BS_AGENT") ended (MET); the tick landed its row: $BS_OUT"
           else
-            BS_WHY="$(printf '%s\n' "$BS_OUT" | /usr/bin/grep -m1 'REFUSED' | sed 's/^poker: //')"
             tick_owe NOT-LANDED "$BS_ID" "its landing waits: read the refusal the tick prints and repair it" "NOT-LANDED $BS_ID — $(clean "$BS_AGENT") ended (MET), and its landing waits: $(clean "$BS_WHY")" "$BS_WHY"
           fi
         done <<BACKSTOP_ROWS
@@ -1370,9 +1383,7 @@ BACKSTOP_ROWS
         fi
       fi
       # A record row nobody launches lands the same way once ready and its record stands; a reason is said on every tick.
-      TICK_OWN="$(units_rows "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' "$(_units_cell_awk)"'$10 == "pending" && $11 !~ /[A-Za-z0-9]/ \
-          && $3 ~ /^(test|verify|walk|review|doc|integrate)$/ && !($3 == "test" && marked($4)) && ($5 == "" || $5 == "-" || $5 == "—" || tolower($5) == "orchestrator") {
-        printf "%s\t%s\t%s\n", $1, $3, $9 }')"
+      TICK_OWN="$(units_orchestrator_rows "$POKER_RUN_PLAN")"
       TICK_OWN_STANDS=""; TICK_DOCS="$(docs_root "$REPO_REAL" 2>/dev/null)"
       while IFS=$'\t' read -r BS_ID BS_KIND BS_FILES; do
         [ -n "$BS_ID" ] && units_record_stands "$POKER_RUN_PLAN" "$BS_ID" "$BS_FILES" "$REPO_REAL" "$TICK_DOCS" && TICK_OWN_STANDS="${TICK_OWN_STANDS}${BS_ID}"$'\t'"${BS_KIND}"$'\n'
@@ -1380,16 +1391,13 @@ BACKSTOP_ROWS
       if [ -n "$TICK_OWN_STANDS" ]; then
         # The facts are judged first: an integrate row waits on that judgment.
         sched_budget_read "$REPO_REAL" "$SESSION_ID"; fill_merge_hold_keep "${SCHED_PLAN:-}"
-        TICK_OWN_READY=" $(tick_words fill_ready_set "$POKER_RUN_PLAN" 99999 0) "
+        TICK_OWN_READY=" $(tick_words fill_ready_ids "$POKER_RUN_PLAN") "
         while IFS=$'\t' read -r BS_ID BS_KIND; do
           [ -n "$BS_ID" ] || continue
           case "$TICK_OWN_READY" in *" $BS_ID "*) : ;; *) continue ;; esac
-          BS_RC=0
-          BS_OUT="$( cd "$REPO_REAL" && PV_PLAN="$POKER_RUN_PLAN" PV_REPO="$REPO_REAL" record_row_land "$BS_ID" 2>&1 )" || BS_RC=$?
-          if [ "$BS_RC" -eq 0 ]; then
-            tick_landed "$BS_ID" "the orchestrator's $BS_KIND row; the tick landed it: $(clean "$(printf '%s\n' "$BS_OUT" | sed -n 's/^poker: landed [^ ]* — //p' | head -1)")"
+          if tick_row_land "$BS_ID"; then
+            tick_landed "$BS_ID" "the orchestrator's $BS_KIND row; the tick landed it: $BS_OUT"
           else
-            BS_WHY="$(printf '%s\n' "$BS_OUT" | /usr/bin/grep -m1 'REFUSED' | sed 's/^poker: //')"
             case "$BS_WHY" in *"lands through ready"*) continue ;; esac
             tick_owe NOT-LANDED "$BS_ID" "its landing waits: read the refusal the tick prints and repair it" "NOT-LANDED $BS_ID — the orchestrator's $BS_KIND row waits: $(clean "$BS_WHY")" "$BS_WHY"
           fi
@@ -1457,7 +1465,6 @@ TICK_RULING_ROWS
     }
     OPEN_ROSTER="$OPEN"
     TICK_LIVE_STATE=""
-    # The transcript, resolved once per tick.
     TICK_TR=""
     if [ "$OPEN_ROSTER" -gt 0 ]; then
       TICK_TR="$(session_transcript "$SESSION_ID")" || TICK_TR=""
@@ -1496,7 +1503,6 @@ EOF
             TICK_DUP_FOUND=0
             for TICK_DUP_RF in "$REPO_REAL/.bionic/tmp"/roster-*.state; do
               [ -f "$TICK_DUP_RF" ] || continue
-              # Symlinks are not followed.
               [ -L "$TICK_DUP_RF" ] && continue
               if grep -qF "|name=${TICK_DUP_NAME}|" "$TICK_DUP_RF" 2>/dev/null \
                  || grep -qF "|agent_id=${TICK_DUP_NAME}|" "$TICK_DUP_RF" 2>/dev/null; then
@@ -1527,7 +1533,6 @@ EOF
       DUP_START_ROWS="$(grep -F "|status=duplicate-start|" "$ROSTER_FILE" 2>/dev/null)"
       if [ -n "$DUP_START_ROWS" ]; then
         while IFS= read -r DS_LINE; do
-          # The schema prefix is checked.
           case "$DS_LINE" in "roster-state/v1|"*) : ;; *) continue ;; esac
           DS_NAME="$(clean "$(line_field "$DS_LINE" name)")"
           [ -n "$DS_NAME" ] || continue
@@ -1561,9 +1566,10 @@ EOF
     # ---- END a reader started without its checks ----
 
     # ---------- the stand-down: the tick names it, and writes the order ------
-    # MET and on a fresh panel, or queued on the line with its turn ended: ordered (`stop-orders.sh order <name>
-    # --by patrol`). MET and stopped or gone by the slot owner, or a gone duplicate start: acked. The tick stops nothing.
-    # A hold answers a stand-down while its recorded fingerprint still matches.
+    # MET, on a fresh panel and landed (a read-only role: its record is its work): ordered (`stop-orders.sh order <name>
+    # --by patrol`). A writer whose work is on the line is kept, its slot with it, so a return reaches the writer that
+    # knows the change. MET and stopped or gone by the slot owner, or a gone duplicate start: acked. The tick stops
+    # nothing. A hold answers a stand-down while its recorded fingerprint still matches.
     tick_hold_stands() {  # <roster row> -> 0 while its hold stands, the hold printed
       local held rest
       held="$(line_field "$1" held)"
@@ -1572,12 +1578,10 @@ EOF
       rest="${held#* }"
       say "held $(line_field "$1" name) since ${held%% *} — ${rest% fp=*}"
     }
-    SD_QUEUED="|"; SD_PANELLED=""; SD_CLOSED="|"
+    SD_KEPT="|"; SD_PANELLED=""; SD_CLOSED="|"
     SD_LINE=$'\n'"$(landing_carrier_names "${POKER_RUN_PLAN:-}")"$'\n'
     for SD_NAME in $STANDDOWN_NAMES; do
-      case "$SD_LINE" in
-        *$'\n'"$SD_NAME"$'\n'*) tick_turn_ended "$SD_NAME" && { SD_QUEUED="${SD_QUEUED}${SD_NAME}|"; continue; } ;;
-      esac
+      case "$SD_LINE" in *$'\n'"$SD_NAME"$'\n'*) SD_KEPT="${SD_KEPT}${SD_NAME}|"; continue ;; esac
       SD_PANELLED="${SD_PANELLED} ${SD_NAME}"
     done
     if [ -n "$STANDDOWN_NAMES" ] || [ -n "$DUP_START_NAMES" ] || [ -n "$GONE_CANDIDATE_NAMES" ]; then
@@ -1608,16 +1612,13 @@ EOF
       for SD_NAME in $STANDDOWN_NAMES; do
         SD_ST="$(tick_holder_state "$SD_NAME")"
         [ "$SD_ST" = stopped ] || [ "$SD_PANEL_KNOWN" -eq 1 ] || continue
-        # Unlisted by the owner: the panel decides.
         [ -n "$SD_ST" ] || case "$SD_PANEL" in *"|${SD_NAME}|"*) ;; *) SD_ST=gone ;; esac
         case "$SD_ST" in
           stopped|gone)
             case "$SD_CLOSED" in *"|${SD_NAME}|"*) continue ;; esac
             [ "$SD_ST" = stopped ] || ! tick_panel_unseen "$SD_NAME" || continue
             SD_CLOSED="${SD_CLOSED}${SD_NAME}|"; SD_PANELLED=" ${SD_PANELLED} "; SD_PANELLED="${SD_PANELLED/ ${SD_NAME} / }"
-            # The ack is the close, skipped only for a name the ledger closed.
             case "$TICK_ACKED_NAMES" in *"|${SD_NAME}|"*) continue ;; esac
-            # A declared deliverable closes `landed`, none `moot-and-gone`.
             SD_REASON=moot-and-gone
             SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
               | grep -F "|name=${SD_NAME}|" | tail -1)"
@@ -1628,12 +1629,10 @@ EOF
               || tick_owe NOTIFY "$SD_NAME" "needs a look: ListAgents and message the agent" "NOTIFY ${SD_NAME} — contract MET, the agent is gone, and the row could NOT be closed: $(clean "$(printf '%s' "$SD_OUT" | head -1)")"
             ;;
           *)
-            case "$SD_QUEUED" in *"|${SD_NAME}|"*) continue ;; esac
-            # A held row whose hold stands prints the hold and gets no order.
+            case "$SD_KEPT" in *"|${SD_NAME}|"*) continue ;; esac
             SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
               | grep -F "|name=${SD_NAME}|" | tail -1)"
             tick_hold_stands "$SD_ROW" && continue
-            # A writer is done when its row has landed; a read-only role's record is its whole work.
             if ! role_is_readonly "$(line_field "$SD_ROW" subagent_type)" \
               && ! roster_landed "$ROSTER_FILE" "$SD_NAME" >/dev/null 2>&1; then
               continue
@@ -1706,13 +1705,6 @@ EOF
         [ -n "$TICK_TR" ] && [ "${SD_LRC:-4}" -eq 3 ] && SD_WHY=stale
         [ -z "$SD_DEFERRED" ] || note "stand-down deferred for ${SD_DEFERRED} — the panel reading is ${SD_WHY}; ListAgents and the next tick decides"
       fi
-      for SD_NAME in $STANDDOWN_NAMES; do
-        case "$SD_QUEUED" in *"|${SD_NAME}|"*) ;; *) continue ;; esac
-        case "$SD_CLOSED" in *"|${SD_NAME}|"*) continue ;; esac
-        tick_hold_stands "$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=${SD_NAME}|" | tail -1)" && continue
-        tick_owe STANDDOWN "$SD_NAME" "met: TaskStop it, or keep it up with the hold verb" "STANDDOWN ${SD_NAME} — contract MET, ready on the line, and its turn has ended; TaskStop it (the order is written), or keep it up with: bash ${POKER_WORD} hold ${SD_NAME} ${HOLD_REASON_SLOT}"
-        SD_ORDER_NAMES="${SD_ORDER_NAMES}${SD_ORDER_NAMES:+ }${SD_NAME}"
-      done
     fi
     tick_write_orders
 
@@ -1734,7 +1726,6 @@ EOF
       while IFS=$'\t' read -r id _ kind; do
         [ -n "$id" ] || continue
         case " $SCHED_READY_ALL " in *" $id "*) ;; *) continue ;; esac
-        # A run in flight is a hold.
         case "$TICK_RUNS_KEY" in *"RUNNING regression@$h8 "*) continue ;; esac
         case "${TICK_RUNS_FOR:-}" in *" $id@$h8 "*) continue ;; esac
         if [ "$kind" = point ]; then
@@ -1767,7 +1758,7 @@ EOF
     # The untrimmed ready set: "nothing ready" is said only when it is empty.
     SCHED_READY_ALL=""; SCHED_IDLE_AT=""; SCHED_IDLE_OWED=""; SCHED_IDLE_SLOTS=""
     if [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
-      SCHED_READY_ALL="$(tick_words fill_ready_set "$SCHED_PLAN" 99999 0)"
+      SCHED_READY_ALL="$(tick_words fill_ready_ids "$SCHED_PLAN")"
     fi
 
     # ── FILL. gap = the gate's width − RUNNING, ready = pending tasks whose deps all landed. Below Step 4, or with
@@ -1789,10 +1780,8 @@ EOF
     elif [ -n "$SCHED_PLAN" ] && ! fill_plan_approved "$SCHED_PLAN"; then
       say "no FILL — plan at current: ${SCHED_CURRENT:-$(_sched_plan_current_field "$SCHED_PLAN")}, Step-3 approval pending: the run's log holds no approval of the plan; on the user's word, session-poker.sh approve plan"
     elif [ -n "$SCHED_PLAN" ] && [ "$SCHED_STEP" -lt 4 ]; then
-      # Approval alone readies nothing before Step 4.
       say "no FILL — plan at current: ${SCHED_CURRENT:-$SCHED_STEP}; a row is ready only from Step 4, and the plan's approval alone readies none"
     elif [ -n "$SCHED_PLAN" ] && SCHED_ORDER="$(fill_order_open "$SCHED_PLAN")"; then
-      # The user's order holds the fill; the WAIT lines still print.
       say "no FILL — an order of the user stands: $(clean_whole "$SCHED_ORDER"); order lift, on their word, ends it"
       tick_wait_report
     elif [ -z "$SCHED_PLAN" ]; then
@@ -1812,14 +1801,13 @@ EOF
       if [ "${SCHED_GATE_ROOM:-}" = yes ] && [ "$SCHED_GAP" -ge "$SCHED_READY_W" ] \
          && { [ -z "$SCHED_CAP" ] || [ "$SCHED_WIDTH" -lt "$SCHED_CAP" ]; }; then
         case "$SCHED_OWED" in ''|*[!0-9]*) ;; *) SCHED_IDLE_AT="$SCHED_WIDTH"; SCHED_IDLE_OWED=$(( SCHED_OWED + SCHED_GAP )) ;; esac
-        # With a cap, the slots left empty.
         [ -z "$SCHED_CAP" ] || SCHED_IDLE_SLOTS=$(( SCHED_CAP - SCHED_WIDTH ))
       fi
       # Read-only rows take no writer slot, so a closed gap still offers them.
       SCHED_RO_READY=""
       [ "$SCHED_GAP" -eq 0 ] && SCHED_RO_READY="$(fill_ready_set "$SCHED_PLAN" "$SCHED_WIDTH" "$TICK_OCCUPIED")"
       if [ "$SCHED_GAP" -eq 0 ] && [ -z "$SCHED_RO_READY" ] && [ "$SCHED_READY_W" -gt 0 ]; then
-        SCHED_READY=""
+        SCHED_READY=""; TICK_ROOM_WAITS=1
         if [ -n "$SCHED_CAP" ] && [ "$TICK_OCCUPIED" -ge "$SCHED_CAP" ]; then
           say "no FILL — the cap writers=${SCHED_CAP} is reached by ${TICK_OCCUPIED} unacked roster row(s); ${SCHED_READY_W} writer row(s) wait."
         else
@@ -1894,7 +1882,6 @@ EOF
       # Under the root the walk chose, an engaged session with nothing dispatched is QUIET; elsewhere, refused.
       if [ "$TICK_ROOT_TAG" = "chosen" ]; then
         tick_scheduler
-        # The sentence first, the decision line last.
         tick_band
         if [ "$TICK_DECISION" = NOTIFY ]; then
           tick_gate_report
@@ -1916,7 +1903,6 @@ EOF
       die "An engaged session with nothing dispatched yet is QUIET under the root the walk chose, so"
       die "reaching this line means the wrong project root was resolved, and nothing was read to"
       die "decide DISARM from."
-      # The walk, one line per ancestor with its verdict.
       die "The root came from this walk over the ancestors of $PWD (path, then verdict):"
       printf '%s\n' "$TICK_ROOT_WALK" | while IFS= read -r ROOT_CAND; do
         die "  $ROOT_CAND"
@@ -1924,7 +1910,6 @@ EOF
       exit 2
     fi
 
-    # The run state, read only when nothing is open.
     RUN_STATE=open
     RUN_STATE_WHY="the roster still carries open work"
     # DISARM keeps the roster's count, never the live set's.
@@ -1938,7 +1923,6 @@ EOF
 
     # DISARM: nothing open and the run delivered after this session's binding; a lull between batches is no finish.
     if [ "$OPEN_ROSTER" -eq 0 ] && [ "$RUN_STATE" = delivered ]; then
-      # The gate line and the plan report on the terminal tick too.
       gate_report "$REPO_REAL" "$SESSION_ID"
       tick_plan_memoised tick_plan_report
       tick_conclude DISARM
@@ -2017,12 +2001,11 @@ EOF
   # and the look kept.
   poker_verb_watch_pass() {
     local out facts rc line="" room=0 rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v own="" mf=""
+    local news="$WATCH_NEWS"
     [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] && look="$BIONIC_WATCH_LOOK"
     out="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
-      && facts="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" || {
-      die "REFUSED — no scratch file for the owed list; the pass did not run. Once the temporary directory takes a file, run again: bash $HOOK_DIR/session-poker.sh tick --watch"
-      exit "$WATCH_RC_REFUSED"
-    }
+      && facts="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
+      || poker_unwritten "a scratch file for the owed list in ${TMPDIR:-/tmp} (the pass did not run)" "tick --watch" "$WATCH_RC_REFUSED"
     if watch_pass_kept; then root="$WP_ROOT"
       pr="$WL_PR"; rest="$WL_REST"; pr_root="$WL_REPO"; pr_plan="$WL_PLAN"; mf="$WL_MERGE"
     else
@@ -2045,11 +2028,11 @@ EOF
       case "$fl" in watch-facts/v[0-9]*) ;; *) fl="" ;; esac
       case "$fl" in *'|rest=yes'*) rest=yes ;; esac
       case "$fl" in *'|pr=open'*) pr=open ;; esac
-      room="$(watch_room_count "$root" "${CLAUDE_CODE_SESSION_ID:-}" "$out")"; line="$(watch_wake_line "$out" "$room")"
-      # Only the person can restore read access to the plan: owed while the facts say so.
+      case "$fl" in *'|room=waits'*) news="${news//STANDDOWN/}" ;; esac
+      room="$(watch_room_count "$root" "${CLAUDE_CODE_SESSION_ID:-}" "$out")"; line="$(watch_wake_line "$out" "$room" "$news")"
       [ -n "$line" ] || case "$fl" in *'|plan=unreadable'*)
         watch_owe "$out" PLAN unreadable "only the person can restore read access to the bound plan: tell them"
-        line="$(watch_wake_line "$out" "$room")" ;; esac
+        line="$(watch_wake_line "$out" "$room" "$news")" ;; esac
       # KEPT ONLY over a tick that woke nothing and named its answer still, whose own writes moved nothing it reads.
       # With the request open, the merge facts are read before the stillness check, and kept with the look.
       if [ -n "$stamp" ] && [ -z "$line" ]; then
@@ -2068,8 +2051,8 @@ EOF
     if [ -z "$line" ]; then
       poker_watch_interval_seconds >/dev/null \
         || watch_owe "$out" watch-interval refused "set watch-interval: to $((WATCH_INTERVAL_MAX / 60))m or less in .bionic/config.yaml"
-      [ -n "$(watch_wake_line "$out" "$room")" ] || [ "$pr" = no ] || watch_merge_look "$pr_root" "$pr_plan" "$out" "$mf"
-      line="$(watch_wake_line "$out" "$room")"
+      [ -n "$(watch_wake_line "$out" "$room" "$news")" ] || [ "$pr" = no ] || watch_merge_look "$pr_root" "$pr_plan" "$out" "$mf"
+      line="$(watch_wake_line "$out" "$room" "$news")"
     fi
     rm -f "$out" "$facts"
     if [ -n "$line" ]; then
@@ -2088,7 +2071,7 @@ EOF
     [ "$plan" != "$run" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
       && log="$(reader_log "$plan" 2>/dev/null)" && key="$(tick_room_last "$plan")" && key="${key##*|key=}" \
       && [ -n "$key" ] && RUN_LOG="$log" log_append width "key=$key" "why=$WD_WHY" \
-      || { die "REFUSED — no WIDTH question stands: no open run bound here, or the last pass asked none; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass that names WIDTH"; exit 1; }
+      || { die "REFUSED — no WIDTH question stands: the run bound here is not open, or the last pass asked none; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass that names WIDTH"; exit 1; }
     say "width — answered: $WD_WHY; WIDTH is quiet until a row lands, a wait moves or the room does."
     exit 0
   }

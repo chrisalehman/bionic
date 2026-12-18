@@ -8,8 +8,10 @@
 # specs and the eighteen record files the card reads (the evidence the log's proofs cite and the three goal records); with
 # the whole record folder in their place the card drawn is the same. The 2.8.0 code drawn over the same copy gives the card
 # the person approved, but for the lines that read the plan's approved text, which was not kept: the plan as it stands is
-# taken as approved, so the card says the plan is unchanged since its approval.
-# ANTI-VACUITY: BASE-1 proves the draw printed a card with the run's title before BASE-3 compares it; BASE-2 reads more than ten files
+# taken as approved, so the card says the plan is unchanged since its approval. The run owes one structure review past its
+# last fix; the suite draws it early without that review, then lays one passing review and draws the kept card ready.
+# ANTI-VACUITY: EARLY-0 proves the card is drawn early before EARLY-1 reads it, and EARLY-1 pairs each absence with a
+# presence on the same card. BASE-1 proves the draw printed a card with the run's title before BASE-3 compares it; BASE-2 reads more than ten files
 # before it finds none changed, and BASE-4's absence in the fixture sits beside the same files' presence in the copy. KIND-0 proves the table and the record are read before any
 # case reads them; KIND-2's three counted kinds, read through the same extractor, stand beside KIND-3's empty answer and
 # KIND-4's absent lines; KIND-5, KIND-8 and KIND-9 each pair an absence on the card with a presence in the record.
@@ -18,6 +20,8 @@
 # case says before MUT-1 to MUT-3 read their refusals, and LEN-2, ANY-2 and ANY-5 show the same checks pass the cards drawn.
 # ANY-0 proves the made run draws every decision and section before ANY-1 to ANY-5 read it; ANY-2 reads more than 20
 # lines outside, and ANY-5 pairs each count line with the record's entries under its section.
+# CELL-0 proves the spec's copy draws as written before CELL-2 reads a refusal of it; CELL-3 proves the decision
+# extractor finds the kept card's decision before CELL-5 counts it over the shared cell.
 
 set -uo pipefail
 
@@ -33,6 +37,37 @@ gc() { /usr/bin/grep -c "$@"; }
 gq() { /usr/bin/grep -q "$@"; }
 FR_REC="$FR/bionic/.bionic/docs/record/wave-60-read-the-log"
 frozen_run "$FR" || { echo "release-card-shape: the frozen run was not built" >&2; exit 1; }
+
+section "EARLY: a card drawn before every review is read counts no criterion proved that the auditor left standing"
+# fails-when: a card drawn early, holding none of the gate's settles, counts a criterion proved, or confirmed by the
+# person, while the auditor's finding on it stands, or says every criterion is proved or waived.
+EARLY_OUT="$SANDBOX/early.out"
+frozen_draw "$FR" --preview > "$EARLY_OUT" 2> /dev/null
+# early_line <pattern> -> how many lines of the early card open with it
+early_line() { gc -E -- "^$1" "$EARLY_OUT"; }
+expect_eq "EARLY-0 precondition: the kept run's card is drawn early, its structure review unread past the last fix" "1" \
+  "$(early_line '- Not ready for your decisions: structure unregistered at 37a5cc9b\.$')"
+expect_eq "EARLY-1 the acceptance line counts AC-12.1 and AC-33.3 not confirmed by the auditor and none confirmed by the person, and the bottom line names both not proved and never says every criterion is proved or waived" \
+  "1|0|1|0" \
+  "$(early_line '❔ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor$')|$(gc 'confirmed by you' "$EARLY_OUT")|$(early_line '- 2 criteria not proved: AC-12\.1 and AC-33\.3')|$(early_line '- Every criterion is proved or waived')"
+
+# The structure review the kept run owes past its last fix, laid as a run registers one: the critic's dispatch in the
+# log, its record answering each check and each call, then proof-add. The card is then drawn ready.
+FR_REVIEW=record/wave-60-read-the-log/critic-structure-4.md
+{ printf 'reviewed: 0950c6e4d5623807350017b0000bb51459d5a3b4..%s\nquestion: structure\nresult: pass\nscope: piece\n' "$FR_HEAD"
+  awk '/^- \*\*[a-z][a-z-]*\*\*/ { s = $0; sub(/^- \*\*/, "", s); sub(/\*\*.*$/, "", s); print "check: " s " PASS read past the last fix" }' \
+    "$BIONIC_SCRIPTS_DIR/payload/context/checks-structure.md"
+  _fr_env "$FR" bash -c '. "$1/payload/scripts/lib/loader.sh" && bionic_need roster.sh calls_since && calls_since "$PWD/$2"' \
+    _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL" | cut -f1 | awk 'NF { print "call: " $1 " PASS read past the last fix" }'
+  printf '\nfindings: 0\n'; } > "$FR/bionic/.bionic/docs/$FR_REVIEW"
+_fr_env "$FR" bash -c '. "$1/tests/lib/run-log.sh" && . "$1/tests/lib/seal-fixture.sh" || exit 1
+  plan="$PWD/$2"; log="$(run_log "$plan")" || exit 1
+  printf "run/v1|ev=dispatch|row=T20|name=T20-r4|role=bionic:critic|session=8e3dfc64-3ec3-4afd-9580-d1ff3569e3b8|questions=structure|deliverable=.bionic/docs/%s|files=.bionic/docs/%s|at=2026-12-12T18:19:00Z\n" "$3" "$3" >> "$log"
+  seal_fixture "$plan" "$log"' _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL" "$FR_REVIEW"
+_fr_env "$FR" bash "$BIONIC_HOOKS_DIR/session-poker.sh" proof-add review "$FR_REVIEW" --question structure --reader T20-r4 \
+  > "$SANDBOX/review.out" 2>&1
+expect_eq "EARLY-2 precondition: the structure review past the last fix is registered at the card's head, passing" "1" \
+  "$(gc -F "kind=review head=$FR_HEAD evidence=$FR_REVIEW question=structure reader=T20-r4 result=pass" "$SANDBOX/review.out")"
 
 section "BASELINE: the card drawn over the frozen 2.9.0 run equals the kept text; a preview writes nothing, the acting draw its records"
 # fails-when: the copy stands anywhere but the card's head, or keeps a remote a draw could reach; the card's code draws other
@@ -277,5 +312,41 @@ expect_eq "MUT-0 precondition: the long copy holds one line past the constant ou
 expect_eq "MUT-1 AC-7.4 the card one line too long is refused by the length check alone" "outside" "$(shape_refusals "$M_LONG")"
 expect_eq "MUT-2 AC-7.4 the card with its decisions moved last is refused by the order checks" "first order" "$(shape_refusals "$M_LAST")"
 expect_eq "MUT-3 AC-7.4 the card with one decision of seven lines is refused, naming the decision, by the decision check alone" "decision" "$(shape_refusals "$M_DEC")"
+
+section "CELL: a Criterion cell holds criterion ids joined by commas; the design card refuses any other words, naming the cell"
+# fails-when: the design card draws a spec whose Criterion cell holds words that are no criterion, so the cell is skipped
+# or read as one name later; it refuses a cell naming two criteria; the release card's decision for a criterion of a
+# shared cell leaves out that row's approach, or names the pair as one criterion.
+FR_SPEC="$FR/bionic/.bionic/docs/specs/epic-23-bionic-tech-debt/wave-60-read-the-log.spec.md"
+# cell_card <cell> -> the design card over a copy of the frozen spec with one Criterion cell reading <cell>: `rc=<exit>`
+# and its stderr
+cell_card() {
+  local c="$SANDBOX/cell.spec.md"
+  awk -v cell="$1" '{ if (index($0, "| REQ-12 |") == 1) sub(/[|] AC-12[.]1 [|]/, "| " cell " |"); print }' "$FR_SPEC" > "$c"
+  bash "$CARD_SH" step2 "$c" > /dev/null 2> "$SANDBOX/cell.err"; printf 'rc=%s\n' "$?"; cat "$SANDBOX/cell.err"
+}
+expect_eq "CELL-0 precondition: the frozen spec holds the AC-12.1 row, and its copy draws as written, exit 0" "1|rc=0" \
+  "$(gc '^| REQ-12 | [^|]* | AC-12\.1 |' "$FR_SPEC")|$(cell_card 'AC-12.1')"
+expect_eq "CELL-1 AC-11.2 a cell naming two criteria, with or without a blank after the comma, draws" "rc=0|rc=0" \
+  "$(cell_card 'AC-12.1, AC-33.3')|$(cell_card 'AC-12.1,AC-33.3')"
+for CELL_WORDS in 'see AC-12.1 and AC-33.3' 'AC-12.1 the card over wave 58' 'AC-12.1,'; do
+  CELL_OUT="$(cell_card "$CELL_WORDS")"
+  expect_eq "CELL-2 AC-11.2 a cell reading '$CELL_WORDS' is refused at the design card, naming its row and the cell" "rc=64|1" \
+    "$(printf '%s\n' "$CELL_OUT" | head -1)|$(printf '%s\n' "$CELL_OUT" | gc -F "REQ-12: the Criterion cell '$CELL_WORDS'")"
+done
+# The release card over the frozen run with one criterion moved into another's cell: each is its own decision, and
+# each sentence names the shared row's approach.
+CELL_APPROACH="2.8.0's card over wave 58's run, and each fixed line driven"
+cell_decisions() { gc -E "^[0-9]+\. AC-(12\.1|33\.3) \($CELL_APPROACH\)" "$1"; }
+expect_eq "CELL-3 precondition: the kept card holds AC-12.1's decision with its row's approach, and AC-33.3's with its own" "1|1" \
+  "$(cell_decisions "$CARD_OUT")|$(gc -E '^[0-9]+\. AC-33\.3 \(the numbers record read as text' "$CARD_OUT")"
+awk '{ if (index($0, "| REQ-33 |") == 1 && index($0, "| AC-33.3 |")) next
+       if (index($0, "| REQ-12 |") == 1) sub(/[|] AC-12[.]1 [|]/, "| AC-12.1, AC-33.3 |"); print }' "$FR_SPEC" > "$SANDBOX/shared.spec.md" \
+  && cp "$SANDBOX/shared.spec.md" "$FR_SPEC"
+frozen_draw "$FR" --preview > "$SANDBOX/cell-card.out" 2> "$SANDBOX/cell-card.err"; CELL_RC=$?
+expect_eq "CELL-4 the frozen spec now holds the two criteria in one cell and no AC-33.3 row of its own, and the card draws, exit 0" "1|0|0" \
+  "$(gc -F '| AC-12.1, AC-33.3 |' "$FR_SPEC")|$(gc -F '| AC-33.3 |' "$FR_SPEC")|$CELL_RC"
+expect_eq "CELL-5 AC-11.1 each criterion of the shared cell is its own decision, its sentence naming the shared row's approach" "2" \
+  "$(cell_decisions "$SANDBOX/cell-card.out")"
 
 finish

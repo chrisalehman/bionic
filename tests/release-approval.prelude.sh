@@ -1,5 +1,5 @@
 # The world and the helpers both parts of the release approval card's suite share (hooks/session-poker.sh `release-approval` and `reply`,
-# payload/scripts/card.sh `early`). Sourced by release-approval-2.test.sh after resolve-roots.sh and assert.sh; not a suite.
+# payload/scripts/card.sh `early`). Sourced by release-approval-2.test.sh and -3 after resolve-roots.sh and assert.sh; not a suite.
 #
 # FIXTURE FIDELITY: a real repository on `wave/01-fixture`, base B, a code commit C, then the release text's commit R touching CHANGELOG.md alone;
 # a double wave plan the real gate admits at Steps 6 to 8, every proof an event in the shape `proof_event` appends, five reading records, one
@@ -136,3 +136,73 @@ fc_published() {  # <row> <commit> -> a landing's events: its suites ready, its 
   printf 'run/v1|ev=verdict|row=%s|commit=%s|suite=a.test.sh|result=green|log=/fixture/%s.log|at=2026-10-12T13:55:00Z\n' "$1" "$2" "$1"
   printf 'run/v1|ev=published|row=%s|commit=%s|kind=land|by=w-%s|why=landed|at=2026-10-12T14:00:00Z\n' "$1" "$2" "$1"
 }
+
+# What the card counts it lists in the record its draw writes, one section a kind (`card.sh release-kinds`).
+FC_FACTS="$FC_REC/release-facts.md"
+gc() { /usr/bin/grep -c "$@"; }
+fc_nrel() { fc_appr release | gc .; }  # -> how many release approvals stand
+fc_retype() { fc_typed "$FC_WD" "$FC_WR" "$@"; }  # the transcript back to the two whole answers
+fc_reply() { poke "$RFC" reply; }
+fc_changelog() { s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture release' >/dev/null; }
+fc_ap() { poke "$RFC" approve "$@"; }
+fc_inplace() { "${@:2}" "$1" > "$1.new" && mv "$1.new" "$1"; }  # <file> <command>...: the file run through the command
+fc_after_t2() { fc_inplace "$1" awk -v r="$2" '{ print } /^\| T2 \|/ { print r }'; }  # <page> <row>: the row added after T2
+fc_entries() { awk -v k="$1" '/^## / { f = ($2 == k); next } f && /^- / { print substr($0, 3) }' "$2" 2>/dev/null; }  # <kind> <record>
+fc_facts() { fc_entries "$1" "$FC_FACTS"; }  # <kind> -> the entries the card's record lists under that kind, one a line
+# The orchestrator's calls: fc_calls <sort> -> the entries calls.md lists under that sort; fc_call_lines -> their
+# section on the card, its line folded.
+fc_calls() { fc_entries "$1" "$FC_REC/calls.md"; }
+fc_deferred() { for f; do printf 'run/v1|ev=finding|ref=%s|severity=S3|reach=on|to=deferred|title=t|at=2026-10-12T12:10:00Z\n' "$f"; done; }  # <ref>... -> the log line of a deferred S3 finding for each
+fc_out() { printf '%s\n' "$FC_OUT" | "$@"; }  # <command> [<arg>...] -> the card through it
+fc_call_lines() { fc_out awk 'f && $0 == "" { exit } index($0, "Orchestrator'"'"'s calls — ") == 1 { f = 1 } f'; }
+fc_count() { fc_out gc -x -- "$1 — record/wave-x/release-facts.md"; }  # <n noun> -> 1 when the card prints that count line
+# fc_carried -> the card's carried findings, one a line, as drawn under Findings' "Carried as known limits"
+fc_carried() { fc_under Findings | awk 'f && !/^  / { exit } f { print } $0 == "Carried as known limits" { f = 1 }'; }
+# The card's decisions, first on it: from the line under the opening line to the first blank line.
+fc_decisions() { fc_out awk 'NR > 2 && $0 == "" { exit } NR > 2 { print }'; }
+# fc_decision <words> -> the one decision whose lines, joined, hold <words>: its heading and the lines under it
+fc_decision() {
+  fc_decisions | awk -v w="$1" '
+    function done() { if (b != "" && index(f, w)) printf "%s", b; b = ""; f = "" }
+    /^[0-9]+\. |^- Not by reply: / { done() }
+    { b = b $0 "\n"; t = $0; sub(/^ +/, "", t); f = f " " t }
+    END { done() }'
+}
+# fc_ask <key> <its text> -> the ask opened in the run's log, as a landing over its budget opens one
+fc_on_log() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" "${@:4}"' _ "$FC_LIB" "$RFC" "$PFC" "$@" ) 2>/dev/null; }  # <owed.sh function> [<arg>...] over the run's log
+fc_relask() { BIONIC_NOW_EPOCH=1767261600 fc_on_log owed_open --answers approved approve:release "approve: release" r >/dev/null; }
+fc_typed_id() { jq -c --arg t "$1" --arg u "$2" --arg s "${3:-2099}-01-01T00:00:00.000Z" '.message.content = $t | .timestamp = $s | .uuid = $u' "$FC_FX/typed.jsonl" >> "$FC_TX"; }  # <answer> <uuid> [<year>], appended
+fc_ask() { fc_on_log owed_open "$1" "budget: ${1#budget:}" "$2" >/dev/null; }
+# fc_answers <decision> -> its answer lines, `- <answer>: <what it does>` on the card, each joined with the lines it
+# wraps onto and read without its dash
+fc_answers() { printf '%s\n' "$1" | awk '/^   - / { if (a != "") print a; a = substr($0, 6); next } /^     / && a != "" { t = $0; sub(/^ +/, "", t); a = a " " t } END { if (a != "") print a }'; }
+fc_show() { printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8; }
+fc_reset() { git -C "$RFC" reset -q --hard "$FC_R"; }
+fc_unpage() { rm -f "$FC_REC"/release-approval-*.md "$@"; }
+fc_in() { ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$@" ); }
+fc_tests() { fc_under Tests | fc_flat; }
+FC_READER="$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh"
+fc_lib() { bash -c '. "$1/roots.sh"; . "$1/proof.sh"; '"$1" _ "$FC_LIB" "$PFC" "$RFC" "${@:2}" 2>/dev/null; }  # <script> [<arg>...] -> its output with lib/proof.sh loaded: $2 the plan, $3 the repo, $4... the args
+fc_copy() { mkdir -p "$1/payload" && cp -R "$BIONIC_HOOKS_DIR" "$1/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$1/payload/scripts"; }  # <dir> -> a copy of the code under test there, to plant a defect in
+fc_aw() { fc_record adversarial-whole adversarial whole "$@"; }
+cv_mark() { fc_under Reviews | awk -v q="$1 — " 'index($0, q) { print $1; exit }'; }
+fc_sdec() { fc_under Findings | awk 'f && /^[^ ]/ { exit } f { print } /^Awaiting your decision/ { f = 1 }' | fc_flat; }  # -> the decisions under Findings, flat
+fc_t6_row() {  # <page> -> the page with T6's Tasks row after T2's, dispatched
+  fc_after_t2 "$1" '| T6 | 4 | build | fix the x message · born: review | — | 30 | REQ-1 | lib/x.sh | — |'
+  printf 'run/v1|ev=dispatch|row=T6|name=implementor|at=\n' >> "$FC_EV"
+}
+# A fix landed past the head, off the head's line until a section moves the head to it.
+FC_F6="$(s57_commit "$RFC" lib/x.sh 'T6: the fix that greens a')"; fc_reset
+# The covered world's card is drawn once, acting, before any section: every section whose control is that world reads
+# its output, its exit and the records it wrote from here, so no section draws the same card again to read one more line.
+setup_section "the covered world's card, drawn once"
+FC_GOOD_REC="$TMPROOT/fc-good"; mkdir -p "$FC_GOOD_REC"
+fc_plan "$FC_GOOD"; fc_page; FC_GOOD_RC="$FC_RC"; FC_GOOD_OUT="$FC_OUT"
+for f in release-facts.md calls.md hand-acts.md; do [ ! -f "$FC_REC/$f" ] || cp "$FC_REC/$f" "$FC_GOOD_REC/"; done
+fc_good() {  # -> FC_RC, FC_OUT and the card's records as that one draw left them
+  local f; FC_RC="$FC_GOOD_RC"; FC_OUT="$FC_GOOD_OUT"
+  for f in release-facts.md calls.md hand-acts.md; do rm -f "$FC_REC/$f"; [ ! -f "$FC_GOOD_REC/$f" ] || cp "$FC_GOOD_REC/$f" "$FC_REC/"; done
+}
+expect_eq "GOOD-0 precondition: the covered world's card renders (exit 0), its Tests block and its record written" "0|yes|yes" \
+  "$FC_GOOD_RC|$(fc_has "$FC_GOOD_OUT" 'whole suite: ')|$([ -s "$FC_GOOD_REC/release-facts.md" ] && echo yes)"
+fc_unpage

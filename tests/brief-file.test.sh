@@ -31,6 +31,9 @@
 #            head to the working head, its findings and each fix task with its landing.
 #   §DIAGNOSIS-READ a review after a failed confirming read and its diagnosis holds the diagnosis and asks whether
 #            its cause is gone.
+#   §REVIEW-RUNS an approved review row starts with no role typed, as the one role its questions are dealt to; its
+#            brief's Suites hold the tests its task cell's reruns mark names, beside the range it reads, and it stays a
+#            reader with no tree; a row whose questions are two roles' is refused naming the deal.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -422,6 +425,7 @@ KSP="$KS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "
   printf '## T8 — a verb built here\n\nRun bash /x/hooks/session-poker.sh floor-run first.\n\n'
   printf '## T1 — the row left as approved\n\nRulings: the approved words.\n\n'
   printf '## T2 — the row edited after approval\n\nRulings: the approved design.\n'
+  plan_fixture_criteria
 } > "$KSP"
 bind_marker "$KS" "$KSP"
 KSL="$(run_log "$KSP")"
@@ -633,5 +637,48 @@ poke "$DR" brief R1 drfirst-R1
 expect_eq "DR-2 a brief whose failed reading is the question's first names its reading and no diagnosis (exit 0)" \
   "0|Failed reading (adversarial): $DR_R1 at $DR_C" "$RC|$(dr_lines drfirst-R1)"
 [ "$RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /'
+
+section "§REVIEW-RUNS: an approved review row starts as written: its reader follows from its questions, and its brief holds the tests its cell names and the code it reads (AC-12.1, AC-12.3)"
+# fails-when: start asks a review row for --role though its questions are one role's (RV-1, RV-2); the brief's Suites
+# are drawn from the Files cell only, so a stated test is left out (RV-3); naming the tests makes the row a writer, with a
+# tree and a re-run command (RV-4); or a row whose questions no one role holds starts on a guess (RV-5).
+RV_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
+RV="$(make_repo review-runs)"
+( cd "$RV" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
+RV_BASE="$(git -C "$RV" rev-parse HEAD)"; git -C "$RV" commit -q --allow-empty -m build; RV_HEAD="$(git -C "$RV" rev-parse HEAD)"
+RV_REC=record/wave-01-fixture
+RVP="$(plan_fixture --current 6 "$RV/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 6 | review | The critic reads it. It reads the build. · reruns: tests/a.test.sh, b.test.sh · questions: adversarial,structure | — | — | — | 30 | REQ-1 | $RV_REC/critic-adversarial.md, $RV_REC/critic-structure.md | — | — | pending |" \
+  "| T2 | 6 | review | The auditor reads it. It reads the proof. · questions: evidence | — | — | — | 30 | REQ-1 | $RV_REC/auditor-evidence.md | — | — | pending |" \
+  "| T3 | 6 | review | Both read it. They read it all. · questions: evidence,adversarial | — | — | — | 30 | REQ-1 | $RV_REC/auditor-evidence.md, $RV_REC/critic-adversarial.md | — | — | pending |" \
+  "| T4 | 4 | build | The build. | implementor | — | — | 30 | REQ-1 | lib/a.sh | — | — | landed |")"
+# A review row's artifact is its first record, as task-add writes it; the fixture writes it so the row stands as accepted.
+awk -F'|' -v OFS='|' -v b="$RV_BASE" '/^rigor: / { print "rigor: double"; next } /^base-sha: / { print "base-sha: " b; next }
+  $2 ~ /^ T[1-3] $/ { a = $9; sub(/,.*/, "", a); sub(/^ +/, "", a); $10 = " " a " " } { print }' "$RVP" > "$RVP.n" && mv "$RVP.n" "$RVP"
+printf '\n## T1 — The critic reads it\n\nRead the build.\n\n## T2 — The auditor reads it\n\nRead the proof.\n\n## T3 — Both read it\n\nRead both.\n' >> "$RVP"
+seal_fixture "$RVP" "$(run_log "$RVP")"; bind_marker "$RV" "$RVP"
+bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$RVP"
+RV_SUM="$(cksum < "$RVP")"; RVBD="$RV/.bionic/docs/$RV_REC/briefs"
+rv_type() { printf '%s\n' "$OUT" | sed -n 's/.*"subagent_type": *"\([^"]*\)".*/\1/p' | head -1; }
+poke "$RV" start T1
+expect_eq "RV-1 AC-12.1 a review row whose questions are the critic's starts with no role typed (exit 0), dispatched as the critic" \
+  "0|bionic:critic" "$RC|$(rv_type)"
+[ "$RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /'
+expect_eq "RV-1b …and the plan's bytes are as approved" "$RV_SUM" "$(cksum < "$RVP")"
+poke "$RV" start T2
+expect_eq "RV-2 a review row whose question is the auditor's at double rigor starts as the auditor (exit 0)" \
+  "0|bionic:auditor" "$RC|$(rv_type)"
+expect_eq "RV-3 AC-12.3 its brief's Suites are the tests the task cell's reruns mark names, beside the range it reads from the run's base" \
+  "Suites: a.test.sh, b.test.sh|Reviewed range: $RV_BASE..$RV_HEAD (scope: whole)" \
+  "$(grep '^Suites:' "$RVBD/T1.md")|$(grep '^Reviewed range:' "$RVBD/T1.md")"
+expect_eq "RV-3b …and a review row naming no tests is briefed Suites: none, the same extractor" "Suites: none" "$(grep '^Suites:' "$RVBD/T2.md")"
+expect_eq "RV-4 naming the tests leaves the row a reader: its Files are its two records, and its brief has a Files line but no Re-executes" \
+  "Files: $RV_REC/critic-adversarial.md, $RV_REC/critic-structure.md|0" \
+  "$(grep '^Files:' "$RVBD/T1.md" | sed 's|\.bionic/docs/||g')|$(grep -c '^Re-executes:' "$RVBD/T1.md")"
+expect_eq "RV-4b …and start made it no tree: the repository holds one worktree, its own" "1" "$(git -C "$RV" worktree list | wc -l | tr -d ' ')"
+poke "$RV" start T3
+expect_eq "RV-5 a review row whose questions are two roles' is refused (exit 1), naming the deal and offering the critic" \
+  "1|1|1" "$RC|$(printf '%s\n' "$OUT" | grep -c 'are dealt to different roles at double rigor')|$(printf '%s\n' "$OUT" | grep -c -- '--role bionic:critic')"
+POKE_BOUND="$RV_BOUND_WAS"
 
 finish

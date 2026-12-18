@@ -320,9 +320,12 @@ expect_eq "END-0 precondition: the bound run reads open" open "$(en_state)"
 poke end 'words nobody typed here'
 expect_eq "END-1 words passed to end: the usage error (exit 2), the run stays open, nothing is written" "2|open|0|0" "$PRC|$(en_state)|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
 poke end
-expect_eq "END-2 on the person's latest message: exit 0, the run reads abandoned" "0|abandoned" "$PRC|$(en_state)"
-expect_eq "END-3 one abandon line and one hand line, each carrying the words" "1|1" \
-  "$(en_n '|ev=abandon|.*said=stop this run here')|$(en_n '|ev=hand|what=end|.*why=stop this run here')"
+expect_eq "END-2a on words that state no end: exit 1, the run still open, one question asked" "1|open|1" "$PRC|$(en_state)|$(/usr/bin/grep -c 'Ask them: End the run' "$SB/poke.out")"
+jq -c '.message.content = "yes" | .uuid = "e0d00000-0000-4000-8000-000000000001" | .timestamp = "2099-01-01T00:00:00.000Z"' "$FX/typed.jsonl" >> "$CFG/$SID.jsonl"
+poke end
+expect_eq "END-2 on the person's yes to that question: exit 0, the run reads abandoned" "0|abandoned" "$PRC|$(en_state)"
+expect_eq "END-3 one abandon line and one hand line, each carrying the yes and its message" "1|1" \
+  "$(en_n '|ev=abandon|said=yes|message=e0d00000-0000-4000-8000-000000000001|')|$(en_n '|ev=hand|what=end|.*message=e0d00000-0000-4000-8000-000000000001|.*why=yes')"
 EN_A="$GR/run.log"; EN_B="$(wc -c < "$EN_A" 2>/dev/null | tr -d ' ')"
 expect_eq "O-3 end publishes after its abandon line: the record's run.log is the home's log as it stood, its last line the abandon" \
   "same|abandon" "$(head -c "${EN_B:-0}" "$GL" | cmp -s - "$EN_A" && echo same)|$(tail -n 1 "$EN_A" | sed -n 's/^run\/v1|ev=\([a-z]*\)|.*/\1/p')"
@@ -369,7 +372,7 @@ judged() {
   local k; rm -rf "${KT:?}"; mkdir -p "$KT"; world "$2" "${@:6}"; up; eval "$3"; gate "git commit -m x"; gate "git commit -m x"; E0="$GRC|$GLINE"; k="$(eval "$4")"
   expect_eq "$1: the run as sealed is refused, and lines laid by hand in a state at the old path are served by no read" "2|1|0" "${E0%%|*}|$(keep "$k" "$GP")"; GATE_BASH_ENV="$W_SHIM" gate "git commit -m x"; warned "$1"; expect_eq "$1: with the lines kept, refused as before: its exit and first line" "$E0" "$GRC|$GLINE"; eval "$5"; gate "git commit -m x"; expect_status "$1: the fact its verb wrote over them: admitted" 0 "$GRC"; }
 judged "Step 2's approval at 3, the person's approve over the kept line recorded" 3 : 'printf "run/v1|ev=approval|by=f|key=step2|said=approved|at=z\n"' 'typed "$SID" approved; asked 2; poke approve step2'
-poke approve step2; expect_eq "an approval the log holds is refused as recorded once, the log holding one" "1|1|1" "$PRC|$(/usr/bin/grep -c 'already holds the approval step2' "$SB/poke.out")|$(/usr/bin/grep -c '|ev=approval|key=step2|' "$GL")"
+poke approve step2; expect_eq "an approval the log holds, given again unchanged, answers already done, the log holding one" "0|1|1" "$PRC|$(/usr/bin/grep -c 'already done' "$SB/poke.out")|$(/usr/bin/grep -c '|ev=approval|key=step2|' "$GL")"
 pah() { bash -c "$R${1:-}"' proof_approved_head "$2" release' _ "$LIB" "$GP"; }; expect_eq "publish's consent reads no release approval laid at the old path, nor after a plain read primed its process's memory; the one its writer writes, it reads" "1|0|||$H" "$(keep "run/v1|ev=approval|key=release|by=intruder|head=$H|said=x|at=z" "$GP")|$(pah)|$(pah ' _proof_facts "$2" >/dev/null;')|$(bash -c "$R"' proof_approval_event "$2" release by=f "head=$3" said=approved' _ "$LIB" "$GP" "$H" >/dev/null; pah)"
 judged "a passing review of each question at 6" 6 'printf "fixture evidence\n" > "$GR/generic-evidence.md"; printf "run/v1|ev=proof|ac=AC-1.1|evidence=record/wave-x/generic-evidence.md|at=z\n" >> "$GL"; seal_fixture "$GP" "$GL"' 'for q in evidence adversarial structure; do printf "run/v1|ev=proof|kind=review|head=%s|question=%s|result=pass|scope=piece|reader=w-%s|evidence=record/wave-x/w-%s.md|at=z\n" "$H" $q $q $q; done' 'for q in evidence adversarial structure; do rd $q; done'
 export BIONIC_GATE_DIR="$SB/gatedir" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_SWAP_PCT=0; judged "the regression proof at 5" 5 : 'printf "run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-x/regression-run-%s.log|at=z\n" "$H" "$H"' 'poke regression-run --for T1; poke proof-add regression "$GR/regression-run-$H.log"' '| T1 | 5 | test | the whole run | test-runner | — | — | 10 | AC-1 | — | — | — | pending |'

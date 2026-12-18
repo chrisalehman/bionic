@@ -137,19 +137,12 @@ _setup_item_verb() {  # <name>
     duplicate:*)        say "settle the two copies of ${1#duplicate:} installed from different catalogs" ;;
     dependency:*)       say "enable the plugin ${1#dependency:}, which is installed but switched off" ;;
     tool:*)
-      # A stale row reads as a re-sync, a row restorable from the plugin cache as a restore.
+      # A row restorable from the plugin cache reads as a restore.
       if dep_registry_row_restorable "${1#tool:}"; then
         say "restore ${1#tool:}'s entry from the plugin cache, downloading nothing"
         return 0
       fi
-      _setup_verb_present="$(check_dep "${1#tool:}" 2>/dev/null)" || _setup_verb_present=""
-      _setup_verb_present="${_setup_verb_present#present=}"
-      _setup_verb_present="${_setup_verb_present%%|*}"
-      if [ "$_setup_verb_present" = "stale" ]; then
-        say "re-sync ${1#tool:}, which is stale against the shipped lockfile"
-      else
-        say "install ${1#tool:}"
-      fi ;;
+      say "install ${1#tool:}" ;;
     environment)        say "write bionic's environment settings to $(_dep_settings_file)" ;;
     claude-proxy)       say "add bionic's claude() shell function to $(rc_file 2>/dev/null || echo 'the shell rc')" ;;
     permission-mode)    say "set Claude Code's default permission mode to ${BIONIC_DEFAULT_PERMISSION_MODE}" ;;
@@ -430,7 +423,7 @@ _setup_install_one() {  # <name>
 }
 
 _setup_install_class() {  # <class>
-  local name raw present _setup_prev_all
+  local name raw present unsure
   # fd 3, not stdin: install_dep prompts.
   while IFS= read -r name <&3; do
     [ -n "$name" ] || continue
@@ -444,33 +437,16 @@ _setup_install_class() {  # <class>
       yes)
         item "$SETUP_OK" "$name" "present"
         ;;
-      stale)
-        # Re-synced, not re-offered. SETUP_ALL (install_dep's skip) is raised and put back by hand: a prefix
-        # assignment on a function call does not reliably unset, and would answer yes to every remaining row.
-        item "$SETUP_NIL" "$name" "stale against the shipped uv.lock — re-syncing"
-        _setup_prev_all="$SETUP_ALL"
-        SETUP_ALL=1
-        if _setup_install_one "$name"; then
-          SETUP_ALL="$_setup_prev_all"
-          item "$SETUP_OK" "$name" "re-synced"
-        else
-          SETUP_ALL="$_setup_prev_all"
-          action "re-sync ${name} by hand: $(_jit_fix_line "$name")"
-        fi
-        ;;
-      unknown)
-        [ "$SETUP_ALL" = "1" ] || item "$SETUP_NIL" "$name" "presence unknown — bionic cannot read whether this one is here"
-        if _setup_install_one "$name"; then
-          [ "$SETUP_ALL" = "1" ] && item "$SETUP_OK" "$name" "installed — $(_setup_extra_why "$name")"
-        else
-          action "install ${name} by hand: $(_jit_fix_line "$name") — bionic could not confirm whether it is already there; $(_setup_answer_yes "tool:${name}")"
-        fi
-        ;;
       *)
+        unsure=""
+        if [ "$present" = unknown ]; then
+          unsure="bionic could not confirm whether it is already there; "
+          [ "$SETUP_ALL" = "1" ] || item "$SETUP_NIL" "$name" "presence unknown — bionic cannot read whether this one is here"
+        fi
         if _setup_install_one "$name"; then
           [ "$SETUP_ALL" = "1" ] && item "$SETUP_OK" "$name" "installed — $(_setup_extra_why "$name")"
         else
-          action "install ${name} by hand: $(_jit_fix_line "$name") — $(_setup_answer_yes "tool:${name}")"
+          action "install ${name} by hand: $(_jit_fix_line "$name") — ${unsure}$(_setup_answer_yes "tool:${name}")"
         fi
         ;;
     esac
@@ -487,10 +463,8 @@ _setup_extra_why() {  # <name>
     '@pencil.dev/cli') echo "the Pencil design tool's command line, for turning design files into code." ;;
     '@playwright/cli') echo "the browser driver bionic's verification route uses; without it, browser checks are skipped rather than run." ;;
     chrome-devtools) echo "the deep-inspection browser server (Lighthouse, traces, profiling) the verification route escalates to." ;;
-    playwright-chromium) echo "the headless Chromium build the diagram renderer drives; without it, diagrams cannot be rendered." ;;
     motion)          echo "an animation library pre-warmed into the pnpm store so design work does not stop to fetch it." ;;
     impeccable)      echo "the design skill pack every UI route uses; without it, design work runs on defaults." ;;
-    excalidraw-renderer) echo "the synced uv project that renders excalidraw diagrams to PNG, kept at a stable machine-local path that survives a plugin update; without it, diagrams cannot be rendered." ;;
     humanizer)       echo "a skill that rewrites text so it stops reading as though a model wrote it." ;;
     document-skills) echo "skills for reading and writing Word, Excel, PowerPoint and PDF files." ;;
     example-skills)  echo "Anthropic's own example skills — art, canvas design, brand guidelines and more." ;;

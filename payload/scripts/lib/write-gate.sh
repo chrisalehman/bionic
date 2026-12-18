@@ -60,14 +60,13 @@ Nothing that gates or reviews this run reads the store. Reading it stays open." 
       WG_DETAIL="This $1 changes $2, in the seal's home ($3).
 The home holds the seals and bindings that vouch for each run, and only the tool's own writers
 change it, engaged or not. Reading the home stays open." ;;
-    misplaced)  # <docs root> <subdir> <project root>
+    misplaced)  # <docs root> <subdir>
       WG_FACT="this artifact is outside the docs root"; WG_FIX="write it under the docs root"
       WG_DETAIL="canonical-sdlc artifact '$BASENAME' is misplaced.
 Path: $FILE_PATH
 It declares canonical-sdlc frontmatter but does not live under this project's docs root.
 Docs root: $1
-Fix: write it under $1/$2/ instead.
-     (the docs root is <project>/.bionic/docs by default; override with 'docs-root:' in $3/.bionic/config.yaml)" ;;
+Fix: write it under $1/$2/ instead." ;;
     unpinned)  # <target .bionic> <pinned .bionic>
       WG_FACT="this write targets an unpinned .bionic root"; WG_FIX="write under the pinned root"
       WG_DETAIL="artifact write targets '$1', not this project's pinned .bionic root.
@@ -151,9 +150,6 @@ Fix: leave 'canonical_sdlc_version: 15' as it stands, and write the change in th
     bad-cap)  # <fix-cap>
       _write_gate_frame "that fix-cap is no count" "a whole number, or a percent" \
         "invalid fix-cap: '$1' — allowed: a whole number (2) or a percent of the plan's ## Tasks rows (10%)" ;;
-    bad-loop-cap)  # <review-loop-cap>
-      _write_gate_frame "that review-loop-cap is no count" "a whole number" \
-        "invalid review-loop-cap: '$1' — allowed: a whole number of failed passes of the loop for one question (3)" ;;
     bad-walk)  # <walk>
       _write_gate_frame "that walk is not required or exempt" "use required or exempt" \
         "invalid walk: '$1' — allowed: required|exempt" ;;
@@ -254,9 +250,8 @@ Fix: group the REQs under three to six '## <theme>' sections, each opening on on
 }
 
 # write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> <has cap> <cap>
-#     [<has loop cap> <loop cap>]
 #     The header refusals, in this order: a declared `mode:`; the triple missing, then outside its sets; a
-#     present review-cadence:, fix-policy:, fix-cap: or review-loop-cap: outside lib/run.sh's vocabulary; a walk: that is neither
+#     present review-cadence:, fix-policy: or fix-cap: outside lib/run.sh's vocabulary; a walk: that is neither
 #     word. rc 0 with WG_FAULT the refusal key and its facts, for write_gate_refuse after the artifact; rc 1 and
 #     WG_FAULT empty when the header holds none.
 write_gate_header_fault() {
@@ -283,7 +278,6 @@ write_gate_header_fault() {
   if [ "${10}" = 1 ]; then
     { [ -n "$cap" ] && fix_cap_render "$cap" "$rigor" 0 >/dev/null; } || { WG_FAULT=(bad-cap "$cap"); return 0; }
   fi
-  [ "${12:-0}" != 1 ] || review_loop_cap_ok "${13:-}" || { WG_FAULT=(bad-loop-cap "${13:-}"); return 0; }
   case "$walk" in
     ''|required|exempt) ;;
     *) WG_FAULT=(bad-walk "$walk"); return 0 ;;

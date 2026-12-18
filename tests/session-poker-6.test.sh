@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §REPLY-SEQ, §BRIEF-PINS,
-# §AMEND-NARROW, §REVIEW-FILES. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
+# §AMEND-NARROW, §REVIEW-FILES, §RED-ROUTE. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
 
 set -uo pipefail
 
@@ -153,7 +153,6 @@ sev_rec r-pri-ok flag "findings: 1" "finding: 1 S2 off - written as the table wr
 sev_add r-pri-ok
 expect_eq "SEV-table4 …and one that writes the table's own priority registers (exit 0)" "0" "$RC"
 
-# fails-when: registration takes a finding to fix or defer with no sentence for the person, or asks one of a note.
 sev_rec s-nosaid flag "findings: 2" "finding: 1 S3 on - a side path breaks" "finding: 2 S4 off - a typo"
 sev_rec s-nofix fail "findings: 1" "finding: 1 S1 on lib/a.sh:2 data lost" "shown: 1 bash lib/a.sh --lose"
 for f in s-nosaid s-nofix; do
@@ -413,8 +412,6 @@ POKE_BOUND="$SEV_BOUND_WAS"
 
 section "§FLAG-FINDING: a structure flag is a numbered finding rated on the harm table, and a debt: line is no line of a review's grammar"
 # A duplication is rated S2 on, which the table sends to fix, so the reuse check that raises it answers FAIL beside it.
-# fails-when: a debt: line is read as a finding again, so a flag with no numbered finding reads flag and never reaches the
-# card's count.
 ff_rows() { bash -c '. "$1"; proof_findings "$2" | cut -f1-5 | tr "\t" " " | paste -sd"|" -' _ "$SEV_LIB" "$SEV_DIR/$1.md" 2>/dev/null; }
 sev_st ff-dup fail FAIL "findings: 1" "finding: 1 S2 on lib/b.sh:2 tree_count is counted again beside lib/c.sh:5" \
   "shown: 1 grep -n tree_count lib/b.sh lib/c.sh" "sentence: 1 Two copies of the tree count can drift apart."
@@ -428,7 +425,6 @@ expect_contains "FF-3 a FLAG check whose flag is written only as a debt: line is
   "its findings give pass" "$(sev_stread ff-debt)"
 
 section "§NO-DEBT: the debt verb is gone: each of its subcommands is refused as an unknown verb and writes nothing"
-# fails-when: the verb's arm is left in session-poker.sh, so a subcommand answers or writes the run's log.
 ND_LOG="$(run_log "$PSEV")"; mkdir -p "${ND_LOG%/*}"
 printf 'run/v1|ev=%s\n' 'debt|concept=tree_count|kind=duplicate|sites=lib/b.sh:2|raised-by=record/x.md|touches=1|at=2026-10-01T00:00:01Z' > "$ND_LOG"
 cp "$ND_LOG" "$TMPROOT/nd-before"
@@ -523,7 +519,6 @@ expect_eq "VG-2f a record carrying the scope the brief printed registers on its 
 /usr/bin/grep -v '^| R9 |' "$PVG" > "$PVG.tmp" && mv "$PVG.tmp" "$PVG"
 
 # §CUR7-COVERED: prose landed past the whole run is green, code landed past it is unproved
-# fails-when: prose past the run reads unproved; code past it reads green; a word at another head admits it.
 VG_C2="$(s57_commit "$VG_WT" lib/b.sh C2)"
 printf 'Gating: 3 passed, 0 failed\n' | regression_fixture "$PVG" "$VG_DIR/whole-c2.log" "$VG_C2" 0 0
 poke "$RVG" proof-add regression record/wave-01-fixture/whole-c2.log
@@ -642,8 +637,6 @@ expect_eq "RS-4 AC-13.3 'all recommended' takes the orchestrator's choice on eac
 
 # A reply is the person's when it is a whole message they typed after the card's ask opened; the same message typed
 # only before is not, nor a quote lifted from a longer one. A message typed with its line breaks is folded.
-# fails-when: a whole reply typed after its ask is refused; one typed only before it, or a quote inside a longer
-# message, is taken; a reply typed with a line break is refused for its shape.
 RS_CARRY="${RS_FIND/pick=other/pick=default}"
 rs_page "$RS_CARRY"
 rs_typed "$(rs_iso $((RS_CLOCK - 60))).000Z" 'all default'
@@ -690,14 +683,14 @@ expect_eq "RS-9b AC-18.3 a question's waiver, its ask's answer typed with a line
   "$RC|$(/usr/bin/grep -c "|ev=waiver|question=structure|.*|said=waive|message=$RS_ID|" "$VG_LOG")"
 RS_TWOJ=$'judge from this head on.\nIts copy of the check is the one.'
 rs_typed 2026-10-21T00:03:00.000Z "$RS_TWOJ"
+RS_JN="$(rs_approval judge | /usr/bin/grep -c .)"; poke "$RVG" check-from
+expect_eq "RS-9c0 a message that states no move of the judge moves nothing (exit 1)" "1|$RS_JN" "$RC|$(rs_approval judge | /usr/bin/grep -c .)"
+rs_typed 2026-10-21T00:04:00.000Z $'check from\nhere'
 poke "$RVG" check-from
 expect_eq "RS-9c AC-18.3 the judge moved on the person's latest message, its line break recorded folded (exit 0)" "0|1" \
-  "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=judge from this head on. Its copy of the check is the one.|')"
+  "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=check from here|')"
 
 section "§REPLY-PART: a message that answers some of the card's decisions settles those, each in the order typed, and the card's ask closes on the one that settles its last"
-# fails-when: a message naming some decisions defaults the others, or is read again by a later reply; an item's ask
-# closes naming no message; an answer to one decision keeps another from being taken; the card's ask closes before its
-# last decision is settled; yes is taken as the release's approval.
 RS_CLOCK=1792541400; RS_PA='approve release'; RS_PB="key=row:AC-1.1|default=waive AC-1.1|$RS_ROW"
 rs_page "key=approve:release|default=$RS_PA|other=-|pick=default|choices=approve/withhold|why=-" "$RS_PB"
 rs_typed 'yes'
@@ -722,7 +715,6 @@ section "§REPLY: one reply is one write, and 'approved' is the release card's a
 # The reply reads every item and makes every decision's checks before it writes, composes each decision's lines in its
 # own process, and appends them to the run's log in one write, so once under one seal; a refusal anywhere writes
 # nothing. The word approved takes every recommendation, as all recommended does.
-# fails-when: reply takes only numbered answers and the two `all` words; reply starts one verb, so one write, a decision.
 RP_KEPT="$RS_H|$RS_P"; RP_H="$(s57_commit "$VG_WT" lib/c.sh C4)"; RS_H="$RP_H"; RS_P="$VG_DIR/release-approval-${RS_H:0:8}.md"
 rs_page 'key=approve:release|default=approve release|other=-|pick=default|choices=approve/withhold|why=-'
 rs_typed 'approved'; RS_M1="$RS_ID"
@@ -762,8 +754,6 @@ expect_eq "RP3 REQ-15 a reply whose second decision is refused writes neither, a
   "1|0|0|1" "$RC|$(( $(rp_waivers) - RP_WAS ))|$(/usr/bin/grep -c '^applied: ' "$RS_P")|$(printf '%s' "$OUT" | /usr/bin/grep -c 'AC-77.7')"
 # Inside a held command (lib/proof.sh `proof_hold_begin`) a fold is carried over a line its own process appends; a
 # finding is not, it is folded again. The reply's one write puts a waiver line first and a finding move after it.
-# fails-when: the carry tests only the first line of the text put, so the held fold keeps the findings it had before
-# the reply and the deferral is not read in the same held command.
 rs_page "key=row:AC-1.1-h|default=waive AC-1.1|$RS_ROW" \
   "key=finding:$RS_F|default=finding-move $RS_F defer|other=-|pick=default|choices=carry/hold|why=carried this release|stated=It reads a side path."
 rs_typed 'all default'
@@ -934,7 +924,7 @@ expect_eq "RF-1 AC-9.1 the row's Files hold one record per question the rigor de
 expect_eq "RF-1b …and its artifact cell names the first, the record its landing takes" "$VC_REC/critic-evidence.md" "$(vc_cell T6 9)"
 ta_add "$VC" T7 6 review "a review on one record. The critic writes one record." critic — 30 REQ-1 "$VC_REC/critic.md" head
 s42_unchanged "RF-2 a review row written with one record for three questions" 1 "$VC_P"
-expect_contains "RF-2b …and the refusal names the rendered list" "$VC_THREE" "$OUT"
+expect_contains "RF-2b …and the refusal names the questions it owes a record each" "T7: its Files name 1 record(s), and a review row names one per question it owes (evidence adversarial structure)" "$OUT"
 TA_PASTE=1 ta_add "$VC" T7 6 review "a review on its three records. The critic writes three records." critic — 30 REQ-1 "$VC_THREE" head
 expect_eq "RF-3 control: a review row whose Files name its three records goes in as written, its artifact the first" \
   "0|$VC_THREE|$VC_REC/critic-evidence.md" "$RC|$(vc_cell T7 8)|$(vc_cell T7 9)"
@@ -978,13 +968,13 @@ expect_eq "RF-6 AC-5.2 --questions adversarial,structure with two records is adm
   "$RC|$(printf '%s' "$(vd_cell T12 4)" | /usr/bin/grep -c ' · questions: adversarial,structure')"
 ta_add "$VD" T13 6 review "the critic's code read. The critic reads the code once." critic — 30 REQ-1 "$VD_REC/critic.md" --questions adversarial,structure
 s42_unchanged "RF-6b …with one record it is refused" 1 "$VD_P"
-expect_contains "RF-6c …the refusal naming both questions' records" "$VD_TWO" "$OUT"
+expect_contains "RF-6c …the refusal naming both questions" "T13: its Files name 1 record(s), and a review row names one per question it owes (adversarial structure)" "$OUT"
 TA_PASTE=1 ta_add "$VD" T13 6 review "the critic's code read. The critic reads the code once." critic — 30 REQ-1 — --questions adversarial,structure
 expect_eq "RF-6d control: the same row with no Files is given one record per declared question, no more" "0|$VD_TWO" "$RC|$(vd_cell T13 8)"
+# With no operand the rigor's full deal is owed; at double it is two roles', so no one reader can start the row.
 TA_PASTE=1 ta_add "$VD" T14 6 review "the critic's whole read. The critic reads the run once." critic — 30 REQ-1 —
-VD_THREE="$VD_REC/critic-evidence.md, $VD_REC/critic-adversarial.md, $VD_REC/critic-structure.md"
-expect_eq "RF-7 RF-1 holds: with no operand the rigor's full deal is owed, three records" "0|$VD_THREE" "$RC|$(vd_cell T14 8)"
-expect_eq "RF-7b …and the cell carries no declaration" "0" "$(printf '%s' "$(vd_cell T14 4)" | /usr/bin/grep -c 'questions:')"
+s42_unchanged "RF-7 a review row declaring no questions at double, whose full deal two roles hold, is refused" 1 "$VD_P"
+expect_contains "RF-7b …naming each role's questions" "T14: evidence and adversarial and structure are dealt to different roles" "$OUT"
 
 ta_add "$VD" T15 6 review "a mixed read. A reader reads it." critic — 30 REQ-1 "$VD_REC/critic-evidence.md, $VD_REC/critic-adversarial.md" --questions evidence,adversarial
 s42_unchanged "RF-8 AC-5.2 --questions evidence,adversarial at double (the auditor's and the critic's) is refused as not dealt to one role" 1 "$VD_P"
@@ -1134,8 +1124,75 @@ ADV_PLAIN="$(sev_render plain)"; ADV_TREE="${ADV_PLAIN#*|}"; ADV_TREE="${ADV_TRE
 expect_eq "ADV-4 the render leaves the page as committed (render exit 0, page identical)" "0|0" \
   "${ADV_PLAIN%%|*}|$(cmp -s "$SEV_REPO/$ADV_PAGE" "$ADV_TREE/$ADV_PAGE"; echo $?)"
 
+section "§RED-ROUTE: the refusal of an outside own-call fix prints the route of a fix born of a failed run"
+RR="$(make_repo red-route)"; ( cd "$RR" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+RR_P="$(vc_plan "$RR" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |')"; vc_15 "$RR" "$RR_P"
+printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/x.log|owed=b.test.sh|at=2026-10-22T10:00:00Z\n' "$(git -C "$RR" rev-parse HEAD)" >> "$(plan_fixture_log "$RR_P")"
+seal_fixture "$RR_P" "$(plan_fixture_log "$RR_P")"
+printf '\n## T9 — Fix the red\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' >> "$RR_P"
+rr_row() { ta_put "$RR_P" "| T9 | 4 | build | Fix the red. It is green.$1 | — | 30 | REQ-1 | lib/zz.sh | — |"; }
+rr_row ' · born: own'; poke "$RR" task-add T9 --born own
+RR_CMD="${OUT##*run: }"; RR_CMD="${RR_CMD%%$'\n'*}"
+expect_eq "RR-1 an own-call fix outside the plan is refused (exit 1), printing the command for the suite the red owes" \
+  "1|bash ${BIONIC_HOOKS_DIR}/session-poker.sh task-add T9 --born regression:b.test.sh" "$RC|$RR_CMD"
+rr_row ' · born: regression'; RR_RC=0; ( cd "$RR" && env CLAUDE_CODE_SESSION_ID="$SID" bash -c "$RR_CMD" ) >/dev/null 2>&1 || RR_RC=$?
+expect_eq "RR-2 AC-14.1 the command as printed registers the fix (exit 0): one born event" "0|1" \
+  "$RR_RC|$(/usr/bin/grep -c '|ev=born|row=T9|reason=regression b.test.sh|' "$(plan_fixture_log "$RR_P")" || :)"
+
 section "§PROOF-USAGE: proof-add's usage says where its path is read from"
 poke "$AN" proof-add
 expect_contains "PU-1 proof-add with no operand names the docs root" "read from the docs root" "$OUT"
+
+section "§APPROVED-ROW: a row that reads as the approved plan has it is noted for its faults and started; a row new or changed since answers for its own"
+# A wait on a point with no reason is a fault of the row that waits. The approved plan holds five such rows; the verb
+# refuses a fault only in a row the plan's approved text does not hold as it stands.
+AR="$(make_repo approved-row)"; ( cd "$AR" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+ar_row() { printf '| %s | 4 | build | %s. It builds. | implementor | T2 | %s | REQ-1 | lib/%s.sh | pending | — | — |\n' "$1" "the row $1" "${2:-30}" "$1"; }
+AR_P="$(vc_plan "$AR" \
+  '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |' \
+  '| T2 | 4 | test | The run. It proves. · point | test-runner | T1 | 30 | REQ-1 | record/T2.md | pending | — | — |' \
+  "$(ar_row T3)" "$(ar_row T5)" "$(ar_row T7)" "$(ar_row T8)" "$(ar_row T9)")"
+for ar_id in T3 T5 T7 T8 T9; do printf '\n## %s — the row %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' "$ar_id" "$ar_id" >> "$AR_P"; done
+vc_15 "$AR" "$AR_P"; new_roster "$AR"
+AR_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
+poke "$AR" task-add T3
+expect_eq "AR-1 with no approved text kept, the row's own fault refuses it (exit 1), nothing born" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T3 cannot run as written')"
+bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$AR_LIB" "$AR_P"
+poke "$AR" task-add T3
+expect_eq "AR-2 the same row as the approved plan holds it is born (exit 0) with a note, where it was refused" "0|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "note — judged at the plan's approval")"
+verb_said
+expect_eq "AR-3 five faults known: the first is printed whole, and one line counts the other four (2 note lines)" "2|1" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: note —')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'note — 4 more')"
+poke "$AR" start T3 --role bionic:implementor
+expect_eq "AR-3b a held row's start is refused (exit 1), naming its wait" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'row T3 waits on T2')"
+sed -i '' 's/^| T5 \(.*\)| 30 | REQ-1/| T5 \1| 45 | REQ-1/' "$AR_P"
+poke "$AR" task-add T5
+expect_eq "AR-4 the row edited after the approval is refused (exit 1) for its own fault" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T5 cannot run as written')"
+awk -v row="$(/usr/bin/grep '^| T9 ' "$AR_P" | sed 's/T9/T6/g')" '{ print } /^\| T9 / { print row }' "$AR_P" > "$AR_P.new" && mv "$AR_P.new" "$AR_P"
+printf '\n## T6 — the row T6\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' >> "$AR_P"
+poke "$AR" task-add T6
+verb_said
+expect_eq "AR-5 a row new since the approval is refused (exit 1) for its own fault" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T6 cannot run as written')"
+
+section "§START-WAITS: start gives a review row the wait the tick gives, and names brief for one held for its failed reading"
+s59_world sw "proved: kind=review head=@A at=2026-10-04T10:01:00Z evidence=$S59_REL/w.md question=adversarial reader=w-crit result=fail scope=whole" \
+  "$S60_T1" "$(s59w_q T3 adversarial)" "$S59W_T5"
+poke "$R59W" start T3; SW_S="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'session-poker.sh brief T3')|$(printf '%s\n' "$OUT" | sed -n 's/.*waits on \(.*\); brief draws.*/\1/p')"
+s60_tick; SW_T="$(printf '%s\n' "$OUT" | sed -n 's/.*WAIT T3 — //p')"
+expect_nonempty "SW-0 the tick's wait line is read" "$SW_T"
+expect_eq "SW-1 start (exit 1) says the tick's wait and names brief" "1|1|$SW_T" "$SW_S"
+
+section "§GRANT-WORDS: an act no option may grant is refused in the list's own words"
+GW="$(make_repo grant-words)"; git -C "$GW" commit -q --allow-empty -m i; s34_plan "$GW" 4 >/dev/null
+gw() { bash -c '. "$1/owed.sh" && OWED_GRANTABLE="$OWED_GRANTABLE$2" && owed_grantable act:sweep-1; printf "%s|" $?; owed_grantable_words' _ "${S46_LIB%/*}" "$1"; }
+GW_W="$(gw '')"; poke "$GW" decisions put D1 'a grant' --holds none --options 2 --grants 1=act:land-T5
+expect_eq "GW-1 the refusal (exit 1) says the list" "1|an end of the run|1|1" \
+  "$GW_W|$RC|$(printf '%s' "$OUT" | /usr/bin/grep -cF "only ${GW_W#*|}.")"
+GW_A="$(gw $'\na sweep|act:sweep-*')"
+expect_eq "GW-2 an act added is granted and said" "0|, a sweep" "${GW_A%%|*}|${GW_A: -9}"
 
 finish

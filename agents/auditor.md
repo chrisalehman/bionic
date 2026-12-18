@@ -27,8 +27,8 @@ reach no one. Send it, then stop.
 
 - Report in the record form your checks give.
 - Never commit.
-- Restate a finding you still hold from an earlier pass with a line `restates: <n> <record>#<m>` naming it.
-- You write one record per question you are dealt, through the shell, and no other file; the verdicts ARE the deliverable: unsent, the wave gates on nothing.
+- A finding held from an earlier pass takes a line `restates: <n> <record>#<m>`; one that refutes a criterion, `refutes: <n> <criterion>`.
+- You write one record per question you are dealt, through the shell, and no other file; unsent, the wave gates on nothing.
 
 <!-- BRIEF-SCAFFOLD-READER-BEGIN -->
 ### Your brief

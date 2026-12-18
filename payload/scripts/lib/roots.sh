@@ -58,6 +58,13 @@ pr_template() {
   _roots_join "$1" "$v"
 }
 
+pr_draft() {  # <root> -> 0 true, 1 false or unset, 2 any other, printed: a typo is not off
+  local v
+  v="$(config_value "$1" pr-draft "")"
+  case "$v" in true) return 0 ;; ""|false) return 1 ;; esac
+  printf '%s' "$v"; return 2
+}
+
 # _roots_join <root> <value> -> <value> if absolute, else <root>/<value>: the rule every configurable root shares.
 _roots_join() {
   case "${2:-}" in
@@ -66,23 +73,26 @@ _roots_join() {
   esac
 }
 
-# bionic_root <root> -> <root>/.bionic, the state directory.
 bionic_root() {
   printf '%s\n' "$1/.bionic"
 }
 
-# docs_root <root> -> <root>'s `docs-root:` config value, joined onto <root> when relative, else <root>/.bionic/docs.
+# docs_root <root> -> <root>/.bionic/docs, whatever config.yaml says.
 docs_root() {
-  local root="$1" override
-  override="$(config_value "$root" "docs-root" "")"
-  if [ -n "$override" ]; then
-    _roots_join "$root" "$override"
-    return 0
-  fi
-  printf '%s\n' "$(bionic_root "$root")/docs"
+  printf '%s/.bionic/docs\n' "$1"
 }
 
-# tmp_root <root> -> <root>/.bionic/tmp, where every session-keyed state file lives.
+# docs_root_retired <root> -> the other folder an old `docs-root:` line names, so engage can say where; rc 1 if none.
+docs_root_retired() {
+  local v d
+  v="$(config_value "$1" docs-root "")"
+  [ -n "$v" ] || return 1
+  path_normal "$(_roots_join "$1" "$v")"; v="$PATH_NORMAL"
+  path_normal "$(docs_root "$1")"; d="$PATH_NORMAL"
+  [ "$v" != "$d" ] || return 1
+  printf '%s\n' "$v"
+}
+
 tmp_root() {
   printf '%s\n' "$(bionic_root "$1")/tmp"
 }
@@ -101,8 +111,7 @@ scratch_home_ours() {
   [ ! -L "$SCRATCH_HOME" ] && [ ! -L "$SCRATCH_SESSION" ] && [ -O "$SCRATCH_HOME" ]
 }
 
-# archive_root <root> -> where a closed run's directory is moved: the `archive-root:` value, joined onto <root> when
-# relative, else $HOME/bionic-archive.
+# archive_root <root> -> where a closed run is moved: `archive-root:`, else $HOME/bionic-archive.
 archive_root() {
   local root="$1" override
   override="$(config_value "$root" "archive-root" "")"
@@ -113,8 +122,7 @@ archive_root() {
   printf '%s\n' "${HOME:-/nonexistent}/bionic-archive"
 }
 
-# docs_tracked <root> -> the project's tracked home for durable records: the `docs-tracked:` value, joined onto
-# <root> when relative, else <root>/docs.
+# docs_tracked <root> -> the tracked home for durable records: `docs-tracked:`, else <root>/docs.
 docs_tracked() {
   local root="$1" override
   override="$(config_value "$root" "docs-tracked" "")"

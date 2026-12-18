@@ -391,20 +391,6 @@ run_write "$project/.bionic/docs/plans/epic-01-demo/walk-absent.plan.md" \
   "$(build_plan)"
 assert_eq "walk_absent exit 0" 0 "$HOOK_EXIT"
 
-echo
-section "review-loop-cap: a whole number when present"
-# fails-when: a cap that is no count is written, so the loop reads the default and not the person's setting.
-
-echo "review-loop-cap: 2 → allow"
-run_write "$project/.bionic/docs/plans/epic-01-demo/loop-cap.plan.md" "$(build_plan 'override=review-loop-cap: 2')"
-assert_eq "loop_cap_count exit 0" 0 "$HOOK_EXIT"
-
-echo "review-loop-cap: x → block, naming the key and what it takes"
-run_write "$project/.bionic/docs/plans/epic-01-demo/loop-cap-x.plan.md" "$(build_plan 'override=review-loop-cap: x')"
-assert_eq "loop_cap_x exit 2" 2 "$HOOK_EXIT"
-assert_contains "loop_cap_x names the value" "invalid review-loop-cap: 'x'" "$HOOK_STDERR"
-assert_contains "loop_cap_x names what it takes" "a whole number" "$HOOK_STDERR"
-
 # CRLF and CR-only artifacts must parse: an exact-match awk misses "---\r", and `tr -d '\r'` makes a CR-only file one
 # line.
 
@@ -702,8 +688,6 @@ Path: /p/x.plan.md" "$(wg bad-scale x.plan.md /p/x.plan.md huge)"
 wh() { bash -c '. "$1"; . "$2"; shift 2; write_gate_header_fault "$@"; echo "rc=$? ${WG_FAULT[*]}"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/run.sh" "$WG" "$@"; }
 assert_eq "WG-4 the header's first fault is named; a whole header has none" "rc=0 bad-scale huge|rc=0 mode|rc=1 " \
   "$(wh '' build double huge '' 0 '' 0 '' 0 '')|$(wh x build double wave '' 0 '' 0 '' 0 '')|$(wh '' build double wave '' 0 '' 0 '' 0 '')"
-assert_eq "WG-4b a present review-loop-cap: is a whole number: 3 passes, x and an empty one are named" "rc=1 |rc=0 bad-loop-cap x|rc=0 bad-loop-cap " \
-  "$(wh '' build double wave '' 0 '' 0 '' 0 '' 1 3)|$(wh '' build double wave '' 0 '' 0 '' 0 '' 1 x)|$(wh '' build double wave '' 0 '' 0 '' 0 '' 1 '')"
 assert_eq "WG-3 a key that is none of these says nothing, rc 2" "2 " "$(wg nope x /p >/dev/null; echo "$?") $(wg nope x /p 2>/dev/null)"
 WRC=0; WR="$(bash -c '. "$1"; . "$2"; write_gate_refuse zz-rule x.plan.md /p/x.plan.md "T1: its line"' _ "$WG" "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/refuse.sh" 2>&1)" || WRC=$?
 assert_eq "WG-5 a rule with no words of its own is refused, naming the rule and its line" "2|1|1" "$WRC|$(grep -c "rule 'zz-rule'" <<< "$WR")|$(grep -c 'T1: its line' <<< "$WR")"
