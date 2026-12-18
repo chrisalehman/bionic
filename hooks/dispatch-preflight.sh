@@ -94,16 +94,6 @@ dp_stops() { bionic_need agents.sh live_stops && live_stops "$(bionic_jq .transc
 # turn ends, so its ruling stays unread and rides its next tool result (hooks/ruling-push.sh). The ruling is written
 # unjudged: a second opinion takes longer than this hook may. The lines the tool writes and `rule`'s own line pass as
 # they are, and `rule` stays the verb that widens a writer's Files or Suites.
-dp_ruling_of_message() {  # <roster> <writer> <body>
-  local f="$1" w="$2" id now
-  now="$(date +%s)"
-  { bionic_need root.sh bionic_id && bionic_id; } 2>/dev/null || return 0
-  id="r${now}-${BIONIC_ID//./-}"
-  _ruling_put "$f" "$w" "id=$id" "recorded=$now" by=message "text=$(ruling_clean "$3")" || return 0
-  _ruling_raise "$f" "$w"
-  roster_turn_ends "$f" | cut -f1 | /usr/bin/grep -qxF -- "$w" || return 0
-  ruling_stamp "$f" "$id" "$w" "shown=$now" shown-by=message
-}
 dp_message() {
   local d="$BIONIC_ROOT/.bionic/tmp" to="$DP_MSG_TO" b="$DP_MSG_BODY" f hit id
   f="$d/roster-${BIONIC_SID}.state"
@@ -125,7 +115,7 @@ dp_message() {
   esac
   ! roster_landed "$f" "$to" >/dev/null || return 0
   bionic_need fill.sh fill_plan_approved && fill_plan_approved "$BIONIC_RUN_PLAN" || return 0
-  dp_ruling_of_message "$f" "$to" "$b"
+  ruling_message "$f" "$to" "$b" >/dev/null
   return 0
 }
 [ "$TOOL_NAME" != SendMessage ] || { dp_message; exit; }

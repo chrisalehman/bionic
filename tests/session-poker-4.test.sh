@@ -239,6 +239,24 @@ expect_contains "TL-13 past a code commit its sibling's question is not covered:
 poke "$LV" tick
 expect_eq "TL-14 …said once, and the row stays active and unpublished" "0 active 0"   "$(printf '%s
 ' "$OUT" | /usr/bin/grep -c 'NOT-LANDED T12') $(lv_state T12) $(lv_pub T12)"
+# A ruling its ended writer never read holds the row and opens `ruling:<id>`; one the writer read as a message opens neither.
+# fails-when: a ruling read by its message (the writer's turn had ended) holds the row or opens a question, or an unread one
+# holds nothing, so the positive rows LV-R1 and LV-R2 and the negative rows LV-R4 to LV-R5 read the same lines.
+lv_owed() { ( cd "$LV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_list' _ "${S46_LIB%/*}" ) 2>/dev/null | cut -f1; }
+lv_ruling() { bash -c '. "$1/roster.sh" && ruling_message "$2" "$3" "$4"' _ "${S46_LIB%/*}" "$(roster_of "$LV")" "$1" "$2"; }
+LV_R1="$(lv_ruling w-T12 'rename the flag')"
+poke "$LV" tick
+expect_contains "LV-R1 a ruling its MET writer never read holds the row: NOT-LANDED naming the ruling" \
+  "NOT-LANDED T12 — w-T12 ended (MET) with an orchestrator ruling unread ($LV_R1)" "$OUT"
+expect_contains "LV-R2 …and opens ruling:<id> for the person" "ruling:$LV_R1" "$(lv_owed)"
+bash -c '. "$1/roster.sh" && ruling_stamp "$2" "$3" w-T12 shown=1 shown-by=push' _ "${S46_LIB%/*}" "$(roster_of "$LV")" "$LV_R1"
+printf 'turn-end/v1|at=%s|session=%s|name=w-T12|agent_id=ag-w-T12|state=MET\n' "$(iso_ago 0)" "$SID" >> "$(roster_of "$LV")"
+LV_R2="$(lv_ruling w-T12 'use the other name')"
+poke "$LV" tick
+expect_regex "LV-R3 a message to the ended writer is its ruling, read by the message" "^$LV_R2\|w-T12\|[0-9]+\|message" \
+  "$(bash -c '. "$1/roster.sh" && ruling_fold "$2" w-T12 | tr "\037" "|" | cut -d"|" -f1,2,6,7' _ "${S46_LIB%/*}" "$(roster_of "$LV")")"
+expect_eq "LV-R4 …and holds no row: the tick names no ruling unread" "0" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'orchestrator ruling unread')"
+expect_eq "LV-R5 …and opens no ruling:<id>, the first one's closed with its reading" "0" "$(lv_owed | /usr/bin/grep -c '^ruling:')"
 
 # fails-when: the tick never offers the integrate row, so it neither lands nor names it.
 TI="$(make_repo tick-integrate15)"
