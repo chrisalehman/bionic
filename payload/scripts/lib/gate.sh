@@ -30,9 +30,9 @@
 # BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
 #
 # Admission takes the head of the order (whole when nothing admitted is unfinished, then landing, then
-# work, then follow, by asked, then id) while gate_usage fits the share and the busy cores, faded promises
-# and its own fit `_gate_share_cores`. Follow is the whole suite's run file by file, last so a merge's
-# check and an agent's test go first and it takes only the room they leave. Unknown memory admits only
+# work and follow by asked, then id) while gate_usage fits the share and the busy cores, faded promises
+# and its own fit `_gate_share_cores`. Follow is the whole suite's run file by file, in work's turn so it
+# ends; a landing's check goes first so no merge waits on it. Unknown memory admits only
 # into an idle gate; a whole request runs alone: `tests/run.sh --timed` asks as whole for each file that holds a clock
 # against a limit, so it shares the machine with nothing. Time is `_res_now`. Bash 3.2.
 #
@@ -505,7 +505,7 @@ _gate_head() {
   printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" '
     NF >= 3 {
       if ($1 == "whole") { if (unf > 0) next; r = 0 }
-      else r = ($1 == "landing" ? 1 : ($1 == "follow" ? 3 : 2))
+      else r = ($1 == "landing" ? 1 : 2)
       print r, $2, $3
     }' | sort -n -k1,1 -k2,2 -k3,3 | awk 'NR == 1 { print $3 }'
 }
