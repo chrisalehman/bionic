@@ -265,15 +265,6 @@ add_row "$WP_R" name=busy row=T1 plan="$WP_PLAN" deliverable="$WP_R/never-writte
 : > "$WP_R/busy.progress.md"; plant_answer "$WP_TR" fresh "busy:running"
 wp_still "ST5 the one active row's agent at work inside its time, its notes inside their interval: the pass stays quiet" "$WP_R"
 wp_orphaned "ST5.a …and with that agent on no roster the same row wakes" "$WP_R" "$WT_ROW"
-wp_tabled_world wp-stays-run-for "$WT_ROW"
-WP_RUNLOG="$WP_R/.bionic/tmp/runs/regression-T1.log"; mkdir -p "${WP_RUNLOG%/*}"; : > "$WP_RUNLOG"
-bash "$TMPROOT/shim/booked.sh" --run-log "$WP_RUNLOG" >/dev/null 2>&1 &
-WP_RUNPID=$!
-roster_row_fixture status=run session="$SID" name=regression-T1 agent_id= launched_at="$(iso_ago 60)" waiver="not an agent" \
-  plan="$WP_PLAN" for=T1 run_log="$WP_RUNLOG" run_pid="$WP_RUNPID" >> "$(roster_of "$WP_R")"
-wp_still "ST6 a live run started for the row on no roster: quiet" "$WP_R"
-kill "$WP_RUNPID" 2>/dev/null; wait "$WP_RUNPID" 2>/dev/null; printf '0\n' > "$WP_RUNLOG.rc"
-wp_names_gone "ST6.a …that run ended: the row wakes" "$WP_R"
 
 
 section "§HUNG: a pass past its limit is ended and counted, and the watcher goes on; a signal rests it killed"
@@ -412,31 +403,6 @@ poke "$RG2" tick
 expect_eq "ON5 a row dispatched before the panel and absent from it is GONE" "old" \
   "$(printf '%s\n' "$OUT" | sed -n 's/^poker: GONE \([^ ]*\) .*/\1/p' | tr '\n' ' ' | sed 's/ $//')"
 expect_regex "ON5.a …and the one dispatched after it is counted open, not absent" '[|]open=1([|]|$)' "$(printf '%s\n' "$OUT" | grep '^poker-tick/v')"
-RU="$(make_repo wp-due)"; ( cd "$RU" && git commit -q --allow-empty -m init )
-PU="$(s42_plan "$RU" 4 "  branch: wave/01-fixture")"; git -C "$RU" branch -q wave/01-fixture HEAD
-awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run after T1 and T2 · point | T1, T2 | 30 | REQ-1 | — | — | — | — |" }' \
-  "$PU" > "$PU.tmp" && mv "$PU.tmp" "$PU"
-s42_builds_landed "$PU"; new_roster "$RU"; bound_ago "$RU"
-wp_pass "$RU"
-expect_eq "ON6 AC-1.2 a point due wakes the pass, its line leading with the row" "$WP_WAKE|yes" \
-  "$WP_RC|$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q '^bionic watch: DUE T11 - start it: ' && echo yes)"
-# P-DUE: a whole run already started and in flight is a writer at work, not an act owed: the pass names no DUE while it runs.
-mkdir -p "$TMPROOT/shim" "$RU/.bionic/tmp/runs"
-PD_H8="$(git -C "$RU" rev-parse --short=8 wave/01-fixture)"; PD_LOG="$RU/.bionic/tmp/runs/regression@$PD_H8.log"; : > "$PD_LOG"
-wp_run_shim
-bash "$TMPROOT/shim/booked.sh" --run-log "$PD_LOG" >/dev/null 2>&1 &
-PD_PID=$!
-roster_row_fixture status=run session="$SID" name="regression@$PD_H8" agent_id= launched_at="$(iso_ago 60)" \
-  subagent_type=bionic:test-runner model= waiver="a whole run the tick started, not an agent: its log and its proof are its record" \
-  tool_use_id= plan="$PU" \
-  run_log="$PD_LOG" run_pid="$PD_PID" run_started_at="$(iso_ago 60)" >> "$(roster_of "$RU")"
-wp_pass "$RU"
-expect_eq "P-DUE the run in flight: the pass names no DUE, and the tick names the run RUNNING" "no|yes" \
-  "$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q 'DUE T11' && echo yes || echo no)|$(cd "$RU" && CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" tick 2>/dev/null | /usr/bin/grep -q '^poker: RUNNING regression@' && echo yes || echo no)"
-kill "$PD_PID" 2>/dev/null; wait "$PD_PID" 2>/dev/null; printf '0\n' > "$PD_LOG.rc"
-wp_pass "$RU"
-expect_eq "P-DUE.a …the run ended with no proof written, the same world names DUE again" "$WP_WAKE|yes" \
-  "$WP_RC|$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q '^bionic watch: DUE T11 - start it: ' && echo yes)"
 # fails-when: the STUCK key carries the pass's time, so the same facts wake the next watcher inside its gap.
 RSO="$(wp_stuck_world wh-once-stuck)"; wh_fast "$RSO"; SO_H="$(git -C "$RSO" rev-parse HEAD)"
 wh_start "$RSO" Stop; wh_wait

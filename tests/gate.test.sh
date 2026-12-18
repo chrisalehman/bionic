@@ -594,22 +594,24 @@ expect_eq "AF.5 a real ask is admitted (rc 0), and the request it filed is held 
 
 SS_HOME="$(env bash -c '. "$1" 2>/dev/null; printf "%s" "$BIONIC_SUITE_SCRUB"' _ "$REPO_ROOT/payload/scripts/lib/suite.sh")"
 SS_DOOR="$(sed -n 's/^  local _n _names="\([^"]*\)"$/\1/p' "$REPO_ROOT/tests/run.sh")"
-expect_regex "SS.1 the library names the set: names, blank-separated" '^[A-Z_]+( [A-Z_]+)+$' "$SS_HOME"
-expect_eq "SS.2 the runner's own spelling is the library's list, byte for byte" "$SS_HOME" "$SS_DOOR"
+expect_regex "SS.1 the library names the set: names and families (a name's head, then *), blank-separated" '^[A-Z_]+\*?( [A-Z_]+\*?)+$' "$SS_HOME"
+expect_contains "SS.1b …the watch's whole family among them" ' BIONIC_WATCH_* ' " $SS_HOME "
+expect_eq "SS.2 the runner reads the library's list and spells none of its own" "1|" \
+  "$(/usr/bin/grep -c 'detach_scrub_names "$BIONIC_SUITE_SCRUB"' "$REPO_ROOT/tests/run.sh")|$SS_DOOR"
 mkdir -p "$WORLD_ROOT/ss"
 printf '%s\n' 'for n in "$@"; do printf "%s=%s " "$n" "$(printenv "$n" || echo unset)"; done' > "$WORLD_ROOT/ss/ss.test.sh"; : > "$WORLD_ROOT/ss/e"
 # The library's list is the set: each name gets a value a bash child takes without running otherwise, BASH_ENV an empty
 # file, SHELLOPTS the options the same bash starts with, BASH_XTRACEFD fd 9, open on /dev/null in both commands, so the
-# library's unset closes a stream the suite does not use; the probe reads the environment, which holds a name only if
-# the suite inherited it.
-SS_ENV=(); SS_X=""; SS_U=""
-for n in $SS_HOME; do case $n in BASH_ENV) v="$WORLD_ROOT/ss/e" ;; SHELLOPTS) v="$(bash -c 'printf %s "$SHELLOPTS"')" ;; BASH_XTRACEFD) v=9 ;; *) v=x ;; esac
+# library's unset closes a stream the suite does not use; the watch's family is set by two of its names, one the list once
+# spelt (PR) and one it never did (KEYS); the probe reads the environment, which holds a name only if the suite inherited it.
+SS_NAMES=(BIONIC_WATCH_PR BIONIC_WATCH_KEYS); SS_ENV=(); SS_X=""; SS_U=""
+read -r -a SS_ENTRIES <<< "$SS_HOME"
+for e in "${SS_ENTRIES[@]}"; do case " ${SS_NAMES[*]} " in *" $e "*) ;; *) case $e in *\*) ;; *) SS_NAMES+=("$e") ;; esac ;; esac; done
+for n in "${SS_NAMES[@]}"; do case $n in BASH_ENV) v="$WORLD_ROOT/ss/e" ;; SHELLOPTS) v="$(bash -c 'printf %s "$SHELLOPTS"')" ;; BASH_XTRACEFD) v=9 ;; *) v=x ;; esac
   SS_ENV+=("$n=$v"); SS_X="$SS_X$n=$v "; SS_U="$SS_U$n=unset "; done
-# shellcheck disable=SC2086
-SS_BARE="$(cd "$WORLD_ROOT/ss" && env "${SS_ENV[@]}" bash ss.test.sh $SS_HOME 9>/dev/null)"
-# shellcheck disable=SC2086
-SS_SEEN="$(env "${SS_ENV[@]}" bash -c '. "$1" 2>/dev/null; shift; bionic_suite_exec "$@"' _ "$REPO_ROOT/payload/scripts/lib/suite.sh" "$WORLD_ROOT/ss" ss.test.sh $SS_HOME 9>/dev/null 2>&1)"
-expect_eq "SS.3 bare, a suite sees every name of the list set, the watcher's four files among them; started through the library, unset" "$SS_X|$SS_U" "$SS_BARE|$SS_SEEN"
+SS_BARE="$(cd "$WORLD_ROOT/ss" && env "${SS_ENV[@]}" bash ss.test.sh "${SS_NAMES[@]}" 9>/dev/null)"
+SS_SEEN="$(env "${SS_ENV[@]}" bash -c '. "$1" 2>/dev/null; shift; bionic_suite_exec "$@"' _ "$REPO_ROOT/payload/scripts/lib/suite.sh" "$WORLD_ROOT/ss" ss.test.sh "${SS_NAMES[@]}" 9>/dev/null 2>&1)"
+expect_eq "SS.3 bare, a suite sees every name of the list set, two of the watch's family among them; started through the library, unset" "$SS_X|$SS_U" "$SS_BARE|$SS_SEEN"
 
 section "§RESUME-KIND — the gate ends what it cannot resume (wave-36 T11; D8, AC-2.1; C2, C3)"
 # A request is resumed only by the same who, key AND kind, and only one whose holder handed it back (holder=-, a 75).

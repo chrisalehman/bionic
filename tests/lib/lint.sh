@@ -684,7 +684,6 @@ poker-unloaded	1	hooks/session-poker.sh	hooks/session-poker.sh	[$][(]bionic_unlo
 user-name	1	payload/scripts/lib/said.sh	@facts	git .*config user[.]name 2>	git's user name is read once, by person_name
 clock	1	payload/scripts/lib/time.sh	@facts	date (-u )?[+]%s|time_local -1 %s	the machine's clock is read once, by clock_epoch
 events-cat	0	-	@facts	reader_events\(\) \{ cat[ ]	a named log's events are read through reader_lines, never by cat
-unplanned-whole	1	payload/scripts/lib/units.sh	@facts	a whole number of unplanned	unplanned-runs is tested as a whole number once, by units_runs_budget
 agents-now	1	payload/scripts/lib/agents.sh	@facts payload/scripts/lib/agents.sh	[$]1 == "stopped"	the agents now running are worked out once, by live_agents_now
 finding-said	0	-	@facts	"finding" [{] printf .*line_kv\("said"\)	a finding's sentence is read through proof_finding_sentence, never from its item
 questions	1	payload/scripts/lib/proof.sh	hooks payload/scripts	(^|[^<A-Za-z])(checks-)?evidence[ |](checks-)?adversarial[ |](checks-)?structure	the review questions are listed once, in PROOF_QUESTIONS

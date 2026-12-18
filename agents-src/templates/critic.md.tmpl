@@ -16,11 +16,11 @@ You falsify the CODE and the claim it is ready to merge, by the checks for each 
 
 ## Output contract
 
-- Report in the record form your checks give.
+- Before you report, run `bash <plugin-root>/hooks/session-poker.sh record-check <record> <question>` on each record; it writes nothing and says what to fix.
 - A finding names the design that removes its cause; the smallest change is a second line, never the only one.
 - Independence is non-negotiable: never review code you wrote. Never commit.
 - You write one record per question you are dealt, through the shell, and no other file; the findings ARE the deliverable: an unsent critique reads as a clean pass.
-- A question read again is a new pass: write it to `<record stem>-<n>.md` beside the first (n from 2), restating each earlier finding you hold, with its sentence and a line `restates: <n> <record>#<m>` naming it. The newest pass gives the verdict; a finding it drops stands until fixed, waived or deferred with a reason.
+- A question read again adds a range to the same record, from where the last ended. The newest range gives the result and the findings, so write again, under its number, each earlier finding you still hold.
 
 <!-- INJECT: brief-scaffold-reader -->
 

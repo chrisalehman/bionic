@@ -60,13 +60,13 @@ _suite_load() {
   fi
   [ "$_SUITE_LOADED" = yes ]
 }
-# _scrub_env sets _SCRUB_ENV, `env` with one `-u` per name of lib/suite.sh's BIONIC_SUITE_SCRUB; a tree without that library is scrubbed of the same names, spelt here again.
+# _scrub_env sets _SCRUB_ENV: `env`, a `-u` per name lib/suite.sh's list drops; a tree without it scrubs nothing.
 _SCRUB_ENV=()
 _scrub_env() {
-  local _n _names="BIONIC_GATE_DIR BIONIC_GATE_RUN CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK BIONIC_COUNT BASH_XTRACEFD SHELLOPTS BASH_ENV"
-  ! _suite_load || _names="$BIONIC_SUITE_SCRUB"
+  local _n
   _SCRUB_ENV=(env)
-  for _n in $_names; do _SCRUB_ENV+=(-u "$_n"); done
+  _suite_load || return 0
+  for _n in $(detach_scrub_names "$BIONIC_SUITE_SCRUB"); do _SCRUB_ENV+=(-u "$_n"); done
 }
 _gate_end_for() {
   [ "$_GATE_OWN" -eq 1 ] || return 0
@@ -88,7 +88,7 @@ if [ "${1:-}" = "--one" ]; then
     exit 0
   fi
   _one_start="$(date +%s)"
-  # The worker keeps BIONIC_GATE_DIR for its own ask and end, but the suite process runs without it and without CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT and BIONIC_HELD, so a suite reads neither the run's store, the hook's project, nor a command's hold. A suite that wants one sets it; --serial too.
+  # The worker keeps BIONIC_GATE_DIR for its own ask and end; the suite runs without it and lib/suite.sh's list, so it reads neither the run's store, the hook's project, a command's hold nor the watch's. A suite that wants one sets it; --serial too.
   # With the plugin library present the suite runs through lib/suite.sh `bionic_suite_exec`, the one way a landing starts a suite too; the queued string is a roster line's own words, `bash tests/<name>`.
   _one_suite="${_one_cmd#bash }"
   if [ "$_one_suite" != "$_one_cmd" ] && [ -n "$_one_suite" ] && [ "${_one_suite#* }" = "$_one_suite" ] && _suite_load; then
@@ -219,7 +219,7 @@ fi
 _settled_mode=whole; [ "$ONLY" -eq 0 ] || _settled_mode=only
 if [ "$DRY_RUN" -eq 0 ] && declare -F gate_settled >/dev/null 2>&1 && _settled="$(gate_settled "$REPO" "$_settled_mode")"; then
   echo "tests/run.sh: refused — the proof of ${_settled:0:8} is settled (${_settled#* }); a run nothing owes is the person's: decisions put D<n> '<title>' --options <n>."
-  echo "tests/run.sh: owed, and run: a landing's own suites, a planned run (session-poker.sh regression-run --for <row>), one repeat once code has landed past the last full run (regression-run --repeat --why '<why>') and any further one on the person's word (regression-run --repeat --starter person), a reviewer's declared suites, any run in a row's own tree. Nothing was run."
+  echo "tests/run.sh: owed, and run: a landing's own suites, the follower's whole run behind the merges (session-poker.sh regression-run prints its state), a reviewer's declared suites, any run in a row's own tree. Nothing was run."
   exit 1
 fi
 
