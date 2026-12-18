@@ -52,6 +52,7 @@ RUNNER
   poke "$RST" proof-add regression record/wave-01-fixture/whole-h0.log
   ST_H1="$(s57_commit "$ST_WT" lib/a.sh H1)"
   new_roster "$RST"
+  awk '{ print } /^walk: / { print "unplanned-runs: 2" }' "$PST" > "$PST.t" && mv "$PST.t" "$PST"
   s42_builds_landed "$PST"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:31:00Z\n' >> "$(plan_fixture_log "$PST")"
   seal_fixture "$PST" "$(plan_fixture_log "$PST")"
 }
