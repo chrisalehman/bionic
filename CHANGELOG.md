@@ -43,8 +43,8 @@ the orchestrator's calls by sort, are the `run:` line of The landing numbers, fo
   spec; T58, the acts an option may grant are stated once, a usual git name is accepted, and a wake is never cut
   inside a word; T60, a door's question is answered by the one message typed after it; T62, `start` reads a row with
   the facts the tick has; T65, a whole run started for you counts against the plan's unplanned runs; T66, the close's
-  preview gives the working records' size; T73, the choice between the held facts' file and their text is made in one
-  place.
+  preview gives the working records' size; T73, the scheduler's library chooses between the held facts' file and their
+  text in one place.
 - On your ruling: T63, an act that is easy to undo asks nothing; T64, a refusal at the budget of whole runs names a
   command that runs.
 - On the orchestrator's own call: T50, a row that reads as approved starts, its faults noted rather than refused; T51,
@@ -74,9 +74,9 @@ characters smaller than 2.11.0's and the comments 11,925 smaller; the tests are 
 |---|---|---|
 | The last whole run | 95 of 95 files, 1,891 s of wall time, 21,168 s of work, at `38d72bde3` | 100 of 100 files, 1,846 s of wall time, 21,088 s of work, at `c1f6a10f4` |
 | Files over ten minutes in it | 11, the slowest `release-approval-2` at 1,540 s | 10, the slowest `pr-route-2` at 1,456 s |
-| Landings, ready to landed, over the run's whole log | 60, median 16.3 min, p75 36.2, max 275.9 | 62, median 10.9 min, p75 20.6, max 197.8 |
+| Landings, ready to landed, over the run's log | 60, median 16.3 min, p75 36.2, max 275.9 | 62, median 10.9 min, p75 20.6, max 197.8, counted before this entry's own landing |
 | Landings made after the trims | — | 24, median 8.1 min, p75 11.2, max 94.3 |
-| The slowest file a landing waited on | `units` for 15.9 min | `close-out-1` for 13.8 min over the whole log; `pr-route` for 3.9 min after the trims |
+| The slowest file a landing waited on | `units` for 15.9 min | `close-out-1` for 13.8 min over the log; `pr-route` for 3.9 min after the trims |
 | Test time of the landings | 1,423.5 min over 250 runs | 1,475.5 min over 287 runs; 423.5 min of it after the trims |
 | Resuming a run, the least of several timings, limit 11.0 s | 11.61 s at the tag, over its limit | 10.48 s on the timing test's own run of the change; within its limit in both later whole runs |
 
@@ -84,7 +84,7 @@ The landing figures are read by `bash tests/lib/landing-times.sh` over each run'
 trims are the eight rows that cut the slow test files (T24 to T31); the landings after them are those made ready after
 the last of the eight landed. The total test time rose: 1,475.5 minutes against 1,423.5, over 287 runs against 250. The
 long files were made faster mostly by splitting them so the parts run side by side, so the wall time fell while the
-work the machine does stayed about the same.
+work the machine does stayed about the same. The 2.12.0 figures count the 62 landings made before this entry's own.
 
 Ten test files still ran over ten minutes in the third whole run: `pr-route-2` 1,456 s, `units` 1,050, `time-target`
 821, `release-approval-3` 708, `watch` 698, `session-poker-5` 695, `release-approval-2` 693, `close-out-1` 681,
@@ -118,7 +118,9 @@ Ten test files still ran over ten minutes in the third whole run: `pr-route-2` 1
   gets one question, which a plain "yes" answers. Judging from a commit and correcting the release entry ask the same
   way. A message that names the act without stating it, such as "don't end the run", closes the question.
 - **Send an answer alone.** An answer is compared with your whole message, a pasted block included, so "approved"
-  typed above a pasted log answers nothing. Of several answers to one question, the newest counts.
+  typed above a pasted log answers nothing. Of several answers to a decision, an approval or a waiver, the newest
+  counts; the three acts that ask (ending the run, judging from a commit, correcting the release entry) take one
+  message after their question and ask again when more than one follows.
 - **An easy act asks nothing.** Dropping a task, an order to stop tests and its lift, an instruction, a ruling in your
   name, a whole run in your name, a landing by hand, and taking a landing off the line or putting it first are done at
   once; each record shows your latest message and how to undo the act. `order <words>` and `instruct <words>` take the
@@ -174,8 +176,12 @@ Ten test files still ran over ten minutes in the third whole run: `pr-route-2` 1
 - Five functions nothing called, the Excalidraw skill, three settings and stale comments were deleted (T21). Six of
   the eleven functions listed for cutting stayed, because the test runner, the tests or the pages call them.
 - The messages for a failed read, a failed write and a library that did not load have one wording each, and the small
-  jobs have one function each (T22, T23); code that stood twice is kept once (T52, T73).
-- Comments that only repeated the code were deleted from the ten largest files, the code unchanged (T40, T41).
+  jobs have one function each (T22, T23); code that stood twice is kept once (T52), and the scheduler's library reads
+  the held facts through one function (T73); the same choice between the facts' file and their text still stands in
+  other files, as it did in 2.11.0.
+- Comments that only repeated the code were deleted from the ten largest files (T40, T41). The code is unchanged but
+  for wordings T41 also rewrote in three files: the usage text `spawn-worktree.sh` prints, two sentences of the
+  decision skill's page and one test label.
 
 **A run is quicker.**
 - The adversarial and structure reviews start when the build lands, and fixes after a pass are read once (T38).
