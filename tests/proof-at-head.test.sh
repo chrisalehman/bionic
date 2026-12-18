@@ -356,7 +356,7 @@ expect_eq "RG-4 registered at its end, the record covers the question, and a que
   "covered ~uncovered $RG_F..$RG_C" "$(rg_fact adversarial)~$(rg_fact structure)"
 cp "$RG_ABS.one" "$RG_ABS"; rg_add "$(fixture_git "$PAH_P" rev-list --max-parents=0 HEAD | head -1)" 'a range that skips'
 expect_eq "RG-5 a range that does not start where the record's last one ended is refused (exit 1), naming that end" \
-  "1|yes" "$(o="$(rg_lib proof_reading "$RG_ABS" adversarial)"; printf '%s|' $?; case "$o" in *"ended at $RG_F"*|*"ended at ${RG_F:0:10}"*) echo yes ;; *) echo "$o" ;; esac)"
+  "1|yes" "$(o="$(rg_lib proof_reading "$RG_ABS" adversarial)"; printf '%s|' $?; case "$o" in (*"ended at $RG_F"*|*"ended at ${RG_F:0:10}"*) echo yes ;; (*) echo "$o" ;; esac)"
 
 section "§IFS: the library splits its own lists, whatever separators its caller set"
 # fails-when: the fold's key splits its lists of libraries and homes on the caller's IFS, so under a tab it covers the
