@@ -788,10 +788,10 @@ r="$(room_met r-once)"; poke "$r" tick; o="$(room_orders "$r")"
 poke "$r" tick; o="$o/$(room_orders "$r")"; printf 'r-once.unchanged=%s\n' "$(room_says 'unchanged since ')"
 forget_digest "$r"; poke "$r" tick; o="$o/$(room_orders "$r")"; printf 'r-once.sd=%s\n' "$(room_says 'STANDDOWN W-1 ')"
 printf 'r-once=%s\n' "$o"
-# r-lapse: ordered, then held after the order, then the hold's fingerprint moves (the deliverable's mtime).
+# r-lapse: ordered, then answered after the order, then the answer's facts move (the deliverable's mtime).
 r="$(room_met r-lapse)"; poke "$r" tick; o="$(room_orders "$r")"
-poke "$r" hold W-1 "kept for a look"; poke "$r" tick; o="$o/$(room_orders "$r")"
-printf 'r-lapse.held=%s\n' "$(room_says 'held W-1 since ')"
+poke "$r" answer STANDDOWN W-1 --why "kept for a look"; poke "$r" tick; o="$o/$(room_orders "$r")"
+printf 'r-lapse.held=%s\n' "$(room_says 'ANSWERED STANDDOWN W-1 ')"
 backdate "$r/w1-report.md" 200; poke "$r" tick; o="$o/$(room_orders "$r")"
 printf 'r-lapse.sd=%s\n' "$(room_says 'STANDDOWN W-1 ')"
 printf 'r-lapse=%s\n' "$o"
@@ -886,9 +886,9 @@ expect_eq "r-once.0 precondition: the second tick is unchanged" 1 "$(room_get ts
 expect_eq "r-once.0b …and the third, changed, stands W-1 down again" 1 "$(room_get ts.out r-once.sd)"
 expect_eq "r-once one order over three ticks, the unchanged one included: a name the owner reads ordered gets no second" \
   "1/1/1" "$(room_get ts.out r-once)"
-expect_eq "r-lapse.0 precondition: a hold written after the order is printed" 1 "$(room_get ts.out r-lapse.held)"
+expect_eq "r-lapse.0 precondition: an answer written after the order is printed" 1 "$(room_get ts.out r-lapse.held)"
 expect_eq "r-lapse.0b …and a moved fingerprint stands W-1 down again" 1 "$(room_get ts.out r-lapse.sd)"
-expect_eq "r-lapse the held tick writes no order and the lapsed hold gets a new one" "1/1/2" "$(room_get ts.out r-lapse)"
+expect_eq "r-lapse the answered tick writes no order and the lapsed answer gets a new one" "1/1/2" "$(room_get ts.out r-lapse)"
 
 expect_eq "wall, turn end, tick: ordered, stopped, stop refused" \
   "allow 1/1/1 allow 1/1/ deny 0/1/1" "$(room_get ts.out order) $(room_get ts.out stop) $(room_get ts.out refused)"

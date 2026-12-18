@@ -418,11 +418,9 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
       print n + 0, m + 0, substr(a, 2) "-", (b == "" ? "none" : substr(b, 2)) }')"
   if [ "$SCHED_GAP" -gt 0 ] && [ "$SCHED_READY_W" = 0 ] && [ "$m" -gt 0 ]; then
     wkey="$(tick_width_key "$SCHED_PLAN" "$SCHED_STEP")"
-    if ! tick_width_answered "$SCHED_PLAN" "$wkey"; then
-      chain="${SCHED_CHAIN%%$'\t'*}"; split="${SCHED_CHAIN#*$'\t'}"
-      tick_owe WIDTH "$(printf '%s' "${ids%-}" | tr ',' ' ')" "split, reorder or width --why: chain ${chain//→/>}; on a run: ${onrun}; split: ${split:-none}" \
-        "WIDTH ${ids%-} — chain ${chain:-unknown}; waits on a run: ${onrun}; split: ${split:-none}"
-    fi
+    chain="${SCHED_CHAIN%%$'\t'*}"; split="${SCHED_CHAIN#*$'\t'}"
+    ids="${ids%-}"; tick_owe WIDTH "${ids//,/ }" "split, reorder or answer it: chain ${chain//→/>}; on a run: ${onrun}; split: ${split:-none}" \
+      "WIDTH ${ids} — chain ${chain:-unknown}; waits on a run: ${onrun}; split: ${split:-none}" "$wkey"
   fi
   cur="free=$SCHED_GAP|waiting=$n|running=$TICK_OCCUPIED|key=$wkey"
   [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
@@ -438,16 +436,12 @@ tick_room_last() {  # <plan> -> the run's newest room event, its four fields
     print "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") "|key=" line_kv("key") }'
 }
 
-# tick_width_key <plan> <step> -> the WIDTH question's key: the waiting rows, their waits and the rows landed. Not the
-# room: it is one row at every asking, so no answer is about it.
+# tick_width_key <plan> <step> -> the WIDTH question's facts: each waiting row, what it waits on and that wait's writer.
+# Not the rows landed nor the room, which leave every wait as it was.
 tick_width_key() {
   local a b
-  read -r a b _ <<< "$( { units_waiting "$1" "$2" 2>/dev/null | cut -f1-3
-    units_rows "$1" 2>/dev/null | awk -F'\t' '$10 == "landed" { n++ } END { print n + 0 }'; } | cksum)"
+  read -r a b _ <<< "$(units_waiting "$1" "$2" 2>/dev/null | cut -f1-3 | cksum)"
   printf '%s-%s' "$a" "$b"
-}
-tick_width_answered() {  # <plan> <key> -> rc 0 when the run answered WIDTH at <key>
-  bionic_need reader.sh reader_kept_read && [ -n "$(reader_kept_read "$1" state -v k="$2" '$1 == "one" && line_kv("of") == "width" && line_kv("key") == k')" ]
 }
 
 # One line per standing finding the plan defers or owes a fix for (lib/proof.sh `proof_findings_standing`):
@@ -467,8 +461,15 @@ tick_holder_state() {
   local n st at
   while IFS=$'\t' read -r n st at; do [ "$n" != "$1" ] || { printf '%s' "$st"; return 0; }; done <<< "${TICK_HOLDERS:-}"
 }
-# tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED).
-tick_owe() { say "$4"; watch_owe "${BIONIC_WATCH_OWED:-}" "$1" "$2" "$3" "${5:-}"; }
+# tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED); an
+# answered alert says its answer, owes nothing and sets TICK_ANSWERED. Always 0.
+tick_owe() {
+  TICK_ANSWERED=""
+  watch_answers_load "${POKER_RUN_PLAN:-}"
+  watch_owe "${BIONIC_WATCH_OWED:-}" "$1" "$2" "$3" "${5:-}"
+  [ "$?" = 3 ] || { say "$4"; return 0; }
+  TICK_ANSWERED=1; say "ANSWERED $1${2:+ $2} — $WATCH_WHY; it stays down while its facts are the same"
+}
 tick_standing_lines() {
   local s h c l
   [ -n "${LT_REC:-}" ] && bionic_need line.sh line_standing_open || return 0
@@ -1229,9 +1230,9 @@ tick_watch_facts() {  # <file>
           out=$( cd "$REPO_REAL" 2>/dev/null || exit 9
                  CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
                  bash "$ORDERS" order "$n" --by patrol 2>&1 ) \
-            || tick_owe STANDDOWN "$n" "met: TaskStop it, or keep it up with the hold verb" "STANDDOWN ${n} — the order could NOT be written, so the stop gate will still ask: $(clean "$(printf '%s' "$out" | head -1)")"
+            || tick_owe STANDDOWN "$n" "met: TaskStop it, or answer it to keep it up" "STANDDOWN ${n} — the order could NOT be written, so the stop gate will still ask: $(clean "$(printf '%s' "$out" | head -1)")"
         else
-          tick_owe STANDDOWN "$n" "met: TaskStop it, or keep it up with the hold verb" "STANDDOWN ${n} — sibling hooks/stop-orders.sh not found, so no order was written; order it yourself before stopping."
+          tick_owe STANDDOWN "$n" "met: TaskStop it, or answer it to keep it up" "STANDDOWN ${n} — sibling hooks/stop-orders.sh not found, so no order was written; order it yourself before stopping."
         fi
       done
       return 0
@@ -1249,6 +1250,10 @@ tick_watch_facts() {  # <file>
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
+    if [ -n "$TICK_MARKS" ] && [ -z "${BIONIC_WATCH_OWED:-}" ]; then
+      BIONIC_WATCH_OWED="$(watch_owed_list "$REPO_REAL" "$SESSION_ID")" && [ ! -L "$BIONIC_WATCH_OWED" ] \
+        && : 2>/dev/null >| "$BIONIC_WATCH_OWED" || BIONIC_WATCH_OWED=""
+    fi
     TICK_ACKS="$REPO_REAL/.bionic/tmp/sweeper-${SESSION_ID}.state"; TICK_ORDERS="$REPO_REAL/.bionic/tmp/stop-orders-${SESSION_ID}.state"
     # A delivery is owed to the session engaged anew as to the one no run engages: engaging does none of its acts.
     tick_delivered "$REPO_REAL"
@@ -1677,15 +1682,7 @@ EOF
     # MET, on a fresh panel and landed (a read-only role: its record is its work): ordered (`stop-orders.sh order <name>
     # --by patrol`). A writer whose work is on the line is kept, its slot with it, so a return reaches the writer that
     # knows the change. MET and stopped or gone by the slot owner, or a gone duplicate start: acked. The tick stops
-    # nothing. A hold answers a stand-down while its recorded fingerprint still matches.
-    tick_hold_stands() {  # <roster row> -> 0 while its hold stands, the hold printed
-      local held rest
-      held="$(line_field "$1" held)"
-      [ -n "$held" ] && [ "${held##* fp=}" != "$held" ] \
-        && [ "${held##* fp=}" = "$(hold_fingerprint "$1" "$REPO_REAL" "$TICK_TR")" ] || return 1
-      rest="${held#* }"
-      say "held $(line_field "$1" name) since ${held%% *} — ${rest% fp=*}"
-    }
+    # nothing. A stand-down's facts are its hold fingerprint.
     SD_KEPT="|"; SD_PANELLED=""; SD_CLOSED="|"
     SD_LINE=$'\n'"$(landing_carrier_names "${POKER_RUN_PLAN:-}")"$'\n'
     for SD_NAME in $STANDDOWN_NAMES; do
@@ -1740,13 +1737,13 @@ EOF
             case "$SD_KEPT" in *"|${SD_NAME}|"*) continue ;; esac
             SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
               | grep -F "|name=${SD_NAME}|" | tail -1)"
-            tick_hold_stands "$SD_ROW" && continue
             if ! role_is_readonly "$(line_field "$SD_ROW" subagent_type)" \
               && ! roster_landed "$ROSTER_FILE" "$SD_NAME" >/dev/null 2>&1; then
               continue
             fi
-            tick_owe STANDDOWN "$SD_NAME" "met: TaskStop it, or keep it up with the hold verb" "STANDDOWN ${SD_NAME} — contract MET and the agent is still on the panel; TaskStop it (the order is written), or keep it up with: bash ${POKER_WORD} hold ${SD_NAME} ${HOLD_REASON_SLOT}"
-            SD_ORDER_NAMES="${SD_ORDER_NAMES}${SD_ORDER_NAMES:+ }${SD_NAME}"
+            tick_owe STANDDOWN "$SD_NAME" "met: TaskStop it, or answer it to keep it up" "STANDDOWN ${SD_NAME} — contract MET and the agent is still on the panel; TaskStop it (the order is written), or keep it up with: bash ${POKER_WORD} answer STANDDOWN ${SD_NAME} --why ${HOLD_REASON_SLOT}" \
+              "$(hold_fingerprint "$SD_ROW" "$REPO_REAL" "$TICK_TR")"
+            [ -n "$TICK_ANSWERED" ] || SD_ORDER_NAMES="${SD_ORDER_NAMES}${SD_ORDER_NAMES:+ }${SD_NAME}"
             ;;
         esac
       done
@@ -2110,7 +2107,7 @@ EOF
   # (`watch_merge_look`). BIONIC_WATCH_PR and BIONIC_WATCH_LOOK, when the watcher names them, hold the request watched
   # and the look kept.
   poker_verb_watch_pass() {
-    local out facts rc line="" room=0 rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v own="" mf=""
+    local out facts rc line="" room=0 rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v own="" mf="" kl="" ran=""
     local news="$WATCH_NEWS"
     [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] && look="$BIONIC_WATCH_LOOK"
     out="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
@@ -2127,7 +2124,7 @@ EOF
           || { [ -z "$stamp" ] || rm -f "$stamp"; stamp=""; }
       fi
       BIONIC_WATCH_OWED="$out" BIONIC_WATCH_FACTS="$facts" BIONIC_WATCH_STAMP="$stamp" bash "$HOOK_DIR/${0##*/}" tick > /dev/null
-      rc=$?
+      rc=$?; ran=1
       case "$rc" in
         0|1) ;;
         *) rm -f "$out" "$facts" ${stamp:+"$stamp"}
@@ -2164,7 +2161,11 @@ EOF
       [ -n "$(watch_wake_line "$out" "$room" "$news")" ] || [ "$pr" = no ] || watch_merge_look "$pr_root" "$pr_plan" "$out" "$mf"
       line="$(watch_wake_line "$out" "$room" "$news")"
     fi
-    rm -f "$out" "$facts"
+    # A kept pass ran no tick: the last tick's list stands.
+    if [ -n "$ran" ] && kl="$(watch_owed_list "$root" "${CLAUDE_CODE_SESSION_ID:-}")" && [ ! -L "$kl" ]; then
+      mv -f "$out" "$kl" 2>/dev/null || rm -f "$out"
+    else rm -f "$out"; fi
+    rm -f "$facts"
     if [ -n "$line" ]; then
       printf '%s\n' "$line"
       exit "$WATCH_RC_WAKE"
@@ -2173,16 +2174,29 @@ EOF
     exit "$WATCH_RC_QUIET"
   }
 
-  # width --why '<reason>' answers WIDTH at the key the last pass wrote on its room event: the verb holds no live head
-  # or readings to compute one, and the tick is quiet until the key moves.
-  poker_verb_width() {
-    local run plan log key
-    run="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"; plan="${run#bound-open }"
-    [ "$plan" != "$run" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-      && log="$(reader_log "$plan" 2>/dev/null)" && key="$(tick_room_last "$plan")" && key="${key##*|key=}" \
-      && [ -n "$key" ] && RUN_LOG="$log" log_append width "key=$key" "why=$WD_WHY" \
-      || { die "REFUSED — no WIDTH question stands: the run bound here is not open, or the last pass asked none; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass that names WIDTH"; exit 1; }
-    say "width — answered: $WD_WHY; WIDTH is quiet until a row lands, a wait moves or the room does."
+  # answer <KIND> [<subject>…] --why '<reason>': the alert on the session's last owed list, keyed as the pass keys it,
+  # stays down until its facts change. A stand-down's answer also holds its slot (`poker_hold_row`).
+  poker_verb_answer() {
+    local root sid plan log list fact row
+    sid="${CLAUDE_CODE_SESSION_ID:-}"; root="$(project_root "$PWD")"
+    poker_needs_open_run "to answer an alert on" "$root" "$sid"; plan="$POKER_RUN_PLAN"
+    bionic_need reader.sh reader_log && bionic_need log.sh log_append && log="$(reader_log "$plan" 2>/dev/null)" \
+      && list="$(watch_owed_list "$root" "$sid")" || { die "the run's log for $plan cannot be read; nothing was written."; exit 2; }
+    row="$(LC_ALL=C awk -F'\t' -v k="$AN_KIND" -v s="$AN_SUBJ" '
+      BEGIN { n = split(s, W, " "); for (i = 1; i <= n; i++) want[W[i]] = 1; for (x in want) nw++ }
+      $1 != k { next }
+      { m = split($2, w, " "); split("", got); ng = 0; ok = 1
+        for (i = 1; i <= m; i++) { if (!(w[i] in want)) ok = 0; if (!(w[i] in got)) { got[w[i]] = 1; ng++ } }
+        if (ok && ng == nw + 0) { print $2 "\t" $4; exit } }' "$list" 2>/dev/null)"
+    if [ -z "$row" ]; then
+      die "REFUSED — no $AN_KIND alert${AN_SUBJ:+ on $AN_SUBJ} stands in this session's last tick or pass, or it is answered at these facts already; nothing was written. Fix: answer one the next tick names. Its alerts there: $(awk -F'\t' -v k="$AN_KIND" '$1 == k { printf "%s%s", (n++ ? "; " : ""), ($2 == "" ? "(no subject)" : $2) } END { if (!n) printf "none" }' "$list" 2>/dev/null)"
+      exit 1
+    fi
+    fact="${row#*$'\t'}"; row="${row%%$'\t'*}"
+    RUN_LOG="$log" log_append answer "kind=$AN_KIND" "key=$(watch_key "$AN_KIND" "$row" "$fact")" "why=$AN_WHY" \
+      || poker_unwritten "the answer in $log" "answer $AN_KIND${row:+ $row} --why '<reason>'"
+    if [ "$AN_KIND" = STANDDOWN ]; then poker_hold_row "$row" "$AN_WHY" "$fact" || exit $?; fi
+    say "answer — $AN_KIND${row:+ $row}: $AN_WHY; it stays down while its facts are the same, and the next change of them raises it again."
     exit 0
   }
 

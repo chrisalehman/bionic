@@ -21,7 +21,7 @@ session-poker.sh amend	free	add files to a live row'"'"'s contract	none: no verb
 session-poker.sh extend	free	add time to a live row	session-poker.sh extend <name> with the old minutes	-
 session-poker.sh task-add	free	add, change or drop a row of the plan	session-poker.sh task-add <id> --drop	-
 session-poker.sh diagnose	free	record a diagnosis call	none: a call stands as recorded	-
-session-poker.sh hold	free	hold a row	session-poker.sh hold <row> again	-
+session-poker.sh answer	free	answer an alert with a reason	none needed: the next change of its facts raises it again	-
 session-poker.sh current	free	record the step the run is at	session-poker.sh current <the step before>	-
 session-poker.sh proof-add	free	record a proof	a later proof of the same row	-
 session-poker.sh release-check	free	check the release and record what it found	none needed: it writes only its record	-
@@ -58,7 +58,6 @@ session-poker.sh promote	free	copy a durable record into the tracked home	delete
 session-poker.sh resume	free	engage, bind and adopt from a handoff	none needed: it binds as bind does	-
 session-poker.sh sitrep	free	print the situation report	-	-
 session-poker.sh stop-run	free	stop a detached run	start the run again	-
-session-poker.sh width	free	record the width answer	session-poker.sh width again	-
 session-poker.sh tick	free	run the tick	none needed: it reads and asks only	-
 session-poker.sh duty	free	print the duty last named	-	-
 session-poker.sh marker	free	write the load record again	none needed: a session start writes it	-
