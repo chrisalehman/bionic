@@ -344,7 +344,7 @@ expect_contains "41b precondition: the MET row on the panel is stood down" "poke
 expect_contains "41b AC-4.2 …and the slot it frees is filled in the same tick: the decision is FILL" "decision=FILL" "$S41B_OUT"
 expect_absent "41b2 …never QUIET beside a STANDDOWN line" "decision=QUIET" "$S41B_OUT"
 expect_contains "41b3 …and the order is written" "target=w-1" "$(cat "$(orders_of "$R41B")" 2>/dev/null)"
-expect_contains "41b4 AC-4.12 …and the STANDDOWN line names the standing answer" "hold w-1" "$S41B_OUT"
+expect_contains "41b4 AC-4.12 …and the STANDDOWN line names the standing answer" "answer STANDDOWN w-1 --why" "$S41B_OUT"
 
 S41_STOP="${BIONIC_HOOKS_DIR}/stop.sh"
 s41_turn() {
@@ -374,16 +374,16 @@ expect_contains "41b5 the CONTROL: the real stop wall refuses an unanswered stan
 # A bare `<reason>` pasted as printed is a redirect from a file named `reason`, so both lines print it as one quoted placeholder.
 s41_hold_argv() {
   local l
-  l="$(printf '%s\n' "$1" | /usr/bin/grep -o "bash [^ ]*session-poker.sh hold [A-Za-z0-9_.-]* 'why it stays up'" | head -1)"
+  l="$(printf '%s\n' "$1" | /usr/bin/grep -o "bash [^ ]*session-poker.sh answer STANDDOWN [A-Za-z0-9_.-]* --why 'why it stays up'" | head -1)"
   [ -n "$l" ] || return 0
   eval "set -- $l"
-  printf '%s|%s|%s' "$#" "$4" "$5"
+  printf '%s|%s|%s' "$#" "$5" "$7"
 }
 S41B_WALL="$(s41_reason)"
-expect_eq "41b6 critic I4 the tick's STANDDOWN line pastes as one hold of w-1 with a quoted reason" \
-  "5|w-1|why it stays up" "$(s41_hold_argv "$S41B_OUT")"
+expect_eq "41b6 critic I4 the tick's STANDDOWN line pastes as one answer of w-1 with a quoted reason" \
+  "7|w-1|why it stays up" "$(s41_hold_argv "$S41B_OUT")"
 expect_eq "41b7 …and the stop wall's refusal prints the same command for the same row" \
-  "5|w-1|why it stays up" "$(s41_hold_argv "$S41B_WALL")"
+  "7|w-1|why it stays up" "$(s41_hold_argv "$S41B_WALL")"
 s41_stop "$R41B" "$(s41_turn "$R41B" "$S41B_OUT" 2099-01-01T00:00:00.000Z)"
 # The ordered w-1 holds no slot, so with writers=1 and R1 ready the one duty left is R1's fill.
 S41B8_WHY="$(s41_reason)"
@@ -393,8 +393,8 @@ expect_absent "41b8b …and names no stand-down" "stand-down unanswered" "$S41B8
 
 R41H="$(s41_world s41-hold)"
 s41_transcript 1 "w-1:idle"
-poke "$R41H" hold w-1 "addendum"
-expect_eq "41c the hold verb exits 0" "0" "$RC"
+poke "$R41H" tick; poke "$R41H" answer STANDDOWN w-1 --why "addendum"
+expect_eq "41c the stand-down answered exits 0" "0" "$RC"
 S41H_ROW="$(grep -F '|name=w-1|' "$(roster_of "$R41H")" | tail -1)"
 expect_regex "41c2 …and appends the row with held=<at> <reason> fp=<launch>:<mtime>:<count>" \
   '\|held=[0-9TZ:-]+ addendum fp=[0-9TZ:-]+:[0-9]+:1\|' "$S41H_ROW"
@@ -402,12 +402,12 @@ poke "$R41H" tick
 S41H_T1="$OUT"
 poke "$R41H" tick
 S41H_T2="$OUT"
-expect_eq "41c3 two ticks print exactly one held note" "1" \
+expect_eq "41c3 two ticks print exactly one answered note" "1" \
   "$(s41_count "$S41H_T1
-$S41H_T2" "poker: held w-1 since ")"
+$S41H_T2" "poker: ANSWERED STANDDOWN w-1 — ")"
 expect_contains "41c4 …which carries the reason" "— addendum" "$S41H_T1"
 expect_absent "41c5 …and neither tick stands it down" "poker: STANDDOWN" "$S41H_T1$S41H_T2"
-expect_absent "41c6 …nor writes it an order" "target=w-1" "$(cat "$(orders_of "$R41H")" 2>/dev/null)"
+expect_eq "41c6 …nor writes it an order past the one the stand-down wrote" "1" "$(/usr/bin/grep -c 'target=w-1' "$(orders_of "$R41H")" 2>/dev/null)"
 s41_stop "$R41H" "$(s41_turn "$R41H" "$S41H_T1")"
 expect_eq "41c7 AC-4.3 the real stop wall ends the held tick's turn with no decline text" "" \
   "$(s41_refused)"
@@ -415,20 +415,20 @@ poke "$R41H" extend w-1 "more work"
 expect_absent "41c8 the copy a successor row takes drops held=" "held=" \
   "$(grep -F '|name=w-1|' "$(roster_of "$R41H")" | tail -1)"
 expect_contains "41c9 …while the row it copied from carried it" "held=" "$S41H_ROW"
-poke "$R41H" hold w-nobody "x"
-expect_eq "41c10 hold refuses a name with no row (exit 1)" "1" "$RC"
-poke "$R41H" hold w-1 "   "
-expect_eq "41c11 C3 hold with a blank reason is the usage error (exit 2)" "2" "$RC"
-poke "$R41H" hold w-1 "
+poke "$R41H" answer STANDDOWN w-nobody --why "x"
+expect_eq "41c10 answer refuses a name no stand-down names (exit 1)" "1" "$RC"
+poke "$R41H" answer STANDDOWN w-1 --why "   "
+expect_eq "41c11 C3 answer with a blank reason is the usage error (exit 2)" "2" "$RC"
+poke "$R41H" answer STANDDOWN w-1 --why "
 "
 expect_eq "41c12 C3 …and so is one of tabs and line breaks" "2" "$RC"
 
 s41_fp_case() {
   local R; R="$(s41_world "s41-fp-$1")"
   s41_transcript 1 "w-1:idle"
-  poke "$R" hold w-1 "idle on purpose"
+  poke "$R" tick; poke "$R" answer STANDDOWN w-1 --why "idle on purpose"
   poke "$R" tick
-  expect_contains "41d-$1 precondition: held before the change" "poker: held w-1 since " "$OUT"
+  expect_contains "41d-$1 precondition: answered before the change" "poker: ANSWERED STANDDOWN w-1 — " "$OUT"
   eval "$2"
   poke "$R" tick
   expect_contains "41d-$1 AC-4.4 after the change the row is stood down again" "poker: STANDDOWN w-1" "$OUT"
@@ -454,7 +454,7 @@ add_row "$R41DC" name=busy2 deliverable="$R41DC/never-written-2.md" duration="4 
 s41_transcript 1 "w-1:idle" "busy2:running"
 poke "$R41DC" tick
 expect_absent "41dc3 precondition: the tick prints in full" "unchanged since" "$OUT"
-expect_contains "41dc3 AC-4.6 the next tick reads the decline as a hold" "poker: held w-1 since " "$OUT"
+expect_contains "41dc3 AC-4.6 the next tick reads the decline as the stand-down's answer" "poker: ANSWERED STANDDOWN w-1 — " "$OUT"
 expect_absent "41dc4 …and does not stand w-1 down again" "poker: STANDDOWN" "$OUT"
 s41_stop "$R41DC" "$(s41_turn "$R41DC" "$OUT")"
 expect_eq "41dc5 AC-4.6 the second turn, same agent and no decline text, is not refused" "" \
@@ -468,12 +468,12 @@ expect_contains "41dc7 …and that turn, with no answer, is refused" "stand-down
 
 R41I="$(s41_world s41-hold-idle)"
 s41_transcript 1 "w-1:idle"
-poke "$R41I" hold w-1 "auditor kept for a second pass"
+poke "$R41I" tick; poke "$R41I" answer STANDDOWN w-1 --why "auditor kept for a second pass"
 poke "$R41I" tick
 S41I_T1="$OUT"
 rm -f "$(digest_of "$R41I")"
 poke "$R41I" tick
-expect_contains "41e precondition: the held row prints its note" "poker: held w-1 since " "$S41I_T1$OUT"
+expect_contains "41e precondition: the answered row prints its note" "poker: ANSWERED STANDDOWN w-1 — " "$S41I_T1$OUT"
 expect_absent "41e AC-4.5 two ticks over a held idle row draw no NOTIFY" "NOTIFY" "$S41I_T1$OUT"
 
 R41D="$(make_repo s41-digest)"; new_roster "$R41D"; bound_ago "$R41D"
