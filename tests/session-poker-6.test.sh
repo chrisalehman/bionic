@@ -540,13 +540,8 @@ s57_commit "$VG_WT" README.md P2 >/dev/null
 bash -c '. "$1" && proof_step_event "$2" 7' _ "$S46_LIB" "$PVG"
 sp4_rule_rows "$PVG" "$(git -C "$VG_WT" rev-parse HEAD)"
 poke "$RVG" current 8 --check
-expect_eq "VG-5b AC-20.5 the approval and the waivers at C2, two prose commits after: green by content, admitted with no word (exit 0, no settlement)" "0|yes|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'would advance' && echo yes)|$(/usr/bin/grep -c '|ev=approval|key=settlement|' "$VG_LOG")"
+expect_eq "VG-5b AC-20.5 the approval and the waivers at C2, two prose commits after: green by content, admitted with no word (exit 0)" "0|yes" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'would advance' && echo yes)"
 expect_absent "VG-5b2 …and the judge reads no regression unproved there" "unproved" "$OUT"
-vg_mu() {
-  /usr/bin/grep -v '|ev=approval|key=settlement|' "$VG_LOG" > "$VG_LOG.n"; mv "$VG_LOG.n" "$VG_LOG"
-  [ -z "$1" ] || printf 'run/v1|ev=approval|key=settlement|by=chris|head=%s|said=merge|at=2026-10-26T00:00:00Z\n' "$1" >> "$VG_LOG"
-  seal_fixture "$PVG" "$VG_LOG"
-}
 ck_said() {
   printf '%s:%s' "$1" "$(printf '%s\n' "$2" | awk 'index($0, "--check: would advance") { print "advance"; exit }
     index($0, "--check: would refuse") { print "refuse"; exit }')"
@@ -556,23 +551,15 @@ VG_C3="$(s57_commit "$VG_WT" lib/b.sh C3)"
 { printf 'run/v1|ev=ready|row=T10|suites=a.test.sh|at=2026-10-04T14:00:00Z\n'; printf 'run/v1|ev=verdict|row=T10|commit=%s|suite=a.test.sh|result=green|log=/fixture/T10.log|at=2026-10-04T14:05:00Z\n' "$VG_C3"
   printf 'run/v1|ev=published|row=T10|commit=%s|kind=land|by=w-T10|why=landed|at=2026-10-04T14:10:00Z\n' "$VG_C3"; } >> "$VG_LOG"
 seal_fixture "$PVG" "$VG_LOG"
-vg_relask
-expect_eq "VG-5c precondition: the user approves the release at the code head C3 (exit 0), settling that head" "0|$VG_C3|$VG_C3" \
-  "$RC|$(bash -c '. "$1" && proof_approved_head "$2" release && proof_approved_head "$2" settlement' _ "$S46_LIB" "$PVG" | paste -sd'|' -)"
-vg_mu ""  # The settlement taken out, the rows below read the head without it.
 # fails-when: the judge turns a head proved by the whole run and a landing green on its own suite into unproved before
 # Step 7, so the advance to 7 waits on a word; or it holds such a head with no word from Step 7 on.
 # The fixture's plan names no Step-7 document, so the case asks the judge current 7 runs rather than the advance.
 vg_reg() { bash -c '. "$1" && proof_step_event "$2" "$4" && facts_state "$2" "$3"' _ "$S46_LIB" "$PVG" "$VG_C3" "$1" 2>/dev/null | awk -F'\t' '$1 == "regression" { print $2 }'; }
 expect_eq "VG-7 AC-4.2 the run at Step 6, C3 landed green on its own suite past the whole run at C2: the regression holds with no word" "covered" "$(vg_reg 6)"
-expect_eq "VG-7b …and at Step 7 the same head is unproved until the person's word" "unproved" "$(vg_reg 7)"
+expect_eq "VG-7b …and at Step 7 the same head is unproved until the follower proves it" "unproved" "$(vg_reg 7)"
 poke "$RVG" current 8 --check
-expect_eq "VG-5c a code commit C3 past them, landed green on its own suite: covered, not green, refused as regression unproved, naming the reply" "0:refuse|1|1" "$(ck_said "$RC" "$OUT")|$(vg_unproved)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'reply .* on the release card')"
-vg_mu "$VG_C2"; poke "$RVG" current 8 --check
-expect_eq "VG-5d …the person's word at C2's head, not the working head, leaves the regression unproved" "0:refuse|1" "$(ck_said "$RC" "$OUT")|$(vg_unproved)"
-vg_mu "$(git -C "$VG_WT" rev-parse HEAD)"; poke "$RVG" current 8 --check
-expect_eq "VG-5e …and the word at the working head holds it: no regression line unproved (VG-5d read the same extractor)" "0" "$(vg_unproved)"
-vg_mu ""; /usr/bin/grep -v '|row=T10|' "$VG_LOG" > "$VG_LOG.n" && mv "$VG_LOG.n" "$VG_LOG"
+expect_eq "VG-5c a code commit C3 past them, landed green on its own suite: covered, not green, refused as regression unproved, naming the follower" "0:refuse|1|1" "$(ck_said "$RC" "$OUT")|$(vg_unproved)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'needs: the follower')"
+/usr/bin/grep -v '|row=T10|' "$VG_LOG" > "$VG_LOG.n" && mv "$VG_LOG.n" "$VG_LOG"; seal_fixture "$PVG" "$VG_LOG"
 poke "$RVG" current 8 --check
 
 POKE_BOUND="$VG_BOUND_WAS"
@@ -716,6 +703,8 @@ section "§REPLY: one reply is one write, and 'approved' is the release card's a
 # own process, and appends them to the run's log in one write, so once under one seal; a refusal anywhere writes
 # nothing. The word approved takes every recommendation, as all recommended does.
 RP_KEPT="$RS_H|$RS_P"; RP_H="$(s57_commit "$VG_WT" lib/c.sh C4)"; RS_H="$RP_H"; RS_P="$VG_DIR/release-approval-${RS_H:0:8}.md"
+printf 'Gating: 3 passed, 0 failed\n' | regression_fixture "$PVG" "$VG_DIR/whole-c4.log" "$RP_H" 0 0
+poke "$RVG" proof-add regression record/wave-01-fixture/whole-c4.log
 rs_page 'key=approve:release|default=approve release|other=-|pick=default|choices=approve/withhold|why=-'
 rs_typed 'approved'; RS_M1="$RS_ID"
 poke "$RVG" reply
