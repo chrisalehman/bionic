@@ -25,12 +25,11 @@ row_writer() {  # <roster> <plan> <row> <agent cell>
 #   - its artifact: the `## Tasks` artifact cell, else the one record under `<docs-root>/record/` its Files name (not a
 #     `.progress.md` or `assumptions.md`); it exists, is no symbolic link and lies under `record/`. None or several is
 #     refused, naming the cell to edit;
-#   - a row that owes a registration has it (walk, regression, review proof naming the record);
+#   - a row that owes a registration has it (walk, review proof naming the record);
 #   - the working head reads as a commit;
 #   - no ruling for the row's writer is unread.
 deliver_check() {
   local row kind files wt status art docs drel abs real rel e n=0 cands="" call fix wb head sid roster rulings live lrc pl
-  local st sn
   call="bash $HOOK_DIR/session-poker.sh"
   poker_need proof.sh proof_branch_head tick; poker_need plan-read.sh plan_walk_rows tick
   row="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v id="$PV_ID" '$1 == id { print; exit }')"
@@ -150,14 +149,6 @@ DELIVER_FILES
     e="${e#ok}"
     if [ -n "$e" ] && [[ "$e" != *$'\037'discharged$'\037'* ]]; then
       die "REFUSED — $PV_ID registers $RL_WALK, and every criterion of the plan still reads pending; record a verdict table that confirms one criterion, then register it again: $call proof-add walk $RL_WALK, and the next tick lands it."
-      exit 2
-    fi
-  fi
-  if [ "$kind" = test ]; then
-    st="$(proof_stands "$PV_PLAN" "$PV_REPO" "$head" 2>/dev/null)" || st=""
-    sn="$(printf '%s\n' "$st" | awk -F'\t' '{ print $3; exit }')"; st="${st%%$'\t'*}"
-    if [ "$st" != covered ] && { [ "$st" != red ] || [ "$sn" != 0 ]; }; then
-      die "REFUSED — $PV_ID is a regression row and no whole run's proof stands at the working head ${head:0:12} (state ${st:-unread}); register the run: $call proof-add regression <its log>, and the next tick lands it."
       exit 2
     fi
   fi

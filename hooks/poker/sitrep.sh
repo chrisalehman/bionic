@@ -498,12 +498,11 @@ sitrep_red_count() {
 #   widest landing ready→landed: <row> <m> min · target < <LINE_LANDING_BAR>
 #   human-wait minutes: <n> · no target (the user's)
 #   asks put to you: <n> · <m> min
-#   whole runs: <p> planned, <u> unplanned, <x> without a result · target <t> planned, at most <m> unplanned
 # then `pace:`, `correctness:` and `waste:` from `sitrep_gather`. Stops are the register's rounds of step cards,
 # amendments, the release card and decisions opened after `approved-by:`; human-wait their open-to-close minutes;
 # agent minutes run from the merge approval to the last launch; asks join overlapping spans once, a waiver counting
 # from the page that put it. Read-only, and read before close-out wipes .bionic/tmp.
-scorecard_report() {  # <plan> <project root> -> the nine lines; rc 0
+scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
   local plan="$1" root="$2" start reg rounds stops="unverified" wait="unverified" merge_at agent="unverified" widest asks="unverified"
   start="$(sitrep_approved_at "$plan")"
   reg="$(reader_q_log "$plan" --ev ask 2>/dev/null | reader_ask_rounds -)" || reg=""
@@ -541,7 +540,6 @@ scorecard_report() {  # <plan> <project root> -> the nine lines; rc 0
   printf 'widest landing ready→landed: %s · target < %s\n' "${widest:-unverified}" "$(b="$(sitrep_bar)"; printf '%s' "${b:-unverified}")"
   printf "human-wait minutes: %s · no target (the user's)\n" "${wait:-unverified}"
   printf 'asks put to you: %s\n' "${asks:-unverified}"
-  printf 'whole runs: %s\n' "${SG_T_RUNS:-unverified}"
   printf 'pace: %s\ncorrectness: %s\nwaste: %s\n' "${SG_PACE:-unverified}" "${SG_CORRECT:-unverified}" "${SG_WASTE:-unverified}"
   return 0
 }
@@ -1445,7 +1443,6 @@ SITREP_RUNNING
   idle_min="$(sitrep_idle_minutes "$plan")"
   SG_X_NARROW="$(sitrep_narrow_minutes "$plan")"
   if [ -n "$SG_X_NARROW" ]; then SG_X_NARROW="narrow $SG_X_NARROW min"; else SG_X_NARROW="narrow not measured: the log holds no room event"; fi
-  SG_T_RUNS="$(sitrep_whole_runs "$plan")" || SG_T_RUNS="unverified"
   # a run killed at the gate (rc over 128) is discarded
   case "$lr1" in
     *'· runs: green='*)
@@ -1565,7 +1562,6 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   sitrep_m tests.suites-total "$SG_T_TOTAL" "the suites in the project" "count" "source: the project's tests/*.test.sh, every suite tests/run.sh runs"
   sitrep_m tests.whole-run "$SG_T_WHOLE" "the whole regression" "not run (and why), or green or red at a commit" "source: the plan's regression: and its proof"
   sitrep_m tests.versions "$SG_T_VERSIONS" "the working branch's newest version, the newest one a whole run proved, and the follower that runs the whole suite behind the merges" "commits, 8 hex, and the follower's state" "source: the working branch's ref, the regression proofs and the follower's results"
-  sitrep_m tests.whole-runs "$SG_T_RUNS" "the whole runs, each by what it answered and whether it left a result" "count planned, unplanned, without a result, against the plan's" "source: the run lines and the whole-run proofs"
   sitrep_m tests.cap "$SG_T_CAP" "the cap on tests as the release check printed it, and the head it ran at" "characters of tests, their ceiling, the room left" "source: the log of the newest release check, as the release card's Tests line quotes it"
   sitrep_m reviews "$SG_T_REVIEWS" "${SG_T_REVIEWS_WHAT:-the reviews, each question and scope once by its latest result}" "${SG_T_REVIEWS_UNIT:-count passed, failed, running}" "source: the review proofs and the review tasks in flight"
   sitrep_m findings.open "$SG_T_FINDINGS" "the review findings not yet closed" "count" "source: the review records"
@@ -1695,30 +1691,6 @@ sitrep_narrow_minutes() {
   local m
   m="$(_sitrep_span_minutes "$1" room)" || return 2
   [ "${m#* }" = 0 ] || printf '%s\n' "${m% *}"
-}
-
-# sitrep_whole_runs <plan> -> `<p> planned, <u> unplanned, <x> without a result · target <t> planned, at most <m>
-# unplanned`, exit 2 unread. A run is regression-run's line; one stopped (rc over 127) or whose log no whole-run proof
-# cites has no result, as has booked's copy of a stopped detached run whose verb wrote no line at its head.
-sitrep_whole_runs() {
-  local plan="$1" t m p u x out
-  _lr_reader || return 2
-  t="$(units_whole_runs "$plan" 2>/dev/null | awk 'END { print NR }')"
-  read -r _ m _ <<< "$(proof_runs "$plan" 2>/dev/null)"
-  out="$(reader_kept_read "$plan" lists '
-    $1 != "whole" { next }
-    { l = line_kv("log"); h = line_kv("head"); rc = line_kv("rc") + 0; a = line_kv("answers") "," line_kv("point"); b = l; sub(/.*\//, "", b) }
-    l ~ /\/runs\/(regression|point-[^\/]*)_[0-9a-f]+-run\.sh(-[0-9]+)?\.log$/ { if (rc > 127) copy[h]++; next }
-    a == "," && b !~ /^(regression|point)-run-/ { next }
-    { n++; got[n] = line_kv("cited") != "" && rc <= 127; if (rc > 127) verb[h] = 1
-      k = split(a, w, ","); for (i = 1; i <= k; i++) if (w[i] == "unplanned") u++; else if (w[i] != "") pl[w[i]] = 1 }
-    END {
-      for (i = 1; i <= n; i++) if (!got[i]) x++
-      for (h in copy) if (!(h in verb)) x += copy[h]
-      for (r in pl) p++
-      print p + 0, u + 0, x + 0 }')" || return 2
-  read -r p u x <<< "$out"
-  printf '%d planned, %d unplanned, %d without a result · target %d planned, at most %s unplanned\n' "${p:-0}" "${u:-0}" "${x:-0}" "${t:-0}" "${m:-1}"
 }
 
 sitrep_ask_words() {

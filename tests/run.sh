@@ -206,7 +206,7 @@ fi
 _settled_mode=whole; [ "$ONLY" -eq 0 ] || _settled_mode=only
 if [ "$DRY_RUN" -eq 0 ] && declare -F gate_settled >/dev/null 2>&1 && _settled="$(gate_settled "$REPO" "$_settled_mode")"; then
   echo "tests/run.sh: refused — the proof of ${_settled:0:8} is settled (${_settled#* }); a run nothing owes is the person's: decisions put D<n> '<title>' --options <n>."
-  echo "tests/run.sh: owed, and run: a landing's own suites, a planned run (session-poker.sh regression-run --for <row>), one repeat once code has landed past the last full run (regression-run --repeat --why '<why>') and any further one on the person's word (regression-run --repeat --starter person), a reviewer's declared suites, any run in a row's own tree. Nothing was run."
+  echo "tests/run.sh: owed, and run: a landing's own suites, the follower's whole run behind the merges (session-poker.sh regression-run prints its state), a reviewer's declared suites, any run in a row's own tree. Nothing was run."
   exit 1
 fi
 
