@@ -152,6 +152,11 @@ DELIVER_FILES
       exit 2
     fi
   fi
+  # A check task waits on proven (`units_state`): its landing waits for a whole run's result at the working head.
+  if [ "$kind" = test ] && ! units_proven "$PV_PLAN" "$PV_REPO" "$head"; then
+    die "REFUSED — $PV_ID waits on proven: no whole run's proof stands at the working head ${head:0:12} (state ${UNITS_PROVEN_ST:-unread}); the follower brings it, or register a run: $call proof-add regression <its log>, and the next tick lands it."
+    exit 2
+  fi
   # An integrate row lands with the entry's reviews rendered: its pull request would never carry a part rendered
   # after it. Nothing to render holds nothing back.
   if [ "$kind" = integrate ]; then
