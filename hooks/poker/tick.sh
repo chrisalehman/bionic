@@ -437,7 +437,7 @@ tick_room_last() {  # <plan> -> the run's newest room event, its four fields
 }
 
 # tick_width_key <plan> <step> -> the WIDTH question's facts: each waiting row, what it waits on and that wait's writer.
-# Not the rows landed, which leave every wait as it was, nor the room, which is one row at every asking.
+# Not the rows landed nor the room, which leave every wait as it was.
 tick_width_key() {
   local a b
   read -r a b _ <<< "$(units_waiting "$1" "$2" 2>/dev/null | cut -f1-3 | cksum)"
@@ -462,8 +462,7 @@ tick_holder_state() {
   while IFS=$'\t' read -r n st at; do [ "$n" != "$1" ] || { printf '%s' "$st"; return 0; }; done <<< "${TICK_HOLDERS:-}"
 }
 # tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED); an
-# alert the run answered at these facts (lib/patrol.sh `watch_answered`) says its answer instead, owes nothing, and sets
-# TICK_ANSWERED. Always 0.
+# answered alert says its answer, owes nothing and sets TICK_ANSWERED. Always 0.
 tick_owe() {
   TICK_ANSWERED=""
   watch_answers_load "${POKER_RUN_PLAN:-}"
@@ -1251,7 +1250,7 @@ tick_watch_facts() {  # <file>
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
-    # The session's own tick keeps what it owes, as a pass does, for the answer verb to key its answer on.
+    # Kept for the answer verb, as a pass keeps its own.
     if [ -n "$TICK_MARKS" ] && [ -z "${BIONIC_WATCH_OWED:-}" ]; then
       BIONIC_WATCH_OWED="$(watch_owed_list "$REPO_REAL" "$SESSION_ID")" && [ ! -L "$BIONIC_WATCH_OWED" ] \
         && : 2>/dev/null >| "$BIONIC_WATCH_OWED" || BIONIC_WATCH_OWED=""
@@ -1684,8 +1683,7 @@ EOF
     # MET, on a fresh panel and landed (a read-only role: its record is its work): ordered (`stop-orders.sh order <name>
     # --by patrol`). A writer whose work is on the line is kept, its slot with it, so a return reaches the writer that
     # knows the change. MET and stopped or gone by the slot owner, or a gone duplicate start: acked. The tick stops
-    # nothing. A stand-down's facts are the agent's hold fingerprint, so an answer keeps it up, and orders no stop, while
-    # its launch, deliverable and messages are unchanged.
+    # nothing. A stand-down's facts are its hold fingerprint.
     SD_KEPT="|"; SD_PANELLED=""; SD_CLOSED="|"
     SD_LINE=$'\n'"$(landing_carrier_names "${POKER_RUN_PLAN:-}")"$'\n'
     for SD_NAME in $STANDDOWN_NAMES; do
@@ -2164,7 +2162,7 @@ EOF
       [ -n "$(watch_wake_line "$out" "$room" "$news")" ] || [ "$pr" = no ] || watch_merge_look "$pr_root" "$pr_plan" "$out" "$mf"
       line="$(watch_wake_line "$out" "$room" "$news")"
     fi
-    # The list is kept for the answer verb; a kept pass ran no tick, so the last tick's list stands.
+    # A kept pass ran no tick: the last tick's list stands.
     if [ -n "$ran" ] && kl="$(watch_owed_list "$root" "${CLAUDE_CODE_SESSION_ID:-}")" && [ ! -L "$kl" ]; then
       mv -f "$out" "$kl" 2>/dev/null || rm -f "$out"
     else rm -f "$out"; fi
@@ -2177,11 +2175,8 @@ EOF
     exit "$WATCH_RC_QUIET"
   }
 
-  # answer <KIND> [<subject>…] --why '<reason>' answers one alert at the facts it was raised on: the row of that kind and
-  # those subjects on the session's last owed list (lib/patrol.sh `watch_owed_list`), written by its last tick or pass,
-  # is keyed (`watch_key`) and an `answer` event records the key and the reason. The tick and the pass owe nothing at
-  # that key; the next change of its facts is a new key, raised again. A stand-down's answer also keeps its slot held on
-  # the roster (`poker_hold_row`), so the stop wall reads it answered.
+  # answer <KIND> [<subject>…] --why '<reason>': the alert on the session's last owed list, keyed as the pass keys it,
+  # stays down until its facts change. A stand-down's answer also holds its slot (`poker_hold_row`).
   poker_verb_answer() {
     local root sid plan log list fact row
     sid="${CLAUDE_CODE_SESSION_ID:-}"; root="$(project_root "$PWD")"

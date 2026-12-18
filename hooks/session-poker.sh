@@ -726,7 +726,6 @@ $1"; shift ;;
     case "$AK_WHY" in *[![:space:]]*) ;; *) usage "asks close says why: --why '<reason>'." ;; esac
     case "$AK_WHY" in *$'\n'*|*$'\r'*|*'|'*) usage "asks close --why takes one line, without a '|'." ;; esac
     ;;
-  # answer <KIND> [<subject>…] --why '<reason>': the kind and subjects as the alert names them.
   answer)
     AN_KIND="${1:-}"; AN_SUBJ=""; AN_WHY=""; [ $# -eq 0 ] || shift
     while [ $# -gt 0 ]; do
@@ -1258,7 +1257,7 @@ note() { printf 'poker: note: %s\n' "$1"; }
 
 # -- a successor row
 #
-# row_copy_args: `extend`, `amend` and a stand-down's answer copy the name's row, and a caller overrides a field by passing it again
+# row_copy_args: `extend`, `amend` and `poker_hold_row` copy the name's row, and a caller overrides a field by passing it again
 # after these (`roster_row` is last-wins). Every field is copied but the session; a present-if-passed field travels
 # only when the source had it; `amended=` and `extended=`
 # belong to the row that did the act. `done=` travels with the held copy and amend, not with extend, which re-opens the work.

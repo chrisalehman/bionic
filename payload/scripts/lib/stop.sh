@@ -657,8 +657,7 @@ if [ -n "$_SD_SET" ]; then
   ')
 fi
 
-# A decline is the stand-down's answer (`session-poker.sh answer STANDDOWN`), so the tick leaves the agent while it is
-# unchanged.
+# A decline is the stand-down's answer, so the tick leaves the agent while it is unchanged.
 if [ -n "$_SD_SET" ] && [ -f "${HOOK_DIR}/session-poker.sh" ]; then
   printf '%s\n' "$STREAM" | awk -F'\t' '
     $1 == "SD-DECLINE" { if (!($2 in why)) order[++n] = $2; why[$2] = $3; next }

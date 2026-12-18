@@ -1170,8 +1170,8 @@ EOF
 
   # poker_hold_row <name> <reason> <fingerprint> -> the stand-down's answer on the roster: a copy of the name's row
   # carrying `held=<at> <reason> fp=<fingerprint>`, so the slot owner reads the agent held, not ordered, and the stop
-  # wall asks nothing of it. The launch is copied, so the row stays MET. The hold is an act by hand, so it leaves its
-  # hand event too, the one the hand-holds report counts. 0 written; 1 refused; 2 unwritten.
+  # wall asks nothing of it. The launch is copied, so the row stays MET. It leaves the hold's
+  # hand event. 0 written; 1 refused; 2 unwritten.
   poker_hold_row() {
     local sid repo f row now
     sid="$(session_id)" || sid=""

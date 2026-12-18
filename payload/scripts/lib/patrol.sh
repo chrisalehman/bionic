@@ -460,8 +460,7 @@ WATCH_NEWS="LANDED STANDDOWN"
 WATCH_JOIN=60
 WATCH_FACT_MAX=40
 
-# A row's key, `KIND:<subjects,>[@<fact>]`, is the watcher's key of one kind owed alone: its subjects in plain ASCII, its
-# fact as it stands when short and safe, else `<hash>-<length>`. An answer is keyed by it, so it holds while the facts do.
+# A row's key, `KIND:<subjects,>[@<fact>]`, as the wake line keys one kind owed alone.
 _WATCH_KEY_AWK='
   function ascii(s) { gsub(/[^ -~]+/, "?", s); return s }
   function fact(s,   h, i, n) {
@@ -477,21 +476,20 @@ _WATCH_KEY_AWK='
     return k ":" out (f == "" ? "" : "@" fact(f))
   }'
 
-# watch_key <KIND> <subjects> [<fact>] -> the row's key.
+# watch_key <KIND> <subjects> [<fact>] -> the row's key, which an answer is keyed by.
 watch_key() {
   LC_ALL=C awk -v k="${1:-}" -v s="${2:-}" -v f="${3:-}" -v fmax="$WATCH_FACT_MAX" "$_WATCH_KEY_AWK"'BEGIN { print rowkey(k, s, f) }'
 }
 
-# The answers a process reads, once: `<key> TAB <why>` a line, the run's `answer` events as the kept fold keeps them.
+# watch_answers_load <plan> -> WATCH_ANSWERS, `<key> TAB <why>` per answer, read once a process.
 WATCH_ANSWERS=""; _WATCH_ANSWERS_OF=""
-watch_answers_load() {  # <plan> -> WATCH_ANSWERS; a plan read already, or none, reads nothing
+watch_answers_load() {
   [ -n "${1:-}" ] && [ "$1" != "$_WATCH_ANSWERS_OF" ] || return 0
   _WATCH_ANSWERS_OF="$1"
   bionic_need reader.sh reader_kept_read || return 0
   WATCH_ANSWERS="$(reader_kept_read "$1" state '$1 == "one" && line_kv("of") == "answer" { print line_kv("key") "\t" line_kv("why") }' 2>/dev/null)"
 }
-# watch_answered <KIND> <subjects> [<fact>] -> rc 0 and WATCH_WHY while an answer stands at the row's key. A kind no
-# answer names computes no key.
+# watch_answered <KIND> <subjects> [<fact>] -> 0 and WATCH_WHY while an answer stands at the row's key.
 watch_answered() {
   local k l
   WATCH_WHY=""
@@ -501,15 +499,14 @@ watch_answered() {
   return 1
 }
 
-# watch_owe <list> <KIND> <subjects> <act> [<fact>] -> a tab-separated line on its list; rc 3, nothing written, when an
-# answer stands at its key (watch_answered), WATCH_WHY its reason.
+# watch_owe <list> <KIND> <subjects> <act> [<fact>] -> a tab-separated line on its list; rc 3, nothing written, if answered.
 watch_owe() {
   local f="${5:-}"; f="${f//$'\t'/ }"; f="${f//$'\n'/ }"
   ! watch_answered "$2" "$3" "$f" || return 3
   [ -n "${1:-}" ] && [ ! -L "$1" ] || return 0
   printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$f" >> "$1" 2>/dev/null || :
 }
-# watch_owed_list <root> <sid> -> the path of the session's last owed list, kept for the answer verb to key against.
+# watch_owed_list <root> <sid> -> the session's last owed list, which the answer verb keys on.
 watch_owed_list() { local f; f="$(watch_record_path "${1:-}" "${2:-}")" && printf '%s\n' "${f%.state}.owed"; }
 WATCH_RESTART_ACT="run session-poker.sh tick and tell the person its restart line"
 
