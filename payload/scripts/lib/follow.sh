@@ -133,7 +133,7 @@ _follow_one() {
   local unenv=(-u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR)
   _follow_command "$root" "$h" || return 1
   cmd="$FOLLOW_CMD"
-  bionic_need roots.sh docs_root && bionic_need proof.sh proof_event && bionic_need gate.sh gate_ask_into || return 1
+  bionic_need roots.sh docs_root && bionic_need proof.sh proof_event && bionic_need gate.sh gate_ask_here || return 1
   docs="$(cd "$(docs_root "$root")" 2>/dev/null && pwd -P)" || return 1
   case "${rec%/*}" in "$docs"/record/?*) rel="${rec%/*}"; rel="record/${rel#"$docs"/record/}/follow-${h}.log" ;; *) return 1 ;; esac
   log="$docs/$rel"
@@ -166,9 +166,11 @@ _follow_one() {
     && { printf 'head=%s dirty=%s\ncommand: %s\n' "$h" "$dirty" "$cmd"; awk '{ print }' "$tmp"; printf 'rc=%s\n' "$rc"; } > "$log" \
     || { rm -f "$tmp"; return 1; }
   rm -f "$tmp"
-  at="$(_line_now)"; sha="$(_proof_sha256 "$log")" || sha=""
-  [ -n "$sha" ] && LOG_AT="$at" line_run_event "$rec" "log=$rel" "head=$h" "dirty=$dirty" "rc=$rc" "sha256=$sha" starter=follower \
+  sha="$(_proof_sha256 "$log")" || sha=""
+  [ -n "$sha" ] && line_run_event "$rec" "log=$rel" "head=$h" "dirty=$dirty" "rc=$rc" "sha256=$sha" starter=follower \
     || return 1
+  # The proof names its run by the instant the run line carries, read back as proof-add regression reads it.
+  at="$(proof_floor_run "$log" "$plan" "$root")" && at="${at%% *}" && [ -n "$at" ] || return 1
   # A signal's exit is a run cut short, not a verdict on the version.
   [ "$rc" -le 128 ] || { printf 'follow: the run at %s ended on a signal (rc %s); no result\n' "$h" "$rc"; return 0; }
   if [ "$rc" = 0 ]; then
@@ -180,13 +182,12 @@ _follow_one() {
   line_event "$plan" follow "head=$h" "result=$res" "log=$rel" ${red:+"red=$red"}
 }
 
-# _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or nothing asked when the store cannot
-# be written; 1 refused. Asked as the follower's own kind, else as work, from this shell, whose `times` gate_end reads.
+# _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or with no admission when the gate
+# answers neither; 1 refused. Asked as the follower's own kind, else as work, from this shell, whose `times` gate_end reads.
 _follow_ask() {
-  local f rc k
+  local rc k
   for k in follow work; do
-    f="$(mktemp "${TMPDIR:-/tmp}/bionic-follow-gate.XXXXXX")" || return 0
-    gate_ask_into "$f" "$k" follow 2>/dev/null; rc=$?
+    gate_ask_here bionic-follow-gate "$k" follow 2>/dev/null; rc=$?
     [ "$rc" = 2 ] && [ -z "$GATE_ASK_ID" ] && [ "$k" = follow ] && continue
     break
   done
