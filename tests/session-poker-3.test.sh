@@ -598,27 +598,38 @@ s34_gate "$R58"
 expect_eq "58a0e precondition: the fixture's run at 15 is admitted by the real commit gate" "0" "$GATE_RC"
 [ "$GATE_RC" = 0 ] || printf '      the gate said: %s\n' "$GATE_ERR" | head -6
 
-s58_rec stack.md "reviewed: ${S58_C1}..${S58_C4}" "question: structure" "check: reuse FAIL dup" "" \
-  "reviewed: ${S58_C1}..${S58_C2}" "question: structure" "result: pass" "scope: piece" "$S58_ALL"
+s58_rec stack.md "reviewed: ${S58_C1}..${S58_C2}" "question: structure" "result: pass" "scope: piece" "$S58_ALL" "" \
+  "reviewed: ${S58_C2}..${S58_C4}" "question: structure" "check: reuse FAIL dup"
 s58_rec above.md "result: pass" "scope: piece" "" "reviewed: ${S58_C1}..${S58_C2}" "question: evidence"
-s58_rec stack-ok.md "reviewed: ${S58_C1}..${S58_C3}" "question: adversarial" "result: fail" "scope: piece" "" \
-  "reviewed: ${S58_C1}..${S58_C2}" "question: adversarial" "result: pass" "scope: whole"
+s58_rec stack-ok.md "reviewed: ${S58_C1}..${S58_C2}" "question: adversarial" "result: pass" "scope: whole" "" \
+  "reviewed: ${S58_C1}..${S58_C3}" "question: adversarial" "result: fail" "scope: piece"
 s58_rec stack-one.md "reviewed: ${S58_C1}..${S58_C3}" "question: adversarial" "result: fail" "scope: piece"
 s56_reading "$S58_REC/stack.md" structure "$S56_CK"
-expect_eq "58a F1 a top pass with no result: is not given the older pass's result: a stacked record is refused (exit 1)" 1 "$RC"
-expect_contains "58a2 …naming the count of its passes (T45)" "holds 2 passes" "$OUT"
+expect_eq "58a F1 a newest range with no result: is not given the result of the range before it: refused (exit 1)" 1 "$RC"
+expect_contains "58a2 …naming the line it lacks" "no result: line" "$OUT"
 s56_reading "$S58_REC/above.md" evidence
 expect_eq "58a3 F1 a result: and scope: above the first reviewed: line are outside the pass: refused (exit 1)" 1 "$RC"
 expect_contains "58a4 …naming the line" "no result: line" "$OUT"
 s56_reading "$S58_REC/stack-ok.md" adversarial
-expect_eq "58a5 a complete top pass over an older one is refused too: a reading record is one pass (T45) (exit 1)" 1 "$RC"
-expect_contains "58a5b …naming the count" "holds 2 passes" "$OUT"
+expect_eq "58a5 a range that does not start where the record's last range ended is refused (exit 1)" 1 "$RC"
+expect_contains "58a5b …naming where the last one ended" "ended at ${S58_C2}" "$OUT"
 s42_snap "$R58" "$P58"
 poke "$R58" proof-add review record/wave-01-fixture/stack-one.md --question adversarial --reader r-crit
 expect_eq "58a5c control: that top pass alone, one pass, registers (exit 0)" "0" "$RC"
 expect_contains "58a6 …with its head, result and scope" \
   "proved: kind=review head=${S58_C3} " "$(s46_proved "$P58" | tail -1)"
 expect_contains "58a7 …result=fail scope=piece" "reader=r-crit result=fail scope=piece" "$(s46_proved "$P58" | tail -1)"
+cp "$S58_REC/stack-one.md" "$S58_REC/stack-one.was"
+{ sed -n '1,/^reviewed:/p' "$S58_REC/stack-one.was" | sed "s/${S58_C1}..${S58_C3}/${S58_C1}..${S58_C2}/"; sed '1,/^reviewed:/d' "$S58_REC/stack-one.was"
+  printf '\n%s\n' "reviewed: ${S58_C2}..${S58_C4}" "question: adversarial" "result: pass" "scope: piece"; } > "$S58_REC/stack-one.md"
+s42_snap "$R58" "$P58"
+poke "$R58" proof-add review record/wave-01-fixture/stack-one.md --question adversarial --reader r-crit
+s42_unchanged "58a8 a record registered at C3 whose newest range starts at C2, though its own ranges chain" 1 "$P58"
+expect_contains "58a8b …naming the head it was registered at" "registered at ${S58_C3:0:12}" "$OUT"
+{ cat "$S58_REC/stack-one.was"; printf '\n%s\n' "reviewed: ${S58_C3}..${S58_C4}" "question: adversarial" "result: pass" "scope: piece"; } > "$S58_REC/stack-one.md"
+poke "$R58" proof-add review record/wave-01-fixture/stack-one.md --question adversarial --reader r-crit
+expect_eq "58a9 AC-17.1 the same record with the next range appended, from where it was registered, registers again at that range's end (exit 0)" \
+  "0|yes" "$RC|$(case "$(s46_proved "$P58" | tail -1)" in (*"head=${S58_C4} at="*" evidence=record/wave-01-fixture/stack-one.md "*"result=pass scope=piece"*) echo yes ;; esac)"
 
 s58_rec v-pipe.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass|whole"
 s58_rec v-two.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass flag" "scope: piece"
