@@ -2183,12 +2183,11 @@ EOF
   # that key; the next change of its facts is a new key, raised again. A stand-down's answer also keeps its slot held on
   # the roster (`poker_hold_row`), so the stop wall reads it answered.
   poker_verb_answer() {
-    local root sid run plan log list fact row
+    local root sid plan log list fact row
     sid="${CLAUDE_CODE_SESSION_ID:-}"; root="$(project_root "$PWD")"
-    run="$(session_run "$root" "$sid" 2>/dev/null)"; plan="${run#bound-open }"
-    [ "$plan" != "$run" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-      && log="$(reader_log "$plan" 2>/dev/null)" && list="$(watch_owed_list "$root" "$sid")" || {
-      die "REFUSED — no open run is bound to this session, so no answer can be recorded; nothing was written."; exit 1; }
+    poker_needs_open_run "to answer an alert on" "$root" "$sid"; plan="$POKER_RUN_PLAN"
+    bionic_need reader.sh reader_log && bionic_need log.sh log_append && log="$(reader_log "$plan" 2>/dev/null)" \
+      && list="$(watch_owed_list "$root" "$sid")" || { die "the run's log for $plan cannot be read; nothing was written."; exit 2; }
     row="$(LC_ALL=C awk -F'\t' -v k="$AN_KIND" -v s="$AN_SUBJ" '
       BEGIN { n = split(s, W, " "); for (i = 1; i <= n; i++) want[W[i]] = 1; for (x in want) nw++ }
       $1 != k { next }
@@ -2196,7 +2195,7 @@ EOF
         for (i = 1; i <= m; i++) { if (!(w[i] in want)) ok = 0; if (!(w[i] in got)) { got[w[i]] = 1; ng++ } }
         if (ok && ng == nw + 0) { print $2 "\t" $4; exit } }' "$list" 2>/dev/null)"
     if [ -z "$row" ]; then
-      die "REFUSED — no $AN_KIND alert${AN_SUBJ:+ on $AN_SUBJ} stands in this session's last tick or pass, or it is answered at these facts already; nothing was written. Its alerts there: $(awk -F'\t' -v k="$AN_KIND" '$1 == k { printf "%s%s", (n++ ? "; " : ""), ($2 == "" ? "(no subject)" : $2) } END { if (!n) printf "none" }' "$list" 2>/dev/null)"
+      die "REFUSED — no $AN_KIND alert${AN_SUBJ:+ on $AN_SUBJ} stands in this session's last tick or pass, or it is answered at these facts already; nothing was written. Fix: answer one the next tick names. Its alerts there: $(awk -F'\t' -v k="$AN_KIND" '$1 == k { printf "%s%s", (n++ ? "; " : ""), ($2 == "" ? "(no subject)" : $2) } END { if (!n) printf "none" }' "$list" 2>/dev/null)"
       exit 1
     fi
     fact="${row#*$'\t'}"; row="${row%%$'\t'*}"

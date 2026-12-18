@@ -208,8 +208,8 @@ expect_eq "P-KINDS3.a …and RECONCILE, which no longer wakes, is not among them
 expect_regex "P-KINDS3.b …the extractor found the sentence" '^The kinds, the person.s first: GATE, ' "$WK_PAGE"
 
 section "§ACTS: every kind the watcher ranks is raised where its act is named, and every act names a verb its reader can run (AC-16.1)"
-# fails-when: a site raises a kind with an empty act (AC1), a kind the composer does not rank, whose line it drops (AC2),
-# a ranked kind no site raises (AC3), or an act naming a session-poker.sh or stop-orders.sh verb that is no verb (AC4).
+# fails-when: a site raises a kind with an empty act (KA1), a kind the composer does not rank, whose line it drops (KA2),
+# a ranked kind no site raises (KA3), or an act naming a session-poker.sh or stop-orders.sh verb that is no verb (KA4).
 # The sites are read from the tick, the one file that raises; a site forwarding its caller's kind ("$1") is no site.
 # A run that waits on its card or on a question is not stuck: tests/watch.test.sh §ONLY-PERSON OP0 to OP3 hold it.
 acts_sites() {  # <file> -> `<kind> TAB <act>` per site that raises one, its words as written
@@ -241,21 +241,21 @@ acts_sites() {  # <file> -> `<kind> TAB <act>` per site that raises one, its wor
         L = substr(L0, P) } }' "$1"
 }
 ACTS_ALL="$(acts_sites "$BIONIC_HOOKS_DIR/poker/tick.sh")"
-expect_true "AC0 precondition: the sites read, the stand-down's among them with its act" \
+expect_true "KA0 precondition: the sites read, the stand-down's among them with its act" \
   test "$(printf '%s\n' "$ACTS_ALL" | /usr/bin/grep -cxF "STANDDOWN	met: TaskStop it, or answer it to keep it up")" -ge 1
 AC_EMPTY="$(printf '%s\n' "$ACTS_ALL" | awk -F'\t' '$2 == "" { print $1 }' | sort -u | paste -sd' ' -)"
-expect_eq "AC1 every site names a non-empty act" "" "$AC_EMPTY"
+expect_eq "KA1 every site names a non-empty act" "" "$AC_EMPTY"
 AC_RANK=" $WK_ORDER "; AC_OFF=""; AC_RAISED=" "
 while IFS=$'\t' read -r k a; do
   [ -n "$k" ] || continue; AC_RAISED="$AC_RAISED$k "
   case "$AC_RANK" in *" $k "*) ;; *) AC_OFF="$AC_OFF $k" ;; esac
 done <<< "$ACTS_ALL"
-expect_eq "AC2 every kind a site raises is one the composer ranks" "" "$AC_OFF"
+expect_eq "KA2 every kind a site raises is one the composer ranks" "" "$AC_OFF"
 AC_NONE=""; for k in $WK_ORDER; do case "$AC_RAISED" in *" $k "*) ;; *) AC_NONE="$AC_NONE $k" ;; esac; done
-expect_eq "AC3 every kind the composer ranks is raised by a site" "" "$AC_NONE"
+expect_eq "KA3 every kind the composer ranks is raised by a site" "" "$AC_NONE"
 AC_VERBS=" $(sed -n 's/.*session-poker\.sh \([a-z][a-z-]*\).*/\1/p' <(bash "$BIONIC_HOOKS_DIR/session-poker.sh" 2>&1) | sort -u | paste -sd' ' -) "
 AC_OV=" $(sed -n 's/^ *\([a-z][a-z-]*\)) *$/\1/p; s/^ *\([a-z][a-z-]*\))[^;]*;;.*/\1/p' "$BIONIC_HOOKS_DIR/stop-orders.sh" | sort -u | paste -sd' ' -) "
-expect_contains "AC4 precondition: the poker's verbs read from its usage, the answer among them" " answer " "$AC_VERBS"
+expect_contains "KA4 precondition: the poker's verbs read from its usage, the answer among them" " answer " "$AC_VERBS"
 AC_BAD=""
 while IFS=$'\t' read -r k a; do
   for v in $(printf '%s\n' "$a" | /usr/bin/grep -oE '(session-poker|stop-orders)\.sh [a-z][a-z-]*' | tr ' ' ':'); do
@@ -265,7 +265,7 @@ while IFS=$'\t' read -r k a; do
     esac
   done
 done <<< "$ACTS_ALL"
-expect_eq "AC4 every verb an act names is one its script takes" "" "$AC_BAD"
+expect_eq "KA4 every verb an act names is one its script takes" "" "$AC_BAD"
 
 section "§ANSWERED: an alert answered with a reason stays down while its facts are the same: WIDTH through a landing, the room and the load, and up again when a row comes to wait or a wait moves; a stand-down answered keeps its agent up until it changes (AC-16.2)"
 # fails-when: the answer is keyed on the count of landings, so another task's merge raises WIDTH again (AN3); it is
