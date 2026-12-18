@@ -197,6 +197,13 @@ Ten test files still ran over ten minutes in the third whole run: `pr-route-2` 1
   stopped; the line saying bionic is waiting goes (T19).
 - A wake reaches the session through a plugin monitor, with no error label (T20).
 
+### Known limits
+
+Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
+
+- If your git user name holds a parenthesis or a date, the commands that record your name refuse it; set a plainer git user name to use them.
+- When the machine is slow, starting an agent can still be refused with a message that it ran out of time; start it again.
+
 ### The landing numbers
 
 `landing-report --rows` at 1a543e94564d6b4a27905116b0b13f335bc53d4d on 2026-12-18T04:17:22Z:
