@@ -665,7 +665,7 @@ $1"; shift ;;
   record-check)
     RK_USAGE="record-check takes the record's path and, optionally, the question it answers (evidence, adversarial or structure), as in: record-check record/wave-01-x/critic-structure.md structure."
     { [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ]; } || usage "$RK_USAGE"
-    case "${2:-}" in ''|evidence|adversarial|structure) ;; *) usage "$RK_USAGE" ;; esac
+    [ -z "${2:-}" ] || { bionic_need proof.sh proof_question_ok && proof_question_ok "$2"; } || usage "$RK_USAGE"
     RK_REC="$1"; RK_Q="${2:-}"
     ;;
   release-check)
