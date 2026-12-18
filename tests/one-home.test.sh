@@ -316,4 +316,36 @@ expect_eq "(d3) a planted verb that reads the latest message is named by its fil
   "hooks/poker/tick.sh:$(($(/usr/bin/grep -c '' "$OH_T/hooks/poker/tick.sh") - 1)):oh_planted_verb" \
   "$(oh_latest "$OH_T" | /usr/bin/grep '^hooks/')"
 
+section "§NO-LIST: no program carries a list of the tests an agent may run, nor an option that widens one"
+# fails-when: a brief label, a roster field or an option of the deleted list is spelled anywhere under hooks/ or
+# payload/scripts/, comments included; or the search misses a planted copy. The exemptions are the uncalled functions
+# the released copy check still lists as kept copies, each by its file and name.
+# oh_list_sites <root> -> `<file>:<line>` of each line naming the list. `--suites=` is searched under hooks/ alone: the
+# hand landing's and the gate's own `--suites=` under payload/scripts name the suites a run covers, not a list.
+OH_LIST_ERE='suites_allowed|suites_source|re_executes|[Rr]e-executes|Suites:|--suites[+]|--reexec[+]|poker_row_suites|unplaced_carry|no-suites'
+OH_LIST_KEPT="payload/scripts/lib/walls.sh:_bsg_budget_read hooks/poker/plan.sh:amend_unplaced"
+oh_list_kept() {  # <root> -> `<file>:<line>` of each line of a kept function, its comment block above it included
+  local k
+  for k in $OH_LIST_KEPT; do
+    awk -v f="${k%%:*}" -v fn="${k#*:}" '/^#/ { c[++nc] = FNR; next } { if (index($0, fn "() {") == 1) { s = 1; for (i = 1; i <= nc; i++) print f ":" c[i] } nc = 0 }
+      s { print f ":" FNR } s && /^}/ { s = 0 }' "$1/${k%%:*}"
+  done
+}
+oh_list_sites() {
+  ( cd "$1" && { /usr/bin/grep -rnE -- "$OH_LIST_ERE" hooks payload/scripts; /usr/bin/grep -rnE -- '--suites=' hooks; } ) | cut -d: -f1,2 \
+    | LC_ALL=C sort -u | LC_ALL=C comm -23 - <(oh_list_kept "$1" | LC_ALL=C sort -u)
+}
+OH_KEPT="$(oh_list_kept "$REPO" | cut -d: -f1 | LC_ALL=C sort -u | paste -sd' ' -)"
+expect_eq "(n0) the kept functions are found where they are listed" "hooks/poker/plan.sh payload/scripts/lib/walls.sh" "$OH_KEPT"
+expect_nonempty "(n0) …and the search reads the tree: a kept function names the deleted fields" \
+  "$( (cd "$REPO" && /usr/bin/grep -nE -- "$OH_LIST_ERE" payload/scripts/lib/walls.sh hooks/poker/plan.sh) | head -n 1)"
+expect_eq "(n1) no program names the list, its fields or its options, the kept functions aside" "" "$(oh_list_sites "$REPO")"
+expect_eq "(n1) …and each kept function is defined once and called by nothing" "1 0|1 0" \
+  "$(for k in $OH_LIST_KEPT; do printf '%s %s|' "$( (cd "$REPO" && /usr/bin/grep -rnE "^${k#*:}\(\) \{" hooks payload/scripts) | /usr/bin/grep -c .)" \
+    "$( (cd "$REPO" && /usr/bin/grep -rnE "(^|[^A-Za-z0-9_])${k#*:}([[:space:]]|\"|\$)" hooks payload/scripts) | /usr/bin/grep -vE ":[[:space:]]*#|${k#*:}\(\) \{|KEPT_COPIES=" | /usr/bin/grep -c .)"; done | sed 's/|$//')"
+OH_T="$SANDBOX/list"; mkdir -p "$OH_T"; cp -R "$REPO/hooks" "$REPO/payload" "$OH_T/" 2>/dev/null
+printf '%s\n' 'oh_plant() { roster_row suites_allowed=a.test.sh; }' >> "$OH_T/hooks/poker/tick.sh"
+expect_eq "(n2) a planted field in a copy is found by its site, and alone" \
+  "hooks/poker/tick.sh:$(/usr/bin/grep -c '' "$OH_T/hooks/poker/tick.sh")" "$(oh_list_sites "$OH_T")"
+
 finish

@@ -222,7 +222,7 @@ bash "$TMPROOT/shim/booked.sh" --run-log "$WP_RUNLOG" >/dev/null 2>&1 &
 WP_RUNPID=$!
 roster_row_fixture status=run session="$SID" name=regression@bbbbbbbb agent_id= launched_at="$(iso_ago 60)" \
   subagent_type=bionic:test-runner model= waiver="a whole run the tick started, not an agent: its log and its proof are its record" \
-  suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$WP_PLAN" \
+  tool_use_id= plan="$WP_PLAN" \
   run_log="$WP_RUNLOG" run_pid="$WP_RUNPID" run_started_at="$(iso_ago 60)" >> "$(roster_of "$RD")"
 WP_ST=""
 for n in 1 2; do wp_pass "$RD"; WP_ST="$WP_ST$WP_RC "; done
@@ -428,7 +428,7 @@ bash "$TMPROOT/shim/booked.sh" --run-log "$PD_LOG" >/dev/null 2>&1 &
 PD_PID=$!
 roster_row_fixture status=run session="$SID" name="regression@$PD_H8" agent_id= launched_at="$(iso_ago 60)" \
   subagent_type=bionic:test-runner model= waiver="a whole run the tick started, not an agent: its log and its proof are its record" \
-  suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PU" \
+  tool_use_id= plan="$PU" \
   run_log="$PD_LOG" run_pid="$PD_PID" run_started_at="$(iso_ago 60)" >> "$(roster_of "$RU")"
 wp_pass "$RU"
 expect_eq "P-DUE the run in flight: the pass names no DUE, and the tick names the run RUNNING" "no|yes" \
