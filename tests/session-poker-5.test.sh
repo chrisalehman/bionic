@@ -207,14 +207,22 @@ expect_contains "RD-4 the register still lists the rulings" 'D3 · "3" · orches
 expect_absent "RD-4b …and no put (RD-4 read the same output)" " put" "$OUT"
 poke "$RW" decisions put 7 'no number'
 expect_eq "RD-5 a put that names no D<n> is refused, no round written" "1|4" "$RC|$(rw_led | grep -c '|verb=put|')"
+# rw_wait <D<n>> -> the sentence the put prints after `wait: `, from hooks/poker/sitrep.sh decision_wait alone: which
+# close an hour's wait moves is that one function's rule, and D8's put below keeps the verb's own wait line tested. The
+# put passes the rows it names and its live writers, here none.
+rw_wait() {
+  bash -c '. "$1/lib/loader.sh" && bionic_need units.sh units_rows && bionic_need roots.sh docs_root \
+      && bionic_need proof.sh proof_plan_slug && bionic_need owed.sh owed_list_plan && . "$2" || exit 9
+    decision_wait "$3" "$4" "$5" "" ""' _ "$SP_SCR" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$PW" "$1" "$(cd "$RW" && pwd -P)" 2>&1
+}
 poke "$RW" decisions put D8 'on the chain' --options 2; RW_ON="$(outg '^wait: ')"
-poke "$RW" decisions put D7 'off the chain' --options 2; RW_OFF="$(outg '^wait: ')"
-poke "$RW" decisions put D9 'read by none' --options 2; RW_NONE="$(outg '^wait: ')"
+expect_eq "WT-1 the put prints the wait line decision_wait answers for its decision" "wait: $(rw_wait D8)" "$RW_ON"
+RW_OFF="$(rw_wait D7)"; RW_NONE="$(rw_wait D9)"
 expect_contains "WT-1b …and names that task" "T4" "$RW_ON"
 expect_contains "WT-3 no task reads it: nothing moves" "nothing moves" "$RW_NONE"
 expect_true "WT-4 the put round carries its wait line (WT-1 read it non-empty)" \
   bash -c '[ -n "$1" ] && grep -qF "|wait=$1|" <<< "$2"' _ "${RW_ON#wait: }" "$(rw_led D8)"
-rw_table 500; poke "$RW" decisions put D7 'off the chain, now on it' --options 2; RW_FLIP="$(outg '^wait: ')"
+rw_table 500; RW_FLIP="$(rw_wait D7)"
 rw_close() { case "$1" in *'the predicted close moves'*) echo moves ;; *'the predicted close holds'*) echo holds ;; *) echo none ;; esac; }
 expect_eq "WT-2 AC-14.1 the line reads the chain: D8's task on it moves the close, D7's off it holds the close, and D7 once its task is the longest moves it" \
   "moves|holds|moves" "$(rw_close "$RW_ON")|$(rw_close "$RW_OFF")|$(rw_close "$RW_FLIP")"
@@ -548,6 +556,17 @@ ql_clear() { rm -f "$(run_log "$QL_PLAN")"; rm -rf "$BIONIC_GATE_DIR/requests"; 
 ql_tick() { forget_digest "$RQL"; poke_pressure "$RQL" 8192 1.0 tick; }
 ql_decision() { printf '%s\n' "$OUT" | sed -n 's/^.*|decision=\([A-Z]*\)|.*$/\1/p' | head -1; }
 ql_rows() { printf '%s\n' "$OUT" | sed -n 's/^.*|rows=\([^|]*\).*$/\1/p' | head -1; }
+# ql_live <name> -> live or none: hooks/poker/tick.sh row_live_run over the name's last roster row. Whether a carrier or a
+# gate request is the row's own is that one function's rule, so it is asked without a tick; QL-6c keeps the overdue
+# arm's own call of it tested.
+ql_live() {
+  bash -c 'say() { :; }; . "$1/loader.sh" && bionic_need fields.sh line_field && bionic_need gate.sh gate_asked \
+      && bionic_need worktree.sh _wt_proofs_path && . "$2" || exit 9
+    REPO_REAL="$3"; POKER_RUN_PLAN="$4"; SESSION_ID="$5"; TICK_CARRIERS=""; TICK_CARRIERS_READ=no
+    if row_live_run "$6"; then echo live; else echo none; fi' \
+    _ "$QL_LIB" "$BIONIC_HOOKS_DIR/poker/tick.sh" "$(cd "$RQL" && pwd -P)" "$QL_PLAN" "$SID" \
+    "$(/usr/bin/grep -F "|name=$1|" "$(roster_of "$RQL")" | tail -1)" 2>&1
+}
 
 ql_clear
 ql_tick
@@ -560,10 +579,9 @@ ql_clear; ql_tick
 expect_eq "QL-5 precondition: a row past its declared duration with no carrier is NOTIFY (the overdue arm)" \
   "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
 expect_contains "QL-5b …by the overdue arm's own detail" "past declared duration" "$OUT"
+expect_eq "QL-5a …and row_live_run finds no live run for w1 (no carrier, no request)" "none" "$(ql_live w1)"
 ql_sleeper; ql_ready w1 "$QL_CAR"
-ql_tick
-expect_eq "QL-5c the same overdue row with a live carrier: QUIET, no row named" "QUIET|" "$(ql_decision)|$(ql_rows)"
-expect_absent "QL-5d …and no overdue detail is printed" "past declared duration" "$OUT"
+expect_eq "QL-5c the same overdue row with a live carrier: row_live_run finds its live run, which keeps the overdue arm quiet" "live" "$(ql_live w1)"
 
 QL_DLOG="${QL_REC%/*}/line/T1.check.log"
 ql_queued() {
@@ -609,9 +627,10 @@ expect_nonempty "QL-6 precondition: the gate holds a request whose who is this s
 expect_eq "QL-6b precondition: the record holds no carrier (no file)" "no" "$([ -f "$(run_log "$QL_PLAN")" ] && echo yes || echo no)"
 ql_tick
 expect_eq "QL-6c an open gate request for w1 and no carrier: the tick prints QUIET and names no row" "QUIET|" "$(ql_decision)|$(ql_rows)"
+expect_absent "QL-6e …and no overdue detail is printed (QL-5b read the same output's extractor)" "past declared duration" "$OUT"
+expect_eq "QL-6d …which row_live_run answers as w1's live run" "live" "$(ql_live w1)"
 ql_clear; ql_ask w2
-ql_tick
-expect_eq "QL-7 an open request for another agent, w2, masks nothing: w1 is NOTIFY" "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
+expect_eq "QL-7 an open request for another agent, w2, masks nothing: row_live_run finds no live run for w1" "none" "$(ql_live w1)"
 
 # the sleepers and the held requests end here, however the cases above went
 for QL_P in $QL_PIDS; do kill "$QL_P" 2>/dev/null; wait "$QL_P" 2>/dev/null; done
