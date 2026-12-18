@@ -150,7 +150,6 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh sweep --window   defer a dead session whose own newest file is younger than the poker interval"
   die "  bash ${HOOK_DIR}/session-poker.sh bind <plan>   name the open run this session is working (rewrites its binding)"
   die "  bash ${HOOK_DIR}/session-poker.sh extend <name> <reason>   re-open a MET row for <name>: a fresh row goes on the roster, launched now, so the next tick reads it live again"
-  die "  bash ${HOOK_DIR}/session-poker.sh hold <name> <reason>   answer a STANDDOWN by keeping <name> up: the tick prints it held, and orders no stop, until its launch, deliverable or messages change"
   die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why the design it names does not fit>'] [--starter person]] [--files+ <path>]...   record a binding call for a live writer once the second opinion is asked, --adds the whole minutes it adds to the run (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --starter person records it in the person's name, with their latest message; --files+ grants, with or without a call, widening the writer's row, and every later brief of its row carries the grant"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); --born … --ruled admits one instead on the person's reply to the ask its refusal opened; --born … --why '<why this fix is owed past the cap>' is what a row registered past fix-cap: carries, since the raise of the cap is written with it and is refused without it; a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop says that a pending row's work is no longer owed: one drop event with the person's latest message, the plan not written"
@@ -193,7 +192,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh sitrep card [<plan>] < judgment   the sitrep card: the judgment on stdin, seven lines, one tagged line each (purpose:, call:, grade: <A-F>, point:, ask <key>[, <key>]: <what> — recommend <answer>, close:), checked against the sheet's facts; the card draws every row that is a fact; a card that fails its check prints nothing and exits 1, every reason on stderr"
   die "  bash ${HOOK_DIR}/session-poker.sh stop-run <name|run id|request id> --why '<reason>' [--report-only] [--machine <caller>]   stop a detached run: TERM its process group, then KILL every group below it still alive; records rc=137 when it wrote no end. A gate request id, or a name holding no running detached run but one open request: ends the request (by=<session> why=<reason>) and TERMs its holder's group. Either way one hand event, what=stop-run with its reason, goes to the bound run's log, unless --machine names the tool's own caller (close-out's sweep), whose stop is no act by hand; with no reason the stop is refused and nothing is sent"
   die "  bash ${HOOK_DIR}/session-poker.sh asks close <key> --why '<reason>'   close any open question of the bound run's register with a reason, free: the question's kind has its own closing command (the sheet's ask-closes: line), and this closes one whose answer no verb reads or whose cause is gone; opening the question again undoes it"
-  die "  bash ${HOOK_DIR}/session-poker.sh width --why '<reason>'   answer the run's WIDTH question; it is asked again once a row lands, a wait moves or the room does"
+  die "  bash ${HOOK_DIR}/session-poker.sh answer <KIND> [<subject>…] --why '<reason>'   answer the alert of that kind and subjects in this session's last tick or pass: it is owed no more while its facts are the same, and the next change of them raises it again; a STANDDOWN answered keeps the agent up, its stop unordered"
   die "  bash ${HOOK_DIR}/session-poker.sh ${RA_USAGE}"
   die "  bash ${HOOK_DIR}/session-poker.sh reply   replay the person's replies to the release approval card, read from the conversation in the order typed, into approve, waive and finding-move"
   die "  bash ${HOOK_DIR}/session-poker.sh handoff ['<purpose>'] < sections   write the handoff document, .bionic/docs/record/handoffs/<date>-<slug>.md, bound or not: the kind line, the title, Summary, Goal, State (computed), Findings, Decisions, Ruled out, Open, Suggested skills and Next (composed, on stdin), the resume line last; prints the path and the resume line; bound, one handoff event in the run's log names the file, and the plan is never written"
@@ -288,13 +287,6 @@ case "$VERB" in
     fi
     EXTEND_NAME="$1"
     EXTEND_REASON="$2"
-    ;;
-  hold)
-    if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
-      usage "hold takes two arguments, the name to keep up and the reason."
-    fi
-    HOLD_NAME="$1"
-    HOLD_REASON="$2"
     ;;
   # rule <writer> [<text>] <facts>; a grant alone takes no text. --starter person rules in the person's name.
   # --files+, repeatable, grants: the row widens as amend does.
@@ -733,9 +725,17 @@ $1"; shift ;;
     case "$AK_WHY" in *[![:space:]]*) ;; *) usage "asks close says why: --why '<reason>'." ;; esac
     case "$AK_WHY" in *$'\n'*|*$'\r'*|*'|'*) usage "asks close --why takes one line, without a '|'." ;; esac
     ;;
-  width)
-    case "$#:${1:-}:${2:-}" in 2:--why:*[!\ ]*) ;; *) false ;; esac && case "$2" in *[$'\n\r|']*) false ;; esac \
-      || usage "width takes --why and the reason, one line with no '|'."; WD_WHY="$2" ;;
+  answer)
+    AN_KIND="${1:-}"; AN_SUBJ=""; AN_WHY=""; [ $# -eq 0 ] || shift
+    while [ $# -gt 0 ]; do
+      case "$1" in --why) [ $# -ge 2 ] || usage "answer --why takes the reason."; AN_WHY="$2"; shift 2 ;;
+        *) AN_SUBJ="${AN_SUBJ:+$AN_SUBJ }$1"; shift ;; esac
+    done
+    case "$AN_KIND" in ''|-*|*[!A-Za-z?-]*) usage "answer takes the alert's kind first, as its line names it (WIDTH, STANDDOWN, NOT-LANDED…)." ;; esac
+    case "$AN_SUBJ" in *[!A-Za-z0-9_.:,/\ -]*) usage "answer: '$(printf '%s' "${AN_SUBJ:0:40}" | tr -d '[:cntrl:]')' is no subject; give the alert's subjects as its line names them." ;; esac
+    case "$AN_WHY" in *[![:space:]]*) ;; *) usage "answer says why: --why '<reason>'." ;; esac
+    case "$AN_WHY" in *$'\n'*|*$'\r'*|*'|'*) usage "answer --why takes one line, without a '|'." ;; esac
+    ;;
   # stop-run <name|run id|log path> [--report-only].
   stop-run)
     SR_ARG=""; SR_REPORT_ONLY=no; SR_WHY=""; SR_MACHINE=""
@@ -1256,10 +1256,10 @@ note() { printf 'poker: note: %s\n' "$1"; }
 
 # -- a successor row
 #
-# row_copy_args: `extend`, `amend` and `hold` copy the name's row, and a caller overrides a field by passing it again
+# row_copy_args: `extend`, `amend` and `poker_hold_row` copy the name's row, and a caller overrides a field by passing it again
 # after these (`roster_row` is last-wins). Every field is copied but the session; a present-if-passed field travels
 # only when the source had it; `amended=` and `extended=`
-# belong to the row that did the act. `done=` travels with hold and amend, not with extend, which re-opens the work.
+# belong to the row that did the act. `done=` travels with the held copy and amend, not with extend, which re-opens the work.
 ROW_COPY_ARGS=()
 row_copy_args() {  # <row> <session id> [drop-done] -> sets ROW_COPY_ARGS
   local row="$1" k
@@ -1779,7 +1779,6 @@ case "$VERB" in
   sweep) poker_verb_sweep "$@" ;;
   bind) poker_verb_bind "$@" ;;
   extend) poker_verb_extend "$@" ;;
-  hold) poker_verb_hold "$@" ;;
   rule|rulings) poker_verb_rule "$@" ;;
   amend) poker_verb_amend "$@" ;;
   task-add) poker_verb_task_add "$@" ;;
@@ -1819,7 +1818,7 @@ case "$VERB" in
   sitrep) poker_verb_sitrep "$@" ;;
   stop-run) poker_verb_stop_run "$@" ;;
   asks) poker_verb_asks ;;
-  width) poker_verb_width ;;
+  answer) poker_verb_answer ;;
   tick) if [ "${1:-}" = --watch ]; then poker_verb_watch_pass; else poker_verb_tick "$@"; fi ;;
 esac
 }

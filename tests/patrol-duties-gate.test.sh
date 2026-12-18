@@ -289,7 +289,7 @@ sd_stood() {  # <dir> <name>
 
 d=$(make_env); u_tick "$d"; both_duties "$d"; sd_stood "$d" W-ALPHA; u_tick_out "$d" "$(sd_line W-ALPHA)"
 fire "$d"; expect_block "48a: an unanswered stand-down blocks, naming the agent" "W-ALPHA"
-fire "$d"; expect_block "48b: …and says what would answer it: the hold verb, and no line in the reply (wave-27 T34)" "session-poker.sh hold W-ALPHA" "standdown-declined"
+fire "$d"; expect_block "48b: …and says what would answer it: the answer verb, and no line in the reply (wave-27 T34)" "session-poker.sh answer STANDDOWN W-ALPHA --why" "standdown-declined"
 fire "$d"; expect_block "48c: …and says the gate blocks once" "this gate blocks once"
 
 d=$(make_env); u_tick "$d"; both_duties "$d"; sd_stood "$d" W-ALPHA; u_tick_out "$d" "$(sd_line W-ALPHA)"
@@ -400,11 +400,13 @@ jq -nc '{type:"user",isSidechain:false,
 fire "$d"; expect_block "SD8: a TaskStop the harness refused does not answer the stand-down" "W-ALPHA"
 
 section "TWO-HELD — two agents held since their orders leave a third's order standing"
-# The holds are written by the hold verb itself, after each order, so each held= is the shape the verb writes. A set
-# that hands the held names to awk as one many-line -v value loses every order, the third's with them, and says awk:.
+# The holds are written by the answer verb itself, after each order, over the stand-down a tick raised for each (the
+# session's owed list naming it), so each held= is the shape the verb writes. A set that hands the held names to awk as
+# one many-line -v value loses every order, the third's with them, and says awk:.
 SD_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 sd_hold() {  # <dir> <name>
-  ( cd "$1" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$SD_POKER" hold "$2" "kept up for its review" >/dev/null 2>&1 )
+  printf 'STANDDOWN\t%s\tmet\t0:0:0\n' "$2" > "$1/.bionic/tmp/watch-$SID.owed"
+  ( cd "$1" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$SD_POKER" answer STANDDOWN "$2" --why "kept up for its review" >/dev/null 2>&1 )
 }
 d=$(make_env); u_tick "$d"; both_duties "$d"
 sd_stood "$d" W-ONE; sd_stood "$d" W-TWO; sd_hold "$d" W-ONE; sd_hold "$d" W-TWO; sd_stood "$d" W-THREE
