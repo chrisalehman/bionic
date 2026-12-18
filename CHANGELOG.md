@@ -44,7 +44,7 @@ the orchestrator's calls by sort, are the `run:` line of The landing numbers, fo
   inside a word; T60, a door's question is answered by the one message typed after it; T62, `start` reads a row with
   the facts the tick has; T65, a whole run started for you counts against the plan's unplanned runs; T66, the close's
   preview gives the working records' size; T73, the scheduler's library chooses between the held facts' file and their
-  text in one place.
+  text in one place; T74, four sentences of this entry made exact.
 - On your ruling: T63, an act that is easy to undo asks nothing; T64, a refusal at the budget of whole runs names a
   command that runs.
 - On the orchestrator's own call: T50, a row that reads as approved starts, its faults noted rather than refused; T51,
@@ -74,8 +74,8 @@ characters smaller than 2.11.0's and the comments 11,925 smaller; the tests are 
 |---|---|---|
 | The last whole run | 95 of 95 files, 1,891 s of wall time, 21,168 s of work, at `38d72bde3` | 100 of 100 files, 1,846 s of wall time, 21,088 s of work, at `c1f6a10f4` |
 | Files over ten minutes in it | 11, the slowest `release-approval-2` at 1,540 s | 10, the slowest `pr-route-2` at 1,456 s |
-| Landings, ready to landed, over the run's log | 60, median 16.3 min, p75 36.2, max 275.9 | 62, median 10.9 min, p75 20.6, max 197.8, counted before this entry's own landing |
-| Landings made after the trims | — | 24, median 8.1 min, p75 11.2, max 94.3 |
+| Landings, ready to landed, over the run's log | 60, median 16.3 min, p75 36.2, max 275.9 | 63, median 10.8 min, p75 20.3, max 197.8, to `19bc7e6ef` |
+| Landings made after the trims | — | 25, median 7.2 min, p75 11.0, max 94.3 |
 | The slowest file a landing waited on | `units` for 15.9 min | `close-out-1` for 13.8 min over the log; `pr-route` for 3.9 min after the trims |
 | Test time of the landings | 1,423.5 min over 250 runs | 1,475.5 min over 287 runs; 423.5 min of it after the trims |
 | Resuming a run, the least of several timings, limit 11.0 s | 11.61 s at the tag, over its limit | 10.48 s on the timing test's own run of the change; within its limit in both later whole runs |
@@ -84,7 +84,8 @@ The landing figures are read by `bash tests/lib/landing-times.sh` over each run'
 trims are the eight rows that cut the slow test files (T24 to T31); the landings after them are those made ready after
 the last of the eight landed. The total test time rose: 1,475.5 minutes against 1,423.5, over 287 runs against 250. The
 long files were made faster mostly by splitting them so the parts run side by side, so the wall time fell while the
-work the machine does stayed about the same. The 2.12.0 figures count the 62 landings made before this entry's own.
+work the machine does stayed about the same. The 2.12.0 figures count the 63 landings to `19bc7e6ef`, the head The
+landing numbers are rendered at; the landing that made this entry's last correction is not among them.
 
 Ten test files still ran over ten minutes in the third whole run: `pr-route-2` 1,456 s, `units` 1,050, `time-target`
 821, `release-approval-3` 708, `watch` 698, `session-poker-5` 695, `release-approval-2` 693, `close-out-1` 681,
@@ -212,11 +213,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at 1a543e94564d6b4a27905116b0b13f335bc53d4d on 2026-12-18T04:17:22Z:
+`landing-report --rows` at 19bc7e6ef87791ae8b8450d0462ab4fd4611ef57 on 2026-12-18T04:45:10Z:
 
 ```
-landings: queue=62 hand=0 git=0 · ready-to-landed median=10.9m p75=20.6m max=197.8m · runs: green=302 red=10 none=0 discarded=15 red-then-green=1 run=339 absent=0 reused=0 · waited median=5s · killed=17
-parts: queued median=0.0m p75=0.0m · gate median=0.1m p75=0.8m · suites median=10.1m p75=17.2m · rework median=0.0m p75=0.0m
+landings: queue=63 hand=0 git=0 · ready-to-landed median=10.8m p75=20.3m max=197.8m · runs: green=302 red=10 none=0 discarded=15 red-then-green=1 run=340 absent=0 reused=0 · waited median=5s · killed=17
+parts: queued median=0.0m p75=0.0m · gate median=0.1m p75=0.8m · suites median=10.1m p75=17.1m · rework median=0.0m p75=0.0m
 T3 queue ready=2026-12-17T03:21:51Z landed=2026-12-17T03:28:10Z minutes=6.3 runs=1 queued=0.0 gate=0.2 suites=1.9 rework=4.2 width=0 held-by=- test-wait room=112s run=180s
   engage.test.sh green promised=41s actual=45s ratio=1.10
 T16 queue ready=2026-12-17T03:27:18Z landed=2026-12-17T03:34:19Z minutes=7.0 runs=1 queued=0.0 gate=0.3 suites=3.0 rework=3.7 width=0 held-by=- test-wait room=168s run=333s
@@ -606,7 +607,8 @@ T71 queue ready=2026-12-18T01:26:31Z landed=2026-12-18T01:36:00Z minutes=9.5 run
 T72 queue ready=2026-12-18T03:05:34Z landed=2026-12-18T03:06:28Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=7s run=2360s
 T73 queue ready=2026-12-18T04:05:35Z landed=2026-12-18T04:06:41Z minutes=1.1 runs=1 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=14 held-by=- test-wait room=4s run=1124s
   one-home.test.sh green promised=3s actual=5s ratio=1.67
-run: tasks=73 landed=69 planned=49 added=24 · full-runs=3 · criteria=91 met=32 waived=0 · calls=324 born=16 design=291 diagnosis=5 fourth-fix=5 raise=7
+T47 queue ready=2026-12-18T04:26:04Z landed=2026-12-18T04:27:11Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=- run=-
+run: tasks=74 landed=70 planned=49 added=25 · full-runs=3 · criteria=91 met=88 waived=0 · calls=328 born=17 design=294 diagnosis=5 fourth-fix=5 raise=7
 ```
 
 2.11.0's report over its whole log, by the same measure: 60 landings, median 16.3 minutes.
