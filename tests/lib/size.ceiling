@@ -3,3 +3,4 @@
 # (check 5); tools, those under tools/ (check 5); comment, the comment characters of those elsewhere (check 7). A line
 # holds where its release is the check's last release; a number above that release's count is refused, so a ceiling only
 # falls, and a name not stated is held at that count.
+comment d34075660 680508 # 2.12.0
