@@ -1,6 +1,7 @@
 #!/bin/bash
 # hooks/execution-recorder.sh — records what actually ran. One script, three registrations:
-#   PostToolUse|Bash  — a commit no wall admitted is named in the run's log.
+#   PostToolUse|Bash  — a commit no wall admitted is named in the run's log, and a call that ran closes its asker's
+#                       questions (lib/acts.sh).
 #   PostToolUse|Agent — ARM 2, the roster: a spawned dispatch's `intended` row is appended again as `confirmed`.
 #   SubagentStart     — ARM 3, the identification: the agent's transcript-form id is joined onto its row as
 #                       `identified`, and the dispatch terms and a reader's checks are pushed to it.
@@ -40,7 +41,14 @@ if [ -n "$IS_START" ]; then
   START_ID=$(_jq '.agent_id')
   [ -n "$START_ID" ] || exit 0
 elif [ "$TOOL_NAME" = "Bash" ]; then
-  case "$BIONIC_INPUT" in *commit*) : ;; *) exit 0 ;; esac
+  # The screen starts no program.
+  REC_ASKED=""
+  for _ra in "${0%/*}/../scripts/lib/acts.sh" "${0%/*}/../payload/scripts/lib/acts.sh"; do
+    # shellcheck source=/dev/null
+    [ -r "$_ra" ] && . "$_ra" && break
+  done
+  ! declare -F acts_screen >/dev/null 2>&1 || ! acts_screen "$BIONIC_INPUT" || REC_ASKED=1
+  case "$BIONIC_INPUT" in *commit*) : ;; *) [ -n "$REC_ASKED" ] || exit 0 ;; esac
 else
   # An async launch returns `tool_response.agentId`; a teammate spawn returns `tool_response.agent_id`.
   AGENT_ID=$(_jq '.tool_response.agentId // .tool_response.agent_id')
@@ -97,6 +105,11 @@ bionic_context 2>/dev/null || exit 0
 if [ -z "$IS_START" ] && [ "$TOOL_NAME" = "Bash" ]; then
   _re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'; _a="$BIONIC_ROOT/.bionic/tmp/admit-$BIONIC_SID.state"
   [[ $BIONIC_INPUT =~ $_re ]] && _id="${BASH_REMATCH[1]}" && [ ! -L "$BIONIC_ROOT/.bionic" ] && [ ! -L "${_a%/*}" ] || exit 0
+  if [ -n "$REC_ASKED" ] && OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open; then
+    _by="$(_jq '.agent_id')"
+    OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_record_past "${_by:+agent $_by}" "" ran >/dev/null 2>&1 || :
+  fi
+  case "$BIONIC_INPUT" in *commit*) : ;; *) exit 0 ;; esac
   if [ -f "$_a" ]; then while IFS= read -r _l; do [ "$_l" != "$_id" ] || exit 0; done < "$_a"; fi
   COMMAND=$(_jq '.tool_input.command')
   bionic_need git-argv.sh git_argv_has_sub && git_argv_has_sub "$COMMAND" commit && bionic_need walls.sh _eg_git_cwd || exit 0

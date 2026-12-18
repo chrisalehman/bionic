@@ -308,8 +308,9 @@ acts_ask() {
   return 0
 }
 
-# An ask's question is open only while its asker is at the prompt. No hook hears a No or a failed run, so the
-# asker's next call closes it. asked-<sid>.state holds `<asker> TAB <tool_use_id> TAB <key>` for each open one.
+# An ask's question is open only while its asker is at the prompt: the hook after a call that ran closes it, and,
+# since no hook hears a No or a failed run, so does the asker's next call. asked-<sid>.state holds
+# `<asker> TAB <tool_use_id> TAB <key>` for each open one.
 _acts_asked_file() { _ACTS_AF="$OWED_ROOT/.bionic/tmp/asked-$OWED_SID.state"; [ -d "${_ACTS_AF%/*}" ] && [ ! -L "$_ACTS_AF" ]; }
 # acts_asked_open -> 0 when the session holds an open ask; reads one file's size, nothing more.
 acts_asked_open() { _acts_asked_file && [ -s "$_ACTS_AF" ]; }
@@ -332,7 +333,7 @@ acts_record_asked() {
   return "$rc"
 }
 
-# acts_record_past <asker> <tool_use_id>: closes, reply=answered, each question the asker opened for another call.
+# acts_record_past <asker> <tool_use_id kept open, or empty> <reply>: closes each other question the asker opened.
 acts_record_past() {
   local a u k keep="" close=""
   acts_asked_open || return 0
@@ -342,6 +343,6 @@ acts_record_past() {
   done < "$_ACTS_AF"
   [ -n "$close" ] || return 0
   bionic_need owed.sh owed_close || return 1
-  for k in $close; do owed_close "$k" answered >/dev/null 2>&1; done
+  for k in $close; do owed_close "$k" "${3:-answered}" >/dev/null 2>&1; done
   printf '%s' "$keep" > "$_ACTS_AF"
 }

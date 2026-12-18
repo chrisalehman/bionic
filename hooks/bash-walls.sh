@@ -106,7 +106,7 @@ bw_record_past() {
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open || return 0
   bw_asker
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
-    acts_record_past "$BW_BY" "$BW_USE" || :
+    acts_record_past "$BW_BY" "$BW_USE" answered || :
 }
 
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:

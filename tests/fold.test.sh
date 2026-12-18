@@ -429,8 +429,8 @@ chmod 700 "$T71_RO"; rm -rf "$T71_RO"
 section "ASK: an act that cannot be undone is put to the person by Claude Code's own prompt, and waits on them until it ran"
 # fails-when: an ask beside a block prints (a1); the prompt's words lose the act or its object (a4-a8); a plain or nested
 # push runs unasked (a5, a6); the ask is not recorded with its call, so a refused command is forgotten (a10); an
-# agent's call closes the lead's question (a12); a call that failed or was refused leaves it open past the next call
-# (a13, a14).
+# agent's call closes the lead's question (a12); a call that ran leaves it open once it returns (a13r); a call that
+# failed or was refused leaves it open past the next call (a13, a14).
 STUB_ASK='askA() { fold_ask "ASK-ONE words"; return 3; }
 askB() { fold_ask "ASK-TWO words"; return 3; }
 askMute() { fold_ask "ASK-DISCARDED"; return 0; }'
@@ -501,6 +501,10 @@ expect_eq "a13: the push ran and failed, which no hook hears; the session's next
   "closed|answered" "$(ak_state act:git-push)"
 ak_wall "bash -c 'git push origin wave/fx'"
 expect_contains "a6: a push through a nested shell asks the same" "push to the host: wave/fx to origin" "$(ask_of)"
+expect_eq "a6b: …and its question is open while the person is at the prompt" "open|" "$(ak_state act:git-push)"
+ak_hook execution-recorder.sh PostToolUse "bash -c 'git push origin wave/fx'" "toolu_ak$AK_N"
+expect_eq "a13r: the person said Yes and the push ran: its question is closed when the call returns" \
+  "closed|ran" "$(ak_state act:git-push)"
 ak_wall 'gh pr create --base main --head wave/fx --title "The wall"'
 expect_contains "a7: opening a pull request asks, naming both branches and its title" \
   'open a pull request on the host: from wave/fx into main, titled "The wall"' "$(ask_of)"
@@ -512,7 +516,7 @@ expect_contains "a9: a listed bionic verb asks in the table's words, naming what
 expect_eq "a14-pre: the waive's question is open while the person is at its prompt" "open|" "$(ak_state act:session-poker-waive)"
 ak_wall 'ls'
 expect_eq "a14: the person said No to the waive; at the next call nothing of the session's asks is left open" \
-  "closed|answered closed|answered closed|answered closed|answered" \
+  "closed|answered closed|answered closed|answered closed|ran" \
   "$(ak_state act:session-poker-waive) $(ak_state act:git-tag) $(ak_state act:gh-pr-create) $(ak_state act:git-push)"
 AK_LINES="$(/usr/bin/grep -c . "$AK_OWED")"
 ak_wall 'git push origin main'
