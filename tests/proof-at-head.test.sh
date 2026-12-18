@@ -12,6 +12,8 @@
 # §HEAD  the reader's head-proof over a whole run and two landings: the run, each landing and its suites, the state
 # §IFS   under a tab as the caller's only separator the fold's key still covers the log, and a rating and a verdict read
 #        as they do under the default
+# §EXISTING-TEST a criterion naming a section the whole run at a proven version read green is met from its log, with
+#        nothing registered; one to be written there, or of a file the run never read, waits
 # §LOAD  an open debt reads the same whether the record's fields were loaded before proof.sh or not
 # Fixture fidelity: close-out's own project at Step 8; `pah_world` lays the proof and landings as the real writers do.
 # Anti-vacuity: each extractor is shown non-empty first.
@@ -355,6 +357,35 @@ ifs_read() { bash -c '. "$1/proof.sh" || exit 1; IFS="$2"; printf "%s|%s" "$(pro
 expect_eq "IFS-2 precondition: under the default separators the standing finding reads rated and the green run attests the head" \
   "record/wave-01-fixture/ifs-pass.md#1 S2 off defer \"a title\"|$PL_H" "$(ifs_read $' \t\n')"
 expect_eq "IFS-3 under a tab as the only separator the rating and the verdict read as they do under the default" "$(ifs_read $' \t\n')" "$(ifs_read $'\t')"
+
+section "§EXISTING-TEST: a criterion whose test is a section in the suite reads met at a proven version, nothing registered for it"
+# fails-when: a proof is still asked for, so a criterion naming a section of a file the whole run proved green reads
+# pending; or the section is not looked for at the proven version, so one still to be written reads met.
+pah_world existing "" 0
+ET_W="$PAH_P-wave"; mkdir -p "$ET_W/tests"
+printf 'section "§MET: the reader holds"\n' > "$ET_W/tests/x.test.sh"
+fixture_git "$ET_W" add tests/x.test.sh && fixture_git "$ET_W" commit -qm "T5: the suite's section"
+ET_H="$(fixture_git "$ET_W" rev-parse HEAD)"; ET_REL="record/wave-01-fixture/follow-$ET_H.log"
+printf 'head=%s dirty=0\ncommand: tests/run.sh\n\nGating suites:\n  x.test.sh                ✓ PASS\n  y.test.sh                ✓ PASS\n──────────\nGating: 2 passed, 0 failed\nrc=0\n' \
+  "$ET_H" > "$PAH_P/.bionic/docs/$ET_REL"
+LOG_AT=2026-10-04T15:00:00Z bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_event "$2" kind=regression "head=$3" "evidence=$4" rc=0' \
+  _ "$PAH_LIB" "$PAH_PLAN" "$ET_H" "$ET_REL"
+awk '{ print } index($0, "| Requirement | Approach | Criterion |") == 1 { h = 1; next }
+  h == 1 && /^\|---/ { h = 2
+    print "| REQ-9 | the suite | AC-9.1 | hermetic | `tests/run.sh --only x.test.sh` § MET → it holds | it reds |"
+    print "| REQ-9 | the suite | AC-9.2 | hermetic | `tests/run.sh --only x.test.sh` new § LATER → it holds | it reds |"
+    print "| REQ-9 | the suite | AC-9.3 | hermetic | `tests/run.sh --only z.test.sh` § MET → it holds | it reds |" }' \
+  "$PAH_PLAN" > "$PAH_PLAN.n" && mv "$PAH_PLAN.n" "$PAH_PLAN"
+seal_fixture "$PAH_PLAN" "$(co_log "$PAH_P")"
+et_cells() { ( in_fixture "$PAH_P" || exit 9; bash -c '. "$1/roots.sh" && . "$1/proof.sh" && _proof_ask "$2" reader_cells "$2"' _ "$PAH_LIB" "$PAH_PLAN" ) \
+  | awk -F'\037' 'index($1, "AC-9.") == 1 { print $1 "|" $2 "|" $3 "|" $5 }'; }
+expect_eq "ET-0 precondition: the plan names the three criteria, and the follower's reading proves the version the section was written at" \
+  "3|$ET_H" "$(/usr/bin/grep -c '^| REQ-9 |' "$PAH_PLAN")|$( ( in_fixture "$PAH_P" || exit 9; bash -c '. "$1/follow.sh" && follow_proven "$2" "$3" "$4"' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_P" "$ET_H" ) )"
+expect_eq "ET-1 the section that stands in a file the run read green is met, by the whole run's log; one to be written, and one of a file the run never read, wait" \
+  "AC-9.1|discharged|proof|$ET_REL
+AC-9.2|pending||
+AC-9.3|pending||" "$(et_cells)"
+expect_eq "ET-2 …and nothing was registered for the met criterion" "0" "$(/usr/bin/grep -c 'ac=AC-9.1' "$(co_log "$PAH_P")")"
 
 section "§LOAD: a library that loaded the record's fields alone leaves the proof readers whole"
 # fails-when: proof.sh takes a loaded fields.sh as the sign that line.sh is loaded, so a reader after it finds no

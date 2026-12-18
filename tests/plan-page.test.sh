@@ -43,6 +43,11 @@
 #   §CAN-RUN   the Step-3 card refuses, every fault at once and each with its fix, a plan whose full run is only a
 #              point, whose design holds no criteria or a criterion with no tier or no Fails when, whose review row's
 #              questions, records or artifact a start would refuse, whose Files hold no path, or whose fix-cap is no number.
+#   §TEST-NAMES the Step-2 card draws a Test cell naming a section its file holds, a new one by name, or for a human row a
+#              person, and counts per requirement the criteria an existing test covers; a section the file does not hold,
+#              or a cell of a test type naming none, exits 64 naming the row.
+#   §TEST-GROWTH the Step-3 card prints the tests' net beside the program's; tests growing faster with no
+#              `tests-growth-reason:` in the header exits 64, and with one the reason is drawn beside them.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -365,7 +370,7 @@ expect_status "…and the commit is admitted once the person approves step 2" 0 
 section "SIZE-KINDS"
 SKP="$PD/wave-09-sk.plan.md"
 SKT="$(printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first |/| The first. It grows. · adds: 50 · tests-adds: 300 · tools-adds: 7 |/')" \
-  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | card_page 'overrun-code: 0' 'overrun-tests: 0' 'overrun-tools: 0')"
+  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | card_page 'overrun-code: 0' 'overrun-tests: 0' 'overrun-tools: 0' 'tests-growth-reason: the tests of the cut')"
 write_to "$SKP" "$SKT"
 expect_status "a plan whose rows state the four size tags of the tests and the workshop is admitted" 0 "$HOOK_EXIT"
 printf '%s\n' "$SKT" > "$SKP"
@@ -436,7 +441,7 @@ expect_eq "…and T3's depends cell, T2" "T2" "$(printf '%s\n' "$UAC" | awk '$1 
 
 section "RULE"
 RLP="$PD/wave-11-rl.plan.md"; RLL="$(run_log "$RLP")"; mkdir -p "${RLL%/*}"
-RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-tools: 20\noverrun-runs: 1'
+RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-tools: 20\noverrun-runs: 1\ntests-growth-reason: the tests of the rule'
 # rlt <T1's tests-adds> <budgets whose rule is left out, as a pattern> [<header line>] -> a plan stating code, tests, tools and runs
 rlt() { local IFS=$'\n'
   printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed "s/| the first |/| The first. It grows. · adds: 50 · tests-adds: $1 · tools-adds: 7 |/")" \
@@ -582,5 +587,61 @@ crc "$CR_B" 'fix-cap: lots'
 expect_eq "CR-8 a fix cap that is no number: named" "64|1" "$CRX|$(/usr/bin/grep -c 'REFUSED — fix-cap: reads "lots" under rigor: double, which gives no cap' <<< "$CRC")"
 expect_eq "CR-9 the one check read alone answers the card's faults, and rc 1" "fix-cap: reads \"lots\"|1" \
   "$(bash -c '. "$1" && units_runnable "$2" | cut -c1-21; exit "${PIPESTATUS[0]}"' _ "$PP_LIB/units.sh" "$CRP")|$?"
+
+section "TEST-NAMES"
+# fails-when: a named section is never looked for, so a row naming one its file does not hold is drawn; a row naming no
+# section is drawn; a human row naming a person is refused; or the card does not count the criteria an existing test covers.
+TNR="$R/tn"; mkdir -p "$TNR/tests" "$TNR/.bionic/docs/specs/e"; git -C "$TNR" init -q .
+printf 'section "§ONE: the first holds"\nsection "TWO — the second holds"\n' > "$TNR/tests/x.test.sh"
+git -C "$TNR" add tests && git -C "$TNR" commit -qm fixture
+TNS="$TNR/.bionic/docs/specs/e/wave-01-tn.spec.md"
+TN_ONE='| REQ-1 | a suite | AC-1.1 | unit | `tests/run.sh --only x.test.sh` § ONE → it holds | it reds |'
+TN_NEW='| REQ-1 | a suite | AC-1.2, AC-1.3 | hermetic | `tests/run.sh --only x.test.sh` new § THREE → it holds | it reds |'
+TN_TWO='| REQ-2 | a page | AC-2.1 | unit | `tests/x.test.sh` § TWO, rewritten → it holds | it reds |'
+TN_MAN='| REQ-2 | a page | AC-2.2 | human | the person reads the page → it reads plainly | the words are wrong |'
+# tns <rows> -> TNC the Step-2 card over a spec whose Test design holds <rows>, TNX its exit
+tns() {
+  printf -- '---\nsdlc-step: 2\n---\n\n## Goal\n\nName each test.\n\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n%s\n' "$1" > "$TNS"
+  TNC="$(cd "$TNR" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$PP_CARD" step2 "$TNS" 2>&1)"; TNX=$?
+}
+tn_row() { printf '%s\n' "$TNC" | awk -v r="$1" '$1 == r { print $(NF - 5) "|" $NF; exit }'; }  # <REQ or total> -> existing|human
+tns "$TN_ONE"$'\n'"$TN_NEW"$'\n'"$TN_TWO"$'\n'"$TN_MAN"
+expect_eq "TN-1 control: sections that exist by their key, a new one by name and a person are drawn (exit 0)" 0 "$TNX"
+expect_contains "…the block names the column of criteria an existing test covers" "existing static unit" "$TNC"
+expect_eq "…REQ-1: one of its three criteria an existing test covers" "1/3|0" "$(tn_row REQ-1)"
+expect_eq "…REQ-2: one of two, its other a person's" "1/2|1" "$(tn_row REQ-2)"
+expect_eq "…and the total" "2/5|1" "$(tn_row total)"
+tns "$TN_ONE"$'\n''| REQ-1 | a suite | AC-1.2 | unit | `tests/run.sh --only x.test.sh` § FOUR → it holds | it reds |'
+expect_eq "TN-2 a row naming a section its file does not hold: the card exits 64, naming the row and the section" "64|1" \
+  "$TNX|$(/usr/bin/grep -c 'Test design row REQ-1 AC-1.2: its Test cell names tests/x.test.sh § FOUR, which tests/x.test.sh does not hold' <<< "$TNC")"
+tns "$TN_ONE"$'\n''| REQ-1 | a suite | AC-1.2 | unit | `tests/run.sh --only y.test.sh` § ONE → it holds | it reds |'
+expect_eq "TN-3 …a section of a file the project does not hold: refused, naming it" "64|1" \
+  "$TNX|$(/usr/bin/grep -c 'Test design row REQ-1 AC-1.2: its Test cell names tests/y.test.sh § ONE, which tests/y.test.sh does not hold' <<< "$TNC")"
+tns "$TN_ONE"$'\n''| REQ-1 | a suite | AC-1.2 | unit | `tests/x.test.sh` → it holds | it reds |'
+expect_eq "TN-4 a row of a test type naming no section: refused, naming the forms" "64|1" \
+  "$TNX|$(/usr/bin/grep -c 'Test design row REQ-1 AC-1.2: its Test cell names no section: write <file> § <title> for a test that exists, or <file> new § <title> for one to write' <<< "$TNC")"
+tns "$TN_ONE"$'\n'"${TN_MAN/| human |/| T4 |}"
+expect_status "TN-5 a row of tier T4 naming a person is drawn, as a human row is" 0 "$TNX"
+
+section "TEST-GROWTH"
+# fails-when: either figure is missing from the plan card, or a plan whose tests grow faster than its program with no
+# reason in its header is drawn.
+TGP="$PD/wave-15-tg.plan.md"
+# tgt <adds> <tests-adds> [<header line>] -> a plan whose one row states those sizes
+tgt() { printf '## Tasks\n\n%s\n' "$(printf '%s\n' "$NINE" | sed "s/| the first |/| The first. It grows. · adds: $1 · tests-adds: $2 |/")" \
+  | card_page 'overrun-code: 0' 'overrun-tests: 0' ${3:+"$3"}; }
+tgc() { printf '%s\n' "$1" > "$TGP"; TGC="$(pp_card3 "$TGP")"; TGX=$?; }
+tgc "$(tgt 900 300)"
+expect_eq "TG-1 tests growing slower than the program: drawn (exit 0)" 0 "$TGX"
+expect_contains "…the Size block prints the tests' net beside the program's" "growth · tests net +300 · program net +900" "$TGC"
+expect_absent "…and names no reason it was not asked for" "grow faster" "$TGC"
+tgc "$(tgt 100 300)"
+expect_eq "TG-2 tests growing faster with no reason in the header: the card exits 64, naming both nets and the line to add" "64|1" \
+  "$TGX|$(/usr/bin/grep -c 'REFUSED — the tests grow faster than the program (net +300 against +100): add the header line tests-growth-reason: <why>' <<< "$TGC")"
+tgc "$(tgt 100 300 'tests-growth-reason: the new reader needs its worlds')"
+expect_eq "TG-3 …with the reason: drawn, the reason beside the two nets" "0|1" \
+  "$TGX|$(/usr/bin/grep -c 'growth · tests net +300 · program net +100 · tests grow faster: the new reader needs its worlds' <<< "$TGC")"
+tgc "$(tgt 100 0)"
+expect_contains "TG-4 tests that do not grow beside a program that does: drawn, both nets printed" "growth · tests net 0 · program net +100" "$TGC"
 
 finish

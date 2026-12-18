@@ -1126,6 +1126,50 @@ proof_regression_results() {
     END { for (i = 1; i <= n; i++) print at[i] "\t" r[at[i]] }' "${1:-/dev/null}" 2>/dev/null
 }
 
+# proof_sections_absent <root> <rev> -> each `<key>\t<file>\t<title>` line on stdin whose file does not hold that section
+# at <rev>, again. A suite holds a section by its census key or its whole title (lib/line.sh `_line_sections` reads the
+# titles); any other file holds the title as text. 2, one line on stdout, when <rev>'s sections cannot be read.
+proof_sections_absent() {
+  local root="$1" rev="$2" want secs line key file title
+  want="$(cat)"; [ -n "$want" ] || return 0
+  bionic_need line.sh _line_sections && bionic_need plan-read.sh plan_read_criteria || { printf 'lib/line.sh or lib/plan-read.sh did not load\n'; return 2; }
+  secs="$(_line_sections "$root" "$rev")" || { printf '%s\n' "$secs"; return 2; }
+  while IFS= read -r line; do
+    IFS=$'\t' read -r key file title <<< "$line"
+    [ -n "$file" ] || continue
+    case "$file" in
+      *.test.sh) LC_ALL=C awk -F'\t' -v f="$file" -v t="$title" "$_PLAN_READ_TEST_AWK"'
+          $1 == f && ($2 == t || section_key($2) == t) { h = 1; exit } END { exit !h }' <<< "$secs" && continue ;;
+      *) git -C "$root" grep -q -F -e "$title" "$rev" -- "$file" 2>/dev/null && continue ;;
+    esac
+    printf '%s\n' "$line"
+  done <<< "$want"
+}
+
+# proof_suite_met <plan> -> what a criterion whose test is a section of the suite is met by: `V\t<version>\t<log>` the
+# version the follower names proven (lib/follow.sh `follow_proven`) and the whole run's log that proves it, `G\t<file>`
+# per file that log reads green, `S\t<path>\t<title>` per section the version's suites hold. Nothing when no version is
+# proven or its log is not there.
+proof_suite_met() {
+  local plan="${1:-}" root head p log rel docs
+  bionic_need follow.sh follow_proven && bionic_need roots.sh docs_root || return 0
+  root="$(_line_root "$plan")" && head="$(line_head "$plan" 2>/dev/null)" && [ -n "$root" ] && [ -n "$head" ] || return 0
+  p="$(follow_proven "$plan" "$root" "$head")"; [ -n "$p" ] || return 0
+  IFS=$'\t' read -r _ rel _ <<< "$(follow_result "$plan" "$p" 2>/dev/null)"
+  # A head proven by a whole run below it, with only prose past it, is read at that run's version.
+  if [ -z "$rel" ]; then
+    p="$(proof_stands "$plan" "$root" "$head" 2>/dev/null | cut -f2)"; [ -n "$p" ] || return 0
+    IFS=$'\t' read -r _ rel _ <<< "$(follow_result "$plan" "$p" 2>/dev/null)"
+  fi
+  [ -n "$rel" ] || return 0
+  docs="$(docs_root "$root")"
+  case "$rel" in /*) log="$rel" ;; *) log="$docs/$rel" ;; esac
+  [ -f "$log" ] || return 0
+  printf 'V\t%s\t%s\n' "$p" "$rel"
+  proof_regression_results "$log" | awk -F'\t' '$2 == "green" { print "G\t" $1 }'
+  _line_sections "$root" "$p" 2>/dev/null | awk '{ print "S\t" $0 }'
+}
+
 # proof_regression_fold <plan> <checkout> <head> <whole-run log> <log as named> -> one `kind=regression` verdict per
 # suite judged, once; exit 1 when lib/line.sh's writer cannot load.
 proof_regression_fold() {

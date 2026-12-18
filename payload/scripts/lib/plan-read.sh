@@ -202,6 +202,33 @@ _PLAN_READ_CRITERIA_AWK='
     return n
   }'
 
+# test_named(cell): 1 with TN_FILE, TN_TITLE, TN_NEW set when a Test cell names `<file> [new] § <title>`; the file the
+# last word before the mark holding `.` or `/`, a bare one under tests/; the title cut at ` → ` or a comma.
+# section_key(title): its census key (tests/RUBRIC.md). test_human(type): the type or tier of a person's check.
+_PLAN_READ_TEST_AWK='
+  function test_named(s,   i, n, w, k, t) {
+    TN_FILE = TN_TITLE = TN_NEW = ""
+    gsub(/`/, " ", s); s = " " s
+    i = index(s, " §"); if (!i) return 0
+    t = substr(s, i + length(" §")); n = split(substr(s, 1, i - 1), w, /[ \t]+/)
+    if (n > 0 && w[n] == "new") { TN_NEW = 1; n-- }
+    for (k = n; k >= 1; k--) if (w[k] ~ /[.\/]/ && w[k] !~ /^-/) break
+    if (k < 1) { TN_NEW = ""; return 0 }
+    TN_FILE = (index(w[k], "/") ? w[k] : "tests/" w[k])
+    if ((i = index(t, " → ")) > 0) t = substr(t, 1, i - 1)
+    if ((i = index(t, ",")) > 0) t = substr(t, 1, i - 1)
+    gsub(/^[ \t]+|[ \t]+$/, "", t)
+    if (index(t, "§") == 1) t = substr(t, length("§") + 1)
+    if (t == "") { TN_FILE = TN_NEW = ""; return 0 }
+    TN_TITLE = t; TN_NEW = TN_NEW + 0
+    return 1
+  }
+  function test_human(t) { t = tolower(t); gsub(/^[ \t]+|[ \t]+$/, "", t); return t == "human" || t == "t4" }
+  function section_key(t,   i, j) {
+    i = index(t, " — "); j = index(t, ": "); if (j && (!i || j < i)) i = j
+    return i ? substr(t, 1, i - 1) : t
+  }'
+
 _PLAN_CELL_AWK='
   function cell(k,   i, e) { for (i = 1; i <= NF; i++) { e = index($i, "="); if (substr($i, 1, e - 1) == k) return substr($i, e + 1) } return "" }'
 
