@@ -1085,7 +1085,7 @@ SITREP_ASKS
 # and tasks need, `status` counts the tasks. rc 2, SG_UNREAD naming what was not read, when the fold or the landings fail:
 # the status prints only what the gather set, so the mark clears only once both are read.
 sitrep_gather() {
-  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges edges
+  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait lstate ledges edges
   local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
   # the findings held for this gather end with it, as fresh as its fold
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
@@ -1115,6 +1115,9 @@ sitrep_gather() {
   fi
   if tick_run_pr_open "$plan" 2>/dev/null; then pr_url="$(_sitrep_ask "$plan" reader_q_pr "$plan" 2>/dev/null | sed -n 's/^url=//p')"; fi
   lwait="$(units_waiting "$plan" "$cur" 2>/dev/null | awk -F'\t' 'NF >= 3 { print "W\t" $1 "\t" $2 "\t" $3 }')"
+  # An active task with no tree that did its part reads its wait (units.sh `units_state`).
+  lstate="$(printf '%s\n' "$rows" | awk -F'\t' '$10 == "active" && $11 !~ /[A-Za-z0-9]/ { print $1 }' | while IFS= read -r t; do
+    t2="$(units_state "$plan" "$t" 2>/dev/null)"; [ "${t2#waiting }" = "$t2" ] || printf 'S\t%s\t%s\n' "$t" "${t2#waiting }"; done)"
   fi
   edges="$(units_edges "$plan" 2>/dev/null)"
   if [ "$mode" = status ]; then
@@ -1125,7 +1128,7 @@ sitrep_gather() {
   sit="$( { printf '%s\n' "$red_rows" | awk 'NF { print "X\t" $1 }'
             printf '%s\n' "$approvals" | awk 'NF { print "A\t" $1 }'
             sitrep_facts "$plan" published
-            printf '%s\n' "$lq" "$lwait" "$ledges" | awk 'NF'
+            printf '%s\n' "$lq" "$lwait" "$lstate" "$ledges" | awk 'NF'
             [ -z "$pr_url" ] || printf 'Y\t%s\n' "$pr_url"
             printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { x = $1; gsub(/^[ \t]+|[ \t]+$/, "", x); if (x != "") print x "\t" $4 }' \
               | while IFS='	' read -r id desc; do printf 'N\t%s\t%s\n' "$id" "$(plan_task_title "$desc")"; done
@@ -1170,6 +1173,7 @@ sitrep_gather() {
       w = ($4 != "" && $4 != "-" && t !~ /^(step:|approval:|proof:review$|head$|merge$)/) ? "@" $4 : words($3)
       wait_on($2, w); next }
     $1 == "E" { ne++; ef[ne] = $2; et[ne] = $3; next }
+    $1 == "S" { sw[$2] = $3; next }
     $1 == "V" { na[$2]++; ap[$2, na[$2]] = $3; next }
     $1 == "U" {
       s = tolower(trim($11)); if (s == "dropped") next
@@ -1200,7 +1204,7 @@ sitrep_gather() {
         row(i, "s", note); prev = qr[q]
       }
       for (i = 1; i <= n; i++) if (st[i] == "active" && !(i in placed)) {
-        note = "building"
+        note = (id[i] in sw) ? "waiting on " sw[id[i]] : "building"
         if (g[i] == "X" && nb[i] > 0) note = waits("held:" id[i])
         row(i, "s", note)
       }
