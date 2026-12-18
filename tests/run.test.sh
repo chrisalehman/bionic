@@ -126,7 +126,7 @@ rt_note() { : > "$TMPROOT/note"; ( cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SES
   bash tests/run.sh --only "$1.test.sh" >/dev/null 2>&1 ); local r=$?; printf '%s:%s ' "$r" "$([ -s "$TMPROOT/note" ] && echo written || echo empty)"; }
 expect_eq "F2 the runner that ran nothing writes the caller's note and exits 0 · one whose suite ran red leaves it empty and exits 1" \
   "0:written 1:empty " "$(rt_note f1; rt_note f2)"
-section "§HELD: a suite the runner starts from inside a held command or a watch's tick inherits neither the hold nor the watch, by the door or --serial"
+section "§HELD: a suite the runner starts from inside a held command never inherits the command's hold, by the door or --serial"
 # A poker verb names its command's hold in BIONIC_HELD for every process it starts; a suite that inherited it would use the command's folder.
 # The watch starts its tick with BIONIC_WATCH_ names, and a whole run the tick starts would hand them on: under BIONIC_WATCH_KEYS a
 # watch test reads a second line of keys. fails-when: a BIONIC_WATCH_ name outside the scrub list reaches the suite.

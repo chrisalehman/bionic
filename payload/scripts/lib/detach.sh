@@ -1,14 +1,12 @@
 #!/bin/bash
 # payload/scripts/lib/detach.sh — the one way a process is started free of its caller, by perl (macOS has no setsid).
 #   detach_able                   rc 0 when perl is on PATH
-#   detach_scrub_names <list>     each name of the environment <list> drops, one a line: its names, and every exported
-#                                 name a family (a name's head, then *) begins
+#   detach_scrub_names <list>     the names <list> drops, one a line; `<head>*` is each exported name it begins
 #   detach_start <log> <argv...>  runs <argv> in its own session, output appended to <log>, HUP INT QUIT at default,
 #                                 no inherited descriptor (a held one keeps a harness waiting); DETACH_PID from
 #                                 <log>.pid; rc 1 when none came within ten seconds
 
-# Not inherited: the hook's roots, the starter's held reads, all the watch hands its tick and a counter's environment.
-# The watch is a family so a name it adds later is dropped too.
+# Not inherited: the hook's roots, the starter's held reads, every watch name and a counter's environment.
 DETACH_SCRUB="CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_* BIONIC_COUNT BASH_XTRACEFD SHELLOPTS BASH_ENV"
 DETACH_PID=""
 

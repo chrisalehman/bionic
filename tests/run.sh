@@ -60,7 +60,7 @@ _suite_load() {
   fi
   [ "$_SUITE_LOADED" = yes ]
 }
-# _scrub_env sets _SCRUB_ENV, `env` with one `-u` per name lib/suite.sh's BIONIC_SUITE_SCRUB drops now; a tree without that library has no list and scrubs nothing.
+# _scrub_env sets _SCRUB_ENV: `env`, a `-u` per name lib/suite.sh's list drops; a tree without it scrubs nothing.
 _SCRUB_ENV=()
 _scrub_env() {
   local _n
@@ -88,7 +88,7 @@ if [ "${1:-}" = "--one" ]; then
     exit 0
   fi
   _one_start="$(date +%s)"
-  # The worker keeps BIONIC_GATE_DIR for its own ask and end, but the suite process runs without it and without CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT and BIONIC_HELD, so a suite reads neither the run's store, the hook's project, nor a command's hold. A suite that wants one sets it; --serial too.
+  # The worker keeps BIONIC_GATE_DIR for its own ask and end; the suite runs without it and lib/suite.sh's list, so it reads neither the run's store, the hook's project, a command's hold nor the watch's. A suite that wants one sets it; --serial too.
   # With the plugin library present the suite runs through lib/suite.sh `bionic_suite_exec`, the one way a landing starts a suite too; the queued string is a roster line's own words, `bash tests/<name>`.
   _one_suite="${_one_cmd#bash }"
   if [ "$_one_suite" != "$_one_cmd" ] && [ -n "$_one_suite" ] && [ "${_one_suite#* }" = "$_one_suite" ] && _suite_load; then
