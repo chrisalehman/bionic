@@ -159,7 +159,7 @@ release_figures() {
   printf 'figure: %s · 2.12.0 %s · now %s\n' run-seconds 1846 "${wall%% *}" file-seconds 21088 "${wall##* }" \
     files-over-300 25 "$over" tests-characters 3683271 "$([ "${t:-0}" -gt 0 ] && echo "$t")" alerts-answered 43 "$n" \
     fix-to-ready-seconds 1163 "$s" | sed 's/now $/now -/'
-  tsv="$(reader_log "$plan" 2>/dev/null)"; tsv="${tsv%/*}/figures.tsv"
+  tsv="$(reader_record "$plan" 2>/dev/null)/figures.tsv"
   [ ! -f "$tsv" ] || awk -F'\t' '$1 != "" { printf "figure: %s · 2.12.0 %s · now %s\n", $1, ($2 == "" ? "-" : $2), ($3 == "" ? "-" : $3) }' "$tsv"
 }
 
