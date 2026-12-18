@@ -2,8 +2,7 @@
 #
 # [WALL: tests/notify.test.sh]
 #
-# The code that leaves the person a decision opens an ask, the verb recording the answer closes it, lib/notify.sh
-# sends it.
+# Code that leaves the person a decision opens an ask, the verb recording the answer closes it, lib/notify.sh sends it.
 #
 # The store is the run's log (`<docs>/record/<run>/run.log`): each act on an ask is one `ask` event appended through
 # lib/log.sh, so an ask closed in one session is closed for all. A session acting for no run keeps
@@ -149,11 +148,10 @@ owed_reply_line() {
 
 # owed_open [--answers <a>[;<b>…]|-] [--proposes] <key> <title> <question> [<plan sum>] -> rc 0; OWED_ANSWERS,
 # OWED_PROMPT the open round's.
-# An open key is left: a card drawn twice is one ask; at another `plan_sum=` it closes in the append that opens a
-# new round, unsent. An answer another open ask holds is stated `D3: 1`, else by the whole key, so a reply answers
-# one open ask.
-# --proposes: the asker recommends the first answer, an act in the run, so yes, and 1 for a number, take it; never
-# the release, a standing approval or a waiver.
+# An open key is left, so a card drawn twice is one ask; at another `plan_sum=` it closes as the new round opens. An
+# answer another open ask holds is stated `D3: 1`, else by the whole key.
+# --proposes: the first answer is recommended, so yes (and 1 for a number) takes it; never for the release, a standing
+# approval or a waiver.
 owed_open() {
   local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=-
   OWED_ANSWERS=""; OWED_PROMPT=""
@@ -215,8 +213,7 @@ owed_drawn() {
   printf '%s\n' "$l" | awk -F'|' -v k="$1" "$_READER_AWK$_OWED_OPEN_AWK"'{ ask_open(k) } END { $0 = OPEN; print line_kv("plan_sum") }'
 }
 
-# The approved plan text is the seal file's `.approved`, or `.approving` before approval: outside every
-# tree, walled to shell writes; read while its sum is the newest step approval's, or none.
+# The approved plan text is the seal file's `.approved`, or `.approving` before approval, walled to shell writes.
 # owed_approved <plan> -> its path; 1 none stands, 2 none kept.
 owed_approved() {
   local a s=""
@@ -343,8 +340,7 @@ owed_grantable_words() {
   awk -F'|' '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' <<< "$OWED_GRANTABLE"
 }
 
-# One closer per question: `<key globs>|<command>`, the first row a key matches; `<key>` is the whole key and `<id>`
-# what follows its kind. A kind no verb closes is closed by `asks close`. A kind the program opens owes a row.
+# Each kind's closing command: `<key globs>|<command>`, the first row a key matches.
 OWED_CLOSERS="approve:release|approve release
 approve:amend|approve plan
 approve:*|approve <id>
@@ -364,7 +360,7 @@ reply:release|reply
 again:* gate:* ruling:* watch:* hold:* delivered:* pr*:*|asks close <key> --why '<reason>'"
 OWED_CLOSER_ANY="asks close <key> --why '<reason>'"
 
-# owed_closer <key> -> its kind's command; rc 1, and the command that closes any ask, when no row names the kind.
+# owed_closer <key> -> its command; rc 1 and the generic one when no row names the kind.
 owed_closer() {
   local k="${1:-}" g c rc=0 p gs hit="" pk='<key>' pi='<id>'
   while IFS='|' read -r g c; do
@@ -378,7 +374,6 @@ owed_closer() {
   return "$rc"
 }
 
-# owed_closer_kinds -> the part before the colon of each glob of the table, once each.
 owed_closer_kinds() {
   awk -F'|' '{ n = split($1, g, " "); for (i = 1; i <= n; i++) { k = g[i]; sub(/:.*/, "", k); if (!(k in s)) { s[k] = 1; print k } } }' <<< "$OWED_CLOSERS"
 }
@@ -450,8 +445,7 @@ owed_list_plan() {
   _owed_list
 }
 
-# The answer (`no` to a waiver, `carry` to a finding) is the open round's `answer=|answered=|event=`; it never closes
-# the ask, which closes at the event it names. What an ask waits on is derived (`ask_waits_on`), never stored.
+# An answer (`no` to a waiver, `carry` to a finding) never closes its ask, which closes at the event it names.
 
 # _owed_store_for [<plan> <root>] -> the run's log <plan> names when both are given, else `owed_file`'s.
 _owed_store_for() {
@@ -497,10 +491,9 @@ owed_answer_of() {
     END { if (a != "") print s }'
 }
 
-# ask_waits_on <key> [<plan> <root>] -> `user` or `event <what>`. A carry waits on the release card, a delivery on
-# the close-out, a held merge on its open waivers' events (the user while one is unanswered), a waiver answered no on
-# its review's re-run, else on the open rows born of its review's findings, a finding answered carry on its event,
-# else the release card; anything else on the user.
+# ask_waits_on <key> [<plan> <root>] -> `user` or `event <what>`: a carry waits on the release card, a delivery on
+# the close-out, a held merge on its waivers' events, a waiver on its review's re-run or the rows born of its findings,
+# a finding answered carry on its event; anything else on the user.
 ask_waits_on() {
   local key ans word ev
   key="$(owed_key "${1:-}")"
@@ -553,19 +546,16 @@ owed_unsent() {
   owed_list | awk -F'\t' -v p="${1:-}" '$2 == "-" && index($1, p) == 1 { print $1 }'
 }
 
-# owed_send [<key prefix>] -> rc 0, silent: each open unsent ask that waits on the person marked sent, then sent, so
-# a caller killed mid-send never sends twice; a failed send unmarks it and stops, one attempt a turn. No channel: the
-# store is not read.
+# owed_send [<key prefix>] -> rc 0, silent: each open unsent ask on the person marked sent, then sent, so a killed
+# caller never sends twice; a failed send unmarks it and stops. No channel: the store is not read.
 owed_send() { _owed_push "${1:-}" ""; }
 
-# The repeat: a held ask is sent again at the gaps of `notify-repeat:` (the last repeating) from the round's `at=`
-# and `sent=`; held OWED_HIGH_AFTER seconds it goes high, OWED_URGENT_AFTER urgent, saying what waits behind it.
+# A held ask is sent again at the gaps of `notify-repeat:`; held OWED_HIGH_AFTER seconds it goes high, OWED_URGENT_AFTER urgent.
 OWED_REPEAT_DEFAULT="30m 15m 10m"
 OWED_HIGH_AFTER=3600
 OWED_URGENT_AFTER=7200
 
-# owed_resend <asks> -> owed_send's loop over the sitrep's ask lines (key TAB holds TAB title TAB raised TAB waits)
-# that wait on the person and are due; one sent that holds nothing is not due again.
+# owed_resend <asks> -> owed_send's loop over the sitrep's ask lines that wait on the person and are due.
 owed_resend() { [ -z "${1:-}" ] || _owed_push "" "$1"; }
 
 _owed_gaps() {  # <words> -> _OWED_GAPS, the seconds of each word; rc 1 when one is no duration
