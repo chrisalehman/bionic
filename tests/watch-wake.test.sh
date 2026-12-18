@@ -11,6 +11,23 @@ set -uo pipefail
 
 . "$(dirname "$0")/watch.prelude.sh"
 
+wk_msg() {
+  jq -nc --arg b "<teammate-message teammate_id=\"$1\" color=\"blue\" summary=\"r\">
+report
+</teammate-message>" '{type:"user",timestamp:"2026-09-05T00:50:10.000Z",message:{role:"user",content:$b}}'
+}
+wk_reported() {  # <label> [subagent_type] [R1 status] -> repo; w-1 reported, on the panel, its row not landed
+  local r p; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
+  p="$(wave_plan_at "$r" "epic-99-fixture/wave-41.plan.md" "writers=1 suites=2 worktrees=8 test_jobs=8 source=user" \
+    "| R1 | 4 | build | ready row | implementor | — | 15m | REQ-x | r1.sh | ${3:-pending} |")"
+  bind_marker "$r" "$p"
+  echo "done" > "$r/w1-report.md"; backdate "$r/w1-report.md" 300
+  add_row "$r" name=w-1 agent_id=aw1-41414141414141 deliverable="$r/w1-report.md" ${2:+subagent_type="$2"} \
+    duration="4 hours" launched_at="$(iso_ago 600)" "$(said "$r" w-1)"
+  printf '%s' "$r"
+}
+wk_orders() { cat "$1/.bionic/tmp/stop-orders-$SID.state" 2>/dev/null; }
+
 wh_fill() {  # <label> -> a fixture run whose one ready row wakes the watcher
   local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"; wh_fast "$r"
   sp_plan_at_step "$r" 4 "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
@@ -65,22 +82,6 @@ expect_eq "W1.f …an unchecked start until its stop is recorded, any panel; ane
 
 # A writer's record is the first thing it writes, so the tick stands it down only once its row has landed; a read-only
 # role has no landing and is stood down on its record.
-wk_msg() {
-  jq -nc --arg b "<teammate-message teammate_id=\"$1\" color=\"blue\" summary=\"r\">
-report
-</teammate-message>" '{type:"user",timestamp:"2026-09-05T00:50:10.000Z",message:{role:"user",content:$b}}'
-}
-wk_reported() {  # <label> [subagent_type] [R1 status] -> repo; w-1 reported, on the panel, its row not landed
-  local r p; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
-  p="$(wave_plan_at "$r" "epic-99-fixture/wave-41.plan.md" "writers=1 suites=2 worktrees=8 test_jobs=8 source=user" \
-    "| R1 | 4 | build | ready row | implementor | — | 15m | REQ-x | r1.sh | ${3:-pending} |")"
-  bind_marker "$r" "$p"
-  echo "done" > "$r/w1-report.md"; backdate "$r/w1-report.md" 300
-  add_row "$r" name=w-1 agent_id=aw1-41414141414141 deliverable="$r/w1-report.md" ${2:+subagent_type="$2"} \
-    duration="4 hours" launched_at="$(iso_ago 600)" "$(said "$r" w-1)"
-  printf '%s' "$r"
-}
-wk_orders() { cat "$1/.bionic/tmp/stop-orders-$SID.state" 2>/dev/null; }
 plant_answer "$TMPROOT/wk.panel" fresh "w-1:idle"
 { head -1 "$TMPROOT/wk.panel"; wk_msg w-1; tail -n +2 "$TMPROOT/wk.panel"; } > "$WP_TR"
 RS="$(wk_reported wp-reported)"
@@ -103,6 +104,12 @@ RR="$(wk_reported wp-reported-ro bionic:researcher)"
 wp_pass "$RR"
 WK_RO="$WP_OUT"
 expect_contains "W2.d a read-only agent has no landing: its record on disk stands it down" "STANDDOWN w-1" "$WK_RO"
+wk_hold_ok() {  # <label> <wake text> <repo>
+  expect_contains "P4-$1 the met wake offers the hold verb" "hold" "$2"
+  poke "$3" hold w-1 "kept up on purpose"
+  expect_eq "P4-$1.a …and hold, run in its world, accepts the row (exit 0)" "0|held — w-1" "$RC|$(printf '%s' "$OUT" | grep -o 'held — w-1' | head -1)"
+}
+poke "$RR" tick; WK_ROT="$OUT"; wk_hold_ok SD "$WK_SDT" "$RS"; wk_hold_ok RO "$WK_ROT" "$RR"
 
 RN="$(make_repo wp-cadence)"; new_roster "$RN"; bound_ago "$RN"
 wave_plan_at "$RN" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
@@ -160,12 +167,6 @@ for wk in FILL SD NT IV; do
   expect_true "P-$wk.b …of at most $WP_MAX characters ($(wp_len "$wk_text")): $wk_text" \
     test "$(wp_len "$wk_text")" -le "$WP_MAX"
 done
-wk_hold_ok() {  # <label> <wake text> <repo>
-  expect_contains "P4-$1 the met wake offers the hold verb" "hold" "$2"
-  poke "$3" hold w-1 "kept up on purpose"
-  expect_eq "P4-$1.a …and hold, run in its world, accepts the row (exit 0)" "0|held — w-1" "$RC|$(printf '%s' "$OUT" | grep -o 'held — w-1' | head -1)"
-}
-poke "$RR" tick; WK_ROT="$OUT"; wk_hold_ok SD "$WK_SDT" "$RS"; wk_hold_ok RO "$WK_ROT" "$RR"
 # fails-when: the stuck run's QUIET only says its line and owes nothing, so the pass is quiet.
 RSK="$(wp_stuck_world wp-stuck)"; WK_SH="$(git -C "$RSK" rev-parse HEAD)"
 poke "$RSK" tick
@@ -260,7 +261,7 @@ expect_eq "N2 a writer landed and met, no row waiting for its place: the pass is
 poke "$RNS" tick
 expect_contains "N2.a …and the next tick tells it" "STANDDOWN w-1" "$OUT"
 
-section "§PROMPT: the wake text over each wake fixture is one line of at most 120 characters (AC-9.3)"
+section "§PROMPT: the wake text over each kind of owed list is one line of at most 120 characters (AC-9.3)"
 wp_line() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$WP_LIB" "$1"; }
 WP_LONG="$(printf 'agent-%.0s' $(seq 1 34))"
 printf '%s\t%s\t%s\n' FILL 'T3 T4 T5' 'ready with room' STANDDOWN "$WP_LONG" 'met: TaskStop it' NOTIFY 'wé1' 'quiet' \
