@@ -4,7 +4,7 @@
 # §SETTLED. At a settled head (proved with no build row open) the working checkout's door refuses a run nothing owes.
 # §REPEAT, §MARK. A repeat recorded at that head is owed its whole run, and a command the suite wall marked as a reviewer's declared run passes; nothing else does.
 # THE WORLD. A scratch project with this tree's runner, framework and libraries, a stub suite that counts its runs, and a plan bound to the session; the gate's store, share and machine readings are pinned under the suite's mktemp root.
-# Stub suites: x, a green row and a line per run; f1-f4, a line and an exit; h, a green row and the BIONIC_HELD it saw.
+# Stub suites: x, a green row and a line per run; f1-f4, a line and an exit; h, a green row, the BIONIC_HELD it saw and the BIONIC_WATCH_ names it inherited.
 
 set -uo pipefail
 
@@ -45,7 +45,13 @@ printf 'ran\n' >> "$(dirname "$0")/../ran.log"
 expect_eq "x runs" "1" "1"
 finish
 SUITE
-printf '#!/bin/bash\n. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"\nprintf "held=%%s\\n" "${BIONIC_HELD-unset}" >> "$(dirname "$0")/../held.log"\nexpect_eq "h runs" 1 1\nfinish\n' > "$W/tests/h.test.sh"
+cat > "$W/tests/h.test.sh" <<'SUITE'
+#!/bin/bash
+. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"
+printf 'held=%s watch=%s\n' "${BIONIC_HELD-unset}" "$(env | sed -n 's/^\(BIONIC_WATCH_[A-Z_]*\)=.*/\1/p' | sort | paste -sd, -)" >> "$(dirname "$0")/../held.log"
+expect_eq "h runs" 1 1
+finish
+SUITE
 rt_plant() { printf '#!/bin/bash\n. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"\necho "%s" >&2\nexit %s\nfinish\n' "$2" "$3" > "$W/tests/$1.test.sh"; }
 RF='fork: Resource temporarily unavailable'; rt_plant f1 "tests/f1.test.sh: $RF" 1; rt_plant f2 'FAIL: red' 1; rt_plant f3 "tests/f3.test.sh: $RF" 0; rt_plant f4 "missing 'y' in: tests/f4.test.sh: $RF" 1
 ( cd "$W" && git init -q . \
@@ -122,12 +128,16 @@ expect_eq "F2 the runner that ran nothing writes the caller's note and exits 0 �
   "0:written 1:empty " "$(rt_note f1; rt_note f2)"
 section "§HELD: a suite the runner starts from inside a held command never inherits the command's hold, by the door or --serial"
 # A poker verb names its command's hold in BIONIC_HELD for every process it starts; a suite that inherited it would use the command's folder.
+# The watch starts its tick with BIONIC_WATCH_ names, and a whole run the tick starts would hand them on: under BIONIC_WATCH_KEYS a
+# watch test reads a second line of keys. fails-when: a BIONIC_WATCH_ name outside the scrub list reaches the suite.
 RT_HELD="$(mktemp -d "$TMPROOT/bionic-held-$$.XXXXXX")" && chmod 700 "$RT_HELD"
-rt_held() { : > "$W/held.log"; OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_HELD="$RT_HELD" bash tests/run.sh "$@" --only h.test.sh 2>&1)"; RC=$?; printf '%s|%s' "$RC" "$(cat "$W/held.log")"; }
-expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run under it records it" "$RT_HELD|held=$RT_HELD" \
-  "$(BIONIC_HELD="$RT_HELD" bash -c '. "$1" && _proof_held_dir && printf %s "$_PROOF_HELD_DIR"' _ "$REPO/payload/scripts/lib/proof.sh")|$(: > "$W/held.log"; cd "$W" && BIONIC_HELD="$RT_HELD" bash tests/h.test.sh >/dev/null 2>&1; cat "$W/held.log")"
-expect_eq "H1 the door: started held, the runner runs h green, and h sees no BIONIC_HELD" "0|held=unset" "$(rt_held)"
-expect_eq "H2 --serial: the same" "0|held=unset" "$(rt_held --serial)"
+RT_WATCH=(BIONIC_WATCH_KEYS=1 "BIONIC_WATCH_OWED=$TMPROOT/owed")
+rt_held() { : > "$W/held.log"; OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_HELD="$RT_HELD" "${RT_WATCH[@]}" bash tests/run.sh "$@" --only h.test.sh 2>&1)"; RC=$?; printf '%s|%s' "$RC" "$(cat "$W/held.log")"; }
+expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run bare under it and the watch's names records them" \
+  "$RT_HELD|held=$RT_HELD watch=BIONIC_WATCH_KEYS,BIONIC_WATCH_OWED" \
+  "$(BIONIC_HELD="$RT_HELD" bash -c '. "$1" && _proof_held_dir && printf %s "$_PROOF_HELD_DIR"' _ "$REPO/payload/scripts/lib/proof.sh")|$(: > "$W/held.log"; cd "$W" && env BIONIC_HELD="$RT_HELD" "${RT_WATCH[@]}" bash tests/h.test.sh >/dev/null 2>&1; cat "$W/held.log")"
+expect_eq "H1 the door: started held under the watch, the runner runs h green, and h sees no BIONIC_HELD and no BIONIC_WATCH_ name" "0|held=unset watch=" "$(rt_held)"
+expect_eq "H2 --serial: the same" "0|held=unset watch=" "$(rt_held --serial)"
 section "§FOLLOW: a whole run asks the gate per file, kind follow when started as the follower, else work, and asks nothing for itself"
 # The follower's run gives way between files, so a merge's check and an agent's test go first; a whole run never takes the
 # gate alone. fails-when: the whole run files a request of its own (a tests/run.sh key) and its files ride it;
