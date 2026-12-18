@@ -649,10 +649,13 @@ sec_git add -A; sec_git commit -qm base; SEC_H="$(sec_git rev-parse HEAD)"
 printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nworking-branch: wave/01-second\nintegration-branch: main\n---\n# plan\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | b | — | 30 | R | a.sh | — |\n| T2 | 5 | test | the whole run | — | 30 | R | record/T2.md | — |\n| T3 | 7 | doc | rel | — | 30 | R | CHANGELOG.md | — |\n' > "$SEC_PLAN"
 printf 'run/v1|ev=step|n=5|at=2026-10-20T00:00:00Z\n' > "$(run_log "$SEC_PLAN")"
 bound_marker "$SEC" "$SEC_SID" "$SEC_PLAN" >/dev/null 2>&1 || :
+# The verb asks its gate for the whole machine, and a gate on the host's reading waits while the host is busy, as it is
+# whenever this file runs beside others; the section's own gate reads a quiet machine planted through the readers' pins.
 sec_poke() {  # -> SEC_OUT (stdout and stderr), SEC_RC: regression-run [flags…] as the bound session, in the repository
   SEC_RC=0
   SEC_OUT="$(cd "$SEC" && env CLAUDE_CODE_SESSION_ID="$SEC_SID" HOME="$SEC_ROOT/home" CLAUDE_CONFIG_DIR="$SEC_ROOT/config" \
-    BIONIC_GATE_DIR="$SEC_ROOT/gate" bash "${BIONIC_HOOKS_DIR}/session-poker.sh" regression-run "$@" 2>&1)" || SEC_RC=$?
+    BIONIC_GATE_DIR="$SEC_ROOT/gate" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 \
+    BIONIC_PROBE_BUSY_CORES_5M=1.0 bash "${BIONIC_HOOKS_DIR}/session-poker.sh" regression-run "$@" 2>&1)" || SEC_RC=$?
 }
 sec_ran() { [ -e "$SEC_ROOT/ran" ] && printf yes || printf no; }
 sec_logs() { find "$SEC/.bionic/docs/$SEC_REL" -name 'regression-run-*.log' | wc -l | tr -d ' '; }
@@ -684,6 +687,8 @@ expect_contains "SEC-1d …and its run line names the person as its starter, wit
   "|latest=the user asked for a second run|undo=none: a whole run is not undone; its log stays|" "$(sec_runline "regression-run-$SEC_H1.log")"
 expect_contains "SEC-1e …the starter first" "|starter=person|by=" "$(sec_runline "regression-run-$SEC_H1.log")"
 expect_contains "SEC-1f …and answers no planned row, so it counts as an unplanned run" "|answers=unplanned|unplanned=1/1|" "$(sec_runline "regression-run-$SEC_H1.log")"
+expect_eq "SEC-4 each run the gate admitted read the section's planted machine, never the host's load" "1.0" \
+  "$(sed -n 's/^load=//p' "$SEC_ROOT"/gate/requests/[0-9]* 2>/dev/null | sort -u | paste -sd' ' -)"
 
 section "§DEBT — the review-born count: exempt under fix-policy: or counted, and the three task-add rules each held by a row a removal turns red"
 # FIXTURE FIDELITY: planted plans at 15, the page's nine cells and the run's log, the born events as `task-add --born`
