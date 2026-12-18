@@ -3046,6 +3046,45 @@ _bsg_own_amend() {
   [ -n "$_BSG_AM_UPD" ]
 }
 
+# _bsg_budget_read -> BUDGET_STATED, SUITES_ALLOWED, RE_EXECUTES (decoded), _BUDGET_ROW and _BUDGET_ROW_NAME from
+# the roster row · 1 when roster.sh will not load, which the caller answers by allowing.
+_bsg_budget_read() {
+local ROSTER_FILE _bseen _bseg _bkey
+local -a _bsegs
+_BUDGET_ROW=""; _BUDGET_ROW_NAME=""
+ROSTER_FILE="$BIONIC_ROOT/.bionic/tmp/roster-${BIONIC_SID}.state"
+BUDGET_STATED=no
+SUITES_ALLOWED=""
+RE_EXECUTES=""
+if [ -n "$BIONIC_SID" ] && [ ! -L "$ROSTER_FILE" ] && [ -f "$ROSTER_FILE" ]; then
+  #   The last row carrying this id wins (roster_row_for_id). suites_allowed= present, even empty, states the
+  #   budget; re_executes= comes from the same row.
+  wall_libs background-suite-guard roster.sh || return 1
+  _BUDGET_ROW="$(roster_row_for_id "$ROSTER_FILE" "$ACTOR")" || _BUDGET_ROW=""
+  if [ -n "$_BUDGET_ROW" ]; then
+    _bseen=" "
+    IFS='|' read -r -a _bsegs <<< "$_BUDGET_ROW"
+    for _bseg in "${_bsegs[@]}"; do
+      _bkey="${_bseg%%=*}"
+      [ "$_bkey" != "$_bseg" ] || continue
+      case "$_bseen" in *" $_bkey "*) continue ;; esac
+      _bseen="$_bseen$_bkey "
+      case "$_bkey" in
+        suites_allowed) BUDGET_STATED=yes; SUITES_ALLOWED="${_bseg#suites_allowed=}" ;;
+        re_executes)    RE_EXECUTES="${_bseg#re_executes=}" ;;
+        name)           _BUDGET_ROW_NAME="${_bseg#name=}" ;;
+      esac
+    done
+  fi
+  #   Decoded once, here: the field is percent-encoded because the roster line is pipe-delimited (lib/roster.sh).
+  #   The refusal prints this decoded form, so a pasted command runs.
+  RE_EXECUTES="${RE_EXECUTES//\%7C/|}"
+  RE_EXECUTES="${RE_EXECUTES//\%25/%}"
+  #   Not normalized further: the refusal prints it as written, and _declared_runs builds the compare set.
+fi
+[ -n "$SUITES_ALLOWED" ] || BUDGET_STATED=no
+}
+
 # _bsg_row_read -> _BSG_ROW and _BSG_ROW_NAME, the caller's roster row (the last carrying its id) and its name, both
 # empty when roster.sh will not load or no row carries the id.
 _BSG_ROW=""; _BSG_ROW_NAME=""
