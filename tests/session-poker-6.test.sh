@@ -75,7 +75,7 @@ expect_eq "SEV-push3 …no key on the row (1.12.0's): not pushed" "1" "$(sev_pus
 expect_eq "SEV-push5 …a name that only contains the word is not it" "1" "$(sev_pushed severity-old)"
 
 RSEVA="$(make_repo sev-amend)"; new_roster "$RSEVA"
-s30_row "$RSEVA" subagent_type=bionic:critic suites_allowed=none questions=adversarial
+s30_row "$RSEVA" subagent_type=bionic:critic questions=adversarial
 awk -v k='|pushed=checks-adversarial,severity' '{ l[NR] = $0 } END { for (i = 1; i <= NR; i++) print l[i] (i == NR ? k : "") }' \
   "$(roster_of "$RSEVA")" > "$TMPROOT/sev-amend-roster" && cat "$TMPROOT/sev-amend-roster" > "$(roster_of "$RSEVA")"
 expect_eq "SEV-copy0 precondition: the reader's row carries pushed=, read by key" "checks-adversarial,severity" \
@@ -540,13 +540,8 @@ s57_commit "$VG_WT" README.md P2 >/dev/null
 bash -c '. "$1" && proof_step_event "$2" 7' _ "$S46_LIB" "$PVG"
 sp4_rule_rows "$PVG" "$(git -C "$VG_WT" rev-parse HEAD)"
 poke "$RVG" current 8 --check
-expect_eq "VG-5b AC-20.5 the approval and the waivers at C2, two prose commits after: green by content, admitted with no word (exit 0, no settlement)" "0|yes|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'would advance' && echo yes)|$(/usr/bin/grep -c '|ev=approval|key=settlement|' "$VG_LOG")"
+expect_eq "VG-5b AC-20.5 the approval and the waivers at C2, two prose commits after: green by content, admitted with no word (exit 0)" "0|yes" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'would advance' && echo yes)"
 expect_absent "VG-5b2 …and the judge reads no regression unproved there" "unproved" "$OUT"
-vg_mu() {
-  /usr/bin/grep -v '|ev=approval|key=settlement|' "$VG_LOG" > "$VG_LOG.n"; mv "$VG_LOG.n" "$VG_LOG"
-  [ -z "$1" ] || printf 'run/v1|ev=approval|key=settlement|by=chris|head=%s|said=merge|at=2026-10-26T00:00:00Z\n' "$1" >> "$VG_LOG"
-  seal_fixture "$PVG" "$VG_LOG"
-}
 ck_said() {
   printf '%s:%s' "$1" "$(printf '%s\n' "$2" | awk 'index($0, "--check: would advance") { print "advance"; exit }
     index($0, "--check: would refuse") { print "refuse"; exit }')"
@@ -556,23 +551,15 @@ VG_C3="$(s57_commit "$VG_WT" lib/b.sh C3)"
 { printf 'run/v1|ev=ready|row=T10|suites=a.test.sh|at=2026-10-04T14:00:00Z\n'; printf 'run/v1|ev=verdict|row=T10|commit=%s|suite=a.test.sh|result=green|log=/fixture/T10.log|at=2026-10-04T14:05:00Z\n' "$VG_C3"
   printf 'run/v1|ev=published|row=T10|commit=%s|kind=land|by=w-T10|why=landed|at=2026-10-04T14:10:00Z\n' "$VG_C3"; } >> "$VG_LOG"
 seal_fixture "$PVG" "$VG_LOG"
-vg_relask
-expect_eq "VG-5c precondition: the user approves the release at the code head C3 (exit 0), settling that head" "0|$VG_C3|$VG_C3" \
-  "$RC|$(bash -c '. "$1" && proof_approved_head "$2" release && proof_approved_head "$2" settlement' _ "$S46_LIB" "$PVG" | paste -sd'|' -)"
-vg_mu ""  # The settlement taken out, the rows below read the head without it.
 # fails-when: the judge turns a head proved by the whole run and a landing green on its own suite into unproved before
 # Step 7, so the advance to 7 waits on a word; or it holds such a head with no word from Step 7 on.
 # The fixture's plan names no Step-7 document, so the case asks the judge current 7 runs rather than the advance.
 vg_reg() { bash -c '. "$1" && proof_step_event "$2" "$4" && facts_state "$2" "$3"' _ "$S46_LIB" "$PVG" "$VG_C3" "$1" 2>/dev/null | awk -F'\t' '$1 == "regression" { print $2 }'; }
 expect_eq "VG-7 AC-4.2 the run at Step 6, C3 landed green on its own suite past the whole run at C2: the regression holds with no word" "covered" "$(vg_reg 6)"
-expect_eq "VG-7b …and at Step 7 the same head is unproved until the person's word" "unproved" "$(vg_reg 7)"
+expect_eq "VG-7b …and at Step 7 the same head is unproved until the follower proves it" "unproved" "$(vg_reg 7)"
 poke "$RVG" current 8 --check
-expect_eq "VG-5c a code commit C3 past them, landed green on its own suite: covered, not green, refused as regression unproved, naming the reply" "0:refuse|1|1" "$(ck_said "$RC" "$OUT")|$(vg_unproved)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'reply .* on the release card')"
-vg_mu "$VG_C2"; poke "$RVG" current 8 --check
-expect_eq "VG-5d …the person's word at C2's head, not the working head, leaves the regression unproved" "0:refuse|1" "$(ck_said "$RC" "$OUT")|$(vg_unproved)"
-vg_mu "$(git -C "$VG_WT" rev-parse HEAD)"; poke "$RVG" current 8 --check
-expect_eq "VG-5e …and the word at the working head holds it: no regression line unproved (VG-5d read the same extractor)" "0" "$(vg_unproved)"
-vg_mu ""; /usr/bin/grep -v '|row=T10|' "$VG_LOG" > "$VG_LOG.n" && mv "$VG_LOG.n" "$VG_LOG"
+expect_eq "VG-5c a code commit C3 past them, landed green on its own suite: covered, not green, refused as regression unproved, naming the follower" "0:refuse|1|1" "$(ck_said "$RC" "$OUT")|$(vg_unproved)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'needs: the follower')"
+/usr/bin/grep -v '|row=T10|' "$VG_LOG" > "$VG_LOG.n" && mv "$VG_LOG.n" "$VG_LOG"; seal_fixture "$PVG" "$VG_LOG"
 poke "$RVG" current 8 --check
 
 POKE_BOUND="$VG_BOUND_WAS"
@@ -716,6 +703,12 @@ section "§REPLY: one reply is one write, and 'approved' is the release card's a
 # own process, and appends them to the run's log in one write, so once under one seal; a refusal anywhere writes
 # nothing. The word approved takes every recommendation, as all recommended does.
 RP_KEPT="$RS_H|$RS_P"; RP_H="$(s57_commit "$VG_WT" lib/c.sh C4)"; RS_H="$RP_H"; RS_P="$VG_DIR/release-approval-${RS_H:0:8}.md"
+printf 'Gating: 3 passed, 0 failed\n' | regression_fixture "$PVG" "$VG_DIR/whole-c4.log" "$RP_H" 0 0
+poke "$RVG" proof-add regression record/wave-01-fixture/whole-c4.log
+# C4 is a code change, and a release is approved only on a version each question's newest range has read to its end.
+for rp_q in evidence adversarial structure; do
+  sp_fact "$PVG" "proved: kind=review head=$RP_H at=2026-10-22T12:00:00Z evidence=record/wave-01-fixture/rp-$rp_q.md question=$rp_q reader=critic result=pass scope=whole"
+done
 rs_page 'key=approve:release|default=approve release|other=-|pick=default|choices=approve/withhold|why=-'
 rs_typed 'approved'; RS_M1="$RS_ID"
 poke "$RVG" reply
@@ -797,7 +790,7 @@ bp_files() {
 bp_brief() { poke "$BP" brief "$1"; }
 bp_brief T1
 expect_eq "BP-0 setup: the brief verb wrote T1's brief (exit 0)" "0" "$RC"
-expect_eq "BP-1 AC-12.1 a suite in the row's Suites declaring # pins: tests/fixtures/x puts that path on the brief's Files, marked" \
+expect_eq "BP-1 AC-12.1 a suite in the row's Files declaring # pins: tests/fixtures/x puts that path on the brief's Files, marked" \
   "Files: lib/a.sh, tests/pinned.test.sh
 tests/fixtures/x  # (pinned by pinned.test.sh)
 tests/fixtures/y  # (pinned by pinned.test.sh)" "$(bp_files T1)"
@@ -849,53 +842,21 @@ expect_nonempty "BP-7 setup: the search finds the pins reader in hooks/" "$(/usr
 expect_eq "BP-7b AC-12.2 /usr/bin/grep -rn 'reads_suites\\|poker_brief_index_suites' hooks/ prints nothing" "" \
   "$(/usr/bin/grep -rn "reads_suites\|poker_brief_index_suites" "$BIONIC_HOOKS_DIR")"
 
-section "§AMEND-NARROW: amend --suites= narrows a live contract's suites"
-# `--suites=<a,b>` sets the row's suite set to exactly those, each already held (a name not held widens, and `--suites+`
-# is the verb for that), and `--suites=` with `--suites+` is two instructions on one set. `--lands+` is no flag of amend.
-AN="$(make_repo amend-narrow)"; new_roster "$AN"
-s30_row "$AN" suites_allowed="a.test.sh b.test.sh c.test.sh"
-poke "$AN" amend w1 --suites=a.test.sh,b.test.sh --reason 'c is not run by this row'
-expect_eq "AN-1 narrowing to a subset exits 0" "0" "$RC"
-verb_said
-expect_eq "AN-1b …the successor row holds exactly the narrower set" "a.test.sh b.test.sh" "$(s30_field "$(s30_last "$AN")" suites_allowed)"
-poke "$AN" amend w1 --suites=a.test.sh --reason 'b is not run either'
-expect_eq "AN-2 narrowing again exits 0, the set cut to a" "0|a.test.sh" \
-  "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)"
+section "§AMEND-FILES: amend widens a live contract's files and takes no test list"
+# fails-when: amend accepts an option naming tests to run, or writes a row for one; or --files+ stops widening.
+AN="$(make_repo amend-files)"; new_roster "$AN"
+s30_row "$AN"
 AN_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
-poke "$AN" amend w1 --suites=d.test.sh --reason 'a name the row never held'
-expect_eq "AN-3 a --suites= naming a suite the row does not hold is refused (exit 1) and writes nothing" "1|$AN_ROWS" \
-  "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
-expect_contains "AN-3b …naming it and the verb that widens" "d.test.sh" "$OUT"
-expect_contains "AN-3c …and --suites+" "--suites+" "$OUT"
-poke "$AN" amend w1 --suites=a.test.sh --suites+ b.test.sh --reason 'both at once'
-expect_eq "AN-4 --suites= beside --suites+ is a usage error (exit 2) and writes nothing" "2|$AN_ROWS" \
-  "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
-poke "$AN" amend w1 --suites+ b.test.sh --reason 'b again'
-expect_eq "AN-5 a widening still works (exit 0), the set old members first" "0|a.test.sh b.test.sh" \
-  "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)"
-AN2="$(make_repo amend-narrow-lands)"; new_roster "$AN2"
-s30_row "$AN2" suites_allowed="a.test.sh b.test.sh"
-AN2_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
-poke "$AN2" amend w1 --suites=a.test.sh,b.test.sh --reason 'the same set'
-expect_eq "AN-7 a --suites= that names the set the row already holds changes nothing, and is refused (exit 1)" "1|$AN2_ROWS" \
-  "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
-poke "$AN2" amend w1 --suites=a.test.sh --reason 'drop b from the writer'
-expect_eq "AN-6 a narrowing to one of the two suites the row holds is admitted" "0|a.test.sh" \
-  "$RC|$(s30_field "$(s30_last "$AN2")" suites_allowed)"
-AN3="$(make_repo amend-exists)"; new_roster "$AN3"
-mkdir -p "$AN3/tests"; printf '#!/bin/bash\nexit 0\n' > "$AN3/tests/real.test.sh"
-s30_row "$AN3" suites_allowed="a.test.sh"
-poke "$AN3" amend w1 --suites+ real.test.sh --reason 'a suite that exists'
-expect_eq "AN-8 --suites+ naming a file under tests/ is admitted (exit 0)" "0|a.test.sh real.test.sh" \
-  "$RC|$(s30_field "$(s30_last "$AN3")" suites_allowed)"
-AN3_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN3")")"
-poke "$AN3" amend w1 --suites+ nosuch.test.sh --reason 'a suite with no file'
-expect_eq "AN-8b --suites+ naming no file under tests/ is refused (exit 1) and writes nothing" "1|$AN3_ROWS" \
-  "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN3")")"
-expect_contains "AN-8c …naming the entry" "nosuch.test.sh" "$OUT"
+for AN_OPT in --suites+ --suites=a.test.sh --reexec+; do
+  case "$AN_OPT" in *=*) poke "$AN" amend w1 "$AN_OPT" --reason 'a list' ;; *) poke "$AN" amend w1 "$AN_OPT" a.test.sh --reason 'a list' ;; esac
+  expect_eq "AN-1 $AN_OPT is no option of amend (exit 2), called unknown, and writes nothing" "2|1|$AN_ROWS" \
+    "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "unknown argument for amend: ${AN_OPT%%=*}")|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
+done
+poke "$AN" amend w1 --files+ lib/b.sh --reason 'one more file'
+expect_eq "AN-2 --files+ still widens (exit 0): the successor holds both files and no test field" "0|hooks/a.sh,lib/b.sh|0" \
+  "$RC|$(s30_field "$(s30_last "$AN")" files)|$(s30_last "$AN" | /usr/bin/grep -cE '[|](suites_allowed|suites_source|re_executes)=' || true)"
 poke "$AN" amend w1 --lands+ c.test.sh --reason 'no such flag'
-expect_eq "AN-9 --lands+ is no flag of amend (exit 2), and --suites+ b.test.sh beside it still works (exit 0)" "2|0" \
-  "$RC|$(poke "$AN" amend w1 --suites+ c.test.sh --reason 'c again'; echo "$RC")"
+expect_eq "AN-9 --lands+ is no flag of amend (exit 2)" "2" "$RC"
 expect_contains "AN-9b …the refusal calls it unknown" "unknown argument for amend: --lands+" "$OUT"
 AN4="$(make_repo amend-plan-row)"; new_roster "$AN4"
 AN4_P="$(vc_plan "$AN4" '| T5 | 4 | build | the fifth build | implementor | — | 30 | REQ-1 | lib/e.sh | pending | — | — |')"; vc_15 "$AN4" "$AN4_P"
@@ -912,8 +873,8 @@ VC_P="$(vc_plan "$VC" \
   '| T2 | 4 | build | the second build | implementor | — | 30 | REQ-1 | lib/b.sh | active | — | — |' \
   '| T3 | 4 | build | the third build | implementor | — | 30 | REQ-1 | lib/c.sh | landed | — | — |')"
 vc_15 "$VC" "$VC_P"; new_roster "$VC"
-printf '%s\n' "$(roster_row_fixture session="$SID" name=w-T2 agent_id=a-w-T2 launched_at=2026-10-22T10:00:00Z row=T2 plan="$VC_P" files=lib/b.sh suites_allowed=b.test.sh suites_source=declared)" >> "$(roster_of "$VC")"
-printf '%s\n' "$(roster_row_fixture session="$SID" name=w-T3 agent_id=a-w-T3 launched_at=2026-10-22T10:00:00Z row=T3 plan="$VC_P" files=lib/c.sh suites_allowed=c.test.sh suites_source=declared)" >> "$(roster_of "$VC")"
+printf '%s\n' "$(roster_row_fixture session="$SID" name=w-T2 agent_id=a-w-T2 launched_at=2026-10-22T10:00:00Z row=T2 plan="$VC_P" files=lib/b.sh)" >> "$(roster_of "$VC")"
+printf '%s\n' "$(roster_row_fixture session="$SID" name=w-T3 agent_id=a-w-T3 launched_at=2026-10-22T10:00:00Z row=T3 plan="$VC_P" files=lib/c.sh)" >> "$(roster_of "$VC")"
 s20_ack "$VC" w-T3 2026-10-22T11:00:00Z
 
 VC_THREE="$VC_REC/critic-evidence.md, $VC_REC/critic-adversarial.md, $VC_REC/critic-structure.md"
@@ -1085,8 +1046,9 @@ POKE_BOUND="$RP_BOUND_WAS"
 
 section "§LATER-RECORD: a review row of a question already read is given that reading's own record, the next free numbered name"
 # On the single-rigor plan of §REVIEW-FILES the rendered Files name one record per question. A question with a
-# registered reading is named `critic-<q>-<n>.md`, n the next number from 2 past its newest reading's; a question
-# with none keeps `critic-<q>.md`, so the three questions of one row are numbered each on its own.
+# registered reading is named for the record of its newest reading, `critic-<q>.md` or a numbered `critic-<q>-<n>.md`
+# an earlier pass left, since a later read adds its range to that record; a question with none keeps `critic-<q>.md`,
+# so the three questions of one row are named each on its own.
 LR_REC="$VC_REC"
 lr_cell() { s48_row "$VC_P" "$1" | cut -d'|' -f"$2"; }  # <row> <8 Files | 9 artifact>
 lr_read() {  # <record name> <question> -> a registered passing reading of <question> in the record folder
@@ -1094,16 +1056,16 @@ lr_read() {  # <record name> <question> -> a registered passing reading of <ques
 }
 lr_read critic-evidence.md evidence
 TA_PASTE=1 ta_add "$VC" T14 6 review "the critic's second read. The critic reads the run again." critic — 30 REQ-1 — head
-expect_eq "LR-1 AC-7.1 a review row of a question with one registered reading names the second reading's record, the other questions' first"   "0|$LR_REC/critic-evidence-2.md, $LR_REC/critic-adversarial.md, $LR_REC/critic-structure.md" "$RC|$(lr_cell T14 8)"
+expect_eq "LR-1 AC-7.1 a review row of a question with one registered reading names that reading's record, to take the next range, the other questions' first"   "0|$LR_REC/critic-evidence.md, $LR_REC/critic-adversarial.md, $LR_REC/critic-structure.md" "$RC|$(lr_cell T14 8)"
 verb_said
-expect_eq "LR-1b …its artifact cell, the record its landing takes, is that second record" "$LR_REC/critic-evidence-2.md" "$(lr_cell T14 9)"
+expect_eq "LR-1b …its artifact cell, the record its landing takes, is that same record" "$LR_REC/critic-evidence.md" "$(lr_cell T14 9)"
 lr_read critic-evidence-2.md evidence; lr_read critic-adversarial.md adversarial
 TA_PASTE=1 ta_add "$VC" T15 6 review "the critic's third read. The critic reads the run again." critic — 30 REQ-1 — head
-expect_eq "LR-2 …a question read twice is named for its third reading, one read once for its second, one unread for its first"   "0|$LR_REC/critic-evidence-3.md, $LR_REC/critic-adversarial-2.md, $LR_REC/critic-structure.md|$LR_REC/critic-evidence-3.md" \
+expect_eq "LR-2 …a question whose newest reading is a numbered record is named for it, one read once for its own record, one unread for its first"   "0|$LR_REC/critic-evidence-2.md, $LR_REC/critic-adversarial.md, $LR_REC/critic-structure.md|$LR_REC/critic-evidence-2.md" \
   "$RC|$(lr_cell T15 8)|$(lr_cell T15 9)"
 poke "$VC" brief T15 lr-T15
 LR_BRIEF="$(cat "$VC/$VC_REC/briefs/lr-T15.md" 2>/dev/null)"
-expect_contains "LR-3 the brief of that row names the third reading as its expected artifact" "Expected artifact: $LR_REC/critic-evidence-3.md" "$LR_BRIEF"
+expect_contains "LR-3 the brief of that row names the newest reading's record as its expected artifact" "Expected artifact: $LR_REC/critic-evidence-2.md" "$LR_BRIEF"
 TA_PASTE=1 ta_add "$VC" T16 6 review "the critic's read of the code. The critic reads the code once." critic — 30 REQ-1 — --questions structure
 expect_eq "LR-4 a row declaring only structure, read none, is named for the first reading, though the others were read" \
   "0|$LR_REC/critic-structure.md" "$RC|$(lr_cell T16 8)"
@@ -1144,13 +1106,13 @@ poke "$AN" proof-add
 expect_contains "PU-1 proof-add with no operand names the docs root" "read from the docs root" "$OUT"
 
 section "§APPROVED-ROW: a row that reads as the approved plan has it is noted for its faults and started; a row new or changed since answers for its own"
-# A wait on a point with no reason is a fault of the row that waits. The approved plan holds five such rows; the verb
-# refuses a fault only in a row the plan's approved text does not hold as it stands.
+# A wait on a row it shares a file with, its need unsaid, is a fault of the row that waits. The approved plan holds five
+# such rows; the verb refuses a fault only in a row the plan's approved text does not hold as it stands.
 AR="$(make_repo approved-row)"; ( cd "$AR" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
 ar_row() { printf '| %s | 4 | build | %s. It builds. | implementor | T2 | %s | REQ-1 | lib/%s.sh | pending | — | — |\n' "$1" "the row $1" "${2:-30}" "$1"; }
 AR_P="$(vc_plan "$AR" \
   '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |' \
-  '| T2 | 4 | test | The run. It proves. · point | test-runner | T1 | 30 | REQ-1 | record/T2.md | pending | — | — |' \
+  '| T2 | 4 | build | the second build | implementor | T1 | 30 | REQ-1 | lib/T3.sh, lib/T5.sh, lib/T6.sh, lib/T7.sh, lib/T8.sh, lib/T9.sh | pending | — | — |' \
   "$(ar_row T3)" "$(ar_row T5)" "$(ar_row T7)" "$(ar_row T8)" "$(ar_row T9)")"
 for ar_id in T3 T5 T7 T8 T9; do printf '\n## %s — the row %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' "$ar_id" "$ar_id" >> "$AR_P"; done
 vc_15 "$AR" "$AR_P"; new_roster "$AR"

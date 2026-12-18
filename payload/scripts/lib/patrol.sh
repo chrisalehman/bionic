@@ -460,12 +460,53 @@ WATCH_NEWS="LANDED STANDDOWN"
 WATCH_JOIN=60
 WATCH_FACT_MAX=40
 
-# watch_owe <list> <KIND> <subjects> <act> [<fact>] -> a tab-separated line on its list.
+_WATCH_KEY_AWK='
+  function ascii(s) { gsub(/[^ -~]+/, "?", s); return s }
+  function fact(s,   h, i, n) {
+    if (s ~ /^[A-Za-z0-9._\/+-]+$/ && length(s) <= fmax) return s
+    if (!("a" in ord)) for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i
+    h = 0; n = length(s)
+    for (i = 1; i <= n; i++) h = (h * 31 + ord[substr(s, i, 1)]) % 2147483647
+    return h "-" n
+  }
+  function rowkey(k, subj, f,   w, n, i, s, out, has) {
+    n = split(subj, w, " "); out = ""
+    for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(s in has)) { has[s] = 1; out = out (out == "" ? "" : ",") s } }
+    return k ":" out (f == "" ? "" : "@" fact(f))
+  }'
+
+# watch_key <KIND> <subjects> [<fact>] -> `KIND:<subjects,>[@<fact>]`, the wake line's key.
+watch_key() {
+  LC_ALL=C awk -v k="${1:-}" -v s="${2:-}" -v f="${3:-}" -v fmax="$WATCH_FACT_MAX" "$_WATCH_KEY_AWK"'BEGIN { print rowkey(k, s, f) }'
+}
+
+# watch_answers_load <plan> -> WATCH_ANSWERS, `<key> TAB <why>` lines, read once.
+WATCH_ANSWERS=""; _WATCH_ANSWERS_OF=""
+watch_answers_load() {
+  [ -n "${1:-}" ] && [ "$1" != "$_WATCH_ANSWERS_OF" ] || return 0
+  _WATCH_ANSWERS_OF="$1"
+  bionic_need reader.sh reader_kept_read || return 0
+  WATCH_ANSWERS="$(reader_kept_read "$1" state '$1 == "one" && line_kv("of") == "answer" { print line_kv("key") "\t" line_kv("why") }' 2>/dev/null)"
+}
+# watch_answered <KIND> <subjects> [<fact>] -> 0 and WATCH_WHY while an answer stands at the row's key.
+watch_answered() {
+  local k l
+  WATCH_WHY=""
+  case $'\n'"$WATCH_ANSWERS" in *$'\n'"${1:-}:"*) ;; *) return 1 ;; esac
+  k="$(watch_key "$1" "${2:-}" "${3:-}")"
+  while IFS= read -r l; do [ "${l%%$'\t'*}" != "$k" ] || { WATCH_WHY="${l#*$'\t'}"; return 0; }; done <<< "$WATCH_ANSWERS"
+  return 1
+}
+
+# watch_owe <list> <KIND> <subjects> <act> [<fact>] -> a tab-separated line on its list; rc 3, nothing written, if answered.
 watch_owe() {
-  [ -n "${1:-}" ] && [ ! -L "$1" ] || return 0
   local f="${5:-}"; f="${f//$'\t'/ }"; f="${f//$'\n'/ }"
+  ! watch_answered "$2" "$3" "$f" || return 3
+  [ -n "${1:-}" ] && [ ! -L "$1" ] || return 0
   printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$f" >> "$1" 2>/dev/null || :
 }
+# watch_owed_list <root> <sid> -> the session's last owed list.
+watch_owed_list() { local f; f="$(watch_record_path "${1:-}" "${2:-}")" && printf '%s\n' "${f%.state}.owed"; }
 WATCH_RESTART_ACT="run session-poker.sh tick and tell the person its restart line"
 
 # watch_wake_line <owed list> [<room_n>] [<news>] -> one ASCII line of at most WATCH_LINE_MAX, the lead the first kind
@@ -475,8 +516,7 @@ watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
   line="$(LC_ALL=C awk -F'\t' -v max="$WATCH_LINE_MAX" -v room="${2:-0}" -v rooms="$WATCH_WIDTH_PASSES" -v fmax="$WATCH_FACT_MAX" \
-    -v news="${3-$WATCH_NEWS}" '
-    function ascii(s) { gsub(/[^ -~]+/, "?", s); return s }
+    -v news="${3-$WATCH_NEWS}" "$_WATCH_KEY_AWK"'
     function cap(s, n,   w, i, c, out, more) {
       c = split(s, w, " "); out = ""; more = 0
       for (i = 1; i <= c; i++) {
@@ -485,19 +525,12 @@ watch_wake_line() {
       }
       return out (more ? " +" more : "")
     }
-    function fact(s,   h, i, n) {
-      if (s ~ /^[A-Za-z0-9._\/+-]+$/ && length(s) <= fmax) return s
-      h = 0; n = length(s)
-      for (i = 1; i <= n; i++) h = (h * 31 + ord[substr(s, i, 1)]) % 2147483647
-      return h "-" n
-    }
-    BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
     $1 == "" || ($1 == "WIDTH" && room + 0 < rooms) { next }
     { seen[$1] = 1; act[$1] = ascii($3); n = split($2, w, " ")
       for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } }
       if ($4 != "") { s = fact($4); if (!(($1, s) in hasf)) { hasf[$1, s] = 1; facts[$1] = facts[$1] (facts[$1] == "" ? "" : ",") s } } }
     END {
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY STANDDOWN RETURNED NOT-LANDED DUE STUCK UNBORN LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY STANDDOWN BREAK RETURNED NOT-LANDED STUCK UNBORN LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; t = 0; keys = ""; m = split(news, nw, " "); for (i = 1; i <= m; i++) isnews[nw[i]] = 1
       for (i = 1; i <= k; i++) if (order[i] in seen && !(order[i] in isnews)) { first = i; break }
       if (!first) exit

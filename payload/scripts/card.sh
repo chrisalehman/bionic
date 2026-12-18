@@ -998,25 +998,6 @@ _card_runnable_or_refuse() {  # <plan path> — returns when the plan can run, e
   [ "$rc" = 1 ] && exit 64; exit 1
 }
 
-# Each planned whole run, their count, and the unplanned budget with its rule.
-_card_whole_runs() {  # <plan path>
-  local runs id n b
-  runs="$(units_whole_runs "$1")"
-  b="$(plan_frontmatter_get "$1" unplanned-runs)"
-  [ -n "$runs" ] || [ -n "$b" ] || [ "$(plan_regression "$1")" = yes ] || return 0
-  printf '\n  Whole runs\n'
-  while IFS=$'\t' read -r id _; do
-    [ -n "$id" ] || continue
-    printf '%s\n' "$CARD_UROWS" | awk -F'\t' -v id="$id" '$1 == id { printf "%s\t%s\t%s\n", $2, $7, $4; exit }' | {
-      IFS=$'\t' read -r st sz cell
-      _card_fold_at 4 "$id  $(_card_title cell "$cell") · step $st · covers $(_card_range "$(units_point_rows "$1" "$id")") · size $sz"
-    }
-  done <<< "$runs"
-  n="$(printf '%s' "$runs" | awk 'END { print NR }')"
-  set -- $(_card_budget "$1" runs)
-  printf '    %s planned whole run%s · unplanned budget %s%s\n' "$n" "$([ "$n" = 1 ] || echo s)" "${b:-1}" "$(_card_rule "${2:-}")"
-}
-
 _card_floor() {  # [<plan path>] -> the plan's regression: value, or "not declared"
   local v
   v="$(plan_regression "${1:-}")"
@@ -1124,12 +1105,11 @@ _card_batch_widths() {  # <plan> <rung> -> one `batch <k> · <n> of <rung>` per 
 }
 
 # ── The longest chain, peak and mean width, `units_width` over the open rows weighted by `size` minutes. Sets
-# CARD_CHAIN, CARD_CHAIN_MIN, CARD_TOTAL, CARD_PEAK, CARD_MEAN, CARD_EDGES, CARD_RUNWAIT (`<row> <point>` per wait on
-# a whole run no file explains) and CARD_ROWWAIT (`<row> <on>` per wait its deps cell names on a row it shares a file
-# with), or returns 1 with CARD_CHAIN_ERR. Split by expansion, since `read` folds a run of tabs.
+# CARD_CHAIN, CARD_CHAIN_MIN, CARD_TOTAL, CARD_PEAK, CARD_MEAN, CARD_EDGES and CARD_ROWWAIT (`<row> <on>` per wait its
+# deps cell names on a row it shares a file with), or returns 1 with CARD_CHAIN_ERR. Split by expansion, since `read` folds a run of tabs.
 _card_chain() {  # <plan> <writer ceiling>
   local rows out line rest
-  CARD_CHAIN=""; CARD_CHAIN_MIN=0; CARD_TOTAL=0; CARD_PEAK=0; CARD_MEAN=0; CARD_RUNWAIT=""; CARD_ROWWAIT=""; CARD_CHAIN_ERR=""
+  CARD_CHAIN=""; CARD_CHAIN_MIN=0; CARD_TOTAL=0; CARD_PEAK=0; CARD_MEAN=0; CARD_ROWWAIT=""; CARD_CHAIN_ERR=""
   _card_units_rows "${1:-}"; rows="$CARD_UROWS"
   CARD_EDGES="$(units_edges "${1:-}" 2>/dev/null)" || CARD_EDGES=""
   out="$(units_plan_chain "${1:-}" "${2:-1}" "$rows" "$CARD_EDGES")" || { CARD_CHAIN_ERR="${out#units_width: }"; return 1; }
@@ -1142,7 +1122,6 @@ _card_chain() {  # <plan> <writer ceiling>
       width"$CARD_TAB"*) CARD_PEAK="${rest:-0}" ;;
       total"$CARD_TAB"*) CARD_TOTAL="${rest:-0}" ;;
       mean"$CARD_TAB"*) CARD_MEAN="$rest" ;;
-      wait"$CARD_TAB"waits-run"$CARD_TAB"*) rest="${rest#*"$CARD_TAB"}"; CARD_RUNWAIT="${CARD_RUNWAIT}${rest/"$CARD_TAB"/ }"$'\n' ;;
       wait"$CARD_TAB"waits-row"$CARD_TAB"*) rest="${rest#*"$CARD_TAB"}"; CARD_ROWWAIT="${CARD_ROWWAIT}${rest/"$CARD_TAB"/ }"$'\n' ;;
     esac
   done < <(printf '%s\n' "$out")
@@ -1150,14 +1129,12 @@ _card_chain() {  # <plan> <writer ceiling>
   return 0
 }
 
-# Each wait owing a reason, `<row> <on> <its task cell's mark, or nothing>`: with waits-run a build row's wait on a
-# whole run, with waits-row a wait on a row it shares a file with.
+# Each wait owing a reason, `<row> <on> <its task cell's mark, or nothing>`: a wait on a row it shares a file with.
 _card_waits() {  # <mark>
   local list="$CARD_ROWWAIT" r p cell
-  [ "$1" != waits-run ] || list="$CARD_RUNWAIT"
   while read -r r p; do
     [ -n "$r" ] || continue
-    cell="$(printf '%s\n' "$CARD_UROWS" | awk -F'\t' -v r="$r" -v k="$1" '$1 == r && (k != "waits-run" || $3 == "build") { print $4; f = 1; exit } END { exit !f }')" || continue
+    cell="$(printf '%s\n' "$CARD_UROWS" | awk -F'\t' -v r="$r" '$1 == r { print $4; f = 1; exit } END { exit !f }')" || continue
     printf '%s %s %s\n' "$r" "$p" "$(plan_read_mark "$cell" "$1")"
   done <<< "$list"
 }
@@ -1229,7 +1206,6 @@ _card_chain_block() {  # <plan>
   _card_labelled 4 "work in all" "$([ "${CARD_CHAIN_RC:-1}" -eq 0 ] && printf '%s min' "$CARD_TOTAL" || printf 'not computed')" 15
   _card_labelled 4 "peak width" "$peak" 15
   _card_labelled 4 "mean width" "$mean" 15
-  while read -r r p why; do _card_labelled 4 "waits on a run" "$r on $p: $why" 15; done < <(_card_waits waits-run)
   while read -r r p why; do _card_labelled 4 "waits on a row" "$r on $p: $why" 15; done < <(_card_waits waits-row)
   _card_batch_widths "$plan" "$WCARD_WRITERS" || :
 }
@@ -1793,7 +1769,6 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_size "$2"
   printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n    fix rows: forecast %s · cap %s\n' \
     "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")" "$fcast" "$cap"
-  _card_whole_runs "$2"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
   printf '\n'; _card_q 3
@@ -2026,13 +2001,11 @@ _card_writer() {  # -> 0 when the working tree is a linked tree marked with a di
   gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
 }
 _card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded, its document unchanged, or the renderer is a writer
-  local facts
   _card_writer && return 0
   _proof_reader_load || return 1
   [ "$1" = 3 ] || ! plan_step_changed "$2" "$1" || return 1
   proof_facts_at "$2" || return 2
-  facts="$_PROOF_FACTS_TEXT"
-  ( _PROOF_READ_FILE="$_PROOF_FACTS_FILE"; reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then cat "$_PROOF_READ_FILE"; else printf '%s' "$facts"; fi; }
+  ( reader_facts() { proof_facts_read "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_TEXT"; }
     m="$1"
     while [ "$m" -le 3 ] 2>/dev/null; do reader_q_approved "$2" "step$m" && exit 0; m=$((m + 1)); done
     s="$(reader_q_step "$2" | sed -n 's/^n=//p')"; s="${s%[ab]}"
@@ -2101,7 +2074,21 @@ _card_early_ctx() {  # <plan as given> -> 0 and the CF_* context, or 1 and CF_ER
 }
 
 _card_poke() {  # <verb> <args...> -> the poker's output, stdout and stderr, run as this session in the run's root; its rc
-  ( cd "$CF_ROOT" && exec env -u UNITS_LIVE_HEAD -u UNITS_READINGS_STATE CLAUDE_CODE_SESSION_ID="$CF_SID" "${BASH:-bash}" "$CF_POKER" "$@" ) 2>&1
+  ( cd "$CF_ROOT" && exec env -u UNITS_LIVE_HEAD -u UNITS_READINGS_STATE -u CARD_EARLY_JUDGED CLAUDE_CODE_SESSION_ID="$CF_SID" \
+      "${BASH:-bash}" "$CF_POKER" "$@" ) 2>&1
+}
+
+# The judge's answer for steps 6 to 8 that the caller handed in CARD_EARLY_JUDGED: a first line `head=<the head it
+# judged at>`, then what `judge 6 7 8` printed. Taken only at this card's head and only when every step's closing
+# `judged <N> exit <rc>` line is there; any other answer is no answer, and the card judges for itself.
+_card_judged_handed() {  # -> the judge's lines, 0; 1 when no readable answer was handed
+  local a="${CARD_EARLY_JUDGED:-}" n
+  [ "${a%%$'\n'*}" = "head=$CF_HEAD" ] || return 1
+  a="${a#*$'\n'}"
+  for n in 6 7 8; do
+    printf '%s\n' "$a" | /usr/bin/grep -Eq "^poker: judged $n exit [0-9]+\$" || return 1
+  done
+  printf '%s\n' "$a"
 }
 
 _card_early() {  # -> 0 when the page may render; 1 and CARD_EARLY_WHY on the first of the three facts that fails
@@ -2156,7 +2143,7 @@ CF_POST
   CF_SETTLE=""
   local judged b="" s x r
   local -a jo=() jr=()
-  judged="$(_card_poke judge 6 7 8)"
+  judged="$(_card_judged_handed)" || judged="$(_card_poke judge 6 7 8)"
   while IFS= read -r line; do
     case "$line" in
       "poker: judged "*) read -r _ _ s x r _ <<< "$line"
@@ -2228,8 +2215,9 @@ _card_fmt_is() {
 
 # _card_settles <a red check's output> -> 0 when every refusal is one the page settles, the items appended to
 # CF_SETTLE: an unconfirmed or awaiting matrix row, a tier-4 row whose confirmation is a placeholder, a live criterion
-# nothing discharged (`row:<AC>`); a failing reading (`waive:<q>`); the unproved regression, which the release
-# approval settles, and a missing or stale release approval (`approve:release`). 1 on anything else. Each
+# nothing discharged (`row:<AC>`); a failing reading (`waive:<q>`); a missing or stale release approval
+# (`approve:release`); and the unproved regression, which no answer settles: the page names the follower's state
+# in place of the release's ask. 1 on anything else. Each
 # refusal is known by its owner's format.
 _card_settles() {
   local l q k judge=0 reading=0 any=0 held=0 unap stale rfact rfail live await
@@ -2278,8 +2266,7 @@ _card_settles() {
             [ "${_cs_f[4]:-}" = failing ] || return 1
             CF_SETTLE="${CF_SETTLE}waive:${_cs_f[1]}"$'\n' ;;
           regression)
-            [ "${_cs_f[1]:-}" = unproved ] || return 1
-            CF_SETTLE="${CF_SETTLE}approve:release"$'\n' ;;
+            [ "${_cs_f[1]:-}" = unproved ] || return 1 ;;
           *) return 1 ;;
         esac ;;
     esac

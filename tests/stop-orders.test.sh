@@ -856,6 +856,31 @@ qd_tick "$RQB"
 expect_eq "(k5) a fresh panel that shows the queued writer gone: acked landed as before, and no order" "1|" \
   "$(qd_acked "$RQB" w1)|$(qd_orders "$RQB")"
 
+section "§ACCEPTED: stopping an agent whose report was met raises no alert while its task waits on proven (REQ-16 AC-16.3)"
+# FIXTURE FIDELITY: §KEPT's tick and turn end; the follower's lock held by lib/line.sh's own `_line_take` in a live process.
+# fails-when: the tick owes the row before the stop or after it, as not landed or gone (k6, k7), or the stop is refused (k7).
+RA="$(make_repo accepted)"; RA_P="$(plan_fixture "$RA/.bionic/docs/plans/epic-x/wave-x.plan.md" wave \
+  "| T1 | 5 | test | the check | w1 | — | — | 30 | REQ-1 | .bionic/docs/record/w1.md | — | — | active |")"
+printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$RA_P" > "$RA/.bionic/tmp/engaged-$SID.state"
+echo checked > "$RA/.bionic/docs/record/w1.md"
+so_roster_row "$RA" w1 .bionic/docs/record/w1.md "" w1@session-6c85684c "" "" "" "$(so_said "$RA" w1)"
+turn_end_write "$RA/.bionic/tmp/roster-$SID.state" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$SID" w1 a-w1 MET
+RA_LOCK="$(bash -c '. "$1/follow.sh" && _follow_lock "$(line_record "$2")"' _ "$QD_LIB" "$RA_P")"; mkdir -p "${RA_LOCK%/*}"
+bash -c '. "$1/line.sh" && _line_me && _line_take "$2" follow && exec sleep 900' _ "$QD_LIB" "$RA_LOCK" >/dev/null 2>&1 &
+RA_HOLD=$!
+expect_true "(k6-pre) the follower's lock is held" bash -c 'for i in $(seq 50); do [ -s "$1/holder" ] && exit 0; sleep 0.2; done; exit 1' _ "$RA_LOCK"
+ra_said() { printf '%s\n' "$OUT" | /usr/bin/grep -c "$@"; }
+ra_owed() { awk -F'\t' '$2 == "T1" || $2 == "w1"' "$RA/owed" 2>/dev/null | /usr/bin/grep -c .; }
+qd_tick "$RA"
+expect_eq "(k6) AC-15.1 the met writer's check task waits on proven: said waiting, owed nothing" "1|0" \
+  "$(ra_said '^poker: WAITING T1 on proven')|$(ra_owed)"
+qd_panel "$RA" other
+OUT=$( cd "$RA" && CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$RA-cfg" bash "$ORDERS" stopped w1 2>&1 ); ST=$?
+qd_tick "$RA"
+expect_eq "(k7) AC-16.3 its agent stopped (exit 0), the next tick still says it waiting and owes nothing: not gone, not unlanded" \
+  "0|1|0|0" "$ST|$(ra_said '^poker: WAITING T1 on proven')|$(ra_said -e 'GONE T1' -e 'NOT-LANDED T1')|$(ra_owed)"
+kill "$RA_HOLD" 2>/dev/null; wait "$RA_HOLD" 2>/dev/null
+
 section "§FINISHED: stopped closes a read-only row whose deliverable stands landed, and a writer in the same state abandoned"
 # fails-when: a reader whose only fault is that no message named its record closes abandoned, or a writer in that state closes landed.
 RF="$(make_repo stopped-finished)"; RFSLUG=$(so_slug "$RF"); mkdir -p "$R8CFG/projects/$RFSLUG"

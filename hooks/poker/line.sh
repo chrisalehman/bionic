@@ -25,12 +25,11 @@ row_writer() {  # <roster> <plan> <row> <agent cell>
 #   - its artifact: the `## Tasks` artifact cell, else the one record under `<docs-root>/record/` its Files name (not a
 #     `.progress.md` or `assumptions.md`); it exists, is no symbolic link and lies under `record/`. None or several is
 #     refused, naming the cell to edit;
-#   - a row that owes a registration has it (walk, regression, review proof naming the record);
+#   - a row that owes a registration has it (walk, review proof naming the record);
 #   - the working head reads as a commit;
 #   - no ruling for the row's writer is unread.
 deliver_check() {
   local row kind files wt status art docs drel abs real rel e n=0 cands="" call fix wb head sid roster rulings live lrc pl
-  local st sn
   call="bash $HOOK_DIR/session-poker.sh"
   poker_need proof.sh proof_branch_head tick; poker_need plan-read.sh plan_walk_rows tick
   row="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v id="$PV_ID" '$1 == id { print; exit }')"
@@ -153,13 +152,10 @@ DELIVER_FILES
       exit 2
     fi
   fi
-  if [ "$kind" = test ]; then
-    st="$(proof_stands "$PV_PLAN" "$PV_REPO" "$head" 2>/dev/null)" || st=""
-    sn="$(printf '%s\n' "$st" | awk -F'\t' '{ print $3; exit }')"; st="${st%%$'\t'*}"
-    if [ "$st" != covered ] && { [ "$st" != red ] || [ "$sn" != 0 ]; }; then
-      die "REFUSED — $PV_ID is a regression row and no whole run's proof stands at the working head ${head:0:12} (state ${st:-unread}); register the run: $call proof-add regression <its log>, and the next tick lands it."
-      exit 2
-    fi
+  # A check task waits on proven (`units_state`): its landing waits for a whole run's result at the working head.
+  if [ "$kind" = test ] && ! units_proven "$PV_PLAN" "$PV_REPO" "$head"; then
+    die "REFUSED — $PV_ID waits on proven: no whole run's proof stands at the working head ${head:0:12} (state ${UNITS_PROVEN_ST:-unread}); the follower brings it, or register a run: $call proof-add regression <its log>, and the next tick lands it."
+    exit 2
   fi
   # An integrate row lands with the entry's reviews rendered: its pull request would never carry a part rendered
   # after it. Nothing to render holds nothing back.
@@ -654,6 +650,11 @@ poker_verb_publish() {
   fi
   if ! cur8_release_holds "$ah" "$head"; then
     die "REFUSED — publish leaves the machine at the head the user approved for release: the working head ${head:0:12} is not the approved head ${ah:0:12}, and a commit past it is code or a release-set file. Have the user approve this head, recorded with bash $HOOK_DIR/session-poker.sh approve release, or, for lines of this release's entry they asked for, bash $HOOK_DIR/session-poker.sh correction. Nothing was pushed and no pull request was opened."
+    exit 1
+  fi
+  # Only a proven version leaves the machine, whatever approval a head before it holds.
+  if out="$(proof_unproven "$PV_PLAN" "$PV_REPO" "$head")"; then
+    die "REFUSED — publish leaves the machine only on a proven version: $out. Nothing was pushed and no pull request was opened. Run again once it is proven: bash $HOOK_DIR/session-poker.sh publish"
     exit 1
   fi
   # A review question failing at the head holds the request; only a passing reading or the person's waiver answers it.

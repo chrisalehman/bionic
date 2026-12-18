@@ -135,9 +135,9 @@ guarded() {  # <repo> <command> [agent_id] [bg]
 
 section "ANY-ONE — an agent runs any one file through the door; a call naming no file is refused to every agent"
 # fails-when: the wall still reads a list (a file the row never named, or an agent with no row, is refused), or the
-# refusal of the whole suite went with it (an agent whose row names run.sh runs it).
+# refusal of the whole suite went with it (an agent whose row names no file runs it).
 R1=$(mk_repo any)
-dispatched "$R1" "$ACTOR" name=w-any suites_allowed=alpha.test.sh suites_source=derived files=payload/scripts/lib/widget.sh
+dispatched "$R1" "$ACTOR" name=w-any files=payload/scripts/lib/widget.sh
 guarded "$R1" 'tests/run.sh --only gamma.test.sh'
 expect_eq "ANY1 AC-5.2 a file the row never named runs" "0" "$ST"
 expect_contains "ANY1 …wrapped by the shim, keyed by its file" "--suites gamma.test.sh " "$WRAP"
@@ -163,9 +163,9 @@ for sp in 'bash tests/run.sh' 'tests/run.sh' './tests/run.sh' "cd $R1 && tests/r
   expect_empty "ANY6 …with nothing staged to run it" "$WRAP"
 done
 R1W=$(mk_repo any-whole)
-dispatched "$R1W" "$ACTOR" name=w-whole suites_allowed=run.sh suites_source=declared files=
+dispatched "$R1W" "$ACTOR" name=w-whole files=
 guarded "$R1W" 'bash tests/run.sh'
-expect_eq "ANY7 an agent whose row names run.sh is refused the whole suite too" "2|$ANY_LINE" "$ST|${ERR%%$'\n'*}"
+expect_eq "ANY7 an agent whose row names no file is refused the whole suite too" "2|$ANY_LINE" "$ST|${ERR%%$'\n'*}"
 guarded "$R1W" 'tests/run.sh --only gamma.test.sh'
 expect_eq "ANY7 …and runs one file" "0" "$ST"
 

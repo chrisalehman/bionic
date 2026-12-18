@@ -102,7 +102,7 @@ bash "$TMPROOT/shim/booked.sh" --run-log "$WH_RUNLOG" >/dev/null 2>&1 &
 WH_RUNPID=$!
 roster_row_fixture status=run session="$SID" name=regression@cccccccc agent_id= launched_at="$(iso_ago 60)" \
   subagent_type=bionic:test-runner model= waiver="a whole run the tick started, not an agent: its log and its proof are its record" \
-  suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$WP_PLAN" \
+  tool_use_id= plan="$WP_PLAN" \
   run_log="$WH_RUNLOG" run_pid="$WH_RUNPID" run_started_at="$(iso_ago 60)" >> "$(roster_of "$RHD")"
 poke "$RHD" tick >/dev/null
 wh_start "$RHD" Stop

@@ -4,9 +4,8 @@
 # A `check` is written only by `session-poker.sh release-check`, its evidence that verb's log.
 # Sourced, never executed; reads nothing at load. bash 3.2.
 
-# `kind=floor` reads as `regression` through lib/alias.sh, in `proof_take`. A point run (`point=<row>`) is never the
-# head's proof.
-PROOF_KINDS="regression review task check walk point"
+# `kind=floor` reads as `regression` through lib/alias.sh, in `proof_take`.
+PROOF_KINDS="regression review task check walk"
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 # alias.sh is sourced softly: without it only the current spellings are read.
@@ -336,16 +335,18 @@ _proof_read() {  # <record> [awk options] <program> -> it over the run's state; 
 }
 
 # proof_reading <record> <question> [<checks file>] [<severity>] [<call ids>] -> `<result> <scope> <from>`, else exit 1
-# and the refusal. One pass, each key once; `structure` answers each check by `check:` and each call by `call:`
-# (PROOF_CALLS), its result borne out; with <severity> 1 the result is the findings'.
+# and the refusal. A record is one reviewer's ranges, each a pass opened by `reviewed: <a>..<b>` and each starting where
+# the one before it ended; the newest, last, is read: each key once, `structure` answering each check by `check:` and
+# each call by `call:` (PROOF_CALLS), its result borne out; with <severity> 1 the result is the findings'.
 proof_reading() {
   local rec="$1" q="$2" ck="${3:-}" sev="${4:-}" span got rv rq rr rs ids miss worst cmiss
   PROOF_CALLS=""
-  span="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n' "$rec" 2>/dev/null)"
+  span="$(awk '/^reviewed:[ \t]/ { s = ""; n = 1 } n { s = s $0 "\n" } END { printf "%s", s }' "$rec" 2>/dev/null)"
   [ -n "$span" ] || { printf 'the review %s carries no reviewed: <a>..<b> line; write the range it read' "$rec"; return 1; }
-  got="$(awk '/^reviewed:[ \t]/ { n++ } END { print n + 0 }' "$rec" 2>/dev/null)"
-  [ "$got" -le 1 ] \
-    || { printf 'the review %s holds %s passes (%s flush-left reviewed: lines); a review record holds one pass, so write each pass as a record of its own' "$rec" "$got" "$got"; return 1; }
+  got="$(awk '/^reviewed:[ \t]/ { a = $2; sub(/\.\..*$/, "", a); if (b != "" && index(a, b) != 1 && index(b, a) != 1) { print a " " b; exit }
+    b = $2; sub(/^.*\.\./, "", b) }' "$rec" 2>/dev/null)"
+  [ -z "$got" ] \
+    || { printf 'the review %s has a range that starts at %s, but the range before it ended at %s; a later range reads from where the last one ended' "$rec" "${got% *}" "${got#* }"; return 1; }
   got="$(printf '%s\n' "$span" | awk '
     /^(question|result|scope):/ { k = $0; sub(/:.*$/, ":", k); if (seen[k]++) { print k; exit } }
     /^(check|call):[ \t]/ { m = split($0, f, /[ \t]+/); if (m >= 2) { k = f[1] " " f[2]; if (seen[k]++) { print k; exit } } }')"
@@ -361,15 +362,15 @@ proof_reading() {
   { IFS= read -r rv; IFS= read -r rq; IFS= read -r rr; IFS= read -r rs; } <<PROOF_READING
 $got
 PROOF_READING
-  [ -n "$rq" ] || { printf 'the review %s carries no question: <q> line; write question: %s (a review record holds exactly one pass; a second is refused)' "$rec" "$q"; return 1; }
+  [ -n "$rq" ] || { printf 'the review %s carries no question: <q> line; write question: %s' "$rec" "$q"; return 1; }
   proof_word_in "$rq" "$PROOF_QUESTIONS" \
     || { printf 'the review %s says question: '"'"'%s'"'"', which is not one of evidence, adversarial or structure; write the question it answers' "$rec" "$rq"; return 1; }
   [ "$rq" = "$q" ] \
     || { printf 'the review %s says question: %s, but the proof is for %s; register it under the question it answers' "$rec" "$rq" "$q"; return 1; }
-  [ -n "$rr" ] || { printf 'the review %s carries no result: line; write result: pass, flag or fail (a review record holds exactly one pass; a second is refused)' "$rec"; return 1; }
+  [ -n "$rr" ] || { printf 'the review %s carries no result: line; write result: pass, flag or fail' "$rec"; return 1; }
   proof_word_in "$rr" "$PROOF_RESULTS" \
     || { printf 'the review %s says result: '"'"'%s'"'"', which is not one of pass, flag or fail; write the result the reviewer gave' "$rec" "$rr"; return 1; }
-  [ -n "$rs" ] || { printf 'the review %s carries no scope: line; write scope: piece or whole (a review record holds exactly one pass; a second is refused)' "$rec"; return 1; }
+  [ -n "$rs" ] || { printf 'the review %s carries no scope: line; write scope: piece or whole' "$rec"; return 1; }
   proof_word_in "$rs" "$PROOF_SCOPES" \
     || { printf 'the review %s says scope: '"'"'%s'"'"', which is not one of piece or whole; write the scope the reviewer read' "$rec" "$rs"; return 1; }
   if [ "$q" = structure ]; then
@@ -505,9 +506,9 @@ _proof_findings_awk() {
       n = split(ENVIRON["PROOF_SEV"], c, " "); for (i = 1; i <= n; i++) sev[c[i]] = 1
       n = split(ENVIRON["PROOF_REACH"], c, " "); for (i = 1; i <= n; i++) rch[c[i]] = 1
     }
-    pass && FNR == 1 { if (NR > 1) fin(); rec = FILENAME; nrv = skip = 0 }
-    pass && /^reviewed:[ \t]/ { if (nrv++) skip = 1 }
-    skip || !nrv { next }
+    pass && FNR == 1 { if (NR > 1) fin(); rec = FILENAME; nrv = 0 }
+    pass && /^reviewed:[ \t]/ { if (nrv++) clr() }
+    !nrv { next }
     function bad(m) { if (err == "") err = "the review " rec " " m }
     function rest(s, k,   i) { for (i = 0; i < k; i++) sub(/^[^ \t]+[ \t]*/, "", s); sub(/[ \t]+$/, "", s); return s }
     /^findings:/ {
@@ -553,6 +554,9 @@ _proof_findings_awk() {
       if (err != "") print (each ? rec "\t" : "") "!" err
       else if (ref) for (id in rf) print rec "\t" id "\t" rf[id]
       else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s%s\n", (each ? rec "\t" : ""), id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id], (each ? "\t" ((id in rs) ? rs[id] : "-") : "") }
+      clr()
+    }
+    function clr() {
       split("", S); split("", R); split("", W); split("", T); split("", ord); split("", sh); split("", said); split("", named); split("", wp); split("", rs); split("", rf)
       hf = cnt = 0; want = err = ""
     }' "$@"
@@ -926,7 +930,7 @@ proof_checkout() {
 # proof_attested <kind> <evidence file> <checkout> [<plan>] [<question>] [<root>] [<head>] -> the 40-hex head the
 # evidence attests; or exit 1 with the refusal. <head> is the working head, else <checkout>'s HEAD.
 #   floor  a run's log in the floor's grammar (`_proof_floor_log`).
-#   review its first `reviewed: <a>..<b>`: <b> the working head or an ancestor; <a> on <b>'s history, at or before the
+#   review its newest `reviewed: <a>..<b>`: <b> the working head or an ancestor; <a> on <b>'s history, at or before the
 #          question's last review head, else the base.
 #   task   whichever of the two the evidence carries, the run header first.
 #   check  the first line after any `check-changed:` lines is `head=<working head> rc=0`.
@@ -950,7 +954,7 @@ proof_attested() {
     printf '%s' "$head"; return 0
   fi
   stamp="$(_proof_log_awk '/^head=([0-9a-f]+|none) dirty=([0-9]+|none)$/ { s = $0 } END { if (s != "") print s }' "$ev" 2>/dev/null)"
-  rng="$(awk '/^reviewed:[ \t]/ { sub(/^reviewed:[ \t]+/, ""); sub(/[ \t].*$/, ""); print; exit }' "$ev" 2>/dev/null)"
+  rng="$(awk '/^reviewed:[ \t]/ { r = $2 } END { print r }' "$ev" 2>/dev/null)"
   case "$kind" in
     review) stamp="" ;;
     task) [ -n "$stamp" ] && rng="" ;;
@@ -1215,7 +1219,7 @@ _proof_floor_log() {
     [ "$nred" = "$m" ] || { printf 'the run in %s counts %s failed but its Failed: block names %s; cite the whole log of a full run, as tests/run.sh wrote it' "$ev" "$m" "$nred"; return 1; }
   fi
   run="$(_proof_floor_match "$ev" "$plan" "$root" "$sha" "$rc")" || { printf '%s' "$run"; return 1; }
-  # A run at an ancestor covers the head when every commit since is excused or proved (`_proof_past_f`).
+  # A run at an ancestor covers the head when every commit since is excused (`_proof_past_f`).
   if [ "$sha" != "$head" ]; then
     if [ -n "$plan" ] && git -C "$co" merge-base --is-ancestor "$sha" "$head" 2>/dev/null; then
       inh="$(proof_inherited "$plan")" || { printf '%s, so the suites it carries as inherited debt are not known; run it again' "$(bionic_unread "the run's facts")"; return 1; }
@@ -1227,7 +1231,7 @@ PROOF_LOG_OWED
       case $? in
         0|2) printf '%s' "$sha"; return 0 ;;
       esac
-      printf 'the run in %s read head %.12s, and the working branch is at %.12s: %s; land the suites it lacks there' \
+      printf 'the run in %s read head %.12s, and the working branch is at %.12s: %s; run the whole suite there and cite that log' \
         "$ev" "$sha" "$head" "$why"
       return 1
     fi
@@ -1298,11 +1302,11 @@ _proof_floor_match() {
 $got
 PROOF_RUN_BAD
       [ "$f" = rc ] || { b="$(printf '%s' "$b" | cut -c1-12)"; got="$(printf '%s' "$got" | cut -c1-12)"; }
-      printf 'the log changed since its run: %s reads %s %s, but its run at %s recorded %s %s (%s); cite the log as its run left it, or run regression-run --for <row> again and cite that log' \
+      printf 'the log changed since its run: %s reads %s %s, but its run at %s recorded %s %s (%s); cite the log as its run left it' \
         "$log" "$f" "$b" "$a" "$f" "$got" "$rec"
       return 1 ;;
   esac
-  printf 'no run recorded for this log: %s (head %.12s, rc=%s, sha256 %.12s) is named by no ev=run line in %s; a regression proof cites a run the machine recorded, so run the regression with regression-run --for <row>, or detached through booked.sh, and cite the log it writes' \
+  printf 'no run recorded for this log: %s (head %.12s, rc=%s, sha256 %.12s) is named by no ev=run line in %s; a regression proof cites a run the machine recorded, so cite the log the follower wrote, or one a run through booked.sh wrote' \
     "$log" "$sha" "$rc" "$hash" "${rec:-the landing record of a plan (none was named)}"
   return 1
 }
@@ -1329,14 +1333,14 @@ proof_base_id() {
 }
 
 # _PROOF_TAKE_AWK -> awk `proof_take(f, m)`, the one reading of a proof's fields <f>[2..<m>] into PROOF_KIND,
-# PROOF_HEAD, PROOF_QUESTION, PROOF_READER, PROOF_RESULT, PROOF_SCOPE, PROOF_EVIDENCE, PROOF_OWED and PROOF_POINT;
+# PROOF_HEAD, PROOF_QUESTION, PROOF_READER, PROOF_RESULT, PROOF_SCOPE, PROOF_EVIDENCE and PROOF_OWED;
 # 1 when the kind is a lower-case word and the head 7 to 40 hex.
 _PROOF_TAKE_AWK='
     function proof_take(f, m,   i, j, p) {
       split("", p)
       for (i = m; i >= 2; i--) if (j = index(f[i], "=")) p[substr(f[i], 1, j - 1)] = substr(f[i], j + 1)
       PROOF_KIND = p["kind"]; PROOF_HEAD = p["head"]; PROOF_QUESTION = p["question"]; PROOF_READER = p["reader"]; PROOF_RESULT = p["result"]
-      PROOF_SCOPE = p["scope"]; PROOF_EVIDENCE = p["evidence"]; PROOF_OWED = p["owed"]; PROOF_POINT = p["point"]
+      PROOF_SCOPE = p["scope"]; PROOF_EVIDENCE = p["evidence"]; PROOF_OWED = p["owed"]
       '"$_PROOF_KIND_NORM"'
       return (PROOF_KIND ~ /^[a-z]+$/ && PROOF_HEAD ~ /^[0-9a-f]+$/ && length(PROOF_HEAD) >= 7 && length(PROOF_HEAD) <= 40)
     }'
@@ -1555,9 +1559,21 @@ proof_facts_at() {
   _PROOF_FACTS_TEXT="$(_proof_facts_out)" || { _PROOF_FACTS_TEXT=""; return 2; }
   [ -z "$_PROOF_FACTS_TEXT" ] || _PROOF_FACTS_TEXT="$_PROOF_FACTS_TEXT"$'\n'
 }
-_proof_facts_awk() {
-  if [ -n "$_PROOF_FACTS_FILE" ]; then awk "$@" "$_PROOF_FACTS_FILE"; else printf '%s' "$_PROOF_FACTS_TEXT" | awk "$@"; fi
+# proof_facts_read <file> <text> [<awk argument>…] -> the facts: the file when it is named, else the text; through awk
+# when given its arguments, else as they stand; 2 when the named file cannot be read. The one place the file or the
+# text is chosen. A file is streamed by a program: the shell's own read of a held fold costs more per question than
+# the start it saves (bash 3.2 takes `$(<f)` of 300 KB in about 13 ms more than cat, `read -d ''` in about 100).
+proof_facts_read() {
+  local file="$1" text="$2"
+  shift 2
+  if [ -z "$file" ]; then
+    if [ "$#" -eq 0 ]; then printf '%s' "$text"; else printf '%s' "$text" | awk "$@"; fi
+    return
+  fi
+  [ -r "$file" ] || return 2
+  if [ "$#" -eq 0 ]; then cat "$file"; else awk "$@" "$file"; fi
 }
+_proof_facts_awk() { proof_facts_read "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_TEXT" "$@"; }
 _proof_facts_read() {
   local plan="$1"; shift
   proof_facts_at "$plan" || return 2
@@ -1895,7 +1911,6 @@ proof_fact_awk() {
       else if (PROOF_RESULT != "") l = l " result=" PROOF_RESULT
       if (PROOF_OWED != "") l = l " owed=" PROOF_OWED
       if (line_kv("run") != "") l = l " run=" line_kv("run") " head=" PROOF_HEAD " rc=" line_kv("rc")
-      if (PROOF_POINT != "") l = l " point=" PROOF_POINT
       return l
     }
   '
@@ -1927,26 +1942,21 @@ _proof_facts_proofs() {
 
 # proof_run_owed <plan> <repo> -> `<id><TAB><kind><TAB><record>` per row whose proof a review reading the run
 # (lib/plan-read.sh `reads_run`) waits on and no proof of the run names: each open walk row (`plan_walk_rows`), <kind>
-# walk; and the plan's full run (`units_whole_runs`, regression), <kind> regression, while no regression proof stands,
-# unless `regression: no`. A walk row is owed whatever `walk:` reads, since it lands only on its proof.
+# walk. A walk row is owed whatever `walk:` reads, since it lands only on its proof; no row is a whole run's.
 # A walk proof names a row when its evidence is a record the row's artifact or Files cell names, both read as one path
 # (lib/root.sh `docs_path`). <record> is the row's artifact cell, else its first Files entry, docs-relative when it
 # lies under the docs root, else `-`. A landed row owes nothing, its landing refused without the proof; nor does a row
 # the person dropped. 0 with one or more owed, 1 none, 2 unreadable.
 proof_run_owed() {
-  local plan="${1:-}" repo="${2:-}" ids runs rows pl id kind st files art e rec got docs proved=$'\n' out=""
+  local plan="${1:-}" repo="${2:-}" ids rows pl id kind=walk st files art e rec got docs proved=$'\n' out=""
   bionic_need plan-read.sh plan_walk_rows && bionic_need units.sh units_rows && bionic_need root.sh docs_path && bionic_need roots.sh docs_root || return 2
   docs="$(docs_root "$repo")" || return 2
   ids="$(plan_walk_rows "$plan")"; case $? in 0|1) : ;; *) return 2 ;; esac
   rows="$(units_rows "$plan")" && pl="$(proof_lines "$plan")" || return 2
-  runs=""
-  [ "$(proof_regression "$plan")" = no ] || runs="$(units_whole_runs "$plan" | awk -F'\t' '$3 == "regression" { print $1 }')"
-  [ -z "$runs" ] || proof_floor_absent "$plan" >/dev/null || runs=""
   while IFS= read -r e; do
     [ -n "$e" ] && proved="$proved$(docs_path "$repo" "$e")"$'\n'
   done <<< "$(printf '%s\n' "$pl" | awk "$(proof_awk)"'proof_fields($0) && PROOF_KIND == "walk" { print PROOF_EVIDENCE }')"
-  for id in $ids $runs; do
-    kind=walk; case " $runs " in *" $id "*) kind=regression ;; esac
+  for id in $ids; do
     st="$(printf '%s\n' "$rows" | awk -F'\t' -v id="$id" '$1 == id { print $10; exit }')"
     case "$st" in landed|dropped) continue ;; esac
     files="$(printf '%s\n' "$rows" | awk -F'\t' -v id="$id" '$1 == id { print $9; exit }')"
@@ -1956,21 +1966,12 @@ proof_run_owed() {
       e="${e#"${e%%[![:space:]]*}"}"; e="${e%"${e##*[![:space:]]}"}"; e="${e#!}"; e="${e#./}"
       case "$e" in *[A-Za-z0-9]*) : ;; *) continue ;; esac
       [ -n "$rec" ] || { rec="$(docs_path "$repo" "$e")"; rec="${rec#"$docs"/}"; }
-      [ "$kind" = walk ] || continue
       case "$proved" in *$'\n'"$(docs_path "$repo" "$e")"$'\n'*) got=1; break ;; esac
     done <<< "$(printf '%s,%s\n' "$art" "$files" | tr ',' '\n')"
     [ -n "$got" ] || out="$out$id"$'\t'"$kind"$'\t'"${rec:--}"$'\n'
   done
   [ -n "$out" ] || return 1
   printf '%s' "$out"
-}
-
-# proof_points <plan> -> `<row><TAB><head><TAB><evidence><TAB><owed>` per point proof, a row's newest last.
-proof_points() {
-  local pl
-  pl="$(proof_lines "${1:-}")" || return 2
-  printf '%s\n' "$pl" | awk "$(proof_awk)"'
-    proof_fields($0) && PROOF_KIND == "point" && PROOF_POINT != "" { printf "%s\t%s\t%s\t%s\n", PROOF_POINT, PROOF_HEAD, PROOF_EVIDENCE, PROOF_OWED }'
 }
 
 # proof_green_floor <plan> <tree> <suite> <head> -> the newest whole run's head below <head> green in <suite>
@@ -1981,7 +1982,7 @@ proof_green_floor() {
     h="$(git -C "$2" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" && git -C "$2" merge-base --is-ancestor "$h" "$4" 2>/dev/null \
       && { printf '%s\n' "$h"; return 0; }
   done <<< "$(printf '%s\n' "$pl" | awk -v s="${3##*/}" "$(proof_awk)"'
-    proof_fields($0) && (PROOF_KIND == "point" || PROOF_KIND == "regression") {
+    proof_fields($0) && PROOF_KIND == "regression" {
       k = split(PROOF_OWED, o, ","); for (i = 1; i <= k; i++) { sub(/.*\//, "", o[i]); if (o[i] == s) next }; f[++n] = PROOF_HEAD }
     END { for (i = n; i >= 1; i--) print f[i] }')"
   return 1
@@ -2055,8 +2056,8 @@ _proof_index_find() {  # <entry> -> 0 with _PROOF_HIT the fields of that entry o
   _PROOF_HIT="${i%%$'\n'*}"
 }
 
-# proof_pass_conflict <plan> <record path> <head> -> `head <h>` when a reading of the path stands at another head,
-# else `settled <head>` when a finding event names it: a finding event binds one pass per path. Nothing admits it.
+# proof_pass_conflict <plan> <record path> <head> -> `head <h>` when the path's newest reading stands at another head
+# <h>, else `settled <head>` when a finding event names it.
 proof_pass_conflict() {
   local ev pl
   [ -f "$1" ] || return 0
@@ -2065,8 +2066,8 @@ proof_pass_conflict() {
   { printf '%s\n\034\n' "$ev"; [ -z "$pl" ] || printf '%s\n' "$pl"; } | awk -v rec="$2" -v head="$3" "$(proof_awk)$(proof_bind_awk)"'
     $0 == "\034" { proofs = 1; next }
     !proofs { if (proof_binds($0, rec)) child = 1; next }
-    proof_fields($0) && PROOF_QUESTION != "" { if (PROOF_EVIDENCE == rec && PROOF_HEAD != head && other == "") other = PROOF_HEAD }
-    END { if (other != "") print "head " other; else if (child) print "settled " head }'
+    proof_fields($0) && PROOF_QUESTION != "" { if (PROOF_EVIDENCE == rec) other = PROOF_HEAD }
+    END { if (other != "" && other != head) print "head " other; else if (child) print "settled " head }'
 }
 
 # proof_readings_derived <plan> <tree> -> `<evidence><TAB><written result><TAB><derived result>` per review proof the state
@@ -2124,7 +2125,7 @@ proof_state() {
 #     whole <F> rc=<rc|-> owed=<suites|->        each whole run whose head is in <head>'s history
 #     run <head> rc=<rc> [answers=] [why=] [reason=]   each whole run at a head in that history: a run line
 #                                                 naming what it answers or the person's reason
-#     landing <commit> row=<id|-> suites=<a,b|-> <prose|release|green|red|none>
+#     landing <commit> row=<id|-> suites=<a,b|-> <prose|release|code>
 #                                                 each first-parent commit past the last whole run (`_proof_past_f`)
 #     state <proof_head_state's answer>           last
 #
@@ -2191,7 +2192,7 @@ proof_branch_head() {
 
 # proof_stands <plan> <tree> [<head>] -> `<state>\t<F>\t<n>\t<detail>`, no field empty: F the newest regression proof
 # on the head's first-parent chain, <n> commits past it; red (owed still open), covered by `_proof_past_f`
-# (`moved-no-code`, `proved`, `-`), uncovered (the commits left) or none (`failed`, `passed`, `absent`). 2 unreadable.
+# (`moved-no-code`, `-`), uncovered (the commits left) or none (`failed`, `passed`, `absent`). 2 unreadable.
 proof_stands() {
   local h="${3:-}"
   [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
@@ -2229,11 +2230,11 @@ PROOF_STANDS_RUNS
   [ "$n" != 0 ] || { printf 'covered\t%s\t0\t-\n' "$fc"; return 0; }
   walk="$(_proof_past_f "$plan" "$tree" "$fc" "$c" "" list)" || walk=""
   printf '%s\n' "$walk" | awk -v f="$fc" -v n="$n" '
-    $1 == "landing" { k++; s = $NF; if (s == "green") pr = 1; else if (s != "prose" && s != "release") u = u (u == "" ? "" : ",") $2 }
+    $1 == "landing" { k++; s = $NF; if (s != "prose" && s != "release") u = u (u == "" ? "" : ",") $2 }
     END {
       if (k != n) printf "uncovered\t%s\t%s\t-\n", f, n
       else if (u != "") printf "uncovered\t%s\t%s\t%s\n", f, n, u
-      else printf "covered\t%s\t%s\t%s\n", f, n, (pr ? "proved" : "moved-no-code") }'
+      else printf "covered\t%s\t%s\tmoved-no-code\n", f, n }'
 }
 
 _proof_less_inherited() {
@@ -2301,17 +2302,10 @@ _proof_whole_made() {
   esac
 }
 
-# proof_settled <plan> <head> -> 0 when the newest settlement, the release approval's word that the record proves a
-# head, names <head>; one at any other head is stale.
-proof_settled() {
-  local h
-  h="$(_proof_approved_head "${1:-}" settlement 2>/dev/null)" || return 1
-  [ -n "${2:-}" ] && [ "$h" = "$2" ]
-}
-
 # proof_merge_ask <plan> <tree> <head> -> exit 0, printing the suite's state (and the judge's reason), when the floor
-# is covered or uncovered with no green pass and no settlement at <head>; 1 when one stands; 2, printing the owed
-# suites, when it is owed. A fresh reviews part is judged at its parent (`proof_part_base`).
+# is covered or uncovered with no whole run's proof standing at <head>, or only prose and the release's documents landed
+# past it; 1 when one stands; 2, printing the owed suites, when it is owed. A fresh reviews part is judged at its
+# parent (`proof_part_base`).
 proof_merge_ask() {
   local plan="$1" tree="$2" head="$3" at st
   st="$(_proof_floor_judge "$plan" "$tree" "$head" 2>/dev/null | awk 'NR == 1')"
@@ -2321,8 +2315,6 @@ proof_merge_ask() {
     *) return 1 ;;
   esac
   at="$(proof_part_base "$plan" "$tree" "$head")"
-  proof_settled "$plan" "$head" && return 1
-  [ "$at" = "$head" ] || ! proof_settled "$plan" "$at" || return 1
   at="$(proof_stands "$plan" "$tree" "$at")"
   case "${at%%$'\t'*}:${at##*$'\t'}" in covered:-|covered:moved-no-code) return 1 ;; esac
   case "$st" in
@@ -2331,45 +2323,41 @@ proof_merge_ask() {
   esac
 }
 
-# proof_settle_asked <plan> <tree> <head> -> 0 when a recorded whole run leaves <head> asking the person's word
-# (`proof_merge_ask`): the release card asks the release on it, approve admits it, and the approval writes the settlement.
-proof_settle_asked() {
-  [ -n "${3:-}" ] && [ "$(proof_regression "$1")" != no ] && ! proof_floor_absent "$1" >/dev/null \
-    && proof_merge_ask "$1" "$2" "$3" >/dev/null 2>&1
+# proof_unproven <plan> <tree> <head> -> exit 0, printing why and what is next, when the plan owes a whole run and <head>
+# is not proven (`proof_merge_ask`), the follower's state named; or when a review question has a change of code past its
+# record's last range unread, each range and record named: a commit of prose or of the release's own documents owes the
+# release check, which the card asks apart. The release card, the approval and the publish refuse on it, and no word of
+# the person's answers it.
+proof_unproven() {
+  local q r u=""
+  if [ "$(proof_regression "${1:-}")" != no ]; then
+    proof_merge_ask "${1:-}" "${2:-}" "${3:-}" >/dev/null 2>&1
+    [ $? = 1 ] || { printf 'the version %.8s is not proven: %s\n' "${3:-}" "$(_proof_follow_words "$1" "$2" "$3")"; return 0; }
+  fi
+  _proof_roots_load
+  while read -r q r; do
+    [ -n "$q" ] && _proof_path_walk "$2" "${r%%..*}" "${r##*..}" \
+      && printf '%s\n' "$_PROOF_WALK" | awk -F'\t' '$1 == "C" && $4 != 1 { f = 1 } END { exit !f }' || continue
+    u="$u${u:+; }$(printf '%s %.8s..%.8s in %s' "$q" "${r%%..*}" "${r##*..}" "$(_proof_last_read "$1" review evidence "$q")")"
+  done <<< "$(facts_state "$1" "$3" 2>/dev/null | awk -F'\t' '$1 == "review" && $5 == "uncovered" && !s[$2]++ { print $2, $6 }')"
+  [ -n "$u" ] || return 1
+  printf 'a change is unread: %s; its reviewer reads that range alone and adds it to the record\n' "$u"
+}
+# _proof_follow_words <plan> <tree> <head> -> the follower's state at <head> and the next step, in one line.
+_proof_follow_words() {
+  local s
+  bionic_need follow.sh follow_state && bionic_need follow.sh follow_said || { bionic_unread "the follower's result"; return 0; }
+  s="$(follow_state "$1" "$2" "$3" 2>/dev/null)"
+  printf '%s; ' "$(follow_said "$1" "$2" 2>/dev/null)"
+  case "$s" in
+    running\ *) printf 'ask again when it has finished\n' ;;
+    red\ *) printf 'fix what it names, and it runs the next version\n' ;;
+    *) printf 'the next tick starts it; ask again once it has run\n' ;;
+  esac
 }
 
 proof_owed_needs() {
-  printf 'needs: the pass — a fix row for %s, then the pass (session-poker.sh regression-run --for <row>)\n' "${1:-the red suites}"
-}
-
-# proof_merge_decision <plan> <tree> <head> -> the decision number the newest release card at <head> gives
-# `approve:release`, exit 0; exit 1 while no card at <head> holds it.
-proof_merge_decision() {
-  local plan="$1" tree="$2" head="$3" dir n
-  _proof_roots_load
-  declare -F docs_root >/dev/null 2>&1 && [ -n "$head" ] || return 1
-  dir="$(docs_root "$tree" 2>/dev/null)/record/$(proof_plan_slug "$plan" 2>/dev/null)"
-  [ -d "$dir" ] || return 1
-  # shellcheck disable=SC2012  # page names are release-approval-<hex>[-<n>].md, no blank or line break in any
-  n="$(ls -t "$dir"/release-approval-"${head:0:8}"*.md 2>/dev/null | while IFS= read -r f; do
-    /usr/bin/grep -q "^release-approval/v1|plan=.*|head=$head|" "$f" 2>/dev/null || continue
-    sed -n 's/^release-approval\/v1|dec=\([0-9][0-9]*\)|key=approve:release|.*/\1/p' "$f" 2>/dev/null | head -1
-    break
-  done)"
-  [ -n "$n" ] || return 1
-  printf '%s\n' "$n"
-}
-
-# proof_unproved_needs <plan> <tree> <head> [<step>] -> the exit of a merge with no whole run at <head>: at step 7 the
-# pass the orchestrator starts, at step 8 or none the card's reply, `<n>` while no card at the head holds the key.
-proof_unproved_needs() {
-  local plan="$1" tree="$2" head="$3" step="${4:-}" n
-  if [ "$step" = 7 ]; then
-    printf 'needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach --for %s\n' "$({ _proof_units_load && units_order "$plan"; } 2>/dev/null || printf '<row>')"
-    return 0
-  fi
-  n="$(proof_merge_decision "$plan" "$tree" "$head")" || n=""
-  printf 'needs: the user — reply %s on the release card (its approval settles this head), or wait for the pass\n' "${n:-<n>}"
+  printf 'needs: the pass — a fix row for %s, then the follower'"'"'s green run of a version past it\n' "${1:-the red suites}"
 }
 
 # _proof_floor_judge <plan> <tree> <head> -> `proof_state`'s answer. F is the
@@ -2409,21 +2397,20 @@ _proof_floor_made() {
 }
 
 # _proof_past_f <plan> <tree> <F> <head> <owed> [closes|list] -> 0 when every first-parent commit F..<head> is excused
-# (prose, or release with a check) or proved (its landing's suites newest-green at it) and every red closed by a later
-# green landing; 2 printing the open suites; 1 naming the first unproved commit. `closes` prints
-# `<suite>\t<its closing landing | ->` per owed suite; `list` prints each commit as `proof_head`'s `landing` line, exit 0.
+# (prose, or the release's own documents) and every red closed by a later green landing; 2 printing the open suites; 1
+# naming the first commit of code. A merge runs no test file, so a commit of code is covered only by a whole run at or
+# past it. `closes` prints `<suite>\t<its closing landing | ->` per owed suite; `list` prints each commit as
+# `proof_head`'s `landing` line, its kind prose, release or code, exit 0.
 _proof_past_f() {
-  local plan="$1" tree="$2" from="$3" to="$4" owed="${5:-}" only="${6:-}" walk rec recs chk
+  local plan="$1" tree="$2" from="$3" to="$4" owed="${5:-}" only="${6:-}" walk rec recs
   walk="$(git -C "$tree" log --first-parent --reverse --format='W%x09%H%x09%T%x09%P' "$from..$to" 2>/dev/null)" || {
     printf 'git cannot list the commits from %.12s to %.12s' "$from" "$to"; return 1; }
   rec="$(proof_debt_record "$plan" "$tree" 2>/dev/null)" || rec=""
   recs="$(_proof_records "$tree" "$rec")"
   [ "$only" != closes ] || { printf '%s\n%s\n' "$walk" "$recs" | _proof_past_f_awk closes "$owed"; return $?; }
   _proof_roots_load
-  chk="$(proof_check_passes "$plan" "$tree")" || { printf '%s, so no check at a commit past %s is known' "$(bionic_unread "the run's facts")" "${from:0:12}"; return 1; }
   _proof_path_walk "$tree" "$from" "$to" || :
-  printf '%s\n%s\n%s\n%s\n' "$walk" "$recs" "$_PROOF_WALK" "$(printf '%s\n' "$chk" | sed '/^$/d; s/^/K	/')" \
-    | _proof_past_f_awk "${only:-all}" "$owed"
+  printf '%s\n%s\n%s\n' "$walk" "$recs" "$_PROOF_WALK" | _proof_past_f_awk "${only:-all}" "$owed"
 }
 
 # _proof_path_walk <tree> <from> <to> -> 0 with _PROOF_WALK a `C<TAB><commit><TAB><prose><TAB><release>` line per
@@ -2451,39 +2438,27 @@ PROOF_PATH_WALK
 _proof_past_f_awk() {
   PROOF_ONLY="$1" PROOF_OWED_SET="$2" awk -F'\t' '
     $1 == "W" { n++; wc[n] = $2; wt[n] = $3; np = split($4, p, " "); wp[n] = p[1]; wq[n] = (np > 1 ? p[2] : ""); tof[$2] = $3; next }
-    $1 == "K" { chk[$2] = 1; next }
     $1 == "O" { if ($3 != "" && index($3, "—") != 1 && !(($2 SUBSEP $3) in oseen)) { oseen[$2, $3] = 1; orow[$2] = (($2 in orow) ? orow[$2] "," : "") $3 }
       if ($4 != "" && $4 != "-") osu[$2] = $4; next }
     $1 == "R" {
       k = $3 SUBSEP $4
-      if (!(k in rat) || $2 >= rat[k]) { rat[k] = $2; rres[k] = $5 }
       if ($6 == "verdict") { if (!(k in vat) || $2 >= vat[k]) { vat[k] = $2; vres[k] = $5 }; vs[$3] = vs[$3] "," $4 }
       next
     }
     $1 == "C" { touched[$2] = 1; if ($3 != 1) nondoc[$2] = 1; if ($4 != 1) notrel[$2] = 1; next }
-    function at(c, q, s,   r) { r = ""; if ((c SUBSEP s) in rat) { r = rres[c, s]; w = rat[c, s] }
-      if (q != "" && (q SUBSEP s) in rat && (r == "" || rat[q, s] >= w)) r = rres[q, s]; return r }
     END {
       for (i = 1; i <= n && ENVIRON["PROOF_ONLY"] != "closes"; i++) {
-        c = wc[i]; xs = ""
+        c = wc[i]; xs = "code"
         if (!(c in touched) || !(c in nondoc)) xs = "prose"
-        else if (!(c in notrel) && (c in chk)) xs = "release"
-        su = (c in osu) ? osu[c] : substr(vs[c] (wq[i] != "" ? vs[wq[i]] : ""), 2)
-        m = split(su, a, ","); lack = ""; ss = ""; split("", seen)
-        for (x = 1; x <= m; x++) {
-          s = a[x]; sub(/.*\//, "", s); if (s == "" || s == "?" || (s in seen)) continue; seen[s] = 1; ss = ss (ss == "" ? "" : ",") s
-          r = at(c, wq[i], s)
-          if (r == "green") continue
-          lack = lack (lack == "" ? "" : "; ") s (r == "" ? " has no run recorded at it" : " is red at it")
-        }
+        else if (!(c in notrel)) xs = "release"
         if (ENVIRON["PROOF_ONLY"] == "list") {
-          if (xs == "") xs = index(lack, " is red") ? "red" : (m == 0 || lack != "") ? "none" : "green"
+          su = (c in osu) ? osu[c] : substr(vs[c] (wq[i] != "" ? vs[wq[i]] : ""), 2)
+          m = split(su, a, ","); ss = ""; split("", seen)
+          for (x = 1; x <= m; x++) { s = a[x]; sub(/.*\//, "", s); if (s != "" && s != "?" && !(s in seen)) { seen[s] = 1; ss = ss (ss == "" ? "" : ",") s } }
           print "landing " c " row=" ((c in orow) ? orow[c] : "-") " suites=" (ss == "" ? "-" : ss) " " xs; continue
         }
-        if (xs != "") continue
-        lead = "commit " substr(c, 1, 12) " (" ((c in orow) ? "row " orow[c] : "no landing row") ") is not proved: "
-        if (m == 0) { print lead "no run of its row\047s suites is recorded at it"; exit 1 }
-        if (lack != "") { print lead lack; exit 1 }
+        if (xs != "code") continue
+        print "commit " substr(c, 1, 12) " (" ((c in orow) ? "row " orow[c] : "no landing row") ") is not proved: it changes code past the last whole run"; exit 1
       }
       if (ENVIRON["PROOF_ONLY"] == "list") exit 0
       no = split(ENVIRON["PROOF_OWED_SET"], o, ","); open = ""
@@ -2522,20 +2497,6 @@ proof_regression() {
   if [ "$(plan_regression "${1:-}")" = no ]; then printf 'no\n'; else printf 'yes\n'; fi
 }
 
-# proof_runs <plan> -> `<n> <m> <rows>`: the unplanned whole runs on the record, the budget of them (`unplanned-runs:`,
-# 1 when absent, as written), and each row a run line answers or ran as its point or a drop names, comma-joined, `-` for
-# none. 2 when the facts cannot be read.
-proof_runs() {
-  local m
-  _proof_reader_load || return 2
-  m="$(reader_q_header "$1" unplanned-runs 2>/dev/null)"; m="${m#unplanned-runs=}"
-  proof_facts_at "$1" || return 2
-  _proof_facts_awk -F'|' -v m="${m:-1}" "$(proof_fact_awk)"'
-    ev() == "run" || ev() == "drop" { k = split(line_kv("answers") "," line_kv("point") "," (ev() == "drop" ? line_kv("row") : ""), w, ",")
-      for (i = 1; i <= k; i++) if (w[i] == "unplanned") n++; else if (w[i] != "" && !(w[i] in s)) { s[w[i]] = 1; r = r (r == "" ? "" : ",") w[i] } }
-    END { print n + 0, m, (r == "" ? "-" : r) }'
-}
-
 # facts_owed <rigor> <scale> [<tree>] [<plan>] -> one line per fact a run owes, the one dealing; exit 1 for an unknown
 # rigor or scale:
 #
@@ -2544,10 +2505,9 @@ proof_runs() {
 #     review<TAB><question><TAB><role><TAB>whole     one more per code question where the scale's cell is piece+whole
 #     check                                          when <tree>'s config names a release-check: command
 #     debt<TAB><suite><TAB><token>                   per debt the landing record owes (`proof_debts`)
-#     planned<TAB><row>                              per whole-run point of <plan>, dropped or not (`units_points`)
 #
 facts_owed() {
-  local owed r="" floor=1 dealing x
+  local owed r="" floor=1 dealing
   # The word is read through lib/run.sh `rigor_level`; without run.sh, as written.
   bionic_need run.sh rigor_level
   if ! declare -F rigor_level >/dev/null 2>&1; then
@@ -2580,9 +2540,6 @@ facts_owed() {
   _proof_roots_load
   [ -z "$(config_value "$3" release-check "" 2>/dev/null)" ] || printf 'check\n'
   [ -z "${4:-}" ] || proof_debts "$4" "$3"
-  # A plan with no point owes no planned fact, so the table is read only when its text holds the mark.
-  case "${4:+$(<"$4")}" in *" · point"*) bionic_need units.sh units_points || return 0 ;; *) return 0 ;; esac
-  while IFS=$'\t' read -r x _; do [ -z "$x" ] || printf 'planned\t%s\n' "$x"; done <<< "$(units_points "$4" 2>/dev/null)"
   return 0
 }
 
@@ -2734,7 +2691,7 @@ _facts_state_replay() {  # <exit, a newline, the print, \036, the words on stder
 }
 _facts_state_judge() {
   local plan="${1:-}" head="${2:-}" rigor scale owed tree droot="" pfx chains fact kind q role scope st rc=0
-  local x pt pr ph pe wt wr we wh fe fh fl pa wa cb ws fixed="" chk="" walked="|" runs=""
+  local x pt pr ph pe wt wr we wh fe fh fl pa wa cb ws fixed="" chk="" walked="|"
   [ -f "$plan" ] || { printf 'facts_state: %s is not a plan file\n' "$plan" >&2; return 2; }
   bionic_need run.sh plan_frontmatter_get
   _proof_roots_load
@@ -2798,8 +2755,8 @@ review	"*) _proof_reviews_load "$plan" && fixed="$(proof_fixed "$plan" "$tree")"
             unproved" "?*) st="uncovered	${st#unproved }" ;;
           esac
           case "$st" in
-            covered) _facts_before_step "$plan" 7 || st="$(_facts_settled "$plan" "$tree" "$head" "$st")" ;;
-            uncovered"	"*) st="$(_facts_settled "$plan" "$tree" "$head" "$st")" ;;
+            covered) _facts_before_step "$plan" 7 || st="$(_facts_unproved "$plan" "$tree" "$head" "$st")" ;;
+            uncovered"	"*) st="$(_facts_unproved "$plan" "$tree" "$head" "$st")" ;;
             owed"	"?*) st="$st	$(proof_owed_needs "${st#owed	}")" ;;
           esac
           case "$st" in
@@ -2853,9 +2810,6 @@ PROOF_CHAIN
           '') st=absent ;;
           *) st="uncovered	$x..$head" ;;
         esac ;;
-      planned"	"*)
-        [ -n "$runs" ] || runs="$(proof_runs "$plan")" || { _facts_unread "$plan"; return; }
-        case ",${runs##* }," in *",${fact#planned	},"*) st=covered ;; *) st="absent	run it: regression-run --for ${fact#planned	}, or the person drops it: task-add ${fact#planned	} --drop" ;; esac ;;
       debt"	"*)
         IFS='	' read -r kind q x <<PROOF_DEBT
 $fact
@@ -2870,11 +2824,11 @@ $owed
 PROOF_FACTS
   return "$rc"
 }
-_facts_settled() {  # <plan> <tree> <head> <state> -> `unproved<TAB><text><TAB><exit>` while the settlement is asked, covered once given, else <state>
+_facts_unproved() {  # <plan> <tree> <head> <state> -> `unproved<TAB><text><TAB><exit>` while no whole run proves the head, covered once one does, else <state>
   local ws
   ws="$(proof_merge_ask "$1" "$2" "$3")"
   case $? in
-    0) printf 'unproved\t%s\t%s\n' "$ws" "$(proof_unproved_needs "$1" "$2" "$3")" ;;
+    0) printf 'unproved\t%s\tneeds: the follower — %s\n' "$ws" "$(_proof_follow_words "$1" "$2" "$3")" ;;
     1) printf 'covered\n' ;;
     *) printf '%s\n' "$4" ;;
   esac
@@ -3188,7 +3142,7 @@ proof_cuts_red() {
 # shows no failure of the section it names. What needs a commit, a cut's sections and gone-with code, is the merge's.
 proof_cuts() {
   local rows n=0 at kind file title fault cfile ctitle gone red why
-  rows="$(proof_cuts_lines "$1")" || { printf 'the cuts record %s cannot be read\n' "$1"; return 1; }
+  rows="$(proof_cuts_lines "$1")" || { printf '%s\n' "$(bionic_unread "the cuts record $1")"; return 1; }
   while IFS=$'\t' read -r at kind file title fault cfile ctitle gone red; do
     [ -n "$at" ] || continue
     [ "$kind" != bad ] || { printf 'line %s: %s; the forms are %s\n' "$at" "$file" "$PROOF_CUT_FORMS"; return 1; }

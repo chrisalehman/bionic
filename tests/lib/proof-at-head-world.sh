@@ -10,7 +10,7 @@ declare -F co_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/close-out-
 # pah_world <label> <owed suites, comma-joined, or empty> <landings> -> PAH_P, PAH_PLAN, PAH_F (the whole run's head)
 # and PAH_H (the working head): the close-out fixture at Step 8 with a whole run at F that left <owed> red, then
 # <landings> code landings, landing k greening the owed suites at positions k, k + <landings>, …; with landings the
-# integration branch takes the working branch, the readings move to H and the run carries the word to merge at H.
+# integration branch takes the working branch and the readings move to H.
 pah_world() {
   local label="$1" owed="$2" n="${3:-0}" p plan w k i s su c log
   p="$(co_fixture "$label")" || return 1
@@ -52,9 +52,6 @@ pah_world() {
     fixture_git "$p" merge -q --no-ff -m "merge wave" wave/01-fixture >/dev/null 2>&1 || return 1
     sed "s/|ev=proof|kind=review|head=$PAH_F|/|ev=proof|kind=review|head=$PAH_H|/" "$log" > "$log.n" && mv "$log.n" "$log"
     seal_fixture "$plan" "$log"
-    bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1
-      LOG_AT=2026-10-04T14:00:00Z proof_approval_event "$2" settlement by=fixture "head=$3" "said=merge it"' \
-      _ "$PAH_LIB" "$plan" "$PAH_H" || return 1
   fi
   for k in $(sed -n 's/.*|ev=proof|kind=review|.*|evidence=\([^|]*\)|.*/\1/p' "$log"); do
     s="${k##*/}"; s="${s%.md}"; mkdir -p "$p/.bionic/docs/${k%/*}"; fr_record "$PAH_F" "$PAH_H" "${s%-*}" pass "${s##*-}" > "$p/.bionic/docs/$k"

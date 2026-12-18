@@ -72,7 +72,6 @@ BIONIC_ORDINARY_TABLE='ready|spawn-worktree.sh ready|75|WAITING|the landing wait
 ready|spawn-worktree.sh ready|75|BUSY|another landing holds the publish lock; run the same command again
 door|tests/run.sh|75|refused at the gate|the gate admitted nothing, so no suite ran; the note gets one line
 booked|booked.sh|75|did not admit|the gate did not admit the wrapped command, so it ran nothing; stamped rc=75
-regression-run|session-poker.sh regression-run|75|did not admit the whole run|nothing ran and no log was written; the note gets one line
 check|session-poker.sh current <N> --check|1|would refuse|the step would not advance; the lines under the verdict say why
 judge|session-poker.sh judge <N>...|1|would refuse|a step would not advance; its block closes with judged <N> exit 1
 tick|session-poker.sh tick|1|decision=NOTIFY|a row or a gate request wants the orchestrator; the lines above the decision line say which; decision=ON-YOU exits 0: ON-YOU — the run waits only on you

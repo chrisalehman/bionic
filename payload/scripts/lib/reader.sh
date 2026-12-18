@@ -210,14 +210,14 @@ reader_overlay() {
 }
 
 # A command holds only the facts its readers ask for: one stop, room and late-turn count, a run by its log and head, a
-# ruling, born or width line that first sets a field; the kept folds read every line.
+# ruling, born or answer line that first sets a field; the kept folds read every line.
 READER_HOLD_IDS="run=log,head,key,tree,landing,request, stop= room="
 _READER_FILL_AWK='
   { RB += length($0) + 1; if (cp != "") print > cp; E = line_kv("ev"); T = line_kv("at"); J = 0 }
   E == "run" { RN++ }
   E == "hand" && line_kv("what") ~ '"$READER_LATE"' { LN++ }
   E == "run" && (line_kv("log") line_kv("kind") ~ /regression|point/ || line_kv("answers") line_kv("point") != "") { J = 1 }
-  E ~ /^(ruling|dispatch|decision|born|unborn|width)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "width" ? "key" : "row"
+  E ~ /^(ruling|dispatch|decision|born|unborn|answer)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "answer" ? "key" : "row"
     X = E SUBSEP f "=" line_kv(f); J = !(X in OS); if (J) { OS[X] = 1; FV[X, f] = line_kv(f) }
     if (E !~ /^(dispatch|decision|unborn)$/ && first_add(X, 3) ~ /,(recorded|pushed|shown)(,|$)/) J = 1 }
   E == "run" && !J { V = line_kv("log"); sub(/.*\//, "", V); sub(/[.]log$/, "", V); sub(/-[0-9]+$/, "", V); B = (V in RF_RUN) ? RF_RUN[V] : ""
@@ -418,7 +418,7 @@ _READER_STATE_AWK='
         else if (sg(Y, "head") == sC) ss(Y, "head", sg(Y, "was")) } }
     if (sE == "returned" && sY != "") { se(sK, "checks"); sx(sK, "returns", sU "-"); sc(sK, "why log") }
     if (sE ~ /^(returned|published)$/) { sdel("seen|row=" sR "|"); if (sY != "") { ss(sK, "open", ""); ss(sK, "close", sE); ss(sK, "closed", sT); delete SA["told|row=" sR] } }
-    if (sE == "published") { if (vf("kind") ~ /^(queue|hand|git)$/ && sR != "" && sU >= 0) { st("landed"); sland(sK); sdel("one|of=width|"); ss(sK, "oc", ""); ss(sK, "hc", "")
+    if (sE == "published") { if (vf("kind") ~ /^(queue|hand|git)$/ && sR != "" && sU >= 0) { st("landed"); sland(sK); ss(sK, "oc", ""); ss(sK, "hc", "")
         if (vf("kind") == "hand") { st("landed.hand"); sn("\001hand|n=" SLN "|" $2 "|" sh) } }
       X = "pub|" (sR != "" ? "row=" sR : "part=" vf("part")); W = sg(X, "first"); if (W == "" && vf("kind") != "") W = sT; sn(X); SA[X] = X "|first=" W "|n=" SLN "|" sh
       if (sZ != "") { se(sK, "checks"); for (i = split("runs width vr ran gates checks returns first", F, " "); i; i--) ss(sK, F[i], ""); ss(sK, "landed", sC) } }
@@ -467,7 +467,7 @@ _READER_STATE_AWK='
       sn(X = "last|of=decision"); V = vf("d"); W = vf("entry"); sub(/^D/, "", V); sub(/^[^0-9]*/, "", W)
       if (V ~ /^[0-9]+$/ && V + 0 >= substr(sg(X, "d"), 2) + 0) ss(X, "d", "D" V); if (W ~ /^[0-9]+$/ && W + 0 >= sg(X, "entry") + 0) ss(X, "entry", W) }
     if (sE == "ruling" && ("\001ruling|id=" vf("id")) in SA) return
-    if (sE ~ /^(ruling|dispatch|born|unborn|width)$/) { F[1] = sE == "ruling" ? "id" : sE == "width" ? "key" : "row"
+    if (sE ~ /^(ruling|dispatch|born|unborn|answer)$/) { F[1] = sE == "ruling" ? "id" : sE == "answer" ? "key" : "row"
       sn(X = "one|of=" sE "|" F[1] "=" vf(F[1])); if (sE ~ /^(dispatch|unborn)$/) { W = sh; sub("[|]?" F[1] "=[^|]*", "", W); SA[X] = X (W == "" || substr(W, 1, 1) == "|" ? "" : "|") W }
       else { FV[X, F[1]] = vf(F[1]); first_add(X, 3); SA[X] = X first_rec(X) }
       if (sE == "ruling" && sg(X, "shown") != "") { W = "\001ruling|id=" vf("id"); sn(W); SA[W] = W substr(SA[X], length(X) + 1); delete SA[X] } }
@@ -551,8 +551,7 @@ _reader_answer() {  # <function> <plan> [args] -> its answer over those facts
     reader_q_step) _reader_hot_take "$_PROOF_RF_IX"; reader_v_step "$2"; printf '%s\n' "$READER_STEP"; return 0 ;;
     reader_q_approved) _reader_hot_take "$_PROOF_RF_IX"; reader_v_approved "$2" "${3:-}"; return ;;
   esac
-  ( reader_facts() { if [ "${2:-}" = - ]; then printf 'hot/v1\n%s\n' "$_PROOF_RF_IX"; elif [ -n "$_READER_AT_FILE" ]; then cat "$_READER_AT_FILE"
-      else printf '%s' "$_PROOF_FACTS"; fi; }
+  ( reader_facts() { if [ "${2:-}" = - ]; then printf 'hot/v1\n%s\n' "$_PROOF_RF_IX"; else proof_facts_read "$_READER_AT_FILE" "$_PROOF_FACTS"; fi; }
     "$@" )
 }
 

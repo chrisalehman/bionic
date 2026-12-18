@@ -162,7 +162,7 @@ agent_report_tail() {  # <transcript> -> the tail on stdout, nonzero if nothing 
 # adopt_fold: the open names (`roster_open_names`) of a roster, each field the last value its rows state; the id
 # off `identified`/`confirmed` rows only; the origin `adopted_from=` over `session=`, the session that dispatched.
 # `|`-joined, since the shell merges two empty tab-separated fields.
-adopt_fold() {  # <roster file> <ack ledger> -> name|id|type|deliverable|progress|cadence|launched_at|origin|plan|waiver|suites_source|done|lands_red|red_evidence|row|<source row: the merged list fields, row-shaped>
+adopt_fold() {  # <roster file> <ack ledger> -> name|id|type|deliverable|progress|cadence|launched_at|origin|plan|waiver|done|lands_red|red_evidence|row|<source row: the merged list fields, row-shaped>
   # The open set and the lists go through the environment: `-v` would read a backslash in a name as an escape.
   AF_OPEN="$(roster_open_names "$1" "$2")" AF_LISTS="$ROSTER_LIST_FIELDS" AF_SCHEMA="roster-state/${ROSTER_SCHEMA_VERSION}" awk "$_LINE_FIELDS_AWK"'
     BEGIN {
@@ -182,7 +182,6 @@ adopt_fold() {  # <roster file> <ack ledger> -> name|id|type|deliverable|progres
       v = line_kv_of($0, "adopted_from");  if (v != "") afrom[n]  = v
       v = line_kv_of($0, "waiver");        if (v != "") waiv[n]   = v
       for (li = 1; li <= nl; li++) { v = line_kv_of($0, lf[li]); if (v != "") lv[n, lf[li]] = v }
-      v = line_kv_of($0, "suites_source");  if (v != "") ssrc[n]   = v
       v = line_kv_of($0, "done");           if (v != "") dmark[n]  = v
       v = line_kv_of($0, "lands_red");      if (v != "") lred[n]   = v
       v = line_kv_of($0, "red_evidence");   if (v != "") revid[n]  = v
@@ -202,10 +201,10 @@ adopt_fold() {  # <roster file> <ack ledger> -> name|id|type|deliverable|progres
         # The source row goes last, row-shaped, so the tail of the caller read takes it whole.
         src = ENVIRON["AF_SCHEMA"]
         for (li = 1; li <= nl; li++) if ((n, lf[li]) in lv) src = src "|" lf[li] "=" lv[n, lf[li]]
-        printf "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n", n, id[n], stype[n], deliv[n], prog[n], cad[n], \
+        printf "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n", n, id[n], stype[n], deliv[n], prog[n], cad[n], \
                launch[n], ((n in afrom) ? afrom[n] : sess[n]), \
                ((n in hasplan) ? (plan[n] == "" ? "none" : plan[n]) : ""), waiv[n], \
-               ssrc[n], dmark[n], lred[n], revid[n], lrow[n], src
+               dmark[n], lred[n], revid[n], lrow[n], src
       }
     }
   ' "$1" 2>/dev/null
@@ -276,11 +275,11 @@ EOF
 
 # adopt_write_row appends the row the stop gates take ownership from (`status=identified`, `teammate_id=` the launching
 # session's `<name>@session-<id8>`). One O_APPEND `printf`, no lock. An id already adopted here is left alone.
-adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <progress> <cadence> <launched> <from-sid> <teammate address> <plan|none> <waiver> [<source row> [<suites_source> [<done> [<lands_red> <red_evidence> <row>]]]] -> 0 written/already there (ADOPT_WROTE yes/no), 1 not
+adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <progress> <cadence> <launched> <from-sid> <teammate address> <plan|none> <waiver> [<source row> [<done> [<lands_red> <red_evidence> <row>]]] -> 0 written/already there (ADOPT_WROTE yes/no), 1 not
   local f="$1" sid="$2" name="$3" id="$4" typ="$5" deliv="$6" prog="$7" cad="$8"
   local launch="$9" osid="${10}" addr="${11}" plan="${12:-none}" waiver="${13:-}" d
-  local src="${14:-}" ssrc="${15:-}" dmark="${16:-}"
-  local lred="${17:-}" revid="${18:-}" lrow="${19:-}"
+  local src="${14:-}" dmark="${15:-}"
+  local lred="${16:-}" revid="${17:-}" lrow="${18:-}"
   local -a RR_ARGS
   local ROW=""
   local -a LIST_FIELDS_ARGS
@@ -311,19 +310,13 @@ adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <pro
     roster_header >> "$f" 2>/dev/null && chmod 600 "$f" 2>/dev/null
   fi
   # Every value goes through `clean`: a `|` or newline would forge a field. A list field passes whole, its name
-  # given to `clean`. `files=`, `suites_allowed=` and `suites_source=` go as a group, only when the source had it:
-  # an empty budget and no budget key are different rows.
+  # given to `clean`, and only when the source had it: an empty list and no key are different rows.
   LIST_FIELDS_ARGS=()
   for lf in $ROSTER_LIST_FIELDS; do
     if row_has_key "$src" "$lf"; then
       LIST_FIELDS_ARGS+=("$lf=$(clean "$(line_field "$src" "$lf")" "$lf")")
     fi
   done
-  if [ -n "$ssrc" ] || row_has_key "$src" files || row_has_key "$src" suites_allowed; then
-    row_has_key "$src" files || LIST_FIELDS_ARGS+=("files=")
-    row_has_key "$src" suites_allowed || LIST_FIELDS_ARGS+=("suites_allowed=")
-    LIST_FIELDS_ARGS+=("suites_source=$(clean "$ssrc")")
-  fi
   # Empty fields are named: an omitted key and an empty one differ to a by-key reader.
   RR_ARGS=(
     status=identified
@@ -484,10 +477,8 @@ ADOPT_READERS
       ADOPT_VERDICTS=""; ADOPT_VERDICTS_READ=no
 
       while IFS='|' read -r RNAME RID RTYPE RDELIV RPROG RCAD RLAUNCH RORIG RPLAN RWAIVER \
-                            RSSRC RDONE RLRED RREVID RLROW RSRC; do
+                            RDONE RLRED RREVID RLROW RSRC; do
         [ -n "$RNAME" ] || continue
-        RSALLOW="$(line_field "$RSRC" suites_allowed)"
-        RREX="$(line_field "$RSRC" re_executes)"
 
         # Closure comes before the partition, our own rows included; an unreadable plan (2) is never adopted
         # nor counted closed.
@@ -682,7 +673,7 @@ ADOPT_READERS
               if adopt_write_row "$ADOPT_OWN_ROSTER" "$SESSION_ID" "$RNAME" "$RID" "$RTYPE" \
                    "$RDELIV" "$RPROG" "$RCAD" "$RLAUNCH" "$OSID" "$ADOPT_ADDR" \
                    "${ADOPT_OWN_PLAN:-none}" "$RWAIVER" \
-                   "$RSRC" "$RSSRC" "$RDONE" "$RLRED" "$RREVID" "$RLROW"; then
+                   "$RSRC" "$RDONE" "$RLRED" "$RREVID" "$RLROW"; then
                 ROW_JOURNALLED=yes
                 # A first adoption is an act by hand.
                 [ "$ADOPT_WROTE" = no ] || poker_hand adopt "${ADOPT_WHY:-the session $OSID was cleared and this session took over its agents}" \
@@ -753,13 +744,6 @@ ADOPT_READERS
         if run_load_row "$(run_row_of "$ADOPT_RF" "$RNAME")" "$ADOPT_RF"; then
           run_read
           printf '  run         : %s\n' "$(run_state_words)"
-        fi
-        # Both cells: a row may carry declared runs alone.
-        _AD_RUNS="$(clean "$RREX" re_executes)"
-        if [ -z "$RSALLOW" ] && [ -z "$_AD_RUNS" ]; then
-          printf '  budget      : none\n'
-        else
-          printf '  budget      : suites=%s runs=%s\n' "${RSALLOW:-none}" "${_AD_RUNS:-none}"
         fi
         printf '  deliverable : %s (%s)\n' "${RDELIV_ABS:-none declared}" \
           "$([ "$DELIV_PRESENT" = yes ] && echo 'on disk' || echo 'not on disk')"
@@ -1184,59 +1168,25 @@ EOF
     exit 0
   }
 
-  # `hold` is the standing answer to a stand-down, for a finished agent kept up on purpose: a copy of the
-  # name's row carrying `held=<at> <reason> fp=<fingerprint>`. While the fingerprint holds, the tick prints
-  # `held <name>` and orders no stop; a new launch, a rewritten deliverable or a new completion message voids
-  # it. The launch is copied, so the row stays MET.
-  # Exit 3 no session key; 0 unengaged; 1 refused; 2 unwritten. Bash wall: no subagent.
-  poker_verb_hold() {
-    SESSION_ID="$(session_id)" || SESSION_ID=""
-    if [ -z "$SESSION_ID" ]; then
-      die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
-      die "A hold answers for ONE session's roster, so without the key there is nothing to write."
-      exit 3
-    fi
-    if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
-      say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
-      exit 0
-    fi
-    REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
-    ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
-    if [ ! -f "$ROSTER_FILE" ] || [ -L "$ROSTER_FILE" ]; then
-      die "REFUSED — no row named $HOLD_NAME: this session has no roster at $ROSTER_FILE."
-      exit 1
-    fi
-    HOLD_ROW="$(grep '^roster-state/' "$ROSTER_FILE" 2>/dev/null \
-      | grep -F "|name=${HOLD_NAME}|" | tail -1)"
-    if [ -z "$HOLD_ROW" ]; then
-      die "REFUSED — no row named $HOLD_NAME on this session's roster ($ROSTER_FILE)."
-      exit 1
-    fi
-    SWEEPER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-sweeper.sh"
-    HOLD_VERDICT="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
-      bash "$SWEEPER" verdict "$HOLD_NAME" 2>/dev/null | grep -F "landing-verdict/v1|" | tail -1 )"
-    HOLD_STATE="$(line_field "$HOLD_VERDICT" state)"
-    if [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] || [ "$HOLD_STATE" != MET ]; then
-      die "REFUSED — $HOLD_NAME reads ${HOLD_STATE:-no verdict}$( [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] && printf ', closed'); a hold answers a stand-down, and only a MET, open row is stood down."
-      exit 1
-    fi
-    HOLD_TR="$(session_transcript "$SESSION_ID")" || HOLD_TR=""
-    HOLD_FP="$(hold_fingerprint "$HOLD_ROW" "$REPO_REAL" "$HOLD_TR")"
-    HOLD_NOW="$(iso_now)"
-    row_copy_args "$HOLD_ROW" "$SESSION_ID"
-    identity_args "$ROSTER_FILE" "$HOLD_NAME" "$HOLD_ROW"
-    HOLD_RR_ARGS=("${ROW_COPY_ARGS[@]}")
-    HOLD_RR_ARGS+=(${POKER_ID_ARGS[@]+"${POKER_ID_ARGS[@]}"})
-    HOLD_RR_ARGS+=("held=$HOLD_NOW $(clean "$HOLD_REASON") fp=$HOLD_FP")
-    HOLD_NEW_ROW="$(roster_row "${HOLD_RR_ARGS[@]}")" || HOLD_NEW_ROW=""
-    if [ -z "$HOLD_NEW_ROW" ]; then
-      die "REFUSED — could not build the held row for $HOLD_NAME."
-      exit 2
-    fi
-    printf '%s\n' "$HOLD_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || poker_unwritten "$ROSTER_FILE" "hold with the same arguments"
-    poker_hand hold "$HOLD_REASON" "name=$HOLD_NAME" 2>/dev/null || :
-    say "held — $HOLD_NAME stays up while its launch, deliverable and messages are unchanged (fp=$HOLD_FP); the tick prints it held and orders no stop: $ROSTER_FILE"
-    exit 0
+  # poker_hold_row <name> <reason> <fingerprint> -> the stand-down's answer on the roster: a copy of the name's row
+  # carrying `held=<at> <reason> fp=<fingerprint>`, so the slot owner reads the agent held, not ordered, and the stop
+  # wall asks nothing of it. The launch is copied, so the row stays MET. It leaves the hold's
+  # hand event. 0 written; 1 refused; 2 unwritten.
+  poker_hold_row() {
+    local sid repo f row now
+    sid="$(session_id)" || sid=""
+    [ -n "$sid" ] || { die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty), so no roster holds $1."; return 1; }
+    repo="$(project_root_or_refuse "$PWD")" || return 2
+    f="$(roster_path "$repo" "$sid")"
+    row="$( { [ -f "$f" ] && [ ! -L "$f" ]; } && grep '^roster-state/' "$f" 2>/dev/null | grep -F "|name=${1}|" | tail -1)"
+    [ -n "$row" ] || { die "REFUSED — no row named $1 on this session's roster ($f); the answer is recorded, and no slot is held."; return 1; }
+    now="$(iso_now)"
+    row_copy_args "$row" "$sid"
+    identity_args "$f" "$1" "$row"
+    row="$(roster_row "${ROW_COPY_ARGS[@]}" ${POKER_ID_ARGS[@]+"${POKER_ID_ARGS[@]}"} "held=$now $(clean "$2") fp=$3")" \
+      && [ -n "$row" ] || { die "REFUSED — could not build the held row for $1."; return 2; }
+    printf '%s\n' "$row" >> "$f" 2>/dev/null || poker_unwritten "$f" ""
+    poker_hand hold "$2" "name=$1" 2>/dev/null || :
   }
 
   # The rulings of lib/roster.sh; a teammate's ack carries the orchestrator's session key, so it finds this roster.
@@ -1286,19 +1236,18 @@ EOF
           esac
         fi
         rule_line() { printf 'bionic ruling %s for %s: read it with session-poker.sh rulings %s\n' "$RULE_ID" "$RULE_WRITER" "$RULE_WRITER"; }
-        [ -n "$RULE_FILES$RULE_SUITES" ] || { [ -z "$RULE_ID" ] || rule_line; exit 0; }
-        RULE_AM="$(AMEND_NAME="$RULE_WRITER" AMEND_FILES="$RULE_FILES" AMEND_SUITES="$RULE_SUITES" AMEND_NARROW="" \
-          AMEND_RUNS="" AMEND_BY="" AMEND_RULED=1 AMEND_REASON="granted by ruling${RULE_ID:+ $RULE_ID}" \
-          poker_verb_amend 2>&1)"; RULE_AM_RC=$?
-        RULE_GF="$(printf '%s' "$RULE_FILES" | awk 'NF' | paste -sd, -)"; RULE_GS="$(printf '%s' "$RULE_SUITES" | awk 'NF' | paste -sd, -)"
+        [ -n "$RULE_FILES" ] || { [ -z "$RULE_ID" ] || rule_line; exit 0; }
+        RULE_AM="$(AMEND_NAME="$RULE_WRITER" AMEND_FILES="$RULE_FILES" AMEND_BY="" AMEND_RULED=1 \
+          AMEND_REASON="granted by ruling${RULE_ID:+ $RULE_ID}" poker_verb_amend 2>&1)"; RULE_AM_RC=$?
+        RULE_GF="$(printf '%s' "$RULE_FILES" | awk 'NF' | paste -sd, -)"
         case "$RULE_AM_RC:$RULE_AM" in
           0:*"amended — "*) : ;;
           *) die "REFUSED — the grant could not widen $RULE_WRITER's row, so it is not written${RULE_ID:+ (the call $RULE_ID is recorded)}:"
              printf '%s\n' "${RULE_AM:-(amend said nothing)}" >&2
-             [ -z "$RULE_ID" ] || die "grant it alone once the row can carry it: bash ${HOOK_DIR}/session-poker.sh rule $RULE_WRITER${RULE_GF:+$(printf -- ' --files+ %s' ${RULE_GF//,/ })}${RULE_GS:+$(printf -- ' --suites+ %s' ${RULE_GS//,/ })}"
+             [ -z "$RULE_ID" ] || die "grant it alone once the row can carry it: bash ${HOOK_DIR}/session-poker.sh rule $RULE_WRITER$(printf -- ' --files+ %s' ${RULE_GF//,/ })"
              exit 2 ;;
         esac
-        RULE_ID="$(ruling_grant "$ROSTER_FILE" "$RULE_WRITER" ${RULE_GF:+"files=$RULE_GF"} ${RULE_GS:+"suites=$RULE_GS"})" \
+        RULE_ID="$(ruling_grant "$ROSTER_FILE" "$RULE_WRITER" "files=$RULE_GF")" \
           || rule_unwritten "; its row is widened, its grant unwritten"
         say "ruling $RULE_ID recorded for $RULE_WRITER, its row widened by the grant$RULE_SAID"
         rule_line

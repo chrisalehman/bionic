@@ -129,9 +129,9 @@ expect_eq "STATED-2 a sentence for a note, and one for an open S1, is refused (e
   "$ST_RN|$(fc_has "$ST_ON" "REFUSED — $FC_FID ")|$(fc_has "$ST_ON" 'no page shows')|$ST_R1|$(fc_has "$ST_O1" 'REFUSED — record/wave-x/adversarial-whole.md#1 ')|$(fc_has "$ST_O1" 'no page shows')|$(st_stated)"
 fc_record structure structure piece; fc_aw; fc_unpage
 
-section "§OWED-CHECKS: the card states each check owed before it, the whole-range release check, each planned whole run and each declared name, as run with its result and head, or not run"
+section "§OWED-CHECKS: the card states each check owed before it, the whole-range release check and each declared name, as run with its result and head, or not run"
 # fails-when: rr_facts drops the fact, so the card says nothing of a check that is owed; or a run behind the head counts.
-oc_rows() {  # <page> -> the page with the integrate row declaring copies and a planned whole run T4
+oc_rows() {  # <page> -> the page with the integrate row declaring copies, and a test row T4
   fc_inplace "$1" awk '/^\| T3 \| 8 \|/ { sub(/merge into main/, "merge into main · before-card: copies"); print
     print "| T4 | 5 | test | the whole run | T1 | 30 | REQ-1 | — | — |"; next } { print }'
 }
@@ -141,39 +141,18 @@ printf 'head=%s rc=0\nbase=%s (base-sha)\n' "$FC_R" "$FC_B" > "$FC_REC/release-c
 OC_L="release check over ${FC_B:0:8}..$FC_H8"
 fc_plan "$FC_GOOD
 $(oc_run main-copies "$FC_C" 0 "|card=copies")" "" oc_rows; fc_page --preview; OC_T="$(fc_tests)"
-expect_eq "OC-1 no run at the head: the release check, the planned whole run and the declared name each read not run, a run behind the head not counted" \
-  "yes|yes|yes|" "$(fc_has "$OC_T" "$OC_L — not run")|$(fc_has "$OC_T" "T4, a planned whole run — not run")|$(fc_has "$OC_T" "copies — not run")|$(fc_has "$OC_T" "copies — ran")"
+expect_eq "OC-1 no run at the head: the release check and the declared name each read not run, a run behind the head not counted" \
+  "yes|yes|" "$(fc_has "$OC_T" "$OC_L — not run")|$(fc_has "$OC_T" "copies — not run")|$(fc_has "$OC_T" "copies — ran")"
 fc_plan "$FC_GOOD
 $(fc_line check "$FC_R" 2026-10-12T14:20:00Z record/wave-x/release-check-oc.log)
-$(oc_run main-copies-2 "$FC_R" 0 "|card=copies")
-$(oc_run main-a.test.sh "$FC_R" 1 '|answers=T4')" "" oc_rows; fc_page --preview; OC_T="$(fc_tests)"
-expect_eq "OC-2 each run at the head: read as run with its result and head" "yes|yes|yes" \
-  "$(fc_has "$OC_T" "✅ $OC_L — ran rc=0 at $FC_H8")|$(fc_has "$OC_T" "✖️ T4, a planned whole run — ran rc=1 at $FC_H8")|$(fc_has "$OC_T" "✅ copies — ran rc=0 at $FC_H8")"
+$(oc_run main-copies-2 "$FC_R" 0 "|card=copies")" "" oc_rows; fc_page --preview; OC_T="$(fc_tests)"
+expect_eq "OC-2 each run at the head: read as run with its result and head" "yes|yes" \
+  "$(fc_has "$OC_T" "✅ $OC_L — ran rc=0 at $FC_H8")|$(fc_has "$OC_T" "✅ copies — ran rc=0 at $FC_H8")"
 oc_shape() { bash -c '. "$1/roots.sh"; bionic_need plan-read.sh plan_shape_faults; plan_shape_faults "$2"; echo "rc=$?"' _ "$FC_LIB" "$PFC" 2>/dev/null | paste -sd'|' -; }
 OC_S="$(oc_shape)"; sed -i.bak 's/^| T4 | 5 | test |/| T4 | 5 | tset |/' "$PFC"
 expect_eq "OC-3 the write hook's shape check admits the mark, and reads a planted fault in the same row" "rc=1|yes" "$OC_S|$(fc_has "$(oc_shape)" 'kind tset is not one of')"
 mv "$TMPROOT/oc-cfg" "$RFC/.bionic/config.yaml" 2>/dev/null || rm -f "$RFC/.bionic/config.yaml"
 fc_unpage "$FC_REC/release-check-oc.log" "$PFC.bak"
-oc_back_rows() {
-  fc_inplace "$1" awk '/^\| T3 \| 8 \|/ { print; print "| T7 | 5 | test | the whole run | T1 | 30 | REQ-1 | — | — |"
-    print "| T8 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |"; print "| T9 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |"; next } { print }'
-}
-OC_L1="$(s57_commit "$RFC" lib/x.sh 'a landing after the run')"
-OC_L2="$(s57_commit "$RFC" lib/x.sh 'a second landing after the run')"
-OC_SIDE="$(git -C "$RFC" commit-tree -p "$FC_B" -m 'a commit on a side branch' "$FC_B^{tree}")"
-oc_line() { fc_under Tests | sed 's/^ *//' | /usr/bin/grep -Fx -- "$1" || true; }
-oc_ans() { printf '%s %s — answered by the whole run at %s, rc=%s' "$@"; }
-fc_plan "$FC_GOOD
-$(oc_run main-whole "$FC_R" 0 '|answers=T7,T8,T9')" "" oc_back_rows; fc_page --preview
-expect_eq "OC-4 a whole run two landings behind the head, answering T7, T8 and T9: each reads answered by it at its head, none reads not run" \
-  "$(oc_ans ✅ 'T7, a planned whole run' "$FC_H8" 0)|$(oc_ans ✅ 'T8, a planned point run' "$FC_H8" 0)|$(oc_ans ✅ 'T9, a planned point run' "$FC_H8" 0)|" \
-  "$(oc_line "$(oc_ans ✅ 'T7, a planned whole run' "$FC_H8" 0)")|$(oc_line "$(oc_ans ✅ 'T8, a planned point run' "$FC_H8" 0)")|$(oc_line "$(oc_ans ✅ 'T9, a planned point run' "$FC_H8" 0)")|$(fc_under Tests | /usr/bin/grep 'planned.* — not run')"
-fc_plan "$FC_GOOD
-$(oc_run main-whole "$FC_R" 1 '|answers=T7')
-$(oc_run main-side "$OC_SIDE" 0 '|answers=T8')" "" oc_back_rows; fc_page --preview
-expect_eq "OC-5 a run on a side branch outside the head's history answers nothing, beside one inside it that answers and reads its failure" \
-  "$(oc_ans ✖️ 'T7, a planned whole run' "$FC_H8" 1)|❔ T8, a planned point run — not run|❔ T9, a planned point run — not run" \
-  "$(oc_line "$(oc_ans ✖️ 'T7, a planned whole run' "$FC_H8" 1)")|$(oc_line '❔ T8, a planned point run — not run')|$(oc_line '❔ T9, a planned point run — not run')"
 fc_reset
 
 section "§WAIVER-WORDS: a refuted criterion's waiver is the sentence stated for the finding that refutes it, the card is refused while there is none, and a limit the person carried is not put again (AC-16.1, AC-16.2)"
@@ -198,42 +177,18 @@ expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the c
   "0|1|0|1|yes|0" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -xF "  S2   $WW_SAID")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out gc -F 'AC-1.2')"
 fc_record evidence evidence piece; fc_retype; fc_unpage
 
-section "§RUNS: the scorecard counts the whole runs from their run lines, and the narrow minutes from the room events"
-# fails-when: whole runs counted from their proofs alone, so a stopped run or its booked copy is missed; or the narrow
-# minutes counted only while a row is ready.
-rr_run() { printf 'run/v1|ev=run|log=%s|head=%s|dirty=0|rc=%s|sha256=0|starter=orchestrator|%sat=2026-10-12T10:%s:00Z\n' "$@"; }  # <log> <head> <rc> <answer fields and a bar, or nothing> <minute>
-rr_rows() {  # <page> -> the page holding the planned whole runs: T5 a point, T9 the regression row
-  fc_after_t2 "$1" '| T5 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |\n| T9 | 5 | test | the whole run | T5 | 30 | REQ-1 | — | — |'
-}
-RR_W=record/wave-x
+section "§RUNS: the scorecard counts the narrow minutes from the room events"
+# fails-when: the narrow minutes are counted only while a row is ready, or from a leftover state's room.
 RR_EVS="$FC_GOOD
-$(rr_run $RR_W/point-run-T5-b.log "$FC_B" 0 'answers=T5|' 15)
-$(rr_run $RR_W/regression-run-T9.log "$FC_C" 0 'answers=T9|' 20)
-$(rr_run $RR_W/regression-run-u.log "$FC_C" 0 'answers=unplanned|unplanned=1/1|reason=a shared file changed|' 30)
-$(fc_line point "$FC_B" 2026-10-12T10:16:00Z $RR_W/point-run-T5-b.log)
-$(fc_line regression "$FC_C" 2026-10-12T10:21:00Z $RR_W/regression-run-T9.log)
-$(fc_line regression "$FC_C" 2026-10-12T10:31:00Z $RR_W/regression-run-u.log)
 run/v1|ev=room|free=4|waiting=3|running=1|at=2026-10-12T11:00:00Z
 run/v1|ev=room|free=0|waiting=3|running=5|at=2026-10-12T12:00:00Z"
-rr_score() { fc_in "$POKER" landing-report --scorecard "$PFC" 2>/dev/null | /usr/bin/grep -E '^(whole runs|waste):'; }
-rr_card() {  # <the stopped run's line> -> the scorecard's whole-runs and waste lines over the log holding it
-  fc_plan "$RR_EVS
-$1" "" rr_rows
-  rr_score
-}
-RR_OUT="$(rr_card "$(rr_run $RR_W/point-run-T5-a.log "$FC_B" 143 'answers=T5|' 10)")"
-expect_contains "RUNS-1 AC-13.1 two planned rows run, one unplanned run and one stopped, three proofs: the stopped run is without a result" \
-  "whole runs: 2 planned, 1 unplanned, 1 without a result · target 2 planned, at most 1 unplanned" "$RR_OUT"
+rr_score() { fc_in "$POKER" landing-report --scorecard "$PFC" 2>/dev/null | /usr/bin/grep -E '^waste:'; }
+fc_plan "$RR_EVS"
 expect_contains "RUNS-2 AC-13.4 room for four, three rows waiting and one running for 60 minutes, then none free: narrow 60 min" \
-  "narrow 60 min" "$RR_OUT"
-expect_contains "RUNS-3 a detached run stopped before its verb wrote its line is read from its booked copy, without a result" \
-  "whole runs: 2 planned, 1 unplanned, 1 without a result" "$(rr_card "$(rr_run ".bionic/tmp/runs/point-T5_${FC_B:0:8}-run.sh.log" "$FC_B" 143 '' 10)")"
-fc_plan "$RR_EVS" "" rr_rows
-RR_U="whole|n=9|run/v1|ev=run|log=$RR_W/point-run-T5-b.log|answers=unplanned|at=2026-10-12T10:50:00Z"
-RR_PL="$(rp_plant lists "$RR_U" "$RR_U")"; RR_PS="$(rp_plant state 'sum|of=room|n=2|s=0|t=36000|last=1|on=1|w=')"
-expect_eq "RUNS-4 an unplanned run doubled in a leftover of the lists beside the copy and ten hours of room in a leftover state change neither scorecard line" \
-  "2|1|whole runs: 2 planned, 1 unplanned, 0 without a result · target 2 planned, at most 1 unplanned|yes" \
-  "$(gc '^whole|.*answers=unplanned' "$RR_PL" 2>/dev/null)|$(gc '^sum|of=room|.*t=36000' "$RR_PS" 2>/dev/null)|$(rr_score | tee "$TMPROOT/rr4" | /usr/bin/grep '^whole runs:')|$(fc_has "$(cat "$TMPROOT/rr4")" 'narrow 60 min')"
+  "narrow 60 min" "$(rr_score)"
+RR_PS="$(rp_plant state 'sum|of=room|n=2|s=0|t=36000|last=1|on=1|w=')"
+expect_eq "RUNS-4 ten hours of room in a leftover state change no narrow minute" "1|yes" \
+  "$(gc '^sum|of=room|.*t=36000' "$RR_PS" 2>/dev/null)|$(fc_has "$(rr_score)" 'narrow 60 min')"
 
 section "§OVERRUNS: the card lists each overrun line of the run's log with its budget, number and row"
 # fails-when: the card reads overruns from the plan's text instead of the run's log, so one the log holds is absent,
@@ -301,11 +256,11 @@ for ((i = 1; i <= 70; i++)); do fc_published "T$((100 + i))" "$(s57_commit "$RFC
 fc_plan "$CN_EVS
 $(awk 'BEGIN { for (i = 0; i < 7; i++) printf "run/v1|ev=hand|what=amend|name=sc-%d|by=fixture|why=one more file|at=2026-10-12T16:00:0%dZ\n", i, i }')" "" sc_criteria
 rm -f "$FC_REC/hand-acts.md"; fc_page --preview; SC_OUT="$FC_OUT"
-expect_eq "SC-0 precondition: 70 landings green past the whole run, 200 acts by hand (171 amends and 29 bypasses), every criterion proved, and the card renders" \
-  "70|yes|yes|0" "$(bash "$FC_READER" "$PFC" head-proof 2>/dev/null | gc '^landing .* green$')|$(fc_has "$SC_OUT" 'run.so-far: 200 acts taken by hand')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
+expect_eq "SC-0 precondition: 70 landings of code past the whole run, 200 acts by hand (171 amends and 29 bypasses), every criterion proved, and the card renders" \
+  "70|yes|yes|0" "$(bash "$FC_READER" "$PFC" head-proof 2>/dev/null | gc '^landing .* code$')|$(fc_has "$SC_OUT" 'run.so-far: 200 acts taken by hand')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
 expect_eq "SC-1 AC-15.1 the card is at most 100 lines" "yes" "$(printf '%s\n' "$SC_OUT" | wc -l | awk '{ print ($1 <= 100 ? "yes" : "no, " $1 " lines") }')"
 expect_eq "SC-2 …one line counts the 70 landings, and no line holds a landing's suite list" "1|0" \
-  "$(printf '%s\n' "$SC_OUT" | gc '70 landings since the whole run: 70 green, 0 red, 0 with no run$')|$(printf '%s\n' "$SC_OUT" | gc 'suites=')"
+  "$(printf '%s\n' "$SC_OUT" | gc '70 landings since the whole run: 70 of code$')|$(printf '%s\n' "$SC_OUT" | gc 'suites=')"
 fc_reset
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/hand-acts.md"
 
@@ -382,8 +337,8 @@ expect_eq "RC-0 precondition: the card counts six calls in five sorts" \
   "0|Orchestrator's calls — 1 fourth-fix call · 1 raise of the fix cap · 1 repeated full run · 2 tasks added · 1 raise by the person — record/wave-x/calls.md" \
   "$FC_RC|$(fc_call_lines | fc_flat)"
 RC_ALL="$(rn_counts 2026-10-15T00:00:00Z)"
-expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the card's, the waived criterion apart from the met, the point's run and the regression's, proved twice" \
-  "run: tasks=3 landed=2 planned=3 added=0 · full-runs=2 · criteria=2 met=1 waived=1 · calls=6 born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" \
+expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the card's, the waived criterion apart from the met, the regression's run the one full run, a proof of the point kind none" \
+  "run: tasks=3 landed=2 planned=3 added=0 · full-runs=1 · criteria=2 met=1 waived=1 · calls=6 born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" \
   "$RC_ALL"
 expect_eq "RC-2 at 10:41:30 only T1's landing and the raise are written by then: T2's landing, the later calls, the waiver and the full run are not counted" \
   "run: tasks=3 landed=1 planned=3 added=0 · full-runs=0 · criteria=2 met=1 waived=0 · calls=1 raise=1" \
@@ -804,7 +759,7 @@ expect_eq "WF-8b …naming release: approved and the copy's question" "yes|yes" 
 wf_late() { BIONIC_NOW_EPOCH=4102444800 wf_rel "$WF_COPY: approved" ${WF_M}c$1 2099 approve "$WF_COPY"; wf_rel approved ${WF_M}d$1 2101 "${@:2}"; WF_R="$WF_R|$(fc_appr release | gc ${WF_M}d$1)"; }  # <n> <verb>...
 wf_late 1 reply
 expect_eq "WF-8c …still refused once the copy's ask closed in 2100, and approved typed after it approves" "0|1|1" "$WF_R"
-wf_9() { fc_plan "$(fc_floor "$FC_B" a.test.sh)"; fc_typed; fc_relask; fc_ap "$WF_COPY"; wf_rel approved ${WF_M}b4 2099 approve release; }
+wf_9() { fc_plan "$FC_GOOD"; fc_typed; fc_relask; fc_ap "$WF_COPY"; wf_rel approved ${WF_M}b4 2099 approve release; }
 wf_9
 expect_eq "WF-9 approve release, a copy's ask opened after its own: a plain approved is refused, naming release: approved" "1|0|yes" "$WF_R|$(fc_has "$OUT" '"release: approved"')"
 wf_rel 'release: approved' ${WF_M}b5 2099 approve release
@@ -824,6 +779,46 @@ fc_ask budget:tests 'tests over'; fc_page
 expect_eq "SH-2 drawn again, the card lists the budget's ask, not its own" "0|1" "$FC_RC|$(fc_out gc 'Not by reply')"
 fc_crit w-late adversarial record/wave-x/adversarial.md; fc_page; fc_typed_id "$FC_WR" ${WF_M}e0; fc_reply; SH_R="$RC|$(fc_has "$OUT" "was withdrawn")"; fc_ap release
 expect_eq "SH-3 an early draw withdraws the page: no reply or approve release approves, and the refusal says it was withdrawn" "1|yes|0" "$SH_R|$(fc_nrel)"
+fc_reset; fc_unpage; fc_retype
+
+section "§PROVEN: the release is approved and published only on a proven version, and a refusal names the follower's state and the next step (AC-4.1)"
+# fails-when: approve or publish goes on over a version no whole run proves, or a refusal names no follower state;
+# a version a whole run proves is refused.
+pv_plan() { fc_plan "$1
+$(fc_reads "$FC_C")"; }  # <events> -> the run at the working head with its readings
+pv_has() { local r; r="$(fc_has "$1" "$2")"; printf '%s' "${r:-no}"; }  # <haystack> <needle> -> yes or no
+pv_signed() { printf 'run/v1|ev=approval|key=release|head=%s|by=me|said=ship|at=2026-10-12T14:00:00Z\n' "$FC_R" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"; }  # -> the log holds an approval of the release at the working head
+pv_ap() { fc_relask; fc_typed_id approved "60000000-0000-4000-8000-0000000001$1"; fc_ap release; }  # <n> -> the approval tried on the typed answer
+FC_PVF="run/v1|ev=follow|head=$FC_R|result=red|log=record/wave-x/follow-$FC_R.log|red=a.test.sh|at=2026-10-12T12:50:00Z"
+pv_plan "$(fc_floor "$FC_B")"; pv_ap 01
+expect_eq "PV-1 AC-4.1 a whole run behind the working head, no follower started: approve release is refused (exit 1), none written, the follower's state and the next step named" "1|0|yes|yes" \
+  "$RC|$(fc_nrel)|$(fc_has "$OUT" 'the follower not started')|$(fc_has "$OUT" 'the next tick starts it')"
+pv_plan "$(fc_floor "$FC_B")
+$FC_PVF"; pv_ap 02
+expect_eq "PV-2 …a red result of the follower at that head: refused, naming it red and on which file" "1|0|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "red at ${FC_R:0:8} on a.test.sh")"
+pv_plan "$(fc_floor "$FC_B")"
+PV_LOCK="$(fc_lib '. "$1/line.sh"; . "$1/follow.sh"; _follow_lock "$(line_record "$2")"')"; mkdir -p "$PV_LOCK"; printf '%s:\n' "$$" > "$PV_LOCK/holder"; printf '%s\n' "$FC_R" > "$PV_LOCK/head"
+pv_ap 03
+rm -rf "$PV_LOCK"
+expect_eq "PV-3 …a follower running at it: refused, naming it running and to ask again when it has finished" "1|0|yes|yes" \
+  "$RC|$(fc_nrel)|$(fc_has "$OUT" "the follower runs at ${FC_R:0:8}")|$(fc_has "$OUT" 'ask again when it has finished')"
+pv_plan "$(fc_floor "$FC_B")"; pv_signed
+poke "$RFC" publish
+expect_eq "PV-4 publish over that version, an approval of it in the log: refused (exit 1) on the version, nothing pushed" "1|yes|no" "$RC|$(fc_has "$OUT" 'publish leaves the machine only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
+fc_plan "$FC_GOOD"; pv_signed
+poke "$RFC" publish
+expect_eq "PV-5 …a whole run at the head proves it: publish is not refused on the version, and goes on to the next step, which ends at the missing remote with nothing pushed" "no|yes" \
+  "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
+fc_plan "$FC_GOOD"; pv_ap 05
+expect_eq "PV-6 …and approve release on it goes on (exit 0), writing the approval" "0|1" "$RC|$(fc_nrel)"
+# fails-when: the release is approved with a change no reviewer has read, or the refusal names no range and no record.
+PV_D="$(s57_commit "$RFC" lib/x.sh 'T4: a change after the reads')"
+fc_plan "$(fc_floor "$PV_D")
+$(fc_reads "$FC_C")"; pv_ap 07
+expect_eq "PV-7 AC-17.3 a whole run proves the head, and the reviews read to C alone: approve release is refused (exit 1), none written, naming the unread range and the record that reads it" \
+  "1|0|yes|yes" "$RC|$(fc_nrel)|$(pv_has "$OUT" "${FC_C:0:8}..${PV_D:0:8}")|$(pv_has "$OUT" 'record/wave-x/adversarial')"
+fc_page --preview
+expect_eq "PV-7b …and the card asks no release, saying why" "yes" "$(fc_has "$(printf '%s' "$FC_OUT" | tr '\n' ' ' | tr -s ' ')" "is not asked: a change is unread")"
 fc_reset; fc_unpage; fc_retype
 
 finish

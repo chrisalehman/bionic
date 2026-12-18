@@ -267,7 +267,7 @@ s8_fixture() {  # -> a git project, on main, with a delivered row whose tree tou
     roster_header
     roster_row_fixture status=identified session="$SID" name=s8-writer agent_id="$AID" \
       deliverable=.bionic/docs/record/s8.md launched_at=2026-09-01T00:00:00Z \
-      subagent_type=bionic:implementor files=declared/ suites_allowed=none suites_source=declared \
+      subagent_type=bionic:implementor files=declared/ \
       tool_use_id=toolu_S8
   } > "$d/.bionic/tmp/roster-$SID.state"
   mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8.md"
@@ -319,7 +319,7 @@ s8f_fixture() {  # <files= value> -> a project whose delivered tree touched only
     roster_header
     roster_row_fixture status=identified session="$SID" name=s8f-writer agent_id="$AID" \
       deliverable=.bionic/docs/record/s8f.md launched_at=2026-09-01T00:00:00Z \
-      subagent_type=bionic:implementor files="$1" suites_allowed=none suites_source=declared \
+      subagent_type=bionic:implementor files="$1" \
       tool_use_id=toolu_S8F
   } > "$d/.bionic/tmp/roster-$SID.state"
   mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8f.md"
@@ -353,7 +353,7 @@ s8g_fixture() {  # <base recorded: yes or empty> -> a project whose writer's tre
   seal_fixture "$p" "$l"
   { roster_header
     roster_row_fixture status=identified session="$SID" name=s8g-writer agent_id="$AID" deliverable=.bionic/docs/record/s8g.md \
-      launched_at=2026-09-01T00:00:00Z subagent_type=bionic:implementor files=declared/ suites_allowed=none suites_source=declared tool_use_id=toolu_S8G
+      launched_at=2026-09-01T00:00:00Z subagent_type=bionic:implementor files=declared/ tool_use_id=toolu_S8G
   } > "$d/.bionic/tmp/roster-$SID.state"
   mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8g.md"
   printf '%s' "$d"
@@ -678,9 +678,9 @@ LO3_PAGE="$(grep -F 'The kinds, the person' "$BIONIC_SKILLS_DIR/canonical-sdlc/d
 expect_contains "LO3 meta: the search finds a name that stands, the tick's scheduler" "poker/tick.sh" "$(lo3_find tick_schedule)"
 expect_eq "LO3 AC-26.2 no file holds the stand-down for the load, its hold test, its name or its words" "" \
   "$(lo3_find tick_load_standdown)$(lo3_find tick_load_held)$(lo3_find SD_LOAD_NAME)$(lo3_find 'stood down for the load')"
-expect_contains "LO3a meta: the composer's order reads STANDDOWN then RETURNED" " STANDDOWN RETURNED " "$LO3_ORDER"
+expect_contains "LO3a meta: the composer's order reads STANDDOWN, BREAK, then RETURNED" " STANDDOWN BREAK RETURNED " "$LO3_ORDER"
 expect_absent "LO3b …and ranks no kind LOAD" " LOAD " "$LO3_ORDER"
-expect_contains "LO3c meta: the dispatch page lists the kinds, STANDDOWN then RETURNED" "STANDDOWN, RETURNED," "$LO3_PAGE"
+expect_contains "LO3c meta: the dispatch page lists the kinds, STANDDOWN, BREAK, then RETURNED" "STANDDOWN, BREAK, RETURNED," "$LO3_PAGE"
 expect_absent "LO3d …and lists no kind LOAD" " LOAD," "$LO3_PAGE"
 
 section "UB: unbound means no run — two plans, two sessions, the real Stop per session (wave-23-fixit-1810, REQ-1, AC-1.1/AC-1.2)"

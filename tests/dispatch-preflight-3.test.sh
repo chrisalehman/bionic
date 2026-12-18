@@ -20,14 +20,14 @@ section "§combined-deny — every fault one refusal on the deny wire, the first
 # several-fault detail, or a lone fault loses its own Fix: block.
 expect_empty "§combined-deny the verbose knob is UNSET for every arm here" "${BIONIC_WALL_VERBOSE:-}"
 CD_TWO='Your task: review the wave.
-Expected duration: 20 minutes'
+Expected duration: soon'
 REPO=$(make_repo rcombdeny yes); write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$CD_TWO" "denybot")"
 expect_eq "§combined-deny a two-fault brief is denied, exit 0, one object on stdout" "deny|0|1" \
   "$GATE_VERDICT|$GATE_ST|$(printf '%s\n' "$GATE_OUT" | /usr/bin/grep -c . || true)"
 expect_eq "§combined-deny …one refusal line on the user stream" "1" "$(printf '%s\n' "$GATE_ERR" | /usr/bin/grep -c '^bionic: ' || true)"
 expect_contains "§combined-deny …the first fault is its line" "names no deliverable" "$GATE_ERR"
-expect_contains "§combined-deny …the second rides the detail as one line" "declares no Files: and no Suites: (declare Suites:)" "$GATE_REASON"
+expect_contains "§combined-deny …the second rides the detail as one line" "states no time the tool can read (add Expected duration:)" "$GATE_REASON"
 expect_absent "§combined-deny …no lecture per fault (beside the second fault's line)" "Fix: " "$GATE_REASON"
 # RECORD FIRST: a refusal leaves no live row, but the launching line and the refused line closing it both stand.
 CD_RP="$(roster_path "$REPO" "$SID_A")"
@@ -35,10 +35,26 @@ expect_status "§combined-deny …and leaves no live roster row" "0" "$(roster_r
 expect_status "§combined-deny …but records the launch then closes it: every launching matched by its refused" "closed" "$(roster_refusal_closed "$CD_RP")"
 REPO=$(make_repo rcombdeny2 yes); write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build it.
-Expected duration: ~15 minutes.
-Suites: tests/widget.test.sh" "denybot2")"
-expect_eq "§combined-deny a single-fault brief refuses on the same wire" "deny|0" "$GATE_VERDICT|$GATE_ST"
+Expected duration: ~15 minutes." "denybot2")"
+expect_eq "§combined-deny a brief naming neither files nor an artifact refuses on the same wire, for one fault" "deny|0" "$GATE_VERDICT|$GATE_ST"
 expect_contains "§combined-deny …carrying its arm's own Fix: block" "Fix: declare one durable artifact path" "$GATE_REASON"
+# A brief names no tests: an artifact alone, or files alone beside it, is a whole contract.
+# fails-when: a brief naming no test is refused, or its row carries a field for one.
+REPO=$(make_repo rnotests yes); write_attestation "$REPO" "$SID_A"
+run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build it.
+Expected artifact: .bionic/docs/record/w99-notests.md
+Expected duration: ~15 minutes." "notestsbot")"
+NT_ROW="$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)"
+expect_eq "§combined-deny a brief naming an artifact, no files and no tests is admitted" "allow|0" "$GATE_VERDICT|$GATE_ST"
+expect_eq "§combined-deny …its row carries the artifact and no test field" ".bionic/docs/record/w99-notests.md|0" \
+  "$(roster_field "$NT_ROW" deliverable)|$(printf '%s' "$NT_ROW" | /usr/bin/grep -cE '[|](suites_allowed|suites_source|re_executes)=' || true)"
+REPO=$(make_repo rnotests2 yes); write_attestation "$REPO" "$SID_A"
+run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build it.
+Expected artifact: .bionic/docs/record/w99-notests.md
+Files: payload/scripts/lib/widget.sh
+Expected duration: ~15 minutes." "notestsbot2")"
+expect_eq "§combined-deny …and so is one naming files and no tests, its files on its row" "allow|payload/scripts/lib/widget.sh" \
+  "$GATE_VERDICT|$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" files)"
 # A WATCH RECORD OVER A DEAD WATCHER is a state fault: the watch wall refuses it (lib/patrol.sh `watch_verdict`).
 cd_dead_watch() {  # <repo>
   printf 'state=watching\npid=999999\nstart=Thu Jan  1 00:00:00 2026\nat=2026-01-01T00:00:00Z\n' > "$1/.bionic/tmp/watch-$SID_A.state"
@@ -130,13 +146,9 @@ expect_status "§scaffold …and its cadence is filled alongside it (T17)" \
 
 REPO=$(make_repo rscaff2 yes)
 write_attestation "$REPO" "$SID_A"
-expect_contains "§scaffold the Files: variant carries the scaffold's Suites: line too" \
-  "Suites: none" "$SCAFFOLD_FILES"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$SCAFFOLD_FILES" "scaffoldbot2")"
 expect_status "§scaffold the Files: variant DISPATCHES" \
   "0" "$GATE_ST"
-expect_status "§scaffold …and the budget is the brief's own Suites: line" "none" \
-  "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" suites_allowed)"
 
 REPO=$(make_repo rscaff3 yes)
 write_attestation "$REPO" "$SID_A"
@@ -174,13 +186,17 @@ REPO=$(make_repo rdur3 yes); write_attestation "$REPO" "$SID_A"
 du_run "$REPO" "${BRIEF_FULL//~25 minutes/soon}" durbot3
 expect_contains "du3 a duration the tool cannot read is denied with the value" "Expected duration: soon" "$GATE_REASON"
 
-section "§message — after approval the orchestrator reaches an open writer only by a line the tool wrote"
-# The same wall takes SendMessage: a message from the orchestrator to an open writer of the bound, approved run passes
-# only as one of three fixed lines; a reader, a closed or landed writer, a peer off the roster, an agent's message, a
-# structured body and any message before approval pass. FIXTURES: make_repo's approved, bound session; a roster of a
-# writer with a row, a researcher, an Explore, a writer of an unknown type, a landed writer and an acked one. SYNTHESIZED.
-# fails-when: a free body to a writer passes, a fixed line is refused, the writer test reads a list of its own instead of
-# role_is_readonly (mg-unknown, mg-explore), or a message the arm has no business with is refused.
+section "§message — after approval a free body to an open writer is recorded as its ruling; the tool's own lines are not"
+# The same wall takes SendMessage: a message from the orchestrator to an open writer of the bound, approved run passes,
+# and a body that is none of the lines the tool writes is recorded in the run as that writer's ruling (`by=message`).
+# The ruling reads shown at once when the writer's turn has ended, since its next turn is the message; it stays unread,
+# for the push on the writer's next tool result, while the writer works. A reader, a closed or landed writer, a peer off
+# the roster, an agent's message, a structured body and any message before approval record nothing. FIXTURES:
+# make_repo's approved, bound session; a roster of a writer with a row, an ended writer, a researcher, an Explore, a
+# writer of an unknown type, a landed writer and an acked one. SYNTHESIZED.
+# fails-when: a free body to a writer records no ruling or is refused, one to an ended writer stays unread or one to a
+# working writer reads shown, a fixed line records a ruling, the writer test reads a list of its own instead of
+# role_is_readonly (mg-unknown, mg-explore), or a message the arm has no business with records one.
 mg_row() {  # <repo> <name> <type> [<key=value>...] -> one launch row of the bound plan
   local f; f="$(roster_path "$1" "$SID_A")"; mkdir -p "${f%/*}"
   roster_row status=intended "session=$SID_A" "name=$2" "agent_id=ag-$2" launched_at=2026-09-02T00:00:00Z \
@@ -200,50 +216,61 @@ mg_send() {  # <to> <body> [<agent_id>] -> the verdict; the user stream in $SAND
 }
 mg_err() { cat "$SANDBOX/.mg.err"; }
 MG=$(make_repo rmsg yes)
+MG_L="$(run_log "$MG/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md")"
+mg_cnt() { /usr/bin/grep -c '|ev=ruling|.*|by=message|' "$MG_L" || true; }  # <- message rulings recorded so far
+mg_sr() {  # <to> <body> [<agent_id>] -> the verdict and the message rulings it recorded: allow|1
+  local b v; b="$(mg_cnt)"; v="$(mg_send "$@")"; printf '%s|%s' "$v" "$(($(mg_cnt) - b))"
+}
 mg_row "$MG" w-T5 bionic:senior-implementor row=T5
 mg_row "$MG" r-scan bionic:researcher
 mg_row "$MG" x-look Explore
 mg_row "$MG" g-T8 general-purpose row=T8
 mg_row "$MG" w-T6 bionic:implementor row=T6 landed=0123456789abcdef0123456789abcdef01234567 landed_at=2026-09-02T01:00:00Z
 mg_row "$MG" w-T7 bionic:implementor row=T7
+mg_row "$MG" w-T10 bionic:implementor row=T10
+printf 'turn-end/v1|at=2026-09-02T02:00:00Z|session=%s|name=w-T10|agent_id=ag-w-T10|state=MET\n' "$SID_A" >> "$(roster_path "$MG" "$SID_A")"
 printf 'sweeper-ledger/v1|event=ack|name=w-T7|at=2026-09-03T00:00:00Z\n' > "$MG/.bionic/tmp/sweeper-$SID_A.state"
 MG_FREE='T67 landed on your files; merge the wave head before ready'
 MG_RULE='bionic ruling r1765190000-T17x for w-T5: read it with session-poker.sh rulings w-T5'
-expect_eq "mg-free a free body to the writer is refused on exit 2" "exit2" "$(mg_send w-T5 "$MG_FREE")"
-expect_contains "mg-free …in the checkpoint voice, naming the verb that records it" \
-  "checkpoint: a message to writer w-T5 during the build is a recorded ruling — " "$(mg_err)"
-expect_contains "mg-free …and the line to send after" "session-poker.sh rule w-T5 '<text>'" "$(mg_err)"
-expect_eq "mg-rule the ruling line rule prints passes" "allow" "$(mg_send w-T5 "$MG_RULE")"
-expect_eq "mg-rule.b …the same line naming another writer is refused" "exit2" \
-  "$(mg_send w-T5 "${MG_RULE//w-T5/w-T9}")"
-expect_eq "mg-rule.c …and the line with a second, free line under it" "exit2" "$(mg_send w-T5 "$MG_RULE
+expect_eq "mg-free a free body to a working writer passes and records one ruling" "allow|1" "$(mg_sr w-T5 "$MG_FREE")"
+expect_eq "mg-free.b …on no user stream (the orchestrator sends no second line)" "" "$(mg_err)"
+expect_eq "mg-free.c …the ruling is the writer's, by the message, its text the body" "1" \
+  "$(/usr/bin/grep -c "|ev=ruling|id=r[0-9-]*|row=T5|writer=w-T5|recorded=[0-9]*|by=message|text=$MG_FREE|at=" "$MG_L" || true)"
+expect_eq "mg-free.d …and it is unread: the writer is working, so the push carries it" "0" \
+  "$(/usr/bin/grep -c '|writer=w-T5|.*shown-by=message' "$MG_L" || true)"
+expect_status "mg-free.e …and the push's pending flag stands" "yes" "$([ -e "$MG/.bionic/tmp/ruling-pending-$SID_A.state" ] && echo yes)"
+expect_eq "mg-idle a free body to a writer whose turn has ended records one ruling" "allow|1" "$(mg_sr w-T10 "$MG_FREE")"
+expect_eq "mg-idle.b …and reads it shown at once, by the message, so no alert follows" "1" \
+  "$(/usr/bin/grep -c '|writer=w-T10|shown=[0-9]*|shown-by=message|' "$MG_L" || true)"
+expect_eq "mg-rule the ruling line rule prints passes and records nothing" "allow|0" "$(mg_sr w-T5 "$MG_RULE")"
+expect_eq "mg-rule.b …the same line naming another writer is a free body" "allow|1" \
+  "$(mg_sr w-T5 "${MG_RULE//w-T5/w-T9}")"
+expect_eq "mg-rule.c …and so is the line with a second line under it" "allow|1" "$(mg_sr w-T5 "$MG_RULE
 $MG_FREE")"
-expect_eq "mg-ret the tick's RETURNED line for the writer's row passes" "allow" \
-  "$(mg_send w-T5 'RETURNED T5 conflict /tmp/line/T5.check.log')"
-expect_eq "mg-ret.b …another row's is refused" "exit2" "$(mg_send w-T5 'RETURNED T9 conflict /tmp/line/T9.check.log')"
-expect_eq "mg-unmet the tick's UNMET line passes" "allow" \
-  "$(mg_send w-T5 'UNMET w-T5 — its turn ended at 2026-09-02T02:00:00Z and its contract is unmet')"
+expect_eq "mg-ret the tick's RETURNED line for the writer's row passes and records nothing" "allow|0" \
+  "$(mg_sr w-T5 'RETURNED T5 conflict /tmp/line/T5.check.log')"
+expect_eq "mg-ret.b …another row's is a free body" "allow|1" "$(mg_sr w-T5 'RETURNED T9 conflict /tmp/line/T9.check.log')"
+expect_eq "mg-unmet the tick's UNMET line passes and records nothing" "allow|0" \
+  "$(mg_sr w-T5 'UNMET w-T5 — its turn ended at 2026-09-02T02:00:00Z and its contract is unmet')"
 MG_SHA=0123456789abcdef0123456789abcdef01234567
-expect_eq "mg-land the tick's LANDED line for another row passes" "allow" "$(mg_send w-T5 "LANDED T9 $MG_SHA")"
+expect_eq "mg-land the tick's LANDED line for another row passes and records nothing" "allow|0" "$(mg_sr w-T5 "LANDED T9 $MG_SHA")"
 # The words are lib/line.sh `line_quick_words`, their one home, read in a child so the suite loads no landing line.
 MG_QW="$(bash -c '. "$1" >/dev/null 2>&1 && line_quick_words' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh")"
 expect_nonempty "mg-land.b-pre the quick-checks words are read from their one home" "$MG_QW"
-expect_eq "mg-land.b …and with the quick-checks words the tick adds" "allow" "$(mg_send w-T5 "LANDED T9 $MG_SHA — $MG_QW")"
-expect_eq "mg-land.c a LANDED line with free words after the commit is refused" "exit2" \
-  "$(mg_send w-T5 "LANDED T9 $MG_SHA — merge the wave head before ready")"
-expect_eq "mg-land.d …and one with no commit" "exit2" "$(mg_send w-T5 'LANDED T9 — merge the wave head before ready')"
-expect_contains "mg-land.e the refusal names the LANDED line beside RETURNED and UNMET" \
-  "the tick's RETURNED, UNMET or LANDED line, sent as printed" "$(mg_err)"
-expect_eq "mg-ref the writer named with a ref is still the writer" "exit2" "$(mg_send 'w-T5 [3fa9c1]' "$MG_FREE")"
-expect_eq "mg-id …and so is the writer named by its agent id" "exit2" "$(mg_send ag-w-T5 "$MG_FREE")"
-expect_eq "mg-unknown a writer of a type no role names is a writer" "exit2" "$(mg_send g-T8 "$MG_FREE")"
-expect_eq "mg-reader a researcher is messaged freely" "allow|" "$(mg_send r-scan "$MG_FREE")|$(mg_err)"
-expect_eq "mg-explore …so is Explore, read-only by the same set" "allow" "$(mg_send x-look "$MG_FREE")"
-expect_eq "mg-landed a writer whose work landed is messaged freely" "allow" "$(mg_send w-T6 "$MG_FREE")"
-expect_eq "mg-closed …and an acked one" "allow" "$(mg_send w-T7 "$MG_FREE")"
-expect_eq "mg-peer a name off the roster passes" "allow|" "$(mg_send other-session "$MG_FREE")|$(mg_err)"
-expect_eq "mg-agent a writer's message to the orchestrator passes" "allow" "$(mg_send main "$MG_FREE" ag-w-T5)"
-expect_eq "mg-agent.b …and an agent's to the writer" "allow" "$(mg_send w-T5 "$MG_FREE" ag-r-scan)"
+expect_eq "mg-land.b …and with the quick-checks words the tick adds" "allow|0" "$(mg_sr w-T5 "LANDED T9 $MG_SHA — $MG_QW")"
+expect_eq "mg-land.c a LANDED line with free words after the commit is a free body" "allow|1" \
+  "$(mg_sr w-T5 "LANDED T9 $MG_SHA — merge the wave head before ready")"
+expect_eq "mg-land.d …and so is one with no commit" "allow|1" "$(mg_sr w-T5 'LANDED T9 — merge the wave head before ready')"
+expect_eq "mg-ref the writer named with a ref is still the writer" "allow|1" "$(mg_sr 'w-T5 [3fa9c1]' "$MG_FREE")"
+expect_eq "mg-id …and so is the writer named by its agent id" "allow|1" "$(mg_sr ag-w-T5 "$MG_FREE")"
+expect_eq "mg-unknown a writer of a type no role names is a writer" "allow|1" "$(mg_sr g-T8 "$MG_FREE")"
+expect_eq "mg-reader a researcher is messaged freely, nothing recorded" "allow|0" "$(mg_sr r-scan "$MG_FREE")"
+expect_eq "mg-explore …so is Explore, read-only by the same set" "allow|0" "$(mg_sr x-look "$MG_FREE")"
+expect_eq "mg-landed a writer whose work landed is messaged freely" "allow|0" "$(mg_sr w-T6 "$MG_FREE")"
+expect_eq "mg-closed …and an acked one" "allow|0" "$(mg_sr w-T7 "$MG_FREE")"
+expect_eq "mg-peer a name off the roster passes, nothing recorded" "allow|0" "$(mg_sr other-session "$MG_FREE")"
+expect_eq "mg-agent a writer's message to the orchestrator passes, nothing recorded" "allow|0" "$(mg_sr main "$MG_FREE" ag-w-T5)"
+expect_eq "mg-agent.b …and an agent's to the writer" "allow|0" "$(mg_sr w-T5 "$MG_FREE" ag-r-scan)"
 run_gate "$(mk_msg_payload "$MG" w-T5 '{"type":"shutdown_request","reason":"done"}')"
 expect_eq "mg-object a structured body passes" "allow" "$GATE_VERDICT"
 write_attestation "$MG" "$SID_A"; run_gate "$(mk_agent_payload "$SID_A" "$MG" "$BRIEF_FULL" mg-agent-call)"
@@ -252,14 +279,13 @@ expect_eq "mg-agent-call an Agent call is recorded by the Agent arms, as before,
 run_gate "$(jq -n --arg s "$SID_A" --arg c "$MG" '{session_id:$s, cwd:$c, tool_name:"SendMessage", tool_input:{message:"go"}}')"
 expect_eq "mg-shape a message naming no addressee passes, as the arm cannot judge it" "allow" "$GATE_VERDICT"
 MG_R="$(roster_path "$MG" "$SID_A")"; mv "$MG_R" "$MG_R.real" && ln -s "$MG_R.real" "$MG_R"
-expect_eq "mg-link a roster reached through a link is no roster: the free body to the writer passes" "allow" \
-  "$(mg_send w-T5 "$MG_FREE")"
+expect_eq "mg-link a roster reached through a link is no roster: the free body passes, nothing recorded" "allow|0" \
+  "$(mg_sr w-T5 "$MG_FREE")"
 rm -f "$MG_R" && mv "$MG_R.real" "$MG_R"
-expect_eq "mg-link.b …and with the file back the same body is refused" "exit2" "$(mg_send w-T5 "$MG_FREE")"
-MG_L="$(run_log "$MG/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md")"
+expect_eq "mg-link.b …and with the file back the same body is recorded" "allow|1" "$(mg_sr w-T5 "$MG_FREE")"
 /usr/bin/grep -v 'key=step3' "$MG_L" > "$MG_L.n" && mv "$MG_L.n" "$MG_L"
 seal_fixture "$MG/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" "$MG_L"
-expect_eq "mg-before before the plan's approval the writer is messaged freely" "allow|" "$(mg_send w-T5 "$MG_FREE")|$(mg_err)"
+expect_eq "mg-before before the plan's approval the writer is messaged freely, nothing recorded" "allow|0" "$(mg_sr w-T5 "$MG_FREE")"
 expect_eq "mg-json hooks.json sends SendMessage to the same wall as Agent" "Agent|SendMessage" \
   "$(jq -r '.hooks.PreToolUse[] | select(.hooks[0].command | endswith("/dispatch-preflight.sh")) | .matcher' "${BIONIC_HOOKS_DIR}/hooks.json")"
 
@@ -293,12 +319,13 @@ LS_EOF
 LS_LINES="$(cd "$LS_DIR" && env -u GIT_CEILING_DIRECTORIES bash ls.sh "$BIONIC_SCRIPTS_DIR/tests" 2> ls.err)"
 expect_nonempty "ls0 precondition: the tick landed the integrate row and printed its LANDED line" "$LS_LINES"
 MG=$(make_repo rmsg-landed yes); mg_row "$MG" w-T5 bionic:senior-implementor row=T5
-expect_eq "ls0b precondition: on this approved run the arm refuses a LANDED line with no commit" "exit2" \
-  "$(mg_send w-T5 "LANDED T5 — the orchestrator's integrate row")"
+MG_L="$(run_log "$MG/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md")"
+expect_eq "ls0b precondition: on this approved run the arm records a LANDED line with no commit as a free body" "allow|1" \
+  "$(mg_sr w-T5 "LANDED T5 — the orchestrator's integrate row")"
 LS_V=""
-while IFS= read -r LS_L; do [ -n "$LS_L" ] && LS_V="${LS_V}$(mg_send w-T5 "$LS_L") "; done <<< "$LS_LINES"
-expect_eq "ls1 each LANDED line the tick printed, sent to the writer as printed, passes the arm" \
-  "$(printf '%s\n' "$LS_LINES" | awk 'NF { printf "allow " }')" "$LS_V"
+while IFS= read -r LS_L; do [ -n "$LS_L" ] && LS_V="${LS_V}$(mg_sr w-T5 "$LS_L") "; done <<< "$LS_LINES"
+expect_eq "ls1 each LANDED line the tick printed, sent to the writer as printed, passes the arm and records no ruling" \
+  "$(printf '%s\n' "$LS_LINES" | awk 'NF { printf "allow|0 " }')" "$LS_V"
 [ -n "$LS_LINES" ] || tail -20 "$LS_DIR/ls.err"
 rm -rf "$LS_DIR"
 

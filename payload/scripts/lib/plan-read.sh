@@ -348,7 +348,6 @@ plan_read_waits() {
     END {
       if (want != "" && !(want in at)) exit 1
       for (i = 1; i <= n; i++) if (release_row(knd[i], stp[i])) hasrel = 1
-      for (i = 1; i <= n; i++) if (knd[i] == "test" && stp[i] ~ /^[0-9]+$/ && (marked(tsk[i]) || !regi && stp[i] + 0 <= 5 && (regi = i))) whole[i] = 1
       for (i = 1; i <= n; i++) {
         code[i] = writes_head(fil[i]); m = split(fil[i], a, ",")
         for (k = 1; k <= m; k++) {
@@ -363,10 +362,7 @@ plan_read_waits() {
           sub(/[^a-z,].*$/, "", q); sub(/,$/, "", q)
           if (q != "") { t = q; gsub(/,/, "+", t); sub(/live:head/, "live:head:" t, r) }
         }
-        if (knd[i] == "review" && reads_run(q)) {
-          if (!code[i]) for (j = 1; j <= n; j++) if (whole[j] && stp[j] + 0 < stp[i] + 0) r = r ", " id[j]
-          for (j = 1; j <= n; j++) if (walk_row(knd[j])) r = r ", " id[j]
-        }
+        if (knd[i] == "review" && reads_run(q)) for (j = 1; j <= n; j++) if (walk_row(knd[j])) r = r ", " id[j]
         # An approval:release the deps cell already names is not added again.
         if (hasrel && knd[i] == "integrate" && (" " r "," dep[i] ",") !~ /[ \t,]approval:release[ \t]*,/) r = r ", approval:release"
         mr = split(r, a, ","); m = split(r "," dep[i], a, ","); split("", wr1); split("", im1)
@@ -394,7 +390,7 @@ plan_read_waits() {
           } else if (t == "merge") {
             for (j = 1; j <= n; j++) if (j != i && knd[j] == "integrate") row(j, o)
           } else if (t ~ /^proof:/) {
-            for (j = 1; j <= n; j++) if (j != i && (p == "regression" && (knd[j] == "verify" || knd[j] == "test" && !marked(tsk[j])) || p == "review" && knd[j] == "review")) row(j, o)
+            for (j = 1; j <= n; j++) if (j != i && (p == "regression" && (knd[j] == "verify" || knd[j] == "test") || p == "review" && knd[j] == "review")) row(j, o)
           } else if (t !~ /[ \t:!]/ && t ~ /[\/.*?]/) {
             m = split(writers(t), w, " "); for (x = 1; x <= m; x++) if (w[x] != i && !past(i, w[x])) row(w[x], o)
           }
@@ -530,7 +526,7 @@ _plan_shape_gone() {
   printf 'gone\t%s\n' "${c:-none is kept}"
 }
 
-PLAN_BUDGETS="code comment tests tools runs"
+PLAN_BUDGETS="code comment tests tools"
 
 plan_size_sum() {  # <kind->, cells on stdin -> `<adds> <removes> <rows stating> <rows>`
   LC_ALL=C awk -v p="$1" '
@@ -622,10 +618,9 @@ plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` e
     for k in "" tests- tools-; do printf 'sum %s %s\n' "${k:-code-}" "$(printf '%s\n' "$cells" | plan_size_sum "$k")"; done
   } | awk -v room="${room%% *}" -v order="$PLAN_BUDGETS" '
     /^sum / { k = substr($2, 1, length($2) - 1); amt[k] = $3 - $4; st[k] = $5 > 0 ? "yes" : "no"; next }
-    /^unplanned-runs=/ { v = substr($0, 16); runs = v; st["runs"] = "yes"; next }
     /^overrun-[a-z]+=/ { k = substr($0, 9); v = substr(k, index(k, "=") + 1); k = substr(k, 1, index(k, "=") - 1)
       gsub(/,/, "", v); rule[k] = v ~ /^[0-9]+$/ ? v + 0 : "?" }
-    END { amt["code"] = room + 0; amt["comment"] = 0; amt["runs"] = runs == "" ? 1 : runs
+    END { amt["code"] = room + 0; amt["comment"] = 0
       n = split(order, b, " ")
       for (i = 1; i <= n; i++) print b[i], amt[b[i]], ((b[i] in rule) ? rule[b[i]] : "-"), ((st[b[i]] == "yes") ? "yes" : "no") }'
 }

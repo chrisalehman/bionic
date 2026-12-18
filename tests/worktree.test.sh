@@ -407,9 +407,9 @@ printf '%s|row=T3\n' "$(roster_row_fixture status=intended session="$BHSID" name
   >> "$BH/.bionic/tmp/roster-${BHSID}.state"
 BHC3="$(git -C "$BHT3" rev-parse HEAD)"
 bh_land "$BHT3" --by-hand --reason "landed on the report" --suites a.test.sh,b.test.sh --green-at "$BHC3" --log /logs/T3-green.log >/dev/null
-expect_eq    "(hd4) …and its candidate names the suites the person named, where a landing that named none names its change's, none" \
-  "a.test.sh,b.test.sh|none" \
-  "$(bh_all | grep '|ev=candidate|row=T3|' | sed 's/.*|suites=\([^|]*\)|.*/\1/')|$(bh_all | grep '|ev=candidate|row=T1|' | sed 's/.*|suites=\([^|]*\)|.*/\1/')"
+expect_eq    "(hd4) …and its candidate names the suites the person named, where a landing that named none names no suites" \
+  "a.test.sh,b.test.sh|1|0" \
+  "$(bh_all | grep '|ev=candidate|row=T3|' | sed 's/.*|suites=\([^|]*\)|.*/\1/')|$(bh_all | grep -c '|ev=candidate|row=T1|')|$(bh_all | grep '|ev=candidate|row=T1|' | grep -c '|suites=')"
 
 BHT4="$(new_tree "$BH" wt/bh-T4)"; mkdir -p "$BHT4/tests"; printf '# the wave-40 run said so\n' > "$BHT4/tests/cited.sh"; git -C "$BHT4" add tests && git -C "$BHT4" commit -qm "T4: a cited comment"; BH_REFS4="$(refs_of "$BH")"
 OUTHL="$(bh_land "$BHT4" --by-hand --reason "landed on the report")"; RCHL=$?
@@ -501,8 +501,8 @@ sc_ready "$SC_T4" "$SUCC2"
 expect_eq "(su4) ready from a rebound successor whose roster holds no row lands on the spawning session's launch row (exit 0)" \
   "0 LANDED T4" "$SC_RC $(sc_head "$SC_OUT")"
 [ "$SC_RC" = 0 ] || printf '      ready said: %s\n' "$SC_OUT"
-expect_contains "(su4b) …proved on its change's suite" "|ev=candidate|row=T4|" \
-  "$(grep '|suites=b.test.sh|' "$(ll_log "$SC")" 2>/dev/null)"
+expect_eq "(su4b) …on its quick checks: its candidate names no suite, though its launch line names b" "1|0" \
+  "$(grep -c '|ev=candidate|row=T4|' "$(ll_log "$SC")" 2>/dev/null)|$(grep '|ev=candidate|row=T4|' "$(ll_log "$SC")" 2>/dev/null | grep -c '|suites=')"
 
 section "§MISMATCH: a tree whose record names another plan than the binding is refused naming both; close-out's own last landing on a closed plan is admitted"
 # The binding is a check on the tree's record: a session bound to a different plan than the tree's is refused, naming
