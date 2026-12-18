@@ -343,6 +343,56 @@ owed_grantable_words() {
   awk -F'|' '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' <<< "$OWED_GRANTABLE"
 }
 
+# One closer per question: each kind of ask and the command that closes it, `<key glob>|<command>`, the first row a
+# key matches. `<key>` stands for the whole key and `<id>` for what follows its kind. A kind the program closes by
+# itself, or whose answer no verb reads, is closed by `asks close`, the one verb that closes any ask with a reason. A
+# kind the program opens owes a row here (tests/session-poker-5.test.sh §CLOSER holds the sources to it).
+OWED_CLOSERS="approve:release|approve release
+approve:amend|approve plan
+approve:*|approve <id>
+row:*|approve <id> or waive <id> '<why>'
+waive:*|waive <id> '<why>'
+finding:*|finding-move <record>#<n> <defer|fix> '<why>'
+carry:*|finding-move <record>#<n> <defer|fix> '<why>'
+decide:goal:*|asks close <key> --why '<reason>'
+decide:*|decisions rule <id>
+act:end|end
+act:judge-*|check-from
+act:correct-*|correction
+fourth-fix:*|task-add <id> --born … --call '<what changed>' --cause '<why>' --belongs '<where>'
+budget:runs|regression-run --repeat --starter person
+budget:*|approve raise overrun-<id> --adds <minutes>
+raise:*|approve raise <id> --adds <minutes>
+reply:release|reply
+again:*|asks close <key> --why '<reason>'
+gate:*|asks close <key> --why '<reason>'
+ruling:*|asks close <key> --why '<reason>'
+watch:*|asks close <key> --why '<reason>'
+hold:merge|asks close <key> --why '<reason>'
+delivered:*|asks close <key> --why '<reason>'
+pr:*|asks close <key> --why '<reason>'
+pr-closed:*|asks close <key> --why '<reason>'"
+OWED_CLOSER_ANY="asks close <key> --why '<reason>'"
+
+# owed_closer <key> -> the command that closes the key's kind, rc 0; rc 1 and the command that closes any ask when no
+# row names the kind.
+owed_closer() {
+  local k="${1:-}" g c rc=0 pk='<key>' pi='<id>'
+  while IFS='|' read -r g c; do
+    case "$k" in $g) break ;; esac
+    g=""
+  done <<< "$OWED_CLOSERS"
+  [ -n "$g" ] || { c="$OWED_CLOSER_ANY"; rc=1; }
+  c="${c//"$pk"/$k}"
+  printf '%s\n' "${c//"$pi"/${k#*:}}"
+  return "$rc"
+}
+
+# owed_closer_kinds -> the kind of each row, the words before its first `:`, once each, in table order.
+owed_closer_kinds() {
+  awk -F'|' '{ k = $1; sub(/:.*/, "", k); if (!(k in s)) { s[k] = 1; print k } }' <<< "$OWED_CLOSERS"
+}
+
 owed_never_covered() { _owed_words "$OWED_NEVER_COVERED" "$1"; }
 _owed_words() {
   local a g e

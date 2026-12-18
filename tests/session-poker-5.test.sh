@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §GRANTED-ACT, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-COUNT, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §START, §GREW,
-# §LIMITS-FIRST. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §LIMITS-FIRST, §CLOSER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -937,6 +937,7 @@ expect_eq "FC-1 a fourth fix with neither a call nor a ruling is refused (exit 1
 expect_contains "FC-1b …naming the file and every row that fixes it" "a fourth fix on lib/shared.sh: T21, T22, T23, T25 already fix it" "$OUT"
 expect_contains "FC-1c …and the call that registers it" "--call '<what changed in the approach>' --cause '<why>' --belongs '<where>'" "$OUT"
 expect_absent "FC-1d …and asks no one to stop the run" "stop the run" "$OUT"
+expect_eq "FC-1e …and opens the question fourth-fix:T27, which proposes the fix" "approved;yes" "$(rg_ask T27)"
 poke "$REX" task-add T27 --born 'review S2 on' --call "$FC_CALL" --belongs 'lib/shared.sh'
 expect_eq "FC-2 --call with no --cause is the usage error (exit 2): nothing born, no opinion asked" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
 fc_call T27 --ruled
@@ -950,6 +951,7 @@ op_reply '{\"ok\": true}'
 fc_call T27 --kept 'the split is the next wave'
 expect_eq "FC-4 the call kept over the objection: born (exit 0), no opinion asked again" "0|1|0" "$RC|$(fc_born T27)|$(op_count)"
 expect_contains "FC-4b …its ruling names the objection kept and why" "|answer=object|kept=over-objection|fallback=the split is the next wave|" "$(fc_ruling T27)"
+expect_eq "FC-4c …and the call closed the question its refusal opened, as the person's reply does" "|1" "$(rg_ask T27)|$(fc_log | /usr/bin/grep -cE '\|ev=ask\|key=fourth-fix:T27\|([^ ]*\|)?reply=orchestrator')"
 ex_add T28 lib/shared.sh 'review S2 on'
 op_reply '{\"ok\": true}'
 fc_call T28
@@ -959,6 +961,74 @@ expect_regex "FC-5c …and the call is one ruling of the row, written as a fourt
   "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|adds=30\|opinion=o[^|]+\|answer=pass\|by=fourth-fix\|text=$FC_CALL\|" "$(fc_ruling T28)"
 expect_eq "FC-6 a regression birth takes --why, --ruled and --call as any birth: the verb answers T6, born already (exit 1)" "111" \
   "$(for f in '--why x' --ruled '--call x --cause y --belongs z'; do poke "$REX" task-add T6 $f --born regression:a; printf %s "$RC"; done)"
+unbound
+
+section "§CLOSER: every kind of question the program opens has one row in the table of closers, the situation report prints the command beside each open question, a call closes the question its refusal opened, and asks close closes any question with a reason"
+# fails-when: the program opens a kind of question with no row in lib/owed.sh's OWED_CLOSERS; the row of a kind names
+# another command than the one that closes it; the sheet prints a question with no ask-closes: line, or one that names
+# another key; asks close closes a key that is not open, a decision, or takes no reason; a task-add --call leaves the
+# question its refusal opened open.
+# cl_kinds <root> -> the kind of each question the sources under <root> open, one a line: the key literals beside an
+# owed_open, poker_door or proof_owed open call (two lines before it to one after), then the makers of keys by name.
+CL_AWK='
+  function emit(s, re, strip,   t) { while (match(s, re)) { t = substr(s, RSTART, RLENGTH); sub(strip, "", t); sub(/[^a-z-].*$/, "", t); print t; s = substr(s, RSTART + RLENGTH) } }
+  { L[NR] = $0 }
+  END { for (i = 1; i <= NR; i++) { if (L[i] ~ /^[ \t]*#/) continue
+      if (L[i] ~ /(owed_open|poker_door |proof_owed open)/) for (j = (i > 2 ? i - 2 : 1); j <= i + 1 && j <= NR; j++) if (L[j] !~ /^[ \t]*#/) emit(L[j], KEYRE, "^[^a-z]+")
+      emit(L[i], "printf \x27[a-z][a-z-]*:%s\x27", "^printf \x27")
+      emit(L[i], "line_ask_key [a-z][a-z-]* ", "^line_ask_key ")
+      emit(L[i], "rr_add [a-z]+ \"[a-z][a-z-]*:", "^rr_add [a-z]+ \"")
+      emit(L[i], "AP_ASK=\"[a-z][a-z-]*:", "^AP_ASK=\"") } }'
+cl_kinds() {
+  local f
+  for f in $(/usr/bin/grep -rlE 'owed_open|poker_door |proof_owed open|printf .[a-z-]+:%s.|line_ask_key|rr_add |AP_ASK=' "$1/hooks" "$1/payload/scripts" 2>/dev/null); do
+    awk -v KEYRE="[\"= '][a-z][a-z-]*:[A-Za-z0-9\$<{]" "$CL_AWK" "$f"
+  done | sort -u
+}
+cl_closer() { bash -c '. "$1/lib/owed.sh" && shift && owed_closer "$@"' _ "$SP_SCR" "$@"; }
+cl_rows() { bash -c '. "$1/lib/owed.sh" && owed_closer_kinds' _ "$SP_SCR" | sort -u; }
+CL_OPENED="$(cl_kinds "$BIONIC_SCRIPTS_DIR")"
+CL_ROWS="$(cl_rows)"
+CL_LACK="$(comm -23 <(printf '%s\n' "$CL_OPENED") <(printf '%s\n' "$CL_ROWS") | paste -sd' ' -)"
+expect_eq "CL-1 the scan of the sources finds the kinds the map names: approve, decide, waive, row, finding, carry, fourth-fix, act, budget, raise, reply, again, gate, ruling, watch, hold, delivered, pr, pr-closed" \
+  "" "$(comm -23 <(printf '%s\n' approve decide waive row finding carry fourth-fix act budget raise reply again gate ruling watch hold delivered pr pr-closed | sort -u) <(printf '%s\n' "$CL_OPENED"))"
+expect_eq "CL-2 every kind the program opens has a row in the table of closers" "" "$CL_LACK"
+CL_PLANT="$TMPROOT/cl-plant"; mkdir -p "$CL_PLANT/hooks" "$CL_PLANT/payload/scripts"
+printf 'owed_open --answers - "zzz-new:$1" "title" "question"\n' > "$CL_PLANT/hooks/x.sh"
+expect_eq "CL-2b control: a kind opened with no row is found lacking (the scan reads a planted source, the table is the real one)" "zzz-new" \
+  "$(comm -23 <(cl_kinds "$CL_PLANT") <(printf '%s\n' "$CL_ROWS") | paste -sd' ' -)"
+expect_eq "CL-3 each kind's row names the command that closes it" \
+  "approve release|approve plan|approve step3|approve copy:c1|approve|waive Q1|finding-move|decisions rule D4|end|check-from|correction|reply|approve raise overrun-b|approve raise r|regression-run --repeat --starter person" \
+  "$(cl_closer approve:release)|$(cl_closer approve:amend)|$(cl_closer approve:step3)|$(cl_closer approve:copy:c1)|$(cl_closer row:AC-1.1 | sed "s/ AC-1.1.*//; s/ '<why>'//")|$(cl_closer waive:Q1 | sed "s/ '<why>'//")|$(cl_closer finding:r:1 | sed 's/ .*//')|$(cl_closer decide:D4)|$(cl_closer act:end)|$(cl_closer act:judge-abc)|$(cl_closer act:correct-abc)|$(cl_closer reply:release)|$(cl_closer budget:b | sed 's/ --adds.*//')|$(cl_closer raise:r | sed 's/ --adds.*//')|$(cl_closer budget:runs)"
+expect_eq "CL-3b a key no row names gets the command that closes any question, and the status 1" "asks close zzz:1 --why '<reason>'|1" \
+  "$(cl_closer zzz:1)|$(cl_closer zzz:1 >/dev/null; echo $?)"
+bound 180
+ex_add T29 lib/shared.sh 'review S2 on'
+expect_eq "CL-4 precondition: a fourth fix refused opens fourth-fix:T29, which proposes the fix" "1|approved;yes" "$RC|$(rg_ask T29)"
+poke "$REX" sitrep
+CL_ASK="$(outg '^ask: key=fourth-fix:T29 ')"; CL_NEXT="$(printf '%s\n' "$OUT" | /usr/bin/grep -A1 '^ask: key=fourth-fix:T29 ' | tail -1)"
+expect_eq "CL-4b the situation report prints the question, and on the next line the command that closes its kind" \
+  "1|ask-closes: key=fourth-fix:T29 command=task-add T29 --born … --call '<what changed>' --cause '<why>' --belongs '<where>'" \
+  "$([ -n "$CL_ASK" ] && echo 1 || echo 0)|$CL_NEXT"
+expect_eq "CL-4c …and every ask: line of the sheet has its ask-closes: line" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ask: ')" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ask-closes: ')"
+poke "$REX" asks close fourth-fix:T29
+expect_eq "CL-5 asks close with no reason is the usage error (exit 2), and the question stays open" "2|approved;yes" "$RC|$(rg_ask T29)"
+poke "$REX" asks close fourth-fix:T29 --why ''
+expect_eq "CL-5b a blank reason is the usage error too (exit 2)" "2|approved;yes" "$RC|$(rg_ask T29)"
+poke "$REX" asks close nokind --why 'x'
+expect_eq "CL-5c a word that is no key is the usage error (exit 2)" "2" "$RC"
+poke "$REX" asks close fourth-fix:T77 --why 'not asked'
+expect_eq "CL-6 a question that is not open is refused (exit 1), naming the open ones" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'no question fourth-fix:T77 is open.*fourth-fix:T29')"
+poke "$REX" asks close decide:D1 --why 'x'
+expect_eq "CL-6b a decision is refused (exit 1), naming the verb that rules it" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'decisions rule D1')"
+poke "$REX" asks close fourth-fix:T29 --why 'the row is dropped from the plan'
+CL_CLOSE="$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep '|ev=ask|key=fourth-fix:T29|' | /usr/bin/grep 'reply=asks close: the row is dropped from the plan')"
+expect_eq "CL-7 asks close closes the open question (exit 0), the reason kept as its reply, and the sheet no longer lists it" "0|1|0" \
+  "$RC|$([ -n "$CL_CLOSE" ] && echo 1 || echo 0)|$(rg_ask T29 | /usr/bin/grep -c .)"
+poke "$REX" sitrep
+expect_eq "CL-7b …the sheet names it no more, key or closer" "0|0" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'key=fourth-fix:T29 ')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'fourth-fix:T29')"
+ex_add T29 lib/shared.sh 'review S2 on'
+expect_eq "CL-8 the question opens again at the next refusal, which undoes the close" "1|approved;yes" "$RC|$(rg_ask T29)"
 unbound
 
 section "§SHARED-NAMES: a fix says which shared functions it changes, or none, and is born only when its Files hold every file that uses each"

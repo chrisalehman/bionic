@@ -555,7 +555,7 @@ scorecard_report() {  # <plan> <project root> -> the nine lines; rc 0
 #   step: n=<0-9> name=<name> state=<done|running|pending> tasks=<k>
 #   task: id=<Tn> step=<n> state=<done|running|held|failed|pending> desc=<title> note=<few words or ->
 #   clock.* · work.* · stops.* · pace.* · close.* · tests.* · reviews · findings.open · waste.*   (`sitrep_sheet`)
-#   run.so-far: … · goal: name= status= measure= [for=] · ask: key= holds= title= raised= blocks= waits= · review: …
+#   run.so-far: … · goal: name= status= measure= [for=] · ask: key= holds= title= raised= blocks= waits=, then ask-closes: key= command= · review: …
 # A list line's fields keep their order, a value running to the next ` <name>=`. A measured line is `<key>: <value> —
 # <what it measures> · unit: <unit> · source: <source>`, the close's `basis:` in place of its source. `--line` prints
 # the Patrol's status from the same facts. Tasks: done by landing time, in flight by place on the line, the rest in
@@ -1483,7 +1483,9 @@ SITREP_GOALS
 }
 
 # sitrep_ask_lines -> one `ask:` line per ask: `blocks=yes` only when it holds something and waits on the user;
-# `waits=` stands last. The handoff's head reads this same rule; the model decides neither field.
+# `waits=` stands last. The handoff's head reads this same rule; the model decides neither field. Each is followed by
+# its `ask-closes:` line, the command that closes its kind (lib/owed.sh `owed_closer`), a line of its own so the
+# card's reader of the `ask:` fields never sees it.
 sitrep_ask_lines() {
   local k h t r w b
   while IFS='	' read -r k h t r w _; do
@@ -1491,6 +1493,7 @@ sitrep_ask_lines() {
     [ -n "$w" ] || w=user
     if [ "$h" != nothing ] && [ "$w" = user ]; then b=yes; else b=no; fi
     printf 'ask: key=%s holds=%s title=%s raised=%s blocks=%s waits=%s\n' "$k" "$h" "$t" "$r" "$b" "$w"
+    printf 'ask-closes: key=%s command=%s\n' "$k" "$(owed_closer "$k")"
   done <<SITREP_SHEET_ASKS
 $SG_ASKS
 SITREP_SHEET_ASKS
@@ -2294,6 +2297,28 @@ sitrep_tick_line() {
     exit 0
   }
 
+  # `asks close <key> --why '<reason>'` closes one open question of the bound run's register on its own say, the reason
+  # kept as the close's reply. It asks nothing, and the opener undoes it: the question opens again with its next act.
+  # A decision is ruled by `decisions rule`, which writes the ruling its ask stands for. 1 refused, 2 unwritten.
+  poker_verb_asks() {
+    local key open
+    poker_needs_open_run "whose question to close"
+    REPO_REAL="${REPO_REAL:-$(project_root "$PWD")}"
+    key="$(owed_key "$AK_KEY")"
+    case "$key" in
+      decide:D[0-9]*) die "REFUSED — $key is a decision, and closing its ask rules nothing: rule it with decisions rule ${key#decide:}. Nothing was closed."; exit 1 ;;
+    esac
+    open="$(owed_list_plan "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null | cut -f1)"
+    if ! printf '%s\n' "$open" | /usr/bin/grep -qxF -- "$key"; then
+      die "REFUSED — no question $key is open on this run's register; nothing was closed. Open: $(printf '%s' "$open" | paste -sd' ' -)"
+      exit 1
+    fi
+    OWED_ROOT="$REPO_REAL" OWED_PLAN="$POKER_RUN_PLAN" owed_close "$key" "asks close: $AK_WHY" >/dev/null 2>&1 \
+      || poker_unwritten "the close of $key in the run's log" "asks close $key --why '<reason>'"
+    say "asks close — $key closed: $AK_WHY. Its kind's own command is $(owed_closer "$key"); the question opens again at its next act."
+    exit 0
+  }
+
   # THE ONE DOOR. /bionic:canonical-sdlc <handoff.md> runs this and does what it prints: engage, bind, adopt and tick,
   # each through its own verb as this session, then the task list to create (the harness's list is unreadable by
   # script) and the recap: the settled rulings, the open decisions, what only the user can give, the branch, plan,
@@ -2560,7 +2585,7 @@ sitrep_tick_line() {
     SR_SAVED="$(sitrep_saved "$SR_ROOT" "$SR_PLAN")"
     SR_GOALS_MET="$(plan_goal_sheet "$SR_SAVED" | awk -F'\t' -v met="$(plan_goal_status reached)" '$3 == met { print "reached\t" $2 }')"
     SG_ASKS="$(sitrep_asks "$SR_PLAN" "$SR_ROOT" "$(units_rows "$SR_PLAN" 2>/dev/null)" "$SR_GOALS_MET" "$(sitrep_now)")"
-    { awk 'index($0, "ask: ") != 1' "$SR_SAVED"; sitrep_ask_lines; } > "$SR_SHEET"
+    { awk 'index($0, "ask: ") != 1 && index($0, "ask-closes: ") != 1' "$SR_SAVED"; sitrep_ask_lines; } > "$SR_SHEET"
     SR_RC=0
     SR_CARD_TEXT="$("${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" sitrep "$SR_SHEET")" || SR_RC=$?
     rm -f "$SR_SHEET"
