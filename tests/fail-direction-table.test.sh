@@ -550,7 +550,7 @@ while IFS='|' read -r surface cond want_exit want_loud row; do
 done <<EOF
 $(printf '%s' "$TABLE")
 EOF
-fd_msg_rulings() { /usr/bin/grep -rhc '|ev=ruling|.*|by=message|' "$1/.bionic" 2>/dev/null | awk '{ n += $1 } END { print n + 0 }'; }
+fd_msg_rulings() { /usr/bin/grep -c '|ev=ruling|.*|by=message|' "$(run_log "$1/.bionic/docs/plans/epic-99/wave-01.plan.md")" 2>/dev/null || true; }
 expect_eq "message/free-to-writer is recorded as the writer's ruling, once; the same message from an unbound session records none" \
   "1|0" "$(fd_msg_rulings "$M_REPO")|$(fd_msg_rulings "$MU_REPO")"
 
