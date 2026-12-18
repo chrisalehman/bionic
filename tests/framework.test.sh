@@ -257,7 +257,7 @@ section "SHARED-WORLD: a world is built once and made read-only; each section wo
 SW_COUNT="$WORLD_ROOT/sw-builds"
 sw_build() {  # <dir> <count file>: one build per line in the count file
   printf 'built\n' >> "$2" && mkdir hooks && printf 'one\n' > hooks/a.txt && ln -s "$1/hooks/a.txt" link \
-    && git init -q . && git add . && git -c user.name=sw -c user.email=sw@example.invalid commit -q -m sw
+    && git init -q . && git add . && git commit -q -m sw
 }
 SW1="$(world_clone sw sw_build "$SW_COUNT")"; SW2="$(world_clone sw sw_build "$SW_COUNT")"; SW3="$(world_clone sw sw_build "$SW_COUNT")"
 SW_MASTER="$(world_shared sw sw_build "$SW_COUNT")"
