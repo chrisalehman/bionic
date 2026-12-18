@@ -817,7 +817,6 @@ gate_settled() {
   proof_head_state "$_G_PLAN" "$_G_ROOT" "$h" >/dev/null && printf '%s proved, no build row open\n' "$h"
 }
 
-# gate_build_open <plan> [active]: a build row open, or any row active
 gate_build_open() {
   bionic_need units.sh units_rows || return 0
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v a="${2:-}" '
