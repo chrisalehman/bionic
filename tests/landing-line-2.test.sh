@@ -572,6 +572,21 @@ expect_eq "(cs1) a deleted suite, a helper and a file below tests/ are no suite 
 CS2="$(line_change_suites "$RCS" "$(ll_head "$RCS")" "$HCS")"; CS2R=$?
 expect_eq "(cs2) a change of no suite prints none" "none 0" "$CS2 $CS2R"
 expect_eq "(cs3) a commit git cannot read: exit 1, nothing printed" "|1" "$(line_change_suites "$RCS" "$HCS" 0000000000000000000000000000000000000000; printf '|%s' $?)"
+section "§QUICK-ONLY: a row that changes code and a test file lands on its quick checks, and no test file runs for it (AC-1.1)"
+# The row's test file fails and marks each run of it, so a landing that ran it would return the row red and leave a mark.
+# fails-when: the line picks the test files the change adds or changes and runs them at the merge.
+RQO="$(ns_world)"; TQO="$RQO/.worktrees/T1"
+ll_commit_suite "$RQO" T1 q 'echo run >> "$LL_SIG/qo.runs"; echo "FAIL: q is red"; echo; echo "q.test.sh: 0/1 passed, 1 failed  sections=1 setup=0"; exit 1'
+expect_eq "(qo0-pre) T1 changes code and a test file, and its test file marks a run and fails" "2|1|1" \
+  "$(git -C "$TQO" diff --name-only "$(ll_head "$RQO")" HEAD | /usr/bin/grep -cxE 'lib/x\.sh|tests/q\.test\.sh')|$( ( cd "$TQO" && LL_SIG="$WORLD_ROOT/qo-pre" && mkdir -p "$LL_SIG" && export LL_SIG && bash tests/q.test.sh >/dev/null ); echo $?)|$(ll_lines "$WORLD_ROOT/qo-pre/qo.runs")"
+ll_verb "$RQO" T1; KQO="$(ll_field "$(ll_ev "$RQO" published)" commit)"
+expect_eq "(qo1) T1 lands: exit 0, published at its candidate, the branch there" "0|$(ll_last_cand "$RQO" T1)|$(ll_last_cand "$RQO" T1)" \
+  "$LL_RC|$KQO|$(ll_head "$RQO")"
+expect_eq "(qo2) …and the log holds no result of a test file for it, and its test file never ran" "|0" \
+  "$(ch_verdicts "$RQO")|$(ll_lines "$LL_SIG/qo.runs")"
+line_event "$(ll_plan "$RQO")" verdict row=T1 "commit=$KQO" suite=q.test.sh result=red log=- >/dev/null
+expect_eq "(qo2-pre) the verdict reader reads a result once one is written in that log" "q.test.sh:red" "$(ch_verdicts "$RQO")"
+
 section "§NO-SUITE-DRIVE: a task naming no shell suite goes from start to its landed line with no edit by hand (AC-1.3)"
 # fails-when: a step of the drive needs the plan or the brief edited by hand, or the landed line says a suite ran.
 nd_world() {  # -> a world whose approved plan holds T3, a library row naming no suite, not yet started
