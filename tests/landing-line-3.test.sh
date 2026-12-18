@@ -856,10 +856,11 @@ expect_eq "(FT7) prose landed past it: the version is proven by the same runs, n
 fw_sig fw-tr; RTR="$(fw_world)"; fw_mark "$RTR" >/dev/null; PTR="$(ll_plan "$RTR")"; HTR="$(ll_head "$RTR")"; fw_drop "$RTR"
 : > "$FW_SIG/timed-red"; follow_ensure "$PTR"; fw_mine "$RTR"
 expect_true "(FT8-pre) the whole run, then the timed run red: its result is written" wait_for 60 fw_tdone "$RTR" "$HTR"
-wait_for 10 fw_idle "$RTR"
-expect_eq "(FT8) AC-4.2 a red timed run is the timed proof owing its red files, and the release is refused naming them" \
-  "run/v1|ev=proof|kind=timed|head=$HTR|evidence=record/wave-x/timed-$HTR.log|rc=1|owed=t.test.sh|yes|rc=0" \
-  "$(fw_timed "$RTR" "$HTR")|$(fw_unp "$RTR" "$HTR" | /usr/bin/grep -qF "its timed files ran red at ${HTR:0:8} on t.test.sh" && echo yes)|$(fw_unp "$RTR" "$HTR" | tail -n 1)"
+expect_true "(FT8-idle) …and the follower that ran it has ended" wait_for 60 fw_idle "$RTR"
+FT_U="$(fw_unp "$RTR" "$HTR")"
+expect_eq "(FT8) AC-4.2 a red timed run is the timed proof owing its red files, and the release is refused" \
+  "run/v1|ev=proof|kind=timed|head=$HTR|evidence=record/wave-x/timed-$HTR.log|rc=1|owed=t.test.sh|rc=0" "$(fw_timed "$RTR" "$HTR")|${FT_U##*$'\n'}"
+expect_contains "(FT8b) …naming them" "its timed files ran red at ${HTR:0:8} on t.test.sh" "$FT_U"
 rm -f "$FW_SIG/timed-red"; follow_ensure "$PTR"; FT_RC=$?
 expect_eq "(FT9) …it is not run again (rc 1), and no break is searched for or written" "1|-|--timed|0" \
   "$FT_RC|$(fw_targs "$RTR" "$HTR")|$(fw_n "$RTR" break)"
