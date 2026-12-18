@@ -2061,7 +2061,7 @@ DSP_READINGS
       FR_ROW="$(roster_row status=run session="$FR_SID" name="$FR_NAME" agent_id= launched_at="$(iso_now)" \
         subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
         waiver="a whole run regression-run started detached, not an agent: its log and its proof are its record" \
-        suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN" ${FR_FOR:+"for=$FR_FOR"})" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
+        tool_use_id= plan="$PV_PLAN" ${FR_FOR:+"for=$FR_FOR"})" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
         poker_unwritten "the run's row in $FR_ROSTER (nothing was run)" "regression-run $FR_AGAIN in the foreground" 1
       }
       FR_ARGS="$FR_AGAIN"

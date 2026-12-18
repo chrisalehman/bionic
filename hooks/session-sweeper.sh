@@ -170,15 +170,9 @@ clean() {  # <value>
   local out="${1//[[:cntrl:]|]/ }"
   while :; do case "$out" in *"  "*) out="${out//  / }" ;; *) break ;; esac; done
   out="${out# }"; out="${out% }"
-  case "${2:-}" in
-    re_executes)
-      out="${out//\%7C/|}"
-      printf '%s' "${out//\%25/%}" ;;
-    *)
-      case " $ROSTER_LIST_FIELDS " in
-        *" ${2:-} "*) printf '%s' "$out" ;;
-        *) printf '%s' "${out:0:400}" ;;
-      esac ;;
+  case " $ROSTER_LIST_FIELDS " in
+    *" ${2:-} "*) printf '%s' "$out" ;;
+    *) printf '%s' "${out:0:400}" ;;
   esac
 }
 

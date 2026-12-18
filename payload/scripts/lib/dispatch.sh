@@ -369,20 +369,6 @@ Then retry the dispatch." ;;
 parse_seconds reads (90s, 30m, 1h).
 
 Then retry the dispatch." ;;
-    no-suites)
-      _dispatch_words "this brief declares no Files: and no Suites:" "declare Suites:" \
-"An agent with no declared instrument runs whatever it decides to run, and the budget binds
-only when it is on the roster row.
-
-Fix: name the closed set of suites this task may run, on a line of its own —
-    Suites: one.test.sh, two.test.sh
-  For tests that are not shell suites, name each command in backticks —
-    Re-executes: \`pytest tests/unit\`
-  Or waive the budget for a brief that runs no suite at all —
-    Suites: none
-  A dispatch that binds a plan row carries these in its rendered brief file: fill the row and render again.
-
-Then retry the dispatch." ;;
     row-unknown)  # <row> <plan>
       _dispatch_words "Row: $(bionic_trunc "${1-}" 20) names no plan row" "name a ## Tasks row id" \
 "The Row: label binds this dispatch to a row of the bound plan, and the plan has no such row:

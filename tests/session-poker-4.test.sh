@@ -383,8 +383,8 @@ poke "$RST" regression-run --detach --for T11
 ST_LOG="$(printf '%s\n' "$OUT" | sed -n 's/^poker: regression-run started point-T11@[0-9a-f]* (log \(.*\))$/\1/p')"
 expect_eq "DUE-4 regression-run --detach starts the point's run as point-T11@<h8> and exits 0" "0|yes" "$RC|${ST_LOG:+yes}"
 [ -n "$ST_LOG" ] || printf '      the verb said: %s\n' "$OUT"
-expect_contains "DUE-4b …the object is a run row whose one suite is run.sh, so the gate's whole-run budget admits it" \
-  "|status=run|" "$(st_objects "point-T11@${ST_H1:0:8}" | /usr/bin/grep '|suites_allowed=run.sh|' | head -n 1)"
+expect_contains "DUE-4b …the object is a run row" \
+  "|status=run|" "$(st_objects "point-T11@${ST_H1:0:8}" | /usr/bin/grep '|status=run|' | head -n 1)"
 expect_true "DUE-4c …booked.sh marks the run on it (run_pid=)" st_until 20 eval 'st_objects "point-T11@${ST_H1:0:8}" | /usr/bin/grep -q "|run_pid="'
 expect_true "DUE-4d …and the verb did not wait on it: the run is still held" test ! -e "$ST_LOG.rc"
 poke "$RST" regression-run --detach --for T11

@@ -168,32 +168,16 @@ poker_unkept() {
   exit 1
 }
 
-# poker_additions_judged <files lines> <suites lines> <runs lines> <root> <held suites> <files held> -> rc 0, or
-# rc 1 with POKER_BRIEF_WORDS one line per addition no contract could carry, named as typed: a Files value the reader
-# reads no path from, a suite that is no `<name>.test.sh`, a suite no file under <root>/tests carries (unless the row
-# holds it, or its Files name it), and a run the reader keeps nothing of.
+# poker_additions_judged <files lines> -> rc 0, or rc 1 with POKER_BRIEF_WORDS one line per `--files+` value the
+# brief reader reads no path from, named as typed.
 poker_additions_judged() {
-  local fl="$1" sl="$2" rl="$3" root="$4" held="$5" fh="$6" v t listed
+  local v
   POKER_BRIEF_WORDS=""
   while IFS= read -r v; do
     [ -n "$v" ] || continue
     [ -n "$(brief_field "$(brief_contract "Files: $v")" files)" ] \
       || POKER_BRIEF_WORDS="${POKER_BRIEF_WORDS}  Files: $(clean "$v") — not a path"$'\n'
-  done <<< "$fl"
-  listed="$(poker_suites_listed "$root" "$held")"
-  for t in $(printf '%s' "$sl" | tr '\n,' '  '); do
-    if [ -z "$(brief_field "$(brief_contract "Suites: $t")" suites)" ]; then
-      POKER_BRIEF_WORDS="${POKER_BRIEF_WORDS}  Suites: $(clean "$t") — not a <name>.test.sh suite"$'\n'
-    elif [ -n "$listed" ] && case " $listed " in *" ${t##*/} "*) false ;; *) true ;; esac \
-         && case ",$fh," in *"/${t##*/},"*|*",${t##*/},"*) false ;; *) true ;; esac; then
-      POKER_BRIEF_WORDS="${POKER_BRIEF_WORDS}  Suites: $(clean "$t") — no file in tests/ carries it"$'\n'
-    fi
-  done
-  while IFS= read -r v; do
-    [ -n "$v" ] || continue
-    [ -n "$(brief_field "$(brief_contract "Re-executes: \`$v\`")" re_executes)" ] \
-      || POKER_BRIEF_WORDS="${POKER_BRIEF_WORDS}  Re-executes: $(clean "$v") — not a run"$'\n'
-  done <<< "$rl"
+  done <<< "$1"
   [ -z "$POKER_BRIEF_WORDS" ]
 }
 
@@ -335,29 +319,6 @@ poker_files_cell() {
   fi
 }
 
-# A brief span from newline-joined additions: `Files:` and `Suites:` take the words as they are, `Re-executes:` marks
-# each run with backticks, the spelling the lift reads a run from. <runs, marked> is a stored value already so.
-poker_brief_span() {  # <files lines> <suites lines> <runs, marked> <runs lines> -> brief text
-  local f s r="$3" line
-  # Files: is a comma-separated list: two additions joined by a space would read as one item holding white space.
-  f="$(printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')"
-  s="$(printf '%s' "$2" | tr '\n,' '  ')"
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    r="${r:+$r }\`${line}\`"
-  done <<EOF
-$4
-EOF
-  case "$f" in *[![:space:]]*) printf 'Files: %s\n' "$f" ;; esac
-  case "$s" in *[![:space:]]*) printf 'Suites: %s\n' "$s" ;; esac
-  [ -n "$r" ] && printf 'Re-executes: %s\n' "$r"
-  return 0
-}
-
-poker_marked_runs() {  # <runs, marked> -> one run per line
-  printf '%s' "$1" | awk -F'`' '{ for (i = 2; i <= NF; i += 2) if ($i != "") print $i }'
-}
-
 poker_added() {  # <, or space> <old> <new> -> new members, comma-joined
   printf '%s\n%s\n' "$2" "$3" | awk -v sep="$1" '
     function parts(s, a) { return sep == "," ? split(s, a, ",") : split(s, a, /[ \t]+/) }
@@ -376,10 +337,8 @@ poker_added() {  # <, or space> <old> <new> -> new members, comma-joined
 #                       <record dir>/<row>.md, else the slot, marked
 #   Progress artifact   the Files entry ending .progress.md, else <record dir>/<row>.progress.md, with Cadence; both
 #                       only for a size of 15 or more
-#   Files               the row's Files cell, verbatim, then each path its Suites pin, marked `(pinned by <suite>)`
-#   Suites              `poker_row_suites`'s answer: the Files cell's shell suites and a review row's reruns
-#                       mark's, else `none`
-#   Re-executes         the project's `landing-command:`, backticked, for a row writing code; absent with no setting
+#   Files               the row's Files cell, verbatim, then each path its shell suites pin, marked
+#                       `(pinned by <suite>)`
 #   Row                 the row's id
 # A re-render keeps everything from `## Judgment` on, the orchestrator's; the verb writes there only the two marked
 # slots of a first render.
@@ -437,18 +396,6 @@ poker_brief_suites() {
       if (!(b in seen)) { seen[b] = 1; out = out (out == "" ? "" : ", ") b }
     }
     print out }'
-}
-
-# poker_row_suites <Files cell> <kind> <task cell> -> PRS_SUITES.
-# The one reader of a row's suites, for the brief: the Files cell's *.test.sh entries and nothing a section says, and
-# for a review row the tests its task cell's ` · reruns: <suite>[, <suite>]` mark names, which a review re-runs without
-# writing them, so it stays a reader with no tree; a row naming none gets `none` whatever it writes, so a task with no
-# shell suite starts with no hand edit; what its landing says then is `line_quick_words`'s.
-poker_row_suites() {
-  local cell="$1"
-  [ "$2" != review ] || cell="$cell, $(units_mark "$3" reruns)"
-  PRS_SUITES="$(poker_brief_suites "$cell")"
-  [ -n "$PRS_SUITES" ] || PRS_SUITES=none
 }
 
 # poker_brief_record_entry <Files cell> <artifact|progress|named> <row id> -> an entry under record/ for the row, or
@@ -520,22 +467,8 @@ poker_brief_grants() {
 poker_reader_kind() { case "$1" in verify|walk|test|review) return 0 ;; esac; return 1; }
 # ---- END the brief rendered from its row ----
 
-# ---- BEGIN the set of an agent its start did not place ----
-# `amend <agent id>` for an id no named row carries writes a row for the budget wall alone: named by the id,
-# `status=unplaced` (no live-row reader counts it), waived so no verdict judges it, its set the union of the id's
-# current one and the additions, judged as every amend's are.
-# poker_suites_listed: the `*.test.sh` basenames under <root>/tests, space-separated, that an added suite is held to;
-# none listed judges no membership. The row's own <held> suites count as listed, so a suite renamed since its
-# dispatch blocks no amend.
-poker_suites_listed() {  # <root> [<held suites>] -> the names on stdout
-  local f out=""
-  for f in "$1"/tests/*.test.sh; do
-    [ -f "$f" ] && out="${out:+$out }${f##*/}"
-  done
-  [ -z "$out" ] || out="$out ${2:-}"
-  printf '%s' "$out"
-}
-
+# amend_unplaced is called by nothing. The released copy check lists it as a kept copy and refuses a tree in which
+# a kept entry admits no line, so it stays as it was until a release's check no longer lists it.
 amend_unplaced() {  # <agent id> <the last row carrying it, or empty> -> the verb's exit status
   local aid="$1" prior="$2" tr sub old_sa="" old_runs="" decl add sa new_runs r row pick
   case "$aid" in
@@ -611,7 +544,6 @@ EOF
   say "amended — $aid, an agent its start did not place: suites=${sa:-(none)}${new_runs:+ runs=$new_runs}; the budget wall reads this row from now on."
   return 0
 }
-# ---- END the set of an agent its start did not place ----
 
 # ---------------------------------------------------------------- a table's header cells
 
@@ -638,14 +570,11 @@ pv_header_cells() {
     }' "$1" 2>/dev/null
 }
 
-  # amend: a writer's Files:, Suites: and Re-executes: are its roster row's, captured at dispatch. `amend` appends a
-  # successor row copied from the name's latest (`row_copy_args`), each addition merged in as a union, old members
-  # first; its identity is the agent's latest identified self (`identity_args`), since the budget wall keys on the
-  # id, not the name. `amended=<iso> <reason>` and `session=` record it.
-  # Each addition is judged by `poker_additions_judged`, and the merged set read back through `brief_contract`. The
-  # old set plus the added suites is the budget; a `suites_source=` label stays.
-  # The target is a name, or an agent id: an id a named row carries amends that row; an id no row carries, of an
-  # agent of this session, goes to `amend_unplaced`.
+  # amend: a writer's Files: are its roster row's, captured at dispatch. `amend` appends a successor row copied from
+  # the name's latest (`row_copy_args`), each addition merged in as a union, old members first; its identity is the
+  # agent's latest identified self (`identity_args`), since the walls key on the id, not the name.
+  # `amended=<iso> <reason>` and `session=` record it. Each addition is judged by `poker_additions_judged`, and the
+  # merged list read back through `brief_contract`. The target is a name, or the agent id a named row carries.
   # REFUSED: no session key (3); an unengaged session decides nothing (0); no row of the name and no agent of the id,
   # a closed row (`roster_open_names`), a change the row already carries, or anything the grammar refuses (1).
   poker_verb_amend() {
@@ -677,35 +606,16 @@ pv_header_cells() {
     # Any `roster-state/` row, as `identity_args` reads.
     AM_ROW="$(grep '^roster-state/' "$ROSTER_FILE" 2>/dev/null \
       | grep -F "|name=${AMEND_NAME}|" | tail -1)"
-    # ---- BEGIN amend by agent id ----
-    # A budget refusal names an agent no row carries by its id: a start the recorder could not place has no row until
-    # its launch call returns. So the target is read as a name, then as an id. An id a named row carries amends that
-    # row; an id no row carries, of an agent of this session (its transcript on disk), gets a `status=unplaced` row,
-    # named by the id, carrying the added suites and runs, which the budget wall reads from the next call. Anything
-    # else is refused; the verb never exits 0 having changed nothing.
-    # Once a placed row carries the id after an unplaced one, the amend goes to the placed row, with the unplaced
-    # row's set as additions, and no second unplaced row is written.
-    if [ -z "$AM_ROW" ] || [ "$(line_field "$AM_ROW" status)" = unplaced ]; then
+    # A refusal names an agent by its id, so an id a named row carries amends that row.
+    if [ -z "$AM_ROW" ]; then
       AM_IDROW="$(roster_row_for_id "$ROSTER_FILE" "$AMEND_NAME")" || AM_IDROW=""
       AM_IDNAME="$(line_field "$AM_IDROW" name)"
-      if [ -n "$AM_IDNAME" ] && [ "$(line_field "$AM_IDROW" status)" != unplaced ] \
-         && { [ -z "$AM_ROW" ] || [ "$AM_IDNAME" != "$AMEND_NAME" ]; }; then
-        if [ -n "$AM_ROW" ]; then
-          AM_UP_SA="$(line_field "$AM_ROW" suites_allowed)"
-          [ "$AM_UP_SA" = none ] || AMEND_SUITES="${AMEND_SUITES}${AM_UP_SA}"$'\n'
-          if row_has_key "$AM_ROW" re_executes; then
-            AMEND_RUNS="${AMEND_RUNS}$(poker_marked_runs "$(clean "$(line_field "$AM_ROW" re_executes)" re_executes)")"$'\n'
-          fi
-        fi
+      if [ -n "$AM_IDNAME" ]; then
         AMEND_NAME="$AM_IDNAME"
         AM_ROW="$(grep '^roster-state/' "$ROSTER_FILE" 2>/dev/null \
           | grep -F "|name=${AMEND_NAME}|" | tail -1)"
-      else
-        amend_unplaced "$AMEND_NAME" "$AM_IDROW"
-        exit $?
       fi
     fi
-    # ---- END amend by agent id ----
     if [ -z "$AM_ROW" ]; then
       die_run "REFUSED — no row named $AMEND_NAME on this session's roster ($ROSTER_FILE)." "bash ${HOOK_DIR}/session-poker.sh adopt"
       exit 1
@@ -723,19 +633,12 @@ pv_header_cells() {
     fi
 
     AM_OLD_FILES="$(line_field "$AM_ROW" files)"
-    AM_OLD_SA="$(line_field "$AM_ROW" suites_allowed)"
-    AM_OLD_SRC="$(line_field "$AM_ROW" suites_source)"
-    AM_OLD_RUNS=""
-    row_has_key "$AM_ROW" re_executes && AM_OLD_RUNS="$(clean "$(line_field "$AM_ROW" re_executes)" re_executes)"
-
     # Each `--files+` value is judged alone, as the wall reads one line, so a ` #` note in one hides no later one.
-    if ! poker_additions_judged "$AMEND_FILES" "$AMEND_SUITES" "$AMEND_RUNS" "$REPO_REAL" "$AM_OLD_SA" \
-         "$(poker_union , "$AM_OLD_FILES" "$(printf '%s' "$AMEND_FILES" | tr '\n' ',')")"; then
+    if ! poker_additions_judged "$AMEND_FILES"; then
       die "REFUSED — no contract could carry $AMEND_NAME's additions; nothing was written:"
       printf '%s' "$POKER_BRIEF_WORDS" >&2
       exit 1
     fi
-    AM_ADD="$(brief_contract "$(poker_brief_span "" "" "" "$AMEND_RUNS")")"
     AM_ADD_FILES=""
     while IFS= read -r AM_F; do
       [ -n "$AM_F" ] || continue
@@ -743,49 +646,8 @@ pv_header_cells() {
     done <<< "$AMEND_FILES"
     AM_NEW_FILES="$(poker_union , "$AM_OLD_FILES" "$AM_ADD_FILES")"
 
-    # The budget is the old set plus the added suites, whatever the label; `none` yields to the first suite added.
-    AM_DECL="$(poker_union ' ' "$AM_OLD_SA" "$(printf '%s' "$AMEND_SUITES" | tr '\n,' '  ')")"
-    # `--suites=<a,b>` narrows the budget to exactly those members the row holds; any other name is a widening, which
-    # `--suites+` does.
-    if [ -n "${AMEND_NARROW:-}" ]; then
-      AM_NARROW="$(printf '%s' "${AMEND_NARROW:-}" | tr '\n,' '  ')"
-      for AM_N in $AM_NARROW; do
-        case " $AM_OLD_SA " in
-          *" $AM_N "*|*" ${AM_N##*/} "*) : ;;
-          *) die_run "REFUSED — $AMEND_NAME's row does not hold the suite $(clean "$AM_N"), so naming it would widen the set, and --suites= only narrows; add it with --suites+. Nothing was written." "bash ${HOOK_DIR}/session-poker.sh amend $AMEND_NAME --suites+ $(clean "$AM_N") --reason '<why>'"
-             exit 1 ;;
-        esac
-      done
-      AM_DECL="$(poker_union ' ' "$(printf '%s' "$AM_NARROW" | tr ' ' '\n' | sed 's#.*/##' | tr '\n' ' ')")"
-    fi
-    case " $AM_DECL " in
-      *" none "*) [ "$AM_DECL" = none ] \
-                    || AM_DECL="$(printf '%s' "$AM_DECL" | tr ' ' '\n' | awk '$0 != "none" && $0 != ""' | tr '\n' ' ')"
-                  AM_DECL="${AM_DECL% }" ;;
-    esac
-
-    AM_SA=""; AM_SRC=""
-    if [ -n "$AM_DECL" ]; then
-      AM_SA="$(brief_field "$(brief_contract "Suites: $AM_DECL")" suites)"
-      [ -z "$AM_SA" ] || AM_SRC=declared
-    fi
-
-    [ -n "$AM_SA" ] || AM_SA="$AM_OLD_SA"
-    AM_SRC="${AM_OLD_SRC:-$AM_SRC}"
-    AM_NEW_RUNS="$AM_OLD_RUNS"; AM_ADD_RUNS=""
-    AM_OLD_RUN_SET="$(poker_marked_runs "$AM_OLD_RUNS")"
-    while IFS= read -r AM_R; do
-      [ -n "$AM_R" ] || continue
-      grep -qxF -- "$AM_R" <<< "$AM_OLD_RUN_SET" && continue
-      AM_NEW_RUNS="${AM_NEW_RUNS:+$AM_NEW_RUNS }\`${AM_R}\`"
-      AM_ADD_RUNS="${AM_ADD_RUNS:+$AM_ADD_RUNS,}${AM_R}"
-    done <<EOF
-$(poker_marked_runs "$(brief_field "$AM_ADD" re_executes)")
-EOF
-
-    if [ "$AM_NEW_FILES" = "$AM_OLD_FILES" ] && [ "$AM_SA" = "$AM_OLD_SA" ] \
-       && [ "$AM_NEW_RUNS" = "$AM_OLD_RUNS" ]; then
-      die "REFUSED — this amend changes nothing: every addition is already on $AMEND_NAME's row, or is not a path, suite or run a brief's contract records. Nothing was written."
+    if [ "$AM_NEW_FILES" = "$AM_OLD_FILES" ]; then
+      die "REFUSED — this amend changes nothing: every addition is already on $AMEND_NAME's row, or is not a path a brief's contract records. Nothing was written."
       exit 1
     fi
 
@@ -794,11 +656,6 @@ EOF
     AM_ARGS=("${ROW_COPY_ARGS[@]}")
     AM_ARGS+=(${POKER_ID_ARGS[@]+"${POKER_ID_ARGS[@]}"})
     { [ -n "$AM_NEW_FILES" ] || row_has_key "$AM_ROW" files; } && AM_ARGS+=("files=$AM_NEW_FILES")
-    if [ -n "$AM_SA" ] || row_has_key "$AM_ROW" suites_allowed; then
-      AM_ARGS+=("suites_allowed=$AM_SA")
-      [ -n "$AM_SRC" ] && AM_ARGS+=("suites_source=$AM_SRC")
-    fi
-    { [ -n "$AM_NEW_RUNS" ] || row_has_key "$AM_ROW" re_executes; } && AM_ARGS+=("re_executes=$AM_NEW_RUNS")
     AM_ARGS+=("amended=$(iso_now) ${AMEND_BY:+widened-by: $AMEND_BY }$(clean "$AMEND_REASON")")
     AM_NEW_ROW="$(roster_row "${AM_ARGS[@]}")" || AM_NEW_ROW=""
     if [ -z "$AM_NEW_ROW" ]; then
@@ -808,18 +665,15 @@ EOF
     # One hand line per amend, naming what it changed; a ruling's grant has its own.
     AM_EV=("name=$AMEND_NAME" "row=$(line_field "$AM_ROW" row)")
     AM_A="$(poker_added , "$AM_OLD_FILES" "$AM_NEW_FILES")"; [ -z "$AM_A" ] || AM_EV+=("files=+$AM_A")
-    AM_A="$(poker_added ' ' "$AM_OLD_SA" "$AM_SA")"; [ -z "$AM_A" ] || AM_EV+=("suites=+$AM_A")
-    [ -z "$AM_ADD_RUNS" ] || AM_EV+=("runs=+$AM_ADD_RUNS")
     printf '%s\n' "$AM_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
       poker_unwritten "$ROSTER_FILE" "amend with the same arguments"
     }
     [ -n "${AMEND_RULED:-}" ] || poker_hand amend "$AMEND_REASON" "${AM_EV[@]}" 2>/dev/null || :
-    # The success line asks `roster_row_for_id`, the budget wall's own pick, whether the row just written is the one
+    # The success line asks `roster_row_for_id`, the walls' own pick, whether the row just written is the one
     # the wall reads for this id. No id yet: no wall keys on the agent before it is identified, and the recorder's
-    # `identified` row inherits this successor, so the line says when, not now; an agent already running unplaced is
-    # not that row's until then.
+    # `identified` row inherits this successor, so the line says when, not now.
     if [ -z "$POKER_ID" ]; then
-      say "amended — the walls read this row once $AMEND_NAME is identified, at its start or its launch call's return; an agent already running unplaced is amended by the agent id its refusal prints"
+      say "amended — the walls read this row once $AMEND_NAME is identified, at its start or its launch call's return"
       exit 0
     fi
     AM_PICK="$(roster_row_for_id "$ROSTER_FILE" "$POKER_ID")" || AM_PICK=""
@@ -832,16 +686,16 @@ EOF
       else
         AM_WHY="a later row carrying that id was written after it"
       fi
-      die "amend written, but the budget wall reads $(line_field "$AM_PICK" status) row for $POKER_ID — $AM_WHY"
+      die "amend written, but the walls read $(line_field "$AM_PICK" status) row for $POKER_ID — $AM_WHY"
       exit 1
     fi
     # The stop wall and observe read an id's row from `confirmed|identified` rows only (`_sg_roster_walk`), so a
-    # successor of a `duplicate-start` row is the budget wall's alone, and the line names only the walls that read it.
+    # successor of a `duplicate-start` row is the Bash wall's alone, and the line names only the walls that read it.
     case "$(line_field "$AM_NEW_ROW" status)" in
-      confirmed|identified) AM_WALLS="the stop and budget walls read" ;;
-      *)                    AM_WALLS="the budget wall reads" ;;
+      confirmed|identified) AM_WALLS="the stop and Bash walls read" ;;
+      *)                    AM_WALLS="the Bash wall reads" ;;
     esac
-    say "amended — $AMEND_NAME: files=${AM_NEW_FILES:-(none)} suites=${AM_SA:-(none)}${AM_NEW_RUNS:+ runs=$AM_NEW_RUNS}; $AM_WALLS this row from now on."
+    say "amended — $AMEND_NAME: files=${AM_NEW_FILES:-(none)}; $AM_WALLS this row from now on."
     exit 0
   }
 
@@ -1569,20 +1423,14 @@ PBF_EOF
       if [ -n "$BRF_SHA" ]; then BRF_HEAD="$BRF_SHA ($(clean "$BRF_WB"))"; else BRF_HEAD="(no branch $(clean "$BRF_WB") in this repository)"; fi
     fi
 
-    poker_row_suites "$BRF_FILES" "$BRF_KIND" "$BRF_TASK"
-    BRF_SUITES="$PRS_SUITES"
-
-    # A ruling's grants ride every later brief of the row; a landing's suites follow the row's change, not a grant.
+    # A ruling's grants ride every later brief of the row.
     BRF_ALL="$(reader_q_log "$PV_PLAN" --ev ruling 2>/dev/null)" || BRF_ALL=""
-    BRF_GF="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" files)"; BRF_GS="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" suites)"
+    BRF_GF="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" files)"
     if [ -n "$BRF_GF" ]; then poker_brief_none "$BRF_FILES_LINE" && BRF_FILES_LINE="$BRF_GF" || BRF_FILES_LINE="$BRF_FILES_LINE, $BRF_GF"; fi
-    if [ -n "$BRF_GS" ]; then
-      case "$BRF_SUITES" in none) BRF_SUITES="$BRF_GS" ;; *) BRF_SUITES="$BRF_SUITES, $BRF_GS" ;; esac
-    fi
 
-    # Each suite's `# pins:` paths follow the Files on lines of their own, each marked with the suite; the Files reader
-    # strips the mark.
-    BRF_PINNED="$(poker_brief_pinned "$PV_REPO" "$BRF_SHA" "$BRF_FILES" "$BRF_SUITES")"
+    # Each shell suite of the Files cell has its `# pins:` paths follow the Files on lines of their own, each marked
+    # with the suite; the Files reader strips the mark.
+    BRF_PINNED="$(poker_brief_pinned "$PV_REPO" "$BRF_SHA" "$BRF_FILES" "$(poker_brief_suites "$BRF_FILES")")"
     if [ -n "$BRF_PINNED" ]; then
       if poker_brief_none "$BRF_FILES_LINE"; then BRF_FILES_LINE="$BRF_PINNED"; else BRF_FILES_LINE="$BRF_FILES_LINE
 $BRF_PINNED"; fi
@@ -1655,7 +1503,6 @@ $BRF_PINNED"; fi
     BRF_BODY="$(mktemp "${TMPDIR:-/tmp}/brief.XXXXXX")" || poker_unwritten "a scratch file in ${TMPDIR:-/tmp}" "brief $BRF_ID $BRF_NAME"
     case "$BRF_SIZE" in ''|*[!0-9]*) BRF_BIG=no ;; *) if [ "$BRF_SIZE" -ge 15 ]; then BRF_BIG=yes; else BRF_BIG=no; fi ;; esac
     BRF_PROG="$(poker_brief_record_entry "$BRF_FILES" progress "$BRF_ID")"
-    BRF_CMD=""; ! units_writes_head "$BRF_FILES" || BRF_CMD="$(landing_command "$PV_REPO")"
     [ -n "$BRF_PROG" ] || BRF_PROG="$BRF_RECREL/$BRF_ID.progress.md"
     {
       printf '<!-- brief -->\n'
@@ -1671,8 +1518,6 @@ $BRF_PINNED"; fi
           "Progress artifact") [ "$BRF_BIG" = yes ] && printf '%s: %s\n' "$BRF_L" "$BRF_PROG" ;;
           "Cadence")           [ "$BRF_BIG" = yes ] && printf '%s: 15 min\n' "$BRF_L" ;;
           "Files")             poker_brief_none "$BRF_FILES_LINE" || printf '%s: %s\n' "$BRF_L" "$BRF_FILES_LINE" ;;
-          "Suites")            printf '%s: %s\n' "$BRF_L" "$BRF_SUITES" ;;
-          "Re-executes")       [ -z "$BRF_CMD" ] || printf '%s: `%s`\n' "$BRF_L" "$BRF_CMD" ;;
           "Questions")         [ "$BRF_KIND" != review ] || printf '%s: %s\n' "$BRF_L" "${BRF_QLINE:-<ORCHESTRATOR: the row declares no questions>}" ;;
           "Row")               printf '%s: %s\n' "$BRF_L" "$BRF_ID" ;;
           "Lands-by")          printf '%s: bash %s ready --within <seconds under your Bash timeout>\n' "$BRF_L" "$BRF_LANDSH" ;;
