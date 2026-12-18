@@ -60,8 +60,8 @@ expect_eq "JUDGE-00 precondition: the page stands at 15 with no State, and T6's 
   "15|0|state=landed|commit=$FC_F6" "$(sed -n 's/^canonical_sdlc_version: //p' "$PFC")|$(gc '^## SDLC State' "$PFC")|$(bash "$FC_READER" "$PFC" status T6 | /usr/bin/grep -E '^(state|commit)=' | paste -sd'|' -)"
 fc_page --preview
 expect_contains "JUDGE-0 precondition: the Tests section renders the whole-suite line" "whole suite: " "$(fc_under Tests)"
-expect_contains "JUDGE-1 a red the whole run left and a later landing greened: the page sets the run in the head's place, the two landings since counted, the red named with the landing that greened it" "✅ whole suite: no whole run at ${FC_F6:0:8}: in its place ?/? at ${FC_C:0:8}, 2 landings since; red there: a.test.sh green since at ${FC_F6:0:8} (T6)" "$(fc_tests)"
-expect_eq "JUDGE-1b …and the word red is on the line, never covered" "1|0" "$(fc_under Tests | fc_flat | gc -w 'red')|$(fc_under Tests | fc_flat | gc 'covered')"
+expect_contains "JUDGE-1 a red the whole run left and a later landing of code that greened it: the landing's own green stands for no whole run, so the head is uncovered and the code landing named" "✖️ whole suite: 1 of 2 landings not covered since green at ${FC_C:0:8}: ${FC_F6:0:8}" "$(fc_tests)"
+expect_eq "JUDGE-1b …and the line says not covered, never green since" "1|0" "$(fc_under Tests | fc_flat | gc 'not covered')|$(fc_under Tests | fc_flat | gc 'green since')"
 expect_eq "JUDGE-1c …and the release is the one approval the merge asks: no merge decision apart from it" "yes|" \
   "$(fc_has "$(fc_decisions | fc_flat)" 'Release 1.0.0')|$(fc_has "$(fc_decisions | fc_flat)" 'Merge without')"
 fc_reset
@@ -130,7 +130,7 @@ $(fc_run unplanned "$FC_B" 'answers=unplanned|reason=a shared file changed' 20)
 $(fc_run merged "$FC_B" 'answers=T9,T10|why=one run serves both' 30)"
 fc_page; FC_J5="$(fc_tests)"; FC_J5R="$(fc_facts run | fc_flat)"
 expect_eq "JUDGE-5 AC-4.5 AC-9.1 the record names each run with its head and what it answered, the reason or the why, the Tests block counts them in one line and the landings since in one more, with no suite list" \
-  "0|yes|yes|yes|1|yes||" "$FC_RC|$(fc_has "$FC_J5R" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5R" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5R" "answers=T9,T10 why=one run serves both")|$(fc_count "$(fc_facts run | gc .) runs behind the whole-suite line")|$(fc_has "$FC_J5" "2 landings since the whole run: 1 green, 0 red, 0 with no run, 1 prose or release")|$(fc_has "$FC_J5" "suites=")|$(fc_has "$FC_J5" "answers=T5")"
+  "0|yes|yes|yes|1|yes||" "$FC_RC|$(fc_has "$FC_J5R" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5R" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5R" "answers=T9,T10 why=one run serves both")|$(fc_count "$(fc_facts run | gc .) runs behind the whole-suite line")|$(fc_has "$FC_J5" "2 landings since the whole run: 1 of code, 1 prose or release")|$(fc_has "$FC_J5" "suites=")|$(fc_has "$FC_J5" "answers=T5")"
 
 fc_judged() { fc_fj | cut -f1; }
 rm -f "$FC_SEED"
@@ -158,7 +158,9 @@ expect_eq "WORD-3c AC-4.4 one predicate: what the card asks, what approve admits
 
 section "§IN-PLACE: with no whole run at the head the Tests line names what stands in its place: the last whole run's count and head, the landings since, and each of its reds with the landing that ran it green since"
 printf 'head=%s dirty=0\nPASS: b.test.sh\nGating: 2 passed, 1 failed\nFailed:\n    - tests/a.test.sh (rc=1)\nrc=1\n' "$FC_C" > "$FC_REC/floor.log"
-IP_L="$(s57_commit "$RFC" lib/x.sh 'T5: the fix that greens a')"
+# The landing that greens the floor's red changes the release text alone: a landing of code past the whole run would
+# leave the head uncovered whatever its verdicts, and the Tests line would name no run in its place.
+IP_L="$(s57_commit "$RFC" CHANGELOG.md 'T5: the release text, landed with a green a')"
 ip_landed() {  # <commit> <row>... -> each row's landing at <commit>, green on a.test.sh, published there
   local c="$1" r; shift
   for r in "$@"; do fc_published "$r" "$c"; done

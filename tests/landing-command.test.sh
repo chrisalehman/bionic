@@ -165,9 +165,9 @@ RO="$(lc_py)"; HO="$(ll_head "$RO")"
 expect_nonempty "(o0-pre) the python world was made" "$RO"
 ll_verb "$RO" T1
 ROL="$(ll_field "$(ll_ev "$RO" returned | tail -1)" log)"
-expect_eq "(o1) T1 names no suite and its change runs none, yet it is returned for the command; nothing published" \
-  "none|command|$HO|0" \
-  "$(ll_field "$(ll_ev "$RO" candidate | tail -1)" suites)|$(ll_field "$(ll_ev "$RO" returned | tail -1)" why)|$(ll_head "$RO")|$(ll_ev "$RO" published | grep -c . || :)"
+expect_eq "(o1) T1's candidate is built and names no suite, yet it is returned for the command; nothing published" \
+  "T1||command|$HO|0" \
+  "$(ll_field "$(ll_ev "$RO" candidate | tail -1)" row)|$(ll_field "$(ll_ev "$RO" candidate | tail -1)" suites)|$(ll_field "$(ll_ev "$RO" returned | tail -1)" why)|$(ll_head "$RO")|$(ll_ev "$RO" published | grep -c . || :)"
 expect_contains "(o2) …its log holds unittest's failure" "FAILED (failures=" "$(cat "$ROL" 2>/dev/null)"
 anchor fn payload/scripts/lib/line.sh '_bionic_suite_env "$id" "$t"' _line_command '_bionic_suite_env "$id" "$root"'
 ROM="$(lc_py)"
