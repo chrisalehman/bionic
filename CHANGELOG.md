@@ -204,6 +204,32 @@ Ten test files still ran over ten minutes in the third whole run: `pr-route-2` 1
   stopped; the line saying bionic is waiting goes (T19).
 - A wake reaches the session through a plugin monitor, with no error label (T20).
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: fail at edce68a0 by T45, 2026-12-17T14:56:01Z (`critic-adversarial.md`)
+- structure review, whole: fail at edce68a0 by T45, 2026-12-17T14:56:06Z (`critic-structure.md`)
+- adversarial review, piece: fail at d68921c0 by fixes-T45, 2026-12-17T17:19:37Z (`critic-adversarial-2.md`)
+- structure review, piece: fail at d68921c0 by fixes-T45, 2026-12-17T17:19:39Z (`critic-structure-2.md`)
+- adversarial review, piece: fail at 47cd9d33 by fixes2-T45, 2026-12-17T21:51:46Z (`critic-adversarial-3.md`)
+- structure review, piece: fail at 47cd9d33 by fixes2-T45, 2026-12-17T21:53:08Z (`critic-structure-3.md`)
+- evidence review, whole: fail at 47cd9d33 by T46, 2026-12-17T22:04:19Z (`auditor-evidence.md`)
+- adversarial review, piece: pass at 67504baf by fixes3-T45, 2026-12-17T23:17:42Z (`critic-adversarial-4.md`)
+- structure review, piece: flag at 67504baf by fixes3-T45, 2026-12-17T23:17:45Z (`critic-structure-4.md`)
+- adversarial review, piece: flag at d2d9e0d8 by fixes5-T45, 2026-12-18T01:44:24Z (`critic-adversarial-5.md`)
+- structure review, piece: flag at d2d9e0d8 by fixes5-T45, 2026-12-18T01:44:30Z (`critic-structure-5.md`)
+- evidence review, piece: flag at c1f6a10f by confirm-T46, 2026-12-18T03:10:15Z (`auditor-evidence-2.md`)
+- adversarial review, piece: flag at c1f6a10f by fixes6-T45, 2026-12-18T03:15:32Z (`critic-adversarial-6.md`)
+- structure review, piece: fail at c1f6a10f by fixes6-T45, 2026-12-18T03:15:37Z (`critic-structure-6.md`)
+- adversarial review, piece: flag at 1a543e94 by fixes7-T45, 2026-12-18T04:14:19Z (`critic-adversarial-7.md`)
+- structure review, piece: fail at 1a543e94 by fixes7-T45, 2026-12-18T04:16:26Z (`critic-structure-7.md`)
+- evidence review, piece: flag at 19bc7e6e by confirm2-T46, 2026-12-18T04:34:02Z (`auditor-evidence-3.md`)
+- adversarial review, piece: flag at 19bc7e6e by entry-T45, 2026-12-18T04:39:58Z (`critic-adversarial-8.md`)
+- structure review, piece: fail at 19bc7e6e by entry-T45, 2026-12-18T04:40:02Z (`critic-structure-8.md`)
+- evidence review, piece: flag at dd33155e by confirm2-T46, 2026-12-18T04:55:01Z (`auditor-evidence-4.md`)
+- structure review: waived at dd33155e by Christopher Lehman, 2026-12-18T05:33:05Z: "all default"
+
 ### Known limits
 
 Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
