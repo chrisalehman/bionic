@@ -678,9 +678,9 @@ LO3_PAGE="$(grep -F 'The kinds, the person' "$BIONIC_SKILLS_DIR/canonical-sdlc/d
 expect_contains "LO3 meta: the search finds a name that stands, the tick's scheduler" "poker/tick.sh" "$(lo3_find tick_schedule)"
 expect_eq "LO3 AC-26.2 no file holds the stand-down for the load, its hold test, its name or its words" "" \
   "$(lo3_find tick_load_standdown)$(lo3_find tick_load_held)$(lo3_find SD_LOAD_NAME)$(lo3_find 'stood down for the load')"
-expect_contains "LO3a meta: the composer's order reads STANDDOWN then RETURNED" " STANDDOWN RETURNED " "$LO3_ORDER"
+expect_contains "LO3a meta: the composer's order reads STANDDOWN, BREAK, then RETURNED" " STANDDOWN BREAK RETURNED " "$LO3_ORDER"
 expect_absent "LO3b …and ranks no kind LOAD" " LOAD " "$LO3_ORDER"
-expect_contains "LO3c meta: the dispatch page lists the kinds, STANDDOWN then RETURNED" "STANDDOWN, RETURNED," "$LO3_PAGE"
+expect_contains "LO3c meta: the dispatch page lists the kinds, STANDDOWN, BREAK, then RETURNED" "STANDDOWN, BREAK, RETURNED," "$LO3_PAGE"
 expect_absent "LO3d …and lists no kind LOAD" " LOAD," "$LO3_PAGE"
 
 section "UB: unbound means no run — two plans, two sessions, the real Stop per session (wave-23-fixit-1810, REQ-1, AC-1.1/AC-1.2)"

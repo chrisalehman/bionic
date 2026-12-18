@@ -43,7 +43,7 @@ BIONIC_SUITE_SCRUB="BIONIC_GATE_DIR BIONIC_GATE_RUN $DETACH_SCRUB"
 _bionic_suite_env() {  # <admission | empty> <tree>
   cd -- "$2" || exit 126
   local n
-  for n in $BIONIC_SUITE_SCRUB; do unset -v "$n" 2>/dev/null || export -n "$n"; done  # SHELLOPTS cannot be unset
+  for n in $(detach_scrub_names "$BIONIC_SUITE_SCRUB"); do unset -v "$n" 2>/dev/null || export -n "$n"; done  # SHELLOPTS cannot be unset
   [ -z "$1" ] || export BIONIC_GATE_ADMIT="$1"
 }
 _bionic_suite_run() {  # <admission | empty> <tree> <suite> [args...]

@@ -1,15 +1,27 @@
 #!/bin/bash
 # payload/scripts/lib/detach.sh — the one way a process is started free of its caller, by perl (macOS has no setsid).
 #   detach_able                   rc 0 when perl is on PATH
+#   detach_scrub_names <list>     the names <list> drops, one a line; `<head>*` is each exported name it begins
 #   detach_start <log> <argv...>  runs <argv> in its own session, output appended to <log>, HUP INT QUIT at default,
 #                                 no inherited descriptor (a held one keeps a harness waiting); DETACH_PID from
 #                                 <log>.pid; rc 1 when none came within ten seconds
 
-# Not inherited: the hook's roots, the starter's held reads, the watcher's files and a counter's environment.
-DETACH_SCRUB="CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK BIONIC_COUNT BASH_XTRACEFD SHELLOPTS BASH_ENV"
+# Not inherited: the hook's roots, the starter's held reads, every watch name and a counter's environment.
+DETACH_SCRUB="CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_* BIONIC_COUNT BASH_XTRACEFD SHELLOPTS BASH_ENV"
 DETACH_PID=""
 
 detach_able() { command -v perl >/dev/null 2>&1; }
+
+detach_scrub_names() {
+  local e n entries
+  read -r -a entries <<< "${1-}"
+  for e in ${entries[@]+"${entries[@]}"}; do
+    case "$e" in
+      *\*) for n in $(compgen -e -- "${e%\*}"); do printf '%s\n' "$n"; done ;;
+      *) printf '%s\n' "$e" ;;
+    esac
+  done
+}
 
 detach_start() {
   local log="$1" i=0 pid
@@ -23,7 +35,9 @@ detach_start() {
     exit 0 if $pid;
     POSIX::setsid() or POSIX::_exit(3);
     $SIG{$_} = "DEFAULT" for qw(HUP INT QUIT);
-    delete @ENV{split " ", $scrub};
+    for my $e (split " ", $scrub) {
+      if ($e =~ /^(.*)\*$/) { my $h = $1; delete @ENV{grep { index($_, $h) == 0 } keys %ENV}; } else { delete $ENV{$e}; }
+    }
     open(STDIN, "<", "/dev/null") or POSIX::_exit(4);
     open(STDOUT, ">>", $log) or POSIX::_exit(4);
     open(STDERR, ">&", \*STDOUT) or POSIX::_exit(4);
