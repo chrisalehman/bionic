@@ -3,6 +3,7 @@
 # close-replay-single, pr-route-2 and sitrep-2 were cut from close-replay, pr-route and sitrep after that run; session-poker-6 was cut from session-poker-4, and landing-line-2 and landing-line-3 from landing-line-1, likewise. Their seconds, session-poker-4's and landing-line-1's are each one door run at load 7 to 14, not a whole run's.
 # door-landing-2 was cut from door-landing after that run; both parts' seconds are each one door run at load 8, not a whole run's.
 # release-check was added after that run; its seconds are one door run, not a whole run's.
+# close-out-1's and close-out-3's seconds are each one door run alone at load 8 to 15, after their sections shared their closes, not a whole run's.
 alive.test.sh	1
 archive.test.sh	4
 background-suite-guard.test.sh	81
@@ -12,8 +13,8 @@ brief-file.test.sh	102
 canonical-sdlc-evidence-gate-2.test.sh	212
 canonical-sdlc-evidence-gate.test.sh	62
 canonical-sdlc-governing-skill.test.sh	118
-close-out-1.test.sh	792
-close-out-3.test.sh	436
+close-out-1.test.sh	477
+close-out-3.test.sh	176
 close-replay-single.test.sh	60
 context.test.sh	8
 detect-probes.test.sh	24
