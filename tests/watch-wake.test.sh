@@ -72,10 +72,10 @@ expect_regex "P-FACTS1 a return over four passes composes one key, its fact a sa
 expect_regex "P-FACTS2 a second return of the same row composes one key…" '^1 RETURNED:T7@[0-9]+-[0-9]+$' "$PF_B"
 expect_true "P-FACTS2.a …not the first return's" test "${PF_B#* }" != "${PF_A##* }"
 WK_BH="$(git -C "$WK_W" rev-parse HEAD)"
-printf 'run/v1|ev=break|merge=%s|rows=T7|test=b.test.sh|revert=none|why=conflict|head=%s|log=-\n' "$WK_BH" "$WK_BH" >> "$WK_G"
+printf 'run/v1|ev=break|merge=%s|rows=T7|test=b.test.sh|head=%s|log=-\n' "$WK_BH" "$WK_BH" >> "$WK_G"
 seal_fixture "$WK_P" "$WK_G"; : > "$TMPROOT/wk.keys"; WK_T="$(wk_told "BREAK:b.test.sh@${WK_BH:0:12}")"; poke "$RF" tick
-expect_eq "W1.f a break the line could not take out wakes, keyed by its red version; the tick names its merge and the act" "1|1" \
-  "$WK_T|$(grep -c "^poker: BREAK b.test.sh red since T7 ${WK_BH:0:12}, whose revert does not apply on the head: .*open a fix task" <<< "$OUT")"
+expect_eq "W1.f a break the follower named wakes, keyed by its red version; the tick names its merge and the act" "1|1" \
+  "$WK_T|$(grep -c "^poker: BREAK b.test.sh red since T7 ${WK_BH:0:12}: open a fix task for its change" <<< "$OUT")"
 wk_us() { printf 'start-unchecked/v1|event=start|agent_id=a1|role=r\n' >> "$(roster_of "$RF")"; }
 wk_panels() { local s; for s in fresh stale none; do plant_answer "$WP_TR" $s busy:running; wk_told NOTIFY:a1; done | tr -d '\n'; }
 wk_us; WK_T="$(wk_panels)"; poke "$RF" tick; WK_T="$WK_T|$(wk_told NOTIFY:a1)"
