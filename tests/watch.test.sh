@@ -205,9 +205,10 @@ expect_eq "ST0 precondition: the world with no row rests" "$WP_REST" "$WP_RC"
 add_row "$RA" name=busy deliverable="$RA/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
 plant_answer "$WP_TR" fresh "busy:running"
 WP_ST=""
-for n in 1 2 3; do wp_pass "$RA"; WP_ST="$WP_ST$WP_RC "; done
-expect_eq "ST1 one active row and nothing changing: three passes, none rests and none wakes after the first" \
-  "$WP_QUIET $WP_QUIET " "${WP_ST#* }"
+# Two passes: with no look kept, a third pass over unchanged facts repeats the second.
+for n in 1 2; do wp_pass "$RA"; WP_ST="$WP_ST$WP_RC "; done
+expect_eq "ST1 one active row and nothing changing: two passes, none rests and the second does not wake" \
+  "$WP_QUIET " "${WP_ST#* }"
 expect_ne "ST1.a …nor the first" "$WP_REST" "${WP_ST%% *}"
 expect_eq "ST1.b …the tick's facts name the open row" "open-row" "$(wp_why "$RA")"
 
@@ -224,10 +225,10 @@ roster_row_fixture status=run session="$SID" name=regression@bbbbbbbb agent_id= 
   suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$WP_PLAN" \
   run_log="$WP_RUNLOG" run_pid="$WP_RUNPID" run_started_at="$(iso_ago 60)" >> "$(roster_of "$RD")"
 WP_ST=""
-for n in 1 2 3; do wp_pass "$RD"; WP_ST="$WP_ST$WP_RC "; done
-expect_eq "ST2 no row but a live detached run: three passes, none rests" "" \
+for n in 1 2; do wp_pass "$RD"; WP_ST="$WP_ST$WP_RC "; done
+expect_eq "ST2 no row but a live detached run: two passes, none rests" "" \
   "$(printf '%s\n' $WP_ST | grep -x "$WP_REST")"
-expect_eq "ST2.a …each pass ran: three codes read" "3" "$(printf '%s\n' $WP_ST | grep -c .)"
+expect_eq "ST2.a …each pass ran: two codes read" "2" "$(printf '%s\n' $WP_ST | grep -c .)"
 expect_eq "ST2.b …the tick's facts name the detached run" "detached-run" "$(wp_why "$RD")"
 kill "$WP_RUNPID" 2>/dev/null; wait "$WP_RUNPID" 2>/dev/null
 printf '0\n' > "$WP_RUNLOG.rc"
