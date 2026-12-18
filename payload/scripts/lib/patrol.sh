@@ -466,7 +466,7 @@ watch_owe() {
   local f="${5:-}"; f="${f//$'\t'/ }"; f="${f//$'\n'/ }"
   printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$f" >> "$1" 2>/dev/null || :
 }
-WATCH_RESTART_ACT="tell the person: exit claude and start it again"
+WATCH_RESTART_ACT="run session-poker.sh tick and tell the person its restart line"
 
 # watch_wake_line <owed list> [<room_n>] [<news>] -> one ASCII line of at most WATCH_LINE_MAX, the lead the first kind
 # in `order` not news and its act, `; also` the rest, cut by item, counted; a kind owed twice shows its last act.
@@ -526,7 +526,7 @@ watch_wake_line() {
 # ─── THE WATCH RECORD ───
 #
 # `watch-<sid>.state`, hooks/watch.sh's: `state=watching` `pid=` `start=` [`wait=person`]; `state=resting`
-# `why=<woke|limit|cleared|lost|killed>`; `at=`; `told=` (the restart woken for); `lost=`, `said=`; `owed=` `owed_at=`
+# `why=<woke|limit|cleared|lost|killed>`; `at=`; `lost=`, `said=`; `owed=` `owed_at=`
 # `owed_n=` [`owed_phoned=`] an act; `fails=`; `room_n=`; `woke=`. The lock: claimed before the first pass, asked before
 # each.
 watch_record_path() {  # <root> <sid> -> path
@@ -537,13 +537,13 @@ watch_record_path() {  # <root> <sid> -> path
 
 _watch_read() {  # <record> -> the _WR_ fields; rc 1 when no record
   local l nl=$'\n'
-  _WR_STATE=''; _WR_PID=''; _WR_START=''; _WR_WHY=''; _WR_AT=''; _WR_TOLD=''; _WR_LOST=''; _WR_SAID=''; _WR_WAIT=''
+  _WR_STATE=''; _WR_PID=''; _WR_START=''; _WR_WHY=''; _WR_AT=''; _WR_LOST=''; _WR_SAID=''; _WR_WAIT=''
   _WR_OWED=''; _WR_FAILS=''; _WR_ROOM_N=''; _WR_PASS_AT=''; _WR_PASS_S=''; _WR_PASS_IV=''; _WR_WOKE=''
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
   while IFS= read -r l; do
     case "$l" in
       state=*) _WR_STATE="${l#state=}" ;; pid=*) _WR_PID="${l#pid=}" ;; start=*) _WR_START="${l#start=}" ;;
-      why=*) _WR_WHY="${l#why=}" ;; at=*) _WR_AT="${l#at=}" ;; told=*) _WR_TOLD="${l#told=}" ;;
+      why=*) _WR_WHY="${l#why=}" ;; at=*) _WR_AT="${l#at=}" ;;
       lost=*) _WR_LOST="${l#lost=}" ;; said=*) _WR_SAID="${l#said=}" ;; wait=*) _WR_WAIT="${l#wait=}" ;;
       owed=*) _WR_OWED="$_WR_OWED${_WR_OWED:+$nl}${l#owed=}" ;;
       owed_at=*|owed_n=*|owed_phoned=*) [ -z "$_WR_OWED" ] || _WR_OWED="$_WR_OWED ${l#*=}" ;;
@@ -588,7 +588,7 @@ watch_state() {
 _watch_carry() {  # _WR_OWED: a line `<key> <at> <n> [1]` an act
   local k a n p
   _WC=()
-  set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" fails "$_WR_FAILS" room_n "$_WR_ROOM_N" woke "$_WR_WOKE" \
+  set -- lost "$_WR_LOST" said "$_WR_SAID" fails "$_WR_FAILS" room_n "$_WR_ROOM_N" woke "$_WR_WOKE" \
     pass_at "$_WR_PASS_AT" pass_s "$_WR_PASS_S" pass_iv "$_WR_PASS_IV"
   while [ "$#" -ge 2 ]; do [ -z "$2" ] || _WC+=("$1=$2"); shift 2; done
   while read -r k a n p; do [ -z "$k" ] || _WC+=("owed=$k" "owed_at=$a" "owed_n=$n" ${p:+"owed_phoned=$p"}); done <<EOF
@@ -682,8 +682,6 @@ watch_fails() {
   [ "$n" = "$_WR_FAILS" ] || { _WR_FAILS="$n"; _watch_keep "$1" "$2" "$3" || return 1; }
   printf '%s\n' "${n:-0}"
 }
-# watch_told <root> <sid> <pid> <key> -> `told=<key>`, the restart woken for.
-watch_told() { watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1; _WR_TOLD="${4:-}"; _watch_keep "$1" "$2" "$3"; }
 _watch_keep() {  # <root> <sid> <pid> [same] -> the record rewritten from _WR_
   local f at
   f="$(watch_record_path "$1" "$2")" || return 1
@@ -753,14 +751,6 @@ watch_witness() {
   esac
 }
 
-# watch_told_key <root> <sid> -> the record's `told=`, or nothing.
-watch_told_key() {
-  local f
-  f="$(watch_record_path "${1:-}" "${2:-}")" || return 0
-  _watch_read "$f" && printf '%s' "$_WR_TOLD"
-  return 0
-}
-
 # watch_lost <root> <sid> -> the pid of a watcher that died unsaid, or rc 1.
 watch_lost() {
   local s p
@@ -795,6 +785,80 @@ watch_room_count() {
   ! /usr/bin/grep -q '^WIDTH	' "${3:-}" 2>/dev/null || n=$(( ${_WR_ROOM_N:-0} + 1 ))
   [ "$n" = "${_WR_ROOM_N:-0}" ] || _watch_set "$f" "$2" room_n "${n#0}" || :
   echo "$n"
+}
+
+# ─── THE RESTART ───
+#
+# The CLI loads hooks, skills and role pages once, at start; doctor.sh `--restart-lines` names each file changed since.
+# A restart ends every agent at work, so it is asked for only while none works, only for a file the run still loads,
+# and once. `restart-<sid>.state`, the session's own tick's, holds it `held` or `raised`, `told=` the last raised; the
+# situation report reads it.
+RESTART_SKILL_PAGE=skills/canonical-sdlc/SKILL.md
+RESTART_RESUME="claude --resume"
+
+# restart_used <plan> <path>... -> `<path>\t<gain>` per path the rest of the run loads: the hooks' registry, this skill's
+# page, the role page a pending row takes.
+restart_used() {
+  local plan="${1:-}" p r ids roles=""
+  shift
+  for p in "$@"; do
+    case "$p" in
+      hooks/hooks.json) printf '%s\tthe hooks as they now stand\n' "$p" ;;
+      "$RESTART_SKILL_PAGE") printf "%s\tthis skill's page as it now stands\n" "$p" ;;
+      agents/*.md)
+        [ -n "$roles" ] || { roles="$(_restart_roles "$plan")"; [ -n "$roles" ] || roles=-; }
+        r="${p#agents/}"; r="${r%.md}"
+        ids="$(printf '%s\n' "$roles" | awk -F'\t' -v r="$r" '$1 == r { printf "%s%s", (n++ ? ", " : ""), $2 }')"
+        [ -z "$ids" ] || printf '%s\tthe %s page for %s\n' "$p" "$r" "$ids" ;;
+    esac
+  done
+}
+
+# _restart_roles <plan> -> `<role>\t<id>` per pending row, the role session-poker.sh start gives it or offers.
+_restart_roles() {
+  local id kind task r
+  [ -n "${1:-}" ] && [ -f "$1" ] && bionic_need units.sh units_rows || return 0
+  while IFS=$'\t' read -r id kind task; do
+    r="$(units_kind_role "$kind" "$task" "$1")"
+    [ -n "$r" ] || r="$(units_kind_offer "$kind")"
+    [ "$r" != questions ] || r=critic
+    printf '%s\t%s\n' "${r#bionic:}" "$id"
+  done < <(units_rows "$1" 2>/dev/null | awk -F'\t' '$10 == "pending" { print $1 "\t" $3 "\t" $4 }')
+}
+
+# restart_read <root> <sid> -> RESTART_STATE, _AGENTS, _FILES (","-joined), _TOLD, _AT (epoch); rc 1 with no record.
+restart_read() {
+  local f="${1:-}/.bionic/tmp/restart-${2:-}.state" l=""
+  RESTART_STATE=""; RESTART_AGENTS=""; RESTART_FILES=""; RESTART_TOLD=""; RESTART_AT=""
+  [ -f "$f" ] && [ ! -L "$f" ] && { IFS= read -r l < "$f"; } 2>/dev/null
+  case "$l" in 'restart/v1|'*) ;; *) return 1 ;; esac
+  line_field_v RESTART_STATE "$l" state; line_field_v RESTART_AGENTS "$l" agents; line_field_v RESTART_FILES "$l" files
+  line_field_v RESTART_TOLD "$l" told; line_field_v RESTART_AT "$l" at
+}
+
+# restart_write <root> <sid> [<held|raised> <agents> <files> <told>] -> the record; with no state, none. Never a link.
+restart_write() {
+  local f="${1:-}/.bionic/tmp/restart-${2:-}.state"
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -d "${f%/*}" ] && [ ! -L "$f" ] || return 1
+  [ -n "${3:-}" ] || { rm -f "$f" 2>/dev/null; return 0; }
+  _watch_write "$f" "${f%/*}/.restart-$2" "restart/v1|state=$3|agents=$4|files=$5|told=$6|at=$(date +%s)"
+}
+
+restart_changed() {  # <files ","-joined> -> `<a, b> changed since this session loaded <it|them>`
+  case "${1:-}" in *,*) printf '%s changed since this session loaded them' "${1//,/, }" ;;
+    *) printf '%s changed since this session loaded it' "${1:-}" ;; esac
+}
+
+# restart_sheet_line <root> <sid> -> the situation report's `restart:` line, waiting on the agents or asked.
+restart_sheet_line() {
+  local at w
+  restart_read "${1:-}" "${2:-}" || return 0
+  at="$(date -r "${RESTART_AT:-0}" +%H:%M 2>/dev/null || date -d "@${RESTART_AT:-0}" +%H:%M 2>/dev/null)"
+  case "$RESTART_STATE" in
+    held) w="agents work"; [ "$RESTART_AGENTS" != 1 ] || w="agent works"
+      printf 'restart: waiting — %s; held while %s %s, as of %s\n' "$(restart_changed "$RESTART_FILES")" "$RESTART_AGENTS" "$w" "$at" ;;
+    raised) printf 'restart: asked at %s — %s; resume the run with: %s %s\n' "$at" "$(restart_changed "$RESTART_FILES")" "$RESTART_RESUME" "$2" ;;
+  esac
 }
 
 # ─── THE RELAY ───

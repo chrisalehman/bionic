@@ -1530,7 +1530,7 @@ sitrep_standing() {
 
 sitrep_m() { printf '%s: %s — %s · unit: %s · %s\n' "$1" "$2" "$3" "$4" "$5"; }
 
-sitrep_sheet() {
+sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart line (lib/patrol.sh `restart_sheet_line`)
   printf '%s\n' "$SITREP_SHEET_HEAD"
   printf 'run.release: %s\nrun.name: %s\nrun.wave: %s\nrun.now: %s\nrun.step: %s\n' "$SG_RELEASE" "$SG_NAME" "$SG_WAVE" "$SG_NOWW" "$SG_STEP"
   printf 'run.project: %s\nrun.started: %s\nrun.last-landing: %s\n' "$SG_PROJECT" "$SG_STARTED" "$SG_LAST"
@@ -1572,6 +1572,8 @@ sitrep_sheet() {
   sitrep_m waste.waiting-on-you "$SG_X_WAIT" "the minutes a task waited on an ask, overlaps counted once" "minutes, and which asks" "source: the register's opened and closed times; a decision with no opened time, its first put in the design ledger"
   [ -z "${SG_SO_FAR:-}" ] || printf '%s\n' "$SG_SO_FAR"
   printf '%s' "$SG_GOAL_LINES"
+  [ -z "${1:-}" ] || ! declare -F restart_sheet_line >/dev/null 2>&1 \
+    || restart_sheet_line "$1" "${SESSION_ID:-$(session_id 2>/dev/null)}"
   sitrep_ask_lines
   [ "$(sitrep_blocked_on_you)" = no ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
   printf '%s' "$SG_REVIEWS"
@@ -1598,12 +1600,12 @@ sitrep_save() {
   BIONIC_NEW=""
   if tmp_dir_ok "$1/.bionic/tmp" && mkdir -p "${f%/*}" 2>/dev/null && [ ! -L "${f%/*}" ] \
      && bionic_need root.sh bionic_new && bionic_new "$f" \
-     && sitrep_sheet >| "$BIONIC_NEW" 2>/dev/null && mv -f "$BIONIC_NEW" "$f" \
+     && sitrep_sheet "$1" >| "$BIONIC_NEW" 2>/dev/null && mv -f "$BIONIC_NEW" "$f" \
      && printf '%s\t%s\n' "$(sitrep_now)" "$(sitrep_plan_real "$2")" > "$f.at" 2>/dev/null; then
     cat "$f"
   else
     [ -z "$BIONIC_NEW" ] || rm -f "$BIONIC_NEW" 2>/dev/null
-    sitrep_sheet
+    sitrep_sheet "$1"
   fi
 }
 
