@@ -26,32 +26,34 @@ expect_eq "(r2) …and it is the first line the landing wrote to the log" "ready
 expect_eq "(r3) the verb log holds the one verb, ready" "ready" "$(cat "$(world_verbs)")"
 expect_eq "(r4) the branch is the candidate: the row merged onto the accepted head" "$KR $HR $T1R" \
   "$(ll_head "$RR") $(git -C "$RR" rev-parse "$KR^1") $(git -C "$RR" rev-parse "$KR^2")"
-expect_regex "(r4) …proved by a green verdict on that candidate, its log under the record directory" \
-  "^run/v1\\|ev=verdict\\|row=T1\\|commit=${KR}\\|suite=a.test.sh\\|result=green\\|log=${RR}/.bionic/docs/record/wave-x/line/T1-a-${KR:0:12}.log\\|" \
-  "$(ll_ev "$RR" verdict)"
-expect_contains "(r4) …the log holds the suite's own end line" "a.test.sh: 1/1 passed" \
-  "$(cat "$RR/.bionic/docs/record/wave-x/line/T1-a-${KR:0:12}.log" 2>/dev/null)"
+expect_eq "(r4) …published on its quick checks: the published line names no suites, and no verdict or test log is written" "none||" \
+  "$(ll_field "$(ll_ev "$RR" published)" suites)|$(ll_ev "$RR" verdict)|$(ls "$RR/.bionic/docs/record/wave-x/line" 2>/dev/null | grep -F "${KR:0:12}")"
+line_event "$(ll_plan "$RR")" verdict row=T1 commit=- suite=a.test.sh result=green log=- >/dev/null
+expect_eq "(r4-pre) the verdict reader reads a verdict once one is written in that log" "1" "$(ll_ev "$RR" verdict | grep -c '|suite=a.test.sh|')"
 expect_false "(r4) …and the landing tree's hold is freed" test -e "$RR/.bionic/tmp/landing/1.held"
 RR2="$(ll_world)"
 ll_launch "$RR2" T1 'a, b.test.sh' lands_red='b.test.sh until T9'
 ll_verb "$RR2" T1
-expect_eq "(r5) the suites are the candidate's, the change's a and b; the debt is read off the launch line" "a.test.sh,b.test.sh b.test.sh" \
-  "$(printf '%s %s' "$(ll_field "$(ll_ev "$RR2" candidate | tail -1)" suites)" "$(ll_field "$(ll_ev "$RR2" ready)" debt)")"
-expect_eq "(r5) …and each suite is run on the candidate" "a.test.sh:green b.test.sh:green" \
-  "$(ll_ev "$RR2" verdict | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "(r5) the debt is read off the launch line, and the candidate names no suites though its line names a and b" "b.test.sh|0|" \
+  "$(ll_field "$(ll_ev "$RR2" ready)" debt)|$LL_RC|$(ll_field "$(ll_ev "$RR2" candidate | tail -1)" suites)"
+expect_eq "(r5) …and no suite is run on the candidate: no verdict, and the declared suite stands owed as a debt" "|1" \
+  "$(ll_ev "$RR2" verdict)|$(ll_ev "$RR2" admitted | grep -c '|suite=b.test.sh|')"
+line_event "$(ll_plan "$RR2")" verdict row=T1 commit=- suite=b.test.sh result=green log=- >/dev/null
+expect_eq "(r5-pre) …the verdict reader reads one once it is written in that log" "1" "$(ll_ev "$RR2" verdict | grep -c '|suite=b.test.sh|')"
 RR3="$(ll_world)"
 printf '%s|row=T1\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR3")")" \
   >> "$RR3/.bionic/tmp/roster-$WORLD_SID.state"
 ll_verb "$RR3" T1
-expect_eq "(r6) a launch line naming no suite, its change adding or changing none: it lands on the quick checks alone (exit 0), no suite run" \
+expect_eq "(r6) a launch line naming no suite: it lands on the quick checks alone (exit 0), no suite run" \
   "0|none|0" "$LL_RC|$(ll_field "$(ll_ev "$RR3" published)" suites)|$(ll_ev "$RR3" verdict | grep -c . || :)"
-expect_contains "(r6) …saying so" "on the quick checks alone: its change adds or changes no suite" "$LL_OUT"
-# A RUN OPEN AT UPGRADE: a 1.12.0 launch row carries `suites_allowed=`; the landing reads no list off it.
+expect_contains "(r6) …saying so" "on the quick checks alone: the whole suite follows the merge" "$LL_OUT"
+# A RUN OPEN AT UPGRADE: a launch row written before the list was deleted carries its fields, appended as such a row
+# held them; the landing reads no list off it.
 RR4="$(ll_world)"
-printf '%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR4")" \
-  suites_allowed=a.test.sh suites_source=declared)" >> "$RR4/.bionic/tmp/roster-$WORLD_SID.state"
+printf '%s|suites_allowed=a.test.sh|suites_source=declared\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 \
+  agent_id=b00T1 plan="$(ll_plan "$RR4")")" >> "$RR4/.bionic/tmp/roster-$WORLD_SID.state"
 ll_verb "$RR4" T1
-expect_eq "(r6b) a 1.12.0 launch row (suites_allowed=, no row=) lands by ready (exit 0)" "0" "$LL_RC"
+expect_eq "(r6b) a launch row from before the upgrade (suites_allowed=, no row=) lands by ready (exit 0)" "0" "$LL_RC"
 expect_eq "(r6b) …on the quick checks alone: the suites it allowed are not run" "none|0" \
   "$(ll_field "$(ll_ev "$RR4" published)" suites)|$(ll_ev "$RR4" verdict | grep -c . || :)"
 
@@ -60,7 +62,7 @@ ll_wrow() {
   local r="$1"
   shift
   printf '%s\n' "$(roster_row_fixture session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$r")" \
-    suites_source=declared "$@")" >> "$(ll_roster "$r")"
+    "$@")" >> "$(ll_roster "$r")"
 }
 ll_verdicts() {
   local k
@@ -68,17 +70,19 @@ ll_verdicts() {
   ll_ev "$1" verdict | grep -F "|commit=${k}|" | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//'
 }
 RM3="$(ll_world)"
-ll_wrow "$RM3" status=identified suites_allowed='a.test.sh b.test.sh' adopted_from=99999999-0000-4000-8000-000000000000
+ll_wrow "$RM3" status=identified adopted_from=99999999-0000-4000-8000-000000000000
 ll_redsuite "$RM3" T1 b
 ll_verb "$RM3" T1
-expect_eq "(r6g) an adopted row (adopted_from=, no launch row) stands as the launch row: proved on its change's b, red" \
-  "1 b.test.sh b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM3" candidate | head -1)" suites) $(ll_verdicts "$RM3")"
+expect_eq "(r6g) an adopted row (adopted_from=, no launch row) stands as the launch row: it lands on its quick checks, its red b never run" \
+  "0|1|" "$LL_RC|$(ll_ev "$RM3" published | grep -c '|row=T1|')|$(ll_verdicts "$RM3")"
+line_event "$(ll_plan "$RM3")" verdict row=T1 "commit=$(ll_field "$(ll_ev "$RM3" candidate | head -1)" commit)" suite=b.test.sh result=red log=- >/dev/null
+expect_eq "(r6g-pre) …the verdict reader reads one once it is written at that candidate" "b.test.sh:red" "$(ll_verdicts "$RM3")"
 RM3b="$(ll_world)"
 grep -v '|name=wx-T1|' "$(ll_roster "$RM3b")" > "$(ll_roster "$RM3b").n" && mv "$(ll_roster "$RM3b").n" "$(ll_roster "$RM3b")"
 ll_verb "$RM3b" T1
 expect_eq "(r6g) …while a roster with no row of the agent is refused no-launch-row (exit 2)" "2" "$LL_RC"
 expect_contains "(r6g) …naming the row" "REFUSED reason=no-launch-row row=T1 roster=" "$LL_OUT"
-ll_wrow "$RM3b" status=identified suites_allowed=a.test.sh adopted_from=99999999-0000-4000-8000-000000000000
+ll_wrow "$RM3b" status=identified adopted_from=99999999-0000-4000-8000-000000000000
 ll_verb "$RM3b" T1
 expect_eq "(r6g) …and the same tree with an adopted row of the agent lands (exit 0)" "0" "$LL_RC"
 K3B="$(ll_field "$(ll_ev "$RM3b" published)" commit)"
@@ -91,9 +95,9 @@ expect_contains "(r6g2) …and the owed line is printed, naming the agent" "owed
 # fails-when: the landing is marked on wx-T1 while wx-T1b, the writer the landing was held to, carries none.
 RM3c="$(ll_world)"
 grep -v '|name=wx-T1|' "$(ll_roster "$RM3c")" > "$(ll_roster "$RM3c").n" && mv "$(ll_roster "$RM3c").n" "$(ll_roster "$RM3c")"
-ll_wrow "$RM3c" status=intended suites_allowed=a.test.sh
+ll_wrow "$RM3c" status=intended
 printf '%s\n' "$(roster_row_fixture session="$WORLD_SID" name=wx-T1b agent_id=b00T1 plan="$(ll_plan "$RM3c")" \
-  suites_source=declared status=identified suites_allowed=a.test.sh adopted_from=99999999-0000-4000-8000-000000000000)" \
+  status=identified adopted_from=99999999-0000-4000-8000-000000000000)" \
   >> "$(ll_roster "$RM3c")"
 ll_verb "$RM3c" T1
 K3C="$(ll_field "$(ll_ev "$RM3c" published)" commit)"
@@ -444,9 +448,9 @@ ww_put "$RK9" "$KL9_AT" proof_finding_event ref=record/wave-x/critic.md#3 to=fix
 expect_eq "(k9-none) no deferral left, the entry has no Known limits" "### The work|### The landing numbers" "$(kl_heads "$RK9")"
 
 section "§HEALTH: a landing writes nothing of its row, and the judge's owed set moves with it"
-# fails-when: a landing writes its row, or the judge misses a suite it greened.
+# fails-when: a landing writes its row, or the judge counts a suite closed by a landing that ran none.
 # THE WORLD. The working branch's head F carries a whole run's proof in the run's log that left a.test.sh and b.test.sh
-# red. T1 lands on a.test.sh through ready, its run green.
+# red. T1 lands through ready on its quick checks, running no suite.
 hl_lib() { ( . "$REPO/payload/scripts/lib/roots.sh" >/dev/null 2>&1; . "$REPO/payload/scripts/lib/proof.sh" >/dev/null 2>&1 && "$@" ) 2>/dev/null; }
 HL="$(ll_world)"; HLP="$(ll_plan "$HL")"; HL_F="$(ll_head "$HL")"
 mkdir -p "$HL/.bionic/docs/record/wave-x"
@@ -458,59 +462,12 @@ hl_own() { awk '/^## / { s = $0 } s == "## Tasks" && /^\| T1 \|/' "$1"; }
 HL_OWN="$(hl_own "$HLP")"
 ll_launch "$HL" T1 a.test.sh
 ll_verb "$HL" T1
-expect_eq "(hl1) T1 lands through ready on a.test.sh, green" "0" "$LL_RC"
+expect_eq "(hl1) T1 lands through ready" "0" "$LL_RC"
 expect_eq "(hl1c) the landing writes nothing of its row: its Tasks row stands as it was, and it reads landed" \
   "1|$HL_OWN|landed" "$(printf '%s\n' "$HL_OWN" | grep -c .)|$(hl_own "$HLP")|$( ( . "$REPO/payload/scripts/lib/units.sh" >/dev/null 2>&1; units_rows "$HLP" ) | awk -F'\t' '$1 == "T1" { print $10 }')"
 [ "$LL_RC" = 0 ] || printf '      ready said: %s\n' "$LL_OUT" | head -20
-expect_contains "(hl1b) …the landing record holds its green verdict for a.test.sh, the close the judge reads" "|suite=a.test.sh|result=green|" \
-  "$(ll_ev "$HL" verdict | /usr/bin/grep '|row=T1|')"
-expect_eq "(hl2) after the landing the judge owes b.test.sh alone, the landing having closed a.test.sh" \
-  "owed b.test.sh" "$(hl_lib proof_state "$HLP" "$HL" | tr '\t' ' ')"
-
-section "§REUSE: a suite green at a tree is not run again at a new commit of that tree (AC-8.1 to AC-8.3, AC-13.3)"
-# fails-when: the skip reads a writer's run line (ru1); is keyed by the row, so a one-byte red lands (ru2); asks for the
-# candidate's commit, so the proved tree runs again (ru3); writes no reused= (ru4); the report counts none (ru5).
-# THE WORLD. T1 lands on a.test.sh, which appends the commit it runs at to a marker file and fails while F=1, and on
-# b.test.sh, green once a file outside the tree is made. The writer's green run of a at T1's tree is in the run's log.
-RU="$(ll_world)"; RUP="$(ll_plan "$RU")"; RUT="$RU/.worktrees/T1"; RUH="$(ll_head "$RU")"; RUM="$LL_SIG/ru-a.runs"
-printf 'head=%s dirty=0\nGating: 2 passed, 0 failed\nrc=0\n' "$RUH" > "$RU/.bionic/docs/record/wave-x/whole.log"
-hl_lib proof_event "$RUP" kind=regression "head=$RUH" evidence=record/wave-x/whole.log
-ll_launch "$RU" T1 'a, b.test.sh'
-ll_commit_suite "$RU" T1 a 'F=0
-git rev-parse HEAD >> "$LL_SIG/ru-a.runs"; [ "$F" = 0 ] || echo "FAIL: a planted red"
-echo; echo "a.test.sh: $((1 - F))/1 passed, $F failed  sections=1 setup=0"; exit "$F"'
-ll_commit_suite "$RU" T1 b 'if [ -e "$LL_SIG/ru-b.ok" ]; then echo; echo "b.test.sh: 1/1 passed, 0 failed  sections=1 setup=0"; exit 0; fi
-echo "FAIL: b waits for its file"; echo; echo "b.test.sh: 0/1 passed, 1 failed  sections=1 setup=0"; exit 1'
-RUX="$(git -C "$RUT" rev-parse 'HEAD^{tree}')"
-line_run_event "$(ll_log "$RU")" "log=$RUT/a.log" "head=$(git -C "$RUT" rev-parse HEAD)" dirty=0 rc=0 suite=a.test.sh "tree=$RUX" admitted=1000 starter=wx-T1 >/dev/null
-ru_v() { ll_ev "$RU" verdict | awk -F'|' -v c="commit=$1" -v s="suite=$2" '$4 == c && $5 == s' | tail -n 1; }
-ll_verb "$RU" T1; RUK1="$(ll_last_cand "$RU" T1)"
-expect_eq "(ru1-pre) the writer's green run of a at the candidate's tree stands in the log, and b's red returns T1" \
-  "1|$RUX|1" "$(ll_ev "$RU" run | grep -c "|rc=0|suite=a.test.sh|tree=$RUX|")|$(git -C "$RU" rev-parse "$RUK1^{tree}")|$LL_RC"
-expect_eq "(ru1) the landing ran a itself: one marker line at its candidate, its green verdict naming no reuse" \
-  "$RUK1|green|" "$(paste -sd' ' "$RUM" 2>/dev/null)|$(ll_field "$(ru_v "$RUK1" a.test.sh)" result)|$(ll_field "$(ru_v "$RUK1" a.test.sh)" reused)"
-sed 's/^F=0$/F=1/' "$RUT/tests/a.test.sh" > "$WORLD_ROOT/ru-a1" && cat "$WORLD_ROOT/ru-a1" > "$RUT/tests/a.test.sh"
-touch "$LL_SIG/ru-b.ok"; git -C "$RUT" commit -qam "T1: a fails"
-ll_verb "$RU" T1; RUK2="$(ll_last_cand "$RU" T1)"
-expect_eq "(ru2) a one-byte change that reddens a after its green: a runs again at its candidate, RED, nothing published" \
-  "1|$RUK1 $RUK2|RED T1 a.test.sh|$RUH" \
-  "$(cmp -l <(git -C "$RUT" show HEAD~1:tests/a.test.sh) <(git -C "$RUT" show HEAD:tests/a.test.sh) | wc -l | tr -d ' ')|$(uniq "$RUM" | paste -sd' ' -)|$(printf '%s\n' "$LL_OUT" | grep '^RED ' | cut -d' ' -f1-3)|$(ll_head "$RU")"
-RUN2="$(paste -sd' ' "$RUM")"; git -C "$RUT" revert --no-edit HEAD >/dev/null
-ll_verb "$RU" T1; RUK3="$(ll_last_cand "$RU" T1)"
-expect_eq "(ru3-pre) the revert lands T1 on a new commit of the first candidate's tree" "0|$RUK3|$RUX|new" \
-  "$LL_RC|$(ll_head "$RU")|$(git -C "$RU" rev-parse "$RUK3^{tree}")|$([ "$RUK3" != "$RUK1" ] && echo new)"
-expect_eq "(ru3) a is not run at it: the marker holds the lines it held before this ready, none at the candidate" \
-  "$RUN2|0" "$(paste -sd' ' "$RUM")|$(grep -c "^$RUK3\$" "$RUM")"
-RUVA="$(ru_v "$RUK3" a.test.sh)"; RUVB="$(ru_v "$RUK3" b.test.sh)"
-expect_eq "(ru4) the candidate holds a green verdict of a resting on the first, with that run's log, and b's own run" \
-  "green|$RUK1|$(ll_field "$(ru_v "$RUK1" a.test.sh)" log)|green|" \
-  "$(ll_field "$RUVA" result)|$(ll_field "$RUVA" reused)|$(ll_field "$RUVA" log)|$(ll_field "$RUVB" result)|$(ll_field "$RUVB" reused)"
-expect_eq "(ru4) …and the head's proof lists the landing green on both suites" "landing $RUK3 row=T1 suites=a.test.sh,b.test.sh green" \
-  "$(bash "$REPO/payload/scripts/reader.sh" "$RUP" head-proof 2>/dev/null | grep "^landing $RUK3 ")"
-RUR="$( cd "$RU" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
-  bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report "$RUP" 2>/dev/null | grep '^landings: ')"
-expect_eq "(ru5) the landing report counts one landing and the one reused verdict" "1|1" \
-  "$(printf '%s\n' "$RUR" | sed -n 's/^landings: queue=\([0-9]*\) .*/\1/p')|$(printf '%s\n' "$RUR" | sed -n 's/.* reused=\([0-9]*\) .*/\1/p')"
+expect_eq "(hl2) after the landing the judge still owes both suites: a landing runs no test file, so it closes none" \
+  "owed a.test.sh,b.test.sh" "$(hl_lib proof_state "$HLP" "$HL" | tr '\t' ' ')"
 
 section "§PARTS: the report splits each landing's wait into queued, gate, suites and rework, and names who held the room"
 # fails-when: a return's seconds count in rework and again in queued (pt1); the parts line is missing (pt2); the gate
@@ -631,17 +588,16 @@ expect_eq "(tw3) a report at an instant counts the runs written by it: T1's seco
   "room=120s run=300s" "$(tw_wait "$(pt_report "$TW" 2026-11-03T00:17:00Z)" T1)"
 
 section "§OVERRUN: a queued landing's overrun line is written at its publish, never for a red that did not land"
-# fails-when: the line is written when the check passes, before the suites, so a red writes one (ov1) and its re-land a second (ov2).
-OV="$(ll_world)"; OVT="$OV/.worktrees/T1"
-printf 'echo "overrun: tests 5/0 · within 10"\n' > "$OV/chk.sh"; printf 'release-check: bash chk.sh\n' >> "$OV/.bionic/config.yaml"
+# The release check prints its overrun line and fails until a file outside the tree is made.
+# fails-when: the line is written when the check has run, before its result is read, so a failed check writes one (ov1)
+# and the re-land a second (ov2).
+OV="$(ll_world)"
+printf 'echo "overrun: tests 5/0 · within 10"; [ -e "$LL_SIG/ov.ok" ]\n' > "$OV/chk.sh"; printf 'release-check: bash chk.sh\n' >> "$OV/.bionic/config.yaml"
 git -C "$OV" add chk.sh && git -C "$OV" commit -qm "a check inside its rule"
-ll_launch "$OV" T1 a.test.sh
-ll_commit_suite "$OV" T1 a 'F=1; [ "$F" = 0 ] || echo "FAIL: a planted red"
-echo; echo "a.test.sh: $((1 - F))/1 passed, $F failed  sections=1 setup=0"; exit "$F"'
 ll_verb "$OV" T1
-expect_eq "(ov1) the check passes, a is red: T1 is returned and no overrun line is written (ov2 reads one)" "RED T1|0" \
-  "$(printf '%s\n' "$LL_OUT" | grep '^RED ' | cut -d' ' -f1-2)|$(ll_ev "$OV" overrun | grep -c . || :)"
-sed 's/^F=1;/F=0;/' "$OVT/tests/a.test.sh" > "$WORLD_ROOT/ov-a" && cat "$WORLD_ROOT/ov-a" > "$OVT/tests/a.test.sh" && git -C "$OVT" commit -qam "T1: a green"
+expect_eq "(ov1) the check prints its overrun and fails: T1 is returned, unpublished, and no overrun line is written (ov2 reads one)" "1|0|0" \
+  "$([ "$LL_RC" != 0 ] && echo 1)|$(ll_ev "$OV" published | grep -c '|row=T1|')|$(ll_ev "$OV" overrun | grep -c . || :)"
+touch "$LL_SIG/ov.ok"
 ll_verb "$OV" T1
 expect_eq "(ov2) re-landed green it publishes with exactly one overrun line, its row's" "0|1|1" \
   "$LL_RC|$(ll_ev "$OV" overrun | grep -c . || :)|$(ll_ev "$OV" overrun | grep -c '|budget=tests|n=5|amount=0|row=T1|' || :)"

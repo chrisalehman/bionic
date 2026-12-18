@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §GRANTED-ACT, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-COUNT, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §START, §GREW,
-# §LIMITS-FIRST. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §LIMITS-FIRST, §CLOSER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -207,14 +207,22 @@ expect_contains "RD-4 the register still lists the rulings" 'D3 · "3" · orches
 expect_absent "RD-4b …and no put (RD-4 read the same output)" " put" "$OUT"
 poke "$RW" decisions put 7 'no number'
 expect_eq "RD-5 a put that names no D<n> is refused, no round written" "1|4" "$RC|$(rw_led | grep -c '|verb=put|')"
+# rw_wait <D<n>> -> the sentence the put prints after `wait: `, from hooks/poker/sitrep.sh decision_wait alone: which
+# close an hour's wait moves is that one function's rule, and D8's put below keeps the verb's own wait line tested. The
+# put passes the rows it names and its live writers, here none.
+rw_wait() {
+  bash -c '. "$1/lib/loader.sh" && bionic_need units.sh units_rows && bionic_need roots.sh docs_root \
+      && bionic_need proof.sh proof_plan_slug && bionic_need owed.sh owed_list_plan && . "$2" || exit 9
+    decision_wait "$3" "$4" "$5" "" ""' _ "$SP_SCR" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$PW" "$1" "$(cd "$RW" && pwd -P)" 2>&1
+}
 poke "$RW" decisions put D8 'on the chain' --options 2; RW_ON="$(outg '^wait: ')"
-poke "$RW" decisions put D7 'off the chain' --options 2; RW_OFF="$(outg '^wait: ')"
-poke "$RW" decisions put D9 'read by none' --options 2; RW_NONE="$(outg '^wait: ')"
+expect_eq "WT-1 the put prints the wait line decision_wait answers for its decision" "wait: $(rw_wait D8)" "$RW_ON"
+RW_OFF="$(rw_wait D7)"; RW_NONE="$(rw_wait D9)"
 expect_contains "WT-1b …and names that task" "T4" "$RW_ON"
 expect_contains "WT-3 no task reads it: nothing moves" "nothing moves" "$RW_NONE"
 expect_true "WT-4 the put round carries its wait line (WT-1 read it non-empty)" \
   bash -c '[ -n "$1" ] && grep -qF "|wait=$1|" <<< "$2"' _ "${RW_ON#wait: }" "$(rw_led D8)"
-rw_table 500; poke "$RW" decisions put D7 'off the chain, now on it' --options 2; RW_FLIP="$(outg '^wait: ')"
+rw_table 500; RW_FLIP="$(rw_wait D7)"
 rw_close() { case "$1" in *'the predicted close moves'*) echo moves ;; *'the predicted close holds'*) echo holds ;; *) echo none ;; esac; }
 expect_eq "WT-2 AC-14.1 the line reads the chain: D8's task on it moves the close, D7's off it holds the close, and D7 once its task is the longest moves it" \
   "moves|holds|moves" "$(rw_close "$RW_ON")|$(rw_close "$RW_OFF")|$(rw_close "$RW_FLIP")"
@@ -228,7 +236,7 @@ RD_LOG="$(run_log "$P59W")"
 seal_fixture "$P59W" "$RD_LOG"
 poke "$R59W" decisions put D1 'the first' T1 --options 2
 expect_eq "RD-6 AC-8.1 the put prints what ran at the head: the whole run, the landing with its suites, the state" "2|1" \
-  "$(outg -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh green)$")|$(outg -c '^ran: state ')"
+  "$(outg -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh code)$")|$(outg -c '^ran: state ')"
 
 # fails-when: owed_stops counts a round still open or the tool's own goal ask, or a round's minutes wrong.
 RS="$(make_repo stops)"; PS="$(s34_plan "$RS" 4)"
@@ -391,6 +399,47 @@ forget_digest "$RCK"
 poke "$RCK" tick
 expect_contains "ET-3 with no open integrate row the tick still answers" "poker:" "$OUT"
 expect_absent "ET-3b …and says no CARD-EARLY, the red check notwithstanding" "CARD-EARLY" "$OUT"
+# fails-when: a pass of the tick starts `session-poker.sh judge` as a command of its own; the card handed a readable
+# answer judges again, or says other than that answer's line; the card handed an answer at another head, or one
+# missing a step's closing line, takes it instead of judging for itself.
+# A BASH_ENV prelude, read by every bash the pass starts, writes one line per start of the judge verb. It reads the
+# process's own command line, since bash 3.2 sets no positional parameter before the prelude runs.
+ET_TRACE="$TMPROOT/et-judge.trace"; ET_ENV="$TMPROOT/et-judge.env"
+printf 'case "$(/bin/ps -o args= -p $$ 2>/dev/null)" in *"/session-poker.sh judge "*) printf "%%s\\n" "$$" >> %q ;; esac\n' \
+  "$ET_TRACE" > "$ET_ENV"
+et_starts() { /usr/bin/grep -c . "$ET_TRACE" 2>/dev/null || :; }
+et_card() {  # [NAME=value...] -> ET_EARLY, the card's early line with those in its environment; the trace emptied first
+  : > "$ET_TRACE"
+  ET_EARLY="$( ( cd "$RCK" && env BASH_ENV="$ET_ENV" CLAUDE_CODE_SESSION_ID="$SID" "$@" bash "$ET_CARD" early "$PCK" ) 2>&1 )"
+}
+et_plan "$CK_GOOD" pending no-document
+ET_HEAD="$(git -C "$RCK" rev-parse refs/heads/wave/01-fixture)"
+et_card
+expect_eq "ET-4 card.sh early by hand, handed no answer, starts the judge once and says the red check" \
+  "1|CARD-EARLY — current 7 --check: would refuse" "$(et_starts)|$ET_EARLY"
+forget_digest "$RCK"; : > "$ET_TRACE"
+BASH_ENV="$ET_ENV" poke "$RCK" tick
+expect_eq "ET-4b one pass of the tick says the card's line once and starts no judge command" \
+  "1|0" "$(outg -c '^poker: CARD-EARLY — current 7 --check: would refuse$')|$(et_starts)"
+ET_ANS="poker: current 6 --check: would refuse
+poker: the handed answer's own refusal
+poker: judged 6 exit 1
+poker: current 7 --check: would advance
+poker: judged 7 exit 0
+poker: current 8 --check: would advance
+poker: judged 8 exit 0"
+et_card CARD_EARLY_JUDGED="head=$ET_HEAD"$'\n'"$ET_ANS"
+expect_eq "ET-5 the card handed a readable answer at its head says that answer's line and starts no judge" \
+  "0|CARD-EARLY — current 6 --check: would refuse" "$(et_starts)|$ET_EARLY"
+et_card CARD_EARLY_JUDGED="head=$(printf '%040d' 0)"$'\n'"$ET_ANS"
+expect_eq "ET-5b …handed one at another head, it judges for itself and says today's line" \
+  "1|CARD-EARLY — current 7 --check: would refuse" "$(et_starts)|$ET_EARLY"
+et_card CARD_EARLY_JUDGED="head=$ET_HEAD"$'\n'"$(printf '%s\n' "$ET_ANS" | /usr/bin/grep -v '^poker: judged 8 ')"
+expect_eq "ET-5c …handed one with no closing line for step 8, it judges for itself" \
+  "1|CARD-EARLY — current 7 --check: would refuse" "$(et_starts)|$ET_EARLY"
+et_card CARD_EARLY_JUDGED="$ET_ANS"
+expect_eq "ET-5d …handed one naming no head, it judges for itself" \
+  "1|CARD-EARLY — current 7 --check: would refuse" "$(et_starts)|$ET_EARLY"
 unbound
 
 section "§ORDER: the tick orders dispatch — FILL offers the longest remaining chain first, the gate line prints the width the gate answers each open landing, and SPLIT is a decision line only while width idles (wave-38 T7; REQ-6 AC-6.5; D22)"
@@ -548,6 +597,17 @@ ql_clear() { rm -f "$(run_log "$QL_PLAN")"; rm -rf "$BIONIC_GATE_DIR/requests"; 
 ql_tick() { forget_digest "$RQL"; poke_pressure "$RQL" 8192 1.0 tick; }
 ql_decision() { printf '%s\n' "$OUT" | sed -n 's/^.*|decision=\([A-Z]*\)|.*$/\1/p' | head -1; }
 ql_rows() { printf '%s\n' "$OUT" | sed -n 's/^.*|rows=\([^|]*\).*$/\1/p' | head -1; }
+# ql_live <name> -> live or none: hooks/poker/tick.sh row_live_run over the name's last roster row. Whether a carrier or a
+# gate request is the row's own is that one function's rule, so it is asked without a tick; QL-6c keeps the overdue
+# arm's own call of it tested.
+ql_live() {
+  bash -c 'say() { :; }; . "$1/loader.sh" && bionic_need fields.sh line_field && bionic_need gate.sh gate_asked \
+      && bionic_need worktree.sh _wt_proofs_path && . "$2" || exit 9
+    REPO_REAL="$3"; POKER_RUN_PLAN="$4"; SESSION_ID="$5"; TICK_CARRIERS=""; TICK_CARRIERS_READ=no
+    if row_live_run "$6"; then echo live; else echo none; fi' \
+    _ "$QL_LIB" "$BIONIC_HOOKS_DIR/poker/tick.sh" "$(cd "$RQL" && pwd -P)" "$QL_PLAN" "$SID" \
+    "$(/usr/bin/grep -F "|name=$1|" "$(roster_of "$RQL")" | tail -1)" 2>&1
+}
 
 ql_clear
 ql_tick
@@ -560,10 +620,9 @@ ql_clear; ql_tick
 expect_eq "QL-5 precondition: a row past its declared duration with no carrier is NOTIFY (the overdue arm)" \
   "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
 expect_contains "QL-5b …by the overdue arm's own detail" "past declared duration" "$OUT"
+expect_eq "QL-5a …and row_live_run finds no live run for w1 (no carrier, no request)" "none" "$(ql_live w1)"
 ql_sleeper; ql_ready w1 "$QL_CAR"
-ql_tick
-expect_eq "QL-5c the same overdue row with a live carrier: QUIET, no row named" "QUIET|" "$(ql_decision)|$(ql_rows)"
-expect_absent "QL-5d …and no overdue detail is printed" "past declared duration" "$OUT"
+expect_eq "QL-5c the same overdue row with a live carrier: row_live_run finds its live run, which keeps the overdue arm quiet" "live" "$(ql_live w1)"
 
 QL_DLOG="${QL_REC%/*}/line/T1.check.log"
 ql_queued() {
@@ -609,9 +668,10 @@ expect_nonempty "QL-6 precondition: the gate holds a request whose who is this s
 expect_eq "QL-6b precondition: the record holds no carrier (no file)" "no" "$([ -f "$(run_log "$QL_PLAN")" ] && echo yes || echo no)"
 ql_tick
 expect_eq "QL-6c an open gate request for w1 and no carrier: the tick prints QUIET and names no row" "QUIET|" "$(ql_decision)|$(ql_rows)"
+expect_absent "QL-6e …and no overdue detail is printed (QL-5b read the same output's extractor)" "past declared duration" "$OUT"
+expect_eq "QL-6d …which row_live_run answers as w1's live run" "live" "$(ql_live w1)"
 ql_clear; ql_ask w2
-ql_tick
-expect_eq "QL-7 an open request for another agent, w2, masks nothing: w1 is NOTIFY" "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
+expect_eq "QL-7 an open request for another agent, w2, masks nothing: row_live_run finds no live run for w1" "none" "$(ql_live w1)"
 
 # the sleepers and the held requests end here, however the cases above went
 for QL_P in $QL_PIDS; do kill "$QL_P" 2>/dev/null; wait "$QL_P" 2>/dev/null; done
@@ -954,6 +1014,7 @@ expect_eq "FC-1 a second return with neither a call nor a ruling is refused (exi
 expect_contains "FC-1b …naming the fix it follows and the one that fix follows" "a second return of one fault: T27 follows T22, which follows T21" "$OUT"
 expect_contains "FC-1c …and the call that registers it" "--call '<what changed in the approach>' --cause '<why>' --belongs '<where>'" "$OUT"
 expect_absent "FC-1d …and asks no one to stop the run" "stop the run" "$OUT"
+expect_eq "FC-1e …and opens the question fourth-fix:T27, which proposes the fix" "approved;yes" "$(rg_ask T27)"
 poke "$REX" task-add T27 --born 'review S2 on' --call "$FC_CALL" --belongs 'lib/shared.sh'
 expect_eq "FC-2 --call with no --cause is the usage error (exit 2): nothing born, no opinion asked" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
 fc_call T27 --ruled
@@ -967,6 +1028,7 @@ op_reply '{\"ok\": true}'
 fc_call T27 --kept 'the split is the next wave'
 expect_eq "FC-4 the call kept over the objection: born (exit 0), no opinion asked again" "0|1|0" "$RC|$(fc_born T27)|$(op_count)"
 expect_contains "FC-4b …its ruling names the objection kept and why" "|answer=object|kept=over-objection|fallback=the split is the next wave|" "$(fc_ruling T27)"
+expect_eq "FC-4c …and the call closed the question its refusal opened, as the person's reply does" "|1" "$(rg_ask T27)|$(fc_log | /usr/bin/grep -cE '\|ev=ask\|key=fourth-fix:T27\|([^ ]*\|)?reply=orchestrator')"
 fx_sec T28 'follows: T27' "remedy: $FC_REM"
 ex_add T28 lib/shared.sh 'review S2 on'
 op_reply '{\"ok\": true}'
@@ -982,6 +1044,83 @@ fc_call T30
 expect_eq "FC-5d AC-14.3 a call on a second return whose section states no remedy is refused (exit 1): nothing born, no opinion asked" "1|0|0" "$RC|$(fc_born T30)|$(op_count)"
 expect_eq "FC-6 a regression birth takes --why, --ruled and --call as any birth: the verb answers T6, born already (exit 1)" "111" \
   "$(for f in '--why x' --ruled '--call x --cause y --belongs z'; do poke "$REX" task-add T6 $f --born regression:a; printf %s "$RC"; done)"
+unbound
+
+section "§CLOSER: every kind of question the program opens has one row in the table of closers, the situation report prints the command beside each open question, a call closes the question its refusal opened, and asks close closes any question with a reason"
+# fails-when: the program opens a kind of question with no row in lib/owed.sh's OWED_CLOSERS; the row of a kind names
+# another command than the one that closes it; the sheet prints a question with no ask-closes: line, or one that names
+# another key; asks close closes a key that is not open, a decision, or takes no reason; a task-add --call leaves the
+# question its refusal opened open.
+# cl_kinds <root> -> the kind of each question the sources under <root> open, one a line: the key literals beside an
+# owed_open, poker_door or proof_owed open call (two lines before it to one after), then the makers of keys by name.
+CL_AWK='
+  function emit(s, re, strip,   t) { while (match(s, re)) { t = substr(s, RSTART, RLENGTH); sub(strip, "", t); sub(/[^a-z-].*$/, "", t); print t; s = substr(s, RSTART + RLENGTH) } }
+  { L[NR] = $0 }
+  END { for (i = 1; i <= NR; i++) { if (L[i] ~ /^[ \t]*#/) continue
+      if (L[i] ~ /(owed_open|poker_door |proof_owed open)/) for (j = (i > 2 ? i - 2 : 1); j <= i + 1 && j <= NR; j++) if (L[j] !~ /^[ \t]*#/) emit(L[j], KEYRE, "^[^a-z]+")
+      emit(L[i], "printf \x27[a-z][a-z-]*:%s\x27", "^printf \x27")
+      emit(L[i], "line_ask_key [a-z][a-z-]* ", "^line_ask_key ")
+      emit(L[i], "rr_add [a-z]+ \"[a-z][a-z-]*:", "^rr_add [a-z]+ \"")
+      emit(L[i], "AP_ASK=\"[a-z][a-z-]*:", "^AP_ASK=\"") } }'
+cl_kinds() {
+  local f
+  for f in $(/usr/bin/grep -rlE 'owed_open|poker_door |proof_owed open|printf .[a-z-]+:%s.|line_ask_key|rr_add |AP_ASK=' "$1/hooks" "$1/payload/scripts" 2>/dev/null); do
+    awk -v KEYRE="[\"= '][a-z][a-z-]*:[A-Za-z0-9\$<{]" "$CL_AWK" "$f"
+  done | sort -u
+}
+cl_closer() { bash -c '. "$1/lib/owed.sh" && shift && owed_closer "$@"' _ "$SP_SCR" "$@"; }
+cl_rows() { bash -c '. "$1/lib/owed.sh" && owed_closer_kinds' _ "$SP_SCR" | sort -u; }
+CL_OPENED="$(cl_kinds "$BIONIC_SCRIPTS_DIR")"
+CL_ROWS="$(cl_rows)"
+cl_lacking() {  # <kinds> -> each kind no glob of the table's kinds matches
+  local k r hit
+  while IFS= read -r k; do
+    [ -n "$k" ] || continue; hit=""
+    set -f; for r in $CL_ROWS; do case "$k" in $r) hit=1 ;; esac; done; set +f
+    [ -n "$hit" ] || printf '%s\n' "$k"
+  done <<< "$1"
+}
+CL_LACK="$(cl_lacking "$CL_OPENED" | paste -sd' ' -)"
+expect_eq "CL-1 the scan of the sources finds the kinds the map names: approve, decide, waive, row, finding, carry, fourth-fix, act, budget, raise, reply, again, gate, ruling, watch, hold, delivered, pr, pr-closed" \
+  "" "$(comm -23 <(printf '%s\n' approve decide waive row finding carry fourth-fix act budget raise reply again gate ruling watch hold delivered pr pr-closed | sort -u) <(printf '%s\n' "$CL_OPENED"))"
+expect_eq "CL-2 every kind the program opens has a row in the table of closers" "" "$CL_LACK"
+CL_PLANT="$TMPROOT/cl-plant"; mkdir -p "$CL_PLANT/hooks" "$CL_PLANT/payload/scripts"
+printf 'owed_open --answers - "zzz-new:$1" "title" "question"\n' > "$CL_PLANT/hooks/x.sh"
+expect_eq "CL-2b control: a kind opened with no row is found lacking (the scan reads a planted source, the table is the real one)" "zzz-new" \
+  "$(cl_lacking "$(cl_kinds "$CL_PLANT")" | paste -sd' ' -)"
+expect_eq "CL-3 each kind's row names the command that closes it" \
+  "approve release|approve plan|approve step3|approve copy:c1|approve|waive Q1|finding-move|decisions rule D4|end|check-from|correction|reply|approve raise overrun-b|approve raise r|regression-run --repeat --starter person" \
+  "$(cl_closer approve:release)|$(cl_closer approve:amend)|$(cl_closer approve:step3)|$(cl_closer approve:copy:c1)|$(cl_closer row:AC-1.1 | sed "s/ AC-1.1.*//; s/ '<why>'//")|$(cl_closer waive:Q1 | sed "s/ '<why>'//")|$(cl_closer finding:r:1 | sed 's/ .*//')|$(cl_closer decide:D4)|$(cl_closer act:end)|$(cl_closer act:judge-abc)|$(cl_closer act:correct-abc)|$(cl_closer reply:release)|$(cl_closer budget:b | sed 's/ --adds.*//')|$(cl_closer raise:r | sed 's/ --adds.*//')|$(cl_closer budget:runs)"
+expect_eq "CL-3b a key no row names gets the command that closes any question, and the status 1" "asks close zzz:1 --why '<reason>'|1" \
+  "$(cl_closer zzz:1)|$(cl_closer zzz:1 >/dev/null; echo $?)"
+bound 180
+fx_sec T40 'follows: T27' "remedy: $FC_REM"
+ex_add T40 lib/shared.sh 'review S2 on'
+expect_eq "CL-4 precondition: a fourth fix refused opens fourth-fix:T40, which proposes the fix" "1|approved;yes" "$RC|$(rg_ask T40)"
+poke "$REX" sitrep
+CL_ASK="$(outg '^ask: key=fourth-fix:T40 ')"; CL_NEXT="$(printf '%s\n' "$OUT" | /usr/bin/grep -A1 '^ask: key=fourth-fix:T40 ' | tail -1)"
+expect_eq "CL-4b the situation report prints the question, and on the next line the command that closes its kind" \
+  "1|ask-closes: key=fourth-fix:T40 command=task-add T40 --born … --call '<what changed>' --cause '<why>' --belongs '<where>'" \
+  "$([ -n "$CL_ASK" ] && echo 1 || echo 0)|$CL_NEXT"
+expect_eq "CL-4c …and every ask: line of the sheet has its ask-closes: line" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ask: ')" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ask-closes: ')"
+poke "$REX" asks close fourth-fix:T40
+expect_eq "CL-5 asks close with no reason is the usage error (exit 2), and the question stays open" "2|approved;yes" "$RC|$(rg_ask T40)"
+poke "$REX" asks close fourth-fix:T40 --why ''
+expect_eq "CL-5b a blank reason is the usage error too (exit 2)" "2|approved;yes" "$RC|$(rg_ask T40)"
+poke "$REX" asks close nokind --why 'x'
+expect_eq "CL-5c a word that is no key is the usage error (exit 2)" "2" "$RC"
+poke "$REX" asks close fourth-fix:T77 --why 'not asked'
+expect_eq "CL-6 a question that is not open is refused (exit 1), naming the open ones" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'no question fourth-fix:T77 is open.*fourth-fix:T40')"
+poke "$REX" asks close decide:D1 --why 'x'
+expect_eq "CL-6b a decision is refused (exit 1), naming the verb that rules it" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'decisions rule D1')"
+poke "$REX" asks close fourth-fix:T40 --why 'the row is dropped from the plan'
+CL_CLOSE="$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep '|ev=ask|key=fourth-fix:T40|' | /usr/bin/grep 'reply=asks close: the row is dropped from the plan')"
+expect_eq "CL-7 asks close closes the open question (exit 0), the reason kept as its reply, and the sheet no longer lists it" "0|1|0" \
+  "$RC|$([ -n "$CL_CLOSE" ] && echo 1 || echo 0)|$(rg_ask T40 | /usr/bin/grep -c .)"
+poke "$REX" sitrep
+expect_eq "CL-7b …the sheet names it no more, key or closer" "0|0" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'key=fourth-fix:T40 ')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'fourth-fix:T40')"
+ex_add T40 lib/shared.sh 'review S2 on'
+expect_eq "CL-8 the question opens again at the next refusal, which undoes the close" "1|approved;yes" "$RC|$(rg_ask T40)"
 unbound
 
 section "§SHARED-NAMES: a fix says which shared functions it changes, or none, and is born only when its Files hold every file that uses each"

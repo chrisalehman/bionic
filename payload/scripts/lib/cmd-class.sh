@@ -17,9 +17,8 @@
 #   cmd_expect                        -> red, mixed or nothing for BIONIC_EXPECT=red
 
 # The run a command makes: trailing redirections, `| tee`/`|& tee` with its words and `|| true` come off the end,
-# since they change where output goes, never what runs. lib/walls.sh compares it to the runs a brief declared, and
-# hooks/dispatch-preflight.sh pastes this text into its `collapse()`. No apostrophe may appear in it: each program
-# it is pasted into is one single-quoted shell word.
+# since they change where output goes, never what runs: the run column of a suite claim. No apostrophe may appear in
+# it: the program it is pasted into is one single-quoted shell word.
 CMD_RUN_NORM_AWK='
     function cmdnorm_ws(s) { gsub(/[ \t\r\n]+/, " ", s); sub(/^ +/, "", s); sub(/ +$/, "", s); return s }
     # The index of the quote closing the one q opened at i, or length + 1. With esc, a backslash in double quotes

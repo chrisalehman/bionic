@@ -239,6 +239,24 @@ expect_contains "TL-13 past a code commit its sibling's question is not covered:
 poke "$LV" tick
 expect_eq "TL-14 …said once, and the row stays active and unpublished" "0 active 0"   "$(printf '%s
 ' "$OUT" | /usr/bin/grep -c 'NOT-LANDED T12') $(lv_state T12) $(lv_pub T12)"
+# A ruling its ended writer never read holds the row and opens `ruling:<id>`; one the writer read as a message opens neither.
+# fails-when: a ruling read by its message (the writer's turn had ended) holds the row or opens a question, or an unread one
+# holds nothing, so the positive rows LV-R1 and LV-R2 and the negative rows LV-R4 to LV-R5 read the same lines.
+lv_owed() { ( cd "$LV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_list' _ "${S46_LIB%/*}" ) 2>/dev/null | cut -f1; }
+lv_ruling() { bash -c '. "$1/roster.sh" && ruling_message "$2" "$3" "$4"' _ "${S46_LIB%/*}" "$(roster_of "$LV")" "$1" "$2"; }
+LV_R1="$(lv_ruling w-T12 'rename the flag')"
+poke "$LV" tick
+expect_contains "LV-R1 a ruling its MET writer never read holds the row: NOT-LANDED naming the ruling" \
+  "NOT-LANDED T12 — w-T12 ended (MET) with an orchestrator ruling unread ($LV_R1)" "$OUT"
+expect_contains "LV-R2 …and opens ruling:<id> for the person" "ruling:$LV_R1" "$(lv_owed)"
+bash -c '. "$1/roster.sh" && ruling_stamp "$2" "$3" w-T12 shown=1 shown-by=push' _ "${S46_LIB%/*}" "$(roster_of "$LV")" "$LV_R1"
+printf 'turn-end/v1|at=%s|session=%s|name=w-T12|agent_id=ag-w-T12|state=MET\n' "$(iso_ago 0)" "$SID" >> "$(roster_of "$LV")"
+LV_R2="$(lv_ruling w-T12 'use the other name')"
+poke "$LV" tick
+expect_regex "LV-R3 a message to the ended writer is its ruling, read by the message" "^$LV_R2\|w-T12\|[0-9]+\|message" \
+  "$(bash -c '. "$1/roster.sh" && ruling_fold "$2" w-T12 | tr "\037" "|" | cut -d"|" -f1,2,6,7' _ "${S46_LIB%/*}" "$(roster_of "$LV")")"
+expect_eq "LV-R4 …and holds no row: the tick names no ruling unread" "0" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'orchestrator ruling unread')"
+expect_eq "LV-R5 …and opens no ruling:<id>, the first one's closed with its reading" "0" "$(lv_owed | /usr/bin/grep -c '^ruling:')"
 
 # fails-when: the tick never offers the integrate row, so it neither lands nor names it.
 TI="$(make_repo tick-integrate15)"
@@ -346,8 +364,9 @@ bash -c '. "$1/line.sh" >/dev/null 2>&1 && line_event "$2" verdict row=T2 "commi
 expect_eq "VT-17 the judge covers H, the landing's green having closed the suite G owed" "covered $VT_H" "$(vt_state)"
 POKE_BOUND="$VT_BOUND_WAS"
 
-section "§PLANNED-RUN: the tick starts no whole run; it names a planned run due, and the verb starts it detached; a planned whole run is owed until it ran or the person dropped it"
-# fails-when: the tick calls a start again (a run line, an object or a whole request appears); the DUE line dropped or
+section "§PLANNED-RUN: the tick starts the follower once and no planned run; it names a planned run due, and the verb starts it detached; a planned whole run is owed until it ran or the person dropped it"
+# fails-when: the tick starts no follower at a head past the proof, or a second tick starts a second (DUE-1, DUE-1b);
+# the tick calls a planned run's start (a run line, an object or a whole request appears); the DUE line dropped or
 # printed for a point already proved; --starter tick taken; --detach waiting on the run, writing no object, or starting a
 # second beside a live one; the detached side without proof-add point; the point left unlanded on its proof; a run
 # held by its name alone; answers= read by no point.
@@ -362,10 +381,25 @@ st_rec() { run_log "$PST"; }
 st_runs() { /usr/bin/grep -c '|ev=run|' "$(st_rec)" 2>/dev/null || :; }
 
 ST_RUNS0="$(st_runs)"
+# The follower (lib/follow.sh) runs the whole suite behind the merges; it is held at its start here, then stopped,
+# and its lock is held for the rest of the section, which drives regression-run's own starts.
+st_follower() { cat "$ST_DIR/line/follow.log.pid" 2>/dev/null; }
+st_following() { bash -c '. "$1/payload/scripts/lib/line.sh" && _line_held_live "$2"' _ "$BIONIC_SCRIPTS_DIR" "$ST_DIR/follow.lock"; }
+rm -f "$ST_CTL/ran"; : > "$ST_CTL/hold"
 forget_digest "$RST"; poke "$RST" tick
 expect_nonempty "DUE-1-pre the tick printed its decision line (the extractor reads real output)" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
-expect_eq "DUE-1 AC-1.1 a head past the proof, nothing ready, no writer: no start line, no object, no whole request, no run line" \
-  "||no|$ST_RUNS0" "$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_open && echo yes || echo no)|$(st_runs)"
+expect_true "DUE-1 AC-2.1 a head past the proof, nothing ready, no writer: the tick starts the follower, which runs the head's whole suite" \
+  st_until 30 test -e "$ST_CTL/ran"
+ST_FW="$(st_follower)"
+forget_digest "$RST"; poke "$RST" tick
+expect_eq "DUE-1b AC-2.1 …and a second tick starts none: the one follower lives, and no start line, no object, no whole request, no run line" \
+  "$ST_FW|yes|||no|$ST_RUNS0" \
+  "$(st_follower)|$(st_following && echo yes)|$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_open && echo yes || echo no)|$(st_runs)"
+[ -z "$ST_FW" ] || kill -TERM -"$ST_FW" 2>/dev/null
+st_until 20 eval '! st_following'; rm -f "$ST_CTL/hold" "$ST_CTL/ran"
+bash -c '. "$1/payload/scripts/lib/line.sh" && _line_me && _line_take "$2" follow && exec sleep 900' _ "$BIONIC_SCRIPTS_DIR" "$ST_DIR/follow.lock" >/dev/null 2>&1 &
+ST_FW_HOLD=$!
+expect_true "DUE-1c-pre the follower's lock is held for the cases that drive regression-run" st_until 20 st_following
 
 awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run after T1 and T2 · point | T1, T2 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T11.md | — |" }' \
   "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
@@ -383,8 +417,8 @@ poke "$RST" regression-run --detach --for T11
 ST_LOG="$(printf '%s\n' "$OUT" | sed -n 's/^poker: regression-run started point-T11@[0-9a-f]* (log \(.*\))$/\1/p')"
 expect_eq "DUE-4 regression-run --detach starts the point's run as point-T11@<h8> and exits 0" "0|yes" "$RC|${ST_LOG:+yes}"
 [ -n "$ST_LOG" ] || printf '      the verb said: %s\n' "$OUT"
-expect_contains "DUE-4b …the object is a run row whose one suite is run.sh, so the gate's whole-run budget admits it" \
-  "|status=run|" "$(st_objects "point-T11@${ST_H1:0:8}" | /usr/bin/grep '|suites_allowed=run.sh|' | head -n 1)"
+expect_contains "DUE-4b …the object is a run row" \
+  "|status=run|" "$(st_objects "point-T11@${ST_H1:0:8}" | /usr/bin/grep '|status=run|' | head -n 1)"
 expect_true "DUE-4c …booked.sh marks the run on it (run_pid=)" st_until 20 eval 'st_objects "point-T11@${ST_H1:0:8}" | /usr/bin/grep -q "|run_pid="'
 expect_true "DUE-4d …and the verb did not wait on it: the run is still held" test ! -e "$ST_LOG.rc"
 poke "$RST" regression-run --detach --for T11
@@ -448,6 +482,7 @@ rm -f "$ST_CTL/red"; DU_G="$(s57_commit "$ST_WT" lib/f.sh G)"; du_whole "$DU_G"
 expect_eq "DUE-17 AC-21.3 …green, by proof-add regression alone: its point proved, not due" "0|1|" \
   "$RC|$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$DU_G .*point=T16$")|$(du_due)"
 cp "$PST.du" "$PST"
+kill "$ST_FW_HOLD" 2>/dev/null; wait "$ST_FW_HOLD" 2>/dev/null
 POKE_BOUND="$ST_BOUND_WAS"
 
 # fails-when: facts_owed stops dealing the planned rows, so the advance passes with T12 neither run nor dropped; or a

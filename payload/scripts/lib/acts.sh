@@ -17,7 +17,7 @@ session-poker.sh approve raise	ask	raise a limit you set	none: no verb lowers it
 session-poker.sh check-from	ask	choose the commit the release checks start from	session-poker.sh check-from <another commit>	the judge'"'"'s move=approve:judge approve:check-from
 session-poker.sh approve	free	record an approval	session-poker.sh plan-amend, for a plan; none for another	a step card=approve:step* approve:plan
 session-poker.sh plan-amend	free	open a change to the approved plan	leave the ask unanswered	a change to the plan=approve:amend
-session-poker.sh amend	free	widen or narrow a live row'"'"'s contract	session-poker.sh amend <name> --suites=<the old list>	-
+session-poker.sh amend	free	add files to a live row'"'"'s contract	none: no verb takes a file off a row	-
 session-poker.sh extend	free	add time to a live row	session-poker.sh extend <name> with the old minutes	-
 session-poker.sh task-add	free	add, change or drop a row of the plan	session-poker.sh task-add <id> --drop	-
 session-poker.sh diagnose	free	record a diagnosis call	none: a call stands as recorded	-

@@ -144,11 +144,6 @@ ll_verb() {
   LL_READY="$( cd "$r/.worktrees/$t" && bash "$SPAWN" ready "$@" 2>&1 )"; LL_READY_RC=$?
   ll_answer "$r" "$t" "$from"
 }
-ll_verb_bg() {
-  local r="$1" t="$2" o="$3"
-  shift 3
-  ( ll_verb "$r" "$t" "$@"; printf '%s\n' "$LL_OUT" > "$o"; echo "$LL_RC" > "$o.rc" ) &
-}
 LL_RD="$WORLD_ROOT/ready-driver.sh"
 cat > "$LL_RD" <<'RD'
 #!/bin/bash
@@ -190,30 +185,7 @@ ll_wait_lines() {
 }
 ll_field() { printf '%s\n' "$1" | tr '|' '\n' | sed -n "s/^$2=//p" | head -1; }
 
-ll_nth_cand() { ll_field "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r' | sed -n "${3:-1}p")" commit; }
 ll_has_cand() { [ "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r { n++ } END { print n + 0 }')" -ge "${3:-1}" ]; }
-ll_lease() { printf '%s/leases/%s.lease' "$BIONIC_GATE_DIR" "$(printf '%s' "$1" | tr / %)"; }
-ll_lease_field() { sed -n "s/^$2=//p" "$(ll_lease "$1")" 2>/dev/null | tail -n 1; }
-ll_lease_carried() { local c; c="$(ll_lease_field "$1" carrier)"; [ -n "$c" ] && [ "$c" != - ]; }
-ll_lease_has() { if [ -e "$(ll_lease "$1")" ]; then echo yes; else echo no; fi; }
-
-# promised= is the seconds the gate promised the run at its admission, actual= the gate's own measure, ended less admitted.
-ll_req_last() {
-  local f="" i
-  for i in $(ls "$BIONIC_GATE_DIR/requests" 2>/dev/null | grep -E '^[0-9]+$' | sort -n); do
-    grep -q "^key=$1\$" "$BIONIC_GATE_DIR/requests/$i" && f="$BIONIC_GATE_DIR/requests/$i"
-  done
-  [ -n "$f" ] || return 0
-  case "$2" in
-    actual) awk -F= '$1 == "admitted" { a = $2 } $1 == "ended" { e = $2 } END { if (a != "" && e != "") print e - a }' "$f" ;;
-    promise) sed -n 's/^promise=//p' "$f" | tail -n 1 | awk -F: '{ print $NF }' ;;
-  esac
-}
-
-ll_results() {
-  ll_ev "$1" verdict | awk -F'|' -v r="row=$2" -v c="commit=$3" '$3 == r && $4 == c' \
-    | sed 's/.*|result=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//'
-}
 ll_last_cand() { ll_field "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r' | tail -1)" commit; }
 ll_kill_bg() {
   _line_kill_tree "$1" 2>/dev/null; kill "$1" 2>/dev/null; wait "$1" 2>/dev/null

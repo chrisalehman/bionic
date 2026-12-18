@@ -301,11 +301,11 @@ for ((i = 1; i <= 70; i++)); do fc_published "T$((100 + i))" "$(s57_commit "$RFC
 fc_plan "$CN_EVS
 $(awk 'BEGIN { for (i = 0; i < 7; i++) printf "run/v1|ev=hand|what=amend|name=sc-%d|by=fixture|why=one more file|at=2026-10-12T16:00:0%dZ\n", i, i }')" "" sc_criteria
 rm -f "$FC_REC/hand-acts.md"; fc_page --preview; SC_OUT="$FC_OUT"
-expect_eq "SC-0 precondition: 70 landings green past the whole run, 200 acts by hand (171 amends and 29 bypasses), every criterion proved, and the card renders" \
-  "70|yes|yes|0" "$(bash "$FC_READER" "$PFC" head-proof 2>/dev/null | gc '^landing .* green$')|$(fc_has "$SC_OUT" 'run.so-far: 200 acts taken by hand')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
+expect_eq "SC-0 precondition: 70 landings of code past the whole run, 200 acts by hand (171 amends and 29 bypasses), every criterion proved, and the card renders" \
+  "70|yes|yes|0" "$(bash "$FC_READER" "$PFC" head-proof 2>/dev/null | gc '^landing .* code$')|$(fc_has "$SC_OUT" 'run.so-far: 200 acts taken by hand')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
 expect_eq "SC-1 AC-15.1 the card is at most 100 lines" "yes" "$(printf '%s\n' "$SC_OUT" | wc -l | awk '{ print ($1 <= 100 ? "yes" : "no, " $1 " lines") }')"
 expect_eq "SC-2 …one line counts the 70 landings, and no line holds a landing's suite list" "1|0" \
-  "$(printf '%s\n' "$SC_OUT" | gc '70 landings since the whole run: 70 green, 0 red, 0 with no run$')|$(printf '%s\n' "$SC_OUT" | gc 'suites=')"
+  "$(printf '%s\n' "$SC_OUT" | gc '70 landings since the whole run: 70 of code$')|$(printf '%s\n' "$SC_OUT" | gc 'suites=')"
 fc_reset
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/hand-acts.md"
 
@@ -804,7 +804,7 @@ expect_eq "WF-8b …naming release: approved and the copy's question" "yes|yes" 
 wf_late() { BIONIC_NOW_EPOCH=4102444800 wf_rel "$WF_COPY: approved" ${WF_M}c$1 2099 approve "$WF_COPY"; wf_rel approved ${WF_M}d$1 2101 "${@:2}"; WF_R="$WF_R|$(fc_appr release | gc ${WF_M}d$1)"; }  # <n> <verb>...
 wf_late 1 reply
 expect_eq "WF-8c …still refused once the copy's ask closed in 2100, and approved typed after it approves" "0|1|1" "$WF_R"
-wf_9() { fc_plan "$(fc_floor "$FC_B" a.test.sh)"; fc_typed; fc_relask; fc_ap "$WF_COPY"; wf_rel approved ${WF_M}b4 2099 approve release; }
+wf_9() { fc_plan "$FC_GOOD"; fc_typed; fc_relask; fc_ap "$WF_COPY"; wf_rel approved ${WF_M}b4 2099 approve release; }
 wf_9
 expect_eq "WF-9 approve release, a copy's ask opened after its own: a plain approved is refused, naming release: approved" "1|0|yes" "$WF_R|$(fc_has "$OUT" '"release: approved"')"
 wf_rel 'release: approved' ${WF_M}b5 2099 approve release
@@ -824,6 +824,38 @@ fc_ask budget:tests 'tests over'; fc_page
 expect_eq "SH-2 drawn again, the card lists the budget's ask, not its own" "0|1" "$FC_RC|$(fc_out gc 'Not by reply')"
 fc_crit w-late adversarial record/wave-x/adversarial.md; fc_page; fc_typed_id "$FC_WR" ${WF_M}e0; fc_reply; SH_R="$RC|$(fc_has "$OUT" "was withdrawn")"; fc_ap release
 expect_eq "SH-3 an early draw withdraws the page: no reply or approve release approves, and the refusal says it was withdrawn" "1|yes|0" "$SH_R|$(fc_nrel)"
+fc_reset; fc_unpage; fc_retype
+
+section "§PROVEN: the release is approved and published only on a proven version, and a refusal names the follower's state and the next step (AC-4.1)"
+# fails-when: approve or publish goes on over a version no whole run proves, or a refusal names no follower state;
+# a version a whole run proves is refused.
+pv_plan() { fc_plan "$1
+$(fc_reads "$FC_C")"; }  # <events> -> the run at the working head with its readings
+pv_has() { local r; r="$(fc_has "$1" "$2")"; printf '%s' "${r:-no}"; }  # <haystack> <needle> -> yes or no
+pv_signed() { printf 'run/v1|ev=approval|key=release|head=%s|by=me|said=ship|at=2026-10-12T14:00:00Z\n' "$FC_R" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"; }  # -> the log holds an approval of the release at the working head
+pv_ap() { fc_relask; fc_typed_id approved "60000000-0000-4000-8000-0000000001$1"; fc_ap release; }  # <n> -> the approval tried on the typed answer
+FC_PVF="run/v1|ev=follow|head=$FC_R|result=red|log=record/wave-x/follow-$FC_R.log|red=a.test.sh|at=2026-10-12T12:50:00Z"
+pv_plan "$(fc_floor "$FC_B")"; pv_ap 01
+expect_eq "PV-1 AC-4.1 a whole run behind the working head, no follower started: approve release is refused (exit 1), none written, the follower's state and the next step named" "1|0|yes|yes" \
+  "$RC|$(fc_nrel)|$(fc_has "$OUT" 'the follower not started')|$(fc_has "$OUT" 'the next tick starts it')"
+pv_plan "$(fc_floor "$FC_B")
+$FC_PVF"; pv_ap 02
+expect_eq "PV-2 …a red result of the follower at that head: refused, naming it red and on which file" "1|0|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "red at ${FC_R:0:8} on a.test.sh")"
+pv_plan "$(fc_floor "$FC_B")"
+PV_LOCK="$(fc_lib '. "$1/line.sh"; . "$1/follow.sh"; _follow_lock "$(line_record "$2")"')"; mkdir -p "$PV_LOCK"; printf '%s:\n' "$$" > "$PV_LOCK/holder"; printf '%s\n' "$FC_R" > "$PV_LOCK/head"
+pv_ap 03
+rm -rf "$PV_LOCK"
+expect_eq "PV-3 …a follower running at it: refused, naming it running and to ask again when it has finished" "1|0|yes|yes" \
+  "$RC|$(fc_nrel)|$(fc_has "$OUT" "the follower runs at ${FC_R:0:8}")|$(fc_has "$OUT" 'ask again when it has finished')"
+pv_plan "$(fc_floor "$FC_B")"; pv_signed
+poke "$RFC" publish
+expect_eq "PV-4 publish over that version, an approval of it in the log: refused (exit 1) on the version, nothing pushed" "1|yes|no" "$RC|$(fc_has "$OUT" 'publish leaves the machine only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
+fc_plan "$FC_GOOD"; pv_signed
+poke "$RFC" publish
+expect_eq "PV-5 …a whole run at the head proves it: publish is not refused on the version, and goes on to the next step, which ends at the missing remote with nothing pushed" "no|yes" \
+  "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
+fc_plan "$FC_GOOD"; pv_ap 05
+expect_eq "PV-6 …and approve release on it goes on (exit 0), writing the approval" "0|1" "$RC|$(fc_nrel)"
 fc_reset; fc_unpage; fc_retype
 
 finish
