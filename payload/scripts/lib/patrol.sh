@@ -789,15 +789,13 @@ watch_room_count() {
 
 # ─── THE RESTART ───
 #
-# The CLI loads hooks, skills and role pages once, at start; doctor.sh `--restart-lines` names each file changed since.
-# A restart ends every agent at work, so it is asked for only while none works, only for a file the run still loads,
-# and once. `restart-<sid>.state`, the session's own tick's, holds it `held` or `raised`, `told=` the last raised; the
-# situation report reads it.
+# The CLI loads its pages at start; doctor.sh `--restart-lines` names each file changed since. A restart ends every
+# agent, so it is asked only while none works, for a file the run still loads, once. `restart-<sid>.state`, the
+# session's own tick's, holds it `held` or `raised` (`told=` the key raised) for the situation report.
 RESTART_SKILL_PAGE=skills/canonical-sdlc/SKILL.md
 RESTART_RESUME="claude --resume"
 
-# restart_used <plan> <path>... -> `<path>\t<gain>` per path the rest of the run loads: the hooks' registry, this skill's
-# page, the role page a pending row takes.
+# restart_used <plan> <path>... -> `<path>\t<gain>` per path the run still loads.
 restart_used() {
   local plan="${1:-}" p r ids roles=""
   shift
@@ -836,7 +834,7 @@ restart_read() {
   line_field_v RESTART_TOLD "$l" told; line_field_v RESTART_AT "$l" at
 }
 
-# restart_write <root> <sid> [<held|raised> <agents> <files> <told>] -> the record; with no state, none. Never a link.
+# restart_write <root> <sid> [<held|raised> <agents> <files> <told>] -> the record; no state removes it.
 restart_write() {
   local f="${1:-}/.bionic/tmp/restart-${2:-}.state"
   [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -d "${f%/*}" ] && [ ! -L "$f" ] || return 1
@@ -853,7 +851,7 @@ restart_changed() {  # <files ","-joined> -> `<a, b> changed since this session 
 restart_sheet_line() {
   local at w
   restart_read "${1:-}" "${2:-}" || return 0
-  at="$(date -r "${RESTART_AT:-0}" +%H:%M 2>/dev/null || date -d "@${RESTART_AT:-0}" +%H:%M 2>/dev/null)"
+  case "$RESTART_AT" in ''|*[!0-9]*) at="?" ;; *) at="$(time_local "$RESTART_AT" %H:%M)" ;; esac
   case "$RESTART_STATE" in
     held) w="agents work"; [ "$RESTART_AGENTS" != 1 ] || w="agent works"
       printf 'restart: waiting — %s; held while %s %s, as of %s\n' "$(restart_changed "$RESTART_FILES")" "$RESTART_AGENTS" "$w" "$at" ;;
