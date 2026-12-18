@@ -1,8 +1,11 @@
 #!/bin/bash
 # tests/proof-at-head.test.sh — the full pass's state printed once: proof.sh `proof_whole_text`.
 # Holds: green is content: a head past F whose commits moved no code (by the judge's cover basis) has F in its place, marked green; every surface prints it from the one printer.
-# §ONE   a red run at F, two landings greening its reds: the three surfaces print `no whole run at <H8>: in its place …`
-#        naming each red's landing, a close-out copy printing green splits them; then a green run at F with docs, release and code past it
+# §ONE   a red run at F, two landings greening its reds: the card and the scorecard print `no whole run at <H8>: in its place …`
+#        naming each red's landing and close-out refuses naming the follower; a green run at F with two docs commits past it:
+#        the three surfaces print one state, and a close-out copy printing green splits them
+# §PROSE-PAST a commit of the release's own documents past a green run leaves it proven with no check, one of code does not and its
+#        card names the follower in place of the release's ask
 # §GREEN-AT a green run at F, one landing its suite proved past it: F in its place, 1 landing since, never red; the newest run
 #        off the head's history is passed over; an unproved landing is named, not red
 # §LOG   a review reading, a regression proof and an approval the run's log alone holds are read by the judge and the
@@ -35,10 +38,11 @@ PAH_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 # pah_card_mark <card> -> the mark before `whole suite: ` on the card's Tests line.
 pah_card_mark() { printf '%s\n' "$1" | awk '{ i = index($0, " whole suite: ") } i { s = substr($0, 1, i - 1); sub(/^ +/, "", s); print s; exit }'; }
 
-# pah_one <card> <scorecard> <continuation states> -> `one: <state>` when the three agree, else `split: card=<…>; …`.
+# pah_one <state>... -> `one: <state>` when every surface printed the same state, else `split: <each>`.
 pah_one() {
-  if [ -n "$1" ] && [ "$1" = "$2" ] && [ "$2" = "$3" ]; then printf 'one: %s\n' "$1"
-  else printf 'split: card=%s; scorecard=%s; continuation=%s\n' "$1" "$2" "$3"; fi
+  local s
+  for s; do [ -n "$s" ] && [ "$s" = "$1" ] || { printf 'split: %s\n' "$*"; return 0; }; done
+  printf 'one: %s\n' "$1"
 }
 
 PAH_OWED="notify.test.sh,rehearsal-failed-review.test.sh,shell-lint.test.sh,sitrep.test.sh"
@@ -58,37 +62,17 @@ pah_poke "$P1" pah-one-card landing-report --scorecard "$P1_PLAN"
 P1_SCORE="$PAH_OUT"; P1_SCORE_RC="$PAH_RC"
 run_close_as pah-one-close "$P1" run
 P1_CLOSE_RC="$CO_RC"
-expect_eq "ONE-1 precondition: the card renders, the scorecard prints and close-out delivers (exit 0 each)" "0|0|0" \
-  "$P1_CARD_RC|$P1_SCORE_RC|$P1_CLOSE_RC"
-[ "$P1_CLOSE_RC" = 0 ] || printf '      close-out said: %s\n' "$(printf '%s\n' "$CO_OUT" | tail -3)"
+expect_eq "ONE-1 precondition: the card renders and the scorecard prints (exit 0 each), and close-out refuses (exit 2), naming the follower" "0|0|2|yes" \
+  "$P1_CARD_RC|$P1_SCORE_RC|$P1_CLOSE_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q 'needs: the follower — .*the follower not started' && echo yes)"
 expect_nonempty "ONE-2 precondition: the card's state is read off its whole-suite line" "$(pah_card_state "$P1_CARD")"
 expect_nonempty "ONE-3 precondition: the scorecard's state is read off its correctness line" "$(pah_score_state "$P1_SCORE")"
-expect_nonempty "ONE-4 precondition: the continuation's state is read off its regression line" "$(pah_cont_state "$P1/$CONT_REL")"
 P1_C1="$(fixture_git "$P1" rev-parse "$P1_H~1")"
 P1_WANT="no whole run at ${P1_H:0:8}: in its place ?/? at ${P1_F:0:8}, 2 landings since; red there: notify.test.sh green since at ${P1_C1:0:8} (T3); rehearsal-failed-review.test.sh green since at ${P1_H:0:8} (T4); shell-lint.test.sh green since at ${P1_C1:0:8} (T3); sitrep.test.sh green since at ${P1_H:0:8} (T4)"
-expect_eq "ONE-5 the three surfaces print one state: no whole run at the head, the run at F in its place, its count unread, the two landings since counted and each red named with the landing that greened it" \
+expect_eq "ONE-5 the card and the scorecard print one state: no whole run at the head, the run at F in its place, its count unread, the two landings since counted and each red named with the landing that greened it" \
   "one: $P1_WANT" \
-  "$(pah_one "$(pah_card_state "$P1_CARD")" "$(pah_score_state "$P1_SCORE")" "$(pah_cont_state "$P1/$CONT_REL")")"
+  "$(pah_one "$(pah_card_state "$P1_CARD")" "$(pah_score_state "$P1_SCORE")")"
 expect_eq "ONE-6 …and the card marks it green" "✅" "$(pah_card_mark "$P1_CARD")"
-expect_eq "ONE-7 …and the continuation's own scorecard carries the same correctness state" "$P1_WANT" \
-  "$(pah_score_state "$(sed -n '/^## Scorecard$/,/^## /p' "$P1/$CONT_REL")")"
 
-# The split arm: a copy of close-out.sh whose continuation prints green for the run.
-pah_world one-split "$PAH_OWED" 2
-P2="$PAH_P"; P2_F="$PAH_F"
-PAH_MUT="$SANDBOX/mut-scripts"
-cp -R "$REPO_ROOT/payload/scripts" "$PAH_MUT"
-sed 's/whole_text="$(proof_whole_text "$PLAN" "$ROOT")"/whole_text="green at $(proof_last "$PLAN" regression | cut -c1-8)"/' "$REPO_ROOT/payload/scripts/close-out.sh" \
-  > "$PAH_MUT/close-out.sh"
-expect_eq "ONE-8 precondition: the copy differs from close-out.sh at the printer's call alone" "1" \
-  "$(diff "$REPO_ROOT/payload/scripts/close-out.sh" "$PAH_MUT/close-out.sh" | /usr/bin/grep -c '^>')"
-PAH_SCRIPT_KEEP="$SCRIPT"; SCRIPT="$PAH_MUT/close-out.sh"
-run_close_as pah-split-close "$P2" run
-SCRIPT="$PAH_SCRIPT_KEEP"
-expect_eq "ONE-9 the copy ran: close-out delivers (exit 0) and its continuation's line reads green at the whole run's head" \
-  "0|green at ${P2_F:0:8}" "$CO_RC|$(pah_cont_state "$P2/$CONT_REL")"
-expect_regex "ONE-10 …and the check over the card, the scorecard and that continuation reads split" '^split: ' \
-  "$(pah_one "$(pah_card_state "$P1_CARD")" "$(pah_score_state "$P1_SCORE")" "$(pah_cont_state "$P2/$CONT_REL")")"
 
 
 # pah_past <spec>... -> PAH_H: a commit on the working branch per <spec> (its paths, comma-joined), then the merge.
@@ -121,13 +105,29 @@ expect_eq "ONE-15 …and the card, the scorecard and the continuation print that
 expect_eq "ONE-16 …the card marks it green" "✅" "$(pah_card_mark "$P3_CARD")"
 pah_rel() { printf '%s\n' "$1" | tr '\n' ' ' | tr -s ' ' | /usr/bin/grep -oE '[0-9]+\. Release'; }
 expect_eq "ONE-16b …and asks no release approval to settle it, on the card whose whole-suite line was read above" "" "$(pah_rel "$P3_CARD")"
-# fails-when: a release-set commit past F is read green without its check, or red with a passing check at it.
+# The split arm: a copy of close-out.sh whose continuation prints green for the run, at a head it delivers at.
+pah_world one-split "" 0
+P2="$PAH_P"; P2_F="$PAH_F"; pah_past README.md docs/notes.md
+PAH_MUT="$SANDBOX/mut-scripts"
+cp -R "$REPO_ROOT/payload/scripts" "$PAH_MUT"
+sed 's/whole_text="$(proof_whole_text "$PLAN" "$ROOT")"/whole_text="green at $(proof_last "$PLAN" regression | cut -c1-8)"/' "$REPO_ROOT/payload/scripts/close-out.sh" \
+  > "$PAH_MUT/close-out.sh"
+expect_eq "ONE-8 precondition: the copy differs from close-out.sh at the printer's call alone" "1" \
+  "$(diff "$REPO_ROOT/payload/scripts/close-out.sh" "$PAH_MUT/close-out.sh" | /usr/bin/grep -c '^>')"
+PAH_SCRIPT_KEEP="$SCRIPT"; SCRIPT="$PAH_MUT/close-out.sh"
+run_close_as pah-split-close "$P2" run
+SCRIPT="$PAH_SCRIPT_KEEP"
+expect_eq "ONE-9 the copy ran: close-out delivers (exit 0) and its continuation's line reads green at the whole run's head" \
+  "0|green at ${P2_F:0:8}" "$CO_RC|$(pah_cont_state "$P2/$CONT_REL")"
+expect_regex "ONE-10 …and the check over the card, the scorecard and that continuation reads split" '^split: ' \
+  "$(pah_one "$(pah_card_state "$P3_CARD")" "$(pah_score_state "$P3_SCORE")" "$(pah_cont_state "$P2/$CONT_REL")")"
+section "§PROSE-PAST: a commit of the release's own documents past a proven version leaves it proven with no check, and one of code does not (AC-4.3)"
+# fails-when: a release-document commit past F asks another whole run, or a code commit past F reads proven.
+pah_unproven() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_unproven "$2" "$3" "$4"; echo "rc=$?"' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_P" "$PAH_H" 2>/dev/null; }  # -> the refusal's words, then rc=
 pah_world past-release "" 0
 P4_F="$PAH_F"; pah_past CHANGELOG.md,payload/.claude-plugin/plugin.json
-expect_eq "ONE-17 (AC-1.2) one release-set commit past F with no check recorded at it: not covered, the landing named, the run at F not drawn red" "1 of 1 landing not covered since green at ${P4_F:0:8}: ${PAH_H:0:8}" "$(pah_whole)"
-bash -c '. "$1/run.sh" && . "$1/proof.sh" && LOG_AT=2026-10-04T15:00:00Z proof_event "$2" kind=check "head=$3" evidence=record/wave-01-fixture/release-check.log' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_H"
-expect_eq "ONE-17a no suite reads the release set" "" "$(bash -c '. "$1/proof.sh" && _proof_release_readers' _ "$PAH_LIB" 2>/dev/null | paste -sd' ' -)"
-expect_eq "ONE-18 (AC-1.2) …the same commit with its release check passing at it: the run at F stands in its place" "no whole run at ${PAH_H:0:8}: in its place ?/? at ${P4_F:0:8}, 1 landing since" "$(pah_whole)"
+expect_eq "ONE-17 (AC-4.3) one commit of release documents past F, no check recorded at it: the run at F stands in its place, no landing owes a run" "no whole run at ${PAH_H:0:8}: in its place ?/? at ${P4_F:0:8}, 1 landing since" "$(pah_whole)"
+expect_eq "ONE-17a …and the version is proven: proof_unproven refuses nothing" "rc=1" "$(pah_unproven)"
 # fails-when: a commit that moved code past F is read as prose, so the head reads green with no pass at it.
 pah_world past-code "" 0
 P5="$PAH_P"; P5_F="$PAH_F"; pah_past payload/scripts/x.sh
@@ -135,7 +135,8 @@ P5_C="$PAH_H"
 expect_eq "ONE-19 (AC-1.3) one code commit past F: not covered, that landing named" "1 of 1 landing not covered since green at ${P5_F:0:8}: ${P5_C:0:8}" "$(pah_whole)"
 ( in_fixture "$P5" || exit 1; bound_marker "$P5" pah-code-card "$PAH_PLAN" )
 pah_poke "$P5" pah-code-card release-approval --preview "$PAH_PLAN"
-expect_regex "ONE-19a …and its card asks the release approval, which settles that head" "^[0-9]+\. Release$" "$(pah_rel "$PAH_OUT")"
+expect_regex "ONE-19a …and its card asks no release approval, saying the version is not proven and where the follower stands" "Release is not asked: the version [0-9a-f]{8} is not proven: .*the follower not started" "$(printf '%s\n' "$PAH_OUT" | tr '\n' ' ' | tr -s ' ')"
+expect_regex "ONE-19a2 …and proof_unproven refuses it, naming the follower and the next step (exit 0)" "^the version [0-9a-f]{8} is not proven: .*the follower not started; the next tick starts it.* rc=0 $" "$(pah_unproven | tr '\n' ' ')"
 pah_past README.md
 expect_eq "ONE-19b …and a docs commit after it leaves the code commit alone not covered, the two landings counted" "1 of 2 landings not covered since green at ${P5_F:0:8}: ${P5_C:0:8}" "$(pah_whole)"
 # fails-when: the judge's cover at F is not asked, so a red whole run with one docs commit past it reads green.

@@ -449,27 +449,23 @@ od_s8 "$(od_appr "$OD_A")"
 expect_eq "AH-0 precondition: the plan is in the order, the regression row named" "T2" \
   "$(bash -c '. "$1/units.sh" && units_order "$2"' _ "$OD_LIB" "$OD_PLAN" 2>/dev/null || :)"
 od_poke current 8 --check
-expect_eq "AH-1 approved head A, the working head A, the whole run at H with C fixed on its suites: refused as regression unproved, naming both exits" "0:refuse|yes" \
-  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'regression.*unproved' && printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'reply .* on the release card' && echo yes || echo no)"
-od_mu() { printf 'run/v1|ev=approval|key=settlement|by=chris|head=%s|said=merge|at=2026-10-26T00:00:00Z' "$1"; }  # the settlement, at the head it names
-od_s8 "$(od_appr "$OD_A")"$'\n'"$(od_mu "$OD_A")"; od_poke current 8 --check
-expect_eq "AH-1b …and with the person's settlement at head A beside it: passes" "0:advance" "$(ck_said "$OD_RC" "$OD_OUT")"
-od_s8 "$(od_appr "$OD_A")"$'\n'"$(od_mu "$OD_C")"; od_poke current 8 --check
-expect_eq "AH-1c …the same word naming a head that is not A leaves it refused" "0:refuse" "$(ck_said "$OD_RC" "$OD_OUT")"
+expect_eq "AH-1 approved head A, the working head A, the whole run at H with C fixed on its suites: refused as regression unproved, naming the follower" "0:refuse|yes" \
+  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'regression.*unproved.*needs: the follower — .*the follower not started' && echo yes || echo no)"
+od_pa() { printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=%s/regression-run-%s.log|at=2026-10-12T11:30:00Z' "$OD_A" "$OD_RL" "$OD_H"; }  # the whole run proving head A
 # fails-when: current 7 over a covered head wants a word, over an uncovered one names a reply or card; 8 stops naming
 # the reply; or a docs commit past the run is refused at 7.
-OD_N7='needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach --for T2'
+OD_N7='needs: the follower — newest H · proven H · the follower not started; the next tick starts it; ask again once it has run'
 od_x7() { OD_FL="$2" OD_S=$(($1 - 1)) od_s8 "$(od_appr "$OD_A")"; od_poke current "$1" --check; }  # <step> <floor line> -> the plan one step before it, asked for <step>
-od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }'; }
+od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }' | sed -E 's/[0-9a-f]{8}/H/g'; }
 od_x7 7 "$OD_FL"
 expect_eq "X7-1 AC-4.2 current 7 over head A, past the whole run at H and covered by the fix C green on its suites: admitted, no regression unproved" \
   "0:advance|" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"
 od_x7 7 "run/v1|ev=proof|kind=regression|head=$OD_B|evidence=$OD_RL/regression-run-$OD_B.log|at=2026-10-12T11:30:00Z"
-expect_eq "X7-1b control: the whole run at B, so H past it has no landing and A is not covered: refused, the exit is the pass and names no reply and no release card" \
+expect_eq "X7-1b control: the whole run at B, so H past it has no landing and A is not covered: refused, the exit is the follower and names no reply and no release card" \
   "0:refuse|$OD_N7|0" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)|$(od_rg | /usr/bin/grep -ciE 'reply|release card' || :)"
 od_x7 8 "$OD_FL"
-expect_eq "X7-2 AC-2.2 current 8 at the same head: refused, the exit is the card's reply, as before" \
-  "0:refuse|needs: the user — reply <n> on the release card (its approval settles this head), or wait for the pass" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"
+expect_eq "X7-2 AC-2.2 current 8 at the same head: refused, the exit is the follower's, as at 7" \
+  "0:refuse|needs: the follower — newest H · proven none · the follower not started; the next tick starts it; ask again once it has run" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"
 printf 'notes\n' >> "$OD/README.md"; od_git commit -qam 'a docs commit past the pass'
 od_x7 7 "run/v1|ev=proof|kind=regression|head=$OD_A|evidence=$OD_RL/regression-run-$OD_H.log|at=2026-10-12T11:30:00Z"
 expect_eq "X7-3 AC-2.3 the pass at A and one docs commit past it: current 7 admitted (exit 0), no regression unproved" "0:advance|" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"
@@ -478,7 +474,7 @@ od_git reset -q --hard "$OD_A"
 od_s8 "$(od_appr "$OD_C")"
 od_poke current 8 --check
 expect_eq "AH-2 AC-7.2 approved head C, the working head A: current 8 --check refuses (exit 0: would refuse)" "0:refuse" "$(ck_said "$OD_RC" "$OD_OUT")"
-od_s8 'run/v1|ev=approval|key=release|by='"$GIT_AUTHOR_NAME"'|said=Ship it.|at=2026-10-12T14:00:00Z'$'\n'"$(od_mu "$OD_A")"
+OD_FL="$(od_pa)" od_s8 'run/v1|ev=approval|key=release|by='"$GIT_AUTHOR_NAME"'|said=Ship it.|at=2026-10-12T14:00:00Z'
 od_poke current 8 --check
 expect_eq "AH-3 an approval line that names no head: refused (exit 0: would refuse), saying so" "0:refuse|yes" \
   "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "names no head" && echo yes || echo no)"
@@ -486,7 +482,7 @@ od_s8 ''
 od_poke current 8 --check
 expect_eq "AH-4a no approved: release line and the regression unproved: refused (exit 0: would refuse) on the regression, the approval asked last" "0:refuse|yes|no" \
   "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'regression.*unproved' && echo yes || echo no)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "approve release" && echo yes || echo no)"
-od_s8 "$(od_mu "$OD_A")"
+OD_FL="$(od_pa)" od_s8 ''
 od_poke current 8 --check
 expect_eq "AH-4 no approved: release line, every other fact holding: refused (exit 0: would refuse), naming the verb that writes it" "0:refuse|yes" \
   "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "approve release" && echo yes || echo no)"

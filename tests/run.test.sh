@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/run.test.sh — the test runner obeys the user's order.
 # §ORDER. While `order <words>` stands, tests/run.sh refuses to start a suite and prints the words, for the bound session and for a shell with no session key; `order lift` ends it, and an order only the log holds stops it the same.
-# §SETTLED. At a settled head (the person's settlement, or proved with no build row open) the working checkout's door refuses a run nothing owes.
+# §SETTLED. At a settled head (proved with no build row open) the working checkout's door refuses a run nothing owes.
 # §REPEAT, §MARK. A repeat recorded at that head is owed its whole run, and a command the suite wall marked as a reviewer's declared run passes; nothing else does.
 # THE WORLD. A scratch project with this tree's runner, framework and libraries, a stub suite that counts its runs, and a plan bound to the session; the gate's store, share and machine readings are pinned under the suite's mktemp root.
 # Stub suites: x, a green row and a line per run; f1-f4, a line and an exit; h, a green row and the BIONIC_HELD it saw.
@@ -149,25 +149,21 @@ expect_eq "FW1 AC-2.4 started as the follower, the whole run asks once per file 
 RT_TOP="$(rt_top)"; rt_whole
 expect_eq "FW2 …started otherwise, each file asks as work (asks)" "$(rt_each work)" "$(rt_asks "$RT_TOP")"
 
-section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree, a head not settled or a build row open runs"
+section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"
 rt_log() { printf 'run/v1|ev=%s|head=%s|at=2026-10-04T12:30:0%s\n' "$1" "$(git -C "$W" rev-parse HEAD)" "$2" >> "$RT_L"; seal_fixture "$P" "$RT_L"; }
 rt_adm() { (cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a "$1" k >/dev/null 2>&1
   BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; r=$?; gate_end "$GATE_ASK_ID" "$r" >/dev/null 2>&1; exit $r' _ "$1"); printf '%s ' "$?"; }
-rt_log 'approval|key=settlement|by=fixture|said=ship it' 1; RT_N="$(rt_runs)"; rt_run
-expect_eq "S1 AC-7.1 with the person's settlement at the head, the door refuses (exit 1) naming the settlement, the decision to put and what is owed, and x never ran" \
-  "1|settled (the person's settlement)|decisions put|regression-run --for|$RT_N" "$RC|$(printf '%s\n' "$OUT" | grep -o "settled (the person's settlement)\|decisions put\|regression-run --for" | paste -sd'|' -)|$(rt_runs)"
-expect_eq "S2 …a run under a landing's or a whole run's admission is owed and runs (exit 0); one under a suite's own admission is refused" "0 0 1 " "$(rt_adm landing; rt_adm whole; rt_adm work)"
 git -C "$W" worktree add -q -b wt/01-T1 "$TMPROOT/wt" >/dev/null 2>&1
-expect_eq "S3 …a run in a row's own tree runs (exit 0)" "0|ran" "$(cd "$TMPROOT/wt" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; printf '%s|%s' "$?" "$(cat ran.log)")"
-git -C "$W" commit -q --allow-empty -m next; RT_N="$(rt_runs)"; rt_run
-expect_eq "S4 a head past the settlement is not settled: x runs (exit 0)" "0|$((RT_N + 1))" "$RC|$(rt_runs)"
+RT_N="$(rt_runs)"
 rt_log 'proof|kind=regression|evidence=record/wave-01-fixture/r.log|rc=0' 2; rt_run
-expect_eq "S5 proved by a whole run at the head while build row T1 is open: x runs (exit 0)" "0|$((RT_N + 2))" "$RC|$(rt_runs)"
+expect_eq "S5 proved by a whole run at the head while build row T1 is open: x runs (exit 0)" "0|$((RT_N + 1))" "$RC|$(rt_runs)"
 rt_log 'drop|row=T1|why=not owed' 3; rt_run
-expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how, and x never ran" "1|1|$((RT_N + 2))" "$RC|$(printf '%s\n' "$OUT" | grep -c 'settled (proved, no build row open)')|$(rt_runs)"
+expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how, and x never ran" "1|1|$((RT_N + 1))" "$RC|$(printf '%s\n' "$OUT" | grep -c 'settled (proved, no build row open)')|$(rt_runs)"
 expect_contains "S7 AC-17.1 …and the refusal names the one repeat and the person's word past it" \
   "regression-run --repeat --why '<why>') and any further one on the person's word (regression-run --repeat --starter person)" "$OUT"
+expect_eq "S2 …a run under a landing's or a whole run's admission is owed and runs (exit 0); one under a suite's own admission is refused" "0 0 1 " "$(rt_adm landing; rt_adm whole; rt_adm work)"
+expect_eq "S3 …a run in a row's own tree runs (exit 0)" "0|ran" "$(cd "$TMPROOT/wt" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; printf '%s|%s' "$?" "$(cat ran.log)")"
 
 section "§REPEAT: a repeat recorded at the settled head is owed its whole run, and that run alone"
 # fails-when: the settled-head refusal reads no repeat, so the repeat's own run is refused under a suite's admission

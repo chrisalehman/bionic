@@ -2178,8 +2178,9 @@ _card_fmt_is() {
 
 # _card_settles <a red check's output> -> 0 when every refusal is one the page settles, the items appended to
 # CF_SETTLE: an unconfirmed or awaiting matrix row, a tier-4 row whose confirmation is a placeholder, a live criterion
-# nothing discharged (`row:<AC>`); a failing reading (`waive:<q>`); the unproved regression, which the release
-# approval settles, and a missing or stale release approval (`approve:release`). 1 on anything else. Each
+# nothing discharged (`row:<AC>`); a failing reading (`waive:<q>`); a missing or stale release approval
+# (`approve:release`); and the unproved regression, which no answer settles: the page names the follower's state
+# in place of the release's ask. 1 on anything else. Each
 # refusal is known by its owner's format.
 _card_settles() {
   local l q k judge=0 reading=0 any=0 held=0 unap stale rfact rfail live await
@@ -2228,8 +2229,7 @@ _card_settles() {
             [ "${_cs_f[4]:-}" = failing ] || return 1
             CF_SETTLE="${CF_SETTLE}waive:${_cs_f[1]}"$'\n' ;;
           regression)
-            [ "${_cs_f[1]:-}" = unproved ] || return 1
-            CF_SETTLE="${CF_SETTLE}approve:release"$'\n' ;;
+            [ "${_cs_f[1]:-}" = unproved ] || return 1 ;;
           *) return 1 ;;
         esac ;;
     esac

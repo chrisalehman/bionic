@@ -797,12 +797,12 @@ gate_order() {
 }
 
 # THE SETTLED HEAD. gate_settled [<root>] [whole|only] -> `<head> <how>`, rc 0, in the working branch's checkout at a
-# head the person settled or proved with no build row open. Owed, never held: a landing's or a whole run's admission;
+# head proved with no build row open. Owed, never held: a landing's or a whole run's admission;
 # a whole run at a head a repeat names (`gate_repeats`), since the repeat is that head's one more full run; and a
 # command the suite wall marked as a reviewer's declared run (`gate_mark_held`).
 gate_settled() {
   local h k=""
-  _gate_plan "${1:-}" && [ -n "$_G_PLAN" ] && bionic_need proof.sh proof_settled && bionic_need units.sh units_rows || return 1
+  _gate_plan "${1:-}" && [ -n "$_G_PLAN" ] && bionic_need proof.sh proof_head_state && bionic_need units.sh units_rows || return 1
   [ "$(git -C "$_G_ROOT" symbolic-ref -q HEAD 2>/dev/null)" = "refs/heads/$(plan_working_branch "$_G_PLAN")" ] || return 1
   if [ -n "${BIONIC_GATE_ADMIT:-}" ] && _gate_store 2>/dev/null && _gate_lock; then
     ! _gate_believe "$BIONIC_GATE_ADMIT" || k="$_R_kind"; _gate_unlock
@@ -813,7 +813,6 @@ gate_settled() {
   if [ "${2:-}" = whole ] && gate_repeats "$_G_PLAN" 2>/dev/null | awk -F'\t' -v h="$h" '$1 == h { f = 1 } END { exit !f }'; then
     return 1
   fi
-  if proof_settled "$_G_PLAN" "$h"; then printf "%s the person's settlement\n" "$h"; return 0; fi
   units_rows "$_G_PLAN" 2>/dev/null | awk -F'\t' '$3 == "build" && $10 != "landed" && $10 != "dropped" { f = 1 } END { exit !f }' \
     && return 1
   proof_head_state "$_G_PLAN" "$_G_ROOT" "$h" >/dev/null && printf '%s proved, no build row open\n' "$h"

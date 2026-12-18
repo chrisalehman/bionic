@@ -2257,17 +2257,10 @@ _proof_whole_made() {
   esac
 }
 
-# proof_settled <plan> <head> -> 0 when the newest settlement, the release approval's word that the record proves a
-# head, names <head>; one at any other head is stale.
-proof_settled() {
-  local h
-  h="$(_proof_approved_head "${1:-}" settlement 2>/dev/null)" || return 1
-  [ -n "${2:-}" ] && [ "$h" = "$2" ]
-}
-
 # proof_merge_ask <plan> <tree> <head> -> exit 0, printing the suite's state (and the judge's reason), when the floor
-# is covered or uncovered with no green pass and no settlement at <head>; 1 when one stands; 2, printing the owed
-# suites, when it is owed. A fresh reviews part is judged at its parent (`proof_part_base`).
+# is covered or uncovered with no whole run's proof standing at <head>, or only prose and the release's documents landed
+# past it; 1 when one stands; 2, printing the owed suites, when it is owed. A fresh reviews part is judged at its
+# parent (`proof_part_base`).
 proof_merge_ask() {
   local plan="$1" tree="$2" head="$3" at st
   st="$(_proof_floor_judge "$plan" "$tree" "$head" 2>/dev/null | awk 'NR == 1')"
@@ -2277,8 +2270,6 @@ proof_merge_ask() {
     *) return 1 ;;
   esac
   at="$(proof_part_base "$plan" "$tree" "$head")"
-  proof_settled "$plan" "$head" && return 1
-  [ "$at" = "$head" ] || ! proof_settled "$plan" "$at" || return 1
   at="$(proof_stands "$plan" "$tree" "$at")"
   case "${at%%$'\t'*}:${at##*$'\t'}" in covered:-|covered:moved-no-code) return 1 ;; esac
   case "$st" in
@@ -2287,45 +2278,29 @@ proof_merge_ask() {
   esac
 }
 
-# proof_settle_asked <plan> <tree> <head> -> 0 when a recorded whole run leaves <head> asking the person's word
-# (`proof_merge_ask`): the release card asks the release on it, approve admits it, and the approval writes the settlement.
-proof_settle_asked() {
-  [ -n "${3:-}" ] && [ "$(proof_regression "$1")" != no ] && ! proof_floor_absent "$1" >/dev/null \
-    && proof_merge_ask "$1" "$2" "$3" >/dev/null 2>&1
+# proof_unproven <plan> <tree> <head> -> exit 0, printing why and what is next, when the plan owes a whole run and <head>
+# is not proven (`proof_merge_ask`); the follower's state is named. The release card, the approval and the publish
+# refuse on it, and no word of the person's answers it.
+proof_unproven() {
+  [ "$(proof_regression "${1:-}")" != no ] || return 1
+  proof_merge_ask "${1:-}" "${2:-}" "${3:-}" >/dev/null 2>&1; [ $? != 1 ] || return 1
+  printf 'the version %.8s is not proven: %s\n' "${3:-}" "$(_proof_follow_words "$1" "$2" "$3")"
+}
+# _proof_follow_words <plan> <tree> <head> -> the follower's state at <head> and the next step, in one line.
+_proof_follow_words() {
+  local s
+  bionic_need follow.sh follow_state && bionic_need follow.sh follow_said || { bionic_unread "the follower's result"; return 0; }
+  s="$(follow_state "$1" "$2" "$3" 2>/dev/null)"
+  printf '%s; ' "$(follow_said "$1" "$2" 2>/dev/null)"
+  case "$s" in
+    running\ *) printf 'ask again when it has finished\n' ;;
+    red\ *) printf 'fix what it names, and it runs the next version\n' ;;
+    *) printf 'the next tick starts it; ask again once it has run\n' ;;
+  esac
 }
 
 proof_owed_needs() {
   printf 'needs: the pass — a fix row for %s, then the pass (session-poker.sh regression-run --for <row>)\n' "${1:-the red suites}"
-}
-
-# proof_merge_decision <plan> <tree> <head> -> the decision number the newest release card at <head> gives
-# `approve:release`, exit 0; exit 1 while no card at <head> holds it.
-proof_merge_decision() {
-  local plan="$1" tree="$2" head="$3" dir n
-  _proof_roots_load
-  declare -F docs_root >/dev/null 2>&1 && [ -n "$head" ] || return 1
-  dir="$(docs_root "$tree" 2>/dev/null)/record/$(proof_plan_slug "$plan" 2>/dev/null)"
-  [ -d "$dir" ] || return 1
-  # shellcheck disable=SC2012  # page names are release-approval-<hex>[-<n>].md, no blank or line break in any
-  n="$(ls -t "$dir"/release-approval-"${head:0:8}"*.md 2>/dev/null | while IFS= read -r f; do
-    /usr/bin/grep -q "^release-approval/v1|plan=.*|head=$head|" "$f" 2>/dev/null || continue
-    sed -n 's/^release-approval\/v1|dec=\([0-9][0-9]*\)|key=approve:release|.*/\1/p' "$f" 2>/dev/null | head -1
-    break
-  done)"
-  [ -n "$n" ] || return 1
-  printf '%s\n' "$n"
-}
-
-# proof_unproved_needs <plan> <tree> <head> [<step>] -> the exit of a merge with no whole run at <head>: at step 7 the
-# pass the orchestrator starts, at step 8 or none the card's reply, `<n>` while no card at the head holds the key.
-proof_unproved_needs() {
-  local plan="$1" tree="$2" head="$3" step="${4:-}" n
-  if [ "$step" = 7 ]; then
-    printf 'needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach --for %s\n' "$({ _proof_units_load && units_order "$plan"; } 2>/dev/null || printf '<row>')"
-    return 0
-  fi
-  n="$(proof_merge_decision "$plan" "$tree" "$head")" || n=""
-  printf 'needs: the user — reply %s on the release card (its approval settles this head), or wait for the pass\n' "${n:-<n>}"
 }
 
 # _proof_floor_judge <plan> <tree> <head> -> `proof_state`'s answer. F is the
@@ -2365,21 +2340,19 @@ _proof_floor_made() {
 }
 
 # _proof_past_f <plan> <tree> <F> <head> <owed> [closes|list] -> 0 when every first-parent commit F..<head> is excused
-# (prose, or release with a check) or proved (its landing's suites newest-green at it) and every red closed by a later
+# (prose, or the release's own documents) or proved (its landing's suites newest-green at it) and every red closed by a later
 # green landing; 2 printing the open suites; 1 naming the first unproved commit. `closes` prints
 # `<suite>\t<its closing landing | ->` per owed suite; `list` prints each commit as `proof_head`'s `landing` line, exit 0.
 _proof_past_f() {
-  local plan="$1" tree="$2" from="$3" to="$4" owed="${5:-}" only="${6:-}" walk rec recs chk
+  local plan="$1" tree="$2" from="$3" to="$4" owed="${5:-}" only="${6:-}" walk rec recs
   walk="$(git -C "$tree" log --first-parent --reverse --format='W%x09%H%x09%T%x09%P' "$from..$to" 2>/dev/null)" || {
     printf 'git cannot list the commits from %.12s to %.12s' "$from" "$to"; return 1; }
   rec="$(proof_debt_record "$plan" "$tree" 2>/dev/null)" || rec=""
   recs="$(_proof_records "$tree" "$rec")"
   [ "$only" != closes ] || { printf '%s\n%s\n' "$walk" "$recs" | _proof_past_f_awk closes "$owed"; return $?; }
   _proof_roots_load
-  chk="$(proof_check_passes "$plan" "$tree")" || { printf '%s, so no check at a commit past %s is known' "$(bionic_unread "the run's facts")" "${from:0:12}"; return 1; }
   _proof_path_walk "$tree" "$from" "$to" || :
-  printf '%s\n%s\n%s\n%s\n' "$walk" "$recs" "$_PROOF_WALK" "$(printf '%s\n' "$chk" | sed '/^$/d; s/^/K	/')" \
-    | _proof_past_f_awk "${only:-all}" "$owed"
+  printf '%s\n%s\n%s\n' "$walk" "$recs" "$_PROOF_WALK" | _proof_past_f_awk "${only:-all}" "$owed"
 }
 
 # _proof_path_walk <tree> <from> <to> -> 0 with _PROOF_WALK a `C<TAB><commit><TAB><prose><TAB><release>` line per
@@ -2407,7 +2380,6 @@ PROOF_PATH_WALK
 _proof_past_f_awk() {
   PROOF_ONLY="$1" PROOF_OWED_SET="$2" awk -F'\t' '
     $1 == "W" { n++; wc[n] = $2; wt[n] = $3; np = split($4, p, " "); wp[n] = p[1]; wq[n] = (np > 1 ? p[2] : ""); tof[$2] = $3; next }
-    $1 == "K" { chk[$2] = 1; next }
     $1 == "O" { if ($3 != "" && index($3, "—") != 1 && !(($2 SUBSEP $3) in oseen)) { oseen[$2, $3] = 1; orow[$2] = (($2 in orow) ? orow[$2] "," : "") $3 }
       if ($4 != "" && $4 != "-") osu[$2] = $4; next }
     $1 == "R" {
@@ -2423,7 +2395,7 @@ _proof_past_f_awk() {
       for (i = 1; i <= n && ENVIRON["PROOF_ONLY"] != "closes"; i++) {
         c = wc[i]; xs = ""
         if (!(c in touched) || !(c in nondoc)) xs = "prose"
-        else if (!(c in notrel) && (c in chk)) xs = "release"
+        else if (!(c in notrel)) xs = "release"
         su = (c in osu) ? osu[c] : substr(vs[c] (wq[i] != "" ? vs[wq[i]] : ""), 2)
         m = split(su, a, ","); lack = ""; ss = ""; split("", seen)
         for (x = 1; x <= m; x++) {
@@ -2754,8 +2726,8 @@ review	"*) _proof_reviews_load "$plan" && fixed="$(proof_fixed "$plan" "$tree")"
             unproved" "?*) st="uncovered	${st#unproved }" ;;
           esac
           case "$st" in
-            covered) _facts_before_step "$plan" 7 || st="$(_facts_settled "$plan" "$tree" "$head" "$st")" ;;
-            uncovered"	"*) st="$(_facts_settled "$plan" "$tree" "$head" "$st")" ;;
+            covered) _facts_before_step "$plan" 7 || st="$(_facts_unproved "$plan" "$tree" "$head" "$st")" ;;
+            uncovered"	"*) st="$(_facts_unproved "$plan" "$tree" "$head" "$st")" ;;
             owed"	"?*) st="$st	$(proof_owed_needs "${st#owed	}")" ;;
           esac
           case "$st" in
@@ -2826,11 +2798,11 @@ $owed
 PROOF_FACTS
   return "$rc"
 }
-_facts_settled() {  # <plan> <tree> <head> <state> -> `unproved<TAB><text><TAB><exit>` while the settlement is asked, covered once given, else <state>
+_facts_unproved() {  # <plan> <tree> <head> <state> -> `unproved<TAB><text><TAB><exit>` while no whole run proves the head, covered once one does, else <state>
   local ws
   ws="$(proof_merge_ask "$1" "$2" "$3")"
   case $? in
-    0) printf 'unproved\t%s\t%s\n' "$ws" "$(proof_unproved_needs "$1" "$2" "$3")" ;;
+    0) printf 'unproved\t%s\tneeds: the follower — %s\n' "$ws" "$(_proof_follow_words "$1" "$2" "$3")" ;;
     1) printf 'covered\n' ;;
     *) printf '%s\n' "$4" ;;
   esac

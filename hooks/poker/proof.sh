@@ -374,7 +374,7 @@ whole_run_at_head() {
   # approve: one `approval key=<name> by=<git user> [head=] said=<reply> message=<id> [sum=] [why=]` event, never the plan.
   #   plan, step0-2  key step3 for plan; once on the step cards' asks, which close, or again on plan-amend's own ask
   #                  (approve:amend), which alone closes.
-  #   any other      a row's `approval:<name>` or the release (with its settlement), again only past the head the
+  #   any other      a row's `approval:<name>` or the release, on a proven version, again only past the head the
   #                  standing one names. A decision's approval rules it in the same act, both or neither.
   #   raise <a> <n>  one raise event: <n>, standing in the words, above the stated allowance <a>.
   poker_verb_approve() { poker_verb_held approve_lines approve; }
@@ -499,7 +499,7 @@ whole_run_at_head() {
     poker_lines_open approve
     [ -z "${AP_RAISE:-}" ] || { raise_lines; return; }
     approval_who
-    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_STF=(); AP_AMEND=""; AM_FIELDS=()
+    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_ST=""; AP_STF=(); AP_AMEND=""; AM_FIELDS=()
     case "$AP_NAME" in standing.[1-9]*)
       AP_ST="$(owed_standing_asked "${AP_NAME#standing.}" "$PV_PLAN" "$PV_REPO")" \
         || { die "REFUSED — no ask of $AP_NAME is open. Fix: session-poker.sh standing give <scope> or lift <n>."; exit 1; }
@@ -535,9 +535,12 @@ whole_run_at_head() {
     else
       AP_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || AP_HEAD=""
       case "$AP_HEAD" in *[!0-9a-f]*|'') AP_HEAD="" ;; esac
-      [ "$AP_NAME" != release ] || ! proof_settle_asked "$PV_PLAN" "$PV_REPO" "$AP_HEAD" || AP_SET=release
+      if [ "$AP_NAME" = release ] && [ -n "$AP_HEAD" ] && AP_UNP="$(proof_unproven "$PV_PLAN" "$PV_REPO" "$AP_HEAD")"; then
+        die "REFUSED — a release is approved only on a proven version: $AP_UNP. Nothing was appended."
+        exit 1
+      fi
       case "$AP_NAME" in copy:*) AP_READ="$AP_NAME" ;; *)
-        AP_READ="$(units_approval_names "$PV_PLAN" | /usr/bin/grep -v '^plan$' | tr '\n' ' ' | sed 's/ $//')${AP_SET:+ $AP_SET}" ;;
+        AP_READ="$(units_approval_names "$PV_PLAN" | /usr/bin/grep -v '^plan$' | tr '\n' ' ' | sed 's/ $//')" ;;
       esac
       case " $AP_READ " in
         *" $AP_NAME "*) : ;;
@@ -547,7 +550,7 @@ whole_run_at_head() {
       esac
       if proof_approved "$PV_PLAN" "$AP_NAME"; then
         AP_WAS="$(proof_approved_head "$PV_PLAN" "$AP_NAME" 2>/dev/null)" || AP_WAS=""
-        if [ -z "$AP_HEAD" ] || { [ "$AP_WAS" = "$AP_HEAD" ] && [ -z "$AP_SET" ]; }; then
+        if [ -z "$AP_HEAD" ] || [ "$AP_WAS" = "$AP_HEAD" ]; then
           die "REFUSED — the run of $PV_PLAN already holds the approval $AP_NAME. An approval is recorded once at a head, and ${AP_HEAD:+the working head ${AP_HEAD:0:12} is the one it names}${AP_HEAD:-the plan names no working-branch head to give it again at}; nothing was appended."
           exit 1
         fi
@@ -587,12 +590,9 @@ whole_run_at_head() {
     case "$AP_NAME" in plan|step[012]) approval_keep "$PV_PLAN" "$AP_NOW" approving || {
       die "REFUSED — the text of $PV_PLAN could not be kept as approved, so its approval $AP_NAME is not written; nothing was appended. Fix: make the seal home of the repository's git directory writable, then run again: session-poker.sh approve $AP_NAME"
       exit 2; } ;; esac
-    # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
-    [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
     if { [ -n "$AP_AMEND" ] && ! proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$AP_REPLY" via=amend; } \
        || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_STF[@]+"${AP_STF[@]}"} "said=$AP_REPLY" ${AP_MSG:+"message=${AP_MSG%% *}"} ${AP_NUM:+"n=$AP_N"} ${AP_NOW:+"sum=$AP_NOW"} ${AP_DOC:+"doc=$AP_DSUM"} \
-         ${AP_AMEND:+via=amend} ${AP_FIRST:+"first=$AP_FIRST"} ${AM_FIELDS[@]+"${AM_FIELDS[@]}"} ${AP_WHY:+"why=$AP_WHY"} \
-       || { [ -n "$AP_SET" ] && ! proof_approval_event "$PV_PLAN" settlement "by=$AP_WHO" "head=$AP_HEAD" ${AP_RESTS:+"rests=$AP_RESTS"} "said=$AP_REPLY"; }; then
+         ${AP_AMEND:+via=amend} ${AP_FIRST:+"first=$AP_FIRST"} ${AM_FIELDS[@]+"${AM_FIELDS[@]}"} ${AP_WHY:+"why=$AP_WHY"}; then
       poker_unwritten "the approval $AP_NAME in the run's log of $PV_PLAN (make the record directory beside the plan writable${AP_D:+; its ruling stands in the design ledger})" "approve $AP_NAME"
     fi
     case "$AP_NAME" in plan|step[012]) poker_then approval_keep "$PV_PLAN" "$AP_NOW" ;; esac

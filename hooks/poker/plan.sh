@@ -2444,21 +2444,22 @@ RR_ROWS_EOF
 $RR_DISP
 RR_DISP_EOF
 
-    # Approvals: every name an open row reads, and the release wherever approve would settle the head by it
-    # (`proof_settle_asked`), release and merge first, each not yet given. A release approval the head moved past, or
-    # not settled at it, is put again: `card.sh early` settles the advance's refusal as this page's decision
+    # Approvals: every name an open row reads, release and merge first, each not yet given. The release is put only
+    # on a proven version (`proof_unproven`), and the page says why it is not asked on another. A release approval
+    # the head moved past is put again: `card.sh early` settles the advance's refusal as this page's decision
     # (`settles: approve:release`), and the reply writes a second line. Only the judge says it is stale: its refusal,
     # or its test of the approved head (`cur8_release_holds`). The merge is put again beside it when its newest line
     # names another head (`proof_approved_head`); a merge given at this head stands.
-    RR_NAMES=""; RR_RELAGAIN=""; RR_SET=""
+    RR_NAMES=""; RR_RELAGAIN=""
     RR_INTO="$(plan_integration_branch "$PV_PLAN")"
-    ! proof_settle_asked "$PV_PLAN" "$PV_REPO" "$RR_HEAD" || RR_SET=release
-    RR_ANAMES="$(units_approval_names "$PV_PLAN" 2>/dev/null)"$'\n'"$RR_SET"
+    RR_ANAMES="$(units_approval_names "$PV_PLAN" 2>/dev/null)"
+    RR_UNP="$(proof_unproven "$PV_PLAN" "$PV_REPO" "$RR_HEAD")" || RR_UNP=""
     for nm in release merge $RR_ANAMES; do
       [ "$nm" != plan ] || continue
       case " $RR_NAMES " in *" $nm "*) continue ;; esac
       case $'\n'"$RR_ANAMES"$'\n' in *$'\n'"$nm"$'\n'*) : ;; *) continue ;; esac
       RR_NAMES="$RR_NAMES $nm"
+      [ "$nm" != release ] || [ -z "$RR_UNP" ] || continue
       again=""
       if proof_approved "$PV_PLAN" "$nm"; then
         h="$(proof_approved_head "$PV_PLAN" "$nm" 2>/dev/null)" || h=""
@@ -2466,7 +2467,7 @@ RR_DISP_EOF
           release)
             case $'\n'"$RR_SETTLE"$'\n' in
               *$'\n'approve:release$'\n'*) RR_RELAGAIN=yes ;;
-              *) { [ -n "$h" ] && ! cur8_release_holds "$h" "$RR_HEAD"; } || [ -n "$RR_SET" ] || continue; RR_RELAGAIN=yes ;;
+              *) { [ -n "$h" ] && ! cur8_release_holds "$h" "$RR_HEAD"; } || continue; RR_RELAGAIN=yes ;;
             esac ;;
           merge) [ -n "$RR_RELAGAIN" ] && [ "$h" != "$RR_HEAD" ] || continue ;;
           *) continue ;;
@@ -2486,6 +2487,8 @@ RR_DISP_EOF
       fi
       rr_add approve "approve:$nm" "approve $nm" "-" "-" "$line." approve withhold "$ad" "$od"
     done
+
+    [ -z "$RR_UNP" ] || { RR_ASIDE="${RR_ASIDE}approve:release	Release${RR_REL:+ $RR_REL} is not asked: $RR_UNP"$'\n'; RR_FASKS="${RR_FASKS}approve:release"$'\n'; }
 
     # A floor the whole run left red is named on the Tests line with its exit; no approval settles it.
     RR_WHOLE="$(proof_whole_text "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
