@@ -1136,7 +1136,7 @@ proof_regression_results() {
 proof_sections_absent() {
   local root="$1" rev="$2" want secs line key file title
   want="$(cat)"; [ -n "$want" ] || return 0
-  bionic_need line.sh _line_sections && bionic_need plan-read.sh plan_read_criteria || { printf 'lib/line.sh or lib/plan-read.sh did not load\n'; return 2; }
+  bionic_need line.sh _line_sections && bionic_need plan-read.sh plan_read_criteria || { printf '%s\n' "$(bionic_unloaded "lib/line.sh or lib/plan-read.sh")"; return 2; }
   secs="$(_line_sections "$root" "$rev")" || { printf '%s\n' "$secs"; return 2; }
   while IFS= read -r line; do
     IFS=$'\t' read -r key file title <<< "$line"

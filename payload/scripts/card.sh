@@ -805,7 +805,7 @@ _card_sections_held() {  # <spec> <`<row>\t<file>\t<title>` lines> -> 0, or 1 wi
   bionic_need proof.sh proof_sections_absent \
     || { WCARD_ERR="$(bionic_unloaded "lib/proof.sh"), so no named test section is looked for"; return 1; }
   out="$(printf '%s' "$2" | proof_sections_absent "${root:-.}" HEAD)" \
-    || { WCARD_ERR="the test sections of ${root:-the project} at HEAD cannot be read: ${out}"; return 1; }
+    || { WCARD_ERR="$(bionic_unread "the test sections of ${root:-the project} at HEAD"): ${out}"; return 1; }
   [ -n "$out" ] || return 0
   IFS=$'\t' read -r row file title <<< "${out%%$'\n'*}"
   WCARD_ERR="${row}: its Test cell names ${file} § ${title}, which ${file} does not hold at HEAD; name a section it holds, or write new § ${title} for one to write"
