@@ -2586,7 +2586,7 @@ return 0
 }
 
 # _wall_poker_contract_verb <command> -> 0 with _WALL_POKER_VERB when a segment runs a session-poker.sh verb that
-# changes the contract (rulings is a read), or spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv
+# changes the contract (rulings and record-check are reads, which a subagent may run), or spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv
 # (git_argv_expand, _git_argv_skip): the script, or an interpreter running it, then the verb; a quoted mention is
 # never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by GIT_ARGV_US) carry the call.
 _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
