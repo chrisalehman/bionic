@@ -270,6 +270,7 @@ _proof_dry_refused() {  # -> 0, one line on stderr, when the pending lines of th
 #   proof  kind=review head=<sha> evidence=<record> question=<q> reader=<name> result=<r> scope=<s>
 #   proof  kind=check head=<sha> evidence=<log> [result=fail]
 #   proof  kind=inherited head=<the regression's head> evidence=<log> suite=<suite> base=<sha>
+#   proof  kind=timed head=<sha> evidence=<log> rc=<rc> [owed=<red files>]   the follower's alone, of `tests/run.sh --timed`
 proof_event() {  # <plan> <field>=<value>… -> one proof event in the plan's run log
   local log
   _proof_event_load && log="$(reader_log "$1" 2>/dev/null)" || return 2
@@ -2291,11 +2292,18 @@ proof_merge_ask() {
 }
 
 # proof_unproven <plan> <tree> <head> -> exit 0, printing why and what is next, when the plan owes a whole run and <head>
-# is not proven (`proof_merge_ask`); the follower's state is named. The release card, the approval and the publish
-# refuse on it, and no word of the person's answers it.
+# is not proven (`proof_merge_ask`), or is proven at a version whose timed files have no green timed run (lib/follow.sh
+# `follow_timed_said`); the follower's state is named. The release card, the approval and the publish refuse on it,
+# and no word of the person's answers it.
 proof_unproven() {
+  local t
   [ "$(proof_regression "${1:-}")" != no ] || return 1
-  proof_merge_ask "${1:-}" "${2:-}" "${3:-}" >/dev/null 2>&1; [ $? != 1 ] || return 1
+  proof_merge_ask "${1:-}" "${2:-}" "${3:-}" >/dev/null 2>&1
+  if [ $? = 1 ]; then
+    if bionic_need follow.sh follow_timed_said; then t="$(follow_timed_said "$1" "$2" "$3" 2>/dev/null)" || return 1
+    else t="$(bionic_unread "the timed run's result")"; fi
+    printf 'the version %.8s is not proven: %s\n' "$3" "$t"; return 0
+  fi
   printf 'the version %.8s is not proven: %s\n' "${3:-}" "$(_proof_follow_words "$1" "$2" "$3")"
 }
 # _proof_follow_words <plan> <tree> <head> -> the follower's state at <head> and the next step, in one line.

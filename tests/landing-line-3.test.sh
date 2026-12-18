@@ -730,6 +730,8 @@ fw_runner() {  # <root> <file> <name> — a committed runner noting each version
 #!/bin/bash
 cd "\$(dirname "\$0")/.." || exit 1
 git rev-parse HEAD >> "\$FW_SIG/$3.runs"
+printf '%s %s\n' "\$(git rev-parse HEAD)" "\$*" >> "\$FW_SIG/$3.args"
+case " \$* " in *" --timed "*) [ ! -e "\$FW_SIG/timed-red" ] || { printf 'Gating suites: t.test.sh\n  t.test.sh  ✗ FAIL\nGating: 0 passed, 1 failed\nFailed:\n    - t.test.sh\n'; exit 1; } ;; esac
 [ -z "\${BIONIC_TEST_TIMING:-}" ] || printf 'a.test.sh\t1\n' >> "\$BIONIC_TEST_TIMING"
 i=0; while [ -e "\$FW_SIG/hold" ] && [ "\$i" -lt 600 ]; do i=\$((i + 1)); sleep 0.1; done
 if [ -e "\$FW_SIG/red" ]; then printf 'Gating suites: r.test.sh\n  r.test.sh  ✗ FAIL\nGating: 0 passed, 1 failed\nFailed:\n    - r.test.sh\n'; exit 1; fi
@@ -806,6 +808,64 @@ expect_eq "(F10) AC-2.5 with the project's own command set, that command ran at 
   "0|$HF5||command: bash ci/check.sh" "$FE5_RC|$(fw_runs project)|$(fw_runs runner)|$(sed -n 2p "$RF5/.bionic/docs/record/wave-x/follow-$HF5.log")"
 expect_eq "(F11) AC-2.5 …and its green proves the version" "run/v1|ev=follow|head=$HF5|result=green|log=record/wave-x/follow-$HF5.log|1" \
   "$(fw_follow "$RF5" 1)|$(fw_proof "$RF5" "$HF5" | awk 'END { print NR }')"
+
+# THE TIMED RUN. fails-when: the timed run starts while a build row is open or a row active (FT1), or not once the build
+# is quiet (FT3); it runs anything but the version's own tests/run.sh --timed (FT3); its result is not the timed proof at
+# the version, or is a whole run's follow event (FT4, FT4a); it runs a second time at a version with a result (FT5, FT9);
+# the release goes on over a proven version whose timed files have no green run (FT2, FT8), or is refused once they have
+# one, or over prose landed past it (FT6, FT7); a red timed run starts a search for its break (FT9); a project's own
+# command is read as owing it (FT10).
+fw_drop() {  # <root> — the world's two build rows dropped: no build row open, none active
+  local l; l="$(ll_log "$1")"
+  printf 'run/v1|ev=drop|row=%s|why=fixture|at=2026-10-04T00:10:00Z\n' T1 T2 >> "$l" && seal_fixture "$(ll_plan "$1")" "$l"
+}
+fw_mark() {  # <root> — a committed test file whose header says timed
+  printf '#!/bin/bash\n# tests/t.test.sh — holds a clock against a limit.\n%s\n. "$(dirname "$0")/lib/assert.sh"\nfinish\n' "# $(printf timed)" > "$1/tests/t.test.sh"
+  git -C "$1" add tests/t.test.sh && git -C "$1" commit -qm "fixture: a timed file"
+}
+fw_timed() { ll_ev "$1" proof | /usr/bin/grep -F '|kind=timed|' | /usr/bin/grep -F "|head=$2|" | log_untag | sed 's/|at=[^|]*$//'; }  # <root> <F>
+fw_tdone() { [ -n "$(fw_timed "$1" "$2")" ]; }  # <root> <F> -> 0 once its timed result is written
+fw_targs() { awk -v h="$2" '$1 == h { $1 = ""; sub(/^ /, ""); print ($0 == "" ? "-" : $0) }' "$FW_SIG/runner.args" 2>/dev/null | paste -sd'|' -; }  # <root> <version> -> the runner's arguments at each run there
+fw_unp() { proof_unproven "$(ll_plan "$1")" "$1" "$2"; echo "rc=$?"; }  # <root> <head> -> the release's refusal, then rc=
+fw_sig fw-t; RT="$(fw_world)"; fw_mark "$RT" >/dev/null; PT="$(ll_plan "$RT")"; HT="$(ll_head "$RT")"
+follow_ensure "$PT"; fw_mine "$RT"
+wait_for 30 fw_has "$RT" follow 1; wait_for 10 fw_idle "$RT"
+follow_ensure "$PT"; FT_RC=$?
+expect_eq "(FT1) AC-4.2 the version proven green while build rows are open: no timed run starts (rc 1), only the whole run ran there" \
+  "1|-|0" "$FT_RC|$(fw_targs "$RT" "$HT")|$(fw_timed "$RT" "$HT" | awk 'END { print NR }')"
+expect_regex "(FT2) AC-4.2 …and the release is refused over it, naming its timed files and when they run" \
+  "^the version ${HT:0:8} is not proven: its timed files have no run at ${HT:0:8}; they run alone once no build task is open and no task is active; .* rc=0 $" \
+  "$(fw_unp "$RT" "$HT" | tr '\n' ' ')"
+fw_drop "$RT"; follow_ensure "$PT"; FT_RC=$?; fw_mine "$RT"
+expect_true "(FT3-pre) the build quiet, the timed run's result is written" wait_for 30 fw_tdone "$RT" "$HT"
+wait_for 10 fw_idle "$RT"
+expect_eq "(FT3) AC-4.2 the build quiet, the follower starts (rc 0) the version's own tests/run.sh --timed there, once" \
+  "0|-|--timed" "$FT_RC|$(fw_targs "$RT" "$HT")"
+expect_eq "(FT4) AC-4.2 its result is the timed proof at the version, owing nothing" \
+  "run/v1|ev=proof|kind=timed|head=$HT|evidence=record/wave-x/timed-$HT.log|rc=0" "$(fw_timed "$RT" "$HT")"
+FT_LOG="$RT/.bionic/docs/record/wave-x/timed-$HT.log"
+expect_eq "(FT4a) …its log in the whole run's grammar, and no follow event for it" "head=$HT dirty=0|command: tests/run.sh --timed|rc=0|1" \
+  "$(head -n 1 "$FT_LOG")|$(sed -n 2p "$FT_LOG")|$(tail -n 1 "$FT_LOG")|$(fw_n "$RT" follow)"
+follow_ensure "$PT"; FT_RC=$?
+expect_eq "(FT5) a version with a timed result gets no second timed run (rc 1)" "1|-|--timed" "$FT_RC|$(fw_targs "$RT" "$HT")"
+expect_eq "(FT6) AC-4.2 the release is not refused over it (rc 1, no words)" "rc=1" "$(fw_unp "$RT" "$HT")"
+printf '# notes\n' > "$RT/README.md"; git -C "$RT" add README.md; git -C "$RT" commit -qm "prose alone"; HT2="$(ll_head "$RT")"
+follow_ensure "$PT"; FT_RC=$?
+expect_eq "(FT7) prose landed past it: the version is proven by the same runs, nothing starts, and the release is not refused" \
+  "1|rc=1|" "$FT_RC|$(fw_unp "$RT" "$HT2")|$(fw_targs "$RT" "$HT2")"
+fw_sig fw-tr; RTR="$(fw_world)"; fw_mark "$RTR" >/dev/null; PTR="$(ll_plan "$RTR")"; HTR="$(ll_head "$RTR")"; fw_drop "$RTR"
+: > "$FW_SIG/timed-red"; follow_ensure "$PTR"; fw_mine "$RTR"
+expect_true "(FT8-pre) the whole run, then the timed run red: its result is written" wait_for 60 fw_tdone "$RTR" "$HTR"
+wait_for 10 fw_idle "$RTR"
+expect_eq "(FT8) AC-4.2 a red timed run is the timed proof owing its red files, and the release is refused naming them" \
+  "run/v1|ev=proof|kind=timed|head=$HTR|evidence=record/wave-x/timed-$HTR.log|rc=1|owed=t.test.sh|yes|rc=0" \
+  "$(fw_timed "$RTR" "$HTR")|$(fw_unp "$RTR" "$HTR" | /usr/bin/grep -qF "its timed files ran red at ${HTR:0:8} on t.test.sh" && echo yes)|$(fw_unp "$RTR" "$HTR" | tail -n 1)"
+rm -f "$FW_SIG/timed-red"; follow_ensure "$PTR"; FT_RC=$?
+expect_eq "(FT9) …it is not run again (rc 1), and no break is searched for or written" "1|-|--timed|0" \
+  "$FT_RC|$(fw_targs "$RTR" "$HTR")|$(fw_n "$RTR" break)"
+printf 'regression-command: bash tests/run.sh\n' > "$RTR/.bionic/config.yaml"
+expect_eq "(FT10) a project's own command owes no timed run, where the runner's does" "1|0" \
+  "$(_follow_timed_owed "$RTR" "$HTR"; echo $?)|$(rm -f "$RTR/.bionic/config.yaml"; _follow_timed_owed "$RTR" "$HTR"; echo $?)"
 
 section "§FOLLOW-ONCE: a version with a result, green or red, is never run again; no follower at regression: no (AC-2.3)"
 # fails-when: a red result is not read as a result, so the red version runs again; a green version runs again; a

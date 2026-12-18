@@ -3,6 +3,7 @@
 #   §TIME     each key's least wall over the 11,701-line copy within its target
 # FIXTURE FIDELITY: as tests/time-target.test.sh's.
 # ANTI-VACUITY: the copy's length and a key count are read; the judge's planted reds are the first suite's.
+# timed
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"

@@ -33,7 +33,8 @@
 # work, then follow, by asked, then id) while gate_usage fits the share and the busy cores, faded promises
 # and its own fit `_gate_share_cores`. Follow is the whole suite's run file by file, last so a merge's
 # check and an agent's test go first and it takes only the room they leave. Unknown memory admits only
-# into an idle gate; a whole request runs alone. Time is `_res_now`. Bash 3.2.
+# into an idle gate; a whole request runs alone: `tests/run.sh --timed` asks as whole for each file that holds a clock
+# against a limit, so it shares the machine with nothing. Time is `_res_now`. Bash 3.2.
 #
 # [WALL: tests/gate.test.sh]
 
@@ -813,9 +814,16 @@ gate_settled() {
   if [ "${2:-}" = whole ] && gate_repeats "$_G_PLAN" 2>/dev/null | awk -F'\t' -v h="$h" '$1 == h { f = 1 } END { exit !f }'; then
     return 1
   fi
-  units_rows "$_G_PLAN" 2>/dev/null | awk -F'\t' '$3 == "build" && $10 != "landed" && $10 != "dropped" { f = 1 } END { exit !f }' \
-    && return 1
+  ! gate_build_open "$_G_PLAN" || return 1
   proof_head_state "$_G_PLAN" "$_G_ROOT" "$h" >/dev/null && printf '%s proved, no build row open\n' "$h"
+}
+
+# gate_build_open <plan> [active] -> rc 0 while a build row of <plan> is neither landed nor dropped; with `active`, also
+# while any row is active, an agent working on it. A settled head and the follower's timed run both wait on it.
+gate_build_open() {
+  bionic_need units.sh units_rows || return 0
+  units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v a="${2:-}" '
+    $3 == "build" && $10 != "landed" && $10 != "dropped" { f = 1 } a == "active" && $10 == "active" { f = 1 } END { exit !f }'
 }
 
 # THE REPEAT. gate_repeats <plan> -> `<head>\t<from>\t<by>` per `repeat` event in the run's log, oldest first; 2 when

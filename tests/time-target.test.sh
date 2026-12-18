@@ -11,6 +11,7 @@
 # suite's TMPDIR, outside any `.bionic` path, so the governing-skill wall answers the guard key's edit on its usual path.
 # ANTI-VACUITY: t2's red sits beside the tick's row on the same copy and the same reader; t3's two refusals beside the real
 # table read whole; each plant is proven planted once and taken out.
+# timed
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"

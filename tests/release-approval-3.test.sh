@@ -832,7 +832,7 @@ section "§PROVEN: the release is approved and published only on a proven versio
 pv_plan() { fc_plan "$1
 $(fc_reads "$FC_C")"; }  # <events> -> the run at the working head with its readings
 pv_has() { local r; r="$(fc_has "$1" "$2")"; printf '%s' "${r:-no}"; }  # <haystack> <needle> -> yes or no
-pv_signed() { printf 'run/v1|ev=approval|key=release|head=%s|by=me|said=ship|at=2026-10-12T14:00:00Z\n' "$FC_R" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"; }  # -> the log holds an approval of the release at the working head
+pv_signed() { printf 'run/v1|ev=approval|key=release|head=%s|by=me|said=ship|at=2026-10-12T14:00:00Z\n' "${1:-$FC_R}" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"; }  # [<head>] -> the log holds an approval of the release at the working head
 pv_ap() { fc_relask; fc_typed_id approved "60000000-0000-4000-8000-0000000001$1"; fc_ap release; }  # <n> -> the approval tried on the typed answer
 FC_PVF="run/v1|ev=follow|head=$FC_R|result=red|log=record/wave-x/follow-$FC_R.log|red=a.test.sh|at=2026-10-12T12:50:00Z"
 pv_plan "$(fc_floor "$FC_B")"; pv_ap 01
@@ -856,6 +856,29 @@ expect_eq "PV-5 …a whole run at the head proves it: publish is not refused on 
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
 fc_plan "$FC_GOOD"; pv_ap 05
 expect_eq "PV-6 …and approve release on it goes on (exit 0), writing the approval" "0|1" "$RC|$(fc_nrel)"
+# fails-when: a proven version whose tests carry a file whose header says timed is asked, approved or published with no
+# green timed run at it (PV-7 to PV-9), or with a red one (PV-10); or one with a green timed run is still refused (PV-11).
+printf '#!/bin/bash\nexit 0\n' > "$RFC/tests/run.sh"
+printf '#!/bin/bash\n# tests/t.test.sh — holds a clock against a limit.\n%s\nexit 0\n' "# $(printf timed)" > "$RFC/tests/t.test.sh"
+( cd "$RFC" && git add tests/run.sh tests/t.test.sh && git commit -qm 'T1: the runner and a timed file' ) >/dev/null 2>&1; FC_T="$(git -C "$RFC" rev-parse HEAD)"
+pv_timed() { fc_line timed "$FC_T" 2026-10-12T12:40:00Z "record/wave-x/timed-$FC_T.log|rc=$1${2:+|owed=$2}"; }  # <rc> [<owed>] -> the follower's timed proof at FC_T
+PV_T="$(fc_floor "$FC_T")
+$(fc_reads "$FC_T")"
+fc_plan "$PV_T"; pv_ap 07
+expect_eq "PV-7 AC-4.2 a version a whole run proves, its tests holding a timed file with no timed run: approve release is refused (exit 1), none written, naming the timed files and when they run" \
+  "1|0|yes|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files have no run at ${FC_T:0:8}")|$(fc_has "$OUT" 'they run alone once no build task is open')"
+fc_unpage; fc_plan "$PV_T"; fc_page
+expect_contains "PV-8 …the card does not ask the release, and says why" "is not asked: the version ${FC_T:0:8} is not proven: its timed files have no run at ${FC_T:0:8}" "$FC_RC $(fc_out fc_flat) $FC_ERR"
+fc_plan "$PV_T"; pv_signed "$FC_T"; poke "$RFC" publish
+expect_eq "PV-9 …publish over it, an approval of it in the log, is refused on the version naming the timed files, nothing pushed" "1|yes|no" \
+  "$RC|$(fc_has "$OUT" "only on a proven version: the version ${FC_T:0:8} is not proven: its timed files have no run")|$(pv_has "$OUT" 'no remote named origin')"
+fc_plan "$PV_T
+$(pv_timed 1 t.test.sh)"; pv_ap 10
+expect_eq "PV-10 …a red timed run at it: refused, naming the red file and its log" "1|0|yes" \
+  "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files ran red at ${FC_T:0:8} on t.test.sh (record/wave-x/timed-$FC_T.log)")"
+fc_plan "$PV_T
+$(pv_timed 0)"; pv_ap 11
+expect_eq "PV-11 …a green timed run at it: approve release goes on (exit 0), writing the approval" "0|1" "$RC|$(fc_nrel)"
 fc_reset; fc_unpage; fc_retype
 
 finish

@@ -149,6 +149,45 @@ expect_eq "FW1 AC-2.4 started as the follower, the whole run asks once per file 
 RT_TOP="$(rt_top)"; rt_whole
 expect_eq "FW2 …started otherwise, each file asks as work (asks)" "$(rt_each work)" "$(rt_asks "$RT_TOP")"
 
+section "§TIMED: a file whose header says timed is left out of a whole run, and --timed runs those files alone, one at a time"
+# A file that holds a clock against a limit cannot share a busy machine fairly, so the whole run leaves it to --timed, which
+# asks the gate as kind whole for each file. fails-when: the header unread, so a timed file runs in the whole run (TM1) or
+# --timed runs nothing marked (TM2); the mark read past the header (TM1); --timed asking as work, or two timed files at
+# once (TM2, TM3); the door refusing a timed file (TM4); --timed over no marked file reading green (TM6); a real file that holds a clock left unmarked (TM8).
+rt_tplant() {  # <name> <header line|-> <body line|-> -> a suite that stamps its start and end in timed.log
+  { printf '#!/bin/bash\n# tests/%s.test.sh — a fixture suite.\n' "$1"
+    [ "$2" = - ] || printf '%s\n' "$2"
+    printf '. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"\n'
+    [ "$3" = - ] || printf '%s\n' "$3"
+    printf 'echo "start %s" >> "$(dirname "$0")/../timed.log"; sleep 0.3; echo "end %s" >> "$(dirname "$0")/../timed.log"\nexpect_eq "%s runs" 1 1\nfinish\n' "$1" "$1" "$1"
+  } > "$W/tests/$1.test.sh"
+}
+RT_MARK="# $(printf timed)"
+rt_tplant t1 "$RT_MARK" -; rt_tplant t2 "$RT_MARK" -; rt_tplant tb - "$RT_MARK"
+rt_timed() { : > "$W/timed.log"; : > "$W/ran.log"; OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh "$@" 2>&1)"; RC=$?; }
+rt_tlog() { paste -sd' ' - < "$W/timed.log"; }
+rt_timed
+expect_eq "TM1 a whole run leaves both marked files out and runs the rest: x ran, tb (marked below its header) ran, t1 and t2 did not" \
+  "1|start tb end tb" "$(rt_runs)|$(rt_tlog)"
+expect_contains "TM1b …and it names the files it left to --timed" "Timed, left to tests/run.sh --timed: t1.test.sh t2.test.sh" "$OUT"
+RT_TOP="$(rt_top)"; rt_timed --timed
+expect_eq "TM2 --timed runs the marked files and nothing else, each asking the gate as kind whole (rc|x runs|asks)" \
+  "0|0|whole t1.test.sh,whole t2.test.sh" "$RC|$(rt_runs)|$(rt_asks "$RT_TOP")"
+expect_eq "TM3 …one at a time: each file ends before the next starts" "start t1 end t1 start t2 end t2" "$(rt_tlog)"
+expect_contains "TM3b …and the run's tally counts them" "Gating: 2 passed, 0 failed" "$OUT"
+rt_timed --only t1.test.sh
+expect_eq "TM4 the door runs a marked file named to it" "0|start t1 end t1" "$RC|$(rt_tlog)"
+rm -f "$W/tests/t1.test.sh" "$W/tests/t2.test.sh"; rt_timed --timed
+expect_eq "TM6 --timed with no marked file is refused (exit 2) and runs nothing" "2||0" "$RC|$(rt_tlog)|$(rt_runs)"
+expect_contains "TM6b …saying no file is marked" "no suite under tests/ says timed in its header" "$OUT"
+rt_timed --timed --only x.test.sh
+expect_eq "TM7 --timed beside --only is a usage error (exit 2) that runs nothing" "2|0" "$RC|$(rt_runs)"
+rm -f "$W/tests/tb.test.sh" "$W/timed.log"
+RT_DRY="$(cd "$REPO" && bash tests/run.sh --timed --dry-run 2>&1)"
+expect_eq "TM8 this tree's timed files are the ones that hold a clock against a limit" \
+  "hook-timeout.test.sh speed.test.sh time-target-2.test.sh time-target.test.sh" \
+  "$(printf '%s\n' "$RT_DRY" | awk -F'\t' '$1 ~ /\.test\.sh$/ { print $1 }' | LC_ALL=C sort | paste -sd' ' -)"
+
 section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"
 rt_log() { printf 'run/v1|ev=%s|head=%s|at=2026-10-04T12:30:0%s\n' "$1" "$(git -C "$W" rev-parse HEAD)" "$2" >> "$RT_L"; seal_fixture "$P" "$RT_L"; }

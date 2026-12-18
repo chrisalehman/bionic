@@ -19,6 +19,7 @@
 # Fixture: the engaged project and envelopes are the shapes the hooks read; each hook gets its own
 # TMPDIR so the kept evidence folds cannot follow another run. Every fixture size is asserted before a count is read.
 # Usage: bash tests/hook-timeout.test.sh
+# timed
 
 set -uo pipefail
 
