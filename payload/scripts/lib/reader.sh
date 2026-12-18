@@ -551,8 +551,7 @@ _reader_answer() {  # <function> <plan> [args] -> its answer over those facts
     reader_q_step) _reader_hot_take "$_PROOF_RF_IX"; reader_v_step "$2"; printf '%s\n' "$READER_STEP"; return 0 ;;
     reader_q_approved) _reader_hot_take "$_PROOF_RF_IX"; reader_v_approved "$2" "${3:-}"; return ;;
   esac
-  ( reader_facts() { if [ "${2:-}" = - ]; then printf 'hot/v1\n%s\n' "$_PROOF_RF_IX"; elif [ -n "$_READER_AT_FILE" ]; then cat "$_READER_AT_FILE"
-      else printf '%s' "$_PROOF_FACTS"; fi; }
+  ( reader_facts() { if [ "${2:-}" = - ]; then printf 'hot/v1\n%s\n' "$_PROOF_RF_IX"; else proof_facts_read "$_READER_AT_FILE" "$_PROOF_FACTS"; fi; }
     "$@" )
 }
 

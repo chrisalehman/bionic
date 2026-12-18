@@ -280,15 +280,35 @@ TOG
   return 0
 }
 
+# The judgment of steps 6 to 8 as `judge 6 7 8` prints it, worked out in a subshell of this process by the judge verb's
+# own function (hooks/poker/judge.sh poker_verb_judge), under a first line naming the working head it was judged at.
+# The subshell clears what the tick handed its ready set, as the card clears it for a judge it starts, so the answer
+# is the one a judge started alone gives. No head read is no answer.
+tick_judge_last() {  # -> `head=<sha>` then the judge's lines, stdout and stderr; 1 with no head
+  local head
+  declare -F poker_verb_judge >/dev/null 2>&1 && bionic_need proof.sh proof_branch_head || return 1
+  head="$(proof_branch_head "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)" && [ -n "$head" ] || return 1
+  printf 'head=%s\n' "$head"
+  ( cd "$REPO_REAL" || exit 2
+    unset UNITS_LIVE_HEAD UNITS_READINGS_STATE UNITS_FACTS_STATE
+    export CLAUDE_CODE_SESSION_ID="$SESSION_ID"
+    PV_KEY=6 PV_CHECK=1
+    poker_verb_judge 6 7 8 ) 2>&1
+  return 0
+}
+
 # Says card.sh `early`'s CARD-EARLY line beside the WAIT lines while an integrate row is open, from the judge's
-# answer the tick already holds.
+# answer the tick already holds and the judgment of steps 6 to 8 it works out here, handed to the card so the card
+# starts no judge of its own.
 tick_card_early() {  # <units_rows output> -> always 0; says the card's CARD-EARLY line when one fact fails
-  local card why
+  local card why judged=""
   printf '%s\n' "$1" | awk -F'\t' '$3 == "integrate" && ($10 == "pending" || $10 == "active") { f = 1 } END { exit !f }' || return 0
   card="$(cd "$BIONIC_LIB" 2>/dev/null && pwd -P)/../card.sh"
   [ -f "$card" ] || return 0
+  # An empty answer is none: the card judges for itself.
+  judged="$(tick_judge_last)" || judged=""
   why="$( cd "$REPO_REAL" 2>/dev/null && env CLAUDE_CODE_SESSION_ID="$SESSION_ID" UNITS_LIVE_HEAD="${UNITS_LIVE_HEAD:-}" \
-    UNITS_READINGS_STATE="${UNITS_READINGS_STATE:-}" "${BASH:-bash}" "$card" early "$SCHED_PLAN" 2>&1 >/dev/null )"
+    UNITS_READINGS_STATE="${UNITS_READINGS_STATE:-}" CARD_EARLY_JUDGED="$judged" "${BASH:-bash}" "$card" early "$SCHED_PLAN" 2>&1 >/dev/null )"
   # The card exits 0 when it is early too (an ordinary answer), so its line is read, never its exit.
   why="$(printf '%s\n' "$why" | head -1)"
   case "$why" in "CARD-EARLY — "*) say "$why" ;; esac
@@ -665,6 +685,18 @@ EOF
 tick_follow() {
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure || return 0
   follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || :
+}
+# One BREAK owed for each break the follower could not take out, until a version past its red one is proven.
+tick_breaks() {
+  local rec p ev h
+  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_proven && rec="$(line_record "$SCHED_PLAN")" || return 0
+  p="$(follow_proven "$SCHED_PLAN" "$REPO_REAL" "$(line_head "$SCHED_PLAN" 2>/dev/null)" 2>/dev/null)"
+  while IFS= read -r ev; do
+    h="$(line_field "$ev" head)"
+    [ -n "$h" ] && [ "$(line_field "$ev" revert)" = none ] || continue
+    [ -n "$p" ] && [ "$p" != "$h" ] && git -C "$REPO_REAL" merge-base --is-ancestor "$h" "$p" 2>/dev/null && continue
+    tick_owe BREAK "$(line_field "$ev" test)" "open the fix task it names" "BREAK $(line_break_said "$ev")" "${h:0:12}"
+  done < <(reader_kinds "$rec" break '{ print }' 2>/dev/null)
 }
 tick_line_entries() {  # <plan> -> TICK_ENTRIES, the line's entries, and TICK_CARRIERS, its present ones, as `_line_entries` prints them, read once a tick
   local rec
@@ -1263,9 +1295,7 @@ tick_watch_facts() {  # <file>
               note "$(line_open_said standing "$(lt_f suite)" "$LT_H"); log $(lt_f log)" ;; esac ;;
           stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
           returned) TICK_RETURNS="$TICK_RETURNS$LT_EV"$'\n'; continue ;;
-          check) LT_E="the whole run, request $(lt_f req)"
-            [ "$(lt_f on)" = whole ] || LT_E="the publish, held by request $(lt_f req)"
-            say "WAITING $(lt_f row) — on ${LT_E}; it goes on when that ends" ;;
+          check) say "WAITING $(lt_f row) — on the publish, held by request $(lt_f req); it goes on when that ends" ;;
           *) LT_ON=""; [ "$(lt_f suites)" != none ] || [ -n "$(lt_f command)" ] || LT_ON=" — $(line_quick_words)"
              case "$(lt_f kind)" in queue|record) [ -n "$LT_SEED" ] || tick_owe LANDED "$(lt_f row)" "mark its task completed: TaskUpdate, then TaskList" "LANDED $(lt_f row) $(lt_f commit)${LT_ON}" "$(lt_f commit)" ;; esac ;;
         esac
@@ -1951,6 +1981,7 @@ EOF
     fi
     tick_check_revive
     tick_follow
+    tick_breaks
 
     }
     tick_plan_memoised tick_schedule

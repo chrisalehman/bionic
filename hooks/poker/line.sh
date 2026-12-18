@@ -652,6 +652,11 @@ poker_verb_publish() {
     die "REFUSED — publish leaves the machine at the head the user approved for release: the working head ${head:0:12} is not the approved head ${ah:0:12}, and a commit past it is code or a release-set file. Have the user approve this head, recorded with bash $HOOK_DIR/session-poker.sh approve release, or, for lines of this release's entry they asked for, bash $HOOK_DIR/session-poker.sh correction. Nothing was pushed and no pull request was opened."
     exit 1
   fi
+  # Only a proven version leaves the machine, whatever approval a head before it holds.
+  if out="$(proof_unproven "$PV_PLAN" "$PV_REPO" "$head")"; then
+    die "REFUSED — publish leaves the machine only on a proven version: $out. Nothing was pushed and no pull request was opened. Run again once it is proven: bash $HOOK_DIR/session-poker.sh publish"
+    exit 1
+  fi
   # A review question failing at the head holds the request; only a passing reading or the person's waiver answers it.
   out="$(facts_reviews "$PV_PLAN" "$head" 2>/dev/null)"; rc=$?
   [ "$rc" -ne 2 ] || poker_fold_unread publish

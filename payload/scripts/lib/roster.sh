@@ -7,9 +7,8 @@
 # A row is `key=value` fields on one `|`-delimited line, read by key, the first match winning, so `roster_row` refuses
 # an unknown key and folds `|` and line breaks in a value to spaces. Field order is the order on disk, held by
 # tests/fixtures/roster-row.captured. A field after `waiver=`, bar `tool_use_id=` and `plan=`, is written when the
-# caller names it, even empty, so a row naming none matches an older one. An empty `suites_allowed=` is no budget
-# stated, `none` every suite waived, no field a third state. `held=` is never copied to a successor row; `done=` is
-# copied by hold and amend, dropped by extend. Length caps are the callers'.
+# caller names it, even empty, so a row naming none matches an older one. `held=` is never copied to a successor row;
+# `done=` is copied by hold and amend, dropped by extend. Length caps are the callers'.
 
 ROSTER_SCHEMA_VERSION="v1"
 
@@ -70,21 +69,14 @@ roster_header() {  # -> the roster file's first line
     "$ROSTER_SCHEMA_VERSION"
 }
 
-# `re_executes=` is a command walls.sh `_run_is_declared` compares to argv exactly, so it is percent-encoded, not
-# folded: `%` first, then `|`, decoded in reverse. `roster_row` encodes; every reader decodes.
-roster_pipe_escape() {  # <plain value> -> the value as the row stores it
-  local v="${1//%/%25}"
-  printf '%s' "${v//|/%7C}"
-}
-
-# List and encoded-command fields: never cut, copied byte for byte to an adopting successor.
-ROSTER_LIST_FIELDS="files suites_allowed re_executes questions claims"
+# List fields: never cut, copied byte for byte to an adopting successor.
+ROSTER_LIST_FIELDS="files questions claims"
 
 roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or a bare word
   local status="" session="" name="" agent_id="" launched_at="" subagent_type=""
   local model="" deliverable="" source="" duration="" progress="" claims=""
   local cadence="" absent="" waiver="" teammate_id="" adopted_from="" tool_use_id="" plan=""
-  local files="" suites_allowed="" suites_source="" re_executes="" amended="" extended=""
+  local files="" amended="" extended=""
   local held="" done_marker="" questions="" lands_red="" red_evidence="" pushed="" row="" reason=""
   local landed="" landed_at="" has_landed=0 has_landed_at=0
   local run_pid="" run_log="" run_head="" run_cmd="" run_started_at="" run_rc="" run_ended_at="" run_for=""
@@ -93,7 +85,7 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
   local has_reason=0
   local has_held=0 has_done=0 has_questions=0 has_lands_red=0 has_red_evidence=0 has_pushed=0
   local has_row=0 brief="" brief_sum="" has_brief=0 has_brief_sum=0
-  local has_files=0 has_suites_allowed=0 has_suites_source=0 has_re_executes=0
+  local has_files=0
   local arg key val out
 
   for arg in "$@"; do
@@ -103,10 +95,7 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
     esac
     key="${arg%%=*}"
     val="${arg#*=}"
-    case "$key" in
-      re_executes) val="$(roster_pipe_escape "$val")" ;;
-      *)           val="${val//|/ }" ;;
-    esac
+    val="${val//|/ }"
     val="${val//$'\n'/ }"
     val="${val//$'\r'/ }"
     val="${val//$'\t'/ }"
@@ -153,9 +142,6 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
       run_ended_at)   run_ended_at="$val";   has_run_ended_at=1 ;;
       for)            run_for="$val";        has_run_for=1 ;;
       files)          files="$val";          has_files=1 ;;
-      suites_allowed) suites_allowed="$val"; has_suites_allowed=1 ;;
-      suites_source)  suites_source="$val";  has_suites_source=1 ;;
-      re_executes)    re_executes="$val";    has_re_executes=1 ;;
       *) return 2 ;;
     esac
   done
@@ -167,9 +153,6 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
   out="$out|progress=$progress|claims=$claims|cadence=$cadence"
   out="$out|absent=$absent|waiver=$waiver"
   if [ "$has_files" -eq 1 ]; then          out="$out|files=$files"; fi
-  if [ "$has_suites_allowed" -eq 1 ]; then out="$out|suites_allowed=$suites_allowed"; fi
-  if [ "$has_suites_source" -eq 1 ]; then  out="$out|suites_source=$suites_source"; fi
-  if [ "$has_re_executes" -eq 1 ]; then    out="$out|re_executes=$re_executes"; fi
   if [ "$has_teammate_id" -eq 1 ]; then out="$out|teammate_id=$teammate_id"; fi
   if [ "$has_adopted_from" -eq 1 ]; then out="$out|adopted_from=$adopted_from"; fi
   if [ "$has_amended" -eq 1 ]; then  out="$out|amended=$amended"; fi
@@ -604,7 +587,7 @@ roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
 #
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<call or grant>|text=<one line>
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|pushed=<epoch>|call=<tool_use_id>  a push claimed (the hook)
-#     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|shown-by=<push|commit|ready|deliver> read
+#     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|shown-by=<push|commit|ready|deliver|message> read
 #
 # The first stamp of each kind wins, so a push claimed by appending then reading is exactly-once. An older roster's
 # `ruling/v1` lines are still read. The flag `ruling-pending-<sid>.state`, the push hook's fast path, stands while a
@@ -727,18 +710,34 @@ _ROSTER_CALL_AWK='function ruling_call(at) {
     (line_kv("adds") != "" ? line_kv("adds") : "-")) }
 '
 
-ruling_grant() {  # <roster> <writer> [files=<a,b>] [suites=<a,b>] -> the id, never judged
-  local f="${1:-}" w="${2:-}" kv files="" suites="" now id
+ruling_grant() {  # <roster> <writer> files=<a,b> -> the id, never judged
+  local f="${1:-}" w="${2:-}" kv files="" now id
   for kv in "${@:3}"; do
-    case "$kv" in files=*|suites=*) printf -v "${kv%%=*}" '%s' "$(ruling_clean "${kv#*=}")" ;; *) return 1 ;; esac
+    case "$kv" in files=*) files="$(ruling_clean "${kv#*=}")" ;; *) return 1 ;; esac
   done
-  [ -n "$files$suites" ] && _ruling_writer "$f" "$w" || return 1
+  [ -n "$files" ] && _ruling_writer "$f" "$w" || return 1
   now="$(date +%s)"
   bionic_need root.sh bionic_id && bionic_id || return 1
   id="r${now}-${BIONIC_ID//./-}"
-  _ruling_put "$f" "$w" "id=$id" "recorded=$now" ${files:+"files=$files"} ${suites:+"suites=$suites"} by=grant \
-    "text=granted:${files:+ files $files}${suites:+ suites $suites}" || return 1
+  _ruling_put "$f" "$w" "id=$id" "recorded=$now" "files=$files" by=grant "text=granted: files $files" || return 1
   _ruling_raise "$f" "$w"
+  printf '%s' "$id"
+}
+
+# A message to a writer is its ruling, written unjudged: a second opinion takes longer than the hook that calls this may.
+# A writer whose turn has ended reads the message as its next turn, so the ruling is stamped read at once; one still
+# working reads a message only when its turn ends, so its ruling stays unread for the push on its next tool result.
+ruling_message() {  # <roster> <writer> <text> -> the id; 3 no writer or run, 1 not written
+  local f="${1:-}" w="${2:-}" now id
+  _ruling_writer "$f" "$w" || return 3
+  now="$(date +%s)"
+  bionic_need root.sh bionic_id && bionic_id || return 1
+  id="r${now}-${BIONIC_ID//./-}"
+  _ruling_put "$f" "$w" "id=$id" "recorded=$now" by=message "text=$(ruling_clean "${3-}")" || return 3
+  _ruling_raise "$f" "$w"
+  if roster_turn_ends "$f" | awk -F'\t' -v w="$w" '$1 == w { f = 1 } END { exit !f }'; then
+    ruling_stamp "$f" "$id" "$w" "shown=$now" shown-by=message || return 1
+  fi
   printf '%s' "$id"
 }
 

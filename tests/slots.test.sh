@@ -1100,7 +1100,7 @@ rn_case() {  # <label> <gate> [brief]
   run_gate "$(mk_agent_payload "$SID_A" "$r" "${3:-$BRIEF_FULL}" "W-NEW" "claude-sonnet-5" "$SANDBOX/rn-$1.jsonl" "implementor")"
   printf '%s.verdict=%s\n' "$1" "$GATE_VERDICT"
   printf '%s.fixes=%s\n' "$1" "$(printf '%s\n' "$GATE_REASON" | /usr/bin/grep -c 'Fix: ' || true)"
-  printf '%s.faults=%s\n' "$1" "$(printf '%s\n' "$GATE_REASON" | /usr/bin/grep -c 'declares no Files: and no Suites:' || true)"
+  printf '%s.faults=%s\n' "$1" "$(printf '%s\n' "$GATE_REASON" | /usr/bin/grep -c 'names no deliverable' || true)"
   printf '%s.writers=%s\n' "$1" "$(printf '%s\n' "$GATE_VERR" | /usr/bin/grep -m1 -o 'writers: budget=[^ ]* open=[^ ]* with-this-dispatch=[^ ]*')"
   printf '%s.open=%s\n' "$1" "$(printf '%s\n%s\n' "$GATE_VERR" "$GATE_REASON" | sed -n 's/^    open: \([^—]*\) — once it has landed, close it: bash .* ack .*$/\1/p' | awk '!seen[$0]++' | tr '\n' ';')"
 }

@@ -216,8 +216,44 @@ _rh_review() {
 
 _rh_rigor() { awk '/^---$/ { n++; next } n == 1 && /^rigor:/ { sub(/^rigor:[[:space:]]*/, ""); print; exit }' "$RH_PLAN"; }
 
-# _rh_verify -> the build landed, the walk registered, the regression proved, the evidence review at the landed head,
-# which reads both, Step 5 entered.
+# _rh_proven <label> -> the follower's result at the working head, read through the sandbox's own follow.sh until it is
+# written, and 0 when it is green; RH_PROVEN_LOG its log. The landing starts the follower; with none alive and no result,
+# the wait starts it as the tick does, so a run the gate cut short is followed again. The deadline names the follower's
+# state when no result came.
+_rh_proven() {
+  _rh_do "$1" bash -c '. "$1/loader.sh" && bionic_need follow.sh follow_result || exit 2
+    end=$((SECONDS + $4))
+    while :; do
+      r="$(follow_result "$2" "$3")"; rc=$?
+      case "$rc" in 0) break ;; 1) ;; *) echo "the follower'"'"'s result at $3 is unreadable"; exit 2 ;; esac
+      [ "$SECONDS" -lt "$end" ] || { echo "no result at $3 in $4 s; the follower: $(follow_state "$2" "" "$3")"; exit 1; }
+      case "$(follow_state "$2" "" "$3")" in running\ *) ;; *) follow_ensure "$2" >/dev/null 2>&1 ;; esac
+      sleep 0.2
+    done
+    printf "%s\n" "$r"
+    case "$r" in green[[:space:]]*) ;; *) exit 1 ;; esac' _ "$RH_PLUGIN/scripts/lib" "$RH_PLAN" "$(_rh_head)" 900 || return 1
+  RH_PROVEN_LOG="$(printf '%s\n' "$DOOR_OUT" | tail -n 1 | cut -f2)"
+}
+
+# rh_prove <plan> [<head>] -> <head> (the working head when none) proven green, as the follower records its green: the
+# whole run's log, its run line, the regression proof citing that log and the `follow` event. For a world whose branch
+# carries no suite, where no follower can prove the version and publish, the release approval and the release card
+# refuse it; the rehearsal, whose branch carries one, waits on its own follower instead (`_rh_proven`).
+rh_prove() {
+  bash -c '. "$1/loader.sh" && bionic_need line.sh line_event && bionic_need proof.sh proof_event && bionic_need roots.sh docs_root || exit 1
+    plan="$2"; h="${3:-$(line_head "$2")}"; rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || exit 1
+    docs="$(cd "$(docs_root "$root")" && pwd -P)" && d="$(cd "${rec%/*}" && pwd -P)" || exit 1
+    rel="${d#"$docs"/}/follow-$h.log"; log="$docs/$rel"
+    printf "head=%s dirty=0\ncommand: tests/run.sh\nGating: 0 passed, 0 failed\nrc=0\n" "$h" > "$log" || exit 1
+    line_run_event "$rec" "log=$rel" "head=$h" dirty=0 rc=0 "sha256=$(_proof_sha256 "$log")" starter=follower || exit 1
+    at="$(proof_floor_run "$log" "$plan" "$root")" && at="${at%% *}" && [ -n "$at" ] || exit 1
+    proof_event "$plan" kind=regression "head=$h" "evidence=$rel" "run=$at" rc=0 \
+      && line_event "$plan" follow "head=$h" result=green "log=$rel"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" "${2:-}" \
+    || maker_stop rh_prove "no green whole run recorded at ${2:-the working head} of '$1'"
+}
+
+# _rh_verify -> the build landed, the walk registered, the follower's green at the landed head, the evidence review at
+# that head, which reads both, Step 5 entered.
 _rh_verify() {
   local dbl=no
   [ "$(_rh_rigor)" != double ] || dbl=yes
@@ -230,8 +266,7 @@ _rh_verify() {
     _rh_hand record "the walk record/wave-x/walk.md"
   fi
   _rh_poker "register the walk" proof-add walk record/wave-x/walk.md || return 1
-  _rh_poker "run the regression" regression-run --for T3 || return 1
-  _rh_poker "record the regression" proof-add regression "record/wave-x/regression-run-$(_rh_head).log" || return 1
+  _rh_proven "the follower proves the build head" || return 1
   _rh_review w-evidence-whole evidence whole "$RH_BASE" "$(_rh_head)" pass || return 1
   _rh_stopped w-evidence-whole || return 1
   _rh_poker "enter Step 5" current 5
@@ -246,7 +281,7 @@ _rh_release_card() {
   _rh_row "add the integrate row" '| T4 | 8 | integrate | merge into main. The run reaches main by its merge. | — | 10 | REQ-1 | — | — |' T4 || return 1
   _rh_verify || return 1
   h1="$(_rh_head)"
-  printf '# T3: the regression\n\nThe whole run at %s exited 0: record/wave-x/regression-run-%s.log.\n' "$h1" "$h1" > "$RH_REC/T3.md"
+  printf '# T3: the regression\n\nThe follower'"'"'s whole run at %s exited 0: %s.\n' "$h1" "$RH_PROVEN_LOG" > "$RH_REC/T3.md"
   _rh_hand record "the regression row's report record/wave-x/T3.md"
   _rh_tick_land "the tick lands the regression row" T3 record/wave-x/T3.md || return 1
   for qs in evidence:piece adversarial:piece structure:piece adversarial:whole structure:whole; do

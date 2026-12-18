@@ -11,7 +11,7 @@
 #   §OTHER-RUNNER the kept python project, tested by python3 -m unittest: a break no task names is returned.
 #   §RECORD       the published line holds command= and the log's path, apart from suites=.
 #   §NO-WHOLE-RUN the command asks the gate as a landing, never as a whole run.
-#   §ONE-COMMAND  the brief's Re-executes line, the run and the log name one command, the setting's.
+#   §ONE-COMMAND  the landing runs the setting's command and its log names it; the brief names no command.
 #   §MANUAL       the rendered pages say the release check runs the last release's code and the declared command runs
 #                 the landing's own, as text.
 #
@@ -27,7 +27,6 @@ set -uo pipefail
 
 ll_carrier_env
 export PYTHONDONTWRITEBYTECODE=1
-. "$REPO/payload/scripts/lib/brief.sh" || no "lib/brief.sh sources" "the brief's reader is what the budget wall reads"
 
 # The recording command: one line per run, of what the landing handed it and where it ran.
 LC_REC="$WORLD_ROOT/lc-rec.sh"
@@ -166,9 +165,9 @@ RO="$(lc_py)"; HO="$(ll_head "$RO")"
 expect_nonempty "(o0-pre) the python world was made" "$RO"
 ll_verb "$RO" T1
 ROL="$(ll_field "$(ll_ev "$RO" returned | tail -1)" log)"
-expect_eq "(o1) T1 names no suite and its change runs none, yet it is returned for the command; nothing published" \
-  "none|command|$HO|0" \
-  "$(ll_field "$(ll_ev "$RO" candidate | tail -1)" suites)|$(ll_field "$(ll_ev "$RO" returned | tail -1)" why)|$(ll_head "$RO")|$(ll_ev "$RO" published | grep -c . || :)"
+expect_eq "(o1) T1's candidate is built and names no suite, yet it is returned for the command; nothing published" \
+  "T1||command|$HO|0" \
+  "$(ll_field "$(ll_ev "$RO" candidate | tail -1)" row)|$(ll_field "$(ll_ev "$RO" candidate | tail -1)" suites)|$(ll_field "$(ll_ev "$RO" returned | tail -1)" why)|$(ll_head "$RO")|$(ll_ev "$RO" published | grep -c . || :)"
 expect_contains "(o2) …its log holds unittest's failure" "FAILED (failures=" "$(cat "$ROL" 2>/dev/null)"
 anchor fn payload/scripts/lib/line.sh '_bionic_suite_env "$id" "$t"' _line_command '_bionic_suite_env "$id" "$root"'
 ROM="$(lc_py)"
@@ -213,21 +212,16 @@ RWM="$(lc_world "$(lc_rec whole-m)")"; WWM0="$(lc_reqs whole)"
 LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command lc_drive "$RWM" T1 whole-m
 expect_eq "(w1m) MUTANT the command asks as a whole run: a whole request is made, so (w1) can fail" "$((WWM0 + 1))" "$(lc_reqs whole)"
 
-section "§ONE-COMMAND: the brief's Re-executes line, the run and the log name one command, the setting's"
-# fails-when: the brief renders another command than the landing runs, or none.
+section "§ONE-COMMAND: the landing runs the setting's command and its log names it; the brief names no command"
+# fails-when: the landing runs another command than the setting's, its log names none, or the brief carries a command.
 RN="$(lc_world "$(lc_rec one)")"
 ( cd "$RN" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" brief T1 w-T1 >/dev/null 2>&1 )
 BN="$(cat "$RN/.bionic/docs/record/wave-x/briefs/w-T1.md" 2>/dev/null)"
-expect_eq "(on1) the brief's Re-executes line is the setting's command, backticked, as the budget wall reads it" \
-  "Re-executes: \`$(lc_rec one)\`|\`$(lc_rec one)\`" \
-  "$(printf '%s\n' "$BN" | grep '^Re-executes:')|$(brief_field "$(brief_contract "$BN")" re_executes)"
+expect_eq "(on1) with the setting naming a command, the brief renders and holds no Re-executes line" "1|0" \
+  "$(printf '%s\n' "$BN" | grep -c '^Row: T1$')|$(printf '%s\n' "$BN" | grep -c '^Re-executes:')"
 ll_verb "$RN" T1
 expect_eq "(on2) …the command the landing ran is that command, and its log names it" "$(lc_rec one)|yes" \
   "bash $LC_REC $(ll_field "$(lc_runs one)" args)|$(/usr/bin/grep -qxF "command: $(lc_rec one)" "$(ll_field "$(ll_ev "$RN" published)" command-log)" 2>/dev/null && echo yes)"
-RN0="$(lc_world "")"
-( cd "$RN0" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" brief T1 w-T1 >/dev/null 2>&1 )
-expect_eq "(on3) with no setting the brief renders and holds no Re-executes line" "yes|0" \
-  "$(/usr/bin/grep -q '^Row: T1$' "$RN0/.bionic/docs/record/wave-x/briefs/w-T1.md" 2>/dev/null && echo yes)|$(/usr/bin/grep -c '^Re-executes:' "$RN0/.bionic/docs/record/wave-x/briefs/w-T1.md" 2>/dev/null || :)"
 
 section "§MANUAL: the manual's pages say what runs (AC-5.1)"
 # fails-when: a page says the release check runs the target checkout's or the landing's code, or loses the sentence that

@@ -33,8 +33,16 @@ if [ "$SG_RC" = 0 ] && [ -f "$SG_PLAN" ]; then
   expect_eq "SG-4 the build's criterion reads discharged by the walk's proof, its verdict the critic's evidence review at the head" \
     "discharged|proof|record/wave-x/walk.md|CONFIRMED" "$SG_CELL"
   SG_NAMES="$(cr_names < "$SG_DIR/rehearsal.log" | cut -d'|' -f2-)"
-  SG_WANT='spawn-worktree.sh ready|session-poker.sh proof-add review|session-poker.sh proof-add walk|session-poker.sh proof-add regression|session-poker.sh current'
-  expect_eq "SG-5 the log names the verbs that brought it there" "$SG_WANT" "$(printf '%s\n' "$SG_NAMES" | cr_held "$SG_WANT")"
+  SG_WANT='spawn-worktree.sh ready|session-poker.sh proof-add review|session-poker.sh proof-add walk|session-poker.sh current'
+  expect_eq "SG-5 the log names the verbs that brought it there, and none asked for a whole run or recorded one by hand" \
+    "$SG_WANT|0" "$(printf '%s\n' "$SG_NAMES" | cr_held "$SG_WANT")|$(printf '%s\n' "$SG_NAMES" | /usr/bin/grep -cE 'session-poker\.sh (regression-run|proof-add regression)' || :)"
+  SG_HEAD="$(git -C "$SG_DIR/project" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
+  SG_FOLLOW="$(bash -c '. "$1/payload/scripts/lib/loader.sh" && bionic_need line.sh line_record && bionic_need reader.sh reader_kinds \
+    && reader_kinds "$(line_record "$2")" follow -v h="$3" "$4"' _ "$BIONIC_SCRIPTS_DIR" "$SG_PLAN" "$SG_HEAD" \
+    'line_kv("head") == h { print line_kv("result") "|" line_kv("log") }')"
+  expect_eq "SG-5b the regression proof at the head is the follower's own: its green at that version and the proof citing its log" \
+    "green|record/wave-x/follow-$SG_HEAD.log|record/wave-x/follow-$SG_HEAD.log" \
+    "$SG_FOLLOW|$(cr_proofs "$SG_PLAN" | sed -n "s/^proved: kind=regression head=$SG_HEAD .* evidence=\([^ ]*\) .*/\1/p" | tail -1)"
   SG_READER="$(cr_proofs "$SG_PLAN" | sed -n 's/^proved: kind=review .* question=evidence reader=\([^ ]*\) .*/\1/p' | tail -1)"
   expect_eq "SG-7 the evidence question was read by the critic: its proof line names a reader whose roster row is bionic:critic, dealt evidence" \
     "w-evidence-whole|bionic:critic|evidence" \

@@ -267,7 +267,7 @@ s8_fixture() {  # -> a git project, on main, with a delivered row whose tree tou
     roster_header
     roster_row_fixture status=identified session="$SID" name=s8-writer agent_id="$AID" \
       deliverable=.bionic/docs/record/s8.md launched_at=2026-09-01T00:00:00Z \
-      subagent_type=bionic:implementor files=declared/ suites_allowed=none suites_source=declared \
+      subagent_type=bionic:implementor files=declared/ \
       tool_use_id=toolu_S8
   } > "$d/.bionic/tmp/roster-$SID.state"
   mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8.md"
@@ -319,7 +319,7 @@ s8f_fixture() {  # <files= value> -> a project whose delivered tree touched only
     roster_header
     roster_row_fixture status=identified session="$SID" name=s8f-writer agent_id="$AID" \
       deliverable=.bionic/docs/record/s8f.md launched_at=2026-09-01T00:00:00Z \
-      subagent_type=bionic:implementor files="$1" suites_allowed=none suites_source=declared \
+      subagent_type=bionic:implementor files="$1" \
       tool_use_id=toolu_S8F
   } > "$d/.bionic/tmp/roster-$SID.state"
   mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8f.md"
@@ -353,7 +353,7 @@ s8g_fixture() {  # <base recorded: yes or empty> -> a project whose writer's tre
   seal_fixture "$p" "$l"
   { roster_header
     roster_row_fixture status=identified session="$SID" name=s8g-writer agent_id="$AID" deliverable=.bionic/docs/record/s8g.md \
-      launched_at=2026-09-01T00:00:00Z subagent_type=bionic:implementor files=declared/ suites_allowed=none suites_source=declared tool_use_id=toolu_S8G
+      launched_at=2026-09-01T00:00:00Z subagent_type=bionic:implementor files=declared/ tool_use_id=toolu_S8G
   } > "$d/.bionic/tmp/roster-$SID.state"
   mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8g.md"
   printf '%s' "$d"

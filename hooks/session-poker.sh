@@ -151,12 +151,12 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh bind <plan>   name the open run this session is working (rewrites its binding)"
   die "  bash ${HOOK_DIR}/session-poker.sh extend <name> <reason>   re-open a MET row for <name>: a fresh row goes on the roster, launched now, so the next tick reads it live again"
   die "  bash ${HOOK_DIR}/session-poker.sh hold <name> <reason>   answer a STANDDOWN by keeping <name> up: the tick prints it held, and orders no stop, until its launch, deliverable or messages change"
-  die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why the design it names does not fit>'] [--starter person]] [--files+ <path>]... [--suites+ <suite>]...   record a binding call for a live writer once the second opinion is asked, --adds the whole minutes it adds to the run (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --starter person records it in the person's name, with their latest message; --files+ and --suites+ grant, with or without a call, widening the writer's row, and every later brief of its row carries the grant"
+  die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why the design it names does not fit>'] [--starter person]] [--files+ <path>]...   record a binding call for a live writer once the second opinion is asked, --adds the whole minutes it adds to the run (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --starter person records it in the person's name, with their latest message; --files+ grants, with or without a call, widening the writer's row, and every later brief of its row carries the grant"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); --born … --ruled admits one instead on the person's reply to the ask its refusal opened; --born … --why '<why this fix is owed past the cap>' is what a row registered past fix-cap: carries, since the raise of the cap is written with it and is refused without it; a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop says that a pending row's work is no longer owed: one drop event with the person's latest message, the plan not written"
   die "  bash ${HOOK_DIR}/session-poker.sh diagnose <question> '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes> [--kept '<why the design it names does not fit>']   record the orchestrator's diagnosis of a question whose confirming read failed, once the second opinion is asked (an objection refuses it): the fixes of that read's findings are born only after it, and each carries it"
   die "  bash ${HOOK_DIR}/session-poker.sh start <id> [<name>] [--role <role>]   start row <id>, written into the bound plan first: its birth (as task-add), its brief (as brief) and its tree (spawn-worktree.sh create --for the name), then the Agent call printed whole and the one task-list entry it owes; an act that stands is kept, and a tree the row recorded is marked for the name"
-  die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... [--suites+ <suite>]... [--suites=<a,b>] [--reexec+ '<cmd>']... --reason <why>   widen a live row's contract (--suites= narrows its suites): a successor row, judged by the dispatch grammar"
+  die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... --reason <why>   widen a live row's contract: a successor row, judged by the dispatch grammar"
   die "  bash ${HOOK_DIR}/session-poker.sh current <N> [--check]   advance the run's step: judged as a commit at <N> would be, then one step event in the run's log, the plan unwritten (9 is close-out's); --check (5-8) runs the judgment, appends nothing, and answers would advance or would refuse on its first line, exiting 0 on either answer"
   die "  bash ${HOOK_DIR}/session-poker.sh judge <N> [<N>…]   the advance's judgment for each step from 5 to 8 in one process: what current <N> --check prints for each, each closed by judged <N> exit <rc>, the step's code (1 would refuse), which is what a caller reads; appends nothing; exits 0 when every step answered, else the highest code a step gave"
   die "  bash ${HOOK_DIR}/session-poker.sh order <words>   record the user's order, its words: an order event in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
@@ -192,6 +192,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh sitrep [--line] [<plan>]   the situation report's fact sheet: one fact per line, <key>: <value> — the run, the steps, every task with its state, the metrics in numbers, each goal's status, the predicted close and its arithmetic, every ask open on the run's register with what it holds, and every review; the model reads it and the user sees the card; --line prints the watch's status, <k> of <m> tasks · owed: <n> on you · <m> on events · close <time> (closes the asks of decisions the ledger ruled)"
   die "  bash ${HOOK_DIR}/session-poker.sh sitrep card [<plan>] < judgment   the sitrep card: the judgment on stdin, seven lines, one tagged line each (purpose:, call:, grade: <A-F>, point:, ask <key>[, <key>]: <what> — recommend <answer>, close:), checked against the sheet's facts; the card draws every row that is a fact; a card that fails its check prints nothing and exits 1, every reason on stderr"
   die "  bash ${HOOK_DIR}/session-poker.sh stop-run <name|run id|request id> --why '<reason>' [--report-only] [--machine <caller>]   stop a detached run: TERM its process group, then KILL every group below it still alive; records rc=137 when it wrote no end. A gate request id, or a name holding no running detached run but one open request: ends the request (by=<session> why=<reason>) and TERMs its holder's group. Either way one hand event, what=stop-run with its reason, goes to the bound run's log, unless --machine names the tool's own caller (close-out's sweep), whose stop is no act by hand; with no reason the stop is refused and nothing is sent"
+  die "  bash ${HOOK_DIR}/session-poker.sh asks close <key> --why '<reason>'   close any open question of the bound run's register with a reason, free: the question's kind has its own closing command (the sheet's ask-closes: line), and this closes one whose answer no verb reads or whose cause is gone; opening the question again undoes it"
   die "  bash ${HOOK_DIR}/session-poker.sh width --why '<reason>'   answer the run's WIDTH question; it is asked again once a row lands, a wait moves or the room does"
   die "  bash ${HOOK_DIR}/session-poker.sh ${RA_USAGE}"
   die "  bash ${HOOK_DIR}/session-poker.sh reply   replay the person's replies to the release approval card, read from the conversation in the order typed, into approve, waive and finding-move"
@@ -296,11 +297,11 @@ case "$VERB" in
     HOLD_REASON="$2"
     ;;
   # rule <writer> [<text>] <facts>; a grant alone takes no text. --starter person rules in the person's name.
-  # --files+ and --suites+, each repeatable, grant: the row widens as amend does.
+  # --files+, repeatable, grants: the row widens as amend does.
   rule)
-    RULE_PERSON=""; RULE_FILES=""; RULE_SUITES=""; RULE_TEXT=""; RULE_CALL=""
+    RULE_PERSON=""; RULE_FILES=""; RULE_TEXT=""; RULE_CALL=""
     if [ $# -lt 1 ] || [ -z "${1//[[:space:]]/}" ]; then
-      usage "rule takes the writer's roster name, then the call's text, --cause and --belongs, optionally --kept '<why>', --starter person, --files+ <path> and --suites+ <suite>; a grant alone takes no text."
+      usage "rule takes the writer's roster name, then the call's text, --cause and --belongs, optionally --kept '<why>', --starter person and --files+ <path>; a grant alone takes no text."
     fi
     RULE_WRITER="$1"; shift
     case "${1---}" in --*) ;; *) RULE_TEXT="$1"; RULE_CALL=1; shift ;; esac
@@ -310,17 +311,16 @@ case "$VERB" in
     while [ $# -gt 0 ]; do
       case "$1" in
         --starter) [ "${2:-}" = person ] || usage "rule --starter takes person." ;;
-        --files+|--suites+) { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "rule $1 takes a value." ;;
+        --files+) { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "rule $1 takes a value." ;;
         *) usage "unknown argument for rule: $1" ;;
       esac
       case "$1" in
         --starter) RULE_PERSON=yes; RULE_CALL=1 ;;
         --files+) RULE_FILES="${RULE_FILES}$2"$'\n' ;;
-        --suites+) RULE_SUITES="${RULE_SUITES}$2"$'\n' ;;
       esac
       shift 2
     done
-    [ -n "$RULE_FILES$RULE_SUITES" ] || RULE_CALL=1
+    [ -n "$RULE_FILES" ] || RULE_CALL=1
     ;;
   rulings)
     { [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; } || usage "rulings takes exactly one argument: the writer's roster name."
@@ -417,30 +417,21 @@ case "$VERB" in
     fi
     TA_ID="$1"
     ;;
-  # amend: --files+, --suites+ and --reexec+ each add one and repeat; --reason is required. Additions are held
-  # newline-joined, since an empty array is unbound under set -u in bash 3.2. A change the row already holds is the
-  # verb's refusal (1).
+  # amend: --files+ adds one and repeats; --reason is required. Additions are held newline-joined, since an empty
+  # array is unbound under set -u in bash 3.2. A change the row already holds is the verb's refusal (1).
   amend)
     if [ $# -lt 1 ] || [ -z "$1" ]; then
-      usage "amend takes a name, then --files+/--suites+/--reexec+ additions and --reason."
+      usage "amend takes a name, then --files+ additions and --reason."
     fi
     AMEND_NAME="$1"; shift
-    AMEND_FILES=""; AMEND_SUITES=""; AMEND_NARROW=""; AMEND_RUNS=""; AMEND_REASON=""; AMEND_BY=""
+    AMEND_FILES=""; AMEND_REASON=""; AMEND_BY=""
     while [ $# -gt 0 ]; do
       case "$1" in
-        --suites=?*) AMEND_NARROW="${AMEND_NARROW}${1#--suites=}"$'\n'; shift ;;
-        --suites=) usage "amend: --suites= takes the suites to keep, comma-separated." ;;
-        --files+|--suites+|--reexec+|--reason|--by)
+        --files+|--reason|--by)
           if [ $# -lt 2 ] || [ -z "$2" ]; then usage "amend: $1 takes a value."; fi
           case "$2" in --*) usage "amend: $1 takes a value, and got the flag $2." ;; esac
           case "$1" in
             --files+)  AMEND_FILES="${AMEND_FILES}$2"$'\n' ;;
-            --suites+) AMEND_SUITES="${AMEND_SUITES}$2"$'\n' ;;
-            # One matched pair of backticks comes off, so the brief's marked spelling and the bare one are one.
-            --reexec+)
-              _am_r="$2"
-              case "$_am_r" in \`?*\`) _am_r="${_am_r#\`}"; _am_r="${_am_r%\`}" ;; esac
-              AMEND_RUNS="${AMEND_RUNS}${_am_r}"$'\n' ;;
             --reason)  AMEND_REASON="$2" ;;
             # --by names who widened the row: the Bash wall stages a writer's own Files amend with `--by writer`.
             --by)
@@ -452,11 +443,7 @@ case "$VERB" in
       esac
     done
     [ -n "$AMEND_REASON" ] || usage "amend takes --reason <why>: the roster says why a contract changed."
-    [ -n "$AMEND_FILES$AMEND_SUITES$AMEND_NARROW$AMEND_RUNS" ] \
-      || usage "amend changes nothing without --files+, --suites+, --suites= or --reexec+."
-    [ -z "$AMEND_NARROW" ] || [ -z "$AMEND_SUITES" ] \
-      || usage "amend: --suites= sets the suites and --suites+ adds to them; give one."
-    case ",$(printf '%s' "$AMEND_NARROW" | tr '\n' ','), " in *,none,*) usage "amend: --suites= narrows to suites the row keeps; none is a waiver, not a narrowing." ;; esac
+    [ -n "$AMEND_FILES" ] || usage "amend changes nothing without --files+."
     ;;
   # THE INTEGRATE ROW'S RENDER OF THE ENTRY'S REVIEWS: the row id alone; the head is the working branch's.
   reviews-part)
@@ -665,7 +652,7 @@ $1"; shift ;;
   record-check)
     RK_USAGE="record-check takes the record's path and, optionally, the question it answers (evidence, adversarial or structure), as in: record-check record/wave-01-x/critic-structure.md structure."
     { [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ]; } || usage "$RK_USAGE"
-    case "${2:-}" in ''|evidence|adversarial|structure) ;; *) usage "$RK_USAGE" ;; esac
+    [ -z "${2:-}" ] || { bionic_need proof.sh proof_question_ok && proof_question_ok "$2"; } || usage "$RK_USAGE"
     RK_REC="$1"; RK_Q="${2:-}"
     ;;
   release-check)
@@ -729,6 +716,23 @@ $1"; shift ;;
       esac
     done
     [ "$_sr_n" -le 1 ] || usage "sitrep: unknown word '$(printf '%s' "${_sr_first:0:24}" | tr -d '[:cntrl:]')'; it takes card or --line, and at most one plan."
+    ;;
+  # asks close <key> --why '<reason>': one open question closed, the reason one line with no '|'.
+  asks)
+    AK_KEY=""; AK_WHY=""
+    [ "${1:-}" = close ] || usage "asks takes close, a key and --why: asks close <key> --why '<reason>'."
+    shift
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --why) [ $# -ge 2 ] || usage "asks close --why takes the reason, one line."; AK_WHY="$2"; shift 2 ;;
+        -*) usage "asks close takes one key and --why '<reason>'." ;;
+        *) [ -z "$AK_KEY" ] || usage "asks close takes one key."; AK_KEY="$1"; shift ;;
+      esac
+    done
+    [ -n "$AK_KEY" ] || usage "asks close takes the key of the open question, as the sheet's ask: line names it."
+    case "$AK_KEY" in ''|*[!A-Za-z0-9:._-]*|*:) usage "asks close: '$(printf '%s' "${AK_KEY:0:40}" | tr -d '[:cntrl:]')' is no key; a key is <kind>:<id>." ;; *:*) ;; *) usage "asks close: '$AK_KEY' is no key; a key is <kind>:<id>." ;; esac
+    case "$AK_WHY" in *[![:space:]]*) ;; *) usage "asks close says why: --why '<reason>'." ;; esac
+    case "$AK_WHY" in *$'\n'*|*$'\r'*|*'|'*) usage "asks close --why takes one line, without a '|'." ;; esac
     ;;
   width)
     case "$#:${1:-}:${2:-}" in 2:--why:*[!\ ]*) ;; *) false ;; esac && case "$2" in *[$'\n\r|']*) false ;; esac \
@@ -839,17 +843,10 @@ clean() {  # <value> [<field name>]
   while :; do case "$out" in *"  "*) out="${out//  / }" ;; *) break ;; esac; done
   out="${out# }"; out="${out% }"
   # Control characters and `|` fold to spaces. The 400-character cut skips the list fields (`ROSTER_LIST_FIELDS`),
-  # whose sets overflow it on an ordinary brief, and `re_executes=`, which is decoded: the row stores it encoded and
-  # `roster_row` encodes it again, so the row written back equals the row read.
-  case "${2:-}" in
-    re_executes)
-      out="${out//\%7C/|}"
-      printf '%s' "${out//\%25/%}" ;;
-    *)
-      case " $ROSTER_LIST_FIELDS " in
-        *" ${2:-} "*) printf '%s' "$out" ;;
-        *) printf '%s' "${out:0:400}" ;;
-      esac ;;
+  # whose sets overflow it on an ordinary brief.
+  case " $ROSTER_LIST_FIELDS " in
+    *" ${2:-} "*) printf '%s' "$out" ;;
+    *) printf '%s' "${out:0:400}" ;;
   esac
 }
 
@@ -1261,8 +1258,8 @@ note() { printf 'poker: note: %s\n' "$1"; }
 # -- a successor row
 #
 # row_copy_args: `extend`, `amend` and `hold` copy the name's row, and a caller overrides a field by passing it again
-# after these (`roster_row` is last-wins). Every field is copied but the session and `re_executes=`, decoded so the
-# writer encodes it once; a present-if-passed field travels only when the source had it; `amended=` and `extended=`
+# after these (`roster_row` is last-wins). Every field is copied but the session; a present-if-passed field travels
+# only when the source had it; `amended=` and `extended=`
 # belong to the row that did the act. `done=` travels with hold and amend, not with extend, which re-opens the work.
 ROW_COPY_ARGS=()
 row_copy_args() {  # <row> <session id> [drop-done] -> sets ROW_COPY_ARGS
@@ -1273,7 +1270,7 @@ row_copy_args() {  # <row> <session id> [drop-done] -> sets ROW_COPY_ARGS
     ROW_COPY_ARGS+=("$k=$(line_field "$row" "$k")")
   done
   # A reader's questions are its contract too.
-  for k in files suites_allowed suites_source teammate_id adopted_from questions; do
+  for k in files teammate_id adopted_from questions; do
     row_has_key "$row" "$k" && ROW_COPY_ARGS+=("$k=$(line_field "$row" "$k")")
   done
   # So are the row it binds and its brief with the sum: the latest row is the one read.
@@ -1286,9 +1283,6 @@ row_copy_args() {  # <row> <session id> [drop-done] -> sets ROW_COPY_ARGS
   fi
   if [ "${3-}" != drop-done ] && row_has_key "$row" done; then
     ROW_COPY_ARGS+=("done=$(line_field "$row" done)")
-  fi
-  if row_has_key "$row" re_executes; then
-    ROW_COPY_ARGS+=("re_executes=$(clean "$(line_field "$row" re_executes)" re_executes)")
   fi
   return 0
 }
@@ -1825,6 +1819,7 @@ case "$VERB" in
   resume) poker_verb_resume "$@" ;;
   sitrep) poker_verb_sitrep "$@" ;;
   stop-run) poker_verb_stop_run "$@" ;;
+  asks) poker_verb_asks ;;
   width) poker_verb_width ;;
   tick) if [ "${1:-}" = --watch ]; then poker_verb_watch_pass; else poker_verb_tick "$@"; fi ;;
 esac
