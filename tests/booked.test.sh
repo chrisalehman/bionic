@@ -7,7 +7,7 @@
 #            record are written with nobody waiting; the progress file is exported; the caller's project
 #            and plugin roots and its hold (BIONIC_HELD) are not handed to the run.
 #   §DETACH-START  lib/detach.sh `detach_start`, driven alone: its pid leads a group of its own, the log
-#            takes the output, the same three names are scrubbed.
+#            takes the output, the same three names and the watch's whole family are scrubbed.
 #   §LOG2    a second attempt writes `…-2.log` and never truncates the first.
 #   §WAIT-CALLER  the caller waits on its run: the log's lines on stdout, the progress
 #            line on stderr, the run's own code; a re-run of a live run attaches; LOST exits 70.
@@ -178,10 +178,11 @@ expect_eq "DT.27 …and did not see the caller's project root, plugin root or ho
 
 section "§DETACH-START — lib/detach.sh starts its command in a session of its own, scrubbed, its output in the log"
 DS_LOG="$D/ds.log"; : > "$DS_LOG"
-DS_CMD="printf '%s\n' \"\$\$|\$(ps -o pgid= -p \$\$ | tr -d ' ')|$BK_SAW\"; echo ds-body"
+DS_CMD="printf '%s\n' \"\$\$|\$(ps -o pgid= -p \$\$ | tr -d ' ')|$BK_SAW|\${BIONIC_WATCH_PR-unset}|\${BIONIC_WATCH_KEYS-unset}\"; echo ds-body"
 (
   export BIONIC_HELD="$D/bionic-held-ds.fixture" BK_KEPT=kept \
-    CLAUDE_PROJECT_DIR="$D/starter-project" CLAUDE_PLUGIN_ROOT="$D/starter-plugin"
+    CLAUDE_PROJECT_DIR="$D/starter-project" CLAUDE_PLUGIN_ROOT="$D/starter-plugin" \
+    BIONIC_WATCH_PR="$D/ds.pr" BIONIC_WATCH_KEYS=1
   # shellcheck disable=SC1091
   . "$REPO/payload/scripts/lib/detach.sh" || exit 1
   detach_start "$DS_LOG" bash -c "$DS_CMD" || exit 1
@@ -195,8 +196,8 @@ DS_LINE="$(grep '|kept|' "$DS_LOG" 2>/dev/null | head -n 1)"
 expect_eq "DS.4 the command is the started pid, and it leads its own process group" "${DS_PID:-<none>}|${DS_PID:-<none>}" \
   "$(printf '%s' "$DS_LINE" | cut -d'|' -f1-2)"
 expect_true "DS.5 …which is not this suite's group" test "$(printf '%s' "$DS_LINE" | cut -d'|' -f2)" != "$(ps -o pgid= -p $$ | tr -d ' ')"
-expect_eq "DS.6 the command kept what was exported beside the scrubbed three, and none of the three" \
-  "kept|unset|unset|unset" "$(printf '%s' "$DS_LINE" | cut -d'|' -f3-)"
+expect_eq "DS.6 the command kept what was exported beside the scrubbed three and the watch's family, and none of them" \
+  "kept|unset|unset|unset|unset|unset" "$(printf '%s' "$DS_LINE" | cut -d'|' -f3-)"
 
 section "§LOG2 — a second attempt writes …-2.log and never truncates the first (AC-3.4)"
 L1_BYTES="$(wc -c < "$DT_LOG" | tr -d ' ')"

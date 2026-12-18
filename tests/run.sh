@@ -60,13 +60,13 @@ _suite_load() {
   fi
   [ "$_SUITE_LOADED" = yes ]
 }
-# _scrub_env sets _SCRUB_ENV, `env` with one `-u` per name of lib/suite.sh's BIONIC_SUITE_SCRUB; a tree without that library is scrubbed of the same names, spelt here again.
+# _scrub_env sets _SCRUB_ENV, `env` with one `-u` per name lib/suite.sh's BIONIC_SUITE_SCRUB drops now; a tree without that library has no list and scrubs nothing.
 _SCRUB_ENV=()
 _scrub_env() {
-  local _n _names="BIONIC_GATE_DIR BIONIC_GATE_RUN CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK BIONIC_COUNT BASH_XTRACEFD SHELLOPTS BASH_ENV"
-  ! _suite_load || _names="$BIONIC_SUITE_SCRUB"
+  local _n
   _SCRUB_ENV=(env)
-  for _n in $_names; do _SCRUB_ENV+=(-u "$_n"); done
+  _suite_load || return 0
+  for _n in $(detach_scrub_names "$BIONIC_SUITE_SCRUB"); do _SCRUB_ENV+=(-u "$_n"); done
 }
 _gate_end_for() {
   [ "$_GATE_OWN" -eq 1 ] || return 0
