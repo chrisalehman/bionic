@@ -88,15 +88,25 @@ bw_open_asks() {
   owed_unheard >&2 || :
 }
 
+# bw_asker -> BW_USE and BW_BY, this call's id and its asker (lead, or `agent <id>`).
+bw_asker() {
+  local re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
+  BW_USE=""; [[ $BIONIC_INPUT =~ $re ]] && BW_USE="${BASH_REMATCH[1]}"
+  BW_BY="$(bionic_jq .agent_id)"; BW_BY="${BW_BY:+agent $BW_BY}"; BW_BY="${BW_BY:-lead}"
+}
 # bw_record_asked — what the fold asked, recorded with the call's id (lib/acts.sh); a plan verb's dry commit records none.
 bw_record_asked() {
-  local use="" re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"' by
   case "$BIONIC_SID" in planverb-*) return 0 ;; esac
-  ACTS_ASKS="$BIONIC_WALL_ASKS"
-  [[ $BIONIC_INPUT =~ $re ]] && use="${BASH_REMATCH[1]}"
-  by="$(bionic_jq .agent_id)"; by="${by:+agent $by}"
+  ACTS_ASKS="$BIONIC_WALL_ASKS"; bw_asker
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
-    acts_record_asked "$use" "${by:-lead}" "$COMMAND" || :
+    acts_record_asked "$BW_USE" "$BW_BY" "$COMMAND" || :
+}
+# bw_record_past — this call is past its asker's prompt: their asks for other calls close.
+bw_record_past() {
+  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open || return 0
+  bw_asker
+  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
+    acts_record_past "$BW_BY" "$BW_USE" || :
 }
 
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:
@@ -209,6 +219,7 @@ wall_ruling_unread() {  # <event> -> 0 nothing · 2 block
   ruling_unread_refusal "$BIONIC_RULINGS_WRITER" "$BIONIC_RULINGS_UNREAD"
 }
 
+bw_record_past
 bionic_fold "$EVENT" \
   wall_ask \
   wall_protect_main \

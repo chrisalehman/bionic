@@ -117,14 +117,14 @@ acts_never_covered() {
   done <<< "$ACTS_TABLE"
 }
 
-# acts_screen <text> [plain] -> 0 maybe an asking act, 1 none: its words in any case, read again, unless plain, with
-# quotes, backslashes and line breaks split out; a substitution would be quadratic on a 200 KB command.
+# acts_screen <text> -> 0 maybe an asking act, 1 none: its words in any case, read again with quotes, backslashes and
+# line breaks split out; a substitution would be quadratic on a 200 KB command.
 acts_screen() {
   local nc=0 nf=0 rc=1 t="${1:-}" o="$IFS"
   shopt -q nocasematch && nc=1
   shopt -s nocasematch
   case "$t" in *session-poker*|*close-out*|*spawn-worktree*|*push*|*tag*|*gh*pr*) rc=0 ;; esac
-  if [ "$rc" = 1 ] && [ "${2:-}" != plain ]; then
+  if [ "$rc" = 1 ]; then
     case "$t" in
       *[\\\'\"]*)
         case "$-" in *f*) nf=1 ;; esac
@@ -308,36 +308,40 @@ acts_ask() {
   return 0
 }
 
-# No hook hears a No: a refused call has no PostToolUse. So the wall records `asked` with the call's id and opens
-# the act's question; the hook after the call closes it once it ran. An open one waits on the person.
+# An ask's question is open only while its asker is at the prompt. No hook hears a No or a failed run, so the
+# asker's next call closes it. asked-<sid>.state holds `<asker> TAB <tool_use_id> TAB <key>` for each open one.
+_acts_asked_file() { _ACTS_AF="$OWED_ROOT/.bionic/tmp/asked-$OWED_SID.state"; [ -d "${_ACTS_AF%/*}" ] && [ ! -L "$_ACTS_AF" ]; }
+# acts_asked_open -> 0 when the session holds an open ask; reads one file's size, nothing more.
+acts_asked_open() { _acts_asked_file && [ -s "$_ACTS_AF" ]; }
+
 # acts_record_asked <tool_use_id> <asker> <command>: for OWED_ROOT and OWED_SID; rc 1 when nothing was written.
 acts_record_asked() {
   local use="${1:-}" by="${2:-lead}" cmd="${3:-}" name obj sum rc=0
   [ -n "$ACTS_ASKS" ] && bionic_need owed.sh owed_open && bionic_need log.sh log_append && _owed_at || return 1
-  cmd="$(_owed_clean "${cmd:0:300}")"
+  cmd="$(_owed_clean "${cmd:0:300}")"; by="$(_owed_clean "$by")"
   sum="$(printf '%s' "$cmd" | cksum 2>/dev/null)"; sum="${sum%% *}"
   while IFS="$ACTS_TAB" read -r name obj; do
     [ -n "$name" ] || continue
     acts_key "$name"; acts_row "$name" || ACTS_WORDS="run $name, a bionic command not yet sorted into ask or free"
     RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" "object=$(_owed_clean "$obj")" "use=${use:--}" \
-      "by=$(_owed_clean "$by")" "command=$cmd" >/dev/null 2>&1 || rc=1
+      "by=$by" "command=$cmd" >/dev/null 2>&1 || rc=1
     owed_open --answers - "$ACTS_KEY" "$ACTS_WORDS${obj:+: $obj}" \
       "asked by Claude Code's prompt and not yet run: $cmd" "$sum" >/dev/null 2>&1 || rc=1
+    _acts_asked_file && printf '%s\t%s\t%s\n' "$by" "${use:--}" "$ACTS_KEY" >> "$_ACTS_AF" 2>/dev/null || rc=1
   done <<< "$ACTS_ASKS"
   return "$rc"
 }
 
-# acts_record_ran <tool_use_id>: closes, reply=ran, each question asked for that call.
-acts_record_ran() {
-  local use="${1:-}" line key keys=""
-  case "$use" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
-  bionic_need owed.sh owed_close && _owed_at || return 1
-  [ -f "$_OWED_F" ] && [ ! -L "$_OWED_F" ] || return 0
-  while IFS= read -r line; do
-    case "$line" in *"|ev=asked|"*) ;; *) continue ;; esac
-    key="${line#*|key=}"; key="${key%%|*}"
-    case " $keys " in *" $key "*) ;; *) keys="$keys $key" ;; esac
-  done <<< "$(/usr/bin/grep -F "|use=$use|" "$_OWED_F" 2>/dev/null)"
-  for key in $keys; do owed_close "$key" ran >/dev/null 2>&1; done
-  return 0
+# acts_record_past <asker> <tool_use_id>: closes, reply=answered, each question the asker opened for another call.
+acts_record_past() {
+  local a u k keep="" close=""
+  acts_asked_open || return 0
+  while IFS="$ACTS_TAB" read -r a u k; do
+    [ -n "$k" ] || continue
+    if [ "$a" = "${1:-lead}" ] && [ "$u" != "${2:-}" ]; then close="$close $k"; else keep="$keep$a$ACTS_TAB$u$ACTS_TAB$k"$'\n'; fi
+  done < "$_ACTS_AF"
+  [ -n "$close" ] || return 0
+  bionic_need owed.sh owed_close || return 1
+  for k in $close; do owed_close "$k" answered >/dev/null 2>&1; done
+  printf '%s' "$keep" > "$_ACTS_AF"
 }
