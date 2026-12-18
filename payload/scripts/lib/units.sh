@@ -729,7 +729,7 @@ units_state() {
   fi
   root="$(_units_plan_tree "$plan")"
   if [ "$wt" = - ] && ! units_writes_head "$files" && bionic_need roots.sh docs_root \
-     && { [ "$st" = active ] || units_orchestrator_rows "$plan" | cut -f1 | /usr/bin/grep -qxF -- "$id"; } \
+     && { [ "$st" = active ] || units_orchestrator_rows "$plan" | awk -F'\t' -v id="$id" '$1 == id { f = 1 } END { exit !f }'; } \
      && units_record_stands "$plan" "$id" "$files" "$root" "$(docs_root "$root" 2>/dev/null)"; then
     [ "$kind" != test ] || units_proven "$plan" "$root" || ev=proven
     [ -n "$ev" ] || { ev="$(units_live_held "$plan" "$id")"; [ $? = 1 ] && ev="cover$(printf '%s\n' "$ev" | awk 'NF == 2 { printf "%s%s", (n++ ? "," : " "), $1 }')" || ev=""; }
