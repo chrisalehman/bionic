@@ -778,7 +778,7 @@ expect_eq "OWED-2 a born row (CAP-3d's T8) ends on the same line, its title with
 ta_add "$RCP" T11 7 doc "${CP_T31}. Over the cap." bionic:implementor 'T5' 30 REQ-1 '—'
 expect_eq "OWED-3 a refused task-add says nothing is owed" "1|0" "$RC|$(outg -c 'owed:')"
 unbound
-section "§FIX-COUNT: a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts, and task-add says which count it applied; the per-file cap does not count a file every test row must touch, and the person's reply to the fourth fix's ask admits a fourth; a fourth fix on one file is then registered on the orchestrator's call once the second opinion is asked"
+section "§FIX-COUNT: a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts, and task-add says which count it applied; a fix whose section follows a fix that itself follows one is a second return, which the person's reply to its ask admits, or the orchestrator's call once the second opinion is asked"
 # fails-when: a third row inside the policy is refused at fix-cap: 2; a promoted or a carried row lands uncounted; a
 # third counted row lands; the refusal names neither the counted and exempt figures nor its exit; the line task-add
 # prints names the wrong count, or none.
@@ -888,17 +888,31 @@ expect_contains "RT-1b …naming the row as registered already" "T6 is registere
 expect_contains "RT-1c …and saying to change it with plan-amend" "plan-amend" "$OUT"
 unbound
 
-# fails-when: a fourth review-born row touching tests/CENSUS.md is refused as a fourth fix on it, or a fourth row on an
-# ordinary shared path is admitted, or its refusal names another path; the refusal opens no ask stating its answer; a
-# ruling is taken with no reply, on words not its answer, or with no ask open; the born event drops the reply or who
-# ruled, or the ask is closed without the message.
+# fails-when: a fourth review-born row on lib/shared.sh, tied to no earlier fix, is refused; a row following a fix that
+# itself follows one is admitted with no remedy line, or its refusal names another chain; the refusal opens no ask stating
+# its answer; a ruling is taken with no reply, on words not its answer, or with no ask open; the born event drops the
+# reply or who ruled, or the ask is closed without the message.
 bound 180
+fx_sec() {  # <id> <line>... -> the row's section in the plan, as an edit of it writes it, before the row is added
+  { printf '\n## %s — Fix %s\n\n' "$1" "$1"; printf '%s\n' "${@:2}"; } >> "$PEX"
+}
+fx_put() {  # <id> <line> -> the line under the row's heading
+  awk -v id="$1" -v l="$2" '{ print } /^## / && $2 == id { print ""; print l }' "$PEX" > "$PEX.n" && mv "$PEX.n" "$PEX"
+}
+FC_REM='each caller reads its own part'
+fx_sec T22 'follows: T21'
 for RG_I in 1 2 3; do ex_add T2$RG_I "tests/CENSUS.md,lib/r$RG_I.sh,lib/shared.sh" 'review S2 on'; done
 ex_add T24 "tests/CENSUS.md,lib/r4.sh" 'review S2 on'
-expect_eq "RG-1 a fourth born row touching tests/CENSUS.md, three rows already fixing it, is admitted (exit 0)" "0" "$RC"
+ex_add T29 "lib/shared.sh" 'review S2 on'
+expect_eq "RG-1 AC-14.1 a fourth born row on lib/shared.sh, tied to no earlier fix, is admitted (exit 0), three rows already fixing it" "0" "$RC"
+fx_sec T25 'follows: T22'
 ex_add T25 "tests/CENSUS.md,lib/shared.sh" 'review S2 on'
-expect_eq "RG-2 control: a fourth on lib/shared.sh, three rows already fixing it, is refused (exit 1)" "1" "$RC"
-expect_contains "RG-2b …naming lib/shared.sh and the three rows" "a fourth fix on lib/shared.sh: T21, T22, T23 already fix it" "$OUT"
+expect_eq "RG-2 control: T25 follows T22, which follows T21: a second return, refused (exit 1) for its section's missing remedy" "1" "$RC"
+expect_contains "RG-2a …naming the chain and the line it lacks" "a second return of one fault: T25 follows T22, which follows T21, and its section states no remedy line" "$OUT"
+fx_put T25 'remedy: the shared helper is split'
+poke "$REX" task-add T25 --born 'review S2 on'
+expect_eq "RG-2b …with its remedy it is refused again (exit 1), for want of a call or a ruling" "1" "$RC"
+expect_contains "RG-2b2 …naming the chain" "a second return of one fault: T25 follows T22, which follows T21;" "$OUT"
 rg_ask() { sp_answers "fourth-fix:$1" "$PEX" "$REX"; }
 RG_A="$(rg_ask T25)"
 expect_eq "RG-2c …and it asks the person: the ask fourth-fix:T25 is open proposing the fix, which yes takes, and the refusal prints its reply line" "approved;yes|1" \
@@ -916,15 +930,17 @@ expect_eq "RG-4 the person's yes rules the fourth fix: born (exit 0), the ask cl
 expect_contains "RG-4b …its born event carries who ruled and the answer proposed" "|by=$GIT_AUTHOR_NAME|ruled=approved|" "$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep 'ev=born|row=T25|')"
 rg_ruled T26 'yes'
 expect_eq "RG-4c --ruled takes no words: the usage error (exit 2)" "2" "$RC"
-ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
+fx_sec T26 'follows: T22' "remedy: $FC_REM"; ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
 /usr/bin/grep -v '|key=fourth-fix:T26|' "$RG_L" > "$RG_L.t" && mv "$RG_L.t" "$RG_L"; seal_fixture "$PEX" "$RG_L"; rg_ruled T26
 expect_eq "RG-5 a ruling with no ask of the row open is refused (exit 1), saying to ask first" "1|0|1" "$RC|$(rg_born T26)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ask first')"
 unbound
 
-# FIXTURE FIDELITY: the plan above, where T21, T22, T23 and T25 fix lib/shared.sh; the real verb; the stub claude above.
-# fails-when: a fourth fix with neither a call nor a ruling is born, or its refusal does not name --call; a call is taken
-# with no cause, or beside a ruling; an objection is passed over with no --kept; a call is taken with no opinion asked,
-# is not recorded as a ruling of its row with its cause, belongs and words, or the line saying it is a fourth fix is gone.
+# FIXTURE FIDELITY: the plan above, where T22 follows T21, T25 follows T22, and each section is written before the row; the
+# real verb; the stub claude above.
+# fails-when: a second return with neither a call nor a ruling is born, or its refusal does not name --call; a call is
+# taken with no cause, or beside a ruling, or on a row with no remedy line; an objection is passed over with no --kept; a
+# call is taken with no opinion asked, is not recorded as a ruling of its row with its cause, belongs, remedy and words, or
+# the line saying it is a second return is gone.
 bound 180
 FC_CALL='the shared helper is split, so each caller owns its part'
 fc_call() { poke "$REX" task-add "$1" --born 'review S2 on' --call "$FC_CALL" --cause 'four fixes on one helper' --belongs 'lib/shared.sh' "${@:2}"; }
@@ -932,16 +948,17 @@ fc_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
 fc_born() { fc_log | /usr/bin/grep -c "ev=born|row=$1|" || :; }
 fc_ruling() { fc_log | /usr/bin/grep -E "ev=ruling\|id=[^|]*\|row=$1\|" || :; }
 op_reply '{\"ok\": true}'
+fx_sec T27 'follows: T22' "remedy: $FC_REM"
 ex_add T27 lib/shared.sh 'review S2 on'
-expect_eq "FC-1 a fourth fix with neither a call nor a ruling is refused (exit 1): nothing born, no opinion asked" "1|0|0" "$RC|$(fc_born T27)|$(op_count)"
-expect_contains "FC-1b …naming the file and every row that fixes it" "a fourth fix on lib/shared.sh: T21, T22, T23, T25 already fix it" "$OUT"
+expect_eq "FC-1 a second return with neither a call nor a ruling is refused (exit 1): nothing born, no opinion asked" "1|0|0" "$RC|$(fc_born T27)|$(op_count)"
+expect_contains "FC-1b …naming the fix it follows and the one that fix follows" "a second return of one fault: T27 follows T22, which follows T21" "$OUT"
 expect_contains "FC-1c …and the call that registers it" "--call '<what changed in the approach>' --cause '<why>' --belongs '<where>'" "$OUT"
 expect_absent "FC-1d …and asks no one to stop the run" "stop the run" "$OUT"
 poke "$REX" task-add T27 --born 'review S2 on' --call "$FC_CALL" --belongs 'lib/shared.sh'
 expect_eq "FC-2 --call with no --cause is the usage error (exit 2): nothing born, no opinion asked" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
 fc_call T27 --ruled
-expect_eq "FC-2b --call beside --ruled is the usage error (exit 2): one of them admits the fourth fix" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
-op_reply '{\"ok\": false, \"reason\": \"split the helper before the fourth fix\"}'
+expect_eq "FC-2b --call beside --ruled is the usage error (exit 2): one of them admits the second return" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
+op_reply '{\"ok\": false, \"reason\": \"split the helper before another fix\"}'
 fc_call T27
 expect_eq "FC-3 the second opinion objects: refused (exit 1), nothing born, the opinion asked once and recorded as an objection" "1|0|1|1" \
   "$RC|$(fc_born T27)|$(op_count)|$(fc_log | /usr/bin/grep -c '|ev=opinion|.*|answer=object|' || :)"
@@ -950,13 +967,19 @@ op_reply '{\"ok\": true}'
 fc_call T27 --kept 'the split is the next wave'
 expect_eq "FC-4 the call kept over the objection: born (exit 0), no opinion asked again" "0|1|0" "$RC|$(fc_born T27)|$(op_count)"
 expect_contains "FC-4b …its ruling names the objection kept and why" "|answer=object|kept=over-objection|fallback=the split is the next wave|" "$(fc_ruling T27)"
+fx_sec T28 'follows: T27' "remedy: $FC_REM"
 ex_add T28 lib/shared.sh 'review S2 on'
 op_reply '{\"ok\": true}'
 fc_call T28
-expect_eq "FC-5 a fourth fix on the orchestrator's call, the opinion passing: born (exit 0), the opinion asked once" "0|1|1" "$RC|$(fc_born T28)|$(op_count)"
-expect_contains "FC-5b …the tool still says it is a fourth fix on the file" "T28 is a fourth fix on lib/shared.sh: T21, T22, T23, T25, T27 already fix it" "$OUT"
-expect_regex "FC-5c …and the call is one ruling of the row, written as a fourth fix's: its cause, where it belongs, the opinion's answer and the call's words" \
-  "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|adds=30\|opinion=o[^|]+\|answer=pass\|by=fourth-fix\|text=$FC_CALL\|" "$(fc_ruling T28)"
+expect_eq "FC-5 a second return on the orchestrator's call, the opinion passing: born (exit 0), the opinion asked once" "0|1|1" "$RC|$(fc_born T28)|$(op_count)"
+expect_contains "FC-5b …the tool says it is a second return, naming the chain" "T28 is a second return of one fault: T28 follows T27, which follows T22" "$OUT"
+expect_regex "FC-5c …and the call is one ruling of the row, written as a fourth fix's: its cause, where it belongs, the opinion's answer and the call's words with the remedy the section states" \
+  "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|adds=30\|opinion=o[^|]+\|answer=pass\|by=fourth-fix\|text=$FC_CALL — remedy: $FC_REM\|" "$(fc_ruling T28)"
+fx_sec T30 'follows: T27'
+ex_add T30 lib/shared.sh 'review S2 on'
+op_reply '{\"ok\": true}'
+fc_call T30
+expect_eq "FC-5d AC-14.3 a call on a second return whose section states no remedy is refused (exit 1): nothing born, no opinion asked" "1|0|0" "$RC|$(fc_born T30)|$(op_count)"
 expect_eq "FC-6 a regression birth takes --why, --ruled and --call as any birth: the verb answers T6, born already (exit 1)" "111" \
   "$(for f in '--why x' --ruled '--call x --cause y --belongs z'; do poke "$REX" task-add T6 $f --born regression:a; printf %s "$RC"; done)"
 unbound
