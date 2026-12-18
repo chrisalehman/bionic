@@ -138,8 +138,9 @@ _units_facts_at() {
   fi
   _proof_held_facts_at "${1:-}" || proof_facts_at "${1:-}" || return 2
 }
+# A filter reads the file alone: the text starts no program, and its readers filter it.
 _units_facts_cat() {
-  if [ -n "${_UNITS_FACTS_FILE:-}" ]; then cat "$_UNITS_FACTS_FILE"; else printf '%s' "${_UNITS_FACTS:-}"; fi
+  if [ -n "${_UNITS_FACTS_FILE:-}" ]; then awk "${1:-1}" "$_UNITS_FACTS_FILE"; else printf '%s' "${_UNITS_FACTS:-}"; fi
 }
 
 # _units_place <plan> -> `<step> <1|0>`: the run's step without its sub-step letter, and whether Step 3's approval
@@ -530,7 +531,6 @@ units_orchestrator_rows() {
       printf "%s\t%s\t%s\n", $1, $3, $9 }'
 }
 
-# units_orchestrator_ids <plan> [<kind>] -> the ids of those rows, each followed by a space.
 units_orchestrator_ids() {
   local id ids=""
   while IFS=$'\t' read -r id _; do ids="$ids$id "; done < <(units_orchestrator_rows "$@")
@@ -930,8 +930,7 @@ _units_sched_on() {
 }
 
 _units_sched_run() {
-  local ap="$_UNITS_FACTS"
-  [ -z "$_UNITS_FACTS_FILE" ] || ap="$(awk 'index($0, "|ev=approval|")' "$_UNITS_FACTS_FILE")"
+  local ap; ap="$(_units_facts_cat 'index($0, "|ev=approval|")')"
   {
     printf '\034rows\n%s\n\034facts\n%s\n\034waits\n%s\n' "$4" "$ap" "$7"
     [[ $ap != *'|by=standing.'* ]] || { bionic_need owed.sh owed_waiting && owed_waiting "$2"; }
