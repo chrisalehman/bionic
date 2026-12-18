@@ -8,6 +8,10 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/release-approval.prelude.sh"
 
+fc_states() { fc_on_log owed_answers_of "$1" "$PFC" "$RFC" | paste -sd';' -; }  # <key>
+wf_card() { fc_plan "$FC_GOOD"; fc_unpage; fc_typed; }
+WF_M=60000000-0000-4000-8000-0000000000
+
 # rp_plant <state|lists> <record>… -> the path of a 2.8.0 fold's leftover beside PFC's log
 rp_plant() {
   local c h
@@ -377,9 +381,10 @@ $(fc_floor "$FC_R")"; fc_page
 expect_eq "RC-0 precondition: the card counts six calls in five sorts" \
   "0|Orchestrator's calls — 1 fourth-fix call · 1 raise of the fix cap · 1 repeated full run · 2 tasks added · 1 raise by the person — record/wave-x/calls.md" \
   "$FC_RC|$(fc_call_lines | fc_flat)"
+RC_ALL="$(rn_counts 2026-10-15T00:00:00Z)"
 expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the card's, the waived criterion apart from the met, the point's run and the regression's, proved twice" \
   "run: tasks=3 landed=2 planned=3 added=0 · full-runs=2 · criteria=2 met=1 waived=1 · calls=6 born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" \
-  "$(rn_counts 2026-10-15T00:00:00Z)"
+  "$RC_ALL"
 expect_eq "RC-2 at 10:41:30 only T1's landing and the raise are written by then: T2's landing, the later calls, the waiver and the full run are not counted" \
   "run: tasks=3 landed=1 planned=3 added=0 · full-runs=0 · criteria=2 met=1 waived=0 · calls=1 raise=1" \
   "$(rn_counts 2026-10-12T10:41:30Z)"
@@ -389,7 +394,7 @@ rc_card() { fc_out awk 'match($0, / [0-9]+ of [0-9]+ tasks landed/) { split(subs
   END { printf "landed=%s tasks=%s criteria=%s waived=%s", l, t, c, w }'; }
 expect_eq "RC-3 AC-25.1 the card prints the tasks landed, the criteria and the waived the entry folds over the same run" \
   "landed=2 tasks=3 criteria=2 waived=1|landed=2 tasks=3 criteria=2 waived=1" \
-  "$(rc_card)|$(rn_counts 2026-10-15T00:00:00Z | awk '{ for (i = 1; i <= NF; i++) { split($i, k, "="); v[k[1]] = k[2] } } END { printf "landed=%s tasks=%s criteria=%s waived=%s", v["landed"], v["tasks"], v["criteria"], v["waived"] }')"
+  "$(rc_card)|$(printf '%s\n' "$RC_ALL" | awk '{ for (i = 1; i <= NF; i++) { split($i, k, "="); v[k[1]] = k[2] } } END { printf "landed=%s tasks=%s criteria=%s waived=%s", v["landed"], v["tasks"], v["criteria"], v["waived"] }')"
 
 section "§AMENDMENTS: the line of calls counts each amendment of the approved plan, and calls.md lists each with the person's words and what it adopted"
 # fails-when: an amendment is on no card line; calls.md omits it, its words, what it adopted or its rows' minutes, or
@@ -761,10 +766,8 @@ section "§WHOLE-FORM: the card's ask states the three whole answers, and a whol
 # fails-when: the ask states another line; an approved typed for another ask publishes the release or is spent by the
 # reply; the stated form leaves the card unanswered or its close drops the words; or the last line names a form the ask
 # does not state.
-fc_states() { fc_on_log owed_answers_of "$1" "$PFC" "$RFC" | paste -sd';' -; }  # <key>
 fc_said() { gc -F "|message=$1" "$FC_LOG"; }  # <message id> -> how many lines of the run's log name it
-wf_card() { fc_plan "$FC_GOOD"; fc_unpage; fc_typed; }
-WF_COPY=copy:c0ffee000001; WF_M=60000000-0000-4000-8000-0000000000; WF_P="$FC_REC/release-approval-$FC_H8.md"
+WF_COPY=copy:c0ffee000001; WF_P="$FC_REC/release-approval-$FC_H8.md"
 wf_card; fc_page
 expect_eq "WF-0 drawn by release-approval with no other ask open, the card's ask states the three whole answers, and its last line names the first" \
   "0|approved;all recommended;all default|yes" "$FC_RC|$(fc_states reply:release)|$(fc_has "$(fc_out fc_flat)" 'Reply "approved"')"
