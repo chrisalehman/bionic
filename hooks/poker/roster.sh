@@ -1168,59 +1168,23 @@ EOF
     exit 0
   }
 
-  # `hold` is the standing answer to a stand-down, for a finished agent kept up on purpose: a copy of the
-  # name's row carrying `held=<at> <reason> fp=<fingerprint>`. While the fingerprint holds, the tick prints
-  # `held <name>` and orders no stop; a new launch, a rewritten deliverable or a new completion message voids
-  # it. The launch is copied, so the row stays MET.
-  # Exit 3 no session key; 0 unengaged; 1 refused; 2 unwritten. Bash wall: no subagent.
-  poker_verb_hold() {
-    SESSION_ID="$(session_id)" || SESSION_ID=""
-    if [ -z "$SESSION_ID" ]; then
-      die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
-      die "A hold answers for ONE session's roster, so without the key there is nothing to write."
-      exit 3
-    fi
-    if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
-      say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
-      exit 0
-    fi
-    REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
-    ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
-    if [ ! -f "$ROSTER_FILE" ] || [ -L "$ROSTER_FILE" ]; then
-      die "REFUSED — no row named $HOLD_NAME: this session has no roster at $ROSTER_FILE."
-      exit 1
-    fi
-    HOLD_ROW="$(grep '^roster-state/' "$ROSTER_FILE" 2>/dev/null \
-      | grep -F "|name=${HOLD_NAME}|" | tail -1)"
-    if [ -z "$HOLD_ROW" ]; then
-      die "REFUSED — no row named $HOLD_NAME on this session's roster ($ROSTER_FILE)."
-      exit 1
-    fi
-    SWEEPER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-sweeper.sh"
-    HOLD_VERDICT="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
-      bash "$SWEEPER" verdict "$HOLD_NAME" 2>/dev/null | grep -F "landing-verdict/v1|" | tail -1 )"
-    HOLD_STATE="$(line_field "$HOLD_VERDICT" state)"
-    if [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] || [ "$HOLD_STATE" != MET ]; then
-      die "REFUSED — $HOLD_NAME reads ${HOLD_STATE:-no verdict}$( [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] && printf ', closed'); a hold answers a stand-down, and only a MET, open row is stood down."
-      exit 1
-    fi
-    HOLD_TR="$(session_transcript "$SESSION_ID")" || HOLD_TR=""
-    HOLD_FP="$(hold_fingerprint "$HOLD_ROW" "$REPO_REAL" "$HOLD_TR")"
-    HOLD_NOW="$(iso_now)"
-    row_copy_args "$HOLD_ROW" "$SESSION_ID"
-    identity_args "$ROSTER_FILE" "$HOLD_NAME" "$HOLD_ROW"
-    HOLD_RR_ARGS=("${ROW_COPY_ARGS[@]}")
-    HOLD_RR_ARGS+=(${POKER_ID_ARGS[@]+"${POKER_ID_ARGS[@]}"})
-    HOLD_RR_ARGS+=("held=$HOLD_NOW $(clean "$HOLD_REASON") fp=$HOLD_FP")
-    HOLD_NEW_ROW="$(roster_row "${HOLD_RR_ARGS[@]}")" || HOLD_NEW_ROW=""
-    if [ -z "$HOLD_NEW_ROW" ]; then
-      die "REFUSED — could not build the held row for $HOLD_NAME."
-      exit 2
-    fi
-    printf '%s\n' "$HOLD_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || poker_unwritten "$ROSTER_FILE" "hold with the same arguments"
-    poker_hand hold "$HOLD_REASON" "name=$HOLD_NAME" 2>/dev/null || :
-    say "held — $HOLD_NAME stays up while its launch, deliverable and messages are unchanged (fp=$HOLD_FP); the tick prints it held and orders no stop: $ROSTER_FILE"
-    exit 0
+  # poker_hold_row <name> <reason> <fingerprint> -> the stand-down's answer on the roster: a copy of the name's row
+  # carrying `held=<at> <reason> fp=<fingerprint>`, so the slot owner reads the agent held, not ordered, and the stop
+  # wall asks nothing of it. The launch is copied, so the row stays MET. 0 written; 1 refused; 2 unwritten.
+  poker_hold_row() {
+    local sid repo f row now
+    sid="$(session_id)" || sid=""
+    [ -n "$sid" ] || { die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty), so no roster holds $1."; return 1; }
+    repo="$(project_root_or_refuse "$PWD")" || return 2
+    f="$(roster_path "$repo" "$sid")"
+    row="$( { [ -f "$f" ] && [ ! -L "$f" ]; } && grep '^roster-state/' "$f" 2>/dev/null | grep -F "|name=${1}|" | tail -1)"
+    [ -n "$row" ] || { die "REFUSED — no row named $1 on this session's roster ($f); the answer is recorded, and no slot is held."; return 1; }
+    now="$(iso_now)"
+    row_copy_args "$row" "$sid"
+    identity_args "$f" "$1" "$row"
+    row="$(roster_row "${ROW_COPY_ARGS[@]}" ${POKER_ID_ARGS[@]+"${POKER_ID_ARGS[@]}"} "held=$now $(clean "$2") fp=$3")" \
+      && [ -n "$row" ] || { die "REFUSED — could not build the held row for $1."; return 2; }
+    printf '%s\n' "$row" >> "$f" 2>/dev/null || poker_unwritten "$f" ""
   }
 
   # The rulings of lib/roster.sh; a teammate's ack carries the orchestrator's session key, so it finds this roster.

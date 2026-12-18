@@ -356,10 +356,12 @@ new_roster "$NR"; s30_row "$NR" row=N1 "deliverable=$NR/n-done.md" "$(said "$NR"
 expect_absent "S4 setup: the old row carries neither a brief path nor a sum" "brief" "$(s30_last "$NR")"
 expect_contains "S4b setup: …read by the same reader that finds its row" "|row=N1" "$(s30_last "$NR")"
 rc_said() { if [ "$RC" = 0 ]; then echo 0; else echo "$RC $OUT"; fi; }
+# bf_answer <repo>: w1 answered as the stand-down a tick raised for it, the session's owed list naming it so.
+bf_answer() { printf 'STANDDOWN\tw1\tmet\t0:0:0\n' > "$1/.bionic/tmp/watch-$SID.owed"; poke "$1" answer STANDDOWN w1 --why "kept on purpose"; }
 poke "$NR" amend w1 --files+ lib/z.sh --reason 'one more file'
 expect_eq "S5 amend on such a row is not refused" "0" "$(rc_said)"
-poke "$NR" hold w1 "kept on purpose"
-expect_eq "S6 hold on such a row is not refused" "0" "$(rc_said)"
+bf_answer "$NR"
+expect_eq "S6 a stand-down's answer on such a row is not refused" "0" "$(rc_said)"
 
 section "§LIFT: the brief file is a row dispatch's contract, and no prose is lifted"
 BLIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/brief.sh"
@@ -396,8 +398,8 @@ expect_contains "L4 setup: the row carries the brief's path and sum" "|brief=$NB
 poke "$NR" amend w1 --files+ lib/z.sh --reason 'one more file'
 expect_eq "L4b amend writes its row (exit 0)" "0" "$(rc_said)"
 expect_contains "L4c …and the amended row keeps the brief's path and sum" "|brief=$NB|brief_sum=$NBS" "$(s30_last "$NR")"
-poke "$NR" hold w1 "kept on purpose"
-expect_eq "L5 hold writes its row (exit 0)" "0" "$(rc_said)"
+bf_answer "$NR"
+expect_eq "L5 a stand-down's answer writes its row (exit 0)" "0" "$(rc_said)"
 expect_contains "L5b …and the held row keeps them" "|brief=$NB|brief_sum=$NBS" "$(s30_last "$NR")"
 poke "$NR" extend w1 "more to do"
 expect_eq "L6 extend writes its row (exit 0)" "0" "$(rc_said)"
@@ -485,12 +487,12 @@ KS_SUM="$(cksum < "$KSP")"
 printf "done\n" > "$KS/ks-done.md"
 new_roster "$KS"; s30_row "$KS" row=T2 "deliverable=$KS/ks-done.md" "$(said "$KS" w1)"
 poke "$KS" amend w1 --files+ lib/z.sh --reason 'one more file'; KS_V="$RC"
-poke "$KS" hold w1 "kept on purpose"; KS_V="$KS_V|$RC"
+bf_answer "$KS"; KS_V="$KS_V|$RC"
 ta_put "$KSP" '| T6 | 4 | build | Another row added. It is added too. | — | 30 | REQ-1 | lib/f.sh, tests/f.test.sh | — |'
 printf '\n## T6 — another row added\n\ncause: a second defect · belongs: lib/f.sh · removed by: the fix\n' >> "$KSP"
 cp "$KSP" "$TMPROOT/ks-six.plan.md"; KS_SUM="$(cksum < "$KSP")"
 poke "$KS" task-add T6; KS_V="$KS_V|$RC"
-expect_eq "KS-6 setup: amend, hold and a second task-add each exit 0" "0|0|0" "$KS_V"
+expect_eq "KS-6 setup: amend, a stand-down's answer and a second task-add each exit 0" "0|0|0" "$KS_V"
 expect_eq "KS-6b …and the plan's bytes are as they were" "$KS_SUM" "$(cksum < "$KSP")"
 poke "$KS" brief T2 ks-T2; KS_V="$RC"; poke "$KS" brief T5 ks-T5
 expect_eq "KS-6c …after which the approved row and the born row each render (exit 0)" "0|0" "$KS_V|$RC"

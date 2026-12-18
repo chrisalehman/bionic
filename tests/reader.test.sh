@@ -820,11 +820,10 @@ expect_eq "…and refuses each act with no reason, exit 2, writing nothing (an e
   "$LH_NO|$(hw probe)"
 s30_row "$HR" deliverable="$HR/w1.md" "$(said "$HR" w1)"; echo done > "$HR/w1.md"
 poke "$HR" amend w1 --files+ lib/z.sh --reason 'the brief missed lib/z.sh'; AM_RC="$RC"
-poke "$HR" hold w1 'kept for a second pass'; HO_RC="$RC"
 poke "$HR" extend w1 'more to read'
-expect_eq "an amend, a hold and an extension each leave one hand event with the verb's reason (exits)" \
-  "0 0 0|amend:the brief missed lib/z.sh|extend:more to read|hold:kept for a second pass" \
-  "$AM_RC $HO_RC $RC|$(hw amend)|$(hw extend)|$(hw hold)"
+expect_eq "an amend and an extension each leave one hand event with the verb's reason (exits)" \
+  "0 0|amend:the brief missed lib/z.sh|extend:more to read" \
+  "$AM_RC $RC|$(hw amend)|$(hw extend)"
 HPRED="9f1e2d3c-4b5a-6978-8899-aabbccddeeff"; roster_header > "$(roster_of "$HR" "$HPRED")"
 for n in a1 a2; do roster_row_fixture status=identified session="$HPRED" name="w-$n" agent_id="a$n" plan="$HP" >> "$(roster_of "$HR" "$HPRED")"; done
 printf 'run/v1|ev=bind|session=%s|by=engage|at=2026-11-01T00:00:00Z\n' "$HPRED" >> "$(run_log "$HP")"; seal_fixture "$HP"
