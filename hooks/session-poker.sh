@@ -192,6 +192,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh sitrep [--line] [<plan>]   the situation report's fact sheet: one fact per line, <key>: <value> — the run, the steps, every task with its state, the metrics in numbers, each goal's status, the predicted close and its arithmetic, every ask open on the run's register with what it holds, and every review; the model reads it and the user sees the card; --line prints the watch's status, <k> of <m> tasks · owed: <n> on you · <m> on events · close <time> (closes the asks of decisions the ledger ruled)"
   die "  bash ${HOOK_DIR}/session-poker.sh sitrep card [<plan>] < judgment   the sitrep card: the judgment on stdin, seven lines, one tagged line each (purpose:, call:, grade: <A-F>, point:, ask <key>[, <key>]: <what> — recommend <answer>, close:), checked against the sheet's facts; the card draws every row that is a fact; a card that fails its check prints nothing and exits 1, every reason on stderr"
   die "  bash ${HOOK_DIR}/session-poker.sh stop-run <name|run id|request id> --why '<reason>' [--report-only] [--machine <caller>]   stop a detached run: TERM its process group, then KILL every group below it still alive; records rc=137 when it wrote no end. A gate request id, or a name holding no running detached run but one open request: ends the request (by=<session> why=<reason>) and TERMs its holder's group. Either way one hand event, what=stop-run with its reason, goes to the bound run's log, unless --machine names the tool's own caller (close-out's sweep), whose stop is no act by hand; with no reason the stop is refused and nothing is sent"
+  die "  bash ${HOOK_DIR}/session-poker.sh asks close <key> --why '<reason>'   close any open question of the bound run's register with a reason, free: the question's kind has its own closing command (the sheet's ask-closes: line), and this closes one whose answer no verb reads or whose cause is gone; opening the question again undoes it"
   die "  bash ${HOOK_DIR}/session-poker.sh width --why '<reason>'   answer the run's WIDTH question; it is asked again once a row lands, a wait moves or the room does"
   die "  bash ${HOOK_DIR}/session-poker.sh ${RA_USAGE}"
   die "  bash ${HOOK_DIR}/session-poker.sh reply   replay the person's replies to the release approval card, read from the conversation in the order typed, into approve, waive and finding-move"
@@ -715,6 +716,23 @@ $1"; shift ;;
       esac
     done
     [ "$_sr_n" -le 1 ] || usage "sitrep: unknown word '$(printf '%s' "${_sr_first:0:24}" | tr -d '[:cntrl:]')'; it takes card or --line, and at most one plan."
+    ;;
+  # asks close <key> --why '<reason>': one open question closed, the reason one line with no '|'.
+  asks)
+    AK_KEY=""; AK_WHY=""
+    [ "${1:-}" = close ] || usage "asks takes close, a key and --why: asks close <key> --why '<reason>'."
+    shift
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --why) [ $# -ge 2 ] || usage "asks close --why takes the reason, one line."; AK_WHY="$2"; shift 2 ;;
+        -*) usage "asks close takes one key and --why '<reason>'." ;;
+        *) [ -z "$AK_KEY" ] || usage "asks close takes one key."; AK_KEY="$1"; shift ;;
+      esac
+    done
+    [ -n "$AK_KEY" ] || usage "asks close takes the key of the open question, as the sheet's ask: line names it."
+    case "$AK_KEY" in ''|*[!A-Za-z0-9:._-]*|*:) usage "asks close: '$(printf '%s' "${AK_KEY:0:40}" | tr -d '[:cntrl:]')' is no key; a key is <kind>:<id>." ;; *:*) ;; *) usage "asks close: '$AK_KEY' is no key; a key is <kind>:<id>." ;; esac
+    case "$AK_WHY" in *[![:space:]]*) ;; *) usage "asks close says why: --why '<reason>'." ;; esac
+    case "$AK_WHY" in *$'\n'*|*$'\r'*|*'|'*) usage "asks close --why takes one line, without a '|'." ;; esac
     ;;
   width)
     case "$#:${1:-}:${2:-}" in 2:--why:*[!\ ]*) ;; *) false ;; esac && case "$2" in *[$'\n\r|']*) false ;; esac \
@@ -1801,6 +1819,7 @@ case "$VERB" in
   resume) poker_verb_resume "$@" ;;
   sitrep) poker_verb_sitrep "$@" ;;
   stop-run) poker_verb_stop_run "$@" ;;
+  asks) poker_verb_asks ;;
   width) poker_verb_width ;;
   tick) if [ "${1:-}" = --watch ]; then poker_verb_watch_pass; else poker_verb_tick "$@"; fi ;;
 esac

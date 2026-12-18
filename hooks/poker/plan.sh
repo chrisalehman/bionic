@@ -1178,7 +1178,12 @@ EOF
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
-    [ -z "${TA_RULED_MSG:-}" ] || OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_close "fourth-fix:$TA_ID" "$TA_BY" "" "$TA_RULED_MSG" >/dev/null 2>&1
+    # The question the refusal opened is closed by whichever admits the fourth fix: the person's reply, or the call.
+    if [ -n "${TA_RULED_MSG:-}" ]; then
+      OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_close "fourth-fix:$TA_ID" "$TA_BY" "" "$TA_RULED_MSG" >/dev/null 2>&1
+    elif [ -n "${TA_CALL:-}" ] && [ -n "$TA_RETURN" ]; then
+      OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_close "fourth-fix:$TA_ID" orchestrator >/dev/null 2>&1
+    fi
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
     [ -z "$TA_RETURN" ] || say "task-add — $TA_ID is $TA_RETURN."
     [ -z "${TA_RULED_AT:-}" ] || say "task-add — $TA_ID's second return is ruled by $TA_BY."
