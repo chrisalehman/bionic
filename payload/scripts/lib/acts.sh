@@ -51,7 +51,7 @@ session-poker.sh start	free	record a row as started	none needed: a start is a re
 session-poker.sh judge	free	read the judge	-	-
 session-poker.sh release-approval	free	draw the release approval card	none needed: a new card replaces it	-
 session-poker.sh record-check	free	check a record	-	-
-session-poker.sh regression-run	free	run the regression and record its log	none: a whole run is not undone	-
+session-poker.sh regression-run	free	read the follower'"'"'s state	-	-
 session-poker.sh landing-report	free	print the landing report	-	-
 session-poker.sh release-note	free	render the release note	delete the file it names	-
 session-poker.sh promote	free	copy a durable record into the tracked home	delete the copy	-
