@@ -429,9 +429,16 @@ fc_page --preview
 expect_contains "BF-5 AC-4.3 three readings, a pass and two fails, and one diagnosis of one question: its line counts both" "3 readings, 1 pass of the loop" "$(cv_adv)"
 expect_contains "BF-5b …and the bottom line still names it" "$BF_SAID" "$(bf_bottom)"
 # fails-when: code in hooks or payload/scripts spells the review questions, so one added to PROOF_QUESTIONS goes unwalked.
-# A person's text may name them; lib/proof.sh, the home, is the search's positive control.
-BF_Q="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE '(^|[^<A-Za-z])(checks-)?evidence[ |](checks-)?adversarial[ |](checks-)?structure' hooks payload/scripts | tr '\n' ' ')"
-expect_eq "BF-6 hooks and payload/scripts walk and test the review questions only through lib/proof.sh's one list" "payload/scripts/lib/proof.sh " "$BF_Q"
+# The rule is tests/lib/lint.sh's ONCE rule `questions`, which every merge judges; lib/proof.sh, the home, is its positive
+# control, and a tree holding the home and a planted walk is the lint's.
+LINT_TMP="$TMPROOT/lint"; mkdir -p "$LINT_TMP" && . "$BIONIC_SCRIPTS_DIR/tests/lib/lint.sh"
+BF_T="$TMPROOT/bf-questions"; mkdir -p "$BF_T/hooks" "$BF_T/payload/scripts/lib"
+cp "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/proof.sh" "$BF_T/payload/scripts/lib/proof.sh"
+printf '%s\n' 'bf_walk() { for q in evidence adversarial structure; do echo "$q"; done; }' > "$BF_T/hooks/bf.sh"
+BF_Q="$(once_sites "$BIONIC_SCRIPTS_DIR" questions 2>&1 | cut -d: -f1 | LC_ALL=C sort -u | tr '\n' ' ')|$(once_judge "$BIONIC_SCRIPTS_DIR" questions 2>&1)"
+expect_eq "BF-6 hooks and payload/scripts walk and test the review questions only through lib/proof.sh's one list" "payload/scripts/lib/proof.sh |" "$BF_Q"
+expect_eq "BF-6b …and the lint names a planted walk by its site, with the home" "hooks/bf.sh:1 questions home=payload/scripts/lib/proof.sh" \
+  "$(once_judge "$BF_T" questions 2>&1 | awk '{ print $2, $3, $4 }')"
 fc_unpage "$FC_REC/bf-fail.md" "$FC_REC/bf-fail-2.md"
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its card asks what the gate owes"
