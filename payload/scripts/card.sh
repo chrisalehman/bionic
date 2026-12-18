@@ -2049,7 +2049,21 @@ _card_early_ctx() {  # <plan as given> -> 0 and the CF_* context, or 1 and CF_ER
 }
 
 _card_poke() {  # <verb> <args...> -> the poker's output, stdout and stderr, run as this session in the run's root; its rc
-  ( cd "$CF_ROOT" && exec env -u UNITS_LIVE_HEAD -u UNITS_READINGS_STATE CLAUDE_CODE_SESSION_ID="$CF_SID" "${BASH:-bash}" "$CF_POKER" "$@" ) 2>&1
+  ( cd "$CF_ROOT" && exec env -u UNITS_LIVE_HEAD -u UNITS_READINGS_STATE -u CARD_EARLY_JUDGED CLAUDE_CODE_SESSION_ID="$CF_SID" \
+      "${BASH:-bash}" "$CF_POKER" "$@" ) 2>&1
+}
+
+# The judge's answer for steps 6 to 8 that the caller handed in CARD_EARLY_JUDGED: a first line `head=<the head it
+# judged at>`, then what `judge 6 7 8` printed. Taken only at this card's head and only when every step's closing
+# `judged <N> exit <rc>` line is there; any other answer is no answer, and the card judges for itself.
+_card_judged_handed() {  # -> the judge's lines, 0; 1 when no readable answer was handed
+  local a="${CARD_EARLY_JUDGED:-}" n
+  [ "${a%%$'\n'*}" = "head=$CF_HEAD" ] || return 1
+  a="${a#*$'\n'}"
+  for n in 6 7 8; do
+    printf '%s\n' "$a" | /usr/bin/grep -Eq "^poker: judged $n exit [0-9]+\$" || return 1
+  done
+  printf '%s\n' "$a"
 }
 
 _card_early() {  # -> 0 when the page may render; 1 and CARD_EARLY_WHY on the first of the three facts that fails
@@ -2104,7 +2118,7 @@ CF_POST
   CF_SETTLE=""
   local judged b="" s x r
   local -a jo=() jr=()
-  judged="$(_card_poke judge 6 7 8)"
+  judged="$(_card_judged_handed)" || judged="$(_card_poke judge 6 7 8)"
   while IFS= read -r line; do
     case "$line" in
       "poker: judged "*) read -r _ _ s x r _ <<< "$line"
