@@ -2,7 +2,6 @@
 # tests/speed.test.sh — the speed tool times and counts what the host runs: each hook under the shell its first line names,
 # and every byte a command loads, the hold's facts file with the log's reads. The copy takes about half a minute to build.
 # Usage: bash tests/speed.test.sh
-# timed
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"

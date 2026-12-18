@@ -33,14 +33,16 @@ _follow_command() {
 }
 
 # follow_result <plan> <head> -> `<green|red>\t<log>\t<red files | ->` of <head>'s result: its `follow` event, else a
-# regression proof at it; rc 1 none, 2 unreadable.
+# regression proof at it; rc 1 none, 2 unreadable. FOLLOW_GOT is the line printed; FOLLOW_TIMED_AT is as _follow_proof_at
+# sets it, or `?` when the result came from the event and no proof was read.
 follow_result() {
   local rec out
+  FOLLOW_GOT="" FOLLOW_TIMED_AT='?'
   rec="$(line_record "${1:-}")" && bionic_need reader.sh reader_kinds || return 2
   out="$(reader_kinds "$rec" follow -v h="${2:-}" 'line_kv("head") == h {
       r = line_kv("result") "\t" line_kv("log") "\t" (line_kv("red") == "" ? "-" : line_kv("red")) }
     END { if (r != "") print r }')" || return 2
-  [ -z "$out" ] || { printf '%s\n' "$out"; return 0; }
+  [ -z "$out" ] || { FOLLOW_GOT="$out"; printf '%s\n' "$out"; return 0; }
   _follow_proof_at "$1" regression "${2:-}"
 }
 
@@ -49,16 +51,20 @@ follow_result() {
 follow_timed() { _follow_proof_at "${1:-}" timed "${2:-}"; }
 
 # _follow_proof_at <plan> <kind> <head> -> the newest <kind> proof at <head> as `<green|red>\t<log>\t<owed | ->`, green
-# when it owes nothing; rc 1 none, 2 unreadable.
+# when it owes nothing; rc 1 none, 2 unreadable. FOLLOW_GOT is that line, FOLLOW_TIMED_AT the same of the newest timed
+# proof at <head> (empty for none), read in the same pass: whether a timed run is owed at a version whose whole run is
+# read starts nothing more.
 _follow_proof_at() {
   local out
+  FOLLOW_GOT="" FOLLOW_TIMED_AT='?'
   bionic_need proof.sh proof_lines && out="$(proof_lines "$1")" || return 2
   out="$(printf '%s\n' "$out" | awk -v k="$2" -v h="$3" "$(proof_awk)"'
-    proof_fields($0) && PROOF_KIND == k && h != "" && index(h, PROOF_HEAD) == 1 {
-      r = (PROOF_OWED == "" ? "green" : "red") "\t" PROOF_EVIDENCE "\t" (PROOF_OWED == "" ? "-" : PROOF_OWED) }
-    END { if (r != "") print r }')"
-  [ -n "$out" ] || return 1
-  printf '%s\n' "$out"
+    proof_fields($0) && (PROOF_KIND == k || PROOF_KIND == "timed") && h != "" && index(h, PROOF_HEAD) == 1 {
+      r[PROOF_KIND] = (PROOF_OWED == "" ? "green" : "red") "\t" PROOF_EVIDENCE "\t" (PROOF_OWED == "" ? "-" : PROOF_OWED) }
+    END { printf "%s\037%s", r[k], r["timed"] }')" || return 2
+  FOLLOW_GOT="${out%%$'\037'*}" FOLLOW_TIMED_AT="${out#*$'\037'}"
+  [ -n "$FOLLOW_GOT" ] || return 1
+  printf '%s\n' "$FOLLOW_GOT"
 }
 
 # _follow_proven_at <plan> <root> <head> -> 0 when the newest whole run's proof stands at <head>, or prose alone
@@ -77,18 +83,6 @@ _follow_proven_at() {
 _follow_timed_owed() {
   _follow_command "$1" "$2" && [ "$FOLLOW_OWN" = runner ] || return 1
   git -C "$1" grep -q -I -e '^# timed[[:space:]]*$' "$2" -- 'tests/*.test.sh' 2>/dev/null
-}
-
-# follow_timed_due <plan> <root> -> F, and 0, when the build is quiet, the newest version is proven at F, F owes a timed
-# run and none has a result there; 1 when none is owed.
-follow_timed_due() {
-  local h
-  bionic_need run.sh plan_regression && [ "$(plan_regression "$1")" != no ] || return 1
-  h="$(line_head "$1")" && [ -n "$h" ] || return 1
-  bionic_need gate.sh gate_build_open && ! gate_build_open "$1" active || return 1
-  _follow_proven_at "$1" "$2" "$h" && [ -n "$FOLLOW_AT" ] && _follow_timed_owed "$2" "$FOLLOW_AT" || return 1
-  follow_timed "$1" "$FOLLOW_AT" >/dev/null; [ "$?" = 1 ] || return 1
-  printf '%s' "$FOLLOW_AT"
 }
 
 # follow_timed_said <plan> <root> <head> -> 0 printing what holds the release of a proven <head> back on its timed run:
@@ -110,16 +104,29 @@ follow_timed_said() {
   fi
 }
 
-# _follow_due <plan> <root> -> the head a run is owed at, and 0; 1 when none is.
-_follow_due() {
-  local h rc
+# _follow_owed <plan> <root> -> `whole <head>` when the newest version has no result and no whole run's proof stands
+# there; else `timed <F>` when that version is proven at F, F has no timed result, the build is quiet and F owes a timed
+# run; 1 when none is owed. A green result at the head proves it there, and its proofs, read once, say whether the
+# timed run has a result: a tick at a version already run and timed starts nothing more than one that asks the first.
+_follow_owed() {
+  local h rc t
   bionic_need run.sh plan_regression && [ "$(plan_regression "$1")" != no ] || return 1
   h="$(line_head "$1")" && [ -n "$h" ] || return 1
   _follow_command "$2" "$h" || return 1
   follow_result "$1" "$h" >/dev/null; rc=$?
-  [ "$rc" = 1 ] || return 1
-  ! _follow_proven_at "$1" "$2" "$h" || return 1
-  printf '%s' "$h"
+  case "$rc" in
+    0) case "$FOLLOW_GOT" in green$'\t'*) FOLLOW_AT="$h" ;; *) return 1 ;; esac ;;
+    1) _follow_proven_at "$1" "$2" "$h" || { printf 'whole %s' "$h"; return 0; }
+       [ -n "$FOLLOW_AT" ] || return 1
+       [ "$FOLLOW_AT" = "$h" ] || FOLLOW_TIMED_AT='?' ;;
+    *) return 1 ;;
+  esac
+  t="$FOLLOW_TIMED_AT"
+  if [ "$t" = '?' ]; then t="$(follow_timed "$1" "$FOLLOW_AT")"; [ "$?" != 2 ] || return 1; fi
+  [ -z "$t" ] || return 1
+  bionic_need gate.sh gate_build_open && ! gate_build_open "$1" active || return 1
+  _follow_timed_owed "$2" "$FOLLOW_AT" || return 1
+  printf 'timed %s' "$FOLLOW_AT"
 }
 
 # follow_ensure <plan> -> 0 when a follower started (DETACH_PID, FOLLOW_HEAD); 1 when none was owed or none could start.
@@ -129,7 +136,8 @@ follow_ensure() {
   FOLLOW_HEAD=""
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || return 1
   _line_held_live "$(_follow_lock "$rec")" && return 1
-  FOLLOW_HEAD="$(_follow_due "$plan" "$root")" || FOLLOW_HEAD="$(follow_timed_due "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
+  FOLLOW_HEAD="$(_follow_owed "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
+  FOLLOW_HEAD="${FOLLOW_HEAD#* }"
   bionic_need detach.sh detach_start && detach_able || return 1
   w="$(_follow_words "$rec")"
   mkdir -p "${w%/*}" 2>/dev/null && : >> "$w" || return 1
@@ -139,7 +147,7 @@ follow_ensure() {
 
 # follow_run <plan> -> one version run and recorded; 0 when it ran or none was owed, 1 refused or unwritten.
 follow_run() {
-  local plan="${1:-}" rec root lk h rc k=whole
+  local plan="${1:-}" rec root lk h rc k
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || return 1
   cd "$root" || return 1
   lk="$(_follow_lock "$rec")"
@@ -148,8 +156,8 @@ follow_run() {
   _FOLLOW_HELD="$lk"; _FOLLOW_LT=""; _FOLLOW_GATE=""
   trap '_follow_drop' EXIT
   trap 'exit 143' TERM
-  h="$(_follow_due "$plan" "$root")" || { k=timed; h="$(follow_timed_due "$plan" "$root")"; } \
-    || { printf 'follow: nothing owed\n'; return 0; }
+  h="$(_follow_owed "$plan" "$root")" || { printf 'follow: nothing owed\n'; return 0; }
+  k="${h%% *}"; h="${h#* }"
   printf '%s\n' "$h" > "$lk/head"
   printf '%s\n' "$k" > "$lk/kind"
   printf 'follow %s %s\n' "$k" "$h"

@@ -153,7 +153,7 @@ section "§TIMED: a file whose header says timed is left out of a whole run, and
 # A file that holds a clock against a limit cannot share a busy machine fairly, so the whole run leaves it to --timed, which
 # asks the gate as kind whole for each file. fails-when: the header unread, so a timed file runs in the whole run (TM1) or
 # --timed runs nothing marked (TM2); the mark read past the header (TM1); --timed asking as work, or two timed files at
-# once (TM2, TM3); the door refusing a timed file (TM4); --timed under another runner running (TM5); --timed over no marked file reading green (TM6); a real file that holds a clock left unmarked (TM8).
+# once (TM2, TM3); the door refusing a timed file (TM4); --timed under another runner running (TM5); --timed over no marked file reading green (TM6); a real file that holds a clock left unmarked, or one whose rows count marked (TM8, TM8b).
 rt_tplant() {  # <name> <header line|-> <body line|-> -> a suite that stamps its start and end in timed.log
   { printf '#!/bin/bash\n# tests/%s.test.sh — a fixture suite.\n' "$1"
     [ "$2" = - ] || printf '%s\n' "$2"
@@ -187,9 +187,10 @@ rt_timed --timed --only x.test.sh
 expect_eq "TM7 --timed beside --only is a usage error (exit 2) that runs nothing" "2|0" "$RC|$(rt_runs)"
 rm -f "$W/tests/tb.test.sh" "$W/timed.log"
 RT_DRY="$(cd "$REPO" && bash tests/run.sh --timed --dry-run 2>&1)"
-expect_eq "TM8 this tree's timed files are the ones that hold a clock against a limit" \
-  "hook-timeout.test.sh speed.test.sh time-target-2.test.sh time-target.test.sh" \
-  "$(printf '%s\n' "$RT_DRY" | awk -F'\t' '$1 ~ /\.test\.sh$/ { print $1 }' | LC_ALL=C sort | paste -sd' ' -)"
+RT_TF="$(printf '%s\n' "$RT_DRY" | awk -F'\t' '$1 ~ /\.test\.sh$/ { print $1 }')"
+expect_contains "TM8 this tree's timed files hold its clocks against their targets" "time-target-2.test.sh" "$RT_TF"
+expect_eq "TM8b …and none of the files whose rows count, so a change that adds starts is caught by the whole run" "" \
+  "$(printf '%s\n' "$RT_TF" | /usr/bin/grep -x -e time-target.test.sh -e hook-timeout.test.sh -e speed.test.sh || true)"
 
 section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"

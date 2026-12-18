@@ -1,6 +1,7 @@
 #!/bin/bash
-# tests/time-target.test.sh — the keys tt_part gives part 1 within their targets, and every key within its ceiling:
-#   §TIME     each key's least wall over the 11,701-line copy within its target, the tick's planted fold caught, the
+# tests/time-target.test.sh — every key within its ceiling, and the judge of its target; tests/time-target-2.test.sh,
+# which runs alone, times each key against it:
+#   §TIME     the tick's planted fold caught past its target (load only slows a run, so it cannot pass it), the
 #             targets' reader, and nothing left beside the log by any key
 #   §TOOL     tools/speed.sh's least=, its stop at a run within, the ready copy's tree
 #   §BUDGET   the turn end folding the log four times is caught on the speed tool's copies
@@ -11,7 +12,6 @@
 # suite's TMPDIR, outside any `.bionic` path, so the governing-skill wall answers the guard key's edit on its usual path.
 # ANTI-VACUITY: t2's red sits beside the tick's row on the same copy and the same reader; t3's two refusals beside the real
 # table read whole; each plant is proven planted once and taken out.
-# timed
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -35,11 +35,13 @@ tt_build 1900 & tt_build 11700 & wait
 FS="$(fl_copy 1900)"; FL="$(fl_copy 11700)"; BT_S="$FS"; BT_L="$FL"
 
 section "TIME — each timed command over the 11,701-line log within its bound"
-# fails-when: a key's least wall over the long log passes its target (T-<key>);
-# the log folded whole on the tick's path goes uncaught, as when the judge reads another command, another field than least=,
+# fails-when: the log folded whole on the tick's path goes uncaught, as when the judge reads another command, another field than least=,
 # or compares the other way (t2, planted); a key of the table with no target, or a target that is no number, passes, as when the
 # loop reads the targets' keys and not the table's (t3).
-tt_time_part 1
+TT_B="$(tt_bounds "$CEILINGS" "$TARGETS")"; TT_BR=$?
+TT_KEYS="$(fl_keys "$CEILINGS")"; TT_KN="$(printf '%s\n' $TT_KEYS | grep -c .)"
+expect_eq "T meta: every key of the table has a number for its target, read from a file in seconds" "0 $TT_KN" \
+  "$TT_BR $(printf '%s\n' "$TT_B" | awk 'NF == 2 { n++ } END { print n + 0 }')"
 # One whole fold costs the tick about half a second here, inside the margin a target keeps; twenty pass it.
 TT_PLANT='    bionic_need reader.sh reader_facts && for _tt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do reader_facts "$POKER_RUN_PLAN" >/dev/null; done'
 anchor insert hooks/poker/tick.sh '    [ -z "$LT_REC" ] || { bionic_need line.sh line_held && bionic_need reader.sh reader_kept_read; }' "$TT_PLANT" "$SANDBOX/tick.sh"
@@ -98,7 +100,7 @@ section "TOOL — the speed tool's least, its stop at a run within, and the read
 # fails-when: the median line's least= is not the least of its valid walls (W-LEAST); SPEED_WITHIN stops before a run within
 # or runs on past one (W-WITHIN); the ready copy links a tree the launch did not make, so a dangling link stands where its
 # fallback should run (W-TREE).
-expect_eq "W-LEAST each median line's least= is the first of its sorted walls" "$((TT_PN + 1)) 0" \
+expect_eq "W-LEAST each median line's least= is the first of its sorted walls: the planted tick's" "1 0" \
   "$(cat "$SPD"/time/*.line 2>/dev/null | awk '{ w = l = "-"; for (i = 1; i <= NF; i++) { if ($i ~ /^walls=\[/) { w = substr($i, 8); sub(/\]$/, "", w) } else if ($i ~ /^least=/) l = substr($i, 7) }
     n++; if (w == "-" || w != l) bad++ } END { print n + 0, bad + 0 }')"
 tt_runs() { SPEED_DIR="$FL" SPEED_WITHIN="$1" SPEED_LOAD_WAIT=0 bash "$SPT" time opening 3 2>/dev/null | sed -n 's/^median .* runs=\([0-9]*\) .*/\1/p'; }
