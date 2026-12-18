@@ -705,6 +705,10 @@ section "§REPLY: one reply is one write, and 'approved' is the release card's a
 RP_KEPT="$RS_H|$RS_P"; RP_H="$(s57_commit "$VG_WT" lib/c.sh C4)"; RS_H="$RP_H"; RS_P="$VG_DIR/release-approval-${RS_H:0:8}.md"
 printf 'Gating: 3 passed, 0 failed\n' | regression_fixture "$PVG" "$VG_DIR/whole-c4.log" "$RP_H" 0 0
 poke "$RVG" proof-add regression record/wave-01-fixture/whole-c4.log
+# C4 is a code change, and a release is approved only on a version each question's newest range has read to its end.
+for rp_q in evidence adversarial structure; do
+  sp_fact "$PVG" "proved: kind=review head=$RP_H at=2026-10-22T12:00:00Z evidence=record/wave-01-fixture/rp-$rp_q.md question=$rp_q reader=critic result=pass scope=whole"
+done
 rs_page 'key=approve:release|default=approve release|other=-|pick=default|choices=approve/withhold|why=-'
 rs_typed 'approved'; RS_M1="$RS_ID"
 poke "$RVG" reply
@@ -1042,8 +1046,9 @@ POKE_BOUND="$RP_BOUND_WAS"
 
 section "§LATER-RECORD: a review row of a question already read is given that reading's own record, the next free numbered name"
 # On the single-rigor plan of §REVIEW-FILES the rendered Files name one record per question. A question with a
-# registered reading is named `critic-<q>-<n>.md`, n the next number from 2 past its newest reading's; a question
-# with none keeps `critic-<q>.md`, so the three questions of one row are numbered each on its own.
+# registered reading is named for the record of its newest reading, `critic-<q>.md` or a numbered `critic-<q>-<n>.md`
+# an earlier pass left, since a later read adds its range to that record; a question with none keeps `critic-<q>.md`,
+# so the three questions of one row are named each on its own.
 LR_REC="$VC_REC"
 lr_cell() { s48_row "$VC_P" "$1" | cut -d'|' -f"$2"; }  # <row> <8 Files | 9 artifact>
 lr_read() {  # <record name> <question> -> a registered passing reading of <question> in the record folder
@@ -1051,16 +1056,16 @@ lr_read() {  # <record name> <question> -> a registered passing reading of <ques
 }
 lr_read critic-evidence.md evidence
 TA_PASTE=1 ta_add "$VC" T14 6 review "the critic's second read. The critic reads the run again." critic — 30 REQ-1 — head
-expect_eq "LR-1 AC-7.1 a review row of a question with one registered reading names the second reading's record, the other questions' first"   "0|$LR_REC/critic-evidence-2.md, $LR_REC/critic-adversarial.md, $LR_REC/critic-structure.md" "$RC|$(lr_cell T14 8)"
+expect_eq "LR-1 AC-7.1 a review row of a question with one registered reading names that reading's record, to take the next range, the other questions' first"   "0|$LR_REC/critic-evidence.md, $LR_REC/critic-adversarial.md, $LR_REC/critic-structure.md" "$RC|$(lr_cell T14 8)"
 verb_said
-expect_eq "LR-1b …its artifact cell, the record its landing takes, is that second record" "$LR_REC/critic-evidence-2.md" "$(lr_cell T14 9)"
+expect_eq "LR-1b …its artifact cell, the record its landing takes, is that same record" "$LR_REC/critic-evidence.md" "$(lr_cell T14 9)"
 lr_read critic-evidence-2.md evidence; lr_read critic-adversarial.md adversarial
 TA_PASTE=1 ta_add "$VC" T15 6 review "the critic's third read. The critic reads the run again." critic — 30 REQ-1 — head
-expect_eq "LR-2 …a question read twice is named for its third reading, one read once for its second, one unread for its first"   "0|$LR_REC/critic-evidence-3.md, $LR_REC/critic-adversarial-2.md, $LR_REC/critic-structure.md|$LR_REC/critic-evidence-3.md" \
+expect_eq "LR-2 …a question whose newest reading is a numbered record is named for it, one read once for its own record, one unread for its first"   "0|$LR_REC/critic-evidence-2.md, $LR_REC/critic-adversarial.md, $LR_REC/critic-structure.md|$LR_REC/critic-evidence-2.md" \
   "$RC|$(lr_cell T15 8)|$(lr_cell T15 9)"
 poke "$VC" brief T15 lr-T15
 LR_BRIEF="$(cat "$VC/$VC_REC/briefs/lr-T15.md" 2>/dev/null)"
-expect_contains "LR-3 the brief of that row names the third reading as its expected artifact" "Expected artifact: $LR_REC/critic-evidence-3.md" "$LR_BRIEF"
+expect_contains "LR-3 the brief of that row names the newest reading's record as its expected artifact" "Expected artifact: $LR_REC/critic-evidence-2.md" "$LR_BRIEF"
 TA_PASTE=1 ta_add "$VC" T16 6 review "the critic's read of the code. The critic reads the code once." critic — 30 REQ-1 — --questions structure
 expect_eq "LR-4 a row declaring only structure, read none, is named for the first reading, though the others were read" \
   "0|$LR_REC/critic-structure.md" "$RC|$(lr_cell T16 8)"
