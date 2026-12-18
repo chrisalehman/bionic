@@ -775,7 +775,7 @@ BK_REFS="$(git -C "$RK" for-each-ref --format='%(refname) %(objectname)')|$(git 
 expect_true "(BK-pre) the red version's whole run ends and its search ends" bk_red "$RK" 2
 expect_eq "(BK1) AC-3.1 T1 and T2 green alone and red together: the later merge is named, with its rows, test and red head" \
   "$KK2|T2|b.test.sh|$KK3" "$(bk_f "$RK" break merge)|$(bk_f "$RK" break rows)|$(bk_f "$RK" break test)|$(bk_f "$RK" break head)"
-expect_eq "(BK2) …its log shows the test failing, and the event holds no revert and no reason" "1|||" \
+expect_eq "(BK2) …its log shows the test failing, and the event holds no revert and no reason" "1|||0" \
   "$(/usr/bin/grep -c '^FAIL: b reads lib' "$(bk_f "$RK" break log)")|$(bk_f "$RK" break revert)|$(bk_f "$RK" break why)|$(bk_ev "$RK" break | /usr/bin/grep -c 'revert=')"
 expect_eq "(BK3) AC-3.3 nothing is reverted: the head, every ref, the tree list and the checkout are as they were, no task returned, no revert begun" \
   "$KK3|$BK_REFS||0|0|0" "$(ll_head "$RK")|$(git -C "$RK" for-each-ref --format='%(refname) %(objectname)')|$(git -C "$RK" worktree list | awk 'END { print NR }')|$(git -C "$RK" status --porcelain)|$(fw_n "$RK" returned)|$(for t in $(git -C "$RK" worktree list --porcelain | sed -n 's/^worktree //p'); do git -C "$t" rev-parse -q --verify REVERT_HEAD; done | awk 'END { print NR }')|$(git -C "$RK" rev-list --count "$KK3..HEAD")"
