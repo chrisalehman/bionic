@@ -168,7 +168,9 @@ section "§CORRECTION-LAND: a correction's tree lands onto the working branch wh
 # the dispatch wall writes, its commit is made in its tree, and it lands through ready and the line's carry. The host's
 # merge is the stand-in's; the other person's commit is pushed from a clone of the bare remote before the merge. A busy
 # machine is the world's gate held full by an admitted whole request when ready is said, freed once the landing's own
-# request waits behind it: the carry outlives any wait a clock would have set.
+# request waits behind it: the carry outlives any wait a clock would have set. The machine under that gate is planted
+# quiet: a gate on the host's reading waits while the host is busy, as it is whenever this file runs beside others.
+world_machine 8 8192 30 1.0
 CL_SW="$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh"
 cl_world() {  # <name> <merge|squash|side|open> -> the world, the first request merged the named way (open: not), T9 in its plan
   prr_watch_world "$1"
@@ -268,6 +270,8 @@ door_run "$R" env CLAUDE_CONFIG_DIR="$CL_CFG" bash "$DOOR_POKER" correction; CL_
 expect_eq "CL-4 AC-16.2 a correction of the entry alone: refused by publish until the person's request is recorded, then sent on it with no approval at its head, as the next request" \
   "1|0|0|https://example.invalid/pull/2" "$CL_P0|$CL_CR|$DOOR_RC|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -4 | sed 's/^/    | /'
+expect_eq "CL-5 each request the world's gate admitted read the planted machine, never the host's load" "1.0" \
+  "$(sed -n 's/^load=//p' "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | sort -u | paste -sd' ' -)"
 
 section "§CARRY-END: the wait for a queued landing ends on its check's own end, and a check that ended with no carry is said"
 # fails-when: the wait returns while the check still runs and has not said carried; or a check that ended with no carried
