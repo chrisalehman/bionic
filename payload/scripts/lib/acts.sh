@@ -10,8 +10,8 @@ ACTS_TABLE='git push	ask	push to the host	none from here: a push leaves this mac
 git tag	ask	make or delete a tag	git tag -d <name>, while it is not pushed	a tag=gate:* approve:tag
 gh pr create	ask	open a pull request on the host	gh pr close <number>, seen by everyone watching	-
 gh pr merge	ask	merge a pull request on the host	none from here: the merge is on the host	a merge=hold:merge approve:merge
-session-poker.sh publish	ask	push the working branch and open its pull request	none from here: the push and the request are on the host	the release=approve:release
-session-poker.sh correction	ask	correct the published release entry, so publish carries the changed lines with no new approval	none once published	-
+session-poker.sh release	ask	approve the release, push the working branch to the host and open its pull request, of version	none from here: the push and the request are on the host	the release=approve:release
+session-poker.sh correction	ask	correct the release entry, so release carries the changed lines with no new approval	none once published	-
 session-poker.sh waive	ask	waive a failed review or criterion, so it counts as passed	none: no verb lifts a waiver	-
 session-poker.sh approve raise	ask	raise a limit you set	none: no verb lowers it	-
 session-poker.sh check-from	ask	choose the commit the release checks start from	session-poker.sh check-from <another commit>	the judge'"'"'s move=approve:judge approve:check-from
@@ -30,13 +30,13 @@ session-poker.sh share	free	set this machine'"'"'s share of cores	session-poker.
 session-poker.sh handoff	free	write the handoff document	delete the file it names	-
 session-poker.sh rule	free	record a ruling for a writer	session-poker.sh rule <writer> with the new ruling	-
 session-poker.sh rulings	free	list the rulings	-	-
-session-poker.sh reply	free	replay the release card'"'"'s replies	none: each replayed verb says its own way back	-
 session-poker.sh order	free	put an order that stops new suites	session-poker.sh order lift	-
 session-poker.sh reviews-part	free	commit the reviews part of the release entry	git revert <the commit>	-
 session-poker.sh decisions	free	put, rule or list a decision	session-poker.sh decisions put <D> again	-
 session-poker.sh asks	free	close an open question with a reason	none needed: the question opens again at its next act	-
 session-poker.sh bypass	free	record an act done by hand	none: the record stands	-
-session-poker.sh end	free	end the run	none yet	-
+session-poker.sh end	free	end the run	session-poker.sh reopen	-
+session-poker.sh reopen	free	open the ended run again	session-poker.sh end	-
 session-poker.sh instruct	free	record an instruction	session-poker.sh instruct lift <I>	-
 session-poker.sh standing	free	open or lift an early yes	session-poker.sh standing lift <n>	-
 session-poker.sh withdraw	free	take a row out of the landing line	spawn-worktree.sh ready, from its writer	-

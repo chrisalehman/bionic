@@ -84,10 +84,10 @@ expect_contains "JUDGE-4b the Tests line sets the whole run in the head's place,
 FC_J4M="$(fc_mu "$FC_J4")"; fc_plan "$(fc_floor "$FC_B")
 $(fc_reads "$FC_C")"
 expect_eq "JUDGE-4d …proof_merge_ask exits 1 at that head, printing nothing; over a whole run at B it asks at the code head C, naming the commit no run proved and T1, whose landing the log holds" "rc=1|1 of 1 landing not covered since green at ${FC_B:0:8}: ${FC_C:0:8}; commit ${FC_C:0:12} (row T1) is not proved: it changes code past the last whole run|rc=0" "$FC_J4M|$(fc_mu "$FC_C")"
-fc_plan "$FC_GOOD"; fc_page; fc_typed "$FC_WD"
-fc_reply; FC_J4_REPLY="$RC"
+fc_plan "$FC_GOOD"; fc_page
+fc_approved; FC_J4_REPLY="$RC"
 fc_c8
-expect_eq "JUDGE-4e …the reply that takes every default replays (exit 0), approving the release, and current 8 --check is admitted (exit 0)" "0|1|0" "$FC_J4_REPLY|$(fc_nrel)|$(ck_ans)"
+expect_eq "JUDGE-4e …the release approved there, as release records it (exit 0), current 8 --check is admitted (exit 0)" "0|1|0" "$FC_J4_REPLY|$(fc_nrel)|$(ck_ans)"
 ck_said
 fc_reset; fc_retype; fc_unpage
 fc_published T1 "$FC_C" > "$FC_SEED"
@@ -99,18 +99,17 @@ fc_c8
 FC_J3_PRE="$RC|$OUT"
 expect_eq "JUDGE-3 precondition: the head is past the whole run, the card renders (exit 0), its table holds no release approval and it says the release is not asked" "0||yes" "$FC_RC|$FC_J3N|$(fc_has "$(fc_out fc_flat)" 'is not asked: the version')"
 expect_contains "JUDGE-3b …current 8 --check refuses before any reply, naming the follower as the exit" "needs: the follower — " "$FC_J3_PRE"
-fc_typed_id approved 60000000-0000-4000-8000-000000000003; fc_ap release
-expect_eq "JUDGE-3d approve release on that head is refused (exit 1), writing no release line and naming the follower" "1||yes" "$RC|$(fc_appr release)|$(fc_has "$OUT" 'approved only on a proven version')"
+fc_release
+expect_eq "JUDGE-3d release on that head is refused (exit 1), writing no release line and naming the follower" "1||yes" "$RC|$(fc_appr release)|$(fc_has "$OUT" 'only on a proven version')"
 fc_c8
 expect_eq "JUDGE-3e …and current 8 --check still refuses (exit 0: would refuse), on the regression alone" "1|1" "$(ck_ans)|$(printf '%s\n' "$OUT" | gc -E '^regression	unproved	')"
 expect_contains "JUDGE-3f …naming the next step" "the next tick starts it" "$OUT"
 fc_plan "$FC_GOOD"; fc_page
 FC_J3N="$(fc_dec release)"
-FC_J3M="${FC_J3N:-0} approve"
-fc_typed "$FC_J3M"
-fc_reply
-expect_eq "JUDGE-3g a whole run at the working head proves it: the card asks the release, and reply ${FC_J3M} replays it (exit 0), writing the approval" "yes|0|1" "$([ -n "$FC_J3N" ] && echo yes)|$RC|$(fc_nrel)"
-expect_eq "JUDGE-3i …closing the release's ask on the person's ledger" "" "$(fc_owed | /usr/bin/grep -x 'approve:release')"
+FC_J3A="$(fc_owed | /usr/bin/grep -cx 'approve:release')"
+fc_release
+expect_eq "JUDGE-3g a whole run at the working head proves it: the card asks the release, and release is not refused on the version: it goes on to the push, which ends at the missing remote (exit 4)" "yes|1|4|yes" "$([ -n "$FC_J3N" ] && echo yes)|$FC_J3A|$RC|$(fc_has "$OUT" 'no remote named origin')"
+fc_approved
 fc_c8
 expect_eq "JUDGE-3j …after which current 8 --check passes (exit 0)" "0" "$(ck_ans)"
 ck_said
@@ -146,14 +145,14 @@ fc_retype; fc_unpage
 fc_plan "$(fc_floor "$FC_C" a.test.sh)
 $(fc_reads "$FC_C")"
 expect_eq "WORD-2 precondition: the whole run at C left a.test.sh red and nothing greened it since: the judge reads the head owed" "owed" "$(fc_judged)"
-fc_typed_id approved 60000000-0000-4000-8000-000000000001; fc_ap release
-expect_eq "WORD-2d the typed answer approves nothing at an owed head (exit 1), naming that only a proven version is approved" "1|0|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" 'approved only on a proven version')"
-fc_relask; fc_ap release
+fc_release
+expect_eq "WORD-2d release approves nothing at an owed head (exit 1), naming that only a proven version is approved" "1|0|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" 'only on a proven version')"
+fc_relask; fc_release
 fc_c8
 expect_eq "WORD-2e with the release's ask open the approval is refused as well, and current 8 --check refuses (exit 0: would refuse) on the regression owed" "0|1|owed" "$(fc_nrel)|$(ck_ans)|$(fc_regline | cut -f2)"
 expect_contains "WORD-2f …the refusal names the pass as the exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_regline)"
 expect_absent "WORD-2g …and names no reply" "reply" "$(fc_regline)"
-expect_eq "WORD-3c AC-4.4 one predicate: what the card asks, what approve admits and what publish leaves the machine on are all proof_unproven, defined once; no settlement and no merge-unproved name is left in the code" "1|1|1|1|0" \
+expect_eq "WORD-3c AC-4.4 one predicate: what the card asks and what release approves and leaves the machine on are proof_unproven, defined once; no settlement and no merge-unproved name is left in the code" "1|1|0|1|0" \
   "$(gc '^proof_unproven()' "$FC_LIB/proof.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/plan.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/proof.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/line.sh")|$(cat "$FC_LIB/proof.sh" "$BIONIC_HOOKS_DIR"/poker/*.sh "$FC_LIB/../card.sh" | gc -E 'merge-unproved|proof_settle_asked|proof_settled')"
 
 section "§IN-PLACE: with no whole run at the head the Tests line names what stands in its place: the last whole run's count and head, the landings since, and each of its reds with the landing that ran it green since"
@@ -210,7 +209,7 @@ fc_plan "$(fc_floor "$FC_B" a.test.sh)
 $(fc_reads "$FC_C")"
 expect_eq "OF-1 a whole run at B left a.test.sh red and T1's code at C has no run: the judge reads the head owed, naming the suite" "owed	a.test.sh" "$(fc_fj)"
 expect_eq "OF-1b …proof_merge_ask exits 2 there, printing the owed suite and no merge line" "a.test.sh|rc=2" "$(fc_mu "$FC_R")"
-fc_relask; fc_typed_id approved 60000000-0000-4000-8000-000000000002; fc_ap release
+fc_relask; fc_release
 fc_c8
 expect_eq "OF-3 the release is refused at an owed head, none written: current 8 --check refuses (exit 0: would refuse) on the regression owed, never covered" "0|1|owed" "$(fc_nrel)|$(ck_ans)|$(fc_regline | cut -f2)"
 expect_contains "OF-3b …naming the pass or a fix row as the exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_regline)"
@@ -234,15 +233,14 @@ $(fc_reads "$FC_C")" "" fc_ua_row
 }
 for FC_UAS in pending dropped; do
   fc_ua "$FC_UAS"; fc_page; FC_UAN="$(fc_dec release)"
-  FC_UAM="${FC_UAN:-0} approve, rest default"; fc_typed "$FC_UAM"
-  fc_reply
-  expect_eq "UA-1 AC-4.4 integrate row $FC_UAS: the card asks no release and no merge-unproved on a version no whole run proves, and the reply naming none is refused (exit 1) with no release approval written" \
+  fc_release
+  expect_eq "UA-1 AC-4.4 integrate row $FC_UAS: the card asks no release and no merge-unproved on a version no whole run proves, and release is refused (exit 1) with no release approval written" \
     "|0|1|0" "$FC_UAN|$(fc_keys | gc merge-unproved)|$RC|$(fc_nrel)"
 done
 FC_AT='|by=me|at=2026-10-12T14:00:00Z'; fc_plan "$FC_GOOD"; printf 'run/v1|ev=approval|key=release|head=%s%s\n' "$FC_R" "$FC_AT" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
-FC_S0="$(cksum < "$PFC")"; fc_ap release; FC_UA1="$RC|$(cksum < "$PFC")"
+FC_S0="$(cksum < "$PFC")"; fc_ap release; FC_UA1="$RC|$(cksum < "$PFC")|$(fc_has "$OUT" 'release <version> approves it')"
 fc_plan "$(fc_floor "$FC_B")" '/|ev=approval|key=step3|/d'; printf 'run/v1|ev=approval|key=step3%s\n' "$FC_AT" >> "$FC_LOG"; FC_S1="$(cksum < "$PFC")"; fc_ap plan
-expect_eq "UA-1b an approval the log holds at the working head is not given again (exit 1); the plan's repeat answers already done (exit 0); the plan unchanged by either" "1|$FC_S0|0|$FC_S1" "$FC_UA1|$RC|$(cksum < "$PFC")"
+expect_eq "UA-1b approve release is no verb (exit 2), naming release <version>; the plan's repeat answers already done (exit 0); the plan unchanged by either" "2|$FC_S0|yes|0|$FC_S1" "$FC_UA1|$RC|$(cksum < "$PFC")"
 fc_plan "$FC_GOOD" 's/| approval:merge |/| approval:merge, approval:size-room |/'; fc_page
 expect_eq "UA-2 a size room an open row waits on is no numbered answer: the card names the command that states it" "0|yes|0" \
   "$FC_RC|$(fc_has "$(fc_out fc_flat)" 'reply "size-room <n>"')|$(fc_keys | gc size-room)"
@@ -464,9 +462,9 @@ expect_contains "TASK-2b …and at single the row the evidence review did not co
 fc_c8
 expect_eq "TASK-3 with the card unanswered, current 8 --check refuses (exit 0: would refuse), naming the row awaiting its person" "1|yes" "$(ck_ans)|$(fc_has "$OUT" 'AC-1.1 awaits its person')"
 expect_contains "TASK-4 …and the close refuses on it" "facts: WOULD REFUSE — no approved: release line names a head" "$(fc_close)"
-fc_typed "$FC_WD"; fc_reply; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_R|")"
+fc_approved; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_R|")"
 fc_c8
-expect_eq "TASK-5 the person's typed reply approves the release at the head (exit 0), and current 8 --check is admitted" "0|1|0" "$FC_TR|$(ck_ans)"
+expect_eq "TASK-5 the release approved at the head, as release records it (exit 0), current 8 --check is admitted" "0|1|0" "$FC_TR|$(ck_ans)"
 expect_eq "TASK-6 …and the close reads every fact holding" "facts: every fact the run owes holds at $FC_R" "$(fc_close)"
 FC_TF="$(s57_commit "$RFC" lib/x.sh 'T5: a fix past the approval')"
 printf 'question: adversarial\nresult: fail\nscope: whole\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the value is lost\nsentence: 1 the value you saved is lost\n\nwhat the reader found\n' \
@@ -478,8 +476,8 @@ fc_c8
 expect_eq "TASK-7 a fix past the approved head, its review failing: current 8 refuses on the review alone (exit 0: would refuse), and the card drawn there puts the release again (exit 0)" \
   "1|1|0|0|1" "$(ck_ans)|$(printf '%s\n' "$OUT" | gc '^review	adversarial	.*failing')|$(printf '%s\n' "$OUT" | gc 'approved for release')|$FC_TK"
 expect_contains "TASK-8 …with no reply the close refuses, naming both heads" "the working head ${FC_TF:0:12} is not the head the user approved for release, ${FC_R:0:12}" "$(fc_close)"
-fc_typed "$FC_WD"; fc_reply; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_TF|")"; fc_c8
-expect_eq "TASK-9 the typed reply renews the approval at the fix's head (exit 0); current 8 --check and the close pass" \
+fc_approved; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_TF|")"; fc_c8
+expect_eq "TASK-9 the release approved again at the fix's head (exit 0); current 8 --check and the close pass" \
   "0|1|0|facts: every fact the run owes holds at $FC_TF" "$FC_TR|$(ck_ans)|$(fc_close)"
 fc_reset
 fc_retype; fc_unpage "$FC_REC/adversarial-fail.md"
@@ -540,11 +538,7 @@ FC_RIGOR=single; ag "$AG_S" fc_task
 expect_eq "AGREE-A5 single rigor, a row awaiting its person: owed by both; the advance refuses" "row:AC-1.1|row:AC-1.1|1" "$AG"
 ag_rounds() { fc_on_log owed_rounds "row:AC-1\.1" "$PFC" "$RFC" | cut -f2,3 | paste -sd' ' -; }
 fc_page; AG_N="$(ag_rounds)"
-fc_typed "$FC_WD"; fc_reply; AG_R="$RC"
-expect_eq "AGREE-A5a (st9b) the card's acting render opens the row: ask it puts, one round over two renders, and the reply closes it" \
-  "1	open|1	closed" "$AG_N|$(ag_rounds)"
-fc_unpage; ag_read
-expect_eq "AGREE-A5b …confirmed by the reply (exit 0): nothing owed, the advance admitted" "0|||0" "$AG_R|$AG"
+expect_eq "AGREE-A5a (st9b) the card's acting render opens the row: ask it puts, one round over two renders" "1	open" "$AG_N"
 ag_c() { fc_ap AC-1.1; AG_C="$AG_C|$RC|$(fc_appr AC-1.1 | grep -c .)"; }
 ag_confirm() { fc_on_log owed_answers_of "row:AC-1.1" "$PFC" "$RFC" | grep ' confirm$'; }
 fc_unpage; fc_plan "$AG_S" "" fc_task; AG_C=; ag_c; fc_page; fc_typed_id "$(ag_confirm)" 60000000-0000-4000-8000-000000000003; ag_c

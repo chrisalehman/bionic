@@ -2711,14 +2711,9 @@ _card_release_findings() {
 }
 
 _card_release_end() {
-  local l
-  if [ -n "$RLK_preview" ]; then printf 'Preview only: nothing is recorded, and reply cannot act on it.\n'; return 0; fi
-  [ "$RL_N" -gt 0 ] || return 0
-  _card_split "${RLK_reply%%$'\n'*}"
-  l="Reply \"${CARD_CELLS[2]:-approved}\" (or \"${CARD_CELLS[3]:-all recommended}\"), \"${CARD_CELLS[4]:-all default}\", or by number, as \"1 ${CARD_CELLS[1]:-}, rest default\"."
-  _bionic_cols_into "$l"
-  [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ] || l="Reply \"${CARD_CELLS[2]:-approved}\", \"${CARD_CELLS[4]:-all default}\", or by number, as \"1 ${CARD_CELLS[1]:-}, rest default\"."
-  _card_line "$l"
+  if [ -n "$RLK_preview" ]; then printf 'Preview only: nothing is recorded.\n'; return 0; fi
+  _card_split "${RLK_title%%$'\n'*}"
+  _card_line "To release, release ${CARD_CELLS[2]:-<version>} asks you once: yes approves it, pushes and opens the pull request."
 }
 
 CARD_RELEASE_SECTIONS='bottom|Bottom line

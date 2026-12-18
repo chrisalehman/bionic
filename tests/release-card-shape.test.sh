@@ -152,7 +152,7 @@ kw_draw() {  # <record path> -> `<rc>|<count lines drawn>|<lines on stderr>` for
 ln -s /dev/null "$SANDBOX/kw-link.md"
 expect_eq "KIND-11 a record that cannot be written, a link or a missing folder, still draws its counts and says so once on stderr, as a written one draws them silently" \
   "0|1|0 0|1|1 0|1|1" "$(kw_draw "$SANDBOX/kw.md") $(kw_draw "$SANDBOX/kw-link.md") $(kw_draw "$SANDBOX/no-such-folder/kw.md")"
-expect_eq "KIND-7 the table holds no row for the raw hand-holds line, and each of the four numbered decisions marks one answer its default, never the dead default none" "0|4|4|0" \
+expect_eq "KIND-7 the table holds no row for the raw hand-holds line, and each of the three numbered decisions (the release not asked on its unproven version) marks one answer its default, never the dead default none" "0|3|3|0" \
   "$(printf '%s\n' "$KINDS" | gc '^handholds	')|$(gc '^[0-9]\. ' "$ACT_OUT")|$(gc -E '^   - [a-z][a-z ,]* \((recommended, )?default\): ' "$ACT_OUT")|$(gc 'default: none' "$CARD_SH")"
 # The evidence piece pass and the evidence whole pass both raise the version the close's check prints.
 KD_T="the release landing changes the version the close's check prints"

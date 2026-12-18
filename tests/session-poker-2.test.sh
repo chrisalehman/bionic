@@ -50,6 +50,26 @@ expect_eq "GV-5 …and none outside the seal's record names its ask" "" \
   "$(/usr/bin/grep -rn --exclude=seal.sh 'seal:changed' "${S36_DIRS[@]}")"
 
 
+section "§REOPEN: a run ended and reopened reads as it did before, and neither asks (AC-10.4)"
+# fails-when: end asks or waits on a message, or moves something reopen does not bring back; reopen leaves the run read
+# ended by the reader or by the keys file every call reads; or reopen of a run not ended writes anything.
+RRO="$(make_repo reopen)"; git -C "$RRO" commit -q --allow-empty -m init; ROP="$(s34_plan "$RRO" 4)"; ROL="$(run_log "$ROP")"
+ro_step() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$ROP" step | paste -sd' ' -; }
+ro_keys() { bash -c '. "$1/payload/scripts/lib/loader.sh" && bionic_need run.sh _run_keys && _run_keys "$2" && printf "%s" "$KEYS_STATE"' _ "$BIONIC_SCRIPTS_DIR" "$ROP"; }
+RO_BEFORE="$(ro_step)"; RO_SUM="$(cksum < "$ROL")"
+poke "$RRO" reopen
+expect_eq "RO-0 precondition: the run reads open, and reopen of a run not ended is refused (exit 1), its log unchanged" \
+  "yes|1|$RO_SUM" "$(case "$RO_BEFORE" in (*state=open*) echo yes ;; esac)|$RC|$(cksum < "$ROL")"
+poke "$RRO" end
+expect_eq "RO-1 end ends the run at once (exit 0), one abandon event, read abandoned by the reader and the keys file, its undo printed" \
+  "0|1|yes|abandoned|1" "$RC|$(/usr/bin/grep -c '|ev=abandon|' "$ROL")|$(case "$(ro_step)" in (*state=abandoned*) echo yes ;; esac)|$(ro_keys)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'undo: bash .*session-poker.sh reopen')"
+poke "$RRO" reopen
+expect_eq "RO-2 reopen (exit 0) reads the run as it did before the end, by the reader and the keys file, its undo printed" \
+  "0|$RO_BEFORE|open|1" "$RC|$(ro_step)|$(ro_keys)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'undo: bash .*session-poker.sh end')"
+poke "$RRO" end; RO_E="$RC"; poke "$RRO" reopen
+expect_eq "RO-3 a second end and reopen read the same: two ends, each cancelled, and the run open" "0|0|2|2|$RO_BEFORE" \
+  "$RO_E|$RC|$(/usr/bin/grep -c '|ev=abandon|' "$ROL")|$(/usr/bin/grep -c '|ev=cancel|of=abandon|' "$ROL")|$(ro_step)"
+
 section "Section 37: the release fills once its waits are met, at any step; task-add keeps author text byte for byte"
 R37A="$(make_repo s37-held)"; new_roster "$R37A"
 sp_plan_at_step "$R37A" 5 \

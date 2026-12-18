@@ -37,7 +37,7 @@ prr_case() {
 }
 prr_head() { git -C "$R" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
 # prr_approve <head> -> <head> proven (`rh_prove`: the world's branch carries no suite) and the release approved at it, as
-# the approve verb records it: the verb approves only a proven version, and publish leaves the machine only on one.
+# release records it: release approves and leaves the machine only on a proven version.
 prr_approve() {
   rh_prove "$P" "$1" && bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved' _ "$PRR_LIB" "$P" "$1"
 }
@@ -45,7 +45,7 @@ prr_code() {  # -> one commit of code on the working branch: past an approval, i
   printf 'rehearsal_landed() { return 0; }\n# %s\n' "$RANDOM" >> "$R/payload/scripts/lib/said.sh"
   git -C "$R" add -A && git -C "$R" commit --quiet -m "a library change"
 }
-prr_publish() { door_run "$R" env PATH="$RH_GHPATH" bash "$DOOR_POKER" publish; }
+prr_publish() { door_run "$R" env PATH="$RH_GHPATH" bash "$DOOR_POKER" release "$DOOR_VERSION"; }
 prr_remote_heads() { git -C "$B" for-each-ref --format='%(refname:short)' refs/heads | paste -sd' ' -; }
 prr_gh_log() { cat "$HD/bin/gh.log" 2>/dev/null; }
 prr_pr_events() { /usr/bin/grep -c '|ev=published|part=pr|' "$L" 2>/dev/null | tr -d ' '; }
