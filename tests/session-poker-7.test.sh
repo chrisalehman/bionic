@@ -381,7 +381,6 @@ qs_ready() { qs_ev ready "row=$1" "name=wx-$1" "commit=$QS_C" "branch=wt/$1" "tr
 qs_ready T1; qs_ev published row=T1 "commit=$QS_C" kind=queue by=orchestrator why=x
 qs_ready T2; qs_ready T3; qs_ready T4
 qs_ev candidate row=T2 "base=$QS_C" "commit=$QS_C" tree=/x/L suites=a.test.sh,b.test.sh,c.test.sh
-qs_ev verdict row=T2 "commit=$QS_C" suite=a.test.sh result=green log=-
 qs_line() { forget_digest "$RQS"; poke "$RQS" sitrep "$QS_PLAN" --line; QS_LINE="$OUT"; QS_RC="$RC"; poke "$RQS" sitrep "$QS_PLAN"; QS_SHEET="$OUT"; }
 qs_line
 expect_eq "QS-0 precondition: --line prints the status and exits 0" "0|1" "$QS_RC|$(printf '%s\n' "$QS_LINE" | /usr/bin/grep -c '^[0-9]* of [0-9]* tasks · owed: ')"
@@ -392,7 +391,7 @@ qs_nocl() { sed 's/ · close [^·]* · / · close · /'; }  # the close is a clo
 expect_eq "QS-2 the tick's status line is --line's, byte for byte, but for the close's clock minute" "poker: sitrep $(printf '%s\n' "$QS_LINE" | qs_nocl)" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: sitrep ' | qs_nocl)"
 expect_eq "QS-3 the sheet words the same three rows: the first in its landing, the others queued behind the one before" \
-  "T2 in its landing, 1 of 3 suites green|T3 queued behind 4/2|T4 queued behind 4/3" \
+  "T2 in its landing|T3 queued behind 4/2|T4 queued behind 4/3" \
   "$(printf '%s\n' "$QS_SHEET" | sed -n 's/^task: id=\(T[234]\) .* note=\(.*\)$/\1 \2/p' | paste -sd'|' -)"
 qs_ev published row=T2 "commit=$QS_C" kind=queue by=orchestrator why=x
 qs_line
