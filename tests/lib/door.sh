@@ -161,13 +161,20 @@ door_piece() (  # <root> <row> -> the tree's path
 )
 
 door_release() (  # <root> <tree> -> the instant the numbers were rendered for
-  local root="$1" tree="$2" head now on note
+  local root="$1" tree="$2" head now on note fl
   _door_inside "$tree" || { echo "door_release: $tree is no fixture under WORLD_ROOT" >&2; exit 2; }
   head="$(git -C "$root" rev-parse "refs/heads/$DOOR_BRANCH")" || exit 1
   # One second before now: the record's lines carry whole seconds and the report keeps a line written AT the
   # instant, so an instant in the landing's own first second would fold that landing's events into the numbers.
   now="$(date -u +%s)"
   on="$(date -u -r "$((now - 1))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$((now - 1))" +%Y-%m-%dT%H:%M:%SZ)" || exit 1
+  # The measured figures the entry states are read by release-note from the follower's newest green result, its log's
+  # `Wall:` line and the `.sec` beside it; the fixture records one, so the entry holds the figures as a real one does.
+  fl="$root/.bionic/docs/record/wave-x/follow-door"
+  mkdir -p "${fl%/*}" && printf 'Wall: 100s · work 900s · width 3 · last x\n' > "$fl.log" \
+    && printf 'a.test.sh\t301\nb.test.sh\t5\n' > "$fl.sec" \
+    && bash -c '. "$1/line.sh" && LOG_AT=2026-10-19T00:00:00Z line_event "$2" follow "head=$3" result=green "log=$4"' _ \
+      "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$root/$DOOR_PLAN_REL" "$head" "$fl.log" || exit 1
   "${DOOR_RUNNER:-door_run}" "$root" bash "$DOOR_POKER" release-note --at "$head" --on "$on" "$root/$DOOR_PLAN_REL"
   [ "$DOOR_RC" -eq 0 ] || { printf 'door_release: release-note refused: %s\n' "$DOOR_OUT" >&2; exit 1; }
   note="$(mktemp "$WORLD_ROOT/door-note.XXXXXX")" && printf '%s\n' "$DOOR_OUT" > "$note" || exit 1

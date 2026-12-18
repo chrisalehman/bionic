@@ -1246,9 +1246,7 @@ tick_watch_facts() {  # <file>
               note "$(line_open_said standing "$(lt_f suite)" "$LT_H"); log $(lt_f log)" ;; esac ;;
           stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
           returned) TICK_RETURNS="$TICK_RETURNS$LT_EV"$'\n'; continue ;;
-          check) LT_E="the whole run, request $(lt_f req)"
-            [ "$(lt_f on)" = whole ] || LT_E="the publish, held by request $(lt_f req)"
-            say "WAITING $(lt_f row) — on ${LT_E}; it goes on when that ends" ;;
+          check) say "WAITING $(lt_f row) — on the publish, held by request $(lt_f req); it goes on when that ends" ;;
           *) LT_ON=""; [ "$(lt_f suites)" != none ] || [ -n "$(lt_f command)" ] || LT_ON=" — $(line_quick_words)"
              case "$(lt_f kind)" in queue|record) [ -n "$LT_SEED" ] || tick_owe LANDED "$(lt_f row)" "mark its task completed: TaskUpdate, then TaskList" "LANDED $(lt_f row) $(lt_f commit)${LT_ON}" "$(lt_f commit)" ;; esac ;;
         esac

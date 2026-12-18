@@ -1176,7 +1176,7 @@ _proof_floor_log() {
     [ "$nred" = "$m" ] || { printf 'the run in %s counts %s failed but its Failed: block names %s; cite the whole log of a full run, as tests/run.sh wrote it' "$ev" "$m" "$nred"; return 1; }
   fi
   run="$(_proof_floor_match "$ev" "$plan" "$root" "$sha" "$rc")" || { printf '%s' "$run"; return 1; }
-  # A run at an ancestor covers the head when every commit since is excused or proved (`_proof_past_f`).
+  # A run at an ancestor covers the head when every commit since is excused (`_proof_past_f`).
   if [ "$sha" != "$head" ]; then
     if [ -n "$plan" ] && git -C "$co" merge-base --is-ancestor "$sha" "$head" 2>/dev/null; then
       inh="$(proof_inherited "$plan")" || { printf '%s, so the suites it carries as inherited debt are not known; run it again' "$(bionic_unread "the run's facts")"; return 1; }
@@ -1188,7 +1188,7 @@ PROOF_LOG_OWED
       case $? in
         0|2) printf '%s' "$sha"; return 0 ;;
       esac
-      printf 'the run in %s read head %.12s, and the working branch is at %.12s: %s; land the suites it lacks there' \
+      printf 'the run in %s read head %.12s, and the working branch is at %.12s: %s; run the whole suite there and cite that log' \
         "$ev" "$sha" "$head" "$why"
       return 1
     fi
@@ -2097,7 +2097,7 @@ proof_state() {
 #     whole <F> rc=<rc|-> owed=<suites|->        each whole run whose head is in <head>'s history
 #     run <head> rc=<rc> [answers=] [why=] [reason=]   each whole run at a head in that history: a run line
 #                                                 naming what it answers or the person's reason
-#     landing <commit> row=<id|-> suites=<a,b|-> <prose|release|green|red|none>
+#     landing <commit> row=<id|-> suites=<a,b|-> <prose|release|code>
 #                                                 each first-parent commit past the last whole run (`_proof_past_f`)
 #     state <proof_head_state's answer>           last
 #
@@ -2164,7 +2164,7 @@ proof_branch_head() {
 
 # proof_stands <plan> <tree> [<head>] -> `<state>\t<F>\t<n>\t<detail>`, no field empty: F the newest regression proof
 # on the head's first-parent chain, <n> commits past it; red (owed still open), covered by `_proof_past_f`
-# (`moved-no-code`, `proved`, `-`), uncovered (the commits left) or none (`failed`, `passed`, `absent`). 2 unreadable.
+# (`moved-no-code`, `-`), uncovered (the commits left) or none (`failed`, `passed`, `absent`). 2 unreadable.
 proof_stands() {
   local h="${3:-}"
   [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
@@ -2202,11 +2202,11 @@ PROOF_STANDS_RUNS
   [ "$n" != 0 ] || { printf 'covered\t%s\t0\t-\n' "$fc"; return 0; }
   walk="$(_proof_past_f "$plan" "$tree" "$fc" "$c" "" list)" || walk=""
   printf '%s\n' "$walk" | awk -v f="$fc" -v n="$n" '
-    $1 == "landing" { k++; s = $NF; if (s == "green") pr = 1; else if (s != "prose" && s != "release") u = u (u == "" ? "" : ",") $2 }
+    $1 == "landing" { k++; s = $NF; if (s != "prose" && s != "release") u = u (u == "" ? "" : ",") $2 }
     END {
       if (k != n) printf "uncovered\t%s\t%s\t-\n", f, n
       else if (u != "") printf "uncovered\t%s\t%s\t%s\n", f, n, u
-      else printf "covered\t%s\t%s\t%s\n", f, n, (pr ? "proved" : "moved-no-code") }'
+      else printf "covered\t%s\t%s\tmoved-no-code\n", f, n }'
 }
 
 _proof_less_inherited() {
@@ -2369,9 +2369,10 @@ _proof_floor_made() {
 }
 
 # _proof_past_f <plan> <tree> <F> <head> <owed> [closes|list] -> 0 when every first-parent commit F..<head> is excused
-# (prose, or the release's own documents) or proved (its landing's suites newest-green at it) and every red closed by a later
-# green landing; 2 printing the open suites; 1 naming the first unproved commit. `closes` prints
-# `<suite>\t<its closing landing | ->` per owed suite; `list` prints each commit as `proof_head`'s `landing` line, exit 0.
+# (prose, or the release's own documents) and every red closed by a later green landing; 2 printing the open suites; 1
+# naming the first commit of code. A merge runs no test file, so a commit of code is covered only by a whole run at or
+# past it. `closes` prints `<suite>\t<its closing landing | ->` per owed suite; `list` prints each commit as
+# `proof_head`'s `landing` line, its kind prose, release or code, exit 0.
 _proof_past_f() {
   local plan="$1" tree="$2" from="$3" to="$4" owed="${5:-}" only="${6:-}" walk rec recs
   walk="$(git -C "$tree" log --first-parent --reverse --format='W%x09%H%x09%T%x09%P' "$from..$to" 2>/dev/null)" || {
@@ -2413,34 +2414,23 @@ _proof_past_f_awk() {
       if ($4 != "" && $4 != "-") osu[$2] = $4; next }
     $1 == "R" {
       k = $3 SUBSEP $4
-      if (!(k in rat) || $2 >= rat[k]) { rat[k] = $2; rres[k] = $5 }
       if ($6 == "verdict") { if (!(k in vat) || $2 >= vat[k]) { vat[k] = $2; vres[k] = $5 }; vs[$3] = vs[$3] "," $4 }
       next
     }
     $1 == "C" { touched[$2] = 1; if ($3 != 1) nondoc[$2] = 1; if ($4 != 1) notrel[$2] = 1; next }
-    function at(c, q, s,   r) { r = ""; if ((c SUBSEP s) in rat) { r = rres[c, s]; w = rat[c, s] }
-      if (q != "" && (q SUBSEP s) in rat && (r == "" || rat[q, s] >= w)) r = rres[q, s]; return r }
     END {
       for (i = 1; i <= n && ENVIRON["PROOF_ONLY"] != "closes"; i++) {
-        c = wc[i]; xs = ""
+        c = wc[i]; xs = "code"
         if (!(c in touched) || !(c in nondoc)) xs = "prose"
         else if (!(c in notrel)) xs = "release"
-        su = (c in osu) ? osu[c] : substr(vs[c] (wq[i] != "" ? vs[wq[i]] : ""), 2)
-        m = split(su, a, ","); lack = ""; ss = ""; split("", seen)
-        for (x = 1; x <= m; x++) {
-          s = a[x]; sub(/.*\//, "", s); if (s == "" || s == "?" || (s in seen)) continue; seen[s] = 1; ss = ss (ss == "" ? "" : ",") s
-          r = at(c, wq[i], s)
-          if (r == "green") continue
-          lack = lack (lack == "" ? "" : "; ") s (r == "" ? " has no run recorded at it" : " is red at it")
-        }
         if (ENVIRON["PROOF_ONLY"] == "list") {
-          if (xs == "") xs = index(lack, " is red") ? "red" : (m == 0 || lack != "") ? "none" : "green"
+          su = (c in osu) ? osu[c] : substr(vs[c] (wq[i] != "" ? vs[wq[i]] : ""), 2)
+          m = split(su, a, ","); ss = ""; split("", seen)
+          for (x = 1; x <= m; x++) { s = a[x]; sub(/.*\//, "", s); if (s != "" && s != "?" && !(s in seen)) { seen[s] = 1; ss = ss (ss == "" ? "" : ",") s } }
           print "landing " c " row=" ((c in orow) ? orow[c] : "-") " suites=" (ss == "" ? "-" : ss) " " xs; continue
         }
-        if (xs != "") continue
-        lead = "commit " substr(c, 1, 12) " (" ((c in orow) ? "row " orow[c] : "no landing row") ") is not proved: "
-        if (m == 0) { print lead "no run of its row\047s suites is recorded at it"; exit 1 }
-        if (lack != "") { print lead lack; exit 1 }
+        if (xs != "code") continue
+        print "commit " substr(c, 1, 12) " (" ((c in orow) ? "row " orow[c] : "no landing row") ") is not proved: it changes code past the last whole run"; exit 1
       }
       if (ENVIRON["PROOF_ONLY"] == "list") exit 0
       no = split(ENVIRON["PROOF_OWED_SET"], o, ","); open = ""

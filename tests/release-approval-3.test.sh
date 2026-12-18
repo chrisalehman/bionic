@@ -301,11 +301,11 @@ for ((i = 1; i <= 70; i++)); do fc_published "T$((100 + i))" "$(s57_commit "$RFC
 fc_plan "$CN_EVS
 $(awk 'BEGIN { for (i = 0; i < 7; i++) printf "run/v1|ev=hand|what=amend|name=sc-%d|by=fixture|why=one more file|at=2026-10-12T16:00:0%dZ\n", i, i }')" "" sc_criteria
 rm -f "$FC_REC/hand-acts.md"; fc_page --preview; SC_OUT="$FC_OUT"
-expect_eq "SC-0 precondition: 70 landings green past the whole run, 200 acts by hand (171 amends and 29 bypasses), every criterion proved, and the card renders" \
-  "70|yes|yes|0" "$(bash "$FC_READER" "$PFC" head-proof 2>/dev/null | gc '^landing .* green$')|$(fc_has "$SC_OUT" 'run.so-far: 200 acts taken by hand')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
+expect_eq "SC-0 precondition: 70 landings of code past the whole run, 200 acts by hand (171 amends and 29 bypasses), every criterion proved, and the card renders" \
+  "70|yes|yes|0" "$(bash "$FC_READER" "$PFC" head-proof 2>/dev/null | gc '^landing .* code$')|$(fc_has "$SC_OUT" 'run.so-far: 200 acts taken by hand')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
 expect_eq "SC-1 AC-15.1 the card is at most 100 lines" "yes" "$(printf '%s\n' "$SC_OUT" | wc -l | awk '{ print ($1 <= 100 ? "yes" : "no, " $1 " lines") }')"
 expect_eq "SC-2 …one line counts the 70 landings, and no line holds a landing's suite list" "1|0" \
-  "$(printf '%s\n' "$SC_OUT" | gc '70 landings since the whole run: 70 green, 0 red, 0 with no run$')|$(printf '%s\n' "$SC_OUT" | gc 'suites=')"
+  "$(printf '%s\n' "$SC_OUT" | gc '70 landings since the whole run: 70 of code$')|$(printf '%s\n' "$SC_OUT" | gc 'suites=')"
 fc_reset
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/hand-acts.md"
 
