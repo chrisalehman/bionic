@@ -753,7 +753,7 @@ ruling_message() {  # <roster> <writer> <text> -> the id; 3 no writer or run, 1 
   id="r${now}-${BIONIC_ID//./-}"
   _ruling_put "$f" "$w" "id=$id" "recorded=$now" by=message "text=$(ruling_clean "${3-}")" || return 3
   _ruling_raise "$f" "$w"
-  if roster_turn_ends "$f" | cut -f1 | /usr/bin/grep -qxF -- "$w"; then
+  if roster_turn_ends "$f" | awk -F'\t' -v w="$w" '$1 == w { f = 1 } END { exit !f }'; then
     ruling_stamp "$f" "$id" "$w" "shown=$now" shown-by=message || return 1
   fi
   printf '%s' "$id"

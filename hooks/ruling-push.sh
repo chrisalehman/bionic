@@ -2,9 +2,7 @@
 # hooks/ruling-push.sh — PostToolUse, every tool: a writer's pending ruling rides its next tool result
 # as additionalContext headed `bionic ruling`, claimed once across concurrent calls, and is shown only
 # once printed. Always exits 0: a ruling not shown is still held by the commit wall and `ready`. While
-# none is pending it forks nothing; a ruling made of a message to a writer whose turn had ended is already read
-# (hooks/dispatch-preflight.sh), so this carries the rest, among them a message to a writer still working, which reads
-# a message only when its turn ends; without CLAUDE_CODE_SESSION_ID or CLAUDE_PROJECT_DIR the payload's
+# none is pending it forks nothing; without CLAUDE_CODE_SESSION_ID or CLAUDE_PROJECT_DIR the payload's
 # ids stand in.
 #
 # [WALL: tests/inbox.test.sh]

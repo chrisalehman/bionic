@@ -88,12 +88,9 @@ bionic_context 2>/dev/null || exit 0
 # The made stops of this session's transcript, which the owner reads: a writer stopped by a plain TaskStop holds no slot.
 dp_stops() { bionic_need agents.sh live_stops && live_stops "$(bionic_jq .transcript_path)"; }
 
-# == A MESSAGE TO A WRITER IS ITS RULING: after approval a free body to a live writer is recorded as the writer's ruling,
-# so the commit and `ready` walls hold while it is unread. A writer whose turn has ended reads the message as its next
-# turn, so the ruling is stamped read here and no alert follows; a writer still working reads a message only when its
-# turn ends, so its ruling stays unread and rides its next tool result (hooks/ruling-push.sh). The ruling is written
-# unjudged: a second opinion takes longer than this hook may. The lines the tool writes and `rule`'s own line pass as
-# they are, and `rule` stays the verb that widens a writer's Files or Suites.
+# == A MESSAGE TO A WRITER IS ITS RULING, unjudged (a second opinion outruns this hook). A writer whose turn has ended
+# reads it as its next turn, so it is stamped read; a working one reads a message only at its turn's end, so its
+# ruling stays unread for the push. `rule` stays for design calls and widening Files or Suites.
 dp_message() {
   local d="$BIONIC_ROOT/.bionic/tmp" to="$DP_MSG_TO" b="$DP_MSG_BODY" f hit id
   f="$d/roster-${BIONIC_SID}.state"
