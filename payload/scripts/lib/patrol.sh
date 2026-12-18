@@ -460,7 +460,6 @@ WATCH_NEWS="LANDED STANDDOWN"
 WATCH_JOIN=60
 WATCH_FACT_MAX=40
 
-# A row's key, `KIND:<subjects,>[@<fact>]`, as the wake line keys one kind owed alone.
 _WATCH_KEY_AWK='
   function ascii(s) { gsub(/[^ -~]+/, "?", s); return s }
   function fact(s,   h, i, n) {
@@ -476,12 +475,12 @@ _WATCH_KEY_AWK='
     return k ":" out (f == "" ? "" : "@" fact(f))
   }'
 
-# watch_key <KIND> <subjects> [<fact>] -> the row's key.
+# watch_key <KIND> <subjects> [<fact>] -> `KIND:<subjects,>[@<fact>]`, the wake line's key.
 watch_key() {
   LC_ALL=C awk -v k="${1:-}" -v s="${2:-}" -v f="${3:-}" -v fmax="$WATCH_FACT_MAX" "$_WATCH_KEY_AWK"'BEGIN { print rowkey(k, s, f) }'
 }
 
-# watch_answers_load <plan> -> WATCH_ANSWERS, `<key> TAB <why>` per answer, read once a process.
+# watch_answers_load <plan> -> WATCH_ANSWERS, `<key> TAB <why>` lines, read once.
 WATCH_ANSWERS=""; _WATCH_ANSWERS_OF=""
 watch_answers_load() {
   [ -n "${1:-}" ] && [ "$1" != "$_WATCH_ANSWERS_OF" ] || return 0
@@ -506,7 +505,7 @@ watch_owe() {
   [ -n "${1:-}" ] && [ ! -L "$1" ] || return 0
   printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$f" >> "$1" 2>/dev/null || :
 }
-# watch_owed_list <root> <sid> -> the session's last owed list, which the answer verb keys on.
+# watch_owed_list <root> <sid> -> the session's last owed list.
 watch_owed_list() { local f; f="$(watch_record_path "${1:-}" "${2:-}")" && printf '%s\n' "${f%.state}.owed"; }
 WATCH_RESTART_ACT="run session-poker.sh tick and tell the person its restart line"
 
