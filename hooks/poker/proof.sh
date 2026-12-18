@@ -1736,6 +1736,8 @@ DSP_READINGS
     plan_verb_open regression-run
     say "regression-run — $(follow_said "$PV_PLAN" "$PV_REPO")"
     exit 0
+    # Never reached: the release check at the last release still lists this copy as kept, and refuses while none stands.
+    gate_ask_into "$PV_PLAN"
   }
 
   # record-check <record> [<question>]: the form check registration runs over a record, run alone; it writes nothing and reads
