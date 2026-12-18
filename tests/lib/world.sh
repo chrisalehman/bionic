@@ -176,6 +176,31 @@ world_suite() (
   printf '%s/tests/%s' "$(pwd -P)" "$file"
 )
 
+# world_followers <root> — prints the pid of each follower (a `follow_run` process) whose command line names a path under
+# <root>. A follower runs in a session of its own, so the process that landed a task neither owns nor waits for it; the
+# plan it follows, named in its command line, ties it to the world. The pattern is built from two words so the awk
+# process listing itself is not read as one.
+world_followers() {
+  local r
+  r="$(cd "${1:-/nonexistent}" 2>/dev/null && pwd -P)" || return 0
+  ps -axo pid=,command= 2>/dev/null | awk -v r="$r/" 'index($0, "follow" "_run") && index($0, r) { print $1 }'
+}
+
+# world_end_followers <root> — ends every follower of <root> and returns once none is alive: TERM first, which the follower
+# answers by releasing its lock and its place in the queue, KILL for one still up after five seconds.
+world_end_followers() {
+  local pids i=0
+  pids="$(world_followers "${1:-}")"
+  [ -n "$pids" ] || return 0
+  # shellcheck disable=SC2086
+  kill -TERM $pids 2>/dev/null
+  while [ -n "$(world_followers "$1")" ] && [ "$i" -lt 100 ]; do i=$((i + 1)); sleep 0.05; done
+  pids="$(world_followers "$1")"
+  # shellcheck disable=SC2086
+  [ -z "$pids" ] || kill -KILL $pids 2>/dev/null
+  return 0
+}
+
 world_verbs() {
   : >> "$BIONIC_VERB_LOG" || return 1
   printf '%s' "$BIONIC_VERB_LOG"
