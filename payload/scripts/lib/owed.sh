@@ -370,7 +370,6 @@ owed_closer_kinds() {
   awk -F'|' '{ n = split($1, g, " "); for (i = 1; i <= n; i++) { k = g[i]; sub(/:.*/, "", k); if (!(k in s)) { s[k] = 1; print k } } }' <<< "$OWED_CLOSERS"
 }
 
-# owed_never_covered <key>: what an early yes never answers is read from the table of acts, so the list exists once.
 owed_never_covered() {
   local l
   bionic_need acts.sh acts_never_covered && l="$(acts_never_covered 2>/dev/null)" && [ -n "$l" ] \

@@ -623,8 +623,7 @@ _grant_verb() {
   done
 }
 
-# _grant_gh_words <the words after gh> -> GRANT_GH_SUB, GRANT_GH_VERB and GRANT_GH_ARGS (US-joined, the words after
-# the verb): gh's repository option may stand before its command, its verb or both.
+# _grant_gh_words <the words after gh> -> GRANT_GH_SUB, GRANT_GH_VERB, GRANT_GH_ARGS; -R may precede either word.
 _grant_gh_words() {
   local _o
   GRANT_GH_SUB=""; GRANT_GH_VERB=""; GRANT_GH_ARGS=""
@@ -647,7 +646,7 @@ _grant_gh_words() {
   _o="$IFS"; IFS="$GIT_ARGV_US"; GRANT_GH_ARGS="$*"; IFS="$_o"
 }
 
-# grant_gh_call <segment-line> -> 0 with GRANT_GH_SUB, GRANT_GH_VERB and GRANT_GH_ARGS when the segment runs gh; 1 else.
+# grant_gh_call <segment-line> -> 0 with the GRANT_GH_ words when it runs gh; 1 else.
 grant_gh_call() {
   local w
   GRANT_GH_SUB=""; GRANT_GH_VERB=""; GRANT_GH_ARGS=""
@@ -657,7 +656,7 @@ grant_gh_call() {
   cmd_word_fold "${w##*/}"
   [ "$CMD_WORD_FOLDED" = gh ] || return 1
   git_argv_split_on
-  # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
+  # shellcheck disable=SC2086
   set -- $GIT_ARGV_REST
   git_argv_split_off
   shift

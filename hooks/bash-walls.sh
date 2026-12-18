@@ -94,7 +94,7 @@ bw_asker() {
   BW_USE=""; [[ $BIONIC_INPUT =~ $re ]] && BW_USE="${BASH_REMATCH[1]}"
   BW_BY="$(bionic_jq .agent_id)"; BW_BY="${BW_BY:+agent $BW_BY}"; BW_BY="${BW_BY:-lead}"
 }
-# bw_record_asked — what the fold asked, recorded with the call's id (lib/acts.sh); a plan verb's dry commit records none.
+# bw_record_asked — the fold's asks, recorded with the call's id; a plan verb's dry commit records none.
 bw_record_asked() {
   case "$BIONIC_SID" in planverb-*) return 0 ;; esac
   ACTS_ASKS="$BIONIC_WALL_ASKS"; bw_asker
