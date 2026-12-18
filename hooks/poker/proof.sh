@@ -2224,7 +2224,7 @@ DSP_READINGS
     repo="$(project_root "$PWD")"
     if [ -f "$rec" ]; then real="$rec"; else real="$(docs_root "$repo")/$rec"; fi
     if [ ! -f "$real" ] || [ ! -r "$real" ]; then
-      die "REFUSED — the record $(clean "$rec") does not exist or cannot be read (looked at $(clean "$real")); name a path, or one under the docs root such as record/<wave>/<file>.md. Nothing was checked."
+      die "REFUSED — the record $(clean "$rec") does not exist or cannot be read (looked at $(clean "$real")); name a path, or one under the docs root such as record/<wave>/<file>.md. Nothing was checked; run again: session-poker.sh record-check <a record that exists>"
       exit 1
     fi
     if [ -n "$q" ] || awk '/^reviewed:[ \t]/ { f = 1; exit } END { exit !f }' "$real" 2>/dev/null; then kind=review; fi
@@ -2232,22 +2232,22 @@ DSP_READINGS
       [ -n "$q" ] || q="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n && /^question:/ { sub(/^question:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit }' "$real" 2>/dev/null)"
       case "$q" in adversarial|structure) sev=1 ;; esac
       if ! rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")"; then
-        die "REFUSED — $(clean "$rs"). Nothing was written."
+        die "REFUSED — $(clean "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
         exit 1
       fi
       if [ "$sev" = 1 ] && rs="$(proof_finding_unsaid "$rec" "$(proof_findings "$real")")"; then
-        die "REFUSED — $rs. Nothing was written."
+        die "REFUSED — $rs. Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
         exit 1
       fi
       say "record-check — $(clean "$rec"): a review of $q, form held (its reader, head and calls are held at registration)."
       exit 0
     fi
     if ! rs="$(proof_verdicts "$real")"; then
-      die "REFUSED — $(clean_whole "$rs"). Nothing was written."
+      die "REFUSED — $(clean_whole "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
       exit 1
     fi
     if ! rs="$(walk_head "$real" "$repo" "$(git -C "$repo" rev-parse HEAD 2>/dev/null)")"; then
-      die "REFUSED — $(clean_whole "$rs"). Nothing was written."
+      die "REFUSED — $(clean_whole "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
       exit 1
     fi
     say "record-check — $(clean "$rec"): a verdict record, form held (its criteria are held against the plan at registration)."

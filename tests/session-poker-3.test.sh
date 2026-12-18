@@ -1409,7 +1409,7 @@ rk_pair() {  # <case> <record> <question> -> the same record through record-chec
   poke "$RK_R" proof-add review "record/wave-01-fixture/$2.md" --question "$3" --reader "$reader"; RK_RC2="$RC"; RK_OUT2="$OUT"
 }
 rk_msg() {  # <record-check's output> -> its refusal's words, the head and the closing cut
-  local m="${1#*REFUSED — }"; printf '%s' "${m%. Nothing was written.*}"
+  local m="${1#*REFUSED — }"; printf '%s' "${m%. Nothing was written*}"
 }
 # A record registration takes is held ok and writes nothing; one it refuses, record-check refuses in the same words.
 rk_pair RK-1 ev-ok evidence rk-ev
