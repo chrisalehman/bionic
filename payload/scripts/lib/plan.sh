@@ -91,8 +91,7 @@ _plan_matrix_acs() {
   local plan="${1:-}" cells rc=0
   # A fold the calling shell holds for this plan is read, never taken again.
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$plan" ]; then
-    cells="$( _PROOF_READ_FILE="${_PROOF_HELD_FACTS_FILE:-}"
-      reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then cat "$_PROOF_READ_FILE"; else printf '%s' "$_PROOF_FACTS"; fi; }
+    cells="$( reader_facts() { proof_facts_read "${_PROOF_HELD_FACTS_FILE:-}" "$_PROOF_FACTS"; }
       reader_cells "$plan" )" || rc=$?
   elif declare -F _proof_ask >/dev/null 2>&1; then cells="$(_proof_ask "$plan" reader_cells "$plan")" || rc=$?
   else cells="$( . "${BASH_SOURCE[0]%/*}/reader.sh" && reader_cells "$plan")" || rc=$?; fi

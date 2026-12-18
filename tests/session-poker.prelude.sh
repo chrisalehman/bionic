@@ -100,14 +100,12 @@ mkrow() {
 # `plan=`, the instrument fields, the done marker and the landing keys are opt-in: a roster written before a writer
 # added a key carries none, `adopt` must answer for it, and key absent differs from key present and empty.
   local plan="" plan_set=no
-  local files="" sallow="" ssrc="" instrument_set=no
-  local rexec="" rexec_set=no
+  local files="" instrument_set=no
   local dmark="" dmark_set=no
   local -a landing=()
   for kv in "$@"; do
     case "$kv" in
       lands_red=*|red_evidence=*|row=*) landing+=("$kv") ;;
-      re_executes=*) rexec="${kv#*=}"; rexec_set=yes ;;
       done=*)        dmark="${kv#*=}"; dmark_set=yes ;;
       plan=*)        plan="${kv#*=}"; plan_set=yes ;;
       status=*)      status="${kv#*=}" ;;
@@ -122,9 +120,7 @@ mkrow() {
       claims=*)      claims="${kv#*=}" ;;
       cadence=*)     cadence="${kv#*=}" ;;
       waiver=*)      waiver="${kv#*=}" ;;
-      files=*)          files="${kv#*=}";  instrument_set=yes ;;
-      suites_allowed=*) sallow="${kv#*=}"; instrument_set=yes ;;
-      suites_source=*)  ssrc="${kv#*=}";   instrument_set=yes ;;
+      files=*)       files="${kv#*=}"; instrument_set=yes ;;
       *) printf 'mkrow: unknown key %s\n' "$kv" >&2; return 1 ;;
     esac
   done
@@ -134,9 +130,8 @@ mkrow() {
   [ "$plan_set" = yes ] || emit=roster_row_no_plan
   local -a instrument
   if [ "$instrument_set" = yes ]; then
-    instrument=("files=$files" "suites_allowed=$sallow" "suites_source=$ssrc")
+    instrument=("files=$files")
   fi
-  [ "$rexec_set" = yes ] && instrument+=("re_executes=$rexec")
   [ "$dmark_set" = yes ] && instrument+=("done=$dmark")
   "$emit" \
     "status=$status" "session=$session" "name=$name" "agent_id=$agent_id" \
@@ -381,7 +376,7 @@ s30_row() {
   roster_row_fixture status=identified "session=$SID" name=w1 agent_id=aw1-3000000000000001 \
     "launched_at=$(iso_ago 600)" subagent_type=bionic:implementor source=declared \
     "deliverable=$repo/never-yet.md" duration="2 hours" \
-    files=hooks/a.sh suites_allowed=a.test.sh suites_source=declared \
+    files=hooks/a.sh \
     teammate_id=w1@session-8a41c2e0 tool_use_id=toolu_w1 "$@" >> "$(roster_of "$repo")"
 }
 s30_last() { grep -F "|name=${2:-w1}|" "$(roster_of "$1")" | tail -1; }

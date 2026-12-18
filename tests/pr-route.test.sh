@@ -457,10 +457,16 @@ expect_eq "TT-0 precondition: the long title is 72 characters and 74 bytes" "72|
   "$(printf '%s' "$TT_72" | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c | tr -d ' ')|$(printf '%s' "$TT_72" | LC_ALL=C wc -c | tr -d ' ')"
 tt_sum ""; prr_publish
 prr_refused TT-1 "a summary with no title line, the line to add named" '# <the title>'
-tt_sum $'# \n\n'; prr_publish
-prr_refused TT-2 "an empty title line" '# <the title>'
-tt_sum "# ${TT_72}c"$'\n\n'; prr_publish
-prr_refused TT-3 "a title of 73 characters, its length named" '73 characters'
+# One refusal arm in publish takes every fault pr_title names (TT-1 proves it pushes and calls nothing); the faults
+# themselves are the function's rule, read from it alone.
+tt_title() {  # <id> <what> <the words the refusal names> -> pr_title refuses the case's summary, naming them
+  door_run "$R" bash -c '. "$1/root.sh" && . "$1/run.sh" && . "$1/reader.sh" && . "$2/poker/line.sh" && pr_title "$3"' \
+    _ "$PRR_LIB" "$BIONIC_HOOKS_DIR" "$P"
+  expect_eq "$1 $2: pr_title refuses it (rc 1), naming it" "1|yes" \
+    "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF -- "$3" && echo yes)"
+}
+tt_sum $'# \n\n'; tt_title TT-2 "an empty title line" '# <the title>'
+tt_sum "# ${TT_72}c"$'\n\n'; tt_title TT-3 "a title of 73 characters, its length named" '73 characters'
 tt_sum "# $TT_72"$'\n\n'; prr_publish
 expect_eq "TT-4 a title of 72 characters, one of them two bytes: publish exits 0, the request titled by it whole, the plan's heading nowhere" \
   "0|$TT_72|0" "$DOOR_RC|$(cat "$HD/bin/gh.title" 2>/dev/null)|$(/usr/bin/grep -c 'door fixture plan' "$HD/bin/gh.title" "$HD/bin/gh.body" | awk -F: '{ n += $NF } END { print n + 0 }')"

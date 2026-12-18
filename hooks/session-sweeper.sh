@@ -164,22 +164,12 @@ claims_live() {  # <pattern>
   ps -eo command 2>/dev/null | grep -qF -- "$pat"
 }
 
-# Folds `|` and control characters to a space, cut at 400. The body is hooks/session-poker.sh's
-# `clean`, whose second argument this file never passes.
+# Folds `|` and control characters to a space, cut at 400.
 clean() {  # <value>
   local out="${1//[[:cntrl:]|]/ }"
   while :; do case "$out" in *"  "*) out="${out//  / }" ;; *) break ;; esac; done
   out="${out# }"; out="${out% }"
-  case "${2:-}" in
-    re_executes)
-      out="${out//\%7C/|}"
-      printf '%s' "${out//\%25/%}" ;;
-    *)
-      case " $ROSTER_LIST_FIELDS " in
-        *" ${2:-} "*) printf '%s' "$out" ;;
-        *) printf '%s' "${out:0:400}" ;;
-      esac ;;
-  esac
+  printf '%s' "${out:0:400}"
 }
 
 # Absolute stands; `record/…` is docs-root-relative; else project-relative. A `..` is the caller's.

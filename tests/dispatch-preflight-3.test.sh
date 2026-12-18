@@ -20,14 +20,14 @@ section "§combined-deny — every fault one refusal on the deny wire, the first
 # several-fault detail, or a lone fault loses its own Fix: block.
 expect_empty "§combined-deny the verbose knob is UNSET for every arm here" "${BIONIC_WALL_VERBOSE:-}"
 CD_TWO='Your task: review the wave.
-Expected duration: 20 minutes'
+Expected duration: soon'
 REPO=$(make_repo rcombdeny yes); write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$CD_TWO" "denybot")"
 expect_eq "§combined-deny a two-fault brief is denied, exit 0, one object on stdout" "deny|0|1" \
   "$GATE_VERDICT|$GATE_ST|$(printf '%s\n' "$GATE_OUT" | /usr/bin/grep -c . || true)"
 expect_eq "§combined-deny …one refusal line on the user stream" "1" "$(printf '%s\n' "$GATE_ERR" | /usr/bin/grep -c '^bionic: ' || true)"
 expect_contains "§combined-deny …the first fault is its line" "names no deliverable" "$GATE_ERR"
-expect_contains "§combined-deny …the second rides the detail as one line" "declares no Files: and no Suites: (declare Suites:)" "$GATE_REASON"
+expect_contains "§combined-deny …the second rides the detail as one line" "states no time the tool can read (add Expected duration:)" "$GATE_REASON"
 expect_absent "§combined-deny …no lecture per fault (beside the second fault's line)" "Fix: " "$GATE_REASON"
 # RECORD FIRST: a refusal leaves no live row, but the launching line and the refused line closing it both stand.
 CD_RP="$(roster_path "$REPO" "$SID_A")"
@@ -35,10 +35,26 @@ expect_status "§combined-deny …and leaves no live roster row" "0" "$(roster_r
 expect_status "§combined-deny …but records the launch then closes it: every launching matched by its refused" "closed" "$(roster_refusal_closed "$CD_RP")"
 REPO=$(make_repo rcombdeny2 yes); write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build it.
-Expected duration: ~15 minutes.
-Suites: tests/widget.test.sh" "denybot2")"
-expect_eq "§combined-deny a single-fault brief refuses on the same wire" "deny|0" "$GATE_VERDICT|$GATE_ST"
+Expected duration: ~15 minutes." "denybot2")"
+expect_eq "§combined-deny a brief naming neither files nor an artifact refuses on the same wire, for one fault" "deny|0" "$GATE_VERDICT|$GATE_ST"
 expect_contains "§combined-deny …carrying its arm's own Fix: block" "Fix: declare one durable artifact path" "$GATE_REASON"
+# A brief names no tests: an artifact alone, or files alone beside it, is a whole contract.
+# fails-when: a brief naming no test is refused, or its row carries a field for one.
+REPO=$(make_repo rnotests yes); write_attestation "$REPO" "$SID_A"
+run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build it.
+Expected artifact: .bionic/docs/record/w99-notests.md
+Expected duration: ~15 minutes." "notestsbot")"
+NT_ROW="$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)"
+expect_eq "§combined-deny a brief naming an artifact, no files and no tests is admitted" "allow|0" "$GATE_VERDICT|$GATE_ST"
+expect_eq "§combined-deny …its row carries the artifact and no test field" ".bionic/docs/record/w99-notests.md|0" \
+  "$(roster_field "$NT_ROW" deliverable)|$(printf '%s' "$NT_ROW" | /usr/bin/grep -cE '[|](suites_allowed|suites_source|re_executes)=' || true)"
+REPO=$(make_repo rnotests2 yes); write_attestation "$REPO" "$SID_A"
+run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build it.
+Expected artifact: .bionic/docs/record/w99-notests.md
+Files: payload/scripts/lib/widget.sh
+Expected duration: ~15 minutes." "notestsbot2")"
+expect_eq "§combined-deny …and so is one naming files and no tests, its files on its row" "allow|payload/scripts/lib/widget.sh" \
+  "$GATE_VERDICT|$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" files)"
 # A WATCH RECORD OVER A DEAD WATCHER is a state fault: the watch wall refuses it (lib/patrol.sh `watch_verdict`).
 cd_dead_watch() {  # <repo>
   printf 'state=watching\npid=999999\nstart=Thu Jan  1 00:00:00 2026\nat=2026-01-01T00:00:00Z\n' > "$1/.bionic/tmp/watch-$SID_A.state"
@@ -130,13 +146,9 @@ expect_status "§scaffold …and its cadence is filled alongside it (T17)" \
 
 REPO=$(make_repo rscaff2 yes)
 write_attestation "$REPO" "$SID_A"
-expect_contains "§scaffold the Files: variant carries the scaffold's Suites: line too" \
-  "Suites: none" "$SCAFFOLD_FILES"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$SCAFFOLD_FILES" "scaffoldbot2")"
 expect_status "§scaffold the Files: variant DISPATCHES" \
   "0" "$GATE_ST"
-expect_status "§scaffold …and the budget is the brief's own Suites: line" "none" \
-  "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" suites_allowed)"
 
 REPO=$(make_repo rscaff3 yes)
 write_attestation "$REPO" "$SID_A"
