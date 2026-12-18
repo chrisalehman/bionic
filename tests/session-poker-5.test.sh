@@ -989,14 +989,22 @@ cl_closer() { bash -c '. "$1/lib/owed.sh" && shift && owed_closer "$@"' _ "$SP_S
 cl_rows() { bash -c '. "$1/lib/owed.sh" && owed_closer_kinds' _ "$SP_SCR" | sort -u; }
 CL_OPENED="$(cl_kinds "$BIONIC_SCRIPTS_DIR")"
 CL_ROWS="$(cl_rows)"
-CL_LACK="$(comm -23 <(printf '%s\n' "$CL_OPENED") <(printf '%s\n' "$CL_ROWS") | paste -sd' ' -)"
+cl_lacking() {  # <kinds> -> each kind no glob of the table's kinds matches
+  local k r hit
+  while IFS= read -r k; do
+    [ -n "$k" ] || continue; hit=""
+    set -f; for r in $CL_ROWS; do case "$k" in $r) hit=1 ;; esac; done; set +f
+    [ -n "$hit" ] || printf '%s\n' "$k"
+  done <<< "$1"
+}
+CL_LACK="$(cl_lacking "$CL_OPENED" | paste -sd' ' -)"
 expect_eq "CL-1 the scan of the sources finds the kinds the map names: approve, decide, waive, row, finding, carry, fourth-fix, act, budget, raise, reply, again, gate, ruling, watch, hold, delivered, pr, pr-closed" \
   "" "$(comm -23 <(printf '%s\n' approve decide waive row finding carry fourth-fix act budget raise reply again gate ruling watch hold delivered pr pr-closed | sort -u) <(printf '%s\n' "$CL_OPENED"))"
 expect_eq "CL-2 every kind the program opens has a row in the table of closers" "" "$CL_LACK"
 CL_PLANT="$TMPROOT/cl-plant"; mkdir -p "$CL_PLANT/hooks" "$CL_PLANT/payload/scripts"
 printf 'owed_open --answers - "zzz-new:$1" "title" "question"\n' > "$CL_PLANT/hooks/x.sh"
 expect_eq "CL-2b control: a kind opened with no row is found lacking (the scan reads a planted source, the table is the real one)" "zzz-new" \
-  "$(comm -23 <(cl_kinds "$CL_PLANT") <(printf '%s\n' "$CL_ROWS") | paste -sd' ' -)"
+  "$(cl_lacking "$(cl_kinds "$CL_PLANT")" | paste -sd' ' -)"
 expect_eq "CL-3 each kind's row names the command that closes it" \
   "approve release|approve plan|approve step3|approve copy:c1|approve|waive Q1|finding-move|decisions rule D4|end|check-from|correction|reply|approve raise overrun-b|approve raise r|regression-run --repeat --starter person" \
   "$(cl_closer approve:release)|$(cl_closer approve:amend)|$(cl_closer approve:step3)|$(cl_closer approve:copy:c1)|$(cl_closer row:AC-1.1 | sed "s/ AC-1.1.*//; s/ '<why>'//")|$(cl_closer waive:Q1 | sed "s/ '<why>'//")|$(cl_closer finding:r:1 | sed 's/ .*//')|$(cl_closer decide:D4)|$(cl_closer act:end)|$(cl_closer act:judge-abc)|$(cl_closer act:correct-abc)|$(cl_closer reply:release)|$(cl_closer budget:b | sed 's/ --adds.*//')|$(cl_closer raise:r | sed 's/ --adds.*//')|$(cl_closer budget:runs)"

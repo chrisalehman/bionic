@@ -2309,10 +2309,11 @@ sitrep_tick_line() {
       decide:D[0-9]*) die "REFUSED — $key is a decision, and closing its ask rules nothing: rule it with decisions rule ${key#decide:}. Nothing was closed."; exit 1 ;;
     esac
     open="$(owed_list_plan "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null | cut -f1)"
-    if ! printf '%s\n' "$open" | /usr/bin/grep -qxF -- "$key"; then
-      die "REFUSED — no question $key is open on this run's register; nothing was closed. Open: $(printf '%s' "$open" | paste -sd' ' -)"
-      exit 1
-    fi
+    case $'\n'"$open"$'\n' in
+      *$'\n'"$key"$'\n'*) ;;
+      *) die "REFUSED — no question $key is open on this run's register; nothing was closed. Fix: name one of the sheet's ask: keys (open now: $(printf '%s' "$open" | paste -sd' ' -)), then asks close <key> --why '<reason>'."
+         exit 1 ;;
+    esac
     OWED_ROOT="$REPO_REAL" OWED_PLAN="$POKER_RUN_PLAN" owed_close "$key" "asks close: $AK_WHY" >/dev/null 2>&1 \
       || poker_unwritten "the close of $key in the run's log" "asks close $key --why '<reason>'"
     say "asks close — $key closed: $AK_WHY. Its kind's own command is $(owed_closer "$key"); the question opens again at its next act."

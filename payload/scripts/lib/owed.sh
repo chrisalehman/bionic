@@ -343,17 +343,14 @@ owed_grantable_words() {
   awk -F'|' '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' <<< "$OWED_GRANTABLE"
 }
 
-# One closer per question: each kind of ask and the command that closes it, `<key glob>|<command>`, the first row a
-# key matches. `<key>` stands for the whole key and `<id>` for what follows its kind. A kind the program closes by
-# itself, or whose answer no verb reads, is closed by `asks close`, the one verb that closes any ask with a reason. A
-# kind the program opens owes a row here (tests/session-poker-5.test.sh §CLOSER holds the sources to it).
+# One closer per question: `<key globs>|<command>`, the first row a key matches; `<key>` is the whole key and `<id>`
+# what follows its kind. A kind no verb closes is closed by `asks close`. A kind the program opens owes a row.
 OWED_CLOSERS="approve:release|approve release
 approve:amend|approve plan
 approve:*|approve <id>
 row:*|approve <id> or waive <id> '<why>'
 waive:*|waive <id> '<why>'
-finding:*|finding-move <record>#<n> <defer|fix> '<why>'
-carry:*|finding-move <record>#<n> <defer|fix> '<why>'
+finding:* carry:*|finding-move <record>#<n> <defer|fix> '<why>'
 decide:goal:*|asks close <key> --why '<reason>'
 decide:*|decisions rule <id>
 act:end|end
@@ -364,33 +361,26 @@ budget:runs|regression-run --repeat --starter person
 budget:*|approve raise overrun-<id> --adds <minutes>
 raise:*|approve raise <id> --adds <minutes>
 reply:release|reply
-again:*|asks close <key> --why '<reason>'
-gate:*|asks close <key> --why '<reason>'
-ruling:*|asks close <key> --why '<reason>'
-watch:*|asks close <key> --why '<reason>'
-hold:merge|asks close <key> --why '<reason>'
-delivered:*|asks close <key> --why '<reason>'
-pr:*|asks close <key> --why '<reason>'
-pr-closed:*|asks close <key> --why '<reason>'"
+again:* gate:* ruling:* watch:* hold:* delivered:* pr*:*|asks close <key> --why '<reason>'"
 OWED_CLOSER_ANY="asks close <key> --why '<reason>'"
 
-# owed_closer <key> -> the command that closes the key's kind, rc 0; rc 1 and the command that closes any ask when no
-# row names the kind.
+# owed_closer <key> -> its kind's command; rc 1, and the command that closes any ask, when no row names the kind.
 owed_closer() {
-  local k="${1:-}" g c rc=0 pk='<key>' pi='<id>'
+  local k="${1:-}" g c rc=0 p gs hit="" pk='<key>' pi='<id>'
   while IFS='|' read -r g c; do
-    case "$k" in $g) break ;; esac
-    g=""
+    read -ra gs <<< "$g"
+    for p in "${gs[@]}"; do case "$k" in $p) hit=1 ;; esac; done
+    [ -z "$hit" ] || break
   done <<< "$OWED_CLOSERS"
-  [ -n "$g" ] || { c="$OWED_CLOSER_ANY"; rc=1; }
+  [ -n "$hit" ] || { c="$OWED_CLOSER_ANY"; rc=1; }
   c="${c//"$pk"/$k}"
   printf '%s\n' "${c//"$pi"/${k#*:}}"
   return "$rc"
 }
 
-# owed_closer_kinds -> the kind of each row, the words before its first `:`, once each, in table order.
+# owed_closer_kinds -> the part before the colon of each glob of the table, once each.
 owed_closer_kinds() {
-  awk -F'|' '{ k = $1; sub(/:.*/, "", k); if (!(k in s)) { s[k] = 1; print k } }' <<< "$OWED_CLOSERS"
+  awk -F'|' '{ n = split($1, g, " "); for (i = 1; i <= n; i++) { k = g[i]; sub(/:.*/, "", k); if (!(k in s)) { s[k] = 1; print k } } }' <<< "$OWED_CLOSERS"
 }
 
 owed_never_covered() { _owed_words "$OWED_NEVER_COVERED" "$1"; }
