@@ -1108,9 +1108,8 @@ poker_verb_known_limits_part() {
     figs=""
     ver="$(plan_frontmatter_get "$plan" release 2>/dev/null)"
     if [ -n "$ver" ] && bionic_need detect.sh version_compare && [ "$(version_compare "$ver" 2.13.0)" != lag ]; then
-      figs="$(release_figures "$plan" "$root" "$head" "$on")" || {
-        die "REFUSED — the run's log cannot be read for the entry's figures, so no block is printed. Run again: bash ${HOOK_DIR}/session-poker.sh release-note $plan --at $head --on $on"
-        exit 2; }
+      figs="$(release_figures "$plan" "$root" "$head" "$on")" \
+        || poker_unread "the run's log, for the entry's figures" "release-note $plan --at $head --on $on"
       figs=$'\n'"$figs"
     fi
     printf '### The landing numbers\n\n`landing-report --rows` at %s on %s:\n\n```\n%s\n%s%s\n```\n' "$head" "$on" "$body" "$counts" "$figs"
