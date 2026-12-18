@@ -25,7 +25,7 @@ row_writer() {  # <roster> <plan> <row> <agent cell>
 #   - its artifact: the `## Tasks` artifact cell, else the one record under `<docs-root>/record/` its Files name (not a
 #     `.progress.md` or `assumptions.md`); it exists, is no symbolic link and lies under `record/`. None or several is
 #     refused, naming the cell to edit;
-#   - a row that owes a registration has it (walk, regression, review proof naming the record);
+#   - a row that owes a registration has it (walk, review proof naming the record);
 #   - the working head reads as a commit;
 #   - no ruling for the row's writer is unread.
 deliver_check() {

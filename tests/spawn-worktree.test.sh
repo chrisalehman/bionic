@@ -847,12 +847,14 @@ section "§CUT: a row removing a test section lands only on its line in the cuts
 # fails-when: a row removing a section with no line lands (cu1); a line whose caught-by section the candidate lacks (cu2), whose
 # red log holds no failing line under that section (cu3) or does not exist (cu4) lands; a whole line is refused (cu5); a
 # gone-with naming code the candidate holds (cu6) or the base never held (cu6b) lands; a section moved to another suite or
-# rewritten in place is refused (cu7); record-check refuses the three forms beside prose (rk1), passes a malformed line (rk2)
+# rewritten in place is refused (cu7); a title holding a backslash is misread, so its line is missed (cu7b);
+# record-check refuses the three forms beside prose (rk1), passes a malformed line (rk2)
 # or a line naming a suite in no form (rk2b), or a rewrite whose red log never failed under it (rk3).
 CUD="$(run_address "$LPLAN")"; CUD="${CUD%/*}"; CUREL="${CUD#"$LR/.bionic/docs/"}"; CUREC="$CUD/cuts.md"
 mkdir -p "$LWAVE/src" "$CUD" && cp "$REPO/tests/RUBRIC.md" "$LWAVE/tests/"
 printf '#!/bin/bash\nsection "A1 — one"\nok a1\nsection "A2 — two"\nok a2\nsection "A3 — three"\nok a3\n' > "$LWAVE/tests/a.test.sh"
 printf '#!/bin/bash\nsection "B1 — one"\nok b1\n' > "$LWAVE/tests/b.test.sh"
+printf '%s\n' '#!/bin/bash' 'section "C1 — carries \` · tick\`"' 'ok c1' > "$LWAVE/tests/c.test.sh"
 printf 'old_fn() { :; }\nkeep_fn() { :; }\n' > "$LWAVE/src/gone.sh"
 git -C "$LWAVE" add -A && git -C "$LWAVE" commit -qm sections
 printf '\n── A2 — two\nPASS: a2\n── A3 — three\nFAIL: a3\n' > "$CUD/cut-green.log"
@@ -906,6 +908,13 @@ cu_line "cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:old_fn"
 CUO="$(cu_land "$CUT2")"
 expect_eq "(cu7) the line naming the deleted function lands the row" "rc=0|1" \
   "$(printf '%s\n' "$CUO" | tail -n1)|$(printf '%s\n' "$CUO" | grep -c '^spawn-worktree: LANDED')"
+CUT3="$(cu_tree wt/20-T8)"
+printf '#!/bin/bash\n' > "$CUT3/tests/c.test.sh"; printf ':\n' > "$CUT3/src/gone.sh"
+git -C "$CUT3" commit -qam "drop C1 with keep_fn"
+cu_line 'cut: tests/c.test.sh § C1 — carries \` · tick\` · gone-with: src/gone.sh:keep_fn'
+CUO="$(cu_land "$CUT3")"
+expect_eq "(cu7b) a title holding a backslash is read as the source has it: its line lands the row" "rc=0|1|" \
+  "$(printf '%s\n' "$CUO" | tail -n1)|$(printf '%s\n' "$CUO" | grep -c '^spawn-worktree: LANDED')|$(cu_hits "$CUO")"
 # The form check, run from the checkout whose docs root the relative logs are read under.
 rk_cut() { printf '%s\n' "# cuts" "" "One line per test section a row deleted or rewrote." "$@" > "$TMP/rk-$RKN/cuts.md"; }
 rk_run() { ( cd "$LR" && bash "$REPO/hooks/session-poker.sh" record-check "$TMP/rk-$RKN/cuts.md" 2>&1 ); echo "rc=$?"; }

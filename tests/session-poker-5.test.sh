@@ -503,7 +503,7 @@ rm -rf "$BIONIC_GATE_DIR/leases"
 or_idle() { s47_plan "$ROR" 8 \
     "| T1 | 4 | build | holds the only other row | implementor | — | 10 | REQ-x | payload/a.sh | active | |" \
     "| T2 | 4 | build | waits on the active T1 | implementor | T1 | 10 | REQ-x | payload/a2.sh | pending | |" \
-    "| T3 | 4 | test | a run · point | implementor | T1 | 5 | REQ-x | t.md | pending | |" \
+    "| T3 | 4 | build | on T1 | implementor | T1 | 5 | REQ-x | payload/t.sh | pending | |" \
     "| T4 | 4 | build | on T3 | implementor | T3 | 5 | REQ-x | payload/b.sh | pending | |" \
     "| T5 | 4 | build | on T2 | implementor | T2 | 5 | REQ-x | payload/c.sh | pending | |" >/dev/null; }
 or_log() { run_log "$ROR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; }
@@ -514,7 +514,7 @@ poke_pressure "$ROR" 8192 1.0 tick
 expect_eq "OR-9 a gate with room and no writer row ready: the width is one more than occupied, not occupied" \
   "poker: no FILL — width=1 occupied=0 gap=1, and no pending task is ready." "$(or_nofill)"
 expect_eq "OR-10 WIDTH with room, rows waiting" \
-  "poker: WIDTH T2,T3,T4,T5 — chain T1→T2→T5 (25 min); waits on a run: T4; split: T2" "$(s47_lines WIDTH)"
+  "poker: WIDTH T2,T3,T4,T5 — chain T1→T2→T5 (25 min); split: T2" "$(s47_lines WIDTH)"
 OR_R="$(or_room)"; for _ in 1 2; do BIONIC_WATCH_FACTS="$ROR/f" poke "$ROR" tick; done
 expect_eq "OR-10b only a pass writes room, once" "|free=1|waiting=4|running=0" "$OR_R|$(or_room)"
 expect_regex "OR-10b.a …and the room it wrote carries the width key the pass asked" '^[0-9]+-[0-9]+$' \
@@ -1089,8 +1089,8 @@ printf 'owed_open --answers - "zzz-new:$1" "title" "question"\n' > "$CL_PLANT/ho
 expect_eq "CL-2b control: a kind opened with no row is found lacking (the scan reads a planted source, the table is the real one)" "zzz-new" \
   "$(cl_lacking "$(cl_kinds "$CL_PLANT")" | paste -sd' ' -)"
 expect_eq "CL-3 each kind's row names the command that closes it" \
-  "approve release|approve plan|approve step3|approve copy:c1|approve|waive Q1|finding-move|decisions rule D4|end|check-from|correction|reply|approve raise overrun-b|approve raise r|regression-run --repeat --starter person" \
-  "$(cl_closer approve:release)|$(cl_closer approve:amend)|$(cl_closer approve:step3)|$(cl_closer approve:copy:c1)|$(cl_closer row:AC-1.1 | sed "s/ AC-1.1.*//; s/ '<why>'//")|$(cl_closer waive:Q1 | sed "s/ '<why>'//")|$(cl_closer finding:r:1 | sed 's/ .*//')|$(cl_closer decide:D4)|$(cl_closer act:end)|$(cl_closer act:judge-abc)|$(cl_closer act:correct-abc)|$(cl_closer reply:release)|$(cl_closer budget:b | sed 's/ --adds.*//')|$(cl_closer raise:r | sed 's/ --adds.*//')|$(cl_closer budget:runs)"
+  "approve release|approve plan|approve step3|approve copy:c1|approve|waive Q1|finding-move|decisions rule D4|end|check-from|correction|reply|approve raise overrun-b|approve raise r" \
+  "$(cl_closer approve:release)|$(cl_closer approve:amend)|$(cl_closer approve:step3)|$(cl_closer approve:copy:c1)|$(cl_closer row:AC-1.1 | sed "s/ AC-1.1.*//; s/ '<why>'//")|$(cl_closer waive:Q1 | sed "s/ '<why>'//")|$(cl_closer finding:r:1 | sed 's/ .*//')|$(cl_closer decide:D4)|$(cl_closer act:end)|$(cl_closer act:judge-abc)|$(cl_closer act:correct-abc)|$(cl_closer reply:release)|$(cl_closer budget:b | sed 's/ --adds.*//')|$(cl_closer raise:r | sed 's/ --adds.*//')"
 expect_eq "CL-3b a key no row names gets the command that closes any question, and the status 1" "asks close zzz:1 --why '<reason>'|1" \
   "$(cl_closer zzz:1)|$(cl_closer zzz:1 >/dev/null; echo $?)"
 bound 180

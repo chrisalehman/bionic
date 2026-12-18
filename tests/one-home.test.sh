@@ -161,7 +161,7 @@ OH_PLANT="payload/scripts/close-out.sh:$(/usr/bin/grep -c '' "$OH_W/payload/scri
 expect_eq "(l6) a planted second copy of the failed write is named by its site and rule, with its home" \
   "$OH_PLANT say-unwritten home=payload/scripts/lib/loader.sh" "$(oh_hits say-unwritten)"
 
-section "§ONE-JOB-FACT: the person's name, the time now, a named log's events and the unplanned budget each have one function"
+section "§ONE-JOB-FACT: the person's name, the time now and a named log's events each have one function"
 expect_eq "(f1) git's user name is read once, in said.sh" "found|" "$(oh_once user-name)"
 expect_regex "(f1) …and the readers call person_name" 'session-poker[.]sh=[1-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$(oh_job_calls person_name)"
 expect_eq "(f1) …lib/line.sh among them" "yes" "$(oh_calls 'person_name ' payload/scripts/lib/line.sh)"
@@ -189,9 +189,6 @@ OH_SAID="$(BIONIC_NOW_EPOCH=5 bash -c '. "$1/payload/scripts/lib/time.sh"; print
 expect_regex "(f3) …which reads the machine's clock where time_now honours the pin" '^5 1[0-9]{9}$' "$OH_SAID"
 expect_eq "(f4) a named log's events are read through reader_lines, never by cat" "|" "$(oh_once events-cat)"
 expect_eq "(f4) …close-out reads its named log through it" "yes" "$(oh_calls 'reader_events() { reader_lines ' payload/scripts/close-out.sh)"
-expect_eq "(f5) unplanned-runs is tested as a whole number once, in units.sh" "found|" "$(oh_once unplanned-whole)"
-expect_eq "(f5) …and the plan check and regression-run call units_runs_budget" "yes yes" \
-  "$(oh_calls 'units_runs_budget ' payload/scripts/lib/units.sh hooks/poker/proof.sh)"
 expect_eq "(f6) the agents now running are the live ones less their stops, worked out once, in agents.sh" "found|" "$(oh_once agents-now)"
 expect_eq "(f6) …and the stop order, the roster and the sitrep call live_agents_now" "yes yes yes" \
   "$(oh_calls 'live_agents_now ' hooks/stop-orders.sh hooks/poker/roster.sh hooks/poker/sitrep.sh)"

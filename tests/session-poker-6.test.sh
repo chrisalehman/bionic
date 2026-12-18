@@ -1106,13 +1106,13 @@ poke "$AN" proof-add
 expect_contains "PU-1 proof-add with no operand names the docs root" "read from the docs root" "$OUT"
 
 section "§APPROVED-ROW: a row that reads as the approved plan has it is noted for its faults and started; a row new or changed since answers for its own"
-# A wait on a point with no reason is a fault of the row that waits. The approved plan holds five such rows; the verb
-# refuses a fault only in a row the plan's approved text does not hold as it stands.
+# A wait on a row it shares a file with, its need unsaid, is a fault of the row that waits. The approved plan holds five
+# such rows; the verb refuses a fault only in a row the plan's approved text does not hold as it stands.
 AR="$(make_repo approved-row)"; ( cd "$AR" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
 ar_row() { printf '| %s | 4 | build | %s. It builds. | implementor | T2 | %s | REQ-1 | lib/%s.sh | pending | — | — |\n' "$1" "the row $1" "${2:-30}" "$1"; }
 AR_P="$(vc_plan "$AR" \
   '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |' \
-  '| T2 | 4 | test | The run. It proves. · point | test-runner | T1 | 30 | REQ-1 | record/T2.md | pending | — | — |' \
+  '| T2 | 4 | build | the second build | implementor | T1 | 30 | REQ-1 | lib/T3.sh, lib/T5.sh, lib/T6.sh, lib/T7.sh, lib/T8.sh, lib/T9.sh | pending | — | — |' \
   "$(ar_row T3)" "$(ar_row T5)" "$(ar_row T7)" "$(ar_row T8)" "$(ar_row T9)")"
 for ar_id in T3 T5 T7 T8 T9; do printf '\n## %s — the row %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' "$ar_id" "$ar_id" >> "$AR_P"; done
 vc_15 "$AR" "$AR_P"; new_roster "$AR"

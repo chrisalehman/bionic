@@ -2178,9 +2178,10 @@ _line_cut_lint() {  # <root> <base> <candidate> <run log> -> `CUT <file> § <tit
   [ ! -f "$cuts" ] || lines="$(proof_cuts_lines "$cuts")" || { printf 'cuts-unreadable path=%s\n' "$cuts"; return 2; }
   while IFS=$'\t' read -r file title; do
     [ -n "$file" ] || continue
-    row="$(printf '%s\n' "$lines" | LC_ALL=C awk -F'\t' -v f="$file" -v t="$title" '
+    # Through the environment: awk -v reads a backslash in a title as an escape.
+    row="$(printf '%s\n' "$lines" | LINE_CUT_FILE="$file" LINE_CUT_TITLE="$title" LC_ALL=C awk -F'\t' '
       function same(a, b) { return index(a, b) == 1 && length(a) == length(b) }
-      $2 == "cut" && same($3, f) && same($4, t) { r = $0 } END { if (r != "") print r }')"
+      $2 == "cut" && same($3, ENVIRON["LINE_CUT_FILE"]) && same($4, ENVIRON["LINE_CUT_TITLE"]) { r = $0 } END { if (r != "") print r }')"
     why=""
     if [ -z "$row" ]; then
       why="no cut: line names it in ${cuts#"$docs/"}; write \`cut: ${file} § ${title} · fault: <what was planted> · caught-by: <file> § <title> · red: <log>\` or \`cut: ${file} § ${title} · gone-with: <deleted path>[:<function>]\` there, then land again"
