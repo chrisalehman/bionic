@@ -581,11 +581,11 @@ expect_absent "FX-1b …and names no range from the plan's base (FX-1 read the r
 # A confirming read is the same row dispatched again, whose Files still name the first reading's record.
 fx_rec() { /usr/bin/grep -E '^(Expected artifact|Files): ' "$FXBD/$1.md" || :; }
 FX_REC=record/wave-01-fixture
-expect_eq "FX-2 AC-7.1 the brief of a row whose question has two registered readings names the third reading's record as its artifact and in its Files, not the first's" \
-  "0|$(printf '%s\n' "Expected artifact: $FX_REC/critic-adversarial-3.md" "Files: $FX_REC/critic-adversarial-3.md")" "$RC|$(fx_rec fx-R1)"
+expect_eq "FX-2 AC-17.1 the brief of a row whose question has two registered readings names the newest reading's record as its artifact and in its Files, to add its range to: never a new record, nor the first's" \
+  "0|$(printf '%s\n' "Expected artifact: $FX_REC/critic-adversarial-2.md" "Files: $FX_REC/critic-adversarial-2.md")" "$RC|$(fx_rec fx-R1)"
 poke "$FX" brief R2 fx-R2
-expect_eq "FX-2b …a record of another stem is numbered by the same rule: auditor-evidence.md, read once, is followed by auditor-evidence-2.md" \
-  "0|$(printf '%s\n' "Expected artifact: $FX_REC/auditor-evidence-2.md" "Files: $FX_REC/auditor-evidence-2.md")" "$RC|$(fx_rec fx-R2)"
+expect_eq "FX-2b …a record of another stem by the same rule: auditor-evidence.md, read once, is the record read again" \
+  "0|$(printf '%s\n' "Expected artifact: $FX_REC/auditor-evidence.md" "Files: $FX_REC/auditor-evidence.md")" "$RC|$(fx_rec fx-R2)"
 poke "$FX" brief T1 fx-T1
 expect_eq "FX-2c …and a row that is no review's keeps its Files as its cell has them" "0|Files: lib/x.sh" "$RC|$(/usr/bin/grep '^Files: ' "$FXBD/fx-T1.md")"
 

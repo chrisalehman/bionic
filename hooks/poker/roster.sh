@@ -1170,7 +1170,8 @@ EOF
 
   # poker_hold_row <name> <reason> <fingerprint> -> the stand-down's answer on the roster: a copy of the name's row
   # carrying `held=<at> <reason> fp=<fingerprint>`, so the slot owner reads the agent held, not ordered, and the stop
-  # wall asks nothing of it. The launch is copied, so the row stays MET. 0 written; 1 refused; 2 unwritten.
+  # wall asks nothing of it. The launch is copied, so the row stays MET. The hold is an act by hand, so it leaves its
+  # hand event too, the one the hand-holds report counts. 0 written; 1 refused; 2 unwritten.
   poker_hold_row() {
     local sid repo f row now
     sid="$(session_id)" || sid=""
@@ -1185,6 +1186,7 @@ EOF
     row="$(roster_row "${ROW_COPY_ARGS[@]}" ${POKER_ID_ARGS[@]+"${POKER_ID_ARGS[@]}"} "held=$now $(clean "$2") fp=$3")" \
       && [ -n "$row" ] || { die "REFUSED — could not build the held row for $1."; return 2; }
     printf '%s\n' "$row" >> "$f" 2>/dev/null || poker_unwritten "$f" ""
+    poker_hand hold "$2" "name=$1" 2>/dev/null || :
   }
 
   # The rulings of lib/roster.sh; a teammate's ack carries the orchestrator's session key, so it finds this roster.
