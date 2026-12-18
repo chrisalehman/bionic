@@ -597,7 +597,7 @@ expect_eq "AP-8 the copy with the origin whose record published the fix row BEFO
   "$PO_ORD|1|" "$(ap_copy_state "$AP_P")"
 rm -f "$AP_COPY"
 
-section "§JUDGE — covered at the last green whole run's head; past it each commit owes its row's suites, never a second whole run"
+section "§JUDGE — covered at the last green whole run's head; past it a commit of code is uncovered until a whole run stands at or past it"
 
 JR="$SANDBOX/judge-repo"
 git init -q "$JR"
@@ -610,19 +610,16 @@ JH2="$(git -C "$JR" rev-parse HEAD)"
 JP="$(plan_fixture --current 5 "$SANDBOX/judge/plans/judge.plan.md" task)"
 printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=whole.log|at=2026-10-20T00:00:00Z\n' "$JH" >> "$(plan_fixture_log "$JP")"
 judge() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_floor_judge "$2" "$3" "$4"' _ "$PROOF_LIB" "$JP" "$JR" "$1"; }
-unproved() { printf 'uncovered\tcommit %.12s (no landing row) is not proved: no run of its row\047s suites is recorded at it' "$1"; }
+unproved() { printf 'uncovered\tcommit %.12s (no landing row) is not proved: it changes code past the last whole run' "$1"; }
 
 expect_eq "the fixture's three heads are three commits" "3" \
   "$(printf '%s\n%s\n%s\n' "$JH" "$JH1" "$JH2" | sort -u | grep -c '^[0-9a-f]\{40\}$' | tr -d ' ')"
 expect_eq "head H, the last green whole run's head: covered" "covered" "$(judge "$JH")"
-expect_eq "head H+1, a commit no landing proves: named, and no whole run asked" "$(unproved "$JH1")" "$(judge "$JH1")"
+expect_eq "head H+1, a commit of code past the whole run: named uncovered" "$(unproved "$JH1")" "$(judge "$JH1")"
 expect_eq "H+2 changed no file, so the judge names H+1 still" "$(unproved "$JH1")" "$(judge "$JH2")"
 
-bash -c '. "$1" && RUN_LOG="$2" LOG_AT=2026-01-01T00:00:00Z log_append verdict row=T1 "commit=$3" suite=a.test.sh result=green \
-  log=a.log admitted=1000 width=1 "reads=$4"' _ "${LINE_LIB%/*}/log.sh" "$SANDBOX/judge-rec.log" "$JH1" "$(printf '%064d' 7)"
-proved() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _line_proved "$2" a.test.sh "$3"; echo "rc=$?"' _ "$LINE_LIB" "$SANDBOX/judge-rec.log" "$1"; }
-expect_eq "a verdict at a commit proves its suite at that commit" "$(printf '%s\nrc=0' "$JH1")" "$(proved "$JH1")"
-expect_eq "…and a reads key in its place is refused" "rc=1" "$(proved "reads=$(printf '%064d' 7)")"
+printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=whole2.log|at=2026-10-20T00:00:01Z\n' "$JH1" >> "$(plan_fixture_log "$JP")"
+expect_eq "…and once a whole run stands at H+1, H+1 and H+2 are covered" "covered covered" "$(judge "$JH1") $(judge "$JH2")"
 
 expect_eq "a release commit with the check suite and a promoted ADR, a check and its readers green at it: release" "$(printf 'cover %s release\nrc=0' "$RH")" "$(cover)"
 
@@ -1130,14 +1127,17 @@ for v in 's/: evidence |/: evidense |/' 's/: evidence |/: |/' 's/: evidence |/: 
 expect_eq "DEPS-5 at 15 the validator holds the questions tag to the verb's rule: a word outside the set, an empty tag, a question twice, a tag on a row no review" \
   "|0 T6: task declares questions: evidense, $DQ_TAIL T6: task declares questions: (empty), $DQ_TAIL T6: task declares questions: evidence,evidence, $DQ_TAIL T3: task declares questions: structure; only a review row is dealt questions" "$DQ_OUT"
 
+section "§PROSE-ROW — a dep on a review row is met by its cover, and for a row whose Files are all prose by the question being read: an unread change holds the code alone (AC-17.2)"
+# fails-when: the release text waits on the read of a change it does not touch, or a code row stops waiting for that read.
 CV="$SANDBOX/cover/plans/cv.plan.md"; mkdir -p "${CV%/*}"
-printf -- "$U_PAGE"'| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n| T2 | 6 | review | r | T1 | 30m | R | r/T2.md | — |\n| T3 | 7 | doc | d | T2 | 30m | R | CHANGELOG.md | — |\n' > "$CV"
+printf -- "$U_PAGE"'| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n| T2 | 6 | review | r | T1 | 30m | R | r/T2.md | — |\n| T3 | 7 | doc | d | T2 | 30m | R | CHANGELOG.md | — |\n| T4 | 7 | build | c | T2 | 30m | R | src/b.sh | — |\n' > "$CV"
 CV_LOG="$(run_log "$CV")"; mkdir -p "${CV_LOG%/*}"
 printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%sZ\n' 'step|n=7' 1 'approval|key=step3|by=me|said=approved' 2 'published|row=T1' 3 > "$CV_LOG"
-cv() { ( export UNITS_READINGS_STATE="$1"; call units_waiting "$CV" 7 | awk -F'\t' '$1 == "T3" && $2 == "T2"' | wc -l | tr -d ' ' ); }
+cv() { ( export UNITS_READINGS_STATE="$1"; call units_waiting "$CV" 7 | awk -F'\t' '$2 == "T2" { print $1 }' | sort -u | paste -sd, - ); }
 CV_A="$(cv covered)"; printf 'run/v1|ev=proof|kind=review|head=%s|question=adversarial|result=pass|scope=piece|at=2026-10-20T00:00:05Z\n' "$(printf 'a%.0s' {1..40})" >> "$CV_LOG"
-expect_eq "COVER-1 a dep on a review row is met by cover: unregistered it waits though the judge reads covered; registered it waits while a question is uncovered and no longer once covered" \
-  "1|1|0" "$CV_A|$(cv 'review adversarial critic piece uncovered')|$(cv covered)"
+expect_eq "PR-1 unread, the review row holds the prose row and the code row alike, though the judge reads covered" "T3,T4" "$CV_A"
+expect_eq "PR-2 read, a change landed past it unread: the prose row T3 starts, the code row T4 waits for the read" "T4" "$(cv 'review adversarial critic piece uncovered')"
+expect_eq "PR-3 …and once the read covers the head, neither waits (PR-1, PR-2 read the same waits)" "" "$(cv covered)"
 
 
 section "§POINT-NONE — a plan with no point reads the order and the waits it read at 2.2.0, and the whole run's open-row refusal holds until its last build row lands"

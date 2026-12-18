@@ -201,15 +201,13 @@ cl_full() {
     while [ ! -e "$2.free" ] && kill -0 "$3" 2>/dev/null; do sleep 0.1; done; gate_end "$id" 0' _ "$PRR_LIB" "$f" "$$" >/dev/null 2>&1 &
   while [ ! -s "$f" ] && kill -0 "$!" 2>/dev/null; do sleep 0.1; done
 }
-# cl_free -> the gate freed once the row's check waits behind the full gate, by its own record (`check` state=waiting
-# on=whole in the run's log) or by a landing's request waiting in the gate; <state>.full.waited then holds that line.
-# Freed too once the check is gone without either.
+# cl_free -> the gate freed once a landing's request waits in the gate, <state>.full.waited then holding that line, or
+# once the row's check is gone without one.
 cl_free() {
   local f="$WORLD_ROOT/$RH_STATE.full" p="" w
   { read -r p < "$RH_REC/line/T9.check.log.pid"; } 2>/dev/null
   while [ -n "$p" ] && kill -0 "$p" 2>/dev/null; do
-    w="$(awk 'index($0, "|ev=check|") && index($0, "|state=waiting|") && index($0, "|row=T9|") && index($0, "|on=whole|") { print; exit }' "$L" 2>/dev/null)"
-    [ -n "$w" ] || w="$(cl_gate gate_list 2>/dev/null | awk '$2 == "waiting" && $3 == "kind=landing" { print; exit }')"
+    w="$(cl_gate gate_list 2>/dev/null | awk '$2 == "waiting" && $3 == "kind=landing" { print; exit }')"
     [ -z "$w" ] || { printf '%s\n' "$w" > "$f.waited"; break; }
     sleep 0.1
   done
@@ -236,8 +234,8 @@ expect_eq "CL-0 AC-16.1 a correction row born before the merge: start makes no t
 cl_world clmerge merge; cl_start; cl_code; cl_ready full
 expect_eq "CL-1 AC-16.1 merged by a merge commit: the tree stands on the merge, and the correction lands onto the working branch alone" \
   "0|$(prr_origin)|1|yes|payload/scripts/lib/said.sh tests/correction-row.test.sh" "$CL_START|$(git -C "$R" rev-parse "wt/wave-x-T9~1")|$(cl_landed)"
-expect_eq "CL-1a …said with the gate full: the landing's request waited behind it, and the wait for it ended on its carry" "yes|0" \
-  "$([ -s "$WORLD_ROOT/clmerge.full.waited" ] && echo yes)|$CL_RC"
+expect_eq "CL-1a …said with the gate full: the full request held the gate, and the landing asked no room behind it and landed" "yes||0" \
+  "$([ -s "$WORLD_ROOT/clmerge.full" ] && echo yes)|$([ -s "$WORLD_ROOT/clmerge.full.waited" ] && echo yes)|$CL_RC"
 [ "$CL_RC" = 0 ] || printf '%s\n' "$CL_OUT" | tail -4 | sed 's/^/    | /'
 prr_publish
 expect_eq "CL-1b AC-16.2 a correction of code is refused by publish while the release approval stands at the head before it" \

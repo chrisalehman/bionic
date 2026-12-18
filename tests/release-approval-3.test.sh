@@ -301,11 +301,11 @@ for ((i = 1; i <= 70; i++)); do fc_published "T$((100 + i))" "$(s57_commit "$RFC
 fc_plan "$CN_EVS
 $(awk 'BEGIN { for (i = 0; i < 7; i++) printf "run/v1|ev=hand|what=amend|name=sc-%d|by=fixture|why=one more file|at=2026-10-12T16:00:0%dZ\n", i, i }')" "" sc_criteria
 rm -f "$FC_REC/hand-acts.md"; fc_page --preview; SC_OUT="$FC_OUT"
-expect_eq "SC-0 precondition: 70 landings green past the whole run, 200 acts by hand (171 amends and 29 bypasses), every criterion proved, and the card renders" \
-  "70|yes|yes|0" "$(bash "$FC_READER" "$PFC" head-proof 2>/dev/null | gc '^landing .* green$')|$(fc_has "$SC_OUT" 'run.so-far: 200 acts taken by hand')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
+expect_eq "SC-0 precondition: 70 landings of code past the whole run, 200 acts by hand (171 amends and 29 bypasses), every criterion proved, and the card renders" \
+  "70|yes|yes|0" "$(bash "$FC_READER" "$PFC" head-proof 2>/dev/null | gc '^landing .* code$')|$(fc_has "$SC_OUT" 'run.so-far: 200 acts taken by hand')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
 expect_eq "SC-1 AC-15.1 the card is at most 100 lines" "yes" "$(printf '%s\n' "$SC_OUT" | wc -l | awk '{ print ($1 <= 100 ? "yes" : "no, " $1 " lines") }')"
 expect_eq "SC-2 …one line counts the 70 landings, and no line holds a landing's suite list" "1|0" \
-  "$(printf '%s\n' "$SC_OUT" | gc '70 landings since the whole run: 70 green, 0 red, 0 with no run$')|$(printf '%s\n' "$SC_OUT" | gc 'suites=')"
+  "$(printf '%s\n' "$SC_OUT" | gc '70 landings since the whole run: 70 of code$')|$(printf '%s\n' "$SC_OUT" | gc 'suites=')"
 fc_reset
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/hand-acts.md"
 
@@ -856,8 +856,16 @@ expect_eq "PV-5 …a whole run at the head proves it: publish is not refused on 
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
 fc_plan "$FC_GOOD"; pv_ap 05
 expect_eq "PV-6 …and approve release on it goes on (exit 0), writing the approval" "0|1" "$RC|$(fc_nrel)"
+# fails-when: the release is approved with a change no reviewer has read, or the refusal names no range and no record.
+PV_D="$(s57_commit "$RFC" lib/x.sh 'T4: a change after the reads')"
+fc_plan "$(fc_floor "$PV_D")
+$(fc_reads "$FC_C")"; pv_ap 07
+expect_eq "PV-7 AC-17.3 a whole run proves the head, and the reviews read to C alone: approve release is refused (exit 1), none written, naming the unread range and the record that reads it" \
+  "1|0|yes|yes" "$RC|$(fc_nrel)|$(pv_has "$OUT" "${FC_C:0:8}..${PV_D:0:8}")|$(pv_has "$OUT" 'record/wave-x/adversarial')"
+fc_page --preview
+expect_eq "PV-7b …and the card asks no release, saying why" "yes" "$(fc_has "$(printf '%s' "$FC_OUT" | tr '\n' ' ' | tr -s ' ')" "is not asked: a change is unread")"
 # fails-when: a proven version whose tests carry a file whose header says timed is asked, approved or published with no
-# green timed run at it (PV-7 to PV-9), or with a red one (PV-10); or one with a green timed run is still refused (PV-11).
+# green timed run at it (PV-8 to PV-10), or with a red one (PV-11); or one with a green timed run is still refused (PV-12).
 printf '#!/bin/bash\nexit 0\n' > "$RFC/tests/run.sh"
 printf '#!/bin/bash\n# tests/t.test.sh — holds a clock against a limit.\n%s\nexit 0\n' "# $(printf timed)" > "$RFC/tests/t.test.sh"
 ( cd "$RFC" && git add tests/run.sh tests/t.test.sh && git commit -qm 'T1: the runner and a timed file' ) >/dev/null 2>&1; FC_T="$(git -C "$RFC" rev-parse HEAD)"
@@ -865,20 +873,20 @@ pv_timed() { fc_line timed "$FC_T" 2026-10-12T12:40:00Z "record/wave-x/timed-$FC
 PV_T="$(fc_floor "$FC_T")
 $(fc_reads "$FC_T")"
 fc_plan "$PV_T"; pv_ap 07
-expect_eq "PV-7 AC-4.2 a version a whole run proves, its tests holding a timed file with no timed run: approve release is refused (exit 1), none written, naming the timed files and when they run" \
+expect_eq "PV-8 AC-4.2 a version a whole run proves, its tests holding a timed file with no timed run: approve release is refused (exit 1), none written, naming the timed files and when they run" \
   "1|0|yes|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files have no run at ${FC_T:0:8}")|$(fc_has "$OUT" 'they run alone once no build task is open')"
 fc_unpage; fc_plan "$PV_T"; fc_page
-expect_contains "PV-8 …the card does not ask the release, and says why" "is not asked: the version ${FC_T:0:8} is not proven: its timed files have no run at ${FC_T:0:8}" "$FC_RC $(fc_out fc_flat) $FC_ERR"
+expect_contains "PV-9 …the card does not ask the release, and says why" "is not asked: the version ${FC_T:0:8} is not proven: its timed files have no run at ${FC_T:0:8}" "$FC_RC $(fc_out fc_flat) $FC_ERR"
 fc_plan "$PV_T"; pv_signed "$FC_T"; poke "$RFC" publish
-expect_eq "PV-9 …publish over it, an approval of it in the log, is refused on the version naming the timed files, nothing pushed" "1|yes|no" \
+expect_eq "PV-10 …publish over it, an approval of it in the log, is refused on the version naming the timed files, nothing pushed" "1|yes|no" \
   "$RC|$(fc_has "$OUT" "only on a proven version: the version ${FC_T:0:8} is not proven: its timed files have no run")|$(pv_has "$OUT" 'no remote named origin')"
 fc_plan "$PV_T
 $(pv_timed 1 t.test.sh)"; pv_ap 10
-expect_eq "PV-10 …a red timed run at it: refused, naming the red file and its log" "1|0|yes" \
+expect_eq "PV-11 …a red timed run at it: refused, naming the red file and its log" "1|0|yes" \
   "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files ran red at ${FC_T:0:8} on t.test.sh (record/wave-x/timed-$FC_T.log)")"
 fc_plan "$PV_T
 $(pv_timed 0)"; pv_ap 11
-expect_eq "PV-11 …a green timed run at it: approve release goes on (exit 0), writing the approval" "0|1" "$RC|$(fc_nrel)"
+expect_eq "PV-12 …a green timed run at it: approve release goes on (exit 0), writing the approval" "0|1" "$RC|$(fc_nrel)"
 fc_reset; fc_unpage; fc_retype
 
 finish

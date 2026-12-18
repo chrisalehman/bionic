@@ -252,21 +252,21 @@ BFB_LOGS
   return 1
 }
 
-# poker_review_next <proof lines> <question> -> the question's next free record number: one past the newest registered
-# reading's, a record `<stem>-<question>-<n>.md` being n from 2, any other reading a first.
-poker_review_next() {
+# poker_review_last <proof lines> <question> -> the number of the record a later read of the question adds its range
+# to: the newest registered reading's, a record `<stem>-<question>-<n>.md` being n from 2, any other reading or none 1.
+poker_review_last() {
   printf '%s\n' "$1" | awk -v q="$2" "$(proof_awk)"'
     proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q {
       b = PROOF_EVIDENCE; sub(/^.*\//, "", b); k = 1
       if (b ~ ("-" q "-([2-9]|[1-9][0-9]+)\\.md$")) { sub("\\.md$", "", b); sub(".*-", "", b); k = b + 0 }
       if (k > top) top = k }
-    END { print top + 1 }'
+    END { print (top ? top : 1) }'
 }
 
 
 # poker_review_records <plan> <repo> [<questions>] -> a review row's Files, comma-joined: one `<record dir>/critic-<q>.md`
-# per question owed, or `critic-<q>-<n>.md` (`poker_review_next`) where the plan holds a reading of it, so a later reading is
-# its own record. Nothing and rc 1 when no question is owed.
+# per question owed, or `critic-<q>-<n>.md` (`poker_review_last`) where the plan's newest reading of it is that record, so a
+# later read adds its range there. Nothing and rc 1 when no question is owed.
 poker_review_records() {
   local plan="$1" repo="$2" qs dir q out="" lines="" n
   qs="$(units_review_owed "$plan" "${3:-}")"
@@ -276,19 +276,20 @@ poker_review_records() {
   bionic_need proof.sh proof_lines || return 1
   lines="$(proof_lines "$plan" 2>/dev/null)" || lines=""
   for q in $qs; do
-    n="$(poker_review_next "$lines" "$q")"
+    n="$(poker_review_last "$lines" "$q")"
     case "$n" in 1|'') out="${out:+$out, }$dir/critic-$q.md" ;; *) out="${out:+$out, }$dir/critic-$q-$n.md" ;; esac
   done
   printf '%s\n' "$out"
 }
 
 # poker_review_reread <plan> <repo> <questions> <text> -> the comma-separated paths <text> with each record of a question
-# that has a reading renamed to its next free record, stem kept; any other entry keeps its words.
+# that has a reading renamed to the record its newest reading is (`poker_review_last`), stem kept; any other entry keeps its
+# words.
 poker_review_reread() {
   local n q spec="" lines=""
   if bionic_need proof.sh proof_lines && lines="$(proof_lines "$1" 2>/dev/null)"; then
     for q in $(units_review_owed "$1" "$3"); do
-      n="$(poker_review_next "$lines" "$q")"
+      n="$(poker_review_last "$lines" "$q")"
       case "$n" in 1|'') ;; *) spec="$spec $q:$n" ;; esac
     done
   fi
@@ -2405,9 +2406,9 @@ RR_AGAINST_EOF
       { for (i = 2; i <= NF; i++) if (length($i) == 40 && $i ~ /^[0-9a-f]+$/) $i = substr($i, 1, 8) }
       $1 != "landing" { print "run\t" $0; next }
       { n++; k[$5]++; print "landed\t" $2 "\t" substr($3, 5) "\t" substr($4, 8) "\t" $5 }
-      END { if (!n) exit; t = n - k["green"] - k["red"] - k["none"]
-        printf "regression\t  %d %s since the whole run: %d green, %d red, %d with no run%s\n", n, (n == 1 ? "landing" : "landings"),
-          k["green"], k["red"], k["none"], (t > 0 ? ", " t " prose or release" : "") }')"
+      END { if (!n) exit; t = n - k["code"]
+        printf "regression\t  %d %s since the whole run: %d of code%s\n", n, (n == 1 ? "landing" : "landings"),
+          k["code"], (t > 0 ? ", " t " prose or release" : "") }')"
 
     # The reviews: each question's newest reading, by the role the rigor deals it, covered or failing as
     # `facts_reviews` reads it at the head, with its reason. Only
