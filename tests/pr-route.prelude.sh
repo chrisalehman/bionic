@@ -10,7 +10,8 @@ PRR_URL1="https://example.invalid/pull/1"
 PRR_BASE="$(door_get)";PRR_BASE="${PRR_BASE% *}"
 awk 'NR == 1 { print; print "integration-branch: main"; next } { print }' "$PRR_BASE/$DOOR_PLAN_REL" > "$PRR_BASE/p.n" \
   && mv "$PRR_BASE/p.n" "$PRR_BASE/$DOOR_PLAN_REL"
-printf 'rehearsal_landed() { return 0; }\n' > "$PRR_BASE/payload/scripts/lib/said.sh" \
+# The row's work adds to said.sh and keeps what it holds: a function it is the one home of stays there for the landing's lint.
+printf 'rehearsal_landed() { return 0; }\n' >> "$PRR_BASE/payload/scripts/lib/said.sh" \
   && git -C "$PRR_BASE" add -A && git -C "$PRR_BASE" commit --quiet -m "the row's work"
 
 # The summary's first line is the request's title.
