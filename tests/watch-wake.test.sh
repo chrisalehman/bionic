@@ -362,6 +362,17 @@ expect_eq "AN8.b …the next tick says it answered and orders no second stop, an
   "1|$AN_O|" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: ANSWERED STANDDOWN w-1 — kept up for a second pass')|$(an_orders)|$(printf '%s' "$WP_OUT" | /usr/bin/grep -o 'STANDDOWN w-1')"
 echo "done, again" > "$RAS/w1-report.md"; touch -t 203001010000 "$RAS/w1-report.md"; poke "$RAS" tick
 expect_contains "AN8.c its deliverable rewritten: the stand-down is owed again" "poker: STANDDOWN w-1 — contract MET" "$OUT"
+# An answer is the orchestrator's: a dispatched agent that answers the alert it stands under is refused by the Bash wall.
+an_wall() {  # <command> -> 1 when the wall refuses it as a dispatched agent's change of a contract (exit 2), else 0
+  jq -n --arg s "$SID" --arg c "$RAS" --arg cmd "$1" '{session_id:$s, transcript_path:"/irrelevant.jsonl", cwd:$c,
+      permission_mode:"bypassPermissions", hook_event_name:"PreToolUse", tool_name:"Bash", tool_input:{command:$cmd},
+      tool_use_id:"toolu_01anwall", agent_id:"anwriter-0123456789abcdef", agent_type:"bionic:senior-implementor"}' \
+    | ( cd "$RAS" && env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= bash "$BIONIC_HOOKS_DIR/bash-walls.sh" ) >"$TMPROOT/an.wall" 2>&1
+  local rc=$?; /usr/bin/grep -c 'a subagent may not change a contract' "$TMPROOT/an.wall" | tr -d ' ' | sed "s/^/$rc:/"
+}
+expect_eq "AN9 a dispatched agent's answer of the stand-down is refused (exit 2) as a change of the run's contract" "2:1" \
+  "$(an_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh answer STANDDOWN w-1 --why 'kept'")"
+expect_eq "AN9.a …while its read of its own rulings is not" "0:0" "$(an_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh rulings anwriter")"
 
 section "§NEWS: news wakes nobody and is told at the next tick; wakes within a minute join; an agent the session stopped is never reported stopped without its work"
 # fails-when: an UNMET turn end is owed though the session's own TaskStop of that agent stands after its start (N1.a);
