@@ -160,6 +160,7 @@ wall_protect_main() {  # <event> -> 0 nothing · 2 block
 local IS_PUSH=0 segment rest dest CURRENT_BRANCH _why _tree _EG_CWD _EG_CWD_SRC _EG_MOVING
 
 _wall_mentions_git "$COMMAND" || return 0
+_wall_expand "$COMMAND"
 
 while IFS= read -r segment; do
   [ -n "$segment" ] || continue
@@ -186,7 +187,7 @@ while IFS= read -r segment; do
       "A force push rewrites published history and has no undo from here. Run it from your own terminal if you mean it."
     return 2
   fi
-done <<< "$(git_argv_expand "$COMMAND")"
+done <<< "$_WALL_EXPANDED"
 
 if [ "$IS_PUSH" -eq 0 ]; then
   return 0
@@ -2587,54 +2588,61 @@ return 0
 
 # _wall_poker_contract_verb <command> -> 0 with _WALL_POKER_VERB when a segment runs a session-poker.sh verb that
 # changes the contract (rulings and record-check are reads, which a subagent may run), or spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv
-# (git_argv_expand, _git_argv_skip): the script, or an interpreter running it, then the verb; a quoted mention is
-# never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by GIT_ARGV_US) carry the call.
+# by lib/acts.sh acts_call: a quoted mention is never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by GIT_ARGV_US) carry the call.
 _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
 _wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKER_VERB) · 1 not
-  local _line _oldifs _w _i _script _next
+  local _line
   _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
+  bionic_need acts.sh acts_call || return 1
+  _wall_expand "$1"
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
-    _git_argv_skip "$_line"
-    [ -n "$GIT_ARGV_REST" ] || continue
-    git_argv_split_on
-    # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-    set -- $GIT_ARGV_REST
-    git_argv_split_off
-    [ $# -gt 0 ] || continue
-    _script=""
-    #     The runner word is folded, as on a case-blind filesystem; the script path keeps its case.
-    cmd_word_fold "${1##*/}"
-    case "$CMD_WORD_FOLDED" in
-      bash|sh|zsh|dash|ksh|.|source)
-        shift
-        while [ $# -gt 0 ]; do
-          case "$1" in -*) shift ;; *) break ;; esac
-        done
-        [ $# -gt 0 ] && _script="$1" ;;
-      *) _script="$1" ;;
-    esac
-    case "${_script##*/}" in
+    acts_call "$_line" || continue
+    case "$ACTS_SCRIPT" in
       session-poker.sh)
-        shift
-        _next="${1:-}"
-        case "$_next" in
+        case "$ACTS_VERB" in
           amend|extend|task-add|diagnose|hold|current|proof-add|approve|plan-amend|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing|withdraw|first|correction)
-            _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
-            _WALL_POKER_CALL="$GIT_ARGV_REST"
-            _oldifs="$IFS"; IFS="$GIT_ARGV_US"; _WALL_POKER_ARGS="${*:2}"; IFS="$_oldifs"
+            _WALL_POKER_VERB="$ACTS_VERB"; _WALL_POKER_SHOWN="session-poker.sh $ACTS_VERB"
+            _WALL_POKER_CALL="$GIT_ARGV_REST"; _WALL_POKER_ARGS="$ACTS_ARGS"
             return 0 ;;
         esac ;;
       spawn-worktree.sh)
-        shift
-        [ "${1:-}" = land ] || continue
-        for _next in "$@"; do
-          [ "$_next" = --by-hand ] || continue
-          _WALL_POKER_VERB=land; _WALL_POKER_SHOWN="spawn-worktree.sh land --by-hand"; return 0
-        done ;;
+        [ "$ACTS_VERB" = land ] || continue
+        case "$GIT_ARGV_US$ACTS_ARGS$GIT_ARGV_US" in
+          *"$GIT_ARGV_US--by-hand$GIT_ARGV_US"*) _WALL_POKER_VERB=land; _WALL_POKER_SHOWN="spawn-worktree.sh land --by-hand"; return 0 ;;
+        esac ;;
     esac
-  done <<< "$(git_argv_expand "$1")"
+  done <<< "$_WALL_EXPANDED"
   return 1
+}
+
+# _wall_expand <command> -> _WALL_EXPANDED, git_argv_expand's segments of it, read once per command text.
+_WALL_EXPAND_KEY=""; _WALL_EXPAND_SET=0; _WALL_EXPANDED=""
+_wall_expand() {
+  [ "$_WALL_EXPAND_SET" = 1 ] && [ "$_WALL_EXPAND_KEY" = "$1" ] && return 0
+  _WALL_EXPANDED="$(git_argv_expand "$1")"
+  _WALL_EXPAND_KEY="$1"; _WALL_EXPAND_SET=1
+}
+
+# wall_ask: a command lib/acts.sh sorts as asking is put to the person by Claude Code's prompt, naming the act and
+# its object. BIONIC_WALL_ASKS keeps ACTS_ASKS for hooks/bash-walls.sh to record.
+BIONIC_WALL_ASKS=""
+wall_ask() {  # <event> -> 0 nothing · 3 ask
+  BIONIC_WALL_ASKS=""
+  [ -n "$COMMAND" ] && bionic_need acts.sh acts_ask && acts_screen "$COMMAND" || return 0
+  _wall_expand "$COMMAND"
+  ACTS_BRANCH=""
+  acts_ask "$COMMAND" "$_WALL_EXPANDED" || return 0
+  #   The branch a bare push or pull request names, read only for a command that asks.
+  case "$ACTS_ASKS" in
+    *"the current branch"*|*"its upstream"*)
+      ACTS_BRANCH="$(git -C "${BIONIC_CWD:-$PWD}" symbolic-ref --short -q HEAD 2>/dev/null)" || ACTS_BRANCH=""
+      [ -z "$ACTS_BRANCH" ] || acts_ask "$COMMAND" "$_WALL_EXPANDED" ;;
+  esac
+  ACTS_SAY="$ACTS_SAY With nobody here to answer, it does not run; to run it yourself: ${COMMAND:0:300}"
+  fold_ask "$ACTS_SAY"
+  BIONIC_WALL_ASKS="$ACTS_ASKS"
+  return 3
 }
 
 # The booking wrap: a suite-class call every wall allows is rewritten (fold_update_input) into

@@ -426,4 +426,102 @@ $STUB_DENY" PreToolUse denyD
 done
 chmod 700 "$T71_RO"; rm -rf "$T71_RO"
 
+section "ASK: an act that cannot be undone is put to the person by Claude Code's own prompt, and waits on them until it ran"
+# fails-when: an ask beside a block prints (a1); the prompt's words lose the act or its object (a4-a8); a plain or nested
+# push runs unasked (a5, a6); the ask is not recorded with its call, so a refused command is forgotten (a10); an
+# agent's call closes the lead's question (a12); a call that ran leaves it open once it returns (a13r); a call that
+# failed or was refused leaves it open past the next call (a13, a14).
+STUB_ASK='askA() { fold_ask "ASK-ONE words"; return 3; }
+askB() { fold_ask "ASK-TWO words"; return 3; }
+askMute() { fold_ask "ASK-DISCARDED"; return 0; }'
+ask_of() { printf '%s' "$FOLD_OUT" | jq -r 'select(.hookSpecificOutput.permissionDecision == "ask") | .hookSpecificOutput.permissionDecisionReason' 2>/dev/null; }
+drive "$STUB_ASK" PreToolUse askA
+expect_eq "a0: an ask alone is one object on stdout, exit 0, carrying its words" "0|1|ASK-ONE words" \
+  "$FOLD_RC|$(printf '%s' "$FOLD_OUT" | jq -s 'length' 2>/dev/null)|$(ask_of)"
+drive "$STUB_ASK
+$STUB_BLOCK_EXIT2" PreToolUse askA blockE
+expect_eq "a1: a block beside an ask blocks: exit 2, the block's line, no ask printed" "2|1|" \
+  "$FOLD_RC|$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c '^bionic: stop refused — the exit2 fact')|$(ask_of)"
+drive "$STUB_ASK
+$STUB_CONTEXT_A" PreToolUse askA askB askMute ctxA
+expect_eq "a2: two asks join in the order named, a mute one says nothing, and an advisory rides the same object" \
+  "ASK-ONE words ASK-TWO words|CONTEXT-ONE from the first speaker|1" \
+  "$(ask_of)|$(context_of)|$(printf '%s' "$FOLD_OUT" | jq -s 'length' 2>/dev/null)"
+drive "jq() { return 1; }
+$STUB_ASK" PreToolUse askA
+expect_eq "a3: an ask whose prompt cannot be written (no jq) refuses: exit 2, its words on the person's stream" "2|1" \
+  "$FOLD_RC|$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c 'ASK-ONE words')"
+
+# The wall in hooks/bash-walls.sh, an engaged session in a repository on a branch of its own.
+AK_SID="a5k0wall-1111-2222-3333-444444444444"
+AK_HOME="$(mktemp -d)"; AK_R="$(cd "$(mktemp -d)" && pwd -P)"
+git -C "$AK_R" init -q -b main 2>/dev/null && git -C "$AK_R" commit -q --allow-empty -m seed 2>/dev/null \
+  && git -C "$AK_R" checkout -q -b wave/fx 2>/dev/null
+mkdir -p "$AK_R/.bionic/tmp"; : > "$AK_R/.bionic/tmp/engaged-$AK_SID.state"
+AK_OWED="$AK_R/.bionic/tmp/owed-$AK_SID.state"
+AK_N=0
+ak_hook() {  # <hook> <event> <command> <tool_use_id> [<agent_id>] -> AK_OUT, AK_RC
+  jq -n --arg s "$AK_SID" --arg c "$AK_R" --arg e "$2" --arg x "$3" --arg u "$4" --arg a "${5:-}" \
+    '{session_id:$s, cwd:$c, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$x}, tool_use_id:$u,
+      tool_response:{stdout:"", stderr:""}} + (if $a == "" then {} else {agent_id:$a} end)' \
+    | (cd "$AK_R" && env HOME="$AK_HOME" CLAUDE_CONFIG_DIR="$AK_HOME/.claude" BIONIC_PLUGINS_DIR="$AK_HOME/plugins" \
+        CLAUDE_CODE_SESSION_ID="$AK_SID" CLAUDE_PROJECT_DIR="$AK_R" bash "$BIONIC_HOOKS_DIR/$1" 2>/dev/null) > "$AK_HOME/out"
+  AK_RC=$?; AK_OUT="$(cat "$AK_HOME/out")"
+}
+ak_wall() { AK_N=$((AK_N + 1)); ak_hook bash-walls.sh PreToolUse "$1" "toolu_ak$AK_N" "${2:-}"; FOLD_OUT="$AK_OUT"; }
+ak_state() {  # <key> -> `<state>|<by>` of its newest round, as the register's reader folds it
+  local l
+  l="$(bash -c '. "$1/reader.sh" 2>/dev/null; reader_ask_rounds - < "$2"' _ "$LIB" "$AK_OWED" 2>/dev/null \
+    | /usr/bin/grep "|key=$1|" | tail -n 1)"
+  printf '%s|%s' "$(printf '%s' "$l" | sed -n 's/.*|state=\([a-z]*\).*/\1/p')" "$(printf '%s' "$l" | sed -n 's/.*|by=\([a-z]*\).*/\1/p')"
+}
+require_helpers ak_hook ak_wall ak_state
+ak_wall 'git status'
+expect_eq "a4: a command that acts on nothing the table asks about passes unasked, nothing recorded" "0||0" \
+  "$AK_RC|$(ask_of)|$( [ -f "$AK_OWED" ] && /usr/bin/grep -c . "$AK_OWED" || echo 0)"
+ak_wall 'git push origin wave/fx'
+expect_eq "a5: a plain push asks, naming the act, the branch and where it goes" \
+  "0|push to the host: wave/fx to origin" "$AK_RC|$(ask_of | sed -n 's/^bionic asks before this command runs: \([^.]*\)\..*/\1/p')"
+expect_contains "a5b: …and the command to run by hand when nobody is there to answer" \
+  "to run it yourself: git push origin wave/fx" "$(ask_of)"
+expect_eq "a10: the ask is recorded with its call and its command, and its question waits on the person, open" \
+  "toolu_ak2|git push origin wave/fx|open|" \
+  "$(/usr/bin/grep -m1 '|ev=asked|key=act:git-push|' "$AK_OWED" | sed -n 's/.*|use=\([^|]*\)|.*|command=\([^|]*\)|.*/\1|\2/p')|$(ak_state act:git-push)"
+AK_LIST="$(cd "$AK_R" && OWED_ROOT="$AK_R" OWED_SID="$AK_SID" bash -c '. "$1/owed.sh"; owed_list; ask_waits_on act:git-push' _ "$LIB" 2>/dev/null)"
+expect_contains "a11: the person's list shows it with what it does, and its command" \
+  "act:git-push	-	push to the host: wave/fx to origin	asked by Claude Code's prompt and not yet run: git push origin wave/fx" "$AK_LIST"
+expect_eq "a11b: …waiting on the person" "user" "$(printf '%s\n' "$AK_LIST" | tail -n 1)"
+ak_wall 'ls' agent-a5k
+expect_eq "a12: an agent's call in the same session leaves the lead's question open: the lead may still be at its prompt" \
+  "open|" "$(ak_state act:git-push)"
+# The question is open only while its asker waits at the prompt; the asker's next call is past it. The hooks hear no
+# event for a call that ran and failed, nor for one the person refused, so the next call is what closes either.
+ak_wall 'ls'
+expect_eq "a13: the push ran and failed, which no hook hears; the session's next call closes its question" \
+  "closed|answered" "$(ak_state act:git-push)"
+ak_wall "bash -c 'git push origin wave/fx'"
+expect_contains "a6: a push through a nested shell asks the same" "push to the host: wave/fx to origin" "$(ask_of)"
+expect_eq "a6b: …and its question is open while the person is at the prompt" "open|" "$(ak_state act:git-push)"
+ak_hook execution-recorder.sh PostToolUse "bash -c 'git push origin wave/fx'" "toolu_ak$AK_N"
+expect_eq "a13r: the person said Yes and the push ran: its question is closed when the call returns" \
+  "closed|ran" "$(ak_state act:git-push)"
+ak_wall 'gh pr create --base main --head wave/fx --title "The wall"'
+expect_contains "a7: opening a pull request asks, naming both branches and its title" \
+  'open a pull request on the host: from wave/fx into main, titled "The wall"' "$(ask_of)"
+ak_wall 'git tag v9.9.9'
+expect_contains "a8: a tag asks, naming it" "make or delete a tag: v9.9.9" "$(ask_of)"
+ak_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh waive review-x"
+expect_contains "a9: a listed bionic verb asks in the table's words, naming what it waives" \
+  "waive a failed review or criterion, so it counts as passed: review-x" "$(ask_of)"
+expect_eq "a14-pre: the waive's question is open while the person is at its prompt" "open|" "$(ak_state act:session-poker-waive)"
+ak_wall 'ls'
+expect_eq "a14: the person said No to the waive; at the next call nothing of the session's asks is left open" \
+  "closed|answered closed|answered closed|answered closed|ran" \
+  "$(ak_state act:session-poker-waive) $(ak_state act:git-tag) $(ak_state act:gh-pr-create) $(ak_state act:git-push)"
+AK_LINES="$(/usr/bin/grep -c . "$AK_OWED")"
+ak_wall 'git push origin main'
+expect_eq "a15: a push to main beside the ask is blocked, and nothing is asked or recorded" "2||$AK_LINES" \
+  "$AK_RC|$(ask_of)|$(/usr/bin/grep -c . "$AK_OWED")"
+rm -rf "$AK_HOME" "$AK_R"
+
 finish
