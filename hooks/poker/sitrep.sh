@@ -108,7 +108,6 @@ _sitrep_log_in() {  # <record directory> -> the run's log in it, as the reader n
   bionic_need reader.sh reader_log_in || return 0
   reader_log_in "$1"
 }
-_sitrep_file() { local t=""; IFS= read -r -d '' t < "$1"; printf '%s' "$t"; }
 _sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledger's run, one decision fact per round
   local log plan
   bionic_need reader.sh reader_q_ledger || return 0
@@ -116,14 +115,13 @@ _sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledge
   line_held "$log" || return 0
   # The held fold, else the bound run's, else the reader's lists: a fold shared with the command before one of its own.
   if [ -n "${_SITREP_FACTS_PLAN:-}" ] && [ -f "$_SITREP_FACTS_PLAN" ] && [ "$(reader_log "$_SITREP_FACTS_PLAN" 2>/dev/null)" = "$log" ]; then
-    ( f="${_SITREP_FACTS:+$_SITREP_FACTS$'\n'}" _PROOF_READ_FILE="$_SITREP_FACTS_FILE"
-      reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then _sitrep_file "$_PROOF_READ_FILE"; else printf '%s' "$f"; fi; }; reader_q_ledger "$_SITREP_FACTS_PLAN" ); return
+    ( f="${_SITREP_FACTS:+$_SITREP_FACTS$'\n'}"
+      reader_facts() { proof_facts_read "$_SITREP_FACTS_FILE" "$f"; }; reader_q_ledger "$_SITREP_FACTS_PLAN" ); return
   fi
   plan="${POKER_HELD_RUN:-}"
   if [ -n "$plan" ] && [ -f "$plan" ] && declare -F _proof_facts >/dev/null 2>&1 && [ "$(reader_log "$plan" 2>/dev/null)" = "$log" ] \
      && _proof_facts "$plan" >/dev/null 2>&1; then
-    ( f="$_PROOF_FACTS" _PROOF_READ_FILE="$_PROOF_HELD_FOLD"
-      reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then _sitrep_file "$_PROOF_READ_FILE"; else printf '%s' "$f"; fi; }
+    ( reader_facts() { proof_facts_read "$_PROOF_HELD_FOLD" "$_PROOF_FACTS"; }
       reader_q_ledger "$plan" ); return
   fi
   reader_kept_read "$log" lists '$1 == "decision" { print "run/v1|ev=decision" substr($0, 9) }'
@@ -606,7 +604,7 @@ sitrep_queue_says() {
   ent="$(_sitrep_entries "$1")"
   { [ -z "$ent" ] || printf 'E\t%s\n' "${ent//$'\n'/$'\n'E$'\t'}"
     [ -z "$rows" ] || printf 'U\t%s\n' "${rows//$'\n'/$'\n'U$'\t'}"
-    [ -n "$_PROOF_FACTS_FILE" ] || printf '%s' "$_PROOF_FACTS_TEXT"
+    proof_facts_read "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_TEXT"
   } | LC_ALL=C awk -F'\t' -v tail="$tail" "$(_sitrep_label_awk)$_LINE_FIELDS_AWK$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_SITREP_QUEUE_AWK$_SITREP_LANDED_AWK"'
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     function say(t) { out = out (out == "" ? "" : " · ") t }
@@ -625,7 +623,7 @@ sitrep_queue_says() {
       for (i = 1; i <= n; i++) if (st[i] == "landed" && (id[i] in land) && (last == "" || land[id[i]] + 0 >= land[id[last]] + 0)) last = i
       if (last != "") say("last landed " label(id[last]))
       print "T\t" out
-    }' - ${_PROOF_FACTS_FILE:+"$_PROOF_FACTS_FILE"}
+    }'
 }
 
 # sitrep_task_label <units_rows output> <id> -> the label of that task, as the notes and the card's rows name it
@@ -677,9 +675,7 @@ _sitrep_ask() {  # <plan> <reader question's function> [args] -> its answer over
   local plan="$1" f; shift
   _sitrep_reader || return 1
   _sitrep_facts_at "$plan" || return 2
-  if [ -n "$_PROOF_FACTS_FILE" ]; then ( _PROOF_READ_FILE="$_PROOF_FACTS_FILE"; reader_facts() { _sitrep_file "$_PROOF_READ_FILE"; }; "$@" ); return; fi
-  f="$(_proof_facts_awk -F'|' "$_READER_AWK"'NF')" || return 2
-  ( reader_facts() { printf '%s' "${f:+$f$'\n'}"; }; "$@" )
+  ( reader_facts() { proof_facts_read "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_TEXT"; }; "$@" )
 }
 # _SITREP_EPOCH_AWK: `ep(at)`, the epoch of a fact's UTC instant, to the minute or second; -1 for other text
 _SITREP_EPOCH_AWK='
@@ -1086,7 +1082,8 @@ SITREP_ASKS
 }
 
 # sitrep_gather <plan> <root> <sheet|line|status> -> the sheet's facts in SG_*, rc 0; `line` reads what the status, asks
-# and tasks need, `status` counts the tasks. rc 2, SG_UNREAD set, when the fold fails.
+# and tasks need, `status` counts the tasks. rc 2, SG_UNREAD naming what was not read, when the fold or the landings fail:
+# the status prints only what the gather set, so the mark clears only once both are read.
 sitrep_gather() {
   local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges edges
   local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
@@ -1094,12 +1091,13 @@ sitrep_gather() {
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
   now="$(sitrep_now)"
   [ -z "${BIONIC_COUNT:-}" ] || printf 'gather sitrep_gather\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  SG_UNREAD=yes; SG_ASKS=""; SG_TASKS=""; SG_QUEUE=""; _sitrep_hold "$plan" || return 2; SG_UNREAD=""
+  SG_UNREAD=yes; SG_ASKS=""; SG_TASKS=""; SG_QUEUE=""; _sitrep_hold "$plan" || return 2
   # from bash 4.4 a bare local is unset under set -u
   lq=""; cur=""
   rec="$(_wt_proofs_path "$root" "$plan")"
   rows="$(units_rows "$plan" 2>/dev/null)"
-  lr="$(landing_report "$rec" "$root" yes 2>/dev/null)" || return 2; lr1="${lr%%$'\n'*}"
+  lr="$(landing_report "$rec" "$root" yes 2>/dev/null)" || { SG_UNREAD=landings; return 2; }
+  SG_UNREAD=""; lr1="${lr%%$'\n'*}"
   SG_GOALS_READ="$(plan_goals_read "$plan" "$rec" "$lr")"
   SG_ASKS="$(sitrep_asks "$plan" "$root" "$rows" "$SG_GOALS_READ" "$now")"
   appr_at="$(sitrep_approved_at "$plan")"
@@ -1623,7 +1621,11 @@ sitrep_saved_age() {
 # read as an event is the user's.
 sitrep_status() {
   local on ev
-  [ -z "${SG_UNREAD:-}" ] || { printf "the run's status could not be read: its facts did not fold; ask again\n"; return 2; }
+  case "${SG_UNREAD:-}" in
+    '') ;;
+    landings) printf "the run's status could not be read: its landings could not be read; ask again\n"; return 2 ;;
+    *) printf "the run's status could not be read: its facts did not fold; ask again\n"; return 2 ;;
+  esac
   read -r on ev <<SITREP_COUNT
 $(sitrep_owed_counts)
 SITREP_COUNT

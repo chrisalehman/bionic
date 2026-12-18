@@ -138,9 +138,9 @@ _units_facts_at() {
   fi
   _proof_held_facts_at "${1:-}" || proof_facts_at "${1:-}" || return 2
 }
-# A filter reads the file alone: the text starts no program, and its readers filter it.
+# _units_facts_cat [<awk program>] -> the held facts, through the program when named
 _units_facts_cat() {
-  if [ -n "${_UNITS_FACTS_FILE:-}" ]; then awk "${1:-1}" "$_UNITS_FACTS_FILE"; else printf '%s' "${_UNITS_FACTS:-}"; fi
+  proof_facts_read "${_UNITS_FACTS_FILE:-}" "${_UNITS_FACTS:-}" ${1:+"$1"}
 }
 
 # _units_place <plan> -> `<step> <1|0>`: the run's step without its sub-step letter, and whether Step 3's approval
