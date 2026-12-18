@@ -719,6 +719,135 @@ expect_eq "(LT-2) D, landed twice, is its second landing alone; E, never ready, 
 expect_eq "(LT-3) the summary: four landings, the interpolated median and p75, the two counted runs" \
   "landings: 4 · ready-to-landed median=8.0m p75=10.1m max=10.5m · tests total=11.0m over 2 runs" "$(tail -1 <<< "$LT_OUT")"
 
+section "§FOLLOW: after a merge one follower runs the whole command at the newest unproven version and proves the version it ran (AC-2.1, AC-2.2, AC-2.5)"
+# fails-when: nothing starts the follower after a merge; a second start or merge beside a live one runs a second; the
+# proof names the branch's head at the run's end; the report leaves out the newest or the proven version; a project's
+# own command is passed over for bionic's runner.
+. "$REPO/payload/scripts/lib/follow.sh"
+fw_runner() {  # <root> <file> <name> — a committed runner noting each version it runs at in $FW_SIG/<name>.runs
+  mkdir -p "$1/${2%/*}"
+  cat > "$1/$2" <<FW_RUN
+#!/bin/bash
+cd "\$(dirname "\$0")/.." || exit 1
+git rev-parse HEAD >> "\$FW_SIG/$3.runs"
+[ -z "\${BIONIC_TEST_TIMING:-}" ] || printf 'a.test.sh\t1\n' >> "\$BIONIC_TEST_TIMING"
+i=0; while [ -e "\$FW_SIG/hold" ] && [ "\$i" -lt 600 ]; do i=\$((i + 1)); sleep 0.1; done
+if [ -e "\$FW_SIG/red" ]; then printf 'Gating suites: r.test.sh\n  r.test.sh  ✗ FAIL\nGating: 0 passed, 1 failed\nFailed:\n    - r.test.sh\n'; exit 1; fi
+printf 'Gating suites: a.test.sh\n  a.test.sh  ✓ PASS\nGating: 1 passed, 0 failed\nWall: 1s · work 1s · width 1 · last a.test.sh\n'
+FW_RUN
+  git -C "$1" add "$2" && git -C "$1" commit -qm "fixture: $2 notes its runs"
+}
+fw_sig() { export FW_SIG="$WORLD_ROOT/$1"; mkdir -p "$FW_SIG"; }   # <name> — the signal directory the runners note in
+fw_world() {  # -> a world whose working branch holds tests/run.sh
+  local r
+  r="$(ll_world)" && fw_runner "$r" tests/run.sh runner >/dev/null || return 1
+  printf '%s' "$r"
+}
+fw_runs() { tr '\n' ' ' < "$FW_SIG/${1:-runner}.runs" 2>/dev/null | sed 's/ $//'; }   # [<runner name>] -> the versions run
+fw_ran() { /usr/bin/grep -qx "$1" "$FW_SIG/${2:-runner}.runs" 2>/dev/null; }          # <version> [<runner name>]
+fw_n() { ll_ev "$1" "$2" | awk 'END { print NR }'; }                                   # <root> <event> -> its count
+fw_has() { [ "$(fw_n "$1" "$2")" -ge "$3" ]; }                                        # <root> <event> <count>
+fw_follow() { ll_ev "$1" follow | sed -n "${2}p" | log_untag | sed 's/|at=[^|]*$//'; }  # <root> <n> -> the nth result
+fw_proof() { ll_ev "$1" proof | /usr/bin/grep -F '|kind=regression|' | /usr/bin/grep -F "|head=$2|"; }   # <root> <head>
+fw_lock() { _follow_lock "$1/.bionic/docs/record/wave-x/run.log"; }                   # <root> -> the follower's lock
+fw_idle() { ! _line_held_live "$(fw_lock "$1")"; }                                     # <root> -> no follower lives
+fw_mine() {  # <root> — the follower's pid joins the world's, so the suite's end stops a run left going
+  local p
+  p="$(cat "$1/.bionic/docs/record/wave-x/line/follow.log.pid" 2>/dev/null)"
+  [ -z "$p" ] || printf '%s\n' "$(own_pid "$p")" >> "$WORLD_ROOT/pids"
+}
+fw_said() { follow_said "$(ll_plan "$1")" "$1"; }
+
+fw_sig fw-a; RF="$(fw_world)"; PF="$(ll_plan "$RF")"; HF0="$(ll_head "$RF")"; : > "$FW_SIG/hold"
+ll_ready "$RF" T1 "$(ll_carrier)" >/dev/null; KF1="$(ll_cand "$RF" T1 "$HF0")"; ll_green "$RF" T1 "$KF1"
+ll_pub "$RF" T1
+expect_eq "(F-pre) T1 published at its candidate" "0:$KF1" "$LL_RC:$(ll_head "$RF")"
+expect_true "(F1) AC-2.1 the merge's publish starts the follower, and it runs at the published version" wait_for 30 fw_ran "$KF1"
+fw_mine "$RF"
+FW_HOLDER="$(cat "$(fw_lock "$RF")/holder" 2>/dev/null)"
+expect_nonempty "(F1a) …holding the follower's lock" "$FW_HOLDER"
+follow_ensure "$PF"; FE_RC=$?
+ll_ready "$RF" T2 "$(ll_carrier)" >/dev/null; KF2="$(ll_cand "$RF" T2 "$KF1")"; ll_green "$RF" T2 "$KF2"
+ll_pub "$RF" T2
+sleep 1
+expect_eq "(F2) AC-2.1 a second start (rc 1) and a second merge beside the live follower start none: one holder, one run" \
+  "1|0:$KF2|$FW_HOLDER|$KF1" "$FE_RC|$LL_RC:$(ll_head "$RF")|$(cat "$(fw_lock "$RF")/holder" 2>/dev/null)|$(fw_runs)"
+expect_eq "(F3) AC-2.2 while it runs the report names the newest version, none proven, and the version it runs at" \
+  "newest ${KF2:0:8} · proven none · the follower runs at ${KF1:0:8}" "$(fw_said "$RF")"
+rm -f "$FW_SIG/hold"
+expect_true "(F4-pre) the first version's result is written" wait_for 30 fw_has "$RF" follow 1
+expect_eq "(F4) AC-2.2 the result names the version the run ran at, not the head the branch moved to" \
+  "run/v1|ev=follow|head=$KF1|result=green|log=record/wave-x/follow-$KF1.log" "$(fw_follow "$RF" 1)"
+expect_eq "(F5) AC-2.2 …and its green is the regression proof at that version, none at the moved head yet" "1|0" \
+  "$(fw_proof "$RF" "$KF1" | awk 'END { print NR }')|$(ll_ev "$RF" follow | /usr/bin/grep -c "|head=$KF2|" || :)"
+FW_LOG="$RF/.bionic/docs/record/wave-x/follow-$KF1.log"
+expect_eq "(F6) the log is a whole run's: head and dirty first, the command, the runner's Wall line, rc last" \
+  "head=$KF1 dirty=0|command: tests/run.sh|1|rc=0" \
+  "$(head -n 1 "$FW_LOG")|$(sed -n 2p "$FW_LOG")|$(/usr/bin/grep -c '^Wall: ' "$FW_LOG")|$(tail -n 1 "$FW_LOG")"
+expect_eq "(F6a) …its run is recorded, so proof-add would read it, and each file's seconds sit beside it" \
+  "$KF1 0|$(printf 'a.test.sh\t1')" \
+  "$(proof_floor_run "$FW_LOG" "$PF" "$RF" | cut -d' ' -f2-)|$(cat "${FW_LOG%.log}.sec" 2>/dev/null)"
+expect_true "(F7-pre) the follower goes on to the version the branch moved to, and ends" wait_for 30 fw_has "$RF" follow 2
+expect_true "(F7-pre2) …and no follower lives once both are run" wait_for 10 fw_idle "$RF"
+expect_eq "(F7) each version ran once, in order, and each green proves its own version" "$KF1 $KF2|1" \
+  "$(fw_runs)|$(fw_proof "$RF" "$KF2" | awk 'END { print NR }')"
+expect_eq "(F8) AC-2.2 the report: the newest version is the proven one" "newest ${KF2:0:8} · proven ${KF2:0:8} · green at ${KF2:0:8}" \
+  "$(fw_said "$RF")"
+FW_SHEET="$( cd "$RF" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
+  bash "$BIONIC_HOOKS_DIR/session-poker.sh" sitrep "$PF" 2>&1 )"
+expect_eq "(F9) AC-2.2 the situation report's sheet prints the same line" "newest ${KF2:0:8} · proven ${KF2:0:8} · green at ${KF2:0:8}" \
+  "$(printf '%s\n' "$FW_SHEET" | sed -n 's/^tests\.versions: \(.*\) — .*/\1/p')"
+
+fw_sig fw-b; RF5="$(fw_world)"; PF5="$(ll_plan "$RF5")"
+fw_runner "$RF5" ci/check.sh project >/dev/null; HF5="$(ll_head "$RF5")"
+printf 'regression-command: bash ci/check.sh\n' > "$RF5/.bionic/config.yaml"
+follow_ensure "$PF5"; FE5_RC=$?; fw_mine "$RF5"
+expect_true "(F10-pre) the follower's result is written" wait_for 30 fw_has "$RF5" follow 1
+expect_eq "(F10) AC-2.5 with the project's own command set, that command ran at the version and bionic's runner never" \
+  "0|$HF5||command: bash ci/check.sh" "$FE5_RC|$(fw_runs project)|$(fw_runs runner)|$(sed -n 2p "$RF5/.bionic/docs/record/wave-x/follow-$HF5.log")"
+expect_eq "(F11) AC-2.5 …and its green proves the version" "run/v1|ev=follow|head=$HF5|result=green|log=record/wave-x/follow-$HF5.log|1" \
+  "$(fw_follow "$RF5" 1)|$(fw_proof "$RF5" "$HF5" | awk 'END { print NR }')"
+
+section "§FOLLOW-ONCE: a version with a result, green or red, is never run again; no follower at regression: no (AC-2.3)"
+# fails-when: a red result is not read as a result, so the red version runs again; a green version runs again; a
+# version proven past by prose alone runs; the follower starts at regression: no.
+fw_sig fw-c; RO="$(fw_world)"; PO="$(ll_plan "$RO")"; HO="$(ll_head "$RO")"; : > "$FW_SIG/red"
+follow_ensure "$PO"; FO_RC=$?; fw_mine "$RO"
+expect_true "(O1-pre) the red version's result is written and the follower ends" wait_for 30 fw_has "$RO" follow 1
+wait_for 10 fw_idle "$RO"
+expect_eq "(O1) a red run's result names its failing file and proves nothing" \
+  "0|run/v1|ev=follow|head=$HO|result=red|log=record/wave-x/follow-$HO.log|red=r.test.sh|0" "$FO_RC|$(fw_follow "$RO" 1)|$(fw_proof "$RO" "$HO" | awk 'END { print NR }')"
+rm -f "$FW_SIG/red"
+follow_ensure "$PO"; FO_RC=$?; sleep 1
+expect_eq "(O2) AC-2.3 the red version gets no second run, though it would pass now: nothing starts (rc 1), the count stays at one" \
+  "1|$HO|1" "$FO_RC|$(fw_runs)|$(fw_n "$RO" follow)"
+expect_eq "(O3) the report names the red and its file, nothing proven" "newest ${HO:0:8} · proven none · red at ${HO:0:8} on r.test.sh" \
+  "$(fw_said "$RO")"
+printf 'code\n' > "$RO/code.sh"; git -C "$RO" add code.sh; git -C "$RO" commit -qm "a code change"; HO2="$(ll_head "$RO")"
+follow_ensure "$PO"; FO_RC=$?; fw_mine "$RO"
+expect_true "(O4-pre) a new version is run: its result is written" wait_for 30 fw_has "$RO" follow 2
+wait_for 10 fw_idle "$RO"
+follow_ensure "$PO"; FO2_RC=$?; sleep 1
+expect_eq "(O4) AC-2.3 the new version ran (rc 0) and, green, gets no second run (rc 1): two runs, one a version" \
+  "0|1|$HO $HO2" "$FO_RC|$FO2_RC|$(fw_runs)"
+printf '# notes\n' > "$RO/README.md"; git -C "$RO" add README.md; git -C "$RO" commit -qm "prose alone"
+follow_ensure "$PO"; FO_RC=$?; sleep 1
+expect_eq "(O5) a version past the proven one by prose alone is proven: nothing starts" "1|$HO $HO2" "$FO_RC|$(fw_runs)"
+fw_sig fw-d; ROP="$(fw_world)"; POP="$(ll_plan "$ROP")"; HOP="$(ll_head "$ROP")"
+line_event "$POP" follow "head=$HOP" result=red "log=record/wave-x/follow-$HOP.log" red=r.test.sh >/dev/null
+follow_ensure "$POP"; FO_RC=$?; sleep 1
+expect_eq "(O6) a red result planted at the head is read as its result: nothing starts, nothing runs" "1|" "$FO_RC|$(fw_runs)"
+fw_sig fw-e; RON="$(fw_world)"; PON="$(ll_plan "$RON")"; HON="$(ll_head "$RON")"
+awk 'NR == 2 { print "regression: no" } { print }' "$PON" > "$PON.t" && mv "$PON.t" "$PON" && seal_fixture "$PON" "$(ll_log "$RON")"
+follow_ensure "$PON"; FO_RC=$?; sleep 1
+expect_eq "(O7) at regression: no there is no follower: nothing starts, nothing runs, and the report says why" \
+  "1||newest ${HON:0:8} · no follower (regression: no, Step 0)" "$FO_RC|$(fw_runs)|$(fw_said "$RON")"
+awk '$0 != "regression: no"' "$PON" > "$PON.t" && mv "$PON.t" "$PON" && seal_fixture "$PON" "$(ll_log "$RON")"
+follow_ensure "$PON"; FO_RC=$?; fw_mine "$RON"
+expect_true "(O7a) …and the same world with the setting gone starts one, which runs its head" wait_for 30 fw_ran "$HON"
+expect_eq "(O7b) …its start said so (rc 0)" "0" "$FO_RC"
+wait_for 30 fw_idle "$RON"
+
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"
