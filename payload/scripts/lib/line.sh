@@ -99,6 +99,7 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 # plan is known.
 line_published_event() { local p="${1:-}"; shift; line_event "$p" published "$@"; }   # <plan> <key=value>...
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
+line_break_event() { local p="${1:-}"; shift; line_event "$p" break "$@"; }
 # A candidate's suites are those its change adds or changes; a caller's own `suites=` stands.
 line_candidate_event() {  # <plan> <key=value>... -> 0 appended · 1 not: unwritable, or git could not read the change
   local p="${1:-}" a base="" com="" own="" s root
@@ -2684,7 +2685,7 @@ line_break_out() {  # <plan> <merge> <rows> <tests> <log> <red head> -> 0 taken 
     else git -C "$root" update-ref -m "line: publish break" "refs/heads/$br" "$rv" "$head"; fi >/dev/null 2>&1 || rv=""
   fi
   [ -n "$rv$why" ] || why=unmoved
-  line_event "$plan" break "merge=$m" "rows=$3" "test=$4" "revert=${rv:-none}" ${why:+"why=$why"} "head=$6" "log=$5" >/dev/null
+  line_break_event "$plan" "merge=$m" "rows=$3" "test=$4" "revert=${rv:-none}" ${why:+"why=$why"} "head=$6" "log=$5" >/dev/null
   for r in ${rv:+${3//,/ }}; do
     line_returned_event "$plan" "row=$r" why=break "detail=$4 red since its merge ${m:0:12}, taken out by ${rv:0:12}" "log=$5" "revert=$rv" >/dev/null
   done

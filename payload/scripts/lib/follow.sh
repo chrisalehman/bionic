@@ -178,9 +178,9 @@ follow_breaks() {
     case "$k" in
       break) found="$(printf '%s\n' "$found" | awk -v c="$c" -v r="$r" -v l="$l" -v s="$s" '
                NF { if ($1 == c) { $4 = $4 "," s; f = 1 } print } END { if (!f) print c, r, l, s }')" ;;
-      fault) line_event "$plan" break merge=- rows=- "test=$s" revert=none why=fault "floor=$c" "head=$h" "log=$r" >/dev/null ;;
+      fault) line_break_event "$plan" merge=- rows=- "test=$s" revert=none why=fault "floor=$c" "head=$h" "log=$r" >/dev/null ;;
       *) printf 'follow: %s — %s\n' "$s" "${out:-the search was refused}"
-         [ -z "$out" ] || line_event "$plan" break merge=- rows=- "test=$s" revert=none why=none "head=$h" "log=$5" >/dev/null ;;
+         [ -z "$out" ] || line_break_event "$plan" merge=- rows=- "test=$s" revert=none why=none "head=$h" "log=$5" >/dev/null ;;
     esac
   done
   while read -r m r l t; do
