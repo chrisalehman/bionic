@@ -298,8 +298,8 @@ dl_early_world 0; DP="$DE"
 dl_early "$DP" DOOR_MUTANT=
 DP_C="$(dl_pub_field "$DP" commit)"; DP_K="$(dl_handed "$DP")"
 expect_eq "(b4) CONTROL a release check that passes lands the row" "0" "$DE_RC"
-expect_eq "(b4b) CONTROL …with a green verdict for its suite on the candidate" "1" \
-  "$(/usr/bin/grep -c "^run/v1|ev=verdict|row=T1|commit=$DP_C|suite=a.test.sh|result=green|" "$(run_log "$DP/$DOOR_PLAN_REL")")"
+expect_eq "(b4b) CONTROL …published on its quick checks: the candidate published, no verdict written for it" "1|0" \
+  "$(/usr/bin/grep -c "^run/v1|ev=published|row=T1|commit=$DP_C|" "$(run_log "$DP/$DOOR_PLAN_REL")")|$(/usr/bin/grep -c "^run/v1|ev=verdict|row=T1|commit=$DP_C|" "$(run_log "$DP/$DOOR_PLAN_REL")")"
 expect_eq "(b5) the check ran once, and the working branch is the commit it judged" "1 $DP_K" \
   "$(printf '%s\n' "$DP_K" | /usr/bin/grep -c .) $(dl_head "$DP")"
 expect_eq "(b5b) …the numbers commit on the published candidate, named on the publish" "$DP_C|$DP_K" \
@@ -309,7 +309,7 @@ dl_early_world 1; DM="$DE"
 dl_early "$DM" DOOR_MUTANT_FN=_line_judge 'DOOR_MUTANT=s#_LINE_JUDGED="";#_LINE_JUDGED=""; [ "${FUNCNAME[1]}" != _line_check_carry ] || return 0;#'
 expect_contains "(bm1) MUTANT the check called from the publish alone: the row is still refused check-failed" \
   "REFUSED reason=check-failed why=release-check rc=1" "$DE_OUT"
-expect_eq "(bm1b) MUTANT …after its suite ran: the log holds its verdict" "1" "$(dl_early_n "$DM" verdict)"
+expect_eq "(bm1b) MUTANT …over a candidate it built, no test file run for it: one candidate, no verdict" "1|0" "$(dl_early_n "$DM" candidate)|$(dl_early_n "$DM" verdict)"
 
 dl_early_world 0; DN="$DE"
 dl_early "$DN" DOOR_MUTANT_FN=line_publish 'DOOR_MUTANT=s|tip="${_LINE_JUDGED##\*:}"|tip="$cand"|'

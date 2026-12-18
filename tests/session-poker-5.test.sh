@@ -236,7 +236,7 @@ RD_LOG="$(run_log "$P59W")"
 seal_fixture "$P59W" "$RD_LOG"
 poke "$R59W" decisions put D1 'the first' T1 --options 2
 expect_eq "RD-6 AC-8.1 the put prints what ran at the head: the whole run, the landing with its suites, the state" "2|1" \
-  "$(outg -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh green)$")|$(outg -c '^ran: state ')"
+  "$(outg -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh code)$")|$(outg -c '^ran: state ')"
 
 # fails-when: owed_stops counts a round still open or the tool's own goal ask, or a round's minutes wrong.
 RS="$(make_repo stops)"; PS="$(s34_plan "$RS" 4)"

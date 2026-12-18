@@ -2405,9 +2405,9 @@ RR_AGAINST_EOF
       { for (i = 2; i <= NF; i++) if (length($i) == 40 && $i ~ /^[0-9a-f]+$/) $i = substr($i, 1, 8) }
       $1 != "landing" { print "run\t" $0; next }
       { n++; k[$5]++; print "landed\t" $2 "\t" substr($3, 5) "\t" substr($4, 8) "\t" $5 }
-      END { if (!n) exit; t = n - k["green"] - k["red"] - k["none"]
-        printf "regression\t  %d %s since the whole run: %d green, %d red, %d with no run%s\n", n, (n == 1 ? "landing" : "landings"),
-          k["green"], k["red"], k["none"], (t > 0 ? ", " t " prose or release" : "") }')"
+      END { if (!n) exit; t = n - k["code"]
+        printf "regression\t  %d %s since the whole run: %d of code%s\n", n, (n == 1 ? "landing" : "landings"),
+          k["code"], (t > 0 ? ", " t " prose or release" : "") }')"
 
     # The reviews: each question's newest reading, by the role the rigor deals it, covered or failing as
     # `facts_reviews` reads it at the head, with its reason. Only
