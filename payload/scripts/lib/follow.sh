@@ -1,29 +1,10 @@
 #!/bin/bash
-# payload/scripts/lib/follow.sh — THE FOLLOWER: one background run of the project's whole test command at the newest
-# version of the working branch no whole run has proven, in a landing tree of its own, once per version.
-#
-# THE START, `follow_ensure <plan>`, called where a merge publishes and by every tick: nothing at `regression: no`;
-# nothing while a follower lives (`<record dir>/follow.lock`, its holder `<pid>:<start>`, as a merge's check holds its
-# own); nothing when the head has a result or is proven (`proof_stands` covered at it, or past it by prose alone); and
-# nothing when the version holds nothing to run. Else one follower starts, detached.
-#
-# THE RUN, `follow_run <plan>`: under the lock, one version, the head when it starts. The command is
-# `.bionic/config.yaml`'s `regression-command:`, split on blanks, else that version's own `tests/run.sh`, run in a
-# landing tree pointed at the version; bionic's runner is named only when the project sets no command. It asks the
-# gate as kind `follow`, and as `work` where the gate knows no such kind, and holds that one admission for the run;
-# a `tests/run.sh` that reads BIONIC_TEST_FOLLOW asks for each file itself, so the follower asks nothing for it. Its
-# lock dropped, it starts the next follower when the branch moved on meanwhile, so each version runs on code read
-# fresh.
-#
-# THE RECORD, per version run, in the run's record directory:
-#   follow-<head>.log   `head=<head> dirty=<n>`, `command: <cmd>`, the output, `rc=<n>`: the whole run's grammar
-#                       (lib/proof.sh `_proof_floor_log`), with its `run` line (`line_run_event`) as regression-run
-#                       writes one; `follow-<head>.sec` beside it, each file's seconds as the runner timed them
-#   follow  head=<40 hex> result=<green|red> log=<that log> [red=<file>[,<file>]]
-#   proof   kind=regression head=<head> evidence=<that log> run=<at> rc=0     green alone, by `proof_event`
-# The head is the version the run ran at, never the branch's head when it ended. A version with a result, green or
-# red, is never run again: a red is fixed by a later version. A run its command did not finish (killed by a signal, or
-# never admitted) is no result, and the next start runs that version again.
+# payload/scripts/lib/follow.sh — the follower: one detached run of the project's whole test command at the newest
+# version of the working branch that has no result and no whole run's proof, in a landing tree, once per version.
+# One follower lives at a time (<record dir>/follow.lock). The command is `regression-command:`, else that version's
+# tests/run.sh. Each run writes follow-<head>.log in the whole run's grammar with its run line, one `follow` event
+# (head, result, log, red files) and, on green, the regression proof at <head>: the version it ran, never the branch's
+# head when it ended. A run cut short (a signal, no admission) is no result.
 
 _FOLLOW_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
 # shellcheck source=/dev/null

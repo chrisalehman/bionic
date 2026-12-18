@@ -769,7 +769,6 @@ expect_nonempty "(F1a) …holding the follower's lock" "$FW_HOLDER"
 follow_ensure "$PF"; FE_RC=$?
 ll_ready "$RF" T2 "$(ll_carrier)" >/dev/null; KF2="$(ll_cand "$RF" T2 "$KF1")"; ll_green "$RF" T2 "$KF2"
 ll_pub "$RF" T2
-sleep 1
 expect_eq "(F2) AC-2.1 a second start (rc 1) and a second merge beside the live follower start none: one holder, one run" \
   "1|0:$KF2|$FW_HOLDER|$KF1" "$FE_RC|$LL_RC:$(ll_head "$RF")|$(cat "$(fw_lock "$RF")/holder" 2>/dev/null)|$(fw_runs)"
 expect_eq "(F3) AC-2.2 while it runs the report names the newest version, none proven, and the version it runs at" \
@@ -818,7 +817,7 @@ wait_for 10 fw_idle "$RO"
 expect_eq "(O1) a red run's result names its failing file and proves nothing" \
   "0|run/v1|ev=follow|head=$HO|result=red|log=record/wave-x/follow-$HO.log|red=r.test.sh|0" "$FO_RC|$(fw_follow "$RO" 1)|$(fw_proof "$RO" "$HO" | awk 'END { print NR }')"
 rm -f "$FW_SIG/red"
-follow_ensure "$PO"; FO_RC=$?; sleep 1
+follow_ensure "$PO"; FO_RC=$?
 expect_eq "(O2) AC-2.3 the red version gets no second run, though it would pass now: nothing starts (rc 1), the count stays at one" \
   "1|$HO|1" "$FO_RC|$(fw_runs)|$(fw_n "$RO" follow)"
 expect_eq "(O3) the report names the red and its file, nothing proven" "newest ${HO:0:8} · proven none · red at ${HO:0:8} on r.test.sh" \
@@ -827,19 +826,19 @@ printf 'code\n' > "$RO/code.sh"; git -C "$RO" add code.sh; git -C "$RO" commit -
 follow_ensure "$PO"; FO_RC=$?; fw_mine "$RO"
 expect_true "(O4-pre) a new version is run: its result is written" wait_for 30 fw_has "$RO" follow 2
 wait_for 10 fw_idle "$RO"
-follow_ensure "$PO"; FO2_RC=$?; sleep 1
+follow_ensure "$PO"; FO2_RC=$?
 expect_eq "(O4) AC-2.3 the new version ran (rc 0) and, green, gets no second run (rc 1): two runs, one a version" \
   "0|1|$HO $HO2" "$FO_RC|$FO2_RC|$(fw_runs)"
 printf '# notes\n' > "$RO/README.md"; git -C "$RO" add README.md; git -C "$RO" commit -qm "prose alone"
-follow_ensure "$PO"; FO_RC=$?; sleep 1
+follow_ensure "$PO"; FO_RC=$?
 expect_eq "(O5) a version past the proven one by prose alone is proven: nothing starts" "1|$HO $HO2" "$FO_RC|$(fw_runs)"
 fw_sig fw-d; ROP="$(fw_world)"; POP="$(ll_plan "$ROP")"; HOP="$(ll_head "$ROP")"
 line_event "$POP" follow "head=$HOP" result=red "log=record/wave-x/follow-$HOP.log" red=r.test.sh >/dev/null
-follow_ensure "$POP"; FO_RC=$?; sleep 1
+follow_ensure "$POP"; FO_RC=$?
 expect_eq "(O6) a red result planted at the head is read as its result: nothing starts, nothing runs" "1|" "$FO_RC|$(fw_runs)"
 fw_sig fw-e; RON="$(fw_world)"; PON="$(ll_plan "$RON")"; HON="$(ll_head "$RON")"
 awk 'NR == 2 { print "regression: no" } { print }' "$PON" > "$PON.t" && mv "$PON.t" "$PON" && seal_fixture "$PON" "$(ll_log "$RON")"
-follow_ensure "$PON"; FO_RC=$?; sleep 1
+follow_ensure "$PON"; FO_RC=$?
 expect_eq "(O7) at regression: no there is no follower: nothing starts, nothing runs, and the report says why" \
   "1||newest ${HON:0:8} · no follower (regression: no, Step 0)" "$FO_RC|$(fw_runs)|$(fw_said "$RON")"
 awk '$0 != "regression: no"' "$PON" > "$PON.t" && mv "$PON.t" "$PON" && seal_fixture "$PON" "$(ll_log "$RON")"
