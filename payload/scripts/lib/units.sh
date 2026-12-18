@@ -933,11 +933,9 @@ _units_sched_run() {
   local ap="${_UNITS_FACTS:-}"
   [ -z "${_UNITS_FACTS_FILE:-}" ] || ap="$(awk 'index($0, "|ev=approval|")' "$_UNITS_FACTS_FILE")"
   {
-    printf '\034rows\n'; printf '%s\n' "$4"
-    printf '\034facts\n'; printf '%s\n' "$ap"
-    printf '\034waits\n'; printf '%s\n' "${7:-}"
-    case "$ap" in *'|by=standing.'*) bionic_need owed.sh owed_waiting && owed_waiting "$2" ;; esac
-    printf '\034proofs\n'; printf '%s\n' "${8:-}"
+    printf '\034rows\n%s\n\034facts\n%s\n\034waits\n%s\n' "$4" "$ap" "${7:-}"
+    [[ $ap != *'|by=standing.'* ]] || { bionic_need owed.sh owed_waiting && owed_waiting "$2"; }
+    printf '\034proofs\n%s\n' "${8:-}"
   } | _UNITS_FLOOR_ST="$5" _UNITS_READ_ST="${6:-}" _UNITS_FACTS_ST="${UNITS_FACTS_STATE:-}" awk -F'\t' -v mode="$1" -v want="$3" \
       -v livehead="${UNITS_LIVE_HEAD:-}" -v evid="${_UNITS_EVIDENCE:-}" \
       -v plancur="${_UNITS_PLACE%% *}" -v planapby="${_UNITS_PLACE##* }" \
