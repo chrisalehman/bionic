@@ -832,6 +832,7 @@ section "§PROVEN: the release is approved and published only on a proven versio
 pv_plan() { fc_plan "$1
 $(fc_reads "$FC_C")"; }  # <events> -> the run at the working head with its readings
 pv_has() { local r; r="$(fc_has "$1" "$2")"; printf '%s' "${r:-no}"; }  # <haystack> <needle> -> yes or no
+pv_signed() { printf 'run/v1|ev=approval|key=release|head=%s|by=me|said=ship|at=2026-10-12T14:00:00Z\n' "$FC_R" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"; }  # -> the log holds an approval of the release at the working head
 pv_ap() { fc_relask; fc_typed_id approved "60000000-0000-4000-8000-0000000001$1"; fc_ap release; }  # <n> -> the approval tried on the typed answer
 FC_PVF="run/v1|ev=follow|head=$FC_R|result=red|log=record/wave-x/follow-$FC_R.log|red=a.test.sh|at=2026-10-12T12:50:00Z"
 pv_plan "$(fc_floor "$FC_B")"; pv_ap 01
@@ -846,10 +847,10 @@ pv_ap 03
 rm -rf "$PV_LOCK"
 expect_eq "PV-3 …a follower running at it: refused, naming it running and to ask again when it has finished" "1|0|yes|yes" \
   "$RC|$(fc_nrel)|$(fc_has "$OUT" "the follower runs at ${FC_R:0:8}")|$(fc_has "$OUT" 'ask again when it has finished')"
-pv_plan "$(fc_floor "$FC_B")"; printf 'run/v1|ev=approval|key=release|head=%s|by=me|said=ship|at=2026-10-12T14:00:00Z\n' "$FC_R" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+pv_plan "$(fc_floor "$FC_B")"; pv_signed
 poke "$RFC" publish
 expect_eq "PV-4 publish over that version, an approval of it in the log: refused (exit 1) on the version, nothing pushed" "1|yes|no" "$RC|$(fc_has "$OUT" 'publish leaves the machine only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
-fc_plan "$FC_GOOD"; printf 'run/v1|ev=approval|key=release|head=%s|by=me|said=ship|at=2026-10-12T14:00:00Z\n' "$FC_R" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+fc_plan "$FC_GOOD"; pv_signed
 poke "$RFC" publish
 expect_eq "PV-5 …a whole run at the head proves it: publish is not refused on the version, and goes on to the next step, which ends at the missing remote with nothing pushed" "no|yes" \
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
