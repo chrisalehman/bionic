@@ -391,4 +391,32 @@ expect_eq "11b an UNBOUND caller (no plan) is scoped to self alone — its adopt
 expect_eq "11c a plan that is not a file here is no run to scope to: self alone" \
   "$SID" "$(rl_call "$SANDBOX/rl/.bionic/docs/plans/epic-01-demo/gone.plan.md" "$SID")"
 
+section "12 — NO-RUN: with no run bound, or a read that fails, the situation report says which in one plain line and ends"
+# fails-when: a session bound to no run gets a shell error or more than the one line; or a gather that fails after its
+# fold leaves the status to read a variable it never set (bash's `unbound variable`), or says the facts did not fold
+# when the landings were what failed.
+nr_line() {  # <root> -> the status verb's stdout and stderr, then `rc=<status>`, from a session of no binding
+  ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash "$REPO_ROOT/hooks/session-poker.sh" sitrep --line 2>&1; printf 'rc=%s' "$?" )
+}
+R12="$SANDBOX/r12"; mkdir -p "$R12/.bionic/tmp"; git -C "$R12" init -q .
+expect_eq "12a a session bound to no run, no plan in the root: the refusal alone, exit 2" \
+  "poker: REFUSED — this session has no run to report on; bind its plan first, or name it: sitrep <plan>.|rc=2" \
+  "$(nr_line "$R12" | paste -sd'|' -)"
+page15 "$R12/.bionic/docs/plans/epic-01-demo/wave-01.plan.md" 4
+printf 'run/v1|ev=abandon|why=superseded|at=2026-10-04T00:01:00Z\n' >> "$(run_log "$R12/.bionic/docs/plans/epic-01-demo/wave-01.plan.md")"
+expect_eq "12b a session bound to no run, the newest plan closed: that plan's status in one line, exit 0" \
+  "0 of 0 tasks · owed: 0 on you · 0 on events · close not forecast|rc=0" "$(nr_line "$R12" | paste -sd'|' -)"
+# The gather and the status as hooks/poker/sitrep.sh defines them, under set -u, over reads stubbed to fail where named.
+nr_gather() {  # <fold|landings> -> the status verb's arm over a gather whose fold, or whose landings, fail
+  bash -c 'set -u; nr_fails="$2"
+    eval "$(sed -n "/^sitrep_gather()/,/^}/p; /^sitrep_status()/,/^}/p; /^sitrep_owed_counts()/,/^}/p" "$1")"
+    sitrep_now() { echo 0; }; _wt_proofs_path() { printf rec; }; units_rows() { :; }; landing_report() { return 2; }
+    _sitrep_hold() { [ "$nr_fails" != fold ]; }
+    sitrep_gather plan root status || { sitrep_status; printf "rc=%s" "$?"; }' _ "$REPO_ROOT/hooks/poker/sitrep.sh" "$1" 2>&1
+}
+expect_eq "12c the fold fails: the status says the facts did not fold, exit 2" \
+  "the run's status could not be read: its facts did not fold; ask again|rc=2" "$(nr_gather fold | paste -sd'|' -)"
+expect_eq "12d the landings fail after the fold: the status says the landings could not be read, exit 2, no shell error" \
+  "the run's status could not be read: its landings could not be read; ask again|rc=2" "$(nr_gather landings | paste -sd'|' -)"
+
 finish

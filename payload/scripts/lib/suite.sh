@@ -6,7 +6,7 @@
 # A job runs under `set -m` around its one spawn, else bash starts it with SIGINT and SIGQUIT ignored; it leads its
 # own process group. bash 3.2.
 
-# The one grammar of a suite named to a hand landing's `--suites` or a roster's `suites_allowed=`, an awk function
+# The one grammar of a suite named to a hand landing's `--suites` or a landing's changed files, an awk function
 # pasted before each program that reads one: `suite_name(t)` is "" for no suite, else its canonical spelling. A name is
 # `[A-Za-z0-9_][A-Za-z0-9_-]*`, `.test.sh` optional; a path keeps plain directories, never `..` or absolute.
 BIONIC_SUITE_NAME_AWK='

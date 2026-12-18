@@ -75,7 +75,7 @@ expect_eq "SEV-push3 …no key on the row (1.12.0's): not pushed" "1" "$(sev_pus
 expect_eq "SEV-push5 …a name that only contains the word is not it" "1" "$(sev_pushed severity-old)"
 
 RSEVA="$(make_repo sev-amend)"; new_roster "$RSEVA"
-s30_row "$RSEVA" subagent_type=bionic:critic suites_allowed=none questions=adversarial
+s30_row "$RSEVA" subagent_type=bionic:critic questions=adversarial
 awk -v k='|pushed=checks-adversarial,severity' '{ l[NR] = $0 } END { for (i = 1; i <= NR; i++) print l[i] (i == NR ? k : "") }' \
   "$(roster_of "$RSEVA")" > "$TMPROOT/sev-amend-roster" && cat "$TMPROOT/sev-amend-roster" > "$(roster_of "$RSEVA")"
 expect_eq "SEV-copy0 precondition: the reader's row carries pushed=, read by key" "checks-adversarial,severity" \
@@ -797,7 +797,7 @@ bp_files() {
 bp_brief() { poke "$BP" brief "$1"; }
 bp_brief T1
 expect_eq "BP-0 setup: the brief verb wrote T1's brief (exit 0)" "0" "$RC"
-expect_eq "BP-1 AC-12.1 a suite in the row's Suites declaring # pins: tests/fixtures/x puts that path on the brief's Files, marked" \
+expect_eq "BP-1 AC-12.1 a suite in the row's Files declaring # pins: tests/fixtures/x puts that path on the brief's Files, marked" \
   "Files: lib/a.sh, tests/pinned.test.sh
 tests/fixtures/x  # (pinned by pinned.test.sh)
 tests/fixtures/y  # (pinned by pinned.test.sh)" "$(bp_files T1)"
@@ -849,53 +849,21 @@ expect_nonempty "BP-7 setup: the search finds the pins reader in hooks/" "$(/usr
 expect_eq "BP-7b AC-12.2 /usr/bin/grep -rn 'reads_suites\\|poker_brief_index_suites' hooks/ prints nothing" "" \
   "$(/usr/bin/grep -rn "reads_suites\|poker_brief_index_suites" "$BIONIC_HOOKS_DIR")"
 
-section "§AMEND-NARROW: amend --suites= narrows a live contract's suites"
-# `--suites=<a,b>` sets the row's suite set to exactly those, each already held (a name not held widens, and `--suites+`
-# is the verb for that), and `--suites=` with `--suites+` is two instructions on one set. `--lands+` is no flag of amend.
-AN="$(make_repo amend-narrow)"; new_roster "$AN"
-s30_row "$AN" suites_allowed="a.test.sh b.test.sh c.test.sh"
-poke "$AN" amend w1 --suites=a.test.sh,b.test.sh --reason 'c is not run by this row'
-expect_eq "AN-1 narrowing to a subset exits 0" "0" "$RC"
-verb_said
-expect_eq "AN-1b …the successor row holds exactly the narrower set" "a.test.sh b.test.sh" "$(s30_field "$(s30_last "$AN")" suites_allowed)"
-poke "$AN" amend w1 --suites=a.test.sh --reason 'b is not run either'
-expect_eq "AN-2 narrowing again exits 0, the set cut to a" "0|a.test.sh" \
-  "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)"
+section "§AMEND-FILES: amend widens a live contract's files and takes no test list"
+# fails-when: amend accepts an option naming tests to run, or writes a row for one; or --files+ stops widening.
+AN="$(make_repo amend-files)"; new_roster "$AN"
+s30_row "$AN"
 AN_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
-poke "$AN" amend w1 --suites=d.test.sh --reason 'a name the row never held'
-expect_eq "AN-3 a --suites= naming a suite the row does not hold is refused (exit 1) and writes nothing" "1|$AN_ROWS" \
-  "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
-expect_contains "AN-3b …naming it and the verb that widens" "d.test.sh" "$OUT"
-expect_contains "AN-3c …and --suites+" "--suites+" "$OUT"
-poke "$AN" amend w1 --suites=a.test.sh --suites+ b.test.sh --reason 'both at once'
-expect_eq "AN-4 --suites= beside --suites+ is a usage error (exit 2) and writes nothing" "2|$AN_ROWS" \
-  "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
-poke "$AN" amend w1 --suites+ b.test.sh --reason 'b again'
-expect_eq "AN-5 a widening still works (exit 0), the set old members first" "0|a.test.sh b.test.sh" \
-  "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)"
-AN2="$(make_repo amend-narrow-lands)"; new_roster "$AN2"
-s30_row "$AN2" suites_allowed="a.test.sh b.test.sh"
-AN2_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
-poke "$AN2" amend w1 --suites=a.test.sh,b.test.sh --reason 'the same set'
-expect_eq "AN-7 a --suites= that names the set the row already holds changes nothing, and is refused (exit 1)" "1|$AN2_ROWS" \
-  "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
-poke "$AN2" amend w1 --suites=a.test.sh --reason 'drop b from the writer'
-expect_eq "AN-6 a narrowing to one of the two suites the row holds is admitted" "0|a.test.sh" \
-  "$RC|$(s30_field "$(s30_last "$AN2")" suites_allowed)"
-AN3="$(make_repo amend-exists)"; new_roster "$AN3"
-mkdir -p "$AN3/tests"; printf '#!/bin/bash\nexit 0\n' > "$AN3/tests/real.test.sh"
-s30_row "$AN3" suites_allowed="a.test.sh"
-poke "$AN3" amend w1 --suites+ real.test.sh --reason 'a suite that exists'
-expect_eq "AN-8 --suites+ naming a file under tests/ is admitted (exit 0)" "0|a.test.sh real.test.sh" \
-  "$RC|$(s30_field "$(s30_last "$AN3")" suites_allowed)"
-AN3_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN3")")"
-poke "$AN3" amend w1 --suites+ nosuch.test.sh --reason 'a suite with no file'
-expect_eq "AN-8b --suites+ naming no file under tests/ is refused (exit 1) and writes nothing" "1|$AN3_ROWS" \
-  "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN3")")"
-expect_contains "AN-8c …naming the entry" "nosuch.test.sh" "$OUT"
+for AN_OPT in --suites+ --suites=a.test.sh --reexec+; do
+  case "$AN_OPT" in *=*) poke "$AN" amend w1 "$AN_OPT" --reason 'a list' ;; *) poke "$AN" amend w1 "$AN_OPT" a.test.sh --reason 'a list' ;; esac
+  expect_eq "AN-1 $AN_OPT is no option of amend (exit 2), called unknown, and writes nothing" "2|1|$AN_ROWS" \
+    "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "unknown argument for amend: ${AN_OPT%%=*}")|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
+done
+poke "$AN" amend w1 --files+ lib/b.sh --reason 'one more file'
+expect_eq "AN-2 --files+ still widens (exit 0): the successor holds both files and no test field" "0|hooks/a.sh,lib/b.sh|0" \
+  "$RC|$(s30_field "$(s30_last "$AN")" files)|$(s30_last "$AN" | /usr/bin/grep -cE '[|](suites_allowed|suites_source|re_executes)=' || true)"
 poke "$AN" amend w1 --lands+ c.test.sh --reason 'no such flag'
-expect_eq "AN-9 --lands+ is no flag of amend (exit 2), and --suites+ b.test.sh beside it still works (exit 0)" "2|0" \
-  "$RC|$(poke "$AN" amend w1 --suites+ c.test.sh --reason 'c again'; echo "$RC")"
+expect_eq "AN-9 --lands+ is no flag of amend (exit 2)" "2" "$RC"
 expect_contains "AN-9b …the refusal calls it unknown" "unknown argument for amend: --lands+" "$OUT"
 AN4="$(make_repo amend-plan-row)"; new_roster "$AN4"
 AN4_P="$(vc_plan "$AN4" '| T5 | 4 | build | the fifth build | implementor | — | 30 | REQ-1 | lib/e.sh | pending | — | — |')"; vc_15 "$AN4" "$AN4_P"
@@ -912,8 +880,8 @@ VC_P="$(vc_plan "$VC" \
   '| T2 | 4 | build | the second build | implementor | — | 30 | REQ-1 | lib/b.sh | active | — | — |' \
   '| T3 | 4 | build | the third build | implementor | — | 30 | REQ-1 | lib/c.sh | landed | — | — |')"
 vc_15 "$VC" "$VC_P"; new_roster "$VC"
-printf '%s\n' "$(roster_row_fixture session="$SID" name=w-T2 agent_id=a-w-T2 launched_at=2026-10-22T10:00:00Z row=T2 plan="$VC_P" files=lib/b.sh suites_allowed=b.test.sh suites_source=declared)" >> "$(roster_of "$VC")"
-printf '%s\n' "$(roster_row_fixture session="$SID" name=w-T3 agent_id=a-w-T3 launched_at=2026-10-22T10:00:00Z row=T3 plan="$VC_P" files=lib/c.sh suites_allowed=c.test.sh suites_source=declared)" >> "$(roster_of "$VC")"
+printf '%s\n' "$(roster_row_fixture session="$SID" name=w-T2 agent_id=a-w-T2 launched_at=2026-10-22T10:00:00Z row=T2 plan="$VC_P" files=lib/b.sh)" >> "$(roster_of "$VC")"
+printf '%s\n' "$(roster_row_fixture session="$SID" name=w-T3 agent_id=a-w-T3 launched_at=2026-10-22T10:00:00Z row=T3 plan="$VC_P" files=lib/c.sh)" >> "$(roster_of "$VC")"
 s20_ack "$VC" w-T3 2026-10-22T11:00:00Z
 
 VC_THREE="$VC_REC/critic-evidence.md, $VC_REC/critic-adversarial.md, $VC_REC/critic-structure.md"
