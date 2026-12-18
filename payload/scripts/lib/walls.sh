@@ -2753,14 +2753,14 @@ _bsg_booked_class() {
   [ "$1" != suite ] || return 0
   cmd_class_heavy "$1"
 }
-# _bsg_agent -> _BSG_AGENT: _BUDGET_ROW_NAME, else the payload agent_id; empty on the main thread.
+# _bsg_agent -> _BSG_AGENT: _BSG_ROW_NAME, else the payload agent_id; empty on the main thread.
 _BSG_AGENT=""
 _bsg_agent() {
   local _id
   _BSG_AGENT=""
   _id="$(bionic_jq .agent_id)"
   [ -n "$_id" ] || return 0
-  _BSG_AGENT="${_BUDGET_ROW_NAME:-$_id}"
+  _BSG_AGENT="${_BSG_ROW_NAME:-$_id}"
 }
 _bsg_wrap_text() {
   local _c _w _kre _k="${WALL_SHORT_KILL_AFTER:-}"
@@ -2805,10 +2805,6 @@ _bsg_wrap_text() {
   [ "$_BSG_UNPLACED" != 1 ] || set -- "$@" --unplaced
   set -- "$@" ${_BSG_CLASS_ARGS[@]+"${_BSG_CLASS_ARGS[@]}"} --suites "$_BSG_SUITES"
   [ "$_BSG_RUNNER" != 1 ] || set -- "$@" --runner
-  #   A writer allowed several suites hands booked the set; booked reads its stamps.
-  if [ "$_BSG_RUNNER" = 1 ] && [ "${BUDGET_STATED:-no}" = yes ]; then
-    case "$SUITES_ALLOWED" in *[![:space:]][[:space:]]*[![:space:]]*) set -- "$@" --allowed "${SUITES_ALLOWED// /,}" ;; esac
-  fi
   #   A run meant to fail: every suite segment opening on BIONIC_EXPECT=red gives --expect red, which inverts only
   #   the console code; never across a split reading.
   case "$COMMAND" in
@@ -2841,17 +2837,13 @@ _bsg_stage_input() {
   return 0
 }
 
-# _bsg_review_mark -> _BSG_MARK, a nonce (lib/gate.sh `gate_mark_put`) for a read-only role's row whose every claim
-# passed the budget, none a script: `gate_settled` lets a marked command through.
+# _bsg_review_mark -> _BSG_MARK, a nonce (lib/gate.sh `gate_mark_put`) for a call of a read-only role's row that
+# runs a suite and starts no script: `gate_settled` lets a marked command through.
 _bsg_review_mark() {
-  local _role="" _seg _segs
+  local _role=""
   _BSG_MARK=""
-  [ "${_BSG_RUNS:-0}" = 1 ] && [ "${_BSG_SCRIPT:-0}" = 0 ] && [ -n "${_BUDGET_ROW:-}" ] || return 0
-  [ "${BUDGET_STATED:-no}" = yes ] || [ -n "${RE_EXECUTES:-}" ] || return 0
-  IFS='|' read -r -a _segs <<< "$_BUDGET_ROW"
-  for _seg in "${_segs[@]}"; do
-    case "$_seg" in subagent_type=*) _role="${_seg#subagent_type=}"; break ;; esac
-  done
+  [ "${_BSG_RUNS:-0}" = 1 ] && [ "${_BSG_SCRIPT:-0}" = 0 ] && [ -n "${_BSG_ROW:-}" ] || return 0
+  line_field_v _role "$_BSG_ROW" subagent_type || :
   role_is_readonly "$_role" || return 0
   wall_libs background-suite-guard gate.sh || return 0
   _bsg_agent
@@ -3093,6 +3085,16 @@ fi
 [ -n "$SUITES_ALLOWED" ] || BUDGET_STATED=no
 }
 
+# _bsg_row_read -> _BSG_ROW and _BSG_ROW_NAME, the caller's roster row (the last carrying its id) and its name, both
+# empty when roster.sh will not load or no row carries the id.
+_BSG_ROW=""; _BSG_ROW_NAME=""
+_bsg_row_read() {
+  _BSG_ROW=""; _BSG_ROW_NAME=""
+  wall_libs background-suite-guard roster.sh || return 0
+  _BSG_ROW="$(roster_row_for_id "$_bsg_roster" "$ACTOR")" || _BSG_ROW=""
+  [ -z "$_BSG_ROW" ] || line_field_v _BSG_ROW_NAME "$_BSG_ROW" name || :
+}
+
 # wall_background_suite_guard: a dispatched agent may not run a suite nobody reads. run_in_background is omitted
 # when unset, so the test is == true. The partition is asked here, never around the compound.
 # [WALL: tests/background-suite-guard.test.sh]
@@ -3105,14 +3107,15 @@ wall_background_suite_guard() {  # <event> -> 0 nothing · 2 block
   case "$COMMAND" in
     *BIONIC_GATE_MARK=*)
       fold_block exit2 suite-run "BIONIC_GATE_MARK is the suite wall's to write" "drop the assignment" \
-        "The settled-head check lets a reviewer's declared run through on a mark this wall files
-and writes onto the command itself. A mark typed into a command is no mark, so the command is
-refused before it runs. Run the command without BIONIC_GATE_MARK=: a reviewer's declared suites
-are marked here, and any other run at a settled head is the person's to ask for."
+        "The settled-head check lets a reviewer's run through on a mark this wall files and writes
+onto the command itself. A mark typed into a command is no mark, so the command is refused
+before it runs. Run the command without BIONIC_GATE_MARK=: a reviewer's suites are marked
+here, and any other run at a settled head is the person's to ask for."
       return 2 ;;
   esac
 
-  #   ARM 1 a backgrounded suite, ARM 2 a suite off the budget, ARM C a commit from a read-only role; ARM R repairs.
+  #   ARM 1 a backgrounded suite, ARM W the whole suite or a bare suite file, ARM C a commit from a read-only role;
+  #   ARM R repairs.
   IS_BACKGROUND=no
   [ "$(bionic_jq '.tool_input.run_in_background|tostring')" = "true" ] && IS_BACKGROUND=yes
   #   An agent-context payload carries a top-level agent_id; a main-thread one does not.
@@ -3230,7 +3233,7 @@ if [ "$IS_BACKGROUND" != yes ] && cmd_backgrounded "$COMMAND"; then
   IS_BACKGROUND=yes
 fi
 
-# ARM 1: a backgrounded suite is refused, on the budget or not; the remedy is each claim run, foreground.
+# ARM 1: a backgrounded suite is refused; the remedy is each claim run, foreground.
 if [ "$IS_BACKGROUND" = yes ]; then
   _bg_fix=""
   while IFS=$'\t' read -r _bg_k _bg_t _bg_run; do
@@ -3254,309 +3257,29 @@ timeout you can set, say so in your report and stop — do not background it."
   return 2
 fi
 
-# ARM 2, the budget, before ARM R, inside a dispatched agent only:
-#   no row, or no suites_allowed key   refused, naming which (budget_unrecorded)
-#   suites_allowed= empty               as absent
-#   suites_allowed=none                 every suite refused
-#   a set of basenames                  each suite named must be in it
-# FARM_OUT_ALLOW is not read: a writer must not widen its own budget.
-[ -n "$ACTOR" ] || return 0
-
-local BUDGET_STATED SUITES_ALLOWED RE_EXECUTES _BUDGET_ROW
-local _CLAIMS _kind _target _run _shown _BUDGET_ROW_NAME="" _BUDGET_UNSET_WHY _door_name _door_fact _BSG_SET_CMP _BSG_RUNS
-_bsg_budget_read || return 0
-_BUDGET_UNSET_WHY="your roster row records no suite set"
-[ -n "${_BUDGET_ROW:-}" ] || _BUDGET_UNSET_WHY="no roster row carries your agent id $ACTOR"
-# An agent whose type is not a bionic role has no row until its launch returns: amend <agent id> records a set.
-if [ -z "${_BUDGET_ROW:-}" ]; then
-  case "$(bionic_jq .agent_type)" in
-    bionic:*|'') : ;;
-    *) _BUDGET_UNSET_WHY="$_BUDGET_UNSET_WHY: your type $(bionic_jq .agent_type) is not a bionic: role, and its start is never placed on a row" ;;
-  esac
-fi
-
-case "$SUITES_ALLOWED" in none) SUITES_ALLOWED="" ;; *) : ;; esac
-
-# _budget_wire_list <allowed> <columns> -> whole items and a +N more count, else a bare count; none only when
-# empty.
-_budget_wire_list() {  # <allowed text: suites and/or marked runs, may be empty> <column budget> -> text
-  local set="${1:-}" cols="${2:-0}"
-  if [ -z "$set" ]; then printf 'none'; return; fi
-  local items="" total=0 nruns=0 tok rest="$set" bt='`' pre w
-  local -a words
-  while :; do
-    case "$rest" in *"$bt"*"$bt"*) : ;; *) break ;; esac
-    pre="${rest%%"$bt"*}"; rest="${rest#*"$bt"}"
-    tok="${rest%%"$bt"*}"; rest="${rest#*"$bt"}"
-    read -r -a words <<< "$pre"
-    for w in ${words[@]+"${words[@]}"}; do items="$items$w"$'\n'; done
-    items="$items$bt$tok$bt"$'\n'
-  done
-  read -r -a words <<< "$rest"
-  for w in ${words[@]+"${words[@]}"}; do items="$items$w"$'\n'; done
-  while IFS= read -r tok; do
-    [ -n "$tok" ] || continue
-    total=$((total + 1))
-    case "$tok" in '`'*) nruns=$((nruns + 1)) ;; esac
-  done <<< "$items"
-  [ "$total" -gt 0 ] || { printf 'none'; return; }
-  local word=suites
-  if [ "$nruns" -eq "$total" ]; then word=runs
-  elif [ "$nruns" -gt 0 ]; then word=entries; fi
-  [ "$total" -eq 1 ] && word="${word%s}"
-  [ "$word" = entrie ] && word=entry
-  local bare="$total $word"
-  [ "$nruns" -eq "$total" ] && bare="$total declared $word (printed below)"
-  if [ "$cols" -le 0 ]; then
-    #     No room: the set is not empty, so name the count; the self-refusal of refuse catches a line too long.
-    printf '%s' "$bare"
-    return
-  fi
-  local joined="" first=""
-  while IFS= read -r tok; do
-    [ -n "$tok" ] || continue
-    [ -n "$first" ] || first="$tok"
-    joined="${joined:+$joined }$tok"
-  done <<< "$items"
-  if [ "$(bionic_cols "$joined")" -le "$cols" ]; then
-    printf '%s' "$joined"
-    return
-  fi
-  local out="" shown=0 cand remain tail
-  while IFS= read -r tok; do
-    [ -n "$tok" ] || continue
-    if [ -z "$out" ]; then cand="$tok"; else cand="$out $tok"; fi
-    remain=$((total - shown - 1))
-    tail=""
-    [ "$remain" -gt 0 ] && tail=" +$remain more"
-    if [ "$(bionic_cols "$cand$tail")" -le "$cols" ]; then
-      out="$cand"; shown=$((shown + 1))
-    else
-      break
-    fi
-  done <<< "$items"
-  remain=$((total - shown))
-  if [ -z "$out" ]; then
-    if [ "$(bionic_cols "$first")" -le "$cols" ]; then
-      printf '%s' "$first"
-      return
-    fi
-    #     Not one token fits: the bare count, never a cut name.
-    printf '%s' "$bare"
-  elif [ "$remain" -gt 0 ]; then
-    printf '%s +%d more' "$out" "$remain"
-  else
-    printf '%s' "$out"
-  fi
-}
-
-# _budget_wire_fact <label> <verb> <fix> <allowed> -> label plus as much of allowed as fits the one line. Each
-# call site spells fix twice; keep them in step.
-_budget_wire_fact() {
-  local label="$1" verb="$2" fix="$3" allowed="$4"
-  local prefix="bionic: $verb refused — " suffix=" ($fix)"
-  local overhead=$(( $(bionic_cols "$prefix") + $(bionic_cols "$label") + $(bionic_cols "$suffix") ))
-  local room=$((BIONIC_LINE_WIDTH - overhead))
-  [ "$room" -gt 0 ] || room=0
-  printf '%s%s' "$label" "$(_budget_wire_list "$allowed" "$room")"
-}
-
-# _declared_runs: each marked token becomes the runs the claims reader finds in it, marks kept.
-_declared_runs() {  # <re_executes field, decoded> -> the compare set
-  local _rest="${1-}" _bt='`' _tok _out="" _cl _k _t _r _any
-  case "$_rest" in
-    *'>'*|*'|'*|*'&'*|*';'*|*'='*|*'cd '*|*'  '*|*$'\t'*|*$'\n'*|*$'\r'*) : ;;
-    *) printf '%s' "$_rest"; return 0 ;;
-  esac
-  while :; do
-    case "$_rest" in *"$_bt"*) : ;; *) break ;; esac
-    _rest="${_rest#*"$_bt"}"
-    case "$_rest" in *"$_bt"*) : ;; *) break ;; esac
-    _tok="${_rest%%"$_bt"*}"
-    _rest="${_rest#*"$_bt"}"
-    _any=""
-    _cl=$(cmd_suite_claims "$_tok" "$BIONIC_ROOT" "$_BSG_CLAIM_CWD")
-    while IFS=$'\t' read -r _k _t _r; do
-      [ -n "$_r" ] || continue
-      _any=1; _out="${_out:+$_out }$_bt$_r$_bt"
-    done <<< "$_cl"
-    [ -n "$_any" ] || _out="${_out:+$_out }$_bt$(cmd_run_norm "$_tok")$_bt"
-  done
-  printf '%s' "$_out"
-}
-
-# _run_is_declared <run> <re_executes, decoded> -> 0 when declared exactly, never as a prefix. The field is split
-# on the marks of its author, never on whitespace.
-_run_is_declared() {  # <run> <re_executes field>
-  local _want="$1" _rest="$2" _tok _bt
-  [ -n "$_want" ] && [ -n "$_rest" ] || return 1
-  _bt='`'
-  while :; do
-    case "$_rest" in *"$_bt"*) : ;; *) return 1 ;; esac
-    _rest="${_rest#*"$_bt"}"
-    case "$_rest" in *"$_bt"*) : ;; *) return 1 ;; esac
-    _tok="${_rest%%"$_bt"*}"
-    _rest="${_rest#*"$_bt"}"
-    [ "$_tok" = "$_want" ] && return 0
-  done
-}
-
-# _budget_one_call <lines> -> the lines as one call: door lines of one runner fold into one line.
-_budget_one_call() {
-  local _l _pre="" _names="" _fold=yes
-  while IFS= read -r _l; do
-    case "$_l" in *' --only '*) : ;; *) _fold=no; break ;; esac
-    [ -n "$_pre" ] || _pre="${_l%% --only *}"
-    [ "${_l%% --only *}" = "$_pre" ] || { _fold=no; break; }
-    _names="$_names ${_l#* --only }"
-  done <<< "$1"
-  if [ "$_fold" = yes ] && [ -n "$_pre" ]; then printf '%s --only%s\n' "$_pre" "$_names"; else printf '%s\n' "$1"; fi
-}
-
-budget_refuse() {  # <suite basename>
-  #   A name the shell has not expanded yet ($s.test.sh) is its own refusal, naming the lines a literal loop header
-  #   gives (cmd_suite_loop_lines); with no words to give, the detail asks for the lines meant.
-  case "$1" in
-    *'$'*|*'`'*)
-      local _loop_lines _spell
-      _loop_lines="$(cmd_suite_loop_lines "$COMMAND" 2>/dev/null)"
-      if [ -n "$_loop_lines" ]; then
-        _spell="Spell each suite literally, all in one call — the words of the loop header:
-$(_budget_one_call "$_loop_lines" | sed 's/^/    /')"
-      else
-        _spell="From this text no literal list can be derived: a command substitution, a glob or
-a prefix assignment names no words, and a loop whose body reassigns its variable runs something
-other than the words of its header, so no line is printed for it.
-Write the literal names you mean, through the one door, several in one call:
-    tests/run.sh --only a.test.sh b.test.sh"
-      fi
-      fold_block exit2 suite-run \
-        "$(_budget_wire_fact "unexpanded name; allowed: " suite-run "spell each suite literally" "$2")" \
-        "spell each suite literally" \
-        "The name as read: $1
-
-This wall reads your command text BEFORE the shell expands it, so a suite named by a
-variable never resolves to a name it can check against your budget.
-
-On the budget: ${2:-(nothing — this brief declared Suites: none)}
-
-${_spell}"
-      return 2 ;;
-  esac
-  local _via=""
-  case "${_run:-}" in
-    ''|*"$1"*) : ;;
-    *) _via=" (run by: ${_run})" ;;
-  esac
-  fold_block exit2 suite-run \
-    "$(_budget_wire_fact "allowed: " suite-run "run only the budgeted suites" "$2")" \
-    "run only the budgeted suites" \
-    "This is a BUDGET arm, not a safety wall: an extra suite run breaks nothing, it spends
-forty minutes of a machine nobody else can use. The set was recorded on this agent's
-roster row at dispatch, from the files its brief declared.
-
-On the budget: ${2:-(nothing — this brief declared Suites: none)}
-You asked for: $1${_via}
-
-Run only what is on it. If the change genuinely reaches further than the brief said,
-say so in your report and let the orchestrator widen the brief — a wider instrument is
-its decision to make, and it is the one holding the suite budget for the run.
-$(_budget_remedy_line "$1")"
-  return 2
-}
-
-budget_unrecorded() {  # <the refused suite or run>
-  local _how
-  _how="$(_budget_remedy_line "$1")"
-  fold_block exit2 suite-run "no suite set is recorded for this agent" "send main the suites you need" \
-    "${_BUDGET_UNSET_WHY}, so this BUDGET arm cannot tell a budgeted run
-from an extra one, and it refuses rather than run the suite unbudgeted and unstamped.
-
-You asked for: $1
-
-Send the orchestrator the suites you need and why; it records them.
-$_how"
-  return 2
-}
-
-# The remedy line: --suites+ <suite> for a suite file, --reexec+ for a run, placeholders quoted; a whole-tree
-# run is sent to session-poker.sh regression-run, built by _budget_whole_run_cmd.
-_budget_whole_run_cmd() {
-  printf 'bash %s regression-run --for <row>' "$(refuse_shell_word "$(refuse_plugin_root)/hooks/session-poker.sh")"
-}
-_budget_is_whole_run() {  # <the refused suite or run> -> 0 when it is the whole tree's runner, run whole
-  case " ${1:-} " in
-    *" --only "*|*" --one "*) return 1 ;;
-  esac
-  case "${1:-}" in
-    run.sh|tests/run.sh|./tests/run.sh|*/tests/run.sh|"bash tests/run.sh"|"bash ./tests/run.sh"|"bash "*/tests/run.sh) return 0 ;;
-    "tests/run.sh "*|"./tests/run.sh "*|"bash tests/run.sh "*|"bash ./tests/run.sh "*) return 0 ;;
-  esac
-  return 1
-}
-
-_budget_remedy_line() {  # <the refused suite or run>
-  local _widen="--reexec+ '<cmd>'"
-  if _budget_is_whole_run "${1:-}"; then
-    printf 'run the whole suite by its one path, held to the full-run rules: %s' "$(_budget_whole_run_cmd)"
-    return 0
-  fi
-  case "${1:-}" in
-    *[[:space:]]*) : ;;
-    *.test.sh) _widen="--suites+ $(refuse_shell_word "$1")" ;;
-  esac
-  printf "widen it: bash %s amend %s %s --reason '<why>' (main runs it)" \
-    "$(refuse_shell_word "$(refuse_plugin_root)/hooks/session-poker.sh")" \
-    "$(refuse_shell_word "${_BUDGET_ROW_NAME:-$ACTOR}" '<name>')" "$_widen"
-}
-
-# One claim per suite-class segment: file with the basename, or run with the collapsed command. read splits on the
-# tab only and never globs, so no shell option is touched.
+# ARM W, inside a dispatched agent: any test file runs through the door. A call of the runner naming no file is the
+# whole suite, which the follower runs, so every agent is refused it; a bare suite file is sent to the door.
+local _CLAIMS _kind _target _run _door_name _door_fact _BSG_ROW="" _BSG_ROW_NAME=""
+_bsg_row_read
 _CLAIMS=$(cmd_suite_claims "$COMMAND" "$BIONIC_ROOT" "$_BSG_CLAIM_CWD")
-# The set is folded where the volume folds case, as the claims are; a set with no capital costs no fork.
-_BSG_SET_CMP="$SUITES_ALLOWED"
-case "$_BSG_SET_CMP" in
-  *[ABCDEFGHIJKLMNOPQRSTUVWXYZ]*) ! cmd_case_blind "$BIONIC_ROOT" || _BSG_SET_CMP="$(printf '%s' "$_BSG_SET_CMP" | tr 'A-Z' 'a-z')" ;;
-esac
-local _RUNS_CMP; _RUNS_CMP=$(_declared_runs "$RE_EXECUTES")
 _BSG_RUNS=0
 while IFS=$'\t' read -r _kind _target _run; do
   [ -n "$_kind" ] || continue
   #   A script start: nothing the text definitely runs.
   [ "$_kind" != "script" ] || { _BSG_SCRIPT=1; continue; }
   _BSG_RUNS=1
+  [ "$_kind" = "file" ] || [ "$_kind" = "only" ] || continue
 
   #   Only where the project has the door (_door_in_tree) is tests/run.sh --only a door claim; else it is the file
-  #   claim for run.sh, judged by the full-tree arm.
-  _DOOR_HERE=no
-  if [ "$_kind" = "file" ] || [ "$_kind" = "only" ]; then
-    _bsg_cd_walk; _door_in_tree
-    if [ "$_kind" = "only" ] && [ "$_DOOR_HERE" != yes ]; then _kind="file"; _target="run.sh"; fi
-  fi
-
-  #   The full tree first, fail-closed: admitted only on a row naming run.sh in suites_allowed=, as the dispatch
-  #   wall judges it.
+  #   claim for run.sh, the whole suite.
+  _bsg_cd_walk; _door_in_tree
+  if [ "$_kind" = "only" ] && [ "$_DOOR_HERE" != yes ]; then _kind="file"; _target="run.sh"; fi
   if [ "$_kind" = "file" ] && [ "$_target" = "run.sh" ]; then
-    case " $_BSG_SET_CMP " in
-      *" run.sh "*) continue ;;
-    esac
-    #     The remedy names the first budgeted suite in the one spelling admitted.
-    _ft_first="${SUITES_ALLOWED%% *}"
-    fold_block exit2 suite-run \
-      "$(_budget_wire_fact "full tree refused; allowed: " suite-run "run your brief's suites" "$SUITES_ALLOWED")" \
-      "run your brief's suites" \
-      "This is a BUDGET arm, not a safety wall.
-The full suite runs once, on the head being released, by one runner, held to the
-full-run rules; a writer proves its change by the suites its brief names.
-On the budget: ${SUITES_ALLOWED:-(nothing — no set was recorded for this agent)}
-
-Run the suites your brief named, through the one door (wave-28 T36):
-    tests/run.sh --only ${_ft_first:-<suite>.test.sh}
-The whole run's one path, run as printed (\`tests/run.sh --one\` is the runner's
-internal worker mode, the full tree to this budget):
-    $(_budget_whole_run_cmd)
-If the change reaches past your suites, say so in your report: the orchestrator
-widens the brief or dispatches the runner."
+    fold_block exit2 suite-run "the follower runs the whole suite" "tests/run.sh --only <file>" \
+      "A call of the runner that names no file is the whole suite. One background run, the follower,
+runs it once for each version after the merges, so no agent runs it: an agent proves its change
+by the test files that cover it, any of them, through the one door, several in one call:
+    tests/run.sh --only a.test.sh b.test.sh"
     return 2
   fi
   if [ "$_kind" = "file" ] && [ "$_DOOR_HERE" = yes ]; then
@@ -3577,32 +3300,6 @@ Run it through the one door instead, one call, naming each suite by its file nam
 Several suites go in one call: tests/run.sh --only a.test.sh b.test.sh"
     return 2
   fi
-
-  #   A run matching a declaration under re_executes= exactly is admitted, in runner and shell spellings alike;
-  #   never the full tree.
-  if _run_is_declared "$_run" "$_RUNS_CMP"; then continue; fi
-
-  #   A run declared under Re-executes and read inside a script is admitted as if typed bare.
-  if [ "$_kind" = "run" ] && _run_is_declared "$_target" "$_RUNS_CMP"; then continue; fi
-
-  [ "$_kind" != "run" ] || [ "$_target" = "$_run" ] || _run="$_run — the script runs: $_target"
-
-  #   A runner form is held to the declared runs: suites_allowed= holds basenames, and a run is never on it. A row
-  #   with neither statement refuses, naming why (budget_unrecorded).
-  if [ "$_kind" != "file" ] && [ "$_kind" != "only" ]; then
-    [ "$BUDGET_STATED" = yes ] || [ -n "$RE_EXECUTES" ] || { budget_unrecorded "$_run"; return 2; }
-    _shown="$RE_EXECUTES"
-    [ -z "$SUITES_ALLOWED" ] || _shown="${_shown:+$_shown }$SUITES_ALLOWED"
-    budget_refuse "$_run" "$_shown"
-    return 2
-  fi
-
-  [ "$BUDGET_STATED" = yes ] || [ -n "$RE_EXECUTES" ] || { budget_unrecorded "$_target"; return 2; }
-  [ "$BUDGET_STATED" = yes ] || continue
-  case " $_BSG_SET_CMP " in
-    *" $_target "*) : ;;
-    *) budget_refuse "$_target" "$SUITES_ALLOWED"; return 2 ;;
-  esac
 done <<< "$_CLAIMS"
 
 if ! _bsg_booked_class "$_WALL_CLASS" && [ "$_BSG_RUNS" = 0 ]; then

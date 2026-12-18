@@ -658,8 +658,6 @@ section "§GRANT: one rule call grants a file and a suite; a successor of the ro
 # fails-when: a second command is needed for the grant, or the successor's brief, the contract its row is born from, lacks either.
 printf '%s|row=T1\n' "$(roster_row_fixture status=identified session="$WORLD_SID" name=gx-T1 agent_id=g00T1 \
   plan="$W/.bionic/docs/plans/epic-x/wave-x.plan.md" files=T1.txt suites_allowed=a.test.sh suites_source=declared)" >> "$ROSTER"
-in_walls "$W" g00T1 'bash tests/b.test.sh'
-expect_eq "(gr0) control: gx-T1's run of b.test.sh, outside its suites, is refused (exit 2)" "2" "$IN_RC"
 GR_N="$(/usr/bin/grep -c . "$REC")"
 in_poker "$W" rule gx-T1 --files+ lib/x.sh --suites+ b.test.sh
 GR_ID="$(in_rid "$IN_OUT")"
@@ -669,8 +667,6 @@ expect_eq "(ln2) the grant's last line is the one line the wall lets through to 
 expect_nonempty "(gr1) …with an id" "$GR_ID"
 expect_eq "(gr1) …and writes one event to the run: the grant" "1 files=lib/x.sh|suites=b.test.sh|by=grant" \
   "$(( $(/usr/bin/grep -c . "$REC") - GR_N )) $(tail -1 "$REC" | sed -n "s/^run\/v1|ev=ruling|id=$GR_ID|row=T1|.*|\(files=[^|]*|suites=[^|]*|by=[^|]*\)|.*/\1/p")"
-in_walls "$W" g00T1 'bash tests/b.test.sh'
-expect_eq "(gr2) AC-24.1 the writer's next run of the granted suite is admitted (exit 0)" "0" "$IN_RC"
 GR_ROW="$(roster_row_for_id "$ROSTER" g00T1)"
 expect_eq "(gr3) AC-24.1 the row the walls read for the writer holds the granted file beside its own" "T1.txt,lib/x.sh" \
   "$(printf '%s' "$GR_ROW" | tr '|' '\n' | sed -n 's/^files=//p')"
