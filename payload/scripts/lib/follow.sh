@@ -6,12 +6,8 @@
 # (head, result, log, red files) and, on green, the regression proof at <head>: the version it ran, never the branch's
 # head when it ended. A run cut short (a signal, no admission) is no result. On red each failing file's break is
 # searched for and named in a break event (follow_breaks) before the follower moves on; nothing is reverted.
-#
-# THE TIMED RUN. Once the build is quiet (no build row open, no row active: lib/gate.sh `gate_build_open`) and the newest
-# version is proven at F, the version its whole run proves (itself, or one only prose landed past), the follower runs
-# F's `tests/run.sh --timed` once when F's tests carry a file whose header says timed. The runner asks the gate as kind
-# whole for each such file, so each runs alone. Its log is timed-<F>.log in the same grammar and its result the proof
-# kind=timed at F, `owed=` naming the red files; the release reads it beside proven (lib/proof.sh `proof_unproven`).
+# Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
+# kind=timed at F.
 
 _FOLLOW_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
 # shellcheck source=/dev/null
@@ -33,8 +29,7 @@ _follow_command() {
 }
 
 # follow_result <plan> <head> -> `<green|red>\t<log>\t<red files | ->` of <head>'s result: its `follow` event, else a
-# regression proof at it; rc 1 none, 2 unreadable. FOLLOW_GOT is the line printed; FOLLOW_TIMED_AT is as _follow_proof_at
-# sets it, or `?` when the result came from the event and no proof was read.
+# regression proof at it; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
 follow_result() {
   local rec out
   FOLLOW_GOT="" FOLLOW_TIMED_AT='?'
@@ -46,14 +41,10 @@ follow_result() {
   _follow_proof_at "$1" regression "${2:-}"
 }
 
-# follow_timed <plan> <F> -> `<green|red>\t<log>\t<red files | ->` of the timed run at <F>, its newest kind=timed proof;
-# rc 1 none, 2 unreadable.
 follow_timed() { _follow_proof_at "${1:-}" timed "${2:-}"; }
 
-# _follow_proof_at <plan> <kind> <head> -> the newest <kind> proof at <head> as `<green|red>\t<log>\t<owed | ->`, green
-# when it owes nothing; rc 1 none, 2 unreadable. FOLLOW_GOT is that line, FOLLOW_TIMED_AT the same of the newest timed
-# proof at <head> (empty for none), read in the same pass: whether a timed run is owed at a version whose whole run is
-# read starts nothing more.
+# _follow_proof_at <plan> <kind> <head> -> the newest <kind> proof at <head>, `<green|red>\t<log>\t<owed | ->`; rc 1 none,
+# 2 unreadable. FOLLOW_TIMED_AT is the timed one, from the same pass, so asking it starts nothing.
 _follow_proof_at() {
   local out
   FOLLOW_GOT="" FOLLOW_TIMED_AT='?'
@@ -78,18 +69,15 @@ _follow_proven_at() {
   st="${st#covered$'\t'}"; FOLLOW_AT="${st%%$'\t'*}"
 }
 
-# _follow_timed_owed <root> <F> -> 0 when F's own runner is its command and a test file there says timed; which files
-# the run takes is the runner's own read of each header.
+# _follow_timed_owed <root> <F> -> 0 when F's runner is its command and a test file there says timed.
 _follow_timed_owed() {
   _follow_command "$1" "$2" && [ "$FOLLOW_OWN" = runner ] || return 1
   git -C "$1" grep -q -I -e '^# timed[[:space:]]*$' "$2" -- 'tests/*.test.sh' 2>/dev/null
 }
 
-# follow_timed_said <plan> <root> <head> -> 0 printing what holds the release of a proven <head> back on its timed run:
-# none at F, a red one or one running; 1 when F owes none or its timed run is green.
+# follow_timed_said <plan> <root> <head> -> 0 printing why a proven <head>'s timed run holds the release; 1 when it does not.
 follow_timed_said() {
   local r l f lk k
-  # A green timed run at the head itself settles it in one read of the proofs, before the whole run's proof is weighed.
   follow_timed "$1" "$3" >/dev/null 2>&1; case "$FOLLOW_GOT" in green$'\t'*) return 1 ;; esac
   _follow_proven_at "$1" "$2" "$3" && [ -n "$FOLLOW_AT" ] && _follow_timed_owed "$2" "$FOLLOW_AT" || return 1
   IFS=$'\t' read -r r l f <<< "$(follow_timed "$1" "$FOLLOW_AT" 2>/dev/null)"
@@ -106,10 +94,8 @@ follow_timed_said() {
   fi
 }
 
-# _follow_due <plan> <root> -> `whole <head>` when the newest version has no result and no whole run's proof stands
-# there; else `timed <F>` when that version is proven at F, F has no timed result, the build is quiet and F owes a timed
-# run; 1 when none is owed. A green result at the head proves it there, and its proofs, read once, say whether the
-# timed run has a result: a tick at a version already run and timed starts nothing more than one that asks the first.
+# _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
+# the build is quiet and F owes a timed run with no result; 1 when none is owed.
 _follow_due() {
   local h rc t
   bionic_need run.sh plan_regression && [ "$(plan_regression "$1")" != no ] || return 1
@@ -178,8 +164,7 @@ _follow_drop() {
   _FOLLOW_GATE=""; _FOLLOW_LT=""; _FOLLOW_HELD=""
 }
 
-# _follow_one <plan> <run log> <root> <head> [timed] -> the version run in a landing tree and its result written; with
-# timed, its `tests/run.sh --timed`, recorded as the timed proof alone.
+# _follow_one <plan> <run log> <root> <head> [timed] -> the version run in a landing tree and its result written.
 _follow_one() {
   local plan="$1" rec="$2" root="$3" h="$4" k="${5:-whole}" cmd docs rel log tmp note dirty rc at sha red="" res
   local unenv=(-u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR)
