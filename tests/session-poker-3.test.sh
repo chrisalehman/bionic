@@ -63,6 +63,10 @@ s56_row() {
   fi >> "$1"
 }
 p56() { poke "$R56" proof-add review "record/wave-01-fixture/$1.md" "${@:2}"; }
+# s56_reading <record> <question> [<checks file>] -> RC and OUT as poke sets them, from lib/proof.sh proof_reading alone: a
+# record's shape is that one function's rule, so it is read without starting the verb; the cases that run proof-add review
+# keep the verb's own wiring tested, its refusal leaving the plan as it was among them.
+s56_reading() { OUT="$(bash -c '. "$1" && proof_reading "$2" "$3" "${4:-}"' _ "$S46_LIB" "$@" 2>&1)"; RC=$?; }
 S56_RS="$(roster_of "$R56")"; S56_RO="$(roster_of "$R56" "$S56_OSID")"
 s56_row "$S56_RS" implementor implementor
 s56_row "$S56_RS" w-aud bionic:auditor evidence \
@@ -116,25 +120,33 @@ s56_rec no-scope.md "$S56_C2" "$S56_C3" evidence pass -
 s56_rec fine.md "$S56_C2" "$S56_C3" evidence fine piece
 s56_rec partial.md "$S56_C2" "$S56_C3" evidence pass partial
 s56_rec other-q.md "$S56_C2" "$S56_C3" adversarial pass piece
+s56_reading "$S56_REC/no-reviewed.md" evidence
+expect_eq "56b a record with no reviewed: line is refused (exit 1)" 1 "$RC"
+expect_contains "56b2 …naming the line" "no reviewed:" "$OUT"
+s56_reading "$S56_REC/no-question.md" evidence
+expect_eq "56b3 a record with no question: line is refused (exit 1)" 1 "$RC"
+expect_contains "56b4 …naming the line" "no question:" "$OUT"
+s56_reading "$S56_REC/no-result.md" evidence
+expect_eq "56b5 a record with no result: line is refused (exit 1)" 1 "$RC"
+expect_contains "56b6 …naming the line" "no result:" "$OUT"
+s56_reading "$S56_REC/no-scope.md" evidence
+expect_eq "56b7 a record with no scope: line is refused (exit 1)" 1 "$RC"
+expect_contains "56b8 …naming the line" "no scope:" "$OUT"
+s56_reading "$S56_REC/fine.md" evidence
+expect_eq "56b9 AC-2.1 result: fine, outside the set, is refused (exit 1)" 1 "$RC"
+expect_contains "56b10 …naming the value and the set" "'fine', which is not one of pass, flag or fail" "$OUT"
+s56_reading "$S56_REC/partial.md" evidence
+expect_eq "56b11 scope: partial, outside the set, is refused (exit 1)" 1 "$RC"
+expect_contains "56b11b …naming the value" "'partial'" "$OUT"
+s56_reading "$S56_REC/other-q.md" evidence
+expect_eq "56b12 a record whose question: is not the operand is refused (exit 1)" 1 "$RC"
+expect_contains "56b13 …naming both" "question: adversarial, but the proof is for evidence" "$OUT"
+s56_reading "$S56_REC/ev1.md" evidence
+expect_eq "56b13b control: the whole record 56a registered reads as its result, scope and start (exit 0)" "0|pass piece ${S56_B:0:10}" "$RC|$OUT"
 s42_snap "$R56" "$P56"
-p56 no-reviewed --question evidence --reader w-aud
-s42_unchanged "56b a record with no reviewed: line" 1 "$P56"
-expect_contains "56b2 …naming the line" "reviewed:" "$OUT"
-p56 no-question --question evidence --reader w-aud
-s42_unchanged "56b3 a record with no question: line" 1 "$P56"
-expect_contains "56b4 …naming the line" "question:" "$OUT"
-p56 no-result --question evidence --reader w-aud
-s42_unchanged "56b5 a record with no result: line" 1 "$P56"
-p56 no-scope --question evidence --reader w-aud
-s42_unchanged "56b7 a record with no scope: line" 1 "$P56"
 p56 fine --question evidence --reader w-aud
-s42_unchanged "56b9 AC-2.1 result: fine, outside the set" 1 "$P56"
-expect_contains "56b10 …naming the value and the set" "'fine'" "$OUT"
-p56 partial --question evidence --reader w-aud
-s42_unchanged "56b11 scope: partial, outside the set" 1 "$P56"
-p56 other-q --question evidence --reader w-aud
-s42_unchanged "56b12 a record whose question: is not the operand" 1 "$P56"
-expect_contains "56b13 …naming both" "question: adversarial" "$OUT"
+s42_unchanged "56b13c the verb refuses a record proof_reading refuses, in its words" 1 "$P56"
+expect_contains "56b13d …naming the value and the set" "'fine', which is not one of pass, flag or fail" "$OUT"
 p56 ev1 --question style --reader w-aud
 s42_unchanged "56b14 a question outside evidence, adversarial, structure" 1 "$P56"
 expect_contains "56b15 …naming the three" "evidence, adversarial or structure" "$OUT"
@@ -242,8 +254,8 @@ s56_tree() {
 }
 S56_CHECKS="$(printf '# Structure checks\n\n'; for s56i in $S56_IDS; do printf -- '- **%s** — the check, and a failing case.\n' "$s56i"; done)"
 s56_tree "$TMPROOT/s56-tree" "$S56_CHECKS"
-s56_tree "$TMPROOT/s56-bare"
-s56_tree "$TMPROOT/s56-noids" "$(printf '# Structure checks\n\nNo items here.\n')"
+S56_CK="$TMPROOT/s56-tree/context/checks-structure.md"
+mkdir -p "$TMPROOT/s56-noids"; printf '# Structure checks\n\nNo items here.\n' > "$TMPROOT/s56-noids/checks-structure.md"
 s56_checks() {
   local i; for i in $S56_IDS; do [ "$i" = "$1" ] || printf 'check: %s PASS nothing to report\n' "$i"; done
   [ -z "${2:-}" ] || printf '%s\n' "$2"
@@ -254,22 +266,20 @@ s56_rec st-no-single.md "${S56_B:0:10}" "$S56_C4" structure pass whole "$(s56_ch
 s56_rec st-maybe.md "${S56_B:0:10}" "$S56_C4" structure pass whole "$(s56_checks single-job 'check: single-job MAYBE unsure')"
 s56_rec st-bare.md "${S56_B:0:10}" "$S56_C4" structure pass whole "$(s56_checks single-job 'check: single-job PASS')"
 S56_POKER_REAL="$POKER"
+s56_reading "$S56_REC/st-no-single.md" structure "$S56_CK"
+expect_eq "56g AC-4.3 a structure record that leaves single-job unanswered is refused (exit 1)" 1 "$RC"
+expect_contains "56g2 …naming the id" "leaves single-job unanswered" "$OUT"
+s56_reading "$S56_REC/st-maybe.md" structure "$S56_CK"
+expect_eq "56g3 a check answered outside PASS, FLAG, FAIL, n/a is refused (exit 1)" "1|1" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'leaves single-job unanswered')"
+s56_reading "$S56_REC/st-bare.md" structure "$S56_CK"
+expect_eq "56g4 a check answered with no reason is refused (exit 1)" "1|1" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'leaves single-job unanswered')"
+s56_reading "$S56_REC/st-all.md" structure "$TMPROOT/s56-bare/context/checks-structure.md"
+expect_eq "56g5 a structure reading where the lib root holds no checks file is refused (exit 1)" 1 "$RC"
+expect_contains "56g6 …naming the file it read for the ids" "s56-bare/context/checks-structure.md could not be read" "$OUT"
+s56_reading "$S56_REC/st-all.md" structure "$TMPROOT/s56-noids/checks-structure.md"
+expect_eq "56g7 a checks file that names no check id is refused (exit 1)" 1 "$RC"
+expect_contains "56g7b …saying so" "names no check id" "$OUT"
 s42_snap "$R56" "$P56"
-POKER="$TMPROOT/s56-tree/hooks/session-poker.sh"
-p56 st-no-single --question structure --reader w-rev
-s42_unchanged "56g AC-4.3 a structure record that leaves single-job unanswered" 1 "$P56"
-expect_contains "56g2 …naming the id" "single-job" "$OUT"
-p56 st-maybe --question structure --reader w-rev
-s42_unchanged "56g3 a check answered outside PASS, FLAG, FAIL, n/a" 1 "$P56"
-p56 st-bare --question structure --reader w-rev
-s42_unchanged "56g4 a check answered with no reason" 1 "$P56"
-POKER="$TMPROOT/s56-bare/hooks/session-poker.sh"
-p56 st-all --question structure --reader w-rev
-s42_unchanged "56g5 a structure reading where the hook's lib root holds no checks file" 1 "$P56"
-expect_contains "56g6 …naming the file it read for the ids" "checks-structure.md" "$OUT"
-POKER="$TMPROOT/s56-noids/hooks/session-poker.sh"
-p56 st-all --question structure --reader w-rev
-s42_unchanged "56g7 a checks file that names no check id" 1 "$P56"
 POKER="$TMPROOT/s56-tree/hooks/session-poker.sh"
 p56 st-all --question structure --reader w-rev
 expect_eq "56g8 a structure record answering all eight registers (exit 0)" "0" "$RC"
@@ -281,7 +291,7 @@ expect_eq "56g10 …and by a critic whose row lists it among two questions" "0" 
 POKER="$S56_POKER_REAL"
 # The shipped checks file owes three checks, so all eight or those three pass.
 S56_SHIPPED="${BIONIC_HOOKS_DIR}/../payload/context/checks-structure.md"
-s56_read() { bash -c '. "$1" && proof_reading "$2" structure "$3"' _ "$S46_LIB" "$1" "$S56_SHIPPED" 2>/dev/null; }
+s56_read() { s56_reading "$1" structure "$S56_SHIPPED"; printf '%s' "$OUT"; }
 s56_rec st-three.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report' \
   'check: first-principles PASS the change removes its cause'
 s56_rec st-no-fp.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report'
@@ -576,8 +586,7 @@ s58_row r-int bionic:auditor intended evidence "$S58_REL/int.md" ""
 s58_row r.aud bionic:auditor confirmed evidence "$S58_REL/dot.md" ""
 s58_row r-tint "$(printf 'bionic:impl\033[31mementor')" confirmed evidence "$S58_REL/tint.md" ""
 S58_ALL="$(s56_checks none)"
-s56_tree "$TMPROOT/s58-tree" "$S56_CHECKS"
-S58_POKER_REAL="$POKER"; S58_POKER_TREE="$TMPROOT/s58-tree/hooks/session-poker.sh"
+S58_POKER_REAL="$POKER"; S58_POKER_TREE="$TMPROOT/s56-tree/hooks/session-poker.sh"
 expect_regex "58a0 precondition: C1 to C4 are 40-hex commits on the working branch" '^[0-9a-f]{40}$' "$S58_C1"
 expect_eq "58a0b precondition: the root commit B is C1's parent, so B is an ancestor of the base" "$S58_B" \
   "$(git -C "$R58/.worktrees/01-fixture" rev-parse "$S58_C1~1")"
@@ -595,18 +604,16 @@ s58_rec above.md "result: pass" "scope: piece" "" "reviewed: ${S58_C1}..${S58_C2
 s58_rec stack-ok.md "reviewed: ${S58_C1}..${S58_C3}" "question: adversarial" "result: fail" "scope: piece" "" \
   "reviewed: ${S58_C1}..${S58_C2}" "question: adversarial" "result: pass" "scope: whole"
 s58_rec stack-one.md "reviewed: ${S58_C1}..${S58_C3}" "question: adversarial" "result: fail" "scope: piece"
-s42_snap "$R58" "$P58"
-POKER="$S58_POKER_TREE"
-poke "$R58" proof-add review record/wave-01-fixture/stack.md --question structure --reader r-rev
-s42_unchanged "58a F1 a top pass with no result: is not given the older pass's result: a stacked record is refused" 1 "$P58"
+s56_reading "$S58_REC/stack.md" structure "$S56_CK"
+expect_eq "58a F1 a top pass with no result: is not given the older pass's result: a stacked record is refused (exit 1)" 1 "$RC"
 expect_contains "58a2 …naming the count of its passes (T45)" "holds 2 passes" "$OUT"
-POKER="$S58_POKER_REAL"
-poke "$R58" proof-add review record/wave-01-fixture/above.md --question evidence --reader r-aud
-s42_unchanged "58a3 F1 a result: and scope: above the first reviewed: line are outside the pass" 1 "$P58"
+s56_reading "$S58_REC/above.md" evidence
+expect_eq "58a3 F1 a result: and scope: above the first reviewed: line are outside the pass: refused (exit 1)" 1 "$RC"
 expect_contains "58a4 …naming the line" "no result: line" "$OUT"
-poke "$R58" proof-add review record/wave-01-fixture/stack-ok.md --question adversarial --reader r-crit
-s42_unchanged "58a5 a complete top pass over an older one is refused too: a reading record is one pass (T45)" 1 "$P58"
+s56_reading "$S58_REC/stack-ok.md" adversarial
+expect_eq "58a5 a complete top pass over an older one is refused too: a reading record is one pass (T45) (exit 1)" 1 "$RC"
 expect_contains "58a5b …naming the count" "holds 2 passes" "$OUT"
+s42_snap "$R58" "$P58"
 poke "$R58" proof-add review record/wave-01-fixture/stack-one.md --question adversarial --reader r-crit
 expect_eq "58a5c control: that top pass alone, one pass, registers (exit 0)" "0" "$RC"
 expect_contains "58a6 …with its head, result and scope" \
@@ -616,13 +623,15 @@ expect_contains "58a7 …result=fail scope=piece" "reader=r-crit result=fail sco
 s58_rec v-pipe.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass|whole"
 s58_rec v-two.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass flag" "scope: piece"
 s58_rec v-scope.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: piece whole"
-s42_snap "$R58" "$P58"
-poke "$R58" proof-add review record/wave-01-fixture/v-pipe.md --question evidence --reader r-aud
-s42_unchanged "58b F2 result: pass|whole with no scope: line" 1 "$P58"
-poke "$R58" proof-add review record/wave-01-fixture/v-two.md --question evidence --reader r-aud
-s42_unchanged "58b3 F2 result: pass flag, two of the set's words" 1 "$P58"
-poke "$R58" proof-add review record/wave-01-fixture/v-scope.md --question evidence --reader r-aud
-s42_unchanged "58b5 F2 scope: piece whole" 1 "$P58"
+s56_reading "$S58_REC/v-pipe.md" evidence
+expect_eq "58b F2 result: pass|whole with no scope: line is refused (exit 1)" "1|1" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "result: 'pass|whole'")"
+s56_reading "$S58_REC/v-two.md" evidence
+expect_eq "58b3 F2 result: pass flag, two of the set's words, is refused (exit 1)" "1|1" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "result: 'pass flag'")"
+s56_reading "$S58_REC/v-scope.md" evidence
+expect_eq "58b5 F2 scope: piece whole is refused (exit 1)" "1|1" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "scope: 'piece whole'")"
+s58_rec v-ok.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: whole"
+s56_reading "$S58_REC/v-ok.md" evidence
+expect_eq "58b6 control: result: pass and scope: whole, one word each, read (exit 0)" "0|pass whole ${S58_C1}" "$RC|$OUT"
 
 s58_rec aud.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: piece"
 poke "$R58" proof-add review record/wave-01-fixture/aud.md --question evidence --reader 'r\055aud'
@@ -688,21 +697,20 @@ s58_rec rc-fail-fail.md "reviewed: ${S58_C1}..${S58_C4}" "question: structure" "
   "$(s56_checks one-site 'check: one-site FAIL two sites')"
 s58_rec rc-pass-na.md "reviewed: ${S58_C1}..${S58_C4}" "question: structure" "result: pass" "scope: piece" \
   "$(s56_checks substitution 'check: substitution n/a no subtypes')"
-s42_snap "$R58" "$P58"
-POKER="$S58_POKER_TREE"
-poke "$R58" proof-add review record/wave-01-fixture/rc-pass-flag.md --question structure --reader r-rev
-s42_unchanged "58g F6 result: pass beside a FLAG check" 1 "$P58"
+s56_reading "$S58_REC/rc-pass-flag.md" structure "$S56_CK"
+expect_eq "58g F6 result: pass beside a FLAG check is refused (exit 1)" 1 "$RC"
 expect_contains "58g2 …naming the check" "check: reuse FLAG" "$OUT"
-poke "$R58" proof-add review record/wave-01-fixture/rc-pass-fail.md --question structure --reader r-rev
-s42_unchanged "58g3 F6 result: pass beside a FAIL check" 1 "$P58"
+s56_reading "$S58_REC/rc-pass-fail.md" structure "$S56_CK"
+expect_eq "58g3 F6 result: pass beside a FAIL check is refused (exit 1)" 1 "$RC"
 expect_contains "58g4 …naming the check" "check: one-site FAIL" "$OUT"
-poke "$R58" proof-add review record/wave-01-fixture/rc-flag-fail.md --question structure --reader r-rev
-s42_unchanged "58g5 F6 result: flag beside a FAIL check" 1 "$P58"
+s56_reading "$S58_REC/rc-flag-fail.md" structure "$S56_CK"
+expect_eq "58g5 F6 result: flag beside a FAIL check is refused (exit 1)" 1 "$RC"
 expect_contains "58g6 …naming the check" "check: one-site FAIL" "$OUT"
-poke "$R58" proof-add review record/wave-01-fixture/rc-flag-flag.md --question structure --reader r-rev
-expect_eq "58g7 control: result: flag beside a FLAG check registers (exit 0)" "0" "$RC"
-poke "$R58" proof-add review record/wave-01-fixture/rc-fail-fail.md --question structure --reader r-rev
-expect_eq "58g8 control: result: fail beside a FAIL check registers (exit 0)" "0" "$RC"
+s56_reading "$S58_REC/rc-flag-flag.md" structure "$S56_CK"
+expect_eq "58g7 control: result: flag beside a FLAG check reads as a flag (exit 0)" "0|flag piece ${S58_C1}" "$RC|$OUT"
+s56_reading "$S58_REC/rc-fail-fail.md" structure "$S56_CK"
+expect_eq "58g8 control: result: fail beside a FAIL check reads as a fail (exit 0)" "0|fail piece ${S58_C1}" "$RC|$OUT"
+POKER="$S58_POKER_TREE"
 poke "$R58" proof-add review record/wave-01-fixture/rc-pass-na.md --question structure --reader r-rev
 expect_eq "58g9 control: result: pass beside PASS and n/a registers (exit 0)" "0" "$RC"
 expect_contains "58g10 …from the absolute deliverable's reader, as a pass" \

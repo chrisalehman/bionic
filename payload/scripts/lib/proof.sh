@@ -1511,9 +1511,21 @@ proof_facts_at() {
   _PROOF_FACTS_TEXT="$(_proof_facts_out)" || { _PROOF_FACTS_TEXT=""; return 2; }
   [ -z "$_PROOF_FACTS_TEXT" ] || _PROOF_FACTS_TEXT="$_PROOF_FACTS_TEXT"$'\n'
 }
-_proof_facts_awk() {
-  if [ -n "$_PROOF_FACTS_FILE" ]; then awk "$@" "$_PROOF_FACTS_FILE"; else printf '%s' "$_PROOF_FACTS_TEXT" | awk "$@"; fi
+# proof_facts_read <file> <text> [<awk argument>…] -> the facts: the file when it is named, else the text; through awk
+# when given its arguments, else as they stand; 2 when the named file cannot be read. The one place the file or the
+# text is chosen. A file is streamed by a program: the shell's own read of a held fold costs more per question than
+# the start it saves (bash 3.2 takes `$(<f)` of 300 KB in about 13 ms more than cat, `read -d ''` in about 100).
+proof_facts_read() {
+  local file="$1" text="$2"
+  shift 2
+  if [ -z "$file" ]; then
+    if [ "$#" -eq 0 ]; then printf '%s' "$text"; else printf '%s' "$text" | awk "$@"; fi
+    return
+  fi
+  [ -r "$file" ] || return 2
+  if [ "$#" -eq 0 ]; then cat "$file"; else awk "$@" "$file"; fi
 }
+_proof_facts_awk() { proof_facts_read "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_TEXT" "$@"; }
 _proof_facts_read() {
   local plan="$1"; shift
   proof_facts_at "$plan" || return 2
@@ -3084,3 +3096,76 @@ PROOF_DOOR_COVER
 }
 
 _proof_units_load() { bionic_need units.sh _units_files_awk; }
+
+# THE CUTS RECORD, `record/<wave>/cuts.md`: one flush-left line per test section a row deleted or rewrote, in one of three
+# forms. A cut names what catches the planted fault now and that section's red, or the code it went with; a rewrite names
+# its own red. A line naming no suite is prose (the heading, what the record is); one naming a suite is a cut or a rewrite.
+PROOF_CUT_FORMS='cut: <file> § <title> · fault: <what was planted> · caught-by: <file> § <title> · red: <log>, cut: <file> § <title> · gone-with: <deleted path>[:<function>], or rewrite: <file> § <title> · fault: <what was planted> · red: <log>'
+# proof_cuts_lines <record> -> one line a cut or rewrite, tab-separated: <n> <kind> <file> <title> <fault> <caught-by
+# file> <caught-by title> <gone-with> <red>, `-` for a field its form lacks; a line opening `cut:` or `rewrite:` off
+# every form, or another naming a suite, is `<n> bad <why>`. The fields are cut at their separators' first place, so a title holds no ` · `. A
+# title is read as the census keys one (tests/RUBRIC.md): a leading `§` is no part of it, so `§ §KEY` and `§ KEY` agree.
+proof_cuts_lines() {
+  LC_ALL=C awk '
+    function take(sep,   i) { i = index(S, sep); if (!i) return 0; HEAD = substr(S, 1, i - 1); S = substr(S, i + length(sep)); return 1 }
+    function sect(v, what,   i) { i = index(v, " § "); F2 = substr(v, 1, i - 1); T2 = substr(v, i + length(" § "))
+      if (index(T2, "§") == 1) T2 = substr(T2, length("§") + 1)
+      if (i < 2) return what " is <file> § <title>"
+      if (F2 !~ /^[^ \t]+\.test\.sh$/) return what "'"'"'s file is a suite, <name>.test.sh"
+      return T2 == "" ? what " names its section'"'"'s title" : "" }
+    function word(v, what) { return (v == "" || v ~ /[ \t]/) ? what " is one path, with no blank" : "" }
+    function form(k,   g, f, e, file, title, fault, cf, ct) {
+      S = substr($0, length(k) + 2); sub(/^[ \t]+/, "", S); sub(/[ \t]+$/, "", S)
+      g = index(S, " · gone-with: "); f = index(S, " · fault: ")
+      if (k == "cut" && g && (!f || g < f)) {
+        take(" · gone-with: ")
+        if ((e = sect(HEAD, "a cut")) != "" || (e = word(S, "its gone-with code")) != "") return "bad\t" e
+        return "cut\t" F2 "\t" T2 "\t-\t-\t-\t" S "\t-"
+      }
+      if (!take(" · fault: ")) return "bad\ta " k " names its fault (` · fault: `)" (k == "cut" ? " or the code it went with (` · gone-with: `)" : "")
+      if ((e = sect(HEAD, "a " k)) != "") return "bad\t" e
+      file = F2; title = T2; cf = ct = "-"
+      if (k == "cut") {
+        if (!take(" · caught-by: ")) return "bad\ta cut naming a fault names its caught-by section (` · caught-by: <file> § <title>`)"
+        fault = HEAD
+        if ((e = sect(substr(S, 1, index(S " · red: ", " · red: ") - 1), "its caught-by section")) != "") return "bad\t" e
+        cf = F2; ct = T2
+      }
+      if (!take(" · red: ")) return "bad\ta " k " naming a fault names its red log (` · red: <log>`)"
+      if (k == "rewrite") fault = HEAD
+      if (fault == "") return "bad\tits fault says what was planted"
+      if ((e = word(S, "its red log")) != "") return "bad\t" e
+      return k "\t" file "\t" title "\t" fault "\t" cf "\t" ct "\t-\t" S
+    }
+    /^(cut|rewrite):/ { gsub(/\t/, " "); print NR "\t" form($0 ~ /^cut:/ ? "cut" : "rewrite"); next }
+    /\.test\.sh/ { print NR "\tbad\ta line naming a suite opens cut: or rewrite:" }' "$1"
+}
+# proof_cuts_red <docs root> <log> <title> -> 0 when the log, a path or one under the docs root, holds a `FAIL:` line under
+# the section's `── <title>` line (a setup section's ends ` (setup)`), where a suite run prints each section's
+# assertions; 1 and why when it does not.
+proof_cuts_red() {
+  local p="$2"
+  case "$p" in /*) ;; *) p="${1%/}/$p" ;; esac
+  [ -f "$p" ] && [ -r "$p" ] || { printf 'its red log %s does not exist\n' "$2"; return 1; }
+  LC_ALL=C awk -v t="${3#§}" 'index($0, "── ") == 1 { h = substr($0, length("── ") + 1); if (index(h, "§") == 1) h = substr(h, length("§") + 1)
+      sub(/ \(setup\)$/, "", h); on = (index(h, t) == 1 && length(h) == length(t)); next }
+    on && /^FAIL: / { f = 1; exit } END { exit !f }' "$p" && return 0
+  printf 'its red log %s holds no FAIL: line under ── %s\n' "$2" "$3"; return 1
+}
+# proof_cuts <record> <docs root> -> 0 and the count of lines held · 1 and the first line off its form, or whose red log
+# shows no failure of the section it names. What needs a commit, a cut's sections and gone-with code, is the merge's.
+proof_cuts() {
+  local rows n=0 at kind file title fault cfile ctitle gone red why
+  rows="$(proof_cuts_lines "$1")" || { printf '%s\n' "$(bionic_unread "the cuts record $1")"; return 1; }
+  while IFS=$'\t' read -r at kind file title fault cfile ctitle gone red; do
+    [ -n "$at" ] || continue
+    [ "$kind" != bad ] || { printf 'line %s: %s; the forms are %s\n' "$at" "$file" "$PROOF_CUT_FORMS"; return 1; }
+    n=$((n + 1))
+    [ "$red" != - ] || continue
+    [ "$kind" = cut ] || ctitle="$title"
+    why="$(proof_cuts_red "$2" "$red" "$ctitle")" || { printf 'line %s: %s\n' "$at" "$why"; return 1; }
+  done <<PROOF_CUTS
+$rows
+PROOF_CUTS
+  printf '%s\n' "$n"
+}

@@ -9,16 +9,13 @@
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
-bionic_need cmd-class.sh _cmd_class_awk
 bionic_need fields.sh line_field_clean
 
-# sanitize: one line with no `|`, so no field forges a row; never a refusal. `files=` and `suites_allowed=`
-# are never cut, since a cut narrows a budget; `re_executes=` keeps its `|`, which roster_row escapes.
+# sanitize: one line with no `|`, so no field forges a row; never a refusal. `files=` is never cut, since a cut
+# narrows what the agent was given to write.
 sanitize() {  # <value> <max-chars> [<field name>]
   case "${3:-}" in
-    re_executes)
-      printf '%s' "$1" | tr '\n\r\t' '   ' | sed -e 's/[[:cntrl:]]/ /g' -e 's/  */ /g' -e 's/^ *//' -e 's/ *$//' ;;
-    files|suites_allowed) line_field_clean "$1" ;;
+    files) line_field_clean "$1" ;;
     *) line_field_clean "$1" "$2" ;;
   esac
 }
@@ -33,13 +30,11 @@ sanitize() {  # <value> <max-chars> [<field name>]
 #   Done marker           done          one path
 #   Deliverable-waiver    waiver        the whole value
 #   Files                 files         comma-separated paths, and each `<path>  # (pinned by …)` line below
-#   Suites                suites        suite file names, space-joined, or `none`
-#   Re-executes           re_executes   each backticked run, through the one run rule
 #   Questions             questions     evidence, adversarial, structure, in that order
 #   Lands-red, Red-evidence, Row, Kind, Throwaway tree   lands_red, red_evidence, row, kind, tree
 # A trailing ` # …` is a note and a `<slot>` no value.
 brief_contract() {
-  printf '%s\n' "${1-}" | awk "${CMD_RUN_NORM_AWK}"'
+  printf '%s\n' "${1-}" | awk '
     function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function nonote(s) { if (match(s, /(^|[ \t])#/)) s = substr(s, 1, RSTART - 1); return trim(s) }
     function bare(s) { gsub(/^[`"(\[]+|[`")\],;:]+$/, "", s); sub(/\.$/, "", s); return s }
@@ -53,25 +48,6 @@ brief_contract() {
       F = (F == "" ? e : F "," e)
     }
     function files(v,   n, a, i) { n = split(nonote(v), a, ","); for (i = 1; i <= n; i++) addfile(a[i]) }
-    function suites(v,   n, a, i, t) {
-      v = nonote(v); if (tolower(v) == "none") return "none"
-      n = split(v, a, /[ \t,]+/); o = ""
-      for (i = 1; i <= n; i++) {
-        t = bare(a[i]); if (t ~ /.\/run\.sh$/) t = "run.sh"; else { sub(/.*\//, "", t); if (t == "run.sh") continue }
-        if ((t != "run.sh" && t !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.test\.sh$/) || index(" " o " ", " " t " ")) continue
-        o = (o == "" ? t : o " " t)
-      }
-      return o
-    }
-    function runs(v,   o, r, k) {
-      o = ""
-      while ((k = index(v, "`")) > 0) {
-        v = substr(v, k + 1); k = index(v, "`"); if (k == 0) break
-        r = cmdnorm_run(substr(v, 1, k - 1)); v = substr(v, k + 1)
-        if (r != "" && !slot(r) && index(" " o " ", " `" r "` ") == 0) o = (o == "" ? "`" r "`" : o " `" r "`")
-      }
-      return o
-    }
     function questions(v,   q, n, a, i, o) {
       n = split(tolower(v), a, /[ \t,]+/); for (i = 1; i <= n; i++) q[a[i]] = 1
       o = ""; if ("evidence" in q) o = "evidence"
@@ -89,8 +65,7 @@ brief_contract() {
     BEGIN {
       K["expected artifact"] = K["expected artifacts"] = "deliverable"; K["expected duration"] = "duration"
       K["progress artifact"] = "progress"; K["cadence"] = "cadence"; K["subprocess claim"] = "claims"
-      K["done marker"] = "done"; K["deliverable-waiver"] = "waiver"; K["files"] = "files"; K["suites"] = "suites"
-      K["re-executes"] = "re_executes"; K["questions"] = "questions"
+      K["done marker"] = "done"; K["deliverable-waiver"] = "waiver"; K["files"] = "files"; K["questions"] = "questions"
       K["lands-red"] = "lands_red"; K["red-evidence"] = "red_evidence"; K["row"] = "row"; K["kind"] = "kind"
       K["throwaway tree"] = "tree"
     }
@@ -107,8 +82,6 @@ brief_contract() {
       if (k == "files") { files(v); infiles = 1 }
       else if (k == "deliverable" || k == "progress" || k == "done") { v = path(v); if (v != "") print k "=" v }
       else if (k == "duration" || k == "cadence") { v = sentence(v); if (v != "") print k "=" v }
-      else if (k == "suites") { v = suites(v); if (v != "") print "suites=" v }
-      else if (k == "re_executes") { v = runs(v); if (v != "") print "re_executes=" v }
       else if (k == "questions") { v = questions(v); if (v != "") print "questions=" v }
       else if (k == "claims") { v = claims(v); if (v != "") print "claims=" v }
       else if (k == "row" || k == "red_evidence" || k == "kind") { v = word(v); if (v != "") print k "=" v }
@@ -126,8 +99,6 @@ brief_field() {
     questions|row)          sanitize "$v" 40 ;;
     lands_red|red_evidence) sanitize "$v" 300 ;;
     files)                  sanitize "$v" 900 files ;;
-    suites)                 sanitize "$v" 900 suites_allowed ;;
-    re_executes)            sanitize "$v" 900 re_executes ;;
     *)                      printf '%s' "$v" ;;
   esac
 }

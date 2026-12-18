@@ -660,6 +660,12 @@ tick_check_revive() {
 $TICK_CARRIERS
 EOF
 }
+# Starts the follower when the working branch's newest version has no result and nothing proves it (lib/follow.sh);
+# a start needs nobody, so it says nothing.
+tick_follow() {
+  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure || return 0
+  follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || :
+}
 tick_line_entries() {  # <plan> -> TICK_ENTRIES, the line's entries, and TICK_CARRIERS, its present ones, as `_line_entries` prints them, read once a tick
   local rec
   [ "$TICK_CARRIERS_READ" = yes ] && return 0
@@ -1893,6 +1899,7 @@ EOF
       tick_due_report
     fi
     tick_check_revive
+    tick_follow
 
     }
     tick_plan_memoised tick_schedule

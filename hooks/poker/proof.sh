@@ -2061,7 +2061,7 @@ DSP_READINGS
       FR_ROW="$(roster_row status=run session="$FR_SID" name="$FR_NAME" agent_id= launched_at="$(iso_now)" \
         subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
         waiver="a whole run regression-run started detached, not an agent: its log and its proof are its record" \
-        suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN" ${FR_FOR:+"for=$FR_FOR"})" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
+        tool_use_id= plan="$PV_PLAN" ${FR_FOR:+"for=$FR_FOR"})" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
         poker_unwritten "the run's row in $FR_ROSTER (nothing was run)" "regression-run $FR_AGAIN in the foreground" 1
       }
       FR_ARGS="$FR_AGAIN"
@@ -2217,7 +2217,8 @@ DSP_READINGS
   # and its findings reader and, for adversarial and structure, the finding lines the severity scale is pushed to those
   # readers for; any other is a walk or evidence record, held by `proof_verdicts` and `walk_head`. What it leaves to
   # registration is what needs the run: the reader's roster row, the head, the structure review's calls and a walk's
-  # criteria against the plan.
+  # criteria against the plan. A record named cuts.md is the cuts record, held by `proof_cuts`: each line's form, and
+  # each red log failing under the section it names; what needs the merge's commits is the landing's cut lint.
   poker_verb_record_check() {
     local rec="$RK_REC" real q="$RK_Q" sev="" rs repo kind=walk
     poker_need proof.sh proof_reading "record-check $RK_REC${RK_Q:+ $RK_Q}"
@@ -2226,6 +2227,14 @@ DSP_READINGS
     if [ ! -f "$real" ] || [ ! -r "$real" ]; then
       die "REFUSED — the record $(clean "$rec") does not exist or cannot be read (looked at $(clean "$real")); name a path, or one under the docs root such as record/<wave>/<file>.md. Nothing was checked; run again: session-poker.sh record-check <a record that exists>"
       exit 1
+    fi
+    if [ -z "$q" ] && [ "${real##*/}" = cuts.md ]; then
+      rs="$(proof_cuts "$real" "$(docs_root "$repo")")" || {
+        die "REFUSED — the cuts record $(clean "$rec"), $(clean "$rs"). Nothing was written; fix the line, then run again: session-poker.sh record-check $RK_REC"
+        exit 1
+      }
+      say "record-check — $(clean "$rec"): the cuts record, form held ($rs lines in the forms; a cut's sections and gone-with code are held at the merge)."
+      exit 0
     fi
     if [ -n "$q" ] || awk '/^reviewed:[ \t]/ { f = 1; exit } END { exit !f }' "$real" 2>/dev/null; then kind=review; fi
     if [ "$kind" = review ]; then

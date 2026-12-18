@@ -9,8 +9,7 @@
 #   cmd_class_pick <class lines>      -> CMD_CLASS_PICKED: suite > bootstrap > install > build > heavy > none
 #   cmd_suite_claims <cmd> [<root>] [<cwd>] -> "<kind>\t<target>\t<run>" per suite segment
 #   cmd_claim_scope <root> <basename> <path> -> rc 0 <root>/tests/<basename>, 1 elsewhere, 2 unplaceable
-#   cmd_suite_loop_lines              -> one `bash <path>` per suite a literal `for` header names
-#   cmd_run_norm, CMD_RUN_NORM_AWK    -> the run a command makes, as a function and as awk text
+#   CMD_RUN_NORM_AWK                  -> the run a command makes, as awk text
 #   cmd_backgrounded                  -> rc 0 when the text backgrounds the command
 #   cmd_strip_heredocs                -> the command without its heredoc bodies
 #   cmd_write_targets <cmd> [<cwd>]   -> each path it writes
@@ -18,9 +17,8 @@
 #   cmd_expect                        -> red, mixed or nothing for BIONIC_EXPECT=red
 
 # The run a command makes: trailing redirections, `| tee`/`|& tee` with its words and `|| true` come off the end,
-# since they change where output goes, never what runs. lib/walls.sh compares it to the runs a brief declared, and
-# hooks/dispatch-preflight.sh pastes this text into its `collapse()`. No apostrophe may appear in it: each program
-# it is pasted into is one single-quoted shell word.
+# since they change where output goes, never what runs: the run column of a suite claim. No apostrophe may appear in
+# it: the program it is pasted into is one single-quoted shell word.
 CMD_RUN_NORM_AWK='
     function cmdnorm_ws(s) { gsub(/[ \t\r\n]+/, " ", s); sub(/^ +/, "", s); sub(/ +$/, "", s); return s }
     # The index of the quote closing the one q opened at i, or length + 1. With esc, a backslash in double quotes
@@ -549,9 +547,9 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return k
     }
 
-    # In the budget reading (mode targets with `_CMD_SCRIPT_ROOT`) a script operand in the tree is opened and read
+    # In the claims reading (mode targets with `_CMD_SCRIPT_ROOT`) a script operand in the tree is opened and read
     # as a command, to depth 2. One claiming no suite run, or past depth 2, over 2,000 lines, missing or at a
-    # variable path, is kind `script`, a start the gate budgets. Paths are resolved through links (`real_path`).
+    # variable path, is kind `script`, a start the text does not name. Paths are resolved through links (`real_path`).
     function script_claim(k, t) {
       LAST_SKIND = k; LAST_TARGET = t; LAST_PATH = ""; LAST_ONLY = ""; LAST_DRY = 0
       return "suite"
@@ -747,7 +745,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         LAST_PATH = fold_path(a[1])
         return "suite"
       }
-      # Any other path at argv[0], in the budget reading only: a link to a run is that run, another tree file a start.
+      # Any other path at argv[0], in the claims reading only: a link to a run is that run, another tree file a start.
       if (index(a[1], "/") > 0 && mode == "targets" && ENVIRON["_CMD_SCRIPT_ROOT"] != "") {
         v = path_is(a[1])
         if (v == "runner") {
@@ -794,8 +792,8 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return ""
     }
 
-    # A suite segment naming no file claims its run, normalised; LAST_KIND says which the budget compares: a `file`
-    # to `suites_allowed=`, a `run` to `re_executes=`.
+    # A suite segment naming no file claims its run, normalised; LAST_KIND says what the segment names: a `file`,
+    # a door call `only`, or a `run` naming no file.
     function classify_argv(s,   c) {
       LAST_RUN = cmdnorm_run(s)
       c = classify_argv_read(s)
@@ -1045,49 +1043,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
     }
 
-    # ---------- 7. the loop header as the lines to run ----------
-    # What a literal `for` loop would have run: one `bash <path>` per suite reading, none for a body that assigns
-    # V. Called before expand_all, so FOK still means every word is literal.
-    function loop_lines(k, sg,   i, j, f, V, W, nw, X, Y, nx, nn, x, y, hit, over, t, seen, RE) {
-      for (f = 1; f <= NF; f++)
-        for (j = FSTART[f] + 1; j < FEND[f] && j <= k; j++) if (assigns(sg[j], FVAR[f])) { RE[f] = 1; break }
-      for (i = 1; i <= k; i++) {
-        if (index(sg[i], "$") == 0) continue
-        nx = 1; X[1] = sg[i]; hit = 0; over = 0
-        for (f = 1; f <= NF; f++) {
-          if (!FOK[f] || FSTART[f] >= i || i >= FEND[f]) continue
-          V = FVAR[f]
-          if (!index(X[1], "$" V) && !index(X[1], "${" V "}")) continue
-          if (f in RE) { over = 1; break }
-          nw = split(FWORDS[f], W, " ")
-          if (nx * nw > 64) { over = 1; break }
-          nn = 0
-          for (x = 1; x <= nx; x++) for (y = 1; y <= nw; y++) Y[++nn] = subst(X[x], V, W[y])
-          nx = nn
-          for (x = 1; x <= nx; x++) X[x] = Y[x]
-          hit = 1
-        }
-        if (over || !hit) continue
-        for (x = 1; x <= nx; x++) {
-          LAST_TARGET = ""; LAST_KIND = ""; LAST_PATH = ""; VP_I = i
-          # A door loop body `tests/run.sh --only "$s.test.sh"` gives one door line per value.
-          if (class_seg(trim(X[x]), 0) == "suite" && LAST_KIND == "only") {
-            no = split(LAST_ONLY, ON, " ")
-            for (oj = 1; oj <= no; oj++) {
-              if (index(ON[oj], "$") || index(ON[oj], "`")) continue
-              t = LAST_PATH " --only " ON[oj]
-              if (!(t in seen)) { seen[t] = 1; print t }
-            }
-            continue
-          }
-          if (LAST_KIND != "file") continue
-          if (LAST_PATH == "" || index(LAST_PATH, "$") || index(LAST_PATH, "`")) continue
-          t = "bash " LAST_PATH
-          if (!(t in seen)) { seen[t] = 1; print t }
-        }
-      }
-    }
-
     { line[++nl] = $0 }
     END {
       out = ""; intag = 0; tag = ""
@@ -1170,8 +1125,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       compound_pass(k, seg)
       # What var_plain (section 6) reads: the top-level segments, and the one it is reading.
       VP_K = k; VP_UNSAFE = -1; VP_I = 0
-      # mode=looplines: cmd_suite_loop_lines, before expand_all.
-      if (mode == "looplines") { loop_lines(k, seg); exit }
       expand_all(k, seg, out)
       # mode=place: cmd_place.
       if (mode == "place") pl_walk(k, seg)
@@ -1259,12 +1212,6 @@ cmd_strip_heredocs() {  # <command> -> the command with every heredoc body remov
 
 cmd_unwrap_head() {  # <command> -> the command reduced to what argv[0] reads
   printf '%s' "${1-}" | _cmd_class_awk head
-}
-
-cmd_run_norm() {  # <command> -> the run it makes: trailing redirections, tee and || true off
-  printf '%s' "${1-}" | awk "$CMD_RUN_NORM_AWK"'
-    { a[++n] = $0 }
-    END { s = ""; for (i = 1; i <= n; i++) s = s (i > 1 ? "\n" : "") a[i]; printf "%s", cmdnorm_run(s) }'
 }
 
 # ---------- WHAT A COMMAND WRITES ----------
@@ -1933,7 +1880,7 @@ _CMD_EFFECTS_STUBS='
     function fx_flush() { }
 '
 
-# ---------- 8. placement: where a command runs ----------
+# ---------- 7. placement: where a command runs ----------
 # The reading behind lib/placement.sh `cmd_place`, which states the contract; pasted into mode=place alone. No
 # apostrophe may appear in this text.
 _CMD_PLACE_AWK='
@@ -2083,7 +2030,7 @@ cmd_expect() {
 
 cmd_suite_claims() {  # <command> [<repo root>] [<cwd>] -> "<kind>\t<target>\t<run>" per suite-class segment
   # `file` carries the suite basename, `run` the collapsed command of a suite naming no file (`pytest`), `only` a
-  # suite named through the door; each with its run, for `suites_allowed=` and `re_executes=` in lib/walls.sh.
+  # suite named through the door; each with its run, for the suite wall in lib/walls.sh.
   # With a root, file and only claims are scoped to <root>/tests/<basename> by shape, never stat'd, and a script
   # operand under the root is opened and read; `<cwd>` places a relative one. A `$` token and the cd-licensed
   # basename stay named, since the guard refuses both. The closing `split` line is the stamp's, not a claim.
@@ -2101,7 +2048,7 @@ cmd_suite_claims() {  # <command> [<repo root>] [<cwd>] -> "<kind>\t<target>\t<r
 }
 
 cmd_claim_scope() {  # <repo root> <basename> <path> -> rc 0 its tests/<basename>; 1 a path elsewhere; 2 no path to place
-  # rc 2 is a `$`, a backtick or a bare basename: the budget keeps the claim, and the stamp clears no red for it.
+  # rc 2 is a `$`, a backtick or a bare basename: the claim is kept, and the stamp clears no red for it.
   case "${3-}" in
     *'$'*|*'`'*) return 2 ;;
     */*) : ;;
@@ -2111,11 +2058,6 @@ cmd_claim_scope() {  # <repo root> <basename> <path> -> rc 0 its tests/<basename
     /*) [ "$3" = "$1/tests/$2" ] ;;
     *)  [ "$1/${3#./}" = "$1/tests/$2" ] ;;
   esac
-}
-
-cmd_suite_loop_lines() {  # <command> -> one `bash <path>` line per suite a literal loop header names
-  # What the unexpanded-name refusal prints: the literal header words put into the path the body runs.
-  printf '%s' "${1-}" | _cmd_class_awk looplines
 }
 
 # The class of the command from its `cmd_class_lines`, by priority, assigned to CMD_CLASS_PICKED: no fork. `case`

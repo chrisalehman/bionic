@@ -22,9 +22,9 @@ dd_world() {  # <T1's a> -> a world whose head fails one line of a, T1 on that h
   ( cd "$r" && world_suite a red >/dev/null ) && git -C "$r" commit -qam "a fails one line"
   git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && ll_commit_suite "$r" T1 a "$1" && ll_launch "$r" T1 a.test.sh && printf '%s' "$r"
 }
-ch_row() {  # <world> [<roster field>] -> T1's launch line, naming the suites a list written before the change would
-  printf '%s|row=T1%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$1")")" \
-    "${2:+|$2}" >> "$1/.bionic/tmp/roster-$WORLD_SID.state"
+ch_row() {  # <world> -> T1's launch line
+  printf '%s|row=T1\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$1")")" \
+    >> "$1/.bionic/tmp/roster-$WORLD_SID.state"
 }
 ns_world() {  # -> a world whose T1 commit changes lib/x.sh alone
   local r t
@@ -533,10 +533,10 @@ expect_eq "(dd2) a finishes with the head's one failing line: standing, it lands
 
 section "§CHANGED: a landing runs the suites its change adds or changes, read off its candidate (AC-3.1, AC-3.2)"
 # fails-when: the check runs a list older than the change.
-ch_world() {  # -> a world whose T1 launch line names b.test.sh, and whose T1 commit changes a and adds c
+ch_world() {  # -> a world whose T1 commit changes a and adds c, and leaves b as it was
   local r t
   r="$(ll_world)" || return 1; t="$r/.worktrees/T1"
-  ch_row "$r" suites_allowed=b.test.sh
+  ch_row "$r"
   printf '# a second look\n' >> "$t/tests/a.test.sh"
   ( cd "$t" && world_suite c green >/dev/null ) && git -C "$t" add tests && git -C "$t" commit -qm "T1: a changed, c added" \
     && printf '%s' "$r"
@@ -554,7 +554,7 @@ anchor fn payload/scripts/lib/line.sh '"$sui" "$debt"' _line_check_carry '"b.tes
 RCHM="$(ch_world)"
 LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_check_carry ll_drive "$RCHM" T1 "$WORLD_ROOT/ch1m.out"; CH_BG=$!
 ll_wait_file "$WORLD_ROOT/ch1m.out.rc" 1200 || ll_kill_bg "$CH_BG" "$RCHM"
-expect_eq "(ch1m) MUTANT the check runs the launch line's list: it runs b.test.sh alone, so (ch1) can fail" \
+expect_eq "(ch1m) MUTANT the check runs a list not read off the change: it runs b.test.sh alone, so (ch1) can fail" \
   "b.test.sh:green" "$(ch_verdicts "$RCHM")"
 RNS2="$(ns_world)"; TNS2="$RNS2/.worktrees/T1"
 mkdir -p "$TNS2/tests/lib" && printf '# the wave-40 run said so\n' > "$TNS2/tests/lib/cited.sh" \
@@ -590,8 +590,8 @@ ND_NAME="$(printf '%s' "$ND_CALL" | jq -r '.name // empty' 2>/dev/null)"
 ND_TREE="$(printf '%s' "$ND_CALL" | jq -r '.prompt // empty' 2>/dev/null | sed -n 's/^.*Your tree is \([^,]*\), branch.*$/\1/p')"
 expect_eq "(nd1) start T3 exits 0 and prints the call for a dispatch with a tree" "0|1|1" \
   "$ND_RC|$([ -n "$ND_NAME" ] && echo 1)|$([ -d "$ND_TREE" ] && echo 1)"
-expect_eq "(nd2) …its brief says Suites: none and holds no slot for the orchestrator" "Suites: none|0" \
-  "$(grep -h '^Suites:' "$ND_BRIEF" 2>/dev/null)|$(grep -c '<ORCHESTRATOR' "$ND_BRIEF" 2>/dev/null)"
+expect_eq "(nd2) …its brief names its row, no test list and no slot for the orchestrator" "1|0|0" \
+  "$(grep -c '^Row: T3$' "$ND_BRIEF" 2>/dev/null)|$(grep -c '^Suites:' "$ND_BRIEF" 2>/dev/null)|$(grep -c '<ORCHESTRATOR' "$ND_BRIEF" 2>/dev/null)"
 cksum < "$ND_BRIEF" > "$WORLD_ROOT/nd.brief.sum"
 printf '%s|row=T3\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name="$ND_NAME" agent_id=b00T3 plan="$PND")" \
   >> "$RND/.bionic/tmp/roster-$WORLD_SID.state"
