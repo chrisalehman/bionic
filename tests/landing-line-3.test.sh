@@ -847,6 +847,79 @@ expect_true "(O7a) …and the same world with the setting gone starts one, which
 expect_eq "(O7b) …its start said so (rc 0)" "0" "$FO_RC"
 wait_for 30 fw_idle "$RON"
 
+section "§BREAK: after a red result the first merge where the file goes red is named, reverted and its task returned; a revert that does not apply is abandoned whole (AC-3.1 to AC-3.4)"
+# fails-when: a merge other than the first red is named, or the red version runs again; the break stays in or its
+# task is not returned; a revert that does not apply leaves the branch or a tree half undone, or says nothing; a red
+# at the proven version or on a declared debt takes a merge out; a new tree for the returned row lacks its change.
+bk_world() {  # -> a world proven at its head, whose runner runs each suite and whose b.test.sh reads lib/
+  local r
+  r="$(ll_world)" || return 1
+  cat > "$r/tests/run.sh" <<'BK_RUN'
+#!/bin/bash
+cd "$(dirname "$0")/.." || exit 1
+f=""; p=0; for s in tests/*.test.sh; do if bash "$s" >/dev/null 2>&1; then p=$((p + 1)); else f="$f ${s#tests/}"; fi; done
+set -- $f; printf 'Gating: %s passed, %s failed\n' "$p" "$#"
+[ -z "$f" ] || { printf 'Failed:\n'; printf '    - %s\n' $f; exit 1; }
+BK_RUN
+  cat > "$r/tests/b.test.sh" <<'BK_B'
+#!/bin/bash
+cd "$(dirname "$0")/.." || exit 1
+git rev-parse HEAD >> "$FW_SIG/b.runs"
+if [ -e "$FW_SIG/always" ] || { [ -e lib/p.sh ] && [ -e lib/q.sh ]; } || grep -qs broken lib/b.sh; then
+  echo "FAIL: b reads lib"; echo; echo "b.test.sh: 0/1 passed, 1 failed"; exit 1; fi
+echo; echo "b.test.sh: 1/1 passed, 0 failed"
+BK_B
+  git -C "$r" add tests && git -C "$r" commit -qm "fixture: a runner and b reading lib/" || return 1
+  follow_ensure "$(ll_plan "$r")" && fw_mine "$r" && wait_for 30 fw_has "$r" follow 1 && wait_for 10 fw_idle "$r" || return 1
+  printf '%s' "$r"
+}
+bk_land() {  # <root> <row> <file> <text> -> the row's commit merged --no-ff onto the branch and published: BK_M
+  git -C "$1" checkout -q -b "bk/$2" && mkdir -p "$1/${3%/*}" && printf '%s\n' "$4" > "$1/$3" && git -C "$1" add "$3" \
+    && git -C "$1" commit -qm "$2: $3" && git -C "$1" checkout -q wave/x && git -C "$1" merge -q --no-ff -m "merge bk/$2 (land)" "bk/$2" \
+    && BK_M="$(ll_head "$1")" && line_published_event "$(ll_plan "$1")" "row=$2" "commit=$BK_M" kind=queue by=- why=- >/dev/null
+}
+bk_red() { follow_ensure "$(ll_plan "$1")"; fw_mine "$1"; wait_for 60 fw_has "$1" follow "$2" && wait_for 30 fw_idle "$1"; }
+bk_ev() { ll_ev "$1" "$2" | tail -1 | log_untag | sed 's/|at=[^|]*$//'; }   # <root> <event> -> its last, untimed
+bk_f() { ll_field "$(bk_ev "$1" "$2")" "$3"; }
+
+fw_sig bk-a; RK="$(bk_world)"; HK0="$(ll_head "$RK")"
+bk_land "$RK" T1 lib/p.sh p; KK1="$BK_M"; bk_land "$RK" T2 lib/q.sh q; KK2="$BK_M"; bk_land "$RK" T3 lib/c.sh c; KK3="$BK_M"
+expect_true "(BK-pre) the red version, the revert's run after it and their ends" bk_red "$RK" 3
+KR="$(ll_head "$RK")"
+expect_eq "(BK1) AC-3.1 AC-3.4 T1 and T2 green alone and red together: the later merge is named, with its test" \
+  "$KK2|T2|b.test.sh" "$(bk_f "$RK" break merge)|$(bk_f "$RK" break rows)|$(bk_f "$RK" break test)"
+expect_eq "(BK2) AC-3.2 the head is one revert on the red version, undoing T2's change alone, and the break names it" \
+  "$KK3|lib/q.sh|$KR" "$(git -C "$RK" rev-parse "$KR^")|$(git -C "$RK" diff --name-only "$KK3" "$KR")|$(bk_f "$RK" break revert)"
+expect_eq "(BK3) AC-3.2 T2 reads returned for the break, its log naming the failing test" "T2|break|$KR|1" \
+  "$(bk_f "$RK" returned row)|$(bk_f "$RK" returned why)|$(bk_f "$RK" returned revert)|$(/usr/bin/grep -c '^FAIL: b reads lib' "$(bk_f "$RK" returned log)")"
+expect_eq "(BK4) b ran at the proven version, then each merge in order to the first red; the red version once, by the whole run" \
+  "$HK0 $KK3 $HK0 $KK1 $KK2 $KR" "$(fw_runs b)"
+expect_eq "(BK5) the revert is the next version the follower runs, green and proven" "green|1" \
+  "$(bk_f "$RK" follow result)|$(fw_proof "$RK" "$KR" | awk 'END { print NR }')"
+BK_BRIEF="$RK/.bionic/docs/record/wave-x/briefs/wx-T2b.md"; mkdir -p "${BK_BRIEF%/*}"
+printf '<!-- brief: rendered from row T2 for wx-T2b; sum 0 -->\n' > "$BK_BRIEF"
+BK_OUT="$(cd "$RK" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$SPAWN" create "$KR" bk/T2b --for wx-T2b 2>&1)"
+expect_eq "(BK6) a new tree for T2 opens on the head with the revert reverted: its change is back" \
+  "1|$KR|lib/q.sh|q" "$(/usr/bin/grep -c "^spawn-worktree: OK .* restored=$KR" <<< "$BK_OUT")|$(git -C "$RK/.worktrees/T2b" rev-parse HEAD^ 2>/dev/null)|$(git -C "$RK" diff --name-only "$KR" bk/T2b 2>/dev/null)|$(cat "$RK/.worktrees/T2b/lib/q.sh" 2>/dev/null)"
+[ "$(/usr/bin/grep -c OK <<< "$BK_OUT")" = 1 ] || printf '      create said: %s\n' "$BK_OUT"
+
+fw_sig bk-b; RK2="$(bk_world)"
+bk_land "$RK2" T1 lib/b.sh broken; KC1="$BK_M"; bk_land "$RK2" T2 lib/b.sh "broken again"; KC2="$BK_M"
+bk_red "$RK2" 2
+expect_eq "(BK7) AC-3.3 T1 named, its revert not applying: the head, the checkout and every tree are as they were" \
+  "$KC1|none|conflict|$KC2||0|0" "$(bk_f "$RK2" break merge)|$(bk_f "$RK2" break revert)|$(bk_f "$RK2" break why)|$(ll_head "$RK2")|$(git -C "$RK2" status --porcelain)|$(for t in $(git -C "$RK2" worktree list --porcelain | sed -n 's/^worktree //p'); do git -C "$t" rev-parse -q --verify REVERT_HEAD; done | awk 'END { print NR }')|$(fw_n "$RK2" returned)"
+expect_eq "(BK8) AC-3.3 …and one alert names the merge and the act owed" "1" \
+  "$(line_break_said "$(bk_ev "$RK2" break)" | /usr/bin/grep -c "T1 ${KC1:0:12}.*open a fix task")"
+
+fw_sig bk-c; RK3="$(bk_world)"; HK3="$(ll_head "$RK3")"; : > "$FW_SIG/always"; bk_land "$RK3" T1 lib/c.sh c; bk_red "$RK3" 2
+expect_eq "(BK9) red at the proven version too: the test's own fault, said, nothing taken out" "fault|none|$BK_M|0|1" \
+  "$(bk_f "$RK3" break why)|$(bk_f "$RK3" break revert)|$(ll_head "$RK3")|$(fw_n "$RK3" returned)|$(line_break_said "$(bk_ev "$RK3" break)" | /usr/bin/grep -c "${HK3:0:12}.*own fault")"
+
+fw_sig bk-d; RK4="$(bk_world)"; HK4="$(ll_head "$RK4")"
+_wt_debt_write "$(line_record "$(ll_plan "$RK4")")" d1 T1 wt/T1 "$HK4" b.test.sh T9 && bk_land "$RK4" T1 lib/b.sh broken && bk_red "$RK4" 2
+expect_eq "(BK10) a red on a declared debt is read as one, takes nothing out and runs nothing more; the version stays unproven" \
+  "1|0|$BK_M|$HK4 $BK_M|0" "$(/usr/bin/grep -c 'b.test.sh red is a declared debt' "$RK4/.bionic/docs/record/wave-x/line/follow.log")|$(fw_n "$RK4" break)|$(ll_head "$RK4")|$(fw_runs b)|$(fw_proof "$RK4" "$BK_M" | awk 'END { print NR }')"
+
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"

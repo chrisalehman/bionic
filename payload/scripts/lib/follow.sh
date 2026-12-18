@@ -4,7 +4,8 @@
 # One follower lives at a time (<record dir>/follow.lock). The command is `regression-command:`, else that version's
 # tests/run.sh. Each run writes follow-<head>.log in the whole run's grammar with its run line, one `follow` event
 # (head, result, log, red files) and, on green, the regression proof at <head>: the version it ran, never the branch's
-# head when it ended. A run cut short (a signal, no admission) is no result.
+# head when it ended. A run cut short (a signal, no admission) is no result. On red each failing file's break is
+# searched for and taken out (follow_breaks) before the follower moves on.
 
 _FOLLOW_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
 # shellcheck source=/dev/null
@@ -94,8 +95,9 @@ follow_run() {
   h="$(_follow_due "$plan" "$root")" || { printf 'follow: nothing owed\n'; return 0; }
   printf '%s\n' "$h" > "$lk/head"
   printf 'follow %s\n' "$h"
-  _follow_one "$plan" "$rec" "$root" "$h"; rc=$?
+  FOLLOW_RED=""; _follow_one "$plan" "$rec" "$root" "$h"; rc=$?
   printf 'followed %s rc=%s\n' "$h" "$rc"
+  [ -z "$FOLLOW_RED" ] || follow_breaks "$plan" "$root" "$h" "$FOLLOW_RED" "$FOLLOW_LOG"
   _follow_drop
   trap - EXIT TERM
   follow_ensure "$plan" && printf 'follow: the branch moved on; pid %s follows %s\n' "$DETACH_PID" "$FOLLOW_HEAD"
@@ -160,7 +162,32 @@ _follow_one() {
   else
     res=red; red="$(proof_floor_owed "$log")"
   fi
-  line_event "$plan" follow "head=$h" "result=$res" "log=$rel" ${red:+"red=$red"}
+  line_event "$plan" follow "head=$h" "result=$res" "log=$rel" ${red:+"red=$red"} && FOLLOW_RED="$red" FOLLOW_LOG="$log"
+}
+
+# follow_breaks <plan> <root> <head> <red files> <log> -> each red file the plan declared no debt on searched for its
+# break (lib/line.sh line_break_find); each merge found taken out once, the newest first, naming every file it broke.
+# A file red at the proven version too, or with none under it, is a break event no revert follows.
+follow_breaks() {
+  local plan="$1" h="$3" s out k c r l debts found="" m t
+  debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
+  for s in ${4//,/ }; do
+    case "$debts" in *" ${s##*/} "*) printf 'follow: %s red is a declared debt; nothing taken out\n' "$s"; continue ;; esac
+    out="$(line_break_find "$plan" "$s" "$h" "$5")"
+    read -r k c r l <<< "$out"
+    case "$k" in
+      break) found="$(printf '%s\n' "$found" | awk -v c="$c" -v r="$r" -v l="$l" -v s="$s" '
+               NF { if ($1 == c) { $4 = $4 "," s; f = 1 } print } END { if (!f) print c, r, l, s }')" ;;
+      fault) line_break_event "$plan" merge=- rows=- "test=$s" revert=none why=fault "floor=$c" "head=$h" "log=$r" >/dev/null ;;
+      *) printf 'follow: %s — %s\n' "$s" "${out:-the search was refused}"
+         [ -z "$out" ] || line_break_event "$plan" merge=- rows=- "test=$s" revert=none why=none "head=$h" "log=$5" >/dev/null ;;
+    esac
+  done
+  while read -r m r l t; do
+    [ -n "$m" ] || continue
+    line_break_out "$plan" "$m" "$r" "$t" "$l" "$h"; printf 'follow: break %.12s (%s, %s) rc=%s\n' "$m" "$r" "$t" "$?"
+  done < <(printf '%s\n' "$found" | while read -r m r; do [ -z "$m" ] || echo "$(git -C "$2" rev-list --count "$m") $m $r"; done \
+    | sort -rn | cut -d' ' -f2-)
 }
 
 # _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or with no admission when the gate
