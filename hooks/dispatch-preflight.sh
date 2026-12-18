@@ -1,6 +1,6 @@
 #!/bin/bash
-# hooks/dispatch-preflight.sh — PreToolUse|Agent|SendMessage: records a launch, then judges it, and judges a message
-# to a writer. No root, session key or engagement passes silently; an engaged call with nothing to read is refused.
+# hooks/dispatch-preflight.sh — PreToolUse|Agent|SendMessage: records a launch, then judges it, and records a message
+# to a writer as its ruling. No root, session key or engagement passes silently; an engaged call with nothing to read is refused.
 # A brief or state fault is a `deny` on stdout, exit 0; any other refusal is exit 2. All else is on stderr.
 
 set -uo pipefail
@@ -88,7 +88,22 @@ bionic_context 2>/dev/null || exit 0
 # The made stops of this session's transcript, which the owner reads: a writer stopped by a plain TaskStop holds no slot.
 dp_stops() { bionic_need agents.sh live_stops && live_stops "$(bionic_jq .transcript_path)"; }
 
-# == ONE CHANNEL TO A WRITER: after approval only `rule`'s line or the tick's RETURNED, UNMET or LANDED passes
+# == A MESSAGE TO A WRITER IS ITS RULING: after approval a free body to a live writer is recorded as the writer's ruling,
+# so the commit and `ready` walls hold while it is unread. A writer whose turn has ended reads the message as its next
+# turn, so the ruling is stamped read here and no alert follows; a writer still working reads a message only when its
+# turn ends, so its ruling stays unread and rides its next tool result (hooks/ruling-push.sh). The ruling is written
+# unjudged: a second opinion takes longer than this hook may. The lines the tool writes and `rule`'s own line pass as
+# they are, and `rule` stays the verb that widens a writer's Files or Suites.
+dp_ruling_of_message() {  # <roster> <writer> <body>
+  local f="$1" w="$2" id now
+  now="$(date +%s)"
+  { bionic_need root.sh bionic_id && bionic_id; } 2>/dev/null || return 0
+  id="r${now}-${BIONIC_ID//./-}"
+  _ruling_put "$f" "$w" "id=$id" "recorded=$now" by=message "text=$(ruling_clean "$3")" || return 0
+  _ruling_raise "$f" "$w"
+  roster_turn_ends "$f" | cut -f1 | /usr/bin/grep -qxF -- "$w" || return 0
+  ruling_stamp "$f" "$id" "$w" "shown=$now" shown-by=message
+}
 dp_message() {
   local d="$BIONIC_ROOT/.bionic/tmp" to="$DP_MSG_TO" b="$DP_MSG_BODY" f hit id
   f="$d/roster-${BIONIC_SID}.state"
@@ -110,9 +125,8 @@ dp_message() {
   esac
   ! roster_landed "$f" "$to" >/dev/null || return 0
   bionic_need fill.sh fill_plan_approved && fill_plan_approved "$BIONIC_RUN_PLAN" || return 0
-  printf '%s\n' "checkpoint: a message to writer $to during the build is a recorded ruling — bash $HOOK_DIR/session-poker.sh rule $to '<text>' --cause '<why>' --belongs '<row>', then send the line it prints." \
-    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to <reason>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
-  return 2
+  dp_ruling_of_message "$f" "$to" "$b"
+  return 0
 }
 [ "$TOOL_NAME" != SendMessage ] || { dp_message; exit; }
 
