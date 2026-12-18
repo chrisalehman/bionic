@@ -1225,6 +1225,8 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   _line_lock_drop "$lk"
   # 11. The reviews the row answers, outside the lock: no publish waits on the judge.
   _line_born_close "$plan" "$root" "$row"
+  # 12. The whole suite follows the version just published (lib/follow.sh); a start that fails is the tick's to make.
+  ! bionic_need follow.sh follow_ensure || follow_ensure "$plan" >/dev/null 2>&1 || :
   LINE_PUBLISHED="$cand"; LINE_PUBLISHED_SUITES="${sui:-none}"; LINE_CHECKOUT="$co"
   return 0
 }
