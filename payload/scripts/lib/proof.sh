@@ -3087,11 +3087,11 @@ _proof_units_load() { bionic_need units.sh _units_files_awk; }
 
 # THE CUTS RECORD, `record/<wave>/cuts.md`: one flush-left line per test section a row deleted or rewrote, in one of three
 # forms. A cut names what catches the planted fault now and that section's red, or the code it went with; a rewrite names
-# its own red. Any other line is prose, which rows wrote before the form, and is read by nobody.
+# its own red. A line naming no suite is prose (the heading, what the record is); one naming a suite is a cut or a rewrite.
 PROOF_CUT_FORMS='cut: <file> § <title> · fault: <what was planted> · caught-by: <file> § <title> · red: <log>, cut: <file> § <title> · gone-with: <deleted path>[:<function>], or rewrite: <file> § <title> · fault: <what was planted> · red: <log>'
 # proof_cuts_lines <record> -> one line a cut or rewrite, tab-separated: <n> <kind> <file> <title> <fault> <caught-by
 # file> <caught-by title> <gone-with> <red>, `-` for a field its form lacks; a line opening `cut:` or `rewrite:` off
-# every form is `<n> bad <why>`. The fields are cut at their separators' first place, so a title holds no ` · `. A
+# every form, or another naming a suite, is `<n> bad <why>`. The fields are cut at their separators' first place, so a title holds no ` · `. A
 # title is read as the census keys one (tests/RUBRIC.md): a leading `§` is no part of it, so `§ §KEY` and `§ KEY` agree.
 proof_cuts_lines() {
   LC_ALL=C awk '
@@ -3125,7 +3125,8 @@ proof_cuts_lines() {
       if ((e = word(S, "its red log")) != "") return "bad\t" e
       return k "\t" file "\t" title "\t" fault "\t" cf "\t" ct "\t-\t" S
     }
-    /^(cut|rewrite):/ { gsub(/\t/, " "); print NR "\t" form($0 ~ /^cut:/ ? "cut" : "rewrite") }' "$1"
+    /^(cut|rewrite):/ { gsub(/\t/, " "); print NR "\t" form($0 ~ /^cut:/ ? "cut" : "rewrite"); next }
+    /\.test\.sh/ { print NR "\tbad\ta line naming a suite opens cut: or rewrite:" }' "$1"
 }
 # proof_cuts_red <docs root> <log> <title> -> 0 when the log, a path or one under the docs root, holds a `FAIL:` line under
 # the section's `── <title>` line (a setup section's ends ` (setup)`), where a suite run prints each section's
