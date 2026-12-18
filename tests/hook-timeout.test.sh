@@ -314,9 +314,10 @@ for suffix, d_n, e_size, hd_size in (("-rs", 200, 2000, 2000), ("-rl", 800, 8000
 
 # -- §3c's pair: the carrier reads a question of at most 65 536 bytes and refuses a larger one
 #    unread ("command too large to read", hooks/permission-answer.sh), so its pair is 16 KB and
-#    the largest question it reads, each a body with a push on the next line --
+#    the largest question it reads, each a body with an issue opened on the host on the next line, a reserved act
+#    the table of acts leaves to this hook --
 for name, size in (("pa", 16000), ("pa-l", 65400)):
-    q = "python3 -c '" + pybody(size, True) + "'\ngit push origin main"
+    q = "python3 -c '" + pybody(size, True) + "'\ngh issue create --fill"
     put(name, {"session_id": sid, "cwd": r_chain, "hook_event_name": "PermissionRequest",
                "tool_name": "Bash", "tool_input": {"command": q},
                "permission_mode": "bypassPermissions", "permission_suggestions": []})
@@ -452,7 +453,7 @@ unset BIONIC_CLAUDE_HOME
 
 section "3c — permission-answer: a 16 KB and a 64 KB question answered in as many commands (wave-25 T4, D1)"
 # The carrier is registered at timeout 10 and a hook killed mid-read answers nothing, so it is counted whole under 3.2 on
-# e's body with a push on the next line. The large question is the largest it reads (past 65 536 bytes it denies
+# e's body with an issue opened on the next line. The large question is the largest it reads (past 65 536 bytes it denies
 # unread, a different path); the witness is the reserved denial.
 PA_HOOK="${BIONIC_HOOKS_DIR}/permission-answer.sh"
 jq '.tool_input.command = "touch out.txt"' "$SANDBOX/in/pa.json" > "$SANDBOX/in/pa-small.json"
@@ -468,7 +469,7 @@ ht_warm /bin/bash "$PA_HOOK" "$SANDBOX/in/pa.json" "$R_CHAIN"
 for _sz in "" -l; do
   ht_count /bin/bash "$PA_HOOK" "$SANDBOX/in/pa$_sz.json" "$R_CHAIN"
   expect_eq "permission-answer pa$_sz [/bin/bash]: exit 0" "0" "$HT_RC"
-  expect_contains "permission-answer pa$_sz: the reading got past the body to the push — a reserved denial" \
+  expect_contains "permission-answer pa$_sz: the reading got past the body to the issue — a reserved denial" \
     "leaves the machine" "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.decision.message // ""' 2>/dev/null)"
   if [ -z "$_sz" ]; then PA_NS="$HT_N"; else PA_NL="$HT_N"; fi
 done

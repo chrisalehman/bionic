@@ -657,7 +657,7 @@ if [ -n "$_SD_SET" ]; then
   ')
 fi
 
-# A decline is written as `session-poker.sh hold` writes a hold, so the tick leaves the agent while it is unchanged.
+# A decline is the stand-down's answer, so the tick leaves the agent while it is unchanged.
 if [ -n "$_SD_SET" ] && [ -f "${HOOK_DIR}/session-poker.sh" ]; then
   printf '%s\n' "$STREAM" | awk -F'\t' '
     $1 == "SD-DECLINE" { if (!($2 in why)) order[++n] = $2; why[$2] = $3; next }
@@ -665,16 +665,16 @@ if [ -n "$_SD_SET" ] && [ -f "${HOOK_DIR}/session-poker.sh" ]; then
   ' | while IFS=$'\t' read -r _sd_name _sd_why; do
     case " $_SD_SET " in *" $_sd_name "*) : ;; *) continue ;; esac
     ( cd "$BIONIC_ROOT" 2>/dev/null || exit 9
-      CLAUDE_CODE_SESSION_ID="$BIONIC_SID" bash "${HOOK_DIR}/session-poker.sh" hold "$_sd_name" "$_sd_why" ) >/dev/null 2>&1
+      CLAUDE_CODE_SESSION_ID="$BIONIC_SID" bash "${HOOK_DIR}/session-poker.sh" answer STANDDOWN "$_sd_name" --why "$_sd_why" ) >/dev/null 2>&1
   done
 fi
 
 if [ -n "$STANDDOWN_MISSING" ]; then
-  # Each hold command pastes whole: the poker path one shell word, the reason a quoted placeholder.
+  # Each answer command pastes whole: the poker path one shell word, the reason a quoted placeholder.
   STANDDOWN_HOLDS=""
   _sd_poker="$(refuse_shell_word "${HOOK_DIR}/session-poker.sh")"
   for _sd_hold in $STANDDOWN_MISSING; do
-    STANDDOWN_HOLDS="${STANDDOWN_HOLDS}${STANDDOWN_HOLDS:+; }bash ${_sd_poker} hold ${_sd_hold} 'why it stays up'"
+    STANDDOWN_HOLDS="${STANDDOWN_HOLDS}${STANDDOWN_HOLDS:+; }bash ${_sd_poker} answer STANDDOWN ${_sd_hold} --why 'why it stays up'"
   done
   STANDDOWN_REASON="Patrol stand-down unanswered: the tick stood down ${STANDDOWN_MISSING} (contract MET, the agent still on the panel, the stop order written) and this turn neither stopped, held nor declined them. TaskStop each. To keep an idle agent up, run: ${STANDDOWN_HOLDS} — the tick then stops ordering it while nothing about it changes. Then stop again — this gate blocks once."
 else

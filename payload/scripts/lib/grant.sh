@@ -623,6 +623,46 @@ _grant_verb() {
   done
 }
 
+# _grant_gh_words <the words after gh> -> GRANT_GH_SUB, GRANT_GH_VERB, GRANT_GH_ARGS; -R may precede either word.
+_grant_gh_words() {
+  local _o
+  GRANT_GH_SUB=""; GRANT_GH_VERB=""; GRANT_GH_ARGS=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -r|-R|--repo) shift; [ $# -gt 0 ] && shift ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
+  GRANT_GH_SUB="${1-}"; [ $# -eq 0 ] || shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -R|--repo) shift; [ $# -gt 0 ] && shift ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
+  GRANT_GH_VERB="${1-}"; [ $# -eq 0 ] || shift
+  _o="$IFS"; IFS="$GIT_ARGV_US"; GRANT_GH_ARGS="$*"; IFS="$_o"
+}
+
+# grant_gh_call <segment-line> -> 0 with the GRANT_GH_ words when it runs gh; 1 else.
+grant_gh_call() {
+  local w
+  GRANT_GH_SUB=""; GRANT_GH_VERB=""; GRANT_GH_ARGS=""
+  _git_argv_skip "${1-}"
+  [ -n "$GIT_ARGV_REST" ] || return 1
+  w="${GIT_ARGV_REST%%"$GIT_ARGV_US"*}"
+  cmd_word_fold "${w##*/}"
+  [ "$CMD_WORD_FOLDED" = gh ] || return 1
+  git_argv_split_on
+  # shellcheck disable=SC2086
+  set -- $GIT_ARGV_REST
+  git_argv_split_off
+  shift
+  _grant_gh_words "$@"
+}
+
 # _grant_reserved_segment <segment-line> -> _GRANT_CAT, the category or empty. Entered and left
 # with nocasematch off: the shared reader answers first, then the refusing matches run case-blind.
 _GRANT_CAT=""
@@ -663,14 +703,8 @@ _grant_reserved_segment() {
     shift
     case "$tool" in
       gh)
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            -r|--repo) shift; [ $# -gt 0 ] && shift ;;
-            -*) shift ;;
-            *) break ;;
-          esac
-        done
-        case "${1-}" in
+        _grant_gh_words "$@"
+        case "$GRANT_GH_SUB" in
           pr|issue|release|repo|api) _GRANT_CAT=leaves-the-machine ;;
           auth) _GRANT_CAT=credentials ;;
         esac
