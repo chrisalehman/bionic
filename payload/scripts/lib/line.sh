@@ -16,8 +16,8 @@
 #   stop-run, integrate, close-out: acts no fold reads
 #
 # A MERGE RUNS NO TEST FILE: a landing passes on its quick checks (`_line_checks`) and its judgment (`_line_judge`); the
-# whole suite follows the merges in a tree of its own (lib/follow.sh), and a red there is taken back out by the break
-# search (`line_break_find`).
+# whole suite follows the merges in a tree of its own (lib/follow.sh), and a red there has its break named by the break
+# search (`line_break_find`): a `break` event, and nothing on the branch undone.
 #
 # THE FOLD. `line_state` prints one tab-separated line per open entry:
 #   <row> <name> <commit> <present yes|no> <base> <candidate> <outcome> <suites>
@@ -2418,49 +2418,15 @@ line_break_find() {  # <plan> <suite> <head> <log>
   _line_past_close
   return "$rc"
 }
-# A BREAK TAKEN OUT, under the publish lock: <merge> reverted (`-m 1` for a merge) as one commit on the head in a
-# landing tree, the branch moved to it as a publish moves it; `break revert=<commit>` and `returned why=break` per row,
-# which the tick's RETURNED tells. Else nothing is moved, the revert aborted: `revert=none why=conflict`, `held` (a
-# live run in the branch's checkout) or `unmoved`.
-line_break_out() {  # <plan> <merge> <rows> <tests> <log> <red head> -> 0 taken out · 1 not · 2 refused
-  local plan="$1" m="$2" rec root br lk co head lt rv="" why="" r mf=()
-  rec="$(line_record "$plan")" && root="$(_line_root "$plan")" && br="$(_line_branch "$plan")" || return 2
-  lk="$(_line_lock_dir "$rec")"; _line_lock_take "$lk" break >/dev/null || return 2
-  co="$(worktree_checkout_of "$root" "$br")" || co=""
-  head="$(line_head "$plan")"
-  if [ -n "$co" ] && _line_live_run "$root" "$co" >/dev/null; then why=held
-  elif lt="$(landing_tree_take "$root")"; then
-    [ "$(git -C "$root" rev-list --parents -n 1 "$m" 2>/dev/null | wc -w)" -lt 3 ] || mf=(-m 1)
-    if landing_tree_point "$lt" "$head" && git -C "$lt" revert --no-edit ${mf[@]+"${mf[@]}"} "$m" >/dev/null 2>&1; then
-      rv="$(git -C "$lt" rev-parse -q --verify HEAD)"
-    else why=conflict; git -C "$lt" revert --abort >/dev/null 2>&1
-    fi
-    landing_tree_free "$lt"
-  fi
-  if [ -n "$rv" ]; then
-    if [ -n "$co" ]; then GIT_REFLOG_ACTION="line: publish break" git -C "$co" merge --ff-only -q "$rv"
-    else git -C "$root" update-ref -m "line: publish break" "refs/heads/$br" "$rv" "$head"; fi >/dev/null 2>&1 || rv=""
-  fi
-  [ -n "$rv$why" ] || why=unmoved
-  line_break_event "$plan" "merge=$m" "rows=$3" "test=$4" "revert=${rv:-none}" ${why:+"why=$why"} "head=$6" "log=$5" >/dev/null
-  for r in ${rv:+${3//,/ }}; do
-    line_returned_event "$plan" "row=$r" why=break "detail=$4 red since its merge ${m:0:12}, taken out by ${rv:0:12}" "log=$5" "revert=$rv" >/dev/null
-  done
-  _line_lock_drop "$lk"
-  [ -n "$rv" ]
-}
 # The words of a break left in, and the act it owes.
 line_break_said() {  # <break event>
-  local t w f
+  local t w
   t="$(line_field "$1" test)"; w="$(line_field "$1" why)"
   case "$w" in
-    fault) printf '%s red at the proven version %.12s too: the test'"'"'s own fault, nothing taken out; open a fix task for the test\n' "$t" "$(line_field "$1" floor)"; return 0 ;;
+    fault) printf '%s red at the proven version %.12s too: the test'"'"'s own fault; open a fix task for the test\n' "$t" "$(line_field "$1" floor)"; return 0 ;;
     none) printf '%s red at %.12s with no proven version under it: no merge can be named; open a fix task for the test\n' "$t" "$(line_field "$1" head)"; return 0 ;;
-    conflict) f="does not apply on the head" ;;
-    held) f="waits on a live run in the branch's checkout" ;;
-    *) f="could not be made" ;;
   esac
-  printf '%s red since %s %.12s, whose revert %s: nothing taken out; open a fix task for its change\n' "$t" "$(line_field "$1" rows)" "$(line_field "$1" merge)" "$f"
+  printf '%s red since %s %.12s: open a fix task for its change\n' "$t" "$(line_field "$1" rows)" "$(line_field "$1" merge)"
 }
 # One run of <suite> at <row>'s candidate in the landing tree, its verdict written for <row>. rc 0 written; 2 refused.
 _line_probe() {  # <plan> <rec> <row> <commit> <suite> <the row's base>

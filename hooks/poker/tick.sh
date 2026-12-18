@@ -686,14 +686,14 @@ tick_follow() {
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure || return 0
   follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || :
 }
-# One BREAK owed for each break the follower could not take out, until a version past its red one is proven.
+# One BREAK owed for each break the follower named, until a version past its red one is proven.
 tick_breaks() {
   local rec p ev h
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_proven && rec="$(line_record "$SCHED_PLAN")" || return 0
   p="$(follow_proven "$SCHED_PLAN" "$REPO_REAL" "$(line_head "$SCHED_PLAN" 2>/dev/null)" 2>/dev/null)"
   while IFS= read -r ev; do
     h="$(line_field "$ev" head)"
-    [ -n "$h" ] && [ "$(line_field "$ev" revert)" = none ] || continue
+    [ -n "$h" ] || continue
     [ -n "$p" ] && [ "$p" != "$h" ] && git -C "$REPO_REAL" merge-base --is-ancestor "$h" "$p" 2>/dev/null && continue
     tick_owe BREAK "$(line_field "$ev" test)" "open the fix task it names" "BREAK $(line_break_said "$ev")" "${h:0:12}"
   done < <(reader_kinds "$rec" break '{ print }' 2>/dev/null)
