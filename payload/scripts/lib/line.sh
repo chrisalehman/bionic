@@ -2609,18 +2609,11 @@ _line_bisect() {  # <plan> <rec> <head> <suite> <rows, comma-joined> <their cand
 # A WHOLE RUN'S RED: <suite>, red at <head>, is bisected over the landings since F, the newest whole run it was green
 # in; prints and records the landing (a verdict, whole=<head>) or `standing <suite>`. rc 1 none named, 2 refused.
 line_whole_red() {  # <plan> <suite> <head>
-  local rec root f rows="" cands="" all=" " w c r rc
-  rec="$(line_log "$1")" && root="$(_line_root "$1")" && bionic_need proof.sh proof_green_floor || return 2
-  f="$(proof_green_floor "$1" "$root" "$2" "$3")"; rc=$?
-  [ "$rc" != 1 ] || { echo "$2 red with no earlier whole run it was green in; no landing can be named"; return 1; }
-  [ "$rc" = 0 ] || return 2
-  rc=1
-  while read -r w c r _; do
-    [ "$w" = landing ] || continue
-    r="${r#row=}"; rows="$rows,${r%%,*}"; cands="$cands,$c"; all="$all$c=$r "
-  done <<< "$(_proof_past_f "$1" "$root" "$f" "$3" "" list)"
-  [ -n "$cands" ] && _LINE_LT="$(landing_tree_take "$root")" || return 1
-  _LINE_WHOLE=1; _LINE_KEY="$(_line_landing_key "$root" "$1" whole)"; _line_me; _line_drain_init
+  local rec root f rows="" cands="" all=" " c r rc
+  rec="$(line_log "$1")" && root="$(_line_root "$1")" || return 2
+  _line_past_open "$1" "$root" "$2" "$3" || return
+  f="$LINE_FLOOR"; rc=1
+  while read -r c r _; do rows="$rows,${r%%,*}"; cands="$cands,$c"; all="$all$c=$r "; done <<< "$LINE_PAST"
   _line_probe "$1" "$rec" - "$f" "$2" "$f" || rc=2
   case "$rc$LINE_RESULT" in
     1red) line_event "$1" standing "head=$3" "suite=$2" "log=$LINE_LOG" cause=code against=- >/dev/null && echo "standing $2" && rc=0 ;;
@@ -2628,8 +2621,88 @@ line_whole_red() {  # <plan> <suite> <head>
       [ "$rc" != 0 ] || { line_verdict_event "$1" "row=$LINE_CULPRIT" "commit=$LINE_CC" "suite=$2" result=red "log=$LINE_LOG" \
         "whole=$3" >/dev/null && r="${all#* $LINE_CC=}" && echo "$2 red at ${r%% *} ${LINE_CC:0:12}, green at the whole run at ${f:0:12}"; } ;;
   esac
-  landing_tree_free "$_LINE_LT"; _LINE_LT=""; _LINE_WHOLE=""
+  _line_past_close
   return "$rc"
+}
+# A SEARCH'S GROUND: LINE_FLOOR the newest whole run below <head> green in <suite>; LINE_PAST `<commit> <rows> <kind>`
+# per first-parent commit past it, oldest first; a landing tree held. rc 1 no such run (said) or no commit; 2 refused.
+_line_past_open() {  # <plan> <root> <suite> <head>
+  local rc
+  bionic_need proof.sh proof_green_floor || return 2
+  LINE_FLOOR="$(proof_green_floor "$1" "$2" "$3" "$4")"; rc=$?
+  [ "$rc" != 1 ] || { echo "$3 red with no earlier whole run it was green in; no landing can be named"; return 1; }
+  [ "$rc" = 0 ] || return 2
+  LINE_PAST="$(_proof_past_f "$1" "$2" "$LINE_FLOOR" "$4" "" list | awk '$1 == "landing" { sub(/^row=/, "", $3); print $2, $3, $5 }')"
+  [ -n "$LINE_PAST" ] && _LINE_LT="$(landing_tree_take "$2")" || return 1
+  _LINE_WHOLE=1; _LINE_KEY="$(_line_landing_key "$2" "$1" whole)"; _line_me; _line_drain_init
+}
+_line_past_close() { landing_tree_free "$_LINE_LT"; _LINE_LT=""; _LINE_WHOLE=""; }
+# A BREAK: <suite>, red in the follower's run at <head>, is run at the floor, then at each commit past it, oldest first;
+# the first red is the break. A recorded verdict is read, not run; <head> is never run again, so red nowhere before it
+# is its own commit's. Prints `break <commit> <rows> <log>`, or `fault <floor> <log>`, red at the floor too: the test's
+# own fault. rc 1 none named (said), 2 refused.
+line_break_find() {  # <plan> <suite> <head> <log>
+  local rec root c r k v rc=1
+  rec="$(line_log "$1")" && root="$(_line_root "$1")" || return 2
+  _line_past_open "$1" "$root" "$2" "$3" || return
+  if ! _line_probe "$1" "$rec" - "$LINE_FLOOR" "$2" "$LINE_FLOOR"; then rc=2
+  elif [ "$LINE_RESULT" = red ]; then echo "fault $LINE_FLOOR $LINE_LOG"; rc=0
+  elif [ "$LINE_RESULT" = green ]; then
+    while read -r c r k; do
+      [ "$k" != prose ] || continue
+      if [ "$c" = "$3" ]; then echo "break $c $r $4"; rc=0; break; fi
+      v="$(_line_head_verdict "$rec" "$c" "$2")"
+      if [ -z "$v" ]; then _line_probe "$1" "$rec" "${r%%,*}" "$c" "$2" "$c" || { rc=2; break; }; v="$LINE_RESULT"$'\t'"$LINE_LOG"; fi
+      [ "${v%%$'\t'*}" != red ] || { echo "break $c $r ${v#*$'\t'}"; rc=0; break; }
+    done <<< "$LINE_PAST"
+  else rc=2
+  fi
+  _line_past_close
+  return "$rc"
+}
+# A BREAK TAKEN OUT, under the publish lock: <merge> reverted (`-m 1` for a merge) as one commit on the head in a
+# landing tree, the branch moved to it as a publish moves it; `break revert=<commit>` and `returned why=break` per row,
+# which the tick's RETURNED tells. Else nothing is moved, the revert aborted: `revert=none why=conflict`, `held` (a
+# live run in the branch's checkout) or `unmoved`.
+line_break_out() {  # <plan> <merge> <rows> <tests> <log> <red head> -> 0 taken out · 1 not · 2 refused
+  local plan="$1" m="$2" rec root br lk co head lt rv="" why="" r mf=()
+  rec="$(line_record "$plan")" && root="$(_line_root "$plan")" && br="$(_line_branch "$plan")" || return 2
+  lk="$(_line_lock_dir "$rec")"; _line_lock_take "$lk" break >/dev/null || return 2
+  co="$(worktree_checkout_of "$root" "$br")" || co=""
+  head="$(line_head "$plan")"
+  if [ -n "$co" ] && _line_live_run "$root" "$co" >/dev/null; then why=held
+  elif lt="$(landing_tree_take "$root")"; then
+    [ "$(git -C "$root" rev-list --parents -n 1 "$m" 2>/dev/null | wc -w)" -lt 3 ] || mf=(-m 1)
+    if landing_tree_point "$lt" "$head" && git -C "$lt" revert --no-edit ${mf[@]+"${mf[@]}"} "$m" >/dev/null 2>&1; then
+      rv="$(git -C "$lt" rev-parse -q --verify HEAD)"
+    else why=conflict; git -C "$lt" revert --abort >/dev/null 2>&1
+    fi
+    landing_tree_free "$lt"
+  fi
+  if [ -n "$rv" ]; then
+    if [ -n "$co" ]; then GIT_REFLOG_ACTION="line: publish break" git -C "$co" merge --ff-only -q "$rv"
+    else git -C "$root" update-ref -m "line: publish break" "refs/heads/$br" "$rv" "$head"; fi >/dev/null 2>&1 || rv=""
+  fi
+  [ -n "$rv$why" ] || why=unmoved
+  line_event "$plan" break "merge=$m" "rows=$3" "test=$4" "revert=${rv:-none}" ${why:+"why=$why"} "head=$6" "log=$5" >/dev/null
+  for r in ${rv:+${3//,/ }}; do
+    line_returned_event "$plan" "row=$r" why=break "detail=$4 red since its merge ${m:0:12}, taken out by ${rv:0:12}" "log=$5" "revert=$rv" >/dev/null
+  done
+  _line_lock_drop "$lk"
+  [ -n "$rv" ]
+}
+# The words of a break left in, and the act it owes.
+line_break_said() {  # <break event>
+  local t w f
+  t="$(line_field "$1" test)"; w="$(line_field "$1" why)"
+  case "$w" in
+    fault) printf '%s red at the proven version %.12s too: the test'"'"'s own fault, nothing taken out; open a fix task for the test\n' "$t" "$(line_field "$1" floor)"; return 0 ;;
+    none) printf '%s red at %.12s with no proven version under it: no merge can be named; open a fix task for the test\n' "$t" "$(line_field "$1" head)"; return 0 ;;
+    conflict) f="does not apply on the head" ;;
+    held) f="waits on a live run in the branch's checkout" ;;
+    *) f="could not be made" ;;
+  esac
+  printf '%s red since %s %.12s, whose revert %s: nothing taken out; open a fix task for its change\n' "$t" "$(line_field "$1" rows)" "$(line_field "$1" merge)" "$f"
 }
 # One run of <suite> at <row>'s candidate in the landing tree, its verdict written for <row>. rc 0 written; 1 the base
 # moved; 2 refused.

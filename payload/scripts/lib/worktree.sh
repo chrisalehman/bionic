@@ -1075,6 +1075,16 @@ worktree_tree_row() {
   [ -n "$hits" ] || return 1
   printf '%s' "$hits"; return 2
 }
+# worktree_break_back <root> <sid> <row> <base> -> the revert that took the row's merge out, when the row's newest
+# return or landing is a break's return and <base> holds that revert: a new tree for the row reverts it.
+worktree_break_back() {
+  local plan rec
+  plan="$(_wt_workspace_plan "$1" "$2")" && [ "$plan" != none ] && rec="$(_wt_proofs_path "$1" "$plan")" \
+    && bionic_need line.sh line_held && bionic_need reader.sh reader_kinds || return 0
+  rec="$(reader_kinds "$rec" returned,published -v r="$3" '
+    line_kv("row") == r { v = (line_ev() == "returned" && line_kv("why") == "break") ? line_kv("revert") : "" } END { print v }')"
+  [ -n "$rec" ] && git -C "$1" merge-base --is-ancestor "$rec" "$4" 2>/dev/null && printf '%s\n' "$rec"
+}
 worktree_row_kind() {  # <plan> <row> -> the row's kind cell; nothing, rc 1, for a row the plan lacks
   local rec
   bionic_need units.sh units_rows && rec="$(_wt_row_where "${1:-}" id "${2:-}")" || return 1
