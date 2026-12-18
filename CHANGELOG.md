@@ -64,7 +64,8 @@ testing, alerts, reviews and records, for the next release.
 **The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
 tools`: `3557569 2797802 2105369 692433 30473` at `d34075660`, the tag `v2.11.0`, and `3683271 2782870 2102362 680508 30473`
 at `1a543e945`, the released code. This entry's own task adds no counted text. So the executable code is 3,007
-characters smaller than 2.11.0's and the comments 11,925 smaller; the tests are 125,702 larger. The comment ceiling in
+characters smaller than 2.11.0's and the comments 11,925 smaller; the tests are 125,702 larger,
+55,002 past the 70,700 the plan's tasks stated and within the plan's overrun of 60,000. The comment ceiling in
 `tests/lib/size.ceiling` falls to the new count, 680,508, so a later change can only lower it; no ceiling rose.
 
 **The times.** Every whole run used 15 files at a time on the same machine.
