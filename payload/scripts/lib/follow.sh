@@ -104,11 +104,11 @@ follow_timed_said() {
   fi
 }
 
-# _follow_owed <plan> <root> -> `whole <head>` when the newest version has no result and no whole run's proof stands
+# _follow_due <plan> <root> -> `whole <head>` when the newest version has no result and no whole run's proof stands
 # there; else `timed <F>` when that version is proven at F, F has no timed result, the build is quiet and F owes a timed
 # run; 1 when none is owed. A green result at the head proves it there, and its proofs, read once, say whether the
 # timed run has a result: a tick at a version already run and timed starts nothing more than one that asks the first.
-_follow_owed() {
+_follow_due() {
   local h rc t
   bionic_need run.sh plan_regression && [ "$(plan_regression "$1")" != no ] || return 1
   h="$(line_head "$1")" && [ -n "$h" ] || return 1
@@ -136,7 +136,7 @@ follow_ensure() {
   FOLLOW_HEAD=""
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || return 1
   _line_held_live "$(_follow_lock "$rec")" && return 1
-  FOLLOW_HEAD="$(_follow_owed "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
+  FOLLOW_HEAD="$(_follow_due "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
   FOLLOW_HEAD="${FOLLOW_HEAD#* }"
   bionic_need detach.sh detach_start && detach_able || return 1
   w="$(_follow_words "$rec")"
@@ -156,7 +156,7 @@ follow_run() {
   _FOLLOW_HELD="$lk"; _FOLLOW_LT=""; _FOLLOW_GATE=""
   trap '_follow_drop' EXIT
   trap 'exit 143' TERM
-  h="$(_follow_owed "$plan" "$root")" || { printf 'follow: nothing owed\n'; return 0; }
+  h="$(_follow_due "$plan" "$root")" || { printf 'follow: nothing owed\n'; return 0; }
   k="${h%% *}"; h="${h#* }"
   printf '%s\n' "$h" > "$lk/head"
   printf '%s\n' "$k" > "$lk/kind"
