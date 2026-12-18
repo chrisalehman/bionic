@@ -46,12 +46,13 @@ ll_verb "$RR3" T1
 expect_eq "(r6) a launch line naming no suite, its change adding or changing none: it lands on the quick checks alone (exit 0), no suite run" \
   "0|none|0" "$LL_RC|$(ll_field "$(ll_ev "$RR3" published)" suites)|$(ll_ev "$RR3" verdict | grep -c . || :)"
 expect_contains "(r6) …saying so" "on the quick checks alone: its change adds or changes no suite" "$LL_OUT"
-# A RUN OPEN AT UPGRADE: a 1.12.0 launch row carries `suites_allowed=`; the landing reads no list off it.
+# A RUN OPEN AT UPGRADE: a launch row written before the list was deleted carries its fields, appended as such a row
+# held them; the landing reads no list off it.
 RR4="$(ll_world)"
-printf '%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR4")" \
-  suites_allowed=a.test.sh suites_source=declared)" >> "$RR4/.bionic/tmp/roster-$WORLD_SID.state"
+printf '%s|suites_allowed=a.test.sh|suites_source=declared\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 \
+  agent_id=b00T1 plan="$(ll_plan "$RR4")")" >> "$RR4/.bionic/tmp/roster-$WORLD_SID.state"
 ll_verb "$RR4" T1
-expect_eq "(r6b) a 1.12.0 launch row (suites_allowed=, no row=) lands by ready (exit 0)" "0" "$LL_RC"
+expect_eq "(r6b) a launch row from before the upgrade (suites_allowed=, no row=) lands by ready (exit 0)" "0" "$LL_RC"
 expect_eq "(r6b) …on the quick checks alone: the suites it allowed are not run" "none|0" \
   "$(ll_field "$(ll_ev "$RR4" published)" suites)|$(ll_ev "$RR4" verdict | grep -c . || :)"
 
@@ -60,7 +61,7 @@ ll_wrow() {
   local r="$1"
   shift
   printf '%s\n' "$(roster_row_fixture session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$r")" \
-    suites_source=declared "$@")" >> "$(ll_roster "$r")"
+    "$@")" >> "$(ll_roster "$r")"
 }
 ll_verdicts() {
   local k
@@ -68,7 +69,7 @@ ll_verdicts() {
   ll_ev "$1" verdict | grep -F "|commit=${k}|" | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//'
 }
 RM3="$(ll_world)"
-ll_wrow "$RM3" status=identified suites_allowed='a.test.sh b.test.sh' adopted_from=99999999-0000-4000-8000-000000000000
+ll_wrow "$RM3" status=identified adopted_from=99999999-0000-4000-8000-000000000000
 ll_redsuite "$RM3" T1 b
 ll_verb "$RM3" T1
 expect_eq "(r6g) an adopted row (adopted_from=, no launch row) stands as the launch row: proved on its change's b, red" \
@@ -78,7 +79,7 @@ grep -v '|name=wx-T1|' "$(ll_roster "$RM3b")" > "$(ll_roster "$RM3b").n" && mv "
 ll_verb "$RM3b" T1
 expect_eq "(r6g) …while a roster with no row of the agent is refused no-launch-row (exit 2)" "2" "$LL_RC"
 expect_contains "(r6g) …naming the row" "REFUSED reason=no-launch-row row=T1 roster=" "$LL_OUT"
-ll_wrow "$RM3b" status=identified suites_allowed=a.test.sh adopted_from=99999999-0000-4000-8000-000000000000
+ll_wrow "$RM3b" status=identified adopted_from=99999999-0000-4000-8000-000000000000
 ll_verb "$RM3b" T1
 expect_eq "(r6g) …and the same tree with an adopted row of the agent lands (exit 0)" "0" "$LL_RC"
 K3B="$(ll_field "$(ll_ev "$RM3b" published)" commit)"
@@ -91,9 +92,9 @@ expect_contains "(r6g2) …and the owed line is printed, naming the agent" "owed
 # fails-when: the landing is marked on wx-T1 while wx-T1b, the writer the landing was held to, carries none.
 RM3c="$(ll_world)"
 grep -v '|name=wx-T1|' "$(ll_roster "$RM3c")" > "$(ll_roster "$RM3c").n" && mv "$(ll_roster "$RM3c").n" "$(ll_roster "$RM3c")"
-ll_wrow "$RM3c" status=intended suites_allowed=a.test.sh
+ll_wrow "$RM3c" status=intended
 printf '%s\n' "$(roster_row_fixture session="$WORLD_SID" name=wx-T1b agent_id=b00T1 plan="$(ll_plan "$RM3c")" \
-  suites_source=declared status=identified suites_allowed=a.test.sh adopted_from=99999999-0000-4000-8000-000000000000)" \
+  status=identified adopted_from=99999999-0000-4000-8000-000000000000)" \
   >> "$(ll_roster "$RM3c")"
 ll_verb "$RM3c" T1
 K3C="$(ll_field "$(ll_ev "$RM3c" published)" commit)"

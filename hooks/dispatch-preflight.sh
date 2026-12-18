@@ -111,7 +111,7 @@ dp_message() {
   ! roster_landed "$f" "$to" >/dev/null || return 0
   bionic_need fill.sh fill_plan_approved && fill_plan_approved "$BIONIC_RUN_PLAN" || return 0
   printf '%s\n' "checkpoint: a message to writer $to during the build is a recorded ruling — bash $HOOK_DIR/session-poker.sh rule $to '<text>' --cause '<why>' --belongs '<row>', then send the line it prints." \
-    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to <reason>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
+    "A grant of Files is rule $to --files+ <path>; a wait is hold $to <reason>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
   return 2
 }
 [ "$TOOL_NAME" != SendMessage ] || { dp_message; exit; }
@@ -291,8 +291,6 @@ C_WAIVER=$(dp_clean "$(brief_field "$DP_CONTRACT" waiver)" 300)
 case "$(printf '%s' "$C_WAIVER" | tr '[:upper:]' '[:lower:]')" in none|none.) C_WAIVER="" ;; esac
 C_DONE=$(dp_clean "$(brief_field "$DP_CONTRACT" done)" 300)   # the Done marker; on the row only when declared
 C_FILES=$(brief_field "$DP_CONTRACT" files)
-C_SUITES=$(brief_field "$DP_CONTRACT" suites)
-C_RE_EXECUTES=$(brief_field "$DP_CONTRACT" re_executes)
 # A Files entry that is a render unit's template adds its rendered output and the manifest, which the render
 # rewrites; said on the model's channel.
 dp_rendered_twins() {  # <render.sh> <files, comma-joined> <root> -> one `<template>|<output>` per twin not in files, then `|<manifest>`
@@ -344,14 +342,6 @@ DP_QUESTIONS=""
 case "$DP_SUBAGENT" in
   bionic:auditor|bionic:critic) DP_QUESTIONS="$(brief_field "$DP_CONTRACT" questions)" ;;
 esac
-# == THE SUITE BUDGET
-# `Suites:` is the set the agent may run, recorded for the Bash wall. With no Files:, Suites: or Re-executes:
-# there is no budget, refused below. A reader edits nothing, so its budget is its Suites: or `none`.
-SUITES_ALLOWED=""; SUITES_SOURCE=""
-case "$DP_SUBAGENT" in
-  bionic:auditor|auditor|bionic:critic|critic) SUITES_ALLOWED="${C_SUITES:-none}"; SUITES_SOURCE=declared ;;
-  *) [ -z "$C_SUITES" ] || { SUITES_ALLOWED="$C_SUITES"; SUITES_SOURCE=declared; } ;;
-esac
 # `Lands-red:` and `Red-evidence:` come as a pair or not at all: `land` honours a red suite only with both.
 DP_LANDS_RED="$(brief_field "$DP_CONTRACT" lands_red)"; DP_RED_EVIDENCE="$(brief_field "$DP_CONTRACT" red_evidence)"
 [ -n "$DP_LANDS_RED" ] && [ -n "$DP_RED_EVIDENCE" ] || { DP_LANDS_RED=""; DP_RED_EVIDENCE=""; }
@@ -360,8 +350,7 @@ DP_BRIEF_REL=""; DP_BRIEF_SUM=""
 # A plan path is operator-chosen, so it is sanitized like every field.
 ROSTER_PLAN=$(dp_clean "$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" 400)
 [ -n "$ROSTER_PLAN" ] || ROSTER_PLAN="none"
-# The row's shape is `roster_row`'s, which `adopt` calls too; the instrument fields are always named, or the row
-# would read as older than the suite budget.
+# The row's shape is `roster_row`'s, which `adopt` calls too; `files=` is always named, even empty.
 ROW=$(roster_row \
   status=launching \
   "session=${BIONIC_SID}" \
@@ -379,9 +368,6 @@ ROW=$(roster_row \
   "absent=${ABSENT}" \
   "waiver=${C_WAIVER}" \
   "files=${C_FILES}" \
-  "suites_allowed=${SUITES_ALLOWED}" \
-  "suites_source=${SUITES_SOURCE}" \
-  "re_executes=${C_RE_EXECUTES}" \
   ${C_DONE:+"done=${C_DONE}"} \
   "tool_use_id=${TOOL_USE_ID}" \
   "plan=${ROSTER_PLAN}" \
@@ -783,11 +769,6 @@ if [ -z "$C_DELIVERABLE" ] && [ -z "$C_WAIVER" ]; then
 fi
 if bionic_need observe.sh parse_seconds && ! parse_seconds "$C_DURATION" >/dev/null; then
   dispatch_finding duration "${C_DURATION:-absent}"
-fi
-
-
-if [ -z "$C_FILES" ] && [ -z "$C_SUITES" ] && [ -z "$C_RE_EXECUTES" ] && [ -z "$SUITES_ALLOWED" ]; then
-  dispatch_finding no-suites
 fi
 
 

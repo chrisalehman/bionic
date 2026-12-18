@@ -3156,7 +3156,7 @@ proof_cuts_red() {
 # shows no failure of the section it names. What needs a commit, a cut's sections and gone-with code, is the merge's.
 proof_cuts() {
   local rows n=0 at kind file title fault cfile ctitle gone red why
-  rows="$(proof_cuts_lines "$1")" || { printf 'the cuts record %s cannot be read\n' "$1"; return 1; }
+  rows="$(proof_cuts_lines "$1")" || { printf '%s\n' "$(bionic_unread "the cuts record $1")"; return 1; }
   while IFS=$'\t' read -r at kind file title fault cfile ctitle gone red; do
     [ -n "$at" ] || continue
     [ "$kind" != bad ] || { printf 'line %s: %s; the forms are %s\n' "$at" "$file" "$PROOF_CUT_FORMS"; return 1; }
