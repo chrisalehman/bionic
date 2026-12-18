@@ -476,7 +476,7 @@ _WATCH_KEY_AWK='
     return k ":" out (f == "" ? "" : "@" fact(f))
   }'
 
-# watch_key <KIND> <subjects> [<fact>] -> the row's key, which an answer is keyed by.
+# watch_key <KIND> <subjects> [<fact>] -> the row's key.
 watch_key() {
   LC_ALL=C awk -v k="${1:-}" -v s="${2:-}" -v f="${3:-}" -v fmax="$WATCH_FACT_MAX" "$_WATCH_KEY_AWK"'BEGIN { print rowkey(k, s, f) }'
 }
