@@ -28,7 +28,7 @@ _gate_load() {
   fi
   [ "$_GATE_LOADED" = yes ]
 }
-# _gate_ask_for <work|follow> <suite label> — asks and waits until admitted; sets _GATE_ID (empty when nothing was asked) and _GATE_OWN (1 when this shell holds the request, 0 when it believed an ancestor's admission). It asks in this shell (`gate_ask_here`) because the gate's cpu0= baseline and gate_end read this shell's `times`; end the request from the same shell.
+# _gate_ask_for <work|follow|whole> <suite label> — asks and waits until admitted; sets _GATE_ID (empty when nothing was asked) and _GATE_OWN (1 when this shell holds the request, 0 when it believed an ancestor's admission). It asks in this shell (`gate_ask_here`) because the gate's cpu0= baseline and gate_end read this shell's `times`; end the request from the same shell.
 # rc 75: the gate refused it, an admission carried and not confirmed (lib/gate.sh THE ADMISSION CARRIED): the suite is not started and _GATE_REFUSAL holds the gate's line. Any other failure to ask runs unadmitted.
 _GATE_REFUSAL=""
 _gate_ask_for() {
@@ -141,14 +141,16 @@ unset BIONIC_TEST_TIMING
 # THE DOOR: `--only <suite>[ <suite>…]`. A dispatched agent runs a suite through this runner, never by `bash tests/<suite>.test.sh` (the Bash wall refuses it), so it gets a full run's world: the interpreter pin, the roster and adoption walls and one gate ask per suite. Names are file names, in roster order; a name the roster does not hold, or a path, refuses the whole call before anything runs, because a skipped name would read as that suite's proof.
 SERIAL=0
 DRY_RUN=0
+TIMED=0
 ONLY=0; _only_names=()
 WRITE_TIMING=0
-_usage="usage: bash tests/run.sh [--serial] [--dry-run] [--write-timing] [--only <suite> [<suite>…]]"
+_usage="usage: bash tests/run.sh [--serial] [--dry-run] [--write-timing] [--timed | --only <suite> [<suite>…]]"
 while [ $# -gt 0 ]; do
   case "$1" in
     --serial) SERIAL=1 ;;
     --dry-run) DRY_RUN=1 ;;
     --write-timing) WRITE_TIMING=1 ;;
+    --timed) TIMED=1 ;;
     --only)
       ONLY=1
       while [ $# -gt 1 ]; do
@@ -168,6 +170,7 @@ while [ $# -gt 0 ]; do
       echo "  --write-timing      after a full run, rewrite tests/timing.tsv from the seconds it measured"
       echo "                      (off by default: the run leaves the tree clean; refused with --only or --dry-run)"
       echo "  --only <suite>…     run only the named suites (file names, e.g. a.test.sh)"
+      echo "  --timed             run only the files whose header says timed, one at a time, each alone at the gate"
       echo "  BIONIC_TEST_JOBS_CEILING  a cap under the width the pressure rung reads against"
       echo "                            (the width: the gate's share of the cores, gate_width)"
       echo "  BIONIC_TEST_TIMING  a file to append <label>TAB<seconds> to"
@@ -190,6 +193,16 @@ done
 
 if [ "$WRITE_TIMING" -eq 1 ] && { [ "$ONLY" -eq 1 ] || [ "$DRY_RUN" -eq 1 ]; }; then
   echo "tests/run.sh: --write-timing needs a full run; it is refused with --only and with --dry-run" >&2
+  exit 2
+fi
+if [ "$TIMED" -eq 1 ] && { [ "$ONLY" -eq 1 ] || [ "$WRITE_TIMING" -eq 1 ]; }; then
+  echo "tests/run.sh: --timed runs every timed file and only those; it is refused with --only and with --write-timing" >&2
+  echo "$_usage" >&2
+  exit 2
+fi
+# A timed run inside another test run is never alone: the run above it is its neighbour, and a copy of this tree that a suite starts would start the copy's timed files again, without end. Every process below a runner inherits its BIONIC_TEST_WORK, so its presence says a runner is above this one.
+if [ "$TIMED" -eq 1 ] && [ "$DRY_RUN" -eq 0 ] && [ -n "${BIONIC_TEST_WORK:-}" ]; then
+  echo "tests/run.sh: --timed is refused inside another test run (BIONIC_TEST_WORK is set): a timed file runs alone or not at all. Nothing was run." >&2
   exit 2
 fi
 
@@ -259,6 +272,25 @@ if [ -n "$_roster_refusals" ]; then
   echo "tests/run.sh: nothing was run. Every gating suite is a regular file named in [A-Za-z0-9._-], starts with #!/bin/bash and sources tests/lib/assert.sh; a protocol meant to be run by hand belongs in .bionic/tests/." >&2
   exit 2
 fi
+
+# THE TIMED FILES. A file that holds a clock against a limit says so with a line `# timed` in its opening comment block, as a file says what it pins; only the header declares, so a body line quoting the shape is none. Such a file cannot share a busy machine fairly, so a whole run leaves it out and names it, and `--timed` runs those files and only those, one at a time, each asking the gate as kind whole, which admits it alone. The door runs a timed file named to it: an agent's run of one file is its own.
+_TIMED_FILES="$(LC_ALL=C awk 'FNR == 1 { h = 1 } !h { next } /^[ \t]*$/ { next }
+  /^#/ { if ($0 ~ /^# timed[ \t]*$/) { print FILENAME; h = 0 } next } { h = 0 }' "$@" 2>/dev/null)"
+if [ "$ONLY" -eq 0 ]; then
+  _timed_keep=(); _timed_left=""
+  for _roster_file in "$@"; do
+    case $'\n'"$_TIMED_FILES"$'\n' in
+      *$'\n'"$_roster_file"$'\n'*) [ "$TIMED" -eq 0 ] || _timed_keep+=("$_roster_file"); _timed_left="${_timed_left} ${_roster_file##*/}" ;;
+      *) [ "$TIMED" -eq 1 ] || _timed_keep+=("$_roster_file") ;;
+    esac
+  done
+  if [ "$TIMED" -eq 1 ] && [ "${#_timed_keep[@]}" -eq 0 ]; then
+    echo "tests/run.sh: --timed: no suite under tests/ says timed in its header (a line \`# timed\` in its opening comments); nothing was run." >&2
+    exit 2
+  fi
+  set -- ${_timed_keep+"${_timed_keep[@]}"}
+fi
+if [ "$TIMED" -eq 1 ]; then SERIAL=1; _RUN_ASK=whole; fi
 
 # The door narrows the roster after the wall: the named suites are the roster, in roster order, each once; every name is checked first, so one bad name runs nothing.
 if [ "$ONLY" -eq 1 ]; then
@@ -497,6 +529,7 @@ run() {
     printf '%s\t%s\n' "$label" "$*" >>"$QUEUE"
   fi
 }
+[ "$TIMED" -eq 1 ] || [ -z "${_timed_left:-}" ] || echo "Timed, left to tests/run.sh --timed:${_timed_left}"
 echo "Gating suites:"
 for _suite_file in "$@"; do
   _suite="${_suite_file##*/}"
