@@ -144,11 +144,12 @@ POKE_BOUND="$TL_BOUND_WAS"
 
 section "§TEST-ROW-MOVED: the regression row lands on the head its fix rows reached, by the one judge of a proved head"
 TL_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-# The regression row lands when `proof_stands` at the working head reads its floor at that head or `covered`: a red
-# floor reads red only while a suite it owes has not run green at a later landing. Fixture: a regression proof red at
-# H owing a.test.sh, then a fix row's landing at H' with a.test.sh red (tm2), then green (tm1).
-# fails-when: the row is refused once a fix row moved the head (tm1, tm1m), or lands while the floor's red is still
-# open (tm2).
+# The regression row lands when `proof_stands` at the working head reads its floor at that head or `covered`: a version
+# is proven by a whole run that passed on it, or by prose and the release's documents landed past one. A landing's own
+# green counts for nothing. Fixture: a regression proof red at H owing a.test.sh, then a fix row's landing at H' with
+# a.test.sh red (tm2), then a whole run passing at H' and a prose commit H'' past it (tm1, tm1m).
+# fails-when: the row is refused on a head a whole run proved through prose commits (tm1, tm1m), or lands while the
+# floor's red is still open (tm2).
 TM="$(make_repo test-row-moved)"; ( cd "$TM" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
 TM_RD="record/wave-01-fixture"; TM_D=".bionic/docs/$TM_RD"
 TM_P="$(vc_plan "$TM" \
@@ -165,7 +166,7 @@ tm_land() {  # <result> -> a fix row's landing at H' with a.test.sh at <result>
   printf 'run/v1|ev=verdict|row=T30|commit=%s|suite=a.test.sh|result=%s|log=/f|at=2026-10-22T13:0%s:00Z\n' "$TM_H2" "$1" "$2" | tm_add
 }
 tm_state() { row_states "$TM_P" "$@"; }
-tm_pub() { /usr/bin/grep -c "^run/v1|ev=published|row=$1|commit=$TM_H2|kind=record|" "$(run_log "$TM_P")" 2>/dev/null || :; }
+tm_pub() { /usr/bin/grep -c "^run/v1|ev=published|row=$1|commit=${TM_H3:-$TM_H2}|kind=record|" "$(run_log "$TM_P")" 2>/dev/null || :; }
 tm_hand() { /usr/bin/grep -c '|ev=hand|' "$(run_log "$TM_P")" 2>/dev/null || :; }
 tm_land red 1
 printf 'run/v1|ev=published|row=T30|commit=%s|kind=land|by=w|at=2026-10-22T13:05:00Z\n' "$TM_H2" | tm_add
@@ -174,7 +175,13 @@ expect_nonempty "TM-0 the tick printed its decision line (the extractor reads re
 expect_eq "tm2 a.test.sh red at the fix row's landing: the row is refused naming the state red, and nothing is published" \
   "pending|0|1" "$(tm_state T22)|$(tm_pub T22)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "NOT-LANDED T22 .*no whole run's proof stands at the working head ${TM_H2:0:12} (state red)")"
 [ "$(tm_pub T22)" = 0 ] || printf '      the tick said: %s\n' "$OUT"
-tm_land green 9
+# The fix is proven by a whole run that passed at H', and the working head moves on by a prose commit: no proof stands
+# at that head itself.
+printf 'Gating: 1 passed, 0 failed\n' | regression_fixture "$TM_P" "$TM/$TM_D/whole-green.log" "$TM_H2" 0 0
+poke "$TM" proof-add regression "$TM_RD/whole-green.log"
+expect_eq "TM-1 a whole run passing at the fix's head is recorded (exit 0)" "0" "$RC"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+TM_H3="$(s57_commit "$TM" CHANGELOG.md 'the notes of the fix')"
 # A copy of the poker and its library whose proven check (units.sh `units_proven`) is the exact-head test alone: a
 # regression proof whose head is the working head, as the check read before one judge answered it.
 TM_MUT="$TMPROOT/tm-mutant"; mkdir -p "$TM_MUT/hooks" "$TM_MUT/scripts"
@@ -192,10 +199,10 @@ expect_eq "tm1m-0 the mutant replaces the one judge's call with the exact-head t
   "$(cat "$TMPROOT/tm-mutant.n") $(bash -n "$TM_MUT/scripts/lib/units.sh" >/dev/null 2>&1; echo "$?") $(cmp -s "$TM_MUT/scripts/lib/units.sh" "$TM_UNITS" && echo same || echo differs)"
 TM_REAL_POKER="$POKER"; POKER="$TM_MUT/hooks/session-poker.sh"; forget_digest "$TM"; poke "$TM" tick; POKER="$TM_REAL_POKER"
 expect_nonempty "tm1m-run the mutant ticks: its decision line printed" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
-expect_eq "tm1m the exact-head test alone refuses the row on the head its fix reached: still pending, nothing published" \
+expect_eq "tm1m the exact-head test alone refuses the row on a head only prose past the whole run reached: still pending, nothing published" \
   "pending|0" "$(tm_state T22)|$(tm_pub T22)"
 forget_digest "$TM"; poke "$TM" tick
-expect_eq "tm1 the regression row lands on the head its fix reached: one published, no ev=hand" "landed|1|0" \
+expect_eq "tm1 the regression row lands on the head a whole run proved through prose: one published, no ev=hand" "landed|1|0" \
   "$(tm_state T22)|$(tm_pub T22)|$(tm_hand)"
 [ "$(tm_pub T22)" = 1 ] || printf '      the tick said: %s\n' "$OUT"
 # fails-when: either names a state section, which the write hook refuses.
@@ -353,15 +360,11 @@ VT_E="$(s57_commit "$VT_WT" lib/d.sh E)"
 printf 'Gating: 3 passed, 0 failed\n' | regression_fixture "$PVT" "$VT_DIR/whole-na.log" "$VT_E" 0 0
 poke "$RVT" proof-add regression record/wave-01-fixture/whole-na.log
 expect_eq "VT-15 AC-5.2 the judge covers the head of a pass that left nothing owed" "covered $VT_E" "$(vt_state)"
-# A red pass at G owing c.test.sh, then a landing H whose run greens c.test.sh: the judge covers H.
+# A red pass at G owing c.test.sh: the suite is owed.
 VT_G="$(s57_commit "$VT_WT" lib/e.sh G)"
 printf 'Gating: 2 passed, 1 failed\nFailed:\n    - c.test.sh\n' | regression_fixture "$PVT" "$VT_DIR/whole-red2.log" "$VT_G" 0 1
 poke "$RVT" proof-add regression record/wave-01-fixture/whole-red2.log
 expect_eq "VT-16 a red proof at G (exit 0): before any landing c.test.sh is owed" "0|owed c.test.sh" "$RC|$(vt_state)"
-VT_H="$(s57_commit "$VT_WT" lib/f.sh H)"
-bash -c '. "$1/line.sh" >/dev/null 2>&1 && line_event "$2" verdict row=T2 "commit=$3" suite=c.test.sh result=green log=-' \
-  _ "${S46_LIB%/*}" "$PVT" "$VT_H"
-expect_eq "VT-17 the judge covers H, the landing's green having closed the suite G owed" "covered $VT_H" "$(vt_state)"
 POKE_BOUND="$VT_BOUND_WAS"
 
 section "§FOLLOWER-ONLY: the tick starts the follower once and names no planned run; regression-run prints the follower's state and starts nothing"

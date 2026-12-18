@@ -1143,15 +1143,18 @@ PF_PAIRS_LIST
       die "REFUSED — $(clean_whole "$PF_HEAD"). The plan is unchanged."
       exit 1
     fi
-    # One record path is one pass: finding events are keyed `<record>#<n>`, so a second pass on a first's path would
-    # inherit its deferrals and moves. A reading's path whose proof names another head, or that such an event names,
-    # is refused (`proof_bind_awk`); a relaunched reader registering again at the same head is admitted.
+    # A record registered at one head registers again at a later one when its newest range starts at that head: the
+    # range read since, added to the same record, whose findings keep their numbers and so their events
+    # (`proof_bind_awk`). A relaunched reader registering again at the same head is admitted.
     if [ -n "$PF_QUESTION" ]; then
       PF_PASS="$(proof_pass_conflict "$PV_PLAN" "$PF_REL" "$PF_HEAD")" \
         || poker_fold_unread "proof-add with the same arguments"
       case "$PF_PASS" in
+        head\ *) [ "$(git -C "$PV_REPO" rev-parse --verify -q "$PF_FROM^{commit}" 2>/dev/null)" != "${PF_PASS#head }" ] || PF_PASS="" ;;
+      esac
+      case "$PF_PASS" in
         head\ *)
-          die "REFUSED — $(clean "$PF_REL") is already registered at $(clean "${PF_PASS#head }" | cut -c1-12), not ${PF_HEAD:0:12}: write the pass to a new record path. The plan is unchanged."
+          die "REFUSED — $(clean "$PF_REL") is registered at $(clean "${PF_PASS#head }" | cut -c1-12), and its newest range starts at $(clean "$PF_FROM" | cut -c1-12), not there: a later read adds the range $(clean "${PF_PASS#head }" | cut -c1-12)..${PF_HEAD:0:12} to the record. The plan is unchanged."
           exit 1 ;;
         settled\ *)
           die "REFUSED — $(clean "$PF_REL") at ${PF_HEAD:0:12} already has a deferral or a move of one of its findings: write the pass to a new record path. The plan is unchanged."

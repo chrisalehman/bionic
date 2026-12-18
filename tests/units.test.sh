@@ -1068,14 +1068,17 @@ for v in 's/: evidence |/: evidense |/' 's/: evidence |/: |/' 's/: evidence |/: 
 expect_eq "DEPS-5 at 15 the validator holds the questions tag to the verb's rule: a word outside the set, an empty tag, a question twice, a tag on a row no review" \
   "|0 T6: task declares questions: evidense, $DQ_TAIL T6: task declares questions: (empty), $DQ_TAIL T6: task declares questions: evidence,evidence, $DQ_TAIL T3: task declares questions: structure; only a review row is dealt questions" "$DQ_OUT"
 
+section "§PROSE-ROW — a dep on a review row is met by its cover, and for a row whose Files are all prose by the question being read: an unread change holds the code alone (AC-17.2)"
+# fails-when: the release text waits on the read of a change it does not touch, or a code row stops waiting for that read.
 CV="$SANDBOX/cover/plans/cv.plan.md"; mkdir -p "${CV%/*}"
-printf -- "$U_PAGE"'| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n| T2 | 6 | review | r | T1 | 30m | R | r/T2.md | — |\n| T3 | 7 | doc | d | T2 | 30m | R | CHANGELOG.md | — |\n' > "$CV"
+printf -- "$U_PAGE"'| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n| T2 | 6 | review | r | T1 | 30m | R | r/T2.md | — |\n| T3 | 7 | doc | d | T2 | 30m | R | CHANGELOG.md | — |\n| T4 | 7 | build | c | T2 | 30m | R | src/b.sh | — |\n' > "$CV"
 CV_LOG="$(run_log "$CV")"; mkdir -p "${CV_LOG%/*}"
 printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%sZ\n' 'step|n=7' 1 'approval|key=step3|by=me|said=approved' 2 'published|row=T1' 3 > "$CV_LOG"
-cv() { ( export UNITS_READINGS_STATE="$1"; call units_waiting "$CV" 7 | awk -F'\t' '$1 == "T3" && $2 == "T2"' | wc -l | tr -d ' ' ); }
+cv() { ( export UNITS_READINGS_STATE="$1"; call units_waiting "$CV" 7 | awk -F'\t' '$2 == "T2" { print $1 }' | sort -u | paste -sd, - ); }
 CV_A="$(cv covered)"; printf 'run/v1|ev=proof|kind=review|head=%s|question=adversarial|result=pass|scope=piece|at=2026-10-20T00:00:05Z\n' "$(printf 'a%.0s' {1..40})" >> "$CV_LOG"
-expect_eq "COVER-1 a dep on a review row is met by cover: unregistered it waits though the judge reads covered; registered it waits while a question is uncovered and no longer once covered" \
-  "1|1|0" "$CV_A|$(cv 'review adversarial critic piece uncovered')|$(cv covered)"
+expect_eq "PR-1 unread, the review row holds the prose row and the code row alike, though the judge reads covered" "T3,T4" "$CV_A"
+expect_eq "PR-2 read, a change landed past it unread: the prose row T3 starts, the code row T4 waits for the read" "T4" "$(cv 'review adversarial critic piece uncovered')"
+expect_eq "PR-3 …and once the read covers the head, neither waits (PR-1, PR-2 read the same waits)" "" "$(cv covered)"
 
 
 section "§UNBORN — a row the approved plan lacks, with no born event, stays in the scheduler's waits: never offered, holding each row that waits on it, named, until its registration or its drop"

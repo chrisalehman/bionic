@@ -335,16 +335,18 @@ _proof_read() {  # <record> [awk options] <program> -> it over the run's state; 
 }
 
 # proof_reading <record> <question> [<checks file>] [<severity>] [<call ids>] -> `<result> <scope> <from>`, else exit 1
-# and the refusal. One pass, each key once; `structure` answers each check by `check:` and each call by `call:`
-# (PROOF_CALLS), its result borne out; with <severity> 1 the result is the findings'.
+# and the refusal. A record is one reviewer's ranges, each a pass opened by `reviewed: <a>..<b>` and each starting where
+# the one before it ended; the newest, last, is read: each key once, `structure` answering each check by `check:` and
+# each call by `call:` (PROOF_CALLS), its result borne out; with <severity> 1 the result is the findings'.
 proof_reading() {
   local rec="$1" q="$2" ck="${3:-}" sev="${4:-}" span got rv rq rr rs ids miss worst cmiss
   PROOF_CALLS=""
-  span="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n' "$rec" 2>/dev/null)"
+  span="$(awk '/^reviewed:[ \t]/ { s = ""; n = 1 } n { s = s $0 "\n" } END { printf "%s", s }' "$rec" 2>/dev/null)"
   [ -n "$span" ] || { printf 'the review %s carries no reviewed: <a>..<b> line; write the range it read' "$rec"; return 1; }
-  got="$(awk '/^reviewed:[ \t]/ { n++ } END { print n + 0 }' "$rec" 2>/dev/null)"
-  [ "$got" -le 1 ] \
-    || { printf 'the review %s holds %s passes (%s flush-left reviewed: lines); a review record holds one pass, so write each pass as a record of its own' "$rec" "$got" "$got"; return 1; }
+  got="$(awk '/^reviewed:[ \t]/ { a = $2; sub(/\.\..*$/, "", a); if (b != "" && index(a, b) != 1 && index(b, a) != 1) { print a " " b; exit }
+    b = $2; sub(/^.*\.\./, "", b) }' "$rec" 2>/dev/null)"
+  [ -z "$got" ] \
+    || { printf 'the review %s has a range that starts at %s, but the range before it ended at %s; a later range reads from where the last one ended' "$rec" "${got% *}" "${got#* }"; return 1; }
   got="$(printf '%s\n' "$span" | awk '
     /^(question|result|scope):/ { k = $0; sub(/:.*$/, ":", k); if (seen[k]++) { print k; exit } }
     /^(check|call):[ \t]/ { m = split($0, f, /[ \t]+/); if (m >= 2) { k = f[1] " " f[2]; if (seen[k]++) { print k; exit } } }')"
@@ -360,15 +362,15 @@ proof_reading() {
   { IFS= read -r rv; IFS= read -r rq; IFS= read -r rr; IFS= read -r rs; } <<PROOF_READING
 $got
 PROOF_READING
-  [ -n "$rq" ] || { printf 'the review %s carries no question: <q> line; write question: %s (a review record holds exactly one pass; a second is refused)' "$rec" "$q"; return 1; }
+  [ -n "$rq" ] || { printf 'the review %s carries no question: <q> line; write question: %s' "$rec" "$q"; return 1; }
   proof_word_in "$rq" "$PROOF_QUESTIONS" \
     || { printf 'the review %s says question: '"'"'%s'"'"', which is not one of evidence, adversarial or structure; write the question it answers' "$rec" "$rq"; return 1; }
   [ "$rq" = "$q" ] \
     || { printf 'the review %s says question: %s, but the proof is for %s; register it under the question it answers' "$rec" "$rq" "$q"; return 1; }
-  [ -n "$rr" ] || { printf 'the review %s carries no result: line; write result: pass, flag or fail (a review record holds exactly one pass; a second is refused)' "$rec"; return 1; }
+  [ -n "$rr" ] || { printf 'the review %s carries no result: line; write result: pass, flag or fail' "$rec"; return 1; }
   proof_word_in "$rr" "$PROOF_RESULTS" \
     || { printf 'the review %s says result: '"'"'%s'"'"', which is not one of pass, flag or fail; write the result the reviewer gave' "$rec" "$rr"; return 1; }
-  [ -n "$rs" ] || { printf 'the review %s carries no scope: line; write scope: piece or whole (a review record holds exactly one pass; a second is refused)' "$rec"; return 1; }
+  [ -n "$rs" ] || { printf 'the review %s carries no scope: line; write scope: piece or whole' "$rec"; return 1; }
   proof_word_in "$rs" "$PROOF_SCOPES" \
     || { printf 'the review %s says scope: '"'"'%s'"'"', which is not one of piece or whole; write the scope the reviewer read' "$rec" "$rs"; return 1; }
   if [ "$q" = structure ]; then
@@ -504,9 +506,9 @@ _proof_findings_awk() {
       n = split(ENVIRON["PROOF_SEV"], c, " "); for (i = 1; i <= n; i++) sev[c[i]] = 1
       n = split(ENVIRON["PROOF_REACH"], c, " "); for (i = 1; i <= n; i++) rch[c[i]] = 1
     }
-    pass && FNR == 1 { if (NR > 1) fin(); rec = FILENAME; nrv = skip = 0 }
-    pass && /^reviewed:[ \t]/ { if (nrv++) skip = 1 }
-    skip || !nrv { next }
+    pass && FNR == 1 { if (NR > 1) fin(); rec = FILENAME; nrv = 0 }
+    pass && /^reviewed:[ \t]/ { if (nrv++) clr() }
+    !nrv { next }
     function bad(m) { if (err == "") err = "the review " rec " " m }
     function rest(s, k,   i) { for (i = 0; i < k; i++) sub(/^[^ \t]+[ \t]*/, "", s); sub(/[ \t]+$/, "", s); return s }
     /^findings:/ {
@@ -552,6 +554,9 @@ _proof_findings_awk() {
       if (err != "") print (each ? rec "\t" : "") "!" err
       else if (ref) for (id in rf) print rec "\t" id "\t" rf[id]
       else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s%s\n", (each ? rec "\t" : ""), id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id], (each ? "\t" ((id in rs) ? rs[id] : "-") : "") }
+      clr()
+    }
+    function clr() {
       split("", S); split("", R); split("", W); split("", T); split("", ord); split("", sh); split("", said); split("", named); split("", wp); split("", rs); split("", rf)
       hf = cnt = 0; want = err = ""
     }' "$@"
@@ -925,7 +930,7 @@ proof_checkout() {
 # proof_attested <kind> <evidence file> <checkout> [<plan>] [<question>] [<root>] [<head>] -> the 40-hex head the
 # evidence attests; or exit 1 with the refusal. <head> is the working head, else <checkout>'s HEAD.
 #   floor  a run's log in the floor's grammar (`_proof_floor_log`).
-#   review its first `reviewed: <a>..<b>`: <b> the working head or an ancestor; <a> on <b>'s history, at or before the
+#   review its newest `reviewed: <a>..<b>`: <b> the working head or an ancestor; <a> on <b>'s history, at or before the
 #          question's last review head, else the base.
 #   task   whichever of the two the evidence carries, the run header first.
 #   check  the first line after any `check-changed:` lines is `head=<working head> rc=0`.
@@ -949,7 +954,7 @@ proof_attested() {
     printf '%s' "$head"; return 0
   fi
   stamp="$(_proof_log_awk '/^head=([0-9a-f]+|none) dirty=([0-9]+|none)$/ { s = $0 } END { if (s != "") print s }' "$ev" 2>/dev/null)"
-  rng="$(awk '/^reviewed:[ \t]/ { sub(/^reviewed:[ \t]+/, ""); sub(/[ \t].*$/, ""); print; exit }' "$ev" 2>/dev/null)"
+  rng="$(awk '/^reviewed:[ \t]/ { r = $2 } END { print r }' "$ev" 2>/dev/null)"
   case "$kind" in
     review) stamp="" ;;
     task) [ -n "$stamp" ] && rng="" ;;
@@ -2007,8 +2012,8 @@ _proof_index_find() {  # <entry> -> 0 with _PROOF_HIT the fields of that entry o
   _PROOF_HIT="${i%%$'\n'*}"
 }
 
-# proof_pass_conflict <plan> <record path> <head> -> `head <h>` when a reading of the path stands at another head,
-# else `settled <head>` when a finding event names it: a finding event binds one pass per path. Nothing admits it.
+# proof_pass_conflict <plan> <record path> <head> -> `head <h>` when the path's newest reading stands at another head
+# <h>, else `settled <head>` when a finding event names it.
 proof_pass_conflict() {
   local ev pl
   [ -f "$1" ] || return 0
@@ -2017,8 +2022,8 @@ proof_pass_conflict() {
   { printf '%s\n\034\n' "$ev"; [ -z "$pl" ] || printf '%s\n' "$pl"; } | awk -v rec="$2" -v head="$3" "$(proof_awk)$(proof_bind_awk)"'
     $0 == "\034" { proofs = 1; next }
     !proofs { if (proof_binds($0, rec)) child = 1; next }
-    proof_fields($0) && PROOF_QUESTION != "" { if (PROOF_EVIDENCE == rec && PROOF_HEAD != head && other == "") other = PROOF_HEAD }
-    END { if (other != "") print "head " other; else if (child) print "settled " head }'
+    proof_fields($0) && PROOF_QUESTION != "" { if (PROOF_EVIDENCE == rec) other = PROOF_HEAD }
+    END { if (other != "" && other != head) print "head " other; else if (child) print "settled " head }'
 }
 
 # proof_readings_derived <plan> <tree> -> `<evidence><TAB><written result><TAB><derived result>` per review proof the state
@@ -2275,12 +2280,24 @@ proof_merge_ask() {
 }
 
 # proof_unproven <plan> <tree> <head> -> exit 0, printing why and what is next, when the plan owes a whole run and <head>
-# is not proven (`proof_merge_ask`); the follower's state is named. The release card, the approval and the publish
-# refuse on it, and no word of the person's answers it.
+# is not proven (`proof_merge_ask`), the follower's state named; or when a review question has a change of code past its
+# record's last range unread, each range and record named: a commit of prose or of the release's own documents owes the
+# release check, which the card asks apart. The release card, the approval and the publish refuse on it, and no word of
+# the person's answers it.
 proof_unproven() {
-  [ "$(proof_regression "${1:-}")" != no ] || return 1
-  proof_merge_ask "${1:-}" "${2:-}" "${3:-}" >/dev/null 2>&1; [ $? != 1 ] || return 1
-  printf 'the version %.8s is not proven: %s\n' "${3:-}" "$(_proof_follow_words "$1" "$2" "$3")"
+  local q r u=""
+  if [ "$(proof_regression "${1:-}")" != no ]; then
+    proof_merge_ask "${1:-}" "${2:-}" "${3:-}" >/dev/null 2>&1
+    [ $? = 1 ] || { printf 'the version %.8s is not proven: %s\n' "${3:-}" "$(_proof_follow_words "$1" "$2" "$3")"; return 0; }
+  fi
+  _proof_roots_load
+  while read -r q r; do
+    [ -n "$q" ] && _proof_path_walk "$2" "${r%%..*}" "${r##*..}" \
+      && printf '%s\n' "$_PROOF_WALK" | awk -F'\t' '$1 == "C" && $4 != 1 { f = 1 } END { exit !f }' || continue
+    u="$u${u:+; }$(printf '%s %.8s..%.8s in %s' "$q" "${r%%..*}" "${r##*..}" "$(_proof_last_read "$1" review evidence "$q")")"
+  done <<< "$(facts_state "$1" "$3" 2>/dev/null | awk -F'\t' '$1 == "review" && $5 == "uncovered" && !s[$2]++ { print $2, $6 }')"
+  [ -n "$u" ] || return 1
+  printf 'a change is unread: %s; its reviewer reads that range alone and adds it to the record\n' "$u"
 }
 # _proof_follow_words <plan> <tree> <head> -> the follower's state at <head> and the next step, in one line.
 _proof_follow_words() {

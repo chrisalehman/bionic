@@ -811,6 +811,14 @@ expect_eq "PV-5 …a whole run at the head proves it: publish is not refused on 
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
 fc_plan "$FC_GOOD"; pv_ap 05
 expect_eq "PV-6 …and approve release on it goes on (exit 0), writing the approval" "0|1" "$RC|$(fc_nrel)"
+# fails-when: the release is approved with a change no reviewer has read, or the refusal names no range and no record.
+PV_D="$(s57_commit "$RFC" lib/x.sh 'T4: a change after the reads')"
+fc_plan "$(fc_floor "$PV_D")
+$(fc_reads "$FC_C")"; pv_ap 07
+expect_eq "PV-7 AC-17.3 a whole run proves the head, and the reviews read to C alone: approve release is refused (exit 1), none written, naming the unread range and the record that reads it" \
+  "1|0|yes|yes" "$RC|$(fc_nrel)|$(pv_has "$OUT" "${FC_C:0:8}..${PV_D:0:8}")|$(pv_has "$OUT" 'record/wave-x/adversarial')"
+fc_page --preview
+expect_eq "PV-7b …and the card asks no release, saying why" "yes" "$(fc_has "$(printf '%s' "$FC_OUT" | tr '\n' ' ' | tr -s ' ')" "is not asked: a change is unread")"
 fc_reset; fc_unpage; fc_retype
 
 finish
