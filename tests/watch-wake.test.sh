@@ -153,6 +153,19 @@ expect_eq "W5.a the same world with watch-interval: 30m wakes rather than taking
 expect_contains "W5.b …its line names the key" "watch-interval" "$WK_IV"
 expect_contains "W5.c …and the ceiling to set it under" "20m" "$WK_IV"
 rm -f "$RI/.bionic/config.yaml"
+for wk in FILL SD NT IV; do
+  eval "wk_text=\"\$WK_$wk\""
+  expect_nonempty "P-$wk precondition: the $wk fixture woke with text" "$wk_text"
+  expect_eq "P-$wk.a …one line" "1" "$(wp_lines "$wk_text")"
+  expect_true "P-$wk.b …of at most $WP_MAX characters ($(wp_len "$wk_text")): $wk_text" \
+    test "$(wp_len "$wk_text")" -le "$WP_MAX"
+done
+wk_hold_ok() {  # <label> <wake text> <repo>
+  expect_contains "P4-$1 the met wake offers the hold verb" "hold" "$2"
+  poke "$3" hold w-1 "kept up on purpose"
+  expect_eq "P4-$1.a …and hold, run in its world, accepts the row (exit 0)" "0|held — w-1" "$RC|$(printf '%s' "$OUT" | grep -o 'held — w-1' | head -1)"
+}
+poke "$RR" tick; WK_ROT="$OUT"; wk_hold_ok SD "$WK_SDT" "$RS"; wk_hold_ok RO "$WK_ROT" "$RR"
 # fails-when: the stuck run's QUIET only says its line and owes nothing, so the pass is quiet.
 RSK="$(wp_stuck_world wp-stuck)"; WK_SH="$(git -C "$RSK" rev-parse HEAD)"
 poke "$RSK" tick
@@ -248,13 +261,6 @@ poke "$RNS" tick
 expect_contains "N2.a …and the next tick tells it" "STANDDOWN w-1" "$OUT"
 
 section "§PROMPT: the wake text over each wake fixture is one line of at most 120 characters (AC-9.3)"
-for wk in FILL SD NT IV; do
-  eval "wk_text=\"\$WK_$wk\""
-  expect_nonempty "P-$wk precondition: the $wk fixture woke with text" "$wk_text"
-  expect_eq "P-$wk.a …one line" "1" "$(wp_lines "$wk_text")"
-  expect_true "P-$wk.b …of at most $WP_MAX characters ($(wp_len "$wk_text")): $wk_text" \
-    test "$(wp_len "$wk_text")" -le "$WP_MAX"
-done
 wp_line() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$WP_LIB" "$1"; }
 WP_LONG="$(printf 'agent-%.0s' $(seq 1 34))"
 printf '%s\t%s\t%s\n' FILL 'T3 T4 T5' 'ready with room' STANDDOWN "$WP_LONG" 'met: TaskStop it' NOTIFY 'wé1' 'quiet' \
@@ -278,12 +284,6 @@ wp_news() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2" 0 
 expect_eq "P2.d a finished agent alone is news, and with a writer row waiting for its place it leads" \
   "|bionic watch: STANDDOWN w-1 - met: TaskStop it" "$(wp_line "$TMPROOT/sd.owed")|$(wp_news "$TMPROOT/sd.owed" LANDED)"
 expect_eq "P3 an empty list composes no line" "" "$(wp_line "$TMPROOT/none.owed")"
-wk_hold_ok() {  # <label> <wake text> <repo>
-  expect_contains "P4-$1 the met wake offers the hold verb" "hold" "$2"
-  poke "$3" hold w-1 "kept up on purpose"
-  expect_eq "P4-$1.a …and hold, run in its world, accepts the row (exit 0)" "0|held — w-1" "$RC|$(printf '%s' "$OUT" | grep -o 'held — w-1' | head -1)"
-}
-poke "$RR" tick; WK_ROT="$OUT"; wk_hold_ok SD "$WK_SDT" "$RS"; wk_hold_ok RO "$WK_ROT" "$RR"
 
 section "§HOOK-WAKE: a pass that wakes ends the watcher with the wake code and the pass's line on stderr, and nothing else"
 RHW="$(wh_fill wh-fill)"
