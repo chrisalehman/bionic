@@ -43,6 +43,8 @@
 #   §CAN-RUN   the Step-3 card refuses, every fault at once and each with its fix, a plan whose full run is only a
 #              point, whose design holds no criteria or a criterion with no tier or no Fails when, whose review row's
 #              questions, records or artifact a start would refuse, whose Files hold no path, or whose fix-cap is no number.
+#   §NO-WHOLE-ROW a plan at regression: yes with no task for a whole run is drawn, its card holding no block of whole
+#              runs and no unplanned budget; a test row whose cell carries ` · point` is drawn as an ordinary test row.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -582,5 +584,19 @@ crc "$CR_B" 'fix-cap: lots'
 expect_eq "CR-8 a fix cap that is no number: named" "64|1" "$CRX|$(/usr/bin/grep -c 'REFUSED — fix-cap: reads "lots" under rigor: double, which gives no cap' <<< "$CRC")"
 expect_eq "CR-9 the one check read alone answers the card's faults, and rc 1" "fix-cap: reads \"lots\"|1" \
   "$(bash -c '. "$1" && units_runnable "$2" | cut -c1-21; exit "${PIPESTATUS[0]}"' _ "$PP_LIB/units.sh" "$CRP")|$?"
+
+section "NO-WHOLE-ROW"
+# fails-when: the card refuses a plan at regression: yes for naming no whole run, draws a block of planned whole runs
+# or an unplanned budget, or refuses a test row for its ` · point` tag.
+crc "$CR_B" 'regression: yes'
+expect_eq "NW-1 AC-4.4 a plan at regression: yes whose only row is a build row is drawn (exit 0)" "0|" \
+  "$CRX|$(/usr/bin/grep 'REFUSED' <<< "$CRC" || :)"
+crc "$CR_B"$'\n'"$CR_F" 'regression: yes'
+expect_contains "NW-2-pre a plan with a test row after the build is drawn, its test row with it" "T3" "$(printf '%s\n' "$CRC" | awk '$1 == "T3"')"
+expect_eq "NW-2 AC-4.4 …and its card holds no block of whole runs and no budget of them" "0|0|0" \
+  "$CRX|$(/usr/bin/grep -c 'Whole runs' <<< "$CRC")|$(/usr/bin/grep -c 'unplanned budget' <<< "$CRC")"
+crc "$CR_B"$'\n''| T2 | 6 | test | The run. It proves. · point | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |' 'regression: yes'
+expect_eq "NW-3 a test row at step 6 whose cell carries ' · point' is an ordinary test row: drawn (exit 0), nothing refused" "0|" \
+  "$CRX|$(/usr/bin/grep 'REFUSED' <<< "$CRC" || :)"
 
 finish
