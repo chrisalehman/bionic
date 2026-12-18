@@ -3,7 +3,7 @@
 #
 # The store, `${BIONIC_GATE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate}`, one per machine:
 #   requests/<id>  one file a request, <id> the highest present plus one. Lines: key= kind=<landing|
-#                  work|whole> who=<session id>:<agent> tree= asked= holder=<pid>:<start>; a landing's
+#                  work|follow|whole> who=<session id>:<agent> tree= asked= holder=<pid>:<start>; a landing's
 #                  run: landing= within= record=; handed back: holder=- left=; class=; admitted:
 #                  admitted= promise=<mem>:<cores>:<seconds> load= cpu0=; ended: ended= rc=<n|gone>,
 #                  and by= why= from stop-run; looked=<now> while waiting; run=<epoch>:<run> by each
@@ -17,7 +17,7 @@
 #   marks/<nonce>  THE MARK: agent= sid= at=, written by the suite wall alone (`gate_mark_put`)
 #
 #   gate_ask <kind> <key> [--within <s>] [--class <heavy class>]   rc 0, the id on stdout: admitted.
-#       rc 75: refused by the budget or an admission it cannot confirm (one line on stderr, nothing
+#       rc 75: refused for an admission it carries and cannot confirm (one line on stderr, nothing
 #       filed), or not admitted in time (its turn kept, its holder cleared until the same who asks
 #       again). rc 143: TERM while waiting. rc 2: usage or an unwritable store.
 #   gate_end <id> <rc> [--by <sid> [--why <reason>]]   ends the run, recording its
@@ -30,9 +30,10 @@
 # BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
 #
 # Admission takes the head of the order (whole when nothing admitted is unfinished, then landing, then
-# work, by asked, then id) while gate_usage fits the share and the busy cores, faded promises and its
-# own fit `_gate_share_cores`. Unknown memory admits only into an idle gate; a whole request runs
-# alone. Time is `_res_now`. Bash 3.2.
+# work, then follow, by asked, then id) while gate_usage fits the share and the busy cores, faded promises
+# and its own fit `_gate_share_cores`. Follow is the whole suite's run file by file, last so a merge's
+# check and an agent's test go first and it takes only the room they leave. Unknown memory admits only
+# into an idle gate; a whole request runs alone. Time is `_res_now`. Bash 3.2.
 #
 # [WALL: tests/gate.test.sh]
 
@@ -503,7 +504,7 @@ _gate_head() {
   printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" '
     NF >= 3 {
       if ($1 == "whole") { if (unf > 0) next; r = 0 }
-      else r = ($1 == "landing" ? 1 : 2)
+      else r = ($1 == "landing" ? 1 : ($1 == "follow" ? 3 : 2))
       print r, $2, $3
     }' | sort -n -k1,1 -k2,2 -k3,3 | awk 'NR == 1 { print $3 }'
 }
@@ -678,7 +679,7 @@ _gate_believe() {
 }
 
 # THE ADMISSION CARRIED. An ask carrying BIONIC_GATE_ADMIT asks for the lock until --within ends,
-# then believes it or refuses, rc 75, its line kept for this shell's next gate_budget.
+# then believes it or refuses, rc 75, its line kept for this shell's next gate_refusal.
 _GATE_REFUSED_FOR="" _GATE_REFUSED_LINE="" _G_ADMIT_T0=""
 _gate_admit() {  # <kind> <key> <within> -> rc 0 believed; 75 refused; 1 ask as any other
   local id="$BIONIC_GATE_ADMIT" rc now leg=''
@@ -751,108 +752,14 @@ _gate_marker() {  # the marker's name into _GATE_AGENT, spelt as booked.sh spell
   _GATE_AGENT="${m//[!A-Za-z0-9._+-]/_}"
 }
 
-# THE BUDGET, held at the ask, where a suite starts however it was spelt: the agent's roster row's
-# suites_allowed= and re_executes= (`none` the empty set; no row or neither field holds nothing).
-# A whole run needs run.sh in the set; a suite key is in the set, named by a declared run, or
-# covered by run.sh unless run by a path. Other keys, `main`, a landing's ask and a believed
-# admission are not judged. Folded on a case-blind filesystem. Refused: rc 75, one line.
-_GATE_BUDGET_LINE=""
-_gate_budget_read() {  # <kind> <key> -> rc 0 admitted, 1 refused (_GATE_BUDGET_LINE set)
-  local kind="$1" key="$2" agent sid="${CLAUDE_CODE_SESSION_ID:-}"
-  local c root roster row seg allowed="" stated=no runs="" whole=no blind=0 verdict
-  _GATE_BUDGET_LINE="" _GATE_PLACED=0
-  _gate_who; agent="$_GATE_AGENT"
-  [ "$kind" != landing ] || return 0
-  case "$agent" in ''|main) return 0 ;; esac
-  case "$sid" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
-  case "$key" in
-    */*) case "$key" in *[!A-Za-z0-9._/-]*) return 0 ;; esac
-         case "$key" in [Tt][Ee][Ss][Tt][Ss]/[Rr][Uu][Nn].[Ss][Hh]|*/[Tt][Ee][Ss][Tt][Ss]/[Rr][Uu][Nn].[Ss][Hh]) whole=yes ;; *) return 0 ;; esac ;;
-    *[!A-Za-z0-9._+-]*) return 0 ;;
-    *.[Tt][Ee][Ss][Tt].[Ss][Hh]|[Tt][Ee][Ss][Tt].[Ss][Hh]) : ;;
-    *) return 0 ;;
-  esac
-  _gate_place; c="$_GATE_COMMON"
-  [ -n "$c" ] || return 0
-  case "$c" in
-    */.git) root="${c%/.git}" ;;
-    *) root="$_GATE_TREE"; [ -n "$root" ] || return 0 ;;
-  esac
-  bionic_need roster.sh roster_path && bionic_need fields.sh line_field_v || return 0
-  roster="$(roster_path "$root" "$sid")"
-  { [ -f "$roster" ] && [ ! -L "$roster" ] && [ -r "$roster" ]; } || return 0
-  row="$(GATE_BUDGET_WHO="$agent" awk "$_LINE_FIELDS_AWK"'
-    index($0, "roster-state/") == 1 {
-      nm = line_kv_of($0, "name"); id = line_kv_of($0, "agent_id")
-      sn = nm; gsub(/[^A-Za-z0-9._+-]/, "_", sn)
-      w = ENVIRON["GATE_BUDGET_WHO"]
-      if ((nm != "" && (nm == w || sn == w)) || (id != "" && id == w)) last = $0
-    }
-    END { printf "%s", last }' "$roster" 2>/dev/null)"
-  [ -n "$row" ] || return 0
-  local _seen=" " _k _segs
-  IFS='|' read -r -a _segs <<< "$row"
-  for seg in "${_segs[@]}"; do
-    _k="${seg%%=*}"
-    [ "$_k" != "$seg" ] || continue
-    case "$_seen" in *" $_k "*) continue ;; esac
-    _seen="$_seen$_k "
-    case "$_k" in
-      suites_allowed) allowed="${seg#suites_allowed=}"; [ -z "$allowed" ] || stated=yes ;;
-      re_executes)    runs="${seg#re_executes=}"; runs="${runs//\%7C/|}"; runs="${runs//\%25/%}" ;;
-    esac
-  done
-  [ "$stated" = yes ] || [ -n "$runs" ] || return 0
-  [ "$allowed" != none ] || allowed=""
-  if [ "${_GATE_CB_LOADED:-}" != yes ]; then
-    _GATE_CB_LOADED=no
-    bionic_need cmd-class.sh cmd_case_blind && _GATE_CB_LOADED=yes
-  fi
-  [ "$_GATE_CB_LOADED" != yes ] || ! cmd_case_blind "$root" || blind=1
-  verdict="$(GATE_BUDGET_KEY="$key" GATE_BUDGET_SET="$allowed" GATE_BUDGET_RUNS="$runs" \
-    awk -v whole="$whole" -v blind="$blind" 'BEGIN {
-      k = ENVIRON["GATE_BUDGET_KEY"]; set = " " ENVIRON["GATE_BUDGET_SET"] " "; runs = ENVIRON["GATE_BUDGET_RUNS"]
-      if (blind) { k = tolower(k); set = tolower(set); runs = tolower(runs) }
-      if (whole == "yes") { print (index(set, " run.sh ") ? "ok" : "no"); exit }
-      if (index(set, " " k " ")) { print "ok"; exit }
-      if (index(set, " run.sh ") && k !~ /^(bash|sh|zsh|dash|ksh)_/) { print "ok"; exit }
-      gsub(/[`"\047]/, " ", runs); n = split(runs, W, /[ \t]+/)
-      for (i = 1; i <= n; i++) { w = W[i]; sub(/.*\//, "", w); W[i] = w; if (w == k) { print "ok"; exit } }
-      # A key opening with a shell word and ending in _<entry> is that suite run by a path.
-      if (k ~ /^(bash|sh|zsh|dash|ksh)_/) {
-        m = split(set, E, / +/)
-        for (i = 1; i <= m; i++) if (viaPath(k, E[i])) { print "ok"; exit }
-        for (i = 1; i <= n; i++) if (viaPath(k, W[i])) { print "ok"; exit }
-      }
-      print "no"
-    }
-    function viaPath(k, e,   d) {
-      if (tolower(e) !~ /\.test\.sh$/) return 0
-      d = length(k) - length(e) - 1
-      return d >= 2 && substr(k, d + 1) == "_" e
-    }')"
-  [ "$verdict" = no ] || return 0
-  if [ "$whole" = yes ]; then
-    _GATE_BUDGET_LINE="bionic: suite-run refused at the gate — a whole run is not on ${agent}'s budget; allowed: ${allowed:-(none)} (run your brief's suites; nothing ran)"
-  else
-    _GATE_BUDGET_LINE="bionic: suite-run refused at the gate — $key is not on ${agent}'s budget; allowed: ${allowed:-(none)}${runs:+ $runs} (run only the budgeted suites; nothing ran)"
-  fi
-  return 1
-}
-
-_gate_budget() {  # <kind> <key> — gate_ask's call: rc 0 admitted; 1 refused, its line on stderr
-  _gate_budget_read "$1" "$2" && return 0
-  printf '%s\n' "$_GATE_BUDGET_LINE" >&2
-  return 1
-}
-
-gate_budget() {  # <kind> <key> -> rc 0 admitted; rc 75 refused, the budget's line on stdout
+# gate_refusal <kind> <key> -> rc 75 and the refusal's line on stdout when this shell's last ask of that kind and key
+# was refused for an admission it carried and could not confirm (THE ADMISSION CARRIED); rc 0 else. The runner reads
+# it for a suite's verdict.
+gate_refusal() {
   if [ -n "$_GATE_REFUSED_FOR" ] && [ "$_GATE_REFUSED_FOR" = "${1:-} ${2:-}" ]; then
     printf '%s\n' "$_GATE_REFUSED_LINE"; return 75
   fi
-  _gate_budget_read "${1:-}" "${2:-}" && return 0
-  printf '%s\n' "$_GATE_BUDGET_LINE"
-  return 75
+  return 0
 }
 
 # THE ORDER: the user's words stop every suite. The newest `order: given|lifted <ISO-UTC> "<words>"`
@@ -998,7 +905,7 @@ gate_ask() {
   local who='' id='' noted=0 rc land='' rec='' class='' run='' old w
   _GATE_REFUSED_FOR="" _GATE_REFUSED_LINE="" _G_ADMIT_T0=""
   if [ "$#" -lt 2 ]; then
-    echo "gate: usage: gate_ask <landing|work|whole> <key> [--within <seconds>] [--class <heavy class>]" >&2
+    echo "gate: usage: gate_ask <landing|work|follow|whole> <key> [--within <seconds>] [--class <heavy class>]" >&2
     return 2
   fi
   shift 2
@@ -1009,7 +916,7 @@ gate_ask() {
       *) echo "gate: gate_ask: unknown option $1" >&2; return 2 ;;
     esac
   done
-  case "$kind" in landing|work|whole) ;; *) echo "gate: kind is landing, work or whole, not '$kind'" >&2; return 2 ;; esac
+  case "$kind" in landing|work|follow|whole) ;; *) echo "gate: kind is landing, work, follow or whole, not '$kind'" >&2; return 2 ;; esac
   case "$within" in *[!0-9]*) echo "gate: --within takes whole seconds, not '$within'" >&2; return 2 ;; esac
   [ -z "$class" ] || _gate_class_heavy "$class" || { echo "gate: --class is not a heavy class: '${class:0:20}'" >&2; return 2; }
   key="${key//$'\n'/ }"
@@ -1021,7 +928,7 @@ gate_ask() {
     if [ "$rc" -eq 0 ]; then printf '%s\n' "$BIONIC_GATE_ADMIT"; return 0; fi
     if [ "$rc" -eq 75 ]; then printf '%s\n' "$_GATE_REFUSED_LINE" >&2; return 75; fi
   fi
-  _gate_budget "$kind" "$key" || return 75
+  _GATE_PLACED=0; _gate_who
   who="${CLAUDE_CODE_SESSION_ID:-none}:$_GATE_AGENT"
   if [ "$kind" = landing ] && [ -n "${BIONIC_GATE_LANDING:-}" ]; then
     if _gate_landing_ok "$BIONIC_GATE_LANDING"; then land="$BIONIC_GATE_LANDING"

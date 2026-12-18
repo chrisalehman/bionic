@@ -2283,22 +2283,6 @@ _line_comment_lint() {  # <root> <base> <candidate> -> `<file>:<line> <shapes>` 
   return 1
 }
 
-# A file's code at a commit is the lexer's strip of it, so two commits whose code is equal differ in comments and blank
-# lines alone. Only shell and python are lexed; any other file has no code to compare. A file the commit lacks has
-# none.
-_line_code_at() {  # <root> <commit> <file> -> its code; 1 not lexed · 2 the commit unread
-  local py=0
-  case "$3" in *.sh) ;; *.py) py=1 ;; *) return 1 ;; esac
-  git -C "$1" cat-file -e "$2^{commit}" 2>/dev/null || return 2
-  git -C "$1" cat-file -e "$2:$3" 2>/dev/null || return 0
-  git -C "$1" show "$2:$3" 2>/dev/null | LC_ALL=C awk -v strip=1 -v py="$py" "$_LINE_LEX_AWK"
-}
-line_comments_only() {  # <root> <base> <commit> <file> -> 0 the change to the file is comments alone · 1 code · 2 unread
-  local a b
-  a="$(_line_code_at "$1" "$2" "$4")" && b="$(_line_code_at "$1" "$3" "$4")" || return $?
-  [ "$a" = "$b" ]
-}
-
 # Each landed row's change, `<row> TAB <base> TAB <commit>` in landing order: the row's newest published commit and the
 # base of the candidate that made it, `-` when no candidate names it (a landing git saw). 2 the log unread.
 line_row_landings() {  # <plan>

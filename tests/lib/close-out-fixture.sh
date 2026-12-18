@@ -196,9 +196,16 @@ co_world() { SANDBOX="$1"; mk_fixture fx >/dev/null; }  # <dir> -> <dir>/fx, fx-
 
 # co_world_relocate <world> <dir> -> the world's project at $CO_AS and <dir> made; the run's log keeps its name in the
 # home, which is its record's place in the project.
-co_world_relocate() {
-  world_relocate "$1/fx" "$CO_AS" && world_relocate "$1/fx-wave" "$CO_AS-wave" && mkdir "$CO_AS-archive" && mkdir -p "$2" \
-    && git -C "$CO_AS" worktree repair "$CO_AS-wave" >/dev/null 2>&1
+co_world_relocate() { co_clone "$1/fx" "$CO_AS" && mkdir -p "$2"; }
+
+# co_clone <project> <new project> -> a writable copy of a project, its wave tree and its archive beside it, at the new
+# name, as it stands, a close's writes included: a section that reads on from a close another section ran copies its
+# project rather than running that close again.
+co_clone() {
+  world_relocate "$1" "$2" || return
+  if [ -d "$1-archive" ]; then world_relocate "$1-archive" "$2-archive"; else mkdir "$2-archive"; fi || return
+  [ -d "$1-wave" ] || return 0
+  world_relocate "$1-wave" "$2-wave" && git -C "$2" worktree repair "$2-wave" >/dev/null 2>&1
 }
 
 # Every builder writes the run a version-15 plan holds: the page made the version-15 one by co_page15 <project>, and the run's log

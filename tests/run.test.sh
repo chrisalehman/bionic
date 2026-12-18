@@ -128,6 +128,27 @@ expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run und
   "$(BIONIC_HELD="$RT_HELD" bash -c '. "$1" && _proof_held_dir && printf %s "$_PROOF_HELD_DIR"' _ "$REPO/payload/scripts/lib/proof.sh")|$(: > "$W/held.log"; cd "$W" && BIONIC_HELD="$RT_HELD" bash tests/h.test.sh >/dev/null 2>&1; cat "$W/held.log")"
 expect_eq "H1 the door: started held, the runner runs h green, and h sees no BIONIC_HELD" "0|held=unset" "$(rt_held)"
 expect_eq "H2 --serial: the same" "0|held=unset" "$(rt_held --serial)"
+section "§FOLLOW: a whole run asks the gate per file, kind follow when started as the follower, else work, and asks nothing for itself"
+# The follower's run gives way between files, so a merge's check and an agent's test go first; a whole run never takes the
+# gate alone. fails-when: the whole run files a request of its own (a tests/run.sh key) and its files ride it;
+# BIONIC_TEST_FOLLOW unread or not handed to the workers, so the follower's files ask as work.
+rt_top() { ls "$TMPROOT/gate/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }
+rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sorted
+  local f
+  for f in "$TMPROOT"/gate/requests/[0-9]*; do
+    [ "${f##*/}" -gt "$1" ] 2>/dev/null || continue
+    printf '%s %s\n' "$(sed -n 's/^kind=//p' "$f" | tail -n 1)" "$(sed -n 's/^key=//p' "$f" | tail -n 1)"
+  done | LC_ALL=C sort | paste -sd',' -
+}
+rt_each() { (cd "$W/tests" && ls ./*.test.sh) | sed "s#^\./#$1 #" | LC_ALL=C sort | paste -sd',' -; }
+rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
+RT_TOP="$(rt_top)"
+OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_TEST_FOLLOW=1 bash tests/run.sh 2>&1)"; RC=$?
+expect_eq "FW1 AC-2.4 started as the follower, the whole run asks once per file as kind follow and files nothing for itself (gating line|asks)" \
+  "1|$(rt_each follow)" "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_asks "$RT_TOP")"
+RT_TOP="$(rt_top)"; rt_whole
+expect_eq "FW2 …started otherwise, each file asks as work (asks)" "$(rt_each work)" "$(rt_asks "$RT_TOP")"
+
 section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree, a head not settled or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"
 rt_log() { printf 'run/v1|ev=%s|head=%s|at=2026-10-04T12:30:0%s\n' "$1" "$(git -C "$W" rev-parse HEAD)" "$2" >> "$RT_L"; seal_fixture "$P" "$RT_L"; }
@@ -151,7 +172,6 @@ expect_contains "S7 AC-17.1 …and the refusal names the one repeat and the pers
 section "§REPEAT: a repeat recorded at the settled head is owed its whole run, and that run alone"
 # fails-when: the settled-head refusal reads no repeat, so the repeat's own run is refused under a suite's admission
 # (a detached regression-run runs under booked's work admission); or it admits more than the whole run at that head.
-rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
 rt_refused() { printf '%s\n' "$OUT" | grep -c 'refused — the proof of' || :; }
 RT_N="$(rt_runs)"
 printf 'run/v1|ev=repeat|head=%s|from=%s|by=orchestrator|why=elsewhere|at=2026-10-04T12:30:04Z\n' "$(printf '0%.0s' $(seq 40))" "$(git -C "$W" rev-parse HEAD)" >> "$RT_L"

@@ -16,7 +16,7 @@ cd "$REPO"
 # No git maintenance or gc in a suite's repository: a detached repack races a copy.
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0
 
-# THE GATE. A whole run asks the machine's one gate (lib/gate.sh) once and holds it for its batch; --only and --serial ask per suite and the runner holds nothing, since a writer's door must never take the machine. A tree without the library runs its suites without asking; a store that cannot be written runs them unadmitted, the gate's line saying so.
+# THE GATE. Every suite asks the machine's one gate (lib/gate.sh) for itself and the runner holds nothing: a whole run that took the gate once would hold every merge's check and every agent's test for its length. Started as the follower (BIONIC_TEST_FOLLOW=1) each suite asks as kind follow, last in the gate's order, so the run takes only the room the others leave and gives way between files; else as work. A tree without the library runs its suites without asking; a store that cannot be written runs them unadmitted, the gate's line saying so.
 _GATE_LOADED=""; _GATE_ID=""; _GATE_OWN=0
 _gate_load() {
   if [ -z "$_GATE_LOADED" ]; then
@@ -28,8 +28,8 @@ _gate_load() {
   fi
   [ "$_GATE_LOADED" = yes ]
 }
-# _gate_ask_for <work|whole> <suite label> — asks and waits until admitted; sets _GATE_ID (empty when nothing was asked) and _GATE_OWN (1 when this shell holds the request, 0 when it believed an ancestor's admission). It asks in this shell (`gate_ask_here`) because the gate's cpu0= baseline and gate_end read this shell's `times`; end the request from the same shell.
-# rc 75: the asking agent's budget refused it (lib/gate.sh THE BUDGET): the suite or run is not started and _GATE_REFUSAL holds the budget's line. Any other failure to ask runs unadmitted.
+# _gate_ask_for <work|follow> <suite label> — asks and waits until admitted; sets _GATE_ID (empty when nothing was asked) and _GATE_OWN (1 when this shell holds the request, 0 when it believed an ancestor's admission). It asks in this shell (`gate_ask_here`) because the gate's cpu0= baseline and gate_end read this shell's `times`; end the request from the same shell.
+# rc 75: the gate refused it, an admission carried and not confirmed (lib/gate.sh THE ADMISSION CARRIED): the suite is not started and _GATE_REFUSAL holds the gate's line. Any other failure to ask runs unadmitted.
 _GATE_REFUSAL=""
 _gate_ask_for() {
   local _rc
@@ -39,7 +39,7 @@ _gate_ask_for() {
   _GATE_ID="$GATE_ASK_ID"
   if [ "$_rc" -eq 75 ]; then
     _GATE_ID=""
-    _GATE_REFUSAL="$(gate_budget "$1" "$2")"
+    _GATE_REFUSAL="$(gate_refusal "$1" "$2")"
     [ -n "$_GATE_REFUSAL" ] || _GATE_REFUSAL="bionic: $2 refused at the gate (75); nothing ran"
     return 75
   fi
@@ -80,8 +80,9 @@ if [ "${1:-}" = "--one" ]; then
   _one_queue="${BIONIC_TEST_QUEUE:?run.sh --one is an internal mode}"
   _one_work="${BIONIC_TEST_WORK:?run.sh --one is an internal mode}"
   _one_cmd="$(awk -F'\t' -v l="$_one_label" '$1 == l { print $2; exit }' "$_one_queue")"
-  if ! _gate_ask_for work "$_one_label"; then
-    printf '%s\n' "$_GATE_REFUSAL" | tee "$_one_work/${_one_label}.budget" >"$_one_work/${_one_label}.out"
+  case "${BIONIC_TEST_ASK:-}" in follow) _one_ask=follow ;; *) _one_ask=work ;; esac
+  if ! _gate_ask_for "$_one_ask" "$_one_label"; then
+    printf '%s\n' "$_GATE_REFUSAL" | tee "$_one_work/${_one_label}.gate" >"$_one_work/${_one_label}.out"
     printf '75\n' >"$_one_work/${_one_label}.rc"
     printf '%s\n' "$_one_label" >>"$_one_work/landed"
     exit 0
@@ -117,6 +118,11 @@ else
   unset _BIONIC_TEST_PROGRESS_FILE
 fi
 unset BIONIC_TEST_PROGRESS
+
+# The follower's knob, read once and unset so a nested run inside a suite asks as work; the workers get the kind in BIONIC_TEST_ASK.
+_RUN_ASK=work; [ "${BIONIC_TEST_FOLLOW:-}" != 1 ] || _RUN_ASK=follow
+unset BIONIC_TEST_FOLLOW
+export BIONIC_TEST_ASK="$_RUN_ASK"
 
 # The not-admitted note: a run the gate did not admit ran nothing and exits 0; a caller that must tell it from green (the shim, the poker's regression verb) names a file in BIONIC_NOT_ADMITTED and the runner appends one line. Read once and unset, as the progress knob is.
 _NOT_ADMITTED_NOTE="${BIONIC_NOT_ADMITTED:-}"
@@ -169,6 +175,8 @@ while [ $# -gt 0 ]; do
       echo "                        line per suite as it lands"
       echo "  BIONIC_NOT_ADMITTED   a file to append one line to when the gate admitted"
       echo "                        nothing (the run exits 0 then, having run nothing)"
+      echo "  BIONIC_TEST_FOLLOW=1  the follower's run: each suite asks the gate as kind follow,"
+      echo "                        after merges' checks and agents' tests"
       exit 0
       ;;
     *)
@@ -289,9 +297,9 @@ if ! declare -F pressure_level >/dev/null 2>&1; then
   echo "tests/run.sh: no width oracle — payload/scripts/lib/resources.sh did not load, so pressure_level is not defined. Nothing was run." >&2
   exit 2
 fi
-# _runner_width [sample] [<promised>] — sets JOBS (and _WIDTH, _ceiling): with `sample`, takes one reading into the ring first, then reads the rung against the ceiling, lowered to <promised> cores when the run's admission promised fewer. The one width read and sample site.
+# _runner_width [sample] — sets JOBS (and _WIDTH, _ceiling): with `sample`, takes one reading into the ring first, then reads the rung against the ceiling. The one width read and sample site.
 # The width is the share's room: the rung reads against `gate_width` = floor(share × cores ÷ 100). BIONIC_TEST_JOBS_CEILING is a cap under it, never a raise; a tree without the gate library reads against 8.
-# A whole run reads it after its one admission is granted, with a fresh sample, so a run that waited sizes itself for the machine it was admitted to; --dry-run samples nothing, and --only and --serial hold nothing to wait on, so they read it here.
+# --dry-run samples nothing; every other mode samples once here, and each suite then waits at the gate for its own room.
 _runner_width() {
   if [ "${1:-}" = sample ]; then
     pressure_sample >/dev/null 2>&1 || :
@@ -299,7 +307,6 @@ _runner_width() {
   _WIDTH=8
   if _gate_load && declare -F gate_width >/dev/null 2>&1; then _WIDTH="$(gate_width)"; fi
   case "$_WIDTH" in ''|*[!0-9]*|0) _WIDTH=8 ;; esac
-  if _res_is_uint "${2:-}" && [ "$2" -ge 1 ] && [ "$2" -lt "$_WIDTH" ]; then _WIDTH="$2"; fi
   _ceiling="${BIONIC_TEST_JOBS_CEILING:-$_WIDTH}"
   if _res_is_uint "$_ceiling" && [ "$_ceiling" -gt "$_WIDTH" ]; then _ceiling="$_WIDTH"; fi
   JOBS="$(pressure_level "$_ceiling")"
@@ -309,7 +316,7 @@ _runner_width() {
 JOBS=""
 if [ "$DRY_RUN" -eq 1 ]; then
   _runner_width
-elif [ "$ONLY" -eq 1 ] || [ "$SERIAL" -eq 1 ]; then
+else
   _runner_width sample
 fi
 
@@ -391,7 +398,7 @@ _wall_suite() {
   printf '%s' "$suite"
 }
 
-pass=0; fail=0; failed=""; budget=0
+pass=0; fail=0; failed=""; unjudged=0
 
 _timing() {
   [ "${3:-}" = "0" ] && printf '%s\t%s\n' "$1" "$2" >>"$TMP/measured"
@@ -409,12 +416,12 @@ _lost_command() {
 
 _verdict() {
   local label="$1" rc="$2" out="$3" sig="" lost=""
-  # Refused at the gate's ask by the budget, or by the adoption wall: never run, so no exit status; counted as failed, a budget refusal being one the exit code tells apart.
-  if [ -f "$TMP/${label}.budget" ]; then
-    echo "✗ REFUSED (the budget, at the gate's ask; never run)"
-    fail=$((fail+1)); budget=$((budget+1))
-    failed="${failed}\n    - ${label} (refused by the budget at the gate's ask, never run)"
-    cat "$TMP/${label}.budget"
+  # Refused at the gate's ask, or by the adoption wall: never run, so no exit status; counted as failed, a refusal at the gate being one the exit code tells apart.
+  if [ -f "$TMP/${label}.gate" ]; then
+    echo "✗ REFUSED (at the gate's ask; never run)"
+    fail=$((fail+1)); unjudged=$((unjudged+1))
+    failed="${failed}\n    - ${label} (refused at the gate's ask, never run)"
+    cat "$TMP/${label}.gate"
     return
   fi
   if [ -f "$TMP/${label}.refused" ]; then
@@ -435,7 +442,7 @@ _verdict() {
   if [ "$rc" = "0" ]; then
     echo "✗ FAIL (exited 0; a command it called was not found)"
     failed="${failed}\n    - ${label} (exited 0, but: ${lost})"
-  elif _suite_load && bionic_fork_refused "$out"; then budget=$((budget+1))
+  elif _suite_load && bionic_fork_refused "$out"; then unjudged=$((unjudged+1))
     echo "✗ REFUSED (the machine refused it a process; nothing was judged, run it again)"; failed="${failed}\n    - ${label} (refused a process by the machine, never judged)"
   elif [ -z "$rc" ]; then
     echo "✗ KILLED (no exit status recorded)"
@@ -475,8 +482,8 @@ run() {
     _label "$label"
     start="$(date +%s)"
     # Asked per suite here too, in a subshell: its `$$` is this runner's, which stays alive for the suite, and its `times` hold that suite's children only, which gate_end writes as the cost line's fourth field.
-    ( _gate_ask_for work "$label" \
-        || { printf '%s\n' "$_GATE_REFUSAL" | tee "$TMP/${label}.budget" >"$TMP/${label}.out"; exit 75; }
+    ( _gate_ask_for "$_RUN_ASK" "$label" \
+        || { printf '%s\n' "$_GATE_REFUSAL" | tee "$TMP/${label}.gate" >"$TMP/${label}.out"; exit 75; }
       [ -z "$_GATE_ID" ] || export BIONIC_GATE_ADMIT="$_GATE_ID"
       _scrub_env
       "${_SCRUB_ENV[@]}" "$@" >"$TMP/${label}.out" 2>&1
@@ -515,35 +522,8 @@ if [ "$SERIAL" -eq 0 ]; then
     printf '%s\n' "$label" >>"$LAUNCH"
   done <"$QUEUE"
   _order_labels <"$LAUNCH" | cut -f1 >"$LAUNCH.ordered" && mv "$LAUNCH.ordered" "$LAUNCH"
-  # THE ONE ADMISSION. A whole run asks the gate once, `whole tests/run.sh`, and holds it until its batch is done; every `--one` worker inherits it in BIONIC_GATE_ADMIT, which the gate believes for a descendant of its holder, so workers ask nothing and the width is JOBS. A runner started inside an admission holds nothing of its own (_RUN_GATE_OWN 0). A store that cannot be written leaves _RUN_GATE_ID empty and every worker asks for itself, unadmitted.
-  _RUN_GATE_ID=""; _RUN_GATE_OWN=0
-  if [ "$ONLY" -eq 0 ] && [ -s "$LAUNCH" ]; then
-    if ! _gate_ask_for whole tests/run.sh; then
-      printf '%s\n' "$_GATE_REFUSAL"
-      _not_admitted "the whole run"
-      exit 0
-    fi
-    _RUN_GATE_ID="$_GATE_ID"; _RUN_GATE_OWN="$_GATE_OWN"
-    [ -z "$_RUN_GATE_ID" ] || export BIONIC_GATE_ADMIT="$_RUN_GATE_ID"
-  fi
-  # The width after the grant: a whole run sizes its workers from a fresh sample, with the cores its own admission promised (promise=<mem>:<cores>:<seconds>) as the ceiling; a run believed under another's admission reads the width.
-  _run_promised=""
-  [ "$_RUN_GATE_OWN" -ne 1 ] || _run_promised="$(sed -n 's/^promise=[^:]*:\([0-9]*\).*/\1/p' "$(gate_dir)/requests/$_RUN_GATE_ID" 2>/dev/null | tail -n 1)"
-  [ "$ONLY" -eq 1 ] || _runner_width sample "$_run_promised"
   [ -s "$LAUNCH" ] && xargs -P "$JOBS" -n1 bash "$SELF" --one <"$LAUNCH"
-  # The run's admission ends here, once the batch is done, with 0 when every suite it launched left a 0, else 1. The end is this shell's: its `times` hold the whole run's children, which gate_end writes as the cost line's fourth field.
   _RUN_T1="$(date +%s)"
-  if [ "$_RUN_GATE_OWN" -eq 1 ]; then
-    _run_rc=0
-    while IFS= read -r _run_label; do
-      [ -n "$_run_label" ] || continue
-      [ "$(cat "$TMP/${_run_label}.rc" 2>/dev/null)" = 0 ] || _run_rc=1
-    done <<EOF_RUN_LABELS
-$(cat "$LAUNCH" 2>/dev/null)
-EOF_RUN_LABELS
-    _GATE_ID="$_RUN_GATE_ID"; _GATE_OWN=1
-    _gate_end_for "$_run_rc"
-  fi
   while IFS="$(printf '\t')" read -r label _queued_cmd; do
     [ -n "$label" ] || continue
     _label "$label"
@@ -598,8 +578,8 @@ fi
 echo "$ENV_STAMP"
 if [ "$fail" -ne 0 ]; then
   echo -e "Failed:${failed}"
-  # Every failure a budget refusal: nothing was judged, an ordinary answer (exit 0), and a caller tells "not run" from green by its note, never by the exit. A suite that failed is still exit 1.
-  if [ "$budget" -eq "$fail" ]; then _not_admitted "$(printf '%b' "$failed" | awk 'NF { printf "%s%s", (n++ ? " " : ""), $2 }')"; exit 0; fi
+  # Every failure a refusal that judged nothing: an ordinary answer (exit 0), and a caller tells "not run" from green by its note, never by the exit. A suite that failed is still exit 1.
+  if [ "$unjudged" -eq "$fail" ]; then _not_admitted "$(printf '%b' "$failed" | awk 'NF { printf "%s%s", (n++ ? " " : ""), $2 }')"; exit 0; fi
   exit 1
 fi
 echo "All gating suites green ✓"

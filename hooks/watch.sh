@@ -15,8 +15,7 @@
 #   other   -> `fails=` one more, sleep, pass again; the third in a row wakes FAILED, in its gap
 # A pass is a child ended past its limit (WATCH_PASS_MIN; BIONIC_WATCH_PASS_LIMIT seconds), which fails it. A signal
 # rests the record `killed`; a watcher the record no longer names never wakes.
-# A pass that wakes nothing wakes once on a restart doctor says this session needs
-# (told=). No wake is under 2 s: the platform caps quick wakes.
+# A restart is the pass's to owe, like any act. No wake is under 2 s: the platform caps quick wakes.
 # BIONIC_WATCH_LOOK keeps a pass's look at a run waiting on its request alone.
 # Before the platform's timeout it ends itself: an agent out or the request open (BIONIC_WATCH_PR) wakes once; else it
 # rests. BIONIC_WATCH_DEADLINE (seconds) replaces the span.
@@ -58,7 +57,6 @@ if [ -t 0 ]; then BIONIC_INPUT=""; else BIONIC_INPUT="$(cat)"; fi
 [ -z "$BIONIC_LIB_MISSING" ] || loader_fail_open watch
 
 W_POKER="$(cd "$_bl_dir" 2>/dev/null && pwd -P)/session-poker.sh"
-W_DOCTOR="$BIONIC_LIB/../doctor.sh"
 
 W_SID="$(printf '%s' "$BIONIC_INPUT" | jq -r '[.hook_event_name // "", .session_id // ""] | @tsv' 2>/dev/null)"
 W_EV="${W_SID%%$'\t'*}"; W_SID="${W_SID#*$'\t'}"
@@ -128,24 +126,6 @@ w_failed() {
   printf '%s\n' "$e"
 }
 
-# w_restart -> `<classes>|<reloaded-since>` of the restart this session needs, or nothing.
-w_restart() {
-  bash "$W_DOCTOR" --restart-lines < /dev/null 2>/dev/null \
-    | awk -F'\t' -v s="$W_SID" 'NF >= 5 && $2 == s { print $4 "|" $5; exit }'
-}
-# w_restart_once -> wakes on a restart not yet told; else returns.
-w_restart_once() {
-  local key f line
-  key="$(w_restart)"
-  [ -n "$key" ] && [ "$key" != "$(watch_told_key "$W_ROOT" "$W_SID")" ] || return 0
-  f="$(mktemp "${TMPDIR:-/tmp}/bionic-watch.XXXXXX" 2>/dev/null)" || return 0
-  watch_owe "$f" restart "" "$WATCH_RESTART_ACT"
-  line="$(watch_wake_line "$f")"; rm -f "$f"
-  [ -n "$line" ] || return 0
-  watch_told "$W_ROOT" "$W_SID" "$$" "$key" >/dev/null 2>&1
-  w_wake "$line"
-}
-
 while :; do
   watch_holds "$W_ROOT" "$W_SID" "$$" || exit 0
   if [ -n "$W_CLI" ]; then
@@ -171,20 +151,13 @@ while :; do
       W_KEYS="$(sed -n 2p "$W_PO")"; W_LINE="${W_LINE%%$'\n'*}"
       if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" "$W_LINE" 2>/dev/null || [ -n "$W_JOINED" ]; then
         if [ -z "$W_JOINED" ] && W_JOIN="$(watch_join_left "$W_ROOT" "$W_SID")"; then W_JOINED=1
-        else
-          case " $W_KEYS " in
-            *" restart: "*)
-              W_KEY="$(w_restart)"
-              [ -z "$W_KEY" ] || watch_told "$W_ROOT" "$W_SID" "$$" "$W_KEY" >/dev/null 2>&1 ;;
-          esac
-          w_wake "$W_LINE"
-        fi
+        else w_wake "$W_LINE"; fi
       fi
-      [ -n "$W_JOIN" ] || w_restart_once; W_WAIT="" ;;
+      W_WAIT="" ;;
     "$WATCH_RC_REST"|"$WATCH_RC_QUIET")
       watch_owed "$W_ROOT" "$W_SID" "$$" "" "$W_IV" 2>/dev/null
       engaged_session "$W_ROOT" "$W_SID" || w_rest delivered
-      w_restart_once; W_WAIT=""; [ "$W_RC" != "$WATCH_RC_REST" ] || W_WAIT=person ;;
+      W_WAIT=""; [ "$W_RC" != "$WATCH_RC_REST" ] || W_WAIT=person ;;
     *)
       W_N="$(watch_fails "$W_ROOT" "$W_SID" "$$" +)" || W_N=0
       if [ "$W_N" -ge "$WATCH_FAILS_WAKE" ]; then

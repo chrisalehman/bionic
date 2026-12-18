@@ -1051,11 +1051,11 @@ poker_verb_known_limits_part() {
 # release-note [--at <commit>] [--on <instant>] [<plan>] prints the entry's `### The landing numbers` block: one line
 # naming the head and the instant, then `landing_report`'s line and rows and `run_counts`'s line in a fence, folded over
 # the lines written at or before the instant (a line with none is kept), so a block renders the same whenever it is
-# rendered again. The
+# rendered again; from release 2.13.0 the fence ends with `release_figures`'s lines. The
 # head is the working branch's (`proof_branch_head`), else the checkout's, or --at's; the instant now, or --on's. The
 # release check renders it again and holds the entry to it.
   poker_verb_release_note() {
-    local at="" on="" arg="" plan root head body counts
+    local at="" on="" arg="" plan root head body counts figs ver
     local use="release-note takes --at <commit> and --on <YYYY-MM-DDTHH:MM:SSZ> at most once each, and at most one plan."
     while [ $# -gt 0 ]; do
       case "$1" in
@@ -1105,7 +1105,15 @@ poker_verb_known_limits_part() {
       die "REFUSED — the run's counts cannot be folded from its facts, so no block is printed. Run again: bash ${HOOK_DIR}/session-poker.sh release-note $plan --at $head --on $on"
       exit 2
     fi
-    printf '### The landing numbers\n\n`landing-report --rows` at %s on %s:\n\n```\n%s\n%s\n```\n' "$head" "$on" "$body" "$counts"
+    figs=""
+    ver="$(plan_frontmatter_get "$plan" release 2>/dev/null)"
+    if [ -n "$ver" ] && bionic_need detect.sh version_compare && [ "$(version_compare "$ver" 2.13.0)" != lag ]; then
+      figs="$(release_figures "$plan" "$root" "$head" "$on")" || {
+        die "REFUSED — the run's log cannot be read for the entry's figures, so no block is printed. Run again: bash ${HOOK_DIR}/session-poker.sh release-note $plan --at $head --on $on"
+        exit 2; }
+      figs=$'\n'"$figs"
+    fi
+    printf '### The landing numbers\n\n`landing-report --rows` at %s on %s:\n\n```\n%s\n%s%s\n```\n' "$head" "$on" "$body" "$counts" "$figs"
     exit 0
   }
 

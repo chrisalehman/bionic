@@ -179,6 +179,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add inherited <suite>   run that suite file, red in the regression's whole run, at the plan's base in a scratch tree: red there too is inherited debt, written as an inherited: line; green there is a regression, refused"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add review <record> --question <evidence|adversarial|structure> --reader <roster name>   record a review: the review proof with the question, reviewer, result and scope"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add walk <record>   register the walk: its | AC | verdict | why | table and one verdict: line, read as the critic's; one walk proof and one proof naming each CONFIRMED criterion go to the run's log, the plan unwritten; a record that leaves out a criterion the standing walk confirms is refused; one ev=walk line goes to the landing record"
+  die "  bash ${HOOK_DIR}/session-poker.sh record-check <record> [<evidence|adversarial|structure>]   hold a review, walk or verdict record to the form proof-add holds it to, and write nothing: a path, or one under the docs root (record/<wave>/<file>.md); the question defaults to the record's own question: line; a review's reader, head and calls, and a walk's criteria, are held only at registration"
   die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all>   record the person's answer to that question's waiver ask, or of all three, at the working head, one waiver event each in the run's log; with no ask open it opens one and records nothing"
   die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> ['<why>']   record the person's answer to that criterion's waiver ask: one waiver event naming it in the run's log, which discharges it; with no ask open it opens one and records nothing"
   die "  bash ${HOOK_DIR}/session-poker.sh release-check   run .bionic/config.yaml's release-check: command from the last release to the working head; record its log and a kind=check proof line, result=fail on a non-zero exit"
@@ -659,6 +660,13 @@ $1"; shift ;;
     case "${1##*#}" in *[!0123456789]*) usage "finding-move: '$1' is not <record>#<n>." ;; esac
     FM_ID="$1"; FM_TO="$2"; FM_WHY_RAW=""
     [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || FM_WHY_RAW="$3"
+    ;;
+  # record-check <record> [<question>]: the record's form is the verb's refusal (1).
+  record-check)
+    RK_USAGE="record-check takes the record's path and, optionally, the question it answers (evidence, adversarial or structure), as in: record-check record/wave-01-x/critic-structure.md structure."
+    { [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ]; } || usage "$RK_USAGE"
+    case "${2:-}" in ''|evidence|adversarial|structure) ;; *) usage "$RK_USAGE" ;; esac
+    RK_REC="$1"; RK_Q="${2:-}"
     ;;
   release-check)
     [ $# -eq 0 ] || usage "release-check takes no arguments: it runs from the nearest tag reachable from the plan's integration-branch that is a proper ancestor of the working head (else its base-sha) to that head."
@@ -1808,6 +1816,7 @@ case "$VERB" in
   waive) poker_verb_waive "$@" ;;
   finding-move) poker_verb_finding_move "$@" ;;
   release-check) poker_verb_release_check "$@" ;;
+  record-check) poker_verb_record_check ;;
   regression-run) poker_verb_regression_run "$@" ;;
   landing-report) poker_verb_landing_report "$@" ;;
   release-note) poker_verb_release_note "$@" ;;

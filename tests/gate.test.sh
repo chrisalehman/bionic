@@ -72,7 +72,7 @@ if [ "${COUNT:-0}" = 1 ]; then   # <name>.count: lock, scan, look
 fi
 if [ "${RUNNER:-0}" = 1 ]; then
   gate_ask_here gate-id "$kind" "$key" --within "$within" 2>"$d/$n.err"; rc=$?; id="$GATE_ASK_ID"
-  [ "$rc" != 75 ] || gate_budget "$kind" "$key" > "$d/$n.budget"
+  [ "$rc" != 75 ] || gate_refusal "$kind" "$key" > "$d/$n.refusal"
 else
   id="$(gate_ask "$kind" "$key" --within "$within" ${CLASS:+--class "$CLASS"} 2>"$d/$n.err")"; rc=$?
 fi
@@ -745,27 +745,46 @@ expect_eq "TM.7 …so the next ask ends it rc=gone and takes a fresh number — 
   "3|1000|gone" "$TR_NEXT"
 reap
 
-section "§WHOLE-HOLDER — a detached whole run, held by regression@<h8> with budget run.sh, is admitted alone when nothing is unfinished and waits while a landing runs"
-# regression-run --detach starts the regression as the roster object `regression@<h8>`, whose one suite is run.sh; its
-# runner asks the gate kind whole, as booked.sh spells the name (`regression_<h8>`). The fixture is a real repository with
-# a roster; the askers are real processes asking from inside
-# it, so the budget is read where the gate reads it. fails-when: the budget does not read the row by
-# the name booked.sh spells, a whole run is admitted beside another run, or a whole run passes a
-# landing that is still running.
+section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served after both; a whole ask still runs alone"
+# The object `regression@<h8>` asks as booked.sh spells the name (`regression_<h8>`). Its runner asks once per file as
+# kind follow, so a merge's check and an agent's test go on beside it and go first when they wait; a whole ask keeps
+# its alone admission. The fixture is a real repository; the askers are real processes asking from inside it.
+# fails-when: a follow ask refused; a landing, a work ask or a landing's width held beside an admitted follow; a waiting
+# follow served before a waiting landing or work ask; a whole ask admitted beside another run, or passing a landing
+# that is still running.
 fresh whole-holder
 world_machine 8 8192 30 0.3
 world_cost h 30
 world_cost k 30
-WH_P="$D/proj"; mkdir -p "$WH_P/.bionic/tmp"; git -C "$WH_P" init -q
-{ roster_header
-  roster_row_fixture session="$WORLD_SID" status=run name=regression@0123abcd agent_id= subagent_type=bionic:test-runner \
-    suites_allowed=run.sh suites_source=DECLARED waiver="a whole run regression-run started detached"
-  roster_row_fixture session="$WORLD_SID" status=run name=regression@89abcdef agent_id= subagent_type=bionic:test-runner \
-    suites_allowed=a.test.sh suites_source=DECLARED waiver="a whole run regression-run started detached"
-} > "$WH_P/.bionic/tmp/roster-$WORLD_SID.state"
+world_cost stop.test.sh 30
+WH_P="$D/proj"; mkdir -p "$WH_P"; git -C "$WH_P" init -q
 WH_HERE="$(pwd -P)"; cd "$WH_P" || exit 1
+AGENT=regression_0123abcd HOLD=1 ask_bg wf follow stop.test.sh 0; wait_for 20 has wf.rc
+expect_eq "WF.1 a file of regression@<h8>'s whole run, asked kind follow, is admitted (rc|kind)" \
+  "0|follow" "$(rc_of wf)|$(field "$(id_of wf)" kind)"
+WF_WIDTH="$(wask LW)"
+BIONIC_GATE_LANDING=LW HOLD=1 ask_bg wfl landing k 0; wait_for 20 has wfl.rc
+HOLD=1 ask_bg wfw work h 0; wait_for 20 has wfw.rc
+expect_eq "WF.2 AC-2.4 beside the admitted follow a landing's width ask answers room, and a landing and a work ask are admitted (width|landing|work)" \
+  "yes|0|0" "$(printf '%s' "$WF_WIDTH" | awk -F'|' '$2 == 0 && $1 + 0 > 0 { print "yes"; exit } { print "no:" $0 }')|$(rc_of wfl)|$(rc_of wfw)"
+release wf; release wfl; release wfw
+world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
+for a in f1:follow w1:work l1:landing; do
+  BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LW HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
+  wait_for 20 asked_by "${a%:*}"; world_tick 5
+done; wait_for 20 looked f1 w1 l1
+expect_eq "WF.3 three asks at load 16, the follow asked first: all wait (rc rc rc|kinds)" "none none none|follow work landing" \
+  "$(rc_of f1) $(rc_of w1) $(rc_of l1)|$(field "$(req_of f1)" kind) $(field "$(req_of w1)" kind) $(field "$(req_of l1)" kind)"
+printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has l1.rc; wait_for 20 looked f1 w1
+expect_eq "WF.4 the load falls: the landing is admitted first; the work and the older follow wait (l1|w1|f1)" "0|none|none" \
+  "$(rc_of l1)|$(rc_of w1)|$(rc_of f1)"
+release l1; wait_for 20 has w1.rc; world_tick 1; wait_for 20 looked f1
+expect_eq "WF.5 the landing ended: the work ask is admitted before the older follow (w1|f1)" "0|none" "$(rc_of w1)|$(rc_of f1)"
+release w1; wait_for 20 has f1.rc
+expect_eq "WF.6 the work ended: the follow is admitted last (f1)" "0" "$(rc_of f1)"
+release f1; world_machine 8 8192 30 0.3
 AGENT=regression_0123abcd HOLD=1 ask_bg wh1 whole tests/run.sh 0; wait_for 20 has wh1.rc
-expect_eq "WH.1 nothing unfinished: regression@<h8>'s whole ask under budget run.sh is admitted (rc|kind)" \
+expect_eq "WH.1 nothing unfinished: regression@<h8>'s whole ask is admitted (rc|kind)" \
   "0|whole" "$(rc_of wh1)|$(field "$(id_of wh1)" kind)"
 expect_eq "WH.2 …alone: a work ask beside it waits, and its request is filed (rc|filed)" "75|yes" \
   "$(ask_fg wx work h 0 | tail -n 1)|$(asked_by wx && echo yes || echo no)"
@@ -782,19 +801,13 @@ expect_eq "WH.3-pre a landing is admitted and still running" "0" "$(rc_of wl)"
 AGENT=regression_0123abcd ask_fg wh2 whole tests/run.sh 0 >/dev/null
 expect_eq "WH.3 while the landing runs the whole ask is not admitted: it waits its turn, its request filed kind whole (rc|kind)" \
   "75|whole" "$(rc_of wh2)|$(field "$(newest_req)" kind)"
-expect_absent "WH.3b …a wait for room, not the budget's refusal" "not on regression_0123abcd's budget" "$(cat "$D/wh2.err" 2>/dev/null)"
 release wl
 AGENT=regression_0123abcd ask_fg wh3 whole tests/run.sh 0 >/dev/null
 expect_eq "WH.4 the landing ended: the same whole ask is admitted" "0" "$(rc_of wh3)"
 ( . "$GATE_LIB" 2>/dev/null; gate_end "$(id_of wh3)" 0 ) >/dev/null 2>&1
-AGENT=regression_89abcdef ask_fg wb whole tests/run.sh 0 >/dev/null
-expect_eq "WH.5 control: an object whose budget does not name run.sh is refused its whole run (75)" "75" "$(rc_of wb)"
-expect_contains "WH.5b …by the budget, naming the object as booked.sh spells it" \
-  "a whole run is not on regression_89abcdef's budget" "$(cat "$D/wb.err" 2>/dev/null)"
-# A suite of the whole run, asked by its own name, runs under the run's admission when the gate believes the id handed
-# down; a belief that cannot be made leaves the ask to the budget, so here the id is not
-# handed down (CHILD_ADMIT=-) and the worker is the holder's own child. fails-when: the budget admits a
-# suite key only by its name, so the run's own budget, run.sh, refuses a suite of that run (rc 75).
+# A suite of the whole run, asked by its own name, runs under the run's admission: here the id is not handed down
+# (CHILD_ADMIT=-) and the worker is the holder's own child. fails-when: the worker files a request of its own, which
+# waits behind its own run.
 for WS in stop.test.sh runner-width.test.sh; do
   WSN="ws-${WS%%.*}"
   AGENT=regression_0123abcd HOLD=1 CHILD="$WSN" CHILD_KIND=work CHILD_KEY="$WS" CHILD_ADMIT=- \
@@ -804,13 +817,6 @@ for WS in stop.test.sh runner-width.test.sh; do
     "0|0|yes" "$(rc_of "$WSN-run")|$(rc_of "$WSN")|$([ -n "$(id_of "$WSN")" ] && [ "$(id_of "$WSN")" = "$(id_of "$WSN-run")" ] && echo yes || echo no)"
   release "$WSN-run"
 done
-AGENT=regression_89abcdef ask_fg wn work stop.test.sh 0 >/dev/null
-expect_eq "WH.7 control: an object whose budget names a.test.sh is refused stop.test.sh (75)" "75" "$(rc_of wn)"
-expect_contains "WH.7b …by the budget, naming the suite" \
-  "stop.test.sh is not on regression_89abcdef's budget" "$(cat "$D/wn.err" 2>/dev/null)"
-AGENT=regression_89abcdef ask_fg wa work a.test.sh 0 >/dev/null
-expect_eq "WH.7c …and is admitted its own a.test.sh (0)" "0" "$(rc_of wa)"
-( . "$GATE_LIB" 2>/dev/null; gate_end "$(id_of wa)" 0 ) >/dev/null 2>&1
 cd "$WH_HERE" || exit 1
 reap
 
@@ -891,7 +897,7 @@ CA_LINE="carries admission $(id_of ca2-run), admitted and not ended, and cannot 
 expect_eq "CA.2 a worker that cannot have the lock within its time limit is refused, filing nothing (run rc|suite rc|requests filed)" \
   "0|75|$((CA_N + 1))" "$(rc_of ca2-run)|$(rc_of ca2)|$(nreq)"
 expect_contains "CA.2b …with one line naming the admission it carried and the leg that failed" "$CA_LINE" "$(cat "$D/ca2.err" 2>/dev/null)"
-expect_contains "CA.2c …and the runner's gate_budget prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca2.budget" 2>/dev/null)"
+expect_contains "CA.2c …and the runner's gate_refusal prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca2.refusal" 2>/dev/null)"
 release ca2-run
 
 CA_N="$(nreq)"
@@ -902,7 +908,7 @@ CA_LINE="carries admission $(id_of ca3-run), admitted and not ended, and cannot 
 expect_eq "CA.3 a worker whose ancestor walk reads nothing is refused, filing nothing (run rc|suite rc|requests filed)" \
   "0|75|$((CA_N + 1))" "$(rc_of ca3-run)|$(rc_of ca3)|$(nreq)"
 expect_contains "CA.3b …with one line naming the admission, its holder and the walk's empty answer" "$CA_LINE" "$(cat "$D/ca3.err" 2>/dev/null)"
-expect_contains "CA.3c …and the runner's gate_budget prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca3.budget" 2>/dev/null)"
+expect_contains "CA.3c …and the runner's gate_refusal prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca3.refusal" 2>/dev/null)"
 release ca3-run
 
 CA_N="$(nreq)"

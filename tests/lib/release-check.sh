@@ -2,7 +2,7 @@
 set +x +v
 # tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
-# FOURTEEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
+# FIFTEEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
@@ -13,7 +13,7 @@ set +x +v
 #      states none, or `-`, is refused for a release at or past LIM_RULE_FROM only. No plan, or no stated deferral,
 #      passes with one `known-limits:` line. A sentence, or a plan's standing findings, that cannot be read, the run's kept
 #      state unread, is one line naming its id or plan, and the check is exit 2: a load that failed never reads as a deferral with no sentence.
-#      Checks 3, 4 and 13 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its
+#      Checks 3, 4, 13 and 15 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its
 #      entry equal to the head's, each failing line is printed after `<prefix>: note — ` and the check passes.
 #   4. the landing numbers: the entry's `### The landing numbers` fenced block must equal, field for field except
 #      `killed=`, what the head's own `hooks/session-poker.sh release-note --at <head> --on <instant> <plan>` prints; a landing the head
@@ -42,6 +42,7 @@ set +x +v
 #      stated at a head equal to `--count` there, a command's ceiling equal to SC_CEILING's. A pass prints one `figures:` line.
 #  14. no command takes the person's words (`words_check`): the tool reads them from the conversation's record. A pass
 #      prints one `words:` line.
+#  15. the measured figures: from FIGS_RULE_FROM on, the entry's landing numbers state each figure beside 2.12.0's (`figs_check`).
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -308,6 +309,31 @@ nums_check() {
   [ "$bad" -ne 0 ] || echo "landing-numbers: $ver agrees with the landing report at $h12"
   return "$bad"
 }
+FIGS_RULE_FROM=2.13.0
+FIGS_STANDING="run-seconds file-seconds files-over-300 tests-characters alerts-answered fix-to-ready-seconds"
+# figs_check <version> <changelog text> -> from FIGS_RULE_FROM on, each measured figure the entry's landing numbers state
+# beside 2.12.0's, a line `figure: <label> · 2.12.0 <was> · now <now>` with both values read: the six the verb
+# measures, and a line of the record's figures.tsv each. A label that is missing or states `-` is refused, one line.
+figs_check() {
+  local ver="$1" cl="$2" fence plan log labels l n=0 bad=0
+  lim_version_at_least "$ver" "$FIGS_RULE_FROM" || return 0
+  fence="$(nums_fence "$(entry_part "$cl" "$ver" 'The landing numbers')")"
+  labels="$(printf '%s\n' $FIGS_STANDING)"
+  rel_load "the figures check" || return 2
+  plan="$(rel_plans "$ver" | head -n 1)"
+  if [ -n "$plan" ] && bionic_need reader.sh reader_log && log="$(reader_log "$plan" 2>/dev/null)" && [ -f "${log%/*}/figures.tsv" ]; then
+    labels="$labels
+$(awk -F'\t' '$1 != "" { print $1 }' "${log%/*}/figures.tsv")"
+  fi
+  while IFS= read -r l; do
+    n=$(( n + 1 ))
+    printf '%s\n' "$fence" | awk -v p="figure: $l · 2.12.0 " 'index($0, p) == 1 { split(substr($0, length(p) + 1), a, " · now ")
+      if (a[1] !~ /^-?$/ && a[2] !~ /^-?$/) ok = 1 } END { exit !ok }' \
+      || { echo "release-check: the landing numbers of $ver hold no figure $l beside 2.12.0's"; bad=1; }
+  done <<< "$labels"
+  [ "$bad" -ne 0 ] || echo "figures-stated: $ver states $n figures beside 2.12.0's"
+  return "$bad"
+}
 # size_lines -> tests/lib/size.ceiling as the head holds it.
 size_lines() { git show "$head:tests/lib/size.ceiling" 2>/dev/null; }
 # ceiling <name> <the release's number> -> CEIL and CEIL_WHO: the number tests/lib/size.ceiling states for <name> at the
@@ -495,6 +521,7 @@ entry_rule() {
 if [ -n "$chg_version" ]; then
   ( set +u; entry_rule lim_check known-limits "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule nums_check landing-numbers "$chg_version" "$changelog" ); fold_rc $?
+  ( set +u; entry_rule figs_check figures-stated "$chg_version" "$changelog" ); fold_rc $?
 fi
 # size_card <verb> [<budget>] -> what `card.sh <verb>` prints for the newest open run under the project; 1 with none.
 size_card() {
