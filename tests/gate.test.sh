@@ -745,7 +745,7 @@ expect_eq "TM.7 …so the next ask ends it rc=gone and takes a fresh number — 
   "3|1000|gone" "$TR_NEXT"
 reap
 
-section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served with work by the time asked and after a landing; a whole ask still runs alone"
+section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served after both; a whole ask still runs alone"
 # The object `regression@<h8>` asks as booked.sh spells the name (`regression_<h8>`). Its runner asks once per file as
 # kind follow, so a merge's check and an agent's test go on beside it, a landing goes before it, and it takes its turn
 # with work by the time asked, so a long wait ends; a whole ask keeps its alone admission.
