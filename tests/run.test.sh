@@ -12,6 +12,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/roster-row.sh"
 
 REPO="$BIONIC_SCRIPTS_DIR"
 POKER="${RUN_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
@@ -128,6 +129,36 @@ expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run und
   "$(BIONIC_HELD="$RT_HELD" bash -c '. "$1" && _proof_held_dir && printf %s "$_PROOF_HELD_DIR"' _ "$REPO/payload/scripts/lib/proof.sh")|$(: > "$W/held.log"; cd "$W" && BIONIC_HELD="$RT_HELD" bash tests/h.test.sh >/dev/null 2>&1; cat "$W/held.log")"
 expect_eq "H1 the door: started held, the runner runs h green, and h sees no BIONIC_HELD" "0|held=unset" "$(rt_held)"
 expect_eq "H2 --serial: the same" "0|held=unset" "$(rt_held --serial)"
+section "§FOLLOW: a whole run asks the gate per file, kind follow when started as the follower, else work, and asks nothing for itself; one not on its asker's budget runs nothing"
+# The follower's run gives way between files, so a merge's check and an agent's test go first; a whole run never takes the
+# gate alone. fails-when: the whole run files a request of its own (a tests/run.sh key) and its files ride it;
+# BIONIC_TEST_FOLLOW unread or not handed to the workers, so the follower's files ask as work; the budget's refusal of a
+# whole run dropped, so an agent whose budget names one suite starts the others.
+rt_top() { ls "$TMPROOT/gate/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }
+rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sorted
+  local f
+  for f in "$TMPROOT"/gate/requests/[0-9]*; do
+    [ "${f##*/}" -gt "$1" ] 2>/dev/null || continue
+    printf '%s %s\n' "$(sed -n 's/^kind=//p' "$f" | tail -n 1)" "$(sed -n 's/^key=//p' "$f" | tail -n 1)"
+  done | LC_ALL=C sort | paste -sd',' -
+}
+rt_each() { (cd "$W/tests" && ls ./*.test.sh) | sed "s#^\./#$1 #" | LC_ALL=C sort | paste -sd',' -; }
+rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
+RT_TOP="$(rt_top)"
+OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_TEST_FOLLOW=1 bash tests/run.sh 2>&1)"; RC=$?
+expect_eq "FW1 AC-2.4 started as the follower, the whole run asks once per file as kind follow and files nothing for itself (gating line|asks)" \
+  "1|$(rt_each follow)" "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_asks "$RT_TOP")"
+RT_TOP="$(rt_top)"; rt_whole
+expect_eq "FW2 …started otherwise, each file asks as work (asks)" "$(rt_each work)" "$(rt_asks "$RT_TOP")"
+{ bash -c '. "$1" && roster_header' _ "$REPO/payload/scripts/lib/roster.sh"
+  roster_row_fixture session="$SID" status=run name=imp-x agent_id= subagent_type=bionic:implementor suites_allowed=x.test.sh suites_source=DECLARED
+} > "$W/.bionic/tmp/roster-$SID.state"
+RT_TOP="$(rt_top)"; RT_N="$(rt_runs)"
+OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_GATE_AGENT=imp-x bash tests/run.sh 2>&1)"; RC=$?
+expect_eq "FW3 a whole run not on imp-x's budget is refused before any file asks: exit 0, the budget's line, no request, x never ran" \
+  "0|yes||$RT_N" "$RC|$(printf '%s\n' "$OUT" | grep -q "a whole run is not on imp-x's budget" && echo yes)|$(rt_asks "$RT_TOP")|$(rt_runs)"
+rm -f "$W/.bionic/tmp/roster-$SID.state"
+
 section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree, a head not settled or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"
 rt_log() { printf 'run/v1|ev=%s|head=%s|at=2026-10-04T12:30:0%s\n' "$1" "$(git -C "$W" rev-parse HEAD)" "$2" >> "$RT_L"; seal_fixture "$P" "$RT_L"; }
@@ -151,7 +182,6 @@ expect_contains "S7 AC-17.1 …and the refusal names the one repeat and the pers
 section "§REPEAT: a repeat recorded at the settled head is owed its whole run, and that run alone"
 # fails-when: the settled-head refusal reads no repeat, so the repeat's own run is refused under a suite's admission
 # (a detached regression-run runs under booked's work admission); or it admits more than the whole run at that head.
-rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
 rt_refused() { printf '%s\n' "$OUT" | grep -c 'refused — the proof of' || :; }
 RT_N="$(rt_runs)"
 printf 'run/v1|ev=repeat|head=%s|from=%s|by=orchestrator|why=elsewhere|at=2026-10-04T12:30:04Z\n' "$(printf '0%.0s' $(seq 40))" "$(git -C "$W" rev-parse HEAD)" >> "$RT_L"

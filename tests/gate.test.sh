@@ -745,17 +745,19 @@ expect_eq "TM.7 …so the next ask ends it rc=gone and takes a fresh number — 
   "3|1000|gone" "$TR_NEXT"
 reap
 
-section "§WHOLE-HOLDER — a detached whole run, held by regression@<h8> with budget run.sh, is admitted alone when nothing is unfinished and waits while a landing runs"
-# regression-run --detach starts the regression as the roster object `regression@<h8>`, whose one suite is run.sh; its
-# runner asks the gate kind whole, as booked.sh spells the name (`regression_<h8>`). The fixture is a real repository with
-# a roster; the askers are real processes asking from inside
-# it, so the budget is read where the gate reads it. fails-when: the budget does not read the row by
-# the name booked.sh spells, a whole run is admitted beside another run, or a whole run passes a
-# landing that is still running.
+section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8> with budget run.sh, ask kind follow: admitted beside a landing and work, served after both; a whole ask still runs alone"
+# The roster object `regression@<h8>`, whose one suite is run.sh, asks as booked.sh spells the name (`regression_<h8>`).
+# Its runner asks once per file as kind follow, so a merge's check and an agent's test go on beside it and go first when
+# they wait; a whole ask keeps its alone admission. The fixture is a real repository with a roster; the askers are real
+# processes asking from inside it, so the budget is read where the gate reads it. fails-when: a follow ask refused under
+# budget run.sh; a landing, a work ask or a landing's width held beside an admitted follow; a waiting follow served before
+# a waiting landing or work ask; the budget not reading the row by the name booked.sh spells; a whole ask admitted beside
+# another run, or passing a landing that is still running.
 fresh whole-holder
 world_machine 8 8192 30 0.3
 world_cost h 30
 world_cost k 30
+world_cost stop.test.sh 30
 WH_P="$D/proj"; mkdir -p "$WH_P/.bionic/tmp"; git -C "$WH_P" init -q
 { roster_header
   roster_row_fixture session="$WORLD_SID" status=run name=regression@0123abcd agent_id= subagent_type=bionic:test-runner \
@@ -764,6 +766,30 @@ WH_P="$D/proj"; mkdir -p "$WH_P/.bionic/tmp"; git -C "$WH_P" init -q
     suites_allowed=a.test.sh suites_source=DECLARED waiver="a whole run regression-run started detached"
 } > "$WH_P/.bionic/tmp/roster-$WORLD_SID.state"
 WH_HERE="$(pwd -P)"; cd "$WH_P" || exit 1
+AGENT=regression_0123abcd HOLD=1 ask_bg wf follow stop.test.sh 0; wait_for 20 has wf.rc
+expect_eq "WF.1 a file of regression@<h8>'s whole run, asked kind follow under budget run.sh, is admitted (rc|kind)" \
+  "0|follow" "$(rc_of wf)|$(field "$(id_of wf)" kind)"
+WF_WIDTH="$(wask LW)"
+BIONIC_GATE_LANDING=LW HOLD=1 ask_bg wfl landing k 0; wait_for 20 has wfl.rc
+HOLD=1 ask_bg wfw work h 0; wait_for 20 has wfw.rc
+expect_eq "WF.2 AC-2.4 beside the admitted follow a landing's width ask answers room, and a landing and a work ask are admitted (width|landing|work)" \
+  "yes|0|0" "$(printf '%s' "$WF_WIDTH" | awk -F'|' '$2 == 0 && $1 + 0 > 0 { print "yes"; exit } { print "no:" $0 }')|$(rc_of wfl)|$(rc_of wfw)"
+release wf; release wfl; release wfw
+world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
+for a in f1:follow w1:work l1:landing; do
+  BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LW HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
+  wait_for 20 asked_by "${a%:*}"; world_tick 5
+done; wait_for 20 looked f1 w1 l1
+expect_eq "WF.3 three asks at load 16, the follow asked first: all wait (rc rc rc|kinds)" "none none none|follow work landing" \
+  "$(rc_of f1) $(rc_of w1) $(rc_of l1)|$(field "$(req_of f1)" kind) $(field "$(req_of w1)" kind) $(field "$(req_of l1)" kind)"
+printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has l1.rc; wait_for 20 looked f1 w1
+expect_eq "WF.4 the load falls: the landing is admitted first; the work and the older follow wait (l1|w1|f1)" "0|none|none" \
+  "$(rc_of l1)|$(rc_of w1)|$(rc_of f1)"
+release l1; wait_for 20 has w1.rc; world_tick 1; wait_for 20 looked f1
+expect_eq "WF.5 the landing ended: the work ask is admitted before the older follow (w1|f1)" "0|none" "$(rc_of w1)|$(rc_of f1)"
+release w1; wait_for 20 has f1.rc
+expect_eq "WF.6 the work ended: the follow is admitted last (f1)" "0" "$(rc_of f1)"
+release f1; world_machine 8 8192 30 0.3
 AGENT=regression_0123abcd HOLD=1 ask_bg wh1 whole tests/run.sh 0; wait_for 20 has wh1.rc
 expect_eq "WH.1 nothing unfinished: regression@<h8>'s whole ask under budget run.sh is admitted (rc|kind)" \
   "0|whole" "$(rc_of wh1)|$(field "$(id_of wh1)" kind)"
