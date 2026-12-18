@@ -2351,16 +2351,43 @@ _units_width_run() {
     }'
 }
 
-# REGISTRY_FILES: the files every test row touches, space-separated from the repo root. The per-file cap of
-# `task-add --born` counts no fixer of one, and shell-lint's census arm reads its census file from here.
+# REGISTRY_FILES: the files every test row touches, space-separated from the repo root. `task-add --born own` leaves
+# one outside the files the other rows name, as it does any test file.
 REGISTRY_FILES="tests/CENSUS.md"
 
-# units_born <plan> -> `<id>\t<S<n> <reach>|own>\t<Files cell>` per born event whose reason is `review S<n> <on|off>`
-# or `own`, in fact order; exit 1 when the plan cannot be read. A regression-born row is left out.
-units_born() {
-  local out
-  out="$(_units_born_scan "${1:-}")" || return 1
-  [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' -v OFS='\t' '$2 != "regression" { print $1, $2, $3 }'
+# units_follows <plan> <row> -> the row id the row's section names in its `follows:` line, the earlier fix it answers;
+# 1 no such line, 3 a line naming no row id.
+units_follows() {
+  local v
+  v="$(plan_read_section "${1:-}" "${2:-}" follows 2>/dev/null)" || return 1
+  v="${v//\`/}"
+  case "$v" in ''|*[!A-Za-z0-9._-]*) return 3 ;; esac
+  printf '%s\n' "$v"
+}
+
+# units_returns <plan> <row> -> the earlier fixes the row follows, nearest first, one a line: each is named by the
+# `follows:` line of the section before it and has a born event in the run's log. Nothing when the row follows none.
+# 2 the log unread; 3 the row's own line names no row id; 4 it names a row no born event shows (printed); 5 it names
+# the row itself or closes a loop (printed). A line further back that fails these ends the chain, since that fix was
+# judged when it was born.
+units_returns() {
+  local plan="${1:-}" cur="${2:-}" born nxt rc seen=" ${2:-} " first=1
+  born="$(_units_born_facts "$plan")" || return 2
+  while :; do
+    nxt="$(units_follows "$plan" "$cur")"; rc=$?
+    if [ "$rc" != 0 ]; then
+      [ "$rc" = 3 ] && [ "$first" = 1 ] && return 3
+      return 0
+    fi
+    case "$seen" in *" $nxt "*) [ "$first" = 1 ] || return 0; printf '%s\n' "$nxt"; return 5 ;; esac
+    if ! printf '%s\n' "$born" | awk -F'\t' -v r="$nxt" '$1 == r { f = 1 } END { exit !f }'; then
+      [ "$first" = 1 ] || return 0
+      printf '%s\n' "$nxt"; return 4
+    fi
+    seen="$seen$nxt "; first=""
+    printf '%s\n' "$nxt"
+    cur="$nxt"
+  done
 }
 
 _units_born_scan() {

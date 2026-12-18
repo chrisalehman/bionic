@@ -1026,12 +1026,12 @@ EOF
     # A review-born row, whatever the policy says, passes three guards or is refused with the plan unchanged: (1) its
     # rating is inside `fix-policy:` (`fix_policy_covers`; S1,S2-on when absent); (2) a counted row is under `fix-cap:`
     # (`units_fix_cap`), counted off the born: markers (`units_born_counted`): a row within the policy answering this
-    # plan's own findings is exempt, a promoted or carried one counts; (3) no Files path outside the record or
-    # REGISTRY_FILES already carries three review-born rows. In-diff and never-re-read are not this verb's.
+    # plan's own findings is exempt, a promoted or carried one counts; (3) a fix whose section names the fix it follows
+    # (`units_returns`) is held at the second return of a fault. In-diff and never-re-read are not this verb's.
     # Each finding the row answers is read from a registered reading's record (`finding_read`); the rating is the
     # gravest, lowest S then on before off. A finding the person moved to fix (FR_P) passes the policy guard by that
     # move; the marker keeps the reader's rating.
-    TA_BORN_MARK=""; TA_OFF=""; TA_OFF_RATING=""; TA_CLASS=""; TA_COUNT_SAID=""; TA_FOURTHS=""; TA_CALL_ID=""; TA_DIAG=""
+    TA_BORN_MARK=""; TA_OFF=""; TA_OFF_RATING=""; TA_CLASS=""; TA_COUNT_SAID=""; TA_RETURN=""; TA_REMEDY=""; TA_CALL_ID=""; TA_DIAG=""
     TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
     # A finding the person moved to defer (`proof_move_line`, newest) is born no row, whatever its rating, refused
     # naming the move before the policy is asked.
@@ -1142,9 +1142,9 @@ EOF
         fi
         TA_COUNT_SAID="counted $((TA_NCOUNT + 1)) of $TA_CAP${TA_RAISED:+ (cap raised from $TA_RAISED)}"
       fi
-      TA_BORN_ROWS="$(units_born "$TA_PLAN")"; TA_RULED_AT=""; TA_RULED_MSG=""; TA_LANDS=""; TA_LANDS_READ=""
-      # A fourth fix on one file goes ahead on the orchestrator's call (--call, recorded with the row below), or on the
-      # person's reply to the ask `fourth-fix:<row>` its refusal opened.
+      TA_RULED_AT=""; TA_RULED_MSG=""; TA_RETURN=""; TA_REMEDY=""
+      # A second return goes ahead on the orchestrator's call (--call, recorded with the row below), or on the person's
+      # reply to the ask `fourth-fix:<row>` its refusal opened; the ask keeps that key, which the card and the answers read.
       ta_ruled() {
         local rc
         poker_need said.sh said_answer "task-add $TA_ID --born … --ruled" 1
@@ -1153,50 +1153,46 @@ EOF
           0) ;;
           1) die "task-add refused — $1; no answer to fourth-fix:$TA_ID yet: no message the person typed after its ask is one of its answers. Nothing is born; run again once they reply: task-add $TA_ID --born … --ruled"; return 1 ;;
           2) poker_unread "the conversation's record" "task-add $TA_ID --born … --ruled" 1 ;;
-          *) die "task-add refused — $1; no ask of $TA_ID's fourth fix is open, so the person was not asked: ask first, by task-add $TA_ID --born … without --ruled, which opens it."; return 1 ;;
+          *) die "task-add refused — $1; no ask of $TA_ID's second return is open, so the person was not asked: ask first, by task-add $TA_ID --born … without --ruled, which opens it."; return 1 ;;
         esac
         said_load; person_name "$REPO_REAL" || { die "$PERSON_SAID"; return 1; }; TA_BY="$PERSON_NAME"
         TA_RULED_AT=yes; TA_RULED="$SAID_WORDS"; TA_RULED_MSG="$SAID_REPLY"
       }
-      while IFS= read -r TA_PATH; do
-        [ -n "$TA_PATH" ] || continue
-        case "$TA_PATH" in .bionic/*|record/*) continue ;; esac
-        case " $REGISTRY_FILES " in *" $TA_PATH "*) continue ;; esac
-        TA_FIXERS="$(printf '%s\n' "$TA_BORN_ROWS" | while IFS=$'\t' read -r TA_BID _ TA_BFILES; do
-            [ -n "$TA_BID" ] || continue
-            _units_files_tokens "$TA_BFILES" | grep -Fx -- "$TA_PATH" >/dev/null && printf '%s\n' "$TA_BID"
-          done)"
-        # An earlier row whose landed change to the file was comments alone, as the landing's lexer reads that change,
-        # fixed nothing in it; a change the lexer cannot read counts.
-        if [ "$(printf '%s' "$TA_FIXERS" | awk 'NF { n++ } END { print n + 0 }')" -ge 3 ]; then
-          [ -n "$TA_LANDS_READ" ] || { TA_LANDS_READ=1; { bionic_need line.sh line_row_landings && TA_LANDS="$(line_row_landings "$TA_PLAN")"; } || TA_LANDS=""; }
-          TA_FIXERS="$(printf '%s\n' "$TA_FIXERS" | while IFS= read -r TA_BID; do
-              [ -n "$TA_BID" ] || continue
-              TA_LAND="$(printf '%s\n' "$TA_LANDS" | awk -F'\t' -v r="$TA_BID" '$1 == r { print $2 " " $3 }')"
-              if [ -n "$TA_LAND" ]; then
-                TA_LB="${TA_LAND%% *}"; TA_LC="${TA_LAND#* }"; [ "$TA_LB" != - ] || TA_LB="$TA_LC^1"
-                line_comments_only "$REPO_REAL" "$TA_LB" "$TA_LC" "$TA_PATH" && continue
-              fi
-              printf '%s\n' "$TA_BID"
-            done)"
+      # A fix's section may say `follows: <row>`, the earlier fix it answers; the fixes it names in turn make the chain.
+      # A row that follows a fix which itself follows one is a fault's second return: it is refused until its section
+      # states the cause and the remedy, and goes ahead on a call the second opinion has weighed, or on the person's
+      # ruling. A fix that follows none, or one, is registered unasked, whatever file it touches.
+      TA_CHAIN="$(units_returns "$TA_PLAN" "$TA_ID")"; TA_RC=$?
+      case "$TA_RC" in
+        0) ;;
+        2) poker_fold_unread "task-add $TA_ID with the same arguments" ;;
+        3) die "task-add refused — the section of $TA_ID reads follows: $(clean "$(plan_read_section "$TA_PLAN" "$TA_ID" follows 2>/dev/null)"), which names no row; nothing is born. Write follows: <row>, the earlier fix this one answers, or take the line out, then task-add $TA_ID again. The edit is made $PLAN_EDIT_HOW."
+           exit 1 ;;
+        4) die "task-add refused — the section of $TA_ID says it follows $(clean "$TA_CHAIN"), and no born event of the run names that row as a fix; nothing is born. Name the fix this one answers, or take the follows: line out, then task-add $TA_ID again. The edit is made $PLAN_EDIT_HOW."
+           exit 1 ;;
+        *) die "task-add refused — the section of $TA_ID says it follows $(clean "$TA_CHAIN"), which is itself or a fix that follows $TA_ID; nothing is born. Name an earlier fix, then task-add $TA_ID again. The edit is made $PLAN_EDIT_HOW."
+           exit 1 ;;
+      esac
+      if [ "$(printf '%s' "$TA_CHAIN" | awk 'NF { n++ } END { print n + 0 }')" -ge 2 ]; then
+        TA_F1="$(printf '%s\n' "$TA_CHAIN" | sed -n 1p)"; TA_F0="$(printf '%s\n' "$TA_CHAIN" | sed -n 2p)"
+        TA_REMEDY="$(plan_read_section "$TA_PLAN" "$TA_ID" remedy 2>/dev/null)" || TA_REMEDY=""
+        TA_RETURN="a second return of one fault: $TA_ID follows $TA_F1, which follows $TA_F0"
+        TA_LACK=""; [ -n "$TA_CAUSE" ] || TA_LACK="cause"; [ -n "$TA_REMEDY" ] || TA_LACK="${TA_LACK:+$TA_LACK or }remedy"
+        if [ -n "$TA_LACK" ]; then
+          die "task-add refused — $TA_RETURN, and its section states no $TA_LACK line; $TA_ID stands in the plan unborn, the person's to remove. The edit is made $PLAN_EDIT_HOW. Write these lines in its section, ## $TA_ID — <its title>, in your words, then task-add $TA_ID again:"$'\n'"cause: <why the fault came back after $TA_F1>"$'\n'"remedy: <the change to the design that removes the fault, not another patch of it>"
+          exit 1
         fi
-        if [ "$(printf '%s' "$TA_FIXERS" | awk 'NF { n++ } END { print n + 0 }')" -ge 3 ]; then
-          TA_FOURTH="a fourth fix on $TA_PATH: $(printf '%s' "$TA_FIXERS" | paste -sd, - | sed 's/,/, /g') already fix it"
-          if [ -n "$TA_RULED" ]; then
-            [ -n "$TA_RULED_AT" ] || ta_ruled "$TA_FOURTH" || exit 1
-          elif [ -z "${TA_CALL:-}" ]; then
-            OWED_PROMPT=""; bionic_need owed.sh owed_open && bionic_need said.sh said_approval_answers && OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_open --answers "$(said_approval_answers fourth-fix)" --proposes \
-              "fourth-fix:$TA_ID" "fourth fix: $TA_ID" "$TA_FOURTH: may $TA_ID fix it too?" >/dev/null 2>&1 || OWED_PROMPT=""
-            die "task-add refused — $TA_FOURTH; $TA_ID stands in the plan unborn, the person's to remove; register it on your call, once the second opinion is asked: task-add $TA_ID --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'; or on the person's ruling${OWED_PROMPT:+, asked now: $OWED_PROMPT}: task-add $TA_ID --born … --ruled, once they reply"
-            exit 1
-          fi
-          TA_FOURTHS="${TA_FOURTHS}${TA_FOURTH#a fourth fix on }"$'\n'
+        if [ -n "$TA_RULED" ]; then
+          ta_ruled "$TA_RETURN" || exit 1
+        elif [ -z "${TA_CALL:-}" ]; then
+          OWED_PROMPT=""; bionic_need owed.sh owed_open && bionic_need said.sh said_approval_answers && OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_open --answers "$(said_approval_answers fourth-fix)" --proposes \
+            "fourth-fix:$TA_ID" "second return: $TA_ID" "$TA_RETURN: may $TA_ID go ahead on the remedy its section states?" >/dev/null 2>&1 || OWED_PROMPT=""
+          die "task-add refused — $TA_RETURN; $TA_ID stands in the plan unborn, the person's to remove; register it on your call, once the second opinion is asked whether its remedy changes the design: task-add $TA_ID --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'; or on the person's ruling${OWED_PROMPT:+, asked now: $OWED_PROMPT}: task-add $TA_ID --born … --ruled, once they reply"
+          exit 1
         fi
-      done <<EOF
-$([ -n "$TA_BORN_SUITE" ] || _units_files_tokens "$TA_FILES")
-EOF
-      if [ -n "${TA_CALL:-}" ] && [ -z "$TA_FOURTHS" ]; then
-        die "task-add refused — --call registers a fourth fix on one file, and $TA_ID is no fourth fix on any file; task-add $TA_ID again without --call, --cause, --belongs and --kept."
+      fi
+      if [ -n "${TA_CALL:-}" ] && [ -z "$TA_RETURN" ]; then
+        die "task-add refused — --call registers a second return of one fault, and $TA_ID is none: its section names no fix that follows a fix; task-add $TA_ID again without --call, --cause, --belongs and --kept."
         exit 1
       fi
       [ -z "$TA_BORN" ] || TA_CELL_TASK="$TA_CELL_TASK · born: ${TA_BORN%% *}"
@@ -1266,7 +1262,7 @@ EOF
     # The raise is written first, so a refused raise births no row.
     case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
     TA_MIN=""
-    if [ "$TA_BORN" = own ] || { [ -n "${TA_CALL:-}" ] && [ -n "$TA_FOURTHS" ]; } || [ -n "${TA_RAISED:-}" ]; then
+    if [ "$TA_BORN" = own ] || { [ -n "${TA_CALL:-}" ] && [ -n "$TA_RETURN" ]; } || [ -n "${TA_RAISED:-}" ]; then
       TA_MIN="$(plan_row_minutes "$TA_PLAN" "$TA_ID")" || {
         die "task-add refused — $TA_ID's size cell states no minutes, and the call or raise that registers it records the minutes it adds; $TA_ID stands in the plan unborn until its size is a whole number of minutes. Nothing was written. Fix: write its minutes in that cell, then run it again: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID with the same flags."
         exit 1
@@ -1278,9 +1274,9 @@ EOF
       ruling_call "$TA_PLAN" - "$TA_DECIDED" "row=$TA_ID" "cause=${TA_CAUSE%%" · "*}" "belongs=$TA_BELONGS" "adds=$TA_MIN" by=task-add >/dev/null \
         || { TA_RC=$?; DIE_SAID="— its own call is not recorded"; exit "$TA_RC"; }
     fi
-    if [ -n "${TA_CALL:-}" ] && [ -n "$TA_FOURTHS" ]; then
-      TA_CALL_ID="$(ruling_call "$TA_PLAN" - "$TA_CALL" "row=$TA_ID" ${TA_CALL_FACTS[@]+"${TA_CALL_FACTS[@]}"} "adds=$TA_MIN" by=fourth-fix)" \
-        || { TA_RC=$?; DIE_SAID="— its call on a fourth fix is not recorded"; exit "$TA_RC"; }
+    if [ -n "${TA_CALL:-}" ] && [ -n "$TA_RETURN" ]; then
+      TA_CALL_ID="$(ruling_call "$TA_PLAN" - "$TA_CALL — remedy: $TA_REMEDY" "row=$TA_ID" ${TA_CALL_FACTS[@]+"${TA_CALL_FACTS[@]}"} "adds=$TA_MIN" by=fourth-fix)" \
+        || { TA_RC=$?; DIE_SAID="— its call on a second return is not recorded"; exit "$TA_RC"; }
     fi
     if [ -n "${TA_RAISED:-}" ] && ! { bionic_need plan-read.sh allowance_raise && allowance_raise "$TA_PLAN" fix-cap "$TA_RAISED" "$((TA_RAISED + 1))" "$TA_MIN" orchestrator "" "$TA_ID" "${TA_WHY:-}"; }; then
       die "task-add — the raise of fix-cap for $TA_ID could not be appended to the run's log; nothing is born. Run task-add $TA_ID again."
@@ -1295,16 +1291,14 @@ EOF
     # The question the refusal opened is closed by whichever admits the fourth fix: the person's reply, or the call.
     if [ -n "${TA_RULED_MSG:-}" ]; then
       OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_close "fourth-fix:$TA_ID" "$TA_BY" "" "$TA_RULED_MSG" >/dev/null 2>&1
-    elif [ -n "${TA_CALL:-}" ] && [ -n "$TA_FOURTHS" ]; then
+    elif [ -n "${TA_CALL:-}" ] && [ -n "$TA_RETURN" ]; then
       OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_close "fourth-fix:$TA_ID" orchestrator >/dev/null 2>&1
     fi
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
-    while IFS= read -r TA_L; do [ -z "$TA_L" ] || say "task-add — $TA_ID is a fourth fix on $TA_L."; done <<EOF
-$TA_FOURTHS
-EOF
-    [ -z "${TA_RULED_AT:-}" ] || say "task-add — $TA_ID's fourth fix is ruled by $TA_BY."
+    [ -z "$TA_RETURN" ] || say "task-add — $TA_ID is $TA_RETURN."
+    [ -z "${TA_RULED_AT:-}" ] || say "task-add — $TA_ID's second return is ruled by $TA_BY."
     [ -z "$TA_DIAG" ] || say "task-add — $TA_ID carries the diagnosis ${TA_DIAG//,/, }: the next review brief of its question holds it."
-    [ -z "$TA_CALL_ID" ] || say "task-add — $TA_ID's fourth fix is the orchestrator's call $TA_CALL_ID; the release card lists it."
+    [ -z "$TA_CALL_ID" ] || say "task-add — $TA_ID's second return is the orchestrator's call $TA_CALL_ID; the release card lists it."
     [ -z "$TA_ART" ] || say "task-add — $TA_ID is a $TA_KIND row: its Files carry its record artifact, $TA_ART."
     [ -z "$TA_REV_ART" ] || say "task-add — $TA_ID is a review row: its Files carry one record per question it is dealt${TA_ART_CELL:+, its artifact cell the first, $TA_ART_CELL}."
     [ "$TA_BORN" != own ] || say "task-add — $TA_ID is born on the orchestrator's own call · $TA_COUNT_SAID; the release card lists it."

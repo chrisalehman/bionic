@@ -35,6 +35,17 @@ proof_brief_calls() {
     on && /^call [^ :]+: / { s = $2; sub(/:$/, "", s); print s }'
 }
 
+# proof_finding_unsaid <record name> <proof_findings lines> -> rc 0 and the refusal, without its closing, for the first finding
+# to fix or defer that carries no `sentence:` line; rc 1 and nothing when each carries one. `proof-add review` and `record-check`
+# hold a rated record to it by this one function.
+proof_finding_unsaid() {
+  local id
+  id="$(printf '%s\n' "$2" | awk -F'\t' '($5 == "fix" || $5 == "defer") && $8 == "" { print $1; exit }')"
+  [ -n "$id" ] || return 1
+  printf 'finding %s of %s carries no sentence: line, and the person reads one for each finding to fix or defer; write sentence: %s <what goes wrong for them, with no file or line> under it' \
+    "$id" "$(clean "$1")" "$id"
+}
+
 # A run the gate did not admit exits 0 having run nothing (tests/run.sh, booked.sh, regression-run) and appends one
 # line to the file BIONIC_NOT_ADMITTED names. A verb that branches on whether it ran reads its own note, never the exit.
 poker_note_make() {  # -> a fresh empty note's path; rc 1 when none can be made
@@ -1219,9 +1230,8 @@ PF_PAIRS_LIST
     PF_FINDS=""; PF_PLANL=""
     if [ "$PF_SEV" = 1 ]; then
       PF_FINDS="$(proof_findings "$PF_REAL")"; PF_PLANL="$(proof_finding_lines "$PF_REL" "$PF_FINDS")"
-      PF_NOSAID="$(printf '%s\n' "$PF_FINDS" | awk -F'\t' '($5 == "fix" || $5 == "defer") && $8 == "" { print $1; exit }')"
-      if [ -n "$PF_NOSAID" ]; then
-        die "REFUSED — finding $PF_NOSAID of $(clean "$PF_REL") carries no sentence: line, and the person reads one for each finding to fix or defer; write sentence: $PF_NOSAID <what goes wrong for them, with no file or line> under it, then run again: the same proof-add. The plan is unchanged."
+      if PF_NOSAID="$(proof_finding_unsaid "$PF_REL" "$PF_FINDS")"; then
+        die "REFUSED — $PF_NOSAID, then run again: the same proof-add. The plan is unchanged."
         exit 1
       fi
     fi
@@ -2199,5 +2209,47 @@ DSP_READINGS
     else
       say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add ${FR_POINT:+point}${FR_POINT:-regression} $FR_REL"
     fi
+    exit 0
+  }
+
+  # record-check <record> [<question>]: the form check registration runs over a record, run alone; it writes nothing and reads
+  # no run. A record carrying a flush-left `reviewed:` line, or named with a question, is a review, held by `proof_reading`
+  # and its findings reader and, for adversarial and structure, the finding lines the severity scale is pushed to those
+  # readers for; any other is a walk or evidence record, held by `proof_verdicts` and `walk_head`. What it leaves to
+  # registration is what needs the run: the reader's roster row, the head, the structure review's calls and a walk's
+  # criteria against the plan.
+  poker_verb_record_check() {
+    local rec="$RK_REC" real q="$RK_Q" sev="" rs repo kind=walk
+    poker_need proof.sh proof_reading "record-check $RK_REC${RK_Q:+ $RK_Q}"
+    repo="$(project_root "$PWD")"
+    if [ -f "$rec" ]; then real="$rec"; else real="$(docs_root "$repo")/$rec"; fi
+    if [ ! -f "$real" ] || [ ! -r "$real" ]; then
+      die "REFUSED — the record $(clean "$rec") does not exist or cannot be read (looked at $(clean "$real")); name a path, or one under the docs root such as record/<wave>/<file>.md. Nothing was checked; run again: session-poker.sh record-check <a record that exists>"
+      exit 1
+    fi
+    if [ -n "$q" ] || awk '/^reviewed:[ \t]/ { f = 1; exit } END { exit !f }' "$real" 2>/dev/null; then kind=review; fi
+    if [ "$kind" = review ]; then
+      [ -n "$q" ] || q="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n && /^question:/ { sub(/^question:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit }' "$real" 2>/dev/null)"
+      case "$q" in adversarial|structure) sev=1 ;; esac
+      if ! rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")"; then
+        die "REFUSED — $(clean "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
+        exit 1
+      fi
+      if [ "$sev" = 1 ] && rs="$(proof_finding_unsaid "$rec" "$(proof_findings "$real")")"; then
+        die "REFUSED — $rs. Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
+        exit 1
+      fi
+      say "record-check — $(clean "$rec"): a review of $q, form held (its reader, head and calls are held at registration)."
+      exit 0
+    fi
+    if ! rs="$(proof_verdicts "$real")"; then
+      die "REFUSED — $(clean_whole "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
+      exit 1
+    fi
+    if ! rs="$(walk_head "$real" "$repo" "$(git -C "$repo" rev-parse HEAD 2>/dev/null)")"; then
+      die "REFUSED — $(clean_whole "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
+      exit 1
+    fi
+    say "record-check — $(clean "$rec"): a verdict record, form held (its criteria are held against the plan at registration)."
     exit 0
   }

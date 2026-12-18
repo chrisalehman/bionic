@@ -1358,4 +1358,106 @@ expect_eq "BE-9b …and covers both fixes: each question's piece and whole lines
 be_loop() { bash -c '. "$1/units.sh" >/dev/null 2>&1 && . "$1/proof.sh" && units_loop_stop "$2" "$3"; echo "rc=$? n=$UNITS_LOOP_N"' _ "$(dirname "$S46_LIB")" "$BE_P" "$1" 2>/dev/null | tail -1; }
 expect_eq "BE-10 the passing readings are no pass of the review loop: no diagnosis is counted for either question" "rc=1 n=0|rc=1 n=0" "$(be_loop adversarial)|$(be_loop structure)"
 
+section "§RECORD-CHECK: record-check holds a record to the form proof-add holds it to, and writes nothing"
+# fails-when: record-check refuses a record registration takes, takes one it refuses, words the refusal otherwise, writes the run's
+# log or the plan, is not a verb a dispatched agent may run, or is wired to a copy of the check, so a change to the one in lib/proof.sh
+# moves registration and not it.
+RK_R="$(make_repo record-check)"; ( cd "$RK_R" && git commit -q --allow-empty -m init )
+RK_B="$(git -C "$RK_R" rev-parse HEAD)"
+RK_P="$(s42_plan "$RK_R" 4 "  worktree: .worktrees/01-fixture
+  base-sha: ${RK_B:0:8}
+  branch: wave/01-fixture")"
+s42_builds_landed "$RK_P"
+git -C "$RK_R" worktree add -q -b wave/01-fixture "$RK_R/.worktrees/01-fixture" "$RK_B" >/dev/null 2>&1
+git -C "$RK_R/.worktrees/01-fixture" commit -q --allow-empty -m C1 >/dev/null 2>&1
+RK_C="$(git -C "$RK_R/.worktrees/01-fixture" rev-parse HEAD)"
+RK_REC="$RK_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$RK_REC"; RK_LOG="$(run_log "$RK_P")"
+rk_row() {  # <name> <role> <question> <pushed: severity or ''> <file>... -> a roster row of the reader, dealt the question
+  local n="$1" r="$2" q="$3" pu="$4" f="" x; shift 4
+  for x in "$@"; do f="${f:+$f,}.bionic/docs/record/wave-01-fixture/$x.md"; done
+  printf '%s|questions=%s\n' "$(roster_row_fixture session="$SID" name="$n" agent_id="a-$n" subagent_type="$r" ${pu:+pushed=$pu} files="$f")" "$q" >> "$(roster_of "$RK_R")"
+}
+rk_rec() {  # <name> <header lines, '-' for none> then the lines of the pass
+  local f="$RK_REC/$1.md" l; shift
+  { printf '# reading\n\n'; for l in "$@"; do printf '%s\n' "$l"; done; printf '\nwhat the reader found\n'; } > "$f"
+}
+new_roster "$RK_R"
+rk_row rk-ev bionic:auditor evidence "" ev-ok ev-noreviewed ev-twice ev-badresult ev-wrongq
+rk_row rk-adv bionic:critic adversarial severity adv-ok adv-nofinding adv-badsite adv-nosentence adv-count adv-nocount
+rk_row rk-st bionic:critic structure severity st-ok st-skip st-flag
+RK_HEAD="reviewed: ${RK_B:0:10}..$RK_C"
+RK_ALL="$(s56_checks none)"
+rk_rec ev-ok "$RK_HEAD" 'question: evidence' 'result: pass' 'scope: piece'
+rk_rec ev-noreviewed 'question: evidence' 'result: pass' 'scope: piece'
+rk_rec ev-twice "$RK_HEAD" 'question: evidence' 'result: pass' 'result: pass' 'scope: piece'
+rk_rec ev-badresult "$RK_HEAD" 'question: evidence' 'result: fine' 'scope: piece'
+rk_rec ev-wrongq "$RK_HEAD" 'question: adversarial' 'result: pass' 'scope: piece'
+rk_rec adv-ok "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear' 'sentence: 1 a name you read is unclear'
+rk_rec adv-nofinding "$RK_HEAD" 'question: adversarial' 'result: pass' 'scope: whole'
+rk_rec adv-badsite "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh a name is unclear' 'sentence: 1 a name you read is unclear'
+rk_rec adv-nosentence "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear'
+rk_rec adv-count "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 2' 'finding: 1 S3 on lib/x.sh:1 a name is unclear' 'sentence: 1 a name you read is unclear'
+rk_rec adv-nocount "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'finding: 1 S3 on lib/x.sh:1 a name is unclear' 'sentence: 1 a name you read is unclear'
+rk_rec st-ok "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'findings: 0' "$RK_ALL"
+rk_rec st-skip "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'findings: 0' "$(s56_checks reuse)"
+rk_rec st-flag "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'findings: 0' "$(s56_checks reuse 'check: reuse FLAG a copy of one site')"
+rk_pair() {  # <case> <record> <question> -> the same record through record-check and through proof-add review: RK_RC1/RK_OUT1 and RK_RC2/RK_OUT2
+  local reader="$4"
+  s42_snap "$RK_R" "$RK_P"; RK_LOGSUM="$(cksum < "$RK_LOG")"
+  poke "$RK_R" record-check "record/wave-01-fixture/$2.md" "$3"; RK_RC1="$RC"; RK_OUT1="$OUT"
+  RK_UNCHANGED="$(cmp -s "$TMPROOT/s42-before" "$RK_P" && [ "$RK_LOGSUM" = "$(cksum < "$RK_LOG")" ] && echo yes || echo no)"
+  poke "$RK_R" proof-add review "record/wave-01-fixture/$2.md" --question "$3" --reader "$reader"; RK_RC2="$RC"; RK_OUT2="$OUT"
+}
+rk_msg() {  # <record-check's output> -> its refusal's words, the head and the closing cut
+  local m="${1#*REFUSED — }"; printf '%s' "${m%. Nothing was written*}"
+}
+# A record registration takes is held ok and writes nothing; one it refuses, record-check refuses in the same words.
+rk_pair RK-1 ev-ok evidence rk-ev
+expect_eq "RK-1 a well-formed evidence record: record-check exits 0, writing neither the plan nor the log, and registration takes it (exit 0)" "0|yes|0" "$RK_RC1|$RK_UNCHANGED|$RK_RC2"
+expect_contains "RK-1b …and says the form is held" "form held" "$RK_OUT1"
+rk_pair RK-2 adv-ok adversarial rk-adv
+expect_eq "RK-2 a rated adversarial record whose finding carries its sentence: both exit 0" "0|0" "$RK_RC1|$RK_RC2"
+rk_pair RK-3 st-ok structure rk-st
+expect_eq "RK-3 a structure record answering each check: both exit 0" "0|0" "$RK_RC1|$RK_RC2"
+for rk_c in "ev-noreviewed evidence rk-ev" "ev-twice evidence rk-ev" "ev-badresult evidence rk-ev" "ev-wrongq evidence rk-ev" \
+  "adv-nofinding adversarial rk-adv" "adv-badsite adversarial rk-adv" "adv-nosentence adversarial rk-adv" "adv-count adversarial rk-adv" \
+  "adv-nocount adversarial rk-adv" "st-skip structure rk-st" "st-flag structure rk-st"; do
+  set -- $rk_c; rk_pair "RK-$1" "$1" "$2" "$3"
+  expect_eq "RK-$1 refused by both, record-check leaving the plan and the log as they were" "1|yes|1" "$RK_RC1|$RK_UNCHANGED|$RK_RC2"
+  expect_contains "RK-$1b …and registration's refusal holds record-check's words" "$(rk_msg "$RK_OUT1")" "$RK_OUT2"
+  expect_regex "RK-$1c …which are no empty words" 'review|record' "$(rk_msg "$RK_OUT1")"
+done
+poke "$RK_R" record-check "record/wave-01-fixture/adv-nosentence.md"
+expect_contains "RK-4 with no question operand, the record's own question: line decides: the rated record's missing sentence is refused" "carries no sentence: line" "$OUT"
+poke "$RK_R" record-check "$RK_REC/ev-ok.md"
+expect_eq "RK-5 a path as well as one under the docs root names the record (exit 0)" "0" "$RC"
+poke "$RK_R" record-check record/wave-01-fixture/none.md
+RK_NAMED=no; case "$OUT" in *none.md*) RK_NAMED=yes ;; esac
+expect_eq "RK-6 a record that is not there is refused (exit 1), naming it" "1|yes" "$RC|$RK_NAMED"
+poke "$RK_R" record-check record/wave-01-fixture/ev-ok.md reading
+expect_eq "RK-7 a question outside the three is a usage error (exit 2)" "2" "$RC"
+# A walk record: the table and verdict: line proof_verdicts reads, read the same by registration.
+rk_walk() {  # <name> <verdict line, '-' for none> <row>... 
+  local f="$RK_REC/$1.md" v="$2" r; shift 2
+  { printf '# walk\n\n'; if [ "$#" -gt 0 ]; then printf '| AC | verdict | why |\n|---|---|---|\n'; for r in "$@"; do printf '%s\n' "$r"; done; fi
+    [ "$v" = - ] || printf '\n%s\n' "$v"; } > "$f"
+}
+rk_walk walk-ok 'verdict: CONFIRMED — it ran' '| AC-1.1 | CONFIRMED | it printed |'
+rk_walk walk-noverdict - '| AC-1.1 | CONFIRMED | it printed |'
+rk_walk walk-twice 'verdict: CONFIRMED' '| AC-1.1 | CONFIRMED | it printed |' '| AC-1.1 | REFUTED | it did not |'
+rk_walk walk-word 'verdict: CONFIRMED' '| AC-1.1 | probably | it printed |'
+poke "$RK_R" record-check record/wave-01-fixture/walk-ok.md
+expect_eq "RK-8 a well-formed walk record is held ok (exit 0), writing nothing" "0|yes" "$RC|$(cmp -s "$TMPROOT/s42-before" "$RK_P" && echo yes)"
+for rk_c in walk-noverdict walk-twice walk-word; do
+  poke "$RK_R" record-check "record/wave-01-fixture/$rk_c.md"; RK_RC1="$RC"; RK_OUT1="$OUT"
+  poke "$RK_R" proof-add walk "record/wave-01-fixture/$rk_c.md"
+  expect_eq "RK-$rk_c refused by both" "1|1" "$RK_RC1|$RC"
+  expect_contains "RK-$rk_c b …registration's refusal holding record-check's words" "$(rk_msg "$RK_OUT1")" "$OUT"
+done
+# A dispatched agent may run it: it is no verb that changes the contract.
+rk_wl() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; printf "%s|%s" "$?" "$_WALL_POKER_VERB"' _ "${S46_LIB%/*}" "$1" 2>/dev/null; }
+RK_WALL="bash $BIONIC_HOOKS_DIR/session-poker.sh record-check record/wave-01-fixture/ev-ok.md"
+expect_eq "RK-9 the contract-verb reader finds a contract verb in a proof-add call, and none in a record-check call, so a dispatched agent may run it" "0|proof-add|1|" \
+  "$(rk_wl "${RK_WALL/record-check/proof-add}")|$(rk_wl "$RK_WALL")"
+
 finish
