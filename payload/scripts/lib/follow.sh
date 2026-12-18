@@ -89,6 +89,8 @@ _follow_timed_owed() {
 # none at F, a red one or one running; 1 when F owes none or its timed run is green.
 follow_timed_said() {
   local r l f lk k
+  # A green timed run at the head itself settles it in one read of the proofs, before the whole run's proof is weighed.
+  follow_timed "$1" "$3" >/dev/null 2>&1; case "$FOLLOW_GOT" in green$'\t'*) return 1 ;; esac
   _follow_proven_at "$1" "$2" "$3" && [ -n "$FOLLOW_AT" ] && _follow_timed_owed "$2" "$FOLLOW_AT" || return 1
   IFS=$'\t' read -r r l f <<< "$(follow_timed "$1" "$FOLLOW_AT" 2>/dev/null)"
   [ "$r" != green ] || return 1
