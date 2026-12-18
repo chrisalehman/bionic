@@ -153,7 +153,7 @@ section "§TIMED: a file whose header says timed is left out of a whole run, and
 # A file that holds a clock against a limit cannot share a busy machine fairly, so the whole run leaves it to --timed, which
 # asks the gate as kind whole for each file. fails-when: the header unread, so a timed file runs in the whole run (TM1) or
 # --timed runs nothing marked (TM2); the mark read past the header (TM1); --timed asking as work, or two timed files at
-# once (TM2, TM3); the door refusing a timed file (TM4); --timed over no marked file reading green (TM6); a real file that holds a clock left unmarked (TM8).
+# once (TM2, TM3); the door refusing a timed file (TM4); --timed under another runner running (TM5); --timed over no marked file reading green (TM6); a real file that holds a clock left unmarked (TM8).
 rt_tplant() {  # <name> <header line|-> <body line|-> -> a suite that stamps its start and end in timed.log
   { printf '#!/bin/bash\n# tests/%s.test.sh — a fixture suite.\n' "$1"
     [ "$2" = - ] || printf '%s\n' "$2"
@@ -164,7 +164,7 @@ rt_tplant() {  # <name> <header line|-> <body line|-> -> a suite that stamps its
 }
 RT_MARK="# $(printf timed)"
 rt_tplant t1 "$RT_MARK" -; rt_tplant t2 "$RT_MARK" -; rt_tplant tb - "$RT_MARK"
-rt_timed() { : > "$W/timed.log"; : > "$W/ran.log"; OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh "$@" 2>&1)"; RC=$?; }
+rt_timed() { : > "$W/timed.log"; : > "$W/ran.log"; OUT="$(cd "$W" && env -u BIONIC_TEST_WORK "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh "$@" 2>&1)"; RC=$?; }  # as a run no runner started
 rt_tlog() { paste -sd' ' - < "$W/timed.log"; }
 rt_timed
 expect_eq "TM1 a whole run leaves both marked files out and runs the rest: x ran, tb (marked below its header) ran, t1 and t2 did not" \
@@ -175,6 +175,9 @@ expect_eq "TM2 --timed runs the marked files and nothing else, each asking the g
   "0|0|whole t1.test.sh,whole t2.test.sh" "$RC|$(rt_runs)|$(rt_asks "$RT_TOP")"
 expect_eq "TM3 …one at a time: each file ends before the next starts" "start t1 end t1 start t2 end t2" "$(rt_tlog)"
 expect_contains "TM3b …and the run's tally counts them" "Gating: 2 passed, 0 failed" "$OUT"
+: > "$W/timed.log"; OUT="$(cd "$W" && env "${RT_ENV[@]}" BIONIC_TEST_WORK="$TMPROOT" bash tests/run.sh --timed 2>&1)"; RC=$?
+expect_eq "TM5 --timed under another runner is refused (exit 2) and runs nothing, so a copy of this tree cannot start its own timed files again" \
+  "2||1" "$RC|$(rt_tlog)|$(printf '%s\n' "$OUT" | grep -c 'refused inside another test run')"
 rt_timed --only t1.test.sh
 expect_eq "TM4 the door runs a marked file named to it" "0|start t1 end t1" "$RC|$(rt_tlog)"
 rm -f "$W/tests/t1.test.sh" "$W/tests/t2.test.sh"; rt_timed --timed

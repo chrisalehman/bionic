@@ -329,6 +329,7 @@ _fx_reader() {
 _fx_judged() {
   local lib="$1" plan="$2" q role scope k a
   _fx_c proof_event @P kind=regression "head=$FX_HEAD" "evidence=record/$FX_NAME/regression-run-$FX_HEAD.log" run=2026-11-01T00:00:00Z rc=0
+  _fx_c proof_event @P kind=timed "head=$FX_HEAD" "evidence=record/$FX_NAME/timed-$FX_HEAD.log" rc=0
   _fx_c proof_step_event @P 5
   _fx_c proof_event @P kind=walk "head=$FX_HEAD" "evidence=record/$FX_NAME/walk.md"
   awk -F' [|] ' '$3 ~ /^AC-/ { print $3 }' "$plan" | while IFS= read -r a; do

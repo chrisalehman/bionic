@@ -200,6 +200,11 @@ if [ "$TIMED" -eq 1 ] && { [ "$ONLY" -eq 1 ] || [ "$WRITE_TIMING" -eq 1 ]; }; th
   echo "$_usage" >&2
   exit 2
 fi
+# A timed run inside another test run is never alone: the run above it is its neighbour, and a copy of this tree that a suite starts would start the copy's timed files again, without end. Every process below a runner inherits its BIONIC_TEST_WORK, so its presence says a runner is above this one.
+if [ "$TIMED" -eq 1 ] && [ "$DRY_RUN" -eq 0 ] && [ -n "${BIONIC_TEST_WORK:-}" ]; then
+  echo "tests/run.sh: --timed is refused inside another test run (BIONIC_TEST_WORK is set): a timed file runs alone or not at all. Nothing was run." >&2
+  exit 2
+fi
 
 # THE USER'S ORDER: while it stands (lib/gate.sh `gate_order`), no suite starts, in any mode and whoever runs this; the refusal prints the user's words and only the user lifts it. A dry run starts nothing and is not refused.
 if [ "$DRY_RUN" -eq 0 ] && _gate_load && declare -F gate_order >/dev/null 2>&1 && _order="$(gate_order "$REPO")"; then
