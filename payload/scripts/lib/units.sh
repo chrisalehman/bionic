@@ -703,6 +703,47 @@ units_live_held() {
     END { for (i = 1; i <= c; i++) print o[i]; exit (c > 0) }'
 }
 
+# units_proven <plan> <root> [<head>] -> 0 when a whole run's result stands at <head>, the working head by default: its
+# proof covers it, or its run at that very head was red, which the red's fix rows owe. UNITS_PROVEN_ST: the state read.
+units_proven() {
+  local h="${3:-}" n
+  UNITS_PROVEN_ST=""
+  bionic_need proof.sh proof_stands || return 1
+  [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || return 1
+  IFS=$'\t' read -r UNITS_PROVEN_ST _ n _ <<< "$(proof_stands "$1" "$2" "$h" 2>/dev/null)"
+  [ "$UNITS_PROVEN_ST" = covered ] || { [ "$UNITS_PROVEN_ST" = red ] && [ "$n" = 0 ]; }
+}
+
+# units_state <plan> <id> -> the task's one state: `done` (landed or dropped), `returned` (the line's last word on it),
+# `waiting <event>` once its record stands and it has no tree, `working` (active), else `pending`. The event is
+# `proven` for a check task, `cover <q>[,<q>]` for a live review, else its first read the judge holds unmet (`waits`):
+# an approval, the reviews (`cover`), a whole run (`proven`) or a task; an active task waits on no start read.
+units_state() {
+  local plan="${1:-}" id="${2:-}" kind files st wt root ev="" rec
+  IFS=$'\t' read -r kind files st wt <<< "$(units_rows "$plan" 2>/dev/null | awk -F'\t' -v id="$id" '
+    $1 == id { print $3 "\t" ($9 == "" ? "-" : $9) "\t" $10 "\t" ($11 ~ /[A-Za-z0-9]/ ? "tree" : "-"); exit }')"
+  case "$st" in landed|dropped) echo done; return 0 ;; active|pending) ;; '') return 2 ;; *) echo pending; return 0 ;; esac
+  if [ "$st" = active ] && bionic_need line.sh line_record && bionic_need reader.sh reader_kinds && rec="$(line_record "$plan")" \
+     && [ "$(reader_kinds "$rec" ready,returned,published -v r="$id" 'line_kv("row") == r { e = line_ev() } END { print e }' 2>/dev/null)" = returned ]; then
+    echo returned; return 0
+  fi
+  root="$(_units_plan_tree "$plan")"
+  if [ "$wt" = - ] && ! units_writes_head "$files" && bionic_need roots.sh docs_root \
+     && { [ "$st" = active ] || units_orchestrator_rows "$plan" | cut -f1 | /usr/bin/grep -qxF -- "$id"; } \
+     && units_record_stands "$plan" "$id" "$files" "$root" "$(docs_root "$root" 2>/dev/null)"; then
+    [ "$kind" != test ] || units_proven "$plan" "$root" || ev=proven
+    [ -n "$ev" ] || { ev="$(units_live_held "$plan" "$id")"; [ $? = 1 ] && ev="cover$(printf '%s\n' "$ev" | awk 'NF == 2 { printf "%s%s", (n++ ? "," : " "), $1 }')" || ev=""; }
+    [ -n "$ev" ] || ev="$(_units_sched waits "$plan" "$id" 2>/dev/null | awk -F'\t' -v act="$st" '
+      $1 ~ /^live:/ { next }
+      $1 ~ /^approval:/ { print $1; exit }
+      $1 == "proof:regression" { print "proven"; exit }
+      $1 == "proof:review" { print "cover"; exit }
+      $2 != "-" && (act == "pending" || ($1 !~ /^(head|record|merge)$/ && $1 !~ /[\/.*?]/)) { split($2, w, " "); print w[1]; exit }')"
+    [ -z "$ev" ] || { echo "waiting $ev"; return 0; }
+  fi
+  [ "$st" = active ] && echo working || echo pending
+}
+
 # units_whole_read <plan> <row id> -> 0 when each question of a `live:head:<q>[+<q>]` row has a `scope=whole` reading.
 units_whole_read() {
   [ "$(_units_sched whole "${1:-}" "${2:-}" 2>/dev/null)" = whole ]
@@ -893,7 +934,7 @@ _units_proof_awk() {
 # _units_sched <mode> <plan> <step> -> the one program behind the scheduling verbs, so their answers agree. It reads
 # UNITS_LIVE_HEAD, UNITS_READINGS_STATE and UNITS_FACTS_STATE from the caller; `holds` takes a row id as <step>.
 _units_sched() {
-  case " edges range liverows holds whole questions " in *" ${1:-} "*) ;; *) case "${3:-}" in ''|*[!0-9]*) return 2 ;; esac ;; esac
+  case " edges range liverows holds whole questions waits " in *" ${1:-} "*) ;; *) case "${3:-}" in ''|*[!0-9]*) return 2 ;; esac ;; esac
   [ "${_UNITS_MEMO_PLAN:-}" = "${2:-}" ] || ! _units_held_cmd || { units_memoised "${2:-}" _units_sched "$@"; return; }
   _units_once _units_sched "${2:-}" "${1:-} ${3:-}|${UNITS_LIVE_HEAD:-}|${UNITS_READINGS_STATE:-}|${UNITS_FACTS_STATE:-}|${_UNITS_EVIDENCE:-}|${_UNITS_QUESTION:-}|${_UNITS_READER:-}|${PROOF_QUESTIONS:-}" \
     _units_sched_on "$@"
@@ -1609,6 +1650,20 @@ _units_sched_awk() {
         i = at[want]
         for (k = 1; k <= nq[i]; k++) if (!(rq[i, k] in wholeq)) exit
         print "whole"
+        exit
+      }
+      # waits: each unmet read of row <want>, whatever its status, `<read><TAB><writer ids or ->`.
+      if (mode == "waits") {
+        if (!(want in at)) exit
+        i = at[want]
+        for (k = 1; k <= ntk[i]; k++) {
+          m = judge(i, tk[i, k])
+          if (needfloor) exit 3
+          if (needread) exit 4
+          if (m) continue
+          s = ""; for (w = 1; w <= nw; w++) s = s (w > 1 ? " " : "") id[wj[w]]
+          printf "%s\t%s\n", tk[i, k], (s == "" ? "-" : s)
+        }
         exit
       }
       if (mode == "range") {
