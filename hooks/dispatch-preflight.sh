@@ -1,6 +1,6 @@
 #!/bin/bash
-# hooks/dispatch-preflight.sh — PreToolUse|Agent|SendMessage: records a launch, then judges it, and judges a message
-# to a writer. No root, session key or engagement passes silently; an engaged call with nothing to read is refused.
+# hooks/dispatch-preflight.sh — PreToolUse|Agent|SendMessage: records a launch, then judges it, and records a message
+# to a writer as its ruling. No root, session key or engagement passes silently; an engaged call with nothing to read is refused.
 # A brief or state fault is a `deny` on stdout, exit 0; any other refusal is exit 2. All else is on stderr.
 
 set -uo pipefail
@@ -88,7 +88,9 @@ bionic_context 2>/dev/null || exit 0
 # The made stops of this session's transcript, which the owner reads: a writer stopped by a plain TaskStop holds no slot.
 dp_stops() { bionic_need agents.sh live_stops && live_stops "$(bionic_jq .transcript_path)"; }
 
-# == ONE CHANNEL TO A WRITER: after approval only `rule`'s line or the tick's RETURNED, UNMET or LANDED passes
+# == A MESSAGE TO A WRITER IS ITS RULING, unjudged (a second opinion outruns this hook). A writer whose turn has ended
+# reads it as its next turn, so it is stamped read; a working one reads a message only at its turn's end, so its
+# ruling stays unread for the push. `rule` stays for design calls and widening Files or Suites.
 dp_message() {
   local d="$BIONIC_ROOT/.bionic/tmp" to="$DP_MSG_TO" b="$DP_MSG_BODY" f hit id
   f="$d/roster-${BIONIC_SID}.state"
@@ -110,9 +112,8 @@ dp_message() {
   esac
   ! roster_landed "$f" "$to" >/dev/null || return 0
   bionic_need fill.sh fill_plan_approved && fill_plan_approved "$BIONIC_RUN_PLAN" || return 0
-  printf '%s\n' "checkpoint: a message to writer $to during the build is a recorded ruling — bash $HOOK_DIR/session-poker.sh rule $to '<text>' --cause '<why>' --belongs '<row>', then send the line it prints." \
-    "A grant of Files is rule $to --files+ <path>; a wait is hold $to <reason>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
-  return 2
+  ruling_message "$f" "$to" "$b" >/dev/null
+  return 0
 }
 [ "$TOOL_NAME" != SendMessage ] || { dp_message; exit; }
 

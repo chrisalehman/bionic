@@ -587,7 +587,7 @@ roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
 #
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<call or grant>|text=<one line>
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|pushed=<epoch>|call=<tool_use_id>  a push claimed (the hook)
-#     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|shown-by=<push|commit|ready|deliver> read
+#     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|shown-by=<push|commit|ready|deliver|message> read
 #
 # The first stamp of each kind wins, so a push claimed by appending then reading is exactly-once. An older roster's
 # `ruling/v1` lines are still read. The flag `ruling-pending-<sid>.state`, the push hook's fast path, stands while a
@@ -721,6 +721,23 @@ ruling_grant() {  # <roster> <writer> files=<a,b> -> the id, never judged
   id="r${now}-${BIONIC_ID//./-}"
   _ruling_put "$f" "$w" "id=$id" "recorded=$now" "files=$files" by=grant "text=granted: files $files" || return 1
   _ruling_raise "$f" "$w"
+  printf '%s' "$id"
+}
+
+# A message to a writer is its ruling, written unjudged: a second opinion takes longer than the hook that calls this may.
+# A writer whose turn has ended reads the message as its next turn, so the ruling is stamped read at once; one still
+# working reads a message only when its turn ends, so its ruling stays unread for the push on its next tool result.
+ruling_message() {  # <roster> <writer> <text> -> the id; 3 no writer or run, 1 not written
+  local f="${1:-}" w="${2:-}" now id
+  _ruling_writer "$f" "$w" || return 3
+  now="$(date +%s)"
+  bionic_need root.sh bionic_id && bionic_id || return 1
+  id="r${now}-${BIONIC_ID//./-}"
+  _ruling_put "$f" "$w" "id=$id" "recorded=$now" by=message "text=$(ruling_clean "${3-}")" || return 3
+  _ruling_raise "$f" "$w"
+  if roster_turn_ends "$f" | awk -F'\t' -v w="$w" '$1 == w { f = 1 } END { exit !f }'; then
+    ruling_stamp "$f" "$id" "$w" "shown=$now" shown-by=message || return 1
+  fi
   printf '%s' "$id"
 }
 
