@@ -9,6 +9,7 @@
 #   §10 the framework's code holds no producer piped into grep -q, whose SIGPIPE reads as no match
 #   §11 a config identity or a test-identity commit left in the checkout fails
 #   §12 a branch of the checkout made, deleted or rewound fails
+#   §SHARED-WORLD a world is built once and made read-only; each section works in its own clone
 #
 # Hermetic: each planted suite runs as a child in a mktemp'd sandbox holding a COPY of tests/lib/assert.sh.
 
@@ -248,5 +249,39 @@ L='", not the landing line|rc=1|'; U='git -C "$R" update-ref -m'
 expect_eq "12: none, wt/ and the line's moves pass; made, rewound, reset forward, deleted each FAIL" \
   "rc=0|$B none, is $H|rc=1|rc=0|$B $H, is $P, moved by \"branch: Reset to HEAD~1${L}rc=0|rc=0|$B $P, is $H, moved by \"branch: Reset to HEAD$L$B $H, is none|rc=1|" \
   "$(f11 no :)$(f11 mk 'git -C "$R" branch x')$(f11 wt 'git -C "$R" branch wt/58-T999')$(f11 back 'git -C "$R" branch -f x HEAD~1')$(f11 line "$U 'line: publish T999' refs/heads/x HEAD")$(f11 reviews "$U 'reviews-part: T999' refs/heads/x HEAD~1")$(f11 fwd 'git -C "$R" branch -f x HEAD')$(f11 rm 'git -C "$R" branch -D x')"
+
+section "SHARED-WORLD: a world is built once and made read-only; each section works in its own clone"
+# fails-when: world_clone builds a world per clone, hands out the shared world itself, or leaves it writable.
+# The root user passes every write permission check, so the refusal rows cannot hold there.
+. "$REPO/tests/lib/worlds.sh"
+SW_COUNT="$WORLD_ROOT/sw-builds"
+sw_build() {  # <dir> <count file>: one build per line in the count file
+  printf 'built\n' >> "$2" && mkdir hooks && printf 'one\n' > hooks/a.txt && ln -s "$1/hooks/a.txt" link \
+    && git init -q . && git add . && git commit -q -m sw
+}
+SW1="$(world_clone sw sw_build "$SW_COUNT")"; SW2="$(world_clone sw sw_build "$SW_COUNT")"; SW3="$(world_clone sw sw_build "$SW_COUNT")"
+SW_MASTER="$(world_shared sw sw_build "$SW_COUNT")"
+expect_eq "SHARED-WORLD: three sections' clones and the shared world are four directories" "4" \
+  "$(printf '%s\n' "$SW1" "$SW2" "$SW3" "$SW_MASTER" | sort -u | grep -c .)"
+expect_eq "SHARED-WORLD: the builder ran once for the three clones and the shared world" "1" "$(grep -c built "$SW_COUNT" | tr -d ' ')"
+expect_eq "SHARED-WORLD: a clone holds the built files and its repository's commit" "one|1" \
+  "$(cat "$SW1/hooks/a.txt")|$(git -C "$SW1" rev-list --count HEAD)"
+expect_eq "SHARED-WORLD: a clone's symlink points inside the clone" "$SW1/hooks/a.txt" "$(readlink "$SW1/link")"
+printf 'two\n' > "$SW1/hooks/a.txt"; printf 'only here\n' > "$SW1/new.txt"
+expect_eq "SHARED-WORLD: a section may write into its clone" "two|only here" "$(cat "$SW1/hooks/a.txt")|$(cat "$SW1/new.txt")"
+expect_eq "SHARED-WORLD: …and the next section's clone does not see the write" "one|no" \
+  "$(cat "$SW2/hooks/a.txt")|$([ -e "$SW2/new.txt" ] && echo yes || echo no)"
+if [ "$(id -u)" = 0 ]; then
+  ok "SHARED-WORLD: the write refusals are not proved as the root user, whom permissions do not stop"
+else
+  ( printf 'x\n' > "$SW_MASTER/hooks/a.txt" ) 2>/dev/null; SW_R1=$?
+  ( : > "$SW_MASTER/new.txt" ) 2>/dev/null; SW_R2=$?
+  expect_eq "SHARED-WORLD: a section that writes into the shared world fails: an edit and a new file are both refused" \
+    "1|1" "$([ "$SW_R1" -ne 0 ] && echo 1 || echo 0)|$([ "$SW_R2" -ne 0 ] && echo 1 || echo 0)"
+  expect_eq "SHARED-WORLD: …and the shared world still holds what the builder wrote" "one|no" \
+    "$(cat "$SW_MASTER/hooks/a.txt")|$([ -e "$SW_MASTER/new.txt" ] && echo yes || echo no)"
+fi
+world_clone sw no_such_builder >/dev/null 2>&1; SW_R3=$?
+expect_eq "SHARED-WORLD: a name with no builder function is refused with 2" "2" "$SW_R3"
 
 finish

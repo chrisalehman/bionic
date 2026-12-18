@@ -5,7 +5,10 @@
 # under a lock, makes the world read-only and writes `ready`; each asker copies it by `<builder>_relocate <old> <new>`,
 # else world_relocate. A failed build writes `failed`: every asker prints it and returns 1. By hand, each call builds.
 # world_relocate <old> <new>: a writable clone, <old> rewritten to <new> in symlinks and in text outside git's files,
-# linked worktrees repaired. bash 3.2.
+# linked worktrees repaired. world_shared <name> <builder> [args] -> the path of the world's read-only master, built the
+# first time it is asked for; world_clone <name> <builder> [args] -> a writable clone of the master for one section.
+# Both keep the master in a file under WORLD_ROOT, so the answer holds across `$( )`: the world is built once for the
+# file, and a section that writes into the master is refused by the disk. bash 3.2.
 
 if [ -z "${BIONIC_SCRIPTS_DIR:-}" ]; then
   echo "worlds.sh: BIONIC_SCRIPTS_DIR is unset — source tests/lib/resolve-roots.sh first" >&2
@@ -38,6 +41,10 @@ _worlds_failed() {  # <name> <failed line> <log> -> 1, the line and the log's ta
   printf 'world_get: %s %s\n' "$1" "$2" >&2
   tail -15 "$3" 2>/dev/null | sed 's/^/  | /' >&2
   return 1
+}
+
+_worlds_relocator() {  # <builder> -> the function that copies the builder's world
+  if declare -F "${1}_relocate" >/dev/null 2>&1; then printf '%s' "${1}_relocate"; else printf 'world_relocate'; fi
 }
 
 world_relocate() (  # <old> <new>
@@ -112,8 +119,31 @@ world_get() {  # <name> <builder> [args...]
   done
   [ ! -f "$store/failed" ] || { _worlds_failed "$name" "$(cat "$store/failed")" "$store/build.log"; return 1; }
   rmdir "$copy" || return 1
-  at="world_relocate"
-  declare -F "${builder}_relocate" >/dev/null 2>&1 && at="${builder}_relocate"
+  at="$(_worlds_relocator "$builder")"
   "$at" "$store/world" "$copy" || { echo "world_get: $name: $at could not copy $store/world" >&2; return 1; }
   printf '%s\n' "$copy"
+}
+
+# The master is a world_get copy, made read-only; its path is the one line of $WORLD_ROOT/shared/<name>.<key>.
+world_shared() {  # <name> <builder> [args...]
+  local name="${1:-}" builder="${2:-}" key reg master
+  case "$name" in ''|*[!A-Za-z0-9_.-]*) echo "world_shared: name a world with [A-Za-z0-9_.-]" >&2; return 2 ;; esac
+  declare -F "$builder" >/dev/null 2>&1 || { echo "world_shared: no builder function '$builder'" >&2; return 2; }
+  shift 2
+  key="$(printf '%s\n' "$builder" "$@" | cksum | tr ' ' '-')"
+  reg="$WORLD_ROOT/shared/$name.$key"
+  if [ ! -s "$reg" ]; then
+    master="$(world_get "$name" "$builder" "$@")" || return 1
+    chmod -R a-w "$master" && mkdir -p "$WORLD_ROOT/shared" && printf '%s\n' "$master" > "$reg" || return 1
+  fi
+  { read -r master; } < "$reg"
+  printf '%s\n' "$master"
+}
+
+world_clone() {  # <name> <builder> [args...]
+  local name="${1:-}" builder="${2:-}" master clone
+  master="$(world_shared "$@")" || return
+  clone="$(mktemp -d "$WORLD_ROOT/$name.XXXXXX")" && rmdir "$clone" || return 1
+  "$(_worlds_relocator "$builder")" "$master" "$clone" || { echo "world_clone: $name: could not copy $master" >&2; return 1; }
+  printf '%s\n' "$clone"
 }
