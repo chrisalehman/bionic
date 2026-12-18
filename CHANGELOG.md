@@ -89,11 +89,9 @@ Ten test files still ran over ten minutes in the third whole run: `pr-route-2` 1
 821, `release-approval-3` 708, `watch` 698, `session-poker-5` 695, `release-approval-2` 693, `close-out-1` 681,
 `landing-line-2` 674 and `pr-route` 634.
 
-**What this release does not do yet.**
+**What this release does not do yet**, beside the Known limits below.
 - Three test files still run one command twice on one state, once each: `tests/session-poker-5.test.sh:668`,
   `tests/units.test.sh:1500` and `tests/watch.test.sh:76`.
-- An agent's start is refused when its check runs out of time before the start is recorded.
-- A git name holding a parenthesis or a date is refused by the verbs that read your name.
 - A short paste, which Claude Code shows inline in your message, cannot be told from typing, so it is read as typed.
 - A wake carries Claude Code's own "Stop hook feedback" label where no monitor runs: in a `-p` session, or with
   monitors turned off.
