@@ -473,6 +473,34 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
+# tick_restart <root> <plan> <agents working> -> TICK_RESTART and its _FILES and _KEY when files the run still loads
+# (lib/patrol.sh `restart_used`) changed, no agent works and no tick of this session said it. The session's own tick
+# records it held while agents work, and drops the record once nothing the run loads has changed.
+tick_restart() {
+  local row pid reload files p g names="" key told rl
+  local -a fl=() gl=()
+  row="$(bash "$BIONIC_LIB/../doctor.sh" --restart-lines 2>/dev/null \
+    | awk -F'\t' -v s="$SESSION_ID" 'NF >= 6 && $2 == s { print; exit }')"
+  [ -n "$row" ] && IFS=$'\t' read -r pid _ _ _ reload files <<< "$row" && [ "${files:--}" != - ] && IFS=, read -ra fl <<< "$files"
+  while IFS=$'\t' read -r p g; do
+    [ -n "$p" ] || continue
+    names="${names:+$names,}$p"; gl[${#gl[@]}]="$g"
+  done < <([ "${#fl[@]}" -eq 0 ] || restart_used "$2" "${fl[@]}")
+  if [ -z "$names" ]; then [ -z "$TICK_MARKS" ] || restart_write "$1" "$SESSION_ID"; return 0; fi
+  key="$(printf '%s|%s' "$names" "$reload" | cksum | awk '{ print "r" $1 "-" $2 }')"
+  restart_read "$1" "$SESSION_ID" || :
+  told="$RESTART_TOLD"
+  [ "$told" != "$key" ] || return 0
+  if [ "${3:-0}" -gt 0 ]; then
+    [ -z "$TICK_MARKS" ] || restart_write "$1" "$SESSION_ID" held "$3" "$names" "$told" \
+      || die "WARN — the restart record could not be written; the situation report does not show the restart waiting."
+    return 0
+  fi
+  rl=""; [ "${reload:--}" = - ] || rl=", or reloaded since $reload"
+  bionic_need english.sh english_list || :
+  TICK_RESTART="restart needed — $(restart_changed "$names")${rl} (pid ${pid}); a restart gives $(english_list 9 "${gl[@]}"). Exit claude, then resume the run with: $RESTART_RESUME $SESSION_ID"
+  TICK_RESTART_FILES="$names"; TICK_RESTART_KEY="$key"; TICK_RESTART_ROOT="$1"
+}
 poker_return_new() {  # <plan> <row> <at> -> 1 when the answers hold a later dispatch of the row: its brief has it
   local d r
   d="$(reader_kept_read "$1" state -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
@@ -908,27 +936,18 @@ tick_watch_facts() {  # <file>
     TICK_PLAN_CUR=""; TICK_PLAN_ROWS=""; TICK_PLAN_IDS=""
     TICK_GATE_KEYS=""; TICK_GATE_NEW=""; TICK_GATE_FIELD=""; TICK_LANDINGS=""; TICK_RUNS_LINES=""; TICK_RUNS_KEY=""; TICK_RUNS_FOR=""
     TICK_DIGEST_FILE="$(tick_digest_file "$SESSION_ID")" || TICK_DIGEST_FILE=""
-    # doctor.sh `--restart-lines`' row for this session, said first on every tick.
-    TICK_RESTART=""; TICK_RESTART_KEY=""
-    TICK_RESTART_ROW="$(bash "$BIONIC_LIB/../doctor.sh" --restart-lines 2>/dev/null \
-      | awk -F'\t' -v s="$SESSION_ID" 'NF >= 5 && $2 == s { print; exit }')"
-    if [ -n "$TICK_RESTART_ROW" ]; then
-      IFS=$'\t' read -r _tr_pid _ _ _tr_classes _tr_reload <<< "$TICK_RESTART_ROW"
-      TICK_RESTART_KEY="${_tr_classes}|${_tr_reload}"
-      if [ "${_tr_reload:--}" != - ]; then
-        TICK_RESTART="restart needed — ${_tr_classes} changed after this session loaded them, or reloaded since ${_tr_reload} (pid ${_tr_pid}): exit claude and start it again"
-      else
-        TICK_RESTART="restart needed — ${_tr_classes} changed after this session loaded them (pid ${_tr_pid}): exit claude and start it again"
-      fi
-    fi
+    # The restart to raise, set once the roster is read (`tick_restart`), said first.
+    TICK_RESTART=""; TICK_RESTART_FILES=""; TICK_RESTART_KEY=""; TICK_RESTART_ROOT=""
     tick_emit() {
       local rc=$?
       [ -n "$TICK_BUF" ] || { [ -z "$TICK_RUN_ROOT" ] || tick_run_release "$TICK_RUN_ROOT" "$SESSION_ID" "$$"; exit "$rc"; }
       exec 1>&3 3>&-
-      # The restart the watcher already woke for (its record's `told=`) is said, and owed no more.
-      if [ -z "$TICK_RESTART" ]; then :
-      elif [ -z "$TICK_MARKS" ] && [ "$TICK_RESTART_KEY" = "$(watch_told_key "$TICK_ROOT" "$SESSION_ID")" ]; then say "$TICK_RESTART"
-      else tick_owe restart "" "$WATCH_RESTART_ACT" "$TICK_RESTART"; fi
+      # Said once: the session's own tick records it told; a watcher's pass owes it until then.
+      if [ -n "$TICK_RESTART" ]; then
+        tick_owe restart "${TICK_RESTART_FILES//,/ }" "$WATCH_RESTART_ACT" "$TICK_RESTART" "$TICK_RESTART_KEY"
+        [ -z "$TICK_MARKS" ] || restart_write "$TICK_RESTART_ROOT" "$SESSION_ID" raised 0 "$TICK_RESTART_FILES" "$TICK_RESTART_KEY" \
+          || die "WARN — the restart record could not be written; the next tick raises it again."
+      fi
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${TICK_DECIDED:-}" ] || tick_standing_lines
       [ -z "${TICK_DECIDED:-}" ] || tick_slow_lines
@@ -1524,6 +1543,8 @@ EOF
         say "live set fresh — ${OPEN_ROSTER} open row(s) on this roster, ${OPEN} still live; open= is sized from the live set, the fill from every row not yet acked"
       fi
     fi
+
+    tick_restart "$REPO_REAL" "${POKER_RUN_PLAN:-}" "$OPEN"
 
     # ---------- the duplicate-start tell ----------
     # hooks/execution-recorder.sh's `status=duplicate-start` rows, one line each, from the roster alone, until an

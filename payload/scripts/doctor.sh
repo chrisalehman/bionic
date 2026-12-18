@@ -167,9 +167,9 @@ _doctor_restart_tree() {
   printf '%s' "$root"
 }
 
-# _doctor_loaded_classes <record> <tree> -> the classes whose recorded content moved in the
-# tree, ", "-joined in the order hooks, skills, agents, commands; nothing when none moved.
-_doctor_loaded_classes() {
+# _doctor_loaded_moved <record> <tree> -> `<path>\t<changed|gone>` per recorded file whose content moved in the tree, in
+# the record's order; nothing when none moved. A file the record lists that the tree lacks is gone.
+_doctor_loaded_moved() {
   local rec="${1:-}" tree="${2:-}" p
   local -a paths=()
   [ -f "$rec" ] && [ -n "$tree" ] && [ -d "$tree" ] || return 0
@@ -188,8 +188,15 @@ EOF
     { p = substr($0, length($1) + length($2) + 3) }
     $1 == "W" { want[p] = $2; order[++n] = p; next }
     $1 == "G" { got[p] = $2 }
+    END { for (i = 1; i <= n; i++) { p = order[i]; if (!(p in got)) print p "\tgone"; else if (got[p] != want[p]) print p "\tchanged" } }'
+}
+
+# _doctor_loaded_classes <moved lines> -> the classes of those files, ", "-joined in the order hooks, skills, agents,
+# commands; nothing for none.
+_doctor_loaded_classes() {
+  printf '%s\n' "${1:-}" | awk -F'\t' '
+    NF { split($1, c, "/"); moved[c[1]] = 1 }
     END {
-      for (i = 1; i <= n; i++) if (got[order[i]] != want[order[i]]) { split(order[i], c, "/"); moved[c[1]] = 1 }
       k = split("hooks skills agents commands", cls, " ")
       for (i = 1; i <= k; i++) if (cls[i] in moved) { printf "%s%s", (out++ ? ", " : ""), cls[i] }
       if (out) print ""
@@ -211,10 +218,11 @@ _doctor_registry_installed_at() {
 
 # _doctor_restart_stale -> one line per live CLI session in this project whose loaded
 # content moved:
-#   <pid>\t<session id>\t<record started ISO>\t<classes, ", "-joined>\t<reloaded-since ISO, or ->
-# Reads DOCTOR_ROOT; silent for a session with no record or nothing moved.
+#   <pid>\t<session id>\t<record started ISO>\t<classes, ", "-joined>\t<reloaded-since ISO, or ->\t<changed files>
+# the files ","-joined in the record's order, those gone left out, `-` for none. Reads DOCTOR_ROOT; silent for a
+# session with no record or nothing moved.
 _doctor_restart_stale() {
-  local line cwd pid sid rec tree moved started at reload
+  local line cwd pid sid rec tree moved classes changed started at reload
   at="$(_doctor_registry_installed_at)"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -225,12 +233,14 @@ _doctor_restart_stale() {
     rec="$DOCTOR_ROOT/.bionic/tmp/loaded-${sid}.state"
     [ -f "$rec" ] && [ ! -L "$rec" ] || continue
     tree="$(_doctor_restart_tree "$rec")"
-    moved="$(_doctor_loaded_classes "$rec" "$tree")"
+    moved="$(_doctor_loaded_moved "$rec" "$tree")"
     [ -n "$moved" ] || continue
+    classes="$(_doctor_loaded_classes "$moved")"
+    changed="$(printf '%s\n' "$moved" | awk -F'\t' '$2 == "changed" { printf "%s%s", (n++ ? "," : ""), $1 }')"
     started="$(detect_loaded_field "$rec" started)"
     reload=-
     if [ -n "$at" ] && [ -n "$started" ] && [[ "$at" > "$started" ]]; then reload="$at"; fi
-    printf '%s\t%s\t%s\t%s\t%s\n' "$pid" "$sid" "${started:--}" "$moved" "$reload"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$sid" "${started:--}" "$classes" "$reload" "${changed:--}"
   done <<EOF
 $(patrol_live_sessions 2>/dev/null)
 EOF
@@ -873,7 +883,7 @@ _doctor_iso_short() {  # <YYYY-MM-DDTHH:MM:SSZ> -> "2026-09-03 02:06Z", or the i
   esac
 }
 
-while IFS=$'\t' read -r _rs_pid _rs_sid _rs_started _rs_classes _rs_reload; do
+while IFS=$'\t' read -r _rs_pid _rs_sid _rs_started _rs_classes _rs_reload _; do
   [ -n "$_rs_pid" ] || continue
   _run_add "$(_doctor_item "$DOCTOR_BAD" "restart needed" "pid ${_rs_pid} — ${_rs_classes} changed since load")"
   if [ "${_rs_reload:--}" != - ]; then
