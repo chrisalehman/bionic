@@ -25,6 +25,17 @@ git_argv_split_off() {
   [ "$_GIT_ARGV_SAVED_F" -eq 1 ] || set +f
 }
 
+# git_argv_words -> GIT_ARGV_WORDS, the words of GIT_ARGV_REST; 1 when it has none.
+git_argv_words() {
+  GIT_ARGV_WORDS=()
+  [ -n "$GIT_ARGV_REST" ] || return 1
+  git_argv_split_on
+  # shellcheck disable=SC2206  # deliberate split on US with globbing disabled
+  GIT_ARGV_WORDS=($GIT_ARGV_REST)
+  git_argv_split_off
+  [ ${#GIT_ARGV_WORDS[@]} -gt 0 ]
+}
+
 # The scanner: one awk process per command, in a quoted heredoc so apostrophes are safe.
 GIT_ARGV_AWK=""
 IFS= read -r -d '' GIT_ARGV_AWK <<'GITARGVAWK' || true
@@ -433,14 +444,8 @@ git_argv_parse() {
   local _n=0 _a
 
   _git_argv_skip "$1"
-  [ -n "$GIT_ARGV_REST" ] || return 1
-
-  git_argv_split_on
-  # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-  set -- $GIT_ARGV_REST
-  git_argv_split_off
-
-  [ $# -gt 0 ] || return 1
+  git_argv_words || return 1
+  set -- "${GIT_ARGV_WORDS[@]}"
   git_argv_is_git "$1" || return 1
   shift
 
@@ -478,14 +483,8 @@ git_argv_inner() {
     printf '%s' "$_out"
     return 0
   fi
-  [ -n "$GIT_ARGV_REST" ] || return 1
-
-  git_argv_split_on
-  # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-  set -- $GIT_ARGV_REST
-  git_argv_split_off
-
-  [ $# -gt 0 ] || return 1
+  git_argv_words || return 1
+  set -- "${GIT_ARGV_WORDS[@]}"
   cmd_word_fold "${1##*/}"
   _b="$CMD_WORD_FOLDED"
   case "$_b" in

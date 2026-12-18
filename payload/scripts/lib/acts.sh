@@ -148,12 +148,8 @@ acts_call() {
   ACTS_SCRIPT=""; ACTS_VERB=""; ACTS_ARGS=""
   bionic_need git-argv.sh git_argv_expand || return 1
   _git_argv_skip "${1:-}"
-  [ -n "$GIT_ARGV_REST" ] || return 1
-  git_argv_split_on
-  # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-  set -- $GIT_ARGV_REST
-  git_argv_split_off
-  [ $# -gt 0 ] || return 1
+  git_argv_words || return 1
+  set -- "${GIT_ARGV_WORDS[@]}"
   cmd_word_fold "${1##*/}"
   case "$CMD_WORD_FOLDED" in
     bash|sh|zsh|dash|ksh|.|source)
