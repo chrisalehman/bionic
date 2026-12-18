@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+. "$(dirname "$0")/lib/wait.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
@@ -20,6 +21,12 @@ SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 git_reads_no_machine
+
+# The machine's own gate store, named before the world's replaces it in the environment: no request of this suite may land there.
+REAL_GATE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate"
+# The world gives every process the suite starts, a landing's follower among them, its own gate store, and ends the followers
+# before the directory goes.
+. "$(dirname "$0")/lib/world.sh"
 
 # A scratch repository shaped like a bionic-governed checkout: two commits, a `.bionic/` state directory, and a .gitignore
 # keeping `.bionic/` and `.worktrees/` untracked. `abs` uses `pwd -P`: macOS $TMPDIR is reached through a symlink and the
@@ -464,7 +471,7 @@ ld1_runner() {
   chmod +x "$1/tests/run.sh"
 }
 # Folded into the one exit trap: a second `trap … EXIT` would replace the first and leak $TMP.
-trap 'ld1_stop; rm -rf "$TMP"' EXIT
+trap 'ld1_stop; world_end_followers "$TMP"; _world_cleanup; rm -rf "$TMP"' EXIT
 LD1ELSE="$TMP/land-d1-else"; ld1_runner "$LD1ELSE"
 LD1OTHER="$(new_repo "$TMP/land-d1-other-repo")"; ld1_runner "$LD1OTHER"
 ld1_runner "$LWAVE"
@@ -921,5 +928,28 @@ RKN=3; rk_cut "rewrite: tests/a.test.sh § A2 — two · fault: the arm off · r
 RKO="$(rk_run)"
 expect_eq "(rk3) AC-7.2 a rewrite whose red log holds no failing line under the rewritten section is refused, naming the log" "rc=1|1" \
   "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c "line 4: its red log $CUD/cut-green.log holds no FAIL: line under ── A2 — two")"
+
+section "§FOLLOWER: a landing's follower asks this world's gate store and is ended before the world is removed"
+# fails-when: the world leaves the landing's follower to ask the machine's gate store (f1), the finder reads no follower (f2) or one of another world (f3), the end leaves one alive (f4).
+FW="$TMP/follower-world"; mkdir -p "$FW"
+FWP="$(cd "$FW" && pwd -P)"
+( /bin/bash -c 'while :; do sleep 1; done' follow_run "$FWP/plan.md" ) >/dev/null 2>&1 &
+FW_PID=$!
+( /bin/bash -c 'while :; do sleep 1; done' follow_run "$FWP-else/plan.md" ) >/dev/null 2>&1 &
+FW_ELSE=$!
+wait_for 5 test -n "$(world_followers "$FW")"
+expect_eq "(f2) the finder names the follower whose plan lies under the world" "$FW_PID" "$(world_followers "$FW")"
+expect_ne "(f3) …and not one whose plan lies beside it" "$FW_ELSE" "$(world_followers "$FW")"
+world_end_followers "$FW"; { wait "$FW_PID"; } 2>/dev/null
+expect_empty "(f4) the end leaves no follower of the world alive" "$(world_followers "$FW")"
+expect_true "…and leaves the other world's follower alone" kill -0 "$FW_ELSE"
+kill "$FW_ELSE" 2>/dev/null; wait "$FW_ELSE" 2>/dev/null
+# A follower with a store of its own is admitted at once and ends; one asking the machine's store waits there.
+wait_for 30 test -z "$(world_followers "$TMP")"
+FW_TMPP="$(cd "$TMP" && pwd -P)"
+expect_empty "(f1) no request naming a tree of this suite's worlds is in the machine's gate store" \
+  "$(/usr/bin/grep -lF -- "tree=$FW_TMPP/" "$REAL_GATE"/requests/* 2>/dev/null)"
+world_end_followers "$TMP"
+expect_empty "(f1b) no follower of this suite's worlds is alive after the last step" "$(world_followers "$TMP")"
 
 finish
