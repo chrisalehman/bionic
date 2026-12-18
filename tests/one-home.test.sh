@@ -209,6 +209,12 @@ expect_eq "(f7) a finding's sentence is read from its item by no program of the 
   "$(oh_job '"finding" [{] printf .*line_kv\("said"\)' "$OH_ALL")"
 expect_eq "(f7) …the release card, the entry and the continuation ask proof_finding_sentence" "yes yes yes" \
   "$(oh_calls 'proof_finding_sentence ' hooks/poker/proof.sh hooks/poker/line.sh payload/scripts/close-out.sh)"
+OH_U="payload/scripts/lib/units.sh"
+expect_eq "(f8) the held facts are read from their file at one site, the line under _units_facts_cat's name" \
+  "$OH_U:$(($(/usr/bin/grep -n '^_units_facts_cat() {' "$REPO/$OH_U" | cut -d: -f1) + 1))" \
+  "$(oh_job_sites "$REPO" '(^|[^a-z_])(awk|cat|grep|sed) .*"[$][{]?_UNITS_FACTS_FILE[:}-]*"' "$OH_ALL" | paste -sd' ' -)"
+expect_eq "(f8) …and the scheduler pass asks it with its filter" "yes" \
+  "$(sed -n '/^_units_sched_run() {/,/^}/p' "$REPO/$OH_U" | /usr/bin/grep -q "_units_facts_cat '" && echo yes)"
 
 section "§ONE-DOOR: the person's latest message is read in two functions, the door's and the note's, and a verb that reads it is named"
 # fails-when: a function taking any latest message as an act's word is defined or called; the latest message is read
