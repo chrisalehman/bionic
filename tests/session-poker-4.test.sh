@@ -175,21 +175,21 @@ expect_eq "tm2 a.test.sh red at the fix row's landing: the row is refused naming
   "pending|0|1" "$(tm_state T22)|$(tm_pub T22)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "NOT-LANDED T22 .*no whole run's proof stands at the working head ${TM_H2:0:12} (state red)")"
 [ "$(tm_pub T22)" = 0 ] || printf '      the tick said: %s\n' "$OUT"
 tm_land green 9
-# A copy of the poker whose test-kind check is the exact-head test alone: a regression proof whose head is the working
-# head, as the check read before one judge answered it.
+# A copy of the poker and its library whose proven check (units.sh `units_proven`) is the exact-head test alone: a
+# regression proof whose head is the working head, as the check read before one judge answered it.
 TM_MUT="$TMPROOT/tm-mutant"; mkdir -p "$TM_MUT/hooks" "$TM_MUT/scripts"
-ln -s "$(cd "$(dirname "$POKER")/../payload/scripts/lib" && pwd -P)" "$TM_MUT/scripts/lib"
+TM_LIB="$(cd "$(dirname "$POKER")/../payload/scripts/lib" && pwd -P)"; cp -R "$TM_LIB" "$TM_MUT/scripts/lib"
 for tm_sib in "$(dirname "$POKER")"/*; do
   case "$(basename "$tm_sib")" in session-poker.sh|poker) continue ;; esac
   ln -s "$tm_sib" "$TM_MUT/hooks/$(basename "$tm_sib")"
 done
 cp "$POKER" "$TM_MUT/hooks/session-poker.sh"; cp -R "$(dirname "$POKER")/poker" "$TM_MUT/hooks/poker"
-TM_LINE="$(dirname "$POKER")/poker/line.sh"
-TM_EXACT='    st="$(proof_lines "$PV_PLAN" | awk -v h="$head" "$(proof_awk)"'"'"'proof_fields($0) && PROOF_KIND == "regression" && PROOF_HEAD == h { print "covered"; exit }'"'"')"' \
-  awk 'index($0, "st=\"$(proof_stands \"$PV_PLAN\" \"$PV_REPO\" \"$head\"") { print ENVIRON["TM_EXACT"]; n++; next }
-    { print } END { print n + 0 > "/dev/stderr" }' "$TM_LINE" > "$TM_MUT/hooks/poker/line.sh" 2> "$TMPROOT/tm-mutant.n"
-expect_eq "tm1m-0 the mutant replaces the one judge's call with the exact-head test, parses, and differs from line.sh" "1 0 differs" \
-  "$(cat "$TMPROOT/tm-mutant.n") $(bash -n "$TM_MUT/hooks/poker/line.sh" >/dev/null 2>&1; echo "$?") $(cmp -s "$TM_MUT/hooks/poker/line.sh" "$TM_LINE" && echo same || echo differs)"
+TM_UNITS="$TM_LIB/units.sh"
+TM_EXACT='  UNITS_PROVEN_ST="$(proof_lines "$1" | awk -v h="$h" "$(proof_awk)"'"'"'proof_fields($0) && PROOF_KIND == "regression" && PROOF_HEAD == h { print "covered"; exit }'"'"')"; n=0' \
+  awk 'index($0, "read -r UNITS_PROVEN_ST _ n _ <<< \"$(proof_stands ") { print ENVIRON["TM_EXACT"]; n++; next }
+    { print } END { print n + 0 > "/dev/stderr" }' "$TM_UNITS" > "$TM_MUT/scripts/lib/units.sh" 2> "$TMPROOT/tm-mutant.n"
+expect_eq "tm1m-0 the mutant replaces the one judge's call with the exact-head test, parses, and differs from units.sh" "1 0 differs" \
+  "$(cat "$TMPROOT/tm-mutant.n") $(bash -n "$TM_MUT/scripts/lib/units.sh" >/dev/null 2>&1; echo "$?") $(cmp -s "$TM_MUT/scripts/lib/units.sh" "$TM_UNITS" && echo same || echo differs)"
 TM_REAL_POKER="$POKER"; POKER="$TM_MUT/hooks/session-poker.sh"; forget_digest "$TM"; poke "$TM" tick; POKER="$TM_REAL_POKER"
 expect_nonempty "tm1m-run the mutant ticks: its decision line printed" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
 expect_eq "tm1m the exact-head test alone refuses the row on the head its fix reached: still pending, nothing published" \

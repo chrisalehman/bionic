@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 7, the second part of shard 5: §STANDING, §CLEAR-YES, §SILENT, §AGAIN-ASK,
-# §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §QUEUE-STATUS, §DIAGNOSE,
+# §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §QUEUE-STATUS, §DIAGNOSE,
 # §LOOP-STOP. Its setup is tests/session-poker-5.prelude.sh, shared with session-poker-5.test.sh.
 
 set -uo pipefail
@@ -195,6 +195,51 @@ backdate "$AV_RF" 7200; av_pass
 expect_eq "AV-3 …its files past the sweep's window, the session dead: GONE T4" "2|1" "$AV_N"
 AV_RC=0; bash -c '. "$1/patrol.sh" && patrol_rows_orphan "$2"' _ "$SP_SCR/lib" "$RAV/none.plan.md" || AV_RC=$?
 expect_eq "AV-4 the orphan reader over a plan it cannot read exits 2, never none" "2" "$AV_RC"
+unbound
+
+section "§STATE: one function gives a task's state; a finished check task waits on proven, said and owed nothing while the follower runs, and owed once, naming the task, the event and the act, when nothing brings it; the situation report reads the wait (REQ-15 AC-15.1, AC-15.2)"
+# FIXTURE FIDELITY: the check row made active by a dispatch of an earlier session, as §ACTIVE's; the follower's lock
+# held by lib/line.sh's own `_line_take` in a live process; no test command at the head, so no follower can start.
+# fails-when: units_state names another state for a row (SS-1); the finished check task, on no roster, is owed as gone
+# or not landed while the follower runs (SS-2), a review read while code still moves is owed (SS-2c), or the sheet
+# calls the check task building (SS-3); nothing is owed once the
+# follower is gone, or the alert names no event or act (SS-4).
+bound 180
+RSS="$(made_repo task-state)"; new_roster "$RSS"; SS_D=".bionic/docs/record/wave-01-fixture"
+SS_P="$(wave_plan_at "$RSS" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
+  "| T6 | 5 | test | the check | — | — | 30 | REQ-x | $SS_D/T6.md | pending |" \
+  "| T7 | 5 | doc | the notes | — | T6 | 30 | REQ-x | $SS_D/T7.md | pending |" \
+  "| T8 | 4 | build | the gone | — | — | 30 | REQ-x | c.sh | pending |" \
+  "| T9 | 6 | review | the review · questions: adversarial | — | — | 30 | REQ-x | $SS_D/T9.md | pending |" \
+  "| T10 | 4 | build | the code still moving | — | — | 30 | REQ-x | d.sh | pending |")"
+SS_LOG="$(plan_fixture_log "$SS_P")"; mkdir -p "$RSS/$SS_D"; echo checked > "$RSS/$SS_D/T6.md"; echo read > "$RSS/$SS_D/T9.md"
+printf 'run/v1|ev=dispatch|row=%s|name=w-%s|session=%s|at=2026-10-04T01:00:00Z\n' T6 chk "$AV_OLD" T9 crit "$AV_OLD" >> "$SS_LOG"
+printf 'run/v1|ev=drop|row=T8|why=drop T8|at=2026-10-04T01:01:00Z\n' >> "$SS_LOG"
+seal_fixture "$SS_P" "$SS_LOG"
+SS_ST="$(bash -c '. "$1/units.sh" && for r in T6 T7 T8 T9 T10; do printf "%s=%s;" "$r" "$(units_state "$2" "$r")"; done' _ "$SP_SCR/lib" "$SS_P" 2>&1)"
+expect_regex "SS-1 the one state: the check task with its record waits on proven, the notes pending, the dropped one done, the read review waits on its cover, the build pending" \
+  '^T6=waiting proven;T7=pending;T8=done;T9=waiting cover( adversarial)?;T10=pending;$' "$SS_ST"
+SS_LOCK="$(bash -c '. "$1/follow.sh" && _follow_lock "$(line_record "$2")"' _ "$SP_SCR/lib" "$SS_P")"
+bash -c '. "$1/line.sh" && _line_me && _line_take "$2" follow && exec sleep 900' _ "$SP_SCR/lib" "$SS_LOCK" >/dev/null 2>&1 &
+SS_HOLD=$!
+expect_true "SS-2-pre the follower's lock is held" bash -c 'for i in $(seq 50); do [ -s "$1/holder" ] && exit 0; sleep 0.2; done; exit 1' _ "$SS_LOCK"
+forget_digest "$RSS"; poke "$RSS" tick
+expect_nonempty "SS-2-run the tick printed its decision line (the extractor reads real output)" "$(outg '^poker-tick/v1|')"
+expect_eq "SS-2 the follower runs: T6 is said waiting on proven, and neither not landed nor gone" "1|0" \
+  "$(outg -c '^poker: WAITING T6 on proven — on no roster')|$(outg -c -e 'NOT-LANDED T6' -e 'GONE T6')"
+expect_eq "SS-2c AC-15.3 the review open while the code still moves is said waiting on its cover, never not landed" "1|0" \
+  "$(outg -c '^poker: WAITING T9 on cover')|$(outg -c -e 'NOT-LANDED T9' -e 'GONE T9')"
+[ "$(outg -c '^poker: WAITING T6 on proven')" = 1 ] || show_out 30
+forget_digest "$RSS"; poke "$RSS" tick --watch
+expect_eq "SS-2b …and the pass wakes on nothing naming it" "0" "$(outg -c '^bionic watch: .*T6')"
+poke "$RSS" sitrep "$SS_P"
+expect_contains "SS-3 AC-15.1 the situation report reads the finished check task waiting on proven" "id=T6 step=5 state=running desc=the check note=waiting on proven" "$OUT"
+kill "$SS_HOLD" 2>/dev/null; wait "$SS_HOLD" 2>/dev/null
+forget_digest "$RSS"; BIONIC_WATCH_KEYS=1 poke "$RSS" tick --watch
+expect_eq "SS-4 AC-15.2 the follower gone and none can start: one alert names T6, proven and the act, keyed on the event" \
+  "1|1" "$(outg -c '^bionic watch: NOT-LANDED T6 - run the whole suite at the head and register it')|$(outg -c 'NOT-LANDED:T6@proven')"
+expect_eq "SS-4b …and T6 is not called gone" "0" "$(outg -c 'GONE T6')"
+[ "$(outg -c 'NOT-LANDED:T6@proven')" = 1 ] || show_out 6
 unbound
 
 section "§CYCLE: a dependency cycle among open rows is a close that could not be forecast, the same on the sheet, the card, the tick and the decision wait line, and the card refuses a sheet that says no task is open while tasks are left (REQ-27 AC-27.1, AC-27.2, AC-27.3)"
