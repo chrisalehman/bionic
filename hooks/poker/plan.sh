@@ -181,19 +181,28 @@ poker_additions_judged() {
   [ -z "$POKER_BRIEF_WORDS" ]
 }
 
-# born_floor_backing <plan> <repo> <suite> -> BFB_OF (`landing@`, `standing@` or `run@<12-hex>`, or `regression`)
-# and rc 0 when a red the machine recorded backs a floor-born marker for <suite>; rc 1 otherwise, with BFB_OWED and
-# BFB_BRANCH set for the refusal. Asked in order: (a0) a red traced to its landing, BFB_ROWS its row; (a) the newest
+# born_floor_backing <plan> <repo> <suite> -> BFB_OF (`landing@`, `break@`, `standing@`, `run@<12-hex>`, `regression`)
+# and rc 0 when a red the machine recorded backs a floor-born marker for <suite>; rc 1 otherwise, with BFB_OWED,
+# BFB_BRANCH and BFB_UNITS set for the refusal. Asked in order: (a0) a red traced to its landing, BFB_ROWS its row;
+# (b0) an owed break of the unit; (a) the newest
 # regression proof owes the suite; (b) the landing record holds an `ev=standing` event for it at a commit on the working branch, newest
 # first; (c) it holds the `ev=verdict row=regression result=red` line a whole run left for it at such a commit.
 born_floor_backing() {
   local plan="$1" repo="$2" suite="$3" rec bh h
   BFB_OF=""; BFB_OWED="$(_proof_last_read "$plan" regression owed)"; BFB_BRANCH="$(plan_working_branch "$plan" 2>/dev/null)"
-  BFB_ROWS=""
+  BFB_ROWS=""; BFB_UNITS=""
   bionic_need line.sh line_held
   rec="$(proof_debt_record "$plan" "$repo" 2>/dev/null)" && line_held "$rec" 2>/dev/null && bh="$(proof_branch_head "$plan" "$repo")" || rec=""
   [ -z "$rec" ] || ! h="$(_bfb_newest "$plan" "$repo" "$bh" "$suite" verdict commit whole)" \
     || { BFB_OF="landing@${h:0:12}"; BFB_ROWS="${h#*$'\t'}"; return 0; }
+  h=""
+  if bionic_need follow.sh follow_owed && h="$(follow_owed "$plan" 2>/dev/null | awk -F'|' -v s="$suite" "$_LINE_FIELDS_AWK"'
+      { k = split(line_kv("test"), o, ","); for (i = 1; i <= k; i++) { if (!((o[i]) in u)) { u[o[i]] = 1; l = l (l == "" ? "" : ", ") o[i] }
+          if (o[i] == s) f = (line_kv("merge") == "-" ? line_kv("head") : line_kv("merge")) "\t" line_kv("rows") } }
+      END { print l; if (f != "") { print f; exit 0 } exit 1 }')"; then
+    h="${h#*$'\n'}"; BFB_OF="break@${h:0:12}"; BFB_ROWS="${h#*$'\t'}"; [ "$BFB_ROWS" != - ] || BFB_ROWS=""; return 0
+  fi
+  BFB_UNITS="${h%%$'\n'*}"
   case ",$BFB_OWED," in *",$suite,"*|*",${suite##*/},"*) BFB_OF=regression; return 0 ;; esac
   [ -n "$rec" ] || return 1
   h="$(_bfb_newest "$plan" "$repo" "$bh" "$suite" standing head)" && { BFB_OF="standing@${h:0:12}"; return 0; }
@@ -1067,9 +1076,9 @@ EOF
     if [ -n "$TA_BORN_SUITE" ]; then
       if ! born_floor_backing "$TA_PLAN" "$REPO_REAL" "$TA_BORN_SUITE"; then
         if born_red_log "$TA_PLAN" "$REPO_REAL"; then
-          die "task-add refused — born: regression $TA_BORN_SUITE names no red the machine recorded; proof-add the red run's log first: bash ${HOOK_DIR}/session-poker.sh proof-add regression $BFB_LOG; $TA_ID stands in the plan unborn, the person's to remove."
+          die "task-add refused — born: regression $TA_BORN_SUITE names no red the machine recorded${BFB_UNITS:+; the breaks on record name $BFB_UNITS}; proof-add the red run's log first: bash ${HOOK_DIR}/session-poker.sh proof-add regression $BFB_LOG; $TA_ID stands in the plan unborn, the person's to remove."
         else
-          die "task-add refused — born: regression $TA_BORN_SUITE names no red the machine recorded; it is admitted when the plan's regression proof owes $TA_BORN_SUITE (it owes ${BFB_OWED:-nothing}; proof-add regression, from a whole run that left it red) or when the landing record holds a standing event or a red verdict for $TA_BORN_SUITE at a commit on ${BFB_BRANCH:-the working branch}; $TA_ID stands in the plan unborn, the person's to remove."
+          die "task-add refused — born: regression $TA_BORN_SUITE names no red the machine recorded${BFB_UNITS:+; the breaks on record name $BFB_UNITS}; it is admitted when the plan's regression proof owes $TA_BORN_SUITE (it owes ${BFB_OWED:-nothing}; proof-add regression, from a whole run that left it red) or when the landing record holds a standing event or a red verdict for $TA_BORN_SUITE at a commit on ${BFB_BRANCH:-the working branch}; $TA_ID stands in the plan unborn, the person's to remove."
         fi
         exit 1
       fi
