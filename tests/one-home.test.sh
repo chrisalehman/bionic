@@ -487,9 +487,9 @@ expect_eq "(s12c) …reading the table: the wall names no verb of its own, and a
 expect_contains "(s13) the release prompt names the tag that closing the run pushes" \
   "once the host has merged it, make the version's tag at the merge and push it, of version: 2.13.0, its tag v2.13.0." \
   "$(oh_ask 'bash hooks/session-poker.sh release 2.13.0')"
-expect_eq "(s14) close-out run stays free, and its undo puts a deleted branch back and leaves a pushed tag to the person" "free|yes|yes|yes" \
+expect_eq "(s14) close-out run stays free, and its undo puts a deleted branch back by a command of its own and leaves a pushed tag to the person" "free|yes|yes|yes" \
   "$(bash -c '. "$1/acts.sh" && acts_row "close-out.sh run" && printf "%s|%s" "$ACTS_KIND" "$ACTS_UNDO"' _ "$OH_LIB" | awk -F'|' '{
-    printf "%s|%s|%s|%s", $1, (index($2, "git branch <name> <its commit> puts it back") ? "yes" : "no"),
+    printf "%s|%s|%s|%s", $1, (index($2, "so one command each puts it back; git branch <name> <its commit>;") ? "yes" : "no"),
       (index($2, "a pushed tag is taken down only by the person") ? "yes" : "no"), (index($2, ".bionic/tmp held nothing kept") ? "yes" : "no") }')"
 
 section "§WHEN-TESTS-RUN: one source block states when a test runs, and no other page states it or the rule it replaced"

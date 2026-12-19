@@ -1376,9 +1376,9 @@ poker_note() {
 poker_undo_say() { [ -z "${PK_UNDO:-}" ] || say "$VERB — undo: $PK_UNDO."; }
 # poker_undo <row of the table of acts> [<placeholder>=<words>...]: the act's way back, said as the one command to run.
 poker_undo() {
-  local u
-  bionic_need acts.sh acts_undo && u="$(acts_undo "$@")" && say "$VERB — undo: $u"
-  return 0
+  local u l
+  bionic_need acts.sh acts_undo && u="$(acts_undo "$@")" || return 0
+  while IFS= read -r l; do say "$VERB — undo: $l"; done <<< "$u"
 }
 
 plan_verb_value_ok() {

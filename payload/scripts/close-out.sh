@@ -543,6 +543,11 @@ co_kept_said() {
 
 # The commit each deleted branch stood at is read before the deletion, which prints it and keeps none.
 WT_UNDO=""
+# One `close-out: undo:` line each of the row's words and of its commands, which run alone.
+co_undo_say() {
+  local l
+  [ -z "$WT_UNDO" ] || while IFS= read -r l; do say "close-out: undo: $l"; done <<< "$WT_UNDO"
+}
 act_worktrees() {
   local b t left c back=()
   co_census
@@ -559,7 +564,7 @@ act_worktrees() {
     left="$(co_heads $CO_WT_MERGED | sed -E 's#refs/heads/##g; s/^ +//; s/ +$//')"
     [ -z "$left" ] || _co_refuse "$left survived its deletion — the branch is still in $ROOT"
     if bionic_need acts.sh acts_undo; then WT_UNDO="$(acts_undo "close-out.sh run" ${back[@]+"${back[@]}"})"
-    else WT_UNDO="not printed — $(bionic_unloaded lib/acts.sh)"; fi
+    else WT_UNDO="$(bionic_unloaded lib/acts.sh), so no way back is printed"; fi
   fi
   WT_LINE="$(printf '%s' "${CO_WT_MERGED:-none}" | sed 's/ /, /g')$(co_kept_said)"
 }
@@ -2190,7 +2195,7 @@ do_run() {
     co_tag_merge run; say "tag: $TAG_LINE"
     act_lands "$CO_LANDS"; say "rows-landed: $LANDS_LINE"
     act_worktrees;  say "worktree-removed: $WT_LINE"
-    [ -z "$WT_UNDO" ] || say "undo: $WT_UNDO"
+    co_undo_say
     co_host_branch; say "host-branch: $HOST_LINE"
   fi
   co_orphans run

@@ -970,9 +970,26 @@ expect_eq "(ud2) a mark prints its row's undo" "$(ud_say "spawn-worktree.sh mark
 expect_eq "(ud2b) …and a mark refused for the main checkout prints none, beside the one that printed" "1|0" \
   "$(printf '%s\n' "$UD_MK" | /usr/bin/grep -c '^spawn-worktree: undo: ')|$(ud_err "$UD_R" mark "$UD_R" --for ud-w2 | /usr/bin/grep -c 'undo:')"
 UD_RM="$(ud_err "$UD_R" remove "${UD_R}/.worktrees/ud-m")"
-expect_eq "(ud3) a remove prints its row's undo" "$(ud_say "spawn-worktree.sh remove")" "$UD_RM"
+expect_eq "(ud3) a remove prints its row's undo with the tree and the branch it read" "$(ud_say "spawn-worktree.sh remove" "<tree>=${UD_R}/.worktrees/ud-m" "<branch>=ud-m")" "$UD_RM"
 expect_eq "(ud3b) …and a remove refused for a path that is no tree prints none, beside the one that printed" "1|0" \
   "$(printf '%s\n' "$UD_RM" | /usr/bin/grep -c '^spawn-worktree: undo: ')|$(ud_err "$UD_R" remove "${UD_R}/.worktrees/never" | /usr/bin/grep -c 'undo:')"
+( cd "$UD_R" && eval "$(printf '%s\n' "$UD_RM" | sed 's/^spawn-worktree: undo: //')" ) >/dev/null 2>&1
+expect_eq "(ud3c) …and the printed line, run as printed, puts the tree back on its branch" "ud-m" \
+  "$(git -C "${UD_R}/.worktrees/ud-m" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+# A tree whose path holds a space: each printed line is quoted for the shell, so it runs as printed.
+UD_SPD="${UD_R}/with space"
+UD_SC="$(ud_err "$UD_R" create "$UD_B" ud-sp "$UD_SPD")"
+UD_SP_MADE="$([ -d "${UD_SPD}/ud-sp" ] && echo yes || echo no)"
+( cd "$UD_R" && eval "$(printf '%s\n' "$UD_SC" | sed 's/^spawn-worktree: undo: //')" ) >/dev/null 2>&1
+expect_eq "(ud6) a create's printed undo, run as printed, removes a tree whose path holds a space" "yes|no" "$UD_SP_MADE|$([ -d "${UD_SPD}/ud-sp" ] && echo yes || echo no)"
+UD_SC2="$(ud_err "$UD_R" create "$UD_B" ud-sp2 "$UD_SPD")"
+UD_SR="$(ud_err "$UD_R" remove "${UD_SPD}/ud-sp2")"
+( cd "$UD_R" && eval "$(printf '%s\n' "$UD_SR" | sed 's/^spawn-worktree: undo: //')" ) >/dev/null 2>&1
+expect_eq "(ud6b) …and a remove's, run as printed, puts that tree back on its branch" "ud-sp2" \
+  "$(git -C "${UD_SPD}/ud-sp2" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+expect_eq "(ud6c) …each value written for the shell once, in acts_undo" "bash ${SPAWN%/*}/spawn-worktree.sh remove /x\\ \\&\\ y" "$(acts_undo "spawn-worktree.sh create" "<tree>=/x & y")"
+expect_eq "(ud2c) a mark's undo is words: no command file and no git in it" "0|1" \
+  "$(printf '%s\n' "$UD_MK" | /usr/bin/grep -c 'bash \|git \|spawn-worktree.sh')|$(printf '%s\n' "$UD_MK" | /usr/bin/grep -c '^spawn-worktree: undo: .')"
 UD_T="$(spawn_out "$LR" create "$(sha_of "$LR" wave/20-demo)" wt/20-T9 | tr ' ' '\n' | sed -n 's/^path=//p')"
 echo undo > "$UD_T/undo.txt"; git -C "$UD_T" add undo.txt; git -C "$UD_T" commit -qm "T9 work"
 UD_NOHAND="$(ud_err "$LR" land "$UD_T")"

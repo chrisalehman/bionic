@@ -31,9 +31,9 @@ LIB_ROOTS="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/lib/roots.sh"
 contract() { printf '%s: %s\n' "$PROG" "$*"; }
 # A verb that did its act says how to undo it, from its row of the table of acts: on stderr, since stdout is the contract's.
 _wt_undo() {  # <row> [<placeholder>=<words>...]
-  local u
-  bionic_need acts.sh acts_undo && u="$(acts_undo "$@")" && printf '%s: undo: %s\n' "$PROG" "$u" >&2
-  return 0
+  local u l
+  bionic_need acts.sh acts_undo && u="$(acts_undo "$@")" || return 0
+  while IFS= read -r l; do printf '%s: undo: %s\n' "$PROG" "$l" >&2; done <<< "$u"
 }
 
 usage() {
@@ -372,7 +372,7 @@ cmd_remove() {
 
   # kept=yes is the contract: the branch outlives its tree.
   contract "REMOVED path=${wt_abs} branch=${wt_branch} kept=yes"
-  _wt_undo "spawn-worktree.sh remove"
+  _wt_undo "spawn-worktree.sh remove" "<tree>=${wt_abs}" "<branch>=${wt_branch}"
 }
 
 # A person's landing (lib/line.sh `line_land_by_hand`); the session names the bound plan and its working branch.
