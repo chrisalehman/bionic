@@ -929,13 +929,13 @@ EOF
         TA_MV="$(_proof_moved_to "$TA_PLAN" "$TA_BID")" \
           || poker_fold_unread "task-add $TA_ID with the same arguments"
         if [ "$TA_MV" = defer ]; then
-          die "task-add refused — $(clean "$TA_BID") was moved to defer, and its newest move stands: $(clean "$(proof_move_line "$TA_PLAN" "$TA_BID")"); $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix '<why>', then task-add again."
+          die "task-add refused — $(clean "$TA_BID") was moved to defer, and its newest move stands: $(clean "$(proof_move_line "$TA_PLAN" "$TA_BID")"); $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix, then task-add again."
           exit 1
         fi
         units_loop_stop "$TA_PLAN" "${TA_BID%#*}"; TA_LS=$?
         if [ "$TA_LS" = 0 ]; then
           poker_loop_ask "$TA_PLAN" "$REPO_REAL" task-add
-          die "task-add refused — $POKER_LOOP_SAID No fix of a $UNITS_DIAG_Q finding is born before the reply, so nothing is born. On another pass: diagnose $UNITS_DIAG_Q, then task-add $TA_ID again; on waive: bash ${HOOK_DIR}/session-poker.sh waive $UNITS_DIAG_Q"
+          die "task-add refused — $POKER_LOOP_SAID No fix of a $UNITS_DIAG_Q finding is born before the person chooses, so nothing is born. Another pass: diagnose another-pass $UNITS_DIAG_Q …, then task-add $TA_ID again; or the waiver: bash ${HOOK_DIR}/session-poker.sh waive $UNITS_DIAG_Q --why '<reason>'"
           exit 1
         fi
         units_diagnosis "$TA_PLAN" "${TA_BID%#*}"; TA_LS="$?:$TA_LS"
@@ -953,7 +953,7 @@ EOF
       done
       TA_BORN_MARK=" of=$TA_BORN_IDS"
       if [ -n "$TA_OFF" ] && [ -z "${TA_JUDGED:-}" ]; then
-        die "task-add refused — born: $TA_OFF_RATING is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3). To fix $(clean "$TA_OFF") anyway: finding-move $(clean "$TA_OFF") fix '<why>' on the person's answer, then task-add again; or task-add $TA_ID --born $(clean "$TA_OFF") --judged '<why>' (yours, counted against fix-cap:)."
+        die "task-add refused — born: $TA_OFF_RATING is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3). To fix $(clean "$TA_OFF") anyway: finding-move $(clean "$TA_OFF") fix, the person's choice, then task-add again; or task-add $TA_ID --born $(clean "$TA_OFF") --judged '<why>' (yours, counted against fix-cap:)."
         exit 1
       fi
       # A gravest rating outside the policy got here by a move to fix or by the orchestrator's judgment: a move marks
@@ -1213,26 +1213,22 @@ EOF
       die "REFUSED — no failed confirming read of $DG_Q is the newest reading: a first failed reading's findings are fixed directly, and a diagnosis answers a reading that failed again after them. Nothing was written. Fix each finding directly: bash ${HOOK_DIR}/session-poker.sh task-add <row> --born <record>#<n>"
       exit 1
     fi
-    DG_MSG=""
+    DG_PAST=""
     if [ "$DG_RC" = 0 ]; then
-      # Past the cap only the person's another pass admits one; neither refusal spends the message.
+      # Past the cap a pass raises the person's limit, so it is theirs: another-pass asks it by Claude Code's prompt.
       poker_loop_ask "$PV_PLAN" "$PV_REPO" diagnose
-      if bionic_need said.sh said_answer; then said_answer "waive:$DG_Q" "$PV_PLAN" "$PV_REPO"; DG_RC=$?; else DG_RC=2; fi
-      case "$DG_RC:$SAID_WORDS" in
-        "0:another pass"|"0:"*": another pass") DG_MSG="$SAID_REPLY" ;;
-        0:*) die "REFUSED — the person answered waive:$DG_Q with waive, which no diagnosis takes. Nothing was written. It is the waiver's: bash ${HOOK_DIR}/session-poker.sh waive $DG_Q"
-             exit 1 ;;
-        1:*|3:*) die "REFUSED — $POKER_LOOP_SAID Nothing was written. Once they reply another pass, run the same diagnose again; on waive: bash ${HOOK_DIR}/session-poker.sh waive $DG_Q"
-             exit 1 ;;
-        *) poker_unread "the conversation's record" "diagnose with the same arguments" ;;
-      esac
+      if [ -z "$DG_PASS" ]; then
+        die "REFUSED — $POKER_LOOP_SAID Nothing was written. Another pass, which asks: bash ${HOOK_DIR}/session-poker.sh diagnose another-pass $DG_Q with the same facts; or the waiver: bash ${HOOK_DIR}/session-poker.sh waive $DG_Q --why '<reason>'"
+        exit 1
+      fi
+      DG_PAST=yes
     elif [ -n "$UNITS_LOOP_FULL" ]; then
       die "REFUSED — the passes of $DG_Q are full: $UNITS_LOOP_N diagnoses, the cap of $UNITS_LOOP_PASSES$( [ "$UNITS_LOOP_CAP" = "$UNITS_LOOP_PASSES" ] || printf ' and %s more passes the person allowed' "$(( UNITS_LOOP_CAP - UNITS_LOOP_PASSES ))"). Nothing was written. The fixes of ${UNITS_DIAG%%$'\t'*} go ahead: bash ${HOOK_DIR}/session-poker.sh task-add <row> --born <record>#<n>; if the next reading fails, the person is asked."
       exit 1
     fi
     DG_ID="$(ruling_call "$PV_PLAN" - "$DG_TEXT" "question=$DG_Q" "missed=$DG_MISSED" ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} by=diagnosis)" \
       || exit "$?"
-    [ -z "$DG_MSG" ] || OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "waive:$DG_Q" diagnose "" "$DG_MSG" >/dev/null 2>&1
+    [ -z "$DG_PAST" ] || OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "waive:$DG_Q" diagnose >/dev/null 2>&1
     say "diagnose — $DG_ID recorded for $DG_Q, after $(clean "$UNITS_DIAG_REC") failed: each fix of its findings born from now carries it, the next review brief of $DG_Q holds it, and the release card lists it."
     exit 0
   }
@@ -1242,7 +1238,7 @@ EOF
   # says so and <verb>, if named, is refused and the process exits 1: no fix and no diagnosis of the question is owed
   # after that answer, so the run goes on.
   # The person is asked when a failed reading of the question is newer than their last answer to its waive ask and no
-  # round taking another pass is open. An answer is a close naming the person's message, and it covers every reading
+  # round taking another pass is open. An answer is a close by waive or diagnose another-pass, and it covers every reading
   # registered before it, whichever reading its round named; an open round stands, its first text kept, until they
   # answer it. The waive ask from before the cap takes no another pass, so the round at the cap replaces it.
   poker_loop_ask() {
@@ -1251,7 +1247,7 @@ EOF
     bionic_need owed.sh owed_open && bionic_need proof.sh proof_findings_standing && ev="$(reader_events "$1")" || return 1
     by="$(printf '%s\n' "$ev" | awk -F'|' -v k="$k" -v q="$q" "$_LINE_FIELDS_AWK"'
       line_kv("ev") == "proof" && line_kv("question") == q && line_kv("result") == "fail" { by = "" }
-      line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") != "" && line_kv("message") != "" { by = line_kv("reply") }
+      line_kv("ev") == "ask" && line_kv("key") == k && (line_kv("reply") == "waive" || line_kv("reply") == "diagnose") { by = line_kv("reply") }
       END { print by }')"
     if [ -n "$by" ]; then
       if [ "$by" = waive ]; then POKER_LOOP_SAID="$q is waived: the person answered waive after $UNITS_DIAG_REC failed"
@@ -1876,14 +1872,13 @@ RR_MATRIX
     printf '.'
   }
 
-  # An ask's answers by its kind, `<answer>\t<what it does>` a line; a budget's is the raise of its allowance, its
-  # number in the reply.
+  # An ask's answers by its kind, `<answer>\t<what it does>` a line; a budget's is the raise of its allowance.
   rr_ask_answers() {  # <key>
     case "$1" in
       budget:?*)
-        printf 'raise\treply "raise %s to <n>"; overrun-%s is raised to that number, and this ask closes\n' "${1#budget:}" "${1#budget:}"
+        printf 'raise\tapprove raise overrun-%s --to <n> --adds <minutes> raises it, by its prompt, and this ask closes\n' "${1#budget:}"
         printf 'keep\tthe rule stands, and the row past it lands only once its change fits under it\n' ;;
-      approve:size-room) printf 'state the room\treply "size-room <n>"; approve size-room records the number in your reply\n' ;;
+      approve:size-room) printf 'state the room\tapprove size-room --to <n> records it\n' ;;
       *) printf 'answer\tsay what to do; the orchestrator acts on your words, and the ask closes once that is done\n' ;;
     esac
   }
@@ -2485,11 +2480,11 @@ RR_AGAINST_EOF
     exit 0
   }
 
-  # order records the order every suite obeys, its words; `order lift` ends it. Each with the person's latest message
-  # (`poker_note`). A bound run gets one order event, else one line of record/orders.log:
+  # order records the order every suite obeys, its words; `order lift` ends it. Each says its way back. A bound run gets
+  # one order event, else one line of record/orders.log:
   #
   #   order: given <ISO-UTC> "<words>"
-  #   order: lifted <ISO-UTC> "<the person's latest message>"
+  #   order: lifted <ISO-UTC> ""
   #
   # tests/run.sh asks `gate_order`, the one reader of both. A newer order replaces the open one. REFUSED (1),
   # nothing written: a lift with nothing open, the log a link.
@@ -2521,8 +2516,8 @@ RR_AGAINST_EOF
       fi
     fi
     OR_KIND=given; [ -z "$OR_LIFT" ] || OR_KIND=lifted
-    poker_note "$plan" "$([ -n "$OR_LIFT" ] && echo 'order <words>' || echo 'order lift')"
-    OR_SAID="$PK_LATEST"; [ -n "$OR_LIFT" ] || OR_SAID="$(said_recorded "$OR_WORDS")"
+    OR_SAID=""; [ -n "$OR_LIFT" ] || OR_SAID="${OR_WORDS//|/ }"
+    OR_WAS="${open#*\"}"; OR_WAS="${OR_WAS%\"}"
     OR_AT="$OR_KIND $(iso_now)"; line="order: $OR_AT \"$OR_SAID\""
     if [ "$mode" = log ]; then
       # A bionic folder made here gets its ignore file, as the handoff's does: the log is never tracked.
@@ -2531,16 +2526,17 @@ RR_AGAINST_EOF
         poker_unwritten "$log" order
       fi
       say "order — $OR_AT, in $log (no run is bound)."
-      poker_undo_say
-      exit 0
+      order_undo; exit 0
     fi
     if ! bionic_need proof.sh proof_order_event \
-       || ! proof_order_event "$plan" "$OR_KIND" "$OR_SAID" "${PK_FIELDS[@]}"; then
+       || ! proof_order_event "$plan" "$OR_KIND" "$OR_SAID"; then
       poker_unwritten "the order in the run's log of $plan" order
     fi
     say "order — $OR_AT, in the run's log of $plan; the plan is unchanged."
-    poker_undo_say
-    exit 0
+    order_undo; exit 0
+  }
+  order_undo() {  # a given order's way back is its lift; a lift's, the order it lifted
+    if [ -z "$OR_LIFT" ]; then poker_undo "session-poker.sh order"; else say "order — undo: bash ${HOOK_DIR}/session-poker.sh order $(printf '%q' "$OR_WAS")"; fi
   }
 
   # check-from [<commit>] names the commit whose release check judges every landing and the release

@@ -79,7 +79,7 @@ expect_eq "AG-4 an again: line holding words is no line of the shape: refused (e
   "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again: r/n.md#q-1 said=')|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'a disposal names a deferral')"
 
 section "§STANDING-APPROVAL: an early yes is asked, recorded on the person's answer and lifted on it; a closed run's stands in no next run (REQ-2)"
-# fails-when: no reader of the answer (SA1b); every log read (SA5b); owed_standing answering with the kept state unusable,
+# fails-when: the approval written with no scope or cover (SA1c); every log read (SA5b); owed_standing answering with the kept state unusable,
 # or a key used twice listed twice. What an early yes covers is session-poker-3.test.sh §EARLY-YES.
 SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; SAL="$(run_log "$SAP")"
 ta_put "$SAP" "| T6 | 4 | build | deploy the web | approval:deploy-web | 30 | REQ-1 | web.sh | — |
@@ -87,17 +87,14 @@ ta_put "$SAP" "| T6 | 4 | build | deploy the web | approval:deploy-web | 30 | RE
 sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
 sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$SP_SCR/lib" "$1" | cut -f1,2${2:+,$2} | sed 's/@[0-9-]*//g' | tr '\t\n' ' ;'; }
 sa_put() { BIONIC_NOW_EPOCH=1767261720 poke "$SAR" standing "$@"; }
-sa_ap() { spoke "$SAR" approve "standing.$1"; }
-sa_ok() { said_as typed "$SAR" approved; sa_ap "$@"; }
+sa_ap() { poke "$SAR" approve "standing.$1"; }
 said_as typed "$SAR" 'Yes, let the deploy rows through.'; sa_put give 'approval:deploy-web'
 expect_eq "SA1 give asks, naming the approval and its task" "0|1" "$RC|$(sa_n '|key=approve:standing.1|.*|prompt=[^|]*approval deploy-web, which T6 waits on')"
-sa_ap 1; SA_B="$RC|$(outg -c 'no answer to approve:standing.1 yet')"
-expect_eq "SA1b a message that is no stated answer records nothing" "1|1|0" "$SA_B|$(sa_n '|ev=approval|key=standing')"
-sa_ok 1
-expect_eq "SA1c the answer after it records it, with its message" "0|1|standing.1 approval:deploy-web;" \
-  "$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=deploy-web:T6:[0-9.]*|said=approved|message=30000000-')|$(sa_reg "$SAP")"
-sa_put give 'approval:deploy-db'; sa_ok 2; sa_put lift 1; SA_L="$RC|$(sa_reg "$SAP")"
-sa_ok 1
+sa_ap 1
+expect_eq "SA1c approve standing.1, with no message to read, records it with its scope and what it covers" "0|1|standing.1 approval:deploy-web;" \
+  "$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=deploy-web:T6:[0-9.]*|v=')|$(sa_reg "$SAP")"
+sa_put give 'approval:deploy-db'; sa_ap 2; sa_put lift 1; SA_L="$RC|$(sa_reg "$SAP")"
+sa_ap 1
 expect_eq "SA5 lift asks; the reply ends it" "0|standing.1 approval:deploy-web;standing.2 approval:deploy-db;|0|1|standing.2 approval:deploy-db;" \
   "$SA_L|$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|lifted=1|')|$(sa_reg "$SAP")"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" owed_open approve:deploy-web t r' _ "$SP_SCR/lib" "$SAR" "$SAP" "$SID"
@@ -122,15 +119,14 @@ rs_n() { /usr/bin/grep -c "$1" "$RSL" || true; }
 rs_dump() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$RS_LIB" "$1"; }  # <plan> -> the standing answer, in a fresh process
 ta_put "$RSP" '| T6 | 4 | build | deploy the web | approval:deploy-web | 30 | REQ-1 | web.sh | — |'
 BIONIC_NOW_EPOCH=1767261720 poke "$RSR" standing give 'approval:deploy-web'
-said_as typed "$RSR" approved; spoke "$RSR" approve standing.1
-expect_eq "SA-RS the approval exits 0 and is in the log" "0|1" "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=[^|]*|said=approved|')"
+poke "$RSR" approve standing.1
+expect_eq "SA-RS the approval exits 0 and is in the log" "0|1" "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=[^|]*|')"
 expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 approval:deploy-web;" \
   "$(rs_dump "$RSP" | tail -n 1 | cut -f1,2 | tr '\t\n' ' ;')"
 
 # SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the
-# line it read, so the zero is read through an extractor that found the line. The waiver is the stated answer to its ask.
-spoke "$RSR" waive adversarial; SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RSR" waive
-spoke "$RSR" waive adversarial; RS_W="$RC"; RS_WOUT="$OUT"
+# line it read, so the zero is read through an extractor that found the line. The waiver's value is its why.
+poke "$RSR" waive adversarial --why "a why${RS_B}with a byte"; RS_W="$RC"; RS_WOUT="$OUT"
 SAID_AT=2099-01-01T00:00:01.000Z said_as typed "$RSR" "drop${RS_B}T5"
 spoke "$RSR" task-add T5 --drop; RS_D="$RC"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need line.sh line_hand_event && line_hand_event "$2" amend "$3"' _ "$RS_LIB" "$RSP" "an amend${RS_B}for a reason"; RS_H="$?"
@@ -138,7 +134,7 @@ bash -c '. "$1/proof.sh" >/dev/null 2>&1; proof_finding_event "$2" "ref=rec#1" t
 expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the finding" "0 0 0 0" "$RS_W $RS_D $RS_H $RS_F"
 [ "$RS_W" = 0 ] || printf '%s\n' "$RS_WOUT" | head -3
 expect_eq "SA-RS2b …and each is in the log with a space where the byte was: waiver, drop, hand act, finding" "1 1 1 1" \
-  "$(rs_n '|ev=waiver|question=adversarial|.*|said=waive|') $(rs_n '|ev=drop|row=T5|why=drop T5|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
+  "$(rs_n '|ev=waiver|question=adversarial|.*|why=a why with a byte|') $(rs_n '|ev=drop|row=T5|why=drop T5|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
 expect_eq "SA-RS2c …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
@@ -442,14 +438,14 @@ unbound
 section "§LOOP-STOP: past the cap of three passes a question takes no diagnosis and no fix, its waive ask opens once with two answers, and the rest of the run carries on"
 # FIXTURE FIDELITY: §59's world at Step 4 and the reviewer w-crit dealt adversarial; each
 # adversarial reading registered by proof-add, the structure reading planted; the real verbs, the stub claude above and
-# replies typed into the session's record; the commit wall's and the release card's openers called with their operands.
+# the person's choices given on the command; the commit wall's and the release card's openers called with their operands.
 # fails-when: the cap is under three, so the second diagnosis is refused (LS-1b); a fourth diagnosis is taken (LS-2); the failed reading past the cap opens no ask, a
 # second, or one without both answers, the diagnosis or the finding (LS-3); a diagnosis or a fix of the question is
 # taken before the reply (LS-4, LS-5); a refusal or another opener opens a second round (LS-6); the stop holds a fix of
 # another question (LS-7); a further failed reading closes the open round unanswered and puts it again (LS-7b, LS-7c);
 # another pass admits no diagnosis, or two (LS-8, LS-9); a refusal after the person's answer puts the ask again for a
 # reading registered before that answer (LS-8a3, LS-9, LS-14); the ask does not open again at the next failure (LS-11,
-# LS-15); a waive answer admits a diagnosis (LS-12); another pass is taken as a waiver, or waive is not (LS-8a, LS-13);
+# LS-15); a diagnosis with no another-pass is admitted past the cap (LS-12); waive is not taken (LS-13);
 # a refusal after the waiver does not say the question is waived (LS-14b, LS-14c); a typed rating's fix is born (LS-5c).
 bound 300
 . "$(dirname "$0")/lib/fixed-reading.sh"
@@ -467,7 +463,7 @@ ls_read() {  # <n> <from> <to> -> OUT, RC: the n-th adversarial reading, failed 
   poke "$RLS" proof-add review "$(ls_rec "$1")" --question adversarial --reader w-crit
 }
 ls_add() { ta_add "$RLS" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "$2" --born "$3"; }
-ls_diag() { spoke "$RLS" diagnose adversarial 'the writers share one error path' --cause 'each writer drops its own error' \
+ls_diag() { poke "$RLS" diagnose "$@" adversarial 'the writers share one error path' --cause 'each writer drops its own error' \
   --belongs 'lib/f.sh' --missed 'each fix read one writer' --adds 20; }
 ls_diags() { ls_log | /usr/bin/grep -c '|ev=ruling|.*|by=diagnosis|' || :; }
 ls_born() { ls_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
@@ -503,7 +499,6 @@ expect_contains "LS-3c …its question names the diagnosis" "$LS_D1" "$LS_OPEN"
 expect_contains "LS-3d …and the open finding" "$(ls_rec 5)#1" "$LS_OPEN"
 LS_P1="$(ls_prompt)"
 expect_contains "LS-3e …its open round's text names the reading it was put for" "failed again at $(ls_rec 5)," "$LS_P1"
-SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RLS" 'carry on'
 : > "$OP_DIR/count"; ls_diag
 expect_eq "LS-4 AC-5.6 before the reply a diagnosis is refused (exit 1): no opinion asked, three diagnoses, the ask unchanged" "1|0|3|1" \
   "$RC|$(op_count)|$(ls_diags)|$(ls_cap_opens)"
@@ -532,19 +527,14 @@ expect_eq "LS-7b AC-5.6 one more failed reading while the round at the cap is op
 expect_eq "LS-7c …its text the one first put" "$LS_P1" "$(ls_prompt)"
 expect_contains "LS-7d …while the reading's own finding stands open where the tick and the release check read findings" \
   "$(ls_rec 6)#1" "$(bash -c '. "$1/proof.sh" || exit 1; proof_findings_standing "$2" "$3"' _ "$SP_SCR/lib" "$PLS" "$RLS" | awk '{ print $1 }')"
-SAID_AT=2030-01-01T00:00:30.000Z said_as typed "$RLS" 'another pass'; LS_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"
 ls_waivers() { ls_log | /usr/bin/grep -c '|ev=waiver|question=adversarial|' || :; }
-spoke "$RLS" waive adversarial
-expect_eq "LS-8a the person's another pass waives nothing: waive is refused (exit 1), no waiver event, the round open with both answers" \
-  "1|0|another pass;waive" "$RC|$(ls_waivers)|$(ls_answers)"
-expect_contains "LS-8a2 …naming the verb that acts on it" "session-poker.sh diagnose adversarial" "$OUT"
 ls_add T35 lib/f1.sh "$(ls_rec 6)#1"
-expect_eq "LS-8a3 after the another pass, a fix of the newer reading's finding is refused (exit 1) before the diagnosis and opens no round: the one, open, its answers kept" \
+expect_eq "LS-8a3 a fix of the newer reading's finding is refused (exit 1) before the diagnosis and opens no round: the one, open, its answers kept" \
   "1|0|1|another pass;waive" "$RC|$(ls_born T35)|$(ls_cap_opens)|$(ls_answers)"
-: > "$OP_DIR/count"; ls_diag
-expect_eq "LS-8 the person's another pass admits the diagnosis (exit 0), asked of the second opinion once" "0|1|4" "$RC|$(op_count)|$(ls_diags)"
-expect_eq "LS-8b …and closes the round by the diagnosis, naming the message" "1" \
-  "$(ls_log | /usr/bin/grep -c "|ev=ask|key=waive:adversarial|.*|reply=diagnose|message=$LS_M" || :)"
+: > "$OP_DIR/count"; ls_diag another-pass
+expect_eq "LS-8 the person's another pass, diagnose another-pass, admits the diagnosis (exit 0), asked of the second opinion once" "0|1|4" "$RC|$(op_count)|$(ls_diags)"
+expect_eq "LS-8b …and closes the round by the diagnosis" "1" \
+  "$(ls_log | /usr/bin/grep -cE '\|ev=ask\|key=waive:adversarial\|(.*\|)?reply=diagnose(\||$)' || :)"
 ls_diag
 expect_eq "LS-9 another pass admits one diagnosis and no more: the next is refused (exit 1), opening no round" "1|4|1|" \
   "$RC|$(ls_diags)|$(ls_cap_opens)|$(ls_answers)"
@@ -557,13 +547,12 @@ expect_eq "LS-11 the next failed reading, past the cap again, opens the ask at t
 LS_H="$(git -C "$LS_WT" rev-parse HEAD)"
 ( printf 'E\n' >> "$LS_WT/a.sh" && git -C "$LS_WT" commit -qam "landing E" ) >/dev/null 2>&1
 ls_read 8 "$LS_H" "$(git -C "$LS_WT" rev-parse HEAD)"; LS_RC="$RC"
-SAID_AT=2030-01-01T00:01:00.000Z said_as typed "$RLS" 'waive'
 ls_diag
-expect_eq "LS-12 one more failed reading registered (exit 0) before the reply, the person's waive admits no diagnosis (exit 1): the count stays, the round open" \
+expect_eq "LS-12 one more failed reading registered (exit 0) before the reply, a diagnosis with no another-pass is refused (exit 1): the count stays, the round open" \
   "0|1|4|2|another pass;waive" "$LS_RC|$RC|$(ls_diags)|$(ls_cap_opens)|$(ls_answers)"
 expect_contains "LS-12b …naming the verb that acts on it" "session-poker.sh waive adversarial" "$OUT"
-spoke "$RLS" waive adversarial
-expect_eq "LS-13 the same waive, unspent, waives the question (exit 0): one waiver event, the ask closed" "0|1|" \
+poke "$RLS" waive adversarial --why 'the person waives it'
+expect_eq "LS-13 waive with its why waives the question (exit 0): one waiver event, the ask closed" "0|1|" \
   "$RC|$(ls_waivers)|$(ls_answers)"
 : > "$OP_DIR/count"; ls_diag; LS_RC="$RC"; LS_OUT="$OUT"
 ls_add T34 lib/f1.sh "$(ls_rec 8)#1"

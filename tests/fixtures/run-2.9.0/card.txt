@@ -18,15 +18,18 @@ This page is for your decisions: you owe 7, 4 answered by your reply and 3 in yo
    - run it: AC-33.3 stays open, and the release waits until its test passes at this head
 - Not by reply: tests 213636/0 at the landing of T5, past its rule of 80000 over: nothing landed,
    and the person rules.
-   - raise: reply "raise tests to <n>"; overrun-tests is raised to that number, and this ask closes
+   - raise: approve raise overrun-tests --to <n> --adds <minutes> raises it, by its prompt, and this
+     ask closes
    - keep: the rule stands, and the row past it lands only once its change fits under it
 - Not by reply: code 46214/0 at the landing of T5, past its rule of 2000 over: nothing landed, and
    the person rules.
-   - raise: reply "raise code to <n>"; overrun-code is raised to that number, and this ask closes
+   - raise: approve raise overrun-code --to <n> --adds <minutes> raises it, by its prompt, and this
+     ask closes
    - keep: the rule stands, and the row past it lands only once its change fits under it
 - Not by reply: tools 3408/300 at the landing of T2, past its rule of 300 over: nothing landed, and
    the person rules.
-   - raise: reply "raise tools to <n>"; overrun-tools is raised to that number, and this ask closes
+   - raise: approve raise overrun-tools --to <n> --adds <minutes> raises it, by its prompt, and this
+     ask closes
    - keep: the rule stands, and the row past it lands only once its change fits under it
 
 Bottom line

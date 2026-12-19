@@ -291,11 +291,7 @@ PF_POKE() { TMPDIR="$(pf_tmp "p$RANDOM")" PAH_POKER="$PF_ST/hooks/session-poker.
 # The poker folds a bound run once before its verb runs, so a failure planted in the verb's own function is never reached.
 PF_PAT='whole suite: '; expect_eq "FOLD-3 the release card over a fold that fails is not drawn, exit 2; whole, drawn" "2|0|1~0|1|0" "$(PF_POKE reader_facts release-approval --preview "$PAH_PLAN")~$(PF_POKE none release-approval --preview "$PAH_PLAN")"
 PF_PAT='^hand-holds: total='; expect_eq "FOLD-4 the hand-holds count over a fold that fails says it could not tell, exit 2; whole, its total" "2|0|1~0|1|0" "$(PF_POKE reader_facts landing-report --hand-holds "$PAH_PLAN")~$(PF_POKE none landing-report --hand-holds "$PAH_PLAN")"
-# The person typed the waiver's stated answer in this session, after its ask: transcript and load record are the two witnesses the waive verb reads (lib/said.sh).
-PF_TX="$SANDBOX/pf-cfg/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$(cd "$PAH_P" && pwd -P)")"; mkdir -p "$PF_TX" "$PAH_P/.bionic/tmp"
-jq -c '.message.content = "waive" | .timestamp = "2099-01-01T00:00:00.000Z"' "$REPO_ROOT/tests/fixtures/transcript-move/typed.jsonl" > "$PF_TX/pah-fold.jsonl"; : > "$PAH_P/.bionic/tmp/loaded-pah-fold.state"
-PF_PAT='asked: nothing is recorded'; expect_eq "FOLD-5a precondition: with no ask open the waiver asks it, exit 0" "0|1|0" "$(CLAUDE_CONFIG_DIR="$SANDBOX/pf-cfg" PF_POKE none waive structure)"
-PF_PAT='question=structure head='; expect_eq "FOLD-5 a waiver over a fold that fails is refused, nothing written; whole, its event is written to the run's log" "2|0|1~0|1|0" "$(CLAUDE_CONFIG_DIR="$SANDBOX/pf-cfg" PF_POKE reader_facts waive structure)~$(CLAUDE_CONFIG_DIR="$SANDBOX/pf-cfg" PF_POKE none waive structure)"
+PF_PAT='question=structure head='; expect_eq "FOLD-5 a waiver over a fold that fails is refused, nothing written; whole, its event is written to the run's log" "2|0|1~0|1|0" "$(PF_POKE reader_facts waive structure --why 'the fixture')~$(PF_POKE none waive structure --why 'the fixture')"
 PF_SS="$(sed -n '/^SS_FACTS_PLAN=/p;/^ss_ask() {/,/^}/p;/^print_bound_line() {/,/^}/p' "$BIONIC_HOOKS_DIR/session-start.sh")"
 PF_B='BIONIC_LIB="$1"; DOCS=""; HOOK_ROOT=x; . "$1/loader.sh"; eval "$2"; print_bound_line "bound-open $3"'
 PF_PAT='current: 8$'; expect_eq "FOLD-6 the bound line over a fold that fails says the facts could not be read where the step stands; whole, the step" "0|0|1~0|1|0" \
