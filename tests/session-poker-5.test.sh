@@ -996,7 +996,8 @@ section "§CLOSER: every kind of question the program opens has one row in the t
 # fails-when: the program opens a kind of question with no row in lib/owed.sh's OWED_CLOSERS, or opens one for a second
 # return or a deferral carried again; the row of a kind names another command than the one that closes it; the sheet
 # prints a question with no ask-closes: line, or one that names another key; asks close closes a key that is not open,
-# a decision, or takes no reason.
+# a decision, or takes no reason; a returning fix refused for want of its call, or added on it, leaves a question for it
+# on the register (CL-1c, its control CL-1d).
 # cl_kinds <root> -> the kind of each question the sources under <root> open, one a line: the key literals beside an
 # owed_open or proof_owed open call (two lines before it to one after), then the makers of keys by name.
 CL_AWK='
@@ -1046,6 +1047,19 @@ cl_open() { OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owe
 cl_ask() { sp_answers watch:x "$PEX" "$REX"; }
 cl_open
 expect_eq "CL-4 precondition: a watch's question watch:x is open, its answer go" "go" "$(cl_ask)"
+cl_reg() {  # <row> -> `<questions on the register>:<those naming the row>`
+  bash "$SP_SCR/reader.sh" "$PEX" asks | awk -v r="$1" '/key=/ { n++ } index($0, r) { m++ } END { printf "%d:%d", n, m }'
+}
+fx_sec T31 'follows: T28' "remedy: $FC_REM"
+ex_add T31 lib/shared.sh 'review S2 on'; CL_1C="$RC|$(cl_reg T31)"
+op_reply '{\"ok\": true}'; fc_call T31; CL_1C="$CL_1C|$RC|$(fc_born T31)|$(cl_reg T31)"
+expect_eq "CL-1c a returning fix added with no call is refused (exit 1), then born on the call (exit 0); after each the register holds its one question, watch:x, and none for the fix" \
+  "1|1:0|0|1|1:0" "$CL_1C"
+OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers - fourth-fix:T31 "fourth fix: T31" "may T31 go?"' _ "$SP_SCR/lib"
+CL_1D="$(cl_reg T31)"
+OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_close fourth-fix:T31 control' _ "$SP_SCR/lib"
+expect_eq "CL-1d control: a question for the fix planted on the register is read, so CL-1c would go red; closed again, none stands" \
+  "2:1|1:0" "$CL_1D|$(cl_reg T31)"
 poke "$REX" sitrep
 CL_ASK="$(outg '^ask: key=watch:x ')"; CL_NEXT="$(printf '%s\n' "$OUT" | /usr/bin/grep -A1 '^ask: key=watch:x ' | tail -1)"
 expect_eq "CL-4b the situation report prints the question, and on the next line the command that closes its kind" \

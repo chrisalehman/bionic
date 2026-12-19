@@ -13,7 +13,7 @@ ACTS_TABLE='git push	ask	push to the host	none from here: a push leaves this mac
 git tag	ask	make or delete a tag	git tag -d <name>, while it is not pushed	a tag=gate:* approve:tag
 gh pr create	ask	open a pull request on the host	gh pr close <number>, seen by everyone watching	-
 gh pr merge	ask	merge a pull request on the host	none from here: the merge is on the host	a merge=hold:merge approve:merge
-leaves the machine	ask	change something on the host by	none from here: the change is on the host	-
+leaves the machine	ask	run a command that changes something on the host	none from here: the change is on the host	-
 session-poker.sh release	ask	approve the release, push the working branch to the host and open its pull request, and once the host has merged it, make the version'"'"'s tag at the merge and push it, of version	none from here: the push, the request and the tag are on the host	the release=approve:release
 session-poker.sh correction	ask	correct the release entry, so release carries the changed lines with no new approval	none once published	-
 session-poker.sh waive	ask	waive a failed review or criterion, so it counts as passed	none: no verb lifts a waiver	-

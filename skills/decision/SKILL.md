@@ -26,7 +26,8 @@ A call is the person's when it is hard to undo, changes what the release contain
   - `git tag`: make or delete a tag
   - `gh pr create`: open a pull request on the host
   - `gh pr merge`: merge a pull request on the host
-  - `session-poker.sh release`: approve the release, push the working branch to the host and open its pull request, of version
+  - `leaves the machine`: run a command that changes something on the host
+  - `session-poker.sh release`: approve the release, push the working branch to the host and open its pull request, and once the host has merged it, make the version's tag at the merge and push it, of version
   - `session-poker.sh correction`: correct the release entry, so release carries the changed lines with no new approval
   - `session-poker.sh waive`: waive a failed review or criterion, so it counts as passed
   - `session-poker.sh approve raise`: raise a limit you set
