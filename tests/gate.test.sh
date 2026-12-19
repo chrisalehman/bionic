@@ -1318,4 +1318,26 @@ expect_eq "TR.5 the head's asker stopped while a run held the gate: that run end
 release t
 reap
 
+section "§HEAD-FORM — the head file holds the next id alone on its first line, the line every older reader reads, then how many are admitted; a head with no count sends the waiter to the lock"
+# fails-when: the first line holds more than the id, so an older waiter reads no head or another; a one-line head, as
+# an older build writes it, keeps this version's waiter off the lock behind a head that may never take its turn.
+fresh head-form
+world_machine 8 8192 60 4.0; world_cost h 30; world_cost k 30
+HOLD=1 ask_bg hh work h 0; wait_for 20 has hh.rc
+for n in f1 f2; do world_tick 1; COUNT=1 HOLD=1 ask_bg "$n" work k 600; wait_for 20 asked_by "$n"; done
+hf_looks() { [ "$(hd_after f2 look)" -ge "$1" ]; }
+wait_for 20 hf_looks 4
+expect_eq "HF.1 a run admitted and two waiting: the first line, as an older reader reads it, is the next id alone, then the count (first|second)" \
+  "$(req_of f1)|1" "$( { read -r a; read -r b; } < "$BIONIC_GATE_DIR/head"; printf '%s|%s' "$a" "$b")"
+wait_for 20 stopped_free "$(cat "$D/f1.pid")"
+hf_c="$(hd_after f2 lock)"; hf_n="$(hd_after f2 look)"; wait_for 20 hf_looks $((hf_n + 8))
+expect_eq "HF.2 behind that head, its asker stopped, f2 takes no lock over eight looks (locks)" "$hf_c" "$(hd_after f2 lock)"
+printf '%s\n' "$(req_of f1)" > "$BIONIC_GATE_DIR/head"
+hf_lock() { [ "$(hd_after f2 lock)" -gt "$hf_c" ]; }
+wait_for 20 hf_lock
+expect_true "HF.3 the head rewritten as an older build writes it, one line and no count: f2 takes the lock ($(hd_after f2 lock) after $hf_c)" hf_lock
+cont_tree "$(cat "$D/f1.pid")"
+release hh
+reap
+
 finish
