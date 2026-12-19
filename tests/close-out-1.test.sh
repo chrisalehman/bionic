@@ -221,9 +221,9 @@ expect_eq "1e2: …the close names both as deleted, in one line" "yes" "$(contai
 # fails-when: the close deletes task branches and prints no way back, one a branch cannot run alone, a commit other than the branch
 # stood at, or a command that does not put the branch back as printed.
 P1_UNDO="$(printf '%s\n' "$CO_OUT" | sed -n 's/^close-out: undo: //p')"
-p1_has() { printf '%s\n' "$P1_UNDO" | /usr/bin/grep -qxF "$1" && echo yes; }
+p1_undoes() { printf '%s\n' "$P1_UNDO" | /usr/bin/grep -qxF "$1" && echo yes; }
 expect_eq "1e3: …and prints its way back: a line of words, then a command a deleted branch, with the commit it stood at" "3|0|yes|yes" \
-  "$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep -c .)|$(printf '%s\n' "$P1_UNDO" | sed -n 1p | /usr/bin/grep -c 'git ')|$(p1_has "git branch wt/01-x $P1_BX")|$(p1_has "git branch wt/01-y $P1_BY")"
+  "$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep -c .)|$(printf '%s\n' "$P1_UNDO" | sed -n 1p | /usr/bin/grep -c 'git ')|$(p1_undoes "git branch wt/01-x $P1_BX")|$(p1_undoes "git branch wt/01-y $P1_BY")"
 P1_BACK="$SANDBOX/p1-back"; rm -rf "$P1_BACK"; cp -R "$P1" "$P1_BACK"
 P1_GONE="$(branch_exists "$P1_BACK" wt/01-x)|$(branch_exists "$P1_BACK" wt/01-y)"
 while IFS= read -r p1_cmd; do ( cd "$P1_BACK" && eval "$p1_cmd" ) >/dev/null 2>&1; done <<< "$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep '^git branch ')"
