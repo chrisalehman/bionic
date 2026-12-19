@@ -217,7 +217,7 @@ fi
 # A SETTLED HEAD (lib/gate.sh `gate_settled`): in the working checkout a run nothing owes is the person's to ask for.
 if [ "$DRY_RUN" -eq 0 ] && declare -F gate_settled >/dev/null 2>&1 && _settled="$(gate_settled "$REPO")"; then
   echo "tests/run.sh: refused — the proof of ${_settled:0:8} is settled (${_settled#* }); a run nothing owes is the person's: decisions put D<n> '<title>' --options <n>."
-  # The clause is the library's one wording (lib/run.sh `plan_regression_clause`), loaded as gate.sh is; unloaded, the refusal leaves the clause out.
+  # The clause is lib/run.sh's one wording; where it does not load, the refusal leaves it out.
   _clause=""; if _gate_plan "$REPO" && [ -n "$_G_PLAN" ] && bionic_need run.sh plan_regression_clause; then _clause="$(plan_regression_clause "$(plan_regression_at "$_G_PLAN")")"; fi
   echo "tests/run.sh: owed, and run: the follower's whole run (session-poker.sh regression-run prints its state${_clause:+; $_clause}), any run in a row's own tree. Nothing was run."
   exit 1

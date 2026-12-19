@@ -239,10 +239,10 @@ expect_eq "M5 …and the next put sweeps it from the store, leaving the fresh on
   "$([ -e "$TMPROOT/gate/marks/$RT_MK" ] && echo kept || echo gone)|$([ -e "$TMPROOT/gate/marks/$RT_MK2" ] && echo kept || echo gone)"
 
 section "§SCHEDULE: one clause says when the whole suite runs, and the merge's line, the first-step card, the follower's report, the situation report's sheet and the door's refusal each print it at yes, no and end"
-# fails-when: a surface words the schedule of its own, so one setting reads two ways (the merge's line says the whole suite follows at no, the door says behind the merges at every setting), or the clause is written a second time.
+# fails-when: a surface words the schedule of its own, so one setting reads two ways.
 rt_set() { awk -v v="$1" '/^regression:/ { next } NR == 1 { print; print "regression: " v; next } { print }' "$P" > "$P.t" && mv "$P.t" "$P" && seal_fixture "$P" "$RT_L"; }
 rt_lib() { (cd "$W" && BIONIC_LIB="$W/payload/scripts/lib" bash -c '. "$BIONIC_LIB/loader.sh"; . "$BIONIC_LIB/$1"; shift; "$@"' _ "$@"); }
-rt_says() {  # <setting> -> the clause, then each surface's words of it, one line: the function, the merge's line, the card, the sheet, the door, the follower's report
+rt_says() {
   rt_set "$1"
   printf '%s|%s|%s|%s|%s|%s' "$(rt_lib run.sh plan_regression_clause "$1")" \
     "$(rt_lib line.sh line_quick_words "$P" | sed 's/^on the quick checks alone: //')" \

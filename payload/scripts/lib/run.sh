@@ -47,9 +47,7 @@ plan_regression_at() {
   return 0
 }
 
-# plan_regression_clause <setting> -> when the whole suite runs at that setting, in the words the first-step card shows
-# the person; a setting that is neither `no` nor `end` reads `yes`. Every surface that says the schedule prints this
-# clause inside its own sentence and adds only what is its own.
+# plan_regression_clause <setting> -> when the whole suite runs, in the first-step card's words; a surface prints it as it is.
 plan_regression_clause() {
   case "${1:-}" in
     no)  printf 'no whole suite runs\n' ;;

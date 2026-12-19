@@ -201,12 +201,12 @@ rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 # Two open plans per root, so the newest and the session's disagree; 35b's evidence is on the older.
 
 section "§SCHEDULE-WALL: the commit refused for want of a regression proof says when the plan's setting has the whole suite run, in the one clause (AC-20.4)"
-# fails-when: the refusal's Fix line words the schedule of its own (behind the merges at every setting), or at end says the whole suite follows the merges.
-sw_fix() {  # <setting> -> SW_FIX, the clause the refusal's Fix line opens with, for a run at 7 whose reviews passed and whose log holds no regression proof
-  local h p q; h=$(make_home); eg_head_repo "$h"; git -C "$h" branch wave/01-fixture 2>/dev/null
-  p=$(eg_page "$h" 7 $(for q in evidence adversarial structure; do printf 'run/v1|ev=proof|kind=review|head=%s|question=%s|result=pass|scope=piece|reader=w-read|evidence=record/generic-evidence.md|at=2026-10-04T01:00:01Z\n' "$EG_HEAD" "$q"; done))
-  awk -v v="$1" 'NR == 1 { print; print "regression: " v; next } { print }' "$p" > "$p.t" && mv "$p.t" "$p"; seal_fixture "$p"
-  run_hook_full "$h" 'git commit -m "x"'
+# fails-when: the Fix line words the schedule of its own, so a refusal at end says the whole suite follows the merges.
+sw_fix() {  # <setting> -> SW_FIX, the clause the Fix line opens with, at 7 with no regression proof
+  local l; m32_home 7 single hermetic pass; l="$(plan_fixture_log "$P32")"
+  /usr/bin/grep -v 'kind=regression' "$l" > "$l.t" && mv "$l.t" "$l"
+  awk -v v="$1" 'NR == 1 { print; print "regression: " v; next } { print }' "$P32" > "$P32.t" && mv "$P32.t" "$P32"; seal_fixture "$P32"
+  run_hook_full "$M32_H" 'git commit -m "x"'
   SW_FIX="$(printf '%s\n' "$S34_ERR" | sed -n 's/^Fix: \(.*\), and the follower records its green run as the regression proof;.*/\1/p')"
 }
 sw_fix yes; SW_Y="$SW_FIX"; sw_fix no; SW_N="$SW_FIX"; sw_fix end; SW_E="$SW_FIX"
