@@ -3,13 +3,13 @@
 #   §CONSENT  release asks one prompt naming the approval, the push, the request and the version; a version the plan
 #             does not name is refused before any network; with no approval, or one at an older head, it approves the
 #             working head, pushes and opens the request; a run changed by hand releases and opens no ask.
-#   §UNCONFIRMED with the approval at the head and a review question failing unwaived, publish exits 1 naming it before
+#   §UNCONFIRMED with the approval at the head and a review question failing unwaived, release exits 1 naming it before
 #             any network; the person's waiver of it publishes.
 #   §OPEN     with the approval at the head, the remote holds the working head, the stand-in's log one create against
 #             the integration branch, the run's log the pull request; the local integration branch is unmoved; at that
 #             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept;
 #             a request already open for the branch that the log does not hold is adopted, and none is opened.
-#   §FOLLOW-UP once the host says the recorded request merged, publish at a later head opens a new one and records it;
+#   §FOLLOW-UP once the host says the recorded request merged, release at a later head opens a new one and records it;
 #             a state the host cannot say pushes nothing.
 #   §BODY     the request opens titled by the summary's first line, its body the summary's three
 #             written sections then the four `pr-facts` prints, each count the reader's; a summary with an empty
@@ -134,7 +134,7 @@ expect_eq "CN-7 with the run changed by hand publish exits 0, the bare remote ho
 expect_eq "CN-8 …the run's log holds the request, and no ask was opened" "1|0" \
   "$(prr_pr_events)|$(/usr/bin/grep -c '^run/v1|ev=ask|' "$L" | tr -d ' ')"
 
-section "§UNCONFIRMED: publish asks the judge, and a review question failing unwaived holds the request before any network"
+section "§UNCONFIRMED: release asks the judge, and a review question failing unwaived holds the request before any network"
 # fails-when: publish reads only the approved head, so with a question whose fixes landed and no reading has passed over
 # them it pushes or opens the request; or the person's waiver of that question still holds it.
 prr_case unconfirmed
@@ -160,7 +160,7 @@ expect_eq "UC-3 the person's waiver of the question passes it: publish exits 0, 
   "0|$UC_F|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_pr_events)"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 
-section "§OPEN: with the approval at the head, publish pushes, opens one request and records it, once a head"
+section "§OPEN: with the approval at the head, release pushes, opens one request and records it, once a head"
 # fails-when: the remote lacks the working head, the stand-in holds no create or two, the create names another base or
 # head, the run's log holds no published event of part pr with its address, branch, head and base, the local main moves,
 # a second publish at one head pushes or opens anything, or a new approved head opens a second request.
@@ -216,7 +216,7 @@ expect_eq "OP-ADOPT-3 the bare remote holds the working branch at the working he
 expect_contains "OP-ADOPT-4 the run's log holds the adopted request as its published event" \
   "|ev=published|part=pr|url=$AD_URL|branch=$DOOR_BRANCH|commit=$AD_H|base=main|by=publish|at=" "$(log_untag < "$L")"
 
-section "§FOLLOW-UP: a request the host says merged takes no later head, so publish opens a new one (AC-16.2)"
+section "§FOLLOW-UP: a request the host says merged takes no later head, so release opens a new one (AC-16.2)"
 # fails-when: publish carries a later head on the merged request's address, asks the host nothing, records no new
 # request, or pushes when the host cannot say the state.
 prr_sent followup
@@ -554,7 +554,7 @@ prr_publish
 expect_eq "FL-3 once the host answers, publish exits 0, records the request and closes the ask" "0|1|" \
   "$DOOR_RC|$(prr_pr_events)|$(bash "$PRR_READER" "$P" asks | /usr/bin/grep '|key=pr:wave:01-x|')"
 
-section "§ACCOUNT: the account the project names makes every write publish makes (AC-10.3)"
+section "§ACCOUNT: the account the project names makes every write release makes (AC-10.3)"
 # fails-when: one host call publish makes is made outside lib/host.sh host_gh, so the stand-in logs it with no token or another;
 # the token is asked after a write or more than once, or put in an argument; the push goes out under an inherited
 # helper; or a token the stand-in cannot give, or an origin that is not https, lets the push or a create happen.

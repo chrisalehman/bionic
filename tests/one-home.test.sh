@@ -395,6 +395,17 @@ expect_eq "(s6) the table's keeps answer: a push, a merge, the release" "a push|
   "$(oh_nc gate:git-push)|$(oh_nc hold:merge)|$(oh_nc approve:release)"
 expect_eq "(s6b) …a row planted in the table is owed.sh's answer at once, and a key no row keeps is covered" \
   "a planted act|" "$(oh_nc approve:planted "$(printf 'x.sh planted\task\tplant\t-\ta planted act=approve:planted')")|$(oh_nc approve:planted)"
+oh_asks() {  # -> one `  - `<name>`: <words>` line per command of the table that asks
+  bash -c '. "$1/acts.sh" && acts_names ask | while IFS= read -r n; do acts_row "$n"; printf "  - \`%s\`: %s\n" "$n" "$ACTS_WORDS"; done' _ "$OH_LIB"
+}
+oh_listed() {  # <page> -> the lines of its always-the-person's list
+  awk '/^- \*\*Always the person/ { f = 1; next } f && /^  - `/ { print; next } f { exit }' "$1"
+}
+OH_DEC="$REPO/skills/decision/SKILL.md"; /usr/bin/grep -v '`git push`' "$OH_DEC" > "$SANDBOX/decision.md"
+expect_true "(s7) the table has commands that ask, and the page lists them" test "$(oh_asks | /usr/bin/grep -c .)" -ge 5 -a "$(oh_listed "$OH_DEC" | /usr/bin/grep -c .)" -ge 5
+expect_eq "(s7) …each as the table words it, and no other" "" "$(diff <(oh_asks) <(oh_listed "$OH_DEC"))"
+expect_eq "(s7) …a page cut of one command's line differs from the table by that command" "git push" \
+  "$(diff <(oh_asks) <(oh_listed "$SANDBOX/decision.md") | sed -n 's/^< .*`\(git push\)`.*/\1/p')"
 
 section "§WHEN-TESTS-RUN: one source block states when a test runs, and no other page states it or the rule it replaced"
 # fails-when: a sentence of the rule is spelled in a source other than its block, a page that needs the rule does not
@@ -402,8 +413,8 @@ section "§WHEN-TESTS-RUN: one source block states when a test runs, and no othe
 WT_BLOCK="agents-src/blocks/when-tests-run.md"
 WT_PAGES="skills/canonical-sdlc/dispatch.md payload/context/survival.md"
 WT_SENTENCES=("A merge runs the quick checks and no test file" "runs the whole suite on the newest version with no result" "Only a version a whole run proved ships")
-WT_OLD='Suites:|Re-executes:|regression-run --|waits-run|` · point`|` · reruns|unplanned-runs|budget:runs'
-WT_OLD_PAGES="agents-src/blocks agents-src/templates/test-runner.md.tmpl agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl agents-src/templates/skills/canonical-sdlc/dispatch.md.tmpl agents-src/templates/skills/canonical-sdlc/steps/2.md.tmpl agents-src/templates/skills/canonical-sdlc/steps/3.md.tmpl agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl skills/canonical-sdlc/SKILL.md skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/operational-rules.md skills/canonical-sdlc/steps/2.md skills/canonical-sdlc/steps/3.md skills/canonical-sdlc/steps/5.md agents payload/context"
+WT_OLD='Suites:|Re-executes:|regression-run --|waits-run|` · point`|` · reruns|unplanned-runs|budget:runs|overrun-runs'
+WT_OLD_PAGES="agents-src/blocks agents-src/templates/test-runner.md.tmpl agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl agents-src/templates/skills/canonical-sdlc/dispatch.md.tmpl agents-src/templates/skills/canonical-sdlc/steps/2.md.tmpl agents-src/templates/skills/canonical-sdlc/steps/3.md.tmpl agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl agents-src/templates/skills/canonical-sdlc/steps/6.md.tmpl skills/canonical-sdlc/SKILL.md skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/operational-rules.md skills/canonical-sdlc/steps/2.md skills/canonical-sdlc/steps/3.md skills/canonical-sdlc/steps/5.md skills/canonical-sdlc/steps/6.md skills/decision/SKILL.md skills/sitrep/SKILL.md agents payload/context"
 wt_homes() {  # <root> <sentence> -> the sources and pages naming it, one a line
   ( cd "$1" && /usr/bin/grep -rlF -- "$2" agents-src skills agents payload/context ) | LC_ALL=C sort
 }
