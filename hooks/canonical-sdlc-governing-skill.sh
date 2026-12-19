@@ -529,12 +529,8 @@ esac
 
 # ---------- intent × rigor × scale, and the optional keys ----------
 #
-# The triple is required from its enums; `mode:` is refused.
-# [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-# [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-# review-cadence:, fix-policy:, fix-cap: and walk: are judged only when present, against
-# lib/run.sh's vocabularies; an empty fix-policy: is refused.
-# [WALL: tests/canonical-sdlc-governing-skill.test.sh]
+# The triple is required from its enums; `mode:` is refused. The optional keys are judged only when present,
+# against lib/run.sh's vocabularies; an empty fix-policy: is refused.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 INTENT=$(yaml_get intent); RIGOR=$(yaml_get rigor); SCALE=$(yaml_get scale)
 HAS_CAD=0; HAS_POL=0; HAS_CAP=0
