@@ -321,10 +321,11 @@ section "CELL: a Criterion cell holds criterion ids joined by commas; the design
 # shared cell leaves out that row's approach, or names the pair as one criterion.
 FR_SPEC="$FR/bionic/.bionic/docs/specs/epic-23-bionic-tech-debt/wave-60-read-the-log.spec.md"
 # cell_card <cell> -> the design card over a copy of the frozen spec with one Criterion cell reading <cell>: `rc=<exit>`
-# and its stderr
+# and its stderr. The frozen spec's Test cells name no section, so the copy's each name a new one, as the card asks.
 cell_card() {
   local c="$SANDBOX/cell.spec.md"
-  awk -v cell="$1" '{ if (index($0, "| REQ-12 |") == 1) sub(/[|] AC-12[.]1 [|]/, "| " cell " |"); print }' "$FR_SPEC" > "$c"
+  awk -F'|' -v OFS='|' -v cell="$1" 'index($0, "| REQ-") == 1 && NF >= 8 { $6 = " `tests/run.sh --only x.test.sh` new § CELL → it holds " }
+    { if (index($0, "| REQ-12 |") == 1) sub(/[|] AC-12[.]1 [|]/, "| " cell " |"); print }' "$FR_SPEC" > "$c"
   bash "$CARD_SH" step2 "$c" > /dev/null 2> "$SANDBOX/cell.err"; printf 'rc=%s\n' "$?"; cat "$SANDBOX/cell.err"
 }
 expect_eq "CELL-0 precondition: the frozen spec holds the AC-12.1 row, and its copy draws as written, exit 0" "1|rc=0" \

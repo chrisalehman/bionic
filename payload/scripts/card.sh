@@ -88,9 +88,9 @@ _card_spec() {  # <kind> -> 0 and the spec globals, or 1 for an unknown kind
       CARD_LINES=2; CARD_FMT_2='    reuses %s'; CARD_NF_2=1; CARD_FOLD_2=0 ;;
     test-design)
       CARD_SECTION="Test design"
-      CARD_HDRCOLS="2:static 3:unit 4:hermetic 5:live 6:human"
+      CARD_HDRCOLS="2:existing 3:static 4:unit 5:hermetic 6:live 7:human"
       # A count starts under its label, so it is padded on the right.
-      CARD_FMT_1='    %-8s %-36s %-6s %-5s %-9s %-5s %-6s';  CARD_NF_1=7; CARD_FOLD_1=1 ;;
+      CARD_FMT_1='    %-8s %-36s %-8s %-6s %-5s %-9s %-5s %-6s';  CARD_NF_1=8; CARD_FOLD_1=1 ;;
     task)
       CARD_SECTION="Tasks"
       CARD_HDRCOLS="2:serves 3:kind 4:depends 5:agent"
@@ -479,9 +479,10 @@ function dec_out(id, serves, title, detail,   sent) {
   print "DDET" OFS id OFS clean(detail)
 }
 '
-# A Criterion cell is read by lib/plan-read.sh's criteria_of, the rule every reader of the table shares.
+# A Criterion cell is read by lib/plan-read.sh's criteria_of, and a Test cell by its test_named: the rules every reader
+# of the table shares.
 bionic_need plan-read.sh plan_read_criteria || :
-_CARD_AWK="${_CARD_DEC_AWK}${_PLAN_READ_CRITERIA_AWK:-}"'
+_CARD_AWK="${_CARD_DEC_AWK}${_PLAN_READ_CRITERIA_AWK:-}${_PLAN_READ_TEST_AWK:-}"'
 function cells(line, arr,   n, i) {
   gsub(/\\\|/, "\001", line)
   sub(/^[ \t]*\|/, "", line); sub(/\|[ \t]*$/, "", line)
@@ -632,7 +633,9 @@ sec == "reqs" && rid != "" {
   else if (rsentdone != 1) { sline = $0; gsub(/\t/, " ", sline); rsent = rsent (rsent == "" ? "" : " ") trim(sline) }
   next
 }
-# The Approach cell is said once per requirement, in plain words: a second approach or a backtick is refused.
+# The Approach cell is said once per requirement, in plain words: a second approach or a backtick is refused. The Test
+# cell names a section that stands, a new one, or, on a human row, a person; a section said to stand is checked after
+# the parse (TSEC), and each requirement counts the criteria such a section covers.
 sec == "test" && /^[ \t]*\|/ {
   erow++
   if (erow <= 2) next
@@ -640,16 +643,22 @@ sec == "test" && /^[ \t]*\|/ {
   if (n < 4) next
   r = c[1]
   ncrit++; crow[ncrit] = r OFS c[3] OFS c[4] OFS c[5] OFS c[6]
+  nc = criteria_of(craw[3], cids); if (nc < 1) nc = 1
+  named = test_named(craw[5])
   if (verb == "step2") {
     erowid = "Test design row " r " " c[3]
     if (criteria_of(craw[3], cids) == 0) err("Test design row " r ": the Criterion cell \047" craw[3] "\047 holds words that are no criterion; write its criterion ids, several joined by commas")
     else if (craw[2] ~ /`/) err(erowid ": the Approach cell carries a backtick: " craw[2])
     else if ((r in eapp) && eapp[r] != c[2]) err(erowid ": a second approach for " r ": " c[2] " (the first: " eapp[r] ")")
+    else if (!named && !test_human(c[4])) err(erowid ": its Test cell names no section: write <file> § <title> for a test that exists, or <file> new § <title> for one to write; a human row may name the person who checks it")
     if (!(r in eapp)) print "EAPP" OFS erowid OFS c[2]
+    if (named && !TN_NEW) print "TSEC" OFS erowid OFS TN_FILE OFS TN_TITLE
   }
   if (!(r in eapp)) { eapp[r] = c[2]; enum++; eord[enum] = r }
   ecnt[r, c[4]]++
   tot[c[4]]++
+  call[r] += nc; tcall += nc
+  if (named && !TN_NEW) { cov[r] += nc; tcov += nc }
   next
 }
 sub2 == "dec" {
@@ -686,11 +695,11 @@ END {
   for (i = 1; i <= ncrit; i++) print "CROW" OFS crow[i]
   for (i = 1; i <= enum; i++) {
     r = eord[i]
-    print "EROW" OFS r OFS eapp[r] OFS (ecnt[r, "static"] + 0) OFS (ecnt[r, "unit"] + 0) \
+    print "EROW" OFS r OFS eapp[r] OFS (cov[r] + 0) "/" (call[r] + 0) OFS (ecnt[r, "static"] + 0) OFS (ecnt[r, "unit"] + 0) \
       OFS (ecnt[r, "hermetic"] + 0) OFS (ecnt[r, "live"] + 0) OFS (ecnt[r, "human"] + 0)
   }
   if (enum > 0) {
-    print "EROW" OFS "total" OFS "" OFS (tot["static"] + 0) OFS (tot["unit"] + 0) \
+    print "EROW" OFS "total" OFS "" OFS (tcov + 0) "/" (tcall + 0) OFS (tot["static"] + 0) OFS (tot["unit"] + 0) \
       OFS (tot["hermetic"] + 0) OFS (tot["live"] + 0) OFS (tot["human"] + 0)
   }
 }
@@ -705,7 +714,7 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
   WCARD_ND=(); WCARD_RROW=(); WCARD_DROW=(); WCARD_OROW=(); WCARD_EROW=(); WCARD_TROW=()
   WCARD_RDET=(); WCARD_DDET=(); WCARD_RISS=()
   WCARD_ADRK=(); WCARD_ADRV=()
-  local out line key rest k v wide="" _wc_rc
+  local out line key rest k v wide="" _wc_rc tsec=""
   while IFS= read -r line; do
     k="${line%%=*}"; v="${line#*=}"
     case "$k" in
@@ -752,6 +761,7 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
       DDET) WCARD_DDET[${#WCARD_DDET[@]}]="$rest" ;;
       OROW) WCARD_OROW[${#WCARD_OROW[@]}]="$rest" ;;
       EROW) WCARD_EROW[${#WCARD_EROW[@]}]="$rest" ;;
+      TSEC) tsec="${tsec}${rest}"$'\n' ;;
       EAPP) [ -n "$wide" ] || {
               _bionic_cols_into "${rest#*"$CARD_TAB"}"
               [ "$BIONIC_COLS" -le "$CARD_APPROACH_CAP" ] \
@@ -762,6 +772,7 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
     esac
   done < <(printf '%s\n' "$out")
   [ -z "$wide" ] || { WCARD_ERR="$wide"; return 1; }
+  [ -z "$tsec" ] || _card_sections_held "$2" "$tsec" || return 1
   # The Tasks rows are `units_rows`; the role is read from the cell's tag in `_card_task_rows`.
   if [ "$1" = step3 ]; then
     _card_units_rows "$2"
@@ -785,6 +796,20 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
     *)    CARD_SCALE="wave" ;;
   esac
   return 0
+}
+
+# A Test cell's section said to stand is held to the project's committed suites; the first it does not hold is refused.
+_card_sections_held() {  # <spec> <`<row>\t<file>\t<title>` lines> -> 0, or 1 with WCARD_ERR
+  local root out row file title
+  root="$(_card_plan_root "$1")"
+  bionic_need proof.sh proof_sections_absent \
+    || { WCARD_ERR="$(bionic_unloaded "lib/proof.sh"), so no named test section is looked for"; return 1; }
+  out="$(printf '%s' "$2" | proof_sections_absent "${root:-.}" HEAD)" \
+    || { WCARD_ERR="$(bionic_unread "the test sections of ${root:-the project} at HEAD"): ${out}"; return 1; }
+  [ -n "$out" ] || return 0
+  IFS=$'\t' read -r row file title <<< "${out%%$'\n'*}"
+  WCARD_ERR="${row}: its Test cell names ${file} § ${title}, which ${file} does not hold at HEAD; name a section it holds, or write new § ${title} for one to write"
+  return 1
 }
 
 # ── The title rule: an item opens on a title of at most PLAN_TITLE_CAP characters, refused, never cut.
@@ -1799,6 +1824,31 @@ _card_size() {  # <plan>
   done
   set -- $(_card_budget "$p" comment)
   printf '    comment · net 0%s\n' "$(_card_rule "$2")"
+  _card_growth "$p"
+  printf '    growth · tests net %s · program net %s%s\n' "$CARD_GROWTH_TESTS" "$CARD_GROWTH_CODE" "${CARD_GROWTH_WHY:+ · tests grow faster: $CARD_GROWTH_WHY}"
+}
+# The tests may grow faster than the program only for a reason the plan's header states (`tests-growth-reason:`).
+_card_growth() {  # <plan> -> CARD_GROWTH_TESTS and CARD_GROWTH_CODE, each net signed; CARD_GROWTH_FASTER 1 when the
+  # tests' net is above 0 and above the program's, and CARD_GROWTH_WHY the header's reason then
+  local plan="$1" row cells t c
+  cells="$(for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do _card_split "$row"; printf '%s\n' "${CARD_CELLS[6]:-}"; done)"
+  set -- $(printf '%s\n' "$cells" | plan_size_sum ""); c=$(($1 - $2))
+  set -- $(printf '%s\n' "$cells" | plan_size_sum tests-); t=$(($1 - $2))
+  CARD_GROWTH_FASTER=""; CARD_GROWTH_WHY=""
+  [ "$t" -gt 0 ] && [ "$t" -gt "$c" ] && CARD_GROWTH_FASTER=1
+  [ -z "$CARD_GROWTH_FASTER" ] || CARD_GROWTH_WHY="$(plan_frontmatter_get "$plan" tests-growth-reason)"
+  _card_signed "$t"; CARD_GROWTH_TESTS="$CARD_NUM"; _card_signed "$c"; CARD_GROWTH_CODE="$CARD_NUM"
+}
+_card_signed() {  # <n> -> CARD_NUM: n with its groups of three, + before a gain
+  _card_num "${1#-}"
+  case "$1" in 0) ;; -*) CARD_NUM="-$CARD_NUM" ;; *) CARD_NUM="+$CARD_NUM" ;; esac
+}
+_card_growth_or_refuse() {  # <plan> — exits 64 when the tests grow faster than the program with no reason stated
+  _card_growth "$1"
+  [ -n "$CARD_GROWTH_FASTER" ] && [ -z "$CARD_GROWTH_WHY" ] || return 0
+  printf 'REFUSED — the tests grow faster than the program (net %s against %s): add the header line tests-growth-reason: <why>, the reason they must\n' \
+    "$CARD_GROWTH_TESTS" "$CARD_GROWTH_CODE" >&2
+  exit 64
 }
 # tests/lib/release-check.sh holds tests and tools at the release's count plus these nets above 0.
 _card_size_net() {  # <plan> -> `<tests net> <tools net>`
@@ -3493,7 +3543,7 @@ case "$1" in
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable artifact at '$2'"
     _card_load "$1" "$2" || _card_usage "$2: ${WCARD_ERR}"
     case "$1" in step1|step2|step3) _card_titles_or_refuse "$1" ;; esac
-    [ "$1" != step3 ] || { _card_runnable_or_refuse "$2"; _card_chain_read "$2"; _card_rules_or_refuse "$2"; }
+    [ "$1" != step3 ] || { _card_runnable_or_refuse "$2"; _card_chain_read "$2"; _card_rules_or_refuse "$2"; _card_growth_or_refuse "$2"; }
     if [ "$#" -gt 2 ]; then
       case "$1" in
         step1) shift; _card_step1_view "$@" ;;
