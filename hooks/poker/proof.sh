@@ -366,6 +366,16 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     [ -n "$k" ] || return 1
     IFS=$'\037' read -r SAID_SESSION SAID_MESSAGE SAID_WORDS SAID_NUM SAID_AT t <<< "$k"; SAID_REPLY="$SAID_MESSAGE $t"
   }
+  # An approval answers an ask the person was put: a copy's is opened here, to be asked; any other's by what asks it.
+  approve_unasked() {
+    local by="a row that waits on it, or release-approval,"
+    case "$AP_NAME" in plan) by="card.sh step3 or plan-amend" ;; step?) by="card.sh $AP_NAME" ;; copy:*)
+      proof_owed open --answers approved "$AP_RK" "approval: $AP_NAME" "Keep $AP_NAME, a copy the copies check found?" asked
+      [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — no ask of $AP_RK could be opened in the run's log of $PV_PLAN; nothing is recorded. Fix: make the record directory beside the plan writable, then run again."; exit 2; }
+      say "approve — asked: nothing is recorded, and the ask $AP_RK is open. Ask the person: $OWED_PROMPT On their yes, run the same command again."; exit 0 ;;
+    esac
+    die "REFUSED — no ask of $AP_RK is open, so the approval answers no ask; nothing was appended. Fix: $by opens it, and the person answers it."; exit 1
+  }
   # approval_read -> AP_REPLY, AP_MSG: the person's newest unused answer to the release's ask (lib/said.sh), the
   # answer its round states, else refused. A card's numbered answer gives only as approve or confirm: one the release
   # card offers to withhold gives nothing here, and the reply verb records it.
@@ -523,9 +533,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     # A step card's ask, and an amendment's, holds the plan's sum as drawn: the words approve those bytes, so a plan
     # changed since is refused.
     AP_SUM=""; AP_NOW=""; AP_DOC=""; AP_DSUM=""
-    case "$AP_NAME" in plan|step[012]) [ -n "$RP_MSG" ] || owed_answers_of "$AP_RK" "$PV_PLAN" "$PV_REPO" >/dev/null 2>&1 || {
-        die "REFUSED — no card of step${AP_KEY#step} is open, so the approval answers no ask; nothing was appended. Fix: card.sh step${AP_KEY#step} <its document> opens it, and the person answers it."; exit 1; }
-      AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")"
+    case "$AP_NAME" in release|standing.*) ;; *) [ -n "$AP_D$RP_MSG" ] || owed_answers_of "$AP_RK" "$PV_PLAN" "$PV_REPO" >/dev/null 2>&1 || approve_unasked ;; esac
+    case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")"
       AP_DOC="$(plan_step_document "$PV_PLAN" "${AP_KEY#step}")"; AP_DSUM="$(cksum < "${AP_DOC:-$PV_PLAN}")" ;; esac
     [ "$AP_DOC" != "$PV_PLAN" ] || AP_DOC=""
     if [ -n "$AP_SUM" ] && [ "$AP_DSUM" != "$AP_SUM" ]; then
@@ -1461,7 +1470,7 @@ FM_FINDING
     fi
     say "finding-move — $(clean "$FM_ID") to $FM_TO, by $(clean "$FM_WHO"): its move is in the run's log ($(clean "$FM_EV"))."
     case "$FM_OLD" in deferred) FM_OLD=defer ;; defer|fix) ;; *) FM_OLD="$FM_PLACE" ;; esac
-    [ "$FM_OLD" != defer ] || FM_OLD="defer --why ${FM_W:+$(printf '%q' "$FM_W")}${FM_W:-'<why>'}"
+    [ "$FM_OLD" != defer ] || FM_OLD="defer --why $([ -n "$FM_W" ] && printf '%q' "$FM_W" || printf "'<why>'")"
     case "$FM_OLD" in defer*|fix) poker_undo "session-poker.sh finding-move" "<id>=$FM_ID" "<its old place>=$FM_OLD" ;; esac
     exit 0
   }

@@ -788,7 +788,7 @@ expect_eq "(ba5) AC-3.1 AC-3.3 with both fixes landed and no whole run past them
 ba_wv() { BA_WV="$( cd "$RB" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR="" bash "$BIONIC_HOOKS_DIR/session-poker.sh" waive structure --why 'the fixture takes the finding' 2>&1 )"; BA_WV_RC=$?; }
 ba_wv
 expect_eq "(ba6) AC-3.3 the person's waiver, with its why, is recorded (exit 0), the judge reads the question covered and the ask is closed (ba5's extractors)" \
-  "0|covered|" "$BA_WV_RC|$(ba_judged)|$(ba_asks)"
+  "0|covered||0" "$BA_WV_RC|$(ba_judged)|$(ba_asks)"
 [ "$BA_WV_RC" = 0 ] || printf '      the waive verb said: %s\n' "$BA_WV"
 
 section "§INTEGRATE: an integrate row is told its own route, and a removed tree lets the tick land its record"
