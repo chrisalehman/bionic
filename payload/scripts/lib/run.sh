@@ -33,10 +33,9 @@ plan_header_value() {
   v="${v#*$'\n'"$2="}"; printf '%s\n' "${v%%$'\n'*}"
 }
 
-# Step 0's `regression:` words; lib/write-gate.sh refuses any other.
 PLAN_REGRESSION_WORDS="yes no end"
 
-# plan_regression_at <plan> -> `no` or `end` for exactly that, `yes` for any other value, nothing when absent; rc 0.
+# plan_regression_at <plan> -> `no` or `end` exactly, else `yes`; nothing when absent.
 plan_regression_at() {
   local v
   v="$(plan_frontmatter_get "${1:-}" regression)"
@@ -48,7 +47,7 @@ plan_regression_at() {
   return 0
 }
 
-# plan_regression <plan> -> whether a whole run is owed: plan_regression_at with `end` read `yes`.
+# plan_regression <plan> -> plan_regression_at with `end` read `yes`.
 plan_regression() {
   local v
   v="$(plan_regression_at "${1:-}")"
