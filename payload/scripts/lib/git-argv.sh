@@ -118,8 +118,18 @@ BEGIN {
       continue
     }
 
-    # Word separators. Redirection arrows are separators, not segment
-    # boundaries: `git push origin main>log` must still yield `main`.
+    # A redirection is no word of the segment: its operator, a file descriptor
+    # before it and its target come off (`git push origin main 2>&1 >log` yields
+    # `main`). A process substitution, `<(` or `>(`, stays a word as it was.
+    nx = substr(body, i + 1, 1)
+    if ((c == "<" || c == ">" || (c == "&" && nx == ">")) && nx != "(") {
+      if (have && tok ~ /^[0-9]+$/) { tok = ""; have = 0 }
+      else if (have) { seg = flush_tok(seg, tok, segn); segn++; tok = ""; have = 0 }
+      i = redir_end(i)
+      continue
+    }
+
+    # Word separators.
     if (c == " " || c == "\t" || c == "<" || c == ">") {
       if (have) { seg = flush_tok(seg, tok, segn); segn++; tok = ""; have = 0 }
       i++
@@ -171,21 +181,11 @@ BEGIN {
 
 # Finds every heredoc opener on ONE line, appends its tag to the TAG queue, and
 # returns the line with the openers removed — so the tag never survives as a
-# phantom argv word (`cat > f <<NOTE` is `cat` and `f`).
+# phantom argv word (`cat <<NOTE` is `cat`).
 #
-# QUOTE STATE IS THE WHOLE POINT (review-b B-1, 2026-08-30). The scan this
-# replaced was a bare `match()` with no quote tracking, so
-# `echo "see <<EOF for the heredoc format"` opened a phantom body that swallowed
-# every following line — a real push on the next line walked through 1.3.2 and
-# was blocked by 1.3.1. A `<<` inside a quoted span is text the command
-# receives, never a redirection.
-#
-# This is the same reading as cmd-class.sh:heredoc_tag, in the same language,
-# deliberately not a third shared file: a shared awk snippet would put a THIRD
-# fail-closed load path in front of four walls (D1 requires each to name the
-# library it could not read). The one difference is scope, not reading:
-# this collects EVERY opener on the line, because several heredocs may open at
-# once and close in the order they opened; cmd-class needs only the first.
+# Quote state matters: `echo "see <<EOF for the format"` holds text, not an opener, and a phantom body would swallow
+# every line after it. This reads as cmd-class.sh:heredoc_tag does, kept apart so no wall gains a load path; it
+# collects EVERY opener on the line, since heredocs close in the order they opened.
 #
 # A here-STRING (<<<) has no body. It becomes whitespace so its third angle
 # bracket cannot look like a tag introducer; the operand stays a word.
@@ -233,6 +233,38 @@ function strip_heredoc_openers(s,   i, L, c, q, j, t, ch, out) {
     i++
   }
   return out
+}
+
+# redir_end(i): the index after the redirection that starts at i, past its target word
+# (quotes, backslashes and a substitution's parentheses kept whole), or past `&n` and `&-`
+# of a descriptor copy, which has none.
+function redir_end(i,   c, j, d) {
+  if (substr(body, i, 1) == "&") i++
+  while ((c = substr(body, i, 1)) == "<" || c == ">" || c == "|") i++
+  if (substr(body, i, 1) == "&") {
+    i++
+    if (substr(body, i, 1) ~ /[0-9-]/) {
+      while (substr(body, i, 1) ~ /[0-9-]/) i++
+      return i
+    }
+  }
+  while ((c = substr(body, i, 1)) == " " || c == "\t") i++
+  d = 0
+  while (i <= Ln) {
+    c = substr(body, i, 1)
+    if (c == "\\") { i += 2; continue }
+    if (c == "'") { j = index(substr(body, i + 1), "'"); i = (j ? i + j + 1 : Ln + 1); continue }
+    if (c == "\"") {
+      for (i++; i <= Ln && substr(body, i, 1) != "\""; i += (substr(body, i, 1) == "\\" ? 2 : 1)) ;
+      i++
+      continue
+    }
+    if (c == "(") d++
+    else if (c == ")") { if (d == 0) break; d-- }
+    else if (d == 0 && (c == " " || c == "\t" || c == "\n" || c == ";" || c == "&" || c == "|" || c == "<" || c == ">")) break
+    i++
+  }
+  return i
 }
 
 # Appends one token to the accumulating segment. A token can carry a newline
