@@ -109,12 +109,6 @@ RR="$(wk_reported wp-reported-ro bionic:researcher)"
 wp_pass "$RR"
 WK_RO="$WP_OUT"
 expect_contains "W2.d a read-only agent has no landing: its record on disk stands it down" "STANDDOWN w-1" "$WK_RO"
-wk_hold_ok() {  # <label> <wake text> <repo>
-  expect_contains "P4-$1 the met wake offers the hold verb" "hold" "$2"
-  poke "$3" hold w-1 "kept up on purpose"
-  expect_eq "P4-$1.a …and hold, run in its world, accepts the row (exit 0)" "0|held — w-1" "$RC|$(printf '%s' "$OUT" | grep -o 'held — w-1' | head -1)"
-}
-poke "$RR" tick; WK_ROT="$OUT"; wk_hold_ok SD "$WK_SDT" "$RS"; wk_hold_ok RO "$WK_ROT" "$RR"
 
 RN="$(make_repo wp-cadence)"; new_roster "$RN"; bound_ago "$RN"
 wave_plan_at "$RN" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
@@ -212,6 +206,173 @@ WK_MISS=""; for wk in $WK_ORDER FAILED RENEW; do case "$WK_KINDS," in *", $wk,"*
 expect_eq "P-KINDS3 the dispatch page lists every kind that wakes, the composer's and the loop's FAILED and RENEW" "" "$WK_MISS"
 expect_eq "P-KINDS3.a …and RECONCILE, which no longer wakes, is not among them" "0" "$(printf '%s' "$WK_PAGE" | /usr/bin/grep -c RECONCILE)"
 expect_regex "P-KINDS3.b …the extractor found the sentence" '^The kinds, the person.s first: GATE, ' "$WK_PAGE"
+
+section "§ACTS: every kind the watcher ranks is raised where its act is named, and every act names a verb its reader can run (AC-16.1)"
+# fails-when: a site raises a kind with an empty act (KA1), a kind the composer does not rank, whose line it drops (KA2),
+# a ranked kind no site raises (KA3), or an act naming a session-poker.sh or stop-orders.sh verb that is no verb (KA4).
+# The sites are read from the tick, the one file that raises; a site forwarding its caller's kind ("$1") is no site.
+# A run that waits on its card or on a question is not stuck: tests/watch.test.sh §ONLY-PERSON OP0 to OP3 hold it.
+acts_sites() {  # <file> -> `<kind> TAB <act>` per site that raises one, its words as written
+  LC_ALL=C awk '
+    function word(   c, w, q, d) {
+      while (substr(L, P, 1) ~ /[ \t]/) P++
+      w = ""; q = ""; d = 0
+      while (P <= length(L)) {
+        c = substr(L, P, 1)
+        if (q == "\047") { if (c == "\047") q = ""; w = w c; P++; continue }
+        if (c == "\\") { w = w substr(L, P, 2); P += 2; continue }
+        if (c == "$" && substr(L, P + 1, 1) ~ /[({]/) { d++; w = w substr(L, P, 2); P += 2; continue }
+        if (d > 0) { if (c ~ /[({]/) d++; else if (c ~ /[)}]/) d--; w = w c; P++; continue }
+        if (q == "\"") { if (c == "\"") q = ""; w = w c; P++; continue }
+        if (c == "\"" || c == "\047") { q = c; w = w c; P++; continue }
+        if (c ~ /[ \t;|&]/) break
+        w = w c; P++
+      }
+      return w
+    }
+    function bare(w) { if (w ~ /^".*"$/ || w ~ /^\047.*\047$/) w = substr(w, 2, length(w) - 2); return w }
+    { if (sub(/\\$/, "")) { held = held $0; next } L = held $0; held = "" }
+    L ~ /^[ \t]*#/ { next }
+    { while ((i = match(L, /(tick_owe|watch_owe) /)) > 0) {
+        f = substr(L, i, 8); P = i + 9; L0 = L
+        if (f == "watch_ow") word()
+        k = bare(word()); word(); a = bare(word())
+        if (k !~ /^\$/) printf "%s\t%s\n", k, a
+        L = substr(L0, P) } }' "$1"
+}
+ACTS_ALL="$(acts_sites "$BIONIC_HOOKS_DIR/poker/tick.sh")"
+expect_true "KA0 precondition: the sites read, the stand-down's among them with its act" \
+  test "$(printf '%s\n' "$ACTS_ALL" | /usr/bin/grep -cxF "STANDDOWN	met: TaskStop it, or answer it to keep it up")" -ge 1
+AC_EMPTY="$(printf '%s\n' "$ACTS_ALL" | awk -F'\t' '$2 == "" { print $1 }' | sort -u | paste -sd' ' -)"
+expect_eq "KA1 every site names a non-empty act" "" "$AC_EMPTY"
+AC_RANK=" $WK_ORDER "; AC_OFF=""; AC_RAISED=" "
+while IFS=$'\t' read -r k a; do
+  [ -n "$k" ] || continue; AC_RAISED="$AC_RAISED$k "
+  case "$AC_RANK" in *" $k "*) ;; *) AC_OFF="$AC_OFF $k" ;; esac
+done <<< "$ACTS_ALL"
+expect_eq "KA2 every kind a site raises is one the composer ranks" "" "$AC_OFF"
+AC_NONE=""; for k in $WK_ORDER; do case "$AC_RAISED" in *" $k "*) ;; *) AC_NONE="$AC_NONE $k" ;; esac; done
+expect_eq "KA3 every kind the composer ranks is raised by a site" "" "$AC_NONE"
+AC_VERBS=" $(sed -n 's/.*session-poker\.sh \([a-z][a-z-]*\).*/\1/p' <(bash "$BIONIC_HOOKS_DIR/session-poker.sh" 2>&1) | sort -u | paste -sd' ' -) "
+AC_OV=" $(sed -n 's/^ *\([a-z][a-z-]*\)) *$/\1/p; s/^ *\([a-z][a-z-]*\))[^;]*;;.*/\1/p' "$BIONIC_HOOKS_DIR/stop-orders.sh" | sort -u | paste -sd' ' -) "
+expect_contains "KA4 precondition: the poker's verbs read from its usage, the answer among them" " answer " "$AC_VERBS"
+AC_BAD=""
+while IFS=$'\t' read -r k a; do
+  for v in $(printf '%s\n' "$a" | /usr/bin/grep -oE '(session-poker|stop-orders)\.sh [a-z][a-z-]*' | tr ' ' ':'); do
+    case "${v%%:*}:${v#*:}" in
+      session-poker.sh:*) case "$AC_VERBS" in *" ${v#*:} "*) ;; *) AC_BAD="$AC_BAD $k:${v#*:}" ;; esac ;;
+      stop-orders.sh:*) case "$AC_OV" in *" ${v#*:} "*) ;; *) AC_BAD="$AC_BAD $k:${v#*:}" ;; esac ;;
+    esac
+  done
+done <<< "$ACTS_ALL"
+expect_eq "KA4 every verb an act names is one its script takes" "" "$AC_BAD"
+
+section "§ANSWERED: an alert answered with a reason stays down while its facts are the same: WIDTH through a landing, the room and the load, and up again when a row comes to wait or a wait moves; a stand-down answered keeps its agent up until it changes (AC-16.2)"
+# fails-when: the answer is keyed on the count of landings, so another task's merge raises WIDTH again (AN3); it is
+# keyed on nothing, so a new waiting row or a moved wait stays quiet (AN5, AN6); the verb keys it apart from the pass,
+# whose live head moves a review row's wait (AN1.b); a stand-down answer orders a stop or holds through a change (AN8).
+# A row the log holds active has, in life, an entry on the landing line holding it present (carrier `-`): the tick owes no GONE for it.
+wd_carry() {  # <plan> <log> <row>... -> each row queued on the landing line, present
+  local plan="$1" log="$2" r; shift 2
+  for r in "$@"; do
+    printf 'run/v1|ev=ready|row=%s|name=%s|commit=%s|branch=wt/01-%s|tree=/x/%s|suites=none|debt=-|carrier=-|at=2026-10-04T09:00:00Z\n' \
+      "$r" "$r" "$(printf 'c%.0s' $(seq 40))" "$r" "$r" >> "$log"
+  done
+  seal_fixture "$plan" "$log"
+}
+# A `live:head` review's wait names the head only a pass holds; record-only builds leave it that wait.
+RAN="$(make_repo an-width)"; new_roster "$RAN"; ( cd "$RAN" && git commit -q --allow-empty -m init && git branch -q wave/01-fixture )
+AN_H="$(git -C "$RAN" rev-parse HEAD)"; AN_R=".bionic/docs/record/wave-01-fixture"
+AN_P="$(s47_plan "$RAN" 8 "| T1 | 4 | build | a | implementor | — | 10 | REQ-x | $AN_R/a.md | active | |" \
+  "| T2 | 4 | build | b | implementor | T1 | 10 | REQ-x | $AN_R/b.md | pending | |" \
+  "| T3 | 4 | build | a run | implementor | T1 | 5 | REQ-x | $AN_R/t.md | pending | |" \
+  "| T4 | 4 | build | c | implementor | T3 | 5 | REQ-x | $AN_R/c.md | pending | |" \
+  "| T5 | 4 | build | d | implementor | T2 | 5 | REQ-x | $AN_R/d.md | pending | |" \
+  "| T6 | 4 | build | e | implementor | — | 5 | REQ-x | $AN_R/e.md | active | |" \
+  "| T7 | 4 | review | the read | auditor | — | 5 | REQ-x | $AN_R/ev.md | pending | live:head |" \
+  "| T8 | 4 | build | code | implementor | — | 5 | REQ-x | payload/z.sh | landed | |")"
+sed -i.bak 's/^governing-skill: .*$/&\nworking-branch: wave\/01-fixture/' "$AN_P" && rm -f "$AN_P.bak"
+AN_G="$(run_log "$AN_P")"
+sp_fact "$AN_P" "proved: kind=review head=$AN_H at=2026-10-04T10:01:00Z evidence=record/wave-01-fixture/ev.md reader=w-aud result=pass scope=piece"
+wd_carry "$AN_P" "$AN_G" T1 T6
+printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RAN")"
+an() { BIONIC_WATCH_KEYS=1 BIONIC_PROBE_FREE_MB=${AN_MB:-8192} BIONIC_PROBE_LOAD_1M=${AN_LD:-1.0} wp_pass "$RAN"; printf '%s' "$WP_OUT" | /usr/bin/grep WIDTH; }
+an_ev() { /usr/bin/grep -c "^run/v1|ev=answer|kind=WIDTH|key=$1|why=$2|" "$AN_G"; }  # <key> <why> -> the answer events at it
+an_land() { printf 'run/v1|ev=published|row=%s|at=%s\n' "$1" "$(date -u +%FT%TZ)" >> "$AN_G"; seal_fixture "$AN_P" "$AN_G"; }
+AN_L="bionic watch: WIDTH T2 T3 T4 T5 - split, reorder or answer it: chain T1>T2>T5 (25 min); split: none"
+AN_1="$(an)"; AN_N="$(wh_field "$RAN" room_n)"; AN_2="$(an)"
+expect_eq "AN0 the first pass with room composes no WIDTH and counts it; the second names WIDTH and its act, the answer verb" \
+  "|1|$AN_L" "$AN_1|$AN_N|$(printf '%s\n' "$AN_2" | sed -n 1p)"
+AN_K="$(printf '%s\n' "$AN_2" | tr ' ' '\n' | /usr/bin/grep '^WIDTH:')"
+expect_regex "AN0.a …keyed on its rows and the facts of their waits, a cksum pair" '^WIDTH:T2,T3,T4,T5@[0-9]+-[0-9]+$' "$AN_K"
+poke "$RAN" answer WIDTH T5 T4 T3 T2 --why 'T1 holds them'
+expect_eq "AN1 answer, its subjects in any order, exits 0 and writes one answer event" "0|1" "$RC|$(an_ev "$AN_K" 'T1 holds them')"
+expect_eq "AN1.b …at the key the pass woke on, though its own read of T7's wait differs: the pass's live head" "$AN_K" \
+  "$(sed -n 's/^run\/v1|ev=answer|kind=WIDTH|key=\([^|]*\)|.*/\1/p' "$AN_G" | tail -1)"
+expect_eq "AN2 the next two passes over the same facts name no WIDTH" "|" "$(an)|$(an)"
+poke "$RAN" tick
+expect_contains "AN2.a …and the tick says it answered, with its reason, in place of the question" "poker: ANSWERED WIDTH T2 T3 T4 T5 — T1 holds them" "$OUT"
+an_land T6
+expect_eq "AN3 another task merges, the waiting rows and their waits unchanged: no WIDTH in two passes" "|" "$(an)|$(an)"
+AN_MB=4096; expect_eq "AN4 the room alone moved: no WIDTH" "|" "$(an)|$(an)"; AN_LD=2.0
+expect_eq "AN4.a the load alone moved: no WIDTH" "|" "$(an)|$(an)"; AN_MB=8192; AN_LD=1.0
+awk '{ print } /^\| T5 \|/ { print "| T9 | 4 | build | f | implementor | T5 | 5 | REQ-x | '"$AN_R"'/f.md | pending | |" }' "$AN_P" > "$AN_P.tmp" && mv "$AN_P.tmp" "$AN_P"
+seal_fixture "$AN_P" "$AN_G"
+expect_regex "AN5 a row comes to wait: WIDTH is named again" '^bionic watch: WIDTH T2 T3 T4 T5 T9 ' "$(an; an)"
+AN_K2="$(an | tr ' ' '\n' | /usr/bin/grep '^WIDTH:')"; poke "$RAN" answer WIDTH T2 T3 T4 T5 T9 --why 'still T1'
+expect_eq "AN5.a …answered at its new key, it is down again" "0|1||" "$RC|$(an_ev "$AN_K2" 'still T1')|$(an)|$(an)"
+sed -i.bak '/^| T5 /s/T2/T4/' "$AN_P" && rm "$AN_P.bak"; seal_fixture "$AN_P" "$AN_G"
+expect_regex "AN6 a waiting row's wait moved, no row added or landed: WIDTH is named again" '^bionic watch: WIDTH T2 T3 T4 T5 T9 ' "$(an; an)"
+poke "$RAN" answer WIDTH T2 T3 --why 'not these'
+expect_eq "AN7 an answer naming subjects no alert of that kind carries is refused, and writes nothing" "1|0" \
+  "$RC|$(/usr/bin/grep -c '|why=not these|' "$AN_G")"
+expect_contains "AN7.a …naming the alerts of that kind there are" "T2 T3 T4 T5 T9" "$OUT"
+poke "$RAN" answer WIDTH T2 T3 T4 T5 T9
+expect_eq "AN7.b …and one with no reason is refused by its usage, writing nothing" "2|1|$(/usr/bin/grep -c '|ev=answer|' "$AN_G")" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "answer says why: --why '<reason>'")|$(/usr/bin/grep -c '|ev=answer|' "$AN_G")"
+
+RW3="$(make_repo wp-width3)"; new_roster "$RW3"
+wd3_plan() { s47_plan "$RW3" 8 "| T1 | 4 | build | a | implementor | — | 10 | REQ-x | payload/a.sh | active | |" \
+  "| T2 | 4 | build | b | implementor | approval:D3 | 10 | REQ-x | payload/b.sh | pending | |" \
+  "| T3 | 4 | build | c | implementor | approval:D4 | 5 | REQ-x | payload/c.sh | pending | |" "$@"; }
+wd3() { BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 wp_pass "$RW3"; printf '%s' "$WP_OUT" | /usr/bin/grep WIDTH; }
+wd3_waits() { bash -c '. "$1/units.sh" && units_waiting "$2" 4' _ "$WP_LIB" "$WD3_P" | cut -f1,2 | tr '\t\n' ' |'; }
+wd3_room() { sed -n 's/^run\/v1|ev=room|.*|waiting=\([0-9]*\)|.*/\1/p' "$WD3_G" | tail -1; }
+WD3_P="$(wd3_plan)"; WD3_G="$(run_log "$WD3_P")"; wd_carry "$WD3_P" "$WD3_G" T1
+printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RW3")"
+expect_eq "WD-PERSON precondition: the rows wait on their approvals, and nothing else" "T2 approval:D3|T3 approval:D4|" "$(wd3_waits)"
+expect_eq "WD-PERSON room, none ready, every waiting row on the person: no WIDTH in two passes" "|" "$(wd3)|$(wd3)"
+expect_eq "WD-PERSON.a …and the room event keeps both waiting rows" "2" "$(wd3_room)"
+printf '%s\n' "| T4 | 4 | build | d | implementor | T1 | 5 | REQ-x | payload/d.sh | pending | |" >> "$WD3_P"; seal_fixture "$WD3_P" "$WD3_G"
+printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RW3")"
+expect_regex "WD-MIXED one row waits on another row: WIDTH is asked and names it alone" 'WIDTH T4 - split, reorder' "$(wd3; wd3)"
+
+# A stand-down is keyed on the agent's hold fingerprint: its launch, its deliverable and its messages.
+plant_answer "$TMPROOT/wk.panel" fresh "w-1:idle"
+{ head -1 "$TMPROOT/wk.panel"; wk_msg w-1; tail -n +2 "$TMPROOT/wk.panel"; } > "$WP_TR"
+RAS="$(wk_reported an-standdown bionic:researcher)"; poke "$RAS" tick
+expect_contains "AN8 precondition: a met read-only agent is stood down, its act naming the answer verb" \
+  "answer STANDDOWN w-1 --why 'why it stays up'" "$OUT"
+an_orders() { wk_orders "$RAS" | /usr/bin/grep -c '|target=w-1' || :; }; AN_O="$(an_orders)"
+poke "$RAS" answer STANDDOWN w-1 --why 'kept up for a second pass'
+expect_eq "AN8.a answer STANDDOWN exits 0 and copies the row held, its fingerprint the alert's fact" "0|1" \
+  "$RC|$(/usr/bin/grep -cE '\|held=[0-9TZ:-]+ kept up for a second pass fp=[0-9TZ:-]+:[0-9]+:[0-9]+\|' "$(roster_of "$RAS")")"
+poke "$RAS" tick; wp_pass "$RAS"
+expect_eq "AN8.b …the next tick says it answered and orders no second stop, and the pass names no STANDDOWN" \
+  "1|$AN_O|" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: ANSWERED STANDDOWN w-1 — kept up for a second pass')|$(an_orders)|$(printf '%s' "$WP_OUT" | /usr/bin/grep -o 'STANDDOWN w-1')"
+echo "done, again" > "$RAS/w1-report.md"; touch -t 203001010000 "$RAS/w1-report.md"; poke "$RAS" tick
+expect_contains "AN8.c its deliverable rewritten: the stand-down is owed again" "poker: STANDDOWN w-1 — contract MET" "$OUT"
+# An answer is the orchestrator's: a dispatched agent that answers the alert it stands under is refused by the Bash wall.
+an_wall() {  # <command> -> 1 when the wall refuses it as a dispatched agent's change of a contract (exit 2), else 0
+  jq -n --arg s "$SID" --arg c "$RAS" --arg cmd "$1" '{session_id:$s, transcript_path:"/irrelevant.jsonl", cwd:$c,
+      permission_mode:"bypassPermissions", hook_event_name:"PreToolUse", tool_name:"Bash", tool_input:{command:$cmd},
+      tool_use_id:"toolu_01anwall", agent_id:"anwriter-0123456789abcdef", agent_type:"bionic:senior-implementor"}' \
+    | ( cd "$RAS" && env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= bash "$BIONIC_HOOKS_DIR/bash-walls.sh" ) >"$TMPROOT/an.wall" 2>&1
+  local rc=$?; /usr/bin/grep -c 'a subagent may not change a contract' "$TMPROOT/an.wall" | tr -d ' ' | sed "s/^/$rc:/"
+}
+expect_eq "AN9 a dispatched agent's answer of the stand-down is refused (exit 2) as a change of the run's contract" "2:1" \
+  "$(an_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh answer STANDDOWN w-1 --why 'kept'")"
+expect_eq "AN9.a …while its read of its own rulings is not" "0:0" "$(an_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh rulings anwriter")"
 
 section "§NEWS: news wakes nobody and is told at the next tick; wakes within a minute join; an agent the session stopped is never reported stopped without its work"
 # fails-when: an UNMET turn end is owed though the session's own TaskStop of that agent stands after its start (N1.a);

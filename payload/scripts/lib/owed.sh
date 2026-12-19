@@ -345,7 +345,6 @@ act:end|end
 act:judge-*|check-from
 act:correct-*|correction
 fourth-fix:*|task-add <id> --born … --call '<what changed>' --cause '<why>' --belongs '<where>'
-budget:runs|regression-run --repeat --starter person
 budget:*|approve raise overrun-<id> --to <n> --adds <minutes>
 reply:release|reply
 again:* gate:* ruling:* watch:* hold:* delivered:* pr*:*|asks close <key> --why '<reason>'"

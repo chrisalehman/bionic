@@ -145,7 +145,7 @@ section "§FLOOR-DECLARED (wave-28 T75; REQ-17 AC-17.1, D36): close-out proceeds
 PFL="$(co_fixture floor-declared)"
 FL_SID="closeout-floor-1"
 sed '/|ev=proof|kind=regression|/d' "$(co_log "$PFL")" > "$(co_log "$PFL").n" && mv "$(co_log "$PFL").n" "$(co_log "$PFL")"
-# The plan names its whole run, T3, which regression-run --for answers; the run's log lands it.
+# The plan names its whole run, T3; the declared floor's log, as the follower writes it, lands it.
 awk '{ print } /^\| T2 \| 4 \| build/ { print "| T3 | 5 | test | the whole run | — | 10 | AC-1 | — | — |" }' "$PFL/$PLAN_REL" > "$PFL/$PLAN_REL.t" && mv "$PFL/$PLAN_REL.t" "$PFL/$PLAN_REL"
 printf 'run/v1|ev=published|row=T3|at=2026-10-04T00:59:00Z\n' >> "$(co_log "$PFL")"
 seal_fixture "$PFL/$PLAN_REL" "$PFL/$LOG_REL"
@@ -158,8 +158,8 @@ fl_poke() {  # <verb> [<arg>...] -> FL_RC, FL_OUT: the real poker verb, in the f
   FL_RC=$?; FL_OUT="$(cat "$SANDBOX/fl-poker")"
 }
 FL_H="$(fixture_git "$PFL" rev-parse wave/01-fixture)"
-fl_poke regression-run --for T3
-expect_eq "FL1 regression-run runs the declared floor at the working head (exit 0), its log opening head= dirty=0 and closing rc=0 (wave-36 T35)" \
+( in_fixture "$PFL" || exit 9; true ) | regression_fixture "$PFL/$PLAN_REL" "$PFL/.bionic/docs/record/wave-01-fixture/regression-run-$FL_H.log" "$FL_H" 0 0; FL_RC=$?
+expect_eq "FL1 precondition: the declared floor's log at the working head is written (exit 0), opening head= dirty=0 and closing rc=0" \
   "0|head=$FL_H dirty=0|rc=0" \
   "$FL_RC|$(head -n 1 "$PFL/.bionic/docs/record/wave-01-fixture/regression-run-$FL_H.log" 2>/dev/null)|$(tail -n 1 "$PFL/.bionic/docs/record/wave-01-fixture/regression-run-$FL_H.log" 2>/dev/null)"
 # proof-add is not driven: its dry commit runs the real gate at current: 4, which this Step-7 plan cannot meet.

@@ -4,25 +4,6 @@
 
 <!-- INJECT: severity -->
 
-## The finding lines
+## The findings
 
-Your record carries, flush left:
-
-```
-findings: <n>
-finding: <n> <S1|S2|S3|S4> <on|off> <path>:<line> <title>
-finding: <n> <S1|S2|S3|S4> <on|off> - <title>
-shown: <n> <command>
-sentence: <n> <one plain sentence the person reads: what goes wrong for them, no file or line>
-unrun: <n> <path or suite>
-```
-
-`findings:` counts the `finding:` lines, 0 for none. A site is `<path>:<line>`, or `-` for none; `<n>` numbers the finding. One the table sends to fix has a `shown:` line, the command that shows it; one it sends to fix or defer, a `sentence:` line, which the person reads on the card for your title. One on code or a suite the door refused to rerun has an `unrun:` line. Write no priority: the table gives it. `result` is `fail` with a finding to fix, else `flag` with any finding, else `pass`.
-
-```
-findings: 2
-finding: 1 S2 on lib/reap.sh:10 the reaper admits a dead pid
-shown: 1 grep -n 'kill -0' lib/reap.sh
-sentence: 1 A dead job reads as running.
-finding: 2 S4 off - the module header names no owner
-```
+Number each finding and give it its severity, whether a user meets it, the file and line it stands on (or none), and a title; count them, 0 for none. One the table sends to fix names the command that shows it. One it sends to fix or defer carries one plain sentence the person reads on the card for your title: what goes wrong for them, no file or line. A finding on code or a suite the door refused to rerun is marked `unrun: <n> <path or suite>`, a line `record-check` does not hold. Write no priority: the table gives it. `result` is `fail` with a finding to fix, else `flag` with any finding, else `pass`.

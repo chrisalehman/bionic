@@ -820,9 +820,10 @@ expect_eq "…and refuses each act with no reason, exit 2, writing nothing (an e
   "$LH_NO|$(hw probe)"
 s30_row "$HR" deliverable="$HR/w1.md" "$(said "$HR" w1)"; echo done > "$HR/w1.md"
 poke "$HR" amend w1 --files+ lib/z.sh --reason 'the brief missed lib/z.sh'; AM_RC="$RC"
-poke "$HR" hold w1 'kept for a second pass'; HO_RC="$RC"
+printf 'STANDDOWN\tw1\tmet\t0:0:0\n' > "$HR/.bionic/tmp/watch-$SID.owed"
+poke "$HR" answer STANDDOWN w1 --why 'kept for a second pass'; HO_RC="$RC"
 poke "$HR" extend w1 'more to read'
-expect_eq "an amend, a hold and an extension each leave one hand event with the verb's reason (exits)" \
+expect_eq "an amend, a stand-down's answer and an extension each leave one hand event with the verb's reason (exits)" \
   "0 0 0|amend:the brief missed lib/z.sh|extend:more to read|hold:kept for a second pass" \
   "$AM_RC $HO_RC $RC|$(hw amend)|$(hw extend)|$(hw hold)"
 HPRED="9f1e2d3c-4b5a-6978-8899-aabbccddeeff"; roster_header > "$(roster_of "$HR" "$HPRED")"
@@ -1118,9 +1119,6 @@ expect_eq "ID2 a proof is declared once, naming kind, head, question, criterion,
   "$(id_decl "$RL" | grep -c '^proof$') $(grep '^reader_identity proof ' "$RL")"
 ID_PLANT="$(mktemp -d)/reader.sh"; { cat "$RL"; echo 'reader_identity proof kind head question'; } > "$ID_PLANT"
 expect_eq "ID3 a second declaration planted for proof is found" "proof" "$(id_dups "$ID_PLANT")"
-printf 'run/v1|ev=proof|kind=point|head=%s|evidence=r|point=%s|at=2026-11-03T00:00:0%s\n' "$H" T3 1 "$H" T5 2 | plan pts
-expect_eq "ID4 two point proofs at one head are both read" "T3 T5" \
-  "$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_points "$2"' _ "${RL%/*}" "$D/plans/epic-x/pts.plan.md" | cut -f1 | paste -sd' ' -)"
 
 section "FLAG"
 # fails-when: a flag review reads every criterion REFUTED, or only a pass review covers the rows its record confirms.

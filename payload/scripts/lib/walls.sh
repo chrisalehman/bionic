@@ -1430,7 +1430,7 @@ _eg_refuse_floor_absent() {
   fi
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step ${from} the regression is owed: ${why}.
 Plan: $PLAN
-Fix: run the whole run with 'session-poker.sh regression-run --for <row>' and record its log with 'session-poker.sh proof-add regression <log>'. Whether that regression is covered, owed or uncovered at the working head is the judge's, asked by 'current 7' and 'current 8'."
+Fix: the follower runs the whole suite behind the merges and records its green run as the regression proof; 'session-poker.sh regression-run' prints its state. Whether that regression is covered, owed or uncovered at the working head is the judge's, asked by 'current 7' and 'current 8'."
   refuse exit2 commit "no regression proof on this plan yet" "record it with proof-add regression" "$_eg_detail"
 }
 
@@ -2601,7 +2601,7 @@ _wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKE
     case "$ACTS_SCRIPT" in
       session-poker.sh)
         case "$ACTS_VERB" in
-          amend|extend|task-add|diagnose|hold|current|proof-add|approve|plan-amend|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing|withdraw|first|correction)
+          amend|extend|task-add|diagnose|answer|current|proof-add|approve|plan-amend|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing|withdraw|first|correction)
             _WALL_POKER_VERB="$ACTS_VERB"; _WALL_POKER_SHOWN="session-poker.sh $ACTS_VERB"
             _WALL_POKER_CALL="$GIT_ARGV_REST"; _WALL_POKER_ARGS="$ACTS_ARGS"
             return 0 ;;
