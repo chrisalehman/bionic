@@ -592,8 +592,8 @@ _wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
       if [ "$4" = within ]; then worktree_overrun_event "$1" "$2" "$b" "$n" "$a" "${3:-}"
       elif [ -n "${3:-}" ] && bionic_need owed.sh owed_open; then
         p=$((10#$n - 10#$a)) s=1; while [ "$p" -ge $((s * 100)) ]; do s=$((s * 10)); done; p=$(( (p + s - 1) / s * s ))
-        OWED_ROOT="$1" OWED_PLAN="$2" owed_open --answers "raise $b to $p;raise $b to <n>" --proposes "budget:$b" "budget: $b of $3" \
-          "$b $n/$a at the landing of $3, past its rule of $r over: nothing landed; raise $b to $p lets $3 in, and the person rules" >/dev/null 2>&1
+        OWED_ROOT="$1" OWED_PLAN="$2" owed_open --answers - "budget:$b" "budget: $b of $3" \
+          "$b $n/$a at the landing of $3, past its rule of $r over: nothing landed; approve raise overrun-$b --to $p --adds <minutes> lets $3 in, and asks the person" >/dev/null 2>&1
       fi
     done
   return 0

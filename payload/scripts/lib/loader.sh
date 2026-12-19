@@ -133,6 +133,28 @@ bionic_unloaded() {
   printf '%s could not be loaded from %s; reinstall the plugin (claude plugin install bionic@bionic)' "$1" "${BIONIC_LIB:-${_bionic_loader_dir:-the plugin lib/}}"
 }
 
+# A record's words, as every writer of one shapes them. A log field holds no `|`, so each is written as `¦`.
+log_text() { printf '%s' "${1//|/¦}"; }
+# text_fold <text> -> runs of white space and controls made one space, ends trimmed. A line at a time: a whole text
+# is quadratic. rc 2 with no jq.
+text_fold() {
+  command -v jq >/dev/null 2>&1 || return 2
+  printf '%s' "${1:-}" | jq -Rrn 'def fold: gsub("[\\s\\p{Cc}]+"; " ") | sub("^ "; "") | sub(" $"; "");
+    [inputs | fold | select(. != "")] | join(" ")'
+}
+# person_name <root> -> PERSON_NAME, git's user name, whom a record names; rc 1 with PERSON_SAID when unset or holding
+# a field's end.
+person_name() {
+  local w="no git user name is set for ${1:-.}"
+  PERSON_NAME="$(git -C "${1:-.}" config user.name 2>/dev/null)"; PERSON_SAID=""
+  case "$PERSON_NAME" in
+    '') ;; *'|'*) w="a bar" ;; *[$'\t\n\r']*) w="a tab or line break" ;; *) return 0 ;;
+  esac
+  [ -z "$PERSON_NAME" ] || w="the git user name for ${1:-.} holds $w, which ends a field of the record"
+  PERSON_NAME=""; PERSON_SAID="REFUSED — $w, and the record names who made it; nothing was written. Fix: git config user.name '<name>', then run again."
+  return 1
+}
+
 # The stub, printed for a hook to carry and for a probe to run with "$0" set to a hook's path. Without
 # this file beside the hook it defines the two calls in the loader's own words.
 bionic_loader_pin() {

@@ -61,7 +61,6 @@ session-poker.sh sitrep	free	print the situation report	-	-
 session-poker.sh stop-run	free	stop a detached run	start the run again	-
 session-poker.sh tick	free	run the tick	none needed: it reads and asks only	-
 session-poker.sh duty	free	print the duty last named	-	-
-session-poker.sh marker	free	write the load record again	none needed: a session start writes it	-
 session-poker.sh interval	free	print the interval	-	-
 close-out.sh run	free	close the run: delete merged task branches, wipe .bionic/tmp and archive the run	none: the wipe and the archive stand	-
 close-out.sh check	free	check whether the run can close	-	-
