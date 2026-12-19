@@ -61,8 +61,8 @@ expect_eq "JUDGE-00 precondition: the page stands at 15 with no State, and T6's 
   "15|0|state=landed|commit=$FC_F6" "$(sed -n 's/^canonical_sdlc_version: //p' "$PFC")|$(gc '^## SDLC State' "$PFC")|$(bash "$FC_READER" "$PFC" status T6 | /usr/bin/grep -E '^(state|commit)=' | paste -sd'|' -)"
 fc_page --preview
 expect_contains "JUDGE-0 precondition: the Tests section renders the whole-suite line" "whole suite: " "$(fc_under Tests)"
-expect_contains "JUDGE-1 a red the whole run left and a later landing of code that greened it: the landing's own green stands for no whole run, so the head is uncovered and the code landing named" "✖️ whole suite: 1 of 2 landings not covered since green at ${FC_C:0:8}: ${FC_F6:0:8}" "$(fc_tests)"
-expect_eq "JUDGE-1b …and the line says not covered, never green since" "1|0" "$(fc_under Tests | fc_flat | gc 'not covered')|$(fc_under Tests | fc_flat | gc 'green since')"
+expect_contains "JUDGE-1 a red the whole run left and a later landing green on it: a landing's green closes no whole run's red, so the run in the head's place reads red, its red not since" "✖️ whole suite: no whole run at ${FC_F6:0:8}: in its place ?/? at ${FC_C:0:8}, 2 landings since; red there: a.test.sh not since" "$(fc_tests)"
+expect_eq "JUDGE-1b …and the line says not since, never green since" "1|0" "$(fc_under Tests | fc_flat | gc 'not since')|$(fc_under Tests | fc_flat | gc 'green since')"
 expect_eq "JUDGE-1c …and the release is the one approval the merge asks: no merge decision apart from it" "yes|" \
   "$(fc_has "$(fc_decisions | fc_flat)" 'Release 1.0.0')|$(fc_has "$(fc_decisions | fc_flat)" 'Merge without')"
 fc_reset
@@ -156,10 +156,10 @@ expect_absent "WORD-2g …and names no reply" "reply" "$(fc_regline)"
 expect_eq "WORD-3c AC-4.4 one predicate: what the card asks and what release approves and leaves the machine on are proof_unproven, defined once; no settlement and no merge-unproved name is left in the code" "1|1|0|1|0" \
   "$(gc '^proof_unproven()' "$FC_LIB/proof.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/plan.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/proof.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/line.sh")|$(cat "$FC_LIB/proof.sh" "$BIONIC_HOOKS_DIR"/poker/*.sh "$FC_LIB/../card.sh" | gc -E 'merge-unproved|proof_settle_asked|proof_settled')"
 
-section "§IN-PLACE: with no whole run at the head the Tests line names what stands in its place: the last whole run's count and head, the landings since, and each of its reds with the landing that ran it green since"
+section "§IN-PLACE: with no whole run at the head the Tests line names what stands in its place: the last whole run's count and head, the landings since, and each of its reds not since, which a landing's green does not close"
 printf 'head=%s dirty=0\nPASS: b.test.sh\nGating: 2 passed, 1 failed\nFailed:\n    - tests/a.test.sh (rc=1)\nrc=1\n' "$FC_C" > "$FC_REC/floor.log"
-# The landing that greens the floor's red changes the release text alone: a landing of code past the whole run would
-# leave the head uncovered whatever its verdicts, and the Tests line would name no run in its place.
+# The landing green on the floor's red changes the release text alone, so the head stands in the run's place: a landing
+# of code past the whole run would leave it uncovered, and the Tests line would name no run in its place.
 IP_L="$(s57_commit "$RFC" CHANGELOG.md 'T5: the release text, landed with a green a')"
 ip_landed() {  # <commit> <row>... -> each row's landing at <commit>, green on a.test.sh, published there
   local c="$1" r; shift
@@ -177,13 +177,13 @@ ip_line() {  # -> the card's whole-suite line from its mark, joined with the lin
     index($0, "whole suite: ") { s = $0; sub(/^ +/, "", s); on = 1 } END { print s }'
 }
 ip_landed "$IP_L" T5 > "$FC_SEED"; ip_plan
-IP_WANT="no whole run at ${IP_L:0:8}: in its place 2/3 at ${FC_C:0:8}, 2 landings since; red there: a.test.sh green since at ${IP_L:0:8} (T5)"
+IP_WANT="no whole run at ${IP_L:0:8}: in its place 2/3 at ${FC_C:0:8}, 2 landings since; red there: a.test.sh not since"
 expect_eq "ip0 precondition: the floor's log counts 2/3 with a.test.sh red, and the head is two first-parent commits past it" "a.test.sh|2/3|2" \
   "$(bash -c '. "$1/proof.sh"; proof_floor_owed "$2"; proof_floor_owed "$2" count' _ "$FC_LIB" "$FC_REC/floor.log" | paste -sd'|' -)|$(git -C "$RFC" rev-list --first-parent --count "$FC_C..$IP_L")"
 fc_page --preview; IP_CARD="$(ip_line)"
 expect_nonempty "ip1 precondition: the card renders its whole-suite line" "$IP_CARD"
-expect_contains "(ip1) the Tests line reads no whole run at <h8>: in its place 2/3 at <F8>, 2 landings since; red there: a.test.sh green since at <L8> (T5)" "whole suite: $IP_WANT" "$IP_CARD"
-expect_eq "(ip2) no ✖️ whole suite line when every red of the floor ran green since" "✅ whole suite: $IP_WANT|" "$IP_CARD|$(fc_has "$IP_CARD" '✖️')"
+expect_contains "(ip1) the Tests line reads no whole run at <h8>: in its place 2/3 at <F8>, 2 landings since; red there: a.test.sh not since, though T5 landed green on it" "whole suite: $IP_WANT" "$IP_CARD"
+expect_eq "(ip2) the whole suite is marked ✖️ while a red of the floor stands, whatever landed green on it since" "✖️ whole suite: $IP_WANT" "$IP_CARD"
 IP_M="$TMPROOT/ip-mut"
 fc_copy "$IP_M"
 ip_mutant() {  # <sed program> -> the copy's proof.sh is the real one under <sed program>; prints 1 when that changed it
@@ -194,14 +194,10 @@ ip_mut_card() { local p="$POKER"; POKER="$IP_M/hooks/session-poker.sh"; fc_page 
 IP_M1="$(ip_mutant 's/^\( *\)cnt="\$(proof_floor_owed .*$/\1cnt=""/')"
 IP_M1_CARD="$(ip_mut_card)"
 expect_eq "ip1m precondition: the plant changed the copy's printer, and its card still draws a whole-suite line" "1|yes" "$IP_M1|$([ -n "$IP_M1_CARD" ] && echo yes)"
-expect_ne "(ip1m) the floor printed without its count fails ip1" "✅ whole suite: $IP_WANT" "$IP_M1_CARD"
-IP_M2="$(ip_mutant '/o="\$(_proof_open_reds "\$plan" "\$tree" "\$fc" "\$c" "\$o")"/d')"
-IP_M2_CARD="$(ip_mut_card)"
-expect_eq "ip2m precondition: the plant changed the copy's judge, and its card still draws a whole-suite line" "1|yes" "$IP_M2|$([ -n "$IP_M2_CARD" ] && echo yes)"
-expect_contains "(ip2m) the judge answering red before asking the closes draws the whole suite ✖️" "✖️ whole suite: " "$IP_M2_CARD"
+expect_ne "(ip1m) the floor printed without its count fails ip1" "✖️ whole suite: $IP_WANT" "$IP_M1_CARD"
 ip_landed "$IP_L" T3 T5 > "$FC_SEED"; ip_plan
-expect_eq "(ip3) a batch commit that published T3 and T5 is named (T3,T5)" \
-  "no whole run at ${IP_L:0:8}: in its place 2/3 at ${FC_C:0:8}, 2 landings since; red there: a.test.sh green since at ${IP_L:0:8} (T3,T5)" "$(ip_whole)"
+expect_eq "(ip3) a batch commit that published T3 and T5 is one landing of rows T3,T5" "row=T3,T5" \
+  "$(bash "$FC_READER" "$PFC" head-proof 2>/dev/null | awk -v c="$IP_L" '$1 == "landing" && $2 == c { print $3 }')"
 fc_reset
 rm -f "$FC_SEED" "$FC_REC/floor.log" "$FC_REC"/release-approval-*.md
 

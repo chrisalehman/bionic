@@ -2389,7 +2389,7 @@ _line_past_open() {  # <plan> <root> <suite> <head>
   LINE_FLOOR="$(follow_floor "$1" "$2" "$3" "$4")"; rc=$?
   [ "$rc" != 1 ] || { echo "$3 red with no earlier whole run it was green in; no landing can be named"; return 1; }
   [ "$rc" = 0 ] || return 2
-  LINE_PAST="$(_proof_past_f "$1" "$2" "$LINE_FLOOR" "$4" "" list | awk '$1 == "landing" { sub(/^row=/, "", $3); print $2, $3, $5 }')"
+  LINE_PAST="$(_proof_past_f "$1" "$2" "$LINE_FLOOR" "$4" list | awk '$1 == "landing" { sub(/^row=/, "", $3); print $2, $3, $5 }')"
   [ -n "$LINE_PAST" ] && _LINE_LT="$(landing_tree_take "$2")" || return 1
   _LINE_KEY="$(_line_landing_key "$2" "$1" whole)"; _line_me
   _LINE_GRANT=0; _LINE_FIRST=""; _LINE_WHY=-; _LINE_LWAIT=0

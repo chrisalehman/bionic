@@ -292,14 +292,18 @@ expect_eq "FX-1b precondition: the regression at H owes the red suite" "owed" "$
 : > "$OD/tests/red"; printf 'two\n' > "$OD/lib/b.sh"; od_git commit -qam 'T6: the fix'; OD_C="$(od_git rev-parse HEAD)"
 OD_S2="$(od_state)"
 expect_true "FX-2 the fix commit C with no run of its own is not covered (FX-1b and FX-3 read the same extractor)" test -n "$OD_S2" -a "$OD_S2" != covered
+printf 'run/v1|ev=verdict|row=T6|commit=%s|suite=b.test.sh|result=green|log=/fixture/probe-b.log|admitted=1792000000|width=-|promised=-|actual=5|probe=b.test.sh|at=2026-10-12T11:30:00Z\n' "$OD_C" >> "$(od_lrec)"
+seal_fixture "$OD_PLAN" "$(od_lrec)"
+expect_eq "FX-2b AC-6.2 a break search's green probe of the red suite at C past the red whole run leaves it owed: one file's run closes no whole run's red" \
+  "owed" "$(od_state)"
 { printf 'run/v1|ev=ready|row=T6|suites=tests/a.test.sh,tests/b.test.sh|at=2026-10-12T12:00:00Z\n'
   printf 'run/v1|ev=published|row=T6|commit=%s|at=2026-10-12T12:10:00Z\n' "$OD_C"
   for od_s in a.test.sh b.test.sh; do
     printf 'run/v1|ev=verdict|row=T6|commit=%s|suite=%s|result=green|log=/fixture/T6.log|at=2026-10-12T12:05:00Z\n' "$OD_C" "$od_s"
   done; } >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
-expect_eq "FX-3 AC-6.2 the fix row green on its own suite and the red one closes the red, and leaves the head uncovered: a merge of code is covered only by a whole run at or past it" \
-  "uncovered" "$(od_state)"
+expect_eq "FX-3 AC-6.2 the fix row green on its own suite and the red one leaves the red owed: a whole run's red is closed only by a later whole run" \
+  "owed" "$(od_state)"
 printf 'head=%s dirty=0\nGating: 2 passed, 0 failed\nrc=0\n' "$OD_C" > "$OD_REC/whole-$OD_C.log"
 od_plan 5 "$OD_FL"$'\n'"run/v1|ev=proof|kind=regression|head=$OD_C|evidence=$OD_RL/whole-$OD_C.log|at=2026-10-12T12:20:00Z" "$(od_rows landed landed pending)"
 expect_eq "FX-3b …and a green whole run at C covers it" "covered" "$(od_state)"
