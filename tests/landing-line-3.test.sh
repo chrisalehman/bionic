@@ -697,12 +697,11 @@ expect_eq "(F10) AC-2.5 with the project's own command set, that command ran at 
 expect_eq "(F11) AC-2.5 …and its green proves the version" "run/v1|ev=follow|head=$HF5|result=green|log=record/wave-x/follow-$HF5.log|1" \
   "$(fw_follow "$RF5" 1)|$(fw_proof "$RF5" "$HF5" | awk 'END { print NR }')"
 
-fw_gone() { [ -z "$(world_cwds "$1")" ]; }   # <root> -> 0 once no process stands in the world
 fw_sig fw-k; RK="$(fw_world)"; PK="$(ll_plan "$RK")"; HK="$(ll_head "$RK")"; : > "$FW_SIG/hold"
 follow_ensure "$PK"; fw_mine "$RK"
 expect_true "(F12-pre) a follower's run that never ends is under way" wait_for 30 fw_ran "$HK"
 kill -TERM "$(cat "$RK/.bionic/docs/record/wave-x/line/follow.log.pid" 2>/dev/null)"
-expect_true "(F12) a follower sent TERM leaves no process of its run alive within five seconds" wait_for 5 fw_gone "$RK"
+expect_true "(F12) a follower sent TERM leaves no process of its run alive within five seconds" wait_for 5 world_gone "$RK"
 expect_eq "(F12a) …writes no result, so the version stays without one, and drops its lock" "0|0|idle" \
   "$(fw_n "$RK" follow)|$(fw_proof "$RK" "$HK" | awk 'END { print NR }')|$(fw_idle "$RK" && echo idle)"
 rm -f "$FW_SIG/hold"

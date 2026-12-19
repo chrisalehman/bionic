@@ -942,10 +942,8 @@ RKO="$(rk_run)"
 expect_eq "(rk4) a gone-with whose function is not letters, digits and underscores is refused by its line, as the lint refuses it" "rc=1|1" \
   "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'line 4: its gone-with code is <path>\[:<function>\]')"
 
-# The landings of this repository started followers over the stand-in suite that never ends; ending them must take their runs.
-ld_clear() { [ -z "$(world_cwds "$LR")" ]; }
 world_end_followers "$LR"
-expect_true "(ld-end) after the section no process has its working directory under the fixture's root" wait_for 5 ld_clear
+expect_true "(ld-end) the landings' followers ended, no process has its working directory under the fixture's root" wait_for 5 world_gone "$LR"
 
 section "§FOLLOWER: a landing's follower asks this world's gate store and is ended before the world is removed"
 # fails-when: the world leaves the landing's follower to ask the machine's gate store (f1), the finder reads no follower (f2) or one of another world (f3), the end leaves one alive (f4).

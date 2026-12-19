@@ -2,10 +2,9 @@
 # payload/scripts/lib/follow.sh — the follower: one detached run of the project's whole test command at the newest
 # version of the working branch that has no result and no whole run's proof, in a landing tree, once per version.
 # One follower lives at a time (<record dir>/follow.lock). The command is `regression-command:`, else that version's
-# tests/run.sh. Each run writes follow-<head>.log in the whole run's grammar with its run line, one `follow` event
-# (head, result, log, red files) and, on green, the regression proof at <head>: the version it ran, never the branch's
-# head when it ended. A run cut short (a signal, no admission) is no result. On red each failing file's break is
-# searched for and named in a break event (follow_breaks) before the follower moves on; nothing is reverted.
+# tests/run.sh. Each run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on
+# green, the regression proof at the version it ran, never the branch's head when it ended. A run cut short (a signal,
+# no admission, the follower ended) is no result. On red each failing file's break is named in a break event.
 # Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
 # kind=timed at F.
 
@@ -158,7 +157,7 @@ follow_run() {
   _line_take "$lk" follow || return 0
   _FOLLOW_HELD="$lk"; _FOLLOW_LT=""; _FOLLOW_GATE=""; _FOLLOW_RUN=""
   trap '_follow_drop' EXIT
-  trap 'exit 143' TERM HUP
+  trap 'exit 143' TERM
   h="$(_follow_due "$plan" "$root")" || { printf 'follow: nothing owed\n'; return 0; }
   k="${h%% *}"; h="${h#* }"
   printf '%s\n' "$h" > "$lk/head"
@@ -168,22 +167,17 @@ follow_run() {
   printf 'followed %s rc=%s\n' "$h" "$rc"
   [ -z "$FOLLOW_RED" ] || follow_breaks "$plan" "$root" "$h" "$FOLLOW_RED" "$FOLLOW_LOG"
   _follow_drop
-  trap - EXIT TERM HUP
+  trap - EXIT TERM
   follow_ensure "$plan" && printf 'follow: the branch moved on; pid %s follows %s\n' "$DETACH_PID" "$FOLLOW_HEAD"
   return "$rc"
 }
-# The suite runs as a background job under job control: that gives it a process group of its own, which a TERM to the
-# follower ends whole (every file the suite started is in it), and `wait` is cut short by a trapped signal where a
-# foreground command is not. TERM to the group, KILL for what is left after three seconds.
+# The suite is a background job under job control: a process group of its own, which one TERM ends whole.
 _follow_end_run() {
-  local g="$_FOLLOW_RUN" i=0
-  [ -n "$g" ] || return 0
-  _FOLLOW_RUN=""
-  kill -TERM -- "-$g" 2>/dev/null
-  while kill -0 -- "-$g" 2>/dev/null && [ "$i" -lt 30 ]; do i=$((i + 1)); sleep 0.1; done
-  kill -KILL -- "-$g" 2>/dev/null
-  wait "$g" 2>/dev/null
-  return 0
+  local i=0
+  [ -n "$_FOLLOW_RUN" ] || return 0
+  kill -TERM -- "-$_FOLLOW_RUN" 2>/dev/null
+  while kill -0 -- "-$_FOLLOW_RUN" 2>/dev/null && [ "$((i += 1))" -lt 30 ]; do sleep 0.1; done
+  kill -KILL -- "-$_FOLLOW_RUN" 2>/dev/null; _FOLLOW_RUN=""
 }
 _follow_drop() {
   _follow_end_run
@@ -214,21 +208,22 @@ _follow_one() {
   tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-follow.XXXXXX")" && note="$tmp.note" || return 1
   rm -f "${log%.log}.sec"
   set -m
+  {
   if [ "$k" = timed ]; then
     ( BIONIC_NOT_ADMITTED="$note" BIONIC_TEST_TIMING="${log%.log}.sec" \
-        exec env "${unenv[@]}" bash tests/run.sh --timed ) </dev/null > "$tmp" 2>&1 &
+        exec env "${unenv[@]}" bash tests/run.sh --timed ) </dev/null > "$tmp" 2>&1
   elif [ "$FOLLOW_OWN" = project ]; then
     ( set -f
       # shellcheck disable=SC2086  # the configured command splits on blanks, as regression-run's does
-      BIONIC_NOT_ADMITTED="$note" exec env "${unenv[@]}" $cmd ) </dev/null > "$tmp" 2>&1 &
+      BIONIC_NOT_ADMITTED="$note" exec env "${unenv[@]}" $cmd ) </dev/null > "$tmp" 2>&1
   else
     ( BIONIC_NOT_ADMITTED="$note" BIONIC_TEST_FOLLOW=1 BIONIC_TEST_TIMING="${log%.log}.sec" \
-        exec env "${unenv[@]}" bash tests/run.sh ) </dev/null > "$tmp" 2>&1 &
+        exec env "${unenv[@]}" bash tests/run.sh ) </dev/null > "$tmp" 2>&1
   fi
+  } &
   _FOLLOW_RUN=$!
   set +m
-  wait "$_FOLLOW_RUN"; rc=$?
-  _FOLLOW_RUN=""
+  wait "$_FOLLOW_RUN"; rc=$?; _FOLLOW_RUN=""
   [ -z "$_FOLLOW_GATE" ] || gate_end "$_FOLLOW_GATE" "$rc" >/dev/null 2>&1 || :
   _FOLLOW_GATE=""
   [ -s "${log%.log}.sec" ] || rm -f "${log%.log}.sec"

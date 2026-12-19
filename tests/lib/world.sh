@@ -177,8 +177,7 @@ world_suite() (
 )
 
 # world_followers <root> — prints the pid of each follower (a `follow_run` process) whose command line names a path under
-# <root>. A follower runs in a session of its own, so the process that landed a task neither owns nor waits for it; the
-# plan it follows, named in its command line, ties it to the world. The pattern is built from two words so the awk
+# <root>: the plan it follows, in its command line, ties it to the world. The pattern is two words so the awk
 # process listing itself is not read as one.
 world_followers() {
   local r
@@ -186,16 +185,16 @@ world_followers() {
   ps -axo pid=,command= 2>/dev/null | awk -v r="$r/" 'index($0, "follow" "_run") && index($0, r) { print $1 }'
 }
 
-# world_cwds <root> — prints the pid of each process whose working directory lies under <root>: a run left going from a
-# fixture is found by where it stands, not by a name.
+# world_cwds <root> — the pid of each process standing under <root>; world_gone <root> — none does.
 world_cwds() {
   local r
   r="$(cd "${1:-/nonexistent}" 2>/dev/null && pwd -P)" || return 0
   lsof -a -d cwd -Fpn 2>/dev/null | awk -v r="$r/" '/^p/ { p = substr($0, 2) } /^n/ && index(substr($0, 2) "/", r) == 1 { print p }'
 }
+world_gone() { [ -z "$(world_cwds "$1")" ]; }
 
 # world_end_followers <root> — ends every follower of <root> and returns once none is alive: TERM first, which the follower
-# answers by ending its run and releasing its lock and its place in the queue, KILL for one still up after five seconds.
+# answers by ending its run and dropping its lock and queue place, KILL for one still up after five seconds.
 world_end_followers() {
   local pids i=0
   pids="$(world_followers "${1:-}")"
