@@ -2350,25 +2350,26 @@ _line_seen() {  # <rec> <row> <candidate> <suite> <program>
   reader_filter "$1" "$LINE_ENTRY_EVENTS" state -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
 }
 
-# A SEARCH'S GROUND: LINE_FLOOR lib/follow.sh follow_floor's; LINE_PAST `<commit> <rows> <kind>` per first-parent
-# commit past it, oldest first; a landing tree held. rc 1 no such run (LINE_FOUND says so); 2 refused.
+# A SEARCH'S GROUND: LINE_FLOOR and LINE_BASE lib/follow.sh follow_floor's; LINE_PAST `<commit> <rows> <kind>` per
+# first-parent commit past it, oldest first; a landing tree held. rc 1 none (LINE_FOUND says so); 2 refused.
 _line_past_open() {  # <plan> <root> <suite> <head>
   local rc
   bionic_need proof.sh _proof_past_f && bionic_need follow.sh follow_floor || return 2
-  LINE_FLOOR="$(follow_floor "$1" "$2" "$3" "$4")"; rc=$?
+  follow_floor "$1" "$2" "$3" "$4"; rc=$?; LINE_FLOOR="$FOLLOW_FLOOR" LINE_BASE="$FOLLOW_BASE"
   [ "$rc" != 1 ] || { LINE_FOUND="none no earlier whole run passed it"; return 1; }
   [ "$rc" = 0 ] || return 2
   LINE_PAST="$(_proof_past_f "$1" "$2" "$LINE_FLOOR" "$4" list | awk '$1 == "landing" { sub(/^row=/, "", $3); print $2, $3, $5 }')"
-  [ -n "$LINE_PAST" ] && _LINE_LT="$(landing_tree_take "$2")" || return 2
+  { [ -n "$LINE_PAST" ] || [ "$LINE_FLOOR" = "$4" ]; } && _LINE_LT="$(landing_tree_take "$2")" || return 2
   _LINE_KEY="$(_line_landing_key "$2" "$1" whole)"; _line_me
   _LINE_GRANT=0; _LINE_FIRST=""; _LINE_WHY=-; _LINE_LWAIT=0
 }
 _line_past_close() { landing_tree_free "$_LINE_LT"; _LINE_LT=""; }
 # A BREAK: <unit>, red at <head>, is judged at the floor, then each commit past it, oldest first; the first red after a
 # green, or after no file, is the break. A verdict or a whole run's red is read, not run; <head> never runs again; a
-# commit with no verdict ends it. LINE_FOUND: `break <commit> <rows> <log>`, `fault <floor> <log>`, or `none <why>`.
+# commit with no verdict ends it; its cost goes to stderr first. LINE_FOUND: `break <commit> <rows> <log>`, `fault|base
+# <floor> <log>`, or `none <why>`.
 line_break_find() {  # <plan> <unit> <head> <log>
-  local rec root c r k v l rc=1 reds
+  local rec root c r k v rc=1 reds n f w g
   LINE_FOUND=""
   rec="$(line_log "$1")" && root="$(_line_root "$1")" || return 2
   _line_past_open "$1" "$root" "$2" "$3"; rc=$?
@@ -2376,18 +2377,22 @@ line_break_find() {  # <plan> <unit> <head> <log>
   rc=1
   reds="$(_follow_events "$1" '*' "$rec" | awk -F'\t' -v s="$2" "$_FOLLOW_WHOLE_AWK"'
     $2 == "red" { k = split($4, o, ","); for (i = 1; i <= k; i++) if (o[i] == s || follow_whole(s) || follow_whole(o[i])) { print $1 "\t" $3; next } }')"
-  if follow_whole "$2"; then v=green; else _line_known "$1" "$rec" - "$LINE_FLOOR" "$2" || rc=2; v="$LINE_KNOWN"; fi
+  f=1 w="one there and one" g="the whole run at"; [ "$LINE_BASE" = 0 ] || g="the run's base"
+  ! follow_whole "$2" || [ "$LINE_BASE" = 1 ] || f=0 w=one
+  n="$(printf '%s\n' "$LINE_PAST" | awk -v h="$3" -v n="$f" '$1 != h && $3 != "prose" { n++ } END { printf "%s run%s", n, (n == 1 ? "" : "s") }')"
+  printf 'follow: %s — searched from %s %.12s: at most %s of %s, %s at each commit past it\n' "$2" "$g" "$LINE_FLOOR" "$n" "$2" "$w" >&2
+  if [ "$f" = 0 ]; then v=green
+  elif _line_red_read "$reds" "$LINE_FLOOR" "$rec"; then v="$LINE_KNOWN"
+  else _line_known "$1" "$rec" - "$LINE_FLOOR" "$2" || rc=2; v="$LINE_KNOWN"; fi
   case "$rc${v%%$'\t'*}" in
     2*) ;;
-    1red) LINE_FOUND="fault $LINE_FLOOR ${v#*$'\t'}"; rc=0 ;;
+    1red) LINE_FOUND="$([ "$LINE_BASE" = 1 ] && echo base || echo fault) $LINE_FLOOR ${v#*$'\t'}"; rc=0 ;;
     1green|1absent)
       while read -r c r k; do
         [ "$k" != prose ] || continue
         if [ "$c" = "$3" ]; then LINE_FOUND="break $c $r $4"; rc=0; break; fi
-        case $'\n'"$reds" in
-          *$'\n'"$c"$'\t'*) l="${reds#*"$c"$'\t'}"; v="red"$'\t'"${rec%/record/*}/${l%%$'\n'*}" ;;
-          *) _line_known "$1" "$rec" "${r%%,*}" "$c" "$2" || { rc=2; break; }; v="$LINE_KNOWN" ;;
-        esac
+        if _line_red_read "$reds" "$c" "$rec"; then v="$LINE_KNOWN"
+        else _line_known "$1" "$rec" "${r%%,*}" "$c" "$2" || { rc=2; break; }; v="$LINE_KNOWN"; fi
         case "${v%%$'\t'*}" in
           red) LINE_FOUND="break $c $r ${v#*$'\t'}"; rc=0; break ;;
           green|absent) ;;
@@ -2399,6 +2404,10 @@ line_break_find() {  # <plan> <unit> <head> <log>
   _line_past_close
   [ -z "$LINE_FOUND" ] || printf '%s\n' "$LINE_FOUND"
   return "$rc"
+}
+_line_red_read() {  # <reds> <commit> <rec>
+  local l
+  case $'\n'"$1" in *$'\n'"$2"$'\t'*) l="${1#*"$2"$'\t'}"; LINE_KNOWN="red"$'\t'"${3%/record/*}/${l%%$'\n'*}" ;; *) return 1 ;; esac
 }
 # LINE_KNOWN, `<result><TAB><log>`: a recorded verdict, else one run. rc 2 refused.
 _line_known() {  # <plan> <rec> <row> <commit> <suite>
@@ -2413,6 +2422,7 @@ line_break_said() {  # <break event>
   t="$(line_field "$1" test)"; w="$(line_field "$1" why)"
   case "$w" in
     fault) printf '%s red at %.12s too, a whole run it passed in: the test'"'"'s own fault; open a fix task for the test\n' "$t" "$(line_field "$1" floor)"; return 0 ;;
+    base) printf '%s red at the run'"'"'s base %.12s too: the test'"'"'s own fault; open a fix task for the test\n' "$t" "$(line_field "$1" floor)"; return 0 ;;
     none) w="$(line_field "$1" said)"
       printf '%s red at %.12s, no merge named: %s; open a fix task for the test\n' "$t" "$(line_field "$1" head)" "${w:-no earlier whole run passed it}"; return 0 ;;
   esac
