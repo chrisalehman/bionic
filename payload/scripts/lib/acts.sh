@@ -1,14 +1,12 @@
 #!/bin/bash
 # payload/scripts/lib/acts.sh — the table of the commands that act, and its one lookup. What leaves this machine or
 # loosens a protection the person set asks before it runs, by Claude Code's own prompt; the rest runs and says its
-# undo. A bionic verb with no row is named in ACTS_UNKNOWN, for the wall to refuse. The lookup starts no program.
+# undo. The lookup starts no program.
 # Sourced, silent. Bash 3.2.
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
 # `<name> TAB <ask|lead|free> TAB <the prompt's words> TAB <the undo, - for a read> TAB <what an early yes never
-# answers>`, the last as `<what>=<register keys>` joined by `;`, or `-`. An ask row asks the person; a lead row runs
-# with no prompt and, like a bionic verb that asks, is the lead's alone, refused to a dispatched agent.
-# `leaves the machine` is every other command lib/grant.sh reads as changing something on the host.
+# answers>`, the last as `<what>=<register keys>` joined by `;`, or `-`. A lead row runs unasked, by the lead alone.
 ACTS_TABLE='git push	ask	push to the host	none from here: a push leaves this machine	a push=gate:* approve:push;a rewrite of history=gate:* approve:rewrite
 git tag	ask	make or delete a tag	git tag -d <name>, while it is not pushed	a tag=gate:* approve:tag
 gh pr create	ask	open a pull request on the host	gh pr close <number>, seen by everyone watching	-
@@ -120,7 +118,6 @@ acts_never_covered() {
   done <<< "$ACTS_TABLE"
 }
 
-# The programs lib/grant.sh's screen names, as a word: one of them may change something on the host.
 ACTS_HOST_RE='(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
 
 # acts_screen <text> -> 0 maybe an asking act, 1 none: its words in any case, read again with quotes, backslashes and
@@ -212,15 +209,14 @@ _acts_take() {
   done
 }
 
-# acts_lead -> 0 when the row of the last acts_call, `<verb> <sub>` before `<verb>`, is the lead's alone: it asks the
-# person, or it is a lead row.
+# acts_lead -> 0 when the last acts_call's row is an ask or a lead row.
 acts_lead() {
   _acts_bionic
   case "$ACTS_KIND" in ask|lead) return 0 ;; esac
   return 1
 }
 
-# _acts_git <segment-line>: a push or a tag change, by lib/git-argv.sh's readers, 0; a dry run or a listing, 2; 1 else.
+# _acts_git <segment-line>: a push or a tag change, 0; a dry run or a listing, 2; 1 else.
 _acts_git() {
   local a remote="" refs="" w here="${ACTS_BRANCH:-}"
   _ACTS_NAME=""; _ACTS_OBJECT=""
@@ -292,7 +288,7 @@ _acts_gh() {
   return 0
 }
 
-# _acts_host <segment-line>: any other change on the host, as lib/grant.sh reads it, its words the object.
+# _acts_host <segment-line>: another host change, by lib/grant.sh.
 _acts_host() {
   _ACTS_NAME=""; _ACTS_OBJECT=""
   bionic_need grant.sh grant_host_change && grant_host_change "$1" || return 1

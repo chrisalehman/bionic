@@ -2586,11 +2586,11 @@ fi
 return 0
 }
 
-# _wall_poker_contract_verb <command> -> 0 with _WALL_POKER_VERB when a segment runs a bionic verb the table of acts
-# holds as the lead's alone (lib/acts.sh acts_lead), or spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv
-# by lib/acts.sh acts_call: a quoted mention is never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by GIT_ARGV_US) carry the call.
+# _wall_poker_contract_verb <command> -> 0 with _WALL_POKER_VERB when a segment runs a verb lib/acts.sh acts_lead
+# holds the lead's, or spawn-worktree.sh land --by-hand (verb land) · 1 else. _WALL_POKER_SHOWN, _WALL_POKER_CALL
+# and _WALL_POKER_ARGS (US-joined) carry the call.
 _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
-_wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKER_VERB) · 1 not
+_wall_poker_contract_verb() {
   local _line
   _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
   bionic_need acts.sh acts_call || return 1

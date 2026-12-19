@@ -32,10 +32,7 @@
 #       or nothing. The program a word runs is git-argv.sh's cmd_word_fold answer; a path,
 #       subcommand or option matched to refuse is matched without regard to case.
 #
-#   grant_host_change <segment-line>
-#       rc 0 when the segment leaves the machine and changes something there, 1 else: a gh call that
-#       only views or lists, or a gh api call with no method that writes and no field, reaches the
-#       host and changes nothing. The category is unchanged by it.
+#   grant_host_change <segment-line>: rc 0 when it changes something on the host; a gh read does not.
 #
 #   grant_reserved_effects <home> <effect lines>
 #       Prints `credentials` or nothing; rc 0. Given every spelling, typed and resolved, of every
@@ -668,8 +665,7 @@ grant_gh_call() {
   _grant_gh_words "$@"
 }
 
-# _grant_gh_reads <the words after gh> -> 0 when the gh call of the GRANT_GH_ words only reads the host. A
-# subcommand not named here, or a method the case does not name, is read as a change.
+# _grant_gh_reads <words after gh> -> 0 when the call only reads.
 _grant_gh_reads() {
   local m=""
   if [ "$GRANT_GH_SUB" = api ]; then
@@ -691,9 +687,8 @@ _grant_gh_reads() {
   return 1
 }
 
-# _grant_reserved_segment <segment-line> -> _GRANT_CAT, the category or empty, and _GRANT_READS, 1 for a host call
-# that changes nothing there. Entered and left with nocasematch off: the shared reader answers first, then the
-# refusing matches run case-blind.
+# _grant_reserved_segment <segment-line> -> _GRANT_CAT, the category or empty; _GRANT_READS 1 for a host read.
+# Entered and left with nocasematch off.
 _GRANT_CAT=""; _GRANT_READS=""
 _grant_reserved_segment() {
   local line="$1" w tool="" verb sub=""

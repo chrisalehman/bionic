@@ -285,20 +285,18 @@ line_tag_commit() {
   esac
 }
 
-# line_release_version <plan> -> the version the standing release approval names, empty when it names none; 2 unread.
+# line_release_version <plan> -> the release approval's version, or empty; 2 unread.
 line_release_version() {
   bionic_need proof.sh proof_facts_at && proof_facts_at "${1:-}" || return 2
   _proof_facts_awk -F'|' "$(proof_fact_awk)"' ev() == "approval" && line_kv("key") == "release" { v = line_kv("version") } END { print v }'
 }
 
-# THE TAG: the release prompt names it, so the person's yes to that version is its approval: the release is tagged at
-# the merge commit and pushed only while the standing release approval names the plan's version. A tag standing
-# elsewhere, here or on origin, is left; no push is forced; a failed push removes the tag this call made.
+# THE TAG: tagged at the merge commit and pushed only while the release approval names the plan's version. A tag
+# elsewhere is left; no push is forced; a failed push undoes the tag.
 #   line_tag_merge <plan> <root> <commit> [--check] -> `<verdict> TAB <tag|-> TAB <words>`, and
 #       0  tagged | stands (already there) | would (--check: nothing made)
 #       1  none (no release or commit) | left (the tag stands at another commit)
-#       2  refused (no approval of the version) | failed (origin's tags unread, or the tag or push failed; nothing
-#          left made)
+#       2  refused (no approval of the version) | failed (nothing left made)
 line_tag_merge() {
   local plan="${1:-}" root="${2:-}" c="${3:-}" mode="${4:-}" rel tag ah av here="" there="" out err made=no s
   bionic_need run.sh plan_working_branch && bionic_need proof.sh _proof_records \
