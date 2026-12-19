@@ -18,7 +18,7 @@
 #             amendment, which names them, and the release check reads them; the fix cap, which the raise verb moves
 #             unstated, is refused, and so is a starts-raise: line moving a ceiling the approved plan states.
 #   §ONE-LIST the verb's parse, the reader of an allowance's value and the amendment follow one function's list.
-#   §WALL     a dispatched agent's plan-amend is refused by the Bash wall, as its approve is.
+#   §WALL     a dispatched agent's plan-amend, release and reopen are refused by the Bash wall, as its approve is; so is any verb the table of acts asks.
 #   §CAN-RUN  a change that leaves the plan unable to run is refused before it is asked, every fault named and the plan
 #             unchanged; a fault the approved plan already showed is noted, unless the change edits its row.
 #   §RESUME-OLDER a run whose plan and log 2.9.0 wrote, cut at its plan approval, resumes; a task whose section types no
@@ -390,6 +390,12 @@ expect_eq "WA-2 …while its read of its own rulings is not" "0" \
   "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh rulings pawriter")")"
 expect_eq "WA-3 …and its diagnose is refused the same way: a writer never records the diagnosis its own fix is born on" "2" \
   "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh diagnose adversarial 'x' --cause c --belongs b --missed m --adds 5")")"
+expect_eq "WA-4 …and its release, which approves the release and pushes the branch, the same way" "2" \
+  "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh release 9.9.9")")"
+expect_eq "WA-5 …and its reopen of an ended run" "2" \
+  "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh reopen")")"
+expect_eq "WA-6 …and a verb the wall names nowhere but whose row in the table of acts asks the person, waive" "2" \
+  "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh waive review-x")")"
 
 section "§RESUME-OLDER: a run 2.9.0 wrote, cut at its plan approval, resumes and goes on with at most one approval (AC-21.1, AC-21.3)"
 # fails-when: an approval with no v= is refused; a task whose section types no label needs an approval to start; the

@@ -154,8 +154,7 @@ REPO=$(make_repo rscaff3 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build the widget.
 $SCAFFOLD_RAW" "scaffoldbot3")"
-# The scaffold's own `Suites: none   # …` comment is not a span of dropped suites: the unfilled scaffold is refused for
-# its one real fault, the unfilled `<…>` deliverable slot, on the exit-2 channel.
+# The unfilled scaffold is refused for its one real fault, the unfilled `<…>` deliverable slot, on the exit-2 channel.
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 

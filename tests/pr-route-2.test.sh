@@ -15,7 +15,7 @@
 #             entry alone on the person's recorded request.
 #   §CARRY-END the wait for a queued landing stands while its check runs and answers its carry; a check that ended with
 #             no carry is answered at once as uncarried, naming its log.
-#   §WALL    publish and correction are the orchestrator's: the Bash wall reads each as a verb a writer may not call.
+#   §WALL    release and correction are the orchestrator's: the Bash wall reads each as a verb a writer may not call.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -295,14 +295,14 @@ carry_answer "$CE_D" T9 "" "QUEUED T9 c0ffee — carried" 0; CE_RC=$?
 expect_eq "CE-2 a check that ended with no carry: the wait answers at once, uncarried, naming its log" \
   "1|uncarried|UNCARRIED T9 — its check ended with no carry; its words are in $CE_D/T9.check.log" "$CE_RC|$CARRY_RC|$CARRY_OUT"
 
-section "§WALL: publish and correction are the orchestrator's verbs"
-# fails-when: the Bash wall's reader of the verbs a writer may not call does not read publish as one, or reads a verb
+section "§WALL: release and correction are the orchestrator's verbs"
+# fails-when: the Bash wall's reader of the verbs a writer may not call does not read release as one, or reads a verb
 # the writer may call (rulings) as one.
 WL() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; r=$?; printf "%s|%s" "$r" "$_WALL_POKER_VERB"' \
   _ "$PRR_LIB" "$1" 2>/dev/null; }
 expect_eq "WL-0 the reader answers a listed verb, amend, as one" "0|amend" "$(WL 'bash hooks/session-poker.sh amend w-T1 --reason x')"
-expect_eq "WL-1 the wall reads 'bash hooks/session-poker.sh publish' as a verb only the orchestrator calls" "0|publish" \
-  "$(WL 'bash hooks/session-poker.sh publish')"
+expect_eq "WL-1 the wall reads 'bash hooks/session-poker.sh release 9.9.9', a verb the table of acts asks, as one only the orchestrator calls" "0|release" \
+  "$(WL 'bash hooks/session-poker.sh release 9.9.9')"
 expect_eq "WL-2 …and reads a writer's own read, rulings, as none" "1|" "$(WL 'bash hooks/session-poker.sh rulings w-T1')"
 expect_eq "WL-3 …and reads standing, which opens the person's ask, as one" "0|standing" "$(WL 'bash hooks/session-poker.sh standing give approval:x')"
 expect_eq "WL-4 …and reads correction, which records the person's request past the release approval, as one" "0|correction" \
