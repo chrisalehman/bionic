@@ -815,9 +815,16 @@ wait_for 30 fw_idle "$RON"
 
 section "§BREAK: after a red result the first merge where the file goes red is named in a break event and said as a fix owed; nothing is reverted, returned or moved (AC-3.1, AC-3.3)"
 # fails-when: a merge other than the first red is named, or the red version runs again; the branch, a tree or a ref
-# moves, a revert is made or a task returned; a red at the floor, on a declared debt or where it never ran names a merge;
-# a helper runs git in, or writes under, a root no world planted (BK0).
-bk_world() {  # [red] -> a world proven at its head, its runner running each suite, b.test.sh reading lib/; red: c fails
+# moves, a revert is made or a task returned; a red at the floor, on a declared debt or where it never ran names a merge,
+# or one with no whole run below names none where the plan's base had it green (BK20 to BK22); a helper runs git in, or
+# writes under, a root no world planted (BK0).
+bk_world() {  # [red] -> bk_base's world, proven at its head by its first whole run
+  local r
+  r="$(bk_base "$@")" && follow_ensure "$(ll_plan "$r")" && fw_mine "$r" && wait_for 30 fw_has "$r" follow 1 && wait_for 10 fw_idle "$r" \
+    || maker_stop bk_world "its first whole run did not end"
+  printf '%s' "$r"
+}
+bk_base() {  # [red] -> a world no whole run proved, its runner running each suite, b.test.sh reading lib/; red: c fails
   local r
   r="$(ll_world)" || maker_stop bk_world "no world"
   [ -z "${1:-}" ] || { printf 'echo "FAIL: c"; exit 1\n' > "$r/tests/c.test.sh"; cat > "$r/tests/e.test.sh"; } <<'BK_E'
@@ -840,9 +847,7 @@ if [ -e "$FW_SIG/always" ] || { [ -e lib/p.sh ] && [ -e lib/q.sh ]; } || grep -q
   echo "FAIL: b reads lib"; echo; echo "b.test.sh: 0/1 passed, 1 failed"; exit 1; fi
 echo; echo "b.test.sh: 1/1 passed, 0 failed"
 BK_B
-  git -C "$r" add tests && git -C "$r" commit -qm "fixture: a runner and b reading lib/" || maker_stop bk_world "its fixture did not commit"
-  follow_ensure "$(ll_plan "$r")" && fw_mine "$r" && wait_for 30 fw_has "$r" follow 1 && wait_for 10 fw_idle "$r" \
-    || maker_stop bk_world "its first whole run did not end"
+  git -C "$r" add tests && git -C "$r" commit -qm "fixture: a runner and b reading lib/" || maker_stop bk_base "its fixture did not commit"
   printf '%s' "$r"
 }
 bk_land() {  # <root> <row> <file> <text> -> the row's commit merged --no-ff onto the branch and published: BK_M
@@ -850,6 +855,10 @@ bk_land() {  # <root> <row> <file> <text> -> the row's commit merged --no-ff ont
   git -C "$1" checkout -q -b "bk/$2" && mkdir -p "$1/${3%/*}" && printf '%s\n' "$4" > "$1/$3" && git -C "$1" add "$3" \
     && git -C "$1" commit -qm "$2: $3" && git -C "$1" checkout -q wave/x && git -C "$1" merge -q --no-ff -m "merge bk/$2 (land)" "bk/$2" \
     && BK_M="$(ll_head "$1")" && line_published_event "$(ll_plan "$1")" "row=$2" "commit=$BK_M" kind=queue by=- why=- >/dev/null
+}
+fw_set() {  # <root> <key> <value> — the plan's header gains `<key>: <value>`, sealed
+  local p; ll_planted "$1" || return 1; p="$(ll_plan "$1")"
+  awk -v k="$2" -v v="$3" 'NR == 2 { print k ": " v } { print }' "$p" > "$p.t" && mv "$p.t" "$p" && seal_fixture "$p" "$(ll_log "$1")"
 }
 bk_red() { follow_ensure "$(ll_plan "$1")"; fw_mine "$1"; wait_for 60 fw_has "$1" follow "$2" && wait_for 30 fw_idle "$1"; }
 bk_ev() { ll_ev "$1" "$2" | tail -1 | log_untag | sed 's/|at=[^|]*$//'; }   # <root> <event> -> its last, untimed
@@ -912,13 +921,31 @@ expect_eq "(BK14) a file red in every earlier whole run names no merge, in one b
 expect_eq "(BK15) AC-3.1 a file red at the merge that adds it, which the earlier run never held: that merge is named, and d ran nowhere it was not" \
   "$KE1|T1|$KE1:red" "$(ll_field "$(bk_brk "$RK5" "$KE3" d.test.sh)" merge)|$(ll_field "$(bk_brk "$RK5" "$KE3" d.test.sh)" rows)|$(bk_probes "$RK5" d.test.sh)"
 
-# A PROJECT'S OWN WORDS. fails-when: a red whose log names no file in the grammar records nothing red, so no break is
-# written and no fix can be born of it (BK16); a probe is judged only in this tool's grammar, so a file green in its
-# runner's own words reads no verdict at the floor and no merge is named (BK17); a file is probed where the version
-# does not hold it (BK18); the search runs a version the whole run ran, or names a merge past a probe with no verdict;
-# a second red run writes its break again (BK19).
-bk_kit() {  # [gating] -> a world proven at its head whose tests/run.sh takes --only and prints its own words, its two
-  # suites reading lib/g.sh; gating: its regression-command prints the grammar's failures and no line for a pass
+fw_sig bk-f; RB="$(bk_base)"; HB0="$(ll_head "$RB")"; fw_set "$RB" base-sha "$HB0"
+bk_land "$RB" T1 lib/p.sh p; KB1="$BK_M"; bk_land "$RB" T2 lib/q.sh q; KB2="$BK_M"
+expect_true "(BK20-pre) the run's first whole run ends red and its search ends" bk_red "$RB" 1
+expect_eq "(BK20) AC-3.1 a red in a run's first whole run, at the setting that follows the merges, names its merge: b ran at the red version, then at the base and the merge before" \
+  "$KB2|T2|b.test.sh|$KB2|$KB2 $HB0 $KB1|$HB0:green $KB1:green" \
+  "$(bk_f "$RB" break merge)|$(bk_f "$RB" break rows)|$(bk_f "$RB" break test)|$(bk_f "$RB" break head)|$(fw_runs b)|$(bk_probes "$RB" b.test.sh)"
+expect_eq "(BK20a) …and the search said its cost in the line it starts with" "1" \
+  "$(/usr/bin/grep -c "^follow: b.test.sh — searched from the run's base ${HB0:0:12}: at most 2 runs of b.test.sh, one there and one at each commit past it$" "$RB/.bionic/docs/record/wave-x/line/follow.log")"
+fw_sig bk-h; RB2="$(bk_base)"; HB2="$(ll_head "$RB2")"; fw_set "$RB2" base-sha "$HB2"; : > "$FW_SIG/always"
+bk_land "$RB2" T1 lib/c.sh c; KB21="$BK_M"; bk_red "$RB2" 1
+expect_eq "(BK21) AC-3.1 a file red at the run's base too: the test's own, said with the base named, no merge named, nothing moved" \
+  "base|-|$HB2|$KB21|$KB21 $HB2|0|1" \
+  "$(bk_f "$RB2" break why)|$(bk_f "$RB2" break merge)|$(bk_f "$RB2" break floor)|$(ll_head "$RB2")|$(fw_runs b)|$(fw_n "$RB2" returned)|$(line_break_said "$(bk_ev "$RB2" break)" | /usr/bin/grep -c "^b.test.sh red at the run's base ${HB2:0:12} too: the test's own fault; open a fix task for the test$")"
+fw_sig bk-i; RB3="$(bk_base)"; HB3="$(ll_head "$RB3")"; fw_set "$RB3" base-sha "$HB3"; : > "$FW_SIG/always"; bk_red "$RB3" 1
+expect_eq "(BK22) a first whole run at the base itself, red: the test's own at the base, run nowhere again" \
+  "base|-|$HB3|$HB3|$HB3" "$(bk_f "$RB3" break why)|$(bk_f "$RB3" break merge)|$(bk_f "$RB3" break floor)|$(bk_f "$RB3" break head)|$(fw_runs b)"
+bk_land "$RB3" T1 lib/c.sh c; KB31="$BK_M"; bk_red "$RB3" 2
+expect_eq "(BK22a) …a later red reads the base's red whole run, runs nothing at the base, and writes no second break" \
+  "1|$HB3 $KB31" "$(fw_n "$RB3" break)|$(fw_runs b)"
+
+# A PROJECT'S OWN WORDS. fails-when: a red log naming no file in the grammar writes no break (BK16); a probe judged only
+# in this tool's grammar names no merge (BK17); a file probed where the version lacks it (BK18); the search reruns a
+# version or names a merge past a probe with no verdict (BK16a); a second red run writes its break again (BK19).
+bk_kit() {  # [gating] -> a proven world whose --only runner speaks its own words, its suites reading lib/g.sh; gating:
+  # a regression-command printing the grammar's failures alone
   local r
   r="$(ll_world)" && git -C "$r" rm -q tests/a.test.sh tests/b.test.sh && mkdir -p "$r/tests" "$r/ci" || maker_stop bk_kit "no world"
   cat > "$r/tests/run.sh" <<'BK_KIT'
@@ -983,12 +1010,8 @@ section "§FOLLOW-END: set to prove at the end, no whole run starts while a buil
 # second at that version; a run that sets nothing waits as one set to prove at the end; the report says the follower
 # is not started where the whole run waits on the last build task; the card shows the scale default over end; a red at
 # the end names no merge, or the release goes on over an unproven version.
-fw_set() {  # <root> <value> — the plan's header gains `regression: <value>`, sealed
-  local p; p="$(ll_plan "$1")"
-  awk -v v="$2" 'NR == 2 { print "regression: " v } { print }' "$p" > "$p.t" && mv "$p.t" "$p" && seal_fixture "$p" "$(ll_log "$1")"
-}
 fw_card() { bash "$REPO/payload/scripts/card.sh" regression wave ${1:+"$(ll_plan "$1")"} 2>&1; }   # [<root>] -> the card's regression row
-fw_sig fe-a; RE="$(fw_world)"; PE="$(ll_plan "$RE")"; HE0="$(ll_head "$RE")"; fw_set "$RE" end
+fw_sig fe-a; RE="$(fw_world)"; PE="$(ll_plan "$RE")"; HE0="$(ll_head "$RE")"; fw_set "$RE" regression end
 follow_ensure "$PE"; FE_RC=$?
 expect_eq "(FE1) AC-20.1 at regression: end with both build tasks open nothing starts (rc 1), nothing runs, and the report says what the whole run waits for" \
   "1||newest ${HE0:0:8} · proven none · the whole run waits for the last build task to merge (regression: end, Step 0)" \
@@ -1018,16 +1041,16 @@ follow_ensure "$(ll_plan "$RE0")"; FE_RC=$?; fw_mine "$RE0"
 expect_true "(FE5-pre) AC-20.2 the same world with nothing set runs its head with both build tasks open" wait_for 30 fw_ran "$HE00"
 expect_eq "(FE5) AC-20.2 …its start said so (rc 0): a run that sets nothing follows the merges" "0" "$FE_RC"
 wait_for 30 fw_idle "$RE0"
-fw_sig fe-c; RX="$(bk_world)"; HX0="$(ll_head "$RX")"; fw_set "$RX" end
+fw_sig fe-c; RX="$(bk_base)"; HX0="$(ll_head "$RX")"; fw_set "$RX" regression end; fw_set "$RX" base-sha "$HX0"
 bk_land "$RX" T1 lib/p.sh p; KX1="$BK_M"
 follow_ensure "$(ll_plan "$RX")"; FX_RC=$?
-expect_eq "(FE6) AC-20.3 a world proven at its base set to end: T1 merged, T2 open, nothing runs (rc 1) and the release is refused" \
-  "1|1|rc=0" "$FX_RC|$(fw_n "$RX" follow)|$(fw_unp "$RX" "$KX1" | tail -n 1)"
+expect_eq "(FE6) AC-20.3 a world whose base no whole run proved, set to end: T1 merged, T2 open, nothing runs (rc 1) and the release is refused" \
+  "1|0|rc=0" "$FX_RC|$(fw_n "$RX" follow)|$(fw_unp "$RX" "$KX1" | tail -n 1)"
 bk_land "$RX" T2 lib/q.sh q; KX2="$BK_M"
-expect_true "(FE7-pre) the last merged, the whole run ends red and its search ends" bk_red "$RX" 2
-expect_eq "(FE7) AC-20.3 the red at the end names the merge that broke it, searched over every merge since the proven version" \
-  "$KX2|T2|b.test.sh|$KX2|$HX0 $KX2 $HX0 $KX1" \
-  "$(bk_f "$RX" break merge)|$(bk_f "$RX" break rows)|$(bk_f "$RX" break test)|$(bk_f "$RX" break head)|$(fw_runs b)"
+expect_true "(FE7-pre) the last merged, the run's first whole run ends red and its search ends" bk_red "$RX" 1
+expect_eq "(FE7) AC-20.3 the red at the end names the merge that broke it, searched from the run's base over every merge since, and says its cost when it starts" \
+  "$KX2|T2|b.test.sh|$KX2|$KX2 $HX0 $KX1|1" \
+  "$(bk_f "$RX" break merge)|$(bk_f "$RX" break rows)|$(bk_f "$RX" break test)|$(bk_f "$RX" break head)|$(fw_runs b)|$(/usr/bin/grep -c "^follow: b.test.sh — searched from the run's base ${HX0:0:12}: at most 2 runs of b.test.sh, one there and one at each commit past it$" "$RX/.bionic/docs/record/wave-x/line/follow.log")"
 expect_regex "(FE8) AC-20.3 …and the release is refused over the red version" "^the version ${KX2:0:8} is not proven: .* rc=0 \$" \
   "$(fw_unp "$RX" "$KX2" | tr '\n' ' ')"
 
