@@ -458,8 +458,8 @@ wh_kill
 section "§WHOLE-WORDS: a wake over the ceiling is cut between items, counted, never inside a word"
 wl() { printf "$1" > "$TMPROOT/wl"; bash -c '. "$1/patrol.sh" && watch_wake_line "$2"' _ "$WP_LIB" "$TMPROOT/wl"; }
 WL_A='send its writer the RETURNED line; it fixes and says ready again'
-expect_eq "WL-1 the items that fit, then a count" "bionic watch: RETURNED T2 - $WL_A; also DUE T6 and 2 more" \
-  "$(wl "RETURNED\tT2\t$WL_A\nDUE\tT6\tgo\nSTUCK\tT4\tgo\nUNBORN\tT7\tgo\n")"
+expect_eq "WL-1 the items that fit, then a count" "bionic watch: RETURNED T2 - $WL_A; also STUCK T6 and 2 more" \
+  "$(wl "RETURNED\tT2\t$WL_A\nSTUCK\tT6\tgo\nUNBORN\tT7\tgo\nLANDED\tT4\tgo\n")"
 WL_W="$(printf 'abcdefghi %.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14)"
 expect_eq "WL-2 a long act ends on a whole word" "bionic watch: GATE x - ${WL_W:0:89}..." "$(wl "GATE\tx\t$WL_W\n")"
 printf 'x %s' "$WL_W" > "$TMPROOT/wf"

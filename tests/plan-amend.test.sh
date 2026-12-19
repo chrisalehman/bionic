@@ -360,19 +360,18 @@ expect_eq "OL-2 with extra-cap added to the one function alone, all three hold i
   "admitted|5 approved|extra-cap,overrun-code" "$(po_three "$PO_T/payload/scripts/lib" "$PO_T/hooks/session-poker.sh")"
 
 section "§CAN-RUN: a change that leaves the plan unable to run is refused before it is asked, every fault named (AC-10.3)"
-# fails-when: a change that removes the final run or every criterion is shown and asked, or only the first approval
-# runs the check.
+# fails-when: a change that removes every criterion is shown and asked, or only the first approval runs the check.
 RCR="$(pa_repo can-run)"; PCR="$RCR/$PA_REL"
 PCR_F='| T2 | 5 | test | the full run | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |'
 pa_plan "$PCR" $'regression: yes\n' '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |'$'\n'"$PCR_F" ''
 pa_run "$PCR"; PCR_KEPT="$(pa_kept "$PCR")"
 pa_in "$PCR" /usr/bin/grep -vF "$PCR_F"; PCR_SUM="$(cksum < "$PCR")"
 pa_show "$RCR"
-expect_eq "CR-1 a change that removes the final run is refused (exit 1), naming the fix; nothing asked, the plan and the kept copy unchanged" \
-  "1|1||$PCR_SUM|$PCR_KEPT" "$RC|$(pa_out '^the plan reads regression: yes and runs the whole suite only at a point in the build: add a test row')|$(pa_drawn "$PCR")|$(cksum < "$PCR")|$(pa_kept "$PCR")"
+expect_eq "CR-1 a change that removes the last test row is shown and asked (exit 0), no fault named; the plan and the kept copy unchanged" \
+  "0|0|$PCR_SUM|$PCR_SUM|$PCR_KEPT" "$RC|$(pa_out 'add a test row')|$(pa_drawn "$PCR")|$(cksum < "$PCR")|$(pa_kept "$PCR")"
 ta_put "$PCR" "$PCR_F"; pa_in "$PCR" sed '/^## Test design$/,$d'
 pa_show "$RCR"
-expect_eq "CR-2 a change that removes every criterion is refused (exit 1), naming the fix, and nothing asked" "1|1|" \
+expect_eq "CR-2 a change that removes every criterion is refused (exit 1), naming the fix, and asks nothing: the ask CR-1 opened stands" "1|1|$PCR_SUM" \
   "$RC|$(pa_out '^the design holds no criteria: add its ## Test design table')|$(pa_drawn "$PCR")"
 printf '\n%s\n' "$PA_TD" >> "$PCR"; ta_put "$PCR" '| T3 | 4 | build | a third row | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |'
 pa_show "$RCR"
@@ -412,7 +411,7 @@ expect_eq "WA-3 …and its diagnose is refused the same way: a writer never reco
 
 section "§RESUME-OLDER: a run 2.9.0 wrote, cut at its plan approval, resumes and goes on with at most one approval (AC-21.1, AC-21.3)"
 # fails-when: an approval with no v= is refused; a task whose section types no label needs an approval to start; the
-# next task, whose 2.9.0 section types suites: and lands-on:, is still refused once the lines are out and amended.
+# next task, whose 2.9.0 section types suites: and lands-on:, starts, and starts again once the lines are out and amended.
 . "$BIONIC_SCRIPTS_DIR/tests/lib/frozen-run.sh"
 RO="$TMPROOT/older"; mkdir -p "$RO"
 frozen_run "$RO"; RO_LOG="$(_fr_env "$RO" bash -c '. "$1/tests/lib/run-log.sh" && run_log "$PWD/$2"' _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL")"
@@ -435,8 +434,8 @@ expect_eq "O-2 a task whose section types no contract label starts (exit 0): bor
   "$RO_RC|$(/usr/bin/grep -c '|ev=born|row=T5|' "$RO_LOG")|$(test -s "$RO/bionic/.bionic/docs/record/wave-60-read-the-log/briefs/T5.md" && echo 1)|$(ro_appr)"
 ro_show
 ro_poke start T1 --role bionic:senior-implementor
-expect_eq "O-3 T1, whose 2.9.0 section types suites: and lands-on:, is refused at its brief (exit 1), naming the label" "1|1" \
-  "$RO_RC|$(/usr/bin/grep -c 'types the contract label suites:' "$RO_OUT")"
+expect_eq "O-3 T1, whose 2.9.0 section types suites: and lands-on:, starts (exit 0): neither is a contract label now, so its brief names none" "0|0" \
+  "$RO_RC|$(/usr/bin/grep -c 'types the contract label' "$RO_OUT")"
 # The person's answer reaches the copy's own transcript, as said_as writes this suite's.
 ro_said() {
   local d; d="$RO/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$PA_LIB" "$RO/bionic")"
