@@ -79,12 +79,9 @@ _follow_proof_at() {
 # _follow_proven_at <plan> <root> <head> -> 0 when the newest whole run's proof stands at <head>, or prose alone
 # landed past it; FOLLOW_AT is the version that run proves.
 _follow_proven_at() {
-  local st
   FOLLOW_AT=""
-  bionic_need proof.sh proof_stands || return 1
-  st="$(proof_stands "$1" "$2" "$3" 2>/dev/null)" || return 1
-  case "$st" in covered$'\t'*$'\t'0$'\t'*|covered$'\t'*$'\t'moved-no-code) ;; *) return 1 ;; esac
-  st="${st#covered$'\t'}"; FOLLOW_AT="${st%%$'\t'*}"
+  bionic_need proof.sh proof_covered && proof_covered "$1" "$2" "$3" || return 1
+  FOLLOW_AT="${PROOF_STOOD#covered$'\t'}"; FOLLOW_AT="${FOLLOW_AT%%$'\t'*}"
 }
 
 # _follow_timed_owed <root> <F> -> 0 when F's runner is its command and a test file there says timed.

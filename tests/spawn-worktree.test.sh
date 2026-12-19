@@ -848,7 +848,7 @@ section "§CUT: a row removing a test section lands only on its line in the cuts
 # red log holds no failing line under that section (cu3) or does not exist (cu4) lands; a whole line is refused (cu5); a
 # gone-with naming code the candidate holds (cu6) or the base never held (cu6b) lands; a section moved to another suite or
 # rewritten in place is refused (cu7); a title holding a backslash is misread, so its line is missed (cu7b);
-# record-check refuses the three forms beside prose (rk1), passes a malformed line (rk2)
+# record-check refuses the three forms beside prose (rk1), passes a malformed line (rk2), a gone-with function off its name (rk4)
 # or a line naming a suite in no form (rk2b), or a rewrite whose red log never failed under it (rk3).
 CUD="$(run_address "$LPLAN")"; CUD="${CUD%/*}"; CUREL="${CUD#"$LR/.bionic/docs/"}"; CUREC="$CUD/cuts.md"
 mkdir -p "$LWAVE/src" "$CUD" && cp "$REPO/tests/RUBRIC.md" "$LWAVE/tests/"
@@ -937,6 +937,10 @@ RKN=3; rk_cut "rewrite: tests/a.test.sh § A2 — two · fault: the arm off · r
 RKO="$(rk_run)"
 expect_eq "(rk3) AC-7.2 a rewrite whose red log holds no failing line under the rewritten section is refused, naming the log" "rc=1|1" \
   "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c "line 4: its red log $CUD/cut-green.log holds no FAIL: line under ── A2 — two")"
+RKN=5; mkdir -p "$TMP/rk-5"; rk_cut "cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:my-fn"
+RKO="$(rk_run)"
+expect_eq "(rk4) a gone-with whose function is not letters, digits and underscores is refused by its line, as the lint refuses it" "rc=1|1" \
+  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'line 4: its gone-with code is <path>\[:<function>\]')"
 
 section "§FOLLOWER: a landing's follower asks this world's gate store and is ended before the world is removed"
 # fails-when: the world leaves the landing's follower to ask the machine's gate store (f1), the finder reads no follower (f2) or one of another world (f3), the end leaves one alive (f4).

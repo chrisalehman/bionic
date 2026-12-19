@@ -2178,8 +2178,7 @@ _line_cut_lint() {  # <root> <base> <candidate> <run log> -> `CUT <file> § <tit
       IFS=$'\t' read -r _ _ _ _ _ cf ct gw red <<< "$row"
       if [ "$gw" != - ]; then
         p="${gw%%:*}"; fn=""; case "$gw" in *:*) fn="${gw#*:}" ;; esac
-        case "$fn" in *[!A-Za-z0-9_]*) why="its gone-with code ${gw} is not <path>:<function>" ;; esac
-        [ -n "$why" ] || ! _line_defines "$root" "$cand" "$p" "$fn" || why="its gone-with code ${gw} stands in the candidate"
+        ! _line_defines "$root" "$cand" "$p" "$fn" || why="its gone-with code ${gw} stands in the candidate"
         [ -n "$why" ] || _line_defines "$root" "$base" "$p" "$fn" || why="its gone-with code ${gw} is not in the base, so the change deleted no such code"
       elif ! LC_ALL=C awk -F'\t' -v f="$cf" -v t="$ct" '
           function same(a, b) { return index(a, b) == 1 && length(a) == length(b) } same($1, f) && same($2, t) { h = 1; exit } END { exit !h }' <<< "$now"; then
@@ -2379,7 +2378,7 @@ _line_past_open() {  # <plan> <root> <suite> <head>
   LINE_FLOOR="$(follow_floor "$1" "$2" "$3" "$4")"; rc=$?
   [ "$rc" != 1 ] || { echo "$3 red with no earlier whole run it was green in; no landing can be named"; return 1; }
   [ "$rc" = 0 ] || return 2
-  LINE_PAST="$(_proof_past_f "$1" "$2" "$LINE_FLOOR" "$4" "" list | awk '$1 == "landing" { sub(/^row=/, "", $3); print $2, $3, $5 }')"
+  LINE_PAST="$(_proof_past_f "$1" "$2" "$LINE_FLOOR" "$4" list | awk '$1 == "landing" { sub(/^row=/, "", $3); print $2, $3, $5 }')"
   [ -n "$LINE_PAST" ] && _LINE_LT="$(landing_tree_take "$2")" || return 1
   _LINE_KEY="$(_line_landing_key "$2" "$1" whole)"; _line_me
   _LINE_GRANT=0; _LINE_FIRST=""; _LINE_WHY=-; _LINE_LWAIT=0
