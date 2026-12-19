@@ -554,12 +554,14 @@ rh_play() {
 
 # _rh_fresh <rigor> -> the rehearsal's pages, played.
 _rh_fresh() {
-  local p0 rq sp rw lr="" le="" lq="" ls="" th="" ts="" t1="" lt=""
+  local p0 rq sp rw lr="" le="" les="" lq="" ls="" th="" ts="" t1="" lt=""
   if [ "${DOOR_LIVE_ROW:-}" = 1 ]; then
     lr='
 | T9 | 9 | close | the close. The run reads its own measure last. | — | 10 | REQ-2 | .bionic/docs/record/wave-x/continuation.md | — |'
     le='
 | REQ-2 | the close reads its measure | AC-2.1 | live | `bash payload/hooks/session-poker.sh landing-report --hand-holds` at the close → `total=0` | the close reads above zero |'
+    les='
+| REQ-2 | the close reads its measure | AC-2.1 | live | `tests/run.sh --only rehearsal-row.test.sh` new § MEASURE → the close reads `total=0` | the close reads above zero |'
     lq='
 
 ## The close
@@ -665,7 +667,7 @@ Answer the requirements with one function.
 
 | Requirement | Approach | Criterion | Test type | Test | Fails when |
 |---|---|---|---|---|---|
-| REQ-1 | the build row's suite | AC-1.1 | hermetic | \`rehearsal-row.test.sh\` | the build row's suite is red |$le
+| REQ-1 | the build row's suite | AC-1.1 | hermetic | \`rehearsal-row.test.sh\` new § ROW | the build row's suite is red |$les
 SPEC
   IFS= read -r -d '' rw <<PLAN || :
 

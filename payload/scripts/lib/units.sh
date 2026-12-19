@@ -6,7 +6,7 @@
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need plan-read.sh plan_read_table || :
-_UNITS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)"
+case "${BASH_SOURCE[0]}" in */*) _UNITS_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _UNITS_DIR="$(pwd -P)" ;; esac
 
 # _units_hold <kind> <plan> <key> -> 0 inside a held command (lib/proof.sh `_proof_held_dir`), with _UNITS_HOLD_FILE
 # and _UNITS_HOLD_KEY set: an answer is kept under the cksum of every input, so each process is served one fresh read.

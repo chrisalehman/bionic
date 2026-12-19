@@ -388,8 +388,8 @@ Read one table in two spellings.
 
 | Requirement | Approach | Criterion | $3 | $4 | Fails when |
 |---|---|---|---|---|---|
-| REQ-1 | a suite | AC-1.1 | unit | \`bash tests/x.test.sh\` | it reds |
-| REQ-1 | a suite | AC-1.2 | live | \`bash tests/y.test.sh\` | it reds |
+| REQ-1 | a suite | AC-1.1 | unit | \`bash tests/x.test.sh\` new § ONE | it reds |
+| REQ-1 | a suite | AC-1.2 | live | \`bash tests/y.test.sh\` new § TWO | it reds |
 EOF
 }
 words_wall() {

@@ -9,7 +9,7 @@
 # Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
 # kind=timed at F.
 
-_FOLLOW_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
+case "${BASH_SOURCE[0]}" in */*) _FOLLOW_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _FOLLOW_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need line.sh line_event
@@ -28,19 +28,19 @@ _follow_command() {
   FOLLOW_OWN=runner; FOLLOW_CMD=tests/run.sh
 }
 
-# follow_result <plan> <head> -> `<green|red>\t<log>\t<red files | ->` of <head>'s result: its `follow` event, else a
-# regression proof at it; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
+# follow_result <plan> <head> [<run log>] -> `<green|red>\t<log>\t<red files | ->`: <head>'s `follow` event, else its
+# regression proof; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
 follow_result() {
   local out
   FOLLOW_GOT="" FOLLOW_TIMED_AT='?'
-  bionic_need reader.sh reader_kinds && out="$(_follow_events "${1:-}" "${2:-}")" || return 2
+  bionic_need reader.sh reader_kinds && out="$(_follow_events "${1:-}" "${2:-}" "${3:-}")" || return 2
   [ -z "$out" ] || { FOLLOW_GOT="${out#*$'\t'}"; printf '%s\n' "$FOLLOW_GOT"; return 0; }
   _follow_proof_at "$1" regression "${2:-}"
 }
-# _follow_events <plan> <head | *> -> `<head>\t<result>\t<log>\t<red files | ->` of <head>'s last `follow` event, or each.
+# _follow_events <plan> <head | *> [<run log>] -> `<head>\t<result>\t<log>\t<red | ->` of <head>'s last `follow` event, or each.
 _follow_events() {
-  local rec
-  rec="$(line_record "$1")" || return 2
+  local rec="${3:-}"
+  [ -n "$rec" ] || rec="$(line_record "$1")" || return 2
   reader_kinds "$rec" follow -v h="$2" 'h == "*" || line_kv("head") == h {
       r = line_kv("head") "\t" line_kv("result") "\t" line_kv("log") "\t" (line_kv("red") == "" ? "-" : line_kv("red")); if (h == "*") print r }
     END { if (h != "*" && r != "") print r }'
@@ -118,10 +118,10 @@ follow_timed_said() {
 # the build is quiet and F owes a timed run with no result; 1 when none is owed.
 _follow_due() {
   local h rc t
-  bionic_need run.sh plan_regression && [ "$(plan_regression "$1")" != no ] || return 1
-  h="$(line_head "$1")" && [ -n "$h" ] || return 1
+  bionic_need run.sh plan_regression && [ "$(plan_regression "$1")" != no ] && bionic_need proof.sh proof_branch_head || return 1
+  h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] || return 1
   _follow_command "$2" "$h" || return 1
-  follow_result "$1" "$h" >/dev/null; rc=$?
+  follow_result "$1" "$h" "$(_wt_proofs_path "$2" "$1")" >/dev/null; rc=$?
   case "$rc" in
     0) case "$FOLLOW_GOT" in green$'\t'*) FOLLOW_AT="$h" ;; *) return 1 ;; esac ;;
     1) _follow_proven_at "$1" "$2" "$h" || { printf 'whole %s' "$h"; return 0; }
@@ -142,7 +142,7 @@ _follow_due() {
 follow_ensure() {
   local plan="${1:-}" rec root w
   FOLLOW_HEAD=""
-  rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || return 1
+  root="$(_line_root "$plan")" && rec="$(_wt_proofs_path "$root" "$plan")" || return 1
   _line_held_live "$(_follow_lock "$rec")" && return 1
   FOLLOW_HEAD="$(_follow_due "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
   FOLLOW_HEAD="${FOLLOW_HEAD#* }"
@@ -274,13 +274,13 @@ follow_breaks() {
   done <<< "$found"
 }
 
-# follow_owed <plan> -> each break event still owed, its test= the files it owes: a file's newest break, until a later
-# whole run's result names that file no red. Results are read in the order the follower ran them; rc 2 unreadable.
+# follow_owed <plan> [<run log>] -> each break event still owed, its test= the files it owes: a file's newest break,
+# until a later whole run's result names that file no red. Results are read in the order the follower ran them.
 follow_owed() {
-  local rec evs
-  rec="$(line_record "${1:-}")" && evs="$(reader_kinds "$rec" break '{ print }')" || return 2
+  local rec="${2:-}" evs
+  { [ -n "$rec" ] || rec="$(line_record "${1:-}")"; } && evs="$(reader_kinds "$rec" break '{ print }')" || return 2
   [ -n "$evs" ] || return 0
-  printf '%s\n' "$evs" | FOLLOW_RUNS="$(_follow_events "$1" '*')" awk -F'|' "$_LINE_FIELDS_AWK"'
+  printf '%s\n' "$evs" | FOLLOW_RUNS="$(_follow_events "$1" '*' "$rec")" awk -F'|' "$_LINE_FIELDS_AWK"'
     BEGIN { nr = split(ENVIRON["FOLLOW_RUNS"], R, "\n"); for (i = 1; i <= nr; i++) { split(R[i], f, "\t"); at[f[1]] = i; red[i] = "," f[4] "," } }
     { m++; e[m] = $0; h[m] = line_kv("head"); t[m] = line_kv("test"); k = split(t[m], o, ","); for (j = 1; j <= k; j++) last[o[j]] = m }
     END {
