@@ -49,10 +49,11 @@ _follow_events() {
     END { if (h != "*" && r != "") print r }'
 }
 
-# follow_floor <plan> <tree> <suite> <head> -> the newest whole run below <head> whose result names <suite> no red (for
-# the whole command, a green one).
+# follow_floor <plan> <tree> <suite> <head> -> FOLLOW_FLOOR, the newest whole run below <head> naming <suite> no red
+# (the whole command: a green one), else the plan's base at or below <head> (FOLLOW_BASE 1); rc 1 neither.
 follow_floor() {
   local ev pl h f=""
+  FOLLOW_FLOOR="" FOLLOW_BASE=0
   bionic_need proof.sh proof_lines && ev="$(_follow_events "$1" '*')" && pl="$(proof_lines "$1")" || return 2
   while read -r h; do
     h="$(git -C "$2" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" && git -C "$2" merge-base --is-ancestor "$h" "$4" 2>/dev/null \
@@ -61,8 +62,11 @@ follow_floor() {
       printf '%s\n' "$ev"; } | awk -F'\t' -v s="${3##*/}" "$_FOLLOW_WHOLE_AWK"'
       NF { k = ($4 == "-" ? 0 : split($4, o, ",")); if ((k && follow_whole(s)) || (!k && $2 == "red")) next
         for (i = 1; i <= k; i++) { sub(/.*\//, "", o[i]); if (o[i] == s || follow_whole(o[i])) next }; print $1 }')"
-  [ -n "$f" ] || return 1
-  printf '%s\n' "$f"
+  if [ -z "$f" ]; then
+    f="$(proof_plan_base "$1" "$2")" && [ -n "$f" ] && f="$(git -C "$2" rev-parse --verify -q "${f}^{commit}" 2>/dev/null)" \
+      && git -C "$2" merge-base --is-ancestor "$f" "$4" 2>/dev/null && FOLLOW_BASE=1 || return 1
+  fi
+  FOLLOW_FLOOR="$f"
 }
 
 follow_timed() { _follow_proof_at "${1:-}" timed "${2:-}"; }
@@ -257,8 +261,8 @@ _follow_alone() {
 }
 
 # follow_breaks <plan> <root> <head> <red units> <log> -> each red unit with no declared debt searched (a file that
-# cannot run alone as the whole command); one break event per merge found, or per unit naming none and why, none that
-# repeats the owed one. Nothing on the branch is undone.
+# cannot run alone as the whole command); a break event per merge found, or per unit with none, never the owed one
+# again. Nothing on the branch is undone.
 follow_breaks() {
   local plan="$1" h="$3" s u k c r l w debts found="" m t owed seen=","
   debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
@@ -271,7 +275,7 @@ follow_breaks() {
     seen="$seen$u,"
     line_break_find "$plan" "$u" "$h" "$5" >/dev/null
     read -r k c r l <<< "$LINE_FOUND"
-    case "$k" in break) m="$c" t=- ;; fault) m=- t=fault ;; *) m=- t=none ;; esac
+    case "$k" in break) m="$c" t=- ;; fault|base) m=- t="$k" ;; *) m=- t=none ;; esac
     if [ "$t" = none ]; then
       w="${LINE_FOUND#none }"; [ -n "$LINE_FOUND" ] || w="the search was refused"
       printf 'follow: %s — no merge named: %s\n' "$u" "$w"
@@ -280,7 +284,7 @@ follow_breaks() {
     case "$k" in
       break) found="$(printf '%s\n' "$found" | awk -v c="$c" -v r="$r" -v l="$l" -v s="$u" '
                NF { if ($1 == c) { $4 = $4 "," s; f = 1 } print } END { if (!f) print c, r, l, s }')" ;;
-      fault) line_break_event "$plan" merge=- rows=- "test=$u" why=fault "floor=$c" "head=$h" "log=$r" >/dev/null ;;
+      fault|base) line_break_event "$plan" merge=- rows=- "test=$u" "why=$k" "floor=$c" "head=$h" "log=$r" >/dev/null ;;
       *) line_break_event "$plan" merge=- rows=- "test=$u" why=none "said=$w" "head=$h" "log=$5" >/dev/null ;;
     esac
   done
@@ -405,11 +409,11 @@ follow_proven() {
 # follow_said <plan> <root> -> one line: the newest version, the newest proven one and the follower's state.
 follow_said() {
   local h p s w a
-  bionic_need run.sh plan_regression_at || return 1
+  bionic_need run.sh plan_regression_clause || return 1
   h="$(line_head "$1" 2>/dev/null)" || h=""
   [ -n "$h" ] || { printf 'unverified: the working branch has no head\n'; return 0; }
   a="$(plan_regression_at "$1")"
-  if [ "$a" = no ]; then printf 'newest %.8s · no follower (regression: no, Step 0)\n' "$h"; return 0; fi
+  if [ "$a" = no ]; then printf 'newest %.8s · no follower: %s (regression: no, Step 0)\n' "$h" "$(plan_regression_clause no)"; return 0; fi
   p="$(follow_proven "$1" "$2" "$h")"
   s="$(follow_state "$1" "$2" "$h")"
   case "$s" in
@@ -417,7 +421,7 @@ follow_said() {
     red\ *) set -- $s; w="red at ${2:0:8} on ${3//,/, }" ;;
     green\ *) w="green at ${h:0:8}" ;;
     *) w="the follower not started"
-       ! follow_waits "$1" "$a" || w="the whole run waits for the last build task to merge (regression: end, Step 0)" ;;
+       ! follow_waits "$1" "$a" || w="$w; $(plan_regression_clause end) (regression: end, Step 0)" ;;
   esac
   [ -n "$p" ] || p=none
   printf 'newest %.8s · proven %.8s · %s\n' "$h" "$p" "$w"
