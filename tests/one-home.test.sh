@@ -522,7 +522,6 @@ while IFS= read -r oh_l; do
     "$OH_UNREAD: ${oh_l##* => }" "$(oh_act "${oh_l%% => *}")"
 done <<'OHUNREAD'
 git -c alias.p=push p origin main => push
-gh alias set rc 'release create'; gh rc v1 => gh
 $GIT push origin main => push
 sub=push; git $sub origin main => push
 git show HEAD:push.sh | bash => push
@@ -533,6 +532,8 @@ node -e 'require("child_process").execSync("git push origin main")' => push
 perl -e 'system("git", "tag", "v9")' => tag
 ruby -e 'system("gh pr merge 5")' => gh
 OHUNREAD
+expect_contains "(s16) …a gh alias defined in the command asks, as every gh call that is no read does" \
+  "run a command that changes something on the host: gh rc v1" "$(oh_act 'gh alias set rc '"'"'release create'"'"'; gh rc v1')"
 expect_eq "(s16) …a program word the command assigns a plain value is read as that value" "$(oh_act 'git push origin main')|free" \
   "$(oh_act 'G=git; $G push origin main')|$(oh_act 'G=/usr/bin/grep; $G -n "git push" notes.md')"
 expect_eq "(s16) …a program an interpreter is fed on its input is read as one passed to it" "$OH_UNREAD: push|free|free" \

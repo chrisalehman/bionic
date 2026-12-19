@@ -331,8 +331,9 @@ _acts_host() {
 }
 
 # _acts_unread <segment-line>: a segment not read whole, 0, its object the word acts_seen sees: a line git_argv_expand
-# marks with RS (a program's text it did not read), a program word or a git or gh subcommand an expansion makes, or a
-# git or gh alias the command defines. The text screened is the unread program's, else the whole command.
+# marks with RS (a program's text it did not read), a program word or a git subcommand an expansion makes, or a git
+# alias the command defines. Every gh call that is no read asks already. The text screened is the unread program's,
+# else the whole command.
 _acts_unread() {
   local t="$_ACTS_CMD" w u="$GIT_ARGV_US"
   _ACTS_NAME=""; _ACTS_OBJECT=""
@@ -351,8 +352,6 @@ _acts_unread() {
               config) case "$u$GIT_ARGS" in *"${u}alias."*) ;; *) return 1 ;; esac ;;
               *) case "$u$GIT_ARGV_REST$u" in *"$u-c${u}alias."*|*"$u-calias."*|*"$u--config-env${u}alias."*) ;; *) return 1 ;; esac ;;
             esac
-          elif bionic_need grant.sh grant_gh_call && grant_gh_call "$1"; then
-            case "$GRANT_GH_SUB:$GRANT_GH_VERB" in alias:set|alias:import|*[\$\`]*) ;; *) return 1 ;; esac
           else return 1
           fi ;;
       esac ;;
