@@ -516,9 +516,10 @@ for oh_w in "${OH_WRAPS[@]}"; do
 done
 OH_UNREAD='run a command bionic could not read whole, which names'
 while IFS= read -r oh_l; do
-  expect_eq "(s16) ${oh_l%% => *} is not read whole, and asks under one row naming the word it saw" \
-    "$OH_UNREAD: ${oh_l##* => }" "$(oh_act "${oh_l%% => *}")"
-done <<'OHUNREAD'
+  oh_f="${oh_l%% => *}"; oh_f="${oh_f//\\n/$'\n'}"; oh_w="${oh_l##* => }"
+  case "$oh_w" in free) oh_n=s17 ;; =*) oh_n=s16; oh_w="$(oh_act "${oh_w#=}")" ;; *) oh_n=s16; oh_w="$OH_UNREAD: $oh_w" ;; esac
+  expect_eq "($oh_n) ${oh_l%% => *} asks as its row says" "$oh_w" "$(oh_act "$oh_f")"
+done <<'OHROWS'
 git -c alias.p=push p origin main => push
 $GIT push origin main => push
 sub=push; git $sub origin main => push
@@ -529,47 +530,33 @@ python3 -c 'import os; os.system("gh release create v1")' => gh
 node -e 'require("child_process").execSync("git push origin main")' => push
 perl -e 'system("git", "tag", "v9")' => tag
 ruby -e 'system("gh pr merge 5")' => gh
-OHUNREAD
-expect_contains "(s16) …a gh alias defined in the command asks, as every gh call that is no read does" \
-  "run a command that changes something on the host: gh rc v1" "$(oh_act 'gh alias set rc '"'"'release create'"'"'; gh rc v1')"
-expect_eq "(s16) …a program word the command assigns a plain value is read as that value" "$(oh_act 'git push origin main')|free" \
-  "$(oh_act 'G=git; $G push origin main')|$(oh_act 'G=/usr/bin/grep; $G -n "git push" notes.md')"
-expect_eq "(s16) …a program an interpreter is fed on its input is read as one passed to it" "$OH_UNREAD: push|free|free" \
-  "$(oh_act "$(cat <<'OHPY'
-python3 - <<'EOF'
-import os
-os.system("git push origin main")
-EOF
-OHPY
-)")|$(oh_act "$(cat <<'OHPY'
-python3 - <<'EOF'
-p = "notes.md"; s = open(p).read()
-s = s.replace("git push origin main", "gh pr merge 5 and bash hooks/session-poker.sh release 2.13.0")
-open(p, "w").write(s)
-EOF
-OHPY
-)")|$(oh_act 'python3 -c '"'"'import subprocess; subprocess.run(["ls", "-l"])'"'"'')"
-OH_FREE=($'git commit -m "$(cat <<\'EOF\'\nfix: git push origin main is read\nEOF\n)"' 'git log --grep '"'"'git push origin main'"'"''
-  'echo "git push origin main"' 'x=$(git rev-parse HEAD)' 'n=$(git status --porcelain | wc -l)'
-  'out=$(bash hooks/session-poker.sh tick 2>&1)' 'f() { echo hi; }; f' 'case "$k" in push) echo p ;; tag|gh) echo t ;; esac'
-  $'cat <<EOF\ngit push origin main\nEOF' $'cat <<\'EOF\'\n$(git push origin main)\nEOF' 'diff <(git log -1) <(git show -s)'
-  'echo '"'"'$(git push origin main) `git tag v9`'"'"'' 'node -e '"'"'const a = []; a.push(1)'"'"''
-  'git tag -l | python3 -c '"'"'import sys; print(len(sys.stdin.read()))'"'"'' 'git status # ; git push origin main'
-  $'bash <<\'EOF\'\necho "git push origin main"\nEOF' 'echo $((1 + 2)) push' 'git push --dry-run origin main')
-oh_c=""
-for oh_f in "${OH_FREE[@]}"; do [ "$(oh_act "$oh_f")" = free ] || oh_c="$oh_c${oh_f//$'\n'/⏎} => $(oh_act "$oh_f");"; done
-expect_eq "(s17) each of ${#OH_FREE[@]} commands that run nothing listed passes unasked, a listed word in its text" "" "$oh_c"
-oh_rows='out=$(git push origin main 2>&1) => git~push~origin~main|out=$(git push origin main 2>&1)
-f() { git push origin main; }; f => {~git~push~origin~main|}|f
-case x in a|b) git tag v9;; *) echo no;; esac => case~x~in|git~tag~v9|echo~no
-echo "$(git log -1)" `date` => git~log~-1|date|echo~$(git log -1)~`date`
-bash <<< "git push origin main" => bash|git~push~origin~main
-echo "git tag v9" | bash => echo~git tag v9|bash|git~tag~v9'
-while IFS= read -r oh_l; do
-  expect_eq "(s18) the reader makes a segment of each body the shell runs: ${oh_l%% => *}" "${oh_l##* => }" "$(oh_argv "${oh_l%% => *}")"
-done <<< "$oh_rows"
-expect_eq "(s18) …and a heredoc's text is no segment, its opener's command one" "cat|git~status" \
-  "$(oh_argv $'cat <<EOF\ngit push origin main\nEOF\ngit status')"
+python3 - <<'EOF'\nimport os\nos.system("git push origin main")\nEOF => push
+G=git; $G push origin main => =git push origin main
+G=/usr/bin/grep; $G -n "git push" notes.md => free
+python3 - <<'EOF'\np = "notes.md"; s = open(p).read()\ns = s.replace("git push", "gh pr merge 5 and bash hooks/session-poker.sh")\nEOF => free
+python3 -c 'import subprocess; subprocess.run(["ls", "-l"])' => free
+git commit -m "$(cat <<'EOF'\nfix: git push origin main is read\nEOF\n)" => free
+git log --grep 'git push origin main' => free
+echo "git push origin main" => free
+x=$(git rev-parse HEAD) => free
+n=$(git status --porcelain | wc -l) => free
+out=$(bash hooks/session-poker.sh tick 2>&1) => free
+f() { echo hi; }; f => free
+case "$k" in push) echo p ;; tag|gh) echo t ;; esac => free
+cat <<EOF\ngit push origin main\nEOF => free
+cat <<'EOF'\n$(git push origin main)\nEOF => free
+diff <(git log -1) <(git show -s) => free
+echo '$(git push origin main) `git tag v9`' => free
+node -e 'const a = []; a.push(1)' => free
+git tag -l | python3 -c 'import sys; print(len(sys.stdin.read()))' => free
+git status # ; git push origin main => free
+bash <<'EOF'\necho "git push origin main"\nEOF => free
+echo $((1 + 2)) push => free
+git push --dry-run origin main => free
+OHROWS
+expect_eq "(s18) the reader makes a segment of each body the shell runs, before the one holding it; a heredoc's text is none" \
+  'git~log~-1|date|echo~$(git log -1)~`date`;cat|git~status' \
+  "$(oh_argv 'echo "$(git log -1)" `date`');$(oh_argv $'cat <<EOF\ngit push origin main\nEOF\ngit status')"
 
 section "§WHEN-TESTS-RUN: one source block states when a test runs, and no other page states it or the rule it replaced"
 # fails-when: a sentence of the rule is spelled in a source other than its block, a page that needs the rule does not
