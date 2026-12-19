@@ -156,9 +156,9 @@ follow_run() {
   lk="$(_follow_lock "$rec")"
   _line_me
   _line_take "$lk" follow || return 0
-  _FOLLOW_HELD="$lk"; _FOLLOW_LT=""; _FOLLOW_GATE=""
+  _FOLLOW_HELD="$lk"; _FOLLOW_LT=""; _FOLLOW_GATE=""; _FOLLOW_RUN=""
   trap '_follow_drop' EXIT
-  trap 'exit 143' TERM
+  trap 'exit 143' TERM HUP
   h="$(_follow_due "$plan" "$root")" || { printf 'follow: nothing owed\n'; return 0; }
   k="${h%% *}"; h="${h#* }"
   printf '%s\n' "$h" > "$lk/head"
@@ -168,11 +168,25 @@ follow_run() {
   printf 'followed %s rc=%s\n' "$h" "$rc"
   [ -z "$FOLLOW_RED" ] || follow_breaks "$plan" "$root" "$h" "$FOLLOW_RED" "$FOLLOW_LOG"
   _follow_drop
-  trap - EXIT TERM
+  trap - EXIT TERM HUP
   follow_ensure "$plan" && printf 'follow: the branch moved on; pid %s follows %s\n' "$DETACH_PID" "$FOLLOW_HEAD"
   return "$rc"
 }
+# The suite runs as a background job under job control: that gives it a process group of its own, which a TERM to the
+# follower ends whole (every file the suite started is in it), and `wait` is cut short by a trapped signal where a
+# foreground command is not. TERM to the group, KILL for what is left after three seconds.
+_follow_end_run() {
+  local g="$_FOLLOW_RUN" i=0
+  [ -n "$g" ] || return 0
+  _FOLLOW_RUN=""
+  kill -TERM -- "-$g" 2>/dev/null
+  while kill -0 -- "-$g" 2>/dev/null && [ "$i" -lt 30 ]; do i=$((i + 1)); sleep 0.1; done
+  kill -KILL -- "-$g" 2>/dev/null
+  wait "$g" 2>/dev/null
+  return 0
+}
 _follow_drop() {
+  _follow_end_run
   [ -z "$_FOLLOW_GATE" ] || gate_end "$_FOLLOW_GATE" 1 >/dev/null 2>&1 || :
   [ -z "$_FOLLOW_LT" ] || landing_tree_free "$_FOLLOW_LT"
   [ -z "$_FOLLOW_HELD" ] || _line_lock_drop "$_FOLLOW_HELD"
@@ -199,18 +213,22 @@ _follow_one() {
   fi
   tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-follow.XXXXXX")" && note="$tmp.note" || return 1
   rm -f "${log%.log}.sec"
+  set -m
   if [ "$k" = timed ]; then
     ( BIONIC_NOT_ADMITTED="$note" BIONIC_TEST_TIMING="${log%.log}.sec" \
-        exec env "${unenv[@]}" bash tests/run.sh --timed ) </dev/null > "$tmp" 2>&1
+        exec env "${unenv[@]}" bash tests/run.sh --timed ) </dev/null > "$tmp" 2>&1 &
   elif [ "$FOLLOW_OWN" = project ]; then
     ( set -f
       # shellcheck disable=SC2086  # the configured command splits on blanks, as regression-run's does
-      BIONIC_NOT_ADMITTED="$note" exec env "${unenv[@]}" $cmd ) </dev/null > "$tmp" 2>&1
+      BIONIC_NOT_ADMITTED="$note" exec env "${unenv[@]}" $cmd ) </dev/null > "$tmp" 2>&1 &
   else
     ( BIONIC_NOT_ADMITTED="$note" BIONIC_TEST_FOLLOW=1 BIONIC_TEST_TIMING="${log%.log}.sec" \
-        exec env "${unenv[@]}" bash tests/run.sh ) </dev/null > "$tmp" 2>&1
+        exec env "${unenv[@]}" bash tests/run.sh ) </dev/null > "$tmp" 2>&1 &
   fi
-  rc=$?
+  _FOLLOW_RUN=$!
+  set +m
+  wait "$_FOLLOW_RUN"; rc=$?
+  _FOLLOW_RUN=""
   [ -z "$_FOLLOW_GATE" ] || gate_end "$_FOLLOW_GATE" "$rc" >/dev/null 2>&1 || :
   _FOLLOW_GATE=""
   [ -s "${log%.log}.sec" ] || rm -f "${log%.log}.sec"
