@@ -28,8 +28,8 @@ _follow_command() {
   FOLLOW_OWN=runner; FOLLOW_CMD=tests/run.sh
 }
 
-# follow_result <plan> <head> [<run log>] -> `<green|red>\t<log>\t<red files | ->` of <head>'s result: its `follow` event,
-# else a regression proof at it; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
+# follow_result <plan> <head> [<run log>] -> `<green|red>\t<log>\t<red files | ->`: <head>'s `follow` event, else its
+# regression proof; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
 follow_result() {
   local rec="${3:-}" out
   FOLLOW_GOT="" FOLLOW_TIMED_AT='?'
