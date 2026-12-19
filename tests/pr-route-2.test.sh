@@ -3,7 +3,8 @@
 # fixture and the helpers every part calls are tests/pr-route.prelude.sh's; its fidelity is stated in
 # tests/pr-route.test.sh's header.
 #   §TAG      the close of a merged, approved run leaves the release's tag on the remote at the merge commit and the
-#             run delivered; with no approval in the log, no release named, or the merge not seen, no tag is made; a tag
+#             run delivered; with no approval of the plan's version in the log the close is held and no tag is made; with
+#             no release named, or the merge not seen, no tag is made; a tag
 #             that stands elsewhere is left and said and is never moved; a push the remote refuses holds the close with
 #             the person's ask, leaves no tag made, and the close made again once the push can be delivers.
 #   §TAG-LAST with a correction row open, or a follow-up request open, the close by hand and from the tick holds and tags
@@ -29,12 +30,17 @@ prr_tag_here() { git -C "$R" rev-parse --verify -q "refs/tags/$TG_TAG^{commit}" 
 
 section "§TAG: the close tags the merge once the release is approved, and never moves a tag (AC-21.1, AC-21.2)"
 # fails-when: the close of a merged, approved run leaves the remote with no tag, or one at a commit other than the
-# merge's; makes a tag with no release approval in the log, no release named, or the merge not seen; moves a tag that
-# stands elsewhere, here or on the remote, or says nothing of it; a refused push leaves a tag made, the run closed, or no
-# ask open; or the close made again after the push can be made does not tag and deliver.
+# merge's; makes a tag with no release approval in the log, or one that names another version or none, or with no
+# release named, or the merge not seen; answers an approval missing or of another version as none, so the close goes
+# on untagged (TG-1, TG-1b, TG-1c); release leaves a standing approval that names no version as it is (TG-6b); moves a
+# tag that stands elsewhere, here or on the remote, or says nothing of it; a refused push leaves a tag made, the run
+# closed, or no ask open; or the close made again after the push can be made does not tag and deliver.
 # §MERGE's world; the refused push is a pre-receive hook on the bare remote.
 prr_tag() {  # <commit> [--check] -> DOOR_OUT, DOOR_RC: line_tag_merge's line and answer over the case
   door_run "$R" env PATH="$RH_GHPATH" bash -c '. "$1/line.sh" && line_tag_merge "$2" "$3" "$4" ${5:-}' _ "$PRR_LIB" "$P" "$R" "$1" "${2:-}"
+}
+tg_unversioned() {  # <head> -> the release approved at it as an older release recorded it, naming no version
+  bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved' _ "$PRR_LIB" "$P" "$1"
 }
 prr_tag_refuse() {  # -> the bare remote refuses every tag pushed to it
   printf '#!/bin/sh\nwhile read o n ref; do case "$ref" in refs/tags/*) echo "tags are protected" >&2; exit 1;; esac; done\n' > "$B/hooks/pre-receive" \
@@ -44,8 +50,15 @@ prr_tag_refuse() {  # -> the bare remote refuses every tag pushed to it
 prr_case8 taglib
 TG_A="$(prr_main)"; TG_B="$(prr_head)"
 prr_tag "$TG_A"
-expect_eq "TG-1 AC-21.2 no release approval in the log: no tag is made, here or on the remote, and the answer is none" "none|1||" \
-  "$(printf '%s' "$DOOR_OUT" | cut -f1)|$DOOR_RC|$(prr_tag_here)|$(prr_tag_there)"
+expect_eq "TG-1 AC-21.2 no release approval in the log: no tag is made, here or on the remote, and the answer is refused, naming the release command" \
+  "refused|2|||yes" \
+  "$(printf '%s' "$DOOR_OUT" | cut -f1)|$DOOR_RC|$(prr_tag_here)|$(prr_tag_there)|$(printf '%s' "$DOOR_OUT" | /usr/bin/grep -qF "holds no release approval, so $TG_TAG is not made; the person approves the release of $DOOR_VERSION by: session-poker.sh release $DOOR_VERSION" && echo yes)"
+prr_approve "$TG_B" 1.2.3; prr_tag "$TG_A"
+expect_eq "TG-1b an approval of another version: refused, naming it, and no tag is made" "refused|2|||yes" \
+  "$(printf '%s' "$DOOR_OUT" | cut -f1)|$DOOR_RC|$(prr_tag_here)|$(prr_tag_there)|$(printf '%s' "$DOOR_OUT" | /usr/bin/grep -qF 'the release approval names 1.2.3' && echo yes)"
+tg_unversioned "$TG_B"; prr_tag "$TG_A"
+expect_eq "TG-1c an approval an older release wrote, naming no version, fails closed: refused, and no tag is made" "refused|2|||yes" \
+  "$(printf '%s' "$DOOR_OUT" | cut -f1)|$DOOR_RC|$(prr_tag_here)|$(prr_tag_there)|$(printf '%s' "$DOOR_OUT" | /usr/bin/grep -qF 'the release approval names no version' && echo yes)"
 prr_approve "$TG_B"
 cp "$P" "$P.keep"; sed '/^release:/d' "$P.keep" > "$P"
 prr_tag "$TG_A"
@@ -64,6 +77,11 @@ expect_eq "TG-5 the call made again: the tag stands at the commit, and nothing i
 prr_tag "$TG_B"
 expect_eq "TG-6 AC-21.2 a commit other than the tag's: the tag is left and said, and stands where it was, here and there" "left|1|$TG_A|$TG_A|yes" \
   "$(printf '%s' "$DOOR_OUT" | cut -f1)|$DOOR_RC|$(prr_tag_here)|$(prr_tag_there)|$(printf '%s' "$DOOR_OUT" | /usr/bin/grep -q "$TG_TAG stands here at ${TG_A:0:12}" && echo yes)"
+
+prr_case8 tagver
+rh_prove "$P" "$(prr_head)"; tg_unversioned "$(prr_head)"; prr_publish
+expect_eq "TG-6b release over an approval naming no version records the person's yes again, naming the version, so the close can tag it" \
+  "0|1" "$DOOR_RC|$(/usr/bin/grep -c "|ev=approval|key=release|.*|version=$DOOR_VERSION|" "$L" | tr -d ' ')"
 
 prr_case8 tagelse
 prr_approve "$(prr_head)"; TG_A="$(prr_main)"

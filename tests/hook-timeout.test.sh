@@ -314,10 +314,10 @@ for suffix, d_n, e_size, hd_size in (("-rs", 200, 2000, 2000), ("-rl", 800, 8000
 
 # -- §3c's pair: the carrier reads a question of at most 65 536 bytes and refuses a larger one
 #    unread ("command too large to read", hooks/permission-answer.sh), so its pair is 16 KB and
-#    the largest question it reads, each a body with an issue opened on the host on the next line, a reserved act
+#    the largest question it reads, each a body with a credential read from the host on the next line, a reserved act
 #    the table of acts leaves to this hook --
 for name, size in (("pa", 16000), ("pa-l", 65400)):
-    q = "python3 -c '" + pybody(size, True) + "'\ngh issue create --fill"
+    q = "python3 -c '" + pybody(size, True) + "'\ngh auth token"
     put(name, {"session_id": sid, "cwd": r_chain, "hook_event_name": "PermissionRequest",
                "tool_name": "Bash", "tool_input": {"command": q},
                "permission_mode": "bypassPermissions", "permission_suggestions": []})
@@ -469,8 +469,8 @@ ht_warm /bin/bash "$PA_HOOK" "$SANDBOX/in/pa.json" "$R_CHAIN"
 for _sz in "" -l; do
   ht_count /bin/bash "$PA_HOOK" "$SANDBOX/in/pa$_sz.json" "$R_CHAIN"
   expect_eq "permission-answer pa$_sz [/bin/bash]: exit 0" "0" "$HT_RC"
-  expect_contains "permission-answer pa$_sz: the reading got past the body to the issue — a reserved denial" \
-    "leaves the machine" "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.decision.message // ""' 2>/dev/null)"
+  expect_contains "permission-answer pa$_sz: the reading got past the body to the credential read — a reserved denial" \
+    "touches credentials" "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.decision.message // ""' 2>/dev/null)"
   if [ -z "$_sz" ]; then PA_NS="$HT_N"; else PA_NL="$HT_N"; fi
 done
 echo "hook-timeout: permission-answer under /bin/bash ($(ht_version /bin/bash)): $PA_NS commands at $(meta pa) bytes, $PA_NL at $(meta pa-l)"

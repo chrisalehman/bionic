@@ -575,7 +575,7 @@ poker_verb_reviews_part() {
 
 # release <version> approves the release at the working head, pushes the working branch to `origin` and opens its pull
 # request against the integration branch with gh: one act, so one prompt asks all three. It records the approval
-# (`approval key=release head=`) unless one holds for the head, then `part=pr url= branch= commit= base= by=publish`
+# (`approval key=release head= version=`) unless one holds for the head, then `part=pr url= branch= commit= base= by=publish`
 # (`reader <plan> pr`). Every refusal comes before anything is written: a version the plan does not name, an unproven
 # version, a failing review or an unread change exit 1; a refused summary exits 2. A request the log holds at this
 # head, branch and base exits 0; at a new head the branch is pushed and the request kept.
@@ -612,6 +612,12 @@ publish_account() {
        exit 2 ;;
   esac
 }
+release_approve() {  # <head> <version>
+  approval_who
+  proof_approval_event "$PV_PLAN" release "by=$AP_WHO" "head=$1" "said=release $2" "version=$2" \
+    || poker_unwritten "the release approval in the run's log of $PV_PLAN; nothing was pushed" release
+  proof_owed close approve:release release
+}
 poker_verb_release() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver
   plan_verb_open release
@@ -647,12 +653,10 @@ poker_verb_release() {
     exit 2
   fi
   draft=""; [ "$rc" -ne 0 ] || draft=--draft
-  # The person's yes to this command's prompt is the approval; one standing for the head, or kept past it by prose or a
-  # correction, is not written again.
+  # The person's yes to this prompt is the approval; one of this version kept for the head is not written again.
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)"; rc=$?
   [ "$rc" -ne 2 ] || poker_fold_unread release
-  [ -n "$ah" ] && cur8_release_holds "$ah" "$head" || ah=""
-  # Only a proven version leaves the machine, whatever approval a head before it holds.
+  [ -n "$ah" ] && cur8_release_holds "$ah" "$head" && [ "$(line_release_version "$PV_PLAN")" = "$ver" ] || ah=""
   if out="$(proof_unproven "$PV_PLAN" "$PV_REPO" "$head")"; then
     die "REFUSED — a release is approved and leaves the machine only on a proven version: $out. Nothing was written, pushed or opened. Run again once it is proven: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 1
@@ -673,7 +677,8 @@ poker_verb_release() {
     [ "$pr_branch" = "$wb" ] && [ "$pr_base" = "$base" ] && [ -n "$pr_url" ] || pr_url=""
   fi
   if [ -n "$pr_url" ] && [ "$pr_commit" = "$head" ]; then
-    say "release — the pull request $pr_url already carries $wb at ${head:0:12} against $base; nothing was pushed or opened."
+    out=""; [ -n "$ah" ] || { release_approve "$head" "$ver"; out=", and $ver is approved at ${head:0:12}"; }
+    say "release — the pull request $pr_url already carries $wb at ${head:0:12} against $base; nothing was pushed or opened$out."
     exit 0
   fi
   git -C "$PV_REPO" remote get-url origin >/dev/null 2>&1 \
@@ -690,12 +695,7 @@ poker_verb_release() {
       exit 2
     }
   fi
-  if [ -z "$ah" ]; then
-    approval_who
-    proof_approval_event "$PV_PLAN" release "by=$AP_WHO" "head=$head" "said=release $ver" \
-      || poker_unwritten "the release approval in the run's log of $PV_PLAN; nothing was pushed" release
-    proof_owed close approve:release release
-  fi
+  [ -n "$ah" ] || release_approve "$head" "$ver"
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
   if [ -z "$pr_url" ]; then
