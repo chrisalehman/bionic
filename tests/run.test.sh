@@ -193,6 +193,9 @@ RT_TF="$(printf '%s\n' "$RT_DRY" | awk -F'\t' '$1 ~ /\.test\.sh$/ { print $1 }')
 expect_contains "TM8 this tree's timed files hold its clocks against their targets" "time-target-2.test.sh" "$RT_TF"
 expect_eq "TM8b …and none of the files whose rows count, so a change that adds starts is caught by the whole run" "" \
   "$(printf '%s\n' "$RT_TF" | /usr/bin/grep -x -e time-target.test.sh -e hook-timeout.test.sh -e speed.test.sh || true)"
+RT_ROWS="$(cd "$REPO" && bash tests/run.sh --dry-run 2>&1 | awk -F'\t' '$1 ~ /\.test\.sh$/ { n++; if ($2 !~ /^[0-9]+$/) m++ } END { print n + 0 "|" m + 0 }')"
+expect_eq "TM9 every untimed test file of this tree has its seconds in tests/timing.tsv, so none launches last for want of a row (files|without)" \
+  "$(( $(ls "$REPO"/tests/*.test.sh | wc -l) - $(printf '%s\n' "$RT_TF" | grep -c .) ))|0" "$RT_ROWS"
 
 section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"
