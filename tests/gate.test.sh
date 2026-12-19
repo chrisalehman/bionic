@@ -1462,10 +1462,16 @@ expect_eq "QU.3 a look reads the same requests with the two thousand kept as wit
   "${QU_B#* } ${QU_B#* }|yes" "${QU_B#* } ${QU_A#* }|$(awk -v b="${QU_B%% *}" -v a="${QU_A%% *}" 'BEGIN { if (a + 0 <= 3 * b + 0.01) print "yes" }')"
 read -r QU_H < "$BIONIC_GATE_DIR/head"; QU_HN=''
 for i in $(seq 1 "$QN"); do [ "$(req_of "w$i")" != "$QU_H" ] || QU_HN="w$i"; done
-qu_h0="$(grep -c '^look$' "$D/$QU_HN.count" 2>/dev/null)"
+# qu_at — each waiter's count lines so far; qu_to <name> — the polls it slept after them to its last look under the lock
+qu_at() { local i; for i in $(seq 1 "$QN"); do printf 'w%s %s\n' "$i" "$(wc -l < "$D/w$i.count" 2>/dev/null | tr -d ' ')"; done > "$D/qu.at"; }
+qu_to() {
+  awk -v n="$(awk -v w="$1" '$1 == w { print $2 + 0 }' "$D/qu.at")" 'NR > n + 0 && $1 == "look" { c++ }
+    NR > n + 0 && $1 == "scan" { s = c + 0; seen = 1 } END { print (seen ? s : "none") }' "$D/$1.count" 2>/dev/null
+}
+qu_at
 busy 3.1; world_tick 1; wait_for 20 has "$QU_HN.rc"   # room for one: 3.2 less 3.1
 expect_eq "QU.4 room for one comes: the request the head file names ($QU_HN) is admitted at its next poll (rc|polls slept since, at most one)" \
-  "0|yes" "$(rc_of "$QU_HN")|$([ $(( $(grep -c '^look$' "$D/$QU_HN.count" 2>/dev/null) - ${qu_h0:-0} )) -le 1 ] && echo yes)"
+  "0|yes" "$(rc_of "$QU_HN")|$(qu_to "$QU_HN" | awk '$1 ~ /^[0-9]+$/ && $1 <= 1 { print "yes" }')"
 busy 16; world_tick 1; release "$QU_HN"
 QU_S='' QU_SN=''
 for i in $(seq 1 "$QN"); do
@@ -1473,14 +1479,14 @@ for i in $(seq 1 "$QN"); do
   [ -n "$QU_S" ] && [ "$r" -ge "$QU_S" ] || { QU_S="$r"; QU_SN="w$i"; }
 done
 wait_for 20 stopped_free "$(cat "$D/$QU_SN.pid")"
-for i in $(seq 1 "$QN"); do printf 'w%s %s\n' "$i" "$(grep -c '^look$' "$D/w$i.count" 2>/dev/null)"; done > "$D/qu.at"
+qu_at
 QU_W=$(( QN - 2 ))   # waiting, less the head
 busy 3.1; world_tick 1
-qu_any() { local i; for i in $(seq 1 "$QN"); do has "w$i.rc" && { QU_P="w$i"; return 0; }; done; return 1; }
+qu_any() { local i; for i in $(seq 1 "$QN"); do [ "w$i" != "$QU_HN" ] && has "w$i.rc" && { QU_P="w$i"; return 0; }; done; return 1; }
 QU_P=''; wait_for 180 qu_any
-qu_since="$(awk -v n="$QU_P" -v c="$(grep -c '^look$' "$D/$QU_P.count" 2>/dev/null)" '$1 == n && n != "" { print c - $2 }' "$D/qu.at")"
+qu_since="$( [ -z "$QU_P" ] || qu_to "$QU_P")"
 expect_eq "QU.5 the next head ($QU_SN) stopped with room for one: a waiter passes it and is admitted within three times N polls, N = $QU_W (rc|passed=|within, $qu_since polls)" \
-  "0|$QU_S|yes" "$(rc_of "$QU_P")|$(field "$(id_of "$QU_P")" passed)|$([ -n "$qu_since" ] && [ "$qu_since" -le $(( 3 * QU_W + 3 )) ] && echo yes)"
+  "0|$QU_S|yes" "$(rc_of "$QU_P")|$(field "$(id_of "$QU_P")" passed)|$(printf '%s\n' "$qu_since" | awk -v b=$(( 3 * QU_W + 3 )) '$1 ~ /^[0-9]+$/ && $1 <= b { print "yes" }')"
 cont_tree "$(cat "$D/$QU_SN.pid")"
 reap
 
