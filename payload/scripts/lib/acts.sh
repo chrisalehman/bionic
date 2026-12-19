@@ -63,12 +63,12 @@ session-poker.sh stop-run	free	stop a detached run	start the run again	-
 session-poker.sh tick	free	run the tick	none needed: it reads and asks only	-
 session-poker.sh duty	free	print the duty last named	-	-
 session-poker.sh interval	free	print the interval	-	-
-close-out.sh run	free	close the run: tag the release the person approved, delete merged task branches, wipe .bionic/tmp and archive the run	a deleted task branch is merged, so git branch <name> <its commit> puts it back; a pushed tag is taken down only by the person; .bionic/tmp held nothing kept; the archive stands	-
+close-out.sh run	free	close the run: tag the release the person approved, delete merged task branches, wipe .bionic/tmp and archive the run	a deleted task branch is merged, so one command each puts it back; git branch <name> <its commit>; a pushed tag is taken down only by the person; .bionic/tmp held nothing kept; the archive stands	-
 close-out.sh check	free	check whether the run can close	-	-
 close-out.sh closed-form	free	print the closed form	-	-
 spawn-worktree.sh create	free	make a task tree and branch	spawn-worktree.sh remove <tree>	-
-spawn-worktree.sh remove	free	remove a task tree, keeping its branch	spawn-worktree.sh create from the branch	-
-spawn-worktree.sh mark	free	mark a tree	spawn-worktree.sh mark again	-
+spawn-worktree.sh remove	free	remove a task tree, keeping its branch	git worktree add <tree> <branch>	-
+spawn-worktree.sh mark	free	mark a tree	mark the tree again for the writer it had	-
 spawn-worktree.sh land	free	land a row on the working branch	a row that reverts it	-
 spawn-worktree.sh ready	free	queue a row'"'"'s landing	session-poker.sh withdraw <row>	-
 spawn-worktree.sh check	free	check a row	-	-
@@ -87,6 +87,45 @@ acts_row() {
     return 0
   done <<< "$ACTS_TABLE"
   return 1
+}
+
+# acts_undo <row> [<placeholder>=<words>...] -> the row's undo on stdout, each placeholder filled by the words the caller read;
+# 1 when the row has none. A clause (`; `-split) that begins with git or a command file is a command: one line, each value
+# quoted for the shell (unless ACTS_QUOTED is set, the caller having quoted them) and a command file written as
+# `bash <plugin root>/<its directory>/<file>`. It is written again, a line each, when a placeholder comes round again, so
+# the close names every branch it deleted. Any other clause is words, said first, in one line.
+acts_undo() {
+  local c rest t seen k v a f isc words="" cmds="" got l
+  acts_row "${1:-}" && [ "$ACTS_UNDO" != - ] && bionic_need roots.sh plugin_root || return 1
+  shift
+  rest="$ACTS_UNDO"
+  while [ -n "$rest" ]; do
+    c="${rest%%; *}"
+    if [ "$c" = "$rest" ]; then rest=""; else rest="${rest#*; }"; fi
+    case "$c" in git\ *|session-poker.sh*|close-out.sh*|spawn-worktree.sh*) isc=1 ;; *) isc="" ;; esac
+    t="$c"; seen="|"; got=""
+    for a in "$@"; do
+      k="${a%%=*}"; v="${a#*=}"
+      case "$c" in *"$k"*) ;; *) continue ;; esac
+      case "$seen" in *"|$k|"*) got="$got$t"$'\n'; t="$c"; seen="|" ;; esac
+      [ -z "$isc" ] || [ -n "${ACTS_QUOTED:-}" ] || v="$(printf '%q' "$v")"
+      t=${t//"$k"/"$v"}
+      seen="$seen$k|"
+    done
+    got="$got$t"$'\n'
+    while IFS= read -r l; do
+      [ -n "$l" ] || continue
+      if [ -z "$isc" ]; then words="${words:+$words; }$l"; continue; fi
+      f="${l%% *}"
+      case "$f" in
+        session-poker.sh) l="bash $(printf '%q' "$(plugin_root)/hooks/$f")${l#"$f"}" ;;
+        close-out.sh|spawn-worktree.sh) l="bash $(printf '%q' "$(plugin_root)/scripts/$f")${l#"$f"}" ;;
+      esac
+      cmds="$cmds$l"$'\n'
+    done <<< "$got"
+  done
+  [ -z "$words" ] || printf '%s\n' "$words"
+  printf '%s' "$cmds"
 }
 
 # acts_names [ask|lead|free] -> each row's name, of that kind when named.
