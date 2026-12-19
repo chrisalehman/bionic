@@ -432,6 +432,80 @@ while IFS='|' read -r what want; do
   expect_eq "G8.host2 …and grant_reserved still reads it as leaving the machine" "leaves-the-machine" "$(call grant_reserved Bash "$what")"
 done <<< "$G8_HOST"
 expect_eq "G8.host3 a command that leaves no machine changes no host" "none|" "$(g8_host 'git status')|$(call grant_reserved Bash 'git status')"
+# fails-when: a gh command outside pr, issue, release, repo and api that changes the host runs unasked, a read of the
+# installed gh (2.97.0) asks, or a gh command the list of reads does not know passes.
+G8_GH="gh agent-task create x|change
+gh agent-task list|none
+gh alias set co 'pr checkout'|change
+gh alias list|none
+gh attestation verify f -o o|none
+gh browse 12|none
+gh cache delete --all|change
+gh cache list|none
+gh co 3|none
+gh pr checkout 3|none
+gh codespace delete --all|change
+gh codespace list|none
+gh completion -s bash|none
+gh config set editor vim|change
+gh config get editor|none
+gh copilot|change
+gh discussion create|change
+gh discussion list|none
+gh extension install o/r|change
+gh extension list|none
+gh gist create f|change
+gh gist view 1|none
+gh gpg-key delete 1|change
+gh gpg-key list|none
+gh label create x|change
+gh label list|none
+gh licenses|none
+gh org list|none
+gh preview prompter|change
+gh project item-add 1|change
+gh project item-list 1|none
+gh release download v1|none
+gh release upload v1 f|change
+gh repo clone o/r|none
+gh repo set-default o/r|none
+gh repo autolink create a b|change
+gh repo autolink list|none
+gh repo license view mit|none
+gh ruleset list|none
+gh run rerun 1|change
+gh run cancel 1|change
+gh run view 1|none
+gh run watch 1|none
+gh search repos x|none
+gh secret set X|change
+gh secret delete X|change
+gh secret list|none
+gh skill install o/r|change
+gh skill list|none
+gh ssh-key add k|change
+gh ssh-key list|none
+gh status|none
+gh variable set X|change
+gh variable get X|none
+gh workflow run ci.yml|change
+gh workflow enable ci.yml|change
+gh workflow list|none
+gh -R o/r secret set X|change
+gh -R o/r run list|none
+gh SECRET SET X|change
+gh --version|none
+gh help pr|none
+gh frobnicate list|change
+gh frobnicate|change
+gh run view 1 | cat|none
+gh secret set X && gh run view 1|change"
+while IFS='|' read -r what want; do
+  expect_eq "G8.gh '$what' is $want on the host" "$want" "$(g8_host "$what")"
+done <<< "$G8_GH"
+expect_eq "G8.gh2 a gh write outside the five groups is read as leaving the machine, a read of one is reserved by nothing" \
+  "leaves-the-machine||leaves-the-machine||" \
+  "$(call grant_reserved Bash 'gh secret set X')|$(call grant_reserved Bash 'gh run view 1')|$(call grant_reserved Bash 'gh workflow run ci.yml')|$(call grant_reserved Bash 'gh run list')|$(call grant_reserved Bash 'gh --version')"
 
 section "§G10 the answer log is in no workspace"
 

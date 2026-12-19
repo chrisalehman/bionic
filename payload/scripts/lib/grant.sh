@@ -665,7 +665,10 @@ grant_gh_call() {
   _grant_gh_words "$@"
 }
 
-# _grant_gh_reads <words after gh> -> 0 when the call only reads.
+# _grant_gh_reads <words after gh> -> 0 when the call only reads; the one list of gh calls that pass unasked, every
+# other gh call asks as a host change. Read from gh 2.97.0 (`gh help reference`): a read looks, lists, downloads or
+# checks out, and changes nothing on the host. The five groups pr, issue, release, repo and api were reserved whole
+# before this list stood alone, so a read of one stays reserved.
 _grant_gh_reads() {
   local m=""
   if [ "$GRANT_GH_SUB" = api ]; then
@@ -682,7 +685,18 @@ _grant_gh_reads() {
     return 1
   fi
   case "$GRANT_GH_SUB:$GRANT_GH_VERB" in
-    pr:view|pr:list|pr:checks|pr:diff|pr:status|issue:view|issue:list|issue:status|release:view|release:list|repo:view|repo:list) return 0 ;;
+    repo:autolink|repo:deploy-key|repo:gitignore|repo:license)
+      case "${GRANT_GH_ARGS%%"$GIT_ARGV_US"*}" in list|view) return 0 ;; esac
+      return 1 ;;
+    :*|attestation:*|browse:*|co:*|completion:*|help:*|licenses:*|search:*|status:*) return 0 ;;
+    agent-task:list|agent-task:view|alias:list|cache:list|codespace:list|codespace:logs|codespace:view) return 0 ;;
+    config:get|config:list|discussion:list|discussion:view|extension:browse|extension:list|extension:search) return 0 ;;
+    gist:clone|gist:list|gist:view|gpg-key:list|issue:list|issue:status|issue:view|label:list|org:list) return 0 ;;
+    pr:checkout|pr:checks|pr:diff|pr:list|pr:status|pr:view|project:field-list|project:item-list|project:list|project:view) return 0 ;;
+    release:download|release:list|release:verify|release:verify-asset|release:view) return 0 ;;
+    repo:clone|repo:list|repo:read-dir|repo:read-file|repo:set-default|repo:view) return 0 ;;
+    ruleset:check|ruleset:list|ruleset:view|run:download|run:list|run:view|run:watch|secret:list) return 0 ;;
+    skill:list|skill:preview|skill:search|ssh-key:list|variable:get|variable:list|workflow:list|workflow:view) return 0 ;;
   esac
   return 1
 }
@@ -729,10 +743,14 @@ _grant_reserved_segment() {
     case "$tool" in
       gh)
         _grant_gh_words "$@"
-        case "$GRANT_GH_SUB" in
-          pr|issue|release|repo|api) _GRANT_CAT=leaves-the-machine; ! _grant_gh_reads "$@" || _GRANT_READS=1 ;;
-          auth) _GRANT_CAT=credentials ;;
-        esac
+        if [ "$GRANT_GH_SUB" = auth ]; then
+          _GRANT_CAT=credentials
+        elif _grant_gh_reads "$@"; then
+          _GRANT_READS=1
+          case "$GRANT_GH_SUB" in pr|issue|release|repo|api) _GRANT_CAT=leaves-the-machine ;; esac
+        else
+          _GRANT_CAT=leaves-the-machine
+        fi
         ;;
       npm|pnpm|yarn)
         verb="$(_grant_verb "$@")"
