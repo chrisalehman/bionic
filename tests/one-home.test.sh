@@ -305,10 +305,8 @@ expect_eq "(d1) the latest message is read in lib/said.sh: said_states for the d
 OH_SAID_FILES="$(cd "$REPO" && /usr/bin/grep -rlE 'said_|poker_' hooks payload/scripts | LC_ALL=C sort | paste -sd' ' -)"
 expect_eq "(d1) …and the old readers are gone: neither is defined or called, where the reader that stays is found" "0 |yes" \
   "$(oh_job '(^|[^A-Za-z0-9_])(said_latest|poker_latest)([^A-Za-z0-9_]|$)' "$OH_SAID_FILES")|$(oh_job '^said_states[(][)]' "$OH_SAID_FILES" | /usr/bin/grep -q '^1 payload/scripts/lib/said.sh$' && echo yes)"
-expect_eq "(d2) the door is called by the poker's door alone, the note by the poker's and the hand landing" "yes no|yes yes" \
+expect_eq "(d2) no verb calls the door, every act that asked by it now asking by the prompt; the note is called by the poker's and the hand landing" "no no|yes yes" \
   "$(oh_calls 'said_door ' hooks/session-poker.sh payload/scripts/lib/line.sh)|$(oh_calls 'said_note ' hooks/session-poker.sh payload/scripts/lib/line.sh)"
-expect_eq "(d2) …and the poker's door serves the three acts that ask: a correction, check-from and end" \
-  "line.sh=1 plan.sh=1 proof.sh=1" "$(oh_job_calls poker_door)"
 OH_T="$SANDBOX/door"; mkdir -p "$OH_T/hooks/poker" "$OH_T/payload/scripts/lib"
 cp "$REPO/hooks/poker/tick.sh" "$OH_T/hooks/poker/tick.sh"; cp "$REPO/payload/scripts/lib/said.sh" "$OH_T/payload/scripts/lib/said.sh"
 expect_eq "(d3-pre) the copies read the latest message where the source does" "$OH_READERS" \

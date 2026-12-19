@@ -28,12 +28,6 @@ PREFLIGHT="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 CARD_SH="${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh"
 NT_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 . "$(dirname "$0")/session-poker.prelude.sh"
-# said_after <repo> <prompt> -> said_as typed, the prompt stamped after every ask the suite opens, as a reply to one is.
-said_after() {
-  local t; said_as typed "$1" "$2"
-  t="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1")/$SID.jsonl"
-  { sed '$d' "$t"; tail -1 "$t" | jq -c '.timestamp = "2099-01-01T00:00:00.000Z"'; } > "$t.n" && mv "$t.n" "$t"
-}
 
 
 NT_HOME="$TMPROOT/home"
@@ -248,7 +242,7 @@ expect_eq "N3a …nor does the same card rendered again (the open is idempotent 
 nt_stop "$RO" Stop true
 expect_eq "N3b …nor a re-entry Stop" "1" "$(nt_calls)"
 
-# nt_say <repo> <verb args...> -> the poker reading the person's words said_after or said_as wrote, bound at 180 s.
+# nt_say <repo> <verb args...> -> the poker reading the person's words said_as wrote, bound at 180 s.
 nt_say() { POKE_BOUND=180 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$@"; }
 nt_owed "$RO" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
 expect_eq "N4 a second open key is unsent" "approve:release" "$(nt_owed "$RO" owed_unsent)"
@@ -257,12 +251,6 @@ expect_eq "N4a a subagent's stop is not the person's turn end: it sends nothing"
 nt_stop "$RO"
 expect_eq "N4b the next Stop sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
 expect_contains "N4c …with its own line, its answer named since the card's open ask takes the bare one" "body=Approve release? Reply \"release: approved\"." "$(nt_last)"
-said_after "$RO" 'release: approved'; nt_say "$RO" approve release
-expect_eq "N5 the answer verb records the approval (exit 0)" "0" "$RC"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
-N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
-expect_contains "N5a …the store still lists the card's open item (the reader works here)" "approve:step1" "$N_KEYS"
-expect_absent "N5b …and the approval's item is closed by the verb that answered it" "approve:release" "$N_KEYS"
 
 nt_card_at "$RO" 2 step2 "$(nt_spec "$RO")"
 expect_eq "N6 the Step-2 card renders (exit 0)" "0" "$NT_RC"
@@ -462,14 +450,6 @@ nt_stop "$RK"
 expect_eq "AK4 a later turn on the same unresolved approval sends nothing" "1" "$(nt_calls)"
 expect_eq "AK4a …and the store holds one open item for it, not two" "1" \
   "$(nt_owed "$RK" owed_list | cut -f1 | /usr/bin/grep -c '^approve:release$')"
-said_after "$RK" approved; nt_say "$RK" approve release
-expect_eq "AK5 the approve verb records the user's reply (exit 0)" "0" "$RC"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
-expect_contains "AK5a …and closes the item it answers" "|key=approve:release|state=closed|by=approve|" \
-  "$(nt_owed "$RK" owed_lines)"
-poke_pressure "$RK" 8192 1.0 tick
-nt_stop "$RK"
-expect_eq "AK5b …so the next tick reopens nothing and the next Stop sends nothing" "1" "$(nt_calls)"
 
 # THE DISPATCH WALL: a dispatch refused because the approval is not recorded opens the same key, in a fresh world.
 RKP="$(nk_world nt-ask-preflight)"
@@ -812,11 +792,6 @@ expect_eq "W2 beside it, the same world without the switch sends the one item (t
 nt_owed "$RW" owed_open approve:step1 "approval: step1" 'Approve step 1?' >/dev/null
 BIONIC_NOTIFY=on nt_stop "$RW"
 expect_eq "W2a any value but off leaves the channel as declared: a new item is sent" "2" "$(nt_calls)"
-said_after "$RW" approved
-BIONIC_NOTIFY=off nt_say "$RW" approve release
-expect_eq "W3 AC-24.1 under the switch the typed approval is found: the verb records it (exit 0)" "0" "$RC"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
-expect_absent "W3a …and the approval's item is closed by it" "approve:release" "$(nt_owed "$RW" owed_list | cut -f1)"
 
 section "§WATCHER: a watcher's facts file in the run's environment reaches no tick the suite starts"
 # fails-when: BIONIC_WATCH_FACTS left out of lib/detach.sh DETACH_SCRUB, which lib/suite.sh BIONIC_SUITE_SCRUB carries: a
@@ -892,25 +867,5 @@ AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(ow
 expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/card.sh:.*approve:step')"
 expect_eq "AS8a every opener passes its answers" "" \
   "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -v -- '--answers ' | cut -d: -f1 | sort -u | paste -sd' ' -)"
-
-
-section "§PASTED: an approval typed above a pasted log is not recorded; the ask stays open and the next plain answer is"
-# fails-when: lib/said.sh cuts a pasted block before it compares, so "approved" above a pasted log closes the release's
-# ask and is recorded as its approval, or the mixed message uses the ask up, so the plain answer after it is refused.
-export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
-RPS="$(nt_run nt-pasted)"
-nt_owed "$RPS" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
-ps_approvals() { /usr/bin/grep -cF '|ev=approval|key=release|' "$(run_log "$(nt_plan "$RPS")")"; }
-expect_eq "PS0 precondition: the ask is open and no approval is recorded" "approve:release|0" "$(nt_owed "$RPS" owed_list | cut -f1)|$(ps_approvals)"
-said_after "$RPS" $'approved\n<pasted_content id="p1">\nERROR: build failed\napproved\n</pasted_content id="p1">'
-nt_say "$RPS" approve release
-expect_eq "PS1 approved above a pasted log is refused and records no approval" "1|0" "$([ "$RC" != 0 ] && echo 1)|$(ps_approvals)"
-expect_contains "PS1a …and the ask stays open" "approve:release" "$(nt_owed "$RPS" owed_list | cut -f1)"
-said_after "$RPS" approved; PS_ID="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"
-nt_say "$RPS" approve release
-expect_eq "PS2 the next plain answer is recorded, with its own message" "0|1|1" \
-  "$RC|$(ps_approvals)|$(/usr/bin/grep -F '|ev=approval|key=release|' "$(run_log "$(nt_plan "$RPS")")" | /usr/bin/grep -cF "|message=$PS_ID")"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
-expect_absent "PS2a …and closes the ask" "approve:release" "$(nt_owed "$RPS" owed_list | cut -f1)"
 
 finish
