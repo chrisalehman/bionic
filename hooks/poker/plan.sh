@@ -2375,7 +2375,7 @@ RR_AGAINST_EOF
       exit 1
     fi
 
-    # The regression is `proof_whole_text`'s line: green at a green run, or in its place when its reds ran green since.
+    # The regression is `proof_whole_text`'s line: green at a green run, or in its place when no red stands.
     RR_TREG="$RR_WHOLE"
     case "$RR_TREG" in
       *" not since"*) RR_TREG="✖️ whole suite: $RR_TREG" ;;

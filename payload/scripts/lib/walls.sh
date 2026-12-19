@@ -3154,8 +3154,6 @@ here, and any other run at a settled head is the person's to ask for."
         case "$_bsg_seg" in subagent_type=*) _bsg_role="${_bsg_seg#subagent_type=}"; break ;; esac
       done
     fi
-    #     A row with status unplaced names no role: the payload agent_type answers. Any other empty role admits.
-    case "$_bsg_pick" in *"|status=unplaced|"*) [ -n "$_bsg_role" ] || _bsg_row=0 ;; esac
     if [ "$_bsg_row" -eq 1 ]; then
       _bsg_whence="Your roster row names you $_bsg_role"
     else
