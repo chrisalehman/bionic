@@ -1269,9 +1269,9 @@ reap
 
 stop_tree() { local c; kill -STOP "$1" 2>/dev/null; for c in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$c"; done; }
 cont_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do cont_tree "$c"; done; kill -CONT "$1" 2>/dev/null; }
-stopped_free() {  # <pid> — its tree stopped while it holds no lock of the gate's
+stopped_free() {  # <pid> — its tree stopped while it holds no lock of the gate's; else let run till wait_for's next try
   stop_tree "$1"; [ -d "$BIONIC_GATE_DIR/lock" ] || return 0
-  cont_tree "$1"; sleep 0.03; return 1
+  cont_tree "$1"; return 1
 }
 
 section "§TURN-REAL — askers whose orders differ all end admitted, those that agree keep their order, and a stopped head is passed when the run before it ends"
