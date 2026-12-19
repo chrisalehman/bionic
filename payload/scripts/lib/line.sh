@@ -2189,8 +2189,7 @@ _line_cut_lint() {  # <root> <base> <candidate> <run log> -> `CUT <file> § <tit
       IFS=$'\t' read -r _ _ _ _ _ cf ct gw red <<< "$row"
       if [ "$gw" != - ]; then
         p="${gw%%:*}"; fn=""; case "$gw" in *:*) fn="${gw#*:}" ;; esac
-        case "$fn" in *[!A-Za-z0-9_]*) why="its gone-with code ${gw} is not <path>:<function>" ;; esac
-        [ -n "$why" ] || ! _line_defines "$root" "$cand" "$p" "$fn" || why="its gone-with code ${gw} stands in the candidate"
+        ! _line_defines "$root" "$cand" "$p" "$fn" || why="its gone-with code ${gw} stands in the candidate"
         [ -n "$why" ] || _line_defines "$root" "$base" "$p" "$fn" || why="its gone-with code ${gw} is not in the base, so the change deleted no such code"
       elif ! LC_ALL=C awk -F'\t' -v f="$cf" -v t="$ct" '
           function same(a, b) { return index(a, b) == 1 && length(a) == length(b) } same($1, f) && same($2, t) { h = 1; exit } END { exit !h }' <<< "$now"; then

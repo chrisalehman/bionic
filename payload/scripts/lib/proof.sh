@@ -3096,12 +3096,13 @@ proof_cuts_lines() {
       if (F2 !~ /^[^ \t]+\.test\.sh$/) return what "'"'"'s file is a suite, <name>.test.sh"
       return T2 == "" ? what " names its section'"'"'s title" : "" }
     function word(v, what) { return (v == "" || v ~ /[ \t]/) ? what " is one path, with no blank" : "" }
+    function code(v) { return (index(v, ":") && substr(v, index(v, ":") + 1) !~ /^[A-Za-z0-9_]+$/) ? "its gone-with code is <path>[:<function>], the function letters, digits and underscores" : word(v, "its gone-with code") }
     function form(k,   g, f, e, file, title, fault, cf, ct) {
       S = substr($0, length(k) + 2); sub(/^[ \t]+/, "", S); sub(/[ \t]+$/, "", S)
       g = index(S, " · gone-with: "); f = index(S, " · fault: ")
       if (k == "cut" && g && (!f || g < f)) {
         take(" · gone-with: ")
-        if ((e = sect(HEAD, "a cut")) != "" || (e = word(S, "its gone-with code")) != "") return "bad\t" e
+        if ((e = sect(HEAD, "a cut")) != "" || (e = code(S)) != "") return "bad\t" e
         return "cut\t" F2 "\t" T2 "\t-\t-\t-\t" S "\t-"
       }
       if (!take(" · fault: ")) return "bad\ta " k " names its fault (` · fault: `)" (k == "cut" ? " or the code it went with (` · gone-with: `)" : "")
