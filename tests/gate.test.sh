@@ -70,6 +70,14 @@ if [ "${COUNT:-0}" = 1 ]; then   # <name>.count: lock, scan, look
   _gate_scan() { echo scan >> "$d/$n.count"; _c_scan; }
   sleep() { [ "$1" != "$BIONIC_GATE_POLL" ] || echo look >> "$d/$n.count"; command sleep "$@"; }
 fi
+if [ "${OLD:-0}" = 1 ]; then   # an asker of a build without the pass: it writes the head it finds, and counts nothing
+  eval "_o_decide() $(declare -f _gate_decide | sed 1d)"
+  _gate_decide() { _o_decide "$1"; set -- $?; [ -z "${_G_LOOK:-}" ] || printf '%s\n' "$_G_LOOK" > "$_GD/head"; _G_LOOK=''; return "$1"; }
+fi
+[ "${ORDER:-}" != work-first ] || _gate_head() {   # the order of a build that served work ahead of follow
+  printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" 'NF >= 3 { if ($1 == "whole") { if (unf > 0) next; r = 0 }
+    else r = ($1 == "landing" ? 1 : ($1 == "work" ? 2 : 3)); print r, $2, $3 }' | sort -n -k1,1 -k2,2 -k3,3 | awk 'NR == 1 { print $3 }'
+}
 if [ "${RUNNER:-0}" = 1 ]; then
   gate_ask_here gate-id "$kind" "$key" --within "$within" 2>"$d/$n.err"; rc=$?; id="$GATE_ASK_ID"
   [ "$rc" != 75 ] || gate_refusal "$kind" "$key" > "$d/$n.refusal"
@@ -1192,6 +1200,119 @@ wait_for 20 hd_more
 expect_eq "HD.5 q3 and q4 behind the new head q2 take no further lock over eight looks" "$hd_c" "$(hd_counts q3 q4)"
 release hh; wait_for 20 has q2.rc
 expect_eq "HD.6 the holder ended: q2 is admitted, q3 and q4 wait (q2|q3 q4)" "0|none none" "$(rc_of q2)|$(rc_of q3) $(rc_of q4)"
+reap
+
+# plant <id> <kind> <key> <pid> — a waiting request as any version files it, held by <pid>, asked at the clock
+plant() {
+  mkdir -p "$BIONIC_GATE_DIR/requests"
+  printf 'key=%s\nkind=%s\nwho=%s:planted\ntree=%s\nasked=%s\nholder=%s:%s\n' "$3" "$2" "$WORLD_SID" "$D" \
+    "$(cat "$BIONIC_NOW_FILE")" "$4" "$(_slots_since "$4")" > "$BIONIC_GATE_DIR/requests/$1"
+}
+looker() {  # <id> — LK, a live holder that only looks: looked= at the clock each poll, never an admission
+  mkdir -p "$BIONIC_GATE_DIR/requests"
+  ( while :; do printf 'looked=%s\n' "$(cat "$BIONIC_NOW_FILE")" >> "$BIONIC_GATE_DIR/requests/$1"; sleep 0.05; done ) &
+  LK=$!; BG="$BG $(own_pid "$LK")"
+}
+busy() { printf '%s\n' "$1" > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; }
+tu_looks() { local c; c="$(grep -c '^look$' "$D/$1.count" 2>/dev/null)"; [ "${c:-0}" -ge "$2" ]; }
+
+section "§TURN — a turn not taken is lost: with nothing admitted and room for the asker, a request ahead left unadmitted for three of its looks is passed over, the limits never"
+# fails-when: a request ahead that never admits itself holds the asker for ever, or is passed before the asker's third
+# look, or while a request is admitted, or with no room for the asker; a request that takes its turn is passed; a dead
+# holder is passed instead of ended.
+fresh turn-first
+world_machine 8 8192 30 0.3; world_cost k 30
+looker 1; plant 1 follow f.test.sh "$LK"; world_tick 1
+COUNT=1 ask_bg a work k 600; wait_for 20 has a.rc
+expect_eq "TU.1 a live request ahead that only looks is passed at the asker's third look, and the asker is admitted (rc|passed=|polls slept)" \
+  "0|1|2" "$(rc_of a)|$(field "$(id_of a)" passed)|$(grep -c '^look$' "$D/a.count" 2>/dev/null)"
+expect_regex "TU.2 the asker says which request it passed and why" \
+  'request 2 passes request 1 \(follow f\.test\.sh\): untaken for three looks, nothing admitted, room for 2' "$(cat "$D/a.err" 2>/dev/null)"
+kill_tree "$LK"; wait_for 20 dead "$(cat "$D/a.pid")"
+sh -c 'exit 0' & tu_dead=$!; wait "$tu_dead"; plant 3 work d.test.sh "$tu_dead"
+sleep 600 & tu_w=$!; BG="$BG $(own_pid "$tu_w")"; plant 4 whole tests/run.sh "$tu_w"
+world_tick 1; ask_bg e work k 600; wait_for 20 has e.rc
+expect_eq "TU.3 a whole ask filed as v2.12.0 files it, next and never taken, is passed and the asker admitted (rc|its passed= lines)" \
+  "0|passed=4" "$(rc_of e)|$(grep '^passed=' "$BIONIC_GATE_DIR/requests/$(id_of e)" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "TU.4 a dead holder is ended as before: the admitted request whose asker exited is reaped (rc=)" "137" "$(field 2 rc)"
+reap
+
+fresh turn-room
+world_machine 4 4096 30 16; busy 16; world_cost k 30
+looker 1; plant 1 follow f.test.sh "$LK"; tu_l1="$LK"; world_tick 1
+BUSY_FILE="$D/busy" COUNT=1 HOLD=1 ask_bg a work k 600; wait_for 20 tu_looks a 8
+expect_eq "TU.5 no room for the asker: over eight looks it passes nothing and is not admitted (rc|passed=)" \
+  "none|" "$(rc_of a)|$(field "$(req_of a)" passed)"
+busy 1.0; world_tick 1; wait_for 20 has a.rc
+expect_eq "TU.6 room comes and the request ahead stays untaken: it is passed and the asker admitted (rc|passed=)" \
+  "0|1" "$(rc_of a)|$(field "$(id_of a)" passed)"
+looker 3; plant 3 follow g.test.sh "$LK"; tu_l3="$LK"; world_tick 1
+BUSY_FILE="$D/busy" COUNT=1 HOLD=1 ask_bg b work k 600; wait_for 20 tu_looks b 8
+expect_eq "TU.7 with a request admitted nothing is passed, however long the wait (b|its passed=|a)" \
+  "none||0" "$(rc_of b)|$(field "$(req_of b)" passed)|$(rc_of a)"
+world_tick 1; release a; wait_for 20 has b.rc
+expect_eq "TU.8 that request ended: the one ahead, still untaken, is passed and the asker admitted (rc|passed=)" \
+  "0|3" "$(rc_of b)|$(field "$(id_of b)" passed)"
+kill_tree "$tu_l1"; kill_tree "$tu_l3"; busy 16; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg h work k 600; wait_for 20 asked_by h; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg c work k 600; wait_for 20 asked_by c; world_tick 1; release b; wait_for 20 looked h c
+busy 1.0; world_tick 1; wait_for 20 has h.rc; wait_for 20 looked c
+expect_eq "TU.9 a request ahead that takes its turn in time is never passed: it goes first (h|c|c's passed=)" \
+  "0|none|" "$(rc_of h)|$(rc_of c)|$(field "$(req_of c)" passed)"
+world_tick 1; release h; wait_for 20 has c.rc
+expect_eq "TU.10 it ended: the one behind is admitted, never having passed it (c|passed=)" "0|" "$(rc_of c)|$(field "$(id_of c)" passed)"
+release c
+reap
+
+stop_tree() { local c; kill -STOP "$1" 2>/dev/null; for c in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$c"; done; }
+cont_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do cont_tree "$c"; done; kill -CONT "$1" 2>/dev/null; }
+stopped_free() {  # <pid> — its tree stopped while it holds no lock of the gate's
+  stop_tree "$1"; [ -d "$BIONIC_GATE_DIR/lock" ] || return 0
+  cont_tree "$1"; sleep 0.03; return 1
+}
+
+section "§TURN-REAL — askers whose orders differ all end admitted, those that agree keep their order, and a stopped head is passed when the run before it ends"
+# A request's order is its asker's own: OLD=1 is a build without the pass, ORDER=work-first the order of a build that
+# served work ahead of follow. fails-when: two waits ordered differently wait on each other for ever; an asker passes
+# one ahead of it that agrees with it and is passing too; a head whose asker has stopped holds the others for ever.
+fresh turn-real
+world_machine 8 8192 30 16; busy 16; world_cost k 30
+BUSY_FILE="$D/busy" OLD=1 ORDER=work-first HOLD=1 ask_bg y follow f.test.sh 600; wait_for 20 asked_by y; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg x work k 600; wait_for 20 asked_by x; world_tick 1; wait_for 20 looked x y
+busy 0.3; world_tick 1; wait_for 20 has x.rc
+expect_eq "TR.1 a follow ask whose build serves work first, then a work ask of this one: the work ask passes the follow and is admitted, the other waits (x|y|x's passed=)" \
+  "0|none|$(req_of y)" "$(rc_of x)|$(rc_of y)|$(field "$(id_of x)" passed)"
+world_tick 1; release x; wait_for 20 has y.rc
+expect_eq "TR.2 one side with the pass is enough: once that run ends the other is admitted (y)" "0" "$(rc_of y)"
+release y; busy 16; world_tick 1
+for a in h1:follow:f1 h2:follow:f2 A:follow:f3 g:work:k; do
+  set -- "${a%%:*}" "$(printf '%s' "$a" | cut -d: -f2)" "${a##*:}"
+  if [ "${1#h}" != "$1" ]; then BUSY_FILE="$D/busy" ORDER=work-first HOLD=1 ask_bg "$@" 600; else BUSY_FILE="$D/busy" HOLD=1 ask_bg "$@" 600; fi
+  wait_for 20 asked_by "$1"; world_tick 1
+done; wait_for 20 looked h1 h2 A g
+TR_FIRST='' TR_SEQ=''
+tr_any() { local n; for n in "$@"; do has "$n.rc" && { TR_FIRST="$n"; return 0; }; done; return 1; }
+tr_turns() {  # <name>... — each admitted in its turn, TR_SEQ in that order, and ended, until none is left or admitted
+  local n
+  while [ "$#" -gt 0 ] && wait_for 20 tr_any "$@"; do
+    TR_SEQ="$TR_SEQ $TR_FIRST"; world_tick 1; release "$TR_FIRST"
+    # shellcheck disable=SC2046  # the names left, one word each
+    set -- $(for n in "$@"; do [ "$n" = "$TR_FIRST" ] || printf '%s ' "$n"; done)
+  done
+}
+busy 0.3; world_tick 1; tr_turns h1 h2 A g
+expect_eq "TR.3 h1's and h2's askers serve work first, A's and g's by the time asked: A is admitted before g, the order they agree on (A and g in the order admitted)" \
+  "A g" "$(printf '%s\n' $TR_SEQ | grep -x -e A -e g | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "TR.4 and all four end admitted (h1|h2|A|g)" "0|0|0|0" "$(rc_of h1)|$(rc_of h2)|$(rc_of A)|$(rc_of g)"
+busy 0.3; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg j work k 600; wait_for 20 has j.rc; busy 16; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg s work k 600; wait_for 20 asked_by s; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg t work k 600; wait_for 20 asked_by t; world_tick 1; wait_for 20 looked s t
+wait_for 20 stopped_free "$(cat "$D/s.pid")"
+busy 0.3; world_tick 1; release j; wait_for 20 has t.rc
+expect_eq "TR.5 the head's asker stopped while a run held the gate: that run ends, the one behind wakes, passes it and is admitted (j's end|t|t's passed=)" \
+  "0|0|$(req_of s)" "$(cat "$D/j.endrc" 2>/dev/null)|$(rc_of t)|$(field "$(id_of t)" passed)"
+release t
 reap
 
 finish
