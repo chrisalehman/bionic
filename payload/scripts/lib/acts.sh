@@ -14,8 +14,9 @@ session-poker.sh publish	ask	push the working branch and open its pull request	n
 session-poker.sh correction	ask	correct the published release entry, so publish carries the changed lines with no new approval	none once published	-
 session-poker.sh waive	ask	waive a failed review or criterion, so it counts as passed	none: no verb lifts a waiver	-
 session-poker.sh approve raise	ask	raise a limit you set	none: no verb lowers it	-
+session-poker.sh diagnose another-pass	ask	take another pass of the review loop past its cap	none: the pass stands	-
 session-poker.sh check-from	ask	choose the commit the release checks start from	session-poker.sh check-from <another commit>	the judge'"'"'s move=approve:judge approve:check-from
-session-poker.sh approve	free	record an approval	session-poker.sh plan-amend, for a plan; none for another	a step card=approve:step* approve:plan
+session-poker.sh approve	free	record an approval	session-poker.sh approve <name> --undo	a step card=approve:step* approve:plan
 session-poker.sh plan-amend	free	open a change to the approved plan	leave the ask unanswered	a change to the plan=approve:amend
 session-poker.sh amend	free	add files to a live row'"'"'s contract	none: no verb takes a file off a row	-
 session-poker.sh extend	free	add time to a live row	session-poker.sh extend <name> with the old minutes	-

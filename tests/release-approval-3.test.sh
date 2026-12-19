@@ -89,10 +89,8 @@ fc_changelog
 poke "$RFC" known-limits-part T3
 expect_eq "SENT-6 with no move after the reply, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \
   "$RC|$(git -C "$RFC" show HEAD:CHANGELOG.md | /usr/bin/grep '^- The sentence' | paste -sd'|' -)"
-poke "$RFC" finding-move "$FC_SA" defer 'carry it | the cache waits'; FC_S6A="$RC"
-fc_typed "$(bash -c '. "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of "$(finding_owed_key "$4")"' _ "$FC_LIB" "$RFC" "$PFC" "$FC_SA" 2>/dev/null | /usr/bin/grep 'defer$')"
-poke "$RFC" finding-move "$FC_SA" defer 'carry it | the cache waits'
-expect_eq "SENT-6b a move asks first (exit 0); on the answer, its why holding a bar is written (exit 0), its bar as ¦" "0|0|1" "$FC_S6A|$RC|$(gc "|ref=$FC_SA|to=defer|.*|why=carry it ¦ the cache waits|" "$FC_LOG")"
+poke "$RFC" finding-move "$FC_SA" defer --why 'carry it | the cache waits'
+expect_eq "SENT-6b a move to defer with its why, which holds a bar, is written (exit 0), its bar as ¦" "0|1" "$RC|$(gc "|ref=$FC_SA|to=defer|.*|why=carry it ¦ the cache waits|" "$FC_LOG")"
 fc_reset
 fc_record structure structure piece; fc_record structure-whole structure whole; fc_aw
 fc_retype; fc_unpage
@@ -191,9 +189,7 @@ WW_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"; WW_D="$(fc_decision "$
 expect_eq "WW-2 stated (exit 0), the card renders (exit 0): the waiver's decision reads the sentence, refuted by the auditor, carries the finding, and is the finding's one decision" \
   "0|0|yes|yes|yes|" "$WW_RC|$FC_RC|$(fc_has "${WW_D%%$'\n'*}" "$WW_SAID")|$(fc_has "$WW_T" '|why=refuted by the auditor')|$(fc_has "$WW_T" "|default=finding-move $WW_ID defer|")|$(fc_has "$WW_T" 'not run on this release')$(fc_keys | /usr/bin/grep -xF "finding:$WW_ID")"
 expect_eq "WW-3 …its heading names no criterion and no file" "0" "$(printf '%s\n' "${WW_D%%$'\n'*}" | gc -E 'AC-[0-9]|[a-z]+\.(sh|md)')"
-poke "$RFC" finding-move "$WW_ID" defer 'the person carries it'
-fc_typed "$(bash -c '. "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of "$(finding_owed_key "$4")"' _ "$FC_LIB" "$RFC" "$PFC" "$WW_ID" 2>/dev/null | /usr/bin/grep 'defer$')"
-poke "$RFC" finding-move "$WW_ID" defer 'the person carries it'; WW_RC="$RC"; fc_page
+poke "$RFC" finding-move "$WW_ID" defer --why 'the person carries it'; WW_RC="$RC"; fc_page
 expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the card (exit 0) lists the limit carried and waived, and puts neither again, by number or as an open ask" \
   "0|1|0|1|yes|0" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -xF "  S2   $WW_SAID")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out gc -F 'AC-1.2')"
 fc_record evidence evidence piece; fc_retype; fc_unpage
@@ -434,10 +430,10 @@ expect_eq "IN-1 I1 and I3 given and not disposed, I2 disposed: one line counts t
   "$(fc_count '2 standing instructions with no home')|$(fc_facts instruction | gc '^I1: "keep the run moving"$')|$(fc_facts instruction | gc '^I2')"
 expect_eq "IN-2 the record keeps long words whole" "yes" "$(fc_has "$(fc_facts instruction)" "I3: \"$IN_W and so on\"")"
 
-section "§RAISES: an allowance the approved plan states is raised on the person's reply to its ask, the number in it, and every reader of it reads the raise"
+section "§RAISES: an allowance the approved plan states is raised to the number the person gives on the command, and every reader of it reads the raise"
 # fails-when: a raise is absent from the card; budget-rule, the code room or the fix cap read the text past a raise; a
-# raise is written with no reply, on a number passed to the verb, for an unstated allowance, or without the person's
-# words or minutes.
+# raise is written with no number, one not above the value, for an unstated allowance, or without the person's words
+# or minutes.
 ra_rule() { sed 's/^release: 1\.0\.0$/&\noverrun-tests: 10000/' "$1" > "$1.n" && mv "$1.n" "$1"; }
 ra_said() { gc '|ev=raise|' "$FC_LOG" || :; }
 ra_lib() { ( cd "$RFC" && bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/plan-read.sh" && shift && "$@"' _ "$FC_LIB" "$@" 2>&1 ); }
@@ -453,52 +449,44 @@ expect_eq "RA-2 precondition: the approved plan states overrun-tests: 10000, the
 ra_poke() { fc_ap raise overrun-tests "$@"; }
 ra_budget() { fc_on_log owed_open --answers "raise $1 to <n>" "budget:$1" "budget: $1 of T1" "$2" >/dev/null; }
 ra_open() { fc_owed | gc -x "$1" || :; }
-RA_AT=2030-01-01T00:00:00.000Z
 ra_budget tests 'tests 9000/0 at the landing of T1, past its rule of 10000 over: nothing landed, and the person rules'
 ra_budget code 'code 900/0 at the landing of T1, past its rule of 500 over: nothing landed, and the person rules'
 ra_poke --adds 10
-expect_eq "RA-3 no reply to the budget's ask yet: refused (exit 1), nothing appended, the ask open" "1|0|1" "$RC|$(ra_said)|$(ra_open budget:tests)"
+expect_eq "RA-3 a raise with no number: the usage error (exit 2), nothing appended, the ask open" "2|0|1" "$RC|$(ra_said)|$(ra_open budget:tests)"
 ra_poke 12000 'raise tests to 12000' --adds 10
 expect_eq "RA-3b a number or words passed to the verb: the usage error (exit 2), nothing appended" "2|0" "$RC|$(ra_said)"
-fc_ap raise overrun-tools --adds 10; RA_UNSTATED="$RC|$(ra_said)"
+fc_ap raise overrun-tools --to 20 --adds 10; RA_UNSTATED="$RC|$(ra_said)"
 expect_eq "RA-4 an allowance the approved plan does not state: refused (exit 1), nothing appended" "1|0" "$RA_UNSTATED"
 expect_contains "RA-4b …naming the allowance" 'states no overrun-tools to raise' "$OUT"
-SAID_AT="$RA_AT" said_as typed "$RFC" 'raise tests to 9000'; ra_poke --adds 10
-expect_eq "RA-5 a number not above the allowance's value: not raised (exit 0) naming it, no raise appended, the ask asked again" "0|0|yes|1" \
-  "$RC|$(ra_said)|$(fc_has "$OUT" '9000 is not above its value, 10000')|$(ra_open budget:tests)"
-fc_ap raise fix-cap --adds 10; RA_ASK="$RC|$(ra_open raise:fix-cap)|$(fc_has "$OUT" 'Reply "raise fix-cap to <n>".')"
-expect_eq "RA-5b an allowance no landing asks: the verb opens its ask, stating the slot, and appends no raise (exit 0)" "0|1|yes|0" "$RA_ASK|$(ra_said)"
-# fails-when: the raise reads the first digits, so T9 is the number.
-SAID_AT="$RA_AT" said_as typed "$RFC" 'Give T9 one more fix: fix-cap 4'; fc_ap raise fix-cap --adds 10
-expect_eq "RA-5c a message that is not the ask's answer gives no number: refused (exit 1), nothing appended" "1|0" "$RC|$(ra_said)"
+ra_poke --to 9000 --adds 10
+expect_eq "RA-5 a number not above the allowance's value: refused (exit 1) naming it, no raise appended, the ask open" "1|0|yes|1" \
+  "$RC|$(ra_said)|$(fc_has "$OUT" '9000 is not above the value of overrun-tests, 10000')|$(ra_open budget:tests)"
 ra_poke
 expect_eq "RA-5d AC-35.1 a raise naming no task and stating no minutes: the usage error (exit 2) naming them, nothing appended" "2|0|yes" \
   "$RC|$(ra_said)|$(fc_has "$OUT" "--adds <the minutes it adds>")"
-fc_ap raise size-room --adds 10
 fc_page --preview; RA_ASKED="$(fc_decisions | fc_flat)"
-SAID_AT="$RA_AT" said_as typed "$RFC" 'raise tests to 12000' 'raise size-room to 50,000' 'raise fix-cap to 4'
-ra_poke --adds 10; RA_RC="$RC"
-fc_ap raise size-room --adds 10; RA_RC="$RA_RC|$RC"
-fc_ap raise fix-cap --adds 10; RA_RC="$RA_RC|$RC"
-expect_eq "RA-6 the person's words raise each of the three kinds (exit 0 each)" "0|0|0" "$RA_RC"
+ra_poke --to 12000 --adds 10; RA_RC="$RC"
+fc_ap raise size-room --to 50000 --adds 10; RA_RC="$RA_RC|$RC"
+fc_ap raise fix-cap --to 4 --adds 10; RA_RC="$RA_RC|$RC"
+expect_eq "RA-6 the person's numbers raise each of the three kinds (exit 0 each)" "0|0|0" "$RA_RC"
 expect_eq "RA-7 AC-10.1 budget-rule tests prints 12000 approved+raise, the code room 50000 and the fix cap 4: each reader reads the raise" \
   "0 12000 raised|50000 $GIT_AUTHOR_NAME|4" "$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")|$(ra_lib units_fix_cap "$PFC")"
-expect_eq "RA-8 AC-9.2 the raise names the person beside the words they typed, and the allowance before and after" "1" \
-  "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=raise tests to 12000|adds=10|at=" "$FC_LOG")"
+expect_eq "RA-8 AC-9.2 the raise names the person beside the command they gave, and the allowance before and after" "1" \
+  "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 12000|adds=10|at=" "$FC_LOG")"
 RA_N="$(ra_said)"; RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 10 "$GIT_AUTHOR_NAME" '' >/dev/null; echo $?)"
 expect_eq "RA-9 AC-9.2 the one writer refuses a raise naming the person with no words (exit 2), nothing appended" "3|2|3" "$RA_N|$RA_W|$(ra_said)"
 RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 '' orchestrator '' >/dev/null; echo $?)"
 expect_eq "RA-9b AC-35.1 the one writer refuses a raise with no number of minutes (exit 2), nothing appended" "2|3" "$RA_W|$(ra_said)"
 fc_page; RA_OUT="$(fc_out fc_flat)"
 expect_eq "RA-10 AC-10.1 AC-35.1 the person's raise is theirs: calls.md lists it with its allowance, its value before and after, the words and its minutes, and the card draws no line of it" "0|yes|0" \
-  "$FC_RC|$(fc_has "$(fc_calls person-raise)" "overrun-tests 10000 to 12000 — because $GIT_AUTHOR_NAME raised it: \"raise tests to 12000\" · adds 10 min")|$(fc_out gc '10000 to 12000')"
+  "$FC_RC|$(fc_has "$(fc_calls person-raise)" "overrun-tests 10000 to 12000 — because $GIT_AUTHOR_NAME raised it: \"approve raise overrun-tests --to 12000\" · adds 10 min")|$(fc_out gc '10000 to 12000')"
 expect_eq "RA-11 AC-8.2 before the raise both budgets' asks are the person's decisions; after it, the tests budget's is closed and not listed, the code budget's still is" \
   "yes|yes|0|yes|1" \
   "$(fc_has "$RA_ASKED" 'Not by reply: tests 9000/0')|$(fc_has "$RA_ASKED" 'Not by reply: code 900/0')|$(fc_decisions | gc 'tests 9000/0')|$(fc_has "$(fc_decisions | fc_flat)" 'Not by reply: code 900/0')|$(ra_open budget:code)"
 fc_on_log owed_open --answers "raise tests to 15000;raise tests to <n>" --proposes budget:tests "budget: tests of T1" "raise tests to 15000 lets T1 in" >/dev/null
-SAID_AT=2030-01-01T00:10:00.000Z said_as typed "$RFC" 'Yes.'; ra_poke --adds 5
-expect_eq "RA-12 a budget's ask that proposes a number: yes raises it to that number (exit 0), recording the answer proposed, and closes the ask" \
-  "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=raise tests to 15000|adds=5|at=" "$FC_LOG")|$(ra_open budget:tests)"
+ra_poke --to 15000 --adds 5
+expect_eq "RA-12 a budget's ask that proposes a number: the raise to it (exit 0) is recorded and closes the ask" \
+  "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 15000|adds=5|at=" "$FC_LOG")|$(ra_open budget:tests)"
 rm -f "$(fc_on_log owed_approved "$PFC")"
 
 section "§STANDING-USES: the card counts the standing approvals and their uses, the record lists each with one line per use and its date, and none when the log holds none"
@@ -625,7 +613,7 @@ expect_eq "PLAIN-1 AC-8.1 the criterion's decision is said in its Test design ro
 expect_eq "PLAIN-2 AC-8.1 the finding's decision is its stated sentence, and each of its two answers says what follows" \
   "yes|yes|yes|2|2" "$(fc_has "$(printf '%s' "$PL_FIND" | fc_flat)" "$PL_SAID")|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^fix now, one row (recommended, default): a row is added to fix it' && echo yes)|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^carry: it ships as a known limit' && echo yes)|$(pl_plain "$PL_FIND" | cut -d'|' -f2-)"
 expect_eq "PLAIN-3 AC-8.1 the ask is drawn in its own text, not by reply, and each of its two answers says what follows" \
-  "yes|yes|yes|2|2" "$(printf '%s\n' "$PL_ASK" | head -1 | /usr/bin/grep -q '^- Not by reply: tests 9000/0 at the landing of T1' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^raise: reply "raise tests to <n>"; overrun-tests is raised to that number' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^keep: the rule stands, and the row past it lands only once its change fits under it' && echo yes)|$(pl_plain "$PL_ASK" | cut -d'|' -f2-)"
+  "yes|yes|yes|2|2" "$(printf '%s\n' "$PL_ASK" | head -1 | /usr/bin/grep -q '^- Not by reply: tests 9000/0 at the landing of T1' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -qF 'raise: approve raise overrun-tests --to <n> --adds <minutes> raises it, by its prompt, and this ask closes' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^keep: the rule stands, and the row past it lands only once its change fits under it' && echo yes)|$(pl_plain "$PL_ASK" | cut -d'|' -f2-)"
 expect_eq "PLAIN-4 AC-8.1 no decision is an id and a status word alone: each heading holds more than six words" "yes|yes|yes" \
   "$([ "$(pl_plain "$PL_ROW" | cut -d'|' -f1)" -gt 6 ] && echo yes)|$([ "$(pl_plain "$PL_FIND" | cut -d'|' -f1)" -gt 6 ] && echo yes)|$([ "$(pl_plain "$PL_ASK" | cut -d'|' -f1)" -gt 6 ] && echo yes)"
 expect_eq "PLAIN-5 AC-7.1 the line under the title is the page for the person's decisions, counting the ask apart from those the reply answers" "yes" \
@@ -768,14 +756,15 @@ section "§WHOLE-FORM: the card's ask states the three whole answers, and a whol
 # does not state.
 fc_said() { gc -F "|message=$1" "$FC_LOG"; }  # <message id> -> how many lines of the run's log name it
 WF_COPY=copy:c0ffee000001; WF_P="$FC_REC/release-approval-$FC_H8.md"
+wf_copy_ask() { fc_on_log owed_open --answers approved "approve:$WF_COPY" "approval: $WF_COPY" "Approve $WF_COPY?" >/dev/null; }
 wf_card; fc_page
 expect_eq "WF-0 drawn by release-approval with no other ask open, the card's ask states the three whole answers, and its last line names the first" \
   "0|approved;all recommended;all default|yes" "$FC_RC|$(fc_states reply:release)|$(fc_has "$(fc_out fc_flat)" 'Reply "approved"')"
 fc_typed_id approved ${WF_M}a0; fc_reply
 expect_eq "WF-1 …a plain approved answers the card (exit 0), approving the release on that message, its close keeping the words typed" "0|1|1|1" \
   "$RC|$(fc_nrel)|$(gc -F "message=${WF_M}a0" "$WF_P")|$(/usr/bin/grep -F '|key=reply:release|' "$FC_LOG" | gc -F '|typed=approved')"
-fc_reset; wf_card; fc_ap "$WF_COPY"
-expect_eq "WF-2 precondition: approve $WF_COPY with no ask opens one stating approved, recording nothing (exit 0)" "0|approved|0" "$RC|$(fc_states "approve:$WF_COPY")|$(fc_appr "$WF_COPY" | gc .)"
+fc_reset; wf_card; wf_copy_ask
+expect_eq "WF-2 precondition: the copy's ask is open stating approved, nothing recorded" "approved|0" "$(fc_states "approve:$WF_COPY")|$(fc_appr "$WF_COPY" | gc .)"
 fc_page
 expect_eq "WF-3 the card drawn next states its approval by its name, and its last line names that form" \
   "0|release: approved;all recommended;all default|yes" "$FC_RC|$(fc_states reply:release)|$(fc_has "$(fc_out fc_flat)" 'Reply "release: approved"')"
@@ -784,8 +773,8 @@ expect_eq "WF-4 a plain approved, typed for the copy, answers nothing on the car
   "1|0|0|0" "$RC|$(fc_nrel)|$(gc '^replied: ' "$WF_P")|$(fc_said ${WF_M}a1)"
 expect_contains "WF-4b …and the refusal names the form the card's ask states" 'Reply "release: approved"' "$OUT"
 fc_ap "$WF_COPY"
-expect_eq "WF-5 …approve $WF_COPY still takes it (exit 0), closing its ask on that message" "0|1|1|yes" \
-  "$RC|$(fc_appr "$WF_COPY" | gc .)|$(/usr/bin/grep -F "|ev=ask|key=approve:$WF_COPY|" "$FC_LOG" | gc -F "message=${WF_M}a1")|$([ "$(fc_said ${WF_M}a1)" -gt 0 ] && echo yes)"
+expect_eq "WF-5 …approve $WF_COPY still takes it (exit 0), closing its ask" "0|1|1" \
+  "$RC|$(fc_appr "$WF_COPY" | gc .)|$(gc -F "|ev=ask|key=approve:$WF_COPY|reply=" "$FC_LOG")"
 fc_typed_id 'release: approved' ${WF_M}a2; fc_reply
 expect_eq "WF-6 then release: approved answers the card (exit 0), approving the release on that message" "0|1|1" \
   "$RC|$(fc_nrel)|$(gc -F "message=${WF_M}a2" "$WF_P")"
@@ -798,20 +787,20 @@ s57_commit "$RFC" CHANGELOG.md 'T2: again' >/dev/null; BIONIC_NOW_EPOCH=41024448
 expect_eq "WF-7 the card drawn again at a new head: 1 approve typed to the first page answers neither approve release nor the reply" "0|1|1|0" "$FC_RC|$WF_A|$RC|$(fc_nrel)"
 wf_rel '1 approve' ${WF_M}b1 2101 reply
 expect_eq "WF-7b …typed after it, it approves" "0|1" "$WF_R"
-fc_reset; wf_card; fc_page; fc_ap "$WF_COPY"; wf_rel approved ${WF_M}b2 2099 reply
+fc_reset; wf_card; fc_page; wf_copy_ask; wf_rel approved ${WF_M}b2 2099 reply
 expect_eq "WF-8 the card's ask opened before the copy's: a plain approved is refused, unspent" "1|0|0" "$WF_R|$(fc_said ${WF_M}b2)"
 expect_eq "WF-8b …naming release: approved and the copy's question" "yes|yes" "$(fc_has "$OUT" '"release: approved"')|$(fc_has "$OUT" "$WF_COPY: approved")"
-wf_late() { BIONIC_NOW_EPOCH=4102444800 wf_rel "$WF_COPY: approved" ${WF_M}c$1 2099 approve "$WF_COPY"; wf_rel approved ${WF_M}d$1 2101 "${@:2}"; WF_R="$WF_R|$(fc_appr release | gc ${WF_M}d$1)"; }  # <n> <verb>...
+wf_late() { BIONIC_NOW_EPOCH=4102444800 fc_ap "$WF_COPY"; wf_rel approved ${WF_M}d$1 2101 "${@:2}"; WF_R="$WF_R|$(fc_appr release | gc ${WF_M}d$1)"; }  # <n> <verb>...
 wf_late 1 reply
 expect_eq "WF-8c …still refused once the copy's ask closed in 2100, and approved typed after it approves" "0|1|1" "$WF_R"
-wf_9() { fc_plan "$FC_GOOD"; fc_typed; fc_relask; fc_ap "$WF_COPY"; wf_rel approved ${WF_M}b4 2099 approve release; }
+wf_9() { fc_plan "$FC_GOOD"; fc_typed; fc_relask; wf_copy_ask; wf_rel approved ${WF_M}b4 2099 approve release; }
 wf_9
 expect_eq "WF-9 approve release, a copy's ask opened after its own: a plain approved is refused, naming release: approved" "1|0|yes" "$WF_R|$(fc_has "$OUT" '"release: approved"')"
 wf_rel 'release: approved' ${WF_M}b5 2099 approve release
 expect_eq "WF-9b …and release: approved approves" "0|1" "$WF_R"
 wf_9; wf_late 2 approve release
 expect_eq "WF-9c …as WF-8c, by approve release" "0|1|1" "$WF_R"
-fc_reset; wf_card; fc_page; fc_typed_id approved ${WF_M}b6; BIONIC_NOW_EPOCH=4102444800 fc_ap "$WF_COPY"; fc_reply
+fc_reset; wf_card; fc_page; fc_typed_id approved ${WF_M}b6; BIONIC_NOW_EPOCH=4102444800 wf_copy_ask; fc_reply
 expect_eq "WF-9d approved typed before a copy's ask opened answers the card" "0|1" "$RC|$(fc_nrel)"
 WF_MUT="$TMPROOT/wf-mut"; fc_copy "$WF_MUT"; ln -sf ../hooks "$WF_MUT/payload"; { echo '[ "$1" != release ] || exit 64'; cat "$FC_LIB/../card.sh"; } > "$WF_MUT/payload/scripts/card.sh"
 wf_card; POKER="$WF_MUT/hooks/session-poker.sh" fc_page; WF_A="$FC_RC|$(fc_states reply:release)"; fc_page

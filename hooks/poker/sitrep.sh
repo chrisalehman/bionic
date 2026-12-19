@@ -2138,7 +2138,7 @@ sitrep_tick_line() {
       exit 1
     fi
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
-    decisions_append "$plan" "d=$d" verb=put by=orchestrator "title=$title" ${wait:+"wait=$wait"} ${holds:+"holds=$holds"} ${g:+"grants=$g"} || exit 1
+    decisions_append "$plan" "d=$d" verb=put by=orchestrator "title=$title" ${wait:+"wait=$wait"} ${holds:+"holds=$holds"} ${g:+"grants=$g"} "options=$opts" ${rec:+"rec=$rec"} || exit 1
     if declare -F owed_open >/dev/null 2>&1; then
       OWED_ROOT="$REPO_REAL" OWED_PLAN="$plan" owed_open --answers "$ans" ${rec:+--proposes} "decide:$d" "reply to $d" "$d · $title: $wait" >/dev/null 2>&1 || :
     fi
@@ -2151,13 +2151,12 @@ sitrep_tick_line() {
     exit 0
   }
 
-  # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
-  # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single, line breaks folded.
-  # With no reply passed it is the person's answer to the ask `decide:D<n>` (lib/said.sh `said_answer`); `said`: the
-  # caller read it, and names its message; `own` is a call (lib/roster.sh `ruling_call`) and grants nothing. The
-  # person's option grants the put's approval: their reply its word, the put's text its `grant=`, never theirs.
-  # 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
-  decisions_rule() {  # <plan> <root> <D<n>> [<reply> said [<message>] | <rule> own <k=v>…]
+  # THE RULING (`decisions rule`, the release card's reply): one ruled round titled as the newest put, the register
+  # settled (`decide:D<n>`), a double quote made single, line breaks folded. With nothing after it <reply> is the
+  # person's option, one its ask states; `said`: the reply verb read it, and names its message; `own` is a call
+  # (lib/roster.sh `ruling_call`) and grants nothing. The person's option grants the put's approval, the put's text its
+  # `grant=`, never theirs. 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
+  decisions_rule() {  # <plan> <root> <D<n>> <option> | <reply> said [<message>] | <rule> own <k=v>…
     local plan="$1" root="$2" d="$3" reply="${4:-}" msg="" led who=orchestrator title st sq g="" gn opt=""
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
@@ -2174,7 +2173,8 @@ sitrep_tick_line() {
     case "${5:-}" in
       own) reply="$(ruling_clean "$reply")" ;;
       said) reply="$(poker_one_line "$reply")"; msg="${6:-}" ;;
-      *) decisions_read "$plan" "$root" "$d" || return 1; reply="$SAID_WORDS"; msg="$SAID_REPLY" ;;
+      *) owed_answers_of "decide:$d" "$plan" "$root" 2>/dev/null | /usr/bin/grep -qxF -e "$reply" -e "$d: $reply" || {
+           die "REFUSED — $d's ask states no option $(clean "$reply"); nothing is written. Fix: rule it on one of its options: session-poker.sh decisions rule $d --option <k>"; return 1; } ;;
     esac
     sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
     if [ "${5:-}" != own ]; then
@@ -2189,7 +2189,6 @@ sitrep_tick_line() {
       END { for (i = 1; i <= n; i++) { v = G[i]; if (ENVIRON["O"] + 0 != substr(v, 1, index(v, "=") - 1) + 0) continue
         v = substr(v, index(v, "=") + 1); w = substr(v, index(v, ":") + 1); if (index(v, "raise:") == 1) w = substr(w, index(w, ":") + 1)
         print v "\t" said_num(w) } }')"
-    decisions_raises_ok "$plan" "$d" "$g" || return 1
     if [ "${5:-}" = own ]; then
       RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
       ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
@@ -2201,6 +2200,7 @@ sitrep_tick_line() {
     if [ "${5:-}" = own ]; then printf 'ruled: %s · "%s" · %s\n' "$d" "$reply" "${title:-(untitled)}"
     else sq="the person's answer"; [ -z "$opt" ] || sq="option $opt"; printf 'ruled: %s · %s · %s\n' "$d" "$sq" "${title:-(untitled)}"; fi
     [ -z "$DG_SAID" ] || printf '%s\n' "$DG_SAID"
+    poker_undo "session-poker.sh decisions" "<D>=$d"
     return 0
   }
   # decisions_raise_ok <plan> <allowance>:<number> -> 0 when the plan states the allowance, which a raise moves, and the
@@ -2211,34 +2211,17 @@ sitrep_tick_line() {
     bionic_need said.sh said_number && said_number "$n" "$n" >/dev/null && bionic_need plan-read.sh allowance_value \
       && allowance_value "$1" "$a" >/dev/null
   }
-  # decisions_raises_ok <plan> <D<n>> <grants> -> 0 when each raise among <grants> is above its allowance's value;
-  # else refused before the ruling is written, 1.
-  decisions_raises_ok() {
-    local g n a v
-    while IFS=$'\t' read -r g n; do
-      case "$g" in raise:*) ;; *) continue ;; esac
-      a="${g#raise:}"; a="${a%%:*}"
-      v=""; bionic_need plan-read.sh allowance_value && v="$(allowance_value "$1" "$a")" && v="${v%% *}" && [ "$n" -gt "$v" ] 2>/dev/null && continue
-      die "REFUSED — $2 grants a raise of $a to $n, which is not above its value, ${v:-unread}; nothing is written. Fix: put $2 again with a higher number: session-poker.sh decisions put $2 '<title>' --grants <k>=raise:$a:<number>"
-      return 1
-    done <<< "$3"
-  }
-  # decisions_grant <plan> <root> <D<n>> <who> <reply> <message> <grants> -> each grant performed: an approval
-  # written, an allowance raised or an act's ask closed by <D<n>>, and its ask closed; DG_SAID the lines saying so. 1 refused.
+  # decisions_grant <plan> <root> <D<n>> <who> <reply> <message> <grants> -> each grant performed: an approval written
+  # or an act's ask closed by <D<n>>, and its ask closed; a raise, which asks, named as its command. DG_SAID the lines
+  # saying so. 1 refused.
   decisions_grant() {
-    local g n a v key
+    local g n a
     DG_SAID=""
     while IFS=$'\t' read -r g n; do
       [ -n "$g" ] || continue
       case "$g" in
-        raise:*) a="${g#raise:}"; a="${a%%:*}"; v="$(allowance_value "$1" "$a")"; v="${v%% *}"
-          if ! allowance_raise "$1" "$a" "$v" "$n" 0 "$4" "$5"; then
-            die "REFUSED — $3 is ruled; its raise of $a is not written. Fix: session-poker.sh approve raise $a --adds 0"
-            return 1
-          fi
-          case "$a" in overrun-?*) key="budget:${a#overrun-}" ;; *) key="raise:$a" ;; esac
-          OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$key" "raise $a" "" "$6" >/dev/null 2>&1
-          DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raised: $a · $v to $n · via $3" ;;
+        raise:*) a="${g#raise:}"; a="${a%%:*}"
+          DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raise: $a to $n · via $3, asked as a raise is: bash ${HOOK_DIR}/session-poker.sh approve raise $a --to $n --adds 0" ;;
         act:*) if ! OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers - "$g" "$3" "$3" || ! OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$g" "$3" "" "$6"; then
             die "REFUSED — $3 is ruled; its grant of $g is not written, so the act asks its own question. Fix: session-poker.sh decisions put $3 '<title>' --grants <k>=$g, then rule it again"
             return 1
@@ -2253,23 +2236,15 @@ sitrep_tick_line() {
       esac
     done <<< "$7"
   }
-  # decisions_read <plan> <root> <D<n>> -> SAID_WORDS, SAID_MESSAGE: the person's answer to D<n>'s ask; else refused
-  # with no word of theirs, 1.
-  decisions_read() {
-    local rc
-    poker_need said.sh said_answer "decisions rule $3" 1
-    said_answer "decide:$3" "$1" "$2"; rc=$?
-    case "$rc" in
-      0) return 0 ;;
-      1) die "REFUSED — no answer to $3 yet: no message the person typed after its put is one of its answers. Nothing is written; run again once they reply: session-poker.sh decisions rule $3"
-         said_messages "decide:$3" "$1" "$2" && case "$(printf '%s\n' "$SAID_LINES" | cut -d$'\037' -f6)" in *[Dd][0-9]*:*[Dd][0-9]*:*)
-           die "  a message of theirs typed after it holds several answers, and rules none: ask them to answer one decision in each message, as \"$3: 1\"." ;; esac ;;
-      2) poker_unread "the conversation's record" "decisions rule $3" 1 ;;
-      *) die "REFUSED — no ask of $3 that states its answers is open, so no reply rules it; nothing is written. Fix: put it again, which asks it: session-poker.sh decisions put $3 '<what is decided>' <row>… --options <n>" ;;
-    esac
-    return 1
+  # decisions_again <plan> <ledger> <D<n>>: the newest put of D<n> put again, its words and options, so the decision
+  # reads open as before its ruling.
+  decisions_again() {
+    local t h g o r
+    IFS=$'\037' read -r t h g o r <<< "$(_sitrep_ledger_facts "$2" | awk -F'|' -v d="$3" "$_READER_AWK"'line_kv("d") == d && line_kv("verb") == "put" {
+      l = line_kv("title") "\037" line_kv("holds") "\037" line_kv("grants") "\037" line_kv("options") "\037" line_kv("rec") } END { print l }')"
+    [ -n "$o" ] || { die "REFUSED — no put of $(clean "$3") names its options, so it cannot be put again; nothing is written. Fix: session-poker.sh decisions put $3 '<what is decided>' <row>… --options <n>"; exit 1; }
+    decisions_put "$1" "$2" "$3" "$t" "${h:---holds none}" "${g//;/$'\n'}" "$o" "$r"
   }
-
   # `decisions` lists the bound run's rounds (`decisions_list`); `--all` every run's with the ADRs. 1 naming the
   # log when the run has no round; 2 with no run. `decisions put` and `decisions rule` write.
   poker_verb_decisions() {
@@ -2293,6 +2268,7 @@ sitrep_tick_line() {
     poker_need proof.sh proof_plan_slug "decisions with the same arguments"
     DC_LEDGER="$DC_DOCS/record/$(proof_plan_slug "$DC_PLAN")/design-ledger.md"
     decisions_settle "$DC_PLAN" "$DC_LEDGER"
+    [ "${DC_TITLE:-}" != again ] || decisions_again "$DC_PLAN" "$DC_LEDGER" "$DC_PUT"
     [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}" "${DC_OPTIONS:-}" "${DC_REC:-}"
     if [ -n "${DC_RULE:-}" ]; then
       decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
