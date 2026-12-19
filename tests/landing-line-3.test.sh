@@ -798,10 +798,15 @@ wait_for 30 fw_idle "$RON"
 
 section "§BREAK: after a red result the first merge where the file goes red is named in a break event and said as a fix owed; nothing is reverted, returned or moved (AC-3.1, AC-3.3)"
 # fails-when: a merge other than the first red is named, or the red version runs again; the branch, a tree or a ref
-# moves, a revert is made or a task returned; a red at the proven version or on a declared debt names a merge.
-bk_world() {  # -> a world proven at its head, whose runner runs each suite and whose b.test.sh reads lib/
+# moves, a revert is made or a task returned; a red at the floor, on a declared debt or where it never ran names a merge.
+bk_world() {  # [red] -> a world proven at its head, its runner running each suite, b.test.sh reading lib/; red: c fails
   local r
   r="$(ll_world)" || return 1
+  [ -z "${1:-}" ] || { printf 'echo "FAIL: c"; exit 1\n' > "$r/tests/c.test.sh"; cat > "$r/tests/e.test.sh"; } <<'BK_E'
+cd "$(dirname "$0")/.." || exit 1
+if grep -qs both lib/b.sh; then echo "FAIL: e reads lib"; echo; echo "e.test.sh: 0/1 passed, 1 failed"; exit 1; fi
+echo; echo "e.test.sh: 1/1 passed, 0 failed"
+BK_E
   cat > "$r/tests/run.sh" <<'BK_RUN'
 #!/bin/bash
 cd "$(dirname "$0")/.." || exit 1
@@ -861,6 +866,18 @@ fw_sig bk-d; RK4="$(bk_world)"; HK4="$(ll_head "$RK4")"
 _wt_debt_write "$(line_record "$(ll_plan "$RK4")")" d1 T1 wt/T1 "$HK4" b.test.sh T9 && bk_land "$RK4" T1 lib/b.sh broken && bk_red "$RK4" 2
 expect_eq "(BK10) a red on a declared debt is read as one, takes nothing out and runs nothing more; the version stays unproven" \
   "1|0|$BK_M|$HK4 $BK_M|0" "$(/usr/bin/grep -c 'b.test.sh red is a declared debt' "$RK4/.bionic/docs/record/wave-x/line/follow.log")|$(fw_n "$RK4" break)|$(ll_head "$RK4")|$(fw_runs b)|$(fw_proof "$RK4" "$BK_M" | awk 'END { print NR }')"
+
+bk_brk() { ll_ev "$1" break | /usr/bin/grep -F "|test=$3|" | /usr/bin/grep -F "|head=$2|" | log_untag | sed 's/|at=[^|]*$//'; }  # <root> <head> <test>
+fw_sig bk-e; RK5="$(bk_world red)"; HK5="$(ll_head "$RK5")"
+bk_land "$RK5" T1 tests/d.test.sh 'exit 1'; KE1="$BK_M"; bk_land "$RK5" T2 lib/b.sh "broken both"; KE2="$BK_M"
+bk_land "$RK5" T3 lib/c.sh c; KE3="$BK_M"; bk_red "$RK5" 2
+BK_SAID="$(cat "$RK5/.bionic/docs/record/wave-x/line/follow.log" 2>/dev/null)"
+expect_eq "(BK11-pre) the earlier whole run is red in c.test.sh alone, so it proves nothing; the head's is red in four files"   "red|c.test.sh|0|b.test.sh,c.test.sh,d.test.sh,e.test.sh"   "$(ll_field "$(fw_follow "$RK5" 1)" result)|$(ll_field "$(fw_follow "$RK5" 1)" red)|$(fw_proof "$RK5" "$HK5" | awk 'END { print NR }')|$(ll_field "$(fw_follow "$RK5" 2)" red)"
+expect_eq "(BK11) AC-3.1 b green in an earlier whole run red in another file, red at the head: the first merge it goes red at is named"   "$KE2|T2|$KE3" "$(ll_field "$(bk_brk "$RK5" "$KE3" b.test.sh,e.test.sh)" merge)|$(ll_field "$(bk_brk "$RK5" "$KE3" b.test.sh,e.test.sh)" rows)|$(ll_field "$(bk_brk "$RK5" "$KE3" b.test.sh,e.test.sh)" head)"
+expect_eq "(BK12) …b ran at that run's version, then each merge in order to the first red" "$HK5 $KE3 $HK5 $KE1 $KE2" "$(fw_runs b)"
+expect_eq "(BK13) two files one merge broke are named in one break event" "1|b.test.sh,e.test.sh"   "$(ll_ev "$RK5" break | /usr/bin/grep -cF "|merge=$KE2|")|$(ll_field "$(ll_ev "$RK5" break | /usr/bin/grep -F "|merge=$KE2|")" test)"
+expect_eq "(BK14) a file red in every earlier whole run names no merge and says so"   "none|-|1|1" "$(ll_field "$(bk_brk "$RK5" "$KE3" c.test.sh)" why)|$(ll_field "$(bk_brk "$RK5" "$KE3" c.test.sh)" merge)|$(printf '%s\n' "$BK_SAID" | /usr/bin/grep -c "^follow: c.test.sh — c.test.sh red with no earlier whole run it was green in")|$(line_break_said "$(bk_brk "$RK5" "$KE3" c.test.sh)" | /usr/bin/grep -c "^c.test.sh red at ${KE3:0:12} with no earlier whole run it passed in: no merge can be named")"
+expect_eq "(BK15) a file the earlier run never held is not taken as green there: no merge named, and the search says so"   "none|-|1" "$(ll_field "$(bk_brk "$RK5" "$KE3" d.test.sh)" why)|$(ll_field "$(bk_brk "$RK5" "$KE3" d.test.sh)" merge)|$(printf '%s\n' "$BK_SAID" | /usr/bin/grep -c "^follow: d.test.sh — d.test.sh did not run at the whole run at ${HK5:0:12}")"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
