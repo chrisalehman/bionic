@@ -370,7 +370,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   approve_unasked() {
     local by="a row that waits on it, or release-approval,"
     case "$AP_NAME" in plan) by="card.sh step3 or plan-amend" ;; step?) by="card.sh $AP_NAME" ;; copy:*)
-      proof_owed open --answers approved "$AP_RK" "approval: $AP_NAME" "Keep $AP_NAME, a copy the copies check found?" asked
+      poker_need said.sh said_approval_answers "approve $AP_NAME"
+      proof_owed open --answers "$(said_approval_answers "$AP_NAME")" "$AP_RK" "approval: $AP_NAME" "Keep $AP_NAME, a copy the copies check found?" asked
       [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — no ask of $AP_RK could be opened in the run's log of $PV_PLAN; nothing is recorded. Fix: make the record directory beside the plan writable, then run again."; exit 2; }
       say "approve — asked: nothing is recorded, and the ask $AP_RK is open. Ask the person: $OWED_PROMPT On their yes, run the same command again."; exit 0 ;;
     esac

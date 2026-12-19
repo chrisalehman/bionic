@@ -1148,6 +1148,7 @@ fr_n() { /usr/bin/grep -c -- "$1" "$FRL" || :; }
 # fr_back: the way back the verb printed, run as printed; FR_U holds it.
 fr_back() { FR_U="$(printf '%s\n' "$OUT" | sed -n 's/^poker: [a-z-]* — undo: //p')"; [ -n "$FR_U" ] && ( cd "$FR" && export CLAUDE_CODE_SESSION_ID="$SID" && eval "$FR_U" ) >/dev/null 2>&1; }
 fr_open() { bash "$FR_R" "$FRP" asks | /usr/bin/grep -c "key=$1|" || :; }
+bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open --answers approved approve:web "approval: web" "Approve web?"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$FR" "$FRP" >/dev/null 2>&1
 poke "$FR" approve web; FR_A="$RC|$(fr_n '|ev=approval|key=web|')|$(bash "$FR_R" "$FRP" approved web; echo $?)"; fr_back
 expect_eq "FREE-1 approve web records it (exit 0) in one event with no message read; its way back cancels it" \
   "0|1|0|0|1" "$FR_A|$?|$(bash "$FR_R" "$FRP" approved web; echo $?)"
