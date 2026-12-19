@@ -527,6 +527,32 @@ expect_contains "41i5 a break of another file at another merge is news again" "p
 expect_absent "41i6 …and not as unchanged" "unchanged since" "$OUT"
 unset CLAUDE_CONFIG_DIR
 
+section "§BORN-BREAK: a fix is born of a break by the unit's name as its break event wrote it (AC-3.2)"
+# fails-when: a break event backs no born row, so a red the follower named is fixed only after a proof-add by hand (BB-1,
+# BB-2); a refusal leaves out the units the breaks on record name (BB-3).
+BB_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+RBB="$(make_repo born-break)"; ( cd "$RBB" && git commit -q --allow-empty -m init ); BB_C1="$(git -C "$RBB" rev-parse HEAD)"
+BB_C2="$(git -C "$RBB" commit-tree "$(git -C "$RBB" rev-parse "${BB_C1}^{tree}")" -p "$BB_C1" -m second)"
+git -C "$RBB" update-ref refs/heads/wave/01-fixture "$BB_C2"
+PBB="$(s42_plan "$RBB" 4 $'  worktree: .worktrees/01-fixture\n  base-sha: abc1234\n  branch: wave/01-fixture\n  working-branch: wave/01-fixture')"
+awk '{ print } /^rigor: / { print "fix-cap: 8" }' "$PBB" > "$PBB.n" && mv "$PBB.n" "$PBB"
+( cd "$RBB" && git add -f "$PBB" && git commit -qm plan ) >/dev/null 2>&1; BB_LOG="$(run_log "$PBB")"; mkdir -p "${BB_LOG%/*}"
+printf 'run/v1|ev=break|merge=%s|rows=T2|test=tests/run.sh|head=%s|log=-|at=2026-11-04T10:00:00Z\n' "$BB_C1" "$BB_C2" >> "$BB_LOG"
+printf 'run/v1|ev=break|merge=-|rows=-|test=c.test.sh|why=none|said=no earlier whole run passed it|head=%s|log=-|at=2026-11-04T10:00:01Z\n' "$BB_C2" >> "$BB_LOG"
+seal_fixture "$PBB" "$BB_LOG"
+bb_add() { ta_add "$RBB" "$1" 4 build 'fix the red. The red suite turns green.' bionic:implementor '—' 30 REQ-5 "lib/$1.sh" --born "regression:$2"; }
+bb_add T6 tests/run.sh
+expect_eq "BB-1 a break naming the whole command backs a born row by that name: exit 0, the born event reading the break's merge" "0|1" \
+  "$RC|$(/usr/bin/grep -c "|ev=born|row=T6|reason=regression tests/run.sh|finding=break@${BB_C1:0:12}|" "$BB_LOG")"
+bb_add T7 c.test.sh
+expect_eq "BB-2 a break that names no merge backs one by the file's name, reading its red version" "0|1" \
+  "$RC|$(/usr/bin/grep -c "|ev=born|row=T7|reason=regression c.test.sh|finding=break@${BB_C2:0:12}|" "$BB_LOG")"
+bb_add T8 greet
+expect_eq "BB-3 a name no break holds is refused, nothing born, and the refusal names the units the breaks on record name" "1|0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=born|row=T8|' "$BB_LOG")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'the breaks on record name tests/run.sh, c.test.sh')"
+[ "$RC" = 1 ] || printf '      the verb said: %s\n' "$OUT"
+POKE_BOUND="$BB_BOUND_WAS"
+
 section "§NAMES-ACT: the tick's no-FILL lines name what the page or the log holds and the verb that writes it"
 # A run at 15 holds its approval in its log and its plan under the docs root, never in a state section, which the write hook refuses.
 # fails-when: a line names a state section, or names no verb.
