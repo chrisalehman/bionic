@@ -12,7 +12,7 @@ provenance: the walk, cases 3 and 4
 DESIGN='- **`greet.sh`** holds greet and shout. (D1; REQ-1)'
 OWN='| the greeting | `greet.sh` | none fits: new | none | `tests/shout.test.sh` |'
 DECISIONS='- **D1 — shout adds the mark** (D1; REQ-1)'
-TESTROWS='| REQ-1 | the shout suite | AC-1.1 | hermetic | `shout.test.sh` | shout prints no mark |'
+TESTROWS='| REQ-1 | the shout suite | AC-1.1 | hermetic | `shout.test.sh` new § SHOUT | shout prints no mark |'
 TASKS='| T1 | 4 | build | A loud shout. shout ends with an exclamation mark, and its suite says so. complexity: standard | — | 15 | REQ-1, AC-1.1 | greet.sh, tests/shout.test.sh, .bionic/docs/record/wave-01-walk/T1.md | record/wave-01-walk/T1.md |'
 SECTIONS='## T1 — A loud shout
 

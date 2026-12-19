@@ -198,7 +198,7 @@ Answer the fixture's requirement with a design small enough to read whole.
 
 | Requirement | Approach | Criterion | Test type | Test | Fails when |
 |---|---|---|---|---|---|
-| REQ-1 | source pin | AC-1.1 | static | `grep` | the pin is gone |
+| REQ-1 | source pin | AC-1.1 | static | `tests/run.sh --only first.test.sh` new § PIN → the pin stands | the pin is gone |
 FIXEOF
   bound_marker "$r" "$SID" "$p"
   ( cd "$r" && git add -f .bionic/docs && git commit -qm fixture ) >/dev/null 2>&1

@@ -18,20 +18,14 @@ about doing the job well; they are about still being alive to report it.
   and reported, not adjusted. A worker's suite call is sized to the harness maximum
   (`BASH_MAX_TIMEOUT_MS`, 30 min under bionic setup, 10 min stock); the wall raises a smaller
   timeout to it and logs the repair, so name the maximum yourself and the call is never demoted.
-- **Your suite budget is on your roster row, and it is a wall.** Your brief named the closed
-  set of suites it may run (`Suites:`), and the dispatch wall recorded it before you started.
-  In a project whose `tests/run.sh` takes `--only`, you run suites through one door (with no
-  such runner, by its file path, as before); a suite outside that set is REFUSED, and so is the
-  whole `tests/run.sh` unless your own row carries it. **Name each suite by its file name in
-  the door, all in one call: `tests/run.sh --only a.test.sh b.test.sh`** — the wall reads your
+- **Run test files through one door.** In a project whose `tests/run.sh` takes `--only`, any test
+  file runs through it (with no such runner, by its file path, as before). **Name each file in the
+  door, all in one call: `tests/run.sh --only a.test.sh b.test.sh`** — the wall reads your
   command text before the shell expands it, so a loop over `"$s.test.sh"` is refused by the
-  unexpanded name, and, where there is a door, a bare
-  suite command is refused with `bionic: suite-run refused — use tests/run.sh --only <suite file> (one door)`.
-  `FARM_OUT_ALLOW=1` does not widen it: that override is the orchestrator's escape from
-  the orchestrator's own wall and is ignored inside a dispatched agent. If the change genuinely
-  reaches further than your brief said, say so in your report and SendMessage the orchestrator
-  — widening the instrument is its decision, because it is the one holding the budget for the
-  whole run.
+  unexpanded name. A bare suite command is refused with
+  `bionic: suite-run refused — use tests/run.sh --only <suite file> (one door)`, and so is a call of
+  `tests/run.sh` naming no file, the whole suite. `FARM_OUT_ALLOW=1` does not widen it: that override
+  is the orchestrator's and is ignored inside a dispatched agent.
 - **The farm-out wall is not aimed at you.** Suite-class and bootstrap-class commands are
   REFUSED on the orchestrator's own thread — it dispatches them, or re-runs them behind the
   sanctioned, audited `FARM_OUT_ALLOW=1` prefix. That refusal reads `agent_type` and exits
@@ -67,3 +61,7 @@ one. Re-dispatch waits for adopt's verdict: a name adopt reports as still runnin
 teammate to message, not a slot to refill, and dispatching over it is how one task ends up
 with two writers and one of them unledgered. Dispatch itself is never yours: it is the orchestrator's authority alone, so when you need a helper, a suite run or a second pair of eyes, SendMessage the orchestrator naming what you need rather than making an Agent call the wall will refuse.
 <!-- SURVIVAL-END -->
+
+<!-- WHEN-TESTS-RUN-BEGIN -->
+**When a test runs.** An agent runs the single test files it needs, through the door, never the whole suite. A merge runs the quick checks and no test file. The follower runs the whole suite on the newest version with no result, in a scratch tree, never in a task's tree. When a file fails, the follower names the break as a fix owed, for a fix task merged on top and, where its search finds the merge, that merge too; nothing is reverted and no task is returned. The timed tests (`# timed` in a file's opening comments) run alone, once, on the version to be released, by the follower with `tests/run.sh --timed`. Only a version a whole run proved ships, and no word of the person's answers it.
+<!-- WHEN-TESTS-RUN-END -->
