@@ -498,7 +498,7 @@ gh --version|none
 gh help pr|none
 gh frobnicate list|change
 gh frobnicate|change
-gh run view 1 | cat|none
+gh run view 1 && gh run list|none
 gh secret set X && gh run view 1|change"
 while IFS='|' read -r what want; do
   expect_eq "G8.gh '$what' is $want on the host" "$want" "$(g8_host "$what")"

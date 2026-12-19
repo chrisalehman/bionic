@@ -743,14 +743,15 @@ _grant_reserved_segment() {
     case "$tool" in
       gh)
         _grant_gh_words "$@"
-        if [ "$GRANT_GH_SUB" = auth ]; then
-          _GRANT_CAT=credentials
-        elif _grant_gh_reads "$@"; then
-          _GRANT_READS=1
-          case "$GRANT_GH_SUB" in pr|issue|release|repo|api) _GRANT_CAT=leaves-the-machine ;; esac
-        else
-          _GRANT_CAT=leaves-the-machine
-        fi
+        case "$GRANT_GH_SUB" in
+          auth) _GRANT_CAT=credentials ;;
+          *) if _grant_gh_reads "$@"; then
+               _GRANT_READS=1
+               case "$GRANT_GH_SUB" in pr|issue|release|repo|api) _GRANT_CAT=leaves-the-machine ;; esac
+             else
+               _GRANT_CAT=leaves-the-machine
+             fi ;;
+        esac
         ;;
       npm|pnpm|yarn)
         verb="$(_grant_verb "$@")"
