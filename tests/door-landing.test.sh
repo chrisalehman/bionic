@@ -459,7 +459,7 @@ EOF
 dl_dirty_piece "$DQ"
 door_run "$DQ" env 'DOOR_MUTANT=s|worktree_check_run |printf queued >> "$wt_abs/queued.txt"; worktree_check_run |' bash "$DL_DRIVER" "$DL_LIBDIR" "$DL_PD" "door fixture"
 DQ_OUT="$DOOR_OUT"
-expect_contains "(dq1) a tree changed before the check is refused check-dirtied, naming its path as queued" "queued_paths=queued.txt" "$DQ_OUT"
+expect_contains "(dq1) a tree changed before the check is refused check-dirtied, naming its path" "piece_paths=queued.txt" "$DQ_OUT"
 expect_contains "(dq2) …saying the piece's checkout changed after it was queued" "changed after it was queued" "$DQ_OUT"
 expect_eq "(dq2b) …and not blaming the declared check, as (d1e) does where the check wrote" "0" "$(printf '%s\n' "$DQ_OUT" | /usr/bin/grep -c "changed the piece's checkout")"
 
