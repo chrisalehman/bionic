@@ -11,7 +11,7 @@
 #     written `%`).
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading and the load when nothing was admitted; the lock every decision is under
-#   head           the id the last decision found next; empty, every waiter looks
+#   head           the id the last decision found next, then how many were admitted
 #   ratios, factor  of `_gate_ratio`, `_gate_factor_put`
 #   marks/<nonce>  THE MARK: agent= sid= at=, written by the suite wall alone (`gate_mark_put`)
 #
@@ -111,7 +111,7 @@ _gate_lock() {  # rc 0 holding $_GD/lock; rc 1 past its bound
   done
 }
 
-# _gate_steal <lock> — drop a stale lock, one stealer at a time, by a token beside the lock.
+# _gate_steal <lock> — drop a stale lock, one stealer at a time, by a token beside it.
 _gate_steal() {
   local p tok="$1.steal"
   p="$(_slots_pid_of "$1")"
@@ -300,7 +300,7 @@ _gate_cores_for() {
   awk -v l="$(_gate_share_cores)" -v b="$b" -v f="$f" 'BEGIN { x = int(l - b - f); print (x < 1 ? 1 : x) }'
 }
 
-# _gate_ratio <promise:admitted> — at a run's end: keeps (load - idle load) × k ÷ cores carried.
+# _gate_ratio <promise:admitted> — at a run's end: keeps (load - idle load) × k ÷ cores.
 _gate_ratio() {
   local i='' k=1 r
   [ "$_G_WHOLE" = 0 ] || return 0
@@ -324,7 +324,7 @@ _gate_cost_runs() {
     END { for (i = (b == "" && n > 3 ? n - 2 : 1); i <= n; i++) print l[i] }' "$1" 2>/dev/null
 }
 
-# _gate_cost_cores <key> <project> [<k>] -> the kept cores' robust pick × k.
+# _gate_cost_cores <key> <project> [<k>] -> the kept cores' robust pick × k
 _gate_cost_cores() {
   _gate_cost_runs "$(_gate_cost_file "$1" "$2")" | awk -F: -v k="${3:-}" "$_GATE_PICK_AWK"'
     NF >= 4 && $4 ~ /^[0-9]+(\.[0-9]+)?$/ { n++; v[n] = $4 + 0; t[n] = $4 }
@@ -386,13 +386,13 @@ _gate_promise() {
   fi
 }
 
-# _gate_scan — under the lock: tallies the open requests and held leases. Sets
+# _gate_scan — under the lock: tallies open requests and held leases. Sets
 #   _G_UNF   admitted and unfinished         _G_WHOLE  one of them is whole
 #   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines
 #   _G_WAIT  waiting      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
 #   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"
 #   _G_EBB   "E:<promise>:<admitted>:<ended>" lines, ended this minute, whole aside   _G_LASTIN newest admitted=
-# It removes spent leases, reaps, ends finished landing requests, and prunes closed ones past the keep.
+# It removes spent leases, reaps, ends finished landing requests, prunes closed ones past the keep.
 _gate_scan() {
   local f id row keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=()
   if _gate_num "$keep"; then
@@ -477,8 +477,8 @@ _gate_landing_end() {  # <file>, after _gate_read: rc 0 when it was ended here (
   _R_ended="$now" _R_rc=gone
   printf 'ended=%s\nrc=gone\nby=gate\nwhy=%s\n' "$now" "$why" >> "$1"
 }
-# _gate_row_done <record> <row> <asked epoch> — rc 0 when <record> shows <row> finished after <asked>;
-# read once a scan, each row= keyed by line.sh `landing_key`.
+# _gate_row_done <record> <row> <asked epoch> — rc 0 when <record> shows <row> finished after <asked>; read once a
+# scan, each row= keyed by line.sh `landing_key`.
 _gate_row_done() {
   local l ep
   if [ "$_G_DONE_FOR" != "$1" ]; then
@@ -568,8 +568,8 @@ _gate_decide() {
   _gate_idle "$reading"
   [ -z "$_G_PASS" ] || [ "$_G_LASTIN" -lt "$_G_SINCE" ] || _G_PASS=''
   h="$(_gate_head "$_G_PASS")"
-  if [ "$h" != "$1" ] && [ "$_G_UNF" -eq 0 ] && [ -n "$h" ] && _gate_fits "$1" "$reading"; then _G_LOOK="$h" h=''; fi
-  printf '%s\n' "$h" > "$_GD/head.new" && mv "$_GD/head.new" "$_GD/head"
+  if [ "$h" != "$1" ] && [ "$_G_UNF" -eq 0 ] && [ -n "$h" ] && _gate_fits "$1" "$reading"; then _G_LOOK="$h"; fi
+  printf '%s\n%s\n' "$h" "$_G_UNF" > "$_GD/head.new" && mv "$_GD/head.new" "$_GD/head"
   [ "$h" = "$1" ] && [ "$_G_WHOLE" -eq 0 ] && _gate_fits "$1" "$reading" || return 1
   printf 'admitted=%s\npromise=%s\n' "$_G_NOW" "$_G_P" >> "$_GD/requests/$1"
   case "$_G_BUSY" in ''|.|*.*.*|*[!0-9.]*) : ;; *) printf 'load=%s\n' "$_G_BUSY" >> "$_GD/requests/$1" ;; esac
@@ -598,11 +598,13 @@ _gate_fits() {
     }'
 }
 
-# _gate_behind <id> — rc 0 while the head named is another, live and waiting
+# _gate_behind <id> — rc 0 while the head named is another, live and waiting, with some admitted: else each waiter
+# looks, so a head never taking its turn is seen
 _gate_behind() {
-  local h=''
-  { read -r h < "$_GD/head"; } 2>/dev/null
-  case "$h" in ''|*[!0-9]*) return 1 ;; esac
+  local h='' u=''
+  { { read -r h; read -r u; } < "$_GD/head"; } 2>/dev/null
+  case "$h:$u" in :*|*:|*[!0-9:]*) return 1 ;; esac
+  [ "$u" -gt 0 ] || return 1
   [ "$h" != "$1" ] && _gate_read "$_GD/requests/$h" && [ -z "$_R_admitted$_R_ended" ] && _gate_alive
 }
 
@@ -897,8 +899,8 @@ _gate_landing_ok() {
   bionic_need line.sh landing_key && bionic_need line.sh line_value && landing_key_ok "${1:-}"
 }
 
-# THE TURN. A look counts while nothing is admitted and this request has room, the head left empty so every waiter
-# looks; the third in a row naming one next, nothing admitted since the first, passes it over until anything is.
+# THE TURN. A look counts while nothing is admitted and this request has room; the third in a row naming one next,
+# nothing admitted since the first, passes it over until anything is.
 _G_PASS='' _G_SINCE=0 _G_AHEAD='' _G_LOOKS=0 _G_FIRST=0
 _gate_ahead() {  # <id> <now>: rc 0 when it passed one
   local k a i y
@@ -1065,7 +1067,7 @@ gate_end() {
   fi
   reading="$(_gate_reading)"
   _gate_scan
-  [ "$_G_UNF" -gt 0 ] || : > "$_GD/head"   # every waiter looks
+  [ "$_G_UNF" -gt 0 ] || : > "$_GD/head"
   [ -z "$own" ] || _gate_ratio "$own"
   _gate_factor_put
   _gate_idle "$reading"
@@ -1291,7 +1293,7 @@ gate_ask_here() {
   GATE_ASK_ID="$(gate_ask "$@")"
 }
 
-# gate_asked — names on stdin: prints each with an open request, rc 0 if any; no lock, no change.
+# gate_asked — names on stdin: prints each with an open request, rc 0 if any; no lock or change.
 gate_asked() {
   local names row nm open='
 ' hit=1
