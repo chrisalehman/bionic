@@ -884,8 +884,8 @@ command: %s
       PF_WALKS="$(proof_run_owed "$PV_PLAN" "$PV_REPO")"
       case $? in
         0)
-          die "REFUSED — ${PF_QUESTION:-a review naming no question} reads the walk and the full run, and no proof stands for $(printf '%s\n' "$PF_WALKS" \
-            | awk -F'\t' -v c="bash $HOOK_DIR/session-poker.sh" '{ printf "%s%s, its %s (register it: %s proof-add %s %s)", (n++ ? "; " : ""), $1, ($2 == "walk" ? "walk" : "full run"), c, $2, $3 }'); register them, then this review again. The plan is unchanged."
+          die "REFUSED — ${PF_QUESTION:-a review naming no question} reads the walk and the tests before it, and no proof stands for $(printf '%s\n' "$PF_WALKS" \
+            | awk -F'\t' -v c="bash $HOOK_DIR/session-poker.sh" '{ printf "%s%s, its walk (register it: %s proof-add %s %s)", (n++ ? "; " : ""), $1, c, $2, $3 }'); register them, then this review again. The plan is unchanged."
           exit 1 ;;
         1) : ;;
         *)
