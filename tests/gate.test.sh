@@ -747,13 +747,12 @@ expect_eq "TM.7 …so the next ask ends it rc=gone and takes a fresh number — 
   "3|1000|gone" "$TR_NEXT"
 reap
 
-section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served after both; a whole ask still runs alone"
-# The runner asks once per file as kind follow (booked.sh spells the object `regression_<h8>`), so a merge's check and an
-# agent's test go on beside it and are served before it whenever asked; a whole ask keeps its alone admission. The
-# fixture is a real repository; the askers are real processes asking from inside it.
+section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served after a landing and with work by the time asked; a whole ask still runs alone"
+# The runner asks once per file as kind follow (booked.sh spells the object `regression_<h8>`). The fixture is a real
+# repository; the askers are real processes asking from inside it.
 # fails-when: a follow ask refused; a landing, a work ask or a landing's width held beside an admitted follow; a waiting
-# follow served before a waiting landing or work ask; a follow held once no work ask waits; a whole ask admitted beside
-# another run, or passing a landing that is still running.
+# follow served before a waiting landing, or after a younger work ask, or before an older one; a whole ask admitted
+# beside another run, or passing a landing that is still running.
 fresh whole-holder
 world_machine 8 8192 30 0.3
 world_cost h 30
@@ -780,28 +779,21 @@ expect_eq "WF.3 three asks at load 16, the follow asked first: all wait (rc rc r
 printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has l1.rc; wait_for 20 looked f1 w1
 expect_eq "WF.4 the load falls: the landing is admitted first; the older follow and the work wait (l1|f1|w1)" "0|none|none" \
   "$(rc_of l1)|$(rc_of f1)|$(rc_of w1)"
-release l1; wait_for 20 has w1.rc; world_tick 1; wait_for 20 looked f1
-expect_eq "WF.5 the landing ended: the work ask, asked after the follow, is admitted first and the follow waits (f1|w1)" "none|0" "$(rc_of f1)|$(rc_of w1)"
-release w1; wait_for 20 has f1.rc
-expect_eq "WF.6 the work ask ended: the follow is admitted next (f1)" "0" "$(rc_of f1)"
-release f1
+release l1; wait_for 20 has f1.rc; world_tick 1; wait_for 20 looked w1
+expect_eq "WF.5 the landing ended: the follow, asked before the work ask, is admitted first and the work waits (f1|w1)" "0|none" "$(rc_of f1)|$(rc_of w1)"
+release f1; wait_for 20 has w1.rc
+expect_eq "WF.6 the follow ended: the younger work ask is admitted next (w1)" "0" "$(rc_of w1)"
+release w1
 world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
-for a in w2:work f2:follow; do
+for a in w2:work f2:follow w3:work; do
   BUSY_FILE="$D/busy" HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
   wait_for 20 asked_by "${a%:*}"; world_tick 5
-done; wait_for 20 looked w2 f2
-printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has w2.rc; wait_for 20 looked f2
+done; wait_for 20 looked w2 f2 w3
+printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has w2.rc; wait_for 20 looked f2 w3
 expect_eq "WF.7 the work ask asked before the follow is admitted first and the younger follow waits (w2|f2)" "0|none" "$(rc_of w2)|$(rc_of f2)"
-release w2; wait_for 20 has f2.rc; release f2
-world_machine 8 8192 30 16; printf '16\n' > "$D/busy"
-for a in f3:follow w3:work; do
-  BUSY_FILE="$D/busy" HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
-  wait_for 20 asked_by "${a%:*}"; world_tick 5
-done; wait_for 20 looked f3 w3
-printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has w3.rc; wait_for 20 has f3.rc
-expect_eq "WF.8 a work ask holds the run's next file only while it waits: admitted ahead of the older follow, which is admitted beside it on 8 cores (w3|f3|w3 still running)" \
-  "0|0|yes" "$(rc_of w3)|$(rc_of f3)|$([ -z "$(field "$(req_of w3)" ended)" ] && echo yes || echo no)"
-release w3; release f3; world_machine 8 8192 30 0.3
+release w2; wait_for 20 has f2.rc; world_tick 1; wait_for 20 looked w3
+expect_eq "WF.8 that work ask ended: the follow takes its turn ahead of a work ask asked after it, which waits (f2|w3)" "0|none" "$(rc_of f2)|$(rc_of w3)"
+release f2; wait_for 20 has w3.rc; release w3; world_machine 8 8192 30 0.3
 AGENT=regression_0123abcd HOLD=1 ask_bg wh1 whole tests/run.sh 0; wait_for 20 has wh1.rc
 expect_eq "WH.1 nothing unfinished: regression@<h8>'s whole ask is admitted (rc|kind)" \
   "0|whole" "$(rc_of wh1)|$(field "$(id_of wh1)" kind)"

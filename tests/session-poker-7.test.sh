@@ -175,7 +175,7 @@ expect_contains "SS-3 AC-15.1 the situation report reads the finished check task
 kill "$SS_HOLD" 2>/dev/null; wait "$SS_HOLD" 2>/dev/null
 forget_digest "$RSS"; BIONIC_WATCH_KEYS=1 poke "$RSS" tick --watch
 expect_eq "SS-4 AC-15.2 the follower gone and none can start: one alert names T6, proven and the act, keyed on the event" \
-  "1|1" "$(outg -c '^bionic watch: NOT-LANDED T6 - run the whole suite at the head and register it')|$(outg -c 'NOT-LANDED:T6@proven')"
+  "1|1" "$(outg -c '^bionic watch: NOT-LANDED T6 - see where the follower stands (session-poker.sh regression-run); at a red, the fix owed')|$(outg -c 'NOT-LANDED:T6@proven')"
 expect_eq "SS-4b …and T6 is not called gone" "0" "$(outg -c 'GONE T6')"
 [ "$(outg -c 'NOT-LANDED:T6@proven')" = 1 ] || show_out 6
 unbound
