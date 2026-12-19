@@ -669,8 +669,9 @@ tick_follow() {
 # One BREAK owed for each break the follower named, until a version past its red one is proven.
 tick_breaks() {
   local rec p ev h
-  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_proven && rec="$(line_record "$SCHED_PLAN")" || return 0
-  p="$(follow_proven "$SCHED_PLAN" "$REPO_REAL" "$(line_head "$SCHED_PLAN" 2>/dev/null)" 2>/dev/null)"
+  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_proven && bionic_need proof.sh proof_branch_head \
+    && rec="$(_wt_proofs_path "$REPO_REAL" "$SCHED_PLAN")" || return 0
+  p="$(follow_proven "$SCHED_PLAN" "$REPO_REAL" "$(proof_branch_head "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)" 2>/dev/null)"
   while IFS= read -r ev; do
     h="$(line_field "$ev" head)"
     [ -n "$h" ] || continue
@@ -970,7 +971,7 @@ tick_watch_facts() {  # <file>
 
     # The walk, before anything is written: the claim below may create a state directory the walk would choose.
     TICK_ROOT_WALK="$(project_root_candidates "$PWD")"
-    TICK_ROOT_TAG="$(printf '%s\n' "$TICK_ROOT_WALK" | tail -1 | awk -F'\t' '{ print $2 }')"
+    TICK_ROOT_TAG="${TICK_ROOT_WALK##*$'\n'}"; case "$TICK_ROOT_TAG" in *$'\t'*) TICK_ROOT_TAG="${TICK_ROOT_TAG#*$'\t'}"; TICK_ROOT_TAG="${TICK_ROOT_TAG%%$'\t'*}" ;; *) TICK_ROOT_TAG="" ;; esac
 
     # One tick of a session at a time (`tick_run_claim`): a tick that finds a live one exits 0. Root resolved once.
     TICK_RUN_ROOT=""

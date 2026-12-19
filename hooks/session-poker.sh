@@ -1832,6 +1832,7 @@ poker_hold_prime() {  # <verb's args> -> the bound run's facts folded in this sh
   # The verbs that read the sheet's instants hold the local zone first (`sitrep_zone_prime`); the watcher's pass reads none.
   # A pass whose look still holds runs no tick and reads only the merge, so it folds nothing.
   case "$VERB ${1:-}" in 'tick --watch') ! watch_pass_kept || return 0 ;; tick*|resume*|sitrep*) sitrep_zone_prime ;; esac
+  [ "$VERB" != tick ] || git_hold "$(_bionic_root_abs "$PWD")" || :
   declare -F _proof_facts >/dev/null 2>&1 || return 0
   _proof_facts_libsum 2>/dev/null
   run="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)" || return 0

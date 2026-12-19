@@ -9,7 +9,7 @@
 # Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
 # kind=timed at F.
 
-_FOLLOW_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
+case "${BASH_SOURCE[0]}" in */*) _FOLLOW_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _FOLLOW_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need line.sh line_event
@@ -28,12 +28,12 @@ _follow_command() {
   FOLLOW_OWN=runner; FOLLOW_CMD=tests/run.sh
 }
 
-# follow_result <plan> <head> -> `<green|red>\t<log>\t<red files | ->` of <head>'s result: its `follow` event, else a
-# regression proof at it; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
+# follow_result <plan> <head> [<run log>] -> `<green|red>\t<log>\t<red files | ->` of <head>'s result: its `follow` event,
+# else a regression proof at it; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
 follow_result() {
-  local rec out
+  local rec="${3:-}" out
   FOLLOW_GOT="" FOLLOW_TIMED_AT='?'
-  rec="$(line_record "${1:-}")" && bionic_need reader.sh reader_kinds || return 2
+  { [ -n "$rec" ] || rec="$(line_record "${1:-}")"; } && bionic_need reader.sh reader_kinds || return 2
   out="$(reader_kinds "$rec" follow -v h="${2:-}" 'line_kv("head") == h {
       r = line_kv("result") "\t" line_kv("log") "\t" (line_kv("red") == "" ? "-" : line_kv("red")) }
     END { if (r != "") print r }')" || return 2
@@ -98,10 +98,10 @@ follow_timed_said() {
 # the build is quiet and F owes a timed run with no result; 1 when none is owed.
 _follow_due() {
   local h rc t
-  bionic_need run.sh plan_regression && [ "$(plan_regression "$1")" != no ] || return 1
-  h="$(line_head "$1")" && [ -n "$h" ] || return 1
+  bionic_need run.sh plan_regression && [ "$(plan_regression "$1")" != no ] && bionic_need proof.sh proof_branch_head || return 1
+  h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] || return 1
   _follow_command "$2" "$h" || return 1
-  follow_result "$1" "$h" >/dev/null; rc=$?
+  follow_result "$1" "$h" "$(_wt_proofs_path "$2" "$1")" >/dev/null; rc=$?
   case "$rc" in
     0) case "$FOLLOW_GOT" in green$'\t'*) FOLLOW_AT="$h" ;; *) return 1 ;; esac ;;
     1) _follow_proven_at "$1" "$2" "$h" || { printf 'whole %s' "$h"; return 0; }
@@ -122,7 +122,7 @@ _follow_due() {
 follow_ensure() {
   local plan="${1:-}" rec root w
   FOLLOW_HEAD=""
-  rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || return 1
+  root="$(_line_root "$plan")" && rec="$(_wt_proofs_path "$root" "$plan")" || return 1
   _line_held_live "$(_follow_lock "$rec")" && return 1
   FOLLOW_HEAD="$(_follow_due "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
   FOLLOW_HEAD="${FOLLOW_HEAD#* }"
