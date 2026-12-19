@@ -9,7 +9,7 @@
 #   verdict   row commit suite result log admitted [asked behind] width [tree probe starts]   (`_line_verdict_put`):
 #             a hand landing's, or a break search's run
 #   check     state row [commit] [why] [on req]
-#   standing  head suite lines log cause against   (an older run's: nothing writes one now)
+#   standing  head suite lines log cause against   (an older run's)
 #   returned  row why detail log
 #   published row commit kind by why [numbers] ... suites [command command-log]   (kind: queue | hand | git; numbers:
 #             `_line_numbers`; command: the declared command's exit, `_line_command`)
@@ -2363,12 +2363,9 @@ _line_past_open() {  # <plan> <root> <suite> <head>
   _LINE_GRANT=0; _LINE_FIRST=""; _LINE_WHY=-; _LINE_LWAIT=0
 }
 _line_past_close() { landing_tree_free "$_LINE_LT"; _LINE_LT=""; }
-# A BREAK: <unit>, red in the follower's run at <head>, is judged at the floor, then at each commit past it, oldest
-# first; the first red is the break, named only when the one before was green or did not hold the file. A recorded
-# verdict or a whole run's red is read, not run, and <head> is never run again. The whole command is green at its
-# floor, a green whole run of it. A commit with no verdict ends the search, naming nothing. LINE_FOUND, printed:
-# `break <commit> <rows> <log>`, `fault <floor> <log>` (red at the floor too: the test's own fault) or `none <why>`;
-# rc 1 none named, 2 refused.
+# A BREAK: <unit>, red at <head>, is judged at the floor, then each commit past it, oldest first; the first red after a
+# green, or after no file, is the break. A verdict or a whole run's red is read, not run; <head> never runs again; a
+# commit with no verdict ends it. LINE_FOUND: `break <commit> <rows> <log>`, `fault <floor> <log>`, or `none <why>`.
 line_break_find() {  # <plan> <unit> <head> <log>
   local rec root c r k v l rc=1 reds
   LINE_FOUND=""
@@ -2402,7 +2399,7 @@ line_break_find() {  # <plan> <unit> <head> <log>
   [ -z "$LINE_FOUND" ] || printf '%s\n' "$LINE_FOUND"
   return "$rc"
 }
-# LINE_KNOWN, `<result><TAB><log>` of <suite> at <commit>: a recorded verdict is read, else it is run once. rc 2 refused.
+# LINE_KNOWN, `<result><TAB><log>`: a recorded verdict, else one run. rc 2 refused.
 _line_known() {  # <plan> <rec> <row> <commit> <suite>
   LINE_KNOWN="$(_line_head_verdict "$2" "$4" "$5")"
   [ -z "$LINE_KNOWN" ] || return 0
@@ -2420,8 +2417,7 @@ line_break_said() {  # <break event>
   esac
   printf '%s red since %s %.12s: open a fix task for its change\n' "$t" "$(line_field "$1" rows)" "$(line_field "$1" merge)"
 }
-# One run of <suite> at <commit> in the landing tree, its verdict written for <row>: the whole command's through
-# lib/follow.sh, and a file the commit does not hold is `absent`, run nowhere. rc 0 written; 2 refused.
+# One run of <suite> at <commit>, its verdict written for <row>; a file not there is `absent`. rc 2 refused.
 _line_probe() {  # <plan> <rec> <row> <commit> <suite>
   landing_tree_point "$_LINE_LT" "$4" || return 2
   if follow_whole "$5"; then follow_probe "$1" "$_LINE_LT" "$4" "$(_line_suite_log "$2" "$3" "$5" "$4")" || return 2
@@ -2483,7 +2479,7 @@ _line_suite_log() {  # <rec> <row> <suite> <candidate> -> a new `line/<row>-<sui
   printf '%s' "$p"
 }
 
-# Only this tool's suites print the end `_line_ended` reads; a run through another runner (`rc`) is judged by its exit.
+# Another runner (`rc`) prints no end `_line_ended` reads: its exit judges.
 _line_verdict() {  # <rc> <log> <suite file name> [rc]
   case "${1:-}" in ''|*[!0-9]*) echo none; return 0 ;; esac
   if [ "$1" -ge 126 ] || { [ "${4:-}" != rc ] && ! _line_ended "$2" "${3:-}"; } || { [ "$1" != 0 ] && bionic_fork_refused "$2"; }; then echo none

@@ -4,8 +4,8 @@
 # One follower lives at a time (<record dir>/follow.lock). The command is `regression-command:`, else that version's
 # tests/run.sh. Each run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on
 # green, the regression proof at the version it ran, never the branch's head when it ended. A run cut short (a signal,
-# no admission, the follower ended) is no result. A red names its units: the files its log names in the grammar, else
-# the whole command as one; each unit's break is named once in a break event.
+# no admission, the follower ended) is no result. Each unit a red names, a file or the whole command, has its break
+# named once.
 # Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
 # kind=timed at F.
 
@@ -27,8 +27,7 @@ _follow_command() {
   git -C "$1" cat-file -e "${2}:tests/run.sh" 2>/dev/null || return 1
   FOLLOW_OWN=runner; FOLLOW_CMD=tests/run.sh
 }
-# The whole command as a unit is named for it: `tests/run.sh`, or `regression-command`, the setting naming the project's.
-# A red whole run is red in it, a green one green.
+# The whole command as one unit: `tests/run.sh`, or `regression-command` for the project's own.
 _follow_unit() { _follow_command "$1" "$2" || return 1; [ "$FOLLOW_OWN" = runner ] && echo tests/run.sh || echo regression-command; }
 follow_whole() { case "${1##*/}" in run.sh|regression-command) return 0 ;; esac; return 1; }
 _FOLLOW_WHOLE_AWK='function follow_whole(t) { sub(/.*\//, "", t); return t == "run.sh" || t == "regression-command" }'
@@ -50,8 +49,8 @@ _follow_events() {
     END { if (h != "*" && r != "") print r }'
 }
 
-# follow_floor <plan> <tree> <suite> <head> -> the newest whole run below <head> whose result names <suite> no red; for
-# the whole command a green one, and one red in the whole command is no file's.
+# follow_floor <plan> <tree> <suite> <head> -> the newest whole run below <head> whose result names <suite> no red (for
+# the whole command, a green one).
 follow_floor() {
   local ev pl h f=""
   bionic_need proof.sh proof_lines && ev="$(_follow_events "$1" '*')" && pl="$(proof_lines "$1")" || return 2
@@ -248,20 +247,18 @@ _follow_one() {
   line_event "$plan" follow "head=$h" "result=$res" "log=$rel" ${red:+"red=$red"} && FOLLOW_RED="$red" FOLLOW_LOG="$log"
 }
 
-# _follow_red <log> <root> <head> -> the units a red run names: the files its log names in the grammar, else the whole
-# command as one.
+# _follow_red <log> <root> <head> -> the files a red log names, else the whole command.
 _follow_red() { local r; r="$(proof_floor_owed "$1")"; [ -n "$r" ] || r="$(_follow_unit "$2" "$3")"; printf '%s\n' "$r"; }
 
-# _follow_alone <root> <head> <file> -> 0 when <file> is a suite git holds at <head>, so a run of it alone judges it.
+# _follow_alone <root> <head> <file> -> 0 when <file> is a suite at <head>.
 _follow_alone() {
   case "${3##*/}" in *.test.sh) ;; *) return 1 ;; esac
   git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null | awk -v s="$3" '$0 == s || substr($0, length($0) - length(s)) == "/" s { f = 1 } END { exit !f }'
 }
 
-# follow_breaks <plan> <root> <head> <red units> <log> -> each red unit the plan declared no debt on searched for its
-# break (lib/line.sh line_break_find), a file that cannot run alone as the whole command. Each merge found is named in
-# a break event with every unit it broke, a unit with none found in one naming no merge and why; a unit whose owed
-# break says the same is not written again. Nothing on the branch is undone.
+# follow_breaks <plan> <root> <head> <red units> <log> -> each red unit with no declared debt searched (a file that
+# cannot run alone as the whole command); one break event per merge found, or per unit naming none and why, none that
+# repeats the owed one. Nothing on the branch is undone.
 follow_breaks() {
   local plan="$1" h="$3" s u k c r l w debts found="" m t owed seen=","
   debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
@@ -318,8 +315,7 @@ follow_owed() {
     }'
 }
 
-# _follow_exec <tree> <whole|timed> <out> <note> <seconds file> -> 0 with FOLLOW_RC the exit of FOLLOW_CMD run in <tree>,
-# asked of the gate as a whole run asks, its words in <out>; a <note> it wrote says the gate admitted no file. 1 refused.
+# _follow_exec <tree> <whole|timed> <out> <note> <seconds> -> FOLLOW_RC; 1 refused.
 _follow_exec() {
   local unenv=(-u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR)
   cd "$1" || return 1
@@ -345,9 +341,7 @@ _follow_exec() {
   _FOLLOW_GATE=""
 }
 
-# follow_probe <plan> <tree> <commit> <log> -> LINE_RESULT and LINE_LOG of the whole command run once at <commit> in
-# <tree>: green on exit 0, none when it has no command there, did not run or ended on a signal, else red. Evidence for
-# naming a merge, never a proof: it writes no run line, no proof and no follow event. 1 when the gate admitted none.
+# follow_probe <plan> <tree> <commit> <log> -> LINE_RESULT of the whole command at <commit>: evidence, never a proof.
 follow_probe() {
   local root note="$4.note"
   LINE_RESULT=none LINE_LOG="$4" LINE_AT=- LINE_PROMISED=- LINE_ACTUAL=-

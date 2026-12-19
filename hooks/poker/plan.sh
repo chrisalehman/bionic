@@ -181,10 +181,10 @@ poker_additions_judged() {
   [ -z "$POKER_BRIEF_WORDS" ]
 }
 
-# born_floor_backing <plan> <repo> <suite> -> BFB_OF (`landing@`, `break@`, `standing@` or `run@<12-hex>`, or
-# `regression`) and rc 0 when a red the machine recorded backs a floor-born marker for <suite>; rc 1 otherwise, with
-# BFB_OWED, BFB_BRANCH and BFB_UNITS set for the refusal. Asked in order: (a0) a red traced to its landing, BFB_ROWS its
-# row; (b0) an owed break naming the unit as written, at its merge (BFB_ROWS its rows) or its red version; (a) the newest
+# born_floor_backing <plan> <repo> <suite> -> BFB_OF (`landing@`, `break@`, `standing@`, `run@<12-hex>`, `regression`)
+# and rc 0 when a red the machine recorded backs a floor-born marker for <suite>; rc 1 otherwise, with BFB_OWED,
+# BFB_BRANCH and BFB_UNITS set for the refusal. Asked in order: (a0) a red traced to its landing, BFB_ROWS its row;
+# (b0) an owed break of the unit; (a) the newest
 # regression proof owes the suite; (b) the landing record holds an `ev=standing` event for it at a commit on the working branch, newest
 # first; (c) it holds the `ev=verdict row=regression result=red` line a whole run left for it at such a commit.
 born_floor_backing() {
