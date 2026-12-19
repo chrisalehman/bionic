@@ -15,7 +15,7 @@
 #             entry alone on the person's recorded request.
 #   §CARRY-END the wait for a queued landing stands while its check runs and answers its carry; a check that ended with
 #             no carry is answered at once as uncarried, naming its log.
-#   §WALL    publish and correction are the orchestrator's: the Bash wall reads each as a verb a writer may not call.
+#   §WALL    release and correction are the orchestrator's: the Bash wall reads each as a verb a writer may not call.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -264,6 +264,15 @@ expect_eq "CL-4 AC-16.2 a correction of the entry alone: recorded, then released
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -4 | sed 's/^/    | /'
 expect_eq "CL-5 each request the world's gate admitted read the planted machine, never the host's load" "1.0" \
   "$(sed -n 's/^load=//p' "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | sort -u | paste -sd' ' -)"
+# A caller that set the world's root and named no store is still given the world's: the child's home is scratch, so a store
+# under it would be the machine's own.
+CL_PS="$WORLD_ROOT/preset"; mkdir -p "$CL_PS/home" && CL_PS="$(cd "$CL_PS" && pwd -P)"
+CL_PO="$(env -u BIONIC_GATE_DIR -u CLAUDE_CONFIG_DIR HOME="$CL_PS/home" WORLD_ROOT="$CL_PS" /bin/bash -c \
+  '. "$1/tests/lib/resolve-roots.sh" && . "$1/tests/pr-route.prelude.sh" && . "$PRR_LIB/gate.sh" && id="$(gate_ask whole preset-key)" \
+   && printf "%s|%s\n" "$(gate_dir)" "$([ -e "$(gate_dir)/requests/$id" ] && echo yes)"; gate_end "$id" 0 2>/dev/null' \
+  "$BIONIC_SCRIPTS_DIR/tests/pr-route-2.test.sh" "$BIONIC_SCRIPTS_DIR" 2>&1 | tail -1)"
+expect_eq "CL-5a a whole ask under a root the caller set before the prelude lands in a store under that root, never the home's" \
+  "$CL_PS/gate|yes|no" "$CL_PO|$([ -e "$CL_PS/home/.claude/bionic/gate" ] && echo yes || echo no)"
 
 section "§CARRY-END: the wait for a queued landing ends on its check's own end, and a check that ended with no carry is said"
 # fails-when: the wait returns while the check still runs and has not said carried; or a check that ended with no carried
@@ -286,14 +295,14 @@ carry_answer "$CE_D" T9 "" "QUEUED T9 c0ffee — carried" 0; CE_RC=$?
 expect_eq "CE-2 a check that ended with no carry: the wait answers at once, uncarried, naming its log" \
   "1|uncarried|UNCARRIED T9 — its check ended with no carry; its words are in $CE_D/T9.check.log" "$CE_RC|$CARRY_RC|$CARRY_OUT"
 
-section "§WALL: publish and correction are the orchestrator's verbs"
-# fails-when: the Bash wall's reader of the verbs a writer may not call does not read publish as one, or reads a verb
+section "§WALL: release and correction are the orchestrator's verbs"
+# fails-when: the Bash wall's reader of the verbs a writer may not call does not read release as one, or reads a verb
 # the writer may call (rulings) as one.
 WL() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; r=$?; printf "%s|%s" "$r" "$_WALL_POKER_VERB"' \
   _ "$PRR_LIB" "$1" 2>/dev/null; }
 expect_eq "WL-0 the reader answers a listed verb, amend, as one" "0|amend" "$(WL 'bash hooks/session-poker.sh amend w-T1 --reason x')"
-expect_eq "WL-1 the wall reads 'bash hooks/session-poker.sh publish' as a verb only the orchestrator calls" "0|publish" \
-  "$(WL 'bash hooks/session-poker.sh publish')"
+expect_eq "WL-1 the wall reads 'bash hooks/session-poker.sh release 9.9.9', a verb the table of acts asks, as one only the orchestrator calls" "0|release" \
+  "$(WL 'bash hooks/session-poker.sh release 9.9.9')"
 expect_eq "WL-2 …and reads a writer's own read, rulings, as none" "1|" "$(WL 'bash hooks/session-poker.sh rulings w-T1')"
 expect_eq "WL-3 …and reads standing, which opens the person's ask, as one" "0|standing" "$(WL 'bash hooks/session-poker.sh standing give approval:x')"
 expect_eq "WL-4 …and reads correction, which records the person's request past the release approval, as one" "0|correction" \

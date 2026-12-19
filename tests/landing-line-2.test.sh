@@ -828,8 +828,8 @@ worktree_mark "$RQ/.worktrees/T1" wx-T1
 qa_verb "$RQ/.worktrees/T1" withdraw T1
 expect_eq "(wd1) …from a writer's tree it is refused (exit 1), naming its way out, and writes nothing" "1|yes|0" \
   "$QA_RC|$(qa_says)|$(ret_n "$RQ" T1)"
-expect_eq "(wd1) …and the Bash wall reads withdraw and first as verbs a dispatched agent may not run" "0|withdraw 0|first" \
-  "$(QA_WL 'bash hooks/session-poker.sh withdraw T1') $(QA_WL 'bash hooks/session-poker.sh first T2')"
+expect_eq "(wd1) …and the Bash wall reads withdraw as a verb a dispatched agent may not run" "0|withdraw" \
+  "$(QA_WL 'bash hooks/session-poker.sh withdraw T1')"
 qa_verb "$RQ" withdraw T1
 WQ="$(qa_last "$RQ" returned T1)"
 expect_eq "(wd2) AC-6.1 AC-6.2 on the main thread after a message naming no T1: exit 0 with no question, T1's return written withdrawn, with who, the message, its session and the way back" \
@@ -848,23 +848,5 @@ qa_verb "$RQ" withdraw T2
 expect_eq "(wd4) …and a row that landed is landed already (exit 1), with no return written" "1|landed already|0" \
   "$QA_RC|$(printf '%s' "$QA_OUT" | grep -o 'landed already' | head -1)|$(ret_n "$RQ" T2)"
 ll_kill_drain "$RQ"
-
-section "§PUT-FIRST: a named landing is put first at once, with the person's latest message, and the mark ends with its row's close"
-# fails-when: the put-first asks, or records no message, or marks a row with no landing (fs1); it outlives its row's close (fs4).
-ll_gate_own first
-RS="$(ll_rworld)"
-ll_ready "$RS" T1 - >/dev/null; ll_ready "$RS" T2 - b.test.sh >/dev/null
-QA_AT=-1 qa_said "$RS" 'Carry on.'
-qa_verb "$RS" first T9
-expect_eq "(fs1) a row with no landing on the line is not put first (exit 1), naming its way out" "1|yes|0" \
-  "$QA_RC|$(qa_says)|$(ll_ev "$RS" hand | grep -c '|what=first|')"
-qa_verb "$RS" first T2
-FQ="$(ll_ev "$RS" hand | grep -F '|what=first|' | tail -1)"
-expect_eq "(fs1) AC-6.1 AC-6.2 on a message naming no T2: exit 0 with no question, a hand line of the row, who, the message, its session and the way back" \
-  "0|0|T2|$BIONIC_TEST_NAME|Carry on.|$QA_ID|$WORLD_SID|the hold ends when T2 lands or is withdrawn; first <another row> moves it" \
-  "$QA_RC|$(printf '%s' "$QA_OUT" | grep -c 'Ask them')|$(qa_fields "$FQ" row by why message session undo)"
-expect_eq "(fs4) the run's log names T2 first while its landing is open" "T2" "$(_line_first "$(line_record "$(ll_plan "$RS")")")"
-line_event "$(ll_plan "$RS")" returned row=T2 why=red detail=- >/dev/null
-expect_eq "(fs4) …and none once it closes" "" "$(_line_first "$(line_record "$(ll_plan "$RS")")")"
 
 finish

@@ -44,16 +44,14 @@ require_helpers ok no expect_status expect_contains expect_absent expect_empty e
 SID_A="6c85684c-9588-45a0-bd26-e8c46956c94f"
 SID_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
 
-# A brief carrying the seven labeled contract fields plus the instrument. `Suites:` is the declared spelling, needed where a
-# sandbox repo has no `impact-command:`; with neither the brief refuses, putting every case on the refusal path.
+# A brief carrying the labeled contract fields: a task, its scope, the artifact it ends on, its duration and its progress file.
 BRIEF_FULL='Canonical-sdlc Step 4, task 4/9 of epic-99 wave-01; build · double · wave.
 Your task: implement the widget behind the existing seam.
 Scope constraint: touch only lib/widget.sh and its paired suite.
 Expected artifact: .bionic/docs/record/w99-widget.txt
 Exit condition: the artifact exists and the paired suite is green.
 Expected duration: ~25 minutes.
-Progress artifact: .bionic/tmp/w99-widget.progress
-Suites: tests/widget.test.sh'
+Progress artifact: .bionic/tmp/w99-widget.progress'
 
 
 json_str() { printf '%s' "$1" | jq -Rs .; }

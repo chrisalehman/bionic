@@ -1846,14 +1846,14 @@ facts_judge() {
     ah="$(proof_approved_head "$PLAN" release 2>/dev/null)" || ah=""
     if [ -z "$ah" ]; then
       FACTS_RC=1
-      FACTS_WHY="no approved: release line names a head, so the head the user approved for release is unknown; the user's word for the working head $FACTS_HEAD is approve release"
+      FACTS_WHY="no approved: release line names a head, so the head the user approved for release is unknown; the working head $FACTS_HEAD is approved by release <version>"
       ! units_order "$PLAN" >/dev/null 2>&1 || FACTS_WHY="the plan is in the release order and $FACTS_WHY"
       FACTS_SAYS="the release is not approved"
       return 0
     fi
     if [ "$ah" != "$FACTS_HEAD" ] && ! proof_prose_past "$PLAN" "$ah" "$FACTS_HEAD"; then
       FACTS_RC=1
-      FACTS_WHY="the working head ${FACTS_HEAD:0:12} is not the head the user approved for release, ${ah:0:12}, and a commit past it is code or a release-set file; land only docs past the approval, or have the user approve this head (approve release)"
+      FACTS_WHY="the working head ${FACTS_HEAD:0:12} is not the head the user approved for release, ${ah:0:12}, and a commit past it is code or a release-set file; land only docs past the approval, or have the user approve this head (release <version>)"
       FACTS_SAYS="code landed after the release approval"
       return 0
     fi
@@ -1868,7 +1868,7 @@ facts_judge() {
     *) FACTS_RC=1
        FACTS_LINES="$(printf '%s\n' "$out" | awk -F'\t' '$NF != "covered"')"
        FACTS_WHY="the facts the run owes do not all hold at the working head $FACTS_HEAD (facts_state); record each with proof-add, or have the user waive a question"
-       # A merge no whole run proved has its own exit, the person's word or the pass, named in the sentence.
+       # A merge no whole run proved waits on the follower's whole run, which no word of the person's settles; the sentence names it.
        ah="$(printf '%s\n' "$FACTS_LINES" | awk -F'\t' '$1 == "regression" && $2 == "unproved" { print $4; exit }')"
        [ -z "$ah" ] || FACTS_WHY="$FACTS_WHY; the whole suite has not run at this head: $ah"
        FACTS_SAYS="$(co_facts_says "$FACTS_LINES")" ;;
@@ -1890,7 +1890,7 @@ co_facts_says() {
       if ($1 == "debt") s = w " is still red"
       else if (st == "failing") s = w " failed"
       else if (st == "owed") s = w " has red suites"
-      else if (st == "unproved") s = "the merge waits on your word: the whole suite has not run at this head"
+      else if (st == "unproved") s = "the whole suite has not run at this head, and the follower runs it"
       else s = w " has not run at this head" }
     END { if (n == 0) s = "the run\047s proofs do not all hold"; else if (n > 1) s = s ", and " (n - 1) " more"; print s }'
 }

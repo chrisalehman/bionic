@@ -2587,7 +2587,7 @@ return 0
 }
 
 # _wall_poker_contract_verb <command> -> 0 with _WALL_POKER_VERB when a segment runs a session-poker.sh verb that
-# changes the contract (rulings and record-check are reads, which a subagent may run), or spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv
+# changes the contract or that the table of acts rows as ask, or spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv
 # by lib/acts.sh acts_call: a quoted mention is never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by GIT_ARGV_US) carry the call.
 _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
 _wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKER_VERB) · 1 not
@@ -2601,11 +2601,12 @@ _wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKE
     case "$ACTS_SCRIPT" in
       session-poker.sh)
         case "$ACTS_VERB" in
-          amend|extend|task-add|diagnose|answer|current|proof-add|approve|plan-amend|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing|withdraw|first|correction)
-            _WALL_POKER_VERB="$ACTS_VERB"; _WALL_POKER_SHOWN="session-poker.sh $ACTS_VERB"
-            _WALL_POKER_CALL="$GIT_ARGV_REST"; _WALL_POKER_ARGS="$ACTS_ARGS"
-            return 0 ;;
-        esac ;;
+          amend|extend|task-add|diagnose|answer|current|proof-add|approve|plan-amend|release-check|finding-move|share|handoff|rule|order|reviews-part|decisions|bypass|end|reopen|instruct|standing|withdraw) ;;
+          *) acts_row "session-poker.sh $ACTS_VERB" && [ "$ACTS_KIND" = ask ] || continue ;;
+        esac
+        _WALL_POKER_VERB="$ACTS_VERB"; _WALL_POKER_SHOWN="session-poker.sh $ACTS_VERB"
+        _WALL_POKER_CALL="$GIT_ARGV_REST"; _WALL_POKER_ARGS="$ACTS_ARGS"
+        return 0 ;;
       spawn-worktree.sh)
         [ "$ACTS_VERB" = land ] || continue
         case "$GIT_ARGV_US$ACTS_ARGS$GIT_ARGV_US" in
@@ -3153,8 +3154,6 @@ here, and any other run at a settled head is the person's to ask for."
         case "$_bsg_seg" in subagent_type=*) _bsg_role="${_bsg_seg#subagent_type=}"; break ;; esac
       done
     fi
-    #     A row with status unplaced names no role: the payload agent_type answers. Any other empty role admits.
-    case "$_bsg_pick" in *"|status=unplaced|"*) [ -n "$_bsg_role" ] || _bsg_row=0 ;; esac
     if [ "$_bsg_row" -eq 1 ]; then
       _bsg_whence="Your roster row names you $_bsg_role"
     else

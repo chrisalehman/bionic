@@ -2,7 +2,7 @@
 # tests/run.test.sh — the test runner obeys the user's order.
 # §ORDER. While `order <words>` stands, tests/run.sh refuses to start a suite and prints the words, for the bound session and for a shell with no session key; `order lift` ends it, and an order only the log holds stops it the same.
 # §SETTLED. At a settled head (proved with no build row open) the working checkout's door refuses a run nothing owes.
-# §REPEAT, §MARK. A repeat recorded at that head is owed its whole run, and a command the suite wall marked as a reviewer's declared run passes; nothing else does.
+# §MARK. A command the suite wall marked as a reviewer's declared run passes that head; nothing else does.
 # THE WORLD. A scratch project with this tree's runner, framework and libraries, a stub suite that counts its runs, and a plan bound to the session; the gate's store, share and machine readings are pinned under the suite's mktemp root.
 # Stub suites: x, a green row and a line per run; f1-f4, a line and an exit; h, a green row, the BIONIC_HELD it saw and the BIONIC_WATCH_ names it inherited.
 
@@ -139,8 +139,8 @@ expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run bar
 expect_eq "H1 the door: started held under the watch, the runner runs h green, and h sees no BIONIC_HELD and no BIONIC_WATCH_ name" "0|held=unset watch=" "$(rt_held)"
 expect_eq "H2 --serial: the same" "0|held=unset watch=" "$(rt_held --serial)"
 section "§FOLLOW: a whole run asks the gate per file, kind follow when started as the follower, else work, and asks nothing for itself"
-# The follower's run gives way between files, so a merge's check and an agent's test go first; a whole run never takes the
-# gate alone. fails-when: the whole run files a request of its own (a tests/run.sh key) and its files ride it;
+# The follower's run asks as kind follow, served with work by asked time and after any landing, and gives way between
+# files, so a merge's check never waits on it; a whole run never takes the gate alone. fails-when: the whole run files a request of its own (a tests/run.sh key) and its files ride it;
 # BIONIC_TEST_FOLLOW unread or not handed to the workers, so the follower's files ask as work.
 rt_top() { ls "$TMPROOT/gate/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }
 rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sorted
@@ -218,21 +218,9 @@ expect_contains "S7 AC-17.1 …and the refusal names the follower's whole run be
 expect_eq "S2 …a run under a landing's or a whole run's admission is owed and runs (exit 0); one under a suite's own admission is refused" "0 0 1 " "$(rt_adm landing; rt_adm whole; rt_adm work)"
 expect_eq "S3 …a run in a row's own tree runs (exit 0)" "0|ran" "$(cd "$TMPROOT/wt" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; printf '%s|%s' "$?" "$(cat ran.log)")"
 
-section "§REPEAT: a repeat recorded at the settled head is owed its whole run, and that run alone"
-# fails-when: the settled-head refusal reads no repeat, so the repeat's own run is refused under a suite's admission;
-# or it admits more than the whole run at that head.
-rt_refused() { printf '%s\n' "$OUT" | grep -c 'refused — the proof of' || :; }
-RT_N="$(rt_runs)"
-printf 'run/v1|ev=repeat|head=%s|from=%s|by=orchestrator|why=elsewhere|at=2026-10-04T12:30:04Z\n' "$(printf '0%.0s' $(seq 40))" "$(git -C "$W" rev-parse HEAD)" >> "$RT_L"
-seal_fixture "$P" "$RT_L"; rt_whole
-expect_eq "R1 a repeat at another head admits nothing: the whole run at this settled head is refused, and x never ran" "1|1|$RT_N" "$RC|$(rt_refused)|$(rt_runs)"
-rt_log 'repeat|from=0000000000000000000000000000000000000000|by=orchestrator|why=code landed past the last full run' 4; rt_whole
-expect_eq "R2 AC-17.1 a repeat at this head: its whole run is not refused, and x ran in it" "0|$((RT_N + 1))" "$(rt_refused)|$(rt_runs)"
-rt_run
-expect_eq "R3 …while a run of one suite at the same head is still refused (exit 1), and x did not run again" "1|1|$((RT_N + 1))" "$RC|$(rt_refused)|$(rt_runs)"
-
 section "§MARK: a command the suite wall marked as a reviewer's declared run passes the settled head; the word alone does not"
 # fails-when: the settled-head check reads no mark; or a typed nonce, another agent's mark or an aged one passes.
+rt_refused() { printf '%s\n' "$OUT" | grep -c 'refused — the proof of' || :; }
 rt_mark() {  # <agent> -> a mark the wall would write for <agent> in this session, its nonce on stdout
   (cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh && gate_mark_put "$1"' _ "$1")
 }

@@ -16,7 +16,7 @@ cd "$REPO"
 # No git maintenance or gc in a suite's repository: a detached repack races a copy.
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0
 
-# THE GATE. Every suite asks the machine's one gate (lib/gate.sh) for itself and the runner holds nothing: a whole run that took the gate once would hold every merge's check and every agent's test for its length. Started as the follower (BIONIC_TEST_FOLLOW=1) each suite asks as kind follow, last in the gate's order, so the run takes only the room the others leave and gives way between files; else as work. A tree without the library runs its suites without asking; a store that cannot be written runs them unadmitted, the gate's line saying so.
+# THE GATE. Every suite asks the machine's one gate (lib/gate.sh) for itself and the runner holds nothing: a whole run that took the gate once would hold every merge's check and every agent's test for its length. Started as the follower (BIONIC_TEST_FOLLOW=1) each suite asks as kind follow, served with work by asked time and after any landing, so a merge's check never waits on it and the run gives way between files; else as work. A tree without the library runs its suites without asking; a store that cannot be written runs them unadmitted, the gate's line saying so.
 _GATE_LOADED=""; _GATE_ID=""; _GATE_OWN=0
 _gate_load() {
   if [ -z "$_GATE_LOADED" ]; then
@@ -215,11 +215,9 @@ if [ "$DRY_RUN" -eq 0 ] && _gate_load && declare -F gate_order >/dev/null 2>&1 &
   exit 1
 fi
 # A SETTLED HEAD (lib/gate.sh `gate_settled`): in the working checkout a run nothing owes is the person's to ask for.
-# A whole run is asked as one, since a repeat recorded at the head is owed that run alone.
-_settled_mode=whole; [ "$ONLY" -eq 0 ] || _settled_mode=only
-if [ "$DRY_RUN" -eq 0 ] && declare -F gate_settled >/dev/null 2>&1 && _settled="$(gate_settled "$REPO" "$_settled_mode")"; then
+if [ "$DRY_RUN" -eq 0 ] && declare -F gate_settled >/dev/null 2>&1 && _settled="$(gate_settled "$REPO")"; then
   echo "tests/run.sh: refused — the proof of ${_settled:0:8} is settled (${_settled#* }); a run nothing owes is the person's: decisions put D<n> '<title>' --options <n>."
-  echo "tests/run.sh: owed, and run: a landing's own suites, the follower's whole run behind the merges (session-poker.sh regression-run prints its state), a reviewer's declared suites, any run in a row's own tree. Nothing was run."
+  echo "tests/run.sh: owed, and run: the follower's whole run behind the merges (session-poker.sh regression-run prints its state), any run in a row's own tree. Nothing was run."
   exit 1
 fi
 

@@ -41,7 +41,6 @@ session-poker.sh reopen	free	open the ended run again	session-poker.sh end	-
 session-poker.sh instruct	free	record an instruction	session-poker.sh instruct lift <I>	-
 session-poker.sh standing	free	open or lift an early yes	session-poker.sh standing lift <n>	-
 session-poker.sh withdraw	free	take a row out of the landing line	spawn-worktree.sh ready, from its writer	-
-session-poker.sh first	free	move a row to the front of the landing line	session-poker.sh first <another row>	-
 session-poker.sh adopt	free	adopt a running agent onto the roster	session-poker.sh adopt again	-
 session-poker.sh sweep	free	delete dead sessions'"'"' state	none: the state is gone	-
 session-poker.sh bind	free	bind this session to a run	session-poker.sh bind <the old plan>	-
