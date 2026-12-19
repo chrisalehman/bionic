@@ -1342,57 +1342,43 @@ cont_tree "$(cat "$D/f1.pid")"
 release hh
 reap
 
-# rs_scan — a gate_state, the ids it reads in $D/rs.ids: "<count>|<state>"
-rs_scan() {
-  ( . "$GATE_LIB" 2>/dev/null; eval "_r_pass() $(declare -f _gate_pass | sed 1d)"
-    _gate_pass() { local p; for p in "$@"; do printf '%s\n' "${p##*/}"; done >> "$D/rs.ids"; _r_pass "$@"; }
-    : > "$D/rs.ids"; gate_state > "$D/rs.out" 2>&1; printf '%s|%s' "$(grep -c . "$D/rs.ids")" "$(cat "$D/rs.out")" )
+# rs_in — the library, its _gate_pass writing the ids it reads to $D/rs.ids; rs_scan — a gate_state: "<count>|<state>"
+rs_in() {
+  . "$GATE_LIB" 2>/dev/null; eval "_r_pass() $(declare -f _gate_pass | sed 1d)"
+  _gate_pass() { printf '%s\n' "${@##*/}" >> "$D/rs.ids"; _r_pass "$@"; }; : > "$D/rs.ids"
 }
+rs_scan() { ( rs_in; gate_state > "$D/rs.out" 2>&1; printf '%s|%s' "$(grep -c . "$D/rs.ids")" "$(cat "$D/rs.out")" ); }
 rs_read() { grep -qx "$1" "$D/rs.ids"; }
 rs_wait() { rs_scan | sed 's/.* waiting=\([0-9]*\).*/\1/'; }
-rs_two() { printf '%s %s' "$(rs_scan | cut -d'|' -f1)" "$(rs_scan | cut -d'|' -f1)"; }   # two scans' counts read
-rs_line() {  # <n> <text> — the reach file's line <n> made <text>
-  awk -v n="$1" -v t="$2" 'NR == n { print t; next } { print }' "$BIONIC_GATE_DIR/reach" > "$D/r.tmp" && mv "$D/r.tmp" "$BIONIC_GATE_DIR/reach"
-}
-rs_touch() {  # <epoch> <file>... — timed that machine second
-  local t="$1"; shift
-  TZ=UTC0 touch -t "$( . "$REPO_ROOT/payload/scripts/lib/time.sh"; TZ=UTC0 time_local "$t" %Y%m%d%H%M.%S )" "$@"
-}
+rs_two() { printf '%s %s' "$(rs_scan | cut -d'|' -f1)" "$(rs_scan | cut -d'|' -f1)"; }
+rs_line() { awk -v n="$1" -v t="$2" 'NR == n { $0 = t } 1' "$R" > "$D/r" && mv "$D/r" "$R"; }   # reach's line <n> made <text>
+rs_touch() { local t="$1"; shift; TZ=UTC0 touch -t "$( . "$REPO_ROOT/payload/scripts/lib/time.sh"; TZ=UTC0 time_local "$t" %Y%m%d%H%M.%S )" "$@"; }
 rs_closed() {  # <from> <to> — closed requests, timed a day ago
-  local i; for i in $(seq "$1" "$2"); do
-    printf 'key=c%s\nkind=work\nwho=w:old\ntree=%s\nasked=800\nholder=-\nadmitted=801\npromise=0:1:30\nended=900\nrc=0\n' "$i" "$D" > "$P/$i"
-  done; rs_touch "$(( $(date +%s) - 86000 ))" $(seq -f "$P/%g" "$1" "$2")
+  local i; for i in $(seq "$1" "$2"); do printf 'key=c\nkind=work\nwho=w:o\ntree=%s\nasked=800\nholder=-\nadmitted=801\nended=900\nrc=0\n' "$D" > "$P/$i"; done
+  rs_touch "$(( $(date +%s) - 86000 ))" $(seq -f "$P/%g" "$1" "$2")
 }
-rs_live() { sleep 600 & RS_L=$!; BG="$BG $(own_pid "$RS_L")"; }   # RS_L, a live holder
+rs_live() { sleep 600 & RS_L=$!; BG="$BG $(own_pid "$RS_L")"; plant "$@" "$RS_L"; }   # <id> <kind> <key>, held live
 
 section "§REACH — a scan reads what the last left open and each file written since it began, the whole store when unsure"
 # fails-when: every closed request read, or a report unlike a whole read's (RC.2); an unsound reach trusted (RC.1, RC.3 to
 # RC.7); a file another build writes, or a coarse disk times early, missed (RC.8, RC.9); no pruning when due (RC.10).
 fresh reach
 world_machine 8 8192 30 0.5; world_cost k 30
-P="$BIONIC_GATE_DIR/requests"; mkdir -p "$P"; rs_closed 1 200
-printf 'key=e\nkind=work\nwho=w:e\ntree=%s\nasked=980\nholder=-\nadmitted=990\npromise=0:1:30\nended=995\nrc=0\n' "$D" > "$P/201"
-rs_live; plant 202 work a.test.sh "$RS_L"; printf 'admitted=980\npromise=0:1.5:30\n' >> "$P/202"
-rs_live; plant 203 work w.test.sh "$RS_L"
+P="$BIONIC_GATE_DIR/requests" R="$BIONIC_GATE_DIR/reach"; mkdir -p "$P"; rs_closed 1 200
+printf 'key=e\nkind=work\nwho=w:e\ntree=%s\nasked=980\nholder=-\nadmitted=990\nended=995\nrc=0\n' "$D" > "$P/201"
+rs_live 202 work a; printf 'admitted=980\npromise=0:1.5:30\n' >> "$P/202"; rs_live 203 work w
 RS_WHOLE="$(rs_scan)"
-expect_regex "RC.1 no reach file: the store read whole, one admitted, one waiting (read|state)" '^203\|.* admitted=1 waiting=1 ' "$RS_WHOLE"
-expect_eq "RC.2 then the three open or ended this minute read, reporting what the whole read did (read|state)" \
-  "3|${RS_WHOLE#*|}" "$(rs_scan)"
-rm -f "$BIONIC_GATE_DIR/reach"; rs_scan >/dev/null; n=3
-for c in unreadable garbled 'naming a file gone' 'read whole a keep ago (400 at 500, now 1000)' 'begun after now'; do
-  case "$c" in
-    un*) chmod 000 "$BIONIC_GATE_DIR/reach" ;; ga*) printf 'not\na reach\n' > "$BIONIC_GATE_DIR/reach" ;;
-    na*) rs_line 4 "$(sed -n 4p "$BIONIC_GATE_DIR/reach") 999" ;; re*) rs_line 2 500 ;; *) rs_line 3 "$(( $(date +%s) + 3600 ))" ;;
-  esac
+expect_regex "RC.1 no reach: read whole, one admitted, one waiting (read|state)" '^203\|.* admitted=1 waiting=1 ' "$RS_WHOLE"
+expect_eq "RC.2 then the three open or ended this minute, reported as the whole read (read|state)" "3|${RS_WHOLE#*|}" "$(rs_scan)"
+rm "$R"; rs_scan >/dev/null; n=3
+for c in unreadable garbled 'naming a file gone' 'a keep old (400 at 500, now 1000)' 'begun after now'; do
+  case "$c" in un*) chmod 0 "$R" ;; g*) echo x > "$R" ;; n*) rs_line 4 "$(sed -n 4p "$R") 999" ;; a*) rs_line 2 500 ;; *) rs_line 3 "$(( $(date +%s) + 3600 ))" ;; esac
   expect_eq "RC.$n reach $c: whole, then trusted again (read)" "203 3" "$(BIONIC_GATE_KEEP=400 rs_two)"; n=$((n + 1))
 done
-rs_live; plant 204 work v.test.sh "$RS_L"
-rs_v1="$(rs_wait)"; printf 'ended=%s\nrc=gone\nby=x\nwhy=stopped\n' "$(cat "$BIONIC_NOW_FILE")" >> "$P/204"
+rs_live 204 work v; rs_v1="$(rs_wait)"; printf 'ended=%s\nrc=gone\n' "$(cat "$BIONIC_NOW_FILE")" >> "$P/204"
 expect_eq "RC.8 filed, then ended, by a build with no reach: counted at the next scan (waiting)" "2 1" "$rs_v1 $(rs_wait)"
-RS_T0="$(sed -n 3p "$BIONIC_GATE_DIR/reach")"
-rs_live; plant 205 work s.test.sh "$RS_L"; plant 206 work t.test.sh "$RS_L"; cp "$P/1" "$P/207"
-rs_touch "$RS_T0" "$P/205"; rs_touch "$((RS_T0 - 1))" "$P/206"; rs_touch "$((RS_T0 - 10))" "$P/207"
-RS_9="$(rs_wait)"
+RS_T0="$(sed -n 3p "$R")"; rs_live 205 work s; rs_live 206 work t; cp "$P/1" "$P/207"
+rs_touch "$RS_T0" "$P/205"; rs_touch "$((RS_T0 - 1))" "$P/206"; rs_touch "$((RS_T0 - 10))" "$P/207"; RS_9="$(rs_wait)"
 expect_eq "RC.9 written since the last scan, timed its second and one before as a coarse disk may: read (read|waiting)" \
   "yes yes|3" "$(rs_read 205 && echo yes) $(rs_read 206 && echo yes)|$RS_9"
 expect_false "RC.9b a closed request timed ten seconds before is not read (207)" rs_read 207
@@ -1405,62 +1391,46 @@ section "§QUEUE — waiting costs one look a poll, a look skips closed requests
 # past its next poll (QU.4); a stopped head holds the rest past 3N polls, N those waiting less the head (QU.5).
 fresh queue
 world_machine 4 4096 30 16; busy 16; world_cost k 30
-QN=30
-for i in $(seq 1 "$QN"); do BUSY_FILE="$D/busy" COUNT=1 HOLD=1 ask_bg "w$i" work k 600; done
+QN=30; for i in $(seq 1 "$QN"); do BUSY_FILE="$D/busy" COUNT=1 HOLD=1 ask_bg "w$i" work k 600; done
 qu_in() { [ "$(nreq)" -ge "$QN" ]; }
-wait_for 60 qu_in
 qu_sum() { cat "$D"/w*.count 2>/dev/null | grep -c "^$1\$"; }
 qu_from() { QL="$(qu_sum lock)" QP="$(qu_sum look)"; }
 qu_polls() { [ $(( $(qu_sum look) - QP )) -ge $(( QN * $1 )) ]; }
-qu_rate() {  # the queue's locks a poll since qu_from
-  awk -v l=$(( $(qu_sum lock) - QL )) -v p=$(( $(qu_sum look) - QP )) -v n="$QN" 'BEGIN { printf "%.1f", (p > 0 ? l * n / p : 99) }'
+qu_rate() {  # the locks a poll since qu_from, within 0.5 to 4
+  awk -v l=$(( $(qu_sum lock) - QL )) -v p=$(( $(qu_sum look) - QP )) -v n="$QN" 'BEGIN { r = p ? l * n / p : 99; printf "%.1f", r; exit !(r >= 0.5 && r <= 4) }'
 }
-qu_band() { awk -v r="$1" 'BEGIN { exit !(r >= 0.5 && r <= 4) }'; }
-qu_look() {  # <id> — one look of it under the lock: "<seconds> <requests read>"
-  ( . "$GATE_LIB" 2>/dev/null; _gate_store || exit 1
-    eval "_q_pass() $(declare -f _gate_pass | sed 1d)"; _gate_pass() { QP_N=$#; _q_pass "$@"; }
-    _gate_lock || exit 1; TIMEFORMAT=%R; { time _gate_decide "$1" >/dev/null 2>&1; } 2> "$D/qu.t"; _gate_unlock
-    printf '%s %s\n' "$(cat "$D/qu.t")" "${QP_N:-0}" )
+qu_look() {  # <id> — the fastest of three looks under the lock: "<seconds> <requests read>"
+  local i; for i in 1 2 3; do
+    ( rs_in; _gate_store && _gate_lock || exit 1; TIMEFORMAT=%R; { time _gate_decide "$1" >/dev/null 2>&1; } 2> "$D/q.t"; _gate_unlock
+      echo "$(cat "$D/q.t") $(grep -c . "$D/rs.ids")" )
+  done | sort -n | head -n 1
 }
-qu_min() { local i; for i in 1 2 3; do qu_look "$1"; done | sort -n | head -n 1; }   # the fastest of three
-qu_from; wait_for 120 qu_polls 30   # each has looked with all thirty filed
+qu_name() { local i; for i in $(seq 1 "$QN"); do [ "$(req_of "w$i")" != "$1" ] || echo "w$i"; done; }
+qu_to() {  # <name> <n> — yes when its last look under the lock came within <n> polls of its line count in qu.at
+  awk -v n="$(awk -v f="$D/$1.count" '$2 == f { print $1 }' "$D/qu.at")" -v b="$2" 'NR > n + 0 && /^look$/ { c++ }
+    NR > n + 0 && /^scan$/ { s = c + 0; z = 1 } END { if (z && s <= b) print "yes" }' "$D/$1.count" 2>/dev/null
+}
+wait_for 60 qu_in; qu_from; wait_for 120 qu_polls 30   # each has looked with all thirty filed
 qu_from; wait_for 60 qu_polls 10; QU_R1="$(qu_rate)"
-expect_true "QU.1 thirty waiting, none admitted, no room: about two locks a poll, the head's and one ($QU_R1)" qu_band "$QU_R1"
-QU_ID="$(req_of "w$QN")"; QU_B="$(qu_min "$QU_ID")"
-P="$BIONIC_GATE_DIR/requests"; rs_closed 1001 3000
+expect_true "QU.1 thirty waiting, none admitted, no room: about two locks a poll, the head's and one ($QU_R1)" qu_rate
+QU_ID="$(req_of "w$QN")"; QU_B="$(qu_look "$QU_ID")"; rs_closed 1001 3000
 qu_from; wait_for 60 qu_polls 10; QU_R2="$(qu_rate)"
-expect_true "QU.2 the same with two thousand closed kept ($QU_R2)" qu_band "$QU_R2"
-QU_A="$(qu_min "$QU_ID")"
-expect_regex "QU.3a a look is timed and reads the open, before and after (seconds read|…)" \
-  '^[0-9]+\.[0-9]+ [1-9][0-9]*\|[0-9]+\.[0-9]+ [1-9][0-9]*$' "$QU_B|$QU_A"
-expect_eq "QU.3 a look reads the same with them, in at most three times as long (read|${QU_B%% *} s, ${QU_A%% *} s)" \
-  "${QU_B#* } ${QU_B#* }|yes" "${QU_B#* } ${QU_A#* }|$(awk -v b="${QU_B%% *}" -v a="${QU_A%% *}" 'BEGIN { if (a + 0 <= 3 * b + 0.01) print "yes" }')"
-read -r QU_H < "$BIONIC_GATE_DIR/head"; QU_HN=''
-for i in $(seq 1 "$QN"); do [ "$(req_of "w$i")" != "$QU_H" ] || QU_HN="w$i"; done
-# qu_at — each waiter's count lines; qu_to <name> — its polls since, to its last look
-qu_at() { local i; for i in $(seq 1 "$QN"); do printf 'w%s %s\n' "$i" "$(wc -l < "$D/w$i.count" 2>/dev/null | tr -d ' ')"; done > "$D/qu.at"; }
-qu_to() {
-  awk -v n="$(awk -v w="$1" '$1 == w { print $2 + 0 }' "$D/qu.at")" 'NR > n + 0 && $1 == "look" { c++ }
-    NR > n + 0 && $1 == "scan" { s = c + 0; seen = 1 } END { print (seen ? s : "none") }' "$D/$1.count" 2>/dev/null
-}
-qu_le() { awk -v b="$1" '$1 ~ /^[0-9]+$/ && $1 <= b { print "yes" }'; }
-qu_at; busy 3.1; world_tick 1; wait_for 20 has "$QU_HN.rc"   # room for one: 3.2 less 3.1
-expect_eq "QU.4 room for one: the head named ($QU_HN) is admitted at its next poll (rc|at most one)" \
-  "0|yes" "$(rc_of "$QU_HN")|$(qu_to "$QU_HN" | qu_le 1)"
+expect_true "QU.2 the same with two thousand closed kept ($QU_R2)" qu_rate
+QU_A="$(qu_look "$QU_ID")"
+expect_regex "QU.3a a look is timed and reads the open, before and after (seconds read|…)" '^[0-9.]+ [1-9][0-9]*\|[0-9.]+ [1-9][0-9]*$' "$QU_B|$QU_A"
+expect_eq "QU.3 a look reads the same with them, in at most three times as long (read|${QU_B% *} s, ${QU_A% *} s)" \
+  "${QU_B#* } ${QU_B#* }|yes" "${QU_B#* } ${QU_A#* }|$(awk -v b="${QU_B% *}" -v a="${QU_A% *}" 'BEGIN { if (a <= 3 * b + 0.01) print "yes" }')"
+read -r QU_H < "$BIONIC_GATE_DIR/head"; QU_HN="$(qu_name "$QU_H")"
+wc -l "$D"/w*.count > "$D/qu.at"; busy 3.1; world_tick 1; wait_for 20 has "$QU_HN.rc"   # room for one: 3.2 less 3.1
+expect_eq "QU.4 room for one: the head named ($QU_HN) is admitted at its next poll (rc|at most one)" "0|yes" "$(rc_of "$QU_HN")|$(qu_to "$QU_HN" 1)"
 busy 16; world_tick 1; release "$QU_HN"
-QU_S='' QU_SN=''
-for i in $(seq 1 "$QN"); do
-  [ "w$i" != "$QU_HN" ] || continue; r="$(req_of "w$i")"
-  [ -n "$QU_S" ] && [ "$r" -ge "$QU_S" ] || { QU_S="$r"; QU_SN="w$i"; }
-done
+QU_S="$(for i in $(seq 1 "$QN"); do [ "w$i" = "$QU_HN" ] || req_of "w$i"; echo; done | grep . | sort -n | head -n 1)"; QU_SN="$(qu_name "$QU_S")"
 wait_for 20 stopped_free "$(cat "$D/$QU_SN.pid")"
-qu_at; QU_W=$(( QN - 2 ))   # waiting, less the head
-busy 3.1; world_tick 1
+wc -l "$D"/w*.count > "$D/qu.at"; QU_W=$(( QN - 2 )); busy 3.1; world_tick 1   # N: waiting, less the head
 qu_any() { local i; for i in $(seq 1 "$QN"); do [ "w$i" != "$QU_HN" ] && has "w$i.rc" && { QU_P="w$i"; return 0; }; done; return 1; }
 QU_P=''; wait_for 180 qu_any
-qu_since="$( [ -z "$QU_P" ] || qu_to "$QU_P")"
-expect_eq "QU.5 the next head ($QU_SN) stopped: passed, one admitted within 3N polls, N $QU_W (rc|passed=|$qu_since)" \
-  "0|$QU_S|yes" "$(rc_of "$QU_P")|$(field "$(id_of "$QU_P")" passed)|$(printf '%s\n' "$qu_since" | qu_le $(( 3 * QU_W + 3 )))"
+expect_eq "QU.5 the next head ($QU_SN) stopped: passed, one admitted within 3N polls, N $QU_W (rc|passed=|within)" \
+  "0|$QU_S|yes" "$(rc_of "$QU_P")|$(field "$(id_of "$QU_P")" passed)|$(qu_to "$QU_P" $(( 3 * QU_W + 3 )))"
 cont_tree "$(cat "$D/$QU_SN.pid")"
 reap
 
