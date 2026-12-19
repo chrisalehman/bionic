@@ -2622,15 +2622,19 @@ _wall_expand() {
   _WALL_EXPAND_KEY="$1"; _WALL_EXPAND_SET=1
 }
 
-# wall_ask: a command lib/acts.sh sorts as asking is put to the person by Claude Code's prompt, naming the act and
-# its object. BIONIC_WALL_ASKS keeps ACTS_ASKS for hooks/bash-walls.sh to record.
+# wall_ask: a command lib/acts.sh sorts as asking is put to the person by Claude Code's prompt, naming it and its
+# object (ACTS_ASKS, kept in BIONIC_WALL_ASKS); a verb with no row is blocked, never asked.
 BIONIC_WALL_ASKS=""
-wall_ask() {  # <event> -> 0 nothing · 3 ask
+wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
   [ -n "$COMMAND" ] && bionic_need acts.sh acts_ask && acts_screen "$COMMAND" || return 0
   _wall_expand "$COMMAND"
   ACTS_BRANCH=""
-  acts_ask "$COMMAND" "$_WALL_EXPANDED" || return 0
+  acts_ask "$COMMAND" "$_WALL_EXPANDED" || [ -n "$ACTS_UNKNOWN" ] || return 0
+  if [ -n "$ACTS_UNKNOWN" ]; then
+    fold_block exit2 unknown-verb "${ACTS_UNKNOWN#* } is no command of ${ACTS_UNKNOWN%% *}; it did not run" "call it bare to list verbs" ""
+    return 2
+  fi
   #   The branch a bare push or pull request names, read only for a command that asks.
   case "$ACTS_ASKS" in
     *"the current branch"*|*"its upstream"*)

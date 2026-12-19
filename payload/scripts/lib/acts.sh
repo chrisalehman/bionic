@@ -1,7 +1,8 @@
 #!/bin/bash
 # payload/scripts/lib/acts.sh — the table of the commands that act, and its one lookup. What leaves this machine or
 # loosens a protection the person set asks before it runs, by Claude Code's own prompt; the rest runs and says its
-# undo. A bionic verb with no row asks. The lookup starts no program. Sourced, silent. Bash 3.2.
+# undo. A bionic verb with no row is named in ACTS_UNKNOWN, for the wall to refuse. The lookup starts no program.
+# Sourced, silent. Bash 3.2.
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
 # `<name> TAB <ask|lead|free> TAB <the prompt's words> TAB <the undo, - for a read> TAB <what an early yes never
@@ -173,7 +174,7 @@ acts_call() {
   return 0
 }
 
-# _acts_bionic: the row of an acts_call, `<verb> <sub>` before `<verb>`; no row asks.
+# _acts_bionic: the row of an acts_call, `<verb> <sub>` before `<verb>`; no row sets ACTS_UNKNOWN, `<file> <verb>`.
 _acts_bionic() {
   local sub="${ACTS_ARGS%%"$GIT_ARGV_US"*}"
   _ACTS_NAME=""; _ACTS_OBJECT=""
@@ -185,10 +186,8 @@ _acts_bionic() {
   elif acts_row "$ACTS_SCRIPT $ACTS_VERB"; then
     _ACTS_NAME="$ACTS_SCRIPT $ACTS_VERB"; sub="$ACTS_ARGS"
   else
-    _ACTS_NAME="$ACTS_SCRIPT $ACTS_VERB"; ACTS_KIND=ask
-    ACTS_WORDS="run $ACTS_SCRIPT $ACTS_VERB, a bionic command not yet sorted into ask or free"
-    _ACTS_OBJECT=""
-    return 0
+    ACTS_UNKNOWN="${ACTS_UNKNOWN:-$ACTS_SCRIPT $ACTS_VERB}"
+    return 1
   fi
   [ "$ACTS_KIND" = ask ] || return 1
   sub="${sub:0:300}"; _ACTS_OBJECT="${sub//"$GIT_ARGV_US"/ }"
@@ -302,9 +301,10 @@ _acts_host() {
 }
 
 # acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>` lines) and ACTS_SAY, the prompt; 1 none.
+# ACTS_UNKNOWN is the first `<file> <verb>` of a call whose verb has no row, whatever else asks.
 acts_ask() {
   local line segs="${2-}" say="" have=" " g
-  ACTS_ASKS=""; ACTS_SAY=""
+  ACTS_ASKS=""; ACTS_SAY=""; ACTS_UNKNOWN=""
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do
@@ -343,7 +343,7 @@ acts_record_asked() {
   sum="$(printf '%s' "$cmd" | cksum 2>/dev/null)"; sum="${sum%% *}"
   while IFS="$ACTS_TAB" read -r name obj; do
     [ -n "$name" ] || continue
-    acts_key "$name"; acts_row "$name" || ACTS_WORDS="run $name, a bionic command not yet sorted into ask or free"
+    acts_key "$name"; acts_row "$name" || :
     RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" "object=$(_owed_clean "$obj")" "use=${use:--}" \
       "by=$by" "command=$cmd" >/dev/null 2>&1 || rc=1
     owed_open --answers - "$ACTS_KEY" "$ACTS_WORDS${obj:+: $obj}" \
