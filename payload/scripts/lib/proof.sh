@@ -2078,12 +2078,9 @@ _proof_prose_load() { bionic_need prose.sh prose_path; bionic_need prose.sh pros
 
 # proof_state <plan> <tree> -> whether the last regression proof stands at the working head (`proof_branch_head`):
 #
-#     covered<TAB><head>       the proof names the working head and its run left nothing red
-#     owed<TAB><suites>        the proof names the working head, and these suites its run left red
-#     uncovered<TAB><reason>   anything else: the first commit past the last whole run no landing proves, a head off
-#                              this history, or the question that could not be answered
-#
-# The one place that runs git for the floor's state, through `_proof_floor_judge`. Uncovered is the safe direction.
+#     covered<TAB><head>       `proof_head_state` reads the working head proved
+#     owed<TAB><suites>        the suites the whole run in its history left red
+#     uncovered<TAB><reason>   anything else, the question that could not be answered too: uncovered is the safe direction
 proof_state() {
   local plan="$1" tree="$2" c wb st
   st="$(proof_floor_absent "$plan")" && { printf 'uncovered\t%s\n' "$st"; return 0; }
@@ -2092,10 +2089,11 @@ proof_state() {
   [ -n "$wb" ] || { printf 'uncovered\tthe plan names no working-branch\n'; return 0; }
   c="$(proof_branch_head "$plan" "$tree")" \
     || { printf 'uncovered\tthe working branch %s names no commit here\n' "$wb"; return 0; }
-  st="$(_proof_floor_judge "$plan" "$tree" "$c")"
+  st="$(_proof_head_judged "$plan" "$tree" "$c")"
   case "$st" in
-    covered) printf 'covered\t%s\n' "$c" ;;
-    *) printf '%s\n' "$st" ;;
+    proved) printf 'covered\t%s\n' "$c" ;;
+    owed" "?*) printf 'owed\t%s\n' "${st#owed }" ;;
+    *) printf 'uncovered\t%s\n' "${st#unproved }" ;;
   esac
 }
 
@@ -2109,9 +2107,10 @@ proof_state() {
 #     state <proof_head_state's answer>           last
 #
 # Exit 0 when proved, 1 otherwise, 2 when the plan or its facts cannot be read. Every reader of whether a head is
-# proved asks this or `proof_head_state`, so the list and the state come from one judge.
+# proved reads `proof_stands`, and the landings listed are those past the run it names, so the list and the state
+# come from one judge.
 proof_head() {
-  local plan="${1:-}" tree="${2:-}" c="" facts st rc
+  local plan="${1:-}" tree="${2:-}" c="" facts st rc f n
   [ -f "$plan" ] || { printf 'proof_head: %s is not a plan file\n' "$plan" >&2; return 2; }
   if [ -n "${3:-}" ]; then c="$(git -C "$tree" rev-parse --verify -q "${3}^{commit}" 2>/dev/null)" || c=""
   else c="$(proof_branch_head "$plan" "$tree")" || c=""; fi
@@ -2127,9 +2126,8 @@ proof_head() {
   fi
   st="$(proof_head_state "$plan" "$tree" "$c")"; rc=$?
   [ "$rc" -le 1 ] || return "$rc"
-  # The landings are listed only past a whole run this head descends from; any other head has none to list.
-  [ -z "$c" ] || ! _proof_floor_base "$plan" "$tree" || [ "$_PF_H" = "$c" ] \
-    || ! git -C "$tree" merge-base --is-ancestor "$_PF_H" "$c" 2>/dev/null || _proof_past_f "$plan" "$tree" "$_PF_H" "$c" list
+  [ -z "$c" ] || IFS=$'\t' read -r _ f n _ <<< "$(proof_stands "$plan" "$tree" "$c" 2>/dev/null)"
+  case "${n:-0}" in 0|-) : ;; *) _proof_past_f "$plan" "$tree" "$f" "$c" list ;; esac
   printf 'state %s\n' "$st"
   return "$rc"
 }
@@ -2143,20 +2141,34 @@ proof_head_state() {
   st="$(proof_floor_absent "$plan")" && { printf 'unproved %s\n' "$st"; return 1; }
   [ -n "$c" ] || c="$(proof_branch_head "$plan" "$tree")" \
     || { printf 'unproved the working branch names no commit here\n'; return 1; }
-  _proof_head_judged "$plan" "$tree" "$c"
+  _proof_head_judged "$plan" "$tree" "$c" || return 1
 }
-# _proof_head_judged <plan> <tree> <commit> -> `proof_head_state`'s answer, for a caller that has read the regression
-# proof already: the tick and the sitrep reach it through `facts_state` under a ceiling of program starts.
+# _proof_head_judged <plan> <tree> <commit> -> `proof_head_state`'s answer, `proof_stands` in its words: covered is
+# proved, red is owed, uncovered and none are unproved, naming the first commit of code or the run off the history.
+# Exit 0 proved, 1 otherwise, 3 when the judge gave no answer, which every reader takes as unproven. The tick and the
+# sitrep reach it through `facts_state` under a ceiling of program starts, so a held command keeps one answer.
 _proof_head_judged() {
   local st
-  st="$(_proof_floor_judge "$1" "$2" "$3" 2>/dev/null | awk 'NR == 1')"
+  _proof_tree_key "$1" "$2" "$3" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
+  st="$(_proof_derive _proof_head_judged "$_PROOF_TREE_KEY" _proof_head_made "$@" 2>/dev/null)"
   case "$st" in
-    covered) printf 'proved\n'; return 0 ;;
-    owed"	"?*) printf 'owed %s\n' "${st#owed	}" ;;
-    uncovered"	"?*) printf 'unproved %s\n' "${st#uncovered	}" ;;
-    *) printf 'unproved the judge gave no answer at %.12s\n' "$3" ;;
+    proved) printf 'proved\n'; return 0 ;;
+    owed" "?*|unproved" "?*) printf '%s\n' "$st"; return 1 ;;
   esac
-  return 1
+  printf 'unproved the judge gave no answer at %.12s\n' "$3"; return 3
+}
+_proof_head_made() {
+  local st f d why
+  IFS=$'\t' read -r st f _ d <<< "$(proof_stands "$1" "$2" "$3")"
+  case "$st" in
+    covered) printf 'proved\n' ;;
+    red) printf 'owed %s\n' "$d" ;;
+    uncovered) why="$(_proof_past_f "$1" "$2" "$f" "$3")" && why=""
+      printf 'unproved %s\n' "${why:-$(bionic_unread "the commits since ${f:0:12}")}" ;;
+    none) if [ "$d" = absent ]; then printf 'unproved no whole run is in the history of %.12s\n' "$3"
+      else printf 'unproved the last whole run read %.12s, which is not in the history of %.12s\n' "$f" "$3"; fi ;;
+    *) return 2 ;;
+  esac
 }
 
 # proof_branch_head <plan> <tree> -> the 40-hex commit `refs/heads/<branch>` names for the plan's working branch;
@@ -2279,21 +2291,21 @@ _proof_whole_made() {
   esac
 }
 
-# proof_merge_ask <plan> <tree> <head> -> exit 0, printing the suite's state (and the judge's reason), when the floor
-# is covered or uncovered with no whole run's proof standing at <head>, or only prose and the release's documents landed
-# past it; 1 when one stands; 2, printing the owed suites, when it is owed. A fresh reviews part is judged at its
-# parent (`proof_part_base`).
+# proof_merge_ask <plan> <tree> <head> -> exit 0, printing the suite's state (and the judge's reason), when no whole
+# run's proof stands at <head> (`_proof_head_judged`); 1 when one stands, or only prose and the release's documents
+# landed past it; 2, printing the owed suites, when it is owed; 3 when the judge gave no answer. A fresh reviews part
+# is judged at its parent (`proof_part_base`).
 proof_merge_ask() {
-  local plan="$1" tree="$2" head="$3" st
-  st="$(_proof_floor_judge "$plan" "$tree" "$head" 2>/dev/null | awk 'NR == 1')"
-  case "$st" in
-    covered|uncovered"	"*) : ;;
-    owed"	"?*) printf '%s\n' "${st#owed	}"; return 2 ;;
-    *) return 1 ;;
+  local plan="$1" tree="$2" head="$3" st rc
+  st="$(_proof_head_judged "$plan" "$tree" "$head")"; rc=$?
+  case "$rc:$st" in
+    0:*|1:unproved" "*) : ;;
+    1:owed" "?*) printf '%s\n' "${st#owed }"; return 2 ;;
+    *) return 3 ;;
   esac
   ! proof_covered "$plan" "$tree" "$(proof_part_base "$plan" "$tree" "$head")" || return 1
   case "$st" in
-    uncovered"	"?*) printf '%s; %s\n' "$(proof_whole_text "$plan" "$tree" "$head")" "${st#uncovered	}" ;;
+    unproved" "*) printf '%s; %s\n' "$(proof_whole_text "$plan" "$tree" "$head")" "${st#unproved }" ;;
     *) proof_whole_text "$plan" "$tree" "$head" ;;
   esac
 }
@@ -2308,6 +2320,7 @@ proof_unproven() {
   local q r u="" t
   if [ "$(proof_regression "${1:-}")" != no ]; then
     proof_merge_ask "${1:-}" "${2:-}" "${3:-}" >/dev/null 2>&1
+    # Proven is exit 1 alone: an owed floor, an unproven head and a judge that gave no answer are each refused.
     [ $? = 1 ] || { printf 'the version %.8s is not proven: %s\n' "${3:-}" "$(_proof_follow_words "$1" "$2" "$3")"; return 0; }
     if bionic_need follow.sh follow_timed_said; then t="$(follow_timed_said "$1" "$2" "$3" 2>/dev/null)" || t=""
     else t="$(bionic_unread "the timed run's result")"; fi
@@ -2337,41 +2350,6 @@ _proof_follow_words() {
 
 proof_owed_needs() {
   printf 'needs: the pass — a fix row for %s, then the follower'"'"'s green run of a version past it\n' "${1:-the red suites}"
-}
-
-# _proof_floor_judge <plan> <tree> <head> -> `proof_state`'s answer. F is the
-# last regression head, its reds `owed=` less inherited debt; an open red answers owed before the commits past F are
-# asked (`_proof_past_f`), since a word covers a missing proof, never a known red.
-# _proof_floor_base <plan> <tree> -> 0 with _PF_H, F as a commit, and _PF_OWED; 1 when F is no commit here.
-_proof_floor_base() {
-  local plan="$1" tree="$2" h inh
-  _PF_H=""
-  _PF_OWED="$(_proof_last_read "$plan" regression owed)"
-  inh="$(proof_inherited "$plan")" || return 1
-  _PF_OWED="$(_proof_less_inherited "$_PF_OWED" "$inh")"
-  h="$(proof_last "$plan" regression)"
-  _PF_H="$(git -C "$tree" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" || { _PF_H=""; return 1; }
-  return 0
-}
-
-_proof_floor_judge() {
-  _proof_tree_key "$1" "$2" "$3" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
-  _proof_derive _proof_floor_judge "$_PROOF_TREE_KEY" _proof_floor_made "$@"
-}
-_proof_floor_made() {
-  local plan="$1" tree="$2" c="$3" h owed why based=1 behind=0
-  _proof_floor_base "$plan" "$tree" || based=0
-  h="$_PF_H"; owed="$_PF_OWED"
-  c="$(git -C "$tree" rev-parse --verify -q "${c}^{commit}" 2>/dev/null)" || c=""
-  [ "$based" = 0 ] || [ -z "$c" ] || [ "$h" = "$c" ] || ! git -C "$tree" merge-base --is-ancestor "$h" "$c" 2>/dev/null || behind=1
-  [ -z "$owed" ] || { printf 'owed\t%s\n' "$owed"; return 0; }
-  [ "$based" = 1 ] || { printf 'uncovered\tthe proved head is not a commit here\n'; return 0; }
-  [ -n "$c" ] || { printf 'uncovered\tthe head %s is not a commit here\n' "$3"; return 0; }
-  [ "$h" != "$c" ] || { printf 'covered\n'; return 0; }
-  [ "$behind" = 1 ] \
-    || { printf 'uncovered\tthe last whole run read %.12s, which is not in the history of %.12s\n' "$h" "$c"; return 0; }
-  why="$(_proof_past_f "$plan" "$tree" "$h" "$c")" && { printf 'covered\n'; return 0; }
-  printf 'uncovered\t%s\n' "${why:-$(bionic_unread "the commits since ${h:0:12}")}"
 }
 
 # _proof_past_f <plan> <tree> <F> <head> [list] -> 0 when every first-parent commit F..<head> is excused (prose, or the
@@ -2769,11 +2747,11 @@ $owed
 PROOF_FACTS
   return "$rc"
 }
-_facts_unproved() {  # <plan> <tree> <head> <state> -> `unproved<TAB><text><TAB><exit>` while no whole run proves the head, covered once one does, else <state>
+_facts_unproved() {  # <plan> <tree> <head> <state> -> `unproved<TAB><text><TAB><exit>` while no whole run proves the head or the judge gave no answer, covered once one does, else <state>
   local ws
   ws="$(proof_merge_ask "$1" "$2" "$3")"
   case $? in
-    0) printf 'unproved\t%s\tneeds: the follower — %s\n' "$ws" "$(_proof_follow_words "$1" "$2" "$3")" ;;
+    0|3) printf 'unproved\t%s\tneeds: the follower — %s\n' "${ws:-$(bionic_unread "the whole run's proof at ${3:0:12}")}" "$(_proof_follow_words "$1" "$2" "$3")" ;;
     1) printf 'covered\n' ;;
     *) printf '%s\n' "$4" ;;
   esac

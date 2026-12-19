@@ -609,17 +609,20 @@ git -C "$JR" commit -q --allow-empty -m H2
 JH2="$(git -C "$JR" rev-parse HEAD)"
 JP="$(plan_fixture --current 5 "$SANDBOX/judge/plans/judge.plan.md" task)"
 printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=whole.log|at=2026-10-20T00:00:00Z\n' "$JH" >> "$(plan_fixture_log "$JP")"
-judge() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_floor_judge "$2" "$3" "$4"' _ "$PROOF_LIB" "$JP" "$JR" "$1"; }
-unproved() { printf 'uncovered\tcommit %.12s (no landing row) is not proved: it changes code past the last whole run' "$1"; }
+judge() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; proof_head_state "$2" "$3" "$4"' _ "$PROOF_LIB" "$JP" "$JR" "$1"; }  # <head> -> the head's state, read from proof_stands
+unproved() { printf 'unproved commit %.12s (no landing row) is not proved: it changes code past the last whole run' "$1"; }
 
 expect_eq "the fixture's three heads are three commits" "3" \
   "$(printf '%s\n%s\n%s\n' "$JH" "$JH1" "$JH2" | sort -u | grep -c '^[0-9a-f]\{40\}$' | tr -d ' ')"
-expect_eq "head H, the last green whole run's head: covered" "covered" "$(judge "$JH")"
+expect_eq "head H, the last green whole run's head: proved" "proved" "$(judge "$JH")"
 expect_eq "head H+1, a commit of code past the whole run: named uncovered" "$(unproved "$JH1")" "$(judge "$JH1")"
 expect_eq "H+2 changed no file, so the judge names H+1 still" "$(unproved "$JH1")" "$(judge "$JH2")"
 
 printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=whole2.log|at=2026-10-20T00:00:01Z\n' "$JH1" >> "$(plan_fixture_log "$JP")"
-expect_eq "…and once a whole run stands at H+1, H+1 and H+2 are covered" "covered covered" "$(judge "$JH1") $(judge "$JH2")"
+expect_eq "…and once a whole run stands at H+1, H+1 and H+2 are proved" "proved proved" "$(judge "$JH1") $(judge "$JH2")"
+JS="$(git -C "$JR" commit-tree -p "$JH1" -m 'a whole run off the head line' "$JH2^{tree}")"
+printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=whole3.log|at=2026-10-20T00:00:02Z\n' "$JS" >> "$(plan_fixture_log "$JP")"
+expect_eq "…and a newer whole run at a commit off their history leaves both proved by the run at H+1, the newest in their first-parent history" "proved proved" "$(judge "$JH1") $(judge "$JH2")"
 
 expect_eq "a release commit with the check suite and a promoted ADR, a check and its readers green at it: release" "$(printf 'cover %s release\nrc=0' "$RH")" "$(cover)"
 
