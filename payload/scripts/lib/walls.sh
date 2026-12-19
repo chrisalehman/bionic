@@ -1430,7 +1430,7 @@ _eg_refuse_floor_absent() {
   fi
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step ${from} the regression is owed: ${why}.
 Plan: $PLAN
-Fix: the follower runs the whole suite behind the merges and records its green run as the regression proof; 'session-poker.sh regression-run' prints its state. Whether that regression is covered, owed or uncovered at the working head is the judge's, asked by 'current 7' and 'current 8'."
+Fix: $(plan_regression_clause "$(plan_regression_at "$PLAN")"), and the follower records its green run as the regression proof; 'session-poker.sh regression-run' prints its state. Whether that regression is covered, owed or uncovered at the working head is the judge's, asked by 'current 7' and 'current 8'."
   refuse exit2 commit "no regression proof on this plan yet" "record it with proof-add regression" "$_eg_detail"
 }
 
