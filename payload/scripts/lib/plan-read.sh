@@ -23,7 +23,7 @@ _PLAN_READ_RELEASE_AWK='
     }'
 
 # walk_row(kind): the one test of which rows are walks. A walk is known by its kind alone, never by its record's name.
-# reads_run(questions): whether a review reads the walk and the full run: its questions hold evidence, or name none
+# reads_run(questions): whether a review reads the walk and tests: its questions hold evidence, or name none
 # and so read every question. Adversarial and structure read the code alone, so they start once the build lands.
 _PLAN_READ_WALK_AWK='
     function walk_row(k) { return k == "walk" }
@@ -316,7 +316,7 @@ plan_read_criterion_faults() {
 # writing it that does not read it or stands earlier; `merge`, each integrate row; `proof:<kind>`, each row writing
 # that proof; a path, `head` or `record` names a correction row only to a correction or a row at a later step. `live:`
 # reads as what it prefixes. An integrate or close row waits on `step:<n>`. A review row that reads the run
-# (`reads_run`) waits on each walk row, whatever their steps.
+# (`reads_run`) waits on each walk and, codeless, each earlier test.
 plan_read_waits() {
   [ -f "${1:-}" ] || return 2
   local rows
@@ -362,7 +362,10 @@ plan_read_waits() {
           sub(/[^a-z,].*$/, "", q); sub(/,$/, "", q)
           if (q != "") { t = q; gsub(/,/, "+", t); sub(/live:head/, "live:head:" t, r) }
         }
-        if (knd[i] == "review" && reads_run(q)) for (j = 1; j <= n; j++) if (walk_row(knd[j])) r = r ", " id[j]
+        if (knd[i] == "review" && reads_run(q)) {
+          if (!code[i]) for (j = 1; j <= n; j++) if (knd[j] == "test" && stp[j] ~ /^[0-9]+$/ && stp[j] + 0 < stp[i] + 0) r = r ", " id[j]
+          for (j = 1; j <= n; j++) if (walk_row(knd[j])) r = r ", " id[j]
+        }
         # An approval:release the deps cell already names is not added again.
         if (hasrel && knd[i] == "integrate" && (" " r "," dep[i] ",") !~ /[ \t,]approval:release[ \t]*,/) r = r ", approval:release"
         mr = split(r, a, ","); m = split(r "," dep[i], a, ","); split("", wr1); split("", im1)

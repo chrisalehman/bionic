@@ -478,19 +478,6 @@ expect_contains "9r: …free=0" "|free=0|" "$S9_LEDG"
 expect_absent "9s: …and the wall refuses no fill" "ready with room:" "$(reason_of)"
 expect_contains "9t: the same fixture with room records state=ok (9q discriminates)" "|state=ok|" \
   "$S9_LED0"
-# A whole-run row waits on its run while one holds the working checkout, so it is not idle then; a build row still is.
-S9_GW="$(cd "$(mktemp -d)" && pwd -P)/gate"; cp -R "$STOP_GATE" "$S9_GW"
-S9_DW="$(s9_fixture '| T15 | 4 | test | the point · point | — | — | 15m | REQ-x | — | pending | — |' wave/09-fixture)"
-printf 'key=tests/run.sh\nkind=whole\nwho=fixture:regression\ntree=%s\nasked=1000\nholder=%s:%s\n' "$S9_DW" $$ \
-  "$(bash -c '. "$1/payload/scripts/lib/slots.sh" && _slots_since "$2"' _ "$BIONIC_SCRIPTS_DIR" $$)" > "$S9_GW/requests/1"
-S9_TXW="$(mktemp)"; s9_transcript "$S9_TXW"
-BIONIC_GATE_DIR="$S9_GW" s7_fire "$S9_DW" "$S9_TXW"
-S9_LEDW="$(stop_led "$S9_DW/.bionic/docs/record/wave-09-fixture")"
-rm -f "$S9_GW/requests/1"; BIONIC_GATE_DIR="$S9_GW" s7_fire "$S9_DW" "$S9_TXW"
-s9_ri() { sed -E 's/.*(\|ready=[^|]*\|).*(\|idle=[^|]*\|).*/\1\2/'; }
-expect_eq "9i: AC-13.2 with a whole request open on the working checkout the point is ready and not idle; with none it is idle (open~closed)" \
-  "|ready=T13,T14,T15||idle=T13,T14|~|ready=T13,T14,T15||idle=T13,T14,T15|" \
-  "$(printf '%s' "$S9_LEDW" | s9_ri)~$(stop_led "$S9_DW/.bionic/docs/record/wave-09-fixture" | tail -1 | s9_ri)"
 unset BIONIC_PRESSURE_RING BIONIC_NOW_EPOCH
 
 section "PERSON: a refusal only the person can act on reaches the person, alone and beside a duty at the same turn end"

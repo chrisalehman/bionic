@@ -2382,12 +2382,12 @@ line_whole_red() {  # <plan> <suite> <head>
   _line_past_close
   return "$rc"
 }
-# A SEARCH'S GROUND: LINE_FLOOR the newest whole run below <head> green in <suite>; LINE_PAST `<commit> <rows> <kind>`
-# per first-parent commit past it, oldest first; a landing tree held. rc 1 no such run (said) or no commit; 2 refused.
+# A SEARCH'S GROUND: LINE_FLOOR lib/follow.sh follow_floor's; LINE_PAST `<commit> <rows> <kind>` per first-parent
+# commit past it, oldest first; a landing tree held. rc 1 no such run (said) or no commit; 2 refused.
 _line_past_open() {  # <plan> <root> <suite> <head>
   local rc
-  bionic_need proof.sh proof_green_floor || return 2
-  LINE_FLOOR="$(proof_green_floor "$1" "$2" "$3" "$4")"; rc=$?
+  bionic_need proof.sh _proof_past_f && bionic_need follow.sh follow_floor || return 2
+  LINE_FLOOR="$(follow_floor "$1" "$2" "$3" "$4")"; rc=$?
   [ "$rc" != 1 ] || { echo "$3 red with no earlier whole run it was green in; no landing can be named"; return 1; }
   [ "$rc" = 0 ] || return 2
   LINE_PAST="$(_proof_past_f "$1" "$2" "$LINE_FLOOR" "$4" "" list | awk '$1 == "landing" { sub(/^row=/, "", $3); print $2, $3, $5 }')"
@@ -2414,7 +2414,7 @@ line_break_find() {  # <plan> <suite> <head> <log>
       if [ -z "$v" ]; then _line_probe "$1" "$rec" "${r%%,*}" "$c" "$2" "$c" || { rc=2; break; }; v="$LINE_RESULT"$'\t'"$LINE_LOG"; fi
       [ "${v%%$'\t'*}" != red ] || { echo "break $c $r ${v#*$'\t'}"; rc=0; break; }
     done <<< "$LINE_PAST"
-  else rc=2
+  else echo "$2 did not run at the whole run at ${LINE_FLOOR:0:12}, so it is not green there; no landing can be named"
   fi
   _line_past_close
   return "$rc"
@@ -2424,8 +2424,8 @@ line_break_said() {  # <break event>
   local t w
   t="$(line_field "$1" test)"; w="$(line_field "$1" why)"
   case "$w" in
-    fault) printf '%s red at the proven version %.12s too: the test'"'"'s own fault; open a fix task for the test\n' "$t" "$(line_field "$1" floor)"; return 0 ;;
-    none) printf '%s red at %.12s with no proven version under it: no merge can be named; open a fix task for the test\n' "$t" "$(line_field "$1" head)"; return 0 ;;
+    fault) printf '%s red at %.12s too, a whole run it passed in: the test'"'"'s own fault; open a fix task for the test\n' "$t" "$(line_field "$1" floor)"; return 0 ;;
+    none) printf '%s red at %.12s with no earlier whole run it passed in: no merge can be named; open a fix task for the test\n' "$t" "$(line_field "$1" head)"; return 0 ;;
   esac
   printf '%s red since %s %.12s: open a fix task for its change\n' "$t" "$(line_field "$1" rows)" "$(line_field "$1" merge)"
 }
