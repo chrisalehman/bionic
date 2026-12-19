@@ -29,6 +29,12 @@ LIB_ROOTS="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/lib/roots.sh"
 
 # Contract lines (OK, FAIL, REMOVED) go to stdout: they are the product, and a caller capturing stdout needs both.
 contract() { printf '%s: %s\n' "$PROG" "$*"; }
+# A verb that did its act says how to undo it, from its row of the table of acts: on stderr, since stdout is the contract's.
+_wt_undo() {  # <row> [<placeholder>=<words>...]
+  local u
+  bionic_need acts.sh acts_undo && u="$(acts_undo "$@")" && printf '%s: undo: %s\n' "$PROG" "$u" >&2
+  return 0
+}
 
 usage() {
   cat <<'USAGE'
@@ -305,6 +311,7 @@ cmd_create() {
   exclude_lines "$main_root" "$(tree_parent_line "$main_root" "$parent_abs" "$wt")" "${alias_field:+/.bionic}"
 
   contract "OK path=${wt} branch=${branch} head=${head} base=${base_sha}${alias_field}${row_field}"
+  _wt_undo "spawn-worktree.sh create" "<tree>=${wt}"
 }
 
 # Re-dispatch: a linked tree handed to a successor row names the successor, so what it starts asks the gate as it
@@ -328,6 +335,7 @@ cmd_mark() {
   why="$( . "$LIB_WORKTREE" 2>/dev/null || { printf 'library-unloadable'; exit 1; }
           worktree_mark "$wt_abs" "$name" )" || _wt_refuse "${why:-marker-unwritable}"
   contract "OK marked=${wt_abs} for=${name}"
+  _wt_undo "spawn-worktree.sh mark"
 }
 
 cmd_remove() {
@@ -364,12 +372,13 @@ cmd_remove() {
 
   # kept=yes is the contract: the branch outlives its tree.
   contract "REMOVED path=${wt_abs} branch=${wt_branch} kept=yes"
+  _wt_undo "spawn-worktree.sh remove"
 }
 
 # A person's landing (lib/line.sh `line_land_by_hand`); the session names the bound plan and its working branch.
 # Only the main thread may run it.
 cmd_land() {
-  local target="" by_hand=0 why="" person="" suites="" at="" log="" sid root
+  local target="" by_hand=0 why="" person="" suites="" at="" log="" sid root rc
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --by-hand) by_hand=1; shift ;;
@@ -395,13 +404,15 @@ cmd_land() {
   sid="$(session_id 2>/dev/null)" || sid=""
   root="$(worktree_root "${target:-.}" 2>/dev/null)" || root="$(worktree_root 2>/dev/null)" || root=""
   WORKTREE_CONTRACT_PROG="$PROG" line_land_by_hand "$target" "$root" "$sid" "$why" "$suites" "$at" "$log" "$person"
-  exit $?
+  rc=$?
+  [ "$rc" -ne 0 ] || _wt_undo "spawn-worktree.sh land"
+  exit "$rc"
 }
 
 # Judges the tree once, enters the row in the line and makes sure its check runs. Exit 0 `QUEUED <row> <commit>`; 1
 # `GUARD`; 2 a refusal.
 cmd_ready() {
-  local within="" has_within=0 sid root tree self
+  local within="" has_within=0 sid root tree self out rc row
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --within) has_within=1; within="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
@@ -418,7 +429,15 @@ cmd_ready() {
   sid="$(session_id 2>/dev/null)" || sid=""
   root="$(worktree_root "$tree" 2>/dev/null)" || root=""
   self="$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)/$(basename "$0")"
-  WORKTREE_CONTRACT_PROG="$PROG" line_ready "$tree" "$root" "$sid" "$within" "bash $(_wt_shquote "$self") check" || exit $?
+  # Its words go to a file, never a pipe: the check it starts detached would hold a pipe open.
+  out="$(mktemp)" || { contract "REFUSED reason=no-scratch"; exit 2; }
+  WORKTREE_CONTRACT_PROG="$PROG" line_ready "$tree" "$root" "$sid" "$within" "bash $(_wt_shquote "$self") check" > "$out"
+  rc=$?
+  cat "$out"
+  row="$(sed -n 's/^QUEUED \([^ ]*\) .*/\1/p' "$out")"
+  rm -f "$out"
+  [ "$rc" -eq 0 ] || exit "$rc"
+  _wt_undo "spawn-worktree.sh ready" "<row>=${row}"
   exit 0
 }
 line_libs() {

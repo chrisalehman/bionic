@@ -89,6 +89,36 @@ acts_row() {
   return 1
 }
 
+# acts_undo <row> [<placeholder>=<words>...] -> the row's undo on stdout, each placeholder filled by the words the caller read;
+# 1 when the row has none. A clause (`; `-split) holding a placeholder is written again each time a placeholder comes round
+# again, so a close that deleted two branches names both. An undo that begins with a command file is a command of the plugin's
+# own directory, written to run as printed.
+acts_undo() {
+  local c rest t seen k v a u=""
+  acts_row "${1:-}" && [ "$ACTS_UNDO" != - ] || return 1
+  shift
+  rest="$ACTS_UNDO"
+  while [ -n "$rest" ]; do
+    c="${rest%%; *}"
+    if [ "$c" = "$rest" ]; then rest=""; else rest="${rest#*; }"; fi
+    t="$c"; seen="|"
+    for a in "$@"; do
+      k="${a%%=*}"; v="${a#*=}"
+      case "$c" in *"$k"*) ;; *) continue ;; esac
+      case "$seen" in *"|$k|"*) u="${u:+$u; }$t"; t="$c"; seen="|" ;; esac
+      t=${t//"$k"/"$v"}
+      seen="$seen$k|"
+    done
+    u="${u:+$u; }$t"
+  done
+  bionic_need roots.sh plugin_root || { printf '%s\n' "$u"; return 0; }
+  case "$u" in
+    session-poker.sh*) u="bash $(plugin_root)/hooks/$u" ;;
+    close-out.sh*|spawn-worktree.sh*) u="bash $(plugin_root)/scripts/$u" ;;
+  esac
+  printf '%s\n' "$u"
+}
+
 # acts_names [ask|lead|free] -> each row's name, of that kind when named.
 acts_names() {
   local n k w u c

@@ -541,10 +541,15 @@ co_kept_said() {
   [ -z "$CO_WT_KEPT" ] || printf '; kept, not merged into %s: %s' "$WORKING" "$(printf '%s' "$CO_WT_KEPT" | sed 's/ /, /g')"
 }
 
+# The commit each deleted branch stood at is read before the deletion, which prints it and keeps none.
+WT_UNDO=""
 act_worktrees() {
-  local b t left
+  local b t left c back=()
   co_census
   if [ -n "$CO_WT_MERGED" ]; then
+    for b in $CO_WT_MERGED; do
+      c="$(git -C "$ROOT" rev-parse --verify -q "refs/heads/$b" 2>/dev/null)" && back+=("<name>=$b" "<its commit>=$c")
+    done
     # Git will not delete a checked-out branch, so its tree goes first.
     while IFS=$'\t' read -r t b; do
       case " $CO_WT_MERGED " in *" ${b#refs/heads/} "*) ;; *) continue ;; esac
@@ -553,6 +558,8 @@ act_worktrees() {
     git -C "$ROOT" branch -D $CO_WT_MERGED >/dev/null 2>&1
     left="$(co_heads $CO_WT_MERGED | sed -E 's#refs/heads/##g; s/^ +//; s/ +$//')"
     [ -z "$left" ] || _co_refuse "$left survived its deletion — the branch is still in $ROOT"
+    if bionic_need acts.sh acts_undo; then WT_UNDO="$(acts_undo "close-out.sh run" ${back[@]+"${back[@]}"})"
+    else WT_UNDO="not printed — $(bionic_unloaded lib/acts.sh)"; fi
   fi
   WT_LINE="$(printf '%s' "${CO_WT_MERGED:-none}" | sed 's/ /, /g')$(co_kept_said)"
 }
@@ -2183,6 +2190,7 @@ do_run() {
     co_tag_merge run; say "tag: $TAG_LINE"
     act_lands "$CO_LANDS"; say "rows-landed: $LANDS_LINE"
     act_worktrees;  say "worktree-removed: $WT_LINE"
+    [ -z "$WT_UNDO" ] || say "undo: $WT_UNDO"
     co_host_branch; say "host-branch: $HOST_LINE"
   fi
   co_orphans run
