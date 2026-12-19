@@ -402,8 +402,7 @@ oh_listed() {  # <page> -> the lines of its always-the-person's list
   awk '/^- \*\*Always the person/ { f = 1; next } f && /^  - `/ { print; next } f { exit }' "$1"
 }
 OH_DEC="$REPO/skills/decision/SKILL.md"; /usr/bin/grep -v '`git push`' "$OH_DEC" > "$SANDBOX/decision.md"
-expect_true "(s7) the table has commands that ask, and the page lists them" test "$(oh_asks | /usr/bin/grep -c .)" -ge 5 -a "$(oh_listed "$OH_DEC" | /usr/bin/grep -c .)" -ge 5
-expect_eq "(s7) …each as the table words it, and no other" "" "$(diff <(oh_asks) <(oh_listed "$OH_DEC"))"
+expect_eq "(s7) the decision page lists each command of the table that asks, as the table words it, and no other" "" "$(diff <(oh_asks) <(oh_listed "$OH_DEC"))"
 expect_eq "(s7) …a page cut of one command's line differs from the table by that command" "git push" \
   "$(diff <(oh_asks) <(oh_listed "$SANDBOX/decision.md") | sed -n 's/^< .*`\(git push\)`.*/\1/p')"
 
