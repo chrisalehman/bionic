@@ -1268,8 +1268,8 @@ sed -i '' '/critic-adversarial-3\.md/d' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG
 expect_eq "CF-4b …with only the pass before F2, the whole line stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial whole)"
 
 section "§BUILD-END: the adversarial and structure reviews start once the build has landed, beside the full run and the walk; the evidence review waits for both"
-# fails-when: adversarial or structure waits on the walk or full run; or evidence registers, or stops waiting, before both proofs.
-# Base and T1 landed; the full run T2 and the walk T3 owed; the critic's and the auditor's rows.
+# fails-when: adversarial or structure waits on the walk or a test; or evidence registers, or stops waiting, before the walk.
+# Base and T1 landed; the test T2 and the walk T3 owed; the critic's and the auditor's rows.
 BE_R="$(make_repo build-end)"; ( cd "$BE_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
 BE_B="$(git -C "$BE_R" rev-parse HEAD)"
 BE_C="$(s57_commit "$BE_R" lib/x.sh 'T1: the code')"
@@ -1304,10 +1304,13 @@ be_rows() {  # <row> -> the rows the plan's waits name for it, sorted, space-joi
 }
 be_plant() { printf '%s\n' "$1" >> "$BE_LOG"; seal_fixture "$BE_P" "$BE_LOG"; }
 expect_eq "BE-0 precondition: the plan's waits are read: the auditor's row R2 waits on the build T1" "T1" "$(be_rows R2 | /usr/bin/grep -o T1)"
-expect_eq "BE-1 AC-33.1 the critic's row R1 waits on neither the full run T2 nor the walk T3; the auditor's row R2 waits on both" \
+expect_eq "BE-1 AC-33.1 the critic's row R1 waits on neither the test row T2 nor the walk T3; the auditor's row R2 waits on both" \
   "T1|T1 T2 T3" "$(be_rows R1)|$(be_rows R2)"
+cp "$BE_P" "$TMPROOT/be-plan-1"; sed -i '' 's/^\(| R2 | 6 | review | .* | \)— \(| 30 |\)/\1T1 \2/' "$BE_P"
+expect_eq "BE-1b …and with R2's Waits cell naming only T1, R2 still waits on the test row T2 and the walk T3" "T1 T2 T3" "$(be_rows R2)"
+cp "$TMPROOT/be-plan-1" "$BE_P"
 poke "$BE_R" proof-add review "$BE_RD/critic-adversarial.md" --question adversarial --reader w-be-crit
-expect_eq "BE-2 AC-33.1 with the walk and the full run both owed, an adversarial reading registers (exit 0), one proof" "0|1" "$RC|$(be_proofs adversarial)"
+expect_eq "BE-2 AC-33.1 with the walk owed, an adversarial reading registers (exit 0), one proof" "0|1" "$RC|$(be_proofs adversarial)"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 poke "$BE_R" proof-add review "$BE_RD/critic-structure.md" --question structure --reader w-be-crit
 expect_eq "BE-3 AC-33.1 …and so does a structure reading (exit 0), one proof" "0|1" "$RC|$(be_proofs structure)"
@@ -1316,33 +1319,28 @@ poke "$BE_R" proof-add review "$BE_RD/auditor-evidence.md" --question evidence -
 expect_eq "BE-4 AC-33.2 an evidence reading with both owed is refused (exit 1), no proof written" "1|0" "$RC|$(be_proofs evidence)"
 expect_contains "BE-4b …naming the walk row and the verb that registers it" "T3, its walk (register it: bash" "$OUT"
 expect_contains "BE-4c …and the walk's verb" "proof-add walk $BE_RD/walk.md" "$OUT"
-expect_contains "BE-4d …and the full run's row" "T2, its full run" "$OUT"
-# Each half owes only what the run does: no walk planned, no regression, a row dropped.
+expect_contains "BE-4d …saying it reads the tests before it" "reads the walk and the tests before it" "$OUT"
+# The check owes only the walk: none planned, a row dropped.
 be_owed() { bash -c '. "$1" && proof_run_owed "$2" "$3"' _ "$S46_LIB" "$BE_P" "$BE_R" 2>/dev/null | cut -f1,2 | tr '\t' ':' | paste -sd' ' -; }
 be_header() {  # <line> -> the plan with <line> added to its header, sealed with its log
   awk -v l="$1" '{ print } $0 == "rigor: double" { print l }' "$BE_P" > "$BE_P.t" && mv "$BE_P.t" "$BE_P"; seal_fixture "$BE_P" "$BE_LOG"
 }
 cp "$BE_P" "$TMPROOT/be-plan"
-expect_eq "BE-4e precondition: with both owed, the check names the walk T3 and the full run T2" "T3:walk T2:regression" "$(be_owed)"
+expect_eq "BE-4e precondition: with the walk owed, the check names the walk T3" "T3:walk" "$(be_owed)"
 /usr/bin/grep -v '^| T3 ' "$BE_P" > "$BE_P.t" && mv "$BE_P.t" "$BE_P"; be_header 'walk: exempt'
-expect_eq "BE-4f a plan reading walk: exempt with no walk row owes no walk: only the full run T2" "T2:regression" "$(be_owed)"
+expect_eq "BE-4f a plan reading walk: exempt with no walk row owes no walk" "" "$(be_owed)"
 cp "$TMPROOT/be-plan" "$BE_P"; be_header 'regression: no'
-expect_eq "BE-4g a plan reading regression: no owes no full run: only the walk T3" "T3:walk" "$(be_owed)"
+expect_eq "BE-4g a plan reading regression: no still owes the walk T3" "T3:walk" "$(be_owed)"
 cp "$TMPROOT/be-plan" "$BE_P"; seal_fixture "$BE_P" "$BE_LOG"
 be_plant 'run/v1|ev=drop|row=T3|why=the person dropped it|at=2026-11-02T00:09:00Z'
-expect_eq "BE-4h a walk row the person dropped counts as settled: only the full run T2" "T2:regression" "$(be_owed)"
+expect_eq "BE-4h a walk row the person dropped counts as settled: nothing is owed" "" "$(be_owed)"
 /usr/bin/grep -v '|ev=drop|row=T3|' "$BE_LOG" > "$BE_LOG.t" && mv "$BE_LOG.t" "$BE_LOG"; seal_fixture "$BE_P" "$BE_LOG"
-expect_eq "BE-4i …and with the drop taken back, both are owed again" "T3:walk T2:regression" "$(be_owed)"
+expect_eq "BE-4i …and with the drop taken back, the walk is owed again" "T3:walk" "$(be_owed)"
 sp_fact "$BE_P" "$(bash -c '. "$1" && proof_line walk "$2" 2026-11-02T00:10:00Z "$3"' _ "$S46_LIB" "$BE_C" "$BE_RD/walk.md")"
 poke "$BE_R" proof-add review "$BE_RD/auditor-evidence.md" --question evidence --reader w-be-aud
-expect_eq "BE-5 AC-33.2 the walk proved and the full run still owed: refused (exit 1), no proof written" "1|0" "$RC|$(be_proofs evidence)"
-expect_contains "BE-5b …naming the full run's row and the verb that registers it" "T2, its full run (register it: bash" "$OUT"
-expect_contains "BE-5c …the regression's verb" "proof-add regression" "$OUT"
-expect_absent "BE-5d …and no longer the walk (BE-4b read the same words)" "T3, its walk" "$OUT"
-sp_fact "$BE_P" "$(bash -c '. "$1" && proof_line regression "$2" 2026-11-02T00:11:00Z "$3"' _ "$S46_LIB" "$BE_C" "$BE_RD/T2.md")"
-poke "$BE_R" proof-add review "$BE_RD/auditor-evidence.md" --question evidence --reader w-be-aud
-expect_eq "BE-6 AC-33.2 once the full run's proof and the walk's stand, the same evidence reading registers (exit 0), one proof" "0|1" "$RC|$(be_proofs evidence)"
+expect_eq "BE-5 AC-33.2 the walk proved: the same evidence reading registers (exit 0), one proof" "0|1" "$RC|$(be_proofs evidence)"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+expect_absent "BE-5d …and no longer names the walk (BE-4b read the same words)" "T3, its walk" "$OUT"
 
 # fails-when: a fix is offered while one is open; the range starts anywhere but the passed head; one past the last fix
 # leaves anything owed; or a pass counts as a review-loop pass.
