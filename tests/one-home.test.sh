@@ -341,7 +341,11 @@ section "§SORTED: every verb that acts is sorted into ask, lead or free in one 
 # grant.sh adds later runs unasked, or its screen passes over a program grant.sh's screen names (s10, s11); a verb that
 # is the lead's alone, asks close among them, is let to a dispatched agent, a verb anyone may run is refused, or the
 # wall keeps a list of its own beside the table (s12 to s12c); the release prompt names no tag (s4e, s13); close-out
-# run's undo names no way back for a deleted branch, or calls a pushed tag one it takes down (s14).
+# run's undo names no way back for a deleted branch, or calls a pushed tag one it takes down (s14); an act wrapped in a
+# substitution, backticks, a process substitution, a function body, a case arm or text a shell is handed asks other than
+# it asks written plainly (s15); a construct the reader cannot read passes unasked though it names a listed word, or asks
+# under another row (s16); a command that runs nothing listed asks because a listed word is in its text (s17); the
+# reader's segments of a wrapped command lose a body or read a heredoc's text as commands (s18).
 OH_LIB="$REPO/payload/scripts/lib"
 oh_verbs() {  # <file> -> the labels of each top-level `case "$VERB"` or `case "${1:-}"` table, one per line
   awk '/^case "\$(VERB|\{1:-\})" in/ { t = 1; next } t && /^esac/ { t = 0 }
@@ -415,7 +419,7 @@ echo a 2>&1 | head => echo~a|head
 git commit -F <msg.txt => git~commit~-F
 echo 2 >f => echo~2
 echo "a>b" c => echo~a>b~c
-cat <(echo hi) => cat~(echo~hi)'
+cat <(echo hi) => echo~hi|cat~<(echo hi)'
 while IFS= read -r oh_l; do
   expect_eq "(s8) the scanner reads no redirection as a word: ${oh_l%% => *}" "${oh_l##* => }" "$(oh_argv "${oh_l%% => *}")"
 done <<< "$oh_rows"
@@ -489,6 +493,82 @@ expect_eq "(s14) close-out run stays free, and its undo puts a deleted branch ba
   "$(bash -c '. "$1/acts.sh" && acts_row "close-out.sh run" && printf "%s|%s" "$ACTS_KIND" "$ACTS_UNDO"' _ "$OH_LIB" | awk -F'|' '{
     printf "%s|%s|%s|%s", $1, (index($2, "git branch <name> <its commit> puts it back") ? "yes" : "no"),
       (index($2, "a pushed tag is taken down only by the person") ? "yes" : "no"), (index($2, ".bionic/tmp held nothing kept") ? "yes" : "no") }')"
+oh_act() {  # <command> -> the acts and objects acts_ask puts to the person, or free
+  local s; s="$(oh_ask "$1")"
+  case "$s" in free\|*) printf free; return 0 ;; esac
+  s="${s#ask|bionic asks before this command runs: }"; printf '%s' "${s%%. Yes runs it once; No leaves it not run.|*}"
+}
+require_helpers oh_act
+OH_ACTS=('git push origin main' 'gh release create v1.0.0' 'gh pr merge 5' 'git tag v9 && git push origin --tags')
+oh_plain=""
+for oh_p in "${OH_ACTS[@]}"; do oh_plain="$oh_plain$(oh_act "$oh_p")|"; done
+expect_true "(s15) each act asks written plainly, its words and object read: $oh_plain" \
+  test "$(printf '%s' "$oh_plain" | /usr/bin/grep -o 'free' | /usr/bin/grep -c .)" -eq 0 -a "${#oh_plain}" -gt 120
+OH_WRAPS=('out=$(@ 2>&1)' 'echo `@`' 'echo "$(@)"' 'diff <(@) /dev/null' 'echo hi | tee >(@)' 'f() { @; }; f'
+  'function f { @; }; f' 'case x in x) @ ;; esac' 'case "$k" in (a|b) echo a ;; *) @ ;; esac' 'bash <<< "@"'
+  $'bash <<\'EOF\'\n@\nEOF' 'echo "@" | bash' 'printf "%s\n" "@" | sh' 'out=$(echo "$(@)")' 'bash -c '"'"'x=$(@)'"'"''
+  $'cat <<EOF\n$(@)\nEOF' 'echo ${x:-$(@)}' 'echo hi >"$(@)"' 'x=$(f() { @; }; f)' 'n=$((1 << 2)); @'
+  'x=`echo \`@\``' $'git commit -m "$(cat <<\'EOF\'\nfix\nEOF\n)"\n@')
+for oh_w in "${OH_WRAPS[@]}"; do
+  oh_got=""
+  for oh_p in "${OH_ACTS[@]}"; do oh_got="$oh_got$(oh_act "${oh_w//@/$oh_p}")|"; done
+  expect_eq "(s15) wrapped as ${oh_w//$'\n'/⏎}, each act asks as it does written plainly" "$oh_plain" "$oh_got"
+done
+OH_UNREAD='run a command bionic could not read whole, which names'
+while IFS= read -r oh_l; do
+  expect_eq "(s16) ${oh_l%% => *} is not read whole, and asks under one row naming the word it saw" \
+    "$OH_UNREAD: ${oh_l##* => }" "$(oh_act "${oh_l%% => *}")"
+done <<'OHUNREAD'
+git -c alias.p=push p origin main => push
+gh alias set rc 'release create'; gh rc v1 => gh
+$GIT push origin main => push
+sub=push; git $sub origin main => push
+git show HEAD:push.sh | bash => push
+bash -c "bash -c \"bash -c 'git push origin main'\"" => push
+python3 -c 'import subprocess; subprocess.run(["git","push"])' => push
+python3 -c 'import os; os.system("gh release create v1")' => gh
+node -e 'require("child_process").execSync("git push origin main")' => push
+perl -e 'system("git", "tag", "v9")' => tag
+ruby -e 'system("gh pr merge 5")' => gh
+OHUNREAD
+expect_eq "(s16) …a program word the command assigns a plain value is read as that value" "$(oh_act 'git push origin main')|free" \
+  "$(oh_act 'G=git; $G push origin main')|$(oh_act 'G=/usr/bin/grep; $G -n "git push" notes.md')"
+expect_eq "(s16) …a program an interpreter is fed on its input is read as one passed to it" "$OH_UNREAD: push|free|free" \
+  "$(oh_act "$(cat <<'OHPY'
+python3 - <<'EOF'
+import os
+os.system("git push origin main")
+EOF
+OHPY
+)")|$(oh_act "$(cat <<'OHPY'
+python3 - <<'EOF'
+p = "notes.md"; s = open(p).read()
+s = s.replace("git push origin main", "gh pr merge 5 and bash hooks/session-poker.sh release 2.13.0")
+open(p, "w").write(s)
+EOF
+OHPY
+)")|$(oh_act 'python3 -c '"'"'import subprocess; subprocess.run(["ls", "-l"])'"'"'')"
+OH_FREE=($'git commit -m "$(cat <<\'EOF\'\nfix: git push origin main is read\nEOF\n)"' "git log --grep 'git push origin main'"
+  'echo "git push origin main"' 'x=$(git rev-parse HEAD)' 'n=$(git status --porcelain | wc -l)'
+  'out=$(bash hooks/session-poker.sh tick 2>&1)' 'f() { echo hi; }; f' 'case "$k" in push) echo p ;; tag|gh) echo t ;; esac'
+  $'cat <<EOF\ngit push origin main\nEOF' $'cat <<\'EOF\'\n$(git push origin main)\nEOF' 'diff <(git log -1) <(git show -s)'
+  "echo '\$(git push origin main) \`git tag v9\`'" "node -e 'const a = []; a.push(1)'"
+  "git tag -l | python3 -c 'import sys; print(len(sys.stdin.read()))'" 'git status # ; git push origin main'
+  $'bash <<\'EOF\'\necho "git push origin main"\nEOF' 'echo $((1 + 2)) push' 'git push --dry-run origin main')
+oh_c=""
+for oh_f in "${OH_FREE[@]}"; do [ "$(oh_act "$oh_f")" = free ] || oh_c="$oh_c${oh_f//$'\n'/⏎} => $(oh_act "$oh_f");"; done
+expect_eq "(s17) each of ${#OH_FREE[@]} commands that run nothing listed passes unasked, a listed word in its text" "" "$oh_c"
+oh_rows='out=$(git push origin main 2>&1) => git~push~origin~main|out=$(git push origin main 2>&1)
+f() { git push origin main; }; f => {~git~push~origin~main|}|f
+case x in a|b) git tag v9;; *) echo no;; esac => case~x~in|git~tag~v9|echo~no
+echo "$(git log -1)" `date` => git~log~-1|date|echo~$(git log -1)~`date`
+bash <<< "git push origin main" => bash|git~push~origin~main
+echo "git tag v9" | bash => echo~git tag v9|bash|git~tag~v9'
+while IFS= read -r oh_l; do
+  expect_eq "(s18) the reader makes a segment of each body the shell runs: ${oh_l%% => *}" "${oh_l##* => }" "$(oh_argv "${oh_l%% => *}")"
+done <<< "$oh_rows"
+expect_eq "(s18) …and a heredoc's text is no segment, its opener's command one" "cat|git~status" \
+  "$(oh_argv $'cat <<EOF\ngit push origin main\nEOF\ngit status')"
 
 section "§WHEN-TESTS-RUN: one source block states when a test runs, and no other page states it or the rule it replaced"
 # fails-when: a sentence of the rule is spelled in a source other than its block, a page that needs the rule does not

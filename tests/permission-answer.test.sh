@@ -770,7 +770,8 @@ expect_eq "A25.3 the same write with no config home named: allow" "allow" "$(beh
 expect_eq "A25.4 …its line under HOME, as before" "1" "$(log_lines "$A25P")"
 section "§STANDS-ASIDE: an act the table of acts asks about is left to Claude Code's own prompt, in every mode"
 # fails-when: the hook answers a command the table asks about, so its allow or deny takes the place of the person's Yes
-# or No (SA.1 to SA.6); or it stands aside for a command the table does not list, which then waits on nobody (SA.0).
+# or No, written plainly or wrapped in a substitution or a function (SA.1 to SA.8); or it stands aside for a command
+# the table does not list, which then waits on nobody (SA.0).
 # The two modes are the only ones the hook answers in; in every other it answers nothing, so nothing stands aside.
 SAP="$(make_project sa bound)"
 SA_MODES="bypassPermissions auto"
@@ -784,7 +785,8 @@ for sa_m in $SA_MODES; do
     "$(behavior "$OUT")"
   sa_n=0
   for sa_c in "git push origin $BRANCH" "gh pr create --fill" "gh pr merge 3 --squash" "git tag v1.0.0" \
-              "bash -c 'git push origin $BRANCH'" "bash $SAP/hooks/session-poker.sh waive review-x"; do
+              "bash -c 'git push origin $BRANCH'" "bash $SAP/hooks/session-poker.sh waive review-x" \
+              "out=\$(git push origin $BRANCH 2>&1)" "f() { gh pr merge 3; }; f"; do
     sa_n=$((sa_n + 1)); sa_drive "$sa_m" "$sa_c"
     expect_eq "SA.$sa_n [$sa_m] '$sa_c' is left to the person's prompt: exit 0, nothing printed" "0|" "$RC|$OUT"
   done

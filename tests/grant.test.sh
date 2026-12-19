@@ -403,7 +403,8 @@ expect_eq "G8.badcat an unknown category is malformed input, rc 2" "2" \
   "$(dec lead "$LEAD_FACTS" "" "secrets" >/dev/null; printf '%s' "$CALL_RC")"
 # fails-when: a host call that only reads is read as a change, so the table of acts asks the person for it; a change is
 # read as a read, so it runs unasked; git subtree push is not read as leaving the machine; or knowing a read from a
-# change moves a category, so the grant covers another set of commands (G8.host2).
+# change moves a category, so the grant covers another set of commands (G8.host2); a host call inside a substitution,
+# a function body or a case arm is not read at all.
 G8_HOST="gh release create v1.0.0|change
 gh api -X POST repos/o/r/git/refs -f ref=refs/tags/v1 -f sha=abc|change
 gh api --method=PATCH repos/o/r|change
@@ -423,7 +424,11 @@ gh issue view 4|none
 gh release view v1|none
 gh repo view|none
 gh api repos/o/r/pulls/3|none
-gh api -X get repos/o/r|none"
+gh api -X get repos/o/r|none
+out=\$(gh release create v1.0.0 2>&1)|change
+f() { gh pr close 3; }; f|change
+case x in x) npm publish ;; esac|change
+echo \"\$(gh pr list)\"|none"
 g8_host() {  # <command> -> change when a segment of it changes something on the host, else none
   bash -c '. "$1" >/dev/null 2>&1 || exit 127; while IFS= read -r l; do grant_host_change "$l" && { echo change; exit 0; }; done <<< "$(git_argv_expand "$2")"; echo none' _ "$LIB" "$1" 2>/dev/null
 }
