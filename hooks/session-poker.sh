@@ -1374,10 +1374,11 @@ poker_note() {
   PK_UNDO="$2"; PK_FIELDS=("by=$who" "undo=$2")
 }
 poker_undo_say() { [ -z "${PK_UNDO:-}" ] || say "$VERB — undo: $PK_UNDO."; }
-# poker_undo <row of the table of acts> [<placeholder>=<words>...]: the act's way back, said as the one command to run.
+# poker_undo <row of the table of acts> [<placeholder>=<words>...]: the act's way back, said as the one command to run;
+# its callers quote the words they pass.
 poker_undo() {
   local u l
-  bionic_need acts.sh acts_undo && u="$(acts_undo "$@")" || return 0
+  bionic_need acts.sh acts_undo && u="$(ACTS_QUOTED=1 acts_undo "$@")" || return 0
   while IFS= read -r l; do say "$VERB — undo: $l"; done <<< "$u"
 }
 

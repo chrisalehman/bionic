@@ -91,8 +91,9 @@ acts_row() {
 
 # acts_undo <row> [<placeholder>=<words>...] -> the row's undo on stdout, each placeholder filled by the words the caller read;
 # 1 when the row has none. A clause (`; `-split) that begins with git or a command file is a command: one line, each value
-# quoted for the shell, a command file written as `bash <plugin root>/<its directory>/<file>`, and written again, a line each,
-# when a placeholder comes round again, so the close names every branch it deleted. Any other clause is words, said first in one line.
+# quoted for the shell (unless ACTS_QUOTED is set, the caller having quoted them) and a command file written as
+# `bash <plugin root>/<its directory>/<file>`. It is written again, a line each, when a placeholder comes round again, so
+# the close names every branch it deleted. Any other clause is words, said first, in one line.
 acts_undo() {
   local c rest t seen k v a f isc words="" cmds="" got l
   acts_row "${1:-}" && [ "$ACTS_UNDO" != - ] && bionic_need roots.sh plugin_root || return 1
@@ -107,7 +108,7 @@ acts_undo() {
       k="${a%%=*}"; v="${a#*=}"
       case "$c" in *"$k"*) ;; *) continue ;; esac
       case "$seen" in *"|$k|"*) got="$got$t"$'\n'; t="$c"; seen="|" ;; esac
-      [ -z "$isc" ] || v="$(printf '%q' "$v")"
+      [ -z "$isc" ] || [ -n "${ACTS_QUOTED:-}" ] || v="$(printf '%q' "$v")"
       t=${t//"$k"/"$v"}
       seen="$seen$k|"
     done
