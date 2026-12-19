@@ -1259,7 +1259,7 @@ expect_eq "TU.8 that request ended: the one ahead, still untaken, is passed and 
 kill_tree "$tu_l1"; kill_tree "$tu_l3"; busy 16; world_tick 1
 BUSY_FILE="$D/busy" HOLD=1 ask_bg h work k 600; wait_for 20 asked_by h; world_tick 1
 BUSY_FILE="$D/busy" HOLD=1 ask_bg c work k 600; wait_for 20 asked_by c; world_tick 1; release b; wait_for 20 looked h c
-busy 1.0; world_tick 1; wait_for 20 has h.rc; wait_for 20 looked c
+busy 3.1; world_tick 1; wait_for 20 has h.rc; wait_for 20 looked c   # room for one: 3.2 less 3.1, a promise at least 0.1
 expect_eq "TU.9 a request ahead that takes its turn in time is never passed: it goes first (h|c|c's passed=)" \
   "0|none|" "$(rc_of h)|$(rc_of c)|$(field "$(req_of c)" passed)"
 world_tick 1; release h; wait_for 20 has c.rc
