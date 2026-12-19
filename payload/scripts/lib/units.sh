@@ -706,12 +706,12 @@ units_live_held() {
 # units_proven <plan> <root> [<head>] -> 0 when a whole run's result stands at <head>, the working head by default: its
 # proof covers it, or its run at that very head was red, which the red's fix rows owe. UNITS_PROVEN_ST: the state read.
 units_proven() {
-  local h="${3:-}" n
+  local h="${3:-}" n c
   UNITS_PROVEN_ST=""
-  bionic_need proof.sh proof_stands || return 1
+  bionic_need proof.sh proof_covered || return 1
   [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || return 1
-  IFS=$'\t' read -r UNITS_PROVEN_ST _ n _ <<< "$(proof_stands "$1" "$2" "$h" 2>/dev/null)"
-  [ "$UNITS_PROVEN_ST" = covered ] || { [ "$UNITS_PROVEN_ST" = red ] && [ "$n" = 0 ]; }
+  proof_covered "$1" "$2" "$h"; c=$?; IFS=$'\t' read -r UNITS_PROVEN_ST _ n _ <<< "$PROOF_STOOD"
+  [ "$c" = 0 ] || { [ "$UNITS_PROVEN_ST" = red ] && [ "$n" = 0 ]; }
 }
 
 # units_state <plan> <id> -> the task's one state: `done` (landed or dropped), `returned` (the line's last word on it),

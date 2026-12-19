@@ -2224,6 +2224,13 @@ PROOF_STANDS_RUNS
       else printf "covered\t%s\t%s\tmoved-no-code\n", f, n }'
 }
 
+# proof_covered <plan> <tree> <commit> -> 0 when `proof_stands` reads <commit> covered: a whole run's proof stands at it,
+# or only prose and the release's documents landed past it. PROOF_STOOD: the line read, empty when unreadable.
+proof_covered() {
+  PROOF_STOOD="$(proof_stands "$1" "$2" "$3" 2>/dev/null)" || PROOF_STOOD=""
+  [ "${PROOF_STOOD%%$'\t'*}" = covered ]
+}
+
 _proof_less_inherited() {
   [ -n "$1" ] && [ -n "$2" ] || { [ -z "$1" ] || printf '%s\n' "$1"; return 0; }
   PROOF_I=",$2," awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !index(ENVIRON["PROOF_I"], "," $i ",")) o = o (o == "" ? "" : ",") $i; if (o != "") print o }' <<PROOF_OWED_IN
@@ -2294,16 +2301,14 @@ _proof_whole_made() {
 # past it; 1 when one stands; 2, printing the owed suites, when it is owed. A fresh reviews part is judged at its
 # parent (`proof_part_base`).
 proof_merge_ask() {
-  local plan="$1" tree="$2" head="$3" at st
+  local plan="$1" tree="$2" head="$3" st
   st="$(_proof_floor_judge "$plan" "$tree" "$head" 2>/dev/null | awk 'NR == 1')"
   case "$st" in
     covered|uncovered"	"*) : ;;
     owed"	"?*) printf '%s\n' "${st#owed	}"; return 2 ;;
     *) return 1 ;;
   esac
-  at="$(proof_part_base "$plan" "$tree" "$head")"
-  at="$(proof_stands "$plan" "$tree" "$at")"
-  case "${at%%$'\t'*}:${at##*$'\t'}" in covered:-|covered:moved-no-code) return 1 ;; esac
+  ! proof_covered "$plan" "$tree" "$(proof_part_base "$plan" "$tree" "$head")" || return 1
   case "$st" in
     uncovered"	"?*) printf '%s; %s\n' "$(proof_whole_text "$plan" "$tree" "$head")" "${st#uncovered	}" ;;
     *) proof_whole_text "$plan" "$tree" "$head" ;;
