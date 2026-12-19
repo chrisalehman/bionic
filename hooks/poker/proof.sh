@@ -426,13 +426,9 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       IFS=" " read -ra AP_STF <<< "$AP_ST" ;;
     esac
     if [ "$AP_NAME" = size-room ]; then
-      bionic_need plan-read.sh allowance_value || poker_unloaded lib/plan-read.sh "approve size-room"
-      allowance_value "$PV_PLAN" size-room >/dev/null; AP_RC=$?
+      proof_room_standing "$PV_PLAN" size-room; AP_RC=$?
       [ "$AP_RC" -ne 2 ] || poker_fold_unread "approve size-room"
-      if [ "$AP_RC" -eq 0 ]; then
-        die "REFUSED — the run already holds a size room of $ALLOWANCE_N, set by ${ALLOWANCE_BY:-the person}, and a room the person set moves only by a raise, which asks them: session-poker.sh approve raise size-room --to <n> --adds <minutes>. Nothing was appended."
-        exit 1
-      fi
+      [ "$AP_RC" -ne 0 ] || { die "$PROOF_ROOM_WORDS"; exit 1; }
     fi
     AP_CELLS="$(_proof_ask "$PV_PLAN" reader_cells "$PV_PLAN" 2>/dev/null)"; AP_RC=$?
     if [ "$AP_RC" -gt 1 ]; then
