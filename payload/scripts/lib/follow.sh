@@ -37,7 +37,7 @@ follow_result() {
   [ -z "$out" ] || { FOLLOW_GOT="${out#*$'\t'}"; printf '%s\n' "$FOLLOW_GOT"; return 0; }
   _follow_proof_at "$1" regression "${2:-}"
 }
-# _follow_events <plan> <head | *> [<run log>] -> `<head>\t<result>\t<log>\t<red | ->` of <head>'s last `follow` event, or each.
+# _follow_events <plan> <head | *> [<run log>] -> <head>'s last `follow` event, or each: its head, then follow_result's line.
 _follow_events() {
   local rec="${3:-}"
   [ -n "$rec" ] || rec="$(line_record "$1")" || return 2
@@ -46,8 +46,7 @@ _follow_events() {
     END { if (h != "*" && r != "") print r }'
 }
 
-# follow_floor <plan> <tree> <suite> <head> -> the newest whole run's head below <head> whose result, its `follow` event
-# or its regression proof, names <suite> no red; rc 1 none, 2 unreadable.
+# follow_floor <plan> <tree> <suite> <head> -> the newest whole run below <head> whose result names <suite> no red.
 follow_floor() {
   local ev pl h f=""
   bionic_need proof.sh proof_lines && ev="$(_follow_events "$1" '*')" && pl="$(proof_lines "$1")" || return 2
@@ -274,8 +273,7 @@ follow_breaks() {
   done <<< "$found"
 }
 
-# follow_owed <plan> [<run log>] -> each break event still owed, its test= the files it owes: a file's newest break,
-# until a later whole run's result names that file no red. Results are read in the order the follower ran them.
+# follow_owed <plan> [<run log>] -> each break event owed, test= cut to the files whose newest it is and no later run read green.
 follow_owed() {
   local rec="${2:-}" evs
   { [ -n "$rec" ] || rec="$(line_record "${1:-}")"; } && evs="$(reader_kinds "$rec" break '{ print }')" || return 2
