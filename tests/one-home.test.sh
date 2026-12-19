@@ -391,6 +391,9 @@ expect_eq "(s4d) …a verb with no row is named without the redirection, before 
   "$(oh_ask 'bash hooks/session-poker.sh frobnicate 2>&1');$(oh_ask 'bash hooks/session-poker.sh 2>&1 frobnicate');$(oh_ask 'bash hooks/session-poker.sh frobnicate > out.txt')"
 expect_contains "(s4e) …a verb whose row asks still asks, its object the version and no redirection" "of version: 2.13.0, its tag v2.13.0. Yes runs it once" \
   "$(oh_ask 'bash hooks/session-poker.sh release 2.13.0 2>&1')"
+expect_eq "(s4h) …the prompt says what Yes and No do and promises nothing of what follows a No" \
+  "ask|bionic asks before this command runs: approve the release, push the working branch to the host and open its pull request, and once the host has merged it, make the version's tag at the merge and push it, of version: 2.13.0, its tag v2.13.0. Yes runs it once; No leaves it not run.|" \
+  "$(oh_ask 'bash hooks/session-poker.sh release 2.13.0 2>&1')"
 expect_eq "(s4f) …a push, a tag and a merge name no redirection in their object" \
   "push to the host: main to origin.|make or delete a tag: v1.|merge a pull request on the host: pull request 5." \
   "$(oh_ask 'git push origin main 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')|$(oh_ask 'git tag v1 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')|$(oh_ask 'gh pr merge 5 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')"

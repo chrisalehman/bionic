@@ -320,7 +320,7 @@ acts_ask() {
     say="${say:+$say; then }$ACTS_WORDS${_ACTS_OBJECT:+: $_ACTS_OBJECT}"
   done <<< "$segs"
   [ -n "$ACTS_ASKS" ] || return 1
-  ACTS_SAY="bionic asks before this command runs: $say. Yes runs it once; No leaves it not run, shown as waiting on you."
+  ACTS_SAY="bionic asks before this command runs: $say. Yes runs it once; No leaves it not run."
   return 0
 }
 
