@@ -341,11 +341,9 @@ section "§SORTED: every verb that acts is sorted into ask, lead or free in one 
 # grant.sh adds later runs unasked, or its screen passes over a program grant.sh's screen names (s10, s11); a verb that
 # is the lead's alone, asks close among them, is let to a dispatched agent, a verb anyone may run is refused, or the
 # wall keeps a list of its own beside the table (s12 to s12c); the release prompt names no tag (s4e, s13); close-out
-# run's undo names no way back for a deleted branch, or calls a pushed tag one it takes down (s14); an act wrapped in a
-# substitution, backticks, a process substitution, a function body, a case arm or text a shell is handed asks other than
-# it asks written plainly (s15); a construct the reader cannot read passes unasked though it names a listed word, or asks
-# under another row (s16); a command that runs nothing listed asks because a listed word is in its text (s17); the
-# reader's segments of a wrapped command lose a body or read a heredoc's text as commands (s18).
+# run's undo names no way back for a deleted branch, or calls a pushed tag one it takes down (s14); a wrapped act asks
+# other than written plainly (s15); unread text naming a listed word passes or asks under another row (s16); a listed
+# word in text that runs nothing asks (s17); a wrapped command's segments lose a body or hold a heredoc's text (s18).
 OH_LIB="$REPO/payload/scripts/lib"
 oh_verbs() {  # <file> -> the labels of each top-level `case "$VERB"` or `case "${1:-}"` table, one per line
   awk '/^case "\$(VERB|\{1:-\})" in/ { t = 1; next } t && /^esac/ { t = 0 }

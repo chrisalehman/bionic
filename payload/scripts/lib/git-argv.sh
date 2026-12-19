@@ -1,9 +1,8 @@
 # git-argv.sh — read a Bash command line as the shell splits it, for every wall that asks whether
-# a command runs `git <something>`. It splits into segments at the operators outside quotes, one
-# argv each, every body the shell runs a segment of its own; heredoc bodies are no segment; prefixes
-# before argv[0] come off (_git_argv_skip); text a shell is handed is re-read (git_argv_expand).
-# Quotes are honoured, never deleted, and a command is classed by argv position, never by substring.
-# A wall that cannot load this file refuses.
+# a command runs `git <something>`. Each body the shell runs is a segment, one argv each; heredoc
+# bodies are none; prefixes before argv[0] come off (_git_argv_skip); text a shell is handed is
+# re-read (git_argv_expand). Quotes are honoured, never deleted, and a command is classed by argv
+# position, never by substring. A wall that cannot load this file refuses.
 # Bash 3.2: token lists travel as US-separated (\037) strings.
 
 if [ -n "${GIT_ARGV_LIB_LOADED:-}" ]; then
@@ -38,14 +37,9 @@ git_argv_words() {
   [ ${#GIT_ARGV_WORDS[@]} -gt 0 ]
 }
 
-# The scanner: one awk process per command, in a quoted heredoc so apostrophes are safe. It reads what the shell runs,
-# at any depth. The body of `$(…)`, of backticks and of `<(…)` or `>(…)` is read where it stands, at a level of its
-# own, and its segments print before the one that holds it, as bash runs them; the word holding it keeps the text as
-# typed. A function definition's name comes off and its body is read; a case's patterns come off and each arm is read.
-# A heredoc's body is no segment: it is read at the newline after its opener, its substitutions too when its tag is
-# unquoted. With GIT_ARGV_FED set, a line also carries, after RS (\036), what its segment reads on its input: `<` and
-# a here-string's or heredoc's text, or `|` and the line of the segment piping into it. A newline inside a word or a
-# carried text is GS (\035), read back as a newline when the text is read again.
+# The scanner: one awk process per command, in a quoted heredoc so apostrophes are safe. A substitution's body is read
+# at a level of its own and prints first, as bash runs it. With GIT_ARGV_FED set, a line carries after RS (\036) what
+# its segment reads on its input: `<text`, or `|` and the line piping into it. A newline in a word is GS (\035).
 GIT_ARGV_AWK=""
 IFS= read -r -d '' GIT_ARGV_AWK <<'GITARGVAWK' || true
 BEGIN {
@@ -64,13 +58,11 @@ BEGIN {
   exit 0
 }
 
-# level(lv, ends): a fresh reading state for level lv, which `)`, a backtick or an escaped backtick closes.
 function level(lv, ends) {
   T[lv] = ""; H[lv] = 0; SG[lv] = ""; SN[lv] = 0; GD[lv] = 0; CS[lv] = ""; DR[lv] = 0; HS[lv] = 0
   FE[lv] = ""; FK[lv] = 0; AD[lv] = 0; PD[lv] = 0; PP[lv] = ""; LS[lv] = ""; OP[lv] = 1; CL[lv] = ends
 }
 
-# nested(i, ends) -> the index past what ends it: the commands from i, read at a level of their own.
 function nested(i, ends,   j) {
   level(++LV, ends)
   j = scan(i)
@@ -79,8 +71,7 @@ function nested(i, ends,   j) {
   return j
 }
 
-# scan(i) -> the index past the close of this level, or past the text. Quotes are honoured: single quotes hold text,
-# double quotes hold text and substitutions. CS holds the open cases, h (header), p (patterns) or c (an arm) each.
+# scan(i) -> the index past this level's close. CS holds the open cases: h (header), p (patterns) or c (an arm).
 function scan(i,   c, nx, j, k, top, cl) {
   cl = CL[LV]
   while (i <= Ln) {
@@ -155,7 +146,6 @@ function scan(i,   c, nx, j, k, top, cl) {
   return i
 }
 
-# dq(i) -> the index past the double quote closing the string from i; a substitution in it is read.
 function dq(i,   c, j) {
   while (i <= Ln) {
     c = substr(body, i, 1)
@@ -168,7 +158,6 @@ function dq(i,   c, j) {
   return i
 }
 
-# subst(i, keep) -> the index past the `$((…))` or `$(…)` at i, its commands read; keep adds its text to the word.
 function subst(i, keep,   j) {
   if (substr(body, i + 2, 1) == "(" && (j = arith_end(i + 1))) subs_in(i + 3, j - 2)
   else j = nested(i + 2, ")")
@@ -177,7 +166,7 @@ function subst(i, keep,   j) {
 }
 function addraw(a, b) { T[LV] = T[LV] substr(body, a, b - a); H[LV] = 1 }
 
-# arith_end(p) -> the index past the `))` closing the `((` at p when it is arithmetic, else 0.
+# arith_end(p) -> the index past the `))` of the `((` at p when it is arithmetic, else 0.
 function arith_end(p,   d, k, q, c) {
   d = 0; q = 0
   for (k = p; k <= Ln; k++) {
@@ -188,7 +177,6 @@ function arith_end(p,   d, k, q, c) {
   return (!d && q == k - 1) ? k + 1 : 0
 }
 
-# subs_in(a, b): the substitutions between a and b, in text that runs no command of its own.
 function subs_in(a, b,   c) {
   while (a < b && a <= Ln) {
     c = substr(body, a, 1)
@@ -199,7 +187,7 @@ function subs_in(a, b,   c) {
   }
 }
 
-# fname() -> 1 when the `()` at hand ends a function definition's name, which comes off; its body is read as it runs.
+# fname() -> 1 when the `()` at hand ends a function's name, which comes off.
 function fname(   nm) {
   nm = "^[A-Za-z_][A-Za-z0-9_.:-]*$"
   if (H[LV]) { if (T[LV] !~ nm) return 0; T[LV] = ""; H[LV] = 0; FK[LV] = 0; return 1 }
@@ -209,8 +197,7 @@ function fname(   nm) {
 
 function casetop(m) { CS[LV] = substr(CS[LV], 1, length(CS[LV]) - 1) m }
 
-# word(): the word at hand ends. A redirection's target comes off, a here-string's text is what its segment reads, a
-# case's patterns come off, and `case`, `esac` and `function` in a command's place open or close what they name.
+# word(): a redirection's target and a case's patterns come off; a here-string's text is what its segment reads.
 function word(   w, top) {
   if (!H[LV]) return
   w = T[LV]; T[LV] = ""; H[LV] = 0
@@ -230,7 +217,6 @@ function word(   w, top) {
 }
 function addw(w) { gsub(/\n/, GSC, w); SG[LV] = (SN[LV]++ ? SG[LV] US w : w) }
 
-# endseg(): the segment at hand ends; its line prints, or waits for the heredoc bodies it carries.
 function endseg(   line, f) {
   if (SN[LV]) {
     line = SG[LV]
@@ -245,8 +231,7 @@ function endseg(   line, f) {
   SG[LV] = ""; SN[LV] = 0; FE[LV] = ""; PP[LV] = ""; DR[LV] = 0; HS[LV] = 0; OP[LV] = 1; FK[LV] = 0
 }
 
-# redir(i) -> the index past a redirection's operator. A descriptor before it comes off, a copy (`>&2`, `<&-`) has
-# no target, and the next word is its target, which comes off too; a heredoc's tag is taken here.
+# redir(i) -> the index past a redirection's operator; a copy (`>&2`) has no target, a heredoc's tag is taken.
 function redir(i,   c, j, t, q) {
   if (H[LV] && (T[LV] ~ /^[0-9]+$/ || T[LV] ~ /^\{[A-Za-z_][A-Za-z0-9_]*\}$/)) { T[LV] = ""; H[LV] = 0 }
   else word()
@@ -279,8 +264,7 @@ function redir(i,   c, j, t, q) {
   return i
 }
 
-# bodies(i) -> the index past the heredoc bodies starting at i, each to the line that is exactly its tag (tabs off it
-# for `<<-`). The lines waiting on them then print, each carrying the body it reads.
+# bodies(i) -> the index past the heredoc bodies at i, each to the line that is its tag, as bash reads them.
 function bodies(i,   k, s, e, t, hit, ls) {
   if (HR >= HN) return i
   while (HR < HN) {
@@ -301,10 +285,8 @@ function bodies(i,   k, s, e, t, hit, ls) {
   return i
 }
 
-# subs_text(s): the substitutions in s, the body of a heredoc whose tag is unquoted.
 function subs_text(s,   ob, oln) { ob = body; oln = Ln; body = s; Ln = length(s); subs_in(1, Ln + 1); body = ob; Ln = oln }
 
-# flush_out(): prints the lines that waited on heredoc bodies, each body in its place.
 function flush_out(   n, line, out, a, b) {
   for (n = 1; n <= OBN; n++) {
     line = OB[n]; out = ""
@@ -544,10 +526,8 @@ git_argv_parse() {
   return 0
 }
 
-# git_argv_inner <segment-line> -> GIT_ARGV_INNER, the text the segment runs as commands, 0: what `sh -c`, `eval`
-# and `env -S` run, and what a shell with no script reads on its input. 2 sets `<program> US <text>`, a program the
-# segment runs that this reader does not read: an interpreter's, or a shell's input it cannot see. 1 else. A line's
-# fed part is cut only when it has one: bash 3.2 cuts a long line's pattern in quadratic time.
+# git_argv_inner <segment-line> -> GIT_ARGV_INNER, 0: what `sh -c`, `eval`, `env -S` or a shell's input runs; 2: a
+# `<program> US <text>` it does not read; 1 else. A long line is cut only when it has RS: bash 3.2 cuts it slowly.
 GIT_ARGV_INNER=""
 git_argv_inner() {
   local _b _out="" _n=0 _w _fed="" _seg="$1"
@@ -617,9 +597,8 @@ git_argv_inner() {
   return 1
 }
 
-# _git_argv_fed <a line's fed part> -> GIT_ARGV_FED_TEXT, what a segment reads on its input: 0 known (a here-string
-# or heredoc, the words echo or printf print, what cat passes on); 1 unknown, the text the words of the program
-# piping into it; 2 nothing fed. A newline in the text is GS.
+# _git_argv_fed <fed part> -> GIT_ARGV_FED_TEXT: 0 known (a heredoc, what echo, printf or cat pass); 1 unknown, the
+# upstream's words; 2 nothing fed.
 GIT_ARGV_FED_TEXT=""
 _git_argv_fed() {
   local _up="${1#?}" _upfed="" _o="$IFS"
@@ -653,8 +632,7 @@ _git_argv_fed() {
 }
 
 # git_argv_expand <command> -> its segments plus those of text a shell is handed, to depth 2. A line opening with RS
-# (\036) is a program's text this reader did not read, `RS<program> US <text>`: an interpreter's program, a shell's
-# input it cannot see, or text past the depth.
+# is text it did not read: `RS<program> US <text>`.
 git_argv_expand() {
   _git_argv_expand_at "$1" 0
 }

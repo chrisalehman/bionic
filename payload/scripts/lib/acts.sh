@@ -122,7 +122,7 @@ acts_never_covered() {
 ACTS_HOST_RE='(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
 ACTS_GIT_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
 
-# How each language an interpreter runs launches a command, a language a line: a program holding none runs no act.
+# How each interpreter's language launches a command: a program holding none runs no act.
 ACTS_LAUNCH='python	subprocess|os\.(system|popen|exec|spawn)|pty\.spawn|commands\.
 js	child_process|execSync|spawnSync|Deno\.(run|Command)|Bun\.spawn|Bun\.\$
 perl	(^|[^[:alnum:]_])(system|exec|qx)([^[:alnum:]_]|$)|open[^;]*\|
@@ -137,8 +137,7 @@ tclsh	exec|open[^;]*\|'
 # line breaks split out; a substitution would be quadratic on a 200 KB command.
 acts_screen() { _acts_screened "${1:-}"; }
 
-# acts_seen <text> -> 0 with ACTS_SEEN, the listed word the text names as a command would: a bionic command file, a
-# program ACTS_HOST_RE names, or push or tag beside the word git; read as acts_screen reads.
+# acts_seen <text> -> 0 with ACTS_SEEN, a listed word the text names; push and tag only beside git.
 ACTS_SEEN=""
 acts_seen() { ACTS_SEEN=""; _acts_screened "${1:-}" seen && ACTS_SEEN="$_ACTS_WORD"; }
 
@@ -330,10 +329,8 @@ _acts_host() {
   _ACTS_NAME="leaves the machine"; _ACTS_OBJECT="${GIT_ARGV_REST:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//"$GIT_ARGV_US"/ }"
 }
 
-# _acts_unread <segment-line>: a segment not read whole, 0, its object the word acts_seen sees: a line git_argv_expand
-# marks with RS (a program's text it did not read), a program word or a git subcommand an expansion makes, or a git
-# alias the command defines. Every gh call that is no read asks already. The text screened is the unread program's,
-# else the whole command.
+# _acts_unread <segment-line>: 0 for text the reader marked unread, a program word or git subcommand an expansion
+# makes, or a git alias defined here, when acts_seen sees a word in it (else in the command).
 _acts_unread() {
   local t="$_ACTS_CMD" w u="$GIT_ARGV_US"
   _ACTS_NAME=""; _ACTS_OBJECT=""
@@ -360,8 +357,7 @@ _acts_unread() {
   _ACTS_NAME="not read whole"; _ACTS_OBJECT="$ACTS_SEEN"
 }
 
-# _acts_var <segment-line> -> _ACTS_LINE: the segment from its program word, a `$NAME` or `${NAME}` there that the
-# command assigns once to a plain value read as that value, as the shell expands it; else the line as it was.
+# _acts_var <segment-line> -> _ACTS_LINE, a program word `$NAME` the command assigns once a plain value read as it.
 _ACTS_LINE=""
 _acts_var() {
   local w n v re
@@ -379,8 +375,7 @@ _acts_var() {
   _ACTS_LINE="$v${GIT_ARGV_REST#"$w"}"
 }
 
-# _acts_launch <program> <its text> -> 1 when an interpreter's program holds no launch of its language; 0 else, a
-# shell's text included.
+# _acts_launch <program> <text> -> 1 when an interpreter's program holds no launch of its language.
 _acts_launch() {
   local l re k
   case "$1" in
