@@ -321,12 +321,13 @@ rn_counts() {  # <instant> -> the `run:` lines inside the fence release-note pri
 fc_plan "$CA_EVS
 run/v1|ev=waiver|ac=AC-1.2|by=Pat|said=I waive AC-1.2|at=2026-10-12T10:50:00Z
 $(fc_line point "$FC_C" 2026-10-12T10:52:00Z record/wave-x/p.log)
-$(fc_floor "$FC_R")"; fc_page
+$(fc_floor "$FC_R")
+run/v1|ev=follow|head=$FC_R|result=green|log=record/wave-x/floor.log|at=2026-10-12T11:00:00Z"; fc_page
 expect_eq "RC-0 precondition: the card counts six calls in five sorts" \
   "0|Orchestrator's calls — 1 fourth-fix call · 1 raise of the fix cap · 1 repeated full run · 2 tasks added · 1 raise by the person — record/wave-x/calls.md" \
   "$FC_RC|$(fc_call_lines | fc_flat)"
 RC_ALL="$(rn_counts 2026-10-15T00:00:00Z)"
-expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the card's, the waived criterion apart from the met, the regression's run the one full run, a proof of the point kind none" \
+expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the card's, the waived criterion apart from the met, the follower's one whole run the one full run, a proof of the point kind none" \
   "run: tasks=3 landed=2 planned=3 added=0 · full-runs=1 · criteria=2 met=1 waived=1 · calls=6 born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" \
   "$RC_ALL"
 expect_eq "RC-2 at 10:41:30 only T1's landing and the raise are written by then: T2's landing, the later calls, the waiver and the full run are not counted" \

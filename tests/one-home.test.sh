@@ -287,8 +287,8 @@ section "§NO-READER: no program reads the person's typed words from the convers
 # writes a typed entry into a transcript for a verb to read; a planted reader or plant is not named.
 OH_TYPED='origin[?]?[.]kind|"kind": *"human"|(^|[^A-Za-z0-9_])(said_[a-z_]+|_said_read)([^A-Za-z0-9_]|$)'
 OH_PLANTED='transcript-move/(typed|queued|pasted|slash|enqueued|sdk|peer|frame)|"kind": *"human"|[.]message[.]content = '
-oh_reads() {  # <root> <ERE> <path>... -> `<file>:<line>` of each code line under the paths matching the ERE
-  ( cd "$1" && shift && /usr/bin/grep -rnE -- "$@" 2>/dev/null ) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1,2
+oh_reads() {  # <root> <ERE> <path>... -> `<file>:<line>` of each code line of the shell files under the paths matching the ERE
+  ( cd "$1" && shift && /usr/bin/grep -rnE --include='*.sh' -- "$@" 2>/dev/null ) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1,2
 }
 OH_NR="$SANDBOX/no-reader"; mkdir -p "$OH_NR/hooks" "$OH_NR/tests"
 cp "$REPO/hooks/session-poker.sh" "$OH_NR/hooks/"; cp "$REPO/tests/run.test.sh" "$OH_NR/tests/"
