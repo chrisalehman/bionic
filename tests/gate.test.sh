@@ -1430,7 +1430,7 @@ qu_sum() { cat "$D"/w*.count 2>/dev/null | grep -c "^$1\$"; }
 qu_from() { QL="$(qu_sum lock)" QP="$(qu_sum look)"; }
 qu_polls() { [ $(( $(qu_sum look) - QP )) -ge $(( QN * $1 )) ]; }
 qu_rate() {  # the locks taken across the queue a poll, since qu_from
-  awk -v l=$(( $(qu_sum lock) - QL )) -v p=$(( $(qu_sum look) - QP )) -v n="$QN" 'BEGIN { printf "%.1f", p > 0 ? l * n / p : 99 }'
+  awk -v l=$(( $(qu_sum lock) - QL )) -v p=$(( $(qu_sum look) - QP )) -v n="$QN" 'BEGIN { printf "%.1f", (p > 0 ? l * n / p : 99) }'
 }
 qu_band() { awk -v r="$1" 'BEGIN { exit !(r >= 0.5 && r <= 4) }'; }
 qu_look() {  # <id> — one look of that request under the lock, timed: "<seconds> <requests read>"
