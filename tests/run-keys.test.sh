@@ -41,6 +41,8 @@ trap cleanup EXIT
 SID=4b3e0000-1111-4222-8333-444455556666
 NL=$'\n'
 FX_HOME="$SANDBOX/home"; mkdir -p "$FX_HOME" "$SANDBOX/plugins"
+# The ticks ask the gate for nothing real: its store is the sandbox's, whatever the caller exports.
+export BIONIC_GATE_DIR="$SANDBOX/gate"
 
 # mk_run <name> -> PROJ, PLAN, LOG (the home's copy) and KEYS: a git checkout whose session is bound to an open run at
 # step 4, its log about 200 lines; no keys file stands yet.
