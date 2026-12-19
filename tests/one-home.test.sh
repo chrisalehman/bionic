@@ -334,8 +334,9 @@ expect_eq "(n2) a planted field in a copy is found by its site, and alone" \
 
 section "§SORTED: every verb that acts is sorted into ask or free in one table, and the never-covered list is read from it"
 # fails-when: a verb added to a dispatcher and not to the table of acts (so it asks unsorted, or a sorted one goes
-# missing) (s1 to s3); an unknown verb passes unasked (s4); owed.sh keeps its own copy of what an early yes never
-# covers, so the two lists drift (s5, s6).
+# missing) (s1 to s3); a verb with no row is put to the person, or let through unnamed (s4, s4d); a redirection read
+# as the verb or as part of an object, so a bare call asks (s4c, s4e, s4f, s8); owed.sh keeps its own copy of what an
+# early yes never covers, so the two lists drift (s5, s6).
 OH_LIB="$REPO/payload/scripts/lib"
 oh_verbs() {  # <file> -> the labels of each top-level `case "$VERB"` or `case "${1:-}"` table, one per line
   awk '/^case "\$(VERB|\{1:-\})" in/ { t = 1; next } t && /^esac/ { t = 0 }
@@ -349,11 +350,17 @@ oh_unsorted() {  # <file> <script> -> the verbs that file dispatches and the tab
   done <<< "$(oh_verbs "$1")"
   printf '%s' "${out# }"
 }
-oh_ask() {  # <command> -> `<kind of the first act asked about>|<words>` as acts_ask reads it, or `free|`
+oh_ask() {  # <command> -> `<kind of the first act asked about>|<words>` as acts_ask reads it, or `free|`; `|<file> <verb>` after it when a verb has no row
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" || exit 9
-    if acts_ask "$2"; then printf "ask|%s" "$ACTS_SAY"; else printf "free|"; fi' _ "$OH_LIB" "$1"
+    if acts_ask "$2"; then printf "ask|%s" "$ACTS_SAY"; else printf "free|"; fi; printf "|%s" "$ACTS_UNKNOWN"' _ "$OH_LIB" "$1"
 }
-require_helpers oh_verbs oh_unsorted oh_ask
+oh_argv() {  # <command> -> the words of each segment the scanner reads, joined by ~, the segments by |
+  bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" || exit 9; git_argv_expand "$2" | tr "\037" "~" | paste -sd"|" -' _ "$OH_LIB" "$1"
+}
+oh_stage() {  # <command> -> the staging acts of its commits, words joined by ~, the acts by |
+  bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" || exit 9; git_commit_stage "$2" | tr "\037" "~" | paste -sd"|" -' _ "$OH_LIB" "$1"
+}
+require_helpers oh_verbs oh_unsorted oh_ask oh_argv oh_stage
 for oh_f in hooks/session-poker.sh:session-poker.sh payload/scripts/close-out.sh:close-out.sh \
             payload/scripts/spawn-worktree.sh:spawn-worktree.sh; do
   oh_n="$(oh_verbs "${oh_f%%:*}" | /usr/bin/grep -c .)"
@@ -364,10 +371,48 @@ expect_eq "(s2b) the same reader names every verb of a script the table has no r
   "$(oh_unsorted payload/scripts/close-out.sh unlisted.sh)"
 expect_contains "(s3) the reader sees a verb the session-poker table holds, and one of close-out's" "waive closed-form" \
   "$(oh_verbs hooks/session-poker.sh | /usr/bin/grep -x waive) $(oh_verbs payload/scripts/close-out.sh | /usr/bin/grep -x closed-form)"
-expect_eq "(s4) a listed free verb is free; a verb the table does not hold asks, named as unsorted" \
-  "free||ask" "$(oh_ask 'bash hooks/session-poker.sh tick')|$(oh_ask 'bash hooks/session-poker.sh frobnicate' | cut -d'|' -f1)"
-expect_contains "(s4b) …in words naming it" "run session-poker.sh frobnicate, a bionic command not yet sorted into ask or free" \
-  "$(oh_ask 'bash hooks/session-poker.sh frobnicate')"
+expect_eq "(s4) a listed free verb is free and unnamed; a verb the table does not hold is no ask, and is named" \
+  "free||;free||session-poker.sh frobnicate" "$(oh_ask 'bash hooks/session-poker.sh tick');$(oh_ask 'bash hooks/session-poker.sh frobnicate')"
+expect_eq "(s4b) …in each of the three command files, and the first of two is the one named" \
+  "free||close-out.sh frobnicate;free||spawn-worktree.sh frobnicate;free||session-poker.sh one" \
+  "$(oh_ask 'bash payload/scripts/close-out.sh plan.md frobnicate');$(oh_ask 'bash payload/scripts/spawn-worktree.sh frobnicate');$(oh_ask 'bash hooks/session-poker.sh one; bash hooks/session-poker.sh two')"
+oh_c=""
+for oh_f in 'bash hooks/session-poker.sh 2>&1' 'bash hooks/session-poker.sh 2>&1 | head -3' 'bash hooks/session-poker.sh 2>/dev/null' \
+            'bash hooks/session-poker.sh >out.txt' 'bash hooks/session-poker.sh &> out.txt'; do oh_c="$oh_c$(oh_ask "$oh_f");"; done
+expect_eq "(s4c) a call naming no verb runs unasked and unnamed, whatever redirection or pipe follows it" \
+  "free||;free||;free||;free||;free||;" "$oh_c"
+expect_eq "(s4d) …a verb with no row is named without the redirection, before or after it" \
+  "free||session-poker.sh frobnicate;free||session-poker.sh frobnicate;free||session-poker.sh frobnicate" \
+  "$(oh_ask 'bash hooks/session-poker.sh frobnicate 2>&1');$(oh_ask 'bash hooks/session-poker.sh 2>&1 frobnicate');$(oh_ask 'bash hooks/session-poker.sh frobnicate > out.txt')"
+expect_contains "(s4e) …a verb whose row asks still asks, its object the version and no redirection" "of version: 2.13.0. Yes runs it once" \
+  "$(oh_ask 'bash hooks/session-poker.sh release 2.13.0 2>&1')"
+expect_eq "(s4f) …a push, a tag and a merge name no redirection in their object" \
+  "push to the host: main to origin.|make or delete a tag: v1.|merge a pull request on the host: pull request 5." \
+  "$(oh_ask 'git push origin main 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')|$(oh_ask 'git tag v1 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')|$(oh_ask 'gh pr merge 5 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')"
+oh_wall() {  # <command> -> `<wall_ask's answer>|<the block it staged: verb>|<its fact>`
+  bash -c '. "$1/loader.sh" >/dev/null 2>&1; . "$1/git-argv.sh"; . "$1/fold.sh"; . "$1/walls.sh"
+    COMMAND="$2"; wall_ask x >/dev/null 2>&1; printf "%s|%s|%s" "$?" "${_BF_PEND_VERB:-}" "${_BF_PEND_FACT:-}"' _ "$OH_LIB" "$1"
+}
+require_helpers oh_wall
+expect_eq "(s4g) the wall blocks a verb with no row with one line and asks nothing; a bare call passes; a verb whose row asks is asked" \
+  "2|unknown-verb|frobnicate is no command of session-poker.sh; it did not run;0||;3||" \
+  "$(oh_wall 'bash hooks/session-poker.sh frobnicate 2>&1');$(oh_wall 'bash hooks/session-poker.sh 2>&1 | head -3');$(oh_wall 'bash hooks/session-poker.sh release 2.13.0')"
+oh_rows='git push origin main 2>&1 => git~push~origin~main
+bash hooks/x.sh 2>/dev/null => bash~hooks/x.sh
+echo a >out.txt b => echo~a~b
+echo a >> "o u t" b => echo~a~b
+echo a >&2 => echo~a
+echo a &> out.txt b => echo~a~b
+echo a 2>&1 | head => echo~a|head
+git commit -F <msg.txt => git~commit~-F
+echo 2 >f => echo~2
+echo "a>b" c => echo~a>b~c
+cat <(echo hi) => cat~(echo~hi)'
+while IFS= read -r oh_l; do
+  expect_eq "(s8) the scanner reads no redirection as a word: ${oh_l%% => *}" "${oh_l##* => }" "$(oh_argv "${oh_l%% => *}")"
+done <<< "$oh_rows"
+expect_eq "(s8b) a commit's stage reads as it did past an input redirection, and a redirection's target is no path" \
+  "add~-u|add~-u|add~--~b.txt" "$(oh_stage 'git commit -a -F <msg.txt')|$(oh_stage 'git commit -a -F msg.txt')|$(oh_stage 'git commit -m x >o 2>&1 b.txt')"
 expect_eq "(s5) owed.sh keeps no list of its own; it asks the table" "0 |yes" \
   "$(oh_where 'OWED_NEVER_COVERED')|$(oh_calls 'acts_never_covered' payload/scripts/lib/owed.sh)"
 oh_nc() {  # <key> [<extra table row>] -> what owed_never_covered says an early yes leaves uncovered
