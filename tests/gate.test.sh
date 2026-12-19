@@ -841,7 +841,7 @@ reap
 
 section "§TAIL — the load the 1-minute average still carries from a request ended in the last minute is taken off the reading, never under the idle load"
 # fails-when: a tail not taken off (TL.1), or taken past its minute, whole for a short run, under the idle load or
-# for a whole run (TL.2 to TL.5).
+# for a whole run (TL.2 to TL.5); a floored reading recorded in another form than it was given (TL.6).
 tail_row() {  # <name> <kind> <admitted> <ended> <idle load>: one ended request of 4 cores, load 7.0 on 8 cores
   fresh "tail-$1"; world_machine 8 8192 30 7.0; world_cost k 30; mkdir -p "$BIONIC_GATE_DIR/requests"
   printf 'key=p\nkind=%s\nwho=%s:p\ntree=%s\nasked=%s\nholder=1:1\nadmitted=%s\npromise=0:4:200\nended=%s\nrc=0\n' \
@@ -851,6 +851,9 @@ tail_row() {  # <name> <kind> <admitted> <ended> <idle load>: one ended request 
 }
 expect_eq "TL.1-5 ended 10 s ago after 190 s: admitted; 70 s ago, after 10 s, over an idle load of 6.5, or a whole run: each waits" \
   "0 75 75 75 75" "$(tail_row t1 follow 800 990 1.0) $(tail_row t2 follow 740 930 1.0) $(tail_row t3 follow 980 990 1.0) $(tail_row t4 follow 800 990 6.5) $(tail_row t5 whole 800 990 1.0)"
+tail_row t6 follow 800 990 3.80 > "$WORLD_ROOT/tl6.rc"
+expect_eq "TL.6 the share taken off is floored at the idle load: the request is admitted and records load= as the idle file gave it (rc|load)" \
+  "0|3.80" "$(cat "$WORLD_ROOT/tl6.rc")|$(field "$(newest_req)" load)"
 reap
 
 section "§ANY-MACHINE — memory limits every file of the run, a store with no costs starts it, and a machine under one file still runs one at a time"
