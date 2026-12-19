@@ -336,14 +336,13 @@ owed_grantable_words() {
 OWED_CLOSERS="approve:release|release <version>
 approve:amend|approve plan
 approve:*|approve <id>
-row:*|approve <id> or waive <id> '<why>'
-waive:*|waive <id> '<why>'
-finding:* carry:*|finding-move <record>#<n> <defer|fix> '<why>'
+row:*|approve <id> or waive <id> --why '<why>'
+waive:*|waive <id> --why '<why>'
+finding:* carry:*|finding-move <record>#<n> <defer --why '<why>'|fix>
 decide:goal:*|asks close <key> --why '<reason>'
-decide:*|decisions rule <id>
+decide:*|decisions rule <id> --option <k>
 fourth-fix:*|task-add <id> --born … --call '<what changed>' --cause '<why>' --belongs '<where>'
-budget:*|approve raise overrun-<id> --adds <minutes>
-raise:*|approve raise <id> --adds <minutes>
+budget:*|approve raise overrun-<id> --to <n> --adds <minutes>
 again:* gate:* ruling:* watch:* hold:* delivered:* pr*:*|asks close <key> --why '<reason>'"
 OWED_CLOSER_ANY="asks close <key> --why '<reason>'"
 
@@ -415,7 +414,7 @@ _owed_covered() {
     [ -n "$now" ] || now="$(owed_waiting "$_OWED_P" | awk -F'\t' -v k="$k" '$1 == k { print $1 ":" $2 ":" $3 }')" || return 1
     [ -n "$now" ] || return 1
     for e in $now; do case ",$c," in *",$e,"*) ;; *) continue 2 ;; esac; done
-    case " $u" in *" $k@"*) ;; *) RUN_LOG="$_OWED_F" log_append approval "key=$k" "by=$n" "said=$w" >/dev/null 2>&1 || return 1 ;; esac
+    case " $u" in *" $k@"*) ;; *) RUN_LOG="$_OWED_F" log_append approval "key=$k" "by=$n" ${w:+"said=$w"} >/dev/null 2>&1 || return 1 ;; esac
     st="$(_owed_last "$1")" && case "$st" in open*) _owed_act "$_OWED_F" - "$1" "$(_owed_round "$st")" "reply=$n" ;; esac
     return 0
   done <<< "$(owed_standing "$_OWED_P" | tr '\t' '\037')"
