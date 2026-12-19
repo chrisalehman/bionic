@@ -546,7 +546,7 @@ gate_usage() {
 
 # _gate_faded <now> <busy> [ebb] — after a scan: each admitted promise times max(0, 1 - (now - admitted)
 # / 60), what the 1-minute load does not carry yet; whole while a reading is unknown. With ebb, "<busy>|<faded>",
-# busy less what requests ended this minute still leave in it, floored at the idle load, either as written.
+# busy less what requests ended this minute still leave in it, floored at the idle load.
 _gate_faded() {
   printf '%s%s' "${_G_PROM:-}" "${3:+${_G_EBB:-}}" | awk -F: -v now="$1" -v busy="$2" -v ebb="${3:-}" -v idle="${_G_IDLE_LOAD:-}" '
     function num(v) { return v ~ /^[0-9]+(\.[0-9]+)?$/ }
