@@ -748,14 +748,12 @@ expect_eq "TM.7 …so the next ask ends it rc=gone and takes a fresh number — 
 reap
 
 section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served after both; a whole ask still runs alone"
-# The object `regression@<h8>` asks as booked.sh spells the name (`regression_<h8>`). Its runner asks once per file as
-# kind follow, so a merge's check and an agent's test go on beside it, a landing goes before it, and it takes its turn
-# with work by the time asked, so a long wait ends; a whole ask keeps its alone admission.
-# The fixture is a real repository; the askers are real processes asking from inside it.
+# The runner asks once per file as kind follow (booked.sh spells the object `regression_<h8>`), so a merge's check and an
+# agent's test go on beside it and are served before it whenever asked; a whole ask keeps its alone admission. The
+# fixture is a real repository; the askers are real processes asking from inside it.
 # fails-when: a follow ask refused; a landing, a work ask or a landing's width held beside an admitted follow; a waiting
-# follow served before a waiting landing, or after a work ask asked later than it, or before a work ask asked earlier
-# than it; a whole ask admitted beside another run, or passing a landing
-# that is still running.
+# follow served before a waiting landing or work ask; a follow held once no work ask waits; a whole ask admitted beside
+# another run, or passing a landing that is still running.
 fresh whole-holder
 world_machine 8 8192 30 0.3
 world_cost h 30
@@ -782,11 +780,11 @@ expect_eq "WF.3 three asks at load 16, the follow asked first: all wait (rc rc r
 printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has l1.rc; wait_for 20 looked f1 w1
 expect_eq "WF.4 the load falls: the landing is admitted first; the older follow and the work wait (l1|f1|w1)" "0|none|none" \
   "$(rc_of l1)|$(rc_of f1)|$(rc_of w1)"
-release l1; wait_for 20 has f1.rc; world_tick 1; wait_for 20 looked w1
-expect_eq "WF.5 the landing ended: the follow, asked before the work ask, is admitted first (f1|w1)" "0|none" "$(rc_of f1)|$(rc_of w1)"
-release f1; wait_for 20 has w1.rc
-expect_eq "WF.6 the follow ended: the younger work ask is admitted next (w1)" "0" "$(rc_of w1)"
-release w1
+release l1; wait_for 20 has w1.rc; world_tick 1; wait_for 20 looked f1
+expect_eq "WF.5 the landing ended: the work ask, asked after the follow, is admitted first and the follow waits (f1|w1)" "none|0" "$(rc_of f1)|$(rc_of w1)"
+release w1; wait_for 20 has f1.rc
+expect_eq "WF.6 the work ask ended: the follow is admitted next (f1)" "0" "$(rc_of f1)"
+release f1
 world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
 for a in w2:work f2:follow; do
   BUSY_FILE="$D/busy" HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
@@ -794,7 +792,16 @@ for a in w2:work f2:follow; do
 done; wait_for 20 looked w2 f2
 printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has w2.rc; wait_for 20 looked f2
 expect_eq "WF.7 the work ask asked before the follow is admitted first and the younger follow waits (w2|f2)" "0|none" "$(rc_of w2)|$(rc_of f2)"
-release w2; wait_for 20 has f2.rc; release f2; world_machine 8 8192 30 0.3
+release w2; wait_for 20 has f2.rc; release f2
+world_machine 8 8192 30 16; printf '16\n' > "$D/busy"
+for a in f3:follow w3:work; do
+  BUSY_FILE="$D/busy" HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
+  wait_for 20 asked_by "${a%:*}"; world_tick 5
+done; wait_for 20 looked f3 w3
+printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has w3.rc; wait_for 20 has f3.rc
+expect_eq "WF.8 a work ask holds the run's next file only while it waits: admitted ahead of the older follow, which is admitted beside it on 8 cores (w3|f3|w3 still running)" \
+  "0|0|yes" "$(rc_of w3)|$(rc_of f3)|$([ -z "$(field "$(req_of w3)" ended)" ] && echo yes || echo no)"
+release w3; release f3; world_machine 8 8192 30 0.3
 AGENT=regression_0123abcd HOLD=1 ask_bg wh1 whole tests/run.sh 0; wait_for 20 has wh1.rc
 expect_eq "WH.1 nothing unfinished: regression@<h8>'s whole ask is admitted (rc|kind)" \
   "0|whole" "$(rc_of wh1)|$(field "$(id_of wh1)" kind)"
@@ -830,6 +837,42 @@ for WS in stop.test.sh runner-width.test.sh; do
   release "$WSN-run"
 done
 cd "$WH_HERE" || exit 1
+reap
+
+section "§TAIL — the load the 1-minute average still carries from a request ended in the last minute is taken off the reading, never under the idle load"
+# One request of 4 cores is planted ended, the load 7.0 past the limit of 6.4 on 8 cores, and a follow file asks alone.
+# fails-when: the tail not taken off, so the file waits (TL.1); taken off past its minute (TL.2), or whole for a run
+# shorter than a minute (TL.3), or under the idle load kept (TL.4), or for a whole run's promise of the room (TL.5).
+tail_row() {  # <name> <kind> <admitted> <ended> <idle load> -> the ask's rc
+  fresh "tail-$1"; world_machine 8 8192 30 7.0; world_cost k 30; mkdir -p "$BIONIC_GATE_DIR/requests"
+  printf 'key=p\nkind=%s\nwho=%s:p\ntree=%s\nasked=%s\nholder=1:1\nadmitted=%s\npromise=0:4:200\nended=%s\nrc=0\n' \
+    "$2" "$WORLD_SID" "$D" "$3" "$3" "$4" > "$BIONIC_GATE_DIR/requests/1"
+  printf '30\n%s\n' "$5" > "$BIONIC_GATE_DIR/idle"
+  ask_fg "$1" follow k 0 | tail -n 1
+}
+expect_eq "TL.1-5 ended 10 s ago after 190 s: admitted; 70 s ago, after 10 s, over an idle load of 6.5, or a whole run: each waits" \
+  "0 75 75 75 75" "$(tail_row t1 follow 800 990 1.0) $(tail_row t2 follow 740 930 1.0) $(tail_row t3 follow 980 990 1.0) $(tail_row t4 follow 800 990 6.5) $(tail_row t5 whole 800 990 1.0)"
+reap
+
+section "§ANY-MACHINE — memory limits every file of the run, a store with no costs starts it, and a machine under one file still runs one at a time"
+# fails-when: a follow file admitted over the memory share while cores are free (AM.1); the suite cost not promised with no
+# cost kept, so the run starts past the limit (AM.2); a lone file waiting for one whole core free, so a machine whose
+# limit is under one file never starts (AM.3).
+fresh am-mem; world_machine 8 8192 70 0.3
+HOLD=1 ask_bg m1 follow m1.test.sh 0; wait_for 20 has m1.rc
+expect_eq "AM.1 8 GB at 70% used: a file of the run is admitted; a second at 85% waits with cores free, and at 70% is admitted (m1|85%|70%)" \
+  "0|75|0" "$(rc_of m1)|$(BIONIC_PROBE_USED_PCT=85 ask_fg m2 follow m2.test.sh 0 | tail -n 1)|$(ask_fg m3 follow m3.test.sh 0 | tail -n 1)"
+release m1
+fresh am-cold; world_machine 4 4096 30 0.3
+HOLD=1 ask_bg n1 follow n1.test.sh 0; wait_for 20 has n1.rc
+expect_eq "AM.2 no cost kept, 4 cores at load 0.3 (limit 3.2): the first file is promised the suite cost and admitted, the second waits (rc|promise|second)" \
+  "0|0:$PROMISE:0|75" "$(rc_of n1)|$(field "$(id_of n1)" promise)|$(ask_fg n2 follow n2.test.sh 0 | tail -n 1)"
+release n1
+fresh am-one; world_machine 1 8192 30 0.3
+HOLD=1 ask_bg s1 follow s1.test.sh 0; wait_for 20 has s1.rc
+AM3="$(rc_of s1)|$(ask_fg s2 follow s2.test.sh 0 | tail -n 1)"; release s1
+expect_eq "AM.3 1 core, limit 1 under the promise of $PROMISE, load 0.3: one file is admitted, a second waits, and runs once the first ends (s1|s2|s3)" \
+  "0|75|0" "$AM3|$(ask_fg s3 follow s3.test.sh 0 | tail -n 1)"
 reap
 
 section "§START-COST — each suite run on the line records starts=, the milliseconds twenty program starts took when it was admitted"
@@ -1005,8 +1048,8 @@ expect_eq "LC5 kept 7.5, over the limit of 6.4: beside an admitted light run it 
 release g1
 expect_eq "LC5b …with nothing admitted or ahead of it, it is admitted alone on that promise, never starved (rc|promise)" \
   "0|0:7.5:30" "$(ask_fg g3 work hv 0)|$(field "$(id_of g3)" promise)"
-world_machine 8 8192 30 5.6
-expect_eq "LC5c …and with under one core free it waits for the load to fall, as any ask does (rc)" "75" "$(ask_fg g4 work hv 0)"
+world_machine 8 8192 30 6.6
+expect_eq "LC5c …and with the load past the limit it waits for the load to fall, as any ask does (rc)" "75" "$(ask_fg g4 work hv 0)"
 fresh lc5d; world_machine 8 8192 30 5.0; world_cost_cores mid 30 3.0 3.0 3.0
 expect_eq "LC5d kept 3.0, under the limit and over the 1 core free, nothing admitted: admitted as the room allows, its kept promise whole (rc|promise)" \
   "0|0:3.0:30" "$(ask_fg g5 work mid 0)|$(field "$(id_of g5)" promise)"
