@@ -542,7 +542,8 @@ gs_has_key review-cadence && HAS_CAD=1
 gs_has_key fix-policy && HAS_POL=1
 gs_has_key fix-cap && HAS_CAP=1
 if write_gate_header_fault "$(yaml_get mode)" "$INTENT" "$RIGOR" "$SCALE" "$(yaml_get walk)" \
-    "$HAS_CAD" "$(yaml_get review-cadence)" "$HAS_POL" "$(yaml_get fix-policy)" "$HAS_CAP" "$(yaml_get fix-cap)"; then
+    "$HAS_CAD" "$(yaml_get review-cadence)" "$HAS_POL" "$(yaml_get fix-policy)" "$HAS_CAP" "$(yaml_get fix-cap)" \
+    "$(yaml_get regression)"; then
   _gs_refuse "${WG_FAULT[@]}"
 fi
 
