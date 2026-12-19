@@ -943,14 +943,15 @@ expect_eq "(rk4) a gone-with whose function is not letters, digits and underscor
   "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'line 4: its gone-with code is <path>\[:<function>\]')"
 
 section "§UNDO: a free row of the worktree script prints its row's undo on stderr, filled with what it read, and none when it refused"
-# fails-when: a free row succeeds and prints no way back, prints words other than its row's in the table, or a way back that does
-# not work as printed; a refusal prints a way back for an act that never happened.
+# fails-when: a free row prints no way back, one that does not run as printed, or words other than its row's; a refusal prints one.
 . "${REPO}/payload/scripts/lib/acts.sh"
 ud_say() {  # <row> [<placeholder>=<words>...] -> the line a verb prints: its row's undo, as the table states it
   local r="$1"; shift
   acts_undo "$r" "$@" | sed 's#^#spawn-worktree: undo: #'
 }
 ud_err() { local cwd="$1"; shift; ( cd "$cwd" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" "$@" 2>&1 >/dev/null ); }
+ud_n() { printf '%s\n' "$1" | /usr/bin/grep -c '^spawn-worktree: undo: '; }
+ud_run() { ( cd "$UD_R" && eval "$(printf '%s\n' "$1" | sed 's/^spawn-worktree: undo: //')" ) >/dev/null 2>&1; }
 expect_eq "(ud0) the extractor reads real words: each of the five free rows has an undo in the table, none of them a read's dash" "5" \
   "$(for r in create mark remove land ready; do ud_say "spawn-worktree.sh $r" | /usr/bin/grep -c 'undo: .'; done | paste -sd+ - | bc)"
 UD_R="$(new_repo "$TMP/undo-r")"; UD_B="$(sha_of "$UD_R")"
@@ -959,32 +960,29 @@ UD_C="$(ud_err "$UD_R" create "$UD_B" ud-a)"
 expect_eq "(ud1) a create prints its row's undo with the tree it made, on stderr alone" "$(ud_say "spawn-worktree.sh create" "<tree>=$UD_WT")" "$UD_C"
 expect_contains "(ud1b) …the line names the tree and the script's directory" "bash ${SPAWN%/*}/spawn-worktree.sh remove ${UD_WT}" "$UD_C"
 expect_eq "(ud1c) …and a create refused for its branch printing none, beside the one that printed" "1|0" \
-  "$(printf '%s\n' "$UD_C" | /usr/bin/grep -c '^spawn-worktree: undo: ')|$(ud_err "$UD_R" create "$UD_B" ud-a | /usr/bin/grep -c 'undo:')"
-UD_RUN="$(printf '%s\n' "$UD_C" | sed 's/^spawn-worktree: undo: //')"
-( cd "$UD_R" && eval "$UD_RUN" ) >/dev/null 2>&1
+  "$(ud_n "$UD_C")|$(ud_n "$(ud_err "$UD_R" create "$UD_B" ud-a)")"
+ud_run "$UD_C"
 expect_eq "(ud1d) …and running it as printed removes the tree and keeps the branch" "no|yes" \
   "$([ -d "$UD_WT" ] && echo yes || echo no)|$(git -C "$UD_R" show-ref --verify --quiet refs/heads/ud-a && echo yes || echo no)"
 spawn_out "$UD_R" create "$UD_B" ud-m >/dev/null
 UD_MK="$(ud_err "$UD_R" mark "${UD_R}/.worktrees/ud-m" --for ud-w2)"
 expect_eq "(ud2) a mark prints its row's undo" "$(ud_say "spawn-worktree.sh mark")" "$UD_MK"
 expect_eq "(ud2b) …and a mark refused for the main checkout prints none, beside the one that printed" "1|0" \
-  "$(printf '%s\n' "$UD_MK" | /usr/bin/grep -c '^spawn-worktree: undo: ')|$(ud_err "$UD_R" mark "$UD_R" --for ud-w2 | /usr/bin/grep -c 'undo:')"
+  "$(ud_n "$UD_MK")|$(ud_n "$(ud_err "$UD_R" mark "$UD_R" --for ud-w2)")"
 UD_RM="$(ud_err "$UD_R" remove "${UD_R}/.worktrees/ud-m")"
 expect_eq "(ud3) a remove prints its row's undo with the tree and the branch it read" "$(ud_say "spawn-worktree.sh remove" "<tree>=${UD_R}/.worktrees/ud-m" "<branch>=ud-m")" "$UD_RM"
 expect_eq "(ud3b) …and a remove refused for a path that is no tree prints none, beside the one that printed" "1|0" \
-  "$(printf '%s\n' "$UD_RM" | /usr/bin/grep -c '^spawn-worktree: undo: ')|$(ud_err "$UD_R" remove "${UD_R}/.worktrees/never" | /usr/bin/grep -c 'undo:')"
-( cd "$UD_R" && eval "$(printf '%s\n' "$UD_RM" | sed 's/^spawn-worktree: undo: //')" ) >/dev/null 2>&1
+  "$(ud_n "$UD_RM")|$(ud_n "$(ud_err "$UD_R" remove "${UD_R}/.worktrees/never")")"
+ud_run "$UD_RM"
 expect_eq "(ud3c) …and the printed line, run as printed, puts the tree back on its branch" "ud-m" \
   "$(git -C "${UD_R}/.worktrees/ud-m" rev-parse --abbrev-ref HEAD 2>/dev/null)"
-# A tree whose path holds a space: each printed line is quoted for the shell, so it runs as printed.
+# A path holding a space: each printed line is quoted for the shell.
 UD_SPD="${UD_R}/with space"
-UD_SC="$(ud_err "$UD_R" create "$UD_B" ud-sp "$UD_SPD")"
-UD_SP_MADE="$([ -d "${UD_SPD}/ud-sp" ] && echo yes || echo no)"
-( cd "$UD_R" && eval "$(printf '%s\n' "$UD_SC" | sed 's/^spawn-worktree: undo: //')" ) >/dev/null 2>&1
+UD_SC="$(ud_err "$UD_R" create "$UD_B" ud-sp "$UD_SPD")"; UD_SP_MADE="$([ -d "${UD_SPD}/ud-sp" ] && echo yes || echo no)"
+ud_run "$UD_SC"
 expect_eq "(ud6) a create's printed undo, run as printed, removes a tree whose path holds a space" "yes|no" "$UD_SP_MADE|$([ -d "${UD_SPD}/ud-sp" ] && echo yes || echo no)"
-UD_SC2="$(ud_err "$UD_R" create "$UD_B" ud-sp2 "$UD_SPD")"
-UD_SR="$(ud_err "$UD_R" remove "${UD_SPD}/ud-sp2")"
-( cd "$UD_R" && eval "$(printf '%s\n' "$UD_SR" | sed 's/^spawn-worktree: undo: //')" ) >/dev/null 2>&1
+ud_err "$UD_R" create "$UD_B" ud-sp2 "$UD_SPD" >/dev/null
+ud_run "$(ud_err "$UD_R" remove "${UD_SPD}/ud-sp2")"
 expect_eq "(ud6b) …and a remove's, run as printed, puts that tree back on its branch" "ud-sp2" \
   "$(git -C "${UD_SPD}/ud-sp2" rev-parse --abbrev-ref HEAD 2>/dev/null)"
 expect_eq "(ud6c) …each value written for the shell once, in acts_undo" "bash ${SPAWN%/*}/spawn-worktree.sh remove /x\\ \\&\\ y" "$(acts_undo "spawn-worktree.sh create" "<tree>=/x & y")"
@@ -998,9 +996,8 @@ expect_eq "(ud4) a landing prints its row's undo" "$(ud_say "spawn-worktree.sh l
 expect_eq "(ud4b) …the landing itself happened: the work is on the wave branch" "yes" \
   "$(git -C "$LR" show wave/20-demo:undo.txt >/dev/null 2>&1 && echo yes || echo no)"
 expect_eq "(ud4c) …and a land refused for want of --by-hand printed none, beside the one that printed" "0|1" \
-  "$(printf '%s\n' "$UD_NOHAND" | /usr/bin/grep -c 'undo:')|$(printf '%s\n' "$UD_L" | /usr/bin/grep -c '^spawn-worktree: undo: ')"
-# `ready` needs a roster, a bound run and a detached check: a copy of the scripts whose line library answers it as queued stands
-# for the line library, so the verb's own part is read alone.
+  "$(ud_n "$UD_NOHAND")|$(ud_n "$UD_L")"
+# `ready` needs a roster, a bound run and a detached check: a copy whose line library answers queued reads the verb's own part.
 UD_ROOT="$TMP/undo-spy"; rm -rf "$UD_ROOT"; mkdir -p "$UD_ROOT"; cp -R "${SPAWN%/*}" "$UD_ROOT/scripts"
 printf '%s\n' 'line_ready() { printf "QUEUED T9 abc123 — the line carries it from here\n"; return 0; }' >> "$UD_ROOT/scripts/lib/line.sh"
 UD_RD="$(cd "$UD_R" && CLAUDE_CODE_SESSION_ID="$LSID" BIONIC_PLUGIN_ROOT="$UD_ROOT" bash "$UD_ROOT/scripts/spawn-worktree.sh" ready 2>&1)"
