@@ -666,7 +666,7 @@ tick_follow() {
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure || return 0
   follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || :
 }
-# One BREAK owed for each break the follower named, for the files no later whole run read green (follow_owed).
+# One BREAK for each break event lib/follow.sh follow_owed prints.
 tick_breaks() {
   local rec ev h
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_owed \

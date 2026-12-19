@@ -37,7 +37,6 @@ follow_result() {
   [ -z "$out" ] || { FOLLOW_GOT="${out#*$'\t'}"; printf '%s\n' "$FOLLOW_GOT"; return 0; }
   _follow_proof_at "$1" regression "${2:-}"
 }
-# _follow_events <plan> <head | *> [<run log>] -> <head>'s last `follow` event, or each: its head, then follow_result's line.
 _follow_events() {
   local rec="${3:-}"
   [ -n "$rec" ] || rec="$(line_record "$1")" || return 2
@@ -273,7 +272,7 @@ follow_breaks() {
   done <<< "$found"
 }
 
-# follow_owed <plan> [<run log>] -> each break event owed, test= cut to the files whose newest it is and no later run read green.
+# follow_owed <plan> [<run log>] -> each break event owed, test= cut to its files no later whole run read green.
 follow_owed() {
   local rec="${2:-}" evs
   { [ -n "$rec" ] || rec="$(line_record "${1:-}")"; } && evs="$(reader_kinds "$rec" break '{ print }')" || return 2
