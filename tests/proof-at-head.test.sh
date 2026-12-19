@@ -7,7 +7,8 @@
 # §PROSE-PAST a commit of the release's own documents past a green run leaves it proven with no check, one of code does not and its
 #        card names the follower in place of the release's ask
 # §GREEN-AT a green run at F, one landing its suite proved past it: F in its place, 1 landing since, never red; the newest run
-#        off the head's history is passed over; an unproved landing is named, not red
+#        off the head's history is passed over by the head's state, the card and a task alike; an unproved landing is
+#        named, not red; a judge that gives no answer refuses the release
 # §LOG   a review reading, a regression proof and an approval the run's log alone holds are read by the judge and the
 #        proof readers, which ask the reader; a proof written between two reads in one process is read by the second;
 #        an inherited suite is read from the log alone, two at one head as two; the base is the header's
@@ -189,6 +190,24 @@ expect_eq "GA-6 …the rule still names the run at F, the newest in the head's f
 pah_world green-at-none "" 1
 expect_eq "GA-7 a landing past the green whole run with no run of its suite: uncovered, naming that landing" \
   "$(printf 'uncovered\t%s\t1\t%s' "$PAH_F" "$PAH_H")|1 of 1 landing not covered since green at ${PAH_F:0:8}: ${PAH_H:0:8}" "$(ga_stands)|$(pah_whole)"
+# fails-when: a reader judges proven apart from proof_stands, so a newer whole run off the head's history turns the head's
+# state unproved while the card and a task read it proven; or a judge that prints nothing lets the release through.
+pah_world green-at-off "" 0; GO_F="$PAH_F"
+GO_SIDE="$(fixture_git "$PAH_P" commit-tree "$GO_F^{tree}" -p "$GO_F" -m 'side: off the working branch')"
+bash -c '. "$1/run.sh" && . "$1/proof.sh" && LOG_AT=2026-10-04T16:00:00Z proof_event "$2" kind=regression "head=$3" "evidence=record/wave-01-fixture/regression-run-$3.log"' \
+  _ "$PAH_LIB" "$PAH_PLAN" "$GO_SIDE"
+( in_fixture "$PAH_P" || exit 1; bound_marker "$PAH_P" pah-green-off "$PAH_PLAN" )
+pah_poke "$PAH_P" pah-green-off release-approval --preview "$PAH_PLAN"
+GO_TASK="$(bash -c '. "$1/loader.sh" && bionic_need units.sh units_proven && units_proven "$2" "$3"; echo "$? $UNITS_PROVEN_ST"' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_P" 2>/dev/null)"
+expect_eq "GA-8 a green whole run at the head and a newer one off its history: the head's state, the card and a task's state read one judge, proven" \
+  "$GO_F|state proved|✅|0|0 covered" \
+  "$(fixture_git "$PAH_P" rev-parse wave/01-fixture)|$(bash "$REPO_ROOT/payload/scripts/reader.sh" "$PAH_PLAN" head-proof 2>/dev/null | /usr/bin/grep '^state ')|$(pah_card_mark "$PAH_OUT")|$(printf '%s\n' "$PAH_OUT" | /usr/bin/grep -c 'Release is not asked')|$GO_TASK"
+GO_MUT="$SANDBOX/mut-judge"; cp -R "$PAH_LIB" "$GO_MUT"
+printf '%s\n' '_proof_derive() { :; }' >> "$GO_MUT/proof.sh"
+go_stands() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_stands "$2" "$3"' _ "$1" "$PAH_PLAN" "$PAH_P" 2>/dev/null | cut -f1; }  # <lib> -> its judge's state
+expect_eq "GA-9 precondition: the judge reads the head covered, and in a copy whose derived answers print nothing it prints nothing" "covered|" "$(go_stands "$PAH_LIB")|$(go_stands "$GO_MUT")"
+expect_regex "GA-10 …and under that copy the release is refused, the version named not proven (exit 0)" "^the version ${GO_F:0:8} is not proven: .* rc=0 $" \
+  "$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_unproven "$2" "$3" "$4"; echo "rc=$?"' _ "$GO_MUT" "$PAH_PLAN" "$PAH_P" "$GO_F" 2>/dev/null | tr '\n' ' ')"
 
 section "§LOG: the proof readers answer from the reader's facts, so a proof the run's log alone holds stands"
 # fails-when: facts_state, proof_last or proof_approved_head read the plan's text themselves, so a review
