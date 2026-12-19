@@ -806,7 +806,7 @@ fw_sig fw-e; RON="$(fw_world)"; PON="$(ll_plan "$RON")"; HON="$(ll_head "$RON")"
 awk 'NR == 2 { print "regression: no" } { print }' "$PON" > "$PON.t" && mv "$PON.t" "$PON" && seal_fixture "$PON" "$(ll_log "$RON")"
 follow_ensure "$PON"; FO_RC=$?
 expect_eq "(O7) at regression: no there is no follower: nothing starts, nothing runs, and the report says why" \
-  "1||newest ${HON:0:8} · no follower (regression: no, Step 0)" "$FO_RC|$(fw_runs)|$(fw_said "$RON")"
+  "1||newest ${HON:0:8} · no follower: no whole suite runs (regression: no, Step 0)" "$FO_RC|$(fw_runs)|$(fw_said "$RON")"
 awk '$0 != "regression: no"' "$PON" > "$PON.t" && mv "$PON.t" "$PON" && seal_fixture "$PON" "$(ll_log "$RON")"
 follow_ensure "$PON"; FO_RC=$?; fw_mine "$RON"
 expect_true "(O7a) …and the same world with the setting gone starts one, which runs its head" wait_for 30 fw_ran "$HON"
@@ -991,10 +991,10 @@ fw_card() { bash "$REPO/payload/scripts/card.sh" regression wave ${1:+"$(ll_plan
 fw_sig fe-a; RE="$(fw_world)"; PE="$(ll_plan "$RE")"; HE0="$(ll_head "$RE")"; fw_set "$RE" end
 follow_ensure "$PE"; FE_RC=$?
 expect_eq "(FE1) AC-20.1 at regression: end with both build tasks open nothing starts (rc 1), nothing runs, and the report says what the whole run waits for" \
-  "1||newest ${HE0:0:8} · proven none · the whole run waits for the last build task to merge (regression: end, Step 0)" \
+  "1||newest ${HE0:0:8} · proven none · the follower not started; the whole suite runs once the last build task has merged (regression: end, Step 0)" \
   "$FE_RC|$(fw_runs)|$(fw_said "$RE")"
 expect_regex "(FE1a) AC-20.3 …and the release is refused over the unproven version, saying when it runs" \
-  "^the version ${HE0:0:8} is not proven: .*; it runs once the last build task has merged; ask again then rc=0 \$" \
+  "^the version ${HE0:0:8} is not proven: .*the whole suite runs once the last build task has merged \(regression: end, Step 0\); ask again then rc=0 \$" \
   "$(fw_unp "$RE" "$HE0" | tr '\n' ' ')"
 expect_eq "(FE2) AC-20.4 the first-step card shows the setting, where a plan that sets nothing shows the scale default" \
   "regression end: the whole suite runs once the last build task has merged  (set)|$(fw_card)" "$(fw_card "$RE")|$(fw_card "$RF")"

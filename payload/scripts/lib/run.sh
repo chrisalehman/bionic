@@ -47,6 +47,17 @@ plan_regression_at() {
   return 0
 }
 
+# plan_regression_clause <setting> -> when the whole suite runs at that setting, in the words the first-step card shows
+# the person; a setting that is neither `no` nor `end` reads `yes`. Every surface that says the schedule prints this
+# clause inside its own sentence and adds only what is its own.
+plan_regression_clause() {
+  case "${1:-}" in
+    no)  printf 'no whole suite runs\n' ;;
+    end) printf 'the whole suite runs once the last build task has merged\n' ;;
+    *)   printf 'the whole suite follows the merges\n' ;;
+  esac
+}
+
 # plan_regression <plan> -> plan_regression_at with `end` read `yes`.
 plan_regression() {
   local v

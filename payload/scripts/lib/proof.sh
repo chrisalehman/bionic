@@ -2344,7 +2344,7 @@ _proof_follow_words() {
   case "$s" in
     running\ *) printf 'ask again when it has finished\n' ;;
     red\ *) printf 'fix what it names, and it runs the next version\n' ;;
-    *) if bionic_need run.sh plan_regression_at && follow_waits "$1" "$(plan_regression_at "$1")"; then printf 'it runs once the last build task has merged; ask again then\n'
+    *) if bionic_need run.sh plan_regression_at && follow_waits "$1" "$(plan_regression_at "$1")"; then printf 'ask again then\n'
        else printf 'the next tick starts it; ask again once it has run\n'; fi ;;
   esac
 }

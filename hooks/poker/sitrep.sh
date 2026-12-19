@@ -1531,6 +1531,8 @@ SITREP_RUNNING
   # the newest version, the newest proven one and the follower's state, from lib/follow.sh `follow_said`
   SG_T_VERSIONS=""; ! bionic_need follow.sh follow_said || SG_T_VERSIONS="$(follow_said "$plan" "$root" 2>/dev/null)"
   [ -n "$SG_T_VERSIONS" ] || SG_T_VERSIONS="unverified"
+  if bionic_need run.sh plan_regression_clause; then SG_T_SCHEDULE="$(plan_regression_clause "$(plan_regression_at "$plan")")"
+  else SG_T_SCHEDULE="$(bionic_unread "when the whole suite runs")"; fi
   # the cap as the newest release check printed it, quoted as the release card quotes it
   cr=""; ! sitrep_check_log "$plan" "$root" || cr="$(sitrep_check_quote test-size)"
   if [ -n "$cr" ]; then SG_T_CAP="${cr#*: }"
@@ -1656,7 +1658,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   [ -z "$SG_T_STANDING" ] || printf '%s\n' "$SG_T_STANDING"
   sitrep_m tests.suites-total "$SG_T_TOTAL" "the suites in the project" "count" "source: the project's tests/*.test.sh, every suite tests/run.sh runs"
   sitrep_m tests.whole-run "$SG_T_WHOLE" "the whole regression" "not run (and why), or green or red at a commit" "source: the plan's regression: and its proof"
-  sitrep_m tests.versions "$SG_T_VERSIONS" "the working branch's newest version, the newest one a whole run proved, and the follower that runs the whole suite, behind the merges or at the end (regression:, Step 0)" "commits, 8 hex, and the follower's state" "source: the working branch's ref, the regression proofs and the follower's results"
+  sitrep_m tests.versions "$SG_T_VERSIONS" "the working branch's newest version, the newest one a whole run proved, and the follower that runs the whole suite (regression:, Step 0): ${SG_T_SCHEDULE}" "commits, 8 hex, and the follower's state" "source: the working branch's ref, the regression proofs and the follower's results"
   sitrep_m tests.cap "$SG_T_CAP" "the cap on tests as the release check printed it, and the head it ran at" "characters of tests, their ceiling, the room left" "source: the log of the newest release check, as the release card's Tests line quotes it"
   sitrep_m reviews "$SG_T_REVIEWS" "${SG_T_REVIEWS_WHAT:-the reviews, each question and scope once by its latest result}" "${SG_T_REVIEWS_UNIT:-count passed, failed, running}" "source: the review proofs and the review tasks in flight"
   sitrep_m findings.open "$SG_T_FINDINGS" "the review findings not yet closed" "count" "source: the review records"
