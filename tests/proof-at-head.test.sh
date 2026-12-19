@@ -50,13 +50,12 @@ pah_one() {
 PAH_OWED="notify.test.sh,rehearsal-failed-review.test.sh,shell-lint.test.sh,sitrep.test.sh"
 
 section "§ONE: the card, the scorecard and the continuation print one state of the full pass over one run"
-# fails-when: one surface computes its own answer, so over a red whole run whose reds two later landings greened the
-# card and the scorecard part, or either reads the landings of code covered; or the landings since the run go uncounted.
+# fails-when: one surface computes its own answer, so over a red whole run with two landings green on its reds since the
+# card and the scorecard part, or either reads those reds closed; or the landings since the run go uncounted.
 pah_world one "$PAH_OWED" 2
 P1="$PAH_P"; P1_PLAN="$PAH_PLAN"; P1_F="$PAH_F"; P1_H="$PAH_H"
-P1_C1="$(fixture_git "$P1" rev-parse "$P1_H~1")"
-expect_eq "ONE-0 precondition: the working head is two first-parent commits past the whole run's head, and the judge reads it uncovered at the first" \
-  "2|uncovered	commit ${P1_C1:0:12} (row T3) is not proved: it changes code past the last whole run" \
+expect_eq "ONE-0 precondition: the working head is two first-parent commits past the whole run's head, and the judge reads every red of that run owed" \
+  "2|owed	$PAH_OWED" \
   "$(fixture_git "$P1" rev-list --first-parent --count "$P1_F..$P1_H")|$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_state "$2" "$3"' _ "$PAH_LIB" "$P1_PLAN" "$P1" 2>/dev/null)"
 ( in_fixture "$P1" || exit 1; bound_marker "$P1" pah-one-card "$P1_PLAN" )
 pah_poke "$P1" pah-one-card release-approval --preview "$P1_PLAN"
@@ -65,15 +64,15 @@ pah_poke "$P1" pah-one-card landing-report --scorecard "$P1_PLAN"
 P1_SCORE="$PAH_OUT"; P1_SCORE_RC="$PAH_RC"
 run_close_as pah-one-close "$P1" run
 P1_CLOSE_RC="$CO_RC"
-expect_eq "ONE-1 precondition: the card renders and the scorecard prints (exit 0 each), and close-out refuses (exit 2), naming the follower" "0|0|2|yes" \
-  "$P1_CARD_RC|$P1_SCORE_RC|$P1_CLOSE_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q 'needs: the follower — .*the follower not started' && echo yes)"
+expect_eq "ONE-1 precondition: the card renders and the scorecard prints (exit 0 each), and close-out refuses (exit 2), naming the fix row the red owes" "0|0|2|yes" \
+  "$P1_CARD_RC|$P1_SCORE_RC|$P1_CLOSE_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q 'needs: the pass — a fix row for ' && echo yes)"
 expect_nonempty "ONE-2 precondition: the card's state is read off its whole-suite line" "$(pah_card_state "$P1_CARD")"
 expect_nonempty "ONE-3 precondition: the scorecard's state is read off its correctness line" "$(pah_score_state "$P1_SCORE")"
-P1_WANT="2 of 2 landings not covered since green at ${P1_F:0:8}: ${P1_C1:0:8} and 1 more"
-expect_eq "ONE-5 the card and the scorecard print one state: the reds at F greened since, the two landings of code past it not covered, the first named" \
+P1_WANT="no whole run at ${P1_H:0:8}: in its place ?/? at ${P1_F:0:8}, 2 landings since; red there: notify.test.sh not since; rehearsal-failed-review.test.sh not since; shell-lint.test.sh not since; sitrep.test.sh not since"
+expect_eq "ONE-5 the card and the scorecard print one state: the run at F in the head's place, each of its reds not since, though both landings were green on them" \
   "one: $P1_WANT" \
-  "$(pah_one "$(pah_card_state "$P1_CARD")" "$(pah_score_state "$P1_SCORE")")"
-expect_eq "ONE-6 …and the card marks it not covered, as ONE-16 marks a covered one green" "✖️" "$(pah_card_mark "$P1_CARD")"
+  "$(pah_one "$(pah_card_state "$P1_CARD" | sed 's/ · needs: .*//')" "$(pah_score_state "$P1_SCORE")")"
+expect_eq "ONE-6 …and the card marks it red, as ONE-16 marks a covered one green" "✖️" "$(pah_card_mark "$P1_CARD")"
 
 
 
@@ -150,7 +149,7 @@ cat >> "$PAH_MUTLIB/proof.sh" <<'PAH_MUT'
 _proof_path_walk() { local c; _PROOF_WALK=""; for c in $(git -C "$1" rev-list --first-parent --reverse "$2..$3"); do _PROOF_WALK="$_PROOF_WALK"$'\n'"C"$'\t'"$c"$'\t0\t0'; done; }
 PAH_MUT
 PAH_P="$P3"; PAH_PLAN="$P3_PLAN"
-pah_walk() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && _proof_past_f "$2" "$3" "$4" "$5" "" list' _ "$1" "$P3_PLAN" "$P3" "$P3_F" "$P3_H" 2>/dev/null | awk '{ printf "%s%s", (NR > 1 ? "|" : ""), $NF }'; }  # <lib> -> each commit's state F..H
+pah_walk() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && _proof_past_f "$2" "$3" "$4" "$5" list' _ "$1" "$P3_PLAN" "$P3" "$P3_F" "$P3_H" 2>/dev/null | awk '{ printf "%s%s", (NR > 1 ? "|" : ""), $NF }'; }  # <lib> -> each commit's state F..H
 P3_L="$(fixture_git "$P3" rev-list --first-parent --reverse "$P3_F..$P3_H" | head -1)"
 expect_eq "ONE-20 precondition: the walk reads each docs commit prose, and the mutant runs, its walk reading each as code" "prose|prose~code|code" "$(pah_walk "$PAH_LIB")~$(pah_walk "$PAH_MUTLIB")"
 expect_eq "ONE-21 …and under it the docs head reads not covered, so the walk's basis is what turned it green" "2 of 2 landings not covered since green at ${P3_F:0:8}: ${P3_L:0:8} and 1 more" "$(pah_whole "$PAH_MUTLIB")"
@@ -305,24 +304,24 @@ expect_eq "FOLD-8 stamps with a record that is there and cannot load give nothin
 
 section "§HEAD: one answer proves a head: the last whole run, each landing since with its suites, then the state"
 # fails-when: the list stops after the first commit past the whole run, so one landing is printed; the state is read
-# apart from the judge, so a red of an owed suite at a landing still prints it closed; or a landing's own green moves
-# what is printed.
+# apart from the judge, so the head reads other than the whole run's reds owed; or a landing's own verdict, green or
+# red, moves what is printed.
 pah_world head "a.test.sh,b.test.sh,c.test.sh" 2
 PH_L="$(fixture_git "$PAH_P" rev-list --first-parent --reverse "$PAH_F..$PAH_H")"
 ph_read() { local o r; o="$(bash "$REPO_ROOT/payload/scripts/reader.sh" "$PAH_PLAN" head-proof "$@" 2>&1)"; r=$?; printf '%s|rc=%s' "$o" "$r"; }
 expect_eq "HEAD-0 precondition: two landings past the whole run, the second the working head" "2|${PAH_H}" \
   "$(printf '%s\n' "$PH_L" | /usr/bin/grep -c .)|$(printf '%s\n' "$PH_L" | tail -1)"
 PH_1="$(ph_read)"
-expect_eq "HEAD-1 the reader prints the whole run, each landing with its row, suites and kind, then the state: the reds greened since, the first landing of code unproved (exit 1)" \
+expect_eq "HEAD-1 the reader prints the whole run, each landing with its row, suites and kind, then the state: the whole run's reds owed, though the landings were green on them (exit 1)" \
   "whole $PAH_F rc=- owed=a.test.sh,b.test.sh,c.test.sh
 landing $(printf '%s\n' "$PH_L" | head -1) row=T3 suites=a.test.sh,c.test.sh code
 landing $PAH_H row=T4 suites=b.test.sh code
-state unproved commit $(printf '%s\n' "$PH_L" | head -1 | cut -c1-12) (row T3) is not proved: it changes code past the last whole run|rc=1" "$PH_1"
+state owed a.test.sh,b.test.sh,c.test.sh|rc=1" "$PH_1"
 printf 'run/v1|ev=verdict|row=T4|commit=%s|suite=b.test.sh|result=red|log=/rec/T4-b.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$(co_log "$PAH_P")"
 seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
-expect_eq "HEAD-2 a newer red of the second landing's suite: that landing still reads code, and the head owes that suite again (exit 1)" \
+expect_eq "HEAD-2 a newer red of the second landing's suite: that landing still reads code, and the head owes the whole run's reds as before (exit 1)" \
   "landing $PAH_H row=T4 suites=b.test.sh code
-state owed b.test.sh|rc=1" "$(ph_read "$PAH_H" | tail -2)"
+state owed a.test.sh,b.test.sh,c.test.sh|rc=1" "$(ph_read "$PAH_H" | tail -2)"
 # fails-when: the walk past the whole run skips a landing of code, so it reads proved; a landing's own verdict moves its
 # state; the word to merge the fixture lays at the head is no proof of it.
 pah_world head-own "" 1
