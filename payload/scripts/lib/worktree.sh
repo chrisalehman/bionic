@@ -506,11 +506,10 @@ RB_TAGS
   [ -n "$RB_BASE" ]
 }
 
-# The one runner of the declared `release-check:`, as the judge holds it, which no landing it judges wrote: <judge>,
+# The one runner of the declared `release-check:`, as the judge holds it: <judge>,
 # else `release_base`, else <base> (WT_CHECK_FROM says which), in a landing tree. Words split on blanks, no glob, an
 # absolute word under <root> read inside the tree. Exports BIONIC_CHECK_PROJECT, _BASE, _HEAD, _TREE, _BRANCH and
-# _RELEASE. Sets WT_CHECK_CMD, _OUT, _RC, _JUDGE, _FROM, _DIR, _QUEUED (the paths <tree> held changed before the check
-# ran, which the check is not blamed for) and _LEFT (`_wt_check_left`: what <tree> and the landing tree hold new since).
+# _RELEASE. Sets WT_CHECK_CMD, _OUT, _RC, _JUDGE, _FROM, _DIR, _QUEUED (<tree> changed before the check) and _LEFT.
 worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>] -> 0 ran · 1 none declared · 2 not run
   local root="$1" plan="$2" judge="$3" base="$4" head="$5" tree="${6:-}" branch="${7:-}" lt rp rel="" before=""
   WT_CHECK_OUT=""; WT_CHECK_RC=0; WT_CHECK_JUDGE=""; WT_CHECK_FROM=""; WT_CHECK_DIR=""; WT_CHECK_LEFT=""; WT_CHECK_QUEUED=""
@@ -575,8 +574,7 @@ _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <ont
   fi
   [ -z "$WT_CHECK_QUEUED" ] || left="${left:+${left} }queued_paths=${WT_CHECK_QUEUED}"
   if [ -n "$left" ]; then
-    # A check that moves or dirties what it was handed leaves the merge on something it did not judge; a tree its writer
-    # changed while the piece was queued is named for that, and the check is blamed only for what is new since.
+    # A check that moves or dirties what it was handed leaves the merge on something it did not judge.
     said=""
     case " $left" in *" head_was="*) said="moved the judge's landing tree ${WT_CHECK_DIR} off the judge (git -C ${WT_CHECK_DIR} reflog -2)" ;; esac
     case " $left" in *" paths="*) said="${said:+${said}; }left tracked files changed in the judge's landing tree ${WT_CHECK_DIR}" ;; esac
@@ -748,8 +746,7 @@ _wt_piece_dirt() {  # <tree abs> -> porcelain lines | nothing
   printf '%s' "$d"
 }
 
-# What the check left changed, as refusal fields: `head_was= head_now=`, `paths=`, `piece_paths=`; nothing when none. The
-# piece's lines already in <its dirt before the check> are its writer's, so only the lines new since are the check's.
+# What the check left changed, as refusal fields: `head_was= head_now=`, `paths=`, `piece_paths=` (new since <dirt before>).
 _wt_check_left() {  # <target checkout> <its HEAD before the check> <tree abs> <the tree's dirt before> -> fields | nothing
   local now out="" d l new=""
   now="$(git -C "$1" rev-parse --verify --quiet HEAD 2>/dev/null)"

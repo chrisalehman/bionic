@@ -2587,7 +2587,7 @@ return 0
 }
 
 # _wall_poker_contract_verb <command> -> 0 with _WALL_POKER_VERB when a segment runs a session-poker.sh verb that
-# changes the contract (rulings and record-check are reads, which a subagent may run), or spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv
+# changes the contract or that the table of acts rows as ask, or spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv
 # by lib/acts.sh acts_call: a quoted mention is never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by GIT_ARGV_US) carry the call.
 _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
 _wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKER_VERB) · 1 not
@@ -2602,7 +2602,6 @@ _wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKE
       session-poker.sh)
         case "$ACTS_VERB" in
           amend|extend|task-add|diagnose|answer|current|proof-add|approve|plan-amend|release-check|finding-move|share|handoff|rule|order|reviews-part|decisions|bypass|end|reopen|instruct|standing|withdraw|first) ;;
-          # What asks the person is never an agent act: a verb the table of acts rows as ask is refused by its row.
           *) acts_row "session-poker.sh $ACTS_VERB" && [ "$ACTS_KIND" = ask ] || continue ;;
         esac
         _WALL_POKER_VERB="$ACTS_VERB"; _WALL_POKER_SHOWN="session-poker.sh $ACTS_VERB"
