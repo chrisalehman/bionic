@@ -3,6 +3,8 @@
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 . "$(dirname "$0")/lib/rehearsal.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/rehearsal.sh" >&2; exit 1; }
 [ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/world.sh" >&2; exit 1; }
+# A caller that set the root loaded no world.sh, so no store: a verb's asks go to the world's, never the machine's.
+export BIONIC_GATE_DIR="$WORLD_ROOT/gate"
 . "$(dirname "$0")/lib/run-log.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/run-log.sh" >&2; exit 1; }
 PRR_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 PRR_READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"

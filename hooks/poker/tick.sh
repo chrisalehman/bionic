@@ -1113,6 +1113,8 @@ tick_watch_facts() {  # <file>
             $2 == "NOTIFY" && index($0, " started without its checks: ") > 0 { print; next }
             $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT|WIDTH)$/ { print $2, $3, $4 }
             $2 == "RETURNED" { print $2, $3, $4, $5 }
+            # A break is told once per test file and the merge or head it names: a new one, or another merge, moves the hash.
+            $2 == "BREAK" { print $2, $3, $6, $7 }
             $2 == "NOT-LANDED" { print }
             $2 == "UNMET" { print $2, $3, $9 }
             $2 == "WAITING" { print $2, $3, $7 }

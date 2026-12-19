@@ -12,7 +12,7 @@
 #   §MARKER   the engaged file removed or made a link lifts no wall (a commit, a push to main), and
 #             rewritten to no plan, no plan line or a decoy moves no judging off the bound run.
 #   §IN-SHAPE  a plan in shape reworded from the shell: the commit and the advance go through, no ask opened.
-#   §SHAPE    a duplicate Tasks id from the shell: the commit, the advance and publish are refused naming the part
+#   §SHAPE    a duplicate Tasks id from the shell: the commit, the advance and release are refused naming the part
 #             and the id, no ask opened; repaired, each goes on.
 #   §TOOLS    the engaged file rewritten by Write and Edit through the write hook moves no judging off the run.
 #   §KEPT     a state at the present's old path, rewritten by hand to read delivered with plan, log and binding
@@ -21,10 +21,10 @@
 #   §SHUT     a Write, an Edit or a command that writes or deletes in the tool's home, deletes a directory
 #             holding it, or reaches it through a link, is refused in one line, engaged or not; a read, a
 #             command the reader cannot read, a sibling sharing the home's name and a verb's call are not.
-#   §HAND-LINE  a release approval written by hand at the record's address passes no gate: publish refuses for no
-#             release approval, and the home's log holds no such line.
-#   §END      end '<words>' ends a bound open run on words the person typed, and refuses words nobody typed; it
-#             publishes the log to the record after its abandon line.
+#   §HAND-LINE  a release approval written by hand at the record's address is read by no reader: the one its writer
+#             writes is, and the home's log holds no such line.
+#   §END      a bare end ends a bound open run at once and publishes the log to the record after its abandon line;
+#             words are the usage error, a second end is refused and writes nothing, and reopen opens it again.
 #   §HONEST   one row each: close-out's archive, the bind verb, a new session id engaging, the step verb's
 #             move down, a record written into the record folder and step 8's wipe of the state folder: the
 #             commit is judged by its step.
@@ -211,16 +211,17 @@ expect_contains "and the id" "tasks-invalid: T1: duplicate id" "$(cat "$SB/gate.
 pk current 4b
 expect_eq "the advance to 4b is refused" 1 "$PKRC"
 expect_contains "naming the part and the id" "tasks-invalid: T1: duplicate id" "$PKO"
-pk publish
-expect_eq "publish is refused" 2 "$PKRC"
+pk release 1.0.0
+expect_eq "release is refused" 2 "$PKRC"
 expect_contains "naming the part and the id" "tasks-invalid: T1: duplicate id" "$PKO"
 expect_eq "no step written and no ask opened" "4|0" "$(asks)"
 undup; gate "git commit -m x"
 expect_status "repaired, the commit goes through" 0 "$GRC"
 pk current 4b
 expect_eq "and the advance" "0|5|0" "$PKRC|$(asks)"
-pk publish
-expect_contains "and publish reads on to the header" "$NOIB" "$PKO"
+perl -0pi -e 's/^(governing-skill: .*)$/$1\nrelease: 1.0.0/m' "$GP"
+pk release 1.0.0
+expect_contains "and release reads on to the header" "$NOIB" "$PKO"
 expect_absent "past the shape" "tasks-invalid" "$PKO"
 
 section "TOOLS"
@@ -297,41 +298,37 @@ asked() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" BIONIC_NOW_EP
 poke() { PRC=0; (cd "$G" && HOME="$SB/home" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
   bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@") > "$SB/poke.out" 2>&1 || PRC=$?; }
 section "HAND-LINE"
-# fails-when: a reader opens the record's address while the home holds the run's log, so publish reads an approval
-# written there by hand.
-hl_world() { world 8; perl -0pi -e 's/^(working-branch: .*)$/$1\nintegration-branch: main/m' "$GP"; }
+# fails-when: a reader opens the record's address while the home holds the run's log, so an approval written there by
+# hand is read as the run's.
+hl_world() { world 8; }
 hl_approve() { printf 'run/v1|ev=approval|key=release|by=%s|head=%s|said=approved|at=2026-10-05T00:00:00Z\n' "$1" "$(git -C "$G" rev-parse HEAD)"; }
-hl_world; HL_WHY="no approved: release line names a head"
-bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=f "head=$3" said=approved' _ "$LIB" "$GP" "$(git -C "$G" rev-parse HEAD)"
-poke publish
-expect_contains "control: a release approval its writer wrote passes publish's consent, which then stops further on" "REFUSED" "$(cat "$SB/poke.out")"
-expect_absent "…and not for want of an approval" "$HL_WHY" "$(cat "$SB/poke.out")"
+hl_pah() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$LIB" "$GP" 2>/dev/null; }
+hl_world; HL_H="$(git -C "$G" rev-parse HEAD)"
+bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=f "head=$3" said=approved' _ "$LIB" "$GP" "$HL_H"
+expect_eq "control: a release approval its writer wrote is the one the reader answers" "$HL_H" "$(hl_pah)"
 hl_world; hl_approve intruder >> "$GR/run.log"
-poke publish
-expect_eq "an approval written by hand at the record's address: publish refuses for no release approval, the home's log holding none" \
-  "1|1|1|0" "$PRC|$(/usr/bin/grep -c "$HL_WHY" "$SB/poke.out")|$(/usr/bin/grep -c 'by=intruder' "$GR/run.log")|$(/usr/bin/grep -c 'by=intruder' "$GL")"
+expect_eq "an approval written by hand at the record's address: the reader answers none, the home's log holding none" \
+  "1||0" "$(/usr/bin/grep -c 'by=intruder' "$GR/run.log")|$(hl_pah)|$(/usr/bin/grep -c 'by=intruder' "$GL")"
 
 section "END"
-# fails-when: `end` takes words passed to it, so the caller's words end the run; or it writes no hand line, so the hands list never shows the end.
+# fails-when: `end` takes words passed to it, so the caller's words end the run; or it asks or writes a hand line, so the end waits on a message; or a second end of an ended run writes again; or reopen leaves the run ended.
 en_state() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$GP" step | sed -n 's/^state=//p'; }
 en_n() { /usr/bin/grep -c "$1" "$GL"; }
-world 5; typed "$SID" 'stop this run here'
+world 5
 expect_eq "END-0 precondition: the bound run reads open" open "$(en_state)"
 poke end 'words nobody typed here'
 expect_eq "END-1 words passed to end: the usage error (exit 2), the run stays open, nothing is written" "2|open|0|0" "$PRC|$(en_state)|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
 poke end
-expect_eq "END-2a on words that state no end: exit 1, the run still open, one question asked" "1|open|1" "$PRC|$(en_state)|$(/usr/bin/grep -c 'Ask them: End the run' "$SB/poke.out")"
-jq -c '.message.content = "yes" | .uuid = "e0d00000-0000-4000-8000-000000000001" | .timestamp = "2099-01-01T00:00:00.000Z"' "$FX/typed.jsonl" >> "$CFG/$SID.jsonl"
-poke end
-expect_eq "END-2 on the person's yes to that question: exit 0, the run reads abandoned" "0|abandoned" "$PRC|$(en_state)"
-expect_eq "END-3 one abandon line and one hand line, each carrying the yes and its message" "1|1" \
-  "$(en_n '|ev=abandon|said=yes|message=e0d00000-0000-4000-8000-000000000001|')|$(en_n '|ev=hand|what=end|.*message=e0d00000-0000-4000-8000-000000000001|.*why=yes')"
+expect_eq "END-2 a bare end ends the run at once: exit 0, the run reads abandoned, no question asked" "0|abandoned|0" "$PRC|$(en_state)|$(/usr/bin/grep -c 'Ask them' "$SB/poke.out")"
+expect_eq "END-3 one abandon line naming the session that ended it, and no hand line" "1|0" "$(en_n '|ev=abandon|by=')|$(en_n '|what=end|')"
 EN_A="$GR/run.log"; EN_B="$(wc -c < "$EN_A" 2>/dev/null | tr -d ' ')"
 expect_eq "O-3 end publishes after its abandon line: the record's run.log is the home's log as it stood, its last line the abandon" \
   "same|abandon" "$(head -c "${EN_B:-0}" "$GL" | cmp -s - "$EN_A" && echo same)|$(tail -n 1 "$EN_A" | sed -n 's/^run\/v1|ev=\([a-z]*\)|.*/\1/p')"
 poke end
-expect_eq "END-4 a run already ended: exit 1, nothing more written" "1|1|1" "$PRC|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
-world 5; typed "$SID" 'stop this run here'; poke end '  '
+expect_eq "END-4 a run already ended: exit 1, nothing more written" "1|1|0" "$PRC|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
+poke reopen
+expect_eq "END-6 reopen opens the ended run again: exit 0, the run reads open" "0|open" "$PRC|$(en_state)"
+world 5; poke end '  '
 expect_eq "END-5 blank words are the usage error (exit 2) and the run stays open" "2|open" "$PRC|$(en_state)"
 
 section "HONEST"

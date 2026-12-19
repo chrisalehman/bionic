@@ -33,8 +33,8 @@ expect_nonempty "36c the search reads the product: the watch pass is found" \
 expect_eq "36d …and no product line names a timed job or its verbs" "" \
   "$(/usr/bin/grep -rnE "$S36_PAT" "${S36_DIRS[@]}")"
 
-section "GONE-VERBS: a changed run is not held and no check is put first — accept, abandon and first answer unknown, and no product line holds them"
-# fails-when: `accept) poker_verb_accept ;;` is left in hooks/session-poker.sh, or a hold of the changed run survives in hooks/ or payload/scripts/.
+section "GONE-VERBS: a changed run is not held — accept and abandon answer unknown, and no product line holds it"
+# fails-when: `accept) poker_verb_accept ;;` is left in hooks/session-poker.sh, or a hold of the changed run survives in hooks/ or payload/scripts/; `first`, the put-first verb, answers as any verb the script lacks and no line names its writer or reader.
 RGV="$(make_repo sgv)"
 for gv_verb in accept abandon first; do
   poke "$RGV" "$gv_verb" "I accept the run"
