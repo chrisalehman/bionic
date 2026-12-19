@@ -1171,17 +1171,6 @@ line_withdraw() {  # <plan> <row> <key=value>... -> 0 · 1 landed already · 3 n
   _line_lock_drop "$lk"
   return "$rc"
 }
-line_first_put() {  # <plan> <row> <words> <key=value>... -> 0 · 3 no entry · 2 unwritten
-  local rec
-  rec="$(line_record "$1")" || return 2
-  [ -n "$(_line_check_entry "$rec" "$2")" ] || return 3
-  line_hand_event "$1" first "$3" "row=$2" "${@:4}" >/dev/null 2>&1 || return 2
-}
-_line_first() {  # <rec> -> the row put first while its entry stays open
-  reader_kinds "$1" hand,returned,published '
-    line_ev() == "hand" { if (line_kv("what") == "first") f = line_kv("row"); next }
-    line_kv("row") == f { f = "" } END { print f }' 2>/dev/null
-}
 # --- the landing's writes
 # line_landing_writes <plan> <row> <commit> <at> -> 0 settled or nothing to settle; 1 unread, or an ask not closed.
 # Nothing is written to the plan.

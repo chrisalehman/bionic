@@ -264,6 +264,15 @@ expect_eq "CL-4 AC-16.2 a correction of the entry alone: recorded, then released
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -4 | sed 's/^/    | /'
 expect_eq "CL-5 each request the world's gate admitted read the planted machine, never the host's load" "1.0" \
   "$(sed -n 's/^load=//p' "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | sort -u | paste -sd' ' -)"
+# A caller that set the world's root and named no store is still given the world's: the child's home is scratch, so a store
+# under it would be the machine's own.
+CL_PS="$WORLD_ROOT/preset"; mkdir -p "$CL_PS/home" && CL_PS="$(cd "$CL_PS" && pwd -P)"
+CL_PO="$(env -u BIONIC_GATE_DIR -u CLAUDE_CONFIG_DIR HOME="$CL_PS/home" WORLD_ROOT="$CL_PS" /bin/bash -c \
+  '. "$1/tests/lib/resolve-roots.sh" && . "$1/tests/pr-route.prelude.sh" && . "$PRR_LIB/gate.sh" && id="$(gate_ask whole preset-key)" \
+   && printf "%s|%s\n" "$(gate_dir)" "$([ -e "$(gate_dir)/requests/$id" ] && echo yes)"; gate_end "$id" 0 2>/dev/null' \
+  "$BIONIC_SCRIPTS_DIR/tests/pr-route-2.test.sh" "$BIONIC_SCRIPTS_DIR" 2>&1 | tail -1)"
+expect_eq "CL-5a a whole ask under a root the caller set before the prelude lands in a store under that root, never the home's" \
+  "$CL_PS/gate|yes|no" "$CL_PO|$([ -e "$CL_PS/home/.claude/bionic/gate" ] && echo yes || echo no)"
 
 section "§CARRY-END: the wait for a queued landing ends on its check's own end, and a check that ended with no carry is said"
 # fails-when: the wait returns while the check still runs and has not said carried; or a check that ended with no carried

@@ -2601,7 +2601,7 @@ _wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKE
     case "$ACTS_SCRIPT" in
       session-poker.sh)
         case "$ACTS_VERB" in
-          amend|extend|task-add|diagnose|answer|current|proof-add|approve|plan-amend|release-check|finding-move|share|handoff|rule|order|reviews-part|decisions|bypass|end|reopen|instruct|standing|withdraw|first) ;;
+          amend|extend|task-add|diagnose|answer|current|proof-add|approve|plan-amend|release-check|finding-move|share|handoff|rule|order|reviews-part|decisions|bypass|end|reopen|instruct|standing|withdraw) ;;
           *) acts_row "session-poker.sh $ACTS_VERB" && [ "$ACTS_KIND" = ask ] || continue ;;
         esac
         _WALL_POKER_VERB="$ACTS_VERB"; _WALL_POKER_SHOWN="session-poker.sh $ACTS_VERB"

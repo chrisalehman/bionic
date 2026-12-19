@@ -168,7 +168,6 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh end   end the bound run: one abandon event, which asks nothing, since reopen undoes it"
   die "  bash ${HOOK_DIR}/session-poker.sh reopen   open this session's ended run again: each end cancelled, so it reads as before"
   die "  bash ${HOOK_DIR}/session-poker.sh withdraw <row>   take the row's landing off the line, with the person's latest message; it does not land"
-  die "  bash ${HOOK_DIR}/session-poker.sh first <row>   put the row's landing first, with the person's latest message: each other check of the run waits on it"
   die "  bash ${HOOK_DIR}/session-poker.sh check-from [<commit>]   the commit, the working head unless named, judges every landing and release check after it: one approval of key judge in the run's log naming the git user; it asks by the prompt"
   die "  bash ${HOOK_DIR}/session-poker.sh reviews-part <id>   the integrate row's render, before its push and pull request: the release entry's ### The reviews from the plan's review and waiver lines, committed on the working branch and named in the landing record (never pushed)"
   die "  bash ${HOOK_DIR}/session-poker.sh release <version>   the bound run's release, one prompt: the release approved at the working head, the working branch pushed to origin and the request opened against the integration branch through gh, recorded as a published event of part pr; refused for a version the plan does not name, an unproven version, a failing review or an unread change; at a head already published it does nothing; a failed push or request exits 4 with the cause and opens an ask for the user"
@@ -541,7 +540,7 @@ case "$VERB" in
   end|reopen)
     [ $# -eq 0 ] || usage "$VERB takes no words: it acts on this session's run."
     ;;
-  withdraw|first)
+  withdraw)
     [ $# -eq 1 ] && case "$1" in ''|*[!A-Za-z0-9._-]*) false ;; esac || usage "$VERB takes the plan row's id, as T7."
     QA_ROW="$1"
     ;;
@@ -1785,7 +1784,7 @@ case "$VERB" in
   bypass) poker_verb_bypass ;;
   end) poker_verb_end ;;
   reopen) poker_verb_reopen ;;
-  withdraw|first) poker_verb_queue ;;
+  withdraw) poker_verb_queue ;;
   order) poker_verb_order "$@" ;;
   instruct) poker_verb_instruct ;;
   standing) poker_verb_standing ;;
