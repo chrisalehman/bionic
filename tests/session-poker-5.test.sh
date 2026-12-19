@@ -1048,7 +1048,8 @@ cl_ask() { sp_answers watch:x "$PEX" "$REX"; }
 cl_open
 expect_eq "CL-4 precondition: a watch's question watch:x is open, its answer go" "go" "$(cl_ask)"
 cl_reg() {  # <row> -> `<questions on the register>:<those naming the row>`
-  bash "$SP_SCR/reader.sh" "$PEX" asks | awk -v r="$1" '/key=/ { n++ } index($0, r) { m++ } END { printf "%d:%d", n, m }'
+  OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_list' _ "$SP_SCR/lib" |
+    awk -F'\t' -v r="$1" 'NF { n++ } index($0, r) { m++ } END { printf "%d:%d", n, m }'
 }
 fx_sec T31 'follows: T28' "remedy: $FC_REM"
 ex_add T31 lib/shared.sh 'review S2 on'; CL_1C="$RC|$(cl_reg T31)"
