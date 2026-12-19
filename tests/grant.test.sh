@@ -422,11 +422,15 @@ gh issue view 4|none
 gh release view v1|none
 gh repo view|none
 gh api repos/o/r/pulls/3|none
-gh api -X get repos/o/r|none
-out=\$(gh release create v1.0.0 2>&1)|change
+gh api -X get repos/o/r|none"
+G8_HOST="$G8_HOST
+$(cat <<'G8WRAP'
+out=$(gh release create v1.0.0 2>&1)|change
 f() { gh pr close 3; }; f|change
 case x in x) npm publish ;; esac|change
-echo \"\$(gh pr list)\"|none"
+echo "$(gh pr list)"|none
+G8WRAP
+)"
 g8_host() {  # <command> -> change when a segment of it changes something on the host, else none
   bash -c '. "$1" >/dev/null 2>&1 || exit 127; while IFS= read -r l; do grant_host_change "$l" && { echo change; exit 0; }; done <<< "$(git_argv_expand "$2")"; echo none' _ "$LIB" "$1" 2>/dev/null
 }

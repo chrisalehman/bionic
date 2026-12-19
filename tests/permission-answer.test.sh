@@ -786,7 +786,7 @@ for sa_m in $SA_MODES; do
   sa_n=0
   for sa_c in "git push origin $BRANCH" "gh pr create --fill" "gh pr merge 3 --squash" "git tag v1.0.0" \
               "bash -c 'git push origin $BRANCH'" "bash $SAP/hooks/session-poker.sh waive review-x" \
-              "out=\$(git push origin $BRANCH 2>&1)" "f() { gh pr merge 3; }; f"; do
+              'out=$(git push origin '"$BRANCH"' 2>&1)' 'f() { gh pr merge 3; }; f'; do
     sa_n=$((sa_n + 1)); sa_drive "$sa_m" "$sa_c"
     expect_eq "SA.$sa_n [$sa_m] '$sa_c' is left to the person's prompt: exit 0, nothing printed" "0|" "$RC|$OUT"
   done

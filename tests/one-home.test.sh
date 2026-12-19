@@ -549,12 +549,12 @@ open(p, "w").write(s)
 EOF
 OHPY
 )")|$(oh_act 'python3 -c '"'"'import subprocess; subprocess.run(["ls", "-l"])'"'"'')"
-OH_FREE=($'git commit -m "$(cat <<\'EOF\'\nfix: git push origin main is read\nEOF\n)"' "git log --grep 'git push origin main'"
+OH_FREE=($'git commit -m "$(cat <<\'EOF\'\nfix: git push origin main is read\nEOF\n)"' 'git log --grep '"'"'git push origin main'"'"''
   'echo "git push origin main"' 'x=$(git rev-parse HEAD)' 'n=$(git status --porcelain | wc -l)'
   'out=$(bash hooks/session-poker.sh tick 2>&1)' 'f() { echo hi; }; f' 'case "$k" in push) echo p ;; tag|gh) echo t ;; esac'
   $'cat <<EOF\ngit push origin main\nEOF' $'cat <<\'EOF\'\n$(git push origin main)\nEOF' 'diff <(git log -1) <(git show -s)'
-  "echo '\$(git push origin main) \`git tag v9\`'" "node -e 'const a = []; a.push(1)'"
-  "git tag -l | python3 -c 'import sys; print(len(sys.stdin.read()))'" 'git status # ; git push origin main'
+  'echo '"'"'$(git push origin main) `git tag v9`'"'"'' 'node -e '"'"'const a = []; a.push(1)'"'"''
+  'git tag -l | python3 -c '"'"'import sys; print(len(sys.stdin.read()))'"'"'' 'git status # ; git push origin main'
   $'bash <<\'EOF\'\necho "git push origin main"\nEOF' 'echo $((1 + 2)) push' 'git push --dry-run origin main')
 oh_c=""
 for oh_f in "${OH_FREE[@]}"; do [ "$(oh_act "$oh_f")" = free ] || oh_c="$oh_c${oh_f//$'\n'/⏎} => $(oh_act "$oh_f");"; done
