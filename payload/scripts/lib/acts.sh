@@ -332,17 +332,18 @@ _acts_host() {
 # _acts_unread <segment-line>: 0 for text the reader marked unread, a program word or git subcommand an expansion
 # makes, or a git alias defined here, when acts_seen sees a word in it (else in the command).
 _acts_unread() {
-  local t="$_ACTS_CMD" w u="$GIT_ARGV_US"
+  local w u="$GIT_ARGV_US"
   _ACTS_NAME=""; _ACTS_OBJECT=""
   case "$1" in
     "$GIT_ARGV_RS"*)
-      t="${1#*"$u"}"; w="${1%%"$u"*}"; _acts_launch "${w#"$GIT_ARGV_RS"}" "$t" || return 1 ;;
+      w="${1%%"$u"*}"; _acts_launch "${w#"$GIT_ARGV_RS"}" "${1#*"$u"}" || return 1
+      acts_seen "${1#*"$u"}" || return 1 ;;
     *)
       _git_argv_skip "$1"
       w="${GIT_ARGV_REST%%"$u"*}"
       case "${w##*/}" in
         *[\$\`]*) ;;
-        *)
+        git)
           if git_argv_parse "$1"; then
             case "$GIT_SUB" in
               *[\$\`]*) ;;
@@ -351,9 +352,10 @@ _acts_unread() {
             esac
           else return 1
           fi ;;
-      esac ;;
+        *) return 1 ;;
+      esac
+      acts_seen "$_ACTS_CMD" || return 1 ;;
   esac
-  acts_seen "$t" || return 1
   _ACTS_NAME="not read whole"; _ACTS_OBJECT="$ACTS_SEEN"
 }
 
@@ -398,7 +400,7 @@ acts_ask() {
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
-    case "$line" in "$GIT_ARGV_RS"*) ;; *'$'*) _acts_var "$line"; line="$_ACTS_LINE" ;; esac
+    case "$line" in "$GIT_ARGV_RS"*) ;; '$'*|*"$GIT_ARGV_US"'$'*) _acts_var "$line"; line="$_ACTS_LINE" ;; esac
     if acts_call "$line"; then _acts_bionic || continue
     else
       _acts_git "$line"; g=$?
