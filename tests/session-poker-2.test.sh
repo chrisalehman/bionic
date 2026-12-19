@@ -34,14 +34,14 @@ expect_eq "36d …and no product line names a timed job or its verbs" "" \
   "$(/usr/bin/grep -rnE "$S36_PAT" "${S36_DIRS[@]}")"
 
 section "GONE-VERBS: a changed run is not held — accept and abandon answer unknown, and no product line holds it"
-# fails-when: `accept) poker_verb_accept ;;` is left in hooks/session-poker.sh, or a hold of the changed run survives in hooks/ or payload/scripts/.
+# fails-when: `accept) poker_verb_accept ;;` is left in hooks/session-poker.sh, or a hold of the changed run survives in hooks/ or payload/scripts/; `first`, the put-first verb, answers as any verb the script lacks and no line names its writer or reader.
 RGV="$(make_repo sgv)"
-for gv_verb in accept abandon; do
+for gv_verb in accept abandon first; do
   poke "$RGV" "$gv_verb" "I accept the run"
   expect_eq "GV-1 $gv_verb answers as no verb (exit 2)" "2" "$RC"
   expect_contains "GV-2 $gv_verb …naming itself unknown" "unknown verb: $gv_verb" "$OUT"
 done
-GV_PAT='poker_verb_(accept|abandon)|wall_run_seal|wall_seal_(held|words|tree_free)|_wg_seal|_line_seal_held|CARD_SEAL|seal_word_(open|said)'
+GV_PAT='poker_verb_(accept|abandon)|line_first_put|_line_first|wall_run_seal|wall_seal_(held|words|tree_free)|_wg_seal|_line_seal_held|CARD_SEAL|seal_word_(open|said)'
 expect_nonempty "GV-3 the search reads the product: the approve verb is found" \
   "$(/usr/bin/grep -rlE 'poker_verb_(approve|accept)' "${S36_DIRS[@]}")"
 expect_eq "GV-4 …and no product line names the hold or its verbs" "" "$(/usr/bin/grep -rnE "$GV_PAT" "${S36_DIRS[@]}")"
@@ -507,6 +507,24 @@ expect_contains "41h precondition: the first tick over the share names what hold
 BIONIC_PROBE_USED_PCT=90 poke "$R41X" tick
 expect_contains "41h2 the second tick over the same facts still prints in full" "poker: over share" "$OUT"
 expect_absent "41h3 …never as unchanged" "unchanged since" "$OUT"
+
+# A break the follower names is news: the line it prints moves the digest once, and the tick after it is quiet again.
+R41B="$(make_repo s41-break)"; new_roster "$R41B"; bound_ago "$R41B"
+P41B="$(sp_plan_at_step "$R41B" 4 "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
+  "| T3 | 4 | build | ordinary, ready | implementor | T1 | 15m | REQ-x | c.sh | pending |")"
+L41B="$(plan_fixture_log "$P41B")"; B41A="$(printf 'b%.0s' $(seq 40))"; B41B="$(printf 'c%.0s' $(seq 40))"
+poke "$R41B" tick; poke "$R41B" tick
+expect_contains "41i precondition: a tick over the same facts is the unchanged line" "unchanged since" "$OUT"
+printf 'run/v1|ev=break|merge=%s|rows=T1|test=b.test.sh|head=%s|log=-\n' "$B41A" "$B41A" >> "$L41B"; seal_fixture "$P41B" "$L41B"
+poke "$R41B" tick
+expect_contains "41i2 AC-3.3 a new break is news: the tick prints it" "poker: BREAK b.test.sh red since T1 ${B41A:0:12}" "$OUT"
+expect_absent "41i3 …and not as unchanged" "unchanged since" "$OUT"
+poke "$R41B" tick
+expect_contains "41i4 the break told, the next tick over it is the unchanged line" "unchanged since" "$OUT"
+printf 'run/v1|ev=break|merge=%s|rows=T3|test=d.test.sh|head=%s|log=-\n' "$B41B" "$B41B" >> "$L41B"; seal_fixture "$P41B" "$L41B"
+poke "$R41B" tick
+expect_contains "41i5 a break of another file at another merge is news again" "poker: BREAK d.test.sh red since T3 ${B41B:0:12}" "$OUT"
+expect_absent "41i6 …and not as unchanged" "unchanged since" "$OUT"
 unset CLAUDE_CONFIG_DIR
 
 section "§NAMES-ACT: the tick's no-FILL lines name what the page or the log holds and the verb that writes it"

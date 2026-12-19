@@ -629,11 +629,11 @@ poker_verb_release() {
   fi
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
   if [ -z "$wb" ]; then
-    die "REFUSED — the plan's header names no working-branch:, and publish opens the working branch's request against the integration branch. Nothing was pushed. Add it to the header, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
+    die "REFUSED — the plan's header names no working-branch:, and release opens the working branch's request against the integration branch. Nothing was pushed. Add it to the header, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 2
   fi
   if [ -z "$base" ]; then
-    die "REFUSED — the plan's header names no integration-branch:, and publish opens the working branch's request against the integration branch. Nothing was pushed. Add it to the header, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
+    die "REFUSED — the plan's header names no integration-branch:, and release opens the working branch's request against the integration branch. Nothing was pushed. Add it to the header, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 2
   fi
   head="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || head=""
@@ -1122,7 +1122,7 @@ poker_verb_known_limits_part() {
     exit 0
   }
 
-# withdraw <row> · first <row>: an act on the landing queue, easy to undo, so it asks nothing and records who took it
+# withdraw <row>: an act on the landing queue, easy to undo, so it asks nothing and records who took it
 # (`poker_note`). A writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
   local root name rc fix="run it from the project's own checkout, in the session bound to the run." r="$QA_ROW"
@@ -1132,20 +1132,14 @@ poker_verb_queue() {
   fi
   poker_needs_open_run "whose queue to change" "${REPO_REAL:-$root}"
   poker_need line.sh line_withdraw "$VERB $r"
-  if [ "$VERB" = withdraw ]; then
-    poker_note "$POKER_RUN_PLAN" "the writer of $r says ready again"
-    line_withdraw "$POKER_RUN_PLAN" "$r" "${PK_FIELDS[@]}"
-  else
-    poker_note "$POKER_RUN_PLAN" "the hold ends when $r lands or is withdrawn; first <another row> moves it"
-    line_first_put "$POKER_RUN_PLAN" "$r" "first $r" "${PK_FIELDS[@]}"
-  fi
+  poker_note "$POKER_RUN_PLAN" "the writer of $r says ready again"
+  line_withdraw "$POKER_RUN_PLAN" "$r" "${PK_FIELDS[@]}"
   rc=$?
-  case "$rc:$VERB" in
-    0:withdraw) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
-    0:first) say "first — $QA_ROW's landing is first: each other check of the run waits on it for room." ;;
-    1:*) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." ;;
-    3:*) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." ;;
-    75:*) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." ;;
+  case "$rc" in
+    0) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
+    1) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." ;;
+    3) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." ;;
+    75) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." ;;
     *) poker_unwritten "the $VERB in the run's log (make the record directory beside the plan writable)" "$VERB $QA_ROW" 1 ;;
   esac
   [ "$rc" = 0 ] || exit 1
