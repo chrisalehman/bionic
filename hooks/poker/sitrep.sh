@@ -2256,7 +2256,7 @@ sitrep_tick_line() {
     while IFS=$'\t' read -r gn _; do
       [ -n "$gn" ] || continue
       proof_room_standing "$plan" "${gn%%:*}"; [ $? -ne 1 ] || continue
-      die "${PROOF_ROOM_WORDS:-REFUSED — the size room of the run could not be read.} $d is not ruled."
+      die "${PROOF_ROOM_WORDS:-REFUSED — the size room of the run could not be read.} $d is not ruled. Fix: rule another option, session-poker.sh decisions rule $d --option <k>"
       return 1
     done <<< "$g"
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
