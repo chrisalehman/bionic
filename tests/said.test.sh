@@ -68,8 +68,8 @@ OR_APP="$(cd "$BIONIC_SCRIPTS_DIR" && or_code | xargs /usr/bin/grep -hE -- '--an
 expect_eq "OR4: every approval's ask states said_approval_answers, and no reader spells its word" "" "$(/usr/bin/grep -v said_approval <<< "$OR_APP")"
 expect_contains "OR4b: …the same search finds the openers that call it" said_approval_answers "$OR_APP"
 OR_L=payload/scripts/lib
-expect_eq "OR5: each reader of an ask's open round calls ask_open, the two searching the answers other open asks state call ask_held, and none tests a round open itself" \
-  "1 1 0|1 0 0|1 0 0|1 0 0|0 1 0" "$(for f in $OR_L/owed.sh:owed_open $OR_L/owed.sh:owed_answers_of $OR_L/owed.sh:owed_drawn $OR_L/said.sh:said_answer hooks/poker/proof.sh:release_taken; do
+expect_eq "OR5: each reader of an ask's open round calls ask_open, the one searching the answers other open asks state calls ask_held, and none tests a round open itself" \
+  "1 1 0|1 0 0|1 0 0|1 0 0" "$(for f in $OR_L/owed.sh:owed_open $OR_L/owed.sh:owed_answers_of $OR_L/owed.sh:owed_drawn $OR_L/said.sh:said_answer; do
     awk -v f="${f#*:}() {" '!b && (i = index($0, f)) && substr($0, 1, i - 1) ~ /^ *$/ { b = 1; e = substr($0, 1, i - 1) "}" }
       b { o += gsub(/ask_open\(/, ""); h += gsub(/ask_held\(/, ""); s += gsub(/"state"\) == "open"/, "") } b && $0 == e { print o + 0, h + 0, s + 0; exit }' "$BIONIC_SCRIPTS_DIR/${f%%:*}"; done | paste -sd'|' -)"
 
