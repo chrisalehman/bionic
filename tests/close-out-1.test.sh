@@ -25,6 +25,12 @@ dp_close() {  # <project> <verb> [<option> <value>]... -> CO_OUT and CO_RC, as r
   CO_RC=$?; CO_OUT="$(cat "$f")"; rm -f "$f"
 }
 seal_count() { ls "$1"/.git/bionic-seal/*.copy 2>/dev/null | wc -l | tr -d ' '; }
+co_approve_release() {  # <project> <version> -> the person's yes to the release of <version>, in the run's log at the working branch's head
+  local p="$1" h
+  h="$(fixture_git "$p" rev-parse --verify -q "refs/heads/$(sed -n 's/^working-branch: //p' "$p/$PLAN_REL" | head -1)^{commit}")" || return 1
+  bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved "version=$4"' \
+    _ "$REPO_ROOT/payload/scripts/lib" "$p/$PLAN_REL" "$h" "$2" && seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
+}
 co_has() { [ -e "$1" ] && echo yes || echo no; }
 
 setup_section "the closes several sections read, each run once"
@@ -92,7 +98,13 @@ RL_SHA="$(sha_of "$RL/$PLAN_REL")"
 run_close "$RL" run; RL_PIPE_RC="$CO_RC"; RL_PIPE_LEFT="$(sha_of "$RL/$PLAN_REL")/$(branch_exists "$RL" wt/01-x)"; RL_PIPE_HOLD="$(co_hold_state "$RL")"
 sed 's/^release: 1\.2|3$/release: 1.2.3/' "$RL/$PLAN_REL" > "$RL/$PLAN_REL.n" && mv "$RL/$PLAN_REL.n" "$RL/$PLAN_REL"
 seal_fixture "$RL/$PLAN_REL" "$RL/$LOG_REL"
-run_close "$RL" run; RL_RC="$CO_RC"; RL_OUT="$CO_OUT"; RL_HOLD="$(co_hold_state "$RL")"
+RL_PLAIN_SHA="$(sha_of "$RL/$PLAN_REL")"
+rl_read() { echo "$CO_RC|$(sha_of "$RL/$PLAN_REL")/$(branch_exists "$RL" wt/01-x)|$(co_hold_state "$RL")|$(co_step_answer "$RL" | sed -n 1p)|$(git -C "$RL" tag -l v1.2.3)"; }
+run_close "$RL" run; RL_NONE="$(rl_read)"; RL_NONE_OUT="$CO_OUT"
+co_approve_release "$RL" 1.2.2
+run_close "$RL" run; RL_OTHER="$(rl_read)"; RL_OTHER_OUT="$CO_OUT"
+co_approve_release "$RL" 1.2.3
+run_close "$RL" run; RL_RC="$CO_RC"; RL_OUT="$CO_OUT"; RL_HOLD="$(co_hold_state "$RL")"; RL_DONE="$(rl_read)"
 
 section "0 — the script refuses an unusable call"
 
@@ -390,6 +402,19 @@ expect_eq "VER15: the epic row is there, with no version in its cell" "—" "$(e
 expect_eq "VER16: the continuation header names the wave" "yes" "$(contains "$(head -1 "$DL/$CONT_REL")" "wave-01-fixture")"
 expect_eq "VER17: …with no version in it" "no" "$(contains "$(head -1 "$DL/$CONT_REL")" "$TOOLV")"
 
+section "TAG — the close of a release delivers only once the person approved that release's version"
+# fails-when: a close whose release no approval names, or one of another version, delivers, tags or leaves the merge
+# unheld; or the close with the approval of its version does not deliver and tag.
+# The release's world is the first section's: approvals of nothing, of 1.2.2, then of 1.2.3, the close run after each.
+RL_HELD="2|$RL_PLAIN_SHA/yes|open|n=8|"
+expect_eq "TAG-1: no approval of the release: the close is refused, nothing delivered, no tag, the merge held" "$RL_HELD" "$RL_NONE"
+expect_eq "TAG-2: …and the one line names the command that approves the release" "yes" \
+  "$(contains "$RL_NONE_OUT" "the run's log holds no release approval, so v1.2.3 is not made; the person approves the release of 1.2.3 by: session-poker.sh release 1.2.3")"
+expect_eq "TAG-3: an approval of another version: held the same way" "$RL_HELD" "$RL_OTHER"
+expect_eq "TAG-4: …naming the version it approves, and the command for this one" "yes" \
+  "$(contains "$RL_OTHER_OUT" "the release approval names 1.2.2, so v1.2.3 is not made; the person approves the release of 1.2.3 by: session-poker.sh release 1.2.3")"
+expect_eq "TAG-5: the version approved: the close delivers, tags the release and lets the merge go" "0|$RL_PLAIN_SHA/no|closed|n=9|v1.2.3" "$RL_DONE"
+
 section "E2E — wave-27 T4 (AC-7.1 close-out half, D14, B1): from Step 7 with no Step 9 line, the tools close the run"
 PE="$(co_fixture e2e)"
 bash -c '. "$1/run.sh" && . "$1/proof.sh" && LOG_AT=2099-01-01T00:00:59Z proof_step_event "$2" 8' _ "$REPO_ROOT/payload/scripts/lib" "$PE/$PLAN_REL"
@@ -639,6 +664,7 @@ is_fixture() {  # <name> -> IS_P, a project at step 8 released as 9.9.9: the fir
   printf '%s\n' 'run/v1|ev=proof|ac=AC-1.1|evidence=record/generic-evidence.md|auditor=CONFIRMED|at=2026-10-04T12:20:00Z' \
     'run/v1|ev=waiver|ac=AC-2.1|by=fixture|said=I waive AC-2.1 for the fixture|at=2026-10-04T12:21:00Z' >> "$(co_log "$p")"
   seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
+  co_approve_release "$p" 9.9.9
   is_requirements > "$p/$IS_REQ_REL"
   printf 'host-account: acct-own\n' >> "$p/.bionic/config.yaml"
   # The suite's world is named first, so the rehearsal's library makes none of its own whose exit would run this suite's
