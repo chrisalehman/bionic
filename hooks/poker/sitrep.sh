@@ -2145,8 +2145,8 @@ sitrep_tick_line() {
     case "${5:-}" in
       own) reply="$(ruling_clean "$reply")" ;;
       said) reply="$(poker_one_line "$reply")"; msg="${6:-}" ;;
-      *) owed_answers_of "decide:$d" "$plan" "$root" 2>/dev/null | /usr/bin/grep -qxF -e "$reply" -e "$d: $reply" || {
-           die "REFUSED — $d's ask states no option $(clean "$reply"); nothing is written. Fix: rule it on one of its options: session-poker.sh decisions rule $d --option <k>"; return 1; } ;;
+      *) case $'\n'"$(owed_answers_of "decide:$d" "$plan" "$root" 2>/dev/null)"$'\n' in *$'\n'"$reply"$'\n'*|*$'\n'"$d: $reply"$'\n'*) ;; *)
+           die "REFUSED — $d's ask states no option $(clean "$reply"); nothing is written. Fix: rule it on one of its options: session-poker.sh decisions rule $d --option <k>"; return 1 ;; esac ;;
     esac
     sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
     if [ "${5:-}" != own ]; then

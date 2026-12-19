@@ -555,7 +555,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   # approve_undo: the standing approval of AP_NAME cancelled, its way back the approval again.
   approve_undo() {
     local k="$AP_NAME"; [ "$k" != plan ] || k=step3
-    proof_approved "$PV_PLAN" "$k" || { die "REFUSED — the run of $PV_PLAN holds no approval $AP_NAME to take back; nothing was appended."; exit 1; }
+    proof_approved "$PV_PLAN" "$k" || { die "REFUSED — the run of $PV_PLAN holds no approval $AP_NAME to take back; nothing was appended. Fix: the approvals it holds are read by session-poker.sh sitrep."; exit 1; }
     proof_approval_cancel "$PV_PLAN" "$k" "by=$AP_WHO" || poker_unwritten "the cancel of $AP_NAME in the run's log of $PV_PLAN" "approve $AP_NAME --undo"
     say "approve — $AP_NAME: taken back by $AP_WHO, one cancel in the run's log of $PV_PLAN."
     say "approve — undo: bash ${HOOK_DIR}/session-poker.sh approve $AP_NAME"
@@ -572,7 +572,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
       exit 1 ;; esac
     if [ "$AP_NUM" -le "${was%% *}" ]; then
-      die "REFUSED — $AP_NUM is not above the value of $AP_RAISE, ${was%% *}; nothing was appended."
+      die "REFUSED — $AP_NUM is not above the value of $AP_RAISE, ${was%% *}; nothing was appended. Fix: session-poker.sh approve raise $AP_RAISE --to <a number above it> --adds <minutes>"
       exit 1
     fi
     approval_who
