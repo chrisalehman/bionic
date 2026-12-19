@@ -150,8 +150,7 @@ owed_reply_line() {
 # OWED_PROMPT the open round's.
 # An open key is left, so a card drawn twice is one ask; at another `plan_sum=` it closes as the new round opens. An
 # answer another open ask holds is stated `D3: 1`, else by the whole key.
-# --proposes: the first answer is recommended, so yes (and 1 for a number) takes it; never for the release, a standing
-# approval or a waiver.
+# --proposes: the prompt offers yes for the first answer; never for the release, a standing approval or a waiver.
 owed_open() {
   local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=-
   OWED_ANSWERS=""; OWED_PROMPT=""

@@ -104,11 +104,6 @@ oh_job_sites() {
   # shellcheck disable=SC2086 # the file list splits on its spaces: each is one relative path, no space in it
   ( cd "$1" && /usr/bin/grep -nE -- "$2" ${3:-$OH_POKER} ) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1,2
 }
-# oh_job <ERE> [<files>] -> `<n> <files>` over the source tree
-oh_job() {
-  local s; s="$(oh_job_sites "$REPO" "$1" "${2:-}")"
-  printf '%s %s' "$(printf '%s' "$s" | /usr/bin/grep -c .)" "$(printf '%s\n' "$s" | cut -d: -f1 | /usr/bin/grep . | LC_ALL=C sort -u | paste -sd, -)"
-}
 # A rule that a thing is spelled once is a row of tests/lib/lint.sh's ONCE table, which every merge judges over the
 # whole tree; a row here asks the lint for its rule, and the planted copies prove the lint names one.
 LINT_TMP="$SANDBOX/lint"; mkdir -p "$LINT_TMP" && . "$REPO/tests/lib/lint.sh"
