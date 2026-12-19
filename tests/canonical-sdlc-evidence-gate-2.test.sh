@@ -406,11 +406,11 @@ expect_eq "AH-3 an approval line that names no head: refused (exit 0: would refu
 od_s8 ''
 od_poke current 8 --check
 expect_eq "AH-4a no approved: release line and the regression unproved: refused (exit 0: would refuse) on the regression, the approval asked last" "0:refuse|yes|no" \
-  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'regression.*unproved' && echo yes || echo no)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "approve release" && echo yes || echo no)"
+  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'regression.*unproved' && echo yes || echo no)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "by release <version>" && echo yes || echo no)"
 OD_FL="$(od_pa)" od_s8 ''
 od_poke current 8 --check
-expect_eq "AH-4 no approved: release line, every other fact holding: refused (exit 0: would refuse), naming the verb that writes it" "0:refuse|yes" \
-  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "approve release" && echo yes || echo no)"
+expect_eq "AH-4 no approved: release line, every other fact holding: refused (exit 0: would refuse), naming the verb that approves it, release <version>" "0:refuse|yes" \
+  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "by release <version>" && echo yes || echo no)"
 
 od_plan 5 '' "$(od_rows landed landed pending)"
 od_poke proof-add regression "$OD_RL/regression-run-$OD_H.log"

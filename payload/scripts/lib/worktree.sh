@@ -509,10 +509,11 @@ RB_TAGS
 # The one runner of the declared `release-check:`, as the judge holds it, which no landing it judges wrote: <judge>,
 # else `release_base`, else <base> (WT_CHECK_FROM says which), in a landing tree. Words split on blanks, no glob, an
 # absolute word under <root> read inside the tree. Exports BIONIC_CHECK_PROJECT, _BASE, _HEAD, _TREE, _BRANCH and
-# _RELEASE. Sets WT_CHECK_CMD, _OUT, _RC, _JUDGE, _FROM, _DIR and _LEFT (`_wt_check_left`, with <tree>).
+# _RELEASE. Sets WT_CHECK_CMD, _OUT, _RC, _JUDGE, _FROM, _DIR, _QUEUED (the paths <tree> held changed before the check
+# ran, which the check is not blamed for) and _LEFT (`_wt_check_left`: what <tree> and the landing tree hold new since).
 worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>] -> 0 ran · 1 none declared · 2 not run
-  local root="$1" plan="$2" judge="$3" base="$4" head="$5" tree="${6:-}" branch="${7:-}" lt rp rel=""
-  WT_CHECK_OUT=""; WT_CHECK_RC=0; WT_CHECK_JUDGE=""; WT_CHECK_FROM=""; WT_CHECK_DIR=""; WT_CHECK_LEFT=""
+  local root="$1" plan="$2" judge="$3" base="$4" head="$5" tree="${6:-}" branch="${7:-}" lt rp rel="" before=""
+  WT_CHECK_OUT=""; WT_CHECK_RC=0; WT_CHECK_JUDGE=""; WT_CHECK_FROM=""; WT_CHECK_DIR=""; WT_CHECK_LEFT=""; WT_CHECK_QUEUED=""
   WT_CHECK_CMD="$(config_value "$root" release-check "" 2>/dev/null)"
   [ -n "$WT_CHECK_CMD" ] || return 1
   if [ -n "$judge" ]; then
@@ -531,6 +532,8 @@ worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>
     WT_CHECK_OUT="the landing tree ${lt} cannot be checked out at the judge ${WT_CHECK_JUDGE}"; return 2
   fi
   WT_CHECK_DIR="$lt"; rp="$(_wt_abs "$root")"
+  [ -z "$tree" ] || before="$(_wt_piece_dirt "$tree")"
+  [ -z "$before" ] || WT_CHECK_QUEUED="$(_wt_dirty_paths "$before")"
   WT_CHECK_OUT="$(cd "$lt" 2>/dev/null || exit 1
     set -f; set --
     # shellcheck disable=SC2086  # the configured command is meant to split on blanks
@@ -550,7 +553,7 @@ worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>
     [ -z "$rel" ] || export BIONIC_CHECK_RELEASE="$rel"
     [ -z "$branch" ] || export BIONIC_CHECK_BRANCH="$branch"
     exec "$@" </dev/null 2>&1)"; WT_CHECK_RC=$?
-  [ -z "$tree" ] || WT_CHECK_LEFT="$(_wt_check_left "$lt" "$WT_CHECK_JUDGE" "$tree")"
+  [ -z "$tree" ] || WT_CHECK_LEFT="$(_wt_check_left "$lt" "$WT_CHECK_JUDGE" "$tree" "$before")"
   landing_tree_free "$lt"
   return 0
 }
@@ -570,13 +573,17 @@ _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <ont
     _wt_overruns "$root" "$plan" "${8:-}" past
     _wt_refuse "check-failed why=release-check rc=${WT_CHECK_RC} branch=${branch} base=${onto_head} head=${head}${left:+ ${left}} ${judged} — the project's declared release-check (${WT_CHECK_CMD}), run as the judge ${WT_CHECK_JUDGE:0:12} holds it (${WT_CHECK_FROM}), fails over this landing's range${left:+ and left changes, named before judged-by}; fix what it names on ${branch}${left:+, put back what it changed}, re-run its suites, land again"; return 2
   fi
+  [ -z "$WT_CHECK_QUEUED" ] || left="${left:+${left} }queued_paths=${WT_CHECK_QUEUED}"
   if [ -n "$left" ]; then
-    # A check that moves or dirties what it was handed leaves the merge on something it did not judge.
+    # A check that moves or dirties what it was handed leaves the merge on something it did not judge; a tree its writer
+    # changed while the piece was queued is named for that, and the check is blamed only for what is new since.
     said=""
     case " $left" in *" head_was="*) said="moved the judge's landing tree ${WT_CHECK_DIR} off the judge (git -C ${WT_CHECK_DIR} reflog -2)" ;; esac
     case " $left" in *" paths="*) said="${said:+${said}; }left tracked files changed in the judge's landing tree ${WT_CHECK_DIR}" ;; esac
     case " $left" in *" piece_paths="*) said="${said:+${said}; }changed the piece's checkout ${wt_abs} (git -C ${wt_abs} status)" ;; esac
-    _wt_refuse "check-dirtied why=release-check checkout=${WT_CHECK_DIR} ${left} branch=${branch} ${judged} — the project's declared release-check (${WT_CHECK_CMD}) ${said}, and nothing is merged; put back what it changed, make the check change nothing, land again"; return 2
+    [ -z "$said" ] || said="the project's declared release-check (${WT_CHECK_CMD}) ${said}"
+    case " $left" in *" queued_paths="*) said="${said:+${said}; }the piece's checkout ${wt_abs} changed after it was queued, before the check ran (git -C ${wt_abs} status)" ;; esac
+    _wt_refuse "check-dirtied why=release-check checkout=${WT_CHECK_DIR} ${left} branch=${branch} ${judged} — ${said}, and nothing is merged; put back what changed, make the check change nothing, land again"; return 2
   fi
   return 0
 }
@@ -741,9 +748,10 @@ _wt_piece_dirt() {  # <tree abs> -> porcelain lines | nothing
   printf '%s' "$d"
 }
 
-# What the check left changed, as refusal fields: `head_was= head_now=`, `paths=`, `piece_paths=`; nothing when none.
-_wt_check_left() {  # <target checkout> <its HEAD before the check> <tree abs> -> fields | nothing
-  local now out="" d
+# What the check left changed, as refusal fields: `head_was= head_now=`, `paths=`, `piece_paths=`; nothing when none. The
+# piece's lines already in <its dirt before the check> are its writer's, so only the lines new since are the check's.
+_wt_check_left() {  # <target checkout> <its HEAD before the check> <tree abs> <the tree's dirt before> -> fields | nothing
+  local now out="" d l new=""
   now="$(git -C "$1" rev-parse --verify --quiet HEAD 2>/dev/null)"
   if [ "$now" != "$2" ]; then
     out="head_was=$(git -C "$1" rev-parse --short "$2" 2>/dev/null || printf '%s' "${2:-<none>}")"
@@ -752,7 +760,11 @@ _wt_check_left() {  # <target checkout> <its HEAD before the check> <tree abs> -
   d="$(git -C "$1" status --porcelain --untracked-files=no 2>/dev/null)"
   [ -z "$d" ] || out="${out:+${out} }paths=$(_wt_dirty_paths "$d")"
   d="$(_wt_piece_dirt "$3")"
-  [ -z "$d" ] || out="${out:+${out} }piece_paths=$(_wt_dirty_paths "$d")"
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    case $'\n'"${4:-}"$'\n' in *$'\n'"$l"$'\n'*) ;; *) new="${new:+${new}$'\n'}${l}" ;; esac
+  done <<< "$d"
+  [ -z "$new" ] || out="${out:+${out} }piece_paths=$(_wt_dirty_paths "$new")"
   printf '%s' "$out"
 }
 

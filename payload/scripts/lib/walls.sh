@@ -2601,11 +2601,13 @@ _wall_poker_contract_verb() {  # <command> -> 0 a contract verb (sets _WALL_POKE
     case "$ACTS_SCRIPT" in
       session-poker.sh)
         case "$ACTS_VERB" in
-          amend|extend|task-add|diagnose|answer|current|proof-add|approve|plan-amend|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing|withdraw|first|correction)
-            _WALL_POKER_VERB="$ACTS_VERB"; _WALL_POKER_SHOWN="session-poker.sh $ACTS_VERB"
-            _WALL_POKER_CALL="$GIT_ARGV_REST"; _WALL_POKER_ARGS="$ACTS_ARGS"
-            return 0 ;;
-        esac ;;
+          amend|extend|task-add|diagnose|answer|current|proof-add|approve|plan-amend|release-check|finding-move|share|handoff|rule|order|reviews-part|decisions|bypass|end|reopen|instruct|standing|withdraw|first) ;;
+          # What asks the person is never an agent act: a verb the table of acts rows as ask is refused by its row.
+          *) acts_row "session-poker.sh $ACTS_VERB" && [ "$ACTS_KIND" = ask ] || continue ;;
+        esac
+        _WALL_POKER_VERB="$ACTS_VERB"; _WALL_POKER_SHOWN="session-poker.sh $ACTS_VERB"
+        _WALL_POKER_CALL="$GIT_ARGV_REST"; _WALL_POKER_ARGS="$ACTS_ARGS"
+        return 0 ;;
       spawn-worktree.sh)
         [ "$ACTS_VERB" = land ] || continue
         case "$GIT_ARGV_US$ACTS_ARGS$GIT_ARGV_US" in

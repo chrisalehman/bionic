@@ -33,6 +33,8 @@ command -v shasum >/dev/null 2>&1 || command -v sha256sum >/dev/null 2>&1 \
 
 TMP="$(mktemp -d /tmp/bionic-doctor-restart.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
+# The tick reaches the gate's store through the verbs it runs: that store is this test's, never the machine's.
+export BIONIC_GATE_DIR="$TMP/gate"
 
 CHOME="${TMP}/claude-home"
 mkdir -p "${CHOME}/plugins" "${CHOME}/sessions"
