@@ -1366,7 +1366,8 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   [ "$rc" = 0 ] || return 2
   [ -z "$suites" ] || printf 'verdicts: %s green at %s, from %s\n' "$suites" "$g" "$vlog"
   _wt_hand_remove "$wt" "$root" "$branch" "$onto" "${LINE_CHECKOUT:-<none>}" "$LINE_PUBLISHED" "$rec" || return $?
-  [ -z "$LINE_MARKED" ] || _line_owed "$rec" "$root" "$row" "$LINE_PUBLISHED" "$LINE_MARKED" "$LINE_PUBLISHED_SUITES" "${LINE_COMMAND_RC:--}"
+  [ -z "$LINE_MARKED" ] || _line_owed "$rec" "$root" "$row" "$LINE_PUBLISHED" "$LINE_MARKED" \
+    "$(line_landed_on "$plan" "$LINE_PUBLISHED_SUITES" "${LINE_COMMAND_RC:--}")"
 }
 
 # --- the carrier
@@ -1564,31 +1565,34 @@ _line_resumed() {  # -> 0 when this process is the check `_line_one_head` starte
   [ "$c" = "$LINE_ME" ]
 }
 # THE QUICK-CHECKS SENTENCE, held here alone: a landing that ran no declared command says it, and the tick's LANDED
-# line and the dispatch wall's match of that line read it from here. A merge runs no test file: the whole suite follows.
-line_quick_words() { printf 'on the quick checks alone: the whole suite follows the merge\n'; }
-line_landed_on() {  # <suites | none> <command's exit | - | empty> -> `on …`
-  local s="${1:-none}" c="${2:--}"
+# line and the dispatch wall's match of that line read it from here.
+line_quick_words() {  # [<plan>]
+  local w="follows the merge"
+  ! bionic_need run.sh plan_regression_at || [ "$(plan_regression_at "${1:-}")" != end ] || w="runs once the last build task has merged"
+  printf 'on the quick checks alone: the whole suite %s\n' "$w"
+}
+line_landed_on() {  # <plan> <suites | none> <command's exit | - | empty> -> `on …`
+  local s="${2:-none}" c="${3:--}"
   if [ "$s" = none ]; then
-    if [ "$c" = - ]; then line_quick_words; else printf 'on the landing command\n'; fi
+    if [ "$c" = - ]; then line_quick_words "$1"; else printf 'on the landing command\n'; fi
   elif [ "$c" = - ]; then printf 'on %s\n' "${s//,/, }"
   else printf 'on %s and the landing command\n' "${s//,/, }"
   fi
 }
 # The landing closes its row: its assumptions join the run's, its roster row is acked, and <tree> goes when given; an
 # unwritten ack leaves `stopped <name>` owed. Its working directory may be the tree it removes.
-_line_owed() {  # <rec> <root> <row> <commit> <name> <suites | none> <command's exit | -> [<tree>]
-  local why owed="stop $5" on
-  on="$(line_landed_on "$6" "$7")"
+_line_owed() {  # <rec> <root> <row> <commit> <name> <on …> [<tree>]
+  local why owed="stop $5" on="$6"
   why="$(_line_close_assumptions "$1" "$3")" && [ -n "$why" ] && printf '%s\n' "$why"
   if _line_close_ack "$2" "$5"; then [ -z "$LINE_ACKED" ] || printf 'closed: %s — its roster row is acked, reason landed\n' "$5"
   else owed="${owed}, then stopped $5"
   fi
-  if [ -n "${8:-}" ]; then
+  if [ -n "${7:-}" ]; then
     cd "$2" 2>/dev/null || :
-    why="$(worktree_remove_landed "$2" "$8" "$4")"
+    why="$(worktree_remove_landed "$2" "$7" "$4")"
     case $? in
-      0) printf 'removed: %s (its branch stays)\n' "$8" ;;
-      2) printf 'tree stands: %s — %s\n' "$8" "$why" ;;
+      0) printf 'removed: %s (its branch stays)\n' "$7" ;;
+      2) printf 'tree stands: %s — %s\n' "$7" "$why" ;;
     esac
   fi
   printf 'landed %s %s %s — owed: %s\n' "$3" "$4" "$on" "$owed"
@@ -2332,7 +2336,7 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
   case "$last" in
     published\ *)
       read -r _ last s m <<< "$last"; [ "$s" != - ] || s=none
-      printf 'LANDED %s %s\n' "$2" "$last"; _line_growth "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$s" "${m:--}" "$6"; return 0 ;;
+      printf 'LANDED %s %s\n' "$2" "$last"; _line_growth "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$(line_landed_on "$4" "$s" "${m:--}")" "$6"; return 0 ;;
   esac
   printf 'RETURNED %s%s\n' "$2" "${last#returned}"; return 1
 }

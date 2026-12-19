@@ -104,7 +104,7 @@ dp_message() {
     *$'\n'*) ;;
     "UNMET $to "?*) return 0 ;;
     "LANDED "*) [[ $b =~ ^LANDED\ [^[:space:]]+\ [0-9a-f]{40} ]] && bionic_need line.sh line_quick_words \
-      && case "${b#"${BASH_REMATCH[0]}"}" in ''|" — $(line_quick_words)") return 0 ;; esac ;;
+      && case "${b#"${BASH_REMATCH[0]}"}" in ''|" — $(line_quick_words "${BIONIC_RUN_PLAN:-}")") return 0 ;; esac ;;
     "RETURNED "*) _ruling_run "$f" "$to"; [ -n "$_RULING_ROW" ] && [[ $b == "RETURNED $_RULING_ROW "?*" "?* ]] && return 0 ;;
     "bionic ruling r"*) id="${b#bionic ruling }"; id="${id%% *}"
       [[ $id =~ ^r[0-9]+-[^[:space:]]+$ ]] && [ "$b" = "bionic ruling $id for $to: read it with session-poker.sh rulings $to" ] \

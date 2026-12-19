@@ -1256,7 +1256,7 @@ tick_watch_facts() {  # <file>
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
     [ -z "$LT_REC" ] || { bionic_need line.sh line_held && bionic_need reader.sh reader_kept_read; }
     # One read of the record: standing, stalled and published events and unanswered returns, less those told.
-    LT_EVS=""; LT_SEED=""; LT_STOPEN=""; TICK_STANDING_NAMED=""; TICK_RETURNS=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
+    LT_EVS=""; LT_SEED=""; LT_STOPEN=""; LT_QW=""; TICK_STANDING_NAMED=""; TICK_RETURNS=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
     if [ -n "$LT_REC" ] && declare -F reader_kept_read >/dev/null 2>&1 && line_held "$LT_REC"; then
       LT_EVS="$(tick_untold "$LT_TF")"
       # A session's first read of the line tells no landing that stood before it.
@@ -1275,7 +1275,7 @@ tick_watch_facts() {  # <file>
           stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
           returned) TICK_RETURNS="$TICK_RETURNS$LT_EV"$'\n'; continue ;;
           check) say "WAITING $(lt_f row) — on the publish, held by request $(lt_f req); it goes on when that ends" ;;
-          *) LT_ON=""; [ "$(lt_f suites)" != none ] || [ -n "$(lt_f command)" ] || LT_ON=" — $(line_quick_words)"
+          *) LT_ON=""; [ "$(lt_f suites)" != none ] || [ -n "$(lt_f command)" ] || { [ -n "$LT_QW" ] || LT_QW="$(line_quick_words "$POKER_RUN_PLAN")"; LT_ON=" — $LT_QW"; }
              case "$(lt_f kind)" in queue|record) [ -n "$LT_SEED" ] || tick_owe LANDED "$(lt_f row)" "mark its task completed: TaskUpdate, then TaskList" "LANDED $(lt_f row) $(lt_f commit)${LT_ON}" "$(lt_f commit)" ;; esac ;;
         esac
         tick_told "$LT_EV"

@@ -1000,22 +1000,19 @@ _card_runnable_or_refuse() {  # <plan path> — returns when the plan can run, e
 
 _card_floor() {  # [<plan path>] -> the plan's regression: value, or "not declared"
   local v
-  v="$(plan_regression "${1:-}")"
+  v="$(plan_regression_at "${1:-}")"
   printf '%s' "${v:-not declared}"
 }
 
-# One line: the scale's regression cell `(scale default)`, or with a `regression-override:` line the plan's value
-# `(overridden)`, anything but `no` reading `yes`.
+# One line: the plan's value, else the scale's regression cell, and what it does: `(scale default)`, `(overridden)`
+# with a `regression-override:` line, else `(set)`.
 _card_regression_line() {  # <scale> [<plan>] -> the line; returns 1 on a word that is no scale
-  local scale="$1" plan="${2:-}" d v
+  local scale="$1" plan="${2:-}" d v t="(set)" w="the whole suite follows the merges"
   d="$(scale_cell "$scale" regression 2>/dev/null)" || return 1
-  if [ -n "$(plan_frontmatter_get "$plan" regression-override)" ]; then
-    v="$(plan_regression "$plan")"
-    [ "$v" = "no" ] || v=yes
-    printf 'regression %s  (overridden)\n' "$v"
-  else
-    printf 'regression %s  (scale default)\n' "$d"
-  fi
+  v="$(plan_regression_at "$plan")"; v="${v:-$d}"
+  if [ -n "$(plan_frontmatter_get "$plan" regression-override)" ]; then t="(overridden)"; elif [ "$v" = "$d" ]; then t="(scale default)"; fi
+  case "$v" in no) w="no whole suite runs" ;; end) w="the whole suite runs once the last build task has merged" ;; esac
+  printf 'regression %s: %s  %s\n' "$v" "$w" "$t"
 }
 
 # ── Per-batch width against the rung: a batch is the rows at one depth of `units_edges`; its count is

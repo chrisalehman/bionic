@@ -108,11 +108,16 @@ follow_timed_said() {
   fi
 }
 
+# follow_waits <plan> <regression> -> 0 at `end` with a build task open.
+follow_waits() { [ "$2" = end ] && bionic_need gate.sh gate_build_open && gate_build_open "$1"; }
+
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
-# the build is quiet and F owes a timed run with no result; 1 when none is owed.
+# the build is quiet and F owes a timed run with no result; 1 when none is owed or it waits.
 _follow_due() {
-  local h rc t
-  bionic_need run.sh plan_regression && [ "$(plan_regression "$1")" != no ] && bionic_need proof.sh proof_branch_head || return 1
+  local h rc t w
+  bionic_need run.sh plan_regression_at && w="$(plan_regression_at "$1")" && [ "$w" != no ] \
+    && bionic_need proof.sh proof_branch_head || return 1
+  ! follow_waits "$1" "$w" || return 1
   h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] || return 1
   _follow_command "$2" "$h" || return 1
   follow_result "$1" "$h" "$(_wt_proofs_path "$2" "$1")" >/dev/null; rc=$?
@@ -352,18 +357,20 @@ follow_proven() {
 
 # follow_said <plan> <root> -> one line: the newest version, the newest proven one and the follower's state.
 follow_said() {
-  local h p s w
-  bionic_need run.sh plan_regression || return 1
+  local h p s w a
+  bionic_need run.sh plan_regression_at || return 1
   h="$(line_head "$1" 2>/dev/null)" || h=""
   [ -n "$h" ] || { printf 'unverified: the working branch has no head\n'; return 0; }
-  if [ "$(plan_regression "$1")" = no ]; then printf 'newest %.8s · no follower (regression: no, Step 0)\n' "$h"; return 0; fi
+  a="$(plan_regression_at "$1")"
+  if [ "$a" = no ]; then printf 'newest %.8s · no follower (regression: no, Step 0)\n' "$h"; return 0; fi
   p="$(follow_proven "$1" "$2" "$h")"
   s="$(follow_state "$1" "$2" "$h")"
   case "$s" in
     running\ *) s="${s#running }"; w="the follower runs at ${s:0:8}" ;;
     red\ *) set -- $s; w="red at ${2:0:8} on ${3//,/, }" ;;
     green\ *) w="green at ${h:0:8}" ;;
-    *) w="the follower not started" ;;
+    *) w="the follower not started"
+       ! follow_waits "$1" "$a" || w="the whole run waits for the last build task to merge (regression: end, Step 0)" ;;
   esac
   [ -n "$p" ] || p=none
   printf 'newest %.8s · proven %.8s · %s\n' "$h" "$p" "$w"
