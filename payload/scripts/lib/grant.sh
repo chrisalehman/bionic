@@ -665,10 +665,8 @@ grant_gh_call() {
   _grant_gh_words "$@"
 }
 
-# _grant_gh_reads <words after gh> -> 0 when the call only reads; the one list of gh calls that pass unasked, every
-# other gh call asks as a host change. Read from gh 2.97.0 (`gh help reference`): a read looks, lists, downloads or
-# checks out, and changes nothing on the host. The five groups pr, issue, release, repo and api were reserved whole
-# before this list stood alone, so a read of one stays reserved.
+# _grant_gh_reads <words after gh> -> 0 when the call only reads: the one list (gh 2.97.0) that passes unasked.
+# Else it asks; reads of pr, issue, release, repo, api stay reserved.
 _grant_gh_reads() {
   local m=""
   if [ "$GRANT_GH_SUB" = api ]; then

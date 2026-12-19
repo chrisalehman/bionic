@@ -401,9 +401,8 @@ expect_eq "G8.miss2 …and is deny-fix, never allow" "deny-fix" "$(kind "$G8_MIS
 expect_eq "G8.none no reserved row and no table miss was allowed" "" "$G8_ALLOWS"
 expect_eq "G8.badcat an unknown category is malformed input, rc 2" "2" \
   "$(dec lead "$LEAD_FACTS" "" "secrets" >/dev/null; printf '%s' "$CALL_RC")"
-# fails-when: a host call that only reads is read as a change, so the table of acts asks the person for it; a change is
-# read as a read, so it runs unasked; git subtree push is not read as leaving the machine; or knowing a read from a
-# change moves a category, so the grant covers another set of commands (G8.host2).
+# fails-when: a host read asks, a change (a gh write of any group, an unknown gh command) runs unasked, subtree push is
+# no push, or a read moves a category (G8.host2).
 G8_HOST="gh release create v1.0.0|change
 gh api -X POST repos/o/r/git/refs -f ref=refs/tags/v1 -f sha=abc|change
 gh api --method=PATCH repos/o/r|change
@@ -432,8 +431,6 @@ while IFS='|' read -r what want; do
   expect_eq "G8.host2 …and grant_reserved still reads it as leaving the machine" "leaves-the-machine" "$(call grant_reserved Bash "$what")"
 done <<< "$G8_HOST"
 expect_eq "G8.host3 a command that leaves no machine changes no host" "none|" "$(g8_host 'git status')|$(call grant_reserved Bash 'git status')"
-# fails-when: a gh command outside pr, issue, release, repo and api that changes the host runs unasked, a read of the
-# installed gh (2.97.0) asks, or a gh command the list of reads does not know passes.
 G8_GH="gh agent-task create x|change
 gh agent-task list|none
 gh alias set co 'pr checkout'|change
