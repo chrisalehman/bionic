@@ -218,15 +218,15 @@ expect_eq "1c: …written after the continuation's line and before step 9's" "co
 expect_eq "1e: …and no task branch of the run remains, each read from a tree fact that holds no path" "" \
   "$(fixture_git "$P1" for-each-ref --format='%(refname)' refs/heads/wt/)"
 expect_eq "1e2: …the close names both as deleted, in one line" "yes" "$(contains "$CO_OUT" "worktree-removed: wt/01-x, wt/01-y")"
-# fails-when: the close deletes task branches and prints no way back, prints one a branch cannot run alone, names a branch with another
-# commit than the one it stood at, or prints a line that does not put the branch back where it stood when run as printed.
-P1_UNDO="$(printf '%s\n' "$CO_OUT" | /usr/bin/grep '^close-out: undo: ' | sed 's/^close-out: undo: //')"
-expect_eq "1e3: …and prints its way back: one line of words, then one command a deleted branch, naming it with the commit it stood at" "3|0|yes|yes" \
-  "$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep -c .)|$(printf '%s\n' "$P1_UNDO" | sed -n 1p | /usr/bin/grep -c 'git ')|$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep -qxF "git branch wt/01-x $P1_BX" && echo yes)|$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep -qxF "git branch wt/01-y $P1_BY" && echo yes)"
+# fails-when: the close deletes task branches and prints no way back, one a branch cannot run alone, a commit other than the branch
+# stood at, or a command that does not put the branch back as printed.
+P1_UNDO="$(printf '%s\n' "$CO_OUT" | sed -n 's/^close-out: undo: //p')"
+p1_has() { printf '%s\n' "$P1_UNDO" | /usr/bin/grep -qxF "$1" && echo yes; }
+expect_eq "1e3: …and prints its way back: a line of words, then a command a deleted branch, with the commit it stood at" "3|0|yes|yes" \
+  "$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep -c .)|$(printf '%s\n' "$P1_UNDO" | sed -n 1p | /usr/bin/grep -c 'git ')|$(p1_has "git branch wt/01-x $P1_BX")|$(p1_has "git branch wt/01-y $P1_BY")"
 P1_BACK="$SANDBOX/p1-back"; rm -rf "$P1_BACK"; cp -R "$P1" "$P1_BACK"
 P1_GONE="$(branch_exists "$P1_BACK" wt/01-x)|$(branch_exists "$P1_BACK" wt/01-y)"
-while IFS= read -r p1_cmd; do ( cd "$P1_BACK" && eval "$p1_cmd" ) >/dev/null 2>&1; done \
-  <<< "$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep '^git branch ')"
+while IFS= read -r p1_cmd; do ( cd "$P1_BACK" && eval "$p1_cmd" ) >/dev/null 2>&1; done <<< "$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep '^git branch ')"
 expect_eq "1e4: …and each command, run alone as printed in a copy of the world, puts its branch back at its commit" "no|no|$P1_BX|$P1_BY" \
   "$P1_GONE|$(fixture_git "$P1_BACK" rev-parse wt/01-x 2>/dev/null)|$(fixture_git "$P1_BACK" rev-parse wt/01-y 2>/dev/null)"
 expect_eq "1f: …and git lists no prunable worktree entry, the close naming what it pruned" "0|yes" \
