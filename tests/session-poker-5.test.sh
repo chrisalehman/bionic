@@ -248,7 +248,8 @@ expect_eq "RD-8 …and two more ruled, of 10 and 5 minutes, beside a goal ask: t
 
 section "§GRANTS: a decision's ask states its options; decisions rule takes the person's option on the command, and a granted approval keeps the grant's text under its own field"
 # fails-when: the ask states an answer twice; the rule takes words, rules with no option or one its ask lacks; an
-# approval is written for another option or the orchestrator's call; the grant's text is recorded as the person's word.
+# approval is written for another option or the orchestrator's call; the grant's text is recorded as the person's word;
+# a second approve size-room replaces the standing room, so the room is raised with no prompt (GR-7b).
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
 gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" --options 2; GR_P=$RC; }
@@ -272,12 +273,19 @@ poke "$RG" decisions rule D6 --option 2; GR_6="$RC|$(grep -c '|ev=approval|key=s
 expect_eq "GR-6c …and D6's option 2 rules D6, granting it" "0|1" "$GR_6"
 expect_contains "GR-6d …the ruling names the option it took (GR-6c read the same output)" "ruled: D6 · option 2" "$OUT"
 R7="$(make_repo room)"; P7="$(s34_plan "$R7" 4)"; L7="$(run_log "$P7")"
-sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$P7" > "$P7.t"; mv "$P7.t" "$P7"
+sed -e 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' -e 's/^intent: bugfix$/&\
+working-branch: wave\/01-fixture/' "$P7" > "$P7.t"; mv "$P7.t" "$P7"
+git -C "$R7" checkout -q -b wave/01-fixture; git -C "$R7" commit -q --allow-empty -m 'the first head'
 gr_asked "$R7" "$P7"; poke "$R7" approve size-room 3000; GR_R="$RC"
 poke "$R7" approve size-room --to 3,000; GR_R="$GR_R|$RC|$(grep -c '|key=size-room|' "$L7")"
 poke "$R7" approve size-room --to 3000
 expect_eq "GR-7 approve size-room takes the room after --to, a whole number, and records it: a bare number or one with a comma is the usage error" "2|2|0|0|1|3000 $GIT_AUTHOR_NAME" \
   "$GR_R|$RC|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|.*n=3000|" "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
+git -C "$R7" commit -q --allow-empty -m 'a later head'; gr_asked "$R7" "$P7"
+poke "$R7" approve size-room --to 99999
+expect_eq "GR-7b a second room, at a later head of the working branch with its ask open, is refused (exit 1) naming the raise, which asks; the log holds the one room, which still reads 3000" \
+  "1|1|1|3000 $GIT_AUTHOR_NAME" \
+  "$RC|$(grep -c 'approve raise size-room --to <n> --adds <minutes>' <<< "$OUT")|$(grep -c '|key=size-room|' "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
 gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b --adds 0)"
 gr_put D4; expect_eq "GR-4 an option passed with no --option is the usage error (exit 2): nothing ruled" "0|2|0|0" "$(gr_rule D4 1)|$(grep -c '|d=D4|verb=ruled|' "$LG")"
 for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b' '1=size-room:room to 22,000' '1=size-room:22,000 characters'; do
@@ -990,7 +998,8 @@ section "§CLOSER: every kind of question the program opens has one row in the t
 # fails-when: the program opens a kind of question with no row in lib/owed.sh's OWED_CLOSERS, or opens one for a second
 # return or a deferral carried again; the row of a kind names another command than the one that closes it; the sheet
 # prints a question with no ask-closes: line, or one that names another key; asks close closes a key that is not open,
-# a decision, or takes no reason.
+# a decision, or takes no reason; a returning fix refused for want of its call, or added on it, leaves a question for it
+# on the register (CL-1c, its control CL-1d).
 # cl_kinds <root> -> the kind of each question the sources under <root> open, one a line: the key literals beside an
 # owed_open or proof_owed open call (two lines before it to one after), then the makers of keys by name.
 CL_AWK='
@@ -1040,6 +1049,20 @@ cl_open() { OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owe
 cl_ask() { sp_answers watch:x "$PEX" "$REX"; }
 cl_open
 expect_eq "CL-4 precondition: a watch's question watch:x is open, its answer go" "go" "$(cl_ask)"
+cl_reg() {  # <row> -> `<questions on the register>:<those naming the row>`
+  OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_list' _ "$SP_SCR/lib" |
+    awk -F'\t' -v r="$1" 'NF { n++ } index($0, r) { m++ } END { printf "%d:%d", n, m }'
+}
+fx_sec T31 'follows: T28' "remedy: $FC_REM"
+ex_add T31 lib/shared.sh 'review S2 on'; CL_1C="$RC|$(cl_reg T31)"
+op_reply '{\"ok\": true}'; fc_call T31; CL_1C="$CL_1C|$RC|$(fc_born T31)|$(cl_reg T31)"
+expect_eq "CL-1c a returning fix added with no call is refused (exit 1), then born on the call (exit 0); after each the register holds its one question, watch:x, and none for the fix" \
+  "1|1:0|0|1|1:0" "$CL_1C"
+OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers - fourth-fix:T31 "fourth fix: T31" "may T31 go?"' _ "$SP_SCR/lib"
+CL_1D="$(cl_reg T31)"
+OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_close fourth-fix:T31 control' _ "$SP_SCR/lib"
+expect_eq "CL-1d control: a question for the fix planted on the register is read, so CL-1c would go red; closed again, none stands" \
+  "2:1|1:0" "$CL_1D|$(cl_reg T31)"
 poke "$REX" sitrep
 CL_ASK="$(outg '^ask: key=watch:x ')"; CL_NEXT="$(printf '%s\n' "$OUT" | /usr/bin/grep -A1 '^ask: key=watch:x ' | tail -1)"
 expect_eq "CL-4b the situation report prints the question, and on the next line the command that closes its kind" \
