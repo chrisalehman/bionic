@@ -183,7 +183,8 @@ expect_eq "ip0 precondition: the floor's log counts 2/3 with a.test.sh red, and 
 fc_page --preview; IP_CARD="$(ip_line)"
 expect_nonempty "ip1 precondition: the card renders its whole-suite line" "$IP_CARD"
 expect_contains "(ip1) the Tests line reads no whole run at <h8>: in its place 2/3 at <F8>, 2 landings since; red there: a.test.sh not since, though T5 landed green on it" "whole suite: $IP_WANT" "$IP_CARD"
-expect_eq "(ip2) the whole suite is marked ✖️ while a red of the floor stands, whatever landed green on it since" "✖️ whole suite: $IP_WANT" "$IP_CARD"
+expect_eq "(ip2) the whole suite is marked ✖️ while a red of the floor stands, whatever landed green on it since, and names the fix row it owes" \
+  "✖️ whole suite: $IP_WANT · needs: the pass — a fix row for a.test.sh, then the follower's green run of a version past it" "$IP_CARD"
 IP_M="$TMPROOT/ip-mut"
 fc_copy "$IP_M"
 ip_mutant() {  # <sed program> -> the copy's proof.sh is the real one under <sed program>; prints 1 when that changed it

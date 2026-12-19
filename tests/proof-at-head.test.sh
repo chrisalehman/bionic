@@ -71,7 +71,7 @@ expect_nonempty "ONE-3 precondition: the scorecard's state is read off its corre
 P1_WANT="no whole run at ${P1_H:0:8}: in its place ?/? at ${P1_F:0:8}, 2 landings since; red there: notify.test.sh not since; rehearsal-failed-review.test.sh not since; shell-lint.test.sh not since; sitrep.test.sh not since"
 expect_eq "ONE-5 the card and the scorecard print one state: the run at F in the head's place, each of its reds not since, though both landings were green on them" \
   "one: $P1_WANT" \
-  "$(pah_one "$(pah_card_state "$P1_CARD")" "$(pah_score_state "$P1_SCORE")")"
+  "$(pah_one "$(pah_card_state "$P1_CARD" | sed 's/ · needs: .*//')" "$(pah_score_state "$P1_SCORE")")"
 expect_eq "ONE-6 …and the card marks it red, as ONE-16 marks a covered one green" "✖️" "$(pah_card_mark "$P1_CARD")"
 
 
