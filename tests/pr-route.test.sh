@@ -643,7 +643,7 @@ expect_eq "CR-5 prose past the correction keeps it: release exits 0, the remote 
 cr_edit CHANGELOG.md sed 's/corrected\.$/corrected twice./'; CR_H="$(prr_head)"
 prr_publish
 expect_eq "CR-6 a second change to the entry, unrecorded, is no correction: release approves that head itself and pushes it (exit 0)" \
-  "0|$CR_H|1" "$DOOR_RC|$(cr_remote)|$(/usr/bin/grep -c "|ev=approval|key=release|head=$CR_H|" "$L" | tr -d ' ')"
+  "0|$CR_H|1" "$DOOR_RC|$(cr_remote)|$(/usr/bin/grep -c "|ev=approval|key=release|.*|head=$CR_H|" "$L" | tr -d ' ')"
 
 # Each change below stands alone past the approved head.
 cr_refused() {  # <label> <words the refusal names> -> correction refused naming them, no event

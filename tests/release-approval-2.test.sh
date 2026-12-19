@@ -17,6 +17,7 @@ ck_ans() {
   esac
 }
 fc_c8() { poke "$RFC" current 8 --check; }
+ag_confirm() { fc_on_log owed_answers_of "row:AC-1.1" "$PFC" "$RFC" | grep ' confirm$'; }
 fc_mu() { fc_lib 'proof_merge_ask "$2" "$3" "$4"; echo "rc=$?"' "$1" | paste -sd'|' -; }  # <head> -> its line, then rc=
 fc_fj() { fc_lib '_proof_floor_judge "$2" "$3" "$4"' "$FC_R"; }
 fc_regline() { printf '%s\n' "$OUT" | /usr/bin/grep -E '^regression	'; }
@@ -463,8 +464,8 @@ fc_c8
 expect_eq "TASK-3 with the card unanswered, current 8 --check refuses (exit 0: would refuse), naming the row awaiting its person" "1|yes" "$(ck_ans)|$(fc_has "$OUT" 'AC-1.1 awaits its person')"
 expect_contains "TASK-4 …and the close refuses on it" "facts: WOULD REFUSE — no approved: release line names a head" "$(fc_close)"
 fc_approved; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_R|")"
-fc_c8
-expect_eq "TASK-5 the release approved at the head, as release records it (exit 0), current 8 --check is admitted" "0|1|0" "$FC_TR|$(ck_ans)"
+fc_typed_id "$(ag_confirm)" 60000000-0000-4000-8000-000000000005; fc_ap AC-1.1; fc_c8
+expect_eq "TASK-5 the release approved at the head, as release records it (exit 0), and AC-1.1 confirmed: current 8 --check is admitted" "0|1|0" "$FC_TR|$(ck_ans)"
 expect_eq "TASK-6 …and the close reads every fact holding" "facts: every fact the run owes holds at $FC_R" "$(fc_close)"
 FC_TF="$(s57_commit "$RFC" lib/x.sh 'T5: a fix past the approval')"
 printf 'question: adversarial\nresult: fail\nscope: whole\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the value is lost\nsentence: 1 the value you saved is lost\n\nwhat the reader found\n' \
@@ -476,8 +477,10 @@ fc_c8
 expect_eq "TASK-7 a fix past the approved head, its review failing: current 8 refuses on the review alone (exit 0: would refuse), and the card drawn there puts the release again (exit 0)" \
   "1|1|0|0|1" "$(ck_ans)|$(printf '%s\n' "$OUT" | gc '^review	adversarial	.*failing')|$(printf '%s\n' "$OUT" | gc 'approved for release')|$FC_TK"
 expect_contains "TASK-8 …with no reply the close refuses, naming both heads" "the working head ${FC_TF:0:12} is not the head the user approved for release, ${FC_R:0:12}" "$(fc_close)"
-fc_approved; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_TF|")"; fc_c8
-expect_eq "TASK-9 the release approved again at the fix's head (exit 0); current 8 --check and the close pass" \
+fc_approved; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_TF|")"
+printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=%s|said=waive|at=2026-10-12T15:10:00Z\n' "$FC_TF" "$GIT_AUTHOR_NAME" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+fc_typed_id "$(ag_confirm)" 60000000-0000-4000-8000-000000000009; fc_ap AC-1.1; fc_c8
+expect_eq "TASK-9 the release approved again at the fix's head (exit 0) and its failing review waived; current 8 --check and the close pass" \
   "0|1|0|facts: every fact the run owes holds at $FC_TF" "$FC_TR|$(ck_ans)|$(fc_close)"
 fc_reset
 fc_retype; fc_unpage "$FC_REC/adversarial-fail.md"
@@ -540,7 +543,6 @@ ag_rounds() { fc_on_log owed_rounds "row:AC-1\.1" "$PFC" "$RFC" | cut -f2,3 | pa
 fc_page; AG_N="$(ag_rounds)"
 expect_eq "AGREE-A5a (st9b) the card's acting render opens the row: ask it puts, one round over two renders" "1	open" "$AG_N"
 ag_c() { fc_ap AC-1.1; AG_C="$AG_C|$RC|$(fc_appr AC-1.1 | grep -c .)"; }
-ag_confirm() { fc_on_log owed_answers_of "row:AC-1.1" "$PFC" "$RFC" | grep ' confirm$'; }
 fc_unpage; fc_plan "$AG_S" "" fc_task; AG_C=; ag_c; fc_page; fc_typed_id "$(ag_confirm)" 60000000-0000-4000-8000-000000000003; ag_c
 expect_eq "AGREE-A5c a confirmation is refused with no ask open, and taken once the card opens row:AC-1.1, closing it" "|1|0|0|1|1	closed" "$AG_C|$(ag_rounds)"
 fc_retype; fc_unpage "$FC_REC"/ag-fail.md*

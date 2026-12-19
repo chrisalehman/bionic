@@ -69,6 +69,8 @@ expect_eq "RO-2 reopen (exit 0) reads the run as it did before the end, by the r
 poke "$RRO" end; RO_E="$RC"; poke "$RRO" reopen
 expect_eq "RO-3 a second end and reopen read the same: two ends, each cancelled, and the run open" "0|0|2|2|$RO_BEFORE" \
   "$RO_E|$RC|$(/usr/bin/grep -c '|ev=abandon|' "$ROL")|$(/usr/bin/grep -c '|ev=cancel|of=abandon|' "$ROL")|$(ro_step)"
+ro_ask() { bash -c '. "$1/payload/scripts/lib/loader.sh" && bionic_need acts.sh acts_ask && acts_ask "bash hooks/session-poker.sh $2" >/dev/null; echo $?' _ "$BIONIC_SCRIPTS_DIR" "$1"; }
+expect_eq "RO-4 the table of acts asks before release (0) and holds end and reopen free (1)" "0|1|1" "$(ro_ask 'release 1.0.0')|$(ro_ask end)|$(ro_ask reopen)"
 
 section "Section 37: the release fills once its waits are met, at any step; task-add keeps author text byte for byte"
 R37A="$(make_repo s37-held)"; new_roster "$R37A"
