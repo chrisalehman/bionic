@@ -31,9 +31,8 @@
 #
 # Admission takes the head of the order (whole when nothing admitted is unfinished, then landing, work,
 # follow, each by asked, then id) while gate_usage fits the share and the busy cores, faded promises and
-# its own fit `_gate_share_cores`. Follow is the whole suite's run file by file: a merge's check and an
-# agent's test go first, so the run takes what they leave. Unknown memory admits only into an idle gate;
-# a whole request runs alone. Time is `_res_now`. Bash 3.2.
+# its own fit `_gate_share_cores`. Follow is the whole suite's run file by file, after a merge's check and
+# an agent's test. Unknown memory admits only into an idle gate; a whole request runs alone. Bash 3.2.
 #
 # [WALL: tests/gate.test.sh]
 
@@ -394,7 +393,7 @@ _gate_promise() {
 #   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines
 #   _G_WAIT  waiting      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
 #   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"
-#   _G_EBB   "E:<promise>:<admitted>:<ended>" of requests but whole ended in the last minute
+#   _G_EBB   "E:<promise>:<admitted>:<ended>" lines, ended this minute, whole aside
 # It removes spent leases, reaps, ends finished landing requests, and prunes closed ones past the keep.
 _gate_scan() {
   local f id row keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=()
@@ -521,7 +520,7 @@ _gate_reading() {  # the memory reading as a whole number, -1 when unknown
   printf '%s' "$r"
 }
 
-_gate_idle() {  # <reading> [<load>] — under the lock, after a scan: the idle file, kept current; _G_IDLE, _G_IDLE_LOAD
+_gate_idle() {  # <reading> [<load>] — under the lock, after a scan: the idle file, kept current
   local v='' l=''
   { { read -r v; read -r l; } < "$_GD/idle"; } 2>/dev/null
   if [ "$_G_UNF" -eq 0 ] && [ "$1" -ge 0 ]; then
@@ -546,9 +545,8 @@ gate_usage() {
 }
 
 # _gate_faded <now> <busy> [ebb] — after a scan: each admitted promise times max(0, 1 - (now - admitted)
-# / 60), what the 1-minute load does not carry yet; whole while a reading is unknown. With ebb,
-# "<busy>|<faded>": the busy reading less what each request ended in the last minute still leaves in it,
-# its promise times the part of a minute it ran times the part of a minute left, never under the idle load.
+# / 60), what the 1-minute load does not carry yet; whole while a reading is unknown. With ebb, "<busy>|<faded>",
+# busy less what requests ended this minute still leave in it, never under the idle load.
 _gate_faded() {
   printf '%s%s' "${_G_PROM:-}" "${3:+${_G_EBB:-}}" | awk -F: -v now="$1" -v busy="$2" -v ebb="${3:-}" -v idle="${_G_IDLE_LOAD:-}" '
     function num(v) { return v ~ /^[0-9]+(\.[0-9]+)?$/ }

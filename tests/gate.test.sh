@@ -840,10 +840,9 @@ cd "$WH_HERE" || exit 1
 reap
 
 section "§TAIL — the load the 1-minute average still carries from a request ended in the last minute is taken off the reading, never under the idle load"
-# One request of 4 cores is planted ended, the load 7.0 past the limit of 6.4 on 8 cores, and a follow file asks alone.
-# fails-when: the tail not taken off, so the file waits (TL.1); taken off past its minute (TL.2), or whole for a run
-# shorter than a minute (TL.3), or under the idle load kept (TL.4), or for a whole run's promise of the room (TL.5).
-tail_row() {  # <name> <kind> <admitted> <ended> <idle load> -> the ask's rc
+# fails-when: a tail not taken off (TL.1), or taken past its minute, whole for a short run, under the idle load or
+# for a whole run (TL.2 to TL.5).
+tail_row() {  # <name> <kind> <admitted> <ended> <idle load>: one ended request of 4 cores, load 7.0 on 8 cores
   fresh "tail-$1"; world_machine 8 8192 30 7.0; world_cost k 30; mkdir -p "$BIONIC_GATE_DIR/requests"
   printf 'key=p\nkind=%s\nwho=%s:p\ntree=%s\nasked=%s\nholder=1:1\nadmitted=%s\npromise=0:4:200\nended=%s\nrc=0\n' \
     "$2" "$WORLD_SID" "$D" "$3" "$3" "$4" > "$BIONIC_GATE_DIR/requests/1"
@@ -855,9 +854,8 @@ expect_eq "TL.1-5 ended 10 s ago after 190 s: admitted; 70 s ago, after 10 s, ov
 reap
 
 section "§ANY-MACHINE — memory limits every file of the run, a store with no costs starts it, and a machine under one file still runs one at a time"
-# fails-when: a follow file admitted over the memory share while cores are free (AM.1); the suite cost not promised with no
-# cost kept, so the run starts past the limit (AM.2); a lone file waiting for one whole core free, so a machine whose
-# limit is under one file never starts (AM.3).
+# fails-when: a file admitted over the memory share (AM.1); no promise with no cost kept (AM.2); a lone file waiting for a
+# whole core free (AM.3).
 fresh am-mem; world_machine 8 8192 70 0.3
 HOLD=1 ask_bg m1 follow m1.test.sh 0; wait_for 20 has m1.rc
 expect_eq "AM.1 8 GB at 70% used: a file of the run is admitted; a second at 85% waits with cores free, and at 70% is admitted (m1|85%|70%)" \
