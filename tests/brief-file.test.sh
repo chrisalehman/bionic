@@ -510,13 +510,12 @@ poke "$KS" brief T7 ks-T7
 expect_eq "KS-7b a section written after a bare birth is refused (exit 1), as differing from that birth" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | grep -c "T7's section differs from the one born at task-add")"
 
-# A row registered after approval, its section edited, then shown by plan-amend and approved on the person's answer
-# typed after that ask: the born sum is read only while the approved text lacks the row, so the amended section renders.
+# A row registered after approval, its section edited, then shown by plan-amend and approved by the person after that
+# ask: the born sum is read only while the approved text lacks the row, so the amended section renders.
 sed -i.bak 's/^Rulings: the words at birth\.$/Rulings: the words amended after birth./' "$KSP" && rm -f "$KSP.bak"
 poke "$KS" brief T5 ks-T5; KS_V="$RC"
 BIONIC_NOW_EPOCH=1767261600 poke "$KS" plan-amend; KS_V="$KS_V|$RC"
-said_as typed "$KS" approved
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$KS" approve plan; KS_V="$KS_V|$RC"
+poke "$KS" approve plan; KS_V="$KS_V|$RC"
 poke "$KS" brief T5 ks-T5
 expect_eq "KS-8 a born row edited is refused (exit 1); shown (exit 0) and approved (exit 0) it renders (exit 0), with its amended words" \
   "1|0|0|0|1" "$KS_V|$RC|$(grep -c '^Rulings: the words amended after birth\.$' "$KSBD/ks-T5.md")"

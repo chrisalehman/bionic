@@ -241,7 +241,7 @@ fc_plan "$(fc_floor "$FC_B")" '/|ev=approval|key=step3|/d'; printf 'run/v1|ev=ap
 expect_eq "UA-1b approve release is no verb (exit 2), naming release <version>; the plan's repeat answers already done (exit 0); the plan unchanged by either" "2|$FC_S0|yes|0|$FC_S1" "$FC_UA1|$RC|$(cksum < "$PFC")"
 fc_plan "$FC_GOOD" 's/| approval:merge |/| approval:merge, approval:size-room |/'; fc_page
 expect_eq "UA-2 a size room an open row waits on is no numbered answer: the card names the command that states it" "0|yes|0" \
-  "$FC_RC|$(fc_has "$(fc_out fc_flat)" 'reply "size-room <n>"')|$(fc_keys | gc size-room)"
+  "$FC_RC|$(fc_has "$(fc_out fc_flat)" 'approve size-room --to <n> records it')|$(fc_keys | gc size-room)"
 fc_retype
 fc_unpage "$FC_SEED"
 
