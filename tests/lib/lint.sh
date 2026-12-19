@@ -664,7 +664,7 @@ lint_onehome() {
 # of a site, and the rule in words. A site is a line that is no comment. `<refusal>` stands for a refusal's opening: a
 # WARN line refuses nothing. A refusal says its sentence through lib/loader.sh, so the call is a site too.
 ONCE_POKER="hooks/session-poker.sh hooks/poker"
-ONCE_LIBS="payload/scripts/lib/loader.sh payload/scripts/lib/line.sh payload/scripts/lib/proof.sh payload/scripts/lib/said.sh
+ONCE_LIBS="payload/scripts/lib/loader.sh payload/scripts/lib/line.sh payload/scripts/lib/proof.sh
   payload/scripts/lib/worktree.sh payload/scripts/lib/reader.sh payload/scripts/lib/time.sh payload/scripts/lib/walls.sh
   payload/scripts/lib/units.sh payload/scripts/card.sh payload/scripts/close-out.sh payload/scripts/spawn-worktree.sh
   hooks/poker/judge.sh hooks/preflight-probe.sh"
@@ -681,7 +681,7 @@ say-unloaded	1	payload/scripts/lib/loader.sh	@libs	(could not|cannot) be loaded|
 poker-unread	1	hooks/session-poker.sh	hooks/session-poker.sh	[$][(]bionic_unread[ ]	the poker says a failed read through loader.sh in one helper
 poker-unwritten	1	hooks/session-poker.sh	hooks/session-poker.sh	[$][(]bionic_unwritten[ ]	the poker says a failed write through loader.sh in one helper
 poker-unloaded	1	hooks/session-poker.sh	hooks/session-poker.sh	[$][(]bionic_unloaded[ ]	the poker says an unloaded library through loader.sh in one helper
-user-name	1	payload/scripts/lib/said.sh	@facts	git .*config user[.]name 2>	git's user name is read once, by person_name
+user-name	1	payload/scripts/lib/loader.sh	@facts	git .*config user[.]name 2>	git's user name is read once, by person_name
 clock	1	payload/scripts/lib/time.sh	@facts	date (-u )?[+]%s|time_local -1 %s	the machine's clock is read once, by clock_epoch
 events-cat	0	-	@facts	reader_events\(\) \{ cat[ ]	a named log's events are read through reader_lines, never by cat
 agents-now	1	payload/scripts/lib/agents.sh	@facts payload/scripts/lib/agents.sh	[$]1 == "stopped"	the agents now running are worked out once, by live_agents_now

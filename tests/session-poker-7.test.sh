@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — shard 7, the second part of shard 5: §STANDING, §ACT-USAGE, §SILENT, §AGAIN-ASK,
+# Tests for hooks/session-poker.sh — shard 7, the second part of shard 5: §STANDING, §ACT-USAGE, §AGAIN-ASK,
 # §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §QUEUE-STATUS, §DIAGNOSE,
 # §LOOP-STOP. Its setup is tests/session-poker-5.prelude.sh, shared with session-poker-5.test.sh.
 
@@ -14,18 +14,17 @@ section "§STANDING: instruct records a standing instruction, its words, as one 
 RST="$(make_repo standing)"; STG_P="$(s34_plan "$RST" 4)"
 ST_LOG="$(run_log "$STG_P")"
 st_ev() { /usr/bin/grep -c '|ev=instruct|' "$ST_LOG" 2>/dev/null; }
-said_as typed "$RST" 'thanks'
-spoke "$RST" instruct; ST_Q="$RC|$(st_ev)"
+poke "$RST" instruct; ST_Q="$RC|$(st_ev)"
 expect_eq "ST-0 instruct with no words is its usage error (exit 2): no instruct event" "2|0" "$ST_Q"
-spoke "$RST" instruct push as the named account only
+poke "$RST" instruct push as the named account only
 expect_eq "ST-1 the words passed are given (exit 0): one instruct event, I1, carrying them" "0|1" \
   "$RC|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I1|said=push as the named account only|' "$ST_LOG")"
-spoke "$RST" instruct 'keep each reply under ten lines'
+poke "$RST" instruct 'keep each reply under ten lines'
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
 poke "$RST" instruct dispose I2 file --by D2
 expect_eq "ST-5 a disposal takes no --by (exit 2)" "2" "$RC"
-spoke "$RST" instruct 'go on | stop'
+poke "$RST" instruct 'go on | stop'
 expect_eq "ST-8 instruct takes words holding a bar, as ¦" "0|1" "$RC|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")"
 
 section "§ACT-USAGE: an act passed words it takes none of is its usage error"
@@ -33,48 +32,28 @@ section "§ACT-USAGE: an act passed words it takes none of is its usage error"
 RCY="$(made_repo act-usage)"; s34_plan "$RCY" 4 >/dev/null; git -C "$RCY" branch wave/01-fixture
 CY_U=""; for a in 'end words' 'instruct lift I1 words'; do
   # shellcheck disable=SC2086  # each case's words split as the verb's operands
-  spoke "$RCY" $a; CY_U="$CY_U$RC "; done
-spoke "$RCY" check-from 'the person said so'; CY_U="$CY_U$RC "
+  poke "$RCY" $a; CY_U="$CY_U$RC "; done
+poke "$RCY" check-from 'the person said so'; CY_U="$CY_U$RC "
 expect_eq "CY-10 an act passed words it takes none of is its usage error (exit 2)" "2 2 2 " "$CY_U"
 
-section "§SILENT: no verb that records an answer, nor any act, prints the person's words"
-# fails-when: a recorder, an act or a refusal prints the message it read on stdout or stderr.
-RSL="$(made_repo silent)"; SLP="$(s34_plan "$RSL" 4)"; SLL="$(run_log "$SLP")"; git -C "$RSL" branch wave/01-fixture
-LOG_AT=2026-01-01T10:00:00Z poke "$RSL" decisions put D1 'the first' --holds none --options 2
-SL_W='zebra-17 hold on, I do not understand'; SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RSL" "$SL_W"
-sl_asks() { /usr/bin/grep -c '|ev=ask|' "$SLL"; }
-SL_OUT=""; SL_RC=""; sl() { spoke "$RSL" "$@"; SL_OUT="$SL_OUT$OUT"; SL_RC="$SL_RC$RC "; }
-sl approve plan; sl approve D1; sl decisions rule D1; sl waive evidence; sl waive AC-1.1; sl approve raise fix-cap --adds 5
-SL_A="$(sl_asks)"; SL_RC=""
-sl task-add T5 --drop; sl order lift-free words; sl check-from; sl end
-expect_eq "SL-1 a drop, an order, check-from and end on it are done (exit 0), opening no ask; asks stood open before them" "0 0 0 0 |$SL_A|yes" \
-  "$SL_RC|$(sl_asks)|$([ "$SL_A" -gt 0 ] && echo yes)"
-expect_eq "SL-2 the run's log holds the person's words, so the search below can find them" "yes" \
-  "$([ "$(/usr/bin/grep -c zebra-17 "$SLL")" -gt 0 ] && echo yes)"
-expect_eq "SL-3 …no line any answer's verb, act or refusal printed holds them" "0" "$(printf '%s\n' "$SL_OUT" | /usr/bin/grep -c zebra-17)"
-
-section "§AGAIN-ASK: a deferral carried a second time is an ask the Step 1 card opens and the person's reply answers"
-# fails-when: the card reads words from the requirements file's again: line, opens no ask, renders before the reply,
-# or leaves the ask open once the reply is read.
+section "§AGAIN-ASK: a deferral carried a second time is carried again by the requirements' again: line, which the step 1 approval names, and by no ask"
+# fails-when: the card renders a twice-carried deferral the requirements leave undisposed, refuses one an again: line
+# carries, opens an ask for it, or reads words from the again: line.
 RAG="$(make_repo again-ask)"; AGP="$(s34_plan "$RAG" 1)"; AGL="$(run_log "$AGP")"
 AGR="$RAG/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md"; mkdir -p "$RAG/.bionic/docs/record/w0"
 printf '## Deferrals\n\ndeferred: r/n.md#q-1 2 reach "t" stated="-" from=wz\n' > "$RAG/.bionic/docs/record/w0/continuation.md"
 ag_req() { printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '- Nothing.' '' \
   '## Requirements and acceptance criteria' '' '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' \
-  '- AC-1.1 the criterion. Fails when: it does not hold.' '' '## Inherited deferrals' '' "again: r/n.md#q-1${1:-}" > "$AGR"; }
-ag_req
-ag_card() { AG_OUT="$(cd "$RAG" && env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" BIONIC_NOW_EPOCH=1767261600 bash "$SP_SCR/card.sh" step1 "$AGR" 2>&1)"; AG_RC=$?; }
-ag_ask() { /usr/bin/grep -c "|ev=ask|key=again:r:n.md:q-1|$1" "$AGL" 2>/dev/null || :; }
-ag_card
-expect_eq "AG-1 the twice-carried deferral with no reply: the card refuses (exit 2), naming the ask and its answer, and opens it once" \
-  "2|1|1" "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again:r:n.md:q-1.*carry r/n.md#q-1 again')|$(ag_ask '.*answers=carry r/n.md#q-1 again')"
-ag_card
-expect_eq "AG-2 drawn again with no reply, still refused, the ask still the one round" "2|1" "$AG_RC|$(ag_ask '.*answers=')"
-said_as typed "$RAG" 'carry r/n.md#q-1 again'; ag_card
-expect_eq "AG-3 on the person's reply the card renders (exit 0) and closes the ask naming the message" "0|1" \
-  "$AG_RC|$(ag_ask '.*reply=card.sh step1|message=[0-9a-f-]*|')"
+  '- AC-1.1 the criterion. Fails when: it does not hold.' '' '## Inherited deferrals' '' "$1" > "$AGR"; }
+ag_card() { AG_OUT="$(cd "$RAG" && env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1767261600 bash "$SP_SCR/card.sh" step1 "$AGR" 2>&1)"; AG_RC=$?; }
+ag_req ''; ag_card
+expect_eq "AG-1 the twice-carried deferral left undisposed: the card refuses (exit 2), naming the again: line that carries it" \
+  "2|1" "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'carry it again (again: r/n.md#q-1)')"
+ag_req 'again: r/n.md#q-1'; ag_card
+expect_eq "AG-2 the again: line carries it: the card renders (exit 0), counting it carried" "0|1" \
+  "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c ' 1 carried')"
 [ "$AG_RC" = 0 ] || printf '%s\n' "$AG_OUT" | tail -3
-ag_req ' said="carry it"'; ag_card
+ag_req 'again: r/n.md#q-1 said="carry it"'; ag_card
 expect_eq "AG-4 an again: line holding words is no line of the shape: refused (exit 2), naming it as no disposal" "2|1|1" \
   "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again: r/n.md#q-1 said=')|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'a disposal names a deferral')"
 
@@ -88,7 +67,7 @@ sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
 sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$SP_SCR/lib" "$1" | cut -f1,2${2:+,$2} | sed 's/@[0-9-]*//g' | tr '\t\n' ' ;'; }
 sa_put() { BIONIC_NOW_EPOCH=1767261720 poke "$SAR" standing "$@"; }
 sa_ap() { poke "$SAR" approve "standing.$1"; }
-said_as typed "$SAR" 'Yes, let the deploy rows through.'; sa_put give 'approval:deploy-web'
+sa_put give 'approval:deploy-web'
 expect_eq "SA1 give asks, naming the approval and its task" "0|1" "$RC|$(sa_n '|key=approve:standing.1|.*|prompt=[^|]*approval deploy-web, which T6 waits on')"
 sa_ap 1
 expect_eq "SA1c approve standing.1, with no message to read, records it with its scope and what it covers" "0|1|standing.1 approval:deploy-web;" \
@@ -127,8 +106,7 @@ expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 appr
 # SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the
 # line it read, so the zero is read through an extractor that found the line. The waiver's value is its why.
 poke "$RSR" waive adversarial --why "a why${RS_B}with a byte"; RS_W="$RC"; RS_WOUT="$OUT"
-SAID_AT=2099-01-01T00:00:01.000Z said_as typed "$RSR" "drop${RS_B}T5"
-spoke "$RSR" task-add T5 --drop; RS_D="$RC"
+poke "$RSR" task-add T5 --drop --why "drop${RS_B}T5"; RS_D="$RC"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need line.sh line_hand_event && line_hand_event "$2" amend "$3"' _ "$RS_LIB" "$RSP" "an amend${RS_B}for a reason"; RS_H="$?"
 bash -c '. "$1/proof.sh" >/dev/null 2>&1; proof_finding_event "$2" "ref=rec#1" to=defer "title=$3"' _ "$RS_LIB" "$RSP" "A title${RS_B}of a finding"; RS_F="$?"
 expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the finding" "0 0 0 0" "$RS_W $RS_D $RS_H $RS_F"

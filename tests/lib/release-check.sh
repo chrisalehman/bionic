@@ -9,7 +9,7 @@ set +x +v
 #      payload/.claude-plugin/plugin.json, both read from the tree at BIONIC_CHECK_HEAD (default HEAD) with `git show`.
 #   3. the Known limits: every standing finding rated `defer` (lib/proof.sh `proof_findings_standing`) of the plan whose frontmatter says `release: <version>`
 #      (found under BIONIC_CHECK_PROJECT, else this checkout's top; read from the working files) that states its
-#      sentence must stand under the entry's `### Known limits`, both sides folded by lib/said.sh `said_fold`. One that
+#      sentence must stand under the entry's `### Known limits`, both sides folded by lib/loader.sh `text_fold`. One that
 #      states none, or `-`, is refused for a release at or past LIM_RULE_FROM only. No plan, or no stated deferral,
 #      passes with one `known-limits:` line. A sentence, or a plan's standing findings, that cannot be read, the run's kept
 #      state unread, is one line naming its id or plan, and the check is exit 2: a load that failed never reads as a deferral with no sentence.
@@ -40,7 +40,7 @@ set +x +v
 #  12. the project's own git config holds no identity.
 #  13. the figures the entry states twice (`figures_check`): a limit its opening names under Known limits, a size count
 #      stated at a head equal to `--count` there, a command's ceiling equal to SC_CEILING's. A pass prints one `figures:` line.
-#  14. no command takes the person's words (`words_check`): the tool reads them from the conversation's record. A pass
+#  14. no command takes the person's words (`words_check`): an agent would type them; an act that needs the person asks. A pass
 #      prints one `words:` line.
 #  15. the measured figures: from FIGS_RULE_FROM on, the entry's landing numbers state each figure beside 2.12.0's (`figs_check`).
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
@@ -98,7 +98,7 @@ words_check() {
   case "$rc" in
     1) echo "words: no command at $1 takes the person's words"; return 0 ;;
     0) printf '%s\n' "$out" | awk -v q="'" '{ sub(/^[^:]*:/, ""); split($0, f, ":")
-         print "release-check: " f[1] ":" f[2] " has a place for the person" q "s words; the tool reads them from the conversation, so drop it" }'
+         print "release-check: " f[1] ":" f[2] " has a place for the person" q "s words; an agent would type them, so drop it" }'
        return 1 ;;
   esac
   echo "release-check: refused — the words search failed at $1: $out"; return 2
@@ -170,7 +170,7 @@ rel_load() {
   local lib f
   lib="$HERE/../../payload/scripts/lib"
   command -v jq >/dev/null 2>&1 || { echo "release-check: refused — $1 needs jq, to fold as the sentences were written"; return 2; }
-  for f in run.sh proof.sh said.sh worktree.sh line.sh; do
+  for f in loader.sh run.sh proof.sh worktree.sh line.sh; do
     # shellcheck source=/dev/null
     [ -f "$lib/$f" ] && . "$lib/$f" >/dev/null 2>&1 || { echo "release-check: refused — $1 cannot load $lib/$f"; return 2; }
   done
@@ -194,7 +194,7 @@ lim_check() {
     echo "known-limits: $ver — no plan under ${DROOT:-$TOP} names release: $ver, so no deferred sentence is held"
     return 0
   fi
-  kl="$(said_fold "$(entry_part "$cl" "$ver" 'Known limits')")"
+  kl="$(text_fold "$(entry_part "$cl" "$ver" 'Known limits')")"
   while IFS= read -r plan; do
     [ -n "$plan" ] || continue
     n=0 un=0 pu=0
@@ -212,7 +212,7 @@ lim_check() {
         pu=1 unread=1
         continue
       fi
-      st="$(said_fold "$src")"
+      st="$(text_fold "$src")"
       if ! lim_version_at_least "$ver" "$LIM_RULE_FROM"; then
         { [ -z "$st" ] || [ "$st" = - ]; } && continue
       fi

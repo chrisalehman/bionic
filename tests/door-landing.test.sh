@@ -396,7 +396,7 @@ dl_check "$DP" "$DP_H0" "$(dl_head "$DP")" door-release
 expect_eq "(ps1) a head whose plugin.json version alone differs is refused (exit 1)" "1" "$DOOR_RC"
 expect_contains "(ps1b) …naming both versions" "version mismatch — CHANGELOG.md says " "$DOOR_OUT"
 expect_contains "(ps1c) …and the plugin's" "plugin.json says 0.0.1" "$DOOR_OUT"
-git -C "$DP" reset -q --hard "$DP_H0" && dl_lines 2000 >> "$DP/payload/scripts/lib/said.sh" && dl_commit "$DP" "two thousand characters of code"
+git -C "$DP" reset -q --hard "$DP_H0" && dl_lines 2000 >> "$DP/payload/scripts/lib/english.sh" && dl_commit "$DP" "two thousand characters of code"
 dl_check "$DP" "$DP_H0" "$(dl_head "$DP")" door-release
 expect_eq "(ps2) a head adding two thousand executable characters is refused (exit 1)" "1" "$DOOR_RC"
 expect_regex "(ps2b) …with the executable size line" 'release-check: size: executable [0-9]+/[0-9]+ · over ' "$DOOR_OUT"
@@ -418,7 +418,7 @@ DIRTY
 }
 dl_dirty_piece() {  # <root> -> DL_PD: the row T1's tree, one library line committed
   DL_PD="$(door_piece "$1" T1)" || return 1
-  printf 'door_dirtied() { :; }\n' >> "$DL_PD/payload/scripts/lib/said.sh"
+  printf 'door_dirtied() { :; }\n' >> "$DL_PD/payload/scripts/lib/english.sh"
   dl_commit "$DL_PD" "a library change under the dirtying check"
 }
 read -r DX DX_H0 <<EOF

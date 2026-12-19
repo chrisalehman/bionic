@@ -17,7 +17,6 @@ ck_ans() {
   esac
 }
 fc_c8() { poke "$RFC" current 8 --check; }
-ag_confirm() { fc_on_log owed_answers_of "row:AC-1.1" "$PFC" "$RFC" | grep ' confirm$'; }
 fc_mu() { fc_lib 'proof_merge_ask "$2" "$3" "$4"; echo "rc=$?"' "$1" | paste -sd'|' -; }  # <head> -> its line, then rc=
 fc_fj() { fc_lib '_proof_floor_judge "$2" "$3" "$4"' "$FC_R"; }
 fc_regline() { printf '%s\n' "$OUT" | /usr/bin/grep -E '^regression	'; }
@@ -90,7 +89,7 @@ fc_approved; FC_J4_REPLY="$RC"
 fc_c8
 expect_eq "JUDGE-4e …the release approved there, as release records it (exit 0), current 8 --check is admitted (exit 0)" "0|1|0" "$FC_J4_REPLY|$(fc_nrel)|$(ck_ans)"
 ck_said
-fc_reset; fc_retype; fc_unpage
+fc_reset; fc_unpage
 fc_published T1 "$FC_C" > "$FC_SEED"
 fc_plan "$(fc_floor "$FC_B")
 $(fc_reads "$FC_C")"
@@ -118,7 +117,6 @@ s57_commit "$RFC" README.md 'prose past the approval' >/dev/null
 fc_c8
 expect_eq "JUDGE-3k the head moves past it by prose: the release still holds and current 8 --check still passes" "0" "$(ck_ans)"
 fc_reset
-fc_retype
 fc_unpage
 # fails-when: the Tests block filters the record's runs to the planned ones, so the unplanned run or the merged one is
 # absent; or it drops the landings since the last whole run.
@@ -142,7 +140,7 @@ FC_WDN="$(fc_dec release)"
 expect_eq "WORD-1 at an uncovered head the card renders (exit 0) and holds no release approval" "0|" "$FC_RC|$FC_WDN"
 fc_c8
 expect_eq "WORD-1e …and current 8 --check refuses (exit 0: would refuse) on the regression unproved: no word of the person's admits it" "1|unproved" "$(ck_ans)|$(fc_regline | cut -f2)"
-fc_retype; fc_unpage
+fc_unpage
 fc_plan "$(fc_floor "$FC_C" a.test.sh)
 $(fc_reads "$FC_C")"
 expect_eq "WORD-2 precondition: the whole run at C left a.test.sh red and nothing greened it since: the judge reads the head owed" "owed" "$(fc_judged)"
@@ -219,7 +217,6 @@ fc_unpage
 
 section "§UNPROVED-ASK: the card's one approval is one approve admits, where an integrate row waits on the release and where none does"
 fc_published T1 "$FC_C" > "$FC_SEED"; fc_unpage
-fc_retype words
 fc_ua_row() {  # <page> -> the integrate row reading no approval, as FC_UA_ST says
   fc_inplace "$1" sed 's/^\(| T3 | 8 | integrate | merge into main | \)approval:merge |/\1— |/'
   [ "$FC_UA_ST" != dropped ] || printf 'run/v1|ev=drop|row=T3|why=dropped|at=\n' >> "$FC_EV"
@@ -241,7 +238,6 @@ expect_eq "UA-1b approve release is no verb (exit 2), naming release <version>; 
 fc_plan "$FC_GOOD" 's/| approval:merge |/| approval:merge, approval:size-room |/'; fc_page
 expect_eq "UA-2 a size room an open row waits on is no numbered answer: the card names the command that states it" "0|yes|0" \
   "$FC_RC|$(fc_has "$(fc_out fc_flat)" 'approve size-room --to <n> records it')|$(fc_keys | gc size-room)"
-fc_retype
 fc_unpage "$FC_SEED"
 
 section "§COVERED: a failed review its fix landing answered stays failing, with the reason unconfirmed, and the judge, the card and the sitrep read one state"
@@ -460,13 +456,13 @@ fc_c8
 expect_eq "TASK-3 with the card unanswered, current 8 --check refuses (exit 0: would refuse), naming the row awaiting its person" "1|yes" "$(ck_ans)|$(fc_has "$OUT" 'AC-1.1 awaits its person')"
 expect_contains "TASK-4 …and the close refuses on it" "facts: WOULD REFUSE — no approved: release line names a head" "$(fc_close)"
 fc_approved; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_R|")"
-fc_typed_id "$(ag_confirm)" 60000000-0000-4000-8000-000000000005; fc_ap AC-1.1; fc_c8
+fc_ap AC-1.1; fc_c8
 expect_eq "TASK-5 the release approved at the head, as release records it (exit 0), and AC-1.1 confirmed: current 8 --check is admitted" "0|1|0" "$FC_TR|$(ck_ans)"
 expect_eq "TASK-6 …and the close reads every fact holding" "facts: every fact the run owes holds at $FC_R" "$(fc_close)"
 FC_TF="$(s57_commit "$RFC" lib/x.sh 'T5: a fix past the approval')"
 printf 'question: adversarial\nresult: fail\nscope: whole\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the value is lost\nsentence: 1 the value you saved is lost\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_TF:0:10}" > "$FC_REC/adversarial-fail.md"
-fc_plan "run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|head=$FC_R|said=$FC_WD|at=2026-10-12T14:00:00Z
+fc_plan "run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|head=$FC_R|said=release 1.0.0|at=2026-10-12T14:00:00Z
 $(for q in evidence adversarial structure; do fc_line review "$FC_TF" 2026-10-12T15:00:00Z "record/wave-x/$q$([ "$q" != adversarial ] || echo -fail).md" "$q" w-read "$([ "$q" = adversarial ] && echo fail || echo pass)" whole; done)" "" fc_task
 fc_page; FC_TK="$FC_RC|$(gc '|key=approve:release|' "$FC_REC/release-approval-${FC_TF:0:8}.md" 2>/dev/null)"
 fc_c8
@@ -475,17 +471,17 @@ expect_eq "TASK-7 a fix past the approved head, its review failing: current 8 re
 expect_contains "TASK-8 …with no reply the close refuses, naming both heads" "the working head ${FC_TF:0:12} is not the head the user approved for release, ${FC_R:0:12}" "$(fc_close)"
 fc_approved; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_TF|")"
 printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=%s|said=waive|at=2026-10-12T15:10:00Z\n' "$FC_TF" "$GIT_AUTHOR_NAME" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
-fc_typed_id "$(ag_confirm)" 60000000-0000-4000-8000-000000000009; fc_ap AC-1.1; fc_c8
+fc_ap AC-1.1; fc_c8
 expect_eq "TASK-9 the release approved again at the fix's head (exit 0) and its failing review waived; current 8 --check and the close pass" \
   "0|1|0|facts: every fact the run owes holds at $FC_TF" "$FC_TR|$(ck_ans)|$(fc_close)"
 fc_reset
-fc_retype; fc_unpage "$FC_REC/adversarial-fail.md"
+fc_unpage "$FC_REC/adversarial-fail.md"
 
 section "§AGREE: the card owes the gate's settles, and current 8 --check advances exactly when none is owed"
 # fails-when: a waived row reads as awaiting, or the card works the rows out beside the gate's answer.
 ag_t4() { sed 's/^| — | AC-1\.1 | T1 |/| — | AC-1.1 | T4 |/' "$1" > "$1.n" && mv "$1.n" "$1"; }
 AG_W="run/v1|ev=waiver|ac=AC-1.1|head=$FC_R|by=$GIT_AUTHOR_NAME|why=w|at=2026-10-12T14:10:00Z"
-AG_A="run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|head=$FC_R|said=$FC_WD|at=2026-10-12T14:20:00Z"
+AG_A="run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|head=$FC_R|said=release 1.0.0|at=2026-10-12T14:20:00Z"
 ag() { fc_plan "$1" "" "${2:-}"; ag_read; }
 ag_read() {  # -> AG: the card's row and waive items|the gate's settles|the advance's answer
   fc_page
@@ -539,8 +535,8 @@ ag_rounds() { fc_on_log owed_rounds "row:AC-1\.1" "$PFC" "$RFC" | cut -f2,3 | pa
 fc_page; AG_N="$(ag_rounds)"
 expect_eq "AGREE-A5a (st9b) the card's acting render opens the row: ask it puts, one round over two renders" "1	open" "$AG_N"
 ag_c() { fc_ap AC-1.1; AG_C="$AG_C|$RC|$(fc_appr AC-1.1 | grep -c .)"; }
-fc_unpage; fc_plan "$AG_S" "" fc_task; AG_C=; ag_c; fc_page; fc_typed_id "$(ag_confirm)" 60000000-0000-4000-8000-000000000003; ag_c
+fc_unpage; fc_plan "$AG_S" "" fc_task; AG_C=; ag_c; fc_page; ag_c
 expect_eq "AGREE-A5c a confirmation is refused with no ask open, and taken once the card opens row:AC-1.1, closing it" "|1|0|0|1|1	closed" "$AG_C|$(ag_rounds)"
-fc_retype; fc_unpage "$FC_REC"/ag-fail.md*
+fc_unpage "$FC_REC"/ag-fail.md*
 
 finish

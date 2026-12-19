@@ -70,14 +70,6 @@ rt_run() {
     OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh 2>&1)"; RC=$?
   fi
 }
-# rt_said <words>... -> each a prompt the user typed in the session's transcript, beside the load record lib/said.sh asks.
-rt_said() {
-  local d t
-  d="$TMPROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO/payload/scripts/lib" "$W")"
-  mkdir -p "$d"; [ -s "$d/$SID.jsonl" ] || cat "$REPO/tests/fixtures/transcript-move/frame.jsonl" > "$d/$SID.jsonl"
-  [ -f "$W/.bionic/tmp/loaded-$SID.state" ] || printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$W" > "$W/.bionic/tmp/loaded-$SID.state"
-  for t in "$@"; do jq -c --arg t "$t" '.message.content = $t' "$REPO/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$SID.jsonl"; done
-}
 rt_order() { bash "$REPO/payload/scripts/reader.sh" "$P" order | sed -nE 's/^(order|said)=//p' | paste -sd'|' -; cksum < "$P"; }
 rt_runs() { if [ -f "$W/ran.log" ]; then wc -l < "$W/ran.log" | tr -d ' '; else printf '0'; fi; }
 
@@ -86,7 +78,7 @@ expect_eq "O0 the world's plan is the session's bound run" "plan=$P" "$(grep '^p
 WORDS="no suites until I say"
 
 RT_SUM="$(cksum < "$P")"
-rt_said 'thanks'; rt_poke order
+rt_poke order
 expect_eq "O7 order passed no words is its usage error (exit 2), and no order stands (O1 reads one through the same reader)" \
   "2|none" "$RC|$(rt_order | head -1)"
 rt_poke order "$WORDS"

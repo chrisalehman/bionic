@@ -1284,8 +1284,8 @@ _card_inherit_refuse() {  # <the line> [<why>]
   exit 2
 }
 
-# A deferral whose `from=` is not the predecessor's own run was carried once already; the person's reply to the ask
-# this card opens carries it again.
+# A deferral whose `from=` is not the predecessor's own run was carried once already: it is carried again only by an
+# `again: <id>` line of the requirements, the person's word once they approve step 1, which names the file's sum.
 _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 on the first such line unruled
   local cont prev k l f id
   case "$2" in *'deferred: '*) ;; *) return 0 ;; esac
@@ -1293,28 +1293,13 @@ _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 o
   [ -n "$cont" ] || return 0
   prev="${cont%/continuation.md}"; prev="${prev##*/}"
   while IFS=$'\t' read -r k l; do
-    case "$k:$l" in open:deferred:*|again:deferred:*) ;; *) continue ;; esac
+    [ "$k" = open ] || continue
+    case "$l" in deferred:*) ;; *) continue ;; esac
     f="${l##* from=}"
     [ "$f" != "$l" ] && f="${f%% *}" && [ "$f" != "$prev" ] || continue
     id="${l#deferred: }"; id="${id%% *}"
-    if [ "$k" = open ]; then
-      _card_inherit_refuse "$l" "carried twice already (from=$f), and unruled: fix it as REQ-<n> (adopted: $id as REQ-<n>), close it (closed: $id <reason>), or carry it again on the person's reply to this card's ask (again: $id)"
-    fi
-    _card_again "$1" "$id" "$l" "$f"
+    _card_inherit_refuse "$l" "carried twice already (from=$f), and unruled: fix it as REQ-<n> (adopted: $id as REQ-<n>), close it (closed: $id <reason>), or carry it again (again: $id)"
   done <<< "$2"
-}
-
-_card_again() {  # <requirements file> <id> <deferred line> <from=> -> 0 carried, its ask closed; else exit 2
-  local key ans="carry $2 again" sid="${CLAUDE_CODE_SESSION_ID:-}" root plan
-  key="again:$(printf '%s' "$2" | LC_ALL=C tr -c 'A-Za-z0-9._-' ':')"
-  root="$(_card_plan_root "$1")"; plan="$(_card_config_src "$1")"; case "$plan" in *.plan.md) ;; *) plan="" ;; esac
-  if [ -n "$sid" ] && [ -n "$root" ] && bionic_need owed.sh owed_open && bionic_need said.sh said_answer; then
-    if OWED_ROOT="$root" OWED_SID="$sid" said_answer "$key" "$plan" "$root"; then
-      OWED_ROOT="$root" OWED_SID="$sid" owed_close "$key" "card.sh step1" "" "$SAID_REPLY" >/dev/null 2>&1; return 0
-    fi
-    OWED_ROOT="$root" OWED_SID="$sid" owed_open --answers "$ans" "$key" "carry again: $2" "$2 was carried twice already; carry it to this wave again?" >/dev/null 2>&1
-  fi
-  _card_inherit_refuse "$3" "carried twice already (from=$4): the ask $key is open, and the person's reply \"$ans\" carries it; or fix it as REQ-<n>, or close it"
 }
 
 # ── The Step 0 configuration card, from the frontmatter of the plan beside the requirements file
@@ -2634,7 +2619,7 @@ _card_release_cut() {
   a="${@:$k:1}"; printf '%s …\n' "${a% *}"
 }
 
-# Those the reply answers, numbered as its replay table is, then the asks answered in the person's words.
+# The decisions, each answered by one of its options, numbered, then the asks answered in the person's words.
 _card_release_decisions() {
   local i l lab mark k n=0
   local -a ans=()
@@ -2649,7 +2634,7 @@ _card_release_decisions() {
     [ -n "$l" ] || continue
     _card_split "$l"; ans=(); k=2
     while [ -n "${CARD_CELLS[$k]:-}" ]; do ans[${#ans[@]}]="${CARD_CELLS[$k]}: ${CARD_CELLS[$((k + 1))]:-}"; k=$((k + 2)); done
-    l="${CARD_CELLS[1]:-}"; n=$((n + 1)); _card_release_decision "ask $n" "- Not by reply: ${l%.}." "${ans[@]}"
+    l="${CARD_CELLS[1]:-}"; n=$((n + 1)); _card_release_decision "ask $n" "- Asked of you: ${l%.}." "${ans[@]}"
   done <<< "$RLK_aside"
 }
 
@@ -2657,9 +2642,9 @@ _card_release_opens() {
   local a n w o
   a="$(printf '%s' "$RLK_aside" | /usr/bin/grep -c .)"; n=$((RL_N + a))
   if [ "$n" -eq 0 ]; then w="nothing: every approval and waiver is recorded"
-  elif [ "$a" -eq 0 ]; then w="$n, each answered by your reply"
+  elif [ "$a" -eq 0 ]; then w="$n, each ruled by one of its options"
   elif [ "$RL_N" -eq 0 ]; then w="$n, each in your own words"
-  else w="$n, $RL_N answered by your reply and $a in your own words"; fi
+  else w="$n, $RL_N ruled by their options and $a in your own words"; fi
   o="This page is for your decisions: you owe"
   [ -z "$RL_EARLY" ] || [ "$n" -eq 0 ] || o="This page is for your decisions: once the run is ready, you will owe"
   _bionic_cols_into "$o $w."

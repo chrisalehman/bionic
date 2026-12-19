@@ -150,8 +150,7 @@ owed_reply_line() {
 # OWED_PROMPT the open round's.
 # An open key is left, so a card drawn twice is one ask; at another `plan_sum=` it closes as the new round opens. An
 # answer another open ask holds is stated `D3: 1`, else by the whole key.
-# --proposes: the first answer is recommended, so yes (and 1 for a number) takes it; never for the release, a standing
-# approval or a waiver.
+# --proposes: the prompt offers yes for the first answer; never for the release, a standing approval or a waiver.
 owed_open() {
   local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=-
   OWED_ANSWERS=""; OWED_PROMPT=""
@@ -322,15 +321,8 @@ owed_approved_ready() {
 }
 
 
-# Each act an option may grant: its words, then its question's keys.
-OWED_GRANTABLE="an end of the run|act:end"
-owed_grantable() {
-  case "${1#act:}" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  _owed_words "$OWED_GRANTABLE" "$1" >/dev/null
-}
-owed_grantable_words() {
-  awk -F'|' '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' <<< "$OWED_GRANTABLE"
-}
+# owed_approval_answers <name> -> an approval ask's answers; a size room's holds a number.
+owed_approval_answers() { case "${1:-}" in size-room) printf 'size-room <n>' ;; *) printf approved ;; esac; }
 
 # Each kind's closing command: `<key globs>|<command>`, the first row a key matches.
 OWED_CLOSERS="approve:release|release <version>
@@ -341,9 +333,8 @@ waive:*|waive <id> --why '<why>'
 finding:* carry:*|finding-move <record>#<n> <defer --why '<why>'|fix>
 decide:goal:*|asks close <key> --why '<reason>'
 decide:*|decisions rule <id> --option <k>
-fourth-fix:*|task-add <id> --born … --call '<what changed>' --cause '<why>' --belongs '<where>'
 budget:*|approve raise overrun-<id> --to <n> --adds <minutes>
-again:* gate:* ruling:* watch:* hold:* delivered:* pr*:*|asks close <key> --why '<reason>'"
+gate:* ruling:* watch:* hold:* delivered:* pr*:*|asks close <key> --why '<reason>'"
 OWED_CLOSER_ANY="asks close <key> --why '<reason>'"
 
 # owed_closer <key> -> its command; rc 1 and the generic one when no row names the kind.

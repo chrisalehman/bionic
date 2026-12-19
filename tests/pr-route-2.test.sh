@@ -127,7 +127,7 @@ section "§TAG-LAST: the close tags the merge of the release's last pull request
 # a code commit approved and published after the first request merged, both merged by a merge commit, so the working
 # head is on main and the tip reached.
 tl_row() {  # -> the plan holds T9, a correction row, open
-  awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T9 | 8 | correction | a correction | — | 10 | REQ-1 | payload/scripts/lib/said.sh | — |" }' \
+  awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T9 | 8 | correction | a correction | — | 10 | REQ-1 | payload/scripts/lib/english.sh | — |" }' \
     "$P" > "$P.n" && mv "$P.n" "$P" && seal_fixture "$P" "$L"
 }
 tl_ev() { printf 'run/v1|ev=%s|row=T9|%sat=2026-10-05T12:00:00Z\n' "$1" "${2:-}" >> "$L"; seal_fixture "$P" "$L"; }   # <event> [<field>=<value>|]
@@ -177,9 +177,9 @@ cl_world() {  # <name> <merge|squash|side|open> -> the world, the first request 
   [ "$2" != side ] || prr_side "$1"
   case "$2" in squash) prr_gh pr merge 1 --squash ;; merge|side) prr_gh pr merge 1 --merge ;; esac
   git -C "$R" fetch --quiet origin
-  awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T9 | 8 | correction | a correction. One line more after the merge. · complexity: standard | — | 10 | REQ-1 | payload/scripts/lib/said.sh, tests/correction-row.test.sh, CHANGELOG.md | — |" }' \
+  awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T9 | 8 | correction | a correction. One line more after the merge. · complexity: standard | — | 10 | REQ-1 | payload/scripts/lib/english.sh, tests/correction-row.test.sh, CHANGELOG.md | — |" }' \
     "$P" > "$P.n" && mv "$P.n" "$P"
-  printf '\n## T9 — a correction\n\ncause: the person asked for one line more after the merge · belongs: payload/scripts/lib/said.sh · removed by: the row\n' >> "$P"
+  printf '\n## T9 — a correction\n\ncause: the person asked for one line more after the merge · belongs: payload/scripts/lib/english.sh · removed by: the row\n' >> "$P"
   seal_fixture "$P" "$L"
   RH_ROOT="$R" RH_PLAN="$P" RH_REC="$R/.bionic/docs/record/wave-x" RH_PLUGIN="$BIONIC_SCRIPTS_DIR/payload" RH_DIR="${R%/project}/rh" RH_STATE="$1"
   RH_LOG="$RH_DIR/rehearsal.log"; mkdir -p "$RH_DIR/logs"
@@ -187,7 +187,7 @@ cl_world() {  # <name> <merge|squash|side|open> -> the world, the first request 
 }
 cl_start() { door_run "$R" env PATH="$RH_GHPATH" bash "$DOOR_POKER" start T9; CL_START="$DOOR_RC"; }
 cl_code() {  # -> the correction's code and its suite, committed in its tree
-  printf 'rehearsal_landed() { return 0; }\n# corrected\n' >> "$CL_T/payload/scripts/lib/said.sh"
+  printf 'rehearsal_landed() { return 0; }\n# corrected\n' >> "$CL_T/payload/scripts/lib/english.sh"
   printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection "the correction holds"\nexpect_eq "one is one" 1 1\nfinish\n' > "$CL_T/tests/correction-row.test.sh"
   git -C "$CL_T" add -A && git -C "$CL_T" commit --quiet -m "the correction"; CL_C="$(git -C "$CL_T" rev-parse HEAD)"
 }
@@ -233,7 +233,7 @@ expect_eq "CL-0 AC-16.1 a correction row born before the merge: start makes no t
   "1|yes|0" "$CL_START|$(printf '%s\n' "$CL_OUT" | /usr/bin/grep -q 'past-judgment' && echo yes)|$(cl_landed | cut -d'|' -f1)"
 cl_world clmerge merge; cl_start; cl_code; cl_ready full
 expect_eq "CL-1 AC-16.1 merged by a merge commit: the tree stands on the merge, and the correction lands onto the working branch alone" \
-  "0|$(prr_origin)|1|yes|payload/scripts/lib/said.sh tests/correction-row.test.sh" "$CL_START|$(git -C "$R" rev-parse "wt/wave-x-T9~1")|$(cl_landed)"
+  "0|$(prr_origin)|1|yes|payload/scripts/lib/english.sh tests/correction-row.test.sh" "$CL_START|$(git -C "$R" rev-parse "wt/wave-x-T9~1")|$(cl_landed)"
 expect_eq "CL-1a …said with the gate full: the full request held the gate, and the landing asked no room behind it and landed" "yes||0" \
   "$([ -s "$WORLD_ROOT/clmerge.full" ] && echo yes)|$([ -s "$WORLD_ROOT/clmerge.full.waited" ] && echo yes)|$CL_RC"
 [ "$CL_RC" = 0 ] || printf '%s\n' "$CL_OUT" | tail -4 | sed 's/^/    | /'
@@ -245,10 +245,10 @@ expect_eq "CL-1c …and once approved at its head, publish opens the run's next 
   "$DOOR_RC|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
 cl_world clside side; cl_start; cl_code; cl_ready
 expect_eq "CL-2 AC-16.1 merged past another person's commit: the correction lands, and the working branch takes the merged commit with it" \
-  "0|1|yes|payload/scripts/lib/said.sh side-clside.txt tests/correction-row.test.sh" "$CL_START|$(cl_landed)"
+  "0|1|yes|payload/scripts/lib/english.sh side-clside.txt tests/correction-row.test.sh" "$CL_START|$(cl_landed)"
 cl_world clsquash squash; cl_start; cl_code; cl_ready
 expect_eq "CL-3 AC-16.1 merged by a squash: the tree's base holds the merged tree over the working head, and the correction lands with no conflict" \
-  "0|yes|1|yes|payload/scripts/lib/said.sh tests/correction-row.test.sh" \
+  "0|yes|1|yes|payload/scripts/lib/english.sh tests/correction-row.test.sh" \
   "$CL_START|$(git -C "$R" merge-base --is-ancestor "$CL_W0" "wt/wave-x-T9~1" && [ "$(git -C "$R" rev-parse "wt/wave-x-T9~1^{tree}")" = "$(git -C "$R" rev-parse "$(prr_origin)^{tree}")" ] && echo yes)|$(cl_landed)"
 [ "$CL_RC" = 0 ] || printf '%s\n' "$CL_OUT" | tail -4 | sed 's/^/    | /'
 # The fixture's release is not prepared (no entry, the manifest at the last version), so the landing's release check

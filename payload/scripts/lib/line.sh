@@ -1259,16 +1259,14 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [p
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so $(bionic_unwritten "its row"); bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
   ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$person" )
 }
-_line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY: git's, on person with their latest message; 2 refused
+_line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY: git's user, or the orchestrator inside Claude Code when not on person
   if [ -n "$3" ]; then
-    bionic_need said.sh said_note || { _wt_refuse "unloaded — $(bionic_unloaded "lib/said.sh")"; return 2; }
-    said_note "$2" "$1"
-    LINE_NOTE=("${SAID_NOTE[@]}" "undo=a row that reverts it")
+    LINE_NOTE=("undo=a row that reverts it")
   elif [ "${CLAUDECODE:-}" = 1 ]; then
     bionic_need session.sh session_id && LINE_NOTE=("session=$(session_id 2>/dev/null)") || LINE_NOTE=("session=-")
     LINE_BY=orchestrator; return 0
   fi
-  if bionic_need said.sh person_name && person_name "$1"; then LINE_BY="$PERSON_NAME"; else LINE_BY=-; fi
+  if person_name "$1"; then LINE_BY="$PERSON_NAME"; else LINE_BY=-; fi
 }
 # Both precede the publish: the judge reads the ready, `_line_born_close` the verdicts. LINE_ME is the carrier.
 _line_hand_ready() {  # <plan> <row> <commit> <branch> <tree> -> 0 written

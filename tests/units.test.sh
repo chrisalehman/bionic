@@ -820,7 +820,6 @@ rt_add() {  # <poker> <section line>... -> DB_OUT, DB_RC: T7 on lib/x.sh with it
   db_poke "$p" "$RT_R" T7 lib/x.sh 'review S2 on' ${RT_ARGS[@]+"${RT_ARGS[@]}"}
 }
 rt_born() { /usr/bin/grep -c '|ev=born|row=T7|' "$(db_log "$RT_R")" || :; }
-rt_asks() { /usr/bin/grep -c '|ev=ask|key=fourth-fix:T7|' "$(db_log "$RT_R")" || :; }
 rt_rulings() { /usr/bin/grep -c '|ev=ruling|' "$(db_log "$RT_R")" || :; }
 RT_CALL=(--call 'the reader is rebuilt' --cause 'the cache is read twice' --belongs lib/x.sh)
 RT_ARGS=()
@@ -835,19 +834,20 @@ expect_eq "RET-1c …a line naming a row no born event shows is 4 and prints it,
   "$(db_lib units_returns "$RT_P" T10)|$(rt_rc T10)|$(rt_rc T12)|$(rt_rc T13)"
 
 rt_world free; rt_add "$DB_POKER"
-expect_eq "RET-2 AC-14.1 a fourth fix to lib/x.sh whose section follows no fix is registered with no question (exit 0): born, no opinion asked, no ask opened" "0|1|0|0" \
-  "$DB_RC|$(rt_born)|$(db_op_n)|$(rt_asks)"
+expect_eq "RET-2 AC-14.1 a fourth fix to lib/x.sh whose section follows no fix is registered with no question (exit 0): born, no opinion asked" "0|1|0" \
+  "$DB_RC|$(rt_born)|$(db_op_n)"
 rt_world first; rt_add "$DB_POKER" 'follows: T3'
 expect_eq "RET-2b a fix that follows T3, which follows nothing, is a first return: registered unasked (exit 0), and not said to be a second" "0|1|0|0" \
   "$DB_RC|$(rt_born)|$(db_op_n)|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'second return' || :)"
 rt_world second; rt_add "$DB_POKER" 'follows: T4'
-expect_eq "RET-3 AC-14.3 a fix that follows T4, which follows T3, is a second return: refused (exit 1) for the remedy its section lacks, nothing born, no ask opened, no opinion asked" "1|0|0|0" \
-  "$DB_RC|$(rt_born)|$(rt_asks)|$(db_op_n)"
+expect_eq "RET-3 AC-14.3 a fix that follows T4, which follows T3, is a second return: refused (exit 1) for the remedy its section lacks, nothing born, no opinion asked" "1|0|0" \
+  "$DB_RC|$(rt_born)|$(db_op_n)"
 expect_contains "RET-3b …the refusal names the chain and the missing line" "a second return of one fault: T7 follows T4, which follows T3, and its section states no remedy line" "$DB_OUT"
 rt_world ask; rt_add "$DB_POKER" 'follows: T4' 'remedy: the reader stops reading the cache twice'
-expect_eq "RET-4 with its remedy and neither a call nor a ruling the second return is refused (exit 1): nothing born, no opinion asked, the ask fourth-fix:T7 open" "1|0|0|1" \
-  "$DB_RC|$(rt_born)|$(db_op_n)|$(rt_asks)"
-expect_contains "RET-4b …naming the call that registers it" "--call '<what changed in the approach>' --cause '<why>' --belongs '<where>'" "$DB_OUT"
+expect_eq "RET-4 with its remedy and no call the second return is refused (exit 1): nothing born, no opinion asked" "1|0|0" \
+  "$DB_RC|$(rt_born)|$(db_op_n)"
+expect_eq "RET-4b …its line ending on the call that registers it, its one way ahead" "1" \
+  "$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c -- "--call '<what changed in the approach>' --cause '<why>' --belongs '<where>'$")"
 RT_ARGS=("${RT_CALL[@]}")
 rt_world call; rt_add "$DB_POKER" 'follows: T4' 'remedy: the reader stops reading the cache twice'
 expect_eq "RET-5 on the orchestrator's call the second return is born (exit 0): the opinion asked once, one call recorded" "0|1|1|1" "$DB_RC|$(rt_born)|$(db_op_n)|$(rt_rulings)"
@@ -1120,21 +1120,17 @@ expect_contains "UB-9 control: the tick over the run prints its plan report" "po
 expect_eq "UB-9 AC-24.1 the tick names the refused T6, the row T5 its wait holds, and the refusal" \
   "poker: UNBORN T6 — holds T5; refused: born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
   "$(printf '%s\n' "$UB_TICK" | /usr/bin/grep -F 'UNBORN ')"
-ub_drop() {  # <config dir> -> UB_OUT, UB_RC: task-add T6 --drop, the session's messages read under <config dir>
+UB_WORDS='the person no longer wants that fix'
+ub_drop() {  # -> UB_OUT, UB_RC: task-add T6 --drop --why UB_WORDS
   UB_RC=0
-  UB_OUT="$(cd "$UB_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$1" \
-    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$DB_POKER" task-add T6 --drop 2>&1)" || UB_RC=$?
+  UB_OUT="$(cd "$UB_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
+    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$DB_POKER" task-add T6 --drop --why "$UB_WORDS" 2>&1)" || UB_RC=$?
 }
 ub_drops() { /usr/bin/grep -c '|ev=drop|row=T6|' "$(db_log "$UB_R")" || :; }
 ub_unb() { db_lib units_unborn "$UB_P" | cut -f1 | paste -sd' ' -; }
-UB_WORDS='drop the row T6, the person no longer wants that fix'
-UB_SAID="$DB_ROOT/said-cfg"
-d="$UB_SAID/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$UB_R")"; mkdir -p "$d" "$UB_R/.bionic/tmp"
-printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$UB_R" > "$UB_R/.bionic/tmp/loaded-$DB_SID.state"
-{ cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl"; jq -c --arg t "$UB_WORDS" '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; } > "$d/$DB_SID.jsonl"
 expect_eq "UB-10 precondition: T6 is unborn before its drop" "T6" "$(ub_unb)"
-ub_drop "$UB_SAID"
-expect_eq "UB-10 AC-22.1 a drop of the unborn T6 is written at once (exit 0), once, holding the person's latest message, and T6 is unborn no more" "0|1|1|" \
+ub_drop
+expect_eq "UB-10 AC-22.1 a drop of the unborn T6 is written at once (exit 0), once, holding its why, and T6 is unborn no more" "0|1|1|" \
   "$UB_RC|$(ub_drops)|$(/usr/bin/grep -cF "|ev=drop|row=T6|why=$UB_WORDS|" "$(db_log "$UB_R")")|$(ub_unb)"
 
 UB_R="$SANDBOX/unb-step2"; UB_P="$UB_R/docs/plans/e/ua.plan.md"; mkdir -p "${UB_P%/*}"; git -C "$UB_R" init -q

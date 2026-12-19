@@ -527,16 +527,12 @@ expect_eq "P-1 after the close the record's run.log is byte for byte the home's 
 
 section "INSTRUCTED — REQ-6 AC-6.3: the close refuses to deliver while a standing instruction has no disposal"
 # fails-when: the close's pre-flight skips the instruction reader, so the run is delivered with I1 standing; a disposal
-# is not read; a disposal to the person's file is written on words passed to the verb, not their latest message.
+# is not read; a disposal to the person's file is written on words passed to the verb, or with no one named.
 PI="$(co_fixture p-instructed)"; advance_to "$PI" 8
 printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|at=2026-10-04T12:10:00Z\nrun/v1|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|at=2026-10-04T12:11:00Z\n' >> "$(co_log "$PI")"
 seal_fixture "$PI/$PLAN_REL" "$PI/$LOG_REL"
 PI_SID="c105e0a1-0000-4000-8000-0000000000c6"
 ( in_fixture "$PI" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1; bound_marker "$PI" "$PI_SID" "$PI/$PLAN_REL" ) >/dev/null 2>&1
-PI_TX="$SB_HOME/.claude/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PI")/$PI_SID.jsonl"
-mkdir -p "${PI_TX%/*}"; cat "$REPO_ROOT/tests/fixtures/transcript-move/frame.jsonl" > "$PI_TX"
-jq -c '.message.content = "put the reply rule in my own file"' "$REPO_ROOT/tests/fixtures/transcript-move/typed.jsonl" >> "$PI_TX"
-printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT" "$PI" > "$PI/.bionic/tmp/loaded-$PI_SID.state"
 pi_poke() { PI_OUT="$(cd "$PI" && HOME="$SB_HOME" CLAUDE_CONFIG_DIR="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$PI_SID" CLAUDE_PROJECT_DIR= \
   bash "$REPO_ROOT/hooks/session-poker.sh" instruct "$@" 2>&1)"; PI_RC=$?; }
 pi_delivered() { /usr/bin/grep -q '|ev=step|n=9|.*delivered=' "$(co_log "$PI")" && echo yes || echo no; }
@@ -553,8 +549,8 @@ run_close "$PI" run
 expect_eq "IX-4 …so the close is still held, naming I2 and no longer I1" "yes|yes|no|no" \
   "$([ "$CO_RC" -ne 0 ] && echo yes || echo no)|$(contains "$CO_OUT" "I2 ")|$(contains "$CO_OUT" "I1 ")|$(pi_delivered)"
 pi_poke dispose I2 file
-expect_eq "IX-5 filing it to the person's own file is easy to undo: done at once on an unrelated message (exit 0), asking nothing, its one disposal holding that message as latest=" "0|0|1|1" \
-  "$PI_RC|$(contains "$PI_OUT" "Ask them" | /usr/bin/grep -c yes)|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|' "$(co_log "$PI")")|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|.*latest=put the reply rule in my own file' "$(co_log "$PI")")"
+expect_eq "IX-5 filing it to the person's own file is easy to undo: done at once (exit 0), asking nothing, its one disposal naming who filed it and its undo" "0|0|1|1" \
+  "$PI_RC|$(contains "$PI_OUT" "Ask them" | /usr/bin/grep -c yes)|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|' "$(co_log "$PI")")|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|.*|by=[^|]*|undo=' "$(co_log "$PI")")"
 run_close "$PI" run
 expect_eq "IX-6 every instruction disposed, the close delivers (exit 0)" "0|yes" "$CO_RC|$(pi_delivered)"
 
@@ -565,7 +561,6 @@ printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|a
 seal_fixture "$PC/$PLAN_REL" "$PC/$LOG_REL"
 PC_SID="c105e0a1-0000-4000-8000-0000000000c7"; PC_TO=".bionic/docs/plans/next-wave.requirements.md"
 ( in_fixture "$PC" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1; bound_marker "$PC" "$PC_SID" "$PC/$PLAN_REL" ) >/dev/null 2>&1
-printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT" "$PC" > "$PC/.bionic/tmp/loaded-$PC_SID.state"
 PC_OUT="$(cd "$PC" && HOME="$SB_HOME" CLAUDE_CONFIG_DIR="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$PC_SID" CLAUDE_PROJECT_DIR= \
   bash "$REPO_ROOT/hooks/session-poker.sh" instruct dispose I1 carried "$PC_TO" 2>&1)"; PC_RC=$?
 expect_eq "IX-CARRIED-1 instruct dispose I1 carried <path>, the orchestrator's call on no typed words, exits 0: one disposal naming the path" "0|1" \

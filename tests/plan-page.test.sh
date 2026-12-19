@@ -68,10 +68,7 @@ git -C "$R" init -q .
 PD="$R/.bionic/docs/plans/epic-01-demo" PSD="$R/.bionic/docs/specs/epic-01-demo"; mkdir -p "$PD" "$R/.bionic/tmp"
 PP_ENG="$R/.bionic/tmp/engaged-$SID.state"; : > "$PP_ENG"
 pp_bind() { printf 'plan=%s\n' "$1" > "$PP_ENG"; }
-# The person typed `approved` in this session, a message for each approval the suite gives: its transcript and load record are what the approve verb reads the answer from (lib/said.sh).
-PP_TX="$HOME_DIR/.claude/projects/$(printf '%s' "$R" | sed 's/[^a-zA-Z0-9]/-/g')/$SID.jsonl"; mkdir -p "${PP_TX%/*}"; : > "$R/.bionic/tmp/loaded-$SID.state"
-for u in 1 2 3; do jq -c --arg u "80000000-0000-4000-8000-00000000000$u" '.message.content = "approved" | .uuid = $u' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; done > "$PP_TX"
-# asked <plan> <name>: the ask of <name>, at 10:00, before the typed 10:05.
+# asked <plan> <name>: the ask of <name>, at 10:00.
 asked() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" BIONIC_NOW_EPOCH=1767261600 owed_open --answers approved "approve:$4" t q' _ "$PP_LIB" "$R" "$1" "$2" >/dev/null 2>&1; }
 
 # page <version> [extra header line]... -> a plan's text: the whole header, a Goal, the body on stdin.

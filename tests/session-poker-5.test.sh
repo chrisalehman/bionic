@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §GRANTED-ACT, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
+# Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-COUNT, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §START, §GREW,
 # §LIMITS-FIRST, §CLOSER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
@@ -188,8 +188,6 @@ rw_table() {
 }
 rw_table 30
 printf '# design ledger\n\n## Δ0 — D1 ruled "1" ('"$GIT_AUTHOR_NAME"' 2026-10-05): the frame holds\n' > "$RW_L"
-RW_T="$CLAUDE_CONFIG_DIR/projects/$(cd "$RW" && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')/$SID.jsonl"; mkdir -p "${RW_T%/*}" "$RW/.bionic/tmp"; : > "$RW/.bionic/tmp/loaded-$SID.state"
-jq -nc '{type:"user",isSidechain:false,userType:"external",message:{role:"user",content:"carry on"}}' > "$RW_T"
 rw_rule() { poke "$RW" decisions rule D3 --own "$1" --cause c --belongs b --adds 0; }
 rw_led() { bash "$SP_SCR/reader.sh" "$PW" ledger "$@"; }
 rw_asks() { bash "$SP_SCR/reader.sh" "$PW" asks | sed -n 's/.*|key=\(decide:D[0-9]*\)|.*/\1/p' | tr '\n' ' '; }
@@ -254,7 +252,7 @@ section "§GRANTS: a decision's ask states its options; decisions rule takes the
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
 gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" --options 2; GR_P=$RC; }
-gr_rule() { spoke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=size-room|.*|via=$1|" "$LG")"; }
+gr_rule() { poke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=size-room|.*|via=$1|" "$LG")"; }
 gr_ask() { bash "$SP_SCR/reader.sh" "$PG" asks | grep -c 'key=approve:size-room|'; }
 gr_answers() { sp_answers "decide:$1" "$PG" "$RG"; }
 gr_asked() { OWED_ROOT="$1" OWED_PLAN="$2" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "size-room <n>" approve:size-room t r' _ "$SP_SCR/lib"; }
@@ -270,14 +268,14 @@ gr_put D6 '2=size-room:22,000'; gr_put D7
 expect_eq "GR-6 D7, put while D6 holds 1 and 2, states each answer once, with its name" "D7: 1;D7: 2" "$(gr_answers D7)"
 GR_6="$(gr_rule D6 --option 3)"; GR_7="$(gr_rule D7 --option 1)"
 expect_eq "GR-6b an option its ask lacks rules nothing (exit 1); D7's option 1 rules D7 alone and grants (exit 0)" "0|1|0|0|0|1|0" "$GR_6|$GR_7|$(grep -c '|d=D6|verb=ruled|' "$LG")"
-spoke "$RG" decisions rule D6 --option 2; GR_6="$RC|$(grep -c '|ev=approval|key=size-room|.*|via=D6|' "$LG")"
+poke "$RG" decisions rule D6 --option 2; GR_6="$RC|$(grep -c '|ev=approval|key=size-room|.*|via=D6|' "$LG")"
 expect_eq "GR-6c …and D6's option 2 rules D6, granting it" "0|1" "$GR_6"
 expect_contains "GR-6d …the ruling names the option it took (GR-6c read the same output)" "ruled: D6 · option 2" "$OUT"
 R7="$(make_repo room)"; P7="$(s34_plan "$R7" 4)"; L7="$(run_log "$P7")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$P7" > "$P7.t"; mv "$P7.t" "$P7"
-gr_asked "$R7" "$P7"; spoke "$R7" approve size-room 3000; GR_R="$RC"
-spoke "$R7" approve size-room --to 3,000; GR_R="$GR_R|$RC|$(grep -c '|key=size-room|' "$L7")"
-spoke "$R7" approve size-room --to 3000
+gr_asked "$R7" "$P7"; poke "$R7" approve size-room 3000; GR_R="$RC"
+poke "$R7" approve size-room --to 3,000; GR_R="$GR_R|$RC|$(grep -c '|key=size-room|' "$L7")"
+poke "$R7" approve size-room --to 3000
 expect_eq "GR-7 approve size-room takes the room after --to, a whole number, and records it: a bare number or one with a comma is the usage error" "2|2|0|0|1|3000 $GIT_AUTHOR_NAME" \
   "$GR_R|$RC|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|.*n=3000|" "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
 gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b --adds 0)"
@@ -298,12 +296,12 @@ rc_put D1 --recommends 2 --grants 2=raise:overrun-tests:5,000 --grants 2=raise:f
 expect_eq "REC-1 the ask states the recommended option first, then the other, yes and 1 in the name budget:tests left them" \
   "0|2;D1: 1;D1: yes" "$RC|$(sp_answers decide:D1 "$PR" "$RR")"
 expect_eq "REC-1b …and the put records each grant" "1" "$(grep -c '|d=D1|verb=put|.*|grants=2=raise:overrun-tests:5,000;2=raise:fix-cap:6|' "$LR")"
-spoke "$RR" decisions rule D1 --option 2
+poke "$RR" decisions rule D1 --option 2
 expect_eq "REC-2 option 2 rules D1 and raises nothing, the budget's ask still open" \
   "0|1|0|1" "$RC|$(grep -c '|d=D1|verb=ruled|said=2|' "$LR")|$(grep -c '|ev=raise|' "$LR")|$(bash "$SP_SCR/reader.sh" "$PR" asks | grep -c 'key=budget:tests|')"
 expect_contains "REC-2b …and names each raise's command (REC-2 read the same output)" "session-poker.sh approve raise overrun-tests --to 5000 --adds 0" "$OUT"
 rc_put D2 --recommends 1 --grants 1=raise:fix-cap:8 --grants 1=size-room:22,000
-spoke "$RR" decisions rule D2 --option 1
+poke "$RR" decisions rule D2 --option 1
 expect_eq "REC-3 one option performs both grants: the approval written, the raise named" "0|1|1" \
   "$RC|$(outg -c 'approve raise fix-cap --to 8 --adds 0')|$(grep -c '|ev=approval|key=size-room|.*|via=D2|' "$LR")"
 rc_put D3 --grants 1=size-room:22,000
@@ -313,48 +311,27 @@ for g in '--recommends 3' '--recommends x' '--grants 1=raise:overrun-tools:5' '-
   expect_eq "REC-5 a recommendation no option is, or a raise of no allowance or number ($g), is refused, the log unchanged" "1|$RC_SUM" "$RC|$(cksum < "$LR")"
 done
 
-section "§GRANTED-ACT: an option may name an act that asks by the key of its question; ruling that option takes the act once with no question, its record naming the decision, and ruling another option grants nothing"
-# fails-when: the granted act asks again, or its record names a message and not the decision; an act is taken
-# on a ruling of an option that never named it; an act no list allows, one that asks nothing among them, is put as a grant.
-RGA="$(made_repo granted-act)"; GAP="$(s34_plan "$RGA" 4)"; GAL="$(run_log "$GAP")"; git -C "$RGA" branch wave/01-fixture
-ga_n() { /usr/bin/grep -cF -- "$1" "$GAL" || :; }
-ga_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RGA" decisions put "$1" "$2" --holds none --options 2 --grants "$3"; }
-ga_rule() { spoke "$RGA" decisions rule "$1" --option "$2"; }
-ga_put D1 'the run: 1 end it, 2 go on' 1=act:end; ga_rule D1 2; GA_R="$RC|$(outg -c 'granted:')"
-expect_eq "GA-5 D1 ruled 2, the option that never named act:end, says no grant" "0|0" "$GA_R"
-ga_put D2 'the run: 1 end it, 2 keep it' 1=act:end; GA_P="$RC|$(ga_n '|d=D2|verb=put|')"
-ga_rule D2 1
-expect_eq "GA-1 a put granting act:end is written, and ruling its option 1 says the grant" "0|1|0|1" \
-  "$GA_P|$RC|$(outg -c 'granted: act:end · via D2')"
-for g in 1=act:judge-0123456789ab 1=act:land-T5 1=act:drop-T5 1=act:order-lift 1=act:file-I1 '1=act:end x' 1=act:; do
-  GA_SUM="$(cksum < "$GAL")"; ga_put D3 'a grant' "$g"
-  expect_eq "GA-6 a grant of an act no list allows, or no key ($g), is refused, the log unchanged" "1|$GA_SUM" "$RC|$(cksum < "$GAL")"
-done
-expect_contains "GA-6b …and an act no list allows is refused as needing its own question" \
-  "needs its own question" "$(ga_put D3 'a grant' 1=act:judge-0123456789ab; printf '%s' "$OUT")"
-
-section "§NO-ASK: an act easy to undo is done at once after \"thanks, looks good\": it opens no ask, and its event holds the message and how to undo it"
-# fails-when: an act easy to undo asks, or is refused for want of a wording; its event names no message, or no way
-# back; with no message to read it is not done, or its record does not say none was read.
+section "§NO-ASK: an act easy to undo is done at once: it opens no ask, and its event holds who took it and how to undo it"
+# fails-when: an act easy to undo asks, or is refused for want of a wording; its event names no one, or no way back;
+# a drop is done with no why.
 RNA="$(made_repo no-ask)"; NAP="$(s34_plan "$RNA" 4)"; NAL="$(run_log "$NAP")"
-said_as typed "$RNA" 'thanks, looks good'; NA_M="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"
 na_asks() { /usr/bin/grep -c '|ev=ask|' "$NAL" || :; }
 NA_A="$(na_asks)"
 while IFS='	' read -r na_cmd na_ev; do
   # shellcheck disable=SC2086  # the verb and its operands split on their spaces
-  spoke "$RNA" $na_cmd
-  expect_eq "NA-1 $na_cmd acts (exit 0) with no question, its event holding the message and its undo" "0|0|1" \
-    "$RC|$(outg -c 'Ask them')|$(/usr/bin/grep -cF "|message=$NA_M|session=$SID|latest=thanks, looks good|undo=" <<< "$(/usr/bin/grep -F "$na_ev" "$NAL")")"
+  poke "$RNA" $na_cmd
+  expect_eq "NA-1 $na_cmd acts (exit 0) with no question, its event holding who took it and its undo" "0|0|1" \
+    "$RC|$(outg -c 'Ask them')|$(/usr/bin/grep -cF "|by=$GIT_AUTHOR_NAME|undo=" <<< "$(/usr/bin/grep -F "$na_ev" "$NAL")")"
 done <<'NA'
-task-add T5 --drop	|ev=drop|row=T5|
+task-add T5 --drop --why not-owed	|ev=drop|row=T5|why=not-owed|
 instruct keep replies short	|ev=instruct|act=given|id=I1|said=keep replies short|
 instruct dispose I1 file	|ev=instruct|act=disposed|id=I1|to=file|
 instruct lift I1	|ev=instruct|act=lifted|id=I1|
 NA
 expect_eq "NA-2 …and no act opened an ask, while each printed its way back" "$NA_A|yes" "$(na_asks)|$(outg -q 'instruct — undo: instruct <words>' && echo yes)"
-RNU="$(made_repo no-ask-unread)"; NUP="$(s34_plan "$RNU" 4)"; spoke "$RNU" task-add T5 --drop
-expect_eq "NA-3 with no message to read, the drop is done (exit 0) and its record says none was read" "0|1" \
-  "$RC|$(/usr/bin/grep -c '|ev=drop|row=T5|.*|latest=none: no message' "$(run_log "$NUP")")"
+RNU="$(made_repo no-ask-unread)"; NUP="$(s34_plan "$RNU" 4)"; poke "$RNU" task-add T5 --drop
+expect_eq "NA-3 a drop with no why is refused (exit 2), its reason named, no drop written" "2|1|0" \
+  "$RC|$(outg -c "task-add --drop takes --why")|$(/usr/bin/grep -c '|ev=drop|' "$(run_log "$NUP")")"
 
 section "§EARLY-TICK: the tick says CARD-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
 # fails-when: the tick stays silent while a fact fails; it says CARD-EARLY on a settled run, or with no open
@@ -825,7 +802,7 @@ expect_eq "OWED-2 a born row (CAP-3d's T8) ends on the same line, its title with
 ta_add "$RCP" T11 7 doc "${CP_T31}. Over the cap." bionic:implementor 'T5' 30 REQ-1 '—'
 expect_eq "OWED-3 a refused task-add says nothing is owed" "1|0" "$RC|$(outg -c 'owed:')"
 unbound
-section "§FIX-COUNT: a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts, and task-add says which count it applied; a fix whose section follows a fix that itself follows one is a second return, which the person's reply to its ask admits, or the orchestrator's call once the second opinion is asked"
+section "§FIX-COUNT: a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts, and task-add says which count it applied; a fix whose section follows a fix that itself follows one is a second return, which the orchestrator's call admits once the second opinion is asked"
 # fails-when: a third row inside the policy is refused at fix-cap: 2; a promoted or a carried row lands uncounted; a
 # third counted row lands; the refusal names neither the counted and exempt figures nor its exit; the line task-add
 # prints names the wrong count, or none.
@@ -936,9 +913,7 @@ expect_contains "RT-1c …and saying to change it with plan-amend" "plan-amend" 
 unbound
 
 # fails-when: a fourth review-born row on lib/shared.sh, tied to no earlier fix, is refused; a row following a fix that
-# itself follows one is admitted with no remedy line, or its refusal names another chain; the refusal opens no ask stating
-# its answer; a ruling is taken with no reply, on words not its answer, or with no ask open; the born event drops the
-# reply or who ruled, or the ask is closed without the message.
+# itself follows one is admitted with no remedy line, or its refusal names another chain or a way ahead but the call.
 bound 180
 fx_sec() {  # <id> <line>... -> the row's section in the plan, as an edit of it writes it, before the row is added
   { printf '\n## %s — Fix %s\n\n' "$1" "$1"; printf '%s\n' "${@:2}"; } >> "$PEX"
@@ -958,28 +933,10 @@ expect_eq "RG-2 control: T25 follows T22, which follows T21: a second return, re
 expect_contains "RG-2a …naming the chain and the line it lacks" "a second return of one fault: T25 follows T22, which follows T21, and its section states no remedy line" "$OUT"
 fx_put T25 'remedy: the shared helper is split'
 poke "$REX" task-add T25 --born 'review S2 on'
-expect_eq "RG-2b …with its remedy it is refused again (exit 1), for want of a call or a ruling" "1" "$RC"
+expect_eq "RG-2b …with its remedy it is refused again (exit 1), for want of a call" "1" "$RC"
 expect_contains "RG-2b2 …naming the chain" "a second return of one fault: T25 follows T22, which follows T21;" "$OUT"
-rg_ask() { sp_answers "fourth-fix:$1" "$PEX" "$REX"; }
-RG_A="$(rg_ask T25)"
-expect_eq "RG-2c …and it asks the person: the ask fourth-fix:T25 is open proposing the fix, which yes takes, and the refusal prints its reply line" "approved;yes|1" \
-  "$RG_A|$(printf '%s' "$OUT" | /usr/bin/grep -cF 'Reply "approved" or "yes".')"
-rg_ruled() { spoke "$REX" task-add "$1" --born 'review S2 on' --ruled "${@:2}"; }
-rg_born() { log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep -c "ev=born|row=$1|"; }
-rg_ruled T25
-expect_eq "RG-3 --ruled with no reply typed is refused (exit 1), nothing born, the ask open" "1|0|1" "$RC|$(rg_born T25)|$(rg_ask T25 | grep -c .)"
-RG_AT=2030-01-01T00:00:00.000Z
-SAID_AT="$RG_AT" said_as typed "$REX" 'yes, fix shared.sh a fourth time'; rg_ruled T25
-expect_eq "RG-3b …and so are words that are not its answer" "1|0" "$RC|$(rg_born T25)"
-SAID_AT="$RG_AT" said_as typed "$REX" 'Yes'; RG_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"; rg_ruled T25
-expect_eq "RG-4 the person's yes rules the fourth fix: born (exit 0), the ask closed naming the message" "0|1|0|1" \
-  "$RC|$(rg_born T25)|$(rg_ask T25 | grep -c .)|$(grep -c "|ev=ask|key=fourth-fix:T25|.*|message=$RG_M" "$(plan_fixture_log "$PEX")")"
-expect_contains "RG-4b …its born event carries who ruled and the answer proposed" "|by=$GIT_AUTHOR_NAME|ruled=approved|" "$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep 'ev=born|row=T25|')"
-rg_ruled T26 'yes'
-expect_eq "RG-4c --ruled takes no words: the usage error (exit 2)" "2" "$RC"
-fx_sec T26 'follows: T22' "remedy: $FC_REM"; ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
-/usr/bin/grep -v '|key=fourth-fix:T26|' "$RG_L" > "$RG_L.t" && mv "$RG_L.t" "$RG_L"; seal_fixture "$PEX" "$RG_L"; rg_ruled T26
-expect_eq "RG-5 a ruling with no ask of the row open is refused (exit 1), saying to ask first" "1|0|1" "$RC|$(rg_born T26)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ask first')"
+expect_eq "RG-2c …and names the call as its one way ahead, the line ending on it" "1" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c -- "task-add T25 --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'$")"
 unbound
 
 # FIXTURE FIDELITY: the plan above, where T22 follows T21, T25 follows T22, and each section is written before the row; the
@@ -1001,11 +958,8 @@ expect_eq "FC-1 a second return with neither a call nor a ruling is refused (exi
 expect_contains "FC-1b …naming the fix it follows and the one that fix follows" "a second return of one fault: T27 follows T22, which follows T21" "$OUT"
 expect_contains "FC-1c …and the call that registers it" "--call '<what changed in the approach>' --cause '<why>' --belongs '<where>'" "$OUT"
 expect_absent "FC-1d …and asks no one to stop the run" "stop the run" "$OUT"
-expect_eq "FC-1e …and opens the question fourth-fix:T27, which proposes the fix" "approved;yes" "$(rg_ask T27)"
 poke "$REX" task-add T27 --born 'review S2 on' --call "$FC_CALL" --belongs 'lib/shared.sh'
 expect_eq "FC-2 --call with no --cause is the usage error (exit 2): nothing born, no opinion asked" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
-fc_call T27 --ruled
-expect_eq "FC-2b --call beside --ruled is the usage error (exit 2): one of them admits the second return" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
 op_reply '{\"ok\": false, \"reason\": \"split the helper before another fix\"}'
 fc_call T27
 expect_eq "FC-3 the second opinion objects: refused (exit 1), nothing born, the opinion asked once and recorded as an objection" "1|0|1|1" \
@@ -1015,7 +969,6 @@ op_reply '{\"ok\": true}'
 fc_call T27 --kept 'the split is the next wave'
 expect_eq "FC-4 the call kept over the objection: born (exit 0), no opinion asked again" "0|1|0" "$RC|$(fc_born T27)|$(op_count)"
 expect_contains "FC-4b …its ruling names the objection kept and why" "|answer=object|kept=over-objection|fallback=the split is the next wave|" "$(fc_ruling T27)"
-expect_eq "FC-4c …and the call closed the question its refusal opened, as the person's reply does" "|1" "$(rg_ask T27)|$(fc_log | /usr/bin/grep -cE '\|ev=ask\|key=fourth-fix:T27\|([^ ]*\|)?reply=orchestrator')"
 fx_sec T28 'follows: T27' "remedy: $FC_REM"
 ex_add T28 lib/shared.sh 'review S2 on'
 op_reply '{\"ok\": true}'
@@ -1029,29 +982,29 @@ ex_add T30 lib/shared.sh 'review S2 on'
 op_reply '{\"ok\": true}'
 fc_call T30
 expect_eq "FC-5d AC-14.3 a call on a second return whose section states no remedy is refused (exit 1): nothing born, no opinion asked" "1|0|0" "$RC|$(fc_born T30)|$(op_count)"
-expect_eq "FC-6 a regression birth takes --why, --ruled and --call as any birth: the verb answers T6, born already (exit 1)" "111" \
-  "$(for f in '--why x' --ruled '--call x --cause y --belongs z'; do poke "$REX" task-add T6 $f --born regression:a; printf %s "$RC"; done)"
+expect_eq "FC-6 a regression birth takes --why and --call as any birth, and --ruled not at all: T6 born already (exit 1), the flag its usage error (exit 2)" "112" \
+  "$(for f in '--why x' '--call x --cause y --belongs z' --ruled; do poke "$REX" task-add T6 $f --born regression:a; printf %s "$RC"; done)"
 unbound
 
-section "§CLOSER: every kind of question the program opens has one row in the table of closers, the situation report prints the command beside each open question, a call closes the question its refusal opened, and asks close closes any question with a reason"
-# fails-when: the program opens a kind of question with no row in lib/owed.sh's OWED_CLOSERS; the row of a kind names
-# another command than the one that closes it; the sheet prints a question with no ask-closes: line, or one that names
-# another key; asks close closes a key that is not open, a decision, or takes no reason; a task-add --call leaves the
-# question its refusal opened open.
+section "§CLOSER: every kind of question the program opens has one row in the table of closers, the situation report prints the command beside each open question, and asks close closes any question with a reason"
+# fails-when: the program opens a kind of question with no row in lib/owed.sh's OWED_CLOSERS, or opens one for a second
+# return or a deferral carried again; the row of a kind names another command than the one that closes it; the sheet
+# prints a question with no ask-closes: line, or one that names another key; asks close closes a key that is not open,
+# a decision, or takes no reason.
 # cl_kinds <root> -> the kind of each question the sources under <root> open, one a line: the key literals beside an
-# owed_open, poker_door or proof_owed open call (two lines before it to one after), then the makers of keys by name.
+# owed_open or proof_owed open call (two lines before it to one after), then the makers of keys by name.
 CL_AWK='
   function emit(s, re, strip,   t) { while (match(s, re)) { t = substr(s, RSTART, RLENGTH); sub(strip, "", t); sub(/[^a-z-].*$/, "", t); print t; s = substr(s, RSTART + RLENGTH) } }
   { L[NR] = $0 }
   END { for (i = 1; i <= NR; i++) { if (L[i] ~ /^[ \t]*#/) continue
-      if (L[i] ~ /(owed_open|poker_door |proof_owed open)/) for (j = (i > 2 ? i - 2 : 1); j <= i + 1 && j <= NR; j++) if (L[j] !~ /^[ \t]*#/) emit(L[j], KEYRE, "^[^a-z]+")
+      if (L[i] ~ /(owed_open|proof_owed open)/) for (j = (i > 2 ? i - 2 : 1); j <= i + 1 && j <= NR; j++) if (L[j] !~ /^[ \t]*#/) emit(L[j], KEYRE, "^[^a-z]+")
       emit(L[i], "printf \x27[a-z][a-z-]*:%s\x27", "^printf \x27")
       emit(L[i], "line_ask_key [a-z][a-z-]* ", "^line_ask_key ")
       emit(L[i], "rr_add [a-z]+ \"[a-z][a-z-]*:", "^rr_add [a-z]+ \"")
       emit(L[i], "AP_ASK=\"[a-z][a-z-]*:", "^AP_ASK=\"") } }'
 cl_kinds() {
   local f
-  for f in $(/usr/bin/grep -rlE 'owed_open|poker_door |proof_owed open|printf .[a-z-]+:%s.|line_ask_key|rr_add |AP_ASK=' "$1/hooks" "$1/payload/scripts" 2>/dev/null); do
+  for f in $(/usr/bin/grep -rlE 'owed_open|proof_owed open|printf .[a-z-]+:%s.|line_ask_key|rr_add |AP_ASK=' "$1/hooks" "$1/payload/scripts" 2>/dev/null); do
     awk -v KEYRE="[\"= '][a-z][a-z-]*:[A-Za-z0-9\$<{]" "$CL_AWK" "$f"
   done | sort -u
 }
@@ -1068,8 +1021,10 @@ cl_lacking() {  # <kinds> -> each kind no glob of the table's kinds matches
   done <<< "$1"
 }
 CL_LACK="$(cl_lacking "$CL_OPENED" | paste -sd' ' -)"
-expect_eq "CL-1 the scan of the sources finds the kinds the map names: approve, decide, waive, row, finding, carry, fourth-fix, budget, again, gate, ruling, watch, hold, delivered, pr, pr-closed" \
-  "" "$(comm -23 <(printf '%s\n' approve decide waive row finding carry fourth-fix budget again gate ruling watch hold delivered pr pr-closed | sort -u) <(printf '%s\n' "$CL_OPENED"))"
+expect_eq "CL-1 the scan of the sources finds the kinds the map names: approve, decide, waive, row, finding, carry, budget, gate, ruling, watch, hold, delivered, pr, pr-closed" \
+  "" "$(comm -23 <(printf '%s\n' approve decide waive row finding carry budget gate ruling watch hold delivered pr pr-closed | sort -u) <(printf '%s\n' "$CL_OPENED"))"
+expect_eq "CL-1b …budget among them, and neither fourth-fix nor again: the call admits a second return, the again: line a deferral carried again" \
+  "budget" "$(printf '%s\n' "$CL_OPENED" | /usr/bin/grep -xE 'budget|fourth-fix|again' | paste -sd' ' -)"
 expect_eq "CL-2 every kind the program opens has a row in the table of closers" "" "$CL_LACK"
 CL_PLANT="$TMPROOT/cl-plant"; mkdir -p "$CL_PLANT/hooks" "$CL_PLANT/payload/scripts"
 printf 'owed_open --answers - "zzz-new:$1" "title" "question"\n' > "$CL_PLANT/hooks/x.sh"
@@ -1081,33 +1036,34 @@ expect_eq "CL-3 each kind's row names the whole command that closes it, its opti
 expect_eq "CL-3b a key no row names gets the command that closes any question, and the status 1" "asks close zzz:1 --why '<reason>'|1" \
   "$(cl_closer zzz:1)|$(cl_closer zzz:1 >/dev/null; echo $?)"
 bound 180
-fx_sec T40 'follows: T27' "remedy: $FC_REM"
-ex_add T40 lib/shared.sh 'review S2 on'
-expect_eq "CL-4 precondition: a fourth fix refused opens fourth-fix:T40, which proposes the fix" "1|approved;yes" "$RC|$(rg_ask T40)"
+cl_open() { OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers go watch:x "watch: x" "may x go?"' _ "$SP_SCR/lib"; }
+cl_ask() { sp_answers watch:x "$PEX" "$REX"; }
+cl_open
+expect_eq "CL-4 precondition: a watch's question watch:x is open, its answer go" "go" "$(cl_ask)"
 poke "$REX" sitrep
-CL_ASK="$(outg '^ask: key=fourth-fix:T40 ')"; CL_NEXT="$(printf '%s\n' "$OUT" | /usr/bin/grep -A1 '^ask: key=fourth-fix:T40 ' | tail -1)"
+CL_ASK="$(outg '^ask: key=watch:x ')"; CL_NEXT="$(printf '%s\n' "$OUT" | /usr/bin/grep -A1 '^ask: key=watch:x ' | tail -1)"
 expect_eq "CL-4b the situation report prints the question, and on the next line the command that closes its kind" \
-  "1|ask-closes: key=fourth-fix:T40 command=task-add T40 --born … --call '<what changed>' --cause '<why>' --belongs '<where>'" \
+  "1|ask-closes: key=watch:x command=asks close watch:x --why '<reason>'" \
   "$([ -n "$CL_ASK" ] && echo 1 || echo 0)|$CL_NEXT"
 expect_eq "CL-4c …and every ask: line of the sheet has its ask-closes: line" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ask: ')" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ask-closes: ')"
-poke "$REX" asks close fourth-fix:T40
-expect_eq "CL-5 asks close with no reason is the usage error (exit 2), and the question stays open" "2|approved;yes" "$RC|$(rg_ask T40)"
-poke "$REX" asks close fourth-fix:T40 --why ''
-expect_eq "CL-5b a blank reason is the usage error too (exit 2)" "2|approved;yes" "$RC|$(rg_ask T40)"
+poke "$REX" asks close watch:x
+expect_eq "CL-5 asks close with no reason is the usage error (exit 2), and the question stays open" "2|go" "$RC|$(cl_ask)"
+poke "$REX" asks close watch:x --why ''
+expect_eq "CL-5b a blank reason is the usage error too (exit 2)" "2|go" "$RC|$(cl_ask)"
 poke "$REX" asks close nokind --why 'x'
 expect_eq "CL-5c a word that is no key is the usage error (exit 2)" "2" "$RC"
-poke "$REX" asks close fourth-fix:T77 --why 'not asked'
-expect_eq "CL-6 a question that is not open is refused (exit 1), naming the open ones" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'no question fourth-fix:T77 is open.*fourth-fix:T40')"
+poke "$REX" asks close watch:y --why 'not asked'
+expect_eq "CL-6 a question that is not open is refused (exit 1), naming the open ones" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'no question watch:y is open.*watch:x')"
 poke "$REX" asks close decide:D1 --why 'x'
 expect_eq "CL-6b a decision is refused (exit 1), naming the verb that rules it" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'decisions rule D1')"
-poke "$REX" asks close fourth-fix:T40 --why 'the row is dropped from the plan'
-CL_CLOSE="$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep '|ev=ask|key=fourth-fix:T40|' | /usr/bin/grep 'reply=asks close: the row is dropped from the plan')"
+poke "$REX" asks close watch:x --why 'the act is not owed'
+CL_CLOSE="$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep '|ev=ask|key=watch:x|' | /usr/bin/grep 'reply=asks close: the act is not owed')"
 expect_eq "CL-7 asks close closes the open question (exit 0), the reason kept as its reply, and the sheet no longer lists it" "0|1|0" \
-  "$RC|$([ -n "$CL_CLOSE" ] && echo 1 || echo 0)|$(rg_ask T40 | /usr/bin/grep -c .)"
+  "$RC|$([ -n "$CL_CLOSE" ] && echo 1 || echo 0)|$(cl_ask | /usr/bin/grep -c .)"
 poke "$REX" sitrep
-expect_eq "CL-7b …the sheet names it no more, key or closer" "0|0" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'key=fourth-fix:T40 ')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'fourth-fix:T40')"
-ex_add T40 lib/shared.sh 'review S2 on'
-expect_eq "CL-8 the question opens again at the next refusal, which undoes the close" "1|approved;yes" "$RC|$(rg_ask T40)"
+expect_eq "CL-7b …the sheet names it no more, key or closer" "0|0" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'key=watch:x ')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'watch:x')"
+cl_open
+expect_eq "CL-8 the question opens again when its act asks again, which undoes the close" "go" "$(cl_ask)"
 unbound
 
 section "§SHARED-NAMES: a fix says which shared functions it changes, or none, and is born only when its Files hold every file that uses each"
@@ -1174,56 +1130,56 @@ ab_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$
 # ab_ask <n>…: each step's card ask, answered `approved`, at AB_T (default 10:00).
 ab_ask() { local n d; for n in "$@"; do d="$PAB"; case "$n" in 1) d="${PAB%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md" ;; 2) d="${PAB%/plans/*}/specs/epic-99-fixture/wave-01-fixture.spec.md" ;; esac
   OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" BIONIC_NOW_EPOCH="${AB_T:-1767261600}" bash -c '. "$1" && owed_open --answers approved "approve:step$2" t q "$3"' _ "${S46_LIB%/*}/owed.sh" "$n" "$(cksum < "$d")"; done; }
-ab_at 3; spoke "$RAB" approve plan 'approved'
+ab_at 3; poke "$RAB" approve plan 'approved'
 expect_eq "AB-0 approve given words after the name is the usage error (exit 2); nothing appended" "2|yes|0" "$RC|$(ab_said "$OUT" "the approval's name alone")|$(ab_k 'approval|key=step3|' | grep -c .)"
-for k in 'plan step3' 'step0 step0'; do read -r AN_N AN_C <<< "$k"; spoke "$RAB" approve "$AN_N"
+for k in 'plan step3' 'step0 step0'; do read -r AN_N AN_C <<< "$k"; poke "$RAB" approve "$AN_N"
   expect_eq "AN-1 with its card never drawn, approve $AN_N is refused (exit 1), naming the card that asks it; nothing appended" "1|yes|0" \
     "$RC|$(ab_said "$OUT" "card.sh $AN_C.* opens it")|$(ab_k approval | grep -c .)"; done
 AB_T=1767262200 ab_ask 3
-cp "$PAB" "$TMPROOT/pab.drawn"; printf '\n## Added after the card\n' >> "$PAB"; spoke "$RAB" approve plan
+cp "$PAB" "$TMPROOT/pab.drawn"; printf '\n## Added after the card\n' >> "$PAB"; poke "$RAB" approve plan
 expect_eq "AB-R a plan changed since its card is refused (exit 1): nothing appended, the ask open" "1|0|1" \
   "$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_open approve:step3)"
-cp "$TMPROOT/pab.drawn" "$PAB"; AB_BEFORE="$(cat "$PAB")"; spoke "$RAB" approve plan
+cp "$TMPROOT/pab.drawn" "$PAB"; AB_BEFORE="$(cat "$PAB")"; poke "$RAB" approve plan
 expect_eq "AB-1 approve plan appends one approval (exit 0), the plan unchanged, and says so" "0|1|yes|yes" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_said "$OUT" 'approved by '"$GIT_AUTHOR_NAME"'')"
 AB_V="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "${BIONIC_HOOKS_DIR}/../payload/.claude-plugin/plugin.json" | head -1)"
 expect_regex "AB-1b …the git user, the sum of the text it approved, the tool's version, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by='"$GIT_AUTHOR_NAME"'\|sum='"$(cksum < "$PAB")"'\|v='"${AB_V//./\\.}"'\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
 expect_eq "AB-1c …and its ask is closed by it" "0|1" "$(ab_open approve:step3)|$(ab_k 'ask|key=approve:step3|' | grep -c "|reply=approve plan|")"
-ab_at 3; AB_BEFORE="$(cat "$PAB")"; spoke "$RAB" approve plan
+ab_at 3; AB_BEFORE="$(cat "$PAB")"; poke "$RAB" approve plan
 expect_eq "AB-3 a second approve plan over the unchanged plan answers already done (exit 0), the plan unchanged and nothing appended" "0|yes|1|yes" "$RC|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'already done')"
-printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=1767262800 poke "$RAB" plan-amend; spoke "$RAB" approve plan
+printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=1767262800 poke "$RAB" plan-amend; poke "$RAB" approve plan
 expect_eq "AB-4 AC-21.2 the approval of an amendment, shown by plan-amend, holds the tool's version too, as AB-1b's does (exit 0)" "0|1" \
   "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|at=")"
-AS=""; for k in 0 1 2; do AB_T=1767263400 ab_ask "$k"; spoke "$RAB" approve "step$k"; AS="$AS$RC|"; done
+AS=""; for k in 0 1 2; do AB_T=1767263400 ab_ask "$k"; poke "$RAB" approve "step$k"; AS="$AS$RC|"; done
 expect_eq "AS-1 each step's approval, its card drawn, is taken (exit 0)" "0|0|0|" "$AS"
 AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the plan's sum, its requirements' sum and the version, step1's ask closed at its instant" \
   "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|sum=$(cksum < "$PAB")|doc=$(cksum < "${PAB%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md")|v=$AB_V|1" \
   "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|${AS##*|}" | grep -c .)"
-spoke "$RAB" approve step1; expect_eq "AS-3 a second approve step1 over its unchanged requirements answers already done (exit 0), nothing appended" "0|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'already done')"
+poke "$RAB" approve step1; expect_eq "AS-3 a second approve step1 over its unchanged requirements answers already done (exit 0), nothing appended" "0|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'already done')"
 # fails-when: a step whose requirements changed with the plan file untouched answers already done, its card opens no new
 # ask, or an approval that names no sum of its own document is asked again.
 RAT="$(made_repo again-step)"; ATP="$(s34_plan "$RAT" 1)"; ATR="${ATP%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md"; ATL="$(run_log "$ATP")"
 /usr/bin/grep -v 'ev=approval' "$ATL" > "$ATL.t" && mv "$ATL.t" "$ATL"; seal_fixture "$ATP" "$ATL"
 printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '- Nothing.' '' '## Requirements and acceptance criteria' '' \
   '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' '- AC-1.1 the criterion. Fails when: it does not hold.' > "$ATR"
-at_card() { (cd "$RAT" && env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" BIONIC_NOW_EPOCH="$1" bash "$SP_SCR/card.sh" step1 "$ATR" >/dev/null 2>&1); }
+at_card() { (cd "$RAT" && env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH="$1" bash "$SP_SCR/card.sh" step1 "$ATR" >/dev/null 2>&1); }
 at_n() { log_untag < "$(run_log "$ATP")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=approval|key=${2:-step1}|${1:-}" || :; }
 at_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "${S46_LIB%/*}" "$RAT" "$ATP" | /usr/bin/grep -cx approve:step1 || :; }
-at_card 1767261600; spoke "$RAT" approve step1
+at_card 1767261600; poke "$RAT" approve step1
 expect_eq "AT-1 the step 1 card drawn: approved (exit 0), naming its requirements' sum" "0|1" "$RC|$(at_n ".*|doc=$(cksum < "$ATR")|")"
-AT_PLAN="$(cksum < "$ATP")"; spoke "$RAT" approve step1
+AT_PLAN="$(cksum < "$ATP")"; poke "$RAT" approve step1
 expect_eq "AT-2 approved again, the requirements unchanged: already done (exit 0), nothing appended" "0|1|yes" "$RC|$(at_n)|$(ab_said "$OUT" 'already done')"
-printf '\nA sentence added.\n' >> "$ATR"; spoke "$RAT" approve step1
+printf '\nA sentence added.\n' >> "$ATR"; poke "$RAT" approve step1
 expect_eq "AT-3 the requirements changed, the plan file untouched: not already done; refused (exit 1) for want of a fresh card, naming it, nothing appended" \
   "1|1|no|yes|$AT_PLAN" "$RC|$(at_n)|$(ab_said "$OUT" 'already done')|$(ab_said "$OUT" 'card.sh step1')|$(cksum < "$ATP")"
-at_card 1767262200; AT_O="$(at_open)"; spoke "$RAT" approve step1
+at_card 1767262200; AT_O="$(at_open)"; poke "$RAT" approve step1
 expect_eq "AT-4 the card drawn again opens a fresh ask, and a new approval answers it (exit 0), naming the changed requirements' sum" "1|0|2|1" "$AT_O|$RC|$(at_n)|$(at_n ".*|doc=$(cksum < "$ATR")|")"
 printf 'run/v1|ev=approval|key=step2|by=fixture|said=approved|sum=%s|at=2026-01-01T10:20:00Z\n' "$(cksum < "$ATP")" >> "$(run_log "$ATP")"; seal_fixture "$ATP" "$(run_log "$ATP")"
-printf '\nA design note.\n' >> "${ATR%.requirements.md}.spec.md"; spoke "$RAT" approve step2
+printf '\nA design note.\n' >> "${ATR%.requirements.md}.spec.md"; poke "$RAT" approve step2
 expect_eq "AT-6 an approval on record naming no sum of its own document stands: already done (exit 0) though the spec changed, nothing appended" "0|1|yes" "$RC|$(at_n '' step2)|$(ab_said "$OUT" 'already done')"
 RAB="$(made_repo approved-15)"; git -C "$RAB" checkout -q -b wave/01-fixture
 PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"; bound_marker "$RAB" "$SID" "$PAB"
 L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
-ab_ask 3; spoke "$RAB" approve plan; AS="$RC|$(ab_k approval | grep -c .)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' >> "$L5"; seal_fixture "$PAB" "$L5"; s34_gate "$RAB"
+ab_ask 3; poke "$RAB" approve plan; AS="$RC|$(ab_k approval | grep -c .)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' >> "$L5"; seal_fixture "$PAB" "$L5"; s34_gate "$RAB"
 expect_eq "AS-4 the plan's approval answers the steps before it: at 15 with none of theirs it is taken, the only one, and a commit at Step 4 admitted" "0|1|0" "$AS|$GATE_RC"
 unbound
 

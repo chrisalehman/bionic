@@ -124,7 +124,7 @@ canonical_sdlc_version: 15
 
 | id | step | kind | task | deps | size | serves | Files | artifact |
 |---|---|---|---|---|---|---|---|---|
-| T1 | 4 | build | a library change | — | 10 | REQ-1 | payload/scripts/lib/said.sh | — |
+| T1 | 4 | build | a library change | — | 10 | REQ-1 | payload/scripts/lib/english.sh | — |
 | T2 | 4 | doc | the release $DOOR_VERSION | — | 10 | REQ-1 | CHANGELOG.md, payload/.claude-plugin/plugin.json | — |$lr
 
 ## Test design

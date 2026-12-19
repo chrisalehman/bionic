@@ -93,25 +93,10 @@ fc_plan() {  # <events> [<sed edit>] [<edit function>] -> PFC at current: 8, bou
 FC_GOOD="$(fc_floor "$FC_R")
 $(fc_reads "$FC_C")"
 
-# Every reply this suite replays is typed in this session's transcript.
-FC_CFG="$TMPROOT/fc-cfg"
-FC_PROJ="$FC_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$FC_LIB" "$RFC")"
-mkdir -p "$FC_PROJ" "$FC_CFG/bionic"
+# The suite runs under a config of its own.
+FC_CFG="$TMPROOT/fc-cfg"; mkdir -p "$FC_CFG/bionic"
 printf '80\n' > "$FC_CFG/bionic/share"
-printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$RFC" > "$RFC/.bionic/tmp/loaded-$SID.state"
-export CLAUDE_CONFIG_DIR="$FC_CFG"; SAID_CFG="$FC_CFG"
-FC_TX="$FC_PROJ/$SID.jsonl"
-FC_FX="${BIONIC_SCRIPTS_DIR}/tests/fixtures/transcript-move"
-FC_TN=0
-fc_typed() {  # <prompt>... -> the transcript holds each as a typed prompt of this session, a message of its own, stamped after every card and ask the suite draws, as a reply to one is
-  local t
-  cat "$FC_FX/frame.jsonl" > "$FC_TX"
-  for t in "$@"; do FC_TN=$((FC_TN + 1))
-    jq -c --arg t "$t" --arg u "$(printf '61000000-0000-4000-8000-%012d' "$FC_TN")" '.message.content = $t | .timestamp = "2099-01-01T00:00:00.000Z" | .uuid = $u' "$FC_FX/typed.jsonl" >> "$FC_TX"; done
-}
-FC_WD='all default'
-FC_WR='all recommended'
-fc_typed "$FC_WD" "$FC_WR"
+export CLAUDE_CONFIG_DIR="$FC_CFG"
 
 # The fixture declares no channel, so an ask prints the no-channel line on stderr; fc_err drops that line by its text.
 FC_UNHEARD="$(bash -c '. "$1/owed.sh"; owed_unheard' _ "$FC_LIB")"
@@ -141,7 +126,6 @@ fc_published() {  # <row> <commit> -> a landing's events: its suites ready, its 
 FC_FACTS="$FC_REC/release-facts.md"
 gc() { /usr/bin/grep -c "$@"; }
 fc_nrel() { fc_appr release | gc .; }  # -> how many release approvals stand
-fc_retype() { fc_typed "$FC_WD" "$FC_WR" "$@"; }  # the transcript back to the two whole answers
 fc_release() { poke "$RFC" release 1.0.0; }
 # fc_approved -> the release approved at the working head and its ask closed, as release does before its push; RC its status.
 fc_approved() {
@@ -169,14 +153,13 @@ fc_decisions() { fc_out awk 'NR > 2 && $0 == "" { exit } NR > 2 { print }'; }
 fc_decision() {
   fc_decisions | awk -v w="$1" '
     function done() { if (b != "" && index(f, w)) printf "%s", b; b = ""; f = "" }
-    /^[0-9]+\. |^- Not by reply: / { done() }
+    /^[0-9]+\. |^- Asked of you: / { done() }
     { b = b $0 "\n"; t = $0; sub(/^ +/, "", t); f = f " " t }
     END { done() }'
 }
 # fc_ask <key> <its text> -> the ask opened in the run's log, as a landing over its budget opens one
 fc_on_log() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" "${@:4}"' _ "$FC_LIB" "$RFC" "$PFC" "$@" ) 2>/dev/null; }  # <owed.sh function> [<arg>...] over the run's log
 fc_relask() { BIONIC_NOW_EPOCH=1767261600 fc_on_log owed_open --answers approved approve:release "approve: release" r >/dev/null; }
-fc_typed_id() { jq -c --arg t "$1" --arg u "$2" --arg s "${3:-2099}-01-01T00:00:00.000Z" '.message.content = $t | .timestamp = $s | .uuid = $u' "$FC_FX/typed.jsonl" >> "$FC_TX"; }  # <answer> <uuid> [<year>], appended
 fc_ask() { fc_on_log owed_open "$1" "budget: ${1#budget:}" "$2" >/dev/null; }
 # fc_answers <decision> -> its answer lines, `- <answer>: <what it does>` on the card, each joined with the lines it
 # wraps onto and read without its dash

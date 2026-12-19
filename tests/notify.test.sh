@@ -242,8 +242,6 @@ expect_eq "N3a …nor does the same card rendered again (the open is idempotent 
 nt_stop "$RO" Stop true
 expect_eq "N3b …nor a re-entry Stop" "1" "$(nt_calls)"
 
-# nt_say <repo> <verb args...> -> the poker reading the person's words said_as wrote, bound at 180 s.
-nt_say() { POKE_BOUND=180 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$@"; }
 nt_owed "$RO" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
 expect_eq "N4 a second open key is unsent" "approve:release" "$(nt_owed "$RO" owed_unsent)"
 nt_stop "$RO" SubagentStop
@@ -600,7 +598,7 @@ expect_eq "AK-9 precondition: disposition exits 0" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9a precondition: it opens one item per finding needing the person: two of structure, one of adversarial" \
   "$FW_KA,$FW_K1,$FW_K2" "$(cw_open "$RFW")"
-nt_say "$RFW" waive structure --why 'ship it as it stands'
+POKE_BOUND=180 poke "$RFW" waive structure --why 'ship it as it stands'
 expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"

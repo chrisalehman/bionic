@@ -121,10 +121,9 @@ expect_eq "(b11) …each second opinion asked of the builder's own stand-in" "3"
 expect_contains "(b12) …the kit's claude, which objects here, logs the walk's own calls" "claude --version" "$(cat "$T/s1/claude-calls.log")"
 expect_absent "(b13) …and the builder asked it nothing" "claude -p" "$(cat "$T/s1/claude-calls.log")"
 
-section "§ONE-HOME: the builder calls the rehearsal's one writer of typed words and one play"
+section "§ONE-HOME: the builder engages the skill, draws Step 0 and plays only through the rehearsal"
 homes() { /usr/bin/grep -rlF -e "$1" "$WALK" "$BIONIC_SCRIPTS_DIR/tests/lib/rehearsal.sh" | sed "s|^$BIONIC_SCRIPTS_DIR/||"; }
-expect_eq "(o1) typed words are written in one file" "tests/lib/rehearsal.sh" "$(homes 'transcript-move/typed.jsonl')"
-expect_eq "(o2) …the skill invoked in one" "tests/lib/rehearsal.sh" "$(homes 'skill:"bionic:canonical-sdlc"')"
+expect_eq "(o1) the skill is invoked in one file" "tests/lib/rehearsal.sh" "$(homes 'skill:"bionic:canonical-sdlc"')"
 expect_eq "(o3) …the Step 0 card drawn in one" "tests/lib/rehearsal.sh" "$(homes 'step0')"
 expect_contains "(o4) the builder calls the play" "rh_play" "$(cat "$WALK/drv/mkrun.sh")"
 

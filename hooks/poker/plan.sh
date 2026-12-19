@@ -725,8 +725,8 @@ EOF
     printf '%s\n' "$out"
   }
 
-  # task-add <id> --drop: one drop event with the person's latest message (`poker_note`), the plan unwritten, the row's
-  # budget asks closed.
+  # task-add <id> --drop --why '<why>': one drop event with the why given and who dropped it (`poker_note`), the plan
+  # unwritten, the row's budget asks closed.
   # Only a pending row past Step-3 approval: a landed row is done, a row in flight has a writer to stand down first,
   # and before approval a row is removed by an edit.
   poker_verb_task_drop() {
@@ -749,10 +749,10 @@ EOF
       *) die "REFUSED — $TA_ID is ${st:-unread}: a writer holds it. Stand it down first (its dispatch's cancel returns it to pending), then task-add $TA_ID --drop again. Nothing is dropped."; exit 1 ;;
     esac
     poker_note "$TA_PLAN" "a new row, written by an edit and born by task-add <id>"
-    units_drop_event "$TA_PLAN" "$TA_ID" "$PK_LATEST" "" "${PK_FIELDS[@]}" \
+    units_drop_event "$TA_PLAN" "$TA_ID" "$TA_WHY" "" "${PK_FIELDS[@]}" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
-    say "task-add — $TA_ID is dropped: its drop is in the run's log with the person's latest message, and $TA_PLAN is unchanged."
+    say "task-add — $TA_ID is dropped: its drop is in the run's log with its why, and $TA_PLAN is unchanged."
     poker_undo_say
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
     exit 0
@@ -1026,26 +1026,10 @@ EOF
         fi
         TA_COUNT_SAID="counted $((TA_NCOUNT + 1)) of $TA_CAP${TA_RAISED:+ (cap raised from $TA_RAISED)}"
       fi
-      TA_RULED_AT=""; TA_RULED_MSG=""; TA_RETURN=""; TA_REMEDY=""
-      # A second return goes ahead on the orchestrator's call (--call, recorded with the row below), or on the person's
-      # reply to the ask `fourth-fix:<row>` its refusal opened; the ask keeps that key, which the card and the answers read.
-      ta_ruled() {
-        local rc
-        poker_need said.sh said_answer "task-add $TA_ID --born … --ruled" 1
-        said_answer "fourth-fix:$TA_ID" "$TA_PLAN" "$REPO_REAL"; rc=$?
-        case "$rc" in
-          0) ;;
-          1) die "task-add refused — $1; no answer to fourth-fix:$TA_ID yet: no message the person typed after its ask is one of its answers. Nothing is born; run again once they reply: task-add $TA_ID --born … --ruled"; return 1 ;;
-          2) poker_unread "the conversation's record" "task-add $TA_ID --born … --ruled" 1 ;;
-          *) die "task-add refused — $1; no ask of $TA_ID's second return is open, so the person was not asked: ask first, by task-add $TA_ID --born … without --ruled, which opens it."; return 1 ;;
-        esac
-        said_load; person_name "$REPO_REAL" || { die "$PERSON_SAID"; return 1; }; TA_BY="$PERSON_NAME"
-        TA_RULED_AT=yes; TA_RULED="$SAID_WORDS"; TA_RULED_MSG="$SAID_REPLY"
-      }
+      TA_RETURN=""; TA_REMEDY=""
       # A fix's section may say `follows: <row>`, the earlier fix it answers; the fixes it names in turn make the chain.
       # A row that follows a fix which itself follows one is a fault's second return: it is refused until its section
-      # states the cause and the remedy, and goes ahead on a call the second opinion has weighed, or on the person's
-      # ruling. A fix that follows none, or one, is registered unasked, whatever file it touches.
+      # states the cause and the remedy, and goes ahead on a call the second opinion has weighed. A fix that follows none, or one, is registered unasked, whatever file it touches.
       TA_CHAIN="$(units_returns "$TA_PLAN" "$TA_ID")"; TA_RC=$?
       case "$TA_RC" in
         0) ;;
@@ -1066,12 +1050,8 @@ EOF
           die "task-add refused — $TA_RETURN, and its section states no $TA_LACK line; $TA_ID stands in the plan unborn, the person's to remove. The edit is made $PLAN_EDIT_HOW. Write these lines in its section, ## $TA_ID — <its title>, in your words, then task-add $TA_ID again:"$'\n'"cause: <why the fault came back after $TA_F1>"$'\n'"remedy: <the change to the design that removes the fault, not another patch of it>"
           exit 1
         fi
-        if [ -n "$TA_RULED" ]; then
-          ta_ruled "$TA_RETURN" || exit 1
-        elif [ -z "${TA_CALL:-}" ]; then
-          OWED_PROMPT=""; bionic_need owed.sh owed_open && bionic_need said.sh said_approval_answers && OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_open --answers "$(said_approval_answers fourth-fix)" --proposes \
-            "fourth-fix:$TA_ID" "second return: $TA_ID" "$TA_RETURN: may $TA_ID go ahead on the remedy its section states?" >/dev/null 2>&1 || OWED_PROMPT=""
-          die "task-add refused — $TA_RETURN; $TA_ID stands in the plan unborn, the person's to remove; register it on your call, once the second opinion is asked whether its remedy changes the design: task-add $TA_ID --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'; or on the person's ruling${OWED_PROMPT:+, asked now: $OWED_PROMPT}: task-add $TA_ID --born … --ruled, once they reply"
+        if [ -z "${TA_CALL:-}" ]; then
+          die "task-add refused — $TA_RETURN; $TA_ID stands in the plan unborn, the person's to remove; register it on your call, once the second opinion is asked whether its remedy changes the design: task-add $TA_ID --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'"
           exit 1
         fi
       fi
@@ -1167,19 +1147,12 @@ EOF
     fi
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
          "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
-         "${TA_RULED_AT:+$(said_recorded "$TA_RULED")}" "$(units_section_sum "$TA_PLAN" "$TA_ID")" "$TA_DIAG"; then
+         "" "$(units_section_sum "$TA_PLAN" "$TA_ID")" "$TA_DIAG"; then
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
-    # The question the refusal opened is closed by whichever admits the fourth fix: the person's reply, or the call.
-    if [ -n "${TA_RULED_MSG:-}" ]; then
-      OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_close "fourth-fix:$TA_ID" "$TA_BY" "" "$TA_RULED_MSG" >/dev/null 2>&1
-    elif [ -n "${TA_CALL:-}" ] && [ -n "$TA_RETURN" ]; then
-      OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_close "fourth-fix:$TA_ID" orchestrator >/dev/null 2>&1
-    fi
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
     [ -z "$TA_RETURN" ] || say "task-add — $TA_ID is $TA_RETURN."
-    [ -z "${TA_RULED_AT:-}" ] || say "task-add — $TA_ID's second return is ruled by $TA_BY."
     [ -z "$TA_DIAG" ] || say "task-add — $TA_ID carries the diagnosis ${TA_DIAG//,/, }: the next review brief of its question holds it."
     [ -z "$TA_CALL_ID" ] || say "task-add — $TA_ID's second return is the orchestrator's call $TA_CALL_ID; the release card lists it."
     [ -z "$TA_ART" ] || say "task-add — $TA_ID is a $TA_KIND row: its Files carry its record artifact, $TA_ART."

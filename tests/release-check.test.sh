@@ -156,7 +156,7 @@ expect_absent "(un1c) …nor that the plan carries its deferred sentences" "defe
 # under LC_ALL=C as rc_lib.
 rc_deferrals() {
   ( cd "$P" && LC_ALL=C bash -c '
-    set +u; . "$1/loader.sh" && . "$1/run.sh" && . "$1/proof.sh" && . "$1/said.sh" || exit 9
+    set +u; . "$1/loader.sh" && . "$1/run.sh" && . "$1/proof.sh" || exit 9
     say() { printf "%s\n" "$1"; }; clean() { printf "%s" "$1"; }
     . "$2/poker/proof.sh" || exit 9
     release_deferrals "$3" "$4"' _ "$J/payload/scripts/lib" "$J/hooks" "$RC_PLAN" "$P/CHANGELOG.md" 2>&1 )

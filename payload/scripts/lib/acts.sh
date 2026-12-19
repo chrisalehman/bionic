@@ -20,7 +20,7 @@ session-poker.sh approve	free	record an approval	session-poker.sh approve <name>
 session-poker.sh plan-amend	free	open a change to the approved plan	leave the ask unanswered	a change to the plan=approve:amend
 session-poker.sh amend	free	add files to a live row'"'"'s contract	none: no verb takes a file off a row	-
 session-poker.sh extend	free	add time to a live row	session-poker.sh extend <name> with the old minutes	-
-session-poker.sh task-add	free	add, change or drop a row of the plan	session-poker.sh task-add <id> --drop	-
+session-poker.sh task-add	free	add, change or drop a row of the plan	session-poker.sh task-add <id> --drop --why '"'"'<why>'"'"'	-
 session-poker.sh diagnose	free	record a diagnosis call	none: a call stands as recorded	-
 session-poker.sh answer	free	answer an alert with a reason	none needed: the next change of its facts raises it again	-
 session-poker.sh current	free	record the step the run is at	session-poker.sh current <the step before>	-
@@ -60,7 +60,6 @@ session-poker.sh sitrep	free	print the situation report	-	-
 session-poker.sh stop-run	free	stop a detached run	start the run again	-
 session-poker.sh tick	free	run the tick	none needed: it reads and asks only	-
 session-poker.sh duty	free	print the duty last named	-	-
-session-poker.sh marker	free	write the load record again	none needed: a session start writes it	-
 session-poker.sh interval	free	print the interval	-	-
 close-out.sh run	free	close the run: delete merged task branches, wipe .bionic/tmp and archive the run	none: the wipe and the archive stand	-
 close-out.sh check	free	check whether the run can close	-	-

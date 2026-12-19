@@ -191,7 +191,7 @@ EOF
     [ -n "$hold" ] || continue
     line="UNBORN $hold — holds ${held:-nothing}${finding:+; refused: $(clean "$finding")}"
     if [ -n "$held$finding" ]; then
-      tick_owe UNBORN "$hold" "register it (task-add $hold), or drop it on the person's word (task-add $hold --drop)" "$line" "$held"
+      tick_owe UNBORN "$hold" "register it (task-add $hold), or drop it on the person's word (task-add $hold --drop --why '<why>')" "$line" "$held"
     else
       say "$line"
     fi
@@ -240,9 +240,9 @@ tick_owed_approval() {  # <reason> <printed line> -> always 0, prints nothing
     esac
     names="$names ${c#approval:}"
   done <<< "${1//; /$'\n'}"
-  bionic_need said.sh said_approval_answers || return 0
+  bionic_need owed.sh owed_approval_answers || return 0
   for c in $names; do
-    OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers "$(said_approval_answers "$c")" "approve:$c" "approval: $c" "$2" >/dev/null 2>&1
+    OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers "$(owed_approval_answers "$c")" "approve:$c" "approval: $c" "$2" >/dev/null 2>&1
   done
   return 0
 }

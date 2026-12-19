@@ -167,7 +167,7 @@ expect_eq "KIND-10 AC-11.1 the three goals their records call met read reached: 
   "$(gc -x 'Goals — 9 of 9 reached' "$ACT_OUT")|$(gc 'no verdict yet' "$ACT_OUT")"
 
 # The shape of a card, from its text alone. A decision is its heading, `<n>. ` for one the reply answers or
-# `- Not by reply: ` for an ask, and the indented lines under it; a section heading is a line naming one of the card's
+# `- Asked of you: ` for an ask, and the indented lines under it; a section heading is a line naming one of the card's
 # sections. shape_of <card file> -> `<owed> <decisions> <first decision's line> <last decision line> <lines outside
 # decisions> <longest decision> <lines before the last decision that are not the title, the opening line or a decision>`;
 # with `outside`, the lines outside the decisions instead.
@@ -175,7 +175,7 @@ shape_of() {
   awk -v emit="${2:-}" '
     function close_dec() { if (cur > longest) longest = cur; cur = 0 }
     NR == 2 { o = $0; owed = (match(o, /you (will )?owe [0-9]+/) ? substr(o, RSTART, RLENGTH) : (o ~ /you owe nothing/ ? "0" : "-")); sub(/.* /, "", owed) }
-    /^[0-9]+\. |^- Not by reply: / { close_dec(); d++; cur = 1; last = NR; if (!first) first = NR; indec = 1; next }
+    /^[0-9]+\. |^- Asked of you: / { close_dec(); d++; cur = 1; last = NR; if (!first) first = NR; indec = 1; next }
     indec && /^ / { cur++; last = NR; next }
     { close_dec(); indec = 0; out++; if (NR > 2 && NF) { stray[NR] = 1 } if (emit) print }
     END { if (emit) exit; close_dec(); s = 0; for (k in stray) if (k + 0 < last) s++
@@ -211,7 +211,7 @@ section "OPENS: the card's second line says it is the page for the person's deci
 read -r SO_OWED SO_D SO_FIRST SO_LAST SO_OUT SO_LONG SO_STRAY <<< "$(shape_of "$CARD_OUT")"
 expect_eq "OPEN-0 precondition: the card names the three numbers it holds to, 40 outside decisions, 6 a decision, the first decision by line 10" \
   "40|6|10" "$S_OUT|$S_DEC|$S_FIRST"
-expect_eq "OPEN-1 AC-7.1 line 2 is the page for the person's decisions, and the count it names is the number of decisions drawn (the extractor read 7: 4 by reply, 3 asks)" \
+expect_eq "OPEN-1 AC-7.1 line 2 is the page for the person's decisions, and the count it names is the number of decisions drawn (the extractor read 7: 4 decisions, 3 asks)" \
   "yes|7|7" "$(sed -n 2p "$CARD_OUT" | gq '^This page is for your decisions: you owe 7' && echo yes)|$SO_OWED|$SO_D"
 
 section "FIRST: the decisions come first, before every section"
@@ -229,7 +229,7 @@ read -r SW_N SW_WIDE SW_CONT <<< "$(wide_of "$CARD_OUT")"
 expect_eq "LEN-3 no line outside the decisions passes the line's width or folds onto a second line (the extractor read every line outside)" \
   "$SO_OUT|0|0" "$SW_N|$SW_WIDE|$SW_CONT"
 LW="$(printf 'w%d ' $(seq 1 34))"; LR="$SANDBOX/len/r.md"; LO="$SANDBOX/len.out"; mkdir -p "${LR%/*}"
-printf "title\tP\t3.1.0\tMonday 9:00 AM\tabc12345\t3\t40\naside\t$LW${LW}ends\traise\t${LW}endr\tkeep\t${LW}endk\twaive\t${LW}endw\n" | bash "$CARD_SH" release "$LR" len/r.md 2>&1 | awk '/^- Not by reply/ { f = 1 } /^$/ { f = 0 } f' > "$LO"
+printf "title\tP\t3.1.0\tMonday 9:00 AM\tabc12345\t3\t40\naside\t$LW${LW}ends\traise\t${LW}endr\tkeep\t${LW}endk\twaive\t${LW}endw\n" | bash "$CARD_SH" release "$LR" len/r.md 2>&1 | awk '/^- Asked of you/ { f = 1 } /^$/ { f = 0 } f' > "$LO"
 len_end() { gc -E " (ends\.|endr|endk|endw)\$" "$1"; }
 expect_eq "LEN-4 AC-7.3 a decision of 69 words with three long answers takes at most the constant (more than 4 lines), its sentence and each answer marked cut, its last line naming the record and a heading there that holds the last word of the sentence and of each answer" \
   "yes|4|1|4|0" "$(awk -v m="$S_DEC" 'END { if (NR <= m && NR > 4) print "yes" }' "$LO")|$(gc ' …$' "$LO")|$(gc -x "## $(sed -n '$s|.*"\(.*\)" — len/r.md$|\1|p' "$LO") — cut on the card" "$LR")|$(len_end "$LR")|$(len_end "$LO")"
@@ -280,7 +280,7 @@ any_facts() {  # [preview] -> a run's facts, every kind the table names among th
 }
 any_facts preview | bash "$CARD_SH" release "$ANY_REC" "$ANY_NAME" > "$ANY_OUT" 2> "$SANDBOX/any.err"; ANY_RC=$?
 read -r AO_OWED AO_D AO_FIRST AO_LAST AO_OUT AO_LONG AO_STRAY <<< "$(shape_of "$ANY_OUT")"
-expect_eq "ANY-0 precondition: the run draws, exit 0, 32 decisions read (30 by reply, 2 asks), and every section is drawn" \
+expect_eq "ANY-0 precondition: the run draws, exit 0, 32 decisions read (30 decisions, 2 asks), and every section is drawn" \
   "0|32|32|7" "$ANY_RC|$AO_OWED|$AO_D|$(gc -E '^(Bottom line|Goals — 0 of 6 reached|Orchestrator.s calls — |Tests|Reviews|Findings — [0-9]+|Preview only: )' "$ANY_OUT")"
 expect_eq "ANY-1 AC-7.2 the opening line is one line: the first decision is line 3, and nothing but the title and the opening line stands before the last decision" \
   "3|0" "$AO_FIRST|$AO_STRAY"

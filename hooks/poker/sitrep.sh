@@ -407,7 +407,99 @@ decisions_all() {
     done
   } | LC_ALL=C sort -t "$tab" -k1,1 -k2,2n -k3,3 | cut -f4-
 }
-# The red table: a failed Bash call of the run's sessions and agents (lib/said.sh `said_failed`) counts under the
+# A number in a grant's words: digits, `,` grouping thousands, joined to no letter, digit or `-` (an id holds none).
+_SITREP_NUM_AWK='
+  function sitrep_num(w) {
+    sub(/[.,;:!?)]+$/, "", w)
+    if (w !~ /^[0-9]+$/ && w !~ /^[0-9][0-9]?[0-9]?(,[0-9][0-9][0-9])+$/) return ""
+    gsub(/,/, "", w); sub(/^0+/, "", w); return w == "" ? "0" : w
+  }
+  function sitrep_nums(s,   out, pre, run, n) {
+    while (match(s, /[0-9][0-9,]*/)) {
+      pre = RSTART > 1 ? substr(s, RSTART - 1, 1) : ""; run = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+      sub(/,+$/, "", run)
+      if (pre ~ /[A-Za-z-]/ || substr(s, 1, 1) ~ /[A-Za-z-]/ || (n = sitrep_num(run)) == "") continue
+      out = out " " n
+    }
+    return out
+  }'
+# sitrep_number <words> <n> -> <n>'s number, 0; 1 it stands not in <words>; 2 <n> is none.
+sitrep_number() {
+  SITREP_N="${2:-}" SITREP_W="${1:-}" LC_ALL=C awk "$_SITREP_NUM_AWK"'BEGIN { n = sitrep_num(ENVIRON["SITREP_N"]); if (n == "") exit 2
+    if (!index(sitrep_nums(ENVIRON["SITREP_W"]) " ", " " n " ")) exit 1; print n }'
+}
+# The red table reads the transcripts of the run's sessions (lib/binding.sh `bind_sessions`, in bind order, then this
+# one) and their agents', for the Bash calls the CLI marked failed. A `- session:` line is plan text a hand can append,
+# so each is read only when a binding act wrote it, `.bionic/tmp/loaded-<sid>.state` stands under this root, and its
+# transcript is `<config>/projects/<slug>/<sid>.jsonl` for this root's slug or its load record's start cwd, by
+# equality, no link.
+_sitrep_loaded() {  # <sid> <root> -> the load record's path; 1 none
+  local f="${2:-}/.bionic/tmp/loaded-${1:-}.state"
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  printf '%s' "$f"
+}
+# _sitrep_names <sid> <root> -> the project folder names its transcript may sit under: this root's, then its start cwd's.
+_sitrep_names() {
+  local rec cwd a b=""
+  a="$(project_slug "${2:-}")" || a=""
+  if rec="$(_sitrep_loaded "${1:-}" "${2:-}")"; then
+    cwd="$(sed -n 's/^cwd=//p' "$rec" 2>/dev/null | head -1)"
+    [ -z "$cwd" ] || b="$(project_slug "$cwd")" || b=""
+  fi
+  [ -z "$a" ] || printf '%s\n' "$a"
+  [ -z "$b" ] || [ "$b" = "$a" ] || printf '%s\n' "$b"
+}
+_sitrep_transcript() {  # <sid> <root> -> its transcript's path; 1 none
+  local sid="${1:-}" s f
+  case "$sid" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+  while IFS= read -r s; do
+    f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$s/$sid.jsonl"
+    if [ -n "$s" ] && [ -f "$f" ] && [ ! -L "$f" ]; then printf '%s' "$f"; return 0; fi
+  done <<SITREP_NAMES
+$(_sitrep_names "$sid" "${2:-}")
+SITREP_NAMES
+  return 1
+}
+# sitrep_transcripts <plan> <root> -> each transcript the red table reads, each followed by its agents' (lib/stop.sh
+# `_sg_subagents_dir`), one a line.
+sitrep_transcripts() {
+  local me="" rec="" sid tx f
+  bionic_need detect.sh project_slug && bionic_need stop.sh _sg_subagents_dir || return 2
+  me="$(session_id 2>/dev/null)" || me=""
+  rec="$(bind_sessions "$1" "$2" 2>/dev/null)" || rec=""
+  { [ -z "$rec" ] || printf '%s\n' "$rec"; [ -z "$me" ] || printf '%s\n' "$me"; } \
+    | awk -v me="$me" '$0 == me " (no binding act)" { $0 = me } !s[$0]++' | while IFS= read -r sid; do
+    case "$sid" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
+    _sitrep_loaded "$sid" "$2" >/dev/null && tx="$(_sitrep_transcript "$sid" "$2")" && [ -r "$tx" ] || continue
+    printf '%s\n' "$tx"
+    for f in "$(_sg_subagents_dir "$tx")"/*.jsonl; do
+      if [ -f "$f" ] && [ ! -L "$f" ]; then printf '%s\n' "$f"; fi
+    done
+  done
+}
+# sitrep_failed <transcript>... -> per Bash call the CLI marked an error, NUL-terminated, fields joined by 0x1f: the exit
+# (or -), 1 interrupted else 0, the command, the result. grep keeps the lines jq need parse: one read of the bytes.
+sitrep_failed() {
+  [ "$#" -gt 0 ] || return 0
+  command -v jq >/dev/null 2>&1 || return 2
+  LC_ALL=C grep -hF -e '"name":"Bash"' -e '"is_error":true' -- "$@" 2>/dev/null | jq -njR '
+    def text: if type == "string" then . elif type == "array" then [.[] | objects | .text? | strings] | join("\n") else "" end;
+    foreach (inputs | fromjson? | objects) as $e ({};
+      if $e.type == "assistant" then
+        reduce ($e.message.content[]? | objects | select(.type == "tool_use" and .name == "Bash")) as $u
+          (.; .[($u.id // "") | tostring] = (($u.input.command // "") | tostring))
+      else . end;
+      . as $ids
+      | if $e.type == "user" then
+          $e.message.content[]? | objects | select(.type == "tool_result" and .is_error == true)
+          | (.tool_use_id // "" | tostring) as $id | select($ids | has($id))
+          | (.content | text) as $t
+          | [(($t | capture("^Exit code (?<c>[0-9]+)") | .c) // "-"),
+             (if ($t | test("^\\[(Request|Tool call) interrupted")) or ([$e.toolUseResult | objects | .interrupted == true] | any) then "1" else "0" end),
+             $ids[$id], $t] | join("\u001f") + "\u0000"
+        else empty end)'
+}
+# The red table: a failed Bash call of the run's sessions and agents (`sitrep_failed`) counts under the
 # first row whose test it meets, so the order is the rule. A row is
 # `<kind>|<value its test reads>|<the test>`; a test reads the text, the exit, the interruption and the result, and a
 # pipe by its last segment.
@@ -473,12 +565,12 @@ _sitrep_red_meets() {
 sitrep_red_count() {
   local rec i m=0 n=0 k v out="" line plan="$1"
   local -a kinds vals counts
-  if ! bionic_need said.sh said_failed || ! bionic_need cmd-class.sh cmd_expect || ! bionic_need refuse.sh refuse_ordinary; then
-    printf 'not measured: lib/said.sh, lib/cmd-class.sh or lib/refuse.sh cannot be loaded'; return 0
+  if ! bionic_need cmd-class.sh cmd_expect || ! bionic_need refuse.sh refuse_ordinary; then
+    printf 'not measured: lib/cmd-class.sh or lib/refuse.sh cannot be loaded'; return 0
   fi
   # the transcripts as positional parameters: an empty array is unbound under set -u in bash 3.2
   set --
-  while IFS= read -r line; do [ -z "$line" ] || set -- "$@" "$line"; done <<< "$(said_transcripts "$plan" 2>/dev/null)"
+  while IFS= read -r line; do [ -z "$line" ] || set -- "$@" "$line"; done <<< "$(sitrep_transcripts "$plan" "$(cd "$(project_root "$PWD")" 2>/dev/null && pwd -P)" 2>/dev/null)"
   if [ "$#" -eq 0 ]; then printf "not measured: no transcript of the run's sessions can be read"; return 0; fi
   while IFS='|' read -r k v _; do kinds[$m]="$k"; vals[$m]="$v"; counts[$m]=0; m=$((m + 1)); done <<< "$SITREP_RED_TABLE"
   while IFS= read -r -d '' rec; do
@@ -487,7 +579,7 @@ sitrep_red_count() {
     for ((i = 0; i < m; i++)); do
       if _sitrep_red_meets "${kinds[$i]}" "${vals[$i]}"; then counts[$i]=$((counts[$i] + 1)); break; fi
     done
-  done < <(said_failed "$@")
+  done < <(sitrep_failed "$@")
   for ((i = 0; i < m; i++)); do out="${out:+$out, }${kinds[$i]} ${counts[$i]}"; done
   printf '%s: %s' "$n" "$out"
 }
@@ -2078,15 +2170,12 @@ sitrep_tick_line() {
       case "${g%%=*}" in ''|0*|*[!0-9]*) h="" ;; esac
       case "$g" in *'|'*|*';'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
       case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
-        act) owed_grantable "${g#*=}" && continue
-          die "REFUSED — option ${g%%=*} grants ${g#*=}, an act no option may grant: it needs its own question, put when the act runs; nothing is written. Fix: put $d without it. An option grants only $(owed_grantable_words)."
-          exit 1 ;;
         *) case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac ;; esac
       if [ -z "$h" ]; then
-        die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, <option>=raise:<allowance the plan states>:<number>, or <option>=act:<the key of the act's question>, no | ; or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
+        die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, <option>=raise:<allowance the plan states>:<number>, no | ; or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
         exit 1
       fi
-      if [ "$h" = size-room ] && ! { bionic_need said.sh said_number && said_number "${g#*:}" "${g#*:}" >/dev/null; }; then
+      if [ "$h" = size-room ] && ! sitrep_number "${g#*:}" "${g#*:}" >/dev/null; then
         die "REFUSED — --grants takes size-room:<one number, the room>, not words around it; nothing is written. Fix: $cmd --grants ${g%%=*}=size-room:22,000"
         exit 1
       fi
@@ -2123,13 +2212,12 @@ sitrep_tick_line() {
     exit 0
   }
 
-  # THE RULING (`decisions rule`, the release card's reply): one ruled round titled as the newest put, the register
-  # settled (`decide:D<n>`), a double quote made single, line breaks folded. With nothing after it <reply> is the
-  # person's option, one its ask states; `said`: the reply verb read it, and names its message; `own` is a call
+  # THE RULING (`decisions rule`): one ruled round titled as the newest put, the register settled (`decide:D<n>`), a
+  # double quote made single. With nothing after it <reply> is the person's option, one its ask states; `own` is a call
   # (lib/roster.sh `ruling_call`) and grants nothing. The person's option grants the put's approval, the put's text its
   # `grant=`, never theirs. 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
-  decisions_rule() {  # <plan> <root> <D<n>> <option> | <reply> said [<message>] | <rule> own <k=v>…
-    local plan="$1" root="$2" d="$3" reply="${4:-}" msg="" led who=orchestrator title st sq g="" gn opt=""
+  decisions_rule() {  # <plan> <root> <D<n>> <option> | <rule> own <k=v>…
+    local plan="$1" root="$2" d="$3" reply="${4:-}" led who=orchestrator title st sq g="" gn opt=""
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
@@ -2144,30 +2232,28 @@ sitrep_tick_line() {
     esac
     case "${5:-}" in
       own) reply="$(ruling_clean "$reply")" ;;
-      said) reply="$(poker_one_line "$reply")"; msg="${6:-}" ;;
       *) case $'\n'"$(owed_answers_of "decide:$d" "$plan" "$root" 2>/dev/null)"$'\n' in *$'\n'"$reply"$'\n'*|*$'\n'"$d: $reply"$'\n'*) ;; *)
            die "REFUSED — $d's ask states no option $(clean "$reply"); nothing is written. Fix: rule it on one of its options: session-poker.sh decisions rule $d --option <k>"; return 1 ;; esac ;;
     esac
-    sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
+    sq="'"; reply="${reply//\"/$sq}"; reply="$(log_text "$reply")"
     if [ "${5:-}" != own ]; then
-      said_load; person_name "$root" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
+      person_name "$root" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
       opt="${reply#"$d": }"; case "$opt" in ''|*[!0-9]*) opt="" ;; esac
     fi
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
       t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
     # Each grant the ruled option carries, `<name>:<words> TAB <number>`, as the newest put of <d> records it.
-    [ -z "$opt" ] || ! bionic_need said.sh said_number || g="$(_sitrep_ledger_facts "$led" | O="$opt" LC_ALL=C awk -F'|' -v d="$d" "$_READER_AWK$_SAID_NUM_AWK"'
+    [ -z "$opt" ] || g="$(_sitrep_ledger_facts "$led" | O="$opt" LC_ALL=C awk -F'|' -v d="$d" "$_READER_AWK$_SITREP_NUM_AWK"'
       index($0, "|d=" d "|") && index($0, "|verb=put|") { n = split(line_kv("grants"), G, ";") }
       END { for (i = 1; i <= n; i++) { v = G[i]; if (ENVIRON["O"] + 0 != substr(v, 1, index(v, "=") - 1) + 0) continue
         v = substr(v, index(v, "=") + 1); w = substr(v, index(v, ":") + 1); if (index(v, "raise:") == 1) w = substr(w, index(w, ":") + 1)
-        print v "\t" said_num(w) } }')"
+        print v "\t" sitrep_num(w) } }')"
     if [ "${5:-}" = own ]; then
       RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
       ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
     fi
-    decisions_append "$plan" "d=$d" verb=ruled "said=$reply" ${msg:+"message=${msg%% *}"} "by=$who" ${title:+"title=$title"} || return 1
-    decisions_grant "$plan" "$root" "$d" "$who" "$reply" "$msg" "$g" || return 1
-    [ -z "$msg" ] || OWED_ROOT="$root" OWED_PLAN="$plan" owed_close "decide:$d" ruled "" "$msg" >/dev/null 2>&1
+    decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
+    decisions_grant "$plan" "$root" "$d" "$who" "$reply" "$g" || return 1
     REPO_REAL="$root" decisions_settle "$plan" "$led"
     if [ "${5:-}" = own ]; then printf 'ruled: %s · "%s" · %s\n' "$d" "$reply" "${title:-(untitled)}"
     else sq="the person's answer"; [ -z "$opt" ] || sq="option $opt"; printf 'ruled: %s · %s · %s\n' "$d" "$sq" "${title:-(untitled)}"; fi
@@ -2180,11 +2266,11 @@ sitrep_tick_line() {
   decisions_raise_ok() {
     local a="${2%%:*}" n="${2#*:}"
     case "$2" in *:*) ;; *) return 1 ;; esac
-    bionic_need said.sh said_number && said_number "$n" "$n" >/dev/null && bionic_need plan-read.sh allowance_value \
+    sitrep_number "$n" "$n" >/dev/null && bionic_need plan-read.sh allowance_value \
       && allowance_value "$1" "$a" >/dev/null
   }
-  # decisions_grant <plan> <root> <D<n>> <who> <reply> <message> <grants> -> each grant performed: an approval written
-  # or an act's ask closed by <D<n>>, and its ask closed; a raise, which asks, named as its command. DG_SAID the lines
+  # decisions_grant <plan> <root> <D<n>> <who> <reply> <grants> -> each grant performed: an approval written
+  # by <D<n>> and its ask closed; a raise, which asks, named as its command. DG_SAID the lines
   # saying so. 1 refused.
   decisions_grant() {
     local g n a
@@ -2194,19 +2280,14 @@ sitrep_tick_line() {
       case "$g" in
         raise:*) a="${g#raise:}"; a="${a%%:*}"
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raise: $a to $n · via $3, asked as a raise is: bash ${HOOK_DIR}/session-poker.sh approve raise $a --to $n --adds 0" ;;
-        act:*) if ! OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers - "$g" "$3" "$3" || ! OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$g" "$3" "" "$6"; then
-            die "REFUSED — $3 is ruled; its grant of $g is not written, so the act asks its own question. Fix: session-poker.sh decisions put $3 '<title>' --grants <k>=$g, then rule it again"
-            return 1
-          fi
-          DG_SAID="${DG_SAID:+$DG_SAID$'\n'}granted: $g · via $3" ;;
-        *) if ! proof_approval_event "$1" "${g%%:*}" "by=$4" "said=$5" "grant=${g#*:}" ${n:+"n=$n"} "via=$3" ${6:+"message=${6%% *}"}; then
+        *) if ! proof_approval_event "$1" "${g%%:*}" "by=$4" "said=$5" "grant=${g#*:}" ${n:+"n=$n"} "via=$3"; then
             die "REFUSED — $3 is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*}"
             return 1
           fi
           poker_owed_close "$2" "approve:${g%%:*}" "$3"
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}approved: ${g%%:*} · grant \"${g#*:}\" · via $3" ;;
       esac
-    done <<< "$7"
+    done <<< "$6"
   }
   # decisions_again <plan> <ledger> <D<n>>: the newest put of D<n> put again, its words and options, so the decision
   # reads open as before its ruling.

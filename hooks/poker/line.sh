@@ -662,7 +662,7 @@ poker_verb_release() {
   [ "$rc" -ne 2 ] || poker_fold_unread release
   out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "its fixes landed and no reading has passed over them" : "a finding of its newest reading stands") }')"
   if [ -n "$out" ]; then
-    die "REFUSED — the review question $out is failing at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or record the person's waiver: bash $HOOK_DIR/session-poker.sh waive <question>. Then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
+    die "REFUSED — the review question $out is failing at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or waive it, which asks the person: bash $HOOK_DIR/session-poker.sh waive <question> --why '<why>'. Then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?
@@ -1032,7 +1032,7 @@ poker_verb_known_limits_part() {
     rm -rf "$tmp"; poker_fold_unread "known-limits-part $PV_ID"
   elif [ "$n" -ne 0 ]; then
     rm -rf "$tmp"
-    die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it on the person's answer to its ask, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") defer '<why>' '<sentence>', then render again. Nothing was rendered."
+    die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it with the person's deferral, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") defer --why '<why>' '<sentence>', then render again. Nothing was rendered."
     exit 2
   fi
   n="$(/usr/bin/grep -c '^- ' "$tmp/part" | tr -d ' ')"
@@ -1122,7 +1122,7 @@ poker_verb_known_limits_part() {
     exit 0
   }
 
-# withdraw <row>: an act on the landing queue, easy to undo, so it asks nothing and records the person's latest message
+# withdraw <row>: an act on the landing queue, easy to undo, so it asks nothing and records who took it
 # (`poker_note`). A writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
   local root name rc fix="run it from the project's own checkout, in the session bound to the run." r="$QA_ROW"

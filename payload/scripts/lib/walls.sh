@@ -1405,12 +1405,12 @@ ${_eg_debts}"
   local _eg_q _eg_ev
   while IFS=$'\t' read -r _ _eg_q _eg_ev; do
     [ -n "$_eg_q" ] || continue
-    _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review is result=fail (evidence=${_eg_ev}), and no waiver is newer; on the person's answer to its ask, waive it with: session-poker.sh waive ${_eg_q}"
+    _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review is result=fail (evidence=${_eg_ev}), and no waiver is newer; waive it, which asks the person: session-poker.sh waive ${_eg_q} --why '<why>'"
   done <<< "$(printf '%s\n' "$gaps" | awk -F'\t' '$1 == "failing"')"
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step 6 each question the dealing owes at review rigor $(rigor_level "$2" || printf '%s' "$2") needs a review whose newest is not result=fail, or a newer waiver:
 ${lines}
 Plan: $PLAN
-Fix: register each review with 'session-poker.sh proof-add review <record> --question <q> --reader <name>', or record the waiver the user gives with 'session-poker.sh waive <q>', which reads their answer to its ask."
+Fix: register each review with 'session-poker.sh proof-add review <record> --question <q> --reader <name>', or waive it with 'session-poker.sh waive <q> --why <why>', which asks the person."
   refuse exit2 commit "$(eg_review_unanswered_fact)" "record or waive each review" "$_eg_detail"
 }
 
@@ -1994,7 +1994,7 @@ validate_matrix() {
            && matrix_row_awaits "$tier" "$status" "$aud" "$ucv" "$row_is_waived"; then
           block_matrix "${ac} awaits its person's confirmation" "its person confirms it at release" \
             "criterion '${ac}' (${tier}) is proved and no approval names it, at step ${CURRENT}: from the merge it waits on its person's confirmation, which no agent gives." \
-            "needs: the user — their confirmation at the release card: reply <n> confirm, <n> being the decision the card gives ${ac}."
+            "needs: the user — their confirmation: session-poker.sh approve ${ac}."
         fi
         case "$key" in evidence) val="$ev" ;; user-confirmed) val="$ucv" ;; *) val="" ;; esac
         if [ -z "$val" ]; then
@@ -2019,7 +2019,7 @@ validate_matrix() {
           T3|T4)
             case "$val" in
               [nN]/[aA]|[nN]/[aA]:*)
-                _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — ${ac} calls its ${key} evidence n/a, a live tier; on the person's answer to its ask, waive the row with: session-poker.sh waive ${ac} '<why>'"
+                _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — ${ac} calls its ${key} evidence n/a, a live tier; waive the row, which asks the person: session-poker.sh waive ${ac} --why '<why>'"
                 block_matrix "${ac} calls its ${key} evidence n/a" "record it, or waive the row" \
                   "matrix row '${ac}' (${tier}) key '${key}' is a self-written 'n/a' on a live tier." \
                   "a live-tier field cannot be n/a — downgrade the row via the Waiver Protocol (record 'waiver: <user> <date> <reason>'), a user decision." ;;
@@ -2068,7 +2068,7 @@ validate_matrix() {
        && owed=$(matrix_row_owes "$CURRENT" "$tier" "$status" "$aud" "$ucv" "$row_is_waived" "$deferred"); then
       if [ "$tier" = "T4" ]; then
         if user_confirmed_attributed "$ucv"; then
-          _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — the auditor's finding on ${ac} stands ('${aud}'); settle it with the auditor, or on the person's answer to its ask waive the row with: session-poker.sh waive ${ac} '<why>'"
+          _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — the auditor's finding on ${ac} stands ('${aud}'); settle it with the auditor, or waive the row, which asks the person: session-poker.sh waive ${ac} --why '<why>'"
           block_matrix "the auditor's finding on ${ac} stands" "settle it with the auditor" \
             "matrix row '${ac}' (T4) carries a well-formed 'user-confirmed:', but the independent auditor's standing verdict on it is '${aud}', at step ${CURRENT}." \
             "a user's confirmation does not overturn an auditor's finding — it replaces the WAIVER a T4 row used to need, not the audit. Resolve the '${aud}' verdict (re-run the audit and record CONFIRMED, or clear the cell if the finding was withdrawn), or waive the row."
@@ -2080,11 +2080,11 @@ validate_matrix() {
       if [ "$owed" = verdict ]; then
         block_matrix "the auditor has not confirmed ${ac}" "get the auditor's verdict on it" \
           "matrix row '${ac}' has no auditor verdict: the cell is '${aud:-empty}', not CONFIRMED, REFUTED or UNVERIFIABLE, at step ${CURRENT}." \
-          "from Step 6 the independent auditor gives every non-waived row a verdict; a REFUTED or UNVERIFIABLE row is ruled at the merge advance, on the release approval card. Record the auditor's verdict, or else needs: the user — a waiver at the release card: reply <n> waive, <n> being the decision the card gives ${ac}."
+          "from Step 6 the independent auditor gives every non-waived row a verdict; a REFUTED or UNVERIFIABLE row is ruled at the merge advance, on the release approval card. Record the auditor's verdict, or else needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'."
       fi
       block_matrix "the auditor has not confirmed ${ac}" "get the auditor to confirm it" \
         "matrix row '${ac}' auditor verdict is '${aud:-empty}', not CONFIRMED, at step ${CURRENT}." \
-        "from Step 8 every row is ruled: the independent auditor CONFIRMS it, the row is waived (the release approval card puts it), or a T4 row carries its user's attributed confirmation. Short of a CONFIRMED verdict, needs: the user — a waiver at the release card: reply <n> waive, <n> being the decision the card gives ${ac}."
+        "from Step 8 every row is ruled: the independent auditor CONFIRMS it, the row is waived (the release approval card puts it), or a T4 row carries its user's attributed confirmation. Short of a CONFIRMED verdict, needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'."
     fi
   done <<< "$rows"
 

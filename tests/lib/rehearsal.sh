@@ -129,28 +129,12 @@ _rh_cell() {
 _rh_head() { git -C "$RH_ROOT" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
 _rh_commit() { git -C "$1" add -A >/dev/null 2>&1 && git -C "$1" commit --quiet -m "$2"; }
 
-# _rh_typed <words> -> the transcript holds <words> as a typed prompt and the session's start record names this root.
+# _rh_transcript -> the session's transcript, made empty when it is not there, where the agents' reports reach it.
 _rh_transcript() {
   local proj
   proj="$CLAUDE_CONFIG_DIR/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ \
     "$RH_PLUGIN/scripts/lib" "$RH_ROOT")" || return 1
-  mkdir -p "$proj" && { [ -s "$proj/$WORLD_SID.jsonl" ] || cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl" > "$proj/$WORLD_SID.jsonl"; } \
-    && printf '%s' "$proj/$WORLD_SID.jsonl"
-}
-_rh_typed() {
-  local tr at
-  tr="$(_rh_transcript)" || return 1
-  # Stamped the next whole second: after the ask it answers, which said.sh compares as text (an ask's `…SSZ` sorts after
-  # a prompt's `…SS.000Z` in the same second), and before the panel _rh_stopped writes later, which must read fresh.
-  at="$(s=$(( $(date +%s) + 1 )); date -u -r "$s" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$s" +%Y-%m-%dT%H:%M:%S.000Z)" || return 1
-  # A message of its own, so an answer one ask used is never read again for the next.
-  jq -c --arg t "$1" --arg s "$WORLD_SID" --arg at "$at" --arg u "$(printf '50000000-0000-4000-8000-%012d' "$(wc -l < "$tr")")" \
-    '.message.content = $t | .sessionId = $s | .timestamp = $at | .uuid = $u' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" \
-    >> "$tr" || return 1
-  [ -f "$RH_ROOT/.bionic/tmp/loaded-$WORLD_SID.state" ] \
-    || printf 'root=%s\nstarted=2026-10-01T00:00:00Z\ncwd=%s\n' "$RH_PLUGIN/hooks" "$RH_ROOT" \
-      > "$RH_ROOT/.bionic/tmp/loaded-$WORLD_SID.state" || return 1
-  _rh_hand typed "the user typed '$1' (the session's transcript, and its start record)"
+  mkdir -p "$proj" && touch "$proj/$WORLD_SID.jsonl" && printf '%s' "$proj/$WORLD_SID.jsonl"
 }
 
 # _rh_stopped <name>… -> each agent's report reaching the session, the panel read fresh listing none, each row closed.
@@ -185,7 +169,7 @@ _rh_build_ready() {
   _rh_brief dw-T1 T1 || return 1
   _rh_do "the build row's tree" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" create "$(_rh_head)" wt/T1 --for dw-T1 || return 1
   _rh_launch dw-T1 T1 || return 1
-  printf 'rehearsal_landed() { :; }\n' >> "$t/payload/scripts/lib/said.sh"
+  printf 'rehearsal_landed() { :; }\n' >> "$t/payload/scripts/lib/english.sh"
   printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection "the rehearsal holds"\nexpect_eq "one is one" 1 1\nfinish\n' \
     > "$t/tests/rehearsal-row.test.sh"
   _rh_commit "$t" "a library change and its suite" || { echo "rehearse $RH_STATE: the build's commit in .worktrees/T1 failed" >&2; return 1; }
@@ -207,8 +191,8 @@ _rh_review() {
       "$RH_PLUGIN/context/checks-structure.md"
     printf '\nfindings: %s\n' "$n"
     # A finding the scale sends to fix names its site at the reviewed head and how it was shown, or no row can be born of it.
-    [ "$n" = 0 ] || printf 'finding: 1 S1 off payload/scripts/lib/said.sh:%s the library change is not reached by any caller\nshown: 1 grep -rn rehearsal_landed payload/scripts hooks\nsentence: 1 the change does nothing for you, as no caller reaches it\n' \
-      "$(git -C "$RH_ROOT" show "$5:payload/scripts/lib/said.sh" 2>/dev/null | /usr/bin/grep -n '^rehearsal_landed()' | cut -d: -f1)"
+    [ "$n" = 0 ] || printf 'finding: 1 S1 off payload/scripts/lib/english.sh:%s the library change is not reached by any caller\nshown: 1 grep -rn rehearsal_landed payload/scripts hooks\nsentence: 1 the change does nothing for you, as no caller reaches it\n' \
+      "$(git -C "$RH_ROOT" show "$5:payload/scripts/lib/english.sh" 2>/dev/null | /usr/bin/grep -n '^rehearsal_landed()' | cut -d: -f1)"
     printf '\nThe review read the rows and found %s.\n' "$([ "$n" = 0 ] && echo nothing || echo one finding)"; } > "$RH_REC/$nm.md"
   printf '%s|questions=%s\n' "$(roster_row_fixture session="$WORLD_SID" name="$nm" agent_id="a-$nm" subagent_type="$t" \
     launched_at=2026-10-01T00:00:00Z deliverable="$RH_REC/$nm.md")" "$q" >> "$(roster_path "$RH_ROOT" "$WORLD_SID")"
@@ -488,7 +472,7 @@ _rh_replay() {
   _rh_stopped w-structure-whole-2 || return 1
   _rh_review w-adversarial-whole-2 adversarial whole "$RH_BASE" "$(_rh_head)" fail || return 1
   _rh_stopped w-adversarial-whole-2 || return 1
-  _rh_addrow '| T5 | 4 | build | Answer the structure finding. A caller reaches the library change. The caller and the library agree again. · born: review | — | 10 | REQ-1 | payload/scripts/lib/said.sh, tests/rehearsal-row.test.sh | — |' T5 'no caller reaches the library change · removed by: a caller' \
+  _rh_addrow '| T5 | 4 | build | Answer the structure finding. A caller reaches the library change. The caller and the library agree again. · born: review | — | 10 | REQ-1 | payload/scripts/lib/english.sh, tests/rehearsal-row.test.sh | — |' T5 'no caller reaches the library change · removed by: a caller' \
     && _rh_cell "the release row waits on the fix" T2 deps=T5 && _rh_cell "the integrate row waits on the fix" T4 deps=T5 \
     && { [ "${DOOR_LIVE_ROW:-}" != 1 ] || _rh_cell "the close row waits on the fix" T9 deps=T5; } \
     && _rh_poker "the fix row born of the finding" task-add T5 --born record/wave-x/w-structure-whole-2.md#1 || return 1
@@ -496,7 +480,7 @@ _rh_replay() {
   _rh_do "the fix row's tree" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" create "$(_rh_head)" wt/T5 --for w-T5 || return 1
   _rh_launch w-T5 T5 || return 1
   t="$RH_ROOT/.worktrees/T5"; f="$t/tests/rehearsal-row.test.sh"
-  printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\n. "$(dirname "$0")/../payload/scripts/lib/said.sh"\nsection "the rehearsal holds"\nexpect_eq "one is one" 1 1\nexpect_eq "a caller reaches the library change" 0 "$(rehearsal_landed; echo $?)"\nfinish\n' > "$f" \
+  printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\n. "$(dirname "$0")/../payload/scripts/lib/english.sh"\nsection "the rehearsal holds"\nexpect_eq "one is one" 1 1\nexpect_eq "a caller reaches the library change" 0 "$(rehearsal_landed; echo $?)"\nfinish\n' > "$f" \
     && _rh_commit "$t" "a caller reaches the library change" \
     || { echo "rehearse $RH_STATE: the fix's commit in .worktrees/T5 failed" >&2; return 1; }
   _rh_hand code "T5's suite, a caller of the library change, committed in .worktrees/T5"
@@ -508,7 +492,7 @@ _rh_replay() {
   _rh_review w-evidence-whole-2 evidence whole "$RH_BASE" "$(_rh_head)" pass && _rh_stopped w-evidence-whole-2 || return 1
   _rh_poker "the release approval card at the fix's head" release-approval "$RH_PLAN" || return 1
   _rh_poker "the integrate row reads the pull request's facts" pr-facts || return 1
-  printf '# A caller reaches the library change\n\n## Summary\n\nThe release answers the structure finding its review failed: a caller reaches the library change.\n\n## What changed\n\n- tests/rehearsal-row.test.sh calls rehearsal_landed in payload/scripts/lib/said.sh.\n\n## Upgrade notes\n\nNone.\n' \
+  printf '# A caller reaches the library change\n\n## Summary\n\nThe release answers the structure finding its review failed: a caller reaches the library change.\n\n## What changed\n\n- tests/rehearsal-row.test.sh calls rehearsal_landed in payload/scripts/lib/english.sh.\n\n## Upgrade notes\n\nNone.\n' \
     > "$RH_REC/pr-summary.md" || return 1
   _rh_hand record "the pull request's summary record/wave-x/pr-summary.md: its title line, ## Summary, ## What changed and ## Upgrade notes"
   _rh_poker "the integrate row renders the entry's reviews part" reviews-part T4 || return 1
@@ -528,7 +512,7 @@ _rh_replay() {
 }
 
 _rh_card() { _rh_do "the Step ${1#step} card" bash "$RH_PLUGIN/scripts/card.sh" "$1" "$2"; }
-_rh_approve() { _rh_typed approved && _rh_poker "approve $1" approve "$1"; }
+_rh_approve() { _rh_poker "approve $1" approve "$1"; }
 
 # rh_play <plan's page> <requirements> <spec> <plan's rows> -> RH_PLAN's run from the skill's invocation to Step 4, each
 # step ending on its card, approval and advance; the specs beside the plan's epic.
@@ -644,13 +628,13 @@ Answer the requirements with one function.
 
 ### 2. Component boundaries and interfaces
 
-- **\`payload/scripts/lib/said.sh\`** owns the function. (D1; REQ-1)$ls
+- **\`payload/scripts/lib/english.sh\`** owns the function. (D1; REQ-1)$ls
 
 ### 3. Ownership table
 
 | concept | owning module (SSoT) | reuses | rendering surfaces | agreement test |
 |---|---|---|---|---|
-| the change | \`payload/scripts/lib/said.sh\` | none fits: new | none | \`tests/rehearsal-row.test.sh\` |
+| the change | \`payload/scripts/lib/english.sh\` | none fits: new | none | \`tests/rehearsal-row.test.sh\` |
 
 ### 4. Rejected alternatives
 
@@ -676,7 +660,7 @@ SPEC
 
 | id | step | kind | task | deps | size | serves | Files | artifact |
 |---|---|---|---|---|---|---|---|---|
-| T1 | 4 | build | a library change. One function and its suite. | — | 10 | REQ-1 | payload/scripts/lib/said.sh, tests/rehearsal-row.test.sh | — |
+| T1 | 4 | build | a library change. One function and its suite. | — | 10 | REQ-1 | payload/scripts/lib/english.sh, tests/rehearsal-row.test.sh | — |
 | T2 | 4 | doc | the release $DOOR_VERSION. Its changelog entry and version. | — | 10 | REQ-1 | CHANGELOG.md, payload/.claude-plugin/plugin.json | — |$lr
 
 ## Test design
