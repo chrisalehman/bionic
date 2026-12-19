@@ -33,7 +33,7 @@ plan_header_value() {
   v="${v#*$'\n'"$2="}"; printf '%s\n' "${v%%$'\n'*}"
 }
 
-# `regression:`: the whole suite runs behind each merge (`yes`), never (`no`), or once the last build task has merged.
+# Step 0's `regression:` words; lib/write-gate.sh refuses any other.
 PLAN_REGRESSION_WORDS="yes no end"
 
 # plan_regression_at <plan> -> `no` or `end` for exactly that, `yes` for any other value, nothing when absent; rc 0.

@@ -108,7 +108,7 @@ follow_timed_said() {
   fi
 }
 
-# follow_waits <plan> <regression> -> 0 when the setting is `end` and a build task is open.
+# follow_waits <plan> <regression> -> 0 at `end` with a build task open.
 follow_waits() { [ "$2" = end ] && bionic_need gate.sh gate_build_open && gate_build_open "$1"; }
 
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
