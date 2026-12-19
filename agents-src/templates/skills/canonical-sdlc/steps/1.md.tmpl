@@ -24,7 +24,7 @@ it is still cheap. That is a Step-1 quality bar, not a Step-2 discovery.
 
 **The step ends at the card below.** One line per requirement, never a
 paragraph — the artifact path is the depth, and `explain <requirement>` opens one. Approval
-is against the card: on the person's reply, run `session-poker.sh approve step1`,
+is against the card: when the person approves it, run `session-poker.sh approve step1`,
 which the gate asks of every commit at Step 2.
 
 ```
@@ -50,5 +50,5 @@ explain <requirement> · explain not-doing · set <flag>=<value>
 
 Card: `bash <plugin-root>/scripts/card.sh step1 <requirements.md>` renders it whole; no stdin.
 
-The card prints one `Inherited` line of counts over the newest continuation's `deferred:` lines, never the lines, and one `Dropped` line counting the `debt:` lines a continuation of an older release carries, which no run reads. The requirements file's `## Inherited deferrals` disposes of each deferral with one of `adopted: <id> as REQ-<n>`, `again: <id>` (carried) or `closed: <id> <reason>`; a disposal naming an id the continuation lacks refuses the card, and so does a twice-carried deferral until closed, adopted or `again: <id> said="<their typed words>"`.
+The card prints one `Inherited` line of counts over the newest continuation's `deferred:` lines, never the lines, and one `Dropped` line counting the `debt:` lines a continuation of an older release carries, which no run reads. The requirements file's `## Inherited deferrals` disposes of each deferral with one of `adopted: <id> as REQ-<n>`, `again: <id>` (carried) or `closed: <id> <reason>`; a disposal naming an id the continuation lacks refuses the card, and so does a twice-carried deferral until closed, adopted or `again: <id>`.
 
