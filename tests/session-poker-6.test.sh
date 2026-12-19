@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §REPLY-SEQ, §BRIEF-PINS,
+# Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §TYPED-ANSWER, §BRIEF-PINS,
 # §AMEND-NARROW, §REVIEW-FILES, §RED-ROUTE. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
 
 set -uo pipefail
@@ -530,10 +530,10 @@ awk '{ print } /^\| T5 \| 5 \| verify / {
   print "| T8 | 8 | integrate | the merge | — | 30 | REQ-1 | — | — |" }' "$PVG" > "$PVG.tmp" && mv "$PVG.tmp" "$PVG"
 printf 'run/v1|ev=%s|at=2026-10-04T00:4%s:00Z\n' 'dispatch|row=T6|name=test-runner' 0 'published|row=T6' 1 'dispatch|row=T7|name=implementor' 2 \
   'published|row=T7' 3 >> "$VG_LOG"
-# vg_relask: the release card's ask, at 10:00, before the typed 10:05, then the approve verb.
-vg_relask() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1767261600 owed_open --answers approved approve:release "approve: release" r' _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release; }
-vg_relask
-expect_eq "VG-5 the plan is in the order, and the user approves the release at C2 (exit 0)" "0|T6|$VG_C2" \
+# vg_approved: the release approved at C2, as release records it before its push.
+vg_approved() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" "said=release 1.0.0"' _ "${S46_LIB%/*}" "$PVG" "$VG_C2"; RC=$?; }
+vg_approved
+expect_eq "VG-5 the plan is in the order, and the release is approved at C2 as release records it (exit 0)" "0|T6|$VG_C2" \
   "$RC|$(bash -c '. "$1/units.sh" && units_order "$2"' _ "${S46_LIB%/*}" "$PVG")|$(bash -c '. "$1" && proof_approved_head "$2" release' _ "$S46_LIB" "$PVG")"
 s57_commit "$VG_WT" .bionic/docs/record/wave-01-fixture/notes.md P1 >/dev/null
 s57_commit "$VG_WT" README.md P2 >/dev/null
@@ -565,84 +565,17 @@ poke "$RVG" current 8 --check
 POKE_BOUND="$VG_BOUND_WAS"
 
 
-section "§REPLY-SEQ: the reply reads the person's messages to the release approval card in the order typed, each decision applied in order and recorded"
-RS_H="$(git -C "$RVG" rev-parse wave/01-fixture)"; RS_F="record/wave-01-fixture/past-waiver.md#1"; RS_P="$VG_DIR/release-approval-${RS_H:0:8}.md"
-printf 'findings: 1\nfinding: 1 S3 off lib/a.sh:1 a side path\n' >> "$VG_DIR/past-waiver.md"
-# A page is drawn at the next instant of the suite's clock and opens its decisions' asks and the card's then, as
-# release-approval does; a message is typed at the instant named, else the next second past the page's.
-RS_CLOCK=1792454400; RS_N=0; RS_PN=0
-rs_iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%S 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%S; }
-rs_page() {
-  local n=0 l k c a=""; RS_CLOCK=$((RS_CLOCK + 100)); RS_PN="$RS_N"; RS_AT="$(rs_iso "$RS_CLOCK")Z"
-  printf 'Release approval\n\n## Replay\n\nrelease-approval/v1|plan=%s|head=%s|at=%s|decisions=%s\n' "$PVG" "$RS_H" "$RS_AT" "$#" > "$RS_P"
-  for l in "$@"; do n=$((n + 1)); printf 'release-approval/v1|dec=%s|%s\n' "$n" "$l" >> "$RS_P"
-    k="${l#key=}"; k="${k%%|*}"; c="${l#*|choices=}"; c="${c%%|*}"
-    case "$k" in approve:*|waive:*|row:*) a="$a$k"$'\t'"$n ${c%%/*};$n ${c#*/};$n default;$n recommended"$'\n' ;; esac
-  done
-  RS_ASKS="$a" bash -c '. "$1/owed.sh" && export OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH="$5"
-    while IFS="	" read -r k w; do [ -z "$k" ] || owed_open --answers "$w" "$k" "$k" "the decision" "$5"; done <<< "$RS_ASKS"
-    owed_open --answers "approved;all recommended;all default" reply:release "release approval card" "the card" "$5"' \
-    _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID" "$RS_CLOCK" >/dev/null
+section "§TYPED-ANSWER: an answer is the whole message typed after its ask, folded to one line, and check-from reads none"
+RS_H="$(git -C "$RVG" rev-parse wave/01-fixture)"; RS_N=0
+rs_typed() {  # <ISO-UTC> <text> -> one typed message of its own id
+  RS_N=$((RS_N + 1)); RS_ID="$(printf '70000000-0000-4000-8000-%012d' "$RS_N")"
+  jq -c --arg t "$2" --arg at "$1" --arg u "$RS_ID" '.message.content = $t | .timestamp = $at | .uuid = $u' "$RS_FX/typed.jsonl" >> "$RS_TX"
 }
-rs_typed() {  # [<ISO-UTC>] <text> -> one typed message of its own id
-  local at; RS_N=$((RS_N + 1))
-  if [ $# -ge 2 ]; then at="$1"; shift; else at="$(rs_iso $((RS_CLOCK + RS_N - RS_PN))).000Z"; fi
-  RS_ID="$(printf '70000000-0000-4000-8000-%012d' "$RS_N")"
-  jq -c --arg t "$1" --arg at "$at" --arg u "$RS_ID" '.message.content = $t | .timestamp = $at | .uuid = $u' "$RS_FX/typed.jsonl" >> "$RS_TX"
-}
-rs_done() { /usr/bin/grep -E '^(applied|withheld): ' "$RS_P" | paste -sd'|' -; }  # what the reply recorded, in order
 rs_approval() { /usr/bin/grep -F "|ev=approval|key=$1|" "$VG_LOG"; }  # <key> -> the run's approval lines of it
-rs_closed() { /usr/bin/grep -cE "\|ev=ask\|key=$1\|(.*\|)?reply=[^|]*\|message=$2(\||$)" "$VG_LOG"; }  # <key> <id> -> its closes naming the message
 RS_TX="$TMPROOT/rs-cfg/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "${S46_LIB%/*}" "$RVG")/$SID.jsonl"
 mkdir -p "${RS_TX%/*}"; export CLAUDE_CONFIG_DIR="$TMPROOT/rs-cfg"; RS_FX="${BIONIC_SCRIPTS_DIR}/tests/fixtures/transcript-move"
 printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$RVG" > "$RVG/.bionic/tmp/loaded-$SID.state"
 cat "$RS_FX/frame.jsonl" > "$RS_TX"
-RS_ROW='other=-|pick=default|choices=waive/run|why=not run on this release'
-RS_FIND="key=finding:$RS_F|default=-|other=finding-move $RS_F fix|pick=other|choices=carry/fix|why=fixed instead of carried"
-rs_page "key=row:AC-9.1|default=waive AC-9.1|$RS_ROW" "key=row:AC-1.1|default=waive AC-1.1|$RS_ROW" "$RS_FIND"
-s42_snap "$RVG" "$PVG"
-rs_typed '1 run, 4 fix, rest default'; rs_typed '1 fix, rest default'; rs_typed '2 waive, 2 run'
-poke "$RVG" reply
-s42_unchanged "RS-1 messages naming a decision the page lacks, a choice its decision does not offer, or one decision twice answer nothing: refused" 1 "$PVG"
-expect_eq "RS-1b …nothing recorded on the page, and the refusal prints none of the person's words" "|0" \
-  "$(rs_done)|$(printf '%s' "$OUT" | /usr/bin/grep -cF -e '4 fix' -e '1 fix' -e 'waive, 2')"
-poke "$RVG" reply 'all default'
-expect_eq "RS-2 reply takes no words: the usage error (exit 2)" "2" "$RC"
-rs_typed '1 run, 3 fix, rest default'; RS_M3="$RS_ID"
-poke "$RVG" reply
-expect_eq "RS-3 AC-13.3 '1 run, 3 fix, rest default': 1 run, 2 its default, 3 fixed, recorded in that order (exit 0)" \
-  "0|withheld: row:AC-9.1|applied: row:AC-1.1 waive rc=0|applied: finding:$RS_F finding-move rc=0" "$RC|$(rs_done)"
-expect_eq "RS-3b …AC-1.1 waived and the finding moved to fix, each on that message, named" "waiver|to=fix|by=$GIT_AUTHOR_NAME|words=1 run, 3 fix, rest default|message=$RS_M3|" \
-  "$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$PVG" cell AC-1.1 | sed -n 's/^by=//p')|$(bash -c '. "$1"; proof_move_line "$2" "$3"' _ "$S46_LIB" "$PVG" "$RS_F" | /usr/bin/grep -oE '\|to=fix\|by=[^|]*\|words=[^|]*\|message=[^|]*\|' | cut -c2-)"
-expect_eq "RS-3c …the card's ask closed naming it, and the page says it is answered, without the person's words" "1|1|0" \
-  "$(rs_closed reply:release "$RS_M3")|$(/usr/bin/grep -c "^replied: .* reply=by-number message=$RS_M3$" "$RS_P")|$(/usr/bin/grep -c 'words=' "$RS_P")"
-rs_page "key=row:AC-9.1|default=waive AC-9.1|${RS_ROW/pick=default/pick=other}" "${RS_FIND/pick=other/pick=default}"
-rs_typed 'all recommended'
-poke "$RVG" reply
-expect_eq "RS-4 AC-13.3 'all recommended' takes the orchestrator's choice on each, in order (exit 0)" \
-  "0|withheld: row:AC-9.1|applied: finding:$RS_F carried" "$RC|$(rs_done)"
-
-# A reply is the person's when it is a whole message they typed after the card's ask opened; the same message typed
-# only before is not, nor a quote lifted from a longer one. A message typed with its line breaks is folded.
-RS_CARRY="${RS_FIND/pick=other/pick=default}"
-rs_page "$RS_CARRY"
-rs_typed "$(rs_iso $((RS_CLOCK - 60))).000Z" 'all default'
-poke "$RVG" reply
-expect_eq "RS-5 control: 'all default' typed only before the card's ask opened is refused, nothing recorded" \
-  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'no reply to .* yet')|$(rs_done)"
-rs_typed 'Re: release card: all default'
-poke "$RVG" reply
-expect_eq "RS-5b 'all default' typed after the card was drawn inside a longer message is no reply, nothing recorded" \
-  "1|" "$RC|$(rs_done)"
-rs_typed 'all default'
-poke "$RVG" reply
-expect_eq "RS-5c AC-18.1 'all default', the whole message typed after the card was drawn, is applied (exit 0)" \
-  "0|applied: finding:$RS_F carried" "$RC|$(rs_done)"
-rs_page "$RS_CARRY"
-rs_typed $'all default\n'; RS_M7="$RS_ID"
-poke "$RVG" reply
-expect_eq "RS-7 AC-18.3 a reply typed with its line break is folded and applied, its message named on one line (exit 0)" \
-  "0|applied: finding:$RS_F carried|1" "$RC|$(rs_done)|$(/usr/bin/grep -c "^replied: .* reply=all-default message=$RS_M7$" "$RS_P")"
 bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1792540800 && owed_open --answers approved approve:step0 "Step 0" "approve step0" && owed_open --answers approved approve:step1 "Step 1" "approve step1"' \
   _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"
 expect_eq "RS-8a precondition: the ask approve:step0 stands open in the run's log at its instant" "1" \
@@ -668,96 +601,10 @@ poke "$RVG" waive structure; rs_typed 2099-01-01T00:00:00.000Z $'waive\n'
 poke "$RVG" waive structure
 expect_eq "RS-9b AC-18.3 a question's waiver, its ask's answer typed with a line break, is written folded (exit 0)" "0|1" \
   "$RC|$(/usr/bin/grep -c "|ev=waiver|question=structure|.*|said=waive|message=$RS_ID|" "$VG_LOG")"
-RS_TWOJ=$'judge from this head on.\nIts copy of the check is the one.'
-rs_typed 2026-10-21T00:03:00.000Z "$RS_TWOJ"
 RS_JN="$(rs_approval judge | /usr/bin/grep -c .)"; poke "$RVG" check-from
-expect_eq "RS-9c0 a message that states no move of the judge moves nothing (exit 1)" "1|$RS_JN" "$RC|$(rs_approval judge | /usr/bin/grep -c .)"
-rs_typed 2026-10-21T00:04:00.000Z $'check from\nhere'
-poke "$RVG" check-from
-expect_eq "RS-9c AC-18.3 the judge moved on the person's latest message, its line break recorded folded (exit 0)" "0|1" \
-  "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=check from here|')"
-
-section "§REPLY-PART: a message that answers some of the card's decisions settles those, each in the order typed, and the card's ask closes on the one that settles its last"
-RS_CLOCK=1792541400; RS_PA='approve release'; RS_PB="key=row:AC-1.1|default=waive AC-1.1|$RS_ROW"
-rs_page "key=approve:release|default=$RS_PA|other=-|pick=default|choices=approve/withhold|why=-" "$RS_PB"
-rs_typed 'yes'
-poke "$RVG" reply
-expect_eq "RP-0 yes answers nothing (exit 1): the refusal says to type approved to publish" "1|1|" \
-  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'type approved to publish')|$(rs_done)"
-rs_typed '1 withhold'; RS_MA="$RS_ID"
-poke "$RVG" reply
-expect_eq "RP-1 '1 withhold' settles decision 1 alone (exit 0); decision 2 stays open, not defaulted" "0|withheld: release|0" \
-  "$RC|$(rs_done | sed 's/approve://')|$(/usr/bin/grep -c '^replied: ' "$RS_P")"
-expect_eq "RP-1b …its ask closed naming that message, the card's still open" "1|0" "$(rs_closed approve:release "$RS_MA")|$(rs_closed reply:release "$RS_MA")"
-poke "$RVG" reply
-expect_eq "RP-1c a second reply takes nothing again: the message is used, and none answers what is left (exit 1)" "1|withheld: approve:release" "$RC|$(rs_done)"
-rs_typed 'Release: 2 waive'; RS_MB="$RS_ID"
-poke "$RVG" reply
-expect_eq "RP-2 '1 withhold' then 'Release: 2 waive', addressed to the card, two messages, settle both (exit 0): the page answered, the card's ask closed on the second" \
-  "0|withheld: approve:release|applied: row:AC-1.1 waive rc=0|1|1" \
-  "$RC|$(rs_done)|$(rs_closed reply:release "$RS_MB")|$(/usr/bin/grep -c "^replied: .*message=$RS_MB$" "$RS_P")"
-expect_eq "RP-2b …and the waiver names the second message" "1" "$(/usr/bin/grep -c "|ev=waiver|ac=AC-1.1|.*|said=Release: 2 waive|message=$RS_MB|" "$VG_LOG")"
-
-section "§REPLY: one reply is one write, and 'approved' is the release card's approval"
-# The reply reads every item and makes every decision's checks before it writes, composes each decision's lines in its
-# own process, and appends them to the run's log in one write, so once under one seal; a refusal anywhere writes
-# nothing. The word approved takes every recommendation, as all recommended does.
-RP_KEPT="$RS_H|$RS_P"; RP_H="$(s57_commit "$VG_WT" lib/c.sh C4)"; RS_H="$RP_H"; RS_P="$VG_DIR/release-approval-${RS_H:0:8}.md"
-printf 'Gating: 3 passed, 0 failed\n' | regression_fixture "$PVG" "$VG_DIR/whole-c4.log" "$RP_H" 0 0
-poke "$RVG" proof-add regression record/wave-01-fixture/whole-c4.log
-# C4 is a code change, and a release is approved only on a version each question's newest range has read to its end.
-for rp_q in evidence adversarial structure; do
-  sp_fact "$PVG" "proved: kind=review head=$RP_H at=2026-10-22T12:00:00Z evidence=record/wave-01-fixture/rp-$rp_q.md question=$rp_q reader=critic result=pass scope=whole"
-done
-rs_page 'key=approve:release|default=approve release|other=-|pick=default|choices=approve/withhold|why=-'
-rs_typed 'approved'; RS_M1="$RS_ID"
-poke "$RVG" reply
-expect_eq "RP1 AC-10.4 'approved' in reply to the release card is recorded as its approval, at the working head, naming the message (exit 0)" \
-  "0|applied: approve:release approve rc=0|1" \
-  "$RC|$(rs_done)|$(rs_approval release | /usr/bin/grep -c "|head=$RP_H|said=approved|message=$RS_M1|")"
-expect_absent "RP1b …and prints none of the person's words" "approved\"" "$OUT"
-rp_waivers() { cat "${@:-$VG_LOG}" | /usr/bin/grep -c '|ev=waiver|ac=AC-1.1|'; }  # the run's waivers of the fixture's one waivable item
-rp_page() {  # <n> -> a page of <n> decisions, each waiving the fixture's one item on its default
-  local i; local -a d=()
-  for ((i = 1; i <= $1; i++)); do d+=("key=row:AC-1.1-$i|default=waive AC-1.1|$RS_ROW"); done
-  rs_page "${d[@]}"
-}
-rp_one_write() {  # <n> -> RP_W: exit | appends | seals | waivers its log, its copy got | page lines; run in this shell, so the page's clock and the message ids go on
-  local was c=("$RVG"/.git/bionic-seal/wave-01-fixture.*.log); was="$(rp_waivers "${c[@]}")|$(rp_waivers)"
-  rp_page "$1"; rs_typed 'all default'; : > "$TMPROOT/rp.count"
-  BASH_ENV="$TMPROOT/rp.env" BIONIC_COUNT="$TMPROOT/rp.count" poke "$RVG" reply
-  RP_W="$(printf '%s|%s|%s|%s|%s' "$RC" "$(/usr/bin/grep -c '^append ' "$TMPROOT/rp.count")" "$(/usr/bin/grep -c '^seal' "$TMPROOT/rp.count")" \
-    "$(( $(rp_waivers) - ${was#*|} ))|$(( $(rp_waivers "${c[@]}") - ${was%|*} ))" "$(/usr/bin/grep -c '^applied: row:AC-1.1-' "$RS_P")")"
-}
-cat > "$TMPROOT/rp.env" <<'E'
-set -T; trap 'case ${FUNCNAME-}:$BASH_COMMAND in "_log_copy_put:_log_copy_put "*) echo seal >> "$BIONIC_COUNT" ;; esac' DEBUG
-E
-rp_one_write 2
-expect_eq "RP2 REQ-15 a reply answering 2 decisions makes one append and one seal, holding both waivers (exit 0)" \
-  "0|1|1|2|2|2" "$RP_W"
-rp_one_write 20
-expect_eq "RP2b REQ-15 a reply answering 20 decisions makes one append and one seal, holding all 20 waivers (exit 0)" \
-  "0|1|1|20|20|20" "$RP_W"
-# A decision refused after others passed their checks refuses the whole reply: nothing in the log, nothing on the page.
-RP_WAS="$(rp_waivers)"
-rs_page "key=row:AC-1.1-a|default=waive AC-1.1|$RS_ROW" "key=row:AC-77.7|default=waive AC-77.7|$RS_ROW"
-rs_typed 'all default'
-poke "$RVG" reply
-expect_eq "RP3 REQ-15 a reply whose second decision is refused writes neither, and records nothing on the page (exit 1)" \
-  "1|0|0|1" "$RC|$(( $(rp_waivers) - RP_WAS ))|$(/usr/bin/grep -c '^applied: ' "$RS_P")|$(printf '%s' "$OUT" | /usr/bin/grep -c 'AC-77.7')"
-# Inside a held command (lib/proof.sh `proof_hold_begin`) a fold is carried over a line its own process appends; a
-# finding is not, it is folded again. The reply's one write puts a waiver line first and a finding move after it.
-rs_page "key=row:AC-1.1-h|default=waive AC-1.1|$RS_ROW" \
-  "key=finding:$RS_F|default=finding-move $RS_F defer|other=-|pick=default|choices=carry/hold|why=carried this release|stated=It reads a side path."
-rs_typed 'all default'
-RP_HELDOUT="$(cd "$RVG" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1" && proof_hold_begin || exit 3
-  proof_move_line "$2" "$3" >/dev/null
-  bash "$4" reply >/dev/null 2>&1; echo "rc=$?"
-  proof_move_line "$2" "$3"; proof_hold_end' _ "$S46_LIB" "$PVG" "$RS_F" "$POKER" 2>&1)"
-expect_eq "RP4 REQ-15 inside a held command the reply's one write of a waiver and a deferral is read at once: the newest move defers (exit 0)" \
-  "rc=0|1|applied: row:AC-1.1-h waive rc=0|applied: finding:$RS_F finding-move rc=0" \
-  "$(printf '%s\n' "$RP_HELDOUT" | head -1)|$(printf '%s\n' "$RP_HELDOUT" | /usr/bin/grep -c "|to=defer|.*|words=all default|")|$(rs_done)"
-export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"; RS_H="${RP_KEPT%%|*}"; RS_P="${RP_KEPT#*|}"
+expect_eq "RS-9c check-from moves the judge at once (exit 0), reading no message: one judge approval more" "0|$((RS_JN + 1))" \
+  "$RC|$(rs_approval judge | /usr/bin/grep -c .)"
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 
 section "§CHECK-MOVED: after check-from, a check passed over the moved judge is drawn passed"
 # fails-when: the card pairs the check's log by the release base, not its judge.
