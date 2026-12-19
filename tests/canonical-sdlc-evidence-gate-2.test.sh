@@ -200,6 +200,19 @@ rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 
 # Two open plans per root, so the newest and the session's disagree; 35b's evidence is on the older.
 
+section "§SCHEDULE-WALL: the commit refused for want of a regression proof says when the plan's setting has the whole suite run, in the one clause (AC-20.4)"
+# fails-when: the Fix line words the schedule of its own, so a refusal at end says the whole suite follows the merges.
+sw_fix() {  # <setting> -> SW_FIX, the clause the Fix line opens with, at 7 with no regression proof
+  local l; m32_home 7 single hermetic pass; l="$(plan_fixture_log "$P32")"
+  /usr/bin/grep -v 'kind=regression' "$l" > "$l.t" && mv "$l.t" "$l"
+  awk -v v="$1" 'NR == 1 { print; print "regression: " v; next } { print }' "$P32" > "$P32.t" && mv "$P32.t" "$P32"; seal_fixture "$P32"
+  run_hook_full "$M32_H" 'git commit -m "x"'
+  SW_FIX="$(printf '%s\n' "$S34_ERR" | sed -n 's/^Fix: \(.*\), and the follower records its green run as the regression proof;.*/\1/p')"
+}
+sw_fix yes; SW_Y="$SW_FIX"; sw_fix no; SW_N="$SW_FIX"; sw_fix end; SW_E="$SW_FIX"
+expect_eq "SW1 AC-20.4 at yes and at end the Fix line opens with the one clause, and at no, where no proof is owed, no such Fix line stands" \
+  "the whole suite follows the merges;;the whole suite runs once the last build task has merged" "$SW_Y;$SW_N;$SW_E"
+
 section "§ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs"
 # tests/run.sh here prints the runner's verdict lines; a suite is green unless tests/red names it.
 # fails-when: a fixed red covers the head with no whole run at or past it; a hand landing's green verdict covers it;

@@ -409,11 +409,11 @@ follow_proven() {
 # follow_said <plan> <root> -> one line: the newest version, the newest proven one and the follower's state.
 follow_said() {
   local h p s w a
-  bionic_need run.sh plan_regression_at || return 1
+  bionic_need run.sh plan_regression_clause || return 1
   h="$(line_head "$1" 2>/dev/null)" || h=""
   [ -n "$h" ] || { printf 'unverified: the working branch has no head\n'; return 0; }
   a="$(plan_regression_at "$1")"
-  if [ "$a" = no ]; then printf 'newest %.8s · no follower (regression: no, Step 0)\n' "$h"; return 0; fi
+  if [ "$a" = no ]; then printf 'newest %.8s · no follower: %s (regression: no, Step 0)\n' "$h" "$(plan_regression_clause no)"; return 0; fi
   p="$(follow_proven "$1" "$2" "$h")"
   s="$(follow_state "$1" "$2" "$h")"
   case "$s" in
@@ -421,7 +421,7 @@ follow_said() {
     red\ *) set -- $s; w="red at ${2:0:8} on ${3//,/, }" ;;
     green\ *) w="green at ${h:0:8}" ;;
     *) w="the follower not started"
-       ! follow_waits "$1" "$a" || w="the whole run waits for the last build task to merge (regression: end, Step 0)" ;;
+       ! follow_waits "$1" "$a" || w="$w; $(plan_regression_clause end) (regression: end, Step 0)" ;;
   esac
   [ -n "$p" ] || p=none
   printf 'newest %.8s · proven %.8s · %s\n' "$h" "$p" "$w"

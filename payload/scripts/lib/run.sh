@@ -47,6 +47,15 @@ plan_regression_at() {
   return 0
 }
 
+# plan_regression_clause <setting> -> when the whole suite runs, in the card's words.
+plan_regression_clause() {
+  case "${1:-}" in
+    no)  printf 'no whole suite runs\n' ;;
+    end) printf 'the whole suite runs once the last build task has merged\n' ;;
+    *)   printf 'the whole suite follows the merges\n' ;;
+  esac
+}
+
 # plan_regression <plan> -> plan_regression_at with `end` read `yes`.
 plan_regression() {
   local v
