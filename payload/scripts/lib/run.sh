@@ -47,7 +47,7 @@ plan_regression_at() {
   return 0
 }
 
-# plan_regression_clause <setting> -> when the whole suite runs, in the first-step card's words; a surface prints it as it is.
+# plan_regression_clause <setting> -> when the whole suite runs, in the card's words.
 plan_regression_clause() {
   case "${1:-}" in
     no)  printf 'no whole suite runs\n' ;;
