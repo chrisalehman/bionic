@@ -139,8 +139,8 @@ expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run bar
 expect_eq "H1 the door: started held under the watch, the runner runs h green, and h sees no BIONIC_HELD and no BIONIC_WATCH_ name" "0|held=unset watch=" "$(rt_held)"
 expect_eq "H2 --serial: the same" "0|held=unset watch=" "$(rt_held --serial)"
 section "§FOLLOW: a whole run asks the gate per file, kind follow when started as the follower, else work, and asks nothing for itself"
-# The follower's run gives way between files, so a merge's check and an agent's test go first; a whole run never takes the
-# gate alone. fails-when: the whole run files a request of its own (a tests/run.sh key) and its files ride it;
+# The follower's run asks as kind follow, served with work by asked time and after any landing, and gives way between
+# files, so a merge's check never waits on it; a whole run never takes the gate alone. fails-when: the whole run files a request of its own (a tests/run.sh key) and its files ride it;
 # BIONIC_TEST_FOLLOW unread or not handed to the workers, so the follower's files ask as work.
 rt_top() { ls "$TMPROOT/gate/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }
 rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sorted

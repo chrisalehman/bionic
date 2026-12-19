@@ -128,8 +128,7 @@ payload() {  # <tool_name> <sid|-> <transcript|-> <cwd> <task_id-or-command|->
   case "$tool" in
     Agent)    input=$(jq -n --arg d "a dispatch" --arg p 'Expected artifact: .bionic/docs/record/w99.txt
 Expected duration: ~25 minutes.
-Progress artifact: .bionic/tmp/w99.progress
-Suites: tests/widget.test.sh' \
+Progress artifact: .bionic/tmp/w99.progress' \
                 '{description:$d, subagent_type:"implementor", name:"w99-impl", prompt:$p}') ;;
     TaskStop) input=$(jq -n --arg k "$arg" '{task_id:$k}') ;;
     Bash)     input=$(jq -n --arg c "$arg" '{command:$c}') ;;

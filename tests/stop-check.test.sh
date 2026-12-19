@@ -511,8 +511,7 @@ Expected artifact: $R8/deliv-a.md
 Expected duration: ~30 minutes.
 Progress artifact: $R8/prog-g.progress
 Cadence: ~6m.
-Subprocess claim: \`$MARKER2\` → $H8/claims-out.log
-Suites: tests/widget.test.sh"
+Subprocess claim: \`$MARKER2\` → $H8/claims-out.log"
 # The planted lineage is closed with an ack in the sweeper's ledger stamped after the row's `launched_at=`, because
 # `roster_open_names` ignores MET markers; a dispatch cannot reuse a name whose row is still open.
 mkdir -p "$R8/.bionic/tmp"
