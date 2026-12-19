@@ -908,6 +908,8 @@ expect_regex "(FE1a) AC-20.3 …and the release is refused over the unproven ver
   "$(fw_unp "$RE" "$HE0" | tr '\n' ' ')"
 expect_eq "(FE2) AC-20.4 the first-step card shows the setting, where a plan that sets nothing shows the scale default" \
   "regression end: the whole suite runs once the last build task has merged  (set)|$(fw_card)" "$(fw_card "$RE")|$(fw_card "$RF")"
+expect_eq "(FE2a) AC-20.4 …and a plan that sets nothing shows the default with what it does" \
+  "regression yes: the whole suite follows the merges  (scale default)" "$(fw_card "$RF")"
 ll_ready "$RE" T1 "$(ll_carrier)" >/dev/null; KE1="$(ll_cand "$RE" T1 "$HE0")"; ll_green "$RE" T1 "$KE1"; ll_pub "$RE" T1
 follow_ensure "$PE"; FE_RC=$?
 expect_eq "(FE3) AC-20.1 T1 merged and T2 open: the merge's publish and a start after it run nothing (rc 1)" "0:$KE1|1|" \

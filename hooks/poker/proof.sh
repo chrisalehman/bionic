@@ -1639,7 +1639,7 @@ DSP_READINGS
   }
 
   # regression-run: the follower's line (lib/follow.sh `follow_said`): the newest version, the newest proven one and
-  # the follower's state. It starts nothing: the follower alone runs the whole suite, behind the merges.
+  # the follower's state. It starts nothing: the follower alone runs the whole suite.
   poker_verb_regression_run() {
     poker_need follow.sh follow_said regression-run
     plan_verb_open regression-run
