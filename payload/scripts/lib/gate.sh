@@ -546,7 +546,8 @@ gate_usage() {
 
 # _gate_faded <now> <busy> [ebb] — after a scan: each admitted promise times max(0, 1 - (now - admitted)
 # / 60), what the 1-minute load does not carry yet; whole while a reading is unknown. With ebb, "<busy>|<faded>",
-# busy less what requests ended this minute still leave in it, never under the idle load.
+# busy less what requests ended this minute still leave in it, never under the idle load; a figure it comes to rest
+# on (the reading, the idle load) keeps its own text.
 _gate_faded() {
   printf '%s%s' "${_G_PROM:-}" "${3:+${_G_EBB:-}}" | awk -F: -v now="$1" -v busy="$2" -v ebb="${3:-}" -v idle="${_G_IDLE_LOAD:-}" '
     function num(v) { return v ~ /^[0-9]+(\.[0-9]+)?$/ }
@@ -555,7 +556,7 @@ _gate_faded() {
     NF >= 3 { s += $2 * (num(busy) && num(now) && num($NF) ? 1 - part(now - $NF) : 1) }
     END {
       if (ebb == "") { printf "%.10g", s + 0; exit }
-      b = busy; if (num(busy) && e > 0) { lo = (num(idle) && idle + 0 < busy + 0) ? idle + 0 : busy + 0; b = busy - e; if (b < lo) b = lo; b = sprintf("%.10g", b) }
+      b = busy; if (num(busy) && e > 0) { lo = (num(idle) && idle + 0 < busy + 0) ? idle : busy; b = busy - e; b = (b < lo + 0) ? lo : sprintf("%.10g", b) }
       printf "%s|%.10g", b, s + 0
     }'
 }
