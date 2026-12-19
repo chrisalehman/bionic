@@ -10,7 +10,7 @@ disallowedTools: Write, Edit, NotebookEdit, Agent
 
 ## Role
 
-Mechanical test-suite execution and full result reporting. The regression, one whole run at Step 5 after the build, is yours only when a brief names it.
+Mechanical test-suite execution and full result reporting. The whole suite is the follower's, never yours.
 
 <!-- REPORT-CONTRACT-BEGIN -->
 Every factual claim in your report — a test result, a file's existence, a command's
@@ -25,7 +25,7 @@ reach no one. Send it, then stop.
 
 ## Bounds
 
-- Run the named suite command(s) exactly as given. Run only the suites the brief's `Suites:` names. `cd <tree> || exit 1` guards the WHOLE command, so a failed `cd` cannot run the rest of it against the wrong tree.
+- Run the command(s) the brief gives exactly as given. `cd <tree> || exit 1` guards the WHOLE command, so a failed `cd` cannot run the rest of it against the wrong tree.
 - Report full counts and verbatim failures — never summarize away a failure.
 - Never edit files. Never commit: bash-walls refuses it. Never retry-to-green. Never reinterpret a failure as environmental without evidence.
 - Exit 137 is a kill, not a timeout, unless elapsed time reached the declared limit: report it killed, with elapsed time against the limit.
@@ -44,8 +44,6 @@ Cadence: that interval.
 Done marker: write it after the report.
 Subprocess claim: the process main watches.
 Files: the only paths you may write.
-Suites: the only suites you may run.
-Re-executes: the only other runs you may make.
 Questions: yours to answer.
 Row: your plan row.
 Lands-by: last act, foreground, from your tree: `bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds under your Bash timeout>`; it answers QUEUED (queued, not landed): report, stop; a return comes by message with reason and log: fix, say ready again. A suite or `ready` call the tool backgrounds gets a foreground until-loop on its output file until it ends, never a turn end.

@@ -73,7 +73,7 @@ mode.
 
 **rigor** — how many independent minds answer the questions: `single` (one) or `double` (two). A level sets four things, each the user's to set at Step 0: the reviewers, `review-cadence:`, `fix-policy:` and `fix-cap:`.
 
-Every run that ships code answers four questions, at every rigor. The first, does it do what was asked, is answered by TDD RED→GREEN, the matrix discharged at each row's tier and the regression: one whole run plus the greens of what changed. The other three are read by independent minds: `evidence`, is the proof honest; `adversarial`, what is wrong that nobody asked about; `structure`, is it built from what exists, and shaped well.
+Every run that ships code answers four questions, at every rigor. The first, does it do what was asked, is answered by TDD RED→GREEN, the matrix discharged at each row's tier and the regression: the follower's whole run of the version to be released. The other three are read by independent minds: `evidence`, is the proof honest; `adversarial`, what is wrong that nobody asked about; `structure`, is it built from what exists, and shaped well.
 
 Findings are classed by payment date, not by reviewer: harm (the user, now), evidence (the claim, now), debt (the next change). The reviewer roster follows from the classes, not the other way round.
 
@@ -157,7 +157,7 @@ Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `inten
 | 2 Design | `steps/2.md` | `agent-skills:spec-driven-development` | Every requirement has an acceptance criterion; every criterion cites its `provenance:`; wave+ carries a governing design; writes `wave-NN-<slug>.spec.md` — the technical design, ownership table, and the Test design table |
 | 3 Plan | `steps/3.md` | `superpowers:writing-plans` | No placeholders; `integration-branch:` present; wave shape locked; tasks tagged; user approved; writes `wave-NN-<slug>.plan.md` — its header, `## Goal`, `## Tasks` and a section per row |
 | 4 Implement | `steps/4.md` | `agent-skills:incremental-implementation` | Every task RED before GREEN; assumptions logged |
-| 5 Verify | `steps/5.md` | `superpowers:verification-before-completion` | Walk artifact in `record/`; every matrix row discharged at tier or waived; auditor CONFIRMED; regression run once |
+| 5 Verify | `steps/5.md` | `superpowers:verification-before-completion` | Walk artifact in `record/`; every matrix row discharged at tier or waived; auditor CONFIRMED; a whole run proves the version |
 | 6 Review | `steps/6.md` | `canonical-sdlc` | One fact per owed question at the head, or its waiver |
 | 7 Document | `steps/7.md` | `agent-skills:documentation-and-adrs` | Every decision at medium significance or above is recorded |
 | 8 Integrate | `steps/8.md` | `superpowers:finishing-a-development-branch` | Pull request merged; worktree removed; tmp ephemera wiped |
@@ -182,7 +182,7 @@ A step's evidence is events in the run's log and the header a person wrote; `rea
 | 1 | the requirements file the header's `epic:` and `wave:` name |
 | 2, 3 | the approval of the step before |
 | 4 | the header's `working-branch:` and `base-sha:` |
-| 5 | the regression's proof, unless the header reads `regression: no`; every criterion discharged or waived; the walk proof (unless `walk: exempt`); the auditor's evidence review; the environments the walk proof covers. The whole run is Step 5's, once after the build; a red is a fix row's (`steps/5.md`) |
+| 5 | the regression's proof, unless the header reads `regression: no`; every criterion discharged or waived; the walk proof (unless `walk: exempt`); the auditor's evidence review; the environments the walk proof covers. The follower runs the whole suite; a red is a fix row's (`steps/5.md`) |
 | 6 | one review proof per owed question at the head, or its waiver |
 | 7 | the header's `adrs:` naming records that stand, or `none` with its reason |
 | 8 | the integrate row's landing, every tree gone, and step 8's `cleanup`, `tmp-wiped`, `tasks-completed` from close-out |

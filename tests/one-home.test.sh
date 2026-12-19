@@ -3,6 +3,7 @@
 # §ONE-HOME: six concepts, comments dropped, spelled once in lib/keys.sh, lib/line.sh or lib/reader.sh, and called.
 # §CLAUDE-HOME: the pair kept on purpose (the remover runs with the plugin gone) agrees over three environments.
 # §VERSION: the manifest's version has one reader, lib/roots.sh `plugin_version`.
+# §WHEN-TESTS-RUN: the rule for when a test runs is stated in one source block, which the pages that need it render.
 # Every count names the file found, so a count of one is a positive finding of the home.
 
 set -uo pipefail
@@ -396,6 +397,33 @@ expect_eq "(s6) the table's keeps answer: a push, a merge, the release" "a push|
   "$(oh_nc gate:git-push)|$(oh_nc hold:merge)|$(oh_nc approve:release)"
 expect_eq "(s6b) …a row planted in the table is owed.sh's answer at once, and a key no row keeps is covered" \
   "a planted act|" "$(oh_nc approve:planted "$(printf 'x.sh planted\task\tplant\t-\ta planted act=approve:planted')")|$(oh_nc approve:planted)"
+
+section "§WHEN-TESTS-RUN: one source block states when a test runs, and no other page states it or the rule it replaced"
+# fails-when: a sentence of the rule is spelled in a source other than its block, a page that needs the rule does not
+# render the block, a page of the task's own names a label or a mark of the retired rule, or the search misses a planted copy.
+WT_BLOCK="agents-src/blocks/when-tests-run.md"
+WT_PAGES="skills/canonical-sdlc/dispatch.md payload/context/survival.md"
+WT_SENTENCES=("A merge runs the quick checks and no test file" "runs the whole suite on the newest version with no result" "Only a version a whole run proved ships")
+WT_OLD='Suites:|Re-executes:|regression-run --|waits-run|` · point`|` · reruns|unplanned-runs|budget:runs'
+WT_OLD_PAGES="agents-src/blocks agents-src/templates/test-runner.md.tmpl agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl agents-src/templates/skills/canonical-sdlc/dispatch.md.tmpl agents-src/templates/skills/canonical-sdlc/steps/2.md.tmpl agents-src/templates/skills/canonical-sdlc/steps/3.md.tmpl agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl skills/canonical-sdlc/SKILL.md skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/operational-rules.md skills/canonical-sdlc/steps/2.md skills/canonical-sdlc/steps/3.md skills/canonical-sdlc/steps/5.md agents payload/context"
+wt_homes() {  # <root> <sentence> -> the sources and pages naming it, one a line
+  ( cd "$1" && /usr/bin/grep -rlF -- "$2" agents-src skills agents payload/context ) | LC_ALL=C sort
+}
+for wt_i in 0 1 2; do
+  expect_eq "(w1) sentence $wt_i is spelled in its block alone among the sources" "$WT_BLOCK" \
+    "$(wt_homes "$REPO" "${WT_SENTENCES[$wt_i]}" | /usr/bin/grep '^agents-src/')"
+  expect_eq "(w1) …and rendered into each page that needs the rule, and no other" "$(printf '%s\n' $WT_PAGES | LC_ALL=C sort | paste -sd' ' -)" \
+    "$(wt_homes "$REPO" "${WT_SENTENCES[$wt_i]}" | /usr/bin/grep -v '^agents-src/' | paste -sd' ' -)"
+done
+expect_eq "(w2) the old rule's labels and marks stand on none of the task's pages" "" \
+  "$( (cd "$REPO" && /usr/bin/grep -rnE -- "$WT_OLD" $WT_OLD_PAGES) | cut -d: -f1,2)"
+WT_T="$SANDBOX/when"; mkdir -p "$WT_T/payload"; cp -R "$REPO/agents-src" "$REPO/skills" "$REPO/agents" "$WT_T/" 2>/dev/null; cp -R "$REPO/payload/context" "$WT_T/payload/"
+printf '\n%s\n' "${WT_SENTENCES[0]}, and a copy of it." >> "$WT_T/agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl"
+printf '\n%s\n' 'Suites: none' >> "$WT_T/skills/canonical-sdlc/steps/5.md"
+expect_eq "(w3) a sentence planted in a copy of a source is found beside its block" "agents-src/blocks/when-tests-run.md agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl" \
+  "$(wt_homes "$WT_T" "${WT_SENTENCES[0]}" | /usr/bin/grep '^agents-src/' | paste -sd' ' -)"
+expect_eq "(w3) …and a retired label planted in a page is found by its page" "skills/canonical-sdlc/steps/5.md" \
+  "$( (cd "$WT_T" && /usr/bin/grep -rlE -- "$WT_OLD" $WT_OLD_PAGES) | paste -sd' ' -)"
 
 section "§FORM-ONCE: each reviewer's page names the record check and states no rule of form (AC-18.2)"
 # fails-when: a reviewer's role file, its checks or the severity scale lists a line the record check holds (the range,
