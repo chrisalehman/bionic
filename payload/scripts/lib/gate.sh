@@ -796,10 +796,9 @@ gate_order() {
   gate_order_of "$(docs_root "$_G_ROOT")/record/orders.log"
 }
 
-# THE SETTLED HEAD. gate_settled [<root>] [whole|only] -> `<head> <how>`, rc 0, in the working branch's checkout at a
-# head proved with no build row open. Owed, never held: a landing's or a whole run's admission;
-# a whole run at a head a repeat names (`gate_repeats`), since the repeat is that head's one more full run; and a
-# command the suite wall marked as a reviewer's declared run (`gate_mark_held`).
+# THE SETTLED HEAD. gate_settled [<root>] -> `<head> <how>`, rc 0, in the working branch's checkout at a head proved
+# with no build row open. Owed, never held: a landing's or a whole run's admission, and a command the suite wall
+# marked as a reviewer's declared run (`gate_mark_held`).
 gate_settled() {
   local h k=""
   _gate_plan "${1:-}" && [ -n "$_G_PLAN" ] && bionic_need proof.sh proof_head_state && bionic_need units.sh units_rows || return 1
@@ -810,9 +809,6 @@ gate_settled() {
   fi
   ! gate_mark_held || return 1
   h="$(proof_branch_head "$_G_PLAN" "$_G_ROOT")" || return 1
-  if [ "${2:-}" = whole ] && gate_repeats "$_G_PLAN" 2>/dev/null | awk -F'\t' -v h="$h" '$1 == h { f = 1 } END { exit !f }'; then
-    return 1
-  fi
   ! gate_build_open "$_G_PLAN" || return 1
   proof_head_state "$_G_PLAN" "$_G_ROOT" "$h" >/dev/null && printf '%s proved, no build row open\n' "$h"
 }
@@ -821,16 +817,6 @@ gate_build_open() {
   bionic_need units.sh units_rows || return 0
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v a="${2:-}" '
     $3 == "build" && $10 != "landed" && $10 != "dropped" { f = 1 } a == "active" && $10 == "active" { f = 1 } END { exit !f }'
-}
-
-# THE REPEAT. gate_repeats <plan> -> `<head>\t<from>\t<by>` per `repeat` event in the run's log, oldest first; 2 when
-# the log cannot be read. regression-run writes one before the one more full run it starts once code landed past the
-# last full run; this is its one reader, for that verb and for `gate_settled`.
-gate_repeats() {
-  bionic_need proof.sh proof_facts_at && proof_facts_at "${1:-}" 2>/dev/null || return 2
-  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
-    ev() == "repeat" && (h = line_kv("head")) != "" {
-      printf "%s\t%s\t%s\n", h, ((f = line_kv("from")) == "" ? "-" : f), ((b = line_kv("by")) == "" ? "-" : b) }'
 }
 
 # THE MARK: the suite wall's word that a reviewer's command runs only suites the reviewer declared. A nonce rides on the

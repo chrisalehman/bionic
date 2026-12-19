@@ -192,8 +192,8 @@ for tm_sib in "$(dirname "$POKER")"/*; do
 done
 cp "$POKER" "$TM_MUT/hooks/session-poker.sh"; cp -R "$(dirname "$POKER")/poker" "$TM_MUT/hooks/poker"
 TM_UNITS="$TM_LIB/units.sh"
-TM_EXACT='  UNITS_PROVEN_ST="$(proof_lines "$1" | awk -v h="$h" "$(proof_awk)"'"'"'proof_fields($0) && PROOF_KIND == "regression" && PROOF_HEAD == h { print "covered"; exit }'"'"')"; n=0' \
-  awk 'index($0, "read -r UNITS_PROVEN_ST _ n _ <<< \"$(proof_stands ") { print ENVIRON["TM_EXACT"]; n++; next }
+TM_EXACT='  UNITS_PROVEN_ST="$(proof_lines "$1" | awk -v h="$h" "$(proof_awk)"'"'"'proof_fields($0) && PROOF_KIND == "regression" && PROOF_HEAD == h { print "covered"; exit }'"'"')"; n=0; [ "$UNITS_PROVEN_ST" = covered ]; c=$?' \
+  awk 'index($0, "proof_covered \"$1\" \"$2\" \"$h\"; c=$?") { print ENVIRON["TM_EXACT"]; n++; next }
     { print } END { print n + 0 > "/dev/stderr" }' "$TM_UNITS" > "$TM_MUT/scripts/lib/units.sh" 2> "$TMPROOT/tm-mutant.n"
 expect_eq "tm1m-0 the mutant replaces the one judge's call with the exact-head test, parses, and differs from units.sh" "1 0 differs" \
   "$(cat "$TMPROOT/tm-mutant.n") $(bash -n "$TM_MUT/scripts/lib/units.sh" >/dev/null 2>&1; echo "$?") $(cmp -s "$TM_MUT/scripts/lib/units.sh" "$TM_UNITS" && echo same || echo differs)"
