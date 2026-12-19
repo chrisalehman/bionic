@@ -276,11 +276,11 @@ case "$(command -v gh)" in "$HO_STAND"/*|*/door-bin/*) ;; *) echo "UNSAFE gh at 
   for c in 'gh release create v0' 'gh pr list' 'git ls-remote https://example.invalid/x.git'; do
     printf '>> %s\n' "$c"; $c 2>&1; printf 'rc=%s\n' "$?"
   done
-  d="$(mktemp -d)"; git="git -c user.name=t -c user.email=t@example.invalid"
+  d="$(mktemp -d)"
   mkdir "$d/own"; printf '#!/bin/sh\necho own stand-in\n' > "$d/own/gh"; chmod +x "$d/own/gh"
   printf '>> own\n%s\nrc=%s\n' "$(PATH="$d/own:$PATH" gh pr list 2>&1)" "$?"
   git init -q "$d/src" && git init -q --bare "$d/bare.git" \
-    && echo x > "$d/src/f" && git -C "$d/src" add f && $git -C "$d/src" commit -qm one \
+    && echo x > "$d/src/f" && git -C "$d/src" add f && git -C "$d/src" commit -qm one \
     && git clone -q "$d/src" "$d/by-path" 2>&1; printf '>> clone path rc=%s\n' "$?"
   git clone -q "file://$d/src" "$d/by-url" 2>&1; printf '>> clone file:// rc=%s\n' "$?"
   git -C "$d/src" push -q "$d/bare.git" HEAD:refs/heads/main 2>&1; printf '>> push rc=%s head=%s\n' "$?" "$(git -C "$d/bare.git" rev-parse -q --verify refs/heads/main | cut -c1-7)=$(git -C "$d/src" rev-parse HEAD | cut -c1-7)"
