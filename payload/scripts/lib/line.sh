@@ -1567,9 +1567,10 @@ _line_resumed() {  # -> 0 when this process is the check `_line_one_head` starte
 # THE QUICK-CHECKS SENTENCE, held here alone: a landing that ran no declared command says it, and the tick's LANDED
 # line and the dispatch wall's match of that line read it from here.
 line_quick_words() {  # [<plan>]
-  local w="follows the merge"
-  ! bionic_need run.sh plan_regression_at || [ "$(plan_regression_at "${1:-}")" != end ] || w="runs once the last build task has merged"
-  printf 'on the quick checks alone: the whole suite %s\n' "$w"
+  local w
+  if bionic_need run.sh plan_regression_clause; then w="$(plan_regression_clause "$(plan_regression_at "${1:-}")")"
+  else w="$(bionic_unread "when the whole suite runs")"; fi
+  printf 'on the quick checks alone: %s\n' "$w"
 }
 line_landed_on() {  # <plan> <suites | none> <command's exit | - | empty> -> `on …`
   local s="${2:-none}" c="${3:--}"
