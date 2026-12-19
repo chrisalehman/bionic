@@ -285,14 +285,22 @@ line_tag_commit() {
   esac
 }
 
-# THE TAG: with the release approved, the release is tagged at the merge commit and pushed. A tag standing elsewhere,
-# here or on origin, is left; no push is forced; a failed push removes the tag this call made.
+# line_release_version <plan> -> the version the standing release approval names, empty when it names none; 2 unread.
+line_release_version() {
+  bionic_need proof.sh proof_facts_at && proof_facts_at "${1:-}" || return 2
+  _proof_facts_awk -F'|' "$(proof_fact_awk)"' ev() == "approval" && line_kv("key") == "release" { v = line_kv("version") } END { print v }'
+}
+
+# THE TAG: the release prompt names it, so the person's yes to that version is its approval: the release is tagged at
+# the merge commit and pushed only while the standing release approval names the plan's version. A tag standing
+# elsewhere, here or on origin, is left; no push is forced; a failed push removes the tag this call made.
 #   line_tag_merge <plan> <root> <commit> [--check] -> `<verdict> TAB <tag|-> TAB <words>`, and
 #       0  tagged | stands (already there) | would (--check: nothing made)
-#       1  none (no release, approval or commit) | left (the tag stands at another commit)
-#       2  failed (origin's tags unread, or the tag or push failed; nothing left made)
+#       1  none (no release or commit) | left (the tag stands at another commit)
+#       2  refused (no approval of the version) | failed (origin's tags unread, or the tag or push failed; nothing
+#          left made)
 line_tag_merge() {
-  local plan="${1:-}" root="${2:-}" c="${3:-}" mode="${4:-}" rel tag ah here="" there="" out err made=no s
+  local plan="${1:-}" root="${2:-}" c="${3:-}" mode="${4:-}" rel tag ah av here="" there="" out err made=no s
   bionic_need run.sh plan_working_branch && bionic_need proof.sh _proof_records \
     || { printf 'none\t-\t%s\n' "$(bionic_unloaded "lib/run.sh or lib/proof.sh")"; return 1; }
   rel="$(plan_frontmatter_get "$plan" release 2>/dev/null)"
@@ -301,7 +309,13 @@ line_tag_merge() {
   git check-ref-format "refs/tags/$tag" 2>/dev/null \
     || { printf 'none\t-\tno tag: the release %s is not a name a tag can have\n' "$rel"; return 1; }
   ah="$(proof_approved_head "$plan" release 2>/dev/null)" || ah=""
-  [ -n "$ah" ] || { printf 'none\t%s\tno tag: the run'"'"'s log holds no release approval\n' "$tag"; return 1; }
+  av=""; [ -z "$ah" ] || av="$(line_release_version "$plan")" || av=""
+  if [ -z "$av" ] || [ "v${av#v}" != "$tag" ]; then
+    if [ -n "$ah" ]; then out="the release approval names ${av:-no version}"; else out="the run's log holds no release approval"; fi
+    printf 'refused\t%s\tno tag: %s, so %s is not made; the person approves the release of %s by: session-poker.sh release %s\n' \
+      "$tag" "$out" "$tag" "$rel" "$rel"
+    return 2
+  fi
   c="$(git -C "$root" rev-parse --verify -q "${c:-none}^{commit}" 2>/dev/null)" \
     || { printf 'none\t%s\tno tag: no merge commit was read\n' "$tag"; return 1; }
   s="${c:0:12}"

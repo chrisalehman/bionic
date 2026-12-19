@@ -38,10 +38,12 @@ prr_case() {
   bound_marker "$R" "$WORLD_SID" "$P"
 }
 prr_head() { git -C "$R" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
-# prr_approve <head> -> <head> proven (`rh_prove`: the world's branch carries no suite) and the release approved at it, as
-# release records it: release approves and leaves the machine only on a proven version.
+# prr_approve <head> [<version>] -> <head> proven (`rh_prove`: the world's branch carries no suite) and the release of
+# <version>, the world's by default, approved at it, as release records it: release approves and leaves the machine
+# only on a proven version, and the approval names the version whose tag it lets the close make.
 prr_approve() {
-  rh_prove "$P" "$1" && bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved' _ "$PRR_LIB" "$P" "$1"
+  rh_prove "$P" "$1" && bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved "version=$4"' \
+    _ "$PRR_LIB" "$P" "$1" "${2:-$DOOR_VERSION}"
 }
 prr_code() {  # -> one commit of code on the working branch: past an approval, it is no prose
   printf 'rehearsal_landed() { return 0; }\n# %s\n' "$RANDOM" >> "$R/payload/scripts/lib/english.sh"

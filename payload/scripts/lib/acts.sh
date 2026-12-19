@@ -4,43 +4,46 @@
 # undo. A bionic verb with no row asks. The lookup starts no program. Sourced, silent. Bash 3.2.
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
-# `<name> TAB <ask|free> TAB <the prompt's words> TAB <the undo, - for a read> TAB <what an early yes never
-# answers>`, the last as `<what>=<register keys>` joined by `;`, or `-`.
+# `<name> TAB <ask|lead|free> TAB <the prompt's words> TAB <the undo, - for a read> TAB <what an early yes never
+# answers>`, the last as `<what>=<register keys>` joined by `;`, or `-`. An ask row asks the person; a lead row runs
+# with no prompt and, like a bionic verb that asks, is the lead's alone, refused to a dispatched agent.
+# `leaves the machine` is every other command lib/grant.sh reads as changing something on the host.
 ACTS_TABLE='git push	ask	push to the host	none from here: a push leaves this machine	a push=gate:* approve:push;a rewrite of history=gate:* approve:rewrite
 git tag	ask	make or delete a tag	git tag -d <name>, while it is not pushed	a tag=gate:* approve:tag
 gh pr create	ask	open a pull request on the host	gh pr close <number>, seen by everyone watching	-
 gh pr merge	ask	merge a pull request on the host	none from here: the merge is on the host	a merge=hold:merge approve:merge
-session-poker.sh release	ask	approve the release, push the working branch to the host and open its pull request, of version	none from here: the push and the request are on the host	the release=approve:release
+leaves the machine	ask	change something on the host by	none from here: the change is on the host	-
+session-poker.sh release	ask	approve the release, push the working branch to the host and open its pull request, and once the host has merged it, make the version'"'"'s tag at the merge and push it, of version	none from here: the push, the request and the tag are on the host	the release=approve:release
 session-poker.sh correction	ask	correct the release entry, so release carries the changed lines with no new approval	none once published	-
 session-poker.sh waive	ask	waive a failed review or criterion, so it counts as passed	none: no verb lifts a waiver	-
 session-poker.sh approve raise	ask	raise a limit you set	none: no verb lowers it	-
 session-poker.sh diagnose another-pass	ask	take another pass of the review loop past its cap	none: the pass stands	-
 session-poker.sh check-from	ask	choose the commit the release checks start from	session-poker.sh check-from <another commit>	the judge'"'"'s move=approve:judge approve:check-from
-session-poker.sh approve	free	record an approval	session-poker.sh approve <name> --undo	a step card=approve:step* approve:plan
-session-poker.sh plan-amend	free	open a change to the approved plan	leave the ask unanswered	a change to the plan=approve:amend
-session-poker.sh amend	free	add files to a live row'"'"'s contract	none: no verb takes a file off a row	-
-session-poker.sh extend	free	add time to a live row	session-poker.sh extend <name> with the old minutes	-
-session-poker.sh task-add	free	add, change or drop a row of the plan	session-poker.sh task-add <id> --drop --why '"'"'<why>'"'"'	-
-session-poker.sh diagnose	free	record a diagnosis call	none: a call stands as recorded	-
-session-poker.sh answer	free	answer an alert with a reason	none needed: the next change of its facts raises it again	-
-session-poker.sh current	free	record the step the run is at	session-poker.sh current <the step before>	-
-session-poker.sh proof-add	free	record a proof	a later proof of the same row	-
-session-poker.sh release-check	free	check the release and record what it found	none needed: it writes only its record	-
-session-poker.sh finding-move	free	move a finding	session-poker.sh finding-move <id> <its old place>	-
-session-poker.sh share	free	set this machine'"'"'s share of cores	session-poker.sh share <the old share>	-
-session-poker.sh handoff	free	write the handoff document	delete the file it names	-
-session-poker.sh rule	free	record a ruling for a writer	session-poker.sh rule <writer> with the new ruling	-
+session-poker.sh approve	lead	record an approval	session-poker.sh approve <name> --undo	a step card=approve:step* approve:plan
+session-poker.sh plan-amend	lead	open a change to the approved plan	leave the ask unanswered	a change to the plan=approve:amend
+session-poker.sh amend	lead	add files to a live row'"'"'s contract	none: no verb takes a file off a row	-
+session-poker.sh extend	lead	add time to a live row	session-poker.sh extend <name> with the old minutes	-
+session-poker.sh task-add	lead	add, change or drop a row of the plan	session-poker.sh task-add <id> --drop --why '"'"'<why>'"'"'	-
+session-poker.sh diagnose	lead	record a diagnosis call	none: a call stands as recorded	-
+session-poker.sh answer	lead	answer an alert with a reason	none needed: the next change of its facts raises it again	-
+session-poker.sh current	lead	record the step the run is at	session-poker.sh current <the step before>	-
+session-poker.sh proof-add	lead	record a proof	a later proof of the same row	-
+session-poker.sh release-check	lead	check the release and record what it found	none needed: it writes only its record	-
+session-poker.sh finding-move	lead	move a finding	session-poker.sh finding-move <id> <its old place>	-
+session-poker.sh share	lead	set this machine'"'"'s share of cores	session-poker.sh share <the old share>	-
+session-poker.sh handoff	lead	write the handoff document	delete the file it names	-
+session-poker.sh rule	lead	record a ruling for a writer	session-poker.sh rule <writer> with the new ruling	-
 session-poker.sh rulings	free	list the rulings	-	-
-session-poker.sh order	free	put an order that stops new suites	session-poker.sh order lift	-
-session-poker.sh reviews-part	free	commit the reviews part of the release entry	git revert <the commit>	-
-session-poker.sh decisions	free	put, rule or list a decision	session-poker.sh decisions put <D> again	-
-session-poker.sh asks	free	close an open question with a reason	none needed: the question opens again at its next act	-
-session-poker.sh bypass	free	record an act done by hand	none: the record stands	-
-session-poker.sh end	free	end the run	session-poker.sh reopen	-
-session-poker.sh reopen	free	open the ended run again	session-poker.sh end	-
-session-poker.sh instruct	free	record an instruction	session-poker.sh instruct lift <I>	-
-session-poker.sh standing	free	open or lift an early yes	session-poker.sh standing lift <n>	-
-session-poker.sh withdraw	free	take a row out of the landing line	spawn-worktree.sh ready, from its writer	-
+session-poker.sh order	lead	put an order that stops new suites	session-poker.sh order lift	-
+session-poker.sh reviews-part	lead	commit the reviews part of the release entry	git revert <the commit>	-
+session-poker.sh decisions	lead	put, rule or list a decision	session-poker.sh decisions put <D> again	-
+session-poker.sh asks	lead	close an open question with a reason	none needed: the question opens again at its next act	-
+session-poker.sh bypass	lead	record an act done by hand	none: the record stands	-
+session-poker.sh end	lead	end the run	session-poker.sh reopen	-
+session-poker.sh reopen	lead	open the ended run again	session-poker.sh end	-
+session-poker.sh instruct	lead	record an instruction	session-poker.sh instruct lift <I>	-
+session-poker.sh standing	lead	open or lift an early yes	session-poker.sh standing lift <n>	-
+session-poker.sh withdraw	lead	take a row out of the landing line	spawn-worktree.sh ready, from its writer	-
 session-poker.sh adopt	free	adopt a running agent onto the roster	session-poker.sh adopt again	-
 session-poker.sh sweep	free	delete dead sessions'"'"' state	none: the state is gone	-
 session-poker.sh bind	free	bind this session to a run	session-poker.sh bind <the old plan>	-
@@ -61,7 +64,7 @@ session-poker.sh stop-run	free	stop a detached run	start the run again	-
 session-poker.sh tick	free	run the tick	none needed: it reads and asks only	-
 session-poker.sh duty	free	print the duty last named	-	-
 session-poker.sh interval	free	print the interval	-	-
-close-out.sh run	free	close the run: delete merged task branches, wipe .bionic/tmp and archive the run	none: the wipe and the archive stand	-
+close-out.sh run	free	close the run: tag the release the person approved, delete merged task branches, wipe .bionic/tmp and archive the run	a deleted task branch is merged, so git branch <name> <its commit> puts it back; a pushed tag is taken down only by the person; .bionic/tmp held nothing kept; the archive stands	-
 close-out.sh check	free	check whether the run can close	-	-
 close-out.sh closed-form	free	print the closed form	-	-
 spawn-worktree.sh create	free	make a task tree and branch	spawn-worktree.sh remove <tree>	-
@@ -87,7 +90,7 @@ acts_row() {
   return 1
 }
 
-# acts_names [ask|free] -> each row's name, of that kind when named.
+# acts_names [ask|lead|free] -> each row's name, of that kind when named.
 acts_names() {
   local n k w u c
   while IFS="$ACTS_TAB" read -r n k w u c; do
@@ -116,13 +119,16 @@ acts_never_covered() {
   done <<< "$ACTS_TABLE"
 }
 
+# The programs lib/grant.sh's screen names, as a word: one of them may change something on the host.
+ACTS_HOST_RE='(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
+
 # acts_screen <text> -> 0 maybe an asking act, 1 none: its words in any case, read again with quotes, backslashes and
 # line breaks split out; a substitution would be quadratic on a 200 KB command.
 acts_screen() {
   local nc=0 nf=0 rc=1 t="${1:-}" o="$IFS"
   shopt -q nocasematch && nc=1
   shopt -s nocasematch
-  case "$t" in *session-poker*|*close-out*|*spawn-worktree*|*push*|*tag*|*gh*pr*) rc=0 ;; esac
+  case "$t" in *session-poker*|*close-out*|*spawn-worktree*|*push*|*tag*) rc=0 ;; *) [[ "$t" =~ $ACTS_HOST_RE ]] && rc=0 ;; esac
   if [ "$rc" = 1 ]; then
     case "$t" in
       *[\\\'\"]*)
@@ -132,7 +138,7 @@ acts_screen() {
         set -- $t
         IFS=""; t="$*"; IFS="$o"
         [ "$nf" = 1 ] || set +f
-        case "$t" in *session-poker*|*close-out*|*spawn-worktree*|*push*|*tag*|*gh*pr*) rc=0 ;; esac ;;
+        case "$t" in *session-poker*|*close-out*|*spawn-worktree*|*push*|*tag*) rc=0 ;; *) [[ "$t" =~ $ACTS_HOST_RE ]] && rc=0 ;; esac ;;
     esac
   fi
   [ "$nc" = 1 ] || shopt -u nocasematch
@@ -188,6 +194,7 @@ _acts_bionic() {
   sub="${sub:0:300}"; _ACTS_OBJECT="${sub//"$GIT_ARGV_US"/ }"
   case "$_ACTS_NAME" in
     *check-from) [ -n "$_ACTS_OBJECT" ] || _ACTS_OBJECT="the working head" ;;
+    *" release") [ -z "$_ACTS_OBJECT" ] || _ACTS_OBJECT="$_ACTS_OBJECT, its tag v${_ACTS_OBJECT#v}" ;;
   esac
   return 0
 }
@@ -206,7 +213,15 @@ _acts_take() {
   done
 }
 
-# _acts_git <segment-line>: a push or a tag change, by lib/git-argv.sh's readers; a dry run or a listing is free.
+# acts_lead -> 0 when the row of the last acts_call, `<verb> <sub>` before `<verb>`, is the lead's alone: it asks the
+# person, or it is a lead row.
+acts_lead() {
+  _acts_bionic
+  case "$ACTS_KIND" in ask|lead) return 0 ;; esac
+  return 1
+}
+
+# _acts_git <segment-line>: a push or a tag change, by lib/git-argv.sh's readers, 0; a dry run or a listing, 2; 1 else.
 _acts_git() {
   local a remote="" refs="" w here="${ACTS_BRANCH:-}"
   _ACTS_NAME=""; _ACTS_OBJECT=""
@@ -214,7 +229,7 @@ _acts_git() {
   case "$GIT_SUB" in
     push)
       case "$GIT_ARGV_US$GIT_ARGS$GIT_ARGV_US" in
-        *"$GIT_ARGV_US-n$GIT_ARGV_US"*|*"$GIT_ARGV_US--dry-run$GIT_ARGV_US"*) return 1 ;;
+        *"$GIT_ARGV_US-n$GIT_ARGV_US"*|*"$GIT_ARGV_US--dry-run$GIT_ARGV_US"*) return 2 ;;
       esac
       git_push_targets
       remote="${GIT_DESTS%%"$GIT_ARGV_US"*}"
@@ -227,10 +242,10 @@ _acts_git() {
       # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
       set -- $GIT_ARGS
       git_argv_split_off
-      [ $# -gt 0 ] || return 1
+      [ $# -gt 0 ] || return 2
       for a in "$@"; do
         case "$a" in
-          -l|--list|-n*|--contains*|--no-contains*|--merged*|--no-merged*|--points-at*|-v|--verify|--sort*|--format*|--column*|-i|--ignore-case) return 1 ;;
+          -l|--list|-n*|--contains*|--no-contains*|--merged*|--no-merged*|--points-at*|-v|--verify|--sort*|--format*|--column*|-i|--ignore-case) return 2 ;;
           -d|--delete) w="delete" ;;
           -*) ;;
           *) refs="${refs:+$refs }$a" ;;
@@ -278,18 +293,28 @@ _acts_gh() {
   return 0
 }
 
+# _acts_host <segment-line>: any other change on the host, as lib/grant.sh reads it, its words the object.
+_acts_host() {
+  _ACTS_NAME=""; _ACTS_OBJECT=""
+  bionic_need grant.sh grant_host_change && grant_host_change "$1" || return 1
+  _git_argv_skip "$1"
+  _ACTS_NAME="leaves the machine"; _ACTS_OBJECT="${GIT_ARGV_REST:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//"$GIT_ARGV_US"/ }"
+}
+
 # acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>` lines) and ACTS_SAY, the prompt; 1 none.
 acts_ask() {
-  local line segs="${2-}" say="" have=" "
+  local line segs="${2-}" say="" have=" " g
   ACTS_ASKS=""; ACTS_SAY=""
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     if acts_call "$line"; then _acts_bionic || continue
-    elif _acts_git "$line"; then acts_row "$_ACTS_NAME"
-    elif _acts_gh "$line"; then acts_row "$_ACTS_NAME"
-    else continue
+    else
+      _acts_git "$line"; g=$?
+      [ "$g" != 2 ] || continue
+      [ "$g" = 0 ] || _acts_gh "$line" || _acts_host "$line" || continue
+      acts_row "$_ACTS_NAME"
     fi
     _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"
     case "$have" in *" $_ACTS_NAME|$_ACTS_OBJECT "*) continue ;; esac

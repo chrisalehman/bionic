@@ -248,7 +248,8 @@ expect_eq "RD-8 …and two more ruled, of 10 and 5 minutes, beside a goal ask: t
 
 section "§GRANTS: a decision's ask states its options; decisions rule takes the person's option on the command, and a granted approval keeps the grant's text under its own field"
 # fails-when: the ask states an answer twice; the rule takes words, rules with no option or one its ask lacks; an
-# approval is written for another option or the orchestrator's call; the grant's text is recorded as the person's word.
+# approval is written for another option or the orchestrator's call; the grant's text is recorded as the person's word;
+# a second approve size-room replaces the standing room, so the room is raised with no prompt (GR-7b).
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
 gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" --options 2; GR_P=$RC; }
@@ -278,6 +279,11 @@ poke "$R7" approve size-room --to 3,000; GR_R="$GR_R|$RC|$(grep -c '|key=size-ro
 poke "$R7" approve size-room --to 3000
 expect_eq "GR-7 approve size-room takes the room after --to, a whole number, and records it: a bare number or one with a comma is the usage error" "2|2|0|0|1|3000 $GIT_AUTHOR_NAME" \
   "$GR_R|$RC|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|.*n=3000|" "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
+git -C "$R7" commit -q --allow-empty -m 'a later head' >/dev/null 2>&1; gr_asked "$R7" "$P7"
+poke "$R7" approve size-room --to 99999
+expect_eq "GR-7b a second room, at a later head with its ask open, is refused (exit 1) naming the raise, which asks; the log holds the one room, which still reads 3000" \
+  "1|1|1|3000 $GIT_AUTHOR_NAME" \
+  "$RC|$(grep -c 'approve raise size-room --to <n> --adds <minutes>' <<< "$OUT")|$(grep -c '|key=size-room|' "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
 gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b --adds 0)"
 gr_put D4; expect_eq "GR-4 an option passed with no --option is the usage error (exit 2): nothing ruled" "0|2|0|0" "$(gr_rule D4 1)|$(grep -c '|d=D4|verb=ruled|' "$LG")"
 for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b' '1=size-room:room to 22,000' '1=size-room:22,000 characters'; do
