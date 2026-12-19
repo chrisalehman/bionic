@@ -432,7 +432,16 @@ expect_eq "(ns1) landed on the quick checks alone: the candidate names no suites
 expect_eq "(qw1) the landed line and the tick's LANDED line carry the one sentence" \
   "landed T1 $KQW $(line_quick_words) — owed: stop wx-T1|poker: LANDED T1 $KQW — $(line_quick_words)" \
   "$(ch_landed "$LL_OUT")|$(qw_tick | grep "^poker: LANDED T1 ")"
-anchor fn payload/scripts/lib/line.sh 'on the quick checks alone: the whole suite follows the merge' line_quick_words ''
+RQE="$(ns_world)"; PQE="$(ll_plan "$RQE")"
+awk 'NR == 2 { print "regression: end" } { print }' "$PQE" > "$PQE.t" && mv "$PQE.t" "$PQE" && seal_fixture "$PQE" "$(ll_log "$RQE")"
+qe_tick() { ( cd "$RQE" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick 2>&1 ); }
+qe_tick >/dev/null
+ll_verb "$RQE" T1; KQE="$(ll_field "$(ll_ev "$RQE" published)" commit)"
+expect_nonempty "(qw3-pre) at regression: end T1 lands" "$KQE"
+expect_eq "(qw3) AC-20.4 at regression: end the landed line and the tick's LANDED line say the whole suite waits for the last build task, never that it follows the merge" \
+  "landed T1 $KQE on the quick checks alone: the whole suite runs once the last build task has merged — owed: stop wx-T1|poker: LANDED T1 $KQE — on the quick checks alone: the whole suite runs once the last build task has merged|0" \
+  "$(ch_landed "$LL_OUT")|$(qe_tick | grep "^poker: LANDED T1 ")|$(printf '%s\n' "$LL_OUT" | grep -c 'follows the merge')"
+anchor fn payload/scripts/lib/line.sh 'on the quick checks alone: the whole suite %s' line_quick_words ''
 RNSM="$(ns_world)"
 LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=line_quick_words ll_drive "$RNSM" T1 "$WORLD_ROOT/ns1m.out"; NS_BG=$!
 ll_wait_file "$WORLD_ROOT/ns1m.out.rc" 1200 || ll_kill_bg "$NS_BG" "$RNSM"

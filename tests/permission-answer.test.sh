@@ -412,7 +412,7 @@ drive "$A12P" "$(payload "$A12P" Bash "$(bash_ti "echo a | cat > b.txt${NL}echo 
 A12_2="$(behavior "$OUT")"
 drive "$A12P" "$(payload "$A12P" Bash "$(bash_ti "rm -f $A12P/src/a.txt; rm -f \$X")")"
 A12_3="$(behavior "$OUT")"
-drive "$A12P" "$(payload "$A12P" Bash "$(bash_ti "gh issue create --fill")" aw99-T1-0974313b7a6b74f2 w99-T1)"
+drive "$A12P" "$(payload "$A12P" Bash "$(bash_ti "gh auth token")" aw99-T1-0974313b7a6b74f2 w99-T1)"
 A12_4="$(behavior "$OUT")"
 drive "$A12P" "$(payload "$A12P" Edit "$(file_ti "$SANDBOX/outside.txt")")"
 A12_5="$(behavior "$OUT")"
@@ -501,30 +501,35 @@ drive "$A14P" "$(payload "$A14P" MultiEdit "$(jq -n --arg p "$A14P/src/m.txt" '{
 expect_eq "A14.12 a MultiEdit in the main checkout: deny" "deny" "$(behavior "$OUT")"
 
 section "§A15 a reserved question writes one gate line, once, and offers no file route"
-# An act the table of acts asks about (a push, a pull request) is Claude Code's own prompt, and §STANDS-ASIDE drives
-# it; a reserved act the table does not list, an issue on the host, is still denied here.
+# An act the table of acts asks about (a push, a pull request, any change on the host) is Claude Code's own prompt
+# (A15.12); a reserved act the table does not list, a credential read from the host, is still denied here.
 
 A15P="$(make_project a15 bound)"
 A15T="$A15P/.worktrees/25-T1"
 add_roster_row "$A15P" w99-T1 aw99-T1-0974313b7a6b74f2 bionic:senior-implementor "$(record_of "$A15P")/T1.md"
 add_workspace "$A15P" w99-T1 "$A15T"
 A15G="$(gate_of "$A15P")"
-drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "gh issue create --fill")" aw99-T1-0974313b7a6b74f2 w99-T1)"
-expect_eq "A15.1 an agent's issue on the host: deny" "deny" "$(behavior "$OUT")"
+drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "gh auth token")" aw99-T1-0974313b7a6b74f2 w99-T1)"
+expect_eq "A15.1 an agent's credential read from the host: deny" "deny" "$(behavior "$OUT")"
 expect_contains "A15.2 …as reserved (the log says so)" "|deny-reserved|" "$(tail -1 "$(log_of "$A15P")" 2>/dev/null)"
 expect_contains "A15.3 …the message names the human" "human" "$(message "$OUT")"
 expect_no_regex "A15.4 …and offers no file route or workaround" '[Ff]ile|[Ss]cript|/|[Ww]orkspace|[Ii]nstead|run it' "$(message "$OUT")"
 expect_regex "A15.6 …in the gate/v1 shape" \
-  "^gate/v1\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\|session=$SID\|asker=w99-T1\|category=leaves-the-machine\|head=gh issue create --fill\$" \
+  "^gate/v1\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\|session=$SID\|asker=w99-T1\|category=credentials\|head=gh auth token\$" \
   "$(head -1 "$A15G" 2>/dev/null)"
-drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "gh issue create --fill")" aw99-T1-0974313b7a6b74f2 w99-T1)"
+drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "gh auth token")" aw99-T1-0974313b7a6b74f2 w99-T1)"
 expect_eq "A15.7 the same question again: still deny" "deny" "$(behavior "$OUT")"
-drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "gh issue create --fill")")"
+drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "gh auth token")")"
 drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "touch $A15T/a.txt")" aw99-T1-0974313b7a6b74f2 w99-T1)"
 mv "$A15G" "$SANDBOX/a15-gate-real"
 ln -s "$SANDBOX/a15-gate-real" "$A15G"
-drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "gh issue create --fill")" aw99-T1-0974313b7a6b74f2 w99-T1)"
+drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "gh auth token")" aw99-T1-0974313b7a6b74f2 w99-T1)"
 expect_eq "A15.11 symlinked gate file: still deny" "deny" "$(behavior "$OUT")"
+for a15_c in "gh issue create --fill" "gh release create v1.0.0" "npm publish"; do
+  drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "$a15_c")" aw99-T1-0974313b7a6b74f2 w99-T1)"
+  expect_eq "A15.12 an agent's '$a15_c', a change on the host the table asks, is left to the person's prompt: exit 0, nothing printed" \
+    "0|" "$RC|$OUT"
+done
 
 section "§A16 a command too large to read is denied, quickly"
 
@@ -763,7 +768,7 @@ expect_eq "A25.2 …and none under HOME" "0" "$(log_lines "$A25P")"
 drive "$A25P" "$(payload "$A25P" Bash "$(bash_ti "touch $A25P/src/b.txt")")"
 expect_eq "A25.3 the same write with no config home named: allow" "allow" "$(behavior "$OUT")"
 expect_eq "A25.4 …its line under HOME, as before" "1" "$(log_lines "$A25P")"
-section "§STANDS-ASIDE an act the table of acts asks about is left to Claude Code's own prompt, in every mode"
+section "§STANDS-ASIDE: an act the table of acts asks about is left to Claude Code's own prompt, in every mode"
 # fails-when: the hook answers a command the table asks about, so its allow or deny takes the place of the person's Yes
 # or No (SA.1 to SA.6); or it stands aside for a command the table does not list, which then waits on nobody (SA.0).
 # The two modes are the only ones the hook answers in; in every other it answers nothing, so nothing stands aside.

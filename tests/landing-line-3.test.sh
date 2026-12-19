@@ -978,6 +978,59 @@ expect_eq "(BK17a) …greet ran alone at the whole run's version, green in its o
 expect_eq "(BK18) AC-3.1 a file the second merge added and the third broke: it ran at the head's whole run, then at the merge that added it and the next" \
   "$KG4 $KG2 $KG3|$KG2:green $KG3:red" "$(fw_runs h)|$(bk_probes "$RG" h.test.sh)"
 
+section "§FOLLOW-END: set to prove at the end, no whole run starts while a build task is open, one starts once the last has merged, and its red names its merge (AC-20.1, AC-20.2, AC-20.3, AC-20.4)"
+# fails-when: at regression: end a whole run starts while a build task is open, none once the last has merged, or a
+# second at that version; a run that sets nothing waits as one set to prove at the end; the report says the follower
+# is not started where the whole run waits on the last build task; the card shows the scale default over end; a red at
+# the end names no merge, or the release goes on over an unproven version.
+fw_set() {  # <root> <value> — the plan's header gains `regression: <value>`, sealed
+  local p; p="$(ll_plan "$1")"
+  awk -v v="$2" 'NR == 2 { print "regression: " v } { print }' "$p" > "$p.t" && mv "$p.t" "$p" && seal_fixture "$p" "$(ll_log "$1")"
+}
+fw_card() { bash "$REPO/payload/scripts/card.sh" regression wave ${1:+"$(ll_plan "$1")"} 2>&1; }   # [<root>] -> the card's regression row
+fw_sig fe-a; RE="$(fw_world)"; PE="$(ll_plan "$RE")"; HE0="$(ll_head "$RE")"; fw_set "$RE" end
+follow_ensure "$PE"; FE_RC=$?
+expect_eq "(FE1) AC-20.1 at regression: end with both build tasks open nothing starts (rc 1), nothing runs, and the report says what the whole run waits for" \
+  "1||newest ${HE0:0:8} · proven none · the whole run waits for the last build task to merge (regression: end, Step 0)" \
+  "$FE_RC|$(fw_runs)|$(fw_said "$RE")"
+expect_regex "(FE1a) AC-20.3 …and the release is refused over the unproven version, saying when it runs" \
+  "^the version ${HE0:0:8} is not proven: .*; it runs once the last build task has merged; ask again then rc=0 \$" \
+  "$(fw_unp "$RE" "$HE0" | tr '\n' ' ')"
+expect_eq "(FE2) AC-20.4 the first-step card shows the setting, where a plan that sets nothing shows the scale default" \
+  "regression end: the whole suite runs once the last build task has merged  (set)|$(fw_card)" "$(fw_card "$RE")|$(fw_card "$RF")"
+expect_eq "(FE2a) AC-20.4 …and a plan that sets nothing shows the default with what it does" \
+  "regression yes: the whole suite follows the merges  (scale default)" "$(fw_card "$RF")"
+ll_ready "$RE" T1 "$(ll_carrier)" >/dev/null; KE1="$(ll_cand "$RE" T1 "$HE0")"; ll_green "$RE" T1 "$KE1"; ll_pub "$RE" T1
+follow_ensure "$PE"; FE_RC=$?
+expect_eq "(FE3) AC-20.1 T1 merged and T2 open: the merge's publish and a start after it run nothing (rc 1)" "0:$KE1|1|" \
+  "$LL_RC:$(ll_head "$RE")|$FE_RC|$(fw_runs)"
+ll_ready "$RE" T2 "$(ll_carrier)" >/dev/null; KE2="$(ll_cand "$RE" T2 "$KE1")"; ll_green "$RE" T2 "$KE2"; ll_pub "$RE" T2
+expect_true "(FE4-pre) AC-20.1 the last build task's merge starts the whole run at its version" wait_for 30 fw_ran "$KE2"
+fw_mine "$RE"
+expect_true "(FE4-pre2) …whose result is written, and the follower ends" wait_for 30 fw_has "$RE" follow 1
+wait_for 10 fw_idle "$RE"
+follow_ensure "$PE"; FE_RC=$?
+expect_eq "(FE4) AC-20.1 one whole run, at the last version alone, proves it, and a start after it runs nothing (rc 1)" \
+  "0:$KE2|$KE2|1|1|newest ${KE2:0:8} · proven ${KE2:0:8} · green at ${KE2:0:8}" \
+  "$LL_RC:$(ll_head "$RE")|$(fw_runs)|$(fw_proof "$RE" "$KE2" | awk 'END { print NR }')|$FE_RC|$(fw_said "$RE")"
+fw_sig fe-b; RE0="$(fw_world)"; HE00="$(ll_head "$RE0")"
+follow_ensure "$(ll_plan "$RE0")"; FE_RC=$?; fw_mine "$RE0"
+expect_true "(FE5-pre) AC-20.2 the same world with nothing set runs its head with both build tasks open" wait_for 30 fw_ran "$HE00"
+expect_eq "(FE5) AC-20.2 …its start said so (rc 0): a run that sets nothing follows the merges" "0" "$FE_RC"
+wait_for 30 fw_idle "$RE0"
+fw_sig fe-c; RX="$(bk_world)"; HX0="$(ll_head "$RX")"; fw_set "$RX" end
+bk_land "$RX" T1 lib/p.sh p; KX1="$BK_M"
+follow_ensure "$(ll_plan "$RX")"; FX_RC=$?
+expect_eq "(FE6) AC-20.3 a world proven at its base set to end: T1 merged, T2 open, nothing runs (rc 1) and the release is refused" \
+  "1|1|rc=0" "$FX_RC|$(fw_n "$RX" follow)|$(fw_unp "$RX" "$KX1" | tail -n 1)"
+bk_land "$RX" T2 lib/q.sh q; KX2="$BK_M"
+expect_true "(FE7-pre) the last merged, the whole run ends red and its search ends" bk_red "$RX" 2
+expect_eq "(FE7) AC-20.3 the red at the end names the merge that broke it, searched over every merge since the proven version" \
+  "$KX2|T2|b.test.sh|$KX2|$HX0 $KX2 $HX0 $KX1" \
+  "$(bk_f "$RX" break merge)|$(bk_f "$RX" break rows)|$(bk_f "$RX" break test)|$(bk_f "$RX" break head)|$(fw_runs b)"
+expect_regex "(FE8) AC-20.3 …and the release is refused over the red version" "^the version ${KX2:0:8} is not proven: .* rc=0 \$" \
+  "$(fw_unp "$RX" "$KX2" | tr '\n' ' ')"
+
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"

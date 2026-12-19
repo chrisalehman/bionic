@@ -141,10 +141,10 @@ of the three opens with a `## Goal` section — one concise paragraph, first aft
 write whose first section is not Goal, or whose Goal section is empty.
 
 **Anything a proof cites as evidence goes in `record/`, never `tmp/`.** Auditor reports,
-review records, test-run captures — the run's log names them by path, so
-they must outlive the run that produced them. `tmp/` is wiped at Step 8, all but a live session's own keyed state. Give an agent a `record/` path in its brief.
+review records, test-run captures: the run's log names them by path, so
+they outlive their run. `tmp/` is wiped at Step 8, all but a live session's own keyed state. Give an agent a `record/` path in its brief.
 
-Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `intent:`/`rigor:`/`scale:`, `canonical_sdlc_version: 15`, the 5 discriminator flags, the 2 opt-in flags, and `model_plan:` (`## Hooks`). Plan files additionally carry `walk: required | exempt` — Step 0's derivation, and the key the Verify gate reads — Step 0's `design-interview:` value beside it, `regression:` (`yes` or `no`, Step 0's setting) and, where it differs from the scale default, `regression-override:` beside those, and, where the run's rigor sits below its derived minimum, `rigor-override:`. None of these is required to write.
+Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `intent:`/`rigor:`/`scale:`, `canonical_sdlc_version: 15`, the 5 discriminator flags, the 2 opt-in flags, and `model_plan:` (`## Hooks`). Plan files additionally carry `walk: required | exempt` (Step 0's derivation, read by the Verify gate), Step 0's `design-interview:` value beside it, `regression:` (`yes`, `no` or `end`, once the last build task has merged: Step 0's setting) and, where it differs from the scale default, `regression-override:` beside those, and, where the run's rigor sits below its derived minimum, `rigor-override:`. None of these is required to write.
 
 **15 is the version a plan is written at.** A new plan at any other value is refused at the write, and so is a write that changes a plan at 15 to another value or takes its version line away (deleted, commented out, its key misspelled). At the commit the gate judges only the plan a session is bound to: once its run's log holds a step, a page that does not declare 15 is refused, whatever was done to its version line. With no step in its log the bound page reads as a closed run: no version line, or 14, is admitted; any other value (an empty one, a typo, 13) is refused. A plan already on disk at 14 is an older run's document with no log: both hooks admit it unjudged and no session binds it. With no bound session, no page meets the gate at the commit.
 

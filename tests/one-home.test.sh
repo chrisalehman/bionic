@@ -332,11 +332,16 @@ printf '%s\n' 'oh_plant() { roster_row suites_allowed=a.test.sh; }' >> "$OH_T/ho
 expect_eq "(n2) a planted field in a copy is found by its site, and alone" \
   "hooks/poker/tick.sh:$(/usr/bin/grep -c '' "$OH_T/hooks/poker/tick.sh")" "$(oh_list_sites "$OH_T")"
 
-section "§SORTED: every verb that acts is sorted into ask or free in one table, and the never-covered list is read from it"
+section "§SORTED: every verb that acts is sorted into ask, lead or free in one table, and the never-covered list is read from it"
 # fails-when: a verb added to a dispatcher and not to the table of acts (so it asks unsorted, or a sorted one goes
 # missing) (s1 to s3); a verb with no row is put to the person, or let through unnamed (s4, s4d); a redirection read
 # as the verb or as part of an object, so a bare call asks (s4c, s4e, s4f, s8); owed.sh keeps its own copy of what an
-# early yes never covers, so the two lists drift (s5, s6).
+# early yes never covers, so the two lists drift (s5, s6); a command grant.sh reads as changing the host runs unasked,
+# or one that only reads the host asks (s9, s9b); acts.sh keeps its own list of what leaves the machine, so a class
+# grant.sh adds later runs unasked, or its screen passes over a program grant.sh's screen names (s10, s11); a verb that
+# is the lead's alone, asks close among them, is let to a dispatched agent, a verb anyone may run is refused, or the
+# wall keeps a list of its own beside the table (s12 to s12c); the release prompt names no tag (s4e, s13); close-out
+# run's undo names no way back for a deleted branch, or calls a pushed tag one it takes down (s14).
 OH_LIB="$REPO/payload/scripts/lib"
 oh_verbs() {  # <file> -> the labels of each top-level `case "$VERB"` or `case "${1:-}"` table, one per line
   awk '/^case "\$(VERB|\{1:-\})" in/ { t = 1; next } t && /^esac/ { t = 0 }
@@ -384,7 +389,7 @@ expect_eq "(s4c) a call naming no verb runs unasked and unnamed, whatever redire
 expect_eq "(s4d) …a verb with no row is named without the redirection, before or after it" \
   "free||session-poker.sh frobnicate;free||session-poker.sh frobnicate;free||session-poker.sh frobnicate" \
   "$(oh_ask 'bash hooks/session-poker.sh frobnicate 2>&1');$(oh_ask 'bash hooks/session-poker.sh 2>&1 frobnicate');$(oh_ask 'bash hooks/session-poker.sh frobnicate > out.txt')"
-expect_contains "(s4e) …a verb whose row asks still asks, its object the version and no redirection" "of version: 2.13.0. Yes runs it once" \
+expect_contains "(s4e) …a verb whose row asks still asks, its object the version and no redirection" "of version: 2.13.0, its tag v2.13.0. Yes runs it once" \
   "$(oh_ask 'bash hooks/session-poker.sh release 2.13.0 2>&1')"
 expect_eq "(s4f) …a push, a tag and a merge name no redirection in their object" \
   "push to the host: main to origin.|make or delete a tag: v1.|merge a pull request on the host: pull request 5." \
@@ -433,6 +438,54 @@ OH_DEC="$REPO/skills/decision/SKILL.md"; /usr/bin/grep -v '`git push`' "$OH_DEC"
 expect_eq "(s7) the decision page lists each command of the table that asks, as the table words it, and no other" "" "$(diff <(oh_asks) <(oh_listed "$OH_DEC"))"
 expect_eq "(s7) …a page cut of one command's line differs from the table by that command" "git push" \
   "$(diff <(oh_asks) <(oh_listed "$SANDBOX/decision.md") | sed -n 's/^< .*`\(git push\)`.*/\1/p')"
+oh_c=""; oh_r=""
+for oh_f in 'gh release create v1.0.0' 'gh api -X POST repos/o/r/git/refs -f ref=refs/tags/v1 -f sha=abc' 'gh pr edit 3 --title y' \
+            'gh pr close 3' 'gh issue create --title x' 'npm publish' 'git subtree push --prefix x origin main'; do
+  case "$(oh_ask "$oh_f")" in "ask|"*"run a command that changes something on the host: $oh_f."*) ;; *) oh_c="$oh_c$oh_f;" ;; esac
+done
+for oh_f in 'gh pr view 3' 'gh pr list' 'gh pr checks 3' 'gh pr diff 3' 'gh issue view 4' 'gh release view v1' 'gh repo view' \
+            'gh api repos/o/r/pulls/3'; do
+  [ "$(oh_ask "$oh_f")" = "free||" ] || oh_r="$oh_r$oh_f;"
+done
+expect_eq "(s9) each command grant.sh reads as changing the host asks under one row, its words naming the command" "" "$oh_c"
+expect_eq "(s9b) …and each that only reads the host runs unasked" "" "$oh_r"
+oh_planted() {  # <command> -> ask or free, as acts_ask reads it with grant.sh planted to read `frob` as a change on the host
+  bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" && . "$1/grant.sh" || exit 9
+    _grant_reserved_segment() { _GRANT_CAT=""; _GRANT_READS=""; case "$1" in *frob*) _GRANT_CAT=leaves-the-machine ;; esac; }
+    if acts_ask "$2"; then printf ask; else printf free; fi' _ "$OH_LIB" "$1"
+}
+oh_unscreened() {  # -> `<each program word of grant.sh's screen the table's screen does not pass>|<the words read>`
+  bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" && . "$1/grant.sh" || exit 9
+    w="${_GRANT_SCREEN_RE##*'"'"'(^|[^[:alnum:]_.-])('"'"'}"; w="${w%%)*}"; n=0; IFS="|"
+    for t in $w; do n=$((n + 1)); acts_screen "$t x" || printf "%s " "$t"; done; printf "|%s" "$n"' _ "$OH_LIB"
+}
+require_helpers oh_planted oh_unscreened
+expect_eq "(s10) a class grant.sh reads later asks with no edit of the table: gh frob runs unasked, then asks once grant.sh reads it" \
+  "free|ask" "$(oh_ask 'gh frob x' | cut -d'|' -f1)|$(oh_planted 'gh frob x')"
+oh_n="$(oh_unscreened)"
+expect_eq "(s11) the table's screen passes every program grant.sh's screen names" "" "${oh_n%%|*}"
+expect_true "(s11b) …and the words were read: ${oh_n##*|}" test "${oh_n##*|}" -ge 5
+oh_lead() {  # <verb and args> -> 0 when the wall refuses it to a dispatched agent as the lead's alone
+  bash -c '. "$1/loader.sh" >/dev/null 2>&1; . "$1/git-argv.sh"; . "$1/walls.sh"; _wall_poker_contract_verb "bash hooks/session-poker.sh $2"' _ "$OH_LIB" "$1"
+}
+require_helpers oh_lead
+oh_c=""; oh_r=""
+for oh_f in amend extend task-add diagnose answer current proof-add approve plan-amend release-check finding-move share handoff \
+            rule order reviews-part decisions bypass end reopen instruct standing withdraw 'asks close act:git-push --why x'; do
+  oh_lead "$oh_f" || oh_c="$oh_c$oh_f;"
+done
+for oh_f in sitrep rulings record-check brief; do ! oh_lead "$oh_f" || oh_r="$oh_r$oh_f;"; done
+expect_eq "(s12) the wall refuses a dispatched agent each verb the table holds as the lead's, asks close among them" "" "$oh_c"
+expect_eq "(s12b) …and lets it run the verbs anyone may run" "" "$oh_r"
+expect_eq "(s12c) …reading the table: the wall names no verb of its own, and asks the table's reader" "0 |yes" \
+  "$(oh_where 'amend|extend|task-add')|$(oh_calls 'acts_lead' payload/scripts/lib/walls.sh)"
+expect_contains "(s13) the release prompt names the tag that closing the run pushes" \
+  "once the host has merged it, make the version's tag at the merge and push it, of version: 2.13.0, its tag v2.13.0." \
+  "$(oh_ask 'bash hooks/session-poker.sh release 2.13.0')"
+expect_eq "(s14) close-out run stays free, and its undo puts a deleted branch back and leaves a pushed tag to the person" "free|yes|yes|yes" \
+  "$(bash -c '. "$1/acts.sh" && acts_row "close-out.sh run" && printf "%s|%s" "$ACTS_KIND" "$ACTS_UNDO"' _ "$OH_LIB" | awk -F'|' '{
+    printf "%s|%s|%s|%s", $1, (index($2, "git branch <name> <its commit> puts it back") ? "yes" : "no"),
+      (index($2, "a pushed tag is taken down only by the person") ? "yes" : "no"), (index($2, ".bionic/tmp held nothing kept") ? "yes" : "no") }')"
 
 section "§WHEN-TESTS-RUN: one source block states when a test runs, and no other page states it or the rule it replaced"
 # fails-when: a sentence of the rule is spelled in a source other than its block, a page that needs the rule does not

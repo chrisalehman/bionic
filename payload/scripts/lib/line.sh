@@ -285,14 +285,20 @@ line_tag_commit() {
   esac
 }
 
-# THE TAG: with the release approved, the release is tagged at the merge commit and pushed. A tag standing elsewhere,
-# here or on origin, is left; no push is forced; a failed push removes the tag this call made.
+# line_release_version <plan> -> the release approval's version, or empty; 2 unread.
+line_release_version() {
+  bionic_need proof.sh proof_facts_at && proof_facts_at "${1:-}" || return 2
+  _proof_facts_awk -F'|' "$(proof_fact_awk)"' ev() == "approval" && line_kv("key") == "release" { v = line_kv("version") } END { print v }'
+}
+
+# THE TAG: tagged at the merge commit and pushed only while the release approval names the plan's version. A tag
+# elsewhere is left; no push is forced; a failed push undoes the tag.
 #   line_tag_merge <plan> <root> <commit> [--check] -> `<verdict> TAB <tag|-> TAB <words>`, and
 #       0  tagged | stands (already there) | would (--check: nothing made)
-#       1  none (no release, approval or commit) | left (the tag stands at another commit)
-#       2  failed (origin's tags unread, or the tag or push failed; nothing left made)
+#       1  none (no release or commit) | left (the tag stands at another commit)
+#       2  refused (no approval of the version) | failed (nothing left made)
 line_tag_merge() {
-  local plan="${1:-}" root="${2:-}" c="${3:-}" mode="${4:-}" rel tag ah here="" there="" out err made=no s
+  local plan="${1:-}" root="${2:-}" c="${3:-}" mode="${4:-}" rel tag ah av here="" there="" out err made=no s
   bionic_need run.sh plan_working_branch && bionic_need proof.sh _proof_records \
     || { printf 'none\t-\t%s\n' "$(bionic_unloaded "lib/run.sh or lib/proof.sh")"; return 1; }
   rel="$(plan_frontmatter_get "$plan" release 2>/dev/null)"
@@ -301,7 +307,13 @@ line_tag_merge() {
   git check-ref-format "refs/tags/$tag" 2>/dev/null \
     || { printf 'none\t-\tno tag: the release %s is not a name a tag can have\n' "$rel"; return 1; }
   ah="$(proof_approved_head "$plan" release 2>/dev/null)" || ah=""
-  [ -n "$ah" ] || { printf 'none\t%s\tno tag: the run'"'"'s log holds no release approval\n' "$tag"; return 1; }
+  av=""; [ -z "$ah" ] || av="$(line_release_version "$plan")" || av=""
+  if [ -z "$av" ] || [ "v${av#v}" != "$tag" ]; then
+    if [ -n "$ah" ]; then out="the release approval names ${av:-no version}"; else out="the run's log holds no release approval"; fi
+    printf 'refused\t%s\tno tag: %s, so %s is not made; the person approves the release of %s by: session-poker.sh release %s\n' \
+      "$tag" "$out" "$tag" "$rel" "$rel"
+    return 2
+  fi
   c="$(git -C "$root" rev-parse --verify -q "${c:-none}^{commit}" 2>/dev/null)" \
     || { printf 'none\t%s\tno tag: no merge commit was read\n' "$tag"; return 1; }
   s="${c:0:12}"
@@ -1354,7 +1366,8 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   [ "$rc" = 0 ] || return 2
   [ -z "$suites" ] || printf 'verdicts: %s green at %s, from %s\n' "$suites" "$g" "$vlog"
   _wt_hand_remove "$wt" "$root" "$branch" "$onto" "${LINE_CHECKOUT:-<none>}" "$LINE_PUBLISHED" "$rec" || return $?
-  [ -z "$LINE_MARKED" ] || _line_owed "$rec" "$root" "$row" "$LINE_PUBLISHED" "$LINE_MARKED" "$LINE_PUBLISHED_SUITES" "${LINE_COMMAND_RC:--}"
+  [ -z "$LINE_MARKED" ] || _line_owed "$rec" "$root" "$row" "$LINE_PUBLISHED" "$LINE_MARKED" \
+    "$(line_landed_on "$plan" "$LINE_PUBLISHED_SUITES" "${LINE_COMMAND_RC:--}")"
 }
 
 # --- the carrier
@@ -1552,31 +1565,34 @@ _line_resumed() {  # -> 0 when this process is the check `_line_one_head` starte
   [ "$c" = "$LINE_ME" ]
 }
 # THE QUICK-CHECKS SENTENCE, held here alone: a landing that ran no declared command says it, and the tick's LANDED
-# line and the dispatch wall's match of that line read it from here. A merge runs no test file: the whole suite follows.
-line_quick_words() { printf 'on the quick checks alone: the whole suite follows the merge\n'; }
-line_landed_on() {  # <suites | none> <command's exit | - | empty> -> `on …`
-  local s="${1:-none}" c="${2:--}"
+# line and the dispatch wall's match of that line read it from here.
+line_quick_words() {  # [<plan>]
+  local w="follows the merge"
+  ! bionic_need run.sh plan_regression_at || [ "$(plan_regression_at "${1:-}")" != end ] || w="runs once the last build task has merged"
+  printf 'on the quick checks alone: the whole suite %s\n' "$w"
+}
+line_landed_on() {  # <plan> <suites | none> <command's exit | - | empty> -> `on …`
+  local s="${2:-none}" c="${3:--}"
   if [ "$s" = none ]; then
-    if [ "$c" = - ]; then line_quick_words; else printf 'on the landing command\n'; fi
+    if [ "$c" = - ]; then line_quick_words "$1"; else printf 'on the landing command\n'; fi
   elif [ "$c" = - ]; then printf 'on %s\n' "${s//,/, }"
   else printf 'on %s and the landing command\n' "${s//,/, }"
   fi
 }
 # The landing closes its row: its assumptions join the run's, its roster row is acked, and <tree> goes when given; an
 # unwritten ack leaves `stopped <name>` owed. Its working directory may be the tree it removes.
-_line_owed() {  # <rec> <root> <row> <commit> <name> <suites | none> <command's exit | -> [<tree>]
-  local why owed="stop $5" on
-  on="$(line_landed_on "$6" "$7")"
+_line_owed() {  # <rec> <root> <row> <commit> <name> <on …> [<tree>]
+  local why owed="stop $5" on="$6"
   why="$(_line_close_assumptions "$1" "$3")" && [ -n "$why" ] && printf '%s\n' "$why"
   if _line_close_ack "$2" "$5"; then [ -z "$LINE_ACKED" ] || printf 'closed: %s — its roster row is acked, reason landed\n' "$5"
   else owed="${owed}, then stopped $5"
   fi
-  if [ -n "${8:-}" ]; then
+  if [ -n "${7:-}" ]; then
     cd "$2" 2>/dev/null || :
-    why="$(worktree_remove_landed "$2" "$8" "$4")"
+    why="$(worktree_remove_landed "$2" "$7" "$4")"
     case $? in
-      0) printf 'removed: %s (its branch stays)\n' "$8" ;;
-      2) printf 'tree stands: %s — %s\n' "$8" "$why" ;;
+      0) printf 'removed: %s (its branch stays)\n' "$7" ;;
+      2) printf 'tree stands: %s — %s\n' "$7" "$why" ;;
     esac
   fi
   printf 'landed %s %s %s — owed: %s\n' "$3" "$4" "$on" "$owed"
@@ -2320,7 +2336,7 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
   case "$last" in
     published\ *)
       read -r _ last s m <<< "$last"; [ "$s" != - ] || s=none
-      printf 'LANDED %s %s\n' "$2" "$last"; _line_growth "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$s" "${m:--}" "$6"; return 0 ;;
+      printf 'LANDED %s %s\n' "$2" "$last"; _line_growth "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$(line_landed_on "$4" "$s" "${m:--}")" "$6"; return 0 ;;
   esac
   printf 'RETURNED %s%s\n' "$2" "${last#returned}"; return 1
 }
