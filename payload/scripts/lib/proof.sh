@@ -1975,20 +1975,6 @@ proof_run_owed() {
   printf '%s' "$out"
 }
 
-# proof_green_floor <plan> <tree> <suite> <head> -> the newest whole run's head below <head> green in <suite>
-proof_green_floor() {
-  local pl h
-  pl="$(proof_lines "$1")" || return 2
-  while read -r h; do
-    h="$(git -C "$2" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" && git -C "$2" merge-base --is-ancestor "$h" "$4" 2>/dev/null \
-      && { printf '%s\n' "$h"; return 0; }
-  done <<< "$(printf '%s\n' "$pl" | awk -v s="${3##*/}" "$(proof_awk)"'
-    proof_fields($0) && PROOF_KIND == "regression" {
-      k = split(PROOF_OWED, o, ","); for (i = 1; i <= k; i++) { sub(/.*\//, "", o[i]); if (o[i] == s) next }; f[++n] = PROOF_HEAD }
-    END { for (i = n; i >= 1; i--) print f[i] }')"
-  return 1
-}
-
 proof_last() {
   _proof_last_read "$1" "$2" head "${3:-}"
 }

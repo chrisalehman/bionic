@@ -31,14 +31,32 @@ _follow_command() {
 # follow_result <plan> <head> [<run log>] -> `<green|red>\t<log>\t<red files | ->`: <head>'s `follow` event, else its
 # regression proof; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
 follow_result() {
-  local rec="${3:-}" out
+  local out
   FOLLOW_GOT="" FOLLOW_TIMED_AT='?'
-  { [ -n "$rec" ] || rec="$(line_record "${1:-}")"; } && bionic_need reader.sh reader_kinds || return 2
-  out="$(reader_kinds "$rec" follow -v h="${2:-}" 'line_kv("head") == h {
-      r = line_kv("result") "\t" line_kv("log") "\t" (line_kv("red") == "" ? "-" : line_kv("red")) }
-    END { if (r != "") print r }')" || return 2
-  [ -z "$out" ] || { FOLLOW_GOT="$out"; printf '%s\n' "$out"; return 0; }
+  bionic_need reader.sh reader_kinds && out="$(_follow_events "${1:-}" "${2:-}" "${3:-}")" || return 2
+  [ -z "$out" ] || { FOLLOW_GOT="${out#*$'\t'}"; printf '%s\n' "$FOLLOW_GOT"; return 0; }
   _follow_proof_at "$1" regression "${2:-}"
+}
+_follow_events() {
+  local rec="${3:-}"
+  [ -n "$rec" ] || rec="$(line_record "$1")" || return 2
+  reader_kinds "$rec" follow -v h="$2" 'h == "*" || line_kv("head") == h {
+      r = line_kv("head") "\t" line_kv("result") "\t" line_kv("log") "\t" (line_kv("red") == "" ? "-" : line_kv("red")); if (h == "*") print r }
+    END { if (h != "*" && r != "") print r }'
+}
+
+# follow_floor <plan> <tree> <suite> <head> -> the newest whole run below <head> whose result names <suite> no red.
+follow_floor() {
+  local ev pl h f=""
+  bionic_need proof.sh proof_lines && ev="$(_follow_events "$1" '*')" && pl="$(proof_lines "$1")" || return 2
+  while read -r h; do
+    h="$(git -C "$2" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" && git -C "$2" merge-base --is-ancestor "$h" "$4" 2>/dev/null \
+      && { [ -z "$f" ] || git -C "$2" merge-base --is-ancestor "$f" "$h" 2>/dev/null; } && f="$h"
+  done <<< "$( { printf '%s\n' "$pl" | awk "$(proof_awk)"'proof_fields($0) && PROOF_KIND == "regression" { print PROOF_HEAD "\t-\t-\t" PROOF_OWED }'
+      printf '%s\n' "$ev"; } | awk -F'\t' -v s="${3##*/}" '
+      NF { k = split($4, o, ","); for (i = 1; i <= k; i++) { sub(/.*\//, "", o[i]); if (o[i] == s) next }; print $1 }')"
+  [ -n "$f" ] || return 1
+  printf '%s\n' "$f"
 }
 
 follow_timed() { _follow_proof_at "${1:-}" timed "${2:-}"; }
@@ -231,8 +249,7 @@ _follow_one() {
 
 # follow_breaks <plan> <root> <head> <red files> <log> -> each red file the plan declared no debt on searched for its
 # break (lib/line.sh line_break_find); each merge found named once in a break event, with every file it broke, and
-# nothing on the branch undone. A file red at the proven version too, or with none under it, is a break event naming no
-# merge.
+# nothing on the branch undone. A file red at its floor too, or with none under it, is a break event naming no merge.
 follow_breaks() {
   local plan="$1" h="$3" s out k c r l debts found="" m t
   debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
@@ -253,6 +270,28 @@ follow_breaks() {
     line_break_event "$plan" "merge=$m" "rows=$r" "test=$t" "head=$h" "log=$l" >/dev/null
     printf 'follow: break %.12s (%s, %s)\n' "$m" "$r" "$t"
   done <<< "$found"
+}
+
+# follow_owed <plan> [<run log>] -> each break event owed, test= cut to its files no later whole run read green.
+follow_owed() {
+  local rec="${2:-}" evs
+  { [ -n "$rec" ] || rec="$(line_record "${1:-}")"; } && evs="$(reader_kinds "$rec" break '{ print }')" || return 2
+  [ -n "$evs" ] || return 0
+  printf '%s\n' "$evs" | FOLLOW_RUNS="$(_follow_events "$1" '*' "$rec")" awk -F'|' "$_LINE_FIELDS_AWK"'
+    BEGIN { nr = split(ENVIRON["FOLLOW_RUNS"], R, "\n"); for (i = 1; i <= nr; i++) { split(R[i], f, "\t"); at[f[1]] = i; red[i] = "," f[4] "," } }
+    { m++; e[m] = $0; h[m] = line_kv("head"); t[m] = line_kv("test"); k = split(t[m], o, ","); for (j = 1; j <= k; j++) last[o[j]] = m }
+    END {
+      for (i = 1; i <= m; i++) {
+        k = split(t[i], o, ","); w = ""
+        for (j = 1; j <= k; j++) {
+          if (last[o[j]] != i) continue
+          for (r = at[h[i]] ? at[h[i]] + 1 : nr + 1; r <= nr && index(red[r], "," o[j] ","); r++) ;
+          if (r > nr) w = w (w == "" ? "" : ",") o[j]
+        }
+        if (w == "") continue
+        p = index(e[i], "|test=" t[i] "|"); print substr(e[i], 1, p + 5) w substr(e[i], p + 6 + length(t[i]))
+      }
+    }'
 }
 
 # _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or with no admission when the gate

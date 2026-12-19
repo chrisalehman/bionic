@@ -76,6 +76,17 @@ printf 'run/v1|ev=break|merge=%s|rows=T7|test=b.test.sh|head=%s|log=-\n' "$WK_BH
 seal_fixture "$WK_P" "$WK_G"; : > "$TMPROOT/wk.keys"; WK_T="$(wk_told "BREAK:b.test.sh@${WK_BH:0:12}")"; poke "$RF" tick
 expect_eq "W1.f a break the follower named wakes, keyed by its red version; the tick names its merge and the act" "1|1" \
   "$WK_T|$(grep -c "^poker: BREAK b.test.sh red since T7 ${WK_BH:0:12}: open a fix task for its change" <<< "$OUT")"
+WK_H1="$(printf '1%.0s' $(seq 40))"; WK_H2="$(printf '2%.0s' $(seq 40))"; WK_M="$(printf '3%.0s' $(seq 40))"
+printf 'run/v1|ev=%s\n' "follow|head=$WK_H1|result=red|log=-|red=x.test.sh,y.test.sh" "break|merge=$WK_H1|rows=T5|test=x.test.sh,y.test.sh|head=$WK_H1|log=-" \
+  "follow|head=$WK_H2|result=red|log=-|red=y.test.sh,z.test.sh" "break|merge=$WK_M|rows=T6|test=y.test.sh|head=$WK_H2|log=-" \
+  "break|merge=-|rows=-|test=z.test.sh|why=none|head=$WK_H2|log=-" >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
+WK_K="$(BIONIC_WATCH_KEYS=1 wp_pass "$RF"; sed -n 2p <<< "$WP_OUT" | tr ' ' '\n' | sed -n 's/^BREAK://p')"
+wk_bs() { tr ',' '\n' <<< "${WK_K%%@*}" | grep -cx "$1"; }; wk_bf() { tr ',' '\n' <<< "${WK_K#*@}" | grep -cx "$1"; }
+expect_eq "W1.g a break stops being owed once a later whole run is green in its file, though red in another" "0|1" \
+  "$(wk_bs x.test.sh)|$(wk_bs z.test.sh)"
+expect_eq "W1.h two whole runs red in one file owe one BREAK, the newer" "1|0|1" "$(wk_bs y.test.sh)|$(wk_bf "${WK_H1:0:12}")|$(wk_bf "${WK_H2:0:12}")"
+expect_eq "W1.i a break at a head no later whole run covers stays owed, and so does one whose head no run names" "1|1|1" \
+  "$(wk_bs z.test.sh)|$(wk_bs b.test.sh)|$(wk_bf "${WK_BH:0:12}")"
 wk_us() { printf 'start-unchecked/v1|event=start|agent_id=a1|role=r\n' >> "$(roster_of "$RF")"; }
 wk_panels() { local s; for s in fresh stale none; do plant_answer "$WP_TR" $s busy:running; wk_told NOTIFY:a1; done | tr -d '\n'; }
 wk_us; WK_T="$(wk_panels)"; poke "$RF" tick; WK_T="$WK_T|$(wk_told NOTIFY:a1)"
