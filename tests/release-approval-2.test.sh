@@ -71,7 +71,7 @@ fc_plan "$(fc_floor "$FC_C" a.test.sh)
 $(fc_reads "$FC_C")"
 fc_page --preview
 expect_contains "JUDGE-2 the control: no landing greened it, the page marks the run in the head's place red, its red not since, one landing since" "✖️ whole suite: no whole run at ${FC_R:0:8}: in its place ?/? at ${FC_C:0:8}, 1 landing since; red there: a.test.sh not since" "$(fc_tests)"
-expect_contains "JUDGE-2b …names the suite the whole run left red, and its exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_tests)"
+expect_contains "JUDGE-2b …names the suite the whole run left red, and its exit" "needs: the pass — a fix row for a.test.sh, then the follower's green run of a version past it" "$(fc_tests)"
 expect_absent "JUDGE-2c …and does not read covered" "covered" "$(fc_tests)"
 expect_contains "JUDGE-2d …and the card puts its decisions, the release among them" "Release 1.0.0" "$(fc_decisions | fc_flat)"
 fc_unpage
@@ -151,7 +151,7 @@ expect_eq "WORD-2d release approves nothing at an owed head (exit 1), naming tha
 fc_relask; fc_release
 fc_c8
 expect_eq "WORD-2e with the release's ask open the approval is refused as well, and current 8 --check refuses (exit 0: would refuse) on the regression owed" "0|1|owed" "$(fc_nrel)|$(ck_ans)|$(fc_regline | cut -f2)"
-expect_contains "WORD-2f …the refusal names the pass as the exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_regline)"
+expect_contains "WORD-2f …the refusal names the pass as the exit" "needs: the pass — a fix row for a.test.sh, then the follower's green run of a version past it" "$(fc_regline)"
 expect_absent "WORD-2g …and names no reply" "reply" "$(fc_regline)"
 expect_eq "WORD-3c AC-4.4 one predicate: what the card asks and what release approves and leaves the machine on are proof_unproven, defined once; no settlement and no merge-unproved name is left in the code" "1|1|0|1|0" \
   "$(gc '^proof_unproven()' "$FC_LIB/proof.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/plan.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/proof.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/line.sh")|$(cat "$FC_LIB/proof.sh" "$BIONIC_HOOKS_DIR"/poker/*.sh "$FC_LIB/../card.sh" | gc -E 'merge-unproved|proof_settle_asked|proof_settled')"
@@ -213,7 +213,7 @@ expect_eq "OF-1b …proof_merge_ask exits 2 there, printing the owed suite and n
 fc_relask; fc_release
 fc_c8
 expect_eq "OF-3 the release is refused at an owed head, none written: current 8 --check refuses (exit 0: would refuse) on the regression owed, never covered" "0|1|owed" "$(fc_nrel)|$(ck_ans)|$(fc_regline | cut -f2)"
-expect_contains "OF-3b …naming the pass or a fix row as the exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_regline)"
+expect_contains "OF-3b …naming the pass or a fix row as the exit" "needs: the pass — a fix row for a.test.sh, then the follower's green run of a version past it" "$(fc_regline)"
 expect_absent "OF-3c …and no reply" "reply" "$(fc_regline)"
 FC_OFX="$(git -C "$RFC" commit-tree -p "$FC_B" -m 'a whole run off the head line' "$FC_C^{tree}")"
 fc_plan "$(fc_floor "$FC_OFX" a.test.sh)

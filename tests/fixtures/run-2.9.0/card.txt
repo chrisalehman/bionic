@@ -47,7 +47,6 @@ Tests
 ✖️ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor
 ✅ whole suite: green at 37a5cc9b, 0/0
 ✅ release check over efd51c18..37a5cc9b — ran rc=0 at 37a5cc9b
-✖️ T11, a planned whole run — answered by the whole run at 03a9cde8, rc=1
 5 runs behind the whole-suite line — recorded when the card is drawn for real
 46 allowance overruns — recorded when the card is drawn for real
 2 suites over ten minutes — recorded when the card is drawn for real
