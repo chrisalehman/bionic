@@ -99,7 +99,7 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed 
 # run_counts <plan> <project root> [<instant> [<plan rows> <calls>]] -> the run's counts over the facts written by
 # <instant>, else now, one line: `run: tasks=<n> landed=<n> planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n>
 # waived=<n> · calls=<n>` and each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand,
-# planned those its approved text held; a full run is a `follow` event with a result, red or green; a waived criterion is
+# planned those its approved text held; a full run is a `follow` event with a result; a waived criterion is
 # never met; the calls are run_calls's at <instant>. A caller holding owed_plan_rows's rows and run_calls's output passes
 # them, so neither is read twice. 2 unread.
 run_counts() {
