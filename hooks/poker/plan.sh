@@ -2298,7 +2298,8 @@ RR_DISP_EOF
 
     # A floor the whole run left red is named on the Tests line with its exit; no approval settles it.
     RR_WHOLE="$(proof_whole_text "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
-    RR_REDS="$(proof_merge_ask "$PV_PLAN" "$PV_REPO" "$RR_HEAD" 2>/dev/null)"; [ $? = 2 ] || RR_REDS=""
+    RR_REDS="$(proof_merge_ask "$PV_PLAN" "$PV_REPO" "$RR_HEAD" 2>/dev/null)"
+    case $? in 2) : ;; 3) RR_REDS=""; RR_WHOLE="$(bionic_unread "the whole run's proof at ${RR_HEAD:0:8}")" ;; *) RR_REDS="" ;; esac
     rr_order
 
     # Every ask waiting on the person (`ask_waits_on`) is on the page: one not numbered above is an aside in its own
