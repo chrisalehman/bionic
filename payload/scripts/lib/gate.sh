@@ -557,7 +557,7 @@ _gate_faded() {
     NF >= 3 { s += $2 * (num(busy) && num(now) && num($NF) ? 1 - part(now - $NF) : 1) }
     END {
       if (ebb == "") { printf "%.10g", s + 0; exit }
-      b = busy; if (num(busy)) { lo = (num(idle) && idle + 0 < busy + 0) ? idle + 0 : busy + 0; b = busy - e; if (b < lo) b = lo; b = sprintf("%.10g", b) }
+      b = busy; if (num(busy) && e > 0) { lo = (num(idle) && idle + 0 < busy + 0) ? idle + 0 : busy + 0; b = busy - e; if (b < lo) b = lo; b = sprintf("%.10g", b) }
       printf "%s|%.10g", b, s + 0
     }'
 }
