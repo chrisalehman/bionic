@@ -2,8 +2,10 @@
 # tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT, asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
-# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §LONG-RUN read a
-# clock: a slowed wall answers in time, a late turn end ends, a long run is in time. tests/time-target.test.sh holds each hook within its target.
+# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §LATE read a clock, a deadline
+# of a second or two against the host's limit of ten or more, which load does not close: a slowed wall answers in time, a
+# late turn end ends. Each hook's bar on a long log, and its target, is a clock load can pass, so tests/time-target-2.test.sh,
+# which runs alone, holds both.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
@@ -678,29 +680,5 @@ expect_eq "LT-7 a start held past its deadline before its record is refused for 
   "$(dl_late_out)|$(lt_fired)|$(lt_roster lt2)"
 expect_contains "LT-7 …in the deadline's words" "ran out of time" "$HT_ERR"
 expect_eq "LT-7 …and no unchecked line" "1" "$(lt_hands dispatch-unjudged)"
-
-section "LONG-RUN — on the speed tool's 20,000-line copy each hook runs under /bin/bash inside its bar"
-# fails-when: the wall reads the log whole, or the fold keeps every stop line.
-LR="$SANDBOX/long"; LR_T="$BIONIC_SCRIPTS_DIR/tools/speed.sh"
-SPEED_DIR="$LR" bash "$LR_T" build 100 20000 > "$SANDBOX/long.log" 2>&1 || no "LONG meta: the copy is built" "$(tail -2 "$SANDBOX/long.log")"
-lr_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | xargs; }
-lr_run() {
-  LR_O="$(SPEED_DIR="$LR" SPEED_LOAD_WAIT=0 bash "$LR_T" time "$1" 3 2>/dev/null)"; local m; m="$(lr_kv median "$LR_O")"
-  expect_eq "LONG $1: three runs, each under /bin/bash" "/bin/bash /bin/bash /bin/bash" "$(lr_kv shell "$LR_O")"
-  expect_regex "LONG $1: the median is read" '^[0-9]+\.[0-9]+$' "$m"
-  expect_true "LONG $1: the median ${m:-?} s is under $2 s" awk -v m="${m:-99}" -v b="$2" 'BEGIN { exit !(m < b) }'
-}
-lr_run wall 11
-expect_eq "LONG-RUN the probe commit is judged and refused each run" "2 2 2" "$(lr_kv rc "$LR_O")"
-LR_E="$(cat "$LR"/plain/out/wall-[123].err)"
-expect_eq "LONG-RUN …the refusal names the missing fact each time" 3 "$(printf '%s\n' "$LR_E" | /usr/bin/grep -c 'a fact this step owes is missing')"
-expect_absent "LONG-RUN …and not the time" "ran out of time" "$LR_E"
-lr_run stop 7
-expect_eq "L-STOP the turn end exits 0 each run" "0 0 0" "$(lr_kv rc "$LR_O")"
-expect_regex "L-STOP the log's sum is read before each run" '^[0-9]+:[0-9]+ [0-9]+:[0-9]+ [0-9]+:[0-9]+$' "$(lr_kv log-before "$LR_O")"
-expect_eq "L-STOP …and no line is added" "$(lr_kv log-before "$LR_O")" "$(lr_kv log-after "$LR_O")"
-lr_run dispatch 22
-expect_eq "L-DISPATCH the wall admits each launch, printing nothing" "0 0 0|0 0 0" "$(lr_kv rc "$LR_O")|$(lr_kv out-bytes "$LR_O")"
-expect_eq "L-DISPATCH …and each launch wrote to the log" 3 "$(printf '%s\n' "$LR_O" | awk '/^label=/ { for (i = 1; i <= NF; i++) { sub(/^log-before=/, "B", $i); sub(/^log-after=/, "A", $i) } for (i = 1; i <= NF; i++) { if ($i ~ /^B/) b = substr($i, 2); if ($i ~ /^A/) a = substr($i, 2) } n += (a != b) } END { print n + 0 }')"
 
 finish

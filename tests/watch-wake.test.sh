@@ -285,7 +285,7 @@ RAN="$(make_repo an-width)"; new_roster "$RAN"; ( cd "$RAN" && git commit -q --a
 AN_H="$(git -C "$RAN" rev-parse HEAD)"; AN_R=".bionic/docs/record/wave-01-fixture"
 AN_P="$(s47_plan "$RAN" 8 "| T1 | 4 | build | a | implementor | — | 10 | REQ-x | $AN_R/a.md | active | |" \
   "| T2 | 4 | build | b | implementor | T1 | 10 | REQ-x | $AN_R/b.md | pending | |" \
-  "| T3 | 4 | test | a run · point | implementor | T1 | 5 | REQ-x | $AN_R/t.md | pending | |" \
+  "| T3 | 4 | build | a run | implementor | T1 | 5 | REQ-x | $AN_R/t.md | pending | |" \
   "| T4 | 4 | build | c | implementor | T3 | 5 | REQ-x | $AN_R/c.md | pending | |" \
   "| T5 | 4 | build | d | implementor | T2 | 5 | REQ-x | $AN_R/d.md | pending | |" \
   "| T6 | 4 | build | e | implementor | — | 5 | REQ-x | $AN_R/e.md | active | |" \
@@ -299,7 +299,7 @@ printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RAN")"
 an() { BIONIC_WATCH_KEYS=1 BIONIC_PROBE_FREE_MB=${AN_MB:-8192} BIONIC_PROBE_LOAD_1M=${AN_LD:-1.0} wp_pass "$RAN"; printf '%s' "$WP_OUT" | /usr/bin/grep WIDTH; }
 an_ev() { /usr/bin/grep -c "^run/v1|ev=answer|kind=WIDTH|key=$1|why=$2|" "$AN_G"; }  # <key> <why> -> the answer events at it
 an_land() { printf 'run/v1|ev=published|row=%s|at=%s\n' "$1" "$(date -u +%FT%TZ)" >> "$AN_G"; seal_fixture "$AN_P" "$AN_G"; }
-AN_L="bionic watch: WIDTH T2 T3 T4 T5 - split, reorder or answer it: chain T1>T2>T5 (25 min); on a run: T4; split: none"
+AN_L="bionic watch: WIDTH T2 T3 T4 T5 - split, reorder or answer it: chain T1>T2>T5 (25 min); split: none"
 AN_1="$(an)"; AN_N="$(wh_field "$RAN" room_n)"; AN_2="$(an)"
 expect_eq "AN0 the first pass with room composes no WIDTH and counts it; the second names WIDTH and its act, the answer verb" \
   "|1|$AN_L" "$AN_1|$AN_N|$(printf '%s\n' "$AN_2" | sed -n 1p)"

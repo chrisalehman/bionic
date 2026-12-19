@@ -1,11 +1,11 @@
-Is the change built from what already exists, and shaped well? Read the code in the range. You are shown no other reviewer's verdict. Answer each check on its own `check:` line: PASS, FLAG, FAIL, or `n/a` with the reason it cannot apply to this range. An unanswered one makes the verb refuse the record. A check whose failing case holds raises a numbered finding, rated on the tables in `severity.md` like any finding; a duplication is rated S2 on, so it is fixed before the release. The check answers FAIL beside a finding the table sends to fix, FLAG beside one it defers or notes, PASS otherwise. "Looks clean" is not an answer: a PASS names what you compared it against. Age does not lower a rating. Say "older than the reviewed range" beside it.
+Is the change built from what already exists, and shaped well? Read the code in the range. You are shown no other reviewer's verdict. Answer each check below: PASS, FLAG, FAIL, or `n/a` with the reason it cannot apply to this range. An unanswered one makes `record-check` refuse the record. A check whose failing case holds raises a numbered finding, rated on the tables in `severity.md` like any finding; a duplication is rated S2 on, so it is fixed before the release. The check answers FAIL beside a finding the table sends to fix, FLAG beside one it defers or notes, PASS otherwise. "Looks clean" is not an answer: a PASS names what you compared it against. Age does not lower a rating. Say "older than the reviewed range" beside it.
 
 ## Inputs
 
 - The writers' records. Each new function, file, type or configuration key carries a `reuse:` line: the search run, and what was reused or why none fits. Re-run the search; do not take the claim.
 - The design's ownership table, where the run has one. Its owner column says where each concept lives. A concept the change introduced that the table never named is a FLAG against the design, not the code.
 - With no table, search the codebase yourself for each new site, by name and by what it does. No table is never a reason to pass.
-- The brief lists each design call made after the plan's approval as `call <id>: <cause> · <decided> · <belongs> · <range>`. Answer each on a line `call: <id> <PASS|FAIL|n/a> <reason>` by the first-principles check; an unanswered call makes the verb refuse the record. A workaround found is a `first-principles` finding.
+- The brief lists each design call made after the plan's approval as `call <id>: <cause> · <decided> · <belongs> · <range>`. Answer each on a line `call: <id> <PASS|FAIL|n/a> <reason>` by the first-principles check; `record-check` does not hold it, but an unanswered call makes registration refuse the record. A workaround found is a `first-principles` finding.
 
 ## The checks
 
@@ -31,15 +31,4 @@ When the range is the whole run (`scope: whole`), read only what the pieces dupl
 
 ## The record
 
-Write one file under `record/`, these lines flush left:
-
-```
-reviewed: <a>..<b>
-question: structure
-result: <pass|flag|fail>
-scope: <piece|whole>
-check: <id> <PASS|FLAG|FAIL|n/a> <reason>
-call: <id> <PASS|FAIL|n/a> <reason>
-```
-
-`<a>..<b>` is the range you read; `b` is the head your answer is about. Rate each finding, write its lines and set `result` by `severity.md`, pushed to you with these checks.
+Write one file under `record/`. The range you read ends at the head your answer is about. Rate each finding and set `result` by `severity.md`, pushed to you with these checks. Run `record-check` on the record before you report; it names what the record lacks.

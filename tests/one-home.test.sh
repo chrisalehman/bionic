@@ -161,7 +161,7 @@ OH_PLANT="payload/scripts/close-out.sh:$(/usr/bin/grep -c '' "$OH_W/payload/scri
 expect_eq "(l6) a planted second copy of the failed write is named by its site and rule, with its home" \
   "$OH_PLANT say-unwritten home=payload/scripts/lib/loader.sh" "$(oh_hits say-unwritten)"
 
-section "§ONE-JOB-FACT: the person's name, the time now, a named log's events and the unplanned budget each have one function"
+section "§ONE-JOB-FACT: the person's name, the time now and a named log's events each have one function"
 expect_eq "(f1) git's user name is read once, in said.sh" "found|" "$(oh_once user-name)"
 expect_regex "(f1) …and the readers call person_name" 'session-poker[.]sh=[1-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$(oh_job_calls person_name)"
 expect_eq "(f1) …lib/line.sh among them" "yes" "$(oh_calls 'person_name ' payload/scripts/lib/line.sh)"
@@ -189,9 +189,6 @@ OH_SAID="$(BIONIC_NOW_EPOCH=5 bash -c '. "$1/payload/scripts/lib/time.sh"; print
 expect_regex "(f3) …which reads the machine's clock where time_now honours the pin" '^5 1[0-9]{9}$' "$OH_SAID"
 expect_eq "(f4) a named log's events are read through reader_lines, never by cat" "|" "$(oh_once events-cat)"
 expect_eq "(f4) …close-out reads its named log through it" "yes" "$(oh_calls 'reader_events() { reader_lines ' payload/scripts/close-out.sh)"
-expect_eq "(f5) unplanned-runs is tested as a whole number once, in units.sh" "found|" "$(oh_once unplanned-whole)"
-expect_eq "(f5) …and the plan check and regression-run call units_runs_budget" "yes yes" \
-  "$(oh_calls 'units_runs_budget ' payload/scripts/lib/units.sh hooks/poker/proof.sh)"
 expect_eq "(f6) the agents now running are the live ones less their stops, worked out once, in agents.sh" "found|" "$(oh_once agents-now)"
 expect_eq "(f6) …and the stop order, the roster and the sitrep call live_agents_now" "yes yes yes" \
   "$(oh_calls 'live_agents_now ' hooks/stop-orders.sh hooks/poker/roster.sh hooks/poker/sitrep.sh)"
@@ -399,5 +396,34 @@ expect_eq "(s6) the table's keeps answer: a push, a merge, the release" "a push|
   "$(oh_nc gate:git-push)|$(oh_nc hold:merge)|$(oh_nc approve:release)"
 expect_eq "(s6b) …a row planted in the table is owed.sh's answer at once, and a key no row keeps is covered" \
   "a planted act|" "$(oh_nc approve:planted "$(printf 'x.sh planted\task\tplant\t-\ta planted act=approve:planted')")|$(oh_nc approve:planted)"
+
+section "§FORM-ONCE: each reviewer's page names the record check and states no rule of form (AC-18.2)"
+# fails-when: a reviewer's role file, its checks or the severity scale lists a line the record check holds (the range,
+# question, result, scope, `check:`, finding, `shown:`, `sentence:` or `restates:` line), or lacks the check's name; or the
+# search misses a planted line. `call:`, `refutes:` and `unrun:` lines are not held by the check, so only a page states them.
+OH_FORM_PAGES="agents/critic.md agents/auditor.md payload/context/checks-adversarial.md payload/context/checks-evidence.md payload/context/checks-structure.md payload/context/severity.md"
+OH_FORM_ERE='^(reviewed|question|result|scope|check|findings?|shown|sentence|restates):|`(reviewed|question|result|scope|check|findings?|shown|sentence|restates):[ ]+<'
+oh_form_sites() {  # <root> -> `<file>:<line>` of each line of a reviewer's page that states a line of the record
+  local f
+  for f in $OH_FORM_PAGES; do /usr/bin/grep -nE -- "$OH_FORM_ERE" "$1/$f" | cut -d: -f1 | sed "s|^|$f:|"; done
+}
+oh_form_names() {  # <root> -> the pages that do not name `record-check`
+  local f out=""
+  for f in $OH_FORM_PAGES; do /usr/bin/grep -qF 'record-check' "$1/$f" || out="$out $f"; done
+  printf '%s' "${out# }"
+}
+OH_FORM_LINES="$(cat $(for f in $OH_FORM_PAGES; do printf '%s ' "$REPO/$f"; done) | /usr/bin/grep -c .)"
+expect_true "(f1) the pages are read: $OH_FORM_LINES lines in six files" test "$OH_FORM_LINES" -ge 40
+expect_eq "(f1) …and each names the record check" "" "$(oh_form_names "$REPO")"
+expect_eq "(f2) no page states a line of the record the check holds" "" "$(oh_form_sites "$REPO")"
+OH_FT="$SANDBOX/form"; mkdir -p "$OH_FT/agents" "$OH_FT/payload/context"
+for oh_f in $OH_FORM_PAGES; do cp "$REPO/$oh_f" "$OH_FT/$oh_f"; done
+printf '\n%s\n' 'check: <id> <PASS|FLAG|FAIL|n/a> <reason>' >> "$OH_FT/payload/context/checks-structure.md"
+printf '\n%s\n' 'Write `reviewed: <a>..<b>` first.' >> "$OH_FT/agents/critic.md"
+sed -i.bak 's/record-check/the check/g' "$OH_FT/agents/auditor.md"
+expect_eq "(f3) a planted line in a copy is found by its file, and alone" \
+  "agents/critic.md:$(/usr/bin/grep -c '' "$OH_FT/agents/critic.md")|payload/context/checks-structure.md:$(/usr/bin/grep -c '' "$OH_FT/payload/context/checks-structure.md")" \
+  "$(oh_form_sites "$OH_FT" | LC_ALL=C sort | paste -sd'|' -)"
+expect_eq "(f3) …and a page that lost the check's name is named" "agents/auditor.md" "$(oh_form_names "$OH_FT")"
 
 finish

@@ -14,13 +14,4 @@ When the range is the whole run (`scope: whole`), read only how the pieces inter
 
 ## The record
 
-Write one file under `record/`, these lines flush left, ahead of your issues or attempts:
-
-```
-reviewed: <a>..<b>
-question: adversarial
-result: <pass|flag|fail>
-scope: <piece|whole>
-```
-
-`<a>..<b>` is the range you read; `b` is the head your answer is about. Rate each finding, write its lines and set `result` by `severity.md`, pushed to you with these checks.
+Write one file under `record/`. The range you read ends at the head your answer is about. Rate each finding and set `result` by `severity.md`, pushed to you with these checks. Run `record-check` on the record before you report; it names what the record lacks.

@@ -25,9 +25,9 @@ reach no one. Send it, then stop.
 
 ## Output contract
 
-- Report in the record form your checks give.
+- Before you report, run `bash <plugin-root>/hooks/session-poker.sh record-check <record> <question>` on each record; it writes nothing and says what to fix.
 - Never commit.
-- A finding held from an earlier pass takes a line `restates: <n> <record>#<m>`; one that refutes a criterion, `refutes: <n> <criterion>`.
+- A question read again adds a range to the same record, from where the last ended. The newest range gives the result and the findings, so write again, under its number, each earlier finding you still hold.
 - You write one record per question you are dealt, through the shell, and no other file; unsent, the wave gates on nothing.
 
 <!-- BRIEF-SCAFFOLD-READER-BEGIN -->

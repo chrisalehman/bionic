@@ -2,15 +2,4 @@
 
 ## The record
 
-Write one file under `record/`, these lines flush left, ahead of your row verdicts and the wave's:
-
-```
-reviewed: <a>..<b>
-question: evidence
-result: <pass|flag|fail>
-scope: <piece|whole>
-```
-
-Write the row verdicts as the table `proof-add walk` reads, `| AC | verdict |`, one row per criterion, the verdict one of CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED.
-
-`<a>..<b>` is the range whose evidence you judged; `b` is the head your answer is about. `scope` is `whole` when you audit the run's criteria and `piece` when you audit one fix. When `severity.md` comes with these checks, write one finding per REFUTED or UNVERIFIABLE verdict, a row's or the wave's, on the file and line the verdict rests on. Rate each finding, write its lines and set `result` by `severity.md`. Without it, `result` is `fail` when any verdict is REFUTED, `flag` when any is UNVERIFIABLE and none REFUTED, otherwise `pass`. A criterion the person waived does not count toward `result`, which is the worst verdict among the criteria not waived.
+Write one file under `record/`. The range you read ends at the head whose evidence you judged; `scope` is `whole` when you audit the run's criteria and `piece` when you audit one fix. Write the row verdicts as the table `proof-add walk` reads, `| AC | verdict |`, one row per criterion, the verdict one of CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED. When `severity.md` comes with these checks, write one finding per REFUTED or UNVERIFIABLE verdict, a row's or the wave's, on the file and line the verdict rests on, and for a REFUTED criterion a `refutes: <n> <criterion>` line. Rate each finding and set `result` by `severity.md`. Without it, `result` is `fail` when any verdict is REFUTED, `flag` when any is UNVERIFIABLE and none REFUTED, otherwise `pass`. A criterion the person waived does not count toward `result`, which is the worst verdict among the criteria not waived. Run `record-check` on the record before you report; it names what the record lacks.

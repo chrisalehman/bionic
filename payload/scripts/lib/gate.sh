@@ -813,9 +813,14 @@ gate_settled() {
   if [ "${2:-}" = whole ] && gate_repeats "$_G_PLAN" 2>/dev/null | awk -F'\t' -v h="$h" '$1 == h { f = 1 } END { exit !f }'; then
     return 1
   fi
-  units_rows "$_G_PLAN" 2>/dev/null | awk -F'\t' '$3 == "build" && $10 != "landed" && $10 != "dropped" { f = 1 } END { exit !f }' \
-    && return 1
+  ! gate_build_open "$_G_PLAN" || return 1
   proof_head_state "$_G_PLAN" "$_G_ROOT" "$h" >/dev/null && printf '%s proved, no build row open\n' "$h"
+}
+
+gate_build_open() {
+  bionic_need units.sh units_rows || return 0
+  units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v a="${2:-}" '
+    $3 == "build" && $10 != "landed" && $10 != "dropped" { f = 1 } a == "active" && $10 == "active" { f = 1 } END { exit !f }'
 }
 
 # THE REPEAT. gate_repeats <plan> -> `<head>\t<from>\t<by>` per `repeat` event in the run's log, oldest first; 2 when
