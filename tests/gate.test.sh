@@ -1307,6 +1307,8 @@ busy 0.3; world_tick 1; tr_turns h1 h2 A g
 expect_eq "TR.3 h1's and h2's askers serve work first, A's and g's by the time asked: A is admitted before g, the order they agree on (A and g in the order admitted)" \
   "A g" "$(printf '%s\n' $TR_SEQ | grep -x -e A -e g | tr '\n' ' ' | sed 's/ $//')"
 expect_eq "TR.4 and all four end admitted (h1|h2|A|g)" "0|0|0|0" "$(rc_of h1)|$(rc_of h2)|$(rc_of A)|$(rc_of g)"
+fresh turn-stop
+world_machine 8 8192 30 16; world_cost k 30
 busy 0.3; world_tick 1
 BUSY_FILE="$D/busy" HOLD=1 ask_bg j work k 600; wait_for 20 has j.rc; busy 16; world_tick 1
 BUSY_FILE="$D/busy" HOLD=1 ask_bg s work k 600; wait_for 20 asked_by s; world_tick 1
