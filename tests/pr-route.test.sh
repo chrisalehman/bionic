@@ -141,7 +141,7 @@ prr_case unconfirmed
 UC_C="$(prr_head)"; UC_EV=record/wave-x/critic-adversarial.md
 fr_record "$(git -C "$R" rev-parse --short=10 "$UC_C~1")" "${UC_C:0:10}" adversarial fail piece 1 > "$R/.bionic/docs/$UC_EV"
 prr_code; UC_F="$(prr_head)"
-awk -v row="$(fr_row T7 payload/scripts/lib/said.sh)" '{ print } index($0, "| T2 | ") == 1 { print row }' "$P" > "$P.n" && mv "$P.n" "$P"
+awk -v row="$(fr_row T7 payload/scripts/lib/english.sh)" '{ print } index($0, "| T2 | ") == 1 { print row }' "$P" > "$P.n" && mv "$P.n" "$P"
 { fr_proof "$UC_C" "$UC_EV" adversarial fail piece 2026-11-02T00:02:00Z; fr_born T7 "$UC_EV#1" 2026-11-02T00:03:00Z
   fr_landed T7 "$UC_F" 04; } >> "$L"
 seal_fixture "$P" "$L"; prr_approve "$UC_F"
@@ -351,7 +351,7 @@ tp_world tpl-outside .github/pull_request_template.md
 mkdir -p "$R/.github"
 printf '<!-- Say what and why. -->\n\n## Problem\n\nWhat is broken.\n\n## Solution\n\nWhat mends it.\n\n## Proof\n\n- the command run, and its result\n' \
   > "$R/.github/pull_request_template.md"
-printf '# One idea\n\n## Problem\n\nThe fixture broke.\n\n## Solution\n\nsaid.sh answers.\n' > "$TP_S"
+printf '# One idea\n\n## Problem\n\nThe fixture broke.\n\n## Solution\n\nenglish.sh answers.\n' > "$TP_S"
 TP_F="$(tp_facts)"
 expect_eq "TP-0 precondition: the facts hold the whole run's line, 2 of 2 suites green, and the review's" "yes|yes" \
   "$(printf '%s\n' "$TP_F" | /usr/bin/grep -q '2 of 2 suites green' && echo yes)|$(printf '%s\n' "$TP_F" | /usr/bin/grep -q '^- adversarial: pass' && echo yes)"
@@ -360,7 +360,7 @@ expect_eq "TP-1 with a template of headings outside any fence publish exits 0, i
   "0|Problem|Solution|Proof" "$DOOR_RC|$(tp_heads)"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 expect_eq "TP-2 …the summary's words under its two, the title its first line as with no template" \
-  "The fixture broke.|said.sh answers.|One idea" \
+  "The fixture broke.|english.sh answers.|One idea" \
   "$(tp_sec Problem)|$(tp_sec Solution)|$(cat "$HD/bin/gh.title" 2>/dev/null)"
 expect_eq "TP-3 …the template showing lines under Proof, the Proof is the facts' lines of the run and the reviews, the placeholder gone" \
   "$TP_F|0" "$(tp_sec Proof)|$(/usr/bin/grep -c 'the command run' "$HD/bin/gh.body" | tr -d ' ')"
@@ -433,7 +433,7 @@ The end-to-end claim is always a row.
 
 Rules: no history.
 TPL
-printf '# One idea\n\n**The fixture answers.**\n\n## Problem\n\nThe fixture broke.\n\n## Solution\n\nsaid.sh answers.\n\n## Not here\n\n- The host.\n' > "$TP_S"
+printf '# One idea\n\n**The fixture answers.**\n\n## Problem\n\nThe fixture broke.\n\n## Solution\n\nenglish.sh answers.\n\n## Not here\n\n- The host.\n' > "$TP_S"
 TP_F="$(tp_facts)"
 door_run "$R" env PATH="$RH_GHPATH" HOME="$TP_HOME" BIONIC_CLAUDE_HOME="$TP_HOME/.claude" bash "$DOOR_POKER" release "$DOOR_VERSION"
 expect_eq "TP-11 a guide whose own heading stands outside its fenced template, named from the person's home: exit 0, the fenced headings in order, an unwritten one left out" \

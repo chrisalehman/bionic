@@ -725,7 +725,7 @@ EOF
     printf '%s\n' "$out"
   }
 
-  # task-add <id> --drop [--why '<why>']: one drop event with the why given and who dropped it (`poker_note`), the plan
+  # task-add <id> --drop --why '<why>': one drop event with the why given and who dropped it (`poker_note`), the plan
   # unwritten, the row's budget asks closed.
   # Only a pending row past Step-3 approval: a landed row is done, a row in flight has a writer to stand down first,
   # and before approval a row is removed by an edit.
@@ -749,10 +749,10 @@ EOF
       *) die "REFUSED — $TA_ID is ${st:-unread}: a writer holds it. Stand it down first (its dispatch's cancel returns it to pending), then task-add $TA_ID --drop again. Nothing is dropped."; exit 1 ;;
     esac
     poker_note "$TA_PLAN" "a new row, written by an edit and born by task-add <id>"
-    units_drop_event "$TA_PLAN" "$TA_ID" "${TA_WHY:-}" "" "${PK_FIELDS[@]}" \
+    units_drop_event "$TA_PLAN" "$TA_ID" "$TA_WHY" "" "${PK_FIELDS[@]}" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
-    say "task-add — $TA_ID is dropped: its drop is in the run's log${TA_WHY:+ with its why}, and $TA_PLAN is unchanged."
+    say "task-add — $TA_ID is dropped: its drop is in the run's log with its why, and $TA_PLAN is unchanged."
     poker_undo_say
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
     exit 0

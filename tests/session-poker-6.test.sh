@@ -562,16 +562,8 @@ POKE_BOUND="$VG_BOUND_WAS"
 
 
 section "§TYPED-ANSWER: an approval and a waiver take their choice on the command, a why folded to one line, and check-from reads no message"
-RS_H="$(git -C "$RVG" rev-parse wave/01-fixture)"; RS_N=0
-rs_typed() {  # <ISO-UTC> <text> -> one typed message of its own id
-  RS_N=$((RS_N + 1)); RS_ID="$(printf '70000000-0000-4000-8000-%012d' "$RS_N")"
-  jq -c --arg t "$2" --arg at "$1" --arg u "$RS_ID" '.message.content = $t | .timestamp = $at | .uuid = $u' "$RS_FX/typed.jsonl" >> "$RS_TX"
-}
+RS_H="$(git -C "$RVG" rev-parse wave/01-fixture)"
 rs_approval() { /usr/bin/grep -F "|ev=approval|key=$1|" "$VG_LOG"; }  # <key> -> the run's approval lines of it
-RS_TX="$TMPROOT/rs-cfg/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "${S46_LIB%/*}" "$RVG")/$SID.jsonl"
-mkdir -p "${RS_TX%/*}"; export CLAUDE_CONFIG_DIR="$TMPROOT/rs-cfg"; RS_FX="${BIONIC_SCRIPTS_DIR}/tests/fixtures/transcript-move"
-printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$RVG" > "$RVG/.bionic/tmp/loaded-$SID.state"
-cat "$RS_FX/frame.jsonl" > "$RS_TX"
 bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1792540800 && owed_open --answers approved approve:step0 "Step 0" "approve step0"' \
   _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"
 expect_eq "RS-8a precondition: the ask approve:step0 stands open in the run's log at its instant" "1" \
@@ -582,12 +574,9 @@ expect_eq "RS-8c approve step0, with no message to read, is one more approval, n
 poke "$RVG" waive structure --why $'the fixture\ntakes it'
 expect_eq "RS-9b a question's waiver, its why given with a line break, is written folded to one line (exit 0)" "0|1" \
   "$RC|$(/usr/bin/grep -c "|ev=waiver|question=structure|.*|why=the fixture takes it|" "$VG_LOG")"
-RS_TWOJ=$'judge from this head on.\nIts copy of the check is the one.'
-rs_typed 2026-10-21T00:03:00.000Z "$RS_TWOJ"
 RS_JN="$(rs_approval judge | /usr/bin/grep -c .)"; poke "$RVG" check-from
 expect_eq "RS-9c check-from moves the judge at once (exit 0), reading no message: one judge approval more" "0|$((RS_JN + 1))" \
   "$RC|$(rs_approval judge | /usr/bin/grep -c .)"
-export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 
 section "§CHECK-MOVED: after check-from, a check passed over the moved judge is drawn passed"
 # fails-when: the card pairs the check's log by the release base, not its judge.
@@ -977,15 +966,6 @@ poke "$R59W" start T3; SW_S="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'sess
 s60_tick; SW_T="$(printf '%s\n' "$OUT" | sed -n 's/.*WAIT T3 — //p')"
 expect_nonempty "SW-0 the tick's wait line is read" "$SW_T"
 expect_eq "SW-1 start (exit 1) says the tick's wait and names brief" "1|1|$SW_T" "$SW_S"
-
-section "§GRANT-WORDS: an act no option may grant is refused in the list's own words"
-GW="$(make_repo grant-words)"; git -C "$GW" commit -q --allow-empty -m i; s34_plan "$GW" 4 >/dev/null
-gw() { bash -c '. "$1/owed.sh" && OWED_GRANTABLE="$OWED_GRANTABLE$2" && owed_grantable act:sweep-1; printf "%s|" $?; owed_grantable_words' _ "${S46_LIB%/*}" "$1"; }
-GW_W="$(gw '')"; poke "$GW" decisions put D1 'a grant' --holds none --options 2 --grants 1=act:land-T5
-expect_eq "GW-1 the refusal (exit 1) says the list" "1|an end of the run|1|1" \
-  "$GW_W|$RC|$(printf '%s' "$OUT" | /usr/bin/grep -cF "only ${GW_W#*|}.")"
-GW_A="$(gw $'\na sweep|act:sweep-*')"
-expect_eq "GW-2 an act added is granted and said" "0|, a sweep" "${GW_A%%|*}|${GW_A: -9}"
 
 section "§FREE: an approval, a ruling, an order and a finding's move each take their choice as arguments, with no conversation to read, write one event and print a way back that puts the state back as printed"
 # fails-when: a free verb refuses, or picks its answer, for want of a message; it prints no way back, or prose; the

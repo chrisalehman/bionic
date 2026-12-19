@@ -40,7 +40,7 @@ set +x +v
 #  12. the project's own git config holds no identity.
 #  13. the figures the entry states twice (`figures_check`): a limit its opening names under Known limits, a size count
 #      stated at a head equal to `--count` there, a command's ceiling equal to SC_CEILING's. A pass prints one `figures:` line.
-#  14. no command takes the person's words (`words_check`): the tool reads them from the conversation's record. A pass
+#  14. no command takes the person's words (`words_check`): an agent would type them; an act that needs the person asks. A pass
 #      prints one `words:` line.
 #  15. the measured figures: from FIGS_RULE_FROM on, the entry's landing numbers state each figure beside 2.12.0's (`figs_check`).
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
@@ -98,7 +98,7 @@ words_check() {
   case "$rc" in
     1) echo "words: no command at $1 takes the person's words"; return 0 ;;
     0) printf '%s\n' "$out" | awk -v q="'" '{ sub(/^[^:]*:/, ""); split($0, f, ":")
-         print "release-check: " f[1] ":" f[2] " has a place for the person" q "s words; the tool reads them from the conversation, so drop it" }'
+         print "release-check: " f[1] ":" f[2] " has a place for the person" q "s words; an agent would type them, so drop it" }'
        return 1 ;;
   esac
   echo "release-check: refused — the words search failed at $1: $out"; return 2

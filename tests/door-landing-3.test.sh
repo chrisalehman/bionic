@@ -166,7 +166,7 @@ awk '{ print } /^release: / { print "goals: x · the record reads it (record/goa
 expect_eq "(gv0) the fixture: T1's artifact is the record one goal reads" "1|1" \
   "$(/usr/bin/grep -c '^| T1 | .*| record/goal-x.md |$' "$DG_P")|$(/usr/bin/grep -c '^goals: x · .*(record/goal-x.md)$' "$DG_P")"
 DG_H0="$(dl_head "$DG")"; DG_T="$(door_piece "$DG" T1)"
-printf 'door_landed() { :; }\n' >> "$DG_T/payload/scripts/lib/said.sh" && dl_commit "$DG_T" "a library change"
+printf 'door_landed() { :; }\n' >> "$DG_T/payload/scripts/lib/english.sh" && dl_commit "$DG_T" "a library change"
 printf '# goal x\n\nresult: six stops against five\n' > "$DG/.bionic/docs/record/goal-x.md"
 door_land "$DG" "$DG_T"
 expect_eq "(gv1) with no verdict line the landing is refused goal-unverdicted, and nothing is merged" "2|1|$DG_H0" \
@@ -203,11 +203,8 @@ dl_lib "$DBD" plan-read.sh allowance_raise "$DBD_P" overrun-tests 3000 5000 0 pe
 expect_eq "(o6) a raise of the rule before T1 lands is written, and T1's ask stays open: the raise answers no ask" \
   "0|1|1|0" "$DOOR_RC|$(dl_n "$DBD" 'raise|allowance=overrun-tests|from=3000|to=5000|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=')"
 dl_lib "$DBD" units.sh units_dispatch_back "$DBD_P" T1 dw-T1
-DBD_CFG="$WORLD_ROOT/drop-config"; DBD_TX="$DBD_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$DL_LIBDIR" "$DBD")/$WORLD_SID.jsonl"
-mkdir -p "${DBD_TX%/*}" && jq -c '.message.content = "T1 is not wanted now"' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" > "$DBD_TX"
-printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$BIONIC_SCRIPTS_DIR" "$DBD" > "$DBD/.bionic/tmp/loaded-$WORLD_SID.state"
-door_run "$DBD" env CLAUDE_CONFIG_DIR="$DBD_CFG" bash "$DOOR_POKER" task-add T1 --drop
-expect_eq "(o5) task-add --drop closes T1's ask: dropped on the person's latest message, one opening, one close by the drop" "0|1|1|1" \
+door_run "$DBD" bash "$DOOR_POKER" task-add T1 --drop --why 'T1 is not wanted now'
+expect_eq "(o5) task-add --drop closes T1's ask: dropped with its why, one opening, one close by the drop" "0|1|1|1" \
   "$DOOR_RC|$(dl_n "$DBD" 'drop|row=T1|why=T1 is not wanted now|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=dropped T1|')"
 
 # The close itself, over asks opened by owed_open: two budgets naming T2, one T22, one T4, and the run's budget with no row.

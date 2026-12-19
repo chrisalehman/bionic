@@ -322,7 +322,7 @@ owed_approved_ready() {
 }
 
 
-# owed_approval_answers <name> -> the answers an approval's ask states: a size room's, the number in a slot.
+# owed_approval_answers <name> -> an approval ask's answers; a size room's holds a number.
 owed_approval_answers() { case "${1:-}" in size-room) printf 'size-room <n>' ;; *) printf approved ;; esac; }
 
 # Each kind's closing command: `<key globs>|<command>`, the first row a key matches.

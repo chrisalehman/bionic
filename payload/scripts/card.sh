@@ -2634,7 +2634,7 @@ _card_release_decisions() {
     [ -n "$l" ] || continue
     _card_split "$l"; ans=(); k=2
     while [ -n "${CARD_CELLS[$k]:-}" ]; do ans[${#ans[@]}]="${CARD_CELLS[$k]}: ${CARD_CELLS[$((k + 1))]:-}"; k=$((k + 2)); done
-    l="${CARD_CELLS[1]:-}"; n=$((n + 1)); _card_release_decision "ask $n" "- In your own words: ${l%.}." "${ans[@]}"
+    l="${CARD_CELLS[1]:-}"; n=$((n + 1)); _card_release_decision "ask $n" "- Asked of you: ${l%.}." "${ans[@]}"
   done <<< "$RLK_aside"
 }
 
@@ -2642,9 +2642,9 @@ _card_release_opens() {
   local a n w o
   a="$(printf '%s' "$RLK_aside" | /usr/bin/grep -c .)"; n=$((RL_N + a))
   if [ "$n" -eq 0 ]; then w="nothing: every approval and waiver is recorded"
-  elif [ "$a" -eq 0 ]; then w="$n, each answered by one of its options"
+  elif [ "$a" -eq 0 ]; then w="$n, each ruled by one of its options"
   elif [ "$RL_N" -eq 0 ]; then w="$n, each in your own words"
-  else w="$n, $RL_N answered by one of their options and $a in your own words"; fi
+  else w="$n, $RL_N ruled by their options and $a in your own words"; fi
   o="This page is for your decisions: you owe"
   [ -z "$RL_EARLY" ] || [ "$n" -eq 0 ] || o="This page is for your decisions: once the run is ready, you will owe"
   _bionic_cols_into "$o $w."

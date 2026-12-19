@@ -105,11 +105,10 @@ expect_eq "37h a verify row whose Files name no record is short: refused with th
   "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -o 'is short')|$(s37)|$(/usr/bin/grep -c '|ev=born|row=T8|' "$L37D")"
 S37_LINE="$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T8 |')"; ta_put "$P37D" "$S37_LINE"; poke "$R37D" task-add T8
 expect_eq "37i its own printed line pasted in, the verb accepts it with no further edit" "0|T8.md|1" "$RC|$(printf '%s' "$S37_LINE" | /usr/bin/grep -o 'T8\.md' | head -1)|$(/usr/bin/grep -c '|ev=born|row=T8|' "$L37D")"
-said_as typed "$R37D" 'the person no longer wants it'
-cp "$P37D" "$TMPROOT/s42-before"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R37D" task-add T7 --drop
-expect_eq "37j --drop of a pending row is accepted with no question, the plan the same, its one drop event holding the person's latest message" "0|0|same|1" \
+cp "$P37D" "$TMPROOT/s42-before"; poke "$R37D" task-add T7 --drop --why 'the person no longer wants it'
+expect_eq "37j --drop of a pending row is accepted with no question, the plan the same, its one drop event holding the why given" "0|0|same|1" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them')|$(s37)|$(/usr/bin/grep -c '|ev=drop|row=T7|why=the person no longer wants it|' "$L37D")"
-S37_D=""; for a in T1 T2 T9 T5; do CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R37D" task-add "$a" --drop; S37_D="$S37_D$RC"; done
+S37_D=""; for a in T1 T2 T9 T5; do poke "$R37D" task-add "$a" --drop --why 'not owed'; S37_D="$S37_D$RC"; done
 expect_eq "37k a landed row, a row in flight and a row the plan lacks are refused; a pending row is dropped" "1110|1" "$S37_D|$(/usr/bin/grep -c '|ev=drop|row=T5|' "$L37D")"
 POKE_BOUND="$S37_BOUND_WAS"
 

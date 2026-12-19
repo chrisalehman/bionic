@@ -57,19 +57,8 @@ ba_world() {
   seal_fixture "$p" "$(ll_log "$r")"; ba_born "$r" T1 "review S1 off" record/wave-x/rev.md#1 || return 1
   printf '%s' "$r"
 }
-bionic_need detect.sh project_slug
 # ll_gate_own <name> -> a gate store of the section's own: a whole request another section left admitted gives a landing no room.
 ll_gate_own() { export BIONIC_GATE_DIR="$WORLD_ROOT/gate-$1"; }
-# qa_said <root> <message> -> the session's transcript holds <message> as a prompt the person typed QA_AT (1) seconds from now,
-# QA_ID its id; the session's load record stands under the root, as lib/said.sh asks of a session it reads.
-qa_said() {
-  local tx="$CLAUDE_CONFIG_DIR/projects/$(project_slug "$1")/$WORLD_SID.jsonl" fx="$REPO/tests/fixtures/transcript-move"
-  printf 'root=%s\nstarted=2026-01-01T09:59:00Z\ncwd=%s\n' "$REPO" "$1" > "$1/.bionic/tmp/loaded-$WORLD_SID.state"
-  [ -f "$tx" ] || { mkdir -p "${tx%/*}" && cat "$fx/frame.jsonl" > "$tx"; }
-  QA_N=$((${QA_N:-0} + 1)); QA_ID="$(printf '90000000-0000-4000-8000-%012d' "$QA_N")"
-  QA_T="$2" jq -c --arg u "$QA_ID" --arg at "$(epoch_iso "$(($(date +%s) + ${QA_AT:-1}))")" \
-    '.message.content = env.QA_T | .uuid = $u | .timestamp = $at' "$fx/typed.jsonl" >> "$tx"
-}
 qa_says() { printf '%s' "$QA_OUT" | grep -qF -- "${1:-Fix: }" && echo yes; }   # [<text>] -> yes when printed
 qa_verb() {  # <cwd> <verb> <row> -> QA_OUT, both streams, and QA_RC: the verb run on the main thread of the world's session
   QA_OUT="$( cd "$1" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$2" "$3" 2>&1 )"; QA_RC=$?
@@ -816,14 +805,13 @@ kill $V; wait $V 2>/dev/null; ll_kill_drain "$R"
 expect_eq "(v2) the killed whole run's request reads ended, rc 143" "1|rc=143" \
   "$(/usr/bin/grep -c '^ended=' "$V1" | tr -d ' ')|$(/usr/bin/grep '^rc=' "$V1")"
 
-section "§WITHDRAW: a queued landing is withdrawn at once, with the person's latest message, and then lands nothing; a writer's tree and an agent are refused"
+section "§WITHDRAW: a queued landing is withdrawn at once, with who withdrew it, and then lands nothing; a writer's tree and an agent are refused"
 # T1 is queued, its check not yet started. fails-when: the withdrawal is a note no check reads, so T1's check publishes
-# it (wd3); the act asks, or is written from a writer's tree or by an agent the wall lets through (wd1, wd2); it prints
-# the person's words or no way back (wd2); a row that landed is withdrawn again (wd4).
+# it (wd3); the act asks, or is written from a writer's tree or by an agent the wall lets through (wd1, wd2); it records
+# no one or no way back (wd2); a row that landed is withdrawn again (wd4).
 ll_gate_own withdraw
 RQ="$(ll_rworld)"; HQ="$(ll_head "$RQ")"
 ll_ready "$RQ" T1 - >/dev/null
-qa_said "$RQ" 'Hold T11 and wt-T1.2 back, zebra-18.'
 worktree_mark "$RQ/.worktrees/T1" wx-T1
 qa_verb "$RQ/.worktrees/T1" withdraw T1
 expect_eq "(wd1) …from a writer's tree it is refused (exit 1), naming its way out, and writes nothing" "1|yes|0" \
@@ -832,10 +820,10 @@ expect_eq "(wd1) …and the Bash wall reads withdraw and first as verbs a dispat
   "$(QA_WL 'bash hooks/session-poker.sh withdraw T1') $(QA_WL 'bash hooks/session-poker.sh first T2')"
 qa_verb "$RQ" withdraw T1
 WQ="$(qa_last "$RQ" returned T1)"
-expect_eq "(wd2) AC-6.1 AC-6.2 on the main thread after a message naming no T1: exit 0 with no question, T1's return written withdrawn, with who, the message, its session and the way back" \
-  "0|0|withdrawn|$BIONIC_TEST_NAME|Hold T11 and wt-T1.2 back, zebra-18.|$QA_ID|$WORLD_SID|the writer of T1 says ready again" \
-  "$QA_RC|$(printf '%s' "$QA_OUT" | grep -c 'Ask them')|$(qa_fields "$WQ" why by latest message session undo)"
-expect_eq "(wd2) …and the verb prints none of the person's words, and the way back" "|yes" "$(qa_says zebra-18)|$(qa_says 'withdraw — undo: the writer of T1 says ready again.')"
+expect_eq "(wd2) AC-6.1 AC-6.2 on the main thread: exit 0 with no question, T1's return written withdrawn, with who and the way back, and no message" \
+  "0|0|withdrawn|$BIONIC_TEST_NAME|the writer of T1 says ready again|" \
+  "$QA_RC|$(printf '%s' "$QA_OUT" | grep -c 'Ask them')|$(qa_fields "$WQ" why by undo latest)"
+expect_eq "(wd2) …and the verb prints the way back" "yes" "$(qa_says 'withdraw — undo: the writer of T1 says ready again.')"
 ll_check "$RQ" T1
 expect_eq "(wd3) T1's check then starts nothing and publishes nothing: exit 0, no candidate, the head stands" "0|0|0|$HQ" \
   "$LL_RC|$(ll_ev "$RQ" candidate | grep -c '|row=T1|')|$(ll_ev "$RQ" published | grep -c '|row=T1|')|$(ll_head "$RQ")"
@@ -849,20 +837,19 @@ expect_eq "(wd4) …and a row that landed is landed already (exit 1), with no re
   "$QA_RC|$(printf '%s' "$QA_OUT" | grep -o 'landed already' | head -1)|$(ret_n "$RQ" T2)"
 ll_kill_drain "$RQ"
 
-section "§PUT-FIRST: a named landing is put first at once, with the person's latest message, and the mark ends with its row's close"
-# fails-when: the put-first asks, or records no message, or marks a row with no landing (fs1); it outlives its row's close (fs4).
+section "§PUT-FIRST: a named landing is put first at once, with who put it there, and the mark ends with its row's close"
+# fails-when: the put-first asks, or records no one, or marks a row with no landing (fs1); it outlives its row's close (fs4).
 ll_gate_own first
 RS="$(ll_rworld)"
 ll_ready "$RS" T1 - >/dev/null; ll_ready "$RS" T2 - b.test.sh >/dev/null
-QA_AT=-1 qa_said "$RS" 'Carry on.'
 qa_verb "$RS" first T9
 expect_eq "(fs1) a row with no landing on the line is not put first (exit 1), naming its way out" "1|yes|0" \
   "$QA_RC|$(qa_says)|$(ll_ev "$RS" hand | grep -c '|what=first|')"
 qa_verb "$RS" first T2
 FQ="$(ll_ev "$RS" hand | grep -F '|what=first|' | tail -1)"
-expect_eq "(fs1) AC-6.1 AC-6.2 on a message naming no T2: exit 0 with no question, a hand line of the row, who, the message, its session and the way back" \
-  "0|0|T2|$BIONIC_TEST_NAME|Carry on.|$QA_ID|$WORLD_SID|the hold ends when T2 lands or is withdrawn; first <another row> moves it" \
-  "$QA_RC|$(printf '%s' "$QA_OUT" | grep -c 'Ask them')|$(qa_fields "$FQ" row by why message session undo)"
+expect_eq "(fs1) AC-6.1 AC-6.2 exit 0 with no question, a hand line of the row, who, the act as its why, the way back, and no message" \
+  "0|0|T2|$BIONIC_TEST_NAME|first T2|the hold ends when T2 lands or is withdrawn; first <another row> moves it|" \
+  "$QA_RC|$(printf '%s' "$QA_OUT" | grep -c 'Ask them')|$(qa_fields "$FQ" row by why undo message)"
 expect_eq "(fs4) the run's log names T2 first while its landing is open" "T2" "$(_line_first "$(line_record "$(ll_plan "$RS")")")"
 line_event "$(ll_plan "$RS")" returned row=T2 why=red detail=- >/dev/null
 expect_eq "(fs4) …and none once it closes" "" "$(_line_first "$(line_record "$(ll_plan "$RS")")")"

@@ -3,6 +3,7 @@
 # §ONE-HOME: six concepts, comments dropped, spelled once in lib/keys.sh, lib/line.sh or lib/reader.sh, and called.
 # §CLAUDE-HOME: the pair kept on purpose (the remover runs with the plugin gone) agrees over three environments.
 # §VERSION: the manifest's version has one reader, lib/roots.sh `plugin_version`.
+# §NO-READER: no program reads the person's typed words from the transcript, and no test plants them.
 # §WHEN-TESTS-RUN: the rule for when a test runs is stated in one source block, which the pages that need it render.
 # Every count names the file found, so a count of one is a positive finding of the home.
 
@@ -163,14 +164,14 @@ expect_eq "(l6) a planted second copy of the failed write is named by its site a
   "$OH_PLANT say-unwritten home=payload/scripts/lib/loader.sh" "$(oh_hits say-unwritten)"
 
 section "§ONE-JOB-FACT: the person's name, the time now and a named log's events each have one function"
-expect_eq "(f1) git's user name is read once, in said.sh" "found|" "$(oh_once user-name)"
-expect_regex "(f1) …and the readers call person_name" 'session-poker[.]sh=[1-9].*plan[.]sh=[1-9].*proof[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$(oh_job_calls person_name)"
+expect_eq "(f1) git's user name is read once, in loader.sh" "found|" "$(oh_once user-name)"
+expect_regex "(f1) …and the readers call person_name" 'session-poker[.]sh=[1-9].*proof[.]sh=[1-9].*sitrep[.]sh=[1-9]' "$(oh_job_calls person_name)"
 expect_eq "(f1) …lib/line.sh among them" "yes" "$(oh_calls 'person_name ' payload/scripts/lib/line.sh)"
 OH_G="$SANDBOX/who"; git init -q "$OH_G" 2>/dev/null
 # The suite's identity is set in git's environment, so each read here sets it aside.
 oh_who() {  # <user.name> [said] -> `<name>/<rc>` as person_name reads it; with `said`, its refusal
   git -C "${OH_G:?}" config user.name "$1"  # fails-when: the project's own config is the subject
-  env -u GIT_CONFIG_COUNT bash -c '. "$1/payload/scripts/lib/said.sh" >/dev/null 2>&1; person_name "$2"; r=$?
+  env -u GIT_CONFIG_COUNT bash -c '. "$1/payload/scripts/lib/loader.sh" >/dev/null 2>&1; person_name "$2"; r=$?
     if [ -n "$3" ]; then printf "%s" "$PERSON_SAID"; else printf "%s/%s" "$PERSON_NAME" "$r"; fi' _ "$REPO" "$OH_G" "${2:-}"
 }
 expect_eq "(f2) a name, with a bracket or date too, is taken" "Ada Lovelace/0|Ada (x) 2026-12-16/0" \
@@ -276,7 +277,7 @@ printf '%s\n' 'oh_plant() { date +%s; }' >> "$OH_W/payload/scripts/lib/time.sh"
 sed '/[$]1 == "stopped"/d' "$REPO/payload/scripts/lib/agents.sh" > "$OH_W/payload/scripts/lib/agents.sh"
 oh_end() { printf '%s:%s' "$1" "$(/usr/bin/grep -c '' "$OH_W/$1")"; }
 expect_eq "(f9) a second reader planted beside the home is named with its home, and one where no file may spell it with none" \
-  "$(oh_end hooks/stop-orders.sh) user-name home=payload/scripts/lib/said.sh|$(oh_end payload/scripts/lib/units.sh) events-cat home=none" \
+  "$(oh_end hooks/stop-orders.sh) user-name home=payload/scripts/lib/loader.sh|$(oh_end payload/scripts/lib/units.sh) events-cat home=none" \
   "$(oh_hits user-name)|$(oh_hits events-cat)"
 expect_eq "(f9) …a second copy inside the home names both of its sites, and a home that lost its one names the home" \
   "$OH_TIME clock home=payload/scripts/lib/time.sh;$(oh_end payload/scripts/lib/time.sh) clock home=payload/scripts/lib/time.sh|payload/scripts/lib/agents.sh agents-now home=payload/scripts/lib/agents.sh" \
@@ -286,36 +287,23 @@ OH_LO="$(oh_lint "$OH_W")"
 expect_eq "(f10) the lint, given no changed file, prints nothing over the source tree, and over the copy the seven hits planted" \
   "|rc=0|7|rc=1" "$(oh_lint "$REPO")|$(printf '%s\n' "$OH_LO" | /usr/bin/grep -c '^ONCE ')|${OH_LO##*|}"
 
-section "§ONE-DOOR: the person's latest message is read in two functions, the door's and the note's, and a verb that reads it is named"
-# fails-when: a function taking any latest message as an act's word is defined or called; the latest message is read
-# outside said_states and said_note; an act that asks is taken past the door, or one that asks nothing calls it; or a
-# planted reader is not named.
-# oh_latest <root> -> `<file>:<line>:<function>` per code line under hooks/ and payload/scripts/ reading the latest
-# message: a call of an old reader, or _said_read with no ask (`- -`).
-oh_latest() {
-  ( cd "$1" && /usr/bin/grep -rlE -- 'said_latest|poker_latest|_said_read ' hooks payload/scripts | LC_ALL=C sort | while IFS= read -r f; do
-    awk -v f="$f" '/^[[:space:]]*#/ { next }
-      match($0, /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\(\)/) { fn = substr($0, RSTART, RLENGTH); sub(/^[[:space:]]*/, "", fn); sub(/\(\)$/, "", fn) }
-      /(^|[^A-Za-z0-9_])(said_latest|poker_latest)([^A-Za-z0-9_]|$)|_said_read [^ ]+ [^ ]+ - - / { print f ":" FNR ":" fn }' "$f"; done )
+section "§NO-READER: no program reads the person's typed words from the conversation's record, and no test plants them"
+# fails-when: a program file tells a typed entry by its origin, or calls a reader of one, or lib/said.sh stands; a test
+# writes a typed entry into a transcript for a verb to read; a planted reader or plant is not named.
+OH_TYPED='origin[?]?[.]kind|"kind": *"human"|(^|[^A-Za-z0-9_])(said_[a-z_]+|_said_read)([^A-Za-z0-9_]|$)'
+OH_PLANTED='transcript-move/(typed|queued|pasted|slash|enqueued|sdk|peer|frame)|"kind": *"human"|[.]message[.]content = '
+oh_reads() {  # <root> <ERE> <path>... -> `<file>:<line>` of each code line under the paths matching the ERE
+  ( cd "$1" && shift && /usr/bin/grep -rnE -- "$@" 2>/dev/null ) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1,2
 }
-OH_LATEST="$(oh_latest "$REPO")"
-OH_READERS="payload/scripts/lib/said.sh:said_note
-payload/scripts/lib/said.sh:said_states"
-expect_eq "(d1) the latest message is read in lib/said.sh: said_states for the door, said_note for the record" "$OH_READERS" \
-  "$(printf '%s\n' "$OH_LATEST" | /usr/bin/grep . | cut -d: -f1,3 | LC_ALL=C sort -u)"
-OH_SAID_FILES="$(cd "$REPO" && /usr/bin/grep -rlE 'said_|poker_' hooks payload/scripts | LC_ALL=C sort | paste -sd' ' -)"
-expect_eq "(d1) …and the old readers are gone: neither is defined or called, where the reader that stays is found" "0 |yes" \
-  "$(oh_job '(^|[^A-Za-z0-9_])(said_latest|poker_latest)([^A-Za-z0-9_]|$)' "$OH_SAID_FILES")|$(oh_job '^said_states[(][)]' "$OH_SAID_FILES" | /usr/bin/grep -q '^1 payload/scripts/lib/said.sh$' && echo yes)"
-expect_eq "(d2) no verb calls the door, every act that asked by it now asking by the prompt; the note is called by the poker's and the hand landing" "no no|yes yes" \
-  "$(oh_calls 'said_door ' hooks/session-poker.sh payload/scripts/lib/line.sh)|$(oh_calls 'said_note ' hooks/session-poker.sh payload/scripts/lib/line.sh)"
-OH_T="$SANDBOX/door"; mkdir -p "$OH_T/hooks/poker" "$OH_T/payload/scripts/lib"
-cp "$REPO/hooks/poker/tick.sh" "$OH_T/hooks/poker/tick.sh"; cp "$REPO/payload/scripts/lib/said.sh" "$OH_T/payload/scripts/lib/said.sh"
-expect_eq "(d3-pre) the copies read the latest message where the source does" "$OH_READERS" \
-  "$(oh_latest "$OH_T" | cut -d: -f1,3 | LC_ALL=C sort -u)"
-printf '%s\n' 'oh_planted_verb() {' '  _said_read "$1" "$2" - - "" && line_event "$1" abandon "said=$SAID_WORDS"' '}' >> "$OH_T/hooks/poker/tick.sh"
-expect_eq "(d3) a planted verb that reads the latest message is named by its file, line and function" \
-  "hooks/poker/tick.sh:$(($(/usr/bin/grep -c '' "$OH_T/hooks/poker/tick.sh") - 1)):oh_planted_verb" \
-  "$(oh_latest "$OH_T" | /usr/bin/grep '^hooks/')"
+OH_NR="$SANDBOX/no-reader"; mkdir -p "$OH_NR/hooks" "$OH_NR/tests"
+cp "$REPO/hooks/session-poker.sh" "$OH_NR/hooks/"; cp "$REPO/tests/run.test.sh" "$OH_NR/tests/"
+printf '%s\n' 'oh_typed() { jq -r '"'"'select(.origin.kind == "human") | .message.content'"'"' "$1"; }' >> "$OH_NR/hooks/session-poker.sh"
+printf '%s\n' 'jq -c '"'"'.message.content = "yes"'"'"' "$FX/typed.jsonl" >> "$TX"' >> "$OH_NR/tests/run.test.sh"
+expect_eq "(n1) a reader planted in a copy of the poker, and a plant in a copy of a test, are each named by file and line" \
+  "hooks/session-poker.sh:$(/usr/bin/grep -c '' "$OH_NR/hooks/session-poker.sh")|tests/run.test.sh:$(/usr/bin/grep -c '' "$OH_NR/tests/run.test.sh")" \
+  "$(oh_reads "$OH_NR" "$OH_TYPED" hooks)|$(oh_reads "$OH_NR" "$OH_PLANTED" tests)"
+expect_eq "(n2) …and over the source no program reads typed words, lib/said.sh stands nowhere, and no test but this one plants them" \
+  "||no" "$(oh_reads "$REPO" "$OH_TYPED" hooks payload/scripts)|$(oh_reads "$REPO" "$OH_PLANTED" tests | /usr/bin/grep -v '^tests/one-home[.]test[.]sh:')|$([ -e "$REPO/payload/scripts/lib/said.sh" ] && echo yes || echo no)"
 
 section "§NO-LIST: no program carries a list of the tests an agent may run, nor an option that widens one"
 # fails-when: a brief label, a roster field or an option of the deleted list is spelled anywhere under hooks/ or

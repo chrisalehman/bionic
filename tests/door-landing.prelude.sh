@@ -30,7 +30,7 @@ dl_commit() { _door_inside "$1" && git -C "$1" add -A >/dev/null 2>&1 && git -C 
 dl_lib_row() {
   local p t0="$SECONDS" f
   p="$(door_piece "$1" T1)" || return 1
-  f="$p/payload/scripts/lib/said.sh"
+  f="$p/payload/scripts/lib/english.sh"
   if [ "${2:-}" = in-place ]; then
     LC_ALL=C awk '!d && NR > 1 && /^#.*[a-z]/ && !/[0-9]/ { $0 = toupper($0); d = 1 } 1' "$f" > "$f.new" \
       && mv "$f.new" "$f" || return 1
@@ -86,7 +86,7 @@ dl_lines() { awk -v n="$1" 'BEGIN { for (; n > 0; n -= 100) { s = ""; for (i = 0
 dl_ratio_piece() {
   DL_PR="$(door_piece "$1" T1)" || return 1
   mkdir -p "$DL_PR/tests" && dl_lines "$2" > "$DL_PR/tests/big.test.sh" || return 1
-  dl_lines 10 >> "$DL_PR/payload/scripts/lib/said.sh"
+  dl_lines 10 >> "$DL_PR/payload/scripts/lib/english.sh"
   dl_commit "$DL_PR" "a test file and ten lines of code"
 }
 
