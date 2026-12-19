@@ -324,12 +324,10 @@ section "§GRANTED-ACT: an option may name an act that asks by the key of its qu
 RGA="$(made_repo granted-act)"; GAP="$(s34_plan "$RGA" 4)"; GAL="$(run_log "$GAP")"; git -C "$RGA" branch wave/01-fixture
 ga_n() { /usr/bin/grep -cF -- "$1" "$GAL" || :; }
 ga_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RGA" decisions put "$1" "$2" --holds none --options 2 --grants "$3"; }
-# ga_rule <D<n>> <reply> <at> -> the reply typed at <at>, after every ask, then the ruling; GA_M the reply's id
-ga_rule() { SAID_AT="$3" said_as typed "$RGA" "$2"; GA_M="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"; spoke "$RGA" decisions rule "$1"; }
+# ga_rule <D<n>> <reply> <at> -> the reply typed at <at>, after every ask, then the ruling
+ga_rule() { SAID_AT="$3" said_as typed "$RGA" "$2"; spoke "$RGA" decisions rule "$1"; }
 ga_put D1 'the run: 1 end it, 2 go on' 1=act:end; ga_rule D1 2 2030-01-01T00:00:00.000Z; GA_R="$RC|$(outg -c 'granted:')"
-said_as typed "$RGA" 'ok'; spoke "$RGA" end
-expect_eq "GA-5 D1 ruled 2, the option that never named act:end, grants nothing: end asks (exit 1) and the run stands" \
-  "0|0|1|1|0" "$GA_R|$RC|$(outg -c 'Ask them: End the run')|$(ga_n '|ev=abandon|')"
+expect_eq "GA-5 D1 ruled 2, the option that never named act:end, says no grant" "0|0" "$GA_R"
 ga_put D2 'the run: 1 end it, 2 keep it' 1=act:end; GA_P="$RC|$(ga_n '|d=D2|verb=put|')"
 ga_rule D2 1 2030-01-01T00:01:00.000Z
 expect_eq "GA-1 a put granting act:end is written, and ruling its option 1 says the grant" "0|1|0|1" \
@@ -340,9 +338,6 @@ for g in 1=act:judge-0123456789ab 1=act:land-T5 1=act:drop-T5 1=act:order-lift 1
 done
 expect_contains "GA-6b …and an act no list allows is refused as needing its own question" \
   "needs its own question" "$(ga_put D3 'a grant' 1=act:judge-0123456789ab; printf '%s' "$OUT")"
-said_as typed "$RGA" 'thanks, looks good'; spoke "$RGA" end
-expect_eq "GA-2 end is taken on the ruling (exit 0) with no question, its record naming D2 and the ruling's message, not the latest" \
-  "0|0|1|0" "$RC|$(outg -c 'Ask them')|$(ga_n "|ev=abandon|said=the run: 1 end it, 2 keep it — \"1\"|message=$GA_M|via=D2|")|$(ga_n 'thanks, looks good')"
 
 section "§NO-ASK: an act easy to undo is done at once after \"thanks, looks good\": it opens no ask, and its event holds the message and how to undo it"
 # fails-when: an act easy to undo asks, or is refused for want of a wording; its event names no message, or no way
@@ -1081,8 +1076,8 @@ cl_lacking() {  # <kinds> -> each kind no glob of the table's kinds matches
   done <<< "$1"
 }
 CL_LACK="$(cl_lacking "$CL_OPENED" | paste -sd' ' -)"
-expect_eq "CL-1 the scan of the sources finds the kinds the map names: approve, decide, waive, row, finding, carry, fourth-fix, act, budget, raise, reply, again, gate, ruling, watch, hold, delivered, pr, pr-closed" \
-  "" "$(comm -23 <(printf '%s\n' approve decide waive row finding carry fourth-fix act budget raise reply again gate ruling watch hold delivered pr pr-closed | sort -u) <(printf '%s\n' "$CL_OPENED"))"
+expect_eq "CL-1 the scan of the sources finds the kinds the map names: approve, decide, waive, row, finding, carry, fourth-fix, budget, raise, again, gate, ruling, watch, hold, delivered, pr, pr-closed" \
+  "" "$(comm -23 <(printf '%s\n' approve decide waive row finding carry fourth-fix budget raise again gate ruling watch hold delivered pr pr-closed | sort -u) <(printf '%s\n' "$CL_OPENED"))"
 expect_eq "CL-2 every kind the program opens has a row in the table of closers" "" "$CL_LACK"
 CL_PLANT="$TMPROOT/cl-plant"; mkdir -p "$CL_PLANT/hooks" "$CL_PLANT/payload/scripts"
 printf 'owed_open --answers - "zzz-new:$1" "title" "question"\n' > "$CL_PLANT/hooks/x.sh"

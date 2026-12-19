@@ -8,9 +8,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/release-approval.prelude.sh"
 
-fc_states() { fc_on_log owed_answers_of "$1" "$PFC" "$RFC" | paste -sd';' -; }  # <key>
 wf_card() { fc_plan "$FC_GOOD"; fc_unpage; fc_typed; }
-WF_M=60000000-0000-4000-8000-0000000000
 
 # rp_plant <state|lists> <record>… -> the path of a 2.8.0 fold's leftover beside PFC's log
 rp_plant() {
@@ -55,9 +53,9 @@ fc_crit() {  # <name> <question> <record>... -> a critic's roster row pushed the
   local n="$1" q="$2" f; shift 2; f="$(printf ',.bionic/docs/%s' "$@")"
   printf '%s|questions=%s\n' "$(roster_row_fixture session="$SID" name="$n" agent_id="a-$n" subagent_type=bionic:critic pushed=severity files="${f#,}")" "$q" >> "$(roster_of "$RFC")"
 }
-section "§SENTENCE: a carry holds its sentence: stated before the card, drawn on it, carried by the reply's move, refused at the card when missing"
-# fails-when: the card renders over a carry with no sentence or puts its approval first; the reply drops a decision
-# from the move; or the Known limits refuse after it.
+section "§SENTENCE: a carry holds its sentence: stated before the card, drawn on it, carried by its move, refused at the card when missing"
+# fails-when: the card renders over a carry with no sentence or puts its approval first; or the Known limits refuse
+# after the carry's move.
 FC_SA=record/wave-x/structure.md#1; FC_SB=record/wave-x/structure-whole.md#1; FC_SC=record/wave-x/adversarial-whole.md#1
 fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a name could be clearer\nsentence: 1 a name you read is unclear'
 fc_record structure-whole structure whole $'finding: 1 S3 on lib/x.sh:1 a word could be plainer\nsentence: 1 a word you read is hard'
@@ -65,29 +63,24 @@ fc_aw $'finding: 1 S2 on lib/x.sh:1 a path could break\nshown: 1 cat lib/x.sh\ns
 fc_plan "$FC_GOOD
 $(fc_deferred "$FC_SA" "$FC_SB")"
 fc_said() { poke "$RFC" finding-move "$1" stated "The sentence of ${1##*/}."; printf '%s' "$RC"; }
-fc_snum() { fc_table | /usr/bin/grep -F "|key=finding:$FC_SC|" | sed -n 's/^release-approval\/v1|dec=\([0-9]*\)|.*/\1/p'; }
 fc_page
 expect_eq "SENT-1 a carry with no sentence: the card refuses (exit 1), naming the finding and the verb that states it" "1|yes|yes" \
   "$FC_RC|$(fc_has "$FC_ERR" "REFUSED — $FC_SA is carried with no Known-limits sentence")|$(fc_has "$FC_ERR" "run: bash $BIONIC_HOOKS_DIR/session-poker.sh finding-move $FC_SA stated")"
 expect_eq "SENT-1b …before the approval: no page is recorded and the release approval is not opened" "|" "$(fc_pages)|$(fc_owed | /usr/bin/grep -x approve:release)"
 FC_SN="$(fc_said "$FC_SA")$(fc_said "$FC_SB")"
-fc_page; FC_SNN="$(fc_snum)"; FC_SNR="${FC_SNN:-0} carry, rest default"; fc_typed "$FC_SNR"
+fc_page
 expect_eq "SENT-2 each deferral states its sentence (exit 0), standing deferred still; the card renders (exit 0), records its page and opens the approval" \
   "00|2|0|release-approval-$FC_H8.md|approve:release" "$FC_SN|$(bash "$FC_READER" "$PFC" findings | gc 'to=deferred')|$FC_RC|$(fc_pages)|$(fc_owed | /usr/bin/grep -x approve:release)"
 expect_eq "SENT-2b …drawing each carried finding under Findings in its sentence, and no count line in place of them" "yes|yes|0" \
   "$(fc_has "$(fc_carried)" "The sentence of structure.md#1.")|$(fc_has "$(fc_carried)" "The sentence of structure-whole.md#1.")|$(fc_under Findings | gc 'carried as known limit')"
-fc_reply
-expect_eq "SENT-3 the reply that carries the open S2, which states none, refuses (exit 1) naming it, and writes no approval" "1|yes|" \
-  "$RC|$(fc_has "$OUT" "the reply carries $FC_SC (decision $FC_SNN), which states no Known-limits sentence")|$(fc_appr release)"
 FC_SN="$(fc_said "$FC_SC")"; fc_page
 expect_eq "SENT-4 stated, the decision's carry answer draws the sentence it carries, and its replay line holds it" "0|yes|yes" \
   "$FC_SN|$(fc_has "$(fc_answers "$(fc_decision 'a path you use could break')" | /usr/bin/grep '^carry')" "it ships as a known limit of this release, which reads: The sentence of adversarial-whole.md#1.")|$(fc_has "$(fc_table)" "|key=finding:$FC_SC|default=finding-move $FC_SC fix|other=finding-move $FC_SC defer|pick=default|choices=fix/carry|why=the release approval card: fixed|stated=The sentence of adversarial-whole.md#1.")"
-fc_reply
-expect_eq "SENT-5 the one reply replays (exit 0): the approval written, the carry's move stating its sentence" "0|1|1" \
-  "$RC|$(fc_nrel)|$(gc "^run/v1|ev=finding|ref=$FC_SC|to=defer|.*|words=$FC_SNR|.*|stated=The sentence of adversarial-whole.md#1.|" "$FC_LOG")"
+fc_approved
+printf 'run/v1|ev=finding|ref=%s|to=defer|by=fixture|words=carry|why=carried|stated=The sentence of adversarial-whole.md#1.|at=2026-10-12T15:00:00Z\n' "$FC_SC" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
 fc_changelog
 poke "$RFC" known-limits-part T3
-expect_eq "SENT-6 with no move after the reply, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \
+expect_eq "SENT-6 with the carry's move and the release approved, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \
   "$RC|$(git -C "$RFC" show HEAD:CHANGELOG.md | /usr/bin/grep '^- The sentence' | paste -sd'|' -)"
 poke "$RFC" finding-move "$FC_SA" defer 'carry it | the cache waits'; FC_S6A="$RC"
 fc_typed "$(bash -c '. "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of "$(finding_owed_key "$4")"' _ "$FC_LIB" "$RFC" "$PFC" "$FC_SA" 2>/dev/null | /usr/bin/grep 'defer$')"
@@ -717,109 +710,50 @@ expect_eq "sl3 later, a discarded b and c move no time and d runs under the limi
   "0|yes||" "$FC_RC|$(fc_has "$SL_REC" 'slow b.test.sh 5s')|$(fc_has "$SL_REC" 'c.test.sh')|$(fc_has "$SL_REC" 'd.test.sh')"
 unset BIONIC_LINE_SUITE_BAR
 
-section "§WHOLE-FORM: the card's ask states the three whole answers, and a whole answer counts only in a form it states"
-# fails-when: the ask states another line; an approved typed for another ask publishes the release or is spent by the
-# reply; the stated form leaves the card unanswered or its close drops the words; or the last line names a form the ask
-# does not state.
-fc_said() { gc -F "|message=$1" "$FC_LOG"; }  # <message id> -> how many lines of the run's log name it
-WF_COPY=copy:c0ffee000001; WF_P="$FC_REC/release-approval-$FC_H8.md"
-wf_card; fc_page
-expect_eq "WF-0 drawn by release-approval with no other ask open, the card's ask states the three whole answers, and its last line names the first" \
-  "0|approved;all recommended;all default|yes" "$FC_RC|$(fc_states reply:release)|$(fc_has "$(fc_out fc_flat)" 'Reply "approved"')"
-fc_typed_id approved ${WF_M}a0; fc_reply
-expect_eq "WF-1 …a plain approved answers the card (exit 0), approving the release on that message, its close keeping the words typed" "0|1|1|1" \
-  "$RC|$(fc_nrel)|$(gc -F "message=${WF_M}a0" "$WF_P")|$(/usr/bin/grep -F '|key=reply:release|' "$FC_LOG" | gc -F '|typed=approved')"
-fc_reset; wf_card; fc_ap "$WF_COPY"
-expect_eq "WF-2 precondition: approve $WF_COPY with no ask opens one stating approved, recording nothing (exit 0)" "0|approved|0" "$RC|$(fc_states "approve:$WF_COPY")|$(fc_appr "$WF_COPY" | gc .)"
-fc_page
-expect_eq "WF-3 the card drawn next states its approval by its name, and its last line names that form" \
-  "0|release: approved;all recommended;all default|yes" "$FC_RC|$(fc_states reply:release)|$(fc_has "$(fc_out fc_flat)" 'Reply "release: approved"')"
-fc_typed_id approved ${WF_M}a1; fc_reply
-expect_eq "WF-4 a plain approved, typed for the copy, answers nothing on the card: refused (exit 1), the release not approved, the page unanswered, the message unspent" \
-  "1|0|0|0" "$RC|$(fc_nrel)|$(gc '^replied: ' "$WF_P")|$(fc_said ${WF_M}a1)"
-expect_contains "WF-4b …and the refusal names the form the card's ask states" 'Reply "release: approved"' "$OUT"
-fc_ap "$WF_COPY"
-expect_eq "WF-5 …approve $WF_COPY still takes it (exit 0), closing its ask on that message" "0|1|1|yes" \
-  "$RC|$(fc_appr "$WF_COPY" | gc .)|$(/usr/bin/grep -F "|ev=ask|key=approve:$WF_COPY|" "$FC_LOG" | gc -F "message=${WF_M}a1")|$([ "$(fc_said ${WF_M}a1)" -gt 0 ] && echo yes)"
-fc_typed_id 'release: approved' ${WF_M}a2; fc_reply
-expect_eq "WF-6 then release: approved answers the card (exit 0), approving the release on that message" "0|1|1" \
-  "$RC|$(fc_nrel)|$(gc -F "message=${WF_M}a2" "$WF_P")"
-# fails-when: a word typed to the page answers the card redrawn at a new head; a plain approved answers the release
-# while another ask stated it approves it, by the reply or approve release, even once closed; or one typed before that
-# ask opened does not.
-wf_rel() { fc_typed_id "$1" "$2" "$3"; shift 3; poke "$RFC" "$@"; WF_R="$RC|$(fc_nrel)"; }  # <typed> <id> <year> <verb>...
-fc_reset; wf_card; fc_page; fc_typed_id '1 approve' ${WF_M}b0
-s57_commit "$RFC" CHANGELOG.md 'T2: again' >/dev/null; BIONIC_NOW_EPOCH=4102444800 fc_page; fc_ap release; WF_A="$RC"; fc_reply
-expect_eq "WF-7 the card drawn again at a new head: 1 approve typed to the first page answers neither approve release nor the reply" "0|1|1|0" "$FC_RC|$WF_A|$RC|$(fc_nrel)"
-wf_rel '1 approve' ${WF_M}b1 2101 reply
-expect_eq "WF-7b …typed after it, it approves" "0|1" "$WF_R"
-fc_reset; wf_card; fc_page; fc_ap "$WF_COPY"; wf_rel approved ${WF_M}b2 2099 reply
-expect_eq "WF-8 the card's ask opened before the copy's: a plain approved is refused, unspent" "1|0|0" "$WF_R|$(fc_said ${WF_M}b2)"
-expect_eq "WF-8b …naming release: approved and the copy's question" "yes|yes" "$(fc_has "$OUT" '"release: approved"')|$(fc_has "$OUT" "$WF_COPY: approved")"
-wf_late() { BIONIC_NOW_EPOCH=4102444800 wf_rel "$WF_COPY: approved" ${WF_M}c$1 2099 approve "$WF_COPY"; wf_rel approved ${WF_M}d$1 2101 "${@:2}"; WF_R="$WF_R|$(fc_appr release | gc ${WF_M}d$1)"; }  # <n> <verb>...
-wf_late 1 reply
-expect_eq "WF-8c …still refused once the copy's ask closed in 2100, and approved typed after it approves" "0|1|1" "$WF_R"
-wf_9() { fc_plan "$FC_GOOD"; fc_typed; fc_relask; fc_ap "$WF_COPY"; wf_rel approved ${WF_M}b4 2099 approve release; }
-wf_9
-expect_eq "WF-9 approve release, a copy's ask opened after its own: a plain approved is refused, naming release: approved" "1|0|yes" "$WF_R|$(fc_has "$OUT" '"release: approved"')"
-wf_rel 'release: approved' ${WF_M}b5 2099 approve release
-expect_eq "WF-9b …and release: approved approves" "0|1" "$WF_R"
-wf_9; wf_late 2 approve release
-expect_eq "WF-9c …as WF-8c, by approve release" "0|1|1" "$WF_R"
-fc_reset; wf_card; fc_page; fc_typed_id approved ${WF_M}b6; BIONIC_NOW_EPOCH=4102444800 fc_ap "$WF_COPY"; fc_reply
-expect_eq "WF-9d approved typed before a copy's ask opened answers the card" "0|1" "$RC|$(fc_nrel)"
-WF_MUT="$TMPROOT/wf-mut"; fc_copy "$WF_MUT"; ln -sf ../hooks "$WF_MUT/payload"; { echo '[ "$1" != release ] || exit 64'; cat "$FC_LIB/../card.sh"; } > "$WF_MUT/payload/scripts/card.sh"
-wf_card; POKER="$WF_MUT/hooks/session-poker.sh" fc_page; WF_A="$FC_RC|$(fc_states reply:release)"; fc_page
-expect_eq "WF-10 a draw card.sh refuses opens no ask, and the next opens it" "2||0|approved;all recommended;all default" "$WF_A|$FC_RC|$(fc_states reply:release)"
-
 section "§SHOWN: a page before its asks, withdrawn when early"
 wf_card; ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" release-approval "$PFC" ) 2>&1 | true
-expect_eq "SH-1 a draw cut off by its reader leaves page and ask" "release-approval-$FC_H8.md|approved;all recommended;all default" "$(fc_pages)|$(fc_states reply:release)"
+expect_eq "SH-1 a draw cut off by its reader leaves its page" "release-approval-$FC_H8.md" "$(fc_pages)"
 fc_ask budget:tests 'tests over'; fc_page
 expect_eq "SH-2 drawn again, the card lists the budget's ask, not its own" "0|1" "$FC_RC|$(fc_out gc 'Not by reply')"
-fc_crit w-late adversarial record/wave-x/adversarial.md; fc_page; fc_typed_id "$FC_WR" ${WF_M}e0; fc_reply; SH_R="$RC|$(fc_has "$OUT" "was withdrawn")"; fc_ap release
-expect_eq "SH-3 an early draw withdraws the page: no reply or approve release approves, and the refusal says it was withdrawn" "1|yes|0" "$SH_R|$(fc_nrel)"
 fc_reset; fc_unpage; fc_retype
 
-section "§PROVEN: the release is approved and published only on a proven version, and a refusal names the follower's state and the next step (AC-4.1)"
-# fails-when: approve or publish goes on over a version no whole run proves, or a refusal names no follower state;
+section "§PROVEN: the release is approved and leaves the machine only on a proven version, and a refusal names the follower's state and the next step (AC-4.1)"
+# fails-when: release goes on over a version no whole run proves, or a refusal names no follower state;
 # a version a whole run proves is refused.
 pv_plan() { fc_plan "$1
 $(fc_reads "$FC_C")"; }  # <events> -> the run at the working head with its readings
 pv_has() { local r; r="$(fc_has "$1" "$2")"; printf '%s' "${r:-no}"; }  # <haystack> <needle> -> yes or no
 pv_signed() { printf 'run/v1|ev=approval|key=release|head=%s|by=me|said=ship|at=2026-10-12T14:00:00Z\n' "${1:-$FC_R}" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"; }  # [<head>] -> the log holds an approval of the release at the working head
-pv_ap() { fc_relask; fc_typed_id approved "60000000-0000-4000-8000-0000000001$1"; fc_ap release; }  # <n> -> the approval tried on the typed answer
+pv_ap() { fc_relask; fc_release; }  # -> the release tried
 FC_PVF="run/v1|ev=follow|head=$FC_R|result=red|log=record/wave-x/follow-$FC_R.log|red=a.test.sh|at=2026-10-12T12:50:00Z"
-pv_plan "$(fc_floor "$FC_B")"; pv_ap 01
-expect_eq "PV-1 AC-4.1 a whole run behind the working head, no follower started: approve release is refused (exit 1), none written, the follower's state and the next step named" "1|0|yes|yes" \
+pv_plan "$(fc_floor "$FC_B")"; pv_ap
+expect_eq "PV-1 AC-4.1 a whole run behind the working head, no follower started: release is refused (exit 1), none written, the follower's state and the next step named" "1|0|yes|yes" \
   "$RC|$(fc_nrel)|$(fc_has "$OUT" 'the follower not started')|$(fc_has "$OUT" 'the next tick starts it')"
 pv_plan "$(fc_floor "$FC_B")
-$FC_PVF"; pv_ap 02
+$FC_PVF"; pv_ap
 expect_eq "PV-2 …a red result of the follower at that head: refused, naming it red and on which file" "1|0|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "red at ${FC_R:0:8} on a.test.sh")"
 pv_plan "$(fc_floor "$FC_B")"
 PV_LOCK="$(fc_lib '. "$1/line.sh"; . "$1/follow.sh"; _follow_lock "$(line_record "$2")"')"; mkdir -p "$PV_LOCK"; printf '%s:\n' "$$" > "$PV_LOCK/holder"; printf '%s\n' "$FC_R" > "$PV_LOCK/head"
-pv_ap 03
+pv_ap
 rm -rf "$PV_LOCK"
 expect_eq "PV-3 …a follower running at it: refused, naming it running and to ask again when it has finished" "1|0|yes|yes" \
   "$RC|$(fc_nrel)|$(fc_has "$OUT" "the follower runs at ${FC_R:0:8}")|$(fc_has "$OUT" 'ask again when it has finished')"
 pv_plan "$(fc_floor "$FC_B")"; pv_signed
-poke "$RFC" publish
-expect_eq "PV-4 publish over that version, an approval of it in the log: refused (exit 1) on the version, nothing pushed" "1|yes|no" "$RC|$(fc_has "$OUT" 'publish leaves the machine only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
+fc_release
+expect_eq "PV-4 release over that version, an approval of it in the log: refused (exit 1) on the version, nothing pushed" "1|yes|no" "$RC|$(fc_has "$OUT" 'leaves the machine only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
 fc_plan "$FC_GOOD"; pv_signed
-poke "$RFC" publish
-expect_eq "PV-5 …a whole run at the head proves it: publish is not refused on the version, and goes on to the next step, which ends at the missing remote with nothing pushed" "no|yes" \
+fc_release
+expect_eq "PV-5 …a whole run at the head proves it: release is not refused on the version, and goes on to the next step, which ends at the missing remote with nothing pushed" "no|yes" \
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
-fc_plan "$FC_GOOD"; pv_ap 05
-expect_eq "PV-6 …and approve release on it goes on (exit 0), writing the approval" "0|1" "$RC|$(fc_nrel)"
 # fails-when: the release is approved with a change no reviewer has read, or the refusal names no range and no record.
 PV_D="$(s57_commit "$RFC" lib/x.sh 'T4: a change after the reads')"
 fc_plan "$(fc_floor "$PV_D")
-$(fc_reads "$FC_C")"; pv_ap 07
-expect_eq "PV-7 AC-17.3 a whole run proves the head, and the reviews read to C alone: approve release is refused (exit 1), none written, naming the unread range and the record that reads it" \
+$(fc_reads "$FC_C")"; pv_ap
+expect_eq "PV-7 AC-17.3 a whole run proves the head, and the reviews read to C alone: release is refused (exit 1), none written, naming the unread range and the record that reads it" \
   "1|0|yes|yes" "$RC|$(fc_nrel)|$(pv_has "$OUT" "${FC_C:0:8}..${PV_D:0:8}")|$(pv_has "$OUT" 'record/wave-x/adversarial')"
 fc_page --preview
 expect_eq "PV-7b …and the card asks no release, saying why" "yes" "$(fc_has "$(printf '%s' "$FC_OUT" | tr '\n' ' ' | tr -s ' ')" "is not asked: a change is unread")"
-# fails-when: a proven version whose tests carry a file whose header says timed is asked, approved or published with no
+# fails-when: a proven version whose tests carry a file whose header says timed is asked or released with no
 # green timed run at it (PV-8 to PV-10), or with a red one (PV-11); or one with a green timed run is still refused (PV-12).
 printf '#!/bin/bash\nexit 0\n' > "$RFC/tests/run.sh"
 printf '#!/bin/bash\n# tests/t.test.sh — holds a clock against a limit.\n%s\nexit 0\n' "# $(printf timed)" > "$RFC/tests/t.test.sh"
@@ -827,21 +761,22 @@ printf '#!/bin/bash\n# tests/t.test.sh — holds a clock against a limit.\n%s\ne
 pv_timed() { fc_line timed "$FC_T" 2026-10-12T12:40:00Z "record/wave-x/timed-$FC_T.log|rc=$1${2:+|owed=$2}"; }  # <rc> [<owed>] -> the follower's timed proof at FC_T
 PV_T="$(fc_floor "$FC_T")
 $(fc_reads "$FC_T")"
-fc_plan "$PV_T"; pv_ap 07
-expect_eq "PV-8 AC-4.2 a version a whole run proves, its tests holding a timed file with no timed run: approve release is refused (exit 1), none written, naming the timed files and when they run" \
+fc_plan "$PV_T"; pv_ap
+expect_eq "PV-8 AC-4.2 a version a whole run proves, its tests holding a timed file with no timed run: release is refused (exit 1), none written, naming the timed files and when they run" \
   "1|0|yes|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files have no run at ${FC_T:0:8}")|$(fc_has "$OUT" 'they run alone once no build task is open')"
 fc_unpage; fc_plan "$PV_T"; fc_page
 expect_contains "PV-9 …the card does not ask the release, and says why" "is not asked: the version ${FC_T:0:8} is not proven: its timed files have no run at ${FC_T:0:8}" "$FC_RC $(fc_out fc_flat) $FC_ERR"
-fc_plan "$PV_T"; pv_signed "$FC_T"; poke "$RFC" publish
-expect_eq "PV-10 …publish over it, an approval of it in the log, is refused on the version naming the timed files, nothing pushed" "1|yes|no" \
+fc_plan "$PV_T"; pv_signed "$FC_T"; fc_release
+expect_eq "PV-10 …release over it, an approval of it in the log, is refused on the version naming the timed files, nothing pushed" "1|yes|no" \
   "$RC|$(fc_has "$OUT" "only on a proven version: the version ${FC_T:0:8} is not proven: its timed files have no run")|$(pv_has "$OUT" 'no remote named origin')"
 fc_plan "$PV_T
-$(pv_timed 1 t.test.sh)"; pv_ap 10
+$(pv_timed 1 t.test.sh)"; pv_ap
 expect_eq "PV-11 …a red timed run at it: refused, naming the red file and its log" "1|0|yes" \
   "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files ran red at ${FC_T:0:8} on t.test.sh (record/wave-x/timed-$FC_T.log)")"
 fc_plan "$PV_T
-$(pv_timed 0)"; pv_ap 11
-expect_eq "PV-12 …a green timed run at it: approve release goes on (exit 0), writing the approval" "0|1" "$RC|$(fc_nrel)"
+$(pv_timed 0)"; pv_ap
+expect_eq "PV-12 …a green timed run at it: release is not refused on the version, and goes on to the missing remote" "no|yes" \
+  "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
 fc_reset; fc_unpage; fc_retype
 
 finish

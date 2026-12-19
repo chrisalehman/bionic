@@ -333,7 +333,7 @@ owed_grantable_words() {
 }
 
 # Each kind's closing command: `<key globs>|<command>`, the first row a key matches.
-OWED_CLOSERS="approve:release|approve release
+OWED_CLOSERS="approve:release|release <version>
 approve:amend|approve plan
 approve:*|approve <id>
 row:*|approve <id> or waive <id> '<why>'
@@ -341,13 +341,9 @@ waive:*|waive <id> '<why>'
 finding:* carry:*|finding-move <record>#<n> <defer|fix> '<why>'
 decide:goal:*|asks close <key> --why '<reason>'
 decide:*|decisions rule <id>
-act:end|end
-act:judge-*|check-from
-act:correct-*|correction
 fourth-fix:*|task-add <id> --born … --call '<what changed>' --cause '<why>' --belongs '<where>'
 budget:*|approve raise overrun-<id> --adds <minutes>
 raise:*|approve raise <id> --adds <minutes>
-reply:release|reply
 again:* gate:* ruling:* watch:* hold:* delivered:* pr*:*|asks close <key> --why '<reason>'"
 OWED_CLOSER_ANY="asks close <key> --why '<reason>'"
 

@@ -69,6 +69,8 @@ _fr_env "$FR" bash "$BIONIC_HOOKS_DIR/session-poker.sh" proof-add review "$FR_RE
 expect_eq "EARLY-2 precondition: the structure review past the last fix is registered at the card's head, passing" "1" \
   "$(gc -F "kind=review head=$FR_HEAD evidence=$FR_REVIEW question=structure reader=T20-r4 result=pass" "$SANDBOX/review.out")"
 
+_fr_env "$FR" bash -c '. "$1/tests/lib/resolve-roots.sh" && . "$1/tests/lib/rehearsal.sh" && rh_prove "$PWD/$2" "$3"' _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL" "$FR_HEAD"
+
 section "BASELINE: the card drawn over the frozen 2.9.0 run equals the kept text; a preview writes nothing, the acting draw its records"
 # fails-when: the copy stands anywhere but the card's head, or keeps a remote a draw could reach; the card's code draws other
 # text over the same run, so a change to the card's shape lands unseen; the preview writes a record; the acting draw none.

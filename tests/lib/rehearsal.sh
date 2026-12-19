@@ -12,7 +12,7 @@
 # run's log is kept as <dir>/logs/<n>.log and the plan's checksum before and after is a line `<label>|<before>|<after>`
 # of <dir>/plan-sums. Each rehearsed ready waits for its check's own end.
 # Every state starts at version 15 (_rh_fresh): Step 4 entered after Steps 0 to 3 through their cards. The states:
-#   delivered        the failed-review run carried through publish (the bare remote and
+#   delivered        the failed-review run carried through release (the bare remote and
 #                    the stand-in gh), the merge and close-out to delivered: (rehearse prints the archived plan's path)
 #   failed-review    the release-waiting run, Step 8, a failing structure review, the branch merged, close-out refused
 #   release-waiting  the release order carried through Steps 5 to 7 to the release approval card
@@ -167,9 +167,11 @@ _rh_stopped() {
   for n; do _rh_do "the orchestrator closes $n's row" bash "$RH_PLUGIN/hooks/stop-orders.sh" stopped "$n" || return 1; done
 }
 
-# _rh_reply <label> -> the user's typed reply to the newest release card, all as recommended, then replayed.
-_rh_reply() {
-  _rh_typed 'all recommended' && _rh_poker "$1" reply
+# _rh_released <label> -> the release approved at the working head and its ask closed, as release does before its push.
+_rh_released() {
+  _rh_hand typed "$1"
+  _rh_do "$1" bash -c '. "$1/loader.sh" && bionic_need proof.sh proof_approval_event && bionic_need owed.sh owed_close && proof_approval_event "$2" release by=rehearsal "head=$3" "said=release $4" \
+    && OWED_ROOT="$5" OWED_PLAN="$2" owed_close approve:release release' _ "$RH_PLUGIN/scripts/lib" "$RH_PLAN" "$(_rh_head)" "$DOOR_VERSION" "$RH_ROOT"
 }
 
 _rh_land() {
@@ -505,7 +507,6 @@ _rh_replay() {
   _rh_poker "the release check at the fix's head" release-check || return 1
   _rh_review w-evidence-whole-2 evidence whole "$RH_BASE" "$(_rh_head)" pass && _rh_stopped w-evidence-whole-2 || return 1
   _rh_poker "the release approval card at the fix's head" release-approval "$RH_PLAN" || return 1
-  _rh_reply "the user's reply to the card at the fix's head" || return 1
   _rh_poker "the integrate row reads the pull request's facts" pr-facts || return 1
   printf '# A caller reaches the library change\n\n## Summary\n\nThe release answers the structure finding its review failed: a caller reaches the library change.\n\n## What changed\n\n- tests/rehearsal-row.test.sh calls rehearsal_landed in payload/scripts/lib/said.sh.\n\n## Upgrade notes\n\nNone.\n' \
     > "$RH_REC/pr-summary.md" || return 1
@@ -514,10 +515,10 @@ _rh_replay() {
   { [ -d "$dir/remote.git" ] || rh_remote "$RH_ROOT" "$dir/remote.git"; } && rh_host "$dir" pull \
     || { echo "rehearse $RH_STATE: the bare remote or the stand-in gh could not be made under $dir" >&2; return 1; }
   _rh_do "the gh on the integrate row's PATH" env PATH="$RH_GHPATH" bash -c 'type -a gh' || return 1
-  _rh_do "the integrate row publishes the pull request" env PATH="$RH_GHPATH" bash "$RH_PLUGIN/hooks/session-poker.sh" publish || return 1
+  _rh_do "the user's yes to release: approved, pushed and the pull request opened" env PATH="$RH_GHPATH" bash "$RH_PLUGIN/hooks/session-poker.sh" release "$DOOR_VERSION" || return 1
   h="$DOOR_OUT"
-  printf '# T4: the pull request\n\n    session-poker.sh publish\n\n%s\n' "$h" > "$RH_REC/T4-pr.md" || return 1
-  _rh_hand record "T4's report record/wave-x/T4-pr.md: the publish verb's command and what it printed"
+  printf '# T4: the pull request\n\n    session-poker.sh release %s\n\n%s\n' "$DOOR_VERSION" "$h" > "$RH_REC/T4-pr.md" || return 1
+  _rh_hand record "T4's report record/wave-x/T4-pr.md: the release verb's command and what it printed"
   _rh_do "the person merges the pull request" env PATH="$RH_GHPATH" gh pr merge "$DOOR_BRANCH" --merge || return 1
   _rh_do "close-out, the tail" env HOME="$dir/home" BIONIC_CLAUDE_HOME="$dir/home/.claude" PATH="$RH_GHPATH" \
     bash "$RH_PLUGIN/scripts/close-out.sh" "$RH_PLAN" run || return 1
@@ -697,7 +698,7 @@ _rh_stage() {
       _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' --options 2 ;;
     release-waiting) _rh_release_card ;;
     failed-review)
-      _rh_reply "the user's reply to the card" && _rh_poker "enter Step 8" current 8 \
+      _rh_released "the release approved at the card's head" && _rh_poker "enter Step 8" current 8 \
         && _rh_review w-structure-whole-2 structure whole "$RH_BASE" "$(_rh_head)" fail \
         && _rh_do "merge the working branch into main" git -C "$RH_ROOT" fetch --quiet . "$DOOR_BRANCH:main" \
         && _rh_refused "close-out, refused on the failing review" env HOME="$RH_DIR/home" BIONIC_CLAUDE_HOME="$RH_DIR/home/.claude" \

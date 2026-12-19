@@ -26,7 +26,7 @@ rt_state failed-review
 expect_eq "FR-1 rehearse reaches the state and prints the sandbox's plan (exit 0)" "0|yes" \
   "$RT_RC|$([ -f "$RT_PLAN" ] && echo yes)"
 if [ "$RT_RC" = 0 ]; then
-  expect_eq "FR-1b …through the door's landing, a failing review registered by its verb, close-out refused, and the reply's release approval at the release head with no merge without a whole run (the landing past the pass moved no code)" \
+  expect_eq "FR-1b …through the door's landing, a failing review registered by its verb, close-out refused, and the release approval at the release head with no merge without a whole run (the landing past the pass moved no code)" \
     "yes|yes|yes|yes|0" "$([ "$(rt_ran 'spawn-worktree.sh land')" -ge 1 ] && echo yes)|$([ "$(rt_ran 'proof-add review')" -ge 1 ] && echo yes)|$([ "$(rt_ran 'close-out.sh')" -ge 1 ] && echo yes)|$([ "$(rt_approved_head release)" = "$(git -C "$RT_ROOT" rev-parse "refs/heads/$DOOR_BRANCH")" ] && echo yes)|$(rt_approved_head merge-unproved | /usr/bin/grep -c .)"
   expect_eq "FR-1c …going on from a copy of the release-waiting state, its release approval card read once" "1|1" \
     "$(rt_ran '# rehearse failed-review: goes on from a copy of release-waiting')|$(rt_ran '(the release approval card, ')"
