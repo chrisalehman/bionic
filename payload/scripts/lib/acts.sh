@@ -379,15 +379,9 @@ _acts_var() {
 
 # _acts_launch <program> <text> -> 1 when an interpreter's program holds no launch of its language.
 _acts_launch() {
-  local l re k
-  case "$1" in
-    python*) l=python ;; node|nodejs|deno|bun) l=js ;; perl|ruby|php|osascript|lua|rscript|tclsh) l="$1" ;; *) return 0 ;;
-  esac
-  while IFS="$ACTS_TAB" read -r k re; do
-    [ "$k" = "$l" ] || continue
-    [[ "$2" =~ $re ]]; return
-  done <<< "$ACTS_LAUNCH"
-  return 0
+  local l="$1" re k
+  case "$1" in python*) l=python ;; node*|deno|bun) l=js ;; esac
+  while IFS="$ACTS_TAB" read -r k re; do [ "$k" != "$l" ] || { [[ "$2" =~ $re ]]; return; }; done <<< "$ACTS_LAUNCH"
 }
 
 # acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>` lines) and ACTS_SAY, the prompt; 1 none.
