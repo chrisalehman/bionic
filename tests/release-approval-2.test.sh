@@ -171,7 +171,6 @@ ip_t5_row() {  # <page> -> the page with T5's Tasks row after T2's, dispatched
 }
 ip_plan() { fc_plan "$(fc_floor "$FC_C" a.test.sh)
 $(fc_reads "$FC_C")" "" ip_t5_row; }
-ip_whole() { bash -c '. "$1/roots.sh"; . "$1/proof.sh"; proof_whole_text "$2" "$3"' _ "${2:-$FC_LIB}" "$PFC" "$RFC" 2>/dev/null; }  # [<head>] [<lib>] -> the whole-run line
 ip_line() {  # -> the card's whole-suite line from its mark, joined with the lines it is split onto
   fc_under Tests | awk 'on && /^[a-z]/ { s = s " " $0; next } on { exit }
     index($0, "whole suite: ") { s = $0; sub(/^ +/, "", s); on = 1 } END { print s }'
