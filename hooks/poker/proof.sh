@@ -345,27 +345,6 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   approval_who() {  # -> AP_WHO, the project's git user, or exits refused
     said_load; person_name "$PV_REPO" || { die "$PERSON_SAID"; exit 1; }; AP_WHO="$PERSON_NAME"
   }
-  # The release's answer leaves the machine: a bare whole word settles it only if no other ask that states that word
-  # was open when the person typed it, however long before it is read: the word's meaning was fixed then.
-  release_taken() {  # <typed> <word> <at> -> RT_SAID, the refusal's words; 1 when the word settles the release
-    case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in release:*|[0-9]*) return 1 ;; esac
-    RT_SAID="$(owed_lines "$PV_PLAN" "$PV_REPO" 2>/dev/null | RT_W="$2" RT_T="$3" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK"'
-      line_kv("key") !~ /^(reply|approve):release$/ { ask_held(ENVIRON["RT_T"]) }
-      END { w = ENVIRON["RT_W"]; for (a in HELD) if ((a == w || substr(a, length(a) - length(w) - 1) == ": " w) && (!m || HELD[a] < m)) m = HELD[a]
-        if (m) { $0 = HL[m]; p = line_kv("prompt"); printf "\"%s\" was typed while %s stated it too%s So the person types \"release: %s\" for the release.", w, line_kv("key"), (p == "" ? "." : ": " p), w } }')"
-    [ -n "$RT_SAID" ]
-  }
-  release_next() {  # -> SAID_*, the newest unused answer to approve:release no other ask took as it was typed; 1 none
-    local a t l k=""
-    a=$'\n'"$(owed_answers_of approve:release "$PV_PLAN" "$PV_REPO" 2>/dev/null)"$'\n'
-    said_messages approve:release "$PV_PLAN" "$PV_REPO" || return 1
-    while IFS= read -r l; do
-      IFS=$'\037' read -r SAID_SESSION SAID_MESSAGE SAID_WORDS SAID_NUM SAID_AT t <<< "$l"
-      case "$a" in *$'\n'"$SAID_WORDS"$'\n'*) release_taken "$t" "$SAID_WORDS" "$SAID_AT" || k="$l" ;; esac
-    done <<< "$SAID_LINES"
-    [ -n "$k" ] || return 1
-    IFS=$'\037' read -r SAID_SESSION SAID_MESSAGE SAID_WORDS SAID_NUM SAID_AT t <<< "$k"; SAID_REPLY="$SAID_MESSAGE $t"
-  }
   # An approval answers an ask the person was put: a copy's is opened here, to be asked; any other's by what asks it.
   approve_unasked() {
     local by="a row that waits on it, or release-approval,"
@@ -377,26 +356,6 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     esac
     die "REFUSED — no ask of $AP_RK is open, so the approval answers no ask; nothing was appended. Fix: $by opens it, and the person answers it."; exit 1
   }
-  # approval_read -> AP_REPLY, AP_MSG: the person's newest unused answer to the release's ask (lib/said.sh), the
-  # answer its round states, else refused. A card's numbered answer gives only as approve or confirm: one the release
-  # card offers to withhold gives nothing here, and the reply verb records it.
-  approval_read() {
-    local rc
-    poker_need said.sh said_answer "approve $AP_NAME"
-    said_answer "$AP_RK" "$PV_PLAN" "$PV_REPO"; rc=$?
-    [ "$rc$AP_NAME" != 0release ] || ! release_taken "${SAID_REPLY#* }" "$SAID_WORDS" "$SAID_AT" || release_next || rc=5
-    [ "$rc" != 0 ] || [ -n "$AP_D" ] || [ -n "$SAID_NUM" ] || case "${SAID_WORDS##*: }" in [!0-9]*|[0-9]*' approve'|[0-9]*' confirm') ;; *) rc=4 ;; esac
-    case "$rc" in
-      0) AP_REPLY="$SAID_WORDS"; AP_MSG="$SAID_REPLY"; AP_N="$SAID_NUM"; AP_NUM="$AP_N"; return 0 ;;
-      1) die "REFUSED — no answer to $AP_RK yet: no message the person typed after its ask is one of its answers. Nothing was appended. needs: the person — their answer; then run again: session-poker.sh approve $AP_NAME" ;;
-      2) poker_unread "the conversation's record" "approve $AP_NAME" ;;
-      3) die "REFUSED — no ask of $AP_RK that states its answers is open, so no reply gives it; nothing was appended. Fix: release-approval opens it, and the person answers it." ;;
-      5) die "REFUSED — $RT_SAID Nothing was appended. needs: the person — their answer; then run again: session-poker.sh approve release" ;;
-      *) die "REFUSED — the person's answer to $AP_RK does not give $AP_NAME; it stays open for session-poker.sh reply. Nothing was appended." ;;
-    esac
-    return 1
-  }
-
   poker_verb_plan_amend() {
     local sum
     plan_verb_open plan-amend
@@ -501,10 +460,6 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     else
       AP_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || AP_HEAD=""
       case "$AP_HEAD" in *[!0-9a-f]*|'') AP_HEAD="" ;; esac
-      if [ "$AP_NAME" = release ] && [ -n "$AP_HEAD" ] && AP_UNP="$(proof_unproven "$PV_PLAN" "$PV_REPO" "$AP_HEAD")"; then
-        die "REFUSED — a release is approved only on a proven version: $AP_UNP. Nothing was appended. Run again once it is proven: bash $HOOK_DIR/session-poker.sh approve release"
-        exit 1
-      fi
       case "$AP_NAME" in copy:*) AP_READ="$AP_NAME" ;; *)
         AP_READ="$(units_approval_names "$PV_PLAN" | /usr/bin/grep -v '^plan$' | tr '\n' ' ' | sed 's/ $//')" ;;
       esac
@@ -527,14 +482,13 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
     AP_RK="$AP_ASK"; [ -z "$AP_D" ] || AP_RK="decide:$AP_NAME"; [ -z "$AP_AMEND" ] || AP_RK=approve:amend
     if [ -n "$RP_MSG" ]; then AP_REPLY="$RP_TEXT"; AP_MSG="$RP_MSG"
-    elif [ "$AP_NAME" = release ]; then approval_read || exit $?
     elif [ -n "$AP_D" ]; then [ -n "${AP_OPT:-}" ] || { die "REFUSED — a decision is approved on the person's option: session-poker.sh approve $AP_NAME --option <k>. Nothing was appended."; exit 1; }; AP_REPLY="$AP_OPT"
     else AP_N="$AP_NUM"; fi
     AP_REPLY="$(said_recorded "$AP_REPLY")"; AP_WHY="$(said_recorded "$AP_WHY")"
     # A step card's ask, and an amendment's, holds the plan's sum as drawn: the words approve those bytes, so a plan
     # changed since is refused.
     AP_SUM=""; AP_NOW=""; AP_DOC=""; AP_DSUM=""
-    case "$AP_NAME" in release|standing.*) ;; *) [ -n "$AP_D$RP_MSG" ] || owed_answers_of "$AP_RK" "$PV_PLAN" "$PV_REPO" >/dev/null 2>&1 || approve_unasked ;; esac
+    case "$AP_NAME" in standing.*) ;; *) [ -n "$AP_D$RP_MSG" ] || owed_answers_of "$AP_RK" "$PV_PLAN" "$PV_REPO" >/dev/null 2>&1 || approve_unasked ;; esac
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")"
       AP_DOC="$(plan_step_document "$PV_PLAN" "${AP_KEY#step}")"; AP_DSUM="$(cksum < "${AP_DOC:-$PV_PLAN}")" ;; esac
     [ "$AP_DOC" != "$PV_PLAN" ] || AP_DOC=""
@@ -637,18 +591,35 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     exit 0
   }
 
-  # end: the run ends on the person's word through the door (`poker_door`): one hand event, then the abandon line that
-  # closes it.
+  # end: one abandon event in the bound open run's log, and reopen cancels it, so ending asks nothing.
   poker_verb_end() {
     poker_needs_open_run "to end"
-    poker_door "$POKER_RUN_PLAN" act:end "End the run of ${POKER_RUN_PLAN##*/}? Nothing undoes it." 'end the run;stop the run;abandon the run' || exit 1
-    if ! { poker_hand end "$PK_SAID" "${PK_FIELDS[@]:1}" 2>/dev/null \
-        && line_event "$POKER_RUN_PLAN" abandon "${PK_FIELDS[@]}"; }; then
-      poker_unwritten "the end in the run's log" end
-    fi
+    line_event "$POKER_RUN_PLAN" abandon "by=$(session_id 2>/dev/null || echo -)" || poker_unwritten "the end in the run's log" end
     bionic_need log.sh log_publish && log_publish "$POKER_RUN_PLAN" \
       || { die "end — the run is ended; its log stays in the home and reads through reader.sh <plan> log: the copy to the record failed"; exit 1; }
-    say "end — the run of $POKER_RUN_PLAN is ended on the person's words."
+    say "end — the run of $POKER_RUN_PLAN is ended. undo: bash $HOOK_DIR/session-poker.sh reopen"
+    exit 0
+  }
+  # reopen: each standing end of the session's run cancelled with its own fields, so the run reads as it did before.
+  poker_verb_reopen() {
+    local plan sid f n=0
+    sid="$(session_id 2>/dev/null)" || sid=""
+    plan="$(session_plan "${REPO_REAL:-$(project_root "$PWD")}" "$sid" 2>/dev/null)" || plan=""
+    f="$( [ -f "$plan" ] && sitrep_facts "$plan" abandon)" || f=""
+    if [ -z "$f" ]; then
+      die "REFUSED — this session's run ${plan:-(none bound)} is not ended, so there is nothing to reopen; nothing was written. Fix: bind the ended run: bash $HOOK_DIR/session-poker.sh bind <its plan>"
+      exit 1
+    fi
+    while IFS= read -r f; do
+      f="${f#run/v1|ev=abandon|}"; f="${f%|at=*}"
+      IFS='|' read -ra AP_STF <<< "$f"
+      units_cancel "$plan" abandon "${AP_STF[@]}" || poker_unwritten "the reopen in the run's log of $plan" reopen
+      n=$((n + 1))
+    done <<< "$(sitrep_facts "$plan" abandon)"
+    # The fold mends the keys file the end moved, so every per-call check reads the run open too.
+    [ "$(proof_step_held "$plan" 2>/dev/null | sed -n 's/^state=//p')" = open ] \
+      || { die "REFUSED — $n end(s) of $plan are cancelled and the run still does not read open. Run again: bash $HOOK_DIR/session-poker.sh reopen"; exit 2; }
+    say "reopen — the run of $plan is open again. undo: bash $HOOK_DIR/session-poker.sh end"
     exit 0
   }
 

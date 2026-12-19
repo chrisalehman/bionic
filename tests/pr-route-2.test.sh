@@ -257,16 +257,10 @@ cl_world clentry merge
 awk '!d && /^## [0-9]/ { print "## 99.0.0 — 2026-12-15"; print ""; print "One line more."; print ""; d = 1 } { print }' "$R/CHANGELOG.md" > "$R/c.n" \
   && mv "$R/c.n" "$R/CHANGELOG.md" && git -C "$R" commit --quiet -am "the entry's line"
 printf 'run/v1|ev=published|row=T9|commit=%s|kind=git|at=2026-10-05T12:00:00Z\n' "$(prr_head)" >> "$L"; seal_fixture "$P" "$L"
-prr_publish; CL_P0="$DOOR_RC"
-CL_CFG="${R%/project}/config" CL_FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move"
-CL_PJ="$CL_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$PRR_LIB" "$R")"
-mkdir -p "$CL_PJ" && cat "$CL_FX/frame.jsonl" > "$CL_PJ/$WORLD_SID.jsonl"
-jq -c --arg t "Correct the entry." --arg s "$WORLD_SID" '.message.content = $t | .sessionId = $s | .timestamp = "2026-12-01T10:00:00.000Z"' \
-  "$CL_FX/typed.jsonl" >> "$CL_PJ/$WORLD_SID.jsonl"
-[ -f "$R/.bionic/tmp/loaded-$WORLD_SID.state" ] || printf 'started=2026-12-01T09:00:00Z\ncwd=%s\n' "$R" > "$R/.bionic/tmp/loaded-$WORLD_SID.state"
-door_run "$R" env CLAUDE_CONFIG_DIR="$CL_CFG" bash "$DOOR_POKER" correction; CL_CR="$DOOR_RC"; prr_publish
-expect_eq "CL-4 AC-16.2 a correction of the entry alone: refused by publish until the person's request is recorded, then sent on it with no approval at its head, as the next request" \
-  "1|0|0|https://example.invalid/pull/2" "$CL_P0|$CL_CR|$DOOR_RC|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
+cl_appr() { /usr/bin/grep -c '|ev=approval|key=release|' "$L" | tr -d ' '; }
+CL_A0="$(cl_appr)"; door_run "$R" bash "$DOOR_POKER" correction; CL_CR="$DOOR_RC"; prr_publish
+expect_eq "CL-4 AC-16.2 a correction of the entry alone: recorded, then released with no new approval at its head, as the next request" \
+  "0|0|$CL_A0|https://example.invalid/pull/2" "$CL_CR|$DOOR_RC|$(cl_appr)|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -4 | sed 's/^/    | /'
 expect_eq "CL-5 each request the world's gate admitted read the planted machine, never the host's load" "1.0" \
   "$(sed -n 's/^load=//p' "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | sort -u | paste -sd' ' -)"

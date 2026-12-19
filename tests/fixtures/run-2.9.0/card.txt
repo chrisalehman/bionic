@@ -45,11 +45,9 @@ Orchestrator's calls — 15 design calls · 8 tasks added — recorded when the 
 
 Tests
 ✖️ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor
-✅ whole suite: no whole run at 37a5cc9b: in its place 90/90 at 399364b6, 6 landings since
-  6 landings since the whole run: 5 green, 0 red, 0 with no run, 1 prose or release
+✅ whole suite: green at 37a5cc9b, 0/0
 ✅ release check over efd51c18..37a5cc9b — ran rc=0 at 37a5cc9b
-✖️ T11, a planned whole run — answered by the whole run at 03a9cde8, rc=1
-4 runs behind the whole-suite line — recorded when the card is drawn for real
+5 runs behind the whole-suite line — recorded when the card is drawn for real
 46 allowance overruns — recorded when the card is drawn for real
 2 suites over ten minutes — recorded when the card is drawn for real
 
@@ -64,4 +62,4 @@ Findings — 14
 3 findings carried by their records alone — recorded when the card is drawn for real
 6 findings with no sentence — recorded when the card is drawn for real
 
-Preview only: nothing is recorded, and reply cannot act on it.
+Preview only: nothing is recorded.

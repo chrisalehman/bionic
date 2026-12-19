@@ -321,9 +321,7 @@ ga_n() { /usr/bin/grep -cF -- "$1" "$GAL" || :; }
 ga_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RGA" decisions put "$1" "$2" --holds none --options 2 --grants "$3"; }
 ga_rule() { spoke "$RGA" decisions rule "$1" --option "$2"; }
 ga_put D1 'the run: 1 end it, 2 go on' 1=act:end; ga_rule D1 2; GA_R="$RC|$(outg -c 'granted:')"
-said_as typed "$RGA" 'ok'; spoke "$RGA" end
-expect_eq "GA-5 D1 ruled 2, the option that never named act:end, grants nothing: end asks (exit 1) and the run stands" \
-  "0|0|1|1|0" "$GA_R|$RC|$(outg -c 'Ask them: End the run')|$(ga_n '|ev=abandon|')"
+expect_eq "GA-5 D1 ruled 2, the option that never named act:end, says no grant" "0|0" "$GA_R"
 ga_put D2 'the run: 1 end it, 2 keep it' 1=act:end; GA_P="$RC|$(ga_n '|d=D2|verb=put|')"
 ga_rule D2 1
 expect_eq "GA-1 a put granting act:end is written, and ruling its option 1 says the grant" "0|1|0|1" \
@@ -334,9 +332,6 @@ for g in 1=act:judge-0123456789ab 1=act:land-T5 1=act:drop-T5 1=act:order-lift 1
 done
 expect_contains "GA-6b …and an act no list allows is refused as needing its own question" \
   "needs its own question" "$(ga_put D3 'a grant' 1=act:judge-0123456789ab; printf '%s' "$OUT")"
-said_as typed "$RGA" 'thanks, looks good'; spoke "$RGA" end
-expect_eq "GA-2 end is taken on the ruling (exit 0) with no question, its record naming D2 and its option, not the latest message" \
-  "0|0|1|0" "$RC|$(outg -c 'Ask them')|$(ga_n "|ev=abandon|said=the run: 1 end it, 2 keep it — \"1\"|via=D2|")|$(ga_n 'thanks, looks good')"
 
 section "§NO-ASK: an act easy to undo is done at once after \"thanks, looks good\": it opens no ask, and its event holds the message and how to undo it"
 # fails-when: an act easy to undo asks, or is refused for want of a wording; its event names no message, or no way
@@ -1073,16 +1068,16 @@ cl_lacking() {  # <kinds> -> each kind no glob of the table's kinds matches
   done <<< "$1"
 }
 CL_LACK="$(cl_lacking "$CL_OPENED" | paste -sd' ' -)"
-expect_eq "CL-1 the scan of the sources finds the kinds the map names: approve, decide, waive, row, finding, carry, fourth-fix, act, budget, reply, again, gate, ruling, watch, hold, delivered, pr, pr-closed" \
-  "" "$(comm -23 <(printf '%s\n' approve decide waive row finding carry fourth-fix act budget reply again gate ruling watch hold delivered pr pr-closed | sort -u) <(printf '%s\n' "$CL_OPENED"))"
+expect_eq "CL-1 the scan of the sources finds the kinds the map names: approve, decide, waive, row, finding, carry, fourth-fix, budget, again, gate, ruling, watch, hold, delivered, pr, pr-closed" \
+  "" "$(comm -23 <(printf '%s\n' approve decide waive row finding carry fourth-fix budget again gate ruling watch hold delivered pr pr-closed | sort -u) <(printf '%s\n' "$CL_OPENED"))"
 expect_eq "CL-2 every kind the program opens has a row in the table of closers" "" "$CL_LACK"
 CL_PLANT="$TMPROOT/cl-plant"; mkdir -p "$CL_PLANT/hooks" "$CL_PLANT/payload/scripts"
 printf 'owed_open --answers - "zzz-new:$1" "title" "question"\n' > "$CL_PLANT/hooks/x.sh"
 expect_eq "CL-2b control: a kind opened with no row is found lacking (the scan reads a planted source, the table is the real one)" "zzz-new" \
   "$(cl_lacking "$(cl_kinds "$CL_PLANT")" | paste -sd' ' -)"
 expect_eq "CL-3 each kind's row names the whole command that closes it, its options and placeholders as typed" \
-  "approve release|approve plan|approve step3|approve copy:c1|approve AC-1.1 or waive AC-1.1 --why '<why>'|waive Q1 --why '<why>'|finding-move <record>#<n> <defer --why '<why>'|fix>|decisions rule D4 --option <k>|end|check-from|correction|reply|approve raise overrun-b --to <n> --adds <minutes>" \
-  "$(cl_closer approve:release)|$(cl_closer approve:amend)|$(cl_closer approve:step3)|$(cl_closer approve:copy:c1)|$(cl_closer row:AC-1.1)|$(cl_closer waive:Q1)|$(cl_closer finding:r:1)|$(cl_closer decide:D4)|$(cl_closer act:end)|$(cl_closer act:judge-abc)|$(cl_closer act:correct-abc)|$(cl_closer reply:release)|$(cl_closer budget:b)"
+  "release <version>|approve plan|approve step3|approve copy:c1|approve AC-1.1 or waive AC-1.1 --why '<why>'|waive Q1 --why '<why>'|finding-move <record>#<n> <defer --why '<why>'|fix>|decisions rule D4 --option <k>|approve raise overrun-b --to <n> --adds <minutes>" \
+  "$(cl_closer approve:release)|$(cl_closer approve:amend)|$(cl_closer approve:step3)|$(cl_closer approve:copy:c1)|$(cl_closer row:AC-1.1)|$(cl_closer waive:Q1)|$(cl_closer finding:r:1)|$(cl_closer decide:D4)|$(cl_closer budget:b)"
 expect_eq "CL-3b a key no row names gets the command that closes any question, and the status 1" "asks close zzz:1 --why '<reason>'|1" \
   "$(cl_closer zzz:1)|$(cl_closer zzz:1 >/dev/null; echo $?)"
 bound 180
