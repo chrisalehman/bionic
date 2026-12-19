@@ -18,7 +18,7 @@ ck_ans() {
 }
 fc_c8() { poke "$RFC" current 8 --check; }
 fc_mu() { fc_lib 'proof_merge_ask "$2" "$3" "$4"; echo "rc=$?"' "$1" | paste -sd'|' -; }  # <head> -> its line, then rc=
-fc_fj() { fc_lib '_proof_floor_judge "$2" "$3" "$4"' "$FC_R"; }
+fc_fj() { fc_lib 'proof_stands "$2" "$3" "$4"' "$FC_R" | cut -f1,4; }  # -> the one judge's state at FC_R and its detail
 fc_regline() { printf '%s\n' "$OUT" | /usr/bin/grep -E '^regression	'; }
 cv_reviews() { fc_under Reviews | fc_flat; }
 cv_line() {  # <question> -> its line of the Reviews section, unfolded
@@ -143,7 +143,7 @@ expect_eq "WORD-1e …and current 8 --check refuses (exit 0: would refuse) on th
 fc_unpage
 fc_plan "$(fc_floor "$FC_C" a.test.sh)
 $(fc_reads "$FC_C")"
-expect_eq "WORD-2 precondition: the whole run at C left a.test.sh red and nothing greened it since: the judge reads the head owed" "owed" "$(fc_judged)"
+expect_eq "WORD-2 precondition: the whole run at C left a.test.sh red and nothing greened it since: the judge reads the head red" "red" "$(fc_judged)"
 fc_release
 expect_eq "WORD-2d release approves nothing at an owed head (exit 1), naming that only a proven version is approved" "1|0|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" 'only on a proven version')"
 fc_relask; fc_release
@@ -202,7 +202,7 @@ rm -f "$FC_SEED" "$FC_REC/floor.log" "$FC_REC"/release-approval-*.md
 section "§OWED-FIRST: the red the whole run left outranks a commit no run proved: the floor reads owed, and the release is refused there"
 fc_plan "$(fc_floor "$FC_B" a.test.sh)
 $(fc_reads "$FC_C")"
-expect_eq "OF-1 a whole run at B left a.test.sh red and T1's code at C has no run: the judge reads the head owed, naming the suite" "owed	a.test.sh" "$(fc_fj)"
+expect_eq "OF-1 a whole run at B left a.test.sh red and T1's code at C has no run: the judge reads the head red, naming the suite" "red	a.test.sh" "$(fc_fj)"
 expect_eq "OF-1b …proof_merge_ask exits 2 there, printing the owed suite and no merge line" "a.test.sh|rc=2" "$(fc_mu "$FC_R")"
 fc_relask; fc_release
 fc_c8
@@ -212,7 +212,7 @@ expect_absent "OF-3c …and no reply" "reply" "$(fc_regline)"
 FC_OFX="$(git -C "$RFC" commit-tree -p "$FC_B" -m 'a whole run off the head line' "$FC_C^{tree}")"
 fc_plan "$(fc_floor "$FC_OFX" a.test.sh)
 $(fc_reads "$FC_C")"
-expect_eq "OF-4 a floor not in the head's history keeps its red: the judge reads owed, and the ask draws nothing" "owed	a.test.sh|a.test.sh|rc=2" "$(fc_fj)|$(fc_mu "$FC_R")"
+expect_eq "OF-4 a red whole run off the head's history is no proof of it: the judge reads none, and the ask names the head unproven (exit 0), owing no suite" "none	failed|red at ${FC_OFX:0:8}, not in this head's history; the last whole run read ${FC_OFX:0:12}, which is not in the history of ${FC_R:0:12}|rc=0" "$(fc_fj)|$(fc_mu "$FC_R")"
 fc_unpage
 
 section "§UNPROVED-ASK: the card's one approval is one approve admits, where an integrate row waits on the release and where none does"
