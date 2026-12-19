@@ -12,7 +12,7 @@
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading and the load when nothing was admitted; the lock every decision is under
 #   head           the id the last decision found next, then how many were admitted
-#   reach          THE REACH: the newest admitted= read, the last whole read, the last scan's start, the ids it must read
+#   reach          THE REACH
 #   ratios, factor  of `_gate_ratio`, `_gate_factor_put`
 #   marks/<nonce>  THE MARK: agent= sid= at=, written by the suite wall alone (`gate_mark_put`)
 #
@@ -25,8 +25,7 @@
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
 #   gate_share   the machine's share, 1 to 100 (else 92)
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
-# BIONIC_GATE_KEEP (seconds a closed request is kept at least, pruned by the whole read due a keep after the last, 86400),
-# BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
+# BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
 #
 # Admission takes the head of the order (whole when nothing admitted is unfinished, then landing, then work
 # and follow by asked, then id) while gate_usage fits the share and the busy cores, faded promises and its
@@ -459,11 +458,8 @@ _gate_scan() {
     && mv "$_GD/.reach.new" "$_GD/reach"
 }
 
-# THE REACH. A scan reads the requests the last left open, gone or ended this minute, and every request file written
-# since two seconds before the last began: a request closed past that minute never opens again, every write to a request
-# file times it, and the coarsest local disk times a write at most two seconds early. The store is read whole when reach
-# is missing, unreadable or garbled, names a file gone, starts after now, or its whole read is BIONIC_GATE_KEEP old.
-_gate_reach() {  # [<now> <keep>] -> _G_PATHS, _G_LASTIN, _G_FULL (empty: this read is whole), _G_T0 (the machine's start)
+# THE REACH: what the last scan left open or ended this minute, and each request written since two seconds before it began.
+_gate_reach() {  # [<now> <keep>] -> _G_PATHS _G_LASTIN _G_FULL _G_T0; whole when reach is unsound or a keep old
   local l='' w='' t='' ids='' i new
   _G_PATHS=() _G_LASTIN=0 _G_FULL='' _G_T0="$(clock_epoch)"
   { { read -r l; read -r w; read -r t; read -r ids; } < "$_GD/reach"; } 2>/dev/null
@@ -627,7 +623,7 @@ _gate_fits() {
     }'
 }
 
-# _gate_behind <id> — rc 0 while the head named is another, live and waiting, with some admitted; rc 2 when it names <id>
+# _gate_behind <id> — rc 0 behind another live waiting head with some admitted; rc 2 when it names <id>
 _gate_behind() {
   local h='' u=''
   { { read -r h; read -r u; } < "$_GD/head"; } 2>/dev/null
@@ -992,8 +988,7 @@ gate_ask() {
 
   start="$_G_ADMIT_T0"; [ -n "$start" ] || start="$(_res_now)"
   _gate_term_arm
-  # The waiter the head names looks each poll and one behind a head that will look takes no lock; any other looks one
-  # poll in N, N those waiting at its last look less the head, phased by its id: about one such look a poll in all.
+  # Named: a look each poll; behind: none; else one poll in N (waiting less the head), phased by id.
   while :; do
     b=2; [ -z "$id" ] || { _gate_behind "$id"; b=$?; }
     polls=$((polls + 1))

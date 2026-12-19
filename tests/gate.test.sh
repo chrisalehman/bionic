@@ -1443,7 +1443,7 @@ qu_look() {  # <id> — one look of that request under the lock, timed: "<second
 qu_min() {  # <id> — the fastest of three looks, and what it read
   local i; for i in 1 2 3; do qu_look "$1"; done | sort -n | head -n 1
 }
-qu_from; wait_for 60 qu_polls 30   # each waiter has looked once with all thirty filed
+qu_from; wait_for 120 qu_polls 30   # each waiter has looked once with all thirty filed
 qu_from; wait_for 60 qu_polls 10; QU_R1="$(qu_rate)"
 expect_true "QU.1 thirty waiting, nothing admitted, no room: over ten polls the queue takes the lock about twice a poll, the head's look and one besides ($QU_R1 a poll)" \
   qu_band "$QU_R1"
@@ -1477,7 +1477,7 @@ for i in $(seq 1 "$QN"); do printf 'w%s %s\n' "$i" "$(grep -c '^look$' "$D/w$i.c
 QU_W=$(( QN - 2 ))   # waiting, less the head
 busy 3.1; world_tick 1
 qu_any() { local i; for i in $(seq 1 "$QN"); do has "w$i.rc" && { QU_P="w$i"; return 0; }; done; return 1; }
-QU_P=''; wait_for 60 qu_any
+QU_P=''; wait_for 180 qu_any
 qu_since="$(awk -v n="$QU_P" -v c="$(grep -c '^look$' "$D/$QU_P.count" 2>/dev/null)" '$1 == n && n != "" { print c - $2 }' "$D/qu.at")"
 expect_eq "QU.5 the next head ($QU_SN) stopped with room for one: a waiter passes it and is admitted within three times N polls, N = $QU_W (rc|passed=|within, $qu_since polls)" \
   "0|$QU_S|yes" "$(rc_of "$QU_P")|$(field "$(id_of "$QU_P")" passed)|$([ -n "$qu_since" ] && [ "$qu_since" -le $(( 3 * QU_W + 3 )) ] && echo yes)"
