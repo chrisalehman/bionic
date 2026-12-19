@@ -15,7 +15,7 @@
 #             entry alone on the person's recorded request.
 #   §CARRY-END the wait for a queued landing stands while its check runs and answers its carry; a check that ended with
 #             no carry is answered at once as uncarried, naming its log.
-#   §WALL    publish and correction are the orchestrator's: the Bash wall reads each as a verb a writer may not call.
+#   §WALL    release and correction are the orchestrator's: the Bash wall reads each as a verb a writer may not call.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -286,7 +286,7 @@ carry_answer "$CE_D" T9 "" "QUEUED T9 c0ffee — carried" 0; CE_RC=$?
 expect_eq "CE-2 a check that ended with no carry: the wait answers at once, uncarried, naming its log" \
   "1|uncarried|UNCARRIED T9 — its check ended with no carry; its words are in $CE_D/T9.check.log" "$CE_RC|$CARRY_RC|$CARRY_OUT"
 
-section "§WALL: publish and correction are the orchestrator's verbs"
+section "§WALL: release and correction are the orchestrator's verbs"
 # fails-when: the Bash wall's reader of the verbs a writer may not call does not read release as one, or reads a verb
 # the writer may call (rulings) as one.
 WL() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; r=$?; printf "%s|%s" "$r" "$_WALL_POKER_VERB"' \
