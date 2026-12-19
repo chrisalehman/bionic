@@ -32,9 +32,9 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 - **`Files`** — every path the row may create or edit (the dispatch budget's source). Two rows that write one file run side by side and reconcile on landing; an entry ending in `!` is unmergeable, and a second row that writes it waits for the first to land.
 - **`artifact`** — the row's record: this cell, else the `Files` entry named `<row>.md` or `<row>-*`, else the first record entry.
 
-**Marks in the `task` cell** open on ` · ` and run to the next ` · `; ` · point`, ` · reruns:`, ` · questions:` and ` · born:` are `steps/3.md`'s. The others:
+**Marks in the `task` cell** open on ` · ` and run to the next ` · `; ` · questions:` and ` · born:` are `steps/3.md`'s. The others:
 
-- ` · waits-run: <reason>`: a build row whose `deps` name a ` · point` row says why, and ` · waits-row: <what it needs>` a row whose `deps` name one it shares a file with; without it the plan card refuses to draw.
+- ` · waits-row: <what it needs>`: a row whose `deps` name one it shares a file with says why; without it the plan card refuses to draw.
 - ` · before-card: <name>[,<name>]`: a check owed before the release card, which lists it as ran or not run.
 - ` · adds: <n>` and ` · removes: <n>` (code), `tests-` and `tools-` before each (tests, and the workshop `tools/`): the characters the row may add and remove.
 
@@ -44,10 +44,10 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 
 | piece | shape |
 |---|---|
-| the person's word | `end`, `check-from` and `correction` pass one door: their latest message stating the act, or their yes to its question. Other acts ask nothing: each is done, records their latest message and prints its undo; a whole run past the budget, or a further repeat, waits on `budget:runs` |
+| the person's word | `end`, `check-from` and `correction` pass one door: their latest message stating the act, or their yes to its question. Other acts ask nothing: each is done, records their latest message and prints its undo |
 | approval | `session-poker.sh approve <name>`: one approval event, at the working head for a named one. `approve step0`, `step1`, `step2` and `plan` are Steps 0 to 3's, each once. An early yes, `standing give approval:<name>[,<name>…]`, names each approval and the rows waiting on it, answers only those, and lapses for a row whose cells change; a pattern or a budget is refused |
 | lost load record | a session whose `loaded-<sid>.state` is gone has its typed words refused; `session-poker.sh marker` writes it again from the transcript |
-| proof | `session-poker.sh proof-add <kind> <evidence>`: one proof event, `kind=<regression\|point\|review\|task\|walk>`, `head=` and `evidence=<path under record/>`; the head is the evidence's own (a log's `head=` header, a review's `reviewed: a..b` end), never an operand; `proof-add check` is refused |
+| proof | `session-poker.sh proof-add <kind> <evidence>`: one proof event, `kind=<regression\|review\|task\|walk>`, `head=` and `evidence=<path under record/>`; the head is the evidence's own (a log's `head=` header, a review's `reviewed: a..b` end), never an operand; `proof-add check` is refused |
 | review | `proof-add review <record> --question <q> --reader <name>` adds `question=`, `reader=`, `result=<pass\|flag\|fail>` and `scope=<piece\|whole>`; the reviewer's role is read from its roster row and must be dealt the question. The record's lines are `steps/6.md`'s |
 | declared check | `release-check: <command>` in `.bionic/config.yaml`, run with `BIONIC_CHECK_BASE`, `BIONIC_CHECK_HEAD` and `BIONIC_CHECK_TREE`; exit 0 passes; its words split on white space, so a check needing quoting is a script. `session-poker.sh release-check` (main thread, clean tree, no operand) runs it from the last release to the working head, writes `record/<wave>/release-check-<head>.log` and a `kind=check` proof (`result=fail` on a non-zero exit). `land` runs `release-check:` in a landing tree: it runs the code of the last release (or the `check-from` commit), the range's end reaching it only as `BIONIC_CHECK_HEAD`; it refuses `why=release-check` when the check fails, or `reason=check-dirtied` when it moved that tree's HEAD or dirtied either tree; nothing is merged. `landing-command:` runs the landing's own code in a tree at the candidate, with `BIONIC_LANDING_BASE` and `BIONIC_LANDING_HEAD`; a non-zero exit returns the row as `why=command`. `session-poker.sh check-from [<commit>]` records the person's word that the commit, the working head unless named, judges every landing and release check after it |
 | landing | `ready` and the hand landing (`spawn-worktree.sh land <tree> --by-hand --reason '<why>'`) append one event per act to the run's log, never rewritten; a row's landing is the `commit=` of its last `published` event. An unwritable log refuses `why=proofs-unwritable` |
@@ -117,7 +117,7 @@ The load-bearing row of the section, and the only part later steps consume mecha
 
 - **Approach is one line, and it is a design decision.** "Grep the rendered file for the six column headers" is an approach; "test it" is not. It names the seam the test reaches through, which is why the table is authored at Step 2, once the architecture has decided what is observable.
 - **Test type is the ladder in words** — static · unit · hermetic · live · human, T0–T4 — because the Step-2 card counts types per requirement and `T0 T0 T2` tells a reader nothing to push back on.
-- **Test is `command → expected observation`,** both halves: a command alone is a thing you ran, an observation alone is a hope. The observation is what the terminal shows — `rc=2, stderr names AC-K2.3`, never `the wall works`.
+- **Test is `<file> § <title> → expected observation`,** both halves (`steps/2.md` says what the first names): a section alone is a thing you ran, an observation alone is a hope. The observation is what the terminal shows — `rc=2, stderr names AC-K2.3`, never `the wall works`.
 - **Fails when names a PLANTED DEFECT, singular and specific.** "the code is broken" fails the column; "the `fails-when:` line is deleted from one AC block" passes it, because a writer can make that mutation and watch the test turn red, first, before the code.
 - **A criterion that admits no "Fails when" goes back to Step 1.** The defect is in the criterion's wording, and a test rewritten around an unfalsifiable criterion buys a green that means nothing.
 - **Read in place in the spec.** The Criterion cell is `steps/2.md`'s; Step 3 adds sequencing and authors no test.

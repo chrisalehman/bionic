@@ -7,7 +7,7 @@
 # `value` (`key=value` lines), `list` (facts) or `raw` (the log's own lines, read before any fold). An unknown question, no plan or a missing argument exits 2. bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-_READER_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
+case "${BASH_SOURCE[0]}" in */*) _READER_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _READER_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
 . "$_READER_LIB_DIR/fields.sh"
 # The checks that ran late, which are no act by hand.
