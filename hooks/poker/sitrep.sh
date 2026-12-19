@@ -2254,6 +2254,13 @@ sitrep_tick_line() {
       RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
       ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
     fi
+    # A grant the writer would refuse is refused before the ruling is written, so no ruling stands without its grant.
+    while IFS=$'\t' read -r gn _; do
+      [ -n "$gn" ] || continue
+      proof_room_standing "$plan" "${gn%%:*}"; [ $? -ne 1 ] || continue
+      die "${PROOF_ROOM_WORDS:-REFUSED — the size room of the run could not be read.} $d is not ruled. Fix: rule another option, session-poker.sh decisions rule $d --option <k>"
+      return 1
+    done <<< "$g"
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
     decisions_grant "$plan" "$root" "$d" "$who" "$reply" "$g" || return 1
     REPO_REAL="$root" decisions_settle "$plan" "$led"

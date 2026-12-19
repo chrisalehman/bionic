@@ -249,11 +249,12 @@ expect_eq "RD-8 …and two more ruled, of 10 and 5 minutes, beside a goal ask: t
 section "§GRANTS: a decision's ask states its options; decisions rule takes the person's option on the command, and a granted approval keeps the grant's text under its own field"
 # fails-when: the ask states an answer twice; the rule takes words, rules with no option or one its ask lacks; an
 # approval is written for another option or the orchestrator's call; the grant's text is recorded as the person's word;
-# a second approve size-room replaces the standing room, so the room is raised with no prompt (GR-7b).
+# a second approve size-room replaces the standing room, so the room is raised with no prompt (GR-7b); a decision's
+# grant replaces it the same way (GR-7c), or a raise by either path fails to move it (GR-7d).
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
-sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
+sed 's/| T1, T2 | 30/| T1, T2, approval:size-room, approval:merge | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
 gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" --options 2; GR_P=$RC; }
-gr_rule() { poke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=size-room|.*|via=$1|" "$LG")"; }
+gr_rule() { poke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=[^|]*|.*|via=$1|" "$LG")"; }
 gr_ask() { bash "$SP_SCR/reader.sh" "$PG" asks | grep -c 'key=approve:size-room|'; }
 gr_answers() { sp_answers "decide:$1" "$PG" "$RG"; }
 gr_asked() { OWED_ROOT="$1" OWED_PLAN="$2" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "size-room <n>" approve:size-room t r' _ "$SP_SCR/lib"; }
@@ -265,11 +266,11 @@ expect_eq "GR-0b with no option, the rule is the usage error (exit 2): nothing r
 expect_eq "GR-1 option 1 rules D1 and writes the approval by the person, the option its word, the put's text its grant, via D1, which the room reads, both asks closed" "0|0|1|1|1|1|22000 $GIT_AUTHOR_NAME|1|0|1" \
   "$(gr_rule D1 --option 1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=1|grant=22,000|n=22000|via=D1|" "$LG")|$(bash "$SP_SCR/card.sh" size-room "$PG")|$GR_ASK|$(gr_ask)|$(grep -c '|ev=ask|key=decide:D1|reply=' "$LG")"
 gr_put D2; expect_eq "GR-2 option 2 rules D2 and grants nothing" "0|0|0|1" "$(gr_rule D2 --option 2)|$(grep -c '|d=D2|verb=ruled|said=2|' "$LG")"
-gr_put D6 '2=size-room:22,000'; gr_put D7
+gr_put D6 '2=merge:go'; gr_put D7 '1=merge:go'
 expect_eq "GR-6 D7, put while D6 holds 1 and 2, states each answer once, with its name" "D7: 1;D7: 2" "$(gr_answers D7)"
 GR_6="$(gr_rule D6 --option 3)"; GR_7="$(gr_rule D7 --option 1)"
 expect_eq "GR-6b an option its ask lacks rules nothing (exit 1); D7's option 1 rules D7 alone and grants (exit 0)" "0|1|0|0|0|1|0" "$GR_6|$GR_7|$(grep -c '|d=D6|verb=ruled|' "$LG")"
-poke "$RG" decisions rule D6 --option 2; GR_6="$RC|$(grep -c '|ev=approval|key=size-room|.*|via=D6|' "$LG")"
+poke "$RG" decisions rule D6 --option 2; GR_6="$RC|$(grep -c '|ev=approval|key=merge|.*|via=D6|' "$LG")"
 expect_eq "GR-6c …and D6's option 2 rules D6, granting it" "0|1" "$GR_6"
 expect_contains "GR-6d …the ruling names the option it took (GR-6c read the same output)" "ruled: D6 · option 2" "$OUT"
 R7="$(make_repo room)"; P7="$(s34_plan "$R7" 4)"; L7="$(run_log "$P7")"
@@ -286,6 +287,18 @@ poke "$R7" approve size-room --to 99999
 expect_eq "GR-7b a second room, at a later head of the working branch with its ask open, is refused (exit 1) naming the raise, which asks; the log holds the one room, which still reads 3000" \
   "1|1|1|3000 $GIT_AUTHOR_NAME" \
   "$RC|$(grep -c 'approve raise size-room --to <n> --adds <minutes>' <<< "$OUT")|$(grep -c '|key=size-room|' "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
+gr_card() { bash "$SP_SCR/card.sh" size-room "$P7"; }
+LOG_AT=2026-01-01T10:00:00Z poke "$R7" decisions put D8 'a second room: 1 allow, 2 hold' --holds none --grants 1=size-room:99,999 --options 2; GR_P=$RC
+poke "$R7" decisions rule D8 --option 1
+expect_eq "GR-7c a decision's grant of a second room, one standing, is refused (exit 1) naming the raise, which asks: D8 is not ruled, the log holds the one room, which still reads 3000" \
+  "0|1|1|0|1|3000 $GIT_AUTHOR_NAME" \
+  "$GR_P|$RC|$(grep -c 'approve raise size-room --to <n> --adds <minutes>' <<< "$OUT")|$(grep -c '|d=D8|verb=ruled|' "$L7")|$(grep -c '|key=size-room|' "$L7")|$(gr_card)"
+poke "$R7" approve raise size-room --to 5000 --adds 10; GR_V="$RC|$(gr_card)"
+LOG_AT=2026-01-01T10:00:00Z poke "$R7" decisions put D9 'raise the room: 1 raise, 2 hold' --holds none --grants 1=raise:size-room:7,000 --options 2
+poke "$R7" decisions rule D9 --option 1; GR_D="$RC|$(grep -c 'approve raise size-room --to 7000 --adds 0' <<< "$OUT")|$(gr_card)"
+poke "$R7" approve raise size-room --to 7000 --adds 0
+expect_eq "GR-7d a raise moves the room by either path: the verb's own, and the command a decision's raise grant names, which asks and moves it only when run" \
+  "0|5000 $GIT_AUTHOR_NAME|0|1|5000 $GIT_AUTHOR_NAME|0|7000 $GIT_AUTHOR_NAME" "$GR_V|$GR_D|$RC|$(gr_card)"
 gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b --adds 0)"
 gr_put D4; expect_eq "GR-4 an option passed with no --option is the usage error (exit 2): nothing ruled" "0|2|0|0" "$(gr_rule D4 1)|$(grep -c '|d=D4|verb=ruled|' "$LG")"
 for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b' '1=size-room:room to 22,000' '1=size-room:22,000 characters'; do
