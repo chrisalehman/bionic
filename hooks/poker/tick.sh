@@ -824,7 +824,7 @@ tick_waits() {
   case "$s" in "waiting "*) ev="${s#waiting }"; TICK_WAITED="${TICK_WAITED:-} $1" ;; *) return 1 ;; esac
   tick_late "$ev" || { say "WAITING $1 on $ev — $2"; return 0; }
   case "$ev" in
-    proven) act="run the whole suite at the head and register it: proof-add regression <its log>" ;;
+    proven) act="see where the follower stands (session-poker.sh regression-run); at a red, the fix owed" ;;
     cover*) act="dispatch a reviewer to read the head (${ev#cover})" ;;
     approval:*) act="put ${ev#approval:}'s approval to the person" ;;
     *) act="move $ev, whose own wait is late" ;;
