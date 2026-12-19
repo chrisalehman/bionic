@@ -1036,32 +1036,32 @@ expect_eq "CL-3 each kind's row names the whole command that closes it, its opti
 expect_eq "CL-3b a key no row names gets the command that closes any question, and the status 1" "asks close zzz:1 --why '<reason>'|1" \
   "$(cl_closer zzz:1)|$(cl_closer zzz:1 >/dev/null; echo $?)"
 bound 180
-cl_open() { OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers go gate:x "gate act: x" "may x go?"' _ "$SP_SCR/lib"; }
-cl_ask() { sp_answers gate:x "$PEX" "$REX"; }
+cl_open() { OWED_ROOT="$REX" OWED_PLAN="$PEX" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers go watch:x "watch: x" "may x go?"' _ "$SP_SCR/lib"; }
+cl_ask() { sp_answers watch:x "$PEX" "$REX"; }
 cl_open
-expect_eq "CL-4 precondition: a gate act's question gate:x is open, its answer go" "go" "$(cl_ask)"
+expect_eq "CL-4 precondition: a watch's question watch:x is open, its answer go" "go" "$(cl_ask)"
 poke "$REX" sitrep
-CL_ASK="$(outg '^ask: key=gate:x ')"; CL_NEXT="$(printf '%s\n' "$OUT" | /usr/bin/grep -A1 '^ask: key=gate:x ' | tail -1)"
+CL_ASK="$(outg '^ask: key=watch:x ')"; CL_NEXT="$(printf '%s\n' "$OUT" | /usr/bin/grep -A1 '^ask: key=watch:x ' | tail -1)"
 expect_eq "CL-4b the situation report prints the question, and on the next line the command that closes its kind" \
-  "1|ask-closes: key=gate:x command=asks close gate:x --why '<reason>'" \
+  "1|ask-closes: key=watch:x command=asks close watch:x --why '<reason>'" \
   "$([ -n "$CL_ASK" ] && echo 1 || echo 0)|$CL_NEXT"
 expect_eq "CL-4c …and every ask: line of the sheet has its ask-closes: line" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ask: ')" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ask-closes: ')"
-poke "$REX" asks close gate:x
+poke "$REX" asks close watch:x
 expect_eq "CL-5 asks close with no reason is the usage error (exit 2), and the question stays open" "2|go" "$RC|$(cl_ask)"
-poke "$REX" asks close gate:x --why ''
+poke "$REX" asks close watch:x --why ''
 expect_eq "CL-5b a blank reason is the usage error too (exit 2)" "2|go" "$RC|$(cl_ask)"
 poke "$REX" asks close nokind --why 'x'
 expect_eq "CL-5c a word that is no key is the usage error (exit 2)" "2" "$RC"
-poke "$REX" asks close gate:y --why 'not asked'
-expect_eq "CL-6 a question that is not open is refused (exit 1), naming the open ones" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'no question gate:y is open.*gate:x')"
+poke "$REX" asks close watch:y --why 'not asked'
+expect_eq "CL-6 a question that is not open is refused (exit 1), naming the open ones" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'no question watch:y is open.*watch:x')"
 poke "$REX" asks close decide:D1 --why 'x'
 expect_eq "CL-6b a decision is refused (exit 1), naming the verb that rules it" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'decisions rule D1')"
-poke "$REX" asks close gate:x --why 'the act is not owed'
-CL_CLOSE="$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep '|ev=ask|key=gate:x|' | /usr/bin/grep 'reply=asks close: the act is not owed')"
+poke "$REX" asks close watch:x --why 'the act is not owed'
+CL_CLOSE="$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep '|ev=ask|key=watch:x|' | /usr/bin/grep 'reply=asks close: the act is not owed')"
 expect_eq "CL-7 asks close closes the open question (exit 0), the reason kept as its reply, and the sheet no longer lists it" "0|1|0" \
   "$RC|$([ -n "$CL_CLOSE" ] && echo 1 || echo 0)|$(cl_ask | /usr/bin/grep -c .)"
 poke "$REX" sitrep
-expect_eq "CL-7b …the sheet names it no more, key or closer" "0|0" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'key=gate:x ')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'gate:x')"
+expect_eq "CL-7b …the sheet names it no more, key or closer" "0|0" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'key=watch:x ')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'watch:x')"
 cl_open
 expect_eq "CL-8 the question opens again when its act asks again, which undoes the close" "go" "$(cl_ask)"
 unbound

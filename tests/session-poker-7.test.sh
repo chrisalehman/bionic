@@ -50,8 +50,8 @@ ag_req ''; ag_card
 expect_eq "AG-1 the twice-carried deferral left undisposed: the card refuses (exit 2), naming the again: line that carries it" \
   "2|1" "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'carry it again (again: r/n.md#q-1)')"
 ag_req 'again: r/n.md#q-1'; ag_card
-expect_eq "AG-2 the again: line carries it: the card renders (exit 0), and its one ask is the step's approval" "0|approve" \
-  "$AG_RC|$(/usr/bin/grep -o '|ev=ask|key=[a-z]*' "$AGL" | sed 's/.*=//' | sort -u | paste -sd' ' -)"
+expect_eq "AG-2 the again: line carries it: the card renders (exit 0), counting it carried" "0|1" \
+  "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c ' 1 carried')"
 [ "$AG_RC" = 0 ] || printf '%s\n' "$AG_OUT" | tail -3
 ag_req 'again: r/n.md#q-1 said="carry it"'; ag_card
 expect_eq "AG-4 an again: line holding words is no line of the shape: refused (exit 2), naming it as no disposal" "2|1|1" \
