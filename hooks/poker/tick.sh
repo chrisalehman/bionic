@@ -666,18 +666,16 @@ tick_follow() {
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure || return 0
   follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || :
 }
-# One BREAK owed for each break the follower named, until a version past its red one is proven.
+# One BREAK owed for each break the follower named, for the files no later whole run read green (follow_owed).
 tick_breaks() {
-  local rec p ev h
-  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_proven && bionic_need proof.sh proof_branch_head \
+  local rec ev h
+  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_owed \
     && rec="$(_wt_proofs_path "$REPO_REAL" "$SCHED_PLAN")" || return 0
-  p="$(follow_proven "$SCHED_PLAN" "$REPO_REAL" "$(proof_branch_head "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)" 2>/dev/null)"
   while IFS= read -r ev; do
     h="$(line_field "$ev" head)"
     [ -n "$h" ] || continue
-    [ -n "$p" ] && [ "$p" != "$h" ] && git -C "$REPO_REAL" merge-base --is-ancestor "$h" "$p" 2>/dev/null && continue
     tick_owe BREAK "$(line_field "$ev" test)" "open the fix task it names" "BREAK $(line_break_said "$ev")" "${h:0:12}"
-  done < <(reader_kinds "$rec" break '{ print }' 2>/dev/null)
+  done < <(follow_owed "$SCHED_PLAN" "$rec" 2>/dev/null)
 }
 tick_line_entries() {  # <plan> -> TICK_ENTRIES, the line's entries, and TICK_CARRIERS, its present ones, as `_line_entries` prints them, read once a tick
   local rec
