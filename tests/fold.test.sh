@@ -295,7 +295,7 @@ expect_contains "12s: …the displaced advisory is not lost, it degrades to stde
 
 section "13: two blockers on a channel that carries no detail — no reason is deleted"
 # The composed object keeps the first blocker's verb, fact and fix; every other blocker's words live in `detail`,
-# which `exit2` never emitted, so a second `exit2` wall's sentence disappeared. Every blocker after the first leads its
+# which `exit2` never emits. Every blocker after the first leads its
 # `detail` with its own rendered line, and where the channel carries detail to nobody the extra lines follow the
 # headline on the user's stream. Where the detail already reached a reader the extra-lines branch stands down: a
 # refusal prints its detail once, and the rows pin one occurrence per sentence.
@@ -373,8 +373,7 @@ expect_contains "13n2: …with its detail behind it" "REASON-EXIT2-B for the mod
 
 section "14: the stderr capture is private — a planted symlink at its old name is not truncated (security F-2)"
 # `bionic_fold` runs the one render in a subshell and captures its stderr to a file, because `refuse` does not return.
-# The old name `$TMPDIR/bionic-fold-$$-$RANDOM.err` was created by the shell's own `2>`, which follows a symlink sitting
-# there. The plant is exact: the driver is the rendering process, so `$$` is its own and a seeded `RANDOM` makes the
+# The plant is exact: the driver is the rendering process, so `$$` is its own and a seeded `RANDOM` makes the
 # next draw predictable (`a=$( RANDOM=n; echo $RANDOM )`).
 
 T20_TMPC="$(mktemp -d "${TMPDIR:-/tmp}/fold-t20.XXXXXX")"

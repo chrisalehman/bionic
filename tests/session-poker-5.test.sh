@@ -1359,7 +1359,6 @@ LF_H="$(lf_tip wave/01-fixture)"
 git -C "$RLF" worktree add -q -b wt/01-T3 "$TMPROOT/limits-T3" wave/01-fixture >/dev/null 2>&1
 git -C "$RLF" worktree add -q -b wt/01-other "$TMPROOT/limits-other" wave/01-fixture >/dev/null 2>&1
 LF_WT="$(cd "$TMPROOT/limits-T3" && pwd -P)"; LF_OT="$(cd "$TMPROOT/limits-other" && pwd -P)"
-# the doc row has written its entry in its own tree: the working branch holds no entry
 printf '# Changelog\n\n## %s — 2026-10-25\n\n### The work\n\n- one change\n\n### The landing numbers\n\nthe numbers\n\n## 9.8.0 — 2026-10-01\n\n### The work\n\n- an older change\n' "$LF_V" > "$LF_WT/CHANGELOG.md"
 ( cd "$LF_WT" && git add CHANGELOG.md && git commit -qm "the entry" ) >/dev/null 2>&1
 LF_R="$(lf_tip wt/01-T3)"
@@ -1387,7 +1386,6 @@ expect_eq "LF-2 run from another row's checkout the verb reads the row's branch 
   "0|$LF_T1|$LF_H" "$RC|$(lf_tip wt/01-T3)|$(lf_tip wt/01-other)"
 expect_contains "LF-2b …and says it found the part on the row's branch" "on wt/01-T3 already lists" "$OUT"
 
-# the entry lands holding the part: the row adds to its entry, then its branch moves the working branch
 printf '\n- a second change the row wrote after the part\n' >> "$LF_WT/CHANGELOG.md"
 ( cd "$LF_WT" && git commit -qam "the row's later work" && cd "$RLF" && git merge -q --ff-only wt/01-T3 ) >/dev/null 2>&1
 expect_eq "LF-3 the row's landing carries the entry with the part onto the working branch (1), in the working checkout (1), the entry still once (1)" \

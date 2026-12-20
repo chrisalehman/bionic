@@ -630,7 +630,6 @@ expect_eq "no refused named create made a branch" "$WREFS0" \
 expect_true  "(the tree probe sees a recorded tree)" test -d "${WR}/.worktrees/25-T1"
 expect_false "…or a tree" test -e "${WR}/.worktrees/25-T6"
 
-# A symlinked workspace file (or `.bionic/tmp`) is refused, never followed, and the tree is not made.
 WSID3="ws-session-link"
 printf 'outside\n' > "$TMP/ws-outside.state"
 ln -s "$TMP/ws-outside.state" "${WR}/.bionic/tmp/workspaces-${WSID3}.state"
