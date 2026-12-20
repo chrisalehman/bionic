@@ -2623,7 +2623,8 @@ _wall_expand() {
 }
 
 # wall_ask: a command lib/acts.sh sorts as asking is put to the person by Claude Code's prompt, naming it and its
-# object (ACTS_ASKS, kept in BIONIC_WALL_ASKS); a verb with no row is blocked, never asked.
+# object (ACTS_ASKS, kept in BIONIC_WALL_ASKS); a verb with no row is blocked, never asked. An agent's is refused at
+# once: an agent may not take the person's acts, and its prompt would wait on a person no one told.
 BIONIC_WALL_ASKS=""
 wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
@@ -2641,6 +2642,12 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
       ACTS_BRANCH="$(git -C "${BIONIC_CWD:-$PWD}" symbolic-ref --short -q HEAD 2>/dev/null)" || ACTS_BRANCH=""
       [ -z "$ACTS_BRANCH" ] || acts_ask "$COMMAND" "$_WALL_EXPANDED" ;;
   esac
+  if [ -n "$(bionic_jq .agent_id)" ]; then
+    local _s="${ACTS_SAY#*: }"
+    fold_block exit2 ask "an agent's command never goes to the person" "send it to your lead" \
+      "It did not run; it asks: ${_s%%. Yes runs it once*}. If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
+    return 2
+  fi
   ACTS_SAY="$ACTS_SAY With nobody here to answer, it does not run; to run it yourself: ${COMMAND:0:300}"
   fold_ask "$ACTS_SAY"
   BIONIC_WALL_ASKS="$ACTS_ASKS"
