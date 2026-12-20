@@ -493,6 +493,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - On a task or epic plan with no setting for when the whole suite runs, the card says it never runs while the tool runs it anyway; the next release has one reader decide (issue 173).
 - With the permission screen on, when a protected command was refused because nobody was there, coming back to the run does not put it to you again; you learn of it only from the session's own words and must ask for it again.
 - The release does not yet meet every requirement: the tests grew where they were to shrink, and with the permission screen on a command refused while you were away is not put to you again when you return.
+- With nobody there, a protected command now runs unless you set permission-screen: on; with it on, a command refused while you were away is not put to you again when you return.
+- By default a protected command runs with no prompt; Claude Code asks before it only when you set permission-screen: on in .bionic/config.yaml.
+- A protected command a helper agent tries is refused without being shown to you, and by default the main session's runs without a prompt in any permission mode.
+- By default a plain push of the working branch runs without asking you, unless you set permission-screen: on.
+- The release does not meet the asking criteria as they were written: by your ruling the permission screen is off unless set, so protected commands run without a prompt by default.
 
 ### The landing numbers
 
