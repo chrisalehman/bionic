@@ -5,8 +5,7 @@
 #   requests/<id>  one file a request, <id> the highest present plus one. Lines: key= kind=<landing|work|follow|whole>
 #     who=<session id>:<agent> tree= asked= holder=<pid>:<start>; a landing's run: landing= within= record=; handed
 #     back: holder=- left=; class=; admitted: admitted= promise=<mem>:<cores>:<seconds> load= cpu0=; ended: ended=
-#     rc=<n|gone>, and by= why= from stop-run; looked=<now> while waiting, looks=<n> its unadmitted looks under the
-#     lock; passed=<id> each passed over;
+#     rc=<n|gone>, and by= why= from stop-run; looked=<now> looks=<n> while waiting; passed=<id> each passed over;
 #     run=<epoch>:<run> by each asking run (BIONIC_GATE_RUN). An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>, newest last (`/` in the key
 #     written `%`).
@@ -250,8 +249,7 @@ _gate_reap_fact() {  # <id> -> the reaped request's run line in its run's log
 
 # _gate_holder <id> <holder> — under the lock: the holder rewritten; `-` adds left=<now>.
 _gate_holder() { _gate_fold "$1" '' "$2"; }
-# _gate_fold <id> [<looked>] [<holder>] — under the lock: one looked= line, and looks= counting each <looked> given,
-# a look under the lock that did not admit it: the evidence a waiter behind passes it on (THE TURN)
+# _gate_fold <id> [<looked>] [<holder>] — under the lock: one looked= line; looks= counts each <looked>
 _gate_fold() {
   local f="$_GD/requests/$1" t=''
   [ "${3:-}" != - ] || t="$(_res_now)"
@@ -932,12 +930,9 @@ _gate_landing_ok() {
 }
 
 # THE TURN. A look counts while nothing is admitted and this request has room. From the third in a row naming one
-# next, nothing admitted since the first, that one is passed over until anything is, but only on its own evidence, so
-# a head that is alive and only slow keeps its turn: it looked under the lock since the first and was not admitted
-# (its looks= moved; for a build that writes none, its looked= lines); its holder is stopped; or, for a head that
-# never writes a look or is hung, no look came in ten units on the gate's clock, a unit this asker's longest gap
-# between its own looks, at least its poll and one second. The head's poll is taken as this asker's own: every asker
-# of the product shares one.
+# next, nothing admitted since the first, it is passed over until anything is, on its own evidence: a look since the
+# first (_gate_mark), a stopped holder, or none in ten units of this asker's longest look gap, at least its poll
+# (as the head's: askers share one) and a second, on the gate's clock.
 _G_PASS='' _G_SINCE=0 _G_AHEAD='' _G_LOOKS=0 _G_FIRST=0 _G_MARK='' _G_GAP=0 _G_UNIT=3
 _gate_ahead() {  # <id> <now>: rc 0 when it passed one
   local k a i y why u
@@ -960,8 +955,7 @@ _gate_ahead() {  # <id> <now>: rc 0 when it passed one
   while read -r k a i y; do [ "$i" != "$_G_LOOK" ] || break; done <<< "$_G_QUEUE"
   echo "gate: request $1 passes request $_G_LOOK ($k $y): untaken for three looks, nothing admitted, room for $1; $why" >&2
 }
-# _gate_mark <id> — under the lock, a read of its own request file (the scan keeps no looks): _G_MK its looks=, else
-# its looked= lines and the last; _G_HPID its holder's pid.
+# _gate_mark <id> — its request read (the scan holds no looks): _G_MK its looks=, else its looked= lines; _G_HPID
 _gate_mark() {
   local l n='' c=0 v=''
   _G_HPID=''
@@ -971,7 +965,7 @@ _gate_mark() {
   _G_MK="n$n"; [ -n "$n" ] || _G_MK="$c:$v"
   _G_HPID="${_G_HPID%%:*}"
 }
-_gate_stopped() {  # <pid> — rc 0 when the process is stopped (ps state T, or t when traced)
+_gate_stopped() {  # <pid> — rc 0 when stopped (ps T or t)
   local s
   case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
   s="$(ps -o stat= -p "$1" 2>/dev/null)"
@@ -987,7 +981,7 @@ gate_ask() {
   _GATE_REFUSED_FOR="" _GATE_REFUSED_LINE="" _G_ADMIT_T0="" _G_PASS='' _G_AHEAD='' _G_GAP=0
   u="${poll%%.*}"; case "$u" in ''|*[!0-9]*) u=0 ;; esac
   case "$poll" in *.*[1-9]*) u=$((10#$u + 1)) ;; esac
-  _G_UNIT=$((10#$u + 1))   # THE TURN's least unit: the poll in whole seconds, rounded up, and one for a look
+  _G_UNIT=$((10#$u + 1))   # the poll rounded up, and a second
   if [ "$#" -lt 2 ]; then
     echo "gate: usage: gate_ask <landing|work|follow|whole> <key> [--within <seconds>] [--class <heavy class>]" >&2
     return 2
