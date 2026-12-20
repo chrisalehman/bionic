@@ -12,6 +12,7 @@ git tag	ask	make or delete a tag	git tag -d <name>, while it is not pushed	a tag
 gh pr create	ask	open a pull request on the host	gh pr close <number>, seen by everyone watching	-
 gh pr merge	ask	merge a pull request on the host	none from here: the merge is on the host	a merge=hold:merge approve:merge
 leaves the machine	ask	run a command that changes something on the host	none from here: the change is on the host	-
+not read whole	ask	run a command bionic could not read whole, which names	none from here: what it runs was not read	-
 session-poker.sh release	ask	approve the release, push the working branch to the host and open its pull request, and once the host has merged it, make the version'"'"'s tag at the merge and push it, of version	none from here: the push, the request and the tag are on the host	the release=approve:release
 session-poker.sh correction	ask	correct the release entry, so release carries the changed lines with no new approval	none once published	-
 session-poker.sh waive	ask	waive a failed review or criterion, so it counts as passed	none: no verb lifts a waiver	-
@@ -158,14 +159,33 @@ acts_never_covered() {
 }
 
 ACTS_HOST_RE='(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
+ACTS_GIT_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
+
+# How each interpreter's language launches a command: a program holding none runs no act.
+ACTS_LAUNCH='python	subprocess|os\.(system|popen|exec|spawn)|pty\.spawn|commands\.
+js	child_process|execSync|spawnSync|Deno\.(run|Command)|Bun\.spawn|Bun\.\$
+perl	(^|[^[:alnum:]_])(system|exec|qx)([^[:alnum:]_]|$)|open[^;]*\|
+ruby	(^|[^[:alnum:]_])(system|exec|spawn)([^[:alnum:]_]|$)|`|%x|Open3|IO\.popen
+php	(^|[^[:alnum:]_])(system|exec|passthru|shell_exec|popen|proc_open)([^[:alnum:]_]|$)|`
+osascript	do shell script
+lua	os\.execute|io\.popen
+rscript	system|shell
+tclsh	exec|open[^;]*\|'
 
 # acts_screen <text> -> 0 maybe an asking act, 1 none: its words in any case, read again with quotes, backslashes and
 # line breaks split out; a substitution would be quadratic on a 200 KB command.
-acts_screen() {
-  local nc=0 nf=0 rc=1 t="${1:-}" o="$IFS"
+acts_screen() { _acts_screened "${1:-}"; }
+
+# acts_seen <text> -> 0 with ACTS_SEEN, a listed word the text names; push and tag only beside git.
+ACTS_SEEN=""
+acts_seen() { ACTS_SEEN=""; _acts_screened "${1:-}" seen && ACTS_SEEN="$_ACTS_WORD"; }
+
+_ACTS_WORD=""
+_acts_screened() {  # <text> [seen]
+  local nc=0 nf=0 rc=1 t="$1" o="$IFS"
   shopt -q nocasematch && nc=1
   shopt -s nocasematch
-  case "$t" in *session-poker*|*close-out*|*spawn-worktree*|*push*|*tag*) rc=0 ;; *) [[ "$t" =~ $ACTS_HOST_RE ]] && rc=0 ;; esac
+  _acts_listed "$t" "${2:-}" && rc=0
   if [ "$rc" = 1 ]; then
     case "$t" in
       *[\\\'\"]*)
@@ -175,11 +195,24 @@ acts_screen() {
         set -- $t
         IFS=""; t="$*"; IFS="$o"
         [ "$nf" = 1 ] || set +f
-        case "$t" in *session-poker*|*close-out*|*spawn-worktree*|*push*|*tag*) rc=0 ;; *) [[ "$t" =~ $ACTS_HOST_RE ]] && rc=0 ;; esac ;;
+        _acts_listed "$t" "${2:-}" && rc=0 ;;
     esac
   fi
   [ "$nc" = 1 ] || shopt -u nocasematch
   return "$rc"
+}
+_acts_listed() {  # <text> [seen] -> 0 with _ACTS_WORD; with seen, push and tag count only beside git
+  _ACTS_WORD=""
+  case "$1" in
+    *session-poker*) _ACTS_WORD=session-poker.sh ;;
+    *close-out*) _ACTS_WORD=close-out.sh ;;
+    *spawn-worktree*) _ACTS_WORD=spawn-worktree.sh ;;
+    *)
+      if [[ "$1" =~ $ACTS_HOST_RE ]]; then _ACTS_WORD="${BASH_REMATCH[2]}"
+      elif [ -n "$2" ] && ! [[ "$1" =~ $ACTS_GIT_RE ]]; then return 1
+      else case "$1" in *push*) _ACTS_WORD=push ;; *tag*) _ACTS_WORD=tag ;; *) return 1 ;; esac
+      fi ;;
+  esac
 }
 
 # acts_call <segment-line> -> 0 with ACTS_SCRIPT, ACTS_VERB, ACTS_ARGS (US-joined) for a bionic command file, its
@@ -335,23 +368,80 @@ _acts_host() {
   _ACTS_NAME="leaves the machine"; _ACTS_OBJECT="${GIT_ARGV_REST:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//"$GIT_ARGV_US"/ }"
 }
 
+# _acts_unread <segment-line>: 0 for text the reader marked unread, a program word or git subcommand an expansion
+# makes, or a git alias defined here, when acts_seen sees a word in it (else in the command).
+_acts_unread() {
+  local w u="$GIT_ARGV_US"
+  _ACTS_NAME=""; _ACTS_OBJECT=""
+  case "$1" in
+    "$GIT_ARGV_RS"*)
+      w="${1%%"$u"*}"; _acts_launch "${w#"$GIT_ARGV_RS"}" "${1#*"$u"}" || return 1
+      acts_seen "${1#*"$u"}" || return 1 ;;
+    *)
+      _git_argv_skip "$1"
+      w="${GIT_ARGV_REST%%"$u"*}"
+      case "${w##*/}" in
+        *[\$\`]*) ;;
+        git)
+          if git_argv_parse "$1"; then
+            case "$GIT_SUB" in
+              *[\$\`]*) ;;
+              config) case "$u$GIT_ARGS" in *"${u}alias."*) ;; *) return 1 ;; esac ;;
+              *) case "$u$GIT_ARGV_REST$u" in *"$u-c${u}alias."*|*"$u-calias."*|*"$u--config-env${u}alias."*) ;; *) return 1 ;; esac ;;
+            esac
+          else return 1
+          fi ;;
+        *) return 1 ;;
+      esac
+      acts_seen "$_ACTS_CMD" || return 1 ;;
+  esac
+  _ACTS_NAME="not read whole"; _ACTS_OBJECT="$ACTS_SEEN"
+}
+
+# _acts_var <segment-line> -> _ACTS_LINE, a program word `$NAME` the command assigns once a plain value read as it.
+_ACTS_LINE=""
+_acts_var() {
+  local w n v re
+  _ACTS_LINE="$1"
+  _git_argv_skip "$1"
+  w="${GIT_ARGV_REST%%"$GIT_ARGV_US"*}"
+  case "$w" in '$'[A-Za-z_]*|'${'[A-Za-z_]*'}') ;; *) return 0 ;; esac
+  n="${w#\$}"; n="${n#\{}"; n="${n%\}}"
+  case "$n" in *[!A-Za-z0-9_]*) return 0 ;; esac
+  case "$_ACTS_CMD" in *"$n="*"$n="*) return 0 ;; esac
+  re="(^|[^A-Za-z0-9_])$n=([^[:space:];&|)]*)"
+  [[ "$_ACTS_CMD" =~ $re ]] || return 0
+  v="${BASH_REMATCH[2]}"; v="${v//[\'\"]/}"
+  case "$v" in ''|*[\$\`]*) return 0 ;; esac
+  _ACTS_LINE="$v${GIT_ARGV_REST#"$w"}"
+}
+
+# _acts_launch <program> <text> -> 1 when an interpreter's program holds no launch of its language.
+_acts_launch() {
+  local l="$1" re k
+  case "$1" in python*) l=python ;; node*|deno|bun) l=js ;; esac
+  while IFS="$ACTS_TAB" read -r k re; do [ "$k" != "$l" ] || { [[ "$2" =~ $re ]]; return; }; done <<< "$ACTS_LAUNCH"
+}
+
 # acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>` lines) and ACTS_SAY, the prompt; 1 none.
 # ACTS_UNKNOWN is the first `<file> <verb>` of a call whose verb has no row, whatever else asks.
+_ACTS_CMD=""
 acts_ask() {
   local line segs="${2-}" say="" have=" " g
-  ACTS_ASKS=""; ACTS_SAY=""; ACTS_UNKNOWN=""
+  ACTS_ASKS=""; ACTS_SAY=""; ACTS_UNKNOWN=""; _ACTS_CMD="${1:-}"
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
+    case "$line" in "$GIT_ARGV_RS"*) ;; '$'*|*"$GIT_ARGV_US"'$'*) _acts_var "$line"; line="$_ACTS_LINE" ;; esac
     if acts_call "$line"; then _acts_bionic || continue
     else
       _acts_git "$line"; g=$?
       [ "$g" != 2 ] || continue
-      [ "$g" = 0 ] || _acts_gh "$line" || _acts_host "$line" || continue
+      [ "$g" = 0 ] || _acts_gh "$line" || _acts_host "$line" || _acts_unread "$line" || continue
       acts_row "$_ACTS_NAME"
     fi
-    _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"
+    _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//$'\035'/ }"
     case "$have" in *" $_ACTS_NAME|$_ACTS_OBJECT "*) continue ;; esac
     have="$have$_ACTS_NAME|$_ACTS_OBJECT "
     ACTS_ASKS="${ACTS_ASKS:+$ACTS_ASKS

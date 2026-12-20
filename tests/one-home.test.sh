@@ -341,7 +341,9 @@ section "§SORTED: every verb that acts is sorted into ask, lead or free in one 
 # grant.sh adds later runs unasked, or its screen passes over a program grant.sh's screen names (s10, s11); a verb that
 # is the lead's alone, asks close among them, is let to a dispatched agent, a verb anyone may run is refused, or the
 # wall keeps a list of its own beside the table (s12 to s12c); the release prompt names no tag (s4e, s13); close-out
-# run's undo names no way back for a deleted branch, or calls a pushed tag one it takes down (s14).
+# run's undo names no way back for a deleted branch, or calls a pushed tag one it takes down (s14); a wrapped act asks
+# other than written plainly (s15); unread text naming a listed word passes or asks under another row (s16); a listed
+# word in text that runs nothing asks (s17); a wrapped command's segments lose a body or hold a heredoc's text (s18).
 OH_LIB="$REPO/payload/scripts/lib"
 oh_verbs() {  # <file> -> the labels of each top-level `case "$VERB"` or `case "${1:-}"` table, one per line
   awk '/^case "\$(VERB|\{1:-\})" in/ { t = 1; next } t && /^esac/ { t = 0 }
@@ -415,7 +417,7 @@ echo a 2>&1 | head => echo~a|head
 git commit -F <msg.txt => git~commit~-F
 echo 2 >f => echo~2
 echo "a>b" c => echo~a>b~c
-cat <(echo hi) => cat~(echo~hi)'
+cat <(echo hi) => echo~hi|cat~<(echo hi)'
 while IFS= read -r oh_l; do
   expect_eq "(s8) the scanner reads no redirection as a word: ${oh_l%% => *}" "${oh_l##* => }" "$(oh_argv "${oh_l%% => *}")"
 done <<< "$oh_rows"
@@ -491,6 +493,70 @@ expect_eq "(s14) close-out run stays free, and its undo puts a deleted branch ba
   "$(bash -c '. "$1/acts.sh" && acts_row "close-out.sh run" && printf "%s|%s" "$ACTS_KIND" "$ACTS_UNDO"' _ "$OH_LIB" | awk -F'|' '{
     printf "%s|%s|%s|%s", $1, (index($2, "so one command each puts it back; git branch <name> <its commit>;") ? "yes" : "no"),
       (index($2, "a pushed tag is taken down only by the person") ? "yes" : "no"), (index($2, ".bionic/tmp held nothing kept") ? "yes" : "no") }')"
+oh_act() {  # <command> -> the acts and objects acts_ask puts to the person, or free
+  local s; s="$(oh_ask "$1")"
+  case "$s" in free\|*) printf free; return 0 ;; esac
+  s="${s#ask|bionic asks before this command runs: }"; printf '%s' "${s%%. Yes runs it once; No leaves it not run.|*}"
+}
+require_helpers oh_act
+OH_ACTS=('git push origin main' 'gh release create v1.0.0' 'gh pr merge 5' 'git tag v9 && git push origin --tags')
+oh_plain=""
+for oh_p in "${OH_ACTS[@]}"; do oh_plain="$oh_plain$(oh_act "$oh_p")|"; done
+expect_true "(s15) each act asks written plainly, its words and object read: $oh_plain" \
+  test "$(printf '%s' "$oh_plain" | /usr/bin/grep -o 'free' | /usr/bin/grep -c .)" -eq 0 -a "${#oh_plain}" -gt 120
+OH_WRAPS=('out=$(@ 2>&1)' 'echo `@`' 'echo "$(@)"' 'diff <(@) /dev/null' 'echo hi | tee >(@)' 'f() { @; }; f'
+  'function f { @; }; f' 'case x in x) @ ;; esac' 'case "$k" in (a|b) echo a ;; *) @ ;; esac' 'bash <<< "@"'
+  $'bash <<\'EOF\'\n@\nEOF' 'echo "@" | bash' 'printf "%s\n" "@" | sh' 'out=$(echo "$(@)")' 'bash -c '"'"'x=$(@)'"'"''
+  $'cat <<EOF\n$(@)\nEOF' 'echo ${x:-$(@)}' 'echo hi >"$(@)"' 'x=$(f() { @; }; f)' 'n=$((1 << 2)); @'
+  'x=`echo \`@\``' $'git commit -m "$(cat <<\'EOF\'\nfix\nEOF\n)"\n@')
+for oh_w in "${OH_WRAPS[@]}"; do
+  oh_got=""
+  for oh_p in "${OH_ACTS[@]}"; do oh_got="$oh_got$(oh_act "${oh_w//@/$oh_p}")|"; done
+  expect_eq "(s15) wrapped as ${oh_w//$'\n'/⏎}, each act asks as it does written plainly" "$oh_plain" "$oh_got"
+done
+OH_UNREAD='run a command bionic could not read whole, which names'
+while IFS= read -r oh_l; do
+  oh_f="${oh_l%% => *}"; oh_f="${oh_f//\\n/$'\n'}"; oh_w="${oh_l##* => }"
+  case "$oh_w" in free) oh_n=s17 ;; =*) oh_n=s16; oh_w="$(oh_act "${oh_w#=}")" ;; *) oh_n=s16; oh_w="$OH_UNREAD: $oh_w" ;; esac
+  expect_eq "($oh_n) ${oh_l%% => *} asks as its row says" "$oh_w" "$(oh_act "$oh_f")"
+done <<'OHROWS'
+git -c alias.p=push p origin main => push
+$GIT push origin main => push
+sub=push; git $sub origin main => push
+git show HEAD:push.sh | bash => push
+bash -c "bash -c \"bash -c 'git push origin main'\"" => push
+python3 -c 'import subprocess; subprocess.run(["git","push"])' => push
+python3 -c 'import os; os.system("gh release create v1")' => gh
+node -e 'require("child_process").execSync("git push origin main")' => push
+perl -e 'system("git", "tag", "v9")' => tag
+ruby -e 'system("gh pr merge 5")' => gh
+python3 - <<'EOF'\nimport os\nos.system("git push origin main")\nEOF => push
+G=git; $G push origin main => =git push origin main
+G=/usr/bin/grep; $G -n "git push" notes.md => free
+python3 - <<'EOF'\np = "notes.md"; s = open(p).read()\ns = s.replace("git push", "gh pr merge 5 and bash hooks/session-poker.sh")\nEOF => free
+python3 -c 'import subprocess; subprocess.run(["ls", "-l"])' => free
+git commit -m "$(cat <<'EOF'\nfix: git push origin main is read\nEOF\n)" => free
+git log --grep 'git push origin main' => free
+echo "git push origin main" => free
+x=$(git rev-parse HEAD) => free
+n=$(git status --porcelain | wc -l) => free
+out=$(bash hooks/session-poker.sh tick 2>&1) => free
+f() { echo hi; }; f => free
+case "$k" in push) echo p ;; tag|gh) echo t ;; esac => free
+cat <<EOF\ngit push origin main\nEOF => free
+cat <<'EOF'\n$(git push origin main)\nEOF => free
+diff <(git log -1) <(git show -s) => free
+echo '$(git push origin main) `git tag v9`' => free
+node -e 'const a = []; a.push(1)' => free
+git tag -l | python3 -c 'import sys; print(len(sys.stdin.read()))' => free
+git status # ; git push origin main => free
+bash <<'EOF'\necho "git push origin main"\nEOF => free
+echo $((1 + 2)) push => free
+git push --dry-run origin main => free
+OHROWS
+expect_eq "(s18) the reader makes a segment of each body the shell runs, before the one holding it; a heredoc's text is none" \
+  'git~log~-1|date|echo~$(git log -1)~`date`;cat|git~status' \
+  "$(oh_argv 'echo "$(git log -1)" `date`');$(oh_argv $'cat <<EOF\ngit push origin main\nEOF\ngit status')"
 
 section "§WHEN-TESTS-RUN: one source block states when a test runs, and no other page states it or the rule it replaced"
 # fails-when: a sentence of the rule is spelled in a source other than its block, a page that needs the rule does not

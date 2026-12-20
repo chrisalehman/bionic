@@ -1,8 +1,8 @@
 # git-argv.sh — read a Bash command line as the shell splits it, for every wall that asks whether
-# a command runs `git <something>`. Heredoc bodies come off first; the rest splits into segments at
-# the operators outside quotes, one argv each; prefixes before argv[0] come off (_git_argv_skip);
-# runner strings are re-read (git_argv_expand). Quotes are honoured, never deleted, and a command
-# is classed by argv position, never by substring. A wall that cannot load this file refuses.
+# a command runs `git <something>`. Each body the shell runs is a segment, one argv each; heredoc
+# bodies are none; prefixes before argv[0] come off (_git_argv_skip); text a shell is handed is
+# re-read (git_argv_expand). Quotes are honoured, never deleted, and a command is classed by argv
+# position, never by substring. A wall that cannot load this file refuses.
 # Bash 3.2: token lists travel as US-separated (\037) strings.
 
 if [ -n "${GIT_ARGV_LIB_LOADED:-}" ]; then
@@ -11,6 +11,7 @@ fi
 GIT_ARGV_LIB_LOADED=1
 
 GIT_ARGV_US=$'\037'
+GIT_ARGV_RS=$'\036'
 
 # git_argv_split_on / _off: IFS=US with globbing off around one `set --`, then both restored.
 _GIT_ARGV_SAVED_IFS=""; _GIT_ARGV_SAVED_F=0
@@ -36,245 +37,267 @@ git_argv_words() {
   [ ${#GIT_ARGV_WORDS[@]} -gt 0 ]
 }
 
-# The scanner: one awk process per command, in a quoted heredoc so apostrophes are safe.
+# The scanner: one awk process per command, in a quoted heredoc so apostrophes are safe. A substitution's body is read
+# at a level of its own and prints first, as bash runs it. With GIT_ARGV_FED set, a line carries after RS (\036) what
+# its segment reads on its input: `<text`, or `|` and the line piping into it. A newline in a word is GS (\035).
 GIT_ARGV_AWK=""
 IFS= read -r -d '' GIT_ARGV_AWK <<'GITARGVAWK' || true
 BEGIN {
-  US = sprintf("%c", 31)
-  cmd = ENVIRON["GIT_ARGV_CMD"]
-  gsub(US, " ", cmd)
-  gsub(/\r/, "", cmd)
-
-  # ---- 1. remove heredoc bodies -------------------------------------------
-  # A body is everything after a `<<TAG` line up to the line that is exactly
-  # TAG (leading whitespace tolerated, which also covers `<<-`). Several
-  # heredocs may open on one line; they close in the order they opened, so the
-  # tags are a queue.
-  n = split(cmd, L, "\n")
-  body = ""
-  qn = 0
-  qi = 0
-  for (i = 1; i <= n; i++) {
-    line = L[i]
-    if (qi < qn) {
-      t = line
-      sub(/^[ \t]+/, "", t)
-      sub(/[ \t]+$/, "", t)
-      if (t == TAG[qi + 1]) {
-        qi++
-        if (qi >= qn) { qn = 0; qi = 0 }
-      }
-      continue
-    }
-    s = strip_heredoc_openers(line)
-    body = body s "\n"
-  }
-
-  # ---- 2. segments and argv words -----------------------------------------
-  tok = ""
-  have = 0
-  seg = ""
-  segn = 0
-  gdepth = 0
+  US = sprintf("%c", 31); RSC = sprintf("%c", 30); GSC = sprintf("%c", 29); FSC = sprintf("%c", 28)
+  FEDOUT = (ENVIRON["GIT_ARGV_FED"] != "")
+  body = ENVIRON["GIT_ARGV_CMD"]
+  gsub(US, " ", body); gsub(RSC, " ", body); gsub(FSC, " ", body); gsub(GSC, "\n", body)
+  gsub(/\r/, "", body)
   Ln = length(body)
-  i = 1
-  while (i <= Ln) {
-    c = substr(body, i, 1)
-
-    if (c == "\\") {
-      nx = substr(body, i + 1, 1)
-      if (nx == "" || nx == "\n") { i += 2; continue }
-      tok = tok nx
-      have = 1
-      i += 2
-      continue
-    }
-
-    if (c == "'") {
-      j = index(substr(body, i + 1), "'")
-      if (j == 0) { tok = tok substr(body, i + 1); have = 1; break }
-      tok = tok substr(body, i + 1, j - 1)
-      have = 1
-      i = i + j + 1
-      continue
-    }
-
-    if (c == "\"") {
-      i++
-      while (i <= Ln) {
-        c2 = substr(body, i, 1)
-        if (c2 == "\\") {
-          n2 = substr(body, i + 1, 1)
-          if (n2 == "\n") { i += 2; continue }
-          tok = tok n2
-          i += 2
-          continue
-        }
-        if (c2 == "\"") { i++; break }
-        tok = tok c2
-        i++
-      }
-      have = 1
-      continue
-    }
-
-    # A redirection is no word of the segment: its operator, a file descriptor
-    # before it and its target come off (`git push origin main 2>&1 >log` yields
-    # `main`). A process substitution, `<(` or `>(`, stays a word as it was.
-    nx = substr(body, i + 1, 1)
-    if ((c == "<" || c == ">" || (c == "&" && nx == ">")) && nx != "(") {
-      if (have && tok ~ /^[0-9]+$/) { tok = ""; have = 0 }
-      else if (have) { seg = flush_tok(seg, tok, segn); segn++; tok = ""; have = 0 }
-      i = redir_end(i)
-      continue
-    }
-
-    # Word separators.
-    if (c == " " || c == "\t" || c == "<" || c == ">") {
-      if (have) { seg = flush_tok(seg, tok, segn); segn++; tok = ""; have = 0 }
-      i++
-      continue
-    }
-
-    # Segment boundaries.
-    if (c == "\n" || c == ";" || c == "&" || c == "|") {
-      if (have) { seg = flush_tok(seg, tok, segn); segn++; tok = ""; have = 0 }
-      if (segn) { print seg }
-      seg = ""
-      segn = 0
-      i++
-      continue
-    }
-
-    # GROUPING PARENTHESES are boundaries too (R-12). `(git push origin main)`
-    # is a subshell whose first word is `git`, and bash needs no space after
-    # the paren — so unless the paren ends a segment here, the token reads
-    # `(git` and no wall recognises it. A `(` preceded by `$`, `<` or `>` is
-    # NOT grouping: it opens a command substitution or a process substitution,
-    # which stay out of scope, so their closing `)` (depth 0) stays a
-    # character and `$(git push origin main)` keeps reading as one word.
-    if (c == "(" && !have) {
-      pv = (i > 1 ? substr(body, i - 1, 1) : "")
-      if (pv != "$" && pv != "<" && pv != ">") {
-        if (segn) { print seg }
-        seg = ""; segn = 0; gdepth++
-        i++
-        continue
-      }
-    }
-    if (c == ")" && gdepth > 0) {
-      if (have) { seg = flush_tok(seg, tok, segn); segn++; tok = ""; have = 0 }
-      if (segn) { print seg }
-      seg = ""; segn = 0; gdepth--
-      i++
-      continue
-    }
-
-    tok = tok c
-    have = 1
-    i++
-  }
-  if (have) { seg = flush_tok(seg, tok, segn); segn++ }
-  if (segn) { print seg }
+  LV = 0; HN = 0; HR = 0; OBN = 0
+  level(0, "")
+  scan(1)
+  word(); endseg()
+  while (HR < HN) HB[++HR] = ""
+  flush_out()
   exit 0
 }
 
-# Finds every heredoc opener on ONE line, appends its tag to the TAG queue, and
-# returns the line with the openers removed — so the tag never survives as a
-# phantom argv word (`cat <<NOTE` is `cat`).
-#
-# Quote state matters: `echo "see <<EOF for the format"` holds text, not an opener, and a phantom body would swallow
-# every line after it. This reads as cmd-class.sh:heredoc_tag does, kept apart so no wall gains a load path; it
-# collects EVERY opener on the line, since heredocs close in the order they opened.
-#
-# A here-STRING (<<<) has no body. It becomes whitespace so its third angle
-# bracket cannot look like a tag introducer; the operand stays a word.
-function strip_heredoc_openers(s,   i, L, c, q, j, t, ch, out) {
-  L = length(s)
-  q = ""
-  out = ""
-  i = 1
-  while (i <= L) {
-    c = substr(s, i, 1)
-    if (q != "") {
-      out = out c
-      if (c == q) { q = "" }
-      else if (c == "\\" && q == "\"") { i++; out = out substr(s, i, 1) }
-      i++
-      continue
-    }
-    if (c == "'" || c == "\"") { q = c; out = out c; i++; continue }
-    if (c == "\\") { out = out c; i++; out = out substr(s, i, 1); i++; continue }
-    if (c == "<" && substr(s, i + 1, 1) == "<") {
-      if (substr(s, i + 2, 1) == "<") { out = out "   "; i += 3; continue }
-      j = i + 2
-      if (substr(s, j, 1) == "-") j++
-      while (substr(s, j, 1) == " " || substr(s, j, 1) == "\t") j++
-      ch = substr(s, j, 1)
-      if (ch == "'" || ch == "\"") j++
-      t = ""
-      while (j <= L) {
-        c = substr(s, j, 1)
-        if (c ~ /[A-Za-z0-9_]/) { t = t c; j++ } else break
-      }
-      if (t != "") {
-        if ((ch == "'" || ch == "\"") && substr(s, j, 1) == ch) j++
-        qn++
-        TAG[qn] = t
-        out = out " "
-        i = j
-        continue
-      }
-      out = out "<"
-      i++
-      continue
-    }
-    out = out c
-    i++
-  }
-  return out
+function level(lv, ends) {
+  T[lv] = ""; H[lv] = 0; SG[lv] = ""; SN[lv] = 0; GD[lv] = 0; CS[lv] = ""; DR[lv] = 0; HS[lv] = 0
+  FE[lv] = ""; FK[lv] = 0; AD[lv] = 0; PD[lv] = 0; PP[lv] = ""; LS[lv] = ""; OP[lv] = 1; CL[lv] = ends
 }
 
-# redir_end(i): the index after the redirection that starts at i, past its target word
-# (quotes, backslashes and a substitution's parentheses kept whole), or past `&n` and `&-`
-# of a descriptor copy, which has none.
-function redir_end(i,   c, j, d) {
-  if (substr(body, i, 1) == "&") i++
-  while ((c = substr(body, i, 1)) == "<" || c == ">" || c == "|") i++
-  if (substr(body, i, 1) == "&") {
-    i++
-    if (substr(body, i, 1) ~ /[0-9-]/) {
-      while (substr(body, i, 1) ~ /[0-9-]/) i++
-      return i
-    }
-  }
-  while ((c = substr(body, i, 1)) == " " || c == "\t") i++
-  d = 0
+function nested(i, ends,   j) {
+  level(++LV, ends)
+  j = scan(i)
+  word(); endseg()
+  LV--
+  return j
+}
+
+# scan(i) -> the index past this level's close. CS holds the open cases: h (header), p (patterns) or c (an arm).
+function scan(i,   c, nx, j, k, top, cl) {
+  cl = CL[LV]
   while (i <= Ln) {
-    c = substr(body, i, 1)
-    if (c == "\\") { i += 2; continue }
-    if (c == "'") { j = index(substr(body, i + 1), "'"); i = (j ? i + j + 1 : Ln + 1); continue }
-    if (c == "\"") {
-      for (i++; i <= Ln && substr(body, i, 1) != "\""; i += (substr(body, i, 1) == "\\" ? 2 : 1)) ;
-      i++
+    c = substr(body, i, 1); nx = substr(body, i + 1, 1)
+    top = substr(CS[LV], length(CS[LV]))
+    if (c == "\\") {
+      if (nx == "`" && cl == "\\`") return i + 2
+      if (nx == "`" && cl == "`") { j = nested(i + 2, "\\`"); addraw(i, j); i = j; continue }
+      if (nx != "" && nx != "\n") { T[LV] = T[LV] nx; H[LV] = 1 }
+      i += 2; continue
+    }
+    if (c == "'") {
+      for (j = i + 1; j <= Ln && substr(body, j, 1) != "'"; j++) ;
+      T[LV] = T[LV] substr(body, i + 1, j - i - 1); H[LV] = 1; i = j + 1; continue
+    }
+    if (c == "\"") { i = dq(i + 1); H[LV] = 1; continue }
+    if (c == "`") {
+      if (cl == "`") return i + 1
+      j = nested(i + 1, "`"); addraw(i, j); i = j; continue
+    }
+    if (c == "$" && nx == "(") { i = subst(i, 1); continue }
+    if (c == "#" && !H[LV]) { while (i <= Ln && substr(body, i, 1) != "\n") i++; continue }
+    if ((c == "<" || c == ">") && nx == "(") { j = nested(i + 2, ")"); addraw(i, j); i = j; continue }
+    if (c == "<" || c == ">" || (c == "&" && nx == ">")) { i = redir(i); continue }
+    if (c == " " || c == "\t") { word(); i++; continue }
+    if (c == "\n") {
+      word()
+      if (top != "h" && top != "p") endseg()
+      i = bodies(i + 1); continue
+    }
+    if (c == ";") {
+      word()
+      if (top == "h" || top == "p") { i++; continue }
+      if (top == "c" && (nx == ";" || nx == "&")) {
+        endseg(); casetop("p"); i += 2
+        if (nx == ";" && substr(body, i, 1) == "&") i++
+        continue
+      }
+      endseg(); i++; continue
+    }
+    if (c == "|") {
+      word()
+      if (top == "p") { i++; continue }
+      if (nx == "|") { endseg(); i += 2; continue }
+      endseg(); PP[LV] = LS[LV]; i++
+      if (substr(body, i, 1) == "&") i++
       continue
     }
-    if (c == "(") d++
-    else if (c == ")") { if (d == 0) break; d-- }
-    else if (d == 0 && (c == " " || c == "\t" || c == "\n" || c == ";" || c == "&" || c == "|" || c == "<" || c == ">")) break
-    i++
+    if (c == "&") { word(); endseg(); i += (nx == "&" ? 2 : 1); continue }
+    if (c == "(") {
+      if (top == "p") { if (H[LV]) { T[LV] = T[LV] c; PD[LV]++ } i++; continue }
+      for (j = i + 1; substr(body, j, 1) == " " || substr(body, j, 1) == "\t"; j++) ;
+      if (substr(body, j, 1) == ")" && fname()) { i = j + 1; continue }
+      if (H[LV]) { if (T[LV] ~ /=$/) AD[LV]++; T[LV] = T[LV] c; i++; continue }
+      if (nx == "(" && (k = arith_end(i))) { subs_in(i + 2, k - 2); i = k; continue }
+      endseg(); GD[LV]++; i++; continue
+    }
+    if (c == ")") {
+      if (top == "p") {
+        if (PD[LV]) { T[LV] = T[LV] c; PD[LV]--; i++; continue }
+        T[LV] = ""; H[LV] = 0; SG[LV] = ""; SN[LV] = 0; OP[LV] = 1; casetop("c"); i++; continue
+      }
+      if (AD[LV]) { T[LV] = T[LV] c; AD[LV]--; i++; continue }
+      if (GD[LV] || cl == ")") {
+        word(); endseg()
+        if (!GD[LV]) return i + 1
+        GD[LV]--; i++; continue
+      }
+    }
+    T[LV] = T[LV] c; H[LV] = 1; i++
   }
   return i
 }
 
-# Appends one token to the accumulating segment. A token can carry a newline
-# (it came out of a quoted span); the output format is one segment per line, so
-# fold it to a space.
-function flush_tok(acc, t, count,   US2) {
-  US2 = sprintf("%c", 31)
-  gsub(/\n/, " ", t)
-  if (count == 0) { return t }
-  return acc US2 t
+function dq(i,   c, j) {
+  while (i <= Ln) {
+    c = substr(body, i, 1)
+    if (c == "\\") { if (substr(body, i + 1, 1) != "\n") T[LV] = T[LV] substr(body, i + 1, 1); i += 2; continue }
+    if (c == "\"") return i + 1
+    if (c == "$" && substr(body, i + 1, 1) == "(") { i = subst(i, 1); continue }
+    if (c == "`") { j = nested(i + 1, "`"); addraw(i, j); i = j; continue }
+    T[LV] = T[LV] c; i++
+  }
+  return i
+}
+
+function subst(i, keep,   j) {
+  if (substr(body, i + 2, 1) == "(" && (j = arith_end(i + 1))) subs_in(i + 3, j - 2)
+  else j = nested(i + 2, ")")
+  if (keep) addraw(i, j)
+  return j
+}
+function addraw(a, b) { T[LV] = T[LV] substr(body, a, b - a); H[LV] = 1 }
+
+# arith_end(p) -> the index past the `))` of the `((` at p when it is arithmetic, else 0.
+function arith_end(p,   d, k, q, c) {
+  d = 0; q = 0
+  for (k = p; k <= Ln; k++) {
+    c = substr(body, k, 1)
+    if (c == "(") d++
+    else if (c == ")") { if (--d == 1) q = k; if (!d) break }
+  }
+  return (!d && q == k - 1) ? k + 1 : 0
+}
+
+function subs_in(a, b,   c) {
+  while (a < b && a <= Ln) {
+    c = substr(body, a, 1)
+    if (c == "\\") a += 2
+    else if (c == "`") a = nested(a + 1, "`")
+    else if (c == "$" && substr(body, a + 1, 1) == "(") a = subst(a, 0)
+    else a++
+  }
+}
+
+# fname() -> 1 when the `()` at hand ends a function's name, which comes off.
+function fname(   nm) {
+  nm = "^[A-Za-z_][A-Za-z0-9_.:-]*$"
+  if (H[LV]) { if (T[LV] !~ nm) return 0; T[LV] = ""; H[LV] = 0; FK[LV] = 0; return 1 }
+  if (SN[LV] == 1 && SG[LV] ~ nm) { SG[LV] = ""; SN[LV] = 0; OP[LV] = 1; return 1 }
+  return SN[LV] == 0
+}
+
+function casetop(m) { CS[LV] = substr(CS[LV], 1, length(CS[LV]) - 1) m }
+
+# word(): a redirection's target and a case's patterns come off; a here-string's text is what its segment reads.
+function word(   w, top) {
+  if (!H[LV]) return
+  w = T[LV]; T[LV] = ""; H[LV] = 0
+  if (DR[LV]) { DR[LV] = 0; return }
+  if (HS[LV]) { HS[LV] = 0; FE[LV] = "<" w; return }
+  top = substr(CS[LV], length(CS[LV]))
+  if (top == "p") { if (w == "esac") casetop(""); return }
+  if (top == "h") { addw(w); if (w == "in" && SN[LV] >= 3) { endseg(); casetop("p") } return }
+  if (FK[LV]) { FK[LV] = 0; return }
+  if (OP[LV]) {
+    if (w == "case") { endseg(); addw(w); CS[LV] = CS[LV] "h"; return }
+    if (w == "esac" && top == "c") { endseg(); casetop(""); return }
+    if (w == "function") { endseg(); FK[LV] = 1; return }
+    if (w !~ /^(\{|!|then|else|elif|do|if|while|until|time)$/) OP[LV] = 0
+  }
+  addw(w)
+}
+function addw(w) { gsub(/\n/, GSC, w); SG[LV] = (SN[LV]++ ? SG[LV] US w : w) }
+
+function endseg(   line, f) {
+  if (SN[LV]) {
+    line = SG[LV]
+    if (FEDOUT) {
+      f = (FE[LV] != "" ? FE[LV] : (PP[LV] != "" ? "|" PP[LV] : ""))
+      if (f != "") { gsub(/\n/, GSC, f); line = line RSC f }
+    }
+    LS[LV] = line
+    if (HR < HN || OBN) OB[++OBN] = line
+    else print line
+  }
+  SG[LV] = ""; SN[LV] = 0; FE[LV] = ""; PP[LV] = ""; DR[LV] = 0; HS[LV] = 0; OP[LV] = 1; FK[LV] = 0
+}
+
+# redir(i) -> the index past a redirection's operator; a copy (`>&2`) has no target, a heredoc's tag is taken.
+function redir(i,   c, j, t, q) {
+  if (H[LV] && (T[LV] ~ /^[0-9]+$/ || T[LV] ~ /^\{[A-Za-z_][A-Za-z0-9_]*\}$/)) { T[LV] = ""; H[LV] = 0 }
+  else word()
+  if (substr(body, i, 3) == "<<<") { HS[LV] = 1; return i + 3 }
+  if (substr(body, i, 2) == "<<") {
+    i += 2; q = 0; t = ""
+    HD[HN + 1] = (substr(body, i, 1) == "-"); if (HD[HN + 1]) i++
+    while ((c = substr(body, i, 1)) == " " || c == "\t") i++
+    while (i <= Ln) {
+      c = substr(body, i, 1)
+      if (c == "'" || c == "\"") {
+        for (j = i + 1; j <= Ln && substr(body, j, 1) != c; j++) ;
+        t = t substr(body, i + 1, j - i - 1); q = 1; i = j + 1; continue
+      }
+      if (c == "\\") { t = t substr(body, i + 1, 1); q = 1; i += 2; continue }
+      if (index(" \t\n;&|<>()", c)) break
+      t = t c; i++
+    }
+    if (t == "" && !q) return i
+    HT[++HN] = t; HQ[HN] = q; HB[HN] = ""; FE[LV] = "<" FSC HN FSC
+    return i
+  }
+  if (substr(body, i, 1) == "&") i++
+  while ((c = substr(body, i, 1)) == "<" || c == ">" || c == "|") i++
+  if (substr(body, i, 1) == "&") {
+    i++
+    if (substr(body, i, 1) ~ /[0-9-]/) { while (substr(body, i, 1) ~ /[0-9-]/) i++; return i }
+  }
+  DR[LV] = 1
+  return i
+}
+
+# bodies(i) -> the index past the heredoc bodies at i, each to the line that is its tag, as bash reads them.
+function bodies(i,   k, s, e, t, hit, ls) {
+  if (HR >= HN) return i
+  while (HR < HN) {
+    k = ++HR; s = i; hit = 0
+    while (i <= Ln) {
+      ls = i
+      for (e = i; e <= Ln && substr(body, e, 1) != "\n"; e++) ;
+      t = substr(body, i, e - i)
+      if (HD[k]) sub(/^\t+/, "", t)
+      i = e + 1
+      if (t == HT[k]) { hit = 1; break }
+    }
+    HB[k] = hit ? substr(body, s, ls - s) : substr(body, s)
+    if (!HQ[k]) subs_text(HB[k])
+    gsub(/\n/, GSC, HB[k])
+  }
+  flush_out()
+  return i
+}
+
+function subs_text(s,   ob, oln) { ob = body; oln = Ln; body = s; Ln = length(s); subs_in(1, Ln + 1); body = ob; Ln = oln }
+
+function flush_out(   n, line, out, a, b) {
+  for (n = 1; n <= OBN; n++) {
+    line = OB[n]; out = ""
+    while ((a = index(line, FSC))) {
+      b = index(substr(line, a + 1), FSC)
+      out = out substr(line, 1, a - 1) HB[substr(line, a + 1, b - 1) + 0]
+      line = substr(line, a + b + 1)
+    }
+    print out line
+  }
+  OBN = 0
 }
 GITARGVAWK
 
@@ -282,6 +305,7 @@ GITARGVAWK
 git_argv_segments() {
   GIT_ARGV_CMD="$1" awk "$GIT_ARGV_AWK"
 }
+_git_argv_fed_segments() { GIT_ARGV_FED=1 GIT_ARGV_CMD="$1" awk "$GIT_ARGV_AWK"; }
 
 # _git_argv_skip <segment-line> -> GIT_ARGV_REST, the segment from its real argv[0]; returns 0.
 # Openers and command-taking prefixes come off with their options (a value option with its value,
@@ -502,17 +526,19 @@ git_argv_parse() {
   return 0
 }
 
-# git_argv_inner <segment-line> -> prints the string a `sh -c`, `eval` or `env -S` segment runs, 0;
-# else 1.
+# git_argv_inner <segment-line> -> GIT_ARGV_INNER, 0: what `sh -c`, `eval`, `env -S` or a shell's input runs; 2: a
+# `<program> US <text>` it does not read; 1 else. A long line is cut only when it has RS: bash 3.2 cuts it slowly.
+GIT_ARGV_INNER=""
 git_argv_inner() {
-  local _b _out="" _n=0 _w
-
-  _git_argv_skip "$1"
+  local _b _out="" _n=0 _w _fed="" _seg="$1"
+  GIT_ARGV_INNER=""
+  case "$1" in *"$GIT_ARGV_RS"*) _seg="${1%%"$GIT_ARGV_RS"*}"; _fed="${1#*"$GIT_ARGV_RS"}" ;; esac
+  _git_argv_skip "$_seg"
   # A `;` in an env -S string is read as a separator: it can only find more commands.
   if [ -n "$GIT_ARGV_ENV_SPLIT" ]; then
     _out="$GIT_ARGV_ENV_SPLIT"
     [ -z "$GIT_ARGV_REST" ] || _out="$_out ${GIT_ARGV_REST//"$GIT_ARGV_US"/ }"
-    printf '%s' "$_out"
+    GIT_ARGV_INNER="$_out"
     return 0
   fi
   git_argv_words || return 1
@@ -527,13 +553,18 @@ git_argv_inner() {
           -c|-[!-]*c)
             shift
             [ $# -gt 0 ] || return 1
-            printf '%s' "$1"
+            GIT_ARGV_INNER="$1"
             return 0
             ;;
           -*) shift ;;
           *) return 1 ;;
         esac
       done
+      _git_argv_fed "$_fed"
+      case $? in
+        0) GIT_ARGV_INNER="$GIT_ARGV_FED_TEXT"; return 0 ;;
+        1) GIT_ARGV_INNER="$_b$GIT_ARGV_US$GIT_ARGV_FED_TEXT"; return 2 ;;
+      esac
       return 1
       ;;
     eval)
@@ -543,29 +574,84 @@ git_argv_inner() {
         if [ "$_n" -eq 0 ]; then _out="$_w"; else _out="$_out $_w"; fi
         _n=$((_n + 1))
       done
-      printf '%s' "$_out"
+      GIT_ARGV_INNER="$_out"
       return 0
+      ;;
+    python|python[0-9]*|node|nodejs|perl|ruby|php|osascript|deno|bun|lua|rscript|tclsh|pwsh)
+      shift
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          -c|-e|-E|-r|-p|--eval|--print|-[!-]*[ce]) GIT_ARGV_INNER="$_b$GIT_ARGV_US${2:-}"; return 2 ;;
+          -m) return 1 ;;
+          -) break ;;
+          -*) shift ;;
+          *) return 1 ;;
+        esac
+      done
+      _git_argv_fed "$_fed"
+      [ $? = 2 ] && return 1
+      GIT_ARGV_INNER="$_b$GIT_ARGV_US$GIT_ARGV_FED_TEXT"
+      return 2
       ;;
   esac
   return 1
 }
 
-# git_argv_expand <command> -> its segments plus those of runner strings inside, to depth 2.
+# _git_argv_fed <fed part> -> GIT_ARGV_FED_TEXT: 0 known (a heredoc, what echo, printf or cat pass); 1 unknown, the
+# upstream's words; 2 nothing fed.
+GIT_ARGV_FED_TEXT=""
+_git_argv_fed() {
+  local _up="${1#?}" _upfed="" _o="$IFS"
+  GIT_ARGV_FED_TEXT=""
+  case "${1:-}" in
+    "<"*) GIT_ARGV_FED_TEXT="$_up"; return 0 ;;
+    "|"*) ;;
+    *) return 2 ;;
+  esac
+  case "$_up" in *"$GIT_ARGV_RS"*) _upfed="${_up#*"$GIT_ARGV_RS"}"; _up="${_up%%"$GIT_ARGV_RS"*}" ;; esac
+  _git_argv_skip "$_up"
+  git_argv_words || return 2
+  set -- "${GIT_ARGV_WORDS[@]}"
+  cmd_word_fold "${1##*/}"
+  case "$CMD_WORD_FOLDED" in
+    echo)
+      shift
+      while [ $# -gt 0 ]; do case "$1" in -n|-e|-E|-ne|-en) shift ;; *) break ;; esac; done
+      IFS=' '; GIT_ARGV_FED_TEXT="$*"; IFS="$_o"
+      return 0 ;;
+    printf)
+      shift
+      [ "${1:-}" != -v ] || shift 2
+      IFS=$'\035'; GIT_ARGV_FED_TEXT="$*"; IFS="$_o"
+      return 0 ;;
+    cat)
+      if [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = - ]; }; then _git_argv_fed "$_upfed"; return; fi ;;
+  esac
+  GIT_ARGV_FED_TEXT="${_up//"$GIT_ARGV_US"/ }"
+  return 1
+}
+
+# git_argv_expand <command> -> its segments plus those of text a shell is handed, to depth 2. A line opening with RS
+# is text it did not read: `RS<program> US <text>`.
 git_argv_expand() {
   _git_argv_expand_at "$1" 0
 }
 
 _git_argv_expand_at() {
-  local _cmd="$1" _depth="$2" _line _inner
+  local _cmd="$1" _depth="$2" _line _inner _rc
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
-    printf '%s\n' "$_line"
-    if [ "$_depth" -lt 2 ]; then
-      _inner="$(git_argv_inner "$_line")" || continue
-      [ -n "$_inner" ] || continue
-      _git_argv_expand_at "$_inner" $((_depth + 1))
-    fi
-  done <<< "$(git_argv_segments "$_cmd")"
+    case "$_line" in *"$GIT_ARGV_RS"*) printf '%s\n' "${_line%%"$GIT_ARGV_RS"*}" ;; *) printf '%s\n' "$_line" ;; esac
+    git_argv_inner "$_line"
+    _rc=$?; _inner="$GIT_ARGV_INNER"
+    case "$_rc" in
+      0)
+        [ -n "$_inner" ] || continue
+        if [ "$_depth" -lt 2 ]; then _git_argv_expand_at "$_inner" $((_depth + 1))
+        else printf '%s%s%s%s\n' "$GIT_ARGV_RS" "${_line%%"$GIT_ARGV_US"*}" "$GIT_ARGV_US" "$_inner"; fi ;;
+      2) printf '%s%s\n' "$GIT_ARGV_RS" "$_inner" ;;
+    esac
+  done <<< "$(_git_argv_fed_segments "$_cmd")"
   return 0
 }
 

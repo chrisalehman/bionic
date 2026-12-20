@@ -27,6 +27,7 @@ A call is the person's when it is hard to undo, changes what the release contain
   - `gh pr create`: open a pull request on the host
   - `gh pr merge`: merge a pull request on the host
   - `leaves the machine`: run a command that changes something on the host
+  - `not read whole`: run a command bionic could not read whole, which names
   - `session-poker.sh release`: approve the release, push the working branch to the host and open its pull request, and once the host has merged it, make the version's tag at the merge and push it, of version
   - `session-poker.sh correction`: correct the release entry, so release carries the changed lines with no new approval
   - `session-poker.sh waive`: waive a failed review or criterion, so it counts as passed
