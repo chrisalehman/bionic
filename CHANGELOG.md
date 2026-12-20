@@ -8,6 +8,717 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
+## 2.13.0 — 2026-12-20
+
+This release tests each version of your code once, asks you less, and alerts you only when there is something to do.
+A finished task now merges on quick checks alone. The whole test suite runs in the background by adaptive batching:
+a whole run starts when no other test is running or waiting on the machine, and it covers every merge since the last
+whole run. So a batch is one merge on a quiet machine and several on a busy one, with no number to tune. If the queue
+never goes quiet, a whole run starts anyway once ten merged versions wait, and when the last build task has merged a
+whole run starts on that code whatever the queue holds. When a whole run is red it names the first merge that broke
+it and a fix is owed on top; nothing is reverted and no task is sent back. Only a version the whole suite passed can
+be released. Adaptive batching is the default. A new plan setting, `regression: yes | end | no`, keeps it (`yes`),
+runs the whole suite once at the end (`end`) or runs none (`no`). A command that changes something outside your
+machine asks you through Claude Code's own prompt, in every permission mode, and no code reads what you typed to find
+a yes. A shell, an interpreter or a program that runs its input asks too, unless bionic can show that what it is fed
+is harmless. A release asks once and names its tag. An alert names something you can do, and one you answered stays
+answered. One function reads a run's saved facts.
+
+One thing got worse, and you should know it before you upgrade. On the machine that built this release, a whole run
+of bionic's own suite on the released code took 1,969 seconds (32.8 minutes), against 1,846 seconds (30.8 minutes)
+for 2.12.0. That is 7 percent slower by the clock and more than twice the target of 900 seconds, though the tests do
+35 percent less work: 13,744 seconds of test time against 21,088. During that run no builder was open, one agent
+read files for the criteria's record, and the reviewer's single command waited on a permission prompt from 8:21:05 AM
+to 9:05 AM and so ran nothing during the run (8:21 to 8:53 AM). The cause is the test queue. In 2.12.0 a whole run
+took the machine once and ran about thirteen files at a time while every merge waited. Now each test file asks for
+its own turn and is judged by the machine's load. An earlier measure in this build, with nothing else running and
+before the queue was mended, took 2,265 seconds (37.8 minutes) with 12,588 seconds of work, and filled at about six
+files at a time.
+
+Whole runs that shared the machine with working agents took 65 to 180 minutes, over seven runs. In the three-hour one
+the agents' own tests used 45,944 of the 61,583 seconds of test time, so the wait was set by the agents' testing and
+not by the suite's length. The first run of all, made before the whole run took its turn in the queue, took 243
+minutes. In all, seventeen whole runs ended with a result, six green and eleven red, and one more was ended by
+hand. The whole suite first passed on the eighth, 98 of 98 files. The last red, three merges before the release, was
+one row of the queue's own tests, 97 of 98 files: a fault in the queue's turn rule, older than this release. The
+last two runs, on the last two versions, were green, and the last is the run on the released code. The whole runs
+of this build, the tasks planned and added, the criteria and the orchestrator's calls are the `run:` line of The
+landing numbers, folded from the run's log. That line counts tasks against the plan as you last approved it, so it
+reads 95 planned and none added. Of the 79 criteria, 76 are met and one, the tests' size, is waived by you. The two
+others not met are the whole run's time and the files over five minutes. Each of the three is stated in this entry
+beside 2.12.0's figure.
+
+**Tasks added after the plan's approval.** The plan held 42 tasks and forecast 8 fixes. 53 tasks were added, so
+the plan ended with 95. One more fix was opened on the last day and dropped on your ruling; it waits for the next
+release. Three of the added tasks came from the code review's first read, seven from its second, two from its third,
+four from its fourth and one from its fifth. The rest were added on the orchestrator's call or your ruling: reds the
+whole runs found, each mended by a small fix on top; what the hands-on trial showed; the prompt that held an
+unattended session; the setting for when the whole suite runs, and adaptive batching as its default; changes to the
+test queue; the guard that keeps a test off the host; a cut of the tests; and, last, the fix you ordered so that no
+question waits unseen. You approved the amended plan eight times, each time with the added tasks named.
+
+**The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
+tools`: `3683271 2782870 2102362 680508 30473` at `1a543e945`, the released 2.12.0, and `3700407 2758989 2082145 676844 30473`
+at `ea4b77a2a`, the last merge of the build. At that commit the program is 23,881 characters smaller than 2.12.0's:
+the executable code 20,217 smaller and the comments 3,664. The tests are 17,136 characters larger, not smaller:
+3,700,407 against 3,683,271. Six tasks took about 194,000 characters out of the tests, and the other tasks and fixes
+added more than that. A last pass cut 6,335 characters of tests, each cut shown to leave a test that catches the same
+fault, and you ruled that cutting stops there and the miss is stated. The approved plan states a net of 17,470 test
+characters added, so the release check allowed the tests up to 3,700,741, and 334 characters of that are unused.
+The reader of typed answers went whole, with its tests. In 2.12.0 its file held 17,536 characters of program and its
+test file 30,370; now there are none. The two changes that removed it and the code that called it took out, net,
+23,563 characters of program and 60,937 of tests. The code that existed only for each task's list of test files is
+gone with its tests too: the three changes that removed it took out, net, 75,798 characters of program and 70,202 of
+tests. These are counted as the size check counts, without whitespace, over the shell files each change touched.
+The tests' ceiling does not fall in this release: you waived the criterion that asked for it. The plan set out to
+put it below 2.12.0's 3,683,271; the tests ended at 3,700,407, above it, so no lower ceiling can be written, and
+`tests/lib/size.ceiling` is left as it was. Once this release is the last one, the next release is held to this
+release's own counts: the tests at 3,700,407 and the comments at 676,844, against 2.12.0's 680,508.
+
+**The times.** On the same machine, 15 files at a time allowed.
+
+| Measure | 2.12.0 | 2.13.0, the released code | 2.13.0 earlier, before the queue was mended |
+|---|---|---|---|
+| The whole run | 100 of 100 files, 1,846 s of wall time, 21,088 s of work | 98 of 98 files, 1,969 s of wall time, 13,744 s of work | 98 of 98 files, 2,265 s of wall time, 12,588 s of work |
+| What else ran on the machine | nothing: the whole run held the machine and every merge waited | no builder; one agent reading files; one command waiting at a prompt, which ran nothing | nothing |
+| Files at a time, on average | about 13, by a reading of the queue's records | 7.0, the work divided by the wall time | 5.5, at most 12 |
+| Files over ten minutes in it | 10, the slowest `pr-route-2` at 1,456 s | 2: `time-target` at 823 s and `watch-wake` at 647 s | none, the slowest `session-poker-5` at 533 s |
+| Files over five minutes in it | 25 | 16 | 14, and the timed file run apart, 351 s |
+| A whole run beside working agents | not measured: no merge ran during a whole run | 65 to 180 minutes over seven runs, earlier in the build | |
+| A task, ready to merged | median 10.8 min | median 1.2 min | |
+
+**Issues.** This release closes 172 (a prompt raised for an agent's command stopped the agent unseen). Issues 171
+(guard the push itself, not the text of the command that might run it) and 173 (a plan with no setting for when the
+whole suite runs is read two ways) stay open, for the next release.
+
+**What this release does not do yet**, beside the Known limits below. The first group is what can still run without
+asking you. The second is prompts you will meet that you did not before. The rest is grouped by subject.
+
+*What can still run without asking you.* bionic reads a command's text and nothing else, so a push it cannot read
+is a push it cannot stop. A guard at the push itself is the next release's first item (issue #171).
+- A push hidden in encoded text and piped to your login shell, as in `echo <encoded push> | base64 -d | $SHELL`,
+  runs without asking you; the next release guards the push itself. The same holds for any program word whose value
+  bionic does not know, fed text it cannot read, as in `set -e; c=sh; echo <encoded push> | base64 -d | $c` and
+  `$SHELL -c "$(echo <encoded push> | base64 -d)"`. By your ruling the fix for a shell named by a variable was the
+  last of its kind, and a form found after it ships as a stated limit; you waived these forms for this release.
+- Six more ways of making up a command word were found after that fix and run a protected command without asking,
+  none of them new in this release: brace expansion, a glob in the program's name, two parameter substitutions, a name handed
+  to `xargs -I{}`, and a coprocess. They ship as stated limits, by the same ruling.
+- A script run by name is not read: `bash p.sh`, `sh < p.sh`, `python3 p.py`, and a file written and then run. Check
+  such a script yourself before you run it.
+- A push, a merge or a change on the host runs unasked when no listed word appears in the command: `make release` or
+  an npm script such as `npm run deploy`, your own shell aliases and functions, a git alias in your configuration,
+  and `hub push`, `git lfs push`, `git svn dcommit` and `git send-email`.
+- A configuration or environment variable that holds a command and is set outside the command is not read:
+  `core.sshCommand`, `core.hooksPath` or `GIT_SSH_COMMAND` from your configuration, and `BASH_ENV`. A value written
+  in the command itself is read.
+- A program that computes what it launches, with no listed word in the command and nothing fed to it, is not seen.
+  A program handed to an interpreter (`python`, `node`, `perl`, `ruby` and others) asks only when its text holds a
+  way to launch a command in that language and the command names a listed act, or when what it is fed cannot be
+  known; one that hides its launch call is not read.
+- A program with a shell escape as a side feature (`ed`, `dc`, `ftp`, a debugger, a database client) is not on the
+  list of programs that run their input, so what is fed to it is not read.
+- Text that is put together as the command runs is read only in part. A subcommand that comes from input, as in
+  `echo push | xargs git`, is not read. Neither is a word built by an expansion bionic cannot resolve when no listed
+  word is in the command. In `sh -c "git $(curl x)"` the part the substitution adds is not known and does not ask by
+  itself. `xargs -i` with its replace word written against the option is read as it was before, not as input handed
+  to a shell.
+- `crontab -u user` with no file and `script -t 0 f` are read as naming a file and run unasked.
+- Commands that reach production systems through other tools, such as `terraform`, `kubectl`, `aws`, `gcloud`, `az`
+  and `vercel`, do not ask in the main session, as in 2.12.0.
+- A command can still write into Claude's memory folder during a run when the write is tucked inside a function or
+  a quoted substitution, though the run keeps what it learns in its own records.
+- The test door (`tests/run.sh`) refuses the `gh` found on the path and every git transport but local files. It does
+  not stop a `gh` called by its absolute path, `curl`, or an `insteadOf` rewrite in git's config that points a path at
+  a network address. A test file run by hand, outside the door, gets none of it.
+- A broken test world can still write branches or files into your own repository while the suite runs, from any test
+  file but the one that was guarded.
+
+*New prompts and refusals you will meet.* Each asks or refuses where 2.12.0 did not, and some of them stop a
+command that does no harm.
+- An interpreter fed a script whose text only quotes a protected command asks. In this build a Python script, fed by
+  a heredoc, that only edited a review record waited 44 minutes for its answer, because its text quoted example
+  commands.
+- A command an agent runs that would ask is refused at once, with what it would have asked, and is never put to you.
+  The agent must hand such a command to the main session, where it asks you.
+- A variable's value is known only when it is set in the run of plain assignments that opens the command. Set
+  anywhere else, as in `git rev-parse HEAD && G=/usr/bin/grep; …; $G -rn …` or `if x; then :; fi; c=echo; $c …`, it
+  is not known, and the command asks when it also names a listed word. One command of the 9,986 this build ran newly
+  asks for this reason. A text handed to an inner shell knows no value of the outer command, so
+  `c=echo; bash -c "$c git push origin main"` asks.
+- A variable whose value names a listed word asks whatever it runs: `G=gh; $G pr list` asks, though it only reads.
+- A protected command run through `pwsh` or `xonsh` is refused as a command bionic could not read and is not put to
+  you as its category; neither is on bionic's list of shells.
+- When bionic's check of a Bash command runs out of time, which is when judging takes more than 11 seconds, it
+  refuses every command that names a host program (`gh`, `npm`, `pnpm`, `yarn`, `cargo`, `gem`, `twine`, `security`,
+  `terraform`, `kubectl`, `vercel`, `aws`, `gcloud`, `az`) or a bionic command that asks (`session-poker.sh`,
+  `close-out.sh`, `spawn-worktree.sh`), reads included, and says "run it again". On a machine too slow to judge in
+  time a run waits and does not act unjudged, and a command long enough to be late every time cannot run while it
+  names one.
+
+*The check of a command.*
+- Judging a very large command is slow: one of about 200 KB, dense with substitutions, took about 17 seconds to
+  judge. The median for an ordinary command is about 2 milliseconds. A command newly read closely, one that names a
+  shell, an interpreter or a program that runs its input, took a median of about 27 milliseconds where it took 2.
+- A redirection written with a blank before its number, `>& 2`, is still read as a write to a file named `2`, so
+  bionic reports a write that does not happen. bionic's command readers share one reading of a redirection, and each
+  still reads the word after it, with its quoting and substitutions, its own way.
+- A prompt was answered from a phone over Remote Control. The prompt on the web was not tried.
+
+*The whole suite: its time and its size.*
+- A whole run of bionic's own suite is slower than in 2.12.0 and misses its target: 1,969 seconds (32.8 minutes) on
+  the released code, against a target of 900 and 2.12.0's 1,846 (30.8 minutes). An earlier measure with nothing else
+  running, before the queue was mended, took 2,265.
+- Sixteen test files took over 300 seconds in that run, against a target of none: `time-target` 823, `watch-wake`
+  647, `door-landing` 564, `release-approval-2` 545, `pr-route` 544, `door-landing-3` 538, `session-poker-5` 536,
+  `close-out-1` 535, `release-approval-3` 526, `session-poker-3` 413, `door-landing-2` 411, `watch` 386,
+  `session-poker-6` 354, `pr-route-2` 351, `pr-route-3` 320 and `watch-hook` 311. In the earlier measure fourteen
+  did, the slowest at 533. The timed file, `time-target-2`, runs alone and apart from the whole run. On the
+  released code it passed in 410 seconds, and the tool owes no further timed run there.
+- bionic's own tests end larger than 2.12.0's, not smaller: 3,700,407 characters against 3,683,271. The criterion
+  that asked for fewer characters is not met, and you waived it.
+- The search for the merge that broke a test runs before the next whole run starts, so a red delays the proof of the
+  newest version; in this build one search for four files took two hours. When a project's test command fails without
+  naming a file, the tool can spend hours running the whole suite again at older merges before it tests the newest
+  version, and the release waits that long.
+
+*Adaptive batching.*
+- Adaptive batching looks at the queue only when a merge lands, when the watcher makes a pass and when a whole run
+  ends. A quiet moment between two of those starts nothing until the next one, which costs a later start and never
+  a missed proof.
+- Quiet means the whole machine's test queue. Another project's tests, a merge's check that is still running and a
+  test you run through the test door each put a whole run off, until ten merged versions wait.
+- The backstop of ten is one fixed number and not a plan setting.
+- A whole run that has started is not stopped or slowed for an agent's test: adaptive batching chooses only when a
+  whole run starts.
+- When the machine's test queue is jammed, the whole suite starts anyway and joins the jam instead of waiting for
+  spare room. A jammed queue is one bionic cannot read, and adaptive batching does not wait on a queue it cannot read.
+- If the whole suite cannot run at all, the run says it is waiting for a quiet queue instead of saying it is stuck,
+  until the last build task merges.
+- With adaptive batching on, each check of the run's state takes the queue's lock and reads the whole queue, which
+  can make that check slow on a busy machine. It asks up to twice a check, at about 0.06 seconds and 5 milliseconds
+  more for each open request.
+- This build did not run by adaptive batching itself: when the rule merged, its own plan was set to run the whole
+  suite at the end. The rule is proved by its tests, which plant a busy and a quiet queue.
+- On a plan with no setting for when the whole suite runs, the card of a task or an epic says the whole suite never
+  runs, while the tool runs it anyway, by adaptive batching. The card is wrong, and the run errs toward running more
+  tests (issue #173).
+
+*The test queue.*
+- Two figures in the test queue are fixed numbers and not shares of the machine: the 1.61 cores promised to a test
+  file never measured, and the reserve of one core. On a four-core machine the limit is 2.68 cores and two unmeasured
+  files promise 3.22, so the second waits out the first file's first minute whatever the real load.
+- A test file admitted while nothing else runs can take the load past the limit, by under one core.
+- On a busy machine the test queue spends part of its time and of the machine on its own bookkeeping, so tests wait
+  a little longer for their turn. With nothing admitted, 5 waiting tests held the queue's lock 14 percent of the time
+  and used 0.16 of a core, 10 held it 19 percent and used 0.31, and 15 held it 24 percent and used 0.48. The waiting
+  lowers the queue's load limit by what it uses and does not hold the machine over the limit by itself.
+- Rarely, a finished test keeps its share of the machine until the whole test run ends, so the other tests wait for
+  nothing. It happens when the queue's lock cannot be had in six tries at the test's end: the end of its request is
+  not written and all callers but one drop that failure. How long depends on the run: the room is back within one
+  poll in the default run, is held for the rest of the run in a serial one, and without a bound in a timed one. It
+  did not happen in 191 tries with 10 and 15 tests waiting.
+- A waiting test that runs out of its time rewrites its request without checking that it holds the queue's lock, so
+  a line another process adds at that moment can be lost.
+- If a process holding the test queue's lock freezes, every test waits until someone finds and ends that process. A
+  waiting test also waits without end when the queue's store is there but cannot be written. Neither was seen.
+- One part of the rule for passing the request at the front has no test of its own, because bionic's tests had no
+  room left under their ceiling: a look by the front request that named a request which has since ended does not
+  count as its turn. That part was reasoned from the code and read by the reviewer.
+- A waiting test takes every other asker's poll to be its own, since bionic sets one poll for all. A request whose
+  asker looks less often than ten of the waiter's own gaps between looks would be passed while it is alive.
+- With three agents building at once on a loaded machine, an agent's test through the test door waited 16, 20 and
+  56 minutes for a turn.
+- Just after tests end, the tool may hold back starting new agents for lack of room that the test queue itself
+  would grant.
+- The test queue's store is assumed to be on a local disk. On a file server whose clock differs from the machine's by
+  more than two seconds the queue is not assumed to work.
+- The roster can lose a test run's result: when one run's end mark and the next run's start mark overlap, the newer
+  run's result is not recorded. The race is older than this release (it dates from 1.14.0) and is carried to the next.
+
+*Alerts, undo and sessions.*
+- An agent that ends its turn waiting on an answer can raise a false alert that it "stopped without its deliverable";
+  answer the agent and its work goes on.
+- A task that has written its record and committed, and is held before it is merged, raises the alert `NOT-LANDED`
+  with the act "read the refusal the tick prints and repair it". There is no refusal and nothing to repair: the task
+  merges once its agent says it is ready.
+- A headless session (`claude -p`) may not exit after its work is done: the watcher started when a turn ends holds
+  the process, as it did in 2.12.0, and you end it by hand. The same was seen after a command it asked about was
+  refused.
+- A prompt is announced once, by the alert sent when it opens, and only when you have declared an alert channel. When
+  you come back to a session that stopped at a prompt, neither the situation report nor the watcher tells you that a
+  command waits for your answer.
+- A session with no screen, such as a headless one, also sends that alert when its command asks, though no prompt
+  waits there for you.
+- Closing a run prints how to put back each branch it deleted, and a close that deletes no branch prints no undo
+  line. A tree put back with the printed `git worktree add` lacks the `.bionic` link that `create` plants; put the
+  link back yourself with `ln -s`.
+- The undo that `ready` prints, `session-poker.sh withdraw <row>`, was tested through a stand-in and not against a
+  real queue.
+- A release approval rides the version it names: the tag is made only when the approval names the plan's version, and
+  with any other approval the close is held.
+- If you give an early yes that covers the size allowance, a later ask for the allowance quietly resets it to zero
+  instead of keeping the number you set.
+
+**For the next release.**
+- First, a guard where a push happens, for the commands whose text names no listed word (issue #171).
+- One reader of a plan with no setting for when the whole suite runs, for the card and the run alike (issue #173).
+- Measure the right number of test files to run at once: time the longest files at six and at twelve at a time, with
+  the load and the processor's idle share, to settle whether the load overstates the machine's work.
+- A recorded state for an agent that waits on an answer, so that wait raises no alert.
+- A headless session that exits when its work is done.
+- One writer of a roster row, under one lock, so overlapping marks lose no result.
+- One reader of command text in place of the two this release has.
+- The queue's lock: a try that starts no program, one reading of which processes are alive for each look, an end of
+  a request that needs no lock, and the late rewrite done under the lock.
+- A test of its own for the part of the queue's turn rule that has none, once the tests have room.
+- A ruling, with a test that plants the case, on whether adaptive batching starts or waits when the queue cannot be
+  read.
+
+**What you do when you upgrade.**
+- **Update the plugin and restart Claude Code with no agent out.** The hooks changed, and a session reads its hooks
+  when it starts.
+- **A merge runs no test file.** It runs the quick checks: bionic's own checks of the merge and your project's
+  `landing-command:`. Tasks name no test files, and the plan has no task for a whole run.
+- **The whole suite runs in the background.** It is your project's `regression-command:` setting, else `tests/run.sh`, run in a scratch copy on the newest merged version. It needs no special output: a red is read
+  from the command's exit.
+- **Adaptive batching decides when the whole suite runs, and it is the default**: `regression: yes` in the plan's
+  header. A plan with no `regression:` line is run the same way. While build tasks are open, a whole run starts only when the machine's test queue
+  is quiet, which is when no test but the whole run's own is running or waiting. It covers every merge since the last
+  whole run. If the queue does not go quiet, a whole run starts once ten merged versions stand with no whole run
+  started on any of them: the backstop of ten. When the last build task has merged, a whole run starts on that code
+  whatever the queue holds. A run that has started keeps its turn to the end. A plan already written with
+  `regression: yes` gets adaptive batching with no change.
+- **The two other settings stand beside it**: `regression: end`, the whole suite runs once after the last build task
+  has merged; `regression: no`, no whole suite runs. The first configuration card names the setting, says what it
+  does and whether it is the scale's default (`yes` for a wave, `no` for a single task or an epic); for a plan with
+  no line it shows the scale's default, while the run itself follows the rule above. The merge's line and the
+  report use the same words, and while a whole run waits the report says for what: a quiet queue, and how many
+  versions stand of the ten. Change the setting on the card with `set regression=end`. Any other value is refused.
+- **A red names its merge.** The alert names the test file, or the whole command when the output names no file, and
+  the first merge at which it went red. Add the fix with `task-add <id> --born regression:<name>`, the name as the
+  alert gives it. The fix merges on top and the next whole run proves the version that holds it.
+- **A release is one command and one prompt**: `release <version>` approves the release, pushes the branch and opens
+  the pull request. The prompt names the version and its tag. It is refused, before anything is written, on a version
+  the whole suite has not passed. `publish`, `reply` and `approve release` are gone.
+- **A command that changes something outside your machine asks.** Claude Code shows its own prompt under one heading,
+  "bionic asks before this command runs", with what the command does. Yes runs it once. No leaves it not run. There is
+  no "don't ask again". It asks the same in manual, auto and bypass mode. What asks: a push, a tag made or deleted, a
+  pull request opened or merged, the release, a correction of a published entry, and any other change on the host,
+  such as `gh release create`, `gh issue create`, `gh pr edit`, a `gh api` write, `npm publish` and
+  `git subtree push`. A `gh` command runs unasked only when bionic knows it as a read; every other `gh` command asks,
+  a mistyped one too. `gh pr checkout`, `gh repo clone` and `gh release download`, which touch only your machine, do
+  not ask. A listed command asks the same when it is wrapped in a command substitution, a function, a case arm or
+  text handed to a shell, and when it is handed to another program as a word, as in `caffeinate -i git push`. A
+  shell, an interpreter or a program that runs its input (`at`, `batch`, `su`, `crontab -`, `script`, `make -f -`,
+  `ssh` or `sudo` with no command) asks when what it is fed is not shown to be known harmless text or a named file's
+  own text, behind any program put in front of it. So `crontab -l | sort | crontab -` asks, as "crontab fed by
+  sort"; Yes runs it. A shell named by a variable that the command sets at its start is read as if its name were
+  typed. Some of these prompts ask about a command that does no harm; the limits above name the ones met so far.
+  Loosening a protection you set
+  asks too: waiving a failed review or criterion, raising a limit, and choosing the commit the release checks start
+  from.
+- **A prompt waits for you, and tells you it is waiting.** In an interactive session with nobody at the keyboard, the
+  session stops at the first command that asks until you are back; agents in the background and the whole run go
+  on. When the prompt opens, your alert channel, if you declared one, is told at that moment, with the kind of act
+  only, never the command. You can answer the prompt from a phone over Remote Control. In a headless session the
+  command does not run and the session goes on.
+- **An agent's command that would ask is refused, never put to you.** The agent is told at once what it would have
+  asked and that the act is the main session's, so no agent waits on a prompt. 2.12.0 denied a dispatched agent's
+  `gh issue create` outright, and so does this release. An agent is refused every bionic command that asks.
+- **An unknown subcommand is refused, with no prompt**, in one line that names it; call the command bare to list its
+  subcommands. A shell redirection such as `2>&1` is no longer misread as a subcommand.
+- **A choice rides its command.** A ruling, a raise and an approval each take the choice as an argument, such as
+  `decisions rule D<n> --option <k>` and `approve raise <name> --to <n> --adds <minutes>`. Typed replies are not read
+  for a yes. `end` ends a run at once and `reopen` puts it back. `task-add --drop` takes `--why`. `first`, `marker` and
+  `task-add --ruled` are gone.
+- **Answer an alert once**: `answer <KIND> [<subject>…] --why '<reason>'`. It stays down while its facts are the same
+  and says so; a merge alone does not bring it back.
+- **A restart is asked once**, when no agent is working, and only for a file the run will still use.
+- The plan format stays at `canonical_sdlc_version: 15`. It is a minor release.
+
+### What shipped
+
+**Each test runs once.**
+- A merge runs quick checks and no test file, and the branch moves only to a merge that passed them.
+- One background run of the whole suite follows the merges by adaptive batching, on the newest version with no
+  result, one run at a time. While build tasks are open it starts only when the machine's test queue is quiet, or
+  once ten versions stand past the last whole run's start, and once started it runs to its end. A result names the
+  version it was made on.
+- A whole run put off is a state and not a stall: the check for a run with nothing in motion raises no alert for it,
+  at the default and at `regression: end` alike.
+- A red run names the first merge at which each failing test file went red, or the whole command when the output
+  names no file. It is said once, however many red runs follow. Nothing on the branch is undone.
+- Only a version the whole suite passed is released, and one function judges that for the release, the cards and the
+  report.
+- `regression: yes | end | no` sets when the whole suite runs, shown on the first configuration card with its meaning
+  and its default. `yes`, and a plan with no such line, is adaptive batching.
+- One clause says when the whole suite runs, and the seven places that said it in their own words print that clause,
+  among them the merge's line, the first configuration card, the follower's report, the situation report, the
+  commit's refusal and the test runner's refusal. For the default it reads "adaptive batching: the whole suite runs
+  when the queue is quiet, or once 10 versions wait", and while a whole run waits the report reads "the whole run
+  waits for a quiet queue, <n> of 10 versions standing".
+- A red with no earlier whole run below it is searched from the run's base, so the merge that broke a file is named
+  even when the suite runs only at the end. A file red at the base too is said as the test's own fault, with the base
+  named. The search says, before it starts, how many runs it may cost at most.
+- Any agent runs any one test file; none runs the whole suite. Tests that hold a clock against a limit run alone,
+  once, on the version to be released.
+- bionic's own tests do 40 percent less work, and a test section removed must name the remaining test that catches
+  the same fault.
+- A last pass cut 6,335 characters from bionic's own tests, 960 of them comments: rows a stronger row already covers
+  are gone, and repeated calls in six files go through one helper each. Each row deleted or rewritten was shown, by a
+  planted fault, to leave a row that catches it.
+- The test door starts every test file with a `gh` that only refuses, no host token, and git limited to local
+  repositories, so a `gh` or `git` command a test runs by mistake cannot push, tag, release or read on the real host.
+
+**The test queue.**
+- Each test file of bionic's own runner asks the queue for its own turn; a project's own command asks once. The
+  machine's memory and load limit what runs, by the same rule on a small or a large machine.
+- A merge's check is served first. After it, the whole run and the agents' tests take their turn by the time each
+  asked.
+- The queue takes off its reading the load that tests ended in the last minute still leave in it, and every test file
+  has its measured seconds, so no long file starts last.
+- A load the queue records keeps the form the machine gave it: a load read as `1.0` is recorded as `1.0`.
+- A waiting test never waits for ever behind a request that does not take its turn, and it does not go ahead of one
+  that is alive and only slow. When nothing is running and the waiting test has room, it passes the request at the
+  front, from its third look on, only on evidence. Either the front request looked at the queue, was not admitted, and
+  at that look had a real turn: the request it named as first still waits and is not one the waiter has itself passed.
+  Or its process is stopped. Or it has not looked for ten times this machine's gap between looks, which is at least
+  30 seconds at the default poll. The limits on memory and load still decide every admission. A session stopped with
+  ctrl-Z at the front of the queue, or an older bionic that judges the room differently, still does not hold every
+  test. The waiter prints one line when it passes a request, with the reason, and its own request records
+  `passed=<id>`. On a loaded machine a merge's check that was slow to look kept its turn in 20 of 20 replays, where a
+  waiting whole run had gone ahead of it in 10 of 12 before; and the row that holds two waiters to the order they
+  agree on, red in 2 of 24 loaded runs before the last mend, was red in none of 24 after.
+- Waiting tests do not jam the queue. With many waiting, the next in line checks the queue at every poll and about
+  one of the others does, and a check reads only open and recent requests, not a day's closed ones. With thirty
+  waiting and nothing running, the queue's lock was taken 30 times a poll before and about once after; a check with
+  2,000 closed requests kept took 0.729 seconds before and 0.056 after.
+- A test waiting in the queue ends, with the store's error, when the queue's store or its own request in it is
+  deleted. Before, it waited for ever, at about 4 percent of a core. The background run asks the queue once.
+  bionic's own test world ends the processes and background runs it started before it deletes itself, so none is
+  left spinning after a suite.
+
+**Ask less, and one rule for asking.**
+- One table sorts every command that acts. What leaves the machine or loosens a protection asks, under one heading,
+  in every permission mode; everything else runs, is recorded and says how to undo it.
+- A command run by an agent that would ask is refused at once, with what it would have asked, and is never put to
+  you, so no agent waits on a prompt. When a prompt opens for the main session, your alert channel is told at that
+  moment, naming the kind of act only. A prompt can be answered from a phone over Remote Control.
+- A release asks once and names its tag.
+- A push, a tag, a change on the host or a bionic command that asks now asks the same way when it is wrapped in a
+  command substitution, a function, a case arm or text handed to a shell. A command bionic cannot read whole asks
+  under one row, "not read whole", when a listed word is seen in it. A command that only mentions those words still
+  runs unasked: on the 9,986 commands this build ran, the change added no prompt and took one false prompt away.
+- A `gh` command runs unasked only when it is a known read. `gh secret`, `gh variable`, `gh workflow`, `gh label`,
+  `gh gist`, `gh ssh-key`, a `gh run` that reruns, cancels or deletes, and every other `gh` command that changes the
+  host ask first. `gh config set` and `gh alias set` ask too, though they change only local settings.
+- A size allowance you set moves only by a raise. A second approval of it is refused from every command that could
+  write one, and a decision whose option would grant one is refused before it is ruled.
+- A free act of the worktree and close commands prints the way back its row states, and a printed command runs as
+  printed, with its paths quoted for the shell. Closing a run prints one `git branch <name> <commit>` for each branch
+  it deleted; removing a tree prints `git worktree add <tree> <branch>`.
+- bionic's command readers read every shell redirection the same way, so a `{fd}>file` descriptor, a quoted number
+  before `>` or `>| file` no longer turns into a program word, a lost write target or a false "not a known reader or
+  writer" line.
+- A push, a tag, a merge on the host, a `gh` change or a bionic command that asks now asks however it is handed to a
+  program: behind a wrapper bionic does not know (`caffeinate`, `flock`, `script`), past a shell's options
+  (`bash -o pipefail -c`), through `ssh`, `trap`, `awk`, `sed`, `vim`, `git submodule foreach` or `git rebase -x`,
+  from a process substitution a shell runs, or inside a quoted variable. The rule is that a word given to a program
+  may start a command: bionic reads the words again as a command and asks when that reading finds a real act. A
+  program that takes its words as data is not read again, among them `grep`, `rg`, `echo`, `printf`, and
+  `git commit`, `log`, `show`, `diff`, `blame`, `add` and `status`. On the 9,986 commands this build ran, four that
+  ran unasked now ask, each a probe of bionic's own that hands such a command to a shell as text.
+- A shell, an interpreter or a program that runs its input asks when what it is fed is not shown to be known harmless
+  text or a named file's own text: the output of a filter, a download or a substitution, as in `… | sort | sh`,
+  `eval "$(curl x)"` or `bash <(…)`. The programs that run their input are one list: `at`, `batch`, `su`, `crontab`
+  with no file, `script` with no command, `make` reading its file from input, and `ssh` and `sudo` with no command.
+  It asks the same behind any program put in front of it, known to bionic or not (`nice`, `caffeinate`, `flock`,
+  `stdbuf`). Known text that is fed is read for its own acts, so `echo git push origin main | at now` asks as the
+  push; `echo hello | caffeinate sh` and `cat notes | caffeinate sh` run unasked. A command word made up by an
+  expansion, a changed `IFS` or a split variable asks when the command names a listed word. On the 9,986 commands
+  this build ran, no command newly asks. bionic now reads 3,314 of them closely where it read 2,730; its check of all
+  9,986 took 103.4 seconds where it took 75.1, in these two fixes' own measures, and the median for a newly read
+  command rose from 2 to about 27 milliseconds.
+- The table of protected commands reads known text fed to one of those programs as it reads text fed to a shell, so
+  `echo npm publish | at now` is put to you as leaving the machine. A protected command run through `fish`, `csh`,
+  `tcsh` or `mksh`, as in `fish -c 'npm publish'`, is put to you as its category, as `bash -c` already was, and is no
+  longer refused as a command bionic could not read.
+- A shell, `eval` or a program that runs its input, named by a variable the command sets at its start, is read as
+  if its name were typed, with everything the command feeds it. So `c=bash; $c -c 'git push origin main'` and
+  `c=sh; echo git push origin main | sort | $c` ask as they do written out. A variable's value takes the program
+  word's place only when the name is assigned once in the run that opens the command, that run being plain
+  assignments and a `cd` with plain words. Anything else is not known, and a program word of unknown value asks when
+  the command names a listed word. A value in a later word can only add an ask, and a text handed to an inner shell
+  knows no value of the outer command. On the 9,986 commands this build ran, one newly asks and none newly runs
+  unasked. Of the reviewer's 608 cases, 18 went from running unasked to asking and none the other way. The check of
+  all 9,986 took 86.79 seconds where it took 81.88, in this fix's own measure.
+- When bionic's check of a Bash command runs out of time, it refuses every command that names a host program or a
+  bionic command that asks, and says to run it again. Before, a `gh pr create`, a `gh release create` or an
+  `npm publish` went ahead unjudged in that case while a push was stopped.
+- An unknown subcommand of a bionic command is refused without a prompt, and a redirection is not read as one.
+- The reader of typed answers is deleted with its tests.
+- A restart is asked only when it helps, a question that needs no answer is closed by the act that made it needless,
+  and the rule on repeated fixes counts a fault that returns, not fixes to one file.
+
+**Fewer alerts, each naming something to do.**
+- A task that has done its part and waits on a named event is shown as "waiting on" that event. An alert is raised
+  only when nothing in motion will bring the event.
+- Every alert names a command its reader can run, and an answered alert stays answered while its facts are the same.
+- A message to an agent is the answer to its question.
+- A follow-up code review reads only the change since its last read, and work on prose starts without waiting for it.
+- A reviewer checks its record's form with `record-check` before it reports.
+- 86 alerts in this build were answered as needing nothing done, against 43 in 2.12.0.
+
+**One reader for the run's saved facts.**
+- One function reads a run's saved facts, and the eight places that each chose between the facts' file and their text
+  call it.
+
+
+### The landing numbers
+
+`landing-report --rows` at 4188020f849b3c57f91414d828abe438ef9f6e94 on 2026-12-20T17:44:23Z:
+
+```
+landings: queue=85 hand=0 git=0 · ready-to-landed median=1.2m p75=9.4m max=265.7m · runs: green=135 red=6 none=0 discarded=2 red-then-green=0 run=565 absent=0 reused=0 · waited median=1s · killed=6
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=1.2m p75=2.6m · rework median=0.0m p75=2.5m
+T15 queue ready=2026-12-18T07:26:04Z landed=2026-12-18T07:27:49Z minutes=1.8 runs=1 queued=0.0 gate=0.0 suites=0.9 rework=0.8 width=11 held-by=- test-wait room=4s run=17s
+  framework.test.sh green promised=3s actual=4s ratio=1.33
+T5 queue ready=2026-12-18T07:44:00Z landed=2026-12-18T07:51:23Z minutes=7.4 runs=2 queued=0.0 gate=0.0 suites=3.7 rework=3.6 width=2 held-by=- test-wait room=145s run=375s
+  gate.test.sh green promised=94s actual=86s ratio=0.91
+  run.test.sh green promised=37s actual=39s ratio=1.05
+T25 queue ready=2026-12-18T08:02:21Z landed=2026-12-18T08:13:20Z minutes=11.0 runs=1 queued=0.0 gate=0.1 suites=4.0 rework=6.8 width=0 held-by=T13/session-poker-3.test.sh:0.2m test-wait room=515s run=977s
+  doctor-restart.test.sh green promised=168s actual=172s ratio=1.02
+T13 queue ready=2026-12-18T07:55:22Z landed=2026-12-18T08:16:18Z minutes=20.9 runs=2 queued=0.0 gate=0.2 suites=11.1 rework=9.7 width=0 held-by=- test-wait room=385s run=1820s
+  session-poker-3.test.sh green promised=489s actual=453s ratio=0.93
+  session-poker-3.test.sh green promised=489s actual=453s ratio=0.93
+T27 queue ready=2026-12-18T08:14:01Z landed=2026-12-18T08:30:03Z minutes=16.0 runs=4 queued=0.0 gate=0.3 suites=15.8 rework=0.0 width=1 held-by=- test-wait room=460s run=2061s
+  session-poker-5.test.sh green promised=640s actual=713s ratio=1.11
+  units.test.sh green promised=266s actual=346s ratio=1.30
+  session-poker-5.test.sh green promised=640s actual=713s ratio=1.11
+  units.test.sh green promised=266s actual=346s ratio=1.30
+T19 queue ready=2026-12-18T08:11:40Z landed=2026-12-18T08:33:24Z minutes=21.7 runs=2 queued=0.0 gate=3.0 suites=8.4 rework=10.2 width=0 held-by=T27/session-poker-5.test.sh:6.0m,T27/units.test.sh:6.0m,T26/session-poker-5.test.sh:3.0m,T3/pr-route-2.test.sh:0.1m,T3/units.test.sh:0.1m test-wait room=1543s run=910s
+  release-check.test.sh green promised=51s actual=87s ratio=1.71
+  release-check.test.sh green promised=87s actual=55s ratio=0.63
+T10 queue ready=2026-12-18T08:25:04Z landed=2026-12-18T08:39:02Z minutes=14.0 runs=4 queued=0.0 gate=1.0 suites=4.9 rework=8.0 width=3 held-by=- test-wait room=570s run=350s
+  background-suite-guard.test.sh green promised=32s actual=18s ratio=0.56
+  gate.test.sh green promised=90s actual=102s ratio=1.13
+  inbox.test.sh green promised=110s actual=134s ratio=1.22
+  run.test.sh green promised=41s actual=46s ratio=1.12
+T3 queue ready=2026-12-18T08:23:52Z landed=2026-12-18T08:46:16Z minutes=22.4 runs=6 queued=0.0 gate=3.3 suites=19.1 rework=0.0 width=1 held-by=T27/session-poker-5.test.sh:5.5m,T27/units.test.sh:5.6m,T19/release-check.test.sh:0.9m,T26/session-poker-5.test.sh:3.2m,T10/gate.test.sh:0.1m,T10/inbox.test.sh:0.1m,T10/run.test.sh:0.1m test-wait room=446s run=2566s
+  pr-route-2.test.sh green promised=504s actual=413s ratio=0.82
+  units.test.sh green promised=253s actual=258s ratio=1.02
+  pr-route-2.test.sh green promised=439s actual=441s ratio=1.00
+  units.test.sh green promised=244s actual=323s ratio=1.32
+  pr-route-2.test.sh green promised=439s actual=441s ratio=1.00
+  units.test.sh green promised=244s actual=323s ratio=1.32
+T17 queue ready=2026-12-18T08:50:35Z landed=2026-12-18T08:59:58Z minutes=9.4 runs=2 queued=0.0 gate=0.0 suites=9.4 rework=0.0 width=6 held-by=- test-wait room=673s run=3345s
+  close-out-1.test.sh green promised=352s actual=511s ratio=1.45
+  close-out-3.test.sh green promised=127s actual=167s ratio=1.31
+T4 queue ready=2026-12-18T08:49:11Z landed=2026-12-18T09:05:49Z minutes=16.6 runs=6 queued=0.0 gate=0.0 suites=8.7 rework=7.9 width=2 held-by=T17/close-out-1.test.sh:0.0m,T17/close-out-3.test.sh:0.0m test-wait room=1610s run=2626s
+  landing-line-3.test.sh green promised=389s actual=227s ratio=0.58
+  log.test.sh green promised=24s actual=14s ratio=0.58
+  session-poker-4.test.sh green promised=496s actual=367s ratio=0.74
+  landing-line-3.test.sh green promised=389s actual=227s ratio=0.58
+  log.test.sh green promised=24s actual=14s ratio=0.58
+  session-poker-4.test.sh green promised=496s actual=367s ratio=0.74
+T14 queue ready=2026-12-18T09:09:57Z landed=2026-12-18T09:13:11Z minutes=3.2 runs=1 queued=0.0 gate=0.9 suites=2.4 rework=0.0 width=0 held-by=- test-wait room=293s run=266s
+  spawn-worktree.test.sh green promised=57s actual=69s ratio=1.21
+T16 queue ready=2026-12-18T09:15:11Z landed=2026-12-18T09:26:58Z minutes=11.8 runs=2 queued=0.0 gate=0.6 suites=11.2 rework=0.0 width=1 held-by=- test-wait room=705s run=4850s
+  session-poker-3.test.sh green promised=475s actual=449s ratio=0.95
+  session-poker-5.test.sh green promised=563s actual=552s ratio=0.98
+T43 queue ready=2026-12-18T09:28:31Z landed=2026-12-18T09:29:23Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=902s run=62s
+T2 queue ready=2026-12-18T09:44:51Z landed=2026-12-18T09:47:31Z minutes=2.7 runs=2 queued=0.0 gate=0.7 suites=1.9 rework=0.0 width=1 held-by=- test-wait room=693s run=6755s
+  binding.test.sh green promised=28s actual=32s ratio=1.14
+  one-home.test.sh red promised=6s actual=8s ratio=1.33
+T18 queue ready=2026-12-18T10:45:32Z landed=2026-12-18T11:01:22Z minutes=15.8 runs=2 queued=0.0 gate=0.7 suites=15.1 rework=0.0 width=1 held-by=T11/landing-line-2.test.sh:0.7m,T11/one-home.test.sh:0.7m,T11/reader.test.sh:0.7m,T11/session-poker-4.test.sh:0.7m,T11/session-poker-6.test.sh:0.7m,T11/slots.test.sh:0.3m test-wait room=4481s run=1924s
+  pr-route.test.sh green promised=498s actual=516s ratio=1.04
+  watch.test.sh green promised=600s actual=591s ratio=0.98
+T45 queue ready=2026-12-18T11:20:29Z landed=2026-12-18T11:23:38Z minutes=3.1 runs=1 queued=0.0 gate=0.9 suites=2.3 rework=0.0 width=0 held-by=T11/watch.test.sh:0.9m test-wait room=1595s run=1017s
+  close-replay-single.test.sh green promised=63s actual=73s ratio=1.16
+T11 queue ready=2026-12-18T10:03:03Z landed=2026-12-18T11:43:43Z minutes=100.7 runs=45 queued=0.0 gate=1.6 suites=65.3 rework=33.8 width=6 held-by=- test-wait room=2409s run=1252s
+  background-suite-guard.test.sh green promised=20s actual=27s ratio=1.35
+  brief-file.test.sh green promised=86s actual=87s ratio=1.01
+  dispatch-preflight-3.test.sh green promised=39s actual=46s ratio=1.18
+  inbox.test.sh green promised=119s actual=129s ratio=1.08
+  landing-command.test.sh green promised=86s actual=105s ratio=1.22
+  landing-line-1.test.sh green promised=167s actual=180s ratio=1.08
+  landing-line-2.test.sh green promised=462s actual=489s ratio=1.06
+  one-home.test.sh red promised=7s actual=24s ratio=3.43
+  reader.test.sh green promised=119s actual=107s ratio=0.90
+  session-poker-4.test.sh green promised=354s actual=377s ratio=1.06
+  session-poker-6.test.sh green promised=351s actual=378s ratio=1.08
+  slots.test.sh green promised=191s actual=220s ratio=1.15
+  stop.test.sh green promised=156s actual=169s ratio=1.08
+  watch-hook.test.sh green promised=334s actual=321s ratio=0.96
+  watch.test.sh green promised=600s actual=586s ratio=0.98
+  background-suite-guard.test.sh green promised=20s actual=24s ratio=1.20
+  brief-file.test.sh green promised=79s actual=83s ratio=1.05
+  dispatch-preflight-3.test.sh green promised=41s actual=41s ratio=1.00
+  inbox.test.sh green promised=124s actual=124s ratio=1.00
+  landing-command.test.sh green promised=100s actual=90s ratio=0.90
+  landing-line-1.test.sh green promised=175s actual=165s ratio=0.94
+  landing-line-2.test.sh green promised=489s actual=473s ratio=0.97
+  one-home.test.sh red promised=9s actual=8s ratio=0.89
+  reader.test.sh green promised=106s actual=113s ratio=1.07
+  session-poker-4.test.sh green promised=370s actual=376s ratio=1.02
+  session-poker-6.test.sh green promised=364s actual=377s ratio=1.04
+  slots.test.sh green promised=184s actual=215s ratio=1.17
+  stop.test.sh green promised=165s actual=175s ratio=1.06
+  watch-hook.test.sh green promised=327s actual=335s ratio=1.02
+  watch.test.sh green promised=591s actual=609s ratio=1.03
+  background-suite-guard.test.sh green promised=27s actual=27s ratio=1.00
+  brief-file.test.sh green promised=84s actual=86s ratio=1.02
+  dispatch-preflight-3.test.sh green promised=39s actual=48s ratio=1.23
+  inbox.test.sh green promised=112s actual=118s ratio=1.05
+  landing-command.test.sh green promised=85s actual=88s ratio=1.04
+  landing-line-1.test.sh green promised=154s actual=164s ratio=1.06
+  landing-line-2.test.sh green promised=458s actual=489s ratio=1.07
+  one-home.test.sh red promised=8s actual=19s ratio=2.38
+  reader.test.sh green promised=108s actual=100s ratio=0.93
+  session-poker-4.test.sh green promised=375s actual=384s ratio=1.02
+  session-poker-6.test.sh green promised=354s actual=386s ratio=1.09
+  slots.test.sh green promised=217s actual=229s ratio=1.06
+  stop.test.sh green promised=166s actual=185s ratio=1.11
+  watch-hook.test.sh green promised=323s actual=326s ratio=1.01
+  watch.test.sh green promised=601s actual=603s ratio=1.00
+T46 queue ready=2026-12-18T11:45:55Z landed=2026-12-18T11:47:06Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=880s run=1113s
+T30 queue ready=2026-12-18T08:57:10Z landed=2026-12-18T12:24:56Z minutes=207.8 runs=2 queued=0.0 gate=0.4 suites=9.7 rework=197.7 width=1 held-by=T7/landing-line-3.test.sh:0.8m,T26/session-poker-5.test.sh:0.8m test-wait room=676s run=2452s
+  dispatch-preflight-3.test.sh green promised=42s actual=46s ratio=1.10
+  session-poker-4.test.sh green promised=387s actual=391s ratio=1.01
+T26 queue ready=2026-12-18T08:02:44Z landed=2026-12-18T12:28:26Z minutes=265.7 runs=3 queued=0.0 gate=0.9 suites=29.3 rework=235.5 width=1 held-by=T27/session-poker-5.test.sh:1.7m,T27/units.test.sh:1.7m,T7/landing-line-3.test.sh:0.0m test-wait room=1105s run=5151s
+  session-poker-5.test.sh green promised=617s actual=760s ratio=1.23
+  session-poker-5.test.sh green promised=589s actual=569s ratio=0.97
+  session-poker-5.test.sh green promised=589s actual=569s ratio=0.97
+T7 queue ready=2026-12-18T11:59:59Z landed=2026-12-18T12:29:29Z minutes=29.5 runs=6 queued=0.0 gate=0.1 suites=17.5 rework=11.9 width=1 held-by=- test-wait room=1508s run=2559s
+  landing-line-3.test.sh green promised=281s actual=266s ratio=0.95
+  log.test.sh green promised=13s actual=17s ratio=1.31
+  watch-wake.test.sh green promised=469s actual=472s ratio=1.01
+  landing-line-3.test.sh green promised=281s actual=266s ratio=0.95
+  log.test.sh green promised=13s actual=17s ratio=1.31
+  watch-wake.test.sh green promised=469s actual=472s ratio=1.01
+T44 queue ready=2026-12-18T11:12:42Z landed=2026-12-18T12:48:41Z minutes=96.0 runs=1 queued=0.0 gate=0.9 suites=12.8 rework=82.2 width=0 held-by=T6/canonical-sdlc-evidence-gate-2.test.sh:0.3m test-wait room=2485s run=3405s
+  session-poker-5.test.sh green promised=503s actual=623s ratio=1.24
+T6 queue ready=2026-12-18T11:57:03Z landed=2026-12-18T13:04:51Z minutes=67.8 runs=18 queued=0.0 gate=1.6 suites=46.1 rework=20.1 width=5 held-by=T30/session-poker-4.test.sh:0.2m,T26/session-poker-5.test.sh:0.3m,T7/watch-wake.test.sh:0.3m,T7/landing-line-3.test.sh:0.2m,T7/log.test.sh:0.2m test-wait room=3486s run=3835s
+  canonical-sdlc-evidence-gate-2.test.sh green promised=247s actual=280s ratio=1.13
+  proof-at-head.test.sh green promised=150s actual=158s ratio=1.05
+  release-approval-2.test.sh green promised=514s actual=540s ratio=1.05
+  release-approval-3.test.sh green promised=670s actual=694s ratio=1.04
+  run.test.sh green promised=33s actual=69s ratio=2.09
+  session-poker-6.test.sh green promised=357s actual=354s ratio=0.99
+  canonical-sdlc-evidence-gate-2.test.sh green promised=281s actual=278s ratio=0.99
+  proof-at-head.test.sh green promised=137s actual=166s ratio=1.21
+  release-approval-2.test.sh green promised=469s actual=527s ratio=1.12
+  release-approval-3.test.sh green promised=644s actual=696s ratio=1.08
+  run.test.sh green promised=34s actual=62s ratio=1.82
+  session-poker-6.test.sh green promised=376s actual=379s ratio=1.01
+  canonical-sdlc-evidence-gate-2.test.sh green promised=211s actual=341s ratio=1.62
+  proof-at-head.test.sh green promised=136s actual=181s ratio=1.33
+  release-approval-2.test.sh green promised=411s actual=573s ratio=1.39
+  release-approval-3.test.sh green promised=564s actual=688s ratio=1.22
+  run.test.sh green promised=60s actual=46s ratio=0.77
+  session-poker-6.test.sh green promised=357s actual=414s ratio=1.16
+T47 queue ready=2026-12-18T14:14:26Z landed=2026-12-18T14:27:11Z minutes=12.8 runs=2 queued=0.0 gate=3.1 suites=9.6 rework=0.0 width=1 held-by=- test-wait room=2978s run=1663s
+  one-home.test.sh green promised=12s actual=14s ratio=1.17
+  release-approval-2.test.sh green promised=534s actual=494s ratio=0.93
+T49 queue ready=2026-12-18T14:48:30Z landed=2026-12-18T14:49:33Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=1257s run=975s
+T51 queue ready=2026-12-18T18:58:31Z landed=2026-12-18T19:07:46Z minutes=9.2 runs=1 queued=0.0 gate=0.0 suites=2.4 rework=6.8 width=0 held-by=- test-wait room=1s run=122s
+  gate.test.sh green promised=66s actual=84s ratio=1.27
+T48 queue ready=2026-12-18T19:08:59Z landed=2026-12-18T19:09:56Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=11590s run=7967s
+T8 queue ready=2026-12-18T16:58:41Z landed=2026-12-18T19:34:51Z minutes=156.2 runs=27 queued=0.0 gate=9.7 suites=41.5 rework=105.0 width=7 held-by=- test-wait room=6763s run=7059s
+  canonical-sdlc-evidence-gate-2.test.sh green promised=255s actual=460s ratio=1.80
+  door-landing-3.test.sh green promised=475s actual=492s ratio=1.04
+  landing-command.test.sh green promised=81s actual=73s ratio=0.90
+  landing-line-1.test.sh green promised=147s actual=112s ratio=0.76
+  landing-line-2.test.sh green promised=205s actual=139s ratio=0.68
+  landing-line-3.test.sh green promised=174s actual=176s ratio=1.01
+  pr-route-2.test.sh red promised=171s actual=156s ratio=0.91
+  pr-route-2.test.sh red promised=156s actual=151s ratio=0.97
+  proof-at-head.test.sh green promised=128s actual=151s ratio=1.18
+  release-approval-2.test.sh green promised=676s actual=495s ratio=0.73
+  release-approval-3.test.sh discarded promised=572s actual=- ratio=-
+  session-poker-5.test.sh discarded promised=521s actual=- ratio=-
+  slow-suite.test.sh green promised=33s actual=40s ratio=1.21
+  canonical-sdlc-evidence-gate-2.test.sh green promised=178s actual=301s ratio=1.69
+  door-landing-3.test.sh green promised=265s actual=538s ratio=2.03
+  landing-command.test.sh green promised=39s actual=128s ratio=3.28
+  landing-line-1.test.sh green promised=63s actual=164s ratio=2.60
+  landing-line-2.test.sh green promised=111s actual=185s ratio=1.67
+  landing-line-3.test.sh green promised=94s actual=220s ratio=2.34
+  pr-route-2.test.sh green promised=201s actual=376s ratio=1.87
+  proof-at-head.test.sh green promised=74s actual=201s ratio=2.72
+  release-approval-2.test.sh green promised=421s actual=564s ratio=1.34
+  release-approval-3.test.sh green promised=318s actual=692s ratio=2.18
+  session-poker-5.test.sh green promised=598s actual=610s ratio=1.02
+  slow-suite.test.sh green promised=39s actual=44s ratio=1.13
+  units.test.sh green promised=228s actual=241s ratio=1.06
+  worktree.test.sh green promised=80s actual=86s ratio=1.07
+T28 queue ready=2026-12-18T19:54:21Z landed=2026-12-18T19:58:13Z minutes=3.9 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=2.6 width=- held-by=- test-wait room=1702s run=2114s
+T50 queue ready=2026-12-18T20:17:54Z landed=2026-12-18T20:19:53Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=1.0 width=- held-by=- test-wait room=324s run=1949s
+T31 queue ready=2026-12-18T20:21:50Z landed=2026-12-18T20:23:00Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=2529s run=3345s
+T52 queue ready=2026-12-18T20:38:47Z landed=2026-12-18T20:39:48Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=828s run=1250s
+T53 queue ready=2026-12-18T21:20:49Z landed=2026-12-18T21:21:50Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=1723s run=245s
+T21 queue ready=2026-12-18T20:54:06Z landed=2026-12-18T21:37:38Z minutes=43.5 runs=0 queued=0.0 gate=0.0 suites=2.5 rework=41.0 width=- held-by=- test-wait room=6759s run=18657s
+T29 queue ready=2026-12-18T22:28:30Z landed=2026-12-18T22:34:32Z minutes=6.0 runs=0 queued=0.0 gate=0.0 suites=1.5 rework=4.5 width=- held-by=- test-wait room=2514s run=2704s
+T55 queue ready=2026-12-18T23:14:40Z landed=2026-12-18T23:15:46Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=2509s run=1727s
+T34 queue ready=2026-12-18T23:24:19Z landed=2026-12-18T23:25:20Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=694s run=815s
+T12 queue ready=2026-12-18T23:23:56Z landed=2026-12-18T23:27:53Z minutes=4.0 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=2.5 width=- held-by=- test-wait room=4459s run=5707s
+T9 queue ready=2026-12-18T22:52:26Z landed=2026-12-18T23:29:58Z minutes=37.5 runs=0 queued=0.0 gate=0.0 suites=2.6 rework=34.9 width=- held-by=- test-wait room=9509s run=16143s
+T20 queue ready=2026-12-19T00:27:01Z landed=2026-12-19T00:28:11Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=6668s run=8055s
+T32 queue ready=2026-12-19T01:36:20Z landed=2026-12-19T01:37:33Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=3047s run=312s
+T54 queue ready=2026-12-19T01:56:49Z landed=2026-12-19T01:57:53Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=3413s run=1118s
+T23 queue ready=2026-12-19T02:37:33Z landed=2026-12-19T02:38:49Z minutes=1.3 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=7356s run=4191s
+T57 queue ready=2026-12-19T03:01:31Z landed=2026-12-19T03:23:10Z minutes=21.6 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=19.7 width=- held-by=- test-wait room=2656s run=1807s
+T56 queue ready=2026-12-19T03:46:36Z landed=2026-12-19T03:47:46Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=7324s run=2648s
+T58 queue ready=2026-12-19T04:17:52Z landed=2026-12-19T04:19:02Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=1620s run=429s
+T22 queue ready=2026-12-19T04:45:22Z landed=2026-12-19T04:46:22Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=10113s run=5542s
+T60 queue ready=2026-12-19T05:20:06Z landed=2026-12-19T05:21:12Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=2003s run=1755s
+T59 queue ready=2026-12-19T05:34:25Z landed=2026-12-19T05:35:27Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=3827s run=2269s
+T61 queue ready=2026-12-19T05:53:17Z landed=2026-12-19T05:57:31Z minutes=4.2 runs=0 queued=0.0 gate=0.0 suites=1.3 rework=3.0 width=- held-by=- test-wait room=1783s run=756s
+T62 queue ready=2026-12-19T06:37:09Z landed=2026-12-19T06:38:08Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=232s run=515s
+T33 queue ready=2026-12-19T06:37:46Z landed=2026-12-19T06:40:14Z minutes=2.5 runs=0 queued=0.0 gate=0.0 suites=2.5 rework=0.0 width=- held-by=- test-wait room=26s run=178s
+T24 queue ready=2026-12-19T06:49:01Z landed=2026-12-19T06:50:01Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=- run=-
+T63 queue ready=2026-12-19T15:18:04Z landed=2026-12-19T15:18:56Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=22s run=256s
+T65 queue ready=2026-12-19T15:48:31Z landed=2026-12-19T15:49:31Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=631s run=954s
+T66 queue ready=2026-12-19T16:21:54Z landed=2026-12-19T16:22:48Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=731s run=353s
+T64 queue ready=2026-12-19T16:28:04Z landed=2026-12-19T16:29:17Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=117s run=402s
+T67 queue ready=2026-12-19T16:38:06Z landed=2026-12-19T16:39:03Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=476s run=929s
+T69 queue ready=2026-12-19T17:47:57Z landed=2026-12-19T17:49:02Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=2040s run=0s
+T68 queue ready=2026-12-19T18:03:10Z landed=2026-12-19T18:04:01Z minutes=0.8 runs=0 queued=0.0 gate=0.0 suites=0.8 rework=0.0 width=- held-by=- test-wait room=3571s run=0s
+T70 queue ready=2026-12-19T18:43:27Z landed=2026-12-19T18:44:25Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=1222s run=531s
+T72 queue ready=2026-12-19T19:25:21Z landed=2026-12-19T19:26:23Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=506s run=475s
+T73 queue ready=2026-12-19T19:40:58Z landed=2026-12-19T19:41:59Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=409s run=42s
+T71 queue ready=2026-12-19T20:41:22Z landed=2026-12-19T20:42:24Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=2282s run=1479s
+T76 queue ready=2026-12-19T21:38:10Z landed=2026-12-19T21:39:12Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=2541s run=475s
+T77 queue ready=2026-12-19T21:38:17Z landed=2026-12-19T21:41:02Z minutes=2.8 runs=0 queued=0.0 gate=0.0 suites=2.8 rework=0.0 width=- held-by=- test-wait room=3030s run=187s
+T75 queue ready=2026-12-19T21:44:46Z landed=2026-12-19T21:45:48Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=2522s run=1644s
+T79 queue ready=2026-12-19T22:03:14Z landed=2026-12-19T22:04:27Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=3136s run=834s
+T78 queue ready=2026-12-19T21:50:39Z landed=2026-12-19T23:30:49Z minutes=100.2 runs=0 queued=0.0 gate=0.0 suites=2.5 rework=97.7 width=- held-by=- test-wait room=5792s run=3209s
+T83 queue ready=2026-12-20T01:31:51Z landed=2026-12-20T01:32:54Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=2044s run=3356s
+T81 queue ready=2026-12-20T01:32:51Z landed=2026-12-20T01:34:36Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=2221s run=1891s
+T82 queue ready=2026-12-20T01:32:53Z landed=2026-12-20T01:35:27Z minutes=2.6 runs=0 queued=0.0 gate=0.0 suites=2.6 rework=0.0 width=- held-by=- test-wait room=7657s run=762s
+T74 queue ready=2026-12-20T01:36:54Z landed=2026-12-20T01:37:50Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=2800s run=41s
+T80 queue ready=2026-12-20T02:48:14Z landed=2026-12-20T02:49:10Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=0s run=29s
+T86 queue ready=2026-12-20T04:19:24Z landed=2026-12-20T04:21:17Z minutes=1.9 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=0.0 width=- held-by=- test-wait room=1675s run=778s
+T87 queue ready=2026-12-20T05:48:52Z landed=2026-12-20T05:49:49Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=3215s run=2355s
+T84 queue ready=2026-12-20T06:10:31Z landed=2026-12-20T06:11:41Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=7368s run=1302s
+T88 queue ready=2026-12-20T06:32:52Z landed=2026-12-20T06:34:07Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=77s run=204s
+T85 queue ready=2026-12-20T07:03:51Z landed=2026-12-20T07:05:13Z minutes=1.4 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=0.0 width=- held-by=- test-wait room=273s run=53s
+T89 queue ready=2026-12-20T07:25:52Z landed=2026-12-20T07:26:46Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=372s run=1435s
+T90 queue ready=2026-12-20T07:26:59Z landed=2026-12-20T07:27:53Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=339s run=242s
+T91 queue ready=2026-12-20T11:47:57Z landed=2026-12-20T11:48:55Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=1656s run=64s
+T93 queue ready=2026-12-20T13:41:06Z landed=2026-12-20T13:42:14Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=1537s run=1248s
+T92 queue ready=2026-12-20T14:34:59Z landed=2026-12-20T14:35:55Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=6213s run=98s
+T94 queue ready=2026-12-20T16:19:13Z landed=2026-12-20T16:20:08Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=2149s run=94s
+run: tasks=94 landed=89 planned=94 added=0 · full-runs=17 · criteria=79 met=77 waived=0 · calls=260 amend=7 born=42 design=163 diagnosis=4 fourth-fix=5 raise=39
+figure: run-seconds · 2.12.0 1846 · now 1969
+figure: file-seconds · 2.12.0 21088 · now 13744
+figure: files-over-300 · 2.12.0 25 · now 16
+figure: tests-characters · 2.12.0 3683271 · now 3699814
+figure: alerts-answered · 2.12.0 43 · now 86
+figure: fix-to-ready-seconds · 2.12.0 1163 · now -
+```
+
 ## 2.12.0 — 2026-12-17
 
 This release does only what you asked, runs an approved plan to the end, is smaller and quicker, and its cards say what
