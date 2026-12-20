@@ -1308,7 +1308,7 @@ expect_eq "TR.2 one side with the pass is enough: once that run ends the other i
 release y; busy 16; world_tick 1
 for a in h1:follow:f1 h2:follow:f2 A:follow:f3 g:work:k; do
   set -- "${a%%:*}" "$(printf '%s' "$a" | cut -d: -f2)" "${a##*:}"
-  if [ "${1#h}" != "$1" ]; then BUSY_FILE="$D/busy" ORDER=work-first HOLD=1 ask_bg "$@" 600; else BUSY_FILE="$D/busy" HOLD=1 ask_bg "$@" 600; fi
+  if [ "${1#h}" != "$1" ]; then BUSY_FILE="$D/busy" ORDER=work-first HOLD=1 ask_bg "$@" 600; else p=0.05; [ "$1" != A ] || p=1; BIONIC_GATE_POLL=$p BUSY_FILE="$D/busy" HOLD=1 ask_bg "$@" 600; fi
   wait_for 20 asked_by "$1"; world_tick 1
 done; wait_for 20 looked h1 h2 A g
 TR_FIRST='' TR_SEQ=''

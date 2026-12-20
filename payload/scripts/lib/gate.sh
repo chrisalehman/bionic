@@ -249,13 +249,15 @@ _gate_reap_fact() {  # <id> -> the reaped request's run line in its run's log
 
 # _gate_holder <id> <holder> — under the lock: the holder rewritten; `-` adds left=<now>.
 _gate_holder() { _gate_fold "$1" '' "$2"; }
-# _gate_fold <id> [<looked>] [<holder>] — under the lock: one looked= line; looks= counts each <looked>
+# _gate_fold <id> [<looked>] [<holder>] [<named>] — under the lock: one looked= line; looks= counts each <looked>,
+# named= the head it found
 _gate_fold() {
   local f="$_GD/requests/$1" t=''
   [ "${3:-}" != - ] || t="$(_res_now)"
-  awk -v n="${2:-}" -v h="${3:-}" -v t="$t" 'h != "" && /^(holder|left)=/ { next } /^looked=/ { l = $0; next }
+  awk -v n="${2:-}" -v h="${3:-}" -v t="$t" -v m="${4:-}" 'h != "" && /^(holder|left)=/ { next } /^looked=/ { l = $0; next }
+    n != "" && /^named=/ { next }
     /^looks=/ { c = substr($0, 7) + 0; next } { print }
-    END { if (n != "") { l = "looked=" n; c++ } if (l != "") print l; if (c) print "looks=" c
+    END { if (n != "") { l = "looked=" n; c++ } if (l != "") print l; if (c) print "looks=" c; if (n != "" && m != "") print "named=" m
       if (h != "") print "holder=" h; if (t != "") print "left=" t }' \
     "$f" > "$_GD/requests/.$1.tmp" && mv "$_GD/requests/.$1.tmp" "$f"
 }
@@ -594,7 +596,7 @@ _gate_decide() {
   _gate_scan
   _gate_idle "$reading"
   [ -z "$_G_PASS" ] || [ "$_G_LASTIN" -lt "$_G_SINCE" ] || _G_PASS=''
-  h="$(_gate_head "$_G_PASS")"
+  h="$(_gate_head "$_G_PASS")"; _G_HD="$h"
   if [ "$h" != "$1" ] && [ "$_G_UNF" -eq 0 ] && [ -n "$h" ] && _gate_fits "$1" "$reading"; then _G_LOOK="$h"; fi
   _gate_head_put "$h" "$_G_UNF"
   [ "$h" = "$1" ] && [ "$_G_WHOLE" -eq 0 ] && _gate_fits "$1" "$reading" || return 1
@@ -931,11 +933,11 @@ _gate_landing_ok() {
 
 # THE TURN. A look counts while nothing is admitted and this request has room. From the third in a row naming one
 # next, nothing admitted since the first, it is passed over until anything is, on its own evidence: a look since the
-# first (_gate_mark), a stopped holder, or none in ten units of this asker's longest look gap, at least its poll
-# (as the head's: askers share one) and a second, on the gate's clock.
+# first naming one still waiting and not passed (_gate_mark), a stopped holder, or none in ten units of this asker's
+# longest look gap, at least its poll (as the head's: askers share one) and a second, on the gate's clock.
 _G_PASS='' _G_SINCE=0 _G_AHEAD='' _G_LOOKS=0 _G_FIRST=0 _G_MARK='' _G_GAP=0 _G_UNIT=3
 _gate_ahead() {  # <id> <now>: rc 0 when it passed one
-  local k a i y why u
+  local k a i y why u s
   if [ -z "$_G_LOOK" ] || [ "$_G_LOOK" != "$_G_AHEAD" ] || [ "$_G_LASTIN" -ge "$_G_FIRST" ]; then
     _G_AHEAD="$_G_LOOK" _G_LOOKS=1 _G_FIRST="$2"
     if [ -n "$_G_LOOK" ]; then _gate_mark "$_G_LOOK"; _G_MARK="$_G_MK"; fi
@@ -944,7 +946,9 @@ _gate_ahead() {  # <id> <now>: rc 0 when it passed one
   _G_LOOKS=$((_G_LOOKS + 1))
   [ "$_G_LOOKS" -ge 3 ] || return 1
   _gate_mark "$_G_LOOK"; u=$((_G_GAP > _G_UNIT ? _G_GAP : _G_UNIT))
-  if [ "$_G_MK" != "$_G_MARK" ]; then why='it looked and was not admitted'
+  s=${_G_HN:+0}; while read -r k a i y; do [ "$i" != "$_G_HN" ] || s=; done <<< "$_G_QUEUE"
+  if [ "$_G_MK" != "$_G_MARK" ] && [ -z "$s" ] && case "$_G_PASS " in *" $_G_HN "*) false ;; esac; then
+    why='it looked and was not admitted'
   elif _gate_stopped "$_G_HPID"; then why='its asker is stopped'
   elif [ $(($2 - _G_FIRST)) -ge $((10 * u)) ]; then why="no look from it in $((10 * u))s"
   else return 1
@@ -958,9 +962,9 @@ _gate_ahead() {  # <id> <now>: rc 0 when it passed one
 # _gate_mark <id> — its request read (the scan holds no looks): _G_MK its looks=, else its looked= lines; _G_HPID
 _gate_mark() {
   local l n='' c=0 v=''
-  _G_HPID=''
+  _G_HPID='' _G_HN=''
   { while IFS= read -r l || [ -n "$l" ]; do
-      case "$l" in looks=*) n="${l#looks=}" ;; looked=*) c=$((c + 1)) v="${l#looked=}" ;; holder=*) _G_HPID="${l#holder=}" ;; esac
+      case "$l" in looks=*) n="${l#looks=}" ;; looked=*) c=$((c + 1)) v="${l#looked=}" ;; holder=*) _G_HPID="${l#holder=}" ;; named=*) _G_HN="${l#named=}" ;; esac
     done < "$_GD/requests/$1"; } 2>/dev/null
   _G_MK="n$n"; [ -n "$n" ] || _G_MK="$c:$v"
   _G_HPID="${_G_HPID%%:*}"
@@ -1053,7 +1057,7 @@ gate_ask() {
       fi
       [ "$rc" -ne 0 ] || { _gate_cpu; printf 'cpu0=%s\n' "$_G_CPU" >> "$_GD/requests/$id"; }
       w="$now"; [ "$rc" -ne 0 ] && ! _gate_late "$now" "$poll" "$start" "$within" || w=''
-      _gate_fold "$id" "$w"
+      _gate_fold "$id" "$w" '' "$_G_HD"
       _gate_unlock
       if [ "$rc" -eq 0 ]; then
         if [ "$_GATE_TERMED" = 1 ]; then _gate_term_end "$id" 1; return 143; fi
