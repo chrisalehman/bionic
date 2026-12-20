@@ -9,12 +9,14 @@
 #   cmd_class_pick <class lines>      -> CMD_CLASS_PICKED: suite > bootstrap > install > build > heavy > none
 #   cmd_suite_claims <cmd> [<root>] [<cwd>] -> "<kind>\t<target>\t<run>" per suite segment
 #   cmd_claim_scope <root> <basename> <path> -> rc 0 <root>/tests/<basename>, 1 elsewhere, 2 unplaceable
-#   CMD_RUN_NORM_AWK                  -> the run a command makes, as awk text
 #   cmd_backgrounded                  -> rc 0 when the text backgrounds the command
 #   cmd_strip_heredocs                -> the command without its heredoc bodies
 #   cmd_write_targets <cmd> [<cwd>]   -> each path it writes
 #   cmd_effects <cmd> [<cwd>] [reads] -> its W, D and ? lines, and R and RR with `reads`
 #   cmd_expect                        -> red, mixed or nothing for BIONIC_EXPECT=red
+
+declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
+bionic_need git-argv.sh git_argv_segments && [ -n "${GIT_ARGV_REDIR_AWK:-}" ] || return 1
 
 # The run a command makes: trailing redirections, `| tee`/`|& tee` with its words and `|| true` come off the end,
 # since they change where output goes, never what runs: the run column of a suite claim. No apostrophe may appear in
@@ -32,7 +34,7 @@ CMD_RUN_NORM_AWK='
         return (k == 0 ? length(s) + 1 : j + k - 1)
       }
     }
-    function cmdnorm_run(s,   L, i, c, e, n, T, K, P, cur, cs, st, op, nx, j, w, k, cut, hit) {
+    function cmdnorm_run(s,   L, i, c, e, n, T, K, P, cur, cs, st, nx, k, cut, hit) {
       L = length(s); n = 0; cur = ""; cs = 0
       for (i = 1; i <= L; i++) {
         c = substr(s, i, 1)
@@ -45,25 +47,10 @@ CMD_RUN_NORM_AWK='
           if (cur != "") { n++; T[n] = cur; K[n] = "W"; P[n] = cs; cur = "" }
           continue
         }
-        if (c == ">" || (c == "&" && substr(s, i + 1, 1) == ">")) {
-          # A NUMBERED STREAM: digits touching the operator are its stream, not a word.
-          if (c == ">" && cur ~ /^[0-9]+$/) { st = cs; cur = "" }
+        if ((c == ">" || c == "<" || (c == "&" && substr(s, i + 1, 1) == ">")) && (k = redir_op(s, i, cur, 0))) {
+          if (RDF != "") { st = cs; cur = "" }
           else { if (cur != "") { n++; T[n] = cur; K[n] = "W"; P[n] = cs; cur = "" }; st = i }
-          op = ">"
-          if (c == "&") { i++; op = "&>" }
-          nx = substr(s, i + 1, 1)
-          if (nx == ">") { op = op ">"; i++ }
-          else if (nx == "|" && op == ">") { op = ">|"; i++ }
-          else if (nx == "&" && op == ">") {
-            j = i + 2; w = ""
-            while (j <= L && substr(s, j, 1) ~ /[0-9]/) { w = w substr(s, j, 1); j++ }
-            if (w == "" && substr(s, j, 1) == "-") { w = "-"; j++ }
-            if (w != "" && (j > L || substr(s, j, 1) ~ /[ \t\r\n;&|<>()]/)) {
-              n++; T[n] = substr(s, st, j - st); K[n] = "D"; P[n] = st; i = j - 1; continue
-            }
-            i++; op = ">&"
-          }
-          n++; T[n] = op; K[n] = "R"; P[n] = st; continue
+          i += k - 1; n++; T[n] = RDO; P[n] = st; K[n] = (RDK == "c" ? "D" : (RDO ~ />/ ? "R" : "I")); continue
         }
         if (c == "|" || c == "&" || c == ";" || c == "<" || c == "(" || c == ")") {
           if (cur != "") { n++; T[n] = cur; K[n] = "W"; P[n] = cs; cur = "" }
@@ -181,7 +168,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
   [ "$1" = effects ] && _fx="$_CMD_EFFECTS_AWK"
   [ "$1" = place ] && _pl="$_CMD_PLACE_AWK"
   ! cmd_case_blind "${_CMD_SCRIPT_ROOT:-${_CMD_SCRIPT_CWD:-$PWD}}" || _cb=1
-  _CMD_CASE_BLIND="$_cb" _CMD_HEAVY="$CMD_HEAVY_TABLE" awk -v mode="$1" "$CMD_RUN_NORM_AWK$CMD_WORD_FOLD_AWK$_CMD_WRITES_AWK$_fx$_pl"'
+  _CMD_CASE_BLIND="$_cb" _CMD_HEAVY="$CMD_HEAVY_TABLE" awk -v mode="$1" "$GIT_ARGV_REDIR_AWK$CMD_RUN_NORM_AWK$CMD_WORD_FOLD_AWK$_CMD_WRITES_AWK$_fx$_pl"'
     BEGIN {
       FOLD = (ENVIRON["_CMD_CASE_BLIND"] == "1")
       nh = split(ENVIRON["_CMD_HEAVY"], hv_rows, "\n")
@@ -328,6 +315,10 @@ _cmd_class_awk() {  # <mode> ; command on stdin
           if (SEG_ESAC) { SEG_ESAC = 0; cur = "esac"; i = j + 3; continue }
           i = j - 1; continue
         }
+        # A redirection is taken whole: its `&` or `|` ends no segment.
+        if ((c == "<" || c == ">" || (c == "&" && substr(s, i + 1, 1) == ">")) && (j = redir_op(s, i, "", 0))) {
+          cur = cur substr(s, i, j); i += j - 1; continue
+        }
         if (c == "(") {
           pv = (i > 1 ? substr(s, i - 1, 1) : "")
           if (pv != "$" && pv != "<" && pv != ">") {
@@ -340,10 +331,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         if (c == ")" && SEG_GD > 0) { seg_put(arr, cur, ")"); cur = ""; SEG_GD--; continue }
         if (c == "\n" || c == ";") { seg_put(arr, cur, c); cur = ""; continue }
         if (c == "&") {
-          nx = substr(s, i + 1, 1); pv = (i > 1 ? substr(s, i - 1, 1) : "")
-          if (nx == "&") { seg_put(arr, cur, "&&"); cur = ""; i++; continue }
-          # a redirection, not a separator: 2>&1, >&2, &>log
-          if (nx == ">" || pv == ">" || pv == "<") { cur = cur c; continue }
+          if (substr(s, i + 1, 1) == "&") { seg_put(arr, cur, "&&"); cur = ""; i++; continue }
           # Only a bare & backgrounds; `&&` closes a segment synchronously.
           seg_put(arr, cur, "&"); cur = ""; continue
         }
@@ -444,12 +432,15 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return ""
     }
     # Strips everything before the real argv[0], in one loop so the parts compose: `sudo bash tests/run.sh`.
-    function strip_leading(s,   t, h) {
+    function strip_leading(s,   t, h, k) {
       s = trim(s)
       for (;;) {
         t = s
         if (match(s, /^[A-Za-z_][A-Za-z0-9_]*=/)) {
           s = trim(consume_value(s, RLENGTH + 1))
+        } else if ((k = redir_lead(s))) {
+          s = trim(substr(s, k + 1))
+          if (RDK != "c" && s != "") s = trim(consume_value(s, 1))
         } else if (match(s, /^[({})!][ \t]*/)) {
           s = trim(substr(s, RLENGTH + 1))
         } else if (match(s, /^(then|else|elif|do|done|fi|if|while|until|env|command|exec)([ \t]+|$)/)) {
@@ -475,10 +466,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
           s = after_exec(s)
         } else if (match(h, /^g?timeout[ \t]+(-[^ \t]+[ \t]+)*[0-9]+[smhd]?[ \t]+/)) {
           s = trim(substr(s, RLENGTH + 1))
-        } else if (match(s, /^[0-9]*(&>>|&>|>>|>[|]|>&|<&|<>|<|>)/)) {
-          # A leading redirection and its target word come off, so argv[0] never begins with `<` or `>`.
-          s = trim(substr(s, RLENGTH + 1))
-          if (s != "") s = trim(consume_value(s, 1))
         }
         if (s == t) break
       }
@@ -1237,7 +1224,7 @@ _CMD_WRITES_AWK='
     }
     # Words of one segment, dequoted, with a kind: W a word, R a write redirect, I an input redirect, D a
     # duplication. A quoted run is copied whole, never walked.
-    function wt_tok(s, W, K,   L, i, c, cur, n, st, nx, j, w, e, r) {
+    function wt_tok(s, W, K,   L, i, c, cur, n, st, k, e, r) {
       L = length(s); cur = ""; n = 0; st = 0
       for (i = 1; i <= L; i++) {
         c = substr(s, i, 1)
@@ -1246,34 +1233,18 @@ _CMD_WRITES_AWK='
           if (c == "\"" && index(r, "\\") > 0) r = wt_unesc(r)
           cur = cur r; st = 1; i = e; continue
         }
-        if (c == "\\") { i++; cur = cur substr(s, i, 1); continue }
+        if (c == "\\") { i++; cur = cur substr(s, i, 1); st = 1; continue }
         if (c == " " || c == "\t" || c == "\r" || c == "\n") {
           if (cur != "" || st) { W[++n] = cur; K[n] = "W" }
           cur = ""; st = 0; continue
         }
         if (c == ">" || (c == "&" && substr(s, i + 1, 1) == ">") || c == "<") {
-          if (c != "&" && cur ~ /^[0-9]+$/ && !st) cur = ""
+          k = redir_op(s, i, cur, st)
+          if (RDF != "") cur = ""
           if (cur != "" || st) { W[++n] = cur; K[n] = "W" }
           cur = ""; st = 0
-          nx = substr(s, i + 1, 1)
-          if (c == "<") {
-            if (nx == ">") { W[++n] = "<>"; K[n] = "R"; i++; continue }
-            if (nx == "&") { i++; while (substr(s, i + 1, 1) ~ /[0-9-]/) i++; W[++n] = "<&"; K[n] = "D"; continue }
-            if (nx == "<") { i++; if (substr(s, i + 1, 1) == "<" || substr(s, i + 1, 1) == "-") i++; W[++n] = "<<"; K[n] = "I"; continue }
-            W[++n] = "<"; K[n] = "I"; continue
-          }
-          if (c == "&") i++
-          nx = substr(s, i + 1, 1)
-          if (nx == ">" || nx == "|") { i++; nx = substr(s, i + 1, 1) }
-          if (nx == "(") { W[++n] = ">("; K[n] = "I"; continue }
-          if (nx == "&" && c != "&") {
-            j = i + 2; w = ""
-            while (j <= L && substr(s, j, 1) ~ /[0-9]/) { w = w substr(s, j, 1); j++ }
-            if (w == "" && substr(s, j, 1) == "-") { w = "-"; j++ }
-            if (w != "") { i = j - 1; W[++n] = ">&"; K[n] = "D"; continue }
-            i++
-          }
-          W[++n] = ">"; K[n] = "R"; continue
+          if (!k) { W[++n] = c "("; K[n] = "I"; continue }
+          i += k - 1; W[++n] = RDO; K[n] = (RDK == "c" ? "D" : (RDO ~ />/ ? "R" : "I")); continue
         }
         cur = cur c
       }
@@ -1404,21 +1375,15 @@ _CMD_WRITES_AWK='
       WGS[d, g] = 1; WGC[d, g] = wt_gcwd(d, WGP[d, g])
       return WGC[d, g]
     }
-    # Every segment of s, the segmentation globals copied first. A segment ending in `>` closed by `|` is `>|`,
-    # read joined to the next.
-    function wt_run(s, cwd, depth,   k, sg, i, j, x, g, ng, c) {
+    # Every segment of s, the segmentation globals copied first.
+    function wt_run(s, cwd, depth,   k, sg, i, x, g, ng, c) {
       k = segments(s, sg); ng = GID_N
       if (depth == 0) { compound_pass(k, sg); expand_all(k, sg, s) }
-      j = 0
       for (i = 1; i <= k; i++) {
-        j++; WG[depth, j] = SEGGRP[i]; WSK[depth, j] = SEPKIND[i]; WRAW[depth, j] = sg[i]
-        if (i < k && SEPKIND[i] == "|" && substr(sg[i], length(sg[i]), 1) == ">") {
-          WNX[depth, j] = 1; WX[depth, j, 1] = sg[i] sg[i + 1]; WSK[depth, j] = SEPKIND[i + 1]; WRAW[depth, j] = sg[i] sg[i + 1]; i++; continue
-        }
-        WNX[depth, j] = (depth == 0 ? NX[i] : 1)
-        for (x = 1; x <= WNX[depth, j]; x++) WX[depth, j, x] = (depth == 0 ? XT[i, x] : sg[i])
+        WG[depth, i] = SEGGRP[i]; WSK[depth, i] = SEPKIND[i]; WRAW[depth, i] = sg[i]
+        WNX[depth, i] = (depth == 0 ? NX[i] : 1)
+        for (x = 1; x <= WNX[depth, i]; x++) WX[depth, i, x] = (depth == 0 ? XT[i, x] : sg[i])
       }
-      k = j
       for (g = 0; g <= ng; g++) { delete WGS[depth, g]; WGP[depth, g] = GPAR[g]; FXN[depth, g] = 1; FXX[depth, g] = "" }
       WGS[depth, 0] = 1; WGC[depth, 0] = cwd
       if (FX) { if (fx_text(s, depth, k)) return; FXLP[depth] = (s ~ /(^|[^A-Za-z0-9_])(for|while|until|select)[ \t]/) }
