@@ -371,6 +371,10 @@ expect_eq "G8.obf3 a push split by a line continuation" "leaves-the-machine" "$(
 expect_eq "G8.obf4 a quoted tool name" "leaves-the-machine" "$(call grant_reserved Bash "'npm' publish")"
 expect_eq "G8.obf5 a publish inside bash -c" "leaves-the-machine" "$(call grant_reserved Bash "bash -c \"npm publish\"")"
 expect_eq "G8.obf6 a pr inside eval" "leaves-the-machine" "$(call grant_reserved Bash "eval 'gh pr create --fill'")"
+G8_SH="$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; m=; for s in $GIT_ARGV_SHELLS; do
+  [ "$(grant_reserved Bash "$s -c \"npm publish\"")$(grant_reserved Bash "$s -c \"terraform apply\"")" = leaves-the-machineproduction-infrastructure ] || m="$m $s"
+done; echo "${GIT_ARGV_SHELLS:+read}$m"' _ "$LIB")"
+expect_eq "G8.shells a -c text is read under each shell on the one list" "read" "$G8_SH"
 expect_eq "G8.obf7 a reserved segment after a long run of ordinary ones" "production-infrastructure" \
   "$(call grant_reserved Bash "$(for i in 1 2 3 4 5 6 7 8 9 10; do printf 'echo %s > /tmp/f%s; ' "$i" "$i"; done)/usr/local/bin/terraform destroy")"
 expect_eq "G8.case1 a tool name in capitals" "leaves-the-machine" "$(call grant_reserved Bash "GH pr create --fill")"

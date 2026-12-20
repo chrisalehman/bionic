@@ -5,7 +5,7 @@
 #   requests/<id>  one file a request, <id> the highest present plus one. Lines: key= kind=<landing|work|follow|whole>
 #     who=<session id>:<agent> tree= asked= holder=<pid>:<start>; a landing's run: landing= within= record=; handed
 #     back: holder=- left=; class=; admitted: admitted= promise=<mem>:<cores>:<seconds> load= cpu0=; ended: ended=
-#     rc=<n|gone>, and by= why= from stop-run; looked=<now> while waiting; passed=<id> each passed over;
+#     rc=<n|gone>, and by= why= from stop-run; looked=<now> looks=<n> while waiting; passed=<id> each passed over;
 #     run=<epoch>:<run> by each asking run (BIONIC_GATE_RUN). An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>, newest last (`/` in the key
 #     written `%`).
@@ -249,12 +249,14 @@ _gate_reap_fact() {  # <id> -> the reaped request's run line in its run's log
 
 # _gate_holder <id> <holder> — under the lock: the holder rewritten; `-` adds left=<now>.
 _gate_holder() { _gate_fold "$1" '' "$2"; }
-# _gate_fold <id> [<looked>] [<holder>] — under the lock: one looked= line
+# _gate_fold <id> [<looked>] [<holder>] — under the lock: one looked= line; looks= counts each <looked>
 _gate_fold() {
   local f="$_GD/requests/$1" t=''
   [ "${3:-}" != - ] || t="$(_res_now)"
-  awk -v n="${2:-}" -v h="${3:-}" -v t="$t" 'h != "" && /^(holder|left)=/ { next } /^looked=/ { l = $0; next } { print }
-    END { if (n != "") l = "looked=" n; if (l != "") print l; if (h != "") print "holder=" h; if (t != "") print "left=" t }' \
+  awk -v n="${2:-}" -v h="${3:-}" -v t="$t" 'h != "" && /^(holder|left)=/ { next } /^looked=/ { l = $0; next }
+    /^looks=/ { c = substr($0, 7) + 0; next } { print }
+    END { if (n != "") { l = "looked=" n; c++ } if (l != "") print l; if (c) print "looks=" c
+      if (h != "") print "holder=" h; if (t != "") print "left=" t }' \
     "$f" > "$_GD/requests/.$1.tmp" && mv "$_GD/requests/.$1.tmp" "$f"
 }
 
@@ -927,30 +929,59 @@ _gate_landing_ok() {
   bionic_need line.sh landing_key && bionic_need line.sh line_value && landing_key_ok "${1:-}"
 }
 
-# THE TURN. A look counts while nothing is admitted and this request has room; the third in a row naming one next,
-# nothing admitted since the first, passes it over until anything is.
-_G_PASS='' _G_SINCE=0 _G_AHEAD='' _G_LOOKS=0 _G_FIRST=0
+# THE TURN. A look counts while nothing is admitted and this request has room. From the third in a row naming one
+# next, nothing admitted since the first, it is passed over until anything is, on its own evidence: a look since the
+# first (_gate_mark), a stopped holder, or none in ten units of this asker's longest look gap, at least its poll
+# (as the head's: askers share one) and a second, on the gate's clock.
+_G_PASS='' _G_SINCE=0 _G_AHEAD='' _G_LOOKS=0 _G_FIRST=0 _G_MARK='' _G_GAP=0 _G_UNIT=3
 _gate_ahead() {  # <id> <now>: rc 0 when it passed one
-  local k a i y
+  local k a i y why u
   if [ -z "$_G_LOOK" ] || [ "$_G_LOOK" != "$_G_AHEAD" ] || [ "$_G_LASTIN" -ge "$_G_FIRST" ]; then
     _G_AHEAD="$_G_LOOK" _G_LOOKS=1 _G_FIRST="$2"
+    if [ -n "$_G_LOOK" ]; then _gate_mark "$_G_LOOK"; _G_MARK="$_G_MK"; fi
     return 1
   fi
   _G_LOOKS=$((_G_LOOKS + 1))
   [ "$_G_LOOKS" -ge 3 ] || return 1
+  _gate_mark "$_G_LOOK"; u=$((_G_GAP > _G_UNIT ? _G_GAP : _G_UNIT))
+  if [ "$_G_MK" != "$_G_MARK" ]; then why='it looked and was not admitted'
+  elif _gate_stopped "$_G_HPID"; then why='its asker is stopped'
+  elif [ $(($2 - _G_FIRST)) -ge $((10 * u)) ]; then why="no look from it in $((10 * u))s"
+  else return 1
+  fi
   [ -n "$_G_PASS" ] || _G_SINCE="$_G_FIRST"
   _G_PASS="$_G_PASS $_G_LOOK" _G_AHEAD=''
   printf 'passed=%s\n' "$_G_LOOK" >> "$_GD/requests/$1"
   while read -r k a i y; do [ "$i" != "$_G_LOOK" ] || break; done <<< "$_G_QUEUE"
-  echo "gate: request $1 passes request $_G_LOOK ($k $y): untaken for three looks, nothing admitted, room for $1" >&2
+  echo "gate: request $1 passes request $_G_LOOK ($k $y): untaken for three looks, nothing admitted, room for $1; $why" >&2
+}
+# _gate_mark <id> — its request read (the scan holds no looks): _G_MK its looks=, else its looked= lines; _G_HPID
+_gate_mark() {
+  local l n='' c=0 v=''
+  _G_HPID=''
+  { while IFS= read -r l || [ -n "$l" ]; do
+      case "$l" in looks=*) n="${l#looks=}" ;; looked=*) c=$((c + 1)) v="${l#looked=}" ;; holder=*) _G_HPID="${l#holder=}" ;; esac
+    done < "$_GD/requests/$1"; } 2>/dev/null
+  _G_MK="n$n"; [ -n "$n" ] || _G_MK="$c:$v"
+  _G_HPID="${_G_HPID%%:*}"
+}
+_gate_stopped() {  # <pid> — rc 0 when stopped (ps T or t)
+  local s
+  case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
+  s="$(ps -o stat= -p "$1" 2>/dev/null)"
+  case "${s// /}" in T*|t*) return 0 ;; esac
+  return 1
 }
 
 _gate_late() { [ -n "$4" ] && awk -v n="$1" -v p="$2" -v d="$(($3 + $4))" 'BEGIN { exit !(n + p > d) }'; }
 
 gate_ask() {
   local kind="${1:-}" key="${2:-}" within='' poll="${BIONIC_GATE_POLL:-2}" start now
-  local who='' id='' noted=0 rc land='' rec='' class='' run='' old w b polls=0 every=1
-  _GATE_REFUSED_FOR="" _GATE_REFUSED_LINE="" _G_ADMIT_T0="" _G_PASS='' _G_AHEAD=''
+  local who='' id='' noted=0 rc land='' rec='' class='' run='' old w b polls=0 every=1 prev='' u
+  _GATE_REFUSED_FOR="" _GATE_REFUSED_LINE="" _G_ADMIT_T0="" _G_PASS='' _G_AHEAD='' _G_GAP=0
+  u="${poll%%.*}"; case "$u" in ''|*[!0-9]*) u=0 ;; esac
+  case "$poll" in *.*[1-9]*) u=$((10#$u + 1)) ;; esac
+  _G_UNIT=$((10#$u + 1))   # the poll rounded up, and a second
   if [ "$#" -lt 2 ]; then
     echo "gate: usage: gate_ask <landing|work|follow|whole> <key> [--within <seconds>] [--class <heavy class>]" >&2
     return 2
@@ -1013,6 +1044,7 @@ gate_ask() {
         id="$_GATE_ID"
       fi
       now="$(_res_now)"
+      [ -z "$prev" ] || [ $((now - prev)) -le "$_G_GAP" ] || _G_GAP=$((now - prev)); prev="$now"
       if [ -n "$old" ] && _gate_behind "$id"; then rc=1
       else
         _gate_decide "$id"; rc=$?
