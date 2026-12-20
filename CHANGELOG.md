@@ -501,7 +501,7 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at 0f18b36d990ccc4ff14f7a3124e169305b5d6bcb on 2026-12-20T20:24:22Z:
+`landing-report --rows` at 0f18b36d990ccc4ff14f7a3124e169305b5d6bcb on 2026-12-20T20:34:42Z:
 
 ```
 landings: queue=87 hand=0 git=0 · ready-to-landed median=1.2m p75=9.3m max=265.7m · runs: green=135 red=6 none=0 discarded=2 red-then-green=0 run=586 absent=0 reused=0 · waited median=0s · killed=6
@@ -742,7 +742,7 @@ figure: file-seconds · 2.12.0 21088 · now 14217
 figure: files-over-300 · 2.12.0 25 · now 16
 figure: tests-characters · 2.12.0 3683271 · now 3701233
 figure: alerts-answered · 2.12.0 43 · now 86
-figure: fix-to-ready-seconds · 2.12.0 1163 · now -
+figure: fix-to-ready-seconds · 2.12.0 1163 · now 2343
 figure: typed-words code characters, said.sh · 2.12.0 17536 · now 0
 figure: typed-words tests characters, said.test.sh · 2.12.0 30370 · now 0
 figure: test-list code characters, net of its removal · 2.12.0 75798 · now 0
