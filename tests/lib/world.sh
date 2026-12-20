@@ -38,7 +38,7 @@ export BIONIC_VERB_LOG="$WORLD_ROOT/verbs.log"
 _world_cleanup() {
   [ -n "${WORLD_ROOT:-}" ] || return 0
   case "$WORLD_ROOT" in
-    */world.*)  # what it started ends first, whatever the order of traps
+    */world.*)  # what it started ends first, in any order of traps
       [ ! -f "$WORLD_ROOT/pids" ] || own_end -TERM $(cat "$WORLD_ROOT/pids")
       world_end_followers "$WORLD_ROOT"; chmod -R u+rwX "$WORLD_ROOT" 2>/dev/null; rm -rf "$WORLD_ROOT" ;;
   esac

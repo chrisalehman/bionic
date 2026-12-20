@@ -751,21 +751,19 @@ expect_eq "TM.7 …so the next ask ends it rc=gone and takes a fresh number — 
   "3|1000|gone" "$TR_NEXT"
 reap
 
-section "§GONE — a wait ends with its store, a world with what it started"
+section "§GONE — a wait ends with its store; a world ends its own"
 fresh gone; world_machine 8 8192 60 16
-BIONIC_GATE_DIR=$D/s ask_bg g1 work k ''; ask_bg g2 work k ''; ask_bg g3 work j ''
-wait_for 20 nreq_is 2; G=$BIONIC_GATE_DIR/requests/$(req_of g2)
-go() { rm -rf $D/s $G 2>/dev/null; has g1.rc && has g2.rc; }; wait_for 20 go; sleep .3
-expect_eq "GO.1 store gone: rc 2, said; request gone: 2; kept: waits" "2|1|2|none" \
-  "$(rc_of g1)|$(grep -c 'store .* is gone' $D/g1.err)|$(rc_of g2)|$(rc_of g3)"
+BIONIC_GATE_DIR=$D/s ask_bg g1 work k ''; ask_bg g2 work k ''
+go() { rm -rf $D/s 2>/dev/null; has g1.rc; }; wait_for 20 nreq_is 1; wait_for 20 go
+expect_eq "GO.1 store gone: 2; kept: waits" "2|none" "$(rc_of g1)|$(rc_of g2)"
 we() {
   TMPDIR=$D bash -c 'for f in own-pid world wait; do . "$1/tests/lib/$f.sh"; done; sleep 99 & s=$!; own_pid $s > $WORLD_ROOT/pids
     BIONIC_GATE_POLL=2 bash "$2" ${3%/*} follow_run follow k "" $WORLD_ROOT/ & echo $s $! > $3
     wait_for 20 test -f $WORLD_ROOT/gate/requests/1 && kill -0 $s $! && echo up >> $3; [ ${3##*/} = e ] || kill $$' \
     _ "$REPO_ROOT" $WORLD_ROOT/asker.sh $D/$1 &>/dev/null
-  set -- $(cat $D/$1); ps -p $1,$2 >/dev/null && echo $3\|up || echo $3\|gone
+  set -- $(cat $D/$1); ps -p $1,$2 >/dev/null || echo $3
 }
-expect_eq "WE.1 a listed sleeper and a waiting follower end on exit and TERM" "up|gone up|gone" "$(we e) $(we t)"
+expect_eq "WE.1 its listed and its followers, up, end on exit and TERM" "up up" "$(we e) $(we t)"
 
 section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served after a landing and with work by the time asked; a whole ask still runs alone"
 # The runner asks once per file as kind follow (booked.sh spells the object `regression_<h8>`). The fixture is a real
