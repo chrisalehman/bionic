@@ -27,11 +27,7 @@ kill_tree() {
   for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
   kill -KILL "$1" 2>/dev/null
 }
-cleanup() {
-  local p
-  for p in $BG; do [ "$(own_pid "${p%%:*}")" = "$p" ] && kill_tree "${p%%:*}"; done
-}
-trap cleanup EXIT
+trap reap EXIT
 . "$(dirname "$0")/lib/world.sh"
 
 export CLAUDE_CONFIG_DIR="$WORLD_ROOT/home"
@@ -755,6 +751,20 @@ expect_eq "TM.7 …so the next ask ends it rc=gone and takes a fresh number — 
   "3|1000|gone" "$TR_NEXT"
 reap
 
+section "§GONE — a wait ends with its store, a world its own"
+fresh gone; world_machine 8 8192 60 16
+BIONIC_GATE_DIR=$D/s ask_bg g1 work k ''; ask_bg g2 work k ''
+go() { rm -rf $D/s; has g1.rc; }; wait_for 20 nreq_is 1; wait_for 20 go
+expect_eq "GO.1 gone: 2; kept: waits" "2|none" "$(rc_of g1)|$(rc_of g2)"
+we() {
+  TMPDIR=$D bash -c 'for f in own-pid world wait; do . "$1/tests/lib/$f.sh"; done; sleep 99 & s=$!; own_pid $s > $WORLD_ROOT/pids
+    BIONIC_GATE_POLL=2 bash "$2" ${3%/*} follow_run follow k "" $WORLD_ROOT/ & echo $s $! > $3
+    wait_for 20 test -f $WORLD_ROOT/gate/requests/1 && kill -0 $s $! && echo up >> $3; [ ${3##*/} = e ] || kill $$' \
+    _ "$REPO_ROOT" $WORLD_ROOT/asker.sh $D/$1 &>/dev/null
+  set -- $(cat $D/$1); ps -p $1,$2 >/dev/null || echo $3
+}
+expect_eq "WE.1 a world ends its own on exit and TERM" "up up" "$(we e) $(we t)"
+
 section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served after a landing and with work by the time asked; a whole ask still runs alone"
 # The runner asks once per file as kind follow (booked.sh spells the object `regression_<h8>`). The fixture is a real
 # repository; the askers are real processes asking from inside it.
@@ -1269,8 +1279,8 @@ reap
 
 stop_tree() { local c; kill -STOP "$1" 2>/dev/null; for c in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$c"; done; }
 cont_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do cont_tree "$c"; done; kill -CONT "$1" 2>/dev/null; }
-stopped_free() {  # <pid> — its tree stopped while it holds no lock of the gate's; else let run till wait_for's next try
-  stop_tree "$1"; [ -d "$BIONIC_GATE_DIR/lock" ] || return 0
+stopped_free() {  # <pid> — its tree stopped while none of it holds the gate's lock; else let run till wait_for's next try
+  stop_tree "$1"; { echo $1; pgrep -P $1; } | grep -qx "$(cat $BIONIC_GATE_DIR/lock/pid 2>/dev/null)" || return 0
   cont_tree "$1"; return 1
 }
 
@@ -1313,7 +1323,7 @@ busy 0.3; world_tick 1
 BUSY_FILE="$D/busy" HOLD=1 ask_bg j work k 600; wait_for 20 has j.rc; busy 16; world_tick 1
 BUSY_FILE="$D/busy" HOLD=1 ask_bg s work k 600; wait_for 20 asked_by s; world_tick 1
 BUSY_FILE="$D/busy" HOLD=1 ask_bg t work k 600; wait_for 20 asked_by t; world_tick 1; wait_for 20 looked s t
-wait_for 20 stopped_free "$(cat "$D/s.pid")"
+wait_for 20 stopped_free "$(cat "$D/s.pid")" || no "TR.5 s never stopped"
 busy 0.3; world_tick 1; release j; wait_for 20 has t.rc
 expect_eq "TR.5 the head's asker stopped while a run held the gate: that run ends, the one behind wakes, passes it and is admitted (j's end|t|t's passed=)" \
   "0|0|$(req_of s)" "$(cat "$D/j.endrc" 2>/dev/null)|$(rc_of t)|$(field "$(id_of t)" passed)"
@@ -1400,10 +1410,9 @@ qu_rate() {  # the locks a poll since qu_from, within 0.5 to 4
   awk -v l=$(( $(qu_sum lock) - QL )) -v p=$(( $(qu_sum look) - QP )) -v n="$QN" 'BEGIN { r = p ? l * n / p : 99; printf "%.1f", r; exit !(r >= 0.5 && r <= 4) }'
 }
 qu_look() {  # <id> — the fastest of three looks under the lock: "<seconds> <requests read>"
-  local i; for i in 1 2 3; do
+  local t=$((SECONDS + QN * 4)); : > $D/q.l; until [ $(grep -c . $D/q.l) = 3 ]; do [ $SECONDS -lt $t ] || return
     ( rs_in; _gate_store && _gate_lock || exit 1; TIMEFORMAT=%R; { time _gate_decide "$1" >/dev/null 2>&1; } 2> "$D/q.t"; _gate_unlock
-      echo "$(cat "$D/q.t") $(grep -c . "$D/rs.ids")" )
-  done | sort -n | head -n 1
+      echo "$(cat "$D/q.t") $(grep -c . "$D/rs.ids")" ) >> $D/q.l; done; sort -n $D/q.l | head -n 1
 }
 qu_name() { local i; for i in $(seq 1 "$QN"); do [ "$(req_of "w$i")" != "$1" ] || echo "w$i"; done; }
 qu_to() {  # <name> <n> — yes when its last look under the lock came within <n> polls of its line count in qu.at
@@ -1421,14 +1430,14 @@ expect_regex "QU.3a a look is timed and reads the open, before and after (second
 expect_eq "QU.3 a look reads the same with them, in at most three times as long (read|${QU_B% *} s, ${QU_A% *} s)" \
   "${QU_B#* } ${QU_B#* }|yes" "${QU_B#* } ${QU_A#* }|$(awk -v b="${QU_B% *}" -v a="${QU_A% *}" 'BEGIN { if (a <= 3 * b + 0.01) print "yes" }')"
 read -r QU_H < "$BIONIC_GATE_DIR/head"; QU_HN="$(qu_name "$QU_H")"
-wc -l "$D"/w*.count > "$D/qu.at"; busy 3.1; world_tick 1; wait_for 20 has "$QU_HN.rc"   # room for one: 3.2 less 3.1
+busy 3.1; world_tick 1; wc -l "$D"/w*.count > "$D/qu.at"; wait_for $((QN * 4)) has "$QU_HN.rc"   # room for one: 3.2 less 3.1
 expect_eq "QU.4 room for one: the head named ($QU_HN) is admitted at its next poll (rc|at most one)" "0|yes" "$(rc_of "$QU_HN")|$(qu_to "$QU_HN" 1)"
 busy 16; world_tick 1; release "$QU_HN"
 QU_S="$(for i in $(seq 1 "$QN"); do [ "w$i" = "$QU_HN" ] || req_of "w$i"; echo; done | grep . | sort -n | head -n 1)"; QU_SN="$(qu_name "$QU_S")"
-wait_for 20 stopped_free "$(cat "$D/$QU_SN.pid")"
-wc -l "$D"/w*.count > "$D/qu.at"; QU_W=$(( QN - 2 )); busy 3.1; world_tick 1   # N: waiting, less the head
-qu_any() { local i; for i in $(seq 1 "$QN"); do [ "w$i" != "$QU_HN" ] && has "w$i.rc" && { QU_P="w$i"; return 0; }; done; return 1; }
-QU_P=''; wait_for 180 qu_any
+wait_for 20 stopped_free "$(cat "$D/$QU_SN.pid")" || no "QU.5 $QU_SN never stopped"
+QU_W=$(( QN - 2 )); busy 3.1; world_tick 1; wc -l "$D"/w*.count > "$D/qu.at"   # N: waiting, less the head
+qu_any() { local i; for i in $(seq 1 "$QN"); do [ "w$i" != "$QU_HN" ] && [ "w$i" != "$QU_SN" ] && has "w$i.rc" && { QU_P="w$i"; return 0; }; done; return 1; }
+QU_P=''; wait_for $((QN * 6)) qu_any
 expect_eq "QU.5 the next head ($QU_SN) stopped: passed, one admitted within 3N polls, N $QU_W (rc|passed=|within)" \
   "0|$QU_S|yes" "$(rc_of "$QU_P")|$(field "$(id_of "$QU_P")" passed)|$(qu_to "$QU_P" $(( 3 * QU_W + 3 )))"
 cont_tree "$(cat "$D/$QU_SN.pid")"

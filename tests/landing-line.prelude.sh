@@ -15,12 +15,6 @@ SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 
-ll_cleanup() {
-  [ -n "${WORLD_ROOT:-}" ] || return 0
-  [ -f "$WORLD_ROOT/pids" ] || return 0
-  own_end -TERM $(cat "$WORLD_ROOT/pids")
-}
-trap ll_cleanup EXIT
 # A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 LL_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 for LL_HELPER in own-pid world wait landing-world run-log; do
