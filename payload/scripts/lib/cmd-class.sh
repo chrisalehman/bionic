@@ -168,7 +168,8 @@ _cmd_class_awk() {  # <mode> ; command on stdin
   [ "$1" = effects ] && _fx="$_CMD_EFFECTS_AWK"
   [ "$1" = place ] && _pl="$_CMD_PLACE_AWK"
   ! cmd_case_blind "${_CMD_SCRIPT_ROOT:-${_CMD_SCRIPT_CWD:-$PWD}}" || _cb=1
-  _CMD_CASE_BLIND="$_cb" _CMD_HEAVY="$CMD_HEAVY_TABLE" awk -v mode="$1" "$GIT_ARGV_REDIR_AWK$CMD_RUN_NORM_AWK$CMD_WORD_FOLD_AWK$_CMD_WRITES_AWK$_fx$_pl"'
+  _CMD_CASE_BLIND="$_cb" _CMD_HEAVY="$CMD_HEAVY_TABLE" GIT_ARGV_FRONT="$GIT_ARGV_FRONT" GIT_ARGV_SHELLS="$GIT_ARGV_SHELLS" \
+    GIT_ARGV_INTERPS="$GIT_ARGV_INTERPS" awk -v mode="$1" "$GIT_ARGV_REDIR_AWK$CMD_RUN_NORM_AWK$CMD_WORD_FOLD_AWK$_CMD_WRITES_AWK$_fx$_pl"'
     BEGIN {
       FOLD = (ENVIRON["_CMD_CASE_BLIND"] == "1")
       nh = split(ENVIRON["_CMD_HEAVY"], hv_rows, "\n")
@@ -431,6 +432,30 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         return trim(substr(s, RSTART + RLENGTH))
       return ""
     }
+    function front_off(s, h,   w, n, i, r, f) {
+      if (!GAFN) {
+        n = split(ENVIRON["GIT_ARGV_FRONT"], r, "\n")
+        for (i = 1; i <= n; i++) { split(r[i], f, "\t"); GAFV[f[1]] = " " f[2] " "; GAFT[f[1]] = f[3] }
+        GAFN = 1
+      }
+      match(h, /^[^ \t]+/); w = substr(h, 1, RLENGTH); sub(/.*\//, "", w)
+      if (!(w in GAFV)) return s
+      s = trim(substr(s, RLENGTH + 1))
+      if (GAFT[w] == "exec") return after_exec(s)
+      if (GAFT[w] == "bg") SAW_WRAPPER = 1
+      s = skip_opts(s, GAFV[w])
+      if (GAFT[w] == "host" || (GAFT[w] == "time" && s ~ /^[0-9]/)) s = drop_word(s)
+      return s
+    }
+    function list_has(w, list) {
+      sub(/.*\//, "", w); sub(/[0-9].*$/, "", w)
+      return w != "" && (index(" " list, " " w " ") || index(" " list, " " w ":"))
+    }
+    # shell_opt(w): 3 for `--`, else 1 if w takes a value plus 2 if it asks for text, as git_argv_inner.
+    function shell_opt(w) {
+      if (w == "--") return 3
+      return (w ~ /^([-+][oO]|--rcfile|--init-file|-[^-]+[oO])$/) + 2 * (w ~ /^(-C|--command|--init-command|-[^-]*c[^-]*)$/)
+    }
     # Strips everything before the real argv[0], in one loop so the parts compose: `sudo bash tests/run.sh`.
     function strip_leading(s,   t, h, k) {
       s = trim(s)
@@ -443,29 +468,10 @@ _cmd_class_awk() {  # <mode> ; command on stdin
           if (RDK != "c" && s != "") s = trim(consume_value(s, 1))
         } else if (match(s, /^[({})!][ \t]*/)) {
           s = trim(substr(s, RLENGTH + 1))
-        } else if (match(s, /^(then|else|elif|do|done|fi|if|while|until|env|command|exec)([ \t]+|$)/)) {
+        } else if (match(s, /^(then|else|elif|do|done|fi|if|while|until)([ \t]+|$)/)) {
           s = trim(substr(s, RLENGTH + 1))
-        # From here a name, matched on h, the folded head; the fold keeps lengths, so RLENGTH cuts s as typed.
-        } else if ((h = cmd_head_fold(s)) != s && match(h, /^(env|command|exec)([ \t]+|$)/)) {
-          s = trim(substr(s, RLENGTH + 1))
-        } else if (match(h, /^(nohup|setsid)([ \t]+|$)/)) {
-          # A wrapper is stripped and flagged for cmd_backgrounded.
-          SAW_WRAPPER = 1
-          s = trim(substr(s, RLENGTH + 1))
-        } else if (match(h, /^time([ \t]+-p)?([ \t]+|$)/)) {
-          s = trim(substr(s, RLENGTH + 1))
-        } else if (match(h, /^nice([ \t]+(-n[ \t]*[0-9]+|-[0-9]+|--adjustment[= \t][ \t]*[0-9]+))?([ \t]+|$)/)) {
-          s = trim(substr(s, RLENGTH + 1))
-        } else if (match(h, /^(sudo|doas)([ \t]+|$)/)) {
-          s = skip_opts(trim(substr(s, RLENGTH + 1)), " -u -g -p -U -C -r -t -h -D -R ")
-        } else if (match(h, /^xargs([ \t]+|$)/)) {
-          s = skip_opts(trim(substr(s, RLENGTH + 1)), " -I -i -n -L -P -s -E -a -d --replace --max-args --max-procs --max-lines --arg-file --delimiter --eof ")
-        } else if (match(h, /^ssh([ \t]+|$)/)) {
-          s = drop_word(skip_opts(trim(substr(s, RLENGTH + 1)), " -o -p -i -l -F -L -R -D -b -c -e -m -O -Q -S -W -w -J -E -B -I "))
-        } else if (match(h, /^(find|[^ \t]*\/find)([ \t]+|$)/)) {
-          s = after_exec(s)
-        } else if (match(h, /^g?timeout[ \t]+(-[^ \t]+[ \t]+)*[0-9]+[smhd]?[ \t]+/)) {
-          s = trim(substr(s, RLENGTH + 1))
+        } else {
+          s = front_off(s, cmd_head_fold(s))
         }
         if (s == t) break
       }
@@ -496,10 +502,21 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         return substr(s, 2, length(s) - 2)
       return s
     }
+    function shell_text(s, h,   w, c, k) {
+      match(h, /^[^ \t]+/); w = substr(h, 1, RLENGTH)
+      if (!list_has(w, ENVIRON["GIT_ARGV_SHELLS"])) return ""
+      s = trim(substr(s, RLENGTH + 1)); c = 0
+      while (match(s, /^[-+][^ \t]*/)) {
+        w = substr(s, 1, RLENGTH); s = trim(substr(s, RLENGTH + 1)); k = shell_opt(w)
+        if (k == 3) break
+        if (k >= 2) c = 1
+        if (k % 2 && s != "") s = trim(consume_value(s, 1))
+      }
+      return c ? s : ""
+    }
     function unwrap_runner(s,   inner, j, h) {
       h = cmd_head_fold(s)
-      if (match(h, /^(ba|z|k|da)?sh[ \t]+-[a-z]*c[ \t]+/))
-        return dequote_whole(substr(s, RLENGTH + 1))
+      if ((inner = shell_text(s, h)) != "") return dequote_whole(inner)
       if (match(h, /^eval[ \t]+/))
         return dequote_whole(substr(s, RLENGTH + 1))
       if (match(h, /^(ba)?sh[ \t]+<\(/)) {
@@ -660,7 +677,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return script_start(p)
     }
 
-    function classify_argv_read(s,   a, n, i, a1, a2, b0, b1, npxshift, n0, shc, nv, v) {
+    function classify_argv_read(s,   a, n, i, a1, a2, b0, b1, npxshift, n0, shc, v) {
       LAST_TARGET = ""; LAST_PATH = ""; LAST_DRY = 0; LAST_ONLY = ""; LAST_SKIND = ""
       n = argv_tok(s, a)
       if (n == 0) return "none"
@@ -676,23 +693,14 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         n = n - npxshift
         b0 = base(a[1]); n0 = cmd_word_fold(b0)
       }
-      if (n0 == "bash" || n0 == "sh" || n0 == "zsh" || n0 == "dash" || n0 == "ksh") {
-        # A non-executing shell flag names a file it will not run: none. A value-taking option (`--rcfile`, each
-        # `o`/`O` in a cluster) takes the next word, so it is never the script.
+      if (list_has(n0, ENVIRON["GIT_ARGV_SHELLS"])) {
+        # A non-executing flag names a file it will not run: none; an option value is never the script.
         i = 2; shc = 0
-        while (i <= n && (substr(a[i], 1, 1) == "-" || (substr(a[i], 1, 1) == "+" && a[i] ~ /^[+][A-Za-z]+$/))) {
-          if (a[i] == "--") { i++; break }
-          if (sh_noexec(a[i])) return "none"
-          if (a[i] == "--rcfile" || a[i] == "--init-file") { i += 2; continue }
-          if (a[i] ~ /^-[A-Za-z]*c[A-Za-z]*$/) shc = 1
-          if (a[i] ~ /^[-+][A-Za-z]+$/) {
-            nv = gsub(/[oO]/, "&", a[i])
-            for (v = 1; v <= nv; v++) {
-              i++
-              if (i <= n && substr(a[i - v], 1, 1) == "-" && a[i] == "noexec") return "none"
-            }
-          }
-          i++
+        while (i <= n && a[i] ~ /^[-+]./) {
+          if ((v = shell_opt(a[i])) == 3) { i++; break }
+          if (sh_noexec(a[i]) || (v % 2 && a[i] ~ /^-/ && a[i + 1] == "noexec")) return "none"
+          if (v >= 2) shc = 1
+          i += 1 + v % 2
         }
         a1 = (i <= n ? a[i] : ""); b1 = base(a1)
         if (b1 ~ /^claude-(bootstrap|reset)\.sh$/) return "bootstrap"
@@ -1547,13 +1555,14 @@ _CMD_EFFECTS_AWK='
       if (index("/" d "/", "/../") && index("/" cwd "/", "/../")) { fx_unk("a second cd through ..: the shell may fold each one either way", t); return FX_LOST }
       return (cwd == "" ? d : cwd "/" d)
     }
-    function fx_shell(B, m, cwd, depth, t,   j, c) {
+    function fx_shell(B, m, cwd, depth, t,   j, c, k) {
       c = 0
-      for (j = 2; j <= m && B[j] ~ /^[-+]./ && B[j] != "--"; j++) {
-        if (B[j] ~ /^-[A-Za-z]*c[A-Za-z]*$/) c = 1
-        else if (B[j] ~ /^[-+][oO]$/ || B[j] == "--rcfile" || B[j] == "--init-file") j++
+      for (j = 2; j <= m && B[j] ~ /^[-+]./; j++) {
+        k = shell_opt(B[j])
+        if (k == 3) { j++; break }
+        if (k >= 2) c = 1
+        if (k % 2) j++
       }
-      if (j <= m && B[j] == "--") j++
       if (!c) { fx_unk("a shell reading a script, stdin or a heredoc: " B[1], t); return }
       if (j > m) return
       if (depth >= 2) { fx_unk("a third nested shell: the reader stops at two", t); return }
@@ -1798,7 +1807,7 @@ _CMD_EFFECTS_AWK='
       if (b == "for" || b == "select" || b == "case" || b == "exit" || b == "return") return cwd
       # Every table below holds names, compared folded; the lines above read as typed.
       bt = b; b = cmd_word_fold(b); B[1] = b
-      if (b ~ /^(ba|z|k|da)?sh$/) { fx_shell(B, m, cwd, depth, t); return cwd }
+      if (list_has(b, ENVIRON["GIT_ARGV_SHELLS"])) { fx_shell(B, m, cwd, depth, t); return cwd }
       if (b == "git") { fx_git(B, m, t, cwd); return cwd }
       if (b == "find") { fx_find(B, m, cwd, t); return cwd }
       if (b in FX_READ) {
@@ -1826,7 +1835,7 @@ _CMD_EFFECTS_AWK='
       if (b == "eval") { fx_unk("eval runs text the reader does not read", t); return cwd }
       if (b == "source" || b == ".") { fx_unk("source runs a file the reader does not read", t); return cwd }
       if (b == "xargs") { fx_unk("xargs takes its targets from stdin", t); return cwd }
-      if (b ~ /^(python[0-9.]*|perl[0-9.]*|ruby|node|nodejs|deno|bun|php|lua|rscript|osascript|tclsh|pwsh|awk|gawk|mawk|nawk)$/) {
+      if (list_has(b, ENVIRON["GIT_ARGV_INTERPS"])) {
         fx_unk("an interpreter body or a heredoc fed to one: " bt, t); return cwd
       }
       fx_unk("not a known reader or writer: " bt, t)

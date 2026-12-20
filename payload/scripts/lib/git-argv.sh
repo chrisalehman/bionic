@@ -1,8 +1,7 @@
-# git-argv.sh — read a Bash command line as the shell splits it, for every wall that asks whether
-# a command runs `git <something>`. Each body the shell runs is a segment, one argv each; heredoc
-# bodies are none; prefixes before argv[0] come off (_git_argv_skip); text a shell is handed is
-# re-read (git_argv_expand). Quotes are honoured, never deleted, and a command is classed by argv
-# position, never by substring. A wall that cannot load this file refuses.
+# git-argv.sh — read a Bash command line as the shell splits it, for every wall. Each body the shell runs is a
+# segment, one argv each; heredoc bodies are none; front programs come off (_git_argv_skip); text a shell is handed
+# is re-read (git_argv_expand). Quotes are honoured, never deleted; a command is classed by argv position, never by
+# substring. A wall that cannot load this file refuses.
 # Bash 3.2: token lists travel as US-separated (\037) strings.
 
 if [ -n "${GIT_ARGV_LIB_LOADED:-}" ]; then
@@ -329,16 +328,31 @@ git_argv_segments() {
 }
 _git_argv_fed_segments() { GIT_ARGV_FED=1 GIT_ARGV_CMD="$1" awk "$GIT_ARGV_AWK"; }
 
-# _git_argv_skip <segment-line> -> GIT_ARGV_REST, the segment from its real argv[0]; returns 0.
-# Openers and command-taking prefixes come off with their options (a value option with its value,
-# ssh with its host; find skips to -exec). Also sets GIT_ARGV_ENV_CHDIR (env's last -C directory)
-# and GIT_ARGV_ENV_SPLIT (env's -S string), reset each call.
+# The front programs, read by cmd-class.sh too: `<name> TAB <value options> TAB <host|time|exec|bg|env>`.
+GIT_ARGV_FRONT='command
+exec	-a
+nohup		bg
+setsid		bg
+time
+nice	-n --adjustment
+sudo	-u -g -p -U -C -r -t -h -D -R
+doas	-u -g -p -U -C -r -t -h -D -R
+xargs	-I -i -n -L -P -s -E -a -d --replace --max-args --max-procs --max-lines --arg-file --delimiter --eof
+timeout	-s -k --signal --kill-after	time
+gtimeout	-s -k --signal --kill-after	time
+ssh	-o -p -i -l -F -L -R -D -b -c -e -m -O -Q -S -W -w -J -E -B -I	host
+find		exec
+env	-u -P -C -S -L -U -a --chdir --split-string --unset --argv0	env'
+
+# _git_argv_skip <segment-line> -> GIT_ARGV_REST from the real argv[0]; GIT_ARGV_ENV_CHDIR, _ENV_SPLIT and _SSH.
 GIT_ARGV_ENV_CHDIR=""
 GIT_ARGV_ENV_SPLIT=""
+GIT_ARGV_SSH=""
 _git_argv_skip() {
-  local _line="$1" _oldifs="$IFS" _o _c _v
+  local _line="$1" _oldifs="$IFS" _o _c _v _r _t=$'\t' _nl=$'\n'
   GIT_ARGV_ENV_CHDIR=""
   GIT_ARGV_ENV_SPLIT=""
+  GIT_ARGV_SSH=""
 
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
@@ -352,14 +366,23 @@ _git_argv_skip() {
         shift
         continue
         ;;
-    esac
-    case "$1" in *=*) CMD_WORD_FOLDED="$1" ;; *) cmd_word_fold "$1" ;; esac
-    case "$CMD_WORD_FOLDED" in
-      command|nohup|exec)
-        shift
+      *=*)
+        case "${1%%=*}" in
+          ""|*[!A-Za-z0-9_]*) break ;;
+          *) shift; continue ;;
+        esac
         ;;
-      env|*/env)
-        shift
+    esac
+    cmd_word_fold "$1"; _c="${CMD_WORD_FOLDED##*/}"
+    case "$_nl$GIT_ARGV_FRONT$_nl" in *"$_nl$_c$_nl"*|*"$_nl$_c$_t"*) ;; *) break ;; esac
+    _r="$_nl$GIT_ARGV_FRONT$_nl"; _r="${_r#*"$_nl$_c"}"; _r="${_r%%"$_nl"*}"; _r="${_r#"$_t"}"
+    _v=" ${_r%%"$_t"*} "; case "$_r" in *"$_t"*) _r="${_r#*"$_t"}" ;; *) _r="" ;; esac
+    shift
+    case "$_r" in
+      exec)
+        while [ $# -gt 0 ]; do case "$1" in -exec|-execdir|-ok|-okdir) shift; break ;; esac; shift; done
+        continue ;;
+      env)
         while [ $# -gt 0 ]; do
           case "$1" in
             --) shift; break ;;
@@ -397,84 +420,18 @@ _git_argv_skip() {
             *) break ;;
           esac
         done
-        ;;
-      time)
-        shift
-        if [ "${1:-}" = "-p" ]; then shift; fi
-        ;;
-      timeout|gtimeout|*/timeout|*/gtimeout)
-        # `timeout [-s SIG] [-k DUR] <duration> <command>`: the duration would read as argv[0].
-        shift
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            --) shift; break ;;
-            -s|-k|--signal|--kill-after) shift; if [ $# -gt 0 ]; then shift; fi ;;
-            -*) shift ;;
-            *) break ;;
-          esac
-        done
-        case "${1:-}" in
-          [0-9]*) shift ;;
-        esac
-        ;;
-      nice)
-        shift
-        case "${1:-}" in
-          -n|--adjustment) shift; if [ $# -gt 0 ]; then shift; fi ;;
-          --adjustment=*|-[0-9]*|--[0-9]*) shift ;;
-        esac
-        ;;
-      sudo|doas)
-        shift
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            --) shift; break ;;
-            -u|-g|-p|-U|-C|-r|-t|-h|-D|-R) shift; if [ $# -gt 0 ]; then shift; fi ;;
-            -*) shift ;;
-            *) break ;;
-          esac
-        done
-        ;;
-      xargs)
-        shift
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            --) shift; break ;;
-            -I|-i|-n|-L|-P|-s|-E|-a|-d|--replace|--max-args|--max-procs|--max-lines|--arg-file|--delimiter|--eof)
-              shift; if [ $# -gt 0 ]; then shift; fi ;;
-            -*) shift ;;
-            *) break ;;
-          esac
-        done
-        ;;
-      ssh)
-        shift
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            --) shift; break ;;
-            -o|-p|-i|-l|-F|-L|-R|-D|-b|-c|-e|-m|-O|-Q|-S|-W|-w|-J|-E|-B|-I) shift; if [ $# -gt 0 ]; then shift; fi ;;
-            -*) shift ;;
-            *) break ;;
-          esac
-        done
-        if [ $# -gt 0 ]; then shift; fi   # the host
-        ;;
-      find|*/find)
-        shift
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            -exec|-execdir|-ok|-okdir) shift; break ;;
-            *) shift ;;
-          esac
-        done
-        ;;
-      *=*)
-        case "${1%%=*}" in
-          ""|*[!A-Za-z0-9_]*) break ;;
-          *) shift ;;
-        esac
-        ;;
-      *) break ;;
+        continue ;;
+    esac
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --) shift; break ;;
+        -*) case "$_v" in *" $1 "*) [ $# -lt 2 ] || shift ;; esac; shift ;;
+        *) break ;;
+      esac
+    done
+    case "$_r" in
+      host) [ $# -eq 0 ] || { shift; GIT_ARGV_SSH=1; } ;;
+      time) case "${1:-}" in [0-9]*) shift ;; esac ;;
     esac
   done
 
@@ -484,9 +441,8 @@ _git_argv_skip() {
   return 0
 }
 
-# cmd_word_fold <word> -> CMD_WORD_FOLDED: a command name lower-cased as macOS's case-blind
-# filesystem resolves it (`SUDO` runs sudo). Never folded, since a capitalised one has no effect:
-# cd, wait, exec, eval, source, pushd, popd, exit, return and reserved words. Names only.
+# cmd_word_fold <word> -> CMD_WORD_FOLDED: a command name lower-cased as macOS's case-blind filesystem resolves it
+# (`SUDO` runs sudo); never the builtins and reserved words below, which run capitalised as nothing.
 CMD_WORD_FOLDED=""
 cmd_word_fold() {
   CMD_WORD_FOLDED="$1"
@@ -548,40 +504,59 @@ git_argv_parse() {
   return 0
 }
 
-# git_argv_inner <segment-line> -> GIT_ARGV_INNER, 0: what `sh -c`, `eval`, `env -S` or a shell's input runs; 2: a
+# The shells, and the interpreters as `<name>:<language>` for acts.sh's launch words.
+GIT_ARGV_SHELLS=" sh bash zsh dash ksh ash mksh fish csh tcsh "
+GIT_ARGV_INTERPS=" python:python node:js nodejs:js deno:js bun:js perl:perl ruby:ruby php:php osascript:osascript lua:lua rscript:rscript tclsh:tclsh awk:awk gawk:awk mawk:awk nawk:awk sed:sed vim:vim nvim:vim ex:vim "
+GIT_ARGV_LANG=""
+git_argv_lang() {
+  cmd_word_fold "${1##*/}"
+  GIT_ARGV_LANG="${GIT_ARGV_INTERPS#*" ${CMD_WORD_FOLDED%%[0-9]*}:"}"
+  [ "$GIT_ARGV_LANG" != "$GIT_ARGV_INTERPS" ] || { GIT_ARGV_LANG=""; return 1; }
+  GIT_ARGV_LANG="${GIT_ARGV_LANG%% *}"
+}
+
+# git_argv_inner <segment-line> -> GIT_ARGV_INNER, 0: what a shell's text or input, `eval`, `env -S` or ssh runs; 2: a
 # `<program> US <text>` it does not read; 1 else. A long line is cut only when it has RS: bash 3.2 cuts it slowly.
 GIT_ARGV_INNER=""
 git_argv_inner() {
-  local _b _out="" _n=0 _w _fed="" _seg="$1"
+  local _b _c=0 _fed="" _seg="$1" _o="$IFS"
   GIT_ARGV_INNER=""
   case "$1" in *"$GIT_ARGV_RS"*) _seg="${1%%"$GIT_ARGV_RS"*}"; _fed="${1#*"$GIT_ARGV_RS"}" ;; esac
   _git_argv_skip "$_seg"
   # A `;` in an env -S string is read as a separator: it can only find more commands.
   if [ -n "$GIT_ARGV_ENV_SPLIT" ]; then
-    _out="$GIT_ARGV_ENV_SPLIT"
-    [ -z "$GIT_ARGV_REST" ] || _out="$_out ${GIT_ARGV_REST//"$GIT_ARGV_US"/ }"
-    GIT_ARGV_INNER="$_out"
+    GIT_ARGV_INNER="$GIT_ARGV_ENV_SPLIT"
+    [ -z "$GIT_ARGV_REST" ] || GIT_ARGV_INNER="$GIT_ARGV_INNER ${GIT_ARGV_REST//"$GIT_ARGV_US"/ }"
     return 0
   fi
   git_argv_words || return 1
   set -- "${GIT_ARGV_WORDS[@]}"
+  # ssh's words are one text for the remote shell.
+  if [ "$GIT_ARGV_SSH" = 1 ]; then
+    IFS="$GIT_ARGV_US"; GIT_ARGV_INNER="$*"; IFS="$_o"
+    case "$GIT_ARGV_INNER" in *[[:space:]\;\&\|\<\>]*) GIT_ARGV_INNER="${GIT_ARGV_INNER//"$GIT_ARGV_US"/ }"; return 0 ;; esac
+    return 1
+  fi
   cmd_word_fold "${1##*/}"
+  [ "$CMD_WORD_FOLDED" != busybox ] || { shift; [ $# -gt 0 ] || return 1; cmd_word_fold "${1##*/}"; }
   _b="$CMD_WORD_FOLDED"
-  case "$_b" in
-    sh|bash|zsh|dash|ksh|ash)
+  case "$GIT_ARGV_SHELLS" in
+    *" ${_b%%[0-9]*} "*)
       shift
       while [ $# -gt 0 ]; do
         case "$1" in
-          -c|-[!-]*c)
-            shift
-            [ $# -gt 0 ] || return 1
-            GIT_ARGV_INNER="$1"
-            return 0
-            ;;
-          -*) shift ;;
-          *) return 1 ;;
+          --) shift; break ;;
+          -o|+o|-O|+O|--rcfile|--init-file) shift; [ $# -eq 0 ] || shift ;;
+          -C|--command|--init-command) _c=1; shift ;;
+          --*) shift ;;
+          -*[oO]) case "$1" in -*c*) _c=1 ;; esac; shift; [ $# -eq 0 ] || shift ;;
+          -*c*) _c=1; shift ;;
+          [-+]*) shift ;;
+          *) break ;;
         esac
       done
+      if [ "$_c" = 1 ]; then [ $# -gt 0 ] || return 1; GIT_ARGV_INNER="$1"; return 0; fi
+      [ $# -eq 0 ] || { _git_argv_psub "$1"; return; }
       _git_argv_fed "$_fed"
       case $? in
         0) GIT_ARGV_INNER="$GIT_ARGV_FED_TEXT"; return 0 ;;
@@ -589,34 +564,46 @@ git_argv_inner() {
       esac
       return 1
       ;;
+  esac
+  case "$_b" in
     eval)
       shift
       [ $# -gt 0 ] || return 1
-      for _w in "$@"; do
-        if [ "$_n" -eq 0 ]; then _out="$_w"; else _out="$_out $_w"; fi
-        _n=$((_n + 1))
-      done
-      GIT_ARGV_INNER="$_out"
+      IFS=' '; GIT_ARGV_INNER="$*"; IFS="$_o"
       return 0
       ;;
-    python|python[0-9]*|node|nodejs|perl|ruby|php|osascript|deno|bun|lua|rscript|tclsh|pwsh)
-      shift
-      while [ $# -gt 0 ]; do
-        case "$1" in
-          -c|-e|-E|-r|-p|--eval|--print|-[!-]*[ce]) GIT_ARGV_INNER="$_b$GIT_ARGV_US${2:-}"; return 2 ;;
-          -m) return 1 ;;
-          -) break ;;
-          -*) shift ;;
-          *) return 1 ;;
-        esac
-      done
-      _git_argv_fed "$_fed"
-      [ $? = 2 ] && return 1
-      GIT_ARGV_INNER="$_b$GIT_ARGV_US$GIT_ARGV_FED_TEXT"
-      return 2
-      ;;
+    source|.) [ $# -lt 2 ] || { _b="$1"; _git_argv_psub "$2"; return; } ;;
   esac
-  return 1
+  git_argv_lang "$_b" || return 1
+  shift
+  # awk, sed and vim take their program among their words.
+  case "$GIT_ARGV_LANG" in awk|sed|vim) IFS=' '; GIT_ARGV_INNER="$_b$GIT_ARGV_US$*"; IFS="$_o"; return 2 ;; esac
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -c|-e|-E|-r|-p|--eval|--print|-[!-]*[ce]) GIT_ARGV_INNER="$_b$GIT_ARGV_US${2:-}"; return 2 ;;
+      -m) return 1 ;;
+      -) break ;;
+      -*) shift ;;
+      *) return 1 ;;
+    esac
+  done
+  _git_argv_fed "$_fed"
+  [ $? = 2 ] && return 1
+  GIT_ARGV_INNER="$_b$GIT_ARGV_US$GIT_ARGV_FED_TEXT"
+  return 2
+}
+
+# _git_argv_psub <word>: a `<(…)` read as fed text, as git_argv_inner.
+_git_argv_psub() {
+  local _in
+  case "$1" in '<('*')') _in="${1#??}"; _in="${_in%?}" ;; *) return 1 ;; esac
+  _in="$(_git_argv_fed_segments "$_in")"
+  case "$_in" in
+    *$'\n'*) ;;
+    ?*) _git_argv_fed "|$_in" && { GIT_ARGV_INNER="$GIT_ARGV_FED_TEXT"; return 0; } ;;
+  esac
+  GIT_ARGV_INNER="$_b$GIT_ARGV_US${1//"$GIT_ARGV_US"/ }"
+  return 2
 }
 
 # _git_argv_fed <fed part> -> GIT_ARGV_FED_TEXT: 0 known (a heredoc, what echo, printf or cat pass); 1 unknown, the
@@ -701,10 +688,8 @@ git_argv_has_any_sub() {
   return 1
 }
 
-# git_push_targets: reads GIT_ARGS of a `push` segment and sets
-#   GIT_DESTS   the branch names this push writes to, US-separated
-#   GIT_FORCE   1 if the push is a force in any spelling, else 0
-# Every non-option word is a candidate, the remote included. A refspec drops a leading `+` (a
+# git_push_targets: of a `push` segment's GIT_ARGS, GIT_DESTS (the branches it writes, US-separated) and GIT_FORCE
+# (1, a force in any spelling). Every non-option word is a candidate, the remote included. A refspec drops a leading `+` (a
 # force), takes the part after its last colon (else the source), then the ref-namespace prefixes.
 git_push_targets() {
   GIT_DESTS=""
