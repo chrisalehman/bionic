@@ -380,14 +380,11 @@ follow_probe() {
 }
 
 # _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or with no admission when the gate
-# answers neither; 1 refused. Asked as the follower's own kind, else as work, from this shell, whose `times` gate_end reads.
+# answers neither; 1 refused. Asked once, as the follower's own kind, from this shell, whose `times` gate_end reads: a
+# second ask on the store's error would make a removed store again and wait in it.
 _follow_ask() {
-  local rc k
-  for k in follow work; do
-    gate_ask_here bionic-follow-gate "$k" follow 2>/dev/null; rc=$?
-    [ "$rc" = 2 ] && [ -z "$GATE_ASK_ID" ] && [ "$k" = follow ] && continue
-    break
-  done
+  local rc
+  gate_ask_here bionic-follow-gate follow follow 2>/dev/null; rc=$?
   case "$rc" in
     0) _FOLLOW_GATE="$GATE_ASK_ID"; export BIONIC_GATE_ADMIT="$GATE_ASK_ID" ;;
     75) return 1 ;;

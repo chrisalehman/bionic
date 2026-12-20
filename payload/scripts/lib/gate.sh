@@ -992,6 +992,13 @@ gate_ask() {
   _gate_term_arm
   # Named: a look each poll; behind: none; else one poll in N (waiting less the head), phased by id.
   while :; do
+    # A wait rests on its store and, once entered, on its own request in it: with either gone no pass can admit it,
+    # so it ends as a store it cannot use, read with no program started.
+    if [ ! -e "$_GD/requests/${id:-.}" ]; then
+      _gate_term_disarm
+      echo "gate: request ${id:-?} ($kind $key) ends its wait: the store $_GD or its request in it is gone" >&2
+      return 2
+    fi
     b=2; [ -z "$id" ] || { _gate_behind "$id"; b=$?; }
     polls=$((polls + 1))
     # Unlocked, so an append: gate_end --by appends too.
