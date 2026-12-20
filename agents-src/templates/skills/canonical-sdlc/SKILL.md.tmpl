@@ -182,7 +182,7 @@ A step's evidence is events in the run's log and the header a person wrote; `rea
 | 1 | the requirements file the header's `epic:` and `wave:` name |
 | 2, 3 | the approval of the step before |
 | 4 | the header's `working-branch:` and `base-sha:` |
-| 5 | the regression's proof, unless the header reads `regression: no`; every criterion discharged or waived; the walk proof (unless `walk: exempt`); the auditor's evidence review; the environments the walk proof covers. The follower runs the whole suite; a red is a fix row's (`steps/5.md`) |
+| 5 | the regression's proof, unless the header reads `regression: no`; every criterion discharged or waived; the walk proof (unless `walk: exempt`); the auditor's evidence review; the environments the walk proof covers (`steps/5.md`) |
 | 6 | one review proof per owed question at the head, or its waiver |
 | 7 | the header's `adrs:` naming records that stand, or `none` with its reason |
 | 8 | the integrate row's landing, every tree gone, and step 8's `cleanup`, `tmp-wiped`, `tasks-completed` from close-out |

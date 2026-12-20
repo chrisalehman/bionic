@@ -5,7 +5,7 @@
 # tests/run.sh. Each run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on
 # green, the regression proof at the version it ran, never the branch's head when it ended. A run cut short (a signal,
 # no admission, the follower ended) is no result. Each unit a red names, a file or the whole command, has its break
-# named once.
+# named once. A run starts only when `follow_waits` lets it and, once started, runs to its end.
 # Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
 # kind=timed at F.
 
@@ -119,16 +119,35 @@ follow_timed_said() {
   fi
 }
 
-# follow_waits <plan> <regression> -> 0 at `end` with a build task open.
-follow_waits() { [ "$2" = end ] && bionic_need gate.sh gate_build_open && gate_build_open "$1"; }
+# follow_waits <plan> <regression> <root> -> 0 while a whole run waits to start, never with no build task open: at `end`
+# always; at `yes` while a test runs or waits in the machine's queue and fewer than PLAN_REGRESSION_BACKSTOP versions
+# stand past the last whole run's start (FOLLOW_STANDING). No follower lives when it is asked, so every open request is
+# another's. A queue or a count that cannot be read waits for nothing.
+follow_waits() {
+  FOLLOW_STANDING=""
+  [ "$2" != no ] && bionic_need gate.sh gate_build_open && gate_build_open "$1" || return 1
+  [ "$2" != end ] || return 0
+  bionic_need run.sh plan_regression_clause && { gate_quiet; [ "$?" = 1 ]; } \
+    && FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
+}
+# _follow_standing <plan> <root> -> the versions on the working branch past the one the last whole run started on (its
+# run line, which a run cut short writes too), else past the plan's base.
+_follow_standing() {
+  local h s
+  bionic_need reader.sh reader_kinds && bionic_need proof.sh proof_plan_base && h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] \
+    && s="$(reader_kinds "$(line_record "$1")" run 'line_kv("starter") == "follower" { s = line_kv("head") } END { print s }')" || return 1
+  [ -n "$s" ] || s="$(proof_plan_base "$1" "$2")"
+  git -C "$2" rev-list --first-parent --count "${s:+$s..}$h" 2>/dev/null
+}
 
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
-# the build is quiet and F owes a timed run with no result; 1 when none is owed or it waits.
+# the build is quiet and F owes a timed run with no result; 1 when none is owed, 2 when the start waits. A run already
+# started (`started`) does not ask the wait again.
 _follow_due() {
   local h rc t w
   bionic_need run.sh plan_regression_at && w="$(plan_regression_at "$1")" && [ "$w" != no ] \
     && bionic_need proof.sh proof_branch_head || return 1
-  ! follow_waits "$1" "$w" || return 1
+  [ -n "${3:-}" ] || ! follow_waits "$1" "$w" "$2" || return 2
   h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] || return 1
   _follow_command "$2" "$h" || return 1
   follow_result "$1" "$h" "$(_wt_proofs_path "$2" "$1")" >/dev/null; rc=$?
@@ -174,7 +193,7 @@ follow_run() {
   _FOLLOW_HELD="$lk"; _FOLLOW_LT=""; _FOLLOW_GATE=""; _FOLLOW_RUN=""
   trap '_follow_drop' EXIT
   trap 'exit 143' TERM
-  h="$(_follow_due "$plan" "$root")" || { printf 'follow: nothing owed\n'; return 0; }
+  h="$(_follow_due "$plan" "$root" started)" || { printf 'follow: nothing owed\n'; return 0; }
   k="${h%% *}"; h="${h#* }"
   printf '%s\n' "$h" > "$lk/head"
   printf '%s\n' "$k" > "$lk/kind"
@@ -405,7 +424,7 @@ follow_proven() {
 
 # follow_said <plan> <root> -> one line: the newest version, the newest proven one and the follower's state.
 follow_said() {
-  local h p s w a
+  local h p s w a c
   bionic_need run.sh plan_regression_clause || return 1
   h="$(line_head "$1" 2>/dev/null)" || h=""
   [ -n "$h" ] || { printf 'unverified: the working branch has no head\n'; return 0; }
@@ -418,7 +437,10 @@ follow_said() {
     red\ *) set -- $s; w="red at ${2:0:8} on ${3//,/, }" ;;
     green\ *) w="green at ${h:0:8}" ;;
     *) w="the follower not started"
-       ! follow_waits "$1" "$a" || w="$w; $(plan_regression_clause end) (regression: end, Step 0)" ;;
+       if ! follow_waits "$1" "$a" "$2"; then :
+       elif [ "$a" = end ]; then w="$w; $(plan_regression_clause end) (regression: end, Step 0)"
+       else c="$(plan_regression_clause "$a")"; w="$w; ${c%%:*}: the whole run waits for a quiet queue, $FOLLOW_STANDING of $PLAN_REGRESSION_BACKSTOP versions standing (regression: ${a:-yes}, Step 0)"
+       fi ;;
   esac
   [ -n "$p" ] || p=none
   printf 'newest %.8s · proven %.8s · %s\n' "$h" "$p" "$w"

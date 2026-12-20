@@ -209,7 +209,7 @@ expect_eq "S5 proved by a whole run at the head while build row T1 is open: x ru
 rt_log 'drop|row=T1|why=not owed' 3; rt_run
 expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how, and x never ran" "1|1|$((RT_N + 1))" "$RC|$(printf '%s\n' "$OUT" | grep -c 'settled (proved, no build row open)')|$(rt_runs)"
 expect_contains "S7 AC-17.1 …and the refusal names the follower's whole run as owed, with when the plan's setting has it run" \
-  "the follower's whole run (session-poker.sh regression-run prints its state; the whole suite follows the merges)" "$OUT"
+  "the follower's whole run (session-poker.sh regression-run prints its state; adaptive batching:" "$OUT"
 expect_eq "S2 …a run under a landing's or a whole run's admission is owed and runs (exit 0); one under a suite's own admission is refused" "0 0 1 " "$(rt_adm landing; rt_adm whole; rt_adm work)"
 expect_eq "S3 …a run in a row's own tree runs (exit 0)" "0|ran" "$(cd "$TMPROOT/wt" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; printf '%s|%s' "$?" "$(cat ran.log)")"
 
@@ -251,7 +251,7 @@ rt_says() {
     "$(rt_run; printf '%s\n' "$OUT" | sed -n 's/^.*prints its state; \(.*\)), any run in a row.*/\1/p')" \
     "$(rt_lib follow.sh follow_said "$P" "$W" | sed -n 's/^.* no follower: \(.*\) (regression: no, Step 0)$/\1/p')"
 }
-SC_Y="the whole suite follows the merges"; SC_N="no whole suite runs"; SC_E="the whole suite runs once the last build task has merged"
+SC_Y="adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait"; SC_N="no whole suite runs"; SC_E="the whole suite runs once the last build task has merged"
 expect_eq "SC1 AC-20.4 at yes, no and end the function's clause, the merge's line, the card, the sheet and the door's refusal say the same words, and the follower's report says them at no" \
   "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
   "$(rt_says yes);$(rt_says no);$(rt_says end)"

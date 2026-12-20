@@ -34,6 +34,8 @@ plan_header_value() {
 }
 
 PLAN_REGRESSION_WORDS="yes no end"
+# Ends `yes`'s wait for a quiet queue; high: a backstop.
+PLAN_REGRESSION_BACKSTOP=10
 
 # plan_regression_at <plan> -> `no` or `end` exactly, else `yes`; nothing when absent.
 plan_regression_at() {
@@ -52,7 +54,7 @@ plan_regression_clause() {
   case "${1:-}" in
     no)  printf 'no whole suite runs\n' ;;
     end) printf 'the whole suite runs once the last build task has merged\n' ;;
-    *)   printf 'the whole suite follows the merges\n' ;;
+    *)   printf 'adaptive batching: the whole suite runs when the queue is quiet, or once %s versions wait\n' "$PLAN_REGRESSION_BACKSTOP" ;;
   esac
 }
 

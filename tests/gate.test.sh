@@ -1443,4 +1443,10 @@ expect_eq "QU.5 the next head ($QU_SN) stopped: passed, one admitted within 3N p
 cont_tree "$(cat "$D/$QU_SN.pid")"
 reap
 
+section "§QUIET — quiet is no request running or waiting"
+fresh quiet
+gq() { ( . "$GATE_LIB" 2>/dev/null; gate_quiet; printf '%s' "$?" ); }
+GQ="$(gq)"; plant 1 work k "$$"; GQ="$GQ$(gq)"; printf 'admitted=1\n' >> "$BIONIC_GATE_DIR/requests/1"
+expect_eq "GQ quiet with none open, busy with one waiting or running" "011" "$GQ$(gq)"
+
 finish
