@@ -131,9 +131,11 @@ wh_passes() {
   done
 }
 wh_rests() { wp_gone "$WH_PID" || { [ $((SECONDS - WH_T0)) -ge 3 ] && pgrep -P "$WH_PID" -fl "^sleep [0-9]+$" | awk -v m="$1" '$3 + 0 >= m { f = 1 } END { exit !f }'; }; }
-# wh_up <repo> <n> [interval s, 1] -> WH_SEEN, WH_UP, WH_OUT, WH_ERR: <n> passes, then the watcher up in its interval's sleep
+# wh_up <repo> <n> [interval s, 1] -> WH_SEEN, WH_UP, WH_OUT, WH_ERR: <n> passes, then the watcher up in its interval's sleep.
+# The clock restarts at the last pass seen: the 2 s floor the hook starts before its first pass is over 3 s on, so the
+# sleep found is the interval's, begun after a pass wrote its record.
 wh_up() {
-  wh_passes "$1" "$2"; WH_UP=""
+  wh_passes "$1" "$2"; WH_UP=""; WH_T0=$SECONDS
   wait_for "$WH_BOUND" wh_rests "${3:-1}" && kill -0 "$WH_PID" 2>/dev/null && WH_UP=up
   WH_OUT="$(cat "$TMPROOT/wh.out")"; WH_ERR="$(cat "$TMPROOT/wh.err")"
 }
