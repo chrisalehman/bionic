@@ -344,7 +344,8 @@ section "§SORTED: every verb that acts is sorted into ask, lead or free in one 
 # prompt names no tag (s4e, s13); close-out run's undo names no way back for a deleted branch, or calls a pushed tag
 # one it takes down (s14); a wrapped act asks other than written plainly (s15); unread text naming a listed word
 # passes or asks under another row (s16); a listed word in text that runs nothing asks (s17); a wrapped command's
-# segments lose a body or hold a heredoc's text (s18).
+# segments lose a body or hold a heredoc's text (s18); an act given to a program no list knows passes, a word known
+# as data asks, or a front program, shell or interpreter is listed twice or taken off two ways (s16, s17, s19).
 OH_LIB="$REPO/payload/scripts/lib"
 oh_verbs() {  # <file> -> the labels of each top-level `case "$VERB"` or `case "${1:-}"` table, one per line
   awk '/^case "\$(VERB|\{1:-\})" in/ { t = 1; next } t && /^esac/ { t = 0 }
@@ -582,7 +583,59 @@ git status # ; git push origin main => free
 bash <<'EOF'\necho "git push origin main"\nEOF => free
 echo $((1 + 2)) push => free
 git push --dry-run origin main => free
+caffeinate -i git push origin main => =git push origin main
+flock /tmp/l script -q /dev/null git push origin main => =git push origin main
+setsid stdbuf -o0 gh pr merge 5 => =gh pr merge 5
+command -p git push origin main => =git push origin main
+bash -o pipefail -c 'git push origin main' => =git push origin main
+sh -euo pipefail -c -- 'git push origin main' => =git push origin main
+busybox sh -c 'gh pr merge 5' => =gh pr merge 5
+fish -c 'gh pr merge 5' => =gh pr merge 5
+pwsh -c 'git push origin main' => =git push origin main
+ssh h 'git push origin main' => =git push origin main
+trap 'git push origin main' EXIT => =git push origin main
+git submodule foreach 'git push origin main' => =git push origin main
+git rebase -x 'git push origin main' main => =git push origin main
+git bisect run git push origin main => =git push origin main
+nice caffeinate git rebase -x 'git push origin main' main => =git push origin main
+git -c core.sshCommand='sh -c "gh pr merge 5"' fetch => =gh pr merge 5
+X='git push origin main' make => =git push origin main
+bash <(echo 'git push origin main') => =git push origin main
+source <(printf 'gh pr merge 5') => =gh pr merge 5
+run() { "$@" 2>&1; }; run git push origin main => =git push origin main
+gh pr create --body 'git push origin main first' => =gh pr create
+awk 'BEGIN { system("git push origin main") }' => push
+sed -n '1e git push origin main' f => push
+vim -es -c '!gh pr merge 5' => gh
+C='git push origin main'; $C => push
+C='git push origin main'; eval "$C" => push
+f() { $1 push origin main; }; f git => push
+g=gi; ${g}t push origin main => push
+for c in 'git push origin main'; do $c; done => push
+run() { "$@" 2>&1; }; run bash hooks/session-poker.sh task-add T9 --why 'gh pr merge 5 waits' => free
+pwsh -c 'Write-Output "git push origin main"' => free
+git commit -m 'git push origin main now asks' => free
+grep -rn 'gh pr merge 5' docs => free
+for c in 'git push origin main'; do echo "$c"; done => free
+msg='git push origin main'; echo "$msg" => free
+sed -i '' 's/git push/git push -n/' f => free
+awk '/git push/ { n++ } END { print n }' f => free
+tests/run.sh --only session-poker-5.test.sh => free
 OHROWS
+oh_fronts() {  # -> each front program's command as _git_argv_skip and cmd_unwrap_head leave it, `<one>=<other>|`
+  bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
+    while IFS= read -r l; do
+      n="${l%%	*}"; c="$n"; case "${l#"$n"}" in *host) c="$c h" ;; *time) c="$c 5" ;; *exec) c="$c . -exec" ;; esac; c="$c git push origin main"
+      _git_argv_skip "$(git_argv_segments "$c")"; printf "%s=%s|" "${GIT_ARGV_REST//$GIT_ARGV_US/ }" "$(cmd_unwrap_head "$c")"
+    done <<< "$GIT_ARGV_FRONT"' _ "$OH_LIB"
+}
+require_helpers oh_fronts
+oh_n="$(oh_fronts)"; oh_c="${oh_n//git push origin main=git push origin main|/}"
+expect_eq "(s19) both readers take each front program off alike: ${oh_c:-all}" "14|" \
+  "$(printf '%s' "$oh_n" | /usr/bin/grep -o '=' | /usr/bin/grep -c .)|$oh_c"
+expect_eq "(s19b) …from one list each of front programs, shells and interpreters, in git-argv.sh, which cmd-class.sh reads" \
+  "1 payload/scripts/lib/git-argv.sh|yes|1 payload/scripts/lib/git-argv.sh|yes|1 payload/scripts/lib/git-argv.sh|yes|0 " \
+  "$(for oh_v in "GIT_ARGV_FRONT='" 'GIT_ARGV_SHELLS=" ' 'GIT_ARGV_INTERPS=" '; do oh_where "$oh_v"; printf '|%s|' "$(oh_calls "${oh_v%=*}" payload/scripts/lib/cmd-class.sh)"; done; oh_where 'gawk|')"
 expect_eq "(s18) the reader makes a segment of each body the shell runs, before the one holding it; a heredoc's text is none" \
   'git~log~-1|date|echo~$(git log -1)~`date`;cat|git~status' \
   "$(oh_argv 'echo "$(git log -1)" `date`');$(oh_argv $'cat <<EOF\ngit push origin main\nEOF\ngit status')"
