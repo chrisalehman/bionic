@@ -770,8 +770,8 @@ expect_eq "(FT10) a project's own command owes no timed run, where the runner's 
   "$(_follow_timed_owed "$RTR" "$HTR"; echo $?)|$(rm -f "$RTR/.bionic/config.yaml"; _follow_timed_owed "$RTR" "$HTR"; echo $?)"
 
 section "§FOLLOW-ONCE: a version with a result, green or red, is never run again; no follower at regression: no (AC-2.3)"
-# fails-when: a red result is not read as a result, so the red version runs again; a green version runs again; the
-# follower starts at regression: no.
+# fails-when: a red result is not read as a result, so the red version runs again; a green version runs again; a
+# version proven past by prose alone runs; the follower starts at regression: no.
 fw_sig fw-c; RO="$(fw_world)"; PO="$(ll_plan "$RO")"; HO="$(ll_head "$RO")"; : > "$FW_SIG/red"
 follow_ensure "$PO"; FO_RC=$?; fw_mine "$RO"
 expect_true "(O1-pre) the red version's result is written and the follower ends" wait_for 30 fw_has "$RO" follow 1
@@ -791,6 +791,9 @@ wait_for 10 fw_idle "$RO"
 follow_ensure "$PO"; FO2_RC=$?
 expect_eq "(O4) AC-2.3 the new version ran (rc 0) and, green, gets no second run (rc 1): two runs, one a version" \
   "0|1|$HO $HO2" "$FO_RC|$FO2_RC|$(fw_runs)"
+printf '# notes\n' > "$RO/README.md"; git -C "$RO" add README.md; git -C "$RO" commit -qm "prose alone"
+follow_ensure "$PO"; FO_RC=$?
+expect_eq "(O5) a version past the proven one by prose alone is proven: nothing starts" "1|$HO $HO2" "$FO_RC|$(fw_runs)"
 fw_sig fw-e; RON="$(fw_world)"; PON="$(ll_plan "$RON")"; HON="$(ll_head "$RON")"
 awk 'NR == 2 { print "regression: no" } { print }' "$PON" > "$PON.t" && mv "$PON.t" "$PON" && seal_fixture "$PON" "$(ll_log "$RON")"
 follow_ensure "$PON"; FO_RC=$?
