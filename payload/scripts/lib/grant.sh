@@ -797,7 +797,6 @@ _grant_reserved_segment() {
 
 # The screen: a text holding none of the table's words, unquoted, is answered unread.
 _GRANT_SCREEN_RE='push|'"$_GRANT_CRED_SCREEN"'|(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
-_GRANT_RUNNER_RE='(^|[^[:alnum:]_.-])(sh|bash|zsh|dash|ksh|ash|eval|env)([^[:alnum:]_.-]|$)'
 
 # grant_reserved restores the caller's nocasematch on every return.
 grant_reserved() {
@@ -821,7 +820,7 @@ grant_host_change() {
 }
 
 _grant_reserved() {
-  local tool="${1-}" what="${2-}" text segs line runner=0
+  local tool="${1-}" what="${2-}" text segs line
   [ -n "$what" ] || return 0
   if [ "$tool" != Bash ]; then
     shopt -s nocasematch
@@ -839,13 +838,9 @@ _grant_reserved() {
     shopt -u nocasematch
     return 0
   fi
-  [[ "$text" =~ $_GRANT_RUNNER_RE ]] && runner=1
   shopt -u nocasematch
-  if [ "$runner" -eq 1 ]; then
-    segs="$(git_argv_expand "$what" | grep -iE "$_GRANT_SCREEN_RE" || true)"
-  else
-    segs="$(git_argv_segments "$what" | grep -iE "$_GRANT_SCREEN_RE" || true)"
-  fi
+  # Every screened text is expanded: the shells whose text is read are git-argv.sh's one list.
+  segs="$(git_argv_expand "$what" | grep -iE "$_GRANT_SCREEN_RE" || true)"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     _grant_reserved_segment "$line"
