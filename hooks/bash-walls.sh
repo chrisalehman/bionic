@@ -273,8 +273,9 @@ bw_hard() {
     t="${BASH_REMATCH[1]}"
     if [[ $t =~ (\",\"|\"tool_use_id\").* ]]; then t="${t:0:${#t}-${#BASH_REMATCH[0]}}"; fi
   fi
+  # bash 3.2's printf -v unsets t when the result is empty, as an empty input's is.
   printf -v t '%b' "$t"
-  acts_screen "$t" && return 0
+  acts_screen "${t-}" && return 0
   shopt -s nocasematch
   for w in commit merge rebase cherry-pick reset revert checkout restore clean stash reflog branch worktree \
     update-ref prune rm rmdir unlink delete truncate mv drop memory psql mysql mariadb sqlite3 mongo mongosh cqlsh pg; do
