@@ -47,36 +47,36 @@ one row of the queue's own tests, 97 of 98 files: a fault in the queue's turn ru
 last three runs, on the last three versions, were green, and the last is the run on the released code. The whole runs
 of this build, the tasks planned and added, the criteria and the orchestrator's calls are the `run:` line of The
 landing numbers, folded from the run's log. That line counts tasks against the plan as you last approved it, so it
-reads 95 planned and none added. Of the 79 criteria, 76 are met and one, the tests' size, is waived by you. The two
+reads 96 planned and none added. Of the 79 criteria, 76 are met and one, the tests' size, is waived by you. The two
 others not met are the whole run's time and the files over five minutes. Each of the three is stated in this entry
 beside 2.12.0's figure.
 
-**Tasks added after the plan's approval.** The plan held 42 tasks and forecast 8 fixes. 53 tasks were added, so
-the plan ended with 95. One more fix was opened on the last day and dropped on your ruling; it waits for the next
+**Tasks added after the plan's approval.** The plan held 42 tasks and forecast 8 fixes. 54 tasks were added, so
+the plan ended with 96. One more fix was opened on the last day and dropped on your ruling; it waits for the next
 release. Three of the added tasks came from the code review's first read, seven from its second, two from its third,
 four from its fourth and one from its fifth. The rest were added on the orchestrator's call or your ruling: reds the
 whole runs found, each mended by a small fix on top; what the hands-on trial showed; the prompt that held an
 unattended session; the setting for when the whole suite runs, and adaptive batching as its default; changes to the
-test queue; the guard that keeps a test off the host; a cut of the tests; and, last, the fix you ordered so that no
-question waits unseen. You approved the amended plan eight times, each time with the added tasks named.
+test queue; the guard that keeps a test off the host; a cut of the tests; and, last, the two fixes you ordered: that no
+question waits unseen, and that the permission screen is off unless your project turns it on. You approved the amended plan nine times, each time with the added tasks named.
 
 **The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
-tools`: `3683271 2782870 2102362 680508 30473` at `1a543e945`, the released 2.12.0, and `3700407 2758989 2082145 676844 30473`
-at `ea4b77a2a`, the last merge of the build. At that commit the program is 23,881 characters smaller than 2.12.0's:
-the executable code 20,217 smaller and the comments 3,664. The tests are 17,136 characters larger, not smaller:
-3,700,407 against 3,683,271. Six tasks took about 194,000 characters out of the tests, and the other tasks and fixes
+tools`: `3683271 2782870 2102362 680508 30473` at `1a543e945`, the released 2.12.0, and `3701233 2759259 2082401 676858 30473`
+at `0f18b36d9`, the last merge of the build. At that commit the program is 23,611 characters smaller than 2.12.0's:
+the executable code 19,961 smaller and the comments 3,650. The tests are 17,962 characters larger, not smaller:
+3,701,233 against 3,683,271. Six tasks took about 194,000 characters out of the tests, and the other tasks and fixes
 added more than that. A last pass cut 6,335 characters of tests, each cut shown to leave a test that catches the same
-fault, and you ruled that cutting stops there and the miss is stated. The approved plan states a net of 17,470 test
-characters added, so the release check allowed the tests up to 3,700,741, and 334 characters of that are unused.
+fault, and you ruled that cutting stops there and the miss is stated. The approved plan states a net of 18,370 test
+characters added, so the release check allowed the tests up to 3,701,641, and 408 characters of that are unused.
 The reader of typed answers went whole, with its tests. In 2.12.0 its file held 17,536 characters of program and its
 test file 30,370; now there are none. The two changes that removed it and the code that called it took out, net,
 23,563 characters of program and 60,937 of tests. The code that existed only for each task's list of test files is
 gone with its tests too: the three changes that removed it took out, net, 75,798 characters of program and 70,202 of
 tests. These are counted as the size check counts, without whitespace, over the shell files each change touched.
 The tests' ceiling does not fall in this release: you waived the criterion that asked for it. The plan set out to
-put it below 2.12.0's 3,683,271; the tests ended at 3,700,407, above it, so no lower ceiling can be written, and
+put it below 2.12.0's 3,683,271; the tests ended at 3,701,233, above it, so no lower ceiling can be written, and
 `tests/lib/size.ceiling` is left as it was. Once this release is the last one, the next release is held to this
-release's own counts: the tests at 3,700,407 and the comments at 676,844, against 2.12.0's 680,508.
+release's own counts: the tests at 3,701,233 and the comments at 676,858, against 2.12.0's 680,508.
 
 **The times.** On the same machine, 15 files at a time allowed.
 
@@ -176,7 +176,7 @@ command that does no harm. The prompts are met when the screen is on; an agent's
   did, the slowest at 533. The timed file, `time-target-2`, runs alone and apart from the whole run. It passed in
   410 seconds on the code before the last fix and was not run on the released code; the tool owes no timed run
   there.
-- bionic's own tests end larger than 2.12.0's, not smaller: 3,700,407 characters against 3,683,271. The criterion
+- bionic's own tests end larger than 2.12.0's, not smaller: 3,701,233 characters against 3,683,271. The criterion
   that asked for fewer characters is not met, and you waived it.
 - The search for the merge that broke a test runs before the next whole run starts, so a red delays the proof of the
   newest version; in this build one search for four files took two hours.
@@ -288,8 +288,8 @@ command that does no harm. The prompts are met when the screen is on; an agent's
   request. With the screen on, it asks once, and the prompt names the version and its tag. It is refused, before anything is written, on a version
   the whole suite has not passed. `publish`, `reply` and `approve release` are gone.
 - **The permission screen is off unless you turn it on.** Put `permission-screen: on` in `.bionic/config.yaml` to
-  turn it on; the first configuration card states the setting. Off, a command of the main session that would ask runs
-  at once, with no prompt and no alert, on your word in chat. What off gives up: no code holds the main session to
+  turn it on; the first configuration card states the setting, in its row `screen`. Off, a command of the main session
+  that would ask runs at once, on your word in chat, with no prompt, no alert and nothing recorded as asked. What off gives up: no code holds the main session to
   your word; the rule that it acts only on your word stands in the pages the orchestrator reads, and nothing checks
   that it was kept. The table of acts and the reading of commands are the same in both. The notes below on asking
   describe the screen on.
