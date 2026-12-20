@@ -18,10 +18,13 @@ never goes quiet, a whole run starts anyway once ten merged versions wait, and w
 whole run starts on that code whatever the queue holds. When a whole run is red it names the first merge that broke
 it and a fix is owed on top; nothing is reverted and no task is sent back. Only a version the whole suite passed can
 be released. Adaptive batching is the default. A new plan setting, `regression: yes | end | no`, keeps it (`yes`),
-runs the whole suite once at the end (`end`) or runs none (`no`). A command that changes something outside your
-machine asks you through Claude Code's own prompt, in every permission mode, and no code reads what you typed to find
-a yes. A shell, an interpreter or a program that runs its input asks too, unless bionic can show that what it is fed
-is harmless. A release asks once and names its tag. An alert names something you can do, and one you answered stays
+runs the whole suite once at the end (`end`) or runs none (`no`). The run stops at no permission screen unless your
+project turns the screen on, with `permission-screen: on` in `.bionic/config.yaml`. The acts that leave your machine
+stay yours either way: with the screen off you give them by your word in chat. With the screen on, a command that
+changes something outside your machine asks you through Claude Code's own prompt, in every permission mode, and no
+code reads what you typed to find a yes; a shell, an interpreter or a program that runs its input asks too, unless
+bionic can show that what it is fed is harmless. An agent's command that would ask is refused either way. With the
+screen on, a release asks once and names its tag. An alert names something you can do, and one you answered stays
 answered. One function reads a run's saved facts.
 
 One thing got worse, and you should know it before you upgrade. On the machine that built this release, a whole run
@@ -94,8 +97,9 @@ whole suite runs is read two ways) stay open, for the next release.
 **What this release does not do yet**, beside the Known limits below. The first group is what can still run without
 asking you. The second is prompts you will meet that you did not before. The rest is grouped by subject.
 
-*What can still run without asking you.* bionic reads a command's text and nothing else, so a push it cannot read
-is a push it cannot stop. A guard at the push itself is the next release's first item (issue #171).
+*What can still run without asking you.* These limits are those of the screen when it is on. With it off, no command
+of the main session asks, as the upgrade notes say. bionic reads a command's text and nothing else, so a push it
+cannot read is a push it cannot stop. A guard at the push itself is the next release's first item (issue #171).
 - A push hidden in encoded text and piped to your login shell, as in `echo <encoded push> | base64 -d | $SHELL`,
   runs without asking you; the next release guards the push itself. The same holds for any program word whose value
   bionic does not know, fed text it cannot read, as in `set -e; c=sh; echo <encoded push> | base64 -d | $c` and
@@ -131,7 +135,7 @@ is a push it cannot stop. A guard at the push itself is the next release's first
   a network address. A test file run by hand, outside the door, gets none of it.
 
 *New prompts and refusals you will meet.* Each asks or refuses where 2.12.0 did not, and some of them stop a
-command that does no harm.
+command that does no harm. The prompts are met when the screen is on; an agent's refusal is met either way.
 - A script fed to an interpreter whose text only quotes a protected command is read as that command. In this build a
   Python script, fed by a heredoc, that only edited a review record waited 44 minutes for its answer, because its
   text quoted example commands.
@@ -229,11 +233,11 @@ command that does no harm.
 - A headless session (`claude -p`) may not exit after its work is done: the watcher started when a turn ends holds
   the process, as it did in 2.12.0, and you end it by hand. The same was seen after a command it asked about was
   refused.
-- A prompt is announced once, by the alert sent when it opens, and only when you have declared an alert channel. When
-  you come back to a session that stopped at a prompt, neither the situation report nor the watcher tells you that a
-  command waits for your answer.
-- A session with no screen, such as a headless one, also sends that alert when its command asks, though no prompt
-  waits there for you.
+- With the screen on, a prompt is announced once, by the alert sent when it opens, and only when you have declared an
+  alert channel. When you come back to a session that stopped at a prompt, neither the situation report nor the
+  watcher tells you that a command waits for your answer.
+- With the screen on, a session that shows no prompt, such as a headless one, also sends that alert when its command
+  asks, though no prompt waits there for you.
 - Closing a run prints how to put back each branch it deleted, and a close that deletes no branch prints no undo
   line. A tree put back with the printed `git worktree add` lacks the `.bionic` link that `create` plants; put the
   link back yourself with `ln -s`.
@@ -280,11 +284,17 @@ command that does no harm.
 - **A red names its merge.** The alert names the test file, or the whole command when the output names no file, and
   the first merge at which it went red. Add the fix with `task-add <id> --born regression:<name>`, the name as the
   alert gives it. The fix merges on top and the next whole run proves the version that holds it.
-- **A release is one command and one prompt**: `release <version>` approves the release, pushes the branch and opens
-  the pull request. The prompt names the version and its tag. It is refused, before anything is written, on a version
+- **A release is one command**: `release <version>` approves the release, pushes the branch and opens the pull
+  request. With the screen on, it asks once, and the prompt names the version and its tag. It is refused, before anything is written, on a version
   the whole suite has not passed. `publish`, `reply` and `approve release` are gone.
-- **A command that changes something outside your machine asks.** Claude Code shows its own prompt under one heading,
-  "bionic asks before this command runs", with what the command does. Yes runs it once. No leaves it not run. There is
+- **The permission screen is off unless you turn it on.** Put `permission-screen: on` in `.bionic/config.yaml` to
+  turn it on; the first configuration card states the setting. Off, a command of the main session that would ask runs
+  at once, with no prompt and no alert, on your word in chat. What off gives up: no code holds the main session to
+  your word; the rule that it acts only on your word stands in the pages the orchestrator reads, and nothing checks
+  that it was kept. The table of acts and the reading of commands are the same in both. The notes below on asking
+  describe the screen on.
+- **With the screen on, a command that changes something outside your machine asks.** Claude Code shows its own
+  prompt under one heading, "bionic asks before this command runs", with what the command does. Yes runs it once. No leaves it not run. There is
   no "don't ask again". It asks the same in manual, auto and bypass mode. What asks: a push, a tag made or deleted, a
   pull request opened or merged, the release, a correction of a published entry, and any other change on the host,
   such as `gh release create`, `gh issue create`, `gh pr edit`, a `gh api` write, `npm publish` and
@@ -300,14 +310,14 @@ command that does no harm.
   Loosening a protection you set
   asks too: waiving a failed review or criterion, raising a limit, and choosing the commit the release checks start
   from.
-- **A prompt waits for you, and tells you it is waiting.** In an interactive session with nobody at the keyboard, the
-  session stops at the first command that asks until you are back; agents in the background and the whole run go
-  on. When the prompt opens, your alert channel, if you declared one, is told at that moment, with the kind of act
+- **With the screen on, a prompt waits for you, and tells you it is waiting.** In an interactive session with nobody
+  at the keyboard, the session stops at the first command that asks until you are back; agents in the background and
+  the whole run go on. When the prompt opens, your alert channel, if you declared one, is told at that moment, with the kind of act
   only, never the command. You can answer the prompt from a phone over Remote Control. In a headless session the
   command does not run and the session goes on.
-- **An agent's command that would ask is refused, never put to you.** The agent is told at once what it would have
-  asked and that the act is the main session's, so no agent waits on a prompt. 2.12.0 denied a dispatched agent's
-  `gh issue create` outright, and so does this release. An agent is refused every bionic command that asks.
+- **An agent's command that would ask is refused, never put to you**, with the screen on or off. The agent is told at
+  once what it would have asked and that the act is the main session's, so no agent waits on a prompt. 2.12.0
+  denied a dispatched agent's `gh issue create` outright, and so does this release. An agent is refused every bionic command that asks.
 - **An unknown subcommand is refused, with no prompt**, in one line that names it; call the command bare to list its
   subcommands. A shell redirection such as `2>&1` is no longer misread as a subcommand.
 - **A choice rides its command.** A ruling, a raise and an approval each take the choice as an argument, such as
@@ -382,11 +392,16 @@ command that does no harm.
   left spinning after a suite.
 
 **Ask less, and one rule for asking.**
+- The run stops at no permission screen unless your project turns the screen on, with `permission-screen: on` in
+  `.bionic/config.yaml`. The acts that leave the machine stay yours, given by your word in chat; with the screen on,
+  each is also put to you by Claude Code's prompt. The first configuration card states the setting. In what follows,
+  a command that asks does so when the screen is on.
 - One table sorts every command that acts. What leaves the machine or loosens a protection asks, under one heading,
   in every permission mode; everything else runs, is recorded and says how to undo it.
-- A command run by an agent that would ask is refused at once, with what it would have asked, and is never put to
-  you, so no agent waits on a prompt. When a prompt opens for the main session, your alert channel is told at that
-  moment, naming the kind of act only. A prompt can be answered from a phone over Remote Control.
+- A command run by an agent that would ask is refused at once, with the screen on or off, with what it would have
+  asked, and is never put to you, so no agent waits on a prompt. With the screen on, when a prompt opens for the main
+  session, your alert channel is told at that moment, naming the kind of act only. A prompt can be answered from a
+  phone over Remote Control.
 - A release asks once and names its tag.
 - A push, a tag, a change on the host or a bionic command that asks now asks the same way when it is wrapped in a
   command substitution, a function, a case arm or text handed to a shell. A command bionic cannot read whole asks
