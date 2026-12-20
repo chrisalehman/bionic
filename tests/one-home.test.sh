@@ -335,15 +335,16 @@ expect_eq "(n2) a planted field in a copy is found by its site, and alone" \
 section "§SORTED: every verb that acts is sorted into ask, lead or free in one table, and the never-covered list is read from it"
 # fails-when: a verb added to a dispatcher and not to the table of acts (so it asks unsorted, or a sorted one goes
 # missing) (s1 to s3); a verb with no row is put to the person, or let through unnamed (s4, s4d); a redirection read
-# as the verb or as part of an object, so a bare call asks (s4c, s4e, s4f, s8); owed.sh keeps its own copy of what an
-# early yes never covers, so the two lists drift (s5, s6); a command grant.sh reads as changing the host runs unasked,
-# or one that only reads the host asks (s9, s9b); acts.sh keeps its own list of what leaves the machine, so a class
-# grant.sh adds later runs unasked, or its screen passes over a program grant.sh's screen names (s10, s11); a verb that
-# is the lead's alone, asks close among them, is let to a dispatched agent, a verb anyone may run is refused, or the
-# wall keeps a list of its own beside the table (s12 to s12c); the release prompt names no tag (s4e, s13); close-out
-# run's undo names no way back for a deleted branch, or calls a pushed tag one it takes down (s14); a wrapped act asks
-# other than written plainly (s15); unread text naming a listed word passes or asks under another row (s16); a listed
-# word in text that runs nothing asks (s17); a wrapped command's segments lose a body or hold a heredoc's text (s18).
+# as the verb or as part of an object, so a bare call asks (s4c, s4e, s4f, s8), or read two ways (s8c, s8d); owed.sh
+# keeps its own copy of what an early yes never covers, so the two lists drift (s5, s6); a command grant.sh reads as
+# changing the host runs unasked, or one that only reads the host asks (s9, s9b); acts.sh keeps its own list of what
+# leaves the machine, so a class grant.sh adds later runs unasked, or its screen passes over a program grant.sh's
+# screen names (s10, s11); a verb that is the lead's alone, asks close among them, is let to a dispatched agent, a
+# verb anyone may run is refused, or the wall keeps a list of its own beside the table (s12 to s12c); the release
+# prompt names no tag (s4e, s13); close-out run's undo names no way back for a deleted branch, or calls a pushed tag
+# one it takes down (s14); a wrapped act asks other than written plainly (s15); unread text naming a listed word
+# passes or asks under another row (s16); a listed word in text that runs nothing asks (s17); a wrapped command's
+# segments lose a body or hold a heredoc's text (s18).
 OH_LIB="$REPO/payload/scripts/lib"
 oh_verbs() {  # <file> -> the labels of each top-level `case "$VERB"` or `case "${1:-}"` table, one per line
   awk '/^case "\$(VERB|\{1:-\})" in/ { t = 1; next } t && /^esac/ { t = 0 }
@@ -423,6 +424,34 @@ while IFS= read -r oh_l; do
 done <<< "$oh_rows"
 expect_eq "(s8b) a commit's stage reads as it did past an input redirection, and a redirection's target is no path" \
   "add~-u|add~-u|add~--~b.txt" "$(oh_stage 'git commit -a -F <msg.txt')|$(oh_stage 'git commit -a -F msg.txt')|$(oh_stage 'git commit -m x >o 2>&1 b.txt')"
+oh_redir() {  # <command> -> `<segments>|<argv head>|<effects>`: the scanner's reading of its redirections beside cmd-class.sh's
+  bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
+    printf "%s|%s|" "$(_git_argv_fed_segments "$2" | tr "\037\036" "~^" | paste -sd";" -)" "$(cmd_unwrap_head "$2")"
+    cmd_effects "$2" /w reads | tr "\t" " " | sed "s| /w/| |; s|^?.*|?|" | paste -sd, -' _ "$OH_LIB" "$1"
+}
+require_helpers oh_redir
+while IFS= read -r oh_l; do
+  oh_f="${oh_l%% => *}"; oh_f="${oh_f//\\n/$'\n'}"
+  expect_eq "(s8c) the scanner and cmd-class.sh read a redirection alike: ${oh_l%% => *}" "${oh_l##* => }" "$(oh_redir "$oh_f")"
+done <<'OHREDIR'
+>a echo > b hi 2>c => echo~hi|echo > b hi 2>c|W a,W b,W c
+>>a echo >> b hi 2>>c => echo~hi|echo >> b hi 2>>c|W a,W b,W c
+>|a echo >| b hi 2>|c => echo~hi|echo >| b hi 2>|c|W a,W b,W c
+&>a echo &>> b hi 2&>c => echo~hi~2|echo &>> b hi 2&>c|W a,W b,W c
+>&a echo >& b hi => echo~hi|echo >& b hi|W a,W b
+<>a cat <> b 0<>c => cat|cat <> b 0<>c|W a,W b,W c
+<a cat < b 0<c => cat|cat < b 0<c|R a,R b,R c
+<<<w cat <<< 'x y' => cat^<x y|cat <<< 'x y'|
+<<< w cat => cat^<w|cat|
+<< E cat\nE => cat^<|cat|
+2>&1- echo >&2 hi 3<&- <&0 >&- => echo~hi|echo >&2 hi 3<&- <&0 >&-|
+{fd}>a echo {fd}<&- hi => echo~hi|echo {fd}<&- hi|W a
+"2">a echo => 2~echo|"2">a echo|W a,?
+echo a>b 1>&2x => echo~a|echo a>b 1>&2x|W b,W 2x
+echo hi > >(tee x) => tee~x;echo~hi|echo hi > >(tee x)|?
+OHREDIR
+expect_eq "(s8d) …through one function, which the scanner and cmd-class.sh call" "1 payload/scripts/lib/git-argv.sh|yes yes" \
+  "$(oh_where 'function redir_op(')|$(oh_calls 'redir_op(' payload/scripts/lib/git-argv.sh payload/scripts/lib/cmd-class.sh)"
 expect_eq "(s5) owed.sh keeps no list of its own; it asks the table" "0 |yes" \
   "$(oh_where 'OWED_NEVER_COVERED')|$(oh_calls 'acts_never_covered' payload/scripts/lib/owed.sh)"
 oh_nc() {  # <key> [<extra table row>] -> what owed_never_covered says an early yes leaves uncovered

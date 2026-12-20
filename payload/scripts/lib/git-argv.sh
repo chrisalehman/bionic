@@ -37,6 +37,36 @@ git_argv_words() {
   [ ${#GIT_ARGV_WORDS[@]} -gt 0 ]
 }
 
+# One reading of a redirection, included by the scanner and each reader in cmd-class.sh. redir_op(s, i, w, q): its
+# length at s[i], 0 at `<(` or `>(`. RDO the operator; RDF w, if an unquoted descriptor; RDK t (a target), h (a
+# heredoc tag), s (a here-string word) or c (a copy, RDC). redir_lead(s): the length of one leading s, else 0.
+GIT_ARGV_REDIR_AWK=""
+IFS= read -r -d '' GIT_ARGV_REDIR_AWK <<'GITARGVREDIR' || true
+function redir_op(s, i, w, q,   n, j, c) {
+  RDO = RDF = RDC = ""; RDK = "t"
+  if (substr(s, i + 1, 1) == "(" && substr(s, i, 1) != "&") return 0
+  if (!RDN) RDN = split("&>> <<< <<- &> << <> <& >> >| >& < >", RDOP, " ")
+  for (n = 1; n <= RDN && substr(s, i, length(RDOP[n])) != RDOP[n]; n++) ;
+  if (n > RDN) return 0
+  RDO = RDOP[n]; n = length(RDO)
+  if (!q && RDO !~ /^&/ && (w ~ /^[0-9]+$/ || w ~ /^\{[A-Za-z_][A-Za-z0-9_]*\}$/)) RDF = w
+  if (RDO == "<<<") RDK = "s"
+  else if (RDO ~ /^<</) RDK = "h"
+  else if (RDO ~ /&$/) {
+    for (j = i + n; substr(s, j, 1) ~ /[0-9]/; j++) ;
+    if (substr(s, j, 1) == "-") j++
+    c = substr(s, j, 1)
+    if (j > i + n && (c == "" || index(" \t\r\n;&|<>()", c))) { RDC = substr(s, i + n, j - i - n); RDK = "c"; n = j - i }
+  }
+  return n
+}
+function redir_lead(s,   n, k) {
+  match(s, /^[^ \t\r\n<>&|;()]*/); n = RLENGTH
+  k = redir_op(s, n + 1, substr(s, 1, n), 0)
+  return (k && (!n || RDF != "")) ? n + k : 0
+}
+GITARGVREDIR
+
 # The scanner: one awk process per command, in a quoted heredoc so apostrophes are safe. A substitution's body is read
 # at a level of its own and prints first, as bash runs it. With GIT_ARGV_FED set, a line carries after RS (\036) what
 # its segment reads on its input: `<text`, or `|` and the line piping into it. A newline in a word is GS (\035).
@@ -59,7 +89,7 @@ BEGIN {
 }
 
 function level(lv, ends) {
-  T[lv] = ""; H[lv] = 0; SG[lv] = ""; SN[lv] = 0; GD[lv] = 0; CS[lv] = ""; DR[lv] = 0; HS[lv] = 0
+  T[lv] = ""; H[lv] = 0; QW[lv] = 0; SG[lv] = ""; SN[lv] = 0; GD[lv] = 0; CS[lv] = ""; DR[lv] = 0; HS[lv] = 0
   FE[lv] = ""; FK[lv] = 0; AD[lv] = 0; PD[lv] = 0; PP[lv] = ""; LS[lv] = ""; OP[lv] = 1; CL[lv] = ends
 }
 
@@ -80,14 +110,14 @@ function scan(i,   c, nx, j, k, top, cl) {
     if (c == "\\") {
       if (nx == "`" && cl == "\\`") return i + 2
       if (nx == "`" && cl == "`") { j = nested(i + 2, "\\`"); addraw(i, j); i = j; continue }
-      if (nx != "" && nx != "\n") { T[LV] = T[LV] nx; H[LV] = 1 }
+      if (nx != "" && nx != "\n") { T[LV] = T[LV] nx; H[LV] = QW[LV] = 1 }
       i += 2; continue
     }
     if (c == "'") {
       for (j = i + 1; j <= Ln && substr(body, j, 1) != "'"; j++) ;
-      T[LV] = T[LV] substr(body, i + 1, j - i - 1); H[LV] = 1; i = j + 1; continue
+      T[LV] = T[LV] substr(body, i + 1, j - i - 1); H[LV] = QW[LV] = 1; i = j + 1; continue
     }
-    if (c == "\"") { i = dq(i + 1); H[LV] = 1; continue }
+    if (c == "\"") { i = dq(i + 1); H[LV] = QW[LV] = 1; continue }
     if (c == "`") {
       if (cl == "`") return i + 1
       j = nested(i + 1, "`"); addraw(i, j); i = j; continue
@@ -132,7 +162,7 @@ function scan(i,   c, nx, j, k, top, cl) {
     if (c == ")") {
       if (top == "p") {
         if (PD[LV]) { T[LV] = T[LV] c; PD[LV]--; i++; continue }
-        T[LV] = ""; H[LV] = 0; SG[LV] = ""; SN[LV] = 0; OP[LV] = 1; casetop("c"); i++; continue
+        T[LV] = ""; H[LV] = QW[LV] = 0; SG[LV] = ""; SN[LV] = 0; OP[LV] = 1; casetop("c"); i++; continue
       }
       if (AD[LV]) { T[LV] = T[LV] c; AD[LV]--; i++; continue }
       if (GD[LV] || cl == ")") {
@@ -200,7 +230,7 @@ function casetop(m) { CS[LV] = substr(CS[LV], 1, length(CS[LV]) - 1) m }
 # word(): a redirection's target and a case's patterns come off; a here-string's text is what its segment reads.
 function word(   w, top) {
   if (!H[LV]) return
-  w = T[LV]; T[LV] = ""; H[LV] = 0
+  w = T[LV]; T[LV] = ""; H[LV] = QW[LV] = 0
   if (DR[LV]) { DR[LV] = 0; return }
   if (HS[LV]) { HS[LV] = 0; FE[LV] = "<" w; return }
   top = substr(CS[LV], length(CS[LV]))
@@ -231,36 +261,27 @@ function endseg(   line, f) {
   SG[LV] = ""; SN[LV] = 0; FE[LV] = ""; PP[LV] = ""; DR[LV] = 0; HS[LV] = 0; OP[LV] = 1; FK[LV] = 0
 }
 
-# redir(i) -> the index past a redirection's operator; a copy (`>&2`) has no target, a heredoc's tag is taken.
+# redir(i) -> the index past a redirection; a heredoc's tag is taken here.
 function redir(i,   c, j, t, q) {
-  if (H[LV] && (T[LV] ~ /^[0-9]+$/ || T[LV] ~ /^\{[A-Za-z_][A-Za-z0-9_]*\}$/)) { T[LV] = ""; H[LV] = 0 }
-  else word()
-  if (substr(body, i, 3) == "<<<") { HS[LV] = 1; return i + 3 }
-  if (substr(body, i, 2) == "<<") {
-    i += 2; q = 0; t = ""
-    HD[HN + 1] = (substr(body, i, 1) == "-"); if (HD[HN + 1]) i++
-    while ((c = substr(body, i, 1)) == " " || c == "\t") i++
-    while (i <= Ln) {
-      c = substr(body, i, 1)
-      if (c == "'" || c == "\"") {
-        for (j = i + 1; j <= Ln && substr(body, j, 1) != c; j++) ;
-        t = t substr(body, i + 1, j - i - 1); q = 1; i = j + 1; continue
-      }
-      if (c == "\\") { t = t substr(body, i + 1, 1); q = 1; i += 2; continue }
-      if (index(" \t\n;&|<>()", c)) break
-      t = t c; i++
+  i += redir_op(body, i, T[LV], QW[LV])
+  if (RDF != "") { T[LV] = ""; H[LV] = QW[LV] = 0 } else word()
+  if (RDK == "s") HS[LV] = 1
+  if (RDK == "t") DR[LV] = 1
+  if (RDK != "h") return i
+  q = 0; t = ""; HD[HN + 1] = (RDO == "<<-")
+  while ((c = substr(body, i, 1)) == " " || c == "\t") i++
+  while (i <= Ln) {
+    c = substr(body, i, 1)
+    if (c == "'" || c == "\"") {
+      for (j = i + 1; j <= Ln && substr(body, j, 1) != c; j++) ;
+      t = t substr(body, i + 1, j - i - 1); q = 1; i = j + 1; continue
     }
-    if (t == "" && !q) return i
-    HT[++HN] = t; HQ[HN] = q; HB[HN] = ""; FE[LV] = "<" FSC HN FSC
-    return i
+    if (c == "\\") { t = t substr(body, i + 1, 1); q = 1; i += 2; continue }
+    if (index(" \t\n;&|<>()", c)) break
+    t = t c; i++
   }
-  if (substr(body, i, 1) == "&") i++
-  while ((c = substr(body, i, 1)) == "<" || c == ">" || c == "|") i++
-  if (substr(body, i, 1) == "&") {
-    i++
-    if (substr(body, i, 1) ~ /[0-9-]/) { while (substr(body, i, 1) ~ /[0-9-]/) i++; return i }
-  }
-  DR[LV] = 1
+  if (t == "" && !q) return i
+  HT[++HN] = t; HQ[HN] = q; HB[HN] = ""; FE[LV] = "<" FSC HN FSC
   return i
 }
 
@@ -300,6 +321,7 @@ function flush_out(   n, line, out, a, b) {
   OBN = 0
 }
 GITARGVAWK
+GIT_ARGV_AWK="$GIT_ARGV_REDIR_AWK$GIT_ARGV_AWK"
 
 # git_argv_segments <command> -> one line per non-empty segment, its argv words US-separated.
 git_argv_segments() {
