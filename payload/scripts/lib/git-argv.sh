@@ -676,7 +676,8 @@ _git_argv_fed() {
 }
 
 # git_argv_expand <command> -> its segments plus those of text a shell is handed, to depth 2. A line opening with RS
-# is text it did not read: `RS<program> US <text>`; _git_argv_expand_at's third, k, keeps each line's feed.
+# is text it did not read: `RS<program> US <text>`; _git_argv_expand_at's third, k, keeps each line's feed; its
+# fourth, a segment line, fed part kept, is read in place of the command's own.
 git_argv_expand() {
   _git_argv_expand_at "$1" 0
 }
@@ -695,7 +696,7 @@ _git_argv_expand_at() {
         else printf '%s%s%s%s\n' "$GIT_ARGV_RS" "${_line%%"$GIT_ARGV_US"*}" "$GIT_ARGV_US" "$_inner"; fi ;;
       2) printf '%s%s\n' "$GIT_ARGV_RS" "$_inner" ;;
     esac
-  done <<< "$(_git_argv_fed_segments "$_cmd")"
+  done <<< "${4-$(_git_argv_fed_segments "$_cmd")}"
   return 0
 }
 

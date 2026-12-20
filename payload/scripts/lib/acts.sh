@@ -412,25 +412,63 @@ _acts_unread() {
   _ACTS_NAME="not read whole"; _ACTS_OBJECT="$ACTS_SEEN"
 }
 
-# _acts_var <segment-line> -> _ACTS_LINE, a program word `$NAME` the command assigns once a plain value read as it.
-_ACTS_LINE=""
-_acts_var() {
-  local w n v re
-  _ACTS_LINE="$1"
-  _git_argv_skip "$1"
-  w="${GIT_ARGV_REST%%"$GIT_ARGV_US"*}"
-  case "$w" in '$'[A-Za-z_]*|'${'[A-Za-z_]*'}') ;; *) return 0 ;; esac
-  n="${w#\$}"; n="${n#\{}"; n="${n%\}}"
-  case "$n" in *[!A-Za-z0-9_]*) return 0 ;; esac
-  case "$_ACTS_CMD" in *"$n="*"$n="*) return 0 ;; esac
+# _acts_val <word> -> _ACTS_V, the value of a word `$NAME` the command assigns once a plain value, known to run: in
+# the run of plain assignments and changes of folder (which set no variable), each ended by `;` or a new line, that
+# opens the command, its words with no expansion; the name never bare, as unset and read give it. 1 none.
+_acts_val() {
+  local n v q="'" w re
+  case "$1" in '$'[A-Za-z_]*|'${'[A-Za-z_]*'}') ;; *) return 1 ;; esac
+  n="${1#\$}"; n="${n#\{}"; n="${n%\}}"
+  case "$n" in *[!A-Za-z0-9_]*) return 1 ;; esac
+  case "$_ACTS_CMD" in *"$n="*"$n="*) return 1 ;; esac
+  re="(^|[[:space:];&|(])$n([[:space:];&|)]|\$)"; [[ $_ACTS_CMD =~ $re ]] && return 1
+  w="($q[^$q]*$q|[^][:space:];&|()<>$q\"\`\$\\\\~*?])"
+  re="^([[:space:]]*([A-Za-z_][A-Za-z0-9_]*=$w*|cd([[:blank:]]+$w+)*)[[:blank:]]*(;|"$'\n'"))+"
+  [[ $_ACTS_CMD =~ $re ]] || return 1
+  re="(^|[[:space:];])$n="; [[ ${BASH_REMATCH[0]} =~ $re ]] || return 1
   re="(^|[^A-Za-z0-9_])$n=([^[:space:];&|)]*)"
-  [[ "$_ACTS_CMD" =~ $re ]] || return 0
+  [[ "$_ACTS_CMD" =~ $re ]] || return 1
   v="${BASH_REMATCH[2]}"
-  case "$v" in ''|*[\$\`]*) return 0 ;; [\'\"]*) [ "${#v}" -gt 1 ] && [ "${v%"${v:0:1}"}" != "$v" ] || return 0 ;; esac
+  case "$v" in ''|*[\$\`]*) return 1 ;; [\'\"]*) [ "${#v}" -gt 1 ] && [ "${v%"${v:0:1}"}" != "$v" ] || return 1 ;; esac
   v="${v//[\'\"]/}"
   # The shell may split a value on any character: one naming a listed word is not read as it.
-  ! acts_screen "$v" || return 0
-  _ACTS_LINE="$v${GIT_ARGV_REST#"$w"}"
+  ! acts_screen "$v" || return 1
+  _ACTS_V="$v"
+}
+
+# _acts_var <segment-line> -> _ACTS_VARS, the line with each word's value in its place; _ACTS_LATER, 1 when a word
+# after its program word took one. Only a line of the command's own: a text it hands a shell knows none of its values.
+_ACTS_VARS=""; _ACTS_LATER=""
+_acts_var() {
+  local w c b="" i=0 l="" t=$'\n'
+  _ACTS_VARS="$1"
+  _git_argv_skip "$1"; git_argv_words; c=${#GIT_ARGV_WORDS[@]}
+  GIT_ARGV_REST="$1"; git_argv_words; c=$((${#GIT_ARGV_WORDS[@]} - c))
+  for w in "${GIT_ARGV_WORDS[@]}"; do
+    _acts_val "$w" || _ACTS_V="$w"; [ "$_ACTS_V" = "$w" ] || [ "$i" = "$c" ] || l=1
+    b="$b$GIT_ARGV_US$_ACTS_V"; i=$((i + 1))
+  done
+  [ "${b#?}" != "$1" ] || return 0
+  case "$t$segs$t" in *"$t$1$t"*"$1$t"*) return 0 ;; esac
+  case "$t$(git_argv_segments "$_ACTS_CMD")$t" in *"$t$1$t"*) _ACTS_VARS="${b#?}"; _ACTS_LATER="$l" ;; esac
+}
+
+# _acts_fed -> _ACTS_FED, what the command feeds acts_ask's line, RS-led, from its expansion with feeds kept.
+_ACTS_FED=""
+_acts_fed() {
+  [ -n "${_ACTS_FEDS[0]-}" ] || IFS=$'\n' read -r -d '' -a _ACTS_FEDS <<< "$(_git_argv_expand_at "$_ACTS_CMD" 0 k)"
+  _ACTS_FED="${_ACTS_FEDS[_ACTS_LN-1]-}"; _ACTS_FED="${_ACTS_FED#"${_ACTS_FED%%"$GIT_ARGV_RS"*}"}"
+}
+
+# _acts_seg <segment line, fed part kept> -> 0 when a line of its expansion asks, each read as acts_ask reads its own.
+_acts_seg() {
+  local l r=1 _ACTS_LN=0 _ACTS_FEDS=()
+  IFS=$'\n' read -r -d '' -a _ACTS_FEDS <<< "$(_git_argv_expand_at "" 0 k "$1")"
+  while IFS= read -r l; do
+    _ACTS_LN=$((_ACTS_LN + 1))
+    ! _acts_arms "$l" || { _acts_add; r=0; }
+  done <<< "$(_git_argv_expand_at "" 0 "" "$1")"
+  return "$r"
 }
 
 # _acts_launch <program> <text> -> 1 when an interpreter's program holds no launch of its language.
@@ -478,8 +516,7 @@ _acts_again() {
       case " $ACTS_FILES$GIT_ARGV_SHELLS"$'\n'"$GIT_ARGV_FEEDERS" in *" ${w%%[0-9]*} "*|*$'\n'"$w"$'\t'*) ;; *) false ;; esac; }; then
       IFS="$GIT_ARGV_US"; t="$*"; IFS="$o"
       # Read as the expander reads a segment, with acts_ask's line's feed; a shell fed nothing (`which bash`) is not run.
-      [ -n "${_ACTS_FEDS[0]-}" ] || IFS=$'\n' read -r -d '' -a _ACTS_FEDS <<< "$(_git_argv_expand_at "$_ACTS_CMD" 0 k)"
-      f="${_ACTS_FEDS[_ACTS_LN-1]}"; case "$f" in *"$GIT_ARGV_RS"*) f="$GIT_ARGV_RS${f#*"$GIT_ARGV_RS"}" ;; *) f="" ;; esac
+      _acts_fed; f="$_ACTS_FED"
       git_argv_inner "$t$f"
       case $?$f${GIT_ARGV_INNER#*"$GIT_ARGV_US"} in
         0*) ! _acts_text "$GIT_ARGV_INNER" "" || return 0 ;;
@@ -515,19 +552,25 @@ acts_ask() {
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     _ACTS_LN=$((_ACTS_LN + 1))
-    case "$line" in "$GIT_ARGV_RS"*) ;; '$'*|*"$GIT_ARGV_US"'$'*) _acts_var "$line"; line="$_ACTS_LINE" ;; esac
-    _acts_arms "$line" || continue
-    acts_row "$_ACTS_NAME"
-    _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//$'\035'/ }"
-    case "$have" in *" $_ACTS_NAME|$_ACTS_OBJECT "*) continue ;; esac
-    have="$have$_ACTS_NAME|$_ACTS_OBJECT "
-    ACTS_ASKS="${ACTS_ASKS:+$ACTS_ASKS
-}$_ACTS_NAME$ACTS_TAB$_ACTS_OBJECT"
-    say="${say:+$say; then }$ACTS_WORDS${_ACTS_OBJECT:+: $_ACTS_OBJECT}"
+    _ACTS_VARS="$line"; case "$line" in "$GIT_ARGV_RS"*) ;; '$'*|*"$GIT_ARGV_US"'$'*) _acts_var "$line" ;; esac
+    # A line given values is read as typed with them, fed what the line is fed; a later word's value only adds an ask.
+    [ "$_ACTS_VARS" = "$line" ] || { _acts_fed; ! _acts_seg "$_ACTS_VARS$_ACTS_FED" || continue; [ -n "$_ACTS_LATER" ] || continue; }
+    ! _acts_arms "$line" || _acts_add
   done <<< "$segs"
   [ -n "$ACTS_ASKS" ] || return 1
   ACTS_SAY="bionic asks before this command runs: $say. Yes runs it once; No leaves it not run."
   return 0
+}
+
+# _acts_add: acts_ask's record of the act _acts_arms found, in its ACTS_ASKS, say and have, once per act and object.
+_acts_add() {
+  acts_row "$_ACTS_NAME"
+  _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//$'\035'/ }"
+  case "$have" in *" $_ACTS_NAME|$_ACTS_OBJECT "*) return 0 ;; esac
+  have="$have$_ACTS_NAME|$_ACTS_OBJECT "
+  ACTS_ASKS="${ACTS_ASKS:+$ACTS_ASKS
+}$_ACTS_NAME$ACTS_TAB$_ACTS_OBJECT"
+  say="${say:+$say; then }$ACTS_WORDS${_ACTS_OBJECT:+: $_ACTS_OBJECT}"
 }
 
 # An ask's question is open only while its asker is at the prompt: the hook after a call that ran closes it, and,
