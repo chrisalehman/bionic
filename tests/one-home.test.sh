@@ -401,9 +401,10 @@ expect_eq "(s4h) …the prompt says what Yes and No do and promises nothing of w
 expect_eq "(s4f) …a push, a tag and a merge name no redirection in their object" \
   "push to the host: main to origin.|make or delete a tag: v1.|merge a pull request on the host: pull request 5." \
   "$(oh_ask 'git push origin main 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')|$(oh_ask 'git tag v1 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')|$(oh_ask 'gh pr merge 5 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')"
-oh_wall() {  # <command> -> `<wall_ask's answer>|<the block it staged: verb>|<its fact>`
+mkdir -p "$SANDBOX/on/.bionic"; echo 'permission-screen: on' > "$SANDBOX/on/.bionic/config.yaml"
+oh_wall() {  # <command> -> `<wall_ask's answer>|<the block it staged: verb>|<its fact>`, in a project whose screen is on
   bash -c '. "$1/loader.sh" >/dev/null 2>&1; . "$1/git-argv.sh"; . "$1/fold.sh"; . "$1/walls.sh"
-    COMMAND="$2"; wall_ask x >/dev/null 2>&1; printf "%s|%s|%s" "$?" "${_BF_PEND_VERB:-}" "${_BF_PEND_FACT:-}"' _ "$OH_LIB" "$1"
+    BIONIC_ROOT="$3"; COMMAND="$2"; wall_ask x >/dev/null 2>&1; printf "%s|%s|%s" "$?" "${_BF_PEND_VERB:-}" "${_BF_PEND_FACT:-}"' _ "$OH_LIB" "$1" "$SANDBOX/on"
 }
 require_helpers oh_wall
 expect_eq "(s4g) the wall blocks a verb with no row with one line and asks nothing; a bare call passes; a verb whose row asks is asked" \

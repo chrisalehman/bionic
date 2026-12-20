@@ -21,7 +21,7 @@ A call is the person's when it is hard to undo, changes what the release contain
 - **A question from the person is never a ruling.** The orchestrator answers it and changes nothing.
 - **An unattended run grants nothing new.** The orchestrator never waits on a call that is its own. When it meets one that is the person's, the run does not stop: it starts everything that is ready first, then runs the command that asks, finishes everything around that call, carries on with whatever else is open, and brings the person each waiting call once.
 - **Allowances.** The cap on fixes is raised by whoever the plan names, the orchestrator unless the person set otherwise, and the raise carries its reason. Room for size and for a budget's overrun is raised only by the person. The limit on program starts is never raised mid-run.
-- **Always the person's:** a command asks when it leaves this machine or loosens a protection the person set. A verb of a bionic command file with no row in the table of acts (`payload/scripts/lib/acts.sh`) is refused, never asked. Claude Code's own prompt asks, and these are the table's commands that ask:
+- **Always the person's:** a command asks when it leaves this machine or loosens a protection the person set. A verb of a bionic command file with no row in the table of acts (`payload/scripts/lib/acts.sh`) is refused, never asked. These commands are the person's: with `permission-screen: on` in `.bionic/config.yaml` Claude Code's own prompt asks, and without it the lead runs one only on the person's word in chat. These are the table's commands that ask:
   - `git push`: push to the host
   - `git tag`: make or delete a tag
   - `gh pr create`: open a pull request on the host
