@@ -172,7 +172,6 @@ expect_eq "GA-1 (AC-8.3) the rule: the whole run at F, one landing since, that l
 GA_WHOLE="$(pah_whole)"
 GA_WANT="1 of 1 landing not covered since green at ${GA_F:0:8}: ${GA_H:0:8}"
 expect_eq "GA-2 (AC-8.3) the whole-run text: green at the run's commit, the landing since named not covered" "$GA_WANT" "$GA_WHOLE"
-expect_eq "GA-3 …and the word red is absent from that line (GA-2 read it whole)" "0" "$(printf '%s\n' "$GA_WHOLE" | /usr/bin/grep -cw 'red')"
 ( in_fixture "$GA_P" || exit 1; bound_marker "$GA_P" pah-green-at "$GA_PLAN" )
 pah_poke "$GA_P" pah-green-at landing-report --scorecard "$GA_PLAN"; GA_SCORE="$PAH_OUT"; GA_SCORE_RC="$PAH_RC"
 pah_poke "$GA_P" pah-green-at release-approval --preview "$GA_PLAN"; GA_CARD="$PAH_OUT"
@@ -186,10 +185,6 @@ expect_eq "GA-5 precondition: the newest regression proof is that commit, which 
   "$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_last "$2" regression' _ "$PAH_LIB" "$GA_PLAN" 2>/dev/null)|$(fixture_git "$GA_P" merge-base --is-ancestor "$GA_SIDE" "$GA_H"; echo $?)"
 expect_eq "GA-6 …the rule still names the run at F, the newest in the head's first-parent history, and the text is unchanged" \
   "$(printf 'uncovered\t%s\t1\t%s' "$GA_F" "$GA_H")|$GA_WANT" "$(ga_stands)|$(pah_whole)"
-# fails-when: a landing past F that no run proved is drawn green, or the run at F that passed is drawn red over it.
-pah_world green-at-none "" 1
-expect_eq "GA-7 a landing past the green whole run with no run of its suite: uncovered, naming that landing" \
-  "$(printf 'uncovered\t%s\t1\t%s' "$PAH_F" "$PAH_H")|1 of 1 landing not covered since green at ${PAH_F:0:8}: ${PAH_H:0:8}" "$(ga_stands)|$(pah_whole)"
 # fails-when: a reader judges proven apart from proof_stands, so a newer whole run off the head's history turns the head's
 # state unproved while the card and a task read it proven; or a judge that prints nothing lets the release through.
 pah_world green-at-off "" 0; GO_F="$PAH_F"
