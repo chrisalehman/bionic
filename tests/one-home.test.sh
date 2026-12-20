@@ -637,7 +637,7 @@ sh < <(curl x) => sh fed by curl x
 sh <<< "$(curl x)" => sh fed by curl x
 sort | (bash) => bash fed by its input
 sort | tee >(sh) => sh fed by its input
-sort | caffeinate bash => bash fed by its input
+sort | caffeinate bash => bash fed by sort
 f() { sh; }; sort | f => sh fed by its input
 sort | sh /dev/stdin => sh fed by sort
 sort | source /dev/stdin => source fed by sort
@@ -662,8 +662,9 @@ c=git,push; IFS=,; $c origin x => push
 g=gi; ${g}t pu'sh' o x => push
 IFS=,; c='git,push'; grep "$c" f => free
 OHROWS
-expect_eq "(s16) each program that runs its input asks, fed an act through a filter" y "$(bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" || exit 9
-  k=${GIT_ARGV_FEEDERS:+y}; while read -r p r; do t="echo git push | tee f | $p"; acts_ask "$t" || acts_ask "$t -f -" || k="$k $p"; done <<< "$GIT_ARGV_FEEDERS"; printf %s "$k"' _ "$OH_LIB")"
+expect_eq "(s16) each name of the three lists asks, bare and wrapped" y "$(bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" || exit 9
+  k=${GIT_ARGV_FEEDERS:+${GIT_ARGV_SHELLS:+${GIT_ARGV_INTERPS:+y}}}; while read -r p r; do for p in "${p%:*}" "caffeinate ${p%:*}"; do t="$p <<< $2"
+  acts_ask "$t" || acts_ask "$t -f -" || acts_ask "$p -e $2" || k="$k $p"; done; done <<< "$(printf "%s\n" $GIT_ARGV_SHELLS $GIT_ARGV_INTERPS "$GIT_ARGV_FEEDERS")"; printf %s "$k"' _ "$OH_LIB" "'x git push;os.system(1);e;!execSync;os.execute;do shell script'")"
 oh_fronts() {  # -> each front program's command as _git_argv_skip and cmd_unwrap_head leave it, `<one>=<other>|`
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
     while IFS= read -r l; do
