@@ -1244,7 +1244,8 @@ expect_regex "TU.2 the asker says which request it passed and why" \
 kill_tree "$LK"; wait_for 20 dead "$(cat "$D/a.pid")"
 sh -c 'exit 0' & tu_dead=$!; wait "$tu_dead"; plant 3 work d.test.sh "$tu_dead"
 sleep 600 & tu_w=$!; BG="$BG $(own_pid "$tu_w")"; plant 4 whole tests/run.sh "$tu_w"
-world_tick 1; ask_bg e work k 600; wait_for 20 has e.rc
+world_tick 1; ask_bg e work k 600; wait_for 20 looked e   # it writes no look: passed at ten units of 2 s, on the clock
+for i in $(seq 10); do world_tick 2; wait_for 20 looked e; done; wait_for 20 has e.rc
 expect_eq "TU.3 a whole ask filed as v2.12.0 files it, next and never taken, is passed and the asker admitted (rc|its passed= lines)" \
   "0|passed=4" "$(rc_of e)|$(grep '^passed=' "$BIONIC_GATE_DIR/requests/$(id_of e)" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
 expect_eq "TU.4 a dead holder is ended as before: the admitted request whose asker exited is reaped (rc=)" "137" "$(field 2 rc)"
@@ -1274,7 +1275,14 @@ expect_eq "TU.9 a request ahead that takes its turn in time is never passed: it 
   "0|none|" "$(rc_of h)|$(rc_of c)|$(field "$(req_of c)" passed)"
 world_tick 1; release h; wait_for 20 has c.rc
 expect_eq "TU.10 it ended: the one behind is admitted, never having passed it (c|passed=)" "0|" "$(rc_of c)|$(field "$(id_of c)" passed)"
-release c
+release c; busy 16; world_tick 1
+BUSY_FILE="$D/busy" BIONIC_GATE_POLL=4 COUNT=1 HOLD=1 ask_bg s work k 600; wait_for 20 asked_by s; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg p work k 600; wait_for 20 looked p; tu_n="$(grep -c '^look$' "$D/s.count")"
+wait_for 20 tu_looks s $((tu_n + 1)); busy 3.1; world_tick 1   # s has just looked; its next look is its poll of 4 s away
+tu_one() { has s.rc || has p.rc; }; wait_for 30 tu_one
+expect_eq "TU.11 a head alive, running and slower than three of the asker's looks is waited for: it goes first, never passed (s|p|p's passed=)" \
+  "0|none|" "$(rc_of s)|$(rc_of p)|$(field "$(req_of p)" passed)"
+release s
 reap
 
 stop_tree() { local c; kill -STOP "$1" 2>/dev/null; for c in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$c"; done; }
