@@ -28,12 +28,13 @@ screen on, a release asks once and names its tag. An alert names something you c
 answered. One function reads a run's saved facts.
 
 One thing got worse, and you should know it before you upgrade. On the machine that built this release, a whole run
-of bionic's own suite on the released code took 2,343 seconds (39.1 minutes), against 1,846 seconds (30.8 minutes)
-for 2.12.0. That is 27 percent slower by the clock and more than twice the target of 900 seconds, though the tests do
-35 percent less work: 13,655 seconds of test time against 21,088. The run before it, on the code before the last
-fix, took 1,969 seconds (32.8 minutes) with 13,744 seconds of work, while no builder was open and no other test ran.
-The cause is the test queue. In 2.12.0 a whole run
-took the machine once and ran about thirteen files at a time while every merge waited. Now each test file asks for
+of bionic's own suite on the released code took 1,963 seconds (32.7 minutes), against 1,846 seconds (30.8 minutes)
+for 2.12.0, while other work ran on the machine. That is 6 percent slower by the clock and more than twice the target
+of 900 seconds, though the tests do 33 percent less work: 14,217 seconds of test time against 21,088. The run one fix
+earlier took 2,343 seconds (39.1 minutes) with 13,655 seconds of work, beside a builder's tests and a trial of a
+session started inside a session. The run two fixes earlier took 1,969 seconds (32.8 minutes) with 13,744 seconds of
+work, while no builder was open and no other test ran. The cause is the test queue. In 2.12.0 a whole run took the
+machine once and ran about thirteen files at a time while every merge waited. Now each test file asks for
 its own turn and is judged by the machine's load. An earlier measure in this build, with nothing else running and
 before the queue was mended, took 2,265 seconds (37.8 minutes) with 12,588 seconds of work, and filled at about six
 files at a time.
@@ -41,10 +42,10 @@ files at a time.
 Whole runs that shared the machine with working agents took 65 to 180 minutes, over seven runs. In the three-hour one
 the agents' own tests used 45,944 of the 61,583 seconds of test time, so the wait was set by the agents' testing and
 not by the suite's length. The first run of all, made before the whole run took its turn in the queue, took 243
-minutes. In all, eighteen whole runs ended with a result, seven green and eleven red, and one more was ended by
-hand. The whole suite first passed on the eighth, 98 of 98 files. The last red, four merges before the release, was
+minutes. In all, nineteen whole runs ended with a result, eight green and eleven red, and one more was ended by
+hand. The whole suite first passed on the eighth, 98 of 98 files. The last red, five merges before the release, was
 one row of the queue's own tests, 97 of 98 files: a fault in the queue's turn rule, older than this release. The
-last three runs, on the last three versions, were green, and the last is the run on the released code. The whole runs
+last four runs, on the last four versions, were green, and the last is the run on the released code. The whole runs
 of this build, the tasks planned and added, the criteria and the orchestrator's calls are the `run:` line of The
 landing numbers, folded from the run's log. That line counts tasks against the plan as you last approved it, so it
 reads 96 planned and none added. Of the 79 criteria, 76 are met and one, the tests' size, is waived by you. The two
@@ -80,15 +81,15 @@ release's own counts: the tests at 3,701,233 and the comments at 676,858, agains
 
 **The times.** On the same machine, 15 files at a time allowed.
 
-| Measure | 2.12.0 | 2.13.0, the released code | 2.13.0, before the last fix | 2.13.0 earlier, before the queue was mended |
-|---|---|---|---|---|
-| The whole run | 100 of 100 files, 1,846 s of wall time, 21,088 s of work | 98 of 98 files, 2,343 s of wall time, 13,655 s of work | 98 of 98 files, 1,969 s of wall time, 13,744 s of work | 98 of 98 files, 2,265 s of wall time, 12,588 s of work |
-| What else ran on the machine | nothing: the whole run held the machine and every merge waited | not recorded | no builder; one agent reading files; one command waiting at a prompt, which ran nothing | nothing |
-| Files at a time, on average | about 13, by a reading of the queue's records | 5.8, the work divided by the wall time | 7.0, the same way | 5.5, at most 12 |
-| Files over ten minutes in it | 10, the slowest `pr-route-2` at 1,456 s | 2: `time-target` at 828 s and `watch-wake` at 636 s | 2: `time-target` at 823 s and `watch-wake` at 647 s | none, the slowest `session-poker-5` at 533 s |
-| Files over five minutes in it | 25 | 16 | 16 | 14, and the timed file run apart, 351 s |
-| A whole run beside working agents | not measured: no merge ran during a whole run | 65 to 180 minutes over seven runs, earlier in the build | | |
-| A task, ready to merged | median 10.8 min | median 1.2 min | | |
+| Measure | 2.12.0 | 2.13.0, the released code | 2.13.0, one fix earlier | 2.13.0, two fixes earlier | 2.13.0 earlier, before the queue was mended |
+|---|---|---|---|---|---|
+| The whole run | 100 of 100 files, 1,846 s of wall time, 21,088 s of work | 98 of 98 files, 1,963 s of wall time, 14,217 s of work | 98 of 98 files, 2,343 s of wall time, 13,655 s of work | 98 of 98 files, 1,969 s of wall time, 13,744 s of work | 98 of 98 files, 2,265 s of wall time, 12,588 s of work |
+| What else ran on the machine | nothing: the whole run held the machine and every merge waited | other work; the run was not quiet | a builder's tests and a trial of a session started inside a session; not quiet | no builder; one agent reading files; one command waiting at a prompt, which ran nothing | nothing |
+| Files at a time, on average | about 13, by a reading of the queue's records | 7.2, the work divided by the wall time | 5.8, the same way | 7.0, the same way | 5.5, at most 12 |
+| Files over ten minutes in it | 10, the slowest `pr-route-2` at 1,456 s | 4: `time-target` at 818 s, `watch-wake` at 661 s, `release-approval-3` at 632 s and `session-poker-5` at 631 s | 2: `time-target` at 828 s and `watch-wake` at 636 s | 2: `time-target` at 823 s and `watch-wake` at 647 s | none, the slowest `session-poker-5` at 533 s |
+| Files over five minutes in it | 25 | 16 | 16 | 16 | 14, and the timed file run apart, 351 s |
+| A whole run beside working agents | not measured: no merge ran during a whole run | 65 to 180 minutes over seven runs, earlier in the build | | | |
+| A task, ready to merged | median 10.8 min | median 1.2 min | | | |
 
 **Issues.** This release closes 172 (a prompt raised for an agent's command stopped the agent unseen). Issues 171
 (guard the push itself, not the text of the command that might run it) and 173 (a plan with no setting for when the
@@ -166,16 +167,17 @@ command that does no harm. The prompts are met when the screen is on; an agent's
 - A prompt was answered from a phone over Remote Control. The prompt on the web was not tried.
 
 *The whole suite: its time and its size.*
-- A whole run of bionic's own suite is slower than in 2.12.0 and misses its target: 2,343 seconds (39.1 minutes) on
-  the released code, against a target of 900 and 2.12.0's 1,846 (30.8 minutes). The run before the last fix took
-  1,969 with no other test running, and an earlier measure, before the queue was mended, took 2,265.
-- Sixteen test files took over 300 seconds in that run, against a target of none: `time-target` 828, `watch-wake`
-  636, `release-approval-3` 563, `session-poker-5` 559, `door-landing` 539, `release-approval-2` 508, `pr-route` 498,
-  `door-landing-3` 494, `close-out-1` 483, `session-poker-3` 415, `door-landing-2` 408, `watch` 390,
-  `session-poker-6` 350, `pr-route-2` 346, `pr-route-3` 315 and `watch-hook` 305. In the earlier measure fourteen
+- A whole run of bionic's own suite is slower than in 2.12.0 and misses its target: 1,963 seconds (32.7 minutes) on
+  the released code, with other work on the machine, against a target of 900 and 2.12.0's 1,846 (30.8 minutes). The
+  run one fix earlier took 2,343 beside a builder's tests and a trial, the run two fixes earlier took 1,969 with no
+  other test running, and an earlier measure, before the queue was mended, took 2,265.
+- Sixteen test files took over 300 seconds in that run, against a target of none: `time-target` 818, `watch-wake`
+  661, `release-approval-3` 632, `session-poker-5` 631, `door-landing` 597, `release-approval-2` 564, `pr-route` 557,
+  `door-landing-3` 518, `close-out-1` 465, `session-poker-3` 455, `door-landing-2` 446, `watch` 414,
+  `session-poker-6` 387, `pr-route-2` 385, `watch-hook` 309 and `pr-route-3` 301. In the earlier measure fourteen
   did, the slowest at 533. The timed file, `time-target-2`, runs alone and apart from the whole run. It passed in
-  410 seconds on the code before the last fix and was not run on the released code; the tool owes no timed run
-  there.
+  410 seconds on the code two fixes before the release and was not run on the released code; the tool owes no timed
+  run there.
 - bionic's own tests end larger than 2.12.0's, not smaller: 3,701,233 characters against 3,683,271. The criterion
   that asked for fewer characters is not met, and you waived it.
 - The search for the merge that broke a test runs before the next whole run starts, so a red delays the proof of the
@@ -355,8 +357,8 @@ command that does no harm. The prompts are met when the screen is on; an agent's
   named. The search says, before it starts, how many runs it may cost at most.
 - Any agent runs any one test file; none runs the whole suite. Tests that hold a clock against a limit run alone,
   once, on the version to be released.
-- bionic's own tests do 40 percent less work, and a test section removed must name the remaining test that catches
-  the same fault.
+- bionic's own tests do 33 percent less work on the released code, and a test section removed must name the
+  remaining test that catches the same fault.
 - A last pass cut 6,335 characters from bionic's own tests, 960 of them comments: rows a stronger row already covers
   are gone, and repeated calls in six files go through one helper each. Each row deleted or rewritten was shown, by a
   planted fault, to leave a row that catches it.
@@ -494,11 +496,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at ea4b77a2a28b5b232da062d9523e1e3c0f174e76 on 2026-12-20T19:15:36Z:
+`landing-report --rows` at 0f18b36d990ccc4ff14f7a3124e169305b5d6bcb on 2026-12-20T20:24:22Z:
 
 ```
-landings: queue=86 hand=0 git=0 · ready-to-landed median=1.2m p75=9.3m max=265.7m · runs: green=135 red=6 none=0 discarded=2 red-then-green=0 run=582 absent=0 reused=0 · waited median=1s · killed=6
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=1.2m p75=2.6m · rework median=0.0m p75=2.1m
+landings: queue=87 hand=0 git=0 · ready-to-landed median=1.2m p75=9.3m max=265.7m · runs: green=135 red=6 none=0 discarded=2 red-then-green=0 run=586 absent=0 reused=0 · waited median=0s · killed=6
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=1.2m p75=2.5m · rework median=0.0m p75=1.7m
 T15 queue ready=2026-12-18T07:26:04Z landed=2026-12-18T07:27:49Z minutes=1.8 runs=1 queued=0.0 gate=0.0 suites=0.9 rework=0.8 width=11 held-by=- test-wait room=4s run=17s
   framework.test.sh green promised=3s actual=4s ratio=1.33
 T5 queue ready=2026-12-18T07:44:00Z landed=2026-12-18T07:51:23Z minutes=7.4 runs=2 queued=0.0 gate=0.0 suites=3.7 rework=3.6 width=2 held-by=- test-wait room=145s run=375s
@@ -728,11 +730,12 @@ T93 queue ready=2026-12-20T13:41:06Z landed=2026-12-20T13:42:14Z minutes=1.1 run
 T92 queue ready=2026-12-20T14:34:59Z landed=2026-12-20T14:35:55Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=6213s run=98s
 T94 queue ready=2026-12-20T16:19:13Z landed=2026-12-20T16:20:08Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=2149s run=94s
 T96 queue ready=2026-12-20T18:34:30Z landed=2026-12-20T18:35:26Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=17s run=782s
-run: tasks=96 landed=91 planned=96 added=0 · full-runs=18 · criteria=79 met=76 waived=1 · calls=266 amend=9 born=44 design=163 diagnosis=4 fourth-fix=5 raise=41
-figure: run-seconds · 2.12.0 1846 · now 2343
-figure: file-seconds · 2.12.0 21088 · now 13655
+T97 queue ready=2026-12-20T19:48:21Z landed=2026-12-20T19:49:17Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=190s run=1256s
+run: tasks=96 landed=92 planned=96 added=0 · full-runs=19 · criteria=79 met=76 waived=1 · calls=266 amend=9 born=44 design=163 diagnosis=4 fourth-fix=5 raise=41
+figure: run-seconds · 2.12.0 1846 · now 1963
+figure: file-seconds · 2.12.0 21088 · now 14217
 figure: files-over-300 · 2.12.0 25 · now 16
-figure: tests-characters · 2.12.0 3683271 · now 3700407
+figure: tests-characters · 2.12.0 3683271 · now 3701233
 figure: alerts-answered · 2.12.0 43 · now 86
 figure: fix-to-ready-seconds · 2.12.0 1163 · now -
 figure: typed-words code characters, said.sh · 2.12.0 17536 · now 0
