@@ -176,7 +176,8 @@ sed	(^|[[:space:];{}0-9$/])e([[:space:];}]|$)|(^|[[:space:];{}0-9$])s/[^/]*/[^/]
 vim	!|system[[:space:]]*\('
 
 # acts_screen <text> -> 0 maybe an asking act, 1 none: its words in any case, read again with quotes, backslashes and
-# line breaks split out; a substitution would be quadratic on a 200 KB command.
+# line breaks split out, or a word that runs what a pipe or substitution feeds it; a substitution would be quadratic on
+# a 200 KB command.
 acts_screen() { _acts_screened "${1:-}"; }
 
 # acts_seen <text> -> 0 with ACTS_SEEN, a listed word the text names; push and tag only beside git.
@@ -185,10 +186,11 @@ acts_seen() { ACTS_SEEN=""; _acts_screened "${1:-}" seen && ACTS_SEEN="$_ACTS_WO
 
 _ACTS_WORD=""
 _acts_screened() {  # <text> [seen]
-  local nc=0 nf=0 rc=1 t="$1" o="$IFS"
+  local nc=0 nf=0 rc=1 t="$1" o="$IFS" f="${2:-}"
   shopt -q nocasematch && nc=1
   shopt -s nocasematch
   _acts_listed "$t" "${2:-}" && rc=0
+  [ "$rc$f" != 1 ] || case "$t" in *[\|\`\(\;\&\}]*) bionic_need git-argv.sh git_argv_expand && [[ $t =~ $GIT_ARGV_FEEDS_RE ]] && rc=0 ;; esac
   if [ "$rc" = 1 ]; then
     case "$t" in
       *[\\\'\"]*)
@@ -198,7 +200,7 @@ _acts_screened() {  # <text> [seen]
         set -- $t
         IFS=""; t="$*"; IFS="$o"
         [ "$nf" = 1 ] || set +f
-        _acts_listed "$t" "${2:-}" && rc=0 ;;
+        _acts_listed "$t" "$f" && rc=0 ;;
     esac
   fi
   [ "$nc" = 1 ] || shopt -u nocasematch
@@ -372,14 +374,20 @@ _acts_host() {
 }
 
 # _acts_unread <segment-line>: 0 for text the reader marked unread, a program word or git subcommand an expansion
-# makes, or a git alias defined here, when acts_seen sees a word in it (else in the command).
+# makes, or a git alias defined here, when acts_seen sees a word in it (else in the command); always, for a program fed
+# output it cannot know.
 _acts_unread() {
-  local w u="$GIT_ARGV_US"
+  local w t f u="$GIT_ARGV_US"
   _ACTS_NAME=""; _ACTS_OBJECT=""
   case "$1" in
     "$GIT_ARGV_RS"*)
-      w="${1%%"$u"*}"; _acts_launch "${w#"$GIT_ARGV_RS"}" "${1#*"$u"}" || return 1
-      acts_seen "${1#*"$u"}" || return 1 ;;
+      w="${1%%"$u"*}"; w="${w#?}"; t="${1#*"$u"}"; f="${t#*"$u"}"; [ "$f" != "$t" ] || f=""; t="${t%%"$u"*}"
+      case "$t" in
+        "$GIT_ARGV_RS"*) f="$t" ;;
+        *) _acts_launch "$w" "$t" || return 1; ! acts_seen "$t" || f="$u" ;;
+      esac
+      # A launching text asks on its own words, or on what it is fed when that is unknown output or names a word.
+      case "$f" in "$u") ;; "$GIT_ARGV_RS"*) u="${f#?}"; ACTS_SEEN="$w fed by ${u:-its input}" ;; *) acts_seen "$f" || return 1 ;; esac ;;
     *)
       _git_argv_skip "$1"
       w="${GIT_ARGV_REST%%"$u"*}"; ACTS_SEEN=""
@@ -420,6 +428,8 @@ _acts_var() {
   v="${BASH_REMATCH[2]}"
   case "$v" in ''|*[\$\`]*) return 0 ;; [\'\"]*) [ "${#v}" -gt 1 ] && [ "${v%"${v:0:1}"}" != "$v" ] || return 0 ;; esac
   v="${v//[\'\"]/}"
+  # The shell may split a value on any character: one naming a listed word is not read as it.
+  ! acts_screen "$v" || return 0
   _ACTS_LINE="$v${GIT_ARGV_REST#"$w"}"
 }
 
@@ -446,7 +456,7 @@ _acts_arms() {
 ACTS_DATA=" grep egrep fgrep rg for printf echo gh "
 ACTS_GIT_DATA=" commit log show diff grep blame add status "
 _acts_again() {
-  local w t x="" o="$IFS" n=-1 p
+  local w t x="" o="$IFS" n=-1 p x0
   case "$1" in "$GIT_ARGV_RS"*) return 1 ;; esac
   ! git_argv_inner "$1" || x="$GIT_ARGV_INNER"
   _git_argv_skip "$1"
@@ -461,11 +471,14 @@ _acts_again() {
   set -- "${GIT_ARGV_WORDS[@]}"
   p=$(($# - p))
   [ "$n" -lt 0 ] || set -- "${@:1:$(($# - n - 1))}"
-  acts_screen "$*" || return 1
+  acts_screen "$*" || [[ $* =~ $GIT_ARGV_RUNS_RE ]] || return 1
+  x0="${1-}"
   while [ $# -gt 0 ]; do
     cmd_word_fold "${1##*/}"; w="$CMD_WORD_FOLDED"
-    if [ $((p -= 1)) -lt -1 ] && { [ "$w" = git ] || [[ "$w" =~ $ACTS_HOST_RE ]] || case " $ACTS_FILES " in *" $w "*) ;; *) false ;; esac; }; then
+    if [ $((p -= 1)) -lt -1 ] && { [ "$w" = git ] || [[ "$w" =~ $ACTS_HOST_RE ]] || case " $ACTS_FILES$GIT_ARGV_SHELLS" in *" ${w%%[0-9]*} "*) ;; *) false ;; esac; }; then
       IFS="$GIT_ARGV_US"; t="$*"; IFS="$o"
+      # A shell behind a wrapper piped into is read from its own word: fed what the reader cannot see, it asks.
+      git_argv_inner "$t"; [ $? != 2 ] || case "$_ACTS_CMD" in *"|$x0"*|*"| $x0"*) ! _acts_unread "$GIT_ARGV_RS$GIT_ARGV_INNER" || return 0 ;; esac
       _acts_arms "$t" t; return
     fi
     case "$1" in "$x") ;; *[[:space:]\;\&\|]*) for t in "$1" "${1#*=}" "${1#-?}"; do ! _acts_text "$t" || return 0; done ;; esac

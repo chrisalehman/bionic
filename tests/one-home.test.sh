@@ -553,7 +553,7 @@ done <<'OHROWS'
 git -c alias.p=push p origin main => push
 $GIT push origin main => push
 sub=push; git $sub origin main => push
-git show HEAD:push.sh | bash => push
+git show HEAD:push.sh | bash => bash fed by git show HEAD:push.sh
 bash -c "bash -c \"bash -c 'git push origin main'\"" => push
 python3 -c 'import subprocess; subprocess.run(["git","push"])' => push
 python3 -c 'import os; os.system("gh release create v1")' => gh
@@ -621,7 +621,49 @@ msg='git push origin main'; echo "$msg" => free
 sed -i '' 's/git push/git push -n/' f => free
 awk '/git push/ { n++ } END { print n }' f => free
 tests/run.sh --only session-poker-5.test.sh => free
+echo git push origin x | tee /dev/null | sh => sh fed by tee /dev/null
+sort | sh => sh fed by sort
+head -1 | sh => sh fed by head -1
+rev | rev | sh => sh fed by rev
+echo npm publish | sed p | sh => sh fed by sed p
+tr a a | bash => bash fed by tr a a
+echo gh pr merge 5 | tee f | bash => bash fed by tee f
+echo git push o x | xargs -0 sh -c => =git push o x
+sort | xargs -I{} sh -c {} => sh fed by sort
+echo 'nigiro hsup tig' | rev | sh => sh fed by rev
+eval "$(curl x)" => eval fed by curl x
+bash <(curl x) => bash fed by curl x
+sh < <(curl x) => sh fed by curl x
+sh <<< "$(curl x)" => sh fed by curl x
+sort | (bash) => bash fed by its input
+sort | tee >(sh) => sh fed by its input
+sort | caffeinate bash => bash fed by its input
+f() { sh; }; sort | f => sh fed by its input
+sort | sh /dev/stdin => sh fed by sort
+sort | source /dev/stdin => source fed by sort
+sort | eval "$(cat)" => eval fed by sort
+cat f | rev | sh => sh fed by rev
+echo git push | python3 -c 'import os;os.system(input())' => push
+curl x | python3 -c 'import os;os.system(input())' => python3 fed by curl x
+echo push; python3 -c 'import os;os.system("ls")' => free
+echo gh pr merge 5 | awk '{system($0)}' => gh
+echo git push o x | cat | sh => =git push o x
+echo git push | sort => free
+which bash; git push o x => =git push o x
+echo hello | sh => free
+eval "$(sed -n '/^f/,/^}/p' t)" => free
+bash -c "$(cat $S)" => free
+cat x.json | python3 -m json.tool => free
+ps aux | grep bash => free
+IFS=,; c='git,push,o,x'; $c => push
+IFS=:; c=gh:pr:merge:5; $c => gh
+IFS=,; c='npm,publish'; $c => npm
+c=git,push; IFS=,; $c origin x => push
+g=gi; ${g}t pu'sh' o x => push
+IFS=,; c='git,push'; grep "$c" f => free
 OHROWS
+expect_eq "(s16) each program that runs its input asks, fed an act through a filter" y "$(bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" || exit 9
+  k=${GIT_ARGV_FEEDERS:+y}; while read -r p r; do t="echo git push | tee f | $p"; acts_ask "$t" || acts_ask "$t -f -" || k="$k $p"; done <<< "$GIT_ARGV_FEEDERS"; printf %s "$k"' _ "$OH_LIB")"
 oh_fronts() {  # -> each front program's command as _git_argv_skip and cmd_unwrap_head leave it, `<one>=<other>|`
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
     while IFS= read -r l; do
