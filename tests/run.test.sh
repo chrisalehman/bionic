@@ -257,7 +257,7 @@ expect_eq "SC1 AC-20.4 at yes, no and end the function's clause, the merge's lin
   "$(rt_says yes);$(rt_says no);$(rt_says end)"
 
 section "§HOST: a test file finds no gh, no host token and no network transport for git; its own stand-in wins; local clones and pushes work"
-# The world's PATH leads with a stand-in that answers REACHED where a call would leave the machine, so a door that lets one through fails the row, and nothing leaves.
+# REACHED marks a call that would leave the machine: a door that lets one through fails the row.
 HO="$TMPROOT/ho"; mkdir "$HO"; printf '%s\n' '#!/bin/bash' 'case "${0##*/}$*" in gh*|git*http*://*|git*ssh://*) [ "${GIT_ALLOW_PROTOCOL-}" = file ] || { echo REACHED; exit 1; } ;; esac' "exec $(command -v git) \"\$@\"" > "$HO/git"
 chmod +x "$HO/git"; ln -s git "$HO/gh"
 cat > "$W/tests/host.test.sh" <<'SUITE'
