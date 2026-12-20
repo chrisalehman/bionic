@@ -2622,9 +2622,9 @@ _wall_expand() {
   _WALL_EXPAND_KEY="$1"; _WALL_EXPAND_SET=1
 }
 
-# wall_ask: a command lib/acts.sh sorts as asking is put to the person by Claude Code's prompt, naming it and its
-# object (ACTS_ASKS, kept in BIONIC_WALL_ASKS); a verb with no row is blocked, never asked. An agent's is refused at
-# once: an agent may not take the person's acts, and its prompt would wait on a person no one told.
+# wall_ask: a command lib/acts.sh sorts as asking is the person's; a verb with no row is blocked. An agent's is
+# refused: it may not take the person's acts. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS)
+# only under `permission-screen: on`, else runs on the person's word in chat: an unasked screen stops the run.
 BIONIC_WALL_ASKS=""
 wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
@@ -2648,6 +2648,7 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
       "It did not run; it asks: ${_s%%. Yes runs it once*}. If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
     return 2
   fi
+  bionic_need roots.sh config_value && [ "$(config_value "$BIONIC_ROOT" permission-screen off)" = on ] || return 0
   ACTS_SAY="$ACTS_SAY With nobody here to answer, it does not run; to run it yourself: ${COMMAND:0:300}"
   fold_ask "$ACTS_SAY"
   BIONIC_WALL_ASKS="$ACTS_ASKS"

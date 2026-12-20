@@ -458,6 +458,7 @@ AK_HOME="$(mktemp -d)"; AK_R="$(cd "$(mktemp -d)" && pwd -P)"
 git -C "$AK_R" init -q -b main 2>/dev/null && git -C "$AK_R" commit -q --allow-empty -m seed 2>/dev/null \
   && git -C "$AK_R" checkout -q -b wave/fx 2>/dev/null
 mkdir -p "$AK_R/.bionic/tmp"; : > "$AK_R/.bionic/tmp/engaged-$AK_SID.state"
+echo 'permission-screen: on' > "$AK_R/.bionic/config.yaml"
 AK_OWED="$AK_R/.bionic/tmp/owed-$AK_SID.state"
 AK_N=0
 ak_hook() {  # <hook> <event> <command> <tool_use_id> [<agent_id>] -> AK_OUT, AK_RC
@@ -531,6 +532,12 @@ ak_wall 'git status'; ak_wall 'git push origin wave/fx'
 wait_for 5 test -s "$AK_H/s"
 expect_eq "a17: the lead's ask alone alerts, once, by its kind" \
   "push to the host. https://ntfy.sh/a" "$(sed 's/.*runs: //' "$AK_H/s")"
+rm "$AK_R/.bionic/config.yaml"; AK_LINES="$(/usr/bin/grep -c '|ev=asked|' "$AK_OWED")"
+ak_wall 'git push origin wave/fx'
+expect_eq "a18: with no permission-screen: on, the lead's asking command runs: unasked, unalerted, unrecorded" \
+  "0||1|$AK_LINES" "$AK_RC|$(ask_of)|$(/usr/bin/grep -c . "$AK_H/s")|$(/usr/bin/grep -c '|ev=asked|' "$AK_OWED")"
+ak_wall 'git push origin wave/fx' agent-a5k
+expect_eq "a19: …an agent's is refused all the same" "2|1" "$AK_RC|$(/usr/bin/grep -c 'fx to origin.*lead' "$AK_HOME/err")"
 rm -rf "$AK_HOME" "$AK_R"
 
 finish
