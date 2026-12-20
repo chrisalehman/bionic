@@ -34,8 +34,7 @@ plan_header_value() {
 }
 
 PLAN_REGRESSION_WORDS="yes no end"
-# At `yes` a whole run waits for a quiet queue, and starts whatever the queue holds once this many versions stand past
-# the last whole run's start: the backstop for a queue that never rests, set high so that it is seldom what starts one.
+# Ends `yes`'s wait for a quiet queue; high: a backstop.
 PLAN_REGRESSION_BACKSTOP=10
 
 # plan_regression_at <plan> -> `no` or `end` exactly, else `yes`; nothing when absent.
