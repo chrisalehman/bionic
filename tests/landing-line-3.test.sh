@@ -643,7 +643,7 @@ fw_has() { [ "$(fw_n "$1" "$2")" -ge "$3" ]; }                                  
 fw_follow() { ll_ev "$1" follow | sed -n "${2}p" | log_untag | sed 's/|at=[^|]*$//'; }  # <root> <n> -> the nth result
 fw_proof() { ll_ev "$1" proof | /usr/bin/grep -F '|kind=regression|' | /usr/bin/grep -F "|head=$2|"; }   # <root> <head>
 fw_lock() { _follow_lock "$1/.bionic/docs/record/wave-x/run.log"; }                   # <root> -> the follower's lock
-fw_idle() { ! _line_held_live "$(fw_lock "$1")"; }                                     # <root> -> no follower lives
+fw_idle() { ! _line_held_live "$(fw_lock "$1")" && ! kill -0 "$(cat "$1/.bionic/docs/record/wave-x/line/follow.log.pid" 2>/dev/null)" 2>/dev/null; }   # <root> -> no follower lives
 fw_mine() {  # <root> — the follower's pid joins the world's, so the suite's end stops a run left going
   local p
   p="$(cat "$1/.bionic/docs/record/wave-x/line/follow.log.pid" 2>/dev/null)"
@@ -1042,18 +1042,18 @@ expect_eq "(FE7) AC-20.3 the red at the end names the merge that broke it, searc
 expect_regex "(FE8) AC-20.3 …and the release is refused over the red version" "^the version ${KX2:0:8} is not proven: .* rc=0 \$" \
   "$(fw_unp "$RX" "$KX2" | tr '\n' ' ')"
 fw_busy() { printf 'kind=work\nholder=%s\nadmitted=2\npromise=1:1:1\n' "$(ll_carrier)" > "$BIONIC_GATE_DIR/requests/4$1"; }
-fw_go() {  # <root> <n> <results> — <n> versions of code, a start asked; one started has a test after it, and is awaited
+fw_go() {  # <root> <n> <results> — <n> versions of code, a start asked; a run started gets a test after it
   local i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); echo >> "$1/v.sh"; git -C "$1" add v.sh; git -C "$1" commit -qm v; done
   follow_ensure "$(ll_plan "$1")"; FE_RC=$?; FQ="$FQ $FE_RC"; fw_mine "$1"
   [ "$FE_RC" != 0 ] || { fw_busy 2; wait_for 30 fw_has "$1" follow "${3:-1}"; wait_for 10 fw_idle "$1"; }
 }
 fw_sig fe-q; RQ="$(fw_world)"; HQ="$(ll_head "$RQ")"; fw_set "$RQ" base-sha "$HQ"; fw_busy 1; FQ=""; fw_go "$RQ" 0
-expect_eq "(FA1) AC-21.1 AC-21.4 a test running and a build task open: nothing starts, the report says why, not late" \
+expect_eq "(FA1) AC-21.1 AC-21.4 a test runs, a build task open: nothing starts, the report says why, not late" \
   "1||newest ${HQ:0:8} · proven none · the follower not started; adaptive batching: the whole run waits for a quiet queue, 0 of 10 versions standing (regression: yes, Step 0)|1" \
   "$FE_RC|$(fw_runs)|$(fw_said "$RQ")|$(fw_late "$RQ")"
 rm "$BIONIC_GATE_DIR/requests/41"; fw_go "$RQ" 0 1; fw_go "$RQ" 9; FQ="$FQ $(fw_said "$RQ" | grep -o '[0-9]* of')"
 fw_go "$RQ" 1 2; fw_drop "$RQ"; fw_go "$RQ" 1 3
-expect_eq "(FA2) AC-2.1 AC-21.2 AC-21.3 quiet starts, an ask after stops nothing; busy, nine wait, the tenth starts; no build task open starts" \
+expect_eq "(FA2) AC-2.1 AC-21.2 AC-21.3 quiet starts, a later ask stops none; busy, nine wait, ten start; no build task open starts" \
   " 1 0 1 9 of 0 0|$HQ $(git -C "$RQ" rev-parse HEAD~1) $(ll_head "$RQ")|3" "$FQ|$(fw_runs)|$(ll_ev "$RQ" follow | grep -c result=green)"
 rm -f "$BIONIC_GATE_DIR"/requests/4[12]
 
