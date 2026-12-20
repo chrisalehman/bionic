@@ -9,7 +9,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
-. "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/assert.sh"; . "${0%/*}/lib/wait.sh"
 
 LIB="${BIONIC_FOLD_LIB_UNDER_TEST:-${BIONIC_SCRIPTS_DIR}/payload/scripts/lib}"
 
@@ -465,7 +465,7 @@ ak_hook() {  # <hook> <event> <command> <tool_use_id> [<agent_id>] -> AK_OUT, AK
     '{session_id:$s, cwd:$c, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$x}, tool_use_id:$u,
       tool_response:{stdout:"", stderr:""}} + (if $a == "" then {} else {agent_id:$a} end)' \
     | (cd "$AK_R" && env HOME="$AK_HOME" CLAUDE_CONFIG_DIR="$AK_HOME/.claude" BIONIC_PLUGINS_DIR="$AK_HOME/plugins" \
-        CLAUDE_CODE_SESSION_ID="$AK_SID" CLAUDE_PROJECT_DIR="$AK_R" bash "$BIONIC_HOOKS_DIR/$1" 2>/dev/null) > "$AK_HOME/out"
+        CLAUDE_CODE_SESSION_ID="$AK_SID" CLAUDE_PROJECT_DIR="$AK_R" bash "$BIONIC_HOOKS_DIR/$1" 2>"$AK_HOME/err") > "$AK_HOME/out"
   AK_RC=$?; AK_OUT="$(cat "$AK_HOME/out")"
 }
 ak_wall() { AK_N=$((AK_N + 1)); ak_hook bash-walls.sh PreToolUse "$1" "toolu_ak$AK_N" "${2:-}"; FOLD_OUT="$AK_OUT"; }
@@ -522,6 +522,15 @@ AK_LINES="$(/usr/bin/grep -c . "$AK_OWED")"
 ak_wall 'git push origin main'
 expect_eq "a15: a push to main beside the ask is blocked, and nothing is asked or recorded" "2||$AK_LINES" \
   "$AK_RC|$(ask_of)|$(/usr/bin/grep -c . "$AK_OWED")"
+AK_H="$AK_HOME/.claude"; mkdir -p "$AK_H/bionic"; echo topic-from=e:T > "$AK_H/bionic/notify"; echo T=a > "$AK_H/e"
+printf '#!/bin/sh\necho "$*" >>%s/s\n' "$AK_H" > "$AK_H/curl"; chmod +x "$AK_H/curl"; PATH="$AK_H:$PATH"
+ak_wall 'git push origin wave/fx' agent-a5k
+expect_eq "a16: an agent's ask is refused, saying what and to whom, unasked" \
+  "2||1" "$AK_RC|$(ask_of)|$(/usr/bin/grep -c 'fx to origin.*lead' "$AK_HOME/err")"
+ak_wall 'git status'; ak_wall 'git push origin wave/fx'
+wait_for 5 test -s "$AK_H/s"
+expect_eq "a17: the lead's ask alone alerts, once, by its kind" \
+  "push to the host. https://ntfy.sh/a" "$(sed 's/.*runs: //' "$AK_H/s")"
 rm -rf "$AK_HOME" "$AK_R"
 
 finish
