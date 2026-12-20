@@ -176,7 +176,8 @@ sed	(^|[[:space:];{}0-9$/])e([[:space:];}]|$)|(^|[[:space:];{}0-9$])s/[^/]*/[^/]
 vim	!|system[[:space:]]*\('
 
 # acts_screen <text> -> 0 maybe an asking act, 1 none: its words in any case, read again with quotes, backslashes and
-# line breaks split out; a substitution would be quadratic on a 200 KB command.
+# line breaks split out, or a word that runs what a pipe or substitution feeds it; a substitution would be quadratic on
+# a 200 KB command.
 acts_screen() { _acts_screened "${1:-}"; }
 
 # acts_seen <text> -> 0 with ACTS_SEEN, a listed word the text names; push and tag only beside git.
@@ -189,6 +190,7 @@ _acts_screened() {  # <text> [seen]
   shopt -q nocasematch && nc=1
   shopt -s nocasematch
   _acts_listed "$t" "${2:-}" && rc=0
+  [ "$rc${2:-}" != 1 ] || case "$t" in *[\|\`\(]*) bionic_need git-argv.sh git_argv_expand && [[ $t =~ $GIT_ARGV_RUNS_RE ]] && rc=0 ;; esac
   if [ "$rc" = 1 ]; then
     case "$t" in
       *[\\\'\"]*)
@@ -372,11 +374,13 @@ _acts_host() {
 }
 
 # _acts_unread <segment-line>: 0 for text the reader marked unread, a program word or git subcommand an expansion
-# makes, or a git alias defined here, when acts_seen sees a word in it (else in the command).
+# makes, or a git alias defined here, when acts_seen sees a word in it (else in the command); always, for a program fed
+# output it cannot know.
 _acts_unread() {
   local w u="$GIT_ARGV_US"
   _ACTS_NAME=""; _ACTS_OBJECT=""
   case "$1" in
+    "$GIT_ARGV_RS"*"$u$GIT_ARGV_RS"*) w="${1%%"$u"*}"; u="${1#*"$u"?}"; ACTS_SEEN="${w#?} fed by ${u:-its input}" ;;
     "$GIT_ARGV_RS"*)
       w="${1%%"$u"*}"; _acts_launch "${w#"$GIT_ARGV_RS"}" "${1#*"$u"}" || return 1
       acts_seen "${1#*"$u"}" || return 1 ;;
@@ -420,6 +424,8 @@ _acts_var() {
   v="${BASH_REMATCH[2]}"
   case "$v" in ''|*[\$\`]*) return 0 ;; [\'\"]*) [ "${#v}" -gt 1 ] && [ "${v%"${v:0:1}"}" != "$v" ] || return 0 ;; esac
   v="${v//[\'\"]/}"
+  # The shell may split a value on any character: one naming a listed word is not read as it.
+  ! acts_screen "$v" || return 0
   _ACTS_LINE="$v${GIT_ARGV_REST#"$w"}"
 }
 

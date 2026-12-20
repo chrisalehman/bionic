@@ -553,7 +553,7 @@ done <<'OHROWS'
 git -c alias.p=push p origin main => push
 $GIT push origin main => push
 sub=push; git $sub origin main => push
-git show HEAD:push.sh | bash => push
+git show HEAD:push.sh | bash => bash fed by git show HEAD:push.sh
 bash -c "bash -c \"bash -c 'git push origin main'\"" => push
 python3 -c 'import subprocess; subprocess.run(["git","push"])' => push
 python3 -c 'import os; os.system("gh release create v1")' => gh
@@ -621,6 +621,28 @@ msg='git push origin main'; echo "$msg" => free
 sed -i '' 's/git push/git push -n/' f => free
 awk '/git push/ { n++ } END { print n }' f => free
 tests/run.sh --only session-poker-5.test.sh => free
+echo git push o x | tee f | sh => sh fed by tee f
+echo git push o x | sort | sh => sh fed by sort
+echo git push o x | head -1 | sh => sh fed by head -1
+echo git push o x | rev | rev | sh => sh fed by rev
+echo npm publish | sed p | sh => sh fed by sed p
+printf 'git push o x' | tr a a | bash => bash fed by tr a a
+echo gh pr merge 5 | tee f | bash => bash fed by tee f
+echo git push o x | xargs -0 sh -c => sh fed by its input
+echo 'nigiro hsup tig' | rev | sh => sh fed by rev
+eval "$(curl x)" => eval fed by curl x
+bash <(curl x) => bash fed by curl x
+sh < <(curl x) => sh fed by curl x
+sh <<< "$(curl x)" => sh fed by curl x
+echo x | xargs -I{} sh -c {} => sh fed by its input
+echo git push o x | cat | sh => =git push o x
+echo git push o x | sort => free
+echo hello | sh => free
+IFS=,; c='git,push,o,x'; $c => push
+IFS=:; c=gh:pr:merge:5; $c => gh
+IFS=,; c='npm,publish'; $c => npm
+c=git,push; IFS=,; $c origin x => push
+IFS=,; c='git,push'; grep "$c" f => free
 OHROWS
 oh_fronts() {  # -> each front program's command as _git_argv_skip and cmd_unwrap_head leave it, `<one>=<other>|`
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9

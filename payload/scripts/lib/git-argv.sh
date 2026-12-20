@@ -226,11 +226,12 @@ function fname(   nm) {
 
 function casetop(m) { CS[LV] = substr(CS[LV], 1, length(CS[LV]) - 1) m }
 
-# word(): a redirection's target and a case's patterns come off; a here-string's text is what its segment reads.
+# word(): a redirection's target and a case's patterns come off; a here-string's text, or a `< <(…)`, is what its
+# segment reads.
 function word(   w, top) {
   if (!H[LV]) return
   w = T[LV]; T[LV] = ""; H[LV] = QW[LV] = 0
-  if (DR[LV]) { DR[LV] = 0; return }
+  if (DR[LV]) { if (DR[LV] > 1 && w ~ /^<\(/) FE[LV] = "<" w; DR[LV] = 0; return }
   if (HS[LV]) { HS[LV] = 0; FE[LV] = "<" w; return }
   top = substr(CS[LV], length(CS[LV]))
   if (top == "p") { if (w == "esac") casetop(""); return }
@@ -265,7 +266,7 @@ function redir(i,   c, j, t, q) {
   i += redir_op(body, i, T[LV], QW[LV])
   if (RDF != "") { T[LV] = ""; H[LV] = QW[LV] = 0 } else word()
   if (RDK == "s") HS[LV] = 1
-  if (RDK == "t") DR[LV] = 1
+  if (RDK == "t") DR[LV] = 1 + (RDO == "<")
   if (RDK != "h") return i
   q = 0; t = ""; HD[HN + 1] = (RDO == "<<-")
   while ((c = substr(body, i, 1)) == " " || c == "\t") i++
@@ -344,7 +345,9 @@ ssh	-o -p -i -l -F -L -R -D -b -c -e -m -O -Q -S -W -w -J -E -B -I	host
 find		exec
 env	-u -P -C -S -L -U -a --chdir --split-string --unset --argv0	env'
 
-# _git_argv_skip <segment-line> -> GIT_ARGV_REST from the real argv[0]; GIT_ARGV_ENV_CHDIR, _ENV_SPLIT and _SSH.
+# _git_argv_skip <segment-line> -> GIT_ARGV_REST from the real argv[0]; GIT_ARGV_ENV_CHDIR, _ENV_SPLIT, _SSH and _XI,
+# the word xargs puts its input in.
+GIT_ARGV_XI=""
 GIT_ARGV_ENV_CHDIR=""
 GIT_ARGV_ENV_SPLIT=""
 GIT_ARGV_SSH=""
@@ -353,6 +356,7 @@ _git_argv_skip() {
   GIT_ARGV_ENV_CHDIR=""
   GIT_ARGV_ENV_SPLIT=""
   GIT_ARGV_SSH=""
+  GIT_ARGV_XI=""
 
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
@@ -425,7 +429,9 @@ _git_argv_skip() {
     while [ $# -gt 0 ]; do
       case "$1" in
         --) shift; break ;;
-        -*) case "$_v" in *" $1 "*) [ $# -lt 2 ] || shift ;; esac; shift ;;
+        -*)
+          case "$_c$1" in xargs-[Ii]*) GIT_ARGV_XI="${1#-?}"; GIT_ARGV_XI="${GIT_ARGV_XI:-${2-}}" ;; esac
+          case "$_v" in *" $1 "*) [ $# -lt 2 ] || shift ;; esac; shift ;;
         *) break ;;
       esac
     done
@@ -507,6 +513,11 @@ git_argv_parse() {
 # The shells, and the interpreters as `<name>:<language>` for acts.sh's launch words.
 GIT_ARGV_SHELLS=" sh bash zsh dash ksh ash mksh fish csh tcsh "
 GIT_ARGV_INTERPS=" python:python node:js nodejs:js deno:js bun:js perl:perl ruby:ruby php:php osascript:osascript lua:lua rscript:rscript tclsh:tclsh awk:awk gawk:awk mawk:awk nawk:awk sed:sed vim:vim nvim:vim ex:vim "
+# A word that runs what it is fed, after a pipe or before a substitution, for acts.sh's screen.
+GIT_ARGV_RUNS_RE="eval|source"
+for _w in $GIT_ARGV_SHELLS $GIT_ARGV_INTERPS; do case "$_w" in *:awk|*:sed|*:vim) ;; *) GIT_ARGV_RUNS_RE="$GIT_ARGV_RUNS_RE|${_w%:*}" ;; esac; done
+GIT_ARGV_RUNS_RE="(^|[^[:alnum:]_.-])($GIT_ARGV_RUNS_RE)[0-9.]*([^[:alnum:]_.-]|$)"
+GIT_ARGV_RUNS_RE="\|[^|;&]*$GIT_ARGV_RUNS_RE|$GIT_ARGV_RUNS_RE[^|;&]*([\$<]\(|\`)"
 GIT_ARGV_LANG=""
 git_argv_lang() {
   cmd_word_fold "${1##*/}"
@@ -516,10 +527,11 @@ git_argv_lang() {
 }
 
 # git_argv_inner <segment-line> -> GIT_ARGV_INNER, 0: what a shell's text or input, `eval`, `env -S` or ssh runs; 2: a
-# `<program> US <text>` it does not read; 1 else. A long line is cut only when it has RS: bash 3.2 cuts it slowly.
+# `<program> US <text>` it does not read, RS-led text when it is unknown output; 1 else. A text or script word that is a
+# whole substitution is fed what it prints. A long line is cut only when it has RS: bash 3.2 cuts it slowly.
 GIT_ARGV_INNER=""
 git_argv_inner() {
-  local _b _c=0 _fed="" _seg="$1" _o="$IFS"
+  local _b _c=0 _s=0 _fed="" _seg="$1" _o="$IFS"
   GIT_ARGV_INNER=""
   case "$1" in *"$GIT_ARGV_RS"*) _seg="${1%%"$GIT_ARGV_RS"*}"; _fed="${1#*"$GIT_ARGV_RS"}" ;; esac
   _git_argv_skip "$_seg"
@@ -540,9 +552,10 @@ git_argv_inner() {
   cmd_word_fold "${1##*/}"
   [ "$CMD_WORD_FOLDED" != busybox ] || { shift; [ $# -gt 0 ] || return 1; cmd_word_fold "${1##*/}"; }
   _b="$CMD_WORD_FOLDED"
-  case "$GIT_ARGV_SHELLS" in
+  case "$GIT_ARGV_SHELLS. source eval " in
     *" ${_b%%[0-9]*} "*)
       shift
+      [ "$_b" != eval ] || { [ $# -gt 0 ] || return 1; IFS=' '; set -- -- "$*"; IFS="$_o"; _c=1; }
       while [ $# -gt 0 ]; do
         case "$1" in
           --) shift; break ;;
@@ -551,12 +564,17 @@ git_argv_inner() {
           --*) shift ;;
           -*[oO]) case "$1" in -*c*) _c=1 ;; esac; shift; [ $# -eq 0 ] || shift ;;
           -*c*) _c=1; shift ;;
+          -*s*) _s=1; shift ;;
           [-+]*) shift ;;
           *) break ;;
         esac
       done
-      if [ "$_c" = 1 ]; then [ $# -gt 0 ] || return 1; GIT_ARGV_INNER="$1"; return 0; fi
-      [ $# -eq 0 ] || { _git_argv_psub "$1"; return; }
+      # xargs puts its input in a missing text or its replace word.
+      if [ "$_c" = 1 ]; then
+        [ "${1-$GIT_ARGV_XI}" != "$GIT_ARGV_XI" ] || { GIT_ARGV_INNER="$_b$GIT_ARGV_US$GIT_ARGV_RS"; return 2; }
+        _git_argv_sub "$1" || { GIT_ARGV_INNER="$1"; return 0; }
+      elif [ $# -gt 0 ] && [ "$_s" = 0 ]; then _git_argv_sub "$1" || return 1
+      fi
       _git_argv_fed "$_fed"
       case $? in
         0) GIT_ARGV_INNER="$GIT_ARGV_FED_TEXT"; return 0 ;;
@@ -565,26 +583,17 @@ git_argv_inner() {
       return 1
       ;;
   esac
-  case "$_b" in
-    eval)
-      shift
-      [ $# -gt 0 ] || return 1
-      IFS=' '; GIT_ARGV_INNER="$*"; IFS="$_o"
-      return 0
-      ;;
-    source|.) [ $# -lt 2 ] || { _b="$1"; _git_argv_psub "$2"; return; } ;;
-  esac
   git_argv_lang "$_b" || return 1
   shift
   # awk, sed and vim take their program among their words.
   case "$GIT_ARGV_LANG" in awk|sed|vim) IFS=' '; GIT_ARGV_INNER="$_b$GIT_ARGV_US$*"; IFS="$_o"; return 2 ;; esac
   while [ $# -gt 0 ]; do
     case "$1" in
-      -c|-e|-E|-r|-p|--eval|--print|-[!-]*[ce]) GIT_ARGV_INNER="$_b$GIT_ARGV_US${2:-}"; return 2 ;;
+      -c|-e|-E|-r|-p|--eval|--print|-[!-]*[ce]) _git_argv_sub "${2-}" && break; GIT_ARGV_INNER="$_b$GIT_ARGV_US${2-}"; return 2 ;;
       -m) return 1 ;;
       -) break ;;
       -*) shift ;;
-      *) return 1 ;;
+      *) _git_argv_sub "$1" && break; return 1 ;;
     esac
   done
   _git_argv_fed "$_fed"
@@ -593,27 +602,22 @@ git_argv_inner() {
   return 2
 }
 
-# _git_argv_psub <word>: a `<(…)` read as fed text, as git_argv_inner.
-_git_argv_psub() {
-  local _in
-  case "$1" in '<('*')') _in="${1#??}"; _in="${_in%?}" ;; *) return 1 ;; esac
-  _in="$(_git_argv_fed_segments "$_in")"
-  case "$_in" in
-    *$'\n'*) ;;
-    ?*) _git_argv_fed "|$_in" && { GIT_ARGV_INNER="$GIT_ARGV_FED_TEXT"; return 0; } ;;
-  esac
-  GIT_ARGV_INNER="$_b$GIT_ARGV_US${1//"$GIT_ARGV_US"/ }"
-  return 2
+# _git_argv_sub <word> -> 0 with the caller's _fed what a whole `$(…)` or `<(…)` feeds: `|` and its one segment, or
+# itself, unknown, when it holds more; 1 not one.
+_git_argv_sub() {
+  case "$1" in '<('*')'|'$('*')') _fed="$(_git_argv_fed_segments "${1:2:${#1}-3}")" ;; *) return 1 ;; esac
+  case "$_fed" in *$'\n'*) _fed="$1" ;; esac
+  _fed="|$_fed"
 }
 
-# _git_argv_fed <fed part> -> GIT_ARGV_FED_TEXT: 0 known (a heredoc, what echo, printf or cat pass); 1 unknown, the
-# upstream's words; 2 nothing fed.
+# _git_argv_fed <fed part> -> GIT_ARGV_FED_TEXT: 0 known (a heredoc, what echo, printf or cat pass); 1 unknown, RS and
+# the upstream's words; 2 nothing fed.
 GIT_ARGV_FED_TEXT=""
 _git_argv_fed() {
-  local _up="${1#?}" _upfed="" _o="$IFS"
+  local _up="${1#?}" _upfed="" _o="$IFS" _fed
   GIT_ARGV_FED_TEXT=""
   case "${1:-}" in
-    "<"*) GIT_ARGV_FED_TEXT="$_up"; return 0 ;;
+    "<"*) ! _git_argv_sub "$_up" || { _git_argv_fed "$_fed"; return; }; GIT_ARGV_FED_TEXT="$_up"; return 0 ;;
     "|"*) ;;
     *) return 2 ;;
   esac
@@ -636,7 +640,7 @@ _git_argv_fed() {
     cat)
       if [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = - ]; }; then _git_argv_fed "$_upfed"; return; fi ;;
   esac
-  GIT_ARGV_FED_TEXT="${_up//"$GIT_ARGV_US"/ }"
+  GIT_ARGV_FED_TEXT="$GIT_ARGV_RS${_up//"$GIT_ARGV_US"/ }"
   return 1
 }
 
