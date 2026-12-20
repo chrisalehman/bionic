@@ -474,6 +474,28 @@ command that does no harm. The prompts are met when the screen is on; an agent's
   call it.
 
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: fail at ba62ae0d by T38, 2026-12-19T15:05:07Z (`critic-adversarial.md`)
+- structure review, whole: fail at ba62ae0d by T38, 2026-12-19T15:05:10Z (`critic-structure.md`)
+- adversarial review, piece: fail at fd1a0132 by confirm-T38, 2026-12-19T20:32:24Z (`critic-adversarial.md`)
+- structure review, piece: fail at fd1a0132 by confirm-T38, 2026-12-19T20:32:27Z (`critic-structure.md`)
+- adversarial review, piece: fail at fd1a0132 by confirm-T38, 2026-12-19T20:34:28Z (`critic-adversarial-2.md`)
+- structure review, piece: fail at fd1a0132 by confirm-T38, 2026-12-19T20:34:32Z (`critic-structure-2.md`)
+- adversarial review, piece: fail at 687eee79 by confirm-T38, 2026-12-20T03:14:43Z (`critic-adversarial-2.md`)
+- structure review, piece: fail at 687eee79 by confirm-T38, 2026-12-20T03:19:00Z (`critic-structure-2.md`)
+- adversarial review, piece: fail at 4188020f by confirm-T38, 2026-12-20T17:39:52Z (`critic-adversarial-2.md`)
+- structure review, piece: fail at 4188020f by confirm-T38, 2026-12-20T17:40:00Z (`critic-structure-2.md`)
+- evidence review, whole: flag at 4188020f by T39, 2026-12-20T17:52:44Z (`auditor-evidence.md`)
+- evidence review: waived at ea4b77a2 by Christopher Lehman, 2026-12-20T18:40:17Z
+- adversarial review: waived at ea4b77a2 by Christopher Lehman, 2026-12-20T18:40:17Z
+- structure review: waived at ea4b77a2 by Christopher Lehman, 2026-12-20T18:40:18Z
+- evidence review, piece: flag at 0f18b36d by T39-r2, 2026-12-20T20:14:16Z (`auditor-evidence-2.md`)
+- adversarial review: waived at 8c851843 by Christopher Lehman, 2026-12-20T20:43:55Z
+- structure review: waived at 8c851843 by Christopher Lehman, 2026-12-20T20:43:56Z
+
 ### Known limits
 
 Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
