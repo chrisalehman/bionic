@@ -55,6 +55,7 @@ spawn_out() {
   local cwd="$1"; shift
   ( cd "$cwd" && bash "$SPAWN" "$@" 2>/dev/null )
 }
+sw_no() { expect_match "$1 is refused" "spawn-worktree: FAIL reason=*" "$(spawn_out "${@:2}")"; }  # <words> <cwd> <args>...
 spawn_out_with() {
   local script="$1" cwd="$2"; shift 2
   ( cd "$cwd" && bash "$script" "$@" 2>/dev/null )
@@ -100,8 +101,7 @@ spawn_out "$R3" create "$SHA3" from-away "$EXT" >/dev/null
 expect_true "an absolute parent outside the repo is honored — the worktree lands there" \
   test -d "${EXT}/from-away"
 mkdir -p "$TMP/elsewhere"
-expect_match "running from a cwd outside any repository is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$TMP/elsewhere" create "$SHA3" from-nowhere "$EXT")"
+sw_no "running from a cwd outside any repository" "$TMP/elsewhere" create "$SHA3" from-nowhere "$EXT"
 
 mkdir -p "$R3/sub"
 OUT3B="$(spawn_out "$R3/sub" create "$SHA3" rel-parent "custom-trees")"
@@ -136,47 +136,38 @@ R5="$(new_repo "$TMP/r5")"
 SHA5="$(sha_of "$R5")"
 BOGUS="0000000000000000000000000000000000000000"
 
-expect_match "a base that is not a commit is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" create "$BOGUS" nope)"
+sw_no "a base that is not a commit" "$R5" create "$BOGUS" nope
 expect_false "the refused base left no worktree behind" test -e "${R5}/.worktrees/nope"
 expect_false "the refused base left no branch behind" \
   git -C "$R5" show-ref --verify --quiet refs/heads/nope
 
 spawn_out "$R5" create "$SHA5" taken >/dev/null
-expect_match "an existing branch is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" create "$SHA5" taken)"
+sw_no "an existing branch" "$R5" create "$SHA5" taken
 expect_eq "the existing branch still points where it did" \
   "$SHA5" "$(git -C "$R5" rev-parse refs/heads/taken)"
 
 mkdir -p "${R5}/.worktrees/occupied"
-expect_match "an existing target path is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" create "$SHA5" occupied)"
+sw_no "an existing target path" "$R5" create "$SHA5" occupied
 expect_false "the refused path did not become a branch" \
   git -C "$R5" show-ref --verify --quiet refs/heads/occupied
 expect_eq "the occupied directory was not disturbed" "" "$(ls -A "${R5}/.worktrees/occupied")"
 
-expect_match "a .. component in the parent is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" create "$SHA5" escapee "../outside")"
+sw_no "a .. component in the parent" "$R5" create "$SHA5" escapee "../outside"
 expect_false "the traversal attempt created nothing outside the repo" test -d "$TMP/outside"
 expect_match "a parent whose name merely contains dots is accepted" "spawn-worktree: OK *" \
   "$(spawn_out "$R5" create "$SHA5" dotty "my..trees")"
 
-expect_match "a missing branch argument is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" create "$SHA5")"
-expect_match "no arguments at all is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5")"
-expect_match "an unknown verb is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" summon "$SHA5" x)"
+sw_no "a missing branch argument" "$R5" create "$SHA5"
+sw_no "no arguments at all" "$R5"
+sw_no "an unknown verb" "$R5" summon "$SHA5" x
 mkdir -p "$TMP/not-a-repo"
-expect_match "running outside a git repository is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$TMP/not-a-repo" create "$SHA5" orphan)"
+sw_no "running outside a git repository" "$TMP/not-a-repo" create "$SHA5" orphan
 
 # A repo with no state directory cannot be given a symlink to one, and a dangling link would attest a path that is not there.
 NB="$TMP/nobionic"; mkdir -p "$NB"; git -C "$NB" init --quiet
 echo x > "$NB/f"; git -C "$NB" add f; git -C "$NB" commit --quiet -m c1
 NBSHA="$(sha_of "$NB")"
-expect_match "a repo with no .bionic directory is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$NB" create "$NBSHA" nostate)"
+sw_no "a repo with no .bionic directory" "$NB" create "$NBSHA" nostate
 mkdir -p "$NB/.bionic"
 expect_match "the same repo is accepted once .bionic exists (the arm discriminates)" \
   "spawn-worktree: OK *" "$(spawn_out "$NB" create "$NBSHA" nostate)"
@@ -283,17 +274,13 @@ expect_true  "the state directory the legacy link pointed at is intact" \
 
 spawn_out "$R7" create "$SHA7" dirty-work >/dev/null
 echo "unsaved" >> "${R7}/.worktrees/dirty-work/file.txt"
-expect_match "a worktree with uncommitted changes is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R7" remove "${R7}/.worktrees/dirty-work")"
+sw_no "a worktree with uncommitted changes" "$R7" remove "${R7}/.worktrees/dirty-work"
 expect_true "the refused worktree is still there" test -d "${R7}/.worktrees/dirty-work"
 
 
-expect_match "removing a path that is not a worktree is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R7" remove "${R7}/.worktrees/never-existed")"
-expect_match "removing the MAIN checkout is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R7" remove "$R7")"
-expect_match "remove with no path is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R7" remove)"
+sw_no "removing a path that is not a worktree" "$R7" remove "${R7}/.worktrees/never-existed"
+sw_no "removing the MAIN checkout" "$R7" remove "$R7"
+sw_no "remove with no path" "$R7" remove
 
 section "Group 10: mutation and restore — do the pins above actually catch?"
 
@@ -420,20 +407,22 @@ printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/20-demo\n---\n#
 LRLOG="$(run_log "$LPLAN")"; mkdir -p "${LRLOG%/*}"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' > "$LRLOG"
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$LPLAN" > "$LR/.bionic/tmp/engaged-${LSID}.state"
 
-LREFSB="$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
+sw_refs() { git -C "$1" for-each-ref --format='%(refname) %(objectname)'; }  # <repo> -> each ref and its commit
+sw_land() { ( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$1" --by-hand --reason r ); }  # <tree> -> a hand land's output
+LREFSB="$(sw_refs "$LR")"
 LBARE="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE" 2>&1 )"; LBARE_RC=$?
 expect_ne "…and exits non-zero" "0" "$LBARE_RC"
-expect_eq "…and no ref moved" "$LREFSB" "$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
+expect_eq "…and no ref moved" "$LREFSB" "$(sw_refs "$LR")"
 
-LREFS0="$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
+LREFS0="$(sw_refs "$LR")"
 LNOSID="$( cd "$LR" && env -u CLAUDE_CODE_SESSION_ID bash "$SPAWN" land "$LTREE" --by-hand --reason r 2>/dev/null )"; LNOSID_RC=$?
 expect_match "land with no session id is refused, naming why" \
   "spawn-worktree: REFUSED reason=no-session*" "$LNOSID"
 expect_eq "that refusal exits 2" "2" "$LNOSID_RC"
-expect_eq "no ref moved" "$LREFS0" "$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
+expect_eq "no ref moved" "$LREFS0" "$(sw_refs "$LR")"
 expect_true "the tree survives" test -d "$LTREE"
 
-LOUT="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE" --by-hand --reason r 2>/dev/null )"; LRC=$?
+LOUT="$(sw_land "$LTREE" 2>/dev/null)"; LRC=$?
 expect_match "land from the bound session names the working branch and its checkout" \
   "spawn-worktree: LANDED branch=wt/20-T1 onto=wave/20-demo checkout=${LWAVE} merge=* removed=${LTREE} proofs=$(run_address "$LPLAN")" "$LOUT"
 expect_eq   "it exits 0" "0" "$LRC"
@@ -486,15 +475,15 @@ printf '{"pid":%s,"sessionId":"%s","cwd":"%s","status":"busy","name":"self"}\n' 
 export BIONIC_CLAUDE_HOME="$LD1"
 expect_true "a stand-in runner started (the floor: absolute script in the wave checkout)" \
   ld1_start "$LWAVE" "$LWAVE/tests/run.sh"
-LREFS2="$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
-LOUT2="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE2" --by-hand --reason r 2>/dev/null )"; LRC2=$?
+LREFS2="$(sw_refs "$LR")"
+LOUT2="$(sw_land "$LTREE2" 2>/dev/null)"; LRC2=$?
 expect_match "(T8c: was \"the verb's own busy suite does not refuse its own land\") the verb's own session's floor in the wave checkout holds its own landing (wave-28 T3: HELD)" \
   "*HELD wt/20-T2 — pid=*script=${LWAVE}/tests/run.sh*" "$LOUT2"
 expect_eq   "that refusal exits 2" "2" "$LRC2"
-expect_eq   "no ref moved" "$LREFS2" "$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
+expect_eq   "no ref moved" "$LREFS2" "$(sw_refs "$LR")"
 expect_true "the tree survives" test -d "$LTREE2"
 ld1_stop
-LOUT2B="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE2" --by-hand --reason r 2>/dev/null )"; LRC2B=$?
+LOUT2B="$(sw_land "$LTREE2" 2>/dev/null)"; LRC2B=$?
 expect_match "the same land goes through once the floor has finished (the arm discriminates)" \
   "spawn-worktree: LANDED branch=wt/20-T2 onto=wave/20-demo *" "$LOUT2B"
 expect_eq   "it exits 0" "0" "$LRC2B"
@@ -509,7 +498,7 @@ printf '{"pid":%s,"sessionId":"%s","cwd":"%s","status":"busy","name":"peer"}\n' 
   "$$" "verb-peer-session" "$LR" > "$LD1/sessions/$$.json"
 LRREAL="$(cd "$LR" && pwd -P)"
 expect_true "a stand-in runner started (cwd the main checkout)" ld1_start "$LR" "$LD1ELSE/tests/run.sh"
-LOUT3="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE3" --by-hand --reason r 2>/dev/null )"; LRC3=$?
+LOUT3="$(sw_land "$LTREE3" 2>/dev/null)"; LRC3=$?
 expect_match "(wave-28 T3: was \"a suite in this root refuses, from any session\") a suite in the main checkout, where the branch is not, holds nothing: it lands" \
   "spawn-worktree: LANDED branch=wt/20-T3 onto=wave/20-demo *" "$LOUT3"
 expect_eq   "it exits 0" "0" "$LRC3"
@@ -525,7 +514,7 @@ printf '{"pid":%s,"sessionId":"%s","cwd":"%s","status":"busy","name":"self"}\n' 
   "$$" "$LSID" "$LR" > "$LD1/sessions/$$.json"
 expect_true "a stand-in runner started (relative, in another repository)" \
   ld1_start "$LD1OTHER" "tests/run.sh"
-LOUT4="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE3" --by-hand --reason r 2>/dev/null )"; LRC4=$?
+LOUT4="$(sw_land "$LTREE3" 2>/dev/null)"; LRC4=$?
 expect_match "a runner in another repository does not refuse the verb's land (T12 F3)" \
   "spawn-worktree: LANDED branch=wt/20-T4 onto=wave/20-demo *" "$LOUT4"
 expect_eq   "it exits 0" "0" "$LRC4"
@@ -619,12 +608,12 @@ expect_eq "a named create in an unbound session exits 0" "rc=0" "$(printf '%s\n'
 expect_match "its line says plan=none" "workspace/v1|session=${WSID2}|name=w25-T5|*|plan=none|at=*" \
   "$(sed -n 1p "${WR}/.bionic/tmp/workspaces-${WSID2}.state" 2>/dev/null)"
 
-WREFS0="$(git -C "$WR" for-each-ref --format='%(refname) %(objectname)')"
+WREFS0="$(sw_refs "$WR")"
 ws_no no-session "with no session id" - "$WR" "$WBASE" wt/25-T6 --for w25-T6
 ws_no invalid-name "whose name would break the line" "$WSID" "$WR" "$WBASE" wt/25-T7 --for 'w25|T7'
 ws_no usage "whose --for has no name" "$WSID" "$WR" "$WBASE" wt/25-T8 --for
 expect_eq "no refused named create made a branch" "$WREFS0" \
-  "$(git -C "$WR" for-each-ref --format='%(refname) %(objectname)')"
+  "$(sw_refs "$WR")"
 expect_true  "(the tree probe sees a recorded tree)" test -d "${WR}/.worktrees/25-T1"
 expect_false "…or a tree" test -e "${WR}/.worktrees/25-T6"
 
@@ -748,7 +737,7 @@ git -C "$LWAVE" add tests/lib payload && git -C "$LWAVE" commit -qm lint
 OHT="$(spawn_out "$LR" create "$(sha_of "$LR" wave/20-demo)" wt/20-T5 | tr ' ' '\n' | sed -n 's/^path=//p')"
 printf '%s\n' '[ -n "${_F:-}" ] || . "$d/f.sh"' 'g() { git rev-parse --git-common-dir; }' "v() { awk '{ for (i = 2; i <= NF; i++) if (index(\$i, k \"=\") == 1) print }'; }" 'git rev-parse --git-dir >/dev/null' > "$OHT/payload/scripts/p.sh"
 git -C "$OHT" add -A && git -C "$OHT" commit -qm copies
-OHO="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$OHT" --by-hand --reason r 2>&1 )"; OHC=$?
+OHO="$(sw_land "$OHT" 2>&1)"; OHC=$?
 expect_eq "(oh1) the row is refused, each copy named by its line and its home" \
   "2||p.sh:1 loader.sh)|p.sh:2 root.sh)|p.sh:3 fields.sh)|p.sh:4 root.sh)" "$OHC|$(printf '%s\n' "$OHO" | awk '$1 == "LINT" && $3 == "ONEHOME" { sub(/.*\//, "", $4); sub(/.*\//, "", $NF); printf "|%s %s", $4, $NF }')"
 
@@ -853,7 +842,7 @@ git -C "$LWAVE" add -A && git -C "$LWAVE" commit -qm sections
 printf '\n── A2 — two\nPASS: a2\n── A3 — three\nFAIL: a3\n' > "$CUD/cut-green.log"
 printf '\n── A1 — one\nPASS: a1\n── A2 — two\nPASS: a2 first\nFAIL: a2 the plant\n── A3 — three\nPASS: a3\n' > "$CUD/cut-red.log"
 cu_tree() { spawn_out "$LR" create "$(sha_of "$LR" wave/20-demo)" "$1" | tr ' ' '\n' | sed -n 's/^path=//p'; }
-cu_land() { ( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$1" --by-hand --reason r 2>&1 ); echo "rc=$?"; }
+cu_land() { sw_land "$1" 2>&1; echo "rc=$?"; }
 cu_hits() { printf '%s\n' "$1" | awk '$1 == "LINT" && $3 == "CUT" { sub(/^LINT [^ ]+ CUT /, ""); print }'; }
 cu_line() { printf '%s\n' "# cuts" "" "Prose a row wrote before the form is read by nobody." "$@" > "$CUREC"; }
 cu_said() { printf '%s|%s' "$(printf '%s\n' "$1" | tail -n1)" "$(cu_hits "$1")"; }   # <land output> -> its rc line|its LINT CUT lines
