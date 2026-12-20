@@ -44,7 +44,6 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then
 fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
-# The table of acts is loaded here, before the clock, since the late answer reads its screen.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/acts.sh"
 
@@ -261,19 +260,16 @@ bw_late_record() {
   line_hand_event "$plan" "${BIONIC_DEADLINE_SOFT:-wall-late}" "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"
 }
 
-# Late, a command is refused when the table of acts' screen matches its text, or when its input names an act hard to
-# undo that the table does not hold. Both read the text as written, before the clock, and start no program. The screen
-# reads the command's JSON string alone, its escapes turned back by the builtin printf: a host command after a line
-# break is seen, and a word in the description or the session's paths refuses nothing.
+# Late, a command the table's screen matches, or whose input names a word below, is refused: read before the clock.
 bw_hard() {
   local w t="$BIONIC_INPUT"
   case "$t" in *.git*|*bionic-seal*) return 0 ;; esac
-  # A match, not a pattern removal: `${t%%"…"*}` is quadratic on a 200 KB command.
+  # Not `${t%%"…"*}`, quadratic on 200 KB.
   if [[ $t =~ \"command\"[[:space:]]*:[[:space:]]*\"(.*) ]]; then
     t="${BASH_REMATCH[1]}"
     if [[ $t =~ (\",\"|\"tool_use_id\").* ]]; then t="${t:0:${#t}-${#BASH_REMATCH[0]}}"; fi
   fi
-  # bash 3.2's printf -v unsets t when the result is empty, as an empty input's is.
+  # 3.2's printf -v unsets an empty t.
   printf -v t '%b' "$t"
   acts_screen "${t-}" && return 0
   shopt -s nocasematch
