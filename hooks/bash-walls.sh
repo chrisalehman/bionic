@@ -44,6 +44,9 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then
 fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
+# The table of acts is loaded here, before the clock, since the late answer reads its screen.
+# shellcheck source=/dev/null
+. "$BIONIC_LIB/acts.sh"
 
 bw_body() {
 bw_read
@@ -63,8 +66,6 @@ bw_read
 . "$BIONIC_LIB/fold.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/walls.sh"
-# shellcheck source=/dev/null
-. "$BIONIC_LIB/acts.sh"
 
 [ -z "$BW_NOTHING" ] || { bionic_nothing_to_read bash-walls; exit $?; }
 
@@ -260,12 +261,22 @@ bw_late_record() {
   line_hand_event "$plan" "${BIONIC_DEADLINE_SOFT:-wall-late}" "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"
 }
 
-# Late, only a command whose input names an act hard to undo is refused: a word as written, read before the clock.
+# Late, a command is refused when the table of acts' screen matches its text, or when its input names an act hard to
+# undo that the table does not hold. Both read the text as written, before the clock, and start no program. The screen
+# reads the command's JSON string alone, its escapes turned back by the builtin printf: a host command after a line
+# break is seen, and a word in the description or the session's paths refuses nothing.
 bw_hard() {
-  local w
-  case "$BIONIC_INPUT" in *.git*|*bionic-seal*) return 0 ;; esac
+  local w t="$BIONIC_INPUT"
+  case "$t" in *.git*|*bionic-seal*) return 0 ;; esac
+  # A match, not a pattern removal: `${t%%"…"*}` is quadratic on a 200 KB command.
+  if [[ $t =~ \"command\"[[:space:]]*:[[:space:]]*\"(.*) ]]; then
+    t="${BASH_REMATCH[1]}"
+    if [[ $t =~ (\",\"|\"tool_use_id\").* ]]; then t="${t:0:${#t}-${#BASH_REMATCH[0]}}"; fi
+  fi
+  printf -v t '%b' "$t"
+  acts_screen "$t" && return 0
   shopt -s nocasematch
-  for w in commit push merge rebase cherry-pick reset revert checkout restore clean stash reflog branch tag worktree \
+  for w in commit merge rebase cherry-pick reset revert checkout restore clean stash reflog branch worktree \
     update-ref prune rm rmdir unlink delete truncate mv drop memory psql mysql mariadb sqlite3 mongo mongosh cqlsh pg; do
     case "$BIONIC_INPUT" in *[!A-Za-z0-9]"$w"[!A-Za-z0-9]*|*\\[nrt]"$w"[!A-Za-z0-9]*) shopt -u nocasematch; return 0 ;; esac
   done
