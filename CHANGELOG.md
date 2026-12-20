@@ -476,10 +476,9 @@ command that does no harm. The prompts are met when the screen is on; an agent's
 
 Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
 
-- When a project's test command fails without naming a file, the tool can spend hours running the whole suite again at older merges before it tests the newest version, and the release waits that long.
+- When a project test command fails without naming a file, the tool runs the whole suite again at each earlier merge to find the one that broke it, and the newest version waits until that search ends.
 - The part that decides how many test files to start still reads the raw load of the machine while the gate reads the load less what ended requests leave, so a run can start fewer files than the gate would admit.
 - A test of bionic itself whose scratch project fails to build can still write a branch into the real repository; one test file guards its helpers against it, and the whole suite goes red when it happens.
-- When a project test command fails without naming a file, the tool runs the whole suite again at each earlier merge to find the one that broke it, and the newest version waits until that search ends.
 - A command can still write into Claude's memory folder during a run when the write is tucked inside a function or a quoted substitution, though the run keeps what it learns in its own records.
 - On a busy machine the test queue spends part of its time and of the machine on its own bookkeeping, so tests wait a little longer for their turn.
 - Rarely, a finished test keeps its share of the machine until the whole test run ends, so the other tests wait for nothing.
@@ -487,11 +486,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - If the whole suite cannot run at all, the run says it is waiting for a quiet queue instead of saying it is stuck, until the last build task merges.
 - With adaptive batching on, each check of the run's state takes the queue's lock and reads the whole queue, which can make that check slow on a busy machine.
 - If a process holding the test queue's lock freezes, every test waits until someone finds and ends that process.
-- A command of the main session that only writes notes mentioning a push, such as a script editing a record, can still stop to ask you, though it runs no push; your alert channel tells you when it does, and an agent's such command is refused instead of asked.
+- With the permission screen on, a command of the main session that only writes notes mentioning a push, such as a script editing a record, can still stop to ask you, though it runs no push; your alert channel tells you when it does, and an agent's such command is refused instead of asked.
 - If you give an early yes that covers the size allowance, a later ask for the allowance quietly resets it to zero instead of keeping the number you set.
 - On a task or epic plan with no setting for when the whole suite runs, the card says it never runs while the tool runs it anyway; the next release has one reader decide (issue 173).
-- When a protected command was refused because nobody was there, coming back to the run does not put it to you again; you learn of it only from the session's own words and must ask for it again.
-- The release does not yet meet every requirement: the tests grew where they were to shrink, and a command refused while you were away is not put to you again when you return.
+- With the permission screen on, when a protected command was refused because nobody was there, coming back to the run does not put it to you again; you learn of it only from the session's own words and must ask for it again.
+- The release does not yet meet every requirement: the tests grew where they were to shrink, and with the permission screen on a command refused while you were away is not put to you again when you return.
 
 ### The landing numbers
 
