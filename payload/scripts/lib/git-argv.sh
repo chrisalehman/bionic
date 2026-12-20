@@ -676,7 +676,7 @@ _git_argv_fed() {
 }
 
 # git_argv_expand <command> -> its segments plus those of text a shell is handed, to depth 2. A line opening with RS
-# is text it did not read: `RS<program> US <text>`.
+# is text it did not read: `RS<program> US <text>`; _git_argv_expand_at's third, k, keeps each line's feed.
 git_argv_expand() {
   _git_argv_expand_at "$1" 0
 }
@@ -685,13 +685,13 @@ _git_argv_expand_at() {
   local _cmd="$1" _depth="$2" _line _inner _rc
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
-    case "$_line" in *"$GIT_ARGV_RS"*) printf '%s\n' "${_line%%"$GIT_ARGV_RS"*}" ;; *) printf '%s\n' "$_line" ;; esac
+    case "${3-}$_line" in k*) printf '%s\n' "$_line" ;; *"$GIT_ARGV_RS"*) printf '%s\n' "${_line%%"$GIT_ARGV_RS"*}" ;; *) printf '%s\n' "$_line" ;; esac
     git_argv_inner "$_line"
     _rc=$?; _inner="$GIT_ARGV_INNER"
     case "$_rc" in
       0)
         [ -n "$_inner" ] || continue
-        if [ "$_depth" -lt 2 ]; then _git_argv_expand_at "$_inner" $((_depth + 1))
+        if [ "$_depth" -lt 2 ]; then _git_argv_expand_at "$_inner" $((_depth + 1)) "${3-}"
         else printf '%s%s%s%s\n' "$GIT_ARGV_RS" "${_line%%"$GIT_ARGV_US"*}" "$GIT_ARGV_US" "$_inner"; fi ;;
       2) printf '%s%s\n' "$GIT_ARGV_RS" "$_inner" ;;
     esac
