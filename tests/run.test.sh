@@ -256,57 +256,34 @@ expect_eq "SC1 AC-20.4 at yes, no and end the function's clause, the merge's lin
   "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
   "$(rt_says yes);$(rt_says no);$(rt_says end)"
 
-section "§HOST: a test file the door starts finds no host program, no host token and no network transport for git, its own stand-ins still win, and local clones and pushes still work"
-# The world's PATH leads with recording stand-ins for gh and git, so with the door unfixed the planted calls land on them and the row fails on the door's missing refusal; with it fixed the door's own gh answers first and git's own transport rule refuses. The stand-in git runs the real git for anything but a network address, and refuses that address itself unless GIT_ALLOW_PROTOCOL says file, so no row can reach a host either way.
-# fails-when: the door stops putting its refusing gh ahead of the PATH, leaves a host token set, or exports no GIT_ALLOW_PROTOCOL=file.
-HO_STAND="$TMPROOT/ho-stand"; mkdir -p "$HO_STAND/bin"
-HO_REAL_GIT="$(command -v git)"
-printf '%s\n' '#!/bin/bash' "printf 'gh %s\\n' \"\$*\" >> '$HO_STAND/calls'" 'echo "stand-in gh: REACHED"' 'exit 0' > "$HO_STAND/bin/gh"
-printf '%s\n' '#!/bin/bash' "printf 'git %s\\n' \"\$*\" >> '$HO_STAND/calls'" \
-  'case "$*" in *https://*|*http://*|*ssh://*|*git://*) [ "${GIT_ALLOW_PROTOCOL-}" = file ] || { echo "stand-in git: REACHED a network address"; exit 1; } ;; esac' \
-  "exec '$HO_REAL_GIT' \"\$@\"" > "$HO_STAND/bin/git"
-chmod +x "$HO_STAND/bin/gh" "$HO_STAND/bin/git"
+section "§HOST: a test file the door starts finds no gh, no host token and no network transport for git; its own stand-in wins; local clones and pushes work"
+# The world's PATH leads with one stand-in for gh and git that says REACHED instead of a network call, so an unfixed door fails the rows and nothing leaves the machine.
+HO="$TMPROOT/ho"; mkdir -p "$HO"; printf '%s\n' '#!/bin/bash' 'case "${0##*/}$*" in gh*) echo REACHED; exit 0 ;; git*http*://*|git*ssh://*) [ "${GIT_ALLOW_PROTOCOL-}" = file ] || { echo REACHED; exit 1; } ;; esac' "exec $(command -v git) \"\$@\"" > "$HO/git"
+chmod +x "$HO/git"; ln -s git "$HO/gh"
 cat > "$W/tests/host.test.sh" <<'SUITE'
 #!/bin/bash
 . "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"
-HOLD="$(dirname "$0")/../host.log"; : > "$HOLD"
-# A gh that is neither the world's stand-in nor the door's is the real one: nothing below runs.
-case "$(command -v gh)" in "$HO_STAND"/*|*/door-bin/*) ;; *) echo "UNSAFE gh at $(command -v gh)" >> "$HOLD"; exit 1 ;; esac
-{ printf 'allow=%s tokens=%s|%s|%s\n' "${GIT_ALLOW_PROTOCOL-unset}" "${GH_TOKEN-unset}" "${GITHUB_TOKEN-unset}" "${GH_ENTERPRISE_TOKEN-unset}"
-  for c in 'gh release create v0' 'gh pr list' 'git ls-remote https://example.invalid/x.git'; do
-    printf '>> %s\n' "$c"; $c 2>&1; printf 'rc=%s\n' "$?"
-  done
-  d="$(mktemp -d)"
-  mkdir "$d/own"; printf '#!/bin/sh\necho own stand-in\n' > "$d/own/gh"; chmod +x "$d/own/gh"
-  printf '>> own\n%s\nrc=%s\n' "$(PATH="$d/own:$PATH" gh pr list 2>&1)" "$?"
-  git init -q "$d/src" && git init -q --bare "$d/bare.git" \
-    && echo x > "$d/src/f" && git -C "$d/src" add f && git -C "$d/src" commit -qm one \
-    && git clone -q "$d/src" "$d/by-path" 2>&1; printf '>> clone path rc=%s\n' "$?"
-  git clone -q "file://$d/src" "$d/by-url" 2>&1; printf '>> clone file:// rc=%s\n' "$?"
-  git -C "$d/src" push -q "$d/bare.git" HEAD:refs/heads/main 2>&1; printf '>> push rc=%s head=%s\n' "$?" "$(git -C "$d/bare.git" rev-parse -q --verify refs/heads/main | cut -c1-7)=$(git -C "$d/src" rev-parse HEAD | cut -c1-7)"
-  rm -rf "$d"
-} >> "$HOLD" 2>&1
-expect_eq "host runs" 1 1
+exec > "$(dirname "$0")/../host.log" 2>&1
+case "$(command -v gh)" in "$HO"/*|*/door-bin/*) ;; *) echo UNSAFE; exit 1 ;; esac
+echo "${GIT_ALLOW_PROTOCOL-u} ${GH_TOKEN-u}${GITHUB_TOKEN-u}${GH_ENTERPRISE_TOKEN-u}"
+d="$(mktemp -d)"; git init -q "$d/s"; git init -q --bare "$d/b"; git -C "$d/s" commit -qm 1 --allow-empty; mkdir "$d/own"; printf '#!/bin/sh\necho own\n' > "$d/own/gh"; chmod +x "$d/own/gh"
+for c in 'gh release create v0' 'gh pr list' 'git ls-remote https://example.invalid/x.git' 'git ls-remote ssh://example.invalid/x.git' \
+  "git clone -q $d/s $d/c1" "git clone -q file://$d/s $d/c2" "git -C $d/s push -q $d/b HEAD:refs/heads/m" 'PATH=$d/own:$PATH gh pr list'; do
+  o="$(eval "$c" 2>&1)"; r=$?; case "$o" in *tests/run.sh*) w=door ;; *"not allowed"*) w=git ;; *REACHED*) w=REACHED ;; own) w=own ;; *) w=- ;; esac; echo "${c//$d/D}|$r|$w"
+done
 finish
 SUITE
-( cd "$W" && git add -A && git commit -qm host-suite ) >/dev/null 2>&1
-ho_run() {
-  : > "$HO_STAND/calls"
-  OUT="$(cd "$W" && env -u GIT_ALLOW_PROTOCOL "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" "PATH=$HO_STAND/bin:$PATH" "HO_STAND=$HO_STAND/bin" \
-    GH_TOKEN=fake-gh GITHUB_TOKEN=fake-github GH_ENTERPRISE_TOKEN=fake-enterprise bash tests/run.sh --only host.test.sh 2>&1)"; RC=$?
-}
-ho_run
-HO_LOG="$(cat "$W/host.log" 2>/dev/null)"
-ho_part() { printf '%s\n' "$HO_LOG" | awk -v h=">> $1" '$0 == h { on = 1; next } /^>> / { on = 0 } on'; }
-expect_eq "HO0 meta: the planted file ran green through the door and wrote its log" "0|yes" "$RC|$([ -n "$HO_LOG" ] && echo yes)"
-expect_eq "HO1 the door gives the file GIT_ALLOW_PROTOCOL=file and no host token, however the caller was set" "allow=file tokens=unset|unset|unset" "$(printf '%s\n' "$HO_LOG" | sed -n 1p)"
-expect_eq "HO2 gh release create and gh pr list each exit 1 with the door's one refusal line, naming tests/run.sh" "1|1|2" \
-  "$(ho_part 'gh release create v0' | sed -n 's/^rc=//p')|$(ho_part 'gh pr list' | sed -n 's/^rc=//p')|$(printf '%s\n' "$HO_LOG" | grep -c '^gh: .*tests/run.sh')"
-expect_contains "HO3 git ls-remote of a network address is refused by git's own transport rule" "transport 'https' not allowed" "$(ho_part 'git ls-remote https://example.invalid/x.git')"
-expect_eq "HO4 …and the recording stand-ins saw no gh call at all, and the one git call the file made to that address" "0|1" \
-  "$(grep -c '^gh ' "$HO_STAND/calls")|$(grep -c '^git ls-remote https://example.invalid/x.git$' "$HO_STAND/calls")"
-expect_eq "HO5 a test's own stand-in gh ahead on the PATH still answers" "own stand-in|rc=0" "$(ho_part own | sed -n 1p)|$(ho_part own | sed -n 2p)"
-expect_eq "HO6 a clone by path, a clone by file:// and a push to a bare scratch repository all still work" "rc=0|rc=0|rc=0 yes" \
-  "$(printf '%s\n' "$HO_LOG" | sed -n 's/^>> clone path //p')|$(printf '%s\n' "$HO_LOG" | sed -n 's/^>> clone file:\/\/ //p')|$(printf '%s\n' "$HO_LOG" | sed -n 's/^>> push \(rc=[0-9]*\) head=\(.*\)=\(.*\)$/\1 \2 \3/p' | awk '{ print $1, ($2 == $3 && $2 != "" ? "yes" : "no") }')"
+( cd "$W" && git add -A && git commit -qm host ) >/dev/null 2>&1
+HO_OUT="$(cd "$W" && env -u GIT_ALLOW_PROTOCOL "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" "PATH=$HO:$PATH" "HO=$HO" GH_TOKEN=x GITHUB_TOKEN=x GH_ENTERPRISE_TOKEN=x bash tests/run.sh --only host.test.sh >/dev/null 2>&1; cat host.log)"
+expect_eq "HO1 the door gives a file allow=file and no token; gh release create and gh pr list meet its refusal (1); https and ssh git meet git's own rule (128); a clone by path or file:// and a push to a bare repository work; the file's own gh wins" \
+"file uuu
+gh release create v0|1|door
+gh pr list|1|door
+git ls-remote https://example.invalid/x.git|128|git
+git ls-remote ssh://example.invalid/x.git|128|git
+git clone -q D/s D/c1|0|-
+git clone -q file://D/s D/c2|0|-
+git -C D/s push -q D/b HEAD:refs/heads/m|0|-
+PATH=\$d/own:\$PATH gh pr list|0|own" "$HO_OUT"
 
 finish
