@@ -44,6 +44,8 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then
 fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
+# shellcheck source=/dev/null
+. "$BIONIC_LIB/acts.sh"
 
 bw_body() {
 bw_read
@@ -63,8 +65,6 @@ bw_read
 . "$BIONIC_LIB/fold.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/walls.sh"
-# shellcheck source=/dev/null
-. "$BIONIC_LIB/acts.sh"
 
 [ -z "$BW_NOTHING" ] || { bionic_nothing_to_read bash-walls; exit $?; }
 
@@ -260,12 +260,20 @@ bw_late_record() {
   line_hand_event "$plan" "${BIONIC_DEADLINE_SOFT:-wall-late}" "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"
 }
 
-# Late, only a command whose input names an act hard to undo is refused: a word as written, read before the clock.
+# Late, a command the table's screen matches, or whose input names a word below, is refused: read before the clock.
 bw_hard() {
-  local w
-  case "$BIONIC_INPUT" in *.git*|*bionic-seal*) return 0 ;; esac
+  local w t="$BIONIC_INPUT"
+  case "$t" in *.git*|*bionic-seal*) return 0 ;; esac
+  # Not `${t%%"…"*}`, quadratic on 200 KB.
+  if [[ $t =~ \"command\"[[:space:]]*:[[:space:]]*\"(.*) ]]; then
+    t="${BASH_REMATCH[1]}"
+    if [[ $t =~ (\",\"|\"tool_use_id\").* ]]; then t="${t:0:${#t}-${#BASH_REMATCH[0]}}"; fi
+  fi
+  # 3.2's printf -v unsets an empty t.
+  printf -v t '%b' "$t"
+  acts_screen "${t-}" && return 0
   shopt -s nocasematch
-  for w in commit push merge rebase cherry-pick reset revert checkout restore clean stash reflog branch tag worktree \
+  for w in commit merge rebase cherry-pick reset revert checkout restore clean stash reflog branch worktree \
     update-ref prune rm rmdir unlink delete truncate mv drop memory psql mysql mariadb sqlite3 mongo mongosh cqlsh pg; do
     case "$BIONIC_INPUT" in *[!A-Za-z0-9]"$w"[!A-Za-z0-9]*|*\\[nrt]"$w"[!A-Za-z0-9]*) shopt -u nocasematch; return 0 ;; esac
   done
