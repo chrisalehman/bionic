@@ -27,11 +27,7 @@ kill_tree() {
   for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
   kill -KILL "$1" 2>/dev/null
 }
-cleanup() {
-  local p
-  for p in $BG; do [ "$(own_pid "${p%%:*}")" = "$p" ] && kill_tree "${p%%:*}"; done
-}
-trap cleanup EXIT
+trap reap EXIT
 . "$(dirname "$0")/lib/world.sh"
 
 export CLAUDE_CONFIG_DIR="$WORLD_ROOT/home"
@@ -753,6 +749,23 @@ expect_eq "TM.5 the mutant without the trap runs: its holder is admitted and its
 expect_eq "TM.6 …killed with TERM its request still names the dead asker" "asker||" "$TR_BACK"
 expect_eq "TM.7 …so the next ask ends it rc=gone and takes a fresh number — the trap is the rule" \
   "3|1000|gone" "$TR_NEXT"
+reap
+
+section "§GONE — a wait with no limit ends rc 2 when its store or its request goes, and waits on while both stay"
+fresh gone; world_machine 8 8192 60 16
+BIONIC_GATE_DIR=$D/s ask_bg g1 work k ''; ask_bg g2 work k ''; ask_bg g3 work j ''
+wait_for 20 nreq_is 2; G=$BIONIC_GATE_DIR/requests/$(req_of g2)
+go() { rm -rf $D/s $G 2>/dev/null; has g1.rc && has g2.rc; }; wait_for 20 go; sleep .3
+expect_eq "GO.1 store gone: rc 2, its line; request gone: rc 2; both kept: waits (g1|g2|g3)" "2|1|2|none" \
+  "$(rc_of g1)|$(grep -c 'store .* is gone' $D/g1.err)|$(rc_of g2)|$(rc_of g3)"
+we() {  # <e|t>: a world exits or takes TERM; a sleeper on its list and a follower waiting in its store, alive before|after
+  TMPDIR=$D bash -c 'for f in own-pid world wait; do . "$1/tests/lib/$f.sh"; done; world_machine 8 8192 60 16
+    sleep 99 & s=$!; own_pid $s > $WORLD_ROOT/pids; BIONIC_GATE_POLL=2 bash "$2" ${3%/*} follow_run follow k "" $WORLD_ROOT/ &
+    echo $s $! > $3; wait_for 20 test -f $WORLD_ROOT/gate/requests/1 && kill -0 $s $! && echo up >> $3
+    [ ${3##*/} = e ] || kill $$' _ "$REPO_ROOT" $WORLD_ROOT/asker.sh $D/$1 &>/dev/null
+  { read -r s f; read -r a; } < $D/$1; ps -p $s,$f >/dev/null && echo "$a|up" || echo "$a|gone"
+}
+expect_eq "WE.1 a world ends both before it goes, on exit and on TERM (exit|term)" "up|gone up|gone" "$(we e) $(we t)"
 reap
 
 section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served after a landing and with work by the time asked; a whole ask still runs alone"
