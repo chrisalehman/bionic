@@ -506,13 +506,13 @@ RB_TAGS
   [ -n "$RB_BASE" ]
 }
 
-# The one runner of the declared `release-check:`, as the judge holds it, which no landing it judges wrote: <judge>,
+# The one runner of the declared `release-check:`, as the judge holds it: <judge>,
 # else `release_base`, else <base> (WT_CHECK_FROM says which), in a landing tree. Words split on blanks, no glob, an
 # absolute word under <root> read inside the tree. Exports BIONIC_CHECK_PROJECT, _BASE, _HEAD, _TREE, _BRANCH and
-# _RELEASE. Sets WT_CHECK_CMD, _OUT, _RC, _JUDGE, _FROM, _DIR and _LEFT (`_wt_check_left`, with <tree>).
+# _RELEASE. Sets WT_CHECK_CMD, _OUT, _RC, _JUDGE, _FROM, _DIR, _BEFORE (<tree>'s changes before the check) and _LEFT.
 worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>] -> 0 ran · 1 none declared · 2 not run
   local root="$1" plan="$2" judge="$3" base="$4" head="$5" tree="${6:-}" branch="${7:-}" lt rp rel=""
-  WT_CHECK_OUT=""; WT_CHECK_RC=0; WT_CHECK_JUDGE=""; WT_CHECK_FROM=""; WT_CHECK_DIR=""; WT_CHECK_LEFT=""
+  WT_CHECK_OUT=""; WT_CHECK_RC=0; WT_CHECK_JUDGE=""; WT_CHECK_FROM=""; WT_CHECK_DIR=""; WT_CHECK_LEFT=""; WT_CHECK_BEFORE=""
   WT_CHECK_CMD="$(config_value "$root" release-check "" 2>/dev/null)"
   [ -n "$WT_CHECK_CMD" ] || return 1
   if [ -n "$judge" ]; then
@@ -531,6 +531,7 @@ worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>
     WT_CHECK_OUT="the landing tree ${lt} cannot be checked out at the judge ${WT_CHECK_JUDGE}"; return 2
   fi
   WT_CHECK_DIR="$lt"; rp="$(_wt_abs "$root")"
+  [ -z "$tree" ] || WT_CHECK_BEFORE="$(_wt_piece_dirt "$tree")"
   WT_CHECK_OUT="$(cd "$lt" 2>/dev/null || exit 1
     set -f; set --
     # shellcheck disable=SC2086  # the configured command is meant to split on blanks
@@ -558,7 +559,7 @@ worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>
 # The door's run of the check over <base>..<head>: 0 none declared, or passed and left <writer tree> as found; 2
 # refused, nothing merged, each `overrun: … · past` line an ask.
 _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <onto> [<row>]
-  local root="$1" plan="$2" onto_head="$3" head="$4" wt_abs="$5" branch="$6" onto="$7" rc left said judged
+  local root="$1" plan="$2" onto_head="$3" head="$4" wt_abs="$5" branch="$6" onto="$7" rc left said judged queued
   worktree_check_run "$root" "$plan" "" "$onto_head" "$head" "$wt_abs"; rc=$?
   case "$rc" in
     1) return 0 ;;
@@ -575,8 +576,11 @@ _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <ont
     said=""
     case " $left" in *" head_was="*) said="moved the judge's landing tree ${WT_CHECK_DIR} off the judge (git -C ${WT_CHECK_DIR} reflog -2)" ;; esac
     case " $left" in *" paths="*) said="${said:+${said}; }left tracked files changed in the judge's landing tree ${WT_CHECK_DIR}" ;; esac
-    case " $left" in *" piece_paths="*) said="${said:+${said}; }changed the piece's checkout ${wt_abs} (git -C ${wt_abs} status)" ;; esac
-    _wt_refuse "check-dirtied why=release-check checkout=${WT_CHECK_DIR} ${left} branch=${branch} ${judged} — the project's declared release-check (${WT_CHECK_CMD}) ${said}, and nothing is merged; put back what it changed, make the check change nothing, land again"; return 2
+    queued=""
+    case " $left" in *" piece_paths="*) if [ -n "$WT_CHECK_BEFORE" ]; then queued=1; else said="${said:+${said}; }changed the piece's checkout ${wt_abs} (git -C ${wt_abs} status)"; fi ;; esac
+    [ -z "$said" ] || said="the project's declared release-check (${WT_CHECK_CMD}) ${said}"
+    [ -z "$queued" ] || said="${said:+${said}; }the piece's checkout ${wt_abs} changed after it was queued (git -C ${wt_abs} status)"
+    _wt_refuse "check-dirtied why=release-check checkout=${WT_CHECK_DIR} ${left} branch=${branch} ${judged} — ${said}, and nothing is merged; put back what changed, make the check change nothing, land again"; return 2
   fi
   return 0
 }
@@ -592,8 +596,8 @@ _wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
       if [ "$4" = within ]; then worktree_overrun_event "$1" "$2" "$b" "$n" "$a" "${3:-}"
       elif [ -n "${3:-}" ] && bionic_need owed.sh owed_open; then
         p=$((10#$n - 10#$a)) s=1; while [ "$p" -ge $((s * 100)) ]; do s=$((s * 10)); done; p=$(( (p + s - 1) / s * s ))
-        OWED_ROOT="$1" OWED_PLAN="$2" owed_open --answers "raise $b to $p;raise $b to <n>" --proposes "budget:$b" "budget: $b of $3" \
-          "$b $n/$a at the landing of $3, past its rule of $r over: nothing landed; raise $b to $p lets $3 in, and the person rules" >/dev/null 2>&1
+        OWED_ROOT="$1" OWED_PLAN="$2" owed_open --answers - "budget:$b" "budget: $b of $3" \
+          "$b $n/$a at the landing of $3, past its rule of $r over: nothing landed; approve raise overrun-$b --to $p --adds <minutes> lets $3 in, and asks the person" >/dev/null 2>&1
       fi
     done
   return 0

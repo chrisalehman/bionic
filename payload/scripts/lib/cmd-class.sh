@@ -9,18 +9,18 @@
 #   cmd_class_pick <class lines>      -> CMD_CLASS_PICKED: suite > bootstrap > install > build > heavy > none
 #   cmd_suite_claims <cmd> [<root>] [<cwd>] -> "<kind>\t<target>\t<run>" per suite segment
 #   cmd_claim_scope <root> <basename> <path> -> rc 0 <root>/tests/<basename>, 1 elsewhere, 2 unplaceable
-#   cmd_suite_loop_lines              -> one `bash <path>` per suite a literal `for` header names
-#   cmd_run_norm, CMD_RUN_NORM_AWK    -> the run a command makes, as a function and as awk text
 #   cmd_backgrounded                  -> rc 0 when the text backgrounds the command
 #   cmd_strip_heredocs                -> the command without its heredoc bodies
 #   cmd_write_targets <cmd> [<cwd>]   -> each path it writes
 #   cmd_effects <cmd> [<cwd>] [reads] -> its W, D and ? lines, and R and RR with `reads`
 #   cmd_expect                        -> red, mixed or nothing for BIONIC_EXPECT=red
 
+declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
+bionic_need git-argv.sh git_argv_segments && [ -n "${GIT_ARGV_REDIR_AWK:-}" ] || return 1
+
 # The run a command makes: trailing redirections, `| tee`/`|& tee` with its words and `|| true` come off the end,
-# since they change where output goes, never what runs. lib/walls.sh compares it to the runs a brief declared, and
-# hooks/dispatch-preflight.sh pastes this text into its `collapse()`. No apostrophe may appear in it: each program
-# it is pasted into is one single-quoted shell word.
+# since they change where output goes, never what runs: the run column of a suite claim. No apostrophe may appear in
+# it: the program it is pasted into is one single-quoted shell word.
 CMD_RUN_NORM_AWK='
     function cmdnorm_ws(s) { gsub(/[ \t\r\n]+/, " ", s); sub(/^ +/, "", s); sub(/ +$/, "", s); return s }
     # The index of the quote closing the one q opened at i, or length + 1. With esc, a backslash in double quotes
@@ -34,7 +34,7 @@ CMD_RUN_NORM_AWK='
         return (k == 0 ? length(s) + 1 : j + k - 1)
       }
     }
-    function cmdnorm_run(s,   L, i, c, e, n, T, K, P, cur, cs, st, op, nx, j, w, k, cut, hit) {
+    function cmdnorm_run(s,   L, i, c, e, n, T, K, P, cur, cs, st, nx, k, cut, hit) {
       L = length(s); n = 0; cur = ""; cs = 0
       for (i = 1; i <= L; i++) {
         c = substr(s, i, 1)
@@ -47,25 +47,10 @@ CMD_RUN_NORM_AWK='
           if (cur != "") { n++; T[n] = cur; K[n] = "W"; P[n] = cs; cur = "" }
           continue
         }
-        if (c == ">" || (c == "&" && substr(s, i + 1, 1) == ">")) {
-          # A NUMBERED STREAM: digits touching the operator are its stream, not a word.
-          if (c == ">" && cur ~ /^[0-9]+$/) { st = cs; cur = "" }
+        if ((c == ">" || c == "<" || (c == "&" && substr(s, i + 1, 1) == ">")) && (k = redir_op(s, i, cur, 0))) {
+          if (RDF != "") { st = cs; cur = "" }
           else { if (cur != "") { n++; T[n] = cur; K[n] = "W"; P[n] = cs; cur = "" }; st = i }
-          op = ">"
-          if (c == "&") { i++; op = "&>" }
-          nx = substr(s, i + 1, 1)
-          if (nx == ">") { op = op ">"; i++ }
-          else if (nx == "|" && op == ">") { op = ">|"; i++ }
-          else if (nx == "&" && op == ">") {
-            j = i + 2; w = ""
-            while (j <= L && substr(s, j, 1) ~ /[0-9]/) { w = w substr(s, j, 1); j++ }
-            if (w == "" && substr(s, j, 1) == "-") { w = "-"; j++ }
-            if (w != "" && (j > L || substr(s, j, 1) ~ /[ \t\r\n;&|<>()]/)) {
-              n++; T[n] = substr(s, st, j - st); K[n] = "D"; P[n] = st; i = j - 1; continue
-            }
-            i++; op = ">&"
-          }
-          n++; T[n] = op; K[n] = "R"; P[n] = st; continue
+          i += k - 1; n++; T[n] = RDO; P[n] = st; K[n] = (RDK == "c" ? "D" : (RDO ~ />/ ? "R" : "I")); continue
         }
         if (c == "|" || c == "&" || c == ";" || c == "<" || c == "(" || c == ")") {
           if (cur != "") { n++; T[n] = cur; K[n] = "W"; P[n] = cs; cur = "" }
@@ -183,7 +168,8 @@ _cmd_class_awk() {  # <mode> ; command on stdin
   [ "$1" = effects ] && _fx="$_CMD_EFFECTS_AWK"
   [ "$1" = place ] && _pl="$_CMD_PLACE_AWK"
   ! cmd_case_blind "${_CMD_SCRIPT_ROOT:-${_CMD_SCRIPT_CWD:-$PWD}}" || _cb=1
-  _CMD_CASE_BLIND="$_cb" _CMD_HEAVY="$CMD_HEAVY_TABLE" awk -v mode="$1" "$CMD_RUN_NORM_AWK$CMD_WORD_FOLD_AWK$_CMD_WRITES_AWK$_fx$_pl"'
+  _CMD_CASE_BLIND="$_cb" _CMD_HEAVY="$CMD_HEAVY_TABLE" GIT_ARGV_FRONT="$GIT_ARGV_FRONT" GIT_ARGV_SHELLS="$GIT_ARGV_SHELLS" \
+    GIT_ARGV_INTERPS="$GIT_ARGV_INTERPS" awk -v mode="$1" "$GIT_ARGV_REDIR_AWK$CMD_RUN_NORM_AWK$CMD_WORD_FOLD_AWK$_CMD_WRITES_AWK$_fx$_pl"'
     BEGIN {
       FOLD = (ENVIRON["_CMD_CASE_BLIND"] == "1")
       nh = split(ENVIRON["_CMD_HEAVY"], hv_rows, "\n")
@@ -330,6 +316,10 @@ _cmd_class_awk() {  # <mode> ; command on stdin
           if (SEG_ESAC) { SEG_ESAC = 0; cur = "esac"; i = j + 3; continue }
           i = j - 1; continue
         }
+        # A redirection is taken whole: its `&` or `|` ends no segment.
+        if ((c == "<" || c == ">" || (c == "&" && substr(s, i + 1, 1) == ">")) && (j = redir_op(s, i, "", 0))) {
+          cur = cur substr(s, i, j); i += j - 1; continue
+        }
         if (c == "(") {
           pv = (i > 1 ? substr(s, i - 1, 1) : "")
           if (pv != "$" && pv != "<" && pv != ">") {
@@ -342,10 +332,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         if (c == ")" && SEG_GD > 0) { seg_put(arr, cur, ")"); cur = ""; SEG_GD--; continue }
         if (c == "\n" || c == ";") { seg_put(arr, cur, c); cur = ""; continue }
         if (c == "&") {
-          nx = substr(s, i + 1, 1); pv = (i > 1 ? substr(s, i - 1, 1) : "")
-          if (nx == "&") { seg_put(arr, cur, "&&"); cur = ""; i++; continue }
-          # a redirection, not a separator: 2>&1, >&2, &>log
-          if (nx == ">" || pv == ">" || pv == "<") { cur = cur c; continue }
+          if (substr(s, i + 1, 1) == "&") { seg_put(arr, cur, "&&"); cur = ""; i++; continue }
           # Only a bare & backgrounds; `&&` closes a segment synchronously.
           seg_put(arr, cur, "&"); cur = ""; continue
         }
@@ -445,42 +432,46 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         return trim(substr(s, RSTART + RLENGTH))
       return ""
     }
+    function front_off(s, h,   w, n, i, r, f) {
+      if (!GAFN) {
+        n = split(ENVIRON["GIT_ARGV_FRONT"], r, "\n")
+        for (i = 1; i <= n; i++) { split(r[i], f, "\t"); GAFV[f[1]] = " " f[2] " "; GAFT[f[1]] = f[3] }
+        GAFN = 1
+      }
+      match(h, /^[^ \t]+/); w = substr(h, 1, RLENGTH); sub(/.*\//, "", w)
+      if (!(w in GAFV)) return s
+      s = trim(substr(s, RLENGTH + 1))
+      if (GAFT[w] == "exec") return after_exec(s)
+      if (GAFT[w] == "bg") SAW_WRAPPER = 1
+      s = skip_opts(s, GAFV[w])
+      if (GAFT[w] == "host" || (GAFT[w] == "time" && s ~ /^[0-9]/)) s = drop_word(s)
+      return s
+    }
+    function list_has(w, list) {
+      sub(/.*\//, "", w); sub(/[0-9].*$/, "", w)
+      return w != "" && (index(" " list, " " w " ") || index(" " list, " " w ":"))
+    }
+    # shell_opt(w): 3 for `--`, else 1 if w takes a value plus 2 if it asks for text, as git_argv_inner.
+    function shell_opt(w) {
+      if (w == "--") return 3
+      return (w ~ /^([-+][oO]|--rcfile|--init-file|-[^-]+[oO])$/) + 2 * (w ~ /^(-C|--command|--init-command|-[^-]*c[^-]*)$/)
+    }
     # Strips everything before the real argv[0], in one loop so the parts compose: `sudo bash tests/run.sh`.
-    function strip_leading(s,   t, h) {
+    function strip_leading(s,   t, h, k) {
       s = trim(s)
       for (;;) {
         t = s
         if (match(s, /^[A-Za-z_][A-Za-z0-9_]*=/)) {
           s = trim(consume_value(s, RLENGTH + 1))
+        } else if ((k = redir_lead(s))) {
+          s = trim(substr(s, k + 1))
+          if (RDK != "c" && s != "") s = trim(consume_value(s, 1))
         } else if (match(s, /^[({})!][ \t]*/)) {
           s = trim(substr(s, RLENGTH + 1))
-        } else if (match(s, /^(then|else|elif|do|done|fi|if|while|until|env|command|exec)([ \t]+|$)/)) {
+        } else if (match(s, /^(then|else|elif|do|done|fi|if|while|until)([ \t]+|$)/)) {
           s = trim(substr(s, RLENGTH + 1))
-        # From here a name, matched on h, the folded head; the fold keeps lengths, so RLENGTH cuts s as typed.
-        } else if ((h = cmd_head_fold(s)) != s && match(h, /^(env|command|exec)([ \t]+|$)/)) {
-          s = trim(substr(s, RLENGTH + 1))
-        } else if (match(h, /^(nohup|setsid)([ \t]+|$)/)) {
-          # A wrapper is stripped and flagged for cmd_backgrounded.
-          SAW_WRAPPER = 1
-          s = trim(substr(s, RLENGTH + 1))
-        } else if (match(h, /^time([ \t]+-p)?([ \t]+|$)/)) {
-          s = trim(substr(s, RLENGTH + 1))
-        } else if (match(h, /^nice([ \t]+(-n[ \t]*[0-9]+|-[0-9]+|--adjustment[= \t][ \t]*[0-9]+))?([ \t]+|$)/)) {
-          s = trim(substr(s, RLENGTH + 1))
-        } else if (match(h, /^(sudo|doas)([ \t]+|$)/)) {
-          s = skip_opts(trim(substr(s, RLENGTH + 1)), " -u -g -p -U -C -r -t -h -D -R ")
-        } else if (match(h, /^xargs([ \t]+|$)/)) {
-          s = skip_opts(trim(substr(s, RLENGTH + 1)), " -I -i -n -L -P -s -E -a -d --replace --max-args --max-procs --max-lines --arg-file --delimiter --eof ")
-        } else if (match(h, /^ssh([ \t]+|$)/)) {
-          s = drop_word(skip_opts(trim(substr(s, RLENGTH + 1)), " -o -p -i -l -F -L -R -D -b -c -e -m -O -Q -S -W -w -J -E -B -I "))
-        } else if (match(h, /^(find|[^ \t]*\/find)([ \t]+|$)/)) {
-          s = after_exec(s)
-        } else if (match(h, /^g?timeout[ \t]+(-[^ \t]+[ \t]+)*[0-9]+[smhd]?[ \t]+/)) {
-          s = trim(substr(s, RLENGTH + 1))
-        } else if (match(s, /^[0-9]*(&>>|&>|>>|>[|]|>&|<&|<>|<|>)/)) {
-          # A leading redirection and its target word come off, so argv[0] never begins with `<` or `>`.
-          s = trim(substr(s, RLENGTH + 1))
-          if (s != "") s = trim(consume_value(s, 1))
+        } else {
+          s = front_off(s, cmd_head_fold(s))
         }
         if (s == t) break
       }
@@ -511,10 +502,21 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         return substr(s, 2, length(s) - 2)
       return s
     }
+    function shell_text(s, h,   w, c, k) {
+      match(h, /^[^ \t]+/); w = substr(h, 1, RLENGTH)
+      if (!list_has(w, ENVIRON["GIT_ARGV_SHELLS"])) return ""
+      s = trim(substr(s, RLENGTH + 1)); c = 0
+      while (match(s, /^[-+][^ \t]*/)) {
+        w = substr(s, 1, RLENGTH); s = trim(substr(s, RLENGTH + 1)); k = shell_opt(w)
+        if (k == 3) break
+        if (k >= 2) c = 1
+        if (k % 2 && s != "") s = trim(consume_value(s, 1))
+      }
+      return c ? s : ""
+    }
     function unwrap_runner(s,   inner, j, h) {
       h = cmd_head_fold(s)
-      if (match(h, /^(ba|z|k|da)?sh[ \t]+-[a-z]*c[ \t]+/))
-        return dequote_whole(substr(s, RLENGTH + 1))
+      if ((inner = shell_text(s, h)) != "") return dequote_whole(inner)
       if (match(h, /^eval[ \t]+/))
         return dequote_whole(substr(s, RLENGTH + 1))
       if (match(h, /^(ba)?sh[ \t]+<\(/)) {
@@ -549,9 +551,9 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return k
     }
 
-    # In the budget reading (mode targets with `_CMD_SCRIPT_ROOT`) a script operand in the tree is opened and read
+    # In the claims reading (mode targets with `_CMD_SCRIPT_ROOT`) a script operand in the tree is opened and read
     # as a command, to depth 2. One claiming no suite run, or past depth 2, over 2,000 lines, missing or at a
-    # variable path, is kind `script`, a start the gate budgets. Paths are resolved through links (`real_path`).
+    # variable path, is kind `script`, a start the text does not name. Paths are resolved through links (`real_path`).
     function script_claim(k, t) {
       LAST_SKIND = k; LAST_TARGET = t; LAST_PATH = ""; LAST_ONLY = ""; LAST_DRY = 0
       return "suite"
@@ -675,7 +677,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return script_start(p)
     }
 
-    function classify_argv_read(s,   a, n, i, a1, a2, b0, b1, npxshift, n0, shc, nv, v) {
+    function classify_argv_read(s,   a, n, i, a1, a2, b0, b1, npxshift, n0, shc, v) {
       LAST_TARGET = ""; LAST_PATH = ""; LAST_DRY = 0; LAST_ONLY = ""; LAST_SKIND = ""
       n = argv_tok(s, a)
       if (n == 0) return "none"
@@ -691,23 +693,14 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         n = n - npxshift
         b0 = base(a[1]); n0 = cmd_word_fold(b0)
       }
-      if (n0 == "bash" || n0 == "sh" || n0 == "zsh" || n0 == "dash" || n0 == "ksh") {
-        # A non-executing shell flag names a file it will not run: none. A value-taking option (`--rcfile`, each
-        # `o`/`O` in a cluster) takes the next word, so it is never the script.
+      if (list_has(n0, ENVIRON["GIT_ARGV_SHELLS"])) {
+        # A non-executing flag names a file it will not run: none; an option value is never the script.
         i = 2; shc = 0
-        while (i <= n && (substr(a[i], 1, 1) == "-" || (substr(a[i], 1, 1) == "+" && a[i] ~ /^[+][A-Za-z]+$/))) {
-          if (a[i] == "--") { i++; break }
-          if (sh_noexec(a[i])) return "none"
-          if (a[i] == "--rcfile" || a[i] == "--init-file") { i += 2; continue }
-          if (a[i] ~ /^-[A-Za-z]*c[A-Za-z]*$/) shc = 1
-          if (a[i] ~ /^[-+][A-Za-z]+$/) {
-            nv = gsub(/[oO]/, "&", a[i])
-            for (v = 1; v <= nv; v++) {
-              i++
-              if (i <= n && substr(a[i - v], 1, 1) == "-" && a[i] == "noexec") return "none"
-            }
-          }
-          i++
+        while (i <= n && a[i] ~ /^[-+]./) {
+          if ((v = shell_opt(a[i])) == 3) { i++; break }
+          if (sh_noexec(a[i]) || (v % 2 && a[i] ~ /^-/ && a[i + 1] == "noexec")) return "none"
+          if (v >= 2) shc = 1
+          i += 1 + v % 2
         }
         a1 = (i <= n ? a[i] : ""); b1 = base(a1)
         if (b1 ~ /^claude-(bootstrap|reset)\.sh$/) return "bootstrap"
@@ -747,7 +740,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         LAST_PATH = fold_path(a[1])
         return "suite"
       }
-      # Any other path at argv[0], in the budget reading only: a link to a run is that run, another tree file a start.
+      # Any other path at argv[0], in the claims reading only: a link to a run is that run, another tree file a start.
       if (index(a[1], "/") > 0 && mode == "targets" && ENVIRON["_CMD_SCRIPT_ROOT"] != "") {
         v = path_is(a[1])
         if (v == "runner") {
@@ -794,8 +787,8 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return ""
     }
 
-    # A suite segment naming no file claims its run, normalised; LAST_KIND says which the budget compares: a `file`
-    # to `suites_allowed=`, a `run` to `re_executes=`.
+    # A suite segment naming no file claims its run, normalised; LAST_KIND says what the segment names: a `file`,
+    # a door call `only`, or a `run` naming no file.
     function classify_argv(s,   c) {
       LAST_RUN = cmdnorm_run(s)
       c = classify_argv_read(s)
@@ -1045,49 +1038,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
     }
 
-    # ---------- 7. the loop header as the lines to run ----------
-    # What a literal `for` loop would have run: one `bash <path>` per suite reading, none for a body that assigns
-    # V. Called before expand_all, so FOK still means every word is literal.
-    function loop_lines(k, sg,   i, j, f, V, W, nw, X, Y, nx, nn, x, y, hit, over, t, seen, RE) {
-      for (f = 1; f <= NF; f++)
-        for (j = FSTART[f] + 1; j < FEND[f] && j <= k; j++) if (assigns(sg[j], FVAR[f])) { RE[f] = 1; break }
-      for (i = 1; i <= k; i++) {
-        if (index(sg[i], "$") == 0) continue
-        nx = 1; X[1] = sg[i]; hit = 0; over = 0
-        for (f = 1; f <= NF; f++) {
-          if (!FOK[f] || FSTART[f] >= i || i >= FEND[f]) continue
-          V = FVAR[f]
-          if (!index(X[1], "$" V) && !index(X[1], "${" V "}")) continue
-          if (f in RE) { over = 1; break }
-          nw = split(FWORDS[f], W, " ")
-          if (nx * nw > 64) { over = 1; break }
-          nn = 0
-          for (x = 1; x <= nx; x++) for (y = 1; y <= nw; y++) Y[++nn] = subst(X[x], V, W[y])
-          nx = nn
-          for (x = 1; x <= nx; x++) X[x] = Y[x]
-          hit = 1
-        }
-        if (over || !hit) continue
-        for (x = 1; x <= nx; x++) {
-          LAST_TARGET = ""; LAST_KIND = ""; LAST_PATH = ""; VP_I = i
-          # A door loop body `tests/run.sh --only "$s.test.sh"` gives one door line per value.
-          if (class_seg(trim(X[x]), 0) == "suite" && LAST_KIND == "only") {
-            no = split(LAST_ONLY, ON, " ")
-            for (oj = 1; oj <= no; oj++) {
-              if (index(ON[oj], "$") || index(ON[oj], "`")) continue
-              t = LAST_PATH " --only " ON[oj]
-              if (!(t in seen)) { seen[t] = 1; print t }
-            }
-            continue
-          }
-          if (LAST_KIND != "file") continue
-          if (LAST_PATH == "" || index(LAST_PATH, "$") || index(LAST_PATH, "`")) continue
-          t = "bash " LAST_PATH
-          if (!(t in seen)) { seen[t] = 1; print t }
-        }
-      }
-    }
-
     { line[++nl] = $0 }
     END {
       out = ""; intag = 0; tag = ""
@@ -1170,8 +1120,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       compound_pass(k, seg)
       # What var_plain (section 6) reads: the top-level segments, and the one it is reading.
       VP_K = k; VP_UNSAFE = -1; VP_I = 0
-      # mode=looplines: cmd_suite_loop_lines, before expand_all.
-      if (mode == "looplines") { loop_lines(k, seg); exit }
       expand_all(k, seg, out)
       # mode=place: cmd_place.
       if (mode == "place") pl_walk(k, seg)
@@ -1261,12 +1209,6 @@ cmd_unwrap_head() {  # <command> -> the command reduced to what argv[0] reads
   printf '%s' "${1-}" | _cmd_class_awk head
 }
 
-cmd_run_norm() {  # <command> -> the run it makes: trailing redirections, tee and || true off
-  printf '%s' "${1-}" | awk "$CMD_RUN_NORM_AWK"'
-    { a[++n] = $0 }
-    END { s = ""; for (i = 1; i <= n; i++) s = s (i > 1 ? "\n" : "") a[i]; printf "%s", cmdnorm_run(s) }'
-}
-
 # ---------- WHAT A COMMAND WRITES ----------
 # For the memory wall: the paths a command writes, resolved (redirect targets, tee, sed -i, touch, mkdir, ln, the
 # cp/mv destination). Home variables expand from the environment; a relative target joins the last cd of its
@@ -1290,7 +1232,7 @@ _CMD_WRITES_AWK='
     }
     # Words of one segment, dequoted, with a kind: W a word, R a write redirect, I an input redirect, D a
     # duplication. A quoted run is copied whole, never walked.
-    function wt_tok(s, W, K,   L, i, c, cur, n, st, nx, j, w, e, r) {
+    function wt_tok(s, W, K,   L, i, c, cur, n, st, k, e, r) {
       L = length(s); cur = ""; n = 0; st = 0
       for (i = 1; i <= L; i++) {
         c = substr(s, i, 1)
@@ -1299,34 +1241,18 @@ _CMD_WRITES_AWK='
           if (c == "\"" && index(r, "\\") > 0) r = wt_unesc(r)
           cur = cur r; st = 1; i = e; continue
         }
-        if (c == "\\") { i++; cur = cur substr(s, i, 1); continue }
+        if (c == "\\") { i++; cur = cur substr(s, i, 1); st = 1; continue }
         if (c == " " || c == "\t" || c == "\r" || c == "\n") {
           if (cur != "" || st) { W[++n] = cur; K[n] = "W" }
           cur = ""; st = 0; continue
         }
         if (c == ">" || (c == "&" && substr(s, i + 1, 1) == ">") || c == "<") {
-          if (c != "&" && cur ~ /^[0-9]+$/ && !st) cur = ""
+          k = redir_op(s, i, cur, st)
+          if (RDF != "") cur = ""
           if (cur != "" || st) { W[++n] = cur; K[n] = "W" }
           cur = ""; st = 0
-          nx = substr(s, i + 1, 1)
-          if (c == "<") {
-            if (nx == ">") { W[++n] = "<>"; K[n] = "R"; i++; continue }
-            if (nx == "&") { i++; while (substr(s, i + 1, 1) ~ /[0-9-]/) i++; W[++n] = "<&"; K[n] = "D"; continue }
-            if (nx == "<") { i++; if (substr(s, i + 1, 1) == "<" || substr(s, i + 1, 1) == "-") i++; W[++n] = "<<"; K[n] = "I"; continue }
-            W[++n] = "<"; K[n] = "I"; continue
-          }
-          if (c == "&") i++
-          nx = substr(s, i + 1, 1)
-          if (nx == ">" || nx == "|") { i++; nx = substr(s, i + 1, 1) }
-          if (nx == "(") { W[++n] = ">("; K[n] = "I"; continue }
-          if (nx == "&" && c != "&") {
-            j = i + 2; w = ""
-            while (j <= L && substr(s, j, 1) ~ /[0-9]/) { w = w substr(s, j, 1); j++ }
-            if (w == "" && substr(s, j, 1) == "-") { w = "-"; j++ }
-            if (w != "") { i = j - 1; W[++n] = ">&"; K[n] = "D"; continue }
-            i++
-          }
-          W[++n] = ">"; K[n] = "R"; continue
+          if (!k) { W[++n] = c "("; K[n] = "I"; continue }
+          i += k - 1; W[++n] = RDO; K[n] = (RDK == "c" ? "D" : (RDO ~ />/ ? "R" : "I")); continue
         }
         cur = cur c
       }
@@ -1457,21 +1383,15 @@ _CMD_WRITES_AWK='
       WGS[d, g] = 1; WGC[d, g] = wt_gcwd(d, WGP[d, g])
       return WGC[d, g]
     }
-    # Every segment of s, the segmentation globals copied first. A segment ending in `>` closed by `|` is `>|`,
-    # read joined to the next.
-    function wt_run(s, cwd, depth,   k, sg, i, j, x, g, ng, c) {
+    # Every segment of s, the segmentation globals copied first.
+    function wt_run(s, cwd, depth,   k, sg, i, x, g, ng, c) {
       k = segments(s, sg); ng = GID_N
       if (depth == 0) { compound_pass(k, sg); expand_all(k, sg, s) }
-      j = 0
       for (i = 1; i <= k; i++) {
-        j++; WG[depth, j] = SEGGRP[i]; WSK[depth, j] = SEPKIND[i]; WRAW[depth, j] = sg[i]
-        if (i < k && SEPKIND[i] == "|" && substr(sg[i], length(sg[i]), 1) == ">") {
-          WNX[depth, j] = 1; WX[depth, j, 1] = sg[i] sg[i + 1]; WSK[depth, j] = SEPKIND[i + 1]; WRAW[depth, j] = sg[i] sg[i + 1]; i++; continue
-        }
-        WNX[depth, j] = (depth == 0 ? NX[i] : 1)
-        for (x = 1; x <= WNX[depth, j]; x++) WX[depth, j, x] = (depth == 0 ? XT[i, x] : sg[i])
+        WG[depth, i] = SEGGRP[i]; WSK[depth, i] = SEPKIND[i]; WRAW[depth, i] = sg[i]
+        WNX[depth, i] = (depth == 0 ? NX[i] : 1)
+        for (x = 1; x <= WNX[depth, i]; x++) WX[depth, i, x] = (depth == 0 ? XT[i, x] : sg[i])
       }
-      k = j
       for (g = 0; g <= ng; g++) { delete WGS[depth, g]; WGP[depth, g] = GPAR[g]; FXN[depth, g] = 1; FXX[depth, g] = "" }
       WGS[depth, 0] = 1; WGC[depth, 0] = cwd
       if (FX) { if (fx_text(s, depth, k)) return; FXLP[depth] = (s ~ /(^|[^A-Za-z0-9_])(for|while|until|select)[ \t]/) }
@@ -1635,13 +1555,14 @@ _CMD_EFFECTS_AWK='
       if (index("/" d "/", "/../") && index("/" cwd "/", "/../")) { fx_unk("a second cd through ..: the shell may fold each one either way", t); return FX_LOST }
       return (cwd == "" ? d : cwd "/" d)
     }
-    function fx_shell(B, m, cwd, depth, t,   j, c) {
+    function fx_shell(B, m, cwd, depth, t,   j, c, k) {
       c = 0
-      for (j = 2; j <= m && B[j] ~ /^[-+]./ && B[j] != "--"; j++) {
-        if (B[j] ~ /^-[A-Za-z]*c[A-Za-z]*$/) c = 1
-        else if (B[j] ~ /^[-+][oO]$/ || B[j] == "--rcfile" || B[j] == "--init-file") j++
+      for (j = 2; j <= m && B[j] ~ /^[-+]./; j++) {
+        k = shell_opt(B[j])
+        if (k == 3) { j++; break }
+        if (k >= 2) c = 1
+        if (k % 2) j++
       }
-      if (j <= m && B[j] == "--") j++
       if (!c) { fx_unk("a shell reading a script, stdin or a heredoc: " B[1], t); return }
       if (j > m) return
       if (depth >= 2) { fx_unk("a third nested shell: the reader stops at two", t); return }
@@ -1886,7 +1807,7 @@ _CMD_EFFECTS_AWK='
       if (b == "for" || b == "select" || b == "case" || b == "exit" || b == "return") return cwd
       # Every table below holds names, compared folded; the lines above read as typed.
       bt = b; b = cmd_word_fold(b); B[1] = b
-      if (b ~ /^(ba|z|k|da)?sh$/) { fx_shell(B, m, cwd, depth, t); return cwd }
+      if (list_has(b, ENVIRON["GIT_ARGV_SHELLS"])) { fx_shell(B, m, cwd, depth, t); return cwd }
       if (b == "git") { fx_git(B, m, t, cwd); return cwd }
       if (b == "find") { fx_find(B, m, cwd, t); return cwd }
       if (b in FX_READ) {
@@ -1914,7 +1835,7 @@ _CMD_EFFECTS_AWK='
       if (b == "eval") { fx_unk("eval runs text the reader does not read", t); return cwd }
       if (b == "source" || b == ".") { fx_unk("source runs a file the reader does not read", t); return cwd }
       if (b == "xargs") { fx_unk("xargs takes its targets from stdin", t); return cwd }
-      if (b ~ /^(python[0-9.]*|perl[0-9.]*|ruby|node|nodejs|deno|bun|php|lua|rscript|osascript|tclsh|pwsh|awk|gawk|mawk|nawk)$/) {
+      if (list_has(b, ENVIRON["GIT_ARGV_INTERPS"])) {
         fx_unk("an interpreter body or a heredoc fed to one: " bt, t); return cwd
       }
       fx_unk("not a known reader or writer: " bt, t)
@@ -1933,7 +1854,7 @@ _CMD_EFFECTS_STUBS='
     function fx_flush() { }
 '
 
-# ---------- 8. placement: where a command runs ----------
+# ---------- 7. placement: where a command runs ----------
 # The reading behind lib/placement.sh `cmd_place`, which states the contract; pasted into mode=place alone. No
 # apostrophe may appear in this text.
 _CMD_PLACE_AWK='
@@ -2083,7 +2004,7 @@ cmd_expect() {
 
 cmd_suite_claims() {  # <command> [<repo root>] [<cwd>] -> "<kind>\t<target>\t<run>" per suite-class segment
   # `file` carries the suite basename, `run` the collapsed command of a suite naming no file (`pytest`), `only` a
-  # suite named through the door; each with its run, for `suites_allowed=` and `re_executes=` in lib/walls.sh.
+  # suite named through the door; each with its run, for the suite wall in lib/walls.sh.
   # With a root, file and only claims are scoped to <root>/tests/<basename> by shape, never stat'd, and a script
   # operand under the root is opened and read; `<cwd>` places a relative one. A `$` token and the cd-licensed
   # basename stay named, since the guard refuses both. The closing `split` line is the stamp's, not a claim.
@@ -2101,7 +2022,7 @@ cmd_suite_claims() {  # <command> [<repo root>] [<cwd>] -> "<kind>\t<target>\t<r
 }
 
 cmd_claim_scope() {  # <repo root> <basename> <path> -> rc 0 its tests/<basename>; 1 a path elsewhere; 2 no path to place
-  # rc 2 is a `$`, a backtick or a bare basename: the budget keeps the claim, and the stamp clears no red for it.
+  # rc 2 is a `$`, a backtick or a bare basename: the claim is kept, and the stamp clears no red for it.
   case "${3-}" in
     *'$'*|*'`'*) return 2 ;;
     */*) : ;;
@@ -2111,11 +2032,6 @@ cmd_claim_scope() {  # <repo root> <basename> <path> -> rc 0 its tests/<basename
     /*) [ "$3" = "$1/tests/$2" ] ;;
     *)  [ "$1/${3#./}" = "$1/tests/$2" ] ;;
   esac
-}
-
-cmd_suite_loop_lines() {  # <command> -> one `bash <path>` line per suite a literal loop header names
-  # What the unexpanded-name refusal prints: the literal header words put into the path the body runs.
-  printf '%s' "${1-}" | _cmd_class_awk looplines
 }
 
 # The class of the command from its `cmd_class_lines`, by priority, assigned to CMD_CLASS_PICKED: no fork. `case`

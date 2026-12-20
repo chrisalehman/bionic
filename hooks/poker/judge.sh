@@ -32,7 +32,7 @@ cur8_unruled() {
 # cur8_awaiting_line -> the printf format of the line for an unruled row awaiting its person, %s the criterion. The
 # release approval card (card.sh `_card_settles`) reads this function from this file to settle it by these words.
 cur8_awaiting_line() {
-  printf '%s' "bionic: commit refused — %s awaits its person's confirmation (it is proved; its person confirms it at release: reply <n> confirm, <n> being the decision the release approval card gives it)"
+  printf '%s' "bionic: commit refused — %s awaits its person's confirmation (it is proved; its person confirms it: session-poker.sh approve <criterion>)"
 }
 
 # cur8_unruled_line <AC> -> the refusal's line for an unruled row: `cur8_awaiting_line` for an id in PV_AWAIT8, else
@@ -64,13 +64,13 @@ cover_basis() {
 # order clause (empty with no release row), what is missing, and the working head. card.sh `_card_settles` reads this
 # function from this file, so a rewording changes both. A percent sign in it is written as two.
 cur8_unapproved_line() {
-  printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the user's word for the working head %s is approve release. The plan is unchanged."
+  printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the working head %s is approved by release <version>. The plan is unchanged."
 }
 
 # cur8_stale_line -> the printf format of `current 8`'s refusal when code or a release-set file landed past the approved
 # head; its two %s are the working head and the approved one. Read by the card as `cur8_unapproved_line` is.
 cur8_stale_line() {
-  printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (approve release). The plan is unchanged."
+  printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (release <version>). The plan is unchanged."
 }
 
 # cur8_release_holds <approved head> <working head> -> 0 when the approval covers the working head: the same head, or
@@ -142,7 +142,7 @@ cur7_judge() {
   fi
   for ac in $unruled; do printf '%s\n' "$(cur8_unruled_line "$ac")" >&2; done
   if [ "$rc" -eq 0 ]; then
-    die "current: 8 waits on a ruling of each row above; settle each on the release approval card, or waive it on the person's answer to its ask with waive <AC>. The plan is unchanged."
+    die "current: 8 waits on a ruling of each row above; settle each on the release approval card, or waive it: waive <AC> --why '<why>', which asks the person. The plan is unchanged."
     exit 1
   fi
   if [ "$rc" -eq 2 ]; then
@@ -150,11 +150,6 @@ cur7_judge() {
     [ -z "$err" ] || printf '%s\n' "$err" >&2
     [ -z "$out" ] || printf '%s\n' "$out" >&2
     exit 1
-  fi
-  # facts_state knows no step: its unproved regression line names the release card's reply, which at 7 cannot exist yet.
-  if [ "$step" = 7 ]; then
-    out="$(printf '%s\n' "$out" | awk -F'\t' -v OFS='\t' -v x="$(proof_unproved_needs "$PV_PLAN" "$PV_REPO" "$PV_HEAD8" 7)" \
-      '$1 == "regression" && $2 == "unproved" && NF == 4 { $4 = x } { print }')"
   fi
   die "REFUSED — current: $step is admitted only when every fact the run owes holds at the working head $PV_HEAD8, and these do not (facts_state):"
   # Under each `review <q> … uncovered <a>..<b>` line go the `cover <sha> <basis>` lines that say why.
@@ -173,7 +168,7 @@ COVER_LINE
   done <<COVER_JUDGED
 $(printf '%s\n' "$out" | awk -F'\t' '$NF != "covered"')
 COVER_JUDGED
-  die "Take the review or the regression run each line names and record it with proof-add, or have the user waive a question, their answer to its ask, with waive <question>; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
+  die "Take the review or the regression run each line names and record it with proof-add, or waive a question: waive <question> --why '<why>', which asks the person; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
   exit 1
 }
 

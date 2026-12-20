@@ -38,7 +38,9 @@ export BIONIC_VERB_LOG="$WORLD_ROOT/verbs.log"
 _world_cleanup() {
   [ -n "${WORLD_ROOT:-}" ] || return 0
   case "$WORLD_ROOT" in
-    */world.*) chmod -R u+rwX "$WORLD_ROOT" 2>/dev/null; rm -rf "$WORLD_ROOT" ;;
+    */world.*)  # what it started ends first, in any order of traps
+      [ ! -f "$WORLD_ROOT/pids" ] || own_end -TERM $(cat "$WORLD_ROOT/pids")
+      world_end_followers "$WORLD_ROOT"; chmod -R u+rwX "$WORLD_ROOT" 2>/dev/null; rm -rf "$WORLD_ROOT" ;;
   esac
 }
 
@@ -175,6 +177,38 @@ world_suite() (
   chmod +x "tests/$file"
   printf '%s/tests/%s' "$(pwd -P)" "$file"
 )
+
+# world_followers <root> — prints the pid of each follower (a `follow_run` process) whose command line names a path under
+# <root>: the plan it follows, in its command line, ties it to the world. The pattern is two words so the awk
+# process listing itself is not read as one.
+world_followers() {
+  local r
+  r="$(cd "${1:-/nonexistent}" 2>/dev/null && pwd -P)" || return 0
+  ps -axo pid=,command= 2>/dev/null | awk -v r="$r/" 'index($0, "follow" "_run") && index($0, r) { print $1 }'
+}
+
+# world_cwds <root> — the pid of each process standing under <root>; world_gone <root> — none does.
+world_cwds() {
+  local r
+  r="$(cd "${1:-/nonexistent}" 2>/dev/null && pwd -P)" || return 0
+  lsof -a -d cwd -Fpn 2>/dev/null | awk -v r="$r/" '/^p/ { p = substr($0, 2) } /^n/ && index(substr($0, 2) "/", r) == 1 { print p }'
+}
+world_gone() { [ -z "$(world_cwds "$1")" ]; }
+
+# world_end_followers <root> — ends every follower of <root> and returns once none is alive: TERM first, which the follower
+# answers by ending its run and dropping its lock and queue place, KILL for one still up after five seconds.
+world_end_followers() {
+  local pids i=0
+  pids="$(world_followers "${1:-}")"
+  [ -n "$pids" ] || return 0
+  # shellcheck disable=SC2086
+  kill -TERM $pids 2>/dev/null
+  while [ -n "$(world_followers "$1")" ] && [ "$i" -lt 100 ]; do i=$((i + 1)); sleep 0.05; done
+  pids="$(world_followers "$1")"
+  # shellcheck disable=SC2086
+  [ -z "$pids" ] || kill -KILL $pids 2>/dev/null
+  return 0
+}
 
 world_verbs() {
   : >> "$BIONIC_VERB_LOG" || return 1

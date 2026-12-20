@@ -25,9 +25,9 @@ reach no one. Send it, then stop.
 
 ## Output contract
 
-- Report in the record form your checks give.
+- Before you report, run `bash <plugin-root>/hooks/session-poker.sh record-check <record> <question>` on each record; it writes nothing and says what to fix.
 - Never commit.
-- A finding held from an earlier pass takes a line `restates: <n> <record>#<m>`; one that refutes a criterion, `refutes: <n> <criterion>`.
+- A question read again adds a range to the same record, from where the last ended. The newest range gives the result and the findings, so write again, under its number, each earlier finding you still hold.
 - You write one record per question you are dealt, through the shell, and no other file; unsent, the wave gates on nothing.
 
 <!-- BRIEF-SCAFFOLD-READER-BEGIN -->
@@ -39,8 +39,6 @@ Cadence: that interval.
 Done marker: write it after the report.
 Subprocess claim: the process main watches.
 Files: the only paths you may write.
-Suites: the only suites you may run.
-Re-executes: the only other runs you may make.
 Questions: yours to answer.
 Row: your plan row.
 Lands-by: last act, foreground, from your tree: `bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds under your Bash timeout>`; it answers QUEUED (queued, not landed): report, stop; a return comes by message with reason and log: fix, say ready again. A suite or `ready` call the tool backgrounds gets a foreground until-loop on its output file until it ends, never a turn end.

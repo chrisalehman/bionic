@@ -7,7 +7,7 @@
 # `value` (`key=value` lines), `list` (facts) or `raw` (the log's own lines, read before any fold). An unknown question, no plan or a missing argument exits 2. bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-_READER_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
+case "${BASH_SOURCE[0]}" in */*) _READER_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _READER_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
 . "$_READER_LIB_DIR/fields.sh"
 # The checks that ran late, which are no act by hand.
@@ -210,14 +210,14 @@ reader_overlay() {
 }
 
 # A command holds only the facts its readers ask for: one stop, room and late-turn count, a run by its log and head, a
-# ruling, born or width line that first sets a field; the kept folds read every line.
+# ruling, born or answer line that first sets a field; the kept folds read every line.
 READER_HOLD_IDS="run=log,head,key,tree,landing,request, stop= room="
 _READER_FILL_AWK='
   { RB += length($0) + 1; if (cp != "") print > cp; E = line_kv("ev"); T = line_kv("at"); J = 0 }
   E == "run" { RN++ }
   E == "hand" && line_kv("what") ~ '"$READER_LATE"' { LN++ }
   E == "run" && (line_kv("log") line_kv("kind") ~ /regression|point/ || line_kv("answers") line_kv("point") != "") { J = 1 }
-  E ~ /^(ruling|dispatch|decision|born|unborn|width)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "width" ? "key" : "row"
+  E ~ /^(ruling|dispatch|decision|born|unborn|answer)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "answer" ? "key" : "row"
     X = E SUBSEP f "=" line_kv(f); J = !(X in OS); if (J) { OS[X] = 1; FV[X, f] = line_kv(f) }
     if (E !~ /^(dispatch|decision|unborn)$/ && first_add(X, 3) ~ /,(recorded|pushed|shown)(,|$)/) J = 1 }
   E == "run" && !J { V = line_kv("log"); sub(/.*\//, "", V); sub(/[.]log$/, "", V); sub(/-[0-9]+$/, "", V); B = (V in RF_RUN) ? RF_RUN[V] : ""
@@ -418,7 +418,7 @@ _READER_STATE_AWK='
         else if (sg(Y, "head") == sC) ss(Y, "head", sg(Y, "was")) } }
     if (sE == "returned" && sY != "") { se(sK, "checks"); sx(sK, "returns", sU "-"); sc(sK, "why log") }
     if (sE ~ /^(returned|published)$/) { sdel("seen|row=" sR "|"); if (sY != "") { ss(sK, "open", ""); ss(sK, "close", sE); ss(sK, "closed", sT); delete SA["told|row=" sR] } }
-    if (sE == "published") { if (vf("kind") ~ /^(queue|hand|git)$/ && sR != "" && sU >= 0) { st("landed"); sland(sK); sdel("one|of=width|"); ss(sK, "oc", ""); ss(sK, "hc", "")
+    if (sE == "published") { if (vf("kind") ~ /^(queue|hand|git)$/ && sR != "" && sU >= 0) { st("landed"); sland(sK); ss(sK, "oc", ""); ss(sK, "hc", "")
         if (vf("kind") == "hand") { st("landed.hand"); sn("\001hand|n=" SLN "|" $2 "|" sh) } }
       X = "pub|" (sR != "" ? "row=" sR : "part=" vf("part")); W = sg(X, "first"); if (W == "" && vf("kind") != "") W = sT; sn(X); SA[X] = X "|first=" W "|n=" SLN "|" sh
       if (sZ != "") { se(sK, "checks"); for (i = split("runs width vr ran gates checks returns first", F, " "); i; i--) ss(sK, F[i], ""); ss(sK, "landed", sC) } }
@@ -452,7 +452,7 @@ _READER_STATE_AWK='
     if (sE == "finding") { st("finding"); sn(X = "\001finding|ref=" (R = vf("ref"))); W = vf("to")
       ss(X, "state", W == "fixed" ? "fixed" : W ~ /^defer/ ? "deferred" : "open"); if (sg(X, "stated") == "") ss(X, "stated", sT); sc(X, "to severity reach title by row", 1)
       if (vf("stated") != "") ss(X, "said", vf("stated")); if (W == "deferred" || W == "defer" && vf("severity") != "") ss(X, "deferred", 1)
-      if (M = vf("by") != "" && sT ~ /^[0-9][0-9][0-9][0-9]-/ && (W == "fixed" ? sR ~ /^T[0-9]+$/ : W ~ /^(defer|fix)$/ && vf("words") != "" && vf("why") != "")) {
+      if (M = vf("by") != "" && sT ~ /^[0-9][0-9][0-9][0-9]-/ && (W == "fixed" ? sR ~ /^T[0-9]+$/ : W ~ /^(defer|fix)$/)) {
         for (i = split("to by words why row", F, " "); i; i--) ss(X, "m" F[i], vf(F[i])); ss(X, "mat", sT) }
       if (W != "" && W != "deferred") { if ((V = sg(X, "xto")) ~ /^(fixed|carried)$/) stk(sg(X, "xrow"), "settled", R ":" V); if (W ~ /^(fixed|carried)$/ && vf("by") != "landing") stk(sR, "settled", R ":" W, 1)
         ss(X, "xto", W); ss(X, "xrow", sR) }
@@ -467,7 +467,7 @@ _READER_STATE_AWK='
       sn(X = "last|of=decision"); V = vf("d"); W = vf("entry"); sub(/^D/, "", V); sub(/^[^0-9]*/, "", W)
       if (V ~ /^[0-9]+$/ && V + 0 >= substr(sg(X, "d"), 2) + 0) ss(X, "d", "D" V); if (W ~ /^[0-9]+$/ && W + 0 >= sg(X, "entry") + 0) ss(X, "entry", W) }
     if (sE == "ruling" && ("\001ruling|id=" vf("id")) in SA) return
-    if (sE ~ /^(ruling|dispatch|born|unborn|width)$/) { F[1] = sE == "ruling" ? "id" : sE == "width" ? "key" : "row"
+    if (sE ~ /^(ruling|dispatch|born|unborn|answer)$/) { F[1] = sE == "ruling" ? "id" : sE == "answer" ? "key" : "row"
       sn(X = "one|of=" sE "|" F[1] "=" vf(F[1])); if (sE ~ /^(dispatch|unborn)$/) { W = sh; sub("[|]?" F[1] "=[^|]*", "", W); SA[X] = X (W == "" || substr(W, 1, 1) == "|" ? "" : "|") W }
       else { FV[X, F[1]] = vf(F[1]); first_add(X, 3); SA[X] = X first_rec(X) }
       if (sE == "ruling" && sg(X, "shown") != "") { W = "\001ruling|id=" vf("id"); sn(W); SA[W] = W substr(SA[X], length(X) + 1); delete SA[X] } }
@@ -551,8 +551,7 @@ _reader_answer() {  # <function> <plan> [args] -> its answer over those facts
     reader_q_step) _reader_hot_take "$_PROOF_RF_IX"; reader_v_step "$2"; printf '%s\n' "$READER_STEP"; return 0 ;;
     reader_q_approved) _reader_hot_take "$_PROOF_RF_IX"; reader_v_approved "$2" "${3:-}"; return ;;
   esac
-  ( reader_facts() { if [ "${2:-}" = - ]; then printf 'hot/v1\n%s\n' "$_PROOF_RF_IX"; elif [ -n "$_READER_AT_FILE" ]; then cat "$_READER_AT_FILE"
-      else printf '%s' "$_PROOF_FACTS"; fi; }
+  ( reader_facts() { if [ "${2:-}" = - ]; then printf 'hot/v1\n%s\n' "$_PROOF_RF_IX"; else proof_facts_read "$_READER_AT_FILE" "$_PROOF_FACTS"; fi; }
     "$@" )
 }
 
@@ -1031,18 +1030,36 @@ reader_q_cell() {  # <plan> <criterion> -> state= and by=; 1 not in the plan
 # `<criterion>\037<state>\037<by>\037<tier>\037<evidence>\037<auditor>\037<confirmed>\037<serves>`. A standing
 # approval, waiver or passing proof naming it discharges it; an untimed proof displaces no timed waiver, an approval
 # only what nothing else does. auditor: an untimed proof `auditor=`, else its verdict (at <flag head>, CONFIRMED alone),
-# else the review, at <head>. 1 for none.
+# else the review, at <head>. A criterion whose Test cell names a section is met, as a proof, by the whole run's log at a
+# proven version that reads its file green while its suite holds the section there (lib/proof.sh `proof_suite_met`):
+# nothing is registered for it. 1 for none.
 reader_cells() {
-  local _rc_plan="$1" _rc_head="${2:-}" _rc_test _rc_facts _rc_flag="${3:-}"
+  local _rc_plan="$1" _rc_head="${2:-}" _rc_test _rc_facts _rc_flag="${3:-}" _rc_suite _rc_out
   _rc_test="$(plan_read_criteria "$_rc_plan" 2>/dev/null)" || _rc_test=""
   [ -n "$_rc_test" ] || return 1
   _rc_facts="$(reader_facts "$_rc_plan")" || return
-  printf 'E\n%s\nF\n%s\n' "$_rc_test" "$_rc_facts" | awk -F'|' -v h="$_rc_head" -v fh="$_rc_flag" "$_READER_AWK$(scale_tier_awk)"'
+  # The suite is read only when the fold asks for it: a criterion naming a section still waits beside a whole run's proof.
+  _rc_suite=""; case "$_rc_facts" in *kind=regression*) _rc_suite="?" ;; esac
+  _rc_out="$(_reader_cells_fold)" || return
+  if [ "$_rc_out" = $'\034need' ]; then
+    _rc_suite=""; ! bionic_need proof.sh proof_suite_met || _rc_suite="$(proof_suite_met "$_rc_plan")"
+    _rc_out="$(_reader_cells_fold)" || return
+  fi
+  [ -z "$_rc_out" ] || printf '%s\n' "$_rc_out"
+}
+_reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034need line when the suite must be read first
+  printf 'E\n%s\nM\n%s\nF\n%s\n' "$_rc_test" "$_rc_suite" "$_rc_facts" | awk -F'|' -v h="$_rc_head" -v fh="$_rc_flag" "$_READER_AWK$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
     function cell(s, k,   n, i, c) { n = split(s, c, "\t"); for (i = 1; i <= n; i++) if (index(c[i], k "=") == 1) return substr(c[i], length(k) + 2); return "" }
-    $0 == "E" || $0 == "F" { part = $0; next }
+    $0 == "E" || $0 == "M" || $0 == "F" { part = $0; next }
     $0 == "" { next }
-    part == "E" { c = cell($0, "criterion"); if (c == "" || (c in seen)) next; seen[c] = 1; ord[++n] = c; tier[c] = tier_of(cell($0, "test-type")); req[c] = cell($0, "requirement"); next }
+    part == "E" { c = cell($0, "criterion"); if (c == "" || (c in seen)) next; seen[c] = 1; ord[++n] = c; tier[c] = tier_of(cell($0, "test-type")); req[c] = cell($0, "requirement")
+      if (test_named(cell($0, "test"))) { tf[c] = TN_FILE; tt[c] = TN_TITLE }; next }
+    part == "M" && $0 == "?" { probe = 1; next }
+    part == "M" { split($0, m, "\t")
+      if (m[1] == "V") slog = m[3]; else if (m[1] == "G") green[m[2]] = 1; else if (m[1] == "S") { sec[m[2], m[3]] = 1; sec[m[2], section_key(m[3])] = 1 }
+      next }
     { e = ev(); c = (e == "approval") ? line_kv("key") : line_kv("ac") }
+    e == "proof" && line_kv("kind") == "regression" { whole = 1 }
     e == "proof" && line_kv("kind") == "review" && line_kv("question") == "evidence" && h != "" && line_kv("head") == h { review = (line_kv("result") == "pass") ? "CONFIRMED" : "REFUTED" }
     c == "" || !(c in seen) { next }
     e == "proof" && line_kv("kind") == "verdict" { x = line_kv("head"); v = line_kv("verdict")
@@ -1053,8 +1070,10 @@ reader_cells() {
     e == "waiver" || e == "proof" && line_kv("rc") ~ /^0?$/ && line_kv("result") != "fail" {
       by[c] = e; ev_[c] = line_kv("evidence"); aud[c] = line_kv("auditor"); at_[c] = line_kv("at") }
     END {
+      if (probe && whole) for (i = 1; i <= n; i++) { c = ord[i]; if (tf[c] != "" && (by[c] == "" || by[c] == "approval")) { print "\034need"; exit } }
       for (i = 1; i <= n; i++) {
-        c = ord[i]; b = by[c]
+        c = ord[i]; b = by[c]; f = tf[c]; sub(/.*\//, "", f)
+        if ((b == "" || b == "approval") && slog != "" && (f in green) && ((tf[c], tt[c]) in sec)) { b = "proof"; ev_[c] = slog; aud[c] = "" }
         ev1 = (b == "proof" || b == "waiver") ? ev_[c] : ""; a = (b == "proof" && at_[c] == "" && aud[c] != "") ? aud[c] : (c in vd) ? vd[c] : review
         print c "\037" (b == "" ? "pending" : "discharged") "\037" b "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c]
       }

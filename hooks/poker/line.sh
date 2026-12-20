@@ -25,12 +25,11 @@ row_writer() {  # <roster> <plan> <row> <agent cell>
 #   - its artifact: the `## Tasks` artifact cell, else the one record under `<docs-root>/record/` its Files name (not a
 #     `.progress.md` or `assumptions.md`); it exists, is no symbolic link and lies under `record/`. None or several is
 #     refused, naming the cell to edit;
-#   - a row that owes a registration has it (walk, regression, review proof naming the record);
+#   - a row that owes a registration has it (walk, review proof naming the record);
 #   - the working head reads as a commit;
 #   - no ruling for the row's writer is unread.
 deliver_check() {
   local row kind files wt status art docs drel abs real rel e n=0 cands="" call fix wb head sid roster rulings live lrc pl
-  local st sn
   call="bash $HOOK_DIR/session-poker.sh"
   poker_need proof.sh proof_branch_head tick; poker_need plan-read.sh plan_walk_rows tick
   row="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v id="$PV_ID" '$1 == id { print; exit }')"
@@ -153,13 +152,10 @@ DELIVER_FILES
       exit 2
     fi
   fi
-  if [ "$kind" = test ]; then
-    st="$(proof_stands "$PV_PLAN" "$PV_REPO" "$head" 2>/dev/null)" || st=""
-    sn="$(printf '%s\n' "$st" | awk -F'\t' '{ print $3; exit }')"; st="${st%%$'\t'*}"
-    if [ "$st" != covered ] && { [ "$st" != red ] || [ "$sn" != 0 ]; }; then
-      die "REFUSED — $PV_ID is a regression row and no whole run's proof stands at the working head ${head:0:12} (state ${st:-unread}); register the run: $call proof-add regression <its log>, and the next tick lands it."
-      exit 2
-    fi
+  # A check task waits on proven (`units_state`): its landing waits for a whole run's result at the working head.
+  if [ "$kind" = test ] && ! units_proven "$PV_PLAN" "$PV_REPO" "$head"; then
+    die "REFUSED — $PV_ID waits on proven: no whole run's proof stands at the working head ${head:0:12} (state ${UNITS_PROVEN_ST:-unread}); the follower brings it, or register a run: $call proof-add regression <its log>, and the next tick lands it."
+    exit 2
   fi
   # An integrate row lands with the entry's reviews rendered: its pull request would never carry a part rendered
   # after it. Nothing to render holds nothing back.
@@ -577,11 +573,12 @@ poker_verb_reviews_part() {
   exit 0
 }
 
-# publish pushes the bound run's working branch to `origin`, opens its pull request against the integration branch
-# with gh, and records `part=pr url= branch= commit= base= by=publish` in the run's log (`reader <plan> pr`).
-# The consent is the release approval at the working head: refused, exit 1, nothing pushed. A refused summary exits 2
-# before the push. A request the log holds at this head, branch and base exits 0; at a new head the branch is pushed
-# and the request kept, a new event at the same address.
+# release <version> approves the release at the working head, pushes the working branch to `origin` and opens its pull
+# request against the integration branch with gh: one act, so one prompt asks all three. It records the approval
+# (`approval key=release head= version=`) unless one holds for the head, then `part=pr url= branch= commit= base= by=publish`
+# (`reader <plan> pr`). Every refusal comes before anything is written: a version the plan does not name, an unproven
+# version, a failing review or an unread change exit 1; a refused summary exits 2. A request the log holds at this
+# head, branch and base exits 0; at a new head the branch is pushed and the request kept.
 # A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
 # Its host calls are host_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
@@ -590,8 +587,8 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   local key cause
   key="$(line_ask_key pr "$1")"
   cause="$(printf '%s' "$4" | tr '\n\r\t|' '    ' | sed 's/  */ /g; s/^ //; s/ $//')"
-  proof_owed open --answers - "$key" "publish: the pull request" "publish of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
-  die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
+  proof_owed open --answers - "$key" "release: the pull request" "release of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
+  die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh release $RL_VER"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
 publish_push() {
@@ -609,70 +606,79 @@ publish_account() {
   host_account "$PV_REPO" push
   case $? in
     0) ;;
-    3) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and origin's push address $HOST_WHY is not https://github.com/, so a push as $HOST_ACCOUNT cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    3) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and origin's push address $HOST_WHY is not https://github.com/, so a push as $HOST_ACCOUNT cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
        exit 2 ;;
-    *) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and gh gave no token for it: $HOST_WHY. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    *) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and gh gave no token for it: $HOST_WHY. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
        exit 2 ;;
   esac
 }
-poker_verb_publish() {
-  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft
-  plan_verb_open publish
+release_approve() {  # <head> <version>
+  approval_who
+  proof_approval_event "$PV_PLAN" release "by=$AP_WHO" "head=$1" "said=release $2" "version=$2" \
+    || poker_unwritten "the release approval in the run's log of $PV_PLAN; nothing was pushed" release
+  proof_owed close approve:release release
+}
+poker_verb_release() {
+  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver
+  plan_verb_open release
   if bionic_need plan-read.sh plan_shape_faults && out="$(plan_shape_faults "$PV_PLAN")"; then
-    die "REFUSED — the plan breaks the rules its write is held to, so nothing was pushed:"$'\n'"${out//$'\t'/: }"$'\n'"Repair each part named, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    die "REFUSED — the plan breaks the rules its write is held to, so nothing was pushed:"$'\n'"${out//$'\t'/: }"$'\n'"Repair each part named, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 2
   fi
   { _line_load_proof && declare -F proof_approved_head >/dev/null 2>&1 && _proof_reader_load \
     && declare -F reader_q_pr >/dev/null 2>&1 && bionic_need host.sh host_account; } \
-    || poker_unloaded "lib/proof.sh, lib/reader.sh or lib/host.sh" publish
+    || poker_unloaded "lib/proof.sh, lib/reader.sh or lib/host.sh" release
+  ver="$(plan_frontmatter_get "$PV_PLAN" release)"
+  if [ -z "$ver" ] || [ "$ver" != "$RL_VER" ]; then
+    die "REFUSED — release $RL_VER names a version the plan does not: its release: is ${ver:-none}, and the prompt asked the person about the version it names. Nothing was written, pushed or opened. Fix: bash $HOOK_DIR/session-poker.sh release ${ver:-<the version, once the plan names it>}"
+    exit 1
+  fi
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
   if [ -z "$wb" ]; then
-    die "REFUSED — the plan's header names no working-branch:, and publish opens the working branch's request against the integration branch. Nothing was pushed. Add it to the header, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    die "REFUSED — the plan's header names no working-branch:, and release opens the working branch's request against the integration branch. Nothing was pushed. Add it to the header, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 2
   fi
   if [ -z "$base" ]; then
-    die "REFUSED — the plan's header names no integration-branch:, and publish opens the working branch's request against the integration branch. Nothing was pushed. Add it to the header, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    die "REFUSED — the plan's header names no integration-branch:, and release opens the working branch's request against the integration branch. Nothing was pushed. Add it to the header, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 2
   fi
   head="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || head=""
   if [ -z "$head" ]; then
-    die "REFUSED — the working branch $wb names no commit in $PV_REPO; nothing was pushed. Commit the work on it, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    die "REFUSED — the working branch $wb names no commit in $PV_REPO; nothing was pushed. Commit the work on it, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 2
   fi
   draft="$(pr_draft "$PV_REPO")"; rc=$?
   if [ "$rc" -eq 2 ]; then
-    die "REFUSED — .bionic/config.yaml says pr-draft: $draft, which is neither true nor false, so whether the request opens as a draft is not known. Nothing was pushed and no pull request was opened. Set it to true or false, or take it out, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    die "REFUSED — .bionic/config.yaml says pr-draft: $draft, which is neither true nor false, so whether the request opens as a draft is not known. Nothing was pushed and no pull request was opened. Set it to true or false, or take it out, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 2
   fi
   draft=""; [ "$rc" -ne 0 ] || draft=--draft
-  # The consent, first: nothing below it runs without the approval at this head.
+  # The person's yes to this prompt is the approval; one of this version kept for the head is not written again.
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)"; rc=$?
-  [ "$rc" -ne 2 ] || poker_fold_unread publish
-  if [ -z "$ah" ]; then
-    die "REFUSED — publish leaves the machine at the head the user approved for release, and no approved: release line names a head; the user's word for the working head ${head:0:12} is recorded with bash $HOOK_DIR/session-poker.sh approve release. Nothing was pushed and no pull request was opened."
-    exit 1
-  fi
-  if ! cur8_release_holds "$ah" "$head"; then
-    die "REFUSED — publish leaves the machine at the head the user approved for release: the working head ${head:0:12} is not the approved head ${ah:0:12}, and a commit past it is code or a release-set file. Have the user approve this head, recorded with bash $HOOK_DIR/session-poker.sh approve release, or, for lines of this release's entry they asked for, bash $HOOK_DIR/session-poker.sh correction. Nothing was pushed and no pull request was opened."
+  [ "$rc" -ne 2 ] || poker_fold_unread release
+  [ -n "$ah" ] && cur8_release_holds "$ah" "$head" && [ "$(line_release_version "$PV_PLAN")" = "$ver" ] || ah=""
+  if out="$(proof_unproven "$PV_PLAN" "$PV_REPO" "$head")"; then
+    die "REFUSED — a release is approved and leaves the machine only on a proven version: $out. Nothing was written, pushed or opened. Run again once it is proven: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 1
   fi
   # A review question failing at the head holds the request; only a passing reading or the person's waiver answers it.
   out="$(facts_reviews "$PV_PLAN" "$head" 2>/dev/null)"; rc=$?
-  [ "$rc" -ne 2 ] || poker_fold_unread publish
+  [ "$rc" -ne 2 ] || poker_fold_unread release
   out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "its fixes landed and no reading has passed over them" : "a finding of its newest reading stands") }')"
   if [ -n "$out" ]; then
-    die "REFUSED — the review question $out is failing at ${head:0:12}, so the request is not opened. Nothing was pushed and no pull request was opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or record the person's waiver: bash $HOOK_DIR/session-poker.sh waive <question>. Then run again: bash $HOOK_DIR/session-poker.sh publish"
+    die "REFUSED — the review question $out is failing at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or waive it, which asks the person: bash $HOOK_DIR/session-poker.sh waive <question> --why '<why>'. Then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?
-  [ "$rc" -le 1 ] || poker_fold_unread publish
+  [ "$rc" -le 1 ] || poker_fold_unread release
   if [ "$rc" -eq 0 ]; then
     pr_url="$(printf '%s\n' "$pr" | sed -n 's/^url=//p')"; pr_commit="$(printf '%s\n' "$pr" | sed -n 's/^commit=//p')"
     pr_branch="$(printf '%s\n' "$pr" | sed -n 's/^branch=//p')"; pr_base="$(printf '%s\n' "$pr" | sed -n 's/^base=//p')"
     [ "$pr_branch" = "$wb" ] && [ "$pr_base" = "$base" ] && [ -n "$pr_url" ] || pr_url=""
   fi
   if [ -n "$pr_url" ] && [ "$pr_commit" = "$head" ]; then
-    say "publish — the pull request $pr_url already carries $wb at ${head:0:12} against $base; nothing was pushed or opened."
+    out=""; [ -n "$ah" ] || { release_approve "$head" "$ver"; out=", and $ver is approved at ${head:0:12}"; }
+    say "release — the pull request $pr_url already carries $wb at ${head:0:12} against $base; nothing was pushed or opened$out."
     exit 0
   fi
   git -C "$PV_REPO" remote get-url origin >/dev/null 2>&1 \
@@ -685,10 +691,11 @@ poker_verb_publish() {
   fi
   if [ -z "$pr_url" ]; then
     body="$(pr_body "$PV_PLAN" "$(docs_root "$PV_REPO")" "$PV_REPO")" && title="$(pr_title "$PV_PLAN")" || {
-      die "REFUSED — ${title:-$body}. Nothing was pushed and no pull request was opened; mend it, then run again: bash $HOOK_DIR/session-poker.sh publish"
+      die "REFUSED — ${title:-$body}. Nothing was pushed and no pull request was opened; mend it, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
       exit 2
     }
   fi
+  [ -n "$ah" ] || release_approve "$head" "$ver"
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
   if [ -z "$pr_url" ]; then
@@ -709,23 +716,23 @@ poker_verb_publish() {
     [ -n "$url" ] || publish_failed "$wb" "$head" "the pull request against $base" "gh answered no address: $out"
   fi
   line_published_event "$PV_PLAN" part=pr "url=$url" "branch=$wb" "commit=$head" "base=$base" by=publish \
-    || poker_unwritten "the run's log ($wb at ${head:0:12} is on origin and its pull request is $url; append ev=published|part=pr|url=$url|branch=$wb|commit=$head|base=$base|by=publish to $(line_log "$PV_PLAN" 2>/dev/null || printf 'the log') by hand)" publish 1
-  proof_owed close "$(line_ask_key pr "$wb")" publish
+    || poker_unwritten "the run's log ($wb at ${head:0:12} is on origin and its pull request is $url; append ev=published|part=pr|url=$url|branch=$wb|commit=$head|base=$base|by=publish to $(line_log "$PV_PLAN" 2>/dev/null || printf 'the log') by hand)" release 1
+  proof_owed close "$(line_ask_key pr "$wb")" release
   if [ -n "$pr_url" ]; then
-    say "publish — $wb at ${head:0:12} pushed to origin; the pull request $url carries it against $base."
+    say "release — $ver approved at ${head:0:12}; $wb pushed to origin; the pull request $url carries it against $base."
   elif [ -n "$draft" ]; then
-    say "publish — $wb at ${head:0:12} pushed to origin; pull request $url opened as a draft against $base. The host merges a draft only once the person marks it ready: gh pr ready $url"
+    say "release — $ver approved at ${head:0:12}; $wb pushed to origin; pull request $url opened as a draft against $base. The host merges a draft only once the person marks it ready: gh pr ready $url"
   else
-    say "publish — $wb at ${head:0:12} pushed to origin; pull request $url opened against $base."
+    say "release — $ver approved at ${head:0:12}; $wb pushed to origin; pull request $url opened against $base."
   fi
   exit 0
 }
 
-# correction: the person's request that lines of this release's entry in CHANGELOG.md past the release approval keep
-# it. One event names both heads, the file's blob and the message their word rests on (`poker_door`), which is the
-# authority, so no card. Code, a test, configuration or a line outside the entry is refused by name, exit 1.
+# correction: lines of this release's entry in CHANGELOG.md past the release approval keep it. It asks by the prompt,
+# whose yes is the authority, so no card; one event names both heads and the file's blob. Code, a test, configuration
+# or a line outside the entry is refused by name, exit 1.
 poker_verb_correction() {
-  local ah head ver f out plist blob
+  local ah head ver f out plist blob who
   plan_verb_open correction
   { _line_load_proof && _proof_reader_load && bionic_need prose.sh prose_path; } \
     || poker_unloaded "lib/proof.sh, lib/reader.sh or lib/prose.sh" correction
@@ -733,32 +740,31 @@ poker_verb_correction() {
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)" || ah=""
   ver="$(plan_frontmatter_get "$PV_PLAN" release)"
   if [ -z "$ah" ] || [ -z "$ver" ] || [ "$ah" = "$head" ] || ! git -C "$PV_REPO" merge-base --is-ancestor "$ah" "$head" 2>/dev/null; then
-    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the user's approval of the release first, recorded with bash $HOOK_DIR/session-poker.sh approve release."
+    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the release first: bash $HOOK_DIR/session-poker.sh release ${ver:-<version>}"
     exit 1
   fi
   plist="$(prose_list "$PV_REPO" 2>/dev/null)"
   while IFS= read -r f; do
     [ -z "$f" ] || [ "$f" = CHANGELOG.md ] || { ! _proof_release_path "$f" && prose_path "$f" "$plist"; } && continue
-    die "REFUSED — $f changed past the approved head ${ah:0:12}: code, a test or configuration is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release). Nothing was written."
+    die "REFUSED — $f changed past the approved head ${ah:0:12}: code, a test or configuration is no correction, and needs the release at the new head (bash $HOOK_DIR/session-poker.sh release $ver). Nothing was written."
     exit 1
   done <<CORRECTION_PATHS
 $(git -C "$PV_REPO" log --format= --name-only --no-renames "$ah..$head" 2>/dev/null)
 CORRECTION_PATHS
   git -C "$PV_REPO" diff --quiet "$ah" "$head" -- CHANGELOG.md 2>/dev/null; case $? in
-    0) die "REFUSED — CHANGELOG.md is unchanged past the approved head ${ah:0:12}: there is nothing to correct, and prose past the approval keeps it already. Nothing was written. Fix: publish it as it stands: bash $HOOK_DIR/session-poker.sh publish"; exit 1 ;;
+    0) die "REFUSED — CHANGELOG.md is unchanged past the approved head ${ah:0:12}: there is nothing to correct, and prose past the approval keeps it already. Nothing was written. Fix: release it as it stands: bash $HOOK_DIR/session-poker.sh release $ver"; exit 1 ;;
     1) out="$(correction_outside "$ah" "$head" "$ver")" ;;
     *) false ;;
   esac || { die "REFUSED — git cannot read the change past ${ah:0:12}; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"; exit 2; }
   if [ -n "$out" ]; then
-    die "REFUSED — CHANGELOG.md changes $out, outside the ## $ver entry: a line of another entry is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release). Nothing was written."
+    die "REFUSED — CHANGELOG.md changes $out, outside the ## $ver entry: a line of another entry is no correction, and needs the release at the new head (bash $HOOK_DIR/session-poker.sh release $ver). Nothing was written."
     exit 1
   fi
-  poker_door "$PV_PLAN" "act:correct-${head:0:12}" "Publish the lines of the ## $ver entry changed past ${ah:0:12}, at ${head:0:12}, as a correction, with no new approval?" \
-    'correct the entry;correct the changelog;correct the release entry;make the correction;publish the correction;publish the corrected entry' || exit 1
+  approval_who; who="$AP_WHO"
   blob="$(git -C "$PV_REPO" rev-parse -q --verify "$head:CHANGELOG.md")"
-  line_event "$PV_PLAN" correction "from=$ah" "head=$head" "changelog=$blob" "${PK_FIELDS[@]:1}" \
+  line_event "$PV_PLAN" correction "from=$ah" "head=$head" "changelog=$blob" "by=$who" \
     || poker_unwritten "the correction in the run's log of $PV_PLAN" correction
-  say "correction — ${head:0:12} changes lines of the ## $ver entry past the approved head ${ah:0:12}, on the user's message $SAID_MESSAGE; publish carries it with no new approval: bash $HOOK_DIR/session-poker.sh publish"
+  say "correction — ${head:0:12} changes lines of the ## $ver entry past the approved head ${ah:0:12}, on the word of $who; the release carries it with no new approval: bash $HOOK_DIR/session-poker.sh release $ver"
   exit 0
 }
 # correction_outside <from> <to> <release> -> nothing when each line CHANGELOG.md changes lies in the `## <release>`
@@ -1026,7 +1032,7 @@ poker_verb_known_limits_part() {
     rm -rf "$tmp"; poker_fold_unread "known-limits-part $PV_ID"
   elif [ "$n" -ne 0 ]; then
     rm -rf "$tmp"
-    die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it on the person's answer to its ask, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") defer '<why>' '<sentence>', then render again. Nothing was rendered."
+    die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it with the person's deferral, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") defer --why '<why>' '<sentence>', then render again. Nothing was rendered."
     exit 2
   fi
   n="$(/usr/bin/grep -c '^- ' "$tmp/part" | tr -d ' ')"
@@ -1051,11 +1057,11 @@ poker_verb_known_limits_part() {
 # release-note [--at <commit>] [--on <instant>] [<plan>] prints the entry's `### The landing numbers` block: one line
 # naming the head and the instant, then `landing_report`'s line and rows and `run_counts`'s line in a fence, folded over
 # the lines written at or before the instant (a line with none is kept), so a block renders the same whenever it is
-# rendered again. The
+# rendered again; from release 2.13.0 the fence ends with `release_figures`'s lines. The
 # head is the working branch's (`proof_branch_head`), else the checkout's, or --at's; the instant now, or --on's. The
 # release check renders it again and holds the entry to it.
   poker_verb_release_note() {
-    local at="" on="" arg="" plan root head body counts
+    local at="" on="" arg="" plan root head body counts figs ver
     local use="release-note takes --at <commit> and --on <YYYY-MM-DDTHH:MM:SSZ> at most once each, and at most one plan."
     while [ $# -gt 0 ]; do
       case "$1" in
@@ -1105,12 +1111,19 @@ poker_verb_known_limits_part() {
       die "REFUSED — the run's counts cannot be folded from its facts, so no block is printed. Run again: bash ${HOOK_DIR}/session-poker.sh release-note $plan --at $head --on $on"
       exit 2
     fi
-    printf '### The landing numbers\n\n`landing-report --rows` at %s on %s:\n\n```\n%s\n%s\n```\n' "$head" "$on" "$body" "$counts"
+    figs=""
+    ver="$(plan_frontmatter_get "$plan" release 2>/dev/null)"
+    if [ -n "$ver" ] && bionic_need detect.sh version_compare && [ "$(version_compare "$ver" 2.13.0)" != lag ]; then
+      figs="$(release_figures "$plan" "$root" "$head" "$on")" \
+        || poker_unread "the run's log, for the entry's figures" "release-note $plan --at $head --on $on"
+      figs=$'\n'"$figs"
+    fi
+    printf '### The landing numbers\n\n`landing-report --rows` at %s on %s:\n\n```\n%s\n%s%s\n```\n' "$head" "$on" "$body" "$counts" "$figs"
     exit 0
   }
 
-# withdraw <row> · first <row>: an act on the landing queue, easy to undo, so it asks nothing and records the person's
-# latest message (`poker_note`). A writer's tree is refused here, an agent at the Bash wall.
+# withdraw <row>: an act on the landing queue, easy to undo, so it asks nothing and records who took it
+# (`poker_note`). A writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
   local root name rc fix="run it from the project's own checkout, in the session bound to the run." r="$QA_ROW"
   root="$(project_root "$PWD")"
@@ -1119,20 +1132,14 @@ poker_verb_queue() {
   fi
   poker_needs_open_run "whose queue to change" "${REPO_REAL:-$root}"
   poker_need line.sh line_withdraw "$VERB $r"
-  if [ "$VERB" = withdraw ]; then
-    poker_note "$POKER_RUN_PLAN" "the writer of $r says ready again"
-    line_withdraw "$POKER_RUN_PLAN" "$r" "${PK_FIELDS[@]}"
-  else
-    poker_note "$POKER_RUN_PLAN" "the hold ends when $r lands or is withdrawn; first <another row> moves it"
-    line_first_put "$POKER_RUN_PLAN" "$r" "$PK_LATEST" "${PK_FIELDS[@]}"
-  fi
+  poker_note "$POKER_RUN_PLAN" "the writer of $r says ready again"
+  line_withdraw "$POKER_RUN_PLAN" "$r" "${PK_FIELDS[@]}"
   rc=$?
-  case "$rc:$VERB" in
-    0:withdraw) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
-    0:first) say "first — $QA_ROW's landing is first: each other check of the run waits on it for room." ;;
-    1:*) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." ;;
-    3:*) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." ;;
-    75:*) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." ;;
+  case "$rc" in
+    0) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
+    1) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." ;;
+    3) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." ;;
+    75) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." ;;
     *) poker_unwritten "the $VERB in the run's log (make the record directory beside the plan writable)" "$VERB $QA_ROW" 1 ;;
   esac
   [ "$rc" = 0 ] || exit 1

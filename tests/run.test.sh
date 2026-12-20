@@ -1,10 +1,10 @@
 #!/bin/bash
 # tests/run.test.sh — the test runner obeys the user's order.
 # §ORDER. While `order <words>` stands, tests/run.sh refuses to start a suite and prints the words, for the bound session and for a shell with no session key; `order lift` ends it, and an order only the log holds stops it the same.
-# §SETTLED. At a settled head (the person's settlement, or proved with no build row open) the working checkout's door refuses a run nothing owes.
-# §REPEAT, §MARK. A repeat recorded at that head is owed its whole run, and a command the suite wall marked as a reviewer's declared run passes; nothing else does.
+# §SETTLED. At a settled head (proved with no build row open) the working checkout's door refuses a run nothing owes.
+# §MARK. A command the suite wall marked as a reviewer's declared run passes that head; nothing else does.
 # THE WORLD. A scratch project with this tree's runner, framework and libraries, a stub suite that counts its runs, and a plan bound to the session; the gate's store, share and machine readings are pinned under the suite's mktemp root.
-# Stub suites: x, a green row and a line per run; f1-f4, a line and an exit; h, a green row and the BIONIC_HELD it saw.
+# Stub suites: x, a green row and a line per run; f1-f4, a line and an exit; h, a green row, the BIONIC_HELD it saw and the BIONIC_WATCH_ names it inherited.
 
 set -uo pipefail
 
@@ -45,7 +45,13 @@ printf 'ran\n' >> "$(dirname "$0")/../ran.log"
 expect_eq "x runs" "1" "1"
 finish
 SUITE
-printf '#!/bin/bash\n. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"\nprintf "held=%%s\\n" "${BIONIC_HELD-unset}" >> "$(dirname "$0")/../held.log"\nexpect_eq "h runs" 1 1\nfinish\n' > "$W/tests/h.test.sh"
+cat > "$W/tests/h.test.sh" <<'SUITE'
+#!/bin/bash
+. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"
+printf 'held=%s watch=%s\n' "${BIONIC_HELD-unset}" "$(env | sed -n 's/^\(BIONIC_WATCH_[A-Z_]*\)=.*/\1/p' | sort | paste -sd, -)" >> "$(dirname "$0")/../held.log"
+expect_eq "h runs" 1 1
+finish
+SUITE
 rt_plant() { printf '#!/bin/bash\n. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"\necho "%s" >&2\nexit %s\nfinish\n' "$2" "$3" > "$W/tests/$1.test.sh"; }
 RF='fork: Resource temporarily unavailable'; rt_plant f1 "tests/f1.test.sh: $RF" 1; rt_plant f2 'FAIL: red' 1; rt_plant f3 "tests/f3.test.sh: $RF" 0; rt_plant f4 "missing 'y' in: tests/f4.test.sh: $RF" 1
 ( cd "$W" && git init -q . \
@@ -64,14 +70,6 @@ rt_run() {
     OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh 2>&1)"; RC=$?
   fi
 }
-# rt_said <words>... -> each a prompt the user typed in the session's transcript, beside the load record lib/said.sh asks.
-rt_said() {
-  local d t
-  d="$TMPROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO/payload/scripts/lib" "$W")"
-  mkdir -p "$d"; [ -s "$d/$SID.jsonl" ] || cat "$REPO/tests/fixtures/transcript-move/frame.jsonl" > "$d/$SID.jsonl"
-  [ -f "$W/.bionic/tmp/loaded-$SID.state" ] || printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$W" > "$W/.bionic/tmp/loaded-$SID.state"
-  for t in "$@"; do jq -c --arg t "$t" '.message.content = $t' "$REPO/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$SID.jsonl"; done
-}
 rt_order() { bash "$REPO/payload/scripts/reader.sh" "$P" order | sed -nE 's/^(order|said)=//p' | paste -sd'|' -; cksum < "$P"; }
 rt_runs() { if [ -f "$W/ran.log" ]; then wc -l < "$W/ran.log" | tr -d ' '; else printf '0'; fi; }
 
@@ -80,7 +78,7 @@ expect_eq "O0 the world's plan is the session's bound run" "plan=$P" "$(grep '^p
 WORDS="no suites until I say"
 
 RT_SUM="$(cksum < "$P")"
-rt_said 'thanks'; rt_poke order
+rt_poke order
 expect_eq "O7 order passed no words is its usage error (exit 2), and no order stands (O1 reads one through the same reader)" \
   "2|none" "$RC|$(rt_order | head -1)"
 rt_poke order "$WORDS"
@@ -122,48 +120,102 @@ expect_eq "F2 the runner that ran nothing writes the caller's note and exits 0 �
   "0:written 1:empty " "$(rt_note f1; rt_note f2)"
 section "§HELD: a suite the runner starts from inside a held command never inherits the command's hold, by the door or --serial"
 # A poker verb names its command's hold in BIONIC_HELD for every process it starts; a suite that inherited it would use the command's folder.
+# The watch starts its tick with BIONIC_WATCH_ names, and a whole run the tick starts would hand them on: under BIONIC_WATCH_KEYS a
+# watch test reads a second line of keys. fails-when: a BIONIC_WATCH_ name outside the scrub list reaches the suite.
 RT_HELD="$(mktemp -d "$TMPROOT/bionic-held-$$.XXXXXX")" && chmod 700 "$RT_HELD"
-rt_held() { : > "$W/held.log"; OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_HELD="$RT_HELD" bash tests/run.sh "$@" --only h.test.sh 2>&1)"; RC=$?; printf '%s|%s' "$RC" "$(cat "$W/held.log")"; }
-expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run under it records it" "$RT_HELD|held=$RT_HELD" \
-  "$(BIONIC_HELD="$RT_HELD" bash -c '. "$1" && _proof_held_dir && printf %s "$_PROOF_HELD_DIR"' _ "$REPO/payload/scripts/lib/proof.sh")|$(: > "$W/held.log"; cd "$W" && BIONIC_HELD="$RT_HELD" bash tests/h.test.sh >/dev/null 2>&1; cat "$W/held.log")"
-expect_eq "H1 the door: started held, the runner runs h green, and h sees no BIONIC_HELD" "0|held=unset" "$(rt_held)"
-expect_eq "H2 --serial: the same" "0|held=unset" "$(rt_held --serial)"
-section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree, a head not settled or a build row open runs"
+RT_WATCH=(BIONIC_WATCH_KEYS=1 "BIONIC_WATCH_OWED=$TMPROOT/owed")
+rt_held() { : > "$W/held.log"; OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_HELD="$RT_HELD" "${RT_WATCH[@]}" bash tests/run.sh "$@" --only h.test.sh 2>&1)"; RC=$?; printf '%s|%s' "$RC" "$(cat "$W/held.log")"; }
+expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run bare under it and the watch's names records them" \
+  "$RT_HELD|held=$RT_HELD watch=BIONIC_WATCH_KEYS,BIONIC_WATCH_OWED" \
+  "$(BIONIC_HELD="$RT_HELD" bash -c '. "$1" && _proof_held_dir && printf %s "$_PROOF_HELD_DIR"' _ "$REPO/payload/scripts/lib/proof.sh")|$(: > "$W/held.log"; cd "$W" && env BIONIC_HELD="$RT_HELD" "${RT_WATCH[@]}" bash tests/h.test.sh >/dev/null 2>&1; cat "$W/held.log")"
+expect_eq "H1 the door: started held under the watch, the runner runs h green, and h sees no BIONIC_HELD and no BIONIC_WATCH_ name" "0|held=unset watch=" "$(rt_held)"
+expect_eq "H2 --serial: the same" "0|held=unset watch=" "$(rt_held --serial)"
+section "§FOLLOW: a whole run asks the gate per file, kind follow when started as the follower, else work, and asks nothing for itself"
+# The follower's run asks as kind follow, served with work by asked time and after any landing, and gives way between
+# files, so a merge's check never waits on it; a whole run never takes the gate alone. fails-when: the whole run files a request of its own (a tests/run.sh key) and its files ride it;
+# BIONIC_TEST_FOLLOW unread or not handed to the workers, so the follower's files ask as work.
+rt_top() { ls "$TMPROOT/gate/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }
+rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sorted
+  local f
+  for f in "$TMPROOT"/gate/requests/[0-9]*; do
+    [ "${f##*/}" -gt "$1" ] 2>/dev/null || continue
+    printf '%s %s\n' "$(sed -n 's/^kind=//p' "$f" | tail -n 1)" "$(sed -n 's/^key=//p' "$f" | tail -n 1)"
+  done | LC_ALL=C sort | paste -sd',' -
+}
+rt_each() { (cd "$W/tests" && ls ./*.test.sh) | sed "s#^\./#$1 #" | LC_ALL=C sort | paste -sd',' -; }
+rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
+RT_TOP="$(rt_top)"
+OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_TEST_FOLLOW=1 bash tests/run.sh 2>&1)"; RC=$?
+expect_eq "FW1 AC-2.4 started as the follower, the whole run asks once per file as kind follow and files nothing for itself (gating line|asks)" \
+  "1|$(rt_each follow)" "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_asks "$RT_TOP")"
+RT_TOP="$(rt_top)"; rt_whole
+expect_eq "FW2 …started otherwise, each file asks as work (asks)" "$(rt_each work)" "$(rt_asks "$RT_TOP")"
+
+section "§TIMED: a file whose header says timed is left out of a whole run, and --timed runs those files alone, one at a time"
+# A file that holds a clock against a limit cannot share a busy machine fairly, so the whole run leaves it to --timed, which
+# asks the gate as kind whole for each file. fails-when: the header unread, so a timed file runs in the whole run (TM1) or
+# --timed runs nothing marked (TM2); the mark read past the header (TM1); --timed asking as work, or two timed files at
+# once (TM2, TM3); the door refusing a timed file (TM4); --timed under another runner running (TM5); --timed over no marked file reading green (TM6); a real file that holds a clock left unmarked, or one whose rows count marked (TM8, TM8b).
+rt_tplant() {  # <name> <header line|-> <body line|-> -> a suite that stamps its start and end in timed.log
+  { printf '#!/bin/bash\n# tests/%s.test.sh — a fixture suite.\n' "$1"
+    [ "$2" = - ] || printf '%s\n' "$2"
+    printf '. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"\n'
+    [ "$3" = - ] || printf '%s\n' "$3"
+    printf 'echo "start %s" >> "$(dirname "$0")/../timed.log"; sleep 0.3; echo "end %s" >> "$(dirname "$0")/../timed.log"\nexpect_eq "%s runs" 1 1\nfinish\n' "$1" "$1" "$1"
+  } > "$W/tests/$1.test.sh"
+}
+RT_MARK="# $(printf timed)"
+rt_tplant t1 "$RT_MARK" -; rt_tplant t2 "$RT_MARK" -; rt_tplant tb - "$RT_MARK"
+rt_timed() { : > "$W/timed.log"; : > "$W/ran.log"; OUT="$(cd "$W" && env -u BIONIC_TEST_WORK "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh "$@" 2>&1)"; RC=$?; }  # as a run no runner started
+rt_tlog() { paste -sd' ' - < "$W/timed.log"; }
+rt_timed
+expect_eq "TM1 a whole run leaves both marked files out and runs the rest: x ran, tb (marked below its header) ran, t1 and t2 did not" \
+  "1|start tb end tb" "$(rt_runs)|$(rt_tlog)"
+expect_contains "TM1b …and it names the files it left to --timed" "Timed, left to tests/run.sh --timed: t1.test.sh t2.test.sh" "$OUT"
+RT_TOP="$(rt_top)"; rt_timed --timed
+expect_eq "TM2 --timed runs the marked files and nothing else, each asking the gate as kind whole (rc|x runs|asks)" \
+  "0|0|whole t1.test.sh,whole t2.test.sh" "$RC|$(rt_runs)|$(rt_asks "$RT_TOP")"
+expect_eq "TM3 …one at a time: each file ends before the next starts" "start t1 end t1 start t2 end t2" "$(rt_tlog)"
+expect_contains "TM3b …and the run's tally counts them" "Gating: 2 passed, 0 failed" "$OUT"
+: > "$W/timed.log"; OUT="$(cd "$W" && env "${RT_ENV[@]}" BIONIC_TEST_WORK="$TMPROOT" bash tests/run.sh --timed 2>&1)"; RC=$?
+expect_eq "TM5 --timed under another runner is refused (exit 2) and runs nothing, so a copy of this tree cannot start its own timed files again" \
+  "2||1" "$RC|$(rt_tlog)|$(printf '%s\n' "$OUT" | grep -c 'refused inside another test run')"
+rt_timed --only t1.test.sh
+expect_eq "TM4 the door runs a marked file named to it" "0|start t1 end t1" "$RC|$(rt_tlog)"
+rm -f "$W/tests/t1.test.sh" "$W/tests/t2.test.sh"; rt_timed --timed
+expect_eq "TM6 --timed with no marked file is refused (exit 2) and runs nothing" "2||0" "$RC|$(rt_tlog)|$(rt_runs)"
+expect_contains "TM6b …saying no file is marked" "no suite under tests/ says timed in its header" "$OUT"
+rt_timed --timed --only x.test.sh
+expect_eq "TM7 --timed beside --only is a usage error (exit 2) that runs nothing" "2|0" "$RC|$(rt_runs)"
+rm -f "$W/tests/tb.test.sh" "$W/timed.log"
+RT_DRY="$(cd "$REPO" && bash tests/run.sh --timed --dry-run 2>&1)"
+RT_TF="$(printf '%s\n' "$RT_DRY" | awk -F'\t' '$1 ~ /\.test\.sh$/ { print $1 }')"
+expect_contains "TM8 this tree's timed files hold its clocks against their targets" "time-target-2.test.sh" "$RT_TF"
+expect_eq "TM8b …and none of the files whose rows count, so a change that adds starts is caught by the whole run" "" \
+  "$(printf '%s\n' "$RT_TF" | /usr/bin/grep -x -e time-target.test.sh -e hook-timeout.test.sh -e speed.test.sh || true)"
+RT_ROWS="$(cd "$REPO" && bash tests/run.sh --dry-run 2>&1 | awk -F'\t' '$1 ~ /\.test\.sh$/ { n++; if ($2 !~ /^[0-9]+$/) m++ } END { print n + 0 "|" m + 0 }')"
+expect_eq "TM9 every untimed test file of this tree has its seconds in tests/timing.tsv, so none launches last for want of a row (files|without)" \
+  "$(( $(ls "$REPO"/tests/*.test.sh | wc -l) - $(printf '%s\n' "$RT_TF" | grep -c .) ))|0" "$RT_ROWS"
+
+section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"
 rt_log() { printf 'run/v1|ev=%s|head=%s|at=2026-10-04T12:30:0%s\n' "$1" "$(git -C "$W" rev-parse HEAD)" "$2" >> "$RT_L"; seal_fixture "$P" "$RT_L"; }
 rt_adm() { (cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a "$1" k >/dev/null 2>&1
   BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; r=$?; gate_end "$GATE_ASK_ID" "$r" >/dev/null 2>&1; exit $r' _ "$1"); printf '%s ' "$?"; }
-rt_log 'approval|key=settlement|by=fixture|said=ship it' 1; RT_N="$(rt_runs)"; rt_run
-expect_eq "S1 AC-7.1 with the person's settlement at the head, the door refuses (exit 1) naming the settlement, the decision to put and what is owed, and x never ran" \
-  "1|settled (the person's settlement)|decisions put|regression-run --for|$RT_N" "$RC|$(printf '%s\n' "$OUT" | grep -o "settled (the person's settlement)\|decisions put\|regression-run --for" | paste -sd'|' -)|$(rt_runs)"
-expect_eq "S2 …a run under a landing's or a whole run's admission is owed and runs (exit 0); one under a suite's own admission is refused" "0 0 1 " "$(rt_adm landing; rt_adm whole; rt_adm work)"
 git -C "$W" worktree add -q -b wt/01-T1 "$TMPROOT/wt" >/dev/null 2>&1
-expect_eq "S3 …a run in a row's own tree runs (exit 0)" "0|ran" "$(cd "$TMPROOT/wt" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; printf '%s|%s' "$?" "$(cat ran.log)")"
-git -C "$W" commit -q --allow-empty -m next; RT_N="$(rt_runs)"; rt_run
-expect_eq "S4 a head past the settlement is not settled: x runs (exit 0)" "0|$((RT_N + 1))" "$RC|$(rt_runs)"
-rt_log 'proof|kind=regression|evidence=record/wave-01-fixture/r.log|rc=0' 2; rt_run
-expect_eq "S5 proved by a whole run at the head while build row T1 is open: x runs (exit 0)" "0|$((RT_N + 2))" "$RC|$(rt_runs)"
-rt_log 'drop|row=T1|why=not owed' 3; rt_run
-expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how, and x never ran" "1|1|$((RT_N + 2))" "$RC|$(printf '%s\n' "$OUT" | grep -c 'settled (proved, no build row open)')|$(rt_runs)"
-expect_contains "S7 AC-17.1 …and the refusal names the one repeat and the person's word past it" \
-  "regression-run --repeat --why '<why>') and any further one on the person's word (regression-run --repeat --starter person)" "$OUT"
-
-section "§REPEAT: a repeat recorded at the settled head is owed its whole run, and that run alone"
-# fails-when: the settled-head refusal reads no repeat, so the repeat's own run is refused under a suite's admission
-# (a detached regression-run runs under booked's work admission); or it admits more than the whole run at that head.
-rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
-rt_refused() { printf '%s\n' "$OUT" | grep -c 'refused — the proof of' || :; }
 RT_N="$(rt_runs)"
-printf 'run/v1|ev=repeat|head=%s|from=%s|by=orchestrator|why=elsewhere|at=2026-10-04T12:30:04Z\n' "$(printf '0%.0s' $(seq 40))" "$(git -C "$W" rev-parse HEAD)" >> "$RT_L"
-seal_fixture "$P" "$RT_L"; rt_whole
-expect_eq "R1 a repeat at another head admits nothing: the whole run at this settled head is refused, and x never ran" "1|1|$RT_N" "$RC|$(rt_refused)|$(rt_runs)"
-rt_log 'repeat|from=0000000000000000000000000000000000000000|by=orchestrator|why=code landed past the last full run' 4; rt_whole
-expect_eq "R2 AC-17.1 a repeat at this head: its whole run is not refused, and x ran in it" "0|$((RT_N + 1))" "$(rt_refused)|$(rt_runs)"
-rt_run
-expect_eq "R3 …while a run of one suite at the same head is still refused (exit 1), and x did not run again" "1|1|$((RT_N + 1))" "$RC|$(rt_refused)|$(rt_runs)"
+rt_log 'proof|kind=regression|evidence=record/wave-01-fixture/r.log|rc=0' 2; rt_run
+expect_eq "S5 proved by a whole run at the head while build row T1 is open: x runs (exit 0)" "0|$((RT_N + 1))" "$RC|$(rt_runs)"
+rt_log 'drop|row=T1|why=not owed' 3; rt_run
+expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how, and x never ran" "1|1|$((RT_N + 1))" "$RC|$(printf '%s\n' "$OUT" | grep -c 'settled (proved, no build row open)')|$(rt_runs)"
+expect_contains "S7 AC-17.1 …and the refusal names the follower's whole run as owed, with when the plan's setting has it run" \
+  "the follower's whole run (session-poker.sh regression-run prints its state; adaptive batching:" "$OUT"
+expect_eq "S2 …a run under a landing's or a whole run's admission is owed and runs (exit 0); one under a suite's own admission is refused" "0 0 1 " "$(rt_adm landing; rt_adm whole; rt_adm work)"
+expect_eq "S3 …a run in a row's own tree runs (exit 0)" "0|ran" "$(cd "$TMPROOT/wt" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; printf '%s|%s' "$?" "$(cat ran.log)")"
 
 section "§MARK: a command the suite wall marked as a reviewer's declared run passes the settled head; the word alone does not"
 # fails-when: the settled-head check reads no mark; or a typed nonce, another agent's mark or an aged one passes.
+rt_refused() { printf '%s\n' "$OUT" | grep -c 'refused — the proof of' || :; }
 rt_mark() {  # <agent> -> a mark the wall would write for <agent> in this session, its nonce on stdout
   (cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh && gate_mark_put "$1"' _ "$1")
 }
@@ -185,5 +237,45 @@ expect_eq "M4 a mark older than a day is refused (exit 1)" "1|1|$((RT_N + 1))" "
 RT_MK2="$(rt_mark critic-T28)"
 expect_eq "M5 …and the next put sweeps it from the store, leaving the fresh one" "gone|kept" \
   "$([ -e "$TMPROOT/gate/marks/$RT_MK" ] && echo kept || echo gone)|$([ -e "$TMPROOT/gate/marks/$RT_MK2" ] && echo kept || echo gone)"
+
+section "§SCHEDULE: one clause says when the whole suite runs, and the merge's line, the first-step card, the follower's report, the situation report's sheet and the door's refusal each print it at yes, no and end"
+# fails-when: a surface words the schedule of its own, so one setting reads two ways.
+rt_set() { awk -v v="$1" '/^regression:/ { next } NR == 1 { print; print "regression: " v; next } { print }' "$P" > "$P.t" && mv "$P.t" "$P" && seal_fixture "$P" "$RT_L"; }
+rt_lib() { (cd "$W" && BIONIC_LIB="$W/payload/scripts/lib" bash -c '. "$BIONIC_LIB/loader.sh"; . "$BIONIC_LIB/$1"; shift; "$@"' _ "$@"); }
+rt_says() {
+  rt_set "$1"
+  printf '%s|%s|%s|%s|%s|%s' "$(rt_lib run.sh plan_regression_clause "$1")" \
+    "$(rt_lib line.sh line_quick_words "$P" | sed 's/^on the quick checks alone: //')" \
+    "$(bash "$REPO/payload/scripts/card.sh" regression wave "$P" | sed 's/^regression [a-z]*: //; s/  (.*//')" \
+    "$(rt_poke sitrep "$P"; printf '%s\n' "$OUT" | sed -n 's/^tests.versions: .*(regression:, Step 0): \(.*\) · unit: .*/\1/p')" \
+    "$(rt_run; printf '%s\n' "$OUT" | sed -n 's/^.*prints its state; \(.*\)), any run in a row.*/\1/p')" \
+    "$(rt_lib follow.sh follow_said "$P" "$W" | sed -n 's/^.* no follower: \(.*\) (regression: no, Step 0)$/\1/p')"
+}
+SC_Y="adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait"; SC_N="no whole suite runs"; SC_E="the whole suite runs once the last build task has merged"
+expect_eq "SC1 AC-20.4 at yes, no and end the function's clause, the merge's line, the card, the sheet and the door's refusal say the same words, and the follower's report says them at no" \
+  "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
+  "$(rt_says yes);$(rt_says no);$(rt_says end)"
+
+section "§HOST: a test file finds no gh, no host token and no network transport for git; its own stand-in wins; local clones and pushes work"
+# REACHED marks a call that would leave the machine: a door that lets one through fails the row.
+HO="$TMPROOT/ho"; mkdir "$HO"; printf '%s\n' '#!/bin/bash' 'case "${0##*/}$*" in gh*|git*http*://*|git*ssh://*) [ "${GIT_ALLOW_PROTOCOL-}" = file ] || { echo REACHED; exit 1; } ;; esac' "exec $(command -v git) \"\$@\"" > "$HO/git"
+chmod +x "$HO/git"; ln -s git "$HO/gh"
+cat > "$W/tests/host.test.sh" <<'SUITE'
+#!/bin/bash
+. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"
+exec > "$(dirname "$0")/../host.log" 2>&1
+case "$(command -v gh)" in "$HO"/*|*/door-bin/*) ;; *) echo UNSAFE; exit 1 ;; esac
+printf '%s %s%s%s ' "${GIT_ALLOW_PROTOCOL-u}" "${GH_TOKEN-u}" "${GITHUB_TOKEN-u}" "${GH_ENTERPRISE_TOKEN-u}"
+d="$(mktemp -d)"; git init -q "$d/s"; git init -q --bare "$d/b"; git -C "$d/s" commit -qm 1 --allow-empty; mkdir "$d/own"; printf '#!/bin/sh\necho own\n' > "$d/own/gh"; chmod +x "$d/own/gh"
+for c in 'gh release create v0' 'gh pr list' 'git ls-remote https://example.invalid/x.git' 'git ls-remote ssh://example.invalid/x.git' \
+  "git clone -q $d/s $d/c1" "git clone -q file://$d/s $d/c2" "git -C $d/s push -q $d/b HEAD:refs/heads/m" 'PATH=$d/own:$PATH gh pr list'; do
+  o="$(eval "$c" 2>&1)"; r=$?; case "$o" in *tests/run.sh*) w=door ;; *"not allowed"*) w=git ;; *REACHED*) w=REACHED ;; own) w=own ;; *) w=- ;; esac; printf '%s%s ' $r $w
+done
+exec >/dev/null 2>&1; finish
+SUITE
+( cd "$W" && git add -A && git commit -qm host ) >/dev/null 2>&1
+HO_OUT="$(export PATH="$HO:$PATH" HO GH_TOKEN=x GITHUB_TOKEN=x GH_ENTERPRISE_TOKEN=x; unset GIT_ALLOW_PROTOCOL; rt_fk host; cat "$W/host.log")"
+expect_eq "HO1 in order: allow=file and no token; gh release create, gh pr list: the door's refusal (1); git ls-remote by https, by ssh: git's own rule (128); clone by path, by file://, push to a bare repository: work; the file's own gh wins" \
+  "file uuu 1door 1door 128git 128git 0- 0- 0- 0own " "$HO_OUT"
 
 finish

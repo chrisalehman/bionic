@@ -371,6 +371,10 @@ expect_eq "G8.obf3 a push split by a line continuation" "leaves-the-machine" "$(
 expect_eq "G8.obf4 a quoted tool name" "leaves-the-machine" "$(call grant_reserved Bash "'npm' publish")"
 expect_eq "G8.obf5 a publish inside bash -c" "leaves-the-machine" "$(call grant_reserved Bash "bash -c \"npm publish\"")"
 expect_eq "G8.obf6 a pr inside eval" "leaves-the-machine" "$(call grant_reserved Bash "eval 'gh pr create --fill'")"
+G8_SH="$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; m=; for s in $GIT_ARGV_SHELLS; do
+  [ "$(grant_reserved Bash "$s -c \"npm publish\"")$(grant_reserved Bash "$s -c \"terraform apply\"")" = leaves-the-machineproduction-infrastructure ] || m="$m $s"
+done; echo "${GIT_ARGV_SHELLS:+read}$m"' _ "$LIB")"
+expect_eq "G8.shells a -c text is read under each shell on the one list" "read" "$G8_SH"
 expect_eq "G8.obf7 a reserved segment after a long run of ordinary ones" "production-infrastructure" \
   "$(call grant_reserved Bash "$(for i in 1 2 3 4 5 6 7 8 9 10; do printf 'echo %s > /tmp/f%s; ' "$i" "$i"; done)/usr/local/bin/terraform destroy")"
 expect_eq "G8.case1 a tool name in capitals" "leaves-the-machine" "$(call grant_reserved Bash "GH pr create --fill")"
@@ -401,6 +405,116 @@ expect_eq "G8.miss2 …and is deny-fix, never allow" "deny-fix" "$(kind "$G8_MIS
 expect_eq "G8.none no reserved row and no table miss was allowed" "" "$G8_ALLOWS"
 expect_eq "G8.badcat an unknown category is malformed input, rc 2" "2" \
   "$(dec lead "$LEAD_FACTS" "" "secrets" >/dev/null; printf '%s' "$CALL_RC")"
+# fails-when: a host read asks, a change (a gh write of any group, an unknown gh command) runs unasked, subtree push is
+# no push, a read moves a category (G8.host2), or a host call in a substitution, function body or case arm is unread.
+G8_HOST="gh release create v1.0.0|change
+gh api -X POST repos/o/r/git/refs -f ref=refs/tags/v1 -f sha=abc|change
+gh api --method=PATCH repos/o/r|change
+gh api -XDELETE repos/o/r/git/refs/tags/v1|change
+gh api repos/o/r/issues -f title=x|change
+gh pr edit 3 --title y|change
+gh pr close 3|change
+gh issue create --title x --body y|change
+npm publish|change
+git subtree push --prefix x origin main|change
+git push origin main|change
+gh pr view 3|none
+gh pr list --state open|none
+gh pr checks 3|none
+gh pr diff 3|none
+gh issue view 4|none
+gh release view v1|none
+gh repo view|none
+gh api repos/o/r/pulls/3|none
+gh api -X get repos/o/r|none"
+IFS= read -r -d '' G8_WRAP <<'G8WRAP' || true
+out=$(gh release create v1.0.0 2>&1)|change
+f() { gh pr close 3; }; f|change
+case x in x) npm publish ;; esac|change
+echo "$(gh pr list)"|none
+G8WRAP
+G8_HOST="$G8_HOST
+${G8_WRAP%$'\n'}"
+g8_host() {  # <command> -> change when a segment of it changes something on the host, else none
+  bash -c '. "$1" >/dev/null 2>&1 || exit 127; while IFS= read -r l; do grant_host_change "$l" && { echo change; exit 0; }; done <<< "$(git_argv_expand "$2")"; echo none' _ "$LIB" "$1" 2>/dev/null
+}
+while IFS='|' read -r what want; do
+  expect_eq "G8.host '$what' is $want on the host" "$want" "$(g8_host "$what")"
+  expect_eq "G8.host2 …and grant_reserved still reads it as leaving the machine" "leaves-the-machine" "$(call grant_reserved Bash "$what")"
+done <<< "$G8_HOST"
+expect_eq "G8.host3 a command that leaves no machine changes no host" "none|" "$(g8_host 'git status')|$(call grant_reserved Bash 'git status')"
+G8_GH="gh agent-task create x|change
+gh agent-task list|none
+gh alias set co 'pr checkout'|change
+gh alias list|none
+gh attestation verify f -o o|none
+gh browse 12|none
+gh cache delete --all|change
+gh cache list|none
+gh co 3|none
+gh pr checkout 3|none
+gh codespace delete --all|change
+gh codespace list|none
+gh completion -s bash|none
+gh config set editor vim|change
+gh config get editor|none
+gh copilot|change
+gh discussion create|change
+gh discussion list|none
+gh extension install o/r|change
+gh extension list|none
+gh gist create f|change
+gh gist view 1|none
+gh gpg-key delete 1|change
+gh gpg-key list|none
+gh label create x|change
+gh label list|none
+gh licenses|none
+gh org list|none
+gh preview prompter|change
+gh project item-add 1|change
+gh project item-list 1|none
+gh release download v1|none
+gh release upload v1 f|change
+gh repo clone o/r|none
+gh repo set-default o/r|none
+gh repo autolink create a b|change
+gh repo autolink list|none
+gh repo license view mit|none
+gh ruleset list|none
+gh run rerun 1|change
+gh run cancel 1|change
+gh run view 1|none
+gh run watch 1|none
+gh search repos x|none
+gh secret set X|change
+gh secret delete X|change
+gh secret list|none
+gh skill install o/r|change
+gh skill list|none
+gh ssh-key add k|change
+gh ssh-key list|none
+gh status|none
+gh variable set X|change
+gh variable get X|none
+gh workflow run ci.yml|change
+gh workflow enable ci.yml|change
+gh workflow list|none
+gh -R o/r secret set X|change
+gh -R o/r run list|none
+gh SECRET SET X|change
+gh --version|none
+gh help pr|none
+gh frobnicate list|change
+gh frobnicate|change
+gh run view 1 && gh run list|none
+gh secret set X && gh run view 1|change"
+while IFS='|' read -r what want; do
+  expect_eq "G8.gh '$what' is $want on the host" "$want" "$(g8_host "$what")"
+done <<< "$G8_GH"
+expect_eq "G8.gh2 a gh write outside the five groups is read as leaving the machine, a read of one is reserved by nothing" \
+  "leaves-the-machine||leaves-the-machine||" \
+  "$(call grant_reserved Bash 'gh secret set X')|$(call grant_reserved Bash 'gh run view 1')|$(call grant_reserved Bash 'gh workflow run ci.yml')|$(call grant_reserved Bash 'gh run list')|$(call grant_reserved Bash 'gh --version')"
 
 section "§G10 the answer log is in no workspace"
 

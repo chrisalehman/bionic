@@ -24,8 +24,8 @@
 #              admitted, at 13 refused; an epic at 15 whose log holds its older homes' facts owes only Step 2's approval.
 #   §SIZE-KINDS a plan whose rows state `tests-adds:`, `tests-removes:`, `tools-adds:` and `tools-removes:` is admitted at
 #              the write, and the Step-3 card's Size block prints a line a kind, each with its sums and net.
-#   §WIDTH     a plan whose build row carries `· waits-run:` is admitted at the write; its Step-3 card prints the chain,
-#              peak, mean and the row waiting on a run with its reason; without the mark the card exits 64 naming it.
+#   §WIDTH     a plan whose build rows wait in a chain is admitted at the write; its Step-3 card prints the chain,
+#              peak and mean.
 #   §CHAIN     a task waiting on another it shares a file with carries `· waits-row:` saying what it needs, or the
 #              Step-3 card exits 64 naming the wait (lib/units.sh `units_runnable`); a wait sharing only the census, or a wait by its kind's default
 #              alone, is not asked; the card prints the longest chain's tasks and minutes and the minutes in all.
@@ -40,9 +40,15 @@
 #   §LEAD      a plan whose base is two commits above the integration branch's last tag draws a `lead` row in the Step-3
 #              card's Branches block, naming the two commits and the change in code the release check counts; a plan whose
 #              base is the tagged commit draws no such row; a project declaring no release check names the commits alone.
-#   §CAN-RUN   the Step-3 card refuses, every fault at once and each with its fix, a plan whose full run is only a
-#              point, whose design holds no criteria or a criterion with no tier or no Fails when, whose review row's
+#   §CAN-RUN   the Step-3 card refuses, every fault at once and each with its fix, a plan whose design holds no criteria or a criterion with no tier or no Fails when, whose review row's
 #              questions, records or artifact a start would refuse, whose Files hold no path, or whose fix-cap is no number.
+#   §TEST-NAMES the Step-2 card draws a Test cell naming a section its file holds, a new one by name, or for a human row a
+#              person, and counts per requirement the criteria an existing test covers; a section the file does not hold,
+#              or a cell of a test type naming none, exits 64 naming the row.
+#   §TEST-GROWTH the Step-3 card prints the tests' net beside the program's; tests growing faster with no
+#              `tests-growth-reason:` in the header exits 64, and with one the reason is drawn beside them.
+#   §NO-WHOLE-ROW a plan at regression: yes with no task for a whole run is drawn, its card holding no block of whole
+#              runs and no unplanned budget; a test row whose cell carries ` · point` is drawn as an ordinary test row.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -62,10 +68,7 @@ git -C "$R" init -q .
 PD="$R/.bionic/docs/plans/epic-01-demo" PSD="$R/.bionic/docs/specs/epic-01-demo"; mkdir -p "$PD" "$R/.bionic/tmp"
 PP_ENG="$R/.bionic/tmp/engaged-$SID.state"; : > "$PP_ENG"
 pp_bind() { printf 'plan=%s\n' "$1" > "$PP_ENG"; }
-# The person typed `approved` in this session, a message for each approval the suite gives: its transcript and load record are what the approve verb reads the answer from (lib/said.sh).
-PP_TX="$HOME_DIR/.claude/projects/$(printf '%s' "$R" | sed 's/[^a-zA-Z0-9]/-/g')/$SID.jsonl"; mkdir -p "${PP_TX%/*}"; : > "$R/.bionic/tmp/loaded-$SID.state"
-for u in 1 2 3; do jq -c --arg u "80000000-0000-4000-8000-00000000000$u" '.message.content = "approved" | .uuid = $u' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; done > "$PP_TX"
-# asked <plan> <name>: the ask of <name>, at 10:00, before the typed 10:05.
+# asked <plan> <name>: the ask of <name>, at 10:00.
 asked() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" BIONIC_NOW_EPOCH=1767261600 owed_open --answers approved "approve:$4" t q' _ "$PP_LIB" "$R" "$1" "$2" >/dev/null 2>&1; }
 
 # page <version> [extra header line]... -> a plan's text: the whole header, a Goal, the body on stdin.
@@ -365,7 +368,7 @@ expect_status "…and the commit is admitted once the person approves step 2" 0 
 section "SIZE-KINDS"
 SKP="$PD/wave-09-sk.plan.md"
 SKT="$(printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first |/| The first. It grows. · adds: 50 · tests-adds: 300 · tools-adds: 7 |/')" \
-  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | card_page 'overrun-code: 0' 'overrun-tests: 0' 'overrun-tools: 0')"
+  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | card_page 'overrun-code: 0' 'overrun-tests: 0' 'overrun-tools: 0' 'tests-growth-reason: the tests of the cut')"
 write_to "$SKP" "$SKT"
 expect_status "a plan whose rows state the four size tags of the tests and the workshop is admitted" 0 "$HOOK_EXIT"
 printf '%s\n' "$SKT" > "$SKP"
@@ -377,26 +380,22 @@ expect_contains "…and one for the workshop" "tools +7 -2 · net +5 · 2 of 2 r
 section "WIDTH"
 WDP="$PD/wave-10-wd.plan.md"
 wdt() { printf '## Tasks\n\n%s\n%s\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. | — | 60 |/')" \
-  '| T2 | 4 | test | The run. It proves. · point | T1 | 60 | REQ-1 | record/T2.md | record/T2.md |' \
-  "| T3 | 4 | build | The third. It reads. $1| T2 | 60 | REQ-1 | c.sh | record/T3.md |" \
-  '| T4 | 4 | build | The fourth. It builds. | — | 90 | REQ-1 | d.sh | record/T4.md |' | card_page ${2:+"$2"}; }
-WDT="$(wdt '· waits-run: it reads the verdicts ')"
+  '| T2 | 4 | build | The second. It builds. | T1 | 60 | REQ-1 | b.sh | record/T2.md |' \
+  '| T3 | 4 | build | The third. It reads. | T2 | 60 | REQ-1 | c.sh | record/T3.md |' \
+  '| T4 | 4 | build | The fourth. It builds. | — | 90 | REQ-1 | d.sh | record/T4.md |' | card_page ${1:+"$1"}; }
+WDT="$(wdt)"
 write_to "$WDP" "$WDT"
-expect_status "a plan whose build row carries · waits-run: is admitted at the write" 0 "$HOOK_EXIT"
+expect_status "a plan whose build rows wait in a chain is admitted at the write" 0 "$HOOK_EXIT"
 pp_card3() { cd "$R" && HOME="$HOME_DIR" BIONIC_GATE_DIR="$HOME_DIR/g" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=5 BIONIC_PROBE_BUSY_CORES_5M=5 CLAUDE_CODE_SESSION_ID= bash "$PP_CARD" step3 "$1" 2>&1; }
 wdc() { printf '%s\n' "$1" > "$WDP"; WDC="$(pp_card3 "$WDP")"; WDX=$?; }
 wdc "$WDT"
-expect_status "the card draws a plan whose wait on a run says why" 0 "$WDX"
+expect_status "the card draws it" 0 "$WDX"
 expect_contains "the Width block prints the longest chain" "longest chain  T1 → T2 → T3 · 180 min" "$WDC"
 expect_contains "…the peak against the room" "peak width     2 · room for 1 now" "$WDC"
 expect_absent "…and no writer count the plan never declared" "writers declared" "$WDC"
 expect_contains "…the mean" "mean width     1.5" "$WDC"
-expect_contains "…and the row that waits on a run, with its reason" "waits on a run T3 on T2: it reads the verdicts" "$WDC"
-wdc "$(wdt '· waits-run: it reads the verdicts ' 'parallel-budget: writers=3 source=user')"
+wdc "$(wdt 'parallel-budget: writers=3 source=user')"
 expect_contains "…and a declared cap beside it" "peak width     2 · room for 1 now · 3 writers declared" "$WDC"
-wdc "$(wdt '')"
-expect_status "a build row waiting on a point with no reason: the card exits 64" 64 "$WDX"
-expect_contains "…naming the row" "T3 waits on the whole run T2" "$WDC"
 
 section "CHAIN"
 # fails-when: a wait between two tasks that share a file is drawn with no reason; a wait sharing only the census, or
@@ -429,19 +428,19 @@ UAP="$PD/wave-12-ua.plan.md"; UAL="$(run_log "$UAP")"; mkdir -p "${UAL%/*}"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%sZ\n' 'approval|key=step2|by=f|said=yes' 0 'step|n=3' 1 > "$UAL"
 page 15 'fix-forecast: 1' < /dev/null > "$UAP"
 ( cd "$R" && HOME="$HOME_DIR" . "$PP_LIB/owed.sh" && owed_approved_keep "$UAP" ) || echo "plan-page: the Step-2 text of $UAP was not kept"
-wdt '· waits-run: it reads the verdicts ' > "$UAP"
+wdt > "$UAP"
 UAC="$(pp_card3 "$UAP")"
 expect_contains "a plan at Step 3 whose kept text is Step 2's: the card draws the chain through its rows" "longest chain  T1 → T2 → T3 · 180 min" "$UAC"
 expect_eq "…and T3's depends cell, T2" "T2" "$(printf '%s\n' "$UAC" | awk '$1 == "T3" && NF > 4 { print $(NF - 1) }')"
 
 section "RULE"
 RLP="$PD/wave-11-rl.plan.md"; RLL="$(run_log "$RLP")"; mkdir -p "${RLL%/*}"
-RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-tools: 20\noverrun-runs: 1'
-# rlt <T1's tests-adds> <budgets whose rule is left out, as a pattern> [<header line>] -> a plan stating code, tests, tools and runs
+RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-tools: 20\ntests-growth-reason: the tests of the rule'
+# rlt <T1's tests-adds> <budgets whose rule is left out, as a pattern> [<header line>] -> a plan stating code, tests and tools
 rlt() { local IFS=$'\n'
   printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed "s/| the first |/| The first. It grows. · adds: 50 · tests-adds: $1 · tools-adds: 7 |/")" \
-    '| T2 | 4 | test | The run. It proves. · point · tests-removes: 100 · tools-removes: 2 | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |' \
-    | card_page 'unplanned-runs: 2' $(printf '%s\n' "$RL_RULES" | /usr/bin/grep -vE "^overrun-($2):") ${3:+"$3"}; }
+    '| T2 | 4 | test | The run. It proves. · tests-removes: 100 · tools-removes: 2 | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |' \
+    | card_page $(printf '%s\n' "$RL_RULES" | /usr/bin/grep -vE "^overrun-($2):") ${3:+"$3"}; }
 rlr() { RLR="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$PP_CARD" "$@" 2>&1)"; RLX=$?; }
 rlc() { printf '%s\n' "$1" > "$RLP"; rlr step3 "$RLP"; }
 RLT="$(rlt 300 none)"
@@ -450,11 +449,10 @@ expect_status "a plan whose header states a rule for each budget is admitted at 
 rlc "$RLT"
 expect_status "the card draws a plan stating a rule for every budget it states" 0 "$RLX"
 for l in "rows +50 -0 · net +50 · room 0 · 1 of 2 rows state a size · over by up to 400 lands, listed" "comment · net 0 · no overrun lands" \
-  "tests +300 -100 · net +200 · 2 of 2 rows state a size · over by up to 1,000" "tools +7 -2 · net +5 · 2 of 2 rows state a size · over by up to 20" \
-  "1 planned whole run · unplanned budget 2 · over by up to 1"; do
+  "tests +300 -100 · net +200 · 2 of 2 rows state a size · over by up to 1,000" "tools +7 -2 · net +5 · 2 of 2 rows state a size · over by up to 20"; do
   expect_contains "…a budget's line with its rule: ${l%% *}" "$l" "$RLR"
 done
-for b in code tests tools runs; do
+for b in code tests tools; do
   rlc "$(rlt 300 "$b")"
   expect_eq "a plan stating the $b budget and no rule for it: the card exits 64, naming it" "64|1" \
     "$RLX|$(/usr/bin/grep -c "REFUSED — the plan states the $b budget and no rule for going over it: add the header line overrun-$b: " <<< "$RLR")"
@@ -467,8 +465,8 @@ expect_eq "the comment's amount is the tool's: with no rule for it the card is d
 
 rlc "$(rlt 300 tests)"; rlr budget-rule "$RLP" tests
 expect_eq "budget-rule reads a draft from the plan: the tests' net and, with no rule stated, exit 1 and an allowance of 0" "1|200 0 plan" "$RLX|$RLR"
-rlc "$RLT"; rlr budget-rule "$RLP" tests; RL_A="$RLX|$RLR"; rlr budget-rule "$RLP" runs
-expect_eq "…with the rule, exit 0; the runs from the header" "0|200 1000 plan|2 1 plan" "$RL_A|$RLR"
+rlc "$RLT"; rlr budget-rule "$RLP" tests
+expect_eq "…with the rule, exit 0" "0|200 1000 plan" "$RLX|$RLR"
 rlr budget-rule "$RLP" size
 expect_status "…a budget of no name is refused" 2 "$RLX"
 printf 'run/v1|ev=approval|key=step3|by=f|said=yes|at=2026-11-01T00:00:00Z\n' > "$RLL"
@@ -546,20 +544,16 @@ expect_contains "a project declaring no release check: the row names the commits
 expect_eq "…and drawing the card wrote no ref in the scratch repository" "$LD_REFS" "$(ldg for-each-ref | sha1sum)"
 
 section "CAN-RUN"
-# fails-when: a point taken as the final run, no criteria, an untyped or unfailable criterion, a review row no one
+# fails-when: no criteria, an untyped or unfailable criterion, a review row no one
 # reader holds or short of records, its artifact or questions mark out of place, a Files entry no start carries, or a
 # cap that is no number is drawn; or the card names the first fault and stops.
 CRP="$PD/wave-14-cr.plan.md"
 CR_B='| T1 | 4 | build | The first. It builds. | — | 60 | REQ-1 | a.sh | record/T1.md |'
-CR_P='| T2 | 4 | test | The run. It proves. · point | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |'
 CR_F='| T3 | 5 | test | The full run. It proves. | T1 | 30 | REQ-1 | record/T3.md | record/T3.md |'
 crc() { printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n%s\n' "$1" \
   | card_page "${@:2}" > "$CRP"; CRC="$(pp_card3 "$CRP")"; CRX=$?; }   # <rows> [<header line>]... -> CRC, CRX
-crc "$CR_B"$'\n'"$CR_P"$'\n'"$CR_F" 'regression: yes'
+crc "$CR_B"$'\n'"$CR_F" 'regression: yes'
 expect_status "CR-0 control: a plan whose full run follows the build is drawn" 0 "$CRX"
-crc "$CR_B"$'\n'"$CR_P" 'regression: yes'
-expect_status "CR-1 a plan owing the full run whose only run is a point in the build: the card exits 64" 64 "$CRX"
-expect_contains "…naming the fix" "REFUSED — the plan reads regression: yes and runs the whole suite only at a point in the build: add a test row at step 5 or earlier" "$CRC"
 crc "$CR_B"; printf '%s\n' "$(sed '/^## Test design$/,$d' "$CRP")" > "$CRP"; CRC="$(pp_card3 "$CRP")"; CRX=$?
 expect_status "CR-2 a plan with no criteria: the card exits 64" 64 "$CRX"
 expect_contains "…naming the fix" "REFUSED — the design holds no criteria: add its ## Test design table" "$CRC"
@@ -582,5 +576,74 @@ crc "$CR_B" 'fix-cap: lots'
 expect_eq "CR-8 a fix cap that is no number: named" "64|1" "$CRX|$(/usr/bin/grep -c 'REFUSED — fix-cap: reads "lots" under rigor: double, which gives no cap' <<< "$CRC")"
 expect_eq "CR-9 the one check read alone answers the card's faults, and rc 1" "fix-cap: reads \"lots\"|1" \
   "$(bash -c '. "$1" && units_runnable "$2" | cut -c1-21; exit "${PIPESTATUS[0]}"' _ "$PP_LIB/units.sh" "$CRP")|$?"
+
+section "TEST-NAMES"
+# fails-when: a named section is never looked for, so a row naming one its file does not hold is drawn; a row naming no
+# section is drawn; a human row naming a person is refused; or the card does not count the criteria an existing test covers.
+TNR="$R/tn"; mkdir -p "$TNR/tests" "$TNR/.bionic/docs/specs/e"; git -C "$TNR" init -q .
+printf 'section "§ONE: the first holds"\nsection "TWO — the second holds"\n' > "$TNR/tests/x.test.sh"
+git -C "$TNR" add tests && git -C "$TNR" commit -qm fixture
+TNS="$TNR/.bionic/docs/specs/e/wave-01-tn.spec.md"
+TN_ONE='| REQ-1 | a suite | AC-1.1 | unit | `tests/run.sh --only x.test.sh` § ONE → it holds | it reds |'
+TN_NEW='| REQ-1 | a suite | AC-1.2, AC-1.3 | hermetic | `tests/run.sh --only x.test.sh` new § THREE → it holds | it reds |'
+TN_TWO='| REQ-2 | a page | AC-2.1 | unit | `tests/x.test.sh` § TWO, rewritten → it holds | it reds |'
+TN_MAN='| REQ-2 | a page | AC-2.2 | human | the person reads the page → it reads plainly | the words are wrong |'
+# tns <rows> -> TNC the Step-2 card over a spec whose Test design holds <rows>, TNX its exit
+tns() {
+  printf -- '---\nsdlc-step: 2\n---\n\n## Goal\n\nName each test.\n\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n%s\n' "$1" > "$TNS"
+  TNC="$(cd "$TNR" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$PP_CARD" step2 "$TNS" 2>&1)"; TNX=$?
+}
+tn_row() { printf '%s\n' "$TNC" | awk -v r="$1" '$1 == r { print $(NF - 5) "|" $NF; exit }'; }  # <REQ or total> -> existing|human
+tns "$TN_ONE"$'\n'"$TN_NEW"$'\n'"$TN_TWO"$'\n'"$TN_MAN"
+expect_eq "TN-1 control: sections that exist by their key, a new one by name and a person are drawn (exit 0)" 0 "$TNX"
+expect_contains "…the block names the column of criteria an existing test covers" "existing static unit" "$TNC"
+expect_eq "…REQ-1: one of its three criteria an existing test covers" "1/3|0" "$(tn_row REQ-1)"
+expect_eq "…REQ-2: one of two, its other a person's" "1/2|1" "$(tn_row REQ-2)"
+expect_eq "…and the total" "2/5|1" "$(tn_row total)"
+tns "$TN_ONE"$'\n''| REQ-1 | a suite | AC-1.2 | unit | `tests/run.sh --only x.test.sh` § FOUR → it holds | it reds |'
+expect_eq "TN-2 a row naming a section its file does not hold: the card exits 64, naming the row and the section" "64|1" \
+  "$TNX|$(/usr/bin/grep -c 'Test design row REQ-1 AC-1.2: its Test cell names tests/x.test.sh § FOUR, which tests/x.test.sh does not hold' <<< "$TNC")"
+tns "$TN_ONE"$'\n''| REQ-1 | a suite | AC-1.2 | unit | `tests/run.sh --only y.test.sh` § ONE → it holds | it reds |'
+expect_eq "TN-3 …a section of a file the project does not hold: refused, naming it" "64|1" \
+  "$TNX|$(/usr/bin/grep -c 'Test design row REQ-1 AC-1.2: its Test cell names tests/y.test.sh § ONE, which tests/y.test.sh does not hold' <<< "$TNC")"
+tns "$TN_ONE"$'\n''| REQ-1 | a suite | AC-1.2 | unit | `tests/x.test.sh` → it holds | it reds |'
+expect_eq "TN-4 a row of a test type naming no section: refused, naming the forms" "64|1" \
+  "$TNX|$(/usr/bin/grep -c 'Test design row REQ-1 AC-1.2: its Test cell names no section: write <file> § <title> for a test that exists, or <file> new § <title> for one to write' <<< "$TNC")"
+tns "$TN_ONE"$'\n'"${TN_MAN/| human |/| T4 |}"
+expect_status "TN-5 a row of tier T4 naming a person is drawn, as a human row is" 0 "$TNX"
+
+section "TEST-GROWTH"
+# fails-when: either figure is missing from the plan card, or a plan whose tests grow faster than its program with no
+# reason in its header is drawn.
+TGP="$PD/wave-15-tg.plan.md"
+# tgt <adds> <tests-adds> [<header line>] -> a plan whose one row states those sizes
+tgt() { printf '## Tasks\n\n%s\n' "$(printf '%s\n' "$NINE" | sed "s/| the first |/| The first. It grows. · adds: $1 · tests-adds: $2 |/")" \
+  | card_page 'overrun-code: 0' 'overrun-tests: 0' ${3:+"$3"}; }
+tgc() { printf '%s\n' "$1" > "$TGP"; TGC="$(pp_card3 "$TGP")"; TGX=$?; }
+tgc "$(tgt 900 300)"
+expect_eq "TG-1 tests growing slower than the program: drawn (exit 0)" 0 "$TGX"
+expect_contains "…the Size block prints the tests' net beside the program's" "growth · tests net +300 · program net +900" "$TGC"
+expect_absent "…and names no reason it was not asked for" "grow faster" "$TGC"
+tgc "$(tgt 100 300)"
+expect_eq "TG-2 tests growing faster with no reason in the header: the card exits 64, naming both nets and the line to add" "64|1" \
+  "$TGX|$(/usr/bin/grep -c 'REFUSED — the tests grow faster than the program (net +300 against +100): add the header line tests-growth-reason: <why>' <<< "$TGC")"
+tgc "$(tgt 100 300 'tests-growth-reason: the new reader needs its worlds')"
+expect_eq "TG-3 …with the reason: drawn, the reason beside the two nets" "0|1" \
+  "$TGX|$(/usr/bin/grep -c 'growth · tests net +300 · program net +100 · tests grow faster: the new reader needs its worlds' <<< "$TGC")"
+tgc "$(tgt 100 0)"
+expect_contains "TG-4 tests that do not grow beside a program that does: drawn, both nets printed" "growth · tests net 0 · program net +100" "$TGC"
+section "NO-WHOLE-ROW"
+# fails-when: the card refuses a plan at regression: yes for naming no whole run, draws a block of planned whole runs
+# or an unplanned budget, or refuses a test row for its ` · point` tag.
+crc "$CR_B" 'regression: yes'
+expect_eq "NW-1 AC-4.4 a plan at regression: yes whose only row is a build row is drawn (exit 0)" "0|" \
+  "$CRX|$(/usr/bin/grep 'REFUSED' <<< "$CRC" || :)"
+crc "$CR_B"$'\n'"$CR_F" 'regression: yes'
+expect_contains "NW-2-pre a plan with a test row after the build is drawn, its test row with it" "T3" "$(printf '%s\n' "$CRC" | awk '$1 == "T3"')"
+expect_eq "NW-2 AC-4.4 …and its card holds no block of whole runs and no budget of them" "0|0|0" \
+  "$CRX|$(/usr/bin/grep -c 'Whole runs' <<< "$CRC")|$(/usr/bin/grep -c 'unplanned budget' <<< "$CRC")"
+crc "$CR_B"$'\n''| T2 | 6 | test | The run. It proves. · point | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |' 'regression: yes'
+expect_eq "NW-3 a test row at step 6 whose cell carries ' · point' is an ordinary test row: drawn (exit 0), nothing refused" "0|" \
+  "$CRX|$(/usr/bin/grep 'REFUSED' <<< "$CRC" || :)"
 
 finish

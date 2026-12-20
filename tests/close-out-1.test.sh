@@ -25,22 +25,30 @@ dp_close() {  # <project> <verb> [<option> <value>]... -> CO_OUT and CO_RC, as r
   CO_RC=$?; CO_OUT="$(cat "$f")"; rm -f "$f"
 }
 seal_count() { ls "$1"/.git/bionic-seal/*.copy 2>/dev/null | wc -l | tr -d ' '; }
+co_approve_release() {  # <project> <version> -> the person's yes to the release of <version>, in the run's log at the working branch's head
+  local p="$1" h
+  h="$(fixture_git "$p" rev-parse --verify -q "refs/heads/$(sed -n 's/^working-branch: //p' "$p/$PLAN_REL" | head -1)^{commit}")" || return 1
+  bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved "version=$4"' \
+    _ "$REPO_ROOT/payload/scripts/lib" "$p/$PLAN_REL" "$h" "$2" && seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
+}
 co_has() { [ -e "$1" ] && echo yes || echo no; }
 
 setup_section "the closes several sections read, each run once"
-# A check of a project at step 8, a close that delivers in an open epic, and a close that archives, run through a copy
-# of the scripts whose two spies call the real functions on. Sections read what each printed, its exit code and what it
-# left; nothing after this section writes to the three projects, so the sections run in any order.
+# A check of a project at step 8, a close that delivers in an open epic over a dead holder's lock, a close that archives,
+# run through a copy of the scripts whose two spies call the real functions on, and a close refused its release and then
+# delivered with it. Sections read what each printed, its exit code and what it left; nothing after this section writes
+# to the four projects, and a section that goes on from one copies it, so the sections run in any order.
 CK="$(co_fixture co-check)"; advance_to "$CK" 8
 mkdir -p "$CK/.bionic/docs/record/wave-01-fixture/briefs"; printf 'a brief\n' > "$CK/.bionic/docs/record/wave-01-fixture/briefs/T1.md"
 CK_SUM="$(sha_of "$CK/$PLAN_REL")"
 run_close "$CK" check; CK_RC="$CO_RC"; CK_OUT="$CO_OUT"
 
 # The delivering close runs under a session bound to no run, whose scratch it must leave, after a close given the
-# deploy's words on a run that names no target was refused.
+# deploy's words on a run that names no target was refused, and over the lock a dead holder left.
 DL="$(co_fixture co-done)"; advance_to "$DL" 8
 dp_close "$DL" run --deployed "build 7"
 DL_DP7="$CO_RC|$(contains "$CO_OUT" "names no deploy target")|$(branch_exists "$DL" wt/01-x)|$(co_step_answer "$DL" | sed -n 1p)"
+DL_LOCK="$DL/.bionic/docs/record/wave-01-fixture/close.lock"; mkdir -p "$DL_LOCK"; printf '999999\n' > "$DL_LOCK/pid"
 DL_H="$SANDBOX/co-done-tmp/bionic-scratch-$UID"; mkdir -p "$DL_H/ses-none/gone" "$DL_H/ses-none/open"
 roster_row_fixture session=ses-none name=open agent_id=a1 >> "$DL/.bionic/tmp/roster-ses-none.state"
 expect_eq "SEAL5: precondition: a copy stands" "1" "$(seal_count "$DL")"
@@ -81,6 +89,22 @@ run_close "$AR" check; AR_CK="$CO_OUT"
 export SPY_LOG="$AR_SPY" SPY_LOGFILE="$(co_log "$AR")"; SCRIPT="$SPY_DIR/close-out.sh"
 run_close "$AR" run; AR_RC="$CO_RC"
 SCRIPT="$SCRIPT_REAL"; unset SPY_LOGFILE
+
+# The releasing close: refused on a release holding a |, then run again on the release written plainly.
+RL="$(co_fixture e2e-pipe)"; advance_to "$RL" 8
+sed 's/^archive-root: /release: 1.2|3\narchive-root: /' "$RL/$PLAN_REL" > "$RL/$PLAN_REL.n" && mv "$RL/$PLAN_REL.n" "$RL/$PLAN_REL"
+seal_fixture "$RL/$PLAN_REL" "$RL/$LOG_REL"
+RL_SHA="$(sha_of "$RL/$PLAN_REL")"
+run_close "$RL" run; RL_PIPE_RC="$CO_RC"; RL_PIPE_LEFT="$(sha_of "$RL/$PLAN_REL")/$(branch_exists "$RL" wt/01-x)"; RL_PIPE_HOLD="$(co_hold_state "$RL")"
+sed 's/^release: 1\.2|3$/release: 1.2.3/' "$RL/$PLAN_REL" > "$RL/$PLAN_REL.n" && mv "$RL/$PLAN_REL.n" "$RL/$PLAN_REL"
+seal_fixture "$RL/$PLAN_REL" "$RL/$LOG_REL"
+RL_PLAIN_SHA="$(sha_of "$RL/$PLAN_REL")"
+rl_read() { echo "$CO_RC|$(sha_of "$RL/$PLAN_REL")/$(branch_exists "$RL" wt/01-x)|$(co_hold_state "$RL")|$(co_step_answer "$RL" | sed -n 1p)|$(git -C "$RL" tag -l v1.2.3)"; }
+run_close "$RL" run; RL_NONE="$(rl_read)"; RL_NONE_OUT="$CO_OUT"
+co_approve_release "$RL" 1.2.2
+run_close "$RL" run; RL_OTHER="$(rl_read)"; RL_OTHER_OUT="$CO_OUT"
+co_approve_release "$RL" 1.2.3
+run_close "$RL" run; RL_RC="$CO_RC"; RL_OUT="$CO_OUT"; RL_HOLD="$(co_hold_state "$RL")"; RL_DONE="$(rl_read)"
 
 section "0 — the script refuses an unusable call"
 
@@ -123,40 +147,19 @@ run_close "$P0S" check
 expect_eq "0s1: a registered table with the same branch shape is never refused for it" "0" "$CO_RC"
 
 section "ANY-BRANCH — T11 (AC-9.2): a column-less TASK-scale plan closes on any working-branch"
-mk_task_scale_fixture() {
-  local name="$1" working="$2" p
-  p="$(mk_census_fixture_nowt "$name" "$working" "$ROWS_NOWT")"; advance_to "$p" 8
-  sed -i.bak 's/^scale: wave$/scale: task/' "$p/$PLAN_REL" && rm -f "$p/$PLAN_REL.bak"; seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
-  (
-    in_fixture "$p" || exit 1
-    git checkout -q -b "$working"
-    printf 'late fix\n' >> file.txt
-    git commit -q -am "late fix" >/dev/null 2>&1
-    git checkout -q main
-    git merge -q --no-ff -m "merge fix" "$working" >/dev/null 2>&1
-  )
-  plant_facts "$p"
-  printf '%s\n' "$p"
-}
-
-PAB="$(mk_task_scale_fixture pab "fixit/x")"
-expect_eq "AB0: the fixture really is task-scale (so a pass here is not the wave refusal's absence)" "yes" \
-  "$(grep -q '^scale: task$' "$PAB/$PLAN_REL" && echo yes || echo no)"
-run_close "$PAB" check
-expect_eq "AB1: check on fixit/x is not refused" "0" "$CO_RC"
-expect_eq "AB2: …prints no shape refusal" "no" "$(contains "$CO_OUT" "shaped")"
-expect_eq "AB3: …and says its census is empty by name" "yes" "$(contains "$CO_OUT" "census: no registered trees")"
-run_close "$PAB" run
-expect_eq "AB4: run on fixit/x closes with rc 0" "0" "$CO_RC"
-expect_eq "AB5: …prints no shape refusal" "no" "$(contains "$CO_OUT" "shaped")"
-
 # The fixture has no remote, so the integration branch read is the local main.
-# fails-when: run closes, or a row is landed as merged, while fix/x is not reachable from main; or close-out moves main.
+# fails-when: a working branch of no wave's shape is refused at task scale; run closes, or a row is landed as merged,
+# while fix/x is not reachable from main; or close-out moves main.
 PPR="$(mk_task_pr_fixture ppr "fix/x")"
 PPR_MAIN="$(git -C "$PPR" rev-parse main)"
+expect_eq "AB0: the fixture really is task-scale (so a pass here is not the wave refusal's absence)" "yes" \
+  "$(grep -q '^scale: task$' "$PPR/$PLAN_REL" && echo yes || echo no)"
 expect_eq "PR0: the fixture's fix/x is not reachable from main (so the hold is what is read)" "no" \
   "$(git -C "$PPR" merge-base --is-ancestor fix/x main && echo yes || echo no)"
 run_close "$PPR" check
+expect_eq "AB1: check on fix/x is not refused" "0" "$CO_RC"
+expect_eq "AB2: …prints no shape refusal" "no" "$(contains "$CO_OUT" "shaped")"
+expect_eq "AB3: …and says its census is empty by name" "yes" "$(contains "$CO_OUT" "census: no registered trees")"
 expect_eq "PR1: check on an unmerged task-scale fix/x says the merge would refuse, naming no request" "0|yes" \
   "$CO_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q '^merge: WOULD REFUSE — fix/x @ [0-9a-f]* is not reachable from main (no pull request of fix/x against main is recorded)' && echo yes)"
 run_close "$PPR" run
@@ -169,6 +172,8 @@ git -C "$PPR" merge -q --no-ff -m "the pull request's merge" fix/x >/dev/null 2>
 run_close "$PPR" run
 expect_eq "PR7: once main holds fix/x the same run closes, its merge line the readback, its continuation written" "0|yes|yes" \
   "$CO_RC|$(contains "$CO_OUT" "merge: fix/x @ ")|$([ -f "$PPR/$CONT_REL" ] && echo yes || echo no)"
+expect_eq "AB4: run on fix/x closes with rc 0" "0" "$CO_RC"
+expect_eq "AB5: …prints no shape refusal" "no" "$(contains "$CO_OUT" "shaped")"
 
 section "1 — AC-4.1: run performs the tail and the gate allows the commit"
 
@@ -200,6 +205,7 @@ fixture_git "$P1" worktree add -q --detach "$SANDBOX/p1-hand-tree" >/dev/null 2>
 p1_prunable() { fixture_git "$P1" worktree list --porcelain 2>/dev/null | /usr/bin/grep -c '^prunable' | tr -d ' '; }
 expect_eq "1.1: before the close both task branches stand and one worktree entry is prunable" "yes|yes|1" \
   "$(branch_exists "$P1" wt/01-x)|$(branch_exists "$P1" wt/01-y)|$(p1_prunable)"
+P1_BX="$(fixture_git "$P1" rev-parse wt/01-x)"; P1_BY="$(fixture_git "$P1" rev-parse wt/01-y)"
 TMPDIR="$SANDBOX/p1-tmp" run_close_as fixture "$P1" run
 rm -f "$SB_HOME/.claude/sessions/$$.json"
 
@@ -212,6 +218,17 @@ expect_eq "1c: …written after the continuation's line and before step 9's" "co
 expect_eq "1e: …and no task branch of the run remains, each read from a tree fact that holds no path" "" \
   "$(fixture_git "$P1" for-each-ref --format='%(refname)' refs/heads/wt/)"
 expect_eq "1e2: …the close names both as deleted, in one line" "yes" "$(contains "$CO_OUT" "worktree-removed: wt/01-x, wt/01-y")"
+# fails-when: the close deletes task branches and prints no way back, one a branch cannot run alone, a commit other than the branch
+# stood at, or a command that does not put the branch back as printed.
+P1_UNDO="$(printf '%s\n' "$CO_OUT" | sed -n 's/^close-out: undo: //p')"
+p1_undoes() { printf '%s\n' "$P1_UNDO" | /usr/bin/grep -qxF "$1" && echo yes; }
+expect_eq "1e3: …and prints its way back: a line of words, then a command a deleted branch, with the commit it stood at" "3|0|yes|yes" \
+  "$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep -c .)|$(printf '%s\n' "$P1_UNDO" | sed -n 1p | /usr/bin/grep -c 'git ')|$(p1_undoes "git branch wt/01-x $P1_BX")|$(p1_undoes "git branch wt/01-y $P1_BY")"
+P1_BACK="$SANDBOX/p1-back"; rm -rf "$P1_BACK"; cp -R "$P1" "$P1_BACK"
+P1_GONE="$(branch_exists "$P1_BACK" wt/01-x)|$(branch_exists "$P1_BACK" wt/01-y)"
+while IFS= read -r p1_cmd; do ( cd "$P1_BACK" && eval "$p1_cmd" ) >/dev/null 2>&1; done <<< "$(printf '%s\n' "$P1_UNDO" | /usr/bin/grep '^git branch ')"
+expect_eq "1e4: …and each command, run alone as printed in a copy of the world, puts its branch back at its commit" "no|no|$P1_BX|$P1_BY" \
+  "$P1_GONE|$(fixture_git "$P1_BACK" rev-parse wt/01-x 2>/dev/null)|$(fixture_git "$P1_BACK" rev-parse wt/01-y 2>/dev/null)"
 expect_eq "1f: …and git lists no prunable worktree entry, the close naming what it pruned" "0|yes" \
   "$(p1_prunable)|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q '^worktrees-pruned: [1-9][0-9]* dead worktree entr' && echo yes)"
 expect_eq "1g: …and .bionic/tmp/ is empty afterwards (REQ-1: this fixture's ids read as dead, so nothing is spared — §tmp-spares below covers a live one)" "0" "$(tmp_entries "$P1")"
@@ -371,25 +388,22 @@ done
 
 section "VER — wave-27 T4 (AC-7.2, D14, B3): the released version is the run's, never the tool's"
 TOOLV="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_ROOT/payload/.claude-plugin/plugin.json" | head -1)"
-RELV="7.7.7-fixture"
+RELV="1.2.3"
 expect_nonempty "VER0: the tool's version reads from its manifest" "$TOOLV"
 
 # epic_version_cell <close output> -> the version cell of the `| 01 |` row it printed, trimmed.
 epic_version_cell() { printf '%s\n' "$1" | sed -n 's/^shipped-row: | 01 | *\([^|]*[^| ]\) *|.*/\1/p' | head -1; }
 delivered_line() { co_step_answer "$1" | sed -n 's/^delivered=//p'; }
 
-PV1="$(co_fixture ver1)"; advance_to "$PV1" 8
-awk -v r="$RELV" '{ print } /^walk: exempt$/ { print "release: " r }' "$PV1/$PLAN_REL" > "$PV1/plan.tmp" \
-  && mv "$PV1/plan.tmp" "$PV1/$PLAN_REL"; seal_fixture "$PV1/$PLAN_REL" "$PV1/$LOG_REL"
-run_close "$PV1" run
-expect_eq "VER2: run with release: closes rc 0" "0" "$CO_RC"
-DL1="$(delivered_line "$PV1")"
+# The release's close is the first section's, which delivered the plan's release: 1.2.3.
+expect_eq "VER2: run with release: closes rc 0" "0" "$RL_RC"
+DL1="$(delivered_line "$RL")"
 expect_nonempty "VER3: the delivered line is there to read" "$DL1"
 expect_eq "VER4: …it carries the plan's release after the slug" "yes" "$(contains "$DL1" "wave-01-fixture $RELV — ")"
 expect_eq "VER5: …and not the tool's version" "no" "$(contains "$DL1" "$TOOLV")"
-expect_eq "VER6: the epic row's version cell is the plan's release" "$RELV" "$(epic_version_cell "$CO_OUT")"
-expect_eq "VER7: the continuation header carries the release" "yes" "$(contains "$(head -1 "$PV1/$CONT_REL")" "$RELV")"
-expect_eq "VER8: …and not the tool's version" "no" "$(contains "$(head -1 "$PV1/$CONT_REL")" "$TOOLV")"
+expect_eq "VER6: the epic row's version cell is the plan's release" "$RELV" "$(epic_version_cell "$RL_OUT")"
+expect_eq "VER7: the continuation header carries the release" "yes" "$(contains "$(head -1 "$RL/$CONT_REL")" "$RELV")"
+expect_eq "VER8: …and not the tool's version" "no" "$(contains "$(head -1 "$RL/$CONT_REL")" "$TOOLV")"
 
 expect_eq "VER11: run with no release: closes rc 0" "0" "$DL_RC"
 DL2="$(delivered_line "$DL")"
@@ -400,6 +414,19 @@ expect_eq "VER15: the epic row is there, with no version in its cell" "—" "$(e
 expect_eq "VER16: the continuation header names the wave" "yes" "$(contains "$(head -1 "$DL/$CONT_REL")" "wave-01-fixture")"
 expect_eq "VER17: …with no version in it" "no" "$(contains "$(head -1 "$DL/$CONT_REL")" "$TOOLV")"
 
+section "TAG — the close of a release delivers only once the person approved that release's version"
+# fails-when: a close whose release no approval names, or one of another version, delivers, tags or leaves the merge
+# unheld; or the close with the approval of its version does not deliver and tag.
+# The release's world is the first section's: approvals of nothing, of 1.2.2, then of 1.2.3, the close run after each.
+RL_HELD="2|$RL_PLAIN_SHA/yes|open|n=8|"
+expect_eq "TAG-1: no approval of the release: the close is refused, nothing delivered, no tag, the merge held" "$RL_HELD" "$RL_NONE"
+expect_eq "TAG-2: …and the one line names the command that approves the release" "yes" \
+  "$(contains "$RL_NONE_OUT" "the run's log holds no release approval, so v1.2.3 is not made; the person approves the release of 1.2.3 by: session-poker.sh release 1.2.3")"
+expect_eq "TAG-3: an approval of another version: held the same way" "$RL_HELD" "$RL_OTHER"
+expect_eq "TAG-4: …naming the version it approves, and the command for this one" "yes" \
+  "$(contains "$RL_OTHER_OUT" "the release approval names 1.2.2, so v1.2.3 is not made; the person approves the release of 1.2.3 by: session-poker.sh release 1.2.3")"
+expect_eq "TAG-5: the version approved: the close delivers, tags the release and lets the merge go" "0|$RL_PLAIN_SHA/no|closed|n=9|v1.2.3" "$RL_DONE"
+
 section "E2E — wave-27 T4 (AC-7.1 close-out half, D14, B1): from Step 7 with no Step 9 line, the tools close the run"
 PE="$(co_fixture e2e)"
 bash -c '. "$1/run.sh" && . "$1/proof.sh" && LOG_AT=2099-01-01T00:00:59Z proof_step_event "$2" 8' _ "$REPO_ROOT/payload/scripts/lib" "$PE/$PLAN_REL"
@@ -407,18 +434,11 @@ run_close "$PE" run
 expect_eq "E2E6: a run whose step 8 is stamped later than the close's lines closes and reads delivered at step 9" "0|1|n=9" \
   "$CO_RC|$(run_open_rc "$PE/$PLAN_REL")|$(bash "$REPO_ROOT/payload/scripts/reader.sh" "$PE/$PLAN_REL" step | head -1)"
 
-PR="$(co_fixture e2e-pipe)"; advance_to "$PR" 8
-sed 's/^archive-root: /release: 1.2|3\narchive-root: /' "$PR/$PLAN_REL" > "$PR/$PLAN_REL.n" && mv "$PR/$PLAN_REL.n" "$PR/$PLAN_REL"
-seal_fixture "$PR/$PLAN_REL" "$PR/$LOG_REL"
-PR_SHA="$(sha_of "$PR/$PLAN_REL")"
-run_close "$PR" run
-expect_eq "E2E14: A-orch-28 run refuses a release holding a | (rc 2)" "2" "$CO_RC"
-expect_eq "E2E16: …the plan untouched and wt/01-x still standing" "$PR_SHA/yes" "$(sha_of "$PR/$PLAN_REL")/$(branch_exists "$PR" wt/01-x)"
-expect_eq "E2E17: the refused close holds the merge on the run's register" "open" "$(co_hold_state "$PR")"
-sed 's/^release: 1\.2|3$/release: 1.2.3/' "$PR/$PLAN_REL" > "$PR/$PLAN_REL.n" && mv "$PR/$PLAN_REL.n" "$PR/$PLAN_REL"
-seal_fixture "$PR/$PLAN_REL" "$PR/$LOG_REL"
-run_close "$PR" run
-expect_eq "E2E18: …and the close that delivers releases it" "0|closed" "$CO_RC|$(co_hold_state "$PR")"
+# The release holding a | is the first section's releasing close.
+expect_eq "E2E14: A-orch-28 run refuses a release holding a | (rc 2)" "2" "$RL_PIPE_RC"
+expect_eq "E2E16: …the plan untouched and wt/01-x still standing" "$RL_SHA/yes" "$RL_PIPE_LEFT"
+expect_eq "E2E17: the refused close holds the merge on the run's register" "open" "$RL_PIPE_HOLD"
+expect_eq "E2E18: …and the close that delivers releases it" "0|closed" "$RL_RC|$RL_HOLD"
 
 section "BRANCH-AGREE — wave-39 T16 (D18; AC-12.1): one reader of the integration branch; close-out's check and closed-form name one branch"
 # FIXTURE FIDELITY: co_fixture's page at 15 at Step 7, so check reads it as a diagnosis.
@@ -544,16 +564,12 @@ expect_eq "P-1 after the close the record's run.log is byte for byte the home's 
 
 section "INSTRUCTED — REQ-6 AC-6.3: the close refuses to deliver while a standing instruction has no disposal"
 # fails-when: the close's pre-flight skips the instruction reader, so the run is delivered with I1 standing; a disposal
-# is not read; a disposal to the person's file is written on words passed to the verb, not their latest message.
+# is not read; a disposal to the person's file is written on words passed to the verb, or with no one named.
 PI="$(co_fixture p-instructed)"; advance_to "$PI" 8
 printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|at=2026-10-04T12:10:00Z\nrun/v1|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|at=2026-10-04T12:11:00Z\n' >> "$(co_log "$PI")"
 seal_fixture "$PI/$PLAN_REL" "$PI/$LOG_REL"
 PI_SID="c105e0a1-0000-4000-8000-0000000000c6"
 ( in_fixture "$PI" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1; bound_marker "$PI" "$PI_SID" "$PI/$PLAN_REL" ) >/dev/null 2>&1
-PI_TX="$SB_HOME/.claude/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PI")/$PI_SID.jsonl"
-mkdir -p "${PI_TX%/*}"; cat "$REPO_ROOT/tests/fixtures/transcript-move/frame.jsonl" > "$PI_TX"
-jq -c '.message.content = "put the reply rule in my own file"' "$REPO_ROOT/tests/fixtures/transcript-move/typed.jsonl" >> "$PI_TX"
-printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT" "$PI" > "$PI/.bionic/tmp/loaded-$PI_SID.state"
 pi_poke() { PI_OUT="$(cd "$PI" && HOME="$SB_HOME" CLAUDE_CONFIG_DIR="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$PI_SID" CLAUDE_PROJECT_DIR= \
   bash "$REPO_ROOT/hooks/session-poker.sh" instruct "$@" 2>&1)"; PI_RC=$?; }
 pi_delivered() { /usr/bin/grep -q '|ev=step|n=9|.*delivered=' "$(co_log "$PI")" && echo yes || echo no; }
@@ -570,8 +586,8 @@ run_close "$PI" run
 expect_eq "IX-4 …so the close is still held, naming I2 and no longer I1" "yes|yes|no|no" \
   "$([ "$CO_RC" -ne 0 ] && echo yes || echo no)|$(contains "$CO_OUT" "I2 ")|$(contains "$CO_OUT" "I1 ")|$(pi_delivered)"
 pi_poke dispose I2 file
-expect_eq "IX-5 filing it to the person's own file is easy to undo: done at once on an unrelated message (exit 0), asking nothing, its one disposal holding that message as latest=" "0|0|1|1" \
-  "$PI_RC|$(contains "$PI_OUT" "Ask them" | /usr/bin/grep -c yes)|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|' "$(co_log "$PI")")|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|.*latest=put the reply rule in my own file' "$(co_log "$PI")")"
+expect_eq "IX-5 filing it to the person's own file is easy to undo: done at once (exit 0), asking nothing, its one disposal naming who filed it and its undo" "0|0|1|1" \
+  "$PI_RC|$(contains "$PI_OUT" "Ask them" | /usr/bin/grep -c yes)|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|' "$(co_log "$PI")")|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|.*|by=[^|]*|undo=' "$(co_log "$PI")")"
 run_close "$PI" run
 expect_eq "IX-6 every instruction disposed, the close delivers (exit 0)" "0|yes" "$CO_RC|$(pi_delivered)"
 
@@ -582,7 +598,6 @@ printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|a
 seal_fixture "$PC/$PLAN_REL" "$PC/$LOG_REL"
 PC_SID="c105e0a1-0000-4000-8000-0000000000c7"; PC_TO=".bionic/docs/plans/next-wave.requirements.md"
 ( in_fixture "$PC" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1; bound_marker "$PC" "$PC_SID" "$PC/$PLAN_REL" ) >/dev/null 2>&1
-printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT" "$PC" > "$PC/.bionic/tmp/loaded-$PC_SID.state"
 PC_OUT="$(cd "$PC" && HOME="$SB_HOME" CLAUDE_CONFIG_DIR="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$PC_SID" CLAUDE_PROJECT_DIR= \
   bash "$REPO_ROOT/hooks/session-poker.sh" instruct dispose I1 carried "$PC_TO" 2>&1)"; PC_RC=$?
 expect_eq "IX-CARRIED-1 instruct dispose I1 carried <path>, the orchestrator's call on no typed words, exits 0: one disposal naming the path" "0|1" \
@@ -621,10 +636,8 @@ expect_eq "LOCK4: …and releases its lock" "no" "$([ -e "$PL/.bionic/docs/recor
 PL_SUM="$(lk_sum "$PL")"
 run_close "$PL" run
 expect_eq "LOCK5: a close after it says already closed, exits 0 and writes nothing" "0|already closed|$PL_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PL")"
-PLD="$(co_fixture p-lock-dead)"; advance_to "$PLD" 8
-mkdir -p "$PLD/.bionic/docs/record/wave-01-fixture/close.lock"; printf '999999\n' > "$PLD/.bionic/docs/record/wave-01-fixture/close.lock/pid"
-run_close "$PLD" run
-expect_eq "LOCK6: a lock whose holder is dead is taken over: the close delivers" "0|state=delivered" "$CO_RC|$(co_step_answer "$PLD" | tail -1)"
+# The first section's delivering close met a lock whose holder is dead.
+expect_eq "LOCK6: a lock whose holder is dead is taken over: the close delivers and lets it go" "0|state=delivered|no" "$DL_RC|$(co_step_answer "$DL" | tail -1)|$(co_has "$DL_LOCK")"
 
 # co_hold is read out of the script and run with the state its re-read finds; the ledger's opener is a spy.
 # fails-when: a refusal opens its ask before reading the run's state again, so a delivery that overtook it is held.
@@ -663,6 +676,7 @@ is_fixture() {  # <name> -> IS_P, a project at step 8 released as 9.9.9: the fir
   printf '%s\n' 'run/v1|ev=proof|ac=AC-1.1|evidence=record/generic-evidence.md|auditor=CONFIRMED|at=2026-10-04T12:20:00Z' \
     'run/v1|ev=waiver|ac=AC-2.1|by=fixture|said=I waive AC-2.1 for the fixture|at=2026-10-04T12:21:00Z' >> "$(co_log "$p")"
   seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
+  co_approve_release "$p" 9.9.9
   is_requirements > "$p/$IS_REQ_REL"
   printf 'host-account: acct-own\n' >> "$p/.bionic/config.yaml"
   # The suite's world is named first, so the rehearsal's library makes none of its own whose exit would run this suite's
@@ -745,16 +759,16 @@ run_close "$PG" run
 expect_eq "AG4: once the archive's line stands, the close says already closed and writes nothing" "0|already closed|$PG_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PG")"
 
 section "BULK-AGAIN — closing again a run delivered or abandoned earlier clears its working records the same way"
-# FIXTURE FIDELITY: the delivered run is closed by this script and records are then planted in its record, the state
-# an older close leaves; the abandoned run's log carries the abandon event a stop writes. Both sit in an open epic.
+# FIXTURE FIDELITY: the delivered run is a copy of the first section's delivering close, records then planted in its
+# record, the state an older close leaves;
+# the abandoned run's log carries the abandon event a stop writes. Both sit in an open epic.
 # fails-when: only the run in hand can be cleared, so the second close answers `already closed` and moves nothing; the
 # run's log or continuation moves; an abandoned run is written delivered; a close after the clearing moves or writes.
 ba_in() { [ -f "$1" ] && echo yes || echo no; }
-PB="$(co_fixture p-bulk-again)"; advance_to "$PB" 8
-run_close "$PB" run
+PB="$SANDBOX/p-bulk-again"; co_clone "$DL" "$PB" || maker_stop co_clone "no copy of $DL at $PB"
 PB_R="$PB/.bionic/docs/record/wave-01-fixture"; PB_A="$SANDBOX/p-bulk-again-archive/${PB##*/}/.bionic/docs/record/wave-01-fixture"
 expect_eq "BA0: precondition: the first close delivers, its archive's line standing, the plan kept by the open epic" "0|state=delivered|yes|yes" \
-  "$CO_RC|$(co_step_answer "$PB" | tail -1)|$(contains "$(co_step_answer "$PB")" "archived=")|$(ba_in "$PB/$PLAN_REL")"
+  "$DL_RC|$(co_step_answer "$PB" | tail -1)|$(contains "$(co_step_answer "$PB")" "archived=")|$(ba_in "$PB/$PLAN_REL")"
 mkdir -p "$PB_R/older"; printf 'an older brief\n' > "$PB_R/older/T1.md"; printf 'left\n' > "$PB_R/left.md"
 run_close "$PB" check
 expect_eq "BA1: check on it says run finishes it, and moves nothing" "0|yes|yes" \

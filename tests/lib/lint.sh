@@ -2,8 +2,9 @@
 # tests/lib/lint.sh — the project's static checks, over a whole tree or over the files a row changed.
 #   bash tests/lib/lint.sh <root> [<path>...]   each path relative to <root>; with none, read from stdin, one a line
 # Prints one `<CHECK> <file>[:<line>] <what>` line per hit and exits 1; 0 when there is none; 2, with the reason on
-# stderr, when a check cannot be run. Each check is a property of the files it reads, so a run over the files a row
-#   EXIT      a hook or payload script whose refusals with no exit are over its line in tests/lib/refusal-exits.ceiling, or under it
+# stderr, when a check cannot be run. Each check but ONCE is a property of the files it reads, so a run over the files a
+# row changed judges that row; ONCE counts sites over the whole tree, so it judges <root> whatever the row changed.
+#   EXIT     a hook or payload script whose refusals with no exit are over its line in tests/lib/refusal-exits.ceiling, or under it
 #             with the line not lowered; a ceiling line it cannot read, when the row changed that file
 #   BP        a writer piped into a reader that quits early where the status is read, not in tests/lib/quitting-readers.allow
 #   HEADER    a suite header that lists a section its body lacks, or omits one its body has
@@ -16,6 +17,8 @@
 #   COMMENT   a code file (a shell file outside tests/) whose comment characters are over a third of its executable ones,
 #             a larger share than at the first parent of the merge the tree stands at, and more than there: code removed
 #             alone adds no comment; no merge, no base, no hit
+#   ONCE      a thing the ONCE table holds to one home, spelled again: each site outside its home, or each of the home's
+#             when it spells it more often than its rule says; the home alone when it spells it less, and the file is there
 
 set -uo pipefail
 
@@ -656,6 +659,95 @@ lint_onehome() {
     "$LINT_TMP/onehome.err" -
 }
 
+# THE ONCE TABLE: a thing spelled in one place, a rule a line, tab-separated: its name, the number of sites its home
+# holds, the home (`-`, no file may spell it), the paths searched (@poker, @libs and @facts are the sets below), the ERE
+# of a site, and the rule in words. A site is a line that is no comment. `<refusal>` stands for a refusal's opening: a
+# WARN line refuses nothing. A refusal says its sentence through lib/loader.sh, so the call is a site too.
+ONCE_POKER="hooks/session-poker.sh hooks/poker"
+ONCE_LIBS="payload/scripts/lib/loader.sh payload/scripts/lib/line.sh payload/scripts/lib/proof.sh
+  payload/scripts/lib/worktree.sh payload/scripts/lib/reader.sh payload/scripts/lib/time.sh payload/scripts/lib/walls.sh
+  payload/scripts/lib/units.sh payload/scripts/card.sh payload/scripts/close-out.sh payload/scripts/spawn-worktree.sh
+  hooks/poker/judge.sh hooks/preflight-probe.sh"
+ONCE_REFUSAL='die "(REFUSED|[a-z-]+ refused) — [^"]*'
+cat > "$LINT_TMP/once.tsv" <<'ONCE_TABLE_EOF'
+refuse-unread	1	hooks/session-poker.sh	@poker	<refusal>(could not|cannot) be (read|opened)|die "REFUSED — [$][(]bionic_unread[ ]	a record that could not be read is refused in one line
+refuse-unwritten	1	hooks/session-poker.sh	@poker	<refusal>((could not|cannot) (be written|be appended|be made|take|write)|took no|no (temporary|scratch))|die "REFUSED — [$][(]bionic_unwritten[ ]	a record that could not be written is refused in one line
+refuse-unloaded	1	hooks/session-poker.sh	@poker	<refusal>(cannot be loaded|could not be loaded|did not load)|die "REFUSED — [$][(]bionic_unloaded[ ]	a library that could not be loaded is refused in one line
+refuse-no-run	1	hooks/session-poker.sh	@poker	<refusal>(no open run|bound to no open run)	a session with no open run is refused in one line
+run-open	1	hooks/session-poker.sh	@poker	POKER_RUN_OPEN:-}" (=|!=) yes	the open run is tested in one function
+say-unread	1	payload/scripts/lib/loader.sh	@libs	(could not|cannot) be read	a failed read is worded once
+say-unwritten	1	payload/scripts/lib/loader.sh	@libs	(could not|cannot) be (written|appended)	a failed write is worded once
+say-unloaded	1	payload/scripts/lib/loader.sh	@libs	(could not|cannot) be loaded|(did|do) not load	an unloaded library is worded once
+poker-unread	1	hooks/session-poker.sh	hooks/session-poker.sh	[$][(]bionic_unread[ ]	the poker says a failed read through loader.sh in one helper
+poker-unwritten	1	hooks/session-poker.sh	hooks/session-poker.sh	[$][(]bionic_unwritten[ ]	the poker says a failed write through loader.sh in one helper
+poker-unloaded	1	hooks/session-poker.sh	hooks/session-poker.sh	[$][(]bionic_unloaded[ ]	the poker says an unloaded library through loader.sh in one helper
+user-name	1	payload/scripts/lib/loader.sh	@facts	git .*config user[.]name 2>	git's user name is read once, by person_name
+clock	1	payload/scripts/lib/time.sh	@facts	date (-u )?[+]%s|time_local -1 %s	the machine's clock is read once, by clock_epoch
+events-cat	0	-	@facts	reader_events\(\) \{ cat[ ]	a named log's events are read through reader_lines, never by cat
+agents-now	1	payload/scripts/lib/agents.sh	@facts payload/scripts/lib/agents.sh	[$]1 == "stopped"	the agents now running are worked out once, by live_agents_now
+finding-said	0	-	@facts	"finding" [{] printf .*line_kv\("said"\)	a finding's sentence is read through proof_finding_sentence, never from its item
+questions	1	payload/scripts/lib/proof.sh	hooks payload/scripts	(^|[^<A-Za-z])(checks-)?evidence[ |](checks-)?adversarial[ |](checks-)?structure	the review questions are listed once, in PROOF_QUESTIONS
+ONCE_TABLE_EOF
+
+# once_rule <rule> -> its line of the table, `<refusal>` written out; 2, and why on stderr, when no rule has the name
+once_rule() {
+  ONCE_R="$ONCE_REFUSAL" LC_ALL=C awk -F'\t' -v id="$1" '$1 == id { e = $5; i = index(e, "<refusal>")
+      if (i) e = substr(e, 1, i - 1) ENVIRON["ONCE_R"] substr(e, i + length("<refusal>"))
+      print $1 "\t" $2 "\t" $3 "\t" $4 "\t" e "\t" $6; f = 1 } END { exit !f }' "$LINT_TMP/once.tsv" \
+    || { echo "lint.sh: ONCE has no rule ${1:-<none>}" >&2; return 2; }
+}
+# once_paths <root> <scope word>... -> the scope's paths that <root> holds, one a line
+once_paths() {
+  local root="$1" w p all=""
+  shift
+  for w in "$@"; do
+    case "$w" in
+      (@poker) all="$all $ONCE_POKER" ;;
+      (@libs) all="$all $ONCE_LIBS" ;;
+      (@facts) all="$all $ONCE_POKER $ONCE_LIBS hooks/stop-orders.sh hooks/session-sweeper.sh" ;;
+      (*) all="$all $w" ;;
+    esac
+  done
+  for p in $all; do [ ! -e "$root/$p" ] || printf '%s\n' "$p"; done | LC_ALL=C sort -u
+}
+# once_sites <root> <rule> -> `<file>:<line>` of each site of the rule under <root>, once though two paths reach it
+once_sites() {
+  local row scope ere paths
+  row="$(once_rule "$2")" || return 2
+  IFS=$'\t' read -r _ _ _ scope ere _ <<< "$row"
+  # shellcheck disable=SC2086  # the scope's words are paths, none with a blank
+  paths="$(once_paths "$1" $scope)"
+  [ -n "$paths" ] || return 0
+  # shellcheck disable=SC2086  # as above
+  ( cd "$1" && LC_ALL=C /usr/bin/grep -rnE -- "$ere" $paths ) | LC_ALL=C /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' \
+    | cut -d: -f1,2 | LC_ALL=C sort -u -t: -k1,1 -k2,2n
+  return 0
+}
+# once_judge <root> [<rule>...] -> one `ONCE <site> <rule> home=<home> — <words>: <why>` a hit, over every rule when none
+# is named; 2 for a rule the table lacks
+once_judge() {
+  local root="$1" r row n home what s
+  shift
+  # shellcheck disable=SC2046  # the rules' names hold no blank
+  [ "$#" -gt 0 ] || set -- $(cut -f1 "$LINT_TMP/once.tsv")
+  for r in "$@"; do
+    row="$(once_rule "$r")" || return 2
+    IFS=$'\t' read -r _ n home _ _ what <<< "$row"
+    s="$(once_sites "$root" "$r")" || return 2
+    printf '%s\n' "$s" | LC_ALL=C awk -v id="$r" -v n="$n" -v h="$home" -v w="$what" -v hx="$([ ! -f "$root/$home" ] || echo 1)" '
+      function hit(at, why) { printf "ONCE %s %s home=%s — %s: %s\n", at, id, (h == "-" ? "none" : h), w, why }
+      NF { f = $0; sub(/:[0-9]+$/, "", f); if (f == h) H[++nh] = $0; else O[++no] = $0 }
+      END { for (i = 1; i <= no; i++) hit(O[i], h == "-" ? "no file may spell it" : "a copy outside its home")
+        c = "the home spells it " nh + 0 " times, the rule " n
+        if (h != "-" && nh > n + 0) for (i = 1; i <= nh; i++) hit(H[i], c)
+        if (h != "-" && nh < n + 0 && hx) hit(h, c) }'
+  done
+}
+
+# A count over the whole tree needs the whole tree, so the check reads <root> and not the paths the row changed.
+# called by a built name: lint_main runs "lint_$c"
+lint_once() { once_judge "$1"; }
+
 # lint_share <root> <path> [<rev>] -> `<executable> <comment>` of the file under <root>, or of its blob at <rev>, by
 # blob_count, the one count of a blob; `0 0` when there is none.
 lint_share() {
@@ -724,7 +816,7 @@ lint_main() {  # <root> [<path>...] -> the hits; 0 none · 1 hits · 2 a check c
   root="$(cd "${1:-}" 2>/dev/null && pwd -P)" || { echo "lint.sh: no root ${1:-<none>}" >&2; return 2; }
   shift
   if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else cat; fi | awk 'NF' | LC_ALL=C sort -u > "$LINT_TMP/paths"
-  for c in exit quit header setup stop refusals onehome identity comment clock; do
+  for c in exit quit header setup stop refusals onehome identity comment clock once; do
     out="$("lint_$c" "$root" "$LINT_TMP/paths")" || rc=2
     [ -z "$out" ] || hits="${hits}${out}
 "

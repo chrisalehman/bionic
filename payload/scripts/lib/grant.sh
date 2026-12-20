@@ -32,6 +32,8 @@
 #       or nothing. The program a word runs is git-argv.sh's cmd_word_fold answer; a path,
 #       subcommand or option matched to refuse is matched without regard to case.
 #
+#   grant_host_change <segment-line>: rc 0 when it changes something on the host; a gh read does not.
+#
 #   grant_reserved_effects <home> <effect lines>
 #       Prints `credentials` or nothing; rc 0. Given every spelling, typed and resolved, of every
 #       path an action touches: a path shaped as a credential store is credentials, and so is an
@@ -623,12 +625,86 @@ _grant_verb() {
   done
 }
 
-# _grant_reserved_segment <segment-line> -> _GRANT_CAT, the category or empty. Entered and left
-# with nocasematch off: the shared reader answers first, then the refusing matches run case-blind.
-_GRANT_CAT=""
+# _grant_gh_words <the words after gh> -> GRANT_GH_SUB, GRANT_GH_VERB, GRANT_GH_ARGS; -R may precede either word.
+_grant_gh_words() {
+  local _o
+  GRANT_GH_SUB=""; GRANT_GH_VERB=""; GRANT_GH_ARGS=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -r|-R|--repo) shift; [ $# -gt 0 ] && shift ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
+  GRANT_GH_SUB="${1-}"; [ $# -eq 0 ] || shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -R|--repo) shift; [ $# -gt 0 ] && shift ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
+  GRANT_GH_VERB="${1-}"; [ $# -eq 0 ] || shift
+  _o="$IFS"; IFS="$GIT_ARGV_US"; GRANT_GH_ARGS="$*"; IFS="$_o"
+}
+
+# grant_gh_call <segment-line> -> 0 with the GRANT_GH_ words when it runs gh; 1 else.
+grant_gh_call() {
+  local w
+  GRANT_GH_SUB=""; GRANT_GH_VERB=""; GRANT_GH_ARGS=""
+  _git_argv_skip "${1-}"
+  [ -n "$GIT_ARGV_REST" ] || return 1
+  w="${GIT_ARGV_REST%%"$GIT_ARGV_US"*}"
+  cmd_word_fold "${w##*/}"
+  [ "$CMD_WORD_FOLDED" = gh ] || return 1
+  git_argv_split_on
+  # shellcheck disable=SC2086
+  set -- $GIT_ARGV_REST
+  git_argv_split_off
+  shift
+  _grant_gh_words "$@"
+}
+
+# _grant_gh_reads <words after gh> -> 0 when the call only reads: the one list (gh 2.97.0) that passes unasked.
+# Else it asks; reads of pr, issue, release, repo, api stay reserved.
+_grant_gh_reads() {
+  local m=""
+  if [ "$GRANT_GH_SUB" = api ]; then
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -X|--method) m="${2-}"; [ $# -lt 2 ] || shift ;;
+        --method=*) m="${1#*=}" ;;
+        -X?*) m="${1#-X}" ;;
+        -f*|-F*|--field|--field=*|--raw-field|--raw-field=*|--input|--input=*) return 1 ;;
+      esac
+      shift
+    done
+    case "$m" in ''|get|head) return 0 ;; esac
+    return 1
+  fi
+  case "$GRANT_GH_SUB:$GRANT_GH_VERB" in
+    repo:autolink|repo:deploy-key|repo:gitignore|repo:license)
+      case "${GRANT_GH_ARGS%%"$GIT_ARGV_US"*}" in list|view) return 0 ;; esac
+      return 1 ;;
+    :*|attestation:*|browse:*|co:*|completion:*|help:*|licenses:*|search:*|status:*) return 0 ;;
+    agent-task:list|agent-task:view|alias:list|cache:list|codespace:list|codespace:logs|codespace:view) return 0 ;;
+    config:get|config:list|discussion:list|discussion:view|extension:browse|extension:list|extension:search) return 0 ;;
+    gist:clone|gist:list|gist:view|gpg-key:list|issue:list|issue:status|issue:view|label:list|org:list) return 0 ;;
+    pr:checkout|pr:checks|pr:diff|pr:list|pr:status|pr:view|project:field-list|project:item-list|project:list|project:view) return 0 ;;
+    release:download|release:list|release:verify|release:verify-asset|release:view) return 0 ;;
+    repo:clone|repo:list|repo:read-dir|repo:read-file|repo:set-default|repo:view) return 0 ;;
+    ruleset:check|ruleset:list|ruleset:view|run:download|run:list|run:view|run:watch|secret:list) return 0 ;;
+    skill:list|skill:preview|skill:search|ssh-key:list|variable:get|variable:list|workflow:list|workflow:view) return 0 ;;
+  esac
+  return 1
+}
+
+# _grant_reserved_segment <segment-line> -> _GRANT_CAT, the category or empty; _GRANT_READS 1 for a host read.
+# Entered and left with nocasematch off.
+_GRANT_CAT=""; _GRANT_READS=""
 _grant_reserved_segment() {
   local line="$1" w tool="" verb sub=""
-  _GRANT_CAT=""
+  _GRANT_CAT=""; _GRANT_READS=""
   git_argv_parse "$line" && sub="$GIT_SUB"
   _git_argv_skip "$line"
   if [ -n "$GIT_ARGV_REST" ]; then
@@ -647,6 +723,7 @@ _grant_reserved_segment() {
   shopt -s nocasematch
   case "$sub" in
     push) _GRANT_CAT=leaves-the-machine ;;
+    subtree) case "$GIT_ARGV_US$GIT_ARGS$GIT_ARGV_US" in *"${GIT_ARGV_US}push$GIT_ARGV_US"*) _GRANT_CAT=leaves-the-machine ;; esac ;;
   esac
   if [ -z "$_GRANT_CAT" ]; then
     for w in "$@"; do
@@ -663,16 +740,15 @@ _grant_reserved_segment() {
     shift
     case "$tool" in
       gh)
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            -r|--repo) shift; [ $# -gt 0 ] && shift ;;
-            -*) shift ;;
-            *) break ;;
-          esac
-        done
-        case "${1-}" in
-          pr|issue|release|repo|api) _GRANT_CAT=leaves-the-machine ;;
+        _grant_gh_words "$@"
+        case "$GRANT_GH_SUB" in
           auth) _GRANT_CAT=credentials ;;
+          *) if _grant_gh_reads "$@"; then
+               _GRANT_READS=1
+               case "$GRANT_GH_SUB" in pr|issue|release|repo|api) _GRANT_CAT=leaves-the-machine ;; esac
+             else
+               _GRANT_CAT=leaves-the-machine
+             fi ;;
         esac
         ;;
       npm|pnpm|yarn)
@@ -721,7 +797,6 @@ _grant_reserved_segment() {
 
 # The screen: a text holding none of the table's words, unquoted, is answered unread.
 _GRANT_SCREEN_RE='push|'"$_GRANT_CRED_SCREEN"'|(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
-_GRANT_RUNNER_RE='(^|[^[:alnum:]_.-])(sh|bash|zsh|dash|ksh|ash|eval|env)([^[:alnum:]_.-]|$)'
 
 # grant_reserved restores the caller's nocasematch on every return.
 grant_reserved() {
@@ -734,8 +809,18 @@ grant_reserved() {
   return 0
 }
 
+grant_host_change() {
+  local nc=0 rc=1
+  shopt -q nocasematch && nc=1
+  shopt -u nocasematch
+  _grant_reserved_segment "${1-}"
+  [ "$_GRANT_CAT" != leaves-the-machine ] || [ -n "$_GRANT_READS" ] || rc=0
+  [ "$nc" -eq 0 ] || shopt -s nocasematch
+  return "$rc"
+}
+
 _grant_reserved() {
-  local tool="${1-}" what="${2-}" text segs line runner=0
+  local tool="${1-}" what="${2-}" text segs line
   [ -n "$what" ] || return 0
   if [ "$tool" != Bash ]; then
     shopt -s nocasematch
@@ -753,13 +838,9 @@ _grant_reserved() {
     shopt -u nocasematch
     return 0
   fi
-  [[ "$text" =~ $_GRANT_RUNNER_RE ]] && runner=1
   shopt -u nocasematch
-  if [ "$runner" -eq 1 ]; then
-    segs="$(git_argv_expand "$what" | grep -iE "$_GRANT_SCREEN_RE" || true)"
-  else
-    segs="$(git_argv_segments "$what" | grep -iE "$_GRANT_SCREEN_RE" || true)"
-  fi
+  # Every screened text is expanded: the shells whose text is read are git-argv.sh's one list.
+  segs="$(git_argv_expand "$what" | grep -iE "$_GRANT_SCREEN_RE" || true)"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     _grant_reserved_segment "$line"

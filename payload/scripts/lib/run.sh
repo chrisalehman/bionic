@@ -33,15 +33,36 @@ plan_header_value() {
   v="${v#*$'\n'"$2="}"; printf '%s\n' "${v%%$'\n'*}"
 }
 
-# plan_regression <plan> -> `no` for exactly `regression: no`, `yes` for any other value, nothing when absent; rc 0.
-plan_regression() {
+PLAN_REGRESSION_WORDS="yes no end"
+# Ends `yes`'s wait for a quiet queue; high: a backstop.
+PLAN_REGRESSION_BACKSTOP=10
+
+# plan_regression_at <plan> -> `no` or `end` exactly, else `yes`; nothing when absent.
+plan_regression_at() {
   local v
   v="$(plan_frontmatter_get "${1:-}" regression)"
   case "$v" in
-    '')  : ;;
-    no)  printf 'no\n' ;;
-    *)   printf 'yes\n' ;;
+    '')     : ;;
+    no|end) printf '%s\n' "$v" ;;
+    *)      printf 'yes\n' ;;
   esac
+  return 0
+}
+
+# plan_regression_clause <setting> -> when the whole suite runs, in the card's words.
+plan_regression_clause() {
+  case "${1:-}" in
+    no)  printf 'no whole suite runs\n' ;;
+    end) printf 'the whole suite runs once the last build task has merged\n' ;;
+    *)   printf 'adaptive batching: the whole suite runs when the queue is quiet, or once %s versions wait\n' "$PLAN_REGRESSION_BACKSTOP" ;;
+  esac
+}
+
+# plan_regression <plan> -> plan_regression_at with `end` read `yes`.
+plan_regression() {
+  local v
+  v="$(plan_regression_at "${1:-}")"
+  case "$v" in '') : ;; end) printf 'yes\n' ;; *) printf '%s\n' "$v" ;; esac
   return 0
 }
 

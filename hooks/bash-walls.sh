@@ -21,7 +21,7 @@ bw_read() {
 }
 
 # ---------- the library ----------
-BIONIC_LIB_WANT="context.sh fold.sh git-argv.sh refuse.sh root.sh run.sh session.sh units.sh walls.sh"
+BIONIC_LIB_WANT="acts.sh context.sh fold.sh git-argv.sh refuse.sh root.sh run.sh session.sh units.sh walls.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
 # shellcheck source=/dev/null
@@ -44,6 +44,8 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then
 fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
+# shellcheck source=/dev/null
+. "$BIONIC_LIB/acts.sh"
 
 bw_body() {
 bw_read
@@ -84,6 +86,37 @@ bw_open_asks() {
     OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${OWED_PLAN:-}" owed_open --answers waive "$_bw_key" "$_bw_title" "$_bw_reply" >/dev/null 2>&1
   done <<< "$BIONIC_WALL_OWED"
   owed_unheard >&2 || :
+}
+
+# bw_asker -> BW_USE and BW_BY, this call's id and its asker (lead, or `agent <id>`).
+bw_asker() {
+  local re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
+  BW_USE=""; [[ $BIONIC_INPUT =~ $re ]] && BW_USE="${BASH_REMATCH[1]}"
+  BW_BY="$(bionic_jq .agent_id)"; BW_BY="${BW_BY:+agent $BW_BY}"; BW_BY="${BW_BY:-lead}"
+}
+# bw_record_asked — the fold's asks, recorded with the call's id; a plan verb's dry commit records none.
+bw_record_asked() {
+  case "$BIONIC_SID" in planverb-*) return 0 ;; esac
+  ACTS_ASKS="$BIONIC_WALL_ASKS"; bw_asker
+  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
+    acts_record_asked "$BW_USE" "$BW_BY" "$COMMAND" || :
+}
+# bw_alert_asked — tells the person's channel each act's kind, never the command; sent apart, it never holds the prompt.
+bw_alert_asked() {
+  local n k=""
+  bionic_need notify.sh notify_send || return 0
+  while IFS="$ACTS_TAB" read -r n _; do
+    acts_row "$n" && case "; $k; " in *"; $ACTS_WORDS; "*) ;; *) k="${k:+$k; }$ACTS_WORDS" ;; esac
+  done <<< "$BIONIC_WALL_ASKS"
+  ( NOTIFY_KEY=asked notify_send "waiting on you" "bionic is waiting on you at Claude Code's prompt, which asks before it runs: $k." ) \
+    </dev/null >/dev/null 2>&1 76>&- 77>&- &
+}
+# bw_record_past — this call is past its asker's prompt: their asks for other calls close.
+bw_record_past() {
+  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open || return 0
+  bw_asker
+  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
+    acts_record_past "$BW_BY" "$BW_USE" answered || :
 }
 
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:
@@ -196,7 +229,9 @@ wall_ruling_unread() {  # <event> -> 0 nothing · 2 block
   ruling_unread_refusal "$BIONIC_RULINGS_WRITER" "$BIONIC_RULINGS_UNREAD"
 }
 
+bw_record_past
 bionic_fold "$EVENT" \
+  wall_ask \
   wall_protect_main \
   wall_protect_database \
   wall_evidence_gate \
@@ -219,6 +254,7 @@ fi
 bionic_deadline_passed "$_bw_rc"
 
 bw_open_asks
+[ "${BIONIC_FOLD_ASKED:-0}" = 1 ] && { bw_alert_asked; bw_record_asked; }
 exit $_bw_rc
 }
 
@@ -234,12 +270,20 @@ bw_late_record() {
   line_hand_event "$plan" "${BIONIC_DEADLINE_SOFT:-wall-late}" "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"
 }
 
-# Late, only a command whose input names an act hard to undo is refused: a word as written, read before the clock.
+# Late, a command the table's screen matches, or whose input names a word below, is refused: read before the clock.
 bw_hard() {
-  local w
-  case "$BIONIC_INPUT" in *.git*|*bionic-seal*) return 0 ;; esac
+  local w t="$BIONIC_INPUT"
+  case "$t" in *.git*|*bionic-seal*) return 0 ;; esac
+  # Not `${t%%"…"*}`, quadratic on 200 KB.
+  if [[ $t =~ \"command\"[[:space:]]*:[[:space:]]*\"(.*) ]]; then
+    t="${BASH_REMATCH[1]}"
+    if [[ $t =~ (\",\"|\"tool_use_id\").* ]]; then t="${t:0:${#t}-${#BASH_REMATCH[0]}}"; fi
+  fi
+  # 3.2's printf -v unsets an empty t.
+  printf -v t '%b' "$t"
+  acts_screen "${t-}" && return 0
   shopt -s nocasematch
-  for w in commit push merge rebase cherry-pick reset revert checkout restore clean stash reflog branch tag worktree \
+  for w in commit merge rebase cherry-pick reset revert checkout restore clean stash reflog branch worktree \
     update-ref prune rm rmdir unlink delete truncate mv drop memory psql mysql mariadb sqlite3 mongo mongosh cqlsh pg; do
     case "$BIONIC_INPUT" in *[!A-Za-z0-9]"$w"[!A-Za-z0-9]*|*\\[nrt]"$w"[!A-Za-z0-9]*) shopt -u nocasematch; return 0 ;; esac
   done

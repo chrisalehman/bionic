@@ -1,5 +1,5 @@
 Release approval · bionic 2.9.0 · Saturday 6:19 PM · head 37a5cc9b · 37 of 40 tasks landed
-This page is for your decisions: you owe 7, 4 answered by your reply and 3 in your own words.
+This page is for your decisions: you owe 7, 4 ruled by their options and 3 in your own words.
 1. Release 2.9.0.
    - approve (recommended, default): it is approved at 37a5cc9b, and what waits on it goes on
    - withhold: nothing is released, and the run waits at this head
@@ -16,17 +16,20 @@ This page is for your decisions: you owe 7, 4 answered by your reply and 3 in yo
    targets in the log.
    - waive (recommended, default): AC-33.3 is waived on your word, and the release goes without it
    - run it: AC-33.3 stays open, and the release waits until its test passes at this head
-- Not by reply: tests 213636/0 at the landing of T5, past its rule of 80000 over: nothing landed,
+- Asked of you: tests 213636/0 at the landing of T5, past its rule of 80000 over: nothing landed,
    and the person rules.
-   - raise: reply "raise tests to <n>"; overrun-tests is raised to that number, and this ask closes
+   - raise: approve raise overrun-tests --to <n> --adds <minutes> raises it, by its prompt, and this
+     ask closes
    - keep: the rule stands, and the row past it lands only once its change fits under it
-- Not by reply: code 46214/0 at the landing of T5, past its rule of 2000 over: nothing landed, and
+- Asked of you: code 46214/0 at the landing of T5, past its rule of 2000 over: nothing landed, and
    the person rules.
-   - raise: reply "raise code to <n>"; overrun-code is raised to that number, and this ask closes
+   - raise: approve raise overrun-code --to <n> --adds <minutes> raises it, by its prompt, and this
+     ask closes
    - keep: the rule stands, and the row past it lands only once its change fits under it
-- Not by reply: tools 3408/300 at the landing of T2, past its rule of 300 over: nothing landed, and
+- Asked of you: tools 3408/300 at the landing of T2, past its rule of 300 over: nothing landed, and
    the person rules.
-   - raise: reply "raise tools to <n>"; overrun-tools is raised to that number, and this ask closes
+   - raise: approve raise overrun-tools --to <n> --adds <minutes> raises it, by its prompt, and this
+     ask closes
    - keep: the rule stands, and the row past it lands only once its change fits under it
 
 Bottom line
@@ -45,11 +48,9 @@ Orchestrator's calls — 15 design calls · 8 tasks added — recorded when the 
 
 Tests
 ✖️ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor
-✅ whole suite: no whole run at 37a5cc9b: in its place 90/90 at 399364b6, 6 landings since
-  6 landings since the whole run: 5 green, 0 red, 0 with no run, 1 prose or release
+✅ whole suite: green at 37a5cc9b, 0/0
 ✅ release check over efd51c18..37a5cc9b — ran rc=0 at 37a5cc9b
-✖️ T11, a planned whole run — answered by the whole run at 03a9cde8, rc=1
-4 runs behind the whole-suite line — recorded when the card is drawn for real
+5 runs behind the whole-suite line — recorded when the card is drawn for real
 46 allowance overruns — recorded when the card is drawn for real
 2 suites over ten minutes — recorded when the card is drawn for real
 
@@ -64,4 +65,4 @@ Findings — 14
 3 findings carried by their records alone — recorded when the card is drawn for real
 6 findings with no sentence — recorded when the card is drawn for real
 
-Preview only: nothing is recorded, and reply cannot act on it.
+Preview only: nothing is recorded.

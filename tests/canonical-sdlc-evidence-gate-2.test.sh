@@ -200,10 +200,23 @@ rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 
 # Two open plans per root, so the newest and the session's disagree; 35b's evidence is on the older.
 
+section "§SCHEDULE-WALL: the commit refused for want of a regression proof says when the plan's setting has the whole suite run, in the one clause (AC-20.4)"
+# fails-when: the Fix line words the schedule of its own, so a refusal at end says the whole suite follows the merges.
+sw_fix() {  # <setting> -> SW_FIX, the clause the Fix line opens with, at 7 with no regression proof
+  local l; m32_home 7 single hermetic pass; l="$(plan_fixture_log "$P32")"
+  /usr/bin/grep -v 'kind=regression' "$l" > "$l.t" && mv "$l.t" "$l"
+  awk -v v="$1" 'NR == 1 { print; print "regression: " v; next } { print }' "$P32" > "$P32.t" && mv "$P32.t" "$P32"; seal_fixture "$P32"
+  run_hook_full "$M32_H" 'git commit -m "x"'
+  SW_FIX="$(printf '%s\n' "$S34_ERR" | sed -n 's/^Fix: \(.*\), and the follower records its green run as the regression proof;.*/\1/p')"
+}
+sw_fix yes; SW_Y="$SW_FIX"; sw_fix no; SW_N="$SW_FIX"; sw_fix end; SW_E="$SW_FIX"
+expect_eq "SW1 AC-20.4 at yes and at end the Fix line opens with the one clause, and at no, where no proof is owed, no such Fix line stands" \
+  "adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait;;the whole suite runs once the last build task has merged" "$SW_Y;$SW_N;$SW_E"
+
 section "§ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs"
 # tests/run.sh here prints the runner's verdict lines; a suite is green unless tests/red names it.
-# fails-when: a regression runs beside an open build row or twice at one head; a fixed red asks a second run; current 8
-# passes at a head not approved; a run naming no planned run starts, or its line carries no answers=.
+# fails-when: a fixed red covers the head with no whole run at or past it; a hand landing's green verdict covers it;
+# current 8 passes at a head not approved.
 OD_SID="6e7f8091-2a3b-4c4d-9e0f-1a2b3c4d5e6f"; OD_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
 OD_ROOT="$(mktemp -d)"; cleanup_dirs+=("$OD_ROOT"); OD_RL="record/wave-01-fixture"
 od_git() { git -C "$OD" "$@"; }
@@ -252,7 +265,7 @@ od_rows() {  # <T1 status> <T2 status> <T3 and T4 status> -> the order's rows: b
   od_row T5 8 integrate 'merge into main' orchestrator — pending 'approval:release, approval:merge'
 }
 od_poke() {  # <args...> -> OD_OUT, OD_RC: session-poker.sh as this session, in the repository, on a pinned machine
-  OD_RC=0   # the gate is the fixture's own store, so its readers are the fixture's: regression-run asks it for a whole run
+  OD_RC=0   # the gate is the fixture's own store, so its readers are the fixture's
   OD_OUT="$(cd "$OD" && env CLAUDE_CODE_SESSION_ID="$OD_SID" HOME="$OD_ROOT/home" CLAUDE_CONFIG_DIR="$OD_ROOT/config" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_SWAP_PCT=0 \
     BIONIC_GATE_DIR="$OD_ROOT/gate" bash "${BIONIC_HOOKS_DIR}/session-poker.sh" "$@" 2>&1)" || OD_RC=$?
 }
@@ -261,7 +274,6 @@ ck_said() {
   printf '%s:%s' "$1" "$(printf '%s\n' "$2" | awk 'index($0, "--check: would advance") { print "advance"; exit }
     index($0, "--check: would refuse") { print "refuse"; exit }')"
 }
-od_logs() { find "$OD_REC" -name 'regression-run-*.log' | wc -l | tr -d ' '; }
 od_lrec() { run_log "$OD_PLAN" || printf '%s/none' "$OD_ROOT"; }
 od_lall() { cat "$(od_lrec)" 2>/dev/null; }   # the record's lines: the run's log
 od_state() { bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && proof_state "$2" "$3"' _ "$OD_LIB" "$OD_PLAN" "$OD" 2>/dev/null | cut -f1; }
@@ -275,41 +287,12 @@ expect_eq "OV-1b …and the refusal is the validator's one line for T9, naming T
   "$(printf '%s\n' "$OD_OUT" | grep '^T9:' || :)"
 expect_true "OV-1c …and the plan is byte-identical" cmp -s "$OD_ROOT/before" "$OD_PLAN"
 
-od_plan 5 '' "$(od_rows pending pending pending)"
-od_poke regression-run
-expect_eq "WR-0 AC-2.4 a regression-run that names no run is refused (exit 1), nothing ran, naming each way to name one" "1|0|yes" \
-  "$OD_RC|$(od_logs)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -F -- '--for <row>' | /usr/bin/grep -F -- '--unplanned' | /usr/bin/grep -qF -- '--starter person' && echo yes)"
-od_poke regression-run --for T1
-expect_eq "WR-0b AC-2.4 …and --for a row that is no planned whole run is refused (exit 1), naming the plan's one, T2" "1|yes" \
-  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'T1 is no planned whole run .* names T2' && echo yes)"
-od_poke regression-run --for T2
-expect_eq "WR-1 AC-6.1 a build row open: regression-run refuses (exit 1), and nothing ran" "1|0" "$OD_RC|$(od_logs)"
-expect_contains "WR-1b …naming the open row" "T1 (step 4, pending)" "$OD_OUT"
 od_plan 5 '' "$(od_rows landed pending pending)"
-od_poke regression-run --for T2
-expect_eq "WR-2 AC-6.1 every build row landed: one whole run at the head (exit 0, one log)" "0|1" "$OD_RC|$(od_logs)"
-expect_eq "WR-2a AC-2.4 …its run line names the planned run it answers" "1" \
-  "$(od_lall | /usr/bin/grep -c "^run/v1|ev=run|log=$OD_RL/regression-run-$OD_B.log|.*|answers=T2|")"
-expect_eq "WR-2b …recording one verdict per suite at that commit" "2" "$(od_lall | /usr/bin/grep -c "^run/v1|ev=verdict|row=regression|commit=$OD_B|")"
-od_poke regression-run --for T2
-expect_eq "WR-3 AC-6.1 a second whole run at the same green head: refused (exit 1), no second log" "1|1" "$OD_RC|$(od_logs)"
-expect_contains "WR-3b …saying the head has its whole run" "runs once at a head" "$OD_OUT"
-od_poke proof-add regression "$OD_RL/regression-run-$OD_B.log"; printf 'notes\n' > "$OD/README.md"; od_git add README.md; od_git commit -qm 'docs only'; OD_D="$(od_git rev-parse HEAD)"
-od_poke regression-run --for T2
-expect_eq "WR-3c AC-1.4 one docs commit past the green whole run: refused (exit 1), no log written for the head" "1|1" "$OD_RC|$(od_logs)"
-expect_contains "WR-3d …naming the docs head as proved" "the full pass already proves ${OD_D:0:12}, its log" "$OD_OUT"
-expect_contains "WR-3e …and the full pass's log" "$OD_RL/regression-run-$OD_B.log" "$OD_OUT"
-expect_contains "WR-3f …and the exit that lands code" "spawn-worktree.sh ready" "$OD_OUT"
+(cd "$OD" && { bash tests/run.sh 2>&1 || :; }) | regression_fixture "$OD_PLAN" "$OD_REC/regression-run-$OD_B.log" "$OD_B" 0 0
+od_poke proof-add regression "$OD_RL/regression-run-$OD_B.log"
+expect_eq "WR-2 precondition: a green whole run at the base B, its log as the follower writes one, is registered (exit 0)" "0" "$OD_RC"
 
 printf 'b.test.sh\n' > "$OD/tests/red"; od_git commit -qam 'b breaks'; OD_H="$(od_git rev-parse HEAD)"
-# Only the dirty tree stops the verb, the last refusal before the runner.
-printf 'dirt\n' >> "$OD/lib/b.sh"
-od_poke regression-run --for T2
-od_git checkout -q -- lib/b.sh
-expect_eq "FX-1 a new head H past the one whole run: regression-run is not refused as a second whole run; it reaches the dirty-tree check before the runner (exit 1, no log)" "1|1" "$OD_RC|$(od_logs)"
-expect_contains "FX-1b …the refusal is the dirty tree's, the last one before the runner" "is dirty (dirty=1)" "$OD_OUT"
-expect_absent "FX-1d …and no refusal names the whole run's head as having the run" "${OD_B:0:12} has it" "$OD_OUT"
-expect_absent "FX-1e …nor the full pass: the code commit past B put the head out of its reach (the mutant of WR-3c)" "the full pass already proves" "$OD_OUT"
 OD_PLANT=0
 (cd "$OD" && { bash tests/run.sh 2>&1 || :; }) | regression_fixture "$OD_PLAN" "$OD_REC/regression-run-$OD_H.log" "$OD_H" 0 1 || OD_PLANT=$?
 bash -c '. "$1/proof.sh" && proof_regression_fold "$2" "$3" "$4" "$5" "$6"' _ "$OD_LIB" "$OD_PLAN" "$OD" "$OD_H" \
@@ -322,82 +305,40 @@ expect_eq "FX-1b precondition: the regression at H owes the red suite" "owed" "$
 : > "$OD/tests/red"; printf 'two\n' > "$OD/lib/b.sh"; od_git commit -qam 'T6: the fix'; OD_C="$(od_git rev-parse HEAD)"
 OD_S2="$(od_state)"
 expect_true "FX-2 the fix commit C with no run of its own is not covered (FX-1b and FX-3 read the same extractor)" test -n "$OD_S2" -a "$OD_S2" != covered
+printf 'run/v1|ev=verdict|row=T6|commit=%s|suite=b.test.sh|result=green|log=/fixture/probe-b.log|admitted=1792000000|width=-|promised=-|actual=5|probe=b.test.sh|at=2026-10-12T11:30:00Z\n' "$OD_C" >> "$(od_lrec)"
+seal_fixture "$OD_PLAN" "$(od_lrec)"
+expect_eq "FX-2b AC-6.2 a break search's green probe of the red suite at C past the red whole run leaves it owed: one file's run closes no whole run's red" \
+  "owed" "$(od_state)"
 { printf 'run/v1|ev=ready|row=T6|suites=tests/a.test.sh,tests/b.test.sh|at=2026-10-12T12:00:00Z\n'
   printf 'run/v1|ev=published|row=T6|commit=%s|at=2026-10-12T12:10:00Z\n' "$OD_C"
   for od_s in a.test.sh b.test.sh; do
     printf 'run/v1|ev=verdict|row=T6|commit=%s|suite=%s|result=green|log=/fixture/T6.log|at=2026-10-12T12:05:00Z\n' "$OD_C" "$od_s"
   done; } >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
-expect_eq "FX-3 AC-6.2 the fix row green on its own suite and the red one: the head is accepted" "covered" "$(od_state)"
-od_poke regression-run --for T2
-expect_eq "FX-4 AC-9.1 …and a covered head C is refused as proved: exit 1, nothing run, no log" "1|2" "$OD_RC|$(od_logs)"
-expect_contains "FX-4b …naming C as proved" "the full pass already proves ${OD_C:0:12}, its log" "$OD_OUT"
-expect_eq "FX-4c …and no run line at C (FX-1c reads the same extractor at H)" "0" \
-  "$(od_lall | /usr/bin/grep -c "^run/v1|ev=run|log=[^|]*|head=$OD_C|" || :)"
+expect_eq "FX-3 AC-6.2 the fix row green on its own suite and the red one leaves the red owed: a whole run's red is closed only by a later whole run" \
+  "owed" "$(od_state)"
+printf 'head=%s dirty=0\nGating: 2 passed, 0 failed\nrc=0\n' "$OD_C" > "$OD_REC/whole-$OD_C.log"
+# From here the run holds both whole runs: the red at H, and the green at C that closes it.
+OD_FL="$OD_FL"$'\n'"run/v1|ev=proof|kind=regression|head=$OD_C|evidence=$OD_RL/whole-$OD_C.log|at=2026-10-12T12:20:00Z"
+od_plan 5 "$OD_FL" "$(od_rows landed landed pending)"
+expect_eq "FX-3b …and a green whole run at C covers it" "covered" "$(od_state)"
 od_git checkout -q -b row/T7; printf 'three\n' > "$OD/lib/b.sh"; od_git commit -qam 'T7: a second fix'; OD_R="$(od_git rev-parse HEAD)"
 od_git checkout -q wave/01-fixture; od_git merge -q --no-ff -m 'land T7 by hand' row/T7; OD_M="$(od_git rev-parse HEAD)"
 OD_S3="$(od_state)"
-expect_true "HL-1 a hand landing M with no verdict recorded is not covered (HL-2 reads the same extractor)" test -n "$OD_S3" -a "$OD_S3" != covered
+expect_true "HL-1 a hand landing M of code past the whole run at C is not covered (FX-3b reads the same extractor covered)" test -n "$OD_S3" -a "$OD_S3" != covered
 printf 'run/v1|ev=verdict|row=T7|commit=%s|suite=b.test.sh|result=green|log=/fixture/T7.log|at=2026-10-12T12:20:00Z\n' "$OD_R" >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
-expect_eq "HL-2 AC-6.2 …and covered by the row's green verdict keyed by the row head M brought in" "covered" "$(od_state)"
+expect_eq "HL-2 AC-6.2 …and a green verdict of the row keyed by the row head M brought in leaves it as it was" "$OD_S3" "$(od_state)"
 od_git checkout -q -b row/T8; printf 'eight\n' > "$OD/lib/b.sh"; od_git commit -qam 'T8: a third fix'; OD_R2="$(od_git rev-parse HEAD)"
 od_git checkout -q wave/01-fixture; od_git merge -q --no-ff -m 'land T8 by hand' row/T8; OD_M2="$(od_git rev-parse HEAD)"
 { printf 'run/v1|ev=ready|row=T8|commit=%s|suites=none|at=2026-10-12T12:30:00Z\n' "$OD_R2"
   printf 'run/v1|ev=published|row=T8|commit=%s|kind=hand|by=Fixture|at=2026-10-12T12:31:00Z\n' "$OD_M2"; } >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
 OD_S4="$(od_state)"
-expect_true "HL-3 a hand landing whose ready says none, with no verdict recorded, is not covered (HL-4 reads the same extractor)" test -n "$OD_S4" -a "$OD_S4" != covered
+expect_true "HL-3 a hand landing whose ready says none is not covered (FX-3b reads the same extractor covered)" test -n "$OD_S4" -a "$OD_S4" != covered
 printf 'run/v1|ev=verdict|row=T8|commit=%s|suite=b.test.sh|result=green|log=/fixture/T8.log|at=2026-10-12T12:32:00Z\n' "$OD_R2" >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
-expect_eq "HL-4 …and covered once the verdicts the row recorded name a green suite at the row head" "covered" "$(od_state)"
-# With a hook's roots set, the command sees neither; run at a head of its own.
-OD_EH="$(od_git rev-parse HEAD)"; od_git commit -q --allow-empty -m 'a head for the command that prints its environment'
-printf 'env > %q\n' "$OD_ROOT/env.out" > "$OD_ROOT/env.sh"; printf 'regression-command: bash %s\n' "$OD_ROOT/env.sh" > "$OD/.bionic/config.yaml"
-CLAUDE_PROJECT_DIR="$OD" CLAUDE_PLUGIN_ROOT="${BIONIC_HOOKS_DIR%/*}" CLAUDE_PLUGIN_DATA="$OD_ROOT" BIONIC_SCRIPTS_DIR="${BIONIC_HOOKS_DIR%/*}" od_poke regression-run --for T2
-rm -f "$OD/.bionic/config.yaml"; od_git reset -q --hard "$OD_EH"
-expect_eq "ENV-1 AC-1.3 the command ran (exit 0) and saw the note the verb hands it" "0|1" "$OD_RC|$(/usr/bin/grep -c '^BIONIC_NOT_ADMITTED=' "$OD_ROOT/env.out" 2>/dev/null || :)"
-expect_eq "ENV-1b AC-1.3 …and none of the hook's roots" "0" \
-  "$(/usr/bin/grep -cE '^(CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA|BIONIC_SCRIPTS_DIR|BIONIC_HOOKS_DIR)=' "$OD_ROOT/env.out" 2>/dev/null || :)"
-
-section "§POINT-PROOF — a point's run is a proof of its own kind: run beside a later open row, it never proves the head"
-# fails-when: the point's run is refused for the later open row, or written or read as the head's whole run.
-OD_PH="$(od_git rev-parse HEAD)"
-od_prows() {  # <regression row status> -> the point's page: T1 landed, the point T3 after it, T7 a later build, the
-  # regression row, the integrate row
-  od_row T1 4 build 'the lib writer' implementor lib/b.sh landed 'approval:plan'
-  od_row T3 4 test 'the whole run after T1 · point' test-runner .bionic/docs/record/w/T3.md pending 'T1'
-  od_row T7 4 build 'a later build' implementor lib/c.sh pending 'T3'
-  od_row T2 5 test 'the whole regression' test-runner — "$1" 'approval:plan'
-  od_row T4 7 doc 'the release' implementor README.md pending 'approval:plan'
-  od_row T5 8 integrate 'merge into main' orchestrator — pending 'approval:release, approval:merge'
-}
-od_plan 5 '' "$(od_prows pending)"
-od_poke regression-run --for T2
-expect_eq "PP-0 control: the whole run beside the open later row T7 is refused (exit 1), naming it" "1|yes" \
-  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'T7 (step 4, pending)' && echo yes)"
-od_poke regression-run --for T3
-expect_eq "PP-1 the point's run beside the same open row runs (exit 0) and keeps its own log, no whole run's" "0|yes|0" \
-  "$OD_RC|$([ -f "$OD_REC/point-run-T3-$OD_PH.log" ] && echo yes)|$(find "$OD_REC" -name "regression-run-$OD_PH*.log" | wc -l | tr -d ' ')"
-[ "$OD_RC" = 0 ] || printf '      the verb said: %s\n' "$OD_OUT"
-od_poke proof-add point "$OD_RL/point-run-T3-$OD_PH.log"
-OD_PPL="$(bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && proof_lines "$2"' _ "$OD_LIB" "$OD_PLAN" 2>/dev/null | /usr/bin/grep '^proved: kind=point ' || :)"
-expect_eq "PP-2 …and proof-add point records it as a point's proof naming its row, at the head it ran (exit 0)" "0|yes" \
-  "$OD_RC|$(printf '%s\n' "$OD_PPL" | /usr/bin/grep -q "head=$OD_PH .*point=T3" && echo yes)"
-printf 'four\n' > "$OD/lib/c.sh"; od_git add lib/c.sh; od_git commit -qm 'T7: the later build'; OD_PC="$(od_git rev-parse HEAD)"
-{ printf 'run/v1|ev=ready|row=T7|suites=tests/a.test.sh,tests/b.test.sh|at=2026-10-13T12:00:00Z\n'
-  printf 'run/v1|ev=published|row=T7|commit=%s|at=2026-10-13T12:10:00Z\n' "$OD_PC"
-  for od_s in a.test.sh b.test.sh; do
-    printf 'run/v1|ev=verdict|row=T7|commit=%s|suite=%s|result=green|log=/fixture/T7.log|at=2026-10-13T12:05:00Z\n' "$OD_PC" "$od_s"
-  done; } >> "$(od_lrec)"
-printf 'run/v1|ev=published|row=T2|at=2026-10-13T12:20:00Z\n' >> "$OD_LOG"; seal_fixture "$OD_PLAN" "$OD_LOG"
-od_regw() { bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && . "$1/units.sh" && units_waiting "$2" 8' _ "$OD_LIB" "$OD_PLAN" 2>/dev/null | awk -F'\t' '$1 == "T5" && $2 == "proof:regression" { print "unmet"; exit }'; }
-od_whole() { bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && proof_whole_text "$2" "$3"' _ "$OD_LIB" "$OD_PLAN" "$OD" 2>/dev/null; }
-expect_eq "PP-3 a green point run and a landing past it: the integrate row's regression wait is unmet, the judge owes a whole run" \
-  "unmet|uncovered|none" "$(od_regw)|$(od_state)|$(od_whole)"
-od_plan 5 "run/v1|ev=proof|kind=regression|head=$OD_PH|evidence=$OD_RL/point-run-T3-$OD_PH.log|at=2026-10-13T11:00:00Z" "$(od_prows landed)"
-expect_eq "PP-4 control: the same run recorded as a regression proof is the head's proof past the landing, so PP-3 reads the kind" \
-  "|covered" "$(od_regw)|$(od_state)"
+expect_eq "HL-4 …and a green verdict the row recorded at the row head leaves it as it was" "$OD_S4" "$(od_state)"
 
 section "§HL — a ready line's none is no suite at every landing kind, so a hand and a queue landing of one row read alike"
 # fails-when: the fold keeps none as a queue landing's suite, so only the queue's judge line names none.
@@ -414,7 +355,7 @@ seal_fixture "$OD_PLAN" "$(od_lrec)"
 cp "$(od_lrec)" "$OD_ROOT/hl-record"
 hl_land hand; HL_HAND="$(hl_judge)"
 hl_land queue; HL_QUEUE="$(hl_judge)"
-expect_contains "HL-5 precondition: a hand landing recording none is judged by the verdicts, and none are recorded at it" "no run of its row's suites is recorded at it" "$HL_HAND"
+expect_contains "HL-5 precondition: a hand landing recording none is judged as code past the last whole run" "is not proved: it changes code past the last whole run" "$HL_HAND"
 expect_eq "HL-5b AC-2.2 a hand landing and a queue landing of the same row at the same commit print the same judge line" "$HL_HAND" "$HL_QUEUE"
 expect_absent "HL-5c AC-2.1 …and the queue's line does not name none as a suite" "none has no run recorded at it" "$HL_QUEUE"
 hl_s8() {  # the plan at current 8, approved at the working head, every row but integrate landed, T9's landing in the record
@@ -423,11 +364,14 @@ hl_s8() {  # the plan at current 8, approved at the working head, every row but 
   od_poke current 8 --check
 }
 hl_s8
-expect_contains "HL-5d precondition: current 8 --check prints the landing's line, the commit unproved (HL-5e reads the same output)" "(row T9) is not proved: " "$OD_OUT"
+expect_contains "HL-5d precondition: current 8 --check refuses on the regression, unproved (HL-5e reads the same output)" "$(printf 'regression\tunproved\t')" "$OD_OUT"
 expect_absent "HL-5e AC-2.1 …and prints no none as a suite that has no run recorded" "none has no run recorded at it" "$OD_OUT"
+HL_S6="$(od_state)"
+expect_true "HL-6 AC-2.1 a queue landing whose ready recorded none is not covered past the whole run (FX-3b reads the same extractor covered)" \
+  test -n "$HL_S6" -a "$HL_S6" != covered
 printf 'run/v1|ev=verdict|row=T9|commit=%s|suite=b.test.sh|result=green|log=/fixture/T9.log|at=2026-10-12T12:42:00Z\n' "$OD_R3" >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
-expect_eq "HL-6 AC-2.1 a queue landing whose ready recorded none reads covered once a green verdict stands at the row head" "covered" "$(od_state)"
+expect_eq "HL-6b …and a green verdict at the row head leaves it as it was" "$HL_S6" "$(od_state)"
 
 printf '# fixture\n' > "$OD/README.md"; od_git add README.md; od_git commit -qm 'T4: the release'; OD_A="$(od_git rev-parse HEAD)"
 od_reads() {  # the five readings a double wave plan is dealt, at A
@@ -449,27 +393,23 @@ od_s8 "$(od_appr "$OD_A")"
 expect_eq "AH-0 precondition: the plan is in the order, the regression row named" "T2" \
   "$(bash -c '. "$1/units.sh" && units_order "$2"' _ "$OD_LIB" "$OD_PLAN" 2>/dev/null || :)"
 od_poke current 8 --check
-expect_eq "AH-1 approved head A, the working head A, the whole run at H with C fixed on its suites: refused as regression unproved, naming both exits" "0:refuse|yes" \
-  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'regression.*unproved' && printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'reply .* on the release card' && echo yes || echo no)"
-od_mu() { printf 'run/v1|ev=approval|key=settlement|by=chris|head=%s|said=merge|at=2026-10-26T00:00:00Z' "$1"; }  # the settlement, at the head it names
-od_s8 "$(od_appr "$OD_A")"$'\n'"$(od_mu "$OD_A")"; od_poke current 8 --check
-expect_eq "AH-1b …and with the person's settlement at head A beside it: passes" "0:advance" "$(ck_said "$OD_RC" "$OD_OUT")"
-od_s8 "$(od_appr "$OD_A")"$'\n'"$(od_mu "$OD_C")"; od_poke current 8 --check
-expect_eq "AH-1c …the same word naming a head that is not A leaves it refused" "0:refuse" "$(ck_said "$OD_RC" "$OD_OUT")"
+expect_eq "AH-1 approved head A, the working head A, code landed past the green whole run at C: refused as regression unproved, naming the follower" "0:refuse|yes" \
+  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'regression.*unproved.*needs: the follower — .*the follower not started' && echo yes || echo no)"
+od_pa() { printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=%s/regression-run-%s.log|at=2026-10-12T11:30:00Z' "$OD_A" "$OD_RL" "$OD_H"; }  # the whole run proving head A
 # fails-when: current 7 over a covered head wants a word, over an uncovered one names a reply or card; 8 stops naming
 # the reply; or a docs commit past the run is refused at 7.
-OD_N7='needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach --for T2'
+OD_N7='needs: the follower — newest H · proven H · the follower not started; the next tick starts it; ask again once it has run'
 od_x7() { OD_FL="$2" OD_S=$(($1 - 1)) od_s8 "$(od_appr "$OD_A")"; od_poke current "$1" --check; }  # <step> <floor line> -> the plan one step before it, asked for <step>
-od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }'; }
+od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }' | sed -E 's/[0-9a-f]{8}/H/g'; }
 od_x7 7 "$OD_FL"
-expect_eq "X7-1 AC-4.2 current 7 over head A, past the whole run at H and covered by the fix C green on its suites: admitted, no regression unproved" \
-  "0:advance|" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"
+expect_eq "X7-1 AC-4.2 current 7 over head A, code landed past the green whole run at C: refused, the exit is the follower, as when the run is at B" \
+  "0:refuse|$OD_N7" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"
 od_x7 7 "run/v1|ev=proof|kind=regression|head=$OD_B|evidence=$OD_RL/regression-run-$OD_B.log|at=2026-10-12T11:30:00Z"
-expect_eq "X7-1b control: the whole run at B, so H past it has no landing and A is not covered: refused, the exit is the pass and names no reply and no release card" \
+expect_eq "X7-1b control: the whole run at B, so H past it has no landing and A is not covered: refused, the exit is the follower and names no reply and no release card" \
   "0:refuse|$OD_N7|0" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)|$(od_rg | /usr/bin/grep -ciE 'reply|release card' || :)"
 od_x7 8 "$OD_FL"
-expect_eq "X7-2 AC-2.2 current 8 at the same head: refused, the exit is the card's reply, as before" \
-  "0:refuse|needs: the user — reply <n> on the release card (its approval settles this head), or wait for the pass" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"
+expect_eq "X7-2 AC-2.2 current 8 at the same head: refused, the exit is the follower's, as at 7" \
+  "0:refuse|$OD_N7" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"
 printf 'notes\n' >> "$OD/README.md"; od_git commit -qam 'a docs commit past the pass'
 od_x7 7 "run/v1|ev=proof|kind=regression|head=$OD_A|evidence=$OD_RL/regression-run-$OD_H.log|at=2026-10-12T11:30:00Z"
 expect_eq "X7-3 AC-2.3 the pass at A and one docs commit past it: current 7 admitted (exit 0), no regression unproved" "0:advance|" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"
@@ -478,29 +418,29 @@ od_git reset -q --hard "$OD_A"
 od_s8 "$(od_appr "$OD_C")"
 od_poke current 8 --check
 expect_eq "AH-2 AC-7.2 approved head C, the working head A: current 8 --check refuses (exit 0: would refuse)" "0:refuse" "$(ck_said "$OD_RC" "$OD_OUT")"
-od_s8 'run/v1|ev=approval|key=release|by='"$GIT_AUTHOR_NAME"'|said=Ship it.|at=2026-10-12T14:00:00Z'$'\n'"$(od_mu "$OD_A")"
+OD_FL="$(od_pa)" od_s8 'run/v1|ev=approval|key=release|by='"$GIT_AUTHOR_NAME"'|said=Ship it.|at=2026-10-12T14:00:00Z'
 od_poke current 8 --check
 expect_eq "AH-3 an approval line that names no head: refused (exit 0: would refuse), saying so" "0:refuse|yes" \
   "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "names no head" && echo yes || echo no)"
 od_s8 ''
 od_poke current 8 --check
 expect_eq "AH-4a no approved: release line and the regression unproved: refused (exit 0: would refuse) on the regression, the approval asked last" "0:refuse|yes|no" \
-  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'regression.*unproved' && echo yes || echo no)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "approve release" && echo yes || echo no)"
-od_s8 "$(od_mu "$OD_A")"
+  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'regression.*unproved' && echo yes || echo no)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "by release <version>" && echo yes || echo no)"
+OD_FL="$(od_pa)" od_s8 ''
 od_poke current 8 --check
-expect_eq "AH-4 no approved: release line, every other fact holding: refused (exit 0: would refuse), naming the verb that writes it" "0:refuse|yes" \
-  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "approve release" && echo yes || echo no)"
+expect_eq "AH-4 no approved: release line, every other fact holding: refused (exit 0: would refuse), naming the verb that approves it, release <version>" "0:refuse|yes" \
+  "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "by release <version>" && echo yes || echo no)"
 
 od_plan 5 '' "$(od_rows landed landed pending)"
 od_poke proof-add regression "$OD_RL/regression-run-$OD_H.log"
-expect_eq "PA-1 a whole run at ancestor H, every commit since proved or excused: proof-add accepts it (exit 0), and the head is covered" \
-  "0|covered" "$OD_RC|$(od_state)"
+expect_eq "PA-1 a whole run at ancestor H with code landed past it: proof-add refuses it (exit 1), naming C, the first commit of code past H" \
+  "1|yes" "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "commit ${OD_C:0:12} .*is not proved: it changes code past the last whole run" && echo yes || echo no)"
 printf 'four\n' > "$OD/lib/b.sh"; od_git commit -qam 'a change no run proves'; OD_D="$(od_git rev-parse HEAD)"
 od_plan 5 '' "$(od_rows landed landed pending)"
 od_poke proof-add regression "$OD_RL/regression-run-$OD_H.log"
-expect_eq "PA-2 …and one commit later that no landing proves: refused (exit 1), naming that commit and that it is not proved" "1|yes" \
-  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "commit ${OD_D:0:12} .*is not proved" && echo yes || echo no)"
-expect_absent "PA-2b …and the same refusal offers no second whole run (the positive above reads this output)" "run the whole" "$OD_OUT"
+expect_eq "PA-2 …and one commit of code later: refused the same way (exit 1), the walk stopping at C, D not named" "1|yes|no" \
+  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "commit ${OD_C:0:12} .*is not proved" && echo yes || echo no)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "commit ${OD_D:0:12}" && echo yes || echo no)"
+expect_contains "PA-2b …and the refusal names its way out: a whole run there" "run the whole suite there and cite that log" "$OD_OUT"
 
 section "§STRAY-BYTE — a run's log holding a byte that is no character is still read whole by the floor's readers, in a UTF-8 locale"
 # In a UTF-8 locale awk stops at a byte that is no character, and the readers hide its error.
@@ -513,218 +453,6 @@ sb_read() {  # <locale> <function> -> what that library function prints for the 
 expect_eq "SB-1 a red log with the byte before its Failed: block: the owed suites are read in the C locale (the positive beside SB-1b)" "a.test.sh" "$(sb_read C proof_floor_owed)"
 expect_eq "SB-1b …and the same log names the same suite in a UTF-8 locale" "a.test.sh" "$(sb_read en_US.UTF-8 proof_floor_owed)"
 expect_eq "SB-3 the log's header and close read in a UTF-8 locale as they do in the C locale" "$(sb_read C _proof_floor_ends | paste -sd'|' -)" "$(sb_read en_US.UTF-8 _proof_floor_ends | paste -sd'|' -)"
-
-section "§UNPLANNED — an unplanned run and its budget, a merged run, and a red traced to its landing, through regression-run"
-# fails-when: the run line drops reason= or its count; a budget of 1 admits two; --why goes unasked for two rows; or a
-# red is recorded with no bisect verdict.
-od_suites() {  # -> a.test.sh and b.test.sh print their verdict, red when tests/red names them; committed
-  local s
-  for s in a b; do printf 'cd "$(dirname "$0")"; grep -qx %s.test.sh red && { echo "%s.test.sh: 0/1 passed, 1 failed"; exit 1; }; echo "%s.test.sh: 1/1 passed, 0 failed"\n' $s $s $s > "$OD/tests/$s.test.sh"; done
-  od_git commit -qam 'suites that print their verdict'
-}
-od_suites
-od_plan 5 '' "$(od_rows landed pending pending; od_row T9 4 test 'the whole run after T1 · point' test-runner — pending T1)"
-od_run() { od_lall | /usr/bin/grep -F "|ev=run|log=$OD_RL/regression-run-$(od_git rev-parse HEAD).log|" || :; }
-od_probes() { od_lall | /usr/bin/grep -c '|ev=verdict|.*|suite=b.test.sh|.*|probe=b.test.sh' || :; }   # the bisect's runs of b
-od_said() {  # <words> [<at>] -> typed by the person in this session's transcript, at <at>, as a message of its own
-  local fx="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move" d
-  d="$OD_ROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$OD_LIB" "$OD")"; mkdir -p "$d"
-  [ -f "$OD/.bionic/tmp/loaded-$OD_SID.state" ] || printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$OD" > "$OD/.bionic/tmp/loaded-$OD_SID.state"
-  OD_N=$((${OD_N:-0} + 1))
-  { [ -s "$d/$OD_SID.jsonl" ] || cat "$fx/frame.jsonl"; jq -c --arg t "$1" --arg at "${2:-}" --arg u "$(printf '70000000-0000-4000-8000-%012d' "$OD_N")" \
-    '.message.content = $t | .uuid = $u | if $at != "" then .timestamp = $at else . end' "$fx/typed.jsonl"; } >> "$d/$OD_SID.jsonl"
-}
-od_poke regression-run --unplanned ''
-expect_eq "UN-1 AC-3.1 an unplanned run with no reason is refused (exit 1), naming the reason" "1|yes" \
-  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF -- '--unplanned needs its reason' && echo yes)"
-od_poke regression-run --unplanned 'T7 changed tests/run.sh'
-expect_eq "UN-2 AC-3.1 inside the budget it runs (exit 0), its run line holding the reason and the count" "0|yes" \
-  "$OD_RC|$(od_run | /usr/bin/grep -qF '|reason=T7 changed tests/run.sh|answers=unplanned|unplanned=1/1|' && echo yes)"
-od_git commit -q --allow-empty -m 'a second head'
-od_poke regression-run --unplanned 'a second look'
-expect_eq "UN-3 AC-3.2 a second unplanned run, budget 1, no rule: refused (exit 1), no run, one ask budget:runs, both naming budget, number and rule" "1||1|1" \
-  "$OD_RC|$(od_run)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'budget runs: 1 of 1 ran.*rule of 0' || :)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 1 of 1 ran.*rule of 0' || :)"
-od_said 'run the whole suite once more'; od_poke regression-run --starter person
-expect_eq "UN-4 AC-3.2 past the budget the person's start waits on their answer to budget:runs: on a message that answers none, refused (exit 1), no run, the ask put again" "1||yes" \
-  "$OD_RC|$(od_run)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'so the ask budget:runs is the person' && echo yes)"
-od_said yes 2099-01-01T00:00:00.000Z; od_poke regression-run --starter person
-expect_eq "UN-4b …and on their yes it starts past the budget (exit 0), the person its starter, the message's id and session beside it, counted as unplanned" "0|yes" \
-  "$OD_RC|$(od_run | /usr/bin/grep -qE "\|starter=person\|by=[^|]*\|message=[0-9a-f-]{36}\|session=$OD_SID\|latest=yes\|undo=[^|]*\|answers=unplanned\|unplanned=2/1\|" && echo yes)"
-od_git commit -q --allow-empty -m 'a head inside the rule'
-awk '{ print } /^base-sha: / { print "overrun-runs: 2" }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN" && seal_fixture "$OD_PLAN"
-od_poke regression-run --unplanned 'inside the rule'
-expect_eq "UN-5 AC-1.2 with overrun-runs: 2 the third unplanned run, the person's among them, starts (exit 0) with its overrun line" "0|1|1" \
-  "$OD_RC|$(od_run | /usr/bin/grep -c '|answers=unplanned|unplanned=3/1|' || :)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=overrun|budget=runs|n=3|amount=1|row=-|' || :)"
-awk '/^overrun-runs: / { print "unplanned-runs: 4"; print "overrun-runs: 0"; next } { print }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN" && seal_fixture "$OD_PLAN"
-od_git commit -q --allow-empty -m 'a head inside the raised budget'
-od_poke regression-run --starter person
-expect_eq "UN-6 a person's start with no row to answer, inside the budget, runs with no question (exit 0) and is counted: unplanned=4/4" "0|0|yes" \
-  "$OD_RC|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 4 of 4' || :)|$(od_run | /usr/bin/grep -qF '|starter=person|' && od_run | /usr/bin/grep -qF '|answers=unplanned|unplanned=4/4|' && echo yes)"
-od_git commit -q --allow-empty -m 'a head past the spent budget'
-od_poke regression-run --starter person
-expect_eq "UN-6b …and the next person's start, at a budget their own runs spent, asks (exit 1): no run, one ask budget:runs naming 4 of 4" "1||1" \
-  "$OD_RC|$(od_run)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 4 of 4' || :)"
-od_poke regression-run --starter person --for T2
-expect_eq "UN-6c a person's run answering a planned row, at a budget their own runs spent, starts (exit 0) with no question and counts nothing" "0|1|no" \
-  "$OD_RC|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 4 of 4' || :)|$(od_run | /usr/bin/grep -qF '|answers=unplanned|' && echo yes || echo no)"
-od_git commit -q --allow-empty -m 'a third head'
-od_poke regression-run --for T2,T9
-expect_eq "MV-1 AC-3.4 one run for two planned rows with no --why is refused (exit 1), naming --why" "1|yes" \
-  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF -- "--for T2,T9 --why" && echo yes)"
-od_poke regression-run --for T2,T9 --why 'one run serves both'
-expect_eq "MV-2 AC-3.4 …and with --why it runs (exit 0), its run line naming both rows and why" "0|yes" \
-  "$OD_RC|$(od_run | /usr/bin/grep -qF '|answers=T2,T9|why=one run serves both|' && echo yes)"
-OD_F="$(od_git rev-parse HEAD)"; od_poke proof-add regression "$OD_RL/regression-run-$OD_F.log"
-printf 'b.test.sh\n' > "$OD/tests/red"; od_git commit -qam 'T6: b breaks'; OD_L="$(od_git rev-parse HEAD)"
-printf 'run/v1|ev=published|row=T6|commit=%s|at=2026-10-12T13:00:00Z\n' "$OD_L" >> "$(od_lrec)"; seal_fixture "$OD_PLAN" "$(od_lrec)"
-OD_P0="$(od_probes)"; od_poke regression-run --for T2
-expect_eq "BI-1 AC-19.1 red over the green whole run with one landing between (exit 1): the record's verdict names its row, and the verb says so" \
-  "1|1|yes" "$OD_RC|$(od_lall | /usr/bin/grep -c "|ev=verdict|row=T6|commit=$OD_L|suite=b.test.sh|result=red|.*|whole=$OD_L|" || :)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF "regression-run — b.test.sh red at T6 ${OD_L:0:12}, green at the whole run at ${OD_F:0:12}" && echo yes)"
-[ "$OD_RC" = 1 ] || printf '      the verb said: %s\n' "$OD_OUT" | tail -5
-expect_eq "BI-2 …and one landing since the green run costs two runs of b: one at the run, one at the landing" "2" "$(($(od_probes) - OD_P0))"
-
-section "§WHOLE-NAMES — a red at a point run, or at a wave's first regression run, names the landing that broke it"
-# Green point run at H0; T1 clean; T2 breaks b; red point run at H2; T3 clean; first regression run red at H3.
-# fails-when: the floor is read from regression proofs alone, so the point run and the first regression run name no
-# landing (wnm); or the trace runs at a regression run only (wn1).
-od_home wn; od_suites; WN_H0="$(od_git rev-parse HEAD)"
-wn_rows() {
-  od_row T8 4 test 'the whole run at the base · point' test-runner — pending 'approval:plan'
-  od_row T1 4 build 'a clean build' implementor lib/c.sh landed 'T8'
-  od_row T2 4 build 'the build that breaks b' implementor lib/d.sh landed 'T1'
-  od_row T9 4 test 'the whole run after T2 · point' test-runner — pending 'T2'
-  od_row T3 4 build 'a later clean build' implementor lib/e.sh landed 'T9'
-  od_row T5 5 test 'the whole regression' test-runner — pending 'T3'
-  od_row T7 8 integrate 'merge into main' orchestrator — pending 'approval:release, approval:merge'
-}
-wn_land() {  # <row> <file> [<red suite>] -> a commit of <row> writing <file> (and naming <red suite> red), published
-  printf '%s\n' "$1" > "$OD/$2"; [ -z "${3:-}" ] || printf '%s\n' "$3" > "$OD/tests/red"
-  od_git add -A; od_git commit -qm "$1: a landing"; WN_C="$(od_git rev-parse HEAD)"
-  printf 'run/v1|ev=published|row=%s|commit=%s|at=2026-10-12T13:00:00Z\n' "$1" "$WN_C" >> "$(od_lrec)"; seal_fixture "$OD_PLAN" "$(od_lrec)"
-}
-wn_said() { printf '%s\n' "$OD_OUT" | /usr/bin/grep -F "regression-run — $1" || :; }
-WN_M="$OD_ROOT/wn-mutant"; mkdir -p "$WN_M/payload"; cp -R "$OD_LIB/.." "$WN_M/payload/scripts"
-sed '/^proof_green_floor()/,/^}/s/PROOF_KIND == "point" || //' "$OD_LIB/proof.sh" > "$WN_M/payload/scripts/lib/proof.sh"
-wn_mutant() {  # <head> -> what the mutant's bisect prints for b.test.sh at <head>
-  (cd "$OD" && env -u BIONIC_LIB CLAUDE_CODE_SESSION_ID="$OD_SID" HOME="$OD_ROOT/home" CLAUDE_CONFIG_DIR="$OD_ROOT/config" \
-    bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/line.sh" && line_whole_red "$2" b.test.sh "$3"' _ "$WN_M/payload/scripts/lib" "$OD_PLAN" "$1" 2>&1) || :
-}
-od_plan 5 '' "$(wn_rows)"
-od_poke regression-run --for T8
-WN_P0="$OD_RC"; od_poke proof-add point "$OD_RL/point-run-T8-$WN_H0.log"
-expect_eq "wn0 precondition: the point run at H0 is green (exit 0) and proof-add point records it (exit 0)" "0|0" "$WN_P0|$OD_RC"
-wn_land T1 lib/c.sh; wn_land T2 lib/d.sh b.test.sh; WN_L2="$WN_C"
-od_poke regression-run --for T9
-WN_WANT="b.test.sh red at T2 ${WN_L2:0:12}, green at the whole run at ${WN_H0:0:12}"
-expect_eq "(wn1) a checkpoint run red in b.test.sh names b.test.sh red at T2 <L2>, over the green point at H0 (exit 1)" \
-  "1|poker: regression-run — $WN_WANT" "$OD_RC|$(wn_said "b.test.sh red")"
-expect_eq "wn1b …and the record's verdict names T2 at its landing, the red run's head beside it" "1" \
-  "$(od_lall | /usr/bin/grep -c "|ev=verdict|row=T2|commit=$WN_L2|suite=b.test.sh|result=red|.*|whole=$WN_L2|" || :)"
-WN_MUT1="$(wn_mutant "$WN_L2")"
-expect_eq "(wnm) the floor read from regression proofs alone: the plant changed the copy, and at H2 it names no landing" \
-  "1|b.test.sh red with no earlier whole run it was green in; no landing can be named" \
-  "$(cmp -s "$OD_LIB/proof.sh" "$WN_M/payload/scripts/lib/proof.sh" && echo 0 || echo 1)|$WN_MUT1"
-od_poke proof-add point "$OD_RL/point-run-T9-$WN_L2.log"
-wn_land T3 lib/e.sh; WN_H3="$WN_C"
-od_poke regression-run --for T5
-expect_eq "(wn2) a first regression run names its landing over the point run's floor: H2's red point is passed over (exit 1)" \
-  "1|poker: regression-run — $WN_WANT" "$OD_RC|$(wn_said "b.test.sh red")"
-expect_eq "(wnm) …and the same mutant at H3, the wave's first regression run, names no landing" \
-  "b.test.sh red with no earlier whole run it was green in; no landing can be named" "$(wn_mutant "$WN_H3")"
-# Ten landings past the green point, the third breaking b: at most four halvings and one confirming run.
-od_home wn10; od_suites; WN_H0="$(od_git rev-parse HEAD)"
-od_plan 5 '' "$(od_row T8 4 test 'the whole run at the base · point' test-runner — pending 'approval:plan'
-  for i in 11 12 13 14 15 16 17 18 19 20; do od_row "T$i" 4 build "build $i" implementor "lib/t$i.sh" landed 'T8'; done
-  od_row T5 5 test 'the whole regression' test-runner — pending 'T20'
-  od_row T7 8 integrate 'merge into main' orchestrator — pending 'approval:release, approval:merge')"
-od_poke regression-run --for T8; od_poke proof-add point "$OD_RL/point-run-T8-$WN_H0.log"
-for i in 11 12 13 14 15 16 17 18 19 20; do wn_land "T$i" "lib/t$i.sh" "$([ "$i" = 13 ] && echo b.test.sh)"; [ "$i" != 13 ] || WN_L13="$WN_C"; done
-od_poke regression-run --for T5; WN_RUNS="$(od_probes)"
-expect_eq "wn3 ten landings since the green run: the third is named, over the point at H0 (exit 1)" \
-  "1|poker: regression-run — b.test.sh red at T13 ${WN_L13:0:12}, green at the whole run at ${WN_H0:0:12}" "$OD_RC|$(wn_said "b.test.sh red")"
-expect_eq "wn3b …in at most six runs of b, one at the run, four halvings and one to confirm (it took $WN_RUNS)" "yes" \
-  "$([ "$WN_RUNS" -ge 2 ] && [ "$WN_RUNS" -le 6 ] && echo yes)"
-
-section "§REPEAT — one more full run once code has landed past the last one, its reason recorded; a further one is the person's"
-# Green whole run at B; a docs commit; T6's code proved by its suites; the repeat at C; T7 past it.
-# fails-when: the repeat is refused at a proved head code moved, or runs with no event; a second starts on the
-# orchestrator's call; typed words start none; one starts past prose alone, or with no minutes; the person's next
-# command, as the refusal prints it, is refused.
-od_home rp
-rp_land() {  # <row> <text> -> a commit of <row> writing lib/b.sh, published, green on both suites at it: RP_X
-  printf '%s\n' "$2" > "$OD/lib/b.sh"; od_git commit -qam "$1: a landing"; RP_X="$(od_git rev-parse HEAD)"
-  { printf 'run/v1|ev=ready|row=%s|suites=tests/a.test.sh,tests/b.test.sh|at=2026-10-12T12:00:00Z\n' "$1"
-    printf 'run/v1|ev=published|row=%s|commit=%s|at=2026-10-12T12:10:00Z\n' "$1" "$RP_X"
-    for od_s in a.test.sh b.test.sh; do
-      printf 'run/v1|ev=verdict|row=%s|commit=%s|suite=%s|result=green|log=/fixture/%s.log|at=2026-10-12T12:05:00Z\n' "$1" "$RP_X" "$od_s" "$1"
-    done; } >> "$(od_lrec)"
-  seal_fixture "$OD_PLAN" "$(od_lrec)"
-}
-rp_repeats() { od_lall | /usr/bin/grep '^run/v1|ev=repeat|' || :; }
-rp_n() { rp_repeats | awk 'END { print NR + 0 }'; }
-od_plan 5 '' "$(od_rows landed pending pending)"
-od_poke regression-run --for T2; od_poke proof-add regression "$OD_RL/regression-run-$OD_B.log"
-printf 'notes\n' > "$OD/README.md"; od_git add README.md; od_git commit -qm 'docs only'; RP_D="$(od_git rev-parse HEAD)"
-od_poke regression-run --repeat --why 'a look after the docs'
-expect_eq "RP-1 past prose alone a repeat is refused (exit 1): no log, no repeat event" "1|1|0" "$OD_RC|$(od_logs)|$(rp_n)"
-expect_contains "RP-1b …saying nothing a suite runs moved past the full run" "no code has landed past the full run at ${OD_B:0:12}" "$OD_OUT"
-rp_land T6 two; RP_C="$RP_X"
-od_poke regression-run --for T2
-expect_eq "RP-2 precondition: code landed past B and proved by its own suites, a planned run at C is refused as proved (exit 1)" "1|yes" \
-  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF "the full pass already proves ${RP_C:0:12}" && echo yes)"
-expect_contains "RP-2b …and the refusal names the repeat as the way to one more" "regression-run --repeat --why" "$OD_OUT"
-od_poke regression-run --repeat
-expect_eq "RP-3 a repeat with no reason is refused (exit 1), naming --why, and nothing ran" "1|1|0" "$OD_RC|$(od_logs)|$(rp_n)"
-expect_contains "RP-3b …naming the reason it lacks" "--repeat needs --why '<reason>'" "$OD_OUT"
-od_poke regression-run --repeat --for T2 --why 'both'
-expect_eq "RP-3c a repeat that also names a planned run is refused (exit 1): name one act" "1|1" "$OD_RC|$(od_logs)"
-rp_size() {  # <from> <to> -> the regression row T2's size cell set from <from> to <to>, resealed
-  awk -v f="| $1 | REQ-1 |" -v t="| $2 | REQ-1 |" 'index($0, "| T2 | ") == 1 && (i = index($0, f)) { $0 = substr($0, 1, i - 1) t substr($0, i + length(f)) } { print }' \
-    "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN"; seal_fixture "$OD_PLAN" "$(od_lrec)"
-}
-rp_size 30 —
-expect_eq "RP-3d precondition: the regression row's size cell now states no minutes" "1" "$(/usr/bin/grep -c '^| T2 | .* | — | REQ-1 |' "$OD_PLAN" || :)"
-od_poke regression-run --repeat --why 'T6 changed lib/b.sh'
-expect_eq "RP-3e a repeat whose regression row states no minutes, given no --adds, is refused (exit 1) and nothing ran" "1|1|0" "$OD_RC|$(od_logs)|$(rp_n)"
-expect_contains "RP-3f …naming the size cell and the run again with its minutes stated" \
-  "the size cell of T2 gives none; run again with them stated: regression-run --repeat --why T6\\ changed\\ lib/b.sh --adds <minutes>" "$OD_OUT"
-rp_size — 30
-od_poke regression-run --repeat --why 'T6 changed lib/b.sh'
-expect_eq "RP-4 AC-17.1 code past the last full run: the repeat runs at C (exit 0, a second log)" "0|2|yes" \
-  "$OD_RC|$(od_logs)|$([ -f "$OD_REC/regression-run-$RP_C.log" ] && echo yes)"
-expect_eq "RP-4b AC-17.1 …recorded by one repeat event naming the head, the full run it repeats, its starter and its reason" \
-  "run/v1|ev=repeat|head=$RP_C|from=$OD_B|by=orchestrator|why=T6 changed lib/b.sh|adds=30|" "$(rp_repeats | sed 's/at=.*$//')"
-expect_eq "RP-4c …written before the run line, which carries the same reason" "yes" \
-  "$(od_lall | awk -v c="$RP_C" 'index($0, "run/v1|ev=repeat|head=" c "|") == 1 { r = NR } index($0, "run/v1|ev=run|") == 1 && index($0, "|head=" c "|") && index($0, "|why=T6 changed lib/b.sh|") { l = NR } END { if (r && l > r) print "yes" }')"
-od_poke proof-add regression "$OD_RL/regression-run-$RP_C.log"; rp_land T7 three; RP_E="$RP_X"
-od_poke regression-run --repeat --why 'T7 landed too'
-expect_eq "RP-5 AC-17.2 a second repeat on the orchestrator's call is refused (exit 1): no third log, still one repeat" "1|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
-expect_contains "RP-5b …naming the repeat it already had" "the full run was repeated once already, at ${RP_C:0:12}" "$OD_OUT"
-expect_contains "RP-5c …and the person's word as the way past, the call's own reason kept" "run regression-run --repeat --why T7\\ landed\\ too --starter person. Nothing" "$OD_OUT"
-rp_size 30 —
-od_poke regression-run --repeat --why 'T7 landed too'
-expect_eq "RP-5d with no minutes stated, the further repeat is refused for them first (exit 1), asking the person nothing" "1|1|0" \
-  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'a repeat records the minutes it adds')|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'budget:runs')"
-od_poke regression-run --repeat --why 'T7 landed too' --adds 20
-expect_contains "RP-5e …and with them, the person's next command carries them" "run regression-run --repeat --why T7\\ landed\\ too --adds 20 --starter person. Nothing" "$OD_OUT"
-RP_NEXT="$(printf '%s\n' "$OD_OUT" | sed -n 's/^.*on their reply run regression-run \(.*\)\. Nothing was run\.$/\1/p' | tail -n 1)"
-expect_eq "RP-5f …read back from the refusal as printed" "--repeat --why T7\\ landed\\ too --adds 20 --starter person" "$RP_NEXT"
-od_poke regression-run --repeat --starter person --reason 'one more on my word'
-expect_eq "RP-6 AC-17.2 a person's repeat passed words is the usage error (exit 2), nothing ran" "2|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
-od_said 'one more on my word'; eval "od_poke regression-run $RP_NEXT"
-expect_eq "RP-7a …on a message that answers no budget:runs it is refused (exit 1), asking it: nothing ran, no repeat" "1|1|2|1" \
-  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'so the ask budget:runs is the person')|$(od_logs)|$(rp_n)"
-od_said yes 2099-01-01T00:00:00.000Z; eval "od_poke regression-run $RP_NEXT"
-expect_eq "RP-7 AC-17.2 …and on their yes the command the refusal printed runs at E (exit 0), its event the person's with the call's reason" \
-  "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=T7 landed too|adds=20|" \
-  "$OD_RC|$(od_logs)|$(rp_n)|$(rp_repeats | tail -n 1 | sed 's/at=.*$//')"
-od_home rq; od_plan 5 '' "$(od_rows landed pending pending)"
-od_poke regression-run --for T2; od_poke proof-add regression "$OD_RL/regression-run-$OD_B.log"
-rp_land T6 two; RP_C="$RP_X"
-printf 'run/v1|ev=repeat|head=%s|from=%s|by=orchestrator|why=cut short|at=2026-10-12T12:30:00Z\n' "$RP_C" "$OD_B" >> "$(od_lrec)"; seal_fixture "$OD_PLAN" "$(od_lrec)"
-expect_eq "RQ-0 precondition: the cut-short repeat at C is on record, read through the extractor RP-4b reads" "1" "$(rp_n)"
-od_poke regression-run --repeat --why 'cut short'
-expect_eq "RQ-1 its repeat at C runs again (exit 0, its log beside B's), and writes no second event" "0|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
 
 section "§CORRECTION-ROW — after the merge, a correction row's tree is made off the merged integration branch, and the commit check lets it stand"
 # fails-when: the validator refuses kind correction; start makes the tree at the working head or before the merge; its

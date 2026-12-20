@@ -100,47 +100,12 @@ PHS="$(co_fixture handholds-stoprun)"; advance_to "$PHS" 8
 seal_fixture "$PHS/$PLAN_REL" "$PHS/$LOG_REL"
 expect_eq "HH-13a precondition: the run's log holds one stop-run and one published line of kind queue" "1/1" \
   "$(/usr/bin/grep -c '^run/v1|ev=hand|what=stop-run|' "$(co_log "$PHS")" | tr -d ' ')/$(/usr/bin/grep -c '^run/v1|ev=published|.*|kind=queue|' "$(co_log "$PHS")" | tr -d ' ')"
-run_close "$PHS" check
-expect_contains "HH-13 AC-2.3 one ev=stop-run reads stop-runs=1 · by-hand=0 on the card, counted in the total" \
-  "hand-holds: total=1 · acts=1 · by-hand=0 · stop-runs=1 · declines=0 " "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"
-PHE="$(co_fixture handholds-existing)"; advance_to "$PHE" 8; hh_plant "$PHE"
-mkdir -p "$PHE/${CONT_REL%/*}"
-printf '# continuation — hand written\n\nmy own note on the close\n\n## Deferrals\n\nnone, said the person\n\n## Resume instruction\n\nedited by a person\n' > "$PHE/$CONT_REL"
-HHE_CK0="$(cksum < "$PHE/$CONT_REL")"
-run_close "$PHE" check
-expect_eq "HH-8a …and writes nothing" "$HHE_CK0" "$(cksum < "$PHE/$CONT_REL")"
-run_close "$PHE" run
-expect_eq "HH-9c …and the person's Resume instruction is still the last section" "## Resume instruction" \
-  "$(/usr/bin/grep '^## ' "$PHE/$CONT_REL" | tail -n 1)"
-expect_contains "HH-9d …and run says what it added" "added the ## Hand-holds section" "$CO_OUT"
-# a fresh fixture: a closed plan refuses a second run
-PHE2="$(co_fixture handholds-existing2)"; advance_to "$PHE2" 8; hh_plant "$PHE2"
-mkdir -p "$PHE2/${CONT_REL%/*}"; cp "$PHE/$CONT_REL" "$PHE2/$CONT_REL"
-HHE_CK1="$(cksum < "$PHE2/$CONT_REL")"
-run_close "$PHE2" run
-expect_eq "HH-10b …run exits 0, its card prints the line and reports no add" "0|yes|no" \
-  "$CO_RC|$(contains "$CO_OUT" "hand-holds: total=")|$(contains "$CO_OUT" "added the ## Hand-holds")"
-PHE3="$(co_fixture handholds-existing3)"; advance_to "$PHE3" 8; hh_plant "$PHE3"
-mkdir -p "$PHE3/${CONT_REL%/*}"
-printf '# continuation — hand written\n\n## Deferrals\n\n## Hand-holds\n\nthe person counted two by hand\n\n## Resume instruction\n\nedited by a person\n' > "$PHE3/$CONT_REL"
-run_close "$PHE3" run
-expect_eq "HH-11a …run exits 0, and the Resume instruction after it is as it was" "0|## Resume instruction|edited by a person" \
-  "$CO_RC|$(awk '/^## Resume instruction$/ { s = 1 } s && NF' "$PHE3/$CONT_REL" | paste -sd'|' -)"
-PHE4="$(co_fixture handholds-existing4)"; advance_to "$PHE4" 8; hh_plant "$PHE4"
-mkdir -p "$PHE4/${CONT_REL%/*}"
-printf '# continuation — hand written\n\n## Deferrals\n\n## Hand-holds\n\n%s\n\n## Governed by\n\ngoverned-by: installed 0.0.0, typed by a person\n\n## Resume instruction\n\nedited by a person\n' "$HH_WANT" > "$PHE4/$CONT_REL"
-HHE_CK4="$(cksum < "$PHE4/$CONT_REL")"
-run_close "$PHE4" run
+# The card prints the line the report prints, as HH-5 holds, so the count is read from the report.
+expect_contains "HH-13 AC-2.3 one ev=stop-run reads stop-runs=1 · by-hand=0, counted in the total" \
+  "hand-holds: total=1 · acts=1 · by-hand=0 · stop-runs=1 · declines=0 " "$(hh_report "$PHS" --hand-holds | grep '^hand-holds: ')"
 
-HH_MUT="$(mktemp -d "${TMPDIR:-/tmp}/close-out-hh-mut.XXXXXX")"
-mkdir -p "$HH_MUT/scripts"; ln -s "$REPO_ROOT/payload/scripts/lib" "$HH_MUT/scripts/lib"
-ln -s "$REPO_ROOT/payload/scripts/card.sh" "$HH_MUT/scripts/card.sh"
-sed 's/^\$(co_hand_holds_section)$//' "$SCRIPT" > "$HH_MUT/scripts/close-out.sh"
-expect_eq "HH-mut0 the doctored copy differs from the script in exactly one line (the doctor took)" "1" \
-  "$(diff "$SCRIPT" "$HH_MUT/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
-rm -rf "$HH_MUT"
-
-# SC: the poker the close starts is a stub that logs its arguments and runs the real one, so the children a verb starts show.
+# SC: the close over a continuation a person wrote runs through a copy whose poker is a stub that logs its arguments and
+# runs the real one, so the children a verb starts show.
 SC_DIR="$(mktemp -d "${TMPDIR:-/tmp}/close-out-sc.XXXXXX")"
 mkdir -p "$SC_DIR/scripts"; ln -s "$REPO_ROOT/payload/scripts/lib" "$SC_DIR/scripts/lib"
 ln -s "$REPO_ROOT/payload/scripts/card.sh" "$SC_DIR/scripts/card.sh"
@@ -148,26 +113,39 @@ printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/calls"\nexec bash "%s/payload/h
 sed "s|^co_poker() .*|co_poker() { printf '%s' \"$SC_DIR/poker.sh\"; }|" "$SCRIPT" > "$SC_DIR/scripts/close-out.sh"
 expect_eq "SC-0 precondition: the doctored copy differs from the script in exactly the poker's line" "1" \
   "$(diff "$SCRIPT" "$SC_DIR/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
-sc_calls() {  # <verb> -> the stub's log from one run of the doctored close over a fresh fixture holding a continuation
-  local f; f="$(co_fixture "sc-$1")"; advance_to "$f" 8; rm -f "$SC_DIR/calls"
-  mkdir -p "$f/${CONT_REL%/*}"
-  printf '# continuation — hand written\n\n## Deferrals\n\nnone, said the person\n\n## Resume instruction\n\nedited by a person\n' > "$f/$CONT_REL"
-  SCRIPT="$SC_DIR/scripts/close-out.sh" run_close "$f" "$1"
-  cat "$SC_DIR/calls" 2>/dev/null
+sc_close() {  # <project> <verb> -> run_close through the doctored copy; SC_CALLS, the stub's log of that one close
+  rm -f "$SC_DIR/calls"; SCRIPT="$SC_DIR/scripts/close-out.sh" run_close "$1" "$2"; SC_CALLS="$(cat "$SC_DIR/calls" 2>/dev/null)"
 }
-SC_CK="$(sc_calls check)"; SC_RUN="$(sc_calls run)"
+PHE="$(co_fixture handholds-existing)"; advance_to "$PHE" 8; hh_plant "$PHE"
+mkdir -p "$PHE/${CONT_REL%/*}"
+printf '# continuation — hand written\n\nmy own note on the close\n\n## Deferrals\n\nnone, said the person\n\n## Resume instruction\n\nedited by a person\n' > "$PHE/$CONT_REL"
+HHE_CK0="$(cksum < "$PHE/$CONT_REL")"
+sc_close "$PHE" check; SC_CK="$SC_CALLS"
+expect_eq "HH-8a …and writes nothing" "$HHE_CK0" "$(cksum < "$PHE/$CONT_REL")"
+sc_close "$PHE" run; SC_RUN="$SC_CALLS"
+expect_eq "HH-9c …and the person's Resume instruction is still the last section" "## Resume instruction" \
+  "$(/usr/bin/grep '^## ' "$PHE/$CONT_REL" | tail -n 1)"
+expect_contains "HH-9d …and run says what it added" "added the ## Hand-holds section" "$CO_OUT"
 expect_nonempty "SC-1 precondition: the check's children are logged by the stub" "$SC_CK"
 expect_eq "SC-2 a run starts the scorecard's child once" "1" "$(printf '%s\n' "$SC_RUN" | /usr/bin/grep -c -e '^landing-report --scorecard ')"
 expect_eq "SC-3 a check writes no scorecard child" "0" "$(printf '%s\n' "$SC_CK" | /usr/bin/grep -c -e '^landing-report --scorecard ')"
 rm -rf "$SC_DIR"
-
+# A continuation that holds a Hand-holds section of its own keeps it, and the close adds none.
+PHE3="$(co_fixture handholds-existing3)"; advance_to "$PHE3" 8; hh_plant "$PHE3"
+mkdir -p "$PHE3/${CONT_REL%/*}"
+printf '# continuation — hand written\n\n## Deferrals\n\n## Hand-holds\n\nthe person counted two by hand\n\n## Resume instruction\n\nedited by a person\n' > "$PHE3/$CONT_REL"
+run_close "$PHE3" run
+expect_eq "HH-10b …run exits 0, its card prints the line and reports no add" "0|yes|no" \
+  "$CO_RC|$(contains "$CO_OUT" "hand-holds: total=")|$(contains "$CO_OUT" "added the ## Hand-holds")"
+expect_eq "HH-11a …and the Resume instruction after it is as it was" "## Resume instruction|edited by a person" \
+  "$(awk '/^## Resume instruction$/ { s = 1 } s && NF' "$PHE3/$CONT_REL" | paste -sd'|' -)"
 
 section "§FLOOR-DECLARED (wave-28 T75; REQ-17 AC-17.1, D36): close-out proceeds on a declared floor's log"
 # The fixture's working head holds no tests/ directory, so only the declared floor can pass.
 PFL="$(co_fixture floor-declared)"
 FL_SID="closeout-floor-1"
 sed '/|ev=proof|kind=regression|/d' "$(co_log "$PFL")" > "$(co_log "$PFL").n" && mv "$(co_log "$PFL").n" "$(co_log "$PFL")"
-# The plan names its whole run, T3, which regression-run --for answers; the run's log lands it.
+# The plan names its whole run, T3; the declared floor's log, as the follower writes it, lands it.
 awk '{ print } /^\| T2 \| 4 \| build/ { print "| T3 | 5 | test | the whole run | — | 10 | AC-1 | — | — |" }' "$PFL/$PLAN_REL" > "$PFL/$PLAN_REL.t" && mv "$PFL/$PLAN_REL.t" "$PFL/$PLAN_REL"
 printf 'run/v1|ev=published|row=T3|at=2026-10-04T00:59:00Z\n' >> "$(co_log "$PFL")"
 seal_fixture "$PFL/$PLAN_REL" "$PFL/$LOG_REL"
@@ -180,8 +158,8 @@ fl_poke() {  # <verb> [<arg>...] -> FL_RC, FL_OUT: the real poker verb, in the f
   FL_RC=$?; FL_OUT="$(cat "$SANDBOX/fl-poker")"
 }
 FL_H="$(fixture_git "$PFL" rev-parse wave/01-fixture)"
-fl_poke regression-run --for T3
-expect_eq "FL1 regression-run runs the declared floor at the working head (exit 0), its log opening head= dirty=0 and closing rc=0 (wave-36 T35)" \
+( in_fixture "$PFL" || exit 9; true ) | regression_fixture "$PFL/$PLAN_REL" "$PFL/.bionic/docs/record/wave-01-fixture/regression-run-$FL_H.log" "$FL_H" 0 0; FL_RC=$?
+expect_eq "FL1 precondition: the declared floor's log at the working head is written (exit 0), opening head= dirty=0 and closing rc=0" \
   "0|head=$FL_H dirty=0|rc=0" \
   "$FL_RC|$(head -n 1 "$PFL/.bionic/docs/record/wave-01-fixture/regression-run-$FL_H.log" 2>/dev/null)|$(tail -n 1 "$PFL/.bionic/docs/record/wave-01-fixture/regression-run-$FL_H.log" 2>/dev/null)"
 # proof-add is not driven: its dry commit runs the real gate at current: 4, which this Step-7 plan cannot meet.
@@ -232,12 +210,22 @@ nc_cont() {  # <file> <wave> -> a continuation as 2.9.0 wrote it: three debt: li
 PNC="$(co_fixture nocarry1)"; advance_to "$PNC" 8
 NC_LOG="$(run_log "$PNC/$PLAN_REL")"; mkdir -p "${NC_LOG%/*}"; printf '%s\n' "$NC_OLD" >> "$NC_LOG"; seal_fixture "$PNC/$PLAN_REL" "$NC_LOG"
 nc_cont "$PNC/.bionic/docs/record/$CARRY_PREV/continuation.md" "$CARRY_PREV"
+# The run's one deferral, whose sentence the continuation says as the release card does: CS-1 fails when it is still escaped.
+NC_R="$PNC/.bionic/docs/record/wave-01-fixture"
+{ printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: 1\n' "$(printf 'd%.0s' $(seq 40))" "$(printf 'c%.0s' $(seq 40))"
+  printf 'finding: 1 S3 on lib/x.sh:1 the title\nsentence: 1 the limit\n\nbody\n'; } > "$NC_R/adversarial-piece.md"
+printf 'run/v1|ev=finding|ref=%s|severity=S3|reach=on|to=deferred|title=the title|stated=%s|at=2026-10-04T12:01:00Z\n' \
+  'record/wave-01-fixture/adversarial-piece.md#1' 'The limit says \"quoted\" words.' >> "$NC_LOG"
+seal_fixture "$PNC/$PLAN_REL" "$NC_LOG"
 run_close "$PNC" run
 expect_eq "NC-1 the close over an old debt event and an inherited continuation of debt: lines exits 0, printing no debt line" "0|0" \
   "$CO_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -c '^debt: ' || true)"
 expect_nonempty "NC-2 precondition: its continuation has a Deferrals heading to read" "$(/usr/bin/grep '^## Deferrals$' "$PNC/$CONT_REL")"
 expect_eq "NC-2b …and carries no debt: line, neither the run's nor the inherited ones" "0" \
   "$(carry_section "$PNC/$CONT_REL" | /usr/bin/grep -c '^debt: ' || true)"
+expect_eq "CS-1 the close carries the finding with its sentence unescaped, from the wave" \
+  'deferred: record/wave-01-fixture/adversarial-piece.md#1 S3 on "the title" stated="The limit says "quoted" words." from=wave-01-fixture' \
+  "$(carry_section "$PNC/$CONT_REL")"
 nc_cont "$PNC/$CONT_REL" "$CARRY_W"
 NC_REQ="$PNC/.bionic/docs/specs/epic-fx/wave-02-next.requirements.md"; mkdir -p "${NC_REQ%/*}"
 printf '%s\n' '---' 'sdlc-step: 1' 'working-branch: wave/02-next' 'integration-branch: main' 'base-sha: abc1234' '---' '' \
@@ -257,19 +245,6 @@ printf '%s\n' "# continuation — $CARRY_W" "" "## Deferrals" "" "none" "" "## R
 NC_CARD="$(bash "$REPO_ROOT/payload/scripts/card.sh" step1 "$NC_REQ" 2>/dev/null 0<&-)"
 expect_eq "NC-5 control: a continuation with no debt: line draws the Inherited line and no word of debt" "1|0" \
   "$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c '0 inherited' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c 'debt: line' || true)"
-
-# The continuation says a deferral's sentence as the release card does; it fails when the sentence is still escaped.
-CS="$(co_fixture carried-sentence)"; advance_to "$CS" 8
-CS_R="$CS/.bionic/docs/record/wave-01-fixture"
-{ printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: 1\n' "$(printf 'd%.0s' $(seq 40))" "$(printf 'c%.0s' $(seq 40))"
-  printf 'finding: 1 S3 on lib/x.sh:1 the title\nsentence: 1 the limit\n\nbody\n'; } > "$CS_R/adversarial-piece.md"
-printf 'run/v1|ev=finding|ref=%s|severity=S3|reach=on|to=deferred|title=the title|stated=%s|at=2026-10-04T12:01:00Z\n' \
-  'record/wave-01-fixture/adversarial-piece.md#1' 'The limit says \"quoted\" words.' >> "$(co_log "$CS")"
-seal_fixture "$CS/$PLAN_REL" "$CS/$LOG_REL"
-run_close "$CS" run
-expect_eq "CS-1 the close carries the finding with its sentence unescaped, from the wave" \
-  '0|deferred: record/wave-01-fixture/adversarial-piece.md#1 S3 on "the title" stated="The limit says "quoted" words." from=wave-01-fixture' \
-  "$CO_RC|$(carry_section "$CS/$CONT_REL")"
 
 section "SHAPELESS — a disposal of no shape makes the close refuse, naming it"
 # fails-when: the close throws away the words of the card's refusal.

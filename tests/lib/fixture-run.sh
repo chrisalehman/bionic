@@ -14,7 +14,7 @@ FX_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd -P)/p
 . "${BASH_SOURCE[0]%/*}/plan-fixture.sh"; . "${BASH_SOURCE[0]%/*}/identity.sh"
 FX_EPIC=epic-01-fx; FX_NAME=wave-01-fx; FX_BRANCH=wave/01-fx
 FX_SID=f1x7c0de-0000-4000-8000-00000000a001
-FX_PROSE="The writer of this row changes the one made file the row names and the test beside it, and nothing else in the tree. Its brief names the suites it may run and the record it writes; the made rulings above bind it, and a judgment it makes beyond them is logged in the run's assumptions before its last commit. When the approach is blocked it stops and says so, and when a check it runs expects no match it ends that check so that none found is a pass. Its record names what it built, the two sizes of the code, its red and green logs, each site it reused, and anything it left for another row."
+FX_PROSE="The writer of this row changes the one made file the row names and the test beside it, and nothing else in the tree. Its brief names the record it writes; the made rulings above bind it, and a judgment it makes beyond them is logged in the run's assumptions before its last commit. When the approach is blocked it stops and says so, and when a check it runs expects no match it ends that check so that none found is a pass. Its record names what it built, the two sizes of the code, its red and green logs, each site it reused, and anything it left for another row."
 
 FX_WRITERS=" proof_bind_event proof_approval_event proof_step_event proof_handoff_event proof_order_event
   proof_decision_event proof_event proof_waiver_event proof_finding_event units_born_event
@@ -329,6 +329,7 @@ _fx_reader() {
 _fx_judged() {
   local lib="$1" plan="$2" q role scope k a
   _fx_c proof_event @P kind=regression "head=$FX_HEAD" "evidence=record/$FX_NAME/regression-run-$FX_HEAD.log" run=2026-11-01T00:00:00Z rc=0
+  _fx_c proof_event @P kind=timed "head=$FX_HEAD" "evidence=record/$FX_NAME/timed-$FX_HEAD.log" rc=0
   _fx_c proof_step_event @P 5
   _fx_c proof_event @P kind=walk "head=$FX_HEAD" "evidence=record/$FX_NAME/walk.md"
   awk -F' [|] ' '$3 ~ /^AC-/ { print $3 }' "$plan" | while IFS= read -r a; do

@@ -1,6 +1,6 @@
 #!/bin/bash
-# hooks/dispatch-preflight.sh — PreToolUse|Agent|SendMessage: records a launch, then judges it, and judges a message
-# to a writer. No root, session key or engagement passes silently; an engaged call with nothing to read is refused.
+# hooks/dispatch-preflight.sh — PreToolUse|Agent|SendMessage: records a launch, then judges it, and records a message
+# to a writer as its ruling. No root, session key or engagement passes silently; an engaged call with nothing to read is refused.
 # A brief or state fault is a `deny` on stdout, exit 0; any other refusal is exit 2. All else is on stderr.
 
 set -uo pipefail
@@ -88,7 +88,9 @@ bionic_context 2>/dev/null || exit 0
 # The made stops of this session's transcript, which the owner reads: a writer stopped by a plain TaskStop holds no slot.
 dp_stops() { bionic_need agents.sh live_stops && live_stops "$(bionic_jq .transcript_path)"; }
 
-# == ONE CHANNEL TO A WRITER: after approval only `rule`'s line or the tick's RETURNED, UNMET or LANDED passes
+# == A MESSAGE TO A WRITER IS ITS RULING, unjudged (a second opinion outruns this hook). A writer whose turn has ended
+# reads it as its next turn, so it is stamped read; a working one reads a message only at its turn's end, so its
+# ruling stays unread for the push. `rule` stays for design calls and widening Files or Suites.
 dp_message() {
   local d="$BIONIC_ROOT/.bionic/tmp" to="$DP_MSG_TO" b="$DP_MSG_BODY" f hit id
   f="$d/roster-${BIONIC_SID}.state"
@@ -102,7 +104,7 @@ dp_message() {
     *$'\n'*) ;;
     "UNMET $to "?*) return 0 ;;
     "LANDED "*) [[ $b =~ ^LANDED\ [^[:space:]]+\ [0-9a-f]{40} ]] && bionic_need line.sh line_quick_words \
-      && case "${b#"${BASH_REMATCH[0]}"}" in ''|" — $(line_quick_words)") return 0 ;; esac ;;
+      && case "${b#"${BASH_REMATCH[0]}"}" in ''|" — $(line_quick_words "${BIONIC_RUN_PLAN:-}")") return 0 ;; esac ;;
     "RETURNED "*) _ruling_run "$f" "$to"; [ -n "$_RULING_ROW" ] && [[ $b == "RETURNED $_RULING_ROW "?*" "?* ]] && return 0 ;;
     "bionic ruling r"*) id="${b#bionic ruling }"; id="${id%% *}"
       [[ $id =~ ^r[0-9]+-[^[:space:]]+$ ]] && [ "$b" = "bionic ruling $id for $to: read it with session-poker.sh rulings $to" ] \
@@ -110,9 +112,8 @@ dp_message() {
   esac
   ! roster_landed "$f" "$to" >/dev/null || return 0
   bionic_need fill.sh fill_plan_approved && fill_plan_approved "$BIONIC_RUN_PLAN" || return 0
-  printf '%s\n' "checkpoint: a message to writer $to during the build is a recorded ruling — bash $HOOK_DIR/session-poker.sh rule $to '<text>' --cause '<why>' --belongs '<row>', then send the line it prints." \
-    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to <reason>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
-  return 2
+  ruling_message "$f" "$to" "$b" >/dev/null
+  return 0
 }
 [ "$TOOL_NAME" != SendMessage ] || { dp_message; exit; }
 
@@ -291,8 +292,6 @@ C_WAIVER=$(dp_clean "$(brief_field "$DP_CONTRACT" waiver)" 300)
 case "$(printf '%s' "$C_WAIVER" | tr '[:upper:]' '[:lower:]')" in none|none.) C_WAIVER="" ;; esac
 C_DONE=$(dp_clean "$(brief_field "$DP_CONTRACT" done)" 300)   # the Done marker; on the row only when declared
 C_FILES=$(brief_field "$DP_CONTRACT" files)
-C_SUITES=$(brief_field "$DP_CONTRACT" suites)
-C_RE_EXECUTES=$(brief_field "$DP_CONTRACT" re_executes)
 # A Files entry that is a render unit's template adds its rendered output and the manifest, which the render
 # rewrites; said on the model's channel.
 dp_rendered_twins() {  # <render.sh> <files, comma-joined> <root> -> one `<template>|<output>` per twin not in files, then `|<manifest>`
@@ -344,14 +343,6 @@ DP_QUESTIONS=""
 case "$DP_SUBAGENT" in
   bionic:auditor|bionic:critic) DP_QUESTIONS="$(brief_field "$DP_CONTRACT" questions)" ;;
 esac
-# == THE SUITE BUDGET
-# `Suites:` is the set the agent may run, recorded for the Bash wall. With no Files:, Suites: or Re-executes:
-# there is no budget, refused below. A reader edits nothing, so its budget is its Suites: or `none`.
-SUITES_ALLOWED=""; SUITES_SOURCE=""
-case "$DP_SUBAGENT" in
-  bionic:auditor|auditor|bionic:critic|critic) SUITES_ALLOWED="${C_SUITES:-none}"; SUITES_SOURCE=declared ;;
-  *) [ -z "$C_SUITES" ] || { SUITES_ALLOWED="$C_SUITES"; SUITES_SOURCE=declared; } ;;
-esac
 # `Lands-red:` and `Red-evidence:` come as a pair or not at all: `land` honours a red suite only with both.
 DP_LANDS_RED="$(brief_field "$DP_CONTRACT" lands_red)"; DP_RED_EVIDENCE="$(brief_field "$DP_CONTRACT" red_evidence)"
 [ -n "$DP_LANDS_RED" ] && [ -n "$DP_RED_EVIDENCE" ] || { DP_LANDS_RED=""; DP_RED_EVIDENCE=""; }
@@ -360,8 +351,7 @@ DP_BRIEF_REL=""; DP_BRIEF_SUM=""
 # A plan path is operator-chosen, so it is sanitized like every field.
 ROSTER_PLAN=$(dp_clean "$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" 400)
 [ -n "$ROSTER_PLAN" ] || ROSTER_PLAN="none"
-# The row's shape is `roster_row`'s, which `adopt` calls too; the instrument fields are always named, or the row
-# would read as older than the suite budget.
+# The row's shape is `roster_row`'s, which `adopt` calls too; `files=` is always named, even empty.
 ROW=$(roster_row \
   status=launching \
   "session=${BIONIC_SID}" \
@@ -379,9 +369,6 @@ ROW=$(roster_row \
   "absent=${ABSENT}" \
   "waiver=${C_WAIVER}" \
   "files=${C_FILES}" \
-  "suites_allowed=${SUITES_ALLOWED}" \
-  "suites_source=${SUITES_SOURCE}" \
-  "re_executes=${C_RE_EXECUTES}" \
   ${C_DONE:+"done=${C_DONE}"} \
   "tool_use_id=${TOOL_USE_ID}" \
   "plan=${ROSTER_PLAN}" \
@@ -593,8 +580,8 @@ if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
         continue
       fi
       dispatch_say approval-waits "$DP_AW_ID" "$DP_AW_NAME" "$DP_ROW_NAME" "$PLAN" "$HOOK_DIR"
-      if declare -F owed_open >/dev/null 2>&1 && bionic_need said.sh said_approval_answers; then
-        OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" owed_open --answers "$(said_approval_answers "$DP_AW_NAME")" "approve:${DP_AW_NAME}" "approval: ${DP_AW_NAME}" \
+      if declare -F owed_open >/dev/null 2>&1 && bionic_need owed.sh owed_approval_answers; then
+        OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" owed_open --answers "$(owed_approval_answers "$DP_AW_NAME")" "approve:${DP_AW_NAME}" "approval: ${DP_AW_NAME}" \
           "${DISPATCH_FACT} (${DISPATCH_FIX})" >/dev/null 2>&1 || :
       fi
       DP_AW_RC=0; proof_approved "$PLAN" "$DP_AW_NAME" </dev/null || DP_AW_RC=$?
@@ -783,11 +770,6 @@ if [ -z "$C_DELIVERABLE" ] && [ -z "$C_WAIVER" ]; then
 fi
 if bionic_need observe.sh parse_seconds && ! parse_seconds "$C_DURATION" >/dev/null; then
   dispatch_finding duration "${C_DURATION:-absent}"
-fi
-
-
-if [ -z "$C_FILES" ] && [ -z "$C_SUITES" ] && [ -z "$C_RE_EXECUTES" ] && [ -z "$SUITES_ALLOWED" ]; then
-  dispatch_finding no-suites
 fi
 
 

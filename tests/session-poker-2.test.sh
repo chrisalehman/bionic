@@ -34,14 +34,14 @@ expect_eq "36d …and no product line names a timed job or its verbs" "" \
   "$(/usr/bin/grep -rnE "$S36_PAT" "${S36_DIRS[@]}")"
 
 section "GONE-VERBS: a changed run is not held — accept and abandon answer unknown, and no product line holds it"
-# fails-when: `accept) poker_verb_accept ;;` is left in hooks/session-poker.sh, or a hold of the changed run survives in hooks/ or payload/scripts/.
+# fails-when: `accept) poker_verb_accept ;;` is left in hooks/session-poker.sh, or a hold of the changed run survives in hooks/ or payload/scripts/; `first`, the put-first verb, answers as any verb the script lacks and no line names its writer or reader.
 RGV="$(make_repo sgv)"
-for gv_verb in accept abandon; do
+for gv_verb in accept abandon first; do
   poke "$RGV" "$gv_verb" "I accept the run"
   expect_eq "GV-1 $gv_verb answers as no verb (exit 2)" "2" "$RC"
   expect_contains "GV-2 $gv_verb …naming itself unknown" "unknown verb: $gv_verb" "$OUT"
 done
-GV_PAT='poker_verb_(accept|abandon)|wall_run_seal|wall_seal_(held|words|tree_free)|_wg_seal|_line_seal_held|CARD_SEAL|seal_word_(open|said)'
+GV_PAT='poker_verb_(accept|abandon)|line_first_put|_line_first|wall_run_seal|wall_seal_(held|words|tree_free)|_wg_seal|_line_seal_held|CARD_SEAL|seal_word_(open|said)'
 expect_nonempty "GV-3 the search reads the product: the approve verb is found" \
   "$(/usr/bin/grep -rlE 'poker_verb_(approve|accept)' "${S36_DIRS[@]}")"
 expect_eq "GV-4 …and no product line names the hold or its verbs" "" "$(/usr/bin/grep -rnE "$GV_PAT" "${S36_DIRS[@]}")"
@@ -49,6 +49,28 @@ expect_eq "GV-4 …and no product line names the hold or its verbs" "" "$(/usr/b
 expect_eq "GV-5 …and none outside the seal's record names its ask" "" \
   "$(/usr/bin/grep -rn --exclude=seal.sh 'seal:changed' "${S36_DIRS[@]}")"
 
+
+section "§REOPEN: a run ended and reopened reads as it did before, and neither asks (AC-10.4)"
+# fails-when: end asks or waits on a message, or moves something reopen does not bring back; reopen leaves the run read
+# ended by the reader or by the keys file every call reads; or reopen of a run not ended writes anything.
+RRO="$(make_repo reopen)"; git -C "$RRO" commit -q --allow-empty -m init; ROP="$(s34_plan "$RRO" 4)"; ROL="$(run_log "$ROP")"
+ro_step() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$ROP" step | paste -sd' ' -; }
+ro_keys() { bash -c '. "$1/payload/scripts/lib/loader.sh" && bionic_need run.sh _run_keys && _run_keys "$2" && printf "%s" "$KEYS_STATE"' _ "$BIONIC_SCRIPTS_DIR" "$ROP"; }
+RO_BEFORE="$(ro_step)"; RO_SUM="$(cksum < "$ROL")"
+poke "$RRO" reopen
+expect_eq "RO-0 precondition: the run reads open, and reopen of a run not ended is refused (exit 1), its log unchanged" \
+  "yes|1|$RO_SUM" "$(case "$RO_BEFORE" in (*state=open*) echo yes ;; esac)|$RC|$(cksum < "$ROL")"
+poke "$RRO" end
+expect_eq "RO-1 end ends the run at once (exit 0), one abandon event, read abandoned by the reader and the keys file, its undo printed" \
+  "0|1|yes|abandoned|1" "$RC|$(/usr/bin/grep -c '|ev=abandon|' "$ROL")|$(case "$(ro_step)" in (*state=abandoned*) echo yes ;; esac)|$(ro_keys)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'undo: bash .*session-poker.sh reopen')"
+poke "$RRO" reopen
+expect_eq "RO-2 reopen (exit 0) reads the run as it did before the end, by the reader and the keys file, its undo printed" \
+  "0|$RO_BEFORE|open|1" "$RC|$(ro_step)|$(ro_keys)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'undo: bash .*session-poker.sh end')"
+poke "$RRO" end; RO_E="$RC"; poke "$RRO" reopen
+expect_eq "RO-3 a second end and reopen read the same: two ends, each cancelled, and the run open" "0|0|2|2|$RO_BEFORE" \
+  "$RO_E|$RC|$(/usr/bin/grep -c '|ev=abandon|' "$ROL")|$(/usr/bin/grep -c '|ev=cancel|of=abandon|' "$ROL")|$(ro_step)"
+ro_ask() { bash -c '. "$1/payload/scripts/lib/loader.sh" && bionic_need acts.sh acts_ask && acts_ask "bash hooks/session-poker.sh $2" >/dev/null; echo $?' _ "$BIONIC_SCRIPTS_DIR" "$1"; }
+expect_eq "RO-4 the table of acts asks before release (0) and holds end and reopen free (1)" "0|1|1" "$(ro_ask 'release 1.0.0')|$(ro_ask end)|$(ro_ask reopen)"
 
 section "Section 37: the release fills once its waits are met, at any step; task-add keeps author text byte for byte"
 R37A="$(make_repo s37-held)"; new_roster "$R37A"
@@ -83,11 +105,10 @@ expect_eq "37h a verify row whose Files name no record is short: refused with th
   "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -o 'is short')|$(s37)|$(/usr/bin/grep -c '|ev=born|row=T8|' "$L37D")"
 S37_LINE="$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T8 |')"; ta_put "$P37D" "$S37_LINE"; poke "$R37D" task-add T8
 expect_eq "37i its own printed line pasted in, the verb accepts it with no further edit" "0|T8.md|1" "$RC|$(printf '%s' "$S37_LINE" | /usr/bin/grep -o 'T8\.md' | head -1)|$(/usr/bin/grep -c '|ev=born|row=T8|' "$L37D")"
-said_as typed "$R37D" 'the person no longer wants it'
-cp "$P37D" "$TMPROOT/s42-before"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R37D" task-add T7 --drop
-expect_eq "37j --drop of a pending row is accepted with no question, the plan the same, its one drop event holding the person's latest message" "0|0|same|1" \
+cp "$P37D" "$TMPROOT/s42-before"; poke "$R37D" task-add T7 --drop --why 'the person no longer wants it'
+expect_eq "37j --drop of a pending row is accepted with no question, the plan the same, its one drop event holding the why given" "0|0|same|1" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ask them')|$(s37)|$(/usr/bin/grep -c '|ev=drop|row=T7|why=the person no longer wants it|' "$L37D")"
-S37_D=""; for a in T1 T2 T9 T5; do CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R37D" task-add "$a" --drop; S37_D="$S37_D$RC"; done
+S37_D=""; for a in T1 T2 T9 T5; do poke "$R37D" task-add "$a" --drop --why 'not owed'; S37_D="$S37_D$RC"; done
 expect_eq "37k a landed row, a row in flight and a row the plan lacks are refused; a pending row is dropped" "1110|1" "$S37_D|$(/usr/bin/grep -c '|ev=drop|row=T5|' "$L37D")"
 POKE_BOUND="$S37_BOUND_WAS"
 
@@ -324,7 +345,7 @@ expect_contains "41b precondition: the MET row on the panel is stood down" "poke
 expect_contains "41b AC-4.2 …and the slot it frees is filled in the same tick: the decision is FILL" "decision=FILL" "$S41B_OUT"
 expect_absent "41b2 …never QUIET beside a STANDDOWN line" "decision=QUIET" "$S41B_OUT"
 expect_contains "41b3 …and the order is written" "target=w-1" "$(cat "$(orders_of "$R41B")" 2>/dev/null)"
-expect_contains "41b4 AC-4.12 …and the STANDDOWN line names the standing answer" "hold w-1" "$S41B_OUT"
+expect_contains "41b4 AC-4.12 …and the STANDDOWN line names the standing answer" "answer STANDDOWN w-1 --why" "$S41B_OUT"
 
 S41_STOP="${BIONIC_HOOKS_DIR}/stop.sh"
 s41_turn() {
@@ -354,16 +375,16 @@ expect_contains "41b5 the CONTROL: the real stop wall refuses an unanswered stan
 # A bare `<reason>` pasted as printed is a redirect from a file named `reason`, so both lines print it as one quoted placeholder.
 s41_hold_argv() {
   local l
-  l="$(printf '%s\n' "$1" | /usr/bin/grep -o "bash [^ ]*session-poker.sh hold [A-Za-z0-9_.-]* 'why it stays up'" | head -1)"
+  l="$(printf '%s\n' "$1" | /usr/bin/grep -o "bash [^ ]*session-poker.sh answer STANDDOWN [A-Za-z0-9_.-]* --why 'why it stays up'" | head -1)"
   [ -n "$l" ] || return 0
   eval "set -- $l"
-  printf '%s|%s|%s' "$#" "$4" "$5"
+  printf '%s|%s|%s' "$#" "$5" "$7"
 }
 S41B_WALL="$(s41_reason)"
-expect_eq "41b6 critic I4 the tick's STANDDOWN line pastes as one hold of w-1 with a quoted reason" \
-  "5|w-1|why it stays up" "$(s41_hold_argv "$S41B_OUT")"
+expect_eq "41b6 critic I4 the tick's STANDDOWN line pastes as one answer of w-1 with a quoted reason" \
+  "7|w-1|why it stays up" "$(s41_hold_argv "$S41B_OUT")"
 expect_eq "41b7 …and the stop wall's refusal prints the same command for the same row" \
-  "5|w-1|why it stays up" "$(s41_hold_argv "$S41B_WALL")"
+  "7|w-1|why it stays up" "$(s41_hold_argv "$S41B_WALL")"
 s41_stop "$R41B" "$(s41_turn "$R41B" "$S41B_OUT" 2099-01-01T00:00:00.000Z)"
 # The ordered w-1 holds no slot, so with writers=1 and R1 ready the one duty left is R1's fill.
 S41B8_WHY="$(s41_reason)"
@@ -373,8 +394,8 @@ expect_absent "41b8b …and names no stand-down" "stand-down unanswered" "$S41B8
 
 R41H="$(s41_world s41-hold)"
 s41_transcript 1 "w-1:idle"
-poke "$R41H" hold w-1 "addendum"
-expect_eq "41c the hold verb exits 0" "0" "$RC"
+poke "$R41H" tick; poke "$R41H" answer STANDDOWN w-1 --why "addendum"
+expect_eq "41c the stand-down answered exits 0" "0" "$RC"
 S41H_ROW="$(grep -F '|name=w-1|' "$(roster_of "$R41H")" | tail -1)"
 expect_regex "41c2 …and appends the row with held=<at> <reason> fp=<launch>:<mtime>:<count>" \
   '\|held=[0-9TZ:-]+ addendum fp=[0-9TZ:-]+:[0-9]+:1\|' "$S41H_ROW"
@@ -382,12 +403,12 @@ poke "$R41H" tick
 S41H_T1="$OUT"
 poke "$R41H" tick
 S41H_T2="$OUT"
-expect_eq "41c3 two ticks print exactly one held note" "1" \
+expect_eq "41c3 two ticks print exactly one answered note" "1" \
   "$(s41_count "$S41H_T1
-$S41H_T2" "poker: held w-1 since ")"
+$S41H_T2" "poker: ANSWERED STANDDOWN w-1 — ")"
 expect_contains "41c4 …which carries the reason" "— addendum" "$S41H_T1"
 expect_absent "41c5 …and neither tick stands it down" "poker: STANDDOWN" "$S41H_T1$S41H_T2"
-expect_absent "41c6 …nor writes it an order" "target=w-1" "$(cat "$(orders_of "$R41H")" 2>/dev/null)"
+expect_eq "41c6 …nor writes it an order past the one the stand-down wrote" "1" "$(/usr/bin/grep -c 'target=w-1' "$(orders_of "$R41H")" 2>/dev/null)"
 s41_stop "$R41H" "$(s41_turn "$R41H" "$S41H_T1")"
 expect_eq "41c7 AC-4.3 the real stop wall ends the held tick's turn with no decline text" "" \
   "$(s41_refused)"
@@ -395,20 +416,20 @@ poke "$R41H" extend w-1 "more work"
 expect_absent "41c8 the copy a successor row takes drops held=" "held=" \
   "$(grep -F '|name=w-1|' "$(roster_of "$R41H")" | tail -1)"
 expect_contains "41c9 …while the row it copied from carried it" "held=" "$S41H_ROW"
-poke "$R41H" hold w-nobody "x"
-expect_eq "41c10 hold refuses a name with no row (exit 1)" "1" "$RC"
-poke "$R41H" hold w-1 "   "
-expect_eq "41c11 C3 hold with a blank reason is the usage error (exit 2)" "2" "$RC"
-poke "$R41H" hold w-1 "
+poke "$R41H" answer STANDDOWN w-nobody --why "x"
+expect_eq "41c10 answer refuses a name no stand-down names (exit 1)" "1" "$RC"
+poke "$R41H" answer STANDDOWN w-1 --why "   "
+expect_eq "41c11 C3 answer with a blank reason is the usage error (exit 2)" "2" "$RC"
+poke "$R41H" answer STANDDOWN w-1 --why "
 "
 expect_eq "41c12 C3 …and so is one of tabs and line breaks" "2" "$RC"
 
 s41_fp_case() {
   local R; R="$(s41_world "s41-fp-$1")"
   s41_transcript 1 "w-1:idle"
-  poke "$R" hold w-1 "idle on purpose"
+  poke "$R" tick; poke "$R" answer STANDDOWN w-1 --why "idle on purpose"
   poke "$R" tick
-  expect_contains "41d-$1 precondition: held before the change" "poker: held w-1 since " "$OUT"
+  expect_contains "41d-$1 precondition: answered before the change" "poker: ANSWERED STANDDOWN w-1 — " "$OUT"
   eval "$2"
   poke "$R" tick
   expect_contains "41d-$1 AC-4.4 after the change the row is stood down again" "poker: STANDDOWN w-1" "$OUT"
@@ -434,7 +455,7 @@ add_row "$R41DC" name=busy2 deliverable="$R41DC/never-written-2.md" duration="4 
 s41_transcript 1 "w-1:idle" "busy2:running"
 poke "$R41DC" tick
 expect_absent "41dc3 precondition: the tick prints in full" "unchanged since" "$OUT"
-expect_contains "41dc3 AC-4.6 the next tick reads the decline as a hold" "poker: held w-1 since " "$OUT"
+expect_contains "41dc3 AC-4.6 the next tick reads the decline as the stand-down's answer" "poker: ANSWERED STANDDOWN w-1 — " "$OUT"
 expect_absent "41dc4 …and does not stand w-1 down again" "poker: STANDDOWN" "$OUT"
 s41_stop "$R41DC" "$(s41_turn "$R41DC" "$OUT")"
 expect_eq "41dc5 AC-4.6 the second turn, same agent and no decline text, is not refused" "" \
@@ -448,12 +469,12 @@ expect_contains "41dc7 …and that turn, with no answer, is refused" "stand-down
 
 R41I="$(s41_world s41-hold-idle)"
 s41_transcript 1 "w-1:idle"
-poke "$R41I" hold w-1 "auditor kept for a second pass"
+poke "$R41I" tick; poke "$R41I" answer STANDDOWN w-1 --why "auditor kept for a second pass"
 poke "$R41I" tick
 S41I_T1="$OUT"
 rm -f "$(digest_of "$R41I")"
 poke "$R41I" tick
-expect_contains "41e precondition: the held row prints its note" "poker: held w-1 since " "$S41I_T1$OUT"
+expect_contains "41e precondition: the answered row prints its note" "poker: ANSWERED STANDDOWN w-1 — " "$S41I_T1$OUT"
 expect_absent "41e AC-4.5 two ticks over a held idle row draw no NOTIFY" "NOTIFY" "$S41I_T1$OUT"
 
 R41D="$(make_repo s41-digest)"; new_roster "$R41D"; bound_ago "$R41D"
@@ -486,7 +507,51 @@ expect_contains "41h precondition: the first tick over the share names what hold
 BIONIC_PROBE_USED_PCT=90 poke "$R41X" tick
 expect_contains "41h2 the second tick over the same facts still prints in full" "poker: over share" "$OUT"
 expect_absent "41h3 …never as unchanged" "unchanged since" "$OUT"
+
+# A break the follower names is news: the line it prints moves the digest once, and the tick after it is quiet again.
+R41B="$(make_repo s41-break)"; new_roster "$R41B"; bound_ago "$R41B"
+P41B="$(sp_plan_at_step "$R41B" 4 "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
+  "| T3 | 4 | build | ordinary, ready | implementor | T1 | 15m | REQ-x | c.sh | pending |")"
+L41B="$(plan_fixture_log "$P41B")"; B41A="$(printf 'b%.0s' $(seq 40))"; B41B="$(printf 'c%.0s' $(seq 40))"
+poke "$R41B" tick; poke "$R41B" tick
+expect_contains "41i precondition: a tick over the same facts is the unchanged line" "unchanged since" "$OUT"
+printf 'run/v1|ev=break|merge=%s|rows=T1|test=b.test.sh|head=%s|log=-\n' "$B41A" "$B41A" >> "$L41B"; seal_fixture "$P41B" "$L41B"
+poke "$R41B" tick
+expect_contains "41i2 AC-3.3 a new break is news: the tick prints it" "poker: BREAK b.test.sh red since T1 ${B41A:0:12}" "$OUT"
+expect_absent "41i3 …and not as unchanged" "unchanged since" "$OUT"
+poke "$R41B" tick
+expect_contains "41i4 the break told, the next tick over it is the unchanged line" "unchanged since" "$OUT"
+printf 'run/v1|ev=break|merge=%s|rows=T3|test=d.test.sh|head=%s|log=-\n' "$B41B" "$B41B" >> "$L41B"; seal_fixture "$P41B" "$L41B"
+poke "$R41B" tick
+expect_contains "41i5 a break of another file at another merge is news again" "poker: BREAK d.test.sh red since T3 ${B41B:0:12}" "$OUT"
+expect_absent "41i6 …and not as unchanged" "unchanged since" "$OUT"
 unset CLAUDE_CONFIG_DIR
+
+section "§BORN-BREAK: a fix is born of a break by the unit's name as its break event wrote it (AC-3.2)"
+# fails-when: a break event backs no born row, so a red the follower named is fixed only after a proof-add by hand (BB-1,
+# BB-2); a refusal leaves out the units the breaks on record name (BB-3).
+BB_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+RBB="$(make_repo born-break)"; ( cd "$RBB" && git commit -q --allow-empty -m init ); BB_C1="$(git -C "$RBB" rev-parse HEAD)"
+BB_C2="$(git -C "$RBB" commit-tree "$(git -C "$RBB" rev-parse "${BB_C1}^{tree}")" -p "$BB_C1" -m second)"
+git -C "$RBB" update-ref refs/heads/wave/01-fixture "$BB_C2"
+PBB="$(s42_plan "$RBB" 4 $'  worktree: .worktrees/01-fixture\n  base-sha: abc1234\n  branch: wave/01-fixture\n  working-branch: wave/01-fixture')"
+awk '{ print } /^rigor: / { print "fix-cap: 8" }' "$PBB" > "$PBB.n" && mv "$PBB.n" "$PBB"
+( cd "$RBB" && git add -f "$PBB" && git commit -qm plan ) >/dev/null 2>&1; BB_LOG="$(run_log "$PBB")"; mkdir -p "${BB_LOG%/*}"
+printf 'run/v1|ev=break|merge=%s|rows=T2|test=tests/run.sh|head=%s|log=-|at=2026-11-04T10:00:00Z\n' "$BB_C1" "$BB_C2" >> "$BB_LOG"
+printf 'run/v1|ev=break|merge=-|rows=-|test=c.test.sh|why=none|said=no earlier whole run passed it|head=%s|log=-|at=2026-11-04T10:00:01Z\n' "$BB_C2" >> "$BB_LOG"
+seal_fixture "$PBB" "$BB_LOG"
+bb_add() { ta_add "$RBB" "$1" 4 build 'fix the red. The red suite turns green.' bionic:implementor '—' 30 REQ-5 "lib/$1.sh" --born "regression:$2"; }
+bb_add T6 tests/run.sh
+expect_eq "BB-1 a break naming the whole command backs a born row by that name: exit 0, the born event reading the break's merge" "0|1" \
+  "$RC|$(/usr/bin/grep -c "|ev=born|row=T6|reason=regression tests/run.sh|finding=break@${BB_C1:0:12}|" "$BB_LOG")"
+bb_add T7 c.test.sh
+expect_eq "BB-2 a break that names no merge backs one by the file's name, reading its red version" "0|1" \
+  "$RC|$(/usr/bin/grep -c "|ev=born|row=T7|reason=regression c.test.sh|finding=break@${BB_C2:0:12}|" "$BB_LOG")"
+bb_add T8 greet
+expect_eq "BB-3 a name no break holds is refused, nothing born, and the refusal names the units the breaks on record name" "1|0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=born|row=T8|' "$BB_LOG")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'the breaks on record name tests/run.sh, c.test.sh')"
+[ "$RC" = 1 ] || printf '      the verb said: %s\n' "$OUT"
+POKE_BOUND="$BB_BOUND_WAS"
 
 section "§NAMES-ACT: the tick's no-FILL lines name what the page or the log holds and the verb that writes it"
 # A run at 15 holds its approval in its log and its plan under the docs root, never in a state section, which the write hook refuses.

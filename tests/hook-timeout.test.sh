@@ -2,8 +2,10 @@
 # tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT, asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
-# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §LONG-RUN read a
-# clock: a slowed wall answers in time, a late turn end ends, a long run is in time. tests/time-target.test.sh holds each hook within its target.
+# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §LATE read a clock, a deadline
+# of a second or two against the host's limit of ten or more, which load does not close: a slowed wall answers in time, a
+# late turn end ends. Each hook's bar on a long log, and its target, is a clock load can pass, so tests/time-target-2.test.sh,
+# which runs alone, holds both.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
@@ -312,9 +314,10 @@ for suffix, d_n, e_size, hd_size in (("-rs", 200, 2000, 2000), ("-rl", 800, 8000
 
 # -- §3c's pair: the carrier reads a question of at most 65 536 bytes and refuses a larger one
 #    unread ("command too large to read", hooks/permission-answer.sh), so its pair is 16 KB and
-#    the largest question it reads, each a body with a push on the next line --
+#    the largest question it reads, each a body with a credential read from the host on the next line, a reserved act
+#    the table of acts leaves to this hook --
 for name, size in (("pa", 16000), ("pa-l", 65400)):
-    q = "python3 -c '" + pybody(size, True) + "'\ngit push origin main"
+    q = "python3 -c '" + pybody(size, True) + "'\ngh auth token"
     put(name, {"session_id": sid, "cwd": r_chain, "hook_event_name": "PermissionRequest",
                "tool_name": "Bash", "tool_input": {"command": q},
                "permission_mode": "bypassPermissions", "permission_suggestions": []})
@@ -450,7 +453,7 @@ unset BIONIC_CLAUDE_HOME
 
 section "3c — permission-answer: a 16 KB and a 64 KB question answered in as many commands (wave-25 T4, D1)"
 # The carrier is registered at timeout 10 and a hook killed mid-read answers nothing, so it is counted whole under 3.2 on
-# e's body with a push on the next line. The large question is the largest it reads (past 65 536 bytes it denies
+# e's body with an issue opened on the next line. The large question is the largest it reads (past 65 536 bytes it denies
 # unread, a different path); the witness is the reserved denial.
 PA_HOOK="${BIONIC_HOOKS_DIR}/permission-answer.sh"
 jq '.tool_input.command = "touch out.txt"' "$SANDBOX/in/pa.json" > "$SANDBOX/in/pa-small.json"
@@ -466,8 +469,8 @@ ht_warm /bin/bash "$PA_HOOK" "$SANDBOX/in/pa.json" "$R_CHAIN"
 for _sz in "" -l; do
   ht_count /bin/bash "$PA_HOOK" "$SANDBOX/in/pa$_sz.json" "$R_CHAIN"
   expect_eq "permission-answer pa$_sz [/bin/bash]: exit 0" "0" "$HT_RC"
-  expect_contains "permission-answer pa$_sz: the reading got past the body to the push — a reserved denial" \
-    "leaves the machine" "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.decision.message // ""' 2>/dev/null)"
+  expect_contains "permission-answer pa$_sz: the reading got past the body to the credential read — a reserved denial" \
+    "touches credentials" "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.decision.message // ""' 2>/dev/null)"
   if [ -z "$_sz" ]; then PA_NS="$HT_N"; else PA_NL="$HT_N"; fi
 done
 echo "hook-timeout: permission-answer under /bin/bash ($(ht_version /bin/bash)): $PA_NS commands at $(meta pa) bytes, $PA_NL at $(meta pa-l)"
@@ -639,7 +642,7 @@ bound_marker "$R_LT" "$SID" "$(plan_fixture --current 5 "$LT_PLAN" wave)"
 lt_hands() { /usr/bin/grep -h "|ev=hand|what=$1|" "$(run_log "$LT_PLAN")" 2>/dev/null | /usr/bin/grep -c . ; }
 lt_fired() { [ ! -e "$HT_SLOW/fired" ] || printf fired; }
 lt_wall() {  # <command> [slow] -> one call of the command wall on it
-  jq -c --arg d "$R_LT" --arg c "$1" '.cwd = $d | .tool_input.command = $c' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/lt.json"
+  jq -c --arg d "$R_LT" --arg c "$1" --arg e "${LT_E-}" '.cwd = $d | .tool_input += {command: $c, description: $e}' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/lt.json"
   rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"; ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/lt.json" "$R_LT" "${2:-}"
 }
 lt_n=0
@@ -657,6 +660,21 @@ expect_eq "LT-4 …and the log says it went unchecked: one command-unjudged line
   "$(lt_hands command-unjudged)|$(lt_hands wall-late)"
 lt_wall "ls -la"
 expect_eq "LT-5 the listing judged in time passes, its deadline unfired, and writes no line" "0||1" "$HT_RC|$(lt_fired)|$(lt_hands command-unjudged)"
+# fails-when: the late arm reads its own words, not the table's screen, so a host or bionic command slowed past its
+# deadline runs unjudged, after a line break too, or a read is refused for a word its description names (LT-8).
+while IFS='|' read -r lt_w lt_c LT_E; do
+  lt_wall "$(printf '%b' "$lt_c")" slow
+  expect_eq "LT-8 '$lt_c', slowed: ${lt_w:-refused}" "$lt_w|fired" "$(dl_late_out)|$(lt_fired)"
+done <<'LT8_EOF'
+|gh pr create --title x --body y
+|gh release create v9
+|gh secret set X --body y
+|gh pr view
+|npm publish
+|echo hi\ngh pr create
+|bash session-poker.sh waive T1
+no deny on stdout|git status|push to gh
+LT8_EOF
 lt_agent() {  # <name> -> an agent start's payload, in the late repo
   jq -nc --arg s "$SID" --arg d "$R_LT" --arg n "$1" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",tool_name:"Agent",
     tool_use_id:("toolu_" + $n),tool_input:{subagent_type:"bionic:implementor",name:$n,description:"x",prompt:"Your task: x."}}' > "$SANDBOX/in/lt-$1.json"
@@ -677,29 +695,5 @@ expect_eq "LT-7 a start held past its deadline before its record is refused for 
   "$(dl_late_out)|$(lt_fired)|$(lt_roster lt2)"
 expect_contains "LT-7 …in the deadline's words" "ran out of time" "$HT_ERR"
 expect_eq "LT-7 …and no unchecked line" "1" "$(lt_hands dispatch-unjudged)"
-
-section "LONG-RUN — on the speed tool's 20,000-line copy each hook runs under /bin/bash inside its bar"
-# fails-when: the wall reads the log whole, or the fold keeps every stop line.
-LR="$SANDBOX/long"; LR_T="$BIONIC_SCRIPTS_DIR/tools/speed.sh"
-SPEED_DIR="$LR" bash "$LR_T" build 100 20000 > "$SANDBOX/long.log" 2>&1 || no "LONG meta: the copy is built" "$(tail -2 "$SANDBOX/long.log")"
-lr_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | xargs; }
-lr_run() {
-  LR_O="$(SPEED_DIR="$LR" SPEED_LOAD_WAIT=0 bash "$LR_T" time "$1" 3 2>/dev/null)"; local m; m="$(lr_kv median "$LR_O")"
-  expect_eq "LONG $1: three runs, each under /bin/bash" "/bin/bash /bin/bash /bin/bash" "$(lr_kv shell "$LR_O")"
-  expect_regex "LONG $1: the median is read" '^[0-9]+\.[0-9]+$' "$m"
-  expect_true "LONG $1: the median ${m:-?} s is under $2 s" awk -v m="${m:-99}" -v b="$2" 'BEGIN { exit !(m < b) }'
-}
-lr_run wall 11
-expect_eq "LONG-RUN the probe commit is judged and refused each run" "2 2 2" "$(lr_kv rc "$LR_O")"
-LR_E="$(cat "$LR"/plain/out/wall-[123].err)"
-expect_eq "LONG-RUN …the refusal names the missing fact each time" 3 "$(printf '%s\n' "$LR_E" | /usr/bin/grep -c 'a fact this step owes is missing')"
-expect_absent "LONG-RUN …and not the time" "ran out of time" "$LR_E"
-lr_run stop 7
-expect_eq "L-STOP the turn end exits 0 each run" "0 0 0" "$(lr_kv rc "$LR_O")"
-expect_regex "L-STOP the log's sum is read before each run" '^[0-9]+:[0-9]+ [0-9]+:[0-9]+ [0-9]+:[0-9]+$' "$(lr_kv log-before "$LR_O")"
-expect_eq "L-STOP …and no line is added" "$(lr_kv log-before "$LR_O")" "$(lr_kv log-after "$LR_O")"
-lr_run dispatch 22
-expect_eq "L-DISPATCH the wall admits each launch, printing nothing" "0 0 0|0 0 0" "$(lr_kv rc "$LR_O")|$(lr_kv out-bytes "$LR_O")"
-expect_eq "L-DISPATCH …and each launch wrote to the log" 3 "$(printf '%s\n' "$LR_O" | awk '/^label=/ { for (i = 1; i <= NF; i++) { sub(/^log-before=/, "B", $i); sub(/^log-after=/, "A", $i) } for (i = 1; i <= NF; i++) { if ($i ~ /^B/) b = substr($i, 2); if ($i ~ /^A/) a = substr($i, 2) } n += (a != b) } END { print n + 0 }')"
 
 finish

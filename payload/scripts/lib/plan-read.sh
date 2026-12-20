@@ -23,7 +23,7 @@ _PLAN_READ_RELEASE_AWK='
     }'
 
 # walk_row(kind): the one test of which rows are walks. A walk is known by its kind alone, never by its record's name.
-# reads_run(questions): whether a review reads the walk and the full run: its questions hold evidence, or name none
+# reads_run(questions): whether a review reads the walk and tests: its questions hold evidence, or name none
 # and so read every question. Adversarial and structure read the code alone, so they start once the build lands.
 _PLAN_READ_WALK_AWK='
     function walk_row(k) { return k == "walk" }
@@ -202,6 +202,33 @@ _PLAN_READ_CRITERIA_AWK='
     return n
   }'
 
+# test_named(cell): 1 with TN_FILE, TN_TITLE, TN_NEW set when a Test cell names `<file> [new] § <title>`; the file the
+# last word before the mark holding `.` or `/`, a bare one under tests/; the title cut at ` → ` or a comma.
+# section_key(title): its census key (tests/RUBRIC.md). test_human(type): the type or tier of a person's check.
+_PLAN_READ_TEST_AWK='
+  function test_named(s,   i, n, w, k, t) {
+    TN_FILE = TN_TITLE = TN_NEW = ""
+    gsub(/`/, " ", s); s = " " s
+    i = index(s, " §"); if (!i) return 0
+    t = substr(s, i + length(" §")); n = split(substr(s, 1, i - 1), w, /[ \t]+/)
+    if (n > 0 && w[n] == "new") { TN_NEW = 1; n-- }
+    for (k = n; k >= 1; k--) if (w[k] ~ /[.\/]/ && w[k] !~ /^-/) break
+    if (k < 1) { TN_NEW = ""; return 0 }
+    TN_FILE = (index(w[k], "/") ? w[k] : "tests/" w[k])
+    if ((i = index(t, " → ")) > 0) t = substr(t, 1, i - 1)
+    if ((i = index(t, ",")) > 0) t = substr(t, 1, i - 1)
+    gsub(/^[ \t]+|[ \t]+$/, "", t)
+    if (index(t, "§") == 1) t = substr(t, length("§") + 1)
+    if (t == "") { TN_FILE = TN_NEW = ""; return 0 }
+    TN_TITLE = t; TN_NEW = TN_NEW + 0
+    return 1
+  }
+  function test_human(t) { t = tolower(t); gsub(/^[ \t]+|[ \t]+$/, "", t); return t == "human" || t == "t4" }
+  function section_key(t,   i, j) {
+    i = index(t, " — "); j = index(t, ": "); if (j && (!i || j < i)) i = j
+    return i ? substr(t, 1, i - 1) : t
+  }'
+
 _PLAN_CELL_AWK='
   function cell(k,   i, e) { for (i = 1; i <= NF; i++) { e = index($i, "="); if (substr($i, 1, e - 1) == k) return substr($i, e + 1) } return "" }'
 
@@ -289,7 +316,7 @@ plan_read_criterion_faults() {
 # writing it that does not read it or stands earlier; `merge`, each integrate row; `proof:<kind>`, each row writing
 # that proof; a path, `head` or `record` names a correction row only to a correction or a row at a later step. `live:`
 # reads as what it prefixes. An integrate or close row waits on `step:<n>`. A review row that reads the run
-# (`reads_run`) waits on each walk row, whatever their steps.
+# (`reads_run`) waits on each walk and, codeless, each earlier test.
 plan_read_waits() {
   [ -f "${1:-}" ] || return 2
   local rows
@@ -321,7 +348,6 @@ plan_read_waits() {
     END {
       if (want != "" && !(want in at)) exit 1
       for (i = 1; i <= n; i++) if (release_row(knd[i], stp[i])) hasrel = 1
-      for (i = 1; i <= n; i++) if (knd[i] == "test" && stp[i] ~ /^[0-9]+$/ && (marked(tsk[i]) || !regi && stp[i] + 0 <= 5 && (regi = i))) whole[i] = 1
       for (i = 1; i <= n; i++) {
         code[i] = writes_head(fil[i]); m = split(fil[i], a, ",")
         for (k = 1; k <= m; k++) {
@@ -337,7 +363,7 @@ plan_read_waits() {
           if (q != "") { t = q; gsub(/,/, "+", t); sub(/live:head/, "live:head:" t, r) }
         }
         if (knd[i] == "review" && reads_run(q)) {
-          if (!code[i]) for (j = 1; j <= n; j++) if (whole[j] && stp[j] + 0 < stp[i] + 0) r = r ", " id[j]
+          if (!code[i]) for (j = 1; j <= n; j++) if (knd[j] == "test" && stp[j] ~ /^[0-9]+$/ && stp[j] + 0 < stp[i] + 0) r = r ", " id[j]
           for (j = 1; j <= n; j++) if (walk_row(knd[j])) r = r ", " id[j]
         }
         # An approval:release the deps cell already names is not added again.
@@ -367,7 +393,7 @@ plan_read_waits() {
           } else if (t == "merge") {
             for (j = 1; j <= n; j++) if (j != i && knd[j] == "integrate") row(j, o)
           } else if (t ~ /^proof:/) {
-            for (j = 1; j <= n; j++) if (j != i && (p == "regression" && (knd[j] == "verify" || knd[j] == "test" && !marked(tsk[j])) || p == "review" && knd[j] == "review")) row(j, o)
+            for (j = 1; j <= n; j++) if (j != i && (p == "regression" && (knd[j] == "verify" || knd[j] == "test") || p == "review" && knd[j] == "review")) row(j, o)
           } else if (t !~ /[ \t:!]/ && t ~ /[\/.*?]/) {
             m = split(writers(t), w, " "); for (x = 1; x <= m; x++) if (w[x] != i && !past(i, w[x])) row(w[x], o)
           }
@@ -503,7 +529,7 @@ _plan_shape_gone() {
   printf 'gone\t%s\n' "${c:-none is kept}"
 }
 
-PLAN_BUDGETS="code comment tests tools runs"
+PLAN_BUDGETS="code comment tests tools"
 
 plan_size_sum() {  # <kind->, cells on stdin -> `<adds> <removes> <rows stating> <rows>`
   LC_ALL=C awk -v p="$1" '
@@ -595,10 +621,9 @@ plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` e
     for k in "" tests- tools-; do printf 'sum %s %s\n' "${k:-code-}" "$(printf '%s\n' "$cells" | plan_size_sum "$k")"; done
   } | awk -v room="${room%% *}" -v order="$PLAN_BUDGETS" '
     /^sum / { k = substr($2, 1, length($2) - 1); amt[k] = $3 - $4; st[k] = $5 > 0 ? "yes" : "no"; next }
-    /^unplanned-runs=/ { v = substr($0, 16); runs = v; st["runs"] = "yes"; next }
     /^overrun-[a-z]+=/ { k = substr($0, 9); v = substr(k, index(k, "=") + 1); k = substr(k, 1, index(k, "=") - 1)
       gsub(/,/, "", v); rule[k] = v ~ /^[0-9]+$/ ? v + 0 : "?" }
-    END { amt["code"] = room + 0; amt["comment"] = 0; amt["runs"] = runs == "" ? 1 : runs
+    END { amt["code"] = room + 0; amt["comment"] = 0
       n = split(order, b, " ")
       for (i = 1; i <= n; i++) print b[i], amt[b[i]], ((b[i] in rule) ? rule[b[i]] : "-"), ((st[b[i]] == "yes") ? "yes" : "no") }'
 }

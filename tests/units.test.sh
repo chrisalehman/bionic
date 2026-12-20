@@ -597,7 +597,7 @@ expect_eq "AP-8 the copy with the origin whose record published the fix row BEFO
   "$PO_ORD|1|" "$(ap_copy_state "$AP_P")"
 rm -f "$AP_COPY"
 
-section "§JUDGE — covered at the last green whole run's head; past it each commit owes its row's suites, never a second whole run"
+section "§JUDGE — covered at the last green whole run's head; past it a commit of code is uncovered until a whole run stands at or past it"
 
 JR="$SANDBOX/judge-repo"
 git init -q "$JR"
@@ -609,20 +609,20 @@ git -C "$JR" commit -q --allow-empty -m H2
 JH2="$(git -C "$JR" rev-parse HEAD)"
 JP="$(plan_fixture --current 5 "$SANDBOX/judge/plans/judge.plan.md" task)"
 printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=whole.log|at=2026-10-20T00:00:00Z\n' "$JH" >> "$(plan_fixture_log "$JP")"
-judge() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_floor_judge "$2" "$3" "$4"' _ "$PROOF_LIB" "$JP" "$JR" "$1"; }
-unproved() { printf 'uncovered\tcommit %.12s (no landing row) is not proved: no run of its row\047s suites is recorded at it' "$1"; }
+judge() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; proof_head_state "$2" "$3" "$4"' _ "$PROOF_LIB" "$JP" "$JR" "$1"; }  # <head> -> the head's state, read from proof_stands
+unproved() { printf 'unproved commit %.12s (no landing row) is not proved: it changes code past the last whole run' "$1"; }
 
 expect_eq "the fixture's three heads are three commits" "3" \
   "$(printf '%s\n%s\n%s\n' "$JH" "$JH1" "$JH2" | sort -u | grep -c '^[0-9a-f]\{40\}$' | tr -d ' ')"
-expect_eq "head H, the last green whole run's head: covered" "covered" "$(judge "$JH")"
-expect_eq "head H+1, a commit no landing proves: named, and no whole run asked" "$(unproved "$JH1")" "$(judge "$JH1")"
+expect_eq "head H, the last green whole run's head: proved" "proved" "$(judge "$JH")"
+expect_eq "head H+1, a commit of code past the whole run: named uncovered" "$(unproved "$JH1")" "$(judge "$JH1")"
 expect_eq "H+2 changed no file, so the judge names H+1 still" "$(unproved "$JH1")" "$(judge "$JH2")"
 
-bash -c '. "$1" && RUN_LOG="$2" LOG_AT=2026-01-01T00:00:00Z log_append verdict row=T1 "commit=$3" suite=a.test.sh result=green \
-  log=a.log admitted=1000 width=1 "reads=$4"' _ "${LINE_LIB%/*}/log.sh" "$SANDBOX/judge-rec.log" "$JH1" "$(printf '%064d' 7)"
-proved() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _line_proved "$2" a.test.sh "$3"; echo "rc=$?"' _ "$LINE_LIB" "$SANDBOX/judge-rec.log" "$1"; }
-expect_eq "a verdict at a commit proves its suite at that commit" "$(printf '%s\nrc=0' "$JH1")" "$(proved "$JH1")"
-expect_eq "…and a reads key in its place is refused" "rc=1" "$(proved "reads=$(printf '%064d' 7)")"
+printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=whole2.log|at=2026-10-20T00:00:01Z\n' "$JH1" >> "$(plan_fixture_log "$JP")"
+expect_eq "…and once a whole run stands at H+1, H+1 and H+2 are proved" "proved proved" "$(judge "$JH1") $(judge "$JH2")"
+JS="$(git -C "$JR" commit-tree -p "$JH1" -m 'a whole run off the head line' "$JH2^{tree}")"
+printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=whole3.log|at=2026-10-20T00:00:02Z\n' "$JS" >> "$(plan_fixture_log "$JP")"
+expect_eq "…and a newer whole run at a commit off their history leaves both proved by the run at H+1, the newest in their first-parent history" "proved proved" "$(judge "$JH1") $(judge "$JH2")"
 
 expect_eq "a release commit with the check suite and a promoted ADR, a check and its readers green at it: release" "$(printf 'cover %s release\nrc=0' "$RH")" "$(cover)"
 
@@ -631,66 +631,12 @@ section "§WALK — the regression walk excuses a release commit whose check pas
 expect_eq "WALK-0 the release commit built above, CHANGELOG.md among its paths, a check passing at it: excused (rc 0)" "rc=0" \
   "$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_past_f "$2" "$3" "$4" "$5" ""; echo "rc=$?"' _ "$PROOF_LIB" "$RP" "$RR" "$RB" "$RH" </dev/null)"
 
-section "§SECOND — regression-run at a head past the plan's whole run runs it again, and at the head the run read too"
-
-# FIXTURE FIDELITY: one real repository; the plan bound to a session through the product's own binder; the whole run
-# recorded through the product's own writers (tests/lib/regression-fixture.sh); the project's regression writes a marker
-# file, so a run that started leaves proof of it and a refusal leaves none.
-# fails-when: a head past the recorded whole run is refused a run of the declared regression, or the head the whole run read is.
-SEC_SID="5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
-SEC_ROOT="$SANDBOX/second"; mkdir -p "$SEC_ROOT"; SEC="$SEC_ROOT/repo"
-SEC_PLAN="$SEC/.bionic/docs/plans/epic-99-fixture/wave-01-second.plan.md"; SEC_REL="record/wave-01-second"
-mkdir -p "$SEC/.bionic/tmp" "${SEC_PLAN%/*}" "$SEC/.bionic/docs/$SEC_REL"
-sec_git() { git -C "$SEC" "$@"; }
-sec_git init -q; sec_git checkout -q -b wave/01-second
-printf '.bionic/\n' > "$SEC/.gitignore"; printf 'one\n' > "$SEC/a.sh"
-printf 'regression-command: touch %s/ran\n' "$SEC_ROOT" > "$SEC/.bionic/config.yaml"
-sec_git add -A; sec_git commit -qm base; SEC_H="$(sec_git rev-parse HEAD)"
-printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nworking-branch: wave/01-second\nintegration-branch: main\n---\n# plan\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | b | — | 30 | R | a.sh | — |\n| T2 | 5 | test | the whole run | — | 30 | R | record/T2.md | — |\n| T3 | 7 | doc | rel | — | 30 | R | CHANGELOG.md | — |\n' > "$SEC_PLAN"
-printf 'run/v1|ev=step|n=5|at=2026-10-20T00:00:00Z\n' > "$(run_log "$SEC_PLAN")"
-bound_marker "$SEC" "$SEC_SID" "$SEC_PLAN" >/dev/null 2>&1 || :
-sec_poke() {  # -> SEC_OUT (stdout and stderr), SEC_RC: regression-run [flags…] as the bound session, in the repository
-  SEC_RC=0
-  SEC_OUT="$(cd "$SEC" && env CLAUDE_CODE_SESSION_ID="$SEC_SID" HOME="$SEC_ROOT/home" CLAUDE_CONFIG_DIR="$SEC_ROOT/config" \
-    BIONIC_GATE_DIR="$SEC_ROOT/gate" bash "${BIONIC_HOOKS_DIR}/session-poker.sh" regression-run "$@" 2>&1)" || SEC_RC=$?
-}
-sec_ran() { [ -e "$SEC_ROOT/ran" ] && printf yes || printf no; }
-sec_logs() { find "$SEC/.bionic/docs/$SEC_REL" -name 'regression-run-*.log' | wc -l | tr -d ' '; }
-sec_rec() { run_log "$SEC_PLAN"; }
-sec_runline() { cat "$(sec_rec)" 2>/dev/null | /usr/bin/grep -F "|ev=run|log=$SEC_REL/$1|" | log_untag || :; }
-printf 'all green\n' | regression_fixture "$SEC_PLAN" "$SEC/.bionic/docs/$SEC_REL/regression-run-$SEC_H.log" "$SEC_H" 0 0
-expect_eq "SEC-0 precondition: the record holds a whole run at H, clean, and no run has started" "1|no|1" \
-  "$(sec_runline "regression-run-$SEC_H.log" | /usr/bin/grep -c "^run/v1|ev=run|log=$SEC_REL/regression-run-$SEC_H.log|head=$SEC_H|dirty=0|")|$(sec_ran)|$(sec_logs)"
-
-sec_poke --for T2
-expect_eq "SEC-2 the working head is H, the head the whole run read: not refused by this arm — the regression starts (exit 0, marker written)" \
-  "0|yes" "$SEC_RC|$(sec_ran)"
-expect_contains "SEC-2b …and its run line names the starter, the orchestrator by default, and the planned run it answers" "|starter=orchestrator|answers=T2|at=" \
-  "$(sec_runline "regression-run-$SEC_H-2.log")"
-rm -f "$SEC_ROOT/ran"
-printf 'two\n' > "$SEC/a.sh"; sec_git commit -qam 'a fix row lands'; SEC_H1="$(sec_git rev-parse HEAD)"
-SEC_N="$(sec_logs)"
-sec_poke --starter someone
-expect_eq "SEC-3 --starter that is neither of the two: a usage error (exit 2), nothing ran, no log" "2|no|$SEC_N" "$SEC_RC|$(sec_ran)|$(sec_logs)"
-expect_contains "SEC-3b …naming the two starters" "regression-run --starter takes orchestrator or person." "$SEC_OUT"
-d="$SEC_ROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SEC")"; mkdir -p "$d" "$SEC/.bionic/tmp"; printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$SEC" > "$SEC/.bionic/tmp/loaded-$SEC_SID.state"; { cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl"; jq -c --arg t 'the user asked for a second run' '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; } > "$d/$SEC_SID.jsonl"
-sec_poke --starter person
-expect_eq "SEC-1 the working head is H+1, past the whole run at H: the regression runs (exit 0, marker written, one more log)" \
-  "0|yes|$((SEC_N + 1))" "$SEC_RC|$(sec_ran)|$(sec_logs)"
-expect_contains "SEC-1b …and the verb reports the run at H+1, with its log" \
-  "regression-run — head=$SEC_H1 dirty=0 rc=0 evidence=$SEC_REL/regression-run-$SEC_H1.log" "$SEC_OUT"
-expect_absent "SEC-1c …and no refusal names the whole run at H" "runs once" "$SEC_OUT"
-expect_contains "SEC-1d …and its run line names the person as its starter, with their latest message and no way back" \
-  "|latest=the user asked for a second run|undo=none: a whole run is not undone; its log stays|" "$(sec_runline "regression-run-$SEC_H1.log")"
-expect_contains "SEC-1e …the starter first" "|starter=person|by=" "$(sec_runline "regression-run-$SEC_H1.log")"
-expect_contains "SEC-1f …and answers no planned row, so it counts as an unplanned run" "|answers=unplanned|unplanned=1/1|" "$(sec_runline "regression-run-$SEC_H1.log")"
-
 section "§DEBT — the review-born count: exempt under fix-policy: or counted, and the three task-add rules each held by a row a removal turns red"
 # FIXTURE FIDELITY: planted plans at 15, the page's nine cells and the run's log, the born events as `task-add --born`
 # writes them; every task-add is the real verb, run as a session bound to the plan, against the shipped tree and against
 # a copy with one rule removed.
 # fails-when: the reader calls an exempt row counted or a promoted or carried one exempt; the landing line prints one
-# total; the cap refusal, the fourth-fix refusal or the count on task-add's line is removed and no row here goes red.
+# total; the cap refusal or the count on task-add's line is removed and no row here goes red.
 
 DBR="$(db_repo reader)"
 DB_ROWS="$(db_row T3 lib/x.sh)
@@ -710,11 +656,6 @@ T4	S3 on	counted
 T6	S2 on	counted
 T7	S1 off	exempt
 T8	regression	counted" "$(db_lib units_born_counted "$PDR")"
-expect_eq "DEBT-1b …and units_born, which the fourth-fix rule reads, names every review-born row with its Files and no regression-born one" \
-  "T3	S2 on	lib/x.sh
-T4	S3 on	lib/y.sh
-T6	S2 on	lib/z.sh
-T7	S1 off	lib/w.sh" "$(db_lib units_born "$PDR")"
 PDR1="$(db_plan "$DBR" 2 "$DB_ROWS" "$DB_LEDS" 'fix-policy: S1')"
 expect_eq "DEBT-2 the policy is the plan's own: at fix-policy: S1 the S2 on row is counted, the S1 off row still exempt" \
   "T3	S2 on	counted
@@ -738,21 +679,6 @@ db_cap() {  # <poker> -> green when a counted row past fix-cap: 1 is refused nam
     *) echo "red: $DB_RC" ;;
   esac
 }
-db_file() {  # <poker> -> green when a fourth review-born row on one file is refused
-  local r p
-  r="$(db_repo file)"
-  p="$(db_plan "$r" 9 "$(db_row T3 lib/x.sh)
-$(db_row T4 lib/x.sh)
-$(db_row T6 lib/x.sh)" "$(db_led T3 'review S2 on')
-$(db_led T4 'review S2 on')
-$(db_led T6 'review S2 on')")"
-  db_poke "$1" "$r" T7 lib/x.sh 'review S2 on'
-  case "$DB_RC|$DB_OUT" in
-    "1|"*"task-add refused — a fourth fix on lib/x.sh: T3, T4, T6 already fix it"*) echo green ;;
-    "0|"*) echo "red: admitted" ;;
-    *) echo "red: $DB_RC" ;;
-  esac
-}
 db_count() {  # <poker> -> green when task-add's line says the row was exempt, and a counted one its count
   local r p a b
   r="$(db_repo count)"
@@ -763,26 +689,14 @@ db_count() {  # <poker> -> green when task-add's line says the row was exempt, a
   case "$b" in "0|"*" · counted 1 of 2") echo green ;; "0|"*) echo "red: no count" ;; *) echo "red: $b" ;; esac
 }
 expect_eq "DEBT-4 the cap: a counted row past fix-cap: 1 is refused, naming the count and its exit" "green" "$(db_cap "$DB_POKER")"
-expect_eq "DEBT-5 the fourth fix on one file is refused" "green" "$(db_file "$DB_POKER")"
 expect_eq "DEBT-6 task-add's line says which count it applied: exempt under the policy, or counted <n> of <cap>" "green" "$(db_count "$DB_POKER")"
 
 DBM_CAP="$(db_mutant cap 'die "task-add refused — [$]LINE_CAP_COUNTS: ')"
 expect_eq "DEBT-7 precondition: the cap mutant removes the one cap refusal, parses, and differs" "1 0 differs" "$(db_mut_ok cap "$DBM_CAP")"
 expect_eq "DEBT-7b with the cap refusal removed, DEBT-4's check goes red: the counted row past the cap is admitted" "red: admitted" "$(db_cap "$DBM_CAP")"
-# The refusal is two lines: the die, and the ta_ruled ask under it, which refuses a row with no ruling.
-DBM_FILE="$(db_mutant file 'die "task-add refused — [$]TA_FOURTH; |ta_ruled "[$]TA_FOURTH"')"
-expect_eq "DEBT-8 precondition: the fourth-fix mutant removes both refusal lines, parses, and differs" "2 0 differs" "$(db_mut_ok file "$DBM_FILE")"
-expect_eq "DEBT-8b with the fourth-fix refusal removed, DEBT-5's check goes red: the fourth row on lib/x.sh is admitted" "red: admitted" "$(db_file "$DBM_FILE")"
 DBM_COUNT="$(db_mutant count 'say "task-add — [$]TA_ID is review-born ')"
 expect_eq "DEBT-9 precondition: the count mutant removes the one line, parses, and differs" "1 0 differs" "$(db_mut_ok count "$DBM_COUNT")"
 expect_eq "DEBT-9b with the count line removed, DEBT-6's check goes red: the row lands and its line says no count" "red: no exempt" "$(db_count "$DBM_COUNT")"
-DB_R="$(db_repo call-none)"; db_plan "$DB_R" 9 "$(db_row T3 lib/x.sh)" "$(db_led T3 'review S2 on')" >/dev/null; db_op '{\"ok\": true}'
-db_poke "$DB_POKER" "$DB_R" T7 lib/x.sh 'review S2 on' --call 'the helper is split' --cause 'two fixes on it' --belongs 'lib/x.sh'
-expect_eq "DEBT-10 --call on a row that is no fourth fix is refused (exit 1): nothing born, no opinion asked, no call recorded" "1|0|0|0" \
-  "$DB_RC|$(/usr/bin/grep -c '|ev=born|row=T7|' "$(db_log "$DB_R")" || :)|$(db_op_n)|$(/usr/bin/grep -c '|ev=ruling|' "$(db_log "$DB_R")" || :)"
-expect_contains "DEBT-10b …saying it is no fourth fix on any file" "T7 is no fourth fix on any file" "$DB_OUT"
-db_ta "$DB_POKER" "$DB_R" T7 lib/x.sh 'review S2 on'
-expect_eq "DEBT-10c control: the same row with no call is born (exit 0)" "0|1" "$DB_RC|$(/usr/bin/grep -c '|ev=born|row=T7|' "$(db_log "$DB_R")" || :)"
 
 section "§OWN — a row born on the orchestrator's own call is counted by the one counter, refused past the cap or outside the plan's files"
 # The plan's files are the Files cells of its other rows; the cell carries ` · born: own` as an edit writes it.
@@ -882,58 +796,106 @@ db_poke "$DB_POKER" "$OW_R" T6 "a.sh, tests/fixtures/zz.sh, tests/sub/zz.test.sh
 expect_eq "OWN-9c a fixture, and a suite in a folder below tests/, are held as any other file (exit 1), both named" "1|yes" \
   "$DB_RC|$(own_has "$DB_OUT" "outside the plan's: tests/fixtures/zz.sh, tests/sub/zz.test.sh, so")"
 
-section "§COMMENTS — a landed change to comments alone is no fix on its file: the landing's lexer tells it, and the fourth-fix count leaves the row out"
-# FIXTURE FIDELITY: real commits in a fixture repository; the landing's candidate and published events as the line
-# writes them; §DEBT's plans and the real verb.
-# fails-when: a change to comments or blank lines reads as code; a change to code, to a quoted `#`, to a blank line
-# inside a python string or to a file the lexer does not read reads as comments alone; an earlier row whose landed
-# change was comments alone still counts toward a fourth fix, or one whose landed change was code is left out.
-cm_lib() { bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@"; }
-cm_commit() {  # <repo> <path> <content, printf %b> -> the new commit
-  case "$2" in */*) mkdir -p "$1/${2%/*}" ;; esac; printf '%b' "$3" > "$1/$2"
-  git -C "$1" add "$2" && git -C "$1" commit -qm "$2" && git -C "$1" rev-parse HEAD
+section "§RETURNS — a fix names the fix it follows: unrelated fixes to one file are registered unasked, and a fault's second return is refused until its section states a cause and a remedy"
+# FIXTURE FIDELITY: §DEBT's plans, with T3, T4 and T6 born on lib/x.sh as `task-add --born` writes them; the section an
+# edit of the plan writes for a row; the real verb, against the shipped tree and against a copy with one rule removed.
+# fails-when: a fourth fix to one file, tied to no earlier fix by a follows: line, is refused or asked about; a row whose
+# section follows a fix is not counted into the chain, or a chain of two is let through with no remedy line, with no call
+# or ruling, or with a call the second opinion has not weighed; a call is taken on a row that is no second return; a
+# follows: line naming no row, a row no born event shows, or the row itself is born.
+rt_sec() {  # <plan> <id> <line>... -> the row's section, as an edit of the plan writes it
+  local p="$1" id="$2"; shift 2
+  { printf '\n## %s — Fix %s\n\n' "$id" "$id"; printf '%s\n' "$@"; } >> "$p"
 }
-cm_rc() { cm_lib line_comments_only "$CM_R" "$@" >/dev/null 2>&1; echo $?; }  # <base> <commit> <file>
-CM_R="$DB_ROOT/comments"; rm -rf "$CM_R"; mkdir -p "$CM_R"; git -C "$CM_R" init -q
-CM_B="$(cm_commit "$CM_R" lib/a.sh '#!/bin/bash\nx=1\necho "# a"\n')"
-CM_C="$(cm_commit "$CM_R" lib/a.sh '#!/bin/bash\n# why x is one\n\nx=1  # one\necho "# a"\n')"
-CM_X="$(cm_commit "$CM_R" lib/a.sh '#!/bin/bash\n# why x is one\n\nx=2  # one\necho "# a"\n')"
-CM_Q="$(cm_commit "$CM_R" lib/a.sh '#!/bin/bash\n# why x is one\n\nx=2  # one\necho "# b"\n')"
-expect_eq "CM-0 precondition: the four shell commits are made and differ" "4" "$(printf '%s\n' "$CM_B" "$CM_C" "$CM_X" "$CM_Q" | /usr/bin/grep -E '^[0-9a-f]{40}$' | sort -u | /usr/bin/grep -c .)"
-expect_eq "CM-1 a shell change adding a comment line, a blank line and a trailing comment is comments alone (0)" "0" "$(cm_rc "$CM_B" "$CM_C" lib/a.sh)"
-expect_eq "CM-1b control: a shell change to code is not (1)" "1" "$(cm_rc "$CM_C" "$CM_X" lib/a.sh)"
-expect_eq "CM-1c a change to a # inside quotes is code (1)" "1" "$(cm_rc "$CM_X" "$CM_Q" lib/a.sh)"
-CM_PB="$(cm_commit "$CM_R" lib/p.py 'x = 1\ns = "# a"\nt = """\none\n"""\n')"
-CM_PC="$(cm_commit "$CM_R" lib/p.py '# why\nx = 1  # one\n\ns = "# a"\nt = """\none\n"""\n')"
-CM_PQ="$(cm_commit "$CM_R" lib/p.py '# why\nx = 1  # one\n\ns = "# b"\nt = """\none\n"""\n')"
-CM_PD="$(cm_commit "$CM_R" lib/p.py '# why\nx = 1  # one\n\ns = "# b"\nt = """\none\n\n"""\n')"
-expect_eq "CM-2 a python change adding a comment line, a blank line and a trailing comment is comments alone (0)" "0" "$(cm_rc "$CM_PB" "$CM_PC" lib/p.py)"
-expect_eq "CM-2b control: a change to a # inside a python string is code (1)" "1" "$(cm_rc "$CM_PC" "$CM_PQ" lib/p.py)"
-expect_eq "CM-2c a blank line added inside a triple-quoted string is code (1)" "1" "$(cm_rc "$CM_PQ" "$CM_PD" lib/p.py)"
-CM_MB="$(cm_commit "$CM_R" notes.md 'one\n')"; CM_MC="$(cm_commit "$CM_R" notes.md 'one\n# two\n')"
-expect_eq "CM-3 a file the lexer does not read is code whatever changed (1)" "1" "$(cm_rc "$CM_MB" "$CM_MC" notes.md)"
-expect_eq "CM-4 a commit git cannot read is unread (2), never comments alone" "2" "$(cm_rc 0123456789012345678901234567890123456789 "$CM_C" lib/a.sh)"
-# The count: T3, T4 and T6 each fix lib/x.sh; T3 has landed. A fourth on lib/x.sh is refused while T3's landed change
-# was code, and taken when it was comments alone.
-cm_fourth() {  # <label> <T3's content after> -> CM_GOT `<rc>|<born events of T7>`, DB_OUT
-  local r p b c
-  r="$(db_repo "cm-$1")"
-  b="$(cm_commit "$r" lib/x.sh '#!/bin/bash\nx=1\n')"; c="$(cm_commit "$r" lib/x.sh "$2")"
-  p="$(db_plan "$r" 9 "$(db_row T3 lib/x.sh)
+rt_world() {  # <label> -> RT_R, RT_P: T3, T4 and T6 born on lib/x.sh, T4's section following T3; the stub opinion passing
+  RT_R="$(db_repo "rt-$1")"
+  RT_P="$(db_plan "$RT_R" 9 "$(db_row T3 lib/x.sh)
 $(db_row T4 lib/x.sh)
 $(db_row T6 lib/x.sh)" "$(db_led T3 'review S2 on')
 $(db_led T4 'review S2 on')
-$(db_led T6 'review S2 on')
-candidate|row=T3|base=$b|commit=$c|tree=.worktrees/01-T3
-published|row=T3|commit=$c|kind=queue|by=fixture|why=landed")"
-  db_poke "$DB_POKER" "$r" T7 lib/x.sh 'review S2 on'
-  CM_GOT="$DB_RC|$(/usr/bin/grep -c '|ev=born|row=T7|' "$(db_log "$r")" 2>/dev/null || :)"
+$(db_led T6 'review S2 on')")"
+  rt_sec "$RT_P" T4 'follows: T3' 'changes: none'
+  db_op '{\"ok\": true}'
 }
-cm_fourth code '#!/bin/bash\nx=2\n'
-expect_eq "CM-5 control: with T3's landed change to lib/x.sh code, the fourth row on it is refused (exit 1), nothing born" "1|0" "$CM_GOT"
-expect_contains "CM-5b …naming T3 among the rows that fix it" "a fourth fix on lib/x.sh: T3, T4, T6 already fix it" "$DB_OUT"
-cm_fourth comment '#!/bin/bash\n# why x is one\nx=1\n'
-expect_eq "CM-6 with T3's landed change to lib/x.sh comments alone, the same row is born (exit 0): two rows fix the file" "0|1" "$CM_GOT"
+rt_add() {  # <poker> <section line>... -> DB_OUT, DB_RC: T7 on lib/x.sh with its section holding the lines, RT_ARGS after --born
+  local p="$1"; shift
+  rt_sec "$RT_P" T7 "$@" 'changes: none'
+  db_poke "$p" "$RT_R" T7 lib/x.sh 'review S2 on' ${RT_ARGS[@]+"${RT_ARGS[@]}"}
+}
+rt_born() { /usr/bin/grep -c '|ev=born|row=T7|' "$(db_log "$RT_R")" || :; }
+rt_rulings() { /usr/bin/grep -c '|ev=ruling|' "$(db_log "$RT_R")" || :; }
+RT_CALL=(--call 'the reader is rebuilt' --cause 'the cache is read twice' --belongs lib/x.sh)
+RT_ARGS=()
+rt_world chain; rt_sec "$RT_P" T7 'follows: T4' 'changes: none'; rt_sec "$RT_P" T10 'follows: T11'; rt_sec "$RT_P" T12 'follows: T12'
+rt_sec "$RT_P" T13 'follows: the first fix'
+rt_rc() { db_lib units_returns "$RT_P" "$1" >/dev/null 2>&1; echo $?; }
+expect_eq "RET-1 AC-14.2 units_returns lists the fixes a row follows, nearest first: T7 follows T4, which follows T3" "T4
+T3" "$(db_lib units_returns "$RT_P" T7)"
+expect_eq "RET-1b …a row following one fix lists that one, and a row following none lists none (exit 0)" "T3|0|0" \
+  "$(db_lib units_returns "$RT_P" T4)|$(rt_rc T4)|$(rt_rc T3)"
+expect_eq "RET-1c …a line naming a row no born event shows is 4 and prints it, one naming the row itself 5, one naming no row id 3" "T11|4|5|3" \
+  "$(db_lib units_returns "$RT_P" T10)|$(rt_rc T10)|$(rt_rc T12)|$(rt_rc T13)"
+
+rt_world free; rt_add "$DB_POKER"
+expect_eq "RET-2 AC-14.1 a fourth fix to lib/x.sh whose section follows no fix is registered with no question (exit 0): born, no opinion asked" "0|1|0" \
+  "$DB_RC|$(rt_born)|$(db_op_n)"
+rt_world first; rt_add "$DB_POKER" 'follows: T3'
+expect_eq "RET-2b a fix that follows T3, which follows nothing, is a first return: registered unasked (exit 0), and not said to be a second" "0|1|0|0" \
+  "$DB_RC|$(rt_born)|$(db_op_n)|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'second return' || :)"
+rt_world second; rt_add "$DB_POKER" 'follows: T4'
+expect_eq "RET-3 AC-14.3 a fix that follows T4, which follows T3, is a second return: refused (exit 1) for the remedy its section lacks, nothing born, no opinion asked" "1|0|0" \
+  "$DB_RC|$(rt_born)|$(db_op_n)"
+expect_contains "RET-3b …the refusal names the chain and the missing line" "a second return of one fault: T7 follows T4, which follows T3, and its section states no remedy line" "$DB_OUT"
+rt_world ask; rt_add "$DB_POKER" 'follows: T4' 'remedy: the reader stops reading the cache twice'
+expect_eq "RET-4 with its remedy and no call the second return is refused (exit 1): nothing born, no opinion asked" "1|0|0" \
+  "$DB_RC|$(rt_born)|$(db_op_n)"
+expect_eq "RET-4b …its line ending on the call that registers it, its one way ahead" "1" \
+  "$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c -- "--call '<what changed in the approach>' --cause '<why>' --belongs '<where>'$")"
+RT_ARGS=("${RT_CALL[@]}")
+rt_world call; rt_add "$DB_POKER" 'follows: T4' 'remedy: the reader stops reading the cache twice'
+expect_eq "RET-5 on the orchestrator's call the second return is born (exit 0): the opinion asked once, one call recorded" "0|1|1|1" "$DB_RC|$(rt_born)|$(db_op_n)|$(rt_rulings)"
+expect_contains "RET-5b …the tool says it is a second return" "T7 is a second return of one fault: T7 follows T4, which follows T3" "$DB_OUT"
+expect_contains "RET-5c …and the call is written as a fourth fix's, its words carrying the remedy the opinion judged" \
+  "|by=fourth-fix|text=the reader is rebuilt — remedy: the reader stops reading the cache twice|" "$(/usr/bin/grep '|ev=ruling|' "$(db_log "$RT_R")")"
+rt_world callnorem; rt_add "$DB_POKER" 'follows: T4'
+expect_eq "RET-5d the call with no remedy line in the section is refused (exit 1): nothing born, no opinion asked, no call recorded" "1|0|0|0" \
+  "$DB_RC|$(rt_born)|$(db_op_n)|$(rt_rulings)"
+rt_world callfirst; rt_add "$DB_POKER" 'follows: T3' 'remedy: the reader is rebuilt'
+expect_eq "RET-5e --call on a first return is refused (exit 1): nothing born, no opinion asked, no call recorded" "1|0|0|0" \
+  "$DB_RC|$(rt_born)|$(db_op_n)|$(rt_rulings)"
+expect_contains "RET-5f …saying the row is no second return" "T7 is none" "$DB_OUT"
+RT_ARGS=()
+rt_world unborn; rt_add "$DB_POKER" 'follows: T11'
+expect_eq "RET-6 a follows: line naming a row no born event shows is refused (exit 1), nothing born" "1|0" "$DB_RC|$(rt_born)"
+expect_contains "RET-6b …naming that row" "says it follows T11, and no born event of the run names that row as a fix" "$DB_OUT"
+rt_world noname; rt_add "$DB_POKER" 'follows: the first fix'
+expect_eq "RET-6c a follows: line naming no row id is refused (exit 1), nothing born" "1|0" "$DB_RC|$(rt_born)"
+rt_world itself; rt_add "$DB_POKER" 'follows: T7'
+expect_eq "RET-6d a row that follows itself is refused (exit 1), nothing born" "1|0" "$DB_RC|$(rt_born)"
+
+rt_ask() {  # <poker> -> green when a second return with its remedy and no call is refused
+  rt_world mut-ask; RT_ARGS=(); rt_add "$1" 'follows: T4' 'remedy: the reader stops reading the cache twice'
+  case "$DB_RC|$DB_OUT" in
+    "1|"*"task-add refused — a second return of one fault: T7 follows T4, which follows T3; T7 stands"*) echo green ;;
+    "0|"*) echo "red: admitted" ;;
+    *) echo "red: $DB_RC" ;;
+  esac
+}
+rt_lack() {  # <poker> -> green when a second return with a call and no remedy line is refused
+  rt_world mut-lack; RT_ARGS=("${RT_CALL[@]}"); rt_add "$1" 'follows: T4'; RT_ARGS=()
+  case "$DB_RC|$DB_OUT" in
+    "1|"*"and its section states no remedy line"*) echo green ;;
+    "0|"*) echo "red: admitted" ;;
+    *) echo "red: $DB_RC" ;;
+  esac
+}
+expect_eq "RET-7 the shipped verb passes both checks" "green|green" "$(rt_ask "$DB_POKER")|$(rt_lack "$DB_POKER")"
+RTM_ASK="$(db_mutant ret-ask 'die "task-add refused — [$]TA_RETURN; ')"
+expect_eq "RET-7b precondition: the ask mutant removes the one refusal, parses, and differs" "1 0 differs" "$(db_mut_ok ret-ask "$RTM_ASK")"
+expect_eq "RET-7c with that refusal removed, RET-4's check goes red: the second return is admitted with neither call nor ruling" "red: admitted" "$(rt_ask "$RTM_ASK")"
+RTM_LACK="$(db_mutant ret-lack 'die "task-add refused — [$]TA_RETURN, and its section states no ')"
+expect_eq "RET-7d precondition: the lack mutant removes the one refusal, parses, and differs" "1 0 differs" "$(db_mut_ok ret-lack "$RTM_LACK")"
+expect_eq "RET-7e with the remedy refusal removed, RET-5d's check goes red: the second return is admitted on a call and no remedy" "red: admitted" "$(rt_lack "$RTM_LACK")"
 
 section "§CAUSE-LINE — a record or own birth with no cause line in its section is refused"
 # FIXTURE FIDELITY: §DEBT's plans and the real verb.
@@ -998,12 +960,11 @@ lv_ev() {  # <event> <id>... -> " <count>" per id, from one read of the facts
 call units_born_event "$LV_P" T2 "review S1 on" "record/w/r.md#1"; BN_RC=$CALL_RC
 call units_born_event "$LV_P" T1
 expect_eq "BORN-1 the writer appends one born event per row, the reader lists each once" "0 1 1" "$BN_RC$(lv_ev born T2 T1)"
-expect_eq "BORN-2 the cap's count and the findings read the review-born row from the log; the plain one is neither of them" \
-  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1" \
-  "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")"
+expect_eq "BORN-2 the findings read the review-born row from the log; the plain one is none of them" \
+  "T2	pending	record/w/r.md#1" "$(call units_born_findings "$LV_P")"
 printf '\n## SDLC State\n\n- T1: born: review S2 on of=record/w/r.md#2\n' >> "$LV_P"
 expect_eq "BORN-3 a born marker in the page's text, with no born event, is no born row: the born rows are the log's alone" \
-  "T2	S1 on	b.sh|T2	pending	record/w/r.md#1" "$(call units_born "$LV_P")|$(call units_born_findings "$LV_P")"
+  "T2	pending	record/w/r.md#1" "$(call units_born_findings "$LV_P")"
 sed -i.bak '/^## SDLC State$/,$d' "$LV_P"
 
 section "§BACK — a launch taken back is the log's cancel, the plan untouched"
@@ -1110,95 +1071,47 @@ for v in 's/: evidence |/: evidense |/' 's/: evidence |/: |/' 's/: evidence |/: 
 expect_eq "DEPS-5 at 15 the validator holds the questions tag to the verb's rule: a word outside the set, an empty tag, a question twice, a tag on a row no review" \
   "|0 T6: task declares questions: evidense, $DQ_TAIL T6: task declares questions: (empty), $DQ_TAIL T6: task declares questions: evidence,evidence, $DQ_TAIL T3: task declares questions: structure; only a review row is dealt questions" "$DQ_OUT"
 
+section "§PROSE-ROW — a dep on a review row is met by its cover, and for a row whose Files are all prose by the question being read: an unread change holds the code alone (AC-17.2)"
+# fails-when: the release text waits on the read of a change it does not touch, or a code row stops waiting for that read.
 CV="$SANDBOX/cover/plans/cv.plan.md"; mkdir -p "${CV%/*}"
-printf -- "$U_PAGE"'| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n| T2 | 6 | review | r | T1 | 30m | R | r/T2.md | — |\n| T3 | 7 | doc | d | T2 | 30m | R | CHANGELOG.md | — |\n' > "$CV"
+printf -- "$U_PAGE"'| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n| T2 | 6 | review | r | T1 | 30m | R | r/T2.md | — |\n| T3 | 7 | doc | d | T2 | 30m | R | CHANGELOG.md | — |\n| T4 | 7 | build | c | T2 | 30m | R | src/b.sh | — |\n' > "$CV"
 CV_LOG="$(run_log "$CV")"; mkdir -p "${CV_LOG%/*}"
 printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%sZ\n' 'step|n=7' 1 'approval|key=step3|by=me|said=approved' 2 'published|row=T1' 3 > "$CV_LOG"
-cv() { ( export UNITS_READINGS_STATE="$1"; call units_waiting "$CV" 7 | awk -F'\t' '$1 == "T3" && $2 == "T2"' | wc -l | tr -d ' ' ); }
+cv() { ( export UNITS_READINGS_STATE="$1"; call units_waiting "$CV" 7 | awk -F'\t' '$2 == "T2" { print $1 }' | sort -u | paste -sd, - ); }
 CV_A="$(cv covered)"; printf 'run/v1|ev=proof|kind=review|head=%s|question=adversarial|result=pass|scope=piece|at=2026-10-20T00:00:05Z\n' "$(printf 'a%.0s' {1..40})" >> "$CV_LOG"
-expect_eq "COVER-1 a dep on a review row is met by cover: unregistered it waits though the judge reads covered; registered it waits while a question is uncovered and no longer once covered" \
-  "1|1|0" "$CV_A|$(cv 'review adversarial critic piece uncovered')|$(cv covered)"
+expect_eq "PR-1 unread, the review row holds the prose row and the code row alike, though the judge reads covered" "T3,T4" "$CV_A"
+expect_eq "PR-2 read, a change landed past it unread: the prose row T3 starts, the code row T4 waits for the read" "T4" "$(cv 'review adversarial critic piece uncovered')"
+expect_eq "PR-3 …and once the read covers the head, neither waits (PR-1, PR-2 read the same waits)" "" "$(cv covered)"
 
-
-section "§POINT-NONE — a plan with no point reads the order and the waits it read at 2.2.0, and the whole run's open-row refusal holds until its last build row lands"
-# fails-when: a task cell that only resembles the mark is read as one, so the regression row stops waiting on a code row,
-# the order names another row, or the refusal of regression-run (rule 2, `units_floor_holds`) clears while a build row is
-# open. The plain page and the lookalike page differ only in their task cells; every reader must answer them alike.
-pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 5 test reg — record/pt/T3.md "${PT_TAIL[@]}"
-PN_W="$(call plan_read_waits "$PT")"; PN_A="$(pw T3)|$(call units_order "$PT")|$(call units_floor_holds "$PT" "" | cut -f1 | paste -sd' ' -)|$(call units_validate "$PT"; printf '%s' "$CALL_RC")"
-pt T1 4 build 'b1 · pointer' — a.sh T2 4 build 'b2 · point: none' — b.sh T3 5 test 'reg · points · born: regression' — record/pt/T3.md "${PT_TAIL[@]}"
-expect_true "PN-0 precondition: the reader reads the plain page (a T3 kind line and its rows)" test -n "$PN_W"
-expect_eq "PN-1 no point: the regression row T3 waits on both build rows by head; the order names it; rule 2 holds T2, the open build row; the page validates" \
-  "approval:plan,head|T1 T2|T3|T2|0" "$PN_A"
-expect_eq "PN-2 a task cell that only resembles the mark (· pointer, · point: none, · points) is no mark: every reader answers as on the plain page" \
-  "$PN_W|$PN_A" "$(call plan_read_waits "$PT")|$(pw T3)|$(call units_order "$PT")|$(call units_floor_holds "$PT" "" | cut -f1 | paste -sd' ' -)|$(call units_validate "$PT"; printf '%s' "$CALL_RC")"
-pt_land T2 2 4
-expect_eq "PN-3 …and once the last build row T2 lands, rule 2 holds nothing, so the whole run is no longer refused for an open row" \
-  "|0" "$(call_out_rc units_floor_holds "$PT" "")"
-u_log 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
-
-section "§POINT-MARK — a test row whose task cell carries \` · point\` is a whole-run point: it waits on its deps alone, is never the regression row, and is admitted on a test row at step 5 or earlier only"
-# fails-when: the point still waits on every code row (so a row that names it in its deps closes a cycle), the release
-# order takes it for the regression row, or the validator admits the mark where no point can stand.
-pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test 'the whole run after T1 · point' T1 record/pt/T3.md T7 4 build b3 T3 c.sh T8 5 test reg — record/pt/T8.md "${PT_TAIL[@]}"
-expect_eq "PM-1 the point T3 waits on the plan's approval and T1, the row its deps name, and on no other code row" \
-  "approval:plan,T1|T1" "$(pw T3)"
-expect_eq "PM-2 the regression row T8 still waits on every code row by head, the point not among them (its Files are its record)" \
-  "approval:plan,head|T1 T2 T7" "$(pw T8)"
-expect_eq "PM-3 the order's regression row is T8, never the point ahead of it; the page validates though T7 waits on the point" \
-  "T8||0" "$(call units_order "$PT")|$(call_out_rc units_validate "$PT")"
-pt T1 4 build b1 — a.sh T3 4 test 'the whole run after T1 · point · born: regression' T1 record/pt/T3.md "${PT_TAIL[@]}"
-expect_eq "PM-4 a mark followed by another tag is still the mark; with the point the only test row there is no regression row (rc 1)" \
-  "approval:plan,T1|T1||1" "$(pw T3)|$(call_out_rc units_order "$PT")"
-pt T1 4 build 'b1 · point' — a.sh T3 6 test 'the floor · point' T1 record/pt/T3.md "${PT_TAIL[@]}"
-expect_eq "PM-5 the mark on a build row, or on a test row past step 5, is refused naming the row (rc 1)" \
-  "T1: task marks a whole-run point; only a test row is a point T3: task marks a whole-run point at step 6; a point stands among the build, at step 5 or earlier|1" \
-  "$(call_keep units_validate "$PT"; printf '%s|%s' "$(printf '%s\n' "$CALL_OUT" | paste -sd' ' -)" "$CALL_RC")"
-
-section "§POINT-RUN — a point's run is held by the point's own rows; an open point holds no whole run and writes no regression proof"
-# fails-when: the one reader of the mark answers a row that is no point; rule 2 of a point's run asks rows the point does not
-# follow; the whole run's refusal asks an open point's rows; the integrate row's regression wait counts the point a writer.
-# T1 has landed (the page's log); T2 is open, T3 is the point after T2, T7 a later build waiting on it, T8 the regression row.
-pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test 'the whole run after T2 · point' T2 record/pt/T3.md T7 4 build b3 T3 c.sh T8 5 test reg — record/pt/T8.md "${PT_TAIL[@]}"
-expect_eq "PR-1 the reader of the mark names the point T3 with its status, and only it (T8, a plain test row, is none: rc 1)" \
-  "$(printf 'T3\tpending')|$(printf 'T3\tpending')|1" "$(call units_points "$PT")|$(call units_points "$PT" T3)|$(call_rc units_points "$PT" T8)"
-expect_eq "PR-2 the point's run is held by T2 alone, the row it follows, while the later build T7 is open too" \
-  "T2" "$(call units_floor_holds "$PT" T3 | cut -f1 | paste -sd' ' -)"
-pr_regw() { call plan_read_waits "$PT" "$1" | awk -F'\t' '$2 == "row" && index("," $4 ",", ",proof:regression,") { printf "%s%s", (n++ ? " " : ""), $3 }'; }
-expect_eq "PR-3 the integrate row's regression wait names the regression row T8 as its writer, never the point T3" "T8" "$(pr_regw T6)"
-pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test 'the whole run after T2 · point' T2 record/pt/T3.md "${PT_TAIL[@]}"
-expect_eq "PR-4 a page whose only test row is an open point: its run is held by T2, and the whole run's refusal holds nothing for it" \
-  "T2|" "$(call units_floor_holds "$PT" T3 | cut -f1 | paste -sd' ' -)|$(call units_floor_holds "$PT" "" | cut -f1 | paste -sd' ' -)"
 
 section "§UNBORN — a row the approved plan lacks, with no born event, stays in the scheduler's waits: never offered, holding each row that waits on it, named, until its registration or its drop"
-# fails-when: the unborn T9 is offered, or cut from the waits so T10 is offered and the point's run is not held by it
-# (UB-2); a row waiting on it names no cause (UB-7); a row is held with no approved text (UB-1), past its born event (UB-4)
+# fails-when: the unborn T9 is offered, or cut from the waits so T10 is offered (UB-2); a row waiting on it names no cause (UB-7); a row is held with no approved text (UB-1), past its born event (UB-4)
 # or past its drop (UB-8); the other readers lose it (UB-3); the tick's line names no row it holds (UB-9).
 UB_R="$SANDBOX/unb"; UB_P="$UB_R/docs/plans/e/ub.plan.md"; mkdir -p "${UB_P%/*}"; git -C "$UB_R" init -q
 ub_plan() { PT="$UB_P" pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test "the whole run after $1 · point" "$2" record/ub/T3.md "${@:3}"; }
 ub_grown() { ub_plan 'T2 and T9' 'T2, T9' T9 4 build fix — z.sh T10 4 build later T9 c.sh; }
-ub_ask() { printf '%s|%s' "$(call units_ready "$UB_P" 4 | paste -sd' ' -)" "$(call units_floor_holds "$UB_P" T3 | cut -f1 | paste -sd' ' -)"; }
+ub_ask() { call units_ready "$UB_P" 4 | paste -sd' ' -; }
 ub_grown
 UB_L="$(run_log "$UB_P")"; mkdir -p "${UB_L%/*}"
 u_log 'published|row=T1|commit=c1|by=w' 3Z 'born|row=T10|reason=own' 4Z > "$UB_L"
-expect_eq "UB-1 with no approved text kept nothing is cut: T9 is ready, T10 waits on it, and the point T3's run is held by T2 and T9" "T2 T9|T2 T9" "$(ub_ask)"
+expect_eq "UB-1 with no approved text kept nothing is cut: T9 is ready, and T10 waits on it" "T2 T9" "$(ub_ask)"
 ub_plan T2 T2; bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; ub_grown
-expect_eq "UB-2 AC-24.1 past the approval the added T9, with no born event, is not offered, nor is T10, which waits on it; the point's run is held by T2 and T9" \
-  "T2|T2 T9" "$(ub_ask)"
+expect_eq "UB-2 AC-24.1 past the approval the added T9, with no born event, is not offered, nor is T10, which waits on it" \
+  "T2" "$(ub_ask)"
 expect_eq "UB-3 the plan's other readers still see T9: its row, and units_growth's added" "T9|T9	added" \
   "$(call units_rows "$UB_P" | cut -f1 | /usr/bin/grep -x T9)|$(call units_growth "$UB_P" | cut -f1,2 | /usr/bin/grep '^T9')"
 UB_W="$(call units_waiting "$UB_P" 4)"
 ub_wait() { printf '%s\n' "$UB_W" | awk -F'\t' -v r="$1" '$1 == r && ($3 == "T9" || $2 == "unborn") { printf "%s%s", (n++ ? ";" : ""), $0 }'; }
-expect_eq "UB-7 AC-24.1 the wait names its cause: T10 and the point T3 wait on T9, read unborn, and T9's own line says unborn; units_unborn_holds gives T9 and the rows it holds" \
-  "T3	T9	T9	unborn|T10	T9	T9	unborn|T9	unborn	-	-|T9		T3, T10" \
+expect_eq "UB-7 AC-24.1 the wait names its cause: T10 and T3, a test row reading the head and naming T9, wait on T9, read unborn, and T9's own line says unborn; units_unborn_holds gives T9 and the rows it holds" \
+  "T3	head	T9	unborn;T3	T9	T9	unborn|T10	T9	T9	unborn|T9	unborn	-	-|T9		T3, T10" \
   "$(ub_wait T3)|$(ub_wait T10)|$(ub_wait T9)|$(call units_unborn_holds "$UB_P" 4)"
 UB_LOG0="$(cat "$UB_L")"
 printf 'run/v1|ev=drop|row=T9|why=the person dropped it|at=2026-11-01T00:00:05Z\n' >> "$UB_L"
-expect_eq "UB-8 a drop of T9 releases it: T10 is offered, the point's run is held by T2 alone, and T9 is unborn no more" \
-  "T2 T10|T2|" "$(ub_ask)|$(call units_unborn "$UB_P")"
+expect_eq "UB-8 a drop of T9 releases it: T10 is offered, and T9 is unborn no more" \
+  "T2 T10|" "$(ub_ask)|$(call units_unborn "$UB_P")"
 printf '%s\n' "$UB_LOG0" > "$UB_L"
 printf 'run/v1|ev=born|row=T9|reason=own|at=2026-11-01T00:00:05Z\n' >> "$UB_L"
-expect_eq "UB-4 once T9's born event stands it is ready, and T10 and the point wait on it again" "T2 T9|T2 T9" "$(ub_ask)"
+expect_eq "UB-4 once T9's born event stands it is ready, and T10 waits on it again" "T2 T9" "$(ub_ask)"
 UB_R="$(db_repo unborn)"; UB_P="$(db_plan "$UB_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)" 'fix-cap-raiser: person')"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; db_poke "$DB_POKER" "$UB_R" T6 a.sh own
 expect_eq "UB-5 task-add's refusal writes one unborn event, and units_unborn, which the tick's UNBORN line reads, gives its first clause" \
@@ -1210,21 +1123,17 @@ expect_contains "UB-9 control: the tick over the run prints its plan report" "po
 expect_eq "UB-9 AC-24.1 the tick names the refused T6, the row T5 its wait holds, and the refusal" \
   "poker: UNBORN T6 — holds T5; refused: born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
   "$(printf '%s\n' "$UB_TICK" | /usr/bin/grep -F 'UNBORN ')"
-ub_drop() {  # <config dir> -> UB_OUT, UB_RC: task-add T6 --drop, the session's messages read under <config dir>
+UB_WORDS='the person no longer wants that fix'
+ub_drop() {  # -> UB_OUT, UB_RC: task-add T6 --drop --why UB_WORDS
   UB_RC=0
-  UB_OUT="$(cd "$UB_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$1" \
-    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$DB_POKER" task-add T6 --drop 2>&1)" || UB_RC=$?
+  UB_OUT="$(cd "$UB_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
+    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$DB_POKER" task-add T6 --drop --why "$UB_WORDS" 2>&1)" || UB_RC=$?
 }
 ub_drops() { /usr/bin/grep -c '|ev=drop|row=T6|' "$(db_log "$UB_R")" || :; }
 ub_unb() { db_lib units_unborn "$UB_P" | cut -f1 | paste -sd' ' -; }
-UB_WORDS='drop the row T6, the person no longer wants that fix'
-UB_SAID="$DB_ROOT/said-cfg"
-d="$UB_SAID/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$UB_R")"; mkdir -p "$d" "$UB_R/.bionic/tmp"
-printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$UB_R" > "$UB_R/.bionic/tmp/loaded-$DB_SID.state"
-{ cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl"; jq -c --arg t "$UB_WORDS" '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; } > "$d/$DB_SID.jsonl"
 expect_eq "UB-10 precondition: T6 is unborn before its drop" "T6" "$(ub_unb)"
-ub_drop "$UB_SAID"
-expect_eq "UB-10 AC-22.1 a drop of the unborn T6 is written at once (exit 0), once, holding the person's latest message, and T6 is unborn no more" "0|1|1|" \
+ub_drop
+expect_eq "UB-10 AC-22.1 a drop of the unborn T6 is written at once (exit 0), once, holding its why, and T6 is unborn no more" "0|1|1|" \
   "$UB_RC|$(ub_drops)|$(/usr/bin/grep -cF "|ev=drop|row=T6|why=$UB_WORDS|" "$(db_log "$UB_R")")|$(ub_unb)"
 
 UB_R="$SANDBOX/unb-step2"; UB_P="$UB_R/docs/plans/e/ua.plan.md"; mkdir -p "${UB_P%/*}"; git -C "$UB_R" init -q
@@ -1235,51 +1144,19 @@ printf 'run/v1|ev=approval|key=step3|by=me|at=2026-11-01T00:00:03Z\n' >> "$UB_L"
 expect_eq "UB-6 at Step 3 the kept text is Step 2's, with no rows: no row is unborn until the plan's own approval stands, then both are" \
   "|T1 T2" "$UB_A|$(call units_unborn "$UB_P" | cut -f1 | paste -sd' ' -)"
 
-section "§POINT-RED — a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows"
-# fails-when: a red the point's proof owes backs no born row; the birth names no point, or not the rows the point follows; a
-# suite the point's proof does not owe is admitted.
-# FIXTURE FIDELITY: §DEBT's planted plan at 15 with a point row T3 after T1 and T2, its proof in the run's log as proof-add
-# point writes it (kind=point, the point's row, the red suite owed); task-add is the real verb, as this session.
-PRD_R="$(db_repo point-red)"; PRD_H="$(git -C "$PRD_R" rev-parse HEAD)"
-PRD_P="$(db_plan "$PRD_R" 4 '| T3 | 4 | test | the whole run after T1 and T2 · point | T1, T2 | 30 | REQ-1 | .bionic/docs/record/wave-01-debt/T3.md | — |' \
-  "proof|kind=point|head=$PRD_H|evidence=$DB_OWN/point-run-T3-$PRD_H.log|owed=b.test.sh|point=T3")"
-prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$(db_log "$PRD_R")" || :; } | log_untag | sed -e 's/^run\/v1//' -e 's/|at=.*//'; }
-prd_poke T6 b.test.sh
-expect_eq "PRD-1 task-add born of b.test.sh, which the point's proof owes, exits 0" "0" "$DB_RC"
-[ "$DB_RC" = 0 ] || printf '      the verb said: %s\n' "$DB_OUT"
-expect_eq "PRD-2 …and its birth names the point's red, the point, the rows it follows and its section's sum (none: the empty text's)" \
-  "|ev=born|row=T6|reason=regression b.test.sh|finding=point@${PRD_H:0:12}|point=T3|rows=T1,T2|sum=$(printf '' | cksum | awk '{ print $1 }')" "$(prd_born T6)"
-expect_contains "PRD-3 …and the verb says which point's run it fixes" "a red of the run of point T3, after T1, T2" "$DB_OUT"
-prd_poke T7 a.test.sh
-expect_eq "PRD-4 a suite the point's proof does not owe backs no birth: refused (exit 1), and no born event for T7 (PRD-2 read it for T6)" \
-  "1|" "$DB_RC|$(prd_born T7)"
-
 section "§RED-ROUTE — a fix born of a failed whole run is counted against fix-cap:"
 # fails-when: units_born_counted holds no row for a regression-born fix or reads it exempt, task-add counts none against
-# the cap, or units_born, which the fourth-fix rule reads, names the fix.
-# FIXTURE FIDELITY: §POINT-RED's prd_poke on a plan whose regression proof owes b.test.sh, as proof-add writes the line.
+# the cap.
+# FIXTURE FIDELITY: prd_poke on a plan whose regression proof owes b.test.sh, as proof-add writes the line.
 PRD_R="$(db_repo red-route)"
 PRD_P="$(db_plan "$PRD_R" 3 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")
 proof|kind=regression|head=$(git -C "$PRD_R" rev-parse HEAD)|evidence=$DB_OWN/whole.log|owed=b.test.sh")"
 RR_BEFORE="$(db_lib units_born_counted "$PRD_P")"
 prd_poke T6 b.test.sh
-expect_eq "RR-1 AC-14.2 a fix born of the red raises the count from one to two; the fourth-fix list is unchanged" \
+expect_eq "RR-1 AC-14.2 a fix born of the red raises the count from one to two" \
   "T3	S2 on	counted|0|T3	S2 on	counted
-T6	regression	counted|T3	S2 on	lib/c1.sh" "$RR_BEFORE|$DB_RC|$(db_lib units_born_counted "$PRD_P")|$(db_lib units_born "$PRD_P")"
+T6	regression	counted" "$RR_BEFORE|$DB_RC|$(db_lib units_born_counted "$PRD_P")"
 expect_contains "RR-1b …and the verb says so" "counted 2 of 3" "$DB_OUT"
-
-section "§REVIEW-WAITS — the planned whole runs are one list, and a review row reading the run (evidence, or no question named) waits on each placed before it until it lands"
-# fails-when: the review kind's default waits drop the planned runs, so the review is ready while T3 is out; the list
-# leaves out the point or the regression row.
-pt T1 4 build b1 — a.sh T2 4 test 'the whole run after T1 · point' T1 record/pt/T2.md T3 5 test reg — record/pt/T3.md "${PT_TAIL[@]}"
-expect_eq "RW-1 the list holds the point T2 and the regression row T3, each with its status and kind; a build row is none (rc 1)" \
-  "$(printf 'T2\tpending\tpoint\nT3\tpending\tregression')|1" "$(call units_whole_runs "$PT")|$(call_rc units_whole_runs "$PT" T1)"
-rw_ready() { call units_ready "$PT" 6 | awk -F'\t' '$1 == "T4"' | wc -l | tr -d ' '; }
-rw_wait() { call units_waiting "$PT" 6 | awk -F'\t' '$1 == "T4" && $2 ~ /^T[0-9]+$/ { print $2 }' | sort -u | paste -sd' ' -; }
-expect_eq "RW-2 with T2 and T3 out, the review T4 is not ready and waits on both" "0|T2 T3" "$(rw_ready)|$(rw_wait)"
-pt_land T2 2 4 T3 3 5
-expect_eq "RW-3 once both land, the review T4 is ready and waits on no row" "1|" "$(rw_ready)|$(rw_wait)"
-u_log 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
 
 section "§WALK-WAITS — a row of the kind walk is the walk, and every review row reading the run (evidence, or no question named) waits on each walk row until it lands"
 # fails-when: the walk is known by its record's name and not by its kind; a review row waits on no walk row, or only on
@@ -1501,8 +1378,8 @@ expect_eq "LISTS-1 the keys hold tests.cap, and a measure planted in the sheet's
   "$([[ " $(ls_k "$LS_S") " == *" tests.cap "* ]] && echo yes)|$(ls_k "$SANDBOX/ls.sh")"
 
 section "§WIDTH — units_width: chain, peak, mean, narrow stretches with the rows running, each edge's class, implied rows"
-# fails-when: the mean over the rows or the minutes in all left out; a stretch naming the chain's first row; the point
-# read at the wrong end of an edge; a registry file counted shared; all waits read as the kind's.
+# fails-when: the mean over the rows or the minutes in all left out; a stretch naming the chain's first row; a test row
+# whose cell carries ` · point` read as anything but an ordinary row; a registry file counted shared; all waits read as the kind's.
 wd() { tr ' ' '\t' | call units_width "$@" | tr '\t' ' ' | paste -sd'|' -; }
 expect_eq "WD-1 the minutes in all are every row's, and the mean is them over makespan: A then B, C alone, 60 each, is 1.5" "chain A,B 120|width 2|total 180|mean 1.5" \
   "$({ printf 'N %s 60\n' A B C; echo E A B; } | wd 3)"
@@ -1512,7 +1389,7 @@ WD="$SANDBOX/docs/plans/e/wd.plan.md"; PT="$WD" pt T1 4 build a — 'lib/a.sh, t
   T4 4 build d T1 'lib/d.sh, tests/CENSUS.md' T5 4 build 'e from record/w/T1.md' T1 lib/e.sh T8 4 test 'run · point' T5 r T9 4 build f T8 lib/f.sh T6 4 doc g — CHANGELOG.md
 sed 's#^\(| T1 .*\)— |$#\1record/w/T1.md |#' "$WD" > "$WD.t" && mv "$WD.t" "$WD"
 WD_E="$({ printf 'N T%s 30\n' 1 2 3 4 5 6 8 9; printf 'E %s %s\n' T5 T8 T8 T9 T1 T2 T1 T3 T1 T4 T1 T5 T1 T6; } | wd 9 "$WD")"
-expect_contains "WD-3 an edge into a point is into-point, one out of it after-point" "|edge T5 T8 into-point|edge T8 T9 after-point|" "$WD_E"
+expect_contains "WD-3 a test row whose cell carries ' · point' is an ordinary row: an edge into or out of it that shares nothing is unexplained" "|edge T5 T8 unexplained|edge T8 T9 unexplained|" "$WD_E"
 expect_contains "WD-4 a deps path is path, a shared file shared-file, a registry file alone unexplained, a named record artifact" \
   "|edge T1 T2 path|edge T1 T3 shared-file|edge T1 T4 unexplained|edge T1 T5 artifact|" "$WD_E"
 expect_eq "WD-5 the doc row waiting by its kind's head alone is implied, no row a deps cell names" "implied T6" "${WD_E##*unexplained|}"
@@ -1669,14 +1546,15 @@ expect_eq "CN-4 a task added beside an approved row whose Files name no record i
   "$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'note — .*T5: a verify row.s Files name no record')"
 section "§OWN-PUBLISH — the publishing row the orchestrator holds is one function's answer, asked of the plan and the log"
 # fails-when: the rule is spelt again in the tick, so a row the tick lands is no longer the one the fill leaves out; a
-# dispatched row, a point, a row with a tree or a kind outside the six is named; the kind filter names another kind.
+# dispatched row, a row with a tree or a kind outside the six is named, or a test row whose cell carries ` · point` is
+# not; the kind filter names another kind.
 OP="$SANDBOX/docs/plans/e/op.plan.md"; mkdir -p "${OP%/*}"
 printf -- "$U_PAGE"'| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n| T2 | 4 | doc | d | — | 30m | R | CHANGELOG.md | — |\n| T3 | 8 | integrate | merge | — | 30m | R | r/T3.md | — |\n| T4 | 8 | integrate | merge two | — | 30m | R | r/T4.md | — |\n| T5 | 4 | test | pt · point · | — | 30m | R | r/T5.md | — |\n' > "$OP"
 OP_LOG="$(run_log "$OP")"; mkdir -p "${OP_LOG%/*}"
 printf 'run/v1|ev=%s|at=2026-12-01T00:00:0%sZ\n' 'step|n=8' 1 'approval|key=step3|by=me|said=approved' 2 > "$OP_LOG"
 op_ids() { call units_orchestrator_rows "$OP" "$@" | awk -F'\t' '{ printf "%s%s:%s", (n++ ? " " : ""), $1, $2 }'; }
-expect_eq "OP-1 every pending record row of the six kinds is the orchestrator's, a build row and a point are not; with a kind, only that kind" \
-  "T2:doc T3:integrate T4:integrate|T3:integrate T4:integrate|" "$(op_ids)|$(op_ids integrate)|$(op_ids build)"
+expect_eq "OP-1 every pending record row of the six kinds is the orchestrator's, a test row tagged ' · point' among them, a build row not; with a kind, only that kind" \
+  "T2:doc T3:integrate T4:integrate T5:test|T3:integrate T4:integrate|" "$(op_ids)|$(op_ids integrate)|$(op_ids build)"
 printf 'run/v1|ev=dispatch|row=T3|agent=w-T3|at=2026-12-01T00:00:05Z\n' >> "$OP_LOG"
 expect_eq "OP-2 a row an agent was dispatched for is no longer the orchestrator's, the other integrate row still is" "T4:integrate" "$(op_ids integrate)"
 finish

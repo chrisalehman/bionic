@@ -388,8 +388,8 @@ Read one table in two spellings.
 
 | Requirement | Approach | Criterion | $3 | $4 | Fails when |
 |---|---|---|---|---|---|
-| REQ-1 | a suite | AC-1.1 | unit | \`bash tests/x.test.sh\` | it reds |
-| REQ-1 | a suite | AC-1.2 | live | \`bash tests/y.test.sh\` | it reds |
+| REQ-1 | a suite | AC-1.1 | unit | \`bash tests/x.test.sh\` new § ONE | it reds |
+| REQ-1 | a suite | AC-1.2 | live | \`bash tests/y.test.sh\` new § TWO | it reds |
 EOF
 }
 words_wall() {
@@ -820,9 +820,10 @@ expect_eq "…and refuses each act with no reason, exit 2, writing nothing (an e
   "$LH_NO|$(hw probe)"
 s30_row "$HR" deliverable="$HR/w1.md" "$(said "$HR" w1)"; echo done > "$HR/w1.md"
 poke "$HR" amend w1 --files+ lib/z.sh --reason 'the brief missed lib/z.sh'; AM_RC="$RC"
-poke "$HR" hold w1 'kept for a second pass'; HO_RC="$RC"
+printf 'STANDDOWN\tw1\tmet\t0:0:0\n' > "$HR/.bionic/tmp/watch-$SID.owed"
+poke "$HR" answer STANDDOWN w1 --why 'kept for a second pass'; HO_RC="$RC"
 poke "$HR" extend w1 'more to read'
-expect_eq "an amend, a hold and an extension each leave one hand event with the verb's reason (exits)" \
+expect_eq "an amend, a stand-down's answer and an extension each leave one hand event with the verb's reason (exits)" \
   "0 0 0|amend:the brief missed lib/z.sh|extend:more to read|hold:kept for a second pass" \
   "$AM_RC $HO_RC $RC|$(hw amend)|$(hw extend)|$(hw hold)"
 HPRED="9f1e2d3c-4b5a-6978-8899-aabbccddeeff"; roster_header > "$(roster_of "$HR" "$HPRED")"
@@ -865,10 +866,10 @@ expect_eq "a by-hand landing is one published landing of the hand kind with its 
   "0|hand|the queue could not be read" "$LH_RC|$(bash "$READER" "$LP" hands | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^(kind|why)=/) printf "|%s", substr($i, index($i, "=") + 1) }' | cut -c2-)"
 # fails-when: two amends of one row for one reason in one second count once, or the hand line leaves out what the amend changed.
 H9R="$(make_repo hands9)"; H9P="$(s34_plan "$H9R" 4)"; new_roster "$H9R"
-s30_row "$H9R" suites_allowed=none "$(said "$H9R" w1)"
+s30_row "$H9R" "$(said "$H9R" w1)"
 export LOG_AT=2026-12-07T10:00:00Z
-poke "$H9R" amend w1 --suites+ a.test.sh --reason 'the brief missed a suite'; H9A="$RC"
-poke "$H9R" amend w1 --suites+ b.test.sh --reason 'the brief missed a suite'; H9B="$RC"
+poke "$H9R" amend w1 --files+ lib/a.sh --reason 'the brief missed a file'; H9A="$RC"
+poke "$H9R" amend w1 --files+ lib/b.sh --reason 'the brief missed a file'; H9B="$RC"
 unset LOG_AT
 H9L="$(bash "$READER" "$H9P" hands | /usr/bin/grep '|what=amend|')"
 H9S="$(printf '%s\n' "$H9L" | awk -F'|' '{ for (i = 2; i <= NF; i++) if (index($i, "at=") == 1) print substr($i, 4) }' | sort -u | wc -l | tr -d ' ')"
@@ -876,7 +877,7 @@ H9T="$(grep -c '|ev=hand|what=amend|' "$(run_log "$H9P")")"
 expect_eq "(h9 meta) both amends exit 0 and both lines carry one pinned second, else the clock was not pinned" "0 0 1 2" "$H9A $H9B $H9S $H9T"
 expect_eq "(h9) hands total=2 amend=2, the log's two lines" "total=2 amend=2" \
   "total=$(bash "$READER" "$H9P" hands | /usr/bin/grep -c '^run/v1|ev=hand|') amend=$(printf '%s\n' "$H9L" | /usr/bin/grep -c .)"
-expect_contains "(h9) each hand line names what its amend added" "|suites=+b.test.sh|" "$H9L"
+expect_contains "(h9) each hand line names what its amend added" "|files=+lib/b.sh|" "$H9L"
 
 section "SESSION"
 # fails-when: a later bind counts a session again or replaces its first act.
@@ -1118,9 +1119,6 @@ expect_eq "ID2 a proof is declared once, naming kind, head, question, criterion,
   "$(id_decl "$RL" | grep -c '^proof$') $(grep '^reader_identity proof ' "$RL")"
 ID_PLANT="$(mktemp -d)/reader.sh"; { cat "$RL"; echo 'reader_identity proof kind head question'; } > "$ID_PLANT"
 expect_eq "ID3 a second declaration planted for proof is found" "proof" "$(id_dups "$ID_PLANT")"
-printf 'run/v1|ev=proof|kind=point|head=%s|evidence=r|point=%s|at=2026-11-03T00:00:0%s\n' "$H" T3 1 "$H" T5 2 | plan pts
-expect_eq "ID4 two point proofs at one head are both read" "T3 T5" \
-  "$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_points "$2"' _ "${RL%/*}" "$D/plans/epic-x/pts.plan.md" | cut -f1 | paste -sd' ' -)"
 
 section "FLAG"
 # fails-when: a flag review reads every criterion REFUTED, or only a pass review covers the rows its record confirms.

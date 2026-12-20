@@ -100,14 +100,12 @@ mkrow() {
 # `plan=`, the instrument fields, the done marker and the landing keys are opt-in: a roster written before a writer
 # added a key carries none, `adopt` must answer for it, and key absent differs from key present and empty.
   local plan="" plan_set=no
-  local files="" sallow="" ssrc="" instrument_set=no
-  local rexec="" rexec_set=no
+  local files="" instrument_set=no
   local dmark="" dmark_set=no
   local -a landing=()
   for kv in "$@"; do
     case "$kv" in
       lands_red=*|red_evidence=*|row=*) landing+=("$kv") ;;
-      re_executes=*) rexec="${kv#*=}"; rexec_set=yes ;;
       done=*)        dmark="${kv#*=}"; dmark_set=yes ;;
       plan=*)        plan="${kv#*=}"; plan_set=yes ;;
       status=*)      status="${kv#*=}" ;;
@@ -122,9 +120,7 @@ mkrow() {
       claims=*)      claims="${kv#*=}" ;;
       cadence=*)     cadence="${kv#*=}" ;;
       waiver=*)      waiver="${kv#*=}" ;;
-      files=*)          files="${kv#*=}";  instrument_set=yes ;;
-      suites_allowed=*) sallow="${kv#*=}"; instrument_set=yes ;;
-      suites_source=*)  ssrc="${kv#*=}";   instrument_set=yes ;;
+      files=*)       files="${kv#*=}"; instrument_set=yes ;;
       *) printf 'mkrow: unknown key %s\n' "$kv" >&2; return 1 ;;
     esac
   done
@@ -134,9 +130,8 @@ mkrow() {
   [ "$plan_set" = yes ] || emit=roster_row_no_plan
   local -a instrument
   if [ "$instrument_set" = yes ]; then
-    instrument=("files=$files" "suites_allowed=$sallow" "suites_source=$ssrc")
+    instrument=("files=$files")
   fi
-  [ "$rexec_set" = yes ] && instrument+=("re_executes=$rexec")
   [ "$dmark_set" = yes ] && instrument+=("done=$dmark")
   "$emit" \
     "status=$status" "session=$session" "name=$name" "agent_id=$agent_id" \
@@ -228,22 +223,6 @@ poke() {  # <repo> <args...> -> sets OUT, RC; POKE_BASH names the interpreter (d
   fi
   OUT="$(cat "$TMPROOT/poke.out")"
 }
-# said_as <shape> <repo> <words>... appends each word as a prompt to the session transcript under SAID_CFG, in the
-# shape of tests/fixtures/transcript-move/<shape>.jsonl (`typed` or `sdk`), and stands the load record lib/said.sh asks.
-# Each prompt is a message of its own: a fresh uuid, stamped SAID_AT when set, else the fixture's 10:05.
-# SAID_CFG is a config of its own so other ticks never read it: run a verb that holds words as
-# `CLAUDE_CONFIG_DIR="$SAID_CFG" poke …`.
-SAID_CFG="$TMPROOT/said-cfg"; SAID_N=0
-said_as() {
-  local fx="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/$1.jsonl" d t
-  d="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$2")"
-  mkdir -p "$d" "$2/.bionic/tmp"; [ -s "$d/$SID.jsonl" ] || cat "${fx%/*}/frame.jsonl" > "$d/$SID.jsonl"
-  [ -f "$2/.bionic/tmp/loaded-$SID.state" ] || printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$2" > "$2/.bionic/tmp/loaded-$SID.state"
-  for t in "${@:3}"; do SAID_N=$((SAID_N + 1))
-    jq -c --arg t "$t" --arg u "$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")" --arg at "${SAID_AT:-}" \
-      '.message.content = $t | .uuid = $u | if $at != "" then .timestamp = $at else . end' "$fx" >> "$d/$SID.jsonl"; done
-}
-
 # ta_add <repo> <id> <step> <kind> <task> <agent> <deps> <size> <serves> <Files> [<reads>] [--born <b>] [--questions <q>]
 #   -> OUT, RC; TA_PASTE=1 pastes the lines a short row's refusal prints and runs the verb again. The section gets a
 #   cause: line and a `changes: ${TA_CHANGES:-none}` line, none at all when TA_CHANGES is `-`.
@@ -381,7 +360,7 @@ s30_row() {
   roster_row_fixture status=identified "session=$SID" name=w1 agent_id=aw1-3000000000000001 \
     "launched_at=$(iso_ago 600)" subagent_type=bionic:implementor source=declared \
     "deliverable=$repo/never-yet.md" duration="2 hours" \
-    files=hooks/a.sh suites_allowed=a.test.sh suites_source=declared \
+    files=hooks/a.sh \
     teammate_id=w1@session-8a41c2e0 tool_use_id=toolu_w1 "$@" >> "$(roster_of "$repo")"
 }
 s30_last() { grep -F "|name=${2:-w1}|" "$(roster_of "$1")" | tail -1; }

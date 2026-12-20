@@ -21,7 +21,7 @@ flush-left `## Test design` table. A row's Criterion cell names one criterion, o
 
 | Requirement | Approach | Criterion | Test type | Test | Fails when |
 |---|---|---|---|---|---|
-| `REQ-<id>` | how this criterion is proven, one line | `AC-<id>`[, `AC-<id>`] | static / unit / hermetic / live / human | `<command>` → `<expected observation>` | the planted defect this test must go red on |
+| `REQ-<id>` | how this criterion is proven, one line | `AC-<id>`[, `AC-<id>`] | static / unit / hermetic / live / human | `<file> § <title>` → `<expected observation>` | the planted defect this test must go red on |
 
 `Test type` is the tier ladder in words — **static · unit · hermetic · live · human** = T0–T4 —
 so the card can count types without teaching the user a code. **A test with no nameable "Fails
@@ -29,13 +29,15 @@ when" is not a test**: the row is refused at this step's card, and the criterion
 Step 1 until a failure can be named. Its rows are the run's criteria, read in place in the spec: Step 3 adds
 sequencing and authors no test of its own. The writer
 implements the test first, red on the named failure, then the code.
+
+**The Test cell names a test section, never a list of runs.** It opens on `<file> § <title>`, a section that stands in the committed tree, or `<file> new § <title>`, one the writer adds; a human row may name a person or a reviewer instead, for wording, layout or judgment. The design card refuses a row of a test type whose cell names no section and one whose file holds none of that title, and counts per requirement the criteria an existing section already covers (`existing`). A criterion whose section stands reads met from the follower's whole run of a proven version: nothing is registered for it.
 A page under the old words, `Eval design` with `Eval type` and `Eval`, still reads.
 
 **The Design Interview — mandatory.** It runs as an interview: a frame, then a walk, one turn at a time. Never present the design whole as a wall of text, and never pose a fork before its terms exist.
 
 **Open with the frame**, before any question. Step 1 approved the problem and its context; the frame does not ask again. It opens on your own **Design intuition**, the shape you expect to be right, stated so the user can push on it; **Requirements served**, citing the requirements this design answers — the provenance chain's first link, upstream of every decision's own citation; **Mechanisms inherited**, one line per substrate or mechanism the design builds on, each marked `kept` or `questioned` — a `questioned` line becomes a fork; a decision map naming each choice ahead as the person's or yours by the `decision` skill's rule; the capture plan; and the artifact form derived from the form menu. Which views the change touches and which you considered and excluded belong here too, one clause each (the view menu lives in `operational-rules.md`). **Question 1 approves the frame** — the design's direction and its decision map; nothing is walked until it holds.
 
-**Then walk the map.** A choice that is the person's, by the `decision` skill, is put one question to a message, stating the tension and your own lean; a choice that is yours you make and show at the design card. Each answer folds in the turn it lands, so the user reads a design being built; a decision is put with `decisions put D<n>` and ruled with `decisions rule D<n>`, each an event in the run's log, never a line written by hand into a ledger file, which nothing reads as a ruling. Load-bearing assumptions are posed as **questions to the user**, not as statements they must think to challenge.
+**Then walk the map.** A choice that is the person's, by the `decision` skill, is put one question to a message, stating the tension and your own lean; a choice that is yours you make and show at the design card. Each answer folds in the turn it lands, so the user reads a design being built; a decision is put with `decisions put D<n>` and ruled with `decisions rule D<n> --option <k>`, each an event in the run's log, never a line written by hand into a ledger file, which nothing reads as a ruling. Load-bearing assumptions are posed as **questions to the user**, not as statements they must think to challenge.
 
 **Close on the card.** Write the spec — decisions, rejected alternatives with the reason each lost, assumptions — then present the Step-2 card below, rendered from it; its approval is the one approval of the design. Proceed only on the user's engagement, or on the user's explicit waiver of the interview, recorded verbatim in the design's assumptions. Silence is not engagement, and **an agent never waives it**.
 
@@ -82,10 +84,10 @@ Step 2 · Design
   Decisions                             serves         ADR
     D<n> <the decision title>           <REQ ids>      <file | none>
 
-  Test design                                     static unit  hermetic  live  human
-    REQ-<id> <how it is proven, one line>              2     1         3     0      1
-    REQ-<id> <how it is proven, one line>              1     0         2     1      0
-    total                                              3     1         5     1      1
+  Test design                           existing static unit  hermetic  live  human
+    REQ-<id> <how it is proven, one line>   1/2     2     1         3     0      1
+    REQ-<id> <how it is proven, one line>   0/1     1     0         2     1      0
+    total                                   1/3     3     1         5     1      1
 
   Artifacts
     spec  <docs-root>/specs/epic-NN-<slug>/wave-NN-<slug>.spec.md
@@ -96,5 +98,5 @@ Do you approve this design? Reply "approved" or "yes".
 show tests <req> · explain <decision> · show ownership
 ```
 
-Card: `bash <plugin-root>/scripts/card.sh step2 <spec.md>` renders it whole; no stdin. A card, page or replay put for approval is its verb's print; one drawn by hand is marked a mock-up and approves nothing. On the person's reply, run `session-poker.sh approve step2`, which the gate asks of every commit at Step 3.
+Card: `bash <plugin-root>/scripts/card.sh step2 <spec.md>` renders it whole; no stdin. A card, page or replay put for approval is its verb's print; one drawn by hand is marked a mock-up and approves nothing. When the person approves it, run `session-poker.sh approve step2`, which the gate asks of every commit at Step 3.
 

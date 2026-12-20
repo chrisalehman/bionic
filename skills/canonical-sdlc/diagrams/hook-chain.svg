@@ -81,8 +81,8 @@
   <text class="hook-entry" data-event="PreToolUse" data-matcher="Bash" data-guard="" data-hook="bash-walls.sh" x="300" y="430" font-size="9.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#2b3138"><tspan fill="#8b949e">plugin</tspan> PreToolUse · Bash</text>
   <rect x="566" y="419" width="126" height="20" rx="4" fill="#fef3f2" stroke="#b42318" stroke-width="1.2"/>
   <text x="629" y="433" font-size="10" font-weight="600" fill="#b42318" text-anchor="middle">BLOCK · exit 2</text>
-  <text x="706" y="428" font-size="10.5" fill="#3a424c">One process for every Bash call: the push-to-main and destructive-database guards, the farm-out wall, the suite budget a</text>
-  <text x="706" y="444" font-size="10.5" fill="#3a424c">brief declared, and the commit wall, whose ladder is below. Their verdicts fold by one rule: any block is a block, all</text>
+  <text x="706" y="428" font-size="10.5" fill="#3a424c">One process for every Bash call: the push-to-main and destructive-database guards, the farm-out wall, the one test door,</text>
+  <text x="706" y="444" font-size="10.5" fill="#3a424c">and the commit wall, whose ladder is below. Their verdicts fold by one rule: any block is a block, all</text>
   <text x="706" y="460" font-size="10.5" fill="#3a424c">reasons print. The commit wall fires only on a real git commit segment (quote-aware).</text>
 
   <!-- 4 · canonical-sdlc-governing-skill.sh -->
@@ -105,7 +105,7 @@
   <rect x="566" y="543" width="126" height="20" rx="4" fill="#fef3f2" stroke="#b42318" stroke-width="1.2"/>
   <text x="629" y="557" font-size="10" font-weight="600" fill="#b42318" text-anchor="middle">BLOCK · exit 2</text>
   <text x="706" y="552" font-size="10.5" fill="#3a424c">A dispatch with no this-session environment attestation or no live Patrol, or whose brief breaks its contract: no single</text>
-  <text x="706" y="568" font-size="10.5" fill="#3a424c">Expected artifact: path, no Files:, Suites: or Re-executes:, or a reader whose Questions: is not the set its rigor deals. It also</text>
+  <text x="706" y="568" font-size="10.5" fill="#3a424c">Expected artifact: path, no Files:, or a reader whose Questions: is not the set its rigor deals. It also</text>
   <text x="706" y="584" font-size="10.5" fill="#3a424c">writes the session roster row a launch is judged by.</text>
 
   <!-- 6 · execution-recorder.sh -->

@@ -267,7 +267,7 @@ s8_fixture() {  # -> a git project, on main, with a delivered row whose tree tou
     roster_header
     roster_row_fixture status=identified session="$SID" name=s8-writer agent_id="$AID" \
       deliverable=.bionic/docs/record/s8.md launched_at=2026-09-01T00:00:00Z \
-      subagent_type=bionic:implementor files=declared/ suites_allowed=none suites_source=declared \
+      subagent_type=bionic:implementor files=declared/ \
       tool_use_id=toolu_S8
   } > "$d/.bionic/tmp/roster-$SID.state"
   mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8.md"
@@ -319,7 +319,7 @@ s8f_fixture() {  # <files= value> -> a project whose delivered tree touched only
     roster_header
     roster_row_fixture status=identified session="$SID" name=s8f-writer agent_id="$AID" \
       deliverable=.bionic/docs/record/s8f.md launched_at=2026-09-01T00:00:00Z \
-      subagent_type=bionic:implementor files="$1" suites_allowed=none suites_source=declared \
+      subagent_type=bionic:implementor files="$1" \
       tool_use_id=toolu_S8F
   } > "$d/.bionic/tmp/roster-$SID.state"
   mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8f.md"
@@ -353,7 +353,7 @@ s8g_fixture() {  # <base recorded: yes or empty> -> a project whose writer's tre
   seal_fixture "$p" "$l"
   { roster_header
     roster_row_fixture status=identified session="$SID" name=s8g-writer agent_id="$AID" deliverable=.bionic/docs/record/s8g.md \
-      launched_at=2026-09-01T00:00:00Z subagent_type=bionic:implementor files=declared/ suites_allowed=none suites_source=declared tool_use_id=toolu_S8G
+      launched_at=2026-09-01T00:00:00Z subagent_type=bionic:implementor files=declared/ tool_use_id=toolu_S8G
   } > "$d/.bionic/tmp/roster-$SID.state"
   mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8g.md"
   printf '%s' "$d"
@@ -478,19 +478,6 @@ expect_contains "9r: …free=0" "|free=0|" "$S9_LEDG"
 expect_absent "9s: …and the wall refuses no fill" "ready with room:" "$(reason_of)"
 expect_contains "9t: the same fixture with room records state=ok (9q discriminates)" "|state=ok|" \
   "$S9_LED0"
-# A whole-run row waits on its run while one holds the working checkout, so it is not idle then; a build row still is.
-S9_GW="$(cd "$(mktemp -d)" && pwd -P)/gate"; cp -R "$STOP_GATE" "$S9_GW"
-S9_DW="$(s9_fixture '| T15 | 4 | test | the point · point | — | — | 15m | REQ-x | — | pending | — |' wave/09-fixture)"
-printf 'key=tests/run.sh\nkind=whole\nwho=fixture:regression\ntree=%s\nasked=1000\nholder=%s:%s\n' "$S9_DW" $$ \
-  "$(bash -c '. "$1/payload/scripts/lib/slots.sh" && _slots_since "$2"' _ "$BIONIC_SCRIPTS_DIR" $$)" > "$S9_GW/requests/1"
-S9_TXW="$(mktemp)"; s9_transcript "$S9_TXW"
-BIONIC_GATE_DIR="$S9_GW" s7_fire "$S9_DW" "$S9_TXW"
-S9_LEDW="$(stop_led "$S9_DW/.bionic/docs/record/wave-09-fixture")"
-rm -f "$S9_GW/requests/1"; BIONIC_GATE_DIR="$S9_GW" s7_fire "$S9_DW" "$S9_TXW"
-s9_ri() { sed -E 's/.*(\|ready=[^|]*\|).*(\|idle=[^|]*\|).*/\1\2/'; }
-expect_eq "9i: AC-13.2 with a whole request open on the working checkout the point is ready and not idle; with none it is idle (open~closed)" \
-  "|ready=T13,T14,T15||idle=T13,T14|~|ready=T13,T14,T15||idle=T13,T14,T15|" \
-  "$(printf '%s' "$S9_LEDW" | s9_ri)~$(stop_led "$S9_DW/.bionic/docs/record/wave-09-fixture" | tail -1 | s9_ri)"
 unset BIONIC_PRESSURE_RING BIONIC_NOW_EPOCH
 
 section "PERSON: a refusal only the person can act on reaches the person, alone and beside a duty at the same turn end"
@@ -678,9 +665,9 @@ LO3_PAGE="$(grep -F 'The kinds, the person' "$BIONIC_SKILLS_DIR/canonical-sdlc/d
 expect_contains "LO3 meta: the search finds a name that stands, the tick's scheduler" "poker/tick.sh" "$(lo3_find tick_schedule)"
 expect_eq "LO3 AC-26.2 no file holds the stand-down for the load, its hold test, its name or its words" "" \
   "$(lo3_find tick_load_standdown)$(lo3_find tick_load_held)$(lo3_find SD_LOAD_NAME)$(lo3_find 'stood down for the load')"
-expect_contains "LO3a meta: the composer's order reads STANDDOWN then RETURNED" " STANDDOWN RETURNED " "$LO3_ORDER"
+expect_contains "LO3a meta: the composer's order reads STANDDOWN, BREAK, then RETURNED" " STANDDOWN BREAK RETURNED " "$LO3_ORDER"
 expect_absent "LO3b …and ranks no kind LOAD" " LOAD " "$LO3_ORDER"
-expect_contains "LO3c meta: the dispatch page lists the kinds, STANDDOWN then RETURNED" "STANDDOWN, RETURNED," "$LO3_PAGE"
+expect_contains "LO3c meta: the dispatch page lists the kinds, STANDDOWN, BREAK, then RETURNED" "STANDDOWN, BREAK, RETURNED," "$LO3_PAGE"
 expect_absent "LO3d …and lists no kind LOAD" " LOAD," "$LO3_PAGE"
 
 section "UB: unbound means no run — two plans, two sessions, the real Stop per session (wave-23-fixit-1810, REQ-1, AC-1.1/AC-1.2)"

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — shard 7, the second part of shard 5: §STANDING, §CLEAR-YES, §SILENT, §AGAIN-ASK,
-# §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §QUEUE-STATUS, §DIAGNOSE,
+# Tests for hooks/session-poker.sh — shard 7, the second part of shard 5: §STANDING, §ACT-USAGE, §AGAIN-ASK,
+# §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §QUEUE-STATUS, §DIAGNOSE,
 # §LOOP-STOP. Its setup is tests/session-poker-5.prelude.sh, shared with session-poker-5.test.sh.
 
 set -uo pipefail
@@ -14,108 +14,51 @@ section "§STANDING: instruct records a standing instruction, its words, as one 
 RST="$(make_repo standing)"; STG_P="$(s34_plan "$RST" 4)"
 ST_LOG="$(run_log "$STG_P")"
 st_ev() { /usr/bin/grep -c '|ev=instruct|' "$ST_LOG" 2>/dev/null; }
-said_as typed "$RST" 'thanks'
-spoke "$RST" instruct; ST_Q="$RC|$(st_ev)"
+poke "$RST" instruct; ST_Q="$RC|$(st_ev)"
 expect_eq "ST-0 instruct with no words is its usage error (exit 2): no instruct event" "2|0" "$ST_Q"
-spoke "$RST" instruct push as the named account only
+poke "$RST" instruct push as the named account only
 expect_eq "ST-1 the words passed are given (exit 0): one instruct event, I1, carrying them" "0|1" \
   "$RC|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I1|said=push as the named account only|' "$ST_LOG")"
-spoke "$RST" instruct 'keep each reply under ten lines'
+poke "$RST" instruct 'keep each reply under ten lines'
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
 poke "$RST" instruct dispose I2 file --by D2
 expect_eq "ST-5 a disposal takes no --by (exit 2)" "2" "$RC"
-spoke "$RST" instruct 'go on | stop'
+poke "$RST" instruct 'go on | stop'
 expect_eq "ST-8 instruct takes words holding a bar, as ¦" "0|1" "$RC|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")"
 
-section "§CLEAR-YES: an act hard to undo is taken on the person's latest message stating it, or on a yes to the one question it opens; any other message takes none"
-# fails-when: end or check-from is taken on "thanks, looks good", "don't end the run" or "should we end the run?"; the
-# refusal puts no question, or a second one for the same act; the answer its question states is not taken; a stated
-# wording opens a question; an act's event names a message that neither states nor answers it; one message drives the
-# act twice.
-RCY="$(made_repo clear-yes)"; CYP="$(s34_plan "$RCY" 4)"; CYL="$(run_log "$CYP")"; git -C "$RCY" branch wave/01-fixture
-cy_n() { /usr/bin/grep -c "$1" "$CYL" || :; }
-cy_acts() { cy_n '|ev=abandon|\||ev=approval|key=judge|'; }
-cy_yes() { case "$1" in yes|*': yes') echo yes ;; esac; }  # <reply> -> yes when it is a plain yes, or one by the ask's name
-cy_id() { printf '30000000-0000-4000-8000-%012d' "$SAID_N"; }  # the id said_as gave the last message
-# cy_reply -> the reply the last refusal's question states last: a plain yes, or yes by the ask's name
-cy_reply() { printf '%s\n' "$OUT" | sed -n 's/.*"\([^"]*\)"\. On their reply.*/\1/p'; }
-CY_OUT=""; CY_RC=""; cy() { spoke "$RCY" "$@"; CY_OUT="$CY_OUT$OUT"$'\n'; CY_RC="$CY_RC$RC "; }
-said_as typed "$RCY" 'thanks, looks good'
-cy end; cy check-from
-expect_eq "CY-1 AC-5.1 end and check-from on \"thanks, looks good\" are each refused (exit 1), and no act is written" \
-  "1 1 |0" "$CY_RC|$(cy_acts)"
-CY_Q=""; for q in 'End the run of wave-01-fixture.plan.md?' 'Judge every landing and the release check from '; do
-  CY_Q="$CY_Q$(printf '%s\n' "$CY_OUT" | /usr/bin/grep -c "Ask them: $q.*yes\"\. On their reply")"; done
-expect_eq "CY-2 AC-5.2 …each refusal puts one question stating its act, which a yes answers" "11" "$CY_Q"
-said_as typed "$RCY" "don't end the run"; spoke "$RCY" end; CY_D="$RC"; said_as typed "$RCY" 'should we end the run?'; spoke "$RCY" end
-expect_eq "CY-3 AC-5.4 \"don't end the run\" and \"should we end the run?\" end nothing (exit 1 each), the act asked once" \
-  "1 1|1|0" "$CY_D $RC|$(cy_n '|ev=ask|key=act:end|')|$(cy_n '|ev=abandon|')"
-spoke "$RCY" check-from; CY_A="$(cy_reply)"; SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RCY" "$CY_A"; CY_ID="$(cy_id)"
-spoke "$RCY" check-from
-expect_eq "CY-4 AC-5.2 AC-5.5 the answer its question states, typed after it, moves the judge (exit 0): the approval and the ask's close name that message" \
-  "yes|0|1|1" "$(cy_yes "$CY_A")|$RC|$(cy_n "|ev=approval|key=judge|.*|message=$CY_ID|session=$SID|")|$(cy_n "|ev=ask|key=act:judge-.*reply=check-from|message=$CY_ID|")"
-said_as typed "$RCY" 'check from here'; CY_ID="$(cy_id)"; CY_OUT=""; CY_RC=""; cy check-from
-expect_eq "CY-5 AC-5.3 AC-5.5 \"check from here\" moves the judge (exit 0) with no question, the approval naming the message" \
-  "0 |1|0" "$CY_RC|$(cy_n "|ev=approval|key=judge|.*|said=check from here|message=$CY_ID|session=$SID|")|$(printf '%s' "$CY_OUT" | /usr/bin/grep -c 'Ask them')"
-spoke "$RCY" check-from
-expect_eq "CY-6 …the message used, the same act run again is asked (exit 1), and the judge moved twice, once a message" "1|2" "$RC|$(cy_n '|ev=approval|key=judge|')"
-said_as typed "$RCY" 'End the run.'; CY_ID="$(cy_id)"; spoke "$RCY" end
-expect_eq "CY-9 AC-5.3 \"End the run.\" ends it (exit 0): the hand end and the abandon each name the message" "0|1|1" \
-  "$RC|$(cy_n "|ev=hand|what=end|.*message=$CY_ID|session=$SID|.*why=End the run.|")|$(cy_n "|ev=abandon|said=End the run.|message=$CY_ID|session=$SID|")"
+section "§ACT-USAGE: an act passed words it takes none of is its usage error"
+# fails-when: end, instruct lift or check-from takes words it does not read, so a sentence passed after it is not refused.
+RCY="$(made_repo act-usage)"; s34_plan "$RCY" 4 >/dev/null; git -C "$RCY" branch wave/01-fixture
 CY_U=""; for a in 'end words' 'instruct lift I1 words'; do
   # shellcheck disable=SC2086  # each case's words split as the verb's operands
-  spoke "$RCY" $a; CY_U="$CY_U$RC "; done
-spoke "$RCY" check-from 'the person said so'; CY_U="$CY_U$RC "
+  poke "$RCY" $a; CY_U="$CY_U$RC "; done
+poke "$RCY" check-from 'the person said so'; CY_U="$CY_U$RC "
 expect_eq "CY-10 an act passed words it takes none of is its usage error (exit 2)" "2 2 2 " "$CY_U"
-RAN="$(made_repo act-unread)"; ANP="$(s34_plan "$RAN" 4)"; spoke "$RAN" end
-expect_eq "CY-11 with no transcript to read, end is refused (exit 1) saying no message was read, and no end is written" "1|1|0" \
-  "$RC|$(outg -c 'no message the person typed')|$(/usr/bin/grep -c '|ev=abandon|' "$(run_log "$ANP")")"
 
-section "§SILENT: no verb that records an answer prints the person's words; an act hard to undo, on words stating none, asks without quoting them"
-# fails-when: a recorder, an act or a refusal prints the message it read on stdout or stderr; an act hard to undo on such
-# words is taken, or opens no ask.
-RSL="$(made_repo silent)"; SLP="$(s34_plan "$RSL" 4)"; SLL="$(run_log "$SLP")"; git -C "$RSL" branch wave/01-fixture
-LOG_AT=2026-01-01T10:00:00Z poke "$RSL" decisions put D1 'the first' --holds none --options 2
-SL_W='zebra-17 hold on, I do not understand'; SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RSL" "$SL_W"
-sl_asks() { /usr/bin/grep -c '|ev=ask|' "$SLL"; }
-SL_OUT=""; SL_RC=""; sl() { spoke "$RSL" "$@"; SL_OUT="$SL_OUT$OUT"; SL_RC="$SL_RC$RC "; }
-sl approve plan; sl approve D1; sl decisions rule D1; sl waive evidence; sl waive AC-1.1; sl reply; sl approve raise fix-cap --adds 5
-SL_A="$(sl_asks)"; SL_RC=""
-sl check-from; sl end; sl task-add T5 --drop; sl order lift-free words
-expect_eq "SL-1 check-from and end on it are refused (exit 1), each opening its ask; a drop and an order are done (exit 0); asks stood open before them" "1 1 0 0 |$((SL_A + 2))|yes" \
-  "$SL_RC|$(sl_asks)|$([ "$SL_A" -gt 0 ] && echo yes)"
-expect_eq "SL-2 the run's log holds the person's words, so the search below can find them" "yes" \
-  "$([ "$(/usr/bin/grep -c zebra-17 "$SLL")" -gt 0 ] && echo yes)"
-expect_eq "SL-3 …no line any answer's verb, act or refusal printed holds them" "0" "$(printf '%s\n' "$SL_OUT" | /usr/bin/grep -c zebra-17)"
-
-section "§AGAIN-ASK: a deferral carried a second time is an ask the Step 1 card opens and the person's reply answers"
-# fails-when: the card reads words from the requirements file's again: line, opens no ask, renders before the reply,
-# or leaves the ask open once the reply is read.
+section "§AGAIN-ASK: a deferral carried a second time is carried again by the requirements' again: line, which the step 1 approval names, and by no ask"
+# fails-when: the card renders a twice-carried deferral the requirements leave undisposed, refuses one an again: line
+# carries, opens an ask for it, or reads words from the again: line.
 RAG="$(make_repo again-ask)"; AGP="$(s34_plan "$RAG" 1)"; AGL="$(run_log "$AGP")"
 AGR="$RAG/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md"; mkdir -p "$RAG/.bionic/docs/record/w0"
 printf '## Deferrals\n\ndeferred: r/n.md#q-1 2 reach "t" stated="-" from=wz\n' > "$RAG/.bionic/docs/record/w0/continuation.md"
 ag_req() { printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '- Nothing.' '' \
   '## Requirements and acceptance criteria' '' '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' \
-  '- AC-1.1 the criterion. Fails when: it does not hold.' '' '## Inherited deferrals' '' "again: r/n.md#q-1${1:-}" > "$AGR"; }
-ag_req
-ag_card() { AG_OUT="$(cd "$RAG" && env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" BIONIC_NOW_EPOCH=1767261600 bash "$SP_SCR/card.sh" step1 "$AGR" 2>&1)"; AG_RC=$?; }
-ag_ask() { /usr/bin/grep -c "|ev=ask|key=again:r:n.md:q-1|$1" "$AGL" 2>/dev/null || :; }
-ag_card
-expect_eq "AG-1 the twice-carried deferral with no reply: the card refuses (exit 2), naming the ask and its answer, and opens it once" \
-  "2|1|1" "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again:r:n.md:q-1.*carry r/n.md#q-1 again')|$(ag_ask '.*answers=carry r/n.md#q-1 again')"
-ag_card
-expect_eq "AG-2 drawn again with no reply, still refused, the ask still the one round" "2|1" "$AG_RC|$(ag_ask '.*answers=')"
-said_as typed "$RAG" 'carry r/n.md#q-1 again'; ag_card
-expect_eq "AG-3 on the person's reply the card renders (exit 0) and closes the ask naming the message" "0|1" \
-  "$AG_RC|$(ag_ask '.*reply=card.sh step1|message=[0-9a-f-]*|')"
+  '- AC-1.1 the criterion. Fails when: it does not hold.' '' '## Inherited deferrals' '' "$1" > "$AGR"; }
+ag_card() { AG_OUT="$(cd "$RAG" && env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1767261600 bash "$SP_SCR/card.sh" step1 "$AGR" 2>&1)"; AG_RC=$?; }
+ag_req ''; ag_card
+expect_eq "AG-1 the twice-carried deferral left undisposed: the card refuses (exit 2), naming the again: line that carries it" \
+  "2|1" "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'carry it again (again: r/n.md#q-1)')"
+ag_req 'again: r/n.md#q-1'; ag_card
+expect_eq "AG-2 the again: line carries it: the card renders (exit 0), counting it carried" "0|1" \
+  "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c ' 1 carried')"
 [ "$AG_RC" = 0 ] || printf '%s\n' "$AG_OUT" | tail -3
-ag_req ' said="carry it"'; ag_card
+ag_req 'again: r/n.md#q-1 said="carry it"'; ag_card
 expect_eq "AG-4 an again: line holding words is no line of the shape: refused (exit 2), naming it as no disposal" "2|1|1" \
   "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again: r/n.md#q-1 said=')|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'a disposal names a deferral')"
 
 section "§STANDING-APPROVAL: an early yes is asked, recorded on the person's answer and lifted on it; a closed run's stands in no next run (REQ-2)"
-# fails-when: no reader of the answer (SA1b); every log read (SA5b); owed_standing answering with the kept state unusable,
+# fails-when: the approval written with no scope or cover (SA1c); every log read (SA5b); owed_standing answering with the kept state unusable,
 # or a key used twice listed twice. What an early yes covers is session-poker-3.test.sh §EARLY-YES.
 SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; SAL="$(run_log "$SAP")"
 ta_put "$SAP" "| T6 | 4 | build | deploy the web | approval:deploy-web | 30 | REQ-1 | web.sh | — |
@@ -123,17 +66,14 @@ ta_put "$SAP" "| T6 | 4 | build | deploy the web | approval:deploy-web | 30 | RE
 sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
 sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$SP_SCR/lib" "$1" | cut -f1,2${2:+,$2} | sed 's/@[0-9-]*//g' | tr '\t\n' ' ;'; }
 sa_put() { BIONIC_NOW_EPOCH=1767261720 poke "$SAR" standing "$@"; }
-sa_ap() { spoke "$SAR" approve "standing.$1"; }
-sa_ok() { said_as typed "$SAR" approved; sa_ap "$@"; }
-said_as typed "$SAR" 'Yes, let the deploy rows through.'; sa_put give 'approval:deploy-web'
+sa_ap() { poke "$SAR" approve "standing.$1"; }
+sa_put give 'approval:deploy-web'
 expect_eq "SA1 give asks, naming the approval and its task" "0|1" "$RC|$(sa_n '|key=approve:standing.1|.*|prompt=[^|]*approval deploy-web, which T6 waits on')"
-sa_ap 1; SA_B="$RC|$(outg -c 'no answer to approve:standing.1 yet')"
-expect_eq "SA1b a message that is no stated answer records nothing" "1|1|0" "$SA_B|$(sa_n '|ev=approval|key=standing')"
-sa_ok 1
-expect_eq "SA1c the answer after it records it, with its message" "0|1|standing.1 approval:deploy-web;" \
-  "$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=deploy-web:T6:[0-9.]*|said=approved|message=30000000-')|$(sa_reg "$SAP")"
-sa_put give 'approval:deploy-db'; sa_ok 2; sa_put lift 1; SA_L="$RC|$(sa_reg "$SAP")"
-sa_ok 1
+sa_ap 1
+expect_eq "SA1c approve standing.1, with no message to read, records it with its scope and what it covers" "0|1|standing.1 approval:deploy-web;" \
+  "$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=deploy-web:T6:[0-9.]*|v=')|$(sa_reg "$SAP")"
+sa_put give 'approval:deploy-db'; sa_ap 2; sa_put lift 1; SA_L="$RC|$(sa_reg "$SAP")"
+sa_ap 1
 expect_eq "SA5 lift asks; the reply ends it" "0|standing.1 approval:deploy-web;standing.2 approval:deploy-db;|0|1|standing.2 approval:deploy-db;" \
   "$SA_L|$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|lifted=1|')|$(sa_reg "$SAP")"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" owed_open approve:deploy-web t r' _ "$SP_SCR/lib" "$SAR" "$SAP" "$SID"
@@ -158,23 +98,21 @@ rs_n() { /usr/bin/grep -c "$1" "$RSL" || true; }
 rs_dump() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$RS_LIB" "$1"; }  # <plan> -> the standing answer, in a fresh process
 ta_put "$RSP" '| T6 | 4 | build | deploy the web | approval:deploy-web | 30 | REQ-1 | web.sh | — |'
 BIONIC_NOW_EPOCH=1767261720 poke "$RSR" standing give 'approval:deploy-web'
-said_as typed "$RSR" approved; spoke "$RSR" approve standing.1
-expect_eq "SA-RS the approval exits 0 and is in the log" "0|1" "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=[^|]*|said=approved|')"
+poke "$RSR" approve standing.1
+expect_eq "SA-RS the approval exits 0 and is in the log" "0|1" "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-web|covers=[^|]*|')"
 expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 approval:deploy-web;" \
   "$(rs_dump "$RSP" | tail -n 1 | cut -f1,2 | tr '\t\n' ' ;')"
 
 # SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the
-# line it read, so the zero is read through an extractor that found the line. The waiver is the stated answer to its ask.
-spoke "$RSR" waive adversarial; SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RSR" waive
-spoke "$RSR" waive adversarial; RS_W="$RC"; RS_WOUT="$OUT"
-SAID_AT=2099-01-01T00:00:01.000Z said_as typed "$RSR" "drop${RS_B}T5"
-spoke "$RSR" task-add T5 --drop; RS_D="$RC"
+# line it read, so the zero is read through an extractor that found the line. The waiver's value is its why.
+poke "$RSR" waive adversarial --why "a why${RS_B}with a byte"; RS_W="$RC"; RS_WOUT="$OUT"
+poke "$RSR" task-add T5 --drop --why "drop${RS_B}T5"; RS_D="$RC"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need line.sh line_hand_event && line_hand_event "$2" amend "$3"' _ "$RS_LIB" "$RSP" "an amend${RS_B}for a reason"; RS_H="$?"
 bash -c '. "$1/proof.sh" >/dev/null 2>&1; proof_finding_event "$2" "ref=rec#1" to=defer "title=$3"' _ "$RS_LIB" "$RSP" "A title${RS_B}of a finding"; RS_F="$?"
 expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the finding" "0 0 0 0" "$RS_W $RS_D $RS_H $RS_F"
 [ "$RS_W" = 0 ] || printf '%s\n' "$RS_WOUT" | head -3
 expect_eq "SA-RS2b …and each is in the log with a space where the byte was: waiver, drop, hand act, finding" "1 1 1 1" \
-  "$(rs_n '|ev=waiver|question=adversarial|.*|said=waive|') $(rs_n '|ev=drop|row=T5|why=drop T5|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
+  "$(rs_n '|ev=waiver|question=adversarial|.*|why=a why with a byte|') $(rs_n '|ev=drop|row=T5|why=drop T5|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
 expect_eq "SA-RS2c …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
@@ -195,6 +133,51 @@ backdate "$AV_RF" 7200; av_pass
 expect_eq "AV-3 …its files past the sweep's window, the session dead: GONE T4" "2|1" "$AV_N"
 AV_RC=0; bash -c '. "$1/patrol.sh" && patrol_rows_orphan "$2"' _ "$SP_SCR/lib" "$RAV/none.plan.md" || AV_RC=$?
 expect_eq "AV-4 the orphan reader over a plan it cannot read exits 2, never none" "2" "$AV_RC"
+unbound
+
+section "§STATE: one function gives a task's state; a finished check task waits on proven, said and owed nothing while the follower runs, and owed once, naming the task, the event and the act, when nothing brings it; the situation report reads the wait (REQ-15 AC-15.1, AC-15.2)"
+# FIXTURE FIDELITY: the check row made active by a dispatch of an earlier session, as §ACTIVE's; the follower's lock
+# held by lib/line.sh's own `_line_take` in a live process; no test command at the head, so no follower can start.
+# fails-when: units_state names another state for a row (SS-1); the finished check task, on no roster, is owed as gone
+# or not landed while the follower runs (SS-2), a review read while code still moves is owed (SS-2c), or the sheet
+# calls the check task building (SS-3); nothing is owed once the
+# follower is gone, or the alert names no event or act (SS-4).
+bound 180
+RSS="$(made_repo task-state)"; new_roster "$RSS"; SS_D=".bionic/docs/record/wave-01-fixture"
+SS_P="$(wave_plan_at "$RSS" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
+  "| T6 | 5 | test | the check | — | — | 30 | REQ-x | $SS_D/T6.md | pending |" \
+  "| T7 | 5 | doc | the notes | — | T6 | 30 | REQ-x | $SS_D/T7.md | pending |" \
+  "| T8 | 4 | build | the gone | — | — | 30 | REQ-x | c.sh | pending |" \
+  "| T9 | 6 | review | the review · questions: adversarial | — | — | 30 | REQ-x | $SS_D/T9.md | pending |" \
+  "| T10 | 4 | build | the code still moving | — | — | 30 | REQ-x | d.sh | pending |")"
+SS_LOG="$(plan_fixture_log "$SS_P")"; mkdir -p "$RSS/$SS_D"; echo checked > "$RSS/$SS_D/T6.md"; echo read > "$RSS/$SS_D/T9.md"
+printf 'run/v1|ev=dispatch|row=%s|name=w-%s|session=%s|at=2026-10-04T01:00:00Z\n' T6 chk "$AV_OLD" T9 crit "$AV_OLD" >> "$SS_LOG"
+printf 'run/v1|ev=drop|row=T8|why=drop T8|at=2026-10-04T01:01:00Z\n' >> "$SS_LOG"
+seal_fixture "$SS_P" "$SS_LOG"
+SS_ST="$(bash -c '. "$1/units.sh" && for r in T6 T7 T8 T9 T10; do printf "%s=%s;" "$r" "$(units_state "$2" "$r")"; done' _ "$SP_SCR/lib" "$SS_P" 2>&1)"
+expect_regex "SS-1 the one state: the check task with its record waits on proven, the notes pending, the dropped one done, the read review waits on its cover, the build pending" \
+  '^T6=waiting proven;T7=pending;T8=done;T9=waiting cover( adversarial)?;T10=pending;$' "$SS_ST"
+SS_LOCK="$(bash -c '. "$1/follow.sh" && _follow_lock "$(line_record "$2")"' _ "$SP_SCR/lib" "$SS_P")"
+bash -c '. "$1/line.sh" && _line_me && _line_take "$2" follow && exec sleep 900' _ "$SP_SCR/lib" "$SS_LOCK" >/dev/null 2>&1 &
+SS_HOLD=$!
+expect_true "SS-2-pre the follower's lock is held" bash -c 'for i in $(seq 50); do [ -s "$1/holder" ] && exit 0; sleep 0.2; done; exit 1' _ "$SS_LOCK"
+forget_digest "$RSS"; poke "$RSS" tick
+expect_nonempty "SS-2-run the tick printed its decision line (the extractor reads real output)" "$(outg '^poker-tick/v1|')"
+expect_eq "SS-2 the follower runs: T6 is said waiting on proven, and neither not landed nor gone" "1|0" \
+  "$(outg -c '^poker: WAITING T6 on proven — on no roster')|$(outg -c -e 'NOT-LANDED T6' -e 'GONE T6')"
+expect_eq "SS-2c AC-15.3 the review open while the code still moves is said waiting on its cover, never not landed" "1|0" \
+  "$(outg -c '^poker: WAITING T9 on cover')|$(outg -c -e 'NOT-LANDED T9' -e 'GONE T9')"
+[ "$(outg -c '^poker: WAITING T6 on proven')" = 1 ] || show_out 30
+forget_digest "$RSS"; poke "$RSS" tick --watch
+expect_eq "SS-2b …and the pass wakes on nothing naming it" "0" "$(outg -c '^bionic watch: .*T6')"
+poke "$RSS" sitrep "$SS_P"
+expect_contains "SS-3 AC-15.1 the situation report reads the finished check task waiting on proven" "id=T6 step=5 state=running desc=the check note=waiting on proven" "$OUT"
+kill "$SS_HOLD" 2>/dev/null; wait "$SS_HOLD" 2>/dev/null
+forget_digest "$RSS"; BIONIC_WATCH_KEYS=1 poke "$RSS" tick --watch
+expect_eq "SS-4 AC-15.2 the follower gone and none can start: one alert names T6, proven and the act, keyed on the event" \
+  "1|1" "$(outg -c '^bionic watch: NOT-LANDED T6 - see where the follower stands (session-poker.sh regression-run); at a red, the fix owed')|$(outg -c 'NOT-LANDED:T6@proven')"
+expect_eq "SS-4b …and T6 is not called gone" "0" "$(outg -c 'GONE T6')"
+[ "$(outg -c 'NOT-LANDED:T6@proven')" = 1 ] || show_out 6
 unbound
 
 section "§CYCLE: a dependency cycle among open rows is a close that could not be forecast, the same on the sheet, the card, the tick and the decision wait line, and the card refuses a sheet that says no task is open while tasks are left (REQ-27 AC-27.1, AC-27.2, AC-27.3)"
@@ -336,7 +319,6 @@ qs_ready() { qs_ev ready "row=$1" "name=wx-$1" "commit=$QS_C" "branch=wt/$1" "tr
 qs_ready T1; qs_ev published row=T1 "commit=$QS_C" kind=queue by=orchestrator why=x
 qs_ready T2; qs_ready T3; qs_ready T4
 qs_ev candidate row=T2 "base=$QS_C" "commit=$QS_C" tree=/x/L suites=a.test.sh,b.test.sh,c.test.sh
-qs_ev verdict row=T2 "commit=$QS_C" suite=a.test.sh result=green log=-
 qs_line() { forget_digest "$RQS"; poke "$RQS" sitrep "$QS_PLAN" --line; QS_LINE="$OUT"; QS_RC="$RC"; poke "$RQS" sitrep "$QS_PLAN"; QS_SHEET="$OUT"; }
 qs_line
 expect_eq "QS-0 precondition: --line prints the status and exits 0" "0|1" "$QS_RC|$(printf '%s\n' "$QS_LINE" | /usr/bin/grep -c '^[0-9]* of [0-9]* tasks · owed: ')"
@@ -347,7 +329,7 @@ qs_nocl() { sed 's/ · close [^·]* · / · close · /'; }  # the close is a clo
 expect_eq "QS-2 the tick's status line is --line's, byte for byte, but for the close's clock minute" "poker: sitrep $(printf '%s\n' "$QS_LINE" | qs_nocl)" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: sitrep ' | qs_nocl)"
 expect_eq "QS-3 the sheet words the same three rows: the first in its landing, the others queued behind the one before" \
-  "T2 in its landing, 1 of 3 suites green|T3 queued behind 4/2|T4 queued behind 4/3" \
+  "T2 in its landing|T3 queued behind 4/2|T4 queued behind 4/3" \
   "$(printf '%s\n' "$QS_SHEET" | sed -n 's/^task: id=\(T[234]\) .* note=\(.*\)$/\1 \2/p' | paste -sd'|' -)"
 qs_ev published row=T2 "commit=$QS_C" kind=queue by=orchestrator why=x
 qs_line
@@ -434,14 +416,14 @@ unbound
 section "§LOOP-STOP: past the cap of three passes a question takes no diagnosis and no fix, its waive ask opens once with two answers, and the rest of the run carries on"
 # FIXTURE FIDELITY: §59's world at Step 4 and the reviewer w-crit dealt adversarial; each
 # adversarial reading registered by proof-add, the structure reading planted; the real verbs, the stub claude above and
-# replies typed into the session's record; the commit wall's and the release card's openers called with their operands.
+# the person's choices given on the command; the commit wall's and the release card's openers called with their operands.
 # fails-when: the cap is under three, so the second diagnosis is refused (LS-1b); a fourth diagnosis is taken (LS-2); the failed reading past the cap opens no ask, a
 # second, or one without both answers, the diagnosis or the finding (LS-3); a diagnosis or a fix of the question is
 # taken before the reply (LS-4, LS-5); a refusal or another opener opens a second round (LS-6); the stop holds a fix of
 # another question (LS-7); a further failed reading closes the open round unanswered and puts it again (LS-7b, LS-7c);
 # another pass admits no diagnosis, or two (LS-8, LS-9); a refusal after the person's answer puts the ask again for a
 # reading registered before that answer (LS-8a3, LS-9, LS-14); the ask does not open again at the next failure (LS-11,
-# LS-15); a waive answer admits a diagnosis (LS-12); another pass is taken as a waiver, or waive is not (LS-8a, LS-13);
+# LS-15); a diagnosis with no another-pass is admitted past the cap (LS-12); waive is not taken (LS-13);
 # a refusal after the waiver does not say the question is waived (LS-14b, LS-14c); a typed rating's fix is born (LS-5c).
 bound 300
 . "$(dirname "$0")/lib/fixed-reading.sh"
@@ -459,7 +441,7 @@ ls_read() {  # <n> <from> <to> -> OUT, RC: the n-th adversarial reading, failed 
   poke "$RLS" proof-add review "$(ls_rec "$1")" --question adversarial --reader w-crit
 }
 ls_add() { ta_add "$RLS" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "$2" --born "$3"; }
-ls_diag() { spoke "$RLS" diagnose adversarial 'the writers share one error path' --cause 'each writer drops its own error' \
+ls_diag() { poke "$RLS" diagnose "$@" adversarial 'the writers share one error path' --cause 'each writer drops its own error' \
   --belongs 'lib/f.sh' --missed 'each fix read one writer' --adds 20; }
 ls_diags() { ls_log | /usr/bin/grep -c '|ev=ruling|.*|by=diagnosis|' || :; }
 ls_born() { ls_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
@@ -495,7 +477,6 @@ expect_contains "LS-3c …its question names the diagnosis" "$LS_D1" "$LS_OPEN"
 expect_contains "LS-3d …and the open finding" "$(ls_rec 5)#1" "$LS_OPEN"
 LS_P1="$(ls_prompt)"
 expect_contains "LS-3e …its open round's text names the reading it was put for" "failed again at $(ls_rec 5)," "$LS_P1"
-SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RLS" 'carry on'
 : > "$OP_DIR/count"; ls_diag
 expect_eq "LS-4 AC-5.6 before the reply a diagnosis is refused (exit 1): no opinion asked, three diagnoses, the ask unchanged" "1|0|3|1" \
   "$RC|$(op_count)|$(ls_diags)|$(ls_cap_opens)"
@@ -524,19 +505,14 @@ expect_eq "LS-7b AC-5.6 one more failed reading while the round at the cap is op
 expect_eq "LS-7c …its text the one first put" "$LS_P1" "$(ls_prompt)"
 expect_contains "LS-7d …while the reading's own finding stands open where the tick and the release check read findings" \
   "$(ls_rec 6)#1" "$(bash -c '. "$1/proof.sh" || exit 1; proof_findings_standing "$2" "$3"' _ "$SP_SCR/lib" "$PLS" "$RLS" | awk '{ print $1 }')"
-SAID_AT=2030-01-01T00:00:30.000Z said_as typed "$RLS" 'another pass'; LS_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"
 ls_waivers() { ls_log | /usr/bin/grep -c '|ev=waiver|question=adversarial|' || :; }
-spoke "$RLS" waive adversarial
-expect_eq "LS-8a the person's another pass waives nothing: waive is refused (exit 1), no waiver event, the round open with both answers" \
-  "1|0|another pass;waive" "$RC|$(ls_waivers)|$(ls_answers)"
-expect_contains "LS-8a2 …naming the verb that acts on it" "session-poker.sh diagnose adversarial" "$OUT"
 ls_add T35 lib/f1.sh "$(ls_rec 6)#1"
-expect_eq "LS-8a3 after the another pass, a fix of the newer reading's finding is refused (exit 1) before the diagnosis and opens no round: the one, open, its answers kept" \
+expect_eq "LS-8a3 a fix of the newer reading's finding is refused (exit 1) before the diagnosis and opens no round: the one, open, its answers kept" \
   "1|0|1|another pass;waive" "$RC|$(ls_born T35)|$(ls_cap_opens)|$(ls_answers)"
-: > "$OP_DIR/count"; ls_diag
-expect_eq "LS-8 the person's another pass admits the diagnosis (exit 0), asked of the second opinion once" "0|1|4" "$RC|$(op_count)|$(ls_diags)"
-expect_eq "LS-8b …and closes the round by the diagnosis, naming the message" "1" \
-  "$(ls_log | /usr/bin/grep -c "|ev=ask|key=waive:adversarial|.*|reply=diagnose|message=$LS_M" || :)"
+: > "$OP_DIR/count"; ls_diag another-pass
+expect_eq "LS-8 the person's another pass, diagnose another-pass, admits the diagnosis (exit 0), asked of the second opinion once" "0|1|4" "$RC|$(op_count)|$(ls_diags)"
+expect_eq "LS-8b …and closes the round by the diagnosis" "1" \
+  "$(ls_log | /usr/bin/grep -cE '\|ev=ask\|key=waive:adversarial\|(.*\|)?reply=diagnose(\||$)' || :)"
 ls_diag
 expect_eq "LS-9 another pass admits one diagnosis and no more: the next is refused (exit 1), opening no round" "1|4|1|" \
   "$RC|$(ls_diags)|$(ls_cap_opens)|$(ls_answers)"
@@ -549,13 +525,12 @@ expect_eq "LS-11 the next failed reading, past the cap again, opens the ask at t
 LS_H="$(git -C "$LS_WT" rev-parse HEAD)"
 ( printf 'E\n' >> "$LS_WT/a.sh" && git -C "$LS_WT" commit -qam "landing E" ) >/dev/null 2>&1
 ls_read 8 "$LS_H" "$(git -C "$LS_WT" rev-parse HEAD)"; LS_RC="$RC"
-SAID_AT=2030-01-01T00:01:00.000Z said_as typed "$RLS" 'waive'
 ls_diag
-expect_eq "LS-12 one more failed reading registered (exit 0) before the reply, the person's waive admits no diagnosis (exit 1): the count stays, the round open" \
+expect_eq "LS-12 one more failed reading registered (exit 0) before the reply, a diagnosis with no another-pass is refused (exit 1): the count stays, the round open" \
   "0|1|4|2|another pass;waive" "$LS_RC|$RC|$(ls_diags)|$(ls_cap_opens)|$(ls_answers)"
 expect_contains "LS-12b …naming the verb that acts on it" "session-poker.sh waive adversarial" "$OUT"
-spoke "$RLS" waive adversarial
-expect_eq "LS-13 the same waive, unspent, waives the question (exit 0): one waiver event, the ask closed" "0|1|" \
+poke "$RLS" waive adversarial --why 'the person waives it'
+expect_eq "LS-13 waive with its why waives the question (exit 0): one waiver event, the ask closed" "0|1|" \
   "$RC|$(ls_waivers)|$(ls_answers)"
 : > "$OP_DIR/count"; ls_diag; LS_RC="$RC"; LS_OUT="$OUT"
 ls_add T34 lib/f1.sh "$(ls_rec 8)#1"

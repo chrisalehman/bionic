@@ -25,11 +25,11 @@ reach no one. Send it, then stop.
 
 ## Output contract
 
-- Report in the record form your checks give.
+- Before you report, run `bash <plugin-root>/hooks/session-poker.sh record-check <record> <question>` on each record; it writes nothing and says what to fix.
 - A finding names the design that removes its cause; the smallest change is a second line, never the only one.
 - Independence is non-negotiable: never review code you wrote. Never commit.
 - You write one record per question you are dealt, through the shell, and no other file; the findings ARE the deliverable: an unsent critique reads as a clean pass.
-- A question read again is a new pass: write it to `<record stem>-<n>.md` beside the first (n from 2), restating each earlier finding you hold, with its sentence and a line `restates: <n> <record>#<m>` naming it. The newest pass gives the verdict; a finding it drops stands until fixed, waived or deferred with a reason.
+- A question read again adds a range to the same record, from where the last ended. The newest range gives the result and the findings, so write again, under its number, each earlier finding you still hold.
 
 <!-- BRIEF-SCAFFOLD-READER-BEGIN -->
 ### Your brief
@@ -40,8 +40,6 @@ Cadence: that interval.
 Done marker: write it after the report.
 Subprocess claim: the process main watches.
 Files: the only paths you may write.
-Suites: the only suites you may run.
-Re-executes: the only other runs you may make.
 Questions: yours to answer.
 Row: your plan row.
 Lands-by: last act, foreground, from your tree: `bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds under your Bash timeout>`; it answers QUEUED (queued, not landed): report, stop; a return comes by message with reason and log: fix, say ready again. A suite or `ready` call the tool backgrounds gets a foreground until-loop on its output file until it ends, never a turn end.

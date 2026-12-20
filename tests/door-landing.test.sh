@@ -35,6 +35,8 @@
 #   §DIRTIED a release check planted at the release base that writes a line into the checkout it is handed is
 #            refused `check-dirtied` at the door, and the release-check verb at the head does not say it; with the
 #            door's dirtied arm cut out the piece is still refused, so the row pins the arm.
+#            A piece whose tree was changed before the check ran is refused the same way, named as changed after it was
+#            queued and not blamed on the check.
 #
 # Every repository is a real `git init` with real commits; the door is the tree under test's spawn-worktree.sh and
 # session-poker.sh with every variable that names the tree under test unset. Mutants are seds on a COPY of the
@@ -394,7 +396,7 @@ dl_check "$DP" "$DP_H0" "$(dl_head "$DP")" door-release
 expect_eq "(ps1) a head whose plugin.json version alone differs is refused (exit 1)" "1" "$DOOR_RC"
 expect_contains "(ps1b) …naming both versions" "version mismatch — CHANGELOG.md says " "$DOOR_OUT"
 expect_contains "(ps1c) …and the plugin's" "plugin.json says 0.0.1" "$DOOR_OUT"
-git -C "$DP" reset -q --hard "$DP_H0" && dl_lines 2000 >> "$DP/payload/scripts/lib/said.sh" && dl_commit "$DP" "two thousand characters of code"
+git -C "$DP" reset -q --hard "$DP_H0" && dl_lines 2000 >> "$DP/payload/scripts/lib/english.sh" && dl_commit "$DP" "two thousand characters of code"
 dl_check "$DP" "$DP_H0" "$(dl_head "$DP")" door-release
 expect_eq "(ps2) a head adding two thousand executable characters is refused (exit 1)" "1" "$DOOR_RC"
 expect_regex "(ps2b) …with the executable size line" 'release-check: size: executable [0-9]+/[0-9]+ · over ' "$DOOR_OUT"
@@ -416,7 +418,7 @@ DIRTY
 }
 dl_dirty_piece() {  # <root> -> DL_PD: the row T1's tree, one library line committed
   DL_PD="$(door_piece "$1" T1)" || return 1
-  printf 'door_dirtied() { :; }\n' >> "$DL_PD/payload/scripts/lib/said.sh"
+  printf 'door_dirtied() { :; }\n' >> "$DL_PD/payload/scripts/lib/english.sh"
   dl_commit "$DL_PD" "a library change under the dirtying check"
 }
 read -r DX DX_H0 <<EOF
@@ -434,6 +436,7 @@ expect_eq "(d1) the door: land --by-hand is refused (exit 2) and the working bra
 expect_contains "(d1b) …check-dirtied, by the declared check" "REFUSED reason=check-dirtied why=release-check" "$DX_OUT"
 expect_contains "(d1c) …naming the piece's file it changed" "piece_paths=CHANGELOG.md" "$DX_OUT"
 expect_contains "(d1d) …and the judge, the release base" "judged-by=${DX_H1:0:12}" "$DX_OUT"
+expect_contains "(d1e) …saying the declared check changed the piece's checkout" "changed the piece's checkout" "$DX_OUT"
 expect_eq "(d2) the plant lands nowhere: the record holds T1's ready line and no published one" "1 0" \
   "$(dl_record "$DX" | /usr/bin/grep -c '^run/v1|ev=ready|row=T1|') $(dl_record "$DX" | /usr/bin/grep -c '^run/v1|ev=published|row=T1|')"
 expect_eq "(d3) the check ran once, the judge's copy in a landing tree" "1 1" "$(dl_seen_judge "$DX")"
@@ -447,6 +450,18 @@ door_run "$DY" env 'DOOR_MUTANT=s|if \[ -n "$left" \]; then|if false; then|' bas
 expect_eq "(dm) MUTANT the door's dirtied arm cut out: the plant is not refused check-dirtied, and the branch moves" \
   "0 yes" "$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -c 'reason=check-dirtied') $([ "$(dl_head "$DY")" != "$DY_H1" ] && echo yes)"
 [ "$(dl_head "$DY")" != "$DY_H1" ] || printf '      the mutant said: %s\n' "$DOOR_OUT"
+
+# A writer that edits its tree while the piece is queued: the tree is changed before the check runs, and a check that
+# changes nothing is not blamed for it.
+read -r DQ DQ_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/dirtied-queued")
+EOF
+dl_dirty_piece "$DQ"
+door_run "$DQ" env 'DOOR_MUTANT=s|worktree_check_run |printf queued >> "$wt_abs/queued.txt"; worktree_check_run |' bash "$DL_DRIVER" "$DL_LIBDIR" "$DL_PD" "door fixture"
+DQ_OUT="$DOOR_OUT"
+expect_contains "(dq1) a tree changed before the check is refused check-dirtied, naming its path" "piece_paths=queued.txt" "$DQ_OUT"
+expect_contains "(dq2) …saying the piece's checkout changed after it was queued" "changed after it was queued" "$DQ_OUT"
+expect_eq "(dq2b) …and not blaming the declared check, as (d1e) does where the check wrote" "0" "$(printf '%s\n' "$DQ_OUT" | /usr/bin/grep -c "changed the piece's checkout")"
 
 _door_inside "$DX" && printf 'past the base\n' > "$DX/notes.txt" && dl_commit "$DX" "a commit past the release base"
 DX_H2="$(dl_head "$DX")"

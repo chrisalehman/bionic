@@ -20,8 +20,6 @@ mkdir -p "$OP_DIR" && printf '#!/bin/sh\necho ask >> "${0%%/*}/count"; cat "${0%
 op_reply() { printf '{"result": "%s"}\n' "$1" > "$OP_DIR/reply"; : > "$OP_DIR/count"; }  # <the reply's JSON, quotes escaped>
 op_count() { /usr/bin/grep -c . "$OP_DIR/count" 2>/dev/null || :; }
 op_reply '{\"ok\": true}'; PATH="$OP_DIR:$PATH"; export PATH
-# spoke <repo> <verb>... runs a verb that holds words as the person's, read from SAID_CFG.
-spoke() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$@"; }
 outg() { printf '%s\n' "$OUT" | /usr/bin/grep "$@"; }
 # bound <s> sets the poker's bound for a section; unbound puts the one before it back.
 bound() { BOUND_WAS="$POKE_BOUND"; POKE_BOUND="$1"; }; unbound() { POKE_BOUND="$BOUND_WAS"; }

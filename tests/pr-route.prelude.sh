@@ -3,6 +3,8 @@
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 . "$(dirname "$0")/lib/rehearsal.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/rehearsal.sh" >&2; exit 1; }
 [ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/world.sh" >&2; exit 1; }
+# A caller that set the root loaded no world.sh, so no store: a verb's asks go to the world's, never the machine's.
+export BIONIC_GATE_DIR="$WORLD_ROOT/gate"
 . "$(dirname "$0")/lib/run-log.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/run-log.sh" >&2; exit 1; }
 PRR_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 PRR_READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
@@ -10,12 +12,13 @@ PRR_URL1="https://example.invalid/pull/1"
 PRR_BASE="$(door_get)";PRR_BASE="${PRR_BASE% *}"
 awk 'NR == 1 { print; print "integration-branch: main"; next } { print }' "$PRR_BASE/$DOOR_PLAN_REL" > "$PRR_BASE/p.n" \
   && mv "$PRR_BASE/p.n" "$PRR_BASE/$DOOR_PLAN_REL"
-printf 'rehearsal_landed() { return 0; }\n' > "$PRR_BASE/payload/scripts/lib/said.sh" \
+# The row's work adds to english.sh and keeps what it holds: a function it is the one home of stays there for the landing's lint.
+printf 'rehearsal_landed() { return 0; }\n' >> "$PRR_BASE/payload/scripts/lib/english.sh" \
   && git -C "$PRR_BASE" add -A && git -C "$PRR_BASE" commit --quiet -m "the row's work"
 
 # The summary's first line is the request's title.
-PRR_TITLE="The fixture answers from said.sh"
-printf '# %s\n\n## Summary\n\nThe fixture'"'"'s one change.\n\n## What changed\n\n- said.sh answers.\n\n## Upgrade notes\n\nNone.\n' "$PRR_TITLE" \
+PRR_TITLE="The fixture answers from english.sh"
+printf '# %s\n\n## Summary\n\nThe fixture'"'"'s one change.\n\n## What changed\n\n- english.sh answers.\n\n## Upgrade notes\n\nNone.\n' "$PRR_TITLE" \
   > "$PRR_BASE/.bionic/docs/record/wave-x/pr-summary.md"
 
 # prr_set <base> <dir> -> <dir>/project a copy of <base>, <dir>/project.git its bare remote, <dir>/h the stand-in host: built once
@@ -35,14 +38,18 @@ prr_case() {
   bound_marker "$R" "$WORLD_SID" "$P"
 }
 prr_head() { git -C "$R" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
-prr_approve() {  # <head> -> the release approved at <head>, as the approve verb records it
-  bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved' _ "$PRR_LIB" "$P" "$1"
+# prr_approve <head> [<version>] -> <head> proven (`rh_prove`: the world's branch carries no suite) and the release of
+# <version>, the world's by default, approved at it, as release records it: release approves and leaves the machine
+# only on a proven version, and the approval names the version whose tag it lets the close make.
+prr_approve() {
+  rh_prove "$P" "$1" && bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved "version=$4"' \
+    _ "$PRR_LIB" "$P" "$1" "${2:-$DOOR_VERSION}"
 }
 prr_code() {  # -> one commit of code on the working branch: past an approval, it is no prose
-  printf 'rehearsal_landed() { return 0; }\n# %s\n' "$RANDOM" >> "$R/payload/scripts/lib/said.sh"
+  printf 'rehearsal_landed() { return 0; }\n# %s\n' "$RANDOM" >> "$R/payload/scripts/lib/english.sh"
   git -C "$R" add -A && git -C "$R" commit --quiet -m "a library change"
 }
-prr_publish() { door_run "$R" env PATH="$RH_GHPATH" bash "$DOOR_POKER" publish; }
+prr_publish() { door_run "$R" env PATH="$RH_GHPATH" bash "$DOOR_POKER" release "$DOOR_VERSION"; }
 prr_remote_heads() { git -C "$B" for-each-ref --format='%(refname:short)' refs/heads | paste -sd' ' -; }
 prr_gh_log() { cat "$HD/bin/gh.log" 2>/dev/null; }
 prr_pr_events() { /usr/bin/grep -c '|ev=published|part=pr|' "$L" 2>/dev/null | tr -d ' '; }

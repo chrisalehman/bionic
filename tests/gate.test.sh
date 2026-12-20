@@ -27,11 +27,7 @@ kill_tree() {
   for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
   kill -KILL "$1" 2>/dev/null
 }
-cleanup() {
-  local p
-  for p in $BG; do [ "$(own_pid "${p%%:*}")" = "$p" ] && kill_tree "${p%%:*}"; done
-}
-trap cleanup EXIT
+trap reap EXIT
 . "$(dirname "$0")/lib/world.sh"
 
 export CLAUDE_CONFIG_DIR="$WORLD_ROOT/home"
@@ -70,9 +66,17 @@ if [ "${COUNT:-0}" = 1 ]; then   # <name>.count: lock, scan, look
   _gate_scan() { echo scan >> "$d/$n.count"; _c_scan; }
   sleep() { [ "$1" != "$BIONIC_GATE_POLL" ] || echo look >> "$d/$n.count"; command sleep "$@"; }
 fi
+if [ "${OLD:-0}" = 1 ]; then   # an asker of a build without the pass: it writes the head it finds, and counts nothing
+  eval "_o_decide() $(declare -f _gate_decide | sed 1d)"
+  _gate_decide() { _o_decide "$1"; set -- $?; [ -z "${_G_LOOK:-}" ] || printf '%s\n' "$_G_LOOK" > "$_GD/head"; _G_LOOK=''; return "$1"; }
+fi
+[ "${ORDER:-}" != work-first ] || _gate_head() {   # the order of a build that served work ahead of follow
+  printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" 'NF >= 3 { if ($1 == "whole") { if (unf > 0) next; r = 0 }
+    else r = ($1 == "landing" ? 1 : ($1 == "work" ? 2 : 3)); print r, $2, $3 }' | sort -n -k1,1 -k2,2 -k3,3 | awk 'NR == 1 { print $3 }'
+}
 if [ "${RUNNER:-0}" = 1 ]; then
   gate_ask_here gate-id "$kind" "$key" --within "$within" 2>"$d/$n.err"; rc=$?; id="$GATE_ASK_ID"
-  [ "$rc" != 75 ] || gate_budget "$kind" "$key" > "$d/$n.budget"
+  [ "$rc" != 75 ] || gate_refusal "$kind" "$key" > "$d/$n.refusal"
 else
   id="$(gate_ask "$kind" "$key" --within "$within" ${CLASS:+--class "$CLASS"} 2>"$d/$n.err")"; rc=$?
 fi
@@ -594,22 +598,24 @@ expect_eq "AF.5 a real ask is admitted (rc 0), and the request it filed is held 
 
 SS_HOME="$(env bash -c '. "$1" 2>/dev/null; printf "%s" "$BIONIC_SUITE_SCRUB"' _ "$REPO_ROOT/payload/scripts/lib/suite.sh")"
 SS_DOOR="$(sed -n 's/^  local _n _names="\([^"]*\)"$/\1/p' "$REPO_ROOT/tests/run.sh")"
-expect_regex "SS.1 the library names the set: names, blank-separated" '^[A-Z_]+( [A-Z_]+)+$' "$SS_HOME"
-expect_eq "SS.2 the runner's own spelling is the library's list, byte for byte" "$SS_HOME" "$SS_DOOR"
+expect_regex "SS.1 the library names the set: names and families (a name's head, then *), blank-separated" '^[A-Z_]+\*?( [A-Z_]+\*?)+$' "$SS_HOME"
+expect_contains "SS.1b …the watch's whole family among them" ' BIONIC_WATCH_* ' " $SS_HOME "
+expect_eq "SS.2 the runner reads the library's list and spells none of its own" "1|" \
+  "$(/usr/bin/grep -c 'detach_scrub_names "$BIONIC_SUITE_SCRUB"' "$REPO_ROOT/tests/run.sh")|$SS_DOOR"
 mkdir -p "$WORLD_ROOT/ss"
 printf '%s\n' 'for n in "$@"; do printf "%s=%s " "$n" "$(printenv "$n" || echo unset)"; done' > "$WORLD_ROOT/ss/ss.test.sh"; : > "$WORLD_ROOT/ss/e"
 # The library's list is the set: each name gets a value a bash child takes without running otherwise, BASH_ENV an empty
 # file, SHELLOPTS the options the same bash starts with, BASH_XTRACEFD fd 9, open on /dev/null in both commands, so the
-# library's unset closes a stream the suite does not use; the probe reads the environment, which holds a name only if
-# the suite inherited it.
-SS_ENV=(); SS_X=""; SS_U=""
-for n in $SS_HOME; do case $n in BASH_ENV) v="$WORLD_ROOT/ss/e" ;; SHELLOPTS) v="$(bash -c 'printf %s "$SHELLOPTS"')" ;; BASH_XTRACEFD) v=9 ;; *) v=x ;; esac
+# library's unset closes a stream the suite does not use; the watch's family is set by two of its names, one the list once
+# spelt (PR) and one it never did (KEYS); the probe reads the environment, which holds a name only if the suite inherited it.
+SS_NAMES=(BIONIC_WATCH_PR BIONIC_WATCH_KEYS); SS_ENV=(); SS_X=""; SS_U=""
+read -r -a SS_ENTRIES <<< "$SS_HOME"
+for e in "${SS_ENTRIES[@]}"; do case " ${SS_NAMES[*]} " in *" $e "*) ;; *) case $e in *\*) ;; *) SS_NAMES+=("$e") ;; esac ;; esac; done
+for n in "${SS_NAMES[@]}"; do case $n in BASH_ENV) v="$WORLD_ROOT/ss/e" ;; SHELLOPTS) v="$(bash -c 'printf %s "$SHELLOPTS"')" ;; BASH_XTRACEFD) v=9 ;; *) v=x ;; esac
   SS_ENV+=("$n=$v"); SS_X="$SS_X$n=$v "; SS_U="$SS_U$n=unset "; done
-# shellcheck disable=SC2086
-SS_BARE="$(cd "$WORLD_ROOT/ss" && env "${SS_ENV[@]}" bash ss.test.sh $SS_HOME 9>/dev/null)"
-# shellcheck disable=SC2086
-SS_SEEN="$(env "${SS_ENV[@]}" bash -c '. "$1" 2>/dev/null; shift; bionic_suite_exec "$@"' _ "$REPO_ROOT/payload/scripts/lib/suite.sh" "$WORLD_ROOT/ss" ss.test.sh $SS_HOME 9>/dev/null 2>&1)"
-expect_eq "SS.3 bare, a suite sees every name of the list set, the watcher's four files among them; started through the library, unset" "$SS_X|$SS_U" "$SS_BARE|$SS_SEEN"
+SS_BARE="$(cd "$WORLD_ROOT/ss" && env "${SS_ENV[@]}" bash ss.test.sh "${SS_NAMES[@]}" 9>/dev/null)"
+SS_SEEN="$(env "${SS_ENV[@]}" bash -c '. "$1" 2>/dev/null; shift; bionic_suite_exec "$@"' _ "$REPO_ROOT/payload/scripts/lib/suite.sh" "$WORLD_ROOT/ss" ss.test.sh "${SS_NAMES[@]}" 9>/dev/null 2>&1)"
+expect_eq "SS.3 bare, a suite sees every name of the list set, two of the watch's family among them; started through the library, unset" "$SS_X|$SS_U" "$SS_BARE|$SS_SEEN"
 
 section "§RESUME-KIND — the gate ends what it cannot resume (wave-36 T11; D8, AC-2.1; C2, C3)"
 # A request is resumed only by the same who, key AND kind, and only one whose holder handed it back (holder=-, a 75).
@@ -745,27 +751,69 @@ expect_eq "TM.7 …so the next ask ends it rc=gone and takes a fresh number — 
   "3|1000|gone" "$TR_NEXT"
 reap
 
-section "§WHOLE-HOLDER — a detached whole run, held by regression@<h8> with budget run.sh, is admitted alone when nothing is unfinished and waits while a landing runs"
-# regression-run --detach starts the regression as the roster object `regression@<h8>`, whose one suite is run.sh; its
-# runner asks the gate kind whole, as booked.sh spells the name (`regression_<h8>`). The fixture is a real repository with
-# a roster; the askers are real processes asking from inside
-# it, so the budget is read where the gate reads it. fails-when: the budget does not read the row by
-# the name booked.sh spells, a whole run is admitted beside another run, or a whole run passes a
-# landing that is still running.
+section "§GONE — a wait ends with its store, a world its own"
+fresh gone; world_machine 8 8192 60 16
+BIONIC_GATE_DIR=$D/s ask_bg g1 work k ''; ask_bg g2 work k ''
+go() { rm -rf $D/s; has g1.rc; }; wait_for 20 nreq_is 1; wait_for 20 go
+expect_eq "GO.1 gone: 2; kept: waits" "2|none" "$(rc_of g1)|$(rc_of g2)"
+we() {
+  TMPDIR=$D bash -c 'for f in own-pid world wait; do . "$1/tests/lib/$f.sh"; done; sleep 99 & s=$!; own_pid $s > $WORLD_ROOT/pids
+    BIONIC_GATE_POLL=2 bash "$2" ${3%/*} follow_run follow k "" $WORLD_ROOT/ & echo $s $! > $3
+    wait_for 20 test -f $WORLD_ROOT/gate/requests/1 && kill -0 $s $! && echo up >> $3; [ ${3##*/} = e ] || kill $$' \
+    _ "$REPO_ROOT" $WORLD_ROOT/asker.sh $D/$1 &>/dev/null
+  set -- $(cat $D/$1); ps -p $1,$2 >/dev/null || echo $3
+}
+expect_eq "WE.1 a world ends its own on exit and TERM" "up up" "$(we e) $(we t)"
+
+section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served after a landing and with work by the time asked; a whole ask still runs alone"
+# The runner asks once per file as kind follow (booked.sh spells the object `regression_<h8>`). The fixture is a real
+# repository; the askers are real processes asking from inside it.
+# fails-when: a follow ask refused; a landing, a work ask or a landing's width held beside an admitted follow; a waiting
+# follow served before a waiting landing, or after a younger work ask, or before an older one; a whole ask admitted
+# beside another run, or passing a landing that is still running.
 fresh whole-holder
 world_machine 8 8192 30 0.3
 world_cost h 30
 world_cost k 30
-WH_P="$D/proj"; mkdir -p "$WH_P/.bionic/tmp"; git -C "$WH_P" init -q
-{ roster_header
-  roster_row_fixture session="$WORLD_SID" status=run name=regression@0123abcd agent_id= subagent_type=bionic:test-runner \
-    suites_allowed=run.sh suites_source=DECLARED waiver="a whole run regression-run started detached"
-  roster_row_fixture session="$WORLD_SID" status=run name=regression@89abcdef agent_id= subagent_type=bionic:test-runner \
-    suites_allowed=a.test.sh suites_source=DECLARED waiver="a whole run regression-run started detached"
-} > "$WH_P/.bionic/tmp/roster-$WORLD_SID.state"
+world_cost stop.test.sh 30
+WH_P="$D/proj"; mkdir -p "$WH_P"; git -C "$WH_P" init -q
 WH_HERE="$(pwd -P)"; cd "$WH_P" || exit 1
+AGENT=regression_0123abcd HOLD=1 ask_bg wf follow stop.test.sh 0; wait_for 20 has wf.rc
+expect_eq "WF.1 a file of regression@<h8>'s whole run, asked kind follow, is admitted (rc|kind)" \
+  "0|follow" "$(rc_of wf)|$(field "$(id_of wf)" kind)"
+WF_WIDTH="$(wask LW)"
+BIONIC_GATE_LANDING=LW HOLD=1 ask_bg wfl landing k 0; wait_for 20 has wfl.rc
+HOLD=1 ask_bg wfw work h 0; wait_for 20 has wfw.rc
+expect_eq "WF.2 AC-2.4 beside the admitted follow a landing's width ask answers room, and a landing and a work ask are admitted (width|landing|work)" \
+  "yes|0|0" "$(printf '%s' "$WF_WIDTH" | awk -F'|' '$2 == 0 && $1 + 0 > 0 { print "yes"; exit } { print "no:" $0 }')|$(rc_of wfl)|$(rc_of wfw)"
+release wf; release wfl; release wfw
+world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
+for a in f1:follow w1:work l1:landing; do
+  BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LW HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
+  wait_for 20 asked_by "${a%:*}"; world_tick 5
+done; wait_for 20 looked f1 w1 l1
+expect_eq "WF.3 three asks at load 16, the follow asked first: all wait (rc rc rc|kinds)" "none none none|follow work landing" \
+  "$(rc_of f1) $(rc_of w1) $(rc_of l1)|$(field "$(req_of f1)" kind) $(field "$(req_of w1)" kind) $(field "$(req_of l1)" kind)"
+printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has l1.rc; wait_for 20 looked f1 w1
+expect_eq "WF.4 the load falls: the landing is admitted first; the older follow and the work wait (l1|f1|w1)" "0|none|none" \
+  "$(rc_of l1)|$(rc_of f1)|$(rc_of w1)"
+release l1; wait_for 20 has f1.rc; world_tick 1; wait_for 20 looked w1
+expect_eq "WF.5 the landing ended: the follow, asked before the work ask, is admitted first and the work waits (f1|w1)" "0|none" "$(rc_of f1)|$(rc_of w1)"
+release f1; wait_for 20 has w1.rc
+expect_eq "WF.6 the follow ended: the younger work ask is admitted next (w1)" "0" "$(rc_of w1)"
+release w1
+world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
+for a in w2:work f2:follow w3:work; do
+  BUSY_FILE="$D/busy" HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
+  wait_for 20 asked_by "${a%:*}"; world_tick 5
+done; wait_for 20 looked w2 f2 w3
+printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has w2.rc; wait_for 20 looked f2 w3
+expect_eq "WF.7 the work ask asked before the follow is admitted first and the younger follow waits (w2|f2)" "0|none" "$(rc_of w2)|$(rc_of f2)"
+release w2; wait_for 20 has f2.rc; world_tick 1; wait_for 20 looked w3
+expect_eq "WF.8 that work ask ended: the follow takes its turn ahead of a work ask asked after it, which waits (f2|w3)" "0|none" "$(rc_of f2)|$(rc_of w3)"
+release f2; wait_for 20 has w3.rc; release w3; world_machine 8 8192 30 0.3
 AGENT=regression_0123abcd HOLD=1 ask_bg wh1 whole tests/run.sh 0; wait_for 20 has wh1.rc
-expect_eq "WH.1 nothing unfinished: regression@<h8>'s whole ask under budget run.sh is admitted (rc|kind)" \
+expect_eq "WH.1 nothing unfinished: regression@<h8>'s whole ask is admitted (rc|kind)" \
   "0|whole" "$(rc_of wh1)|$(field "$(id_of wh1)" kind)"
 expect_eq "WH.2 …alone: a work ask beside it waits, and its request is filed (rc|filed)" "75|yes" \
   "$(ask_fg wx work h 0 | tail -n 1)|$(asked_by wx && echo yes || echo no)"
@@ -782,19 +830,13 @@ expect_eq "WH.3-pre a landing is admitted and still running" "0" "$(rc_of wl)"
 AGENT=regression_0123abcd ask_fg wh2 whole tests/run.sh 0 >/dev/null
 expect_eq "WH.3 while the landing runs the whole ask is not admitted: it waits its turn, its request filed kind whole (rc|kind)" \
   "75|whole" "$(rc_of wh2)|$(field "$(newest_req)" kind)"
-expect_absent "WH.3b …a wait for room, not the budget's refusal" "not on regression_0123abcd's budget" "$(cat "$D/wh2.err" 2>/dev/null)"
 release wl
 AGENT=regression_0123abcd ask_fg wh3 whole tests/run.sh 0 >/dev/null
 expect_eq "WH.4 the landing ended: the same whole ask is admitted" "0" "$(rc_of wh3)"
 ( . "$GATE_LIB" 2>/dev/null; gate_end "$(id_of wh3)" 0 ) >/dev/null 2>&1
-AGENT=regression_89abcdef ask_fg wb whole tests/run.sh 0 >/dev/null
-expect_eq "WH.5 control: an object whose budget does not name run.sh is refused its whole run (75)" "75" "$(rc_of wb)"
-expect_contains "WH.5b …by the budget, naming the object as booked.sh spells it" \
-  "a whole run is not on regression_89abcdef's budget" "$(cat "$D/wb.err" 2>/dev/null)"
-# A suite of the whole run, asked by its own name, runs under the run's admission when the gate believes the id handed
-# down; a belief that cannot be made leaves the ask to the budget, so here the id is not
-# handed down (CHILD_ADMIT=-) and the worker is the holder's own child. fails-when: the budget admits a
-# suite key only by its name, so the run's own budget, run.sh, refuses a suite of that run (rc 75).
+# A suite of the whole run, asked by its own name, runs under the run's admission: here the id is not handed down
+# (CHILD_ADMIT=-) and the worker is the holder's own child. fails-when: the worker files a request of its own, which
+# waits behind its own run.
 for WS in stop.test.sh runner-width.test.sh; do
   WSN="ws-${WS%%.*}"
   AGENT=regression_0123abcd HOLD=1 CHILD="$WSN" CHILD_KIND=work CHILD_KEY="$WS" CHILD_ADMIT=- \
@@ -804,14 +846,44 @@ for WS in stop.test.sh runner-width.test.sh; do
     "0|0|yes" "$(rc_of "$WSN-run")|$(rc_of "$WSN")|$([ -n "$(id_of "$WSN")" ] && [ "$(id_of "$WSN")" = "$(id_of "$WSN-run")" ] && echo yes || echo no)"
   release "$WSN-run"
 done
-AGENT=regression_89abcdef ask_fg wn work stop.test.sh 0 >/dev/null
-expect_eq "WH.7 control: an object whose budget names a.test.sh is refused stop.test.sh (75)" "75" "$(rc_of wn)"
-expect_contains "WH.7b …by the budget, naming the suite" \
-  "stop.test.sh is not on regression_89abcdef's budget" "$(cat "$D/wn.err" 2>/dev/null)"
-AGENT=regression_89abcdef ask_fg wa work a.test.sh 0 >/dev/null
-expect_eq "WH.7c …and is admitted its own a.test.sh (0)" "0" "$(rc_of wa)"
-( . "$GATE_LIB" 2>/dev/null; gate_end "$(id_of wa)" 0 ) >/dev/null 2>&1
 cd "$WH_HERE" || exit 1
+reap
+
+section "§TAIL — the load the 1-minute average still carries from a request ended in the last minute is taken off the reading, never under the idle load"
+# fails-when: a tail not taken off (TL.1), or taken past its minute, whole for a short run, under the idle load or
+# for a whole run (TL.2 to TL.5); a floored reading recorded in another form than it was given (TL.6).
+tail_row() {  # <name> <kind> <admitted> <ended> <idle load>: one ended request of 4 cores, load 7.0 on 8 cores
+  fresh "tail-$1"; world_machine 8 8192 30 7.0; world_cost k 30; mkdir -p "$BIONIC_GATE_DIR/requests"
+  printf 'key=p\nkind=%s\nwho=%s:p\ntree=%s\nasked=%s\nholder=1:1\nadmitted=%s\npromise=0:4:200\nended=%s\nrc=0\n' \
+    "$2" "$WORLD_SID" "$D" "$3" "$3" "$4" > "$BIONIC_GATE_DIR/requests/1"
+  printf '30\n%s\n' "$5" > "$BIONIC_GATE_DIR/idle"
+  ask_fg "$1" follow k 0 | tail -n 1
+}
+expect_eq "TL.1-5 ended 10 s ago after 190 s: admitted; 70 s ago, after 10 s, over an idle load of 6.5, or a whole run: each waits" \
+  "0 75 75 75 75" "$(tail_row t1 follow 800 990 1.0) $(tail_row t2 follow 740 930 1.0) $(tail_row t3 follow 980 990 1.0) $(tail_row t4 follow 800 990 6.5) $(tail_row t5 whole 800 990 1.0)"
+tail_row t6 follow 800 990 3.80 > "$WORLD_ROOT/tl6.rc"
+expect_eq "TL.6 the share taken off is floored at the idle load: the request is admitted and records load= as the idle file gave it (rc|load)" \
+  "0|3.80" "$(cat "$WORLD_ROOT/tl6.rc")|$(field "$(newest_req)" load)"
+reap
+
+section "§ANY-MACHINE — memory limits every file of the run, a store with no costs starts it, and a machine under one file still runs one at a time"
+# fails-when: a file admitted over the memory share (AM.1); no promise with no cost kept (AM.2); a lone file waiting for a
+# whole core free (AM.3).
+fresh am-mem; world_machine 8 8192 70 0.3
+HOLD=1 ask_bg m1 follow m1.test.sh 0; wait_for 20 has m1.rc
+expect_eq "AM.1 8 GB at 70% used: a file of the run is admitted; a second at 85% waits with cores free, and at 70% is admitted (m1|85%|70%)" \
+  "0|75|0" "$(rc_of m1)|$(BIONIC_PROBE_USED_PCT=85 ask_fg m2 follow m2.test.sh 0 | tail -n 1)|$(ask_fg m3 follow m3.test.sh 0 | tail -n 1)"
+release m1
+fresh am-cold; world_machine 4 4096 30 0.3
+HOLD=1 ask_bg n1 follow n1.test.sh 0; wait_for 20 has n1.rc
+expect_eq "AM.2 no cost kept, 4 cores at load 0.3 (limit 3.2): the first file is promised the suite cost and admitted, the second waits (rc|promise|second)" \
+  "0|0:$PROMISE:0|75" "$(rc_of n1)|$(field "$(id_of n1)" promise)|$(ask_fg n2 follow n2.test.sh 0 | tail -n 1)"
+release n1
+fresh am-one; world_machine 1 8192 30 0.3
+HOLD=1 ask_bg s1 follow s1.test.sh 0; wait_for 20 has s1.rc
+AM3="$(rc_of s1)|$(ask_fg s2 follow s2.test.sh 0 | tail -n 1)"; release s1
+expect_eq "AM.3 1 core, limit 1 under the promise of $PROMISE, load 0.3: one file is admitted, a second waits, and runs once the first ends (s1|s2|s3)" \
+  "0|75|0" "$AM3|$(ask_fg s3 follow s3.test.sh 0 | tail -n 1)"
 reap
 
 section "§START-COST — each suite run on the line records starts=, the milliseconds twenty program starts took when it was admitted"
@@ -891,7 +963,7 @@ CA_LINE="carries admission $(id_of ca2-run), admitted and not ended, and cannot 
 expect_eq "CA.2 a worker that cannot have the lock within its time limit is refused, filing nothing (run rc|suite rc|requests filed)" \
   "0|75|$((CA_N + 1))" "$(rc_of ca2-run)|$(rc_of ca2)|$(nreq)"
 expect_contains "CA.2b …with one line naming the admission it carried and the leg that failed" "$CA_LINE" "$(cat "$D/ca2.err" 2>/dev/null)"
-expect_contains "CA.2c …and the runner's gate_budget prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca2.budget" 2>/dev/null)"
+expect_contains "CA.2c …and the runner's gate_refusal prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca2.refusal" 2>/dev/null)"
 release ca2-run
 
 CA_N="$(nreq)"
@@ -902,7 +974,7 @@ CA_LINE="carries admission $(id_of ca3-run), admitted and not ended, and cannot 
 expect_eq "CA.3 a worker whose ancestor walk reads nothing is refused, filing nothing (run rc|suite rc|requests filed)" \
   "0|75|$((CA_N + 1))" "$(rc_of ca3-run)|$(rc_of ca3)|$(nreq)"
 expect_contains "CA.3b …with one line naming the admission, its holder and the walk's empty answer" "$CA_LINE" "$(cat "$D/ca3.err" 2>/dev/null)"
-expect_contains "CA.3c …and the runner's gate_budget prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca3.budget" 2>/dev/null)"
+expect_contains "CA.3c …and the runner's gate_refusal prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca3.refusal" 2>/dev/null)"
 release ca3-run
 
 CA_N="$(nreq)"
@@ -987,8 +1059,8 @@ expect_eq "LC5 kept 7.5, over the limit of 6.4: beside an admitted light run it 
 release g1
 expect_eq "LC5b …with nothing admitted or ahead of it, it is admitted alone on that promise, never starved (rc|promise)" \
   "0|0:7.5:30" "$(ask_fg g3 work hv 0)|$(field "$(id_of g3)" promise)"
-world_machine 8 8192 30 5.6
-expect_eq "LC5c …and with under one core free it waits for the load to fall, as any ask does (rc)" "75" "$(ask_fg g4 work hv 0)"
+world_machine 8 8192 30 6.6
+expect_eq "LC5c …and with the load past the limit it waits for the load to fall, as any ask does (rc)" "75" "$(ask_fg g4 work hv 0)"
 fresh lc5d; world_machine 8 8192 30 5.0; world_cost_cores mid 30 3.0 3.0 3.0
 expect_eq "LC5d kept 3.0, under the limit and over the 1 core free, nothing admitted: admitted as the room allows, its kept promise whole (rc|promise)" \
   "0|0:3.0:30" "$(ask_fg g5 work mid 0)|$(field "$(id_of g5)" promise)"
@@ -1142,5 +1214,247 @@ expect_eq "HD.5 q3 and q4 behind the new head q2 take no further lock over eight
 release hh; wait_for 20 has q2.rc
 expect_eq "HD.6 the holder ended: q2 is admitted, q3 and q4 wait (q2|q3 q4)" "0|none none" "$(rc_of q2)|$(rc_of q3) $(rc_of q4)"
 reap
+
+# plant <id> <kind> <key> <pid> — a waiting request as any version files it, held by <pid>, asked at the clock
+plant() {
+  mkdir -p "$BIONIC_GATE_DIR/requests"
+  printf 'key=%s\nkind=%s\nwho=%s:planted\ntree=%s\nasked=%s\nholder=%s:%s\n' "$3" "$2" "$WORLD_SID" "$D" \
+    "$(cat "$BIONIC_NOW_FILE")" "$4" "$(_slots_since "$4")" > "$BIONIC_GATE_DIR/requests/$1"
+}
+looker() {  # <id> — LK, a live holder that only looks: looked= at the clock each poll, never an admission
+  mkdir -p "$BIONIC_GATE_DIR/requests"
+  ( while :; do printf 'looked=%s\n' "$(cat "$BIONIC_NOW_FILE")" >> "$BIONIC_GATE_DIR/requests/$1"; sleep 0.05; done ) &
+  LK=$!; BG="$BG $(own_pid "$LK")"
+}
+busy() { printf '%s\n' "$1" > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; }
+tu_looks() { local c; c="$(grep -c '^look$' "$D/$1.count" 2>/dev/null)"; [ "${c:-0}" -ge "$2" ]; }
+
+section "§TURN — a turn not taken is lost: with nothing admitted and room for the asker, a request ahead left unadmitted for three of its looks is passed over, the limits never"
+# fails-when: a request ahead that never admits itself holds the asker for ever, or is passed before the asker's third
+# look, or while a request is admitted, or with no room for the asker; a request that takes its turn is passed; a dead
+# holder is passed instead of ended.
+fresh turn-first
+world_machine 8 8192 30 0.3; world_cost k 30
+looker 1; plant 1 follow f.test.sh "$LK"; world_tick 1
+COUNT=1 ask_bg a work k 600; wait_for 20 has a.rc
+expect_eq "TU.1 a live request ahead that only looks is passed at the asker's third look, and the asker is admitted (rc|passed=|polls slept)" \
+  "0|1|2" "$(rc_of a)|$(field "$(id_of a)" passed)|$(grep -c '^look$' "$D/a.count" 2>/dev/null)"
+expect_regex "TU.2 the asker says which request it passed and why" \
+  'request 2 passes request 1 \(follow f\.test\.sh\): untaken for three looks, nothing admitted, room for 2' "$(cat "$D/a.err" 2>/dev/null)"
+kill_tree "$LK"; wait_for 20 dead "$(cat "$D/a.pid")"
+sh -c 'exit 0' & tu_dead=$!; wait "$tu_dead"; plant 3 work d.test.sh "$tu_dead"
+sleep 600 & tu_w=$!; BG="$BG $(own_pid "$tu_w")"; plant 4 whole tests/run.sh "$tu_w"
+world_tick 1; ask_bg e work k 600; wait_for 20 looked e   # it writes no look: passed at ten units of 2 s, on the clock
+for i in $(seq 10); do world_tick 2; wait_for 20 looked e; done; wait_for 20 has e.rc
+expect_eq "TU.3 a whole ask filed as v2.12.0 files it, next and never taken, is passed and the asker admitted (rc|its passed= lines)" \
+  "0|passed=4" "$(rc_of e)|$(grep '^passed=' "$BIONIC_GATE_DIR/requests/$(id_of e)" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "TU.4 a dead holder is ended as before: the admitted request whose asker exited is reaped (rc=)" "137" "$(field 2 rc)"
+reap
+
+fresh turn-room
+world_machine 4 4096 30 16; busy 16; world_cost k 30
+looker 1; plant 1 follow f.test.sh "$LK"; tu_l1="$LK"; world_tick 1
+BUSY_FILE="$D/busy" COUNT=1 HOLD=1 ask_bg a work k 600; wait_for 20 tu_looks a 8
+expect_eq "TU.5 no room for the asker: over eight looks it passes nothing and is not admitted (rc|passed=)" \
+  "none|" "$(rc_of a)|$(field "$(req_of a)" passed)"
+busy 1.0; world_tick 1; wait_for 20 has a.rc
+expect_eq "TU.6 room comes and the request ahead stays untaken: it is passed and the asker admitted (rc|passed=)" \
+  "0|1" "$(rc_of a)|$(field "$(id_of a)" passed)"
+looker 3; plant 3 follow g.test.sh "$LK"; tu_l3="$LK"; world_tick 1
+BUSY_FILE="$D/busy" COUNT=1 HOLD=1 ask_bg b work k 600; wait_for 20 tu_looks b 8
+expect_eq "TU.7 with a request admitted nothing is passed, however long the wait (b|its passed=|a)" \
+  "none||0" "$(rc_of b)|$(field "$(req_of b)" passed)|$(rc_of a)"
+world_tick 1; release a; wait_for 20 has b.rc
+expect_eq "TU.8 that request ended: the one ahead, still untaken, is passed and the asker admitted (rc|passed=)" \
+  "0|3" "$(rc_of b)|$(field "$(id_of b)" passed)"
+kill_tree "$tu_l1"; kill_tree "$tu_l3"; busy 16; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg h work k 600; wait_for 20 asked_by h; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg c work k 600; wait_for 20 asked_by c; world_tick 1; release b; wait_for 20 looked h c
+busy 3.1; world_tick 1; wait_for 20 has h.rc; wait_for 20 looked c   # room for one: 3.2 less 3.1, a promise at least 0.1
+expect_eq "TU.9 a request ahead that takes its turn in time is never passed: it goes first (h|c|c's passed=)" \
+  "0|none|" "$(rc_of h)|$(rc_of c)|$(field "$(req_of c)" passed)"
+world_tick 1; release h; wait_for 20 has c.rc
+expect_eq "TU.10 it ended: the one behind is admitted, never having passed it (c|passed=)" "0|" "$(rc_of c)|$(field "$(id_of c)" passed)"
+release c; busy 16; world_tick 1
+BUSY_FILE="$D/busy" BIONIC_GATE_POLL=4 COUNT=1 HOLD=1 ask_bg s work k 600; wait_for 20 asked_by s; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg p work k 600; wait_for 20 looked p; tu_n="$(grep -c '^look$' "$D/s.count")"
+wait_for 20 tu_looks s $((tu_n + 1)); busy 3.1; world_tick 1   # s has just looked; its next look is its poll of 4 s away
+tu_one() { has s.rc || has p.rc; }; wait_for 30 tu_one
+expect_eq "TU.11 a head alive, running and slower than three of the asker's looks is waited for: it goes first, never passed (s|p|p's passed=)" \
+  "0|none|" "$(rc_of s)|$(rc_of p)|$(field "$(req_of p)" passed)"
+release s
+reap
+
+stop_tree() { local c; kill -STOP "$1" 2>/dev/null; for c in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$c"; done; }
+cont_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do cont_tree "$c"; done; kill -CONT "$1" 2>/dev/null; }
+stopped_free() {  # <pid> — its tree stopped while none of it holds the gate's lock; else let run till wait_for's next try
+  stop_tree "$1"; { echo $1; pgrep -P $1; } | grep -qx "$(cat $BIONIC_GATE_DIR/lock/pid 2>/dev/null)" || return 0
+  cont_tree "$1"; return 1
+}
+
+section "§TURN-REAL — askers whose orders differ all end admitted, those that agree keep their order, and a stopped head is passed when the run before it ends"
+# A request's order is its asker's own: OLD=1 is a build without the pass, ORDER=work-first the order of a build that
+# served work ahead of follow. fails-when: two waits ordered differently wait on each other for ever; an asker passes
+# one ahead of it that agrees with it and is passing too; a head whose asker has stopped holds the others for ever.
+fresh turn-real
+world_machine 8 8192 30 16; busy 16; world_cost k 30
+BUSY_FILE="$D/busy" OLD=1 ORDER=work-first HOLD=1 ask_bg y follow f.test.sh 600; wait_for 20 asked_by y; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg x work k 600; wait_for 20 asked_by x; world_tick 1; wait_for 20 looked x y
+busy 0.3; world_tick 1; wait_for 20 has x.rc
+expect_eq "TR.1 a follow ask whose build serves work first, then a work ask of this one: the work ask passes the follow and is admitted, the other waits (x|y|x's passed=)" \
+  "0|none|$(req_of y)" "$(rc_of x)|$(rc_of y)|$(field "$(id_of x)" passed)"
+world_tick 1; release x; wait_for 20 has y.rc
+expect_eq "TR.2 one side with the pass is enough: once that run ends the other is admitted (y)" "0" "$(rc_of y)"
+release y; busy 16; world_tick 1
+for a in h1:follow:f1 h2:follow:f2 A:follow:f3 g:work:k; do
+  set -- "${a%%:*}" "$(printf '%s' "$a" | cut -d: -f2)" "${a##*:}"
+  if [ "${1#h}" != "$1" ]; then BUSY_FILE="$D/busy" ORDER=work-first HOLD=1 ask_bg "$@" 600; else p=0.05; [ "$1" != A ] || p=1; BIONIC_GATE_POLL=$p BUSY_FILE="$D/busy" HOLD=1 ask_bg "$@" 600; fi
+  wait_for 20 asked_by "$1"; world_tick 1
+done; wait_for 20 looked h1 h2 A g
+TR_FIRST='' TR_SEQ=''
+tr_any() { local n; for n in "$@"; do has "$n.rc" && { TR_FIRST="$n"; return 0; }; done; return 1; }
+tr_turns() {  # <name>... — each admitted in its turn, TR_SEQ in that order, and ended, until none is left or admitted
+  local n
+  while [ "$#" -gt 0 ] && wait_for 20 tr_any "$@"; do
+    TR_SEQ="$TR_SEQ $TR_FIRST"; world_tick 1; release "$TR_FIRST"
+    # shellcheck disable=SC2046  # the names left, one word each
+    set -- $(for n in "$@"; do [ "$n" = "$TR_FIRST" ] || printf '%s ' "$n"; done)
+  done
+}
+busy 0.3; world_tick 1; tr_turns h1 h2 A g
+expect_eq "TR.3 h1's and h2's askers serve work first, A's and g's by the time asked: A is admitted before g, the order they agree on (A and g in the order admitted)" \
+  "A g" "$(printf '%s\n' $TR_SEQ | grep -x -e A -e g | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "TR.4 and all four end admitted (h1|h2|A|g)" "0|0|0|0" "$(rc_of h1)|$(rc_of h2)|$(rc_of A)|$(rc_of g)"
+fresh turn-stop
+world_machine 8 8192 30 16; world_cost k 30
+busy 0.3; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg j work k 600; wait_for 20 has j.rc; busy 16; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg s work k 600; wait_for 20 asked_by s; world_tick 1
+BUSY_FILE="$D/busy" HOLD=1 ask_bg t work k 600; wait_for 20 asked_by t; world_tick 1; wait_for 20 looked s t
+wait_for 20 stopped_free "$(cat "$D/s.pid")" || no "TR.5 s never stopped"
+busy 0.3; world_tick 1; release j; wait_for 20 has t.rc
+expect_eq "TR.5 the head's asker stopped while a run held the gate: that run ends, the one behind wakes, passes it and is admitted (j's end|t|t's passed=)" \
+  "0|0|$(req_of s)" "$(cat "$D/j.endrc" 2>/dev/null)|$(rc_of t)|$(field "$(id_of t)" passed)"
+release t
+reap
+
+section "§HEAD-FORM — the head file holds the next id alone on its first line, the line every older reader reads, then how many are admitted; a head with no count sends the waiter to the lock"
+# fails-when: the first line holds more than the id, so an older waiter reads no head or another; a one-line head, as
+# an older build writes it, keeps this version's waiter off the lock behind a head that may never take its turn.
+fresh head-form
+world_machine 8 8192 60 4.0; world_cost h 30; world_cost k 30
+HOLD=1 ask_bg hh work h 0; wait_for 20 has hh.rc
+for n in f1 f2; do world_tick 1; COUNT=1 HOLD=1 ask_bg "$n" work k 600; wait_for 20 asked_by "$n"; done
+hf_looks() { [ "$(hd_after f2 look)" -ge "$1" ]; }
+wait_for 20 hf_looks 4
+expect_eq "HF.1 a run admitted and two waiting: the first line, as an older reader reads it, is the next id alone, then the count (first|second)" \
+  "$(req_of f1)|1" "$( { read -r a; read -r b; } < "$BIONIC_GATE_DIR/head"; printf '%s|%s' "$a" "$b")"
+wait_for 20 stopped_free "$(cat "$D/f1.pid")"
+hf_c="$(hd_after f2 lock)"; hf_n="$(hd_after f2 look)"; wait_for 20 hf_looks $((hf_n + 8))
+expect_eq "HF.2 behind that head, its asker stopped, f2 takes no lock over eight looks (locks)" "$hf_c" "$(hd_after f2 lock)"
+printf '%s\n' "$(req_of f1)" > "$BIONIC_GATE_DIR/head"
+hf_lock() { [ "$(hd_after f2 lock)" -gt "$hf_c" ]; }
+wait_for 20 hf_lock
+expect_true "HF.3 the head rewritten as an older build writes it, one line and no count: f2 takes the lock ($(hd_after f2 lock) after $hf_c)" hf_lock
+cont_tree "$(cat "$D/f1.pid")"
+release hh
+reap
+
+# rs_in — the library, its _gate_pass writing the ids it reads to $D/rs.ids; rs_scan — a gate_state: "<count>|<state>"
+rs_in() {
+  . "$GATE_LIB" 2>/dev/null; eval "_r_pass() $(declare -f _gate_pass | sed 1d)"
+  _gate_pass() { printf '%s\n' "${@##*/}" >> "$D/rs.ids"; _r_pass "$@"; }; : > "$D/rs.ids"
+}
+rs_scan() { ( rs_in; gate_state > "$D/rs.out" 2>&1; printf '%s|%s' "$(grep -c . "$D/rs.ids")" "$(cat "$D/rs.out")" ); }
+rs_read() { grep -qx "$1" "$D/rs.ids"; }
+rs_wait() { rs_scan | sed 's/.* waiting=\([0-9]*\).*/\1/'; }
+rs_two() { printf '%s %s' "$(rs_scan | cut -d'|' -f1)" "$(rs_scan | cut -d'|' -f1)"; }
+rs_line() { awk -v n="$1" -v t="$2" 'NR == n { $0 = t } 1' "$R" > "$D/r" && mv "$D/r" "$R"; }   # reach's line <n> made <text>
+rs_touch() { local t="$1"; shift; TZ=UTC0 touch -t "$( . "$REPO_ROOT/payload/scripts/lib/time.sh"; TZ=UTC0 time_local "$t" %Y%m%d%H%M.%S )" "$@"; }
+rs_closed() {  # <from> <to> — closed requests, timed a day ago
+  local i; for i in $(seq "$1" "$2"); do printf 'key=c\nkind=work\nwho=w:o\ntree=%s\nasked=800\nholder=-\nadmitted=801\nended=900\nrc=0\n' "$D" > "$P/$i"; done
+  rs_touch "$(( $(date +%s) - 86000 ))" $(seq -f "$P/%g" "$1" "$2")
+}
+rs_live() { sleep 600 & RS_L=$!; BG="$BG $(own_pid "$RS_L")"; plant "$@" "$RS_L"; }   # <id> <kind> <key>, held live
+
+section "§REACH — a scan reads what the last left open and each file written since it began, the whole store when unsure"
+# fails-when: every closed request read, or a report unlike a whole read's (RC.2); an unsound reach trusted (RC.1, RC.3 to
+# RC.7); a file another build writes, or a coarse disk times early, missed (RC.8, RC.9); no pruning when due (RC.10).
+fresh reach
+world_machine 8 8192 30 0.5; world_cost k 30
+P="$BIONIC_GATE_DIR/requests" R="$BIONIC_GATE_DIR/reach"; mkdir -p "$P"; rs_closed 1 200
+printf 'key=e\nkind=work\nwho=w:e\ntree=%s\nasked=980\nholder=-\nadmitted=990\nended=995\nrc=0\n' "$D" > "$P/201"
+rs_live 202 work a; printf 'admitted=980\npromise=0:1.5:30\n' >> "$P/202"; rs_live 203 work w
+RS_WHOLE="$(rs_scan)"
+expect_regex "RC.1 no reach: read whole, one admitted, one waiting (read|state)" '^203\|.* admitted=1 waiting=1 ' "$RS_WHOLE"
+expect_eq "RC.2 then the three open or ended this minute, reported as the whole read (read|state)" "3|${RS_WHOLE#*|}" "$(rs_scan)"
+rm "$R"; rs_scan >/dev/null; n=3
+for c in unreadable garbled 'naming a file gone' 'a keep old (400 at 500, now 1000)' 'begun after now'; do
+  case "$c" in un*) chmod 0 "$R" ;; g*) echo x > "$R" ;; n*) rs_line 4 "$(sed -n 4p "$R") 999" ;; a*) rs_line 2 500 ;; *) rs_line 3 "$(( $(date +%s) + 3600 ))" ;; esac
+  expect_eq "RC.$n reach $c: whole, then trusted again (read)" "203 3" "$(BIONIC_GATE_KEEP=400 rs_two)"; n=$((n + 1))
+done
+rs_live 204 work v; rs_v1="$(rs_wait)"; printf 'ended=%s\nrc=gone\n' "$(cat "$BIONIC_NOW_FILE")" >> "$P/204"
+expect_eq "RC.8 filed, then ended, by a build with no reach: counted at the next scan (waiting)" "2 1" "$rs_v1 $(rs_wait)"
+RS_T0="$(sed -n 3p "$R")"; rs_live 205 work s; rs_live 206 work t; cp "$P/1" "$P/207"
+rs_touch "$RS_T0" "$P/205"; rs_touch "$((RS_T0 - 1))" "$P/206"; rs_touch "$((RS_T0 - 10))" "$P/207"; RS_9="$(rs_wait)"
+expect_eq "RC.9 written since the last scan, timed its second and one before as a coarse disk may: read (read|waiting)" \
+  "yes yes|3" "$(rs_read 205 && echo yes) $(rs_read 206 && echo yes)|$RS_9"
+expect_false "RC.9b a closed request timed ten seconds before is not read (207)" rs_read 207
+world_tick 86400
+expect_eq "RC.10 a keep on: read whole, the closed past it pruned (read|left)" "207|5" "$(rs_scan | cut -d'|' -f1)|$(nreq)"
+reap
+
+section "§QUEUE — waiting costs one look a poll, a look skips closed requests, the named head goes at its next poll, a stopped one is passed"
+# fails-when: every waiter not behind looks each poll (QU.1, QU.2); a look reads the closed (QU.3); the named head waits
+# past its next poll (QU.4); a stopped head holds the rest past 3N polls, N those waiting less the head (QU.5).
+fresh queue
+world_machine 4 4096 30 16; busy 16; world_cost k 30
+QN=30; for i in $(seq 1 "$QN"); do BUSY_FILE="$D/busy" COUNT=1 HOLD=1 ask_bg "w$i" work k 600; done
+qu_in() { [ "$(nreq)" -ge "$QN" ]; }
+qu_sum() { cat "$D"/w*.count 2>/dev/null | grep -c "^$1\$"; }
+qu_from() { QL="$(qu_sum lock)" QP="$(qu_sum look)"; }
+qu_polls() { [ $(( $(qu_sum look) - QP )) -ge $(( QN * $1 )) ]; }
+qu_rate() {  # the locks a poll since qu_from, within 0.5 to 4
+  awk -v l=$(( $(qu_sum lock) - QL )) -v p=$(( $(qu_sum look) - QP )) -v n="$QN" 'BEGIN { r = p ? l * n / p : 99; printf "%.1f", r; exit !(r >= 0.5 && r <= 4) }'
+}
+qu_look() {  # <id> — the fastest of three looks under the lock: "<seconds> <requests read>"
+  local t=$((SECONDS + QN * 4)); : > $D/q.l; until [ $(grep -c . $D/q.l) = 3 ]; do [ $SECONDS -lt $t ] || return
+    ( rs_in; _gate_store && _gate_lock || exit 1; TIMEFORMAT=%R; { time _gate_decide "$1" >/dev/null 2>&1; } 2> "$D/q.t"; _gate_unlock
+      echo "$(cat "$D/q.t") $(grep -c . "$D/rs.ids")" ) >> $D/q.l; done; sort -n $D/q.l | head -n 1
+}
+qu_name() { local i; for i in $(seq 1 "$QN"); do [ "$(req_of "w$i")" != "$1" ] || echo "w$i"; done; }
+qu_to() {  # <name> <n> — yes when its last look under the lock came within <n> polls of its line count in qu.at
+  awk -v n="$(awk -v f="$D/$1.count" '$2 == f { print $1 }' "$D/qu.at")" -v b="$2" 'NR > n + 0 && /^look$/ { c++ }
+    NR > n + 0 && /^scan$/ { s = c + 0; z = 1 } END { if (z && s <= b) print "yes" }' "$D/$1.count" 2>/dev/null
+}
+wait_for 60 qu_in; qu_from; wait_for 120 qu_polls 30   # each has looked with all thirty filed
+qu_from; wait_for 60 qu_polls 10; QU_R1="$(qu_rate)"
+expect_true "QU.1 thirty waiting, none admitted, no room: about two locks a poll, the head's and one ($QU_R1)" qu_rate
+QU_ID="$(req_of "w$QN")"; QU_B="$(qu_look "$QU_ID")"; rs_closed 1001 3000
+qu_from; wait_for 60 qu_polls 10; QU_R2="$(qu_rate)"
+expect_true "QU.2 the same with two thousand closed kept ($QU_R2)" qu_rate
+QU_A="$(qu_look "$QU_ID")"
+expect_regex "QU.3a a look is timed and reads the open, before and after (seconds read|…)" '^[0-9.]+ [1-9][0-9]*\|[0-9.]+ [1-9][0-9]*$' "$QU_B|$QU_A"
+expect_eq "QU.3 a look reads the same with them, in at most three times as long (read|${QU_B% *} s, ${QU_A% *} s)" \
+  "${QU_B#* } ${QU_B#* }|yes" "${QU_B#* } ${QU_A#* }|$(awk -v b="${QU_B% *}" -v a="${QU_A% *}" 'BEGIN { if (a <= 3 * b + 0.01) print "yes" }')"
+read -r QU_H < "$BIONIC_GATE_DIR/head"; QU_HN="$(qu_name "$QU_H")"
+busy 3.1; world_tick 1; wc -l "$D"/w*.count > "$D/qu.at"; wait_for $((QN * 4)) has "$QU_HN.rc"   # room for one: 3.2 less 3.1
+expect_eq "QU.4 room for one: the head named ($QU_HN) is admitted at its next poll (rc|at most one)" "0|yes" "$(rc_of "$QU_HN")|$(qu_to "$QU_HN" 1)"
+busy 16; world_tick 1; release "$QU_HN"
+QU_S="$(for i in $(seq 1 "$QN"); do [ "w$i" = "$QU_HN" ] || req_of "w$i"; echo; done | grep . | sort -n | head -n 1)"; QU_SN="$(qu_name "$QU_S")"
+wait_for 20 stopped_free "$(cat "$D/$QU_SN.pid")" || no "QU.5 $QU_SN never stopped"
+QU_W=$(( QN - 2 )); busy 3.1; world_tick 1; wc -l "$D"/w*.count > "$D/qu.at"   # N: waiting, less the head
+qu_any() { local i; for i in $(seq 1 "$QN"); do [ "w$i" != "$QU_HN" ] && [ "w$i" != "$QU_SN" ] && has "w$i.rc" && { QU_P="w$i"; return 0; }; done; return 1; }
+QU_P=''; wait_for $((QN * 6)) qu_any
+expect_eq "QU.5 the next head ($QU_SN) stopped: passed, one admitted within 3N polls, N $QU_W (rc|passed=|within)" \
+  "0|$QU_S|yes" "$(rc_of "$QU_P")|$(field "$(id_of "$QU_P")" passed)|$(qu_to "$QU_P" $(( 3 * QU_W + 3 )))"
+cont_tree "$(cat "$D/$QU_SN.pid")"
+reap
+
+section "§QUIET — quiet is no request running or waiting"
+fresh quiet
+gq() { ( . "$GATE_LIB" 2>/dev/null; gate_quiet; printf '%s' "$?" ); }
+GQ="$(gq)"; plant 1 work k "$$"; GQ="$GQ$(gq)"; printf 'admitted=1\n' >> "$BIONIC_GATE_DIR/requests/1"
+expect_eq "GQ quiet with none open, busy with one waiting or running" "011" "$GQ$(gq)"
 
 finish

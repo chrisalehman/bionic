@@ -128,12 +128,12 @@ assert_eq() { expect_eq "$1" "$2" "$3"; }
 
 assert_contains() { expect_contains "$1" "$2" "$3"; }
 
-# build_plan [KEY=VALUE...] -> a valid artifact; the keys are intent rigor scale step version mode omit walk override
+# build_plan [KEY=VALUE...] -> a valid artifact; the keys are intent rigor scale step version mode omit walk regression override
 # waived goal, and OMIT drops a line.
 build_plan() {
   local intent=build rigor=double scale=wave step=3 version=15 mode="OMIT" omit=" "
   local skill="superpowers:writing-plans"
-  local walk="OMIT" override="OMIT" waived="OMIT"
+  local walk="OMIT" regression="OMIT" override="OMIT" waived="OMIT"
   # goal: yes | no | empty — a Goal paragraph, none, or the heading alone.
   local goal=yes
   local arg
@@ -148,6 +148,7 @@ build_plan() {
       omit=*)    omit=" ${arg#omit=} " ;;
       skill=*)   skill="${arg#skill=}" ;;
       walk=*)    walk="${arg#walk=}" ;;
+      regression=*) regression="${arg#regression=}" ;;
       override=*) override="${arg#override=}" ;;
       waived=*)  waived="${arg#waived=}" ;;
       goal=*)    goal="${arg#goal=}" ;;
@@ -166,6 +167,7 @@ wave: wave-01-x
   [ "$rigor" = OMIT ]   || out+="rigor: $rigor"$'\n'
   [ "$scale" = OMIT ]   || out+="scale: $scale"$'\n'
   [ "$walk" = OMIT ]    || out+="walk: $walk"$'\n'
+  [ "$regression" = OMIT ] || out+="regression: $regression"$'\n'
   [ "$override" = OMIT ] || out+="$override"$'\n'
   [ "$waived" = OMIT ]   || out+="$waived"$'\n'
 
@@ -385,6 +387,13 @@ run_write "$project/.bionic/docs/plans/epic-01-demo/walk-typo.plan.md" \
 assert_eq "walk_typo exit 2" 2 "$HOOK_EXIT"
 assert_contains "walk_typo names required" "required" "$HOOK_STDERR"
 assert_contains "walk_typo names exempt" "exempt" "$HOOK_STDERR"
+
+echo "regression: end → allow; regression: ned (typo) → block, names the three legal values"
+run_write "$project/.bionic/docs/plans/epic-01-demo/regression-end.plan.md" "$(build_plan regression=end)"
+assert_eq "regression_end AC-20.4 a plan at regression: end is written (exit 0)" 0 "$HOOK_EXIT"
+run_write "$project/.bionic/docs/plans/epic-01-demo/regression-typo.plan.md" "$(build_plan regression=ned)"
+assert_eq "regression_typo AC-20.4 a plan at regression: ned is refused (exit 2), naming the value and the three words" \
+  "2|1|1" "$HOOK_EXIT|$(grep -c "invalid regression: 'ned'" <<< "$HOOK_VSTDERR")|$(grep -c 'allowed: yes|no|end' <<< "$HOOK_VSTDERR")"
 
 echo "no walk: key → allow (this hook does not demand presence)"
 run_write "$project/.bionic/docs/plans/epic-01-demo/walk-absent.plan.md" \

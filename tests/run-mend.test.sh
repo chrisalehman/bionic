@@ -12,7 +12,7 @@
 #   §MARKER   the engaged file removed or made a link lifts no wall (a commit, a push to main), and
 #             rewritten to no plan, no plan line or a decoy moves no judging off the bound run.
 #   §IN-SHAPE  a plan in shape reworded from the shell: the commit and the advance go through, no ask opened.
-#   §SHAPE    a duplicate Tasks id from the shell: the commit, the advance and publish are refused naming the part
+#   §SHAPE    a duplicate Tasks id from the shell: the commit, the advance and release are refused naming the part
 #             and the id, no ask opened; repaired, each goes on.
 #   §TOOLS    the engaged file rewritten by Write and Edit through the write hook moves no judging off the run.
 #   §KEPT     a state at the present's old path, rewritten by hand to read delivered with plan, log and binding
@@ -21,10 +21,10 @@
 #   §SHUT     a Write, an Edit or a command that writes or deletes in the tool's home, deletes a directory
 #             holding it, or reaches it through a link, is refused in one line, engaged or not; a read, a
 #             command the reader cannot read, a sibling sharing the home's name and a verb's call are not.
-#   §HAND-LINE  a release approval written by hand at the record's address passes no gate: publish refuses for no
-#             release approval, and the home's log holds no such line.
-#   §END      end '<words>' ends a bound open run on words the person typed, and refuses words nobody typed; it
-#             publishes the log to the record after its abandon line.
+#   §HAND-LINE  a release approval written by hand at the record's address is read by no reader: the one its writer
+#             writes is, and the home's log holds no such line.
+#   §END      a bare end ends a bound open run at once and publishes the log to the record after its abandon line;
+#             words are the usage error, a second end is refused and writes nothing, and reopen opens it again.
 #   §HONEST   one row each: close-out's archive, the bind verb, a new session id engaging, the step verb's
 #             move down, a record written into the record folder and step 8's wipe of the state folder: the
 #             commit is judged by its step.
@@ -211,16 +211,17 @@ expect_contains "and the id" "tasks-invalid: T1: duplicate id" "$(cat "$SB/gate.
 pk current 4b
 expect_eq "the advance to 4b is refused" 1 "$PKRC"
 expect_contains "naming the part and the id" "tasks-invalid: T1: duplicate id" "$PKO"
-pk publish
-expect_eq "publish is refused" 2 "$PKRC"
+pk release 1.0.0
+expect_eq "release is refused" 2 "$PKRC"
 expect_contains "naming the part and the id" "tasks-invalid: T1: duplicate id" "$PKO"
 expect_eq "no step written and no ask opened" "4|0" "$(asks)"
 undup; gate "git commit -m x"
 expect_status "repaired, the commit goes through" 0 "$GRC"
 pk current 4b
 expect_eq "and the advance" "0|5|0" "$PKRC|$(asks)"
-pk publish
-expect_contains "and publish reads on to the header" "$NOIB" "$PKO"
+perl -0pi -e 's/^(governing-skill: .*)$/$1\nrelease: 1.0.0/m' "$GP"
+pk release 1.0.0
+expect_contains "and release reads on to the header" "$NOIB" "$PKO"
 expect_absent "past the shape" "tasks-invalid" "$PKO"
 
 section "TOOLS"
@@ -287,51 +288,42 @@ shut() {
 }
 shut engaged
 shut unengaged
-CFG="$SB/cfg/projects/$(printf '%s' "$G" | sed 's/[^a-zA-Z0-9]/-/g')"; FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move"
-typed() {
-  local s="$1" t; shift; mkdir -p "$CFG"; printf 'cwd=%s\n' "$G" > "$G/.bionic/tmp/loaded-$s.state"
-  cat "$FX/frame.jsonl" > "$CFG/$s.jsonl"; for t in "$@"; do jq -c --arg t "$t" '.message.content = $t' "$FX/typed.jsonl" >> "$CFG/$s.jsonl"; done
-}
-# asked <n>: step n's card ask, at 10:00, before the typed 10:05.
+# asked <n>: step n's card ask, at 10:00.
 asked() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" BIONIC_NOW_EPOCH=1767261600 owed_open --answers approved "approve:step$4" t q' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$G" "$GP" "$1" >/dev/null 2>&1; }
 poke() { PRC=0; (cd "$G" && HOME="$SB/home" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
   bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@") > "$SB/poke.out" 2>&1 || PRC=$?; }
 section "HAND-LINE"
-# fails-when: a reader opens the record's address while the home holds the run's log, so publish reads an approval
-# written there by hand.
-hl_world() { world 8; perl -0pi -e 's/^(working-branch: .*)$/$1\nintegration-branch: main/m' "$GP"; }
+# fails-when: a reader opens the record's address while the home holds the run's log, so an approval written there by
+# hand is read as the run's.
+hl_world() { world 8; }
 hl_approve() { printf 'run/v1|ev=approval|key=release|by=%s|head=%s|said=approved|at=2026-10-05T00:00:00Z\n' "$1" "$(git -C "$G" rev-parse HEAD)"; }
-hl_world; HL_WHY="no approved: release line names a head"
-bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=f "head=$3" said=approved' _ "$LIB" "$GP" "$(git -C "$G" rev-parse HEAD)"
-poke publish
-expect_contains "control: a release approval its writer wrote passes publish's consent, which then stops further on" "REFUSED" "$(cat "$SB/poke.out")"
-expect_absent "…and not for want of an approval" "$HL_WHY" "$(cat "$SB/poke.out")"
+hl_pah() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$LIB" "$GP" 2>/dev/null; }
+hl_world; HL_H="$(git -C "$G" rev-parse HEAD)"
+bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=f "head=$3" said=approved' _ "$LIB" "$GP" "$HL_H"
+expect_eq "control: a release approval its writer wrote is the one the reader answers" "$HL_H" "$(hl_pah)"
 hl_world; hl_approve intruder >> "$GR/run.log"
-poke publish
-expect_eq "an approval written by hand at the record's address: publish refuses for no release approval, the home's log holding none" \
-  "1|1|1|0" "$PRC|$(/usr/bin/grep -c "$HL_WHY" "$SB/poke.out")|$(/usr/bin/grep -c 'by=intruder' "$GR/run.log")|$(/usr/bin/grep -c 'by=intruder' "$GL")"
+expect_eq "an approval written by hand at the record's address: the reader answers none, the home's log holding none" \
+  "1||0" "$(/usr/bin/grep -c 'by=intruder' "$GR/run.log")|$(hl_pah)|$(/usr/bin/grep -c 'by=intruder' "$GL")"
 
 section "END"
-# fails-when: `end` takes words passed to it, so the caller's words end the run; or it writes no hand line, so the hands list never shows the end.
+# fails-when: `end` takes words passed to it, so the caller's words end the run; or it asks or writes a hand line, so the end waits on a message; or a second end of an ended run writes again; or reopen leaves the run ended.
 en_state() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$GP" step | sed -n 's/^state=//p'; }
 en_n() { /usr/bin/grep -c "$1" "$GL"; }
-world 5; typed "$SID" 'stop this run here'
+world 5
 expect_eq "END-0 precondition: the bound run reads open" open "$(en_state)"
 poke end 'words nobody typed here'
 expect_eq "END-1 words passed to end: the usage error (exit 2), the run stays open, nothing is written" "2|open|0|0" "$PRC|$(en_state)|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
 poke end
-expect_eq "END-2a on words that state no end: exit 1, the run still open, one question asked" "1|open|1" "$PRC|$(en_state)|$(/usr/bin/grep -c 'Ask them: End the run' "$SB/poke.out")"
-jq -c '.message.content = "yes" | .uuid = "e0d00000-0000-4000-8000-000000000001" | .timestamp = "2099-01-01T00:00:00.000Z"' "$FX/typed.jsonl" >> "$CFG/$SID.jsonl"
-poke end
-expect_eq "END-2 on the person's yes to that question: exit 0, the run reads abandoned" "0|abandoned" "$PRC|$(en_state)"
-expect_eq "END-3 one abandon line and one hand line, each carrying the yes and its message" "1|1" \
-  "$(en_n '|ev=abandon|said=yes|message=e0d00000-0000-4000-8000-000000000001|')|$(en_n '|ev=hand|what=end|.*message=e0d00000-0000-4000-8000-000000000001|.*why=yes')"
+expect_eq "END-2 a bare end ends the run at once: exit 0, the run reads abandoned, no question asked" "0|abandoned|0" "$PRC|$(en_state)|$(/usr/bin/grep -c 'Ask them' "$SB/poke.out")"
+expect_eq "END-3 one abandon line naming the session that ended it, and no hand line" "1|0" "$(en_n '|ev=abandon|by=')|$(en_n '|what=end|')"
 EN_A="$GR/run.log"; EN_B="$(wc -c < "$EN_A" 2>/dev/null | tr -d ' ')"
 expect_eq "O-3 end publishes after its abandon line: the record's run.log is the home's log as it stood, its last line the abandon" \
   "same|abandon" "$(head -c "${EN_B:-0}" "$GL" | cmp -s - "$EN_A" && echo same)|$(tail -n 1 "$EN_A" | sed -n 's/^run\/v1|ev=\([a-z]*\)|.*/\1/p')"
 poke end
-expect_eq "END-4 a run already ended: exit 1, nothing more written" "1|1|1" "$PRC|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
-world 5; typed "$SID" 'stop this run here'; poke end '  '
+expect_eq "END-4 a run already ended: exit 1, nothing more written" "1|1|0" "$PRC|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
+poke reopen
+expect_eq "END-6 reopen opens the ended run again: exit 0, the run reads open" "0|open" "$PRC|$(en_state)"
+world 5; poke end '  '
 expect_eq "END-5 blank words are the usage error (exit 2) and the run stays open" "2|open" "$PRC|$(en_state)"
 
 section "HONEST"
@@ -361,7 +353,7 @@ expect_eq "the record's heredoc was admitted and written" "0|# T1: the build" "$
 
 section "JUDGED"
 # fails-when: a line by hand in a state at the old path admits a commit, reaches publish, current 8 or the close, or refuses approve; or its verb's fact does not admit.
-. "$(dirname "$0")/lib/roster-row.sh"; R='. "$1/run.sh" && . "$1/proof.sh" &&'; export LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib" SB R
+. "$(dirname "$0")/lib/roster-row.sh"; . "$(dirname "$0")/lib/regression-fixture.sh"; R='. "$1/run.sh" && . "$1/proof.sh" &&'; export LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib" SB R
 keep() { local o r='. "$1/proof.sh" && _proof_facts "$2"'; o="$(bash -c '. "$1/reader.sh" && . "$1/log.sh" && l="$(reader_log "$2")" && log_file "$l" && r="${l%/run.log}" && o="${r%/record/*}" && o="${o%/*}/tmp/present/${r##*/}.state" && mkdir -p "${o%/*}" && cp "$_LOG_FILE" "$o" && printf %s "$o"' _ "$LIB" "$2")" \
   && printf '%s\n' "$1" >> "$o"; printf '%s|%s' "$(grep -cF "${1%%$'\n'*}" "$o")" "$(bash -c "$r" _ "$LIB" "$2" | grep -cF "${1%%$'\n'*}")"; }; export -f keep
 up() { local g="git -C $G"; S0="$($g rev-parse HEAD)"; mkdir -p "$G/tests"; printf '.bionic/\n' > "$G/.gitignore"; printf 'true\n' > "$G/tests/a.test.sh"
@@ -371,11 +363,11 @@ rd() { local q="$1" t=bionic:critic c=""; [ "$q" != evidence ] || t=bionic:audit
 judged() {
   local k; rm -rf "${KT:?}"; mkdir -p "$KT"; world "$2" "${@:6}"; up; eval "$3"; gate "git commit -m x"; gate "git commit -m x"; E0="$GRC|$GLINE"; k="$(eval "$4")"
   expect_eq "$1: the run as sealed is refused, and lines laid by hand in a state at the old path are served by no read" "2|1|0" "${E0%%|*}|$(keep "$k" "$GP")"; GATE_BASH_ENV="$W_SHIM" gate "git commit -m x"; warned "$1"; expect_eq "$1: with the lines kept, refused as before: its exit and first line" "$E0" "$GRC|$GLINE"; eval "$5"; gate "git commit -m x"; expect_status "$1: the fact its verb wrote over them: admitted" 0 "$GRC"; }
-judged "Step 2's approval at 3, the person's approve over the kept line recorded" 3 : 'printf "run/v1|ev=approval|by=f|key=step2|said=approved|at=z\n"' 'typed "$SID" approved; asked 2; poke approve step2'
+judged "Step 2's approval at 3, the person's approve over the kept line recorded" 3 : 'printf "run/v1|ev=approval|by=f|key=step2|said=approved|at=z\n"' 'asked 2; poke approve step2'
 poke approve step2; expect_eq "an approval the log holds, given again unchanged, answers already done, the log holding one" "0|1|1" "$PRC|$(/usr/bin/grep -c 'already done' "$SB/poke.out")|$(/usr/bin/grep -c '|ev=approval|key=step2|' "$GL")"
 pah() { bash -c "$R${1:-}"' proof_approved_head "$2" release' _ "$LIB" "$GP"; }; expect_eq "publish's consent reads no release approval laid at the old path, nor after a plain read primed its process's memory; the one its writer writes, it reads" "1|0|||$H" "$(keep "run/v1|ev=approval|key=release|by=intruder|head=$H|said=x|at=z" "$GP")|$(pah)|$(pah ' _proof_facts "$2" >/dev/null;')|$(bash -c "$R"' proof_approval_event "$2" release by=f "head=$3" said=approved' _ "$LIB" "$GP" "$H" >/dev/null; pah)"
 judged "a passing review of each question at 6" 6 'printf "fixture evidence\n" > "$GR/generic-evidence.md"; printf "run/v1|ev=proof|ac=AC-1.1|evidence=record/wave-x/generic-evidence.md|at=z\n" >> "$GL"; seal_fixture "$GP" "$GL"' 'for q in evidence adversarial structure; do printf "run/v1|ev=proof|kind=review|head=%s|question=%s|result=pass|scope=piece|reader=w-%s|evidence=record/wave-x/w-%s.md|at=z\n" "$H" $q $q $q; done' 'for q in evidence adversarial structure; do rd $q; done'
-export BIONIC_GATE_DIR="$SB/gatedir" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_SWAP_PCT=0; judged "the regression proof at 5" 5 : 'printf "run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-x/regression-run-%s.log|at=z\n" "$H" "$H"' 'poke regression-run --for T1; poke proof-add regression "$GR/regression-run-$H.log"' '| T1 | 5 | test | the whole run | test-runner | — | — | 10 | AC-1 | — | — | — | pending |'
+export BIONIC_GATE_DIR="$SB/gatedir" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_SWAP_PCT=0; judged "the regression proof at 5" 5 : 'printf "run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-x/regression-run-%s.log|at=z\n" "$H" "$H"' '( cd "$G" && bash tests/run.sh 2>&1 ) | regression_fixture "$GP" "$GR/regression-run-$H.log" "$H" 0 0; poke proof-add regression "$GR/regression-run-$H.log"' '| T1 | 5 | test | the whole run | test-runner | — | — | 10 | AC-1 | — | — | — | pending |'
 rm -rf "${KT:?}"; mkdir -p "$KT"; CK="$(bash -c '. "$(dirname "$0")/lib/resolve-roots.sh"; require_helpers() { :; }; for l in lib/regression-fixture.sh lib/roster-row.sh close-out.prelude.sh lib/bound-marker.sh; do . "$(dirname "$0")/$l"; done
   PS="$(co_fixture kept)"; P="$PS/$PLAN_REL"; RL="$(/usr/bin/grep "|ev=proof|kind=regression|" "$(co_log "$PS")")"; /usr/bin/grep -v "|ev=proof|kind=regression|" "$(co_log "$PS")" > "$PS/l"; mv "$PS/l" "$(co_log "$PS")"; seal_fixture "$P" "$PS/$LOG_REL"; bound_marker "$PS" kept-1 "$P"; ck() { (cd "$PS" && HOME="$SB_HOME" CLAUDE_PROJECT_DIR= BIONIC_CLAUDE_HOME="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID=kept-1 bash "$BIONIC_HOOKS_DIR/session-poker.sh" current 8 --check 2>&1; echo "rc=$?"); run_close "$PS" check; printf "%s\n" "$CO_OUT" | grep "^facts: "; }
   ck >/dev/null; E0="$(ck)"; k="$(keep "$RL" "$P")"; E1="$(BASH_ENV="$W_SHIM" ck)"; f="${RL#run/v1|ev=proof|}"; IFS="|" read -ra kv <<< "${f%|at=*}"; LOG_AT=2026-10-04T12:00:00Z bash -c "$R proof_event \"\${@:2}\"" _ "$LIB" "$P" "${kv[@]}"

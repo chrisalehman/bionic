@@ -128,8 +128,7 @@ payload() {  # <tool_name> <sid|-> <transcript|-> <cwd> <task_id-or-command|->
   case "$tool" in
     Agent)    input=$(jq -n --arg d "a dispatch" --arg p 'Expected artifact: .bionic/docs/record/w99.txt
 Expected duration: ~25 minutes.
-Progress artifact: .bionic/tmp/w99.progress
-Suites: tests/widget.test.sh' \
+Progress artifact: .bionic/tmp/w99.progress' \
                 '{description:$d, subagent_type:"implementor", name:"w99-impl", prompt:$p}') ;;
     TaskStop) input=$(jq -n --arg k "$arg" '{task_id:$k}') ;;
     Bash)     input=$(jq -n --arg c "$arg" '{command:$c}') ;;
@@ -319,8 +318,8 @@ A2PLAN
 A2_SCRATCH="$A2_ROOT/scratch/deep"
 mkdir -p "$A2_SCRATCH"
 
-# The message surface: the orchestrator's free message to an open writer of the bound, approved run is refused, and
-# every input the arm cannot judge passes. Each world holds the same writer and is sent the same free body; only the
+# The message surface: the orchestrator's free message to an open writer of the bound, approved run passes and is
+# recorded as that writer's ruling, and every input the arm cannot judge passes and records nothing. Each world holds the same writer and is sent the same free body; only the
 # condition differs.
 fd_msg_world() {  # <name> [roster] -> repo bound to its approved plan, its roster holding one writer, `mwriter`
   local repo f
@@ -450,7 +449,7 @@ start|attested|0|silent|Start gate — the positive pair: pass in silence
 start|attested-unbound|deny|loud|Start gate — engaged but UNBOUND session: the newest-plan fallback is announced and never acted on (wave-23-fixit-1810 D1), so the writer is REFUSED with the bind instruction
 start|probe-refuses|2|loud|Start gate — one of two surviving refusals under R5: the auto-probe itself genuinely fails (unwritable state dir), so the dispatch is REFUSED quoting the reason the probe gives
 start|watch-stopped|deny|loud|Start gate — the watch wall: environment sound, brief well-formed, but the session watcher died, so nothing would notice the dispatched agent dying — REFUSED
-message|free-to-writer|2|loud|Message arm — the positive pair: a free message from the orchestrator to an open writer of the bound, approved run is REFUSED, naming rule
+message|free-to-writer|0|silent|Message arm — the positive pair: a free message from the orchestrator to an open writer of the bound, approved run passes in silence, and the row after the table finds it recorded as a ruling for that writer
 message|no-run-bound|0|silent|Message arm — the same message from a session bound to no run: OPEN, silent
 message|no-roster|0|silent|Message arm — no roster to say the name is a writer: OPEN, silent
 message|linked-roster|0|silent|Message arm — a roster reached through a link is no roster: OPEN, silent
@@ -550,6 +549,9 @@ while IFS='|' read -r surface cond want_exit want_loud row; do
 done <<EOF
 $(printf '%s' "$TABLE")
 EOF
+fd_msg_rulings() { /usr/bin/grep -c '|ev=ruling|.*|by=message|' "$(run_log "$1/.bionic/docs/plans/epic-99/wave-01.plan.md")" 2>/dev/null || true; }
+expect_eq "message/free-to-writer is recorded as the writer's ruling, once; the same message from an unbound session records none" \
+  "1|0" "$(fd_msg_rulings "$M_REPO")|$(fd_msg_rulings "$MU_REPO")"
 
 section "a probe that refuses after the launch is recorded closes the record"
 expect_eq "start/probe-refuses: its launch recorded, then turned refused, so nothing reads it as running" \

@@ -2,18 +2,18 @@
 set +x +v
 # tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
-# FOURTEEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
+# FIFTEEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
 #      payload/.claude-plugin/plugin.json, both read from the tree at BIONIC_CHECK_HEAD (default HEAD) with `git show`.
 #   3. the Known limits: every standing finding rated `defer` (lib/proof.sh `proof_findings_standing`) of the plan whose frontmatter says `release: <version>`
 #      (found under BIONIC_CHECK_PROJECT, else this checkout's top; read from the working files) that states its
-#      sentence must stand under the entry's `### Known limits`, both sides folded by lib/said.sh `said_fold`. One that
+#      sentence must stand under the entry's `### Known limits`, both sides folded by lib/loader.sh `text_fold`. One that
 #      states none, or `-`, is refused for a release at or past LIM_RULE_FROM only. No plan, or no stated deferral,
 #      passes with one `known-limits:` line. A sentence, or a plan's standing findings, that cannot be read, the run's kept
 #      state unread, is one line naming its id or plan, and the check is exit 2: a load that failed never reads as a deferral with no sentence.
-#      Checks 3, 4 and 13 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its
+#      Checks 3, 4, 13 and 15 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its
 #      entry equal to the head's, each failing line is printed after `<prefix>: note — ` and the check passes.
 #   4. the landing numbers: the entry's `### The landing numbers` fenced block must equal, field for field except
 #      `killed=`, what the head's own `hooks/session-poker.sh release-note --at <head> --on <instant> <plan>` prints; a landing the head
@@ -40,8 +40,9 @@ set +x +v
 #  12. the project's own git config holds no identity.
 #  13. the figures the entry states twice (`figures_check`): a limit its opening names under Known limits, a size count
 #      stated at a head equal to `--count` there, a command's ceiling equal to SC_CEILING's. A pass prints one `figures:` line.
-#  14. no command takes the person's words (`words_check`): the tool reads them from the conversation's record. A pass
+#  14. no command takes the person's words (`words_check`): an agent would type them; an act that needs the person asks. A pass
 #      prints one `words:` line.
+#  15. the measured figures: from FIGS_RULE_FROM on, the entry's landing numbers state each figure beside 2.12.0's (`figs_check`).
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -97,7 +98,7 @@ words_check() {
   case "$rc" in
     1) echo "words: no command at $1 takes the person's words"; return 0 ;;
     0) printf '%s\n' "$out" | awk -v q="'" '{ sub(/^[^:]*:/, ""); split($0, f, ":")
-         print "release-check: " f[1] ":" f[2] " has a place for the person" q "s words; the tool reads them from the conversation, so drop it" }'
+         print "release-check: " f[1] ":" f[2] " has a place for the person" q "s words; an agent would type them, so drop it" }'
        return 1 ;;
   esac
   echo "release-check: refused — the words search failed at $1: $out"; return 2
@@ -169,7 +170,7 @@ rel_load() {
   local lib f
   lib="$HERE/../../payload/scripts/lib"
   command -v jq >/dev/null 2>&1 || { echo "release-check: refused — $1 needs jq, to fold as the sentences were written"; return 2; }
-  for f in run.sh proof.sh said.sh worktree.sh line.sh; do
+  for f in loader.sh run.sh proof.sh worktree.sh line.sh; do
     # shellcheck source=/dev/null
     [ -f "$lib/$f" ] && . "$lib/$f" >/dev/null 2>&1 || { echo "release-check: refused — $1 cannot load $lib/$f"; return 2; }
   done
@@ -193,7 +194,7 @@ lim_check() {
     echo "known-limits: $ver — no plan under ${DROOT:-$TOP} names release: $ver, so no deferred sentence is held"
     return 0
   fi
-  kl="$(said_fold "$(entry_part "$cl" "$ver" 'Known limits')")"
+  kl="$(text_fold "$(entry_part "$cl" "$ver" 'Known limits')")"
   while IFS= read -r plan; do
     [ -n "$plan" ] || continue
     n=0 un=0 pu=0
@@ -211,7 +212,7 @@ lim_check() {
         pu=1 unread=1
         continue
       fi
-      st="$(said_fold "$src")"
+      st="$(text_fold "$src")"
       if ! lim_version_at_least "$ver" "$LIM_RULE_FROM"; then
         { [ -z "$st" ] || [ "$st" = - ]; } && continue
       fi
@@ -306,6 +307,31 @@ nums_check() {
   done < <(bionic_need reader.sh reader_q_log && reader_q_log "$plan" --ev published 2>/dev/null \
     | awk -F'|' "$_LINE_FIELDS_AWK"'(r = line_kv("row")) != "" && (c = line_kv("commit")) != "" && !s[r "|" c]++ { print r "|" c }')
   [ "$bad" -ne 0 ] || echo "landing-numbers: $ver agrees with the landing report at $h12"
+  return "$bad"
+}
+FIGS_RULE_FROM=2.13.0
+FIGS_STANDING="run-seconds file-seconds files-over-300 tests-characters alerts-answered fix-to-ready-seconds"
+# figs_check <version> <changelog text> -> from FIGS_RULE_FROM on, each measured figure the entry's landing numbers state
+# beside 2.12.0's, a line `figure: <label> · 2.12.0 <was> · now <now>` with both values read: the six the verb
+# measures, and a line of the record's figures.tsv each. A label that is missing or states `-` is refused, one line.
+figs_check() {
+  local ver="$1" cl="$2" fence plan log labels l n=0 bad=0
+  lim_version_at_least "$ver" "$FIGS_RULE_FROM" || return 0
+  fence="$(nums_fence "$(entry_part "$cl" "$ver" 'The landing numbers')")"
+  labels="$(printf '%s\n' $FIGS_STANDING)"
+  rel_load "the figures check" || return 2
+  plan="$(rel_plans "$ver" | head -n 1)"
+  if [ -n "$plan" ] && bionic_need reader.sh reader_log && log="$(reader_log "$plan" 2>/dev/null)" && [ -f "${log%/*}/figures.tsv" ]; then
+    labels="$labels
+$(awk -F'\t' '$1 != "" { print $1 }' "${log%/*}/figures.tsv")"
+  fi
+  while IFS= read -r l; do
+    n=$(( n + 1 ))
+    printf '%s\n' "$fence" | awk -v p="figure: $l · 2.12.0 " 'index($0, p) == 1 { split(substr($0, length(p) + 1), a, " · now ")
+      if (a[1] !~ /^-?$/ && a[2] !~ /^-?$/) ok = 1 } END { exit !ok }' \
+      || { echo "release-check: the landing numbers of $ver hold no figure $l beside 2.12.0's"; bad=1; }
+  done <<< "$labels"
+  [ "$bad" -ne 0 ] || echo "figures-stated: $ver states $n figures beside 2.12.0's"
   return "$bad"
 }
 # size_lines -> tests/lib/size.ceiling as the head holds it.
@@ -495,6 +521,7 @@ entry_rule() {
 if [ -n "$chg_version" ]; then
   ( set +u; entry_rule lim_check known-limits "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule nums_check landing-numbers "$chg_version" "$changelog" ); fold_rc $?
+  ( set +u; entry_rule figs_check figures-stated "$chg_version" "$changelog" ); fold_rc $?
 fi
 # size_card <verb> [<budget>] -> what `card.sh <verb>` prints for the newest open run under the project; 1 with none.
 size_card() {

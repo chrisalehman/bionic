@@ -52,7 +52,7 @@ expect_regex "(l4) the T2 row stands in the plan" "^\\| T2 \\| " "$(dl_plan_line
 expect_absent "(l4a) …untouched by its landing" "landed" "$(dl_plan_line "$DL" T2)"
 expect_absent "(l4b) …and the door printed no unwritten plan" "PLAN-UNWRITTEN" "$DL_OUT"
 expect_eq "(l4c) each hand landing's event names the judge, and the library row's the file of the check it changes" \
-  "judged-by=$(dl_release "$DL" | cut -c1-12)|judged-by=$(dl_release "$DL" | cut -c1-12) changed-here=payload/scripts/lib/said.sh" "$(dl_judged "$DL" T2)|$(dl_judged "$DL" T1)"
+  "judged-by=$(dl_release "$DL" | cut -c1-12)|judged-by=$(dl_release "$DL" | cut -c1-12) changed-here=payload/scripts/lib/english.sh" "$(dl_judged "$DL" T2)|$(dl_judged "$DL" T1)"
 DL_SEEN="$(door_seen)"
 expect_eq "(l5) the check ran once, before the fast-forward" "1" \
   "$(printf '%s\n' "$DL_SEEN" | /usr/bin/grep -c '^pwd=')"

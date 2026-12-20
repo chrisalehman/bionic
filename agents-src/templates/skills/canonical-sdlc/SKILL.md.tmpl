@@ -73,7 +73,7 @@ mode.
 
 **rigor** — how many independent minds answer the questions: `single` (one) or `double` (two). A level sets four things, each the user's to set at Step 0: the reviewers, `review-cadence:`, `fix-policy:` and `fix-cap:`.
 
-Every run that ships code answers four questions, at every rigor. The first, does it do what was asked, is answered by TDD RED→GREEN, the matrix discharged at each row's tier and the regression: one whole run plus the greens of what changed. The other three are read by independent minds: `evidence`, is the proof honest; `adversarial`, what is wrong that nobody asked about; `structure`, is it built from what exists, and shaped well.
+Every run that ships code answers four questions, at every rigor. The first, does it do what was asked, is answered by TDD RED→GREEN, the matrix discharged at each row's tier and the regression: the follower's whole run of the version to be released. The other three are read by independent minds: `evidence`, is the proof honest; `adversarial`, what is wrong that nobody asked about; `structure`, is it built from what exists, and shaped well.
 
 Findings are classed by payment date, not by reviewer: harm (the user, now), evidence (the claim, now), debt (the next change). The reviewer roster follows from the classes, not the other way round.
 
@@ -141,10 +141,10 @@ of the three opens with a `## Goal` section — one concise paragraph, first aft
 write whose first section is not Goal, or whose Goal section is empty.
 
 **Anything a proof cites as evidence goes in `record/`, never `tmp/`.** Auditor reports,
-review records, test-run captures — the run's log names them by path, so
-they must outlive the run that produced them. `tmp/` is wiped at Step 8, all but a live session's own keyed state. Give an agent a `record/` path in its brief.
+review records, test-run captures: the run's log names them by path, so
+they outlive their run. `tmp/` is wiped at Step 8, all but a live session's own keyed state. Give an agent a `record/` path in its brief.
 
-Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `intent:`/`rigor:`/`scale:`, `canonical_sdlc_version: 15`, the 5 discriminator flags, the 2 opt-in flags, and `model_plan:` (`## Hooks`). Plan files additionally carry `walk: required | exempt` — Step 0's derivation, and the key the Verify gate reads — Step 0's `design-interview:` value beside it, `regression:` (`yes` or `no`, Step 0's setting) and, where it differs from the scale default, `regression-override:` beside those, and, where the run's rigor sits below its derived minimum, `rigor-override:`. None of these is required to write.
+Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `intent:`/`rigor:`/`scale:`, `canonical_sdlc_version: 15`, the 5 discriminator flags, the 2 opt-in flags, and `model_plan:` (`## Hooks`). Plan files additionally carry `walk: required | exempt` (Step 0's derivation, read by the Verify gate), Step 0's `design-interview:` value beside it, `regression:` (`yes`, `no` or `end`, once the last build task has merged: Step 0's setting) and, where it differs from the scale default, `regression-override:` beside those, and, where the run's rigor sits below its derived minimum, `rigor-override:`. None of these is required to write.
 
 **15 is the version a plan is written at.** A new plan at any other value is refused at the write, and so is a write that changes a plan at 15 to another value or takes its version line away (deleted, commented out, its key misspelled). At the commit the gate judges only the plan a session is bound to: once its run's log holds a step, a page that does not declare 15 is refused, whatever was done to its version line. With no step in its log the bound page reads as a closed run: no version line, or 14, is admitted; any other value (an empty one, a typo, 13) is refused. A plan already on disk at 14 is an older run's document with no log: both hooks admit it unjudged and no session binds it. With no bound session, no page meets the gate at the commit.
 
@@ -157,7 +157,7 @@ Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `inten
 | 2 Design | `steps/2.md` | `agent-skills:spec-driven-development` | Every requirement has an acceptance criterion; every criterion cites its `provenance:`; wave+ carries a governing design; writes `wave-NN-<slug>.spec.md` — the technical design, ownership table, and the Test design table |
 | 3 Plan | `steps/3.md` | `superpowers:writing-plans` | No placeholders; `integration-branch:` present; wave shape locked; tasks tagged; user approved; writes `wave-NN-<slug>.plan.md` — its header, `## Goal`, `## Tasks` and a section per row |
 | 4 Implement | `steps/4.md` | `agent-skills:incremental-implementation` | Every task RED before GREEN; assumptions logged |
-| 5 Verify | `steps/5.md` | `superpowers:verification-before-completion` | Walk artifact in `record/`; every matrix row discharged at tier or waived; auditor CONFIRMED; regression run once |
+| 5 Verify | `steps/5.md` | `superpowers:verification-before-completion` | Walk artifact in `record/`; every matrix row discharged at tier or waived; auditor CONFIRMED; a whole run proves the version |
 | 6 Review | `steps/6.md` | `canonical-sdlc` | One fact per owed question at the head, or its waiver |
 | 7 Document | `steps/7.md` | `agent-skills:documentation-and-adrs` | Every decision at medium significance or above is recorded |
 | 8 Integrate | `steps/8.md` | `superpowers:finishing-a-development-branch` | Pull request merged; worktree removed; tmp ephemera wiped |
@@ -167,7 +167,7 @@ Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `inten
 
 Committing is a cross-cutting rhythm (~once per step), not a numbered step; the SHA lives in git.
 
-**Engagement:** a clean run has five human stops: the configuration, requirements, design and plan cards, then the release approval card. Steps 4–9 are unattended. Before Step 4, read "Whose call it is" in `skills/decision/SKILL.md`: it says what an unattended run may do.
+**Engagement:** a clean run has five human stops: the configuration, requirements, design and plan cards, then the release, one prompt: `release <version>`. Steps 4–9 are unattended. Before Step 4, read "Whose call it is" in `skills/decision/SKILL.md`: it says what an unattended run may do.
 
 **Per-intent deltas.** `bugfix`: Step 4's failing test is the repro. `refactor`: the Step-2 spec is "behavior preserved"; a new acceptance criterion means reclassify as `build`. `tune`: Step 1 routes to the domain skill (`impeccable` for UX, `security-and-hardening`, `performance-optimization`) and Step 5 is the baseline→target→re-measure loop. `spike`: no plan file. `incident-response`: Step 1 compresses to triage, and triage asks first whether service can be restored NOW — if a revert restores it, revert and verify before debugging; Step 7 is an RCA (summary, timeline, root cause, contributing factors, the fix, prevention with commit links, monitoring-gap analysis); Step 9 is deploy with rollback → monitor ≥1 cycle → close the monitoring gap or prove there is none.
 
@@ -182,7 +182,7 @@ A step's evidence is events in the run's log and the header a person wrote; `rea
 | 1 | the requirements file the header's `epic:` and `wave:` name |
 | 2, 3 | the approval of the step before |
 | 4 | the header's `working-branch:` and `base-sha:` |
-| 5 | the regression's proof, unless the header reads `regression: no`; every criterion discharged or waived; the walk proof (unless `walk: exempt`); the auditor's evidence review; the environments the walk proof covers. The whole run is Step 5's, once after the build; a red is a fix row's (`steps/5.md`) |
+| 5 | the regression's proof, unless the header reads `regression: no`; every criterion discharged or waived; the walk proof (unless `walk: exempt`); the auditor's evidence review; the environments the walk proof covers (`steps/5.md`) |
 | 6 | one review proof per owed question at the head, or its waiver |
 | 7 | the header's `adrs:` naming records that stand, or `none` with its reason |
 | 8 | the integrate row's landing, every tree gone, and step 8's `cleanup`, `tmp-wiped`, `tasks-completed` from close-out |
@@ -198,7 +198,7 @@ A step's evidence is events in the run's log and the header a person wrote; `rea
 
 **`engage.sh`** engages the session when this skill is invoked; no other hook acts before it.
 
-**`bash-walls.sh`** (`PreToolUse|Bash`) fires only on a real `git commit` segment. It validates the session's bound run: the current step's evidence, the criteria, and the Tasks rows. **The gate reads the plan and the log as they are when the call starts**, so edit the plan in one call and commit in another. Log-only (never blocks): the epic merge-target check. **A run changed around the tool** is not held, only judged on disk. Declare a hand act by `session-poker.sh bypass '<act>' --why '<reason>'`; end a run on the person's word by `session-poker.sh end`.
+**`bash-walls.sh`** (`PreToolUse|Bash`) fires only on a real `git commit` segment. It validates the session's bound run: the current step's evidence, the criteria, and the Tasks rows. **The gate reads the plan and the log as they are when the call starts**, so edit the plan in one call and commit in another. Log-only (never blocks): the epic merge-target check. **A run changed around the tool** is not held, only judged on disk. Declare a hand act by `session-poker.sh bypass '<act>' --why '<reason>'`; end a run by `session-poker.sh end`.
 
 **`canonical-sdlc-governing-skill.sh`** (`PreToolUse|Write,Edit`) blocks an artifact under `<docs-root>/{specs,plans,adrs,incidents}/` lacking `governing-skill:` frontmatter, a `mode:` line, a missing or non-enum triple, a missing flag or `model_plan`, a `walk:` value outside `required|exempt`, or a plan part no person wrote (`steps/3.md`). On a wave or epic **spec** it blocks a write with no flush-left `## Design`, no `design:` pointer to a real file carrying one (a dangling path, a target without the section or a `..` component fails), and no `design-waived:` token; a pointer that is present is checked either way. From `sdlc-step ≥ 3` it also blocks there an `adrs:` line naming a path (or several, joined by ` · `) that is no real file. Plans and task-scale artifacts are untouched. Minimum-consistency checks only log, as `user-overridden` when frontmatter carries `rigor-override:` (presence only; it does not quiet a malformed `rigor-minimum:` in `config.yaml`).
 

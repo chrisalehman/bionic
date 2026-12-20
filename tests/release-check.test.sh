@@ -9,6 +9,7 @@
 #   §COUNTS
 #   §TWICE
 #   §FIGURES
+#   §ENTRY-FIGURES
 #   §COPIES
 #   §BASE
 #   §WORDS
@@ -18,7 +19,7 @@
 # CHANGELOG.md with a 9.9.9 entry, payload/.claude-plugin/plugin.json at 9.9.9, a product script and two test files,
 # and a plan naming `release: 9.9.9` whose run's log holds a review proof of the record it names, a rated pass holding
 # two S3 on findings, and the deferral of each, with its stated sentence. The entry's Known limits carry both sentences and its landing numbers are
-# what the judge's release-note renders. `rc_run <locale> [<env>…]` runs the check in `$P` and keeps its lines in RC_OUT
+# what the judge's release-note renders, RC_F its `figure:` lines, which a stand-in verb (`rc_verb`) prints after its body. `rc_run <locale> [<env>…]` runs the check in `$P` and keeps its lines in RC_OUT
 # and its exit in RC_RC.
 # FIXTURE FIDELITY: SYNTHESIZED. What lc1 depends on is pinned in: a byte no UTF-8 reader decodes, in the entry and in a
 # test file's comment. macOS awk and sed refuse it under en_US.UTF-8 and read it under C; a well-formed UTF-8 glyph alone
@@ -71,7 +72,7 @@ rc_rec() {
 }
 # rc_verb <tree> <body> -> <tree>'s hooks/session-poker.sh, whose release-note prints the entry's block around <body>.
 rc_verb() {
-  mkdir -p "$1/hooks" && printf '%s\n' "$2" > "$1/hooks/landing.body" && printf '%s\n' '#!/bin/bash' \
+  mkdir -p "$1/hooks" && printf '%s\n' "$2${RC_F:+$'\n'$RC_F}" > "$1/hooks/landing.body" && printf '%s\n' '#!/bin/bash' \
     'printf "### The landing numbers\n\n\`landing-report --rows\` at %s on %s:\n\n\`\`\`\n%s\n\`\`\`\n" "$3" "$5" "$(cat "${0%/*}/landing.body")"' \
     > "$1/hooks/session-poker.sh"
 }
@@ -99,7 +100,11 @@ rc_build() {
       "stated=$RC_S1" \
     && rc_lib proof_finding_event "$RC_PLAN" "ref=$RC_REF#2" severity=S3 reach=on to=deferred "title=the second limit" \
       "stated=$RC_S2" || return 1
-  seal_fixture "$RC_PLAN"
+  # The follower's one green result, its log and the seconds of its files, which the entry's figures are read from.
+  FL="$P/.bionic/docs/record/wave-99-fixture/follow"
+  printf 'Wall: 100s · work 900s · width 3 · last x\n' > "$FL.log" && printf 'a.test.sh\t301\nb.test.sh\t5\n' > "$FL.sec" \
+    && printf 'run/v1|ev=follow|head=%s|result=green|log=%s.log|at=2026-12-06T10:00:00Z\n' "$h0" "$FL" >> "$(plan_fixture_log "$RC_PLAN")" \
+    && seal_fixture "$RC_PLAN" "$(plan_fixture_log "$RC_PLAN")" || return 1
   # Under LC_ALL=C, as the check renders it: under UTF-8 the reader cannot load the Latin-1 byte.
   note="$(cd "$P" && LC_ALL=C bash "$J/hooks/session-poker.sh" release-note --at "$h0" --on "$RC_ON" "$RC_PLAN" 2>&1)" \
     && [ -n "${note##*could not tell*}" ] || { printf '%s\n' "$note" | sed 's/^/    | /' >&2; return 1; }
@@ -112,6 +117,7 @@ require_helpers rc_lib rc_run rc_rec rc_verb rc_build
 
 setup_section "§FIXTURE: the judge tree and the project the check runs in"
 rc_build || { no "the fixture is built" "rc_build failed"; finish; }
+RC_F="$(git -C "$P" show HEAD:CHANGELOG.md | /usr/bin/grep '^figure: ')"
 
 section "§LOCALE: the check prints the same lines and exits the same under LC_ALL=C and LC_ALL=en_US.UTF-8"
 # fails-when: one count or read the check makes runs in the caller's locale, so a byte the UTF-8 locale cannot decode
@@ -150,7 +156,7 @@ expect_absent "(un1c) …nor that the plan carries its deferred sentences" "defe
 # under LC_ALL=C as rc_lib.
 rc_deferrals() {
   ( cd "$P" && LC_ALL=C bash -c '
-    set +u; . "$1/loader.sh" && . "$1/run.sh" && . "$1/proof.sh" && . "$1/said.sh" || exit 9
+    set +u; . "$1/loader.sh" && . "$1/run.sh" && . "$1/proof.sh" || exit 9
     say() { printf "%s\n" "$1"; }; clean() { printf "%s" "$1"; }
     . "$2/poker/proof.sh" || exit 9
     release_deferrals "$3" "$4"' _ "$J/payload/scripts/lib" "$J/hooks" "$RC_PLAN" "$P/CHANGELOG.md" 2>&1 )
@@ -214,12 +220,13 @@ section "§COUNTS: the entry's line of the run's counts is drawn from the record
 # skips the line, so an entry stating 14 tasks added where the record holds one passes.
 CN_P="$P" CN_PLAN="$RC_PLAN"
 cp -R "$P" "$RC_ROOT/project-5" && P="$RC_ROOT/project-5" && RC_PLAN="$P/${CN_PLAN#"$CN_P"/}"
-# No count a constant: a row added past the approved text (one call), a point's run and the regression's, proved twice,
-# and a waiver.
+# No count a constant: a row added past the approved text (one call), two finished whole runs (the fixture's green and a
+# red one) beside two regression proofs the reader folds to the newest, and a waiver.
 CN_LOG="$(plan_fixture_log "$RC_PLAN")" CN_H="$(git -C "$P" rev-parse HEAD)"
 ( cd "$P" && bash -c '. "$1/seal.sh" && _seal_place "$2" && mkdir -p "$_SEAL_HOME" && cp "$2" "${_SEAL_FILE%.seal}.approved"' _ "$J/payload/scripts/lib" "$RC_PLAN" )
 awk '1; /^\|---/ && !d++ { print "| T9 | 4 | build | a row | — | 30 | REQ-1 | bin/tool.sh | — |" }' "$RC_PLAN" > "$RC_PLAN.n" && mv "$RC_PLAN.n" "$RC_PLAN"
-printf "run/v1|ev=proof|kind=%s|head=$CN_H|evidence=%s|at=2026-12-06T10:00:00Z\n" point p regression r regression r >> "$CN_LOG"
+printf "run/v1|ev=proof|kind=%s|head=$CN_H|evidence=%s|at=2026-12-06T10:00:00Z\n" regression p regression r >> "$CN_LOG"
+printf 'run/v1|ev=follow|head=aaa|result=red|log=f-aaa.log|red=t.test.sh|at=2026-12-06T10:00:00Z\n' >> "$CN_LOG"
 printf 'run/v1|ev=waiver|ac=AC-1.1|at=2026-12-06T10:00:00Z\n' >> "$CN_LOG"; seal_fixture "$RC_PLAN" "$CN_LOG"
 rm -rf "$P/hooks" && cp -R "$J/hooks" "$P/hooks" && mkdir -p "$P/payload/scripts" && cp -R "$J/payload/scripts/lib" "$P/payload/scripts/lib" \
   && git -C "$P" add -A && git -C "$P" commit -qm "the head's own verb, whole"
@@ -319,6 +326,46 @@ expect_eq "(fg5) a head that is no commit here is not held, rc 0" \
   "0|figures: 0123456789ab is no commit here, so the counts tests/lib/size.ceiling states at it are not held|figures: 2 limits, 2 counts, 1 ceilings agree" \
   "$RC_RC|$FG_OUT"
 P="$FG_P" RC_PLAN="$FG_PLAN"
+
+section "§ENTRY-FIGURES: the entry states each measured figure beside 2.12.0's; one missing, unread or without 2.12.0's is refused"
+# fails-when: release-note reads a figure from the wrong source, or the check lets an entry lacking one, stating `-` or leaving out
+# 2.12.0's through, or asks a release before 2.13.0 for them.
+EF_P="$P" EF_PLAN="$RC_PLAN"
+cp -R "$P" "$RC_ROOT/project-6" && P="$RC_ROOT/project-6" && RC_PLAN="$P/${EF_PLAN#"$EF_P"/}"
+EF_LOG="$(plan_fixture_log "$RC_PLAN")" EF_C="$(git -C "$P" rev-list --max-parents=0 HEAD)"
+awk '1; /^\|---/ && !d++ { print "| T7 | 7 | doc | a | — | 30 | REQ-1 | bin/tool.sh | — |"; print "| T8 | 4 | build | b | — | 30 | REQ-1 | bin/tool.sh | — |" }' \
+  "$RC_PLAN" > "$RC_PLAN.n" && mv "$RC_PLAN.n" "$RC_PLAN"
+printf 'run/v1|ev=%s|at=2026-12-06T%s\n' 'born|row=T8|reason=own' 09:00:00Z "published|row=T8|commit=$EF_C|kind=queue" 10:00:00Z 'ready|row=T7' 10:05:30Z \
+  'answer|key=a' 11:00:00Z 'width|key=b' 11:00:01Z >> "$EF_LOG"; seal_fixture "$RC_PLAN" "$EF_LOG"
+printf 'typed words code characters\t34000\t0\n' > "$P/.bionic/docs/record/wave-99-fixture/figures.tsv"
+rm -rf "$P/hooks" && cp -R "$J/hooks" "$P/hooks" && mkdir -p "$P/payload/scripts" && cp -R "$J/payload/scripts/lib" "$P/payload/scripts/lib" \
+  && git -C "$P" add -A && git -C "$P" commit -qm "the head's own verb, whole"
+EF_AT="$(git -C "$P" rev-parse HEAD)"
+{ LC_ALL=C awk '/^### The landing numbers/ { exit } 1' "$P/CHANGELOG.md"; ( cd "$P" && LC_ALL=C bash hooks/session-poker.sh release-note --at "$EF_AT" --on "$RC_ON" "$RC_PLAN" ); } \
+  > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam "the entry's figures"
+EF_T="$(git -C "$P" show "$EF_AT:tests/a.sh" "$EF_AT:tests/b.sh" | LC_ALL=C tr -d '[:space:]' | wc -c | tr -d ' ')"
+expect_eq "(ef1) the block states the six measured figures and the one-off line beside 2.12.0's" "figure: run-seconds · 2.12.0 1846 · now 100
+figure: file-seconds · 2.12.0 21088 · now 900
+figure: files-over-300 · 2.12.0 25 · now 1
+figure: tests-characters · 2.12.0 3683271 · now $EF_T
+figure: alerts-answered · 2.12.0 43 · now 2
+figure: fix-to-ready-seconds · 2.12.0 1163 · now 330
+figure: typed words code characters · 2.12.0 34000 · now 0" "$(git -C "$P" show HEAD:CHANGELOG.md | /usr/bin/grep '^figure: ')"
+rc_run C
+expect_eq "(ef2) the check holds all seven" "figures-stated: $RC_V states 7 figures beside 2.12.0's" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^figures-stated: ')"
+# ef_edit <case> <awk program> <expected refusals, one a line> -> the entry so edited, committed, checked, the commit undone.
+ef_edit() {
+  LC_ALL=C awk "$2" "$P/CHANGELOG.md" > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam "$1"; rc_run C
+  expect_eq "($1) refused, naming each figure, and no figure held" "$(printf "$3" | sed "s/.*/release-check: the landing numbers of $RC_V hold no figure & beside 2.12.0's/")
+0" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^release-check: the landing numbers of .* hold no figure ')
+$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -c '^figures-stated: ')"
+  git -C "$P" reset -q --hard HEAD~1
+}
+ef_edit ef3 '!/^figure: /' 'run-seconds\nfile-seconds\nfiles-over-300\ntests-characters\nalerts-answered\nfix-to-ready-seconds\ntyped words code characters'
+ef_edit ef4 '/^figure: tests-characters/ { sub(/ · now .*/, " · now -") } /^figure: alerts-answered/ { sub(/2[.]12[.]0 [0-9]+/, "2.12.0 -") } 1' 'tests-characters\nalerts-answered'
+LC_ALL=C sed "s/^## $RC_V /## 2.12.0 /; /^figure: /d" "$P/CHANGELOG.md" > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam old; rc_run C
+expect_eq "(ef5) an entry of a release before 2.13.0 is asked for no figure" "0" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -c 'hold no figure \|^figures-stated: ')"
+P="$EF_P" RC_PLAN="$EF_PLAN"
 
 section "§COPIES: a copy the check refuses names the one home and the command that puts it to the person, and opens no ask"
 # fails-when: the check opens an ask for a copy's approval, or its line names no command that puts the copy to the person.

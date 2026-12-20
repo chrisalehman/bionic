@@ -1,6 +1,7 @@
 #!/bin/bash
 # hooks/execution-recorder.sh — records what actually ran. One script, three registrations:
-#   PostToolUse|Bash  — a commit no wall admitted is named in the run's log.
+#   PostToolUse|Bash  — a commit no wall admitted is named in the run's log, and a call that ran closes its asker's
+#                       questions (lib/acts.sh).
 #   PostToolUse|Agent — ARM 2, the roster: a spawned dispatch's `intended` row is appended again as `confirmed`.
 #   SubagentStart     — ARM 3, the identification: the agent's transcript-form id is joined onto its row as
 #                       `identified`, and the dispatch terms and a reader's checks are pushed to it.
@@ -40,7 +41,14 @@ if [ -n "$IS_START" ]; then
   START_ID=$(_jq '.agent_id')
   [ -n "$START_ID" ] || exit 0
 elif [ "$TOOL_NAME" = "Bash" ]; then
-  case "$BIONIC_INPUT" in *commit*) : ;; *) exit 0 ;; esac
+  # The screen starts no program.
+  REC_ASKED=""
+  for _ra in "${0%/*}/../scripts/lib/acts.sh" "${0%/*}/../payload/scripts/lib/acts.sh"; do
+    # shellcheck source=/dev/null
+    [ -r "$_ra" ] && . "$_ra" && break
+  done
+  ! declare -F acts_screen >/dev/null 2>&1 || ! acts_screen "$BIONIC_INPUT" || REC_ASKED=1
+  case "$BIONIC_INPUT" in *commit*) : ;; *) [ -n "$REC_ASKED" ] || exit 0 ;; esac
 else
   # An async launch returns `tool_response.agentId`; a teammate spawn returns `tool_response.agent_id`.
   AGENT_ID=$(_jq '.tool_response.agentId // .tool_response.agent_id')
@@ -97,6 +105,11 @@ bionic_context 2>/dev/null || exit 0
 if [ -z "$IS_START" ] && [ "$TOOL_NAME" = "Bash" ]; then
   _re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'; _a="$BIONIC_ROOT/.bionic/tmp/admit-$BIONIC_SID.state"
   [[ $BIONIC_INPUT =~ $_re ]] && _id="${BASH_REMATCH[1]}" && [ ! -L "$BIONIC_ROOT/.bionic" ] && [ ! -L "${_a%/*}" ] || exit 0
+  if [ -n "$REC_ASKED" ] && OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open; then
+    _by="$(_jq '.agent_id')"
+    OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_record_past "${_by:+agent $_by}" "" ran >/dev/null 2>&1 || :
+  fi
+  case "$BIONIC_INPUT" in *commit*) : ;; *) exit 0 ;; esac
   if [ -f "$_a" ]; then while IFS= read -r _l; do [ "$_l" != "$_id" ] || exit 0; done < "$_a"; fi
   COMMAND=$(_jq '.tool_input.command')
   bionic_need git-argv.sh git_argv_has_sub && git_argv_has_sub "$COMMAND" commit && bionic_need walls.sh _eg_git_cwd || exit 0
@@ -143,43 +156,6 @@ launch_for_agent() {  # <agent-id> [last] -> the earliest (or last) launched_at 
   done < "$ROSTER_FILE"
   printf '%s' "$found"
   return 0
-}
-
-# An `amend <id>` for an agent no start placed writes a `status=unplaced` row. The row that places the agent later is
-# the id's last, the one the budget wall reads, so it also takes the unplaced row's `suites_allowed=` and
-# `re_executes=`: the union, its own first, `none` read as no suite.
-unplaced_carry() {  # <the placing row> <agent id> -> that row, carrying the id's amended set
-  local _uc_up
-  [ -n "$2" ] && [ -f "$ROSTER_FILE" ] || { printf '%s' "$1"; return 0; }
-  _uc_up=$(awk -v id="$2" -v sid="$BIONIC_SID" -v pre="roster-state/${ROSTER_VERSION}|" "$_LINE_FIELDS_AWK"'
-    index($0, pre) == 1 && line_kv_of($0, "agent_id") == id && line_kv_of($0, "session") == sid && line_kv_of($0, "status") == "unplaced" { row = $0 }
-    END { if (row != "") print row }' "$ROSTER_FILE" 2>/dev/null)
-  [ -n "$_uc_up" ] || { printf '%s' "$1"; return 0; }
-  printf '%s' "$1" | UC_SA="$(line_field "$_uc_up" suites_allowed)" UC_RX="$(line_field "$_uc_up" re_executes)" awk '
-    function suites(own,   n, i, a, out, seen) {
-      n = split(own " " ENVIRON["UC_SA"], a, /[ ,]+/)
-      for (i = 1; i <= n; i++) if (a[i] != "" && a[i] != "none" && !(a[i] in seen)) { seen[a[i]] = 1; out = out (out == "" ? "" : " ") a[i] }
-      return out
-    }
-    function runs(own,   n, i, k, a, out, seen, src) {
-      src[1] = own; src[2] = ENVIRON["UC_RX"]
-      for (k = 1; k <= 2; k++) {
-        n = split(src[k], a, "`")
-        for (i = 2; i <= n; i += 2) if (a[i] != "" && !(a[i] in seen)) { seen[a[i]] = 1; out = out (out == "" ? "" : " ") "`" a[i] "`" }
-      }
-      return out
-    }
-    BEGIN { RS = "|"; ORS = ""; sseen = 0; rseen = 0 }
-    {
-      f = $0
-      if (!sseen && f ~ /^suites_allowed=/) { sseen = 1; v = suites(substr(f, 16)); if (v != "") f = "suites_allowed=" v }
-      if (!rseen && f ~ /^re_executes=/)    { rseen = 1; v = runs(substr(f, 13));   if (v != "") f = "re_executes=" v }
-      printf "%s%s", (NR > 1 ? "|" : ""), f
-    }
-    END {
-      if (!sseen) { v = suites(""); if (v != "") printf "|suites_allowed=%s", v }
-      if (!rseen) { v = runs("");   if (v != "") printf "|re_executes=%s", v }
-    }'
 }
 
 START_CONTEXT_DIR=$(cd "$BIONIC_LIB/../../context" 2>/dev/null && pwd) \
@@ -282,8 +258,7 @@ if [ "$TOOL_NAME" = "Agent" ]; then
       printf "%s%s", (NR > 1 ? "|" : ""), f
     }
     END { if (tid != "" && !seen) printf "|teammate_id=%s", tid }')
-  # The amended set (`unplaced_carry`) and what the start pushed ride the placing row.
-  [ -n "$ROW_AGENT_ID" ] && COMPLETED=$(unplaced_carry "$COMPLETED" "$ROW_AGENT_ID")
+  # What the start pushed rides the placing row.
   COMPLETED=$(pushed_onto "$COMPLETED")
   printf '%s\n' "$COMPLETED" >> "$ROSTER_FILE" 2>/dev/null || exit 0
 
@@ -725,7 +700,6 @@ $START_IN_Q}" && TERMS_DELIVERED=1
     case "$ROW" in *"|teammate_id="*) : ;; *) [ -n "$RA_TID" ] && ROW="$ROW|teammate_id=$RA_TID" ;; esac
   fi
   [ -n "$ROW" ] || exit 0
-  ROW=$(unplaced_carry "$ROW" "$START_ID")
 
   # A teammate is owed the terms by its joined row's type.
   case "$(line_field "$ROW" subagent_type)" in
