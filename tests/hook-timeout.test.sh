@@ -642,7 +642,7 @@ bound_marker "$R_LT" "$SID" "$(plan_fixture --current 5 "$LT_PLAN" wave)"
 lt_hands() { /usr/bin/grep -h "|ev=hand|what=$1|" "$(run_log "$LT_PLAN")" 2>/dev/null | /usr/bin/grep -c . ; }
 lt_fired() { [ ! -e "$HT_SLOW/fired" ] || printf fired; }
 lt_wall() {  # <command> [slow] -> one call of the command wall on it
-  jq -c --arg d "$R_LT" --arg c "$1" '.cwd = $d | .tool_input.command = $c' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/lt.json"
+  jq -c --arg d "$R_LT" --arg c "$1" --arg e "${LT_E-}" '.cwd = $d | .tool_input += {command: $c, description: $e}' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/lt.json"
   rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"; ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/lt.json" "$R_LT" "${2:-}"
 }
 lt_n=0
@@ -660,6 +660,21 @@ expect_eq "LT-4 …and the log says it went unchecked: one command-unjudged line
   "$(lt_hands command-unjudged)|$(lt_hands wall-late)"
 lt_wall "ls -la"
 expect_eq "LT-5 the listing judged in time passes, its deadline unfired, and writes no line" "0||1" "$HT_RC|$(lt_fired)|$(lt_hands command-unjudged)"
+# fails-when: the late arm reads its own words, not the table's screen, so a host or bionic command slowed past its
+# deadline runs unjudged, after a line break too, or a read is refused for a word its description names (LT-8).
+while IFS='|' read -r lt_w lt_c LT_E; do
+  lt_wall "$(printf '%b' "$lt_c")" slow
+  expect_eq "LT-8 '$lt_c', slowed: ${lt_w:-refused}" "$lt_w|fired" "$(dl_late_out)|$(lt_fired)"
+done <<'LT8_EOF'
+|gh pr create --title x --body y
+|gh release create v9
+|gh secret set X --body y
+|gh pr view
+|npm publish
+|echo hi\ngh pr create
+|bash session-poker.sh waive T1
+no deny on stdout|git status|push to gh
+LT8_EOF
 lt_agent() {  # <name> -> an agent start's payload, in the late repo
   jq -nc --arg s "$SID" --arg d "$R_LT" --arg n "$1" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",tool_name:"Agent",
     tool_use_id:("toolu_" + $n),tool_input:{subagent_type:"bionic:implementor",name:$n,description:"x",prompt:"Your task: x."}}' > "$SANDBOX/in/lt-$1.json"
