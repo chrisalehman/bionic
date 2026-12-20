@@ -553,6 +553,10 @@ ws_create() {
   fi
 }
 ws_path() { printf '%s\n' "$1" | tr ' ' '\n' | sed -n 's/^path=//p'; }
+ws_no() {  # <reason> <words> <session or -> <cwd> <create args>... -> the named create refused, naming the reason
+  local r="$1" w="$2"; shift 2
+  expect_eq "a named create $w is refused, naming why" "$(printf 'spawn-worktree: FAIL reason=%s\nrc=2' "$r")" "$(ws_create "$@")"
+}
 
 WR="$(new_repo "$TMP/ws")"
 WSID="ws-session-01"
@@ -616,15 +620,9 @@ expect_match "its line says plan=none" "workspace/v1|session=${WSID2}|name=w25-T
   "$(sed -n 1p "${WR}/.bionic/tmp/workspaces-${WSID2}.state" 2>/dev/null)"
 
 WREFS0="$(git -C "$WR" for-each-ref --format='%(refname) %(objectname)')"
-WOUT6="$(ws_create - "$WR" "$WBASE" wt/25-T6 --for w25-T6)"
-expect_eq "a named create with no session id is refused, naming why" \
-  "$(printf 'spawn-worktree: FAIL reason=no-session\nrc=2')" "$WOUT6"
-WOUT7="$(ws_create "$WSID" "$WR" "$WBASE" wt/25-T7 --for 'w25|T7')"
-expect_eq "a name that would break the line is refused" \
-  "$(printf 'spawn-worktree: FAIL reason=invalid-name\nrc=2')" "$WOUT7"
-WOUT8="$(ws_create "$WSID" "$WR" "$WBASE" wt/25-T8 --for)"
-expect_eq "--for with no name is a usage refusal" \
-  "$(printf 'spawn-worktree: FAIL reason=usage\nrc=2')" "$WOUT8"
+ws_no no-session "with no session id" - "$WR" "$WBASE" wt/25-T6 --for w25-T6
+ws_no invalid-name "whose name would break the line" "$WSID" "$WR" "$WBASE" wt/25-T7 --for 'w25|T7'
+ws_no usage "whose --for has no name" "$WSID" "$WR" "$WBASE" wt/25-T8 --for
 expect_eq "no refused named create made a branch" "$WREFS0" \
   "$(git -C "$WR" for-each-ref --format='%(refname) %(objectname)')"
 expect_true  "(the tree probe sees a recorded tree)" test -d "${WR}/.worktrees/25-T1"
@@ -633,9 +631,7 @@ expect_false "…or a tree" test -e "${WR}/.worktrees/25-T6"
 WSID3="ws-session-link"
 printf 'outside\n' > "$TMP/ws-outside.state"
 ln -s "$TMP/ws-outside.state" "${WR}/.bionic/tmp/workspaces-${WSID3}.state"
-WOUT9="$(ws_create "$WSID3" "$WR" "$WBASE" wt/25-T9 --for w25-T9)"
-expect_eq "a symlinked workspace file is refused, naming why" \
-  "$(printf 'spawn-worktree: FAIL reason=workspace-file-symlinked\nrc=2')" "$WOUT9"
+ws_no workspace-file-symlinked "into a symlinked workspace file" "$WSID3" "$WR" "$WBASE" wt/25-T9 --for w25-T9
 expect_eq "the link's target is not written through" "outside" "$(cat "$TMP/ws-outside.state")"
 expect_false "no tree was made" test -e "${WR}/.worktrees/25-T9"
 rm -f "${WR}/.bionic/tmp/workspaces-${WSID3}.state"
@@ -647,9 +643,7 @@ expect_true "…and makes its tree" test -d "${WR}/.worktrees/25-T9"
 WRL="$(new_repo "$TMP/ws-tmplink")"
 mkdir -p "$TMP/ws-elsewhere-tmp"
 ln -s "$TMP/ws-elsewhere-tmp" "${WRL}/.bionic/tmp"
-WOUT11="$(ws_create "$WSID" "$WRL" "$(sha_of "$WRL")" wt/25-T11 --for w25-T11)"
-expect_eq "a symlinked .bionic/tmp is refused too" \
-  "$(printf 'spawn-worktree: FAIL reason=workspace-file-symlinked\nrc=2')" "$WOUT11"
+ws_no workspace-file-symlinked "under a symlinked .bionic/tmp" "$WSID" "$WRL" "$(sha_of "$WRL")" wt/25-T11 --for w25-T11
 
 
 
@@ -929,6 +923,7 @@ ud_say() {  # <row> [<placeholder>=<words>...] -> the line a verb prints: its ro
 }
 ud_err() { local cwd="$1"; shift; ( cd "$cwd" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" "$@" 2>&1 >/dev/null ); }
 ud_n() { printf '%s\n' "$1" | /usr/bin/grep -c '^spawn-worktree: undo: '; }
+ud_none() { printf '%s|%s' "$(ud_n "$1")" "$(ud_n "$(ud_err "${@:2}")")"; }   # <printed> <cwd> <refused verb>... -> 1|0 when only the first printed an undo
 ud_run() { ( cd "$UD_R" && eval "$(printf '%s\n' "$1" | sed 's/^spawn-worktree: undo: //')" ) >/dev/null 2>&1; }
 expect_eq "(ud0) the extractor reads real words: each of the five free rows has an undo in the table, none of them a read's dash" "5" \
   "$(for r in create mark remove land ready; do ud_say "spawn-worktree.sh $r" | /usr/bin/grep -c 'undo: .'; done | paste -sd+ - | bc)"
@@ -937,20 +932,17 @@ UD_WT="${UD_R}/.worktrees/ud-a"
 UD_C="$(ud_err "$UD_R" create "$UD_B" ud-a)"
 expect_eq "(ud1) a create prints its row's undo with the tree it made, on stderr alone" "$(ud_say "spawn-worktree.sh create" "<tree>=$UD_WT")" "$UD_C"
 expect_contains "(ud1b) …the line names the tree and the script's directory" "bash ${SPAWN%/*}/spawn-worktree.sh remove ${UD_WT}" "$UD_C"
-expect_eq "(ud1c) …and a create refused for its branch printing none, beside the one that printed" "1|0" \
-  "$(ud_n "$UD_C")|$(ud_n "$(ud_err "$UD_R" create "$UD_B" ud-a)")"
+expect_eq "(ud1c) …and a create refused for its branch printing none, beside the one that printed" "1|0" "$(ud_none "$UD_C" "$UD_R" create "$UD_B" ud-a)"
 ud_run "$UD_C"
 expect_eq "(ud1d) …and running it as printed removes the tree and keeps the branch" "no|yes" \
   "$([ -d "$UD_WT" ] && echo yes || echo no)|$(git -C "$UD_R" show-ref --verify --quiet refs/heads/ud-a && echo yes || echo no)"
 spawn_out "$UD_R" create "$UD_B" ud-m >/dev/null
 UD_MK="$(ud_err "$UD_R" mark "${UD_R}/.worktrees/ud-m" --for ud-w2)"
 expect_eq "(ud2) a mark prints its row's undo" "$(ud_say "spawn-worktree.sh mark")" "$UD_MK"
-expect_eq "(ud2b) …and a mark refused for the main checkout prints none, beside the one that printed" "1|0" \
-  "$(ud_n "$UD_MK")|$(ud_n "$(ud_err "$UD_R" mark "$UD_R" --for ud-w2)")"
+expect_eq "(ud2b) …and a mark refused for the main checkout prints none, beside the one that printed" "1|0" "$(ud_none "$UD_MK" "$UD_R" mark "$UD_R" --for ud-w2)"
 UD_RM="$(ud_err "$UD_R" remove "${UD_R}/.worktrees/ud-m")"
 expect_eq "(ud3) a remove prints its row's undo with the tree and the branch it read" "$(ud_say "spawn-worktree.sh remove" "<tree>=${UD_R}/.worktrees/ud-m" "<branch>=ud-m")" "$UD_RM"
-expect_eq "(ud3b) …and a remove refused for a path that is no tree prints none, beside the one that printed" "1|0" \
-  "$(ud_n "$UD_RM")|$(ud_n "$(ud_err "$UD_R" remove "${UD_R}/.worktrees/never")")"
+expect_eq "(ud3b) …and a remove refused for a path that is no tree prints none, beside the one that printed" "1|0" "$(ud_none "$UD_RM" "$UD_R" remove "${UD_R}/.worktrees/never")"
 ud_run "$UD_RM"
 expect_eq "(ud3c) …and the printed line, run as printed, puts the tree back on its branch" "ud-m" \
   "$(git -C "${UD_R}/.worktrees/ud-m" rev-parse --abbrev-ref HEAD 2>/dev/null)"
