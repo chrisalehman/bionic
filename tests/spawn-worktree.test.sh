@@ -848,8 +848,8 @@ section "§CUT: a row removing a test section lands only on its line in the cuts
 # red log holds no failing line under that section (cu3) or does not exist (cu4) lands; a whole line is refused (cu5); a
 # gone-with naming code the candidate holds (cu6) or the base never held (cu6b) lands; a section moved to another suite or
 # rewritten in place is refused (cu7); a title holding a backslash is misread, so its line is missed (cu7b);
-# record-check refuses the three forms beside prose (rk1), passes a malformed line (rk2), a gone-with function off its name (rk4)
-# or a line naming a suite in no form (rk2b), or a rewrite whose red log never failed under it (rk3).
+# record-check refuses the three forms beside prose (rk1), passes a malformed line (rk2), a gone-with function off its name (rk5)
+# or a line naming a suite in no form (rk4), or a rewrite whose red log never failed under it (rk3).
 CUD="$(run_address "$LPLAN")"; CUD="${CUD%/*}"; CUREL="${CUD#"$LR/.bionic/docs/"}"; CUREC="$CUD/cuts.md"
 mkdir -p "$LWAVE/src" "$CUD" && cp "$REPO/tests/RUBRIC.md" "$LWAVE/tests/"
 printf '#!/bin/bash\nsection "A1 — one"\nok a1\nsection "A2 — two"\nok a2\nsection "A3 — three"\nok a3\n' > "$LWAVE/tests/a.test.sh"
@@ -863,6 +863,8 @@ cu_tree() { spawn_out "$LR" create "$(sha_of "$LR" wave/20-demo)" "$1" | tr ' ' 
 cu_land() { ( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$1" --by-hand --reason r 2>&1 ); echo "rc=$?"; }
 cu_hits() { printf '%s\n' "$1" | awk '$1 == "LINT" && $3 == "CUT" { sub(/^LINT [^ ]+ CUT /, ""); print }'; }
 cu_line() { printf '%s\n' "# cuts" "" "Prose a row wrote before the form is read by nobody." "$@" > "$CUREC"; }
+cu_said() { printf '%s|%s' "$(printf '%s\n' "$1" | tail -n1)" "$(cu_hits "$1")"; }   # <land output> -> its rc line|its LINT CUT lines
+cu_landed() { printf '%s|%s' "$(printf '%s\n' "$1" | tail -n1)" "$(printf '%s\n' "$1" | grep -c '^spawn-worktree: LANDED')"; }
 CUW0="$(sha_of "$LR" wave/20-demo)"
 CUT1="$(cu_tree wt/20-T6)"
 printf '#!/bin/bash\nsection "A2 — two"\nok a2\nsection "A3 — three"\nok a3\n' > "$CUT1/tests/a.test.sh"
@@ -871,76 +873,53 @@ rm -f "$CUREC"; CUO="$(cu_land "$CUT1")"
 expect_eq "(cu1) AC-7.1 a row removing a section with no cuts record is refused, the section named on a LINT CUT line" \
   "rc=2|tests/a.test.sh § A1 — one" "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO" | sed 's/ — no cut: line.*//')"
 expect_eq "(cu1) …and the working branch did not move" "$CUW0" "$(sha_of "$LR" wave/20-demo)"
-cu_line "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A9 — nine · red: $CUREL/cut-red.log"
-CUO="$(cu_land "$CUT1")"
-expect_eq "(cu2) AC-7.1 a line naming a caught-by section the candidate lacks is refused, naming it" \
-  "rc=2|tests/a.test.sh § A1 — one — its caught-by section tests/a.test.sh § A9 — nine is not in the candidate" \
-  "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO")"
-cu_line "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A2 — two · red: $CUREL/cut-green.log"
-CUO="$(cu_land "$CUT1")"
-expect_eq "(cu3) …a red log holding no FAIL: line under the caught-by section is refused, naming the log" \
-  "rc=2|tests/a.test.sh § A1 — one — its red log $CUREL/cut-green.log holds no FAIL: line under ── A2 — two" \
-  "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO")"
-cu_line "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A2 — two · red: $CUREL/cut-none.log"
-CUO="$(cu_land "$CUT1")"
-expect_eq "(cu4) …and a red log that does not exist" \
-  "rc=2|tests/a.test.sh § A1 — one — its red log $CUREL/cut-none.log does not exist" "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO")"
+for CU_C in "2|A9 — nine|red|its caught-by section tests/a.test.sh § A9 — nine is not in the candidate" \
+  "3|A2 — two|green|its red log $CUREL/cut-green.log holds no FAIL: line under ── A2 — two" "4|A2 — two|none|its red log $CUREL/cut-none.log does not exist"; do
+  IFS='|' read -r CU_N CU_S CU_L CU_W <<< "$CU_C"
+  cu_line "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § $CU_S · red: $CUREL/cut-$CU_L.log"
+  expect_eq "(cu$CU_N) AC-7.1 a line whose caught-by section is not in the candidate, or whose red log is missing or shows no red there, is refused, naming why" \
+    "rc=2|tests/a.test.sh § A1 — one — $CU_W" "$(cu_said "$(cu_land "$CUT1")")"
+done
 cu_line "- tests/a.test.sh §A1 · deleted · an older row's prose" \
   "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A2 — two · red: $CUREL/cut-red.log"
 CUO="$(cu_land "$CUT1")"
 expect_eq "(cu5) AC-7.1 a line naming a remaining section and its red log lands, and the section is gone from the branch" \
-  "rc=0|1|0" "$(printf '%s\n' "$CUO" | tail -n1)|$(printf '%s\n' "$CUO" | grep -c '^spawn-worktree: LANDED')|$(git -C "$LR" show wave/20-demo:tests/a.test.sh | grep -c 'A1 — one')"
+  "rc=0|1|0" "$(cu_landed "$CUO")|$(git -C "$LR" show wave/20-demo:tests/a.test.sh | grep -c 'A1 — one')"
 CUT2="$(cu_tree wt/20-T7)"
 printf '#!/bin/bash\nsection "A2 — two"\nok a2\nok a2 again\n' > "$CUT2/tests/a.test.sh"
 printf '#!/bin/bash\nsection "A3 — three"\nok a3\n' > "$CUT2/tests/b.test.sh"
 printf 'keep_fn() { :; }\n' > "$CUT2/src/gone.sh"
 git -C "$CUT2" commit -qam "drop B1 with old_fn; move A3; rewrite A2"
-cu_line "cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:keep_fn"
-CUO="$(cu_land "$CUT2")"
-expect_eq "(cu6) a gone-with naming code the candidate still defines is refused; the moved and the rewritten sections owe no line" \
-  "rc=2|tests/b.test.sh § B1 — one — its gone-with code src/gone.sh:keep_fn stands in the candidate" "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO")"
-cu_line "cut: tests/b.test.sh § B1 — one · gone-with: src/never.sh"
-CUO="$(cu_land "$CUT2")"
-expect_eq "(cu6b) …and one naming code the base never held" \
-  "rc=2|tests/b.test.sh § B1 — one — its gone-with code src/never.sh is not in the base, so the change deleted no such code" \
-  "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO")"
+for CU_C in "6|src/gone.sh:keep_fn|stands in the candidate; the moved and the rewritten sections owe no line" "6b|src/never.sh|is not in the base, so the change deleted no such code"; do
+  IFS='|' read -r CU_N CU_G CU_W <<< "$CU_C"; cu_line "cut: tests/b.test.sh § B1 — one · gone-with: $CU_G"
+  expect_eq "(cu$CU_N) a gone-with naming code the candidate still defines, or the base never held, is refused: $CU_W" \
+    "rc=2|tests/b.test.sh § B1 — one — its gone-with code $CU_G ${CU_W%%;*}" "$(cu_said "$(cu_land "$CUT2")")"
+done
 cu_line "cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:old_fn"
-CUO="$(cu_land "$CUT2")"
-expect_eq "(cu7) the line naming the deleted function lands the row" "rc=0|1" \
-  "$(printf '%s\n' "$CUO" | tail -n1)|$(printf '%s\n' "$CUO" | grep -c '^spawn-worktree: LANDED')"
+expect_eq "(cu7) the line naming the deleted function lands the row" "rc=0|1" "$(cu_landed "$(cu_land "$CUT2")")"
 CUT3="$(cu_tree wt/20-T8)"
 printf '#!/bin/bash\n' > "$CUT3/tests/c.test.sh"; printf ':\n' > "$CUT3/src/gone.sh"
 git -C "$CUT3" commit -qam "drop C1 with keep_fn"
 cu_line 'cut: tests/c.test.sh § C1 — carries \` · tick\` · gone-with: src/gone.sh:keep_fn'
 CUO="$(cu_land "$CUT3")"
-expect_eq "(cu7b) a title holding a backslash is read as the source has it: its line lands the row" "rc=0|1|" \
-  "$(printf '%s\n' "$CUO" | tail -n1)|$(printf '%s\n' "$CUO" | grep -c '^spawn-worktree: LANDED')|$(cu_hits "$CUO")"
+expect_eq "(cu7b) a title holding a backslash is read as the source has it: its line lands the row" "rc=0|1|" "$(cu_landed "$CUO")|$(cu_hits "$CUO")"
 # The form check, run from the checkout whose docs root the relative logs are read under.
 rk_cut() { printf '%s\n' "# cuts" "" "One line per test section a row deleted or rewrote." "$@" > "$TMP/rk-$RKN/cuts.md"; }
 rk_run() { ( cd "$LR" && bash "$REPO/hooks/session-poker.sh" record-check "$TMP/rk-$RKN/cuts.md" 2>&1 ); echo "rc=$?"; }
-RKN=1; mkdir -p "$TMP/rk-1" "$TMP/rk-2" "$TMP/rk-3"
+rk_said() { local o; o="$(rk_run)"; printf '%s|%s' "$(printf '%s\n' "$o" | tail -n1)" "$(printf '%s\n' "$o" | grep -cF -- "$1")"; }   # <words> -> rc|their count
+RKN=1; mkdir -p "$TMP"/rk-{1,2,3,4,5}
 rk_cut "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A2 — two · red: $CUREL/cut-red.log" \
   "cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:old_fn" \
   "rewrite: tests/a.test.sh § A3 — three · fault: the arm off · red: $CUD/cut-green.log"
-RKO="$(rk_run)"
-expect_eq "(rk1) record-check holds the three forms beside prose: exit 0, naming the cuts record" "rc=0|1" \
-  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'the cuts record, form held')"
-RKN=2; rk_cut "cut: tests/a.test.sh § A1 — one · fault: the arm off · red: $CUREL/cut-red.log"
-RKO="$(rk_run)"
-expect_eq "(rk2) a cut naming a fault and no caught-by section is refused by its line" "rc=1|1" \
-  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'line 4: a cut naming a fault names its caught-by section')"
-RKN=4; mkdir -p "$TMP/rk-4"; rk_cut "- tests/a.test.sh §A1 · deleted · a line in no form"
-RKO="$(rk_run)"
-expect_eq "(rk2b) …and so is a line naming a suite in no form" "rc=1|1" \
-  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'line 4: a line naming a suite opens cut: or rewrite:')"
-RKN=3; rk_cut "rewrite: tests/a.test.sh § A2 — two · fault: the arm off · red: $CUD/cut-green.log"
-RKO="$(rk_run)"
-expect_eq "(rk3) AC-7.2 a rewrite whose red log holds no failing line under the rewritten section is refused, naming the log" "rc=1|1" \
-  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c "line 4: its red log $CUD/cut-green.log holds no FAIL: line under ── A2 — two")"
-RKN=5; mkdir -p "$TMP/rk-5"; rk_cut "cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:my-fn"
-RKO="$(rk_run)"
-expect_eq "(rk4) a gone-with whose function is not letters, digits and underscores is refused by its line, as the lint refuses it" "rc=1|1" \
-  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'line 4: its gone-with code is <path>\[:<function>\]')"
+expect_eq "(rk1) record-check holds the three forms beside prose: exit 0, naming the cuts record" "rc=0|1" "$(rk_said 'the cuts record, form held')"
+for RK_C in "2|cut: tests/a.test.sh § A1 — one · fault: the arm off · red: $CUREL/cut-red.log|a cut naming a fault names its caught-by section" \
+  "3|rewrite: tests/a.test.sh § A2 — two · fault: the arm off · red: $CUD/cut-green.log|its red log $CUD/cut-green.log holds no FAIL: line under ── A2 — two" \
+  "4|- tests/a.test.sh §A1 · deleted · a line in no form|a line naming a suite opens cut: or rewrite:" \
+  "5|cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:my-fn|its gone-with code is <path>[:<function>]"; do
+  IFS='|' read -r RKN RK_L RK_W <<< "$RK_C"; rk_cut "$RK_L"
+  expect_eq "(rk$RKN) AC-7.2 record-check refuses by its line a cut naming no caught-by section, a rewrite whose red log never failed under it, a line naming a suite in no form, and a gone-with function off its name: $RK_W" \
+    "rc=1|1" "$(rk_said "line 4: $RK_W")"
+done
 
 section "§UNDO: a free row of the worktree script prints its row's undo on stderr, filled with what it read, and none when it refused"
 # fails-when: a free row prints no way back, one that does not run as printed, or words other than its row's; a refusal prints one.
