@@ -170,7 +170,10 @@ php	(^|[^[:alnum:]_])(system|exec|passthru|shell_exec|popen|proc_open)([^[:alnum
 osascript	do shell script
 lua	os\.execute|io\.popen
 rscript	system|shell
-tclsh	exec|open[^;]*\|'
+tclsh	exec|open[^;]*\|
+awk	system[[:space:]]*\(|\|&?[[:space:]]*(getline|[;}]|$)
+sed	(^|[[:space:];{}0-9$/])e([[:space:];}]|$)|(^|[[:space:];{}0-9$])s/[^/]*/[^/]*/[gpIiMmw0-9]*e
+vim	!|system[[:space:]]*\('
 
 # acts_screen <text> -> 0 maybe an asking act, 1 none: its words in any case, read again with quotes, backslashes and
 # line breaks split out; a substitution would be quadratic on a 200 KB command.
@@ -225,8 +228,8 @@ acts_call() {
   git_argv_words || return 1
   set -- "${GIT_ARGV_WORDS[@]}"
   cmd_word_fold "${1##*/}"
-  case "$CMD_WORD_FOLDED" in
-    bash|sh|zsh|dash|ksh|.|source)
+  case "$GIT_ARGV_SHELLS. source " in
+    *" ${CMD_WORD_FOLDED%%[0-9]*} "*)
       shift
       while [ $# -gt 0 ]; do
         case "$1" in -*) shift ;; *) break ;; esac
@@ -379,9 +382,12 @@ _acts_unread() {
       acts_seen "${1#*"$u"}" || return 1 ;;
     *)
       _git_argv_skip "$1"
-      w="${GIT_ARGV_REST%%"$u"*}"
+      w="${GIT_ARGV_REST%%"$u"*}"; ACTS_SEEN=""
       case "${w##*/}" in
-        *[\$\`]*) ;;
+        *[\$\`]*)
+          # A lone "$@" runs its caller's words.
+          case "$GIT_ARGV_REST" in '$@'|'$*'|'$'[1-9]|'${'[@*1-9]'}') return 1 ;; esac
+          _acts_screened "$_ACTS_CMD" || return 1; ACTS_SEEN="$_ACTS_WORD" ;;
         git)
           if git_argv_parse "$1"; then
             case "$GIT_SUB" in
@@ -393,7 +399,7 @@ _acts_unread() {
           fi ;;
         *) return 1 ;;
       esac
-      acts_seen "$_ACTS_CMD" || return 1 ;;
+      [ -n "$ACTS_SEEN" ] || acts_seen "$_ACTS_CMD" || return 1 ;;
   esac
   _ACTS_NAME="not read whole"; _ACTS_OBJECT="$ACTS_SEEN"
 }
@@ -411,36 +417,85 @@ _acts_var() {
   case "$_ACTS_CMD" in *"$n="*"$n="*) return 0 ;; esac
   re="(^|[^A-Za-z0-9_])$n=([^[:space:];&|)]*)"
   [[ "$_ACTS_CMD" =~ $re ]] || return 0
-  v="${BASH_REMATCH[2]}"; v="${v//[\'\"]/}"
-  case "$v" in ''|*[\$\`]*) return 0 ;; esac
+  v="${BASH_REMATCH[2]}"
+  case "$v" in ''|*[\$\`]*) return 0 ;; [\'\"]*) [ "${#v}" -gt 1 ] && [ "${v%"${v:0:1}"}" != "$v" ] || return 0 ;; esac
+  v="${v//[\'\"]/}"
   _ACTS_LINE="$v${GIT_ARGV_REST#"$w"}"
 }
 
 # _acts_launch <program> <text> -> 1 when an interpreter's program holds no launch of its language.
 _acts_launch() {
-  local l="$1" re k
-  case "$1" in python*) l=python ;; node*|deno|bun) l=js ;; esac
-  while IFS="$ACTS_TAB" read -r k re; do [ "$k" != "$l" ] || { [[ "$2" =~ $re ]]; return; }; done <<< "$ACTS_LAUNCH"
+  local l="$1" re k t="$2"
+  ! git_argv_lang "$1" || l="$GIT_ARGV_LANG"
+  # An awk string is no pipe.
+  [ "$l" != awk ] || while [[ "$t" =~ \"[^\"]*\" ]]; do t="${t/"${BASH_REMATCH[0]}"/}"; done
+  while IFS="$ACTS_TAB" read -r k re; do [ "$k" != "$l" ] || { [[ "$t" =~ $re ]]; return; }; done <<< "$ACTS_LAUNCH"
+}
+
+# _acts_arms <line> [t|1] -> 0 with _ACTS_NAME when its act asks; t reads no unread text, 1 no tail.
+_acts_arms() {
+  local g
+  if acts_call "$1"; then [ -z "${2:-}" ] || local ACTS_UNKNOWN; _acts_bionic; return; fi
+  _acts_git "$1"; g=$?
+  [ "$g" != 2 ] || return 1
+  [ "$g" = 0 ] || _acts_gh "$1" || _acts_host "$1" || { [ -z "${2:-}" ] && _acts_unread "$1"; } ||
+    { [ "${2:-}" != 1 ] && _acts_again "$1"; }
+}
+
+# _acts_again <line> -> 0 when a word given a program not of ACTS_DATA starts an act: a tail that can act, or text.
+ACTS_DATA=" grep egrep fgrep rg for printf echo gh "
+ACTS_GIT_DATA=" commit log show diff grep blame add status "
+_acts_again() {
+  local w t x="" o="$IFS" n=-1 p
+  case "$1" in "$GIT_ARGV_RS"*) return 1 ;; esac
+  ! git_argv_inner "$1" || x="$GIT_ARGV_INNER"
+  _git_argv_skip "$1"
+  git_argv_words && ! git_argv_lang "${GIT_ARGV_WORDS[0]}" || return 1
+  p=${#GIT_ARGV_WORDS[@]}
+  case "$ACTS_DATA" in *" $CMD_WORD_FOLDED "*) return 1 ;; esac
+  if [ "$CMD_WORD_FOLDED" = git ] && git_argv_parse "$1" && case "$ACTS_GIT_DATA" in *" $GIT_SUB "*) ;; *) false ;; esac &&
+    case "$GIT_SUB $GIT_ARGS" in "grep "*-O*|"grep "*--open-files-in-pager*) false ;; esac; then
+    GIT_ARGV_REST="$GIT_ARGS"; git_argv_words; n=${#GIT_ARGV_WORDS[@]}
+  fi
+  GIT_ARGV_REST="$1"; git_argv_words
+  set -- "${GIT_ARGV_WORDS[@]}"
+  p=$(($# - p))
+  [ "$n" -lt 0 ] || set -- "${@:1:$(($# - n - 1))}"
+  acts_screen "$*" || return 1
+  while [ $# -gt 0 ]; do
+    cmd_word_fold "${1##*/}"; w="$CMD_WORD_FOLDED"
+    if [ $((p -= 1)) -lt -1 ] && { [ "$w" = git ] || [[ "$w" =~ $ACTS_HOST_RE ]] || case " $ACTS_FILES " in *" $w "*) ;; *) false ;; esac; }; then
+      IFS="$GIT_ARGV_US"; t="$*"; IFS="$o"
+      _acts_arms "$t" t; return
+    fi
+    case "$1" in "$x") ;; *[[:space:]\;\&\|]*) for t in "$1" "${1#*=}" "${1#-?}"; do ! _acts_text "$t" || return 0; done ;; esac
+    shift
+  done
+  return 1
+}
+
+_acts_text() {
+  local l
+  acts_seen "$1" || return 1
+  while IFS= read -r l; do
+    [ -n "$l" ] && _acts_arms "$l" 1 && return 0
+  done <<< "$(git_argv_expand "${1//$'\035'/$'\n'}")"
+  return 1
 }
 
 # acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>` lines) and ACTS_SAY, the prompt; 1 none.
 # ACTS_UNKNOWN is the first `<file> <verb>` of a call whose verb has no row, whatever else asks.
 _ACTS_CMD=""
 acts_ask() {
-  local line segs="${2-}" say="" have=" " g
+  local line segs="${2-}" say="" have=" "
   ACTS_ASKS=""; ACTS_SAY=""; ACTS_UNKNOWN=""; _ACTS_CMD="${1:-}"
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     case "$line" in "$GIT_ARGV_RS"*) ;; '$'*|*"$GIT_ARGV_US"'$'*) _acts_var "$line"; line="$_ACTS_LINE" ;; esac
-    if acts_call "$line"; then _acts_bionic || continue
-    else
-      _acts_git "$line"; g=$?
-      [ "$g" != 2 ] || continue
-      [ "$g" = 0 ] || _acts_gh "$line" || _acts_host "$line" || _acts_unread "$line" || continue
-      acts_row "$_ACTS_NAME"
-    fi
+    _acts_arms "$line" || continue
+    acts_row "$_ACTS_NAME"
     _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//$'\035'/ }"
     case "$have" in *" $_ACTS_NAME|$_ACTS_OBJECT "*) continue ;; esac
     have="$have$_ACTS_NAME|$_ACTS_OBJECT "
