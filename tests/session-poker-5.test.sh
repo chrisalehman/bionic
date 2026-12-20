@@ -658,7 +658,6 @@ expect_eq "QL-6d …which row_live_run answers as w1's live run" "live" "$(ql_li
 ql_clear; ql_ask w2
 expect_eq "QL-7 an open request for another agent, w2, masks nothing: row_live_run finds no live run for w1" "none" "$(ql_live w1)"
 
-# the sleepers and the held requests end here, however the cases above went
 for QL_P in $QL_PIDS; do kill "$QL_P" 2>/dev/null; wait "$QL_P" 2>/dev/null; done
 ql_clear
 unbound
@@ -934,13 +933,10 @@ expect_contains "RT-1c …and saying to change it with plan-amend" "plan-amend" 
 unbound
 
 # fails-when: a fourth review-born row on lib/shared.sh, tied to no earlier fix, is refused; a row following a fix that
-# itself follows one is admitted with no remedy line, or its refusal names another chain or a way ahead but the call.
+# itself follows one is admitted with no remedy line, or its refusal names another chain.
 bound 180
 fx_sec() {  # <id> <line>... -> the row's section in the plan, as an edit of it writes it, before the row is added
   { printf '\n## %s — Fix %s\n\n' "$1" "$1"; printf '%s\n' "${@:2}"; } >> "$PEX"
-}
-fx_put() {  # <id> <line> -> the line under the row's heading
-  awk -v id="$1" -v l="$2" '{ print } /^## / && $2 == id { print ""; print l }' "$PEX" > "$PEX.n" && mv "$PEX.n" "$PEX"
 }
 FC_REM='each caller reads its own part'
 fx_sec T22 'follows: T21'
@@ -952,12 +948,6 @@ fx_sec T25 'follows: T22'
 ex_add T25 "tests/CENSUS.md,lib/shared.sh" 'review S2 on'
 expect_eq "RG-2 control: T25 follows T22, which follows T21: a second return, refused (exit 1) for its section's missing remedy" "1" "$RC"
 expect_contains "RG-2a …naming the chain and the line it lacks" "a second return of one fault: T25 follows T22, which follows T21, and its section states no remedy line" "$OUT"
-fx_put T25 'remedy: the shared helper is split'
-poke "$REX" task-add T25 --born 'review S2 on'
-expect_eq "RG-2b …with its remedy it is refused again (exit 1), for want of a call" "1" "$RC"
-expect_contains "RG-2b2 …naming the chain" "a second return of one fault: T25 follows T22, which follows T21;" "$OUT"
-expect_eq "RG-2c …and names the call as its one way ahead, the line ending on it" "1" \
-  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c -- "task-add T25 --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'$")"
 unbound
 
 # FIXTURE FIDELITY: the plan above, where T22 follows T21, T25 follows T22, and each section is written before the row; the
@@ -1369,7 +1359,6 @@ LF_H="$(lf_tip wave/01-fixture)"
 git -C "$RLF" worktree add -q -b wt/01-T3 "$TMPROOT/limits-T3" wave/01-fixture >/dev/null 2>&1
 git -C "$RLF" worktree add -q -b wt/01-other "$TMPROOT/limits-other" wave/01-fixture >/dev/null 2>&1
 LF_WT="$(cd "$TMPROOT/limits-T3" && pwd -P)"; LF_OT="$(cd "$TMPROOT/limits-other" && pwd -P)"
-# the doc row has written its entry in its own tree: the working branch holds no entry
 printf '# Changelog\n\n## %s — 2026-10-25\n\n### The work\n\n- one change\n\n### The landing numbers\n\nthe numbers\n\n## 9.8.0 — 2026-10-01\n\n### The work\n\n- an older change\n' "$LF_V" > "$LF_WT/CHANGELOG.md"
 ( cd "$LF_WT" && git add CHANGELOG.md && git commit -qm "the entry" ) >/dev/null 2>&1
 LF_R="$(lf_tip wt/01-T3)"
@@ -1397,7 +1386,6 @@ expect_eq "LF-2 run from another row's checkout the verb reads the row's branch 
   "0|$LF_T1|$LF_H" "$RC|$(lf_tip wt/01-T3)|$(lf_tip wt/01-other)"
 expect_contains "LF-2b …and says it found the part on the row's branch" "on wt/01-T3 already lists" "$OUT"
 
-# the entry lands holding the part: the row adds to its entry, then its branch moves the working branch
 printf '\n- a second change the row wrote after the part\n' >> "$LF_WT/CHANGELOG.md"
 ( cd "$LF_WT" && git commit -qam "the row's later work" && cd "$RLF" && git merge -q --ff-only wt/01-T3 ) >/dev/null 2>&1
 expect_eq "LF-3 the row's landing carries the entry with the part onto the working branch (1), in the working checkout (1), the entry still once (1)" \

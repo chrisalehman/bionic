@@ -55,6 +55,7 @@ spawn_out() {
   local cwd="$1"; shift
   ( cd "$cwd" && bash "$SPAWN" "$@" 2>/dev/null )
 }
+sw_no() { expect_match "$1 is refused" "spawn-worktree: FAIL reason=*" "$(spawn_out "${@:2}")"; }  # <words> <cwd> <args>...
 spawn_out_with() {
   local script="$1" cwd="$2"; shift 2
   ( cd "$cwd" && bash "$script" "$@" 2>/dev/null )
@@ -100,8 +101,7 @@ spawn_out "$R3" create "$SHA3" from-away "$EXT" >/dev/null
 expect_true "an absolute parent outside the repo is honored — the worktree lands there" \
   test -d "${EXT}/from-away"
 mkdir -p "$TMP/elsewhere"
-expect_match "running from a cwd outside any repository is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$TMP/elsewhere" create "$SHA3" from-nowhere "$EXT")"
+sw_no "running from a cwd outside any repository" "$TMP/elsewhere" create "$SHA3" from-nowhere "$EXT"
 
 mkdir -p "$R3/sub"
 OUT3B="$(spawn_out "$R3/sub" create "$SHA3" rel-parent "custom-trees")"
@@ -136,47 +136,38 @@ R5="$(new_repo "$TMP/r5")"
 SHA5="$(sha_of "$R5")"
 BOGUS="0000000000000000000000000000000000000000"
 
-expect_match "a base that is not a commit is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" create "$BOGUS" nope)"
+sw_no "a base that is not a commit" "$R5" create "$BOGUS" nope
 expect_false "the refused base left no worktree behind" test -e "${R5}/.worktrees/nope"
 expect_false "the refused base left no branch behind" \
   git -C "$R5" show-ref --verify --quiet refs/heads/nope
 
 spawn_out "$R5" create "$SHA5" taken >/dev/null
-expect_match "an existing branch is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" create "$SHA5" taken)"
+sw_no "an existing branch" "$R5" create "$SHA5" taken
 expect_eq "the existing branch still points where it did" \
   "$SHA5" "$(git -C "$R5" rev-parse refs/heads/taken)"
 
 mkdir -p "${R5}/.worktrees/occupied"
-expect_match "an existing target path is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" create "$SHA5" occupied)"
+sw_no "an existing target path" "$R5" create "$SHA5" occupied
 expect_false "the refused path did not become a branch" \
   git -C "$R5" show-ref --verify --quiet refs/heads/occupied
 expect_eq "the occupied directory was not disturbed" "" "$(ls -A "${R5}/.worktrees/occupied")"
 
-expect_match "a .. component in the parent is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" create "$SHA5" escapee "../outside")"
+sw_no "a .. component in the parent" "$R5" create "$SHA5" escapee "../outside"
 expect_false "the traversal attempt created nothing outside the repo" test -d "$TMP/outside"
 expect_match "a parent whose name merely contains dots is accepted" "spawn-worktree: OK *" \
   "$(spawn_out "$R5" create "$SHA5" dotty "my..trees")"
 
-expect_match "a missing branch argument is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" create "$SHA5")"
-expect_match "no arguments at all is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5")"
-expect_match "an unknown verb is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R5" summon "$SHA5" x)"
+sw_no "a missing branch argument" "$R5" create "$SHA5"
+sw_no "no arguments at all" "$R5"
+sw_no "an unknown verb" "$R5" summon "$SHA5" x
 mkdir -p "$TMP/not-a-repo"
-expect_match "running outside a git repository is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$TMP/not-a-repo" create "$SHA5" orphan)"
+sw_no "running outside a git repository" "$TMP/not-a-repo" create "$SHA5" orphan
 
 # A repo with no state directory cannot be given a symlink to one, and a dangling link would attest a path that is not there.
 NB="$TMP/nobionic"; mkdir -p "$NB"; git -C "$NB" init --quiet
 echo x > "$NB/f"; git -C "$NB" add f; git -C "$NB" commit --quiet -m c1
 NBSHA="$(sha_of "$NB")"
-expect_match "a repo with no .bionic directory is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$NB" create "$NBSHA" nostate)"
+sw_no "a repo with no .bionic directory" "$NB" create "$NBSHA" nostate
 mkdir -p "$NB/.bionic"
 expect_match "the same repo is accepted once .bionic exists (the arm discriminates)" \
   "spawn-worktree: OK *" "$(spawn_out "$NB" create "$NBSHA" nostate)"
@@ -283,17 +274,13 @@ expect_true  "the state directory the legacy link pointed at is intact" \
 
 spawn_out "$R7" create "$SHA7" dirty-work >/dev/null
 echo "unsaved" >> "${R7}/.worktrees/dirty-work/file.txt"
-expect_match "a worktree with uncommitted changes is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R7" remove "${R7}/.worktrees/dirty-work")"
+sw_no "a worktree with uncommitted changes" "$R7" remove "${R7}/.worktrees/dirty-work"
 expect_true "the refused worktree is still there" test -d "${R7}/.worktrees/dirty-work"
 
 
-expect_match "removing a path that is not a worktree is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R7" remove "${R7}/.worktrees/never-existed")"
-expect_match "removing the MAIN checkout is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R7" remove "$R7")"
-expect_match "remove with no path is refused" "spawn-worktree: FAIL reason=*" \
-  "$(spawn_out "$R7" remove)"
+sw_no "removing a path that is not a worktree" "$R7" remove "${R7}/.worktrees/never-existed"
+sw_no "removing the MAIN checkout" "$R7" remove "$R7"
+sw_no "remove with no path" "$R7" remove
 
 section "Group 10: mutation and restore — do the pins above actually catch?"
 
@@ -420,20 +407,22 @@ printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/20-demo\n---\n#
 LRLOG="$(run_log "$LPLAN")"; mkdir -p "${LRLOG%/*}"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' > "$LRLOG"
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$LPLAN" > "$LR/.bionic/tmp/engaged-${LSID}.state"
 
-LREFSB="$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
+sw_refs() { git -C "$1" for-each-ref --format='%(refname) %(objectname)'; }  # <repo> -> each ref and its commit
+sw_land() { ( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$1" --by-hand --reason r ); }  # <tree> -> a hand land's output
+LREFSB="$(sw_refs "$LR")"
 LBARE="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE" 2>&1 )"; LBARE_RC=$?
 expect_ne "…and exits non-zero" "0" "$LBARE_RC"
-expect_eq "…and no ref moved" "$LREFSB" "$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
+expect_eq "…and no ref moved" "$LREFSB" "$(sw_refs "$LR")"
 
-LREFS0="$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
+LREFS0="$(sw_refs "$LR")"
 LNOSID="$( cd "$LR" && env -u CLAUDE_CODE_SESSION_ID bash "$SPAWN" land "$LTREE" --by-hand --reason r 2>/dev/null )"; LNOSID_RC=$?
 expect_match "land with no session id is refused, naming why" \
   "spawn-worktree: REFUSED reason=no-session*" "$LNOSID"
 expect_eq "that refusal exits 2" "2" "$LNOSID_RC"
-expect_eq "no ref moved" "$LREFS0" "$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
+expect_eq "no ref moved" "$LREFS0" "$(sw_refs "$LR")"
 expect_true "the tree survives" test -d "$LTREE"
 
-LOUT="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE" --by-hand --reason r 2>/dev/null )"; LRC=$?
+LOUT="$(sw_land "$LTREE" 2>/dev/null)"; LRC=$?
 expect_match "land from the bound session names the working branch and its checkout" \
   "spawn-worktree: LANDED branch=wt/20-T1 onto=wave/20-demo checkout=${LWAVE} merge=* removed=${LTREE} proofs=$(run_address "$LPLAN")" "$LOUT"
 expect_eq   "it exits 0" "0" "$LRC"
@@ -486,15 +475,15 @@ printf '{"pid":%s,"sessionId":"%s","cwd":"%s","status":"busy","name":"self"}\n' 
 export BIONIC_CLAUDE_HOME="$LD1"
 expect_true "a stand-in runner started (the floor: absolute script in the wave checkout)" \
   ld1_start "$LWAVE" "$LWAVE/tests/run.sh"
-LREFS2="$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
-LOUT2="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE2" --by-hand --reason r 2>/dev/null )"; LRC2=$?
+LREFS2="$(sw_refs "$LR")"
+LOUT2="$(sw_land "$LTREE2" 2>/dev/null)"; LRC2=$?
 expect_match "(T8c: was \"the verb's own busy suite does not refuse its own land\") the verb's own session's floor in the wave checkout holds its own landing (wave-28 T3: HELD)" \
   "*HELD wt/20-T2 — pid=*script=${LWAVE}/tests/run.sh*" "$LOUT2"
 expect_eq   "that refusal exits 2" "2" "$LRC2"
-expect_eq   "no ref moved" "$LREFS2" "$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
+expect_eq   "no ref moved" "$LREFS2" "$(sw_refs "$LR")"
 expect_true "the tree survives" test -d "$LTREE2"
 ld1_stop
-LOUT2B="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE2" --by-hand --reason r 2>/dev/null )"; LRC2B=$?
+LOUT2B="$(sw_land "$LTREE2" 2>/dev/null)"; LRC2B=$?
 expect_match "the same land goes through once the floor has finished (the arm discriminates)" \
   "spawn-worktree: LANDED branch=wt/20-T2 onto=wave/20-demo *" "$LOUT2B"
 expect_eq   "it exits 0" "0" "$LRC2B"
@@ -509,7 +498,7 @@ printf '{"pid":%s,"sessionId":"%s","cwd":"%s","status":"busy","name":"peer"}\n' 
   "$$" "verb-peer-session" "$LR" > "$LD1/sessions/$$.json"
 LRREAL="$(cd "$LR" && pwd -P)"
 expect_true "a stand-in runner started (cwd the main checkout)" ld1_start "$LR" "$LD1ELSE/tests/run.sh"
-LOUT3="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE3" --by-hand --reason r 2>/dev/null )"; LRC3=$?
+LOUT3="$(sw_land "$LTREE3" 2>/dev/null)"; LRC3=$?
 expect_match "(wave-28 T3: was \"a suite in this root refuses, from any session\") a suite in the main checkout, where the branch is not, holds nothing: it lands" \
   "spawn-worktree: LANDED branch=wt/20-T3 onto=wave/20-demo *" "$LOUT3"
 expect_eq   "it exits 0" "0" "$LRC3"
@@ -525,7 +514,7 @@ printf '{"pid":%s,"sessionId":"%s","cwd":"%s","status":"busy","name":"self"}\n' 
   "$$" "$LSID" "$LR" > "$LD1/sessions/$$.json"
 expect_true "a stand-in runner started (relative, in another repository)" \
   ld1_start "$LD1OTHER" "tests/run.sh"
-LOUT4="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE3" --by-hand --reason r 2>/dev/null )"; LRC4=$?
+LOUT4="$(sw_land "$LTREE3" 2>/dev/null)"; LRC4=$?
 expect_match "a runner in another repository does not refuse the verb's land (T12 F3)" \
   "spawn-worktree: LANDED branch=wt/20-T4 onto=wave/20-demo *" "$LOUT4"
 expect_eq   "it exits 0" "0" "$LRC4"
@@ -553,6 +542,10 @@ ws_create() {
   fi
 }
 ws_path() { printf '%s\n' "$1" | tr ' ' '\n' | sed -n 's/^path=//p'; }
+ws_no() {  # <reason> <words> <session or -> <cwd> <create args>... -> the named create refused, naming the reason
+  local r="$1" w="$2"; shift 2
+  expect_eq "a named create $w is refused, naming why" "$(printf 'spawn-worktree: FAIL reason=%s\nrc=2' "$r")" "$(ws_create "$@")"
+}
 
 WR="$(new_repo "$TMP/ws")"
 WSID="ws-session-01"
@@ -615,28 +608,19 @@ expect_eq "a named create in an unbound session exits 0" "rc=0" "$(printf '%s\n'
 expect_match "its line says plan=none" "workspace/v1|session=${WSID2}|name=w25-T5|*|plan=none|at=*" \
   "$(sed -n 1p "${WR}/.bionic/tmp/workspaces-${WSID2}.state" 2>/dev/null)"
 
-WREFS0="$(git -C "$WR" for-each-ref --format='%(refname) %(objectname)')"
-WOUT6="$(ws_create - "$WR" "$WBASE" wt/25-T6 --for w25-T6)"
-expect_eq "a named create with no session id is refused, naming why" \
-  "$(printf 'spawn-worktree: FAIL reason=no-session\nrc=2')" "$WOUT6"
-WOUT7="$(ws_create "$WSID" "$WR" "$WBASE" wt/25-T7 --for 'w25|T7')"
-expect_eq "a name that would break the line is refused" \
-  "$(printf 'spawn-worktree: FAIL reason=invalid-name\nrc=2')" "$WOUT7"
-WOUT8="$(ws_create "$WSID" "$WR" "$WBASE" wt/25-T8 --for)"
-expect_eq "--for with no name is a usage refusal" \
-  "$(printf 'spawn-worktree: FAIL reason=usage\nrc=2')" "$WOUT8"
+WREFS0="$(sw_refs "$WR")"
+ws_no no-session "with no session id" - "$WR" "$WBASE" wt/25-T6 --for w25-T6
+ws_no invalid-name "whose name would break the line" "$WSID" "$WR" "$WBASE" wt/25-T7 --for 'w25|T7'
+ws_no usage "whose --for has no name" "$WSID" "$WR" "$WBASE" wt/25-T8 --for
 expect_eq "no refused named create made a branch" "$WREFS0" \
-  "$(git -C "$WR" for-each-ref --format='%(refname) %(objectname)')"
+  "$(sw_refs "$WR")"
 expect_true  "(the tree probe sees a recorded tree)" test -d "${WR}/.worktrees/25-T1"
 expect_false "…or a tree" test -e "${WR}/.worktrees/25-T6"
 
-# A symlinked workspace file (or `.bionic/tmp`) is refused, never followed, and the tree is not made.
 WSID3="ws-session-link"
 printf 'outside\n' > "$TMP/ws-outside.state"
 ln -s "$TMP/ws-outside.state" "${WR}/.bionic/tmp/workspaces-${WSID3}.state"
-WOUT9="$(ws_create "$WSID3" "$WR" "$WBASE" wt/25-T9 --for w25-T9)"
-expect_eq "a symlinked workspace file is refused, naming why" \
-  "$(printf 'spawn-worktree: FAIL reason=workspace-file-symlinked\nrc=2')" "$WOUT9"
+ws_no workspace-file-symlinked "into a symlinked workspace file" "$WSID3" "$WR" "$WBASE" wt/25-T9 --for w25-T9
 expect_eq "the link's target is not written through" "outside" "$(cat "$TMP/ws-outside.state")"
 expect_false "no tree was made" test -e "${WR}/.worktrees/25-T9"
 rm -f "${WR}/.bionic/tmp/workspaces-${WSID3}.state"
@@ -648,9 +632,7 @@ expect_true "…and makes its tree" test -d "${WR}/.worktrees/25-T9"
 WRL="$(new_repo "$TMP/ws-tmplink")"
 mkdir -p "$TMP/ws-elsewhere-tmp"
 ln -s "$TMP/ws-elsewhere-tmp" "${WRL}/.bionic/tmp"
-WOUT11="$(ws_create "$WSID" "$WRL" "$(sha_of "$WRL")" wt/25-T11 --for w25-T11)"
-expect_eq "a symlinked .bionic/tmp is refused too" \
-  "$(printf 'spawn-worktree: FAIL reason=workspace-file-symlinked\nrc=2')" "$WOUT11"
+ws_no workspace-file-symlinked "under a symlinked .bionic/tmp" "$WSID" "$WRL" "$(sha_of "$WRL")" wt/25-T11 --for w25-T11
 
 
 
@@ -755,7 +737,7 @@ git -C "$LWAVE" add tests/lib payload && git -C "$LWAVE" commit -qm lint
 OHT="$(spawn_out "$LR" create "$(sha_of "$LR" wave/20-demo)" wt/20-T5 | tr ' ' '\n' | sed -n 's/^path=//p')"
 printf '%s\n' '[ -n "${_F:-}" ] || . "$d/f.sh"' 'g() { git rev-parse --git-common-dir; }' "v() { awk '{ for (i = 2; i <= NF; i++) if (index(\$i, k \"=\") == 1) print }'; }" 'git rev-parse --git-dir >/dev/null' > "$OHT/payload/scripts/p.sh"
 git -C "$OHT" add -A && git -C "$OHT" commit -qm copies
-OHO="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$OHT" --by-hand --reason r 2>&1 )"; OHC=$?
+OHO="$(sw_land "$OHT" 2>&1)"; OHC=$?
 expect_eq "(oh1) the row is refused, each copy named by its line and its home" \
   "2||p.sh:1 loader.sh)|p.sh:2 root.sh)|p.sh:3 fields.sh)|p.sh:4 root.sh)" "$OHC|$(printf '%s\n' "$OHO" | awk '$1 == "LINT" && $3 == "ONEHOME" { sub(/.*\//, "", $4); sub(/.*\//, "", $NF); printf "|%s %s", $4, $NF }')"
 
@@ -848,8 +830,8 @@ section "§CUT: a row removing a test section lands only on its line in the cuts
 # red log holds no failing line under that section (cu3) or does not exist (cu4) lands; a whole line is refused (cu5); a
 # gone-with naming code the candidate holds (cu6) or the base never held (cu6b) lands; a section moved to another suite or
 # rewritten in place is refused (cu7); a title holding a backslash is misread, so its line is missed (cu7b);
-# record-check refuses the three forms beside prose (rk1), passes a malformed line (rk2), a gone-with function off its name (rk4)
-# or a line naming a suite in no form (rk2b), or a rewrite whose red log never failed under it (rk3).
+# record-check refuses the three forms beside prose (rk1), passes a malformed line (rk2), a gone-with function off its name (rk5)
+# or a line naming a suite in no form (rk4), or a rewrite whose red log never failed under it (rk3).
 CUD="$(run_address "$LPLAN")"; CUD="${CUD%/*}"; CUREL="${CUD#"$LR/.bionic/docs/"}"; CUREC="$CUD/cuts.md"
 mkdir -p "$LWAVE/src" "$CUD" && cp "$REPO/tests/RUBRIC.md" "$LWAVE/tests/"
 printf '#!/bin/bash\nsection "A1 — one"\nok a1\nsection "A2 — two"\nok a2\nsection "A3 — three"\nok a3\n' > "$LWAVE/tests/a.test.sh"
@@ -860,9 +842,11 @@ git -C "$LWAVE" add -A && git -C "$LWAVE" commit -qm sections
 printf '\n── A2 — two\nPASS: a2\n── A3 — three\nFAIL: a3\n' > "$CUD/cut-green.log"
 printf '\n── A1 — one\nPASS: a1\n── A2 — two\nPASS: a2 first\nFAIL: a2 the plant\n── A3 — three\nPASS: a3\n' > "$CUD/cut-red.log"
 cu_tree() { spawn_out "$LR" create "$(sha_of "$LR" wave/20-demo)" "$1" | tr ' ' '\n' | sed -n 's/^path=//p'; }
-cu_land() { ( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$1" --by-hand --reason r 2>&1 ); echo "rc=$?"; }
+cu_land() { sw_land "$1" 2>&1; echo "rc=$?"; }
 cu_hits() { printf '%s\n' "$1" | awk '$1 == "LINT" && $3 == "CUT" { sub(/^LINT [^ ]+ CUT /, ""); print }'; }
 cu_line() { printf '%s\n' "# cuts" "" "Prose a row wrote before the form is read by nobody." "$@" > "$CUREC"; }
+cu_said() { printf '%s|%s' "$(printf '%s\n' "$1" | tail -n1)" "$(cu_hits "$1")"; }   # <land output> -> its rc line|its LINT CUT lines
+cu_landed() { printf '%s|%s' "$(printf '%s\n' "$1" | tail -n1)" "$(printf '%s\n' "$1" | grep -c '^spawn-worktree: LANDED')"; }
 CUW0="$(sha_of "$LR" wave/20-demo)"
 CUT1="$(cu_tree wt/20-T6)"
 printf '#!/bin/bash\nsection "A2 — two"\nok a2\nsection "A3 — three"\nok a3\n' > "$CUT1/tests/a.test.sh"
@@ -871,76 +855,53 @@ rm -f "$CUREC"; CUO="$(cu_land "$CUT1")"
 expect_eq "(cu1) AC-7.1 a row removing a section with no cuts record is refused, the section named on a LINT CUT line" \
   "rc=2|tests/a.test.sh § A1 — one" "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO" | sed 's/ — no cut: line.*//')"
 expect_eq "(cu1) …and the working branch did not move" "$CUW0" "$(sha_of "$LR" wave/20-demo)"
-cu_line "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A9 — nine · red: $CUREL/cut-red.log"
-CUO="$(cu_land "$CUT1")"
-expect_eq "(cu2) AC-7.1 a line naming a caught-by section the candidate lacks is refused, naming it" \
-  "rc=2|tests/a.test.sh § A1 — one — its caught-by section tests/a.test.sh § A9 — nine is not in the candidate" \
-  "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO")"
-cu_line "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A2 — two · red: $CUREL/cut-green.log"
-CUO="$(cu_land "$CUT1")"
-expect_eq "(cu3) …a red log holding no FAIL: line under the caught-by section is refused, naming the log" \
-  "rc=2|tests/a.test.sh § A1 — one — its red log $CUREL/cut-green.log holds no FAIL: line under ── A2 — two" \
-  "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO")"
-cu_line "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A2 — two · red: $CUREL/cut-none.log"
-CUO="$(cu_land "$CUT1")"
-expect_eq "(cu4) …and a red log that does not exist" \
-  "rc=2|tests/a.test.sh § A1 — one — its red log $CUREL/cut-none.log does not exist" "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO")"
+for CU_C in "2|A9 — nine|red|its caught-by section tests/a.test.sh § A9 — nine is not in the candidate" \
+  "3|A2 — two|green|its red log $CUREL/cut-green.log holds no FAIL: line under ── A2 — two" "4|A2 — two|none|its red log $CUREL/cut-none.log does not exist"; do
+  IFS='|' read -r CU_N CU_S CU_L CU_W <<< "$CU_C"
+  cu_line "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § $CU_S · red: $CUREL/cut-$CU_L.log"
+  expect_eq "(cu$CU_N) AC-7.1 a line whose caught-by section is not in the candidate, or whose red log is missing or shows no red there, is refused, naming why" \
+    "rc=2|tests/a.test.sh § A1 — one — $CU_W" "$(cu_said "$(cu_land "$CUT1")")"
+done
 cu_line "- tests/a.test.sh §A1 · deleted · an older row's prose" \
   "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A2 — two · red: $CUREL/cut-red.log"
 CUO="$(cu_land "$CUT1")"
 expect_eq "(cu5) AC-7.1 a line naming a remaining section and its red log lands, and the section is gone from the branch" \
-  "rc=0|1|0" "$(printf '%s\n' "$CUO" | tail -n1)|$(printf '%s\n' "$CUO" | grep -c '^spawn-worktree: LANDED')|$(git -C "$LR" show wave/20-demo:tests/a.test.sh | grep -c 'A1 — one')"
+  "rc=0|1|0" "$(cu_landed "$CUO")|$(git -C "$LR" show wave/20-demo:tests/a.test.sh | grep -c 'A1 — one')"
 CUT2="$(cu_tree wt/20-T7)"
 printf '#!/bin/bash\nsection "A2 — two"\nok a2\nok a2 again\n' > "$CUT2/tests/a.test.sh"
 printf '#!/bin/bash\nsection "A3 — three"\nok a3\n' > "$CUT2/tests/b.test.sh"
 printf 'keep_fn() { :; }\n' > "$CUT2/src/gone.sh"
 git -C "$CUT2" commit -qam "drop B1 with old_fn; move A3; rewrite A2"
-cu_line "cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:keep_fn"
-CUO="$(cu_land "$CUT2")"
-expect_eq "(cu6) a gone-with naming code the candidate still defines is refused; the moved and the rewritten sections owe no line" \
-  "rc=2|tests/b.test.sh § B1 — one — its gone-with code src/gone.sh:keep_fn stands in the candidate" "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO")"
-cu_line "cut: tests/b.test.sh § B1 — one · gone-with: src/never.sh"
-CUO="$(cu_land "$CUT2")"
-expect_eq "(cu6b) …and one naming code the base never held" \
-  "rc=2|tests/b.test.sh § B1 — one — its gone-with code src/never.sh is not in the base, so the change deleted no such code" \
-  "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO")"
+for CU_C in "6|src/gone.sh:keep_fn|stands in the candidate; the moved and the rewritten sections owe no line" "6b|src/never.sh|is not in the base, so the change deleted no such code"; do
+  IFS='|' read -r CU_N CU_G CU_W <<< "$CU_C"; cu_line "cut: tests/b.test.sh § B1 — one · gone-with: $CU_G"
+  expect_eq "(cu$CU_N) a gone-with naming code the candidate still defines, or the base never held, is refused: $CU_W" \
+    "rc=2|tests/b.test.sh § B1 — one — its gone-with code $CU_G ${CU_W%%;*}" "$(cu_said "$(cu_land "$CUT2")")"
+done
 cu_line "cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:old_fn"
-CUO="$(cu_land "$CUT2")"
-expect_eq "(cu7) the line naming the deleted function lands the row" "rc=0|1" \
-  "$(printf '%s\n' "$CUO" | tail -n1)|$(printf '%s\n' "$CUO" | grep -c '^spawn-worktree: LANDED')"
+expect_eq "(cu7) the line naming the deleted function lands the row" "rc=0|1" "$(cu_landed "$(cu_land "$CUT2")")"
 CUT3="$(cu_tree wt/20-T8)"
 printf '#!/bin/bash\n' > "$CUT3/tests/c.test.sh"; printf ':\n' > "$CUT3/src/gone.sh"
 git -C "$CUT3" commit -qam "drop C1 with keep_fn"
 cu_line 'cut: tests/c.test.sh § C1 — carries \` · tick\` · gone-with: src/gone.sh:keep_fn'
 CUO="$(cu_land "$CUT3")"
-expect_eq "(cu7b) a title holding a backslash is read as the source has it: its line lands the row" "rc=0|1|" \
-  "$(printf '%s\n' "$CUO" | tail -n1)|$(printf '%s\n' "$CUO" | grep -c '^spawn-worktree: LANDED')|$(cu_hits "$CUO")"
+expect_eq "(cu7b) a title holding a backslash is read as the source has it: its line lands the row" "rc=0|1|" "$(cu_landed "$CUO")|$(cu_hits "$CUO")"
 # The form check, run from the checkout whose docs root the relative logs are read under.
 rk_cut() { printf '%s\n' "# cuts" "" "One line per test section a row deleted or rewrote." "$@" > "$TMP/rk-$RKN/cuts.md"; }
 rk_run() { ( cd "$LR" && bash "$REPO/hooks/session-poker.sh" record-check "$TMP/rk-$RKN/cuts.md" 2>&1 ); echo "rc=$?"; }
-RKN=1; mkdir -p "$TMP/rk-1" "$TMP/rk-2" "$TMP/rk-3"
+rk_said() { local o; o="$(rk_run)"; printf '%s|%s' "$(printf '%s\n' "$o" | tail -n1)" "$(printf '%s\n' "$o" | grep -cF -- "$1")"; }   # <words> -> rc|their count
+RKN=1; mkdir -p "$TMP"/rk-{1,2,3,4,5}
 rk_cut "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A2 — two · red: $CUREL/cut-red.log" \
   "cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:old_fn" \
   "rewrite: tests/a.test.sh § A3 — three · fault: the arm off · red: $CUD/cut-green.log"
-RKO="$(rk_run)"
-expect_eq "(rk1) record-check holds the three forms beside prose: exit 0, naming the cuts record" "rc=0|1" \
-  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'the cuts record, form held')"
-RKN=2; rk_cut "cut: tests/a.test.sh § A1 — one · fault: the arm off · red: $CUREL/cut-red.log"
-RKO="$(rk_run)"
-expect_eq "(rk2) a cut naming a fault and no caught-by section is refused by its line" "rc=1|1" \
-  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'line 4: a cut naming a fault names its caught-by section')"
-RKN=4; mkdir -p "$TMP/rk-4"; rk_cut "- tests/a.test.sh §A1 · deleted · a line in no form"
-RKO="$(rk_run)"
-expect_eq "(rk2b) …and so is a line naming a suite in no form" "rc=1|1" \
-  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'line 4: a line naming a suite opens cut: or rewrite:')"
-RKN=3; rk_cut "rewrite: tests/a.test.sh § A2 — two · fault: the arm off · red: $CUD/cut-green.log"
-RKO="$(rk_run)"
-expect_eq "(rk3) AC-7.2 a rewrite whose red log holds no failing line under the rewritten section is refused, naming the log" "rc=1|1" \
-  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c "line 4: its red log $CUD/cut-green.log holds no FAIL: line under ── A2 — two")"
-RKN=5; mkdir -p "$TMP/rk-5"; rk_cut "cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:my-fn"
-RKO="$(rk_run)"
-expect_eq "(rk4) a gone-with whose function is not letters, digits and underscores is refused by its line, as the lint refuses it" "rc=1|1" \
-  "$(printf '%s\n' "$RKO" | tail -n1)|$(printf '%s\n' "$RKO" | grep -c 'line 4: its gone-with code is <path>\[:<function>\]')"
+expect_eq "(rk1) record-check holds the three forms beside prose: exit 0, naming the cuts record" "rc=0|1" "$(rk_said 'the cuts record, form held')"
+for RK_C in "2|cut: tests/a.test.sh § A1 — one · fault: the arm off · red: $CUREL/cut-red.log|a cut naming a fault names its caught-by section" \
+  "3|rewrite: tests/a.test.sh § A2 — two · fault: the arm off · red: $CUD/cut-green.log|its red log $CUD/cut-green.log holds no FAIL: line under ── A2 — two" \
+  "4|- tests/a.test.sh §A1 · deleted · a line in no form|a line naming a suite opens cut: or rewrite:" \
+  "5|cut: tests/b.test.sh § B1 — one · gone-with: src/gone.sh:my-fn|its gone-with code is <path>[:<function>]"; do
+  IFS='|' read -r RKN RK_L RK_W <<< "$RK_C"; rk_cut "$RK_L"
+  expect_eq "(rk$RKN) AC-7.2 record-check refuses by its line a cut naming no caught-by section, a rewrite whose red log never failed under it, a line naming a suite in no form, and a gone-with function off its name: $RK_W" \
+    "rc=1|1" "$(rk_said "line 4: $RK_W")"
+done
 
 section "§UNDO: a free row of the worktree script prints its row's undo on stderr, filled with what it read, and none when it refused"
 # fails-when: a free row prints no way back, one that does not run as printed, or words other than its row's; a refusal prints one.
@@ -951,6 +912,7 @@ ud_say() {  # <row> [<placeholder>=<words>...] -> the line a verb prints: its ro
 }
 ud_err() { local cwd="$1"; shift; ( cd "$cwd" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" "$@" 2>&1 >/dev/null ); }
 ud_n() { printf '%s\n' "$1" | /usr/bin/grep -c '^spawn-worktree: undo: '; }
+ud_none() { printf '%s|%s' "$(ud_n "$1")" "$(ud_n "$(ud_err "${@:2}")")"; }   # <printed> <cwd> <refused verb>... -> 1|0 when only the first printed an undo
 ud_run() { ( cd "$UD_R" && eval "$(printf '%s\n' "$1" | sed 's/^spawn-worktree: undo: //')" ) >/dev/null 2>&1; }
 expect_eq "(ud0) the extractor reads real words: each of the five free rows has an undo in the table, none of them a read's dash" "5" \
   "$(for r in create mark remove land ready; do ud_say "spawn-worktree.sh $r" | /usr/bin/grep -c 'undo: .'; done | paste -sd+ - | bc)"
@@ -959,20 +921,17 @@ UD_WT="${UD_R}/.worktrees/ud-a"
 UD_C="$(ud_err "$UD_R" create "$UD_B" ud-a)"
 expect_eq "(ud1) a create prints its row's undo with the tree it made, on stderr alone" "$(ud_say "spawn-worktree.sh create" "<tree>=$UD_WT")" "$UD_C"
 expect_contains "(ud1b) …the line names the tree and the script's directory" "bash ${SPAWN%/*}/spawn-worktree.sh remove ${UD_WT}" "$UD_C"
-expect_eq "(ud1c) …and a create refused for its branch printing none, beside the one that printed" "1|0" \
-  "$(ud_n "$UD_C")|$(ud_n "$(ud_err "$UD_R" create "$UD_B" ud-a)")"
+expect_eq "(ud1c) …and a create refused for its branch printing none, beside the one that printed" "1|0" "$(ud_none "$UD_C" "$UD_R" create "$UD_B" ud-a)"
 ud_run "$UD_C"
 expect_eq "(ud1d) …and running it as printed removes the tree and keeps the branch" "no|yes" \
   "$([ -d "$UD_WT" ] && echo yes || echo no)|$(git -C "$UD_R" show-ref --verify --quiet refs/heads/ud-a && echo yes || echo no)"
 spawn_out "$UD_R" create "$UD_B" ud-m >/dev/null
 UD_MK="$(ud_err "$UD_R" mark "${UD_R}/.worktrees/ud-m" --for ud-w2)"
 expect_eq "(ud2) a mark prints its row's undo" "$(ud_say "spawn-worktree.sh mark")" "$UD_MK"
-expect_eq "(ud2b) …and a mark refused for the main checkout prints none, beside the one that printed" "1|0" \
-  "$(ud_n "$UD_MK")|$(ud_n "$(ud_err "$UD_R" mark "$UD_R" --for ud-w2)")"
+expect_eq "(ud2b) …and a mark refused for the main checkout prints none, beside the one that printed" "1|0" "$(ud_none "$UD_MK" "$UD_R" mark "$UD_R" --for ud-w2)"
 UD_RM="$(ud_err "$UD_R" remove "${UD_R}/.worktrees/ud-m")"
 expect_eq "(ud3) a remove prints its row's undo with the tree and the branch it read" "$(ud_say "spawn-worktree.sh remove" "<tree>=${UD_R}/.worktrees/ud-m" "<branch>=ud-m")" "$UD_RM"
-expect_eq "(ud3b) …and a remove refused for a path that is no tree prints none, beside the one that printed" "1|0" \
-  "$(ud_n "$UD_RM")|$(ud_n "$(ud_err "$UD_R" remove "${UD_R}/.worktrees/never")")"
+expect_eq "(ud3b) …and a remove refused for a path that is no tree prints none, beside the one that printed" "1|0" "$(ud_none "$UD_RM" "$UD_R" remove "${UD_R}/.worktrees/never")"
 ud_run "$UD_RM"
 expect_eq "(ud3c) …and the printed line, run as printed, puts the tree back on its branch" "ud-m" \
   "$(git -C "${UD_R}/.worktrees/ud-m" rev-parse --abbrev-ref HEAD 2>/dev/null)"

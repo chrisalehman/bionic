@@ -42,6 +42,7 @@ drive() {  # <stub script text> <event> <fn>...
   FOLD_ERR=$(cat "$FOLD_ERRFILE" 2>/dev/null)
   rm -rf "$d"
 }
+err_n() { printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c "$1"; }  # <pattern> -> the stderr lines holding it
 
 reason_of() {
   printf '%s' "$FOLD_OUT" | jq -r '(.reason // .hookSpecificOutput.permissionDecisionReason) // ""' 2>/dev/null
@@ -295,7 +296,7 @@ expect_contains "12s: …the displaced advisory is not lost, it degrades to stde
 
 section "13: two blockers on a channel that carries no detail — no reason is deleted"
 # The composed object keeps the first blocker's verb, fact and fix; every other blocker's words live in `detail`,
-# which `exit2` never emitted, so a second `exit2` wall's sentence disappeared. Every blocker after the first leads its
+# which `exit2` never emits. Every blocker after the first leads its
 # `detail` with its own rendered line, and where the channel carries detail to nobody the extra lines follow the
 # headline on the user's stream. Where the detail already reached a reader the extra-lines branch stands down: a
 # refusal prints its detail once, and the rows pin one occurrence per sentence.
@@ -304,7 +305,7 @@ drive "$STUB_BLOCK_EXIT2
 $STUB_BLOCK_EXIT2_B" Stop blockE blockE2
 expect_status "13a: two exit2 blockers exit 2" "2" "$FOLD_RC"
 expect_eq "13d: one line per blocker — two blockers, two lines" "2" \
-  "$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c '^bionic: ')"
+  "$(err_n '^bionic: ')"
 expect_true "13e: …in the order the functions were named" \
   test "$(awk '/the exit2 fact/{print NR; exit}' <<<"$FOLD_ERR")" -lt \
        "$(awk '/the second exit2 fact/{print NR; exit}' <<<"$FOLD_ERR")"
@@ -312,13 +313,13 @@ expect_contains "13f: …and the detail is on the stream too, both blockers' (AD
   "REASON-EXIT2 for the model" "$FOLD_ERR"
 expect_contains "13f0: …the second blocker's as well" "REASON-EXIT2-B for the model" "$FOLD_ERR"
 expect_eq "13f1: …with the second blocker's SENTENCE printed exactly once, not twice" "1" \
-  "$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c 'the second exit2 fact')"
+  "$(err_n 'the second exit2 fact')"
 expect_eq "13f2: …and the first's once as well" "1" \
-  "$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c 'the exit2 fact')"
+  "$(err_n 'the exit2 fact')"
 
 drive "$STUB_BLOCK_EXIT2" Stop blockE
 expect_eq "13g: a lone exit2 blocker still prints exactly one line" "1" \
-  "$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c '^bionic: ')"
+  "$(err_n '^bionic: ')"
 
 drive "$STUB_BLOCK_A
 $STUB_BLOCK_B" Stop blockA blockB
@@ -362,7 +363,7 @@ expect_regex "13m: …and the count line says how much was held back" '\+[0-9]+ 
 expect_absent "13m2: …which is where the second blocker's sentence went (the named residual)" \
   "the second exit2 fact" "$FOLD_ERR"
 expect_eq "13m3: …so the stream is the bound: a headline, twelve detail lines and the count" \
-  "14" "$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c .)"
+  "14" "$(err_n .)"
 expect_eq "13m4: …fifteen lines all told, the blank between headline and detail included" \
   "15" "$(printf '%s\n' "$FOLD_ERR" | wc -l | tr -d ' ')"
 drive_verbose "$STUB_BLOCK_EXIT2_LONG
@@ -373,8 +374,7 @@ expect_contains "13n2: …with its detail behind it" "REASON-EXIT2-B for the mod
 
 section "14: the stderr capture is private — a planted symlink at its old name is not truncated (security F-2)"
 # `bionic_fold` runs the one render in a subshell and captures its stderr to a file, because `refuse` does not return.
-# The old name `$TMPDIR/bionic-fold-$$-$RANDOM.err` was created by the shell's own `2>`, which follows a symlink sitting
-# there. The plant is exact: the driver is the rendering process, so `$$` is its own and a seeded `RANDOM` makes the
+# The plant is exact: the driver is the rendering process, so `$$` is its own and a seeded `RANDOM` makes the
 # next draw predictable (`a=$( RANDOM=n; echo $RANDOM )`).
 
 T20_TMPC="$(mktemp -d "${TMPDIR:-/tmp}/fold-t20.XXXXXX")"
@@ -441,7 +441,7 @@ expect_eq "a0: an ask alone is one object on stdout, exit 0, carrying its words"
 drive "$STUB_ASK
 $STUB_BLOCK_EXIT2" PreToolUse askA blockE
 expect_eq "a1: a block beside an ask blocks: exit 2, the block's line, no ask printed" "2|1|" \
-  "$FOLD_RC|$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c '^bionic: stop refused — the exit2 fact')|$(ask_of)"
+  "$FOLD_RC|$(err_n '^bionic: stop refused — the exit2 fact')|$(ask_of)"
 drive "$STUB_ASK
 $STUB_CONTEXT_A" PreToolUse askA askB askMute ctxA
 expect_eq "a2: two asks join in the order named, a mute one says nothing, and an advisory rides the same object" \
@@ -450,7 +450,7 @@ expect_eq "a2: two asks join in the order named, a mute one says nothing, and an
 drive "jq() { return 1; }
 $STUB_ASK" PreToolUse askA
 expect_eq "a3: an ask whose prompt cannot be written (no jq) refuses: exit 2, its words on the person's stream" "2|1" \
-  "$FOLD_RC|$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c 'ASK-ONE words')"
+  "$FOLD_RC|$(err_n 'ASK-ONE words')"
 
 # The wall in hooks/bash-walls.sh, an engaged session in a repository on a branch of its own.
 AK_SID="a5k0wall-1111-2222-3333-444444444444"
