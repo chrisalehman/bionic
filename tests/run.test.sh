@@ -256,34 +256,26 @@ expect_eq "SC1 AC-20.4 at yes, no and end the function's clause, the merge's lin
   "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
   "$(rt_says yes);$(rt_says no);$(rt_says end)"
 
-section "§HOST: a test file the door starts finds no gh, no host token and no network transport for git; its own stand-in wins; local clones and pushes work"
-# The world's PATH leads with one stand-in for gh and git that says REACHED instead of a network call, so an unfixed door fails the rows and nothing leaves the machine.
-HO="$TMPROOT/ho"; mkdir -p "$HO"; printf '%s\n' '#!/bin/bash' 'case "${0##*/}$*" in gh*) echo REACHED; exit 0 ;; git*http*://*|git*ssh://*) [ "${GIT_ALLOW_PROTOCOL-}" = file ] || { echo REACHED; exit 1; } ;; esac' "exec $(command -v git) \"\$@\"" > "$HO/git"
+section "§HOST: a test file finds no gh, no host token and no network transport for git; its own stand-in wins; local clones and pushes work"
+# The world's PATH leads with a stand-in that answers REACHED where a call would leave the machine, so a door that lets one through fails the row, and nothing leaves.
+HO="$TMPROOT/ho"; mkdir "$HO"; printf '%s\n' '#!/bin/bash' 'case "${0##*/}$*" in gh*|git*http*://*|git*ssh://*) [ "${GIT_ALLOW_PROTOCOL-}" = file ] || { echo REACHED; exit 1; } ;; esac' "exec $(command -v git) \"\$@\"" > "$HO/git"
 chmod +x "$HO/git"; ln -s git "$HO/gh"
 cat > "$W/tests/host.test.sh" <<'SUITE'
 #!/bin/bash
 . "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"
 exec > "$(dirname "$0")/../host.log" 2>&1
 case "$(command -v gh)" in "$HO"/*|*/door-bin/*) ;; *) echo UNSAFE; exit 1 ;; esac
-echo "${GIT_ALLOW_PROTOCOL-u} ${GH_TOKEN-u}${GITHUB_TOKEN-u}${GH_ENTERPRISE_TOKEN-u}"
+printf '%s %s%s%s ' "${GIT_ALLOW_PROTOCOL-u}" "${GH_TOKEN-u}" "${GITHUB_TOKEN-u}" "${GH_ENTERPRISE_TOKEN-u}"
 d="$(mktemp -d)"; git init -q "$d/s"; git init -q --bare "$d/b"; git -C "$d/s" commit -qm 1 --allow-empty; mkdir "$d/own"; printf '#!/bin/sh\necho own\n' > "$d/own/gh"; chmod +x "$d/own/gh"
 for c in 'gh release create v0' 'gh pr list' 'git ls-remote https://example.invalid/x.git' 'git ls-remote ssh://example.invalid/x.git' \
   "git clone -q $d/s $d/c1" "git clone -q file://$d/s $d/c2" "git -C $d/s push -q $d/b HEAD:refs/heads/m" 'PATH=$d/own:$PATH gh pr list'; do
-  o="$(eval "$c" 2>&1)"; r=$?; case "$o" in *tests/run.sh*) w=door ;; *"not allowed"*) w=git ;; *REACHED*) w=REACHED ;; own) w=own ;; *) w=- ;; esac; echo "${c//$d/D}|$r|$w"
+  o="$(eval "$c" 2>&1)"; r=$?; case "$o" in *tests/run.sh*) w=door ;; *"not allowed"*) w=git ;; *REACHED*) w=REACHED ;; own) w=own ;; *) w=- ;; esac; printf '%s%s ' $r $w
 done
-finish
+exec >/dev/null 2>&1; finish
 SUITE
 ( cd "$W" && git add -A && git commit -qm host ) >/dev/null 2>&1
-HO_OUT="$(cd "$W" && env -u GIT_ALLOW_PROTOCOL "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" "PATH=$HO:$PATH" "HO=$HO" GH_TOKEN=x GITHUB_TOKEN=x GH_ENTERPRISE_TOKEN=x bash tests/run.sh --only host.test.sh >/dev/null 2>&1; cat host.log)"
-expect_eq "HO1 the door gives a file allow=file and no token; gh release create and gh pr list meet its refusal (1); https and ssh git meet git's own rule (128); a clone by path or file:// and a push to a bare repository work; the file's own gh wins" \
-"file uuu
-gh release create v0|1|door
-gh pr list|1|door
-git ls-remote https://example.invalid/x.git|128|git
-git ls-remote ssh://example.invalid/x.git|128|git
-git clone -q D/s D/c1|0|-
-git clone -q file://D/s D/c2|0|-
-git -C D/s push -q D/b HEAD:refs/heads/m|0|-
-PATH=\$d/own:\$PATH gh pr list|0|own" "$HO_OUT"
+HO_OUT="$(export PATH="$HO:$PATH" HO GH_TOKEN=x GITHUB_TOKEN=x GH_ENTERPRISE_TOKEN=x; unset GIT_ALLOW_PROTOCOL; rt_fk host; cat "$W/host.log")"
+expect_eq "HO1 in order: allow=file and no token; gh release create, gh pr list: the door's refusal (1); git ls-remote by https, by ssh: git's own rule (128); clone by path, by file://, push to a bare repository: work; the file's own gh wins" \
+  "file uuu 1door 1door 128git 128git 0- 0- 0- 0own " "$HO_OUT"
 
 finish

@@ -15,7 +15,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
 # No git maintenance or gc in a suite's repository: a detached repack races a copy.
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0
-# A test file reaches no host: git moves only local repositories (a slip's `git push https://…` stops at git's own transport rule), and no host token is inherited.
+# A test file reaches no host: git moves local repositories only, no host token is inherited, and a refusing gh sits behind the pin (a stand-in a test puts ahead on its PATH wins).
 export GIT_ALLOW_PROTOCOL=file
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN
 
@@ -393,9 +393,8 @@ if ! . "$REPO/tests/lib/resolve-roots.sh" || ! declare -F bionic_interpreter_pin
   exit 2
 fi
 PIN="${PATH%%:*}"
-# No host program for a test file: a `gh` that refuses sits right behind the pin, so a command a test runs by mistake (`gh release create`) fails; a test that needs the host's program builds its own stand-in ahead on its PATH, which wins.
-mkdir "$TMP/door-bin" && printf '%s\n' '#!/bin/sh' 'echo "gh: refused. A test run through tests/run.sh has no host program; build a stand-in and put it first on the PATH." >&2' 'exit 1' >"$TMP/door-bin/gh" \
-  && chmod +x "$TMP/door-bin/gh" || { echo "tests/run.sh: no refusing gh could be made under $TMP. Nothing was run." >&2; exit 2; }
+mkdir "$TMP/door-bin" && printf '#!/bin/sh\necho "gh: refused; a test run by tests/run.sh has no host program" >&2\nexit 1\n' >"$TMP/door-bin/gh" \
+  && chmod +x "$TMP/door-bin/gh" || { echo "tests/run.sh: no refusing gh under $TMP" >&2; exit 2; }
 export PATH="$PIN:$TMP/door-bin:${PATH#*:}"
 
 # A verdict is a claim about an environment, so the run says which (OS, the interpreter the suites got, locale, launch directory), in the header and beside `Gating:`, because a captured log is read from one end or the other.
