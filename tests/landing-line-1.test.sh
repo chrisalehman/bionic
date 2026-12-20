@@ -46,7 +46,7 @@ printf '%s|row=T1\n' "$(roster_row_fixture status=intended session="$WORLD_SID" 
 ll_verb "$RR3" T1
 expect_eq "(r6) a launch line naming no suite: it lands on the quick checks alone (exit 0), no suite run" \
   "0|none|0" "$LL_RC|$(ll_field "$(ll_ev "$RR3" published)" suites)|$(ll_ev "$RR3" verdict | grep -c . || :)"
-expect_contains "(r6) …saying so" "on the quick checks alone: the whole suite follows the merges" "$LL_OUT"
+expect_contains "(r6) …saying so" "on the quick checks alone: adaptive batching:" "$LL_OUT"
 # A RUN OPEN AT UPGRADE: a launch row written before the list was deleted carries its fields, appended as such a row
 # held them; the landing reads no list off it.
 RR4="$(ll_world)"

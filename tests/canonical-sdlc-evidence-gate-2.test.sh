@@ -211,7 +211,7 @@ sw_fix() {  # <setting> -> SW_FIX, the clause the Fix line opens with, at 7 with
 }
 sw_fix yes; SW_Y="$SW_FIX"; sw_fix no; SW_N="$SW_FIX"; sw_fix end; SW_E="$SW_FIX"
 expect_eq "SW1 AC-20.4 at yes and at end the Fix line opens with the one clause, and at no, where no proof is owed, no such Fix line stands" \
-  "the whole suite follows the merges;;the whole suite runs once the last build task has merged" "$SW_Y;$SW_N;$SW_E"
+  "adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait;;the whole suite runs once the last build task has merged" "$SW_Y;$SW_N;$SW_E"
 
 section "§ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs"
 # tests/run.sh here prints the runner's verdict lines; a suite is green unless tests/red names it.

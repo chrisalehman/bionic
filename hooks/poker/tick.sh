@@ -660,8 +660,8 @@ tick_check_revive() {
 $TICK_CARRIERS
 EOF
 }
-# Starts the follower when the working branch's newest version has no result and nothing proves it (lib/follow.sh);
-# a start needs nobody, so it says nothing.
+# Starts the follower when the working branch's newest version has no result, nothing proves it and the wait lets it
+# (lib/follow.sh); a start needs nobody, so it says nothing.
 tick_follow() {
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure || return 0
   follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || :
@@ -793,14 +793,15 @@ tick_waits_only_on_person() {
 }
 
 # tick_late <event> [<deep>] -> 0 when nothing in motion brings the event a task waits on (units.sh `units_state`):
-# proven while no follower runs or can start; a cover while no reviewer lives and no open row writes the code, whose
-# settling the reading waits for; an approval while none is asked of the person; a task while its own wait is late.
+# proven while no follower runs, can start or waits to start; a cover while no reviewer lives and no open row writes
+# the code, whose settling the reading waits for; an approval while none is asked of the person; a task while its own
+# wait is late.
 tick_late() {
   local s
   case "$1" in
     proven) bionic_need follow.sh follow_state || return 0
       case "$(follow_state "$POKER_RUN_PLAN" "$REPO_REAL")" in running*) return 1 ;; esac
-      ! _follow_due "$POKER_RUN_PLAN" "$REPO_REAL" >/dev/null 2>&1 ;;
+      _follow_due "$POKER_RUN_PLAN" "$REPO_REAL" >/dev/null 2>&1; [ "$?" = 1 ] ;;
     cover*) ! units_rows "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' "$(_units_files_awk)"'
         ($10 == "pending" || $10 == "active") && writes_head($9) { f = 1 } END { exit !f }' || return 1
       while IFS= read -r s; do

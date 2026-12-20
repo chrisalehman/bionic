@@ -1004,16 +1004,17 @@ section "§FOLLOW-END: set to prove at the end, no whole run starts while a buil
 # is not started where the whole run waits on the last build task; the card shows the scale default over end; a red at
 # the end names no merge, or the release goes on over an unproven version.
 fw_card() { bash "$REPO/payload/scripts/card.sh" regression wave "$(ll_plan "$1")" 2>&1; }   # <root> -> the card's regression row
+fw_late() { ( POKER_RUN_PLAN="$(ll_plan "$1")" REPO_REAL="$1"; . "$BIONIC_HOOKS_DIR/poker/tick.sh"; tick_late proven; echo $? ); }   # <root> -> 0 late
 fw_sig fe-a; RE="$(fw_world)"; PE="$(ll_plan "$RE")"; HE0="$(ll_head "$RE")"; fw_set "$RE" regression end
 follow_ensure "$PE"; FE_RC=$?
-expect_eq "(FE1) AC-20.1 at regression: end with both build tasks open nothing starts (rc 1), nothing runs, and the report says what the whole run waits for" \
-  "1||newest ${HE0:0:8} · proven none · the follower not started; the whole suite runs once the last build task has merged (regression: end, Step 0)" \
-  "$FE_RC|$(fw_runs)|$(fw_said "$RE")"
+expect_eq "(FE1) AC-20.1 at regression: end with both build tasks open nothing starts (rc 1), nothing runs, the report says what the whole run waits for, not late" \
+  "1||newest ${HE0:0:8} · proven none · the follower not started; the whole suite runs once the last build task has merged (regression: end, Step 0)|1" \
+  "$FE_RC|$(fw_runs)|$(fw_said "$RE")|$(fw_late "$RE")"
 expect_regex "(FE1a) AC-20.3 …and the release is refused over the unproven version, saying when it runs" \
   "^the version ${HE0:0:8} is not proven: .*the whole suite runs once the last build task has merged \(regression: end, Step 0\); ask again then rc=0 \$" \
   "$(fw_unp "$RE" "$HE0" | tr '\n' ' ')"
 expect_eq "(FE2) AC-20.4 the first-step card shows the setting, where a plan that sets nothing shows the scale default" \
-  "regression end: the whole suite runs once the last build task has merged  (set)|regression yes: the whole suite follows the merges  (scale default)" \
+  "regression end: the whole suite runs once the last build task has merged  (set)|regression yes: adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait  (scale default)" \
   "$(fw_card "$RE")|$(fw_card "$RF")"
 ll_ready "$RE" T1 "$(ll_carrier)" >/dev/null; KE1="$(ll_cand "$RE" T1 "$HE0")"; ll_green "$RE" T1 "$KE1"; ll_pub "$RE" T1
 follow_ensure "$PE"; FE_RC=$?
@@ -1025,9 +1026,9 @@ fw_mine "$RE"
 expect_true "(FE4-pre2) …whose result is written, and the follower ends" wait_for 30 fw_has "$RE" follow 1
 wait_for 10 fw_idle "$RE"
 follow_ensure "$PE"; FE_RC=$?
-expect_eq "(FE4) AC-20.1 one whole run, at the last version alone, proves it, and a start after it runs nothing (rc 1)" \
-  "0:$KE2|$KE2|1|1|newest ${KE2:0:8} · proven ${KE2:0:8} · green at ${KE2:0:8}" \
-  "$LL_RC:$(ll_head "$RE")|$(fw_runs)|$(fw_proof "$RE" "$KE2" | awk 'END { print NR }')|$FE_RC|$(fw_said "$RE")"
+expect_eq "(FE4) AC-20.1 one whole run, at the last version alone, proves it, and a start after it runs nothing (rc 1), late" \
+  "0:$KE2|$KE2|1|1|newest ${KE2:0:8} · proven ${KE2:0:8} · green at ${KE2:0:8}|0" \
+  "$LL_RC:$(ll_head "$RE")|$(fw_runs)|$(fw_proof "$RE" "$KE2" | awk 'END { print NR }')|$FE_RC|$(fw_said "$RE")|$(fw_late "$RE")"
 fw_sig fe-c; RX="$(bk_base)"; HX0="$(ll_head "$RX")"; fw_set "$RX" regression end; fw_set "$RX" base-sha "$HX0"
 bk_land "$RX" T1 lib/p.sh p; KX1="$BK_M"
 follow_ensure "$(ll_plan "$RX")"; FX_RC=$?
@@ -1040,6 +1041,21 @@ expect_eq "(FE7) AC-20.3 the red at the end names the merge that broke it, searc
   "$(bk_of "$(bk_ev "$RX" break)" merge rows test head)|$(fw_runs b)|$(/usr/bin/grep -c "^follow: b.test.sh — searched from the run's base ${HX0:0:12}: at most 2 runs of b.test.sh, one there and one at each commit past it$" "$RX/.bionic/docs/record/wave-x/line/follow.log")"
 expect_regex "(FE8) AC-20.3 …and the release is refused over the red version" "^the version ${KX2:0:8} is not proven: .* rc=0 \$" \
   "$(fw_unp "$RX" "$KX2" | tr '\n' ' ')"
+fw_busy() { printf 'kind=work\nholder=%s\nadmitted=2\npromise=1:1:1\n' "$(ll_carrier)" > "$BIONIC_GATE_DIR/requests/4$1"; }
+fw_go() {  # <root> <n> <results> — <n> versions of code, a start asked; one started has a test after it, and is awaited
+  local i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); echo >> "$1/v.sh"; git -C "$1" add v.sh; git -C "$1" commit -qm v; done
+  follow_ensure "$(ll_plan "$1")"; FE_RC=$?; FQ="$FQ $FE_RC"; fw_mine "$1"
+  [ "$FE_RC" != 0 ] || { fw_busy 2; wait_for 30 fw_has "$1" follow "${3:-1}"; wait_for 10 fw_idle "$1"; }
+}
+fw_sig fe-q; RQ="$(fw_world)"; HQ="$(ll_head "$RQ")"; fw_set "$RQ" base-sha "$HQ"; fw_busy 1; FQ=""; fw_go "$RQ" 0
+expect_eq "(FA1) AC-21.1 AC-21.4 a test running and a build task open: nothing starts, the report says why, not late" \
+  "1||newest ${HQ:0:8} · proven none · the follower not started; adaptive batching: the whole run waits for a quiet queue, 0 of 10 versions standing (regression: yes, Step 0)|1" \
+  "$FE_RC|$(fw_runs)|$(fw_said "$RQ")|$(fw_late "$RQ")"
+rm "$BIONIC_GATE_DIR/requests/41"; fw_go "$RQ" 0 1; fw_go "$RQ" 9; FQ="$FQ $(fw_said "$RQ" | grep -o '[0-9]* of')"
+fw_go "$RQ" 1 2; fw_drop "$RQ"; fw_go "$RQ" 1 3
+expect_eq "(FA2) AC-2.1 AC-21.2 AC-21.3 quiet starts, an ask after stops nothing; busy, nine wait, the tenth starts; no build task open starts" \
+  " 1 0 1 9 of 0 0|$HQ $(git -C "$RQ" rev-parse HEAD~1) $(ll_head "$RQ")|3" "$FQ|$(fw_runs)|$(ll_ev "$RQ" follow | grep -c result=green)"
+rm -f "$BIONIC_GATE_DIR"/requests/4[12]
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
