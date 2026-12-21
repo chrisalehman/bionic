@@ -772,9 +772,8 @@ EOF
   # ta_policy_admits -> 0 when finding_read's finding is a fix by fix-policy: or the person's move to fix.
   ta_policy_admits() { [ "$FR_P" = fix ] || fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; }
 
-  # task-add --findings <record>: each finding of one registered review the policy admits is born by the one
-  # registration, in a subshell as start does, once a row's section says it answers it; for the rest it prints the row
-  # and section to paste, and is refused until they are in the plan. Every finding left is said with its reason.
+  # task-add --findings <record>: a finding the policy admits is born once a row's section answers it, as start births
+  # a row; for one no row answers, the row and section to paste are printed and the verb exits 1.
   poker_verb_task_findings() {
     local rec="$TA_FINDINGS" got n w t f at b mv born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
     bionic_need units.sh units_born_findings || poker_unloaded units.sh "$again"
