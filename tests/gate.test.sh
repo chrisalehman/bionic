@@ -1497,12 +1497,17 @@ fresh end-held; world_machine 8 8192 30 1.0; world_cost k 30
 plant 1 work k "$$"; printf 'admitted=1000\npromise=1:1:1\n' >> "$BIONIC_GATE_DIR/requests/1"
 EH_B="$(gq)"
 frozen_lock
-BIONIC_GATE_LOCK_TRIES=2 bash -c '. "$1"; gate_end 1 0 2> "$2.err"; echo "$?" > "$2.t"; mv "$2.t" "$2"' _ "$GATE_LIB" "$D/end.rc" &
+# The ender counts its lock calls in end.rc.calls.
+BIONIC_GATE_LOCK_TRIES=2 bash -c '. "$1"; eval "_c_lock() $(declare -f _gate_lock | sed 1d)"
+  _gate_lock() { echo lock >> "$2.calls"; _c_lock; }
+  gate_end 1 0 2> "$2.err"; echo "$?" > "$2.t"; mv "$2.t" "$2"' _ "$GATE_LIB" "$D/end.rc" &
 BG="$BG $(own_pid $!)"
-sleep 1
+eh_calls() { [ "$(grep -c . "$D/end.rc.calls" 2>/dev/null)" -ge 8 ] || has end.rc; }
+wait_for 20 eh_calls
 expect_eq "EH.0 the fixture: an admitted request reads busy, and its end asked behind a frozen lock under the bound (quiet rc|lock's pid)" \
   "1|$FZ" "$EH_B|$(lk_pid)"
-expect_false "EH.1 a second on, far past six of the ender's bounds, the end has not given up: it is still asking" has end.rc
+expect_eq "EH.1 past six of the ender's lock calls, the end has not given up: still asking (eight calls or more|given up)" \
+  "yes|no" "$([ "$(grep -c . "$D/end.rc.calls" 2>/dev/null)" -ge 8 ] && echo yes || echo no)|$(has end.rc && echo yes || echo no)"
 touch -t 202001010000 "$BIONIC_GATE_DIR/lock"
 wait_for 20 has end.rc
 expect_eq "EH.2 the lock past its bound, the end has it: rc 0, ended recorded, and the queue reads quiet (rc|ended|quiet rc)" \

@@ -12,15 +12,14 @@ SLOTS_ORPHAN_MIN=1   # minutes until a claim with a pid is stale
 SLOTS_TAKING_SEC=5   # seconds until a claim with no pid is a killed claimer's
 _SLOTS_SINCE=""; _SLOTS_SINCE_PID=""; _SLOTS_PID=""
 
-# _slots_pid_read <dir> -> _SLOTS_PID, its recorded pid or empty, read by the builtin alone: a waiter reads it each try.
-_slots_pid_read() {
+_slots_pid_read() {  # <dir> -> _SLOTS_PID
   _SLOTS_PID=''
   # Braced: a file removed after the test would print the redirect's error.
   { read -r _SLOTS_PID < "$1/pid"; } 2>/dev/null
   case "$_SLOTS_PID" in ''|*[!0-9]*) _SLOTS_PID='' ;; esac
 }
 
-_slots_pid_of() {  # <dir> -> its recorded pid, or nothing
+_slots_pid_of() {  # it, printed
   _slots_pid_read "$1"
   printf '%s' "$_SLOTS_PID"
 }

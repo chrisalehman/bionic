@@ -19,16 +19,15 @@
 #   gate_ask <kind> <key> [--within <s>] [--class <heavy class>]   rc 0, the id on stdout: admitted.
 #       rc 75: an admission it carries unconfirmed (one line on stderr, nothing filed), or not admitted
 #       in time (its turn kept for the same who's next ask). rc 143: TERM while waiting. rc 2: usage or store.
-#   gate_end <id> <rc> [--by <sid> [--why <reason>]]   ends the run, recording its seconds and cores, asking for the
-#       lock until it has it; rc 2 if never admitted or the store is gone. --by: stop-run's end, admitted or not, no seconds.
+#   gate_end <id> <rc> [--by <sid> [--why <reason>]]   ends the run, recording its seconds and cores; rc 2
+#       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
 #   gate_quiet   rc 0: no request is admitted and unended or waiting, every kind and project counted; rc 1: one is;
 #       rc 2: the store or its lock could not be read
 #   gate_share   the machine's share, 1 to 100 (else 92)
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
-# BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500: one lock call waits at
-# most that many 20 ms steps). A lock held past SLOTS_ORPHAN_MIN is taken over, its holder alive or not.
+# BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
 #
 # Admission takes the head of the order (whole when nothing admitted is unfinished, then landing, then work
 # and follow by asked, then id) while gate_usage fits the share and the busy cores, faded promises and its
@@ -101,10 +100,7 @@ gate_width() {
   awk -v l="$(_gate_share_cores)" 'BEGIN { w = int(l); if (w < 1) w = 1; print w }'
 }
 
-# _gate_lock — rc 0 holding $_GD/lock; rc 1 past its bound, BIONIC_GATE_LOCK_TRIES steps of 20 ms waited. A try reads
-# the holder's pid by the builtin alone and asks whether the lock is stale only when that pid changes or a second has
-# passed, since the ask starts `ps` and `find`. The sleep doubles from 20 ms to 200 ms, so a waiter starts few processes.
-_gate_lock() {
+_gate_lock() {  # rc 0 holding $_GD/lock; rc 1 past its bound
   local lk="$_GD/lock" n="${BIONIC_GATE_LOCK_TRIES:-500}" cs=2 spent=0 was=- at=''
   case "$n" in ''|0|*[!0-9]*) n=500 ;; esac
   _GATE_ME=""; ! bionic_need root.sh bionic_id || ! bionic_id || _GATE_ME="${BIONIC_ID%%.*}"
@@ -121,8 +117,6 @@ _gate_lock() {
   done
 }
 
-# _gate_stale <lock> — rc 0 when its holder is gone, or alive and holding it past SLOTS_ORPHAN_MIN: no decision under
-# the lock takes a minute, so such a holder is stopped or hung, and every waiter would wait on it without end.
 _gate_stale() {
   case "$(_slots_state "$1")" in
     dead|orphan) return 0 ;;
@@ -131,8 +125,7 @@ _gate_stale() {
   esac
 }
 
-# _gate_steal <lock> — drop a stale lock, one stealer at a time, by a token beside it. A holder resumed after the
-# takeover finds the lock another's, and `_gate_unlock` leaves it.
+# _gate_steal <lock> — drop a stale lock, one stealer at a time, by a token beside it.
 _gate_steal() {
   local p tok="$1.steal"
   p="$(_slots_pid_of "$1")"
@@ -1123,8 +1116,6 @@ gate_end() {
   _gate_store || return 2
   f="$_GD/requests/$id"
   [ -f "$f" ] || { echo "gate: no request $id" >&2; return 2; }
-  # Every hold of the lock ends within SLOTS_ORPHAN_MIN (`_gate_stale`), so the end asks until it has it: an end
-  # dropped would hold its room until its holder dies. Only a store taken away ends the asking.
   until _gate_lock; do
     [ -w "$_GD" ] && [ -f "$f" ] || { echo "gate: no request $id" >&2; return 2; }
   done
