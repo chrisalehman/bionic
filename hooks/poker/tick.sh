@@ -704,7 +704,7 @@ tick_breaks() {
     tick_owe BREAK "$(line_field "$ev" test)" "open the fix task it names" "BREAK $(line_break_said "$ev")" "${h:0:12}"
   done < <(follow_owed "$SCHED_PLAN" "$rec" 2>/dev/null)
 }
-# One OVERDUE while the run in progress has the backstop's versions past it, told once by its version.
+# One OVERDUE for a run in progress with the backstop's versions past it.
 tick_overdue() {
   local h a n
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_running && bionic_need run.sh plan_regression_clause \

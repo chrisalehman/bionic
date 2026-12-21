@@ -2,8 +2,7 @@
 # payload/scripts/lib/follow.sh — the follower: one detached whole run at a time (<record dir>/follow.lock), at the newest
 # version of the working branch with no result and no whole run's proof, in a landing tree. A run writes follow-<head>.log
 # in the whole run's grammar, a run line, one `follow` event and, on green, the regression proof at the version it ran,
-# never the branch's head at its end; one cut short (a signal, no admission, the follower ended) is no result. It starts
-# when `follow_waits` lets it.
+# never the branch's head at its end; one cut short (a signal, no admission, the follower ended) is no result.
 
 case "${BASH_SOURCE[0]}" in */*) _FOLLOW_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _FOLLOW_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
@@ -131,7 +130,7 @@ follow_timed_said() {
 
 # follow_waits <plan> <regression> <root> -> 0 while a whole run waits to start, never with no build task open: at `end`
 # always; at `yes` while a test runs or waits in the queue and FOLLOW_STANDING is under PLAN_REGRESSION_BACKSTOP. An
-# unread queue is not quiet (FOLLOW_QUEUE `unread`, else `busy`), lest a run start beside a test; an unread count waits.
+# unread queue or count waits (FOLLOW_QUEUE `unread`, else `busy`), lest a run start beside a test.
 follow_waits() {
   FOLLOW_STANDING="" FOLLOW_QUEUE=""
   [ "$2" != no ] && bionic_need gate.sh gate_build_open && gate_build_open "$1" || return 1
@@ -142,7 +141,7 @@ follow_waits() {
   FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
 }
 # _follow_standing <plan> <root> [proven] -> the versions on the working branch past the one the live follower proves, else
-# past the newest proven one, else past the plan's base; rc 1 while the live follower names no version. `proven` skips the live run.
+# past the newest proven one, else past the plan's base; rc 1 while the live follower names no version.
 _follow_standing() {
   local h s="" lk
   bionic_need proof.sh proof_plan_base && h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] \
@@ -330,7 +329,7 @@ _follow_files() {
 
 # follow_breaks <plan> <root> <head> <red units> <log> -> a break event a red unit, never one owed again: the merge its
 # file's search finds, or why none. A red naming no file, or a file that cannot run alone, is the whole command's: what
-# finding its merge would take is said, not started. A declared debt is written as one; nothing on the branch is undone.
+# finding its merge would take is said, not started. A declared debt is written as one.
 follow_breaks() {
   local plan="$1" h="$3" s u k c r l g w debts found="" m t owed seen="," us="" out=""
   debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
