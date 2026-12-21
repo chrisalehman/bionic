@@ -34,7 +34,6 @@ reader_identity proof kind head question ac scope point
 reader_identity ask key round
 # `part=` tells a release part from a row's landing at the same commit.
 reader_identity published row commit part
-# The newest override of a setting is the one that stands.
 reader_identity override setting
 
 # The record's name, the one rule: the plan's file name less .plan.md; an `epic.plan.md` is named for its folder.

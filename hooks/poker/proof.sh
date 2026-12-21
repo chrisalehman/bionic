@@ -585,11 +585,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     exit 0
   }
 
-  # override: the person's choice of a setting, in their reply, recorded on the lead's word as an approval is: one override
-  # event (the setting, the value, the git user, the reply) in the run's log, then the header lines it stands behind
-  # printed for the agent to put in with an ordinary edit, since no program writes a plan; the spec's for a waived design.
-  # The plan's shape refuses such lines unless they are the newest event's (lib/plan-read.sh `plan_override_faults`).
-  # `--undo` cancels the standing override of the setting, so its lines are refused until they are taken out.
+  # override: the event, then its lines printed for an ordinary edit, since no program writes a plan.
   poker_verb_override() {
     local f="the plan's header" said at
     plan_verb_open override

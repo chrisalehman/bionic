@@ -49,7 +49,7 @@ plan_regression_at() {
   return 0
 }
 
-# plan_override_words <setting> -> the values an override of <setting> takes; 1 for a setting no override writes.
+# plan_override_words <setting> -> the values its override takes; 1 if none.
 plan_override_words() {
   case "${1:-}" in
     regression) printf '%s\n' "$PLAN_REGRESSION_WORDS" ;;

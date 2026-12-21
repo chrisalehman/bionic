@@ -505,12 +505,8 @@ plan_shape_faults() {
     _plan_shape_put override "$(plan_override_faults "$1" "${2:-}")")"
   [ -n "$h" ] && printf '%s\n' "$h"
 }
-# A line recording the person's choice of a setting stands only beside the override event that wrote it: the newest
-# override of its setting, as plan_override_lines prints it from that event, value and words both. The lines are a
-# `<setting>-override:` line with its setting for the whole suite and the rigor, a design interview that is not a bare
-# `true`, a waived design in the spec. Any hand can write a header line; only the verb, which takes the person's reply,
-# writes the event, and no program writes a plan.
-# <plan> [<origin>, whose run's log is read] -> a line per setting whose lines no event stands behind. 0 faults, 1 none.
+# plan_override_faults <plan> [<origin>] -> a line per setting whose lines are not the ones its newest override event
+# prints, value and words both: any hand writes a header line, only the verb given the person's reply writes the event.
 plan_override_faults() {
   local o="${2:-$1}" h d w s ev have want
   h="$(plan_read_header "$1")" || return 1
@@ -531,8 +527,7 @@ plan_override_faults() {
     else printf '%s: the line is not the one the newest override event prints, which is: %s\n' "$s" "$(printf '%s\n' "$want" | paste -sd'|' - | sed 's/|/ · /g')"; fi
   done | awk '{ print } END { exit !NR }'
 }
-# plan_override_lines <setting> <value> <who> <reply> <instant> -> the header lines an override event stands behind, the
-# reply quoted as given: the setting and its `-override:` line, the design interview's one line, or a design's waiver.
+# plan_override_lines <setting> <value> <who> <reply> <instant> -> the header lines an override event stands behind.
 plan_override_lines() {
   local t="said \"$4\" by $3 on ${5%%T*}"
   case "$1" in
