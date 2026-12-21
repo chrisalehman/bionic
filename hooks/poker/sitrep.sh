@@ -636,9 +636,9 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
   return 0
 }
 
-# THE FACT SHEET. `sitrep [<plan>]` prints every fact the card and the model need and nothing that judges: the model
-# writes the judgment, the user sees the card, never the sheet (skills/sitrep/SKILL.md reads each key). The head,
-# then one `<key>: <value>` a line, in this order:
+# THE FACT SHEET. `sitrep [<plan>]` prints every fact the model needs and nothing that judges: the model weighs them
+# and tells the user where the run stands in its own words, never the sheet (skills/sitrep/SKILL.md reads each key).
+# The head, then one `<key>: <value>` a line, in this order:
 #   run.release · run.name · run.wave · run.now · run.step · run.project · run.started · run.last-landing · run.goal
 #   step: n=<0-9> name=<name> state=<done|running|pending> tasks=<k>
 #   task: id=<Tn> step=<n> state=<done|running|held|failed|pending> desc=<title> note=<few words or ->
@@ -649,10 +649,10 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
 # the Patrol's status from the same facts. Tasks: done by landing time, in flight by place on the line, the rest in
 # dependency order saying all they wait on. Sized minutes are never set against the wall clock. A value the record
 # cannot compute is `-` or words; clocks are local, 12-hour; now is BIONIC_NOW_EPOCH when set.
-SITREP_SHEET_HEAD="sheet/v1 — facts for the model; the user sees the card, never this sheet"
+SITREP_SHEET_HEAD="sheet/v1 — facts for the model; tell the user where the run stands in your own words, never this sheet"
 SITREP_STEP_NAMES="Configure Scope Design Plan Implement Verify Review Document Integrate Close-out"
 
-# _sitrep_label_awk -> the awk source of `label(id)`: the card's label, the row's step, a slash and its id without the
+# _sitrep_label_awk -> the awk source of `label(id)`: a task's label, the row's step, a slash and its id without the
 # T, from `at[id]` and `stp[index]`; an unknown id as it stands. Every place naming a task to the user uses it.
 _sitrep_label_awk() {
   printf '%s' '
@@ -716,7 +716,7 @@ sitrep_queue_says() {
     }'
 }
 
-# sitrep_task_label <units_rows output> <id> -> the label of that task, as the notes and the card's rows name it
+# sitrep_task_label <units_rows output> <id> -> the label of that task, as the notes and the sheet name it
 sitrep_task_label() {
   printf '%s\n' "$1" | LC_ALL=C awk -F'\t' -v w="$2" "$(_sitrep_label_awk)"'
     { x = $1; gsub(/^[ \t]+|[ \t]+$/, "", x); if (x != "") { at[x] = NR; s = $2; gsub(/^[ \t]+|[ \t]+$/, "", s); stp[NR] = s } }
@@ -1173,7 +1173,8 @@ SITREP_ASKS
 
 # sitrep_gather <plan> <root> <sheet|line|status> -> the sheet's facts in SG_*, rc 0; `line` reads what the status, asks
 # and tasks need, `status` counts the tasks. rc 2, SG_UNREAD naming what was not read, when the fold or the landings fail:
-# the status prints only what the gather set, so the mark clears only once both are read.
+# the status prints only what the gather set, so the mark clears only once both are read. rc 2 too, SG_FALSE naming
+# why, when a `sheet` would say no task is open while tasks are left (`sitrep_false_none`).
 sitrep_gather() {
   local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait lstate ledges edges
   local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
@@ -1181,7 +1182,7 @@ sitrep_gather() {
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
   now="$(sitrep_now)"
   [ -z "${BIONIC_COUNT:-}" ] || printf 'gather sitrep_gather\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  SG_UNREAD=yes; SG_ASKS=""; SG_TASKS=""; SG_QUEUE=""; _sitrep_hold "$plan" || return 2
+  SG_UNREAD=yes; SG_FALSE=""; SG_ASKS=""; SG_TASKS=""; SG_QUEUE=""; _sitrep_hold "$plan" || return 2
   # from bash 4.4 a bare local is unset under set -u
   lq=""; cur=""
   rec="$(_wt_proofs_path "$root" "$plan")"
@@ -1459,6 +1460,8 @@ SITREP_SIT
     # shellcheck disable=SC2086
     [ -z "$k" ] || SG_K_WAITS="yes: $(english_list 99 $k)"
   fi
+  [ "$mode" != sheet ] || SG_FALSE="$(sitrep_false_none "${fn:-0}" "$SG_K_CHAIN" "$SG_BASIS")"
+  [ -z "$SG_FALSE" ] || return 2
   SG_LINE_CLOSE="$SG_PREDICTED"; [ "$SG_PREDICTED" != - ] || SG_LINE_CLOSE="not forecast"
   [ -z "$appr_at" ] || [ "${SG_K_CHAIN%%:*}" != unknown ] || SG_LINE_CLOSE="$SG_K_CHAIN"
   SG_P_TIME="$SG_C_SHARE"; SG_P_WORK="$SG_W_SHARE"
@@ -1580,7 +1583,7 @@ SITREP_GOALS
 # sitrep_ask_lines -> one `ask:` line per ask: `blocks=yes` only when it holds something and waits on the user;
 # `waits=` stands last. The handoff's head reads this same rule; the model decides neither field. Each is followed by
 # its `ask-closes:` line, the command that closes its kind (lib/owed.sh `owed_closer`), a line of its own so the
-# card's reader of the `ask:` fields never sees it.
+# reader of the `ask:` fields never sees it.
 sitrep_ask_lines() {
   local k h t r w b
   while IFS='	' read -r k h t r w _; do
@@ -1677,45 +1680,15 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   printf '%s' "$SG_REVIEWS"
 }
 
-# The saved sheet: `sitrep` saves what it prints, its stamp `<epoch><TAB><plan's real path>` in a file beside it
-# (card.sh reads every digit run in the sheet as a number); `sitrep card` draws against it while it is under
-# SITREP_SAVED_MAX seconds old, with the register's asks as they stand.
-SITREP_SAVED_MAX=600
-
-sitrep_saved() {  # <root> <plan> -> the path of the plan's saved sheet
-  local b="${2##*/}"
-  b="${b%.md}"; b="${b%.plan}"
-  printf '%s/.bionic/tmp/sitrep/%s.sheet\n' "$1" "$b"
-}
-
 sitrep_plan_real() { printf '%s/%s\n' "$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" "${1##*/}"; }   # <plan> -> its real path
 
-# sitrep_save <root> <plan> -> the sheet on stdout; saved with its stamp when .bionic/tmp takes a write, else printed
-# alone, and the card verb then finds no sheet to draw from
-sitrep_save() {
-  local f
-  f="$(sitrep_saved "$1" "$2")"
-  BIONIC_NEW=""
-  if tmp_dir_ok "$1/.bionic/tmp" && mkdir -p "${f%/*}" 2>/dev/null && [ ! -L "${f%/*}" ] \
-     && bionic_need root.sh bionic_new && bionic_new "$f" \
-     && sitrep_sheet "$1" >| "$BIONIC_NEW" 2>/dev/null && mv -f "$BIONIC_NEW" "$f" \
-     && printf '%s\t%s\n' "$(sitrep_now)" "$(sitrep_plan_real "$2")" > "$f.at" 2>/dev/null; then
-    cat "$f"
-  else
-    [ -z "$BIONIC_NEW" ] || rm -f "$BIONIC_NEW" 2>/dev/null
-    sitrep_sheet "$1"
-  fi
-}
-
-sitrep_saved_age() {
-  local f at plan now
-  f="$(sitrep_saved "$1" "$2")"
-  [ -f "$f" ] && [ ! -L "$f" ] && [ -f "$f.at" ] && [ ! -L "$f.at" ] || { printf 'missing\n'; return 0; }
-  IFS='	' read -r at plan < "$f.at"
-  case "$at" in ''|*[!0-9]*) printf 'missing\n'; return 0 ;; esac
-  [ "$plan" = "$(sitrep_plan_real "$2")" ] || { printf 'missing\n'; return 0; }
-  now="$(sitrep_now)"
-  if [ "$now" -gt "$at" ]; then printf '%s\n' "$((now - at))"; else printf '0\n'; fi
+# sitrep_false_none <tasks left> <close.chain> <close.predicted's basis> -> the reason the sheet is false when the chain
+# or the basis says no task is open while tasks are left, nothing otherwise: such a sheet forecasts a close over work
+# still to do, so the gather prints none.
+sitrep_false_none() {
+  [ "${1:-0}" -gt 0 ] 2>/dev/null || return 0
+  case "$2" in 'none: no task is open'*) printf 'close.chain says no task is open while work.left is %s\n' "$1"; return 0 ;; esac
+  case "$3" in 'no task is open'*) printf "close.predicted's basis says no task is open while work.left is %s\n" "$1" ;; esac
 }
 
 # sitrep_status -> `<k> of <m> tasks · owed: <n> on you · <m> on events · close <time>`, then the queue when the
@@ -2581,9 +2554,8 @@ sitrep_tick_line() {
     sitrep_ask_lines
   }
 
-  # THE SITUATION REPORT: the sheet, `--line` the status, or `card` the card card.sh draws from the judgment on stdin
-  # and the saved sheet, its asks read fresh. The plan is the named one, else the bound run; the register is settled
-  # first (`decisions_settle`). A refused card prints nothing, its reasons on stderr, and exits 1.
+  # THE SITUATION REPORT: the sheet, or `--line` the status. The plan is the named one, else the bound run; the register
+  # is settled first (`decisions_settle`).
   poker_verb_sitrep() {
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     SR_PLAN=""
@@ -2601,7 +2573,7 @@ sitrep_tick_line() {
       fi
       resolve_run "$REPO_REAL" "$SESSION_ID"
       SR_PLAN="$POKER_RUN_PLAN"
-      if [ -n "$SR_PLAN" ] && [ ! -f "$SR_PLAN" ] && [ "$SR_LINE$SR_CARD" = nono ] && sitrep_gone "$SR_PLAN" "$REPO_REAL"; then exit 0; fi
+      if [ -n "$SR_PLAN" ] && [ ! -f "$SR_PLAN" ] && [ "$SR_LINE" = no ] && sitrep_gone "$SR_PLAN" "$REPO_REAL"; then exit 0; fi
       if [ -z "$SR_PLAN" ] || [ ! -f "$SR_PLAN" ]; then
         die "REFUSED — this session has no run to report on; bind its plan first, or name it: sitrep <plan>."
         exit 2
@@ -2616,32 +2588,10 @@ sitrep_tick_line() {
       sitrep_status
       exit 0
     fi
-    if [ "$SR_CARD" = no ]; then
-      sitrep_gather "$SR_PLAN" "$SR_ROOT" sheet || { die "$(line_untold "no sheet is printed; run again: bash ${HOOK_DIR}/session-poker.sh sitrep $SR_PLAN")"; exit 2; }
-      sitrep_save "$SR_ROOT" "$SR_PLAN"
-      exit 0
-    fi
-    SR_AGE="$(sitrep_saved_age "$SR_ROOT" "$SR_PLAN")"
-    if [ "$SR_AGE" = missing ]; then
-      die "REFUSED — the sheet you wrote from is missing: run sitrep again."
-      exit 1
-    elif [ "$SR_AGE" -ge "$SITREP_SAVED_MAX" ]; then
-      die "REFUSED — the sheet you wrote from is $((SR_AGE / 60)) min old: run sitrep again."
-      exit 1
-    fi
-    _sitrep_hold "$SR_PLAN" || { die "$(line_untold "no card is drawn; run again: bash ${HOOK_DIR}/session-poker.sh sitrep card $SR_PLAN, the judgment on its stdin")"; exit 2; }
-    SR_SHEET="$(mktemp "${TMPDIR:-/tmp}/bionic-sheet.XXXXXX")" || poker_unwritten "a temporary file for the sheet in ${TMPDIR:-/tmp} (no card is drawn)" "sitrep card $SR_PLAN, the judgment on its stdin"
-    # the saved sheet is the facts and only its asks are read again; a reached theme's goals are its met ones
-    SR_SAVED="$(sitrep_saved "$SR_ROOT" "$SR_PLAN")"
-    SR_GOALS_MET="$(plan_goal_sheet "$SR_SAVED" | awk -F'\t' -v met="$(plan_goal_status reached)" '$3 == met { print "reached\t" $2 }')"
-    SG_ASKS="$(sitrep_asks "$SR_PLAN" "$SR_ROOT" "$(units_rows "$SR_PLAN" 2>/dev/null)" "$SR_GOALS_MET" "$(sitrep_now)")"
-    { awk 'index($0, "ask: ") != 1 && index($0, "ask-closes: ") != 1' "$SR_SAVED"; sitrep_ask_lines; } > "$SR_SHEET"
-    SR_RC=0
-    SR_CARD_TEXT="$("${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" sitrep "$SR_SHEET")" || SR_RC=$?
-    rm -f "$SR_SHEET"
-    case "$SR_RC" in
-      0) printf '%s\n' "$SR_CARD_TEXT"; exit 0 ;;
-      1) die "REFUSED — the sitrep card failed its check, so nothing of it is shown: write the judgment again for the reasons above."; exit 1 ;;
-      *) die "REFUSED — card.sh sitrep could not draw the card (exit $SR_RC); nothing is shown."; exit 2 ;;
-    esac
+    sitrep_gather "$SR_PLAN" "$SR_ROOT" sheet || {
+      if [ -n "${SG_FALSE:-}" ]; then die "REFUSED — no sheet is printed, as it would be false: $SG_FALSE; the gather is at fault, so report it."
+      else die "$(line_untold "no sheet is printed; run again: bash ${HOOK_DIR}/session-poker.sh sitrep $SR_PLAN")"; fi
+      exit 2; }
+    sitrep_sheet "$SR_ROOT"
+    exit 0
   }
