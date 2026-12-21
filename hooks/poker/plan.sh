@@ -769,11 +769,64 @@ EOF
     exit 0
   }
 
+  # ta_policy_admits -> 0 when finding_read's finding is a fix by fix-policy: or the person's move to fix.
+  ta_policy_admits() { [ "$FR_P" = fix ] || fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; }
+
+  # task-add --findings <record>: a finding the policy admits is born once a row's section answers it, as start births
+  # a row; for one no row answers, the row and section to paste are printed and the verb exits 1.
+  poker_verb_task_findings() {
+    local rec="$TA_FINDINGS" got n w t f at b mv born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
+    bionic_need units.sh units_born_findings || poker_unloaded units.sh "$again"
+    got="$(proof_findings "$(docs_root "$REPO_REAL")/$rec")" || { die "task-add refused — $(clean "$got"); nothing is born. Fix: bash ${HOOK_DIR}/session-poker.sh task-add --findings <a review's record>"; exit 1; }
+    TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
+    born="$(units_born_findings "$TA_PLAN")" || poker_fold_unread "$again"
+    for n in $(printf '%s\n' "$got" | cut -f1); do
+      id="$rec#$n"
+      finding_read "$TA_PLAN" "$REPO_REAL" "$id" || { die "task-add refused — $FR_WHY; nothing is born, so run again: bash ${HOOK_DIR}/session-poker.sh $again"; exit 1; }
+      mv="$(_proof_moved_to "$TA_PLAN" "$id")" || poker_fold_unread "$again"
+      w="$(printf '%s\n' "$born" | awk -F'\t' -v f="$id" '$3 == f { print $1; exit }')"
+      if [ -n "$w" ]; then w="born already, as $w"
+      elif [ -n "$mv" ] && [ "$mv" != fix ]; then w="moved to $mv"
+      elif ! ta_policy_admits; then w="$FR_S $FR_R is outside fix-policy: $TA_POL"
+      else keep="$keep$n	$FR_W	$FR_T"$'\n'; continue; fi
+      say "task-add — left $(clean "$id"): $w."
+    done
+    rows="$(plan_read_rows "$TA_PLAN" Tasks id 2>/dev/null | sed -n 's/^id=\([^	]*\).*/\1/p')"
+    m="$(printf '%s\n' "$rows" | sed -n 's/^T\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)"
+    ans="$(for k in $rows; do plan_read_section "$TA_PLAN" "$k" 2>/dev/null | sed -n "s/.*It answers \([^ ,]*#[0-9][0-9]*\)[,.].*/\1	$k/p"; done)"
+    b="${rec##*/}"; b="Fix ${b%.md}#"
+    while IFS='	' read -r n w t; do
+      [ -n "$n" ] || continue
+      id="$(printf '%s\n' "$ans" | awk -F'\t' -v f="$rec#$n" '$1 == f { print $2; exit }')"
+      if [ -n "$id" ]; then
+        ( TA_FINDINGS="" TA_ID="$id" TA_BORN_IDS="$rec#$n"; poker_verb_task_add ) \
+          || { TA_RC=$?; die "task-add — $id stands unborn; mend it, then run again: bash ${HOOK_DIR}/session-poker.sh $again"; exit "$TA_RC"; }
+        ids="$ids $id"; continue
+      fi
+      m=$((m + 1)); id="T$m"
+      t="${t//\`/}"; t="${t// · /, }"; t="${t%.}"; t="$(printf '%s' "${t:0:1}" | tr '[:lower:]' '[:upper:]')${t:1}"
+      f="${w%:*}" at=", at $w"; [ "$w" != - ] || { f="$rec"; at=""; }
+      [ "${#b}" -le $((PLAN_TITLE_CAP - ${#n})) ] || b="Fix finding "
+      set --
+      for k in $(plan_read_rows "$TA_PLAN" Tasks id 2>/dev/null | sed -n '1{s/=[^	]*//g;p;}'); do
+        case "$k" in id) w="$id" ;; step) w="$TA_CUR" ;; kind) w=build ;; task) w="$b$n. $t. · born: review" ;; files) w="$f" ;; size) w=30 ;;
+          agent) w=bionic:implementor ;; status) w=pending ;; *) w='—' ;; esac
+        set -- "$@" "$k=$w"
+      done
+      owed="$owed$(ta_line "${rows%%$'\n'*}" "$@")"$'\n'"## $id — $b$n"$'\n\n'"$t. It answers $rec#$n$at."$'\n\n'"cause: $t · belongs: $f"$'\n'"changes: none"$'\n\n'"Set changes: and the row's deps before start when two fixes touch one function."$'\n\n'
+    done <<< "$keep"
+    say "task-add — born of $(clean "$rec"):${ids:- none}."
+    [ -n "$owed" ] || exit 0
+    printf '%s' "$owed" >&2
+    die "task-add — owed: the rows and sections above are not in the plan, so none of them is born. Fix: add each row to ## Tasks and each section after it, $PLAN_EDIT_HOW, then run again: bash ${HOOK_DIR}/session-poker.sh $again"
+    exit 1
+  }
+
   # task-add records the birth of a row an edit of the plan added; the verb writes no plan. It reads the row back,
   # judges it as a mid-run row, appends its born event and closes the asks its findings held. A row the plan lacks is
   # refused; a row short of a cell the verb would have written (a reader row's record, a review row's records and
   # artifact, the born and questions tags, deps in a table with no reads column) is refused with the lines it would
-  # accept. A refused row stands unborn, the person's to remove.
+  # accept, and stands unborn, the person's to remove.
   poker_verb_task_add() {
     [ -z "${TA_DROP:-}" ] || poker_verb_task_drop
     plan_verb_open task-add
@@ -789,6 +842,7 @@ EOF
       die "REFUSED — $TA_PLAN is at current: $TA_CUR; before Step-3 approval the plan is written by hand and reviewed, and no row is born."
       exit 1
     fi
+    [ -z "${TA_FINDINGS:-}" ] || poker_verb_task_findings
     if ! TA_ROW="$(plan_read_row "$TA_PLAN" Tasks id "$TA_ID" 2>/dev/null)"; then
       die "REFUSED — $TA_PLAN holds no row $TA_ID in its ## Tasks table. A row is added by an edit of the plan, then task-add $TA_ID records its birth: write the row first, $PLAN_EDIT_HOW. Nothing is born."
       exit 1
@@ -918,17 +972,14 @@ EOF
       fi
     fi
 
-    # A review-born row, whatever the policy says, passes two guards or is refused with the plan unchanged: (1) its
-    # rating is inside `fix-policy:` (`fix_policy_covers`; S1,S2-on when absent); (2) a fix whose section names the fix
-    # it follows (`units_returns`) is held at the second return of a fault. No count of fixes holds a fix: a run states
-    # its added tasks by cause and has no rule about growing. In-diff and never-re-read are not this verb's.
-    # Each finding the row answers is read from a registered reading's record (`finding_read`); the rating is the
-    # gravest, lowest S then on before off. A finding the person moved to fix (FR_P) passes the policy guard by that
-    # move; the marker keeps the reader's rating.
+    # A review-born row passes two guards or is refused with the plan unchanged: (1) `ta_policy_admits` (S1,S2-on when
+    # no `fix-policy:`); (2) a fix whose section names the fix it follows (`units_returns`) is held at a fault's second
+    # return. No count of fixes holds a fix: a run states its added tasks by cause. In-diff and never-re-read are not
+    # this verb's. Each finding is read from a registered reading's record (`finding_read`); the rating is the gravest,
+    # lowest S then on before off; a promotion keeps the reader's.
     TA_BORN_MARK=""; TA_OFF=""; TA_OFF_RATING=""; TA_RETURN=""; TA_REMEDY=""; TA_CALL_ID=""; TA_DIAG=""
     TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
-    # A finding the person moved to defer (`proof_move_line`, newest) is born no row, whatever its rating, refused
-    # naming the move before the policy is asked.
+    # A finding the person moved to defer is born no row, whatever its rating; the refusal names the move.
     if [ -n "$TA_BORN_IDS" ]; then
       TA_BEST=""
       for TA_BID in $(printf '%s' "$TA_BORN_IDS" | tr ',' ' '); do
@@ -959,7 +1010,7 @@ EOF
         esac
         TA_RANK="${FR_S#S}$( [ "$FR_R" = on ] && printf 0 || printf 1 )"
         if [ -z "$TA_BEST" ] || [ "$TA_RANK" -lt "$TA_BEST" ]; then TA_BEST="$TA_RANK"; TA_BORN="review $FR_S $FR_R"; fi
-        if [ "$FR_P" != fix ] && ! fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; then
+        if ! ta_policy_admits; then
           [ -n "$TA_OFF" ] || { TA_OFF="$TA_BID"; TA_OFF_RATING="review $FR_S $FR_R"; }
           # From a question's second full read on, a finding of the third severity or lower ships as a stated limit,
           # so no fix of one is opened on the orchestrator's judgment alone.
@@ -1023,8 +1074,8 @@ EOF
       fi
       TA_RETURN=""; TA_REMEDY=""
       # A fix's section may say `follows: <row>`, the earlier fix it answers; the fixes it names in turn make the chain.
-      # A row that follows a fix which itself follows one is a fault's second return: it is refused until its section
-      # states the cause and the remedy, and goes ahead on a call the second opinion has weighed. A fix that follows none, or one, is registered unasked, whatever file it touches.
+      # A row that follows a fix which itself follows one is a fault's second return: refused until its section states
+      # the cause and the remedy, it goes ahead on a call the second opinion has weighed. Any other fix is unasked.
       TA_CHAIN="$(units_returns "$TA_PLAN" "$TA_ID")"; TA_RC=$?
       case "$TA_RC" in
         0) ;;
@@ -1174,7 +1225,7 @@ EOF
       poker_fold_unread "diagnose with the same arguments"
     fi
     if [ -z "$UNITS_DIAG_Q" ]; then
-      die "REFUSED — no failed confirming read of $DG_Q is the newest reading: a first failed reading's findings are fixed directly, and a diagnosis answers a reading that failed again after them. Nothing was written. Fix each finding directly: bash ${HOOK_DIR}/session-poker.sh task-add <row> --born <record>#<n>"
+      die "REFUSED — no failed confirming read of $DG_Q is the newest reading: a first failed reading's findings are fixed directly, and a diagnosis answers a reading that failed again after them. Nothing was written. Fix the findings directly: bash ${HOOK_DIR}/session-poker.sh task-add --findings <record>"
       exit 1
     fi
     if [ "$DG_RC" = 0 ]; then
@@ -1182,7 +1233,7 @@ EOF
       die "REFUSED — $POKER_LOOP_SAID Nothing was written."
       exit 1
     elif [ -n "$UNITS_LOOP_FULL" ]; then
-      die "REFUSED — the passes of $DG_Q are full: $UNITS_LOOP_N diagnoses, the cap of $UNITS_LOOP_CAP. Nothing was written. The fixes of ${UNITS_DIAG%%$'\t'*} go ahead: bash ${HOOK_DIR}/session-poker.sh task-add <row> --born <record>#<n>; if the next reading fails, the person is asked."
+      die "REFUSED — the passes of $DG_Q are full: $UNITS_LOOP_N diagnoses, the cap of $UNITS_LOOP_CAP. Nothing was written. The fixes of ${UNITS_DIAG%%$'\t'*} go ahead: bash ${HOOK_DIR}/session-poker.sh task-add --findings <record>; if the next reading fails, the person is asked."
       exit 1
     fi
     DG_ID="$(ruling_call "$PV_PLAN" - "$DG_TEXT" "question=$DG_Q" "missed=$DG_MISSED" ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} by=diagnosis)" \

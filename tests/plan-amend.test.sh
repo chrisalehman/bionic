@@ -193,7 +193,7 @@ BIONIC_NOW_EPOCH="$PA_EARLY" poke "$RT" standing give 'approval:deploy,amend'
 expect_eq "TE-4 an early yes is asked for the deploy row (exit 0), but one naming the amendment's key is refused (exit 1), naming a change to the plan, and nothing more is asked" \
   "0|1|1|1" "$TE_RC|$RC|$(pa_out 'reaches a change to the plan')|$(pa_ev "$PT" 'ask|key=approve:standing\.')"
 RF="$(pa_repo first)"; PF="$RF/$PA_REL"
-pa_plan "$PF" "" '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' ''
+pa_plan "$PF" $'fix-forecast: 3\n' '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' $'\n## Goal\n\nThe plan first approved.\n'
 printf 'run/v1|ev=step|n=3|at=2026-10-04T00:03:00Z\n' > "$(run_log "$PF")"; seal_fixture "$PF" "$(run_log "$PF")"; bind_marker "$RF" "$PF"
 pa_ask "$PF" approve:step2; pa_ask "$PF" approve:step3 "$(cksum < "$PF")"; TF_OPEN="$(pa_open "$PF")"
 pa_approve "$RF"
