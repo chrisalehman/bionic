@@ -687,8 +687,8 @@ tick_check_revive() {
 $TICK_CARRIERS
 EOF
 }
-# Starts the follower when the working branch's newest version has no result, nothing proves it and the wait lets it
-# (lib/follow.sh); a start needs nobody, so it says nothing.
+# Starts the follower when the working branch's newest version has no result, nothing proves it and the wait lets it;
+# a start needs nobody, so it says nothing.
 tick_follow() {
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure || return 0
   follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || :
@@ -704,7 +704,7 @@ tick_breaks() {
     tick_owe BREAK "$(line_field "$ev" test)" "open the fix task it names" "BREAK $(line_break_said "$ev")" "${h:0:12}"
   done < <(follow_owed "$SCHED_PLAN" "$rec" 2>/dev/null)
 }
-# One OVERDUE for a run in progress with the backstop's versions past it.
+# OVERDUE: the run in progress has the backstop's versions past it.
 tick_overdue() {
   local h a n
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_running && bionic_need run.sh plan_regression_clause \

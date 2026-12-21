@@ -1,6 +1,6 @@
 #!/bin/bash
 # payload/scripts/lib/follow.sh — the follower: one detached whole run at a time (<record dir>/follow.lock), at the newest
-# version of the working branch with no result and no whole run's proof, in a landing tree. A run writes follow-<head>.log
+# version of the working branch with no result and no whole run's proof. A run writes follow-<head>.log
 # in the whole run's grammar, a run line, one `follow` event and, on green, the regression proof at the version it ran,
 # never the branch's head at its end; one cut short (a signal, no admission, the follower ended) is no result.
 
@@ -472,7 +472,7 @@ follow_proven() {
     END { for (i = n; i >= 1; i--) print f[i] }')"
 }
 
-# follow_running <plan> <root> -> `<head> <seconds> <versions>`: the live run's version, its age and the versions past it.
+# follow_running <plan> <root> -> `<head> <age in seconds> <versions past it>` of the live run.
 follow_running() {
   local lk h t n
   bionic_need time.sh file_mtime && lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")" && _line_held_live "$lk" || return 1
