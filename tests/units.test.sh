@@ -649,7 +649,7 @@ NC_R="$(db_repo nc-own)"
 db_plan "$NC_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)" 'fix-cap-raiser: person' >/dev/null
 db_poke "$DB_POKER" "$NC_R" T6 a.sh own
 expect_eq "NC-3 a row on the orchestrator's own call past fix-cap: 1 registers (exit 0), its own line naming no count" \
-  "0|1|1|0" "$DB_RC|$(nc_born "$NC_R" T6)|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c "T6 is born on the orchestrator's own call")|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'counted')"
+  "0|1|1|0" "$DB_RC|$(nc_born "$NC_R" T6)|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c "for the person: own task T6")|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'counted')"
 NC_OUT="$(cd "$NC_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
   BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$DB_POKER" approve raise fix-cap --to 3 --adds 0 2>&1)"; NC_RC=$?
 expect_eq "NC-4 approve raise fix-cap is the usage error (exit 2): the allowances it names hold size-room and no fix-cap, and no raise is written" \
@@ -1074,14 +1074,14 @@ expect_eq "UB-4 once T9's born event stands it is ready, and T10 waits on it aga
 UB_R="$(db_repo unborn)"; UB_P="$(db_plan "$UB_R" 2 "" "")"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; db_poke "$DB_POKER" "$UB_R" T6 "a.sh, lib/zz.sh" own
 expect_eq "UB-5 task-add's refusal writes one unborn event, and units_unborn, which the tick's UNBORN line reads, gives its first clause" \
-  "1|1|T6	born: own names files outside the plan's: lib/zz.sh, so the fix is the person's to rule" \
-  "$DB_RC|$(/usr/bin/grep -c '|ev=unborn|row=T6|why=' "$(db_log "$UB_R")")|$(db_lib units_unborn "$UB_P")"
+  "1|1|T6	born: own names files outside the plan's: lib/zz.sh, so it changes what the release contains, the person's to approve: take ' · born: own' out of T6's task cell, show the change with bash session-poker.sh plan-amend, and on the person's approve plan, task-add T6 again" \
+  "$DB_RC|$(/usr/bin/grep -c '|ev=unborn|row=T6|why=' "$(db_log "$UB_R")")|$(db_lib units_unborn "$UB_P" | sed 's#bash [^ ]*/session-poker\.sh#bash session-poker.sh#')"
 UB_TICK="$(cd "$UB_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
   BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$DB_POKER" tick 2>&1)"
 expect_contains "UB-9 control: the tick over the run prints its plan report" "poker: " "$UB_TICK"
 expect_eq "UB-9 AC-24.1 the tick names the refused T6, the row T5 its wait holds, and the refusal" \
-  "poker: UNBORN T6 — holds T5; refused: born: own names files outside the plan's: lib/zz.sh, so the fix is the person's to rule" \
-  "$(printf '%s\n' "$UB_TICK" | /usr/bin/grep -F 'UNBORN ')"
+  "poker: UNBORN T6 — holds T5; refused: born: own names files outside the plan's: lib/zz.sh, so it changes what the release contains, the person's to approve: take ' · born: own' out of T6's task cell, show the change with bash session-poker.sh plan-amend, and on the person's approve plan, task-add T6 again" \
+  "$(printf '%s\n' "$UB_TICK" | /usr/bin/grep -F 'UNBORN ' | sed 's#bash [^ ]*/session-poker\.sh#bash session-poker.sh#')"
 UB_WORDS='the person no longer wants that fix'
 ub_drop() {  # -> UB_OUT, UB_RC: task-add T6 --drop --why UB_WORDS
   UB_RC=0

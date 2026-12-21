@@ -668,7 +668,7 @@ poke "$RCG" task-add T9 --born own
 expect_eq "CG-1 AC-20.3 a row past the forecast of 0, with its cause: task-add --born own exits 0 and the row is born" \
   "0|1" "$RC|$(cg_born T9)"
 expect_eq "CG-1b AC-7.1 …and it prints one line for the person naming the task, its cause and the minutes it adds" "1" \
-  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: task-add — for the person: own task T9, Fix it · cause: the defect · adds 30 minutes · ')"
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: task-add — for the person: own task T9, Fix it · cause: the defect · adds 30 minutes$')"
 ta_put "$PCG" '| T7 | 4 | build | Add the row. It is added after the approval. | — | 30 | REQ-1 | lib/c.sh | — |'
 poke "$RCG" task-add T7
 expect_eq "CG-2 AC-20.2 a plain task-add after the approval, its section stating no cause, is refused naming cause: and nothing is born" \
