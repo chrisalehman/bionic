@@ -1350,7 +1350,7 @@ continuation_template() {
       at="$(printf '%s\n' "$line" | sed -n 's/.* at=\([^ ]*\).*/\1/p')"
       ev="$(printf '%s\n' "$line" | sed -n 's/.* evidence=\([^ ]*\).*/\1/p')"
       whole_text="$(proof_whole_text "$PLAN" "$ROOT")"
-      regress="$(printf 'the regression: whole suite %s (proved %s, %s)' "${whole_text:-unverified}" "${at:-?}" "${ev:-no record}")"
+      regress="$(printf 'the regression: %s %s (proved %s, %s)' "$(co_run_name)" "${whole_text:-unverified}" "${at:-?}" "${ev:-no record}")"
     fi
   fi
   reviews="$(co_reviews_text)"
@@ -1883,16 +1883,20 @@ facts_judge() {
        FACTS_WHY="the facts the run owes do not all hold at the working head $FACTS_HEAD (facts_state); record each with proof-add, or have the user waive a question"
        # A merge no whole run proved waits on the follower's whole run, which no word of the person's settles; the sentence names it.
        ah="$(printf '%s\n' "$FACTS_LINES" | awk -F'\t' '$1 == "regression" && $2 == "unproved" { print $4; exit }')"
-       [ -z "$ah" ] || FACTS_WHY="$FACTS_WHY; the whole suite has not run at this head: $ah"
+       [ -z "$ah" ] || FACTS_WHY="$FACTS_WHY; the $(co_run_name) has not run at this head: $ah"
        FACTS_SAYS="$(co_facts_says "$FACTS_LINES")" ;;
   esac
   return 0
 }
 
-# co_facts_says <facts_state lines that do not hold> -> what the first holds the merge on, in a few words, and how many
-# more: "the structure review failed, and 1 more". A review's piece and whole are one review.
+co_run_name() {
+  if bionic_need follow.sh follow_run_words; then follow_run_words "$ROOT"; else bionic_unread "the whole run's command"; echo; fi
+}
+
+# co_facts_says <facts_state lines that do not hold> -> what the first holds the merge on, and how many more. A
+# review's piece and whole are one review.
 co_facts_says() {
-  printf '%s\n' "$1" | awk -F'\t' '
+  printf '%s\n' "$1" | awk -F'\t' -v run="$(co_run_name)" '
     NF == 0 { next }
     { st = ""; for (i = 2; i <= NF; i++) if ($i ~ /^(uncovered|owed|failing|absent|unproved)$/) { st = $i; break }
       if ($1 == "review") w = "the " $2 " review"; else if ($1 == "regression") w = "the regression"
@@ -1903,7 +1907,7 @@ co_facts_says() {
       if ($1 == "debt") s = w " is still red"
       else if (st == "failing") s = w " failed"
       else if (st == "owed") s = w " has red suites"
-      else if (st == "unproved") s = "the whole suite has not run at this head, and the follower runs it"
+      else if (st == "unproved") s = "the " run " has not run at this head, and the follower runs it"
       else s = w " has not run at this head" }
     END { if (n == 0) s = "the run\047s proofs do not all hold"; else if (n > 1) s = s ", and " (n - 1) " more"; print s }'
 }
