@@ -1149,7 +1149,7 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
     ${LINE_NOTE[@]+"${LINE_NOTE[@]}"} "why=${LINE_WHY}" \
     ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
     "suites=${sui:-none}" ${LINE_COMMAND_RC:+"command=${LINE_COMMAND_RC}"} ${LINE_COMMAND_LOG:+"command-log=${LINE_COMMAND_LOG}"} >/dev/null
-  worktree_budget_close "$root" "$plan" "$row" landed
+  ! bionic_need owed.sh owed_settle || owed_settle "$plan" "$root"
   [ -z "$LINE_DEBT_ID" ] \
     || printf 'DEBT %s %s — published with the declared suite owed; the run owes a green run of %s (debt %s in %s)\n' \
          "$row" "$LINE_DEBT_SUITE" "$LINE_DEBT_SUITE" "$LINE_DEBT_ID" "$(line_log "$plan")"

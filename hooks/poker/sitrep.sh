@@ -153,15 +153,9 @@ _sitrep_epochs() {
     if (s ~ /\|at=[0-9][0-9][0-9][0-9]-/ && s ~ /Z$/) { while ((j = index(substr(s, i + 1), "|at=")) > 0) i += j; e = iso2epoch(substr(s, i + 4)) }
     print ((e < 0) ? "-" : e) "\t" $0 }'
 }
-# A put opens a round and the next ruling of its number closes it; a ruling with no put open is a round of its own.
-# A decision is open while its last put has no ruling after it, withdrawn when its last ruling is.
-decisions_rounds() {  # <ledger> -> `D<n><TAB><rounds><TAB><ruled|withdrawn|open>` per decision, in order of first entry
-  decisions_list "$1" puts | awk -F' · ' '
-    { d = $1; if (!(d in r)) { o[++n] = d; r[d] = 0 } }
-    $2 == "put" { r[d]++; st[d] = "open"; next }
-    { if (st[d] != "open") r[d]++; st[d] = ($2 ~ /^([A-Za-z][A-Za-z0-9_-]* )?withdrawn( |$)/) ? "withdrawn" : "ruled" }
-    END { for (i = 1; i <= n; i++) printf "%s\t%d\t%s\n", o[i], r[o[i]], st[o[i]] }'
-}
+# decisions_rounds <ledger> -> `D<n><TAB><rounds><TAB><ruled|withdrawn|open>` per decision, in order of first entry, by
+# the one rule of rounds (lib/owed.sh OWED_ROUNDS_AWK) over the ledger's entries.
+decisions_rounds() { bionic_need owed.sh owed_decisions && decisions_list "$1" times | awk -F'\t' "$OWED_ROUNDS_AWK"; }
 
 # sitrep_put_holds <ledger> -> `D<n><TAB><rows>` per decision whose newest put names rows it holds.
 sitrep_put_holds() {
