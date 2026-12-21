@@ -459,7 +459,7 @@ expect_eq "SB-3 the log's header and close read in a UTF-8 locale as they do in 
 # the result word alone, without the target and the measured number (MZ-4), or the card does not draw them (MZ-5).
 section "§MEASURE — a measured target is settled by its record, met or missed; every other type still owes its proof or a waiver"
 
-mz_home() {  # <type> <record lines...> -> M32_H at 8 under double rigor, the evidence review failed, AC-1.1's proof naming the record
+mz_home() {  # <type> <record lines...> -> M32_H at 8 under double rigor, the evidence review failed, its proof naming the record
   local t="$1"; shift
   m32_home 8 double "$t" fail 'run/v1|ev=proof|ac=AC-1.1|evidence=record/measure-record.md|at=2026-10-04T01:00:12Z'
   printf '%s\n' "$@" > "$M32_H/.bionic/docs/record/measure-record.md"

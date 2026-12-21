@@ -948,9 +948,8 @@ deploy_target_named() {
   esac
 }
 
-# matrix_measure_read <evidence> -> `<target><TAB><measured><TAB><met|missed|unmarked>` read from the record the
-# evidence names, under record/ only; 1 when it is no file there or holds no `target:` line and no `measured:` line
-# with a value. The word is the record's `result:` or `verdict:` line (plan_goal_verdict), `unmarked` with none.
+# matrix_measure_read <evidence> -> `<target> TAB <measured> TAB <met|missed|unmarked>` from a record under record/;
+# 1 without a `target:` and a `measured:` line. The word is the `result:` line's.
 matrix_measure_read() {
   local f v w
   f="${1%% — *}"
@@ -969,8 +968,7 @@ matrix_measure_read() {
   printf '%s\t%s\n' "$v" "$w"
 }
 
-# matrix_measure_facts -> `measure<TAB><criterion><TAB><target><TAB><measured><TAB><met|missed|unmarked>` for each
-# measure row whose record stands, over what matrix_load holds.
+# matrix_measure_facts -> a `measure` line per measure row whose record stands.
 matrix_measure_facts() {
   local ac tier status ev aud conf w v
   while IFS=$'\037' read -r ac tier status ev aud conf w; do
@@ -981,9 +979,8 @@ $(matrix_table_rows)
 MATRIX_ROWS
 }
 
-# matrix_row_has_verdict <tier> <status> <auditor> <confirmed> <waiver> [<evidence>] -> 0 when waived with its
-# waiver recorded, the auditor cell is a verdict, a tier-4 row carries any user-confirmed:, or a measure row's
-# record holds its target and its measured number.
+# matrix_row_has_verdict <tier> <status> <auditor> <confirmed> <waiver> [<evidence>] -> 0 when waived with its waiver
+# recorded, the auditor cell is a verdict, a tier-4 row has user-confirmed:, or a measure record stands.
 matrix_row_has_verdict() {
   [ "$2" = waived ] && [ "$5" = 1 ] && return 0
   case "$(placeholder_cell "$3")" in
@@ -994,8 +991,7 @@ matrix_row_has_verdict() {
 }
 
 # matrix_row_ruled <tier> <status> <auditor> <confirmed> <waiver> [<evidence>] -> 0 when waived with its waiver,
-# CONFIRMED, a measure row whose record holds its target and its measured number, or a tier-4 row with an
-# attributed confirmation and an empty auditor cell.
+# CONFIRMED, a measure record stands, or a tier-4 row has an attributed confirmation, its auditor cell empty.
 matrix_row_ruled() {
   local aud
   aud="$(placeholder_cell "$3")"
