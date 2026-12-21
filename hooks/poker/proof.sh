@@ -346,13 +346,12 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     local by="a row that waits on it, or release-approval,"
     case "$AP_NAME" in plan) by="session-poker.sh put plan, or plan-amend," ;; step?) by="session-poker.sh put $AP_NAME" ;; copy:*)
       proof_owed open --answers "$(owed_approval_answers "$AP_NAME")" "$AP_RK" "approval: $AP_NAME" "Keep $AP_NAME, a copy the copies check found?" asked
-      [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — no ask of $AP_RK could be opened in the run's log of $PV_PLAN; nothing is recorded. Fix: make the record directory beside the plan writable, then run again."; exit 2; }
-      say "approve — asked: nothing is recorded, and the ask $AP_RK is open. Ask the person: $OWED_PROMPT On their yes, run the same command again."; exit 0 ;;
+      poker_then approve_copy_said "$AP_RK" "$PV_REPO" "$PV_PLAN"; exit 0 ;;
     esac
     die "REFUSED — no ask of $AP_RK is open, so the approval answers no ask; nothing was appended. Fix: $by opens it, and the person answers it."; exit 1
   }
   poker_verb_put() {
-    local n="${PUT_NAME#step}" f rc=0
+    local n="${PUT_NAME#step}" rc=0
     [ "$PUT_NAME" != plan ] || n=3
     plan_verb_open put
     poker_need plan-read.sh plan_step_ask "put $PUT_NAME"
@@ -375,6 +374,11 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     die "REFUSED — $(plan_step_document "$PV_PLAN" "$1") fails a check its approval needs, so $3. Fix: correct each fault below, then put it again: session-poker.sh put $2"
     printf '%s\n' "$f" | sed 's/^/  /' >&2
     exit 1
+  }
+  approve_copy_said() {  # <key> <repo> <plan>
+    local said
+    said="$(OWED_ROOT="$2" OWED_PLAN="$3" owed_said "$1")" || { die "REFUSED — no ask of $1 could be opened in the run's log of $3; nothing is recorded. Fix: make the record directory beside the plan writable, then run again."; exit 2; }
+    say "approve — asked: nothing is recorded. $said On their yes, run the same command again."
   }
   poker_verb_plan_amend() {
     local sum
