@@ -910,13 +910,14 @@ sitrep_record_spans() {
       for (k in cs) printf "%s\t%s\t\n", k, cs[k] }'
 }
 
-# sitrep_waiting <plan> <root> <units_rows output> <now> <sitrep_asks output> -> `<minutes><TAB><keys>`: the minutes a
-# task waited on the user, overlapping spans joined once, and the keys counted. A span runs from the ask's opening
+# sitrep_waiting <plan> <root> <units_rows output> <now> <sitrep_asks output> [<from epoch>] -> `<minutes><TAB><keys>`:
+# the minutes a task waited on the user, overlapping spans joined once, and the keys counted. A span is clipped at the
+# from epoch (the plan's approval), so a wait from before it counts nothing. A span runs from the ask's opening
 # (else a decision's first put, else `sitrep_record_spans`) to its close or now; an event wait counts only to its
 # answer (`ask_waits_on`); a waiver counts from the page that put it (`sitrep_card_puts`), not at all without one. An
 # ask no record can start is counted as untimed, and the minutes said `partial`.
 sitrep_waiting() {
-  local plan="$1" root="$2" rows="$3" now="$4" asks="$5" reg="" led out m k spans waits
+  local plan="$1" root="$2" rows="$3" now="$4" asks="$5" from="${6:-}" reg="" led out m k spans waits
   # Each ask round as `R`, the lists' closed ones before the state's open ones: a key's last round is its newest.
   reg="$(reader_kept_read "$plan" both '
     $1 == "ask" { o = o "R\t" line_kv("key") "\topen\t" line_kv("opened") "\t\t" line_kv("answered") "\n" }
@@ -938,7 +939,7 @@ sitrep_waiting() {
       printf '%s\n' "$spans" | awk -F'\t' 'NF { print "S\t" $1 "\t" $2 "\t" $3 }'
       printf '%s\n' "$waits" | awk 'NF'
       printf '%s\n' "$reg"
-    } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK"'
+    } | awk -F'\t' -v now="$now" -v from="${from:-0}" "$_PATROL_ISO_AWK"'
       function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
       function ep(s) { if (s == "" || s == "-") return -1; return iso2epoch(norm(s)) }
       function want(k) { if (!(k in seen)) { seen[k] = 1; ord[++nk] = k } }
@@ -973,6 +974,7 @@ sitrep_waiting() {
           if ((k in wt) && wt[k] != "user") { x = (k in rn) ? ep(rn[k]) : -1; if (x < 0) continue; if (x < e) e = x }
           if (index(k, "waive:") == 1) { if (!(k in pt) || pt[k] >= e) continue; if (pt[k] > s) s = pt[k] }
           if (s < 0) { lost++; continue }
+          if (s < from + 0) s = from + 0
           if (e <= s) continue
           n++; bs[n] = s; be[n] = e; bk[n] = k
         }
@@ -1375,7 +1377,7 @@ SITREP_SIT
 
   # ---- the clock, the work, the pace and the close
   local fe span wk pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs chain cids cmins clab ratio cl mins el
-  local held launches wts wun chain1 cmins1 amin aid atop top top1 csz hrow
+  local wm held launches wts wun chain1 cmins1 amin aid atop top top1 csz hrow
   SG_C_NOW="$(sitrep_clock "$now" "$now")"
   SG_C_APPR="-"; SG_C_FC="-"; SG_C_FCW="the plan's forecast:"; SG_C_EL="-"; SG_C_SHARE="-"; span=""
   if [ -n "$appr_at" ] && [ "$mode" = sheet ]; then
@@ -1553,7 +1555,14 @@ SITREP_RUNNING
   rk="${lr1##*killed=}"; case "$rk" in ''|*[!0-9]*) rk=0 ;; esac
   SG_X_RUNS="$((rd + rk)) of $((rg + rr + rn + rd + rk))"
   if [ -n "$idle_min" ]; then SG_X_IDLE="$idle_min min"; else SG_X_IDLE="not measured: the fill record gave no idle minutes"; fi
-  SG_X_WAIT="$(sitrep_waiting "$plan" "$root" "$rows" "$now" "$SG_ASKS")"
+  SG_X_WAIT="$(sitrep_waiting "$plan" "$root" "$rows" "$now" "$SG_ASKS" "$appr_at")"
+  # the pace's time is the minutes since the approval less the minutes waited on the person; a count that timed only
+  # some asks takes off the minutes it timed
+  if [ "$SG_C_SHARE" != - ] && [ -n "$span" ] && [ "$span" -gt 0 ]; then
+    wm="${SG_X_WAIT%% min*}"; case "$wm" in ''|*[!0-9]*) wm=0 ;; esac
+    wm=$(( el - wm )); [ "$wm" -ge 0 ] || wm=0
+    SG_P_TIME="$(( (wm * 200 + span) / (span * 2) ))%"
+  fi
   SG_X_FAILED="$(sitrep_red_count "$plan")"
   SG_PACE="$SG_P_WORK of the live work's sized minutes landed, in $SG_P_TIME of the forecast time"
   SG_CORRECT="suites run $SG_T_RUN; whole run $SG_T_WHOLE; reviews $SG_T_REVIEWS; $SG_T_FINDINGS open $(english_noun "$SG_T_FINDINGS" finding findings)"
@@ -1642,7 +1651,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   sitrep_m clock.approved "$SG_C_APPR" "when you approved the plan at Step 3" "local time" "source: the plan's approved-by: line"
   sitrep_m clock.forecast "$SG_C_FC" "how long the plan said the run would take, and when that ends" "wall-clock hours, local time" "source: $SG_C_FCW plus clock.approved"
   sitrep_m clock.elapsed "$SG_C_EL" "wall clock since the approval" "h min" "source: clock.now less clock.approved"
-  sitrep_m clock.elapsed-share "$SG_C_SHARE" "the forecast used so far" "% of clock.forecast" "source: clock.elapsed over the forecast's hours"
+  sitrep_m clock.elapsed-share "$SG_C_SHARE" "the forecast used so far by the wall clock, waiting on you included" "% of clock.forecast" "source: clock.elapsed over the forecast's hours"
   sitrep_m work.planned "$SG_W_PLANNED" "the tasks in the plan at the approval" "count, sized minutes" "source: the Tasks rows whose own line names no joining after the approval"
   sitrep_m work.added "$SG_W_ADDED" "the tasks added since the approval" "count, sized minutes" "source: the Tasks rows whose own line says task-add added them, or a split made them, after the approval"
   sitrep_m work.dropped "$SG_W_DROPPED" "the tasks dropped" "count, sized minutes" "source: the rows with status dropped"
@@ -1651,7 +1660,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   sitrep_m work.width "$SG_W_WIDTH" "how many tasks ran at once, launch to landing or to now" "tasks, the median over the minutes any task ran and the peak" "source: the rosters' launches and the landing record's landed: lines"
   sitrep_m work.task-time "$SG_W_TT" "the landed tasks' own time, launch to landing, against their size" "minutes against sized minutes" "source: the rosters' first launch of each row and the landing record's landed: lines"
   sitrep_m stops.since-approval "${SG_STOPS:-unverified} · target 1" "the rounds you answered since the approval" "count" "source: the run's register"
-  sitrep_m pace.time-used "$SG_P_TIME" "the share of the forecast time used, as clock.elapsed-share" "%" "source: clock.elapsed over the forecast's hours"
+  sitrep_m pace.time-used "$SG_P_TIME" "the share of the forecast time the run used, the time since the approval less the minutes it waited on you" "% of clock.forecast" "source: clock.elapsed less the minutes in waste.waiting-on-you, over the forecast's hours"
   sitrep_m pace.work-landed "$SG_P_WORK" "the share of the live work landed, as in work.landed" "% of the live work's sized minutes" "source: work.landed"
   sitrep_m close.chain "$SG_K_CHAIN" "the longest run of tasks left that must go one after another" "task labels, sized minutes" "source: the open rows' reads, a verify row ahead of the integrate row"
   sitrep_m close.predicted "$SG_PREDICTED" "when the run is expected to end" "local time" "basis: $SG_BASIS"

@@ -25,7 +25,7 @@ Typed as `/bionic:sitrep`, it reports on this session's bound run and nothing el
    The sheet is input for you; never show it or paste it to the user. A refusal (no plan bound, or a sheet the verb would not print because it would be false) is the answer: say it in one line and stop.
 
 2. Weigh these questions against the sheet. Each fact states what it measures, its unit and its source after its value: read that before you use a number, and compare only measurements that share a unit. A task's sized minutes are never wall clock, so never set them against a clock time or an elapsed time.
-   - **Pace.** Is the work running on pace? Compare `pace.work-landed` with `pace.time-used`: the share of the work landed against the share of the forecast time used. Then compare `close.predicted` with the end in `clock.forecast`, and say why it moved: slower work, time spent waiting on the user, or work added.
+   - **Pace.** Is the work running on pace? Compare `pace.work-landed` with `pace.time-used`: the share of the work landed against the share of the forecast time the run used, which is the time since the approval less the minutes it waited on the user (`waste.waiting-on-you`). `clock.elapsed-share` is the same time by the wall clock alone; never grade the pace by it, and never count the wait against the run. Then compare `close.predicted` with the end in `clock.forecast`, and say why it moved: slower work, time spent waiting on the user, or work added.
    - **The wait on the user.** How long has the work waited on the user (`waste.waiting-on-you`), and on which asks? Say it as its own figure, never folded into slow work.
    - **Added tasks.** How many tasks were added since the approval (`work.added`), and why? Give each added task under its cause, as the sheet states it: a review's finding, a regression, or the orchestrator's own call (`run.so-far` names the rows made on that call).
    - **Correctness.** Of the red tests, failed reviews and open findings, which matter and which are cosmetic?
@@ -41,7 +41,7 @@ Typed as `/bionic:sitrep`, it reports on this session's bound run and nothing el
    - **Then the predicted close**: the time from `close.predicted` and what it depends on, the asks `close.waits-on-you` names among it. When the sheet predicts none, say that and why.
    - **Then what is left**: the open tasks that matter, by their labels as the sheet's `task:` lines give them.
 
-   A grade, A to F, may open the answer when it helps the user read it at a glance. It is for the run, not the code, and pace sets it: on pace when `pace.work-landed` is at least `pace.time-used`. **A**: on pace, correct, and nothing held on the user. **B**: one thing held or slipping, with a clear way through. **C**: behind pace, or a real defect open. **D**: at risk of missing the close or shipping something wrong. **F**: stopped.
+   A grade, A to F, may open the answer when it helps the user read it at a glance. It is for the run, not the code, and pace sets it: on pace when `pace.work-landed` is at least `pace.time-used` (the time less the wait on the user). **A**: on pace, correct, and nothing held on the user. **B**: one thing held or slipping, with a clear way through. **C**: behind pace, or a real defect open. **D**: at risk of missing the close or shipping something wrong. **F**: stopped.
 
 ## The words
 
