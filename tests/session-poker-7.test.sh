@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 7, the second part of shard 5: §STANDING, §ACT-USAGE, §AGAIN-ASK,
-# §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §QUEUE-STATUS, §DIAGNOSE,
+# §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §PACE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §QUEUE-STATUS, §DIAGNOSE,
 # §LOOP-STOP. Its setup is tests/session-poker-5.prelude.sh, shared with session-poker-5.test.sh.
 
 set -uo pipefail
@@ -227,6 +227,43 @@ expect_eq "CY-5 (AC-27.3) the card refuses a sheet whose chain says no task is o
   "64|1" "$CY_R2_RC|$(printf '%s\n' "$CY_R2" | /usr/bin/grep -c '^card\.sh: sitrep sheet refused: close\.chain says no task is open while work\.left is 2$')"
 expect_eq "CY-5b …the same sheet with work.left 0 is not refused so (exit not 64, no such line)" "yes|0" \
   "$([ "$CY_R0_RC" -ne 64 ] && echo yes)|$(printf '%s\n' "$CY_R0" | /usr/bin/grep -c 'sitrep sheet refused')"
+
+section "§PACE: the pace takes off the minutes the run waited on the person, each once and none from before the approval, and the wait keeps its own figure (REQ-22 AC-22.1, AC-22.2)"
+# FIXTURE FIDELITY: a plan whose two open rows size 120 minutes, approved at the log's own approval instant, a sheet
+# printed on a pinned clock 120 minutes later, and step-card asks opened and closed through owed.sh's own owed_open and
+# owed_close, offsets in minutes from the approval.
+# fails-when: pace.time-used is the wall-clock share again, so a run that waited 60 of its 120 minutes reads 100%
+# (PC-1); the spans are summed without joining overlaps (PC-2); a span is not clipped at the approval, so an ask
+# opened before it takes off time that was never the run's (PC-3); the wait's own line is dropped (PC-1b).
+pc_world() {  # <label> <offset>:<offset>:<key>... -> PC_SHEET: the sheet over a run 120 minutes past its approval
+  local r p l ta spec a b k
+  r="$(made_repo "pace-$1")"; shift; new_roster "$r"
+  p="$(wave_plan_at "$r" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
+    "| T1 | 4 | build | the first | implementor | — | 60 | REQ-x | a.sh | pending |" \
+    "| T2 | 4 | build | the second | implementor | — | 60 | REQ-x | b.sh | pending |")"
+  l="$(plan_fixture_log "$p")"
+  ta="$(bash -c '. "$1/time.sh" && iso_epoch "$2"' _ "$SP_SCR/lib" "$(sed -n 's/.*|ev=approval|key=step3|.*|at=\([^|]*\)$/\1/p' "$l")")"
+  for spec in "$@"; do
+    a="${spec%%:*}"; b="${spec#*:}"; k="${b#*:}"; b="${b%%:*}"
+    OWED_ROOT="$r" OWED_PLAN="$p" OWED_SID="$SID" BIONIC_NOW_EPOCH=$((ta + a * 60)) \
+      bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers approved "$2" t q' _ "$SP_SCR/lib" "$k"
+    OWED_ROOT="$r" OWED_PLAN="$p" OWED_SID="$SID" BIONIC_NOW_EPOCH=$((ta + b * 60)) \
+      bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_close "$2" card' _ "$SP_SCR/lib" "$k"
+  done
+  seal_fixture "$p" "$l"
+  BIONIC_NOW_EPOCH=$((ta + 7200)) poke "$r" sitrep "$p"; PC_SHEET="$OUT"
+}
+pc_m() { printf '%s\n' "$PC_SHEET" | sed -n "s/^$1: \(.*\) — .*/\1/p" | head -1; }
+bound 180
+pc_world one 10:70:approve:step1
+expect_eq "PC-0 precondition: the sheet prints, its forecast read as 2h, the run 100% of it by the wall clock" "0|100%" "$RC|$(pc_m clock.elapsed-share)"
+expect_eq "PC-1 AC-22.1 a run 120 minutes past its approval that waited 60 reads its pace over 60 of 120 minutes" "50%" "$(pc_m pace.time-used)"
+expect_regex "PC-1b AC-22.2 …and the wait keeps its own figure, naming the ask" '^60 min: approve:step1$' "$(pc_m waste.waiting-on-you)"
+pc_world two 10:50:approve:step1 30:70:approve:step2
+expect_eq "PC-2 two overlapping waits count once: 60 minutes joined, not 80 summed" "50%|60 min: approve:step1 and approve:step2" "$(pc_m pace.time-used)|$(pc_m waste.waiting-on-you)"
+pc_world clip -60:-30:approve:step1 -30:30:approve:step2
+expect_eq "PC-3 a wait before the approval counts nothing and one across it counts from it: 30 minutes, not 90" "75%|30 min: approve:step2" "$(pc_m pace.time-used)|$(pc_m waste.waiting-on-you)"
+unbound
 
 section "§CLOSE-LINE: the pass's status line prints the close it worked out whenever the chain was read, and says the chain could not be read only when sitrep_chain says unread, a cycle keeping its own words"
 # fails-when: sitrep_gather leaves the unread default over a chain that read, so the tick's status line says the chain could not be read beside a CHAIN line that names it (CLL-1); or the fix reads an unread chain as read (CLL-2).
