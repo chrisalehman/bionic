@@ -85,7 +85,7 @@ gate_requests() {  # <gate file> <session id> <sent keys, comma-separated> <stan
 #   gate share=<n> used=<n>% load=<1m>/<5m> of <cores> promised=<n> admitted=<n> waiting=<n> room=<yes|no> widths: <key>=<n>[,<key>=<n>…]|none
 # A FILL is advisory: the orchestrator dispatches, and hooks/patrol-duties-gate.sh holds its turn until it does.
 
-# tick_words <command…> -> its lines joined by spaces, each followed by one, as `| tr '\n' ' '` gives them; its stderr dropped
+# tick_words <command…> -> its lines joined by spaces, each followed by one; its stderr dropped
 tick_words() { local x; x="$("$@" 2>/dev/null)"; x="${x//$'\n'/ }"; printf '%s' "${x:+$x }"; }
 space_field() { line_field "${1// /|}" "$2"; }  # <record> <key> -> value on stdout, empty if absent
 
@@ -282,8 +282,7 @@ TOG
 
 # The judgment of steps 6 to 8 as `judge 6 7 8` prints it, worked out in a subshell of this process by the judge verb's
 # own function (hooks/poker/judge.sh poker_verb_judge), under a first line naming the working head it was judged at.
-# The subshell clears what the tick handed its ready set, as the card clears it for a judge it starts, so the answer
-# is the one a judge started alone gives. No head read is no answer.
+# The subshell clears the ready set the tick handed it, so the answer is a lone judge's. No head read is no answer.
 tick_judge_last() {  # -> `head=<sha>` then the judge's lines, stdout and stderr; 1 with no head
   local head
   declare -F poker_verb_judge >/dev/null 2>&1 && bionic_need proof.sh proof_branch_head || return 1
@@ -458,8 +457,7 @@ tick_holder_state() {
   local n st at
   while IFS=$'\t' read -r n st at; do [ "$n" != "$1" ] || { printf '%s' "$st"; return 0; }; done <<< "${TICK_HOLDERS:-}"
 }
-# tick_held <KIND> <subjects> -> rc 0 and TICK_HELD, the comma-joined keys of the open decisions and approvals holding
-# every subject, when the kind is a task's own act; read once a tick, by the readers the situation report asks.
+# tick_held <KIND> <subjects> -> rc 0, TICK_HELD the open questions holding every subject of a task's act.
 TICK_HELD_KINDS="GONE NOT-LANDED"
 tick_held() {
   local s k t ids rows
@@ -486,8 +484,8 @@ tick_held() {
   done
   [ -n "$TICK_HELD" ]
 }
-# tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED) with
-# the questions that hold it; an answered alert says its answer, owes nothing and sets TICK_ANSWERED. Always 0.
+# tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED); an
+# answered alert says its answer, owes nothing and sets TICK_ANSWERED. Always 0.
 tick_owe() {
   TICK_ANSWERED=""
   watch_answers_load "${POKER_RUN_PLAN:-}"
@@ -796,13 +794,12 @@ tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [
 # --- the run waits only on the person
 # tick_waits_only_on_person -> rc 0 when only the person can move the run: QUIET, nothing open, ready, filled or
 # detached, undelivered, its plan readable, no pull request open, and every open ask on the person (the sitrep's
-# gather, so the status line agrees). rc 1 otherwise, TICK_REST_WHY naming the first fact. Prints nothing.
+# gather, so the status line agrees). Else rc 1, TICK_REST_WHY the first fact. Prints nothing.
 tick_waits_only_on_person() {
   local o
   TICK_REST_WHY=""
   [ "${TICK_DECISION:-}" = QUIET ] || { TICK_REST_WHY=decision; return 1; }
   [ "${OPEN_ROSTER:-1}" = 0 ] || { TICK_REST_WHY=open-row; return 1; }
-  # A gone task a question holds is the person's.
   for o in ${TICK_ORPHANS:-}; do tick_held GONE "$o" || { TICK_REST_WHY=orphan-row; return 1; }; done
   case "${SCHED_READY_ALL:-}${SCHED_FILL:-}" in *[!\ ]*) TICK_REST_WHY=ready; return 1 ;; esac
   if [ -n "${TICK_RUNS_KEY:-}" ] || tick_runs_out || tick_drainer_out; then TICK_REST_WHY=detached-run; return 1; fi
@@ -959,11 +956,10 @@ tick_pr_watched() {
   tick_run_pr_open "$SCHED_PLAN"
 }
 
-# tick_watch_facts <file> -> sends the person's unsent asks on any wait; writes `watch-facts/v1|rest=yes`
-# (ON-YOU, resending the asks due) or
-# `watch-facts/v1|rest=no|why=<fact>`, with `|plan=unreadable`, `|pr=open`, `|still=yes` (no clock can move it),
-# `|room=waits` (a ready writer row waits for a place, so a finished agent is an act, not news),
-# then `root=`, `plan=` and, after the tick's own room append, `own=<bytes> <log>` lines, for the watcher's pass.
+# tick_watch_facts <file> -> the person's unsent asks sent; `watch-facts/v1|rest=yes` (ON-YOU, the asks due resent) or
+# `|rest=no|why=<fact>`, with `|plan=unreadable`, `|pr=open`, `|still=yes` (no clock can move it), `|room=waits` (a
+# ready writer row waits for a place: a finished agent is an act, not news), then `root=`, `plan=` and, after the
+# tick's own room append, `own=<bytes> <log>` lines, for the watcher's pass.
 tick_watch_facts() {  # <file>
   local f="${1:-}" line more="" still=""
   [ -n "$f" ] && [ ! -L "$f" ] || return 0

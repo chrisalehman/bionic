@@ -498,8 +498,7 @@ watch_answered() {
   return 1
 }
 
-# watch_owe <list> <KIND> <subjects> <act> [<fact>] [<held>] -> a tab-separated line on its list, <held> the keys of
-# the open questions holding it; rc 3, nothing written, if answered.
+# watch_owe <list> <KIND> <subjects> <act> [<fact>] [<held>] -> a tab-separated line on its list; rc 3, nothing written, if answered.
 watch_owe() {
   local f="${5:-}"; f="${f//$'\t'/ }"; f="${f//$'\n'/ }"
   ! watch_answered "$2" "$3" "$f" || return 3
@@ -512,7 +511,7 @@ WATCH_RESTART_ACT="run session-poker.sh tick and tell the person its restart lin
 
 # watch_wake_line <owed list> [<room_n>] [<news>] -> one ASCII line of at most WATCH_LINE_MAX, the lead the first kind
 # in `order` not news and its act, `; also` the rest, cut by item, counted; a kind owed twice shows its last act.
-# BIONIC_WATCH_KEYS: line 2 keys each act, `@` its fact; a kind whose every act is held leads with its questions and `>`.
+# BIONIC_WATCH_KEYS: line 2 keys each act, `@` its fact, `<held>>` a kind's every act held.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
@@ -743,8 +742,8 @@ repeat_gap() {  # <first> <max> <n> -> <first> doubled n-1 times to <max>
 }
 
 # watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key stamped, if one is new or past its
-# repeat_gap; rc 1 inside, or taken: woken before a turn's end, phoned once at the cap. A key not given leaves. A held
-# key wakes once, then neither wakes nor is phoned: its question is sent again at its own gap, and a ruling drops its mark.
+# repeat_gap; rc 1 inside, or taken: woken before a turn's end, phoned once at the cap. A key not given leaves; a
+# held one wakes once, its question resent.
 WATCH_GAP_MAX=3600
 watch_owed() {
   local k o oa on op at n p g now f e=0 keep="" stamp="" ph="" rc=1 nl=$'\n' ks=()
