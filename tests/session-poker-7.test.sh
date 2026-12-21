@@ -180,53 +180,47 @@ expect_eq "SS-4b …and T6 is not called gone" "0" "$(outg -c 'GONE T6')"
 [ "$(outg -c 'NOT-LANDED:T6@proven')" = 1 ] || show_out 6
 unbound
 
-section "§CYCLE: a dependency cycle among open rows is a close that could not be forecast, the same on the sheet, the card, the tick and the decision wait line, and the card refuses a sheet that says no task is open while tasks are left (REQ-27 AC-27.1, AC-27.2, AC-27.3)"
+section "§CYCLE: a dependency cycle among open rows is a close that could not be forecast, the same on the sheet, the tick and the decision wait line, and the sheet's gather refuses a sheet that says no task is open while tasks are left (REQ-27 AC-27.1, AC-27.2, AC-27.3)"
 # T1 and T2 pending, each waiting on the other.
-# fails-when: the chain reader drops the scheduler's cycle answer, so the sheet, the card, the tick or the wait line
-# reads an empty chain as no task open and forecasts a close (CY-1 to CY-4); the card draws a sheet whose chain says no
-# task is open while its work.left counts tasks (CY-5).
+# fails-when: the chain reader drops the scheduler's cycle answer, so the sheet, the tick or the wait line reads an
+# empty chain as no task open and forecasts a close (CY-1 to CY-4); the gather prints a sheet whose chain says no task
+# is open while its work.left counts tasks (CY-5, CY-5b).
 CY="$(made_repo cycle)"; git -C "$CY" branch -M main
 CY_P="$(vc_plan "$CY" \
   "| T1 | 4 | build | the first of the pair | implementor | T2, approval:D4 | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
   "| T2 | 4 | build | the second of the pair | implementor | T1 | 30 | REQ-1 | lib/b.sh | pending | — | — |")"
 vc_15 "$CY" "$CY_P"; new_roster "$CY"
 mkdir -p "$CY/.bionic/docs/record/wave-01-fixture"; printf '# design ledger\n' > "$CY/.bionic/docs/record/wave-01-fixture/design-ledger.md"
-CY_CARD="$SP_SCR/card.sh"
 cy_m() { printf '%s\n' "$1" | sed -n "s/^$2: \(.*\) — .*/\1/p" | head -1; }
-poke "$CY" sitrep; CY_SHEET="$OUT"; printf '%s\n' "$CY_SHEET" > "$TMPROOT/cy-sheet"
+poke "$CY" sitrep; CY_SHEET="$OUT"
 expect_eq "CY-0 precondition: the sitrep prints the sheet with both rows left" "0|2 tasks, 60 min" "$RC|$(cy_m "$CY_SHEET" work.left)"
 expect_eq "CY-1 (AC-27.1) the sheet's chain names the cycle and predicts no close" \
   "unknown: a cycle among T1,T2|-" "$(cy_m "$CY_SHEET" close.chain)|$(cy_m "$CY_SHEET" close.predicted)"
 expect_contains "CY-1b …its basis says the chain is unknown, naming the rows" "basis: the chain is unknown: a cycle among T1,T2" \
   "$(printf '%s\n' "$CY_SHEET" | /usr/bin/grep '^close\.predicted: ')"
-CY_J="$(printf 'purpose: the run ships its rows; on course\ncall: Nothing is owed: let the build land.\ngrade: B\npoint: The run moved through its own commands to this state.\nclose: No close predicted yet, if the next command lands first time.\n')"
-CY_CARD_OUT="$(bash "$CY_CARD" sitrep "$TMPROOT/cy-sheet" <<< "$CY_J" 2>&1)"; CY_CARD_RC=$?
-expect_eq "CY-2 (AC-27.1) the card draws (exit 0), predicts no close and names the cycle as the chain left" "0|1|1" \
-  "$CY_CARD_RC|$(printf '%s\n' "$CY_CARD_OUT" | /usr/bin/grep -c 'No close is predicted yet\.')|$(printf '%s\n' "$CY_CARD_OUT" | /usr/bin/grep -c 'The chain left is unknown: a cycle among T1,T2\.')"
-expect_eq "CY-2b …and its Blocked on you row is None alone: an unknown chain names no row as the event to land" "1" \
-  "$(printf '%s\n' "$CY_CARD_OUT" | /usr/bin/grep -A1 -x '  Blocked on you' | /usr/bin/grep -cx '    • None')"
 forget_digest "$CY"; poke "$CY" tick; CY_TICK="$OUT"
 expect_eq "CY-3 (AC-27.1) the tick says the chain is unknown, naming the cycle, and its status line forecasts no close time" \
   "1|1" "$(printf '%s\n' "$CY_TICK" | /usr/bin/grep -c 'CHAIN unknown — a cycle among T1,T2')|$(printf '%s\n' "$CY_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close unknown: a cycle among T1,T2$')"
 poke "$CY" decisions put D4 'the pair' T1 --options 2; CY_WAIT="$(outg '^wait: ')"
 expect_eq "CY-4 (AC-27.1) the decision wait line says the close is unknown, naming the cycle, and never that it holds or moves" \
   "1|0" "$(printf '%s\n' "$CY_WAIT" | /usr/bin/grep -c '^wait: The predicted close is unknown: a cycle among T1,T2\.')|$(printf '%s\n' "$CY_WAIT" | /usr/bin/grep -c 'close holds\|close moves')"
-expect_eq "CY-4b (AC-27.2) none of the four says no task is open (CY-1 to CY-4 read each non-empty)" "0" \
-  "$(printf '%s\n' "$CY_SHEET" "$CY_CARD_OUT" "$CY_TICK" "$CY_WAIT" | /usr/bin/grep -c 'no task is open')"
-# A sheet the fixture builds line by line in the sheet's own form, with a chain that says no task is open.
-cy_sheet() {  # <work.left count> -> a sheet file
-  { printf 'sheet/v1\n'
-    printf '%s: %s — the tasks neither landed nor dropped · unit: count, sized minutes · source: the remaining rows\n' work.left "$1 tasks, 60 min"
-    printf '%s: %s — the longest run of tasks left · unit: task labels, sized minutes · source: the open rows\n' close.chain "none: no task is open"
-    printf '%s: %s — when the run is expected to end · unit: local time · basis: no task is open; nothing is left to forecast\n' close.predicted "15:00"
-  } > "$TMPROOT/cy-sheet-$1"; printf '%s' "$TMPROOT/cy-sheet-$1"
-}
-CY_R2="$(bash "$CY_CARD" sitrep "$(cy_sheet 2)" <<< "$CY_J" 2>&1)"; CY_R2_RC=$?
-CY_R0="$(bash "$CY_CARD" sitrep "$(cy_sheet 0)" <<< "$CY_J" 2>&1)"; CY_R0_RC=$?
-expect_eq "CY-5 (AC-27.3) the card refuses a sheet whose chain says no task is open while work.left is 2: exit 64, naming both" \
-  "64|1" "$CY_R2_RC|$(printf '%s\n' "$CY_R2" | /usr/bin/grep -c '^card\.sh: sitrep sheet refused: close\.chain says no task is open while work\.left is 2$')"
-expect_eq "CY-5b …the same sheet with work.left 0 is not refused so (exit not 64, no such line)" "yes|0" \
-  "$([ "$CY_R0_RC" -ne 64 ] && echo yes)|$(printf '%s\n' "$CY_R0" | /usr/bin/grep -c 'sitrep sheet refused')"
+expect_eq "CY-4b (AC-27.2) none of the three says no task is open (CY-1 to CY-4 read each non-empty)" "0" \
+  "$(printf '%s\n' "$CY_SHEET" "$CY_TICK" "$CY_WAIT" | /usr/bin/grep -c 'no task is open')"
+# A copy of the hooks whose gather reads every chain as empty and no longer calls it unknown while tasks are left, so
+# the sheet it would print says no task is open beside work.left 2: the gather's own check is all that stands between.
+CY_MUT="$TMPROOT/cy-mutant"; mkdir -p "$CY_MUT"; cp -R "$BIONIC_HOOKS_DIR/" "$CY_MUT/hooks"; ln -s "$BIONIC_SCRIPTS_DIR/payload" "$CY_MUT/payload"
+sed -i.orig -e 's/^\(  \)chain="$(sitrep_chain "$plan" "$rows" "$wts" "$edges")" || chain=""$/\1chain=none/' \
+  -e 's/; \[ "${fn:-0}" -eq 0 \] || SG_K_CHAIN="unknown: none of the $fn tasks left is pending or active"//' "$CY_MUT/hooks/poker/sitrep.sh"
+expect_eq "CY-5a the mutant is planted in both places and parses" "1|0|0" \
+  "$(/usr/bin/grep -cx '  chain=none' "$CY_MUT/hooks/poker/sitrep.sh")|$(/usr/bin/grep -c 'tasks left is pending or active' "$CY_MUT/hooks/poker/sitrep.sh")|$(bash -n "$CY_MUT/hooks/poker/sitrep.sh" >/dev/null 2>&1; echo $?)"
+CY_POKER="$POKER"; POKER="$CY_MUT/hooks/session-poker.sh"; poke "$CY" sitrep; POKER="$CY_POKER"
+expect_eq "CY-5 (AC-27.3) the gather refuses the sheet whose chain says no task is open while work.left is 2: exit 2, naming both, no sheet printed" \
+  "2|1|0" "$RC|$(outg -c 'close\.chain says no task is open while work\.left is 2')|$(outg -c '^sheet/v1')"
+# The gather's check alone, as hooks/poker/sitrep.sh defines it.
+cy_false() { bash -c 'eval "$(sed -n "/^sitrep_false_none()/,/^}/p" "$1")"; shift; sitrep_false_none "$@"' _ "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$@"; }
+expect_eq "CY-5b the check names a false chain or basis while tasks are left, and passes the same words with none left or a chain that names rows" \
+  "close.chain says no task is open while work.left is 2|close.predicted's basis says no task is open while work.left is 1|||" \
+  "$(cy_false 2 'none: no task is open' 'no task is open; nothing is left to forecast')|$(cy_false 1 'T1, 30 min' 'no task is open; nothing is left to forecast')|$(cy_false 0 'none: no task is open' 'no task is open; nothing is left to forecast')|$(cy_false 2 'T1, 30 min' 'clock.now plus the chain')|"
 
 section "§PACE: the pace takes off the minutes the run waited on the person, each once and none from before the approval, and the wait keeps its own figure (REQ-22 AC-22.1, AC-22.2)"
 # FIXTURE FIDELITY: a plan whose two open rows size 120 minutes, approved at the log's own approval instant, a sheet
