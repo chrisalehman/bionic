@@ -725,7 +725,7 @@ wall_gate_judge_steps() {
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 keys_for_tier() {
   case "$1" in
-    T0|T1|T2|T3) echo "evidence" ;;
+    T0|T1|T2|T3|TM) echo "evidence" ;;
     T4)          echo "user-confirmed evidence" ;;
   esac
 }
@@ -948,38 +948,71 @@ deploy_target_named() {
   esac
 }
 
-# matrix_row_has_verdict <tier> <status> <auditor> <confirmed> <waiver> -> 0 when waived with its waiver
-# recorded, the auditor cell is a verdict, or a tier-4 row carries any user-confirmed:.
+# matrix_measure_read <evidence> -> `<target> TAB <measured> TAB <met|missed|unmarked>` from a record under record/;
+# 1 without a `target:` and a `measured:` line. The word is the `result:` line's.
+matrix_measure_read() {
+  local f v w
+  f="${1%% — *}"
+  case "/$f/" in */../*) return 1 ;; esac
+  [ -n "$f" ] || return 1
+  case "$f" in record/*) f="$DOCS_ROOT/$f" ;; esac
+  case "$f" in "$DOCS_ROOT"/record/*) ;; *) return 1 ;; esac
+  [ -f "$f" ] || return 1
+  v="$(LC_ALL=C awk '
+    function val(s) { sub(/^[^:]*:[ \t]*/, "", s); sub(/[ \t\r]+$/, "", s); return s }
+    /^target:[ \t]*[^ \t]/ && t == "" { t = val($0) }
+    /^measured:[ \t]*[^ \t]/ && m == "" { m = val($0) }
+    END { if (t == "" || m == "") exit 1; printf "%s\t%s", t, m }' "$f")" || return 1
+  bionic_need plan.sh plan_goal_verdict && w="$(plan_goal_verdict "$f")" || w=""
+  case "$w" in reached) w=met ;; missed) ;; *) w=unmarked ;; esac
+  printf '%s\t%s\n' "$v" "$w"
+}
+
+# matrix_measure_facts -> a `measure` line per measure row whose record stands.
+matrix_measure_facts() {
+  local ac tier status ev aud conf w v
+  while IFS=$'\037' read -r ac tier status ev aud conf w; do
+    [ "$tier" = TM ] && [ -n "$ac" ] && v="$(matrix_measure_read "$ev")" || continue
+    printf 'measure\t%s\t%s\n' "$ac" "$v"
+  done <<MATRIX_ROWS
+$(matrix_table_rows)
+MATRIX_ROWS
+}
+
+# matrix_row_has_verdict <tier> <status> <auditor> <confirmed> <waiver> [<evidence>] -> 0 when waived with its waiver
+# recorded, the auditor cell is a verdict, a tier-4 row has user-confirmed:, or a measure record stands.
 matrix_row_has_verdict() {
   [ "$2" = waived ] && [ "$5" = 1 ] && return 0
   case "$(placeholder_cell "$3")" in
     CONFIRMED|REFUTED|UNVERIFIABLE) return 0 ;;
   esac
+  [ "$1" = TM ] && matrix_measure_read "${6:-}" >/dev/null && return 0
   [ "$1" = T4 ] && [ -n "$4" ]
 }
 
-# matrix_row_ruled <tier> <status> <auditor> <confirmed> <waiver> -> 0 when waived with its waiver, CONFIRMED, or
-# a tier-4 row with an attributed confirmation and an empty auditor cell.
+# matrix_row_ruled <tier> <status> <auditor> <confirmed> <waiver> [<evidence>] -> 0 when waived with its waiver,
+# CONFIRMED, a measure record stands, or a tier-4 row has an attributed confirmation, its auditor cell empty.
 matrix_row_ruled() {
   local aud
   aud="$(placeholder_cell "$3")"
   [ "$2" = waived ] && [ "$5" = 1 ] && return 0
+  [ "$1" = TM ] && matrix_measure_read "${6:-}" >/dev/null && return 0
   [ "$1" = T4 ] && [ -z "$4" ] && return 1
   [ "$aud" = CONFIRMED ] && return 0
   [ "$1" = T4 ] && [ -z "$aud" ] && user_confirmed_attributed "$4"
 }
 
-# matrix_row_owes <step> <tier> <status> <auditor> <confirmed> <waiver> <deferred> -> verdict or ruling and 0
+# matrix_row_owes <step> <tier> <status> <auditor> <confirmed> <waiver> <deferred> [<evidence>] -> verdict or ruling and 0
 # when owed at step · 1 neither. Ask matrix_auditor_required first.
 matrix_row_owes() {
   local n="${1%[ab]}"
   [ "$n" -gt 5 ] 2>/dev/null || return 1
   [ "$7" = 1 ] && return 1
   if [ "$n" -ge 8 ]; then
-    matrix_row_ruled "$2" "$3" "$4" "$5" "$6" && return 1
+    matrix_row_ruled "$2" "$3" "$4" "$5" "$6" "${8:-}" && return 1
     printf 'ruling'
   else
-    matrix_row_has_verdict "$2" "$3" "$4" "$5" "$6" && return 1
+    matrix_row_has_verdict "$2" "$3" "$4" "$5" "$6" "${8:-}" && return 1
     printf 'verdict'
   fi
   return 0
@@ -1005,7 +1038,7 @@ matrix_unruled_held() {
     [ -n "$ac" ] || continue
     _matrix_owing "$PLAN" "$ac"
     defer=0; matrix_row_deferred "$PLAN" "$_MO_STEP" "$2" "$status" "$_MO_OPEN" && defer=1
-    matrix_row_owes "$2" "$tier" "$status" "$aud" "$conf" "$waiver" "$defer" >/dev/null || continue
+    matrix_row_owes "$2" "$tier" "$status" "$aud" "$conf" "$waiver" "$defer" "$ev" >/dev/null || continue
     [ -z "${3:-}" ] || matrix_row_awaits "$tier" "$status" "$aud" "$conf" "$waiver" || continue
     printf '%s\n' "$ac"
   done <<MATRIX_ROWS
@@ -2065,7 +2098,7 @@ validate_matrix() {
     #     standing REFUTED or UNVERIFIABLE on a confirmed tier-4 row is refused naming the finding, not the attribution.
     # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
     if matrix_auditor_required \
-       && owed=$(matrix_row_owes "$CURRENT" "$tier" "$status" "$aud" "$ucv" "$row_is_waived" "$deferred"); then
+       && owed=$(matrix_row_owes "$CURRENT" "$tier" "$status" "$aud" "$ucv" "$row_is_waived" "$deferred" "$ev"); then
       if [ "$tier" = "T4" ]; then
         if user_confirmed_attributed "$ucv"; then
           _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — the auditor's finding on ${ac} stands ('${aud}'); settle it with the auditor, or waive the row, which asks the person: session-poker.sh waive ${ac} --why '<why>'"

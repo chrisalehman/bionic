@@ -49,6 +49,9 @@
 #              `tests-growth-reason:` in the header exits 64, and with one the reason is drawn beside them.
 #   §NO-WHOLE-ROW a plan at regression: yes with no task for a whole run is drawn, its card holding no block of whole
 #              runs and no unplanned budget; a test row whose cell carries ` · point` is drawn as an ordinary test row.
+#   §PLAIN-FACTS reader.sh's facts question prints the configuration, the requirements, the design and the plan as
+#              `key: value` lines in each document's own words, the document found as the step's approval finds it; the
+#              status report's facts are the sheet sitrep prints, read as it is.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -645,5 +648,44 @@ expect_eq "NW-2 AC-4.4 …and its card holds no block of whole runs and no budge
 crc "$CR_B"$'\n''| T2 | 6 | test | The run. It proves. · point | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |' 'regression: yes'
 expect_eq "NW-3 a test row at step 6 whose cell carries ' · point' is an ordinary test row: drawn (exit 0), nothing refused" "0|" \
   "$CRX|$(/usr/bin/grep 'REFUSED' <<< "$CRC" || :)"
+
+section "PLAIN-FACTS"
+# fails-when: a printer takes a fact from an argument or from another document than its step's, cuts or cleans the
+# document's words, or pads a column; or the sheet the status report prints stops being plain lines.
+PFP="$PD/wave-20-pf.plan.md" PFQ="$PSD/wave-20-pf.requirements.md" PFS="$PSD/wave-20-pf.spec.md"
+PFL="$(run_log "$PFP")"; mkdir -p "${PFL%/*}" "$PSD" "$R/.bionic/docs/record/wave-19-old"
+printf 'run/v1|ev=step|n=3|at=2026-11-01T00:00:00Z\n' > "$PFL"
+printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. · adds: 50 | — | 60 |/')" \
+  '| T2 | 4 | build | The second. It reads `a`. | T1 | 60 | REQ-1 | b.sh | record/T2.md |' | card_page > "$PFP"
+printf -- '---\nsdlc-step: 1\n---\n\n## Goal\n\nThe goal the requirements state.\n\n### REQ-1 — Read in place\n\nThe reader reads the file.\n\nprovenance: the person\n\n- AC-1.1 It reads. Fails when: it does not.\n- AC-1.2 It reads again. Fails when: it does not.\n\n### REQ-2 — Print plain lines\n\nOne fact a line.\n\nprovenance: the person\n\n- AC-2.1 It prints. Fails when: it does not.\n\n## Not Doing\n\n- A live mode: deferred by the person.\n- Linux.\n\n## Inherited deferrals\n\nclosed: record/wave-19-old/review.md#1 it is fixed\n' > "$PFQ"
+printf '## Deferrals\n\ndeferred: record/wave-19-old/review.md#%s S2 local "A finding" stated="-" from=wave-19-old\n' 1 2 > "$R/.bionic/docs/record/wave-19-old/continuation.md"
+printf -- '---\nsdlc-step: 2\n---\n\n## Goal\n\nThe goal the design states.\n\n## Design\n\nThe design in a paragraph.\n\n### Component boundaries\n\n- **D1 — Read in place.** The reader reads the file. (D1; REQ-1)\n- **D2 — Print plain lines.** One fact a line. (D2; REQ-1, REQ-2)\n\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n| REQ-1 | a suite | AC-1.1 | unit | `tests/x.test.sh` new § ONE | it reds |\n| REQ-1 | a suite | AC-1.2 | hermetic | `tests/x.test.sh` new § TWO | it reds |\n| REQ-2 | a page | AC-2.1 | human | the person reads it | the words are wrong |\n' > "$PFS"
+pf() { PFO="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "${PP_LIB%/lib}/reader.sh" "$PFP" facts "$@" 2>&1)"; PFX=$?; }
+pf_has() { printf '%s\n' "$PFO" | /usr/bin/grep -cxF -- "$1"; }   # <line> -> how many lines of the answer are it, whole
+# pf_plain -> `<lines>|<lines not key: value>|<lines holding a padded column>`
+pf_plain() { printf '%s\n' "$1" | awk '{ n++ } !/^[^ :][^:]*: [^ ]/ { k++ } /[^ ]  +[^ ]/ { p++ } END { printf "%d|%d|%d", n, k, p }'; }
+pf step0
+expect_eq "PF-0 the configuration's facts: the plan's goal, each header key with its source, a default with its own, a role file's model" "0|1|1|1|1|1" \
+  "$PFX|$(pf_has 'goal: A plan written by a person.')|$(pf_has 'intent: build · from the plan')|$(pf_has 'review-cadence: once · from the rigor')|$(pf_has 'fix-cap-raiser: orchestrator · by default')|$(printf '%s\n' "$PFO" | /usr/bin/grep -c '^model researcher: .* · from the role file$')"
+expect_regex "…as plain lines: no line that is not key: value, none with a padded column" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
+pf step1
+expect_eq "PF-1 the requirements' facts are read from the requirements file the plan finds: its goal, not the plan's" "0|1|1|0" \
+  "$PFX|$(pf_has "document: $PFQ")|$(pf_has 'goal: The goal the requirements state.')|$(pf_has 'goal: A plan written by a person.')"
+expect_eq "…each requirement with its count of criteria, an item left out whole, and the inherited counts with where they are listed" "1|1|1|1|1|1|1|1" \
+  "$(pf_has 'REQ-1: Read in place')|$(pf_has 'REQ-1 criteria: 2')|$(pf_has 'REQ-2 criteria: 1')|$(pf_has 'not doing: A live mode: deferred by the person.')|$(pf_has 'inherited: 2')|$(pf_has 'inherited closed: 1')|$(pf_has 'inherited again: 0')|$(pf_has 'inherited from: .bionic/docs/record/wave-19-old/continuation.md')"
+expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
+pf step2
+expect_eq "PF-2 the design's facts, from the spec: its goal and paragraph, each decision with what it serves, the test types of each requirement" "0|1|1|1|1|1|1|1|1|1" \
+  "$PFX|$(pf_has "document: $PFS")|$(pf_has 'goal: The goal the design states.')|$(pf_has 'design: The design in a paragraph.')|$(pf_has 'D1: Read in place')|$(pf_has 'D2 serves: REQ-1, REQ-2')|$(pf_has 'REQ-1 test types: static 0 · unit 1 · hermetic 1 · live 0 · human 0')|$(pf_has 'REQ-2 test types: static 0 · unit 0 · hermetic 0 · live 0 · human 1')|$(pf_has 'REQ-1 covered by an existing test: 0 of 2 criteria')|$(pf_has 'all test types: static 0 · unit 1 · hermetic 1 · live 0 · human 1')"
+expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
+pf step3
+expect_eq "PF-3 the plan's facts: each task in its own words, backtick kept, the longest chain, the sizes and the verification line" "0|1|1|1|1|1|1|1|1" \
+  "$PFX|$(pf_has 'T1: The first. It builds. · adds: 50 · step 4 · kind build · waits on — · size 60 · serves REQ-1')|$(pf_has 'T2: The second. It reads `a`. · step 4 · kind build · waits on T1 · size 60 · serves REQ-1')|$(pf_has 'longest chain: T1, T2 · 120 min')|$(pf_has 'work in all: 120 min')|$(pf_has 'size code: adds 50 · removes 0 · net 50 · 1 of 2 rows state a size')|$(pf_has 'size tests: adds 0 · removes 0 · net 0 · 0 of 2 rows state a size')|$(pf_has 'matrix rows: 1')|$(pf_has 'fix-forecast: 1')"
+expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
+pf step1 'A goal typed by the agent'
+expect_eq "PF-4 a fact offered as an argument is refused, the usage named (exit 2)" "2|1" "$PFX|$(/usr/bin/grep -c 'facts step0|step1|step2|step3' <<< "$PFO")"
+PFR="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$BIONIC_HOOKS_DIR/session-poker.sh" sitrep "$PFP" 2>&1)"; PFX=$?
+expect_eq "PF-5 the status report's facts are the sheet sitrep prints: the plan's goal as written" "0|1" "$PFX|$(printf '%s\n' "$PFR" | /usr/bin/grep -cxF 'run.goal: A plan written by a person.')"
+expect_regex "…as plain lines, the version line aside" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$(printf '%s\n' "$PFR" | sed 1d)")"
 
 finish
