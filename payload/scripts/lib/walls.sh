@@ -748,22 +748,21 @@ matrix_auditor_required() {
 }
 
 # matrix_load <plan> [head] -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when
-# the facts cannot be read. With a head, the evidence review is read covered to the working head (facts_cover).
+# the facts cannot be read. With a head, the evidence reviews read are those covering it (facts_cover).
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 matrix_load() {  # <plan> [head]
   [ -z "${BIONIC_COUNT:-}" ] || printf 'matrix matrix_load\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  local rc=0 rp h="${2:-}" rv lh fh=""
+  local rc=0 rp h="${2:-}" rv x hs=""
   rp="$(proof_run_plan "$1")"
   if [ -n "$h" ]; then
     rv="$(_proof_ask "$rp" reader_q_reviews "$rp")" || return 2
-    lh="$(printf '%s\n' "$rv" | awk -F'|' '{ q = ""; x = ""; r = ""
-        for (i = 2; i <= NF; i++) { if ($i ~ /^question=/) q = substr($i, 10); if ($i ~ /^head=/) x = substr($i, 6); if ($i ~ /^result=/) r = substr($i, 8) }
-        if (q == "evidence") { last = (r == "pass") ? x : ""; fl = (r == "flag") ? x : "" } } END { print last "," fl }')"
-    fh="${lh#*,}"; lh="${lh%,*}"
-    if [ -n "$lh" ] && { [ "$lh" = "$h" ] || facts_cover "$rp" "$lh" "$h" >/dev/null 2>&1; }; then h="$lh"
-    elif [ -z "$fh" ] || ! { [ "$fh" = "$h" ] || facts_cover "$rp" "$fh" "$h" >/dev/null 2>&1; }; then fh=""; fi
+    for x in $(printf '%s\n' "$rv" | awk -F'|' '{ e = ""; q = ""; x = ""
+        for (i = 2; i <= NF; i++) { if ($i ~ /^ev=/) e = substr($i, 4); if ($i ~ /^question=/) q = substr($i, 10); if ($i ~ /^head=/) x = substr($i, 6) }
+        if (e == "proof" && q == "evidence" && x != "" && !(x in s)) { s[x] = 1; print x } }'); do
+      [ "$x" = "$h" ] || facts_cover "$rp" "$x" "$h" >/dev/null 2>&1 && hs="${hs:+$hs }$x"
+    done
   fi
-  MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$h" "$fh")" || rc=$?
+  MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$hs")" || rc=$?
   case "$rc" in 0) ;; 1) MATRIX_CELLS="" ;; *) return 2 ;; esac
   MATRIX_TASKS="$(plan_read_criterion_task "$1" 2>/dev/null)" || MATRIX_TASKS=""
   MATRIX_TASKS_OF="$1"
