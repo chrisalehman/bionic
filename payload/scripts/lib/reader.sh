@@ -1071,7 +1071,7 @@ _reader_facts0() {  # <plan>
   lvl="$(rigor_level "$(plan_frontmatter_get "$1" rigor)" 2>/dev/null)"
   _reader_fact_default "$1" review-cadence "${lvl:+$REVIEW_CADENCE_DEFAULT}" "from the rigor"
   _reader_fact_default "$1" fix-policy "${lvl:+$FIX_POLICY_DEFAULT}" "from the rigor"
-  _reader_of "$1" override | awk -F'|' "$_READER_AWK"'{ printf "override %s: %s · by %s · at %s · said \"%s\"\n", line_kv("setting"), line_kv("value"), line_kv("by"), line_kv("at"), line_kv("said") }'
+  _reader_of "$1" override | awk -F'|' "$_READER_AWK"'{ printf "override %s: %s · by %s · at %s\n", line_kv("setting"), line_kv("value"), line_kv("by"), line_kv("at") }'
   plan_regression_declared "$1" || printf 'regression: %s · not declared\n' "$(plan_regression_at "$1")"
   root="$(plan_read_root "$1")"
   printf 'whole run: %s\n' "$(plan_regression_clause "$(plan_regression_at "$1")" "$root")"

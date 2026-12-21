@@ -586,7 +586,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   }
 
   poker_verb_override() {
-    local f="the plan's header" said at
+    local f="the plan's header" at
     plan_verb_open override
     poker_need plan-read.sh plan_override_lines "override $OV_SET"
     approval_who
@@ -594,17 +594,16 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     if [ -n "$OV_UNDO" ]; then
       poker_need reader.sh _reader_of "override $OV_SET --undo"
       [ -n "$(_reader_of "$PV_PLAN" override setting "$OV_SET")" ] \
-        || { die "REFUSED — the run of $PV_PLAN holds no override of $OV_SET to take back; nothing was appended. Fix: a line for $OV_SET stands only beside an event, so take it out, or record the person's choice with session-poker.sh override $OV_SET <value> --said '<their reply>'."; exit 1; }
+        || { die "REFUSED — the run of $PV_PLAN holds no override of $OV_SET to take back; nothing was appended. Fix: a line for $OV_SET stands only beside an event, so take it out, or record the person's choice with session-poker.sh override $OV_SET <value>."; exit 1; }
       units_cancel "$PV_PLAN" override "setting=$OV_SET" "by=$AP_WHO" || poker_unwritten "the cancel of the override of $OV_SET in the run's log of $PV_PLAN" "override $OV_SET --undo"
       say "override — $OV_SET: taken back by $AP_WHO, one cancel in the run's log of $PV_PLAN. Take its lines out of $f: the plan's shape refuses them now."
       exit 0
     fi
-    said="$(log_text "$(poker_one_line "$OV_SAID")")"; said="${said#"${said%%[![:space:]]*}"}"; said="${said%"${said##*[![:space:]]}"}"
     at="$(iso_now)"
-    LOG_AT="$at" line_event "$PV_PLAN" override "setting=$OV_SET" "value=$OV_VAL" "by=$AP_WHO" "said=$said" \
-      || poker_unwritten "the override in the run's log of $PV_PLAN" "override $OV_SET $OV_VAL --said '<the person's reply>'"
-    say "override — $OV_SET: $OV_VAL, the choice of $AP_WHO in their words, one event in the run's log of $PV_PLAN. Put these lines in $f, in place of any it holds for $OV_SET:"
-    plan_override_lines "$OV_SET" "$OV_VAL" "$AP_WHO" "$said" "$at"
+    LOG_AT="$at" line_event "$PV_PLAN" override "setting=$OV_SET" "value=$OV_VAL" "by=$AP_WHO" \
+      || poker_unwritten "the override in the run's log of $PV_PLAN" "override $OV_SET $OV_VAL"
+    say "override — $OV_SET: $OV_VAL, recorded on $AP_WHO's word, one event in the run's log of $PV_PLAN. Put these lines in $f, in place of any it holds for $OV_SET:"
+    plan_override_lines "$OV_SET" "$OV_VAL" "$AP_WHO" "$at"
     poker_undo "session-poker.sh override" "<setting>=$OV_SET"
     exit 0
   }

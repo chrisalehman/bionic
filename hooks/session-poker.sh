@@ -162,7 +162,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh instruct <words> | lift I<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file   a standing instruction of the run, its words, recorded with who gave it as a lift and a file home are: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<name>[,<name>…] | lift <n>   an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, and closes its ask; approve <name> --undo cancels it; approve D<n> --option <k> rules the decision on the person's option and approves it; approve raise <allowance> --to <n> --adds <minutes> (the whole minutes the raise adds) raises it to n, and asks by Claude Code's prompt; approve size-room --to <n> records the room"
-  die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> --said '<the person's reply>' | <setting> --undo   record the person's choice of a setting in their words: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
+  die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> | <setting> --undo   record the person's choice of a setting on the lead's word: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end   end the bound run: one abandon event, which asks nothing, since reopen undoes it"
@@ -526,12 +526,11 @@ case "$VERB" in
     AP_NAME="$1"; AP_REPLY=""; AP_WHY=""
     ;;
   override)
-    OV_UNDO=""; OV_VAL=""; OV_SAID=""
+    OV_UNDO=""; OV_VAL=""
     if [ $# -eq 2 ] && [ "$2" = --undo ] && plan_override_words "$1" >/dev/null; then OV_SET="$1"; OV_UNDO=yes
-    else { [ $# -eq 4 ] && [ "$3" = --said ] && [ -n "${4//[[:space:]]/}" ] && OV_WORDS=" $(plan_override_words "$1") " \
-      && case "$OV_WORDS" in *" $2 "*) ;; *) false ;; esac; } \
-      || usage "override takes a setting and a value it takes ($(for OV_SET in regression rigor design-interview design; do printf '%s: %s; ' "$OV_SET" "$(plan_override_words "$OV_SET")"; done | sed 's/; $//')), then --said '<the person's reply>'; or a setting and --undo."
-    OV_SET="$1"; OV_VAL="$2"; OV_SAID="$4"; fi
+    else { [ $# -eq 2 ] && OV_WORDS=" $(plan_override_words "$1") " && case "$OV_WORDS" in *" $2 "*) ;; *) false ;; esac; } \
+      || usage "override takes a setting and a value it takes ($(for OV_SET in regression rigor design-interview design; do printf '%s: %s; ' "$OV_SET" "$(plan_override_words "$OV_SET")"; done | sed 's/; $//')); or a setting and --undo."
+    OV_SET="$1"; OV_VAL="$2"; fi
     ;;
   plan-amend)
     [ $# -eq 0 ] || usage "plan-amend takes no words: it shows the change and asks it; the person's reply, typed after that, is recorded by approve plan."
