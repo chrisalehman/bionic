@@ -458,12 +458,41 @@ tick_holder_state() {
   local n st at
   while IFS=$'\t' read -r n st at; do [ "$n" != "$1" ] || { printf '%s' "$st"; return 0; }; done <<< "${TICK_HOLDERS:-}"
 }
-# tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED); an
-# answered alert says its answer, owes nothing and sets TICK_ANSWERED. Always 0.
+# tick_held <KIND> <subjects> -> rc 0 and TICK_HELD, the comma-joined keys of the open decisions and approvals holding
+# every subject, when the kind is a task's own act; read once a tick, by the readers the situation report asks.
+TICK_HELD_KINDS="GONE NOT-LANDED"
+tick_held() {
+  local s k t ids rows
+  TICK_HELD=""
+  case " $TICK_HELD_KINDS " in *" ${1:-} "*) ;; *) return 1 ;; esac
+  if [ -z "${TICK_HOLDS+set}" ]; then
+    TICK_HOLDS=""; rows="$(units_rows "${POKER_RUN_PLAN:-}" 2>/dev/null)"
+    while IFS= read -r k; do
+      case "$k" in
+        decide:D[0-9]*) ids="$(decision_waiters "$POKER_RUN_PLAN" "${k#decide:}" "$REPO_REAL" 2>/dev/null)" ;;
+        approve:?*) ids="$(sitrep_approval_rows "$POKER_RUN_PLAN" "$rows" "${k#approve:}" 2>/dev/null)" ;;
+        *) continue ;;
+      esac
+      for t in $ids; do TICK_HOLDS="$TICK_HOLDS$t $k"$'\n'; done
+    done <<< "$(tick_open_asks decide:; tick_open_asks approve:)"
+  fi
+  for s in ${2:-}; do
+    ids=""
+    while read -r t k; do
+      [ "$t" = "$s" ] || continue
+      ids=1; case ",$TICK_HELD," in *",$k,"*) ;; *) TICK_HELD="${TICK_HELD:+$TICK_HELD,}$k" ;; esac
+    done <<< "$TICK_HOLDS"
+    [ -n "$ids" ] || { TICK_HELD=""; return 1; }
+  done
+  [ -n "$TICK_HELD" ]
+}
+# tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED) with
+# the questions that hold it; an answered alert says its answer, owes nothing and sets TICK_ANSWERED. Always 0.
 tick_owe() {
   TICK_ANSWERED=""
   watch_answers_load "${POKER_RUN_PLAN:-}"
-  watch_owe "${BIONIC_WATCH_OWED:-}" "$1" "$2" "$3" "${5:-}"
+  tick_held "$1" "$2" || :
+  watch_owe "${BIONIC_WATCH_OWED:-}" "$1" "$2" "$3" "${5:-}" "$TICK_HELD"
   [ "$?" = 3 ] || { say "$4"; return 0; }
   TICK_ANSWERED=1; say "ANSWERED $1${2:+ $2} — $WATCH_WHY; it stays down while its facts are the same"
 }
@@ -769,10 +798,12 @@ tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [
 # detached, undelivered, its plan readable, no pull request open, and every open ask on the person (the sitrep's
 # gather, so the status line agrees). rc 1 otherwise, TICK_REST_WHY naming the first fact. Prints nothing.
 tick_waits_only_on_person() {
+  local o
   TICK_REST_WHY=""
   [ "${TICK_DECISION:-}" = QUIET ] || { TICK_REST_WHY=decision; return 1; }
   [ "${OPEN_ROSTER:-1}" = 0 ] || { TICK_REST_WHY=open-row; return 1; }
-  [ -z "${TICK_ORPHANS:-}" ] || { TICK_REST_WHY=orphan-row; return 1; }
+  # A gone task a question holds is the person's.
+  for o in ${TICK_ORPHANS:-}; do tick_held GONE "$o" || { TICK_REST_WHY=orphan-row; return 1; }; done
   case "${SCHED_READY_ALL:-}${SCHED_FILL:-}" in *[!\ ]*) TICK_REST_WHY=ready; return 1 ;; esac
   if [ -n "${TICK_RUNS_KEY:-}" ] || tick_runs_out || tick_drainer_out; then TICK_REST_WHY=detached-run; return 1; fi
   ! tick_run_delivered || { TICK_REST_WHY=delivered; return 1; }
