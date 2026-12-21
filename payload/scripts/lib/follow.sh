@@ -1,9 +1,9 @@
 #!/bin/bash
-# payload/scripts/lib/follow.sh — the follower: one detached whole run at the newest version of the working branch with
-# no result and no whole run's proof, in a landing tree, once a version. One lives at a time (<record dir>/follow.lock).
-# A run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on green, the regression
-# proof at the version it ran, never the branch's head at its end. A run cut short (a signal, no admission, the follower
-# ended) is no result. A run starts when `follow_waits` lets it and runs to its end.
+# payload/scripts/lib/follow.sh — the follower: one detached whole run at a time (<record dir>/follow.lock), at the newest
+# version of the working branch with no result and no whole run's proof, in a landing tree. A run writes follow-<head>.log
+# in the whole run's grammar, a run line, one `follow` event and, on green, the regression proof at the version it ran,
+# never the branch's head at its end; one cut short (a signal, no admission, the follower ended) is no result. It starts
+# when `follow_waits` lets it.
 
 case "${BASH_SOURCE[0]}" in */*) _FOLLOW_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _FOLLOW_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null

@@ -1109,10 +1109,9 @@ fw_go "$RQ" 1 2; fw_drop "$RQ"; fw_go "$RQ" 1 3
 expect_eq "(FA2) AC-2.1 AC-21.2 AC-21.3 quiet starts, a later ask stops none; busy, nine wait, ten start; no build task open starts" \
   " 1 0 1 9 of 0 0|$HQ $(git -C "$RQ" rev-parse HEAD~1) $(ll_head "$RQ")|3" "$FQ|$(fw_runs)|$(ll_ev "$RQ" follow | grep -c result=green)"
 rm -f "$BIONIC_GATE_DIR"/requests/4[12]
-# A run held at one version, three past the plan's base, while ten more merge. fails-when: the count read from the
-# finished runs or the base, so it reads twelve at nine; no mark at ten, or one at nine; the mark naming another
-# holder or a checkout the run's own asks do not carry; a second run started or the held one ended; the mark left
-# once the run ends.
+# A run held at one version, three past the plan's base, while ten more merge. fails-when: the count from the finished
+# runs or the base; no mark at ten, or one at nine; the mark naming another holder or checkout; a second run started
+# or the held one ended; the mark left once the run ends.
 fw_marks() { sed -n 's/^holder=//p' "$BIONIC_GATE_DIR"/overdue/* 2>/dev/null; }   # -> each overdue mark's holder
 fw_sig fe-o; RV="$(fw_world)"; PV="$(ll_plan "$RV")"; fw_set "$RV" base-sha "$(ll_head "$RV")"
 for i in 1 2 3; do echo >> "$RV/v.sh"; git -C "$RV" add v.sh; git -C "$RV" commit -qm v; done
