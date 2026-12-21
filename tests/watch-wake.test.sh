@@ -593,7 +593,7 @@ HD_P="$(wave_plan_at "$RHD" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
   "| T6 | 4 | doc | n | — | approval:D7 | 60 | REQ-x | .bionic/docs/record/wave-01-fixture/T6.md | pending |")"
 mkdir -p "$RHD/.bionic/docs/record/wave-01-fixture"; echo noted > "$RHD/.bionic/docs/record/wave-01-fixture/T6.md"
 HD_LOG="$(plan_fixture_log "$HD_P")"
-hd_gone() { printf 'run/v1|ev=dispatch|row=%s|name=w-%s|session=%s|at=2026-10-04T01:00:00Z\n' "$1" "$1" "$HD_OLD" >> "$HD_LOG"; seal_fixture "$HD_P" "$HD_LOG"; }
+hd_gone() { printf 'run/v1|ev=dispatch|row=%s|session=%s|name=old-%s|at=2026-10-04T02:10:00Z\n' "$1" "$HD_OLD" "$1" >> "$HD_LOG"; seal_fixture "$HD_P" "$HD_LOG"; }
 hd_keys() { forget_digest "$RHD"; BIONIC_WATCH_KEYS=1 wp_pass "$RHD"; HD_K="$(sed -n 2p <<< "$WP_OUT")"; }
 hd_seq() {  # <keys | BACK | TAKEN>... -> watch_owed's rc per keys on one record, interval 600, then `|<keys phoned>`;
   # BACK moves the last wake two hours back, TAKEN too with a turn's end after it
