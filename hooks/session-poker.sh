@@ -149,12 +149,12 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh sweep --window   defer a dead session whose own newest file is younger than the poker interval"
   die "  bash ${HOOK_DIR}/session-poker.sh bind <plan>   name the open run this session is working (rewrites its binding)"
   die "  bash ${HOOK_DIR}/session-poker.sh extend <name> <reason>   re-open a MET row for <name>: a fresh row goes on the roster, launched now, so the next tick reads it live again"
-  die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why the design it names does not fit>'] [--starter person]] [--files+ <path>]...   record a binding call for a live writer once the second opinion is asked, --adds the whole minutes it adds to the run (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --starter person records it in the person's name, with how to undo it; --files+ grants, with or without a call, widening the writer's row, and every later brief of its row carries the grant"
+  die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why the design it names does not fit>'] [--starter person]]   record a binding call for a live writer once the second opinion is asked, --adds the whole minutes it adds to the run (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --starter person records it in the person's name, with how to undo it"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); --born … --why '<why this fix is owed past the cap>' is what a row registered past fix-cap: carries, since the raise of the cap is written with it and is refused without it; a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop --why '<why>' says that a pending row's work is no longer owed: one drop event with the why given, the plan not written"
   die "  bash ${HOOK_DIR}/session-poker.sh diagnose <question> '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes> [--kept '<why the design it names does not fit>']   record the orchestrator's diagnosis of a question whose confirming read failed, once the second opinion is asked (an objection refuses it): the fixes of that read's findings are born only after it, and each carries it; past the loop's cap the pass is diagnose another-pass <question> …, which asks"
   die "  bash ${HOOK_DIR}/session-poker.sh start <id> [<name>] [--role <role>]   start row <id>, written into the bound plan first: its birth (as task-add), its brief (as brief) and its tree (spawn-worktree.sh create --for the name), then the Agent call printed whole and the one task-list entry it owes; an act that stands is kept, and a tree the row recorded is marked for the name"
-  die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... --reason <why>   widen a live row's contract: a successor row, judged by the dispatch grammar"
+  die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... --reason <why>   widen a live row's contract: a successor row, judged by the dispatch grammar, and a grant of the added files with its reason, which every later brief of the row carries"
   die "  bash ${HOOK_DIR}/session-poker.sh current <N> [--check]   advance the run's step: judged as a commit at <N> would be, then one step event in the run's log, the plan unwritten (9 is close-out's); --check (5-8) runs the judgment, appends nothing, and answers would advance or would refuse on its first line, exiting 0 on either answer"
   die "  bash ${HOOK_DIR}/session-poker.sh judge <N> [<N>…]   the advance's judgment for each step from 5 to 8 in one process: what current <N> --check prints for each, each closed by judged <N> exit <rc>, the step's code (1 would refuse), which is what a caller reads; appends nothing; exits 0 when every step answered, else the highest code a step gave"
   die "  bash ${HOOK_DIR}/session-poker.sh order <words>   record the user's order, its words: an order event in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
@@ -282,31 +282,23 @@ case "$VERB" in
     EXTEND_NAME="$1"
     EXTEND_REASON="$2"
     ;;
-  # rule <writer> [<text>] <facts>; a grant alone takes no text. --starter person rules in the person's name.
-  # --files+, repeatable, grants: the row widens as amend does.
+  # rule <writer> <text> <facts>. --starter person rules in the person's name.
   rule)
-    RULE_PERSON=""; RULE_FILES=""; RULE_TEXT=""; RULE_CALL=""
+    RULE_PERSON=""; RULE_TEXT=""
     if [ $# -lt 1 ] || [ -z "${1//[[:space:]]/}" ]; then
-      usage "rule takes the writer's roster name, then the call's text, --cause and --belongs, optionally --kept '<why>', --starter person and --files+ <path>; a grant alone takes no text."
+      usage "rule takes the writer's roster name, then the call's text, --cause and --belongs, optionally --kept '<why>' and --starter person."
     fi
     RULE_WRITER="$1"; shift
-    case "${1---}" in --*) ;; *) RULE_TEXT="$1"; RULE_CALL=1; shift ;; esac
+    case "${1---}" in --*) ;; *) RULE_TEXT="$1"; shift ;; esac
     ruling_flags "$@"
-    [ "${#RULE_PARTS[@]}" -eq 0 ] || RULE_CALL=1
     set -- ${RULE_REST[@]+"${RULE_REST[@]}"}
     while [ $# -gt 0 ]; do
       case "$1" in
-        --starter) [ "${2:-}" = person ] || usage "rule --starter takes person." ;;
-        --files+) { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "rule $1 takes a value." ;;
+        --starter) [ "${2:-}" = person ] || usage "rule --starter takes person."; RULE_PERSON=yes ;;
         *) usage "unknown argument for rule: $1" ;;
-      esac
-      case "$1" in
-        --starter) RULE_PERSON=yes; RULE_CALL=1 ;;
-        --files+) RULE_FILES="${RULE_FILES}$2"$'\n' ;;
       esac
       shift 2
     done
-    [ -n "$RULE_FILES" ] || RULE_CALL=1
     ;;
   rulings)
     { [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; } || usage "rulings takes exactly one argument: the writer's roster name."

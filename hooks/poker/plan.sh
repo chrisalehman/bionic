@@ -665,13 +665,19 @@ pv_header_cells() {
       die "REFUSED — could not build the amended row for $AMEND_NAME."
       exit 2
     fi
-    # One hand line per amend, naming what it changed; a ruling's grant has its own.
-    AM_EV=("name=$AMEND_NAME" "row=$(line_field "$AM_ROW" row)")
-    AM_A="$(poker_added , "$AM_OLD_FILES" "$AM_NEW_FILES")"; [ -z "$AM_A" ] || AM_EV+=("files=+$AM_A")
     printf '%s\n' "$AM_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
       poker_unwritten "$ROSTER_FILE" "amend with the same arguments"
     }
-    [ -n "${AMEND_RULED:-}" ] || poker_hand amend "$AMEND_REASON" "${AM_EV[@]}" 2>/dev/null || :
+    # The widening is recorded once, as a grant of the added files with its reason: the person's hand did not make it,
+    # and every later brief of the row carries it. The row is widened first, so a grant that cannot be written says so
+    # and exits non-zero: an act with no record is not a success to its caller.
+    AM_A="$(poker_added , "$AM_OLD_FILES" "$AM_NEW_FILES")"
+    ruling_grant "$ROSTER_FILE" "$AMEND_NAME" "files=$AM_A" "why=$(clean "$AMEND_REASON")" >/dev/null 2>&1 \
+      || {
+        die "REFUSED — the grant of $AM_A to $AMEND_NAME could not be written in the run its row names or the one this session is bound to: its row is widened, its grant unwritten, so the widening has no record in the run's log."
+        die "Fix: bind this session to the run (bash ${HOOK_DIR}/session-poker.sh bind <plan>) before the next widening; the walls read the widened row now."
+        exit 2
+      }
     # The success line asks `roster_row_for_id`, the walls' own pick, whether the row just written is the one
     # the wall reads for this id. No id yet: no wall keys on the agent before it is identified, and the recorder's
     # `identified` row inherits this successor, so the line says when, not now.
