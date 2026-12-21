@@ -1,7 +1,8 @@
 #!/bin/bash
 # payload/scripts/lib/fold.sh — one composition rule for a multi-check event:
 #   any block is a block · all reasons print · blocks before advisories
-# bionic_fold runs each named function in the caller's shell, in order, with the event as argument.
+# bionic_fold runs each named function in the caller's shell, in order, with the event as argument, naming it in
+# BIONIC_DUTY (bionic_fold as it renders) for a late handler.
 # A folded function stages its words, returns its verdict, and never calls `exit`:
 #   fold_block <mode> <verb> <fact> <fix> <detail>   then return 2
 #   fold_advise <text>                               then return 1
@@ -104,6 +105,7 @@ bionic_fold() {
   local -a _FB_MODE _FB_VERB _FB_FACT _FB_FIX _FB_DETAIL
   for _fn in "$@"; do
     _fold_clear_pending
+    BIONIC_DUTY="$_fn"
     "$_fn" "$_event"
     _rc=$?
 
@@ -147,6 +149,7 @@ $_BF_PEND_CONTEXT"
       fi
     fi
   done
+  BIONIC_DUTY=bionic_fold
   _fold_clear_pending
 
   # An ask whose prompt cannot be written refuses: what it guards cannot be taken back.

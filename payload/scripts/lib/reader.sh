@@ -1070,8 +1070,6 @@ _reader_facts0() {  # <plan>
   lvl="$(rigor_level "$(plan_frontmatter_get "$1" rigor)" 2>/dev/null)"
   _reader_fact_default "$1" review-cadence "${lvl:+$REVIEW_CADENCE_DEFAULT}" "from the rigor"
   _reader_fact_default "$1" fix-policy "${lvl:+$FIX_POLICY_DEFAULT}" "from the rigor"
-  _reader_fact_default "$1" fix-cap "$(fix_cap_default "$lvl" 2>/dev/null)" "from the rigor"
-  _reader_fact_default "$1" fix-cap-raiser orchestrator "by default"
   plan_regression_declared "$1" || printf 'regression: %s · not declared\n' "$(plan_regression_at "$1")"
   root="$(plan_read_root "$1")"
   printf 'whole run: %s\n' "$(plan_regression_clause "$(plan_regression_at "$1")" "$root")"
@@ -1127,7 +1125,7 @@ _reader_facts3() {  # <plan>
   v="$(plan_regression_at "$p")"; plan_regression_declared "$p" || v="$v · not declared"
   printf 'matrix rows: %s\nregression: %s\nwalk: %s\n' "$WCARD_MROWS" "$v" "${WCARD_WALK:-not declared}"
   rigor_print "$WCARD_RIGOR" 2>/dev/null || printf 'review rigor: %s\n' "${WCARD_RIGOR:-not declared}"
-  printf 'fix-forecast: %s\nfix-cap rows: %s\n' "$(units_fix_forecast "$p" || echo not stated)" "$(units_fix_cap "$p" || echo not declared)"
+  printf 'fix-forecast: %s\n' "$(units_fix_forecast "$p" || echo not stated)"
 }
 
 # reader_cells <plan> [covered heads] -> per criterion, in order:

@@ -610,15 +610,14 @@ expect_eq "BR-9 an empty name and one with a control character are refused, and 
   "$([ "$BR_E1" -ne 0 ] && echo 1)|$([ "$BR_E2" -ne 0 ] && echo 1)|$(/usr/bin/grep -c '|ev=born|row=T12|' "$BR_LOG")"
 POKE_BOUND="$BR_BOUND_WAS"
 
-section "§JUDGED: task-add --judged admits a finding outside fix-policy on the orchestrator's call, counted and never promoted; each refusal of the add names a verb that dispatches"
-# fails-when: the policy guard ignores --judged (JG-2), the judged row is not counted (JG-3), the born event drops the why or marks it promoted (JG-2), or a refusal of the add names a verb the poker does not know (JG-4).
+section "§JUDGED: task-add --judged admits a finding outside fix-policy on the orchestrator's call, never promoted; each refusal of the add names a verb that dispatches"
+# fails-when: the policy guard ignores --judged (JG-2), the born event drops the why or marks it promoted (JG-2), or a refusal of the add names a verb the poker does not know (JG-4).
 JG_WAS="$POKE_BOUND"; POKE_BOUND=180
 RJG="$(make_repo judged)"; ( cd "$RJG" && git commit -q --allow-empty -m init )
 PJG="$(s34_plan "$RJG" 4)"; JG_H="$(git -C "$RJG" rev-parse HEAD)"; JG_REC="record/wave-01-fixture/rev.md"
 mkdir -p "$RJG/.bionic/docs/record/wave-01-fixture"
 printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S3 on lib/j1.sh:1 a plain defect\nfinding: 2 S3 on lib/j2.sh:1 another plain defect\nshown: 1 cat lib/j1.sh\nshown: 2 cat lib/j2.sh\nsentence: 1 a defect you meet\nsentence: 2 another defect you meet\n' \
   "$JG_H" "$JG_H" > "$RJG/.bionic/docs/$JG_REC"
-awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 1"; print "fix-cap-raiser: person" }' "$PJG" > "$PJG.n" && mv "$PJG.n" "$PJG"
 sp_fact "$PJG" "proved: kind=review head=$JG_H at=2026-10-20T00:00:00Z evidence=$JG_REC question=structure reader=w-rev result=fail scope=piece"
 jg_add() { ta_add "$RJG" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/j$2.sh" --born "$JG_REC#$2"; }
 jg_born() { /usr/bin/grep -c "$1" "$(plan_fixture_log "$PJG")" || :; }
@@ -627,9 +626,6 @@ expect_eq "JG-1 a finding rated S3 on, outside the default policy, with no move 
 poke "$RJG" task-add T6 --born "$JG_REC#1" --judged 'a plain defect'
 expect_eq "JG-2 the same row with --judged '<why>' is born (exit 0): by the orchestrator, the why on the event, and not promoted" "0|1|0" \
   "$RC|$(jg_born "|ev=born|row=T6|reason=review S3 on|finding=$JG_REC#1|by=orchestrator|judged=a plain defect|sum=")|$(jg_born '|ev=born|row=T6|.*promoted=')"
-jg_add T7 2; poke "$RJG" task-add T7 --born "$JG_REC#2" --judged 'another'
-expect_eq "JG-3 at fix-cap: 1 the judged row T6 counts, so a second judged row is refused (exit 1) at 1 of cap 1" "1|1" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'are counted (0 exempt under fix-policy: S1,S2-on)')"
 # Every verb a refusal of the add names, found after `anyway: `, `then ` or `; or ` and before its operand, or after the poker's own path.
 JG_VERBS="$(awk '/poker_verb_task_add\(\)/ { on = 1 } on && index($0, "die \"task-add refused") { s = $0
   while (match(s, /(anyway: |then |; or )[a-z][a-z-]* (\$|<|again)|session-poker\.sh [a-z][a-z-]*/)) { w = substr(s, RSTART, RLENGTH); sub(/^(anyway: |then |; or |session-poker\.sh )/, "", w); sub(/ .*$/, "", w); print w; s = substr(s, RSTART + RLENGTH) } }' \
@@ -660,19 +656,19 @@ RCG="$(make_repo cause-growth)"
 PCG="$(plan_fixture "$RCG/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
   "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |" \
   "| T2 | 4 | build | The second build. It lands. · complexity: complex | — | — | — | 30 | REQ-1 | lib/b.sh | — | — | pending |")"
-awk '/^fix-forecast: / { print "fix-forecast: 0"; print "fix-cap: 5"; next } { print }' "$PCG" > "$PCG.n" && mv "$PCG.n" "$PCG"
+awk '/^fix-forecast: / { print "fix-forecast: 0"; next } { print }' "$PCG" > "$PCG.n" && mv "$PCG.n" "$PCG"
 CG_LOG="$(run_log "$PCG")"; seal_fixture "$PCG" "$CG_LOG"; bind_marker "$RCG" "$PCG"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG"
 cg_born() { /usr/bin/grep -c "|ev=born|row=$1|" "$CG_LOG"; }
 cg_cause() { printf '\n## %s — %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$1" "$2" >> "$PCG"; }
-expect_eq "CG-0 precondition: the plan forecasts no fix row under a cap of 5, and the approved text is kept" "fix-forecast: 0|fix-cap: 5|1" \
-  "$(/usr/bin/grep '^fix-forecast:' "$PCG")|$(/usr/bin/grep '^fix-cap:' "$PCG")|$(bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null && echo 1' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG")"
+expect_eq "CG-0 precondition: the plan forecasts no fix row, and the approved text is kept" "fix-forecast: 0|1" \
+  "$(/usr/bin/grep '^fix-forecast:' "$PCG")|$(bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null && echo 1' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG")"
 ta_put "$PCG" '| T9 | 4 | build | Fix it. The defect is gone. · born: own | — | 30 | REQ-1 | lib/a.sh | — |'; cg_cause T9 'Fix it'
 poke "$RCG" task-add T9 --born own
-expect_eq "CG-1 AC-20.3 a row past the forecast of 0, under the cap, with its cause: task-add --born own exits 0 and the row is born" \
+expect_eq "CG-1 AC-20.3 a row past the forecast of 0, with its cause: task-add --born own exits 0 and the row is born" \
   "0|1" "$RC|$(cg_born T9)"
 expect_eq "CG-1b AC-7.1 …and it prints one line for the person naming the task, its cause and the minutes it adds" "1" \
-  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: task-add — for the person: own task T9, Fix it · cause: the defect · adds 30 minutes · ')"
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: task-add — for the person: own task T9, Fix it · cause: the defect · adds 30 minutes$')"
 ta_put "$PCG" '| T7 | 4 | build | Add the row. It is added after the approval. | — | 30 | REQ-1 | lib/c.sh | — |'
 poke "$RCG" task-add T7
 expect_eq "CG-2 AC-20.2 a plain task-add after the approval, its section stating no cause, is refused naming cause: and nothing is born" \

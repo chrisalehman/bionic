@@ -37,5 +37,5 @@ recorded with attribution.
 Three rules bound what a finding becomes:
 
 - In-diff only: a finding in code the run did not change is a next-wave item unless it is S1.
-- A fix past `fix-cap:` is settled by the `decision` skill's "Whose call it is".
+- Who rules on a fix to a finding is settled by the `decision` skill's "Whose call it is".
 - A fix row is never re-read by a fresh pass.

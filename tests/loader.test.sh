@@ -25,6 +25,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/notify-channel.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 PAYLOAD="${REPO}/payload"
@@ -369,8 +370,7 @@ eq "E.2b …exit 2" "$S_RC" "2"
 S_OUT="$(e_rm_run --all --only=)"; S_RC=$?
 eq "E.2d …exit 2" "$S_RC" "2"
 
-RN_HOME="$WORK/rn-home"; mkdir -p "$RN_HOME/.claude/bionic"
-printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\ntitle-prefix=bionic\n' > "$RN_HOME/.claude/bionic/notify"
+RN_HOME="$WORK/rn-home"; channel_on "$RN_HOME/.claude"
 printf '80\n' > "$RN_HOME/.claude/bionic/share"
 rn_run() {
   local ans="$1"; shift
