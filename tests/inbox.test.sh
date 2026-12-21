@@ -362,10 +362,6 @@ IN_CALL=(rule wx-T2 --adds 5)
 in_refused sh4 "bionic: call refused — no decision" --cause c --belongs b
 IN_CALL=(rule wx-T2 'a call missing a fact' --adds 5)
 in_refused sh6 "bionic: call refused — no cause" --cause '   ' --belongs b
-in_refused sh7 "bionic: call refused — no cause" --belongs b --files+ lib/shape.sh
-SH_ROW="$(roster_row_for_id "$ROSTER" b00T2)"
-expect_nonempty "(sh7) the row the walls read is read" "$SH_ROW"
-expect_absent "(sh7) …and the refused call's grant widened nothing" "lib/shape.sh" "$SH_ROW"
 in_refused sh8 "unknown argument for rule: --removes" --cause c --belongs b --removes
 expect_contains "(sh8) PASS §SHAPE --removes is refused as an unknown flag" "unknown argument for rule: --removes" "$IN_OUT"
 in_refused sh8b "unknown argument for rule: --fences" --cause c --belongs b --fences l
@@ -449,10 +445,9 @@ expect_eq "(ta3) a row whose size cell states no minutes: its own call is refuse
 expect_contains "(ta3) …naming the cell" "T11's size cell states no minutes" "$IN_OUT"
 expect_contains "(ta3b) …and the way back: the cell given its minutes, the same call run again" "Fix: write its minutes in that cell, then run it again: bash" "$IN_OUT"
 
-section "§DOOR: a call asks the second opinion once and records the answer before the call; a grant asks nothing (AC-8.1)"
+section "§DOOR: a call asks the second opinion once and records the answer before the call (AC-8.1)"
 
-# fails-when: rule records its call without asking, or before the opinion's line (d1); a grant asks or carries a cause
-# (d3); no answer is recorded unflagged or unsaid (d4); a refused grant after a recorded call is unsaid or written (d5).
+# fails-when: rule records its call without asking, or before the opinion's line (d1); no answer is recorded unflagged or unsaid (d4).
 in_new() { tail -n "+$(( $1 + 1 ))" "$REC"; }  # <lines before> -> the run's lines written since
 op_reply '{\"ok\": true}'
 DR_N="$(/usr/bin/grep -c . "$REC")"
@@ -472,31 +467,6 @@ expect_contains "(d2) the call names that opinion and its answer" \
 expect_contains "(d2) …in the order of the call line" \
   "|cause=the reader splits on commas|belongs=lib/ledger.sh|adds=5|opinion=$DR_OID|answer=pass|by=rule|text=read the ledger by tabs|" \
   "$(printf '%s\n' "$DR_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
-in_shown b00T2
-
-op_reply '{\"ok\": true}'
-DR_N="$(/usr/bin/grep -c . "$REC")"
-in_ask "$W" rule wx-T2 --files+ lib/door.sh
-DR_GID="$(in_rid "$IN_OUT")"; DR_G="$(in_new "$DR_N")"
-expect_eq "(d3) a grant with no text is recorded (exit 0)" "0" "$IN_RC"
-expect_eq "(d3) …asking nothing" "0" "$(op_count)"
-expect_eq "(d3) …one line, the grant, in the tool's words" \
-  "1 |files=lib/door.sh|by=grant|text=granted: files lib/door.sh|" \
-  "$(printf '%s\n' "$DR_G" | /usr/bin/grep -c .) $(printf '%s\n' "$DR_G" | /usr/bin/grep -o '|files=.*|text=[^|]*|')"
-expect_absent "(d3) …holding no cause=" "cause=" "$DR_G"
-in_shown b00T2
-
-op_reply '{\"ok\": true}'
-DR_N="$(/usr/bin/grep -c . "$REC")"
-in_ask "$W" rule wx-T2 'keep the door path' --cause 'the reader splits' --belongs 'lib/ledger.sh' --adds 5 --files+ lib/door.sh
-DR_AID="$(in_rid "$IN_OUT")"
-expect_eq "(d5) a call whose grant amend refuses, the call recorded first, exits 2" "2" "$IN_RC"
-expect_nonempty "(d5) …the call's id printed" "$DR_AID"
-expect_contains "(d5) …the refusal naming the recorded call" "so it is not written (the call $DR_AID is recorded):" "$IN_OUT"
-expect_contains "(d5) …and the grant-only command" "session-poker.sh rule wx-T2 --files+ lib/door.sh" "$IN_OUT"
-expect_eq "(d5) …one ruling line written, the call, and no grant" "rule" \
-  "$(in_new "$DR_N" | /usr/bin/grep "^run/v1|ev=ruling|id=r" | sed -n 's/.*|by=\([a-z]*\)|.*/\1/p' | paste -sd' ' -)"
-expect_contains "(d5) …the call on record by its id" "|id=$DR_AID|row=T2|writer=wx-T2|" "$(in_new "$DR_N" | /usr/bin/grep '^run/v1|ev=ruling|')"
 in_shown b00T2
 
 DR_N="$(/usr/bin/grep -c . "$REC")"
@@ -653,20 +623,21 @@ expect_eq "(y6) of the four rulings, the rosters carry only the one planted ther
   "$(cat "$W"/.bionic/tmp/roster-*.state | /usr/bin/grep -o -F -e "ruling/v1|id=r-legacy-1|" -e "id=$X_ID|" -e "id=$Y_ID|" -e "id=$Z_ID|")"
 expect_eq "(y6) …the run's log holds each" "3" "$(/usr/bin/grep -c -E "^run/v1\|ev=ruling\|id=($X_ID|$Y_ID|$Z_ID)\|row=T2\|writer=wx-T2\|recorded=" "$REC")"
 
-section "§GRANT: one rule call grants a file; a successor of the row is born holding it (AC-24.1, AC-24.2)"
+section "§GRANT: one amend widens a live row and grants the file, asking nothing; a successor of the row is born holding it (AC-24.1, AC-24.2)"
 
-# fails-when: a second command is needed for the grant, or the successor's brief, the contract its row is born from, lacks it.
+# fails-when: a second command is needed for the grant, the grant asks the second opinion or carries a cause, or the
+# successor's brief, the contract its row is born from, lacks it.
 printf '%s|row=T1\n' "$(roster_row_fixture status=identified session="$WORLD_SID" name=gx-T1 agent_id=g00T1 \
   plan="$W/.bionic/docs/plans/epic-x/wave-x.plan.md" files=T1.txt)" >> "$ROSTER"
 GR_N="$(/usr/bin/grep -c . "$REC")"
-in_poker "$W" rule gx-T1 --files+ lib/x.sh
-GR_ID="$(in_rid "$IN_OUT")"
-expect_eq "(gr1) AC-24.1 one rule call carrying a file is recorded (exit 0)" "0" "$IN_RC"
-expect_eq "(ln2) the grant's last line is the one line the wall lets through to its writer" \
-  "bionic ruling $GR_ID for gx-T1: read it with session-poker.sh rulings gx-T1" "$(printf '%s\n' "$IN_OUT" | tail -1)"
-expect_nonempty "(gr1) …with an id" "$GR_ID"
-expect_eq "(gr1) …and writes one event to the run: the grant" "1 files=lib/x.sh|by=grant" \
-  "$(( $(/usr/bin/grep -c . "$REC") - GR_N )) $(tail -1 "$REC" | sed -n "s/^run\/v1|ev=ruling|id=$GR_ID|row=T1|.*|\(files=[^|]*|by=[^|]*\)|.*/\1/p")"
+op_reply '{\"ok\": true}'
+in_ask "$W" amend gx-T1 --files+ lib/x.sh --reason 'the reader needs it'
+expect_eq "(gr1) AC-24.1 one amend carrying a file is recorded (exit 0)" "0" "$IN_RC"
+expect_eq "(gr1) …asking the second opinion nothing" "0" "$(op_count)"
+expect_eq "(gr1) …and writes one event to the run: the grant, its reason in its text, with no cause" \
+  "1 files=lib/x.sh|by=grant|text=granted: files lib/x.sh; why: the reader needs it" \
+  "$(( $(/usr/bin/grep -c . "$REC") - GR_N )) $(tail -1 "$REC" | sed -n 's/^run\/v1|ev=ruling|id=r[^|]*|row=T1|.*|\(files=[^|]*|by=[^|]*|text=[^|]*\)|.*/\1/p')"
+expect_absent "(gr1) …holding no cause=" "cause=" "$(tail -1 "$REC")"
 GR_ROW="$(roster_row_for_id "$ROSTER" g00T1)"
 expect_eq "(gr3) AC-24.1 the row the walls read for the writer holds the granted file beside its own" "T1.txt,lib/x.sh" \
   "$(printf '%s' "$GR_ROW" | tr '|' '\n' | sed -n 's/^files=//p')"

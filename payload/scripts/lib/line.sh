@@ -1085,9 +1085,9 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
     _wt_refuse "plan-out-of-shape row=${row} plan=${plan} — the plan breaks the rules its write is held to, so nothing is published: ${shape//$'\n'/ · }; repair each part named, then say ready again"
     return 2
   fi
-  # 0b. No place left open since ready (else 2).
-  shape="$(line_open_places "$plan" "$row" "$rec")"
-  [ -z "$shape" ] || { _wt_refuse "$(_line_open_words "$row" "$shape" "$rec")"; return 2; }
+  # 0b. The row's record answers for its change, as it did at ready (else 2).
+  shape="$(_line_record_refusal "$plan" "$row" "$rec")"
+  [ -z "$shape" ] || { _wt_refuse "$shape"; return 2; }
   lk="$(_line_lock_dir "$rec")"
   mkdir -p "${rec%/*}" 2>/dev/null
   _line_lock_take "$lk" "$row" || return $?
@@ -1496,8 +1496,8 @@ _line_ready() {
   rec="$(line_record "$plan")" && _wt_proofs_prove "$rec" || {
     _line_unwritable "$rec" "$branch" "say ready again"; return 2
   }
-  c="$(line_open_places "$plan" "$row" "$rec")"
-  [ -z "$c" ] || { _wt_refuse "$(_line_open_words "$row" "$c" "$rec")"; return 2; }
+  c="$(_line_record_refusal "$plan" "$row" "$rec")"
+  [ -z "$c" ] || { _wt_refuse "$c"; return 2; }
   bionic_need detach.sh detach_able && detach_able \
     || { _wt_refuse "no-detach row=${row} — the row's check starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
   # The check starts after the append, so a live one reads the new commit at its next look.
@@ -1663,6 +1663,37 @@ _line_open_words() {  # <row> <places, one a line> <record> -> the refusal's wor
   printf 'open-place row=%s — places you left open have neither a fix nor a ruling: %s; under ## Open in %s/%s.md begin each item fixed: once it is fixed, or ruled <id>: with the id of the ruling that answers it, then say ready again' \
     "$1" "${2//$'\n'/ · }" "${3%/*}" "$1"
 }
+# A fix of a review finding answers the finding's class: its record names the class in a flush-left `class:` line, and
+# in a `planted:` line a case of it the finding did not name with the test that caught it. A landing waits on a fix
+# whose record lacks either, so a fix of one case alone does not land.
+line_fix_lacks() {  # <plan> <row> [<record>] -> each line the row's record lacks, class then planted; nothing for a row born of no finding
+  local rec="${3:-}" f l c="" p=""
+  [ -n "$(_line_born_records "$1" "$2")" ] || return 0
+  [ -n "$rec" ] || rec="$(line_record "$1")" || return 0
+  f="${rec%/*}/$2.md"
+  if [ -f "$f" ]; then
+    while IFS= read -r l || [ -n "$l" ]; do
+      case "$l" in 'class:'*[![:space:]]*) c=1 ;; 'planted:'*[![:space:]]*) p=1 ;; esac
+    done < "$f"
+  fi
+  [ -n "$c" ] || printf 'class\n'
+  [ -n "$p" ] || printf 'planted\n'
+  return 0
+}
+_line_fix_words() {  # <row> <lines lacking, one a line> <record> -> the refusal's words
+  local l="${2//$'\n'/: and }:"
+  printf 'fix-class row=%s — the record %s/%s.md lacks %s; a fix of a review finding names its class in a flush-left line class: <the class, and how its cases were listed> and a case the finding did not name in a line planted: <that case> — <the test that caught it>; write them, then say ready again' \
+    "$1" "${3%/*}" "$1" "$l"
+}
+# A task's record answers for its change before the change lands: no place left open, and a fix's class named. Ready and
+# the publish ask it alike, since the record is no commit and can change between them.
+_line_record_refusal() {  # <plan> <row> <record> -> the refusal's words; nothing when the record answers
+  local c
+  c="$(line_open_places "$1" "$2" "$3")"
+  [ -z "$c" ] || { _line_open_words "$2" "$c" "$3"; return 0; }
+  c="$(line_fix_lacks "$1" "$2" "$3")"
+  [ -z "$c" ] || _line_fix_words "$2" "$c" "$3"
+}
 _line_close_ack() {  # <root> <name> -> 0 acked (LINE_ACKED=1) or closed already · 1 not written
   local roster
   LINE_ACKED=""
@@ -1762,14 +1793,18 @@ _line_checks() {  # <plan> <root> <row> <base> <candidate> <again>
 # candidate was built on, and BIONIC_LANDING_HEAD, the candidate: that range is this landing's change alone, where the
 # row's branch point would sweep in every landing since. It asks the gate as a landing, never as a whole run, and runs
 # under that admission with a suite's environment (lib/suite.sh). Its result is LINE_COMMAND_RC and LINE_COMMAND_LOG,
-# which the publish records apart from the suites; a non-zero exit returns the row. No setting runs nothing.
+# which the publish records apart from the suites. It runs as a job leading its own process group, and its output is
+# read once a LINE_POLL for a failure line (`landing-fail:`, by default the assert grammar's `FAIL: `): the first one
+# ends the group, so a failed landing costs its first failure, not the whole command. A failure line, read live or
+# after the exit, or a non-zero exit returns the row, and the return names the line. No setting runs nothing.
 LINE_COMMAND_RC=""; LINE_COMMAND_LOG=""
 _line_command() {  # <plan> <root> <row> <landing tree> <base> <candidate> -> 0 passed or none · 1 returned, said · 2 refused
-  local plan="$1" root="$2" row="$3" t="$4" cbase="$5" cand="$6" cmd rec log id rc c here="$PWD"
+  local plan="$1" root="$2" row="$3" t="$4" cbase="$5" cand="$6" cmd rec log id rc c here="$PWD" pat from pid f w how=exit
   LINE_COMMAND_RC=""; LINE_COMMAND_LOG=""
   bionic_need roots.sh landing_command || { _wt_refuse "roots-library-unloadable path=${_LINE_LIB_DIR}/roots.sh"; return 2; }
   cmd="$(landing_command "$root")"
   [ -n "$cmd" ] || return 0
+  pat="$(landing_fail "$root")"
   bionic_need gate.sh gate_ask_here || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
   if c="$(_line_order "$root")"; then
     line_returned_event "$plan" "row=${row}" why=order "detail=${c%%$'\n'*}" >/dev/null
@@ -1786,18 +1821,56 @@ _line_command() {  # <plan> <root> <row> <landing tree> <base> <candidate> -> 0 
   BIONIC_GATE_LANDING="${_LINE_KEY:-}" BIONIC_GATE_RECORD="$rec" gate_ask_here line-id landing "$(line_cmd_key "$cmd")"; rc=$?
   id="$GATE_ASK_ID"; cd "$here" 2>/dev/null || :
   [ "$rc" -eq 0 ] || { _wt_refuse "gate-unavailable row=${row} — the gate did not admit the landing command (rc ${rc}); say ready again"; return 2; }
-  # The setting splits on blanks, as release-check's and regression-command's do.
-  # shellcheck disable=SC2086
-  ( _bionic_suite_env "$id" "$t"; set -f
-    export BIONIC_LANDING_BASE="$cbase" BIONIC_LANDING_HEAD="$cand"; exec $cmd ) </dev/null >> "$log" 2>&1
-  rc=$?
+  # The command's own output starts past the header, so the header's words are never read as its failure.
+  from=$(($(wc -l < "$log") + 1))
+  bionic_job _line_command_run "$id" "$t" "$cbase" "$cand" "$log" "$cmd"; pid="$BIONIC_JOB_PID"
+  ! _line_command_watch "$pid" "$log" "$from" "$pat" || how=stopped
+  wait "$pid"; rc=$?
   gate_end "$id" "$rc" >/dev/null 2>&1
+  f="$LINE_COMMAND_FAIL"
+  [ -n "$f" ] || f="$(tail -n "+$from" "$log" | _line_fails - "$pat" | head -1)"
+  [ "$how" != stopped ] || printf 'stopped at its first failure: %s\n' "$f" >> "$log"
   printf 'rc=%s\n' "$rc" >> "$log"
   LINE_COMMAND_RC="$rc"; LINE_COMMAND_LOG="$log"
-  [ "$rc" -ne 0 ] || return 0
-  line_returned_event "$plan" "row=${row}" why=command "detail=exit ${rc} — ${cmd}" "log=${log}" >/dev/null
-  printf 'COMMAND %s exit %s — %s; its log %s\n' "$row" "$rc" "$cmd" "$log"
+  [ "$rc" -ne 0 ] || [ -n "$f" ] || return 0
+  w="exit ${rc}"; [ "$how" != stopped ] || w=stopped
+  [ -z "$f" ] || w="${w} at its first failure: ${f}"
+  line_returned_event "$plan" "row=${row}" why=command "detail=${w} — ${cmd}" "log=${log}" >/dev/null
+  printf 'COMMAND %s %s — %s; its log %s\n' "$row" "$w" "$cmd" "$log"
   return 1
+}
+# The command's own process: a suite's environment in the landing tree, the landing's range, then the command in its
+# place. The setting splits on blanks, as release-check's and regression-command's do.
+_line_command_run() {  # <admission> <landing tree> <base> <candidate> <log> <command>
+  local id="$1" t="$2" cbase="$3" cand="$4" log="$5" cmd="$6"
+  _bionic_suite_env "$id" "$t"; set -f
+  export BIONIC_LANDING_BASE="$cbase" BIONIC_LANDING_HEAD="$cand"
+  # shellcheck disable=SC2086
+  exec $cmd </dev/null >> "$log" 2>&1
+}
+# Reads <log> from line <from> once a LINE_POLL while <pid> lives; at the first failure line it ends the job's group.
+LINE_COMMAND_FAIL=""
+_line_command_watch() {  # <pid> <log> <from> <ERE | empty> -> 0 ended at LINE_COMMAND_FAIL · 1 the job ended by itself
+  local f
+  LINE_COMMAND_FAIL=""
+  while kill -0 "$1" 2>/dev/null; do
+    f="$(tail -n "+$3" "$2" | _line_fails - "$4" | head -1)"
+    if [ -n "$f" ]; then
+      kill -0 "$1" 2>/dev/null || return 1
+      line_group_end "$1"; LINE_COMMAND_FAIL="$f"; return 0
+    fi
+    sleep "$LINE_POLL"
+  done
+  return 1
+}
+# A job leading its own process group is ended whole: TERM to the group, up to three seconds for it to go, then KILL.
+# Where the kernel refused the job a group, the TERM goes to it and its descendants (lib/detect.sh says why).
+line_group_end() {  # <group leader's pid>
+  local i=0
+  [ -n "${1:-}" ] || return 0
+  kill -TERM -- "-$1" 2>/dev/null || _line_kill_tree "$1"
+  while kill -0 -- "-$1" 2>/dev/null && [ "$((i += 1))" -lt 30 ]; do sleep 0.1; done
+  kill -KILL -- "-$1" 2>/dev/null
 }
 
 _line_order() {  # <root>
@@ -2487,8 +2560,11 @@ _line_head_verdict() {  # <rec> <head> <suite> -> `<green|red><TAB><log>` of its
     line_kv("commit") == c && line_kv("suite") == s && (r = line_kv("result")) ~ /^(green|red)$/ { v = r "\t" line_kv("log") }
     END { if (v != "") print v }' 2>/dev/null
 }
-_line_fails() {  # <log> -> its `FAIL: <label>` lines, indent, carriage return and trailing blanks dropped
-  awk '{ sub(/\r$/, ""); sub(/^[ \t]+/, ""); if (index($0, "FAIL: ") != 1) next; sub(/[ \t]+$/, ""); print }' "$1" 2>/dev/null
+# A failure line is one that matches the ERE once its indent and carriage return are dropped; with none given, the
+# assert grammar's `FAIL: <label>`. The ERE comes through the environment, since awk -v would read its backslashes.
+_line_fails() {  # <log | -> [<ERE>] -> its failure lines, indent, carriage return and trailing blanks dropped
+  LINE_FAIL_ERE="${2:-^FAIL: }" awk '{ sub(/\r$/, ""); sub(/^[ \t]+/, ""); if ($0 !~ ENVIRON["LINE_FAIL_ERE"]) next
+    sub(/[ \t]+$/, ""); print }' "$1" 2>/dev/null
 }
 # A run that failed no line is no evidence its red is the head's.
 _line_same_red() {  # <candidate's log> <head's log> -> 0 when every failing line, one for one, fails at the head
