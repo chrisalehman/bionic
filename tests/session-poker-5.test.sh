@@ -1221,6 +1221,7 @@ ca_put() {  # <step> -> the good document put (exit 0): its facts printed, its a
 ca_grow() { awk -v h="$1" '{ sub(/\| The first build\. It lands\. \|/, "| The first build. It lands. · tests-adds: 100 |"); print } /^walk: exempt$/ { print h }' "$PCA.good" > "$PCA"; }
 ca_at 0
 sed 's/^## Goal$/## Aim/' "$PCA.good" > "$PCA"; ca_row 0 0-GOAL 'has no ## Goal'
+awk '{ print } /^walk: exempt$/ { print "rigor-override: by f on 2026-01-01" }' "$PCA.good" > "$PCA"; ca_row 0 0-OVERRIDE 'rigor: no override event'
 ca_put 0; ca_at 1
 sed '/^provenance:/d; /^issues:/d' "$CA_REQ.good" > "$CA_REQ"; ca_row 1 1-PROVENANCE 'REQ-1 has no provenance'
 sed 's/^issues: 7$/issues: seven/' "$CA_REQ.good" > "$CA_REQ"; ca_row 1 1-ISSUES 'issues: takes issue numbers'

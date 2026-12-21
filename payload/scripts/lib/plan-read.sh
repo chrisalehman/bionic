@@ -1181,7 +1181,7 @@ plan_forecast_faults() {
   printf 'the plan states no fix-forecast: a whole number, the fix rows it expects, in its header (fix-forecast: 3)\n'
 }
 
-plan_step0_faults() { _plan_doc_fault step0 "$1"; }
+plan_step0_faults() { _plan_faults "$(_plan_doc_fault step0 "$1")" "$(plan_override_faults "$1")"; }
 plan_step1_faults() { _plan_faults "$(_plan_doc_fault step1 "$1")" "$(plan_inherit_faults "$1")"; }
 plan_step2_faults() { _plan_faults "$(_plan_doc_fault step2 "$1")"; }
 plan_step3_faults() {
