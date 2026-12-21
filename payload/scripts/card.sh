@@ -858,7 +858,7 @@ _card_chain_block() {  # <plan>
   _card_batch_widths "$plan" "$WCARD_WRITERS" || :
 }
 
-# ── Inherited deferrals, read by lib/plan-read.sh `plan_read_inherited`, and refused by `plan_inherit_faults`.
+# ── Inherited deferrals, refused by lib/plan-read.sh `plan_inherit_faults`.
 _card_inherit_refuse() {  # <the line> [<why>]
   printf 'card.sh: step1 refused — %s\n  %s\n' "${2:-$PLAN_READ_NO_SUCH}" "$1" >&2
   exit 2
@@ -1361,7 +1361,7 @@ _card_size() {  # <plan>
   _card_growth "$p"
   printf '    growth · tests net %s · program net %s%s\n' "$CARD_GROWTH_TESTS" "$CARD_GROWTH_CODE" "${CARD_GROWTH_WHY:+ · tests grow faster: $CARD_GROWTH_WHY}"
 }
-_card_growth() {  # <plan> -> lib/plan-read.sh `plan_growth`'s nets signed, CARD_GROWTH_TESTS, _CODE, _WHY
+_card_growth() {  # <plan> -> `plan_growth`'s nets signed
   plan_growth "$1"
   CARD_GROWTH_WHY="$PLAN_GROWTH_WHY"
   _card_signed "$PLAN_GROWTH_TESTS"; CARD_GROWTH_TESTS="$CARD_NUM"; _card_signed "$PLAN_GROWTH_CODE"; CARD_GROWTH_CODE="$CARD_NUM"
@@ -1511,7 +1511,6 @@ _card_stem() {  # <path> -> the name without `.<kind>.md`: x.plan.md -> x
   printf '%s' "${b%.*}"
 }
 
-# The ask opens by lib/plan-read.sh `plan_step_ask`, for the bound plan or a document of its stem.
 _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask
   local n="$1" sid="${CLAUDE_CODE_SESSION_ID:-}" art root plan
   [ -n "$sid" ] && [ -n "${2:-}" ] || return 0

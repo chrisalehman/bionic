@@ -612,7 +612,7 @@ allowance_raise() {
   RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$6" ${7:+"said=$7"} ${8:+"row=$8"} ${9:+"why=$9"} "adds=$5" || return 2
 }
 
-_plan_task_cells() {  # <plan or its text> -> each Tasks row's task cell, a line each
+_plan_task_cells() {  # <plan or its text> -> each row's task cell
   plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' '{ for (i = 1; i <= NF; i++) if (index($i, "task=") == 1) print substr($i, 6) }'
 }
 
@@ -1079,11 +1079,10 @@ plan_read_inherited() {
     END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
 }
 
-# ── A step's checks, each by its owner: put runs them before its ask opens, approve again before it records. Each
-# prints a fault a line: 0 with faults, 1 none.
+# ── A step's checks: put runs them before its ask, approve again before it records; each prints a fault a line.
 PLAN_READ_NO_SUCH="a disposal names a deferral the newest continuation does not carry"
 
-_plan_faults() {  # <lines>... -> the non-empty ones
+_plan_faults() {
   local f o=""
   for f in "$@"; do [ -z "$f" ] || o="$o${f%$'\n'}"$'\n'; done
   [ -n "$o" ] && printf '%s' "$o"
@@ -1092,9 +1091,9 @@ _plan_doc_fault() {  # <step0-3> <document> -> the parse's refusal
   ( plan_read_doc "$1" "$2" >/dev/null 2>&1 && exit 1; printf '%s\n' "${WCARD_ERR:-$2 could not be parsed}" )
 }
 
-# A deferral whose `from=` is not the predecessor's own run was carried once already: it is carried again only by an
-# `again: <id>` line of the requirements, the person's word once they approve step 1, which names the file's sum.
-plan_inherit_faults() {  # <requirements> [<its reading>] -> each bad disposal, each deferral carried twice unruled
+# A deferral whose `from=` is not the predecessor's run was carried once already: it is carried again only by an
+# `again: <id>` line of the requirements, which step 1's approval sums.
+plan_inherit_faults() {  # <requirements> [<its reading>] -> each bad disposal, each twice-carried deferral unruled
   local inh cont prev k l f id o=""
   if [ $# -gt 1 ]; then inh="$2"; else inh="$(plan_read_inherited "$1")"; fi
   while IFS=$'\t' read -r k l; do
@@ -1132,7 +1131,7 @@ plan_budget_faults() {  # <plan> -> each budget stated with no overrun rule; 2 u
 }
 
 # The tests may grow faster than the program only for a reason the plan's header states (`tests-growth-reason:`).
-plan_growth() {  # <plan> -> PLAN_GROWTH_TESTS, _CODE: nets; _FASTER 1 when tests' is above 0 and code's; _WHY the reason
+plan_growth() {  # <plan> -> PLAN_GROWTH_TESTS, _CODE, _FASTER, _WHY
   local cells
   cells="$(_plan_task_cells "$1")"
   set -- "$1" $(printf '%s\n' "$cells" | plan_size_sum ""); PLAN_GROWTH_CODE=$(($2 - $3))
@@ -1184,7 +1183,7 @@ _plan_writer() {
   local gitdir
   bionic_need root.sh git_linked_dir && gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
 }
-plan_step_settled() {  # <step> <plan> -> 0 approved at or past it over its document as is, run past it, or a writer
+plan_step_settled() {  # <step> <plan> -> 0 when approved over its document as is, past, or a writer
   _plan_writer && return 0
   bionic_need proof.sh proof_facts_at && bionic_need plan.sh plan_step_changed && _proof_reader_load || return 1
   [ "$1" = 3 ] || ! plan_step_changed "$2" "$1" || return 1
@@ -1197,7 +1196,7 @@ plan_step_settled() {  # <step> <plan> -> 0 approved at or past it over its docu
     [ "$1" -lt "$s" ] )
 }
 
-# plan_step_ask <step> <plan> <root> <session> -> 0 and PLAN_ASK_PROMPT, its ask open, earlier ones closed; 1 settled; 2 unopened
+# plan_step_ask <step> <plan> <root> <session> -> 0 with PLAN_ASK_PROMPT; 1 settled; 2 unopened
 PLAN_ASK_PROMPT=""
 plan_step_ask() {
   local n="$1" m q

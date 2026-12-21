@@ -325,7 +325,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   # approve: one `approval key=<name> by=<git user> [head=] [n=] [sum=]` event, never the plan; the release's names the
   # person's answer it rests on (`said=`, `message=`).
   #   plan, step0-2  key step3 for plan; once on the asks put opens, which close, or again on plan-amend's own ask
-  #                  (approve:amend), which alone closes; the checks run again.
+  #                  (approve:amend), which alone closes; checks run again.
   #   any other      a row's `approval:<name>` or the release, on a proven version, again only past the head the
   #                  standing one names.
   #   <name> --undo  one cancel of the standing approval of <name>.
@@ -351,7 +351,6 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     esac
     die "REFUSED — no ask of $AP_RK is open, so the approval answers no ask; nothing was appended. Fix: $by opens it, and the person answers it."; exit 1
   }
-  # put: every check of the step before its ask opens at its document's sum.
   poker_verb_put() {
     local n="${PUT_NAME#step}" f rc=0
     [ "$PUT_NAME" != plan ] || n=3
@@ -369,7 +368,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     esac
     exit 0
   }
-  # put_checked <step> <name> <not done> -> returns when every check passes, else exits 1 naming each fault.
+  # put_checked <step> <name> <not done> -> exits 1 naming each fault a check finds.
   put_checked() {
     local f
     f="$(plan_step_faults "$1" "$PV_PLAN")" || return 0
@@ -510,7 +509,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     if [ -n "$AP_D" ]; then [ -n "${AP_OPT:-}" ] || { die "REFUSED — a decision is approved on the person's option: session-poker.sh approve $AP_NAME --option <k>. Nothing was appended."; exit 1; }; AP_REPLY="$AP_OPT"
     else AP_N="$AP_NUM"; fi
     AP_REPLY="$(log_text "$AP_REPLY")"; AP_WHY="$(log_text "$AP_WHY")"
-    # A step's ask, and an amendment's, holds its document's sum as put: one changed since, or failing a check, is refused.
+    # A step's or amendment's ask holds its document's sum as put: changed since, or failing a check, it is refused.
     AP_SUM=""; AP_NOW=""; AP_DOC=""; AP_DSUM=""
     case "$AP_NAME" in standing.*) ;; *) [ -n "$AP_D" ] || owed_answers_of "$AP_RK" "$PV_PLAN" "$PV_REPO" >/dev/null 2>&1 || approve_unasked ;; esac
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")"

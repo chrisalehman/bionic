@@ -675,8 +675,7 @@ reader_v_step() {  # <plan> -> READER_STEP from the facts noted last
 }
 
 reader_question approved yes reader_q_approved
-# The requirements' and spec's approvals stand only while the file is as summed; the plan has its kept copy instead,
-# and an approval naming no document sum stands.
+# The requirements' and spec's approvals stand only while the file is as summed, or no sum was named.
 reader_q_approved() {  # <plan> <key> -> 0 when an approval of <key> stands
   _reader_needs approved '<key>' "${2:-}" || return 2
   local t _READER_HOT_STEP _READER_HOT_GONE _READER_HOT_KEYS
