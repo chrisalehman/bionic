@@ -1498,8 +1498,8 @@ plant 1 work k "$$"; printf 'admitted=1000\npromise=1:1:1\n' >> "$BIONIC_GATE_DI
 EH_B="$(gq)"
 frozen_lock
 # The ender counts its lock calls in end.rc.calls.
-BIONIC_GATE_LOCK_TRIES=2 bash -c '. "$1"; eval "_c_lock() $(declare -f _gate_lock | sed 1d)"
-  _gate_lock() { echo lock >> "$2.calls"; _c_lock; }
+BIONIC_GATE_LOCK_TRIES=2 bash -c '. "$1"; c="$2.calls"; eval "_c_lock() $(declare -f _gate_lock | sed 1d)"
+  _gate_lock() { echo lock >> "$c"; _c_lock; }
   gate_end 1 0 2> "$2.err"; echo "$?" > "$2.t"; mv "$2.t" "$2"' _ "$GATE_LIB" "$D/end.rc" &
 BG="$BG $(own_pid $!)"
 eh_calls() { [ "$(grep -c . "$D/end.rc.calls" 2>/dev/null)" -ge 8 ] || has end.rc; }
