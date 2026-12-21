@@ -196,7 +196,7 @@ owed_open() {
     { _owed_act "$1" "$2" "$3" "$sup" "reply=drawn again" && _owed_act "$@"; } 3>&1)" && _log_put "$f" "$out"
 }
 
-# owed_said <key> -> the open round's question and reply; rc 1 if not open.
+# owed_said <key> -> the open round's question and reply; rc 1 if none.
 owed_said() {
   local key l row q a r
   key="$(owed_key "${1:-}")"
