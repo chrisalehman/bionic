@@ -1147,8 +1147,12 @@ expect_eq "FL-4 a record's AC-x: VERDICT lines are its row verdicts too; the wav
 # fu_rec <record> <head> <result> <AC=VERDICT>... -> proof-add's exit, the record registered as an evidence review by w-fu
 printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-fu agent_id=a-w-fu subagent_type=bionic:auditor files="$(printf \
   '.bionic/docs/record/wave-01-fixture/%s,' ev-flag2.md fu-{a,b}-pass-same.md fu-{a,b}-flag-same.md fu-{a,b}-flag-later.md | sed 's/,$//')")" >> "$(roster_of "$RF")"
+# Its range starts at the newest evidence reading's head, so it reads the fixes since and is no further full reading.
 fu_rec() {
-  local r; rec "$1" "$2" "$3"; printf '| AC | verdict | why |\n|---|---|---|\n' >> "$RF_DIR/$1"
+  local r from
+  from="$(/usr/bin/grep '^run/v1|ev=proof|kind=review|' "$RFL" | /usr/bin/grep '|question=evidence|' | sed -n 's/.*|head=\([0-9a-f]*\)|.*/\1/p' | tail -n 1)"
+  [ -n "$from" ] || printf 'fu_rec %s: no earlier evidence reading in the log\n' "$1" >&2
+  rec "$1" "$2" "$3" "$from"; printf '| AC | verdict | why |\n|---|---|---|\n' >> "$RF_DIR/$1"
   for r in "${@:4}"; do printf '| %s | %s | read |\n' "${r%=*}" "${r#*=}" >> "$RF_DIR/$1"; done
   poke "$RF" proof-add review "record/wave-01-fixture/$1" --question evidence --reader w-fu; printf '%s' "$RC"
   [ "$RC" = 0 ] || printf 'fu_rec %s: %s\n' "$1" "$OUT" >&2
