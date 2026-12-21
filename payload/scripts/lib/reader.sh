@@ -675,6 +675,9 @@ reader_v_step() {  # <plan> -> READER_STEP from the facts noted last
 }
 
 reader_question approved yes reader_q_approved
+# A step whose document is a file of its own, the requirements or the spec, stands approved only while that file is as
+# its approval summed it, so a step is not entered over a changed one; the plan is held by its kept copy and its
+# amendment instead, and an approval naming no sum of its document stands as it was given.
 reader_q_approved() {  # <plan> <key> -> 0 when an approval of <key> stands
   _reader_needs approved '<key>' "${2:-}" || return 2
   local t _READER_HOT_STEP _READER_HOT_GONE _READER_HOT_KEYS
@@ -683,8 +686,12 @@ reader_q_approved() {  # <plan> <key> -> 0 when an approval of <key> stands
 }
 reader_v_approved() {  # <plan> <key> -> the same, from the facts noted last
   _reader_needs approved '<key>' "${2:-}" || return 2
-  case "$_READER_HOT_KEYS" in *"|$2|"*) return 0 ;; esac
-  return 1
+  case "$_READER_HOT_KEYS" in *"|$2|"*) ;; *) return 1 ;; esac
+  case "$2" in step1|step2)
+    bionic_need plan.sh plan_step_changed || return 2
+    [ "$(plan_step_document "$1" "${2#step}")" = "$1" ] || ! plan_step_changed "$1" "${2#step}" || return 1 ;;
+  esac
+  return 0
 }
 
 reader_question proof list reader_q_proof

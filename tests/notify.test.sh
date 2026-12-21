@@ -875,20 +875,23 @@ expect_eq "WF2 beside it, the same tick handed the file itself sends the ask (th
 expect_contains "WF2a …and writes the watcher's file" "watch-facts/v1" "$(cat "$NX_F")"
 
 section "§ANSWERS: an ask records the answers it accepts and states them where it is shown; one an open ask holds is named (AC-9.1)"
-# fails-when: owed_open drops the answers, the prompt states other words than the record holds, a second ask that
-# accepts `approved` records it bare, decisions put asks with no option count, or an opener of a person's ask passes none.
+# fails-when: owed_open drops the answers, the prompt states other words than the record holds, put prints other words
+# than its ask records, a second ask that accepts `approved` records it bare, decisions put asks with no option count,
+# or an opener of a person's ask passes none.
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 an_kv() { nt_owed "$1" owed_lines | /usr/bin/grep -F "|key=$2|" | tail -1 | tr '|' '\n' | sed -n "s/^$3=//p"; }
 an_open() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && shift && owed_open "$@" && printf "%s|%s" "$OWED_ANSWERS" "$OWED_PROMPT"' _ "$NT_LIB" "${@:2}" ) 2>/dev/null; }
 RA="$(nt_run nt-answers)"
-nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"
+# nt_put_at <repo> <step> <name> -> NT_OUT: the step put while it is the run's step, the run then back at Step 3
+nt_put_at() { nt_current "$1" "$2"; poke "$1" put "$3"; NT_OUT="$OUT"; nt_current "$1" 3; }
+nt_put_at "$RA" 1 step1
 AN_Q='Do you approve these requirements? Reply "approved" or "yes".'
-expect_eq "AS1 the Step-1 card's ask records its answer, and yes, as it proposes" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
+expect_eq "AS1 the ask step 1's put opens records its answer, and yes, as it proposes" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
 expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
-expect_eq "AS1b …the card prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "$AN_Q" | tr -d ' ')"
-an_rounds() { nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
+expect_eq "AS1b …put prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "question: $AN_Q" | tr -d ' ')"
+an_rounds() { nt_put_at "$RA" 1 step1; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
 AN_1="$(an_rounds)"; echo >> "$(nt_plan "$RA")"; AN_2="$(an_rounds)"; echo >> "$(nt_req "$RA")"
-expect_eq "AS1c a step card drawn again is one round, over a changed plan too; over a changed step document, its round closes and the next opens" "1:open |1:open |1:closed 2:open " "$AN_1|$AN_2|$(an_rounds)"
+expect_eq "AS1c a step put again is one round, over a changed plan too; over a changed step document, its round closes and the next opens" "1:open |1:open |1:closed 2:open " "$AN_1|$AN_2|$(an_rounds)"
 AN_R='Approve the release? Reply "release: approved".'
 expect_eq "AS2 a second ask that accepts approved while step1 is open states it with its name" "release: approved|$AN_R" \
   "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"
@@ -922,7 +925,7 @@ expect_eq "AS7d a put with no option count is refused, naming the form" "1|yes|"
 # THE OPENERS: every call that opens an ask passes its answers; `-` for one an event closes.
 AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(owed_open|proof_owed open) ' hooks/*.sh hooks/poker/*.sh payload/scripts/*.sh payload/scripts/lib/*.sh \
   | /usr/bin/grep -vE ':[0-9]+:[[:space:]]*#|declare -F owed_open|bionic_need owed.sh owed_open|owed_open\(\)|# owed_open|owed_open "\$@"')"
-expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/card.sh:.*approve:step')"
+expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/lib/plan-read.sh:.*approve:step')"
 expect_eq "AS8a every opener passes its answers" "" \
   "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -v -- '--answers ' | cut -d: -f1 | sort -u | paste -sd' ' -)"
 

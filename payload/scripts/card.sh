@@ -858,29 +858,10 @@ _card_chain_block() {  # <plan>
   _card_batch_widths "$plan" "$WCARD_WRITERS" || :
 }
 
-# ── Inherited deferrals, read by lib/plan-read.sh `plan_read_inherited`: a disposal naming none carried, or of no
-# shape, is refused.
+# ── Inherited deferrals, read by lib/plan-read.sh `plan_read_inherited`, and refused by `plan_inherit_faults`.
 _card_inherit_refuse() {  # <the line> [<why>]
-  printf 'card.sh: step1 refused — %s\n  %s\n' "${2:-a disposal names a deferral the newest continuation does not carry}" "$1" >&2
+  printf 'card.sh: step1 refused — %s\n  %s\n' "${2:-$PLAN_READ_NO_SUCH}" "$1" >&2
   exit 2
-}
-
-# A deferral whose `from=` is not the predecessor's own run was carried once already: it is carried again only by an
-# `again: <id>` line of the requirements, the person's word once they approve step 1, which names the file's sum.
-_card_twice() {  # <requirements file> <the plan_read_inherited reading> -> exit 2 on the first such line unruled
-  local cont prev k l f id
-  case "$2" in *'deferred: '*) ;; *) return 0 ;; esac
-  cont="$(plan_read_inherit_from "$1")"
-  [ -n "$cont" ] || return 0
-  prev="${cont%/continuation.md}"; prev="${prev##*/}"
-  while IFS=$'\t' read -r k l; do
-    [ "$k" = open ] || continue
-    case "$l" in deferred:*) ;; *) continue ;; esac
-    f="${l##* from=}"
-    [ "$f" != "$l" ] && f="${f%% *}" && [ "$f" != "$prev" ] || continue
-    id="${l#deferred: }"; id="${id%% *}"
-    _card_inherit_refuse "$l" "carried twice already (from=$f), and unruled: fix it as REQ-<n> (adopted: $id as REQ-<n>), close it (closed: $id <reason>), or carry it again (again: $id)"
-  done <<< "$2"
 }
 
 # ── The Step 0 configuration card, from the frontmatter of the plan beside the requirements file
@@ -1043,12 +1024,7 @@ _card_step0() {  # <artifact path as given>
 _card_step1() {  # <citation path> <artifact path as given>
   local inh l
   inh="$(plan_read_inherited "$2")"
-  l="$(printf '%s\n' "$inh" | sed -n "s/^unknown${CARD_TAB}//p" | head -1)"
-  case "$l" in
-    '') ;;
-    *) _card_inherit_refuse "$l" ;;
-  esac
-  _card_twice "$2" "$inh"
+  if l="$(plan_inherit_faults "$2" "$inh")"; then printf 'card.sh: step1 refused — %s\n' "${l%%$'\n'*}" >&2; exit 2; fi
   printf 'Step 1 · Requirements\n\n  Purpose\n'
   _card_fold_at 4 "$WCARD_GOAL"
   printf '\n'
@@ -1320,10 +1296,8 @@ _card_step2_explain() {  # <D-id or number>
 # `$1` is the citation printed; `$2` the path as given, which the plan readers resolve.
 _card_step3() {  # <citation path> <artifact path as given>
   local fcast cap
-  if ! fcast="$(units_fix_forecast "$2")"; then
-    printf 'card.sh: step3 refused — the plan states no fix-forecast: a whole number, the fix rows it expects, in its header (fix-forecast: 3)\n' >&2
-    exit 2
-  fi
+  if fcast="$(plan_forecast_faults "$2")"; then printf 'card.sh: step3 refused — %s\n' "$fcast" >&2; exit 2; fi
+  fcast="$(units_fix_forecast "$2")"
   cap="$(units_fix_cap "$2")" || cap="not declared"
   # The chain, read by the refusal before this, gives its edges to the depends column.
   _card_edge_depends "$2"
@@ -1361,20 +1335,12 @@ _card_budget() {  # <plan> <budget> -> `<amount> <allowance>`
   printf '%s\n' "$CARD_BUDGETS" | awk -v b="$2" '$1 == b { print $2, $3; exit }'
 }
 _card_rules_or_refuse() {  # <plan path> — exits 64 naming each budget stated with no rule
-  local b n a st bad=""
-  CARD_BUDGETS="$(plan_budgets "$1")"
-  [ "$(printf '%s\n' "$CARD_BUDGETS" | awk 'NF == 4' | wc -l | tr -d ' ')" = "$(set -- $PLAN_BUDGETS; echo $#)" ] \
-    || { printf 'card.sh: step3 refused — %s\n' "$(bionic_unread "the budgets of $1")" >&2; exit 1; }
-  while read -r b n a st; do
-    case "$a" in
-      '?') printf 'REFUSED — overrun-%s: reads %s; it takes a whole number, how far over the %s budget may land and be listed (0: none)\n' \
-        "$b" "$(plan_frontmatter_get "$1" "overrun-$b")" "$b" >&2; bad=1 ;;
-      -) [ "$st" = yes ] || continue
-        printf 'REFUSED — the plan states the %s budget and no rule for going over it: add the header line overrun-%s: <n>, how far over it may land and be listed (0: none)\n' \
-          "$b" "$b" >&2; bad=1 ;;
-    esac
-  done <<< "$CARD_BUDGETS"
-  [ -z "$bad" ] || exit 64
+  local f rc=0
+  f="$(plan_budget_faults "$1")" || rc=$?
+  case "$rc" in
+    0) printf '%s\n' "$f" | sed 's/^/REFUSED — /' >&2; exit 64 ;;
+    2) printf 'card.sh: step3 refused — %s\n' "$f" >&2; exit 1 ;;
+  esac
 }
 # One line a kind with its rule.
 _card_size() {  # <plan>
@@ -1395,27 +1361,20 @@ _card_size() {  # <plan>
   _card_growth "$p"
   printf '    growth · tests net %s · program net %s%s\n' "$CARD_GROWTH_TESTS" "$CARD_GROWTH_CODE" "${CARD_GROWTH_WHY:+ · tests grow faster: $CARD_GROWTH_WHY}"
 }
-# The tests may grow faster than the program only for a reason the plan's header states (`tests-growth-reason:`).
-_card_growth() {  # <plan> -> CARD_GROWTH_TESTS and CARD_GROWTH_CODE, each net signed; CARD_GROWTH_FASTER 1 when the
-  # tests' net is above 0 and above the program's, and CARD_GROWTH_WHY the header's reason then
-  local plan="$1" row cells t c
-  cells="$(for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do _card_split "$row"; printf '%s\n' "${CARD_CELLS[6]:-}"; done)"
-  set -- $(printf '%s\n' "$cells" | plan_size_sum ""); c=$(($1 - $2))
-  set -- $(printf '%s\n' "$cells" | plan_size_sum tests-); t=$(($1 - $2))
-  CARD_GROWTH_FASTER=""; CARD_GROWTH_WHY=""
-  [ "$t" -gt 0 ] && [ "$t" -gt "$c" ] && CARD_GROWTH_FASTER=1
-  [ -z "$CARD_GROWTH_FASTER" ] || CARD_GROWTH_WHY="$(plan_frontmatter_get "$plan" tests-growth-reason)"
-  _card_signed "$t"; CARD_GROWTH_TESTS="$CARD_NUM"; _card_signed "$c"; CARD_GROWTH_CODE="$CARD_NUM"
+# The growth and its rule are lib/plan-read.sh `plan_growth`'s; the card draws each net with its groups of three.
+_card_growth() {  # <plan> -> CARD_GROWTH_TESTS and CARD_GROWTH_CODE, each net signed; CARD_GROWTH_WHY the reason the tests grow faster
+  plan_growth "$1"
+  CARD_GROWTH_WHY="$PLAN_GROWTH_WHY"
+  _card_signed "$PLAN_GROWTH_TESTS"; CARD_GROWTH_TESTS="$CARD_NUM"; _card_signed "$PLAN_GROWTH_CODE"; CARD_GROWTH_CODE="$CARD_NUM"
 }
 _card_signed() {  # <n> -> CARD_NUM: n with its groups of three, + before a gain
   _card_num "${1#-}"
   case "$1" in 0) ;; -*) CARD_NUM="-$CARD_NUM" ;; *) CARD_NUM="+$CARD_NUM" ;; esac
 }
 _card_growth_or_refuse() {  # <plan> — exits 64 when the tests grow faster than the program with no reason stated
-  _card_growth "$1"
-  [ -n "$CARD_GROWTH_FASTER" ] && [ -z "$CARD_GROWTH_WHY" ] || return 0
-  printf 'REFUSED — the tests grow faster than the program (net %s against %s): add the header line tests-growth-reason: <why>, the reason they must\n' \
-    "$CARD_GROWTH_TESTS" "$CARD_GROWTH_CODE" >&2
+  local f
+  f="$(plan_growth_faults "$1")" || return 0
+  printf 'REFUSED — %s\n' "$f" >&2
   exit 64
 }
 # tests/lib/release-check.sh holds tests and tools at the release's count plus these nets above 0.
@@ -1530,23 +1489,15 @@ _card_render_batch() {  # <kind> — renders CARD_ROWS[], already set
   return 0
 }
 
-# ── What the person owes: a whole card for the session's own run (the bound plan, or its stem) opens
-# `approve:step<n>` on the person's ledger with the card's question, closing the earlier steps' items; the card's
-# question line is the prompt that ask records, and nothing else the ledger holds changes what the card prints.
-CARD_Q_STEP0='Do you approve this configuration?'
-CARD_Q_STEP1='Do you approve these requirements?'
-CARD_Q_STEP2='Do you approve this design?'
-CARD_Q_STEP3='Do you approve this plan?'
-# What a step card's ask accepts. The card prints the prompt its ask records (CARD_PROMPT), so the answer it states
-# is the one the record holds, named when another open ask holds it too.
-CARD_ANSWERS=approved
+# The card prints the prompt its ask records (CARD_PROMPT), so the answer it states is the one the record holds, named
+# when another open ask holds it too.
 CARD_PROMPT=""
 _card_q() {  # <step 0-3> -> the card's question line: its ask's recorded prompt, else the question and its answers
   local q r=""
   [ -z "$CARD_PROMPT" ] || { printf '%s\n' "$CARD_PROMPT"; return 0; }
-  case "$1" in 0) q="$CARD_Q_STEP0" ;; 1) q="$CARD_Q_STEP1" ;; 2) q="$CARD_Q_STEP2" ;; *) q="$CARD_Q_STEP3" ;; esac
-  ! bionic_need owed.sh owed_reply_line || r="$(owed_reply_line "$CARD_ANSWERS")"
-  printf '%s%s\n' "$q" "${r:+ $r}"
+  q="$(plan_step_question "$1")"
+  ! bionic_need owed.sh owed_reply_line || r="$(owed_reply_line "$PLAN_ASK_ANSWERS")"
+  printf '%s%s\n' "${q%%$'\t'*}" "${r:+ $r}"
 }
 
 _card_phys() {  # <path> -> its absolute physical path; rc 1 when its directory does not resolve
@@ -1561,30 +1512,11 @@ _card_stem() {  # <path> -> the name without `.<kind>.md`: x.plan.md -> x
   printf '%s' "${b%.*}"
 }
 
-# Settled when the reader holds this step's or a later approval, or a later step; a render in a dispatched writer's
-# linked tree (its `bionic-agent` marker) owes nothing; the environment's agent name is not asked, since a suite
-# run inherits it.
-_card_writer() {  # -> 0 when the working tree is a linked tree marked with a dispatched writer's name
-  local gitdir
-  gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
-}
-_card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded, its document unchanged, or the renderer is a writer
-  _card_writer && return 0
-  _proof_reader_load || return 1
-  [ "$1" = 3 ] || ! plan_step_changed "$2" "$1" || return 1
-  proof_facts_at "$2" || return 2
-  ( reader_facts() { proof_facts_read "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_TEXT"; }
-    m="$1"
-    while [ "$m" -le 3 ] 2>/dev/null; do reader_q_approved "$2" "step$m" && exit 0; m=$((m + 1)); done
-    s="$(reader_q_step "$2" | sed -n 's/^n=//p')"; s="${s%[ab]}"
-    case "$s" in ''|*[!0-9]*) exit 1 ;; esac
-    [ "$1" -lt "$s" ] )
-}
-
+# The card opens its step's ask through lib/plan-read.sh `plan_step_ask`, the opener put runs, for the session's bound
+# plan or a step document sharing its stem.
 _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask
-  local n="$1" sid="${CLAUDE_CODE_SESSION_ID:-}" art root plan m q t
+  local n="$1" sid="${CLAUDE_CODE_SESSION_ID:-}" art root plan
   [ -n "$sid" ] && [ -n "${2:-}" ] || return 0
-  [ -r "${CARD_SELF_DIR}/lib/owed.sh" ] || return 0
   declare -F session_plan >/dev/null 2>&1 && declare -F project_root >/dev/null 2>&1 || return 0
   art="$(_card_phys "$2")" || return 0
   root="$(project_root "${art%/*}" 2>/dev/null)"
@@ -1594,22 +1526,7 @@ _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing
   if [ "$art" != "$plan" ]; then
     case "$n" in 1|2) [ "$(_card_stem "$art")" = "$(_card_stem "$plan")" ] || return 0 ;; *) return 0 ;; esac
   fi
-  _card_settled "$n" "$plan" && return 0
-  bionic_need owed.sh owed_open || return 0
-  case "$n" in
-    0) q="$CARD_Q_STEP0"; t="approval: Step 0 configuration" ;;
-    1) q="$CARD_Q_STEP1"; t="approval: Step 1 requirements" ;;
-    2) q="$CARD_Q_STEP2"; t="approval: Step 2 design" ;;
-    3) q="$CARD_Q_STEP3"; t="approval: Step 3 plan" ;;
-    *) return 0 ;;
-  esac
-  m=0
-  while [ "$m" -lt "$n" ]; do
-    OWED_ROOT="$root" OWED_SID="$sid" owed_close "approve:step$m" "card.sh step$n" >/dev/null 2>&1
-    m=$((m + 1))
-  done
-  OWED_ROOT="$root" OWED_SID="$sid" owed_open --answers "$CARD_ANSWERS" --proposes "approve:step$n" "$t" "$q" "$(cksum < "$(plan_step_document "$plan" "$n")")" >/dev/null 2>&1 \
-    && CARD_OWED=yes && CARD_PROMPT="$OWED_PROMPT"
+  plan_step_ask "$n" "$plan" "$root" "$sid" && CARD_OWED=yes && CARD_PROMPT="$PLAN_ASK_PROMPT"
   return 0
 }
 

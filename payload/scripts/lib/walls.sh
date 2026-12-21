@@ -1861,7 +1861,7 @@ _eg_v15_approved() {  # <key> -> 0 an approval of <key> stands, 1 none; a fold t
 _eg_v15_step_asks() {
   local n="${CURRENT%[ab]}" st v p r miss=""
   case "$n" in
-    1|2|3) _eg_v15_approved "step$((n - 1))" || _eg_v15_ask "Step $((n - 1))'s approval (the log holds none)" ;;
+    1|2|3) _eg_v15_approved "step$((n - 1))" || _eg_v15_ask "Step $((n - 1))'s approval (the log holds none over its document as it is now: session-poker.sh put step$((n - 1)), then approve step$((n - 1)))" ;;
     4) [ -n "$(frontmatter_get working-branch)" ] && [ -n "$(frontmatter_get base-sha)" ] \
          || _eg_v15_ask "Step 4's branch and base: the header's working-branch: and base-sha:" ;;
     5) [ "$(plan_regression "$PLAN")" = no ] || [ -n "$(_proof_last_read "$(proof_run_plan "$PLAN")" regression head)" ] \
