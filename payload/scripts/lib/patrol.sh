@@ -732,8 +732,7 @@ watch_turn_end() {
   _watch_write "${f%.state}.ended" "${f%/*}/.watch-$2.ended" "$3"
 }
 
-# repeat_gap <first> <ceiling> <n> -> the seconds from the n-th send to the next: <first> doubled n-1 times, at most
-# <ceiling>. The one gap rule of the watch's wakes and of the person's asks.
+# repeat_gap <first> <ceiling> <n> -> the gap after the n-th send: <first> doubled n-1 times, to <ceiling>.
 repeat_gap() {
   local g="$1" n="$3"
   while [ "$n" -gt 1 ] && [ "$g" -lt "$2" ]; do g=$(( g * 2 )); n=$(( n - 1 )); done
@@ -742,8 +741,8 @@ repeat_gap() {
 }
 
 # watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key stamped, if one is new or past its gap
-# (repeat_gap from the interval, to WATCH_GAP_MAX); rc 1 inside, or taken: woken before a turn's end, phoned once at
-# the cap. A key not given leaves.
+# (repeat_gap, to WATCH_GAP_MAX); rc 1 inside, or taken: woken before a turn's end, phoned once at the cap. A key not
+# given leaves.
 WATCH_GAP_MAX=3600
 watch_owed() {
   local k o oa on op at n p g now f e=0 keep="" stamp="" ph="" rc=1 nl=$'\n' ks=()

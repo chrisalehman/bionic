@@ -148,10 +148,8 @@ owed_reply_line() {
 
 # owed_open [--answers <a>[;<b>…]|-] [--proposes] <key> <title> <question> [<sum>] -> rc 0; OWED_ANSWERS,
 # OWED_PROMPT the open round's.
-# An open key is left, so a card drawn twice is one ask; at another sum it closes as the new round opens, unsent. With
-# no sum the open round's title and prompt are its sum, so a changed question is a new round; a caller whose words
-# carry a clock or a count gives the sum that leaves them out. An answer another open ask holds is stated `D3: 1`,
-# else by the whole key.
+# An open key is left, so a card drawn twice is one ask; at another sum, its title and prompt if none is given, it
+# closes as the new round opens. An answer another open ask holds is stated `D3: 1`, else by the whole key.
 # --proposes: the prompt offers yes for the first answer; never for the release, a standing approval or a waiver.
 owed_open() {
   local key title reply f st r s=- ans="" given="" yes="" out pa pp ps pt na nr sup="" at=-
@@ -169,8 +167,7 @@ owed_open() {
   _owed_dir_ok "$f" || return 1
   _owed_covered "$key" && return 0
   out="$(_owed_lines)" || return 1
-  # US-separated: the key's last round, its answers, prompt and sum, this ask's answers cleaned, their sentence, the
-  # open round's title
+  # US-separated: the key's last round, its answers, prompt and sum, this ask's answers cleaned, their sentence, title
   out="$(printf '%s\n' "$out" | OWED_K="$key" OWED_A="$ans" OWED_Y="$yes" OWED_S="${ans//[!<]/}" OWED_N="${key#*:}" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK$_OWED_REPLY_AWK"'
     ask_open(ENVIRON["OWED_K"]) { L = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent"); A = line_kv("answers"); P = line_kv("prompt"); S = OPEN; T = line_kv("title"); next }
     { ask_held() }
@@ -593,9 +590,8 @@ owed_unsent() {
 # caller never sends twice; a failed send unmarks it and stops. No channel: the store is not read.
 owed_send() { _owed_push "${1:-}" ""; }
 
-# A held ask is sent again at lib/patrol.sh `repeat_gap`'s gaps, from the first gap to the ceiling; `notify-repeat:`
-# names them, its first word the first gap and its largest the ceiling. Held OWED_HIGH_AFTER seconds a send goes
-# high, OWED_URGENT_AFTER urgent.
+# A held ask is sent again at lib/patrol.sh `repeat_gap`'s gaps; `notify-repeat:` gives the first gap and, by its
+# largest word, the ceiling. Held OWED_HIGH_AFTER seconds it goes high, OWED_URGENT_AFTER urgent.
 OWED_REPEAT_FIRST=1800
 OWED_REPEAT_MAX=14400
 OWED_HIGH_AFTER=3600
@@ -604,7 +600,7 @@ OWED_URGENT_AFTER=7200
 # owed_resend <asks> -> owed_send's loop over the sitrep's ask lines that wait on the person and are due.
 owed_resend() { [ -z "${1:-}" ] || _owed_push "" "$1"; }
 
-_owed_repeat() {  # -> _OWED_FIRST and _OWED_MAX from `notify-repeat:`; the defaults when a word is no duration
+_owed_repeat() {  # -> _OWED_FIRST and _OWED_MAX; the defaults when a word is no duration
   local w s f="" m=0
   for w in $(config_value "$_OWED_R" notify-repeat ""); do
     s="$(parse_seconds "$w")" && [ "$s" -gt 0 ] 2>/dev/null || { f=""; break; }
@@ -613,8 +609,7 @@ _owed_repeat() {  # -> _OWED_FIRST and _OWED_MAX from `notify-repeat:`; the defa
   _OWED_FIRST="${f:-$OWED_REPEAT_FIRST}"; _OWED_MAX="$OWED_REPEAT_MAX"; [ -z "$f" ] || _OWED_MAX="$m"
 }
 
-# _owed_sends -> `<key> TAB <round> TAB <sends>` per round of the store _owed_at set: its send times up to its last,
-# so a failed send, unmarked, is not counted.
+# _owed_sends -> `<key> TAB <round> TAB <sends>` per round: its send times up to its last, so no unmarked one.
 _owed_sends() {
   { if [ -f "$_OWED_P" ]; then reader_events "$_OWED_P"; elif [ -f "$_OWED_F" ] && [ ! -L "$_OWED_F" ]; then cat "$_OWED_F"; fi; } \
     | awk -F'|' "$_READER_AWK$_READER_ASK_AWK"'
@@ -636,7 +631,6 @@ _owed_push() {  # <key prefix> <asks or empty> -> owed_send's sends, or with <as
     asks="$(owed_unsent "$1" | awk '{ print $0 "\t-\t-\t-\tuser" }')"
     [ -n "$asks" ] || return 0
   fi
-  # Each open ask on the person: with <asks>, sent or not, its send's epoch (-1 for none) and its sends.
   due="$({ printf '%s\n\034\n' "$asks"; [ -z "$now" ] || _owed_sends; printf '\035\n'; _owed_lines; } | OWED_NOW="$now" \
     awk -F'|' "$_READER_AWK$_TIME_ISO_AWK"'
     function nz(v) { return v == "" ? "-" : v }
