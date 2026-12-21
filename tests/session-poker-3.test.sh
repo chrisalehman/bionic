@@ -78,6 +78,10 @@ s56_row "$S56_RS" w-noq bionic:auditor
 s56_row "$S56_RO" w-old bionic:critic adversarial "$(s56_files adv2)"
 s56_row "$S56_RS" w-two bionic:critic adversarial
 s56_row "$S56_RO" w-two bionic:implementor adversarial
+# The other session is one that still runs (this suite's own process stands in for it): only an ended session's roster is skipped.
+mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+jq -n --argjson p "$$" --arg t "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$$" | awk '{ $1 = $1; print }')" --arg s "$S56_OSID" --arg c "$R56" \
+  '{pid: $p, sessionId: $s, procStart: $t, cwd: $c}' > "$CLAUDE_CONFIG_DIR/sessions/$$.json"
 expect_regex "56a0 precondition: the working branch's head is C4, a 40-hex commit" '^[0-9a-f]{40}$' "$S56_C4"
 expect_eq "56a0b precondition: a fixture row carries the appended questions key, read by key" "evidence" \
   "$(/usr/bin/grep -F '|name=w-aud|' "$S56_RS" | tr '|' '\n' | sed -n 's/^questions=//p')"
@@ -1268,6 +1272,11 @@ cf_pass 3 "${CF_C:0:10}" "$CF_F2"
 poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-F2
 expect_eq "CF-2 AC-3.2 the same pass over C..F2 under F2's writer is refused (exit 1), no proof line written" "1|0" "$RC|$(cf_proofs 3)"
 expect_contains "CF-2b …by the refusal that stands, naming the way out: a reviewer registers it" "a review is registered for a reviewer, never a writer" "$OUT"
+# An ended session's roster names the reviewer's own name as a writer: only a live session's roster answers who a name is.
+CF_DEAD="ended-session-cf"; CF_DEAD_RF="$(roster_of "$CF_R" "$CF_DEAD")"; roster_header > "$CF_DEAD_RF"
+roster_row_fixture session="$CF_DEAD" name=w-cf agent_id=a-ended-w-cf subagent_type=bionic:implementor >> "$CF_DEAD_RF"
+expect_eq "CF-2c AC-2.5 an ended session's roster holds a writer row of the reviewer's name, a session no process holds" "1|1" \
+  "$(/usr/bin/grep -c '|name=w-cf|.*|subagent_type=bionic:implementor|' "$CF_DEAD_RF")|$(bash -c '. "$1/alive.sh" && ! alive_session "$2" && echo 1' _ "${S46_LIB%/*}" "$CF_DEAD" 2>/dev/null)"
 poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-cf
 expect_eq "CF-3 AC-3.2 under the reviewer it registers (exit 0) and the question reads covered: its head holds both fix landings" \
   "0|1|covered|" "$RC|$(cf_proofs 3)|$(cf_line adversarial piece)"
