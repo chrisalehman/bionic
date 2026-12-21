@@ -378,7 +378,7 @@ expect_eq "(cp1) unbound or bound, the refusal (rc 1) names the command and open
 CP_ID="$(sed -n 's/.*(\(copy:[0-9a-f]*\)).*/\1/p' <<< "$CP_O" | head -1)"
 CP_A="$(cd "$P" && CLAUDE_CODE_SESSION_ID=s bash "$SRC/hooks/session-poker.sh" approve "$CP_ID" 2>&1)"; CP_RC=$?
 expect_eq "(cp2) the command it names, with no ask open, asks it (exit 0) and opens approve:$CP_ID, the extractor cp1 read" "0|1|1" \
-  "$CP_RC|$(/usr/bin/grep -c "asked: nothing is recorded, and the ask approve:$CP_ID is open" <<< "$CP_A")|$(cp_asks)"
+  "$CP_RC|$(/usr/bin/grep -c "asked: nothing is recorded. Asked the person (approve:$CP_ID): " <<< "$CP_A")|$(cp_asks)"
 [ "$CP_RC" = 0 ] || printf '      approve said: %s\n' "$CP_A"
 
 section "§BASE: the release base is the nearest tag merged into the branch"

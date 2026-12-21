@@ -196,6 +196,22 @@ owed_open() {
     { _owed_act "$1" "$2" "$3" "$sup" "reply=drawn again" && _owed_act "$@"; } 3>&1)" && _log_put "$f" "$out"
 }
 
+# owed_said <key> -> the open round's question and reply; rc 1 if none.
+owed_said() {
+  local key l row q a r
+  key="$(owed_key "${1:-}")"
+  l="$(owed_lines "${2:-}" "${3:-}")" || return 1
+  row="$(printf '%s\n' "$l" | awk -F'|' -v key="$key" "$_READER_AWK$_OWED_OPEN_AWK"'
+    { ask_open(key) } END { if (OPEN == "") exit 1; $0 = OPEN; printf "%s\037%s\n", line_kv("prompt"), line_kv("answers") }')" || return 1
+  IFS=$'\037' read -r q a <<< "$row"
+  if r="$(owed_reply_line "$a")"; then
+    case "$q" in *"$r") ;; *) q="${q:+$q }$r" ;; esac
+  else
+    q="${q:+$q }Close it: $(owed_closer "$key")."
+  fi
+  printf 'Asked the person (%s): %s\n' "$key" "$q"
+}
+
 # owed_answers_of <key> [<plan> <root>] -> the open round's answers, one a line; rc 1 none, rc 2 `-`.
 owed_answers_of() {
   local key l
