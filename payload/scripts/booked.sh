@@ -16,7 +16,7 @@
 #   --suites <names>   basenames, comma-joined, `?` for one unnamed; one name is the gate's key
 #   --agent <name>     exported as BIONIC_GATE_AGENT
 #   --runner           (or --suites run.sh) ask nothing: each suite asks for itself
-#   --follow           ask as the follower's kind, not work
+#   --follow           ask as kind follow
 #   --expect red       the console gets 0 for a failure, 1 for a pass; a code that is no verdict
 #                      (2 70 71 75 124 126 127, 128+) passes as it is; records keep the real code
 #   --kill-after <s>   past <s> seconds from the shim's start, wait included: group killed, 124

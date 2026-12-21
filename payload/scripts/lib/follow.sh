@@ -1,11 +1,10 @@
 #!/bin/bash
-# payload/scripts/lib/follow.sh — the follower: one detached run of the project's whole test command at the newest
-# version of the working branch that has no result and no whole run's proof, in a landing tree, once per version.
-# One follower lives at a time (<record dir>/follow.lock), running `_follow_command`'s pick. Each run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on
-# green, the regression proof at the version it ran, never the branch's head when it ended. A run cut short (a signal,
-# no admission, the follower ended) is no result. Each unit a red names has its break event once: a file's merge is
-# searched, a red naming no file says what finding its merge would take. A run starts only when `follow_waits` lets it
-# and, once started, runs to its end.
+# payload/scripts/lib/follow.sh — the follower: one detached whole run at the newest version of the working branch with
+# no result and no whole run's proof, in a landing tree, once a version. One lives at a time (<record dir>/follow.lock).
+# A run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on green, the regression
+# proof at the version it ran, never the branch's head at its end. A run cut short (a signal, no admission, the follower
+# ended) is no result. Each unit a red names has its break event once: a file's merge is searched; a red naming no file
+# says what finding its merge would take. A run starts when `follow_waits` lets it and runs to its end.
 # Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
 # kind=timed at F.
 
@@ -17,9 +16,8 @@ bionic_need line.sh line_event
 _follow_lock() { printf '%s/follow.lock' "${1%/*}"; }       # <run log> -> the follower's lock
 _follow_words() { printf '%s/line/follow.log' "${1%/*}"; }  # <run log> -> the follower process's own words
 
-# _follow_command <root> <commit> -> 0 with FOLLOW_CMD the command that proves <commit> and FOLLOW_OWN `files` for the
-# declared files, each run by the declared command, `project` for the project's one command or `runner` for that
-# version's tests/run.sh; 1 when there is none.
+# _follow_command <root> <commit> -> 0 with FOLLOW_CMD what proves <commit>, FOLLOW_OWN `files` (the declared files, each
+# by the declared command), `project` (its one command) or `runner` (that version's tests/run.sh); 1 none.
 _follow_command() {
   FOLLOW_CMD=""; FOLLOW_OWN=""
   bionic_need roots.sh test_files && bionic_need gate.sh gate_width || return 1
@@ -30,7 +28,7 @@ _follow_command() {
   git -C "$1" cat-file -e "${2}:tests/run.sh" 2>/dev/null || return 1
   FOLLOW_OWN=runner; FOLLOW_CMD=tests/run.sh
 }
-# follow_run_words <root> -> a whole run's name: the declared files, the project's command, else the whole suite.
+# follow_run_words <root> -> a whole run's name, by `_follow_command`'s pick.
 follow_run_words() (
   _follow_command "${1:-}" HEAD 2>/dev/null
   case "$FOLLOW_OWN" in
@@ -39,7 +37,7 @@ follow_run_words() (
     *)       printf 'whole suite\n' ;;
   esac
 )
-# The whole command as one unit, for a red that names no file: its setting's name, else `tests/run.sh`.
+# The whole command as one unit: its setting's name, else `tests/run.sh`.
 _follow_unit() {
   _follow_command "$1" "$2" || return 1
   case "$FOLLOW_OWN" in runner) echo tests/run.sh ;; files) echo test-files ;; *) echo regression-command ;; esac
@@ -135,10 +133,10 @@ follow_timed_said() {
 }
 
 # follow_waits <plan> <regression> <root> -> 0 while a whole run waits to start, never with no build task open: at `end`
-# always; at `yes` while a test runs or waits in the machine's queue and fewer than PLAN_REGRESSION_BACKSTOP versions
-# stand past the last whole run's start (FOLLOW_STANDING). No follower lives when it is asked, so every open request is
-# another's. A queue that cannot be read is not quiet (FOLLOW_QUEUE `unread`, else `busy`): a whole run started on it
-# could start beside a builder's test. A count that cannot be read waits for nothing.
+# always; at `yes` while a test runs or waits in the queue and fewer than PLAN_REGRESSION_BACKSTOP versions stand past
+# the last whole run's start (FOLLOW_STANDING). No follower lives when asked, so each open request is another's. A queue
+# that cannot be read is not quiet (FOLLOW_QUEUE `unread`, else `busy`): a run started on it could start beside a
+# builder's test. A count that cannot be read waits for nothing.
 follow_waits() {
   FOLLOW_STANDING="" FOLLOW_QUEUE=""
   [ "$2" != no ] && bionic_need gate.sh gate_build_open && gate_build_open "$1" || return 1
@@ -224,8 +222,7 @@ follow_run() {
   follow_ensure "$plan" && printf 'follow: the branch moved on; pid %s follows %s\n' "$DETACH_PID" "$FOLLOW_HEAD"
   return "$rc"
 }
-# The suite is a background job under job control: a process group of its own, which lib/line.sh line_group_end ends
-# whole.
+# The run is a job in a process group of its own, which lib/line.sh line_group_end ends whole.
 _follow_end_run() {
   [ -n "$_FOLLOW_RUN" ] || return 0
   line_group_end "$_FOLLOW_RUN"; _FOLLOW_RUN=""
@@ -302,8 +299,8 @@ _follow_listed() {
     set -f; for p in $ps; do case "$f" in $p) printf '%s\n' "$f"; break ;; esac; done
   done
 }
-# _follow_files <root> <head> -> each declared file at <head> run by booked.sh as a request of the follower's kind, up
-# to gate_width at once and never twice, then a row a file and the whole run's `Gating:` and `Failed:`; rc 1 on a red.
+# _follow_files <root> <head> -> each declared file run once by booked.sh as a follow request, gate_width at once; a
+# row each, then `Gating:` and `Failed:`. rc 1 red.
 _follow_files() {
   local d f rc n=0 p=0 red=""
   _follow_command "$1" "$2" && d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-files.XXXXXX")" || return 1
@@ -325,8 +322,8 @@ _follow_files() {
 
 # follow_breaks <plan> <root> <head> <red units> <log> -> a break event for each red unit, never the owed one again: the
 # merge each red file's search finds, or why none. A red naming no file, or a file that cannot run alone, is the whole
-# command's, whose merge would take a whole run at each merge: that is said, and no such run starts. A declared debt is
-# written as one. Nothing on the branch is undone.
+# command's, whose merge would take a whole run at each merge: said, and not started. A declared debt is written as
+# one. Nothing on the branch is undone.
 follow_breaks() {
   local plan="$1" h="$3" s u k c r l g w debts found="" m t owed seen="," us="" out=""
   debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
@@ -427,9 +424,9 @@ _follow_exec() {
   _FOLLOW_GATE=""
 }
 
-# _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or with no admission when the gate
-# answers neither; 1 refused. Asked once, as the follower's own kind, from this shell, whose `times` gate_end reads: a
-# second ask on the store's error would make a removed store again and wait in it.
+# _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or no admission when the gate answers
+# neither; 1 refused. Asked once, as kind follow, from this shell, whose `times` gate_end reads: a second ask on the
+# store's error would make a removed store again and wait in it.
 _follow_ask() {
   local rc
   gate_ask_here bionic-follow-gate follow follow 2>/dev/null; rc=$?

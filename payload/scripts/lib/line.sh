@@ -2807,7 +2807,6 @@ _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<l
           && p="$BIONIC_SUITE_PID"
       else
         w=""; case "$s" in *.test.sh) ;; *) bionic_need roots.sh test_command && w="$(test_command "$(worktree_root "$2")")" ;; esac
-        # shellcheck disable=SC2016  # $0 is the file, named to the declared words by bash -c
         bionic_suite_start ${id:+--admit "$id"} "$2" ${w:+-c "$w \"\$0\""} "$s" > "$3" 2>&1 && p="$BIONIC_SUITE_PID"
       fi
     fi
