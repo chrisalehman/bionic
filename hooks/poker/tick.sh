@@ -928,9 +928,8 @@ tick_pr_watched() {
   tick_run_pr_open "$SCHED_PLAN"
 }
 
-# tick_watch_facts <file> -> sends each ask of the person's not yet sent, whatever the run waits on, so a question that
-# holds one task reaches the person while other agents work; writes `watch-facts/v1|rest=yes` (ON-YOU, resending the
-# asks due) or
+# tick_watch_facts <file> -> sends the person's unsent asks on any wait; writes `watch-facts/v1|rest=yes`
+# (ON-YOU, resending the asks due) or
 # `watch-facts/v1|rest=no|why=<fact>`, with `|plan=unreadable`, `|pr=open`, `|still=yes` (no clock can move it),
 # `|room=waits` (a ready writer row waits for a place, so a finished agent is an act, not news),
 # then `root=`, `plan=` and, after the tick's own room append, `own=<bytes> <log>` lines, for the watcher's pass.

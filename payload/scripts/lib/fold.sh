@@ -1,7 +1,8 @@
 #!/bin/bash
 # payload/scripts/lib/fold.sh — one composition rule for a multi-check event:
 #   any block is a block · all reasons print · blocks before advisories
-# bionic_fold runs each named function in the caller's shell, in order, with the event as argument.
+# bionic_fold runs each named function in the caller's shell, in order, with the event as argument, naming it in
+# BIONIC_DUTY (bionic_fold as it renders) for a late handler.
 # A folded function stages its words, returns its verdict, and never calls `exit`:
 #   fold_block <mode> <verb> <fact> <fix> <detail>   then return 2
 #   fold_advise <text>                               then return 1
@@ -10,8 +11,6 @@
 # Text staged under a 0 is discarded. One blocker renders through `refuse` as it would alone.
 # An ask is Claude Code's own prompt, `permissionDecision: "ask"`; asks join in order, and a block beside one blocks.
 # BIONIC_FOLD_ASKED is 1 when the fold printed one.
-# BIONIC_DUTY names the function running, then bionic_fold itself while it renders, so a deadline's handler can say what
-# the time ran out in.
 # [WALL: tests/fold.test.sh]
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac

@@ -74,6 +74,7 @@ wp_stuck_world() {
   new_roster "$r"; bound_ago "$r"; printf '%s' "$r"
 }
 
+# Its log holds step 3's approval, and a tick closes an ask the log settles, so a suite puts approve:step4 to the person.
 wp_person_world() {  # <label>
   WP_R="$(make_repo "$1")"; new_roster "$WP_R"; bound_ago "$WP_R"
   WP_PLAN="$(sp_plan_at_step "$WP_R" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"

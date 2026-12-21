@@ -1,9 +1,6 @@
 #!/bin/bash
 # hooks/stop.sh — the turn's end, one process for Stop, SubagentStop and PreToolUse of TaskStop.
-# Stop runs lib/stop.sh's four verdicts and composes them by lib/fold.sh's one rule:
-#
-#     any block is a block · all reasons print · blocks before advisories
-#
+# Stop runs lib/stop.sh's four verdicts, composed by lib/fold.sh's one rule.
 # An agent's own stop is judged the same only in a session `stop_agent_armed` calls armed;
 # TaskStop by `stop_guard`. Any other tool passes before anything loads.
 #
