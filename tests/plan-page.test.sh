@@ -711,23 +711,23 @@ ov_with() { OV_ADD="$2" awk 'BEGIN { add = ENVIRON["OV_ADD"]; n = split(add, A, 
 ov_take() { write_to "$1" "$2"; [ "$HOOK_EXIT" != 0 ] || printf '%s\n' "$2" > "$1"; }   # <plan> <text> -> written when the hook admits it
 ov_has() { case "$1" in *"$2"*) echo 1 ;; *) echo 0 ;; esac; }   # <text> <words> -> 1 when it holds them
 ov_n() { /usr/bin/grep -c '|ev=override|' "$OVL"; }
-write_to "$OVP" "$(ov_with "$OVP" 'regression: no
-regression-override: said "keep it off" by bionic-test on 2026-11-01')"
+write_to "$OVP" "$(ov_with "$OVP" "regression: no
+regression-override: said \"keep it off\" by $BIONIC_TEST_NAME on 2026-11-01")"
 expect_eq "OV-1 a hand's regression-override: with no override event in the run's log is refused at the write, naming the setting and the verb" "2|1|1" \
   "$HOOK_EXIT|$(ov_has "$HOOK_SAID" "regression: no override event")|$(ov_has "$HOOK_SAID" "session-poker.sh override regression")"
 pp_bind "$OVP"; OVB="$(cksum < "$OVP")"; ov regression no --said 'keep the whole suite off tonight'
 OVD="$(sed -n 's/.*|ev=override|setting=regression|.*|at=\([0-9-]*\)T.*/\1/p' "$OVL")"
 expect_eq "OV-2 override regression no: one event with the setting, value, git user and words; the plan untouched; the two lines printed, quoting the reply" \
   "0|1|$OVB|regression: no
-regression-override: said \"keep the whole suite off tonight\" by bionic-test on $OVD" \
-  "$OVX|$(/usr/bin/grep -c '|ev=override|setting=regression|value=no|by=bionic-test|said=keep the whole suite off tonight|at=' "$OVL")|$(cksum < "$OVP")|$(ov_lines)"
+regression-override: said \"keep the whole suite off tonight\" by $BIONIC_TEST_NAME on $OVD" \
+  "$OVX|$(/usr/bin/grep -c "|ev=override|setting=regression|value=no|by=$BIONIC_TEST_NAME|said=keep the whole suite off tonight|at=" "$OVL")|$(cksum < "$OVP")|$(ov_lines)"
 expect_regex "…the event's date read whole" '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' "$OVD"
 expect_contains "…and says its undo" "override — undo: bash " "$OVO"
 expect_contains "…naming the command" "session-poker.sh override regression --undo" "$OVO"
 OVR="$(ov_lines)"; ov_take "$OVP" "$(ov_with "$OVP" "$OVR")"
 expect_eq "OV-3 the printed lines put in by an ordinary edit are admitted at the write" "0|1" "$HOOK_EXIT|$(/usr/bin/grep -cx 'regression: no' "$OVP")"
-write_to "$OVP" "$(ov_with "$OVP" "regression-override: said \"keep it on\" by bionic-test on $OVD")"; OV3B="$HOOK_EXIT $(ov_has "$HOOK_SAID" "regression: the line is not the one the newest override event prints")"
-write_to "$OVP" "$(ov_with "$OVP" "regression-override: by bionic-test on $OVD")"; OV3B="$OV3B $HOOK_EXIT"
+write_to "$OVP" "$(ov_with "$OVP" "regression-override: said \"keep it on\" by $BIONIC_TEST_NAME on $OVD")"; OV3B="$HOOK_EXIT $(ov_has "$HOOK_SAID" "regression: the line is not the one the newest override event prints")"
+write_to "$OVP" "$(ov_with "$OVP" "regression-override: by $BIONIC_TEST_NAME on $OVD")"; OV3B="$OV3B $HOOK_EXIT"
 expect_eq "OV-3b the line with the right value and the words altered, or left out, is refused: the rule reads the words too" "2 1 2" "$OV3B"
 write_to "$OVP" "$(ov_with "$OVP" 'regression: end')"
 expect_eq "OV-4 the setting moved by hand beside the override line is refused" "2|1" "$HOOK_EXIT|$(ov_has "$HOOK_SAID" "regression: the line is not the one")"
@@ -736,7 +736,7 @@ ov design-interview false --said 'no interview, the design is settled'; OV5="$OV
 $(ov_lines)"
 ov design waived --said 'the issue is the design'; OV5="$OV5 $OVX"; OVW="$(ov_lines)"
 expect_eq "OV-5 rigor, the design interview and a waived design: each an event, each printed line quoting its reply, the spec's its own" "0 0 0|3|1|1|1" \
-  "$OV5|$(/usr/bin/grep -c '|ev=override|setting=\(rigor\|design-interview\|design\)|' "$OVL")|$(printf '%s\n' "$OVR" | /usr/bin/grep -c '^rigor-override: said "one reader is enough" by bionic-test on ')|$(printf '%s\n' "$OVR" | /usr/bin/grep -c '^design-interview: false said "no interview, the design is settled" by bionic-test on ')|$(printf '%s\n' "$OVW" | /usr/bin/grep -c '^design-waived: said "the issue is the design" by bionic-test on ')"
+  "$OV5|$(/usr/bin/grep -c '|ev=override|setting=\(rigor\|design-interview\|design\)|' "$OVL")|$(printf '%s\n' "$OVR" | /usr/bin/grep -c "^rigor-override: said \"one reader is enough\" by $BIONIC_TEST_NAME on ")|$(printf '%s\n' "$OVR" | /usr/bin/grep -c "^design-interview: false said \"no interview, the design is settled\" by $BIONIC_TEST_NAME on ")|$(printf '%s\n' "$OVW" | /usr/bin/grep -c "^design-waived: said \"the issue is the design\" by $BIONIC_TEST_NAME on ")"
 ov_with "$OVS" "$OVW" > "$OVS.n" && mv "$OVS.n" "$OVS"; ov_take "$OVP" "$(ov_with "$OVP" "$OVR")"
 expect_eq "…and the plan holding them is admitted at the write, its spec's waiver with it" "0|1" "$HOOK_EXIT|$(/usr/bin/grep -cx 'rigor: single' "$OVP")"
 cp "$OVS" "${OVS%/*}/wave-22-ow.spec.md"; write_to "$OVQ" "$(cat "$OVQ")"
@@ -747,7 +747,7 @@ expect_eq "OV-9 the undo is a cancel event: the rigor lines are refused after it
 printf 'run/v1|ev=override|setting=regression|value=no|by=a-person|said=off, as I said at noon|at=2026-11-02T12:00:00Z\n' >> "$OVL"
 OVF="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "${PP_LIB%/lib}/reader.sh" "$OVP" facts step0 2>&1)"
 expect_eq "OV-7 the configuration facts print each override's who, when and words from the newest event, not the plan's line" "1|1|0" \
-  "$(printf '%s\n' "$OVF" | /usr/bin/grep -cxF 'override regression: no · by a-person · at 2026-11-02T12:00:00Z · said "off, as I said at noon"')|$(printf '%s\n' "$OVF" | /usr/bin/grep -c '^override design-interview: false · by bionic-test · at .* · said "no interview, the design is settled"$')|$(printf '%s\n' "$OVF" | /usr/bin/grep -c '^override regression: .*keep the whole suite off tonight')"
+  "$(printf '%s\n' "$OVF" | /usr/bin/grep -cxF 'override regression: no · by a-person · at 2026-11-02T12:00:00Z · said "off, as I said at noon"')|$(printf '%s\n' "$OVF" | /usr/bin/grep -c "^override design-interview: false · by $BIONIC_TEST_NAME · at .* · said \"no interview, the design is settled\"\$")|$(printf '%s\n' "$OVF" | /usr/bin/grep -c '^override regression: .*keep the whole suite off tonight')"
 OVN="$(ov_n)"; ov regression maybe --said 'x'; OV8="$OVX"; ov regression no; OV8="$OV8 $OVX"
 expect_eq "OV-8 a value the setting does not take, or no reply, is a usage error and writes nothing" "2 2|$OVN" "$OV8|$(ov_n)"
 
