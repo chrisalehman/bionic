@@ -148,8 +148,7 @@ $(patrol_state_session_ids "$root")
 EOF
 }
 
-# patrol_rows_out <plan> -> `<id>\t<name>\t<sid>` per row not landed or dropped that a live writer holds open; rc 2 when
-# unreadable, never "none". A landed row's writer is idle work already in the integration branch, so it holds nothing.
+# patrol_rows_out <plan> -> `<id>\t<name>\t<sid>` per row, landed and dropped ones apart, a live writer holds open; rc 2 when unreadable, never "none".
 patrol_rows_out() {
   local plan="${1:-}" rows
   [ -n "$plan" ] && [ -f "$plan" ] || return 2
