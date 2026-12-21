@@ -25,17 +25,15 @@ poker_say_notes() {
   done < <(printf '%s\n' "$2" | sed -n 's/^note\t//p')
   [ "$_psn_n" -le 3 ] || say "note — $((_psn_n - 1)) more faults the same way, $1."
 }
-# run_calls <plan> <project root> <until> [<plan rows>] -> the hand-holds line over the window from the plan's approval
+# run_calls <plan> <project root> <until> -> the hand-holds line over the window from the plan's approval
 # to <until>, then the calls the card draws: a `call` fact per call, amendment and raise of the person's, with its
 # minutes (its event's, else its row's size, else "-"), an amendment's words those its ask's close holds; then an
 # `overrun`, `instruction` or `repeat` line per overrun, standing instruction and repeat of the person's, which are
-# recorded, not drawn. A fact written after <until> is not read. The plan rows are owed_plan_rows's, read when not
-# given; 2 when the run's facts cannot be read.
+# recorded, not drawn. A fact written after <until> is not read; 2 when the run's facts cannot be read.
 run_calls() {
-  local plan="$1" root="$2" until="$3" rows since hh calls="" callp="" ruled a
-  bionic_need proof.sh _proof_ask && bionic_need worktree.sh _wt_proofs_path && bionic_need owed.sh owed_plan_rows \
+  local plan="$1" root="$2" until="$3" since hh calls="" callp="" ruled a
+  bionic_need proof.sh _proof_ask && bionic_need worktree.sh _wt_proofs_path && bionic_need units.sh units_growth \
     && bionic_need plan-read.sh plan_row_minutes || return 2
-  if [ $# -ge 4 ]; then rows="$4"; else rows="$(owed_plan_rows "$plan")" || rows=""; fi
   a="$(hand_holds_window "$plan")" || return 2
   IFS=$'\t' read -r since _ _ <<< "$a"; [ "${since:--}" != - ] || since=""
   hh="$(hand_holds_report "$(_wt_proofs_path "$root" "$plan")" "$root" "$plan" ${since:+--since "$since"} --until "$until" --calls)" \
@@ -47,13 +45,14 @@ run_calls() {
   fi
   ruled="$(_proof_ask "$plan" _run_ruled "$plan")"; [ $? -lt 2 ] || return 2
   printf '%s\n' "$hh"
-  printf '%s\n' "$ruled" | RC="$calls" RO="$(sitrep_own_rows "$plan" "$rows")" RM="$(plan_row_minutes "$plan" 2>/dev/null)" awk -F'|' -v p="$callp" -v u="$until" "$_READER_AWK$_PLAN_RAISE_AWK"'
+  printf '%s\n' "$ruled" | RC="$calls" RO="$(units_growth "$plan" 2>/dev/null | awk -F'\t' '$2 == "added" { print $1 "\t" $3 "\t" $4 }')" RM="$(plan_row_minutes "$plan" 2>/dev/null)" awk -F'|' -v p="$callp" -v u="$until" "$_READER_AWK$_PLAN_RAISE_AWK"'
     function call(s, j, w, y, a, m) { printf "call\t%s\t%s\t%s\t%s\t%s\t%s\n", s, j, w, y, a, m }
     function mins(x) { return (x ~ /^[0-9]+$/) ? x : "-" }
     function row_mins(r) { return (r in SZ) ? SZ[r] : "-" }
     function rows_mins(l,   n, A, i, t) { n = split(l, A, ","); for (i = 1; i <= n; i++) { if (!(A[i] in SZ)) return "-"; t += SZ[A[i]] } return t + 0 }
     function row_of(r) { return (r == "-") ? "" : r }
     BEGIN { n = split(ENVIRON["RM"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") == 2) SZ[f[1]] = f[2] }
+    ev() == "born" && line_kv("reason") == "own" { ANY[line_kv("row")] = 1 }
     (t = line_kv("at")) != "" && t > u { next }
     ev() == "overrun" { r = row_of(line_kv("row")); printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), (r == "" ? "no row" : "row " r) }
     ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
@@ -63,7 +62,7 @@ run_calls() {
     ev() == "repeat" { j = "at " substr(line_kv("head"), 1, 8); w = "a full run again, past " substr(line_kv("from"), 1, 8)
       if (line_kv("by") == "orchestrator") call("repeat", j, w, line_kv("why"), "-", mins(line_kv("adds")))
       else o = o "repeat\t" j ": " w "\t" line_kv("by") ": " line_kv("why") "\n" }
-    ev() == "born" && line_kv("reason") == "own" { OWN[line_kv("row")] = 1 }
+    ev() == "born" && line_kv("reason") == "own" && !((r = line_kv("row")) in OWN) { OWN[r] = 1; oo[++no] = r }
     ev() == "born" && (r = line_kv("row")) != "" && line_kv("judged") != "" && !(r in J) { J[r] = line_kv("judged"); jo[++nj] = r }
     ev() == "ruling" && line_kv("id") != "" && line_kv("by") != "" { by[line_kv("id")] = line_kv("by") }
     ev() == "ruling" && line_kv("by") == "diagnosis" { DQ[line_kv("id")] = line_kv("question"); DM[line_kv("id")] = line_kv("missed") }
@@ -82,9 +81,12 @@ run_calls() {
         else if (by[f[1]] == "diagnosis") call("diagnosis", f[1] ", " DQ[f[1]], f[4], f[3] "; the last attempt missed it: " DM[f[1]], a " · review " (f[1] in rv ? rv[f[1]] : "unanswered"), mins(f[9]))
         else call("design", f[1] (row_of(f[2]) != "" ? ", row " f[2] : ""), f[4], f[3], a " · review " (f[1] in rv ? rv[f[1]] : "unanswered"), mins(f[9])) }
       n = split(ENVIRON["RO"], L, "\n")
-      for (i = 1; i <= n; i++) if (split(L[i], f, "\t") == 2) {
-        if (f[2] == "own") { if (f[1] in OWN) call("born", f[1] ", born on its own call", BT[f[1]], BC[f[1]], "-", (mins(BA[f[1]]) != "-" ? BA[f[1]] : row_mins(f[1]))) }
-        else call("born", f[1] ", added to the plan after its approval", "-", "", "-", row_mins(f[1])) }
+      for (i = 1; i <= n; i++) if (split(L[i], f, "\t") == 3) { CL[f[1]] = f[3]; CA[f[1]] = f[2]; if (f[3] == "own") ro[++nr] = f[1] }
+      # An own birth of a row the plan no longer holds is still a call made.
+      for (i = 1; i <= no; i++) if (!(oo[i] in CL)) ro[++nr] = oo[i]
+      for (i = 1; i <= nr; i++) { r = ro[i]; c = (BC[r] != "") ? BC[r] : CA[r]; sub(/ · .*/, "", c)
+        if (r in OWN) call("born", r ", born on its own call", BT[r], c, "-", (mins(BA[r]) != "-" ? BA[r] : row_mins(r)))
+        else if (!(r in ANY)) call("born", r ", added to the plan after its approval", "-", c, "-", row_mins(r)) }
       for (i = 1; i <= nj; i++) call("born", jo[i] ", born of a finding the fix policy leaves out", "-", J[jo[i]], "-", row_mins(jo[i]))
       printf "%s", o }'
 }
@@ -96,25 +98,23 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed 
     line_kv("key") == "step3" && line_kv("via") == "amend" { A[++n] = $0 } END { for (i = 1; i <= n; i++) print A[i] }'
 }
 
-# run_counts <plan> <project root> [<instant> [<plan rows> <calls>]] -> the run's counts over the facts written by
-# <instant>, else now, one line: `run: tasks=<n> landed=<n> planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n>
-# waived=<n> · calls=<n>` and each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand,
-# planned those its approved text held; a full run is a `follow` event with a result; a waived criterion is
-# never met; the calls are run_calls's at <instant>. A caller holding owed_plan_rows's rows and run_calls's output passes
-# them, so neither is read twice. 2 unread.
+# run_counts <plan> <project root> [<instant> [<calls>]] -> the counts over the facts written by <instant>, else now:
+# `run: tasks=<n> landed=<n> planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n> · calls=<n>` and
+# each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand, added those `units_growth` reads
+# added; a full run is a `follow` event with a result; a waived criterion is never met; the calls are run_calls's at
+# <instant>, which a caller holding them passes. 2 unread.
 run_counts() {
-  local plan="$1" root="$2" on="${3:-}" facts cells rows calls rc
-  bionic_need proof.sh _proof_ask && bionic_need units.sh units_rows && bionic_need owed.sh owed_plan_rows || return 2
+  local plan="$1" root="$2" on="${3:-}" facts cells calls rc
+  bionic_need proof.sh _proof_ask && bionic_need units.sh units_growth || return 2
   [ -n "$on" ] || on="$(iso_now)"
   facts="$(_proof_ask "$plan" reader_facts "$plan")" || return 2
   facts="$(printf '%s\n' "$facts" | awk -F'|' -v t="$on" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t')"
   cells="$(reader_facts() { printf '%s\n' "$facts"; }; reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
-  if [ $# -ge 5 ]; then rows="$4"; calls="$5"
-  else rows="$(owed_plan_rows "$plan")" || rows=""; calls="$(run_calls "$plan" "$root" "$on" "$rows")" || return 2; fi
-  printf '%s\n' "$facts" | UNITS="$(units_rows "$plan" 2>/dev/null)" ROWS="$rows" CELLS="$cells" CALLS="$calls" awk -F'|' "$_LINE_FIELDS_AWK"'
+  if [ $# -ge 4 ]; then calls="$4"; else calls="$(run_calls "$plan" "$root" "$on")" || return 2; fi
+  printf '%s\n' "$facts" | UNITS="$(units_rows "$plan" 2>/dev/null)" ROWS="$(units_growth "$plan" 2>/dev/null)" CELLS="$cells" CALLS="$calls" awk -F'|' "$_LINE_FIELDS_AWK"'
     BEGIN {
       n = split(ENVIRON["UNITS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 10) { t++; row[f[1]] = 1 }
-      n = split(ENVIRON["ROWS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); if (f[2] == "added") ad++; else if (f[2] == "dropped") dr++ }
+      n = split(ENVIRON["ROWS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); if (f[2] == "added") ad++ }
       n = split(ENVIRON["CELLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\037") >= 3) { nc++; if (f[3] == "waiver") w++; else if (f[2] == "discharged") m++ }
       n = split(ENVIRON["CALLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 2 && f[1] == "call") { k++; if (!(f[2] in s)) o[++ns] = f[2]; s[f[2]]++ }
     }
@@ -122,7 +122,7 @@ run_counts() {
     e == "follow" && (line_kv("result") == "red" || line_kv("result") == "green") { fr++ }
     END {
       for (i = 2; i <= ns; i++) { x = o[i]; for (j = i - 1; j >= 1 && o[j] > x; j--) o[j + 1] = o[j]; o[j + 1] = x }
-      printf "run: tasks=%d landed=%d planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d · calls=%d", t, nl, t - ad + dr, ad, fr, nc, m, w, k
+      printf "run: tasks=%d landed=%d planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d · calls=%d", t, nl, t - ad, ad, fr, nc, m, w, k
       for (i = 1; i <= ns; i++) printf " %s=%d", o[i], s[o[i]]
       printf "\n" }'
 }
@@ -975,18 +975,20 @@ EOF
           die "task-add refused — $(clean "$TA_BID") was moved to defer, and its newest move stands: $(clean "$(proof_move_line "$TA_PLAN" "$TA_BID")"); $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix, then task-add again."
           exit 1
         fi
+        # An S1, rated by finding_read above, is born whatever the passes, with no diagnosis past them.
         units_loop_stop "$TA_PLAN" "${TA_BID%#*}"; TA_LS=$?
-        if [ "$TA_LS" = 0 ]; then
+        if [ "$TA_LS" = 0 ] && [ "$FR_S" != S1 ]; then
           poker_loop_ask "$TA_PLAN" "$REPO_REAL" task-add
-          die "task-add refused — $POKER_LOOP_SAID No fix of a $UNITS_DIAG_Q finding is born before the person chooses, so nothing is born. Another pass: diagnose another-pass $UNITS_DIAG_Q …, then task-add $TA_ID again; or the waiver: bash ${HOOK_DIR}/session-poker.sh waive $UNITS_DIAG_Q --why '<reason>'"
+          die "task-add refused — $POKER_LOOP_SAID No fix of a $UNITS_DIAG_Q finding is born before the person chooses, so nothing is born; then task-add $TA_ID again."
           exit 1
         fi
         units_diagnosis "$TA_PLAN" "${TA_BID%#*}"; TA_LS="$?:$TA_LS"
-        case "${TA_LS%:[01]}" in
-          0) case ",$TA_DIAG," in *",${UNITS_DIAG%%$'\t'*},"*) ;; *) [ -z "$UNITS_DIAG" ] || TA_DIAG="${TA_DIAG:+$TA_DIAG,}${UNITS_DIAG%%$'\t'*}" ;; esac ;;
-          1) die "task-add refused — $(clean "$UNITS_DIAG_REC") is a failed confirming read of $UNITS_DIAG_Q, after $(clean "$UNITS_DIAG_BEFORE") failed, and no diagnosis of $UNITS_DIAG_Q is recorded since its proof at $UNITS_DIAG_AT; nothing is born. Record the diagnosis, then task-add $TA_ID again: bash ${HOOK_DIR}/session-poker.sh diagnose $UNITS_DIAG_Q '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes>"
+        case "$TA_LS" in
+          *2*) poker_fold_unread "task-add $TA_ID with the same arguments" ;;
+          0:*) case ",$TA_DIAG," in *",${UNITS_DIAG%%$'\t'*},"*) ;; *) [ -z "$UNITS_DIAG" ] || TA_DIAG="${TA_DIAG:+$TA_DIAG,}${UNITS_DIAG%%$'\t'*}" ;; esac ;;
+          1:0) ;;
+          1:*) die "task-add refused — $(clean "$UNITS_DIAG_REC") is a failed confirming read of $UNITS_DIAG_Q, after $(clean "$UNITS_DIAG_BEFORE") failed, and no diagnosis of $UNITS_DIAG_Q is recorded since its proof at $UNITS_DIAG_AT; nothing is born. Record the diagnosis, then task-add $TA_ID again: bash ${HOOK_DIR}/session-poker.sh diagnose $UNITS_DIAG_Q '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes>"
              exit 1 ;;
-          *) poker_fold_unread "task-add $TA_ID with the same arguments" ;;
         esac
         TA_RANK="${FR_S#S}$( [ "$FR_R" = on ] && printf 0 || printf 1 )"
         if [ -z "$TA_BEST" ] || [ "$TA_RANK" -lt "$TA_BEST" ]; then TA_BEST="$TA_RANK"; TA_BORN="review $FR_S $FR_R"; fi
@@ -1207,62 +1209,41 @@ EOF
       die "REFUSED — no failed confirming read of $DG_Q is the newest reading: a first failed reading's findings are fixed directly, and a diagnosis answers a reading that failed again after them. Nothing was written. Fix the findings directly: bash ${HOOK_DIR}/session-poker.sh task-add --findings <record>"
       exit 1
     fi
-    DG_PAST=""
     if [ "$DG_RC" = 0 ]; then
-      # Past the cap a pass raises the person's limit, so it is theirs: another-pass asks it by Claude Code's prompt.
       poker_loop_ask "$PV_PLAN" "$PV_REPO" diagnose
-      if [ -z "$DG_PASS" ]; then
-        die "REFUSED — $POKER_LOOP_SAID Nothing was written. Another pass, which asks: bash ${HOOK_DIR}/session-poker.sh diagnose another-pass $DG_Q with the same facts; or the waiver: bash ${HOOK_DIR}/session-poker.sh waive $DG_Q --why '<reason>'"
-        exit 1
-      fi
-      DG_PAST=yes
+      die "REFUSED — $POKER_LOOP_SAID Nothing was written. needs: the person — their grant of passes or the waiver."
+      exit 1
     elif [ -n "$UNITS_LOOP_FULL" ]; then
-      die "REFUSED — the passes of $DG_Q are full: $UNITS_LOOP_N diagnoses, the cap of $UNITS_LOOP_PASSES$( [ "$UNITS_LOOP_CAP" = "$UNITS_LOOP_PASSES" ] || printf ' and %s more passes the person allowed' "$(( UNITS_LOOP_CAP - UNITS_LOOP_PASSES ))"). Nothing was written. The fixes of ${UNITS_DIAG%%$'\t'*} go ahead: bash ${HOOK_DIR}/session-poker.sh task-add --findings <record>; if the next reading fails, the person is asked."
+      die "REFUSED — the passes of $DG_Q are full: $UNITS_LOOP_N diagnoses, the cap of $UNITS_LOOP_CAP. Nothing was written. The fixes of ${UNITS_DIAG%%$'\t'*} go ahead: bash ${HOOK_DIR}/session-poker.sh task-add --findings <record>; if the next reading fails, the person is asked."
       exit 1
     fi
     DG_ID="$(ruling_call "$PV_PLAN" - "$DG_TEXT" "question=$DG_Q" "missed=$DG_MISSED" ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} by=diagnosis)" \
       || exit "$?"
-    [ -z "$DG_PAST" ] || OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "waive:$DG_Q" diagnose >/dev/null 2>&1
     say "diagnose — $DG_ID recorded for $DG_Q, after $(clean "$UNITS_DIAG_REC") failed: each fix of its findings born from now carries it, the next review brief of $DG_Q holds it, and the release card lists it."
     exit 0
   }
 
-  # poker_loop_ask <plan> <repo> [<verb>] -> after units_loop_stop's 0, the question's waive ask at the cap: 0,
-  # POKER_LOOP_SAID and OWED_PROMPT while a round is open; 1 unread. When the person's answer stands, POKER_LOOP_SAID
-  # says so and <verb>, if named, is refused and the process exits 1: no fix and no diagnosis of the question is owed
-  # after that answer, so the run goes on.
-  # The person is asked when a failed reading of the question is newer than their last answer to its waive ask and no
-  # round taking another pass is open. An answer is a close by waive or diagnose another-pass, and it covers every reading
-  # registered before it, whichever reading its round named; an open round stands, its first text kept, until they
-  # answer it. The waive ask from before the cap takes no another pass, so the round at the cap replaces it.
+  # poker_loop_ask <plan> <repo> [<verb>] -> after units_loop_stop's 0, the review's one passes ask: 0, POKER_LOOP_SAID
+  # and OWED_PROMPT while it is open, its first text kept; 1 unread. A question waived since its last failed reading
+  # owes no fix and no diagnosis, so POKER_LOOP_SAID says so and <verb>, if named, is refused and the process exits 1.
   poker_loop_ask() {
-    local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" ev rs fs ds by said
+    local q="$UNITS_DIAG_Q" ev rs fs ds said
     OWED_PROMPT=""; POKER_LOOP_SAID=""
-    bionic_need owed.sh owed_open && bionic_need proof.sh proof_findings_standing && ev="$(reader_events "$1")" || return 1
-    by="$(printf '%s\n' "$ev" | awk -F'|' -v k="$k" -v q="$q" "$_LINE_FIELDS_AWK"'
-      line_kv("ev") == "proof" && line_kv("question") == q && line_kv("result") == "fail" { by = "" }
-      line_kv("ev") == "ask" && line_kv("key") == k && (line_kv("reply") == "waive" || line_kv("reply") == "diagnose") { by = line_kv("reply") }
-      END { print by }')"
-    if [ -n "$by" ]; then
-      if [ "$by" = waive ]; then POKER_LOOP_SAID="$q is waived: the person answered waive after $UNITS_DIAG_REC failed"
-      else POKER_LOOP_SAID="the person answered the waive ask of $q ($by) after $UNITS_DIAG_REC failed"; fi
-      POKER_LOOP_SAID="$POKER_LOOP_SAID, and is asked again only once a reading of $q fails after that answer."
+    if [ -n "$UNITS_LOOP_WAIVED" ]; then
+      POKER_LOOP_SAID="$q is waived: the person waived it after $UNITS_DIAG_REC failed, and is asked again only once a reading of $q fails after that."
       [ -n "${3:-}" ] || return 0
-      die "$3 refused — $POKER_LOOP_SAID No fix and no diagnosis of $q is owed after that answer, so nothing was written. Go on: bash ${HOOK_DIR}/session-poker.sh tick says what is next."
+      die "$3 refused — $POKER_LOOP_SAID No fix and no diagnosis of $q is owed after the waiver, so nothing was written. Go on: bash ${HOOK_DIR}/session-poker.sh tick says what is next."
       exit 1
     fi
-    if ! owed_answers_of "$k" "$1" "$2" 2>/dev/null | awk '$0 == "another pass" || /: another pass$/ { f = 1 } END { exit !f }'; then
-      rs="$(printf '%s\n' "$ev" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == q { printf " %s ", line_kv("evidence") }')"
-      fs="$(proof_findings_standing "$1" "$2" 2>/dev/null | awk -v rs="$rs" '{ r = $1; sub(/#[0-9]+$/, "", r) }
-        index(rs, " " r " ") && $5 != "fixed" { t = $0; sub(/^[^"]*"/, "", t); sub(/"$/, "", t); printf "%s%s %s %s %s", (n++ ? "; " : ""), $1, $2, $3, t }')"
-      ds="$(printf '%s\n' "$UNITS_LOOP" | awk -F'\t' 'NF { printf "%s%s (%s)", (n++ ? "; " : ""), $1, $4 }')"
-      OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$k" loop >/dev/null 2>&1
-      OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers "another pass;waive" "$k" "waiver: $q" \
-        "$q failed again at $UNITS_DIAG_REC, its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP). Diagnoses: ${ds:-none}. Open findings: ${fs:-none}. Another pass, or waive $q?" >/dev/null 2>&1
-    fi
-    owed_answers_of "$k" "$1" "$2" >/dev/null 2>&1 && OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers "another pass;waive" "$k" "waiver: $q" - >/dev/null 2>&1
-    said="$(OWED_ROOT="$2" OWED_PLAN="$1" owed_said "$k")" || said=""
-    POKER_LOOP_SAID="$q is past its cap: $UNITS_DIAG_REC failed with its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP, the cap of $UNITS_LOOP_PASSES).${said:+ $said}"
+    bionic_need owed.sh owed_open && bionic_need proof.sh proof_findings_standing && ev="$(reader_events "$1")" || return 1
+    rs="$(printf '%s\n' "$ev" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == q { printf " %s ", line_kv("evidence") }')"
+    fs="$(proof_findings_standing "$1" "$2" 2>/dev/null | awk -v rs="$rs" '{ r = $1; sub(/#[0-9]+$/, "", r) }
+      index(rs, " " r " ") && $5 != "fixed" { t = $0; sub(/^[^"]*"/, "", t); sub(/"$/, "", t); printf "%s%s %s %s %s", (n++ ? "; " : ""), $1, $2, $3, t }')"
+    ds="$(printf '%s\n' "$UNITS_LOOP" | awk -F'\t' 'NF { printf "%s%s (%s)", (n++ ? "; " : ""), $1, $4 }')"
+    OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers "passes <n>" budget:passes "passes of the review loop" \
+      "$q failed again at $UNITS_DIAG_REC, the review's passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP). Diagnoses: ${ds:-none}. Open findings: ${fs:-none}. More passes for every question of the review, or waive $q?" >/dev/null 2>&1
+    said="$(OWED_ROOT="$2" OWED_PLAN="$1" owed_said budget:passes)" || said=""
+    POKER_LOOP_SAID="The review's passes are spent: $UNITS_DIAG_REC failed past the cap of $UNITS_LOOP_CAP.${said:+ $said} The grant: bash ${HOOK_DIR}/session-poker.sh approve raise passes --to <n> --adds <minutes>, which asks; or the waiver: bash ${HOOK_DIR}/session-poker.sh waive $q --why '<reason>'."
   }
 
   # poker_finding_lines <record file> <record> [<fixes>] [<numbers>] -> `finding <record>#<n>: <S> <reach> <where> <title>`
@@ -1928,6 +1909,7 @@ RR_MATRIX
   # An ask's answers by its kind, `<answer>\t<what it does>` a line; a budget's is the raise of its allowance.
   rr_ask_answers() {  # <key>
     case "$1" in
+      budget:passes) printf 'raise\tapprove raise passes --to <n> --adds <minutes> grants every question n more passes, by its prompt, and this ask closes\n' ;;
       budget:?*)
         printf 'raise\tapprove raise overrun-%s --to <n> --adds <minutes> raises it, by its prompt, and this ask closes\n' "${1#budget:}"
         printf 'keep\tthe rule stands, and the row past it lands only once its change fits under it\n' ;;
@@ -2139,9 +2121,9 @@ RR_MATRIX
     # end and the replay line's `at=`; acts after the card count in landing-report, not here.
     RR_AT="$(iso_now)"
     RR_PROWS="$(owed_plan_rows "$PV_PLAN")" || RR_PROWS=""
-    RR_HH="$(run_calls "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_PROWS")" || poker_fold_unread "$RR_AGAIN"
+    RR_HH="$(run_calls "$PV_PLAN" "$PV_REPO" "$RR_AT")" || poker_fold_unread "$RR_AGAIN"
     # The tasks and criteria are the run's counts at the page's instant, the ones the entry and the pull request print.
-    RR_COUNTS="$(run_counts "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_PROWS" "$RR_HH")" || poker_fold_unread "$RR_AGAIN"
+    RR_COUNTS="$(run_counts "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_HH")" || poker_fold_unread "$RR_AGAIN"
     RR_TOTAL=0; RR_LANDED=0; RR_ACT=0; RR_ACW=0
     for line in ${RR_COUNTS%% · calls=*}; do
       case "$line" in tasks=*) RR_TOTAL="${line#*=}" ;; landed=*) RR_LANDED="${line#*=}" ;;
@@ -2494,7 +2476,7 @@ RR_AGAINST_EOF
       RR_REVIEWS="${RR_REVIEWS}$mk $q — $cnt$nm$why"$'\n'
     done
 
-    RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS" --no-rows)"
+    RR_SOFAR="$(sitrep_so_far "$PV_PLAN" --no-rows)"
     RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
 
     # The cap on tests and the copies, from the newest check proof's log; one at an earlier head says which.

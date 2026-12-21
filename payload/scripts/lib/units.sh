@@ -241,35 +241,31 @@ units_diagnosis() {
   UNITS_DIAG="$got"
 }
 
-# The failed passes of the loop one question takes before its next pass or its waiver is the person's. A pass of the
-# loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+# A pass of the loop is a diagnosis. Each question takes three, and every question as many more as the person's one
+# grant, the allowance passes, holds; past them its next pass or its waiver is the person's.
 UNITS_LOOP_PASSES=3
 # units_loop_stop <plan> <record|question> -> 0 when the passes are full (UNITS_LOOP_FULL) and the newest failed
-# confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*.
+# confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*;
+# UNITS_LOOP_WAIVED yes when a waiver of the question is newer than its last failed reading.
 units_loop_stop() {
-  local q g
-  UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""
+  local q
+  UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""; UNITS_LOOP_WAIVED=""
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
-  bionic_need reader.sh reader_events || return 2
+  bionic_need reader.sh reader_events && bionic_need plan-read.sh allowance_value || return 2
   q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
   [ -n "$q" ] || return 1
+  UNITS_LOOP_WAIVED="$(reader_events "$1")" || return 2
+  UNITS_LOOP_WAIVED="$(printf '%s\n' "$UNITS_LOOP_WAIVED" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("question") != q { next }
+    line_kv("ev") == "waiver" { w = "yes" } line_kv("ev") == "proof" && line_kv("result") == "fail" { w = "" } END { print w }')"
   units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
   UNITS_LOOP="$(set -o pipefail; diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
   [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
-  g="$(units_passes_granted "$1" "$q")" || return 2
-  UNITS_LOOP_CAP=$(( UNITS_LOOP_PASSES + g ))
+  allowance_value "$1" passes >/dev/null || return 2
+  UNITS_LOOP_CAP=$(( UNITS_LOOP_PASSES + ALLOWANCE_N ))
   [ "$UNITS_LOOP_N" -ge "$UNITS_LOOP_CAP" ] || return 1
   UNITS_LOOP_FULL=yes
   [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]
-}
-
-# units_passes_granted <plan> <question> -> the further passes the person granted the question. 2 unread.
-units_passes_granted() {
-  local g
-  bionic_need reader.sh reader_events && g="$(reader_events "$1")" || return 2
-  printf '%s\n' "$g" | awk -F'|' -v k="waive:$2" "$_LINE_FIELDS_AWK"'
-    line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }'
 }
 
 # A question is read in full twice, then over its fixes alone: a reading from the head of an earlier reading of the
@@ -291,8 +287,8 @@ units_full_reads() {
       if (f != "" && full(f) && !(h in C)) { c++; new = "yes" }
       print q "\t" c + 0 "\t" new }')" || return 2
   IFS=$'\t' read -r UNITS_FULL_Q UNITS_FULL UNITS_FULL_NEW <<< "$got"
-  got="$(units_passes_granted "$1" "$UNITS_FULL_Q")" || return 2
-  UNITS_FULL_CAP=$(( UNITS_FULL_READS + got ))
+  bionic_need plan-read.sh allowance_value && allowance_value "$1" passes >/dev/null || return 2
+  UNITS_FULL_CAP=$(( UNITS_FULL_READS + ALLOWANCE_N ))
 }
 
 units_section_sum() {
@@ -2473,27 +2469,46 @@ units_fix_forecast() {
   printf '%s' "$v"
 }
 
-# units_growth <plan> [<its units_rows>] -> `<id>\t<planned|added>\t<cause>` per row; rc 1 when no rows read. Added:
-# a row the kept approved text lacks (`owed_plan_rows`), else one whose first born event has a reason (a bare one is
-# start's birth of a planned row). Its cause: a regression's suite, else its section's `cause:`.
+# units_growth <plan> [<its units_rows>] -> `<id>\t<planned|added>\t<cause>\t<class>` per row; rc 1 when no rows read.
+# Added: unlike the kept approved text, named by an approved amendment, or born with a reason (start's bare birth is a
+# planned row's). Cause: a regression's suite, else the section's `cause:`. Class, the first that holds: review (born
+# of a finding, or a finding moved to fixed names it), break (a regression traced to its merge: landing@, break@),
+# red-run (other regressions), own (born own), ruled (an amendment added it), own.
 units_growth() {
-  local plan="${1:-}" rows born kept="" added=""
+  local plan="${1:-}" rows born kept="" added="" amend="" moved=""
   [ -n "$plan" ] && [ -r "$plan" ] || return 1
   rows="${2:-}"; [ -n "$rows" ] || rows="$(units_rows "$plan" 2>/dev/null)" || return 1
-  born="$(_units_born_firsts "$plan")" || return 1
+  born="$(_units_born_facts "$plan")" || return 1
   if bionic_need owed.sh owed_plan_rows && added="$(owed_plan_rows "$plan" 2>/dev/null)"; then kept=1; fi
-  printf '%s\n\034\n%s\n\034\n%s\n\034\n' "$rows" "$born" "$added" | awk -F'\t' -v kept="$kept" "$_PLAN_READ_FENCE$_PLAN_READ_SECTION"'
+  # Cancelled amendments too: each cancels the one before.
+  ! bionic_need line.sh line_record || ! bionic_need reader.sh reader_kinds \
+    || amend="$(reader_kinds "$(line_record "$plan")" approval 'line_kv("via") == "amend" { n = split(line_kv("added"), a, ","); for (i = 1; i <= n; i++) print a[i] }' 2>/dev/null)"
+  ! bionic_need proof.sh _proof_moved_fixed || moved="$(_proof_moved_fixed "$plan" 2>/dev/null)"
+  printf '%s\n\034\n%s\n\034\n%s\n\034\n%s\n\034\n%s\n\034\n' "$rows" "$born" "$added" "$amend" "$moved" \
+    | awk -F'\t' -v kept="$kept" "$_PLAN_READ_FENCE$_PLAN_READ_SECTION"'
     FILENAME == "-" && $0 == "\034" { part++; next }
     FILENAME == "-" && part == 0 { if ($1 != "" && !($1 in seen)) { seen[$1] = 1; ord[++n] = $1 }; next }
-    FILENAME == "-" && part == 1 { if ($1 != "") why[$1] = $2; next }
-    FILENAME == "-" { if (part == 2 && $2 == "added") add[$1] = 1; next }
+    FILENAME == "-" && part == 1 { if ($1 != "") { why[$1] = $2; of[$1] = $3 }; next }
+    FILENAME == "-" { if (part == 2 && $2 == "added" && kept) add[$1] = 1; else if (part == 3 && $1 != "") am[$1] = 1
+      else if (part == 4 && $1 != "") fix[$1] = 1; next }
     { sub(/\r$/, ""); f = fenced($0) }
     !f && /^#+[ \t]/ { h = heading($0); on = (h in seen) && !(h in read); if (on) read[h] = 1; cur = h; next }
     on && !(cur in cause) && index($0, "cause:") == 1 { v = substr($0, 7); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/\t/, " ", v); cause[cur] = v }
-    END { for (i = 1; i <= n; i++) { id = ord[i]
-      a = kept ? (id in add) : (id in why && why[id] != "")
-      c = (why[id] ~ /^regression /) ? why[id] : cause[id]
-      if (a) printf "%s\tadded\t%s\n", id, c; else printf "%s\tplanned\t\n", id } }' - "$plan"
+    END { for (i = 1; i <= n; i++) { id = ord[i]; w = why[id]
+      if (!((id in add) || (id in am) || w != "")) { printf "%s\tplanned\t\t\n", id; continue }
+      k = (w ~ /^review / || (id in fix)) ? "review" : (w ~ /^regression /) ? (of[id] ~ /^(break|landing)@/ ? "break" : "red-run") \
+        : (w != "own" && (id in am)) ? "ruled" : "own"
+      printf "%s\tadded\t%s\t%s\n", id, (w ~ /^regression /) ? w : cause[id], k } }' - "$plan"
+}
+
+# units_growth_said < `units_growth` -> one line of the tasks planned, now and added by class; then `<id> · <cause>`
+# per own task, the cause up to its first ` · `.
+units_growth_said() {
+  awk -F'\t' '
+    NF < 2 { next } { n++ } $2 == "planned" { p++; next } { c[$4]++ }
+    $4 == "own" { v = $3; sub(/ · .*/, "", v); o = o $1 " · " (v == "" ? "no cause recorded" : v) "\n" }
+    END { printf "%d planned, %d now; added: %d for a review finding, %d for a red whole run, %d for a break a merge let through, %d for a design change the person ruled, %d on the orchestrator'"'"'s own call\n%s",
+      p, n, c["review"], c["red-run"], c["break"], c["ruled"], c["own"], o }'
 }
 
 _units_born_firsts() { _units_born_derive _units_born_firsts "${1:-}" _units_born_firsts_made; }

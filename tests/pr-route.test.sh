@@ -17,6 +17,8 @@
 #             The Testing line names the whole run that stands for the release head, with the landings since, or says none is
 #             recorded; an older commit's run is not the release's. A decision record whose header states no status
 #             shows the one its body states.
+#   §CAUSES   pr-facts' Testing states the tasks landed, then the planned, the now and each added task under its five
+#             causes, and lists each own task with its cause; release-note's block states the same line and tasks.
 #   §TEMPLATE with `pr-template:` naming a template, the body is its headings in order, read outside fences, or from
 #             the first fenced block that holds one, the path read from the person's home under `~/`; the tool fills
 #             its Proof from the facts, as rows when it shows a table; a summary heading outside its set, a Proof
@@ -286,9 +288,9 @@ expect_eq "BD-5 …Known limits the deferral's sentence, Decision records the ru
 expect_eq "BD-5b …a record with no status in its header shows the one its body states, by heading, bold line or plain line; one stating none says so" \
   "- ADR-001 · accepted · the run's own|- ADR-003 · Accepted · a status heading|- ADR-004 · Proposed · a bold status line|- ADR-005 · SUPERSEDED by a later record · a plain status line|- ADR-006 · (no status) · none stated" \
   "$(bd_part 'Decision records' | paste -sd'|' -)"
-BD_TASKS="$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ of [0-9]+ tasks landed: ')"
+BD_TASKS="$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ of [0-9]+ tasks landed; ')"
 expect_eq "BD-4b AC-25.1 …Testing names the tasks landed of the plan's rows, the planned and the added, then the full runs and the calls" \
-  "- 0 of $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') tasks landed: $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') planned, 0 added.|- 1 full run.|- The orchestrator's calls: none." \
+  "- 0 of $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') tasks landed; $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') planned, $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 0 for a design change the person ruled, 0 on the orchestrator's own call.|- 1 full run.|- The orchestrator's calls: none." \
   "$BD_TASKS|$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ full runs?\.$')|$(bd_part Testing | /usr/bin/grep "^- The orchestrator's calls")"
 prr_case body-true; BT_S="$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_capture; prr_approve "$(prr_head)"
 prr_put proof_waiver_event ac=AC-1.1 by=fixture "said=I waive AC-1.1"
@@ -330,6 +332,30 @@ expect_eq "BD-H3 a landing of code its suites did not prove past it: no run stan
 prr_put proof_event kind=regression "head=$BH_G" evidence=record/wave-x/reg.log
 expect_eq "BD-H4 a regression proof at the head with no verdicts: it says the proof's result" \
   "- The whole regression at $(bh_c "$BH_G"): its proof passed, no suite verdicts recorded." "$(bh_line)"
+
+section "§CAUSES: the pull request's facts and the release note state the tasks planned, the tasks now and each added task under its cause, and list each own task with its cause"
+# fails-when: the line prints planned and added alone, a break a merge let through or a ruled row is counted as the
+# orchestrator's own, the release note's line differs from the request's, or an own task with no cause is not listed.
+prr_case causes
+awk '{ print } /^\| T2 \|/ { for (i = 3; i <= 8; i++) printf "| T%d | 4 | build | added row %d | — | 10 | REQ-1 | payload/scripts/lib/english.sh | — |\n", i, i }' "$P" > "$P.n" && mv "$P.n" "$P"
+printf '\n## T7 — added row 7\n\ncause: the reader drops a row · belongs: lib/x.sh\n' >> "$P"
+cs_born() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/units.sh" && units_born_event "$2" "${@:3}"' _ "$PRR_LIB" "$P" "$@"; }
+cs_born T3 'review S2 on' record/wave-x/critic.md#1; cs_born T4 'regression c.test.sh' run@0123456789ab
+cs_born T5 'regression d.test.sh' break@0123456789ab; cs_born T7 own; cs_born T8 own
+prr_put proof_approval_event step3 by=fixture said=approved via=amend added=T6
+door_run "$R" bash "$DOOR_POKER" pr-facts; CS_FACTS="$DOOR_OUT"; CS_RC="$DOOR_RC"
+CS_LINE="2 planned, 8 now; added: 1 for a review finding, 1 for a red whole run, 1 for a break a merge let through, 1 for a design change the person ruled, 2 on the orchestrator's own call"
+CS_T="$(printf '%s\n' "$CS_FACTS" | sed -n '/^## Testing$/,/^## Review$/p')"
+expect_eq "CS-0 precondition: pr-facts exits 0 over the eight rows, and Testing holds one line of tasks landed" "0|1" \
+  "$CS_RC|$(printf '%s\n' "$CS_T" | /usr/bin/grep -c 'tasks landed')"
+expect_eq "CS-1 AC-16.4 Testing states the tasks landed, then the planned, the now and each added task under its cause" \
+  "- 0 of 8 tasks landed; $CS_LINE." "$(printf '%s\n' "$CS_T" | /usr/bin/grep 'tasks landed')"
+expect_eq "CS-2 AC-7.2 …and lists each own task with its cause, the one with none said so" \
+  "- Own task T7 · the reader drops a row.|- Own task T8 · no cause recorded." "$(printf '%s\n' "$CS_T" | /usr/bin/grep '^- Own task' | paste -sd'|' -)"
+door_run "$R" bash "$DOOR_POKER" release-note "$P"
+expect_eq "CS-3 AC-16.4 the release note's block states the same line and the same own tasks" \
+  "0|tasks: $CS_LINE|own: T7 · the reader drops a row|own: T8 · no cause recorded" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -e '^tasks: ' -e '^own: ' | paste -sd'|' -)"
 
 section "§TEMPLATE: a template the project names sets the request's headings, and the tool fills its Proof from the facts (AC-26.1, AC-26.3)"
 # fails-when: publish ignores `pr-template:` and opens the seven fixed sections; the headings are read from the wrong

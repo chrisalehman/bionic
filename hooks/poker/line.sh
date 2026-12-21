@@ -787,9 +787,8 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 
 # The request's body is seven sections in order. Summary, What changed and Upgrade notes are the orchestrator's, in
 # `pr-summary.md` beside the run's log; Testing, Review, Known limits and Decision records are printed by `pr-facts`:
-#   Testing           the whole regression that stands for the head (`proof_stands`: its landings since, its suites
-#                     green of those it ran), or none, then the run's counts (`run_counts`): its tasks landed, its full
-#                     runs, its criteria met with the waived apart, and the orchestrator's calls by sort
+#   Testing           the whole regression standing for the head (`proof_stands`), or none; the tasks landed and by
+#                     cause with the own ones (`units_growth_said`); the run's counts (`run_counts`)
 #   Review            each question's newest review proof or waiver
 #   Known limits      each carried finding's stated sentence (`known_limits_part`)
 #   Decision records  each ADR whose `wave:` is the run's (`decisions_all`)
@@ -803,7 +802,7 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 PR_WRITTEN='Summary|What changed|Upgrade notes'
 PR_KL_NONE='- None deferred.'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
-  local plan="$1" vd rv kl slug adr rc t c st sst sf sn counts
+  local plan="$1" vd rv kl slug adr rc t c st sst sf sn counts said
   { _line_load_proof && _proof_reader_load; } >/dev/null 2>&1 || return 2
   vd="$(reader_q_log "$plan" --ev verdict 2>/dev/null)"; rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
     || return 2
@@ -811,6 +810,7 @@ pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothi
   [ "$?" -ne 2 ] || return 2
   st="$(proof_stands "$plan" "$3" 2>/dev/null)" || return 2
   counts="$(run_counts "$plan" "$3")" || return 2
+  said="$(units_growth "$plan" 2>/dev/null | units_growth_said)"
   IFS=$'\t' read -r sst sf sn _ <<PR_STANDS
 $st
 PR_STANDS
@@ -824,9 +824,11 @@ PR_STANDS
               else printf "its proof %s, no suite verdicts recorded.\n", (st == "red" ? "failed" : "passed") }')" ;;
     *) t="- No whole regression is recorded for this head." ;;
   esac
-  t="$t"$'\n'"$(printf '%s\n' "$counts" | awk '
+  t="$t"$'\n'"$(printf '%s\n' "$counts" | SAID="$said" awk '
     { for (i = 2; i <= NF; i++) if (split($i, kv, "=") == 2) { if (k) c = c (c == "" ? "" : ", ") kv[2] " " kv[1]; else v[kv[1]] = kv[2]; k = k || kv[1] == "calls" } }
-    END { printf "- %d of %d tasks landed: %d planned, %d added.\n", v["landed"], v["tasks"], v["planned"], v["added"]
+    END { n = split(ENVIRON["SAID"], S, "\n")
+          printf "- %d of %d tasks landed; %s.\n", v["landed"], v["tasks"], S[1]
+          for (i = 2; i <= n; i++) if (S[i] != "") printf "- Own task %s.\n", S[i]
           printf "- %d %s.\n", v["full-runs"], (v["full-runs"] == 1 ? "full run" : "full runs")
           if (v["criteria"]) printf "- %d of %d criteria met, %d waived.\n", v["met"], v["criteria"], v["waived"]
           printf "- The orchestrator'"'"'s calls: %s.", (c == "" ? "none" : c) }')"
@@ -1055,7 +1057,8 @@ poker_verb_known_limits_part() {
 }
 
 # release-note [--at <commit>] [--on <instant>] [<plan>] prints the entry's `### The landing numbers` block: one line
-# naming the head and the instant, then `landing_report`'s line and rows and `run_counts`'s line in a fence, folded over
+# naming the head and the instant, then `landing_report`'s line and rows, `run_counts`'s and `units_growth_said`'s lines
+# in a fence, folded over
 # the lines written at or before the instant (a line with none is kept), so a block renders the same whenever it is
 # rendered again; from release 2.13.0 the fence ends with `release_figures`'s lines. The
 # head is the working branch's (`proof_branch_head`), else the checkout's, or --at's; the instant now, or --on's. The
@@ -1111,6 +1114,7 @@ poker_verb_known_limits_part() {
       die "REFUSED — the run's counts cannot be folded from its facts, so no block is printed. Run again: bash ${HOOK_DIR}/session-poker.sh release-note $plan --at $head --on $on"
       exit 2
     fi
+    counts="$counts"$'\n'"$(units_growth "$plan" 2>/dev/null | units_growth_said | awk 'NR == 1 { print "tasks: " $0; next } { print "own: " $0 }')"
     figs=""
     ver="$(plan_frontmatter_get "$plan" release 2>/dev/null)"
     if [ -n "$ver" ] && bionic_need detect.sh version_compare && [ "$(version_compare "$ver" 2.13.0)" != lag ]; then
