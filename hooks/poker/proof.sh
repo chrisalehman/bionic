@@ -126,12 +126,11 @@ waive_owed_findings() {  # [<readings, review_readings' answer read before the w
   return 0
 }
 
-# proof_owed <open|close|answer|said> <key> <title, closer or answer> [<reply or event>] -> 0, prints nothing but
-# `said`'s line: the item moved on the register of PV_PLAN's run, whichever session runs the verb. `open` takes owed_open's operands.
+# proof_owed <open|close|answer> <key> <title, closer or answer> [<reply or event>] -> always 0, prints nothing: the
+# item moved on the register of PV_PLAN's run, whichever session runs the verb. `open` takes owed_open's operands.
 proof_owed() {
   declare -F owed_open >/dev/null 2>&1 || return 0
   case "$1" in
-    said)   OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_said "$2"; return ;;
     open)   shift; OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$@" >/dev/null 2>&1 ;;
     close)  OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$2" "$3" >/dev/null 2>&1 ;;
     answer) declare -F owed_answer >/dev/null 2>&1 && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_answer "$2" "$3" "${4:-}" >/dev/null 2>&1 ;;
