@@ -370,7 +370,8 @@ POKE_BOUND="$VT_BOUND_WAS"
 section "§FOLLOWER-ONLY: the tick starts the follower once and names no planned run; regression-run prints the follower's state and starts nothing"
 # fails-when: the tick starts no follower at a head past the proof, or a second tick starts a second (DUE-1, DUE-1b);
 # the tick names a run due for a row (RR-0); regression-run runs the suite, writes a run line or opens a whole request
-# (RR-1), or takes one of the modes a whole run was once started by (RR-2).
+# (RR-1), or takes one of the modes a whole run was once started by (RR-2); ten past a running follower raise no
+# OVERDUE, or nine do, or every pass tells it, or the words drop its age or count (OD-1 to OD-4).
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 st_world starter
 expect_eq "DUE-0 precondition: the plan holds a regression proof at H0 (proof-add exit 0)" "0|$ST_H0" "$RC|$(s46_last "$PST" regression)"
@@ -396,8 +397,6 @@ forget_digest "$RST"; poke "$RST" tick
 expect_eq "DUE-1b AC-2.1 …and a second tick starts none: the one follower lives, and no start line, no object, no whole request, no run line" \
   "$ST_FW|yes|||no|$ST_RUNS0" \
   "$(st_follower)|$(st_following && echo yes)|$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_open && echo yes || echo no)|$(st_runs)"
-# fails-when: ten versions past a running follower raise no OVERDUE, or nine do, or every pass tells it; the words drop
-# the age or the count. The clock is pinned three hours past the run's start.
 st_over() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: OVERDUE '; }
 st_said_at() { BIONIC_NOW_EPOCH="$ST_NOW" bash -c '. "$1/payload/scripts/lib/follow.sh" && follow_said "$2" "$3"' _ "$BIONIC_SCRIPTS_DIR" "$PST" "$RST" 2>/dev/null; }
 ST_NOW="$(( $(stat -c %Y "$ST_DIR/follow.lock/head" 2>/dev/null || stat -f %m "$ST_DIR/follow.lock/head") + 10800 ))"
