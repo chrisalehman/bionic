@@ -1568,7 +1568,7 @@ _line_resumed() {  # -> 0 when this process is the check `_line_one_head` starte
 # line and the dispatch wall's match of that line read it from here.
 line_quick_words() {  # [<plan>]
   local w
-  if bionic_need run.sh plan_regression_clause; then w="$(plan_regression_clause "$(plan_regression_at "${1:-}")")"
+  if bionic_need run.sh plan_regression_clause; then w="$(plan_regression_clause "$(plan_regression_at "${1:-}")" "$(plan_read_root "${1:-}")")"
   else w="$(bionic_unread "when the whole suite runs")"; fi
   printf 'on the quick checks alone: %s\n' "$w"
 }

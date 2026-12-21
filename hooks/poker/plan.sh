@@ -2437,10 +2437,11 @@ RR_AGAINST_EOF
 
     # The regression is `proof_whole_text`'s line: green at a green run, or in its place when no red stands.
     RR_TREG="$RR_WHOLE"
+    if bionic_need follow.sh follow_run_words; then RR_RUN="$(follow_run_words "$PV_REPO")"; else RR_RUN="$(bionic_unread "the whole run's command")"; fi
     case "$RR_TREG" in
-      *" not since"*) RR_TREG="✖️ whole suite: $RR_TREG" ;;
-      "green at "*|"no whole run at "*) RR_TREG="✅ whole suite: $RR_TREG" ;;
-      *) RR_TREG="✖️ whole suite: ${RR_TREG:-none}" ;;
+      *" not since"*) RR_TREG="✖️ $RR_RUN: $RR_TREG" ;;
+      "green at "*|"no whole run at "*) RR_TREG="✅ $RR_RUN: $RR_TREG" ;;
+      *) RR_TREG="✖️ $RR_RUN: ${RR_TREG:-none}" ;;
     esac
     [ -z "$RR_REDS" ] || RR_TREG="$RR_TREG · $(proof_owed_needs "$RR_REDS")"
     # Under it, what proves the head (`proof_head`), its state being the line above's.
