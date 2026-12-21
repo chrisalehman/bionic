@@ -147,9 +147,6 @@ Fix: leave 'canonical_sdlc_version: 15' as it stands, and write the change in th
     policy-word)  # <fix-policy> <the word that is no rating> <vocabulary>
       _write_gate_frame "a fix-policy word is no rating" "${3// /,}" \
         "invalid fix-policy: '$1' — '$2' is no rating; allowed, comma-joined: $3" ;;
-    bad-cap)  # <fix-cap>
-      _write_gate_frame "that fix-cap is no count" "a whole number, or a percent" \
-        "invalid fix-cap: '$1' — allowed: a whole number (2) or a percent of the plan's ## Tasks rows (10%)" ;;
     bad-walk)  # <walk>
       _write_gate_frame "that walk is not required or exempt" "use required or exempt" \
         "invalid walk: '$1' — allowed: required|exempt" ;;
@@ -252,13 +249,13 @@ Fix: group the REQs under three to six '## <theme>' sections, each opening on on
   esac
 }
 
-# write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> <has cap> <cap> [<regression>]
+# write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> [<regression>]
 #     The header refusals, in this order: a declared `mode:`; the triple missing, then outside its sets; a
-#     present review-cadence:, fix-policy: or fix-cap: outside lib/run.sh's vocabulary; a walk: or regression: not
+#     present review-cadence: or fix-policy: outside lib/run.sh's vocabulary; a walk: or regression: not
 #     its words. rc 0 with WG_FAULT the refusal key and its facts, for write_gate_refuse; rc 1 and WG_FAULT empty when
 #     the header holds none.
 write_gate_header_fault() {
-  local mode="$1" intent="$2" rigor="$3" scale="$4" walk="$5" cad="$7" pol="$9" cap="${11}" reg="${12:-}" set bad w
+  local mode="$1" intent="$2" rigor="$3" scale="$4" walk="$5" cad="$7" pol="$9" reg="${10:-}" set bad w
   WG_FAULT=()
   [ -z "$mode" ] || { WG_FAULT=(mode); return 0; }
   [ -n "$intent" ] || { WG_FAULT=(no-intent); return 0; }
@@ -277,9 +274,6 @@ write_gate_header_fault() {
     elif [ -z "${pol//[[:space:]]/}" ]; then WG_FAULT=(policy-empty "$FIX_POLICY_VOCAB"); return 0
     else WG_FAULT=(policy-word "$pol" "$bad" "$FIX_POLICY_VOCAB"); return 0
     fi
-  fi
-  if [ "${10}" = 1 ]; then
-    { [ -n "$cap" ] && fix_cap_render "$cap" "$rigor" 0 >/dev/null; } || { WG_FAULT=(bad-cap "$cap"); return 0; }
   fi
   case "$walk" in
     ''|required|exempt) ;;

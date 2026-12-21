@@ -1760,7 +1760,7 @@ units_columns() {
 # and the commit check ask one question. `criteria` asks the criteria's faults alone.
 units_runnable() {
   local plan="${1:-}" only="${2:-}" out="" v id kind task files art qs owed n first k r p
-  bionic_need run.sh fix_cap_render && bionic_need scale.sh scale_tier_awk && bionic_need brief.sh brief_contract \
+  bionic_need run.sh plan_frontmatter_get && bionic_need scale.sh scale_tier_awk && bionic_need brief.sh brief_contract \
     && bionic_need proof.sh facts_owed || { printf '%s, so whether it can run is not known\n' "$(bionic_unloaded "the readers of a plan")"; return 2; }
   case "$only" in ''|criteria) out="$(plan_read_criteria "$plan" 2>/dev/null | awk -F'\t' "$(scale_tier_awk)$_PLAN_CELL_AWK"'
     { c = cell("criterion"); if (c == "" || seen[c]++) next; n++; t = cell("test-type"); f = cell("fails-when"); gsub(/^[ \t]+|[ \t]+$/, "", f)
@@ -1770,9 +1770,6 @@ units_runnable() {
   if [ -z "$only" ]; then
     [ "$(plan_frontmatter_get "$plan" walk)" != required ] || plan_walk_rows "$plan" >/dev/null \
       || out="$out"$'\n'"the plan reads walk: required and holds no task of the kind walk: add the walk as a task whose kind is walk, its record its artifact, or set walk: exempt at Step 0"
-    v="$(plan_frontmatter_get "$plan" fix-cap)"
-    fix_cap_render "$v" "$(plan_frontmatter_get "$plan" rigor)" 0 >/dev/null \
-      || out="$out"$'\n'"fix-cap: reads \"$v\" under rigor: $(plan_frontmatter_get "$plan" rigor), which gives no cap: write a whole number or a percent of the rows (fix-cap: 10%)"
   fi
   [ -z "$only" ] || { out="${out#$'\n'}"; [ -z "$out" ] || { printf '%s\n' "$out"; return 1; }; return 0; }
   v="$(_units_table "$plan")"; v="${v#*$'\n'}"
@@ -2405,13 +2402,6 @@ units_returns() {
   done
 }
 
-_units_born_scan() {
-  local out
-  out="$(_units_born_rows "${1:-}" 9)" || return 1
-  [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' "$_UNITS_REVIEW_AWK"'
-    $2 == "own" { r = "own" } $2 ~ /^regression / { r = "regression" } r != "" { printf "%s\t%s\t%s\t%s\n", $1, r, $5, ($3 != "" ? "of=" $3 : "") ($4 != "" ? " promoted" : "") }'
-}
-
 # _units_born_rows <plan> <column> -> `_units_born_facts`' lines, the row's <column> of `units_rows` fifth.
 _units_born_rows() {
   local plan="${1:-}" born rows
@@ -2432,41 +2422,6 @@ units_fix_policy() {
   local v
   declare -F fix_policy_covers >/dev/null 2>&1 || return 1
   if v="$(plan_read_header "${1:-}" fix-policy)"; then printf '%s' "${v#*=}"; else printf '%s' "$FIX_POLICY_DEFAULT"; fi
-}
-
-# units_born_class <plan> <policy> <S<n> <reach>|own|regression> <marker words> [<row id>] -> `exempt` for an `own` row
-# whose Files are all prose, and for a rating inside <policy> whose every ` of=` finding is in this plan's own record
-# directory (a defect its own review may raise unasked); else `counted`, as are `regression`, ` promoted` and every row
-# when lib/run.sh is not loaded.
-units_born_class() {
-  local plan="${1:-}" pol="${2:-}" rating="${3:-}" words=" ${4:-} " row="${5:-}" own ids id
-  [ "$rating" != own ] || ! _units_prose_row "$plan" "$row" || { echo exempt; return 0; }
-  case "$rating:$words" in own:*|regression:*|*" promoted "*) echo counted; return 0 ;; esac
-  if ! declare -F fix_policy_covers >/dev/null 2>&1 || ! fix_policy_covers "$pol" "${rating% *}" "${rating#* }"; then
-    echo counted; return 0
-  fi
-  bionic_need reader.sh reader_slug && own="record/$(reader_slug "$plan")/" || { echo counted; return 0; }
-  ids=""
-  case "$words" in *" of="*) ids="${words#* of=}"; ids="${ids%% *}" ;; esac
-  for id in $(printf '%s' "$ids" | tr ',' ' '); do
-    case "${id%#*}" in "$own"*) : ;; *) echo counted; return 0 ;; esac
-  done
-  echo exempt
-}
-
-# _units_prose_row <plan> <row id> -> 0 when the row names a path and every path it names is prose by lib/prose.sh:
-# its cell in the plan plus each file an amend added to it, read at each ask.
-_units_prose_row() {
-  local plan="${1:-}" row="${2:-}" tree cell hands
-  [ -n "$row" ] && tree="$(git -C "${plan%/*}" rev-parse --show-toplevel 2>/dev/null)" || return 1
-  bionic_need prose.sh prose_list && bionic_need prose.sh prose_path || return 1
-  cell="$(units_rows "$plan" 2>/dev/null)" || return 1
-  cell="$(printf '%s\n' "$cell" | awk -F'\t' -v r="$row" '$1 == r { print $9; exit }')"
-  bionic_need proof.sh _proof_ask && bionic_need reader.sh reader_q_hands || return 1
-  hands="$(_proof_ask "$plan" reader_q_hands "$plan")" || return 1
-  hands="$(printf '%s\n' "$hands" | awk -F'|' -v r="$row" "$_READER_AWK"'
-    line_kv("what") == "amend" && line_kv("row") == r && substr(line_kv("files"), 1, 1) == "+" { print substr(line_kv("files"), 2) }')"
-  _units_cell_prose "$(prose_list "$tree" 2>/dev/null)" "$cell${hands:+, $hands}"
 }
 
 # _units_cell_prose <prose list> <Files cell> -> 0 when the cell names a path and every path it names is prose.
@@ -2491,22 +2446,6 @@ _units_prose_ids() {
   done <<< "$(printf '%s\n' "$2" | awk -F'\t' '{ print $1 "\037" $9 }')"
 }
 
-# units_born_counted <plan> -> `<id>\t<S<n> <reach>|own|regression>\t<exempt|counted>` per born row, in its order; exit 1
-# when the plan or its policy cannot be read. `task-add --born` refuses a counted row at fix-cap:.
-units_born_counted() {
-  local plan="${1:-}" pol out id r words
-  out="$(_units_born_scan "$plan")" || return 1
-  pol="$(units_fix_policy "$plan")" || return 1
-  [ -n "$out" ] || return 0
-  # Joined on \037: a tab is IFS white space to read, so an empty Files cell would shift the words.
-  while IFS=$'\037' read -r id r words; do
-    [ -n "$id" ] || continue
-    printf '%s\t%s\t%s\n' "$id" "$r" "$(units_born_class "$plan" "$pol" "$r" "$words" "$id")"
-  done <<UNITS_BORN_COUNTED
-$(printf '%s\n' "$out" | awk -F'\t' '{ printf "%s\037%s\037%s\n", $1, $2, $4 }')
-UNITS_BORN_COUNTED
-}
-
 # units_born_findings <plan> -> `<id>\t<status>\t<record>#<n>` per finding a review-born row's born event names;
 # nothing, exit 0, with none; 1 when the plan cannot be read.
 units_born_findings() {
@@ -2525,22 +2464,6 @@ _units_born_findings_made() {
   [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' "$_UNITS_REVIEW_AWK"'
     r != "" && $3 != "" { n = split($3, ids, ","); for (i = 1; i <= n; i++) if (ids[i] ~ /^[^#]+#[1-9][0-9]*$/) printf "%s\t%s\t%s\n", $1, $5, ids[i] }'
 }
-
-# units_fix_cap <plan> -> the fix cap; rc lib/plan-read.sh `allowance_value`'s.
-units_fix_cap() {
-  declare -F fix_cap_render >/dev/null 2>&1 && bionic_need plan-read.sh allowance_value || return 1
-  allowance_value "${1:-}" fix-cap >/dev/null || return
-  printf '%s\n' "$ALLOWANCE_N"
-}
-# units_fix_cap_of <plan> <text> -> <text>'s `fix-cap:` over the plan's rows (lib/run.sh `fix_cap_render`).
-units_fix_cap_of() {
-  local n
-  declare -F fix_cap_render >/dev/null 2>&1 && declare -F plan_frontmatter_get >/dev/null 2>&1 || return 1
-  [ -r "${1:-}" ] && [ -r "${2:-}" ] || return 1
-  n="$(units_rows "$1" 2>/dev/null | awk -F'\t' '$1 != "" { n++ } END { print n + 0 }')"
-  fix_cap_render "$(plan_frontmatter_get "$2" fix-cap)" "$(plan_frontmatter_get "$2" rigor)" "$n"
-}
-
 
 units_fix_forecast() {
   local v

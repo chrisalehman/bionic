@@ -2,7 +2,7 @@
 # tests/notify.test.sh — THE PERSON'S LEDGER AND THE ONE SENDER.
 # The person's ledger (payload/scripts/lib/owed.sh, `.bionic/tmp/owed-<session>.state`) is written by the sources that
 # leave the person a decision (the Step cards, the tick's GATE) and closed by the verbs that record the answer; one sender
-# (payload/scripts/lib/notify.sh) is called by the Stop and the tick once per open item.
+# (payload/scripts/lib/notify.sh) is called by the watcher's pass and the tick once per open item, never by the turn end.
 # `curl` is a stub on PATH that counts its calls and records each one's title and body; HOME and CLAUDE_CONFIG_DIR are
 # scratch and the session id is the fixture's, so no real channel file, cron.env or live store is touched. Fixtures are
 # built from the shapes the shipped code writes; the channel file and cron.env are synthesized to the shape the brief names.
@@ -18,6 +18,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+. "$(dirname "$0")/lib/notify-channel.sh"
 . "$(dirname "$0")/lib/newest-bash.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "notify: jq absent — suite cannot run"; exit 1; }
@@ -50,7 +51,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 printf 'url=%s|title=%s|body=%s|prio=%s\n' "$url" "$title" "$(printf '%s' "$body" | tr '\n' ' ')" "$prio" >> "$NT_CALLS"
-# NT_CURL_KILL=1: the caller is killed mid-send, after this call is recorded (the Stop's ten seconds).
+# NT_CURL_KILL=1: the caller is killed mid-send, after this call is recorded.
 [ -z "${NT_CURL_KILL:-}" ] || kill -9 "$PPID"
 exit "${NT_CURL_RC:-0}"
 STUB
@@ -60,13 +61,6 @@ export NT_CURL_RC=0
 
 nt_calls() { /usr/bin/grep -c '^url=' "$NT_CALLS" 2>/dev/null | tr -d ' ' || true; }
 nt_last()  { tail -1 "$NT_CALLS" 2>/dev/null; }
-
-channel_on() {
-  mkdir -p "$1/bionic"
-  printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\ntitle-prefix=bionic-fixture\n' > "$1/bionic/notify"
-  printf '# fixture cron env\nexport BIONIC_NTFY_TOPIC=fixture-topic-123\n' > "$1/cron.env"
-}
-channel_off() { rm -f "$1/bionic/notify"; }
 
 # nt_owed <repo> <function> [args...] -> the shipped owed.sh's answer in that repo for the fixture session, run as a hook runs it.
 NT_BASH="$(ht_newest_bash)"
@@ -86,6 +80,9 @@ nt_stop() {
     <<< "$payload" 2>"$TMPROOT/stop.err")
   NT_RC=$?
 }
+
+# nt_pass <repo> -> RC: one pass of the watcher, `session-poker.sh tick --watch`, the one sender of the person's asks.
+nt_pass() { poke "$1" tick --watch; }
 
 nt_card() {
   local repo="$1"; shift
@@ -222,7 +219,10 @@ expect_eq "N1d …and it is unsent" "approve:step1" "$(nt_owed "$RO" owed_unsent
 expect_eq "N1e rendering a card sends nothing by itself" "0" "$(nt_calls)"
 
 nt_stop "$RO"
-expect_eq "N2 AC-2.2 the Stop that ends the blocked turn sends exactly one notification" "1" "$(nt_calls)"
+expect_eq "N2 the Stop that ends the blocked turn sends nothing: a turn end never sends" "0" "$(nt_calls)"
+expect_eq "N2-0 …and leaves the item unsent" "approve:step1" "$(nt_owed "$RO" owed_unsent)"
+nt_pass "$RO"
+expect_eq "N2a AC-2.2 the watcher's pass after it sends exactly one notification" "1" "$(nt_calls)"
 expect_contains "N2b …to the topic named in cron.env, never stored in the channel file" \
   "url=https://ntfy.sh/fixture-topic-123|" "$(nt_last)"
 expect_contains "N2c …under the declared title prefix" "|title=bionic-fixture " "$(nt_last)"
@@ -231,23 +231,23 @@ expect_eq "N2d …and the item is marked sent: nothing is unsent" "" "$(nt_owed 
 expect_contains "N2e …while it stays open (the block is unresolved)" "approve:step1" "$(nt_owed "$RO" owed_list | cut -f1)"
 expect_regex "N2f the bound session's store is its run's log under record/" \
   '/\.bionic/docs/record/wave-01-fixture/run\.log$' "$(nt_owed "$RO" owed_file)"
-expect_contains "N2g …where the Stop stamped the item it sent" "|key=approve:step1|state=open|sent=20" \
+expect_contains "N2g …where the pass stamped the item it sent" "|key=approve:step1|state=open|sent=20" \
   "$(nt_owed "$RO" owed_lines)"
 
-nt_stop "$RO"
-expect_eq "N3 AC-2.2 a later turn on the same unresolved block sends nothing" "1" "$(nt_calls)"
+nt_stop "$RO"; nt_pass "$RO"
+expect_eq "N3 AC-2.2 a later turn and pass on the same unresolved block send nothing" "1" "$(nt_calls)"
 nt_card_at "$RO" 1 step1 "$(nt_req "$RO")"
-nt_stop "$RO"
+nt_pass "$RO"
 expect_eq "N3a …nor does the same card rendered again (the open is idempotent per key)" "1" "$(nt_calls)"
-nt_stop "$RO" Stop true
-expect_eq "N3b …nor a re-entry Stop" "1" "$(nt_calls)"
+nt_stop "$RO" Stop true; nt_pass "$RO"
+expect_eq "N3b …nor a re-entry Stop and the pass after it" "1" "$(nt_calls)"
 
 nt_owed "$RO" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
 expect_eq "N4 a second open key is unsent" "approve:release" "$(nt_owed "$RO" owed_unsent)"
-nt_stop "$RO" SubagentStop
-expect_eq "N4a a subagent's stop is not the person's turn end: it sends nothing" "1" "$(nt_calls)"
-nt_stop "$RO"
-expect_eq "N4b the next Stop sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
+nt_stop "$RO" SubagentStop; nt_stop "$RO"
+expect_eq "N4a an agent's stop and the person's turn end send nothing" "1" "$(nt_calls)"
+nt_pass "$RO"
+expect_eq "N4b the next pass sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
 expect_contains "N4c …with its own line, its answer named since the card's open ask takes the bare one" "body=Approve release? Reply \"release: approved\"." "$(nt_last)"
 
 nt_card_at "$RO" 2 step2 "$(nt_spec "$RO")"
@@ -255,9 +255,9 @@ expect_eq "N6 the Step-2 card renders (exit 0)" "0" "$NT_RC"
 N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
 expect_contains "N6a …it opens approve:step2" "approve:step2" "$N_KEYS"
 expect_absent "N6b …and closes approve:step1: a later card is shown only once the earlier one is answered" "approve:step1" "$N_KEYS"
-nt_stop "$RO"
+nt_stop "$RO"; nt_pass "$RO"
 expect_eq "N7 AC-2.2 a new key sends one" "3" "$(nt_calls)"
-nt_stop "$RO"
+nt_pass "$RO"
 expect_eq "N7b …and once" "3" "$(nt_calls)"
 
 nt_card "$RO" step3 "$(nt_plan "$RO")"
@@ -266,8 +266,8 @@ expect_eq "N8 the Step-3 card renders (exit 0)" "0" "$NT_RC"
 expect_eq "N8a …and its item is unsent" "approve:step3" "$(nt_owed "$RO" owed_unsent)"
 printf 'run/v1|ev=approval|key=step3|by='"$GIT_AUTHOR_NAME"'|said=approved|at=2026-10-11T00:00:00Z\n' >> "$(run_log "$(nt_plan "$RO")")"
 seal_fixture "$(nt_plan "$RO")" "$(run_log "$(nt_plan "$RO")")"
-nt_stop "$RO"
-expect_eq "N8b a plan approved before the turn ended owes nothing: the Stop closes the step items and sends none" \
+nt_stop "$RO"; nt_pass "$RO"
+expect_eq "N8b a plan approved before the turn ended owes nothing: the Stop closes the step items and the pass sends none" \
   "3" "$(nt_calls)"
 N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
 expect_absent "N8c …approve:step3 is closed" "approve:step3" "$N_KEYS"
@@ -441,11 +441,13 @@ expect_absent "AK2a …and the row that also waits on other work opens none (sam
 expect_eq "AK2b …carrying the line the tick printed, and the answer it records" 'poker: WAIT T4 — approval:release Reply "approved".' "$(nk_reply "$RK" approve:release)"
 expect_eq "AK2c the tick sends nothing for it by itself" "0" "$(nt_calls)"
 nt_stop "$RK"
-expect_eq "AK3 the Stop that ends the blocked turn sends one notification" "1" "$(nt_calls)"
-expect_contains "AK3a …carrying the WAIT line" "body=poker: WAIT T4 — approval:release" "$(nt_last)"
+expect_eq "AK3 the Stop that ends the blocked turn sends nothing" "0" "$(nt_calls)"
+nt_pass "$RK"
+expect_eq "AK3a the watcher's pass sends one notification while T1 still works" "1" "$(nt_calls)"
+expect_contains "AK3b …carrying the WAIT line" "body=poker: WAIT T4 — approval:release" "$(nt_last)"
 poke_pressure "$RK" 8192 1.0 tick
-nt_stop "$RK"
-expect_eq "AK4 a later turn on the same unresolved approval sends nothing" "1" "$(nt_calls)"
+nt_stop "$RK"; nt_pass "$RK"
+expect_eq "AK4 a later turn and pass on the same unresolved approval send nothing" "1" "$(nt_calls)"
 expect_eq "AK4a …and the store holds one open item for it, not two" "1" \
   "$(nt_owed "$RK" owed_list | cut -f1 | /usr/bin/grep -c '^approve:release$')"
 
@@ -770,7 +772,7 @@ expect_eq "Q1b beside it: the same world's GATE tick sends exactly its one reque
   "1" "$(nt_calls)"
 expect_contains "Q1c …the GATE line, not the card item" "body=poker: GATE busy — billing: stripe charges create" "$(nt_last)"
 
-# THE RUN WORLD, ON ITS OWN COUNT: nothing owed, a dispatch, then one item opened, which the next Stop sends.
+# THE RUN WORLD, ON ITS OWN COUNT: nothing owed, a dispatch, then one item opened, which the next watcher's pass sends.
 RL="$(nt_run nt-landing)"
 : > "$NT_CALLS"
 nt_stop "$RL"
@@ -781,8 +783,8 @@ NQ_PAYLOAD=$(jq -nc --arg c "$RL" --arg s "$SID" \
 expect_eq "Q4 AC-2.4 a dispatch sends nothing" "0" "$(nt_calls)"
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 nt_owed "$RL" owed_open approve:release "approval: release" 'Approve release?' >/dev/null
-nt_stop "$RL"
-expect_eq "Q5 beside them, in the same world, an item opened is sent by the next Stop (the counter works here)" \
+nt_pass "$RL"
+expect_eq "Q5 beside them, in the same world, an item opened is sent by the next watcher's pass (the counter works here)" \
   "1" "$(nt_calls)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
@@ -946,8 +948,8 @@ nt_owed "$RW" owed_open --answers approved approve:release "approval: release" '
 expect_eq "W0 precondition: the item is open and unsent (the reader works on this fixture)" \
   "approve:release" "$(nt_owed "$RW" owed_unsent)"
 : > "$NT_CALLS"
-BIONIC_NOTIFY=off nt_stop "$RW"
-expect_eq "W1 AC-24.1 under BIONIC_NOTIFY=off a Stop with an unsent item sends nothing" "0" "$(nt_calls)"
+BIONIC_NOTIFY=off nt_pass "$RW"
+expect_eq "W1 AC-24.1 under BIONIC_NOTIFY=off a watcher's pass with an unsent item sends nothing" "0" "$(nt_calls)"
 expect_eq "W1a …and marks nothing sent: the item waits for a channel" "approve:release" "$(nt_owed "$RW" owed_unsent)"
 expect_eq "W1b …notify_declared answers no under the switch" "1" \
   "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_declared; echo $?' _ "$NT_LIB" 2>/dev/null)"
@@ -955,11 +957,11 @@ expect_eq "W1c …and notify_send under it leaves NOTIFY_RC 1, no call" "1:0" \
   "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_send t b; echo "$NOTIFY_RC:$(/usr/bin/grep -c "^url=" "$2")"' _ "$NT_LIB" "$NT_CALLS" 2>/dev/null)"
 expect_eq "W1d …and the unheard line, a channel declared, says sends are silenced" "notify: off — sends are silenced, so an ask reaches the person only in this chat" \
   "$(BIONIC_NOTIFY=off bash -c '. "$1/owed.sh"; owed_unheard' _ "$NT_LIB" 2>/dev/null)"
-nt_stop "$RW"
+nt_pass "$RW"
 expect_eq "W2 beside it, the same world without the switch sends the one item (the counter works here)" \
   "1" "$(nt_calls)"
 nt_owed "$RW" owed_open approve:step1 "approval: step1" 'Approve step 1?' >/dev/null
-BIONIC_NOTIFY=on nt_stop "$RW"
+BIONIC_NOTIFY=on nt_pass "$RW"
 expect_eq "W2a any value but off leaves the channel as declared: a new item is sent" "2" "$(nt_calls)"
 
 section "§WATCHER: a watcher's facts file in the run's environment reaches no tick the suite starts"
