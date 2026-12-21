@@ -2180,7 +2180,7 @@ sitrep_tick_line() {
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
     decisions_append "$plan" "d=$d" verb=put by=orchestrator "title=$title" ${wait:+"wait=$wait"} ${holds:+"holds=$holds"} ${g:+"grants=$g"} "options=$opts" ${rec:+"rec=$rec"} || exit 1
     if declare -F owed_open >/dev/null 2>&1; then
-      OWED_ROOT="$REPO_REAL" OWED_PLAN="$plan" owed_open --answers "$ans" ${rec:+--proposes} "decide:$d" "reply to $d" "$d · $title: $wait" >/dev/null 2>&1 || :
+      OWED_ROOT="$REPO_REAL" OWED_PLAN="$plan" owed_open --answers "$ans" ${rec:+--proposes} "decide:$d" "reply to $d" "$d · $title: $wait" "$(printf '%s\n%s\n' "$title" "$opts" | cksum)" >/dev/null 2>&1 || :
     fi
     r="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $2 }')"
     printf 'put: %s · round %s · %s\n' "$d" "${r:-1}" "$title"

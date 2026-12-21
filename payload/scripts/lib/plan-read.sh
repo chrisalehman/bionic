@@ -501,8 +501,39 @@ plan_shape_faults() {
     _plan_shape_put version-15 "$(plan_read_faults "$1" "$t")"; _plan_shape_put criterion-task "$(plan_read_criterion_faults "$1")"
     _plan_shape_put title "$(plan_read_title_faults "$1" "$t")"
     [ "$u" = 0 ] || ! bionic_need units.sh units_validate || ! units_rows "$1" >/dev/null 2>&1 \
-      || _plan_shape_put tasks-invalid "$(units_validate "$1" "${2:-}" 2>/dev/null)")"
+      || _plan_shape_put tasks-invalid "$(units_validate "$1" "${2:-}" 2>/dev/null)"
+    _plan_shape_put override "$(plan_override_faults "$1" "${2:-}")")"
   [ -n "$h" ] && printf '%s\n' "$h"
+}
+# plan_override_faults <plan> [<origin>] -> a line per setting whose lines are not its newest override event's: any
+# hand writes a line, only the lead's verb an event.
+plan_override_faults() {
+  local o="${2:-$1}" h d w s ev have want
+  h="$(plan_read_header "$1")" || return 1
+  w="$(printf '%s\n' "$h" | awk '$0 ~ /^(regression|rigor)-override=/ { sub(/-override=.*/, ""); print }
+    index($0, "design-interview=") == 1 && $0 != "design-interview=true" { print "design-interview" }')"
+  bionic_need run.sh _run_lines && bionic_need plan.sh plan_step_document && d="$(plan_step_document "$o" 2)" && [ -n "$d" ] && [ "$d" != "$o" ] \
+    && plan_read_header "$d" design-waived >/dev/null && w="${w:+$w }design"
+  [ -n "$w" ] || return 1
+  ! bionic_need reader.sh reader_facts || ev="$(reader_facts "$o" 2>/dev/null | awk -F'|' "$_READER_AWK"'
+    ev() == "override" { printf "%s\t%s\t%s\t%s\n", line_kv("setting"), line_kv("value"), line_kv("by"), line_kv("at") }')"
+  for s in $w; do
+    case "$s" in design) have="$(plan_read_header "$d" | awk 'index($0, "design-waived=") == 1')" ;;
+      *) have="$(printf '%s\n' "$h" | awk -v s="$s" 'index($0, s "=") == 1 || (s != "design-interview" && index($0, s "-override=") == 1)')" ;; esac
+    have="$(printf '%s\n' "$have" | sed 's/=/: /')"
+    want="$(printf '%s\n' "$ev" | awk -F'\t' -v s="$s" '$1 == s' | { IFS=$'\t' read -r _ v b a && plan_override_lines "$s" "$v" "$b" "$a"; })"
+    [ "$have" = "$want" ] && continue
+    if [ -z "$want" ]; then printf "%s: no override event of the run's log stands behind this line; only session-poker.sh override %s <value> records one, and prints the line\n" "$s" "$s"
+    else printf '%s: the line is not the one the newest override event prints, which is: %s\n' "$s" "$(printf '%s\n' "$want" | paste -sd'|' - | sed 's/|/ · /g')"; fi
+  done | awk '{ print } END { exit !NR }'
+}
+plan_override_lines() {
+  local t="by $3 on ${4%%T*}"
+  case "$1" in
+    design) [ "$2" != waived ] || printf 'design-waived: %s\n' "$t" ;;
+    design-interview) printf 'design-interview: %s %s\n' "$2" "$t" ;;
+    *) printf '%s: %s\n%s-override: %s\n' "$1" "$2" "$1" "$t" ;;
+  esac
 }
 # <plan> [<tasks walk>] -> a line per Tasks title over PLAN_TITLE_CAP columns. 0 with faults, 1 with none.
 plan_read_title_faults() {
@@ -609,11 +640,15 @@ allowance_raise() {
   RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$6" ${7:+"said=$7"} ${8:+"row=$8"} ${9:+"why=$9"} "adds=$5" || return 2
 }
 
+_plan_task_cells() {  # <plan or its text> -> each row's task cell
+  plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' '{ for (i = 1; i <= NF; i++) if (index($i, "task=") == 1) print substr($i, 6) }'
+}
+
 plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` each
   local t="${2:-${1:-}}" room cells k
   [ -f "${1:-}" ] && [ -f "$t" ] || return 2
   room="$(plan_size_room "$1")" || room=0
-  cells="$(plan_read_rows "$t" Tasks 2>/dev/null | awk -F'\t' '{ for (i = 1; i <= NF; i++) if (index($i, "task=") == 1) print substr($i, 6) }')"
+  cells="$(_plan_task_cells "$t")"
   { plan_read_header "$t" 2>/dev/null
     for k in "" tests- tools-; do printf 'sum %s %s\n' "${k:-code-}" "$(printf '%s\n' "$cells" | plan_size_sum "$k")"; done
   } | awk -v room="${room%% *}" -v order="$PLAN_BUDGETS" '
@@ -1070,4 +1105,139 @@ plan_read_inherited() {
     }
     s && /^debt:[ \t]/ { print "dropped\t" $0 }
     END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
+}
+
+# ── A step's checks: put runs them before its ask, approve again before it records; each prints a fault a line.
+PLAN_READ_NO_SUCH="a disposal names a deferral the newest continuation does not carry"
+
+_plan_faults() {
+  local f o=""
+  for f in "$@"; do [ -z "$f" ] || o="$o${f%$'\n'}"$'\n'; done
+  [ -n "$o" ] && printf '%s' "$o"
+}
+_plan_doc_fault() {  # <step0-3> <document> -> the parse's refusal
+  ( plan_read_doc "$1" "$2" >/dev/null 2>&1 && exit 1; printf '%s\n' "${WCARD_ERR:-$2 could not be parsed}" )
+}
+
+# A deferral whose `from=` is not the predecessor's run was carried once already: it is carried again only by an
+# `again: <id>` line of the requirements, which step 1's approval sums.
+plan_inherit_faults() {  # <requirements> [<its reading>] -> each bad disposal, each twice-carried deferral unruled
+  local inh cont prev k l f id o=""
+  if [ $# -gt 1 ]; then inh="$2"; else inh="$(plan_read_inherited "$1")"; fi
+  while IFS=$'\t' read -r k l; do
+    [ "$k" != unknown ] || o="$o$PLAN_READ_NO_SUCH: $l"$'\n'
+  done <<< "$inh"
+  case "$inh" in *'deferred: '*) cont="$(plan_read_inherit_from "$1")" ;; *) cont="" ;; esac
+  if [ -n "$cont" ]; then
+    prev="${cont%/continuation.md}"; prev="${prev##*/}"
+    while IFS=$'\t' read -r k l; do
+      [ "$k" = open ] || continue
+      case "$l" in deferred:*) ;; *) continue ;; esac
+      f="${l##* from=}"
+      [ "$f" != "$l" ] && f="${f%% *}" && [ "$f" != "$prev" ] || continue
+      id="${l#deferred: }"; id="${id%% *}"
+      o="${o}carried twice already (from=$f), and unruled: fix it as REQ-<n> (adopted: $id as REQ-<n>), close it (closed: $id <reason>), or carry it again (again: $id): $l"$'\n'
+    done <<< "$inh"
+  fi
+  [ -n "$o" ] && printf '%s' "$o"
+}
+
+plan_budget_faults() {  # <plan> -> each budget stated with no overrun rule; 2 unread
+  local bud b n a st o=""
+  bud="$(plan_budgets "$1")"
+  [ "$(printf '%s\n' "$bud" | awk 'NF == 4' | wc -l | tr -d ' ')" = "$(set -- $PLAN_BUDGETS; echo $#)" ] \
+    || { printf '%s\n' "$(bionic_unread "the budgets of $1")"; return 2; }
+  while read -r b n a st; do
+    case "$a" in
+      '?') n="$(plan_read_header "$1" "overrun-$b")"
+        o="${o}overrun-$b: reads ${n#*=}; it takes a whole number, how far over the $b budget may land and be listed (0: none)"$'\n' ;;
+      -) [ "$st" = yes ] || continue
+        o="${o}the plan states the $b budget and no rule for going over it: add the header line overrun-$b: <n>, how far over it may land and be listed (0: none)"$'\n' ;;
+    esac
+  done <<< "$bud"
+  [ -n "$o" ] && printf '%s' "$o"
+}
+
+# The tests may grow faster than the program only for a reason the plan's header states (`tests-growth-reason:`).
+plan_growth() {  # <plan> -> PLAN_GROWTH_TESTS, _CODE, _FASTER, _WHY
+  local cells
+  cells="$(_plan_task_cells "$1")"
+  set -- "$1" $(printf '%s\n' "$cells" | plan_size_sum ""); PLAN_GROWTH_CODE=$(($2 - $3))
+  set -- "$1" $(printf '%s\n' "$cells" | plan_size_sum tests-); PLAN_GROWTH_TESTS=$(($2 - $3))
+  PLAN_GROWTH_FASTER=""; PLAN_GROWTH_WHY=""
+  [ "$PLAN_GROWTH_TESTS" -gt 0 ] && [ "$PLAN_GROWTH_TESTS" -gt "$PLAN_GROWTH_CODE" ] && PLAN_GROWTH_FASTER=1
+  [ -z "$PLAN_GROWTH_FASTER" ] || { PLAN_GROWTH_WHY="$(plan_read_header "$1" tests-growth-reason)"; PLAN_GROWTH_WHY="${PLAN_GROWTH_WHY#*=}"; }
+}
+plan_growth_faults() {
+  plan_growth "$1"
+  [ -n "$PLAN_GROWTH_FASTER" ] && [ -z "$PLAN_GROWTH_WHY" ] || return 1
+  printf 'the tests grow faster than the program (net %s against %s): add the header line tests-growth-reason: <why>, the reason they must\n' \
+    "$(_plan_signed "$PLAN_GROWTH_TESTS")" "$(_plan_signed "$PLAN_GROWTH_CODE")"
+}
+_plan_signed() { case "$1" in 0|-*) printf '%s' "$1" ;; *) printf '+%s' "$1" ;; esac; }
+
+plan_forecast_faults() {
+  bionic_need units.sh units_fix_forecast && ! units_fix_forecast "$1" >/dev/null || return 1
+  printf 'the plan states no fix-forecast: a whole number, the fix rows it expects, in its header (fix-forecast: 3)\n'
+}
+
+plan_step0_faults() { _plan_faults "$(_plan_doc_fault step0 "$1")" "$(plan_override_faults "$1")"; }
+plan_step1_faults() { _plan_faults "$(_plan_doc_fault step1 "$1")" "$(plan_inherit_faults "$1")"; }
+plan_step2_faults() { _plan_faults "$(_plan_doc_fault step2 "$1")"; }
+plan_step3_faults() {
+  bionic_need units.sh units_runnable || { printf '%s\n' "$(bionic_unloaded lib/units.sh), so whether the plan can run is not known"; return 0; }
+  _plan_faults "$(_plan_doc_fault step3 "$1")" "$(units_runnable "$1")" "$(plan_budget_faults "$1")" "$(plan_growth_faults "$1")" \
+    "$(plan_forecast_faults "$1")"
+}
+plan_step_faults() {  # <step 0-3> <plan> -> the faults of the document its approval sums
+  bionic_need plan.sh plan_step_document || { printf '%s\n' "$(bionic_unloaded lib/plan.sh), so the step's document is not found"; return 0; }
+  case "$1" in 0|1|2|3) "plan_step$1_faults" "$(plan_step_document "$2" "$1")" ;; *) return 1 ;; esac
+}
+
+# ── A step's ask opens at its document's sum (lib/plan.sh `plan_step_document`): the words approve those bytes.
+PLAN_ASK_ANSWERS=approved
+plan_step_question() {  # <step 0-3> -> question TAB title
+  case "$1" in
+    0) printf 'Do you approve this configuration?\tapproval: Step 0 configuration' ;;
+    1) printf 'Do you approve these requirements?\tapproval: Step 1 requirements' ;;
+    2) printf 'Do you approve this design?\tapproval: Step 2 design' ;;
+    *) printf 'Do you approve this plan?\tapproval: Step 3 plan' ;;
+  esac
+}
+
+# A dispatched writer's linked tree (its `bionic-agent` marker) owes nothing; the environment's agent name is not
+# asked, since a suite run inherits it.
+_plan_writer() {
+  local gitdir
+  bionic_need root.sh git_linked_dir && gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
+}
+plan_step_settled() {  # <step> <plan> -> 0 when approved over its document as is, past, or a writer
+  _plan_writer && return 0
+  bionic_need proof.sh proof_facts_at && bionic_need plan.sh plan_step_changed && _proof_reader_load || return 1
+  [ "$1" = 3 ] || ! plan_step_changed "$2" "$1" || return 1
+  proof_facts_at "$2" || return 2
+  ( reader_facts() { proof_facts_read "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_TEXT"; }
+    m="$1"
+    while [ "$m" -le 3 ] 2>/dev/null; do reader_q_approved "$2" "step$m" && exit 0; m=$((m + 1)); done
+    s="$(reader_q_step "$2" | sed -n 's/^n=//p')"; s="${s%[ab]}"
+    case "$s" in ''|*[!0-9]*) exit 1 ;; esac
+    [ "$1" -lt "$s" ] )
+}
+
+# plan_step_ask <step> <plan> <root> <session> -> 0 with PLAN_ASK_PROMPT; 1 settled; 2 unopened
+PLAN_ASK_PROMPT=""
+plan_step_ask() {
+  local n="$1" m q
+  PLAN_ASK_PROMPT=""
+  plan_step_settled "$n" "$2" && return 1
+  bionic_need owed.sh owed_open && bionic_need plan.sh plan_step_document || return 2
+  q="$(plan_step_question "$n")"
+  m=0
+  while [ "$m" -lt "$n" ]; do
+    OWED_ROOT="$3" OWED_SID="$4" owed_close "approve:step$m" "put step$n" >/dev/null 2>&1
+    m=$((m + 1))
+  done
+  OWED_ROOT="$3" OWED_SID="$4" owed_open --answers "$PLAN_ASK_ANSWERS" --proposes "approve:step$n" "${q#*$'\t'}" "${q%%$'\t'*}" "$(cksum < "$(plan_step_document "$2" "$n")")" >/dev/null 2>&1 \
+    || return 2
+  PLAN_ASK_PROMPT="$OWED_PROMPT"
 }

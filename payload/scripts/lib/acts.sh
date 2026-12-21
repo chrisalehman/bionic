@@ -20,6 +20,8 @@ session-poker.sh approve raise	ask	raise a limit you set	none: no verb lowers it
 session-poker.sh diagnose another-pass	ask	take another pass of the review loop past its cap	none: the pass stands	-
 session-poker.sh check-from	ask	choose the commit the release checks start from	session-poker.sh check-from <another commit>	the judge'"'"'s move=approve:judge approve:check-from
 session-poker.sh approve	lead	record an approval	session-poker.sh approve <name> --undo	a step card=approve:step* approve:plan
+session-poker.sh put	lead	put a step for the person'"'"'s approval	leave the ask unanswered	-
+session-poker.sh override	lead	record the person'"'"'s choice of a setting	session-poker.sh override <setting> --undo	-
 session-poker.sh plan-amend	lead	open a change to the approved plan	leave the ask unanswered	a change to the plan=approve:amend
 session-poker.sh amend	lead	add files to a live row'"'"'s contract	none: no verb takes a file off a row	-
 session-poker.sh extend	lead	add time to a live row	session-poker.sh extend <name> '"'"'<why>'"'"' --to <the old time>	-

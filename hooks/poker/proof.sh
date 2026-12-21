@@ -324,8 +324,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
 
   # approve: one `approval key=<name> by=<git user> [head=] [n=] [sum=]` event, never the plan; the release's names the
   # person's answer it rests on (`said=`, `message=`).
-  #   plan, step0-2  key step3 for plan; once on the step cards' asks, which close, or again on plan-amend's own ask
-  #                  (approve:amend), which alone closes.
+  #   plan, step0-2  key step3 for plan; once on the asks put opens, which close, or again on plan-amend's own ask
+  #                  (approve:amend), which alone closes; checks run again.
   #   any other      a row's `approval:<name>` or the release, on a proven version, again only past the head the
   #                  standing one names.
   #   <name> --undo  one cancel of the standing approval of <name>.
@@ -344,11 +344,36 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   # An approval answers an ask the person was put: a copy's is opened here, to be asked; any other's by what asks it.
   approve_unasked() {
     local by="a row that waits on it, or release-approval,"
-    case "$AP_NAME" in plan) by="card.sh step3 or plan-amend" ;; step?) by="card.sh $AP_NAME" ;; copy:*)
+    case "$AP_NAME" in plan) by="session-poker.sh put plan, or plan-amend," ;; step?) by="session-poker.sh put $AP_NAME" ;; copy:*)
       proof_owed open --answers "$(owed_approval_answers "$AP_NAME")" "$AP_RK" "approval: $AP_NAME" "Keep $AP_NAME, a copy the copies check found?" asked
       poker_then approve_copy_said "$AP_RK" "$PV_REPO" "$PV_PLAN"; exit 0 ;;
     esac
     die "REFUSED — no ask of $AP_RK is open, so the approval answers no ask; nothing was appended. Fix: $by opens it, and the person answers it."; exit 1
+  }
+  poker_verb_put() {
+    local n="${PUT_NAME#step}" rc=0
+    [ "$PUT_NAME" != plan ] || n=3
+    plan_verb_open put
+    poker_need plan-read.sh plan_step_ask "put $PUT_NAME"
+    poker_need reader.sh reader_q_facts "put $PUT_NAME"
+    put_checked "$n" "$PUT_NAME" "nothing was asked"
+    reader_q_facts "$PV_PLAN" "step$n" || poker_unread "the facts of $(plan_step_document "$PV_PLAN" "$n")" "put $PUT_NAME"
+    plan_step_ask "$n" "$PV_PLAN" "$PV_REPO" "$(session_id)" || rc=$?
+    case "$rc" in
+      0) printf 'question: %s\n' "$PLAN_ASK_PROMPT"
+        say "put — $PUT_NAME: asked at the sum of its document; nothing is approved. On the person's reply, typed after this: session-poker.sh approve $PUT_NAME" ;;
+      1) say "put — $PUT_NAME: settled, so nothing was asked: its approval stands over its document as it is, or the run is past the step." ;;
+      *) poker_unwritten "the ask of $PUT_NAME in the run's log of $PV_PLAN (make the record directory beside the plan writable)" "put $PUT_NAME" ;;
+    esac
+    exit 0
+  }
+  # put_checked <step> <name> <not done> -> exits 1 naming each fault a check finds.
+  put_checked() {
+    local f
+    f="$(plan_step_faults "$1" "$PV_PLAN")" || return 0
+    die "REFUSED — $(plan_step_document "$PV_PLAN" "$1") fails a check its approval needs, so $3. Fix: correct each fault below, then put it again: session-poker.sh put $2"
+    printf '%s\n' "$f" | sed 's/^/  /' >&2
+    exit 1
   }
   approve_copy_said() {  # <key> <repo> <plan>
     local said
@@ -488,8 +513,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     if [ -n "$AP_D" ]; then [ -n "${AP_OPT:-}" ] || { die "REFUSED — a decision is approved on the person's option: session-poker.sh approve $AP_NAME --option <k>. Nothing was appended."; exit 1; }; AP_REPLY="$AP_OPT"
     else AP_N="$AP_NUM"; fi
     AP_REPLY="$(log_text "$AP_REPLY")"; AP_WHY="$(log_text "$AP_WHY")"
-    # A step card's ask, and an amendment's, holds the plan's sum as drawn: the words approve those bytes, so a plan
-    # changed since is refused.
+    # A step's or amendment's ask holds its document's sum as put: changed since, or failing a check, it is refused.
     AP_SUM=""; AP_NOW=""; AP_DOC=""; AP_DSUM=""
     case "$AP_NAME" in standing.*) ;; *) [ -n "$AP_D" ] || owed_answers_of "$AP_RK" "$PV_PLAN" "$PV_REPO" >/dev/null 2>&1 || approve_unasked ;; esac
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")"
@@ -497,9 +521,10 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     [ "$AP_DOC" != "$PV_PLAN" ] || AP_DOC=""
     if [ -n "$AP_SUM" ] && [ "$AP_DSUM" != "$AP_SUM" ]; then
       if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend) and ask again."
-      else die "REFUSED — ${AP_DOC:-the plan} changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."; fi
+      else die "REFUSED — ${AP_DOC:-the plan} changed since it was put; nothing was appended. Put it again (session-poker.sh put $AP_NAME) and ask again."; fi
       exit 1
     fi
+    case "$AP_NAME" in plan|step[012]) [ -n "$AP_AMEND" ] || { poker_need plan-read.sh plan_step_faults "approve $AP_NAME"; put_checked "${AP_KEY#step}" "$AP_NAME" "nothing was appended"; } ;; esac
     AP_FIRST=""
     if [ -n "$AP_AMEND" ] && bionic_need time.sh epoch_iso && AP_FIRST="$(proof_facts_at "$PV_PLAN" >/dev/null 2>&1 && owed_approved_ready step3)"; then
       AP_FIRST="$(epoch_iso "$AP_FIRST")" || AP_FIRST=""
@@ -582,6 +607,29 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       || poker_unwritten "the raise of $AP_RAISE in the run's log of $PV_PLAN (make the record directory beside the plan writable)" "approve raise $AP_RAISE --to $AP_NUM --adds $AP_ADDS"
     case "$AP_RAISE" in overrun-?*) proof_owed close "budget:${AP_RAISE#overrun-}" "raise $AP_RAISE" ;; esac
     say "approve raise — $AP_RAISE: ${was%% *} to $AP_NUM, raised by $AP_WHO, appended to the run's log of $PV_PLAN."
+    exit 0
+  }
+
+  poker_verb_override() {
+    local f="the plan's header" at
+    plan_verb_open override
+    poker_need plan-read.sh plan_override_lines "override $OV_SET"
+    approval_who
+    [ "$OV_SET" != design ] || f="the spec's header"
+    if [ -n "$OV_UNDO" ]; then
+      poker_need reader.sh _reader_of "override $OV_SET --undo"
+      [ -n "$(_reader_of "$PV_PLAN" override setting "$OV_SET")" ] \
+        || { die "REFUSED — the run of $PV_PLAN holds no override of $OV_SET to take back; nothing was appended. Fix: a line for $OV_SET stands only beside an event, so take it out, or record the person's choice with session-poker.sh override $OV_SET <value>."; exit 1; }
+      units_cancel "$PV_PLAN" override "setting=$OV_SET" "by=$AP_WHO" || poker_unwritten "the cancel of the override of $OV_SET in the run's log of $PV_PLAN" "override $OV_SET --undo"
+      say "override — $OV_SET: taken back by $AP_WHO, one cancel in the run's log of $PV_PLAN. Take its lines out of $f: the plan's shape refuses them now."
+      exit 0
+    fi
+    at="$(iso_now)"
+    LOG_AT="$at" line_event "$PV_PLAN" override "setting=$OV_SET" "value=$OV_VAL" "by=$AP_WHO" \
+      || poker_unwritten "the override in the run's log of $PV_PLAN" "override $OV_SET $OV_VAL"
+    say "override — $OV_SET: $OV_VAL, recorded on $AP_WHO's word, one event in the run's log of $PV_PLAN. Put these lines in $f, in place of any it holds for $OV_SET:"
+    plan_override_lines "$OV_SET" "$OV_VAL" "$AP_WHO" "$at"
+    poker_undo "session-poker.sh override" "<setting>=$OV_SET"
     exit 0
   }
 

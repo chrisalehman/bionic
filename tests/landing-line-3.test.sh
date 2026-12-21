@@ -1156,7 +1156,18 @@ expect_true "(FF6-pre) the red version's run ends and its search ends" bk_red "$
 expect_eq "(FF6) AC-33.2 the search for the break runs the red declared file by its declared command and names the merge that broke it" \
   "$KFK1|T1|d.test.mjs|$KFK2" "$(bk_of "$(bk_ev "$RFK" break)" merge rows test head)"
 
-section "§WORLD:a world that lies inside a checkout ends the suite that sourced it"
+section "§CONFIG-REGRESSION: a project's standing regression: value prints with its source, and the plan alone sets the run's (AC-20.2)"
+# fails-when: the configuration facts leave the project's value out or print it with no source; lib/run.sh
+# plan_regression_at reads the project's value for a plan that states none, so the run follows the project and not its plan.
+fw_sig cr-a; RCR="$(fw_world)"; PCR="$(ll_plan "$RCR")"
+printf 'regression: end\n' >> "$RCR/.bionic/config.yaml"
+cr_end() { case "$(bash -c '. "$1/run.sh" && plan_regression_at "$2"' _ "$REPO/payload/scripts/lib" "$PCR")" in end) echo end ;; *) echo not-end ;; esac; }   # -> whether the plan reads end
+CRF="$(cd "$RCR" && bash "$REPO/payload/scripts/reader.sh" "$PCR" facts step0 2>&1)"; CR0="$(cr_end)"
+fw_set "$RCR" regression end
+expect_eq "(CR1) the facts print the project's value and its source; a plan with no line does not read it, and one stating end does" \
+  "1|not-end|end" "$(printf '%s\n' "$CRF" | /usr/bin/grep -cxF 'project regression: end · from config.yaml')|$CR0|$(cr_end)"
+
+section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"
 git -C "$WL_CO" init -q && printf 'a\n' > "$WL_CO/f" && git -C "$WL_CO" add f \

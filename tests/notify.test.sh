@@ -788,8 +788,9 @@ expect_eq "Q5 beside them, in the same world, an item opened is sent by the next
   "1" "$(nt_calls)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
-section "§RESEND: an ask that holds the run is sent again with no turn, at 30 minutes, then 15, then every 10, and never after its ruling (AC-19.3)"
-# The watcher's pass calls owed_resend with the sitrep's asks, here at each minute of a stub clock.
+section "§RESEND: an ask that holds the run is sent again with no turn, at a gap doubled each send up to a ceiling, and never after its ruling (AC-1.1)"
+# The watcher's pass calls owed_resend with the sitrep's asks, here at chosen minutes of a stub clock: each side of
+# every due send, and between them.
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"; channel_on "$CLAUDE_CONFIG_DIR"
 NR_T0=1800000000
 NR_ASKS="$(printf 'approve:release\tthe release\tapproval: release\t-\tuser')"
@@ -806,20 +807,26 @@ nr_run() {
 nr_open() { BIONIC_NOW_EPOCH="$NR_T0" nt_owed "$1" owed_open approve:release "approval: release" 'Approve release?' >/dev/null; }
 RR="$(nt_run nt-resend)"; nr_open "$RR"
 : > "$NT_CALLS"
-nr_run "$RR" $(seq 0 70)
-expect_eq "RS1 asked every minute, the ask is sent at 0, 30, 45, 55 and 65 minutes of its hold" "0 30 45 55 65" "$NR_SENT"
-expect_contains "RS1.a …each send saying how long the run has been held" "held 1h 5m" "$(sed -n 5p "$NT_CALLS")"
-expect_contains "RS1.b …and what waits behind it" "holds the release" "$(sed -n 5p "$NT_CALLS")"
-nr_run "$RR" $(seq 75 5 125)
-expect_eq "RS2 …then every 10 minutes" "75 85 95 105 115 125" "$NR_SENT"
-BIONIC_NOW_EPOCH=$((NR_T0 + 126 * 60)) nt_owed "$RR" owed_close approve:release approved >/dev/null
-nr_run "$RR" 130 135 140 150
+nr_run "$RR" 0 1 15 29 30 31 60 89 90 91 150 209 210 211 300
+expect_eq "RS1 the ask is sent at once, then 30 minutes on, then 60, then 120: at 0, 30, 90 and 210 minutes of its hold" \
+  "0 30 90 210" "$NR_SENT"
+expect_contains "RS1.a …each send saying how long the run has been held" "held 3h 30m" "$(sed -n 4p "$NT_CALLS")"
+expect_contains "RS1.b …and what waits behind it" "holds the release" "$(sed -n 4p "$NT_CALLS")"
+nr_run "$RR" 449 450 451 600 689 690 691 929 930
+expect_eq "RS2 …then at the ceiling of four hours, again and again: 450, 690, 930" "450 690 930" "$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 931 * 60)) nt_owed "$RR" owed_close approve:release approved >/dev/null
+nr_run "$RR" 940 1170 1180 1500
 expect_eq "RS3 …and none after its ruling" "" "$NR_SENT"
 cp "$NT_CALLS" "$TMPROOT/resend.calls"
 RV="$(nt_run nt-repeat)"; nr_open "$RV"
-printf 'notify-repeat: 20m 5m\n' > "$RV/.bionic/config.yaml"
-nr_run "$RV" $(seq 0 5 35)
-expect_eq "RS4 notify-repeat: 20m 5m in the project's config: sent at 0, 20, 25, 30 and 35" "0 20 25 30 35" "$NR_SENT"
+printf 'notify-repeat: 20m 1h\n' > "$RV/.bionic/config.yaml"
+nr_run "$RV" $(seq 0 5 180)
+expect_eq "RS4 notify-repeat: 20m 1h names the first gap and the ceiling: sent at 0, 20, 60, 120 and 180" "0 20 60 120 180" "$NR_SENT"
+RW="$(nt_run nt-repeat-list)"; nr_open "$RW"
+printf 'notify-repeat: 10m 5m 30m\n' > "$RW/.bionic/config.yaml"
+nr_run "$RW" $(seq 0 5 90)
+expect_eq "RS4.a a longer list gives its first as the first gap and its largest as the ceiling: sent at 0, 10, 30, 60 and 90" \
+  "0 10 30 60 90" "$NR_SENT"
 # An ask that holds nothing, as the sitrep says it, is sent once and not repeated; held work makes it due again.
 RN="$(nt_run nt-holds-nothing)"; nr_open "$RN"
 NR_KEEP="$NR_ASKS"; NR_ASKS="${NR_ASKS/	the release	/	nothing	}"
@@ -829,22 +836,78 @@ NR_ASKS="$NR_KEEP"; nr_run "$RN" 135
 expect_eq "RS5.a …and the same ask holding the release is due again" "135" "$NR_SENT"
 
 section "§PRIORITY: a send of an ask held an hour goes at high priority, and of one held two hours at urgent (AC-19.5)"
-# §RESEND's sends in order: the 2nd at 30 minutes, the 4th at 55, the 5th at 65, the 11th at 125.
+# §RESEND's sends in order: the 2nd at 30 minutes, the 3rd at 90, the 4th at 210.
 nr_prio() { sed -n "${1}p" "$TMPROOT/resend.calls" | sed -n 's/.*|prio=//p'; }
-expect_eq "PR1 the send at 65 minutes goes at high priority" "high" "$(nr_prio 5)"
-expect_eq "PR2 the send at 125 minutes goes urgent" "urgent" "$(nr_prio 11)"
-expect_eq "PR3 the sends at 30 and 55 minutes carry no priority" "|" "$(nr_prio 2)|$(nr_prio 4)"
+expect_eq "PR1 the send at 90 minutes goes at high priority" "high" "$(nr_prio 3)"
+expect_eq "PR2 the send at 210 minutes goes urgent" "urgent" "$(nr_prio 4)"
+expect_eq "PR3 the sends at 0 and 30 minutes carry no priority" "|" "$(nr_prio 1)|$(nr_prio 2)"
+
+section "§CHANGED: an ask whose stated facts changed is sent at once, inside its old gap; other words alone change nothing (AC-1.3)"
+# Sent at 0, the next send is due at 30. At 10 the same key is opened again in other words with no sum, as a second
+# opener does; at 13 with a sum of changed facts.
+RC2="$(nt_run nt-changed)"; nr_open "$RC2"
+: > "$NT_CALLS"
+nr_run "$RC2" 0
+expect_eq "CH0 precondition: the ask is sent at 0" "0" "$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 10 * 60)) nt_owed "$RC2" owed_open approve:release "approval: the release" 'Is the release approved?' >/dev/null
+nr_run "$RC2" 11 12
+expect_eq "CH1 opened again in other words with no sum: the same round, nothing sent inside its gap" "1|" \
+  "$(nt_owed "$RC2" owed_rounds approve:release | /usr/bin/grep -c .)|$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 13 * 60)) nt_owed "$RC2" owed_open approve:release "approval: release" 'Approve release 2.0?' 'release 2.0' >/dev/null
+nr_run "$RC2" 14 15
+expect_eq "CH2 its facts changed: sent at once, at 14, and not again at 15" "14" "$NR_SENT"
+expect_contains "CH2.a …with its new words" "body=Approve release 2.0?" "$(nt_last)"
+expect_eq "CH2.b …the old round closed as drawn again, the new one open" "state=closed|by=drawn again;state=open" \
+  "$(nt_owed "$RC2" owed_lines | awk -F'|' '$3 == "key=approve:release" { print $4 ($4 == "state=closed" ? "|" $5 : "") }' | paste -sd';' -)"
+# Two tasks waiting on one approval are two WAIT lines in one pass, each opening the approval in its own words.
+export CLAUDE_CONFIG_DIR="$NS_CFG"
+RC3="$(nk_world nt-changed-two "| T6 | 4 | build | waits on the release too | implementor | approval:release | 15 | REQ-x | payload/w.sh | pending | |")"
+: > "$NT_CALLS"
+poke_pressure "$RC3" 8192 1.0 tick
+expect_eq "CH3 precondition: the tick prints a WAIT on the release approval for T4 and for T6" "2" \
+  "$(s47_lines WAIT | /usr/bin/grep -c ' — approval:release$')"
+nt_pass "$RC3"; poke_pressure "$RC3" 8192 1.0 tick; nt_pass "$RC3"
+expect_eq "CH3.a two tasks waiting on one approval: one round, sent once over two passes" "1|1" \
+  "$(nt_owed "$RC3" owed_rounds approve:release | /usr/bin/grep -c .)|$(nt_calls)"
+# A budget ask names the counts at the landing; the sum is its kind, its task and the raise it proposes.
+nb_over() {  # <root> <check line> [<row>] -> the landing's overrun asks for the row (T1), opened as worktree.sh opens them
+  ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/loader.sh" && bionic_need worktree.sh _wt_overruns && _wt_overruns "$2" "$3" "$5" past "$4"' \
+      _ "$NT_LIB" "$1" "$(nt_plan "$1")" "$2" "${3:-T1}" ) >/dev/null 2>&1
+  nt_owed "$1" owed_send
+}
+RC4="$(nt_run nt-changed-budget)"
+: > "$NT_CALLS"
+nb_over "$RC4" "overrun: code 1121/1000 · past 10"
+expect_eq "CH4 precondition: the landing past its rule opens budget:code and sends it" "1" "$(nt_calls)"
+nb_over "$RC4" "overrun: code 1125/1000 · past 10"
+expect_eq "CH4.a the counts moved, the raise it proposes (130) the same: not sent again" "1" "$(nt_calls)"
+nb_over "$RC4" "overrun: code 1300/1000 · past 10"
+expect_eq "CH4.b the raise it proposes moved to 300: a new question, sent" "2" "$(nt_calls)"
+expect_contains "CH4.c …naming the new raise" "--to 300" "$(nt_last)"
+nb_over "$RC4" "overrun: code 1500/1000 · past 10" T2
+expect_eq "CH4.d a second row over the same budget opens nothing and changes nothing: two rounds, two sends, the open one of T1" \
+  "2|2|budget: code of T1" "$(nt_owed "$RC4" owed_rounds budget:code | /usr/bin/grep -c .)|$(nt_calls)|$(nt_owed "$RC4" owed_list | awk -F'\t' '$1 == "budget:code" { print $3 }')"
+# A decision put again states its title and options; its wait line moves with the clock and is no fact of it.
+uh_world() {
+  local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
+  bind_marker "$r" "$(sp_plan_at_step "$r" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"
+  printf '%s' "$r"
+}
+RC5="$(uh_world nt-changed-decide)"
+: > "$NT_CALLS"
+poke "$RC5" decisions put D1 'the split' T1 --options 2; nt_owed "$RC5" owed_send
+expect_eq "CH5 precondition: decisions put opens decide:D1 and it is sent" "0|1" "$RC|$(nt_calls)"
+poke "$RC5" decisions put D1 'the split' T1 --options 2; nt_owed "$RC5" owed_send
+expect_eq "CH5.a put again unchanged (exit 0): one round, not sent again" "0|1|1" "$RC|$(nt_owed "$RC5" owed_rounds decide:D1 | /usr/bin/grep -c .)|$(nt_calls)"
+poke "$RC5" decisions put D1 'the split, by file' T1 --options 2; nt_owed "$RC5" owed_send
+expect_eq "CH5.b put again with a new title (exit 0): a new round, sent at once" "0|2|2" "$RC|$(nt_owed "$RC5" owed_rounds decide:D1 | /usr/bin/grep -c .)|$(nt_calls)"
+expect_contains "CH5.c …naming the new title" "the split, by file" "$(nt_last)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
 section "§UNHEARD: with no channel declared, the commit wall's refusal, decisions put, the tick and the sitrep each print the no-channel line (AC-19.1)"
 # The line is read from its one home. The world: a run at Step 3 with no row open, so only the person can move the run.
 NT_UNHEARD="notify: $(bash -c '. "$1/owed.sh" >/dev/null 2>&1; printf %s "${OWED_UNHEARD:-}"' _ "$NT_LIB")"
 expect_ne "UH0 precondition: owed.sh names the no-channel line" "notify: " "$NT_UNHEARD"
-uh_world() {
-  local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
-  bind_marker "$r" "$(sp_plan_at_step "$r" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"
-  printf '%s' "$r"
-}
 uh_has() { printf '%s\n' "$1" | /usr/bin/grep -cF "$NT_UNHEARD" | tr -d ' '; }
 uh_commit() {
   local h; h="$(git -C "$1" rev-parse HEAD)"
@@ -925,20 +988,23 @@ expect_eq "WF2 beside it, the same tick handed the file itself sends the ask (th
 expect_contains "WF2a …and writes the watcher's file" "watch-facts/v1" "$(cat "$NX_F")"
 
 section "§ANSWERS: an ask records the answers it accepts and states them where it is shown; one an open ask holds is named (AC-9.1)"
-# fails-when: owed_open drops the answers, the prompt states other words than the record holds, a second ask that
-# accepts `approved` records it bare, decisions put asks with no option count, or an opener of a person's ask passes none.
+# fails-when: owed_open drops the answers, the prompt states other words than the record holds, put prints other words
+# than its ask records, a second ask that accepts `approved` records it bare, decisions put asks with no option count,
+# or an opener of a person's ask passes none.
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 an_kv() { nt_owed "$1" owed_lines | /usr/bin/grep -F "|key=$2|" | tail -1 | tr '|' '\n' | sed -n "s/^$3=//p"; }
 an_open() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && shift && owed_open "$@" && printf "%s|%s" "$OWED_ANSWERS" "$OWED_PROMPT"' _ "$NT_LIB" "${@:2}" ) 2>/dev/null; }
 RA="$(nt_run nt-answers)"
-nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"
+# nt_put_at <repo> <step> <name> -> NT_OUT: the step put while it is the run's step, the run then back at Step 3
+nt_put_at() { nt_current "$1" "$2"; poke "$1" put "$3"; NT_OUT="$OUT"; nt_current "$1" 3; }
+nt_put_at "$RA" 1 step1
 AN_Q='Do you approve these requirements? Reply "approved" or "yes".'
-expect_eq "AS1 the Step-1 card's ask records its answer, and yes, as it proposes" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
+expect_eq "AS1 the ask step 1's put opens records its answer, and yes, as it proposes" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
 expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
-expect_eq "AS1b …the card prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "$AN_Q" | tr -d ' ')"
-an_rounds() { nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
+expect_eq "AS1b …put prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "question: $AN_Q" | tr -d ' ')"
+an_rounds() { nt_put_at "$RA" 1 step1; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
 AN_1="$(an_rounds)"; echo >> "$(nt_plan "$RA")"; AN_2="$(an_rounds)"; echo >> "$(nt_req "$RA")"
-expect_eq "AS1c a step card drawn again is one round, over a changed plan too; over a changed step document, its round closes and the next opens" "1:open |1:open |1:closed 2:open " "$AN_1|$AN_2|$(an_rounds)"
+expect_eq "AS1c a step put again is one round, over a changed plan too; over a changed step document, its round closes and the next opens" "1:open |1:open |1:closed 2:open " "$AN_1|$AN_2|$(an_rounds)"
 AN_R='Approve the release? Reply "release: approved".'
 expect_eq "AS2 a second ask that accepts approved while step1 is open states it with its name" "release: approved|$AN_R" \
   "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"
@@ -972,7 +1038,7 @@ expect_eq "AS7d a put with no option count is refused, naming the form" "1|yes|"
 # THE OPENERS: every call that opens an ask passes its answers; `-` for one an event closes.
 AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(owed_open|proof_owed open) ' hooks/*.sh hooks/poker/*.sh payload/scripts/*.sh payload/scripts/lib/*.sh \
   | /usr/bin/grep -vE ':[0-9]+:[[:space:]]*#|declare -F owed_open|bionic_need owed.sh owed_open|owed_open\(\)|# owed_open|owed_open "\$@"')"
-expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/card.sh:.*approve:step')"
+expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/lib/plan-read.sh:.*approve:step')"
 expect_eq "AS8a every opener passes its answers" "" \
   "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -v -- '--answers ' | cut -d: -f1 | sort -u | paste -sd' ' -)"
 

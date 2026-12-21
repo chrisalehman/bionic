@@ -263,7 +263,7 @@ expect_eq "(f8) …which reads the file when named, else the text, through awk w
       proof_facts_read "" "$3"; printf "|"; proof_facts_read "" "$4" /ev=b/; printf "|"
       proof_facts_read "$2.gone" "$3"; printf "rc=%s" "$?"; } | tr "\n" +' _ "$REPO" "$OH_FR" $'text\n' $'run/v1|ev=a\nrun/v1|ev=b\n' 2>/dev/null)"
 expect_eq "(f8) …and each place that chose calls it" "yes yes yes yes yes yes" \
-  "$(oh_calls 'proof_facts_read ' payload/scripts/lib/units.sh payload/scripts/lib/proof.sh hooks/poker/sitrep.sh payload/scripts/card.sh payload/scripts/lib/plan.sh payload/scripts/lib/reader.sh)"
+  "$(oh_calls 'proof_facts_read ' payload/scripts/lib/units.sh payload/scripts/lib/proof.sh hooks/poker/sitrep.sh payload/scripts/lib/plan-read.sh payload/scripts/lib/plan.sh payload/scripts/lib/reader.sh)"
 expect_eq "(f8) …and the scheduler pass asks it with its filter" "yes" \
   "$(sed -n '/^_units_sched_run() {/,/^}/p' "$REPO/$OH_U" | /usr/bin/grep -q "_units_facts_cat '" && echo yes)"
 OH_TIME="$(once_sites "$REPO" clock 2>/dev/null)"

@@ -34,6 +34,7 @@ reader_identity proof kind head question ac scope point
 reader_identity ask key round
 # `part=` tells a release part from a row's landing at the same commit.
 reader_identity published row commit part
+reader_identity override setting
 
 # The record's name, the one rule: the plan's file name less .plan.md; an `epic.plan.md` is named for its folder.
 _reader_slug() {  # <plan folder, resolved> <file name> -> READER_SLUG
@@ -675,6 +676,7 @@ reader_v_step() {  # <plan> -> READER_STEP from the facts noted last
 }
 
 reader_question approved yes reader_q_approved
+# The requirements' and spec's approvals stand only while the file is as summed, or no sum was named.
 reader_q_approved() {  # <plan> <key> -> 0 when an approval of <key> stands
   _reader_needs approved '<key>' "${2:-}" || return 2
   local t _READER_HOT_STEP _READER_HOT_GONE _READER_HOT_KEYS
@@ -683,8 +685,12 @@ reader_q_approved() {  # <plan> <key> -> 0 when an approval of <key> stands
 }
 reader_v_approved() {  # <plan> <key> -> the same, from the facts noted last
   _reader_needs approved '<key>' "${2:-}" || return 2
-  case "$_READER_HOT_KEYS" in *"|$2|"*) return 0 ;; esac
-  return 1
+  case "$_READER_HOT_KEYS" in *"|$2|"*) ;; *) return 1 ;; esac
+  case "$2" in step1|step2)
+    bionic_need plan.sh plan_step_changed || return 2
+    [ "$(plan_step_document "$1" "${2#step}")" = "$1" ] || ! plan_step_changed "$1" "${2#step}" || return 1 ;;
+  esac
+  return 0
 }
 
 reader_question proof list reader_q_proof
@@ -1070,11 +1076,13 @@ _reader_facts0() {  # <plan>
   lvl="$(rigor_level "$(plan_frontmatter_get "$1" rigor)" 2>/dev/null)"
   _reader_fact_default "$1" review-cadence "${lvl:+$REVIEW_CADENCE_DEFAULT}" "from the rigor"
   _reader_fact_default "$1" fix-policy "${lvl:+$FIX_POLICY_DEFAULT}" "from the rigor"
+  _reader_of "$1" override | awk -F'|' "$_READER_AWK"'{ printf "override %s: %s · by %s · at %s\n", line_kv("setting"), line_kv("value"), line_kv("by"), line_kv("at") }'
   plan_regression_declared "$1" || printf 'regression: %s · not declared\n' "$(plan_regression_at "$1")"
   root="$(plan_read_root "$1")"
   printf 'whole run: %s\n' "$(plan_regression_clause "$(plan_regression_at "$1")" "$root")"
   if [ -n "$root" ]; then
     printf 'project: %s\ndocs: %s\n' "$root" "$(docs_root "$root")"
+    v="$(config_value "$root" regression "")"; [ -z "$v" ] || printf 'project regression: %s · from config.yaml\n' "$v"
     v="$(config_value "$root" archive-root "")"
     _reader_fact_default "$1" archive-root "$(archive_root "$root")" "$([ -n "$v" ] && echo from config.yaml || echo by default)"
     for k in permission-answers:on permission-screen:off; do
