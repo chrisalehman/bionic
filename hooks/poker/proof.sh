@@ -952,6 +952,10 @@ PF_EVIDS_LIST
       PF_ROWS=""
       for _pf_rf in "$PV_REPO/.bionic/tmp"/roster-*.state; do
         [ -f "$_pf_rf" ] && [ ! -L "$_pf_rf" ] || continue
+        # A session that has ended answers for no one: its rows, kept until a dispatch sweeps them, must not refuse a
+        # live reviewer; the log's dispatches answer for an ended session's reviewer.
+        _pf_rs="${_pf_rf##*/roster-}"; _pf_rs="${_pf_rs%.state}"
+        ! bionic_need alive.sh alive_session || alive_session "$_pf_rs" || continue
         PF_ROWS="$PF_ROWS$(PF_WANT="$PF_READER" awk "$_ROSTER_OPEN_AWK"'
           index($0, "roster-state/") == 1 && (_roster_kv($0, "name") "") == (ENVIRON["PF_WANT"] "") {
             t = _roster_kv($0, "subagent_type"); if (t == "") t = "(none)"
@@ -1033,6 +1037,7 @@ PF_OWN_LIST
       for _pf_rf in "$PV_REPO/.bionic/tmp"/roster-*.state; do
         [ -f "$_pf_rf" ] && [ ! -L "$_pf_rf" ] && [ -z "$PF_OTHER" ] || continue
         _pf_rs="${_pf_rf##*/roster-}"; _pf_rs="${_pf_rs%.state}"
+        ! bionic_need alive.sh alive_session || alive_session "$_pf_rs" || continue
         _pf_open=" $(roster_open_names "$_pf_rf" "${_pf_rf%/*}/sweeper-${_pf_rs}.state" 2>/dev/null | tr '\n' ' ')"
         while IFS=$'\037' read -r _pf_on _pf_ot _pf_c; do
           [ -n "$_pf_c" ] || continue; _pf_p="$(docs_path "$PV_REPO" "$_pf_c")"

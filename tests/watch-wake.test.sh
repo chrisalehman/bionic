@@ -573,4 +573,13 @@ expect_eq "W-ONCE.a …the record marks it phoned" "FILL:T3|1" "$(wh_field "$RWO
 wh_kill
 rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
 
+section "§OWN-IDLE: an idle agent this session started before the run was bound raises no DUPLICATE-SESSION; a running one on no roster still does (AC-2.4)"
+ROI="$(wp_quiet_world wp-own-idle)"
+plant_answer "$WP_TR" fresh "busy:running" "own-idle:idle" "own-run:running"
+poke "$ROI" tick; OI_OUT="$OUT"
+expect_contains "OI1 a running agent on no roster of the project is named a duplicate session" "DUPLICATE-SESSION own-run" "$OI_OUT"
+expect_absent "OI1.a …an idle agent on no roster, which holds no slot, is not" "DUPLICATE-SESSION own-idle" "$OI_OUT"
+expect_absent "OI1.b …and an agent a roster row names is not" "DUPLICATE-SESSION busy" "$OI_OUT"
+plant_answer "$WP_TR" fresh busy:running
+
 finish

@@ -670,13 +670,13 @@ expect_eq "(s16) each name of the three lists asks, bare, wrapped, by var" y "$(
 oh_fronts() {  # -> each front program's command as _git_argv_skip and cmd_unwrap_head leave it, `<one>=<other>|`
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
     while IFS= read -r l; do
-      n="${l%%	*}"; c="$n"; case "${l#"$n"}" in *host) c="$c h" ;; *time) c="$c 5" ;; *exec) c="$c . -exec" ;; esac; c="$c git push origin main"
+      n="${l%%	*}"; c="$n"; case "${l#"$n"}" in *host) c="$c h" ;; *time) c="$c 5" ;; *exec) c="$c . -exec" ;; *lock) c="$c f" ;; esac; c="$c git push origin main"
       _git_argv_skip "$(git_argv_segments "$c")"; printf "%s=%s|" "${GIT_ARGV_REST//$GIT_ARGV_US/ }" "$(cmd_unwrap_head "$c")"
     done <<< "$GIT_ARGV_FRONT"' _ "$OH_LIB"
 }
 require_helpers oh_fronts
 oh_n="$(oh_fronts)"; oh_c="${oh_n//git push origin main=git push origin main|/}"
-expect_eq "(s19) both readers take each front program off alike: ${oh_c:-all}" "14|" \
+expect_eq "(s19) both readers take each front program off alike: ${oh_c:-all}" "16|" \
   "$(printf '%s' "$oh_n" | /usr/bin/grep -o '=' | /usr/bin/grep -c .)|$oh_c"
 expect_eq "(s19b) …from one list each of front programs, shells and interpreters, in git-argv.sh, which cmd-class.sh reads" \
   "1 payload/scripts/lib/git-argv.sh|yes|1 payload/scripts/lib/git-argv.sh|yes|1 payload/scripts/lib/git-argv.sh|yes|0 " \

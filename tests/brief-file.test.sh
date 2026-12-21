@@ -593,6 +593,15 @@ expect_eq "FX-2b …a record of another stem by the same rule: auditor-evidence.
   "0|$(printf '%s\n' "Expected artifact: $FX_REC/auditor-evidence.md" "Files: $FX_REC/auditor-evidence.md")" "$RC|$(fx_rec fx-R2)"
 poke "$FX" brief T1 fx-T1
 expect_eq "FX-2c …and a row that is no review's keeps its Files as its cell has them" "0|Files: lib/x.sh" "$RC|$(/usr/bin/grep '^Files: ' "$FXBD/fx-T1.md")"
+# The working branch at the first fix: the question's newest proof, the pass there, stands at the working head, and the
+# second fix's landing is past it, so that pass confirms nothing.
+git -C "$FX" update-ref refs/heads/wave/01-fixture "$FX_F1"
+expect_eq "FX-3 precondition: at the working head F1 the judge reads adversarial failing, unconfirmed" "failing|unconfirmed" \
+  "$(bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$FXP" "$FX_F1" 2>/dev/null | awk -F'\t' '$1 == "review" && $2 == "adversarial" && $4 == "piece" { print $5 "|" $7 }')"
+poke "$FX" brief R1 fx3-R1
+expect_eq "FX-3 AC-11.1 with the newest proof at the working head, the range still runs from the failed reading's head to it, never the empty range at the head" \
+  "0|Reviewed range: $FX_C..$FX_F1 (scope: piece)" "$RC|$(/usr/bin/grep '^Reviewed range:' "$FXBD/fx3-R1.md")"
+git -C "$FX" update-ref refs/heads/wave/01-fixture "$FX_F2"
 
 section "§DIAGNOSIS-READ: the brief of the review after a failed confirming read holds its diagnosis and asks whether the cause is gone"
 # FIXTURE FIDELITY: §FIXES-READ's world, a second failed adversarial reading at the first fix's head, a diagnosis of the
