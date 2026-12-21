@@ -1235,13 +1235,7 @@ fr_page "$CF_B" F1 lib/f1.sh F2 lib/f2.sh > "$CF_P"
 bind_marker "$CF_R" "$CF_P"
 fr_record "${CF_B:0:10}" "${CF_C:0:10}" adversarial fail piece 2 > "$CF_R/.bionic/docs/$CF_EV"
 CF_LOG="$(run_log "$CF_P")"; mkdir -p "${CF_LOG%/*}"
-sp3_log_open() {  # <T1's commit> <step>… -> a run log entering each step, approved at Step 3, T1 landed at the commit
-  local c="$1" i=0 n; shift
-  for n in "$@"; do i=$((i + 1)); printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' "$n" "$i"; done
-  printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-02T00:00:04Z\n'
-  fr_landed T1 "$c" 01
-}
-{ sp3_log_open "$CF_C" 4 5 6
+{ fr_open "$CF_C" 4 5 6
   fr_proof "$CF_C" "$CF_EV" adversarial fail piece 2026-11-02T00:02:00Z
   fr_proof "$CF_C" record/wave-01-fixture/critic-structure.md structure pass piece 2026-11-02T00:02:01Z
   fr_born F1 "$CF_EV#1" 2026-11-02T00:03:01Z; fr_born F2 "$CF_EV#2" 2026-11-02T00:03:02Z
@@ -1292,6 +1286,40 @@ expect_eq "CF-4 the failed reading whole, answered by both fixes and read past b
 sed -i '' '/critic-adversarial-3\.md/d' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG"
 expect_eq "CF-4b …with only the pass before F2, the whole line stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial whole)"
 
+section "§CONFIRM-FAILS: a confirming read with a new second-severity finding in the changed code leaves the question failing"
+# fails-when: a finding that owes a fix is read as a flag, so the confirming read passes the question with it open; or
+# the failed whole reading's landed fix passes the question past a confirming read that failed.
+# Base, T1's code, one fix past a failed whole reading of one finding; the confirming read finds a new S2 on in the fix.
+CX_R="$(make_repo confirm-fails)"; ( cd "$CX_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+CX_B="$(git -C "$CX_R" rev-parse HEAD)"
+CX_C="$(s57_commit "$CX_R" lib/x.sh 'T1: the code')"
+CX_F1="$(s57_commit "$CX_R" lib/f1.sh 'F1: the fix')"
+CX_P="$CX_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${CX_P%/*}"
+CX_REC="$CX_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$CX_REC"; CX_EV=record/wave-01-fixture/critic-adversarial.md
+fr_page "$CX_B" F1 lib/f1.sh > "$CX_P"
+bind_marker "$CX_R" "$CX_P"
+fr_record "${CX_B:0:10}" "${CX_C:0:10}" adversarial fail whole 1 > "$CX_R/.bionic/docs/$CX_EV"
+CX_LOG="$(run_log "$CX_P")"; mkdir -p "${CX_LOG%/*}"
+{ fr_open "$CX_C" 4 5 6
+  fr_proof "$CX_C" "$CX_EV" adversarial fail whole 2026-11-02T00:02:00Z
+  fr_born F1 "$CX_EV#1" 2026-11-02T00:03:01Z; fr_landed F1 "$CX_F1" 04; } > "$CX_LOG"
+seal_fixture "$CX_P" "$CX_LOG"
+new_roster "$CX_R"
+s56_row "$(roster_of "$CX_R")" w-cx bionic:critic adversarial "$(s56_files critic-adversarial)"
+cx_lines() {  # -> each adversarial line the judge reads at the fix, `<scope> <state> <evidence> <reason>`, comma-joined
+  bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$CX_P" "$CX_F1" 2>/dev/null \
+    | awk -F'\t' '$1 == "review" && $2 == "adversarial" { print $4 " " $5 " " $6 " " $7 }' | paste -sd, -
+}
+expect_eq "CX-0 precondition: the fix landed and no reading came after the failed one: both lines read failing, unconfirmed" \
+  "piece failing $CX_EV unconfirmed,whole failing $CX_EV unconfirmed" "$(cx_lines)"
+fr_record "${CX_C:0:10}" "$CX_F1" adversarial fail piece 1 | sed 's/the f1 writer drops its error/the fix opens a second error path/' \
+  > "$CX_REC/critic-adversarial-2.md"
+poke "$CX_R" proof-add review record/wave-01-fixture/critic-adversarial-2.md --question adversarial --reader w-cx
+expect_eq "CX-1 the reviewer's confirming read over C..F1, failed, registers (exit 0), its proof line written" "0|1" \
+  "$RC|$(log_untag < "$CX_LOG" | /usr/bin/grep -cF 'evidence=record/wave-01-fixture/critic-adversarial-2.md')"
+expect_eq "CX-2 AC-11.4 its head holds the fix, yet its new S2 on finding leaves the question failing: the piece line on the confirming read with no fix to answer it, the whole line still on the first" \
+  "piece failing record/wave-01-fixture/critic-adversarial-2.md ,whole failing $CX_EV unconfirmed" "$(cx_lines)"
+
 section "§BUILD-END: the adversarial and structure reviews start once the build has landed, beside the full run and the walk; the evidence review waits for both"
 # fails-when: adversarial or structure waits on the walk or a test; or evidence registers, or stops waiting, before the walk.
 # Base and T1 landed; the test T2 and the walk T3 owed; the critic's and the auditor's rows.
@@ -1309,7 +1337,7 @@ BE_REC="$BE_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$BE_REC"; BE_RD=re
 } > "$BE_P"
 bind_marker "$BE_R" "$BE_P"
 BE_LOG="$(run_log "$BE_P")"; mkdir -p "${BE_LOG%/*}"
-sp3_log_open "$BE_C" 4 5 > "$BE_LOG"
+fr_open "$BE_C" 4 5 > "$BE_LOG"
 seal_fixture "$BE_P" "$BE_LOG"
 new_roster "$BE_R"
 s56_row "$(roster_of "$BE_R")" w-be-crit bionic:critic adversarial,structure "$BE_RD/critic-adversarial.md,$BE_RD/critic-structure.md"
@@ -1509,7 +1537,7 @@ TR_B="$(git -C "$TR_R" rev-parse HEAD)"; TR_C1="$(s57_commit "$TR_R" lib/x.sh C1
 TR_C2="$(s57_commit "$TR_R" lib/x.sh C2)"; TR_C3="$(s57_commit "$TR_R" lib/x.sh C3)"
 TR_P="$TR_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${TR_P%/*}" "$TR_R/.bionic/docs/record/wave-01-fixture"
 fr_page "$TR_B" > "$TR_P"; bind_marker "$TR_R" "$TR_P"
-TR_LOG="$(run_log "$TR_P")"; mkdir -p "${TR_LOG%/*}"; sp3_log_open "$TR_C1" 4 5 6 > "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
+TR_LOG="$(run_log "$TR_P")"; mkdir -p "${TR_LOG%/*}"; fr_open "$TR_C1" 4 5 6 > "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
 new_roster "$TR_R"; s56_row "$(roster_of "$TR_R")" w-tr bionic:critic adversarial "$(s56_files tr-1 tr-2 tr-3 tr-4)" >> "$(roster_of "$TR_R")"
 tr_read() {  # <n> <from> <to> -> RC and OUT of registering a passing reading tr-<n> of <from>..<to>
   fr_record "$2" "$3" adversarial pass piece > "$TR_R/.bionic/docs/record/wave-01-fixture/tr-$1.md"
