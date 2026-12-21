@@ -34,6 +34,8 @@ reader_identity proof kind head question ac scope point
 reader_identity ask key round
 # `part=` tells a release part from a row's landing at the same commit.
 reader_identity published row commit part
+# The newest override of a setting is the one that stands.
+reader_identity override setting
 
 # The record's name, the one rule: the plan's file name less .plan.md; an `epic.plan.md` is named for its folder.
 _reader_slug() {  # <plan folder, resolved> <file name> -> READER_SLUG
@@ -1072,10 +1074,12 @@ _reader_facts0() {  # <plan>
   _reader_fact_default "$1" fix-policy "${lvl:+$FIX_POLICY_DEFAULT}" "from the rigor"
   _reader_fact_default "$1" fix-cap "$(fix_cap_default "$lvl" 2>/dev/null)" "from the rigor"
   _reader_fact_default "$1" fix-cap-raiser orchestrator "by default"
+  _reader_of "$1" override | awk -F'|' "$_READER_AWK"'{ printf "override %s: %s · by %s · at %s · said \"%s\"\n", line_kv("setting"), line_kv("value"), line_kv("by"), line_kv("at"), line_kv("said") }'
   _reader_fact_default "$1" regression "$(scale_cell "$(plan_frontmatter_get "$1" scale)" regression 2>/dev/null)" "from the scale"
   root="$(plan_read_root "$1")"
   if [ -n "$root" ]; then
     printf 'project: %s\ndocs: %s\n' "$root" "$(docs_root "$root")"
+    v="$(config_value "$root" regression "")"; [ -z "$v" ] || printf 'project regression: %s · from config.yaml\n' "$v"
     v="$(config_value "$root" archive-root "")"
     _reader_fact_default "$1" archive-root "$(archive_root "$root")" "$([ -n "$v" ] && echo from config.yaml || echo by default)"
     for k in permission-answers:on permission-screen:off; do

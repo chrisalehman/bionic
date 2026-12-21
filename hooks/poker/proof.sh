@@ -581,6 +581,35 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     exit 0
   }
 
+  # override: the person's choice of a setting, in their reply, recorded on the lead's word as an approval is: one override
+  # event (the setting, the value, the git user, the reply) in the run's log, then the header lines it stands behind
+  # printed for the agent to put in with an ordinary edit, since no program writes a plan; the spec's for a waived design.
+  # The plan's shape refuses such lines unless they are the newest event's (lib/plan-read.sh `plan_override_faults`).
+  # `--undo` cancels the standing override of the setting, so its lines are refused until they are taken out.
+  poker_verb_override() {
+    local f="the plan's header" said at
+    plan_verb_open override
+    poker_need plan-read.sh plan_override_lines "override $OV_SET"
+    approval_who
+    [ "$OV_SET" != design ] || f="the spec's header"
+    if [ -n "$OV_UNDO" ]; then
+      poker_need reader.sh _reader_of "override $OV_SET --undo"
+      [ -n "$(_reader_of "$PV_PLAN" override setting "$OV_SET")" ] \
+        || { die "REFUSED — the run of $PV_PLAN holds no override of $OV_SET to take back; nothing was appended."; exit 1; }
+      units_cancel "$PV_PLAN" override "setting=$OV_SET" "by=$AP_WHO" || poker_unwritten "the cancel of the override of $OV_SET in the run's log of $PV_PLAN" "override $OV_SET --undo"
+      say "override — $OV_SET: taken back by $AP_WHO, one cancel in the run's log of $PV_PLAN. Take its lines out of $f: the plan's shape refuses them now."
+      exit 0
+    fi
+    said="$(log_text "$(poker_one_line "$OV_SAID")")"; said="${said#"${said%%[![:space:]]*}"}"; said="${said%"${said##*[![:space:]]}"}"
+    at="$(iso_now)"
+    LOG_AT="$at" line_event "$PV_PLAN" override "setting=$OV_SET" "value=$OV_VAL" "by=$AP_WHO" "said=$said" \
+      || poker_unwritten "the override in the run's log of $PV_PLAN" "override $OV_SET $OV_VAL --said '<the person's reply>'"
+    say "override — $OV_SET: $OV_VAL, the choice of $AP_WHO in their words, one event in the run's log of $PV_PLAN. Put these lines in $f, in place of any it holds for $OV_SET:"
+    plan_override_lines "$OV_SET" "$OV_VAL" "$AP_WHO" "$said" "$at"
+    poker_undo "session-poker.sh override" "<setting>=$OV_SET"
+    exit 0
+  }
+
   # bypass: one hand event, `what=bypass act=<what was done> why=<reason>`, in the bound open run's log.
   poker_verb_bypass() {
     poker_needs_open_run "to record it in"

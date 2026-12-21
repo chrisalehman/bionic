@@ -49,6 +49,18 @@ plan_regression_at() {
   return 0
 }
 
+# plan_override_words <setting> -> the values a person's override of <setting> takes, what no line reads as first; 1 for a
+# setting no override writes.
+plan_override_words() {
+  case "${1:-}" in
+    regression) printf '%s\n' "$PLAN_REGRESSION_WORDS" ;;
+    rigor) printf 'double single\n' ;;
+    design-interview) printf 'true false\n' ;;
+    design) printf 'required waived\n' ;;
+    *) return 1 ;;
+  esac
+}
+
 # plan_regression_clause <setting> -> when the whole suite runs, in the card's words.
 plan_regression_clause() {
   case "${1:-}" in
