@@ -638,7 +638,7 @@ expect_contains "JG-4a the refusals' verbs are read (finding-move, task-add and 
 JG_UNKNOWN=""
 for JG_V in $(printf '%s' "$JG_VERBS" | tr ',' ' '); do poke "$RJG" "$JG_V"; case "$OUT" in *"unknown verb"*) JG_UNKNOWN="$JG_UNKNOWN $JG_V" ;; esac; done
 expect_eq "JG-4 …and each dispatches: none answers unknown verb" "" "${JG_UNKNOWN# }"
-# From a question's second full read on, an S3 finding opens no fix on the orchestrator's judgment (AC-14.1).
+# From a question's second full read on, an S3 finding opens no fix on the orchestrator's judgment.
 sed -i '' 's/^fix-cap: 1$/fix-cap: 9/' "$PJG"; JG_H2="$(s57_commit "$RJG" lib/j1.sh H2)"
 for JG_X in "$JG_H" "$JG_H2"; do sp_fact "$PJG" "proved: kind=review head=$JG_X at=2026-10-20T00:01:00Z evidence=record/wave-01-fixture/full-$JG_X.md question=structure reader=w-rev result=pass scope=whole"; done
 jg_add T8 2; poke "$RJG" task-add T8 --born "$JG_REC#2" --judged 'another'
