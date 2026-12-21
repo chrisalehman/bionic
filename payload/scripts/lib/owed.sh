@@ -146,13 +146,13 @@ owed_reply_line() {
   OWED_A="${1:-}" awk "$_OWED_REPLY_AWK"'BEGIN { s = reply_line(ENVIRON["OWED_A"]); if (s == "") exit 1; print s }'
 }
 
-# owed_open [--answers <a>[;<b>…]|-] [--proposes] <key> <title> <question> [<sum>] -> rc 0; OWED_ANSWERS,
+# owed_open [--answers <a>[;<b>…]|-] [--proposes] <key> <title> <question> [<plan sum>] -> rc 0; OWED_ANSWERS,
 # OWED_PROMPT the open round's.
-# An open key is left, so a card drawn twice is one ask; at another sum, else title and prompt, a new round replaces
-# it. An answer another open ask holds is stated `D3: 1`, else by the whole key.
+# An open key is left, so a card drawn twice is one ask; at another `plan_sum=` it closes as the new round opens. An
+# answer another open ask holds is stated `D3: 1`, else by the whole key.
 # --proposes: the prompt offers yes for the first answer; never for the release, a standing approval or a waiver.
 owed_open() {
-  local key title reply f st r s=- ans="" given="" yes="" out pa pp ps pt na nr sup="" at=-
+  local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=-
   OWED_ANSWERS=""; OWED_PROMPT=""
   if [ "${1:-}" = --answers ]; then given=1; ans="${2:-}"; shift 2 || return 1; fi
   if [ "${1:-}" = --proposes ]; then yes=yes; shift; fi
@@ -167,9 +167,9 @@ owed_open() {
   _owed_dir_ok "$f" || return 1
   _owed_covered "$key" && return 0
   out="$(_owed_lines)" || return 1
-  # US-separated: the key's last round, its answers, prompt and sum, this ask's answers cleaned, their sentence, title
+  # US-separated: the key's last round, its answers, prompt and sum, this ask's answers cleaned, their sentence
   out="$(printf '%s\n' "$out" | OWED_K="$key" OWED_A="$ans" OWED_Y="$yes" OWED_S="${ans//[!<]/}" OWED_N="${key#*:}" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK$_OWED_REPLY_AWK"'
-    ask_open(ENVIRON["OWED_K"]) { L = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent"); A = line_kv("answers"); P = line_kv("prompt"); S = OPEN; T = line_kv("title"); next }
+    ask_open(ENVIRON["OWED_K"]) { L = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent"); A = line_kv("answers"); P = line_kv("prompt"); S = OPEN; next }
     { ask_held() }
     END { s = ENVIRON["OWED_A"]; o = s
       if (s != "-") { n = split(s, w, ";"); m = split(ENVIRON["OWED_Y"], Y, ";"); for (i = 1; i <= m; i++) { w[n + i] = Y[i]; YI[n + i] = 1 }; o = ""
@@ -180,18 +180,15 @@ owed_open() {
           if (a in HELD) a = ENVIRON["OWED_K"] ": " b
           if (a != b && (a in D)) continue; D[a] = 1
           o = o (o != "" ? ";" : "") a } }
-      $0 = S; printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\n", L, A, P, line_kv("plan_sum"), o, reply_line(o), T }')" || return 1
-  IFS=$'\037' read -r st pa pp ps na nr pt <<< "$out"
-  [ -z "$given" ] || [ -z "$nr" ] || reply="${reply:+$reply }$nr"
+      $0 = S; printf "%s\037%s\037%s\037%s\037%s\037%s\n", L, A, P, line_kv("plan_sum"), o, reply_line(o) }')" || return 1
+  IFS=$'\037' read -r st pa pp ps na nr <<< "$out"
   case "$st" in
     open*)
-      if { [ -n "${4:-}" ] && [ "$ps" = "$4" ]; } || { [ -z "${4:-}" ] && [ "$pt|$pp" = "$title|$reply" ]; }; then
-        OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; return 0
-      fi
+      if [ -z "${4:-}" ] || [ "$ps" = "$4" ]; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; return 0; fi
       sup="$(_owed_round "$st")"; r=$((sup + 1)); at="$(owed_now)" ;;
     *) r=$(( ${st:+$(_owed_round "$st")} + 1 )) ;;
   esac
-  [ -z "$given" ] || { [ -n "$na" ] || return 1; OWED_ANSWERS="$na"; }
+  [ -z "$given" ] || { [ -n "$na" ] || return 1; OWED_ANSWERS="$na"; [ -z "$nr" ] || reply="${reply:+$reply }$nr"; }
   OWED_PROMPT="$reply"
   set -- "$f" "$at" "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"} ${given:+"answers=$OWED_ANSWERS"}
   [ -n "$sup" ] || { _owed_act "$@"; return; }

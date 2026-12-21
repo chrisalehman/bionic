@@ -583,7 +583,7 @@ if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
       dispatch_say approval-waits "$DP_AW_ID" "$DP_AW_NAME" "$DP_ROW_NAME" "$PLAN" "$HOOK_DIR"
       if declare -F owed_open >/dev/null 2>&1 && bionic_need owed.sh owed_approval_answers; then
         OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" owed_open --answers "$(owed_approval_answers "$DP_AW_NAME")" "approve:${DP_AW_NAME}" "approval: ${DP_AW_NAME}" \
-          "${DISPATCH_FACT} (${DISPATCH_FIX})" "approve:${DP_AW_NAME}" >/dev/null 2>&1 || :
+          "${DISPATCH_FACT} (${DISPATCH_FIX})" >/dev/null 2>&1 || :
       fi
       DP_AW_RC=0; proof_approved "$PLAN" "$DP_AW_NAME" </dev/null || DP_AW_RC=$?
       [ "$DP_AW_RC" -eq 0 ] && continue
