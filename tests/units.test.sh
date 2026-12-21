@@ -1214,7 +1214,7 @@ RF_P="$RF/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p 
 RF_EV=record/wave-01-fixture/critic-adversarial.md; RF_EV2=record/wave-01-fixture/critic-adversarial-2.md
 fr_page "$RF_B" F1 lib/f1.sh F2 lib/f2.sh > "$RF_P"
 fr_record "${RF_B:0:10}" "${RF_C:0:10}" adversarial fail whole 2 > "$RF/.bionic/docs/$RF_EV"
-rf_log() {  # <F2's birth: finding|own> [confirm] -> the run's log, sealed; confirm adds a failed confirming read at F2
+rf_log() {  # <how the second fix is born> [confirm] -> the run's log, sealed; confirm adds a failed confirming read at it
   { printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
     printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-02T00:00:04Z\n'
     fr_landed T1 "$RF_C" 01

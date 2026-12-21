@@ -589,8 +589,8 @@ expect_eq "FX-2b …a record of another stem by the same rule: auditor-evidence.
   "0|$(printf '%s\n' "Expected artifact: $FX_REC/auditor-evidence.md" "Files: $FX_REC/auditor-evidence.md")" "$RC|$(fx_rec fx-R2)"
 poke "$FX" brief T1 fx-T1
 expect_eq "FX-2c …and a row that is no review's keeps its Files as its cell has them" "0|Files: lib/x.sh" "$RC|$(/usr/bin/grep '^Files: ' "$FXBD/fx-T1.md")"
-# The working branch at the first fix: the question's newest proof, the pass at F1, stands at the working head, and F2's
-# landing is past it, so that pass confirms nothing.
+# The working branch at the first fix: the question's newest proof, the pass there, stands at the working head, and the
+# second fix's landing is past it, so that pass confirms nothing.
 git -C "$FX" update-ref refs/heads/wave/01-fixture "$FX_F1"
 expect_eq "FX-3 precondition: at the working head F1 the judge reads adversarial failing, unconfirmed" "failing|unconfirmed" \
   "$(bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$FXP" "$FX_F1" 2>/dev/null | awk -F'\t' '$1 == "review" && $2 == "adversarial" && $4 == "piece" { print $5 "|" $7 }')"
