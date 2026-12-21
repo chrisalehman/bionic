@@ -49,6 +49,16 @@ plan_regression_at() {
   return 0
 }
 
+plan_override_words() {
+  case "${1:-}" in
+    regression) printf '%s\n' "$PLAN_REGRESSION_WORDS" ;;
+    rigor) printf 'double single\n' ;;
+    design-interview) printf 'true false\n' ;;
+    design) printf 'required waived\n' ;;
+    *) return 1 ;;
+  esac
+}
+
 # plan_regression_declared <plan> -> 0 when the plan states regression:.
 plan_regression_declared() { [ -n "$(plan_frontmatter_get "${1:-}" regression)" ]; }
 
