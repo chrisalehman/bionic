@@ -390,8 +390,8 @@ sev_render() {
     mkdir -p "$t/$(dirname "$p")" && cp -R "$SEV_REPO/$p" "$t/$(dirname "$p")/"
   done
   if [ "$1" = cut ]; then
-    sed 's/ A criterion the person waived[^.]*\.//' "$t/agents-src/blocks/checks-evidence.md" > "$t/cut.md" \
-      && cat "$t/cut.md" > "$t/agents-src/blocks/checks-evidence.md"
+    sed 's/ A criterion the person waived[^.]*\.//' "$t/agents-src/blocks/procedure-evidence.md" > "$t/cut.md" \
+      && cat "$t/cut.md" > "$t/agents-src/blocks/procedure-evidence.md"
   fi
   ( cd "$t" && bash agents-src/render.sh >/dev/null 2>&1 ); echo "$?|$t/$SEV_PAGE"
 }
