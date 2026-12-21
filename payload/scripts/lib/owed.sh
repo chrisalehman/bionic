@@ -148,8 +148,8 @@ owed_reply_line() {
 
 # owed_open [--answers <a>[;<b>…]|-] [--proposes] <key> <title> <question> [<sum>] -> rc 0; OWED_ANSWERS,
 # OWED_PROMPT the open round's.
-# An open key is left, so a card drawn twice is one ask; at another sum, else title and prompt, it closes as the new
-# round opens. An answer another open ask holds is stated `D3: 1`, else by the whole key.
+# An open key is left, so a card drawn twice is one ask; at another sum, else title and prompt, a new round replaces
+# it. An answer another open ask holds is stated `D3: 1`, else by the whole key.
 # --proposes: the prompt offers yes for the first answer; never for the release, a standing approval or a waiver.
 owed_open() {
   local key title reply f st r s=- ans="" given="" yes="" out pa pp ps pt na nr sup="" at=-
@@ -593,8 +593,8 @@ owed_unsent() {
 # caller never sends twice; a failed send unmarks it and stops. No channel: the store is not read.
 owed_send() { _owed_push "${1:-}" ""; }
 
-# A held ask is resent at lib/patrol.sh `repeat_gap`'s gaps, `notify-repeat:` the first and largest; held
-# OWED_HIGH_AFTER seconds it goes high, OWED_URGENT_AFTER urgent.
+# A held ask is resent at `repeat_gap`'s gaps of `notify-repeat:`; held OWED_HIGH_AFTER seconds it goes high,
+# OWED_URGENT_AFTER urgent.
 OWED_REPEAT_FIRST=1800
 OWED_REPEAT_MAX=14400
 OWED_HIGH_AFTER=3600
@@ -603,7 +603,7 @@ OWED_URGENT_AFTER=7200
 # owed_resend <asks> -> owed_send over the sitrep's due asks on the person.
 owed_resend() { [ -z "${1:-}" ] || _owed_push "" "$1"; }
 
-_owed_repeat() {  # -> _OWED_FIRST, _OWED_MAX, else the defaults
+_owed_repeat() {  # -> _OWED_FIRST its first word, _OWED_MAX its largest
   local w s f="" m=0
   for w in $(config_value "$_OWED_R" notify-repeat ""); do
     s="$(parse_seconds "$w")" && [ "$s" -gt 0 ] 2>/dev/null || { f=""; break; }
@@ -612,7 +612,7 @@ _owed_repeat() {  # -> _OWED_FIRST, _OWED_MAX, else the defaults
   _OWED_FIRST="${f:-$OWED_REPEAT_FIRST}"; _OWED_MAX="$OWED_REPEAT_MAX"; [ -z "$f" ] || _OWED_MAX="$m"
 }
 
-_owed_sends() {  # -> <key> TAB <round> TAB <sends>, none unmarked
+_owed_sends() {  # -> <key> TAB <round> TAB <sends>
   { if [ -f "$_OWED_P" ]; then reader_events "$_OWED_P"; elif [ -f "$_OWED_F" ] && [ ! -L "$_OWED_F" ]; then cat "$_OWED_F"; fi; } \
     | awk -F'|' "$_READER_AWK$_READER_ASK_AWK"'
     ev() == "ask" && (v = line_kv("sent")) != "" { i = ask_round(); L[i] = v; if (v != "-" && !((i, v) in S)) { S[i, v] = 1; T[i] = T[i] " " v } }
@@ -620,7 +620,7 @@ _owed_sends() {  # -> <key> TAB <round> TAB <sends>, none unmarked
         split(i, p, SUBSEP); printf "%s\t%s\t%d\n", p[1], p[2], c } }'
 }
 
-_owed_push() {  # <key prefix> <asks or empty> -> owed_send's sends, or with <asks> owed_resend's
+_owed_push() {  # <key prefix> [<asks>] -> owed_send's sends, with <asks> owed_resend's
   local asks="$2" due now="" key r prev age holds s n title prompt pri body w
   declare -F notify_send >/dev/null 2>&1 || return 0
   notify_declared || return 0
