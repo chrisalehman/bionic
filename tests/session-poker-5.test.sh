@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §START, §GREW,
-# §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ITEM, §PARTS,
+# §START, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -1094,28 +1094,38 @@ TA_CHANGES=- sn_add T12 lib/o.sh
 expect_eq "SN-8 a row added after the approval and born of no review states no changes line and is born all the same (exit 0)" "0|1" "$RC|$(sn_born T12)"
 unbound
 
-section "§APPROVED-BY: approve plan records the person's approval of the card its ask drew, with no message to read, once (REQ-9 AC-9.2)"
-# fails-when: approve takes words on the command; it records an approval with no card drawn, or of a plan changed since;
-# an approval refused closes the ask; a step's is refused; it is given twice.
+# ab_docs <plan> -> the requirements and spec beside a wave plan, each holding what its step's checks read.
+ab_docs() {
+  local q="${1%/plans/*}/specs/epic-99-fixture/wave-01-fixture"
+  plan_fixture_requirements "$q.requirements.md"; plan_fixture_spec "$q.spec.md"
+}
+section "§APPROVED-BY: approve records the person's approval of the step its put asked, with no message to read, once, and a step's approval stands only while its document is unchanged (REQ-9 AC-9.2)"
+# fails-when: approve takes words on the command; it records an approval with no step put, or of a document changed since;
+# an approval refused closes the ask; it is given twice; a requirements file or spec changed after its approval still
+# reads approved, so the next step is entered over it; or the plan's own approvals fall when the plan changes.
 bound 180
-RAB="$(made_repo approved-by)"
-PAB="$(s34_plan "$RAB" 3)"; L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; plan_fixture_criteria >> "$PAB"; seal_fixture "$PAB" "$L5"
+RAB="$(made_repo approved-by)"; git -C "$RAB" checkout -q -b wave/01-fixture
+PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"; bound_marker "$RAB" "$SID" "$PAB"
+L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"; ab_docs "$PAB"
 ab_k() { log_untag < "$(run_log "$PAB")" 2>/dev/null | /usr/bin/grep "^run/v1|ev=$1"; }
 ab_said() { printf '%s' "$1" | /usr/bin/grep -q "$2" && echo yes || echo no; }
 ab_at() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${S46_LIB%/*}" "$PAB" "$1"; }
 ab_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "${S46_LIB%/*}" "$RAB" "$PAB" | /usr/bin/grep -cx "$1"; }
-# ab_ask <n>…: each step's card ask, answered `approved`, at AB_T (default 10:00).
+# ab_ask <n>…: each step's ask, answered `approved`, at AB_T (default 10:00).
 ab_ask() { local n d; for n in "$@"; do d="$PAB"; case "$n" in 1) d="${PAB%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md" ;; 2) d="${PAB%/plans/*}/specs/epic-99-fixture/wave-01-fixture.spec.md" ;; esac
   OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" BIONIC_NOW_EPOCH="${AB_T:-1767261600}" bash -c '. "$1" && owed_open --answers approved "approve:step$2" t q "$3"' _ "${S46_LIB%/*}/owed.sh" "$n" "$(cksum < "$d")"; done; }
+# ab_reads <plan> <key> -> the reader's answer whether the approval of <key> stands: 0 yes, 1 no
+ab_reads() { bash "$SP_SCR/reader.sh" "$1" approved "$2" >/dev/null 2>&1; printf '%s' "$?"; }
 ab_at 3; poke "$RAB" approve plan 'approved'
 expect_eq "AB-0 approve given words after the name is the usage error (exit 2); nothing appended" "2|yes|0" "$RC|$(ab_said "$OUT" "the approval's name alone")|$(ab_k 'approval|key=step3|' | grep -c .)"
-for k in 'plan step3' 'step0 step0'; do read -r AN_N AN_C <<< "$k"; poke "$RAB" approve "$AN_N"
-  expect_eq "AN-1 with its card never drawn, approve $AN_N is refused (exit 1), naming the card that asks it; nothing appended" "1|yes|0" \
-    "$RC|$(ab_said "$OUT" "card.sh $AN_C.* opens it")|$(ab_k approval | grep -c .)"; done
+for k in plan step0; do poke "$RAB" approve "$k"
+  expect_eq "AN-1 with its step never put, approve $k is refused (exit 1), naming the put that asks it; nothing appended" "1|yes|0" \
+    "$RC|$(ab_said "$OUT" "session-poker.sh put $k.* opens it")|$(ab_k approval | grep -c .)"; done
 AB_T=1767262200 ab_ask 3
-cp "$PAB" "$TMPROOT/pab.drawn"; printf '\n## Added after the card\n' >> "$PAB"; poke "$RAB" approve plan
-expect_eq "AB-R a plan changed since its card is refused (exit 1): nothing appended, the ask open" "1|0|1" \
-  "$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_open approve:step3)"
+cp "$PAB" "$TMPROOT/pab.drawn"; printf '\n## Added after the put\n' >> "$PAB"; poke "$RAB" approve plan
+expect_eq "AB-R a plan changed since it was put is refused (exit 1), naming the put again: nothing appended, the ask open" "1|yes|0|1" \
+  "$RC|$(ab_said "$OUT" 'session-poker.sh put plan')|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_open approve:step3)"
 cp "$TMPROOT/pab.drawn" "$PAB"; AB_BEFORE="$(cat "$PAB")"; poke "$RAB" approve plan
 expect_eq "AB-1 approve plan appends one approval (exit 0), the plan unchanged, and says so" "0|1|yes|yes" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_said "$OUT" 'approved by '"$GIT_AUTHOR_NAME"'')"
 AB_V="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "${BIONIC_HOOKS_DIR}/../payload/.claude-plugin/plugin.json" | head -1)"
@@ -1127,29 +1137,36 @@ printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=17672
 expect_eq "AB-4 AC-21.2 the approval of an amendment, shown by plan-amend, holds the tool's version too, as AB-1b's does (exit 0)" "0|1" \
   "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|at=")"
 AS=""; for k in 0 1 2; do AB_T=1767263400 ab_ask "$k"; poke "$RAB" approve "step$k"; AS="$AS$RC|"; done
-expect_eq "AS-1 each step's approval, its card drawn, is taken (exit 0)" "0|0|0|" "$AS"
+expect_eq "AS-1 each step's approval, its step put, is taken (exit 0)" "0|0|0|" "$AS"
 AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the plan's sum, its requirements' sum and the version, step1's ask closed at its instant" \
   "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|sum=$(cksum < "$PAB")|doc=$(cksum < "${PAB%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md")|v=$AB_V|1" \
   "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|${AS##*|}" | grep -c .)"
 poke "$RAB" approve step1; expect_eq "AS-3 a second approve step1 over its unchanged requirements answers already done (exit 0), nothing appended" "0|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'already done')"
-# fails-when: a step whose requirements changed with the plan file untouched answers already done, its card opens no new
-# ask, or an approval that names no sum of its own document is asked again.
+AB_RQ="${PAB%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md"; AS="$(ab_reads "$PAB" step1)|$(ab_reads "$PAB" step2)"
+printf '\nA sentence added.\n' >> "$AB_RQ"; printf '\nA design note.\n' >> "${AB_RQ%.requirements.md}.spec.md"; printf '\nA plan note.\n' >> "$PAB"
+expect_eq "AS-5 the requirements and the spec read approved while unchanged; changed after it, neither does, while the plan's own approvals, step 0's and the plan's, stand over a changed plan" \
+  "0|0|1|1|0|0" "$AS|$(ab_reads "$PAB" step1)|$(ab_reads "$PAB" step2)|$(ab_reads "$PAB" step0)|$(ab_reads "$PAB" step3)"
+# fails-when: a step whose requirements changed with the plan file untouched answers already done, its put opens no new
+# ask, an approval that names no sum of its own document is asked again, or the advance enters the next step over a
+# requirements file changed since its approval.
 RAT="$(made_repo again-step)"; ATP="$(s34_plan "$RAT" 1)"; ATR="${ATP%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md"; ATL="$(run_log "$ATP")"
 /usr/bin/grep -v 'ev=approval' "$ATL" > "$ATL.t" && mv "$ATL.t" "$ATL"; seal_fixture "$ATP" "$ATL"
 printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '- Nothing.' '' '## Requirements and acceptance criteria' '' \
   '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' '- AC-1.1 the criterion. Fails when: it does not hold.' > "$ATR"
-at_card() { (cd "$RAT" && env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH="$1" bash "$SP_SCR/card.sh" step1 "$ATR" >/dev/null 2>&1); }
+at_put() { BIONIC_NOW_EPOCH="$1" poke "$RAT" put step1; }
 at_n() { log_untag < "$(run_log "$ATP")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=approval|key=${2:-step1}|${1:-}" || :; }
 at_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "${S46_LIB%/*}" "$RAT" "$ATP" | /usr/bin/grep -cx approve:step1 || :; }
-at_card 1767261600; poke "$RAT" approve step1
-expect_eq "AT-1 the step 1 card drawn: approved (exit 0), naming its requirements' sum" "0|1" "$RC|$(at_n ".*|doc=$(cksum < "$ATR")|")"
+at_put 1767261600; poke "$RAT" approve step1
+expect_eq "AT-1 step 1 put: approved (exit 0), naming its requirements' sum" "0|1" "$RC|$(at_n ".*|doc=$(cksum < "$ATR")|")"
 AT_PLAN="$(cksum < "$ATP")"; poke "$RAT" approve step1
 expect_eq "AT-2 approved again, the requirements unchanged: already done (exit 0), nothing appended" "0|1|yes" "$RC|$(at_n)|$(ab_said "$OUT" 'already done')"
-printf '\nA sentence added.\n' >> "$ATR"; poke "$RAT" approve step1
-expect_eq "AT-3 the requirements changed, the plan file untouched: not already done; refused (exit 1) for want of a fresh card, naming it, nothing appended" \
-  "1|1|no|yes|$AT_PLAN" "$RC|$(at_n)|$(ab_said "$OUT" 'already done')|$(ab_said "$OUT" 'card.sh step1')|$(cksum < "$ATP")"
-at_card 1767262200; AT_O="$(at_open)"; poke "$RAT" approve step1
-expect_eq "AT-4 the card drawn again opens a fresh ask, and a new approval answers it (exit 0), naming the changed requirements' sum" "1|0|2|1" "$AT_O|$RC|$(at_n)|$(at_n ".*|doc=$(cksum < "$ATR")|")"
+cp "$ATR" "$TMPROOT/atr.approved"; printf '\nA sentence added.\n' >> "$ATR"; poke "$RAT" current 2; AT_C="$RC|$(ab_said "$OUT" "Step 1's approval")"; poke "$RAT" approve step1
+expect_eq "AT-3 the requirements changed, the plan file untouched: the advance to Step 2 is refused, naming Step 1's approval; approve is not already done but refused (exit 1) for want of a fresh put, naming it, nothing appended" \
+  "1|yes|1|1|no|yes|$AT_PLAN" "$AT_C|$RC|$(at_n)|$(ab_said "$OUT" 'already done')|$(ab_said "$OUT" 'session-poker.sh put step1')|$(cksum < "$ATP")"
+at_put 1767262200; AT_O="$(at_open)"; poke "$RAT" approve step1
+expect_eq "AT-4 put again opens a fresh ask, and a new approval answers it (exit 0), naming the changed requirements' sum" "1|0|2|1" "$AT_O|$RC|$(at_n)|$(at_n ".*|doc=$(cksum < "$ATR")|")"
+poke "$RAT" current 2
+expect_eq "AT-5 …and with it the advance to Step 2 is taken (exit 0)" "0" "$RC"
 printf 'run/v1|ev=approval|key=step2|by=fixture|said=approved|sum=%s|at=2026-01-01T10:20:00Z\n' "$(cksum < "$ATP")" >> "$(run_log "$ATP")"; seal_fixture "$ATP" "$(run_log "$ATP")"
 printf '\nA design note.\n' >> "${ATR%.requirements.md}.spec.md"; poke "$RAT" approve step2
 expect_eq "AT-6 an approval on record naming no sum of its own document stands: already done (exit 0) though the spec changed, nothing appended" "0|1|yes" "$RC|$(at_n '' step2)|$(ab_said "$OUT" 'already done')"
@@ -1158,6 +1175,70 @@ PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01
 L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
 ab_ask 3; poke "$RAB" approve plan; AS="$RC|$(ab_k approval | grep -c .)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' >> "$L5"; seal_fixture "$PAB" "$L5"; s34_gate "$RAB"
 expect_eq "AS-4 the plan's approval answers the steps before it: at 15 with none of theirs it is taken, the only one, and a commit at Step 4 admitted" "0|1|0" "$AS|$GATE_RC"
+unbound
+
+section "§CHECKS-AT-APPROVAL: put runs each check a step's approval needs before it opens the ask, and approve runs each again, so a document one refuses is asked of no one and approved by no one"
+# fails-when: a check that refused a step's document before its ask is left out of put, so the ask opens over the fault;
+# or left out of approve, so an ask opened before the document broke is approved over it; or the facts are not printed.
+bound 180
+RCA="$(made_repo checks-at-approval)"; git -C "$RCA" checkout -q -b wave/01-fixture; mkdir -p "$RCA/tests"
+printf '#!/bin/bash\nsection "§ONE: the one section"\n' > "$RCA/tests/a.test.sh"; ( cd "$RCA" && git add tests && git commit -qm tests ) >/dev/null 2>&1
+PCA="$(plan_fixture --current 1 "$RCA/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
+LCA="$(plan_fixture_log "$PCA")"; /usr/bin/grep -v 'ev=approval' "$LCA" > "$LCA.t" && mv "$LCA.t" "$LCA"; seal_fixture "$PCA" "$LCA"; bound_marker "$RCA" "$SID" "$PCA"
+CA_REQ="${PCA%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md"; CA_SPEC="${CA_REQ%.requirements.md}.spec.md"
+CA_CONT="$RCA/.bionic/docs/record/w0/continuation.md"
+ab_docs "$PCA"
+for f in "$PCA" "$CA_REQ" "$CA_SPEC"; do cp "$f" "$f.good"; done
+ca_doc() { case "$1" in 1) printf '%s' "$CA_REQ" ;; 2) printf '%s' "$CA_SPEC" ;; *) printf '%s' "$PCA" ;; esac; }
+ca_name() { case "$1" in 3) printf plan ;; *) printf 'step%s' "$1" ;; esac; }
+ca_at() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "$SP_SCR/lib" "$PCA" "$1"; }
+ca_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "$SP_SCR/lib" "$RCA" "$PCA" | /usr/bin/grep -cx "approve:step$1" || :; }
+ca_ow() { OWED_ROOT="$RCA" OWED_SID="$SID" OWED_PLAN="$PCA" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1 && shift && "$@"' _ "$SP_SCR/lib" "${@:2}" >/dev/null 2>&1; }
+ca_n() { log_untag < "$LCA" | /usr/bin/grep -c "^run/v1|ev=approval|key=step$1|" || :; }
+ca_said() { printf '%s' "$1" | /usr/bin/grep -qF -- "$2" && echo yes || echo no; }
+# ca_row <step> <id> <words the fault is named by>: the document is broken; put refuses it and opens nothing, then an
+# ask opened over it as it stands is refused by approve, nothing appended; the document is put back.
+ca_row() {
+  local n="$1" pr po pn
+  poke "$RCA" put "$(ca_name "$n")"; pr="$RC"; po="$(ca_said "$OUT" "$3")"; pn="$(ca_open "$n")"
+  ca_ow "$n" owed_open --answers approved "approve:step$n" t q "$(cksum < "$(ca_doc "$n")")"
+  poke "$RCA" approve "$(ca_name "$n")"
+  expect_eq "CA-$2 put refuses it (exit 1), naming the fault, with no ask open; approve of an ask opened over it refuses it too (exit 1), naming it, nothing appended" \
+    "1|yes|0|1|yes|0" "$pr|$po|$pn|$RC|$(ca_said "$OUT" "$3")|$(ca_n "$n")"
+  ca_ow "$n" owed_close "approve:step$n" fixture
+  for f in "$PCA" "$CA_REQ" "$CA_SPEC"; do cp "$f.good" "$f"; done; rm -f "$CA_CONT"
+}
+ca_put() {  # <step> -> the good document put (exit 0): its facts printed, its ask open at its sum, then approved (exit 0), once
+  local n="$1" pr po pf
+  poke "$RCA" put "$(ca_name "$n")"; pr="$RC"; po="$(printf '%s\n' "$OUT" | /usr/bin/grep -c "^document: .*/$(basename "$(ca_doc "$n")")$" || :)"; pf="$(ca_said "$OUT" 'Reply "approved"')"
+  expect_eq "CA-$n+ the step's good document is put (exit 0): its facts printed, the prompt stated, its ask open at the document's sum" \
+    "0|1|yes|1|$(cksum < "$(ca_doc "$n")")" "$pr|$po|$pf|$(ca_open "$n")|$(bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_drawn "approve:step$2" "$3" "$4"' _ "$SP_SCR/lib" "$n" "$PCA" "$RCA")"
+  poke "$RCA" approve "$(ca_name "$n")"
+  expect_eq "CA-$n+a …and approve records it (exit 0), once, its ask closed" "0|1|0" "$RC|$(ca_n "$n")|$(ca_open "$n")"
+}
+# ca_grow <header line> -> the plan's row states 100 lines of tests added, and its header the line given
+ca_grow() { awk -v h="$1" '{ sub(/\| The first build\. It lands\. \|/, "| The first build. It lands. · tests-adds: 100 |"); print } /^walk: exempt$/ { print h }' "$PCA.good" > "$PCA"; }
+ca_at 0
+sed 's/^## Goal$/## Aim/' "$PCA.good" > "$PCA"; ca_row 0 0-GOAL 'has no ## Goal'
+awk '{ print } /^walk: exempt$/ { print "rigor-override: by f on 2026-01-01" }' "$PCA.good" > "$PCA"; ca_row 0 0-OVERRIDE 'rigor: no override event'
+ca_put 0; ca_at 1
+sed '/^provenance:/d; /^issues:/d' "$CA_REQ.good" > "$CA_REQ"; ca_row 1 1-PROVENANCE 'REQ-1 has no provenance'
+sed 's/^issues: 7$/issues: seven/' "$CA_REQ.good" > "$CA_REQ"; ca_row 1 1-ISSUES 'issues: takes issue numbers'
+printf '\n## Inherited deferrals\n\nadopted: r/n.md#q-9 as REQ-1\n' >> "$CA_REQ"; ca_row 1 1-DISPOSAL 'a disposal names a deferral'
+plan_fixture_twice "$CA_CONT"; ca_row 1 1-TWICE 'carried twice already (from=wz)'
+ca_put 1; ca_at 2
+sed 's/ (D1; REQ-1)//' "$CA_SPEC.good" > "$CA_SPEC"; ca_row 2 2-TAG 'carries no (D<n>; REQ-…) tag'
+sed 's/| AC-1.1 |/| the first |/' "$CA_SPEC.good" > "$CA_SPEC"; ca_row 2 2-CRITERION 'holds words that are no criterion'
+sed 's/new § PIN/§ NOPE/' "$CA_SPEC.good" > "$CA_SPEC"; ca_row 2 2-SECTION 'which tests/a.test.sh does not hold at HEAD'
+ca_put 2; ca_at 3
+sed 's/^walk: exempt$/walk: required/' "$PCA.good" > "$PCA"; ca_row 3 3-RUNNABLE 'holds no task of the kind walk'
+ca_grow 'tests-growth-reason: a new reader'
+ca_row 3 3-BUDGET 'states the tests budget and no rule for going over it'
+ca_grow 'overrun-tests: 0'
+ca_row 3 3-GROWTH 'the tests grow faster than the program (net +100 against 0)'
+sed '/^fix-forecast:/d' "$PCA.good" > "$PCA"; ca_row 3 3-FORECAST 'states no fix-forecast'
+ca_put 3
 unbound
 
 section "§ITEM: a release card's item approved directly is recorded on the command, its ask closed, with no message read"
