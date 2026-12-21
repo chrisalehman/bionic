@@ -377,8 +377,8 @@ done
 PP_ALL="$(cd "$PP_ROOT" && find skills agents-src/templates agents-src/blocks payload/context -name '*.md*' -type f 2>/dev/null | LC_ALL=C sort)"
 cp "$PP_ROOT/$PP_TMPL/SKILL.md.tmpl" "$TMPROOT/pp-planted.tmpl"
 printf '%s\n' 'Show the card exactly as printed, inside one fenced code block.' >> "$TMPROOT/pp-planted.tmpl"
-expect_eq "PP-2a precondition: the search finds an order to show a card unaltered planted in a copy of the skill's template" "1" \
-  "$(pp_card_orders "$TMPROOT/pp-planted.tmpl" | /usr/bin/grep -c .)"
+expect_eq "PP-2a precondition: the search finds one more line in a copy of the skill's template with an order to show a card unaltered planted in it" "1" \
+  "$(( $(pp_card_orders "$TMPROOT/pp-planted.tmpl" | /usr/bin/grep -c .) - $(pp_card_orders "$PP_ROOT/$PP_TMPL/SKILL.md.tmpl" | /usr/bin/grep -c .) ))"
 expect_ne "PP-2b precondition: the search reads the pages and templates, the step pages among them" "0" \
   "$(printf '%s\n' "$PP_ALL" | /usr/bin/grep -c 'steps/0.md')"
 # shellcheck disable=SC2086  # the list splits into its paths, none holding a blank
