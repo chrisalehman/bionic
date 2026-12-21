@@ -1,8 +1,7 @@
 #!/bin/bash
 # payload/scripts/lib/follow.sh — the follower: one detached run of the project's whole test command at the newest
 # version of the working branch that has no result and no whole run's proof, in a landing tree, once per version.
-# One follower lives at a time (<record dir>/follow.lock). The command is `regression-command:`, else that version's
-# tests/run.sh. Each run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on
+# One follower lives at a time (<record dir>/follow.lock), running `_follow_command`'s pick. Each run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on
 # green, the regression proof at the version it ran, never the branch's head when it ended. A run cut short (a signal,
 # no admission, the follower ended) is no result. Each unit a red names has its break event once: a file's merge is
 # searched, a red naming no file says what finding its merge would take. A run starts only when `follow_waits` lets it

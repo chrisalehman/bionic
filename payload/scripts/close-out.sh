@@ -1892,8 +1892,8 @@ co_run_name() {
   if bionic_need follow.sh follow_run_words; then follow_run_words "$ROOT"; else bionic_unread "the whole run's command"; echo; fi
 }
 
-# co_facts_says <facts_state lines that do not hold> -> what the first holds the merge on, in a few words, and how many
-# more: "the structure review failed, and 1 more". A review's piece and whole are one review.
+# co_facts_says <facts_state lines that do not hold> -> what the first holds the merge on, and how many more. A
+# review's piece and whole are one review.
 co_facts_says() {
   printf '%s\n' "$1" | awk -F'\t' -v run="$(co_run_name)" '
     NF == 0 { next }
