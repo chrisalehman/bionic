@@ -84,6 +84,7 @@ bw_open_asks() {
   while IFS=$'\t' read -r _bw_key _bw_title _bw_reply; do
     [ -n "$_bw_key" ] || continue
     OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${OWED_PLAN:-}" owed_open --answers waive "$_bw_key" "$_bw_title" "$_bw_reply" >/dev/null 2>&1
+    OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${OWED_PLAN:-}" owed_said "$_bw_key" >&2 || :
   done <<< "$BIONIC_WALL_OWED"
   owed_unheard >&2 || :
 }

@@ -553,6 +553,7 @@ fi
 
 # == A ROW THAT READS AN APPROVAL WAITS FOR IT
 # A row waiting on `approval:<name>` is refused, whatever the role, until the person's approval stands.
+DP_ASKED=""
 [ -z "${DP_NAME_AMBIG_SAY:-}" ] || dispatch_finding name-ambiguous "$DP_ROW_NAME" "$DP_NAME_ROWS" "$PLAN"
 if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
   # Waits that could not be read are not known to be none: refused.
@@ -587,6 +588,9 @@ if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
       DP_AW_RC=0; proof_approved "$PLAN" "$DP_AW_NAME" </dev/null || DP_AW_RC=$?
       [ "$DP_AW_RC" -eq 0 ] && continue
       dispatch_finding approval-waits "$DP_AW_ID" "$DP_AW_NAME" "$DP_ROW_NAME" "$PLAN" "$HOOK_DIR"
+      DP_AW_SAID="$(OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" owed_said "approve:${DP_AW_NAME}" 2>/dev/null)" || DP_AW_SAID=""
+      [ -z "$DP_AW_SAID" ] || DP_ASKED="${DP_ASKED}${DP_AW_SAID}
+"
     done <<DP_AW
 $DP_APPROVAL_WAITS
 DP_AW
@@ -819,6 +823,11 @@ if [ -z "$DP_PROTOTYPE" ] && { [ -n "$DP_BRIEF_PATH" ] || [ -n "$DP_BOUND_REC" ]
 fi
 
 # == THE ONE REFUSAL, FOR EVERY FAULT
+if [ -n "${DP_ASKED:-}" ]; then
+  if [ "$_DISPATCH_N" -eq 1 ]; then _DISPATCH_FIRST_DETAIL="${_DISPATCH_FIRST_DETAIL}
+
+${DP_ASKED%$'\n'}"; else _DISPATCH_LINES="${_DISPATCH_LINES}${DP_ASKED}"; fi
+fi
 dispatch_refuse_findings
 
 # == WHAT AN ADMITTED DISPATCH IS TOLD
