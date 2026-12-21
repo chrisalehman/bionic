@@ -650,20 +650,23 @@ _card_runnable_or_refuse() {  # <plan path> — returns when the plan can run, e
   [ "$rc" = 1 ] && exit 64; exit 1
 }
 
-_card_floor() {  # [<plan path>] -> the plan's regression: value, or "not declared"
+_card_floor() {  # [<plan path>] -> the plan's setting, ` (not declared)` when it states none
   local v
   v="$(plan_regression_at "${1:-}")"
   printf '%s' "${v:-not declared}"
+  [ -z "$v" ] || plan_regression_declared "$1" || printf ' (not declared)'
 }
 
-# One line: the plan's value, else the scale's regression cell, and what it does: `(scale default)`, `(overridden)`
-# with a `regression-override:` line, else `(set)`.
+# One line: the setting (the scale's cell with no plan yet), then `(overridden)`, `(not declared)`, `(scale default)` or `(set)`.
 _card_regression_line() {  # <scale> [<plan>] -> the line; returns 1 on a word that is no scale
   local scale="$1" plan="${2:-}" d v t="(set)"
   d="$(scale_cell "$scale" regression 2>/dev/null)" || return 1
-  v="$(plan_regression_at "$plan")"; v="${v:-$d}"
-  if [ -n "$(plan_frontmatter_get "$plan" regression-override)" ]; then t="(overridden)"; elif [ "$v" = "$d" ]; then t="(scale default)"; fi
-  printf 'regression %s: %s  %s\n' "$v" "$(plan_regression_clause "$v")" "$t"
+  v="$(plan_regression_at "$plan")"
+  if [ -z "$v" ]; then v="$d"; t="(scale default)"
+  elif [ -n "$(plan_frontmatter_get "$plan" regression-override)" ]; then t="(overridden)"
+  elif ! plan_regression_declared "$plan"; then t="(not declared)"
+  elif [ "$v" = "$d" ]; then t="(scale default)"; fi
+  printf 'regression %s: %s  %s\n' "$v" "$(plan_regression_clause "$v" "$(plan_read_root "$plan")")" "$t"
 }
 
 # ── Per-batch width against the rung: a batch is the rows at one depth of `units_edges`; its count is
