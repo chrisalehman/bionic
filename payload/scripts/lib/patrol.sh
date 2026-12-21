@@ -532,7 +532,7 @@ watch_wake_line() {
       if ($5 == "") free[$1] = 1
       n = split($5, w, ","); for (i = 1; i <= n; i++) if (!(($1, w[i]) in hash)) { hash[$1, w[i]] = 1; held[$1] = held[$1] (held[$1] == "" ? "" : ",") w[i] } }
     END {
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY STANDDOWN BREAK RETURNED NOT-LANDED STUCK UNBORN LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY STANDDOWN BREAK RETURNED NOT-LANDED OVERDUE STUCK UNBORN LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; t = 0; keys = ""; m = split(news, nw, " "); for (i = 1; i <= m; i++) isnews[nw[i]] = 1
       for (i = 1; i <= k; i++) if (order[i] in seen && !(order[i] in isnews)) { first = i; break }
       if (!first) exit

@@ -370,7 +370,8 @@ POKE_BOUND="$VT_BOUND_WAS"
 section "§FOLLOWER-ONLY: the tick starts the follower once and names no planned run; regression-run prints the follower's state and starts nothing"
 # fails-when: the tick starts no follower at a head past the proof, or a second tick starts a second (DUE-1, DUE-1b);
 # the tick names a run due for a row (RR-0); regression-run runs the suite, writes a run line or opens a whole request
-# (RR-1), or takes one of the modes a whole run was once started by (RR-2).
+# (RR-1), or takes one of the modes a whole run was once started by (RR-2); ten past a running follower raise no
+# OVERDUE, or nine do, or every pass tells it, or the words drop its age or count (OD-1 to OD-4).
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 st_world starter
 expect_eq "DUE-0 precondition: the plan holds a regression proof at H0 (proof-add exit 0)" "0|$ST_H0" "$RC|$(s46_last "$PST" regression)"
@@ -396,6 +397,19 @@ forget_digest "$RST"; poke "$RST" tick
 expect_eq "DUE-1b AC-2.1 …and a second tick starts none: the one follower lives, and no start line, no object, no whole request, no run line" \
   "$ST_FW|yes|||no|$ST_RUNS0" \
   "$(st_follower)|$(st_following && echo yes)|$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_open && echo yes || echo no)|$(st_runs)"
+st_over() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: OVERDUE '; }
+st_said_at() { BIONIC_NOW_EPOCH="$ST_NOW" bash -c '. "$1/payload/scripts/lib/follow.sh" && follow_said "$2" "$3"' _ "$BIONIC_SCRIPTS_DIR" "$PST" "$RST" 2>/dev/null; }
+ST_NOW="$(( $(stat -c %Y "$ST_DIR/follow.lock/head" 2>/dev/null || stat -f %m "$ST_DIR/follow.lock/head") + 10800 ))"
+for i in 1 2 3 4 5 6 7 8 9; do s57_commit "$ST_WT" lib/a.sh "N$i" >/dev/null; done
+forget_digest "$RST"; BIONIC_NOW_EPOCH="$ST_NOW" poke "$RST" tick
+expect_eq "OD-1 AC-33.6 nine versions past the running run: no alert, and the words say its age and the nine"   "|the follower runs at ${ST_H1:0:8} (for 3h 0m; 9 versions past it)" "$(st_over)|$(st_said_at | sed 's/.* · //')"
+s57_commit "$ST_WT" lib/a.sh N10 >/dev/null
+forget_digest "$RST"; BIONIC_NOW_EPOCH="$ST_NOW" poke "$RST" tick
+expect_eq "OD-2 AC-33.6 ten past it: one OVERDUE naming the run's version, its age and the ten"   "poker: OVERDUE ${ST_H1:0:8} — the whole run at ${ST_H1:0:8} has run 3h 0m and 10 versions stand past it, unproven" "$(st_over)"
+BIONIC_NOW_EPOCH="$ST_NOW" poke "$RST" tick
+expect_eq "OD-3 …and the next pass over the same facts raises none" "|yes" "$(st_over)|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'unchanged since' && echo yes)"
+BIONIC_NOW_EPOCH="$ST_NOW" poke "$RST" regression-run
+expect_contains "OD-4 AC-33.6 regression-run says the same age and count" "the follower runs at ${ST_H1:0:8} (for 3h 0m; 10 versions past it)" "$OUT"
 [ -z "$ST_FW" ] || kill -TERM -"$ST_FW" 2>/dev/null
 st_until 20 eval '! st_following'; rm -f "$ST_CTL/hold" "$ST_CTL/ran"
 bash -c '. "$1/payload/scripts/lib/line.sh" && _line_me && _line_take "$2" follow && exec sleep 900' _ "$BIONIC_SCRIPTS_DIR" "$ST_DIR/follow.lock" >/dev/null 2>&1 &
