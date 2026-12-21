@@ -4,8 +4,8 @@
 #
 # Not a hook: run on demand, one question an invocation, holding no process open.
 # `bash <plugin-root>/hooks/session-poker.sh <verb> …`, the verbs in `usage`. `<plugin-root>` is a
-# placeholder: a model types these in its own shell, where CLAUDE_PLUGIN_ROOT is unset, so the session carries the
-# root resolved once at engagement (lib/detect.sh `detect_plugin_root`).
+# placeholder: the model's shell has no CLAUDE_PLUGIN_ROOT, so the session carries the root resolved at engagement
+# (lib/detect.sh `detect_plugin_root`).
 #
 # The tick is the watch's decision: hooks/watch.sh runs `tick --watch` between turns and wakes the model only when a
 # pass names an act. `tick` reads one `verdict` over the roster and, for an UNMET row only, that row's `duration=`

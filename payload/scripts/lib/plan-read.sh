@@ -505,8 +505,8 @@ plan_shape_faults() {
     _plan_shape_put override "$(plan_override_faults "$1" "${2:-}")")"
   [ -n "$h" ] && printf '%s\n' "$h"
 }
-# plan_override_faults <plan> [<origin>] -> a line per setting whose lines are not those its newest override event
-# prints: any hand writes a header line; only the lead's verb writes the event.
+# plan_override_faults <plan> [<origin>] -> a line per setting whose lines are not its newest override event's: any
+# hand writes a line, only the lead's verb an event.
 plan_override_faults() {
   local o="${2:-$1}" h d w s ev have want
   h="$(plan_read_header "$1")" || return 1
@@ -527,7 +527,6 @@ plan_override_faults() {
     else printf '%s: the line is not the one the newest override event prints, which is: %s\n' "$s" "$(printf '%s\n' "$want" | paste -sd'|' - | sed 's/|/ · /g')"; fi
   done | awk '{ print } END { exit !NR }'
 }
-# plan_override_lines <setting> <value> <who> <instant> -> the lines an override event stands behind.
 plan_override_lines() {
   local t="by $3 on ${4%%T*}"
   case "$1" in
