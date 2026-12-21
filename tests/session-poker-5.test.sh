@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ITEM, §PARTS,
-# §START, §GREW, §LIMITS-FIRST, §CLOSER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -1436,5 +1436,49 @@ expect_eq "LF-4 reviews-part, which names no row, still takes the working branch
 [ "$RC" = 0 ] || show_out 6
 expect_contains "LF-4b …and its part line names the working branch and the checkout holding it" \
   "|ev=published|part=reviews|commit=$LF_T4|branch=wave/01-fixture|tree=$RLF|by=T4|at=" "$(lf_ev reviews)"
+
+section "§FIX-ALL: task-add --findings <record> writes no plan: it prints a row and section for each finding the policy makes a task and no row answers, is refused until they are in the plan, then births each of its finding alone; the rest are left with a reason (REQ-18 AC-18.1)"
+# fails-when: the command writes the plan; a deferred or out-of-policy finding gets a row; two findings share one row;
+# a pasted row is not born of its finding; a third call changes anything; a record no review registered is read.
+bound 300
+RFA="$(made_repo fix-all)"; PFA="$(s34_plan "$RFA" 4)"; FA_H="$(git -C "$RFA" rev-parse HEAD)"
+FA_REC="record/wave-01-fixture/critic-adversarial.md"; mkdir -p "$RFA/.bionic/docs/record/wave-01-fixture"
+{ printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 5\n' "$FA_H" "$FA_H"
+  for fa_i in "1 S2" "2 S1" "3 S3" "4 S2" "5 S3"; do set -- $fa_i; printf 'finding: %s %s on lib/f%s.sh:3 the defect number %s\n' "$1" "$2" "$1" "$1"; done
+  for fa_i in 1 2 3 4 5; do printf 'shown: %s cat lib/f%s.sh\nsentence: %s the defect %s reaches you\n' "$fa_i" "$fa_i" "$fa_i" "$fa_i"; done
+} > "$RFA/.bionic/docs/$FA_REC"
+sp_fact "$PFA" "proved: kind=review head=$FA_H at=2026-10-20T00:00:00Z evidence=$FA_REC question=adversarial reader=w-adv result=fail scope=piece"
+for fa_m in 4:defer 5:fix; do
+  printf 'run/v1|ev=finding|ref=%s#%s|to=%s|by=%s|words=as ruled|why=the user ruled it|at=2026-10-20T01:00:00Z\n' "$FA_REC" "${fa_m%:*}" "${fa_m#*:}" "$GIT_AUTHOR_NAME"
+done >> "$(plan_fixture_log "$PFA")"
+seal_fixture "$PFA" "$(plan_fixture_log "$PFA")"
+fa_born() { bash -c '. "$1/units.sh" >/dev/null 2>&1; _units_born_facts "$2"' _ "$SP_SCR/lib" "$PFA" | awk -F'\t' '{ printf "%s%s=%s", (n++ ? ";" : ""), $1, $3 }'; }
+fa_section() { awk -v h="## $1 — " 'index($0, h) == 1 { f = 1; next } f && /^## / { exit } f && NF { print; exit }' "$PFA"; }
+expect_eq "FA-0 precondition: the record holds five findings, none born" "5|" "$(/usr/bin/grep -c '^finding: ' "$RFA/.bionic/docs/$FA_REC")|$(fa_born)"
+cp "$PFA" "$TMPROOT/fa-before"
+poke "$RFA" task-add --findings "$FA_REC"
+expect_eq "FA-1 with no row answering them, the command is refused (exit 1), births nothing and leaves the plan as it was" "1|" "$RC|$(fa_born)"
+expect_true "FA-1b …byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
+expect_eq "FA-1c …it prints a row and a section for findings 1, 2 and 5 alone, one each" "T6 T7 T8|#1;#2;#5" \
+  "$(printf '%s\n' "$OUT" | sed -n 's/^| \(T[0-9]*\) |.*/\1/p' | paste -sd' ' -)|$(printf '%s\n' "$OUT" | sed -n "s/^.*It answers [^ ,]*\(#[0-9]*\)[,.].*/\1/p" | paste -sd';' -)"
+expect_contains "FA-1d …it names the deferred finding it left and why" "$FA_REC#4: moved to defer" "$OUT"
+expect_contains "FA-1e …and the finding outside the policy" "$FA_REC#3: S3 on is outside fix-policy" "$OUT"
+ta_put "$PFA" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"
+printf '\n%s\n' "$(printf '%s\n' "$OUT" | awk '/^poker:/ { if (f) exit; next } /^## T/ { f = 1 } f')" >> "$PFA"
+poke "$RFA" task-add --findings "$FA_REC"
+[ "$RC" = 0 ] || show_out 8
+expect_eq "FA-2 the rows pasted, the same command births each of its finding alone (exit 0)" \
+  "0|T6=$FA_REC#1;T7=$FA_REC#2;T8=$FA_REC#5" "$RC|$(fa_born)"
+expect_eq "FA-2b the row's section opens on the finding's title and holds its reference" "The defect number 1. It answers $FA_REC#1, at lib/f1.sh:3." "$(fa_section T6)"
+FA_BORN="$(fa_born)"; cp "$PFA" "$TMPROOT/fa-before"
+poke "$RFA" task-add --findings "$FA_REC"
+expect_eq "FA-3 a third call births nothing and leaves the plan as it was (exit 0)" "0|$FA_BORN" "$RC|$(fa_born)"
+expect_true "FA-3b …byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
+expect_contains "FA-3c …naming each finding born already and its row" "$FA_REC#1: born already, as T6" "$OUT"
+cp "$RFA/.bionic/docs/$FA_REC" "$RFA/.bionic/docs/record/wave-01-fixture/critic-structure.md"
+poke "$RFA" task-add --findings record/wave-01-fixture/critic-structure.md
+expect_eq "FA-4 a record no review registered is refused (exit 1), nothing born" "1|$FA_BORN" "$RC|$(fa_born)"
+expect_true "FA-4b …the plan byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
+unbound
 
 finish

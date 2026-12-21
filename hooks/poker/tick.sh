@@ -85,7 +85,7 @@ gate_requests() {  # <gate file> <session id> <sent keys, comma-separated> <stan
 #   gate share=<n> used=<n>% load=<1m>/<5m> of <cores> promised=<n> admitted=<n> waiting=<n> room=<yes|no> widths: <key>=<n>[,<key>=<n>…]|none
 # A FILL is advisory: the orchestrator dispatches, and hooks/patrol-duties-gate.sh holds its turn until it does.
 
-# tick_words <command…> -> its lines joined by spaces, each followed by one, as `| tr '\n' ' '` gives them; its stderr dropped
+# tick_words <command…> -> its lines joined by spaces, each followed by one; its stderr dropped
 tick_words() { local x; x="$("$@" 2>/dev/null)"; x="${x//$'\n'/ }"; printf '%s' "${x:+$x }"; }
 space_field() { line_field "${1// /|}" "$2"; }  # <record> <key> -> value on stdout, empty if absent
 
@@ -282,8 +282,7 @@ TOG
 
 # The judgment of steps 6 to 8 as `judge 6 7 8` prints it, worked out in a subshell of this process by the judge verb's
 # own function (hooks/poker/judge.sh poker_verb_judge), under a first line naming the working head it was judged at.
-# The subshell clears what the tick handed its ready set, as the card clears it for a judge it starts, so the answer
-# is the one a judge started alone gives. No head read is no answer.
+# The subshell clears the ready set the tick handed it, so the answer is a lone judge's. No head read is no answer.
 tick_judge_last() {  # -> `head=<sha>` then the judge's lines, stdout and stderr; 1 with no head
   local head
   declare -F poker_verb_judge >/dev/null 2>&1 && bionic_need proof.sh proof_branch_head || return 1
@@ -458,12 +457,40 @@ tick_holder_state() {
   local n st at
   while IFS=$'\t' read -r n st at; do [ "$n" != "$1" ] || { printf '%s' "$st"; return 0; }; done <<< "${TICK_HOLDERS:-}"
 }
+# tick_held <KIND> <subjects> -> rc 0, TICK_HELD the open questions holding every subject of a task's act.
+TICK_HELD_KINDS="GONE NOT-LANDED"
+tick_held() {
+  local s k t ids rows
+  TICK_HELD=""
+  case " $TICK_HELD_KINDS " in *" ${1:-} "*) ;; *) return 1 ;; esac
+  if [ -z "${TICK_HOLDS+set}" ]; then
+    TICK_HOLDS=""; rows="$(units_rows "${POKER_RUN_PLAN:-}" 2>/dev/null)"
+    while IFS= read -r k; do
+      case "$k" in
+        decide:D[0-9]*) ids="$(decision_waiters "$POKER_RUN_PLAN" "${k#decide:}" "$REPO_REAL" 2>/dev/null)" ;;
+        approve:?*) ids="$(sitrep_approval_rows "$POKER_RUN_PLAN" "$rows" "${k#approve:}" 2>/dev/null)" ;;
+        *) continue ;;
+      esac
+      for t in $ids; do TICK_HOLDS="$TICK_HOLDS$t $k"$'\n'; done
+    done <<< "$(tick_open_asks decide:; tick_open_asks approve:)"
+  fi
+  for s in ${2:-}; do
+    ids=""
+    while read -r t k; do
+      [ "$t" = "$s" ] || continue
+      ids=1; case ",$TICK_HELD," in *",$k,"*) ;; *) TICK_HELD="${TICK_HELD:+$TICK_HELD,}$k" ;; esac
+    done <<< "$TICK_HOLDS"
+    [ -n "$ids" ] || { TICK_HELD=""; return 1; }
+  done
+  [ -n "$TICK_HELD" ]
+}
 # tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED); an
 # answered alert says its answer, owes nothing and sets TICK_ANSWERED. Always 0.
 tick_owe() {
   TICK_ANSWERED=""
   watch_answers_load "${POKER_RUN_PLAN:-}"
-  watch_owe "${BIONIC_WATCH_OWED:-}" "$1" "$2" "$3" "${5:-}"
+  tick_held "$1" "$2" || :
+  watch_owe "${BIONIC_WATCH_OWED:-}" "$1" "$2" "$3" "${5:-}" "$TICK_HELD"
   [ "$?" = 3 ] || { say "$4"; return 0; }
   TICK_ANSWERED=1; say "ANSWERED $1${2:+ $2} — $WATCH_WHY; it stays down while its facts are the same"
 }
@@ -767,12 +794,13 @@ tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [
 # --- the run waits only on the person
 # tick_waits_only_on_person -> rc 0 when only the person can move the run: QUIET, nothing open, ready, filled or
 # detached, undelivered, its plan readable, no pull request open, and every open ask on the person (the sitrep's
-# gather, so the status line agrees). rc 1 otherwise, TICK_REST_WHY naming the first fact. Prints nothing.
+# gather, so the status line agrees). Else rc 1, TICK_REST_WHY the first fact. Prints nothing.
 tick_waits_only_on_person() {
+  local o
   TICK_REST_WHY=""
   [ "${TICK_DECISION:-}" = QUIET ] || { TICK_REST_WHY=decision; return 1; }
   [ "${OPEN_ROSTER:-1}" = 0 ] || { TICK_REST_WHY=open-row; return 1; }
-  [ -z "${TICK_ORPHANS:-}" ] || { TICK_REST_WHY=orphan-row; return 1; }
+  for o in ${TICK_ORPHANS:-}; do tick_held GONE "$o" || { TICK_REST_WHY=orphan-row; return 1; }; done
   case "${SCHED_READY_ALL:-}${SCHED_FILL:-}" in *[!\ ]*) TICK_REST_WHY=ready; return 1 ;; esac
   if [ -n "${TICK_RUNS_KEY:-}" ] || tick_runs_out || tick_drainer_out; then TICK_REST_WHY=detached-run; return 1; fi
   ! tick_run_delivered || { TICK_REST_WHY=delivered; return 1; }
@@ -928,11 +956,10 @@ tick_pr_watched() {
   tick_run_pr_open "$SCHED_PLAN"
 }
 
-# tick_watch_facts <file> -> sends the person's unsent asks on any wait; writes `watch-facts/v1|rest=yes`
-# (ON-YOU, resending the asks due) or
-# `watch-facts/v1|rest=no|why=<fact>`, with `|plan=unreadable`, `|pr=open`, `|still=yes` (no clock can move it),
-# `|room=waits` (a ready writer row waits for a place, so a finished agent is an act, not news),
-# then `root=`, `plan=` and, after the tick's own room append, `own=<bytes> <log>` lines, for the watcher's pass.
+# tick_watch_facts <file> -> the person's unsent asks sent; `watch-facts/v1|rest=yes` (ON-YOU, the asks due resent) or
+# `|rest=no|why=<fact>`, with `|plan=unreadable`, `|pr=open`, `|still=yes` (no clock can move it), `|room=waits` (a
+# ready writer row waits for a place: a finished agent is an act, not news), then `root=`, `plan=` and, after its
+# own room append, `own=<bytes> <log>` lines, for the watcher's pass.
 tick_watch_facts() {  # <file>
   local f="${1:-}" line more="" still=""
   [ -n "$f" ] && [ ! -L "$f" ] || return 0
@@ -1429,7 +1456,7 @@ EOF
       return 0
     }
 
-    # ---------- the landing of a record row: its writer ended with its contract met ----------
+    # ---------- the landing of a record row: its writer ended with its contract met
     # A row with no tree whose roster row reads MET while the plan row is `active` is landed by the tick
     # (`record_row_land`, in a subshell); a failed check is said on every tick. A row with a tree lands by `ready`.
     if poker_run_open "$REPO_REAL" "$SESSION_ID"; then
@@ -1521,7 +1548,7 @@ TICK_RULING_ROWS
       ! declare -F owed_settle >/dev/null 2>&1 || owed_settle "$POKER_RUN_PLAN" "$REPO_REAL"
     fi
 
-    # ---------- the live set trims `open=` and the fill ----------
+    # ---------- the live set trims `open=` and the fill
     # `open=` is the dispatch wall's number, from the same function; only the printed arithmetic is trimmed. On a
     # stale or missing answer the roster count stands: the wall is what refuses. A row dispatched after the newest
     # panel answer is not counted absent (`live_agents_since_answer`).
@@ -1568,7 +1595,7 @@ $OPEN_NAMES
 EOF
         [ -n "$TICK_LIVE_STATE" ] || OPEN="$TICK_OPEN_LIVE"
 
-        # ---------- the duplicate-session tell ----------
+        # ---------- the duplicate-session tell
         # A live agent no roster of the project carries, by `name=` or `agent_id=`, is named and nothing more. It
         # reads the cache slot the priming line filled.
         TICK_DUP_SET="$_LA_CACHE_OUT"
@@ -1604,7 +1631,7 @@ EOF
 
     tick_restart "$REPO_REAL" "${POKER_RUN_PLAN:-}" "$OPEN"
 
-    # ---------- the duplicate-start tell ----------
+    # ---------- the duplicate-start tell
     # hooks/execution-recorder.sh's `status=duplicate-start` rows, one line each, from the roster alone, until an
     # ack or a swept marker closes the name.
     DUP_START_NAMES="|"
@@ -1644,7 +1671,7 @@ EOF
     fi
     # ---- END a reader started without its checks ----
 
-    # ---------- the stand-down: the tick names it, and writes the order ------
+    # ---------- the stand-down: the tick names it, and writes the order
     # MET, on a fresh panel and landed (a read-only role: its record is its work): ordered (`stop-orders.sh order <name>
     # --by patrol`). A writer whose work is on the line is kept, its slot with it, so a return reaches the writer that
     # knows the change. MET and stopped or gone by the slot owner, or a gone duplicate start: acked. The tick stops
