@@ -10,6 +10,8 @@
 # Text staged under a 0 is discarded. One blocker renders through `refuse` as it would alone.
 # An ask is Claude Code's own prompt, `permissionDecision: "ask"`; asks join in order, and a block beside one blocks.
 # BIONIC_FOLD_ASKED is 1 when the fold printed one.
+# BIONIC_DUTY names the function running, then bionic_fold itself while it renders, so a deadline's handler can say what
+# the time ran out in.
 # [WALL: tests/fold.test.sh]
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
@@ -104,6 +106,7 @@ bionic_fold() {
   local -a _FB_MODE _FB_VERB _FB_FACT _FB_FIX _FB_DETAIL
   for _fn in "$@"; do
     _fold_clear_pending
+    BIONIC_DUTY="$_fn"
     "$_fn" "$_event"
     _rc=$?
 
@@ -147,6 +150,7 @@ $_BF_PEND_CONTEXT"
       fi
     fi
   done
+  BIONIC_DUTY=bionic_fold
   _fold_clear_pending
 
   # An ask whose prompt cannot be written refuses: what it guards cannot be taken back.

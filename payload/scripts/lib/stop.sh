@@ -36,7 +36,7 @@ stop_facts_load() {  # -> always 0
 }
 
 bionic_need patrol.sh tick_digest_path
-bionic_need owed.sh owed_send || :
+bionic_need owed.sh owed_close || :
 
 # The hook's directory, once: _ABS is `cd && pwd`'s answer, empty when it cannot be entered; _RAW is dirname's.
 _stop_hook_dirname() {  # -> _STOP_HOOK_DIR_RAW, dirname "$0" without the fork
@@ -914,22 +914,21 @@ ST_READY
   return 0
 }
 
-# On Stop, the person's ledger items not yet sent are sent once (lib/owed.sh), its step items closed first once the plan
-# is approved. Before the re-entry guard, so the turn's last Stop sends too. Silent, never a verdict.
-stop_owed_send() {  # <event> -> always 0
+# On Stop, once the plan is approved, the person's step asks still open are closed (lib/owed.sh): the approval answered
+# them. The turn end sends nothing: a send may take five of its seconds, so the watcher's pass sends the person's asks.
+# Before the re-entry guard, so the turn's last Stop closes too. Silent, never a verdict.
+stop_steps_close() {  # <event> -> always 0
   [ "${1:-}" = Stop ] || return 0
-  declare -F owed_send >/dev/null 2>&1 || return 0
+  declare -F owed_close >/dev/null 2>&1 || return 0
   local k open
   stop_facts_load
-  if [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -n "${BIONIC_RUN_PLAN:-}" ] \
-     && fill_plan_approved "$BIONIC_RUN_PLAN" >/dev/null 2>&1; then
-    # A close reads the store whole.
-    open="$(bionic_need proof.sh _proof_ask && _proof_ask "$BIONIC_RUN_PLAN" reader_ask_rounds "$BIONIC_RUN_PLAN" 2>/dev/null)" || open=""
-    for k in approve:step0 approve:step1 approve:step2 approve:step3; do
-      case "$open" in *"|ev=ask|key=$k|state=open|"*) owed_close "$k" "plan approved-by" >/dev/null 2>&1 ;; esac
-    done
-  fi
-  owed_send >/dev/null 2>&1
+  [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -n "${BIONIC_RUN_PLAN:-}" ] \
+    && fill_plan_approved "$BIONIC_RUN_PLAN" >/dev/null 2>&1 || return 0
+  # A close reads the store whole.
+  open="$(bionic_need proof.sh _proof_ask && _proof_ask "$BIONIC_RUN_PLAN" reader_ask_rounds "$BIONIC_RUN_PLAN" 2>/dev/null)" || open=""
+  for k in approve:step0 approve:step1 approve:step2 approve:step3; do
+    case "$open" in *"|ev=ask|key=$k|state=open|"*) owed_close "$k" "plan approved-by" >/dev/null 2>&1 ;; esac
+  done
   return 0
 }
 
@@ -938,7 +937,7 @@ stop_owed_send() {  # <event> -> always 0
 # idle: ready rows not launched while a slot was free; room: the free slots; declined: kept, empty. It runs before the
 # re-entry guard, so a refused turn records twice under one turn= and the idle fold counts the later.
 stop_fill_ledger() {  # <event> -> always 0
-  stop_owed_send "${1:-}"
+  stop_steps_close "${1:-}"
   [ "${1:-}" = Stop ] || return 0
   stop_turn_facts || return 0
   [ "$_ST_LIVE" = 1 ] || return 0
@@ -1197,18 +1196,25 @@ stop_agent_armed() {  # -> 0 armed; 1 not
   [ ! -L "$roster" ] && [ -f "$roster" ]
 }
 
-# ─── stop_late: a late turn end exits 0 silent, its hand line naming what the next pass owes ───
-stop_late_arm() {  # -> 0
+# ─── stop_late: a late turn end exits 0, its hand line and one system message naming the duty it ran out in ───
+# The duty is BIONIC_DUTY, which the hook and lib/fold.sh set; `start` before either. Once the fold renders, its answer may
+# already be on stdout, so the message is left to the hand line and stdout keeps one document.
+stop_late_arm() {  # <event> -> 0
   bionic_judged && [ -n "${BIONIC_SID:-}" ] && [ -d "${BIONIC_ROOT:-}/.bionic/tmp" ] || return 0
-  bionic_deadline_arm stop stop_late
+  bionic_deadline_arm stop stop_late "${1:-}"
   return 0
 }
-stop_late() {  # -> exits 0
+stop_late() {  # <event> -> exits 0
+  local duty="${BIONIC_DUTY:-start}" ev="${1:-}"
+  ev="${ev//[|$'\r\n']/ }"
   (
     bionic_need run.sh session_plan && bionic_need line.sh line_hand_event || exit 0
     plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" || exit 0
-    line_hand_event "$plan" turn-end-unjudged "ran out of time" "deadline=${BIONIC_DEADLINE_SECS}"
+    line_hand_event "$plan" turn-end-unjudged "ran out of time" "deadline=${BIONIC_DEADLINE_SECS}" "duty=$duty" "event=$ev"
   ) >/dev/null 2>&1 || :
+  [ "$duty" = bionic_fold ] \
+    || jq -nc --arg m "bionic: the turn-end check ran out of its ${BIONIC_DEADLINE_SECS} s in $duty, so this turn ended unchecked" \
+      '{systemMessage: $m}' 2>/dev/null
   exit 0
 }
 

@@ -95,12 +95,13 @@ case "$EVENT" in
   SubagentStop) stop_start_end; stop_agent_armed || exit 0 ;;
 esac
 
-stop_late_arm
+stop_late_arm "$EVENT"
 # One fold for the whole turn end.
 if bionic_need proof.sh proof_hold_begin && proof_hold_begin; then trap 'proof_hold_end; bionic_deadline_stop' EXIT; fi
 
 # Every stop is recorded before the guard, the re-entry included: it is the one that sees the
 # launches made in answer to a refusal. The recorder prints nothing and refuses nothing.
+BIONIC_DUTY=stop_fill_ledger
 stop_fill_ledger "$EVENT" 2>/dev/null
 
 # A re-entry passes; an agent's is recorded by the landing arm.
