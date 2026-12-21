@@ -28,7 +28,7 @@ _follow_command() {
   git -C "$1" cat-file -e "${2}:tests/run.sh" 2>/dev/null || return 1
   FOLLOW_OWN=runner; FOLLOW_CMD=tests/run.sh
 }
-# follow_run_words <root> -> a whole run's name, by `_follow_command`'s pick.
+# follow_run_words <root> -> a whole run's name.
 follow_run_words() (
   _follow_command "${1:-}" HEAD 2>/dev/null
   case "$FOLLOW_OWN" in
