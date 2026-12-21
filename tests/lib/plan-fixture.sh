@@ -69,6 +69,12 @@ plan_fixture_spec() {
     '|---|---|---|---|---|---|' '| REQ-1 | pin | AC-1.1 | static | `tests/a.test.sh` new § PIN | the pin is gone |' > "$1"
 }
 
+# plan_fixture_twice <continuation> -> a predecessor's continuation (directories made) carrying deferral r/n.md#q-1 from=wz,
+# a run before it, so the deferral is carried a second time.
+plan_fixture_twice() {
+  mkdir -p "${1%/*}" && printf '## Deferrals\n\ndeferred: r/n.md#q-1 2 reach "t" stated="-" from=wz\n' > "$1"
+}
+
 # plan_fixture_log <plan> -> the path of the run's log beside a plan under <docs>/plans/[<epic>/]: run_log's answer
 plan_fixture_log() { run_log "$1"; }
 

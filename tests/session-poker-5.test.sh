@@ -1275,7 +1275,7 @@ ca_put 0; ca_at 1
 sed '/^provenance:/d; /^issues:/d' "$CA_REQ.good" > "$CA_REQ"; ca_row 1 1-PROVENANCE 'REQ-1 has no provenance'
 sed 's/^issues: 7$/issues: seven/' "$CA_REQ.good" > "$CA_REQ"; ca_row 1 1-ISSUES 'issues: takes issue numbers'
 printf '\n## Inherited deferrals\n\nadopted: r/n.md#q-9 as REQ-1\n' >> "$CA_REQ"; ca_row 1 1-DISPOSAL 'a disposal names a deferral'
-mkdir -p "${CA_CONT%/*}"; printf '## Deferrals\n\ndeferred: r/n.md#q-1 2 reach "t" stated="-" from=wz\n' > "$CA_CONT"; ca_row 1 1-TWICE 'carried twice already (from=wz)'
+plan_fixture_twice "$CA_CONT"; ca_row 1 1-TWICE 'carried twice already (from=wz)'
 ca_put 1; ca_at 2
 sed 's/ (D1; REQ-1)//' "$CA_SPEC.good" > "$CA_SPEC"; ca_row 2 2-TAG 'carries no (D<n>; REQ-…) tag'
 sed 's/| AC-1.1 |/| the first |/' "$CA_SPEC.good" > "$CA_SPEC"; ca_row 2 2-CRITERION 'holds words that are no criterion'
