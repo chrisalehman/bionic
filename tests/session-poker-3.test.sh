@@ -78,6 +78,10 @@ s56_row "$S56_RS" w-noq bionic:auditor
 s56_row "$S56_RO" w-old bionic:critic adversarial "$(s56_files adv2)"
 s56_row "$S56_RS" w-two bionic:critic adversarial
 s56_row "$S56_RO" w-two bionic:implementor adversarial
+# The other session is one that still runs (this suite's own process stands in for it): only an ended session's roster is skipped.
+mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+jq -n --argjson p "$$" --arg t "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$$" | awk '{ $1 = $1; print }')" --arg s "$S56_OSID" --arg c "$R56" \
+  '{pid: $p, sessionId: $s, procStart: $t, cwd: $c}' > "$CLAUDE_CONFIG_DIR/sessions/$$.json"
 expect_regex "56a0 precondition: the working branch's head is C4, a 40-hex commit" '^[0-9a-f]{40}$' "$S56_C4"
 expect_eq "56a0b precondition: a fixture row carries the appended questions key, read by key" "evidence" \
   "$(/usr/bin/grep -F '|name=w-aud|' "$S56_RS" | tr '|' '\n' | sed -n 's/^questions=//p')"
@@ -1268,6 +1272,11 @@ cf_pass 3 "${CF_C:0:10}" "$CF_F2"
 poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-F2
 expect_eq "CF-2 AC-3.2 the same pass over C..F2 under F2's writer is refused (exit 1), no proof line written" "1|0" "$RC|$(cf_proofs 3)"
 expect_contains "CF-2b …by the refusal that stands, naming the way out: a reviewer registers it" "a review is registered for a reviewer, never a writer" "$OUT"
+# An ended session's roster names the reviewer's own name as a writer: only a live session's roster answers who a name is.
+CF_DEAD="ended-session-cf"; CF_DEAD_RF="$(roster_of "$CF_R" "$CF_DEAD")"; roster_header > "$CF_DEAD_RF"
+roster_row_fixture session="$CF_DEAD" name=w-cf agent_id=a-ended-w-cf subagent_type=bionic:implementor >> "$CF_DEAD_RF"
+expect_eq "CF-2c AC-2.5 an ended session's roster holds a writer row of the reviewer's name, a session no process holds" "1|1" \
+  "$(/usr/bin/grep -c '|name=w-cf|.*|subagent_type=bionic:implementor|' "$CF_DEAD_RF")|$(bash -c '. "$1/alive.sh" && ! alive_session "$2" && echo 1' _ "${S46_LIB%/*}" "$CF_DEAD" 2>/dev/null)"
 poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-cf
 expect_eq "CF-3 AC-3.2 under the reviewer it registers (exit 0) and the question reads covered: its head holds both fix landings" \
   "0|1|covered|" "$RC|$(cf_proofs 3)|$(cf_line adversarial piece)"
@@ -1492,5 +1501,30 @@ rk_wl() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract
 RK_WALL="bash $BIONIC_HOOKS_DIR/session-poker.sh record-check record/wave-01-fixture/ev-ok.md"
 expect_eq "RK-9 the contract-verb reader finds a contract verb in a proof-add call, and none in a record-check call, so a dispatched agent may run it" "0|proof-add|1|" \
   "$(rk_wl "${RK_WALL/record-check/proof-add}")|$(rk_wl "$RK_WALL")"
+
+section "§THIRD-READ: a question is read in full twice; a third full reading is refused without the person's grant, and a reading from an earlier reading's head registers (AC-14.3)"
+# fails-when: a confirming read is counted as a full read, the first full read is not counted, or a grant admits nothing.
+TR_R="$(make_repo third-read)"; ( cd "$TR_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+TR_B="$(git -C "$TR_R" rev-parse HEAD)"; TR_C1="$(s57_commit "$TR_R" lib/x.sh C1)"
+TR_C2="$(s57_commit "$TR_R" lib/x.sh C2)"; TR_C3="$(s57_commit "$TR_R" lib/x.sh C3)"
+TR_P="$TR_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${TR_P%/*}" "$TR_R/.bionic/docs/record/wave-01-fixture"
+fr_page "$TR_B" > "$TR_P"; bind_marker "$TR_R" "$TR_P"
+TR_LOG="$(run_log "$TR_P")"; mkdir -p "${TR_LOG%/*}"; sp3_log_open "$TR_C1" 4 5 6 > "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
+new_roster "$TR_R"; s56_row "$(roster_of "$TR_R")" w-tr bionic:critic adversarial "$(s56_files tr-1 tr-2 tr-3 tr-4)" >> "$(roster_of "$TR_R")"
+tr_read() {  # <n> <from> <to> -> RC and OUT of registering a passing reading tr-<n> of <from>..<to>
+  fr_record "$2" "$3" adversarial pass piece > "$TR_R/.bionic/docs/record/wave-01-fixture/tr-$1.md"
+  poke "$TR_R" proof-add review "record/wave-01-fixture/tr-$1.md" --question adversarial --reader w-tr
+}
+tr_proofs() { log_untag < "$TR_LOG" | /usr/bin/grep -c "evidence=record/wave-01-fixture/tr-$1.md" || :; }
+tr_read 1 "$TR_B" "$TR_C1"; tr_read 2 "$TR_B" "$TR_C2"
+expect_eq "TR-1 two full readings from the base, at C1 and at C2, register (exit 0)" "0|1|1" "$RC|$(tr_proofs 1)|$(tr_proofs 2)"
+tr_read 3 "$TR_B" "$TR_C3"
+expect_eq "TR-2 a third full reading, from the base to C3, is refused (exit 1), no proof written" "1|0" "$RC|$(tr_proofs 3)"
+expect_contains "TR-2b …naming the count and the grant that admits it" "read in full 3 times" "$OUT"
+tr_read 4 "$TR_C2" "$TR_C3"
+expect_eq "TR-3 a reading from C2, the second reading's head, to C3 is a confirming read and registers (exit 0)" "0|1" "$RC|$(tr_proofs 4)"
+printf 'run/v1|ev=ask|key=waive:adversarial|reply=diagnose|by=person|at=2026-11-02T00:09:00Z\n' >> "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
+tr_read 3 "$TR_B" "$TR_C3"
+expect_eq "TR-4 with the person's grant of another pass, the third full reading registers (exit 0)" "0|1" "$RC|$(tr_proofs 3)"
 
 finish

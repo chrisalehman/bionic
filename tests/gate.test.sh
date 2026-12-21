@@ -1456,5 +1456,93 @@ fresh quiet
 gq() { ( . "$GATE_LIB" 2>/dev/null; gate_quiet; printf '%s' "$?" ); }
 GQ="$(gq)"; plant 1 work k "$$"; GQ="$GQ$(gq)"; printf 'admitted=1\n' >> "$BIONIC_GATE_DIR/requests/1"
 expect_eq "GQ quiet with none open, busy with one waiting or running" "011" "$GQ$(gq)"
+GQ_RO="$D/ro"; mkdir -p "$GQ_RO"; chmod 555 "$GQ_RO"
+expect_eq "GQ.R a store that cannot be written answers 2, neither quiet nor busy" "2" "$(BIONIC_GATE_DIR="$GQ_RO/gate" gq)"
+chmod 755 "$GQ_RO"
+
+# frozen_lock [old] — the store's lock held by a stopped sleep with its pid and start, a holder alive that never moves;
+# `old` dates the lock 2020, past the one-minute bound on any hold.
+frozen_lock() {
+  local p
+  sleep 300 & p=$!; kill -STOP "$p"; BG="$BG $(own_pid "$p")"; FZ="$p"
+  mkdir -p "$BIONIC_GATE_DIR/lock"
+  printf '%s\n' "$(_slots_since "$p")" > "$BIONIC_GATE_DIR/lock/since"
+  printf '%s\n' "$p" > "$BIONIC_GATE_DIR/lock/pid"
+  [ "${1:-}" != old ] || touch -t 202001010000 "$BIONIC_GATE_DIR/lock"
+}
+lk_state() { ( . "$GATE_LIB" 2>/dev/null; _slots_state "$BIONIC_GATE_DIR/lock" ); }
+lk_pid() { cat "$BIONIC_GATE_DIR/lock/pid" 2>/dev/null; }
+
+section "§FROZEN-HOLDER — a lock held by a live process that does not move is taken over after its bound, and the waiters go on"
+# fails-when: a live holder is never taken over, so a stopped holder past one minute answers every waiter 2 (FH.2) and
+# an ask is never decided (FH.3); or one is taken over at once, so a lock held under the bound is lost (FH.1).
+fresh frozen; world_machine 8 8192 30 1.0; world_cost k 30
+frozen_lock
+expect_eq "FH.0 the fixture: the planted lock's holder lives, stopped, and the lock reads live (state|ps stat)" \
+  "live|T" "$(lk_state)|$(ps -o stat= -p "$FZ" | tr -d ' ' | cut -c1)"
+expect_eq "FH.1 a lock under the bound, its holder stopped, is kept: the waiter's bound ends first (quiet rc|lock's pid)" \
+  "2|$FZ" "$(BIONIC_GATE_LOCK_TRIES=5 gq 2>/dev/null)|$(lk_pid)"
+touch -t 202001010000 "$BIONIC_GATE_DIR/lock"
+expect_eq "FH.2 the same lock past the bound is taken over: the waiter is answered, the lock given back, its holder untouched (quiet rc|lock|holder lives)" \
+  "0|none|yes" "$(BIONIC_GATE_LOCK_TRIES=5 gq 2>/dev/null)|$(test -d "$BIONIC_GATE_DIR/lock" && echo held || echo none)|$(kill -0 "$FZ" 2>/dev/null && echo yes)"
+frozen_lock old
+expect_eq "FH.3 an ask behind a frozen lock past the bound is decided (rc 0), and the lock given back" "0|none" \
+  "$(BIONIC_GATE_LOCK_TRIES=5 ask_fg f1 work k 0)|$(test -d "$BIONIC_GATE_DIR/lock" && echo held || echo none)"
+reap
+
+section "§END-HELD — the end of a test keeps asking for the lock until it has it, and records ended"
+# fails-when: gate_end gives up after some tries while a frozen holder keeps the lock, so the end is never recorded and
+# the room stays held (EH.1, EH.2).
+fresh end-held; world_machine 8 8192 30 1.0; world_cost k 30
+plant 1 work k "$$"; printf 'admitted=1000\npromise=1:1:1\n' >> "$BIONIC_GATE_DIR/requests/1"
+EH_B="$(gq)"
+frozen_lock
+# The ender counts its lock calls in end.rc.calls.
+BIONIC_GATE_LOCK_TRIES=2 bash -c '. "$1"; c="$2.calls"; eval "_c_lock() $(declare -f _gate_lock | sed 1d)"
+  _gate_lock() { echo lock >> "$c"; _c_lock; }
+  gate_end 1 0 2> "$2.err"; echo "$?" > "$2.t"; mv "$2.t" "$2"' _ "$GATE_LIB" "$D/end.rc" &
+BG="$BG $(own_pid $!)"
+eh_calls() { [ "$(grep -c . "$D/end.rc.calls" 2>/dev/null)" -ge 8 ] || has end.rc; }
+wait_for 20 eh_calls
+expect_eq "EH.0 the fixture: an admitted request reads busy, and its end asked behind a frozen lock under the bound (quiet rc|lock's pid)" \
+  "1|$FZ" "$EH_B|$(lk_pid)"
+expect_eq "EH.1 past six of the ender's lock calls, the end has not given up: still asking (eight calls or more|given up)" \
+  "yes|no" "$([ "$(grep -c . "$D/end.rc.calls" 2>/dev/null)" -ge 8 ] && echo yes || echo no)|$(has end.rc && echo yes || echo no)"
+touch -t 202001010000 "$BIONIC_GATE_DIR/lock"
+wait_for 20 has end.rc
+expect_eq "EH.2 the lock past its bound, the end has it: rc 0, ended recorded, and the queue reads quiet (rc|ended|quiet rc)" \
+  "0|1000|0" "$(cat "$D/end.rc" 2>/dev/null)|$(field 1 ended)|$(gq)"
+reap
+
+section "§SCAN-ALIVE — a scan asks once who is alive: one ps for every holder, and a dead or reused holder still reads gone"
+# fails-when: the scan asks each request's holder alone, so twenty open requests start twenty ps (SA.1, SA.M); the one
+# read takes a dead holder or a reused pid for the holder (SA.2).
+fresh scan-alive; world_machine 8 8192 30 16
+SA_PS="$D/ps-count"; mkdir -p "$SA_PS"
+printf '#!/bin/sh\necho ps >> "%s/n"\nexec /bin/ps "$@"\n' "$SA_PS" > "$SA_PS/ps"; chmod +x "$SA_PS/ps"
+i=0; while [ "$i" -lt 20 ]; do i=$((i + 1)); plant "$i" work k "$$"; done
+sh -c 'exit 0' & SA_DEAD=$!; wait "$SA_DEAD"
+plant 21 work k "$SA_DEAD"
+printf 'key=k\nkind=work\nwho=%s:planted\ntree=%s\nasked=1000\nholder=%s:Thu Jan 1 00:00:00 1970\n' "$WORLD_SID" "$D" "$$" \
+  > "$BIONIC_GATE_DIR/requests/22"
+sa_scan() {  # <gate lib> -> "<ps started>|<waiting>|<the waiting ids>" of one scan under the lock
+  ( . "$1" 2>/dev/null; _gate_store && _gate_lock || exit 1; : > "$SA_PS/n"; PATH="$SA_PS:$PATH"; _gate_scan; _gate_unlock
+    printf '%s|%s|%s' "$(grep -c . "$SA_PS/n")" "$_G_WAIT" "$(printf '%s' "$_G_QUEUE" | awk 'NF { print $3 }' | sort -n | tr '\n' ' ')" )
+}
+SA_IDS="$(seq 1 20 | tr '\n' ' ')"
+expect_eq "SA.0 the fixture: the ps on PATH counts each start, and the dead holder is dead (count|dead)" "1|yes" \
+  "$(: > "$SA_PS/n"; PATH="$SA_PS:$PATH" ps -p $$ >/dev/null; grep -c . "$SA_PS/n")|$(dead "$SA_DEAD" && echo yes)"
+SA_OUT="$(sa_scan "$GATE")"
+expect_eq "SA.1 twenty-two open requests, one scan: at most two ps, the twenty live holders waiting (at most two|waiting)" \
+  "yes|20" "$(awk -v n="${SA_OUT%%|*}" 'BEGIN { if (n >= 1 && n <= 2) print "yes" }')|$(printf '%s' "$SA_OUT" | cut -d'|' -f2)"
+expect_eq "SA.2 the dead holder's request and the reused pid's are gone, the twenty live ones wait (the waiting ids)" \
+  "$SA_IDS" "${SA_OUT##*|}"
+MSA="$(mutant scan-alive)"
+anchor file payload/scripts/lib/gate.sh 'if [ -n "${_G_SEEN:-}" ]; then'
+sed -i.bak 's/if \[ -n "\${_G_SEEN:-}" \]; then/if false; then/' "$MSA"
+SA_MUT="$(sa_scan "$MSA")"
+expect_eq "SA.M the mutant asking each holder alone still scans alike, and starts more than two ps (more|waiting|ids)" \
+  "yes|20|$SA_IDS" "$(awk -v n="${SA_MUT%%|*}" 'BEGIN { if (n > 2) print "yes" }')|${SA_MUT#*|}"
+reap
 
 finish

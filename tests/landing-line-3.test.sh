@@ -1060,6 +1060,13 @@ fw_go() {  # <root> <n> <results> — <n> versions of code, a start asked; a run
   follow_ensure "$(ll_plan "$1")"; FE_RC=$?; FQ="$FQ $FE_RC"; fw_mine "$1"
   [ "$FE_RC" != 0 ] || { fw_busy 2; wait_for 30 fw_has "$1" follow "${3:-1}"; wait_for 10 fw_idle "$1"; }
 }
+fw_sig fe-u; RU="$(fw_world)"; HU="$(ll_head "$RU")"; fw_set "$RU" base-sha "$HU"; FU_RO="$WORLD_ROOT/gate-ro"
+mkdir -p "$FU_RO"; chmod 555 "$FU_RO"
+BIONIC_GATE_DIR="$FU_RO/gate" follow_ensure "$(ll_plan "$RU")"; FU_RC=$?; fw_mine "$RU"
+expect_eq "(FA0) AC-26.3 the queue's store cannot be read, a build task open: nothing starts, the report says the queue could not be read" \
+  "1||newest ${HU:0:8} · proven none · the follower not started; adaptive batching: the whole run waits for a quiet queue, which could not be read, 0 of 10 versions standing (regression: yes, Step 0)" \
+  "$FU_RC|$(fw_runs)|$(BIONIC_GATE_DIR="$FU_RO/gate" fw_said "$RU")"
+chmod 755 "$FU_RO"
 fw_sig fe-q; RQ="$(fw_world)"; HQ="$(ll_head "$RQ")"; fw_set "$RQ" base-sha "$HQ"; fw_busy 1; FQ=""; fw_go "$RQ" 0
 expect_eq "(FA1) AC-21.1 AC-21.4 a test runs, a build task open: nothing starts, the report says why, not late" \
   "1||newest ${HQ:0:8} · proven none · the follower not started; adaptive batching: the whole run waits for a quiet queue, 0 of 10 versions standing (regression: yes, Step 0)|1" \
