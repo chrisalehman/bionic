@@ -1308,7 +1308,7 @@ expect_eq "TR.2 one side with the pass is enough: once that run ends the other i
 release y; busy 16; world_tick 1
 for a in h1:follow:f1 h2:follow:f2 A:follow:f3 g:work:k; do
   set -- "${a%%:*}" "$(printf '%s' "$a" | cut -d: -f2)" "${a##*:}"
-  if [ "${1#h}" != "$1" ]; then BUSY_FILE="$D/busy" ORDER=work-first HOLD=1 ask_bg "$@" 600; else p=0.05; [ "$1" != A ] || p=1; BIONIC_GATE_POLL=$p BUSY_FILE="$D/busy" HOLD=1 ask_bg "$@" 600; fi
+  if [ "${1#h}" != "$1" ]; then BUSY_FILE="$D/busy" ORDER=work-first HOLD=1 ask_bg "$@" 600; else p=0.05; [ "$1" != A ] || p=0.5; BIONIC_GATE_POLL=$p BUSY_FILE="$D/busy" HOLD=1 ask_bg "$@" 600; fi
   wait_for 20 asked_by "$1"; world_tick 1
 done; wait_for 20 looked h1 h2 A g
 TR_FIRST='' TR_SEQ=''
@@ -1512,6 +1512,45 @@ touch -t 202001010000 "$BIONIC_GATE_DIR/lock"
 wait_for 20 has end.rc
 expect_eq "EH.2 the lock past its bound, the end has it: rc 0, ended recorded, and the queue reads quiet (rc|ended|quiet rc)" \
   "0|1000|0" "$(cat "$D/end.rc" 2>/dev/null)|$(field 1 ended)|$(gq)"
+reap
+
+section "§LOCK-FAIR — a waiter already behind for the lock is passed by few of the callers that ask after it"
+# Each waiter asks while the lock is held and makes six tries; then fresh callers come one at a time: each asks, finds
+# the lock held and frees it as it begins its first pause, so the waiter and that caller race for it. The winner holds
+# it for the next. fails-when: a waiter behind pauses longer between tries than a fresh caller, so the callers that
+# ask after it take the lock ahead of it again and again (LF.1).
+fresh lock-fair
+cat > "$WORLD_ROOT/lf-caller.sh" <<'LFC'
+LF_D="$1"; LF_N="$2"; LF_R="$3"
+. "$GATE_LIB" 2>/dev/null
+sleep() {
+  echo try >> "$LF_D/$LF_N.tries"
+  [ "$LF_R" != fresh ] || [ -e "$LF_D/$LF_N.freed" ] || { : > "$LF_D/$LF_N.freed"; rm -rf "$_GD/lock"; }
+  command sleep "$@"
+}
+_gate_store && _gate_lock || exit 1
+echo "$LF_N" >> "$LF_D/order"
+i=0; while [ "$i" -lt 1200 ]; do i=$((i + 1)); command sleep 0.05; done
+LFC
+lf_start() { bash "$WORLD_ROOT/lf-caller.sh" "$D" "$1" "$2" >/dev/null 2>&1 & LF_PID=$!; BG="$BG $(own_pid "$LF_PID")"; }
+lf_tries() { local c; c="$(grep -c . "$D/$1.tries" 2>/dev/null)"; [ "${c:-0}" -ge "$2" ]; }
+lf_more() { [ "$(grep -c . "$D/order" 2>/dev/null)" -gt "$1" ]; }
+LF_B=6 LF_T=0 LF_P='' LF_C=0 LF_WON=''
+lf_start s0 wait; wait_for 20 has order
+for j in 1 2 3 4 5 6 7 8; do
+  lf_start "w$j" wait; LF_W="$LF_PID"; wait_for 20 lf_tries "w$j" 6; p=0
+  while [ "$LF_T" -le "$LF_B" ]; do
+    LF_C=$((LF_C + 1)); n="$(grep -c . "$D/order")"; lf_start "c$LF_C" fresh; wait_for 20 lf_more "$n"
+    [ "$(tail -n 1 "$D/order")" != "w$j" ] || { kill_tree "$LF_PID"; LF_WON="$LF_WON w$j"; break; }
+    p=$((p + 1)) LF_T=$((LF_T + 1))
+  done
+  LF_P="$LF_P $p"
+  [ "$LF_T" -le "$LF_B" ] || { kill_tree "$LF_W"; break; }
+done
+expect_eq "LF.0 the fixture: each fresh caller freed the held lock as it first paused, and the waiters that won took it in turn (frees|won in order|a caller came)" \
+  "$LF_C|${LF_WON# }|yes" "$(ls "$D" | grep -c '^c[0-9]*\.freed$')|$(grep '^w' "$D/order" | tr '\n' ' ' | sed 's/ $//')|$([ "$LF_C" -ge 1 ] && echo yes)"
+expect_eq "LF.1 eight waiters behind, met by fresh callers one at a time, all take the lock, passed at most $LF_B times in all (won|at most; passed each:$LF_P)" \
+  "8|yes" "$(echo $LF_WON | wc -w | tr -d ' ')|$([ "$LF_T" -le "$LF_B" ] && echo yes || echo "no: $LF_T")"
 reap
 
 section "§SCAN-ALIVE — a scan asks once who is alive: one ps for every holder, and a dead or reused holder still reads gone"
