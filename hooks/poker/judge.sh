@@ -30,7 +30,7 @@ cur8_unruled() {
 }
 
 # cur8_awaiting_line -> the printf format of the line for an unruled row awaiting its person, %s the criterion. The
-# release approval (lib/release-early.sh `_re_settles`) reads this function from this file to settle it by these words.
+# release approval (lib/release-early.sh `_re_settles`) settles it by these words, read from this file.
 cur8_awaiting_line() {
   printf '%s' "bionic: commit refused — %s awaits its person's confirmation (it is proved; its person confirms it: session-poker.sh approve <criterion>)"
 }
