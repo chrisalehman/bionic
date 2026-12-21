@@ -665,13 +665,15 @@ pv_header_cells() {
       die "REFUSED — could not build the amended row for $AMEND_NAME."
       exit 2
     fi
-    # One hand line per amend, naming what it changed; a ruling's grant has its own.
-    AM_EV=("name=$AMEND_NAME" "row=$(line_field "$AM_ROW" row)")
-    AM_A="$(poker_added , "$AM_OLD_FILES" "$AM_NEW_FILES")"; [ -z "$AM_A" ] || AM_EV+=("files=+$AM_A")
     printf '%s\n' "$AM_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
       poker_unwritten "$ROSTER_FILE" "amend with the same arguments"
     }
-    [ -n "${AMEND_RULED:-}" ] || poker_hand amend "$AMEND_REASON" "${AM_EV[@]}" 2>/dev/null || :
+    # The widening is recorded once, as a grant of the added files with its reason: the person's hand did not make it,
+    # and every later brief of the row carries it. The row is widened first, so a grant that cannot be written says so
+    # and exits non-zero: an act with no record is not a success to its caller.
+    AM_A="$(poker_added , "$AM_OLD_FILES" "$AM_NEW_FILES")"
+    ruling_grant "$ROSTER_FILE" "$AMEND_NAME" "files=$AM_A" "why=$(clean "$AMEND_REASON")" >/dev/null 2>&1 \
+      || poker_unwritten "the grant of $AM_A to $AMEND_NAME (its row is widened, its grant unwritten; bind this session to the run with: bash ${HOOK_DIR}/session-poker.sh bind <plan>, before the next widening)" ""
     # The success line asks `roster_row_for_id`, the walls' own pick, whether the row just written is the one
     # the wall reads for this id. No id yet: no wall keys on the agent before it is identified, and the recorder's
     # `identified` row inherits this successor, so the line says when, not now.
@@ -956,8 +958,17 @@ EOF
         esac
         TA_RANK="${FR_S#S}$( [ "$FR_R" = on ] && printf 0 || printf 1 )"
         if [ -z "$TA_BEST" ] || [ "$TA_RANK" -lt "$TA_BEST" ]; then TA_BEST="$TA_RANK"; TA_BORN="review $FR_S $FR_R"; fi
-        if [ -z "$TA_OFF" ] && [ "$FR_P" != fix ] && ! fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; then
-          TA_OFF="$TA_BID"; TA_OFF_RATING="review $FR_S $FR_R"
+        if [ "$FR_P" != fix ] && ! fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; then
+          [ -n "$TA_OFF" ] || { TA_OFF="$TA_BID"; TA_OFF_RATING="review $FR_S $FR_R"; }
+          # From a question's second full read on, a finding of the third severity or lower ships as a stated limit,
+          # so no fix of one is opened on the orchestrator's judgment alone.
+          case "$FR_S:${TA_JUDGED:+j}" in S[34]:j)
+            units_full_reads "$TA_PLAN" "${TA_BID%#*}" || poker_fold_unread "task-add $TA_ID with the same arguments"
+            if [ "$UNITS_FULL" -ge "$UNITS_FULL_READS" ]; then
+              die "task-add refused — $(clean "$TA_BID") is $FR_S $FR_R, outside fix-policy: $TA_POL, and $UNITS_FULL_Q is read in full $UNITS_FULL times: it ships as a stated limit, opening no fix on your judgment; $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix, the person's choice, then task-add again."
+              exit 1
+            fi ;;
+          esac
         fi
       done
       TA_BORN_MARK=" of=$TA_BORN_IDS"
@@ -1255,6 +1266,50 @@ EOF
     POKER_LOOP_SAID="$q is past its cap: $UNITS_DIAG_REC failed with its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP, the cap of $UNITS_LOOP_PASSES), and the person is asked${OWED_PROMPT:+: $OWED_PROMPT}"
   }
 
+  # poker_finding_lines <record file> <record> [<fixes>] [<numbers>] -> `finding <record>#<n>: <S> <reach> <where> <title>`
+  # per finding of the record in its order, each followed by a `fix <row>: <record>#<n>, landed at <commit>` line per fix
+  # of it among <fixes> (proof_fixed's lines); <numbers>, comma-joined, keeps those findings alone. Nothing unread.
+  poker_finding_lines() {
+    local got
+    got="$(proof_findings "$1" 2>/dev/null)" || return 0
+    printf '%s\n' "$got" | PBF_E="$2" PBF_F="${3:-}" PBF_N="${4:-}" awk -F'\t' '
+      BEGIN { e = ENVIRON["PBF_E"]; n = split(ENVIRON["PBF_F"], L, "\n")
+        for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 3) fx[f[1]] = fx[f[1]] "\nfix " f[2] ": " f[1] ", landed at " f[3]
+        m = split(ENVIRON["PBF_N"], W, ","); for (i = 1; i <= m; i++) want[W[i]] = 1 }
+      NF >= 7 && (!m || ($1 in want)) { printf "finding %s#%s: %s %s %s %s%s\n", e, $1, $2, $3, $4, $7, fx[e "#" $1] }'
+  }
+
+  # poker_fix_class_words -> the words a fix is briefed with, read from the builder role page that carries them, so the
+  # brief and the page say one text (agents-src/blocks/fix-class.md); 1 when the page holds none.
+  poker_fix_class_words() {
+    local file="${HOOK_DIR}/../agents/implementor.md" w
+    [ -r "$file" ] || return 1
+    w="$(awk '/^<!-- FIX-CLASS-END -->$/ { f = 0 } f; /^<!-- FIX-CLASS-BEGIN -->$/ { f = 1 }' "$file")"
+    [ -n "$w" ] && printf '%s\n' "$w"
+  }
+
+  # poker_brief_fix_class <plan> <row> <docs root> -> PBF_LINES: each finding the row's birth names, by its record in the
+  # record's order, then the words that ask for the finding's class and every case of it; nothing for a row born of no
+  # finding. 1 when the words cannot be read.
+  poker_brief_fix_class() {
+    local born rec ns got w
+    PBF_LINES=""
+    bionic_need units.sh units_born_findings && bionic_need proof.sh proof_findings || return 1
+    born="$(units_born_findings "$1" 2>/dev/null | awk -F'\t' -v r="$2" '
+      $1 == r { k = $3; n = k; sub(/#[0-9]+$/, "", k); sub(/^.*#/, "", n); if (!(k in ns)) { o[++c] = k; ns[k] = n } else ns[k] = ns[k] "," n }
+      END { for (i = 1; i <= c; i++) print o[i] "\t" ns[o[i]] }')"
+    [ -n "$born" ] || return 0
+    w="$(poker_fix_class_words)" || return 1
+    while IFS='	' read -r rec ns; do
+      [ -n "$rec" ] || continue
+      got="$(poker_finding_lines "$3/$rec" "$rec" "" "$ns")"
+      [ -z "$got" ] || PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}$got"
+    done <<PBF_BORN
+$born
+PBF_BORN
+    PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}$w"
+  }
+
   # poker_brief_fixes <plan> <repo> <head> <questions> <reviews> <docs root> -> PBF_FROM, `<question>\t<head>` for each
   # question whose failed reading every fix answers, and PBF_LINES, that reading with each finding and the fix tasks that
   # landed for it; 1 when the judge cannot read the run. Such a question is read again over the fixes alone.
@@ -1274,11 +1329,8 @@ EOF
     while IFS='	' read -r q ev h; do
       [ -n "$q" ] || continue
       PBF_FROM="$PBF_FROM$q	$h"$'\n'
-      got="$(proof_findings "$6/$ev" 2>/dev/null)" || got=""
-      PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}Failed reading ($q): $ev at $h$(printf '%s\n' "$got" | PBF_E="$ev" PBF_F="$fixed" awk -F'\t' '
-        BEGIN { e = ENVIRON["PBF_E"]; n = split(ENVIRON["PBF_F"], L, "\n")
-          for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 3) fx[f[1]] = fx[f[1]] "\nfix " f[2] ": " f[1] ", landed at " f[3] }
-        NF >= 7 { printf "\nfinding %s#%s: %s %s %s %s%s", e, $1, $2, $3, $4, $7, fx[e "#" $1] }')"
+      got="$(poker_finding_lines "$6/$ev" "$ev" "$fixed")"
+      PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}Failed reading ($q): $ev at $h${got:+$'\n'$got}"
       # A failed confirming read's diagnosis is what its fixes set out to remove, so the reader is asked of it too.
       units_diagnosis "$1" "$ev" || [ $? -eq 1 ] || return 1
       [ -z "$UNITS_DIAG" ] || PBF_LINES="$PBF_LINES$(printf '%s\n' "$UNITS_DIAG" | awk -F'\t' '{ printf "\nDiagnosis %s (%s): the cause, %s · where it belongs, %s · why the last attempt missed it, %s · what the fixes change, %s", $1, $2, $4, $5, $6, $7 }')"$'\n'"Is the cause gone? Say in your record whether the working head still holds this cause, beside each finding above."
@@ -1447,6 +1499,9 @@ $BRF_PINNED"; fi
           if (!mixed) print "Reviewed range: " a[1] ".." end " (scope: " scope(a[1]) ")"
           else for (i = 1; i <= n; i++) print "Reviewed range (" q[i] "): " a[i] ".." end " (scope: " scope(a[i]) ")"
         }')"
+    else
+      poker_brief_fix_class "$PV_PLAN" "$BRF_ID" "$BRF_DOCS" \
+        || poker_unread "the words a fix is briefed with (${HOOK_DIR}/../agents/implementor.md, between its FIX-CLASS markers)" "brief $BRF_ID $BRF_NAME"
     fi
     # Each use of a shared function the row's changes line names, at the working head, by file and line: the places
     # task-add held its Files to, for its writer to reach.
