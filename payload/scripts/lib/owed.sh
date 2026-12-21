@@ -7,8 +7,8 @@
 # The store is the run's log (`<docs>/record/<run>/run.log`): each act on an ask is one `ask` event appended through
 # lib/log.sh, so an ask closed in one session is closed for all. A session acting for no run keeps
 # `.bionic/tmp/owed-<sid>.state`, never read as its run's. One line a round (lib/reader.sh `reader_ask_rounds`), in
-# opening order; events after the first name `round=<n>`, and a `reply=` closes it. A key (`<kind>:<id>`, letters,
-# digits and `:._-`) holds at most one open round, its last; closed rounds stay, as the run's clock.
+# opening order; events after the first name `round=<n>`, and a `reply=` closes it. A key (`<kind>:<id>`) holds at
+# most one open round, its last; closed rounds stay, as the run's clock.
 #
 # Nothing on stderr. Bash 3.2.
 
@@ -600,7 +600,7 @@ OWED_REPEAT_MAX=14400
 OWED_HIGH_AFTER=3600
 OWED_URGENT_AFTER=7200
 
-# owed_resend <asks> -> owed_send over the sitrep's due asks on the person.
+# owed_resend <asks> -> owed_send on the sitrep's due asks on the person.
 owed_resend() { [ -z "${1:-}" ] || _owed_push "" "$1"; }
 
 _owed_repeat() {  # -> _OWED_FIRST its first word, _OWED_MAX its largest
@@ -648,7 +648,7 @@ _owed_push() {  # <key prefix> [<asks>] -> owed_send's sends, with <asks> owed_r
   while IFS=$'\t' read -r key r prev age holds s n title prompt; do
     [ -n "$key" ] || continue
     [ "$s" -lt 0 ] 2>/dev/null || [ "$now" -ge $(( s + $(repeat_gap "$_OWED_FIRST" "$_OWED_MAX" "$n") )) ] || continue
-    # Asked at the send, as a list read earlier may be stale. A named kind is sent as its caller asks: `delivered:` is news.
+    # Asked at the send, as a list read earlier may be stale. A kind its caller names is sent: `delivered:` is news.
     w="$(ask_waits_on "$key" </dev/null)"
     case "$w" in
       settled\ ?*) owed_close "$key" "${w#settled }" </dev/null >/dev/null 2>&1; continue ;;
