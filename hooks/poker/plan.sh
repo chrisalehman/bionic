@@ -760,7 +760,7 @@ EOF
     poker_note "$TA_PLAN" "a new row, written by an edit and born by task-add <id>"
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_WHY" "" "${PK_FIELDS[@]}" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
-    worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
+    owed_settle "$TA_PLAN" "$PV_REPO"
     say "task-add — $TA_ID is dropped: its drop is in the run's log with its why, and $TA_PLAN is unchanged."
     poker_undo_say
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
@@ -1519,6 +1519,8 @@ $BRF_PINNED"; fi
     poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_status "$BRF_ID"; BRF_STATUS="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^state=//p')"
     # The landing script by its path, a sibling of the library's directory, so the brief's command runs as written.
     BRF_LANDSH="$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/spawn-worktree.sh"
+    # The builders' checks page by its path, beside the library's `scripts/`, where the start push reads it.
+    BRF_CHECKS="$(cd "$BIONIC_LIB/../.." 2>/dev/null && pwd -P)/context/checks-build.md"
     BRF_BODY="$(mktemp "${TMPDIR:-/tmp}/brief.XXXXXX")" || poker_unwritten "a scratch file in ${TMPDIR:-/tmp}" "brief $BRF_ID $BRF_NAME"
     case "$BRF_SIZE" in ''|*[!0-9]*) BRF_BIG=no ;; *) if [ "$BRF_SIZE" -ge 15 ]; then BRF_BIG=yes; else BRF_BIG=no; fi ;; esac
     BRF_PROG="$(poker_brief_record_entry "$BRF_FILES" progress "$BRF_ID")"
@@ -1554,6 +1556,7 @@ BRF_EOF
       [ -z "$PBF_LINES" ] || printf '%s\n' "$PBF_LINES"
       [ -z "$BRF_RULES" ] || printf '%s\n' "$BRF_RULES"
       [ -z "$BRF_USES" ] || printf '%s\n' "$BRF_USES"
+      [ "$BRF_KIND" != build ] || printf 'Your work is read against the checks in %s, pushed to you at your start: hold it to each before you say it ready.\n' "$BRF_CHECKS"
       printf 'Plan: %s\n\n## Judgment\n\n' "$(clean "${PV_PLAN#"$PV_REPO"/}")"
       if [ -n "$BRF_JUDG" ]; then
         printf '%s\n' "$BRF_JUDG"
@@ -1610,7 +1613,7 @@ BRF_EOF
 
   # start: the row's words stand in the plan first; start takes every act after them, in order: the birth, by
   # task-add's path, so a refusal stops it; the brief, rendered under the name; the tree, by spawn-worktree.sh create
-  # --for the name, at the working head on wt/<wave n>-<id>. Then it prints the Agent call, one JSON object the
+  # --for the name, at the working head on wt/<epic n>-<wave n>-<id>. Then it prints the Agent call, one JSON object the
   # dispatch wall admits as printed, and last the task-list entry the row owes. A standing act is not taken again: a
   # logged birth is kept, and a linked worktree the row recorded is marked for the new name. Each act runs in a
   # subshell, since each verb exits. A row whose Files write no tracked path takes no tree.
@@ -1702,8 +1705,11 @@ BRF_EOF
           die "REFUSED — the plan's working branch (${ST_WB:-none named}) has no head in $PV_REPO, so the tree has no base; the brief stands. Name the branch in the plan's working-branch:, then start again."
           exit 1
         fi
+        # The branch is named by its epic, wave and task: wave numbers restart in each epic, so a branch an older epic's
+        # wave of the same number kept, with its commits, must not meet this start.
         ST_N="$(proof_plan_slug "$PV_PLAN")"; case "$ST_N" in wave-[0-9]*) ST_N="${ST_N#wave-}"; ST_N="${ST_N%%-*}" ;; esac
-        ST_BRANCH="wt/$ST_N-$ST_ID"
+        ST_E="$(plan_frontmatter_get "$PV_PLAN" epic)"; case "$ST_E" in epic-[0-9]*) ST_E="${ST_E#epic-}"; ST_E="${ST_E%%-*}-" ;; *) ST_E="" ;; esac
+        ST_BRANCH="wt/$ST_E$ST_N-$ST_ID"
         ST_OK="$(cd "$PV_REPO" && bash "$ST_SW" create "$ST_BASE" "$ST_BRANCH" --for "$ST_NAME" 2>&1)"
         ST_TREE="$(printf '%s\n' "$ST_OK" | awk "$_LINE_FIELDS_AWK"'/^spawn-worktree: OK / && (p = line_kv("path")) != "" { print p; exit }')"
       fi

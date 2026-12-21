@@ -16,10 +16,10 @@
 #   §GOAL-VERDICT a row whose artifact is the record a goal reads is refused `goal-unverdicted` by the hand door while
 #            the record holds no flush-left verdict line, nothing merged; with the line written it lands.
 #   §BUDGET-CLOSE a row's budget asks end with the row: a row past its rule dropped by `task-add --drop` has its ask
-#            closed `dropped T1`, and a raise before that leaves it open. The close touches no other row's ask and no
-#            budget ask with no row, and with no ask of the row open it starts no program. With the close cut from the
-#            publish the ask stays open. A second row past a budget opens no second ask; only the landing of the row
-#            the ask names closes it.
+#            closed `dropped T1`, and a raise before that leaves it open. The sweep of settled asks closes the asks of
+#            rows that landed, and no other row's ask and no budget ask with no row. With the sweep cut from the publish
+#            the ask stays open. A second row past a budget opens no second ask; only the landing of the row the ask
+#            names closes it.
 #   §BEFORE  a row queued by `ready` past the release, in the landing line's model world: a check that refuses returns
 #            it check-failed with no verdict in the log, the check run once on the numbers commit; one that passes
 #            lands it on the commit the check judged, run once. With the carrier's judgment skipped, the suite
@@ -193,9 +193,9 @@ dl_budget_world() {
 dl_budget_world budget-mutant; DBM="$DB"
 expect_eq "(o4m0) the mutant's world: T1 past the rule, its ask open" "0|1" "$DOOR_RC|$(dl_ask "$DBM" 'sent=')"
 dl_lines "$(( DL_ROOM + 2000 ))" > "$DL_PR/tests/big.test.sh" && dl_commit "$DL_PR" "tests cut inside the rule"
-door_run "$DBM" env DOOR_MUTANT_FN=line_publish 'DOOR_MUTANT=s|worktree_budget_close "$root" "$plan" "$row" landed|:|' \
+door_run "$DBM" env DOOR_MUTANT_FN=line_publish 'DOOR_MUTANT=s|owed_settle "$plan" "$root"|:|' \
   bash "$DL_DRIVER" "$DL_LIBDIR" "$DL_PR" "door fixture"
-expect_eq "(o4m) MUTANT the close cut from the publish: T1 lands, and its ask stays open" "0|1|1|0" \
+expect_eq "(o4m) MUTANT the sweep cut from the publish: T1 lands, and its ask stays open" "0|1|1|0" \
   "$DOOR_RC|$(dl_published "$DBM" T1 | /usr/bin/grep -c .)|$(dl_ask "$DBM" 'sent=')|$(dl_ask "$DBM" 'reply=')"
 
 dl_budget_world budget-drop; DBD="$DB"; DBD_P="$DB/$DOOR_PLAN_REL"
@@ -207,38 +207,37 @@ door_run "$DBD" bash "$DOOR_POKER" task-add T1 --drop --why 'T1 is not wanted no
 expect_eq "(o5) task-add --drop closes T1's ask: dropped with its why, one opening, one close by the drop" "0|1|1|1" \
   "$DOOR_RC|$(dl_n "$DBD" 'drop|row=T1|why=T1 is not wanted now|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=dropped T1|')"
 
-# The close itself, over asks opened by owed_open: two budgets naming T2, one T22, one T4, and the run's budget with no row.
-# A close is run under a PATH whose every program is a stub that marks its start, then runs the real one.
+# The sweep over asks opened by owed_open: two budgets naming T2, one T22, one T4, and the run's budget with no row;
+# T2 and T4 land by their published events.
+dl_rows() {  # <plan> <id>... -> each a pending build row of the plan's table after T2's, the plan sealed
+  local p="$1"; shift
+  awk -v ids="$*" '{ print } /^\| T2 \|/ { n = split(ids, a, " "); for (i = 1; i <= n; i++) printf "| %s | 4 | build | row %s | — | 10 | REQ-1 | %s.sh | — |\n", a[i], a[i], a[i] }' \
+    "$p" > "$p.n" && mv "$p.n" "$p" && seal_fixture "$p"
+}
+dl_land() {  # <plan> <row>... -> each row's published event in the run's log, sealed
+  local p="$1"; shift
+  printf 'run/v1|ev=published|row=%s|at=2026-10-05T00:00:00Z\n' "$@" >> "$(run_log "$p")" && seal_fixture "$p" "$(run_log "$p")"
+}
+dl_settle() { dl_lib "$DBD" owed.sh owed_settle "$DBD_P" "$DBD"; }   # the sweep of settled asks over DBD's run
+dl_landed() { dl_n "$DBD" 'ask|key=budget:[a-z]*|.*reply=landed T'; }   # -> the budget asks closed by a landing
 DL_ASKS="$WORLD_ROOT/door-asks.sh"
 cat > "$DL_ASKS" <<'ASKS'
 #!/bin/bash
-# <lib dir> <root> <plan> <budget>=<row>...: each budget's ask opened naming its row; T4's and T3's closed under the stubs' PATH, each
-# printed `<row> <started|none> rc=<rc>`; then T2's closed, `T2 rc=<rc>`.
-. "$1/loader.sh" && bionic_need owed.sh owed_open && bionic_need worktree.sh worktree_budget_close || exit 99
-r="$2" p="$3" s="$2/.bionic/tmp/stubs"; shift 3
+# <lib dir> <root> <plan> <budget>=<row>...: each budget's ask opened naming its row, as the door's refusal titles it.
+. "$1/loader.sh" && bionic_need owed.sh owed_open || exit 99
+r="$2" p="$3"; shift 3
 for k in "$@"; do t="budget: ${k%=*}"; [ -z "${k#*=}" ] || t="$t of ${k#*=}"
   OWED_ROOT="$r" OWED_PLAN="$p" owed_open --answers "raise ${k%=*} to <n>" "budget:${k%=*}" "$t" "a planted ask" || exit 98; done
-mkdir -p "$s" || exit 97
-IFS=: read -ra ds <<< "$PATH"
-for d in "${ds[@]}"; do
-  for f in "$d"/*; do
-    [ -f "$f" ] && [ -x "$f" ] && [ ! -e "$s/${f##*/}" ] || continue
-    printf '#!/bin/sh\necho x >> "%s"\nexec "%s" "$@"\n' "$s.marks" "$f" > "$s/${f##*/}"
-  done
-done
-chmod +x "$s"/* || exit 97
-for t in T4 T3; do
-  : > "$s.marks"; PATH="$s" worktree_budget_close "$r" "$p" "$t" landed; rc=$?
-  if [ -s "$s.marks" ]; then printf '%s started rc=%s|' "$t" "$rc"; else printf '%s none rc=%s|' "$t" "$rc"; fi
-done
-worktree_budget_close "$r" "$p" T2 landed; printf 'T2 rc=%s\n' "$?"
 ASKS
+dl_rows "$DBD_P" T4 T5 T6 T22
 door_run "$DBD" bash "$DL_ASKS" "$DL_LIBDIR" "$DBD" "$DBD_P" tests=T2 code=T2 comment=T22 tools=T4 runs=
-expect_eq "(o7) with an ask of the row open the close starts programs; with none it starts none, and answers 0" \
-  "0|T4 started rc=0|T3 none rc=0|T2 rc=0" "$DOOR_RC|$DOOR_OUT"
-expect_eq "(o7b) …T2's close closes both its budgets, landed T2, and leaves T22's and the run's budget open" "1|1|1|0|1|1" \
+dl_settle
+expect_eq "(o7) the five asks open; while their rows are pending the sweep closes none" "0|0|0" "$DOOR_RC|$(dl_landed)|$(dl_n "$DBD" 'ask|key=budget:runs|.*reply=')"
+dl_land "$DBD_P" T2 T4; dl_settle
+expect_eq "(o7a) once T2 and T4 land the sweep closes three asks, each by a landing" "0|3" "$DOOR_RC|$(dl_landed)"
+expect_eq "(o7b) …T2's two budgets, landed T2, and leaves T22's and the run's budget open" "1|1|1|0|1|1" \
   "$(dl_n "$DBD" 'ask|key=budget:tests|.*reply=landed T2|')|$(dl_n "$DBD" 'ask|key=budget:code|.*reply=landed T2|')|$(dl_n "$DBD" 'ask|key=budget:comment|sent=')|$(dl_n "$DBD" 'ask|key=budget:comment|.*reply=')|$(dl_n "$DBD" 'ask|key=budget:runs|')|$(dl_n "$DBD" 'ask|key=budget:runs|sent=')"
-expect_eq "(o7c) …and T4's close closed the budget naming T4" "1" "$(dl_n "$DBD" 'ask|key=budget:tools|.*reply=landed T4|')"
+expect_eq "(o7c) …and the budget naming T4, landed T4" "1" "$(dl_n "$DBD" 'ask|key=budget:tools|.*reply=landed T4|')"
 
 # fails-when: a second row past a budget opens a second ask, names itself on the first, or the first row's landing
 # leaves the ask open.
@@ -246,8 +245,8 @@ dl_lib "$DBD" worktree.sh _wt_overruns "$DBD" "$DBD_P" T5 past 'overrun: tests 4
 dl_lib "$DBD" worktree.sh _wt_overruns "$DBD" "$DBD_P" T6 past 'overrun: tests 5000/0 · past 3000'
 expect_eq "(o8) two rows past one budget: one ask, its third round, naming the first and the number it needs, and the command that raises it" "1|0|1|1" \
   "$(dl_n "$DBD" 'ask|key=budget:tests|round=3|sent=')|$(dl_n "$DBD" 'ask|key=budget:tests|round=4|')|$(dl_n "$DBD" 'ask|key=budget:tests|round=3|sent=.*|title=budget: tests of T5|prompt=tests 4000/0 at the landing of T5')|$(dl_n "$DBD" 'ask|key=budget:tests|round=3|sent=.*|prompt=.*approve raise overrun-tests --to [0-9]* --adds <minutes> .*|answers=-|')"
-dl_lib "$DBD" worktree.sh worktree_budget_close "$DBD" "$DBD_P" T6 landed; DL_O8="$(dl_n "$DBD" 'ask|key=budget:tests|.*reply=landed T6|')"
-dl_lib "$DBD" worktree.sh worktree_budget_close "$DBD" "$DBD_P" T5 landed
+dl_land "$DBD_P" T6; dl_settle; DL_O8="$(dl_n "$DBD" 'ask|key=budget:tests|.*reply=landed T6|')"
+dl_land "$DBD_P" T5; dl_settle
 expect_eq "(o8b) …the other row's landing leaves it open, the row it names closes it" "0|1" "$DL_O8|$(dl_n "$DBD" 'ask|key=budget:tests|.*reply=landed T5|')"
 
 section "§BEFORE: a queued landing meets the release check before its suites, and publishes the commit it judged"

@@ -5,6 +5,7 @@
 # §VERSION: the manifest's version has one reader, lib/roots.sh `plugin_version`.
 # §NO-READER: no program reads the person's typed words from the transcript, and no test plants them.
 # §WHEN-TESTS-RUN: the rule for when a test runs is stated in one source block, which the pages that need it render.
+# §BUILDER-BAR: a build task is handed the checks its work is reviewed against, from the blocks the reviewers' pages render.
 # Every count names the file found, so a count of one is a positive finding of the home.
 
 set -uo pipefail
@@ -739,5 +740,68 @@ expect_eq "(f3) a planted line in a copy is found by its file, and alone" \
   "agents/critic.md:$(/usr/bin/grep -c '' "$OH_FT/agents/critic.md")|payload/context/checks-structure.md:$(/usr/bin/grep -c '' "$OH_FT/payload/context/checks-structure.md")" \
   "$(oh_form_sites "$OH_FT" | LC_ALL=C sort | paste -sd'|' -)"
 expect_eq "(f3) …and a page that lost the check's name is named" "agents/auditor.md" "$(oh_form_names "$OH_FT")"
+
+section "§BUILDER-BAR: a build task is handed the checks its work is reviewed against, from the blocks the reviewers' pages render"
+# fails-when: a sentence of a check is spelled in a source other than its block, the builders' page lacks a check or
+# carries a reviewer's procedure, a reviewer's page loses its checks or its procedure, a builder's start is not pushed the
+# page or another role's is, or the search misses a planted copy.
+BB_Q=(adversarial structure evidence)
+BB_CHECK=("Try to falsify the claim that this is ready to merge" "Is the change built from what already exists, and shaped well?" "Walk three levels, top-down")
+BB_PROC=("read only how the pieces interact, not each piece again" "read only what the pieces duplicate between them" '`| AC | verdict |`')
+BB_PAGE="payload/context/checks-build.md"
+bb_homes() {  # <root> <sentence> -> the sources and pages naming it, one a line
+  ( cd "$1" && /usr/bin/grep -rlF -- "$2" agents-src skills agents payload/context ) | LC_ALL=C sort
+}
+BB_LINES="$(/usr/bin/grep -c . "$REPO/$BB_PAGE" 2>/dev/null)"
+expect_true "(b0) the builders' page is read: ${BB_LINES:-0} lines" test "${BB_LINES:-0}" -ge 20
+for bb_i in 0 1 2; do
+  bb_q="${BB_Q[$bb_i]}"
+  expect_eq "(b1) the $bb_q check is spelled in its block alone among the sources" "agents-src/blocks/checks-$bb_q.md" \
+    "$(bb_homes "$REPO" "${BB_CHECK[$bb_i]}" | /usr/bin/grep '^agents-src/')"
+  expect_eq "(b1) …and rendered into its reviewer's page and the builders' page, and no other" "$(printf '%s\n' "payload/context/checks-$bb_q.md" "$BB_PAGE" | LC_ALL=C sort | paste -sd' ' -)" \
+    "$(bb_homes "$REPO" "${BB_CHECK[$bb_i]}" | /usr/bin/grep -v '^agents-src/' | paste -sd' ' -)"
+  expect_eq "(b2) the $bb_q procedure is spelled in its block alone among the sources" "agents-src/blocks/procedure-$bb_q.md" \
+    "$(bb_homes "$REPO" "${BB_PROC[$bb_i]}" | /usr/bin/grep '^agents-src/')"
+  expect_eq "(b2) …and rendered into its reviewer's page alone, never the builders'" "payload/context/checks-$bb_q.md" \
+    "$(bb_homes "$REPO" "${BB_PROC[$bb_i]}" | /usr/bin/grep -v '^agents-src/' | paste -sd' ' -)"
+done
+BB_SID="6c85684c-9588-45a0-bd26-e8c46956c94f"; BB_REPO="$SANDBOX/build/repo"
+mkdir -p "$BB_REPO/.bionic/tmp" && git -C "$BB_REPO" init -q 2>/dev/null
+: > "$BB_REPO/.bionic/tmp/engaged-$BB_SID.state"; printf '# roster\n' > "$BB_REPO/.bionic/tmp/roster-$BB_SID.state"
+bb_start() {  # <agent_type> -> the additionalContext the build registration pushes a start of that type
+  jq -n --arg s "$BB_SID" --arg c "$BB_REPO" --arg t "$1" --arg a "a-build-$1" \
+    '{session_id:$s, transcript_path:"/irrelevant.jsonl", cwd:$c, agent_id:$a, agent_type:$t, hook_event_name:"SubagentStart"}' \
+    | ( cd "$BB_REPO" && env CLAUDE_CODE_SESSION_ID="$BB_SID" CLAUDE_PROJECT_DIR= bash "$BIONIC_HOOKS_DIR/execution-recorder.sh" build 2>/dev/null ) \
+    | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null
+}
+BB_IMPL="$(bb_start bionic:implementor)"; BB_SENIOR="$(bb_start bionic:senior-implementor)"
+bb_has() {  # <pushed text> -> `yes` when it holds the three checks and none of the procedures
+  local i out=yes
+  for i in 0 1 2; do
+    case "$1" in *"${BB_CHECK[$i]}"*) : ;; *) out=no ;; esac
+    case "$1" in *"${BB_PROC[$i]}"*) out=no ;; esac
+  done
+  printf '%s' "$out"
+}
+expect_eq "(b3) a bionic:implementor start is pushed the three checks and no procedure…" "yes" "$(bb_has "$BB_IMPL")"
+expect_eq "(b3) …and so is a bionic:senior-implementor's" "yes" "$(bb_has "$BB_SENIOR")"
+expect_eq "(b3) …and no reviewer's, researcher's or runner's start is pushed anything" "||" \
+  "$(bb_start bionic:critic)|$(bb_start bionic:researcher)|$(bb_start bionic:test-runner)"
+expect_eq "(b3) …and hooks.json registers that start once, beside the questions'" "1|1" \
+  "$(jq -r '[.hooks.SubagentStart[].hooks[].command | select(endswith("/execution-recorder.sh build"))] | length' "$BIONIC_HOOKS_DIR/hooks.json")|$(jq -r '[.hooks.SubagentStart[].hooks[].command | select(endswith("/execution-recorder.sh structure"))] | length' "$BIONIC_HOOKS_DIR/hooks.json")"
+BB_O="$SANDBOX/over"; mkdir -p "$BB_O/payload"; cp -R "$REPO/hooks" "$BB_O/hooks" && cp -R "$REPO/payload/scripts" "$REPO/payload/context" "$BB_O/payload/"
+head -c 9600 /dev/zero | tr '\0' 'x' >> "$BB_O/payload/context/checks-build.md"
+BB_OVER="$(jq -n --arg s "$BB_SID" --arg c "$BB_REPO" '{session_id:$s, transcript_path:"/irrelevant.jsonl", cwd:$c, agent_id:"a-build-over", agent_type:"bionic:implementor", hook_event_name:"SubagentStart"}' \
+  | ( cd "$BB_REPO" && env CLAUDE_CODE_SESSION_ID="$BB_SID" CLAUDE_PROJECT_DIR= bash "$BB_O/hooks/execution-recorder.sh" build 2>/dev/null ) \
+  | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null)"
+expect_eq "(b3b) a page over the push limit is pushed as one line naming it, never cut" "1|0" \
+  "$(printf '%s\n' "$BB_OVER" | /usr/bin/grep -c "^Read this file before anything else: .*/payload/context/checks-build.md$")|$(printf '%s' "$BB_OVER" | /usr/bin/grep -c 'xxxx')"
+BB_T="$SANDBOX/buildbar"; mkdir -p "$BB_T/payload"; cp -R "$REPO/agents-src" "$REPO/skills" "$REPO/agents" "$BB_T/" 2>/dev/null; cp -R "$REPO/payload/context" "$BB_T/payload/"
+printf '\n%s\n' "${BB_CHECK[1]}, and a copy of it." >> "$BB_T/agents-src/templates/implementor.md.tmpl"
+sed 's/Walk three levels/Walk two levels/' "$BB_T/$BB_PAGE" > "$BB_T/page.new" 2>/dev/null && mv "$BB_T/page.new" "$BB_T/$BB_PAGE"
+expect_eq "(b4) a check planted in a copy of a source is found beside its block" "agents-src/blocks/checks-structure.md agents-src/templates/implementor.md.tmpl" \
+  "$(bb_homes "$BB_T" "${BB_CHECK[1]}" | /usr/bin/grep '^agents-src/' | paste -sd' ' -)"
+expect_eq "(b4) …and a word changed in the builders' page leaves it out of that page's homes" "payload/context/checks-evidence.md" \
+  "$(bb_homes "$BB_T" "${BB_CHECK[2]}" | /usr/bin/grep -v '^agents-src/' | paste -sd' ' -)"
 
 finish

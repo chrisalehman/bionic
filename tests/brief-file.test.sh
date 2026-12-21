@@ -104,6 +104,8 @@ judg() { awk '/^## Judgment/ { f = 1; next } f' "$BD/$1.md"; }
 expect_contains "R3b …the section's words are its judgment" "Research to read: record/wave-01-fixture/research.md" "$(judg w01-T1)"
 expect_eq "R3d …its Files are the Files cell's, and it names no test to run: no Suites and no Re-executes line" \
   "1|0" "$(grep -c '^Files: .*tests/a.test.sh' "$BD/w01-T1.md")|$(grep -c '^Suites:\|^Re-executes:' "$BD/w01-T1.md")"
+expect_eq "R3e …it names the builders' checks page by its path, and a review's brief names none" "1|0" \
+  "$(grep -c '^Your work is read against the checks in .*/context/checks-build.md, ' "$BD/w01-T1.md")|$(grep -c 'checks-build.md' "$BD/w01-R1.md")"
 expect_eq "R4 the row's admitted red is its Lands-red, with the evidence the writer writes" \
   "Lands-red: a.test.sh until ext:ci|Red-evidence: .bionic/docs/record/wave-01-fixture/w01-T1-red.md" \
   "$(grep '^Lands-red:\|^Red-evidence:' "$BD/w01-T1.md" | tr '\n' '|' | sed 's/|$//')"

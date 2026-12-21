@@ -902,6 +902,29 @@ reader_instruct_lines() {  # <plan> -> `instruction: I<n> — <words>` each, as 
   reader_q_instructions "$1" | awk -F'|' "$_READER_AWK"'{ print "instruction: " line_kv("id") " — " line_kv("said") }'
 }
 
+# A row is ordered when words of the person's that the log holds name it: a standing instruction given it as its home
+# (`instruct dispose I<n> mechanism <row>`), or a decision they ruled that it waits on, by the plan's `approval:D<n>` or
+# by the put that holds it. The orchestrator's own ruling is no word of theirs, and a later put of the decision reopens it.
+reader_question ordered list reader_q_ordered
+reader_q_ordered() {  # <plan> -> `<commit><TAB><row>` per landing of a row the person ordered
+  { plan_read_waits "$1" 2>/dev/null; printf '\034\n'; reader_facts "$1"; } | awk -F'|' "$_READER_AWK"'
+    $0 == "\034" { facts = 1; next }
+    !facts { split($0, w, "\t"); if (w[2] == "wait" && w[3] ~ /^approval:D[0-9]+$/) waits[w[1], substr(w[3], 10)] = 1; next }
+    ev() == "instruct" { i = line_kv("id"); a = line_kv("act")
+      if (a == "given") given[i] = 1
+      else if (a == "lifted") delete given[i]
+      else if (a == "disposed" && line_kv("to") == "mechanism") home[i] = line_kv("ref") }
+    ev() == "decision" { d = line_kv("d"); v = line_kv("verb")
+      if (v == "put") { held[d] = " " line_kv("holds") " "; ruled[d] = 0 }
+      else ruled[d] = (v == "ruled" && line_kv("by") != "orchestrator") }
+    ev() == "published" && line_kv("commit") != "" && line_kv("row") != "" { lc[++n] = line_kv("commit"); lr[n] = line_kv("row") }
+    END {
+      for (i in given) if (i in home) ord[home[i]] = 1
+      for (d in ruled) if (ruled[d]) { for (k = 1; k <= n; k++) if (((lr[k], d) in waits) || index(held[d], " " lr[k] " ")) ord[lr[k]] = 1 }
+      for (k = 1; k <= n; k++) if (lr[k] in ord) print lc[k] "\t" lr[k]
+    }'
+}
+
 reader_question hands list reader_q_hands
 reader_q_hands() {  # <plan> -> each hand event and hand landing
   reader_facts "$1" | awk -F'|' "$_READER_AWK"'
