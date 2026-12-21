@@ -100,7 +100,7 @@ wp_pass "$RP"
 expect_eq "OP0 the person's world with no ask open is quiet, not a rest: nothing has put anything to the person" \
   "$WP_QUIET|" "$WP_RC|$WP_OUT"
 expect_eq "OP0.a …and the tick's facts name that" "no-ask" "$(wp_why "$RP")"
-wp_ask "$RP" "$PP" owed_open approve:step3 "approval: step3" "the plan is put to you"
+wp_ask "$RP" "$PP" owed_open approve:step4 "approval: step4" "the plan is put to you"
 wp_pass "$RP"
 expect_eq "OP1 the plan's approval put to the person and nothing else open: the pass exits with the rest code" "$WP_REST" "$WP_RC"
 expect_eq "OP1.a …and prints nothing on stdout" "" "$WP_OUT"
@@ -124,7 +124,7 @@ expect_eq "OP4.a …the tick's facts name the pull request" "pull-request" "$(wp
 
 wp_person_world wp-unread
 RU="$WP_R"; PU="$WP_PLAN"
-wp_ask "$RU" "$PU" owed_open approve:step3 "approval: step3" "the plan is put to you"
+wp_ask "$RU" "$PU" owed_open approve:step4 "approval: step4" "the plan is put to you"
 wp_pass "$RU"
 expect_eq "OP5 precondition: the readable world with the approval put rests" "$WP_REST" "$WP_RC"
 chmod 000 "$PU"
@@ -148,11 +148,11 @@ RY="$WP_R"; PY="$WP_PLAN"
 WY0="$(wp_tick "$RY")"
 expect_eq "OY0 precondition: the person's world with no ask open decides QUIET (the extractor reads the tick's own line)" \
   "QUIET" "$(wp_decision "$WY0")"
-BIONIC_NOW_EPOCH="$(( $(date -u +%s) - 720 ))" wp_ask "$RY" "$PY" owed_open approve:step3 "approval: step3" "the plan is put to you"
+BIONIC_NOW_EPOCH="$(( $(date -u +%s) - 720 ))" wp_ask "$RY" "$PY" owed_open approve:step4 "approval: step4" "the plan is put to you"
 WY1="$(wp_tick "$RY")"
 expect_eq "OY1 the plan's approval open on the person: the decision line reads ON-YOU" "ON-YOU" "$(wp_decision "$WY1")"
 expect_regex "OY1.a …above it one ON-YOU line naming the ask and how long it has been open" \
-  '^poker: ON-YOU — .*approve:step3 open 12m [0-9]+s' "$(printf '%s\n' "$WY1" | grep '^poker: ON-YOU ')"
+  '^poker: ON-YOU — .*approve:step4 open 12m [0-9]+s' "$(printf '%s\n' "$WY1" | grep '^poker: ON-YOU ')"
 expect_absent "OY1.b …and no QUIET line beside it" "poker: QUIET" "$WY1"
 expect_eq "OY1.c …the tick's last line is its decision line" "yes" \
   "$(printf '%s\n' "$WY1" | tail -1 | grep -q '^poker-tick/v1|' && echo yes)"
@@ -160,7 +160,7 @@ expect_eq "OY2 the watch facts read the same answer: rest" "rest" "$(wp_why "$RY
 WY3="$(wp_tick "$RY")"
 expect_regex "OY3 the next tick over the same facts is the unchanged line, its band ON-YOU" \
   '^poker: unchanged since .* — decision=ON-YOU$' "$(printf '%s\n' "$WY3" | tail -1)"
-wp_ask "$RY" "$PY" owed_close approve:step3 "approved"
+wp_ask "$RY" "$PY" owed_close approve:step4 "approved"
 WY4="$(wp_tick "$RY")"
 expect_eq "OY4 the ask closed: the band falls back to QUIET" "QUIET" "$(wp_decision "$WY4")"
 
@@ -183,7 +183,7 @@ wk_pass "$RK" wk 3
 expect_eq "UK3 a request denied since: the next pass runs the tick and wakes" "$WP_WAKE|ran" "$WP_RC|$WK_TICK"
 wp_person_world wk-rest; RK="$WP_R"; PK="$WP_PLAN"; : > "$TMPROOT/wkr.look"
 wk_pass "$RK" wkr 1
-wp_ask "$RK" "$PK" owed_open approve:step3 "approval: step3" "the plan is put to you"
+wp_ask "$RK" "$PK" owed_open approve:step4 "approval: step4" "the plan is put to you"
 wk_pass "$RK" wkr 2
 expect_eq "UK4 the plan's approval put since the kept look: the pass runs the tick and rests" "$WP_REST|ran" "$WP_RC|$WK_TICK"
 wk_pass "$RK" wkr 3
@@ -199,7 +199,7 @@ expect_eq "UK6 with a row out, two passes over the unchanged run each run the ti
 section "§STAYS: an active row with nothing changing, and no row but a detached run, never rest (AC-10.4, the pass's half)"
 wp_person_world wp-stays-row
 RA="$WP_R"
-wp_ask "$RA" "$WP_PLAN" owed_open approve:step3 "approval: step3" "the plan is put to you"
+wp_ask "$RA" "$WP_PLAN" owed_open approve:step4 "approval: step4" "the plan is put to you"
 wp_pass "$RA"
 expect_eq "ST0 precondition: the world with no row rests" "$WP_REST" "$WP_RC"
 add_row "$RA" name=busy deliverable="$RA/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
@@ -214,7 +214,7 @@ expect_eq "ST1.b …the tick's facts name the open row" "open-row" "$(wp_why "$R
 
 wp_person_world wp-stays-run
 RD="$WP_R"
-wp_ask "$RD" "$WP_PLAN" owed_open approve:step3 "approval: step3" "the plan is put to you"
+wp_ask "$RD" "$WP_PLAN" owed_open approve:step4 "approval: step4" "the plan is put to you"
 mkdir -p "$TMPROOT/shim" "$RD/.bionic/tmp/runs"
 WP_RUNLOG="$RD/.bionic/tmp/runs/regression@bbbbbbbb.log"; : > "$WP_RUNLOG"
 wp_run_shim
@@ -315,8 +315,8 @@ section "§NO-REST: on a wait on the person whose ask was never sent, the watche
 wp_person_world wh-person
 RHP="$WP_R"; wh_fast "$RHP"
 wp_ntfy_stub
-wp_ask "$RHP" "$WP_PLAN" owed_open approve:step3 "approval: step3" "the plan is put to you"
-expect_eq "HP0 precondition: the plan's approval is the one open ask, never sent" "approve:step3" "$(wp_owed "$RHP" owed_unsent)"
+wp_ask "$RHP" "$WP_PLAN" owed_open approve:step4 "approval: step4" "the plan is put to you"
+expect_eq "HP0 precondition: the plan's approval is the one open ask, never sent" "approve:step4" "$(wp_owed "$RHP" owed_unsent)"
 wh_start "$RHP" Stop PATH="$TMPROOT/nr-bin:$PATH"; wh_up "$RHP" 2
 expect_eq "HP1 two passes over the wait, and the watcher is still up, silent" "2|up||" "$WH_SEEN|$WH_UP|$WH_OUT|$WH_ERR"
 expect_eq "HP1.a …its record says it watches, waiting on the person" "watching|$WH_PID|person" \
@@ -367,8 +367,8 @@ LT_P="$(sp_plan_at_step "$RL" 4 "| T1 | 4 | build | landed | implementor | — |
 LT_SLOW="$TMPROOT/lt-slow"; mkdir -p "$LT_SLOW"; poke_bind "$RL"
 printf '#!/bin/bash\nsleep 0.25\nexec %s "$@"\n' "$(command -v awk)" > "$LT_SLOW/awk"; chmod +x "$LT_SLOW/awk"
 WS_HOOK="$BIONIC_HOOKS_DIR/stop.sh" ws_stop "$RL" "$(ws_tx "$RL" "$(ws_iso 120)")" PATH="$LT_SLOW:$PATH" BIONIC_DEADLINE_S=1
-expect_eq "LT1 precondition: the turn end, slowed past 1 s, ended silent with its hand line" "0|||1" \
-  "$WS_RC|$WS_OUT|$WS_ERR|$(grep -c 'what=turn-end-unjudged' "$(plan_fixture_log "$LT_P")")"
+expect_eq "LT1 precondition: the turn end, slowed past 1 s, ended with its hand line and one system message naming its duty" "0||1|1" \
+  "$WS_RC|$WS_ERR|$(grep -c 'what=turn-end-unjudged' "$(plan_fixture_log "$LT_P")")|$(printf '%s' "$WS_OUT" | jq -r '.systemMessage // empty' 2>/dev/null | grep -c 'ran out of its 1 s in [a-z_]')"
 wp_pass "$RL"
 expect_regex "LT2 the next pass wakes, naming the fill" "^$WP_WAKE\|bionic watch: FILL T3 " "$WP_RC|$WP_OUT"
 
