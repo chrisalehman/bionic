@@ -30,7 +30,6 @@ Every resolution is logged: append one line to `record/<wave>/assumptions.md` pe
 
 <!-- IMPLEMENTOR-MECHANICS-BEGIN -->
 - **Re-read code after editing, especially when moving patterns between contexts.**
-- **A run meant to fail leads its suite segment**: `BIONIC_EXPECT=red tests/run.sh --only <suite>.test.sh`.
 - **`cd <tree> || exit 1` guards the WHOLE command**, so a failed `cd` runs nothing in the wrong tree.
 - **Reuse before you write:** before adding a function, file, type or configuration key, search
   for an existing site that does the job. Your report carries one line per new site:
@@ -59,6 +58,10 @@ Every resolution is logged: append one line to `record/<wave>/assumptions.md` pe
 A comment states the present rule and its reason: why the code is so and what must hold. It never names a wave, an epic, a row, a review, a finding, a criterion, a decision, an assumption or a `.bionic/` path: a row's history goes in the commit message, a run's in its record, and a reason needing a document cites a tracked `docs/` path. The landing line refuses a new comment naming one.
 <!-- COMMENT-RULE-END -->
 
+<!-- FIX-CLASS-BEGIN -->
+A fix answers its finding's class: name the class, fix every case of it, and plant in a test a case the finding did not name. Your record holds flush-left lines `class: <the class>` and `planted: <that case> — <the test that caught it>`; a fix lacking either is refused at its landing.
+<!-- FIX-CLASS-END -->
+
 <!-- BRIEF-SCAFFOLD-READER-BEGIN -->
 ### Your brief
 Expected duration: your time budget.
@@ -70,7 +73,7 @@ Subprocess claim: the process main watches.
 Files: the only paths you may write.
 Questions: yours to answer.
 Row: your plan row.
-Lands-by: last act, foreground, from your tree: `bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds under your Bash timeout>`; it answers QUEUED (queued, not landed): report, stop; a return comes by message with reason and log: fix, say ready again. A suite or `ready` call the tool backgrounds gets a foreground until-loop on its output file until it ends, never a turn end.
+Lands-by: last act, foreground, from your tree: `bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds under your Bash timeout>`; it answers QUEUED (queued, not landed): report, stop; a return comes by message with reason and log: fix, say ready again.
 Lands-red: the suite you may land red.
 Red-evidence: a file with head: <40-hex>, your head.
 Deliverable-waiver: report by message, not a file.
