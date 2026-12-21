@@ -1,8 +1,7 @@
 #!/bin/bash
 # payload/scripts/lib/follow.sh — the follower: one detached run of the project's whole test command at the newest
 # version of the working branch that has no result and no whole run's proof, in a landing tree, once per version.
-# One follower lives at a time (<record dir>/follow.lock). The command is `regression-command:`, else that version's
-# tests/run.sh. Each run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on
+# One follower lives at a time (<record dir>/follow.lock), running `_follow_command`'s pick. Each run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on
 # green, the regression proof at the version it ran, never the branch's head when it ended. A run cut short (a signal,
 # no admission, the follower ended) is no result. Each unit a red names has its break event once: a file's merge is
 # searched, a red naming no file says what finding its merge would take. A run starts only when `follow_waits` lets it
@@ -28,6 +27,14 @@ _follow_command() {
   git -C "$1" cat-file -e "${2}:tests/run.sh" 2>/dev/null || return 1
   FOLLOW_OWN=runner; FOLLOW_CMD=tests/run.sh
 }
+# follow_run_words <root> -> a whole run's name: the project's command, else the whole suite.
+follow_run_words() (
+  _follow_command "${1:-}" HEAD 2>/dev/null
+  case "$FOLLOW_OWN" in
+    project) printf 'regression-command `%s`\n' "$FOLLOW_CMD" ;;
+    *)       printf 'whole suite\n' ;;
+  esac
+)
 # The whole command as one unit: `tests/run.sh`, or `regression-command` for the project's own.
 _follow_unit() { _follow_command "$1" "$2" || return 1; [ "$FOLLOW_OWN" = runner ] && echo tests/run.sh || echo regression-command; }
 follow_whole() { case "${1##*/}" in run.sh|regression-command) return 0 ;; esac; return 1; }
@@ -432,7 +439,7 @@ follow_said() {
   h="$(line_head "$1" 2>/dev/null)" || h=""
   [ -n "$h" ] || { printf 'unverified: the working branch has no head\n'; return 0; }
   a="$(plan_regression_at "$1")"
-  if [ "$a" = no ]; then printf 'newest %.8s · no follower: %s (regression: no, Step 0)\n' "$h" "$(plan_regression_clause no)"; return 0; fi
+  if [ "$a" = no ]; then printf 'newest %.8s · no follower: %s (regression: no, Step 0)\n' "$h" "$(plan_regression_clause no "$2")"; return 0; fi
   p="$(follow_proven "$1" "$2" "$h")"
   s="$(follow_state "$1" "$2" "$h")"
   case "$s" in
@@ -441,9 +448,9 @@ follow_said() {
     green\ *) w="green at ${h:0:8}" ;;
     *) w="the follower not started"
        if ! follow_waits "$1" "$a" "$2"; then :
-       elif [ "$a" = end ]; then w="$w; $(plan_regression_clause end) (regression: end, Step 0)"
-       else c="$(plan_regression_clause "$a")"; q="a quiet queue"; [ "$FOLLOW_QUEUE" != unread ] || q="$q, which could not be read"
-         w="$w; ${c%%:*}: the whole run waits for $q, $FOLLOW_STANDING of $PLAN_REGRESSION_BACKSTOP versions standing (regression: ${a:-yes}, Step 0)"
+       elif [ "$a" = end ]; then w="$w; $(plan_regression_clause end "$2") (regression: end, Step 0)"
+       else c="$(plan_regression_clause "$a" "$2")"; q="a quiet queue"; [ "$FOLLOW_QUEUE" != unread ] || q="$q, which could not be read"
+         w="$w; ${c%%:*}: the whole run waits for $q, $FOLLOW_STANDING of $PLAN_REGRESSION_BACKSTOP versions standing (regression: $a, Step 0)"
        fi ;;
   esac
   [ -n "$p" ] || p=none

@@ -85,7 +85,7 @@ _co_refuse() {
   if [ -n "$CO_ORDINARY" ] && bionic_need refuse.sh refuse_ordinary_exit; then exit "$(refuse_ordinary_exit "$CO_ORDINARY" 2)"; fi
   exit 2
 }
-# _co_held <what holds the merge, in a few words> <sentence> -> _co_refuse <sentence>, the words the ask's title
+# _co_held <title words> <sentence> -> _co_refuse <sentence>
 _co_held() {
   CO_HOLD_SAYS="$1"
   _co_refuse "$2"
@@ -112,10 +112,11 @@ co_hold() {  # <what holds the merge, in a few words> <the printed line> -> alwa
   r="$(OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_list 2>/dev/null \
     | awk -F'\t' '$1 == "hold:merge" { print $4; exit }')"
   if [ -n "$r" ]; then
-    [ "$r" = "$(printf '%s' "$2" | tr '|\t\r\n' '    ')" ] && return 0
+    [ "$r" != "$(printf '%s' "$2" | tr '|\t\r\n' '    ')" ] || { OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_said hold:merge || :; return 0; }
     OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_close hold:merge "close-out refused again" >/dev/null 2>&1
   fi
   OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_open --answers - hold:merge "merge held: $1" "$2" >/dev/null 2>&1
+  OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_said hold:merge || :
   return 0
 }
 # co_delivered_now -> 0 when the log holds the delivery, read past the fold (co_hold's callers exit after).
@@ -1349,7 +1350,7 @@ continuation_template() {
       at="$(printf '%s\n' "$line" | sed -n 's/.* at=\([^ ]*\).*/\1/p')"
       ev="$(printf '%s\n' "$line" | sed -n 's/.* evidence=\([^ ]*\).*/\1/p')"
       whole_text="$(proof_whole_text "$PLAN" "$ROOT")"
-      regress="$(printf 'the regression: whole suite %s (proved %s, %s)' "${whole_text:-unverified}" "${at:-?}" "${ev:-no record}")"
+      regress="$(printf 'the regression: %s %s (proved %s, %s)' "$(co_run_name)" "${whole_text:-unverified}" "${at:-?}" "${ev:-no record}")"
     fi
   fi
   reviews="$(co_reviews_text)"
@@ -1882,16 +1883,20 @@ facts_judge() {
        FACTS_WHY="the facts the run owes do not all hold at the working head $FACTS_HEAD (facts_state); record each with proof-add, or have the user waive a question"
        # A merge no whole run proved waits on the follower's whole run, which no word of the person's settles; the sentence names it.
        ah="$(printf '%s\n' "$FACTS_LINES" | awk -F'\t' '$1 == "regression" && $2 == "unproved" { print $4; exit }')"
-       [ -z "$ah" ] || FACTS_WHY="$FACTS_WHY; the whole suite has not run at this head: $ah"
+       [ -z "$ah" ] || FACTS_WHY="$FACTS_WHY; the $(co_run_name) has not run at this head: $ah"
        FACTS_SAYS="$(co_facts_says "$FACTS_LINES")" ;;
   esac
   return 0
 }
 
-# co_facts_says <facts_state lines that do not hold> -> what the first holds the merge on, in a few words, and how many
-# more: "the structure review failed, and 1 more". A review's piece and whole are one review.
+co_run_name() {
+  if bionic_need follow.sh follow_run_words; then follow_run_words "$ROOT"; else bionic_unread "the whole run's command"; echo; fi
+}
+
+# co_facts_says <facts_state lines that do not hold> -> what the first holds the merge on, and how many more. A
+# review's piece and whole are one review.
 co_facts_says() {
-  printf '%s\n' "$1" | awk -F'\t' '
+  printf '%s\n' "$1" | awk -F'\t' -v run="$(co_run_name)" '
     NF == 0 { next }
     { st = ""; for (i = 2; i <= NF; i++) if ($i ~ /^(uncovered|owed|failing|absent|unproved)$/) { st = $i; break }
       if ($1 == "review") w = "the " $2 " review"; else if ($1 == "regression") w = "the regression"
@@ -1902,7 +1907,7 @@ co_facts_says() {
       if ($1 == "debt") s = w " is still red"
       else if (st == "failing") s = w " failed"
       else if (st == "owed") s = w " has red suites"
-      else if (st == "unproved") s = "the whole suite has not run at this head, and the follower runs it"
+      else if (st == "unproved") s = "the " run " has not run at this head, and the follower runs it"
       else s = w " has not run at this head" }
     END { if (n == 0) s = "the run\047s proofs do not all hold"; else if (n > 1) s = s ", and " (n - 1) " more"; print s }'
 }

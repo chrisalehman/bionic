@@ -1075,8 +1075,9 @@ _reader_facts0() {  # <plan>
   _reader_fact_default "$1" fix-cap "$(fix_cap_default "$lvl" 2>/dev/null)" "from the rigor"
   _reader_fact_default "$1" fix-cap-raiser orchestrator "by default"
   _reader_of "$1" override | awk -F'|' "$_READER_AWK"'{ printf "override %s: %s · by %s · at %s · said \"%s\"\n", line_kv("setting"), line_kv("value"), line_kv("by"), line_kv("at"), line_kv("said") }'
-  _reader_fact_default "$1" regression "$(scale_cell "$(plan_frontmatter_get "$1" scale)" regression 2>/dev/null)" "from the scale"
+  plan_regression_declared "$1" || printf 'regression: %s · not declared\n' "$(plan_regression_at "$1")"
   root="$(plan_read_root "$1")"
+  printf 'whole run: %s\n' "$(plan_regression_clause "$(plan_regression_at "$1")" "$root")"
   if [ -n "$root" ]; then
     printf 'project: %s\ndocs: %s\n' "$root" "$(docs_root "$root")"
     v="$(config_value "$root" regression "")"; [ -z "$v" ] || printf 'project regression: %s · from config.yaml\n' "$v"
@@ -1127,7 +1128,8 @@ _reader_facts3() {  # <plan>
     printf 'size %s: adds %s · removes %s · net %s · %s of %s rows state a size\n' "${k%:*}" "$1" "$2" "$(( $1 - $2 ))" "$3" "$4"
   done
   v="$(plan_size_room "$p")"; printf 'size room: %s\n' "${v%% *}"
-  v="$(plan_regression_at "$p")"; printf 'matrix rows: %s\nregression: %s\nwalk: %s\n' "$WCARD_MROWS" "${v:-not declared}" "${WCARD_WALK:-not declared}"
+  v="$(plan_regression_at "$p")"; plan_regression_declared "$p" || v="$v · not declared"
+  printf 'matrix rows: %s\nregression: %s\nwalk: %s\n' "$WCARD_MROWS" "$v" "${WCARD_WALK:-not declared}"
   rigor_print "$WCARD_RIGOR" 2>/dev/null || printf 'review rigor: %s\n' "${WCARD_RIGOR:-not declared}"
   printf 'fix-forecast: %s\nfix-cap rows: %s\n' "$(units_fix_forecast "$p" || echo not stated)" "$(units_fix_cap "$p" || echo not declared)"
 }
