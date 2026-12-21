@@ -701,11 +701,15 @@ expect_eq "DEBT-9b with the count line removed, DEBT-6's check goes red: the row
 section "§OWN — a row born on the orchestrator's own call is counted by the one counter, refused past the cap or outside the plan's files"
 # The plan's files are the Files cells of its other rows; the cell carries ` · born: own` as an edit writes it.
 # fails-when: an own-call row is not counted against fix-cap:, one past the cap or naming a file no other row names is
-# taken, one inside both is refused, or its born event does not say who made it.
+# taken, one inside both is refused, or its born event does not say who made it; its birth prints no line for the
+# person naming the task, its cause and its minutes, or the outside-files refusal names no plan-amend; its landing
+# inside the approved overrun rule is refused, or the room moves with an edit of the plan after its approval.
 OW_R="$(db_repo own-in)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
 expect_eq "OWN-1 inside the plan's files and under the cap, task-add --born own takes the row (exit 0) and says its count" \
-  "0|yes" "$DB_RC|$(own_has "$DB_OUT" "T6 is born on the orchestrator's own call · counted 1 of 2")"
+  "0|yes" "$DB_RC|$(own_has "$DB_OUT" " · adds 30 minutes · counted 1 of 2")"
+expect_eq "OWN-1f AC-7.1 …in one line for the person: the task, its cause and the minutes it adds, from the call's own fields" "1" \
+  "$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c "^poker: task-add — for the person: own task T6, Fix T6 · cause: the defect · adds 30 minutes · ")"
 expect_regex "OWN-1b …its one born event says it was the orchestrator's call" '\|reason=own\|.*by=orchestrator\|' "$(own_ev "$OW_R" T6)"
 expect_eq "OWN-1c …and the one counter counts it against fix-cap:" "T6	own	counted" "$(db_lib units_born_counted "$OW_P")"
 expect_contains "OWN-1d AC-35.1 …and its own call carries the row's size as the minutes it adds" "|belongs=lib|adds=30|opinion=o" \
@@ -724,7 +728,9 @@ expect_eq "OWN-2b …and no born event is written for it, while the counted row'
 OW_R="$(db_repo own-out)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 "a.sh, lib/zz.sh" own
 expect_eq "OWN-3 a row naming a file no other row names is refused (exit 1), naming that file alone" "1|yes|" \
-  "$DB_RC|$(own_has "$DB_OUT" "born: own names files outside the plan's: lib/zz.sh, so the fix is the person's to rule")|$(own_has "$DB_OUT" "a.sh, lib/zz.sh")"
+  "$DB_RC|$(own_has "$DB_OUT" "born: own names files outside the plan's: lib/zz.sh, so")|$(own_has "$DB_OUT" "a.sh, lib/zz.sh")"
+expect_eq "OWN-3c AC-7.3 …and the refusal names the amendment that asks the person: plan-amend, then approve plan on their words" "yes|yes" \
+  "$(own_has "$DB_OUT" "lib/zz.sh, so it changes what the release contains, the person's to approve: take ' · born: own' out of T6's task cell")|$(own_has "$DB_OUT" "/session-poker.sh plan-amend, and on the person's approve plan, task-add T6 again")"
 expect_eq "OWN-3b …and no born event is written for it" "" "$(own_ev "$OW_R" T6)"
 OW_R="$(db_repo own-late)"; OW_P="$(db_plan "$OW_R" 2 "" 'approval|key=release|by=fixture|said=approved')"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
@@ -795,6 +801,45 @@ OW_R="$(db_repo own-tests-deep)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 "a.sh, tests/fixtures/zz.sh, tests/sub/zz.test.sh" own
 expect_eq "OWN-9c a fixture, and a suite in a folder below tests/, are held as any other file (exit 1), both named" "1|yes" \
   "$DB_RC|$(own_has "$DB_OUT" "outside the plan's: tests/fixtures/zz.sh, tests/sub/zz.test.sh, so")"
+# An own row draws on the room the approval fixed: the release check holds the tests to the approved net plus its
+# overrun rule, whatever was added or edited since; the door lands `within` and asks the raise on `past`.
+# own_land_world <label> <approved overrun-tests:> -> OW_R, OW_P, OW_REL: a release, a plan whose kept approved text
+# states that rule, and T6 born on its own call with tests-adds: 2000, which that text lacks.
+own_land_world() {
+  OW_R="$(db_repo "$1")"; mkdir -p "$OW_R/lib" "$OW_R/tests"
+  printf 'a() { :; }\n' > "$OW_R/lib/a.sh"; printf 'x\n' > "$OW_R/tests/a.test.sh"
+  git -C "$OW_R" add lib tests && git -C "$OW_R" commit -qm release && OW_REL="$(git -C "$OW_R" rev-parse HEAD)"
+  OW_P="$(db_plan "$OW_R" 2 "" "" "overrun-tests: $2")"
+  bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$OW_P"
+  awk -v r="| T6 | 4 | build | Fix T6. The defect is gone. · tests-adds: 2000 · born: own | — | 30 | REQ-1 | a.sh | — |" \
+    '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, T6") } { print } /^\| T5 \| 5 \|/ { print r }' "$OW_P" > "$OW_P.t" && mv "$OW_P.t" "$OW_P"
+  db_cause "$OW_P" T6; db_ta "$DB_POKER" "$OW_R" T6 a.sh own
+}
+# own_land <n> -> OW_LAND: the release check's tests lines for a head <n> test characters over the release.
+own_land() {
+  awk -v n="$1" 'BEGIN { for (; n > 0; n -= 100) { s = ""; for (i = 0; i < n && i < 100; i++) s = s ":"; print s } }' > "$OW_R/tests/big.test.sh"
+  git -C "$OW_R" add tests && git -C "$OW_R" commit -qm "tests $1 over" && : > "$OW_R/.bionic/tmp/list"
+  OW_LAND="$(cd "$OW_R" && env BIONIC_CHECK_PROJECT="$OW_R" BIONIC_CHECK_RELEASE="$OW_REL" BIONIC_CHECK_HEAD="$(git -C "$OW_R" rev-parse HEAD)" \
+    bash "$REPO_ROOT/tests/lib/release-check.sh" "$OW_R/.bionic/tmp/list" 2>&1 | /usr/bin/grep -E '^(overrun: tests|test-size:|release-check: test-size:)')"
+}
+ow_n() { printf '%s\n' "$OW_LAND" | /usr/bin/grep -c "$@"; }  # <grep words> -> OW_LAND's lines matching
+own_land_world own-land-in 3000
+expect_eq "OWN-10 precondition: T6 is born on its own call (exit 0), and the kept approved text lacks it" "0|yes|T6	added" \
+  "$DB_RC|$([ -n "$(own_ev "$OW_R" T6)" ] && echo yes)|$(bash -c '. "$1/owed.sh" && owed_plan_rows "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$OW_P" | /usr/bin/grep T6)"
+own_land 2000
+expect_eq "OWN-10b AC-7.1 an own row landing 2000 over, inside the approved rule of 3000, is within it with no amended plan, and nothing refuses it" \
+  "1|0" "$(ow_n -xF 'overrun: tests 2000/0 · within 3000')|$(ow_n '^release-check: ')"
+own_land 4000
+expect_eq "OWN-10c …4000 over is past the rule and refused, so the door asks the person's raise" "1|1" \
+  "$(ow_n -xF 'overrun: tests 4000/0 · past 3000')|$(ow_n '^release-check: test-size: ')"
+own_land_world own-land-edit 3000
+sed 's/^overrun-tests: 3000$/overrun-tests: 9000/' "$OW_P" > "$OW_P.t" && mv "$OW_P.t" "$OW_P"
+own_land 4000
+expect_eq "OWN-10d the room is fixed at the approval: the plan edited since to 9000, T6's 2000 in it, still holds 4000 over past 3000" \
+  "1|1" "$(/usr/bin/grep -c '^overrun-tests: 9000$' "$OW_P")|$(ow_n -xF 'overrun: tests 4000/0 · past 3000')"
+own_land_world own-land-wide 9000
+own_land 4000
+expect_eq "OWN-10e control: approved at 9000, the same 4000 over is within it" "1" "$(ow_n -xF 'overrun: tests 4000/0 · within 9000')"
 
 section "§RETURNS — a fix names the fix it follows: unrelated fixes to one file are registered unasked, and a fault's second return is refused until its section states a cause and a remedy"
 # FIXTURE FIDELITY: §DEBT's plans, with T3, T4 and T6 born on lib/x.sh as `task-add --born` writes them; the section an
@@ -1414,7 +1459,7 @@ OD_LED="$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")"
 OD_R="$(db_repo od-docs)"; OD_P="$(db_plan "$OD_R" 1 "$OD_ROWS" "$OD_LED" 'fix-cap-raiser: person')"
 db_poke "$DB_POKER" "$OD_R" T6 "$OD_DOCS" own
 expect_eq "OD-1 an own-call row whose Files are CHANGELOG.md and a path in the docs home is born at the cap (exit 0), its line saying it is a document fix, not counted" \
-  "0|yes|" "$DB_RC|$(own_has "$DB_OUT" "T6 is born on the orchestrator's own call · a document fix, not counted under fix-cap;")|$(own_has "$DB_OUT" "counted 1 of")"
+  "0|yes|" "$DB_RC|$(own_has "$DB_OUT" "for the person: own task T6, Fix T6 · cause: the defect · adds 30 minutes · a document fix, not counted under fix-cap")|$(own_has "$DB_OUT" "counted 1 of")"
 expect_eq "OD-1b …its born event is written, and the one counter says exempt for it and counted for the carried row" \
   "yes|exempt counted" "$([ -n "$(own_ev "$OD_R" T6)" ] && echo yes)|$(od_class "$OD_P" T6 T3)"
 OD_R="$(db_repo od-mix)"; OD_P="$(db_plan "$OD_R" 1 "$OD_ROWS" "$OD_LED" 'fix-cap-raiser: person')"
