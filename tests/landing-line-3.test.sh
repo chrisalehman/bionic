@@ -699,6 +699,18 @@ expect_eq "(F10) AC-2.5 with the project's own command set, that command ran at 
   "0|$HF5||command: bash ci/check.sh" "$FE5_RC|$(fw_runs project)|$(fw_runs runner)|$(sed -n 2p "$RF5/.bionic/docs/record/wave-x/follow-$HF5.log")"
 expect_eq "(F11) AC-2.5 …and its green proves the version" "run/v1|ev=follow|head=$HF5|result=green|log=record/wave-x/follow-$HF5.log|1" \
   "$(fw_follow "$RF5" 1)|$(fw_proof "$RF5" "$HF5" | awk 'END { print NR }')"
+fw_names() {  # <root> -> one word a surface, in order: the card, the facts, the merge's line, the sheet's follower and its whole run; `command` where it names the project's command, `suite` where it says the whole suite
+  local p; p="$(ll_plan "$1")"
+  { bash "$REPO/payload/scripts/card.sh" regression wave "$p" 2>&1
+    bash "$REPO/payload/scripts/reader.sh" "$p" facts step0 2>&1 | /usr/bin/grep '^whole run: '
+    line_quick_words "$p"
+    ( cd "$1" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
+      bash "$BIONIC_HOOKS_DIR/session-poker.sh" sitrep "$p" 2>&1 ) | /usr/bin/grep -E '^tests\.(versions|whole-run): '
+  } | awk '{ c = index($0, "regression-command `bash ci/check.sh`") > 0; s = index($0, "whole suite") > 0
+      w = w (w == "" ? "" : " ") (c && !s ? "command" : s && !c ? "suite" : "-") } END { print w }'
+}
+expect_eq "(F13) AC-21.1 with the project's own command set, the configuration and the proof of its run name that command, never the whole suite; bionic's runner is the whole suite" \
+  "command command command command command;suite suite suite suite suite" "$(fw_names "$RF5");$(fw_names "$RF")"
 
 fw_sig fw-k; RK="$(fw_world)"; PK="$(ll_plan "$RK")"; HK="$(ll_head "$RK")"; : > "$FW_SIG/hold"
 follow_ensure "$PK"; fw_mine "$RK"
@@ -1026,9 +1038,29 @@ expect_eq "(FE1) AC-20.1 at regression: end with both build tasks open nothing s
 expect_regex "(FE1a) AC-20.3 …and the release is refused over the unproven version, saying when it runs" \
   "^the version ${HE0:0:8} is not proven: .*the whole suite runs once the last build task has merged \(regression: end, Step 0\); ask again then rc=0 \$" \
   "$(fw_unp "$RE" "$HE0" | tr '\n' ' ')"
-expect_eq "(FE2) AC-20.4 the first-step card shows the setting, where a plan that sets nothing shows the scale default" \
-  "regression end: the whole suite runs once the last build task has merged  (set)|regression yes: adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait  (scale default)" \
+expect_eq "(FE2) AC-20.4 AC-19.2 the first-step card shows the setting, where a plan that sets nothing owes whole runs and shows not declared" \
+  "regression end: the whole suite runs once the last build task has merged  (set)|regression yes: adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait  (not declared)" \
   "$(fw_card "$RE")|$(fw_card "$RF")"
+fw_head() {  # <plan> <scale> <regression, - for none> — the header's scale: and regression: lines set, sealed
+  awk -v s="$2" -v v="$3" '/^---$/ { d++ } d == 1 && /^(scale|regression):/ { next } { print } NR == 1 { print "scale: " s; if (v != "-") print "regression: " v }' \
+    "$1" > "$1.t" && mv "$1.t" "$1" && seal_fixture "$1" "$(run_log "$1")"
+}
+fw_facts() { bash "$REPO/payload/scripts/reader.sh" "$1" facts step0 2>&1; }   # <plan> -> the configuration's facts
+fw_sig fe-g; RZ="$(fw_world)"; PZ="$(ll_plan "$RZ")"; FZ=""
+for z in task=- wave=- epic=- wave=yes wave=no wave=end; do   # <scale>=<the plan's line, - for none>: the card's word, the facts', the follower's
+  fw_head "$PZ" "${z%=*}" "${z#*=}"
+  c="$(bash "$REPO/payload/scripts/card.sh" regression "${z%=*}" "$PZ" | sed 's/^regression \([a-z]*\):.*/\1/')"
+  s="$(fw_facts "$PZ" | sed -n 's/^regression: \([a-z]*\).*/\1/p')"
+  _follow_due "$PZ" "$RZ" >/dev/null; case $? in 0) f=yes ;; 1) f=no ;; *) f=end ;; esac
+  FZ="$FZ $c"; [ "$c" = "$s" ] && [ "$c" = "$f" ] || FZ="$FZ/$s/$f"
+done
+expect_eq "(FE2b) AC-19.1 a plan with no line, at each scale, and a plan stating each value: the card, the configuration's facts and the follower name the same setting" \
+  "yes yes yes yes no end" "${FZ# }"
+fw_head "$PZ" task -; FZ0="$(fw_facts "$PZ" | /usr/bin/grep '^regression: ')"
+fw_head "$PZ" task end; FZ1="$(fw_facts "$PZ" | /usr/bin/grep '^regression: ')"
+expect_eq "(FE2c) AC-19.2 the configuration's facts of a plan with no line say yes, not declared, and never the scale's word; a plan's end is from the plan" \
+  "regression: yes · not declared;regression: end · from the plan" "$FZ0;$FZ1"
+fw_sig fe-a
 ll_ready "$RE" T1 "$(ll_carrier)" >/dev/null; KE1="$(ll_cand "$RE" T1 "$HE0")"; ll_green "$RE" T1 "$KE1"; ll_pub "$RE" T1
 follow_ensure "$PE"; FE_RC=$?
 expect_eq "(FE3) AC-20.1 T1 merged and T2 open: the merge's publish and a start after it run nothing (rc 1)" "0:$KE1|1|" \
