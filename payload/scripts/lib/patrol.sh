@@ -148,7 +148,8 @@ $(patrol_state_session_ids "$root")
 EOF
 }
 
-# patrol_rows_out <plan> -> `<id>\t<name>\t<sid>` per row a live writer holds open; rc 2 when unreadable, never "none".
+# patrol_rows_out <plan> -> `<id>\t<name>\t<sid>` per row not landed or dropped that a live writer holds open; rc 2 when
+# unreadable, never "none". A landed row's writer is idle work already in the integration branch, so it holds nothing.
 patrol_rows_out() {
   local plan="${1:-}" rows
   [ -n "$plan" ] && [ -f "$plan" ] || return 2
@@ -156,7 +157,7 @@ patrol_rows_out() {
   declare -F _units_roster_libs >/dev/null 2>&1 && _units_roster_libs || return 2
   declare -F fill_held_ids >/dev/null 2>&1 || return 2
   rows="$(units_rows "$plan" 2>/dev/null)" || return 2
-  fill_held_ids "$plan" "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 }')"
+  fill_held_ids "$plan" "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" && tolower($10) !~ /landed|dropped/ { print $1 }')"
 }
 # patrol_rows_out_stop <path> -> the stop clause; builtins only
 patrol_rows_out_stop() { printf 'to stop one: bash %s order <name>, then %s stopped <name> once it is gone' "$1" "$1"; }

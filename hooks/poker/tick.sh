@@ -1571,6 +1571,8 @@ EOF
         if [ -n "$TICK_DUP_SET" ]; then
           while IFS='|' read -r TICK_DUP_NAME TICK_DUP_TYPE TICK_DUP_STATUS; do
             [ -n "$TICK_DUP_NAME" ] || continue
+            # An idle agent holds no slot (the reading `live_row_open` makes), so it is no second session's start.
+            [ "$TICK_DUP_STATUS" != "$_LA_ROW_CLOSED_STATUS" ] || continue
             TICK_DUP_FOUND=0
             for TICK_DUP_RF in "$REPO_REAL/.bionic/tmp"/roster-*.state; do
               [ -f "$TICK_DUP_RF" ] || continue
