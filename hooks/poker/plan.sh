@@ -956,8 +956,17 @@ EOF
         esac
         TA_RANK="${FR_S#S}$( [ "$FR_R" = on ] && printf 0 || printf 1 )"
         if [ -z "$TA_BEST" ] || [ "$TA_RANK" -lt "$TA_BEST" ]; then TA_BEST="$TA_RANK"; TA_BORN="review $FR_S $FR_R"; fi
-        if [ -z "$TA_OFF" ] && [ "$FR_P" != fix ] && ! fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; then
-          TA_OFF="$TA_BID"; TA_OFF_RATING="review $FR_S $FR_R"
+        if [ "$FR_P" != fix ] && ! fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; then
+          [ -n "$TA_OFF" ] || { TA_OFF="$TA_BID"; TA_OFF_RATING="review $FR_S $FR_R"; }
+          # From a question's second full read on, a finding of the third severity or lower ships as a stated limit,
+          # so no fix of one is opened on the orchestrator's judgment alone.
+          case "$FR_S:${TA_JUDGED:+j}" in S[34]:j)
+            units_full_reads "$TA_PLAN" "${TA_BID%#*}" || poker_fold_unread "task-add $TA_ID with the same arguments"
+            if [ "$UNITS_FULL" -ge "$UNITS_FULL_READS" ]; then
+              die "task-add refused — $(clean "$TA_BID") is $FR_S $FR_R, outside fix-policy: $TA_POL, and $UNITS_FULL_Q is read in full $UNITS_FULL times: it ships as a stated limit, opening no fix on your judgment; $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix, the person's choice, then task-add again."
+              exit 1
+            fi ;;
+          esac
         fi
       done
       TA_BORN_MARK=" of=$TA_BORN_IDS"

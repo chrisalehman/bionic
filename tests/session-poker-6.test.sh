@@ -35,7 +35,7 @@ SEV_DIR="$RSEV/.bionic/docs/record/wave-01-fixture"
 SEV_RECS="r-ok r-nosev r-noreach r-s5 r-maybe r-count r-none r-twice r-where r-pri-bad r-pri-ok
 t-S1-on t-S1-off t-S2-on t-S2-off t-S3-on t-S3-off t-S4-on t-S4-off
 d-fix-flag d-defer-fail d-none-flag d-none-pass sh-dash sh-noshown sh-unsure sh-defer-unsure f-said c-fix c-later
-r-said-none r-said-twice s-nosaid s-nofix s-said"
+r-said-none r-said-twice s-nosaid s-nofix s-said h-1 h-2 h-3"
 sev_files() { local o="" n; for n in $1; do o="${o:+$o,}.bionic/docs/record/wave-01-fixture/$n.md"; done; printf '%s' "$o"; }
 SEV_RS="$(roster_of "$RSEV")"; new_roster "$RSEV"
 roster_row_fixture session="$SID" name=implementor agent_id=a-implementor subagent_type=implementor >> "$SEV_RS"
@@ -408,6 +408,18 @@ SEV_CUT="$(sev_render cut)"
 expect_eq "SEV-waive4 with the sentence cut from the block, the render runs and the page differs from the committed one" "0|1" \
   "${SEV_CUT%%|*}|$(cmp -s "$SEV_REPO/$SEV_PAGE" "${SEV_CUT#*|}"; echo $?)"
 expect_eq "SEV-waive4b …and the sentence's extractor finds nothing in it" "" "$(sev_waive "${SEV_CUT#*|}")"
+
+section "§HOLDS-AT-ANY-READ: a first-severity finding, or a second-severity one in changed code, fails the reading at the first and second full read and at a confirming read (AC-14.2)"
+# fails-when: such a finding is rated a limit at some read, or a confirming read is refused as a full one.
+SEV_C2="$(s57_commit "$SEV_WT" lib/a.sh C2)"; SEV_C3="$(s57_commit "$SEV_WT" lib/a.sh C3)"
+ha_add() {  # <n> <from> <to> <severity> -> RC of registering h-<n>, one finding of <severity> on
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\nfindings: 1\nfinding: 1 %s on lib/a.sh:1 the h%s cell\nshown: 1 bash lib/a.sh\nsentence: 1 the h%s cell fails you\n' \
+    "$2" "$3" "$4" "$1" "$1" > "$SEV_DIR/h-$1.md"; sev_add "h-$1"
+}
+ha_fail() { s46_proved "$PSEV" | /usr/bin/grep -c "evidence=record/wave-01-fixture/h-$1.md question=adversarial reader=sev-crit result=fail " || :; }
+ha_add 1 "$SEV_B" "$SEV_C1" S1; ha_add 2 "$SEV_B" "$SEV_C2" S2; ha_add 3 "$SEV_C2" "$SEV_C3" S1
+expect_eq "HA-1 the first read (S1), the second full read (S2 on) and a confirming read from its head (S1) each register failed" \
+  "1|1|1" "$(ha_fail 1)|$(ha_fail 2)|$(ha_fail 3)"
 POKE_BOUND="$SEV_BOUND_WAS"
 
 section "§FLAG-FINDING: a structure flag is a numbered finding rated on the harm table, and a debt: line is no line of a review's grammar"
