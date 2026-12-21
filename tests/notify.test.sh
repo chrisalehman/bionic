@@ -604,7 +604,7 @@ expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
 expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
-# WAIVING A CRITERION SETTLES THE FINDINGS THAT REFUTE IT: adversarial's finding names `refutes: 1 AC-1.1`.
+# WAIVING WHAT A FINDING REFUTES SETTLES THE FINDING: adversarial's finding refutes the fixture's one criterion.
 expect_eq "AK-11 precondition: adversarial's finding refutes AC-1.1, and its item is open" "record/wave-01-fixture/adv.md#1 AC-1.1|$FW_KA" \
   "$(bash -c '. "$1/loader.sh" && bionic_need roots.sh docs_root && bionic_need proof.sh proof_refutes && proof_refutes "$2"' _ "$NT_LIB" "$(fp_plan_path "$RFW")")|$(cw_open "$RFW")"
 POKE_BOUND=180 poke "$RFW" waive AC-1.1 --why 'the criterion waits on the next release'

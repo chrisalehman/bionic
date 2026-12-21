@@ -502,9 +502,7 @@ ask_waits_on() {
   return 0
 }
 
-# _owed_settled <key> <plan> [<root>] -> `settled <event>`, rc 0, when the log settles the ask: its approval recorded,
-# its decision ruled or withdrawn, its rows landed or dropped (a budget's row its title names, `of <row>`; each row
-# waiting on an approval), its finding answered by a registered row.
+# _owed_settled <key> <plan> [<root>] -> `settled <event>` when the run's log settles the ask; rc 1 otherwise.
 _owed_settled() {
   local key="$1" plan="$2" ids="" e="" r f
   [ -f "$plan" ] || return 1
@@ -530,8 +528,7 @@ _owed_settled() {
   printf 'settled %s\n' "$e"
 }
 
-# owed_settle [<plan> <root>] -> rc 0, silent: each open ask of that run, else of `owed_file`, that `ask_waits_on`
-# answers settled is closed, its event as `by=`.
+# owed_settle [<plan> <root>] -> rc 0, silent: each open ask answered settled is closed, its event as `by=`.
 owed_settle() {
   local k w st
   _owed_store_for "${1:-}" "${2:-}" || return 0
@@ -633,8 +630,7 @@ _owed_push() {  # <key prefix> <asks or empty> -> owed_send's sends, or with <as
     { print k, line_kv("round"), se, now - o, nz(H[k]), nz(line_kv("title")), nz(line_kv("prompt")) }')"
   while IFS=$'\t' read -r key r prev age holds title prompt; do
     [ -n "$key" ] || continue
-    # Asked just before the send, as a list read earlier may be stale: a settled ask is closed by its event, unsent. A
-    # named kind is sent as its caller asks: `delivered:` is news, and waits on no one.
+    # Asked at the send, as a list read earlier may be stale. A named kind is sent as its caller asks: `delivered:` is news.
     w="$(ask_waits_on "$key" </dev/null)"
     case "$w" in
       settled\ ?*) owed_close "$key" "${w#settled }" </dev/null >/dev/null 2>&1; continue ;;
