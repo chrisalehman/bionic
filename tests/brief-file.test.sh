@@ -702,8 +702,12 @@ fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 2 > "$FC/.bionic/
   fr_born T2 "$FC_EV#1" 2026-11-02T00:03:01Z; fr_born T3 "$FC_EV#1,$FC_EV#2" 2026-11-02T00:03:02Z; } > "$(run_log "$FCP")"
 FC_BLOCK="$(cat "$BIONIC_SCRIPTS_DIR/agents-src/blocks/fix-class.md" 2>/dev/null)"
 expect_nonempty "FC-0 the block the fix's words come from holds them" "$FC_BLOCK"
-# The part of a brief between its working head and its plan line: where a row's findings are printed.
-fc_part() { awk '/^Working head: / { f = 1; next } /^Plan: / { f = 0 } f' "$FCBD/$1.md" 2>/dev/null; }
+# Of the part of a brief between its working head and its plan line, where a row's findings are printed, each finding
+# line and each line of the block's words, in order.
+fc_part() {
+  FC_W="$FC_BLOCK" awk 'BEGIN { n = split(ENVIRON["FC_W"], L, "\n"); for (i = 1; i <= n; i++) w[L[i]] = 1 }
+    /^Working head: / { f = 1; next } /^Plan: / { f = 0 } f && (/^finding / || ($0 in w))' "$FCBD/$1.md" 2>/dev/null
+}
 poke "$FC" brief T2 fc-T2
 expect_eq "FC-1 the brief of a fix born of one finding renders (exit 0): the finding with its title, then the block's words" \
   "0|$(printf '%s\n' "finding $FC_EV#1: S2 on lib/f1.sh:1 the f1 writer drops its error" "$FC_BLOCK")" "$RC|$(fc_part fc-T2)"
