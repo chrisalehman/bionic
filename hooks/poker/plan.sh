@@ -665,13 +665,15 @@ pv_header_cells() {
       die "REFUSED — could not build the amended row for $AMEND_NAME."
       exit 2
     fi
-    # One hand line per amend, naming what it changed; a ruling's grant has its own.
-    AM_EV=("name=$AMEND_NAME" "row=$(line_field "$AM_ROW" row)")
-    AM_A="$(poker_added , "$AM_OLD_FILES" "$AM_NEW_FILES")"; [ -z "$AM_A" ] || AM_EV+=("files=+$AM_A")
     printf '%s\n' "$AM_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
       poker_unwritten "$ROSTER_FILE" "amend with the same arguments"
     }
-    [ -n "${AMEND_RULED:-}" ] || poker_hand amend "$AMEND_REASON" "${AM_EV[@]}" 2>/dev/null || :
+    # The widening is recorded once, as a grant of the added files with its reason: the person's hand did not make it,
+    # and every later brief of the row carries it. The row is widened first, so a grant that cannot be written says so
+    # and exits non-zero: an act with no record is not a success to its caller.
+    AM_A="$(poker_added , "$AM_OLD_FILES" "$AM_NEW_FILES")"
+    ruling_grant "$ROSTER_FILE" "$AMEND_NAME" "files=$AM_A" "why=$(clean "$AMEND_REASON")" >/dev/null 2>&1 \
+      || poker_unwritten "the grant of $AM_A to $AMEND_NAME (its row is widened, its grant unwritten; bind this session to the run with: bash ${HOOK_DIR}/session-poker.sh bind <plan>, before the next widening)" ""
     # The success line asks `roster_row_for_id`, the walls' own pick, whether the row just written is the one
     # the wall reads for this id. No id yet: no wall keys on the agent before it is identified, and the recorder's
     # `identified` row inherits this successor, so the line says when, not now.
@@ -956,8 +958,17 @@ EOF
         esac
         TA_RANK="${FR_S#S}$( [ "$FR_R" = on ] && printf 0 || printf 1 )"
         if [ -z "$TA_BEST" ] || [ "$TA_RANK" -lt "$TA_BEST" ]; then TA_BEST="$TA_RANK"; TA_BORN="review $FR_S $FR_R"; fi
-        if [ -z "$TA_OFF" ] && [ "$FR_P" != fix ] && ! fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; then
-          TA_OFF="$TA_BID"; TA_OFF_RATING="review $FR_S $FR_R"
+        if [ "$FR_P" != fix ] && ! fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; then
+          [ -n "$TA_OFF" ] || { TA_OFF="$TA_BID"; TA_OFF_RATING="review $FR_S $FR_R"; }
+          # From a question's second full read on, a finding of the third severity or lower ships as a stated limit,
+          # so no fix of one is opened on the orchestrator's judgment alone.
+          case "$FR_S:${TA_JUDGED:+j}" in S[34]:j)
+            units_full_reads "$TA_PLAN" "${TA_BID%#*}" || poker_fold_unread "task-add $TA_ID with the same arguments"
+            if [ "$UNITS_FULL" -ge "$UNITS_FULL_READS" ]; then
+              die "task-add refused — $(clean "$TA_BID") is $FR_S $FR_R, outside fix-policy: $TA_POL, and $UNITS_FULL_Q is read in full $UNITS_FULL times: it ships as a stated limit, opening no fix on your judgment; $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix, the person's choice, then task-add again."
+              exit 1
+            fi ;;
+          esac
         fi
       done
       TA_BORN_MARK=" of=$TA_BORN_IDS"

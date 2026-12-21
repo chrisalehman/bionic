@@ -15,8 +15,8 @@ section "§HAND-HOLDS — wave-35 T12 (REQ-8 AC-8.1, D17): the hand-hold count i
 HH_C="$(printf 'd%.0s' $(seq 40))"
 # The window opens at the plan's approval (2026-09-14), before every line, so the default window counts what a window
 # opening before every line counts. acts= is the seven lines the hands question answers: the hand landing, the
-# stop-run, two amends, the adopt, the hold and the extend.
-HH_ALL="hand-holds: total=9 · acts=7 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=2 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
+# stop-run, two amends of an old log, the adopt, the hold and the extend; the amends are in acts= and in no total.
+HH_ALL="hand-holds: total=7 · acts=7 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
 HH_WANT="$HH_ALL"
 # hh_plant <project> -> one use of every verb, and prose that counts nothing
 hh_plant() {
@@ -82,7 +82,7 @@ awk '/^## Tasks/ { print "- T1: landed by-hand (kind=hand) after waived: evidenc
 seal_fixture "$PHP/$PLAN_REL" "$PHP/$LOG_REL"
 HH_PROSE="$(hh_report "$PHP" --hand-holds)"
 expect_eq "HH-4 a run whose only by-hand, stop-run, decline, lift, waiver and approval are prose counts zero in every kind" \
-  "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
+  "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(printf '%s\n' "$HH_PROSE" | grep '^hand-holds: ')"
 run_close "$PH" check
 expect_eq "HH-5 check prints the hand-holds line on the card" "$HH_WANT" "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"

@@ -952,6 +952,10 @@ PF_EVIDS_LIST
       PF_ROWS=""
       for _pf_rf in "$PV_REPO/.bionic/tmp"/roster-*.state; do
         [ -f "$_pf_rf" ] && [ ! -L "$_pf_rf" ] || continue
+        # A session that has ended answers for no one: its rows, kept until a dispatch sweeps them, must not refuse a
+        # live reviewer; the log's dispatches answer for an ended session's reviewer.
+        _pf_rs="${_pf_rf##*/roster-}"; _pf_rs="${_pf_rs%.state}"
+        ! bionic_need alive.sh alive_session || alive_session "$_pf_rs" || continue
         PF_ROWS="$PF_ROWS$(PF_WANT="$PF_READER" awk "$_ROSTER_OPEN_AWK"'
           index($0, "roster-state/") == 1 && (_roster_kv($0, "name") "") == (ENVIRON["PF_WANT"] "") {
             t = _roster_kv($0, "subagent_type"); if (t == "") t = "(none)"
@@ -1033,6 +1037,7 @@ PF_OWN_LIST
       for _pf_rf in "$PV_REPO/.bionic/tmp"/roster-*.state; do
         [ -f "$_pf_rf" ] && [ ! -L "$_pf_rf" ] && [ -z "$PF_OTHER" ] || continue
         _pf_rs="${_pf_rf##*/roster-}"; _pf_rs="${_pf_rs%.state}"
+        ! bionic_need alive.sh alive_session || alive_session "$_pf_rs" || continue
         _pf_open=" $(roster_open_names "$_pf_rf" "${_pf_rf%/*}/sweeper-${_pf_rs}.state" 2>/dev/null | tr '\n' ' ')"
         while IFS=$'\037' read -r _pf_on _pf_ot _pf_c; do
           [ -n "$_pf_c" ] || continue; _pf_p="$(docs_path "$PV_REPO" "$_pf_c")"
@@ -1153,9 +1158,17 @@ PF_PAIRS_LIST
         exit 1
       fi
     fi
+    if [ -n "$PF_QUESTION" ]; then
+      PF_FROMH="$(git -C "$PV_REPO" rev-parse --verify -q "$PF_FROM^{commit}" 2>/dev/null)" || PF_FROMH="$PF_FROM"
+      units_full_reads "$PV_PLAN" "$PF_QUESTION" "$PF_FROMH" "$PF_HEAD" || poker_fold_unread "proof-add with the same arguments"
+      if [ -n "$UNITS_FULL_NEW" ] && [ "$UNITS_FULL" -gt "$UNITS_FULL_CAP" ]; then
+        die "REFUSED — $(clean "$PF_REL") would have $PF_QUESTION read in full $UNITS_FULL times, past the $UNITS_FULL_CAP it is given: past two, a question is read over its fixes alone, from the head of an earlier reading of it (brief draws that range). A further full reading is the person's grant: diagnose another-pass $PF_QUESTION …, then proof-add again. The plan is unchanged."
+        exit 1
+      fi
+    fi
     # A reading registers at the head it names whatever build rows are open: what lands after it is the cover rule's.
     PF_EV=("kind=$PF_KIND" "head=$PF_HEAD" "evidence=$PF_REL")
-    [ -z "$PF_QUESTION" ] || PF_EV+=("question=$PF_QUESTION" "reader=$PF_READER" "result=$PF_RESULT" "scope=$PF_SCOPE")
+    [ -z "$PF_QUESTION" ] || PF_EV+=("question=$PF_QUESTION" "reader=$PF_READER" "result=$PF_RESULT" "scope=$PF_SCOPE" "from=$PF_FROMH")
     [ -z "${PF_CALLS:-}" ] || PF_EV+=("calls=$PF_CALLS")
     # A red whole run's reds ride on its proof as owed=; evidence= is its logs, comma-joined; run= names the run it read.
     if [ "$PF_KIND" = regression ]; then
