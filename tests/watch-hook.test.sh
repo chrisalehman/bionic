@@ -84,7 +84,7 @@ expect_eq "HK2 …the watcher ended, and the file went with it" "0" "$(wl_files)
 section "§HOOK-STAYS: with an agent or a detached run out and nothing changing, ten passes leave the watcher running (AC-10.4, the suite's half)"
 wp_person_world wh-stays-row
 RHA="$WP_R"; wh_fast "$RHA"
-wp_ask "$RHA" "$WP_PLAN" owed_open approve:step3 "approval: step3" "the plan is put to you"
+wp_ask "$RHA" "$WP_PLAN" owed_open approve:step4 "approval: step4" "the plan is put to you"
 add_row "$RHA" name=busy deliverable="$RHA/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
 plant_answer "$WP_TR" fresh "busy:running"
 poke "$RHA" tick >/dev/null
@@ -95,7 +95,7 @@ expect_eq "HS1.a …still running after the tenth, silent" "up||" "$WH_UP|$WH_OU
 wh_kill
 wp_person_world wh-stays-run
 RHD="$WP_R"; wh_fast "$RHD"
-wp_ask "$RHD" "$WP_PLAN" owed_open approve:step3 "approval: step3" "the plan is put to you"
+wp_ask "$RHD" "$WP_PLAN" owed_open approve:step4 "approval: step4" "the plan is put to you"
 WH_RUNLOG="$RHD/.bionic/tmp/runs/regression@cccccccc.log"; mkdir -p "${WH_RUNLOG%/*}"; : > "$WH_RUNLOG"
 wp_run_shim
 bash "$TMPROOT/shim/booked.sh" --run-log "$WH_RUNLOG" >/dev/null 2>&1 &
@@ -153,7 +153,7 @@ RHN="$WP_R"; wh_fast "$RHN"
 wh_start "$RHN" Stop BIONIC_WATCH_DEADLINE=3; wh_wait
 expect_eq "HL2 no agent out and the day nearly spent: the watcher exits 0, silent" "0|" "$WH_RC|$WH_OUT$WH_ERR"
 expect_eq "HL2.a …its record says resting, at its limit" "resting|limit" "$(wh_field "$RHN" state)|$(wh_field "$RHN" why)"
-wp_ask "$RHN" "$WP_PLAN" owed_open approve:step3 "approval: step3" "the plan is put to you"
+wp_ask "$RHN" "$WP_PLAN" owed_open approve:step4 "approval: step4" "the plan is put to you"
 wh_start "$RHN" Stop BIONIC_WATCH_DEADLINE=3; wh_wait
 expect_eq "HL3 waiting on the person with the day nearly spent: the watcher exits 0, silent; their reply starts the next" \
   "0|" "$WH_RC|$WH_OUT$WH_ERR"

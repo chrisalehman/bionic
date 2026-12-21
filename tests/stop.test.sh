@@ -1235,4 +1235,29 @@ expect_false "RUN6d …and removing it when it ends" test -e "$RN_REC"
 unset RN_REC
 { kill "$RN_LIVE"; wait "$RN_LIVE"; } 2>/dev/null; trap - EXIT
 
+section "LATE: a turn end out of time names the duty it was running, on its hand line and in the one line the person sees"
+# fails-when: the duty is dropped from the hand line or from the printed line (LA-1, LA-2); the late end prints nothing, or
+# more than one document, or is refused (LA-2); a turn end judged in time writes a late line (LA-3).
+# A `tail` first on PATH holds 5 s when asked for 400 lines, the context-spend duty's read of the transcript (the ledger
+# reads another count), so the deadline, lowered to 3 s, fires inside that duty. The world is a repository, since the
+# run's log is read and written through its git home.
+LA_SEAM="$(cd "$(mktemp -d)" && pwd -P)"
+printf '#!/bin/bash\n[ "${2:-}" != 400 ] || /bin/sleep 5\nexec /usr/bin/tail "$@"\n' > "$LA_SEAM/tail"; chmod +x "$LA_SEAM/tail"
+la_hands() { /usr/bin/grep -h '|ev=hand|what=turn-end-unjudged|' "$(run_log "$1/.bionic/docs/plans/wave-01.plan.md")" 2>/dev/null || true; }
+la_said() { printf '%s' "$STOP_OUT" | jq -r '.systemMessage // empty' 2>/dev/null; }
+D=$(mkfix); git -C "$D" init -q
+PATH="$LA_SEAM:$PATH" BIONIC_DEADLINE_S=3 fire "$D"
+LA_H="$(la_hands "$D")"
+expect_eq "LA-1 the late turn end writes one hand line" 1 "$(printf '%s' "$LA_H" | /usr/bin/grep -c .)"
+expect_contains "LA-1a …naming the duty it was running when the deadline fired" "|duty=stop_context_spend|" "$LA_H"
+expect_contains "LA-1b …and the event it was ending" "|event=Stop|" "$LA_H"
+expect_eq "LA-2 the turn ends, exit 0, one document on stdout, nothing on stderr" "0|1|" \
+  "$STOP_RC|$(printf '%s' "$STOP_OUT" | jq -s length 2>/dev/null)|$STOP_ERR"
+expect_eq "LA-2a …a system message the person sees, naming the duty and the limit" \
+  "bionic: the turn-end check ran out of its 3 s in stop_context_spend, so this turn ended unchecked" "$(la_said)"
+D=$(mkfix); git -C "$D" init -q
+fire "$D"
+expect_eq "LA-3 the same turn end in time writes no late line and prints no system message" "0||" \
+  "$STOP_RC|$(la_hands "$D")|$(la_said)"
+
 finish
