@@ -1475,6 +1475,8 @@ $BRF_PINNED"; fi
     poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_status "$BRF_ID"; BRF_STATUS="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^state=//p')"
     # The landing script by its path, a sibling of the library's directory, so the brief's command runs as written.
     BRF_LANDSH="$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/spawn-worktree.sh"
+    # The builders' checks page by its path, beside the library's `scripts/`, where the start push reads it.
+    BRF_CHECKS="$(cd "$BIONIC_LIB/../.." 2>/dev/null && pwd -P)/context/checks-build.md"
     BRF_BODY="$(mktemp "${TMPDIR:-/tmp}/brief.XXXXXX")" || poker_unwritten "a scratch file in ${TMPDIR:-/tmp}" "brief $BRF_ID $BRF_NAME"
     case "$BRF_SIZE" in ''|*[!0-9]*) BRF_BIG=no ;; *) if [ "$BRF_SIZE" -ge 15 ]; then BRF_BIG=yes; else BRF_BIG=no; fi ;; esac
     BRF_PROG="$(poker_brief_record_entry "$BRF_FILES" progress "$BRF_ID")"
@@ -1510,6 +1512,7 @@ BRF_EOF
       [ -z "$PBF_LINES" ] || printf '%s\n' "$PBF_LINES"
       [ -z "$BRF_RULES" ] || printf '%s\n' "$BRF_RULES"
       [ -z "$BRF_USES" ] || printf '%s\n' "$BRF_USES"
+      [ "$BRF_KIND" != build ] || printf 'Your work is read against the checks in %s, pushed to you at your start: hold it to each before you say it ready.\n' "$BRF_CHECKS"
       printf 'Plan: %s\n\n## Judgment\n\n' "$(clean "${PV_PLAN#"$PV_REPO"/}")"
       if [ -n "$BRF_JUDG" ]; then
         printf '%s\n' "$BRF_JUDG"

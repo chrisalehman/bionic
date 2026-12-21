@@ -23,8 +23,9 @@ case "$TOOL_NAME" in
   Bash|Agent) : ;;
   *) [ "$(_jq '.hook_event_name')" = "SubagentStart" ] || exit 0; IS_START=1 ;;
 esac
-# hooks/hooks.json registers SubagentStart once bare (the terms, the joins, every roster write) and once per reading
-# question, the question its one argument; on any other event the argument means no work.
+# hooks/hooks.json registers SubagentStart once bare (the terms, the joins, every roster write), once per reading
+# question, the question its one argument, and once for `build`, which a builder's role answers; on any other event the
+# argument means no work.
 START_QUESTION="${1-}"
 [ -z "$START_QUESTION" ] || [ -n "$IS_START" ] || exit 0
 
@@ -496,6 +497,7 @@ if [ -n "$IS_START" ]; then
   if [ -n "$START_QUESTION" ]; then
     case "$START_QUESTION" in
       severity) START_NAME=severity; START_LINE="bionic severity scale"; START_WHAT="severity scale" ;;
+      build) START_NAME=checks-build; START_LINE="bionic checks: build"; START_WHAT="checks file" ;;
       *) bionic_need proof.sh proof_question_ok && proof_question_ok "$START_QUESTION" || exit 0
          START_NAME="checks-$START_QUESTION"; START_LINE="bionic checks: $START_QUESTION"; START_WHAT="checks file" ;;
     esac
@@ -508,6 +510,15 @@ if [ -n "$IS_START" ]; then
       index($0, pre) == 1 && _roster_kv($0, "agent_id") == id && _roster_kv($0, "session") == sid { row = $0 }
       END { if (row != "") print row }' "$ROSTER_FILE" 2>/dev/null)
     [ -n "$Q_ROW" ] || [ -z "$START_TYPE" ] || Q_ROW=$(name_join_row "$START_TYPE")
+    # A builder is known by its role, not by a question: a build row deals none. A named teammate's role is its row's
+    # `subagent_type=`; a plain dispatch's is its `agent_type`.
+    if [ "$START_QUESTION" = build ]; then
+      Q_ROLE="${Q_ROW:+$(line_field "$Q_ROW" subagent_type)}"
+      case "${Q_ROLE:-$START_TYPE}" in
+        bionic:implementor|bionic:senior-implementor) deliver_context "$START_NAME" "$START_LINE" "$START_WHAT" ;;
+      esac
+      exit 0
+    fi
     Q_SET=""
     if [ -n "$Q_ROW" ]; then
       Q_SET=$(line_field "$Q_ROW" questions)

@@ -31,7 +31,9 @@ You may raise these as findings when their case holds. They are not checks: writ
 - `narrow-interface` — Does each caller depend only on what it uses? Fails when the change adds a parameter, setup step or dependency a caller must handle but does not use.
 - `dependency-direction` — Does the code that makes a decision stay apart from the details it acts on? Fails when a decision the change writes names a concrete path, format or service itself, so swapping that detail, or testing the decision without it, means editing the decision. Example: a function that decides whether a run passed also opens `logs/run.txt` and parses its third column.
 - `over-engineering` — Does each abstraction earn its place? Fails when the change adds an abstraction, parameter or indirection with one case or one caller.
+<!-- CHECKS-STRUCTURE-END -->
 
+<!-- PROCEDURE-STRUCTURE-BEGIN -->
 ## A whole read
 
 When the range is the whole run (`scope: whole`), read only what the pieces duplicate between them. Ask `reuse` and `one-site` when two pieces each added a site for one concept; a check no cross-piece case can reach is `n/a`. How the pieces interact is the adversarial reviewer's.
@@ -39,4 +41,4 @@ When the range is the whole run (`scope: whole`), read only what the pieces dupl
 ## The record
 
 Write one file under `record/`. The range you read ends at the head your answer is about. Rate each finding and set `result` by `severity.md`, pushed to you with these checks. Run `record-check` on the record before you report; it names what the record lacks.
-<!-- CHECKS-STRUCTURE-END -->
+<!-- PROCEDURE-STRUCTURE-END -->
