@@ -2787,7 +2787,7 @@ LINE_LS
 # end the request with the suite's code; stop the suite if the carrier is gone. It asks in this shell, since gate_end
 # reads this shell's `times`, and from the landing tree, so no publish reads it as a run in the branch's checkout.
 _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<landing key>] [<record>]
-  local id="" rc p c s
+  local id="" rc p c s w
   cd "$2" 2>/dev/null || :
   BIONIC_GATE_LANDING="${6:-}" BIONIC_GATE_RECORD="${7:-}" gate_ask_here line-id landing "$(_line_gate_key "$1")"; rc=$?
   id="$GATE_ASK_ID"
@@ -2806,7 +2806,9 @@ _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<l
         BIONIC_SUITE_SCRUB="$DETACH_SCRUB" bionic_suite_start ${id:+--admit "$id"} "$2" tests/run.sh --only ${s#tests/} > "$3" 2>&1 \
           && p="$BIONIC_SUITE_PID"
       else
-        bionic_suite_start ${id:+--admit "$id"} "$2" "$s" > "$3" 2>&1 && p="$BIONIC_SUITE_PID"
+        w=""; case "$s" in *.test.sh) ;; *) bionic_need roots.sh test_command && w="$(test_command "$(worktree_root "$2")")" ;; esac
+        # shellcheck disable=SC2016  # $0 is the file, named to the declared words by bash -c
+        bionic_suite_start ${id:+--admit "$id"} "$2" ${w:+-c "$w \"\$0\""} "$s" > "$3" 2>&1 && p="$BIONIC_SUITE_PID"
       fi
     fi
     [ -n "$p" ] || { printf 'unstarted=1\n' >> "$4"; ( exit 1 ) & p=$!; }

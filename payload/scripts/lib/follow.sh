@@ -17,28 +17,35 @@ bionic_need line.sh line_event
 _follow_lock() { printf '%s/follow.lock' "${1%/*}"; }       # <run log> -> the follower's lock
 _follow_words() { printf '%s/line/follow.log' "${1%/*}"; }  # <run log> -> the follower process's own words
 
-# _follow_command <root> <commit> -> 0 with FOLLOW_CMD the command that proves <commit> and FOLLOW_OWN `project` for
-# the project's own command or `runner` for that version's tests/run.sh; 1 when there is none.
+# _follow_command <root> <commit> -> 0 with FOLLOW_CMD the command that proves <commit> and FOLLOW_OWN `files` for the
+# declared files, each run by the declared command, `project` for the project's one command or `runner` for that
+# version's tests/run.sh; 1 when there is none.
 _follow_command() {
   FOLLOW_CMD=""; FOLLOW_OWN=""
-  bionic_need roots.sh config_value || return 1
+  bionic_need roots.sh test_files && bionic_need gate.sh gate_width || return 1
+  FOLLOW_CMD="$(test_command "$1")"
+  if [ -n "$FOLLOW_CMD" ] && [ -n "$(test_files "$1")" ]; then FOLLOW_OWN=files; return 0; fi
   FOLLOW_CMD="$(config_value "$1" regression-command "")"
   if [ -n "$FOLLOW_CMD" ]; then FOLLOW_OWN=project; return 0; fi
   git -C "$1" cat-file -e "${2}:tests/run.sh" 2>/dev/null || return 1
   FOLLOW_OWN=runner; FOLLOW_CMD=tests/run.sh
 }
-# follow_run_words <root> -> a whole run's name: the project's command, else the whole suite.
+# follow_run_words <root> -> a whole run's name: the declared files, the project's command, else the whole suite.
 follow_run_words() (
   _follow_command "${1:-}" HEAD 2>/dev/null
   case "$FOLLOW_OWN" in
+    files)   printf 'test-files `%s`\n' "$(test_files "$1")" ;;
     project) printf 'regression-command `%s`\n' "$FOLLOW_CMD" ;;
     *)       printf 'whole suite\n' ;;
   esac
 )
-# The whole command as one unit: `tests/run.sh`, or `regression-command` for the project's own.
-_follow_unit() { _follow_command "$1" "$2" || return 1; [ "$FOLLOW_OWN" = runner ] && echo tests/run.sh || echo regression-command; }
-follow_whole() { case "${1##*/}" in run.sh|regression-command) return 0 ;; esac; return 1; }
-_FOLLOW_WHOLE_AWK='function follow_whole(t) { sub(/.*\//, "", t); return t == "run.sh" || t == "regression-command" }'
+# The whole command as one unit, for a red that names no file: its setting's name, else `tests/run.sh`.
+_follow_unit() {
+  _follow_command "$1" "$2" || return 1
+  case "$FOLLOW_OWN" in runner) echo tests/run.sh ;; files) echo test-files ;; *) echo regression-command ;; esac
+}
+follow_whole() { case "${1##*/}" in run.sh|regression-command|test-files) return 0 ;; esac; return 1; }
+_FOLLOW_WHOLE_AWK='function follow_whole(t) { sub(/.*\//, "", t); return t == "run.sh" || t == "regression-command" || t == "test-files" }'
 
 # follow_result <plan> <head> [<run log>] -> `<green|red>\t<log>\t<red files | ->`: <head>'s `follow` event, else its
 # regression proof; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
@@ -246,7 +253,7 @@ _follow_one() {
   dirty="$(_wt_piece_dirt "$_FOLLOW_LT" | awk 'END { print NR + 0 }')"
   tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-follow.XXXXXX")" && note="$tmp.note" || return 1
   rm -f "${log%.log}.sec"
-  _follow_exec "$_FOLLOW_LT" "$k" "$tmp" "$note" "${log%.log}.sec" || { rm -f "$tmp"; return 1; }
+  _follow_exec "$_FOLLOW_LT" "$k" "$tmp" "$note" "${log%.log}.sec" "$root" "$h" || { rm -f "$tmp"; return 1; }
   rc="$FOLLOW_RC"
   [ -s "${log%.log}.sec" ] || rm -f "${log%.log}.sec"
   cd "$root" || return 1
@@ -282,10 +289,38 @@ _follow_one() {
 # _follow_red <log> <root> <head> -> the files a red log names, else the whole command.
 _follow_red() { local r; r="$(proof_floor_owed "$1")"; [ -n "$r" ] || r="$(_follow_unit "$2" "$3")"; printf '%s\n' "$r"; }
 
-# _follow_alone <root> <head> <file> -> 0 when <file> is a suite at <head>.
+# _follow_alone <root> <head> <file> -> 0 when <file> is a suite, or a declared file, at <head>.
 _follow_alone() {
-  case "${3##*/}" in *.test.sh) ;; *) return 1 ;; esac
-  git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null | awk -v s="$3" '$0 == s || substr($0, length($0) - length(s)) == "/" s { f = 1 } END { exit !f }'
+  { case "${3##*/}" in *.test.sh) git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null ;; *) _follow_listed "$1" "$2" ;; esac; } \
+    | awk -v s="$3" '$0 == s || substr($0, length($0) - length(s)) == "/" s { f = 1 } END { exit !f }'
+}
+# _follow_listed <root> <head> -> each file at <head> a blank-split pattern of `test-files:` names.
+_follow_listed() {
+  local f p ps
+  bionic_need roots.sh test_files && ps="$(test_files "$1")" && [ -n "$ps" ] || return 0
+  git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null | while IFS= read -r f; do
+    set -f; for p in $ps; do case "$f" in $p) printf '%s\n' "$f"; break ;; esac; done
+  done
+}
+# _follow_files <root> <head> -> each declared file at <head> run by booked.sh as a request of the follower's kind, up
+# to gate_width at once and never twice, then a row a file and the whole run's `Gating:` and `Failed:`; rc 1 on a red.
+_follow_files() {
+  local d f rc n=0 p=0 red=""
+  _follow_command "$1" "$2" && d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-files.XXXXXX")" || return 1
+  _follow_listed "$1" "$2" > "$d/files"
+  [ -s "$d/files" ] || { printf 'no file at %.8s matches test-files: %s\n' "$2" "$(test_files "$1")"; rm -rf "$d"; return 1; }
+  awk '{ print NR }' "$d/files" | FOLLOW_DIR="$d" FOLLOW_CMD="$FOLLOW_CMD" FOLLOW_BOOKED="${_FOLLOW_LIB_DIR%/*}/booked.sh" \
+    xargs -P "$(gate_width)" -n1 bash -c 'f="$(sed -n "$1p" "$FOLLOW_DIR/files")"
+      bash "$FOLLOW_BOOKED" --follow --stamp-dir . --suites "${f##*/}" -- "$FOLLOW_CMD $(printf %q "$f")" > "$FOLLOW_DIR/$1.out" 2>&1
+      echo "$?" > "$FOLLOW_DIR/$1.rc"' _
+  while IFS= read -r f; do
+    n=$((n + 1)); rc="$(cat "$d/$n.rc" 2>/dev/null)"
+    if [ "$rc" = 0 ]; then p=$((p + 1)); printf '  %s  green\n' "$f"; continue; fi
+    red="$red    - $f"$'\n'; printf '  %s  red (rc %s)\n' "$f" "${rc:-none}"; cat "$d/$n.out"
+  done < "$d/files"
+  rm -rf "$d"
+  printf 'Gating: %s passed, %s failed\n' "$p" "$((n - p))"
+  [ -z "$red" ] || { printf 'Failed:\n%s' "$red"; return 1; }
 }
 
 # follow_breaks <plan> <root> <head> <red units> <log> -> a break event for each red unit, never the owed one again: the
@@ -363,17 +398,20 @@ follow_owed() {
     }'
 }
 
-# _follow_exec <tree> <whole|timed> <out> <note> <seconds> -> FOLLOW_RC; 1 refused.
+# _follow_exec <tree> <whole|timed> <out> <note> <seconds> <root> <head> -> FOLLOW_RC; 1 refused.
 _follow_exec() {
   local unenv=(-u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR)
   cd "$1" || return 1
-  if [ "$2" != timed ] && { [ "$FOLLOW_OWN" = project ] || ! /usr/bin/grep -q BIONIC_TEST_FOLLOW tests/run.sh 2>/dev/null; }; then
+  if [ "$2" != timed ] && [ "$FOLLOW_OWN" != files ] && { [ "$FOLLOW_OWN" = project ] || ! /usr/bin/grep -q BIONIC_TEST_FOLLOW tests/run.sh 2>/dev/null; }; then
     _follow_ask || return 1
   fi
   set -m
   {
   if [ "$2" = timed ]; then
     ( BIONIC_NOT_ADMITTED="$4" BIONIC_TEST_TIMING="$5" exec env "${unenv[@]}" bash tests/run.sh --timed ) </dev/null > "$3" 2>&1
+  elif [ "$FOLLOW_OWN" = files ]; then
+    ( BIONIC_NOT_ADMITTED="$4" exec env "${unenv[@]}" bash -c '. "$1" && _follow_files "$2" "$3"' _ "$_FOLLOW_LIB_DIR/follow.sh" "$6" "$7" ) \
+      </dev/null > "$3" 2>&1
   elif [ "$FOLLOW_OWN" = project ]; then
     ( set -f
       # shellcheck disable=SC2086  # the configured command splits on blanks, as regression-run's does

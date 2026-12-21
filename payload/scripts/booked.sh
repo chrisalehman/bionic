@@ -16,6 +16,7 @@
 #   --suites <names>   basenames, comma-joined, `?` for one unnamed; one name is the gate's key
 #   --agent <name>     exported as BIONIC_GATE_AGENT
 #   --runner           (or --suites run.sh) ask nothing: each suite asks for itself
+#   --follow           ask as the follower's kind, not work
 #   --expect red       the console gets 0 for a failure, 1 for a pass; a code that is no verdict
 #                      (2 70 71 75 124 126 127, 128+) passes as it is; records keep the real code
 #   --kill-after <s>   past <s> seconds from the shim's start, wait included: group killed, 124
@@ -23,7 +24,7 @@
 #   --detach           the tail runs in its own session (lib/detach.sh) and outlives the caller;
 #                      --no-wait prints the start line and exits 0
 #
-# THE ASK: `gate_ask work <key> --within <smaller of --kill-after, --max-wait>`. Admitted, it exports
+# THE ASK: `gate_ask work|follow <key> --within <smaller of --kill-after, --max-wait>`. Admitted, it exports
 # BIONIC_GATE_ADMIT, samples `gate_state` every BIONIC_GATE_POLL seconds, and `gate_end`s the code.
 # Not admitted in time: one line to run it again, records 75, exit 0, the turn kept. A nested shim
 # runs under its ancestor's admission. An unwritable store: it runs unadmitted, with one line.
@@ -72,11 +73,11 @@ BOOKED_WAITED_RC=75
 BOOKED_KILLED_RC=124
 
 booked_usage() {
-  printf 'booked: usage: bash booked.sh [--agent <name>] [--kill-after <seconds>] [--max-wait <seconds>] [--shell <path>] [--stamp-dir <dir>] [--suites <names>] [--class <heavy class>] [--runner] [--unplaced] [--detach [--no-wait]] [--expect red] -- <command>\n' >&2
+  printf 'booked: usage: bash booked.sh [--agent <name>] [--kill-after <seconds>] [--max-wait <seconds>] [--shell <path>] [--stamp-dir <dir>] [--suites <names>] [--class <heavy class>] [--runner] [--follow] [--unplaced] [--detach [--no-wait]] [--expect red] -- <command>\n' >&2
   exit 2
 }
 
-kill_after=""; max_wait=""; sep=0; run_shell=""; stamp_dir=""; suites=""; cls=""; agent=""; runner=0; unplaced=0
+kill_after=""; max_wait=""; sep=0; run_shell=""; stamp_dir=""; suites=""; cls=""; agent=""; runner=0; unplaced=0; ask=work
 detach=0; run_log=""; no_wait=0; expect=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -95,6 +96,7 @@ while [ "$#" -gt 0 ]; do
     --class)        [ "$#" -ge 2 ] && [ -n "$2" ] || booked_usage; cls="$2"; shift 2 ;;
     --class=*)      cls="${1#--class=}"; [ -n "$cls" ] || booked_usage; shift ;;
     --runner)       runner=1; shift ;;
+    --follow)       ask=follow; shift ;;
     --unplaced)     unplaced=1; shift ;;
     --detach)       detach=1; shift ;;
     --no-wait)      no_wait=1; shift ;;
@@ -486,6 +488,7 @@ booked_detach() {  # the caller's whole part: attach or claim and start, report,
   [ -z "$suites" ] || child+=(--suites "$suites")
   [ -z "$cls" ] || child+=(--class "$cls")
   [ "$runner" -eq 0 ] || child+=(--runner)
+  [ "$ask" = work ] || child+=(--follow)
   [ "$unplaced" -eq 0 ] || child+=(--unplaced)
   child+=(-- "$cmd")
   detach_start "$BOOKED_CLAIM" "${child[@]}"; pid="$DETACH_PID"
@@ -609,7 +612,7 @@ BOOKED_SAMPLE_TICKS="$(awk -v p="${BIONIC_GATE_POLL:-2}" 'BEGIN { t = int(p / 0.
 case "$BOOKED_SAMPLE_TICKS" in ''|*[!0-9]*|0) BOOKED_SAMPLE_TICKS=10 ;; esac
 
 if [ "$suites" != run.sh ] && [ "$runner" -eq 0 ]; then
-  booked_ask work
+  booked_ask "$ask"
 fi
 booked_run
 booked_suite_rc
