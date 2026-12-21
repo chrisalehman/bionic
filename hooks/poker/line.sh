@@ -349,9 +349,8 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 #   stop-runs      `what=stop-run` and `what=end`: a run stopped or a request ended.
 #   declines       a `stop` event's `state=decline` and `state=lift`: no verb writes either, so both read 0.
 #   lifts
-#   amends         `what=amend`, `what=hold` and `what=extend`, one per act.
-#   holds
-#   extensions
+#   holds          `what=hold` and `what=extend`, one per act. A widening of a row's files is a grant, not a hand act: an
+#   extensions     old log's `what=amend` lines count in acts= and in no other field.
 #   waivers        each waiver event `waive` writes, of a question or a criterion.
 #   second-regressions  a whole run a person started past the first, and a regression proof past the first that cites
 #                  no started run.
@@ -365,7 +364,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 # fold reads a copy of the log cut at the end, its step-3 approval at the start. With either end set the line ends
 # ` · unplaced=<n>`. A call recorded after `--until` is not listed. Read-only; an absent source counts zero.
 hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] [--calls] [--own] -> the one hand-holds line, then with --calls each call since --since; rc 0, 2 unread
-  local plan="$3" log hands="" hand=0 stp=0 ney=0 fl=0 wv=0 fix=0 amd=0 hld=0 ext=0 ado=0 acts=0
+  local plan="$3" log hands="" hand=0 stp=0 ney=0 fl=0 wv=0 fix=0 hld=0 ext=0 ado=0 acts=0
   local since="" until="" want="" own="" cp="" f="" src="$plan" part=state rc u1=0
   shift 3
   while [ $# -ge 1 ]; do
@@ -391,14 +390,14 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
     fi
     hands="$(reader_kept_read "$src" "$part" -v HH_C="$since" -v HH_U="$until" -v w="${since:+after}" "$_TIME_ISO_AWK$cp"'
       $1 == "count" { k = line_kv("of"); C[k] = line_kv(w == "" ? "n" : w); if (k ~ /^hand[.]/) a += C[k] }
-      END { printf "%d %d %d %d %d %d %d %d %d %d %d %d\n", C["landed.hand"] + C["hand.bypass"], C["hand.stop-run"] + C["hand.end"], C["needs"], C["second"],
-        C["waiver"], C["fixed"], C["hand.amend"], C["hand.hold"], C["hand.extend"], C["hand.adopt"], a + C["landed.hand"], C["fixed.unplaced"]; for (i = 1; i <= nc; i++) printf "%s", CC[i] }' < "${f:-/dev/null}")"
+      END { printf "%d %d %d %d %d %d %d %d %d %d %d\n", C["landed.hand"] + C["hand.bypass"], C["hand.stop-run"] + C["hand.end"], C["needs"], C["second"],
+        C["waiver"], C["fixed"], C["hand.hold"], C["hand.extend"], C["hand.adopt"], a + C["landed.hand"], C["fixed.unplaced"]; for (i = 1; i <= nc; i++) printf "%s", CC[i] }' < "${f:-/dev/null}")"
     rc=$?; [ -z "$f" ] || rm -f "$f"; [ "$rc" = 0 ] || return 2
-    read -r hand stp ney fl wv fix amd hld ext ado acts u1 <<< "$hands"
+    read -r hand stp ney fl wv fix hld ext ado acts u1 <<< "$hands"
     [ -n "$since$until" ] || fix=$(( fix + u1 ))
   fi
-  printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=0 · lifts=0 · amends=%d · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
-    $(( hand + stp + amd + hld + ext + wv + fl + ado + fix + ney )) "${acts:-0}" "${hand:-0}" "${stp:-0}" "${amd:-0}" "${hld:-0}" "${ext:-0}" "${wv:-0}" "${fl:-0}" "${ado:-0}" "${fix:-0}" "${ney:-0}"
+  printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=0 · lifts=0 · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
+    $(( hand + stp + hld + ext + wv + fl + ado + fix + ney )) "${acts:-0}" "${hand:-0}" "${stp:-0}" "${hld:-0}" "${ext:-0}" "${wv:-0}" "${fl:-0}" "${ado:-0}" "${fix:-0}" "${ney:-0}"
   if [ -n "$since$until" ]; then printf ' · unplaced=%d' "${u1:-0}"; fi
   printf '\n'
   case "$hands" in *$'\n'*) printf '%s\n' "${hands#*$'\n'}" ;; esac
