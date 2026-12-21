@@ -883,7 +883,8 @@ case "$1" in
     [ "$#" -eq 2 ] || _card_usage "$1 takes exactly one plan path (got $(( $# - 1 )))"
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable plan at '$2'"
     bionic_need owed.sh owed_list && bionic_need roster.sh roster_open_names && bionic_need refuse.sh refuse_ordinary_exit \
-      || { printf 'card.sh: %s: %s\n' "$1" "$(bionic_unloaded "lib/owed.sh, lib/roster.sh and lib/refuse.sh")" >&2; exit 1; }
+      && bionic_need units.sh units_post_readers \
+      || { printf 'card.sh: %s: %s\n' "$1" "$(bionic_unloaded "lib/owed.sh, lib/roster.sh, lib/refuse.sh and lib/units.sh")" >&2; exit 1; }
     _card_early_ctx "$2" || { printf 'card.sh: %s: %s\n' "$1" "$CF_ERR" >&2; exit 1; }
     if declare -F _proof_facts >/dev/null 2>&1; then _proof_facts "$CF_PLAN" >/dev/null 2>&1 || :; _proof_facts_libsum || :; fi
     ! bionic_need plan-read.sh plan_read_hold || plan_read_hold "$CF_PLAN" || :
