@@ -840,24 +840,24 @@ expect_eq "PR1 the send at 90 minutes goes at high priority" "high" "$(nr_prio 3
 expect_eq "PR2 the send at 210 minutes goes urgent" "urgent" "$(nr_prio 4)"
 expect_eq "PR3 the sends at 0 and 30 minutes carry no priority" "|" "$(nr_prio 1)|$(nr_prio 2)"
 
-section "§CHANGED: an ask whose question changed is sent at once, inside its old gap (AC-1.3)"
-# Sent at 0, the next send is due at 30. At 10 the same key is opened again: first with the same words, then with
-# the question changed.
+section "§CHANGED: an ask whose stated facts changed is sent at once, inside its old gap; other words alone change nothing (AC-1.3)"
+# Sent at 0, the next send is due at 30. At 10 the same key is opened again in other words with no sum, as a second
+# opener does; at 13 with a sum of changed facts.
 RC2="$(nt_run nt-changed)"; nr_open "$RC2"
 : > "$NT_CALLS"
 nr_run "$RC2" 0
 expect_eq "CH0 precondition: the ask is sent at 0" "0" "$NR_SENT"
-BIONIC_NOW_EPOCH=$((NR_T0 + 10 * 60)) nt_owed "$RC2" owed_open approve:release "approval: release" 'Approve release?' >/dev/null
+BIONIC_NOW_EPOCH=$((NR_T0 + 10 * 60)) nt_owed "$RC2" owed_open approve:release "approval: the release" 'Is the release approved?' >/dev/null
 nr_run "$RC2" 11 12
-expect_eq "CH1 the same words opened again are the same round: nothing is sent inside its gap" "" "$NR_SENT"
-BIONIC_NOW_EPOCH=$((NR_T0 + 13 * 60)) nt_owed "$RC2" owed_open approve:release "approval: release" 'Approve release 2.0?' >/dev/null
+expect_eq "CH1 opened again in other words with no sum: the same round, nothing sent inside its gap" "1|" \
+  "$(nt_owed "$RC2" owed_rounds approve:release | /usr/bin/grep -c .)|$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 13 * 60)) nt_owed "$RC2" owed_open approve:release "approval: release" 'Approve release 2.0?' 'release 2.0' >/dev/null
 nr_run "$RC2" 14 15
-expect_eq "CH2 the question changed: sent at once, at 14, and not again at 15" "14" "$NR_SENT"
+expect_eq "CH2 its facts changed: sent at once, at 14, and not again at 15" "14" "$NR_SENT"
 expect_contains "CH2.a …with its new words" "body=Approve release 2.0?" "$(nt_last)"
 expect_eq "CH2.b …the old round closed as drawn again, the new one open" "state=closed|by=drawn again;state=open" \
   "$(nt_owed "$RC2" owed_lines | awk -F'|' '$3 == "key=approve:release" { print $4 ($4 == "state=closed" ? "|" $5 : "") }' | paste -sd';' -)"
-# Words that change while the question stands give the sum that leaves them out. Two tasks waiting on one approval are
-# two WAIT lines in one pass, each opening the approval with its own line.
+# Two tasks waiting on one approval are two WAIT lines in one pass, each opening the approval in its own words.
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 RC3="$(nk_world nt-changed-two "| T6 | 4 | build | waits on the release too | implementor | approval:release | 15 | REQ-x | payload/w.sh | pending | |")"
 : > "$NT_CALLS"
@@ -885,17 +885,27 @@ expect_contains "CH4.c …naming the new raise" "--to 300" "$(nt_last)"
 nb_over "$RC4" "overrun: code 1500/1000 · past 10" T2
 expect_eq "CH4.d a second row over the same budget opens nothing and changes nothing: two rounds, two sends, the open one of T1" \
   "2|2|budget: code of T1" "$(nt_owed "$RC4" owed_rounds budget:code | /usr/bin/grep -c .)|$(nt_calls)|$(nt_owed "$RC4" owed_list | awk -F'\t' '$1 == "budget:code" { print $3 }')"
+# A decision put again states its title and options; its wait line moves with the clock and is no fact of it.
+uh_world() {
+  local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
+  bind_marker "$r" "$(sp_plan_at_step "$r" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"
+  printf '%s' "$r"
+}
+RC5="$(uh_world nt-changed-decide)"
+: > "$NT_CALLS"
+poke "$RC5" decisions put D1 'the split' T1 --options 2; nt_owed "$RC5" owed_send
+expect_eq "CH5 precondition: decisions put opens decide:D1 and it is sent" "0|1" "$RC|$(nt_calls)"
+poke "$RC5" decisions put D1 'the split' T1 --options 2; nt_owed "$RC5" owed_send
+expect_eq "CH5.a put again unchanged (exit 0): one round, not sent again" "0|1|1" "$RC|$(nt_owed "$RC5" owed_rounds decide:D1 | /usr/bin/grep -c .)|$(nt_calls)"
+poke "$RC5" decisions put D1 'the split, by file' T1 --options 2; nt_owed "$RC5" owed_send
+expect_eq "CH5.b put again with a new title (exit 0): a new round, sent at once" "0|2|2" "$RC|$(nt_owed "$RC5" owed_rounds decide:D1 | /usr/bin/grep -c .)|$(nt_calls)"
+expect_contains "CH5.c …naming the new title" "the split, by file" "$(nt_last)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
 section "§UNHEARD: with no channel declared, the commit wall's refusal, decisions put, the tick and the sitrep each print the no-channel line (AC-19.1)"
 # The line is read from its one home. The world: a run at Step 3 with no row open, so only the person can move the run.
 NT_UNHEARD="notify: $(bash -c '. "$1/owed.sh" >/dev/null 2>&1; printf %s "${OWED_UNHEARD:-}"' _ "$NT_LIB")"
 expect_ne "UH0 precondition: owed.sh names the no-channel line" "notify: " "$NT_UNHEARD"
-uh_world() {
-  local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
-  bind_marker "$r" "$(sp_plan_at_step "$r" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"
-  printf '%s' "$r"
-}
 uh_has() { printf '%s\n' "$1" | /usr/bin/grep -cF "$NT_UNHEARD" | tr -d ' '; }
 uh_commit() {
   local h; h="$(git -C "$1" rev-parse HEAD)"
