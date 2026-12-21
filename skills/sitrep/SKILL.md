@@ -25,7 +25,7 @@ Typed as `/bionic:sitrep`, it reports on this session's bound run and nothing el
    The sheet is input for you; never show it, quote it or summarize it to the user. A refusal (no plan bound) is the answer: say it in one line and stop.
 
 2. Before you write, weigh these questions against the sheet. Each fact states what it measures, its unit and its source after its value: read that before you use a number, and compare only measurements that share a unit. A task's sized minutes are never wall clock, so never set them against a clock time or an elapsed time.
-   - **Pace.** Is the work running on pace? Compare `pace.work-landed` with `pace.time-used`: the share of the work landed against the share of the forecast time used. Then compare `close.predicted` with the end in `clock.forecast`, and say why it moved: slower work, or work added (`work.added`).
+   - **Pace.** Is the work running on pace? Compare `pace.work-landed` with `pace.time-used`: the share of the work landed against the share of the forecast time the run used, which is the time since the approval less the minutes it waited on the user (`waste.waiting-on-you`). `clock.elapsed-share` is the same time by the wall clock alone; never grade the pace by it, and never count the wait against the run. Then compare `close.predicted` with the end in `clock.forecast`, and say why it moved: slower work, or work added (`work.added`).
    - **Correctness.** Of the red tests, failed reviews and open findings, which matter and which are cosmetic?
    - **Waste.** What effort was lost to dropped tasks, discarded runs, ready tasks left unstarted, or the minutes the work waited on the user? `waste.narrow` is the minutes the machine had room while rows waited, read from the loop's passes, or not measured when the log holds no pass's room reading; weigh it against the plan's width.
    - **Whole runs.** `tests.whole-run` and `tests.versions` say what the follower's own runs have proved: the newest version, the newest one a whole run proved, and the follower's state. A version with no result is unproven, never green.
@@ -33,7 +33,7 @@ Typed as `/bionic:sitrep`, it reports on this session's bound run and nothing el
    - **Leverage.** What single thing would most change the outcome now?
    - **Change.** What is new since the last sitrep? What does the user need to know that the numbers don't show?
 
-3. Grade the run by this rubric. The grade is for the run, not the code. Pace sets it: the run is on pace when `pace.work-landed` is at least `pace.time-used`, and behind when it is lower. When work added since the approval is the reason it is behind, name the added work in a point; never hide it.
+3. Grade the run by this rubric. The grade is for the run, not the code. Pace sets it: the run is on pace when `pace.work-landed` is at least `pace.time-used` (the time less the wait on the user), and behind when it is lower. When work added since the approval is the reason it is behind, name the added work in a point; never hide it.
    - **A**: on pace, correct, and nothing held on the user.
    - **B**: one thing held or slipping, with a clear way through.
    - **C**: behind pace, or a real defect open.
