@@ -255,8 +255,9 @@ units_loop_stop() {
   q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
   [ -n "$q" ] || return 1
-  UNITS_LOOP_WAIVED="$(set -o pipefail; reader_events "$1" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("question") != q { next }
-    line_kv("ev") == "waiver" { w = "yes" } line_kv("ev") == "proof" && line_kv("result") == "fail" { w = "" } END { print w }')" || return 2
+  UNITS_LOOP_WAIVED="$(reader_events "$1")" || return 2
+  UNITS_LOOP_WAIVED="$(printf '%s\n' "$UNITS_LOOP_WAIVED" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("question") != q { next }
+    line_kv("ev") == "waiver" { w = "yes" } line_kv("ev") == "proof" && line_kv("result") == "fail" { w = "" } END { print w }')"
   units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
   UNITS_LOOP="$(set -o pipefail; diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
   [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
