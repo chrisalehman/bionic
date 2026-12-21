@@ -582,4 +582,54 @@ expect_absent "OI1.a …an idle agent on no roster, which holds no slot, is not"
 expect_absent "OI1.b …and an agent a roster row names is not" "DUPLICATE-SESSION busy" "$OI_OUT"
 plant_answer "$WP_TR" fresh busy:running
 
+section "§HELD: a task whose only act is a question put to the person wakes once, then not again until the question is ruled or its facts change; the run rests on the person (AC-1.2)"
+# fails-when: the held mark dropped from the list of owed acts, so the act past its gap wakes again (HD2, HD3.a); a
+# held act never woken (HD1); a changed fact or a ruling read as the old key (HD3, HD4, HD5); a held act phoned past the
+# cap (HD6); one unheld act of a kind not keeping the kind's repeats (HD5.a); a held gone task kept from the rest (HD7).
+RHD="$(make_repo held)"; new_roster "$RHD"; HD_OLD="5f5f5f5f-0000-4000-8000-000000000077"
+HD_P="$(wave_plan_at "$RHD" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
+  "| T4 | 4 | build | w | — | approval:D7 | 60 | REQ-x | a.sh | pending |" \
+  "| T5 | 4 | build | v | — | approval:D7 | 60 | REQ-x | b.sh | pending |")"
+HD_LOG="$(plan_fixture_log "$HD_P")"
+hd_gone() { printf 'run/v1|ev=dispatch|row=%s|name=w-%s|session=%s|at=2026-10-04T01:00:00Z\n' "$1" "$1" "$HD_OLD" >> "$HD_LOG"; seal_fixture "$HD_P" "$HD_LOG"; }
+hd_keys() { forget_digest "$RHD"; BIONIC_WATCH_KEYS=1 wp_pass "$RHD"; sed -n 2p <<< "$WP_OUT"; }
+hd_seq() {  # <keys | BACK | TAKEN>... -> watch_owed's rc per keys on one record, interval 600, then `owed_phoned=`;
+  # BACK moves the last wake two hours back, TAKEN too with a turn's end after it
+  rm -rf "$TMPROOT/hdl"; mkdir -p "$TMPROOT/hdl/.bionic/tmp"
+  bash -c 'for l in root alive patrol; do . "$0/$l.sh"; done; R="$1"; f="$R/.bionic/tmp/watch-o.state"; shift
+    watch_claim "$R" o $$ >/dev/null
+    for x; do a=$(( $(date +%s) - 7200 ))
+      case "$x" in
+        BACK) sed "s/^owed_at=.*/owed_at=$a/" "$f" > "$f.n" && mv "$f.n" "$f" ;;
+        TAKEN) { sed "s/^owed_at=.*/owed_at=$a/" "$f"; printf "woke=%s\n" "$a"; } > "$f.n" && mv "$f.n" "$f"
+          watch_turn_end "$R" o "$(date +%s)" ;;
+        *) watch_owed "$R" o $$ "$x" 600; printf %s $? ;;
+      esac
+    done; sed -n "s/^owed_phoned=/|/p" "$f"' "$WP_LIB" "$TMPROOT/hdl" "$@"
+}
+hd_wk() { printf '%b\n' "$1" > "$TMPROOT/hd.list"; BIONIC_WATCH_KEYS=1 bash -c '. "$0/patrol.sh"; watch_wake_line "$1" | sed 1d' "$WP_LIB" "$TMPROOT/hd.list"; }
+hd_gone T4; wp_ask "$RHD" "$HD_P" owed_open decide:D7 "D7 · land it" "D7: reply 1 or 2"
+HD_K1="$(hd_keys)"
+expect_regex "HD0 precondition: the pass over a gone task that waits on the open D7 wakes on it" "^bionic watch: GONE T4 - " "$WP_OUT"
+expect_eq "HD0.a …and its owed act carries the question that holds it" "decide:D7" \
+  "$(awk -F'\t' '$1 == "GONE" { print $5 }' "$RHD/.bionic/tmp/watch-$SID.owed")"
+hd_gone T5; HD_K2="$(hd_keys)"
+wp_ask "$RHD" "$HD_P" owed_close decide:D7 ruled; HD_K0="$(hd_keys)"
+expect_eq "HD0.b …the question ruled, the act carries none" "" "$(awk -F'\t' '$1 == "GONE" { print $5 }' "$RHD/.bionic/tmp/watch-$SID.owed")"
+expect_regex "HD0.c …the keys read: held by D7, then a second task held, then ruled" \
+  "^decide:D7>GONE:T4[|]decide:D7>GONE:T4,T5[|]GONE:T4,T5\$" "$HD_K1|$HD_K2|$HD_K0"
+HD_S="$(hd_seq "$HD_K1" BACK "$HD_K1" "$HD_K2" BACK "$HD_K2" "$HD_K0" BACK "$HD_K0")"
+expect_eq "HD1 the held act wakes once" "0" "${HD_S:0:1}"
+expect_eq "HD2 …two hours past its wake, no turn having taken it, it wakes nothing" "1" "${HD_S:1:1}"
+expect_eq "HD3 a second task held by the same question is a changed fact: it wakes once, then nothing past its gap" "01" "${HD_S:2:2}"
+expect_eq "HD4 the question ruled: the act wakes, and again past its gap, as any act" "00" "${HD_S:4:2}"
+HD_F="$(hd_wk 'NOT-LANDED\tT4\tact\tc1\tdecide:D7')|$(hd_wk 'NOT-LANDED\tT4\tact\tc2\tdecide:D7')"
+expect_eq "HD5 a held act whose own fact moved is a new key" "decide:D7>NOT-LANDED:T4@c1|decide:D7>NOT-LANDED:T4@c2" "$HD_F"
+expect_eq "HD5.b …it wakes once more, then nothing past its gap" "0101" "$(hd_seq "${HD_F%|*}" BACK "${HD_F%|*}" "${HD_F#*|}" BACK "${HD_F#*|}")"
+expect_eq "HD5.a a kind with one act held and one not keys unheld" "GONE:T4,T5" "$(hd_wk 'GONE\tT4\tact\t\tdecide:D7\nGONE\tT5\tact\t\t')"
+expect_eq "HD6 a held act a turn took, owed past the cap, is not phoned; the same act unheld is" "01|011|1" \
+  "$(hd_seq "$HD_K1" TAKEN "$HD_K1")|$(hd_seq "$HD_K0" TAKEN "$HD_K0")"
+wp_ask "$RHD" "$HD_P" owed_open decide:D7 "D7 · land it" "D7: reply 1 or 2"; forget_digest "$RHD"; poke "$RHD" tick
+expect_contains "HD7 a gone task D7 holds is the person's: the tick rests on them" "poker: ON-YOU — the run waits only on you: decide:D7" "$OUT"
+
 finish
