@@ -816,6 +816,30 @@ expect_eq "RO1: the close's refusal names the row, its writer and the clause" "y
 expect_eq "RO2: …and the tick's account opens with the row and the same clause" "yes|yes" \
   "$(printf '%s\n' "$RO_T" | /usr/bin/grep -q '^rows out: T4 ' && echo yes || echo no)|$(contains "$RO_T" "$RO_STOP")"
 
+section "ROWS-LANDED — AC-3.1: a landed row's writer, still open on the roster, does not hold the close; a row not landed still does"
+# The real patrol_rows_out runs over a fixture plan and its log, with the roster the close reads; nothing in it is stubbed.
+# fails-when: the roster is asked about a landed (or dropped) row, so its idle writer is named in `rows out:`; or the question
+# is dropped for every row, so a writer of a row not landed is no longer named.
+RL="$(co_fixture rows-landed)"; advance_to "$RL" 8
+awk '{ print } index($0, "| T2 | 4 | build |") == 1 { print "| T3 | 9 | close | the close | — | 10 | AC-1 | .bionic/docs/record/wave-01-fixture/continuation.md | record/wave-01-fixture/continuation.md |" }' \
+  "$RL/$PLAN_REL" > "$RL/$PLAN_REL.c" && mv "$RL/$PLAN_REL.c" "$RL/$PLAN_REL" && seal_fixture "$RL/$PLAN_REL" "$RL/$LOG_REL"
+RL_PLAN="$RL/$PLAN_REL"
+RL_RF="$RL/.bionic/tmp/roster-rows-landed.state"; roster_header > "$RL_RF"
+for RL_ROW in T1 T3; do
+  roster_row_fixture session=rows-landed name="w-$RL_ROW" row="$RL_ROW" agent_id="a-$RL_ROW-1111111111111111" plan="$RL_PLAN" >> "$RL_RF"
+done
+rl_out() {  # <plan> -> patrol_rows_out's answer, in the project, as the session that holds the roster
+  ( in_fixture "$RL" || exit 9
+    HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO_ROOT/payload" BIONIC_CLAUDE_HOME="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID=rows-landed \
+      bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" && patrol_rows_out "$2"' _ "$REPO_ROOT/payload/scripts" "$1" ) 2>&1
+}
+RL_STATES="$(bash -c '. "$1/lib/loader.sh" && bionic_need units.sh units_rows && units_rows "$2"' _ "$REPO_ROOT/payload/scripts" "$RL_PLAN" 2>/dev/null \
+  | awk -F'\t' '$1 == "T1" || $1 == "T3" { print $1 "=" $10 }' | paste -sd' ' -)"
+expect_eq "RL0: precondition: T1 is landed and the close row is not" "T1=landed T3=pending" "$RL_STATES"
+RL_HELD="$(rl_out "$RL_PLAN")"
+expect_eq "RL1: the writer of the row not landed holds the close, named with its row" "T3|w-T3|rows-landed" "$(printf '%s\n' "$RL_HELD" | awk -F'\t' '$1 == "T3" { print $1 "|" $2 "|" $3 }')"
+expect_eq "RL2: …and the idle writer of the landed row is not named" "1" "$(printf '%s\n' "$RL_HELD" | grep -c .)"
+
 section "WORLD — the close-out project is built once a run, and each copy reads as a build from nothing"
 # fails-when: a suite's project is built from nothing under the run's store, or its copy keeps the build's paths in its worktree, its archive root or its run's copy of the log.
 wd_read() {  # <project> -> close-out's check, the worktrees, the log the seal's copy names, config and plan; paths and heads folded

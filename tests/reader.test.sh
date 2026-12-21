@@ -581,6 +581,13 @@ expect_eq "the proof appended at 15 is stamped with its instant" 1 "$(grep -c '^
 fwd() { every "$@" | tr ';' '\n' | awk -F, '$1 == "AC-7.1" || $1 == "AC-7.4" { printf "%s=%s:%s ", $1, $3, $6 }'; }
 expect_eq "at 15 a criterion takes the verdict the act carried on its proof, at any head; one named on a proof appended at 15 is the review's at the head" \
   "AC-7.1=proof:CONFIRMED AC-7.4=proof:REFUTED |AC-7.1=proof:CONFIRMED AC-7.4=proof: " "$(fwd "$G")|$(fwd)"
+W=flg; plan flg <<EOF
+run/v1|ev=proof|kind=review|question=evidence|head=$H|result=pass|evidence=record/flg/a.md|at=2026-11-01T00:00:01Z
+run/v1|ev=proof|kind=review|question=evidence|head=$G|result=flag|evidence=record/flg/b.md|at=2026-11-01T00:00:02Z
+EOF
+cp "$D/plans/epic-x/new.plan.md" "$D/plans/epic-x/flg.plan.md"
+expect_eq "an evidence review with no verdict line lends its result to every criterion, a pass CONFIRMED; a flag names none it holds back, so it lends no word, and as the newer it answers" \
+  "CONFIRMED||" "$(every "$H" | cut -d, -f6)|$(every "$G" | cut -d, -f6)|$(every "$H $G" | cut -d, -f6)"
 W=new; ask cell AC-9.9; expect_status "a criterion the plan lacks has no cell" 1 "$?"
 ask cell; expect_status "cell with no criterion is refused" 2 "$?"
 
@@ -777,14 +784,15 @@ RF_DIR="$RF/.bionic/docs/record/wave-01-fixture"; RFL="$(run_log "$PF")"; printf
 ( cd "$RF" && git worktree add -q -b wave/01-fixture "$RF/.worktrees/01-fixture" "$RF_B" ) >/dev/null 2>&1; new_roster "$RF"
 printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-aud agent_id=a-w-aud subagent_type=bionic:auditor \
   files=.bionic/docs/record/wave-01-fixture/ev-fail.md,.bionic/docs/record/wave-01-fixture/ev-pass.md,.bionic/docs/record/wave-01-fixture/ev-flag.md)" >> "$(roster_of "$RF")"
-rec() { printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: %s\nscope: piece\n\nwhat the reader found\n' "${RF_B:0:10}" "$2" "$3" > "$RF_DIR/$1"; }
+rec() { printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: %s\nscope: piece\n\nwhat the reader found\n' "${4:-${RF_B:0:10}}" "$2" "$3" > "$RF_DIR/$1"; }
 rec ev-fail.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C1)" fail
 RF_SUM="$(cksum < "$PF")"
 poke "$RF" proof-add review record/wave-01-fixture/ev-fail.md --question evidence --reader w-aud
 expect_eq "a registered proof leaves the plan byte for byte as it was and adds one proof event to the run's log" "$RF_SUM|1" \
   "$(cksum < "$PF")|$(/usr/bin/grep -c '^run/v1|ev=proof|kind=review|head=[0-9a-f]*|evidence=record/wave-01-fixture/ev-fail.md|question=evidence|' "$RFL")"
 expect_eq "a failing reading registered (exit 0) opens its waiver on the run's list at once" "0|waive:evidence" "$RC|$(reg "$RF" "$PF")"
-rec ev-pass.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C2)" pass
+# A second reading from the failed one's head reads the fixes alone, so the flag reading below is the second full read.
+RF_C1="$(git -C "$RF/.worktrees/01-fixture" rev-parse HEAD)"; rec ev-pass.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C2)" pass "$RF_C1"
 poke "$RF" proof-add review record/wave-01-fixture/ev-pass.md --question evidence --reader w-aud
 expect_eq "a passing reading of the question registered (exit 0) closes it, the closer named" "0||yes" "$RC|$(reg "$RF" "$PF")|$(al owed_lines "$PF" "$RF" \
   | /usr/bin/grep -q '|key=waive:evidence|state=closed|by=passing reading|' && echo yes)"
@@ -1131,11 +1139,57 @@ expect_eq "FL-2 at the flag review's head each cell is its row's verdict, none R
 FL_D="$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md D1)"
 fl_ruled() { bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && matrix_load "$2" "$3" && matrix_table_rows |
   while IFS=$'"'"'\037'"'"' read -r a t s e u c w; do matrix_row_ruled "$t" "$s" "$u" "$c" "$w" && echo "ruled $a:$u" || echo "not $a:$u"; done' _ "$AL" "$PF" "$1" | paste -sd' ' -; }
-expect_eq "FL-3 the gate's matrix at a later head the flag review covers rules the rows its record confirms; the one it leaves unverifiable has no verdict there" \
-  "ruled AC-1.1:CONFIRMED ruled AC-1.2:CONFIRMED not AC-1.3:" "$(fl_ruled "$FL_D")"
+expect_eq "FL-3 the gate's matrix at a later head the flag review covers rules the rows its record confirms; the one it leaves unverifiable keeps that word and is not ruled" \
+  "ruled AC-1.1:CONFIRMED ruled AC-1.2:CONFIRMED not AC-1.3:UNVERIFIABLE" "$(fl_ruled "$FL_D")"
 printf 'result: flag\nauditor-wave: CONFIRMED\nAC-1.1: CONFIRMED — red, then green\nAC-1.2: unverifiable\nAC-1.3: shown\n' > "$RF_DIR/lines.md"
 expect_eq "FL-4 a record's AC-x: VERDICT lines are its row verdicts too; the wave's line and a word outside the four are not" "AC-1.1=CONFIRMED AC-1.2=UNVERIFIABLE" \
   "$(bash -c '. "$1" && proof_row_verdicts "$2"' _ "$BIONIC_HOOKS_DIR/poker/proof.sh" "$RF_DIR/lines.md" | tr '\t' '=' | paste -sd' ' -)"
+# fu_rec <record> <head> <result> <AC=VERDICT>... -> proof-add's exit, the record registered as an evidence review by w-fu
+printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-fu agent_id=a-w-fu subagent_type=bionic:auditor files="$(printf \
+  '.bionic/docs/record/wave-01-fixture/%s,' ev-flag2.md fu-{a,b}-pass-same.md fu-{a,b}-flag-same.md fu-{a,b}-flag-later.md | sed 's/,$//')")" >> "$(roster_of "$RF")"
+# Its range starts at the newest evidence reading's head, so it reads the fixes since and is no further full reading.
+fu_rec() {
+  local r from
+  from="$(/usr/bin/grep '^run/v1|ev=proof|kind=review|' "$RFL" | /usr/bin/grep '|question=evidence|' | sed -n 's/.*|head=\([0-9a-f]*\)|.*/\1/p' | tail -n 1)"
+  [ -n "$from" ] || printf 'fu_rec %s: no earlier evidence reading in the log\n' "$1" >&2
+  rec "$1" "$2" "$3" "$from"; printf '| AC | verdict | why |\n|---|---|---|\n' >> "$RF_DIR/$1"
+  for r in "${@:4}"; do printf '| %s | %s | read |\n' "${r%=*}" "${r#*=}" >> "$RF_DIR/$1"; done
+  poke "$RF" proof-add review "record/wave-01-fixture/$1" --question evidence --reader w-fu; printf '%s' "$RC"
+  [ "$RC" = 0 ] || printf 'fu_rec %s: %s\n' "$1" "$OUT" >&2
+}
+FL_E="$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md D2)"
+expect_eq "FL-5 after a second flag review, at a later covered head, names one row, the gate's matrix still rules the rows the first confirmed, and the named row takes its newer word" \
+  "0|ruled AC-1.1:CONFIRMED ruled AC-1.2:CONFIRMED not AC-1.3:REFUTED" "$(fu_rec ev-flag2.md "$FL_D" flag AC-1.3=REFUTED)|$(fl_ruled "$FL_E")"
+
+section "FOLLOW-UP"
+# fails-when: a verdict counts only at the judged head, so a follow-up record's unnamed criteria read its whole result,
+# REFUTED, or nothing; a criterion no record names takes a passing record's result; a record a code change left behind counts.
+printf '| REQ-1 | fixture | AC-1.4 | hermetic | `tests/a.test.sh` | the fixture is wrong |\n' >> "$PF"; seal_fixture "$PF" "$RFL"
+fu_cells() { bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && matrix_load "$2" "$3" && printf "%s\n" "$MATRIX_CELLS"' \
+  _ "$AL" "$PF" "$1" | awk -F'\037' '{ printf "%s%s=%s:%s", (n++ ? " " : ""), $1, $2, $6 }'; }
+# fu_case <the follow-up's result> <same | later> -> both records' proof-add exits, then the cells at the follow-up's head or a
+# docs commit past it: a first record at a code change, then a follow-up at a docs commit naming two of its three criteria
+fu_case() {
+  local a d j ra rb fx="$RF/.worktrees/01-fixture"
+  a="$(s57_commit "$fx" lib/a.sh "FU-$1-$2")"
+  ra="$(fu_rec "fu-a-$1-$2.md" "$a" flag AC-1.1=CONFIRMED AC-1.2=REFUTED AC-1.3=UNVERIFIABLE)"
+  d="$(s57_commit "$fx" .bionic/docs/record/wave-01-fixture/note.md "FU-$1-$2")"
+  rb="$(fu_rec "fu-b-$1-$2.md" "$d" "$1" AC-1.1=REFUTED AC-1.2=CONFIRMED)"
+  j="$d"; [ "$2" = same ] || j="$(s57_commit "$fx" .bionic/docs/record/wave-01-fixture/note.md "FU-$1-$2 later")"
+  printf '%s%s|%s' "$ra" "$rb" "$(fu_cells "$j")"
+}
+FU_KEPT="00|AC-1.1=discharged:REFUTED AC-1.2=pending:CONFIRMED AC-1.3=pending:UNVERIFIABLE AC-1.4=pending:"
+FU_PASS="$(fu_case pass same)"
+expect_eq "FU-1 a passing follow-up naming two criteria changes those two; the third keeps the first record's word, not the pass" "$FU_KEPT" "$FU_PASS"
+expect_eq "FU-2 a flagged follow-up read at its own head changes the two it names and leaves the rest as the first record judged them, none REFUTED" \
+  "$FU_KEPT" "$(fu_case flag same)"
+expect_eq "FU-3 a flagged follow-up read at a later head it covers leaves the rest as the first record judged them, not empty" \
+  "$FU_KEPT" "$(fu_case flag later)"
+expect_eq "FU-4 a criterion neither record names reads pending with no auditor word, beside one the first record named" \
+  "AC-1.3=pending:UNVERIFIABLE AC-1.4=pending:" "$(printf '%s\n' "${FU_PASS#*|}" | tr ' ' '\n' | /usr/bin/grep -E '^AC-1\.[34]=' | paste -sd' ' -)"
+FU_N="$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh FU-none)"
+expect_eq "FU-5 at a code change no record covers, no earlier record's verdict counts, and a proof still discharges" \
+  "AC-1.1=discharged: AC-1.2=pending: AC-1.3=pending: AC-1.4=pending:" "$(fu_cells "$FU_N")"
 
 section "PR"
 # fails-when: `pr` answers a request the log lacks, an older one over the newest, or lets a request at the reviews commit replace that part's fact.

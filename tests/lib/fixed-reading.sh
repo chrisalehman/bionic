@@ -6,6 +6,7 @@
 #   fr_proof <head> <evidence> <question> <result> <scope> <at>  a reading's proof event
 #   fr_born <row> <evidence>#<n> <at>                        a fix row's born event
 #   fr_landed <row> <commit> <minute>                        its dispatch, green verdict and published, in 2026-11-02T00:<minute>
+#   fr_open <T1's commit> <step>...                          a log entering each step, approved at Step 3, T1 landed at the commit
 #   fr_diagnosis <id> <question> <recorded> <at>             a diagnosis of the question, its opinion passed
 
 fr_record() {
@@ -45,6 +46,13 @@ fr_landed() {
   printf 'run/v1|ev=dispatch|row=%s|name=w-%s|at=2026-11-02T00:%s:00Z\n' "$1" "$1" "$3"
   printf 'run/v1|ev=verdict|row=%s|commit=%s|suite=a.test.sh|result=green|log=/fixture/%s.log|at=2026-11-02T00:%s:10Z\n' "$1" "$2" "$1" "$3"
   printf 'run/v1|ev=published|row=%s|commit=%s|kind=land|by=w-%s|why=landed|at=2026-11-02T00:%s:20Z\n' "$1" "$2" "$1" "$3"
+}
+
+fr_open() {
+  local c="$1" i=0 n; shift
+  for n in "$@"; do i=$((i + 1)); printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' "$n" "$i"; done
+  printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-02T00:00:04Z\n'
+  fr_landed T1 "$c" 01
 }
 
 fr_diagnosis() {
