@@ -206,13 +206,11 @@ follow_run() {
   follow_ensure "$plan" && printf 'follow: the branch moved on; pid %s follows %s\n' "$DETACH_PID" "$FOLLOW_HEAD"
   return "$rc"
 }
-# The suite is a background job under job control: a process group of its own, which one TERM ends whole.
+# The suite is a background job under job control: a process group of its own, which lib/line.sh line_group_end ends
+# whole.
 _follow_end_run() {
-  local i=0
   [ -n "$_FOLLOW_RUN" ] || return 0
-  kill -TERM -- "-$_FOLLOW_RUN" 2>/dev/null
-  while kill -0 -- "-$_FOLLOW_RUN" 2>/dev/null && [ "$((i += 1))" -lt 30 ]; do sleep 0.1; done
-  kill -KILL -- "-$_FOLLOW_RUN" 2>/dev/null; _FOLLOW_RUN=""
+  line_group_end "$_FOLLOW_RUN"; _FOLLOW_RUN=""
 }
 _follow_drop() {
   _follow_end_run
