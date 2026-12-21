@@ -566,7 +566,7 @@ gate_overdue_put() {  # <holder> <checkout>
   _gate_store && mkdir -p "$_GD/overdue" && printf 'holder=%s\ntree=%s\n' "$1" "$2" > "$_GD/overdue/.${1%%:*}" \
     && mv "$_GD/overdue/.${1%%:*}" "$_GD/overdue/${1%%:*}"
 }
-gate_overdue_drop() { _gate_store && rm -f "$_GD/overdue/${1%%:*}"; }   # <holder>
+gate_overdue_drop() { _gate_store && rm -f "$_GD/overdue/${1%%:*}"; }
 _gate_overdue() {  # in a scan: _G_OVD, the live marks' checkouts
   local f h t l rows='' pids=()
   _G_OVD=$'\n'
