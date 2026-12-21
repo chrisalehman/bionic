@@ -1521,4 +1521,29 @@ RK_WALL="bash $BIONIC_HOOKS_DIR/session-poker.sh record-check record/wave-01-fix
 expect_eq "RK-9 the contract-verb reader finds a contract verb in a proof-add call, and none in a record-check call, so a dispatched agent may run it" "0|proof-add|1|" \
   "$(rk_wl "${RK_WALL/record-check/proof-add}")|$(rk_wl "$RK_WALL")"
 
+section "§THIRD-READ: a question is read in full twice; a third full reading is refused without the person's grant, and a reading from an earlier reading's head registers (AC-14.3)"
+# fails-when: a confirming read is counted as a full read, the first full read is not counted, or a grant admits nothing.
+TR_R="$(make_repo third-read)"; ( cd "$TR_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+TR_B="$(git -C "$TR_R" rev-parse HEAD)"; TR_C1="$(s57_commit "$TR_R" lib/x.sh C1)"
+TR_C2="$(s57_commit "$TR_R" lib/x.sh C2)"; TR_C3="$(s57_commit "$TR_R" lib/x.sh C3)"
+TR_P="$TR_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${TR_P%/*}" "$TR_R/.bionic/docs/record/wave-01-fixture"
+fr_page "$TR_B" > "$TR_P"; bind_marker "$TR_R" "$TR_P"
+TR_LOG="$(run_log "$TR_P")"; mkdir -p "${TR_LOG%/*}"; sp3_log_open "$TR_C1" 4 5 6 > "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
+new_roster "$TR_R"; s56_row "$(roster_of "$TR_R")" w-tr bionic:critic adversarial "$(s56_files tr-1 tr-2 tr-3 tr-4)" >> "$(roster_of "$TR_R")"
+tr_read() {  # <n> <from> <to> -> RC and OUT of registering a passing reading tr-<n> of <from>..<to>
+  fr_record "$2" "$3" adversarial pass piece > "$TR_R/.bionic/docs/record/wave-01-fixture/tr-$1.md"
+  poke "$TR_R" proof-add review "record/wave-01-fixture/tr-$1.md" --question adversarial --reader w-tr
+}
+tr_proofs() { log_untag < "$TR_LOG" | /usr/bin/grep -c "evidence=record/wave-01-fixture/tr-$1.md" || :; }
+tr_read 1 "$TR_B" "$TR_C1"; tr_read 2 "$TR_B" "$TR_C2"
+expect_eq "TR-1 two full readings from the base, at C1 and at C2, register (exit 0)" "0|1|1" "$RC|$(tr_proofs 1)|$(tr_proofs 2)"
+tr_read 3 "$TR_B" "$TR_C3"
+expect_eq "TR-2 a third full reading, from the base to C3, is refused (exit 1), no proof written" "1|0" "$RC|$(tr_proofs 3)"
+expect_contains "TR-2b …naming the count and the grant that admits it" "read in full 3 times" "$OUT"
+tr_read 4 "$TR_C2" "$TR_C3"
+expect_eq "TR-3 a reading from C2, the second reading's head, to C3 is a confirming read and registers (exit 0)" "0|1" "$RC|$(tr_proofs 4)"
+printf 'run/v1|ev=ask|key=waive:adversarial|reply=diagnose|by=person|at=2026-11-02T00:09:00Z\n' >> "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
+tr_read 3 "$TR_B" "$TR_C3"
+expect_eq "TR-4 with the person's grant of another pass, the third full reading registers (exit 0)" "0|1" "$RC|$(tr_proofs 3)"
+
 finish
