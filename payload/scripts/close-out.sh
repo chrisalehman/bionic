@@ -85,7 +85,7 @@ _co_refuse() {
   if [ -n "$CO_ORDINARY" ] && bionic_need refuse.sh refuse_ordinary_exit; then exit "$(refuse_ordinary_exit "$CO_ORDINARY" 2)"; fi
   exit 2
 }
-# _co_held <what holds the merge, in a few words> <sentence> -> _co_refuse <sentence>, the words the ask's title
+# _co_held <few words> <sentence> -> _co_refuse <sentence>, the words the ask's title
 _co_held() {
   CO_HOLD_SAYS="$1"
   _co_refuse "$2"

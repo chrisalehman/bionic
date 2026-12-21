@@ -578,7 +578,7 @@ poker_verb_reviews_part() {
 # (`reader <plan> pr`). Every refusal comes before anything is written: a version the plan does not name, an unproven
 # version, a failing review or an unread change exit 1; a refused summary exits 2. A request the log holds at this
 # head, branch and base exits 0; at a new head the branch is pushed and the request kept.
-# A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
+# A failed outward act exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
 # Its host calls are host_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
