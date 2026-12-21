@@ -801,12 +801,10 @@ OW_R="$(db_repo own-tests-deep)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 "a.sh, tests/fixtures/zz.sh, tests/sub/zz.test.sh" own
 expect_eq "OWN-9c a fixture, and a suite in a folder below tests/, are held as any other file (exit 1), both named" "1|yes" \
   "$DB_RC|$(own_has "$DB_OUT" "outside the plan's: tests/fixtures/zz.sh, tests/sub/zz.test.sh, so")"
-# An own row draws on the room the approval fixed: the landing's release check holds the tests to the release's count
-# plus the approved text's net, over by no more than its overrun rule, whatever rows were added or edits made since. The
-# door lands a check's `within` line and asks the raise on a `past` one (door-landing-3.test.sh §OVERRUN).
-# own_land_world <label> <overrun-tests: as approved> -> OW_R, OW_P, OW_REL: a release holding a code file and a suite,
-# a plan whose approved text is kept stating that rule and no tests growth, and T6 born on the orchestrator's own call
-# with tests-adds: 2000, a row the approved text lacks.
+# An own row draws on the room the approval fixed: the release check holds the tests to the approved net plus its
+# overrun rule, whatever was added or edited since; the door lands `within` and asks the raise on `past`.
+# own_land_world <label> <approved overrun-tests:> -> OW_R, OW_P, OW_REL: a release, a plan whose kept approved text
+# states that rule, and T6 born on its own call with tests-adds: 2000, which that text lacks.
 own_land_world() {
   OW_R="$(db_repo "$1")"; mkdir -p "$OW_R/lib" "$OW_R/tests"
   printf 'a() { :; }\n' > "$OW_R/lib/a.sh"; printf 'x\n' > "$OW_R/tests/a.test.sh"
@@ -817,31 +815,31 @@ own_land_world() {
     '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, T6") } { print } /^\| T5 \| 5 \|/ { print r }' "$OW_P" > "$OW_P.t" && mv "$OW_P.t" "$OW_P"
   db_cause "$OW_P" T6; db_ta "$DB_POKER" "$OW_R" T6 a.sh own
 }
-# own_land <n> -> OW_LAND: the release check's tests lines for a head whose tests are <n> characters over the release's.
+# own_land <n> -> OW_LAND: the release check's tests lines for a head <n> test characters over the release.
 own_land() {
   awk -v n="$1" 'BEGIN { for (; n > 0; n -= 100) { s = ""; for (i = 0; i < n && i < 100; i++) s = s ":"; print s } }' > "$OW_R/tests/big.test.sh"
   git -C "$OW_R" add tests && git -C "$OW_R" commit -qm "tests $1 over" && : > "$OW_R/.bionic/tmp/list"
   OW_LAND="$(cd "$OW_R" && env BIONIC_CHECK_PROJECT="$OW_R" BIONIC_CHECK_RELEASE="$OW_REL" BIONIC_CHECK_HEAD="$(git -C "$OW_R" rev-parse HEAD)" \
     bash "$REPO_ROOT/tests/lib/release-check.sh" "$OW_R/.bionic/tmp/list" 2>&1 | /usr/bin/grep -E '^(overrun: tests|test-size:|release-check: test-size:)')"
 }
+ow_n() { printf '%s\n' "$OW_LAND" | /usr/bin/grep -c "$@"; }  # <grep words> -> OW_LAND's lines matching
 own_land_world own-land-in 3000
 expect_eq "OWN-10 precondition: T6 is born on its own call (exit 0), and the kept approved text lacks it" "0|yes|T6	added" \
   "$DB_RC|$([ -n "$(own_ev "$OW_R" T6)" ] && echo yes)|$(bash -c '. "$1/owed.sh" && owed_plan_rows "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$OW_P" | /usr/bin/grep T6)"
 own_land 2000
-expect_eq "OWN-10b AC-7.1 an own row's landing 2000 over, inside the approved rule of 3000, is within it with no amended plan, and no line refuses it" \
-  "1|0" "$(printf '%s\n' "$OW_LAND" | /usr/bin/grep -cxF 'overrun: tests 2000/0 · within 3000')|$(printf '%s\n' "$OW_LAND" | /usr/bin/grep -c '^release-check: ')"
+expect_eq "OWN-10b AC-7.1 an own row landing 2000 over, inside the approved rule of 3000, is within it with no amended plan, and nothing refuses it" \
+  "1|0" "$(ow_n -xF 'overrun: tests 2000/0 · within 3000')|$(ow_n '^release-check: ')"
 own_land 4000
-expect_eq "OWN-10c …4000 over is past the rule, the check refusing it, so the door asks the person's raise" "1|1" \
-  "$(printf '%s\n' "$OW_LAND" | /usr/bin/grep -cxF 'overrun: tests 4000/0 · past 3000')|$(printf '%s\n' "$OW_LAND" | /usr/bin/grep -c '^release-check: test-size: ')"
+expect_eq "OWN-10c …4000 over is past the rule and refused, so the door asks the person's raise" "1|1" \
+  "$(ow_n -xF 'overrun: tests 4000/0 · past 3000')|$(ow_n '^release-check: test-size: ')"
 own_land_world own-land-edit 3000
 sed 's/^overrun-tests: 3000$/overrun-tests: 9000/' "$OW_P" > "$OW_P.t" && mv "$OW_P.t" "$OW_P"
 own_land 4000
-expect_eq "OWN-10d the room is fixed at the approval: the plan edited since to a rule of 9000, with T6's 2000 in it, still holds 4000 over past 3000" \
-  "1|1" "$(/usr/bin/grep -c '^overrun-tests: 9000$' "$OW_P")|$(printf '%s\n' "$OW_LAND" | /usr/bin/grep -cxF 'overrun: tests 4000/0 · past 3000')"
+expect_eq "OWN-10d the room is fixed at the approval: the plan edited since to 9000, T6's 2000 in it, still holds 4000 over past 3000" \
+  "1|1" "$(/usr/bin/grep -c '^overrun-tests: 9000$' "$OW_P")|$(ow_n -xF 'overrun: tests 4000/0 · past 3000')"
 own_land_world own-land-wide 9000
 own_land 4000
-expect_eq "OWN-10e control: approved at 9000, the same 4000 over is within it" "1" \
-  "$(printf '%s\n' "$OW_LAND" | /usr/bin/grep -cxF 'overrun: tests 4000/0 · within 9000')"
+expect_eq "OWN-10e control: approved at 9000, the same 4000 over is within it" "1" "$(ow_n -xF 'overrun: tests 4000/0 · within 9000')"
 
 section "§RETURNS — a fix names the fix it follows: unrelated fixes to one file are registered unasked, and a fault's second return is refused until its section states a cause and a remedy"
 # FIXTURE FIDELITY: §DEBT's plans, with T3, T4 and T6 born on lib/x.sh as `task-add --born` writes them; the section an
