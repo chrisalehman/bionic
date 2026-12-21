@@ -777,12 +777,12 @@ EOF
   poker_verb_task_findings() {
     local rec="$TA_FINDINGS" got n w t f at b mv born keep="" id ids="" again="task-add --findings $TA_FINDINGS"
     bionic_need units.sh units_born_findings || poker_unloaded units.sh "$again"
-    got="$(proof_findings "$(docs_root "$REPO_REAL")/$rec")" || { die "task-add refused — $(clean "$got"); nothing is written."; exit 1; }
+    got="$(proof_findings "$(docs_root "$REPO_REAL")/$rec")" || { die "task-add refused — $(clean "$got"); nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh task-add --findings <a review's record>"; exit 1; }
     TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
     born="$(units_born_findings "$TA_PLAN")" || poker_fold_unread "$again"
     for n in $(printf '%s\n' "$got" | cut -f1); do
       id="$rec#$n"
-      finding_read "$TA_PLAN" "$REPO_REAL" "$id" || { die "task-add refused — $FR_WHY; nothing is written."; exit 1; }
+      finding_read "$TA_PLAN" "$REPO_REAL" "$id" || { die "task-add refused — $FR_WHY; nothing is written, so run again: bash ${HOOK_DIR}/session-poker.sh $again"; exit 1; }
       mv="$(_proof_moved_to "$TA_PLAN" "$id")" || poker_fold_unread "$again"
       w="$(printf '%s\n' "$born" | awk -F'\t' -v f="$id" '$3 == f { print $1; exit }')"
       if [ -n "$w" ]; then w="born already, as $w"
