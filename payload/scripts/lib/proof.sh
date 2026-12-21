@@ -2627,7 +2627,7 @@ _facts_state_replay() {  # <exit, a newline, the print, \036, the words on stder
 }
 _facts_state_judge() {
   local plan="${1:-}" head="${2:-}" rigor scale owed tree droot="" pfx chains fact kind q role scope st rc=0
-  local x pt pr ph pe wt wr we wh fe fh fl pa wa cb ws fixed="" chk="" walked="|"
+  local x pt pr ph pe wt wr we wh fe fh fl pa wa cb ws fixed="" chk="" walked="|" ord="" ordr=""
   [ -f "$plan" ] || { printf 'facts_state: %s is not a plan file\n' "$plan" >&2; return 2; }
   bionic_need run.sh plan_frontmatter_get
   _proof_roots_load
@@ -2720,10 +2720,16 @@ PROOF_CHAIN
         if [ -z "$pt" ]; then st=absent
         elif [ "$pt" = fact ] && [ "$pr" = fail ]; then st="failing	$pe${pa:+	unconfirmed}"
         else
+          # Past a waiver the person's ordered landings owe nothing more; past a reading they are code it never saw.
+          x=""
+          if [ "$pt" = waiver ]; then
+            [ -n "$ordr" ] || { ord="$(_proof_ask "$plan" reader_q_ordered "$plan")" || { _facts_unread "$plan"; return; }; ordr=1; }
+            x="$ord"
+          fi
           case "$walked" in
             *"|$q@$ph=0|"*) st=covered ;;
             *"|$q@$ph=1|"*) st="uncovered	$ph..$head" ;;
-            *) if _facts_holds "$tree" "$pfx" "$ph" "$head" "$chk"; then st=covered; walked="$walked$q@$ph=0|"
+            *) if _facts_holds "$tree" "$pfx" "$ph" "$head" "$chk" "$x"; then st=covered; walked="$walked$q@$ph=0|"
                else st="uncovered	$ph..$head"; walked="$walked$q@$ph=1|"; fi ;;
           esac
         fi
@@ -2845,6 +2851,8 @@ PROOF_LATER
 # A reading is covered to its head and extended by each later first-parent commit whose basis holds:
 #   prose        every path it touched is on the prose list (lib/prose.sh `prose_path`); a commit touching nothing too
 #   release      every path is a release or prose path and a check stands for it, at its head or a later one that holds it
+#   ordered      the landing of a row the person ordered (lib/reader.sh `reader_q_ordered`), past a waiver of the question
+#                alone: the person waived the review and ordered the change, so it owes no reading they did not ask for
 #   owes         anything else, whatever kind its row declared, a fix's landing among them
 # A fix landed past a question's last reading is code that reading never saw, whichever reading or red run it answers,
 # so the question owes one more reading of the range from that head; one reading past the last fix covers them all.
@@ -2877,21 +2885,23 @@ PROOF_CHECKED
   return 1
 }
 
-# _facts_basis <commit> <prose> [<release>] -> `cover <commit> <basis>`, <release> 1 when each path is a release or
-# prose path and a check stands for the commit; 1 when it owes.
+# _facts_basis <commit> <prose> [<release>] [<ordered>] -> `cover <commit> <basis>`, <release> 1 when each path is a
+# release or prose path and a check stands for the commit, <ordered> 1 when it is an ordered landing; 1 when it owes.
 _facts_basis() {
   local b=owes
   if [ "$2" != 0 ]; then b=prose
   elif [ "${3:-0}" = 1 ]; then b=release
+  elif [ "${4:-0}" = 1 ]; then b=ordered
   fi
   printf 'cover %s %s\n' "$1" "$b"
   [ "$b" != owes ]
 }
 
-# _facts_walk <tree> <docs prefix> <last head> <head> [<release heads>] -> one basis line per first-parent commit past
-# <last head>; 0 when none owes; 1 when <last head> is off <head>'s history.
+# _facts_walk <tree> <docs prefix> <last head> <head> [<release heads>] [<ordered landings>] -> one basis line per
+# first-parent commit past <last head>; 0 when none owes; 1 when <last head> is off <head>'s history. An ordered landing
+# is a `<commit><TAB><row>` line, the commit in full as the landing wrote it.
 _facts_walk() {
-  local tree="$1" chk="${5:-}" lh hh k c prose rel rc=0
+  local tree="$1" chk="${5:-}" ord="${6:-}" lh hh k c prose rel od rc=0
   [ -n "$tree" ] || return 1
   lh="$(git -C "$tree" rev-parse --verify -q "$3^{commit}" 2>/dev/null)" || return 1
   hh="$(git -C "$tree" rev-parse --verify -q "$4^{commit}" 2>/dev/null)" || return 1
@@ -2900,7 +2910,8 @@ _facts_walk() {
   _proof_path_walk "$tree" "$lh" "$hh" || return 1
   while IFS='	' read -r k c prose rel; do
     [ "$rel" != 1 ] || _facts_checked "$tree" "$c" "$chk" || rel=0
-    [ -z "$c" ] || _facts_basis "$c" "$prose" "$rel" || rc=1
+    od=0; case $'\n'"$ord" in *$'\n'"$c"$'\t'*) od=1 ;; esac
+    [ -z "$c" ] || _facts_basis "$c" "$prose" "$rel" "$od" || rc=1
   done <<PROOF_DOCS_FILES
 $_PROOF_WALK
 PROOF_DOCS_FILES
