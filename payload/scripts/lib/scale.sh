@@ -51,7 +51,8 @@ scale_patrol() {
 }
 
 # A test type's tier (walls.sh `keys_for_tier`), the one map from the Test design's words; a bare tier is itself.
-SCALE_TEST_TIERS="static=T0 unit=T1 hermetic=T2 live=T3 human=T4"
+# `measure` is TM, a measured target: not a rung of the ladder, so no step judges it as one (walls.sh `matrix_measure_read`).
+SCALE_TEST_TIERS="static=T0 unit=T1 hermetic=T2 live=T3 human=T4 measure=TM"
 
 # scale_tier_awk -> the awk text of `tier_of(type)`, built from SCALE_TEST_TIERS so awk reads the map without a copy.
 scale_tier_awk() {
