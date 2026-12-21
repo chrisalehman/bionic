@@ -1335,8 +1335,7 @@ PF_PAIRS_LIST
   #
   # `finding-move <record>#<n> fixed <row>` says a row of `## Tasks` fixed it, and takes no words:
   #
-  # The finding reads fix until the row lands green, then fixed (`proof_fixed`); it counts against no fix-cap, and its
-  # owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=orchestrator session=<sid>`.
+  # The finding reads fix until the row lands green, then fixed (`proof_fixed`), and its owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=orchestrator session=<sid>`.
   poker_verb_finding_move() { poker_verb_held finding_move_lines finding-move; }
   # finding_stand [<field>] -> the newest place a move gave FM_ID, or that field of its fact; empty for none.
   finding_stand() {
@@ -1456,7 +1455,7 @@ FM_FINDING
     if [ -n "$FM_ROW" ]; then
       poker_owed_close "$PV_REPO" "$(finding_owed_key "$FM_ID")" "finding-move fixed $FM_ROW"
       [ "$FM_ROW_ST" != landed ] || say "finding-move — $(clean "$FM_ID") carried to $FM_ROW, which has landed: the carry is that row's fix, written as a move to fixed, and its ask is closed now."
-      say "finding-move — $(clean "$FM_ID") fixed by $FM_ROW, by $(clean "$FM_WHO"): its move is in the run's log. It reads fixed once $FM_ROW has landed green, and counts against no fix-cap."
+      say "finding-move — $(clean "$FM_ID") fixed by $FM_ROW, by $(clean "$FM_WHO"): its move is in the run's log. It reads fixed once $FM_ROW has landed green."
       exit 0
     fi
     say "finding-move — $(clean "$FM_ID") to $FM_TO, by $(clean "$FM_WHO"): its move is in the run's log ($(clean "$FM_EV"))."
