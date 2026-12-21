@@ -516,7 +516,7 @@ plan_override_faults() {
   h="$(plan_read_header "$1")" || return 1
   w="$(printf '%s\n' "$h" | awk '$0 ~ /^(regression|rigor)-override=/ { sub(/-override=.*/, ""); print }
     index($0, "design-interview=") == 1 && $0 != "design-interview=true" { print "design-interview" }')"
-  bionic_need plan.sh plan_step_document && d="$(plan_step_document "$o" 2)" && [ -n "$d" ] && [ "$d" != "$o" ] \
+  bionic_need run.sh _run_lines && bionic_need plan.sh plan_step_document && d="$(plan_step_document "$o" 2)" && [ -n "$d" ] && [ "$d" != "$o" ] \
     && plan_read_header "$d" design-waived >/dev/null && w="${w:+$w }design"
   [ -n "$w" ] || return 1
   ! bionic_need reader.sh reader_facts || ev="$(reader_facts "$o" 2>/dev/null | awk -F'|' "$_READER_AWK"'
