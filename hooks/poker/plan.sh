@@ -1569,7 +1569,7 @@ BRF_EOF
 
   # start: the row's words stand in the plan first; start takes every act after them, in order: the birth, by
   # task-add's path, so a refusal stops it; the brief, rendered under the name; the tree, by spawn-worktree.sh create
-  # --for the name, at the working head on wt/<wave n>-<id>. Then it prints the Agent call, one JSON object the
+  # --for the name, at the working head on wt/<epic n>-<wave n>-<id>. Then it prints the Agent call, one JSON object the
   # dispatch wall admits as printed, and last the task-list entry the row owes. A standing act is not taken again: a
   # logged birth is kept, and a linked worktree the row recorded is marked for the new name. Each act runs in a
   # subshell, since each verb exits. A row whose Files write no tracked path takes no tree.
@@ -1661,8 +1661,11 @@ BRF_EOF
           die "REFUSED — the plan's working branch (${ST_WB:-none named}) has no head in $PV_REPO, so the tree has no base; the brief stands. Name the branch in the plan's working-branch:, then start again."
           exit 1
         fi
+        # The branch is named by its epic, wave and task: wave numbers restart in each epic, so a branch an older epic's
+        # wave of the same number kept, with its commits, must not meet this start.
         ST_N="$(proof_plan_slug "$PV_PLAN")"; case "$ST_N" in wave-[0-9]*) ST_N="${ST_N#wave-}"; ST_N="${ST_N%%-*}" ;; esac
-        ST_BRANCH="wt/$ST_N-$ST_ID"
+        ST_E="$(plan_frontmatter_get "$PV_PLAN" epic)"; case "$ST_E" in epic-[0-9]*) ST_E="${ST_E#epic-}"; ST_E="${ST_E%%-*}-" ;; *) ST_E="" ;; esac
+        ST_BRANCH="wt/$ST_E$ST_N-$ST_ID"
         ST_OK="$(cd "$PV_REPO" && bash "$ST_SW" create "$ST_BASE" "$ST_BRANCH" --for "$ST_NAME" 2>&1)"
         ST_TREE="$(printf '%s\n' "$ST_OK" | awk "$_LINE_FIELDS_AWK"'/^spawn-worktree: OK / && (p = line_kv("path")) != "" { print p; exit }')"
       fi
