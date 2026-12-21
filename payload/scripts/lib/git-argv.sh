@@ -329,7 +329,8 @@ git_argv_segments() {
 }
 _git_argv_fed_segments() { GIT_ARGV_FED=1 GIT_ARGV_CMD="$1" awk "$GIT_ARGV_AWK"; }
 
-# The front programs, read by cmd-class.sh too: `<name> TAB <value options> TAB <host|time|exec|bg|env>`.
+# The front programs, read by cmd-class.sh too: `<name> TAB <value options> TAB <host|time|exec|bg|env|lock>`. A
+# lock program's first operand is its lock file, and flock's `-c <text>` after it is a shell's.
 GIT_ARGV_FRONT='command
 exec	-a
 nohup		bg
@@ -343,7 +344,9 @@ timeout	-s -k --signal --kill-after	time
 gtimeout	-s -k --signal --kill-after	time
 ssh	-o -p -i -l -F -L -R -D -b -c -e -m -O -Q -S -W -w -J -E -B -I	host
 find		exec
-env	-u -P -C -S -L -U -a --chdir --split-string --unset --argv0	env'
+env	-u -P -C -S -L -U -a --chdir --split-string --unset --argv0	env
+lockf	-t	lock
+flock	-w -E --wait --timeout --conflict-exit-code	lock'
 
 # _git_argv_skip <segment-line> -> GIT_ARGV_REST from the real argv[0]; GIT_ARGV_ENV_CHDIR, _ENV_SPLIT, _SSH and _XI,
 # the word xargs puts its input in, or US under xargs with none; _RAN, the last front program it took off.
@@ -440,6 +443,7 @@ _git_argv_skip() {
     done
     case "$_r" in
       host) [ $# -eq 0 ] || { shift; GIT_ARGV_SSH=1; } ;;
+      lock) [ $# -eq 0 ] || shift; case "${1:-}" in -c|--command) set -- sh "$@" ;; esac ;;
       time) case "${1:-}" in [0-9]*) shift ;; esac ;;
     esac
   done

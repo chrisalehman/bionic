@@ -371,6 +371,49 @@ expect_eq "MK5 AC-18.2 a writer's run of the same suite is allowed and wrapped (
 expect_eq "MK5b …and carries no mark, and files none" "|2" "$(mk_nonce)|$(mk_marks)"
 EXTRA_ENV=""
 
+section "DECLARED — a project's declared test command is a suite, and a lock program in front is taken off"
+# fails-when: the declared command, bare or behind lockf or flock, runs unwrapped and asks the gate nothing; bionic's
+# runner behind lockf is not read as a suite; another command of the project is wrapped; or a project that declares
+# nothing reads the command as a suite.
+RDD=$(mk_repo declared)
+printf 'test-command: node scripts/run-tests.mjs\ntest-files: tests/*.test.mjs\n' > "$RDD/.bionic/config.yaml"
+dispatched "$RDD" "$ACTOR" name=w-decl files=scripts/a.mjs
+DD_BIN="$SANDBOX/dd-bin"; DD_LOCK="$SANDBOX/dd.lock"; DD_RUN='node scripts/run-tests.mjs second tests/a.test.mjs'
+mkdir -p "$DD_BIN"
+for dd_p in node lockf flock; do printf '#!/bin/sh\nexit 0\n' > "$DD_BIN/$dd_p"; chmod +x "$DD_BIN/$dd_p"; done
+# dd_requests <store name> <wrapped command> -> how many requests running it files in that store, on an idle machine.
+dd_requests() {
+  local gd="$SANDBOX/dd-gate-$1"
+  shift
+  ( cd "$RDD" && env -u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT PATH="$DD_BIN:$PATH" HOME="$FAKE_HOME" \
+      CLAUDE_CODE_SESSION_ID="$SID" BIONIC_GATE_DIR="$gd" BIONIC_GATE_POLL=0.1 BIONIC_PROBE_CORES=8 \
+      BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_FREE_PCT=90 BIONIC_PROBE_FREE_MB=7372 \
+      BIONIC_PROBE_BUSY_CORES=0 BIONIC_PROBE_BUSY_CORES_5M=0 BIONIC_PROBE_LOAD_1M=0 BIONIC_PROBE_SWAP_PCT=0 \
+      BIONIC_PRESSURE_RING="$gd.ring" bash -c "$1" ) >/dev/null 2>&1
+  find "$gd/requests" -type f -name '[0-9]*' 2>/dev/null | wc -l | tr -d ' '
+}
+DD_N=0
+for dd_c in "$DD_RUN" "lockf -k -t 5 $DD_LOCK $DD_RUN" "flock -w 5 $DD_LOCK $DD_RUN" "flock -w 5 $DD_LOCK -c '$DD_RUN'"; do
+  guarded "$RDD" "$dd_c"
+  expect_eq "DD1 the declared command [$dd_c] runs" "0" "$ST"
+  expect_contains "DD1 …wrapped by the shim" "booked.sh" "$WRAP"
+  DD_N=$((DD_N + 1))
+  expect_eq "DD1 …and the wrap, run, files one request with the gate" "1" "$(dd_requests "$DD_N" "$WRAP")"
+done
+guarded "$RDD" 'node scripts/other.mjs'
+expect_eq "DD2 another node command of the same project runs" "0" "$ST"
+expect_empty "DD2 …as typed, asking the gate nothing" "$OUT$ERR$WRAP"
+RDN=$(mk_repo undeclared)
+dispatched "$RDN" "$ACTOR" name=w-undecl files=scripts/a.mjs
+guarded "$RDN" 'tests/run.sh --only gamma.test.sh'
+expect_contains "DD3 in a project that declares nothing bionic's runner is wrapped" "--suites gamma.test.sh " "$WRAP"
+guarded "$RDN" "$DD_RUN"
+expect_eq "DD3 …and the same node command runs as typed" "0|" "$ST|$OUT$ERR$WRAP"
+guarded "$RDN" "lockf -k $DD_LOCK tests/run.sh --only gamma.test.sh"
+expect_contains "DD4 bionic's runner behind lockf reads as a suite and is wrapped" "--suites gamma.test.sh " "$WRAP"
+guarded "$RDN" "lockf -t 5 $DD_LOCK bash tests/run.sh"
+expect_eq "DD4 …and naming no file behind lockf is refused as the whole suite" "2|$ANY_LINE" "$ST|${ERR%%$'\n'*}"
+
 section "ONE-CALL-WORDS — every page a writer reads puts several suites in one call"
 # fails-when: a source block, a role page or the delivered context page tells a writer one suite a call.
 OC_FORM='tests/run.sh --only a.test.sh b.test.sh'
