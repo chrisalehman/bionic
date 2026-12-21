@@ -49,7 +49,7 @@ Governs non-trivial engineering work. Every run declares a triple — `<intent> 
 
 ## Load-time announcement
 
-First user-facing action: run `bash <plugin-root>/scripts/card.sh opening [<rigor> [<intent> <scale>]]` with as much of the triple as you know, and show its print first, unaltered: the version line, the engaged line (`build · double rigor · wave`), the rigor line.
+First user-facing action: say the line `bash <plugin-root>/scripts/version.sh` prints first, then the triple in one sentence, as much of it as you know ("a build at double rigor, at wave scale").
 
 Triple not yet declared → say so and list the axes. Invoked as `help` → render the axis tables and stop.
 
@@ -166,7 +166,7 @@ Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `inten
 
 Committing is a cross-cutting rhythm (~once per step), not a numbered step; the SHA lives in git.
 
-**Engagement:** a clean run has five human stops: the configuration, requirements, design and plan cards, then the release, one prompt: `release <version>`. Steps 4–9 are unattended. Before Step 4, read "Whose call it is" in `skills/decision/SKILL.md`: it says what an unattended run may do.
+**Engagement:** a clean run has five human stops: the configuration, requirements, design and plan, each put by `session-poker.sh put`, then the release, one prompt: `release <version>`. Steps 4–9 are unattended. Before Step 4, read "Whose call it is" in `skills/decision/SKILL.md`: it says what an unattended run may do.
 
 **Per-intent deltas.** `bugfix`: Step 4's failing test is the repro. `refactor`: the Step-2 spec is "behavior preserved"; a new acceptance criterion means reclassify as `build`. `tune`: Step 1 routes to the domain skill (`impeccable` for UX, `security-and-hardening`, `performance-optimization`) and Step 5 is the baseline→target→re-measure loop. `spike`: no plan file. `incident-response`: Step 1 compresses to triage, and triage asks first whether service can be restored NOW — if a revert restores it, revert and verify before debugging; Step 7 is an RCA (summary, timeline, root cause, contributing factors, the fix, prevention with commit links, monitoring-gap analysis); Step 9 is deploy with rollback → monitor ≥1 cycle → close the monitoring gap or prove there is none.
 
