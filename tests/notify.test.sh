@@ -947,8 +947,8 @@ expect_eq "AS2a …and the record holds what the prompt states" "release: approv
 expect_eq "AS2b …while the first keeps its bare answers" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
 expect_eq "AS3 a name already taken falls back to the whole key" "waive:release: approved;waive" \
   "$(an_open "$RA" --answers 'approved; waive ;approved' waive:release 'waiver: release' 'Waive it?' | cut -d'|' -f1)"
-expect_eq "AS4 an open ask opened again with its words keeps its record and says it" "release: approved|$AN_R" \
-  "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"
+expect_eq "AS4 an open ask opened again with its words keeps its record and its one round, and says it" "release: approved|$AN_R|1" \
+  "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')|$(nt_owed "$RA" owed_rounds approve:release | /usr/bin/grep -c .)"
 nt_owed "$RA" owed_open approve:old 'approval: old' 'Approve old?' >/dev/null
 expect_eq "AS5 an ask opened with no answers keeps its prompt as given" "Approve old?" "$(an_kv "$RA" approve:old prompt)"
 expect_eq "AS5a …and holds no answers field" "" "$(an_kv "$RA" approve:old answers)"
