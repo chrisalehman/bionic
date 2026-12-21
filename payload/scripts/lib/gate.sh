@@ -101,19 +101,17 @@ gate_width() {
 }
 
 _gate_lock() {  # rc 0 holding $_GD/lock; rc 1 past its bound
-  local lk="$_GD/lock" n="${BIONIC_GATE_LOCK_TRIES:-500}" cs=2 spent=0 was=- at=''
+  local lk="$_GD/lock" n="${BIONIC_GATE_LOCK_TRIES:-500}" i=0 was=- at=''
   case "$n" in ''|0|*[!0-9]*) n=500 ;; esac
   _GATE_ME=""; ! bionic_need root.sh bionic_id || ! bionic_id || _GATE_ME="${BIONIC_ID%%.*}"
   while ! _slots_claim "$lk" "$_GATE_ME"; do
-    [ "$spent" -lt $((n * 2)) ] || return 1
+    i=$((i + 1)); [ "$i" -lt "$n" ] || return 1
     _slots_pid_read "$lk"
     if [ "$_SLOTS_PID" != "$was" ] || [ "$SECONDS" != "$at" ]; then
       was="$_SLOTS_PID" at="$SECONDS"
       if _gate_stale "$lk" && _gate_steal "$lk"; then continue; fi
     fi
-    sleep "0.$((cs / 10))$((cs % 10))"
-    spent=$((spent + cs))
-    [ "$cs" -ge 20 ] || { cs=$((cs * 2)); [ "$cs" -le 20 ] || cs=20; }
+    sleep 0.02
   done
 }
 
