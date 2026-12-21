@@ -866,7 +866,7 @@ RC3="$(nk_world nt-changed-two "| T6 | 4 | build | waits on the release too | im
 poke_pressure "$RC3" 8192 1.0 tick
 expect_eq "CH3 precondition: the tick prints a WAIT on the release approval for T4 and for T6" "2" \
   "$(s47_lines WAIT | /usr/bin/grep -c ' — approval:release$')"
-nt_stop "$RC3"; poke_pressure "$RC3" 8192 1.0 tick; nt_stop "$RC3"
+nt_pass "$RC3"; poke_pressure "$RC3" 8192 1.0 tick; nt_pass "$RC3"
 expect_eq "CH3.a two tasks waiting on one approval: one round, sent once over two passes" "1|1" \
   "$(nt_owed "$RC3" owed_rounds approve:release | /usr/bin/grep -c .)|$(nt_calls)"
 # A budget ask names the counts at the landing; the sum is its kind, its task and the raise it proposes.
