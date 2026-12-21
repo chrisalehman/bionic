@@ -1230,7 +1230,7 @@ EOF
     fi
     if [ "$DG_RC" = 0 ]; then
       poker_loop_ask "$PV_PLAN" "$PV_REPO" diagnose
-      die "REFUSED — $POKER_LOOP_SAID Nothing was written."
+      die "REFUSED — $POKER_LOOP_SAID Nothing was written. needs: the person — their grant of passes or the waiver."
       exit 1
     elif [ -n "$UNITS_LOOP_FULL" ]; then
       die "REFUSED — the passes of $DG_Q are full: $UNITS_LOOP_N diagnoses, the cap of $UNITS_LOOP_CAP. Nothing was written. The fixes of ${UNITS_DIAG%%$'\t'*} go ahead: bash ${HOOK_DIR}/session-poker.sh task-add --findings <record>; if the next reading fails, the person is asked."
