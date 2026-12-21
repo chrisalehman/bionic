@@ -593,7 +593,7 @@ owed_unsent() {
 # caller never sends twice; a failed send unmarks it and stops. No channel: the store is not read.
 owed_send() { _owed_push "${1:-}" ""; }
 
-# A held ask is resent at `repeat_gap`'s gaps of `notify-repeat:`; held OWED_HIGH_AFTER seconds it goes high,
+# A held ask is resent at the `repeat_gap` of `notify-repeat:`; held OWED_HIGH_AFTER seconds it goes high,
 # OWED_URGENT_AFTER urgent.
 OWED_REPEAT_FIRST=1800
 OWED_REPEAT_MAX=14400
