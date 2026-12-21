@@ -45,7 +45,7 @@ config_value() {
 }
 
 landing_command() { config_value "$1" landing-command ""; }   # <root> -> what a landing runs, or empty
-landing_fail() { config_value "$1" landing-fail ""; }   # <root> -> the ERE of its failure line, or empty for `FAIL: `
+landing_fail() { config_value "$1" landing-fail ""; }
 
 # pr_template <root> -> the pr-template: file, ~/ read from home; empty if unnamed
 pr_template() {
