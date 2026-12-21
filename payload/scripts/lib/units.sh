@@ -2473,27 +2473,46 @@ units_fix_forecast() {
   printf '%s' "$v"
 }
 
-# units_growth <plan> [<its units_rows>] -> `<id>\t<planned|added>\t<cause>` per row; rc 1 when no rows read. Added:
-# a row the kept approved text lacks (`owed_plan_rows`), else one whose first born event has a reason (a bare one is
-# start's birth of a planned row). Its cause: a regression's suite, else its section's `cause:`.
+# units_growth <plan> [<its units_rows>] -> `<id>\t<planned|added>\t<cause>\t<class>` per row; rc 1 when no rows read.
+# Added: unlike the kept approved text, named by an approved amendment, or born with a reason (start's bare birth is a
+# planned row's). Cause: a regression's suite, else the section's `cause:`. Class, the first that holds: review (born
+# of a finding, or a finding moved to fixed names it), break (a regression traced to its merge: landing@, break@),
+# red-run (other regressions), own (born own), ruled (an amendment added it), own.
 units_growth() {
-  local plan="${1:-}" rows born kept="" added=""
+  local plan="${1:-}" rows born kept="" added="" amend="" moved=""
   [ -n "$plan" ] && [ -r "$plan" ] || return 1
   rows="${2:-}"; [ -n "$rows" ] || rows="$(units_rows "$plan" 2>/dev/null)" || return 1
-  born="$(_units_born_firsts "$plan")" || return 1
+  born="$(_units_born_facts "$plan")" || return 1
   if bionic_need owed.sh owed_plan_rows && added="$(owed_plan_rows "$plan" 2>/dev/null)"; then kept=1; fi
-  printf '%s\n\034\n%s\n\034\n%s\n\034\n' "$rows" "$born" "$added" | awk -F'\t' -v kept="$kept" "$_PLAN_READ_FENCE$_PLAN_READ_SECTION"'
+  # Cancelled amendments too: each cancels the one before.
+  ! bionic_need line.sh line_record || ! bionic_need reader.sh reader_kinds \
+    || amend="$(reader_kinds "$(line_record "$plan")" approval 'line_kv("via") == "amend" { n = split(line_kv("added"), a, ","); for (i = 1; i <= n; i++) print a[i] }' 2>/dev/null)"
+  ! bionic_need proof.sh _proof_moved_fixed || moved="$(_proof_moved_fixed "$plan" 2>/dev/null)"
+  printf '%s\n\034\n%s\n\034\n%s\n\034\n%s\n\034\n%s\n\034\n' "$rows" "$born" "$added" "$amend" "$moved" \
+    | awk -F'\t' -v kept="$kept" "$_PLAN_READ_FENCE$_PLAN_READ_SECTION"'
     FILENAME == "-" && $0 == "\034" { part++; next }
     FILENAME == "-" && part == 0 { if ($1 != "" && !($1 in seen)) { seen[$1] = 1; ord[++n] = $1 }; next }
-    FILENAME == "-" && part == 1 { if ($1 != "") why[$1] = $2; next }
-    FILENAME == "-" { if (part == 2 && $2 == "added") add[$1] = 1; next }
+    FILENAME == "-" && part == 1 { if ($1 != "") { why[$1] = $2; of[$1] = $3 }; next }
+    FILENAME == "-" { if (part == 2 && $2 == "added" && kept) add[$1] = 1; else if (part == 3 && $1 != "") am[$1] = 1
+      else if (part == 4 && $1 != "") fix[$1] = 1; next }
     { sub(/\r$/, ""); f = fenced($0) }
     !f && /^#+[ \t]/ { h = heading($0); on = (h in seen) && !(h in read); if (on) read[h] = 1; cur = h; next }
     on && !(cur in cause) && index($0, "cause:") == 1 { v = substr($0, 7); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/\t/, " ", v); cause[cur] = v }
-    END { for (i = 1; i <= n; i++) { id = ord[i]
-      a = kept ? (id in add) : (id in why && why[id] != "")
-      c = (why[id] ~ /^regression /) ? why[id] : cause[id]
-      if (a) printf "%s\tadded\t%s\n", id, c; else printf "%s\tplanned\t\n", id } }' - "$plan"
+    END { for (i = 1; i <= n; i++) { id = ord[i]; w = why[id]
+      if (!((id in add) || (id in am) || w != "")) { printf "%s\tplanned\t\t\n", id; continue }
+      k = (w ~ /^review / || (id in fix)) ? "review" : (w ~ /^regression /) ? (of[id] ~ /^(break|landing)@/ ? "break" : "red-run") \
+        : (w != "own" && (id in am)) ? "ruled" : "own"
+      printf "%s\tadded\t%s\t%s\n", id, (w ~ /^regression /) ? w : cause[id], k } }' - "$plan"
+}
+
+# units_growth_said < `units_growth` -> one line of the tasks planned, now and added by class; then `<id> · <cause>`
+# per own task, the cause up to its first ` · `.
+units_growth_said() {
+  awk -F'\t' '
+    NF < 2 { next } { n++ } $2 == "planned" { p++; next } { c[$4]++ }
+    $4 == "own" { v = $3; sub(/ · .*/, "", v); o = o $1 " · " (v == "" ? "no cause recorded" : v) "\n" }
+    END { printf "%d planned, %d now; added: %d for a review finding, %d for a red whole run, %d for a break a merge let through, %d for a design change the person ruled, %d on the orchestrator'"'"'s own call\n%s",
+      p, n, c["review"], c["red-run"], c["break"], c["ruled"], c["own"], o }'
 }
 
 _units_born_firsts() { _units_born_derive _units_born_firsts "${1:-}" _units_born_firsts_made; }

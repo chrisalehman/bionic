@@ -218,7 +218,8 @@ rm -f "$FC_REC/hand-acts.md"
 
 section "§OWN-ROWS: a row added by hand is a task the orchestrator added, on the card's calls and the sheet alike, and a review-born one is not"
 # fails-when: a hand-added row is not counted, the card's so-far line lists the rows again, the sheet's line drops them,
-# or a review-born row counts.
+# a review-born row counts, a row tied to a finding after its birth counts as own, or an own row with no cause is
+# skipped.
 ow_edit() {
   bash -c '. "$1/seal.sh" && _seal_place "$2" && mkdir -p "$_SEAL_HOME" && cp "$2" "${_SEAL_FILE%.seal}.approved"' _ "$FC_LIB" "$1" || return 1
   fc_inplace "$1" awk '/^\| T3 \|/ { print; for (i = 4; i <= 6; i++) printf "| T%d | 4 | build | row | — | 30 | REQ-1 | lib/x.sh | — |\n", i; next } { print }'
@@ -234,6 +235,25 @@ expect_eq "OW-1 T4 hand-added, T5 born own, T6 born of a review: the card's call
 expect_eq "OW-2 the sheet lists the two rows on its so-far line, and the card's so-far line does not" "yes|" \
   "$(fc_has "$OW_SHEET" " · 2 rows made on the orchestrator's own call: T4, T5")|$(fc_has "$OW_CARD" "own call")"
 expect_eq "OW-3 T6 is counted on neither" "|0" "$(fc_has "$OW_SHEET" T6)|$(fc_calls born | gc '^T6')"
+ow_edit8() {  # <page> -> ow_edit's page with T7 and T8 too, T8's section stating its cause
+  ow_edit "$1" && fc_inplace "$1" awk '{ print } /^\| T6 \|/ { for (i = 7; i <= 8; i++) printf "| T%d | 4 | build | row | — | 30 | REQ-1 | lib/x.sh | — |\n", i }' \
+    && printf '\n## T8 — row\n\ncause: the reader drops a row · belongs: lib/x.sh\n' >> "$1"
+}
+fc_plan "$FC_GOOD
+run/v1|ev=born|row=T5|reason=own|at=2026-10-12T10:40:00Z
+run/v1|ev=born|row=T6|reason=review S1 on|finding=record/wave-x/adversarial.md#2|at=2026-10-12T10:41:00Z
+run/v1|ev=born|row=T7|reason=own|at=2026-10-12T10:42:00Z
+run/v1|ev=finding|ref=$FC_FID|to=fixed|row=T7|by=orchestrator|at=2026-10-12T12:30:00Z
+run/v1|ev=born|row=T8|reason=own|at=2026-10-12T10:44:00Z" "" ow_edit8
+fc_page; OW_SHEET="$(fc_in "$POKER" sitrep "$PFC" 2>/dev/null)"
+OW_BORN="$(fc_calls born | paste -sd'|' -)"
+expect_eq "OW-4 precondition: the card renders, and the sheet counts eight tasks, three of them planned" "0|yes" \
+  "$FC_RC|$(fc_has "$OW_SHEET" 'work.by-cause: 3 planned, 8 now; ')"
+expect_eq "OW-5 AC-16.2 T7, born on its own call and then the fix a finding was moved to, counts under review on the sheet and is listed as own on neither" \
+  "yes|yes|" \
+  "$(fc_has "$OW_SHEET" "work.by-cause: 3 planned, 8 now; added: 2 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 0 for a design change the person ruled, 3 on the orchestrator's own call — ")|$(fc_has "$OW_SHEET" " · 3 rows made on the orchestrator's own call: T4, T5, T8")|$(fc_has "$OW_BORN" T7)"
+expect_eq "OW-6 AC-7.2 the release facts list each own task with its cause: T8's its section states, T4's and T5's that none is recorded" "1|1|1" \
+  "$(fc_calls born | gc -x 'T8, born on its own call — because the reader drops a row · adds 30 min')|$(fc_calls born | gc -x 'T5, born on its own call — no reason recorded · adds 30 min')|$(fc_calls born | gc -x 'T4, added to the plan after its approval — no reason recorded · adds 30 min')"
 
 section "§SCREEN: over 70 landings, 200 hand acts in two kinds and 50 criteria all discharged, the card is at most 100 lines"
 # fails-when: the Tests block draws one line per landing again, or the landings line keeps each landing's suite list.

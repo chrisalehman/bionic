@@ -814,17 +814,17 @@ $(for f in "$2"/.bionic/tmp/roster-*.state; do [ -f "$f" ] && [ ! -L "$f" ] || c
 SITREP_LAUNCHES
 }
 
-# sitrep_work <plan> <rec> <root> <units_rows output> <now> <sitrep_launches output> -> one
-# tab-separated line, sized minutes (size cells) and own minutes (launch to landing), whole minutes:
-#   1-2 planned (the rows `units_growth` reads planned) · 3-4 added · 5-6 dropped · 7-8 landed · 9 live (not dropped)
-#   10-11 left · 12-14 task-time (landed with launch and landing: count, own, sized) · 15 landed with no launch
-#   16-17 width, tasks at once over the minutes any ran: median, minute-weighted, and peak, `-` with no launch
-#   18-20 build-time, 12-14 over build rows alone
+# sitrep_work <plan> <rec> <root> <units_rows output> <now> <sitrep_launches output> -> one tab-separated line, whole
+# minutes sized (size cells) and own (launch to landing): 1-2 planned (`units_growth`) · 3-4 added · 5-6 dropped
+# · 7-8 landed · 9 live · 10-11 left · 12-14 task-time (landed with launch and landing: count, own, sized) · 15 landed
+# with no launch · 16-17 width, tasks at once: median by minute and peak, `-` with no launch · 18-20 build-time, 12-14
+# for build rows · 21 `units_growth_said`'s line
 sitrep_work() {
-  local plan="$1" rec="$2" root="$3" rows="$4" now="$5"
+  local plan="$1" rec="$2" root="$3" rows="$4" now="$5" g=""
   _sitrep_reader || return 0
-  # Each part follows a \034 line naming it, so one awk reads them all: the rows, the growth, the launches, the landings.
-  { printf '\034U\n%s\n\034G\n' "$rows"; ! bionic_need units.sh units_growth || units_growth "$plan" "$rows" 2>/dev/null
+  ! bionic_need units.sh units_growth || g="$(units_growth "$plan" "$rows" 2>/dev/null)"
+  # Each part follows a \034 line naming it, so one awk reads them all.
+  { printf '\034U\n%s\n\034G\n%s\n' "$rows" "$g"
     printf '\034N\n%s\n\034L\n' "$6"
     sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print line_kv("row") "\t" line_kv("at") }'
   } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK$_PLAN_MINUTES_AWK"'
@@ -866,9 +866,10 @@ sitrep_work() {
       }
       med = "-"
       if (run > 0) { acc = 0; for (c = 1; c <= peak; c++) { acc += w[c]; if (acc * 2 >= run) { med = c; break } } }
-      printf "%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%d\t%d\t%d\n", pn, pm, an, am, dn, dm, ln, lm, live, fn, fm,
+      printf "%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%d\t%d\t%d\t", pn, pm, an, am, dn, dm, ln, lm, live, fn, fm,
         tn, to + 0.5, ts, nolaunch, med, (run > 0) ? peak : "-", bn, bo + 0.5, bs
     }'
+  ! declare -F units_growth_said >/dev/null || printf '%s\n' "$g" | units_growth_said | head -n 1
 }
 
 # sitrep_ledger_times <ledger> -> `<D<n>><TAB><put epoch><TAB><ruling epoch or ->` per decision put: its first put
@@ -1389,7 +1390,7 @@ SITREP_SIT
   [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; }
   launches="$(sitrep_launches "$plan" "$root")"
   wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches")"
-  IFS='	' read -r pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs <<< "$wk"
+  IFS='	' read -r pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs SG_W_CAUSES <<< "$wk"
   SG_W_PLANNED="$pn $(english_noun "$pn" task tasks), $pm min"
   SG_W_ADDED="$an $(english_noun "$an" task tasks), $am min"
   SG_W_DROPPED="$dn $(english_noun "$dn" task tasks), $dm min"
@@ -1601,26 +1602,12 @@ $SG_ASKS
 SITREP_SHEET_ASKS
 }
 
-# sitrep_own_rows <plan> [<plan rows>] -> `<row>\t<added|own>` a line: rows added since the approval, none of a review
-# or regression, then other own-born rows.
-sitrep_own_rows() {
-  local ad
-  if [ $# -ge 2 ]; then ad="$2"; else ad="$(owed_plan_rows "$1" 2>/dev/null)"; fi
-  sitrep_facts "$1" born | AD="$ad" awk -F'|' "$_READER_AWK"'
-    line_kv("row") != "" && line_kv("reason") != "" && !(line_kv("row") in W) { W[line_kv("row")] = line_kv("reason")
-      if (line_kv("reason") == "own") ord[++m] = line_kv("row") }
-    END { k = split(ENVIRON["AD"], A, "\n")
-      for (i = 1; i <= k; i++) { split(A[i], f, "\t"); r = f[1]
-        if (f[2] == "added" && r != "" && W[r] !~ /^(review|regression)/ && !s[r]++) print r "\t" (W[r] == "own" ? "own" : "added") }
-      for (i = 1; i <= m; i++) if (!s[ord[i]]++) print ord[i] "\town" }'
-}
-
-# sitrep_so_far <plan> [<plan rows> [--no-rows]] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then those
-# rows unless --no-rows.
+# sitrep_so_far <plan> [--no-rows] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the own tasks
+# unless --no-rows.
 sitrep_so_far() {
   local h a o="" l n=0
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2
-  [ "${3:-}" = --no-rows ] || o="$(sitrep_own_rows "$@" | awk -F'\t' 'NF { l = l (c++ ? ", " : "") $1 } END { if (c) printf "%d\t%s", c, l }')"
+  [ "${2:-}" = --no-rows ] || ! bionic_need units.sh units_growth || o="$(units_growth "$1" 2>/dev/null | awk -F'\t' '$4 == "own" { l = l (c++ ? ", " : "") $1 } END { if (c) printf "%d\t%s", c, l }')"
   h="$(printf '%s\n' "$h" | awk -F'|' "$_READER_AWK"'NF && !(ev() == "hand" && line_kv("what") ~ '"$READER_LATE"') { n++ }
     END { print n + 0 }')"
   while IFS= read -r l; do [ -z "$l" ] || n=$((n + 1)); done <<< "$a"; a="$n"
@@ -1649,6 +1636,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   sitrep_m clock.elapsed-share "$SG_C_SHARE" "the forecast used so far by the wall clock, waiting on you included" "% of clock.forecast" "source: clock.elapsed over the forecast's hours"
   sitrep_m work.planned "$SG_W_PLANNED" "the tasks in the plan at the approval" "count, sized minutes" "source: the Tasks rows whose own line names no joining after the approval"
   sitrep_m work.added "$SG_W_ADDED" "the tasks added since the approval" "count, sized minutes" "source: the Tasks rows whose own line says task-add added them, or a split made them, after the approval"
+  sitrep_m work.by-cause "$SG_W_CAUSES" "the tasks planned, the tasks now and each task added since the approval under its cause" "count" "source: the Tasks rows; each row's birth, the findings moved to it and the plan's amendments in the run's log"
   sitrep_m work.dropped "$SG_W_DROPPED" "the tasks dropped" "count, sized minutes" "source: the rows with status dropped"
   sitrep_m work.landed "$SG_W_LANDED" "the tasks landed" "count, sized minutes of the live work's sized minutes, % of them" "source: the rows with status landed"
   sitrep_m work.left "$SG_W_LEFT" "the tasks neither landed nor dropped" "count, sized minutes" "source: the remaining rows"
