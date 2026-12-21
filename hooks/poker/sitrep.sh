@@ -1520,14 +1520,14 @@ SITREP_RUNNING
   bionic_need line.sh line_standing_open && SG_T_STANDING="$(line_standing_open "$(line_record "$plan")" 2>/dev/null | while IFS=$'\t' read -r s h _; do [ -z "$s" ] || line_open_said standing "$s" "$h"; done)"
   nsu="$(for k in "$root"/tests/*.test.sh; do [ -f "$k" ] && printf '%s\n' "$k"; done | awk 'END { print NR }')"
   SG_T_TOTAL="$nsu"; [ "$nsu" -gt 0 ] || SG_T_TOTAL="-"
-  # the whole run from lib/proof.sh `proof_whole_text`, as the release card draws it
+  # the whole run from lib/proof.sh `proof_whole_text`
   if [ "$(plan_regression "$plan" 2>/dev/null)" = no ]; then SG_T_WHOLE="not run (regression: no, Step 0)"
   else
     bionic_need proof.sh proof_whole_text
     SG_T_WHOLE="$(proof_whole_text "$plan" "$root" 2>/dev/null)"
     case "$SG_T_WHOLE" in none) SG_T_WHOLE="not run yet" ;; '') SG_T_WHOLE="unverified" ;; esac
   fi
-  # the newest version, the newest proven one and the follower's state, from lib/follow.sh `follow_said`
+  # the follower's line, from lib/follow.sh `follow_said`
   SG_T_VERSIONS=""; ! bionic_need follow.sh follow_said || SG_T_VERSIONS="$(follow_said "$plan" "$root" 2>/dev/null)"
   [ -n "$SG_T_VERSIONS" ] || SG_T_VERSIONS="unverified"
   if bionic_need run.sh plan_regression_clause; then SG_T_SCHEDULE="$(plan_regression_clause "$(plan_regression_at "$plan")" "$root")"
