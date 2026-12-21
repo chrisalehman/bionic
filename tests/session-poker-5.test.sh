@@ -264,7 +264,7 @@ expect_eq "GR-0 a decision's ask states its option numbers, each once" "1;2" "$(
 expect_eq "GR-0b with no option, the rule is the usage error (exit 2): nothing ruled, the ask open" "0|2|0|0|1" \
   "$(gr_rule D1)|$(grep -c '|d=D1|verb=ruled|' "$LG")|$(gr_answers D1 | grep -c .)"
 expect_eq "GR-1 option 1 rules D1 and writes the approval by the person, the option its word, the put's text its grant, via D1, which the room reads, both asks closed" "0|0|1|1|1|1|22000 $GIT_AUTHOR_NAME|1|0|1" \
-  "$(gr_rule D1 --option 1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=1|grant=22,000|n=22000|via=D1|" "$LG")|$(bash "$SP_SCR/card.sh" size-room "$PG")|$GR_ASK|$(gr_ask)|$(grep -c '|ev=ask|key=decide:D1|reply=' "$LG")"
+  "$(gr_rule D1 --option 1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=1|grant=22,000|n=22000|via=D1|" "$LG")|$(bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_size_room "$2"' _ "$SP_SCR/lib" "$PG")|$GR_ASK|$(gr_ask)|$(grep -c '|ev=ask|key=decide:D1|reply=' "$LG")"
 gr_put D2; expect_eq "GR-2 option 2 rules D2 and grants nothing" "0|0|0|1" "$(gr_rule D2 --option 2)|$(grep -c '|d=D2|verb=ruled|said=2|' "$LG")"
 gr_put D6 '2=merge:go'; gr_put D7 '1=merge:go'
 expect_eq "GR-6 D7, put while D6 holds 1 and 2, states each answer once, with its name" "D7: 1;D7: 2" "$(gr_answers D7)"
@@ -277,17 +277,17 @@ R7="$(make_repo room)"; P7="$(s34_plan "$R7" 4)"; L7="$(run_log "$P7")"
 sed -e 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' -e 's/^intent: bugfix$/&\
 working-branch: wave\/01-fixture/' "$P7" > "$P7.t"; mv "$P7.t" "$P7"
 git -C "$R7" checkout -q -b wave/01-fixture; git -C "$R7" commit -q --allow-empty -m 'the first head'
+gr_card() { bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_size_room "$2"' _ "$SP_SCR/lib" "$P7"; }   # the room the run holds
 gr_asked "$R7" "$P7"; poke "$R7" approve size-room 3000; GR_R="$RC"
 poke "$R7" approve size-room --to 3,000; GR_R="$GR_R|$RC|$(grep -c '|key=size-room|' "$L7")"
 poke "$R7" approve size-room --to 3000
 expect_eq "GR-7 approve size-room takes the room after --to, a whole number, and records it: a bare number or one with a comma is the usage error" "2|2|0|0|1|3000 $GIT_AUTHOR_NAME" \
-  "$GR_R|$RC|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|.*n=3000|" "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
+  "$GR_R|$RC|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|.*n=3000|" "$L7")|$(gr_card)"
 git -C "$R7" commit -q --allow-empty -m 'a later head'; gr_asked "$R7" "$P7"
 poke "$R7" approve size-room --to 99999
 expect_eq "GR-7b a second room, at a later head of the working branch with its ask open, is refused (exit 1) naming the raise, which asks; the log holds the one room, which still reads 3000" \
   "1|1|1|3000 $GIT_AUTHOR_NAME" \
-  "$RC|$(grep -c 'approve raise size-room --to <n> --adds <minutes>' <<< "$OUT")|$(grep -c '|key=size-room|' "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
-gr_card() { bash "$SP_SCR/card.sh" size-room "$P7"; }
+  "$RC|$(grep -c 'approve raise size-room --to <n> --adds <minutes>' <<< "$OUT")|$(grep -c '|key=size-room|' "$L7")|$(gr_card)"
 LOG_AT=2026-01-01T10:00:00Z poke "$R7" decisions put D8 'a second room: 1 allow, 2 hold' --holds none --grants 1=size-room:99,999 --options 2; GR_P=$RC
 poke "$R7" decisions rule D8 --option 1
 expect_eq "GR-7c a decision's grant of a second room, one standing, is refused (exit 1) naming the raise, which asks: D8 is not ruled, the log holds the one room, which still reads 3000" \
@@ -736,16 +736,11 @@ s31_carry "$RST"
 expect_eq "ST-5 …the wall refuses the turn that left it" "duty" "$(s31_decision)"
 expect_eq "ST-6 …and the table reader names T1" "T1" "$(st_ready)"
 
-section "§TSENTENCE: task-add refuses a Tasks cell with no sentence after its title, or with a backticked one, in the Step-3 card's words"
-# fails-when: a verb writes a cell the card would refuse, refuses a cell the card would draw, says other words than the
-# card's check, or changes a byte of the plan when it refuses.
+section "§TSENTENCE: task-add writes a Tasks cell as typed, with no sentence after its title or a backticked one"
+# fails-when: a verb refuses a cell for its sentences, or writes other words than were typed.
 bound 180
-TS_CARD="$SP_SCR/card.sh"
 RTS="$(made_repo tsentence)"
 PTS="$(s34_plan "$RTS" 5)"
-ts_card_says() {
-  bash "$TS_CARD" task-cell "$1" "$2" 2>&1 >/dev/null
-}
 ts_row() {
   /usr/bin/grep "^| $1 |" "$PTS"
 }
@@ -754,61 +749,30 @@ ta_add "$RTS" T7 7 doc 'Release the fixture. The fixture ships as one release. T
 expect_eq "TSENT-1 task-add writes a cell that opens on its title and a plain sentence (exit 0)" "0" "$RC"
 expect_contains "TSENT-1b …the cell as typed, its detail's backtick too" \
   '| T7 | 7 | doc | Release the fixture. The fixture ships as one release. The entry names `CHANGELOG.md`. |' "$(ts_row T7)"
-
 ta_add "$RTS" T8 7 doc 'Release the fixture.' bionic:implementor 'T5' 30 REQ-1 '—'
-TS_WORDS="$(ts_card_says T8 'Release the fixture.')"
-expect_eq "TSENT-2 precondition: the card's check refuses that cell with its line" \
-  "REFUSED — task T8: no sentence after its title" "$TS_WORDS"
-expect_eq "TSENT-2a task-add of a cell with no sentence is refused (exit 1)" "1" "$RC"
-expect_contains "TSENT-2b …in the card's words" "$TS_WORDS" "$OUT"
-expect_eq "TSENT-2c …and the plan is unchanged" "$(cat "$TMPROOT/s42-before")" "$(cat "$PTS")"
-
-ta_add "$RTS" T8 7 doc 'Release the fixture. The fixture ships `v2` as one release.' bionic:implementor 'T5' 30 REQ-1 '—'
-TS_WORDS="$(ts_card_says T8 'Release the fixture. The fixture ships `v2` as one release.')"
-expect_eq "TSENT-3 precondition: the card's check refuses that cell with its line" \
-  'REFUSED — task T8: the sentence carries a backtick: The fixture ships `v2` as one release.' "$TS_WORDS"
-expect_eq "TSENT-3a task-add of a cell whose sentence carries a backtick is refused (exit 1)" "1" "$RC"
-expect_contains "TSENT-3b …in the card's words" "$TS_WORDS" "$OUT"
-expect_eq "TSENT-3c …and the plan is unchanged" "$(cat "$TMPROOT/s42-before")" "$(cat "$PTS")"
+expect_eq "TSENT-2 a cell of a title alone is written (exit 0), as typed" "0|1" "$RC|$(ts_row T8 | /usr/bin/grep -c '| Release the fixture. |')"
+ta_add "$RTS" T9 7 doc 'Release the fixture. The fixture ships `v2` as one release.' bionic:implementor 'T5' 30 REQ-1 '—'
+expect_eq "TSENT-3 a cell whose first sentence carries a backtick is written (exit 0), as typed" "0|1" \
+  "$RC|$(ts_row T9 | /usr/bin/grep -c '| Release the fixture. The fixture ships `v2` as one release. |')"
 
 unbound
 
-section "§TASK-TITLE: task-add refuses a title over the card's cap where it is typed, in the card's words, the born suffix counted, and a row it adds ends on one line naming the task-list entry the turn owes, by its title"
-# fails-when: a verb writes a title the card would refuse, refuses a title the card would draw, says other words than
-# the card's check, names only one of two refused cells, or changes a byte of the plan when it refuses.
+section "§TASK-TITLE: task-add writes a title of any length where it is typed, the born suffix after its sentence, and a row it adds ends on one line naming the task-list entry the turn owes, by its title"
+# fails-when: a verb refuses a title for its length, writes the born tag before the sentence, or ends on another line.
 bound 180
-CP_CARD="$SP_SCR/card.sh"
 RCP="$(made_repo cap)"
 PCP="$(s34_plan "$RCP" 5)"
-CP_T30="Thirty columns of title, no more"; CP_T30="${CP_T30:0:30}"
-CP_T31="${CP_T30}x"
-cp_says() {
-  bash "$CP_CARD" task-cell "$1" "$2" 2>&1 >/dev/null
-}
+CP_T40="Forty columns of title, and none of it cut"; CP_T40="${CP_T40:0:40}"
 cp_row() { /usr/bin/grep "^| $1 |" "$PCP"; }
-expect_eq "CAP-0 precondition: the boundary title is 30 columns and the over-long one 31" "30|31" "${#CP_T30}|${#CP_T31}"
+expect_eq "CAP-0 precondition: the title is 40 columns" "40" "${#CP_T40}"
 
-ta_add "$RCP" T7 7 doc "${CP_T30}. The fixture ships as one release." bionic:implementor 'T5' 30 REQ-1 '—'
-expect_eq "CAP-1 task-add writes a title of exactly 30 columns (exit 0)" "0" "$RC"
-expect_contains "CAP-1b …the cell as typed" "| T7 | 7 | doc | ${CP_T30}. The fixture ships as one release. |" "$(cp_row T7)"
-
-CP_CELL="${CP_T31}. The fixture ships as one release."
-CP_WORDS="$(cp_says T8 "$CP_CELL")"
-expect_eq "CAP-2 precondition: the card's check refuses that cell with the title's length, the cap and the title" \
-  "REFUSED — task T8: title is 31 characters, the cap is 30: ${CP_T31}" "$CP_WORDS"
-ta_add "$RCP" T8 7 doc "$CP_CELL" bionic:implementor 'T5' 30 REQ-1 '—'
-expect_eq "CAP-2a task-add of a 31-column title is refused (exit 1)" "1" "$RC"
-expect_contains "CAP-2b …in the card's words" "$CP_WORDS" "$OUT"
-expect_eq "CAP-2c …and the plan is unchanged" "$(cat "$TMPROOT/s42-before")" "$(cat "$PCP")"
-
-ta_add "$RCP" T8 7 doc "$CP_CELL" bionic:implementor 'T5' 30 REQ-1 '—' --born 'review S2 on'
-expect_eq "CAP-3 task-add of a 31-column title with a born tag is refused all the same (exit 1)" "1" "$RC"
-expect_contains "CAP-3b …in the card's words, the title whole" "$CP_WORDS" "$OUT"
-expect_eq "CAP-3c …and the plan is unchanged" "$(cat "$TMPROOT/s42-before")" "$(cat "$PCP")"
-ta_add "$RCP" T8 7 doc "${CP_T30}. The fixture ships as one release." bionic:implementor 'T5' 30 REQ-1 '—' --born 'review S2 on'
-expect_eq "CAP-3d control: the same cell with a 30-column title and the born tag is admitted (exit 0)" "0" "$RC"
+ta_add "$RCP" T7 7 doc "${CP_T40}. The fixture ships as one release." bionic:implementor 'T5' 30 REQ-1 '—'
+expect_eq "CAP-1 task-add writes a title of 40 columns (exit 0)" "0" "$RC"
+expect_contains "CAP-1b …the cell as typed" "| T7 | 7 | doc | ${CP_T40}. The fixture ships as one release. |" "$(cp_row T7)"
+ta_add "$RCP" T8 7 doc "${CP_T40}. The fixture ships as one release." bionic:implementor 'T5' 30 REQ-1 '—' --born 'review S2 on'
+expect_eq "CAP-3d the same cell with the born tag is admitted (exit 0)" "0" "$RC"
 CP_BORN_LAST="$(printf '%s\n' "$OUT" | tail -1)"
-expect_contains "CAP-3e …with the tag written after the sentence" "| T8 | 7 | doc | ${CP_T30}. The fixture ships as one release. · born: review" "$(cp_row T8)"
+expect_contains "CAP-3e …with the tag written after the sentence" "| T8 | 7 | doc | ${CP_T40}. The fixture ships as one release. · born: review" "$(cp_row T8)"
 
 
 # fails-when: task-add ends on anything but that line, names the entry by anything but the row's title, or says it
@@ -818,9 +782,9 @@ expect_eq "OWED-1 task-add of a row exits 0 and ends on one line naming the task
   "0|poker: task-add — owed: create the task-list entry 7/T9: Make the entry at the end of the list." "$RC|$(printf '%s\n' "$OUT" | tail -1)"
 expect_eq "OWED-1b …the line is said once" "1" "$(outg -c 'owed: create the task-list entry')"
 expect_eq "OWED-2 a born row (CAP-3d's T8) ends on the same line, its title without the tag" \
-  "poker: task-add — owed: create the task-list entry 7/T8: ${CP_T30} at the end of the list." "$CP_BORN_LAST"
-ta_add "$RCP" T11 7 doc "${CP_T31}. Over the cap." bionic:implementor 'T5' 30 REQ-1 '—'
-expect_eq "OWED-3 a refused task-add says nothing is owed" "1|0" "$RC|$(outg -c 'owed:')"
+  "poker: task-add — owed: create the task-list entry 7/T8: ${CP_T40} at the end of the list." "$CP_BORN_LAST"
+ta_add "$RCP" T11 7 doc "Make it. It is made. · born: review" bionic:implementor 'T5' 30 REQ-1 '—'
+expect_eq "OWED-3 a refused task-add (a born tag with no --born) says nothing is owed" "1|0" "$RC|$(outg -c 'owed:')"
 unbound
 section "§FIX-BORN: review-born rows register by their finding however many there are, each born event carrying its rating, the carried record and a promotion; a fix whose section follows a fix that itself follows one is a second return, which the orchestrator's call admits once the second opinion is asked"
 # fails-when: a row past the count a 2.13.0 plan's fix-cap: 2 states is refused; a promoted or a carried row's born event
@@ -871,11 +835,8 @@ expect_eq "EX-6 a sixth review-born row, promoted from S3 on, lands too (exit 0)
 xr_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
 xr_born_n() { xr_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
 xr_unborn_n() { xr_log | /usr/bin/grep -c "|ev=unborn|row=$1|" || :; }
-xr_card() {
-  awk '/^## (SDLC State|Tasks)/ && !g { print "## Goal\n\nA fixture goal.\n"; g = 1 } { print }' "$PEX" > "${PEX%.plan.md}.card.plan.md"
-  bash "$SP_SCR/card.sh" step0 "${PEX%.plan.md}.card.plan.md" 2>&1 | /usr/bin/grep "$1" || :
-}
-expect_contains "XR-2s the card draws the permission screen off when the config sets none" "screen        off  (off unless permission-screen: on stands in .bionic/config.yaml)" "$(xr_card 'screen ')"
+expect_eq "XR-2s the Step 0 facts say the permission screen is off when the config sets none" "permission-screen: off · by default" \
+  "$(bash "$SP_SCR/reader.sh" "$PEX" facts step0 2>&1 | /usr/bin/grep '^permission-screen: ')"
 RT_N="$(xr_born_n T6)"
 ex_add T6 lib/e6.sh 'review S2 on'
 expect_eq "RT-1 AC-22.1 task-add on a row already registered is refused (exit 1) and the log still holds its one born line, and no unborn event" "1|1|1|0" "$RT_N|$RC|$(xr_born_n T6)|$(xr_unborn_n T6)"

@@ -380,7 +380,7 @@ expect_eq "IN-1 I1 and I3 given and not disposed, I2 disposed: one line counts t
 expect_eq "IN-2 the record keeps long words whole" "yes" "$(fc_has "$(fc_facts instruction)" "I3: \"$IN_W and so on\"")"
 
 section "§RAISES: an allowance the approved plan states is raised to the number the person gives on the command, and every reader of it reads the raise"
-# fails-when: a raise is absent from the card; budget-rule or the code room read the text past a raise; a
+# fails-when: a raise is absent from the card; budget_rule or the code room read the text past a raise; a
 # raise is written with no number, one not above the value, for an unstated allowance, or without the person's words
 # or minutes.
 ra_rule() { sed 's/^release: 1\.0\.0$/&\noverrun-tests: 10000/' "$1" > "$1.n" && mv "$1.n" "$1"; }
@@ -392,7 +392,7 @@ expect_eq "RA-1 a raise line written before raises named their allowance reads a
 fc_plan "$FC_GOOD
 run/v1|ev=approval|key=size-room|by=fixture|said=room for T9: 47,000 characters|n=47000|at=2026-10-12T10:20:00Z" "" ra_rule
 fc_on_log owed_approved_keep "$PFC" || echo "RA: the approved text of $PFC was not kept"
-RA_BEFORE="$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")"
+RA_BEFORE="$(ra_lib budget_rule "$PFC" tests)|$(ra_lib plan_size_room "$PFC")"
 expect_eq "RA-2 precondition: the approved plan states overrun-tests: 10000, and the person approved a room of 47,000" \
   "0 10000 approved|47000 fixture" "$RA_BEFORE"
 ra_poke() { fc_ap raise overrun-tests "$@"; }
@@ -417,8 +417,8 @@ fc_page --preview; RA_ASKED="$(fc_decisions | fc_flat)"
 ra_poke --to 12000 --adds 10; RA_RC="$RC"
 fc_ap raise size-room --to 50000 --adds 10; RA_RC="$RA_RC|$RC"
 expect_eq "RA-6 the person's numbers raise each of the two kinds (exit 0 each)" "0|0" "$RA_RC"
-expect_eq "RA-7 AC-10.1 budget-rule tests prints 12000 approved+raise and the code room 50000: each reader reads the raise" \
-  "0 12000 raised|50000 $GIT_AUTHOR_NAME" "$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")"
+expect_eq "RA-7 AC-10.1 budget_rule tests prints 12000 approved+raise and the code room 50000: each reader reads the raise" \
+  "0 12000 raised|50000 $GIT_AUTHOR_NAME" "$(ra_lib budget_rule "$PFC" tests)|$(ra_lib plan_size_room "$PFC")"
 expect_eq "RA-8 AC-9.2 the raise names the person beside the command they gave, and the allowance before and after" "1" \
   "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 12000|adds=10|at=" "$FC_LOG")"
 RA_N="$(ra_said)"; RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 10 "$GIT_AUTHOR_NAME" '' >/dev/null; echo $?)"

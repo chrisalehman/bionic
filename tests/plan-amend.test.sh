@@ -271,8 +271,8 @@ expect_eq "R-8 with no kept text, the budget is not read and a raise is refused 
   "|1|1|0|0" "$(pa_bud)|$RC|$(pa_ref)|$(pa_ev "$PR" raise)|$(pa_out 'No such file')"
 poke "$RR" brief T1 pa-T1
 expect_eq "R-8b …T1's brief is refused alike (exit 1)" "3:|1|1" "$(pa_kept_check T1)|$RC|$(pa_ref)"
-OUT="$(cd "$RR" && bash "$PA_LIB/../card.sh" size-net "$PR" 2>&1)"; RC=$?
-expect_eq "R-8c …and the card's size-net (exit 2)" "2|1" "$RC|$(pa_ref)"
+OUT="$(cd "$RR" && bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_size_net "$2"' _ "$PA_LIB" "$PR" 2>&1)"; RC=$?
+expect_eq "R-8c …and plan_size_net (exit 2)" "2|1" "$RC|$(pa_ref)"
 pa_amend "$RR"
 expect_eq "R-9 …and that way back approves the plan as it stands (exit 0): the budget reads 300" "0|300 approved" "$RC|$(pa_bud)"
 

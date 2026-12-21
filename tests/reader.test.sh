@@ -407,10 +407,10 @@ words() {
   printf 'sums %s\n' "$(pr_lib plan-read.sh plan_read_criterion_sums "$p" test | tr '\t\n' ':;')"
   printf 'close %s\n' "$(words_wall "$p" matrix_close_rows "$p" | paste -sd' ' -)"
 }
-words_card() {
+words_card() {  # <dir> -> the Step 2 parse's test rows of its spec, then rc=
   local o rc
-  o="$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" step2 "$1/wave-98-words.spec.md" 2>&1)"; rc=$?
-  printf '%s\nrc=%s\n' "$(printf '%s\n' "$o" | /usr/bin/grep -v 'wave-98-words.spec.md')" "$rc"
+  o="$(bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_read_doc step2 "$2" && printf "%s\n" "${PLAN_DOC_EROW[@]}"' _ "${READER%/*}/lib" "$1/wave-98-words.spec.md" 2>&1)"; rc=$?
+  printf '%s\nrc=%s\n' "$o" "$rc"
 }
 words_plan words-new 'Test design' 'Test type' Test
 words_plan words-old 'Eval design' 'Eval type' Eval
@@ -419,7 +419,7 @@ WORDS_NEW="$(words words-new)"; WORDS_OLD="$(words words-old)"
 word() { printf '%s\n' "$2" | sed -n "s/^$1 //p" | paste -sd'|' -; }
 
 section "NEW-WORDS"
-# fails-when: a Test design plan reads as no criteria, an empty type, no rows for a wall, or a refused Step 2 card.
+# fails-when: a Test design plan reads as no criteria, an empty type, no rows for a wall, or a refused Step 2 parse.
 expect_eq "NW-1 a criterion under Test design is its row, its type and its test under the keys test-type and test" \
   "requirement=REQ-1 approach=a suite criterion=AC-1.1 test-type=unit test=\`tests/x.test.sh §ONE\` fails-when=it reds task=T1" \
   "$(W=words-new flat criterion AC-1.1)"
@@ -430,16 +430,16 @@ expect_eq "NW-4 the stale check sums each criterion and reads its Test cell" \
   "$(word sums "$WORDS_NEW" | sed -E 's/:[0-9]+:/:#:/g')"
 expect_eq "NW-5 the close's row is the criterion owed at 9 whose Test is its measure" "AC-1.2" "$(word close "$WORDS_NEW")"
 WC_NEW="$(words_card "$WS/new")"
-expect_eq "NW-6 the Step 2 card draws a spec headed Test design, its two criteria counted" "rc=0|1" \
-  "$(printf '%s\n' "$WC_NEW" | tail -1)|$(printf '%s\n' "$WC_NEW" | awk '$1 == "REQ-1" && $(NF - 1) == 1 && $(NF - 3) == 1 { n++ } END { print n + 0 }')"
+expect_eq "NW-6 the Step 2 parse reads a spec headed Test design, its two criteria counted, one unit and one live" "rc=0|1" \
+  "$(printf '%s\n' "$WC_NEW" | tail -1)|$(printf '%s\n' "$WC_NEW" | awk -F'\t' '$1 == "REQ-1" && $3 == "0/2" && $5 == 1 && $7 == 1 { n++ } END { print n + 0 }')"
 
 section "OLD-WORDS"
-# fails-when: the same plan under the old heading answers otherwise, gives a wall no rows, or the card refuses it.
+# fails-when: the same plan under the old heading answers otherwise, gives a wall no rows, or the parse refuses it.
 expect_eq "OW-1 the old plan's criterion reads its type and its test under the same keys" "test-type=unit|test=\`tests/x.test.sh §ONE\`" \
   "$(W=words-old ask criterion AC-1.1 | /usr/bin/grep -e '^test-type=' -e '^test=' | paste -sd'|' -)"
 expect_eq "OW-2 each reader answers the old plan as it answers the new: the reader, its tiers, the fails-when wall, the sums, the close's row" \
   "$WORDS_NEW" "$WORDS_OLD"
-expect_eq "OW-3 the Step 2 card draws the old spec as it draws the new" "$WC_NEW" "$(words_card "$WS/old")"
+expect_eq "OW-3 the Step 2 parse reads the old spec as it reads the new" "$WC_NEW" "$(words_card "$WS/old")"
 expect_eq "OW-4 the old row sums as it did before the new words, so a sum a dispatch recorded still holds its cites" \
   "AC-1.1:3503496114:" "$(word sums "$WORDS_OLD" | cut -d';' -f1 | cut -d: -f1-2):"
 
@@ -528,16 +528,16 @@ expect_eq "TC-6 AC-11.1 the commit check's fails-when wall names the first crite
   "$(fw_first "$TP")"
 expect_eq "TC-7 AC-11.1 the close's rows are both criteria of a shared cell owed at 9 on the close measure" "AC-2.1 AC-2.2" \
   "$(words_wall "$TP" matrix_close_rows "$TP" | paste -sd' ' -)"
-# The card refuses a criterion with no Fails when, so it draws the plan with the close's cell filled.
+# The put refuses a criterion with no Fails when, so its facts are read with the close's cell filled.
 TCC="$D/plans/epic-x/twocard.plan.md"; sed -e 's/| — | 9 |$/| the report is wrong | 9 |/' "$TP" > "$TCC"; mkdir -p "$(dirname "$(rl twocard)")"; cp "$(rl two)" "$(rl twocard)"
-TC_CARD="$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" step3 "$TCC" 2>&1)"; TC_RC=$?
-expect_eq "TC-8 AC-11.1 the plan's card draws and counts four criteria in two rows" "0|4 matrix rows" \
-  "$TC_RC|$(printf '%s\n' "$TC_CARD" | /usr/bin/grep -o '[0-9]* matrix rows')"
-# A run past its design card whose cell carries words beside its id reads that cell whole, as one name, comma and all:
-# only the card refuses such a cell, and a run already past it neither loses the row nor stops.
+TC_CARD="$(bash "$READER" "$TCC" facts step3 2>&1)"; TC_RC=$?
+expect_eq "TC-8 AC-11.1 the plan's facts count four criteria in two rows" "0|matrix rows: 4" \
+  "$TC_RC|$(printf '%s\n' "$TC_CARD" | /usr/bin/grep '^matrix rows: ')"
+# A run past its design whose cell carries words beside its id reads that cell whole, as one name, comma and all:
+# only the Step 2 put refuses such a cell, and a run already past it neither loses the row nor stops.
 sed -e 's/| AC-1.1, AC-1.2 |/| AC-1.1 the first, read whole |/' "$TP" > "$D/plans/epic-x/label.plan.md"; : > "$(rl label)"
 TL="$D/plans/epic-x/label.plan.md"
-expect_eq "TC-9 a labelled cell past the card is still one criterion under its whole text, beside the shared cell split" \
+expect_eq "TC-9 a labelled cell past the design is still one criterion under its whole text, beside the shared cell split" \
   "AC-1.1 the first, read whole|AC-2.1|AC-2.2|AC-1.1 the first, read whole	T1" \
   "$(pr_lib reader.sh reader_cells "$TL" | cut -d$'\037' -f1 | paste -sd'|' -)|$(pr_lib reader.sh plan_read_criterion_task "$TL" | head -1)"
 expect_eq "TC-10 …its row answers under that whole text, and the stale check's sums leave it out as before, keeping the split pair" \
