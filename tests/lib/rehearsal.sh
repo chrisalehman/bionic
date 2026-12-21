@@ -511,11 +511,11 @@ _rh_replay() {
   RH_PLAN="$f"
 }
 
-_rh_card() { _rh_do "the Step ${1#step} card" bash "$RH_PLUGIN/scripts/card.sh" "$1" "$2"; }
+_rh_put() { _rh_poker "put $1 for approval" put "$1"; }
 _rh_approve() { _rh_poker "approve $1" approve "$1"; }
 
 # rh_play <plan's page> <requirements> <spec> <plan's rows> -> RH_PLAN's run from the skill's invocation to Step 4, each
-# step ending on its card, approval and advance; the specs beside the plan's epic.
+# step ending on its put, approval and advance; the specs beside the plan's epic.
 rh_play() {
   local e="${RH_PLAN%/*}" w="${RH_PLAN##*/}" s d
   w="${w%.plan.md}"; s="${e%/plans/*}/specs/${e##*/}"; d="${s#"$RH_ROOT"/.bionic/docs/}/$w"
@@ -526,15 +526,15 @@ rh_play() {
   _rh_sealed
   _rh_hand prose "the plan's page at Step 0, ${RH_PLAN#"$RH_ROOT"/}"
   _rh_poker "the plan binds the session" bind "$RH_PLAN" || return 1
-  _rh_card step0 "$RH_PLAN" && _rh_approve step0 && _rh_poker "enter Step 1" current 1 || return 1
+  _rh_put step0 && _rh_approve step0 && _rh_poker "enter Step 1" current 1 || return 1
   printf '%s' "$2" > "$s/$w.requirements.md" && _rh_hand prose "the requirements, $d.requirements.md" || return 1
-  _rh_card step1 "$s/$w.requirements.md" && _rh_approve step1 && _rh_poker "enter Step 2" current 2 || return 1
+  _rh_put step1 && _rh_approve step1 && _rh_poker "enter Step 2" current 2 || return 1
   printf '%s' "$3" > "$s/$w.spec.md" && _rh_hand prose "the spec, $d.spec.md" || return 1
-  _rh_card step2 "$s/$w.spec.md" && _rh_approve step2 && _rh_poker "enter Step 3" current 3 || return 1
+  _rh_put step2 && _rh_approve step2 && _rh_poker "enter Step 3" current 3 || return 1
   printf '%s' "$4" >> "$RH_PLAN" || return 1
   _rh_sealed
   _rh_hand prose "the plan's Step-3 prose: its rows and its Eval design"
-  _rh_card step3 "$RH_PLAN" && _rh_approve plan && _rh_poker "enter Step 4" current 4
+  _rh_put plan && _rh_approve plan && _rh_poker "enter Step 4" current 4
 }
 
 # _rh_fresh <rigor> -> the rehearsal's pages, played.

@@ -55,6 +55,26 @@ plan_fixture() {
   printf '%s' "$path"
 }
 
+# plan_fixture_requirements <file>, plan_fixture_spec <file> -> a requirements file, a spec, at <file> (directories made), each holding
+# what its step's checks read, so the put and the approve of that step take it: one requirement with its provenance, issues line and
+# criterion; one tagged decision and a Test design row naming a section it adds.
+plan_fixture_requirements() {
+  mkdir -p "${1%/*}" && printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '- Nothing.' '' \
+    '## Requirements and acceptance criteria' '' '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' 'issues: 7' \
+    '- AC-1.1 the criterion. Fails when: it does not hold.' > "$1"
+}
+plan_fixture_spec() {
+  mkdir -p "${1%/*}" && printf '%s\n' '# spec' '' '## Goal' '' 'A design.' '' '## Design' '' 'One design.' '' '### Component boundaries' '' \
+    '- **D1 — one** (D1; REQ-1) It holds.' '' '## Test design' '' '| Requirement | Approach | Criterion | Test type | Test | Fails when |' \
+    '|---|---|---|---|---|---|' '| REQ-1 | pin | AC-1.1 | static | `tests/a.test.sh` new § PIN | the pin is gone |' > "$1"
+}
+
+# plan_fixture_twice <continuation> -> a predecessor's continuation (directories made) carrying deferral r/n.md#q-1 from=wz,
+# a run before it, so the deferral is carried a second time.
+plan_fixture_twice() {
+  mkdir -p "${1%/*}" && printf '## Deferrals\n\ndeferred: r/n.md#q-1 2 reach "t" stated="-" from=wz\n' > "$1"
+}
+
 # plan_fixture_log <plan> -> the path of the run's log beside a plan under <docs>/plans/[<epic>/]: run_log's answer
 plan_fixture_log() { run_log "$1"; }
 
