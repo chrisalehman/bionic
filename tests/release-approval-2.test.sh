@@ -186,7 +186,7 @@ ip_mutant() {  # <sed program> -> the copy's proof.sh is the real one under <sed
 ip_mut_card() { local p="$POKER"; POKER="$IP_M/hooks/session-poker.sh"; fc_page --preview; POKER="$p"; ip_line; }
 IP_M1="$(ip_mutant 's/^\( *\)cnt="\$(proof_floor_owed .*$/\1cnt=""/')"
 IP_M1_CARD="$(ip_mut_card)"
-expect_eq "ip1m precondition: the plant changed the copy's printer, and its card still draws a whole-suite line" "1|yes" "$IP_M1|$([ -n "$IP_M1_CARD" ] && echo yes)"
+expect_eq "ip1m precondition: the plant changed the copy's printer, and its page still prints a whole-suite line" "1|yes" "$IP_M1|$([ -n "$IP_M1_CARD" ] && echo yes)"
 expect_ne "(ip1m) the floor printed without its count fails ip1" "✖️ whole suite: $IP_WANT" "$IP_M1_CARD"
 ip_landed "$IP_L" T3 T5 > "$FC_SEED"; ip_plan
 expect_eq "(ip3) a batch commit that published T3 and T5 is one landing of rows T3,T5" "row=T3,T5" \
@@ -424,7 +424,7 @@ expect_eq "BF-6b …and the lint names a planted walk by its site, with the home
 fc_unpage "$FC_REC/bf-fail.md" "$FC_REC/bf-fail-2.md"
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its page asks what the gate owes"
-# fails-when: current 8 or the close admits the run with its card unanswered, or refuses after the typed reply; or the page's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
+# fails-when: current 8 or the close admits the run with its page unanswered, or refuses after the typed reply; or the page's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
 fc_task_plan() {  # <rigor> -> PFC: the task-scale run at <rigor>
   local q; FC_RIGOR="$1"
   fc_plan "$(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read "$([ "$q" = evidence ] && echo flag || echo pass)" whole; done)" "" fc_task
