@@ -1204,7 +1204,7 @@ EOF
   # registered before it, whichever reading its round named; an open round stands, its first text kept, until they
   # answer it. The waive ask from before the cap takes no another pass, so the round at the cap replaces it.
   poker_loop_ask() {
-    local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" ev rs fs ds by
+    local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" ev rs fs ds by said
     OWED_PROMPT=""; POKER_LOOP_SAID=""
     bionic_need owed.sh owed_open && bionic_need proof.sh proof_findings_standing && ev="$(reader_events "$1")" || return 1
     by="$(printf '%s\n' "$ev" | awk -F'|' -v k="$k" -v q="$q" "$_LINE_FIELDS_AWK"'
@@ -1229,7 +1229,8 @@ EOF
         "$q failed again at $UNITS_DIAG_REC, its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP). Diagnoses: ${ds:-none}. Open findings: ${fs:-none}. Another pass, or waive $q?" >/dev/null 2>&1
     fi
     owed_answers_of "$k" "$1" "$2" >/dev/null 2>&1 && OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers "another pass;waive" "$k" "waiver: $q" - >/dev/null 2>&1
-    POKER_LOOP_SAID="$q is past its cap: $UNITS_DIAG_REC failed with its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP, the cap of $UNITS_LOOP_PASSES), and the person is asked${OWED_PROMPT:+: $OWED_PROMPT}"
+    said="$(OWED_ROOT="$2" OWED_PLAN="$1" owed_said "$k")" || said=""
+    POKER_LOOP_SAID="$q is past its cap: $UNITS_DIAG_REC failed with its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP, the cap of $UNITS_LOOP_PASSES).${said:+ $said}"
   }
 
   # poker_finding_lines <record file> <record> [<fixes>] [<numbers>] -> `finding <record>#<n>: <S> <reach> <where> <title>`
@@ -2402,10 +2403,11 @@ RR_AGAINST_EOF
 
     # The regression is `proof_whole_text`'s line: green at a green run, or in its place when no red stands.
     RR_TREG="$RR_WHOLE"
+    if bionic_need follow.sh follow_run_words; then RR_RUN="$(follow_run_words "$PV_REPO")"; else RR_RUN="$(bionic_unread "the whole run's command")"; fi
     case "$RR_TREG" in
-      *" not since"*) RR_TREG="✖️ whole suite: $RR_TREG" ;;
-      "green at "*|"no whole run at "*) RR_TREG="✅ whole suite: $RR_TREG" ;;
-      *) RR_TREG="✖️ whole suite: ${RR_TREG:-none}" ;;
+      *" not since"*) RR_TREG="✖️ $RR_RUN: $RR_TREG" ;;
+      "green at "*|"no whole run at "*) RR_TREG="✅ $RR_RUN: $RR_TREG" ;;
+      *) RR_TREG="✖️ $RR_RUN: ${RR_TREG:-none}" ;;
     esac
     [ -z "$RR_REDS" ] || RR_TREG="$RR_TREG · $(proof_owed_needs "$RR_REDS")"
     # Under it, what proves the head (`proof_head`), its state being the line above's.

@@ -37,24 +37,30 @@ PLAN_REGRESSION_WORDS="yes no end"
 # Ends `yes`'s wait for a quiet queue; high: a backstop.
 PLAN_REGRESSION_BACKSTOP=10
 
-# plan_regression_at <plan> -> `no` or `end` exactly, else `yes`; nothing when absent.
+# plan_regression_at <plan> -> `no` or `end` exactly, else `yes` (no line too); nothing with no plan.
 plan_regression_at() {
   local v
-  v="$(plan_frontmatter_get "${1:-}" regression)"
+  [ -f "${1:-}" ] || return 0
+  v="$(plan_frontmatter_get "$1" regression)"
   case "$v" in
-    '')     : ;;
     no|end) printf '%s\n' "$v" ;;
     *)      printf 'yes\n' ;;
   esac
   return 0
 }
 
-# plan_regression_clause <setting> -> when the whole suite runs, in the card's words.
+# plan_regression_declared <plan> -> 0 when the plan states regression:.
+plan_regression_declared() { [ -n "$(plan_frontmatter_get "${1:-}" regression)" ]; }
+
+# plan_regression_clause <setting> <root> -> when the whole run runs.
 plan_regression_clause() {
+  local w
+  bionic_need follow.sh follow_run_words || { printf '%s\n' "$(bionic_unread "when the whole run runs")"; return 0; }
+  w="$(follow_run_words "${2:-}")"
   case "${1:-}" in
-    no)  printf 'no whole suite runs\n' ;;
-    end) printf 'the whole suite runs once the last build task has merged\n' ;;
-    *)   printf 'adaptive batching: the whole suite runs when the queue is quiet, or once %s versions wait\n' "$PLAN_REGRESSION_BACKSTOP" ;;
+    no)  printf 'no %s runs\n' "$w" ;;
+    end) printf 'the %s runs once the last build task has merged\n' "$w" ;;
+    *)   printf 'adaptive batching: the %s runs when the queue is quiet, or once %s versions wait\n' "$w" "$PLAN_REGRESSION_BACKSTOP" ;;
   esac
 }
 
