@@ -704,6 +704,16 @@ tick_breaks() {
     tick_owe BREAK "$(line_field "$ev" test)" "open the fix task it names" "BREAK $(line_break_said "$ev")" "${h:0:12}"
   done < <(follow_owed "$SCHED_PLAN" "$rec" 2>/dev/null)
 }
+# One OVERDUE while the run in progress has the backstop's versions past it, told once by its version.
+tick_overdue() {
+  local h a n
+  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_running && bionic_need run.sh plan_regression_clause \
+    && bionic_need observe.sh fmt_age || return 0
+  read -r h a n <<< "$(follow_running "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)"
+  [ "${n:-0}" -ge "$PLAN_REGRESSION_BACKSTOP" ] || return 0
+  tick_owe OVERDUE "${h:0:8}" "see where the follower stands (session-poker.sh regression-run) and tell the person the whole run is overdue" \
+    "OVERDUE ${h:0:8} — the whole run at ${h:0:8} has run $(fmt_age "$a") and $n versions stand past it, unproven" "${h:0:12}"
+}
 tick_line_entries() {  # <plan> -> TICK_ENTRIES, the line's entries, and TICK_CARRIERS, its present ones, as `_line_entries` prints them, read once a tick
   local rec
   [ "$TICK_CARRIERS_READ" = yes ] && return 0
@@ -1144,6 +1154,7 @@ tick_watch_facts() {  # <file>
             $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT|WIDTH)$/ { print $2, $3, $4 }
             $2 == "RETURNED" { print $2, $3, $4, $5 }
             $2 == "BREAK" { print $2, $3, $6, $7 }
+            $2 == "OVERDUE" { print $2, $3 }
             $2 == "NOT-LANDED" { print }
             $2 == "UNMET" { print $2, $3, $9 }
             $2 == "WAITING" { print $2, $3, $7 }
@@ -1946,6 +1957,7 @@ EOF
     tick_check_revive
     tick_follow
     tick_breaks
+    tick_overdue
 
     }
     tick_plan_memoised tick_schedule
