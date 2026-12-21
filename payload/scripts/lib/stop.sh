@@ -914,9 +914,8 @@ ST_READY
   return 0
 }
 
-# On Stop, once the plan is approved, the person's step asks still open are closed (lib/owed.sh): the approval answered
-# them. The turn end sends nothing: a send may take five of its seconds, so the watcher's pass sends the person's asks.
-# Before the re-entry guard, so the turn's last Stop closes too. Silent, never a verdict.
+# On Stop, once the plan is approved, its step asks still open are closed. A send may take five of the turn end's
+# seconds, so the watcher's pass sends. Before the re-entry guard; silent.
 stop_steps_close() {  # <event> -> always 0
   [ "${1:-}" = Stop ] || return 0
   declare -F owed_close >/dev/null 2>&1 || return 0
@@ -1196,9 +1195,8 @@ stop_agent_armed() {  # -> 0 armed; 1 not
   [ ! -L "$roster" ] && [ -f "$roster" ]
 }
 
-# ─── stop_late: a late turn end exits 0, its hand line and one system message naming the duty it ran out in ───
-# The duty is BIONIC_DUTY, which the hook and lib/fold.sh set; `start` before either. Once the fold renders, its answer may
-# already be on stdout, so the message is left to the hand line and stdout keeps one document.
+# ─── stop_late: a late turn end exits 0, naming its BIONIC_DUTY on its hand line and in one system message ───
+# Once the fold renders its answer may be on stdout, so the message is skipped.
 stop_late_arm() {  # <event> -> 0
   bionic_judged && [ -n "${BIONIC_SID:-}" ] && [ -d "${BIONIC_ROOT:-}/.bionic/tmp" ] || return 0
   bionic_deadline_arm stop stop_late "${1:-}"
