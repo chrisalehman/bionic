@@ -396,10 +396,10 @@ RA_BEFORE="$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && 
 expect_eq "RA-2 precondition: the approved plan states overrun-tests: 10000, and the person approved a room of 47,000" \
   "0 10000 approved|47000 fixture" "$RA_BEFORE"
 ra_poke() { fc_ap raise overrun-tests "$@"; }
-ra_budget() { fc_on_log owed_open --answers "raise $1 to <n>" "budget:$1" "budget: $1 of T1" "$2" >/dev/null; }
+ra_budget() { fc_on_log owed_open --answers "raise $1 to <n>" "budget:$1" "budget: $1 of T3" "$2" >/dev/null; }
 ra_open() { fc_owed | gc -x "$1" || :; }
-ra_budget tests 'tests 9000/0 at the landing of T1, past its rule of 10000 over: nothing landed, and the person rules'
-ra_budget code 'code 900/0 at the landing of T1, past its rule of 500 over: nothing landed, and the person rules'
+ra_budget tests 'tests 9000/0 at the landing of T3, past its rule of 10000 over: nothing landed, and the person rules'
+ra_budget code 'code 900/0 at the landing of T3, past its rule of 500 over: nothing landed, and the person rules'
 ra_poke --adds 10
 expect_eq "RA-3 a raise with no number: the usage error (exit 2), nothing appended, the ask open" "2|0|1" "$RC|$(ra_said)|$(ra_open budget:tests)"
 ra_poke 12000 'raise tests to 12000' --adds 10
@@ -431,7 +431,7 @@ expect_eq "RA-10 AC-10.1 AC-35.1 the person's raise is theirs: calls.md lists it
 expect_eq "RA-11 AC-8.2 before the raise both budgets' asks are the person's decisions; after it, the tests budget's is closed and not listed, the code budget's still is" \
   "yes|yes|0|yes|1" \
   "$(fc_has "$RA_ASKED" 'Asked of you: tests 9000/0')|$(fc_has "$RA_ASKED" 'Asked of you: code 900/0')|$(fc_decisions | gc 'tests 9000/0')|$(fc_has "$(fc_decisions | fc_flat)" 'Asked of you: code 900/0')|$(ra_open budget:code)"
-fc_on_log owed_open --answers "raise tests to 15000;raise tests to <n>" --proposes budget:tests "budget: tests of T1" "raise tests to 15000 lets T1 in" >/dev/null
+fc_on_log owed_open --answers "raise tests to 15000;raise tests to <n>" --proposes budget:tests "budget: tests of T3" "raise tests to 15000 lets T3 in" >/dev/null
 ra_poke --to 15000 --adds 5
 expect_eq "RA-12 a budget's ask that proposes a number: the raise to it (exit 0) is recorded and closes the ask" \
   "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 15000|adds=5|at=" "$FC_LOG")|$(ra_open budget:tests)"
