@@ -1,6 +1,6 @@
 # tests/lib/rehearsal.sh — the rehearsal: a small run played forward in a sandbox through the commands a real run uses,
-# from the skill's invocation and the configuration card of a project with no plan, until it holds one of the states the
-# sitrep card is read in, or the Verify gate of a single-rigor run.
+# from the skill's invocation and the configuration put of a project with no plan, until it holds one of the states
+# below, or the Verify gate of a single-rigor run.
 #     . "$(dirname "$0")/lib/resolve-roots.sh"      # first, so BIONIC_SCRIPTS_DIR names the tree under test
 #     . "$(dirname "$0")/lib/rehearsal.sh"          # sources tests/lib/door.sh, and with it tests/lib/world.sh
 #     w="$(world_get rh-<state> rh_world <state>)"   # a suite's copy of <state> at $w/<state>; its plan's path in $w/<state>/plan
@@ -11,7 +11,7 @@
 # rehearsal: its line and output go to stderr, rc 1, nothing on stdout; an unknown state is rc 2. After each command the
 # run's log is kept as <dir>/logs/<n>.log and the plan's checksum before and after is a line `<label>|<before>|<after>`
 # of <dir>/plan-sums. Each rehearsed ready waits for its check's own end.
-# Every state starts at version 15 (_rh_fresh): Step 4 entered after Steps 0 to 3 through their cards. The states:
+# Every state starts at version 15 (_rh_fresh): Step 4 entered after Steps 0 to 3 through their puts. The states:
 #   delivered        the failed-review run carried through release (the bare remote and
 #                    the stand-in gh), the merge and close-out to delivered: (rehearse prints the archived plan's path)
 #   failed-review    the release-waiting run, Step 8, a failing structure review, the branch merged, close-out refused
