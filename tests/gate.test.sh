@@ -1456,5 +1456,57 @@ fresh quiet
 gq() { ( . "$GATE_LIB" 2>/dev/null; gate_quiet; printf '%s' "$?" ); }
 GQ="$(gq)"; plant 1 work k "$$"; GQ="$GQ$(gq)"; printf 'admitted=1\n' >> "$BIONIC_GATE_DIR/requests/1"
 expect_eq "GQ quiet with none open, busy with one waiting or running" "011" "$GQ$(gq)"
+GQ_RO="$D/ro"; mkdir -p "$GQ_RO"; chmod 555 "$GQ_RO"
+expect_eq "GQ.R a store that cannot be written answers 2, neither quiet nor busy" "2" "$(BIONIC_GATE_DIR="$GQ_RO/gate" gq)"
+chmod 755 "$GQ_RO"
+
+# frozen_lock [old] — the store's lock held by a stopped sleep with its pid and start, a holder alive that never moves;
+# `old` dates the lock 2020, past the one-minute bound on any hold.
+frozen_lock() {
+  local p
+  sleep 300 & p=$!; kill -STOP "$p"; BG="$BG $(own_pid "$p")"; FZ="$p"
+  mkdir -p "$BIONIC_GATE_DIR/lock"
+  printf '%s\n' "$(_slots_since "$p")" > "$BIONIC_GATE_DIR/lock/since"
+  printf '%s\n' "$p" > "$BIONIC_GATE_DIR/lock/pid"
+  [ "${1:-}" != old ] || touch -t 202001010000 "$BIONIC_GATE_DIR/lock"
+}
+lk_state() { ( . "$GATE_LIB" 2>/dev/null; _slots_state "$BIONIC_GATE_DIR/lock" ); }
+lk_pid() { cat "$BIONIC_GATE_DIR/lock/pid" 2>/dev/null; }
+
+section "§FROZEN-HOLDER — a lock held by a live process that does not move is taken over after its bound, and the waiters go on"
+# fails-when: a live holder is never taken over, so a stopped holder past one minute answers every waiter 2 (FH.2) and
+# an ask is never decided (FH.3); or one is taken over at once, so a lock held under the bound is lost (FH.1).
+fresh frozen; world_machine 8 8192 30 1.0; world_cost k 30
+frozen_lock
+expect_eq "FH.0 the fixture: the planted lock's holder lives, stopped, and the lock reads live (state|ps stat)" \
+  "live|T" "$(lk_state)|$(ps -o stat= -p "$FZ" | tr -d ' ' | cut -c1)"
+expect_eq "FH.1 a lock under the bound, its holder stopped, is kept: the waiter's bound ends first (quiet rc|lock's pid)" \
+  "2|$FZ" "$(BIONIC_GATE_LOCK_TRIES=5 gq 2>/dev/null)|$(lk_pid)"
+touch -t 202001010000 "$BIONIC_GATE_DIR/lock"
+expect_eq "FH.2 the same lock past the bound is taken over: the waiter is answered, the lock given back, its holder untouched (quiet rc|lock|holder lives)" \
+  "0|none|yes" "$(BIONIC_GATE_LOCK_TRIES=5 gq 2>/dev/null)|$(test -d "$BIONIC_GATE_DIR/lock" && echo held || echo none)|$(kill -0 "$FZ" 2>/dev/null && echo yes)"
+frozen_lock old
+expect_eq "FH.3 an ask behind a frozen lock past the bound is decided (rc 0), and the lock given back" "0|none" \
+  "$(BIONIC_GATE_LOCK_TRIES=5 ask_fg f1 work k 0)|$(test -d "$BIONIC_GATE_DIR/lock" && echo held || echo none)"
+reap
+
+section "§END-HELD — the end of a test keeps asking for the lock until it has it, and records ended"
+# fails-when: gate_end gives up after some tries while a frozen holder keeps the lock, so the end is never recorded and
+# the room stays held (EH.1, EH.2).
+fresh end-held; world_machine 8 8192 30 1.0; world_cost k 30
+plant 1 work k "$$"; printf 'admitted=1000\npromise=1:1:1\n' >> "$BIONIC_GATE_DIR/requests/1"
+EH_B="$(gq)"
+frozen_lock
+BIONIC_GATE_LOCK_TRIES=2 bash -c '. "$1"; gate_end 1 0 2> "$2.err"; echo "$?" > "$2.t"; mv "$2.t" "$2"' _ "$GATE_LIB" "$D/end.rc" &
+BG="$BG $(own_pid $!)"
+sleep 1
+expect_eq "EH.0 the fixture: an admitted request reads busy, and its end asked behind a frozen lock under the bound (quiet rc|lock's pid)" \
+  "1|$FZ" "$EH_B|$(lk_pid)"
+expect_false "EH.1 a second on, far past six of the ender's bounds, the end has not given up: it is still asking" has end.rc
+touch -t 202001010000 "$BIONIC_GATE_DIR/lock"
+wait_for 20 has end.rc
+expect_eq "EH.2 the lock past its bound, the end has it: rc 0, ended recorded, and the queue reads quiet (rc|ended|quiet rc)" \
+  "0|1000|0" "$(cat "$D/end.rc" 2>/dev/null)|$(field 1 ended)|$(gq)"
+reap
 
 finish
