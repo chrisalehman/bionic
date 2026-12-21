@@ -454,6 +454,37 @@ expect_eq "SB-1 a red log with the byte before its Failed: block: the owed suite
 expect_eq "SB-1b …and the same log names the same suite in a UTF-8 locale" "a.test.sh" "$(sb_read en_US.UTF-8 proof_floor_owed)"
 expect_eq "SB-3 the log's header and close read in a UTF-8 locale as they do in the C locale" "$(sb_read C _proof_floor_ends | paste -sd'|' -)" "$(sb_read en_US.UTF-8 _proof_floor_ends | paste -sd'|' -)"
 
+# fails-when: a measure row is judged as live, so a recorded miss owes a waiver at 8 (MZ-1); every row with a record is
+# settled, so a live row (MZ-2) or a measure record with no measured line (MZ-3) is admitted; or the release facts print
+# the result word alone, without the target and the measured number (MZ-4), or the card does not draw them (MZ-5).
+section "§MEASURE — a measured target is settled by its record, met or missed; every other type still owes its proof or a waiver"
+
+mz_home() {  # <type> <record lines...> -> M32_H at 8 under double rigor, the evidence review failed, its proof naming the record
+  local t="$1"; shift
+  m32_home 8 double "$t" fail 'run/v1|ev=proof|ac=AC-1.1|evidence=record/measure-record.md|at=2026-10-04T01:00:12Z'
+  printf '%s\n' "$@" > "$M32_H/.bionic/docs/record/measure-record.md"
+}
+mz_facts() {  # -> the release facts of the measure rows, over M32_H's plan
+  bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && DOCS_ROOT="$3" && matrix_load "$2" && matrix_measure_facts' \
+    _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$P32" "$M32_H/.bionic/docs" 2>/dev/null
+}
+mz_home measure 'target: whole run under 10 minutes' 'measured: 14 minutes' 'result: missed'
+expect_allow "MZ-1 a measure row whose record holds its target and its measured number, a miss, is settled at 8 with no waiver" "$M32_H" 'git commit -m "x"'
+expect_eq "MZ-4 AC-5.1 the release facts print the row, its target, its measured number and the word missed" \
+  "$(printf 'measure\tAC-1.1\twhole run under 10 minutes\t14 minutes\tmissed')" "$(mz_facts)"
+mz_card() {  # -> the drawn release card over a title and the measure facts of M32_H
+  local d; d="$(mktemp -d)"; cleanup_dirs+=("$d")
+  { printf 'title\tfixture\t1.0\tMonday 9:00 AM\tabcdef12\t1\t1\n'; mz_facts; } \
+    | bash "${BIONIC_HOOKS_DIR}/../payload/scripts/card.sh" release "$d/release-facts.md" record/x/release-facts.md 2>&1
+}
+expect_contains "MZ-5 AC-5.1 the drawn release card shows the miss with its target and its measured number" \
+  "AC-1.1 — target whole run under 10 minutes, measured 14 minutes: missed" "$(mz_card)"
+mz_home live 'target: whole run under 10 minutes' 'measured: 14 minutes' 'result: missed'
+expect_block "MZ-2 AC-5.2 a live row with the same record and no confirmation still owes its ruling at 8" "$M32_H" 'git commit -m "x"' "not CONFIRMED"
+expect_eq "MZ-2b …and the release facts name no row of it" "" "$(mz_facts)"
+mz_home measure 'target: whole run under 10 minutes' 'result: missed'
+expect_block "MZ-3 a measure row whose record holds no measured line still owes its ruling at 8" "$M32_H" 'git commit -m "x"' "not CONFIRMED"
+
 section "§CORRECTION-ROW — after the merge, a correction row's tree is made off the merged integration branch, and the commit check lets it stand"
 # fails-when: the validator refuses kind correction; start makes the tree at the working head or before the merge; its
 # commit is refused; or Step 8's trees ask names it as standing.
@@ -480,7 +511,7 @@ expect_eq "CR-1 AC-16.1 before the merge, start of a correction row is refused (
 expect_contains "CR-1b …naming the correction verb, the way before the merge" "session-poker.sh correction" "$OD_OUT"
 od_git checkout -q main; od_git merge -q --no-ff -m 'merge the release' wave/01-fixture; CR_M="$(od_git rev-parse HEAD)"; od_git checkout -q wave/01-fixture
 od_poke start T6
-CR_T="$OD/.worktrees/01-T6"
+CR_T="$OD/.worktrees/99-01-T6"
 expect_eq "CR-2 AC-16.1 once merged, start exits 0 and the row's tree stands at the merge commit M, not the working head W" \
   "0|$CR_M|yes" "$OD_RC|$(git -C "$CR_T" rev-parse HEAD 2>/dev/null)|$([ "$CR_M" != "$CR_W" ] && echo yes)"
 printf 'run/v1|ev=dispatch|row=T6|name=T6|at=2026-10-04T03:00:00Z\n' >> "$OD_LOG"; seal_fixture "$OD_PLAN" "$OD_LOG"
@@ -495,6 +526,6 @@ expect_absent "CR-4b …and Step 8's trees does not name the correction's tree" 
 sed -i.k 's/^| T6 | 8 | correction |/| T6 | 8 | build |/' "$OD_PLAN"; rm -f "$OD_PLAN.k"; seal_fixture "$OD_PLAN" "$OD_LOG"
 cr_wall "$OD"
 expect_contains "CR-4c …while the same tree of a build row is named as standing (the extractor CR-4b reads)" \
-  "owed at 15: Step 8's trees: .worktrees/01-T6 still stands" "$CR_SAID"
+  "owed at 15: Step 8's trees: .worktrees/99-01-T6 still stands" "$CR_SAID"
 
 finish

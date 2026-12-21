@@ -22,7 +22,7 @@ session-poker.sh check-from	ask	choose the commit the release checks start from	
 session-poker.sh approve	lead	record an approval	session-poker.sh approve <name> --undo	a step card=approve:step* approve:plan
 session-poker.sh plan-amend	lead	open a change to the approved plan	leave the ask unanswered	a change to the plan=approve:amend
 session-poker.sh amend	lead	add files to a live row'"'"'s contract	none: no verb takes a file off a row	-
-session-poker.sh extend	lead	add time to a live row	session-poker.sh extend <name> with the old minutes	-
+session-poker.sh extend	lead	add time to a live row	session-poker.sh extend <name> '"'"'<why>'"'"' --to <the old time>	-
 session-poker.sh task-add	lead	add, change or drop a row of the plan	session-poker.sh task-add <id> --drop --why '"'"'<why>'"'"'	-
 session-poker.sh diagnose	lead	record a diagnosis call	none: a call stands as recorded	-
 session-poker.sh answer	lead	answer an alert with a reason	none needed: the next change of its facts raises it again	-

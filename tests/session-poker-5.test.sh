@@ -523,7 +523,7 @@ RRF="$(make_repo return-fresh)"
 PRF="$(plan_fixture "$RRF/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
   "| T1 | 4 | build | Return the row. A fresh writer takes it. · complexity: complex | — | — | — | 30 | REQ-1 | lib/r.sh | — | — | pending |")"
 RF_LOG="$(plan_fixture_log "$PRF")"; bind_marker "$RRF" "$PRF"; new_roster "$RRF"
-RF_TREE="$RRF/.worktrees/01-T1"; RF_BRIEFS="$RRF/.bionic/docs/record/wave-01-fixture/briefs"; RF_RLOG="line/T1-a.test.sh-0123456789ab.log"
+RF_TREE="$RRF/.worktrees/99-01-T1"; RF_BRIEFS="$RRF/.bionic/docs/record/wave-01-fixture/briefs"; RF_RLOG="line/T1-a.test.sh-0123456789ab.log"
 poke "$RRF" start T1 first-T1
 git -C "$RF_TREE" commit -q --allow-empty -m one
 add_row "$RRF" name=first-T1 agent_id=af1 row=T1 plan="$PRF" launched_at="$(iso_ago 600)"
@@ -532,13 +532,13 @@ printf 'run/v1|ev=%s|at=%s\n' "dispatch|row=T1|name=first-T1|session=$SID" "$(is
   "returned|row=T1|why=red|detail=$RF_RLOG|log=$RF_RLOG" "$(iso_ago 200)" >> "$RF_LOG"; seal_fixture "$PRF" "$RF_LOG"
 rf_back() { /usr/bin/grep -c '|ev=cancel|of=dispatch|row=T1|name=first-T1|' "$RF_LOG"; }
 forget_digest "$RRF"; poke "$RRF" tick
-expect_eq "OR-11 precondition: the start of the row's first writer made its tree" "wt/01-T1" "$(git -C "$RF_TREE" rev-parse --abbrev-ref HEAD 2>&1)"
+expect_eq "OR-11 precondition: the start of the row's first writer made its tree" "wt/99-01-T1" "$(git -C "$RF_TREE" rev-parse --abbrev-ref HEAD 2>&1)"
 expect_eq "OR-11a a writer still up is told its row's return, and the row is not taken back" \
   "poker: RETURNED T1 red $RF_RLOG|0" "$(s47_lines RETURNED)|$(rf_back)"
 ack_rows "$RRF" first-T1
 forget_digest "$RRF"; poke "$RRF" tick
 expect_eq "OR-11b its stop acked, the row goes back once, in its own tree, no return owed, and FILL offers it" \
-  "|1|wt/01-T1|poker: FILL T1" "$(s47_lines RETURNED)|$(rf_back)|$(git -C "$RF_TREE" rev-parse --abbrev-ref HEAD 2>&1)|$(or_fill)"
+  "|1|wt/99-01-T1|poker: FILL T1" "$(s47_lines RETURNED)|$(rf_back)|$(git -C "$RF_TREE" rev-parse --abbrev-ref HEAD 2>&1)|$(or_fill)"
 poke "$RRF" start T1 T1-r1
 expect_eq "OR-11c the fresh writer's brief holds the return's reason and log" \
   "Returned: red · log $RF_RLOG" "$(/usr/bin/grep '^Returned: ' "$RF_BRIEFS/T1-r1.md" 2>&1)"
@@ -1295,14 +1295,19 @@ section "§START: start <id> records the birth, renders the brief and makes the 
 # than one entry, or asks for the entries after it to be made again.
 bound 120
 sr_world start
-SR_TREE="$RSR/.worktrees/01-T7"; SR_BRIEFS="$RSR/.bionic/docs/record/wave-01-fixture/briefs"
+SR_TREE="$RSR/.worktrees/99-01-T7"; SR_BRIEFS="$RSR/.bionic/docs/record/wave-01-fixture/briefs"
 sr_owed() { outg -c "$1"; }
+# An older wave of the same number left a branch with a commit no other branch holds; the run's start must not meet it.
+( cd "$RSR" && git checkout -q -b wt/01-T7 && git commit -q --allow-empty -m "an older run's work" && git checkout -q wave/01-fixture ) >/dev/null 2>&1
+SR_OLD="$(git -C "$RSR" rev-parse refs/heads/wt/01-T7 2>&1)"
 poke "$RSR" start T7
 expect_eq "START-1 start of a row the plan holds exits 0" "0" "$RC"
 expect_eq "START-1b AC-14.1 …the run's log holds the row's birth, once" "1" "$(/usr/bin/grep -c '|ev=born|row=T7|' "$SR_LOG")"
 expect_true "START-1c AC-14.1 …its brief is rendered under its name" test -s "$SR_BRIEFS/T7.md"
 expect_eq "START-1d AC-14.1 …and its tree is made at the working head, on its branch" \
-  "wt/01-T7 $(git -C "$RSR" rev-parse wave/01-fixture)" "$(git -C "$SR_TREE" rev-parse --abbrev-ref HEAD 2>&1) $(git -C "$SR_TREE" rev-parse HEAD 2>&1)"
+  "wt/99-01-T7 $(git -C "$RSR" rev-parse wave/01-fixture)" "$(git -C "$SR_TREE" rev-parse --abbrev-ref HEAD 2>&1) $(git -C "$SR_TREE" rev-parse HEAD 2>&1)"
+expect_eq "START-1e AC-31.1 …an older wave's branch of the same number refused nothing, and still holds its commit" \
+  "$SR_OLD|an older run's work" "$(git -C "$RSR" rev-parse refs/heads/wt/01-T7 2>&1)|$(git -C "$RSR" log -1 --format=%s refs/heads/wt/01-T7 2>&1)"
 expect_eq "START-2 AC-18.1 its last line owes one task-list entry, added at the end of the list" \
   "poker: start — owed: add the task-list entry 4/T7: Start the row at the end of the list, and mark it in progress." "$(printf '%s\n' "$OUT" | tail -1)"
 expect_eq "START-2b …said once, and no entry after it is to be made again" "1|0" "$(sr_owed 'owed:')|$(sr_owed recreate)"

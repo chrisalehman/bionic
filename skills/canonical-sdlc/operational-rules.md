@@ -114,12 +114,11 @@ The load-bearing row of the section, and the only part later steps consume mecha
 `## Test design` sits beside `## Design` in a wave-or-epic spec; SKILL.md carries its contract. How to fill one in:
 
 - **Approach is one line, and it is a design decision.** "Grep the rendered file for the six column headers" is an approach; "test it" is not. It names the seam the test reaches through, which is why the table is authored at Step 2, once the architecture has decided what is observable.
-- **Test type is the ladder in words** — static · unit · hermetic · live · human, T0–T4 — because the Step-2 card counts types per requirement and `T0 T0 T2` tells a reader nothing to push back on.
+- **Test type is the ladder in words** — static · unit · hermetic · live · human, T0–T4 — because the Step-2 card counts types per requirement and `T0 T0 T2` tells a reader nothing. **measure** marks a number to come under (`steps/2.md`).
 - **Test is `<file> § <title> → expected observation`,** both halves (`steps/2.md` says what the first names): a section alone is a thing you ran, an observation alone is a hope. The observation is what the terminal shows — `rc=2, stderr names AC-K2.3`, never `the wall works`.
-- **Fails when names a PLANTED DEFECT, singular and specific.** "the code is broken" fails the column; "the `fails-when:` line is deleted from one AC block" passes it, because a writer can make that mutation and watch the test turn red, first, before the code.
-- **A criterion that admits no "Fails when" goes back to Step 1.** The defect is in the criterion's wording, and a test rewritten around an unfalsifiable criterion buys a green that means nothing.
-- **Read in place in the spec.** The Criterion cell is `steps/2.md`'s; Step 3 adds sequencing and authors no test.
-- **The gate reads the Fails when column.** From step 4 on, a criterion whose Fails when is empty refuses the commit, naming the row. A waiver dissolves the obligation to RUN a test, never the obligation to have designed one.
+- **Fails when names a PLANTED DEFECT, singular and specific.** "the code is broken" fails the column; "the `fails-when:` line is deleted from one AC block" passes it, because a writer can make that mutation and watch the test go red before the code.
+- **A criterion that admits no "Fails when" goes back to Step 1.** A test rewritten around an unfalsifiable criterion buys a green that means nothing.
+- **The gate reads Fails when.** From step 4 on, an empty one refuses the commit, naming the row. A waiver dissolves the obligation to RUN a test, never the obligation to have designed one.
 
 ## Close-out report (Step 9)
 

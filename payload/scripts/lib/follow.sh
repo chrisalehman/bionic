@@ -4,8 +4,9 @@
 # One follower lives at a time (<record dir>/follow.lock). The command is `regression-command:`, else that version's
 # tests/run.sh. Each run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on
 # green, the regression proof at the version it ran, never the branch's head when it ended. A run cut short (a signal,
-# no admission, the follower ended) is no result. Each unit a red names, a file or the whole command, has its break
-# named once. A run starts only when `follow_waits` lets it and, once started, runs to its end.
+# no admission, the follower ended) is no result. Each unit a red names has its break event once: a file's merge is
+# searched, a red naming no file says what finding its merge would take. A run starts only when `follow_waits` lets it
+# and, once started, runs to its end.
 # Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
 # kind=timed at F.
 
@@ -277,45 +278,61 @@ _follow_alone() {
   git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null | awk -v s="$3" '$0 == s || substr($0, length($0) - length(s)) == "/" s { f = 1 } END { exit !f }'
 }
 
-# follow_breaks <plan> <root> <head> <red units> <log> -> each red unit with no declared debt searched (a file that
-# cannot run alone as the whole command); a break event per merge found, or per unit with none, never the owed one
-# again. Nothing on the branch is undone.
+# follow_breaks <plan> <root> <head> <red units> <log> -> a break event for each red unit, never the owed one again: the
+# merge each red file's search finds, or why none. A red naming no file, or a file that cannot run alone, is the whole
+# command's, whose merge would take a whole run at each merge: that is said, and no such run starts. A declared debt is
+# written as one. Nothing on the branch is undone.
 follow_breaks() {
-  local plan="$1" h="$3" s u k c r l w debts found="" m t owed seen=","
+  local plan="$1" h="$3" s u k c r l g w debts found="" m t owed seen="," us="" out=""
   debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
-  owed="$(follow_owed "$plan" 2>/dev/null | awk -F'|' "$_LINE_FIELDS_AWK"'{ k = split(line_kv("test"), o, ","); m = line_kv("merge"); w = line_kv("why")
+  owed="$(follow_owed "$plan" "" debt 2>/dev/null | awk -F'|' "$_LINE_FIELDS_AWK"'{ k = split(line_kv("test"), o, ","); m = line_kv("merge"); w = line_kv("why")
     for (i = 1; i <= k; i++) print o[i] "\t" (m == "" ? "-" : m) "\t" (w == "" ? "-" : w) }')"
   for s in ${4//,/ }; do
-    case "$debts" in *" ${s##*/} "*) printf 'follow: %s red is a declared debt; no merge named\n' "$s"; continue ;; esac
+    case "$debts" in *" ${s##*/} "*) out="$out$s debt"$'\n'; continue ;; esac
     u="$s"; follow_whole "$s" || _follow_alone "$2" "$h" "$s" || u="$(_follow_unit "$2" "$h")" || u=tests/run.sh
     case "$seen" in *",$u,"*) continue ;; esac
     seen="$seen$u,"
-    line_break_find "$plan" "$u" "$h" "$5" >/dev/null
-    read -r k c r l <<< "$LINE_FOUND"
-    case "$k" in break) m="$c" t=- ;; fault|base) m=- t="$k" ;; *) m=- t=none ;; esac
-    if [ "$t" = none ]; then
-      w="${LINE_FOUND#none }"; [ -n "$LINE_FOUND" ] || w="the search was refused"
-      printf 'follow: %s — no merge named: %s\n' "$u" "$w"
-    fi
+    if follow_whole "$u"; then out="$out$u none $(_follow_whole_said "$plan" "$2" "$u" "$h")"$'\n'; else us="$us $u"; fi
+  done
+  # shellcheck disable=SC2086  # a file's name holds no blank
+  [ -z "$us" ] || { line_break_find "$plan" "$h" "$5" $us >/dev/null; out="$out$LINE_FOUND"; }
+  while read -r u k w; do
+    [ -n "$u" ] || continue
+    read -r c r l g <<< "$w"
+    case "$k" in break) m="$c" t=- ;; *) m=- t="$k" ;; esac
+    case "$k" in
+      debt) printf 'follow: %s red is a declared debt; no merge named\n' "$u" ;;
+      none) printf 'follow: %s — no merge named: %s\n' "$u" "$w" ;;
+    esac
     case $'\n'"$owed"$'\n' in *$'\n'"$u"$'\t'"$m"$'\t'"$t"$'\n'*) continue ;; esac
     case "$k" in
-      break) found="$(printf '%s\n' "$found" | awk -v c="$c" -v r="$r" -v l="$l" -v s="$u" '
-               NF { if ($1 == c) { $4 = $4 "," s; f = 1 } print } END { if (!f) print c, r, l, s }')" ;;
+      break) found="$(printf '%s\n' "$found" | awk -v c="$c" -v r="$r" -v l="$l" -v g="$g" -v s="$u" '
+               NF { if ($1 == c && $5 == g) { $4 = $4 "," s; f = 1 } print } END { if (!f) print c, r, l, s, g }')" ;;
       fault|base) line_break_event "$plan" merge=- rows=- "test=$u" "why=$k" "floor=$c" "head=$h" "log=$r" >/dev/null ;;
+      debt) line_break_event "$plan" merge=- rows=- "test=$u" why=debt "head=$h" "log=$5" >/dev/null ;;
       *) line_break_event "$plan" merge=- rows=- "test=$u" why=none "said=$w" "head=$h" "log=$5" >/dev/null ;;
     esac
-  done
-  while read -r m r l t; do
+  done <<< "$out"
+  while read -r m r l t g; do
     [ -n "$m" ] || continue
-    line_break_event "$plan" "merge=$m" "rows=$r" "test=$t" "head=$h" "log=$l" >/dev/null
+    line_break_event "$plan" "merge=$m" "rows=$r" "test=$t" "green=$g" "head=$h" "log=$l" >/dev/null
     printf 'follow: break %.12s (%s, %s)\n' "$m" "$r" "$t"
   done <<< "$found"
 }
+# _follow_whole_said <plan> <root> <unit> <head> -> what finding the merge of a red the whole command names would take.
+_follow_whole_said() {
+  local g="the whole run at"
+  _line_past "$1" "$2" "$3" "$4" || { printf 'finding its merge takes a whole run at each merge, and no earlier whole run passed; not started'; return 0; }
+  [ "$LINE_BASE" = 0 ] || g="the run's base"
+  printf 'finding its merge takes a whole run at each merge since %s %.12s, %s of them; not started' "$g" "$LINE_FLOOR" \
+    "$(printf '%s\n' "$LINE_PAST" | awk 'NF { n++ } END { print n + 0 }')"
+}
 
-# follow_owed <plan> [<run log>] -> each break event owed, test= cut to its files no later whole run read green.
+# follow_owed <plan> [<run log>] [debt] -> each break event owed, test= cut to its files no later whole run read green;
+# a declared debt's only with `debt`, since the debt itself is owed.
 follow_owed() {
   local rec="${2:-}" evs
-  { [ -n "$rec" ] || rec="$(line_record "${1:-}")"; } && evs="$(reader_kinds "$rec" break '{ print }')" || return 2
+  { [ -n "$rec" ] || rec="$(line_record "${1:-}")"; } && evs="$(reader_kinds "$rec" break -v d="${3:-}" 'd != "" || line_kv("why") != "debt"')" || return 2
   [ -n "$evs" ] || return 0
   printf '%s\n' "$evs" | FOLLOW_RUNS="$(_follow_events "$1" '*' "$rec")" awk -F'|' "$_LINE_FIELDS_AWK$_FOLLOW_WHOLE_AWK"'
     BEGIN { nr = split(ENVIRON["FOLLOW_RUNS"], R, "\n")
@@ -360,21 +377,6 @@ _follow_exec() {
   wait "$_FOLLOW_RUN"; FOLLOW_RC=$?; _FOLLOW_RUN=""
   [ -z "$_FOLLOW_GATE" ] || { gate_end "$_FOLLOW_GATE" "$FOLLOW_RC" >/dev/null 2>&1; unset BIONIC_GATE_ADMIT; }
   _FOLLOW_GATE=""
-}
-
-# follow_probe <plan> <tree> <commit> <log> -> LINE_RESULT of the whole command at <commit>: evidence, never a proof.
-follow_probe() {
-  local root note="$4.note"
-  LINE_RESULT=none LINE_LOG="$4" LINE_AT=- LINE_PROMISED=- LINE_ACTUAL=-
-  root="$(_line_root "$1")" && _follow_command "$root" "$3" || return 0
-  : > "$4"; rm -f "$note"
-  _follow_exec "$2" whole "$4" "$note" "" || { cd "$root"; return 1; }
-  cd "$root" || return 1
-  if [ -s "$note" ]; then rm -f "$note"; return 1; fi
-  rm -f "$note"
-  if [ "$FOLLOW_RC" = 0 ]; then LINE_RESULT=green
-  elif [ "$FOLLOW_RC" -lt 126 ] && ! bionic_fork_refused "$4"; then LINE_RESULT=red
-  fi
 }
 
 # _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or with no admission when the gate
