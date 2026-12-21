@@ -846,10 +846,11 @@ section "NO-LAYOUT-LIMITS: a requirement, a decision and a task titled in forty 
 declare -F plan_fixture >/dev/null 2>&1 || . "$(dirname "$0")/lib/plan-fixture.sh"
 NL_T='The title of forty characters, written x'
 NL_ROW="| T1 | 4 | build | ${NL_T}. It reads \`a.sh\` whole. | — | 30 | R | a.sh | — |"
-nl_write() { run_write "$project/.bionic/docs/plans/epic-01-demo/wave-01-x.plan.md" "$(build_plan version=15 step=4)$(printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n%s\n' "$@")"; printf '%s' "$HOOK_EXIT"; }
+nl_write() {  # <tenth heading cell or ""> <row>
+  run_write "$project/.bionic/docs/plans/epic-01-demo/wave-01-x.plan.md" "$(build_plan version=15 step=4)$(printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |%s\n|---|---|---|---|---|---|---|---|---|\n%s\n' "${1:+ $1 |}" "$2")"; printf '%s' "$HOOK_EXIT"; }
 assert_eq "NL-0 precondition: the title is forty characters" 40 "${#NL_T}"
-assert_eq "NL-1 a plan whose Tasks cell opens on that title, a backtick in its sentence, is admitted at the write" 0 "$(nl_write "$NL_ROW")"
-assert_eq "NL-1b …and the same table with a second row of its id is refused there, so the write judged the table" 2 "$(nl_write "$NL_ROW" "$NL_ROW")"
+assert_eq "NL-1 a plan whose Tasks cell opens on that title, a backtick in its sentence, is admitted at the write" 0 "$(nl_write '' "$NL_ROW")"
+assert_eq "NL-1b …and the same row under a tenth heading cell is refused there, so the write judged the table" 2 "$(nl_write status "$NL_ROW pending |")"
 NL_G="$(cd "$(mktemp -d)" && pwd -P)"; cleanup_dirs+=("$NL_G"); mkdir -p "$NL_G/tests"
 git -C "$NL_G" init -q && git -C "$NL_G" checkout -q -b wave/01-fixture
 printf '#!/bin/bash\nsection "§ONE: the one section"\n' > "$NL_G/tests/a.test.sh"; git -C "$NL_G" add tests && git -C "$NL_G" commit -qm tests
