@@ -1119,7 +1119,8 @@ EOF
 
   # `extend` re-opens a MET row: it appends a copy of the name's last row launched now, with
   # `extended=<iso> <reason>` (the reason is data, never in `claims=`, the pattern the sweeper hands to
-  # `pgrep -f`). The written deliverable then predates the launch, so the sweeper's verdict (which reads the
+  # `pgrep -f`), and `duration=` when `--to` gives the new expected time, which the tick measures from that
+  # launch, so the row is late only after it. The written deliverable then predates the launch, so the sweeper's verdict (which reads the
   # last row alone) leaves MET and the name is open again. Append-only, as every roster writer.
   poker_verb_extend() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
@@ -1156,6 +1157,9 @@ EOF
     EXTEND_RR_ARGS=("${ROW_COPY_ARGS[@]}")
     EXTEND_RR_ARGS+=(${POKER_ID_ARGS[@]+"${POKER_ID_ARGS[@]}"})
     EXTEND_RR_ARGS+=("launched_at=$EXTEND_NOW" "extended=$EXTEND_NOW $(clean "$EXTEND_REASON")")
+    # `roster_row` keeps the last value of a field, so the new time overrides the copied one; the tick measures it
+    # from the launch just written.
+    [ -z "$EXTEND_TO" ] || EXTEND_RR_ARGS+=("duration=$(clean "$EXTEND_TO")")
 
     EXTEND_NEW_ROW="$(roster_row "${EXTEND_RR_ARGS[@]}")" || EXTEND_NEW_ROW=""
     if [ -z "$EXTEND_NEW_ROW" ]; then

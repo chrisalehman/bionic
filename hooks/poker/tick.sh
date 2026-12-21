@@ -1515,6 +1515,8 @@ TICK_RULING_ROWS
         return 0
       }
       tick_ruling_close
+      # Every other open ask the run's log already settles closes here, by the event that settled it.
+      ! declare -F owed_settle >/dev/null 2>&1 || owed_settle "$POKER_RUN_PLAN" "$REPO_REAL"
     fi
 
     # ---------- the live set trims `open=` and the fill ----------
