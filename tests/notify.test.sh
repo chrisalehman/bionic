@@ -820,9 +820,9 @@ nt_stop "$RC3"; poke_pressure "$RC3" 8192 1.0 tick; nt_stop "$RC3"
 expect_eq "CH3.a two tasks waiting on one approval: one round, sent once over two passes" "1|1" \
   "$(nt_owed "$RC3" owed_rounds approve:release | /usr/bin/grep -c .)|$(nt_calls)"
 # A budget ask names the counts at the landing; the sum is its kind, its task and the raise it proposes.
-nb_over() {  # <root> <check line> -> the landing's overrun asks for T1, opened as worktree.sh opens them
-  ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/loader.sh" && bionic_need worktree.sh _wt_overruns && _wt_overruns "$2" "$3" T1 past "$4"' \
-      _ "$NT_LIB" "$1" "$(nt_plan "$1")" "$2" ) >/dev/null 2>&1
+nb_over() {  # <root> <check line> [<row>] -> the landing's overrun asks for the row (T1), opened as worktree.sh opens them
+  ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/loader.sh" && bionic_need worktree.sh _wt_overruns && _wt_overruns "$2" "$3" "$5" past "$4"' \
+      _ "$NT_LIB" "$1" "$(nt_plan "$1")" "$2" "${3:-T1}" ) >/dev/null 2>&1
   nt_owed "$1" owed_send
 }
 RC4="$(nt_run nt-changed-budget)"
@@ -834,6 +834,9 @@ expect_eq "CH4.a the counts moved, the raise it proposes (130) the same: not sen
 nb_over "$RC4" "overrun: code 1300/1000 · past 10"
 expect_eq "CH4.b the raise it proposes moved to 300: a new question, sent" "2" "$(nt_calls)"
 expect_contains "CH4.c …naming the new raise" "--to 300" "$(nt_last)"
+nb_over "$RC4" "overrun: code 1500/1000 · past 10" T2
+expect_eq "CH4.d a second row over the same budget opens nothing and changes nothing: two rounds, two sends, the open one of T1" \
+  "2|2|budget: code of T1" "$(nt_owed "$RC4" owed_rounds budget:code | /usr/bin/grep -c .)|$(nt_calls)|$(nt_owed "$RC4" owed_list | awk -F'\t' '$1 == "budget:code" { print $3 }')"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
 section "§UNHEARD: with no channel declared, the commit wall's refusal, decisions put, the tick and the sitrep each print the no-channel line (AC-19.1)"

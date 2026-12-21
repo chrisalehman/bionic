@@ -515,9 +515,7 @@ _owed_settled() {
       bionic_need proof.sh proof_approved || return 1
       if proof_approved "$plan" "${key#approve:}"; then e="approved ${key#approve:}"
       else ids="$(owed_waiting "$plan" 2>/dev/null | awk -F'\t' -v k="${key#approve:}" '$1 == k { print $2 }')"; fi ;;
-    budget:*)
-      ids="$(owed_lines "$plan" "${3:-}" | awk -F'|' -v k="$key" "$_READER_AWK"'
-        line_kv("key") == k { t = line_kv("title") } END { if (sub(/^budget: [a-z]+ of /, "", t)) print t }')" ;;
+    budget:*) ids="$(owed_budget_row "$key" "$plan" "${3:-}")" ;;
     finding:*)
       bionic_need units.sh units_born_findings || return 1
       while IFS=$'\t' read -r r _ f; do
@@ -529,6 +527,12 @@ _owed_settled() {
     END { if (n && !left) print o }')"; }
   [ -n "$e" ] || return 1
   printf 'settled %s\n' "$e"
+}
+
+# owed_budget_row <key> [<plan> <root>] -> the row a budget ask's open round names in its title, `of <row>`.
+owed_budget_row() {
+  owed_lines "${2:-}" "${3:-}" | awk -F'|' -v k="$1" "$_READER_AWK"'
+    line_kv("key") == k { t = line_kv("state") == "open" ? line_kv("title") : "" } END { if (sub(/^budget: [a-z]+ of /, "", t)) print t }'
 }
 
 # owed_settle [<plan> <root>] -> rc 0, silent: each open ask answered settled is closed, its event as `by=`.
