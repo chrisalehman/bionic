@@ -521,10 +521,14 @@ ask_waits_on() {
 
 # _owed_settled <key> <plan> [<root>] -> `settled <event>` when the run's log settles the ask; rc 1 otherwise.
 _owed_settled() {
-  local key="$1" plan="$2" ids="" e="" r f
+  local key="$1" plan="$2" ids="" e="" r f s
   [ -f "$plan" ] || return 1
   case "$key" in
-    decide:*) e="$(owed_decisions "$plan" | awk -F'\t' -v d="${key#decide:}" '$1 == d && $3 != "open" { print $3 " " d }')" ;;
+    decide:*)
+      if [ "${OWED_DECISIONS_OF:-}" = "$plan" ]; then r="${OWED_DECISIONS:-}"; else r="$(owed_decisions "$plan")"; fi
+      while IFS=$'\t' read -r f _ s; do
+        [ "$f" = "${key#decide:}" ] && [ -n "$f" ] && { [ "$s" = open ] || e="$s $f"; break; }
+      done <<< "$r" ;;
     approve:*)
       bionic_need proof.sh proof_approved || return 1
       if proof_approved "$plan" "${key#approve:}"; then e="approved ${key#approve:}"
@@ -570,6 +574,13 @@ OWED_ROUNDS_AWK='
 owed_decisions() {  # <plan> -> its run's decisions' rounds
   bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { print line_kv("d") "\t" line_kv("verb") }' 2>/dev/null \
     | awk -F'\t' "$OWED_ROUNDS_AWK"
+}
+
+# owed_decisions_read <plan> -> OWED_DECISIONS, `owed_decisions` of <plan>, and OWED_DECISIONS_OF, <plan>: the test of
+# settled in this shell and its subshells reads a decision from it, so a loop over keys reads the run's decisions once.
+# The reading goes stale as the log moves, so it is made just before the loop, inside the loop's own subshell.
+owed_decisions_read() {
+  OWED_DECISIONS_OF="$1"; OWED_DECISIONS="$(owed_decisions "$1")"
 }
 
 _owed_fix_rows() {  # <question> [<plan>] -> `event fix row <ids>` while a row born of a finding of its reviews is open
@@ -662,8 +673,9 @@ _owed_push() {  # <key prefix> [<asks>] -> owed_send's sends, with <asks> owed_r
   while IFS=$'\t' read -r key r prev age holds s n title prompt; do
     [ -n "$key" ] || continue
     [ "$s" -lt 0 ] 2>/dev/null || [ "$now" -ge $(( s + $(repeat_gap "$_OWED_FIRST" "$_OWED_MAX" "$n") )) ] || continue
-    # Asked at the send, as a list read earlier may be stale. A kind its caller names is sent: `delivered:` is news.
-    w="$(ask_waits_on "$key" </dev/null)"
+    # Asked at the send, as a list or a reading of the decisions made earlier may be stale. A kind its caller names
+    # is sent: `delivered:` is news.
+    w="$(OWED_DECISIONS_OF="" ask_waits_on "$key" </dev/null)"
     case "$w" in
       settled\ ?*) owed_close "$key" "${w#settled }" </dev/null >/dev/null 2>&1; continue ;;
       user) ;;

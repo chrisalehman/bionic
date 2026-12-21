@@ -2873,16 +2873,16 @@ _facts_docs_prefix() {
   case "$droot" in "$tree"/?*) p="${droot#"$tree"/}"; printf '%s/' "${p%/}" ;; esac
 }
 
-# _facts_checked <tree> <commit> <check heads> -> 0 when a head on the list is <commit> or descends from it: the check
-# judged the range up to that head, which holds <commit>.
+# _facts_checked <tree> <last head> <check heads> -> each commit past <last head> that a head on the list is or descends
+# from, one per line: the check judged the range up to that head, which holds the commit. One git call answers every
+# commit of a walk, so a walk costs the same however many commits it passes. The heads are commits in full
+# (`proof_check_passes`, `proof_door_cover`); one git no longer holds is skipped, and so holds nothing. A blank line ends
+# what rev-list reads, so none is passed.
 _facts_checked() {
-  local h
-  while IFS= read -r h; do
-    [ -z "$h" ] || ! git -C "$1" merge-base --is-ancestor "$2" "$h" 2>/dev/null || return 0
-  done <<PROOF_CHECKED
-${3:-}
-PROOF_CHECKED
-  return 1
+  local h l="^$2"
+  while IFS= read -r h; do [ -z "$h" ] || l="$l"$'\n'"$h"; done <<< "${3:-}"
+  [ "$l" != "^$2" ] || return 0
+  printf '%s\n' "$l" | git -C "$1" rev-list --ignore-missing --stdin 2>/dev/null
 }
 
 # _facts_basis <commit> <prose> [<release>] [<ordered>] -> `cover <commit> <basis>`, <release> 1 when each path is a
@@ -2901,7 +2901,7 @@ _facts_basis() {
 # first-parent commit past <last head>; 0 when none owes; 1 when <last head> is off <head>'s history. An ordered landing
 # is a `<commit><TAB><row>` line, the commit in full as the landing wrote it.
 _facts_walk() {
-  local tree="$1" chk="${5:-}" ord="${6:-}" lh hh k c prose rel od rc=0
+  local tree="$1" chk="${5:-}" ord="${6:-}" lh hh k c prose rel od rc=0 held=""
   [ -n "$tree" ] || return 1
   lh="$(git -C "$tree" rev-parse --verify -q "$3^{commit}" 2>/dev/null)" || return 1
   hh="$(git -C "$tree" rev-parse --verify -q "$4^{commit}" 2>/dev/null)" || return 1
@@ -2909,7 +2909,10 @@ _facts_walk() {
   git -C "$tree" merge-base --is-ancestor "$lh" "$hh" 2>/dev/null || return 1
   _proof_path_walk "$tree" "$lh" "$hh" || return 1
   while IFS='	' read -r k c prose rel; do
-    [ "$rel" != 1 ] || _facts_checked "$tree" "$c" "$chk" || rel=0
+    if [ "$rel" = 1 ]; then
+      [ -n "$held" ] || held=$'\n'"$(_facts_checked "$tree" "$lh" "$chk")"$'\n'
+      case "$held" in *$'\n'"$c"$'\n'*) ;; *) rel=0 ;; esac
+    fi
     od=0; case $'\n'"$ord" in *$'\n'"$c"$'\t'*) od=1 ;; esac
     [ -z "$c" ] || _facts_basis "$c" "$prose" "$rel" "$od" || rc=1
   done <<PROOF_DOCS_FILES

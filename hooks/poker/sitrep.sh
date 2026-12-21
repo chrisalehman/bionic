@@ -919,7 +919,7 @@ sitrep_waiting() {
     $1 == "round" { print "R\t" line_kv("key") "\tclosed\t" line_kv("at") "\t" line_kv("opened") "\t" line_kv("answered") } END { printf "%s", o }' 2>/dev/null)" || reg=""
   led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
   spans="$(sitrep_record_spans "$plan")"
-  waits="$( { printf '%s\n' "$spans" | cut -f1
+  waits="$( ! bionic_need owed.sh owed_decisions_read || owed_decisions_read "$plan"; { printf '%s\n' "$spans" | cut -f1
       printf '%s\n' "$reg" | awk -F'\t' '$3 == "closed" { print $2 }'
     } | awk 'NF && !s[$0]++' | while IFS= read -r k; do printf 'W\t%s\t%s\n' "$k" "$(ask_waits_on "$k" "$plan" "$root")"; done)"
   out="$( { printf '%s\n' "$asks" | awk -F'\t' 'NF >= 2 && $1 != "" { print "O\t" $1 "\t" $2 "\t" $5 }'
