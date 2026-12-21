@@ -60,6 +60,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/seal-fixture.sh"
 . "$(dirname "$0")/lib/identity.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 HOOK="${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh"
 PP_LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"; PP_CARD="${PP_LIB%/lib}/card.sh"; PLAN_READ="$PP_LIB/plan-read.sh"
 [ -r "$HOOK" ] && bash -n "$HOOK" || { echo "plan-page: the write hook is missing or does not parse: $HOOK"; exit 1; }
@@ -225,7 +226,7 @@ expect_eq "…one held until an approval is owed while the log holds none, and c
 
 hdr() { awk -v l="$1" '{ print } /^walk: exempt$/ { print l }' "$P2" > "$P2.t" && mv "$P2.t" "$P2"; }   # <a header line> -> the plan's header gains it
 hdr 'epic: epic-01-demo'; hdr 'wave: wave-02-y'; hdr 'environments: mac'; mkdir -p "$PSD"
-: > "$PSD/wave-02-y.requirements.md"; printf 'run/v1|ev=step|n=5|at=2026-11-01T00:00:07Z\n' >> "$L2"; gate
+plan_fixture_requirements "$PSD/wave-02-y.requirements.md"; printf 'run/v1|ev=step|n=5|at=2026-11-01T00:00:07Z\n' >> "$L2"; gate
 expect_eq "at 5: the regression and the requirements found by the header stand; the environments a walk covered are owed" "||owed at 15: Step 5's environments covered" "$(owed "Step 5's regression")|$(owed "Step 1's requirements")|$(owed "Step 5's environments covered")"
 printf 'run/v1|ev=proof|kind=walk|head=%s|evidence=record/generic-evidence.md|environments=mac|at=2026-11-01T00:00:08Z\n' "$H" >> "$L2"; gate
 expect_eq "…and stand once the walk's proof names them" "" "$(owed "Step 5's environments covered")"
@@ -355,7 +356,7 @@ for P6 in "$SP" "$PD/notes.md" "$NR6"; do
 done
 rm -f "$NR6" "$PD/notes.md"
 
-git -C "$R" reset -q; EP="$PD/epic.plan.md"; EL="$(run_log "$EP")"; mkdir -p "$PSD" "${EL%/*}"; : > "$PSD/epic.spec.md"
+git -C "$R" reset -q; EP="$PD/epic.plan.md"; EL="$(run_log "$EP")"; mkdir -p "${EL%/*}"; plan_fixture_spec "$PSD/epic.spec.md"
 epic() { page "$1" | sed -e '/^wave: /d' -e 's/^scale: wave/scale: epic/'; }
 EP14="$(printf '## Waves — shipped\n\n## SDLC State\n\ncurrent: 3\n\n- Step 0: configured at 2026-11-01T00:00:00Z via f "go"\n- Step 2: spec: specs/epic-01-demo/epic.spec.md\n- Step 3: plan: this file; approved-by: f 2026-11-01 "ok"\n\n## Verification Matrix\n\n| AC | tier | status | evidence | auditor |\n|---|---|---|---|---|\n| E-1 | T1 | discharged | see E-1 | self |\n' | epic 14)"
 printf '%s\n' "$EP14" > "$EP"; pp_bind "$EP"; write_to "$EP" "$EP14"; gate

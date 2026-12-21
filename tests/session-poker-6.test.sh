@@ -577,6 +577,7 @@ POKE_BOUND="$VG_BOUND_WAS"
 section "§TYPED-ANSWER: an approval and a waiver take their choice on the command, a why folded to one line, and check-from reads no message"
 RS_H="$(git -C "$RVG" rev-parse wave/01-fixture)"
 rs_approval() { /usr/bin/grep -F "|ev=approval|key=$1|" "$VG_LOG"; }  # <key> -> the run's approval lines of it
+printf '\n## Goal\n\nThe goal step 0 is approved over.\n' >> "$PVG"   # approve step0 checks the plan holds a Goal
 bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1792540800 && owed_open --answers approved approve:step0 "Step 0" "approve step0"' \
   _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"
 expect_eq "RS-8a precondition: the ask approve:step0 stands open in the run's log at its instant" "1" \

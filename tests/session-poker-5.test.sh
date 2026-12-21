@@ -1146,12 +1146,8 @@ unbound
 
 # ab_docs <plan> -> the requirements and spec beside a wave plan, each holding what its step's checks read.
 ab_docs() {
-  local q="${1%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md"
-  printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '- Nothing.' '' '## Requirements and acceptance criteria' '' \
-    '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' 'issues: 7' '- AC-1.1 the criterion. Fails when: it does not hold.' > "$q"
-  printf '%s\n' '# spec' '' '## Goal' '' 'A design.' '' '## Design' '' 'One design.' '' '### Component boundaries' '' '- **D1 — one** (D1; REQ-1) It holds.' '' '## Test design' '' \
-    '| Requirement | Approach | Criterion | Test type | Test | Fails when |' '|---|---|---|---|---|---|' \
-    '| REQ-1 | pin | AC-1.1 | static | `tests/a.test.sh` new § PIN | the pin is gone |' > "${q%.requirements.md}.spec.md"
+  local q="${1%/plans/*}/specs/epic-99-fixture/wave-01-fixture"
+  plan_fixture_requirements "$q.requirements.md"; plan_fixture_spec "$q.spec.md"
 }
 section "§APPROVED-BY: approve records the person's approval of the step its put asked, with no message to read, once, and a step's approval stands only while its document is unchanged (REQ-9 AC-9.2)"
 # fails-when: approve takes words on the command; it records an approval with no step put, or of a document changed since;
