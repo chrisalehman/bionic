@@ -316,8 +316,8 @@ section "§ONE-LIST: which allowances move only by the raise verb is one functio
 PO_T="$TMPROOT/plant"; mkdir -p "$PO_T/payload"; cp -R "$BIONIC_HOOKS_DIR" "$PO_T/hooks"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$PO_T/payload/scripts"
 cp -R "$BIONIC_SCRIPTS_DIR/payload/.claude-plugin" "$PO_T/payload/.claude-plugin" 2>/dev/null
 PO_PR="$PO_T/payload/scripts/lib/plan-read.sh"
-pa_in "$PO_PR" sed 's/^  for n in size-room overrun-/  for n in size-room extra-cap overrun-/'
-expect_eq "OL-0 setup: the plant reaches the one function's list" "1" "$(/usr/bin/grep -c '^  for n in size-room extra-cap overrun-' "$PO_PR")"
+pa_in "$PO_PR" sed 's/^  for n in size-room passes overrun-/  for n in size-room passes extra-cap overrun-/'
+expect_eq "OL-0 setup: the plant reaches the one function's list" "1" "$(/usr/bin/grep -c '^  for n in size-room passes extra-cap overrun-' "$PO_PR")"
 RP="$(pa_repo onelist)"
 PP="$RP/$PA_REL"
 pa_plan "$PP" $'extra-cap: 5\noverrun-code: 100\n' '| T1 | 4 | build | the row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' ''

@@ -313,7 +313,6 @@ case "$VERB" in
     ;;
   # diagnose <question> '<text>' <facts>: the call's facts as rule takes them, and --missed.
   diagnose)
-    DG_PASS=""; [ "${1:-}" != another-pass ] || { DG_PASS=yes; shift; }
     { [ $# -ge 2 ] && [ -n "${1//[[:space:]]/}" ] && [ -n "${2//[[:space:]]/}" ]; } \
       || usage "diagnose takes the question, what the next fix changes, --cause, --belongs, --missed and --adds, optionally --kept '<why>'."
     DG_Q="$1"; DG_TEXT="$2"; DG_MISSED=""; shift 2

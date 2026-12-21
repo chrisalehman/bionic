@@ -551,13 +551,13 @@ _PLAN_RAISE_AWK='
 # allowance_raised [<name>] -> 0 when `approve raise` moves <name>; none: each a line.
 allowance_raised() {
   local n
-  for n in size-room overrun-${PLAN_BUDGETS// / overrun-}; do
+  for n in size-room passes overrun-${PLAN_BUDGETS// / overrun-}; do
     if [ $# -eq 0 ]; then printf '%s\n' "$n"; elif [ "$n" = "$1" ]; then return 0; fi
   done
   [ $# -eq 0 ]
 }
 
-# allowance_value <plan> <name> -> `<n> <raised|approved|plan>`, ALLOWANCE_N, ALLOWANCE_BY; 1 none, 2 unread
+# allowance_value <plan> <name> -> `<n> <raised|approved|plan|rule>`, ALLOWANCE_N, ALLOWANCE_BY; 1 none, 2 unread
 allowance_value() {
   local v
   ALLOWANCE_N=0; ALLOWANCE_BY=""
@@ -572,7 +572,7 @@ allowance_value() {
   elif [ "$2" = size-room ]; then printf '0 plan\n'; return 1
   else
     budget_text "$1" || [ $? -ne 2 ] || return 2
-    v="$(plan_read_header "$BUDGET_TEXT" "$2")" || return 1; v="${v#*=}"; v="${v//,/}"
+    v="$(plan_read_header "$BUDGET_TEXT" "$2")" || { [ "$2" = passes ] || return 1; v=0; BUDGET_SOURCE=rule; }; v="${v#*=}"; v="${v//,/}"
     case "$v" in ''|*[!0-9]*) return 1 ;; esac
     set -- "$((10#$v))" "$BUDGET_SOURCE"
   fi

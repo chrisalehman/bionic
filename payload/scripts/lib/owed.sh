@@ -349,6 +349,7 @@ waive:*|waive <id> --why '<why>'
 finding:* carry:*|finding-move <record>#<n> <defer --why '<why>'|fix>
 decide:goal:*|asks close <key> --why '<reason>'
 decide:*|decisions rule <id> --option <k>
+budget:passes|approve raise passes --to <n> --adds <minutes>
 budget:*|approve raise overrun-<id> --to <n> --adds <minutes>
 gate:* ruling:* watch:* hold:* delivered:* pr*:*|asks close <key> --why '<reason>'"
 OWED_CLOSER_ANY="asks close <key> --why '<reason>'"
