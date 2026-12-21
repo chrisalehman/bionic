@@ -11,6 +11,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 # A page at 15 opened to its Tasks table, with and without blank lines; u_log [<event> <second>…] -> a log at Step 4,
 # the plan approved, then those events.
 U_PAGE='---\ncanonical_sdlc_version: 15\n---\n## Tasks\n| id | step | kind | task | deps | size | serves | files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
@@ -675,11 +676,15 @@ expect_eq "NC-6 the write of a plan stating fix-cap: lots is admitted (exit 0), 
 section "§OWN — a row born on the orchestrator's own call is taken inside the plan's files before the release approval, and refused outside either"
 # The plan's files are the Files cells of its other rows; the cell carries ` · born: own` as an edit writes it.
 # fails-when: an own-call row naming a file no other row names, or one after the release approval, is taken; one inside
-# both is refused; or its born event does not say who made it.
+# both is refused, or its born event does not say who made it; its birth prints no line for the person naming the task,
+# its cause and its minutes, or the outside-files refusal names no plan-amend; its landing inside the approved overrun
+# rule is refused, or the room moves with an edit of the plan after its approval.
 OW_R="$(db_repo own-in)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
-expect_eq "OWN-1 inside the plan's files, task-add --born own takes the row (exit 0) and says it is the orchestrator's call" \
-  "0|yes" "$DB_RC|$(own_has "$DB_OUT" "T6 is born on the orchestrator's own call; the release card lists it.")"
+expect_eq "OWN-1 inside the plan's files, task-add --born own takes the row (exit 0) and names no count" \
+  "0|yes|" "$DB_RC|$(own_has "$DB_OUT" " · adds 30 minutes")|$(own_has "$DB_OUT" "counted")"
+expect_eq "OWN-1f AC-7.1 …in one line for the person: the task, its cause and the minutes it adds, from the call's own fields" "1" \
+  "$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c "^poker: task-add — for the person: own task T6, Fix T6 · cause: the defect · adds 30 minutes$")"
 expect_regex "OWN-1b …its one born event says it was the orchestrator's call" '\|reason=own\|.*by=orchestrator\|' "$(own_ev "$OW_R" T6)"
 expect_contains "OWN-1d AC-35.1 …and its own call carries the row's size as the minutes it adds" "|belongs=lib|adds=30|opinion=o" \
   "$(/usr/bin/grep -h '|ev=ruling|.*|row=T6|' "$(db_log "$OW_R")" 2>/dev/null || true)"
@@ -690,7 +695,9 @@ expect_eq "OWN-1e AC-35.1 a row's size is its minutes: task-add --adds is the us
 OW_R="$(db_repo own-out)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 "a.sh, lib/zz.sh" own
 expect_eq "OWN-3 a row naming a file no other row names is refused (exit 1), naming that file alone" "1|yes|" \
-  "$DB_RC|$(own_has "$DB_OUT" "born: own names files outside the plan's: lib/zz.sh, so the fix is the person's to rule")|$(own_has "$DB_OUT" "a.sh, lib/zz.sh")"
+  "$DB_RC|$(own_has "$DB_OUT" "born: own names files outside the plan's: lib/zz.sh, so")|$(own_has "$DB_OUT" "a.sh, lib/zz.sh")"
+expect_eq "OWN-3c AC-7.3 …and the refusal names the amendment that asks the person: plan-amend, then approve plan on their words" "yes|yes" \
+  "$(own_has "$DB_OUT" "lib/zz.sh, so it changes what the release contains, the person's to approve: take ' · born: own' out of T6's task cell")|$(own_has "$DB_OUT" "/session-poker.sh plan-amend, and on the person's approve plan, task-add T6 again")"
 expect_eq "OWN-3b …and no born event is written for it" "" "$(own_ev "$OW_R" T6)"
 OW_R="$(db_repo own-late)"; OW_P="$(db_plan "$OW_R" 2 "" 'approval|key=release|by=fixture|said=approved')"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
@@ -708,6 +715,45 @@ OW_R="$(db_repo own-tests-deep)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 "a.sh, tests/fixtures/zz.sh, tests/sub/zz.test.sh" own
 expect_eq "OWN-9c a fixture, and a suite in a folder below tests/, are held as any other file (exit 1), both named" "1|yes" \
   "$DB_RC|$(own_has "$DB_OUT" "outside the plan's: tests/fixtures/zz.sh, tests/sub/zz.test.sh, so")"
+# An own row draws on the room the approval fixed: the release check holds the tests to the approved net plus its
+# overrun rule, whatever was added or edited since; the door lands `within` and asks the raise on `past`.
+# own_land_world <label> <approved overrun-tests:> -> OW_R, OW_P, OW_REL: a release, a plan whose kept approved text
+# states that rule, and T6 born on its own call with tests-adds: 2000, which that text lacks.
+own_land_world() {
+  OW_R="$(db_repo "$1")"; mkdir -p "$OW_R/lib" "$OW_R/tests"
+  printf 'a() { :; }\n' > "$OW_R/lib/a.sh"; printf 'x\n' > "$OW_R/tests/a.test.sh"
+  git -C "$OW_R" add lib tests && git -C "$OW_R" commit -qm release && OW_REL="$(git -C "$OW_R" rev-parse HEAD)"
+  OW_P="$(db_plan "$OW_R" 2 "" "" "overrun-tests: $2")"
+  bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$OW_P"
+  awk -v r="| T6 | 4 | build | Fix T6. The defect is gone. · tests-adds: 2000 · born: own | — | 30 | REQ-1 | a.sh | — |" \
+    '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, T6") } { print } /^\| T5 \| 5 \|/ { print r }' "$OW_P" > "$OW_P.t" && mv "$OW_P.t" "$OW_P"
+  db_cause "$OW_P" T6; db_ta "$DB_POKER" "$OW_R" T6 a.sh own
+}
+# own_land <n> -> OW_LAND: the release check's tests lines for a head <n> test characters over the release.
+own_land() {
+  awk -v n="$1" 'BEGIN { for (; n > 0; n -= 100) { s = ""; for (i = 0; i < n && i < 100; i++) s = s ":"; print s } }' > "$OW_R/tests/big.test.sh"
+  git -C "$OW_R" add tests && git -C "$OW_R" commit -qm "tests $1 over" && : > "$OW_R/.bionic/tmp/list"
+  OW_LAND="$(cd "$OW_R" && env BIONIC_CHECK_PROJECT="$OW_R" BIONIC_CHECK_RELEASE="$OW_REL" BIONIC_CHECK_HEAD="$(git -C "$OW_R" rev-parse HEAD)" \
+    bash "$REPO_ROOT/tests/lib/release-check.sh" "$OW_R/.bionic/tmp/list" 2>&1 | /usr/bin/grep -E '^(overrun: tests|test-size:|release-check: test-size:)')"
+}
+ow_n() { printf '%s\n' "$OW_LAND" | /usr/bin/grep -c "$@"; }  # <grep words> -> OW_LAND's lines matching
+own_land_world own-land-in 3000
+expect_eq "OWN-10 precondition: T6 is born on its own call (exit 0), and the kept approved text lacks it" "0|yes|T6	added" \
+  "$DB_RC|$([ -n "$(own_ev "$OW_R" T6)" ] && echo yes)|$(bash -c '. "$1/owed.sh" && owed_plan_rows "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$OW_P" | /usr/bin/grep T6)"
+own_land 2000
+expect_eq "OWN-10b AC-7.1 an own row landing 2000 over, inside the approved rule of 3000, is within it with no amended plan, and nothing refuses it" \
+  "1|0" "$(ow_n -xF 'overrun: tests 2000/0 · within 3000')|$(ow_n '^release-check: ')"
+own_land 4000
+expect_eq "OWN-10c …4000 over is past the rule and refused, so the door asks the person's raise" "1|1" \
+  "$(ow_n -xF 'overrun: tests 4000/0 · past 3000')|$(ow_n '^release-check: test-size: ')"
+own_land_world own-land-edit 3000
+sed 's/^overrun-tests: 3000$/overrun-tests: 9000/' "$OW_P" > "$OW_P.t" && mv "$OW_P.t" "$OW_P"
+own_land 4000
+expect_eq "OWN-10d the room is fixed at the approval: the plan edited since to 9000, T6's 2000 in it, still holds 4000 over past 3000" \
+  "1|1" "$(/usr/bin/grep -c '^overrun-tests: 9000$' "$OW_P")|$(ow_n -xF 'overrun: tests 4000/0 · past 3000')"
+own_land_world own-land-wide 9000
+own_land 4000
+expect_eq "OWN-10e control: approved at 9000, the same 4000 over is within it" "1" "$(ow_n -xF 'overrun: tests 4000/0 · within 9000')"
 
 section "§RETURNS — a fix names the fix it follows: unrelated fixes to one file are registered unasked, and a fault's second return is refused until its section states a cause and a remedy"
 # FIXTURE FIDELITY: db_plan's plans, with T3, T4 and T6 born on lib/x.sh as `task-add --born` writes them; the section an
@@ -1096,6 +1142,62 @@ expect_eq "LB-1 build T9 pending: the review is not ready, and its wait names T9
   "$(call units_ready "$LB" 6 | paste -sd, -)|$(call units_waiting "$LB" 6 | awk -F'\t' '$1 == "T5"')"
 LB="$(lb_plan landed)"
 expect_eq "LB-2 …and with T9 landed the same review is ready" "T5" "$(call units_ready "$LB" 6)"
+
+section "§REREAD-FAILING — a review row whose question reads failing with a landed fix for each finding is ready to start, and one whose failing reading has a finding no fix answers waits"
+# FIXTURE FIDELITY: a working branch from the base through the code and two fixes, a failed whole adversarial reading at
+# the code with two findings, the fix rows born and landed as the verbs write them; the judge's own readings, never typed.
+# fails-when: live_owes reads a failing question as owing nothing, so the confirming read waits (RF-1); reads any failing
+# question as owing, so a finding with no fix is read again before its fix (RF-2); or reads one line alone, so a whole
+# line answered by its fixes starts a read past a confirming read that failed again (RF-3).
+RF="$SANDBOX/reread"; mkdir -p "$RF"; git -C "$RF" init -q; git -C "$RF" commit -q --allow-empty -m init
+git -C "$RF" checkout -q -b wave/01-fixture
+rf_commit() { mkdir -p "$RF/${1%/*}"; printf '%s\n' "$2" >> "$RF/$1"; git -C "$RF" add -f "$1"; git -C "$RF" commit -qm "$2"; git -C "$RF" rev-parse HEAD; }
+RF_B="$(git -C "$RF" rev-parse HEAD)"; RF_C="$(rf_commit lib/x.sh 'T1: the code')"
+RF_F1="$(rf_commit lib/f1.sh F1)"; RF_F2="$(rf_commit lib/f2.sh F2)"
+RF_P="$RF/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${RF_P%/*}" "$RF/.bionic/docs/record/wave-01-fixture"
+RF_EV=record/wave-01-fixture/critic-adversarial.md; RF_EV2=record/wave-01-fixture/critic-adversarial-2.md
+fr_page "$RF_B" F1 lib/f1.sh F2 lib/f2.sh > "$RF_P"
+fr_record "${RF_B:0:10}" "${RF_C:0:10}" adversarial fail whole 2 > "$RF/.bionic/docs/$RF_EV"
+rf_log() {  # <how the second fix is born> [confirm] -> the run's log, sealed; confirm adds a failed confirming read at it
+  { fr_open "$RF_C" 4 5 6
+    fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T00:02:00Z
+    fr_born F1 "$RF_EV#1" 2026-11-02T00:03:01Z
+    if [ "$1" = finding ]; then fr_born F2 "$RF_EV#2" 2026-11-02T00:03:02Z
+    else printf 'run/v1|ev=born|row=F2|reason=own|at=2026-11-02T00:03:02Z\n'; fi
+    fr_landed F1 "$RF_F1" 04; fr_landed F2 "$RF_F2" 05
+    [ "${2:-}" != confirm ] || fr_proof "$RF_F2" "$RF_EV2" adversarial fail piece 2026-11-02T00:06:00Z
+  } > "$(run_log "$RF_P")"
+  seal_fixture "$RF_P" "$(run_log "$RF_P")"
+}
+# rf_lines -> each adversarial line the judge reads at the working head, `<scope> <state> <reason>`, comma-joined.
+rf_lines() {
+  bash -c '. "$1/proof.sh" && facts_state "$2" "$(git -C "$3" rev-parse wave/01-fixture)"' _ "${LIB%/*}" "$RF_P" "$RF" 2>/dev/null \
+    | awk -F'\t' '$1 == "review" && $2 == "adversarial" { print $4 " " $5 " " $7 }' | paste -sd, -
+}
+# rf_sched <ready|waiting> -> the scheduler's answer at Step 6 and the working head, the readings asked of the judge; for
+# waiting, R1's waits as start reads them, every wait but an unborn row's, each to the state the judge reads.
+rf_sched() {
+  bash -c '. "$1/proof.sh" && . "$1/units.sh" && UNITS_LIVE_HEAD="$(git -C "$3" rev-parse wave/01-fixture)" "units_$4" "$2" 6' \
+    _ "${LIB%/*}" "$RF_P" "$RF" "$1" 2>/dev/null | awk -F'\t' -v v="$1" 'v == "ready" { print $1; next } $1 == "R1" && $2 != "unborn" { sub(/; .*/, "", $2); print $2 }'
+}
+rf_log own
+expect_eq "RF-2 precondition: F2 was born of no finding, so the failed reading's second finding has no fix: adversarial failing, not unconfirmed" \
+  "piece failing ,whole failing " "$(rf_lines)"
+expect_eq "RF-2 …and the review row R1 is not offered: it waits on the failing question, which no read can pass before its fix" \
+  "|live:head:adversarial: the judge (facts_state) reads adversarial failing at ${RF_F2:0:12}" \
+  "$(rf_sched ready)|$(rf_sched waiting)"
+rf_log finding
+expect_eq "RF-0 precondition: both fixes born of the findings and landed: adversarial reads failing, unconfirmed, on the piece line and the whole" \
+  "piece failing unconfirmed,whole failing unconfirmed" "$(rf_lines)"
+expect_eq "RF-1 AC-11.2 the confirming read is offered: R1 is ready, and start reads no wait of it (RF-2 read a wait by the same query)" \
+  "R1|" "$(rf_sched ready)|$(rf_sched waiting)"
+fr_record "${RF_C:0:10}" "${RF_F2:0:10}" adversarial fail piece 1 > "$RF/.bionic/docs/$RF_EV2"
+rf_log finding confirm; RF_G="$(rf_commit lib/y.sh 'T9: more code')"
+expect_eq "RF-3 precondition: a confirming read at F2 failed with a finding of its own, and code landed past it: the piece line reads failing, the whole line still failing, unconfirmed" \
+  "piece failing ,whole failing unconfirmed" "$(rf_lines)"
+expect_eq "RF-3 …and R1 waits: the newest reading's finding has no fix, whatever the whole line reads (RF-1 offered it by the same query)" \
+  "|live:head:adversarial: the judge (facts_state) reads adversarial failing at ${RF_G:0:12}" \
+  "$(rf_sched ready)|$(rf_sched waiting)"
 
 section "§HELD — inside a held command the table's answer and the status pass are kept for the command, keyed by what they read"
 # fails-when: a read inside a held command is not served the command's one read (the count grows), or a plan edited or a

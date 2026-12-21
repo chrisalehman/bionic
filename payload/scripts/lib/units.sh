@@ -1452,19 +1452,28 @@ _units_sched_awk() {
       return live_judge(i)
     }
 
-    function rdparse(   m, E, k, f) {
+    # rdparse: the piece and whole lines of each question of the judge (facts_state). A question owes a read (rdo) when a line
+    # reads uncovered, its piece line absent, or a line failing with a landed fix for each finding (`unconfirmed`); a line
+    # failing with a finding no fix answers holds it, since no read passes it before that fix. A whole line absent owes
+    # nothing here: a read past a reading is dealt a piece range, which never answers it. rdq is the state a wait names.
+    function rdparse(   m, E, k, f, nf, q, s) {
       if (rdp) return rdok
       rdp = 1; rdok = (readst == "covered")
       m = split(readst, E, "; ")
       for (k = 1; k <= m; k++) {
-        split(E[k], f, " ")
-        if (f[1] == "review" && f[4] == "piece" && f[2] != "") { rdok = 1; rdq[f[2]] = f[5] }
+        nf = split(E[k], f, " "); q = f[2]; s = f[5]
+        if (f[1] != "review" || q == "" || (f[4] != "piece" && f[4] != "whole")) continue
+        rdok = 1
+        if (s == "failing" && f[nf] != "unconfirmed") rdhold[q] = 1
+        if (s == "uncovered" || (s == "absent" && f[4] == "piece") || (s == "failing" && f[nf] == "unconfirmed")) rdo[q] = 1
+        if (!(q in rdq) || s == "failing") rdq[q] = s
       }
+      for (q in rdhold) delete rdo[q]
       return rdok
     }
     function live_owes(i,   k, q) {
-      if (nq[i]) { for (k = 1; k <= nq[i]; k++) { q = rq[i, k]; if ((q in rdq) && (rdq[q] == "uncovered" || rdq[q] == "absent")) return 1 } return 0 }
-      for (q in rdq) if (rdq[q] == "uncovered" || rdq[q] == "absent") return 1
+      if (nq[i]) { for (k = 1; k <= nq[i]; k++) if (rq[i, k] in rdo) return 1; return 0 }
+      for (q in rdo) return 1
       return 0
     }
     function live_judge(i,   k, q, s, m, Q) {
@@ -1477,7 +1486,7 @@ _units_sched_awk() {
         q = (nq[i] ? rq[i, k] : Q[k])
         s = s (k > 1 ? ", " : "") q " " ((q in rdq) ? rdq[q] : "covered")
       }
-      lwhy = "the judge (facts_state) reads " s " at " substr(livehead, 1, 12) "; only an uncovered question is read again"
+      lwhy = "the judge (facts_state) reads " s " at " substr(livehead, 1, 12) "; a question owes a read when it is uncovered, or failing with a landed fix for each finding"
       return 0
     }
     # revcover(j, p): review row j is met once it covers the head, and for a row whose Files are all prose (p) once each
