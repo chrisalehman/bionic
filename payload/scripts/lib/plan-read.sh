@@ -453,25 +453,17 @@ PLAN_READ_GONE_KEYS="abandoned cleaned current approved-by"
 PLAN_READ_GONE_SECTIONS="Verification Matrix|SDLC State|Handoff"
 PLAN_READ_NINE="id step kind task deps size serves files artifact"
 
-# <plan> -> plan_read_faults' Tasks lines, \034, then `<id><TAB><task>` per title that may pass the cap.
+# <plan> -> a line per Tasks cell a version-15 row does not hold.
 _plan_read_tasks_shape() {
-  bionic_need plan.sh plan_task_title || :
-  _plan_read_lines "$1" | LC_ALL=C awk -v sec=Tasks -v key=id -v nine=" $PLAN_READ_NINE " -v most="${PLAN_TITLE_CAP:-0}" '
+  _plan_read_lines "$1" | LC_ALL=C awk -v sec=Tasks -v key=id -v nine=" $PLAN_READ_NINE " '
     function start(   i) {
-      for (i = 1; i <= nh; i++) { if (name(i) == "task") tc = i; if (index(nine, " " name(i) " ") == 0)
-        print "line " NR ": the Tasks table holds the cell " name(i) " — a version-15 row is its nine authored cells" }
-      print "\034"
+      for (i = 1; i <= nh; i++) if (index(nine, " " name(i) " ") == 0)
+        print "line " NR ": the Tasks table holds the cell " name(i) " — a version-15 row is its nine authored cells"
     }
-    function row(   t, u, v, p) {
-      if (!tc) return
-      t = r[tc]; gsub(/\t/, " ", t); u = t; p = index(u, ". "); if (!p) p = index(u, " \302\267 "); if (p) u = substr(u, 1, p - 1)
-      # u holds the title unless v is bare; a column is at least a byte.
-      v = u; sub(/[.]$/, "", v)
-      if (length(u) > most + 0 || v !~ /[!-~]/) { p = r[kc]; gsub(/\t/, " ", p); print p "\t" t }
-    }'"$_PLAN_READ_TABLE"
+    function row() { }'"$_PLAN_READ_TABLE"
 }
 
-# <plan> [<tasks walk>] -> at 15, a line per part it has no place for. 0 with faults, 1 with none.
+# <plan> -> at 15, a line per part it has no place for. 0 with faults, 1 with none.
 plan_read_faults() {
   [ -f "${1:-}" ] || return 2
   local v secs cells keys
@@ -479,15 +471,14 @@ plan_read_faults() {
   [ "${v#*=}" = 15 ] || return 1
   secs="$(plan_read_heading "$1" "$PLAN_READ_GONE_SECTIONS" | awk -F'\t' '{
     print "line " $1 ": ## " $2 " — a version-15 plan holds no verification matrix, state or handoff section" }')" || :
-  if [ $# -gt 1 ]; then cells="$2"; else cells="$(_plan_read_tasks_shape "$1")" || :; fi
-  cells="${cells%%$'\034'*}"; cells="${cells%$'\n'}"
+  cells="$(_plan_read_tasks_shape "$1")" || :
   keys="$(plan_read_header "$1" | awk -F= -v gone=" $PLAN_READ_GONE_KEYS " 'index(gone, " " $1 " ") {
     print "header key " $1 ": — the log holds this fact now, and the reader answers from no such key" }')" || :
   [ -n "$secs$cells$keys" ] || return 1
   local l; for l in "$secs" "$cells" "$keys"; do [ -z "$l" ] || printf '%s\n' "$l"; done
 }
 
-# <plan> [<origin>] -> `<rule> TAB <part>` per write-hook rule broken: at 15, version-15, criterion-task, title and
+# <plan> [<origin>] -> `<rule> TAB <part>` per write-hook rule broken: at 15, version-15, criterion-task and
 # tasks-invalid (<origin> its landing record; a task-scale plan only double and multi-agent); `gone TAB <its approved
 # copy, or none is kept>` for a plan gone while its log holds a step neither delivered nor abandoned. 0 faults, 1 none.
 plan_shape_faults() {
@@ -497,9 +488,7 @@ plan_shape_faults() {
   case "$h" in *$'\n'canonical_sdlc_version=15$'\n'*) ;; *) return 1 ;; esac
   case "$h" in *$'\n'scale=task$'\n'*) u=0
     case "$h" in *$'\n'rigor=double$'\n'*) case "$h" in *$'\n'multi_agent=true$'\n'*) u=1 ;; esac ;; esac ;; esac
-  h="$(t="$(_plan_read_tasks_shape "$1")" || :
-    _plan_shape_put version-15 "$(plan_read_faults "$1" "$t")"; _plan_shape_put criterion-task "$(plan_read_criterion_faults "$1")"
-    _plan_shape_put title "$(plan_read_title_faults "$1" "$t")"
+  h="$(_plan_shape_put version-15 "$(plan_read_faults "$1")"; _plan_shape_put criterion-task "$(plan_read_criterion_faults "$1")"
     [ "$u" = 0 ] || ! bionic_need units.sh units_validate || ! units_rows "$1" >/dev/null 2>&1 \
       || _plan_shape_put tasks-invalid "$(units_validate "$1" "${2:-}" 2>/dev/null)"
     _plan_shape_put override "$(plan_override_faults "$1" "${2:-}")")"
@@ -534,19 +523,6 @@ plan_override_lines() {
     design-interview) printf 'design-interview: %s %s\n' "$2" "$t" ;;
     *) printf '%s: %s\n%s-override: %s\n' "$1" "$2" "$1" "$t" ;;
   esac
-}
-# <plan> [<tasks walk>] -> a line per Tasks title over PLAN_TITLE_CAP columns. 0 with faults, 1 with none.
-plan_read_title_faults() {
-  local rows id t out=""
-  if [ $# -gt 1 ]; then rows="$2"; else rows="$(_plan_read_tasks_shape "$1")" || :; fi
-  case "$rows" in *$'\034'*) rows="${rows#*$'\034'}"; rows="${rows#$'\n'}" ;; *) rows="" ;; esac
-  [ -n "$rows" ] || return 1
-  bionic_need plan.sh plan_task_title && bionic_need width.sh _bionic_cols_into || return 1
-  while IFS=$'\t' read -r id t; do
-    t="$(plan_task_title "$t")"; _bionic_cols_into "$t"
-    [ "$BIONIC_COLS" -le "$PLAN_TITLE_CAP" ] || out="${out}${id}: its title is ${BIONIC_COLS} characters, the cap is ${PLAN_TITLE_CAP}: ${t}"$'\n'
-  done <<< "$rows"
-  [ -n "$out" ] && printf '%s' "$out"
 }
 _plan_shape_put() { [ -z "$2" ] || printf '%s\n' "$2" | awk -v k="$1" 'NF { print k "\t" $0 }'; }
 _plan_shape_gone() {
@@ -685,6 +661,12 @@ budget_rule() {  # <plan> <budget> -> `<amount> <allowance, 0 with no rule> <rai
   printf '%s %s\n' "$2" "$a"
 }
 
+plan_size_net() {  # <plan> -> `<tests net> <tools net>` of the text step3's approval kept; 2 when it is not kept
+  budget_text "$1" || case $? in 2) printf 'plan_size_net: refused — %s Fix: %s\n' "$(budget_unkept "$1" "no size is read" "nothing was printed")" "$BUDGET_WAY_BACK" >&2; return 2 ;; *)
+    echo "0 0"; return 0 ;; esac
+  plan_budgets "$1" "$BUDGET_TEXT" | awk '$1 == "tests" { t = $2 } $1 == "tools" { w = $2 } END { print t + 0, w + 0 }'
+}
+
 # plan_read_root <path> -> the project root its folder resolves under, never the caller's; nothing for none.
 plan_read_root() {
   local d
@@ -692,27 +674,20 @@ plan_read_root() {
   bionic_need root.sh project_root && project_root "$d" 2>/dev/null
 }
 
-# ── A step's document whole: `plan_read_doc step1 <requirements.md>`, `step2 <spec.md>` or `step3 <plan.md>` parses
-# the file into its requirements, decisions, test rows and tasks, never from stdin. A defective document (no
-# `## Goal`, a `### REQ-` with no `provenance:`) is refused by name before any of it is read. Backticks come off every
-# cell but a task's own words.
+# ── A step's document whole: `plan_read_doc step1 <requirements.md>`, `step2 <spec.md>` or `step3 <plan.md>` reads
+# the file's requirements, decisions and test rows, never from stdin. A defective document (no `## Goal`, a `### REQ-`
+# with no `provenance:`) is refused by name before any of it is read. Backticks come off every cell.
 
-# A decision row's words: the label and closing period off the title, then the concept (first sentence) and the
-# detail. Shared by the parse and the loader.
+# A decision row: its title, the label and closing period off, and what it serves. Shared by the parse and the cut of a
+# title written with no bold span.
 _PLAN_READ_DEC_AWK='
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 function clean(s) { gsub(/`/, "", s); gsub(/\t/, " ", s); return trim(s) }
-function firstsent(s) { if (match(s, /\. /)) return substr(s, 1, RSTART); return s }
-function dec_out(id, serves, title, detail,   sent) {
-  gsub(/\*\*/, "", detail)
+function dec_out(id, serves, title) {
   title = clean(title)
   sub(/^D[0-9]+[ \t]*(—|--|-|:)[ \t]*/, "", title)
   sub(/\.$/, "", title)
-  gsub(/\t/, " ", detail); detail = trim(detail)
-  while (detail ~ /^(\.|:|—|--)/) { sub(/^(\.|:|—|--)[ \t]*/, "", detail) }
-  sent = firstsent(detail); detail = substr(detail, length(sent) + 1)
-  print "DROW" OFS id OFS title OFS clean(serves) OFS trim(sent)
-  print "DDET" OFS id OFS clean(detail)
+  print "DROW" OFS id OFS title OFS clean(serves)
 }
 '
 # A Criterion cell is read by criteria_of, and a Test cell by test_named: the rules every reader of the table shares.
@@ -726,19 +701,15 @@ function cells(line, arr,   n, i) {
 }
 function err(m) { if (ERRMSG == "") ERRMSG = m }
 function flush_nd() { if (ndbuf != "") { print "ND" OFS clean(ndbuf); ndbuf = "" } }
-function crit_close() { if (rcur != "") { rcrit = rcrit (rcrit == "" ? "" : "\037") rcur; rcur = "" } }
-# A requirement row: id, title, criteria count, and the sentence, which keeps its backticks so they can be refused.
 function flush_req() {
   if (rid == "") return
-  crit_close()
   if (rprov == "") { err("REQ-" rid " has no provenance: line"); rid = ""; return }
-  print "RROW" OFS "REQ-" rid OFS rtext OFS racs OFS rsent
-  print "RDET" OFS "REQ-" rid OFS rprov OFS rcrit
+  print "RROW" OFS "REQ-" rid OFS rtext OFS racs
   if (riss != "") print "RISS" OFS "REQ-" rid OFS riss OFS racids
-  rid = ""; rtext = ""; rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0; riss = ""; racids = ""; rlast = ""
+  rid = ""; rtext = ""; rprov = ""; racs = 0; riss = ""; racids = ""; rlast = ""
 }
-# A decision title is its leading bold span, else its first sentence; the (D<n>; REQ-...) group is lifted out and
-# the text on both sides read as one. The concept keeps its backticks.
+# The (D<n>; REQ-...) group is lifted out and the text on both sides read as one; a leading bold span is the title, else
+# the cut takes the first sentence.
 function decl_splice(line,   before, after) {
   match(line, /\(D[0-9]+;[^)]*\)/)
   before = trim(substr(line, 1, RSTART - 1)); after = trim(substr(line, RSTART + RLENGTH))
@@ -746,7 +717,7 @@ function decl_splice(line,   before, after) {
   if (after ~ /^[.,;:]/) return before after
   return before " " after
 }
-function flush_dec(   line, id, serves, title, detail, sent) {
+function flush_dec(   line, id, serves) {
   if (dbuf == "") return
   line = dbuf; dbuf = ""
   if (match(line, /\(D[0-9]+;[^)]*\)/)) {
@@ -754,7 +725,7 @@ function flush_dec(   line, id, serves, title, detail, sent) {
     serves = id; sub(/^D[0-9]+;[ \t]*/, "", serves)
     sub(/;.*$/, "", id)
     line = decl_splice(line)
-    if (match(line, /^\*\*[^*]+\*\*/)) dec_out(id, serves, substr(line, 3, RLENGTH - 4), substr(line, RLENGTH + 1))
+    if (match(line, /^\*\*[^*]+\*\*/)) dec_out(id, serves, substr(line, 3, RLENGTH - 4))
     else {
       gsub(/\*\*/, "", line); gsub(/\t/, " ", line)
       print "DCUT" OFS id OFS serves OFS line
@@ -770,30 +741,14 @@ function words(s, n,   a, m, k, o) {
   for (k = 1; k <= m && k <= n; k++) o = o (o == "" ? "" : " ") a[k]
   return o
 }
-function flush_worth(   t) {
-  if (wbuf == "") return
-  t = wbuf; wbuf = ""
-  gsub(/\*\*/, "", t)
-  print "WORTH" OFS clean(t)
-}
-function flush_adr(   line, path, rest, id) {
+function flush_adr(   line, path) {
   if (abuf == "") return
   line = abuf; abuf = ""
   if (!match(line, /`[^`]*adr-[^`]*`/)) return
   path = substr(line, RSTART + 1, RLENGTH - 2)
-  rest = line
-  if (rest !~ /\(D[0-9]+[^)]*\)/) { err("ADR line names " path " with no (D<n>) group"); return }
-  while (match(rest, /\(D[0-9]+[^)]*\)/)) {
-    gs = RSTART; gl = RLENGTH
-    grp = substr(rest, gs + 1, gl - 2)
-    while (match(grp, /D[0-9]+/)) {
-      print "ADR" OFS substr(grp, RSTART, RLENGTH) OFS path
-      grp = substr(grp, RSTART + RLENGTH)
-    }
-    rest = substr(rest, gs + gl)
-  }
+  if (line !~ /\(D[0-9]+[^)]*\)/) err("ADR line names " path " with no (D<n>) group")
 }
-function flush_all() { flush_nd(); flush_req(); flush_dec(); flush_adr(); flush_worth() }
+function flush_all() { flush_nd(); flush_req(); flush_dec(); flush_adr() }
 BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
 /^## / {
   flush_all()
@@ -814,28 +769,15 @@ BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
     sec = "reqs"; sub2 = ""; sub(/^REQ-/, "", h)
     rid = h; sub(/[ \t].*$/, "", rid)
     rtext = h; sub(/^[^ \t]+[ \t]*/, "", rtext); sub(/^— */, "", rtext)
-    rtext = clean(rtext); rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0; riss = ""; racids = ""; rlast = ""
+    rtext = clean(rtext); rprov = ""; racs = 0; riss = ""; racids = ""; rlast = ""
   }
   else if (h ~ /Component boundaries/) sub2 = "dec"
-  else if (h ~ /Ownership table/) { sub2 = "own"; orow = 0 }
   else if (h ~ /ADR pointers/) sub2 = "adr"
-  else if (h ~ /^Approach[ \t]*$/) sub2 = "approach"
-  else if (h ~ /^(Risks|Worth your eye)[ \t]*$/) sub2 = "worth"
+  else if (h ~ /^(Approach|Risks|Worth your eye)[ \t]*$/) sub2 = "aside"
   else sub2 = ""
   next
 }
-sec == "goal" { next }
-# Read before the design-paragraph arm. `### Worth your eye` is the older name of Risks.
-sub2 == "approach" {
-  if (trim($0) != "") APPROACH = APPROACH (APPROACH == "" ? "" : " ") clean($0)
-  next
-}
-sub2 == "worth" {
-  if (/^- /) { flush_worth(); wbuf = substr($0, 3) }
-  else if (trim($0) != "" && wbuf != "") wbuf = wbuf " " trim($0)
-  else if (trim($0) == "") flush_worth()
-  next
-}
+sec == "goal" || sub2 == "aside" { next }
 # A task-scale design paragraph: the first paragraph under `## Design`, else the Goal.
 sec == "design" && designdone != 1 {
   if (trim($0) == "") { if (DESIGN != "") designdone = 1 }
@@ -848,9 +790,9 @@ sec == "nd" {
   else if (trim($0) == "") flush_nd()
   next
 }
-# The sentence is the first paragraph under the heading, before `provenance:`. The issues a requirement delivers are
-# `issues: <n>[, <n>]` on the line directly after `provenance:`: lower, the line would read as the text of the last
-# criterion, so any other place, or a value that is not issue numbers, is refused. An issue named in the provenance text is none.
+# The issues a requirement delivers are `issues: <n>[, <n>]` on the line directly after `provenance:`: lower, the line
+# would read as the text of the last criterion, so any other place, or a value that is not issue numbers, is refused.
+# An issue named in the provenance text is none.
 sec == "reqs" && rid != "" {
   was = rlast; rlast = ""
   if (/^issues:/) {
@@ -859,33 +801,24 @@ sec == "reqs" && rid != "" {
     else if (v !~ /^[0-9]+([ \t]*,[ \t]*[0-9]+)*$/) err("REQ-" rid ": issues: takes issue numbers joined by commas, not " v)
     else { gsub(/[ \t]*,[ \t]*/, " ", v); riss = v }
   }
-  else if (/^provenance:/) { rprov = clean(substr($0, 12)); rsentdone = 1; rlast = "provenance" }
-  else if (/^- AC-/) { crit_close(); racs++; rcur = clean(substr($0, 3)); rsentdone = 1
-    split(rcur, w, /[ \t]+/); racids = racids (racids == "" ? "" : " ") w[1] }
-  else if (trim($0) == "") { crit_close(); if (rsent != "") rsentdone = 1 }
-  else if (rcur != "") rcur = rcur " " trim($0)
-  else if (rsentdone != 1) { sline = $0; gsub(/\t/, " ", sline); rsent = rsent (rsent == "" ? "" : " ") trim(sline) }
+  else if (/^provenance:/) { rprov = clean(substr($0, 12)); rlast = "provenance" }
+  else if (/^- AC-/) { racs++; split(clean(substr($0, 3)), w, /[ \t]+/); racids = racids (racids == "" ? "" : " ") w[1] }
   next
 }
-# The Approach cell is said once per requirement, in plain words: a second approach or a backtick is refused. The Test
-# cell names a section that stands, a new one, or, on a human row, a person; a section said to stand is checked after
-# the parse (TSEC), and each requirement counts the criteria such a section covers.
+# The Test cell names a section that stands, a new one, or, on a human row, a person; a section said to stand is checked
+# after the parse (TSEC), and each requirement counts the criteria such a section covers.
 sec == "test" && /^[ \t]*\|/ {
   erow++
   if (erow <= 2) next
   n = cells($0, c)
   if (n < 4) next
   r = c[1]
-  ncrit++; crow[ncrit] = r OFS c[3] OFS c[4] OFS c[5] OFS c[6]
   nc = criteria_of(craw[3], cids); if (nc < 1) nc = 1
   named = test_named(craw[5])
   if (verb == "step2") {
     erowid = "Test design row " r " " c[3]
     if (criteria_of(craw[3], cids) == 0) err("Test design row " r ": the Criterion cell \047" craw[3] "\047 holds words that are no criterion; write its criterion ids, several joined by commas")
-    else if (craw[2] ~ /`/) err(erowid ": the Approach cell carries a backtick: " craw[2])
-    else if ((r in eapp) && eapp[r] != c[2]) err(erowid ": a second approach for " r ": " c[2] " (the first: " eapp[r] ")")
     else if (!named && !test_human(c[4])) err(erowid ": its Test cell names no section: write <file> § <title> for a test that exists, or <file> new § <title> for one to write; a human row may name the person who checks it")
-    if (!(r in eapp)) print "EAPP" OFS erowid OFS c[2]
     if (named && !TN_NEW) print "TSEC" OFS erowid OFS TN_FILE OFS TN_TITLE
   }
   if (!(r in eapp)) { eapp[r] = c[2]; enum++; eord[enum] = r }
@@ -901,17 +834,6 @@ sub2 == "dec" {
   else if (trim($0) == "") flush_dec()
   next
 }
-sub2 == "own" && /^[ \t]*\|/ {
-  orow++
-  # A `reuses` third header cell makes a five-cell table; the reuses cell goes out fifth.
-  if (orow == 1) { n = cells($0, c); own5 = (n >= 5 && tolower(trim(c[3])) == "reuses"); next }
-  if (orow == 2) next
-  n = cells($0, c)
-  if (own5) { if (n >= 5) print "OROW" OFS c[1] OFS c[2] OFS c[4] OFS c[5] OFS c[3]; next }
-  if (n < 4) next
-  print "OROW" OFS c[1] OFS c[2] OFS c[3] OFS c[4]
-  next
-}
 sub2 == "adr" {
   if (/^- /) { flush_adr(); abuf = substr($0, 3) }
   else if (/^[ \t]+[^ \t]/ && abuf != "") abuf = abuf " " trim($0)
@@ -925,8 +847,6 @@ END {
   if (verb == "step2" && !sawtest && scale != "task") err("the spec has no ## Test design table")
   if (ERRMSG != "") { print "ERR" OFS ERRMSG; exit 0 }
   print "META" OFS "design" OFS DESIGN
-  print "META" OFS "approach" OFS APPROACH
-  for (i = 1; i <= ncrit; i++) print "CROW" OFS crow[i]
   for (i = 1; i <= enum; i++) {
     r = eord[i]
     print "EROW" OFS r OFS eapp[r] OFS (cov[r] + 0) "/" (call[r] + 0) OFS (ecnt[r, "static"] + 0) OFS (ecnt[r, "unit"] + 0) \
@@ -939,30 +859,18 @@ END {
 }
 '
 
-plan_read_doc() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR and 1
-  WCARD_ERR=""; WCARD_GOAL=""; WCARD_DESIGN=""; WCARD_SCALE=""
-  WCARD_WB=""; WCARD_IB=""; WCARD_BASE=""; WCARD_RIGOR=""; WCARD_WALK=""; WCARD_ADRS=""
-  WCARD_WRITERS=""; WCARD_MROWS="0"
-  WCARD_LEDGER=""; WCARD_REQS=""; WCARD_APPROACH=""; WCARD_WORTH=(); WCARD_CROW=()
-  WCARD_SPEC=""; WCARD_DPTR=""
-  WCARD_ND=(); WCARD_RROW=(); WCARD_DROW=(); WCARD_OROW=(); WCARD_EROW=(); WCARD_TROW=()
-  WCARD_RDET=(); WCARD_DDET=(); WCARD_RISS=()
-  WCARD_ADRK=(); WCARD_ADRV=(); WCARD_EAPP=()
-  local out line key rest k v _wc_rc tsec="" T=$'\t'
-  bionic_need run.sh budget_cap && bionic_need plan.sh plan_cut && bionic_need units.sh units_rows && bionic_need proof.sh _proof_ask \
-    || { WCARD_ERR="$(bionic_unloaded "lib/run.sh, lib/plan.sh, lib/units.sh and lib/proof.sh"), so the document is not read"; return 1; }
+plan_read_doc() {  # <verb> <artifact> — sets the PLAN_DOC_* globals, or PLAN_DOC_ERR and 1
+  PLAN_DOC_ERR=""; PLAN_DOC_DESIGN=""; PLAN_DOC_SCALE=""; PLAN_DOC_RIGOR=""; PLAN_DOC_WALK=""; PLAN_DOC_WRITERS=""; PLAN_DOC_MROWS="0"
+  PLAN_DOC_ND=(); PLAN_DOC_RROW=(); PLAN_DOC_DROW=(); PLAN_DOC_EROW=(); PLAN_DOC_RISS=()
+  local out line key rest k v rc tsec="" T=$'\t'
+  bionic_need run.sh budget_cap && bionic_need plan.sh plan_cut && bionic_need proof.sh _proof_ask \
+    || { PLAN_DOC_ERR="$(bionic_unloaded "lib/run.sh, lib/plan.sh and lib/proof.sh"), so the document is not read"; return 1; }
   while IFS= read -r line; do
     k="${line%%=*}"; v="${line#*=}"
-    case "$k" in
-      scale) WCARD_SCALE="$v" ;;            base-sha) WCARD_BASE="$v" ;;
-      rigor) WCARD_RIGOR="$v" ;;            walk) WCARD_WALK="$v" ;;
-      adrs) WCARD_ADRS="$v" ;;              design-ledger) WCARD_LEDGER="$v" ;;
-      requirements) WCARD_REQS="$v" ;;      spec) WCARD_SPEC="$v" ;;
-      design) WCARD_DPTR="$v" ;;
-    esac
+    case "$k" in scale) PLAN_DOC_SCALE="$v" ;; rigor) PLAN_DOC_RIGOR="$v" ;; walk) PLAN_DOC_WALK="$v" ;; esac
   done < <(plan_read_header "$2" 2>/dev/null)
-  out="$(awk -v verb="$1" -v scale="$WCARD_SCALE" "$_PLAN_READ_DOC_AWK" "$2" 2>/dev/null)" || {
-    WCARD_ERR="the artifact could not be parsed"; return 1; }
+  out="$(awk -v verb="$1" -v scale="$PLAN_DOC_SCALE" "$_PLAN_READ_DOC_AWK" "$2" 2>/dev/null)" || {
+    PLAN_DOC_ERR="the artifact could not be parsed"; return 1; }
   case "$out" in *"DCUT$T"*)
     out="$(while IFS= read -r line; do
         case "$line" in
@@ -970,71 +878,47 @@ plan_read_doc() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ER
             rest="${line#DCUT"$T"}"; k="${rest%%"$T"*}"; rest="${rest#*"$T"}"
             v="${rest%%"$T"*}"; rest="${rest#*"$T"}"
             plan_cut "$rest" || :
-            printf 'DCUT\t%s\t%s\t%s\t%s\n' "$k" "$v" "$PLAN_CUT_HEAD" "${rest:${#PLAN_CUT_HEAD}}" ;;
+            printf 'DCUT\t%s\t%s\t%s\n' "$k" "$v" "$PLAN_CUT_HEAD" ;;
           (*) printf '%s\n' "$line" ;;
         esac
-      done <<< "$out" | awk -F'\t' "$_PLAN_READ_DEC_AWK"'BEGIN { OFS = "\t" } $1 == "DCUT" { dec_out($2, $3, $4, $5); next } { print }')" ;;
+      done <<< "$out" | awk -F'\t' "$_PLAN_READ_DEC_AWK"'BEGIN { OFS = "\t" } $1 == "DCUT" { dec_out($2, $3, $4); next } { print }')" ;;
   esac
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     key="${line%%"$T"*}"; rest="${line#*"$T"}"
     case "$key" in
-      ERR)  WCARD_ERR="$rest"; return 1 ;;
-      META)
-        k="${rest%%"$T"*}"; v="${rest#*"$T"}"
-        [ "$v" != "$rest" ] || v=""
-        case "$k" in
-          approach) WCARD_APPROACH="$v" ;;
-          design) WCARD_DESIGN="$v" ;;
-        esac ;;
-      ND)   WCARD_ND[${#WCARD_ND[@]}]="$rest" ;;
-      WORTH) WCARD_WORTH[${#WCARD_WORTH[@]}]="$rest" ;;
-      CROW) WCARD_CROW[${#WCARD_CROW[@]}]="$rest" ;;
-      RROW) WCARD_RROW[${#WCARD_RROW[@]}]="$rest" ;;
-      RDET) WCARD_RDET[${#WCARD_RDET[@]}]="$rest" ;;
-      RISS) WCARD_RISS[${#WCARD_RISS[@]}]="$rest" ;;
-      DROW) WCARD_DROW[${#WCARD_DROW[@]}]="$rest" ;;
-      DDET) WCARD_DDET[${#WCARD_DDET[@]}]="$rest" ;;
-      OROW) WCARD_OROW[${#WCARD_OROW[@]}]="$rest" ;;
-      EROW) WCARD_EROW[${#WCARD_EROW[@]}]="$rest" ;;
+      ERR)  PLAN_DOC_ERR="$rest"; return 1 ;;
+      META) [ "${rest%%"$T"*}" != design ] || [ "$rest" = design ] || PLAN_DOC_DESIGN="${rest#*"$T"}" ;;
+      ND)   PLAN_DOC_ND[${#PLAN_DOC_ND[@]}]="$rest" ;;
+      RROW) PLAN_DOC_RROW[${#PLAN_DOC_RROW[@]}]="$rest" ;;
+      RISS) PLAN_DOC_RISS[${#PLAN_DOC_RISS[@]}]="$rest" ;;
+      DROW) PLAN_DOC_DROW[${#PLAN_DOC_DROW[@]}]="$rest" ;;
+      EROW) PLAN_DOC_EROW[${#PLAN_DOC_EROW[@]}]="$rest" ;;
       TSEC) tsec="${tsec}${rest}"$'\n' ;;
-      EAPP) WCARD_EAPP[${#WCARD_EAPP[@]}]="$rest" ;;
-      ADR)  WCARD_ADRK[${#WCARD_ADRK[@]}]="${rest%%"$T"*}"
-            WCARD_ADRV[${#WCARD_ADRV[@]}]="${rest#*"$T"}" ;;
     esac
   done < <(printf '%s\n' "$out")
   [ -z "$tsec" ] || _plan_read_sections_held "$2" "$tsec" || return 1
-  # A Tasks row from `units_rows`: id, task cleaned, kind, deps, a role left empty, serves, and the task as written.
   if [ "$1" = step3 ]; then
-    while IFS= read -r line; do
-      [ -n "$line" ] && WCARD_TROW[${#WCARD_TROW[@]}]="$line"
-    done < <(units_rows "$2" 2>/dev/null | awk -F'\t' '
-      function clean(s) { gsub(/`/, "", s); sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
-      $1 != "" { sv = clean($8); if (sv !~ /[A-Za-z0-9]/) sv = ""
-        print clean($1) "\t" clean($4) "\t" clean($3) "\t" clean($6) "\t\t" sv "\t" $4 }')
-    WCARD_MROWS="$(_proof_ask "$2" reader_cells "$2")"; _wc_rc=$?
-    case "$_wc_rc" in 0) WCARD_MROWS="$(printf '%s\n' "$WCARD_MROWS" | grep -c .)" ;; 1) WCARD_MROWS=0 ;;
-      *) WCARD_ERR="$(bionic_unread "the run's facts"), so its criteria are not counted"; return 1 ;; esac
+    PLAN_DOC_MROWS="$(_proof_ask "$2" reader_cells "$2")"; rc=$?
+    case "$rc" in 0) PLAN_DOC_MROWS="$(printf '%s\n' "$PLAN_DOC_MROWS" | grep -c .)" ;; 1) PLAN_DOC_MROWS=0 ;;
+      *) PLAN_DOC_ERR="$(bionic_unread "the run's facts"), so its criteria are not counted"; return 1 ;; esac
   fi
   # The person's writer cap, a whole `writers=` field, or not declared.
-  WCARD_WRITERS="$(budget_cap "$2")"; WCARD_WRITERS="${WCARD_WRITERS#writers=}"
-  WCARD_GOAL="$(plan_goal_paragraph "$2")"
-  WCARD_WB="$(plan_working_branch "$2")"
-  WCARD_IB="$(plan_integration_branch "$2")"
+  PLAN_DOC_WRITERS="$(budget_cap "$2")"; PLAN_DOC_WRITERS="${PLAN_DOC_WRITERS#writers=}"
   return 0
 }
 
 # A Test cell's section said to stand is held to the project's committed suites; the first it does not hold is refused.
-_plan_read_sections_held() {  # <spec> <`<row>\t<file>\t<title>` lines> -> 0, or 1 with WCARD_ERR
+_plan_read_sections_held() {  # <spec> <`<row>\t<file>\t<title>` lines> -> 0, or 1 with PLAN_DOC_ERR
   local root out row file title
   root="$(plan_read_root "$1")"
   bionic_need proof.sh proof_sections_absent \
-    || { WCARD_ERR="$(bionic_unloaded "lib/proof.sh"), so no named test section is looked for"; return 1; }
+    || { PLAN_DOC_ERR="$(bionic_unloaded "lib/proof.sh"), so no named test section is looked for"; return 1; }
   out="$(printf '%s' "$2" | proof_sections_absent "${root:-.}" HEAD)" \
-    || { WCARD_ERR="$(bionic_unread "the test sections of ${root:-the project} at HEAD"): ${out}"; return 1; }
+    || { PLAN_DOC_ERR="$(bionic_unread "the test sections of ${root:-the project} at HEAD"): ${out}"; return 1; }
   [ -n "$out" ] || return 0
   IFS=$'\t' read -r row file title <<< "${out%%$'\n'*}"
-  WCARD_ERR="${row}: its Test cell names ${file} § ${title}, which ${file} does not hold at HEAD; name a section it holds, or write new § ${title} for one to write"
+  PLAN_DOC_ERR="${row}: its Test cell names ${file} § ${title}, which ${file} does not hold at HEAD; name a section it holds, or write new § ${title} for one to write"
   return 1
 }
 
@@ -1107,6 +991,20 @@ plan_read_inherited() {
     END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
 }
 
+# What close-out reads of a requirements file: `<REQ-n> TAB <issues> TAB <criteria>` per requirement naming an issue,
+# and the inherited lines it carries. Each refusal is 2, its words on stderr.
+plan_read_issues() {  # <requirements file>
+  plan_read_doc step1 "$1" || { printf 'issues refused — %s\n' "$PLAN_DOC_ERR" >&2; return 2; }
+  [ "${#PLAN_DOC_RISS[@]}" -eq 0 ] || printf '%s\n' "${PLAN_DOC_RISS[@]}"
+}
+plan_read_carried() {  # <requirements file> -> plan_read_inherited's lines but unknown and dropped
+  local inh l
+  inh="$(plan_read_inherited "$1")"
+  l="$(printf '%s\n' "$inh" | awk -F'\t' '$1 == "unknown" { print substr($0, 9); exit }')"
+  [ -z "$l" ] || { printf '%s\n  %s\n' "$PLAN_READ_NO_SUCH" "$l" >&2; return 2; }
+  printf '%s\n' "$inh" | awk -F'\t' 'NF && $1 != "dropped"'
+}
+
 # ── A step's checks: put runs them before its ask, approve again before it records; each prints a fault a line.
 PLAN_READ_NO_SUCH="a disposal names a deferral the newest continuation does not carry"
 
@@ -1116,7 +1014,7 @@ _plan_faults() {
   [ -n "$o" ] && printf '%s' "$o"
 }
 _plan_doc_fault() {  # <step0-3> <document> -> the parse's refusal
-  ( plan_read_doc "$1" "$2" >/dev/null 2>&1 && exit 1; printf '%s\n' "${WCARD_ERR:-$2 could not be parsed}" )
+  ( plan_read_doc "$1" "$2" >/dev/null 2>&1 && exit 1; printf '%s\n' "${PLAN_DOC_ERR:-$2 could not be parsed}" )
 }
 
 # A deferral whose `from=` is not the predecessor's run was carried once already: it is carried again only by an

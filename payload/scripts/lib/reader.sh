@@ -1063,7 +1063,7 @@ reader_q_facts() {  # <plan> <step0|step1|step2|step3> -> the facts; 2 a usage, 
   case "${2:-}:$#" in step[0-3]:2) ;; *) printf 'reader: usage: reader <plan> facts step0|step1|step2|step3\n' >&2; return 2 ;; esac
   bionic_need run.sh rigor_print && bionic_need plan.sh plan_step_document && bionic_need units.sh units_rows && bionic_need roots.sh archive_root || return 2
   doc="$(plan_step_document "$1" "$n")"
-  [ "$n" = 0 ] || plan_read_doc "$2" "$doc" || { printf 'reader: facts %s refused — %s: %s\n' "$2" "$doc" "$WCARD_ERR" >&2; return 2; }
+  [ "$n" = 0 ] || plan_read_doc "$2" "$doc" || { printf 'reader: facts %s refused — %s: %s\n' "$2" "$doc" "$PLAN_DOC_ERR" >&2; return 2; }
   printf 'document: %s\ngoal: %s\n' "$doc" "$(plan_goal_paragraph "$doc")"
   "_reader_facts$n" "$1" "$doc"
 }
@@ -1102,8 +1102,8 @@ _reader_facts0() {  # <plan>
 }
 _reader_facts1() {  # <plan> <requirements>
   local cont
-  printf '%s\n' ${WCARD_RROW[@]+"${WCARD_RROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " criteria: " $3 }'
-  printf 'not doing: %s\n' ${WCARD_ND[@]+"${WCARD_ND[@]}"} | /usr/bin/grep -v '^not doing: $'
+  printf '%s\n' ${PLAN_DOC_RROW[@]+"${PLAN_DOC_RROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " criteria: " $3 }'
+  printf 'not doing: %s\n' ${PLAN_DOC_ND[@]+"${PLAN_DOC_ND[@]}"} | /usr/bin/grep -v '^not doing: $'
   cont="$(plan_read_inherit_from "$2")"
   plan_read_inherited "$2" | awk -F'\t' '$1 == "dropped" { d++; next } $1 == "unknown" { u = u "inherited disposal naming none: " $2 "\n"; next }
     $1 != "" { n++ } $1 == "adopted" { a++ } $1 == "again" { c++ } $1 == "closed" { k++ }
@@ -1111,9 +1111,9 @@ _reader_facts1() {  # <plan> <requirements>
   [ -z "$cont" ] || printf 'inherited from: %s\n' "${cont#"$(plan_read_root "$2")"/}"
 }
 _reader_facts2() {  # <plan> <spec>
-  [ -z "$WCARD_DESIGN" ] || printf 'design: %s\n' "$WCARD_DESIGN"
-  printf '%s\n' ${WCARD_DROW[@]+"${WCARD_DROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " serves: " $3 }'
-  printf '%s\n' ${WCARD_EROW[@]+"${WCARD_EROW[@]}"} | awk -F'\t' 'NF { r = ($1 == "total") ? "all" : $1; split($3, c, "/")
+  [ -z "$PLAN_DOC_DESIGN" ] || printf 'design: %s\n' "$PLAN_DOC_DESIGN"
+  printf '%s\n' ${PLAN_DOC_DROW[@]+"${PLAN_DOC_DROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " serves: " $3 }'
+  printf '%s\n' ${PLAN_DOC_EROW[@]+"${PLAN_DOC_EROW[@]}"} | awk -F'\t' 'NF { r = ($1 == "total") ? "all" : $1; split($3, c, "/")
     print r " test types: static " $4 " · unit " $5 " · hermetic " $6 " · live " $7 " · human " $8
     print r " covered by an existing test: " c[1] " of " c[2] " criteria" }'
 }
@@ -1121,7 +1121,7 @@ _reader_facts3() {  # <plan>
   local p="$1" rows ceil k v
   rows="$(units_rows "$1" 2>/dev/null)"
   printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 ": " $4 " · step " $2 " · kind " $3 " · waits on " $6 " · size " $7 " · serves " $8 }'
-  ceil="$WCARD_WRITERS"; case "$ceil" in ''|*[!0-9]*|0) ceil="$(printf '%s\n' "$rows" | /usr/bin/grep -c .)" ;; esac
+  ceil="$PLAN_DOC_WRITERS"; case "$ceil" in ''|*[!0-9]*|0) ceil="$(printf '%s\n' "$rows" | /usr/bin/grep -c .)" ;; esac
   v="$(units_plan_chain "$1" "$ceil" "$rows" "$(units_edges "$1" 2>/dev/null)")" || printf 'longest chain: not computed: %s\n' "${v#units_width: }"
   printf '%s\n' "$v" | awk -F'\t' '$1 == "chain" { c = $2; gsub(/,/, ", ", c); print "longest chain: " (c == "" ? "no open task" : c " · " $3 " min") }
     $1 == "total" { print "work in all: " $2 " min" } $1 == "width" { print "peak width: " $2 } $1 == "mean" { print "mean width: " $2 }'
@@ -1131,8 +1131,8 @@ _reader_facts3() {  # <plan>
   done
   v="$(plan_size_room "$p")"; printf 'size room: %s\n' "${v%% *}"
   v="$(plan_regression_at "$p")"; plan_regression_declared "$p" || v="$v · not declared"
-  printf 'matrix rows: %s\nregression: %s\nwalk: %s\n' "$WCARD_MROWS" "$v" "${WCARD_WALK:-not declared}"
-  rigor_print "$WCARD_RIGOR" 2>/dev/null || printf 'review rigor: %s\n' "${WCARD_RIGOR:-not declared}"
+  printf 'matrix rows: %s\nregression: %s\nwalk: %s\n' "$PLAN_DOC_MROWS" "$v" "${PLAN_DOC_WALK:-not declared}"
+  rigor_print "$PLAN_DOC_RIGOR" 2>/dev/null || printf 'review rigor: %s\n' "${PLAN_DOC_RIGOR:-not declared}"
   printf 'fix-forecast: %s\n' "$(units_fix_forecast "$p" || echo not stated)"
 }
 
