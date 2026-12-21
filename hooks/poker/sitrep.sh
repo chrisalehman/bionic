@@ -63,8 +63,8 @@ handoff_running_lines() {  # <root> -> `  - <run id> · pid <pid> · log <path>`
     printf '  - %s · pid %s · log %s\n' "$(clean "$id")" "$pid" "$(clean "${log#"$1"/}")"
   done
 }
-# `handoff_items` is one composed section's items; `handoff_render` prints them as card.sh's fold takes them
-# (`<indent> TAB <text>`): Summary as its four labelled lines, a missing one `(not given)`; Next numbered; a Finding
+# `handoff_items` is one composed section's items; `handoff_render` prints them as `<indent> TAB <text>`, written
+# unfolded, the indent dropped: Summary as its four labelled lines, a missing one `(not given)`; Next numbered; a Finding
 # naming no source (a path, a file:line, a URL, a commit) marked `unverified`; others as bullets; empty, `- none.`.
 handoff_items() {  # <composed> <section>
   printf '%s\n' "$1" | awk -F'\t' -v s="$2" '$1 == s { sub(/^[^\t]*\t/, ""); print }'
@@ -2020,7 +2020,7 @@ sitrep_tick_line() {
           printf '0\t\n'
         done
         printf '0\tResume\n'
-      } | handoff_redact "$HO_CF" | "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" fold
+      } | handoff_redact "$HO_CF" | cut -f2-
       printf '%s\n' "$HO_LAST"
     } >| "$HO_TMP" 2>/dev/null || poker_unwritten "the handoff at $HO_FILE" "handoff with the same arguments"
     # stdout is the resume line alone, which carries the file's path; stderr is empty on success.

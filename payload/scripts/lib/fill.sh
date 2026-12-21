@@ -1,6 +1,6 @@
 #!/bin/bash
-# payload/scripts/lib/fill.sh — the one answer to "which rows may be dispatched now", which the tick prints, the
-# stop wall refuses by and card.sh sizes batches with; readiness is a property of the row, never of the scale.
+# payload/scripts/lib/fill.sh — the one answer to "which rows may be dispatched now", which the tick prints and the
+# stop wall refuses by; readiness is a property of the row, never of the scale.
 # The width and the occupancy are the caller's, since the tick and the stop wall count them differently; the
 # ready set is not. lib/units.sh is the one table parser. Silent when sourced; bash 3.2.
 #
@@ -23,7 +23,7 @@ bionic_need fields.sh line_field_v
 # _fill_current_field <plan> -> the run's step as lib/proof.sh `proof_step_held` answers it, sub-step letter kept,
 # or "" when the run has none or its place cannot be read. Memoised per process, keyed by the plan path, with
 # the Step-3 approval in _FILL_APPROVED. A process that moves a run it read through this file calls
-# fill_current_forget after the write, as card.sh's projection does; a path that is no file is never memoised.
+# fill_current_forget after the write; a path that is no file is never memoised.
 _FILL_CURRENT_PLAN=""
 _FILL_CURRENT_VALUE=""
 _FILL_APPROVED=0

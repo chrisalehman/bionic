@@ -354,9 +354,9 @@ RNU="$(made_repo no-ask-unread)"; NUP="$(s34_plan "$RNU" 4)"; poke "$RNU" task-a
 expect_eq "NA-3 a drop with no why is refused (exit 2), its reason named, no drop written" "2|1|0" \
   "$RC|$(outg -c "task-add --drop takes --why")|$(/usr/bin/grep -c '|ev=drop|' "$(run_log "$NUP")")"
 
-section "§EARLY-TICK: the tick says CARD-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
-# fails-when: the tick stays silent while a fact fails; it says CARD-EARLY on a settled run, or with no open
-# integrate row; its line is not the card's own.
+section "§EARLY-TICK: the tick says RELEASE-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
+# fails-when: the tick stays silent while a fact fails; it says RELEASE-EARLY on a settled run, or with no open
+# integrate row; its line is not the library's own.
 bound 180
 et_plan() {
   ck_plan 8 "$1" '| T1 | 4 | build | the x writer | implementor | — | | 30 | REQ-1 | lib/x.sh | — | — | landed |' \
@@ -364,67 +364,48 @@ et_plan() {
   [ -z "${3:-}" ] || { /usr/bin/grep -v '^adrs: ' "$PCK" > "$PCK.t" && mv "$PCK.t" "$PCK"; seal_fixture "$PCK"; }
   new_roster "$RCK"
 }
-ET_CARD="$SP_SCR/card.sh"
+et_early() {  # [NAME=value...] -> ET_EARLY, release_early's line asked by hand, outside the poker, with those in its environment
+  ET_EARLY="$( ( cd "$RCK" && env CLAUDE_CODE_SESSION_ID="$SID" "$@" bash -c '. "$1/loader.sh" && . "$1/release-early.sh" && release_early "$2"' _ "$SP_SCR/lib" "$PCK" ) 2>&1 )"
+}
 et_plan "$CK_GOOD" pending no-document
-ET_EARLY="$( ( cd "$RCK" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$ET_CARD" early "$PCK" ) 2>&1 )"
-expect_eq "ET-0 precondition: card.sh early names the red check on this plan" "CARD-EARLY — current 7 --check: would refuse" "$ET_EARLY"
+et_early
+expect_eq "ET-0 precondition: release_early names the red check on this plan" "RELEASE-EARLY — current 7 --check: would refuse" "$ET_EARLY"
 forget_digest "$RCK"
 poke "$RCK" tick
-expect_contains "ET-1 the tick says the card's line as advice, an integrate row open and current 7 --check red" \
-  "poker: CARD-EARLY — current 7 --check: would refuse" "$OUT"
+expect_contains "ET-1 the tick says the library's line as advice, an integrate row open and current 7 --check red" \
+  "poker: RELEASE-EARLY — current 7 --check: would refuse" "$OUT"
 expect_contains "ET-1b …beside the integrate row's WAIT line" "poker: WAIT T3" "$OUT"
-expect_eq "ET-1c …once" "1" "$(outg -c 'CARD-EARLY')"
+expect_eq "ET-1c …once" "1" "$(outg -c 'RELEASE-EARLY')"
 et_plan "$CK_GOOD" pending
 forget_digest "$RCK"
 poke "$RCK" tick
 expect_contains "ET-2 on a settled run the tick still says the integrate row's WAIT line" "poker: WAIT T3" "$OUT"
-expect_absent "ET-2b …and no CARD-EARLY" "CARD-EARLY" "$OUT"
+expect_absent "ET-2b …and no RELEASE-EARLY" "RELEASE-EARLY" "$OUT"
 et_plan "$CK_GOOD" landed no-document
 forget_digest "$RCK"
 poke "$RCK" tick
 expect_contains "ET-3 with no open integrate row the tick still answers" "poker:" "$OUT"
-expect_absent "ET-3b …and says no CARD-EARLY, the red check notwithstanding" "CARD-EARLY" "$OUT"
-# fails-when: a pass of the tick starts `session-poker.sh judge` as a command of its own; the card handed a readable
-# answer judges again, or says other than that answer's line; the card handed an answer at another head, or one
-# missing a step's closing line, takes it instead of judging for itself.
+expect_absent "ET-3b …and says no RELEASE-EARLY, the red check notwithstanding" "RELEASE-EARLY" "$OUT"
+# fails-when: a pass of the tick or a release approval starts `session-poker.sh judge` as a command of its own, where
+# the poker judges steps 6 to 8 in its own process.
 # A BASH_ENV prelude, read by every bash the pass starts, writes one line per start of the judge verb. It reads the
 # process's own command line, since bash 3.2 sets no positional parameter before the prelude runs.
 ET_TRACE="$TMPROOT/et-judge.trace"; ET_ENV="$TMPROOT/et-judge.env"
 printf 'case "$(/bin/ps -o args= -p $$ 2>/dev/null)" in *"/session-poker.sh judge "*) printf "%%s\\n" "$$" >> %q ;; esac\n' \
   "$ET_TRACE" > "$ET_ENV"
 et_starts() { /usr/bin/grep -c . "$ET_TRACE" 2>/dev/null || :; }
-et_card() {  # [NAME=value...] -> ET_EARLY, the card's early line with those in its environment; the trace emptied first
-  : > "$ET_TRACE"
-  ET_EARLY="$( ( cd "$RCK" && env BASH_ENV="$ET_ENV" CLAUDE_CODE_SESSION_ID="$SID" "$@" bash "$ET_CARD" early "$PCK" ) 2>&1 )"
-}
 et_plan "$CK_GOOD" pending no-document
-ET_HEAD="$(git -C "$RCK" rev-parse refs/heads/wave/01-fixture)"
-et_card
-expect_eq "ET-4 card.sh early by hand, handed no answer, starts the judge once and says the red check" \
-  "1|CARD-EARLY — current 7 --check: would refuse" "$(et_starts)|$ET_EARLY"
+: > "$ET_TRACE"; et_early BASH_ENV="$ET_ENV"
+expect_eq "ET-4 release_early by hand, outside the poker, starts the judge once and says the red check" \
+  "1|RELEASE-EARLY — current 7 --check: would refuse" "$(et_starts)|$ET_EARLY"
 forget_digest "$RCK"; : > "$ET_TRACE"
 BASH_ENV="$ET_ENV" poke "$RCK" tick
-expect_eq "ET-4b one pass of the tick says the card's line once and starts no judge command" \
-  "1|0" "$(outg -c '^poker: CARD-EARLY — current 7 --check: would refuse$')|$(et_starts)"
-ET_ANS="poker: current 6 --check: would refuse
-poker: the handed answer's own refusal
-poker: judged 6 exit 1
-poker: current 7 --check: would advance
-poker: judged 7 exit 0
-poker: current 8 --check: would advance
-poker: judged 8 exit 0"
-et_card CARD_EARLY_JUDGED="head=$ET_HEAD"$'\n'"$ET_ANS"
-expect_eq "ET-5 the card handed a readable answer at its head says that answer's line and starts no judge" \
-  "0|CARD-EARLY — current 6 --check: would refuse" "$(et_starts)|$ET_EARLY"
-et_card CARD_EARLY_JUDGED="head=$(printf '%040d' 0)"$'\n'"$ET_ANS"
-expect_eq "ET-5b …handed one at another head, it judges for itself and says today's line" \
-  "1|CARD-EARLY — current 7 --check: would refuse" "$(et_starts)|$ET_EARLY"
-et_card CARD_EARLY_JUDGED="head=$ET_HEAD"$'\n'"$(printf '%s\n' "$ET_ANS" | /usr/bin/grep -v '^poker: judged 8 ')"
-expect_eq "ET-5c …handed one with no closing line for step 8, it judges for itself" \
-  "1|CARD-EARLY — current 7 --check: would refuse" "$(et_starts)|$ET_EARLY"
-et_card CARD_EARLY_JUDGED="$ET_ANS"
-expect_eq "ET-5d …handed one naming no head, it judges for itself" \
-  "1|CARD-EARLY — current 7 --check: would refuse" "$(et_starts)|$ET_EARLY"
+expect_eq "ET-4b one pass of the tick says the library's line once and starts no judge command" \
+  "1|0" "$(outg -c '^poker: RELEASE-EARLY — current 7 --check: would refuse$')|$(et_starts)"
+: > "$ET_TRACE"
+BASH_ENV="$ET_ENV" poke "$RCK" release-approval "$PCK"
+expect_eq "ET-5 the release approval, early on the same red check, says it and starts no judge command" \
+  "1|0" "$(outg -c '^RELEASE-EARLY — current 7 --check: would refuse$')|$(et_starts)"
 unbound
 
 section "§ORDER: the tick orders dispatch — FILL offers the longest remaining chain first, the gate line prints the width the gate answers each open landing, and SPLIT is a decision line only while width idles (wave-38 T7; REQ-6 AC-6.5; D22)"

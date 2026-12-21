@@ -145,11 +145,11 @@ expect_eq "O3 the judge asked for a step that would advance and one that would r
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: judged ' | paste -sd'|' -)"
 expect_contains "O3b …the step that would refuse said so as the check does" "poker: current 8 --check: would refuse" "$OUT"
 
-expect_eq "O4 the list holds the tick's, the two cards' and the close's answers" \
-  "tick:1:decision=NOTIFY card-early:1:CARD-EARLY — release-approval:1:CARD-EARLY — close-out:2:the tail runs once the merge is seen" \
-  "$(ex_list '$1 ~ /^(tick|card-early|release-approval|close-out)$/ { printf "%s%s:%s:%s", (n++ ? " " : ""), $1, $3, $4 }')"
-expect_eq "O4b …each code exits 0, a refusal's beside it stays" "0 2 |0 2 |0 2 |0 1 " \
-  "$(ex_ordexit tick 1 2)|$(ex_ordexit card-early 1 2)|$(ex_ordexit release-approval 1 2)|$(ex_ordexit close-out 2 1)"
+expect_eq "O4 the list holds the tick's, the release approval's and the close's answers" \
+  "tick:1:decision=NOTIFY release-approval:1:RELEASE-EARLY — close-out:2:the tail runs once the merge is seen" \
+  "$(ex_list '$1 ~ /^(tick|release-approval|close-out)$/ { printf "%s%s:%s:%s", (n++ ? " " : ""), $1, $3, $4 }')"
+expect_eq "O4b …each code exits 0, a refusal's beside it stays" "0 2 |0 2 |0 1 " \
+  "$(ex_ordexit tick 1 2)|$(ex_ordexit release-approval 1 2)|$(ex_ordexit close-out 2 1)"
 EX_TK="$( POKER="$REPO/hooks/session-poker.sh"; . "$(dirname "$0")/lib/roster-row.sh" || exit 9
   . "$(dirname "$0")/session-poker.prelude.sh" || exit 9
   r="$(make_repo ex-notify)" && new_roster "$r" || exit 9
@@ -159,15 +159,15 @@ expect_eq "O5 the tick that notifies exits 0, its decision line as before" "0|de
   "$(printf '%s\n' "$EX_TK" | head -n 1)|$(printf '%s\n' "$EX_TK" | tail -n 1 | tr '|' '\n' | /usr/bin/grep -e '^decision=' -e '^rows=' | paste -sd'|' -)"
 expect_contains "O5b …and says why above it, as before" "poker: NOTIFY — past declared duration: late" "$EX_TK"
 ex_poke release-approval "$OP"
-expect_eq "O7b control: the release card on a branch naming no commit still refuses (exit 1)" "1|1" \
+expect_eq "O7b control: the release approval on a branch naming no commit still refuses (exit 1)" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | grep -c "REFUSED — the plan's working branch names no commit")"
 git -C "$O" branch wave/01-fixture
 OUT="$(cd "$O" && env "${EX_ENV[@]}" HOME="$TMPROOT/ohome" CLAUDE_CONFIG_DIR="$TMPROOT/ocfg" CLAUDE_PROJECT_DIR= \
-  CLAUDE_CODE_SESSION_ID="$EX_SID" bash "$REPO/payload/scripts/card.sh" early "$OP" 2>&1)"; RC=$?; EX_EARLY="$OUT"
-expect_eq "O6 the card asked early exits 0, its one line CARD-EARLY" "0|yes|1" \
-  "$RC|$([ "${OUT#CARD-EARLY — ?}" != "$OUT" ] && echo yes)|$(printf '%s\n' "$OUT" | awk 'END { print NR }')"
+  CLAUDE_CODE_SESSION_ID="$EX_SID" bash -c '. "$1/loader.sh" && . "$1/release-early.sh" && release_early "$2"' _ "$REPO/payload/scripts/lib" "$OP" 2>&1)"; RC=$?; EX_EARLY="$OUT"
+expect_eq "O6 release_early asked early exits 0, its one line RELEASE-EARLY" "0|yes|1" \
+  "$RC|$([ "${OUT#RELEASE-EARLY — ?}" != "$OUT" ] && echo yes)|$(printf '%s\n' "$OUT" | awk 'END { print NR }')"
 ex_poke release-approval "$OP"
-expect_eq "O7 the release card asked early exits 0, the card's line, no page" "0|$EX_EARLY|" \
+expect_eq "O7 the release approval asked early exits 0, the library's line, no page" "0|$EX_EARLY|" \
   "$RC|$OUT|$(ls "$O"/.bionic/docs/record/*/release-approval-* 2>/dev/null)"
 EX_CO="$( . "$(dirname "$0")/lib/regression-fixture.sh" && . "$(dirname "$0")/lib/roster-row.sh" || exit 9
   . "$(dirname "$0")/close-out.prelude.sh" || exit 9

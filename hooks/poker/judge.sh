@@ -30,7 +30,7 @@ cur8_unruled() {
 }
 
 # cur8_awaiting_line -> the printf format of the line for an unruled row awaiting its person, %s the criterion. The
-# release approval card (card.sh `_card_settles`) reads this function from this file to settle it by these words.
+# release approval (lib/release-early.sh `_re_settles`) reads this function from this file to settle it by these words.
 cur8_awaiting_line() {
   printf '%s' "bionic: commit refused — %s awaits its person's confirmation (it is proved; its person confirms it: session-poker.sh approve <criterion>)"
 }
@@ -61,7 +61,7 @@ cover_basis() {
 }
 
 # cur8_unapproved_line -> the printf format of `current 8`'s refusal with no release approval; its three %s are the
-# order clause (empty with no release row), what is missing, and the working head. card.sh `_card_settles` reads this
+# order clause (empty with no release row), what is missing, and the working head. lib/release-early.sh `_re_settles` reads this
 # function from this file, so a rewording changes both. A percent sign in it is written as two.
 cur8_unapproved_line() {
   printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the working head %s is approved by release <version>. The plan is unchanged."

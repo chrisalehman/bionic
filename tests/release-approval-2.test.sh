@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/release-approval-2.test.sh — release approval card, part 2: the merge's proof, and the release approval refused on a version no whole run proves.
+# tests/release-approval-2.test.sh — release approval, part 2: the merge's proof, and the release approval refused on a version no whole run proves.
 
 set -uo pipefail
 
@@ -21,9 +21,7 @@ fc_mu() { fc_lib 'proof_merge_ask "$2" "$3" "$4"; echo "rc=$?"' "$1" | paste -sd
 fc_fj() { fc_lib 'proof_stands "$2" "$3" "$4"' "$FC_R" | cut -f1,4; }  # -> the one judge's state at FC_R and its detail
 fc_regline() { printf '%s\n' "$OUT" | /usr/bin/grep -E '^regression	'; }
 cv_reviews() { fc_under Reviews | fc_flat; }
-cv_line() {  # <question> -> its line of the Reviews section, unfolded
-  cv_reviews | awk -v q="$1 — " '{ i = index($0, q); if (!i) exit; split(substr($0, i), a, /(✅|✖️|❔|➖)/); sub(/ +$/, "", a[1]); print a[1] }'
-}
+cv_line() { fc_facts review | awk -v q="$1 — " '(i = index($0, q)) { print substr($0, i); exit }'; }  # <question> -> its review fact from its name
 cv_adv() { cv_line adversarial; }
 cv_judge() {  # -> the judge's adversarial state and its reason, `<state>|<reason>`, at the working head
   fc_lib 'facts_reviews "$2" "$4"' "$(git -C "$RFC" rev-parse wave/01-fixture)" | awk -F'\t' '$1 == "adversarial" { print $3 "|" $5 }'
@@ -126,9 +124,9 @@ $(fc_reads "$FC_C")
 $(fc_run point-T5 "$FC_B" answers=T5 10)
 $(fc_run unplanned "$FC_B" 'answers=unplanned|reason=a shared file changed' 20)
 $(fc_run merged "$FC_B" 'answers=T9,T10|why=one run serves both' 30)"
-fc_page; FC_J5="$(fc_tests)"; FC_J5R="$(fc_facts run | fc_flat)"
-expect_eq "JUDGE-5 AC-4.5 AC-9.1 the record names each run with its head and what it answered, the reason or the why, the Tests block counts them in one line and the landings since in one more, with no suite list" \
-  "0|yes|yes|yes|1|yes||" "$FC_RC|$(fc_has "$FC_J5R" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5R" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5R" "answers=T9,T10 why=one run serves both")|$(fc_count "$(fc_facts run | gc .) runs behind the whole-suite line")|$(fc_has "$FC_J5" "2 landings since the whole run: 1 of code, 1 prose or release")|$(fc_has "$FC_J5" "suites=")|$(fc_has "$FC_J5" "answers=T5")"
+fc_page; FC_J5="$(fc_facts regression | fc_flat)"; FC_J5R="$(fc_facts run | fc_flat)"
+expect_eq "JUDGE-5 AC-4.5 AC-9.1 the record names each run with its head and what it answered, the reason or the why, one fact a run, and the landings since in one more, with no suite list" \
+  "0|yes|yes|yes|3|yes||" "$FC_RC|$(fc_has "$FC_J5R" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5R" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5R" "answers=T9,T10 why=one run serves both")|$(fc_facts run | gc -c ' answers=')|$(fc_has "$FC_J5" "2 landings since the whole run: 1 of code, 1 prose or release")|$(fc_has "$FC_J5" "suites=")|$(fc_has "$FC_J5" "answers=T5")"
 
 fc_judged() { fc_fj | cut -f1; }
 rm -f "$FC_SEED"
@@ -152,7 +150,7 @@ expect_eq "WORD-2e with the release's ask open the approval is refused as well, 
 expect_contains "WORD-2f …the refusal names the pass as the exit" "needs: the pass — a fix row for a.test.sh, then the follower's green run of a version past it" "$(fc_regline)"
 expect_absent "WORD-2g …and names no reply" "reply" "$(fc_regline)"
 expect_eq "WORD-3c AC-4.4 one predicate: what the card asks and what release approves and leaves the machine on are proof_unproven, defined once; no settlement and no merge-unproved name is left in the code" "1|1|0|1|0" \
-  "$(gc '^proof_unproven()' "$FC_LIB/proof.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/plan.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/proof.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/line.sh")|$(cat "$FC_LIB/proof.sh" "$BIONIC_HOOKS_DIR"/poker/*.sh "$FC_LIB/../card.sh" | gc -E 'merge-unproved|proof_settle_asked|proof_settled')"
+  "$(gc '^proof_unproven()' "$FC_LIB/proof.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/plan.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/proof.sh")|$(gc 'proof_unproven "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/line.sh")|$(cat "$FC_LIB/proof.sh" "$BIONIC_HOOKS_DIR"/poker/*.sh "$FC_LIB/release-early.sh" | gc -E 'merge-unproved|proof_settle_asked|proof_settled')"
 
 section "§IN-PLACE: with no whole run at the head the Tests line names what stands in its place: the last whole run's count and head, the landings since, and each of its reds not since, which a landing's green does not close"
 printf 'head=%s dirty=0\nPASS: b.test.sh\nGating: 2 passed, 1 failed\nFailed:\n    - tests/a.test.sh (rc=1)\nrc=1\n' "$FC_C" > "$FC_REC/floor.log"
@@ -169,10 +167,7 @@ ip_t5_row() {  # <page> -> the page with T5's Tasks row after T2's, dispatched
 }
 ip_plan() { fc_plan "$(fc_floor "$FC_C" a.test.sh)
 $(fc_reads "$FC_C")" "" ip_t5_row; }
-ip_line() {  # -> the card's whole-suite line from its mark, joined with the lines it is split onto
-  fc_under Tests | awk 'on && /^[a-z]/ { s = s " " $0; next } on { exit }
-    index($0, "whole suite: ") { s = $0; sub(/^ +/, "", s); on = 1 } END { print s }'
-}
+ip_line() { fc_under Tests | awk 'index($0, "whole suite: ") { print; exit }'; }  # -> the whole-suite fact from its mark
 ip_landed "$IP_L" T5 > "$FC_SEED"; ip_plan
 IP_WANT="no whole run at ${IP_L:0:8}: in its place 2/3 at ${FC_C:0:8}, 2 landings since; red there: a.test.sh not since"
 expect_eq "ip0 precondition: the floor's log counts 2/3 with a.test.sh red, and the head is two first-parent commits past it" "a.test.sh|2/3|2" \
@@ -287,7 +282,7 @@ $FC_CV_BORN
 $(cv_past "$FC_CV_F")" "" cv_t4_row
 cv_unrun() {  # <note> <census line> -> yes|yes when the finding's note is drawn, and T4's landing beside it
   sed -i '' '/^unrun:/d' "$FC_REC/adversarial-fail.md"; printf 'unrun: 1 %s\n' "$1" >> "$FC_REC/adversarial-fail.md"; printf '%s\n' "$2" > "$RFC/tests/CENSUS.md"
-  fc_page; local f; f="$(fc_under Findings | fc_flat) $(fc_flat < "$FC_FACTS" 2>/dev/null)"; printf '%s|%s' "$(fc_has "$f" "not run again: $1")" "$(fc_has "$f" "T4 at ${FC_CV_F:0:8}")"
+  fc_page; local f; f="$(fc_under Findings | fc_flat)"; printf '%s|%s' "$(fc_has "$f" "not run again: $1")" "$(fc_has "$f" "T4 at ${FC_CV_F:0:8}")"
 }
 expect_eq "COVERED-5 AC-7.2 a finding's note of code not run again draws beside it the landing whose suite's census lines name that code; a suite named is matched by the landing that ran it; a census naming it only for a suite no landing ran draws the note with no landing" \
   "yes|yes~yes|yes~yes|" "$(cv_unrun lib/x.sh 'a.test.sh | §A | keep | lib/x.sh: the writer | none')~$(cv_unrun a.test.sh 'b.test.sh | §B | keep | lib/y.sh | none')~$(cv_unrun lib/x.sh 'b.test.sh | §B | keep | lib/x.sh | none')"
@@ -311,7 +306,7 @@ expect_eq "COVERED-3b …and the planted sitrep counts the waived review failed 
 # refused once one reading past the last fix covers it.
 fc_page
 expect_eq "COVERED-7 AC-33.3 every question passed or waived and one fix landed past the passes: the card is refused as early (exit 0), and no page is recorded at that head" \
-  "0|yes|" "$FC_RC|$(fc_has "$FC_ERR" "CARD-EARLY — ")|$(fc_has "$(fc_pages)" "release-approval-${FC_CV_F:0:8}")"
+  "0|yes|" "$FC_RC|$(fc_has "$FC_ERR" "RELEASE-EARLY — ")|$(fc_has "$(fc_pages)" "release-approval-${FC_CV_F:0:8}")"
 expect_contains "COVERED-7b …naming a question unread at the fix's head" "unregistered at ${FC_CV_F:0:8}" "$FC_ERR"
 fc_plan "$FC_GOOD
 $FC_CV_FAIL
@@ -364,7 +359,7 @@ sed -i '' 's/ S1 on / S2 on /' "$FC_REC/structure-fail.md"
 wc_draw() {  # <events> -> `<waive:structure decisions on the page>|<waive:structure asks open after the draw>`
   fc_plan "$1"; wc_ask; poke "$RFC" finding-move record/wave-x/structure-fail.md#1 stated "$WC_S"
   local o; o="$(fc_owed | gc -x waive:structure)"; fc_page
-  printf '%s|%s|%s|%s' "$o" "$(fc_keys | gc -x waive:structure)" "$(fc_owed | gc -x waive:structure)" "$(fc_decisions | gc -xE "[0-9]+\. $WC_S")"
+  printf '%s|%s|%s|%s' "$o" "$(fc_keys | gc -x waive:structure)" "$(fc_owed | gc -x waive:structure)" "$(fc_decisions | gc -E "^[0-9]+\. $WC_S · ")"
 }
 expect_eq "WC-1 the control: with the failed reading newest, the ask is open, the card puts its waiver decision and the ask stays open" \
   "1|1|1|1" "$(wc_draw "$FC_GOOD
@@ -375,19 +370,16 @@ $WC_FAIL
 $WC_PASS")"
 fc_unpage "$FC_REC/structure-fail.md" "$FC_REC/structure-pass.md"
 
-section "§BOTTOM-FAILED: a question whose last reading failed is named on the bottom line with what answers it, its unread fixes are said in words, and its readings and passes of the loop are counted"
-# fails-when: the bottom line says every check holds while a question's last reading failed, or leaves the question out; the
-# Reviews line gives a code word where fixes landed and no reviewer has read them; a question read three times shows no count.
+section "§FAILED: a question whose last reading failed is printed failed, its unread fixes are said in words, and its readings and passes of the loop are counted"
+# fails-when: the print leaves a question whose last reading failed out of its failed facts; the review fact gives a code
+# word where fixes landed and no reviewer has read them; a question read three times shows no count.
 . "$(dirname "$0")/lib/fixed-reading.sh"
-bf_bottom() { fc_under 'Bottom line' | fc_flat; }
 bf_ask() { fc_on_log owed_open waive:adversarial "waiver: adversarial" "proof-add: the adversarial review failed" >/dev/null; }
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail.md"
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail-2.md"
 BF_FAIL="$(fr_proof "$FC_C" record/wave-x/bf-fail.md adversarial fail piece 2026-10-12T12:30:00Z)"
-BF_SAID="adversarial review did not pass; a confirming read, or your waiver"
-fc_good; BF_B0="$(bf_bottom)"
-expect_eq "BF-0 the control: every reading passed, so the bottom line says every check holds and names no review" "0|yes|" \
-  "$FC_RC|$(fc_has "$BF_B0" "every check holds at")|$(fc_has "$BF_B0" "did not pass")"
+fc_good
+expect_eq "BF-0 the control: every reading passed, so the print names no question failed" "0|" "$FC_RC|$(fc_facts failed)"
 expect_eq "BF-0b AC-4.3 …and every question read shows its count: adversarial, passed piece and whole, 2 readings; evidence, read once, 1" "yes|yes" \
   "$(fc_has "$(cv_line adversarial)" "adversarial — 2 readings, no loop; ")|$(fc_has "$(cv_line evidence)" "evidence — 1 reading, no loop; ")"
 BF_F="$(s57_commit "$RFC" lib/x.sh 'T4: the fix the adversarial reading asked for')"
@@ -395,11 +387,10 @@ fr_landed T4 "$BF_F" 40 > "$FC_SEED"
 fc_plan "$FC_GOOD
 $BF_FAIL
 $(fr_born T4 record/wave-x/bf-fail.md#1 2026-10-12T12:45:00Z)" "" cv_t4_row
-fc_page --preview; BF_B1="$(bf_bottom)"
+fc_page --preview
 expect_eq "BF-1 precondition: the fix landed and no reading came after, so the judge reads the question failing, unconfirmed" \
   "0|failing|unconfirmed" "$FC_RC|$(cv_judge)"
-expect_eq "BF-2 AC-4.1 the bottom line names the question, says it did not pass and what answers it, and no longer says every check holds" \
-  "yes|yes|" "$(fc_has "$BF_B1" "$BF_SAID")|$(fc_has "$BF_B1" "answers it.")|$(fc_has "$BF_B1" "every check holds")"
+expect_eq "BF-2 AC-4.1 the print names the question failed" "adversarial" "$(fc_facts failed)"
 expect_contains "BF-3 AC-4.2 the question's Reviews line says in words that fixes landed and no reviewer has read them" \
   "fixes landed after the last reading, and no reviewer has read them" "$(cv_adv)"
 expect_contains "BF-3b AC-4.3 …and counts its three readings, the piece and whole passes and the fail, and no pass of the loop" \
@@ -408,9 +399,9 @@ fc_plan "$FC_GOOD
 $BF_FAIL
 $(fr_born T4 record/wave-x/bf-fail.md#1 2026-10-12T12:45:00Z)
 $(cv_past "$BF_F")" "" cv_t4_row
-bf_ask; fc_page; BF_N="$(fc_decision "The adversarial review" | sed -n '1s/^\([0-9]*\)\. .*/\1/p')"
-expect_eq "BF-4 drawn for real with the waiver's ask open, the bottom line names the decision that waives it" \
-  "0|yes|yes" "$FC_RC|${BF_N:+yes}|$(fc_has "$(bf_bottom)" "your waiver (decision $BF_N), answers it.")"
+bf_ask; fc_page
+expect_eq "BF-4 printed for real with the waiver's ask open, the waiver is a numbered decision of the print" \
+  "0|waive:adversarial" "$FC_RC|$(fc_decision "The adversarial review" | awk -F' · ' '{ print $2 }')"
 rm -f "$FC_SEED"; fc_reset
 fc_plan "$FC_GOOD
 $BF_FAIL
@@ -418,7 +409,7 @@ $(fr_proof "$FC_C" record/wave-x/bf-fail-2.md adversarial fail piece 2026-10-12T
 $(fr_diagnosis dg1 adversarial 1792000500 2026-10-12T12:55:00Z)" '/adversarial-whole\.md/d'
 fc_page --preview
 expect_contains "BF-5 AC-4.3 three readings, a pass and two fails, and one diagnosis of one question: its line counts both" "3 readings, 1 pass of the loop" "$(cv_adv)"
-expect_contains "BF-5b …and the bottom line still names it" "$BF_SAID" "$(bf_bottom)"
+expect_eq "BF-5b …and the print still names it failed" "adversarial" "$(fc_facts failed)"
 # fails-when: code in hooks or payload/scripts spells the review questions, so one added to PROOF_QUESTIONS goes unwalked.
 # The rule is tests/lib/lint.sh's ONCE rule `questions`, which every merge judges; lib/proof.sh, the home, is its positive
 # control, and a tree holding the home and a planted walk is the lint's.
@@ -432,7 +423,7 @@ expect_eq "BF-6b …and the lint names a planted walk by its site, with the home
   "$(once_judge "$BF_T" questions 2>&1 | awk '{ print $2, $3, $4 }')"
 fc_unpage "$FC_REC/bf-fail.md" "$FC_REC/bf-fail-2.md"
 
-section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its card asks what the gate owes"
+section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its page asks what the gate owes"
 # fails-when: current 8 or the close admits the run with its card unanswered, or refuses after the typed reply; or the card's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
 fc_task_plan() {  # <rigor> -> PFC: the task-scale run at <rigor>
   local q; FC_RIGOR="$1"
@@ -485,7 +476,7 @@ AG_A="run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|head=$FC_R|said=release
 ag() { fc_plan "$1" "" "${2:-}"; ag_read; }
 ag_read() {  # -> AG: the card's row and waive items|the gate's settles|the advance's answer
   fc_page
-  AG="$(fc_keys | /usr/bin/grep -E '^(row|waive):' | sort | paste -sd' ' -)|$( fc_in "$CARD" early "$PFC" 2>/dev/null | sed -n 's/^settles: //p' | sort | paste -sd' ' -)"
+  AG="$(fc_keys | /usr/bin/grep -E '^(row|waive):' | sort | paste -sd' ' -)|$(fc_early 2>/dev/null | sed -n 's/^settles: //p' | sort | paste -sd' ' -)"
   fc_c8; AG="$AG|$(ck_ans)"
 }
 ag "$FC_GOOD

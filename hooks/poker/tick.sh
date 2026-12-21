@@ -280,37 +280,15 @@ TOG
   return 0
 }
 
-# The judgment of steps 6 to 8 as `judge 6 7 8` prints it, worked out in a subshell of this process by the judge verb's
-# own function (hooks/poker/judge.sh poker_verb_judge), under a first line naming the working head it was judged at.
-# The subshell clears the ready set the tick handed it, so the answer is a lone judge's. No head read is no answer.
-tick_judge_last() {  # -> `head=<sha>` then the judge's lines, stdout and stderr; 1 with no head
-  local head
-  declare -F poker_verb_judge >/dev/null 2>&1 && bionic_need proof.sh proof_branch_head || return 1
-  head="$(proof_branch_head "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)" && [ -n "$head" ] || return 1
-  printf 'head=%s\n' "$head"
-  ( cd "$REPO_REAL" || exit 2
-    unset UNITS_LIVE_HEAD UNITS_READINGS_STATE UNITS_FACTS_STATE
-    export CLAUDE_CODE_SESSION_ID="$SESSION_ID"
-    PV_KEY=6 PV_CHECK=1
-    poker_verb_judge 6 7 8 ) 2>&1
-  return 0
-}
-
-# Says card.sh `early`'s CARD-EARLY line beside the WAIT lines while an integrate row is open, from the judge's
-# answer the tick already holds and the judgment of steps 6 to 8 it works out here, handed to the card so the card
-# starts no judge of its own.
-tick_card_early() {  # <units_rows output> -> always 0; says the card's CARD-EARLY line when one fact fails
-  local card why judged=""
+# Says the release approval's early line (lib/release-early.sh) beside the WAIT lines while an integrate row is open;
+# the library judges steps 6 to 8 in this process, reusing the readings state the tick holds at its head.
+tick_release_early() {  # <units_rows output> -> always 0; says the early line when one fact fails
+  local why
   printf '%s\n' "$1" | awk -F'\t' '$3 == "integrate" && ($10 == "pending" || $10 == "active") { f = 1 } END { exit !f }' || return 0
-  card="$(cd "$BIONIC_LIB" 2>/dev/null && pwd -P)/../card.sh"
-  [ -f "$card" ] || return 0
-  # An empty answer is none: the card judges for itself.
-  judged="$(tick_judge_last)" || judged=""
-  why="$( cd "$REPO_REAL" 2>/dev/null && env CLAUDE_CODE_SESSION_ID="$SESSION_ID" UNITS_LIVE_HEAD="${UNITS_LIVE_HEAD:-}" \
-    UNITS_READINGS_STATE="${UNITS_READINGS_STATE:-}" CARD_EARLY_JUDGED="$judged" "${BASH:-bash}" "$card" early "$SCHED_PLAN" 2>&1 >/dev/null )"
-  # The card exits 0 when it is early too (an ordinary answer), so its line is read, never its exit.
-  why="$(printf '%s\n' "$why" | head -1)"
-  case "$why" in "CARD-EARLY — "*) say "$why" ;; esac
+  bionic_need release-early.sh release_early || return 0
+  why="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" release_early "$SCHED_PLAN" 2>/dev/null )"
+  # Early is an ordinary answer, so its line is read, never its exit.
+  case "${why%%$'\n'*}" in "$RELEASE_EARLY_LINE "*) say "${why%%$'\n'*}" ;; esac
   return 0
 }
 
@@ -383,7 +361,7 @@ $(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s' "$rows" "$wai
     }
   }')
 TICK_WAIT
-  tick_card_early "$rows"
+  tick_release_early "$rows"
   edges="$(units_edges "$SCHED_PLAN" 2>/dev/null)"
   chain="$(sitrep_chain "$SCHED_PLAN" "$rows" "" "$edges")" || { say "CHAIN unknown — the chain could not be read"; return 0; }
   case "$chain" in
