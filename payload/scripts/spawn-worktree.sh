@@ -237,7 +237,8 @@ cmd_create() {
 
   git check-ref-format --branch "$branch" >/dev/null 2>&1 || _wt_refuse invalid-branch-name
   if git -C "$main_root" show-ref --verify --quiet "refs/heads/${branch}"; then
-    _wt_refuse branch-exists
+    # A branch a past run kept holds commits no other branch does, so the refusal names it and its tip.
+    _wt_refuse "branch-exists branch=${branch} last=$(git -C "$main_root" log -1 --format='%h %s' "refs/heads/${branch}" 2>/dev/null) — it keeps its commits, so name this branch another way"
   fi
 
   why="$(disk_room_refusal "$main_root")"
