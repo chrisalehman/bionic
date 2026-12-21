@@ -1231,13 +1231,7 @@ fr_page "$CF_B" F1 lib/f1.sh F2 lib/f2.sh > "$CF_P"
 bind_marker "$CF_R" "$CF_P"
 fr_record "${CF_B:0:10}" "${CF_C:0:10}" adversarial fail piece 2 > "$CF_R/.bionic/docs/$CF_EV"
 CF_LOG="$(run_log "$CF_P")"; mkdir -p "${CF_LOG%/*}"
-sp3_log_open() {  # <T1's commit> <step>… -> a run log entering each step, approved at Step 3, T1 landed at the commit
-  local c="$1" i=0 n; shift
-  for n in "$@"; do i=$((i + 1)); printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' "$n" "$i"; done
-  printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-02T00:00:04Z\n'
-  fr_landed T1 "$c" 01
-}
-{ sp3_log_open "$CF_C" 4 5 6
+{ fr_open "$CF_C" 4 5 6
   fr_proof "$CF_C" "$CF_EV" adversarial fail piece 2026-11-02T00:02:00Z
   fr_proof "$CF_C" record/wave-01-fixture/critic-structure.md structure pass piece 2026-11-02T00:02:01Z
   fr_born F1 "$CF_EV#1" 2026-11-02T00:03:01Z; fr_born F2 "$CF_EV#2" 2026-11-02T00:03:02Z
@@ -1297,7 +1291,7 @@ fr_page "$CX_B" F1 lib/f1.sh > "$CX_P"
 bind_marker "$CX_R" "$CX_P"
 fr_record "${CX_B:0:10}" "${CX_C:0:10}" adversarial fail whole 1 > "$CX_R/.bionic/docs/$CX_EV"
 CX_LOG="$(run_log "$CX_P")"; mkdir -p "${CX_LOG%/*}"
-{ sp3_log_open "$CX_C" 4 5 6
+{ fr_open "$CX_C" 4 5 6
   fr_proof "$CX_C" "$CX_EV" adversarial fail whole 2026-11-02T00:02:00Z
   fr_born F1 "$CX_EV#1" 2026-11-02T00:03:01Z; fr_landed F1 "$CX_F1" 04; } > "$CX_LOG"
 seal_fixture "$CX_P" "$CX_LOG"
@@ -1334,7 +1328,7 @@ BE_REC="$BE_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$BE_REC"; BE_RD=re
 } > "$BE_P"
 bind_marker "$BE_R" "$BE_P"
 BE_LOG="$(run_log "$BE_P")"; mkdir -p "${BE_LOG%/*}"
-sp3_log_open "$BE_C" 4 5 > "$BE_LOG"
+fr_open "$BE_C" 4 5 > "$BE_LOG"
 seal_fixture "$BE_P" "$BE_LOG"
 new_roster "$BE_R"
 s56_row "$(roster_of "$BE_R")" w-be-crit bionic:critic adversarial,structure "$BE_RD/critic-adversarial.md,$BE_RD/critic-structure.md"

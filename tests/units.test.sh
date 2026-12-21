@@ -1215,9 +1215,7 @@ RF_EV=record/wave-01-fixture/critic-adversarial.md; RF_EV2=record/wave-01-fixtur
 fr_page "$RF_B" F1 lib/f1.sh F2 lib/f2.sh > "$RF_P"
 fr_record "${RF_B:0:10}" "${RF_C:0:10}" adversarial fail whole 2 > "$RF/.bionic/docs/$RF_EV"
 rf_log() {  # <how the second fix is born> [confirm] -> the run's log, sealed; confirm adds a failed confirming read at it
-  { printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
-    printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-02T00:00:04Z\n'
-    fr_landed T1 "$RF_C" 01
+  { fr_open "$RF_C" 4 5 6
     fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T00:02:00Z
     fr_born F1 "$RF_EV#1" 2026-11-02T00:03:01Z
     if [ "$1" = finding ]; then fr_born F2 "$RF_EV#2" 2026-11-02T00:03:02Z
