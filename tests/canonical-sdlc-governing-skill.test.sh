@@ -861,7 +861,7 @@ NL_D="${NL_P%/plans/*}/specs/epic-99-fixture/wave-01-fixture"
 printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' "- ${NL_T}: not this run." '' \
   '## Requirements and acceptance criteria' '' "### REQ-1 — ${NL_T}" '' 'It reads `a.sh` whole.' '' 'provenance: user 2026-10-13 "do it"' \
   '- AC-1.1 the criterion. Fails when: it does not hold.' > "$NL_D.requirements.md"
-NL_A="the approach is ninety columns wide, and it reads \`a.sh\` whole, as the design says it will do"
+NL_A="the approach is ninety columns wide, and it reads \`a.sh\` whole, as the design says it does"
 printf '%s\n' '# spec' '' '## Goal' '' 'A design.' '' '## Design' '' 'One design.' '' '### Component boundaries' '' \
   "- D1 — ${NL_T}. It reads \`a.sh\` whole. (D1; REQ-1)" '' '## Test design' '' '| Requirement | Approach | Criterion | Test type | Test | Fails when |' \
   '|---|---|---|---|---|---|' "| REQ-1 | ${NL_A} | AC-1.1 | static | \`tests/a.test.sh\` new § PIN | the pin is gone |" \
@@ -872,10 +872,10 @@ nl_n() { /usr/bin/grep -c "^run/v1|ev=approval|key=step$1|" "$NL_L" || :; }
 for nl_s in 0 1 2 3; do
   bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$NL_P" "$nl_s"
   nl_v=step$nl_s; [ "$nl_s" != 3 ] || nl_v=plan
-  NL_PUT="$(nl_poke put "$nl_v")"; NL_SAID="$(/usr/bin/grep -c "^document: " "$NL_G.out" || :)"; NL_APP="$(nl_poke approve "$nl_v")"
+  NL_PUT="$(nl_poke put "$nl_v")"; NL_SAID="$(/usr/bin/grep -c "^document: " "$NL_G.out" || :)"; cp "$NL_G.out" "$NL_G.put"; NL_APP="$(nl_poke approve "$nl_v")"
   assert_eq "NL-3.$nl_s put $nl_v admits its document (exit 0), printing its facts, and approve records it (exit 0), once" \
     "0|1|0|1" "$NL_PUT|$NL_SAID|$NL_APP|$(nl_n "$nl_s")"
-  [ "$NL_APP" = 0 ] || sed 's/^/    | /' "$NL_G.out"
+  [ "$NL_APP" = 0 ] || sed "s/^/    | /" "$NL_G.put" "$NL_G.out"
 done
 
 finish
