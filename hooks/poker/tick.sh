@@ -958,8 +958,8 @@ tick_pr_watched() {
 
 # tick_watch_facts <file> -> the person's unsent asks sent; `watch-facts/v1|rest=yes` (ON-YOU, the asks due resent) or
 # `|rest=no|why=<fact>`, with `|plan=unreadable`, `|pr=open`, `|still=yes` (no clock can move it), `|room=waits` (a
-# ready writer row waits for a place: a finished agent is an act, not news), then `root=`, `plan=` and, after the
-# tick's own room append, `own=<bytes> <log>` lines, for the watcher's pass.
+# ready writer row waits for a place: a finished agent is an act, not news), then `root=`, `plan=` and, after its
+# own room append, `own=<bytes> <log>` lines, for the watcher's pass.
 tick_watch_facts() {  # <file>
   local f="${1:-}" line more="" still=""
   [ -n "$f" ] && [ ! -L "$f" ] || return 0
@@ -1456,7 +1456,7 @@ EOF
       return 0
     }
 
-    # ---------- the landing of a record row: its writer ended with its contract met ----------
+    # ---------- the landing of a record row: its writer ended with its contract met
     # A row with no tree whose roster row reads MET while the plan row is `active` is landed by the tick
     # (`record_row_land`, in a subshell); a failed check is said on every tick. A row with a tree lands by `ready`.
     if poker_run_open "$REPO_REAL" "$SESSION_ID"; then
@@ -1548,7 +1548,7 @@ TICK_RULING_ROWS
       ! declare -F owed_settle >/dev/null 2>&1 || owed_settle "$POKER_RUN_PLAN" "$REPO_REAL"
     fi
 
-    # ---------- the live set trims `open=` and the fill ----------
+    # ---------- the live set trims `open=` and the fill
     # `open=` is the dispatch wall's number, from the same function; only the printed arithmetic is trimmed. On a
     # stale or missing answer the roster count stands: the wall is what refuses. A row dispatched after the newest
     # panel answer is not counted absent (`live_agents_since_answer`).
@@ -1595,7 +1595,7 @@ $OPEN_NAMES
 EOF
         [ -n "$TICK_LIVE_STATE" ] || OPEN="$TICK_OPEN_LIVE"
 
-        # ---------- the duplicate-session tell ----------
+        # ---------- the duplicate-session tell
         # A live agent no roster of the project carries, by `name=` or `agent_id=`, is named and nothing more. It
         # reads the cache slot the priming line filled.
         TICK_DUP_SET="$_LA_CACHE_OUT"
@@ -1631,7 +1631,7 @@ EOF
 
     tick_restart "$REPO_REAL" "${POKER_RUN_PLAN:-}" "$OPEN"
 
-    # ---------- the duplicate-start tell ----------
+    # ---------- the duplicate-start tell
     # hooks/execution-recorder.sh's `status=duplicate-start` rows, one line each, from the roster alone, until an
     # ack or a swept marker closes the name.
     DUP_START_NAMES="|"
@@ -1671,7 +1671,7 @@ EOF
     fi
     # ---- END a reader started without its checks ----
 
-    # ---------- the stand-down: the tick names it, and writes the order ------
+    # ---------- the stand-down: the tick names it, and writes the order
     # MET, on a fresh panel and landed (a read-only role: its record is its work): ordered (`stop-orders.sh order <name>
     # --by patrol`). A writer whose work is on the line is kept, its slot with it, so a return reaches the writer that
     # knows the change. MET and stopped or gone by the slot owner, or a gone duplicate start: acked. The tick stops
