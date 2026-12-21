@@ -126,9 +126,8 @@ waive_owed_findings() {  # [<readings, review_readings' answer read before the w
   return 0
 }
 
-# proof_owed <open|close|answer|said> <key> <title, closer or answer> [<reply or event>] -> 0, prints nothing: the
-# item moved on the register of PV_PLAN's run, whichever session runs the verb. `open` takes owed_open's operands;
-# `said` prints owed_said's line and returns its code.
+# proof_owed <open|close|answer|said> <key> <title, closer or answer> [<reply or event>] -> 0, prints nothing but
+# `said`'s line: the item moved on the register of PV_PLAN's run, whichever session runs the verb. `open` takes owed_open's operands.
 proof_owed() {
   declare -F owed_open >/dev/null 2>&1 || return 0
   case "$1" in
@@ -344,7 +343,6 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     person_name "$PV_REPO" || { die "$PERSON_SAID"; exit 1; }; AP_WHO="$PERSON_NAME"
   }
   # An approval answers an ask the person was put: a copy's is opened here, to be asked; any other's by what asks it.
-  # The verb's lines are put after it ends: the step after the put says the ask.
   approve_unasked() {
     local by="a row that waits on it, or release-approval,"
     case "$AP_NAME" in plan) by="card.sh step3 or plan-amend" ;; step?) by="card.sh $AP_NAME" ;; copy:*)
