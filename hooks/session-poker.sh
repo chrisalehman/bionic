@@ -14,7 +14,7 @@
 #
 # DECISIONS, in precedence order:
 #   DISARM   no OPEN row (every row MET, WAIVED or ACKED, or none), and the run delivered after this session bound
-#   NOTIFY   an unacked UNMET row past its declared `duration=`; a row with an unreadable duration or launch is skipped
+#   NOTIFY   an unacked UNMET row past its declared `duration=`; an unreadable duration or launch skips the row
 #   QUIET    open rows, none for NOTIFY
 #   ON-YOU   QUIET that only the person can end (hooks/poker/tick.sh `tick_waits_only_on_person`), with no new gate
 #            request: `ON-YOU — the run waits only on you: <key> open <age>, holds <what>`
@@ -26,7 +26,7 @@
 # `bind` answers about a write: 0 bound, or NOT-ENGAGED; 1 REFUSED, the operand is not one of this root's open runs;
 # 2 the marker write failed, or a usage error; 3 no session key.
 #
-# The sweeper is this script's sibling, found beside it, never on PATH or by an environment override.
+# The sweeper is found beside this script, never on PATH or by an environment override.
 set -u
 # This script's own directory, so the usage names the copy invoked.
 HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
