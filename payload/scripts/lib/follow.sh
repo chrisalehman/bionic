@@ -28,9 +28,7 @@ _follow_command() {
   git -C "$1" cat-file -e "${2}:tests/run.sh" 2>/dev/null || return 1
   FOLLOW_OWN=runner; FOLLOW_CMD=tests/run.sh
 }
-# follow_run_words <root> -> the name a whole run goes by, from the command `_follow_command` picks: the project's own
-# command by name, else the whole suite of the tool's runner. A part of the tests is never called the whole suite, and
-# another way of running adds its name here. A subshell, so the caller's FOLLOW_CMD and FOLLOW_OWN stand.
+# follow_run_words <root> -> a whole run's name: the project's own command, else the whole suite (a subshell).
 follow_run_words() (
   _follow_command "${1:-}" HEAD 2>/dev/null
   case "$FOLLOW_OWN" in

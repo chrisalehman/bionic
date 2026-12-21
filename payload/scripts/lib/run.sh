@@ -37,9 +37,7 @@ PLAN_REGRESSION_WORDS="yes no end"
 # Ends `yes`'s wait for a quiet queue; high: a backstop.
 PLAN_REGRESSION_BACKSTOP=10
 
-# plan_regression_at <plan> -> `no` or `end` exactly, else `yes`, a plan that states no line included: a plan in doubt
-# owes whole runs. Nothing only when there is no plan file. What the person is shown and what the follower acts on both
-# read it, so they cannot name two settings.
+# plan_regression_at <plan> -> `no` or `end` exactly, else `yes`, a plan with no line too; nothing with no plan file.
 plan_regression_at() {
   local v
   [ -f "${1:-}" ] || return 0
@@ -51,10 +49,10 @@ plan_regression_at() {
   return 0
 }
 
-# plan_regression_declared <plan> -> 0 when the plan states its regression: line; else it is shown as not declared.
+# plan_regression_declared <plan> -> 0 when the plan states regression:, else it reads not declared.
 plan_regression_declared() { [ -n "$(plan_frontmatter_get "${1:-}" regression)" ]; }
 
-# plan_regression_clause <setting> <root> -> when the whole run runs, named as <root>'s follower runs it.
+# plan_regression_clause <setting> <root> -> when <root>'s whole run runs.
 plan_regression_clause() {
   local w
   bionic_need follow.sh follow_run_words || { printf '%s\n' "$(bionic_unread "when the whole run runs")"; return 0; }
