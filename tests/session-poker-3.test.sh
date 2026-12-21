@@ -342,6 +342,13 @@ s57_state() {
 s57_of() {
   printf '%s\n' "$S57_OUT" | F="$1" awk 'index($0, ENVIRON["F"] "\t") == 1 { print substr($0, length(ENVIRON["F"]) + 2); exit }'
 }
+# A landing and the person's words, each one line of the run's log in the shape its verb writes.
+s57_event() { printf 'run/v1|%s|at=2026-10-04T12:30:00Z\n' "$1" >> "$L57" && seal_fixture "$P57" "$L57"; }
+s57_landed() { s57_event "ev=published|row=$1|commit=$2|kind=queue|by=-|why=-"; }
+s57_instructed() {
+  s57_event "ev=instruct|act=given|id=I1|said=land $1 past the waiver"
+  s57_event "ev=instruct|act=disposed|id=I1|to=mechanism|ref=$1"
+}
 S57_EV="$(printf 'review\tevidence\tbionic:auditor\tpiece')"
 S57_AD="$(printf 'review\tadversarial\tbionic:critic\tpiece')"
 S57_ST="$(printf 'review\tstructure\tbionic:critic\tpiece')"
@@ -413,6 +420,11 @@ s57_reset; s57_fact evidence "$S57_C2" fail piece; s57_waiver evidence "$S57_C2"
 s57_state "$P57" "$S57_C4"
 expect_eq "57e3 …a waiver covers its question up to its own head, and code past it is uncovered" \
   "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+s57_reset; s57_fact evidence "$S57_C1" fail piece; s57_waiver evidence "$S57_C1"
+s57_instructed T1; s57_landed T1 "$S57_C2"; s57_landed T2 "$S57_C4"
+s57_state "$P57" "$S57_C4"
+expect_eq "57e3b …and a landing nobody ordered, past an ordered one, is uncovered from the waiver's head" \
+  "uncovered	${S57_C1}..${S57_C4}" "$(s57_of "$S57_EV")"
 s57_reset; s57_waiver structure "$S57_C4"
 s57_state "$P57" "$S57_C4"
 expect_eq "57e4 …a waiver alone covers its question at its head" "covered" "$(s57_of "$S57_ST")"
@@ -533,6 +545,54 @@ s57_state "$P57T" "$S57T_C2"
 expect_eq "57t5 …and a commit past the readings is uncovered there too" "uncovered	${S57T_C1}..${S57T_C2}" \
   "$(s57_of "$(printf 'review\tadversarial\tbionic:critic\tpiece')")"
 POKE_BOUND="$S57_BOUND_WAS"
+
+section "§WAIVE-ORDERED: the landing of a task the person ordered, by an instruction given it as its home or a decision they ruled that it waits on, keeps a question they waived covered"
+# Section 57's repository: C2 and C4 change code, C3 the docs root alone. Each case waives evidence at C2 and lands T1 at C4.
+s57_ruled() {  # <by> [holds] -> D1 put by the orchestrator, then ruled by <by>
+  s57_event "ev=decision|entry=Δ1|d=D1|verb=put|by=orchestrator|title=land the fix${2:+|holds=$2}|options=1"
+  s57_event "ev=decision|entry=Δ2|d=D1|verb=ruled|said=D1: 1|by=$1|title=land the fix"
+}
+s57_waits_d1() { sed '/^| T1 | /s/| the first build | — |/| the first build | approval:D1 |/' "$P57" > "$P57.new" && mv "$P57.new" "$P57" && seal_fixture "$P57" "$L57"; }
+wo_base() { s57_reset; s57_fact evidence "$S57_C2" fail piece; s57_waiver evidence "$S57_C2"; }
+
+wo_base; s57_event "ev=instruct|act=given|id=I1|said=land T1 past the waiver"; s57_landed T1 "$S57_C4"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-0 an instruction with no home orders nothing: T1's landing past the waiver is uncovered" \
+  "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+s57_event "ev=instruct|act=disposed|id=I1|to=mechanism|ref=T1"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-1 AC-6.1 once the instruction is given T1 as its home, T1's landing keeps the waived question covered" \
+  "covered" "$(s57_of "$S57_EV")"
+s57_event "ev=instruct|act=lifted|id=I1"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-2 a lifted instruction orders nothing: uncovered again" "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+
+wo_base; s57_waits_d1; s57_landed T1 "$S57_C4"
+expect_eq "WO-3a precondition: T1 waits on approval:D1 in the plan" "1" "$(/usr/bin/grep -c '^| T1 | .*| approval:D1 |' "$P57")"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-3b a decision not yet ruled orders nothing: uncovered" "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+s57_ruled "$GIT_AUTHOR_NAME"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-3 AC-6.1 a task that waits on a decision the person ruled: its landing keeps the waived question covered" \
+  "covered" "$(s57_of "$S57_EV")"
+wo_base; s57_waits_d1; s57_landed T1 "$S57_C4"; s57_ruled orchestrator
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-4 the orchestrator's own ruling is no word of the person's: uncovered" \
+  "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+wo_base; s57_landed T1 "$S57_C4"; s57_ruled "$GIT_AUTHOR_NAME" T1
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-5 a ruled decision whose put holds T1, the plan sealed, orders T1 as the wait does: covered" \
+  "covered" "$(s57_of "$S57_EV")"
+
+s57_reset; s57_fact evidence "$S57_C2" pass piece; s57_instructed T1; s57_landed T1 "$S57_C4"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-6 an order keeps only a waiver: past a reading, the ordered landing is code that reading never saw" \
+  "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+s57_reset; s57_fact evidence "$S57_C1" fail piece; s57_waiver evidence "$S57_C1"; s57_instructed T1; s57_landed T1 "$S57_C2"
+s57_state "$P57" "$S57_C3"
+expect_eq "WO-7 an ordered landing and a docs commit after it: covered at the docs commit, as 57e3b's unordered landing past it is not" \
+  "covered" "$(s57_of "$S57_EV")"
+s57_reset
 
 section "Section 58 §READING: a reading is one pass, by the reader dealt it, saying what its record says (wave-27 T41; review pass 10 F1 to F6, F8; REQ-2 AC-2.1, REQ-1 AC-1.4, REQ-4 AC-4.3; D1, D7)"
 # The plan's base is C1, so B is an ancestor.

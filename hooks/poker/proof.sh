@@ -1233,11 +1233,16 @@ PF_PAIRS_LIST
   }
 
   waive_write() {  # <criterion> <by> <why> <rerun>
-    local h
+    local h refs f c
+    # The waiver answers each finding that refutes the criterion, read before it is written, so their asks close too.
+    refs="$(proof_refutes "$PV_PLAN" 2>/dev/null)"
     h="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || h=""; case "$h" in *[!0-9a-f]*) h="" ;; esac
     proof_waiver_event "$PV_PLAN" "ac=$1" ${h:+"head=$h"} "by=$2" ${3:+"why=$3"} \
       || poker_unwritten "the waiver of $1 in the run's log of $PV_PLAN" "$4"
     poker_owed_close "$PV_REPO" "waive:$1" "waive"; poker_owed_close "$PV_REPO" "row:$1" "waive"
+    while read -r f c; do
+      [ "$c" = "$1" ] && poker_owed_close "$PV_REPO" "$(finding_owed_key "$f")" "waive"
+    done <<< "$refs"
   }
 
   # waive_criterion -> the criterion WV_Q waived, with WV_WHY_RAW's why: 0 written, 1 refused, 2 when the libraries or
