@@ -732,7 +732,7 @@ watch_turn_end() {
   _watch_write "${f%.state}.ended" "${f%/*}/.watch-$2.ended" "$3"
 }
 
-# repeat_gap <first> <ceiling> <n> -> the n-th send's gap: <first> doubled n-1 times, to <ceiling>.
+# repeat_gap <first> <ceiling> <n> -> <first> doubled n-1 times, to <ceiling>.
 repeat_gap() {
   local g="$1" n="$3"
   while [ "$n" -gt 1 ] && [ "$g" -lt "$2" ]; do g=$(( g * 2 )); n=$(( n - 1 )); done
