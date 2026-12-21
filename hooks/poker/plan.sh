@@ -918,15 +918,14 @@ EOF
       fi
     fi
 
-    # A review-born row, whatever the policy says, passes three guards or is refused with the plan unchanged: (1) its
-    # rating is inside `fix-policy:` (`fix_policy_covers`; S1,S2-on when absent); (2) a counted row is under `fix-cap:`
-    # (`units_fix_cap`), counted off the born: markers (`units_born_counted`): a row within the policy answering this
-    # plan's own findings is exempt, a promoted or carried one counts; (3) a fix whose section names the fix it follows
-    # (`units_returns`) is held at the second return of a fault. In-diff and never-re-read are not this verb's.
+    # A review-born row, whatever the policy says, passes two guards or is refused with the plan unchanged: (1) its
+    # rating is inside `fix-policy:` (`fix_policy_covers`; S1,S2-on when absent); (2) a fix whose section names the fix
+    # it follows (`units_returns`) is held at the second return of a fault. No count of fixes holds a fix: a run states
+    # its added tasks by cause and has no rule about growing. In-diff and never-re-read are not this verb's.
     # Each finding the row answers is read from a registered reading's record (`finding_read`); the rating is the
     # gravest, lowest S then on before off. A finding the person moved to fix (FR_P) passes the policy guard by that
     # move; the marker keeps the reader's rating.
-    TA_BORN_MARK=""; TA_OFF=""; TA_OFF_RATING=""; TA_CLASS=""; TA_COUNT_SAID=""; TA_RETURN=""; TA_REMEDY=""; TA_CALL_ID=""; TA_DIAG=""
+    TA_BORN_MARK=""; TA_OFF=""; TA_OFF_RATING=""; TA_RETURN=""; TA_REMEDY=""; TA_CALL_ID=""; TA_DIAG=""
     TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
     # A finding the person moved to defer (`proof_move_line`, newest) is born no row, whatever its rating, refused
     # naming the move before the policy is asked.
@@ -973,11 +972,11 @@ EOF
       done
       TA_BORN_MARK=" of=$TA_BORN_IDS"
       if [ -n "$TA_OFF" ] && [ -z "${TA_JUDGED:-}" ]; then
-        die "task-add refused — born: $TA_OFF_RATING is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3). To fix $(clean "$TA_OFF") anyway: finding-move $(clean "$TA_OFF") fix, the person's choice, then task-add again; or task-add $TA_ID --born $(clean "$TA_OFF") --judged '<why>' (yours, counted against fix-cap:)."
+        die "task-add refused — born: $TA_OFF_RATING is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3). To fix $(clean "$TA_OFF") anyway: finding-move $(clean "$TA_OFF") fix, the person's choice, then task-add again; or task-add $TA_ID --born $(clean "$TA_OFF") --judged '<why>' (yours)."
         exit 1
       fi
       # A gravest rating outside the policy got here by a move to fix or by the orchestrator's judgment: a move marks
-      # the row promoted, a judgment does not; either counts against fix-cap whatever the policy later becomes.
+      # the row promoted, a judgment does not.
       TA_RATING="${TA_BORN#review }"
       fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }" || [ -n "${TA_JUDGED:-}" ] || TA_BORN_MARK="$TA_BORN_MARK promoted"
     elif [ -n "$TA_BORN" ] && [ "$TA_BORN" != own ]; then
@@ -1013,40 +1012,12 @@ EOF
         # admits; inside them the row is reported, never amended.
         if [ -n "$TA_OUT" ]; then
           TA_RED="$(_proof_last_read "$TA_PLAN" regression owed)"
-          die "task-add refused — born: own names files outside the plan's: $TA_OUT, so it changes what the release contains, the person's to approve: take ' · born: own' out of $TA_ID's task cell, show the change with bash ${HOOK_DIR}/session-poker.sh plan-amend, and on the person's approve plan, task-add $TA_ID again. $TA_ID stands in the plan unborn until then. A fix born of a failed whole run is counted against fix-cap:; end its task cell with ' · born: regression' and run: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID --born regression:${TA_RED%%,*}"
+          die "task-add refused — born: own names files outside the plan's: $TA_OUT, so it changes what the release contains, the person's to approve: take ' · born: own' out of $TA_ID's task cell, show the change with bash ${HOOK_DIR}/session-poker.sh plan-amend, and on the person's approve plan, task-add $TA_ID again. $TA_ID stands in the plan unborn until then. A fix born of a failed whole run is born of it: end its task cell with ' · born: regression' and run: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID --born regression:${TA_RED%%,*}"
           exit 1
         fi
       elif [ -z "$TA_BORN_IDS$TA_BORN_SUITE" ] && ! fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }"; then
-        die "task-add refused — born: $TA_BORN is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; a typed rating carries no finding to judge: to fix one anyway: task-add $TA_ID --born <record>#<n> --judged '<why>' (yours, counted against fix-cap:)."
+        die "task-add refused — born: $TA_BORN is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; a typed rating carries no finding to judge: to fix one anyway: task-add $TA_ID --born <record>#<n> --judged '<why>' (yours)."
         exit 1
-      fi
-      if ! bionic_need line.sh _line_growth || ! TA_COUNTED="$(units_born_counted "$TA_PLAN")"; then
-        die "task-add refused — the rows of $TA_PLAN cannot be counted against fix-cap: (lib/run.sh, which reads fix-policy:, or lib/line.sh, which names the count, is not loaded); nothing is born. Run /bionic:doctor to see which library answered."
-        exit 1
-      fi
-      TA_NCOUNT="$(printf '%s\n' "$TA_COUNTED" | awk -F'\t' '$3 == "counted" { n++ } END { print n + 0 }')"
-      TA_NEXEMPT="$(printf '%s\n' "$TA_COUNTED" | awk -F'\t' '$3 == "exempt" { n++ } END { print n + 0 }')"
-      TA_CLASS="$(units_born_class "$TA_PLAN" "$TA_POL" "$TA_RATING" "${TA_BORN_MARK# }" "$TA_ID")"
-      TA_COUNT_SAID="exempt under fix-policy: $TA_POL"; TA_RAISED=""; [ "$TA_BORN" != own ] || TA_COUNT_SAID="a document fix, not counted under fix-cap"
-      if [ "$TA_CLASS" = counted ]; then
-        TA_CAP="$(units_fix_cap "$TA_PLAN")" || case $? in 2) poker_unkept "$TA_PLAN" "no fix-cap: is read and $TA_ID stands in the plan unborn" ;; *)
-          die "task-add refused — born: ${TA_BORN:-regression:$TA_BORN_SUITE} has no cap to count against: fix-cap: '$(plan_frontmatter_get "$TA_PLAN" fix-cap)' is no count, or the plan names no rigor: to default it from; $TA_ID stands in the plan unborn, the person's to remove."
-          exit 1 ;; esac
-        if [ "$TA_NCOUNT" -ge "$TA_CAP" ]; then
-          if [ "$(plan_frontmatter_get "$TA_PLAN" fix-cap-raiser)" != person ]; then
-            TA_RAISED="$TA_NCOUNT"; TA_CAP=$((TA_NCOUNT + 1))
-            [ -n "${TA_WHY:-}" ] || {
-              die "task-add refused — $TA_NCOUNT of cap $TA_NCOUNT rows are counted, and a raise of fix-cap says why: task-add $TA_ID --born '${TA_BORN:-${TA_BORN_IDS:-regression:$TA_BORN_SUITE}}' --why '<why this fix is owed past the cap>'; $TA_ID stands in the plan unborn until then. Nothing was written."
-              exit 1
-            }
-          else
-            [ "$TA_BORN" != own ] || { die "task-add refused — born: own is past fix-cap: $TA_NCOUNT of cap $TA_CAP rows are counted, $TA_THEIRS; or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."; exit 1; }
-            TA_DISP="this finding goes to the review findings disposition, or "; [ -z "$TA_BORN_SUITE" ] || TA_DISP=""
-            die "task-add refused — $LINE_CAP_COUNTS: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; ${TA_DISP}the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
-            exit 1
-          fi
-        fi
-        TA_COUNT_SAID="counted $((TA_NCOUNT + 1)) of $TA_CAP${TA_RAISED:+ (cap raised from $TA_RAISED)}"
       fi
       TA_RETURN=""; TA_REMEDY=""
       # A fix's section may say `follows: <row>`, the earlier fix it answers; the fixes it names in turn make the chain.
@@ -1144,12 +1115,11 @@ EOF
     fi
     poker_say_notes "judged at the plan's approval, so not refused" "$TA_FAULTS"
 
-    # The raise is written first, so a refused raise births no row.
     case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
     TA_MIN=""
-    if [ "$TA_BORN" = own ] || { [ -n "${TA_CALL:-}" ] && [ -n "$TA_RETURN" ]; } || [ -n "${TA_RAISED:-}" ]; then
+    if [ "$TA_BORN" = own ] || { [ -n "${TA_CALL:-}" ] && [ -n "$TA_RETURN" ]; }; then
       TA_MIN="$(plan_row_minutes "$TA_PLAN" "$TA_ID")" || {
-        die "task-add refused — $TA_ID's size cell states no minutes, and the call or raise that registers it records the minutes it adds; $TA_ID stands in the plan unborn until its size is a whole number of minutes. Nothing was written. Fix: write its minutes in that cell, then run it again: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID with the same flags."
+        die "task-add refused — $TA_ID's size cell states no minutes, and the call that registers it records the minutes it adds; $TA_ID stands in the plan unborn until its size is a whole number of minutes. Nothing was written. Fix: write its minutes in that cell, then run it again: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID with the same flags."
         exit 1
       }
     fi
@@ -1162,10 +1132,6 @@ EOF
     if [ -n "${TA_CALL:-}" ] && [ -n "$TA_RETURN" ]; then
       TA_CALL_ID="$(ruling_call "$TA_PLAN" - "$TA_CALL — remedy: $TA_REMEDY" "row=$TA_ID" ${TA_CALL_FACTS[@]+"${TA_CALL_FACTS[@]}"} "adds=$TA_MIN" by=fourth-fix)" \
         || { TA_RC=$?; DIE_SAID="— its call on a second return is not recorded"; exit "$TA_RC"; }
-    fi
-    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need plan-read.sh allowance_raise && allowance_raise "$TA_PLAN" fix-cap "$TA_RAISED" "$((TA_RAISED + 1))" "$TA_MIN" orchestrator "" "$TA_ID" "${TA_WHY:-}"; }; then
-      die "task-add — the raise of fix-cap for $TA_ID could not be appended to the run's log; nothing is born. Run task-add $TA_ID again."
-      exit 1
     fi
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
          "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
@@ -1180,9 +1146,9 @@ EOF
     [ -z "$TA_ART" ] || say "task-add — $TA_ID is a $TA_KIND row: its Files carry its record artifact, $TA_ART."
     [ -z "$TA_REV_ART" ] || say "task-add — $TA_ID is a review row: its Files carry one record per question it is dealt${TA_ART_CELL:+, its artifact cell the first, $TA_ART_CELL}."
     # An own row is reported, not approved: one line the orchestrator relays to the person, from the fields its call records.
-    [ "$TA_BORN" != own ] || say "task-add — for the person: own task $TA_ID, $(clean_whole "$(plan_task_title "$TA_CELL_TASK")") · cause: $(clean "${TA_CAUSE%%" · "*}") · adds $TA_MIN minutes · $TA_COUNT_SAID"
-    [ -z "$TA_BORN" ] || [ "$TA_BORN" = own ] || say "task-add — $TA_ID is review-born ($TA_BORN); say so in the review findings disposition · $TA_COUNT_SAID"
-    [ -z "$TA_BORN_SUITE" ] || say "task-add — $TA_ID is regression-born ($TA_BORN_SUITE), backed by of=$TA_BORN_OF: its landing holds every review's cover (D9) · $TA_COUNT_SAID."
+    [ "$TA_BORN" != own ] || say "task-add — for the person: own task $TA_ID, $(clean_whole "$(plan_task_title "$TA_CELL_TASK")") · cause: $(clean "${TA_CAUSE%%" · "*}") · adds $TA_MIN minutes"
+    [ -z "$TA_BORN" ] || [ "$TA_BORN" = own ] || say "task-add — $TA_ID is review-born ($TA_BORN); say so in the review findings disposition."
+    [ -z "$TA_BORN_SUITE" ] || say "task-add — $TA_ID is regression-born ($TA_BORN_SUITE), backed by of=$TA_BORN_OF: its landing holds every review's cover (D9)."
     for TA_BID in $(printf '%s' "$TA_BORN_IDS" | tr ',' ' '); do
       poker_owed_close "$REPO_REAL" "$(finding_owed_key "$TA_BID")" "task-add $TA_ID"
       say "task-add — $TA_ID answers $(clean "$TA_BID")"
@@ -2437,10 +2403,11 @@ RR_AGAINST_EOF
 
     # The regression is `proof_whole_text`'s line: green at a green run, or in its place when no red stands.
     RR_TREG="$RR_WHOLE"
+    if bionic_need follow.sh follow_run_words; then RR_RUN="$(follow_run_words "$PV_REPO")"; else RR_RUN="$(bionic_unread "the whole run's command")"; fi
     case "$RR_TREG" in
-      *" not since"*) RR_TREG="✖️ whole suite: $RR_TREG" ;;
-      "green at "*|"no whole run at "*) RR_TREG="✅ whole suite: $RR_TREG" ;;
-      *) RR_TREG="✖️ whole suite: ${RR_TREG:-none}" ;;
+      *" not since"*) RR_TREG="✖️ $RR_RUN: $RR_TREG" ;;
+      "green at "*|"no whole run at "*) RR_TREG="✅ $RR_RUN: $RR_TREG" ;;
+      *) RR_TREG="✖️ $RR_RUN: ${RR_TREG:-none}" ;;
     esac
     [ -z "$RR_REDS" ] || RR_TREG="$RR_TREG · $(proof_owed_needs "$RR_REDS")"
     # Under it, what proves the head (`proof_head`), its state being the line above's.

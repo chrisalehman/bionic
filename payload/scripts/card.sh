@@ -650,20 +650,23 @@ _card_runnable_or_refuse() {  # <plan path> — returns when the plan can run, e
   [ "$rc" = 1 ] && exit 64; exit 1
 }
 
-_card_floor() {  # [<plan path>] -> the plan's regression: value, or "not declared"
+_card_floor() {  # [<plan path>] -> the plan's setting, ` (not declared)` when it states none
   local v
   v="$(plan_regression_at "${1:-}")"
   printf '%s' "${v:-not declared}"
+  [ -z "$v" ] || plan_regression_declared "$1" || printf ' (not declared)'
 }
 
-# One line: the plan's value, else the scale's regression cell, and what it does: `(scale default)`, `(overridden)`
-# with a `regression-override:` line, else `(set)`.
+# One line: the setting (the scale's cell with no plan yet), then `(overridden)`, `(not declared)`, `(scale default)` or `(set)`.
 _card_regression_line() {  # <scale> [<plan>] -> the line; returns 1 on a word that is no scale
   local scale="$1" plan="${2:-}" d v t="(set)"
   d="$(scale_cell "$scale" regression 2>/dev/null)" || return 1
-  v="$(plan_regression_at "$plan")"; v="${v:-$d}"
-  if [ -n "$(plan_frontmatter_get "$plan" regression-override)" ]; then t="(overridden)"; elif [ "$v" = "$d" ]; then t="(scale default)"; fi
-  printf 'regression %s: %s  %s\n' "$v" "$(plan_regression_clause "$v")" "$t"
+  v="$(plan_regression_at "$plan")"
+  if [ -z "$v" ]; then v="$d"; t="(scale default)"
+  elif [ -n "$(plan_frontmatter_get "$plan" regression-override)" ]; then t="(overridden)"
+  elif ! plan_regression_declared "$plan"; then t="(not declared)"
+  elif [ "$v" = "$d" ]; then t="(scale default)"; fi
+  printf 'regression %s: %s  %s\n' "$v" "$(plan_regression_clause "$v" "$(plan_read_root "$plan")")" "$t"
 }
 
 # ── Per-batch width against the rung: a batch is the rows at one depth of `units_edges`; its count is
@@ -953,9 +956,6 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
     "$([ -n "$lvl" ] && printf '%s' "$REVIEW_CADENCE_DEFAULT")"
   _card_review_field fix-policy "$(plan_frontmatter_get "$CARD_CFG" fix-policy)" \
     "$([ -n "$lvl" ] && printf '%s' "$FIX_POLICY_DEFAULT")"
-  _card_review_field fix-cap "$(plan_frontmatter_get "$CARD_CFG" fix-cap)" "$(fix_cap_default "$lvl" 2>/dev/null)"
-  v="$(plan_frontmatter_get "$CARD_CFG" fix-cap-raiser)"; [ "$v" = person ] || v=orchestrator
-  _card_review_field fix-cap-raiser "$v" orchestrator "default"
   rec="$(plan_frontmatter_get "$CARD_CFG" scale-recommendation)"
   _card_cfg_row 4 scale "${scale:-unknown} — ${rec:-(no recommendation recorded)}" 16
   _card_cfg_row 4 name "$(_card_stem "$CARD_CFG")" 16
@@ -1319,12 +1319,11 @@ _card_step2_explain() {  # <D-id or number>
 
 # `$1` is the citation printed; `$2` the path as given, which the plan readers resolve.
 _card_step3() {  # <citation path> <artifact path as given>
-  local fcast cap
+  local fcast
   if ! fcast="$(units_fix_forecast "$2")"; then
     printf 'card.sh: step3 refused — the plan states no fix-forecast: a whole number, the fix rows it expects, in its header (fix-forecast: 3)\n' >&2
     exit 2
   fi
-  cap="$(units_fix_cap "$2")" || cap="not declared"
   # The chain, read by the refusal before this, gives its edges to the depends column.
   _card_edge_depends "$2"
   printf 'Step 3 · Plan\n\n'
@@ -1335,8 +1334,8 @@ _card_step3() {  # <citation path> <artifact path as given>
   printf '\n'
   _card_chain_block "$2"
   _card_size "$2"
-  printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n    fix rows: forecast %s · cap %s\n' \
-    "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")" "$fcast" "$cap"
+  printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n    fix rows: forecast %s\n' \
+    "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")" "$fcast"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
   printf '\n'; _card_q 3

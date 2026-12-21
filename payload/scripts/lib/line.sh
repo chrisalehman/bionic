@@ -1568,7 +1568,7 @@ _line_resumed() {  # -> 0 when this process is the check `_line_one_head` starte
 # line and the dispatch wall's match of that line read it from here.
 line_quick_words() {  # [<plan>]
   local w
-  if bionic_need run.sh plan_regression_clause; then w="$(plan_regression_clause "$(plan_regression_at "${1:-}")")"
+  if bionic_need run.sh plan_regression_clause; then w="$(plan_regression_clause "$(plan_regression_at "${1:-}")" "$(plan_read_root "${1:-}")")"
   else w="$(bionic_unread "when the whole suite runs")"; fi
   printf 'on the quick checks alone: %s\n' "$w"
 }
@@ -1704,26 +1704,18 @@ _line_close_ack() {  # <root> <name> -> 0 acked (LINE_ACKED=1) or closed already
       bash "$_LINE_LIB_DIR/../../hooks/session-sweeper.sh" ack "$2" --by patrol --reason landed ) >/dev/null 2>&1 || return 1
   LINE_ACKED=1
 }
-LINE_CAP_COUNTS="rows born of a review or of the orchestrator's own call"
-# `rows: <P> planned · <A> added of <F> forecast · <c> of cap <C> counted (<e> exempt)`, then `added: <id> · <cause> ; …`,
-# from `units_growth`, the reader the situation report shares; nothing when the rows cannot be read.
+# `rows: <P> planned · <A> added of <F> forecast`, then `added: <id> · <cause> ; …`, from `units_growth`, the reader the
+# situation report shares; nothing when the rows cannot be read.
 _line_growth() {  # <plan>
-  local g f cap="" counted=""
+  local g f
   bionic_need units.sh units_growth || return 0
   g="$(units_growth "${1:-}" 2>/dev/null)" && [ -n "$g" ] || return 0
   f="$(units_fix_forecast "${1:-}")" || f=""
-  if bionic_need run.sh plan_working_branch && declare -F units_born_counted >/dev/null 2>&1 \
-     && cap="$(units_fix_cap "${1:-}")" && [ -n "$cap" ]; then
-    counted="$(units_born_counted "$1" 2>/dev/null)" || cap=""
-  fi
-  printf '%s\n\034\n%s\n' "$g" "$counted" | awk -F'\t' -v f="$f" -v cap="$cap" '
-    $0 == "\034" { part = 1; next }
-    !part && $2 == "planned" { p++ }
-    !part && $2 == "added" { a++; list = list (a > 1 ? " ; " : "") $1 " · " ($3 != "" ? $3 : "no cause recorded") }
-    part && $3 == "counted" { c++ } part && $3 == "exempt" { e++ }
+  printf '%s\n' "$g" | awk -F'\t' -v f="$f" '
+    $2 == "planned" { p++ }
+    $2 == "added" { a++; list = list (a > 1 ? " ; " : "") $1 " · " ($3 != "" ? $3 : "no cause recorded") }
     END { printf "rows: %d planned · %d added", p, a
       if (f != "") printf " of %s forecast", f; else printf ", no forecast stated"
-      if (cap != "") printf " · %d of cap %s counted (%d exempt)", c, cap, e
       printf "\n"
       if (a) printf "added: %s\n", list }'
 }
