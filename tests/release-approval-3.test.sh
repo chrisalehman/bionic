@@ -56,7 +56,7 @@ fc_crit() {  # <name> <question> <record>... -> a critic's roster row pushed the
 }
 section "§SENTENCE: a carry holds its sentence: stated before the page, drawn on it, carried by its move, refused at the page when missing"
 # fails-when: the page renders over a carry with no sentence or puts its approval first; or the Known limits refuse
-# after the carry's move.
+# after the carry's move, or the carry waits on nothing the person can name.
 FC_SA=record/wave-x/structure.md#1; FC_SB=record/wave-x/structure-whole.md#1; FC_SC=record/wave-x/adversarial-whole.md#1
 fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a name could be clearer\nsentence: 1 a name you read is unclear'
 fc_record structure-whole structure whole $'finding: 1 S3 on lib/x.sh:1 a word could be plainer\nsentence: 1 a word you read is hard'
@@ -83,8 +83,12 @@ fc_changelog
 poke "$RFC" known-limits-part T3
 expect_eq "SENT-6 with the carry's move and the release approved, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \
   "$RC|$(git -C "$RFC" show HEAD:CHANGELOG.md | /usr/bin/grep '^- The sentence' | paste -sd'|' -)"
+FC_SK="$(fc_on_log finding_owed_key "$FC_SA")"; fc_on_log owed_open --answers "carry;fix" "$FC_SK" "a finding" "r" >/dev/null
 poke "$RFC" finding-move "$FC_SA" defer --why 'carry it | the cache waits'
 expect_eq "SENT-6b a move to defer with its why, which holds a bar, is written (exit 0), its bar as ¦" "0|1" "$RC|$(gc "|ref=$FC_SA|to=defer|.*|why=carry it ¦ the cache waits|" "$FC_LOG")"
+FC_WAIT="$(fc_on_log ask_waits_on "$FC_SK" "$PFC" "$RFC")"; fc_inplace "$FC_LOG" sed 's/|event=release approval|/|event=release card|/'; seal_fixture "$PFC" "$FC_LOG"
+expect_eq "SENT-6c the finding carried waits on the release approval, and an older log's own word for it is still read" "event release approval|event release card" \
+  "$FC_WAIT|$(fc_on_log ask_waits_on "$FC_SK" "$PFC" "$RFC")"
 fc_reset
 fc_record structure structure piece; fc_record structure-whole structure whole; fc_aw
 fc_unpage

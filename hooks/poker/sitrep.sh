@@ -585,7 +585,7 @@ sitrep_red_count() {
 #   human-wait minutes: <n> · no target (the user's)
 #   asks put to you: <n> · <m> min
 # then `pace:`, `correctness:` and `waste:` from `sitrep_gather`. Stops are the register's rounds of step cards,
-# amendments, the release card and decisions opened after `approved-by:`; human-wait their open-to-close minutes;
+# amendments, the release and decisions opened after `approved-by:`; human-wait their open-to-close minutes;
 # agent minutes run from the merge approval to the last launch; asks join overlapping spans once, a waiver counting
 # from the page that put it. Read-only, and read before close-out wipes .bionic/tmp.
 scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
@@ -1051,7 +1051,7 @@ sitrep_suites() {
 }
 
 # sitrep_check_log <plan> <root> -> SCL_HEAD and SCL_LOG, the newest release check's head and its log under the docs
-# root; 1, SCL_LOG empty, when there is none. The card and the sheet quote the check and never count a tree again.
+# root; 1, SCL_LOG empty, when there is none. The approval and the sheet quote it and never count a tree again.
 sitrep_check_log() {
   local line ev
   SCL_HEAD=""; SCL_LOG=""
@@ -1469,7 +1469,7 @@ SITREP_SIT
   local k rv q sc res at ev nf passed=0 failed=0 neither=0 running=0 jhead jv jrc open idle_min rg rr rn rd rk g m st t md rdg fr u sn sg sr nsu cr
   rv="$(sitrep_reviews "$plan" "$root")"
   SG_REVIEWS=""
-  # The judge's count, as the release card marks its Reviews lines (lib/proof.sh `facts_review_mark` at the working
+  # The judge's count, as the release approval marks its reviews (lib/proof.sh `facts_review_mark` at the working
   # head); an unread question is not counted. A plan the judge cannot deal counts each question and scope once by its
   # latest result.
   jhead="$(proof_branch_head "$plan" "$root" 2>/dev/null)" || jhead=""
@@ -1534,7 +1534,7 @@ SITREP_RUNNING
   if bionic_need run.sh plan_regression_clause; then SG_T_SCHEDULE="$(plan_regression_clause "$(plan_regression_at "$plan")" "$root")"
   else SG_T_SCHEDULE="$(bionic_unread "when the whole suite runs")"; fi
   if bionic_need follow.sh follow_run_words; then SG_T_NAME="$(follow_run_words "$root")"; else SG_T_NAME="$(bionic_unread "the whole run's command")"; fi
-  # the cap as the newest release check printed it, quoted as the release card quotes it
+  # the cap as the newest release check printed it, quoted as the release approval does
   cr=""; ! sitrep_check_log "$plan" "$root" || cr="$(sitrep_check_quote test-size)"
   if [ -n "$cr" ]; then SG_T_CAP="${cr#*: }"
   else SG_T_CAP="not measured: no release check has run, or its log holds no count"; fi
@@ -1654,7 +1654,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   sitrep_m tests.suites-total "$SG_T_TOTAL" "the suites in the project" "count" "source: the project's tests/*.test.sh, every suite tests/run.sh runs"
   sitrep_m tests.whole-run "$SG_T_WHOLE" "the run of the $SG_T_NAME" "not run (and why), or green or red at a commit" "source: the plan's regression: and its proof"
   sitrep_m tests.versions "$SG_T_VERSIONS" "the working branch's newest version, the newest one a whole run proved, and the follower that runs the $SG_T_NAME (regression:, Step 0): ${SG_T_SCHEDULE}" "commits, 8 hex, and the follower's state" "source: the working branch's ref, the regression proofs and the follower's results"
-  sitrep_m tests.cap "$SG_T_CAP" "the cap on tests as the release check printed it, and the head it ran at" "characters of tests, their ceiling, the room left" "source: the log of the newest release check, as the release card's Tests line quotes it"
+  sitrep_m tests.cap "$SG_T_CAP" "the cap on tests as the release check printed it, and the head it ran at" "characters of tests, their ceiling, the room left" "source: the log of the newest release check, as the release approval quotes it"
   sitrep_m reviews "$SG_T_REVIEWS" "${SG_T_REVIEWS_WHAT:-the reviews, each question and scope once by its latest result}" "${SG_T_REVIEWS_UNIT:-count passed, failed, running}" "source: the review proofs and the review tasks in flight"
   sitrep_m findings.open "$SG_T_FINDINGS" "the review findings not yet closed" "count" "source: the review records"
   sitrep_m waste.dropped "$SG_W_DROPPED" "the tasks dropped, as work.dropped" "count, sized minutes" "source: the rows with status dropped"
