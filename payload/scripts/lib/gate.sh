@@ -217,7 +217,15 @@ _gate_take() {  # <row> -> rc 0, _G_FILE and the _R_ fields set; rc 1 for no fie
 
 _gate_alive() {  # the request last read has a live holder (holder=- is nobody)
   case "$_R_holder" in ''|-) return 1 ;; esac
-  alive_run "${_R_holder%%:*}" "${_R_holder#*:}"
+  if [ -n "${_G_SEEN:-}" ]; then alive_seen "${_R_holder%%:*}" "${_R_holder#*:}"
+  else alive_run "${_R_holder%%:*}" "${_R_holder#*:}"; fi
+}
+_gate_seen() {
+  local f k y w t a h m p e r
+  while IFS=$'\037' read -r f k y w t a h m p e r; do
+    [ -n "$e" ] || set -- "$@" "${h%%:*}"
+  done <<< "$_G_ROWS"
+  alive_read "$@"; _G_SEEN=1
 }
 
 # _gate_num <string> — rc 0, _G_NUM its decimal value (never octal), for 1 to 15 digits.
@@ -431,6 +439,7 @@ _gate_scan() {
     done
   fi
   _gate_pass ${_G_PATHS[@]+"${_G_PATHS[@]}"}
+  _gate_seen
   while IFS= read -r row <&3; do
     _gate_take "$row" || continue
     f="$_G_FILE"; id="${f##*/}"
@@ -468,6 +477,7 @@ _gate_scan() {
 "
     fi
   done 3<<< "$_G_ROWS"
+  _G_SEEN=''
   [ "${#old[@]}" -eq 0 ] || printf '%s\0' "${old[@]}" | xargs -0 rm -f
   [ -z "$now" ] || printf '%s\n%s\n%s\n%s\n' "$_G_LASTIN" "${_G_FULL:-$now}" "$_G_T0" "${ids# }" > "$_GD/.reach.new" \
     && mv "$_GD/.reach.new" "$_GD/reach"
@@ -660,6 +670,7 @@ _gate_enter() {
   done
   _gate_reach
   _gate_pass ${_G_PATHS[@]+"${_G_PATHS[@]}"}
+  _gate_seen
   while IFS= read -r row <&3; do
     _gate_take "$row" || continue
     id="${_G_FILE##*/}"

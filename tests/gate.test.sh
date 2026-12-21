@@ -1514,4 +1514,35 @@ expect_eq "EH.2 the lock past its bound, the end has it: rc 0, ended recorded, a
   "0|1000|0" "$(cat "$D/end.rc" 2>/dev/null)|$(field 1 ended)|$(gq)"
 reap
 
+section "§SCAN-ALIVE — a scan asks once who is alive: one ps for every holder, and a dead or reused holder still reads gone"
+# fails-when: the scan asks each request's holder alone, so twenty open requests start twenty ps (SA.1, SA.M); the one
+# read takes a dead holder or a reused pid for the holder (SA.2).
+fresh scan-alive; world_machine 8 8192 30 16
+SA_PS="$D/ps-count"; mkdir -p "$SA_PS"
+printf '#!/bin/sh\necho ps >> "%s/n"\nexec /bin/ps "$@"\n' "$SA_PS" > "$SA_PS/ps"; chmod +x "$SA_PS/ps"
+i=0; while [ "$i" -lt 20 ]; do i=$((i + 1)); plant "$i" work k "$$"; done
+sh -c 'exit 0' & SA_DEAD=$!; wait "$SA_DEAD"
+plant 21 work k "$SA_DEAD"
+printf 'key=k\nkind=work\nwho=%s:planted\ntree=%s\nasked=1000\nholder=%s:Thu Jan 1 00:00:00 1970\n' "$WORLD_SID" "$D" "$$" \
+  > "$BIONIC_GATE_DIR/requests/22"
+sa_scan() {  # <gate lib> -> "<ps started>|<waiting>|<the waiting ids>" of one scan under the lock
+  ( . "$1" 2>/dev/null; _gate_store && _gate_lock || exit 1; : > "$SA_PS/n"; PATH="$SA_PS:$PATH"; _gate_scan; _gate_unlock
+    printf '%s|%s|%s' "$(grep -c . "$SA_PS/n")" "$_G_WAIT" "$(printf '%s' "$_G_QUEUE" | awk 'NF { print $3 }' | sort -n | tr '\n' ' ')" )
+}
+SA_IDS="$(seq 1 20 | tr '\n' ' ')"
+expect_eq "SA.0 the fixture: the ps on PATH counts each start, and the dead holder is dead (count|dead)" "1|yes" \
+  "$(: > "$SA_PS/n"; PATH="$SA_PS:$PATH" ps -p $$ >/dev/null; grep -c . "$SA_PS/n")|$(dead "$SA_DEAD" && echo yes)"
+SA_OUT="$(sa_scan "$GATE")"
+expect_eq "SA.1 twenty-two open requests, one scan: at most two ps, the twenty live holders waiting (at most two|waiting)" \
+  "yes|20" "$(awk -v n="${SA_OUT%%|*}" 'BEGIN { if (n >= 1 && n <= 2) print "yes" }')|$(printf '%s' "$SA_OUT" | cut -d'|' -f2)"
+expect_eq "SA.2 the dead holder's request and the reused pid's are gone, the twenty live ones wait (the waiting ids)" \
+  "$SA_IDS" "${SA_OUT##*|}"
+MSA="$(mutant scan-alive)"
+anchor file payload/scripts/lib/gate.sh 'if [ -n "${_G_SEEN:-}" ]; then'
+sed -i.bak 's/if \[ -n "\${_G_SEEN:-}" \]; then/if false; then/' "$MSA"
+SA_MUT="$(sa_scan "$MSA")"
+expect_eq "SA.M the mutant asking each holder alone still scans alike, and starts more than two ps (more|waiting|ids)" \
+  "yes|20|$SA_IDS" "$(awk -v n="${SA_MUT%%|*}" 'BEGIN { if (n > 2) print "yes" }')|${SA_MUT#*|}"
+reap
+
 finish
