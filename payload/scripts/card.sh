@@ -1361,8 +1361,7 @@ _card_size() {  # <plan>
   _card_growth "$p"
   printf '    growth · tests net %s · program net %s%s\n' "$CARD_GROWTH_TESTS" "$CARD_GROWTH_CODE" "${CARD_GROWTH_WHY:+ · tests grow faster: $CARD_GROWTH_WHY}"
 }
-# The growth and its rule are lib/plan-read.sh `plan_growth`'s; the card draws each net with its groups of three.
-_card_growth() {  # <plan> -> CARD_GROWTH_TESTS and CARD_GROWTH_CODE, each net signed; CARD_GROWTH_WHY the reason the tests grow faster
+_card_growth() {  # <plan> -> lib/plan-read.sh `plan_growth`'s nets signed, CARD_GROWTH_TESTS, _CODE, _WHY
   plan_growth "$1"
   CARD_GROWTH_WHY="$PLAN_GROWTH_WHY"
   _card_signed "$PLAN_GROWTH_TESTS"; CARD_GROWTH_TESTS="$CARD_NUM"; _card_signed "$PLAN_GROWTH_CODE"; CARD_GROWTH_CODE="$CARD_NUM"
@@ -1512,8 +1511,7 @@ _card_stem() {  # <path> -> the name without `.<kind>.md`: x.plan.md -> x
   printf '%s' "${b%.*}"
 }
 
-# The card opens its step's ask through lib/plan-read.sh `plan_step_ask`, the opener put runs, for the session's bound
-# plan or a step document sharing its stem.
+# The ask opens by lib/plan-read.sh `plan_step_ask`, for the bound plan or a document of its stem.
 _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask
   local n="$1" sid="${CLAUDE_CODE_SESSION_ID:-}" art root plan
   [ -n "$sid" ] && [ -n "${2:-}" ] || return 0

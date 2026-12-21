@@ -1079,23 +1079,22 @@ plan_read_inherited() {
     END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
 }
 
-# ── A step's checks: what refuses its approval, each by the function that owns it. put runs them before the step's ask
-# opens and approve runs them again before it records, so no approval stands on a document one refuses. Each prints a
-# fault a line: 0 with faults, 1 with none, as plan_read_faults answers.
+# ── A step's checks, each by its owner: put runs them before its ask opens, approve again before it records. Each
+# prints a fault a line: 0 with faults, 1 none.
 PLAN_READ_NO_SUCH="a disposal names a deferral the newest continuation does not carry"
 
-_plan_faults() {  # <fault lines>... -> each non-empty one; 0 when any, 1 none
+_plan_faults() {  # <lines>... -> the non-empty ones
   local f o=""
   for f in "$@"; do [ -z "$f" ] || o="$o${f%$'\n'}"$'\n'; done
   [ -n "$o" ] && printf '%s' "$o"
 }
-_plan_doc_fault() {  # <step0|step1|step2|step3> <document> -> the parse's refusal of it, or 1
+_plan_doc_fault() {  # <step0-3> <document> -> the parse's refusal
   ( plan_read_doc "$1" "$2" >/dev/null 2>&1 && exit 1; printf '%s\n' "${WCARD_ERR:-$2 could not be parsed}" )
 }
 
 # A deferral whose `from=` is not the predecessor's own run was carried once already: it is carried again only by an
 # `again: <id>` line of the requirements, the person's word once they approve step 1, which names the file's sum.
-plan_inherit_faults() {  # <requirements file> [<its plan_read_inherited reading>] -> each disposal naming none or of no shape, each twice-carried deferral unruled
+plan_inherit_faults() {  # <requirements> [<its reading>] -> each bad disposal, each deferral carried twice unruled
   local inh cont prev k l f id o=""
   if [ $# -gt 1 ]; then inh="$2"; else inh="$(plan_read_inherited "$1")"; fi
   while IFS=$'\t' read -r k l; do
@@ -1116,7 +1115,7 @@ plan_inherit_faults() {  # <requirements file> [<its plan_read_inherited reading
   [ -n "$o" ] && printf '%s' "$o"
 }
 
-plan_budget_faults() {  # <plan> -> each budget stated with no rule for going over it; 2 and why when the budgets are unread
+plan_budget_faults() {  # <plan> -> each budget stated with no overrun rule; 2 unread
   local bud b n a st o=""
   bud="$(plan_budgets "$1")"
   [ "$(printf '%s\n' "$bud" | awk 'NF == 4' | wc -l | tr -d ' ')" = "$(set -- $PLAN_BUDGETS; echo $#)" ] \
@@ -1133,7 +1132,7 @@ plan_budget_faults() {  # <plan> -> each budget stated with no rule for going ov
 }
 
 # The tests may grow faster than the program only for a reason the plan's header states (`tests-growth-reason:`).
-plan_growth() {  # <plan> -> PLAN_GROWTH_TESTS and PLAN_GROWTH_CODE, each net; PLAN_GROWTH_FASTER 1 when the tests' net is above 0 and the program's, and PLAN_GROWTH_WHY the header's reason then
+plan_growth() {  # <plan> -> PLAN_GROWTH_TESTS, _CODE: nets; _FASTER 1 when tests' is above 0 and code's; _WHY the reason
   local cells
   cells="$(_plan_task_cells "$1")"
   set -- "$1" $(printf '%s\n' "$cells" | plan_size_sum ""); PLAN_GROWTH_CODE=$(($2 - $3))
@@ -1142,36 +1141,35 @@ plan_growth() {  # <plan> -> PLAN_GROWTH_TESTS and PLAN_GROWTH_CODE, each net; P
   [ "$PLAN_GROWTH_TESTS" -gt 0 ] && [ "$PLAN_GROWTH_TESTS" -gt "$PLAN_GROWTH_CODE" ] && PLAN_GROWTH_FASTER=1
   [ -z "$PLAN_GROWTH_FASTER" ] || { PLAN_GROWTH_WHY="$(plan_read_header "$1" tests-growth-reason)"; PLAN_GROWTH_WHY="${PLAN_GROWTH_WHY#*=}"; }
 }
-plan_growth_faults() {  # <plan> -> the tests growing faster than the program with no reason stated
+plan_growth_faults() {
   plan_growth "$1"
   [ -n "$PLAN_GROWTH_FASTER" ] && [ -z "$PLAN_GROWTH_WHY" ] || return 1
   printf 'the tests grow faster than the program (net %s against %s): add the header line tests-growth-reason: <why>, the reason they must\n' \
     "$(_plan_signed "$PLAN_GROWTH_TESTS")" "$(_plan_signed "$PLAN_GROWTH_CODE")"
 }
-_plan_signed() { case "$1" in 0|-*) printf '%s' "$1" ;; *) printf '+%s' "$1" ;; esac; }   # <n> -> n, + before a gain
+_plan_signed() { case "$1" in 0|-*) printf '%s' "$1" ;; *) printf '+%s' "$1" ;; esac; }
 
-plan_forecast_faults() {  # <plan> -> the fix-forecast the plan does not state
+plan_forecast_faults() {
   bionic_need units.sh units_fix_forecast && ! units_fix_forecast "$1" >/dev/null || return 1
   printf 'the plan states no fix-forecast: a whole number, the fix rows it expects, in its header (fix-forecast: 3)\n'
 }
 
-plan_step0_faults() { _plan_doc_fault step0 "$1"; }   # <plan>
-plan_step1_faults() { _plan_faults "$(_plan_doc_fault step1 "$1")" "$(plan_inherit_faults "$1")"; }   # <requirements file>
-plan_step2_faults() { _plan_faults "$(_plan_doc_fault step2 "$1")"; }   # <spec>
-plan_step3_faults() {  # <plan>
+plan_step0_faults() { _plan_doc_fault step0 "$1"; }
+plan_step1_faults() { _plan_faults "$(_plan_doc_fault step1 "$1")" "$(plan_inherit_faults "$1")"; }
+plan_step2_faults() { _plan_faults "$(_plan_doc_fault step2 "$1")"; }
+plan_step3_faults() {
   bionic_need units.sh units_runnable || { printf '%s\n' "$(bionic_unloaded lib/units.sh), so whether the plan can run is not known"; return 0; }
   _plan_faults "$(_plan_doc_fault step3 "$1")" "$(units_runnable "$1")" "$(plan_budget_faults "$1")" "$(plan_growth_faults "$1")" \
     "$(plan_forecast_faults "$1")"
 }
-plan_step_faults() {  # <step 0-3> <plan> -> the faults of the step's document, the one its approval sums
+plan_step_faults() {  # <step 0-3> <plan> -> the faults of the document its approval sums
   bionic_need plan.sh plan_step_document || { printf '%s\n' "$(bionic_unloaded lib/plan.sh), so the step's document is not found"; return 0; }
   case "$1" in 0|1|2|3) "plan_step$1_faults" "$(plan_step_document "$2" "$1")" ;; *) return 1 ;; esac
 }
 
-# ── A step put for approval: its ask opens at its document's sum (lib/plan.sh `plan_step_document`), so the person's
-# words approve those bytes. What a step's ask accepts, and the question it puts.
+# ── A step's ask opens at its document's sum (lib/plan.sh `plan_step_document`): the words approve those bytes.
 PLAN_ASK_ANSWERS=approved
-plan_step_question() {  # <step 0-3> -> the question, then a tab and the ask's title
+plan_step_question() {  # <step 0-3> -> question TAB title
   case "$1" in
     0) printf 'Do you approve this configuration?\tapproval: Step 0 configuration' ;;
     1) printf 'Do you approve these requirements?\tapproval: Step 1 requirements' ;;
@@ -1180,13 +1178,13 @@ plan_step_question() {  # <step 0-3> -> the question, then a tab and the ask's t
   esac
 }
 
-# Settled when the reader holds this step's or a later approval, or a later step; a put in a dispatched writer's linked
-# tree (its `bionic-agent` marker) owes nothing; the environment's agent name is not asked, since a suite run inherits it.
-_plan_writer() {  # -> 0 when the working tree is a linked tree marked with a dispatched writer's name
+# A dispatched writer's linked tree (its `bionic-agent` marker) owes nothing; the environment's agent name is not
+# asked, since a suite run inherits it.
+_plan_writer() {
   local gitdir
   bionic_need root.sh git_linked_dir && gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
 }
-plan_step_settled() {  # <step> <plan> -> 0 when the step's approval is recorded, its document unchanged, or the caller is a writer
+plan_step_settled() {  # <step> <plan> -> 0 approved at or past it over its document as is, run past it, or a writer
   _plan_writer && return 0
   bionic_need proof.sh proof_facts_at && bionic_need plan.sh plan_step_changed && _proof_reader_load || return 1
   [ "$1" = 3 ] || ! plan_step_changed "$2" "$1" || return 1
@@ -1199,8 +1197,7 @@ plan_step_settled() {  # <step> <plan> -> 0 when the step's approval is recorded
     [ "$1" -lt "$s" ] )
 }
 
-# plan_step_ask <step 0-3> <plan> <project root> <session> -> 0 and PLAN_ASK_PROMPT once the step's ask is open at its
-# document's sum, the earlier steps' closed; 1 when the step is settled; 2 when the ask could not be opened.
+# plan_step_ask <step> <plan> <root> <session> -> 0 and PLAN_ASK_PROMPT, its ask open, earlier ones closed; 1 settled; 2 unopened
 PLAN_ASK_PROMPT=""
 plan_step_ask() {
   local n="$1" m q
