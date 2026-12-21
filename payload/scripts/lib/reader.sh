@@ -1061,10 +1061,11 @@ _reader_facts0() {  # <plan>
     done
   fi
   ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: declared'
-  mp="$(plan_frontmatter_get "$1" model_plan)"
+  mp="$(plan_frontmatter_get "$1" model_plan)"; mp=";${mp//[[:space:]]/}"
   for f in "$_READER_LIB_DIR"/../../agents/*.md; do
     k="${f##*/}"; k="${k%.md}"
-    [ -f "$f" ] && ! printf '%s\n' "$mp" | tr ';' '\n' | /usr/bin/grep -q "^[[:space:]]*$k=" || continue
+    case "$mp" in *";$k="*) continue ;; esac
+    [ -f "$f" ] || continue
     m="$(awk '/^model:/ { print $2; exit }' "$f")"; e="$(awk '/^effort:/ { print $2; exit }' "$f")"
     printf 'model %s: %s · from the role file\n' "$k" "${m:-unknown}${e:+-$e}"
   done
