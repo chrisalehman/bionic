@@ -13,6 +13,7 @@
 #   §COPIES
 #   §BASE
 #   §WORDS
+#   §SMALLER
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
 # copies.sh, payload/scripts/lib/ and hooks/, copied from this checkout, so the check loads `$J`'s libraries. `$P` holds
@@ -422,5 +423,21 @@ wd_plant wd2 hooks/session-poker.sh "  die \"  bash \${HOOK_DIR}/session-poker.s
 wd_plant wd3 payload/scripts/spawn-worktree.sh 'echo "usage: land <tree> --said <text>"'
 wd_plant wd4 hooks/poker/proof.sh '      --reply) AP_REPLY="$2"; shift 2 ;;'
 wd_plant wd5 payload/scripts/lib/line.sh '    --words=*) LINE_SAID="${1#*=}" ;;'
+
+section "§SMALLER: the code at this checkout's head is smaller than at the 2.13.0 tag, and would not be with the old card script restored"
+# fails-when: the head's code count is at or above the tag's, as with the drawing of the early cards left in place.
+# The counts read this checkout's objects from a scratch repository borrowing them, so nothing is written in the checkout.
+SM="$RC_ROOT/smaller"; git init -q "$SM" && (cd "$SRC" && cd "$(git rev-parse --git-common-dir)" && pwd -P) | sed 's|$|/objects|' > "$SM/.git/objects/info/alternates"
+SM_HEAD="$(git -C "$SRC" rev-parse -q --verify 'HEAD^{commit}')"; SM_TAG="$(git -C "$SRC" rev-parse -q --verify 'v2.13.0^{commit}')"
+sm_code() { (cd "$SM" && bash "$J/tests/lib/release-check.sh" --count "$1" 2>/dev/null) | awk 'NF == 5 { print $2 }'; }
+SM_AT_HEAD="$(sm_code "$SM_HEAD")" SM_AT_TAG="$(sm_code "$SM_TAG")"
+expect_eq "(sm0) precondition: the tag and the head are read, and each has a code count" "yes|yes" \
+  "$([ -n "$SM_TAG" ] && [ -n "$SM_HEAD" ] && echo yes)|$([ -n "$SM_AT_HEAD" ] && [ -n "$SM_AT_TAG" ] && echo yes)"
+expect_eq "(sm1) the head's code count, $SM_AT_HEAD, is below the tag's, $SM_AT_TAG" "yes" "$([ "${SM_AT_HEAD:-0}" -lt "${SM_AT_TAG:-0}" ] && echo yes)"
+SM_PLANT="$(cd "$SM" && export GIT_INDEX_FILE="$SM/plant.idx" && git read-tree "$SM_HEAD" \
+  && git update-index --add --cacheinfo "100644,$(git rev-parse "$SM_TAG:payload/scripts/card.sh"),payload/scripts/card-restored.sh" && git write-tree)"
+SM_AT_PLANT="$(sm_code "$SM_PLANT")"
+expect_eq "(sm2) the head with the tag's card script restored counts more than the head, at or above the tag's, $SM_AT_TAG" "yes|yes" \
+  "$([ "${SM_AT_PLANT:-0}" -gt "${SM_AT_HEAD:-0}" ] && echo yes)|$([ "${SM_AT_PLANT:-0}" -ge "${SM_AT_TAG:-1}" ] && echo yes)"
 
 finish

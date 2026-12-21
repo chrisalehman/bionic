@@ -37,7 +37,7 @@ poke "$RCY" check-from 'the person said so'; CY_U="$CY_U$RC "
 expect_eq "CY-10 an act passed words it takes none of is its usage error (exit 2)" "2 2 2 " "$CY_U"
 
 section "§AGAIN-ASK: a deferral carried a second time is carried again by the requirements' again: line, which the step 1 approval names, and by no ask"
-# fails-when: the card renders a twice-carried deferral the requirements leave undisposed, refuses one an again: line
+# fails-when: the put passes a twice-carried deferral the requirements leave undisposed, refuses one an again: line
 # carries, opens an ask for it, or reads words from the again: line.
 RAG="$(make_repo again-ask)"; AGP="$(s34_plan "$RAG" 1)"; AGL="$(run_log "$AGP")"
 AGR="$RAG/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md"; mkdir -p "$RAG/.bionic/docs/record/w0"
@@ -45,16 +45,19 @@ plan_fixture_twice "$RAG/.bionic/docs/record/w0/continuation.md"
 ag_req() { printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '- Nothing.' '' \
   '## Requirements and acceptance criteria' '' '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' \
   '- AC-1.1 the criterion. Fails when: it does not hold.' '' '## Inherited deferrals' '' "$1" > "$AGR"; }
-ag_card() { AG_OUT="$(cd "$RAG" && env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1767261600 bash "$SP_SCR/card.sh" step1 "$AGR" 2>&1)"; AG_RC=$?; }
+ag_card() {  # -> AG_OUT, AG_RC: the faults the Step 1 put refuses on and 1, else its facts and 0
+  AG_OUT="$(cd "$RAG" && env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_step_faults 1 "$2"' _ "$SP_SCR/lib" "$AGP" 2>&1)"
+  [ -n "$AG_OUT" ] && { AG_RC=1; return; }
+  AG_OUT="$(cd "$RAG" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$SP_SCR/reader.sh" "$AGP" facts step1 2>&1)"; AG_RC=$?; }
 ag_req ''; ag_card
-expect_eq "AG-1 the twice-carried deferral left undisposed: the card refuses (exit 2), naming the again: line that carries it" \
-  "2|1" "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'carry it again (again: r/n.md#q-1)')"
+expect_eq "AG-1 the twice-carried deferral left undisposed: the put refuses, naming the again: line that carries it" \
+  "1|1" "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'carry it again (again: r/n.md#q-1)')"
 ag_req 'again: r/n.md#q-1'; ag_card
-expect_eq "AG-2 the again: line carries it: the card renders (exit 0), counting it carried" "0|1" \
-  "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c ' 1 carried')"
+expect_eq "AG-2 the again: line carries it: the put passes, its facts counting it carried again" "0|1" \
+  "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -cx 'inherited again: 1')"
 [ "$AG_RC" = 0 ] || printf '%s\n' "$AG_OUT" | tail -3
 ag_req 'again: r/n.md#q-1 said="carry it"'; ag_card
-expect_eq "AG-4 an again: line holding words is no line of the shape: refused (exit 2), naming it as no disposal" "2|1|1" \
+expect_eq "AG-4 an again: line holding words is no line of the shape: refused, naming it as no disposal" "1|1|1" \
   "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again: r/n.md#q-1 said=')|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'a disposal names a deferral')"
 
 section "§STANDING-APPROVAL: an early yes is asked, recorded on the person's answer and lifted on it; a closed run's stands in no next run (REQ-2)"

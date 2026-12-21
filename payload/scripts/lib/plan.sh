@@ -298,21 +298,6 @@ plan_goal_measure() {
   PGM_M="${1:-}" PGM_R="${2:-}" awk "$_PLAN_GOAL_MEASURE_AWK"'BEGIN { print goal_join(ENVIRON["PGM_M"], ENVIRON["PGM_R"]) }'
 }
 
-# plan_goal_sheet <sheet> -> `G<TAB><name><TAB><status><TAB><k><TAB><n><TAB><waived><TAB><open><TAB><more>` per
-# `goal:` line of a sitrep sheet.
-plan_goal_sheet() {
-  [ -f "${1:-}" ] || return 0
-  awk "$_PLAN_GOAL_MEASURE_AWK"'
-    function fv(b, f, nxt,   s, r, e) {
-      s = index(b, " " f "="); if (!s) return ""
-      r = substr(b, s + length(f) + 2)
-      if (nxt != "") { e = index(r, " " nxt "="); if (e) r = substr(r, 1, e - 1) }
-      return r
-    }
-    index($0, "goal: ") == 1 { b = " " substr($0, 7); goal_read(fv(b, "measure", "for"))
-      print "G\t" fv(b, "name", "status") "\t" fv(b, "status", "measure") "\t" GR_K "\t" GR_N "\t" GR_W "\t" GR_O "\t" GR_MORE }' "$1"
-}
-
 # plan_cut <text> -> PLAN_CUT_HEAD through the first `. ` (`e.g. a` ends a sentence), PLAN_CUT_REST after it; 1, the
 # whole text in PLAN_CUT_HEAD, when none.
 plan_cut() {
@@ -321,9 +306,6 @@ plan_cut() {
   case "$t" in *". "*) ;; *) return 1 ;; esac
   PLAN_CUT_HEAD="${t%%". "*}."; PLAN_CUT_REST="${t#*". "}"
 }
-
-# The widest a Tasks title may be, in columns.
-PLAN_TITLE_CAP=30
 
 # plan_task_title <Tasks cell> -> its first sentence (plan_cut), else up to its first ` · `, no closing `.`, trimmed;
 # else the whole cell trimmed.

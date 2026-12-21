@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/notify.test.sh — THE PERSON'S LEDGER AND THE ONE SENDER.
 # The person's ledger (payload/scripts/lib/owed.sh, `.bionic/tmp/owed-<session>.state`) is written by the sources that
-# leave the person a decision (the Step cards, the tick's GATE) and closed by the verbs that record the answer; one sender
+# leave the person a decision (the Step puts, the tick's GATE) and closed by the verbs that record the answer; one sender
 # (payload/scripts/lib/notify.sh) is called by the watcher's pass and the tick once per open item, never by the turn end.
 # `curl` is a stub on PATH that counts its calls and records each one's title and body; HOME and CLAUDE_CONFIG_DIR are
 # scratch and the session id is the fixture's, so no real channel file, cron.env or live store is touched. Fixtures are
@@ -26,7 +26,6 @@ command -v jq >/dev/null 2>&1 || { echo "notify: jq absent — suite cannot run"
 POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
 PREFLIGHT="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
-CARD_SH="${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh"
 NT_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 . "$(dirname "$0")/session-poker.prelude.sh"
 
@@ -84,9 +83,9 @@ nt_stop() {
 # nt_pass <repo> -> RC: one pass of the watcher, `session-poker.sh tick --watch`, the one sender of the person's asks.
 nt_pass() { poke "$1" tick --watch; }
 
-nt_card() {
-  local repo="$1"; shift
-  NT_OUT=$(cd "$repo" && CLAUDE_CODE_SESSION_ID="$SID" bash "$CARD_SH" "$@" 2>&1 0<&-)
+nt_card() {  # <repo> <step0-3> -> NT_OUT, NT_RC: that step's put, which opens its ask
+  local s="$2"; [ "$s" != step3 ] || s=plan
+  NT_OUT=$(cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" put "$s" 2>&1 0<&-)
   NT_RC=$?
 }
 
@@ -197,10 +196,10 @@ FIXEOF
 }
 nt_plan() { printf '%s/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md' "$1"; }
 nt_req()  { printf '%s/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md' "$1"; }
-# nt_current <repo> <step> -> the fixture's run at that step: a card opens its step's ask only while that is the run's current step.
+# nt_current <repo> <step> -> the fixture's run at that step: a put opens its step's ask only while that is the run's current step.
 nt_current() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "$NT_LIB" "$(nt_plan "$1")" "$2"; }
 nt_card_at() {
-  nt_current "$1" "$2"; nt_card "$1" "$3" "$4"; nt_current "$1" 3
+  nt_current "$1" "$2"; nt_card "$1" "$3"; nt_current "$1" 3
 }
 nt_spec() { printf '%s/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.spec.md' "$1"; }
 
@@ -211,12 +210,12 @@ RO="$(nt_run nt-once)"
 : > "$NT_CALLS"
 
 nt_card_at "$RO" 1 step1 "$(nt_req "$RO")"
-expect_eq "N1 the Step-1 card renders (exit 0)" "0" "$NT_RC"
+expect_eq "N1 the Step-1 put passes (exit 0)" "0" "$NT_RC"
 N_LIST="$(nt_owed "$RO" owed_list)"
-expect_nonempty "N1b the store reader answers: the card opened an item (the extractor works)" "$N_LIST"
+expect_nonempty "N1b the store reader answers: the put opened an item (the extractor works)" "$N_LIST"
 expect_contains "N1c …keyed approve:step1" "approve:step1" "$(printf '%s\n' "$N_LIST" | cut -f1)"
 expect_eq "N1d …and it is unsent" "approve:step1" "$(nt_owed "$RO" owed_unsent)"
-expect_eq "N1e rendering a card sends nothing by itself" "0" "$(nt_calls)"
+expect_eq "N1e a put sends nothing by itself" "0" "$(nt_calls)"
 
 nt_stop "$RO"
 expect_eq "N2 the Stop that ends the blocked turn sends nothing: a turn end never sends" "0" "$(nt_calls)"
@@ -238,7 +237,7 @@ nt_stop "$RO"; nt_pass "$RO"
 expect_eq "N3 AC-2.2 a later turn and pass on the same unresolved block send nothing" "1" "$(nt_calls)"
 nt_card_at "$RO" 1 step1 "$(nt_req "$RO")"
 nt_pass "$RO"
-expect_eq "N3a …nor does the same card rendered again (the open is idempotent per key)" "1" "$(nt_calls)"
+expect_eq "N3a …nor does the same put again (the open is idempotent per key)" "1" "$(nt_calls)"
 nt_stop "$RO" Stop true; nt_pass "$RO"
 expect_eq "N3b …nor a re-entry Stop and the pass after it" "1" "$(nt_calls)"
 
@@ -248,21 +247,21 @@ nt_stop "$RO" SubagentStop; nt_stop "$RO"
 expect_eq "N4a an agent's stop and the person's turn end send nothing" "1" "$(nt_calls)"
 nt_pass "$RO"
 expect_eq "N4b the next pass sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
-expect_contains "N4c …with its own line, its answer named since the card's open ask takes the bare one" "body=Approve release? Reply \"release: approved\"." "$(nt_last)"
+expect_contains "N4c …with its own line, its answer named since the put's open ask takes the bare one" "body=Approve release? Reply \"release: approved\"." "$(nt_last)"
 
 nt_card_at "$RO" 2 step2 "$(nt_spec "$RO")"
-expect_eq "N6 the Step-2 card renders (exit 0)" "0" "$NT_RC"
+expect_eq "N6 the Step-2 put passes (exit 0)" "0" "$NT_RC"
 N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
 expect_contains "N6a …it opens approve:step2" "approve:step2" "$N_KEYS"
-expect_absent "N6b …and closes approve:step1: a later card is shown only once the earlier one is answered" "approve:step1" "$N_KEYS"
+expect_absent "N6b …and closes approve:step1: a later step is put only once the earlier one is answered" "approve:step1" "$N_KEYS"
 nt_stop "$RO"; nt_pass "$RO"
 expect_eq "N7 AC-2.2 a new key sends one" "3" "$(nt_calls)"
 nt_pass "$RO"
 expect_eq "N7b …and once" "3" "$(nt_calls)"
 
 nt_card "$RO" step3 "$(nt_plan "$RO")"
-expect_eq "N8 the Step-3 card renders (exit 0)" "0" "$NT_RC"
-[ "$NT_RC" = 0 ] || printf '%s\n' "$NT_OUT" | head -6 | sed 's/^/      the card said: /'
+expect_eq "N8 the Step-3 put passes (exit 0)" "0" "$NT_RC"
+[ "$NT_RC" = 0 ] || printf '%s\n' "$NT_OUT" | head -6 | sed 's/^/      the put said: /'
 expect_eq "N8a …and its item is unsent" "approve:step3" "$(nt_owed "$RO" owed_unsent)"
 printf 'run/v1|ev=approval|key=step3|by='"$GIT_AUTHOR_NAME"'|said=approved|at=2026-10-11T00:00:00Z\n' >> "$(run_log "$(nt_plan "$RO")")"
 seal_fixture "$(nt_plan "$RO")" "$(run_log "$(nt_plan "$RO")")"
@@ -273,14 +272,6 @@ N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
 expect_absent "N8c …approve:step3 is closed" "approve:step3" "$N_KEYS"
 expect_absent "N8d …and approve:step2 with it" "approve:step2" "$N_KEYS"
 
-RO2="$(nt_run nt-other)"
-mkdir -p "$RO2/.bionic/docs/specs/epic-98-other"
-cp "$(nt_req "$RO2")" "$RO2/.bionic/docs/specs/epic-98-other/wave-02-other.requirements.md"
-nt_card_at "$RO2" 1 step1 "$RO2/.bionic/docs/specs/epic-98-other/wave-02-other.requirements.md"
-expect_eq "N9 another run's card renders (exit 0)" "0" "$NT_RC"
-nt_card_at "$RO2" 1 step1 "$(nt_req "$RO2")"
-expect_eq "N9a …and opens nothing: the only item is this run's own card's" "approve:step1" \
-  "$(nt_owed "$RO2" owed_list | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 
 section "§SOURCES: a tick deciding GATE sends one notification per request (AC-2.3, the tick half)"
 NS_CFG="$(fake_config_dir nt-gate)"

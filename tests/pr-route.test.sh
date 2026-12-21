@@ -928,7 +928,7 @@ section "§ANCHOR: any anchor is adopted; a line of no shape is refused"
 # fails-when: the shape takes only #<digits>, or a line of no shape is dropped.
 AR="$WORLD_ROOT/an/.bionic/docs/plans/e/w2.requirements.md"; mkdir -p "$WORLD_ROOT/an/.bionic/docs/record/w1" "${AR%/*}"
 printf '## Deferrals\n\ndeferred: r/n.md#q-1-a 2 reach "t" stated="-" from=w1\n' > "$WORLD_ROOT/an/.bionic/docs/record/w1/continuation.md"
-an() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$AR" 2>&1; echo "rc=$?"; }
+an() { bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_read_carried "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$AR" 2>&1; echo "rc=$?"; }
 printf '## Inherited deferrals\n\nadopted: r/n.md#q-1-a as REQ-3\n' > "$AR"
 expect_eq "AN-1 a word anchor reads adopted" "adopted" "$(an | cut -f1 | head -1)"
 printf '## Inherited deferrals\n\nadopted: x#1 as req-3\n' > "$AR"

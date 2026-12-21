@@ -704,23 +704,6 @@ pv_header_cells() {
     exit 0
   }
 
-  pv_task_cells_or_refuse() {  # <id> <cell> [<id> <cell>]... -> returns when the card would draw every cell, else exits 1
-    local card out
-    card="$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh"
-    if [ ! -f "$card" ]; then
-      die "REFUSED — the Step-3 card's check ($card) cannot be found to judge the Tasks cell; the plan is unchanged."
-      exit 1
-    fi
-    out="$("${BASH:-bash}" "$card" task-cell "$@" 2>&1 >/dev/null)" && return 0
-    while IFS= read -r PV_TC_LINE; do
-      [ -n "$PV_TC_LINE" ] && die "$PV_TC_LINE"
-    done <<EOF
-$out
-EOF
-    die "The Tasks cell opens on its title, then one plain sentence saying what the row makes true; the plan is unchanged."
-    exit 1
-  }
-
   # ta_line <id> [<column>=<value>]... -> row <id>'s ## Tasks line, each named cell replaced and a bar escaped as the
   # table writes it.
   ta_line() {
@@ -806,7 +789,6 @@ EOF
       m=$((m + 1)); id="T$m"
       t="${t//\`/}"; t="${t// · /, }"; t="${t%.}"; t="$(printf '%s' "${t:0:1}" | tr '[:lower:]' '[:upper:]')${t:1}"
       f="${w%:*}" at=", at $w"; [ "$w" != - ] || { f="$rec"; at=""; }
-      [ "${#b}" -le $((PLAN_TITLE_CAP - ${#n})) ] || b="Fix finding "
       set --
       for k in $(plan_read_rows "$TA_PLAN" Tasks id 2>/dev/null | sed -n '1{s/=[^	]*//g;p;}'); do
         case "$k" in id) w="$id" ;; step) w="$TA_CUR" ;; kind) w=build ;; task) w="$b$n. $t. · born: review" ;; files) w="$f" ;; size) w=30 ;;
@@ -1123,7 +1105,6 @@ EOF
     fi
 
     [ -z "$TA_QUESTIONS" ] || TA_CELL_TASK="$TA_CELL_TASK · questions: $TA_QUESTIONS"
-    pv_task_cells_or_refuse "$TA_ID" "$TA_CELL_TASK"
     TA_ART_CELL=""
     if [ -n "$TA_REV_ART" ] && pv_header_cells "$TA_PLAN" tasks | /usr/bin/grep -ix artifact >/dev/null; then TA_ART_CELL="$TA_REV_ART"; fi
     ta_none() { case "$1" in ''|'—'|'-') printf '—' ;; *) printf '%s' "$1" ;; esac; }
@@ -1131,7 +1112,7 @@ EOF
     [ "$(ta_none "$TA_FILES")" = "$(ta_none "$TA_READ_FILES")" ] || TA_SHORT="${TA_SHORT}, its Files"
     [ "$TA_CELL_TASK" = "$TA_CELL" ] || TA_SHORT="${TA_SHORT}, its task cell's tags"
     [ -z "$TA_ART_CELL" ] || [ "$TA_ART_CELL" = "$(ta_cell artifact)" ] || TA_SHORT="${TA_SHORT}, its artifact"
-    # The row as task-add accepts it meets the plan card's own check before anything is written, its faults named at
+    # The row as task-add accepts it meets the plan's own write check before anything is written, its faults named at
     # once; a fault in a row the approved plan holds unchanged was judged at its approval, so it is noted, not refused.
     if [ -n "$TA_SHORT" ]; then
       TA_COPY="$(mktemp "${TMPDIR:-/tmp}/bionic-row.XXXXXX")" || poker_unwritten "a scratch file in ${TMPDIR:-/tmp}" "task-add $TA_ID"

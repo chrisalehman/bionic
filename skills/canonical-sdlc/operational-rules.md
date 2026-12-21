@@ -34,7 +34,7 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 
 **Marks in the `task` cell** open on ` · ` and run to the next ` · `; ` · questions:` and ` · born:` are `steps/3.md`'s. The others:
 
-- ` · waits-row: <what it needs>`: a row whose `deps` name one it shares a file with says why; without it the plan card refuses to draw.
+- ` · waits-row: <what it needs>`: a row whose `deps` name one it shares a file with says why; without it the plan's put refuses.
 - ` · before-card: <name>[,<name>]`: a check owed before the release card, which lists it as ran or not run.
 - ` · adds: <n>` and ` · removes: <n>` (code), `tests-` and `tools-` before each (tests, and the workshop `tools/`): the characters the row may add and remove.
 
@@ -113,7 +113,7 @@ The load-bearing row of the section, and the only part later steps consume mecha
 `## Test design` sits beside `## Design` in a wave-or-epic spec; SKILL.md carries its contract. How to fill one in:
 
 - **Approach is one line, and it is a design decision.** "Grep the rendered file for the six column headers" is an approach; "test it" is not. It names the seam the test reaches through, which is why the table is authored at Step 2, once the architecture has decided what is observable.
-- **Test type is the ladder in words** — static · unit · hermetic · live · human, T0–T4 — because the Step-2 card counts types per requirement and `T0 T0 T2` tells a reader nothing. **measure** marks a number to come under (`steps/2.md`).
+- **Test type is the ladder in words** — static · unit · hermetic · live · human, T0–T4 — because the Step-2 facts count types per requirement and `T0 T0 T2` tells a reader nothing. **measure** marks a number to come under (`steps/2.md`).
 - **Test is `<file> § <title> → expected observation`,** both halves (`steps/2.md` says what the first names): a section alone is a thing you ran, an observation alone is a hope. The observation is what the terminal shows — `rc=2, stderr names AC-K2.3`, never `the wall works`.
 - **Fails when names a PLANTED DEFECT, singular and specific.** "the code is broken" fails the column; "the `fails-when:` line is deleted from one AC block" passes it, because a writer can make that mutation and watch the test go red before the code.
 - **A criterion that admits no "Fails when" goes back to Step 1.** A test rewritten around an unfalsifiable criterion buys a green that means nothing.

@@ -1989,7 +1989,7 @@ validate_matrix() {
       "$(bionic_unread "the run's facts"), so no criterion's state can be judged." \
       "run the commit again; if it is refused the same way, bash payload/scripts/reader.sh <plan> step names why the run's log or its record is unread."
   fi
-  # The plan card's own check of the criteria (lib/units.sh `units_runnable`): a plan edited after its card reaches
+  # The plan's own check of the criteria (lib/units.sh `units_runnable`): a plan edited after its approval reaches
   # this step too, and is never verified on criteria that cannot be.
   if ! _eg_f="$(units_runnable "$PLAN" criteria)"; then
     block_matrix "the plan's criteria cannot be verified" "correct each criterion named" \

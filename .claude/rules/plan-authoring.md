@@ -12,12 +12,9 @@ each line changes an act no hook can check.
 ## Requirements and spec
 
 - **Provenance is one clause.** State each Step-1 requirement concisely in the source.
-  Provenance is one short clause, and citations live in the record. The card prints what it is
-  fed.
-- **The card parses one shape.** The Step-2 card parses decisions only as
-  `- **D<n> — title** (D<n>; REQ…)` list items, and ADR links only as `(D<n>; …)` after a
-  backticked `adr-` path. Write the spec in that shape: the card refuses an untagged decision
-  bullet, or an ADR line with an `adr-` path and no `(D<n>)` group, exits 64 and names the shape.
+  Provenance is one short clause, and citations live in the record.
+- **A decision carries its tag.** The Step-2 put refuses a decision bullet with no
+  `(D<n>; REQ…)` tag, and an ADR line naming a backticked `adr-` path with no `(D<n>)` group.
 - **Verify a source of truth first.** Before you propose something as a design's source of
   truth, check what it actually carries.
 

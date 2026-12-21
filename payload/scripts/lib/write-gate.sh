@@ -199,11 +199,6 @@ Fix: remove each part named; a version-15 run's state is read from its log, not 
 $1
 Path: $FILE_PATH
 Fix: write in each named Task cell a task id the table holds, several joined by commas, or 9 alone for the close." ;;
-    title)  # <each Tasks title over the cap>
-      WG_FACT="a Tasks title is over the cap"; WG_FIX="shorten each title named"
-      WG_DETAIL="canonical-sdlc plan '$BASENAME': a Tasks title is over the cap:
-$1
-Path: $FILE_PATH" ;;
     design)  # <scale> <what went wrong>
       # One row for four arms: each says no design is named; <what went wrong> says which route was tried.
       WG_FACT="this spec names no '## Design' anywhere"; WG_FIX="add a '## Design' section"

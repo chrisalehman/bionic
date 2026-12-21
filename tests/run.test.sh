@@ -238,29 +238,28 @@ RT_MK2="$(rt_mark critic-T28)"
 expect_eq "M5 …and the next put sweeps it from the store, leaving the fresh one" "gone|kept" \
   "$([ -e "$TMPROOT/gate/marks/$RT_MK" ] && echo kept || echo gone)|$([ -e "$TMPROOT/gate/marks/$RT_MK2" ] && echo kept || echo gone)"
 
-section "§SCHEDULE: one clause says when the whole suite runs, and the merge's line, the first-step card, the follower's report, the situation report's sheet and the door's refusal each print it at yes, no and end"
+section "§SCHEDULE: one clause says when the whole suite runs, and the merge's line, the first step's facts, the follower's report, the situation report's sheet and the door's refusal each print it at yes, no and end"
 # fails-when: a surface words the schedule, the command or a missing setting of its own, so one setting reads two ways.
 rt_set() { awk -v v="$1" '/^regression:/ { next } NR == 1 { print; print "regression: " v; next } { print }' "$P" > "$P.t" && mv "$P.t" "$P" && seal_fixture "$P" "$RT_L"; }
 rt_lib() { (cd "$W" && BIONIC_LIB="$W/payload/scripts/lib" bash -c '. "$BIONIC_LIB/loader.sh"; . "$BIONIC_LIB/$1"; shift; "$@"' _ "$@"); }
 rt_says() {
   rt_set "$1"
-  printf '%s|%s|%s|%s|%s|%s|%s' "$(rt_lib run.sh plan_regression_clause "$1" "$W")" \
+  printf '%s|%s|%s|%s|%s|%s' "$(rt_lib run.sh plan_regression_clause "$1" "$W")" \
     "$(rt_lib line.sh line_quick_words "$P" | sed 's/^on the quick checks alone: //')" \
-    "$(bash "$REPO/payload/scripts/card.sh" regression wave "$P" | sed 's/^regression [a-z]*: //; s/  (.*//')" \
     "$(bash "$REPO/payload/scripts/reader.sh" "$P" facts step0 | sed -n 's/^whole run: //p')" \
     "$(rt_poke sitrep "$P"; printf '%s\n' "$OUT" | sed -n 's/^tests.versions: .*(regression:, Step 0): \(.*\) · unit: .*/\1/p')" \
     "$(rt_run; printf '%s\n' "$OUT" | sed -n 's/^.*prints its state; \(.*\)), any run in a row.*/\1/p')" \
     "$(rt_lib follow.sh follow_said "$P" "$W" | sed -n 's/^.* no follower: \(.*\) (regression: no, Step 0)$/\1/p')"
 }
 SC_Y="adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait"; SC_N="no whole suite runs"; SC_E="the whole suite runs once the last build task has merged"
-expect_eq "SC1 AC-20.4 at yes, no and end the function's clause, the merge's line, the card, the sheet and the door's refusal say the same words, and the follower's report says them at no" \
-  "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
+expect_eq "SC1 AC-20.4 at yes, no and end the function's clause, the merge's line, the facts, the sheet and the door's refusal say the same words, and the follower's report says them at no" \
+  "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
   "$(rt_says yes);$(rt_says no);$(rt_says end)"
 printf 'regression-command: bash ci/check.sh\n' > "$W/.bionic/config.yaml"
 SC_C='the regression-command `bash ci/check.sh`'
 SC_Y="adaptive batching: $SC_C runs when the queue is quiet, or once 10 versions wait"; SC_N="no ${SC_C#the } runs"; SC_E="$SC_C runs once the last build task has merged"
 expect_eq "SC2 AC-21.1 with the project's own command set, the same surfaces name that command at yes, no and end, never the whole suite" \
-  "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
+  "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
   "$(rt_says yes);$(rt_says no);$(rt_says end)"
 rm -f "$W/.bionic/config.yaml"
 rt_facts() { awk '/^regression:/ { next } { print }' "$P" > "$P.t" && mv "$P.t" "$P" && seal_fixture "$P" "$RT_L"; [ -z "$1" ] || rt_set "$1"

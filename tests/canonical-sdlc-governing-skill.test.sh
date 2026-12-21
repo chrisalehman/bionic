@@ -840,4 +840,43 @@ assert_eq "CH-4 with no home folder set, audit_path answers rc 1 with nothing on
 CH_CFG="$(ch_audit_path CLAUDE_CONFIG_DIR=/cfg)"
 assert_eq "CH-4 …while a named config home still answers without HOME" "0|/cfg/logs/proj-$(printf '%s' /p/proj | cksum | cut -d' ' -f1)/sdlc-audit.md|" "$CH_CFG"
 
+section "NO-LAYOUT-LIMITS: a requirement, a decision and a task titled in forty characters, with a backtick in a first sentence, are admitted at the write, the put and the approval"
+# fails-when: a limit only a drawn card needed is kept: the title cap at the plan's write, or the Approach cell's
+# backtick, width or one-per-requirement rule at the put or the approval of the design.
+declare -F plan_fixture >/dev/null 2>&1 || . "$(dirname "$0")/lib/plan-fixture.sh"
+NL_T='The title of forty characters, written x'
+NL_ROW="| T1 | 4 | build | ${NL_T}. It reads \`a.sh\` whole. | — | 30 | R | a.sh | — |"
+nl_write() {  # <tenth heading cell or ""> <row>
+  run_write "$project/.bionic/docs/plans/epic-01-demo/wave-01-x.plan.md" "$(build_plan version=15 step=4)$(printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |%s\n|---|---|---|---|---|---|---|---|---|\n%s\n' "${1:+ $1 |}" "$2")"; printf '%s' "$HOOK_EXIT"; }
+assert_eq "NL-0 precondition: the title is forty characters" 40 "${#NL_T}"
+assert_eq "NL-1 a plan whose Tasks cell opens on that title, a backtick in its sentence, is admitted at the write" 0 "$(nl_write '' "$NL_ROW")"
+assert_eq "NL-1b …and the same row under a tenth heading cell is refused there, so the write judged the table" 2 "$(nl_write status "$NL_ROW pending |")"
+NL_G="$(cd "$(mktemp -d)" && pwd -P)"; cleanup_dirs+=("$NL_G"); mkdir -p "$NL_G/tests"
+git -C "$NL_G" init -q && git -C "$NL_G" checkout -q -b wave/01-fixture
+printf '#!/bin/bash\nsection "§ONE: the one section"\n' > "$NL_G/tests/a.test.sh"; git -C "$NL_G" add tests && git -C "$NL_G" commit -qm tests
+NL_P="$(plan_fixture --current 1 "$NL_G/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | ${NL_T}. It reads \`a.sh\` whole. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
+NL_L="$(plan_fixture_log "$NL_P")"; /usr/bin/grep -v 'ev=approval' "$NL_L" > "$NL_L.t" && mv "$NL_L.t" "$NL_L"; seal_fixture "$NL_P" "$NL_L"
+bound_marker "$NL_G" "$GS_SID" "$NL_P"
+NL_D="${NL_P%/plans/*}/specs/epic-99-fixture/wave-01-fixture"
+printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' "- ${NL_T}: not this run." '' \
+  '## Requirements and acceptance criteria' '' "### REQ-1 — ${NL_T}" '' 'It reads `a.sh` whole.' '' 'provenance: user 2026-10-13 "do it"' \
+  '- AC-1.1 the criterion. Fails when: it does not hold.' > "$NL_D.requirements.md"
+NL_A="the approach is ninety columns wide, and it reads \`a.sh\` whole, as the design says it does"
+printf '%s\n' '# spec' '' '## Goal' '' 'A design.' '' '## Design' '' 'One design.' '' '### Component boundaries' '' \
+  "- D1 — ${NL_T}. It reads \`a.sh\` whole. (D1; REQ-1)" '' '## Test design' '' '| Requirement | Approach | Criterion | Test type | Test | Fails when |' \
+  '|---|---|---|---|---|---|' "| REQ-1 | ${NL_A} | AC-1.1 | static | \`tests/a.test.sh\` new § PIN | the pin is gone |" \
+  '| REQ-1 | a second approach to the one requirement | AC-1.1 | unit | `tests/a.test.sh` § ONE | the section is gone |' > "$NL_D.spec.md"
+assert_eq "NL-2 precondition: the Approach cell is ninety columns" 90 "$(bionic_cols "$NL_A")"
+nl_poke() { ( cd "$NL_G" && HOME="$FAKE_HOME" CLAUDE_CODE_SESSION_ID="$GS_SID" bash "${BIONIC_HOOKS_DIR}/session-poker.sh" "$@" ) > "$NL_G.out" 2>&1; echo "$?"; }
+nl_n() { /usr/bin/grep -c "^run/v1|ev=approval|key=step$1|" "$NL_L" || :; }
+for nl_s in 0 1 2 3; do
+  bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$NL_P" "$nl_s"
+  nl_v=step$nl_s; [ "$nl_s" != 3 ] || nl_v=plan
+  NL_PUT="$(nl_poke put "$nl_v")"; NL_SAID="$(/usr/bin/grep -c "^document: " "$NL_G.out" || :)"; cp "$NL_G.out" "$NL_G.put"; NL_APP="$(nl_poke approve "$nl_v")"
+  assert_eq "NL-3.$nl_s put $nl_v admits its document (exit 0), printing its facts, and approve records it (exit 0), once" \
+    "0|1|0|1" "$NL_PUT|$NL_SAID|$NL_APP|$(nl_n "$nl_s")"
+  [ "$NL_APP" = 0 ] || sed "s/^/    | /" "$NL_G.put" "$NL_G.out"
+done
+
 finish

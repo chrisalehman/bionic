@@ -479,9 +479,9 @@ expect_eq "K4: a lock held in the record is no record: it stays" "yes|no" "$(the
 expect_eq "K5: the run still reads delivered, and the plan of its open epic stays" "n=9 state=delivered|yes" \
   "$(step_of "$EK/wave-01-a.plan.md")|$(there "$EK/wave-01-a.plan.md")"
 mkdir -p "$DK/specs/epic-k"
-expect_eq "K6: the next run's requirements card inherits the deferral the moved run carried" \
+expect_eq "K6: the next run's requirements inherit the deferral the moved run carried" \
   "open	deferred: wave-01-a#1 a thing left for later" \
-  "$(cd "$PK" && bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$DK/specs/epic-k/wave-07-g.requirements.md" 2>&1)"
+  "$(cd "$PK" && bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_read_carried "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$DK/specs/epic-k/wave-07-g.requirements.md" 2>&1)"
 
 OUTK3="$(call_archive "$PK" "$EK/wave-03-c.plan.md")"
 expect_eq "K7: a charter an unfinished run also names stays, that run named; the run's own records move" "yes|1|yes" \
