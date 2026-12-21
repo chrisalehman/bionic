@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 7, the second part of shard 5: §STANDING, §ACT-USAGE, §AGAIN-ASK,
-# §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §PACE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §QUEUE-STATUS, §DIAGNOSE,
+# §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §PACE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §PAGES-PRESENT, §QUEUE-STATUS, §DIAGNOSE,
 # §LOOP-STOP. Its setup is tests/session-poker-5.prelude.sh, shared with session-poker-5.test.sh.
 
 set -uo pipefail
@@ -351,6 +351,45 @@ expect_eq "PG-3b with a cap refusal planted in a copy of task-add, the same sear
   "$(printf '%s\n' "$PG_PLANTED" | /usr/bin/grep -c 'function raise_of(')|$(printf '%s\n' "$PG_PLANTED" | /usr/bin/grep -v 'function raise_of(' | /usr/bin/grep -c 'set fix-cap=3')"
 bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
 expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
+
+section "§PAGES-PRESENT: the step pages tell the agent to say what is approved, what could change the person's mind and where the full text is, and no page or template tells it to show a card whole or unaltered (REQ-29 AC-29.1)"
+# fails-when: an early step's page or template keeps its drawn card or the command that drew it, or loses its put
+# command or one of the three things to say; a page or template keeps words that order a card shown whole or unaltered.
+PP_ROOT="${BIONIC_HOOKS_DIR}/.."
+PP_TMPL="agents-src/templates/skills/canonical-sdlc"
+pp_says() {  # <page> <put name> -> one digit a need: the put, the three things, the question; none of a drawing
+  local t w; t="$(tr '\n' ' ' < "$1" 2>/dev/null)"
+  for w in "session-poker.sh put $2" 'what is being approved' 'what could change their mind' 'where the full text is' \
+    'end on the question'; do case "$t" in *"$w"*) printf 1 ;; *) printf 0 ;; esac; done
+  for w in 'card.sh' 'Do you approve'; do case "$t" in *"$w"*) printf 1 ;; *) printf 0 ;; esac; done
+}
+pp_card_orders() {  # <file>... -> each line that runs a drawn card, or orders a card shown whole or unaltered
+  /usr/bin/grep -nE 'card\.sh"? (opening|step[0-3]|sitrep)' "$@" 2>/dev/null
+  /usr/bin/grep -niE 'card' "$@" 2>/dev/null | /usr/bin/grep -iE 'unaltered|exactly as printed|renders it whole'
+  return 0
+}
+for pp in 0:step0 1:step1 2:step2 3:plan; do
+  for pg in "skills/canonical-sdlc/steps/${pp%%:*}.md" "$PP_TMPL/steps/${pp%%:*}.md.tmpl"; do
+    expect_eq "PP-1 $pg puts its step with ${pp#*:}, says what is approved, what could change the person's mind and where the full text is, ends on the question, and draws no card" \
+      "1111100" "$(pp_says "$PP_ROOT/$pg" "${pp#*:}")"
+  done
+done
+PP_ALL="$(cd "$PP_ROOT" && find skills agents-src/templates agents-src/blocks payload/context -name '*.md*' -type f 2>/dev/null | LC_ALL=C sort)"
+cp "$PP_ROOT/$PP_TMPL/SKILL.md.tmpl" "$TMPROOT/pp-planted.tmpl"
+printf '%s\n' 'Show the card exactly as printed, inside one fenced code block.' >> "$TMPROOT/pp-planted.tmpl"
+expect_eq "PP-2a precondition: the search finds one more line in a copy of the skill's template with an order to show a card unaltered planted in it" "1" \
+  "$(( $(pp_card_orders "$TMPROOT/pp-planted.tmpl" | /usr/bin/grep -c .) - $(pp_card_orders "$PP_ROOT/$PP_TMPL/SKILL.md.tmpl" | /usr/bin/grep -c .) ))"
+expect_ne "PP-2b precondition: the search reads the pages and templates, the step pages among them" "0" \
+  "$(printf '%s\n' "$PP_ALL" | /usr/bin/grep -c 'steps/0.md')"
+# shellcheck disable=SC2086  # the list splits into its paths, none holding a blank
+expect_eq "PP-2 no page or template runs a drawn card or orders one shown whole or unaltered" "" \
+  "$(cd "$PP_ROOT" && pp_card_orders $PP_ALL)"
+pp_has() { case "$1" in *"$2"*) printf yes ;; *) printf no ;; esac; }  # <text> <words> -> yes when the text holds them
+for pg in skills/canonical-sdlc/SKILL.md "$PP_TMPL/SKILL.md.tmpl"; do
+  PP_OPEN="$(awk '/^## Load-time announcement/ { f = 1; next } f && NF { print; exit }' "$PP_ROOT/$pg" 2>/dev/null)"
+  expect_eq "PP-3 $pg opens on the line the version command prints and the triple in one sentence, and runs no card" "yes|yes|no" \
+    "$(pp_has "$PP_OPEN" 'scripts/version.sh')|$(pp_has "$PP_OPEN" 'triple in one sentence')|$(pp_has "$PP_OPEN" 'card')"
+done
 
 section "§QUEUE-STATUS: the status line, the tick's and --line's alike, names the landing in progress, the landings queued in record order and the last landed, in the words the sheet gives each row"
 # fails-when: the status line skips the queue, so a queued row is missing from it (QS-1); it words a row another way

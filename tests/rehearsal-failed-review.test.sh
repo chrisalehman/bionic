@@ -3,8 +3,8 @@
 #   §FAILED-REVIEW    the build landed, a whole review registered failing and close-out refused at
 #                     Step 8: the sheet owes the waiver and the held merge
 #   §TRUE             the sheet's reading is true of this state
-#   §FACTS            the sheet's facts hold over this state; and
-#                     a review counted once by its latest result
+#   §FACTS            the sheet's facts hold over this state;
+#                     a review counted once by its latest result; and the added tasks counted by cause
 
 set -uo pipefail
 
@@ -42,6 +42,25 @@ if [ -f "$RT_PLAN" ]; then
   expect_eq "FA-5 failed-review: the structure review of the whole passed, then failed: it counts once, failed, beside the two that pass" \
     "2|2 passed, 1 failed, 0 running" \
     "$(printf '%s\n' "$RT_OUT" | /usr/bin/grep -c '^review: question=structure scope=whole ')|$(rt_m "$RT_OUT" reviews)"
+  # Five rows added past the approval, one of each cause, through the writers the verbs call.
+  FA_B="$(rt_m "$RT_OUT" work.by-cause)"
+  fa_n() { printf '%s\n' "$1" | sed -n 's/^\([0-9][0-9]*\) task.*/\1/p'; }
+  FA_P="$(fa_n "$(rt_m "$RT_OUT" work.planned)")"; FA_A="$(fa_n "$(rt_m "$RT_OUT" work.added)")"
+  FA_ROW="$(/usr/bin/grep -m 1 '^| T[0-9][0-9]* | ' "$RT_PLAN")"
+  awk -v r="$FA_ROW" '{ print } $0 == r { for (i = 91; i <= 95; i++) { x = r; sub(/^\| T[0-9]+ \|/, "| T" i " |", x); print x } }' "$RT_PLAN" > "$RT_PLAN.n" \
+    && mv "$RT_PLAN.n" "$RT_PLAN"
+  fa_put() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/units.sh" && "$3" "$2" "${@:4}"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RT_PLAN" "$@"; }
+  fa_put units_born_event T91 'review S2 on' record/x.md#1; fa_put units_born_event T92 'regression a.test.sh' run@0123456789ab
+  fa_put units_born_event T93 'regression b.test.sh' break@0123456789ab; fa_put units_born_event T95 own
+  fa_put proof_approval_event step3 by=fixture said=approved via=amend added=T94
+  rt_poker sitrep "$RT_PLAN"
+  # The line before, each cause one more and the tasks now five more.
+  FA_W="$(printf '%s\n' "$FA_B" | awk '{ n = split("0 5 1 1 1 1 1", d, " "); k = 0; o = ""
+    for (i = 1; i <= NF; i++) { w = $i; if (w ~ /^[0-9]+$/ && k < n) w += d[++k]; o = o (i > 1 ? " " : "") w } print o }')"
+  expect_eq "FA-6 failed-review: the sheet states the tasks planned, the tasks now and the added by cause, equal to its planned and added counts" \
+    "yes|yes" "$([[ "$FA_B" == "$FA_P planned, $((FA_P + FA_A)) now; added: "* ]] && echo yes)|$(printf '%s\n' "$FA_B" | awk -v a="$FA_A" '{ for (i = 5; i <= NF; i++) if ($i ~ /^[0-9]+$/) s += $i } END { if (NR && s == a) print "yes" }')"
+  expect_eq "FA-7 failed-review: five rows added past the approval, one of each cause: the tasks now five more and each cause one more" \
+    "yes|$FA_W" "$([ -n "$FA_B" ] && echo yes)|$(rt_m "$RT_OUT" work.by-cause)"
 fi
 
 finish

@@ -3,10 +3,7 @@
 # no result and no whole run's proof, in a landing tree, once a version. One lives at a time (<record dir>/follow.lock).
 # A run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on green, the regression
 # proof at the version it ran, never the branch's head at its end. A run cut short (a signal, no admission, the follower
-# ended) is no result. Each unit a red names has its break event once: a file's merge is searched; a red naming no file
-# says what finding its merge would take. A run starts when `follow_waits` lets it and runs to its end.
-# Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
-# kind=timed at F.
+# ended) is no result. A run starts when `follow_waits` lets it and runs to its end.
 
 case "${BASH_SOURCE[0]}" in */*) _FOLLOW_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _FOLLOW_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
@@ -133,10 +130,8 @@ follow_timed_said() {
 }
 
 # follow_waits <plan> <regression> <root> -> 0 while a whole run waits to start, never with no build task open: at `end`
-# always; at `yes` while a test runs or waits in the queue and fewer than PLAN_REGRESSION_BACKSTOP versions stand past
-# the last whole run's start (FOLLOW_STANDING). No follower lives when asked, so each open request is another's. A queue
-# that cannot be read is not quiet (FOLLOW_QUEUE `unread`, else `busy`): a run started on it could start beside a
-# builder's test. A count that cannot be read waits for nothing.
+# always; at `yes` while a test runs or waits in the queue and FOLLOW_STANDING is under PLAN_REGRESSION_BACKSTOP. An
+# unread queue is not quiet (FOLLOW_QUEUE `unread`, else `busy`), lest a run start beside a test; an unread count waits.
 follow_waits() {
   FOLLOW_STANDING="" FOLLOW_QUEUE=""
   [ "$2" != no ] && bionic_need gate.sh gate_build_open && gate_build_open "$1" || return 1
@@ -146,14 +141,23 @@ follow_waits() {
   case "$?" in 1) FOLLOW_QUEUE=busy ;; *) FOLLOW_QUEUE=unread ;; esac
   FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
 }
-# _follow_standing <plan> <root> -> the versions on the working branch past the one the last whole run started on (its
-# run line, which a run cut short writes too), else past the plan's base.
+# _follow_standing <plan> <root> -> the versions on the working branch past the one the live follower proves, else past
+# the newest proven one, else past the plan's base; rc 1 while the live follower names no version.
 _follow_standing() {
-  local h s
-  bionic_need reader.sh reader_kinds && bionic_need proof.sh proof_plan_base && h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] \
-    && s="$(reader_kinds "$(line_record "$1")" run 'line_kv("starter") == "follower" { s = line_kv("head") } END { print s }')" || return 1
+  local h s="" lk
+  bionic_need proof.sh proof_plan_base && h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] \
+    && lk="$(_follow_lock "$(line_record "$1")")" || return 1
+  if _line_held_live "$lk"; then { read -r s < "$lk/head"; } 2>/dev/null; [ -n "$s" ] || return 1
+  else s="$(follow_proven "$1" "$2" "$h")"; fi
   [ -n "$s" ] || s="$(proof_plan_base "$1" "$2")"
   git -C "$2" rev-list --first-parent --count "${s:+$s..}$h" 2>/dev/null
+}
+# _follow_overdue <plan> <root> <lock> -> the overdue mark put for the live run at PLAN_REGRESSION_BACKSTOP versions past it.
+_follow_overdue() {
+  local hd t n
+  { read -r hd < "$3/holder"; read -r t < "$3/tree"; } 2>/dev/null
+  [ -n "$hd" ] && [ -n "$t" ] && bionic_need run.sh plan_regression_clause && bionic_need gate.sh gate_overdue_put \
+    && n="$(_follow_standing "$1" "$2")" && [ "$n" -ge "$PLAN_REGRESSION_BACKSTOP" ] && gate_overdue_put "$hd" "$t"
 }
 
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
@@ -185,10 +189,10 @@ _follow_due() {
 # follow_ensure <plan> -> 0 when a follower started (DETACH_PID, FOLLOW_HEAD); 1 when none was owed or none could start.
 # A gate admission, an agent's name or a check's restart mark the caller holds is not handed on.
 follow_ensure() {
-  local plan="${1:-}" rec root w
+  local plan="${1:-}" rec root w lk
   FOLLOW_HEAD=""
-  root="$(_line_root "$plan")" && rec="$(_wt_proofs_path "$root" "$plan")" || return 1
-  _line_held_live "$(_follow_lock "$rec")" && return 1
+  root="$(_line_root "$plan")" && rec="$(_wt_proofs_path "$root" "$plan")" && lk="$(_follow_lock "$rec")" || return 1
+  if _line_held_live "$lk"; then _follow_overdue "$plan" "$root" "$lk"; return 1; fi
   FOLLOW_HEAD="$(_follow_due "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
   FOLLOW_HEAD="${FOLLOW_HEAD#* }"
   bionic_need detach.sh detach_start && detach_able || return 1
@@ -231,7 +235,8 @@ _follow_drop() {
   _follow_end_run
   [ -z "$_FOLLOW_GATE" ] || gate_end "$_FOLLOW_GATE" 1 >/dev/null 2>&1 || :
   [ -z "$_FOLLOW_LT" ] || landing_tree_free "$_FOLLOW_LT"
-  [ -z "$_FOLLOW_HELD" ] || _line_lock_drop "$_FOLLOW_HELD"
+  [ -z "$_FOLLOW_HELD" ] || { ! bionic_need gate.sh gate_overdue_drop || gate_overdue_drop "$LINE_ME" 2>/dev/null
+    _line_lock_drop "$_FOLLOW_HELD"; }
   _FOLLOW_GATE=""; _FOLLOW_LT=""; _FOLLOW_HELD=""
 }
 
@@ -247,6 +252,7 @@ _follow_one() {
   log="$docs/$rel"
   _FOLLOW_LT="$(landing_tree_take "$root")" || { _FOLLOW_LT=""; return 1; }
   landing_tree_point "$_FOLLOW_LT" "$h" || return 1
+  git -C "$_FOLLOW_LT" rev-parse --show-toplevel > "$(_follow_lock "$rec")/tree" 2>/dev/null
   dirty="$(_wt_piece_dirt "$_FOLLOW_LT" | awk 'END { print NR + 0 }')"
   tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-follow.XXXXXX")" && note="$tmp.note" || return 1
   rm -f "${log%.log}.sec"
@@ -319,10 +325,9 @@ _follow_files() {
   [ -z "$red" ] || { printf 'Failed:\n%s' "$red"; return 1; }
 }
 
-# follow_breaks <plan> <root> <head> <red units> <log> -> a break event for each red unit, never the owed one again: the
-# merge each red file's search finds, or why none. A red naming no file, or a file that cannot run alone, is the whole
-# command's, whose merge would take a whole run at each merge: said, and not started. A declared debt is written as
-# one. Nothing on the branch is undone.
+# follow_breaks <plan> <root> <head> <red units> <log> -> a break event a red unit, never one owed again: the merge its
+# file's search finds, or why none. A red naming no file, or a file that cannot run alone, is the whole command's: what
+# finding its merge would take is said, not started. A declared debt is written as one; nothing on the branch is undone.
 follow_breaks() {
   local plan="$1" h="$3" s u k c r l g w debts found="" m t owed seen="," us="" out=""
   debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
@@ -448,8 +453,7 @@ follow_state() {
   case "$r" in green) printf 'green %s\n' "$h" ;; red) printf 'red %s %s\n' "$h" "${f:--}" ;; *) printf 'none\n' ;; esac
 }
 
-# follow_proven <plan> <root> <head> -> the newest proven version on <head>'s history: <head> when proven, else
-# the newest green regression proof that is its ancestor; nothing when none.
+# follow_proven <plan> <root> <head> -> <head> when proven, else the newest green regression proof below it; else nothing.
 follow_proven() {
   local p
   _follow_proven_at "$1" "$2" "$3" && { printf '%s\n' "$3"; return 0; }

@@ -15,6 +15,7 @@
 #   reach          THE REACH
 #   ratios, factor  of `_gate_ratio`, `_gate_factor_put`
 #   marks/<nonce>  THE MARK: agent= sid= at=, written by the suite wall alone (`gate_mark_put`)
+#   overdue/<pid>  THE OVERDUE MARK
 #
 #   gate_ask <kind> <key> [--within <s>] [--class <heavy class>]   rc 0, the id on stdout: admitted.
 #       rc 75: an admission it carries unconfirmed (one line on stderr, nothing filed), or not admitted
@@ -29,9 +30,9 @@
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
 # BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
 #
-# Admission takes the head of the order (whole when nothing admitted is unfinished, then landing, then work
-# and follow by asked, then id) while gate_usage fits the share and the busy cores, faded promises and its
-# own fit `_gate_share_cores`. Follow is the whole suite's run file by file, in work's turn after a merge's
+# Admission takes the head of the order (an overdue run's follow, and whole when nothing admitted is unfinished, then
+# landing, then work and follow by asked, then id) while gate_usage fits the share and the busy cores, faded promises
+# and its own fit `_gate_share_cores`. Follow is the whole suite's run file by file, in work's turn after a merge's
 # check; one untaken is passed over (THE TURN). Unknown memory admits only into an idle gate; a whole request runs
 # alone. Bash 3.2.
 #
@@ -218,7 +219,7 @@ _gate_alive() {  # the request last read has a live holder (holder=- is nobody)
   if [ -n "${_G_SEEN:-}" ]; then alive_seen "${_R_holder%%:*}" "${_R_holder#*:}"
   else alive_run "${_R_holder%%:*}" "${_R_holder#*:}"; fi
 }
-_gate_seen() {
+_gate_seen() {  # [<pid>...] read too
   local f k y w t a h m p e r
   while IFS=$'\037' read -r f k y w t a h m p e r; do
     [ -n "$e" ] || set -- "$@" "${h%%:*}"
@@ -412,7 +413,7 @@ _gate_promise() {
 #   _G_UNF   admitted and unfinished         _G_WHOLE  one of them is whole
 #   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines
 #   _G_WAIT  waiting      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
-#   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"
+#   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"   _G_OVD_IDS  waiting follow, marked
 #   _G_EBB   "E:<promise>:<admitted>:<ended>" lines, ended this minute, whole aside   _G_LASTIN newest admitted=
 # It removes spent leases, reaps, ends finished landing requests, prunes closed ones past the keep.
 _gate_scan() {
@@ -426,7 +427,7 @@ _gate_scan() {
     fi
     keep="$_GATE_KEEP_DEFAULT"
   fi
-  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE='' _G_EBB=''
+  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_OVD_IDS=' ' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE='' _G_EBB=''
   ! _gate_num "$(_res_now)" || now="$_G_NUM"
   _gate_reach "${now:--}" "$keep"
   if [ -d "$_GD/leases" ]; then
@@ -437,7 +438,7 @@ _gate_scan() {
     done
   fi
   _gate_pass ${_G_PATHS[@]+"${_G_PATHS[@]}"}
-  _gate_seen
+  _gate_overdue
   while IFS= read -r row <&3; do
     _gate_take "$row" || continue
     f="$_G_FILE"; id="${f##*/}"
@@ -473,6 +474,7 @@ _gate_scan() {
       [ "$_R_kind" != landing ] || _G_LWAIT=$((_G_LWAIT + 1))
       _G_QUEUE="${_G_QUEUE}${_R_kind} ${_R_asked} ${id} ${_R_key}
 "
+      [ "$_R_kind" != follow ] || case "$_G_OVD" in *$'\n'"$_R_tree"$'\n'*) _G_OVD_IDS="$_G_OVD_IDS $id " ;; esac
     fi
   done 3<<< "$_G_ROWS"
   _G_SEEN=''
@@ -549,12 +551,35 @@ EOF
 
 # _gate_head [<passed>] — the id the serve order admits next, from the last scan; nothing with none.
 _gate_head() {
-  printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" -v skip=" ${1:-} " '
+  printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" -v skip=" ${1:-} " -v first="$_G_OVD_IDS" '
     NF >= 3 && !index(skip, " " $3 " ") {
-      if ($1 == "whole") { if (unf > 0) next; r = 0 }
+      if (index(first, " " $3 " ")) r = 0
+      else if ($1 == "whole") { if (unf > 0) next; r = 0 }
       else r = ($1 == "landing" ? 1 : 2)
       print r, $2, $3
     }' | sort -n -k1,1 -k2,2 -k3,3 | awk 'NR == 1 { print $3 }'
+}
+
+# THE OVERDUE MARK, holder= tree=: put by an overdue run's follower, dropped at its end. While its holder lives a
+# waiting follow request from that checkout heads the order; else a scan removes it.
+gate_overdue_put() {  # <holder> <checkout>
+  _gate_store && mkdir -p "$_GD/overdue" && printf 'holder=%s\ntree=%s\n' "$1" "$2" > "$_GD/overdue/.${1%%:*}" \
+    && mv "$_GD/overdue/.${1%%:*}" "$_GD/overdue/${1%%:*}"
+}
+gate_overdue_drop() { _gate_store && rm -f "$_GD/overdue/${1%%:*}"; }
+_gate_overdue() {  # in a scan: _G_OVD, the live marks' checkouts
+  local f h t l rows='' pids=()
+  _G_OVD=$'\n'
+  for f in "$_GD"/overdue/[0-9]*; do
+    [ -f "$f" ] || continue
+    h='' t=''
+    while IFS= read -r l; do case "$l" in holder=*) h="${l#holder=}" ;; tree=*) t="${l#tree=}" ;; esac; done < "$f"
+    rows="$rows$f"$'\037'"$h"$'\037'"$t"$'\n' pids[${#pids[@]}]="${h%%:*}"
+  done
+  _gate_seen ${pids[@]+"${pids[@]}"}
+  while IFS=$'\037' read -r f h t; do
+    [ -z "$f" ] || { [ -n "$t" ] && alive_seen "${h%%:*}" "${h#*:}" && _G_OVD="$_G_OVD$t"$'\n'; } || rm -f "$f"
+  done <<< "$rows"
 }
 
 _gate_reading() {  # the memory reading as a whole number, -1 when unknown

@@ -218,7 +218,8 @@ rm -f "$FC_REC/hand-acts.md"
 
 section "§OWN-ROWS: a row added by hand is a task the orchestrator added, on the card's calls and the sheet alike, and a review-born one is not"
 # fails-when: a hand-added row is not counted, the card's so-far line lists the rows again, the sheet's line drops them,
-# or a review-born row counts.
+# a review-born row counts, a row tied to a finding after its birth counts as own, or an own row with no cause is
+# skipped.
 ow_edit() {
   bash -c '. "$1/seal.sh" && _seal_place "$2" && mkdir -p "$_SEAL_HOME" && cp "$2" "${_SEAL_FILE%.seal}.approved"' _ "$FC_LIB" "$1" || return 1
   fc_inplace "$1" awk '/^\| T3 \|/ { print; for (i = 4; i <= 6; i++) printf "| T%d | 4 | build | row | — | 30 | REQ-1 | lib/x.sh | — |\n", i; next } { print }'
@@ -234,6 +235,25 @@ expect_eq "OW-1 T4 hand-added, T5 born own, T6 born of a review: the card's call
 expect_eq "OW-2 the sheet lists the two rows on its so-far line, and the card's so-far line does not" "yes|" \
   "$(fc_has "$OW_SHEET" " · 2 rows made on the orchestrator's own call: T4, T5")|$(fc_has "$OW_CARD" "own call")"
 expect_eq "OW-3 T6 is counted on neither" "|0" "$(fc_has "$OW_SHEET" T6)|$(fc_calls born | gc '^T6')"
+ow_edit8() {  # <page> -> ow_edit's page with T7 and T8 too, T8's section stating its cause
+  ow_edit "$1" && fc_inplace "$1" awk '{ print } /^\| T6 \|/ { for (i = 7; i <= 8; i++) printf "| T%d | 4 | build | row | — | 30 | REQ-1 | lib/x.sh | — |\n", i }' \
+    && printf '\n## T8 — row\n\ncause: the reader drops a row · belongs: lib/x.sh\n' >> "$1"
+}
+fc_plan "$FC_GOOD
+run/v1|ev=born|row=T5|reason=own|at=2026-10-12T10:40:00Z
+run/v1|ev=born|row=T6|reason=review S1 on|finding=record/wave-x/adversarial.md#2|at=2026-10-12T10:41:00Z
+run/v1|ev=born|row=T7|reason=own|at=2026-10-12T10:42:00Z
+run/v1|ev=finding|ref=$FC_FID|to=fixed|row=T7|by=orchestrator|at=2026-10-12T12:30:00Z
+run/v1|ev=born|row=T8|reason=own|at=2026-10-12T10:44:00Z" "" ow_edit8
+fc_page; OW_SHEET="$(fc_in "$POKER" sitrep "$PFC" 2>/dev/null)"
+OW_BORN="$(fc_calls born | paste -sd'|' -)"
+expect_eq "OW-4 precondition: the card renders, and the sheet counts eight tasks, three of them planned" "0|yes" \
+  "$FC_RC|$(fc_has "$OW_SHEET" 'work.by-cause: 3 planned, 8 now; ')"
+expect_eq "OW-5 AC-16.2 T7, born on its own call and then the fix a finding was moved to, counts under review on the sheet and is listed as own on neither" \
+  "yes|yes|" \
+  "$(fc_has "$OW_SHEET" "work.by-cause: 3 planned, 8 now; added: 2 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 0 for a design change the person ruled, 3 on the orchestrator's own call — ")|$(fc_has "$OW_SHEET" " · 3 rows made on the orchestrator's own call: T4, T5, T8")|$(fc_has "$OW_BORN" T7)"
+expect_eq "OW-6 AC-7.2 the release facts list each own task with its cause: T8's its section states, T4's and T5's that none is recorded" "1|1|1" \
+  "$(fc_calls born | gc -x 'T8, born on its own call — because the reader drops a row · adds 30 min')|$(fc_calls born | gc -x 'T5, born on its own call — no reason recorded · adds 30 min')|$(fc_calls born | gc -x 'T4, added to the plan after its approval — no reason recorded · adds 30 min')"
 
 section "§SCREEN: over 70 landings, 200 hand acts in two kinds and 50 criteria all discharged, the card is at most 100 lines"
 # fails-when: the Tests block draws one line per landing again, or the landings line keeps each landing's suite list.
@@ -396,10 +416,10 @@ RA_BEFORE="$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && 
 expect_eq "RA-2 precondition: the approved plan states overrun-tests: 10000, and the person approved a room of 47,000" \
   "0 10000 approved|47000 fixture" "$RA_BEFORE"
 ra_poke() { fc_ap raise overrun-tests "$@"; }
-ra_budget() { fc_on_log owed_open --answers "raise $1 to <n>" "budget:$1" "budget: $1 of T1" "$2" >/dev/null; }
+ra_budget() { fc_on_log owed_open --answers "raise $1 to <n>" "budget:$1" "budget: $1 of T3" "$2" >/dev/null; }
 ra_open() { fc_owed | gc -x "$1" || :; }
-ra_budget tests 'tests 9000/0 at the landing of T1, past its rule of 10000 over: nothing landed, and the person rules'
-ra_budget code 'code 900/0 at the landing of T1, past its rule of 500 over: nothing landed, and the person rules'
+ra_budget tests 'tests 9000/0 at the landing of T3, past its rule of 10000 over: nothing landed, and the person rules'
+ra_budget code 'code 900/0 at the landing of T3, past its rule of 500 over: nothing landed, and the person rules'
 ra_poke --adds 10
 expect_eq "RA-3 a raise with no number: the usage error (exit 2), nothing appended, the ask open" "2|0|1" "$RC|$(ra_said)|$(ra_open budget:tests)"
 ra_poke 12000 'raise tests to 12000' --adds 10
@@ -431,7 +451,7 @@ expect_eq "RA-10 AC-10.1 AC-35.1 the person's raise is theirs: calls.md lists it
 expect_eq "RA-11 AC-8.2 before the raise both budgets' asks are the person's decisions; after it, the tests budget's is closed and not listed, the code budget's still is" \
   "yes|yes|0|yes|1" \
   "$(fc_has "$RA_ASKED" 'Asked of you: tests 9000/0')|$(fc_has "$RA_ASKED" 'Asked of you: code 900/0')|$(fc_decisions | gc 'tests 9000/0')|$(fc_has "$(fc_decisions | fc_flat)" 'Asked of you: code 900/0')|$(ra_open budget:code)"
-fc_on_log owed_open --answers "raise tests to 15000;raise tests to <n>" --proposes budget:tests "budget: tests of T1" "raise tests to 15000 lets T1 in" >/dev/null
+fc_on_log owed_open --answers "raise tests to 15000;raise tests to <n>" --proposes budget:tests "budget: tests of T3" "raise tests to 15000 lets T3 in" >/dev/null
 ra_poke --to 15000 --adds 5
 expect_eq "RA-12 a budget's ask that proposes a number: the raise to it (exit 0) is recorded and closes the ask" \
   "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 15000|adds=5|at=" "$FC_LOG")|$(ra_open budget:tests)"
@@ -765,6 +785,38 @@ fc_plan "$PV_T
 $(pv_timed 0)"; pv_ap
 expect_eq "PV-12 …a green timed run at it: release is not refused on the version, and goes on to the missing remote" "no|yes" \
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
+fc_reset; fc_unpage
+
+section "§NUMBERS-AS-PRINTED: the release's numbers are printed by release-approval and the step-8 page says to show them as printed (REQ-29 AC-29.2)"
+# fails-when: the page lets the agent restate the release's numbers, or names one release-approval stops printing.
+NA_PAGES="skills/canonical-sdlc/steps/8.md agents-src/templates/skills/canonical-sdlc/steps/8.md.tmpl"
+na_said() {  # <page> -> the page's paragraph that names release-approval, one line
+  awk 'index($0, "`session-poker.sh release-approval`") { print; exit }' "$BIONIC_HOOKS_DIR/../$1" 2>/dev/null
+}
+# Each number the page names, and the line of the print that carries it.
+NA_NUMBERS="tasks landed	 of [0-9]+ tasks landed
+criteria proved	 of [0-9]+ criteri(on|a) proved
+findings	^Findings — "
+na_numbers() {  # <page paragraph> <print> -> per number, whether the page names it and the print carries it
+  local n re h
+  while IFS=$'\t' read -r n re; do
+    h="$(fc_has "$1" "$n")"; printf '%s:%s:%s ' "$n" "${h:-no}" "$(printf '%s\n' "$2" | /usr/bin/grep -cE -- "$re")"
+  done <<< "$NA_NUMBERS"
+}
+fc_plan "$FC_GOOD"; fc_page --preview; NA_OUT="$FC_OUT"
+NA_WANT="tasks landed:yes:1 criteria proved:yes:1 findings:yes:1 "
+for pg in $NA_PAGES; do
+  NA_SAID="$(na_said "$pg")"
+  expect_eq "NA-1 $pg says release-approval prints the release's numbers and they are shown as it printed them, unaltered" "yes|yes" \
+    "$(fc_has "$NA_SAID" 'release-approval')|$(fc_has "$NA_SAID" 'as it printed them, unaltered')"
+  expect_eq "NA-2 …each number it names, release-approval prints over a run" "0|$NA_WANT" "$FC_RC|$(na_numbers "$NA_SAID" "$NA_OUT")"
+done
+NA_M="$TMPROOT/na-mut"; fc_copy "$NA_M"
+sed "s/ · %d of %d tasks landed' \"\$RL_TDONE\" \"\$RL_TOTAL\"/' /" "$BIONIC_HOOKS_DIR/../payload/scripts/card.sh" > "$NA_M/payload/scripts/card.sh"
+NA_MOUT="$( ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$NA_M/hooks/session-poker.sh" release-approval --preview "$PFC" ) 2>/dev/null)"
+expect_eq "NA-3 with the count of tasks landed planted out of a copy, its print still draws and the number the page names is missing from it" \
+  "1|yes|tasks landed:yes:0 criteria proved:yes:1 findings:yes:1 " \
+  "$(cmp -s "$BIONIC_HOOKS_DIR/../payload/scripts/card.sh" "$NA_M/payload/scripts/card.sh" && echo 0 || echo 1)|$(fc_has "$NA_MOUT" 'Release approval · ')|$(na_numbers "$(na_said skills/canonical-sdlc/steps/8.md)" "$NA_MOUT")"
 fc_reset; fc_unpage
 
 finish
