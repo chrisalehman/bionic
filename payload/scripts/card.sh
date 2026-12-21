@@ -2268,6 +2268,7 @@ CF_CHECKED
 #   goal        <status> <mark> <name> <reading> <evidence>
 #   sofar | ratio | standing | acceptance | regression | run   <the line>    review <the line> [<landing>]...
 #   before      <check owed> <rc|-> <head|-> [answered]   standing-red <suite> <head8>   slow-suite <suite> <seconds>
+#   measure     <criterion> <target> <measured> <met|missed|unmarked>
 #   overrun     <budget> <number> <declared> <`row <id>`|`no row`>    lateends <n>    planrow <id> <added|changed|dropped>
 #   instruction <id> <words>    call <sort> <subject> <what|-> <why|-> <answers|->
 #   finding | finding-fixed | finding-carried | finding-unlogged | finding-unstated
@@ -2299,6 +2300,7 @@ acceptance|tests|reason|row:<criterion>|||
 regression|tests|reason|approve:release|||
 before|tests|reason|approve:release|||
 standing-red|tests|reason|approve:release|||
+measure|tests|reason|approve:release|||
 run|tests|count|approve:release|run behind the whole-suite line/runs behind the whole-suite line|-|{1}
 overrun|tests|count|approve:release|allowance overrun/allowance overruns|-|{1} {2}/{3}, {4}
 slow-suite|tests|count|approve:release|suite over ten minutes/suites over ten minutes|-|{1}
@@ -2685,6 +2687,9 @@ _card_release_tests() {
   while IFS= read -r l; do
     [ -z "$l" ] || { _card_split "$l"; _card_line "$(line_open_said standing "${CARD_CELLS[1]:-}" "${CARD_CELLS[2]:-}")"; }
   done <<< "$RLK_standing_red"
+  while IFS= read -r l; do
+    [ -z "$l" ] || { _card_split "$l"; _card_line "${CARD_CELLS[1]:-} — target ${CARD_CELLS[2]:-}, measured ${CARD_CELLS[3]:-}: ${CARD_CELLS[4]:-}"; }
+  done <<< "$RLK_measure"
   _card_release_counts tests
 }
 

@@ -1757,6 +1757,16 @@ RR_MATRIX
     )
   }
 
+  # rr_measures <plan> [head] -> a `measure` fact per measure row whose record stands: the criterion, its target, its
+  # measured number and the word met or missed. Exit 2 when the facts cannot be read.
+  rr_measures() {
+    [ -f "$BIONIC_LIB/walls.sh" ] || return 2
+    ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_measure_facts >/dev/null 2>&1 || exit 2
+      DOCS_ROOT="$(docs_root "$PV_REPO")"
+      matrix_load "$1" "${2:-}" || exit 2
+      matrix_measure_facts )
+  }
+
   rr_since() {  # <approved head> -> `approved at <head8>, <n> commit(s) landed since[ (<rows>)]`, the rows from the landing record
     local n rows
     n="$(git -C "$PV_REPO" rev-list --first-parent --count "$1..$RR_HEAD" 2>/dev/null)" || n=""
@@ -1935,6 +1945,7 @@ RR_MATRIX
     [ "$RR_PREVIEW" != yes ] || rr_fact preview
     rr_fact criteria "$RR_ACT" "$RR_ACW"
     for l in $RR_MISS; do rr_fact miss "$l"; done
+    [ -z "${RR_MEASURES:-}" ] || printf '%s\n' "$RR_MEASURES"
     for l in $RR_FAILED; do rr_fact failed "$l"; done
     for l in $RR_OWED; do rr_fact owed "${l%:*}" "${l##*:}"; done
     printf '%s\n' "${RR_CHG//,/$'\n'}" | while IFS= read -r l; do [ -z "$l" ] || rr_fact check "$l"; done
@@ -2128,6 +2139,9 @@ RR_WAIVES
     RR_REFS="$(proof_refutes "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}" "$RR_HEAD")"; then
       poker_unread "each matrix row's ruling (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
+    fi
+    if ! RR_MEASURES="$(rr_measures "$PV_PLAN" "$RR_HEAD")"; then
+      poker_unread "each measure row's record (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
     while IFS=$'\037' read -r ac tier st au ruled person reason; do
       [ -n "$ac" ] || continue
