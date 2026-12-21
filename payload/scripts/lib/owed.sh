@@ -196,10 +196,8 @@ owed_open() {
     { _owed_act "$1" "$2" "$3" "$sup" "reply=drawn again" && _owed_act "$@"; } 3>&1)" && _log_put "$f" "$out"
 }
 
-# owed_said <key> [<plan> <root>] -> one line, the open round's question and the reply it expects, read back from the
-# register; rc 1 and nothing printed when the key is not open there or the register cannot be read. A refusal that
-# opened a question prints it, so a refusal never claims a question the register does not hold. The reply is the
-# round's answers through owed_reply_line; an ask an event closes states its closing command instead.
+# owed_said <key> [<plan> <root>] -> the open round's question and its reply on one line, read from the register; rc 1,
+# nothing printed, when the key is not open there. An ask an event closes states its closing command.
 owed_said() {
   local key l row q a r
   key="$(owed_key "${1:-}")"
