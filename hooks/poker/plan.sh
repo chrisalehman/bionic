@@ -772,17 +772,18 @@ EOF
   # ta_policy_admits -> 0 when finding_read's finding is a fix by fix-policy: or the person's move to fix.
   ta_policy_admits() { [ "$FR_P" = fix ] || fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; }
 
-  # task-add --findings <record>: each finding of one registered review the policy admits gets a row and section, born
-  # by the one registration in a subshell as start does; the rest are left, each with its reason.
+  # task-add --findings <record>: each finding of one registered review the policy admits is born by the one
+  # registration, in a subshell as start does, once a row's section says it answers it; for the rest it prints the row
+  # and section to paste, and is refused until they are in the plan. Every finding left is said with its reason.
   poker_verb_task_findings() {
-    local rec="$TA_FINDINGS" got n w t f at b mv born keep="" id ids="" again="task-add --findings $TA_FINDINGS"
+    local rec="$TA_FINDINGS" got n w t f at b mv born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
     bionic_need units.sh units_born_findings || poker_unloaded units.sh "$again"
-    got="$(proof_findings "$(docs_root "$REPO_REAL")/$rec")" || { die "task-add refused — $(clean "$got"); nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh task-add --findings <a review's record>"; exit 1; }
+    got="$(proof_findings "$(docs_root "$REPO_REAL")/$rec")" || { die "task-add refused — $(clean "$got"); nothing is born. Fix: bash ${HOOK_DIR}/session-poker.sh task-add --findings <a review's record>"; exit 1; }
     TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
     born="$(units_born_findings "$TA_PLAN")" || poker_fold_unread "$again"
     for n in $(printf '%s\n' "$got" | cut -f1); do
       id="$rec#$n"
-      finding_read "$TA_PLAN" "$REPO_REAL" "$id" || { die "task-add refused — $FR_WHY; nothing is written, so run again: bash ${HOOK_DIR}/session-poker.sh $again"; exit 1; }
+      finding_read "$TA_PLAN" "$REPO_REAL" "$id" || { die "task-add refused — $FR_WHY; nothing is born, so run again: bash ${HOOK_DIR}/session-poker.sh $again"; exit 1; }
       mv="$(_proof_moved_to "$TA_PLAN" "$id")" || poker_fold_unread "$again"
       w="$(printf '%s\n' "$born" | awk -F'\t' -v f="$id" '$3 == f { print $1; exit }')"
       if [ -n "$w" ]; then w="born already, as $w"
@@ -791,29 +792,38 @@ EOF
       else keep="$keep$n	$FR_W	$FR_T"$'\n'; continue; fi
       say "task-add — left $(clean "$id"): $w."
     done
+    rows="$(plan_read_rows "$TA_PLAN" Tasks id 2>/dev/null | sed -n 's/^id=\([^	]*\).*/\1/p')"
+    m="$(printf '%s\n' "$rows" | sed -n 's/^T\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)"
+    ans="$(for k in $rows; do plan_read_section "$TA_PLAN" "$k" 2>/dev/null | sed -n "s/.*It answers \([^ ,]*#[0-9][0-9]*\)[,.].*/\1	$k/p"; done)"
     b="${rec##*/}"; b="Fix ${b%.md}#"
     while IFS='	' read -r n w t; do
       [ -n "$n" ] || continue
-      id="T$(plan_read_rows "$TA_PLAN" Tasks id 2>/dev/null | awk -F'\t' '{ for (i = 1; i <= NF; i++) if ($i ~ /^id=T[0-9]+$/ && substr($i, 5) + 0 > m) m = substr($i, 5) + 0 } END { print m + 1 }')"
+      id="$(printf '%s\n' "$ans" | awk -F'\t' -v f="$rec#$n" '$1 == f { print $2; exit }')"
+      if [ -n "$id" ]; then
+        ( TA_FINDINGS="" TA_ID="$id" TA_BORN_IDS="$rec#$n"; poker_verb_task_add ) \
+          || { TA_RC=$?; die "task-add — $id stands unborn; mend it, then run again: bash ${HOOK_DIR}/session-poker.sh $again"; exit "$TA_RC"; }
+        ids="$ids $id"; continue
+      fi
+      m=$((m + 1)); id="T$m"
       t="${t//\`/}"; t="${t// · /, }"; t="${t%.}"; t="$(printf '%s' "${t:0:1}" | tr '[:lower:]' '[:upper:]')${t:1}"
       f="${w%:*}" at=", at $w"; [ "$w" != - ] || { f="$rec"; at=""; }
       [ "${#b}" -le $((PLAN_TITLE_CAP - ${#n})) ] || b="Fix finding "
-      TA_V="$id	$TA_CUR	$b$n. ${t//|/\\|}. · born: review	${f//|/\\|}" TA_S="## $id — $b$n"$'\n\n'"$t. It answers $rec#$n$at."$'\n\n'"cause: $t · belongs: $f"$'\n'"changes: none" awk '
-        BEGIN { split(ENVIRON["TA_V"], v, "\t"); c["id"] = v[1]; c["step"] = v[2]; c["task"] = v[3]; c["files"] = v[4]
-          c["kind"] = "build"; c["size"] = 30; c["agent"] = "bionic:implementor"; c["status"] = "pending" }
-        /^## / { s = ($0 ~ /^## [Tt]asks[ \t]*$/) } s && /^[ \t]*[|]/ { if (!n) n = split($0, h, "|"); e = NR } { L[NR] = $0 }
-        END { r = "|"; for (i = 2; i < n; i++) { k = tolower(h[i]); gsub(/^[ \t]+|[ \t]+$/, "", k); r = r " " (k in c ? c[k] : "—") " |" }
-          for (i = 1; i <= NR; i++) { print L[i]; if (i == e) print r }; print ""; print ENVIRON["TA_S"] }' "$TA_PLAN" > "$TA_PLAN.$$" \
-        && mv "$TA_PLAN.$$" "$TA_PLAN" || poker_unwritten "$TA_PLAN" "$again"
-      ( TA_FINDINGS="" TA_ID="$id" TA_BORN_IDS="$rec#$n" TA_WROTE=", its row written from its finding"; poker_verb_task_add ) \
-        || { TA_RC=$?; die "task-add — $id stands unborn: mend it, task-add $id --born $rec#$n, then $again for the rest."; exit "$TA_RC"; }
-      ids="$ids $id"
+      set --
+      for k in $(plan_read_rows "$TA_PLAN" Tasks id 2>/dev/null | sed -n '1{s/=[^	]*//g;p;}'); do
+        case "$k" in id) w="$id" ;; step) w="$TA_CUR" ;; kind) w=build ;; task) w="$b$n. $t. · born: review" ;; files) w="$f" ;; size) w=30 ;;
+          agent) w=bionic:implementor ;; status) w=pending ;; *) w='—' ;; esac
+        set -- "$@" "$k=$w"
+      done
+      owed="$owed$(ta_line "${rows%%$'\n'*}" "$@")"$'\n'"## $id — $b$n"$'\n\n'"$t. It answers $rec#$n$at."$'\n\n'"cause: $t · belongs: $f"$'\n'"changes: none"$'\n\n'"Set changes: and the row's deps before start when two fixes touch one function."$'\n\n'
     done <<< "$keep"
     say "task-add — born of $(clean "$rec"):${ids:- none}."
-    exit 0
+    [ -n "$owed" ] || exit 0
+    printf '%s' "$owed" >&2
+    die "task-add — owed: the rows and sections above are not in the plan, so none of them is born. Fix: add each row to ## Tasks and each section after it, $PLAN_EDIT_HOW, then run again: bash ${HOOK_DIR}/session-poker.sh $again"
+    exit 1
   }
 
-  # task-add records the birth of a row an edit of the plan added; this form writes no plan. It reads the row back,
+  # task-add records the birth of a row an edit of the plan added; the verb writes no plan. It reads the row back,
   # judges it as a mid-run row, appends its born event and closes the asks its findings held. A row the plan lacks is
   # refused; a row short of a cell the verb would have written (a reader row's record, a review row's records and
   # artifact, the born and questions tags, deps in a table with no reads column) is refused with the lines it would
@@ -1181,7 +1191,7 @@ EOF
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
-    say "task-add — $TA_ID is born: its born event is in the run's log${TA_WROTE:-, and $TA_PLAN is unchanged}."
+    say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
     [ -z "$TA_RETURN" ] || say "task-add — $TA_ID is $TA_RETURN."
     [ -z "$TA_DIAG" ] || say "task-add — $TA_ID carries the diagnosis ${TA_DIAG//,/, }: the next review brief of its question holds it."
     [ -z "$TA_CALL_ID" ] || say "task-add — $TA_ID's second return is the orchestrator's call $TA_CALL_ID; the release card lists it."
