@@ -24,7 +24,7 @@
 #   --detach           the tail runs in its own session (lib/detach.sh) and outlives the caller;
 #                      --no-wait prints the start line and exits 0
 #
-# THE ASK: `gate_ask work|follow <key> --within <smaller of --kill-after, --max-wait>`. Admitted, it exports
+# THE ASK: `gate_ask work <key> --within <smaller of --kill-after, --max-wait>`. Admitted, it exports
 # BIONIC_GATE_ADMIT, samples `gate_state` every BIONIC_GATE_POLL seconds, and `gate_end`s the code.
 # Not admitted in time: one line to run it again, records 75, exit 0, the turn kept. A nested shim
 # runs under its ancestor's admission. An unwritable store: it runs unadmitted, with one line.

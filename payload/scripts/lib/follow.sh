@@ -113,7 +113,7 @@ _follow_timed_owed() {
   git -C "$1" grep -q -I -e '^# timed[[:space:]]*$' "$2" -- 'tests/*.test.sh' 2>/dev/null
 }
 
-# follow_timed_said <plan> <root> <head> -> 0 printing why a proven <head>'s timed run holds the release; 1 when it does not.
+# follow_timed_said <plan> <root> <head> -> 0 printing why a proven <head>'s timed run holds the release; 1 when not.
 follow_timed_said() {
   local r l f lk k
   follow_timed "$1" "$3" >/dev/null 2>&1; case "$FOLLOW_GOT" in green$'\t'*) return 1 ;; esac
@@ -157,8 +157,8 @@ _follow_standing() {
 }
 
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
-# the build is quiet and F owes a timed run with no result; 1 when none is owed, 2 when the start waits. A run already
-# started (`started`) does not ask the wait again.
+# the build is quiet and F owes a timed run with no result; 1 when none is owed, 2 when the start waits. A run started
+# (`started`) asks no wait.
 _follow_due() {
   local h rc t w
   bionic_need run.sh plan_regression_at && w="$(plan_regression_at "$1")" && [ "$w" != no ] \
@@ -272,7 +272,6 @@ _follow_one() {
     || return 1
   # The proof names its run by the instant the run line carries, read back as proof-add regression reads it.
   at="$(proof_floor_run "$log" "$plan" "$root")" && at="${at%% *}" && [ -n "$at" ] || return 1
-  # A signal's exit is a run cut short, not a verdict on the version.
   [ "$rc" -le 128 ] || { printf 'follow: the run at %s ended on a signal (rc %s); no result\n' "$h" "$rc"; return 0; }
   if [ "$rc" = 0 ]; then
     res=green
@@ -411,7 +410,7 @@ _follow_exec() {
       </dev/null > "$3" 2>&1
   elif [ "$FOLLOW_OWN" = project ]; then
     ( set -f
-      # shellcheck disable=SC2086  # the configured command splits on blanks, as regression-run's does
+      # shellcheck disable=SC2086  # the command splits on blanks, as regression-run's does
       BIONIC_NOT_ADMITTED="$4" exec env "${unenv[@]}" $FOLLOW_CMD ) </dev/null > "$3" 2>&1
   else
     ( BIONIC_NOT_ADMITTED="$4" BIONIC_TEST_FOLLOW=1 BIONIC_TEST_TIMING="$5" exec env "${unenv[@]}" bash tests/run.sh ) </dev/null > "$3" 2>&1
@@ -449,8 +448,8 @@ follow_state() {
   case "$r" in green) printf 'green %s\n' "$h" ;; red) printf 'red %s %s\n' "$h" "${f:--}" ;; *) printf 'none\n' ;; esac
 }
 
-# follow_proven <plan> <root> <head> -> the newest proven version on <head>'s history: <head> itself when proven,
-# else the newest green regression proof that is its ancestor; nothing when none.
+# follow_proven <plan> <root> <head> -> the newest proven version on <head>'s history: <head> when proven, else
+# the newest green regression proof that is its ancestor; nothing when none.
 follow_proven() {
   local p
   _follow_proven_at "$1" "$2" "$3" && { printf '%s\n' "$3"; return 0; }
