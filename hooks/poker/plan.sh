@@ -760,7 +760,7 @@ EOF
     poker_note "$TA_PLAN" "a new row, written by an edit and born by task-add <id>"
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_WHY" "" "${PK_FIELDS[@]}" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
-    worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
+    owed_settle "$TA_PLAN" "$PV_REPO"
     say "task-add — $TA_ID is dropped: its drop is in the run's log with its why, and $TA_PLAN is unchanged."
     poker_undo_say
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
