@@ -367,8 +367,8 @@ LT_P="$(sp_plan_at_step "$RL" 4 "| T1 | 4 | build | landed | implementor | — |
 LT_SLOW="$TMPROOT/lt-slow"; mkdir -p "$LT_SLOW"; poke_bind "$RL"
 printf '#!/bin/bash\nsleep 0.25\nexec %s "$@"\n' "$(command -v awk)" > "$LT_SLOW/awk"; chmod +x "$LT_SLOW/awk"
 WS_HOOK="$BIONIC_HOOKS_DIR/stop.sh" ws_stop "$RL" "$(ws_tx "$RL" "$(ws_iso 120)")" PATH="$LT_SLOW:$PATH" BIONIC_DEADLINE_S=1
-expect_eq "LT1 precondition: the turn end, slowed past 1 s, ended silent with its hand line" "0|||1" \
-  "$WS_RC|$WS_OUT|$WS_ERR|$(grep -c 'what=turn-end-unjudged' "$(plan_fixture_log "$LT_P")")"
+expect_eq "LT1 precondition: the turn end, slowed past 1 s, ended with its hand line and one system message naming its duty" "0||1|1" \
+  "$WS_RC|$WS_ERR|$(grep -c 'what=turn-end-unjudged' "$(plan_fixture_log "$LT_P")")|$(printf '%s' "$WS_OUT" | jq -r '.systemMessage // empty' 2>/dev/null | grep -c 'ran out of its 1 s in [a-z_]')"
 wp_pass "$RL"
 expect_regex "LT2 the next pass wakes, naming the fill" "^$WP_WAKE\|bionic watch: FILL T3 " "$WP_RC|$WP_OUT"
 
