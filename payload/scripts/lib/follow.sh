@@ -133,13 +133,16 @@ follow_timed_said() {
 # follow_waits <plan> <regression> <root> -> 0 while a whole run waits to start, never with no build task open: at `end`
 # always; at `yes` while a test runs or waits in the machine's queue and fewer than PLAN_REGRESSION_BACKSTOP versions
 # stand past the last whole run's start (FOLLOW_STANDING). No follower lives when it is asked, so every open request is
-# another's. A queue or a count that cannot be read waits for nothing.
+# another's. A queue that cannot be read is not quiet (FOLLOW_QUEUE `unread`, else `busy`): a whole run started on it
+# could start beside a builder's test. A count that cannot be read waits for nothing.
 follow_waits() {
-  FOLLOW_STANDING=""
+  FOLLOW_STANDING="" FOLLOW_QUEUE=""
   [ "$2" != no ] && bionic_need gate.sh gate_build_open && gate_build_open "$1" || return 1
   [ "$2" != end ] || return 0
-  bionic_need run.sh plan_regression_clause && { gate_quiet; [ "$?" = 1 ]; } \
-    && FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
+  bionic_need run.sh plan_regression_clause || return 1
+  gate_quiet && return 1
+  case "$?" in 1) FOLLOW_QUEUE=busy ;; *) FOLLOW_QUEUE=unread ;; esac
+  FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
 }
 # _follow_standing <plan> <root> -> the versions on the working branch past the one the last whole run started on (its
 # run line, which a run cut short writes too), else past the plan's base.
@@ -217,13 +220,11 @@ follow_run() {
   follow_ensure "$plan" && printf 'follow: the branch moved on; pid %s follows %s\n' "$DETACH_PID" "$FOLLOW_HEAD"
   return "$rc"
 }
-# The suite is a background job under job control: a process group of its own, which one TERM ends whole.
+# The suite is a background job under job control: a process group of its own, which lib/line.sh line_group_end ends
+# whole.
 _follow_end_run() {
-  local i=0
   [ -n "$_FOLLOW_RUN" ] || return 0
-  kill -TERM -- "-$_FOLLOW_RUN" 2>/dev/null
-  while kill -0 -- "-$_FOLLOW_RUN" 2>/dev/null && [ "$((i += 1))" -lt 30 ]; do sleep 0.1; done
-  kill -KILL -- "-$_FOLLOW_RUN" 2>/dev/null; _FOLLOW_RUN=""
+  line_group_end "$_FOLLOW_RUN"; _FOLLOW_RUN=""
 }
 _follow_drop() {
   _follow_end_run
@@ -436,7 +437,7 @@ follow_proven() {
 
 # follow_said <plan> <root> -> one line: the newest version, the newest proven one and the follower's state.
 follow_said() {
-  local h p s w a c
+  local h p s w a c q
   bionic_need run.sh plan_regression_clause || return 1
   h="$(line_head "$1" 2>/dev/null)" || h=""
   [ -n "$h" ] || { printf 'unverified: the working branch has no head\n'; return 0; }
@@ -451,7 +452,8 @@ follow_said() {
     *) w="the follower not started"
        if ! follow_waits "$1" "$a" "$2"; then :
        elif [ "$a" = end ]; then w="$w; $(plan_regression_clause end "$2") (regression: end, Step 0)"
-       else c="$(plan_regression_clause "$a" "$2")"; w="$w; ${c%%:*}: the whole run waits for a quiet queue, $FOLLOW_STANDING of $PLAN_REGRESSION_BACKSTOP versions standing (regression: $a, Step 0)"
+       else c="$(plan_regression_clause "$a" "$2")"; q="a quiet queue"; [ "$FOLLOW_QUEUE" != unread ] || q="$q, which could not be read"
+         w="$w; ${c%%:*}: the whole run waits for $q, $FOLLOW_STANDING of $PLAN_REGRESSION_BACKSTOP versions standing (regression: $a, Step 0)"
        fi ;;
   esac
   [ -n "$p" ] || p=none
