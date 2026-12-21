@@ -634,15 +634,26 @@ expect_eq "JG-3 at fix-cap: 1 the judged row T6 counts, so a second judged row i
 JG_VERBS="$(awk '/poker_verb_task_add\(\)/ { on = 1 } on && index($0, "die \"task-add refused") { s = $0
   while (match(s, /(anyway: |then |; or )[a-z][a-z-]* (\$|<|again)|session-poker\.sh [a-z][a-z-]*/)) { w = substr(s, RSTART, RLENGTH); sub(/^(anyway: |then |; or |session-poker\.sh )/, "", w); sub(/ .*$/, "", w); print w; s = substr(s, RSTART + RLENGTH) } }' \
   "${BIONIC_HOOKS_DIR}/poker/plan.sh" | sort -u | paste -sd, -)"
-expect_contains "JG-4a the refusals' verbs are read (finding-move, task-add and proof-add among them)" "finding-move,proof-add,task-add" "$JG_VERBS"
+expect_eq "JG-4a the refusals' verbs are read (finding-move, task-add and proof-add among them)" " finding-move proof-add task-add" \
+  "$(for v in finding-move proof-add task-add; do case ",$JG_VERBS," in (*",$v,"*) printf ' %s' "$v" ;; esac; done)"
 JG_UNKNOWN=""
 for JG_V in $(printf '%s' "$JG_VERBS" | tr ',' ' '); do poke "$RJG" "$JG_V"; case "$OUT" in *"unknown verb"*) JG_UNKNOWN="$JG_UNKNOWN $JG_V" ;; esac; done
 expect_eq "JG-4 …and each dispatches: none answers unknown verb" "" "${JG_UNKNOWN# }"
+# From a question's second full read on, an S3 finding opens no fix on the orchestrator's judgment.
+sed -i '' 's/^fix-cap: 1$/fix-cap: 9/' "$PJG"; JG_H2="$(s57_commit "$RJG" lib/j1.sh H2)"
+for JG_X in "$JG_H" "$JG_H2"; do sp_fact "$PJG" "proved: kind=review head=$JG_X at=2026-10-20T00:01:00Z evidence=record/wave-01-fixture/full-$JG_X.md question=structure reader=w-rev result=pass scope=whole"; done
+jg_add T8 2; poke "$RJG" task-add T8 --born "$JG_REC#2" --judged 'another'
+expect_eq "JG-5 structure read in full twice: a judged fix of its S3 finding is refused (exit 1), unborn, naming the reads" "1|0|1" \
+  "$RC|$(jg_born '|ev=born|row=T8|')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'read in full 2 times')"
+sed -i '' '/full-.*question=structure/s/question=structure/question=adversarial/' "$(plan_fixture_log "$PJG")"; seal_fixture "$PJG" "$(plan_fixture_log "$PJG")"
+poke "$RJG" task-add T8 --born "$JG_REC#2" --judged 'another'
+expect_eq "JG-5b …with those reads another question's, the same judged fix is born (exit 0)" "0|1" "$RC|$(jg_born '|ev=born|row=T8|')"
 POKE_BOUND="$JG_WAS"
 
 section "§CAUSE-GROWTH: the forecast refuses no row; a task-add after the approval states a cause, and start holds to one only a row the approved text lacks (AC-20.2, AC-20.3)"
 # fails-when: task-add compares the rows with fix-forecast: (CG-1); a plain task-add after the approval with no cause:
-# is born (CG-2); start holds a row the approved text has to a cause (CG-3), or births a row that text lacks with none (CG-4).
+# is born (CG-2); start holds a row the approved text has to a cause (CG-3), or births a row that text lacks with none (CG-4);
+# an own row's birth prints no line for the person with its task, cause and minutes (CG-1b).
 CG_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
 RCG="$(make_repo cause-growth)"
 ( cd "$RCG" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
@@ -660,6 +671,8 @@ ta_put "$PCG" '| T9 | 4 | build | Fix it. The defect is gone. · born: own | —
 poke "$RCG" task-add T9 --born own
 expect_eq "CG-1 AC-20.3 a row past the forecast of 0, under the cap, with its cause: task-add --born own exits 0 and the row is born" \
   "0|1" "$RC|$(cg_born T9)"
+expect_eq "CG-1b AC-7.1 …and it prints one line for the person naming the task, its cause and the minutes it adds" "1" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: task-add — for the person: own task T9, Fix it · cause: the defect · adds 30 minutes · ')"
 ta_put "$PCG" '| T7 | 4 | build | Add the row. It is added after the approval. | — | 30 | REQ-1 | lib/c.sh | — |'
 poke "$RCG" task-add T7
 expect_eq "CG-2 AC-20.2 a plain task-add after the approval, its section stating no cause, is refused naming cause: and nothing is born" \

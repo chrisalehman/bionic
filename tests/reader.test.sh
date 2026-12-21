@@ -784,14 +784,15 @@ RF_DIR="$RF/.bionic/docs/record/wave-01-fixture"; RFL="$(run_log "$PF")"; printf
 ( cd "$RF" && git worktree add -q -b wave/01-fixture "$RF/.worktrees/01-fixture" "$RF_B" ) >/dev/null 2>&1; new_roster "$RF"
 printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-aud agent_id=a-w-aud subagent_type=bionic:auditor \
   files=.bionic/docs/record/wave-01-fixture/ev-fail.md,.bionic/docs/record/wave-01-fixture/ev-pass.md,.bionic/docs/record/wave-01-fixture/ev-flag.md)" >> "$(roster_of "$RF")"
-rec() { printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: %s\nscope: piece\n\nwhat the reader found\n' "${RF_B:0:10}" "$2" "$3" > "$RF_DIR/$1"; }
+rec() { printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: %s\nscope: piece\n\nwhat the reader found\n' "${4:-${RF_B:0:10}}" "$2" "$3" > "$RF_DIR/$1"; }
 rec ev-fail.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C1)" fail
 RF_SUM="$(cksum < "$PF")"
 poke "$RF" proof-add review record/wave-01-fixture/ev-fail.md --question evidence --reader w-aud
 expect_eq "a registered proof leaves the plan byte for byte as it was and adds one proof event to the run's log" "$RF_SUM|1" \
   "$(cksum < "$PF")|$(/usr/bin/grep -c '^run/v1|ev=proof|kind=review|head=[0-9a-f]*|evidence=record/wave-01-fixture/ev-fail.md|question=evidence|' "$RFL")"
 expect_eq "a failing reading registered (exit 0) opens its waiver on the run's list at once" "0|waive:evidence" "$RC|$(reg "$RF" "$PF")"
-rec ev-pass.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C2)" pass
+# A second reading from the failed one's head reads the fixes alone, so the flag reading below is the second full read.
+RF_C1="$(git -C "$RF/.worktrees/01-fixture" rev-parse HEAD)"; rec ev-pass.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C2)" pass "$RF_C1"
 poke "$RF" proof-add review record/wave-01-fixture/ev-pass.md --question evidence --reader w-aud
 expect_eq "a passing reading of the question registered (exit 0) closes it, the closer named" "0||yes" "$RC|$(reg "$RF" "$PF")|$(al owed_lines "$PF" "$RF" \
   | /usr/bin/grep -q '|key=waive:evidence|state=closed|by=passing reading|' && echo yes)"
@@ -830,8 +831,8 @@ poke "$HR" amend w1 --files+ lib/z.sh --reason 'the brief missed lib/z.sh'; AM_R
 printf 'STANDDOWN\tw1\tmet\t0:0:0\n' > "$HR/.bionic/tmp/watch-$SID.owed"
 poke "$HR" answer STANDDOWN w1 --why 'kept for a second pass'; HO_RC="$RC"
 poke "$HR" extend w1 'more to read'
-expect_eq "an amend, a stand-down's answer and an extension each leave one hand event with the verb's reason (exits)" \
-  "0 0 0|amend:the brief missed lib/z.sh|extend:more to read|hold:kept for a second pass" \
+expect_eq "an amend leaves no hand event; a stand-down's answer and an extension each leave one with the verb's reason (exits)" \
+  "0 0 0||extend:more to read|hold:kept for a second pass" \
   "$AM_RC $HO_RC $RC|$(hw amend)|$(hw extend)|$(hw hold)"
 HPRED="9f1e2d3c-4b5a-6978-8899-aabbccddeeff"; roster_header > "$(roster_of "$HR" "$HPRED")"
 for n in a1 a2; do roster_row_fixture status=identified session="$HPRED" name="w-$n" agent_id="a$n" plan="$HP" >> "$(roster_of "$HR" "$HPRED")"; done
@@ -871,20 +872,15 @@ seal_fixture "$LP"
 ( cd "$LR2" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SPW" land "$LT" --by-hand --reason 'the queue could not be read' ) >/dev/null 2>&1; LH_RC=$?
 expect_eq "a by-hand landing is one published landing of the hand kind with its reason, answered by hands (exit)" \
   "0|hand|the queue could not be read" "$LH_RC|$(bash "$READER" "$LP" hands | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^(kind|why)=/) printf "|%s", substr($i, index($i, "=") + 1) }' | cut -c2-)"
-# fails-when: two amends of one row for one reason in one second count once, or the hand line leaves out what the amend changed.
+# fails-when: an amend leaves a hand line, or its grant leaves out what it added or its reason.
 H9R="$(make_repo hands9)"; H9P="$(s34_plan "$H9R" 4)"; new_roster "$H9R"
 s30_row "$H9R" "$(said "$H9R" w1)"
-export LOG_AT=2026-12-07T10:00:00Z
 poke "$H9R" amend w1 --files+ lib/a.sh --reason 'the brief missed a file'; H9A="$RC"
 poke "$H9R" amend w1 --files+ lib/b.sh --reason 'the brief missed a file'; H9B="$RC"
-unset LOG_AT
-H9L="$(bash "$READER" "$H9P" hands | /usr/bin/grep '|what=amend|')"
-H9S="$(printf '%s\n' "$H9L" | awk -F'|' '{ for (i = 2; i <= NF; i++) if (index($i, "at=") == 1) print substr($i, 4) }' | sort -u | wc -l | tr -d ' ')"
-H9T="$(grep -c '|ev=hand|what=amend|' "$(run_log "$H9P")")"
-expect_eq "(h9 meta) both amends exit 0 and both lines carry one pinned second, else the clock was not pinned" "0 0 1 2" "$H9A $H9B $H9S $H9T"
-expect_eq "(h9) hands total=2 amend=2, the log's two lines" "total=2 amend=2" \
-  "total=$(bash "$READER" "$H9P" hands | /usr/bin/grep -c '^run/v1|ev=hand|') amend=$(printf '%s\n' "$H9L" | /usr/bin/grep -c .)"
-expect_contains "(h9) each hand line names what its amend added" "|files=+lib/b.sh|" "$H9L"
+H9G="$(/usr/bin/grep '^run/v1|ev=ruling|.*|by=grant|' "$(run_log "$H9P")")"
+expect_eq "(h9 meta) both amends exit 0 and the log holds one grant for each, else the amends wrote nothing to read" "0 0 2" "$H9A $H9B $(printf '%s\n' "$H9G" | /usr/bin/grep -c .)"
+expect_eq "(h9) the hands read are none: a widening is no hand act" "0" "$(bash "$READER" "$H9P" hands | /usr/bin/grep -c '^run/v1|ev=hand|')"
+expect_contains "(h9) each grant names what its amend added and why" "|files=lib/b.sh|by=grant|text=granted: files lib/b.sh; why: the brief missed a file|" "$H9G"
 
 section "SESSION"
 # fails-when: a later bind counts a session again or replaces its first act.

@@ -167,7 +167,7 @@ RW1="$(ll_world)"
 ww_pub T1 hand 2026-10-20T10:00:00Z >> "$(ll_log "$RW1")"
 ww_seal "$RW1"
 expect_eq "WINDOW-1 a hand landing before the window reads by-hand=0" \
-  "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
+  "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW1" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 expect_contains "WINDOW-1a …and a window that opens before the landing counts it: the record is read, the window moved it" \
   "hand-holds: total=1 · acts=1 · by-hand=1 · " "$(ww_hh "$RW1" --since 2026-10-20T09:00:00Z --until 2026-10-20T13:00:00Z)"
@@ -198,25 +198,25 @@ n=0; for q in adversarial structure evidence; do n=$((n + 1)); t="$(echo 10:30 1
   ww_put "$RW2" "2026-10-20T$t:00Z" proof_finding_event "ref=record/wave-x/rev.md#$n" to=fixed row=T1 by="$GIT_AUTHOR_NAME"; done
 expect_eq "WINDOW-1c-0 precondition: the run's log holds the four regression proofs, six waivers (three of a question, three of a criterion) and three moves to fixed" "4/3/3/3" \
   "$(grep -c '|ev=proof|kind=regression|' "$(ll_log "$RW2")")/$(grep -c '|ev=waiver|question=' "$(ll_log "$RW2")")/$(grep -c '|ev=waiver|ac=' "$(ll_log "$RW2")")/$(grep -c '|ev=finding|.*|to=fixed|' "$(ll_log "$RW2")")"
-expect_eq "WINDOW-1c a wide window reads three of every kind, the adoptions placed by their events, the regressions past the first" \
-  "hand-holds: total=30 · acts=18 · by-hand=3 · stop-runs=3 · declines=0 · lifts=0 · amends=3 · holds=3 · extensions=3 · waivers=6 · second-regressions=3 · adoptions=3 · fixed=3 · needs-you=0 · unplaced=0" \
+expect_eq "WINDOW-1c a wide window reads three of every kind, the old log's amends in acts= only, the adoptions placed by their events, the regressions past the first" \
+  "hand-holds: total=27 · acts=18 · by-hand=3 · stop-runs=3 · declines=0 · lifts=0 · holds=3 · extensions=3 · waivers=6 · second-regressions=3 · adoptions=3 · fixed=3 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW2" --since 2026-10-20T08:00:00Z --until 2026-10-20T16:00:00Z)"
-WW_1D="hand-holds: total=10 · acts=6 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=1 · holds=1 · extensions=1 · waivers=2 · second-regressions=1 · adoptions=1 · fixed=1 · needs-you=0 · unplaced=0"
+WW_1D="hand-holds: total=9 · acts=6 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · holds=1 · extensions=1 · waivers=2 · second-regressions=1 · adoptions=1 · fixed=1 · needs-you=0 · unplaced=0"
 expect_eq "WINDOW-1d …and the window 11:00 to 13:00 reads one of each, every source filtered by its own time" \
   "$WW_1D" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 rm -f "$WW_RO"
 expect_eq "WINDOW-1e …and with the rosters gone, as a close leaves them, the line is the same: each of the four kinds is read from its event" \
   "$WW_1D" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 t=12:45; ww_hand amend w-a "widen the files" >> "$(ll_log "$RW2")"; ww_seal "$RW2"
-expect_eq "WINDOW-1f …and a second amend of one agent for one reason at another time is a second act" \
-  "$(printf '%s\n' "$WW_1D" | sed 's/total=10/total=11/; s/acts=6 /acts=7 /; s/amends=1 /amends=2 /')" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
+expect_eq "WINDOW-1f …and an old log's second amend of one agent for one reason at another time is a second act in acts=, and in no total" \
+  "$(printf '%s\n' "$WW_1D" | sed 's/acts=6 /acts=7 /')" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 
 RW5="$(ll_world)"
 printf 'run/v1|ev=hand|what=bypass|act=ran the gate by hand|by=fixture|why=the gate was down|at=2026-10-20T12:00:00Z\n' >> "$(ll_log "$RW5")"
 printf 'run/v1|ev=hand|what=end|why=stop the run|session=fixture|at=2026-10-20T12:10:00Z\n' >> "$(ll_log "$RW5")"
 ww_seal "$RW5"
 expect_eq "WINDOW-4 a bypass and an end in the window read by-hand=1 and stop-runs=1, and total=2" \
-  "hand-holds: total=2 · acts=2 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
+  "hand-holds: total=2 · acts=2 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW5" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 expect_contains "WINDOW-4a …and a window that closes before both reads neither" \
   "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · " "$(ww_hh "$RW5" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
@@ -260,7 +260,7 @@ ww_put "$RW6" 2026-10-20T12:30:00Z proof_finding_event "ref=record/wave-x/rev.md
 expect_eq "MOVED-0 precondition: the run's log holds the three moves and T2's one landing" "3|1" \
   "$(grep -c '|ev=finding|.*|to=fixed|' "$(ll_log "$RW6")")|$(grep -c '|ev=published|row=T2|' "$(ll_log "$RW6")")"
 expect_eq "MOVED-1 the move a minute after T2 landed counts, the one a minute before does not, the one naming a row never landed is unplaced" \
-  "hand-holds: total=1 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=1 · needs-you=0 · unplaced=1" \
+  "hand-holds: total=1 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=1 · needs-you=0 · unplaced=1" \
   "$(ww_hh "$RW6" --since 2026-10-20T09:00:00Z --until 2026-10-20T14:00:00Z)"
 RW7="$(ll_world)"
 ww_pub T2 queue 2026-10-20T12:00:00Z >> "$(ll_log "$RW7")"
