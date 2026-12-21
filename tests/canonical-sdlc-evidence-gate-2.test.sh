@@ -480,7 +480,7 @@ expect_eq "CR-1 AC-16.1 before the merge, start of a correction row is refused (
 expect_contains "CR-1b …naming the correction verb, the way before the merge" "session-poker.sh correction" "$OD_OUT"
 od_git checkout -q main; od_git merge -q --no-ff -m 'merge the release' wave/01-fixture; CR_M="$(od_git rev-parse HEAD)"; od_git checkout -q wave/01-fixture
 od_poke start T6
-CR_T="$OD/.worktrees/01-T6"
+CR_T="$OD/.worktrees/99-01-T6"
 expect_eq "CR-2 AC-16.1 once merged, start exits 0 and the row's tree stands at the merge commit M, not the working head W" \
   "0|$CR_M|yes" "$OD_RC|$(git -C "$CR_T" rev-parse HEAD 2>/dev/null)|$([ "$CR_M" != "$CR_W" ] && echo yes)"
 printf 'run/v1|ev=dispatch|row=T6|name=T6|at=2026-10-04T03:00:00Z\n' >> "$OD_LOG"; seal_fixture "$OD_PLAN" "$OD_LOG"
@@ -495,6 +495,6 @@ expect_absent "CR-4b …and Step 8's trees does not name the correction's tree" 
 sed -i.k 's/^| T6 | 8 | correction |/| T6 | 8 | build |/' "$OD_PLAN"; rm -f "$OD_PLAN.k"; seal_fixture "$OD_PLAN" "$OD_LOG"
 cr_wall "$OD"
 expect_contains "CR-4c …while the same tree of a build row is named as standing (the extractor CR-4b reads)" \
-  "owed at 15: Step 8's trees: .worktrees/01-T6 still stands" "$CR_SAID"
+  "owed at 15: Step 8's trees: .worktrees/99-01-T6 still stands" "$CR_SAID"
 
 finish
