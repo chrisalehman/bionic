@@ -39,7 +39,6 @@ deploy_target: n/a
 cleanup_on_finish: false
 use_worktree: false
 walk: exempt
-design-interview: false
 working-branch: wave/01-walk
 integration-branch: main
 base-sha: $BASE
