@@ -593,7 +593,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   raise_lines() {
     local was
     bionic_need plan-read.sh allowance_value && was="$(allowance_value "$PV_PLAN" "$AP_RAISE")" || was="$?"
-    case "${was#* }" in raised|approved) ;; 2)
+    case "${was#* }" in raised|approved|rule) ;; 2)
       die "REFUSED — $(budget_unkept "$PV_PLAN" "no allowance is read" "nothing was appended") Fix: $BUDGET_WAY_BACK"
       exit 1 ;; *)
       die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
@@ -605,7 +605,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     approval_who
     allowance_raise "$PV_PLAN" "$AP_RAISE" "${was%% *}" "$AP_NUM" "$AP_ADDS" "$AP_WHO" "approve raise $AP_RAISE --to $AP_NUM" \
       || poker_unwritten "the raise of $AP_RAISE in the run's log of $PV_PLAN (make the record directory beside the plan writable)" "approve raise $AP_RAISE --to $AP_NUM --adds $AP_ADDS"
-    case "$AP_RAISE" in overrun-?*) proof_owed close "budget:${AP_RAISE#overrun-}" "raise $AP_RAISE" ;; esac
+    case "$AP_RAISE" in overrun-?*) proof_owed close "budget:${AP_RAISE#overrun-}" "raise $AP_RAISE" ;; passes) proof_owed close budget:passes "raise passes" ;; esac
     say "approve raise — $AP_RAISE: ${was%% *} to $AP_NUM, raised by $AP_WHO, appended to the run's log of $PV_PLAN."
     exit 0
   }
@@ -1185,7 +1185,7 @@ PF_PAIRS_LIST
       PF_FROMH="$(git -C "$PV_REPO" rev-parse --verify -q "$PF_FROM^{commit}" 2>/dev/null)" || PF_FROMH="$PF_FROM"
       units_full_reads "$PV_PLAN" "$PF_QUESTION" "$PF_FROMH" "$PF_HEAD" || poker_fold_unread "proof-add with the same arguments"
       if [ -n "$UNITS_FULL_NEW" ] && [ "$UNITS_FULL" -gt "$UNITS_FULL_CAP" ]; then
-        die "REFUSED — $(clean "$PF_REL") would have $PF_QUESTION read in full $UNITS_FULL times, past the $UNITS_FULL_CAP it is given: past two, a question is read over its fixes alone, from the head of an earlier reading of it (brief draws that range). A further full reading is the person's grant: diagnose another-pass $PF_QUESTION …, then proof-add again. The plan is unchanged."
+        die "REFUSED — $(clean "$PF_REL") would have $PF_QUESTION read in full $UNITS_FULL times, past the $UNITS_FULL_CAP it is given: past two, a question is read over its fixes alone, from the head of an earlier reading of it (brief draws that range). A further full reading is the person's grant of passes: approve raise passes --to <n> --adds <minutes>, then proof-add again. The plan is unchanged."
         exit 1
       fi
     fi
@@ -1258,12 +1258,13 @@ PF_PAIRS_LIST
       if units_dispatch_back "$PV_PLAN" "$_pf_id" "$_pf_nm"; then PF_BACK="${PF_BACK:+$PF_BACK }$_pf_id"
       else say "proof-add — $_pf_id still reads running: its launch as $_pf_nm could not be taken back in the run's log; once $_pf_nm is stopped, bash ${HOOK_DIR}/stop-orders.sh stopped $_pf_nm takes it back."; fi
     done
-    # A failing reading opens the waive ask, past the cap its round at the cap; the judge's covered closes it.
+    # A failing reading opens its question's waive ask, and past the passes the review's passes ask; the judge's covered
+    # closes the waive ask.
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT" in
-        fail) if units_loop_stop "$PV_PLAN" "$PF_QUESTION"; then poker_loop_ask "$PV_PLAN" "$PV_REPO"
-              else proof_owed open --answers waive "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
-                "proof-add: the $PF_QUESTION review $PF_REL failed at ${PF_HEAD:0:12}: fix it, or waive $PF_QUESTION"; fi ;;
+        fail) proof_owed open --answers waive "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
+                "proof-add: the $PF_QUESTION review $PF_REL failed at ${PF_HEAD:0:12}: fix it, or waive $PF_QUESTION"
+              ! units_loop_stop "$PV_PLAN" "$PF_QUESTION" || poker_loop_ask "$PV_PLAN" "$PV_REPO" ;;
         *) _pf_js=""
            if bionic_need proof.sh facts_state && _pf_wh="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; then
              _pf_js="$(facts_state "$PV_PLAN" "$_pf_wh" 2>/dev/null)"; [ $? -ne 2 ] || _pf_js=""
@@ -1369,6 +1370,13 @@ PF_PAIRS_LIST
       say "waive — question=$_wv_q head=$WV_HEAD by $WV_WHO: written to the run's log."
     done
     [ "$WV_Q" != all ] || poker_owed_close "$PV_REPO" waive:all "waive"
+    # The passes ask covers every question, so it closes once no question past its passes stands unwaived; the log
+    # read here does not yet hold the waivers just written.
+    for _wv_q in $PROOF_QUESTIONS; do
+      case " $WV_QS " in *" $_wv_q "*) continue ;; esac
+      ! units_loop_stop "$PV_PLAN" "$_wv_q" || [ -n "$UNITS_LOOP_WAIVED" ] || exit 0
+    done
+    poker_owed_close "$PV_REPO" budget:passes "waive"
     exit 0
   }
 

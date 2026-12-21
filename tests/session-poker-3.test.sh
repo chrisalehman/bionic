@@ -1551,8 +1551,8 @@ expect_eq "TR-2 a third full reading, from the base to C3, is refused (exit 1), 
 expect_contains "TR-2b …naming the count and the grant that admits it" "read in full 3 times" "$OUT"
 tr_read 4 "$TR_C2" "$TR_C3"
 expect_eq "TR-3 a reading from C2, the second reading's head, to C3 is a confirming read and registers (exit 0)" "0|1" "$RC|$(tr_proofs 4)"
-printf 'run/v1|ev=ask|key=waive:adversarial|reply=diagnose|by=person|at=2026-11-02T00:09:00Z\n' >> "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
+printf 'run/v1|ev=raise|allowance=passes|from=0|to=1|by=person|said=approve raise passes --to 1|adds=10|at=2026-11-02T00:09:00Z\n' >> "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
 tr_read 3 "$TR_B" "$TR_C3"
-expect_eq "TR-4 with the person's grant of another pass, the third full reading registers (exit 0)" "0|1" "$RC|$(tr_proofs 3)"
+expect_eq "TR-4 with the person's grant of one pass, approve raise passes --to 1, the third full reading registers (exit 0)" "0|1" "$RC|$(tr_proofs 3)"
 
 finish

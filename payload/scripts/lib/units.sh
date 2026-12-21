@@ -241,35 +241,31 @@ units_diagnosis() {
   UNITS_DIAG="$got"
 }
 
-# The failed passes of the loop one question takes before its next pass or its waiver is the person's. A pass of the
-# loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+# A pass of the loop is a diagnosis. Each question takes three, and every question as many more as the person's one
+# grant, the allowance passes, holds; past them its next pass or its waiver is the person's.
 UNITS_LOOP_PASSES=3
 # units_loop_stop <plan> <record|question> -> 0 when the passes are full (UNITS_LOOP_FULL) and the newest failed
-# confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*.
+# confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*;
+# UNITS_LOOP_WAIVED yes when a waiver of the question is newer than its last failed reading.
 units_loop_stop() {
-  local q g
-  UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""
+  local q
+  UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""; UNITS_LOOP_WAIVED=""
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
-  bionic_need reader.sh reader_events || return 2
+  bionic_need reader.sh reader_events && bionic_need plan-read.sh allowance_value || return 2
   q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
   [ -n "$q" ] || return 1
+  UNITS_LOOP_WAIVED="$(reader_events "$1")" || return 2
+  UNITS_LOOP_WAIVED="$(printf '%s\n' "$UNITS_LOOP_WAIVED" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("question") != q { next }
+    line_kv("ev") == "waiver" { w = "yes" } line_kv("ev") == "proof" && line_kv("result") == "fail" { w = "" } END { print w }')"
   units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
   UNITS_LOOP="$(set -o pipefail; diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
   [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
-  g="$(units_passes_granted "$1" "$q")" || return 2
-  UNITS_LOOP_CAP=$(( UNITS_LOOP_PASSES + g ))
+  allowance_value "$1" passes >/dev/null || return 2
+  UNITS_LOOP_CAP=$(( UNITS_LOOP_PASSES + ALLOWANCE_N ))
   [ "$UNITS_LOOP_N" -ge "$UNITS_LOOP_CAP" ] || return 1
   UNITS_LOOP_FULL=yes
   [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]
-}
-
-# units_passes_granted <plan> <question> -> the further passes the person granted the question. 2 unread.
-units_passes_granted() {
-  local g
-  bionic_need reader.sh reader_events && g="$(reader_events "$1")" || return 2
-  printf '%s\n' "$g" | awk -F'|' -v k="waive:$2" "$_LINE_FIELDS_AWK"'
-    line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }'
 }
 
 # A question is read in full twice, then over its fixes alone: a reading from the head of an earlier reading of the
@@ -291,8 +287,8 @@ units_full_reads() {
       if (f != "" && full(f) && !(h in C)) { c++; new = "yes" }
       print q "\t" c + 0 "\t" new }')" || return 2
   IFS=$'\t' read -r UNITS_FULL_Q UNITS_FULL UNITS_FULL_NEW <<< "$got"
-  got="$(units_passes_granted "$1" "$UNITS_FULL_Q")" || return 2
-  UNITS_FULL_CAP=$(( UNITS_FULL_READS + got ))
+  bionic_need plan-read.sh allowance_value && allowance_value "$1" passes >/dev/null || return 2
+  UNITS_FULL_CAP=$(( UNITS_FULL_READS + ALLOWANCE_N ))
 }
 
 units_section_sum() {
