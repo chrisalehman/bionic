@@ -767,4 +767,36 @@ expect_eq "PV-12 …a green timed run at it: release is not refused on the versi
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
 fc_reset; fc_unpage
 
+section "§NUMBERS-AS-PRINTED: the release's numbers are printed by release-approval and the step-8 page says to show them as printed (REQ-29 AC-29.2)"
+# fails-when: the page lets the agent restate the release's numbers, or names one release-approval stops printing.
+NA_PAGES="skills/canonical-sdlc/steps/8.md agents-src/templates/skills/canonical-sdlc/steps/8.md.tmpl"
+na_said() {  # <page> -> the page's paragraph that names release-approval, one line
+  awk 'index($0, "`session-poker.sh release-approval`") { print; exit }' "$BIONIC_HOOKS_DIR/../$1" 2>/dev/null
+}
+# Each number the page names, and the line of the print that carries it.
+NA_NUMBERS="tasks landed	 of [0-9]+ tasks landed
+criteria proved	 of [0-9]+ criteri(on|a) proved
+findings	^Findings — "
+na_numbers() {  # <page paragraph> <print> -> per number, whether the page names it and the print carries it
+  local n re
+  while IFS=$'\t' read -r n re; do
+    printf '%s:%s:%s ' "$n" "$(fc_has "$1" "$n" | sed 's/^$/no/')" "$(printf '%s\n' "$2" | /usr/bin/grep -cE -- "$re")"
+  done <<< "$NA_NUMBERS"
+}
+fc_plan "$FC_GOOD"; fc_page --preview; NA_OUT="$FC_OUT"
+NA_WANT="tasks landed:yes:1 criteria proved:yes:1 findings:yes:1 "
+for pg in $NA_PAGES; do
+  NA_SAID="$(na_said "$pg")"
+  expect_eq "NA-1 $pg says release-approval prints the release's numbers and they are shown as it printed them, unaltered" "yes|yes" \
+    "$(fc_has "$NA_SAID" 'release-approval')|$(fc_has "$NA_SAID" 'as it printed them, unaltered')"
+  expect_eq "NA-2 …each number it names, release-approval prints over a run" "0|$NA_WANT" "$FC_RC|$(na_numbers "$NA_SAID" "$NA_OUT")"
+done
+NA_M="$TMPROOT/na-mut"; fc_copy "$NA_M"
+sed "s/ · %d of %d tasks landed' \"\$RL_TDONE\" \"\$RL_TOTAL\"/' /" "$BIONIC_HOOKS_DIR/../payload/scripts/card.sh" > "$NA_M/payload/scripts/card.sh"
+NA_MOUT="$( ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$NA_M/hooks/session-poker.sh" release-approval --preview "$PFC" ) 2>/dev/null)"
+expect_eq "NA-3 with the count of tasks landed planted out of a copy, its print still draws and the number the page names is missing from it" \
+  "1|yes|tasks landed:yes:0 criteria proved:yes:1 findings:yes:1 " \
+  "$(cmp -s "$BIONIC_HOOKS_DIR/../payload/scripts/card.sh" "$NA_M/payload/scripts/card.sh" && echo 0 || echo 1)|$(fc_has "$NA_MOUT" 'Release approval · ')|$(na_numbers "$(na_said skills/canonical-sdlc/steps/8.md)" "$NA_MOUT")"
+fc_reset; fc_unpage
+
 finish
