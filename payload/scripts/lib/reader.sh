@@ -902,6 +902,29 @@ reader_instruct_lines() {  # <plan> -> `instruction: I<n> — <words>` each, as 
   reader_q_instructions "$1" | awk -F'|' "$_READER_AWK"'{ print "instruction: " line_kv("id") " — " line_kv("said") }'
 }
 
+# A row is ordered when words of the person's that the log holds name it: a standing instruction given it as its home
+# (`instruct dispose I<n> mechanism <row>`), or a decision they ruled that it waits on, by the plan's `approval:D<n>` or
+# by the put that holds it. The orchestrator's own ruling is no word of theirs, and a later put of the decision reopens it.
+reader_question ordered list reader_q_ordered
+reader_q_ordered() {  # <plan> -> `<commit><TAB><row>` per landing of a row the person ordered
+  { plan_read_waits "$1" 2>/dev/null; printf '\034\n'; reader_facts "$1"; } | awk -F'|' "$_READER_AWK"'
+    $0 == "\034" { facts = 1; next }
+    !facts { split($0, w, "\t"); if (w[2] == "wait" && w[3] ~ /^approval:D[0-9]+$/) waits[w[1], substr(w[3], 10)] = 1; next }
+    ev() == "instruct" { i = line_kv("id"); a = line_kv("act")
+      if (a == "given") given[i] = 1
+      else if (a == "lifted") delete given[i]
+      else if (a == "disposed" && line_kv("to") == "mechanism") home[i] = line_kv("ref") }
+    ev() == "decision" { d = line_kv("d"); v = line_kv("verb")
+      if (v == "put") { held[d] = " " line_kv("holds") " "; ruled[d] = 0 }
+      else ruled[d] = (v == "ruled" && line_kv("by") != "orchestrator") }
+    ev() == "published" && line_kv("commit") != "" && line_kv("row") != "" { lc[++n] = line_kv("commit"); lr[n] = line_kv("row") }
+    END {
+      for (i in given) if (i in home) ord[home[i]] = 1
+      for (d in ruled) if (ruled[d]) { for (k = 1; k <= n; k++) if (((lr[k], d) in waits) || index(held[d], " " lr[k] " ")) ord[lr[k]] = 1 }
+      for (k = 1; k <= n; k++) if (lr[k] in ord) print lc[k] "\t" lr[k]
+    }'
+}
+
 reader_question hands list reader_q_hands
 reader_q_hands() {  # <plan> -> each hand event and hand landing
   reader_facts "$1" | awk -F'|' "$_READER_AWK"'
@@ -1024,6 +1047,83 @@ reader_q_cell() {  # <plan> <criterion> -> state= and by=; 1 not in the plan
   printf '%s\n' "$all" | awk -F'\037' -v c="$2" '
     $1 == c { print "state=" $2; if ($3 != "") print "by=" $3; f = 1; exit }
     END { exit !f }'
+}
+
+# A step's facts, one `key: value` a line in the document's own words: no column padded, no line folded or cut. The
+# document is the one the step's approval sums (lib/plan.sh `plan_step_document`); a setting says where it comes from.
+reader_question facts list reader_q_facts
+reader_q_facts() {  # <plan> <step0|step1|step2|step3> -> the facts; 2 a usage, or a document its parse refuses
+  local n="${2#step}" doc
+  case "${2:-}:$#" in step[0-3]:2) ;; *) printf 'reader: usage: reader <plan> facts step0|step1|step2|step3\n' >&2; return 2 ;; esac
+  bionic_need run.sh rigor_print && bionic_need plan.sh plan_step_document && bionic_need units.sh units_rows && bionic_need roots.sh archive_root || return 2
+  doc="$(plan_step_document "$1" "$n")"
+  [ "$n" = 0 ] || plan_read_doc "$2" "$doc" || { printf 'reader: facts %s refused — %s: %s\n' "$2" "$doc" "$WCARD_ERR" >&2; return 2; }
+  printf 'document: %s\ngoal: %s\n' "$doc" "$(plan_goal_paragraph "$doc")"
+  "_reader_facts$n" "$1" "$doc"
+}
+_reader_fact_default() {  # <plan> <key> <value> <source> -> its line when the plan's header does not set <key>
+  [ -n "$(plan_frontmatter_get "$1" "$2")" ] || printf '%s: %s\n' "$2" "${3:-not declared}${3:+ · $4}"
+}
+_reader_facts0() {  # <plan>
+  local root lvl k d v f m e mp
+  plan_read_header "$1" | while IFS= read -r v; do printf '%s: %s · from the plan\n' "${v%%=*}" "${v#*=}"; done
+  lvl="$(rigor_level "$(plan_frontmatter_get "$1" rigor)" 2>/dev/null)"
+  _reader_fact_default "$1" review-cadence "${lvl:+$REVIEW_CADENCE_DEFAULT}" "from the rigor"
+  _reader_fact_default "$1" fix-policy "${lvl:+$FIX_POLICY_DEFAULT}" "from the rigor"
+  _reader_fact_default "$1" regression "$(scale_cell "$(plan_frontmatter_get "$1" scale)" regression 2>/dev/null)" "from the scale"
+  root="$(plan_read_root "$1")"
+  if [ -n "$root" ]; then
+    printf 'project: %s\ndocs: %s\n' "$root" "$(docs_root "$root")"
+    v="$(config_value "$root" archive-root "")"
+    _reader_fact_default "$1" archive-root "$(archive_root "$root")" "$([ -n "$v" ] && echo from config.yaml || echo by default)"
+    for k in permission-answers:on permission-screen:off; do
+      d="${k#*:}"; k="${k%:*}"; v="$(config_value "$root" "$k" "")"
+      printf '%s: %s\n' "$k" "${v:-$d} · $([ -n "$v" ] && echo from config.yaml || echo by default)"
+    done
+  fi
+  ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: declared'
+  mp="$(plan_frontmatter_get "$1" model_plan)"; mp=";${mp//[[:space:]]/}"
+  for f in "$_READER_LIB_DIR"/../../agents/*.md; do
+    k="${f##*/}"; k="${k%.md}"
+    case "$mp" in *";$k="*) continue ;; esac
+    [ -f "$f" ] || continue
+    m="$(awk '/^model:/ { print $2; exit }' "$f")"; e="$(awk '/^effort:/ { print $2; exit }' "$f")"
+    printf 'model %s: %s · from the role file\n' "$k" "${m:-unknown}${e:+-$e}"
+  done
+}
+_reader_facts1() {  # <plan> <requirements>
+  local cont
+  printf '%s\n' ${WCARD_RROW[@]+"${WCARD_RROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " criteria: " $3 }'
+  printf 'not doing: %s\n' ${WCARD_ND[@]+"${WCARD_ND[@]}"} | /usr/bin/grep -v '^not doing: $'
+  cont="$(plan_read_inherit_from "$2")"
+  plan_read_inherited "$2" | awk -F'\t' '$1 == "dropped" { d++; next } $1 == "unknown" { u = u "inherited disposal naming none: " $2 "\n"; next }
+    $1 != "" { n++ } $1 == "adopted" { a++ } $1 == "again" { c++ } $1 == "closed" { k++ }
+    END { printf "inherited: %d\ninherited adopted: %d\ninherited again: %d\ninherited closed: %d\n%s", n, a, c, k, u; if (d) print "debt lines dropped: " d }'
+  [ -z "$cont" ] || printf 'inherited from: %s\n' "${cont#"$(plan_read_root "$2")"/}"
+}
+_reader_facts2() {  # <plan> <spec>
+  [ -z "$WCARD_DESIGN" ] || printf 'design: %s\n' "$WCARD_DESIGN"
+  printf '%s\n' ${WCARD_DROW[@]+"${WCARD_DROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " serves: " $3 }'
+  printf '%s\n' ${WCARD_EROW[@]+"${WCARD_EROW[@]}"} | awk -F'\t' 'NF { r = ($1 == "total") ? "all" : $1; split($3, c, "/")
+    print r " test types: static " $4 " · unit " $5 " · hermetic " $6 " · live " $7 " · human " $8
+    print r " covered by an existing test: " c[1] " of " c[2] " criteria" }'
+}
+_reader_facts3() {  # <plan>
+  local p="$1" rows ceil k v
+  rows="$(units_rows "$1" 2>/dev/null)"
+  printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 ": " $4 " · step " $2 " · kind " $3 " · waits on " $6 " · size " $7 " · serves " $8 }'
+  ceil="$WCARD_WRITERS"; case "$ceil" in ''|*[!0-9]*|0) ceil="$(printf '%s\n' "$rows" | /usr/bin/grep -c .)" ;; esac
+  v="$(units_plan_chain "$1" "$ceil" "$rows" "$(units_edges "$1" 2>/dev/null)")" || printf 'longest chain: not computed: %s\n' "${v#units_width: }"
+  printf '%s\n' "$v" | awk -F'\t' '$1 == "chain" { c = $2; gsub(/,/, ", ", c); print "longest chain: " (c == "" ? "no open task" : c " · " $3 " min") }
+    $1 == "total" { print "work in all: " $2 " min" } $1 == "width" { print "peak width: " $2 } $1 == "mean" { print "mean width: " $2 }'
+  for k in code: tests:tests- tools:tools-; do
+    set -- $(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $4 }' | plan_size_sum "${k#*:}")
+    printf 'size %s: adds %s · removes %s · net %s · %s of %s rows state a size\n' "${k%:*}" "$1" "$2" "$(( $1 - $2 ))" "$3" "$4"
+  done
+  v="$(plan_size_room "$p")"; printf 'size room: %s\n' "${v%% *}"
+  v="$(plan_regression_at "$p")"; printf 'matrix rows: %s\nregression: %s\nwalk: %s\n' "$WCARD_MROWS" "${v:-not declared}" "${WCARD_WALK:-not declared}"
+  rigor_print "$WCARD_RIGOR" 2>/dev/null || printf 'review rigor: %s\n' "${WCARD_RIGOR:-not declared}"
+  printf 'fix-forecast: %s\n' "$(units_fix_forecast "$p" || echo not stated)"
 }
 
 # reader_cells <plan> [head] [flag head] -> per criterion, in order:

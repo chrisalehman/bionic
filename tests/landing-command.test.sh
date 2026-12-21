@@ -11,9 +11,11 @@
 #   §OTHER-RUNNER the kept python project, tested by python3 -m unittest: a break no task names is returned.
 #   §RECORD       the published line holds command= and the log's path, apart from suites=.
 #   §NO-WHOLE-RUN the command asks the gate as a landing, never as a whole run.
+#   §FIRST-FAIL   a command is ended at the first line its output matches `landing-fail:`, its group gone and its gate
+#                 request ended, and the return names that line.
 #   §ONE-COMMAND  the landing runs the setting's command and its log names it; the brief names no command.
 #   §MANUAL       the rendered pages say the release check runs the last release's code and the declared command runs
-#                 the landing's own, as text.
+#                 the landing's own, and that the command is ended at its first failure line, as text.
 #
 # FIXTURE FIDELITY: the model world of tests/lib/landing-world.sh, with the real ready, check and hand landing; only the
 # command is planted, a recording script outside every checkout. §OTHER-RUNNER copies the kept tests/walk/py-project and
@@ -63,9 +65,9 @@ lc_hand() {  # <world> <row> -> LL_OUT, LL_RC
   [ -z "${LL_MUTANT:-}" ] || ll_mutant_bites
   LL_OUT="$( cd "$1" && env -u CLAUDECODE bash "$LC_HAND" "$REPO/payload/scripts/lib" "$1/.worktrees/$2" 'by hand' 2>&1 )"; LL_RC=$?
 }
-lc_drive() {  # <world> <row> <name> -> LL_OUT, LL_RC: ready under LL_MUTANT, waited
+lc_drive() {  # <world> <row> <name> [<tenths>] -> LL_OUT, LL_RC, LC_CUT yes when ended at <tenths>: ready under LL_MUTANT
   ll_drive "$1" "$2" "$WORLD_ROOT/$3.out-drive"; local bg=$!
-  ll_wait_file "$WORLD_ROOT/$3.out-drive.rc" 1200 || ll_kill_bg "$bg" "$1"
+  LC_CUT=no; ll_wait_file "$WORLD_ROOT/$3.out-drive.rc" "${4:-1200}" || { LC_CUT=yes; ll_kill_bg "$bg" "$1"; }
   LL_OUT="$(cat "$WORLD_ROOT/$3.out-drive" 2>/dev/null)"; LL_RC="$(cat "$WORLD_ROOT/$3.out-drive.rc" 2>/dev/null)"
 }
 
@@ -88,10 +90,10 @@ expect_eq "(g1) the command ran once, BIONIC_LANDING_BASE the working head, BION
   "1|$HG|$KG" "$(lc_n given)|$(ll_field "$(lc_runs given)" base)|$(ll_field "$(lc_runs given)" head)"
 expect_eq "(g2) …the base the candidate's first parent, not the tree's branch point" "$(git -C "$RG" rev-parse "$KG^1")|no" \
   "$(ll_field "$(lc_runs given)" base)|$([ "$(ll_field "$(lc_runs given)" base)" = "$BPG" ] && echo yes || echo no)"
-anchor fn payload/scripts/lib/line.sh 'BIONIC_LANDING_BASE="$cbase"' _line_command \
+anchor fn payload/scripts/lib/line.sh 'BIONIC_LANDING_BASE="$cbase"' _line_command_run \
   'BIONIC_LANDING_BASE="$(git -C "$t" merge-base "$cand^1" "$cand^2")"'
 RGM="$(lc_given given-m)"; BPGM="$(git -C "$RGM/.worktrees/T1" merge-base HEAD wave/x)"
-LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command lc_drive "$RGM" T1 given-m
+LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command_run lc_drive "$RGM" T1 given-m
 expect_eq "(g1m) MUTANT the base is the branch point: the command is handed that, so (g1) can fail" "$BPGM" \
   "$(ll_field "$(lc_runs given-m)" base)"
 
@@ -141,7 +143,7 @@ lc_hand "$RRH" T2
 expect_eq "(rf5) by hand: refused, the head unmoved, the return the command's" "2|$HRH|command" \
   "$LL_RC|$(ll_head "$RRH")|$(ll_field "$(ll_ev "$RRH" returned | tail -1)" why)"
 expect_contains "(rf5) …naming the command and exit 3" "exit 3 — $(lc_rec refuses-h 3)" "$LL_OUT"
-anchor fn payload/scripts/lib/line.sh '[ "$rc" -ne 0 ] || return 0' _line_command 'return 0'
+anchor fn payload/scripts/lib/line.sh '[ "$rc" -ne 0 ] || [ -n "$f" ] || return 0' _line_command 'return 0'
 RRM="$(lc_world "$(lc_rec refuses-m 3)")"; lc_change "$RRM" T1 "T1's f"
 LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command lc_drive "$RRM" T1 refuses-m
 expect_eq "(rf1m) MUTANT the exit is not read: the command fails and T1 publishes, so (rf1) can fail" "1|1" \
@@ -168,10 +170,10 @@ ROL="$(ll_field "$(ll_ev "$RO" returned | tail -1)" log)"
 expect_eq "(o1) T1's candidate is built and names no suite, yet it is returned for the command; nothing published" \
   "T1||command|$HO|0" \
   "$(ll_field "$(ll_ev "$RO" candidate | tail -1)" row)|$(ll_field "$(ll_ev "$RO" candidate | tail -1)" suites)|$(ll_field "$(ll_ev "$RO" returned | tail -1)" why)|$(ll_head "$RO")|$(ll_ev "$RO" published | grep -c . || :)"
-expect_contains "(o2) …its log holds unittest's failure" "FAILED (failures=" "$(cat "$ROL" 2>/dev/null)"
-anchor fn payload/scripts/lib/line.sh '_bionic_suite_env "$id" "$t"' _line_command '_bionic_suite_env "$id" "$root"'
+expect_contains "(o2) …its log holds unittest's failure" "FAIL: test_" "$(cat "$ROL" 2>/dev/null)"
+anchor fn payload/scripts/lib/line.sh '_bionic_suite_env "$id" "$t"' _line_command_run '_bionic_suite_env "$id" "$root"'
 ROM="$(lc_py)"
-LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command lc_drive "$ROM" T1 other-m
+LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command_run lc_drive "$ROM" T1 other-m
 expect_eq "(o1m) MUTANT the command runs in the main checkout, where add() is whole: T1 lands, so (o1) can fail" "1" \
   "$(ll_ev "$ROM" published | grep -c . || :)"
 
@@ -223,6 +225,61 @@ ll_verb "$RN" T1
 expect_eq "(on2) …the command the landing ran is that command, and its log names it" "$(lc_rec one)|yes" \
   "bash $LC_REC $(ll_field "$(lc_runs one)" args)|$(/usr/bin/grep -qxF "command: $(lc_rec one)" "$(ll_field "$(ll_ev "$RN" published)" command-log)" 2>/dev/null && echo yes)"
 
+section "§FIRST-FAIL: a command is ended at its first failure line, gives back its place and names that line (AC-24.1, AC-24.2)"
+# fails-when: the command runs on past its first failure line, its group outlives the landing, its gate request stays
+# open, or the return names only the exit code.
+# The planted command starts a long sleep in its own process group, writes both pids and its start, prints a failure
+# line, and waits; left alone it exits 1 after the sleep.
+LC_FAIL="$WORLD_ROOT/lc-fail.sh"
+cat > "$LC_FAIL" <<'FL'
+#!/bin/bash
+# <pid file> <seconds>
+sleep "$2" & printf '%s %s %s\n' "$$" "$!" "$(date +%s)" > "$1"
+printf 'ok: (x0) before\nFAIL: (x1) planted\n'
+wait
+exit 1
+FL
+lc_fail() { printf 'bash %s %s/%s.pid %s' "$LC_FAIL" "$WORLD_ROOT" "$1" "$2"; }   # <name> <seconds> -> the command
+lc_pid() { awk -v n="$2" '{ print $n }' "$WORLD_ROOT/$1.pid" 2>/dev/null; }    # <name> <1 its pid | 2 the sleep's | 3 its start>
+lc_ended() {  # <command> -> the ended= of its gate request
+  /usr/bin/grep -lxF "key=$(line_cmd_key "$1")" "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | xargs sed -n 's/^ended=//p' 2>/dev/null
+}
+lc_gone() { if kill -0 "$1" 2>/dev/null; then echo live; else echo gone; fi; }
+RF="$(lc_world "$(lc_fail first 600)")"; HF="$(ll_head "$RF")"; lc_change "$RF" T1 "T1's f"
+lc_drive "$RF" T1 first 300; TF="$(date +%s)"
+RFE="$(ll_ev "$RF" returned | tail -1)"
+expect_eq "(ff0-pre) the command started: its pid, its sleep's pid and its start are written" "yes" \
+  "$([ -n "$(lc_pid first 1)" ] && [ -n "$(lc_pid first 2)" ] && [ -n "$(lc_pid first 3)" ] && echo yes)"
+expect_eq "(ff1) the row is returned for the command within 10 seconds of its start, the head unmoved, nothing published" \
+  "command|yes|$HF|0" \
+  "$(ll_field "$RFE" why)|$([ "$((TF - $(lc_pid first 3)))" -le 10 ] && echo yes)|$(ll_head "$RF")|$(ll_ev "$RF" published | grep -c . || :)"
+expect_eq "(ff2) …the command and the sleep it started are gone, though the test's own bound did not end them" "gone|gone|no" \
+  "$(lc_gone "$(lc_pid first 1)")|$(lc_gone "$(lc_pid first 2)")|$LC_CUT"
+expect_eq "(ff3) …its gate request is one and reads ended" "1|yes" \
+  "$(/usr/bin/grep -lxF "key=$(line_cmd_key "$(lc_fail first 600)")" "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | grep -c . || :)|$([ -n "$(lc_ended "$(lc_fail first 600)")" ] && echo yes)"
+expect_contains "(ff4) the returned line names the failure line where the command was stopped" \
+  "COMMAND T1 stopped at its first failure: FAIL: (x1) planted — $(lc_fail first 600); its log " "$LL_OUT"
+expect_contains "(ff5) …and the returned event's detail names it" "stopped at its first failure: FAIL: (x1) planted" \
+  "$(ll_field "$RFE" detail)"
+expect_eq "(ff6) …the log holds the line, the stop and the code last" "yes|yes|rc=143" \
+  "$(/usr/bin/grep -qxF 'FAIL: (x1) planted' "$(ll_field "$RFE" log)" 2>/dev/null && echo yes)|$(/usr/bin/grep -qxF 'stopped at its first failure: FAIL: (x1) planted' "$(ll_field "$RFE" log)" 2>/dev/null && echo yes)|$(tail -1 "$(ll_field "$RFE" log)" 2>/dev/null)"
+anchor fn payload/scripts/lib/line.sh '_line_command_watch "$pid" "$log" "$from" "$pat"' _line_command 'false'
+LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command lc_drive "$(lc_world "$(lc_fail first-m 12)")" T1 first-m; TFM="$(date +%s)"
+expect_eq "(ff1m) MUTANT no watch: the command runs out its 12-second sleep before the row returns, so (ff1) can fail" \
+  "yes|yes" "$([ "$((TFM - $(lc_pid first-m 3)))" -ge 12 ] && echo yes)|$(case "$LL_OUT" in (*"COMMAND T1 exit 1 at its first failure: FAIL: (x1) planted"*) echo yes ;; esac)"
+anchor fn payload/scripts/lib/line.sh '[ -z "$f" ] || w="${w} at its first failure: ${f}"' _line_command ':'
+LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command lc_drive "$(lc_world "$(lc_fail first-w 600)")" T1 first-w
+expect_eq "(ff4m) MUTANT the return names no line: it says the command was stopped and nothing more, so (ff4) can fail" \
+  "yes|no" "$(case "$LL_OUT" in (*"COMMAND T1 stopped — "*) echo yes ;; esac)|$(case "$LL_OUT" in (*"(x1) planted"*) echo yes ;; (*) echo no ;; esac)"
+# The setting names the failure line: a project's own grammar is read, and bionic's is not then.
+LC_TAP="$WORLD_ROOT/lc-tap.sh"
+printf '#!/bin/bash\nprintf "FAIL: (x9) not ours\\nnot ok 3 - planted\\n"\nexit 2\n' > "$LC_TAP"
+RT="$(lc_world "bash $LC_TAP")"; printf 'landing-fail: ^not ok\n' >> "$RT/.bionic/config.yaml"; lc_change "$RT" T1 "T1's f"
+ll_verb "$RT" T1; RTE="$(ll_ev "$RT" returned | tail -1)"
+expect_eq "(ff7) with landing-fail: set, the row is returned naming the project's failure line" "command|yes|yes" \
+  "$(ll_field "$RTE" why)|$(case "$LL_OUT" in (*"at its first failure: not ok 3 - planted — bash $LC_TAP"*) echo yes ;; esac)|$(case "$(ll_field "$RTE" detail)" in (*"not ok 3 - planted"*) echo yes ;; esac)"
+expect_eq "(ff8) …and not the line of bionic's grammar it also printed" "no" "$(case "$LL_OUT" in (*"(x9)"*) echo yes ;; (*) echo no ;; esac)"
+
 section "§MANUAL: the manual's pages say what runs (AC-5.1)"
 # fails-when: a page says the release check runs the target checkout's or the landing's code, or loses the sentence that
 # says the declared command runs the landing's own code.
@@ -243,6 +300,8 @@ for pg in operational-rules dispatch; do
     "$(printf '%s\n' "$CL" | grep -- 'release-check' | lc_cnt 'runs the code of the last release')"
   expect_eq "($pg-5) one clause says the declared command runs the landing's own code" "1" \
     "$(printf '%s\n' "$CL" | grep -- 'landing-command:' | lc_cnt "runs the landing's own code")"
+  expect_eq "($pg-6) one clause says the command ends at its first output line matching landing-fail:" "1" \
+    "$(printf '%s\n' "$CL" | grep -- 'landing-fail:' | lc_cnt 'first output line matching')"
 done
 expect_eq "(m1) the rendered pages are what their templates and blocks render" "0" \
   "$(cd "$REPO" && bash agents-src/render.sh --check >/dev/null 2>&1; echo $?)"

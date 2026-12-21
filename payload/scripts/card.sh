@@ -18,8 +18,6 @@
 #     bash card.sh release <record> <name> < facts      (the release approval card; <record> takes what it counts)
 #     bash card.sh release-kinds                        (the table of the kinds of fact the release card draws)
 #     bash card.sh release-shape                        (the release card's length limits)
-#     bash card.sh sitrep <sheet>          < judgment   (the sitrep card)
-#     bash card.sh sitrep-check <sheet>    < card       (the sitrep card's check alone)
 #     bash card.sh fold                    < lines      (each `<hang> TAB <text>` folded at the shared width)
 #
 # One row per input line, cells separated by tabs. A missing trailing cell renders empty. An unknown kind, or
@@ -54,7 +52,7 @@ CARD_SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 CARD_SCALE="wave"
 
 _card_usage() {  # <message>
-  printf 'card.sh: %s — usage: card.sh <requirement|decision|ownership|test-design|task> with TSV rows on stdin, or card.sh <step0|step1|step2|step3> <artifact>, or card.sh inherited <requirements file>, or card.sh issues <requirements file>, or card.sh task-cell <id> <cell> [<id> <cell>]..., or card.sh release <record> <name> with its facts on stdin, or card.sh release-kinds, or card.sh release-shape, or card.sh <sitrep|sitrep-check> <sheet file> with the judgment or the card on stdin, or card.sh fold with its lines on stdin\n' \
+  printf 'card.sh: %s — usage: card.sh <requirement|decision|ownership|test-design|task> with TSV rows on stdin, or card.sh <step0|step1|step2|step3> <artifact>, or card.sh inherited <requirements file>, or card.sh issues <requirements file>, or card.sh task-cell <id> <cell> [<id> <cell>]..., or card.sh release <record> <name> with its facts on stdin, or card.sh release-kinds, or card.sh release-shape, or card.sh fold with its lines on stdin\n' \
     "${1:-no row kind}" >&2
   exit 64
 }
@@ -456,360 +454,20 @@ _card_split() {  # <line> — sets CARD_CELLS[]
   done
 }
 
-# ── The whole card: `step1 <requirements.md>`, `step2 <spec.md>` and `step3 <plan.md>` read the artifact, never
-# stdin, and hand the parse's TSV to `_card_render_batch`, so a whole card's row is a hand-fed row's bytes. A
-# defective artifact (no `## Goal`, a `### REQ-` with no `provenance:`) is a usage error before anything prints,
-# exit 64. Backticks come off every cell.
+# ── The whole card: `step1 <requirements.md>`, `step2 <spec.md>` and `step3 <plan.md>` read the artifact through
+# lib/plan-read.sh `plan_read_doc`, never stdin, and hand the parse's TSV to `_card_render_batch`, so a whole card's row
+# is a hand-fed row's bytes. A defective artifact is a usage error before anything prints, exit 64.
+bionic_need plan-read.sh plan_read_doc || :
 
-# A decision row's words: the label and closing period off the title, then the concept (first sentence) and the
-# detail. Shared by the parse and the loader.
-_CARD_DEC_AWK='
-function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
-function clean(s) { gsub(/`/, "", s); gsub(/\t/, " ", s); return trim(s) }
-function firstsent(s) { if (match(s, /\. /)) return substr(s, 1, RSTART); return s }
-function dec_out(id, serves, title, detail,   sent) {
-  gsub(/\*\*/, "", detail)
-  title = clean(title)
-  sub(/^D[0-9]+[ \t]*(—|--|-|:)[ \t]*/, "", title)
-  sub(/\.$/, "", title)
-  gsub(/\t/, " ", detail); detail = trim(detail)
-  while (detail ~ /^(\.|:|—|--)/) { sub(/^(\.|:|—|--)[ \t]*/, "", detail) }
-  sent = firstsent(detail); detail = substr(detail, length(sent) + 1)
-  print "DROW" OFS id OFS title OFS clean(serves) OFS trim(sent)
-  print "DDET" OFS id OFS clean(detail)
-}
-'
-# A Criterion cell is read by lib/plan-read.sh's criteria_of, and a Test cell by its test_named: the rules every reader
-# of the table shares.
-bionic_need plan-read.sh plan_read_criteria || :
-_CARD_AWK="${_CARD_DEC_AWK}${_PLAN_READ_CRITERIA_AWK:-}${_PLAN_READ_TEST_AWK:-}"'
-function cells(line, arr,   n, i) {
-  gsub(/\\\|/, "\001", line)
-  sub(/^[ \t]*\|/, "", line); sub(/\|[ \t]*$/, "", line)
-  n = split(line, arr, "|")
-  for (i = 1; i <= n; i++) { gsub(/\001/, "|", arr[i]); craw[i] = trim(arr[i]); arr[i] = clean(arr[i]) }
-  return n
-}
-function err(m) { if (ERRMSG == "") ERRMSG = m }
-function flush_nd() { if (ndbuf != "") { print "ND" OFS clean(ndbuf); ndbuf = "" } }
-function crit_close() { if (rcur != "") { rcrit = rcrit (rcrit == "" ? "" : "\037") rcur; rcur = "" } }
-# A requirement row: id, title, criteria count, and the sentence, which keeps its backticks so they can be refused.
-function flush_req() {
-  if (rid == "") return
-  crit_close()
-  if (rprov == "") { err("REQ-" rid " has no provenance: line"); rid = ""; return }
-  print "RROW" OFS "REQ-" rid OFS rtext OFS racs OFS rsent
-  print "RDET" OFS "REQ-" rid OFS rprov OFS rcrit
-  if (riss != "") print "RISS" OFS "REQ-" rid OFS riss OFS racids
-  rid = ""; rtext = ""; rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0; riss = ""; racids = ""; rlast = ""
-}
-# A decision title is its leading bold span, else its first sentence; the (D<n>; REQ-...) group is lifted out and
-# the text on both sides read as one. The concept keeps its backticks.
-function decl_splice(line,   before, after) {
-  match(line, /\(D[0-9]+;[^)]*\)/)
-  before = trim(substr(line, 1, RSTART - 1)); after = trim(substr(line, RSTART + RLENGTH))
-  if (after == "") return before
-  if (after ~ /^[.,;:]/) return before after
-  return before " " after
-}
-function flush_dec(   line, id, serves, title, detail, sent) {
-  if (dbuf == "") return
-  line = dbuf; dbuf = ""
-  if (match(line, /\(D[0-9]+;[^)]*\)/)) {
-    id = substr(line, RSTART + 1, RLENGTH - 2)
-    serves = id; sub(/^D[0-9]+;[ \t]*/, "", serves)
-    sub(/;.*$/, "", id)
-    line = decl_splice(line)
-    if (match(line, /^\*\*[^*]+\*\*/)) dec_out(id, serves, substr(line, 3, RLENGTH - 4), substr(line, RLENGTH + 1))
-    else {
-      gsub(/\*\*/, "", line); gsub(/\t/, " ", line)
-      print "DCUT" OFS id OFS serves OFS line
-    }
-    return
-  }
-  # An untagged bullet is refused, naming it.
-  gsub(/\*\*/, "", line)
-  err("decision bullet carries no (D<n>; REQ-…) tag: " words(clean(line), 10))
-}
-function words(s, n,   a, m, k, o) {
-  m = split(s, a, /[ \t]+/); o = ""
-  for (k = 1; k <= m && k <= n; k++) o = o (o == "" ? "" : " ") a[k]
-  return o
-}
-function flush_worth(   t) {
-  if (wbuf == "") return
-  t = wbuf; wbuf = ""
-  gsub(/\*\*/, "", t)
-  print "WORTH" OFS clean(t)
-}
-function flush_adr(   line, path, rest, id) {
-  if (abuf == "") return
-  line = abuf; abuf = ""
-  if (!match(line, /`[^`]*adr-[^`]*`/)) return
-  path = substr(line, RSTART + 1, RLENGTH - 2)
-  rest = line
-  if (rest !~ /\(D[0-9]+[^)]*\)/) { err("ADR line names " path " with no (D<n>) group"); return }
-  while (match(rest, /\(D[0-9]+[^)]*\)/)) {
-    gs = RSTART; gl = RLENGTH
-    grp = substr(rest, gs + 1, gl - 2)
-    while (match(grp, /D[0-9]+/)) {
-      print "ADR" OFS substr(grp, RSTART, RLENGTH) OFS path
-      grp = substr(grp, RSTART + RLENGTH)
-    }
-    rest = substr(rest, gs + gl)
-  }
-}
-function flush_all() { flush_nd(); flush_req(); flush_dec(); flush_adr(); flush_worth() }
-BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
-/^## / {
-  flush_all()
-  h = substr($0, 4); sub2 = ""
-  if (h == "Goal") { sec = "goal"; sawgoal = 1 }
-  else if (h == "Design") { sec = "design"; sawdesign = 1 }
-  else if (h == "Not Doing") sec = "nd"
-  else if (h == "Tasks") { sec = "tasks"; sawtasks = 1 }
-  else if (h == "Test design" || h == "Eval design") { sec = "test"; sawtest = 1; erow = 0 }
-  else if (h ~ /^Requirements/) sec = "reqs"
-  else sec = ""
-  next
-}
-/^### / {
-  flush_all()
-  h = substr($0, 5)
-  if (h ~ /^REQ-/) {
-    sec = "reqs"; sub2 = ""; sub(/^REQ-/, "", h)
-    rid = h; sub(/[ \t].*$/, "", rid)
-    rtext = h; sub(/^[^ \t]+[ \t]*/, "", rtext); sub(/^— */, "", rtext)
-    rtext = clean(rtext); rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0; riss = ""; racids = ""; rlast = ""
-  }
-  else if (h ~ /Component boundaries/) sub2 = "dec"
-  else if (h ~ /Ownership table/) { sub2 = "own"; orow = 0 }
-  else if (h ~ /ADR pointers/) sub2 = "adr"
-  else if (h ~ /^Approach[ \t]*$/) sub2 = "approach"
-  else if (h ~ /^(Risks|Worth your eye)[ \t]*$/) sub2 = "worth"
-  else sub2 = ""
-  next
-}
-sec == "goal" { next }
-# Read before the design-paragraph arm. `### Worth your eye` is the older name of Risks.
-sub2 == "approach" {
-  if (trim($0) != "") APPROACH = APPROACH (APPROACH == "" ? "" : " ") clean($0)
-  next
-}
-sub2 == "worth" {
-  if (/^- /) { flush_worth(); wbuf = substr($0, 3) }
-  else if (trim($0) != "" && wbuf != "") wbuf = wbuf " " trim($0)
-  else if (trim($0) == "") flush_worth()
-  next
-}
-# A task-scale design paragraph: the first paragraph under `## Design`, else the Goal.
-sec == "design" && designdone != 1 {
-  if (trim($0) == "") { if (DESIGN != "") designdone = 1 }
-  else DESIGN = DESIGN (DESIGN == "" ? "" : " ") clean($0)
-  next
-}
-sec == "nd" {
-  if (/^- /) { flush_nd(); ndbuf = substr($0, 3) }
-  else if (/^[ \t]+[^ \t]/ && ndbuf != "") ndbuf = ndbuf " " trim($0)
-  else if (trim($0) == "") flush_nd()
-  next
-}
-# The sentence is the first paragraph under the heading, before `provenance:`. The issues a requirement delivers are
-# `issues: <n>[, <n>]` on the line directly after `provenance:`: lower, the line would read as the text of the last
-# criterion, so any other place, or a value that is not issue numbers, is refused. An issue named in the provenance text is none.
-sec == "reqs" && rid != "" {
-  was = rlast; rlast = ""
-  if (/^issues:/) {
-    v = trim(substr($0, 8))
-    if (was != "provenance") err("REQ-" rid ": its issues: line is not directly after its provenance: line")
-    else if (v !~ /^[0-9]+([ \t]*,[ \t]*[0-9]+)*$/) err("REQ-" rid ": issues: takes issue numbers joined by commas, not " v)
-    else { gsub(/[ \t]*,[ \t]*/, " ", v); riss = v }
-  }
-  else if (/^provenance:/) { rprov = clean(substr($0, 12)); rsentdone = 1; rlast = "provenance" }
-  else if (/^- AC-/) { crit_close(); racs++; rcur = clean(substr($0, 3)); rsentdone = 1
-    split(rcur, w, /[ \t]+/); racids = racids (racids == "" ? "" : " ") w[1] }
-  else if (trim($0) == "") { crit_close(); if (rsent != "") rsentdone = 1 }
-  else if (rcur != "") rcur = rcur " " trim($0)
-  else if (rsentdone != 1) { sline = $0; gsub(/\t/, " ", sline); rsent = rsent (rsent == "" ? "" : " ") trim(sline) }
-  next
-}
-# The Approach cell is said once per requirement, in plain words: a second approach or a backtick is refused. The Test
-# cell names a section that stands, a new one, or, on a human row, a person; a section said to stand is checked after
-# the parse (TSEC), and each requirement counts the criteria such a section covers.
-sec == "test" && /^[ \t]*\|/ {
-  erow++
-  if (erow <= 2) next
-  n = cells($0, c)
-  if (n < 4) next
-  r = c[1]
-  ncrit++; crow[ncrit] = r OFS c[3] OFS c[4] OFS c[5] OFS c[6]
-  nc = criteria_of(craw[3], cids); if (nc < 1) nc = 1
-  named = test_named(craw[5])
-  if (verb == "step2") {
-    erowid = "Test design row " r " " c[3]
-    if (criteria_of(craw[3], cids) == 0) err("Test design row " r ": the Criterion cell \047" craw[3] "\047 holds words that are no criterion; write its criterion ids, several joined by commas")
-    else if (craw[2] ~ /`/) err(erowid ": the Approach cell carries a backtick: " craw[2])
-    else if ((r in eapp) && eapp[r] != c[2]) err(erowid ": a second approach for " r ": " c[2] " (the first: " eapp[r] ")")
-    else if (!named && !test_human(c[4])) err(erowid ": its Test cell names no section: write <file> § <title> for a test that exists, or <file> new § <title> for one to write; a human row may name the person who checks it")
-    if (!(r in eapp)) print "EAPP" OFS erowid OFS c[2]
-    if (named && !TN_NEW) print "TSEC" OFS erowid OFS TN_FILE OFS TN_TITLE
-  }
-  if (!(r in eapp)) { eapp[r] = c[2]; enum++; eord[enum] = r }
-  ecnt[r, c[4]]++
-  tot[c[4]]++
-  call[r] += nc; tcall += nc
-  if (named && !TN_NEW) { cov[r] += nc; tcov += nc }
-  next
-}
-sub2 == "dec" {
-  if (/^- /) { flush_dec(); dbuf = substr($0, 3) }
-  else if (/^[ \t]+[^ \t]/ && dbuf != "") dbuf = dbuf " " trim($0)
-  else if (trim($0) == "") flush_dec()
-  next
-}
-sub2 == "own" && /^[ \t]*\|/ {
-  orow++
-  # A `reuses` third header cell makes a five-cell table; the reuses cell goes out fifth.
-  if (orow == 1) { n = cells($0, c); own5 = (n >= 5 && tolower(trim(c[3])) == "reuses"); next }
-  if (orow == 2) next
-  n = cells($0, c)
-  if (own5) { if (n >= 5) print "OROW" OFS c[1] OFS c[2] OFS c[4] OFS c[5] OFS c[3]; next }
-  if (n < 4) next
-  print "OROW" OFS c[1] OFS c[2] OFS c[3] OFS c[4]
-  next
-}
-sub2 == "adr" {
-  if (/^- /) { flush_adr(); abuf = substr($0, 3) }
-  else if (/^[ \t]+[^ \t]/ && abuf != "") abuf = abuf " " trim($0)
-  else if (trim($0) == "") flush_adr()
-  next
-}
-END {
-  flush_all()
-  if (!sawgoal) err("the artifact has no ## Goal section")
-  if (verb == "step3" && !sawtasks) err("the plan has no ## Tasks ledger")
-  if (verb == "step2" && !sawtest && scale != "task") err("the spec has no ## Test design table")
-  if (ERRMSG != "") { print "ERR" OFS ERRMSG; exit 0 }
-  print "META" OFS "design" OFS DESIGN
-  print "META" OFS "approach" OFS APPROACH
-  for (i = 1; i <= ncrit; i++) print "CROW" OFS crow[i]
-  for (i = 1; i <= enum; i++) {
-    r = eord[i]
-    print "EROW" OFS r OFS eapp[r] OFS (cov[r] + 0) "/" (call[r] + 0) OFS (ecnt[r, "static"] + 0) OFS (ecnt[r, "unit"] + 0) \
-      OFS (ecnt[r, "hermetic"] + 0) OFS (ecnt[r, "live"] + 0) OFS (ecnt[r, "human"] + 0)
-  }
-  if (enum > 0) {
-    print "EROW" OFS "total" OFS "" OFS (tcov + 0) "/" (tcall + 0) OFS (tot["static"] + 0) OFS (tot["unit"] + 0) \
-      OFS (tot["hermetic"] + 0) OFS (tot["live"] + 0) OFS (tot["human"] + 0)
-  }
-}
-'
-
-_card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR and 1
-  WCARD_ERR=""; WCARD_GOAL=""; WCARD_DESIGN=""; WCARD_SCALE=""
-  WCARD_WB=""; WCARD_IB=""; WCARD_BASE=""; WCARD_RIGOR=""; WCARD_WALK=""; WCARD_ADRS=""
-  WCARD_WRITERS=""; WCARD_MROWS="0"
-  WCARD_LEDGER=""; WCARD_REQS=""; WCARD_APPROACH=""; WCARD_WORTH=(); WCARD_CROW=()
-  WCARD_SPEC=""; WCARD_DPTR=""
-  WCARD_ND=(); WCARD_RROW=(); WCARD_DROW=(); WCARD_OROW=(); WCARD_EROW=(); WCARD_TROW=()
-  WCARD_RDET=(); WCARD_DDET=(); WCARD_RISS=()
-  WCARD_ADRK=(); WCARD_ADRV=()
-  local out line key rest k v wide="" _wc_rc tsec=""
-  while IFS= read -r line; do
-    k="${line%%=*}"; v="${line#*=}"
-    case "$k" in
-      scale) WCARD_SCALE="$v" ;;            base-sha) WCARD_BASE="$v" ;;
-      rigor) WCARD_RIGOR="$v" ;;            walk) WCARD_WALK="$v" ;;
-      adrs) WCARD_ADRS="$v" ;;              design-ledger) WCARD_LEDGER="$v" ;;
-      requirements) WCARD_REQS="$v" ;;      spec) WCARD_SPEC="$v" ;;
-      design) WCARD_DPTR="$v" ;;
-    esac
-  done < <(plan_read_header "$2" 2>/dev/null)
-  out="$(awk -v verb="$1" -v scale="$WCARD_SCALE" "$_CARD_AWK" "$2" 2>/dev/null)" || {
-    WCARD_ERR="the artifact could not be parsed"; return 1; }
-  case "$out" in *"DCUT$CARD_TAB"*)
-    out="$(while IFS= read -r line; do
-        case "$line" in
-          (DCUT"$CARD_TAB"*)
-            rest="${line#DCUT"$CARD_TAB"}"; k="${rest%%"$CARD_TAB"*}"; rest="${rest#*"$CARD_TAB"}"
-            v="${rest%%"$CARD_TAB"*}"; rest="${rest#*"$CARD_TAB"}"
-            plan_cut "$rest" || :
-            printf 'DCUT\t%s\t%s\t%s\t%s\n' "$k" "$v" "$PLAN_CUT_HEAD" "${rest:${#PLAN_CUT_HEAD}}" ;;
-          (*) printf '%s\n' "$line" ;;
-        esac
-      done <<< "$out" | awk -F'\t' "$_CARD_DEC_AWK"'BEGIN { OFS = "\t" } $1 == "DCUT" { dec_out($2, $3, $4, $5); next } { print }')" ;;
-  esac
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    key="${line%%"$CARD_TAB"*}"; rest="${line#*"$CARD_TAB"}"
-    case "$key" in
-      ERR)  WCARD_ERR="$rest"; return 1 ;;
-      META)
-        k="${rest%%"$CARD_TAB"*}"; v="${rest#*"$CARD_TAB"}"
-        [ "$v" != "$rest" ] || v=""
-        case "$k" in
-          approach) WCARD_APPROACH="$v" ;;
-          design) WCARD_DESIGN="$v" ;;
-        esac ;;
-      ND)   WCARD_ND[${#WCARD_ND[@]}]="$rest" ;;
-      WORTH) WCARD_WORTH[${#WCARD_WORTH[@]}]="$rest" ;;
-      CROW) WCARD_CROW[${#WCARD_CROW[@]}]="$rest" ;;
-      RROW) WCARD_RROW[${#WCARD_RROW[@]}]="$rest" ;;
-      RDET) WCARD_RDET[${#WCARD_RDET[@]}]="$rest" ;;
-      RISS) WCARD_RISS[${#WCARD_RISS[@]}]="$rest" ;;
-      DROW) WCARD_DROW[${#WCARD_DROW[@]}]="$rest" ;;
-      DDET) WCARD_DDET[${#WCARD_DDET[@]}]="$rest" ;;
-      OROW) WCARD_OROW[${#WCARD_OROW[@]}]="$rest" ;;
-      EROW) WCARD_EROW[${#WCARD_EROW[@]}]="$rest" ;;
-      TSEC) tsec="${tsec}${rest}"$'\n' ;;
-      EAPP) [ -n "$wide" ] || {
-              _bionic_cols_into "${rest#*"$CARD_TAB"}"
-              [ "$BIONIC_COLS" -le "$CARD_APPROACH_CAP" ] \
-                || wide="${rest%%"$CARD_TAB"*}: the Approach cell is ${BIONIC_COLS} columns, the cap is ${CARD_APPROACH_CAP}: ${rest#*"$CARD_TAB"}"
-            } ;;
-      ADR)  WCARD_ADRK[${#WCARD_ADRK[@]}]="${rest%%"$CARD_TAB"*}"
-            WCARD_ADRV[${#WCARD_ADRV[@]}]="${rest#*"$CARD_TAB"}" ;;
-    esac
-  done < <(printf '%s\n' "$out")
-  [ -z "$wide" ] || { WCARD_ERR="$wide"; return 1; }
-  [ -z "$tsec" ] || _card_sections_held "$2" "$tsec" || return 1
-  # The Tasks rows are `units_rows`; the role is read from the cell's tag in `_card_task_rows`.
-  if [ "$1" = step3 ]; then
-    _card_units_rows "$2"
-    while IFS= read -r line; do
-      [ -n "$line" ] && WCARD_TROW[${#WCARD_TROW[@]}]="$line"
-    done < <(printf '%s\n' "$CARD_UROWS" | awk -F'\t' '
-      function clean(s) { gsub(/`/, "", s); sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
-      $1 != "" { sv = clean($8); if (sv !~ /[A-Za-z0-9]/) sv = ""
-        print clean($1) "\t" clean($4) "\t" clean($3) "\t" clean($6) "\t\t" sv "\t" $4 }')
-    WCARD_MROWS="$(_proof_ask "$2" reader_cells "$2")"; _wc_rc=$?
-    case "$_wc_rc" in 0) WCARD_MROWS="$(printf '%s\n' "$WCARD_MROWS" | grep -c .)" ;; 1) WCARD_MROWS=0 ;;
-      *) WCARD_ERR="$(bionic_unread "the run's facts"), so its criteria are not counted"; return 1 ;; esac
-  fi
-  # The person's writer cap, a whole `writers=` field, or not declared.
-  WCARD_WRITERS="$(budget_cap "$2")"; WCARD_WRITERS="${WCARD_WRITERS#writers=}"
-  WCARD_GOAL="$(plan_goal_paragraph "$2")"
-  WCARD_WB="$(plan_working_branch "$2")"
-  WCARD_IB="$(plan_integration_branch "$2")"
-  case "$WCARD_SCALE" in
-    task) CARD_SCALE="task" ;;
-    *)    CARD_SCALE="wave" ;;
-  esac
-  return 0
-}
-
-# A Test cell's section said to stand is held to the project's committed suites; the first it does not hold is refused.
-_card_sections_held() {  # <spec> <`<row>\t<file>\t<title>` lines> -> 0, or 1 with WCARD_ERR
-  local root out row file title
-  root="$(_card_plan_root "$1")"
-  bionic_need proof.sh proof_sections_absent \
-    || { WCARD_ERR="$(bionic_unloaded "lib/proof.sh"), so no named test section is looked for"; return 1; }
-  out="$(printf '%s' "$2" | proof_sections_absent "${root:-.}" HEAD)" \
-    || { WCARD_ERR="$(bionic_unread "the test sections of ${root:-the project} at HEAD"): ${out}"; return 1; }
-  [ -n "$out" ] || return 0
-  IFS=$'\t' read -r row file title <<< "${out%%$'\n'*}"
-  WCARD_ERR="${row}: its Test cell names ${file} § ${title}, which ${file} does not hold at HEAD; name a section it holds, or write new § ${title} for one to write"
-  return 1
+_card_load() {  # <verb> <artifact> — the parse, then the Approach cap the drawn table needs; WCARD_ERR and 1 on a refusal
+  local a
+  plan_read_doc "$@" || return 1
+  for a in ${WCARD_EAPP[@]+"${WCARD_EAPP[@]}"}; do
+    _bionic_cols_into "${a#*"$CARD_TAB"}"
+    [ "$BIONIC_COLS" -le "$CARD_APPROACH_CAP" ] \
+      || { WCARD_ERR="${a%%"$CARD_TAB"*}: the Approach cell is ${BIONIC_COLS} columns, the cap is ${CARD_APPROACH_CAP}: ${a#*"$CARD_TAB"}"; return 1; }
+  done
+  case "$WCARD_SCALE" in task) CARD_SCALE=task ;; *) CARD_SCALE=wave ;; esac
 }
 
 # ── The title rule: an item opens on a title of at most PLAN_TITLE_CAP characters, refused, never cut.
@@ -937,7 +595,7 @@ _card_artifact_rel() {  # <path as given by the caller>
 _card_lead() {  # <plan as given> -> the row's text, or nothing
   local plan="$1" root base rel n cmd w words="" a b t
   [ -n "$WCARD_BASE" ] || return 0
-  root="$(_card_plan_root "$plan")"
+  root="$(plan_read_root "$plan")"
   [ -n "$root" ] && bionic_need worktree.sh release_base || return 0
   base="$(git -C "$root" rev-parse --verify -q "${WCARD_BASE}^{commit}" 2>/dev/null)" || return 0
   release_base "$plan" "$root" "$base" || return 0
@@ -982,13 +640,7 @@ _card_branches() {  # [<indent of the heading, 2 by default> [<plan as given>]]
   [ -z "$lead" ] || _card_labelled "${#ind}" lead "$lead" 14
 }
 
-# ── The regression line. A plan resolves to its own project root, never the renderer's.
-_card_plan_root() {  # <plan path> -> the project root it resolves under, or ""
-  local d
-  d="$(dirname "${1:-.}")"
-  d="$(cd "$d" 2>/dev/null && pwd -P)" || { printf ''; return 0; }
-  project_root "$d" 2>/dev/null
-}
+# ── The regression line.
 
 # Every fault the plan's text shows that a later step refuses, at once: lib/units.sh `units_runnable`.
 _card_runnable_or_refuse() {  # <plan path> — returns when the plan can run, else exits 64 (1 when it is unread)
@@ -1206,75 +858,8 @@ _card_chain_block() {  # <plan>
   _card_batch_widths "$plan" "$WCARD_WRITERS" || :
 }
 
-# ── Inherited deferrals. Close-out writes each open deferral under `## Deferrals` of
-# `record/<wave slug>/continuation.md`:
-#
-#     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
-#
-# The requirements file's `## Inherited deferrals` disposes of one, `<id>` being `<record>#<anchor>`, by:
-#
-#     adopted: <id> as REQ-<n>   ·   again: <id>   ·   closed: <id> <reason>
-#
-# A disposal naming an id not carried, or of no shape, is refused. The predecessor is the newest other continuation by
-# mtime. `step1` and close-out's `card.sh inherited` read through one function.
-_card_predecessor() {  # <docs root> <own wave slug> -> the newest other continuation, or nothing
-  local f best=""
-  for f in "$1"/record/*/continuation.md; do
-    [ -f "$f" ] || continue
-    [ "$f" != "$1/record/$2/continuation.md" ] || continue
-    if [ -z "$best" ] || [ "$f" -nt "$best" ]; then best="$f"; fi
-  done
-  printf '%s' "$best"
-}
-
-_card_disposals() {  # <requirements file> -> `<adopted|again|closed>\t<id>\t<line>` per disposal
-  [ -f "$1" ] && [ -r "$1" ] || return 0
-  awk '
-    { sub(/\r$/, ""); sub(/[ \t]+$/, "") }
-    /^## / { s = ($0 == "## Inherited deferrals"); next }
-    !s { next }
-    /^adopted:[ \t]+[^ \t]+#[^ \t]+[ \t]+as[ \t]+REQ-[0-9]+$/ { split($0, f, /[ \t]+/); print "adopted\t" f[2] "\t" $0; next }
-    /^again:[ \t]+[^ \t]+#[^ \t]+$/ { split($0, f, /[ \t]+/); print "again\t" f[2] "\t" $0; next }
-    /^closed:[ \t]+[^ \t]+#[^ \t]+[ \t]+[^ \t]/ { split($0, f, /[ \t]+/); print "closed\t" f[2] "\t" $0; next }
-    /^(adopted|again|closed):/ { print "shapeless\t-\t" $0 }' "$1"
-}
-
-# _card_inherited <requirements file> -> `<open|adopted|again|closed>\t<deferred line>` per predecessor line, then
-# `unknown\t<disposal line>` per disposal naming none or of no shape, and `dropped\t<line>` per `debt:` line: the
-# deleted debt list's, counted on the Step 1 card and never carried.
-_card_inherit_from() {  # <requirements file> -> the continuation its run inherits from, or nothing
-  local root slug
-  root="$(_card_plan_root "$1")"
-  [ -n "$root" ] || return 0
-  slug="${1##*/}"; slug="${slug%.requirements.md}"
-  _card_predecessor "$(docs_root "$root")" "$slug"
-}
-
-_card_inherited() {
-  local cont
-  [ -n "$(_card_plan_root "$1")" ] || return 0
-  cont="$(_card_inherit_from "$1")"
-  [ -n "$cont" ] || cont=/dev/null
-  CARD_DISPOSALS="$(_card_disposals "$1")" awk '
-    BEGIN {
-      n = split(ENVIRON["CARD_DISPOSALS"], d, "\n")
-      for (i = 1; i <= n; i++) {
-        if (split(d[i], p, "\t") < 3 || (p[2] in kind)) continue
-        kind[p[2]] = p[1]; said[p[2]] = p[3]; ord[++m] = p[2]
-      }
-    }
-    { sub(/\r$/, "") }
-    /^[ \t]*```/ { fence = !fence; next }
-    fence { next }
-    /^## / { s = ($0 ~ /^## Deferrals[ \t]*$/); next }
-    s && /^deferred:[ \t]/ {
-      split($0, f, /[ \t]+/); seen[f[2]] = 1
-      print ((f[2] in kind) ? kind[f[2]] : "open") "\t" $0
-    }
-    s && /^debt:[ \t]/ { print "dropped\t" $0 }
-    END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
-}
-
+# ── Inherited deferrals, read by lib/plan-read.sh `plan_read_inherited`: a disposal naming none carried, or of no
+# shape, is refused.
 _card_inherit_refuse() {  # <the line> [<why>]
   printf 'card.sh: step1 refused — %s\n  %s\n' "${2:-a disposal names a deferral the newest continuation does not carry}" "$1" >&2
   exit 2
@@ -1282,10 +867,10 @@ _card_inherit_refuse() {  # <the line> [<why>]
 
 # A deferral whose `from=` is not the predecessor's own run was carried once already: it is carried again only by an
 # `again: <id>` line of the requirements, the person's word once they approve step 1, which names the file's sum.
-_card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 on the first such line unruled
+_card_twice() {  # <requirements file> <the plan_read_inherited reading> -> exit 2 on the first such line unruled
   local cont prev k l f id
   case "$2" in *'deferred: '*) ;; *) return 0 ;; esac
-  cont="$(_card_inherit_from "$1")"
+  cont="$(plan_read_inherit_from "$1")"
   [ -n "$cont" ] || return 0
   prev="${cont%/continuation.md}"; prev="${prev##*/}"
   while IFS=$'\t' read -r k l; do
@@ -1303,7 +888,7 @@ _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 o
 _card_config_src() {  # <artifact path as given> -> the file whose frontmatter the settings are read from
   local a="$1" root d cand
   case "$a" in *.plan.md) printf '%s' "$a"; return 0 ;; esac
-  root="$(_card_plan_root "$a")"
+  root="$(plan_read_root "$a")"
   if [ -n "$root" ]; then
     d="$(dirname "$a")"; d="${d##*/}"
     cand="$(docs_root "$root")/plans/${d}/$(_card_stem "$a").plan.md"
@@ -1345,7 +930,7 @@ _card_model_of() {  # <model_plan value> <role> -> the tier it names for the rol
 _card_config() {  # <artifact path as given> — the Step-0 card's settings, Seed to Models; sets CARD_CFG
   local root scale rig lvl v t rec docs mp r f m e
   CARD_CFG="$(_card_config_src "$1")"
-  root="$(_card_plan_root "$CARD_CFG")"
+  root="$(plan_read_root "$CARD_CFG")"
   scale="$(plan_frontmatter_get "$CARD_CFG" scale)"
   rig="$(plan_frontmatter_get "$CARD_CFG" rigor)"
   lvl="$(rigor_level "$rig" 2>/dev/null)"
@@ -1430,10 +1015,10 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
 }
 
 # ── The inherited line: counts of the carried, adopted, again and closed lines, and where they are listed.
-_card_inherited_line() {  # <the _card_inherited reading> <artifact path as given>
+_card_inherited_line() {  # <the plan_read_inherited reading> <artifact path as given>
   local root cont counts dropped
-  root="$(_card_plan_root "$2")"
-  cont="$(_card_inherit_from "$2")"
+  root="$(plan_read_root "$2")"
+  cont="$(plan_read_inherit_from "$2")"
   { IFS= read -r counts; IFS= read -r dropped; } < <(printf '%s\n' "$1" | awk -F'\t' '$1 == "dropped" { d++; next }
     $1 != "" { n++ } $1 == "adopted" { a++ } $1 == "again" { c++ } $1 == "closed" { k++ }
     END { printf "%d inherited · %d adopted · %d carried · %d closed\n%d\n", n, a, c, k, d }')
@@ -1454,7 +1039,7 @@ _card_step0() {  # <artifact path as given>
 
 _card_step1() {  # <citation path> <artifact path as given>
   local inh l
-  inh="$(_card_inherited "$2")"
+  inh="$(plan_read_inherited "$2")"
   l="$(printf '%s\n' "$inh" | sed -n "s/^unknown${CARD_TAB}//p" | head -1)"
   case "$l" in
     '') ;;
@@ -2266,6 +1851,7 @@ CF_CHECKED
 #   goal        <status> <mark> <name> <reading> <evidence>
 #   sofar | ratio | standing | acceptance | regression | run   <the line>    review <the line> [<landing>]...
 #   before      <check owed> <rc|-> <head|-> [answered]   standing-red <suite> <head8>   slow-suite <suite> <seconds>
+#   measure     <criterion> <target> <measured> <met|missed|unmarked>
 #   overrun     <budget> <number> <declared> <`row <id>`|`no row`>    lateends <n>    planrow <id> <added|changed|dropped>
 #   instruction <id> <words>    call <sort> <subject> <what|-> <why|-> <answers|->
 #   finding | finding-fixed | finding-carried | finding-unlogged | finding-unstated
@@ -2297,6 +1883,7 @@ acceptance|tests|reason|row:<criterion>|||
 regression|tests|reason|approve:release|||
 before|tests|reason|approve:release|||
 standing-red|tests|reason|approve:release|||
+measure|tests|reason|approve:release|||
 run|tests|count|approve:release|run behind the whole-suite line/runs behind the whole-suite line|-|{1}
 overrun|tests|count|approve:release|allowance overrun/allowance overruns|-|{1} {2}/{3}, {4}
 slow-suite|tests|count|approve:release|suite over ten minutes/suites over ten minutes|-|{1}
@@ -2683,6 +2270,9 @@ _card_release_tests() {
   while IFS= read -r l; do
     [ -z "$l" ] || { _card_split "$l"; _card_line "$(line_open_said standing "${CARD_CELLS[1]:-}" "${CARD_CELLS[2]:-}")"; }
   done <<< "$RLK_standing_red"
+  while IFS= read -r l; do
+    [ -z "$l" ] || { _card_split "$l"; _card_line "${CARD_CELLS[1]:-} — target ${CARD_CELLS[2]:-}, measured ${CARD_CELLS[3]:-}: ${CARD_CELLS[4]:-}"; }
+  done <<< "$RLK_measure"
   _card_release_counts tests
 }
 
@@ -2806,607 +2396,6 @@ _card_release() {  # <record file> <its name on the card>; facts on stdin -> the
     || printf 'card.sh: release: %s; its counts are still drawn\n' "$(bionic_unwritten "the record $1")" >&2
 }
 
-# ── The sitrep card. The sheet (hooks/poker/sitrep.sh) gives every fact row; the model writes the judgment, one
-# tagged line each on stdin:
-#
-#   purpose: <row>      one: what the wave is for and whether it is on course
-#   call: <row>         one or more: what the person should do now
-#   grade: <A-F>        one
-#   point: <row>        one to three
-#   ask <key>[, <key>...]: <what> — recommend <answer>   for an ask that waits on the person
-#   close: <row>        one or more: what the predicted close depends on
-#
-# Where an ask is drawn is the sheet's fact: one waiting on an event is counted; one that blocks is under Blocked on
-# you; one that holds nothing goes under "Open, blocking nothing:". The check refuses only what makes the card
-# false: a missing purpose, call, grade or close; an unknown tag; a number the sheet does not vouch for
-# (`_card_bind`); a task's state the sheet denies; a call saying nothing is owed while an ask blocks; an unknown ask
-# key; a refused word. It repairs the rest, and holds the drawn text to its shape (`_card_sitrep_check`). A refusal
-# prints every reason on stderr and nothing on stdout.
-CARD_SITREP_NOTHING="None"
-CARD_SITREP_UNHELD="Open, blocking nothing:"
-CARD_SITREP_SECTIONS="Call to action|Task list|Metrics|Assessment|Blocked on you|Predicted close"
-CARD_SITREP_TAGS="purpose:, call:, grade:, point:, ask <key>: and close:"
-CARD_SITREP_POINTS=3
-# The words that name a sheet line, `<word>=<key>,...`: only words that name a measure.
-CARD_SITREP_WORDS="landed=work.landed,pace.work-landed left=work.left remaining=work.left added=work.added \
-dropped=waste.dropped,work.dropped work=pace.work-landed forecast=pace.time-used,clock.forecast \
-elapsed=clock.elapsed,pace.time-used h=clock.forecast,clock.elapsed hours=clock.forecast,clock.elapsed \
-suites=tests.suites-run,tests.suites-total suite=tests.suites-run,tests.suites-total green=tests.suites-run \
-red=tests.suites-run total=tests.suites-total reviews=reviews review=reviews passed=reviews failed=reviews notpassed=reviews \
-findings=findings.open,asks finding=findings.open,asks discarded=waste.runs-discarded \
-waiting=waste.waiting-on-you,asks chain=close.chain goals=goals goal=goals met=goals notmet=goals \
-notmeasured=goals oncourse=goals items=asks item=asks carried=asks rulings=asks step=steps steps=steps wave=run.wave \
-criteria=goal.* discharged=goal.*"
-# The words the sheet sets after its numbers.
-CARD_SITREP_PLACED="green red passed failed notpassed met notmet notmeasured oncourse items carried rulings"
-
-# _card_sitrep_sheet <sheet> -> tab-separated records: `R <key> <value>`, `S <n> <name> <state> <tasks>`,
-# `T <id> <step> <state> <desc> <note>`, `A <key> <holds> <title> <raised> <blocks> <waits>` and `G <name>
-# <status> <k> <n> <waived> <open> <more>`.
-_card_sitrep_sheet() {
-  awk '
-    function fv(b, f, nxt,   s, r, e) {
-      s = index(b, " " f "="); if (!s) return ""
-      r = substr(b, s + length(f) + 2)
-      if (nxt != "") { e = index(r, " " nxt "="); if (e) r = substr(r, 1, e - 1) }
-      return r
-    }
-    function rec(tag, kind, fields,   b, n, a, i, out) {
-      b = " " substr($0, length(kind) + 3); n = split(fields, a, " "); out = tag
-      for (i = 1; i <= n; i++) out = out "\t" fv(b, a[i], (i < n) ? a[i + 1] : "")
-      print out
-    }
-    /^(run|close)\.[A-Za-z.-]+: / { k = $0; sub(/: .*$/, "", k); v = substr($0, length(k) + 3); i = index(v, " — "); if (i) v = substr(v, 1, i - 1)
-      print "R\t" k "\t" v; next }
-    index($0, "step: ") == 1 { rec("S", "step", "n name state tasks"); next }
-    index($0, "task: ") == 1 { rec("T", "task", "id step state desc note"); next }
-    index($0, "ask: ") == 1 { rec("A", "ask", "key holds title raised blocks waits"); next }' "$1"
-  plan_goal_sheet "$1"
-}
-
-# The sheet's value for a run. or close. key, `-` when none.
-_card_sitrep_fact() {
-  printf '%s\n' "$SR_RECS" | awk -F'\t' -v k="$1" '$1 == "R" && $2 == k { v = $3; f = 1; exit } END { print (f && v != "") ? v : "-" }'
-}
-
-# A sheet line's measured value, `-` when none.
-_card_sitrep_val() {
-  printf '%s\n' "$SR_VALS" | awk -F'\t' -v k="$1" '$1 == "V" && $2 == k { v = $3; f = 1; exit } END { print (f && v != "") ? v : "-" }'
-}
-
-# 0 when the text names an id as a whole word, so 4/80 never names 4/8.
-_card_sitrep_names() {
-  local text="$1"; shift
-  printf '%s\n' "$text" | awk -v ids="$*" '
-    function edge(c) { return c == "" || c !~ /[A-Za-z0-9_]/ }
-    { t = t $0 "\n" }
-    END {
-      n = split(ids, w, " ")
-      for (i = 1; i <= n; i++) {
-        s = t; off = 0
-        while ((p = index(s, w[i])) > 0) {
-          if (edge(substr(t, off + p - 1, 1)) && edge(substr(t, off + p + length(w[i]), 1))) exit 0
-          off += p; s = substr(s, p + 1)
-        }
-      }
-      exit 1 }'
-}
-
-# The first letter capitalized, the letters spelled out so no collation drops one.
-_card_sitrep_cap() {
-  local lo=abcdefghijklmnopqrstuvwxyz up=ABCDEFGHIJKLMNOPQRSTUVWXYZ c="${1:0:1}" p
-  case "$c" in ''|*[!abcdefghijklmnopqrstuvwxyz]*) printf '%s' "$1"; return 0 ;; esac
-  p="${lo%%"$c"*}"
-  printf '%s%s' "${up:${#p}:1}" "${1:1}"
-}
-
-# Every word wider than a row's room broken into pieces that fit.
-_card_sitrep_break() {
-  local room=$((BIONIC_LINE_WIDTH - 6))
-  if [ "${#1}" -le "$room" ]; then printf '%s' "$1"; return 0; fi
-  printf '%s\n' "$1" | awk -v m="$room" '{ n = split($0, w, " "); s = ""
-    for (i = 1; i <= n; i++) { x = w[i]
-      while (length(x) > m) { s = s (s == "" ? "" : " ") substr(x, 1, m); x = substr(x, m + 1) }
-      s = s (s == "" ? "" : " ") x }
-    printf "%s", s }'
-}
-
-# _card_bind -> on stdin `V <key> <value>` and `J <tag> <text>` lines; one refusal per judgment number the sheet does
-# not vouch for. A number touching a letter, a slash, or a separator with a digit beyond is an id, a clock or a
-# date, and no count. Each count must be held by some value; beside a placed word, one the sheet sets before it;
-# beside a named word (or the nearest before it in its clause), a value of a line that word names. `k of n` is one.
-_card_bind() {
-  # The C locale: macOS awk mis-scans a glyph one character at a time under UTF-8.
-  LC_ALL=C awk -F'\t' -v words="$CARD_SITREP_WORDS" -v placed="$CARD_SITREP_PLACED" '
-    function strip(x) { sub(/^0+/, "", x); return (x == "") ? "0" : x }
-    # the text as tokens: N a count, W a word (a label or id is the word #), C a comma, B a clause end
-    function tokenize(s,   L, i, j, c, b, a, bb, aa) {
-      nt = 0; split("", tt); split("", tv)
-      s = " " tolower(s) " "
-      gsub(/not met/, "notmet", s); gsub(/not measured/, "notmeasured", s); gsub(/not passed/, "notpassed", s); gsub(/on course/, "oncourse", s)
-      if (judging) s = names(s)
-      L = length(s); i = 1
-      while (i <= L) {
-        c = substr(s, i, 1)
-        if (c ~ /[0-9]/) {
-          j = i; while (j <= L && substr(s, j, 1) ~ /[0-9]/) j++
-          b = substr(s, i - 1, 1); bb = (i > 2) ? substr(s, i - 2, 1) : ""; a = substr(s, j, 1); aa = substr(s, j + 1, 1)
-          nt++
-          if (b ~ /[a-z_\/]/ || a ~ /[a-z_\/]/ || (b ~ /[.:,-]/ && bb ~ /[0-9]/) || (a ~ /[.:,-]/ && aa ~ /[0-9]/)) { tt[nt] = "W"; tv[nt] = "#" }
-          else { tt[nt] = "N"; tv[nt] = strip(substr(s, i, j - i)) }
-          i = j; continue
-        }
-        if (c ~ /[a-z]/) { j = i; while (j <= L && substr(s, j, 1) ~ /[a-z]/) j++; nt++; tt[nt] = "W"; tv[nt] = substr(s, i, j - i); i = j; continue }
-        if (c == ",") { nt++; tt[nt] = "C" }
-        else if (c == ";" || ((c == "." || c == "!" || c == "?" || c == ":") && substr(s, i + 1, 1) == " ")) { nt++; tt[nt] = "B" }
-        i++
-      }
-    }
-    # goal names reduced to their letters, so sign-up is one word
-    function names(s,   i, from, to, out, p, b, a) {
-      for (i = 1; i <= ng; i++) {
-        from = gtxt[i]; to = gsig[i]; if (from == to) continue
-        out = ""
-        while ((p = index(s, from)) > 0) {
-          b = substr(s, p - 1, 1); a = substr(s, p + length(from), 1)
-          if (b !~ /[a-z0-9_-]/ && a !~ /[a-z0-9_-]/) out = out substr(s, 1, p - 1) to
-          else out = out substr(s, 1, p + length(from) - 1)
-          s = substr(s, p + length(from))
-        }
-        s = out s
-      }
-      return s
-    }
-    function span(i) { return (tt[i + 1] == "W" && tv[i + 1] == "of" && tt[i + 2] == "N") ? i + 2 : i }
-    function placedafter(k,   e) { for (e = k + 1; e <= nt && tt[e] == "W"; e++) if (tv[e] in pw) return tv[e]; return "" }
-    BEGIN {
-      n = split(words, a, " "); for (i = 1; i <= n; i++) { e = index(a[i], "="); wl[substr(a[i], 1, e - 1)] = substr(a[i], e + 1) }
-      n = split(placed, a, " "); for (i = 1; i <= n; i++) pw[a[i]] = 1
-    }
-    $1 == "V" { tokenize($3); gk = ($2 ~ /^goal\./) ? "goal.*" : ""
-      if (gk != "") {
-        ng++; gtxt[ng] = tolower(substr($2, 6)); gsig[ng] = gtxt[ng]; gsub(/[^a-z]/, "", gsig[ng])
-        if (gsig[ng] != "" && !(gsig[ng] in wl)) wl[gsig[ng]] = $2
-        gw[gsig[ng]] = $2
-      }
-      for (i = 1; i <= nt; i++) {
-        if (tt[i] != "N") continue
-        held[tv[i]] = 1; lh[$2 SUBSEP tv[i]] = 1; lv[$2] = lv[$2] (lv[$2] == "" ? "" : ", ") tv[i]
-        k = span(i)
-        if (gk != "") {
-          lh[gk SUBSEP tv[i]] = 1; lv[gk] = lv[gk] (lv[gk] == "" ? "" : ", ") tv[i]
-          if (k > i) { held[tv[k]] = 1; lh[$2 SUBSEP tv[k]] = 1; lh[gk SUBSEP tv[k]] = 1; gp[$2 SUBSEP tv[i] SUBSEP tv[k]] = 1; gp[gk SUBSEP tv[i] SUBSEP tv[k]] = 1
-            gs[$2] = gs[$2] (gs[$2] == "" ? "" : "; ") tv[i] " of " tv[k]; gs[gk] = gs[gk] (gs[gk] == "" ? "" : "; ") tv[i] " of " tv[k] }
-        }
-        f = placedafter(k)
-        if (f == "") continue
-        pl[f SUBSEP tv[i]] = 1; pn[f] = pn[f] (pn[f] == "" ? "" : ", ") tv[i]
-        if (k > i) { held[tv[k]] = 1; lh[$2 SUBSEP tv[k]] = 1; pl["of:" f SUBSEP tv[k]] = 1; pn["of:" f] = pn["of:" f] (pn["of:" f] == "" ? "" : ", ") tv[k] }
-      }
-      next }
-    $1 == "J" { judging = 1; tokenize($3); tag = $2
-      for (i = 1; i <= nt; i++) {
-        if (tt[i] != "N") continue
-        k = span(i)
-        for (x = i; x <= k; x += 2) {
-          y = tv[x]
-          if (said[tag SUBSEP y]++) continue
-          if (!(y in held)) { printf "%s: says %s, a number no sheet value holds: a judgment states only what the sheet measures\n", tag, y; continue }
-          f = placedafter(k); fk = (x == i) ? f : "of:" f
-          if (f != "" && (fk in pn) && !((fk SUBSEP y) in pl)) {
-            printf "%s: says %s beside \"%s\", and the sheet sets %s beside %s: a number is the value whose word stands beside it\n", tag, y, (x == i ? f : "of " y " " f), (x == i ? f : "the of-count of " f), pn[fk]
-            continue
-          }
-          w = ""; ln = ""
-          for (e = k + 1; e <= nt && tt[e] == "W"; e++) if (tv[e] in wl) { w = tv[e]; ln = wl[w]; break }
-          if (ln == "") for (e = i - 1; e >= 1 && tt[e] != "B"; e--) if (tt[e] == "W" && (tv[e] in wl)) { w = tv[e]; ln = wl[w]; break }
-          if (ln == "") continue
-          if (ln == "goal.*") for (e = i - 1; e >= 1 && tt[e] != "B"; e--) if (tt[e] == "W" && (tv[e] in gw)) { w = tv[e]; ln = gw[w]; break }
-          if (k > i && ln ~ /^goal\./) {
-            if (x == i && (tv[k] in held) && !((ln SUBSEP tv[i] SUBSEP tv[k]) in gp))
-              printf "%s: says %s of %s beside \"%s\", and %s holds %s: a count of criteria is the k of n a goal measures\n", tag, tv[i], tv[k], w, ln, ((ln in gs) ? gs[ln] : "nothing")
-            continue
-          }
-          m = split(ln, ks, ","); ok = 0; hold = ""
-          for (j = 1; j <= m; j++) { if ((ks[j] SUBSEP y) in lh) ok = 1; hold = hold (j > 1 ? "; " : "") ks[j] " holds " ((ks[j] in lv) ? lv[ks[j]] : "nothing") }
-          if (!ok) printf "%s: says %s beside \"%s\", the word of %s: a number is the value of the line whose word stands beside it\n", tag, y, w, hold
-        }
-        i = k
-      } }'
-}
-
-# One refusal per task a judgment calls landed, done, finished, merged or green while the sheet holds it open, or
-# building, running, held or waiting while it holds it done; a word after not or never is no claim.
-_card_sitrep_states() {
-  LC_ALL=C awk -F'\t' '
-    function lab(id) { return (substr(id, 1, 1) == "T") ? substr(id, 2) : id }
-    $1 == "T" { st[$3 "/" lab($2)] = $4; st[$2] = $4; next }
-    $1 == "J" { s = $3
-      while (match(s, /(^|[^A-Za-z0-9_])([0-9]+\/[0-9A-Za-z_-]+|T[0-9][0-9A-Za-z_-]*)/)) {
-        m = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
-        if (m !~ /^[0-9T]/) m = substr(m, 2)
-        if (!(m in st)) continue
-        w = s
-        if (match(w, /[,;:.!?]( |$)|[0-9]+\/|(^|[^A-Za-z0-9_])T[0-9]/)) w = substr(w, 1, RSTART - 1)
-        n = split(tolower(w), ws, /[^a-z]+/); c = 0; prev = ""
-        for (j = 1; j <= n && c < 4; j++) {
-          if (ws[j] == "") continue
-          c++
-          neg = (prev == "not" || prev == "never" || prev == "yet")
-          if (!neg && st[m] != "done" && ws[j] ~ /^(landed|done|finished|merged|green)$/)
-            printf "%s: says %s %s, and the sheet holds %s as %s: an open task says what it waits on, never landed, done, finished, merged or green\n", $2, m, ws[j], m, st[m]
-          else if (!neg && st[m] == "done" && ws[j] ~ /^(building|running|held|waiting)$/)
-            printf "%s: says %s %s, and the sheet holds %s as done: a finished task is never building, running, held or waiting\n", $2, m, ws[j], m
-          prev = ws[j]
-        }
-      } }'
-}
-
-# The Task list rows, `<D|O> TAB <label> TAB <text>`: a step's done tasks fold into runs no open task falls inside,
-# then each open task.
-_card_sitrep_tasklist() {
-  printf '%s\n' "$SR_RECS" | awk -F'\t' -v dash="–" -v width="$BIONIC_LINE_WIDTH" "$_ENGLISH_AWK"'
-    function lab(id) { return (substr(id, 1, 1) == "T") ? substr(id, 2) : id }
-    function cap(s) { return toupper(substr(s, 1, 1)) substr(s, 2) }
-    function low(s) { return (substr(s, 2, 1) ~ /[a-z]/) ? tolower(substr(s, 1, 1)) substr(s, 2) : s }
-    function own(j) { return cap(td[j]) ((tn[j] == "-" || tn[j] == "") ? "" : ", " tn[j]) }
-    function listed(r, room,   k, x, s, c, wd) {
-      for (x = 1; x <= rn[r]; x++) wd[x] = (x == 1) ? cap(td[ri[r, x]]) : low(td[ri[r, x]])
-      for (k = rn[r]; k >= 1; k--) {
-        s = english_join(wd, rn[r], k)
-        if (length(s) <= room || k == 1) return s
-      }
-    }
-    $1 == "S" { ns++; sn[ns] = $2; nm[$2] = $3; ss[$2] = $4; next }
-    $1 == "T" { nt++; ts[nt] = $3; tl[nt] = lab($2); tst[nt] = $4; td[nt] = $5; tn[nt] = $6; next }
-    END {
-      for (k = 1; k <= ns; k++) {
-        s = sn[k]; no = 0; nd = 0; allnum = 1
-        for (j = 1; j <= nt; j++) if (ts[j] == s) {
-          if (tst[j] == "done") d[++nd] = j; else o[++no] = j
-          if (tl[j] !~ /^[0-9]+$/) allnum = 0
-        }
-        if (no == 0 && (ss[s] == "done" || nd == 0)) { print ((ss[s] == "done") ? "D" : "O") "\t" s "\t" nm[s]; continue }
-        for (j = 1; j <= nd; j++) pos[d[j]] = allnum ? tl[d[j]] + 0 : d[j]
-        for (j = 1; j <= no; j++) pos[o[j]] = allnum ? tl[o[j]] + 0 : o[j]
-        for (j = 2; j <= nd; j++) { x = d[j]; i = j - 1; while (i >= 1 && pos[d[i]] > pos[x]) { d[i + 1] = d[i]; i-- } d[i + 1] = x }
-        nr = 0
-        for (j = 1; j <= nd; j++) {
-          cut = (j == 1)
-          if (!cut) for (i = 1; i <= no; i++) if (pos[o[i]] > pos[d[j - 1]] && pos[o[i]] < pos[d[j]]) cut = 1
-          if (cut) { nr++; rn[nr] = 0 }
-          ri[nr, ++rn[nr]] = d[j]
-        }
-        for (r = 1; r <= nr; r++) {
-          a = ri[r, 1]; b = ri[r, rn[r]]
-          if (rn[r] == 1) { print "D\t" s "/" tl[a] "\t" own(a); continue }
-          l = s "/" tl[a] dash s "/" tl[b]
-          print "D\t" l "\t" listed(r, width - 9 - length(l) + length(dash) - 1)
-        }
-        for (j = 1; j <= no; j++) print "O\t" s "/" tl[o[j]] "\t" own(o[j])
-      }
-    }'
-}
-
-# The five Metrics rows, `<Label> TAB <values> TAB <values>`, from the sheet's values; `-` when missing.
-_card_sitrep_cells() {
-  printf '%s\n' "$SR_VALS" | awk -F'\t' '
-    function has(k) { return (k in v) && v[k] != "" && v[k] != "-" }
-    function g(k) { return has(k) ? v[k] : "-" }
-    $1 == "V" { v[$2] = $3 }
-    END {
-      a = g("work.landed"); if (has("work.landed")) { gsub(/, /, " · ", a); i = index(a, " min"); if (i) a = substr(a, 1, i - 1) " sized min" substr(a, i + 4) }
-      b = g("work.left"); if (has("work.left") && !sub(/ tasks?, /, " left · ", b)) b = b " left"
-      print "Completed\t" a "\t" b
-      w = g("pace.work-landed"); t = g("pace.time-used")
-      a = (w ~ /^[0-9]+%$/ && t ~ /^[0-9]+%$/) ? w " of the work in " t " of the forecast time" : "work landed " w " · forecast time used " t
-      b = g("work.added"); if (has("work.added")) { sub(/, .*$/, "", b); b = b " added since approval" }
-      print "Pace\t" a "\t" b
-      a = g("tests.suites-run"); if (has("tests.suites-run")) { sub(/^[0-9]+: /, "", a); if (!sub(/ green/, " suites green", a)) a = "suites " a }
-      r = g("reviews"); if (has("reviews") && !sub(/ passed/, " reviews passed", r)) r = "reviews " r
-      f = g("findings.open")
-      print "Correctness\t" a " · " r "\t" ((f ~ /^[0-9]+$/) ? f " findings open" : "findings open " f)
-      a = g("waste.dropped"); if (has("waste.dropped") && !sub(/ tasks?/, "& dropped", a)) a = "dropped " a
-      x = g("waste.runs-discarded"); x = has("waste.runs-discarded") ? x " runs discarded" : "runs discarded -"
-      b = g("waste.waiting-on-you"); if (has("waste.waiting-on-you")) { sub(/:.*$/, "", b); b = b " waiting on you" }
-      print "Waste\t" a " · " x "\t" b
-    }'
-  printf 'Goals\t%s\t\n' "$(_card_goals_cell)"
-}
-
-# The Goals cell: `<name> <status>[, <k> of <n>[, <REQs> open]]` per goal, or `no goals`.
-_card_goals_cell() {
-  printf '%s\n' "$SR_RECS" | awk -F'\t' '
-    $1 == "G" { e = $2 " " $3
-      if ($4 != "") { e = e ", " $4 " of " $5; if ($7 != "") e = e ", " $7 " open" ($8 != "" ? " and " $8 " more" : "") }
-      s = s (s == "" ? "" : " · ") e }
-    END { print (s == "") ? "no goals" : s }'
-}
-
-# The Metrics table: labels at 4 in a 13-column field, the second group in its own column where every row fits.
-_card_sitrep_metrics() {
-  local lab a b i n=0 wa maxa=0 maxb=0 col start
-  local -a L A B WA; L=(); A=(); B=(); WA=()
-  while IFS="$CARD_TAB" read -r lab a b; do
-    [ -n "$lab" ] || continue
-    L[$n]="$lab"; A[$n]="$a"; B[$n]="$b"
-    _bionic_cols_into "$a"; WA[$n]="$BIONIC_COLS"; [ "$BIONIC_COLS" -le "$maxa" ] || [ -z "$b" ] || maxa="$BIONIC_COLS"
-    _bionic_cols_into "$b"; [ "$BIONIC_COLS" -le "$maxb" ] || maxb="$BIONIC_COLS"
-    n=$((n + 1))
-  done <<< "$(_card_sitrep_cells)"
-  col=$((17 + maxa + 3)); [ $((col + maxb)) -le "$BIONIC_LINE_WIDTH" ] || col=$((BIONIC_LINE_WIDTH - maxb))
-  for ((i = 0; i < n; i++)); do
-    wa="${WA[$i]}"; start=$((17 + wa + 3)); [ "$start" -ge "$col" ] || start="$col"
-    [ -n "${B[$i]}" ] || start=$((17 + wa))
-    _card_hang 17 "    ${L[$i]}$(_card_spaces $((13 - ${#L[$i]})))${A[$i]}$(_card_spaces $((start - 17 - wa)))${B[$i]}"
-  done
-}
-
-# The judgment on stdin into SJ_*, refusals in SJ_WHY, repairs in SJ_NOTE.
-_card_sitrep_judge() {
-  local l v t key k ks i j m miss lb held text="" seen=" " lines=""
-  SJ_PURPOSE=""; SJ_NP=0; SJ_CALL=(); SJ_POINT=(); SJ_GRADE=""; SJ_NG=0; SJ_CLOSE=()
-  SJ_ASK=(); SJ_AHELD=()   # each ask row the card draws, in its order, and 1 when it blocks the user
-  SJ_WHY=""; SJ_NOTE=""
-  local -a rows rkeys; rows=(); rkeys=()
-  while IFS= read -r l || [ -n "$l" ]; do
-    case "$l" in *[![:space:]]*) ;; *) continue ;; esac
-    v="${l#*:}"; v="${v#"${v%%[! ]*}"}"
-    case "$l" in
-      purpose:*) SJ_PURPOSE="${SJ_PURPOSE:+$SJ_PURPOSE }$v"; SJ_NP=$((SJ_NP + 1)); t=purpose ;;
-      call:*) SJ_CALL[${#SJ_CALL[@]}]="$v"; t=call ;;
-      grade:*) SJ_GRADE="$v"; SJ_NG=$((SJ_NG + 1)); continue ;;
-      point:*) SJ_POINT[${#SJ_POINT[@]}]="$v"; t=point ;;
-      close:*) SJ_CLOSE[${#SJ_CLOSE[@]}]="$v"; t=close ;;
-      'ask '[!+]*': '*|'ask '[!+]*:)
-        key="${l#ask }"
-        case "$key" in
-          *': '*) v="${key#*: }"; key="${key%%: *}" ;;
-          *) key="${key%:}"; v="" ;;
-        esac
-        v="${v#"${v%%[! ]*}"}"; ks=""
-        # shellcheck disable=SC2046  # one word per key
-        for k in $(printf '%s' "$key" | tr ',' ' '); do ks="${ks:+$ks }$k"; done
-        rows[${#rows[@]}]="$v"; rkeys[${#rkeys[@]}]="$ks"; t="ask ${ks// /, }" ;;
-      *)
-        case "$l" in *:*) t="${l%%:*}:" ;; *) t="" ;; esac
-        if [ -z "$t" ]; then SJ_WHY="${SJ_WHY}the line '${l:0:60}' has no tag: it takes $CARD_SITREP_TAGS"$'\n'
-        else
-          case "$t" in task:|metric:) m=" the card draws every task row and metric from the sheet, and" ;; *) m="" ;; esac
-          SJ_WHY="${SJ_WHY}the line '${l:0:60}' has a tag the card does not know, ${t:0:30}:$m it takes $CARD_SITREP_TAGS"$'\n'
-        fi
-        continue ;;
-    esac
-    text="$text$v"$'\n'; lines="${lines}J$CARD_TAB$t$CARD_TAB$v"$'\n'
-  done
-  [ "$SJ_NP" -gt 0 ] || SJ_WHY="${SJ_WHY}no purpose: line: the Assessment opens on what the wave is for and whether it is on course"$'\n'
-  [ "${#SJ_CALL[@]}" -gt 0 ] || SJ_WHY="${SJ_WHY}no call: line: the card opens on what the user should do now"$'\n'
-  if [ "$SJ_NG" -eq 0 ]; then SJ_WHY="${SJ_WHY}no grade: line: the Assessment is graded A to F"$'\n'
-  elif [ "$SJ_NG" -gt 1 ]; then SJ_WHY="${SJ_WHY}$SJ_NG grade: lines: the Assessment has one grade"$'\n'
-  else case "$SJ_GRADE" in [A-F]) ;; *) SJ_WHY="${SJ_WHY}grade: '${SJ_GRADE:0:20}' is not one of A to F"$'\n' ;; esac; fi
-  [ "${#SJ_CLOSE[@]}" -gt 0 ] || SJ_WHY="${SJ_WHY}no close: line: Predicted close says what the time depends on"$'\n'
-  [ "${#SJ_POINT[@]}" -le "$CARD_SITREP_POINTS" ] \
-    || SJ_NOTE="${SJ_NOTE}${#SJ_POINT[@]} point: lines: the Assessment takes three points, and every one is drawn"$'\n'
-  _card_sitrep_call_judge
-  for ((j = 0; j < ${#rows[@]}; j++)); do
-    ks=""; held=0; miss=""
-    for k in ${rkeys[$j]}; do
-      m=-1
-      for ((i = 0; i < ${#SR_AKEY[@]}; i++)); do [ "${SR_AKEY[$i]}" != "$k" ] || m=$i; done
-      if [ "$m" -lt 0 ]; then
-        SJ_WHY="${SJ_WHY}ask $k: names a key the register lacks: copy the key from an ask: line of the sheet"$'\n'; continue
-      fi
-      case "${SR_AWAIT[$m]}" in
-        event*) SJ_NOTE="${SJ_NOTE}ask $k: waits on an ${SR_AWAIT[$m]}, not on you: the counted line carries it, and its row is not drawn"$'\n'; continue ;;
-      esac
-      case "$seen" in *" $k "*) SJ_NOTE="${SJ_NOTE}ask $k: is answered twice: the first row is drawn"$'\n'; continue ;; esac
-      seen="$seen$k "; ks="${ks:+$ks }$k"
-      [ "${SR_ABLOCK[$m]}" != yes ] || held=1
-      while IFS= read -r lb; do
-        [ -z "$lb" ] || _card_sitrep_names "${rows[$j]}" "$lb" || miss="${miss:+$miss, }$lb"
-      done <<< "$(printf '%s\n' "${SR_AHOLDS[$m]}" | awk '{ s = $0; while (match(s, /[0-9]+\/[0-9A-Za-z._-]+/)) { print substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH) } }')"
-    done
-    [ -n "$ks" ] || continue
-    SJ_ASK[${#SJ_ASK[@]}]="${rows[$j]}${miss:+ · holds $miss}"; SJ_AHELD[${#SJ_AHELD[@]}]="$held"
-  done
-  for ((i = 0; i < ${#SR_AKEY[@]}; i++)); do
-    case "${SR_AWAIT[$i]}" in event*) continue ;; esac
-    case "$seen" in *" ${SR_AKEY[$i]} "*) continue ;; esac
-    v="$(_card_sitrep_cap "${SR_ATITLE[$i]}")"; [ "${SR_AHOLDS[$i]}" = nothing ] || v="$v · holds ${SR_AHOLDS[$i]}"
-    SJ_ASK[${#SJ_ASK[@]}]="$v"; if [ "${SR_ABLOCK[$i]}" = yes ]; then SJ_AHELD[${#SJ_AHELD[@]}]=1; else SJ_AHELD[${#SJ_AHELD[@]}]=0; fi
-  done
-  SJ_WHY="$SJ_WHY$( { printf '%s\n' "$SR_VALS"; printf '%s' "$lines"; } | _card_bind)"$'\n'
-  SJ_WHY="$SJ_WHY$( { printf '%s\n' "$SR_RECS" | awk -F'\t' '$1 == "T"'; printf '%s' "$lines"; } | _card_sitrep_states)"$'\n'
-  SJ_WHY="$SJ_WHY$(printf '%s' "$text" | awk '{ l = " " tolower($0) " "
-      while (match(l, /[^a-z](readers?|readings?|unmeasured)[^a-z]/)) {
-        w = substr(l, RSTART + 1, RLENGTH - 2); l = substr(l, RSTART + RLENGTH - 1)
-        r = (w == "unmeasured") ? "a goal nobody measures is not measured" : "review"
-        printf "the judgment says \"%s\" (in: %s): the card says %s\n", w, substr($0, 1, 60), r } }')"
-}
-
-# A call that says nothing is owed while a blocking ask is open is refused.
-_card_sitrep_call_judge() {
-  local i open="" k
-  for ((i = 0; i < ${#SR_AKEY[@]}; i++)); do [ "${SR_ABLOCK[$i]}" != yes ] || open="${open:+$open, }${SR_AKEY[$i]}"; done
-  [ -n "$open" ] || return 0
-  for ((i = 0; i < ${#SJ_CALL[@]}; i++)); do
-    k="$(printf '%s\n' "${SJ_CALL[$i]}" | awk '{ l = " " tolower($0) " "
-      n = split("nothing is owed|nothing owed|nothing for you|nothing tonight|no decision|no action is owed|nothing waits on you|nothing is waiting on you", p, "|")
-      for (j = 1; j <= n; j++) if ((c = index(l, p[j])) > 0 && substr(l, c - 1, 1) !~ /[a-z]/ && substr(l, c + length(p[j]), 1) !~ /[a-z]/) { print p[j]; exit } }')"
-    [ -z "$k" ] || SJ_WHY="${SJ_WHY}call: says \"$k\", that nothing is owed, while the register holds $open open and blocking: the call is the first of them to answer, in words"$'\n'
-  done
-}
-
-_card_sitrep_row() {  # <text> -> the row at 4 columns on a bullet, folded under its text, its first letter a capital
-  _card_hang 6 "    • $(_card_sitrep_cap "$(_card_sitrep_break "$1")")"
-}
-
-_card_sitrep_draw() {
-  local i h rel wave icon lab text held pred end chain unsc
-  rel="$(_card_sitrep_fact run.release)"; wave="$(_card_sitrep_fact run.wave)"
-  h="Sitrep · $(_card_sitrep_fact run.project)"; [ "$rel" = - ] || h="$h $rel"
-  [ "$wave" = - ] || h="$h · wave $wave"
-  printf '%s · %s\n\n  Call to action\n' "$h" "$(_card_sitrep_fact run.now)"
-  for ((i = 0; i < ${#SJ_CALL[@]}; i++)); do _card_sitrep_row "${SJ_CALL[$i]}"; done
-  printf '\n  Task list\n'
-  while IFS="$CARD_TAB" read -r icon lab text; do
-    [ -n "$lab" ] || continue
-    if [ "$icon" = D ]; then icon="✅"; else icon="⬜"; fi
-    _card_hang 7 "    $icon $lab: $text"
-  done <<< "$(_card_sitrep_tasklist)"
-  printf '\n  Metrics\n'
-  _card_sitrep_metrics
-  printf '\n  Assessment: %s\n' "${SJ_GRADE:--}"
-  [ -z "$SJ_PURPOSE" ] || _card_hang 6 "    • Purpose: $(_card_sitrep_break "$SJ_PURPOSE")"
-  for ((i = 0; i < ${#SJ_POINT[@]}; i++)); do _card_sitrep_row "${SJ_POINT[$i]}"; done
-  for ((i = 0; i < ${#SJ_ASK[@]}; i++)); do [ "${SJ_AHELD[$i]}" = 1 ] || _card_sitrep_row "$CARD_SITREP_UNHELD ${SJ_ASK[$i]}"; done
-  [ -z "$SR_COUNTED" ] || _card_sitrep_row "$SR_COUNTED"
-  printf '\n  Blocked on you\n'
-  held=0
-  for ((i = 0; i < ${#SJ_ASK[@]}; i++)); do
-    [ "${SJ_AHELD[$i]}" = 1 ] || continue
-    held=$((held + 1)); _card_sitrep_row "${SJ_ASK[$i]}"
-  done
-  [ "$held" -gt 0 ] || _card_sitrep_row "$CARD_SITREP_NOTHING${SR_NEXT:+. $SR_NEXT}"
-  printf '\n  Predicted close\n'
-  pred="$(_card_sitrep_fact close.predicted)"
-  end="$(_card_sitrep_val clock.forecast)"; case "$end" in *'ends '*) end="${end##*ends }" ;; *) end="" ;; esac
-  if [ "$pred" = - ]; then _card_sitrep_row "No close is predicted yet."
-  else _card_sitrep_row "$pred${end:+, against the forecast end of $end}."; fi
-  chain="$(_card_sitrep_fact close.chain)"; unsc="$(_card_sitrep_fact close.unscaled)"
-  if [ "$chain" != - ]; then
-    if [ "$unsc" = - ] || [ "$pred" = - ]; then unsc=""
-    elif [ "$unsc" = "$pred" ]; then unsc=", with no scaling"
-    else unsc=", at the pace of the landed tasks"; fi
-    _card_sitrep_row "The chain left is $chain$unsc."
-  fi
-  for ((i = 0; i < ${#SJ_CLOSE[@]}; i++)); do _card_sitrep_row "${SJ_CLOSE[$i]}"; done
-}
-
-_card_sitrep_check() {
-  local l n=0 open
-  while IFS= read -r l; do
-    n=$((n + 1)); _bionic_cols_into "$l"
-    [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ] \
-      || printf 'line %d is %d columns, over the %d the card may use: %s\n' "$n" "$BIONIC_COLS" "$BIONIC_LINE_WIDTH" "${l:0:60}"
-  done <<< "$1"
-  open="$(printf '%s\n' "$SR_RECS" | awk -F'\t' '$1 == "T" && $4 != "done" { id = $2; if (substr(id, 1, 1) == "T") id = substr(id, 2)
-    k = $3 "/" id; if (!(k in s)) { s[k] = 1; printf "%s ", k } }')"
-  printf '%s\n' "$1" | awk -v want="$CARD_SITREP_SECTIONS" -v open="$open" '
-    function bad(m) { print m }
-    function row_label(t,   c) { c = index(t, ": "); return c ? substr(t, 1, c - 1) : "" }
-    BEGIN { ns = split(want, sec, "|") }
-    NR == 1 { if (index($0, "Sitrep · ") != 1) bad("the card does not open on its head, Sitrep · …"); next }
-    $0 == "" { next }
-    {
-      match($0, /^ */); ind = RLENGTH; t = substr($0, ind + 1)
-      if (ind == 2) {
-        k = t; if (index(k, "Assessment: ") == 1) k = "Assessment"
-        at++; got[at] = k; cur = k; prev = "label"; rows[k] += 0; next
-      }
-      if (ind == 4) {
-        if (cur != "Metrics" && index(t, "• ") != 1 && index(t, "✅ ") != 1 && index(t, "⬜ ") != 1) bad("a row with no bullet or icon, line " NR ": " t)
-        else if (cur == "Task list" && index(t, "• ") != 1) {
-          lb = row_label(substr(t, index(t, " ") + 1))
-          if (lb ~ /^[0-9]+$/) above[lb] = NR
-          else if ((p = index(lb, "/")) > 0) {
-            st = substr(lb, 1, p - 1)
-            if (st in above) bad("the step row " st ": on line " above[st] " sits above its own task " lb)
-            if (index(lb, "–") == 0) cnt[lb]++
-          }
-        }
-        if (cur == "") bad("a row before any section, line " NR ": " t)
-        rows[cur]++; prev = "row"; next
-      }
-      if (ind >= 5 && (prev == "row" || prev == "cont")) { prev = "cont"; next }
-      bad("a row with no bullet or icon, line " NR ": " t)
-    }
-    END {
-      s = ""; for (i = 1; i <= at; i++) s = s (i > 1 ? "|" : "") got[i]
-      if (s != want) bad("the sections are " (s == "" ? "none" : s) "; the card is " want ", in that order")
-      for (i = 1; i <= ns; i++) if ((sec[i] in rows) && rows[sec[i]] == 0) bad("the section " sec[i] " has no row")
-      n = split(open, o, " ")
-      for (i = 1; i <= n; i++) {
-        c = cnt[o[i]] + 0
-        if (c == 0) bad("the open task " o[i] " has no row in the Task list")
-        else if (c > 1) bad("the open task " o[i] " has " c " rows in the Task list; it has one")
-      }
-    }'
-}
-
-# _card_sitrep_load <sheet> -> SR_RECS, the asks (SR_AKEY, SR_AHOLDS, SR_ATITLE, SR_ABLOCK, SR_AWAIT), SR_VALS,
-# SR_COUNTED, SR_NEXT and SR_FALSE_NONE.
-_card_sitrep_load() {
-  local k h t b w i first="" lead="" kinds="" chain
-  SR_RECS="$(_card_sitrep_sheet "$1")"; SR_AKEY=(); SR_AHOLDS=(); SR_ATITLE=(); SR_ABLOCK=(); SR_AWAIT=()
-  SR_COUNTED=""; SR_NEXT=""
-  # a placeholder per empty field, so the tab-split read keeps its place
-  while IFS="$CARD_TAB" read -r k h t b w; do
-    [ -n "$k" ] || continue
-    SR_AKEY[${#SR_AKEY[@]}]="$k"; SR_AHOLDS[${#SR_AHOLDS[@]}]="$h"; SR_ATITLE[${#SR_ATITLE[@]}]="$t"; SR_AWAIT[${#SR_AWAIT[@]}]="$w"
-    [ "$b" = yes ] || b=no
-    SR_ABLOCK[${#SR_ABLOCK[@]}]="$b"
-  done <<< "$(printf '%s\n' "$SR_RECS" | awk -F'\t' '$1 == "A" { print $2 "\t" ($3 == "" ? "nothing" : $3) "\t" ($4 == "" ? $2 : $4) "\t" ($6 == "" ? "-" : $6) "\t" ($7 == "" ? "user" : $7) }')"
-  for ((i = 0; i < ${#SR_AKEY[@]}; i++)); do
-    case "${SR_AWAIT[$i]}" in event*) ;; *) continue ;; esac
-    w="${SR_AWAIT[$i]#event}"; w="${w# }"
-    case "${SR_AKEY[$i]}" in finding:*|carry:*) k="carried finding|carried findings" ;; hold:*) k="hold|holds" ;; *) k="ruling given|rulings given" ;; esac
-    kinds="$kinds$k$CARD_TAB$w"$'\n'
-    [ -n "$first" ] || first="$(_card_sitrep_cap "${SR_ATITLE[$i]}") waits on an event, ${w:-not named}."
-    [ -n "$lead" ] || [ "${SR_AHOLDS[$i]}" = nothing ] || lead="$(_card_sitrep_cap "${SR_ATITLE[$i]}") waits on an event, ${w:-not named}."
-  done
-  SR_COUNTED="$(printf '%s' "$kinds" | awk -F'\t' 'NF { n++; split($1, p, "|"); if (!(p[1] in c)) { o[++m] = p[1]; pl[p[1]] = p[2] }; c[p[1]]++
-      if ($2 !~ /(^|[^a-z])lands?$/) ev = 1 }
-    END { if (!n) exit
-      for (i = 2; i <= m; i++) { x = o[i]; j = i - 1; while (j >= 1 && c[o[j]] < c[x]) { o[j + 1] = o[j]; j-- } o[j + 1] = x }
-      s = ""; for (i = 1; i <= m; i++) s = s (i > 1 ? ", " : "") c[o[i]] " " (c[o[i]] == 1 ? o[i] : pl[o[i]])
-      print n " " (n == 1 ? "item waits" : "items wait") " on " (ev ? "events" : "landings") ", not on you: " s }')"
-  SR_NEXT="${lead:-$first}"
-  if [ -z "$SR_NEXT" ]; then
-    chain="$(_card_sitrep_fact close.chain)"; chain="${chain%%[ ,]*}"
-    case "$chain" in -|''|*:) ;; *) SR_NEXT="The run waits on an event, $chain lands." ;; esac
-  fi
-  SR_VALS="$(awk -v counted="$SR_COUNTED" '
-    index($0, "work.left: ") == 1 { left = substr($0, 12) + 0 }
-    index($0, "close.chain: ") == 1 && index(substr($0, 1, index($0, " — ")), "no task is open") { none = 1 }
-    index($0, "close.predicted: ") == 1 && index($0, "basis: no task is open") { none = 1 }
-    /^[a-z][a-z.-]*: / && index($0, " — ") {
-      k = $0; sub(/: .*$/, "", k)
-      if (k !~ /^(goal|task|step|ask|review)$/) { v = substr($0, length(k) + 3); print "V\t" k "\t" substr(v, 1, index(v, " — ") - 1); next } }
-    index($0, "run.wave: ") == 1 { print "V\trun.wave\t" substr($0, 11); next }
-    index($0, "step: n=") == 1 { s = substr($0, 9); sub(/ .*$/, "", s); st = st (st == "" ? "" : " ") s; next }
-    END {
-      print "V\tsteps\t" st
-      print "V\tsheet.false-none\t" (none ? left : 0)
-      if (counted != "") print "V\tasks\t" counted }' "$1")"
-  SR_VALS="$SR_VALS"$'\n'"$(printf '%s\n' "$SR_RECS" | awk -F'\t' -v met="$(plan_goal_status reached)" "$_PLAN_GOAL_MEASURE_AWK"'
-    $1 == "G" { if (!($3 in gc)) go[++ng] = $3; gc[$3]++; gt++
-      if ($4 != "") print "V\tgoal." $2 "\t" goal_measure($4, $5, $6) ($8 != "" ? ", " $8 " more open" : "") }
-    END {
-      s = (gc[met] + 0) " of " (gt + 0) " " met; b = ""
-      for (i = 1; i <= ng; i++) if (go[i] != met) b = b (b == "" ? "" : ", ") gc[go[i]] " " go[i]
-      print "V\tgoals\t" s (b == "" ? "" : ", " b) }')"
-  SR_FALSE_NONE="${SR_VALS##*$'\t'sheet.false-none$'\t'}"; SR_FALSE_NONE="${SR_FALSE_NONE%%$'\n'*}"
-}
-
-_card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and every reason on stderr, or 64
-  local card why
-  _card_sitrep_load "$1"
-  if [ "$SR_FALSE_NONE" -gt 0 ]; then
-    printf 'card.sh: sitrep sheet refused: close.chain says no task is open while work.left is %s\n' "$SR_FALSE_NONE" >&2
-    return 64
-  fi
-  _card_sitrep_judge
-  card="$(_card_sitrep_draw)"
-  why="$SJ_WHY"$'\n'"$(_card_sitrep_check "$card")"
-  if [ -n "${why//[[:space:]]/}" ]; then
-    printf '%s\n' "$why" | awk 'NF { print "card.sh: sitrep card refused: " $0 }' >&2
-    return 1
-  fi
-  printf '%s\n' "$card"
-  [ -z "$SJ_NOTE" ] || printf '%s' "$SJ_NOTE" | awk 'NF { print "card.sh: sitrep note: " $0 }' >&2
-}
-
 # ── The command line
 [ "$#" -ge 1 ] || _card_usage "no row kind"
 
@@ -3448,7 +2437,7 @@ case "$1" in
     exit 1 ;;
   inherited)
     [ "$#" -eq 2 ] || _card_usage "inherited takes exactly one requirements file path (got $(( $# - 1 )))"
-    inh="$(_card_inherited "$2")"
+    inh="$(plan_read_inherited "$2")"
     l="$(printf '%s\n' "$inh" | sed -n "s/^unknown${CARD_TAB}//p" | head -1)"
     [ -z "$l" ] || _card_inherit_refuse "$l"
     [ -z "$inh" ] || printf '%s\n' "$inh" | /usr/bin/grep -v -e "^unknown${CARD_TAB}" -e "^dropped${CARD_TAB}" || true
@@ -3460,14 +2449,6 @@ case "$1" in
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "issues: no readable requirements file at '$2'"
     _card_load step1 "$2" || { printf 'card.sh: issues refused — %s\n' "$WCARD_ERR" >&2; exit 2; }
     for _card_l in ${WCARD_RISS[@]+"${WCARD_RISS[@]}"}; do printf '%s\n' "$_card_l"; done
-    exit 0 ;;
-  sitrep|sitrep-check)
-    [ "$#" -eq 2 ] || _card_usage "$1 takes exactly one sheet file; the $([ "$1" = sitrep ] && echo judgment || echo card) comes on stdin (got $(( $# - 1 )))"
-    [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable sheet at '$2'"
-    if [ "$1" = sitrep ]; then _card_sitrep "$2" && exit 0; [ $? -eq 64 ] && exit 64; exit 1; fi
-    _card_sitrep_load "$2"
-    _card_sitrep_why="$(_card_sitrep_check "$(cat)")"
-    [ -z "$_card_sitrep_why" ] || { printf '%s\n' "$_card_sitrep_why" | sed 's/^/card.sh: sitrep card refused: /' >&2; exit 1; }
     exit 0 ;;
   fold)
     [ "$#" -eq 1 ] || _card_usage "fold takes no argument; its lines come on stdin (got $(( $# - 1 )))"

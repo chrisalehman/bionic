@@ -42,9 +42,11 @@ frozen_run() {  # <dir>
     git -C "$BIONIC_SCRIPTS_DIR" cat-file -e "$c^{commit}" 2>/dev/null \
       || { _fr_die "this checkout holds no commit $c: the copy needs its history"; return 1; }
   done
+  # The working branch is checked out before `main` moves: a clone whose HEAD is `main` (its source stood on `main`) refuses
+  # to force-update the branch it has checked out.
   mkdir -p "$d/home" "$d/tmp" "$d/config" "$d/gate" "$d/bin" && printf '#!/bin/sh\nexit 1\n' > "$d/bin/gh" && chmod +x "$d/bin/gh" \
     && git clone -q --shared --no-checkout "$BIONIC_SCRIPTS_DIR" "$d/bionic" && git -C "$d/bionic" remote remove origin \
-    && git -C "$d/bionic" branch -f main "$FR_BASE" && git -C "$d/bionic" checkout -q -B "$FR_BRANCH" "$FR_HEAD" \
+    && git -C "$d/bionic" checkout -q -B "$FR_BRANCH" "$FR_HEAD" && git -C "$d/bionic" branch -f main "$FR_BASE" \
     || { _fr_die "the clone at $FR_HEAD was not made in $d"; return 1; }
   cp -R "$FR_FIXTURE/bionic" "$d/bionic/.bionic" && mkdir -p "$d/bionic/.bionic/tmp" \
     || { _fr_die "the fixture was not copied into $d"; return 1; }
