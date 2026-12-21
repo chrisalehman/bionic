@@ -75,6 +75,7 @@ expect_eq "SEV-push3 …no key on the row (1.12.0's): not pushed" "1" "$(sev_pus
 expect_eq "SEV-push5 …a name that only contains the word is not it" "1" "$(sev_pushed severity-old)"
 
 RSEVA="$(make_repo sev-amend)"; new_roster "$RSEVA"
+RSEVA_P="$(vc_plan "$RSEVA" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | hooks/a.sh | active | — | — |')"; vc_15 "$RSEVA" "$RSEVA_P"
 s30_row "$RSEVA" subagent_type=bionic:critic questions=adversarial
 awk -v k='|pushed=checks-adversarial,severity' '{ l[NR] = $0 } END { for (i = 1; i <= NR; i++) print l[i] (i == NR ? k : "") }' \
   "$(roster_of "$RSEVA")" > "$TMPROOT/sev-amend-roster" && cat "$TMPROOT/sev-amend-roster" > "$(roster_of "$RSEVA")"
@@ -389,8 +390,8 @@ sev_render() {
     mkdir -p "$t/$(dirname "$p")" && cp -R "$SEV_REPO/$p" "$t/$(dirname "$p")/"
   done
   if [ "$1" = cut ]; then
-    sed 's/ A criterion the person waived[^.]*\.//' "$t/agents-src/blocks/checks-evidence.md" > "$t/cut.md" \
-      && cat "$t/cut.md" > "$t/agents-src/blocks/checks-evidence.md"
+    sed 's/ A criterion the person waived[^.]*\.//' "$t/agents-src/blocks/procedure-evidence.md" > "$t/cut.md" \
+      && cat "$t/cut.md" > "$t/agents-src/blocks/procedure-evidence.md"
   fi
   ( cd "$t" && bash agents-src/render.sh >/dev/null 2>&1 ); echo "$?|$t/$SEV_PAGE"
 }
@@ -676,6 +677,7 @@ expect_eq "BP-7b AC-12.2 /usr/bin/grep -rn 'reads_suites\\|poker_brief_index_sui
 section "§AMEND-FILES: amend widens a live contract's files and takes no test list"
 # fails-when: amend accepts an option naming tests to run, or writes a row for one; or --files+ stops widening.
 AN="$(make_repo amend-files)"; new_roster "$AN"
+AN_P="$(vc_plan "$AN" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | hooks/a.sh | active | — | — |')"; vc_15 "$AN" "$AN_P"
 s30_row "$AN"
 AN_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
 for AN_OPT in --suites+ --suites=a.test.sh --reexec+; do
@@ -686,6 +688,17 @@ done
 poke "$AN" amend w1 --files+ lib/b.sh --reason 'one more file'
 expect_eq "AN-2 --files+ still widens (exit 0): the successor holds both files and no test field" "0|hooks/a.sh,lib/b.sh|0" \
   "$RC|$(s30_field "$(s30_last "$AN")" files)|$(s30_last "$AN" | /usr/bin/grep -cE '[|](suites_allowed|suites_source|re_executes)=' || true)"
+# fails-when: amend writes the hand line again, or its grant leaves out the files or the reason.
+AN_LOG="$(plan_fixture_log "$AN_P")"
+expect_eq "AN-3 the widening is no act of the person's hand: the run's log holds no ev=hand|what=amend line" "0" \
+  "$(/usr/bin/grep -c '^run/v1|ev=hand|what=amend|' "$AN_LOG")"
+expect_eq "AN-3b …and it holds one grant of the added file, with its reason" "1|files=lib/b.sh|by=grant|text=granted: files lib/b.sh; why: one more file" \
+  "$(/usr/bin/grep -c '^run/v1|ev=ruling|.*|by=grant|' "$AN_LOG")|$(/usr/bin/grep '^run/v1|ev=ruling|.*|by=grant|' "$AN_LOG" | sed -n 's/.*|\(files=[^|]*|by=grant|text=[^|]*\).*/\1/p')"
+expect_contains "AN-3c …and the row records the reason as before" "|amended=" "$(s30_last "$AN")"
+AN7="$(make_repo amend-unbound)"; new_roster "$AN7"; s30_row "$AN7"
+poke "$AN7" amend w1 --files+ lib/b.sh --reason 'no run to carry it'
+expect_eq "AN-3d with no run to hold the grant the row is widened, the refusal says its grant is unwritten, and the exit is not 0" \
+  "2|hooks/a.sh,lib/b.sh|1" "$RC|$(s30_field "$(s30_last "$AN7")" files)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'its row is widened, its grant unwritten')"
 poke "$AN" amend w1 --lands+ c.test.sh --reason 'no such flag'
 expect_eq "AN-9 --lands+ is no flag of amend (exit 2)" "2" "$RC"
 expect_contains "AN-9b …the refusal calls it unknown" "unknown argument for amend: --lands+" "$OUT"

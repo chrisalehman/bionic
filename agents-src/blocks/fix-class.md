@@ -1,0 +1,1 @@
+A fix answers its finding's class: name the class, fix every case of it, and plant in a test a case the finding did not name. Your record holds flush-left lines `class: <the class>` and `planted: <that case> — <the test that caught it>`; a fix lacking either is refused at its landing.
