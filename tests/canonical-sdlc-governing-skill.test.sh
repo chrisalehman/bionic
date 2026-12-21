@@ -717,8 +717,8 @@ assert_contains "TRIPLE-4 a missing and a bad scale name the scale list" "requir
 assert_contains "TRIPLE-5 a bad rigor names the rigor list in words" "invalid rigor: 'q' — allowed: single, double or zz-rigor" "$(wl bad-rigor x.plan.md /p/x.plan.md q '')"
 assert_eq "TRIPLE-6 the scale library's rows are the write gate's scales, and its refusal names them" "task wave epic|scale.sh: 'q' is no scale — use task, wave or epic" \
   "$(bash -c '. "$1"; printf "%s|" "$SCALE_ROWS"; scale_cell q patrol 2>&1' _ "$WL/scale.sh")"
-assert_eq "TRIPLE-7 the intent list is spelt on one line of the three files, the scale list on one, the rigor words on none" "1 1 0" \
-  "$(/usr/bin/grep -c 'incident-response' "$WL/write-gate.sh" | tr -d ' ') $(/usr/bin/grep -c 'WRITE_GATE_SCALES=' "$WL/write-gate.sh" | tr -d ' ') $(cat "$WL/scale.sh" "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" | /usr/bin/grep -c 'single or double\|single|double\|task, wave or epic\|task|wave|epic' | tr -d ' ')"
+assert_eq "TRIPLE-7 the intent list is spelt on one line of the two files, the scale list on one, the rigor words on none" "1 1 0" \
+  "$(/usr/bin/grep -c 'incident-response' "$WL/write-gate.sh" | tr -d ' ') $(/usr/bin/grep -c 'WRITE_GATE_SCALES=' "$WL/write-gate.sh" | tr -d ' ') $(cat "$WL/scale.sh" | /usr/bin/grep -c 'single or double\|single|double\|task, wave or epic\|task|wave|epic' | tr -d ' ')"
 
 section "WINDOW: a plan write the hook admitted leaves the run's log one file in the home, a line appended in its window too"
 # Each tool call as the CLI makes it: the before-arm, the tool's bytes on disk, the after-arm.

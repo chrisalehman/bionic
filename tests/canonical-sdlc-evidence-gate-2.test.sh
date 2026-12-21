@@ -456,7 +456,7 @@ expect_eq "SB-3 the log's header and close read in a UTF-8 locale as they do in 
 
 # fails-when: a measure row is judged as live, so a recorded miss owes a waiver at 8 (MZ-1); every row with a record is
 # settled, so a live row (MZ-2) or a measure record with no measured line (MZ-3) is admitted; or the release facts print
-# the result word alone, without the target and the measured number (MZ-4), or the card does not draw them (MZ-5).
+# the result word alone, without the target and the measured number (MZ-4).
 section "§MEASURE — a measured target is settled by its record, met or missed; every other type still owes its proof or a waiver"
 
 mz_home() {  # <type> <record lines...> -> M32_H at 8 under double rigor, the evidence review failed, its proof naming the record
@@ -472,13 +472,6 @@ mz_home measure 'target: whole run under 10 minutes' 'measured: 14 minutes' 'res
 expect_allow "MZ-1 a measure row whose record holds its target and its measured number, a miss, is settled at 8 with no waiver" "$M32_H" 'git commit -m "x"'
 expect_eq "MZ-4 AC-5.1 the release facts print the row, its target, its measured number and the word missed" \
   "$(printf 'measure\tAC-1.1\twhole run under 10 minutes\t14 minutes\tmissed')" "$(mz_facts)"
-mz_card() {  # -> the drawn release card over a title and the measure facts of M32_H
-  local d; d="$(mktemp -d)"; cleanup_dirs+=("$d")
-  { printf 'title\tfixture\t1.0\tMonday 9:00 AM\tabcdef12\t1\t1\n'; mz_facts; } \
-    | bash "${BIONIC_HOOKS_DIR}/../payload/scripts/card.sh" release "$d/release-facts.md" record/x/release-facts.md 2>&1
-}
-expect_contains "MZ-5 AC-5.1 the drawn release card shows the miss with its target and its measured number" \
-  "AC-1.1 — target whole run under 10 minutes, measured 14 minutes: missed" "$(mz_card)"
 mz_home live 'target: whole run under 10 minutes' 'measured: 14 minutes' 'result: missed'
 expect_block "MZ-2 AC-5.2 a live row with the same record and no confirmation still owes its ruling at 8" "$M32_H" 'git commit -m "x"' "not CONFIRMED"
 expect_eq "MZ-2b …and the release facts name no row of it" "" "$(mz_facts)"

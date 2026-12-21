@@ -1,5 +1,6 @@
 #!/bin/bash
-# tests/release-approval-3.test.sh — release approval, part 3: the findings and checks it prints, the calls and counts among its facts, and the forms its ask takes.
+# tests/release-approval-3.test.sh — release approval, part 3: the findings and checks it prints, the calls and counts among its facts, the
+# forms its ask takes, and its print over a real run, 2.9.0's, frozen at the instant its release was asked (§EARLY, §CELL).
 
 set -uo pipefail
 
@@ -783,5 +784,58 @@ expect_eq "NA-3 with the count of tasks landed planted out of a copy, its print 
   "1|yes|tasks landed:yes:0 criteria proved:yes:1 findings:yes:1 " \
   "$(cmp -s "$BIONIC_HOOKS_DIR/poker/plan.sh" "$NA_M/hooks/poker/plan.sh" && echo 0 || echo 1)|$(fc_has "$NA_MOUT" 'title: ')|$(na_numbers "$(na_said skills/canonical-sdlc/steps/8.md)" "$NA_MOUT")"
 fc_reset; fc_unpage
+
+# A real run, frozen at the instant its release was asked: the 2.9.0 run, which owes one structure review past its last fix.
+. "$(dirname "$0")/lib/frozen-run.sh"
+FR="$TMPROOT/frozen"; mkdir -p "$FR"; EARLY_OUT="$TMPROOT/fr-early.out"; CELL_OUT="$TMPROOT/fr-cell.out"
+frozen_run "$FR" || { echo "release-approval-3: the frozen run was not built" >&2; exit 1; }
+
+section "§EARLY: a release approval asked before every review is read counts no criterion proved that the auditor left standing"
+# fails-when: an early print, holding none of the gate's settles, counts a criterion proved, or confirmed by the person,
+# while the auditor's finding on it stands, or names neither as missing.
+frozen_draw "$FR" --preview > "$EARLY_OUT" 2> /dev/null
+expect_eq "EARLY-0 precondition: the kept run is asked early, its structure review unread past the last fix" "1" \
+  "$(gc -x 'early: structure unregistered at 37a5cc9b' "$EARLY_OUT")"
+expect_eq "EARLY-1 the acceptance fact counts AC-12.1 and AC-33.3 not confirmed by the auditor and none confirmed by the person, and both are named missing" \
+  "1|0|AC-12.1 AC-33.3" \
+  "$(gc -x 'acceptance: ❔ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor' "$EARLY_OUT")|$(gc 'confirmed by you' "$EARLY_OUT")|$(sed -n 's/^miss: //p' "$EARLY_OUT" | paste -sd' ' -)"
+
+section "§CELL: a Criterion cell holds criterion ids joined by commas; the design's parse refuses any other words, naming the cell"
+# fails-when: the design's parse reads a spec whose Criterion cell holds words that are no criterion, so the cell is skipped
+# or read as one name later; it refuses a cell naming two criteria; the release's decision for a criterion of a
+# shared cell leaves out that row's approach, or names the pair as one criterion.
+FR_SPEC="$FR/bionic/.bionic/docs/specs/epic-23-bionic-tech-debt/wave-60-read-the-log.spec.md"
+# cell_read <cell> -> the Step 2 parse over a copy of the frozen spec with one Criterion cell reading <cell>: `rc=<exit>`
+# and its refusal. The frozen spec's Test cells name no section, so the copy's each name a new one, as the put asks.
+cell_read() {
+  local c="$TMPROOT/cell.spec.md"
+  awk -F'|' -v OFS='|' -v cell="$1" 'index($0, "| REQ-") == 1 && NF >= 8 { $6 = " `tests/run.sh --only x.test.sh` new § CELL → it holds " }
+    { if (index($0, "| REQ-12 |") == 1) sub(/[|] AC-12[.]1 [|]/, "| " cell " |"); print }' "$FR_SPEC" > "$c"
+  bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && { plan_read_doc step2 "$2" || { printf "%s\n" "$PLAN_DOC_ERR" >&2; exit 1; }; }' _ \
+    "$FC_LIB" "$c" > /dev/null 2> "$TMPROOT/cell.err"; printf 'rc=%s\n' "$?"; cat "$TMPROOT/cell.err"
+}
+expect_eq "CELL-0 precondition: the frozen spec holds the AC-12.1 row, and its copy is read as written, exit 0" "1|rc=0" \
+  "$(gc '^| REQ-12 | [^|]* | AC-12\.1 |' "$FR_SPEC")|$(cell_read 'AC-12.1')"
+expect_eq "CELL-1 AC-11.2 a cell naming two criteria, with or without a blank after the comma, is read" "rc=0|rc=0" \
+  "$(cell_read 'AC-12.1, AC-33.3')|$(cell_read 'AC-12.1,AC-33.3')"
+for CELL_WORDS in 'see AC-12.1 and AC-33.3' 'AC-12.1 the card over wave 58' 'AC-12.1,'; do
+  CELL_SAID="$(cell_read "$CELL_WORDS")"
+  expect_eq "CELL-2 AC-11.2 a cell reading '$CELL_WORDS' is refused at the design's parse, naming its row and the cell" "rc=1|1" \
+    "$(printf '%s\n' "$CELL_SAID" | head -1)|$(printf '%s\n' "$CELL_SAID" | gc -F "REQ-12: the Criterion cell '$CELL_WORDS'")"
+done
+# The release asked over the frozen run with one criterion moved into another's cell: each is its own decision, and
+# each sentence names the shared row's approach.
+CELL_APPROACH="2.8.0's card over wave 58's run, and each fixed line driven"
+cell_decisions() { gc -E "^decision: [0-9]+\. AC-(12\.1|33\.3) \($CELL_APPROACH\)" "$1"; }
+expect_eq "CELL-3 precondition: the kept run prints AC-12.1's decision with its row's approach, and AC-33.3's with its own" "1|1" \
+  "$(cell_decisions "$EARLY_OUT")|$(gc -E '^decision: [0-9]+\. AC-33\.3 \(the numbers record read as text' "$EARLY_OUT")"
+awk '{ if (index($0, "| REQ-33 |") == 1 && index($0, "| AC-33.3 |")) next
+       if (index($0, "| REQ-12 |") == 1) sub(/[|] AC-12[.]1 [|]/, "| AC-12.1, AC-33.3 |"); print }' "$FR_SPEC" > "$TMPROOT/shared.spec.md" \
+  && cp "$TMPROOT/shared.spec.md" "$FR_SPEC"
+frozen_draw "$FR" --preview > "$CELL_OUT" 2>/dev/null; CELL_RC=$?
+expect_eq "CELL-4 the frozen spec now holds the two criteria in one cell and no AC-33.3 row of its own, and the page prints, exit 0" "1|0|0" \
+  "$(gc -F '| AC-12.1, AC-33.3 |' "$FR_SPEC")|$(gc -F '| AC-33.3 |' "$FR_SPEC")|$CELL_RC"
+expect_eq "CELL-5 AC-11.1 each criterion of the shared cell is its own decision, its sentence naming the shared row's approach" "2" \
+  "$(cell_decisions "$CELL_OUT")"
 
 finish

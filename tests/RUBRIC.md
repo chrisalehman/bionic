@@ -94,7 +94,7 @@ carries the fact.
   a row id, or emits a countable record that says the same thing, and the assertion reads the
   sentence around it instead, it is a prose pin.
 - An assertion on a token the program emits for a reader to match (`row-landed`, `check-failed`,
-  `CARD-EARLY`, a `decide:goal:<theme>` id) reads an id, not a sentence. It is not a prose pin.
+  `RELEASE-EARLY`, a `decide:goal:<theme>` id) reads an id, not a sentence. It is not a prose pin.
 - An assertion that the program names the row, file or id in its refusal reads an id, even when the
   id stands inside a sentence. The id is the fact. The words around it are not.
 - **When the page is the only carrier, the page is the fact.** Some programs' only output for a

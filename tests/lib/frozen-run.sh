@@ -1,18 +1,18 @@
-# tests/lib/frozen-run.sh — THE 2.9.0 RUN, FROZEN AT ITS RELEASE CARD: a scratch repository a suite draws the card over
+# tests/lib/frozen-run.sh — THE 2.9.0 RUN, FROZEN AT ITS RELEASE APPROVAL: a scratch repository a suite asks it over
 #     . "$(dirname "$0")/lib/resolve-roots.sh"      # first, so BIONIC_SCRIPTS_DIR and BIONIC_HOOKS_DIR are set
 #     . "$(dirname "$0")/lib/frozen-run.sh"
 #     frozen_run <dir>                 -> builds the run's copy in the new, empty <dir>; 1 and a line on stderr when it cannot
 #     frozen_draw <dir> [<arg>...]     -> `session-poker.sh release-approval <arg>... <plan>` over that copy: its exit, its
 #                                         stdout and stderr; the copy's record takes what the verb writes (hand-acts.md)
-# The fixture (tests/fixtures/run-2.9.0) is the 2.9.0 release's run as it stood when its card was drawn, at
-# 2026-12-12T18:19:23Z: the log cut at that instant, the plan, its two specs, the record files the card reads, the project
+# The fixture (tests/fixtures/run-2.9.0) is the 2.9.0 release's run as it stood when its approval was asked, at
+# 2026-12-12T18:19:23Z: the log cut at that instant, the plan, its two specs, the record files it reads, the project
 # config. The plan's approved text was not kept, so the plan as it stands is taken as approved. Personal paths read
-# `/frozen/...`, which no machine holds, so the draw never reads a file outside the copy. The census is the tracked one at
-# the card's head, which the checkout carries.
+# `/frozen/...`, which no machine holds, so nothing reads a file outside the copy. The census is the tracked one at
+# that head, which the checkout carries.
 # The copy is a shared clone of this checkout (it reads the checkout's objects and writes no ref there) with no remote:
-# `main` at the run's base, the working branch checked out at the card's head, the fixture's folder copied in as the
-# project's dot folder, the log in the clone's own seal home, and the session bound and engaged. The draw runs in the copy
-# with HOME, TMPDIR, the config folder and the gate store its own, a `gh` that fails, the clock pinned to the card's
+# `main` at the run's base, the working branch checked out at that head, the fixture's folder copied in as the
+# project's dot folder, the log in the clone's own seal home, and the session bound and engaged. The verb runs in the copy
+# with HOME, TMPDIR, the config folder and the gate store its own, a `gh` that fails, the clock pinned to that
 # instant and the zone UTC.
 
 FR_FIXTURE="${BIONIC_SCRIPTS_DIR:?source tests/lib/resolve-roots.sh first}/tests/fixtures/run-2.9.0"
@@ -21,7 +21,7 @@ FR_BASE=efd51c18f5149902db88d54a861bb9101425db72
 FR_BRANCH=wave/60-read-the-log
 FR_PLAN_REL=.bionic/docs/plans/epic-23-bionic-tech-debt/wave-60-read-the-log.plan.md
 FR_SID=f20a2900-0000-4000-8000-000000000260
-FR_EPOCH=1797099563   # 2026-12-12T18:19:23Z, the card's instant
+FR_EPOCH=1797099563   # 2026-12-12T18:19:23Z, the approval's instant
 
 _fr_env() {  # <dir> <cmd>... -> the command in <dir>/bionic, as the bound session, in the copy's own homes
   local d="$1"; shift

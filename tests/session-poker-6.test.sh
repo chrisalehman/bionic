@@ -592,14 +592,14 @@ RS_JN="$(rs_approval judge | /usr/bin/grep -c .)"; poke "$RVG" check-from
 expect_eq "RS-9c check-from moves the judge at once (exit 0), reading no message: one judge approval more" "0|$((RS_JN + 1))" \
   "$RC|$(rs_approval judge | /usr/bin/grep -c .)"
 
-section "§CHECK-MOVED: after check-from, a check passed over the moved judge is drawn passed"
-# fails-when: the card pairs the check's log by the release base, not its judge.
+section "§CHECK-MOVED: after check-from, a check passed over the moved judge is printed passed"
+# fails-when: the release approval pairs the check's log by the release base, not its judge, or prints more of the head than eight characters.
 CM_M="$(s57_commit "$VG_WT" lib/b.sh M)"; CM_L="release check over ${RS_H:0:8}..${CM_M:0:8}"
 cp "$RVG/.bionic/config.yaml" "$TMPROOT/cm-cfg" 2>/dev/null; printf 'release-check: true\n' >> "$RVG/.bionic/config.yaml"
 poke "$RVG" release-check; CM_RC="$RC"
 poke "$RVG" release-approval --preview "$PVG"
-expect_eq "CM-1 the check passes (exit 0) and is drawn passed" "0|✅ $CM_L — ran rc=0 at ${CM_M:0:8}" \
-  "$CM_RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -F 'release check over' | sed 's/^ *//')"
+expect_eq "CM-1 the check passes (exit 0) and is printed passed" "0|before: $CM_L · rc=0 at ${CM_M:0:8}" \
+  "$CM_RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -F 'release check over')"
 mv "$TMPROOT/cm-cfg" "$RVG/.bionic/config.yaml" 2>/dev/null || rm -f "$RVG/.bionic/config.yaml"
 
 section "§BRIEF-PINS: a suite declares the files it pins with one header line, and the brief names them on Files, each marked"

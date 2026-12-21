@@ -68,14 +68,14 @@ cur8_unapproved_line() {
 }
 
 # cur8_stale_line -> the printf format of `current 8`'s refusal when code or a release-set file landed past the approved
-# head; its two %s are the working head and the approved one. Read by the card as `cur8_unapproved_line` is.
+# head; its two %s are the working head and the approved one. Read as `cur8_unapproved_line` is.
 cur8_stale_line() {
   printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (release <version>). The plan is unchanged."
 }
 
 # cur8_release_holds <approved head> <working head> -> 0 when the approval covers the working head: the same head, or
 # only prose touching no release-set file past it (`proof_prose_past`). The one staleness test: the advance refuses on
-# it and the card asks the approval again on it.
+# it and `release-approval` asks again on it.
 cur8_release_holds() { [ "$1" = "$2" ] || proof_prose_past "$PV_PLAN" "$1" "$2"; }
 
 # cur8_approved_head -> returns when the newest `approved: release` head holds for PV_HEAD8; otherwise refuses
@@ -135,14 +135,14 @@ cur7_judge() {
     ( [ -z "${PV_CHECK:-}" ] || { owed_list() { :; }; poker_owed_close() { :; }; }
       if [ "$step" = 8 ]; then cur8_owed_waivers "$out" "$unruled"; else cur8_owed_waivers "$out"; fi )
   fi
-  # The approval is asked last: asked first, its refusal would hide the other facts from the release card.
+  # The approval is asked last: asked first, its refusal would hide the other facts from its page.
   if [ "$rc" -eq 0 ] && [ -z "$unruled" ]; then
     [ "$step" != 8 ] || [ -z "$PV_INTEG" ] || cur8_approved_head
     return 0
   fi
   for ac in $unruled; do printf '%s\n' "$(cur8_unruled_line "$ac")" >&2; done
   if [ "$rc" -eq 0 ]; then
-    die "current: 8 waits on a ruling of each row above; settle each on the release approval card, or waive it: waive <AC> --why '<why>', which asks the person. The plan is unchanged."
+    die "current: 8 waits on a ruling of each row above; settle each on the release approval, or waive it: waive <AC> --why '<why>', which asks the person. The plan is unchanged."
     exit 1
   fi
   if [ "$rc" -eq 2 ]; then

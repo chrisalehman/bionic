@@ -62,7 +62,6 @@ reader.test.sh	90
 rehearsal-failed-review.test.sh	292
 release-approval-2.test.sh	499
 release-approval-3.test.sh	487
-release-card-shape.test.sh	122
 release-check.test.sh	64
 root.test.sh	5
 run-keys.test.sh	26

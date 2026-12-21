@@ -6,7 +6,7 @@
 # §NO-READER: no program reads the person's typed words from the transcript, and no test plants them.
 # §WHEN-TESTS-RUN: the rule for when a test runs is stated in one source block, which the pages that need it render.
 # §BUILDER-BAR: a build task is handed the checks its work is reviewed against, from the blocks the reviewers' pages render.
-# §CARD-GONE: the card script draws no early card or status report, and nothing runs a verb of it that is gone.
+# §CARD-GONE: the card script is gone, and no program or test names it.
 # Every count names the file found, so a count of one is a positive finding of the home.
 
 set -uo pipefail
@@ -43,8 +43,8 @@ expect_eq "(h1) …and keys_read, keys_write and keys_mend each ask keys_state_o
 expect_eq "(h2) the slow-suite sentence is spelled once, in line.sh" "1 payload/scripts/lib/line.sh" "$(oh_where 'at its last landing')"
 expect_eq "(h2) the standing-red sentence is spelled once, in line.sh" "1 payload/scripts/lib/line.sh" \
   "$(oh_where 'its failing lines fail at the accepted head too')"
-expect_eq "(h2) …and the tick, the card and the sitrep say both through line_open_said" "yes yes yes" \
-  "$(oh_calls 'line_open_said ' hooks/poker/tick.sh payload/scripts/card.sh hooks/poker/sitrep.sh)"
+expect_eq "(h2) …and the tick, the release approval and the sitrep say both through line_open_said" "yes yes yes" \
+  "$(oh_calls 'line_open_said ' hooks/poker/tick.sh hooks/poker/plan.sh hooks/poker/sitrep.sh)"
 expect_eq "(h3) the filter of a log's lines by kind is one program, in reader.sh" "1 payload/scripts/lib/reader.sh" "$(oh_where '_READER_KIND_AWK=')"
 expect_eq "(h3) …the log question, the kept fold and the by-kind read use it; line.sh reads through reader_kinds" "3|yes" \
   "$(oh_sites '$_READER_KIND_AWK' | /usr/bin/grep -c '^payload/scripts/lib/reader.sh:')|$(oh_calls 'reader_kinds ' payload/scripts/lib/line.sh)"
@@ -805,37 +805,16 @@ expect_eq "(b4) a check planted in a copy of a source is found beside its block"
 expect_eq "(b4) …and a word changed in the builders' page leaves it out of that page's homes" "payload/context/checks-evidence.md" \
   "$(bb_homes "$BB_T" "${BB_CHECK[2]}" | /usr/bin/grep -v '^agents-src/' | paste -sd' ' -)"
 
-section "§CARD-GONE: the card script takes only the release card's verbs and the fold, calls every function it holds, and nothing runs another verb of it"
-# fails-when: the drawing of the configuration, requirements, design, plan or status card is left: a verb of the script's
-# command line outside the release card's and the fold, a function of it nothing calls, or a program or test running a
-# verb it no longer takes.
-CG_OK=' early release release-kinds release-shape fold '
-cg_verbs() {  # <card.sh> -> each verb of its command line outside CG_OK, then `all=<n>`, the verbs it takes
-  awk -v ok="$CG_OK" '/^# ── The command line/ { f = 1 } f && /^  [a-z][a-z0-9|-]*\)/ { s = $1; sub(/\).*/, "", s); n = split(s, v, "|")
-    for (i = 1; i <= n; i++) { m++; if (!index(ok, " " v[i] " ")) print v[i] } } END { print "all=" m + 0 }' "$1"
+section "§CARD-GONE: the card script is gone, and no line of code in the program or the tests names it"
+# fails-when: the script that drew the cards is in the tree, or a program or test still runs or loads it.
+CG_NAME="$(printf 'card.%s' sh)"
+cg_names() {  # <root> <path>... -> each file whose code names the script, comments aside
+  ( cd "$1" && shift && /usr/bin/grep -rnF --include='*.sh' -- "/$CG_NAME" "$@" 2>/dev/null ) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1 | LC_ALL=C sort -u
 }
-cg_uncalled() {  # <card.sh> -> each function it defines and never names again
-  awk '{ l[NR] = $0 } match($0, /^_card_[a-z0-9_]+\(\)/) { d[substr($0, 1, RLENGTH - 2)] = NR }
-    END { for (f in d) { c = 0; for (i = 1; i <= NR; i++) { s = l[i]; while ((p = index(s, f))) { e = substr(s, p + length(f), 1)
-        if (i != d[f] && e !~ /[a-z0-9_]/) c++; s = substr(s, p + length(f)) } } if (!c) print f } }' "$1" | LC_ALL=C sort
-}
-CG_RUN='(card[.]sh|[$][{]?([A-Z_]*CARD[A-Z_]*|card)[}]?)"? +[a-z][a-z0-9-]*'
-cg_callers() {  # <root> <path>... -> `<file>:<verb>` of each code line outside the card script running it with a verb outside CG_OK
-  ( cd "$1" && shift && /usr/bin/grep -rnE --include='*.sh' -- "$CG_RUN" "$@" 2>/dev/null ) \
-    | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#|^payload/scripts/card[.]sh:' | awk -v ok="$CG_OK" -v re="$CG_RUN" '{ f = $0; sub(/:.*/, "", f)
-      for (s = $0; match(s, re); ) { v = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
-        if (s !~ /^[\/._]/) { sub(/.* /, "", v); if (!index(ok, " " v " ")) print f ":" v } } }' | LC_ALL=C sort -u
-}
-CG_CARD="$REPO/payload/scripts/card.sh"; CG_T="$SANDBOX/card-gone"; mkdir -p "$CG_T/tests"
-expect_eq "(cg0) precondition: the command line of the card script is read, its verbs counted" "yes" "$(cg_verbs "$CG_CARD" | /usr/bin/grep -qE '^all=[1-9]' && echo yes)"
-expect_eq "(cg1) the card script takes no verb but the release card's and the fold" "all=$(set -- $CG_OK; echo $#)" "$(cg_verbs "$CG_CARD" | paste -sd'|' -)"
-awk '{ print } /^# ── The command line/ { print "case \"$1\" in"; print "  step2) exit 0 ;;"; print "esac" }' "$CG_CARD" > "$CG_T/card.sh"
-printf '%s\n' '_card_step2() { :; }' >> "$CG_T/card.sh"
-expect_eq "(cg1a) …and a step2 verb planted in a copy is named among one more verb" "step2|all=$(( $(set -- $CG_OK; echo $#) + 1 ))" "$(cg_verbs "$CG_T/card.sh" | paste -sd'|' -)"
-expect_eq "(cg2) every function the card script defines is named again in it; a drawer planted in the copy is not" "|_card_step2" \
-  "$(cg_uncalled "$CG_CARD" | paste -sd' ' -)|$(cg_uncalled "$CG_T/card.sh" | paste -sd' ' -)"
-printf 'bash "$PP_%s" step3 "$P"\n' CARD > "$CG_T/tests/x.test.sh"; printf 'bash "$PP_%s" release "$P" r\n' CARD >> "$CG_T/tests/x.test.sh"
-expect_eq "(cg3) a test planted running step3 of it is named, one running release is not" "tests/x.test.sh:step3" "$(cg_callers "$CG_T" tests)"
-expect_eq "(cg3b) …and over the source no program or test runs a verb the card script no longer takes" "" "$(cg_callers "$REPO" hooks payload/scripts tests)"
+CG_T="$SANDBOX/card-gone"; mkdir -p "$CG_T/tests"
+printf 'bash "$S/payload/scripts/%s" release\n' "$CG_NAME" > "$CG_T/tests/x.test.sh"; printf '# %s\n' "/$CG_NAME" > "$CG_T/tests/y.test.sh"
+expect_eq "(cg1) a planted test that runs the script is named, one whose comment names it is not" "tests/x.test.sh" "$(cg_names "$CG_T" tests)"
+expect_eq "(cg2) no file of the tree is the script, and no code names it but the size check, which restores it from the tag" "|tests/release-check.test.sh" \
+  "$(cd "$REPO" && find hooks payload tests -name "$CG_NAME")|$(cg_names "$REPO" hooks payload tests)"
 
 finish

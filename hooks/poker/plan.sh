@@ -1965,7 +1965,8 @@ RR_MATRIX
       done <<< "$runs"
       if [ -n "$h" ] && /usr/bin/grep -qx "$(git -C "$PV_REPO" rev-parse -q --verify "$h^{commit}")" <<< "$(proof_check_passes "$PV_PLAN" "$PV_REPO")"; then rc=0
       elif [ "${rc:-0}" = 0 ]; then rc=""; fi
-      rr_fact before "release check over ${RR_RB:0:8}..$RR_H8" "${h:+rc=${rc:-?} at ${h:0:8}}${h:-not run}"
+      [ -z "$h" ] || h="rc=${rc:-?} at ${h:0:8}"
+      rr_fact before "release check over ${RR_RB:0:8}..$RR_H8" "${h:-not run}"
     fi
     plan_before_card "$PV_PLAN" 2>/dev/null | while IFS= read -r w; do
       [ -n "$w" ] || continue

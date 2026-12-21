@@ -1222,9 +1222,6 @@ expect_regex "U1 the answered ask leaves one use line naming the approval, its w
   "$(/usr/bin/grep -c '|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=' "$ADL")|$UD"
 expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-web — deploys are yours|  standing.1 covered deploy-web · $UD" \
   "$(printf '%s\n' "$SU" | paste -sd'|' -)"
-U3_OUT="$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release "$D/release-facts.md" record/x/release-facts.md)"
-expect_eq "U3 the release card counts both lines on one, and its record lists the use" "1|1" \
-  "$(printf '%s\n' "$U3_OUT" | /usr/bin/grep -cx '2 standing approvals and uses — record/x/release-facts.md')|$(/usr/bin/grep -c '^-   standing.1 covered deploy-web · ' "$D/release-facts.md" 2>/dev/null)"
 
 section "GOALS"
 # fails-when: a target written as a number word reads as no target, or a prose result: line hides the record's verdict line.
