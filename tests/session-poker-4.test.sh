@@ -396,10 +396,8 @@ forget_digest "$RST"; poke "$RST" tick
 expect_eq "DUE-1b AC-2.1 …and a second tick starts none: the one follower lives, and no start line, no object, no whole request, no run line" \
   "$ST_FW|yes|||no|$ST_RUNS0" \
   "$(st_follower)|$(st_following && echo yes)|$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_open && echo yes || echo no)|$(st_runs)"
-# A run in progress is said with its age and the versions past it, and ten past it raise one OVERDUE, told once. The
-# clock is pinned three hours past the moment the run named its version.
-# fails-when: the tick calls a running follower never late, so ten past it raise nothing, or raise at nine; the alert is
-# told at every pass; the report drops the age or the count while the run lives.
+# fails-when: ten versions past a running follower raise no OVERDUE, or nine do, or every pass tells it; the words drop
+# the age or the count. The clock is pinned three hours past the run's start.
 st_over() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: OVERDUE '; }
 st_said_at() { BIONIC_NOW_EPOCH="$ST_NOW" bash -c '. "$1/payload/scripts/lib/follow.sh" && follow_said "$2" "$3"' _ "$BIONIC_SCRIPTS_DIR" "$PST" "$RST" 2>/dev/null; }
 ST_NOW="$(( $(stat -c %Y "$ST_DIR/follow.lock/head" 2>/dev/null || stat -f %m "$ST_DIR/follow.lock/head") + 10800 ))"

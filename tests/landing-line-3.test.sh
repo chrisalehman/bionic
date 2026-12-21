@@ -1131,8 +1131,7 @@ expect_eq "(FO2) AC-33.5 …the mark names the checkout the run's asks carry, no
 rm -f "$FW_SIG/hold"; wait_for 30 fw_has "$RV" follow 2; wait_for 10 fw_idle "$RV"
 expect_eq "(FO3) AC-33.5 the run ends: the mark is gone, and the next run proved the newest version (marks|runs)" \
   "|$HV $(ll_head "$RV")" "$(fw_marks)|$(fw_runs)"
-# A run started with ten versions past the last proved one carries the mark from its start, and one started at nine
-# carries none. fails-when: the start puts no mark at ten, or one at nine.
+# fails-when: a run started at ten versions past the last proved one has no mark, or one started at nine has it.
 fw_ten() {  # <root> <n> -> <n> versions of code on the branch
   local i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); echo >> "$1/v.sh"; git -C "$1" add v.sh; git -C "$1" commit -qm v; done
 }

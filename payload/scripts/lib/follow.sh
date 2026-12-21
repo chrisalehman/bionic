@@ -142,8 +142,7 @@ follow_waits() {
   FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
 }
 # _follow_standing <plan> <root> [proven] -> the versions on the working branch past the one the live follower proves, else
-# past the newest proven one, else past the plan's base; rc 1 while the live follower names no version. `proven` counts
-# from the proved version whatever lives: the run being started is not yet a version the count may start from.
+# past the newest proven one, else past the plan's base; rc 1 while the live follower names no version. `proven` skips the live run.
 _follow_standing() {
   local h s="" lk
   bionic_need proof.sh proof_plan_base && h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] \
@@ -474,8 +473,7 @@ follow_proven() {
     END { for (i = n; i >= 1; i--) print f[i] }')"
 }
 
-# follow_running <plan> <root> -> `<head> <seconds> <versions>`: the live run's version, how long it has run (from the
-# moment it named its version) and the versions past it; rc 1 with no live run, or while it names no version.
+# follow_running <plan> <root> -> `<head> <seconds> <versions>`: the live run's version, its age and the versions past it.
 follow_running() {
   local lk h t n
   bionic_need time.sh file_mtime && lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")" && _line_held_live "$lk" || return 1
