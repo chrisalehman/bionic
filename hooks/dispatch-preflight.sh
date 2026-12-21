@@ -823,7 +823,6 @@ if [ -z "$DP_PROTOTYPE" ] && { [ -n "$DP_BRIEF_PATH" ] || [ -n "$DP_BOUND_REC" ]
 fi
 
 # == THE ONE REFUSAL, FOR EVERY FAULT
-# A question the refusal opened is read back from the register into the refusal's text, whichever shape it takes.
 if [ -n "${DP_ASKED:-}" ]; then
   if [ "$_DISPATCH_N" -eq 1 ]; then _DISPATCH_FIRST_DETAIL="${_DISPATCH_FIRST_DETAIL}
 
