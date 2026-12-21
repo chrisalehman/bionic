@@ -9,6 +9,7 @@ set -euo pipefail
 # The em dash is three bytes and one column, so the sweep counts columns.
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/width.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 HOOK="${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh"
 
@@ -537,12 +538,15 @@ assert_contains "floor_never_blocks logs epic-minimum" "epic-minimum" "$(read_au
 echo
 section "rigor-override: marker (epic-14 AC-10, AC-11)"
 
-RIGOR_OVERRIDE_LINE='rigor-override: chris 2026-08-01 derived=double chosen=single'
+RIGOR_OVERRIDE_LINE='rigor-override: by chris on 2026-08-01'
 
 echo "project-minimum violated + rigor-override marker → writes cleanly, logs user-overridden, not the violation"
 project=$(make_project)
 printf 'rigor-minimum: double\n' > "$project/.bionic/config.yaml"
-run_write "$project/.bionic/docs/plans/epic-01-demo/override-present.plan.md" \
+# The marker stands beside the override event that wrote it, as the plan's shape asks of every override line.
+RO_PLAN="$project/.bionic/docs/plans/epic-01-demo/override-present.plan.md"; : > "$RO_PLAN"; RO_LOG="$(run_log "$RO_PLAN")"
+mkdir -p "${RO_LOG%/*}"; printf 'run/v1|ev=override|setting=rigor|value=single|by=chris|at=2026-08-01T00:00:00Z\n' > "$RO_LOG"
+run_write "$RO_PLAN" \
   "$(build_plan intent=build rigor=single override="$RIGOR_OVERRIDE_LINE")"
 assert_eq "rigor_override_present exit 0" 0 "$HOOK_EXIT"
 assert_contains "rigor_override_present stderr says user-overridden" "user-overridden" "$HOOK_STDERR"

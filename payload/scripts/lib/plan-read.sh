@@ -501,8 +501,39 @@ plan_shape_faults() {
     _plan_shape_put version-15 "$(plan_read_faults "$1" "$t")"; _plan_shape_put criterion-task "$(plan_read_criterion_faults "$1")"
     _plan_shape_put title "$(plan_read_title_faults "$1" "$t")"
     [ "$u" = 0 ] || ! bionic_need units.sh units_validate || ! units_rows "$1" >/dev/null 2>&1 \
-      || _plan_shape_put tasks-invalid "$(units_validate "$1" "${2:-}" 2>/dev/null)")"
+      || _plan_shape_put tasks-invalid "$(units_validate "$1" "${2:-}" 2>/dev/null)"
+    _plan_shape_put override "$(plan_override_faults "$1" "${2:-}")")"
   [ -n "$h" ] && printf '%s\n' "$h"
+}
+# plan_override_faults <plan> [<origin>] -> a line per setting whose lines are not its newest override event's: any
+# hand writes a line, only the lead's verb an event.
+plan_override_faults() {
+  local o="${2:-$1}" h d w s ev have want
+  h="$(plan_read_header "$1")" || return 1
+  w="$(printf '%s\n' "$h" | awk '$0 ~ /^(regression|rigor)-override=/ { sub(/-override=.*/, ""); print }
+    index($0, "design-interview=") == 1 && $0 != "design-interview=true" { print "design-interview" }')"
+  bionic_need run.sh _run_lines && bionic_need plan.sh plan_step_document && d="$(plan_step_document "$o" 2)" && [ -n "$d" ] && [ "$d" != "$o" ] \
+    && plan_read_header "$d" design-waived >/dev/null && w="${w:+$w }design"
+  [ -n "$w" ] || return 1
+  ! bionic_need reader.sh reader_facts || ev="$(reader_facts "$o" 2>/dev/null | awk -F'|' "$_READER_AWK"'
+    ev() == "override" { printf "%s\t%s\t%s\t%s\n", line_kv("setting"), line_kv("value"), line_kv("by"), line_kv("at") }')"
+  for s in $w; do
+    case "$s" in design) have="$(plan_read_header "$d" | awk 'index($0, "design-waived=") == 1')" ;;
+      *) have="$(printf '%s\n' "$h" | awk -v s="$s" 'index($0, s "=") == 1 || (s != "design-interview" && index($0, s "-override=") == 1)')" ;; esac
+    have="$(printf '%s\n' "$have" | sed 's/=/: /')"
+    want="$(printf '%s\n' "$ev" | awk -F'\t' -v s="$s" '$1 == s' | { IFS=$'\t' read -r _ v b a && plan_override_lines "$s" "$v" "$b" "$a"; })"
+    [ "$have" = "$want" ] && continue
+    if [ -z "$want" ]; then printf "%s: no override event of the run's log stands behind this line; only session-poker.sh override %s <value> records one, and prints the line\n" "$s" "$s"
+    else printf '%s: the line is not the one the newest override event prints, which is: %s\n' "$s" "$(printf '%s\n' "$want" | paste -sd'|' - | sed 's/|/ · /g')"; fi
+  done | awk '{ print } END { exit !NR }'
+}
+plan_override_lines() {
+  local t="by $3 on ${4%%T*}"
+  case "$1" in
+    design) [ "$2" != waived ] || printf 'design-waived: %s\n' "$t" ;;
+    design-interview) printf 'design-interview: %s %s\n' "$2" "$t" ;;
+    *) printf '%s: %s\n%s-override: %s\n' "$1" "$2" "$1" "$t" ;;
+  esac
 }
 # <plan> [<tasks walk>] -> a line per Tasks title over PLAN_TITLE_CAP columns. 0 with faults, 1 with none.
 plan_read_title_faults() {

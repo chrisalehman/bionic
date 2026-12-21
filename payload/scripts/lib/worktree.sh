@@ -589,16 +589,20 @@ worktree_overrun_event() {  # <root> <plan> <budget> <n> <amount> <row>
   rec="$(_wt_proofs_path "$1" "$2")" && _wt_log_put "$rec" overrun "budget=$3" "n=$4" "amount=$5" "row=${6:--}"
 }
 # The ask proposes the least rule letting it in, at two figures. Its title names the row, `of <row>`, whose landing or
-# drop settles it (lib/owed.sh `_owed_settled`).
+# drop settles it (`_owed_settled`).
 _wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
-  local b n a r p s
+  local b n a r p s o
   printf '%s\n' "${5-$WT_CHECK_OUT}" | LC_ALL=C sed -n "s|^overrun: \([a-z][a-z]*\) \([0-9][0-9]*\)/\([0-9][0-9]*\) · $4 \([0-9][0-9]*\)\$|\1 \2 \3 \4|p" \
     | while read -r b n a r; do
       if [ "$4" = within ]; then worktree_overrun_event "$1" "$2" "$b" "$n" "$a" "${3:-}"
       elif [ -n "${3:-}" ] && bionic_need owed.sh owed_open; then
-        p=$((10#$n - 10#$a)) s=1; while [ "$p" -ge $((s * 100)) ]; do s=$((s * 10)); done; p=$(( (p + s - 1) / s * s ))
-        OWED_ROOT="$1" OWED_PLAN="$2" owed_open --answers - "budget:$b" "budget: $b of $3" \
-          "$b $n/$a at the landing of $3, past its rule of $r over: nothing landed; approve raise overrun-$b --to $p --adds <minutes> lets $3 in" >/dev/null 2>&1
+        o="$(owed_budget_row "budget:$b" "$2" "$1")"
+        if [ -z "$o" ] || [ "$o" = "$3" ]; then
+          p=$((10#$n - 10#$a)) s=1; while [ "$p" -ge $((s * 100)) ]; do s=$((s * 10)); done; p=$(( (p + s - 1) / s * s ))
+          OWED_ROOT="$1" OWED_PLAN="$2" owed_open --answers - "budget:$b" "budget: $b of $3" \
+            "$b $n/$a at the landing of $3, past its rule of $r over: nothing landed; approve raise overrun-$b --to $p --adds <minutes> lets $3 in" \
+            "$b of $3 to $p" >/dev/null 2>&1
+        fi
         OWED_ROOT="$1" OWED_PLAN="$2" owed_said "budget:$b" || :
       fi
     done

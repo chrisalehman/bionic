@@ -2,31 +2,31 @@
 # SESSION POKER — the tick that decides whether a dispatched session needs a nudge, and the run's verbs.
 # [WALL: tests/session-poker.test.sh]
 #
-# Not a hook: registered on no channel, run on demand, one question an invocation, holding no process open.
-# `bash <plugin-root>/hooks/session-poker.sh <verb> …`, every verb listed by `usage` below. `<plugin-root>` is a
-# placeholder: a model types these in its own shell, where CLAUDE_PLUGIN_ROOT is unset, so the session carries the
-# root resolved once at engagement (lib/detect.sh `detect_plugin_root`).
+# Not a hook: run on demand, one question an invocation, holding no process open.
+# `bash <plugin-root>/hooks/session-poker.sh <verb> …`, the verbs in `usage`. `<plugin-root>` is a
+# placeholder: the model's shell has no CLAUDE_PLUGIN_ROOT, so the session carries the root resolved at engagement
+# (lib/detect.sh `detect_plugin_root`).
 #
 # The tick is the watch's decision: hooks/watch.sh runs `tick --watch` between turns and wakes the model only when a
 # pass names an act. `tick` reads one `verdict` over the roster and, for an UNMET row only, that row's `duration=`
 # and `launched_at=`; MET, UNMET and STILL-LIVE are the verdict's judgment alone. It never stops, kills or notifies:
-# it prints one decision line and the caller acts. An ACKED row, read per row off the verdict line, is closed.
+# it prints one decision line and the caller acts. An ACKED row is closed.
 #
 # DECISIONS, in precedence order:
 #   DISARM   no OPEN row (every row MET, WAIVED or ACKED, or none), and the run delivered after this session bound
-#   NOTIFY   an unacked UNMET row past its declared `duration=`; a row with an unreadable duration or launch is skipped
-#   QUIET    open rows exist and none qualifies for NOTIFY
+#   NOTIFY   an unacked UNMET row past its declared `duration=`; an unreadable duration or launch skips the row
+#   QUIET    open rows, none for NOTIFY
 #   ON-YOU   QUIET that only the person can end (hooks/poker/tick.sh `tick_waits_only_on_person`), with no new gate
 #            request: `ON-YOU — the run waits only on you: <key> open <age>, holds <what>`
 #
 # Exit codes:
-#   0 — DISARM, QUIET or ON-YOU, and NOTIFY, which prints decision=NOTIFY
+#   0 — every decision; NOTIFY prints decision=NOTIFY
 #   2 — a usage error, or a refusal
 #   3 — no session key (CLAUDE_CODE_SESSION_ID)
 # `bind` answers about a write: 0 bound, or NOT-ENGAGED; 1 REFUSED, the operand is not one of this root's open runs;
 # 2 the marker write failed, or a usage error; 3 no session key.
 #
-# The sweeper is this script's sibling, found beside it, never on PATH or by an environment override.
+# The sweeper is found beside this script, never on PATH or an environment override.
 set -u
 # This script's own directory, so the usage names the copy invoked.
 HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
@@ -162,6 +162,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh instruct <words> | lift I<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file   a standing instruction of the run, its words, recorded with who gave it as a lift and a file home are: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<name>[,<name>…] | lift <n>   an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, and closes its ask; approve <name> --undo cancels it; approve D<n> --option <k> rules the decision on the person's option and approves it; approve raise <allowance> --to <n> --adds <minutes> (the whole minutes the raise adds) raises it to n, and asks by Claude Code's prompt; approve size-room --to <n> records the room"
+  die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> | <setting> --undo   record the person's choice of a setting on the lead's word: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end   end the bound run: one abandon event, which asks nothing, since reopen undoes it"
@@ -522,6 +523,13 @@ case "$VERB" in
       *) false ;;
     esac || usage "approve: '$1' is not an approval name: a letter or a digit, then letters, digits, '.', '_' or '-'; or copy:<12-hex>."
     AP_NAME="$1"; AP_REPLY=""; AP_WHY=""
+    ;;
+  override)
+    OV_UNDO=""; OV_VAL=""
+    if [ $# -eq 2 ] && [ "$2" = --undo ] && plan_override_words "$1" >/dev/null; then OV_SET="$1"; OV_UNDO=yes
+    else { [ $# -eq 2 ] && OV_WORDS=" $(plan_override_words "$1") " && case "$OV_WORDS" in *" $2 "*) ;; *) false ;; esac; } \
+      || usage "override takes a setting and a value it takes ($(for OV_SET in regression rigor design-interview design; do printf '%s: %s; ' "$OV_SET" "$(plan_override_words "$OV_SET")"; done | sed 's/; $//')); or a setting and --undo."
+    OV_SET="$1"; OV_VAL="$2"; fi
     ;;
   plan-amend)
     [ $# -eq 0 ] || usage "plan-amend takes no words: it shows the change and asks it; the person's reply, typed after that, is recorded by approve plan."
@@ -1755,6 +1763,7 @@ case "$VERB" in
   judge) poker_verb_judge "$@" ;;
   release-approval) poker_verb_release_approval "$@" ;;
   approve) poker_verb_approve "$@" ;;
+  override) poker_verb_override ;;
   plan-amend) poker_verb_plan_amend ;;
   check-from) poker_verb_check_from ;;
   bypass) poker_verb_bypass ;;
