@@ -18,6 +18,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+. "$(dirname "$0")/lib/notify-channel.sh"
 . "$(dirname "$0")/lib/newest-bash.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "notify: jq absent — suite cannot run"; exit 1; }
@@ -60,13 +61,6 @@ export NT_CURL_RC=0
 
 nt_calls() { /usr/bin/grep -c '^url=' "$NT_CALLS" 2>/dev/null | tr -d ' ' || true; }
 nt_last()  { tail -1 "$NT_CALLS" 2>/dev/null; }
-
-channel_on() {
-  mkdir -p "$1/bionic"
-  printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\ntitle-prefix=bionic-fixture\n' > "$1/bionic/notify"
-  printf '# fixture cron env\nexport BIONIC_NTFY_TOPIC=fixture-topic-123\n' > "$1/cron.env"
-}
-channel_off() { rm -f "$1/bionic/notify"; }
 
 # nt_owed <repo> <function> [args...] -> the shipped owed.sh's answer in that repo for the fixture session, run as a hook runs it.
 NT_BASH="$(ht_newest_bash)"

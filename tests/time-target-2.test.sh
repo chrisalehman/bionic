@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/time-target.prelude.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/notify-channel.sh"
 
 FL="$(fl_copy 11700)"
 
@@ -41,9 +42,8 @@ lr_env() { local c="$1"; shift; ( cd "$c/proj" && env -u CLAUDE_PROJECT_DIR PATH
 lr_hang() {
   local c="$1" i
   LR_SID="$(ls "$c/proj/.bionic/tmp" | sed -n 's/^engaged-\(.*\)\.state$/\1/p')"
-  mkdir -p "$c/config/bionic" "$c/bin"
-  printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\ntitle-prefix=bionic-fixture\n' > "$c/config/bionic/notify"
-  printf 'export BIONIC_NTFY_TOPIC=fixture-hang\n' > "$c/config/cron.env"
+  mkdir -p "$c/bin"
+  channel_on "$c/config" fixture-hang
   printf '#!/bin/bash\nprintf "call\\n" >> "%s"\n/bin/sleep 5\nexit 28\n' "$LR_CALLS" > "$c/bin/curl"; chmod +x "$c/bin/curl"; : > "$LR_CALLS"
   lr_env "$c" bash -c '. payload/scripts/lib/owed.sh && owed_open --answers approved approve:hang "approval: hang" "Approve the hang?"' >/dev/null 2>&1
   { cat "$c/proj/.bionic/tmp/roster-$LR_SID.state" 2>/dev/null || roster_header

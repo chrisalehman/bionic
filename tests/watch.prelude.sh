@@ -9,6 +9,7 @@
 . "$(dirname "$0")/lib/own-pid.sh" || exit 1
 . "$(dirname "$0")/lib/plan-fixture.sh" || exit 1
 . "$(dirname "$0")/lib/wait.sh" || exit 1
+. "$(dirname "$0")/lib/notify-channel.sh" || exit 1
 
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 . "$(dirname "$0")/session-poker.prelude.sh" || exit 1
@@ -154,5 +155,5 @@ EOF
 wp_ntfy_stub() {
   mkdir -p "$TMPROOT/nr-bin"; printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s"\n' "$TMPROOT/nr.calls" > "$TMPROOT/nr-bin/curl"
   chmod +x "$TMPROOT/nr-bin/curl"
-  printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\n' > "$WP_CFG/bionic/notify"; printf 'BIONIC_NTFY_TOPIC=nr-topic\n' > "$WP_CFG/cron.env"
+  channel_on "$WP_CFG" nr-topic
 }
