@@ -145,6 +145,8 @@ spawn_out "$R5" create "$SHA5" taken >/dev/null
 sw_no "an existing branch" "$R5" create "$SHA5" taken
 expect_eq "the existing branch still points where it did" \
   "$SHA5" "$(git -C "$R5" rev-parse refs/heads/taken)"
+expect_contains "the refusal names the branch and its last commit" \
+  "reason=branch-exists branch=taken last=$(git -C "$R5" log -1 --format='%h %s' refs/heads/taken)" "$(spawn_out "$R5" create "$SHA5" taken)"
 
 mkdir -p "${R5}/.worktrees/occupied"
 sw_no "an existing target path" "$R5" create "$SHA5" occupied
