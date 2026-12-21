@@ -1009,9 +1009,11 @@ EOF
         done <<EOF
 $(_units_files_tokens "$TA_FILES")
 EOF
+        # Files outside the plan's change what the release contains, which only an amended plan the person approves
+        # admits; inside them the row is reported, never amended.
         if [ -n "$TA_OUT" ]; then
           TA_RED="$(_proof_last_read "$TA_PLAN" regression owed)"
-          die "task-add refused — born: own names files outside the plan's: $TA_OUT, $TA_THEIRS; needs: the person — their ruling. A fix born of a failed whole run is counted against fix-cap:; end its task cell with ' · born: regression' and run: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID --born regression:${TA_RED%%,*}"
+          die "task-add refused — born: own names files outside the plan's: $TA_OUT, so it changes what the release contains, the person's to approve: take ' · born: own' out of $TA_ID's task cell, show the change with bash ${HOOK_DIR}/session-poker.sh plan-amend, and on the person's approve plan, task-add $TA_ID again. $TA_ID stands in the plan unborn until then. A fix born of a failed whole run is counted against fix-cap:; end its task cell with ' · born: regression' and run: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID --born regression:${TA_RED%%,*}"
           exit 1
         fi
       elif [ -z "$TA_BORN_IDS$TA_BORN_SUITE" ] && ! fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }"; then
@@ -1177,7 +1179,8 @@ EOF
     [ -z "$TA_CALL_ID" ] || say "task-add — $TA_ID's second return is the orchestrator's call $TA_CALL_ID; the release card lists it."
     [ -z "$TA_ART" ] || say "task-add — $TA_ID is a $TA_KIND row: its Files carry its record artifact, $TA_ART."
     [ -z "$TA_REV_ART" ] || say "task-add — $TA_ID is a review row: its Files carry one record per question it is dealt${TA_ART_CELL:+, its artifact cell the first, $TA_ART_CELL}."
-    [ "$TA_BORN" != own ] || say "task-add — $TA_ID is born on the orchestrator's own call · $TA_COUNT_SAID; the release card lists it."
+    # An own row is reported, not approved: one line the orchestrator relays to the person, from the fields its call records.
+    [ "$TA_BORN" != own ] || say "task-add — for the person: own task $TA_ID, $(clean_whole "$(plan_task_title "$TA_CELL_TASK")") · cause: $(clean "${TA_CAUSE%%" · "*}") · adds $TA_MIN minutes · $TA_COUNT_SAID"
     [ -z "$TA_BORN" ] || [ "$TA_BORN" = own ] || say "task-add — $TA_ID is review-born ($TA_BORN); say so in the review findings disposition · $TA_COUNT_SAID"
     [ -z "$TA_BORN_SUITE" ] || say "task-add — $TA_ID is regression-born ($TA_BORN_SUITE), backed by of=$TA_BORN_OF: its landing holds every review's cover (D9) · $TA_COUNT_SAID."
     for TA_BID in $(printf '%s' "$TA_BORN_IDS" | tr ',' ' '); do
@@ -1235,7 +1238,7 @@ EOF
   # registered before it, whichever reading its round named; an open round stands, its first text kept, until they
   # answer it. The waive ask from before the cap takes no another pass, so the round at the cap replaces it.
   poker_loop_ask() {
-    local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" ev rs fs ds by
+    local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" ev rs fs ds by said
     OWED_PROMPT=""; POKER_LOOP_SAID=""
     bionic_need owed.sh owed_open && bionic_need proof.sh proof_findings_standing && ev="$(reader_events "$1")" || return 1
     by="$(printf '%s\n' "$ev" | awk -F'|' -v k="$k" -v q="$q" "$_LINE_FIELDS_AWK"'
@@ -1260,7 +1263,8 @@ EOF
         "$q failed again at $UNITS_DIAG_REC, its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP). Diagnoses: ${ds:-none}. Open findings: ${fs:-none}. Another pass, or waive $q?" >/dev/null 2>&1
     fi
     owed_answers_of "$k" "$1" "$2" >/dev/null 2>&1 && OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers "another pass;waive" "$k" "waiver: $q" - >/dev/null 2>&1
-    POKER_LOOP_SAID="$q is past its cap: $UNITS_DIAG_REC failed with its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP, the cap of $UNITS_LOOP_PASSES), and the person is asked${OWED_PROMPT:+: $OWED_PROMPT}"
+    said="$(OWED_ROOT="$2" OWED_PLAN="$1" owed_said "$k")" || said=""
+    POKER_LOOP_SAID="$q is past its cap: $UNITS_DIAG_REC failed with its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP, the cap of $UNITS_LOOP_PASSES).${said:+ $said}"
   }
 
   # poker_finding_lines <record file> <record> [<fixes>] [<numbers>] -> `finding <record>#<n>: <S> <reach> <where> <title>`
@@ -1665,9 +1669,7 @@ BRF_EOF
     sched_budget_read "$PV_REPO" "$(session_id)"
     ST_W="$(units_waiting "$PV_PLAN" "$(fill_step_token "$PV_PLAN")" 2>/dev/null | awk -F'\t' -v r="$ST_ID" -v k="$ST_KIND" \
       '$1 == r && $2 != "unborn" && ($2 != "merge" || k != "correction") { printf "%s; ", $2 }')"
-    ST_MET="start it once that is met"
-    case "$ST_W" in *"is read again"*) ST_MET="brief draws its reader" ;; esac
-    [ -z "$ST_W" ] || { die_run "REFUSED — row $ST_ID waits on ${ST_W%; }; $ST_MET. Nothing was done." "bash ${HOOK_DIR}/session-poker.sh ${ST_MET%% *} $ST_ID"; exit 1; }
+    [ -z "$ST_W" ] || { die_run "REFUSED — row $ST_ID waits on ${ST_W%; }; start it once that is met. Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_ID"; exit 1; }
     case "$ST_ROLE" in *:*) : ;; *) ST_ROLE="bionic:$ST_ROLE" ;; esac
     [ -n "$ST_NAME" ] || ST_NAME="$(fill_name "$(roster_path "$PV_REPO" "$(session_id)")" "$ST_ID")"
     if ! plan_verb_id_ok "$ST_NAME" || ! fill_row_launched "$ST_ID" "$ST_NAME"; then

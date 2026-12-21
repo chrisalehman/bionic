@@ -17,6 +17,7 @@
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need git-argv.sh git_argv_segments && [ -n "${GIT_ARGV_REDIR_AWK:-}" ] || return 1
+bionic_need roots.sh test_command || return 1
 
 # The run a command makes: trailing redirections, `| tee`/`|& tee` with its words and `|| true` come off the end,
 # since they change where output goes, never what runs: the run column of a suite claim. No apostrophe may appear in
@@ -161,14 +162,27 @@ cmd_class_heavy() {  # <class> -> rc 0 when it names a heavy class of the table 
   return 1
 }
 
-# The awk program. `mode=heredoc` stops after step 1; `mode=lines` runs the whole reading.
+# _cmd_door <root> -> _CMD_DOOR, the root's declared test command (lib/roots.sh `test_command`), kept for that root;
+# empty with no root or no configuration, so a project that declares none costs no read.
+_CMD_DOOR=""; _CMD_DOOR_AT=""
+_cmd_door() {
+  [ "${1:-}" != "$_CMD_DOOR_AT" ] || return 0
+  _CMD_DOOR_AT="${1:-}"; _CMD_DOOR=""
+  [ -n "$_CMD_DOOR_AT" ] && [ -f "$_CMD_DOOR_AT/.bionic/config.yaml" ] || return 0
+  _CMD_DOOR="$(test_command "$_CMD_DOOR_AT")"
+}
+
+# The awk program. `mode=heredoc` stops after step 1; `mode=lines` runs the whole reading. The declared test command
+# is the project's at `_CMD_SCRIPT_ROOT`, else at the engaged root a wall sets, BIONIC_ROOT.
 _cmd_class_awk() {  # <mode> ; command on stdin
   # Only mode=effects and mode=place parse their readers: awk compiles the whole program on every call.
   local _fx="$_CMD_EFFECTS_STUBS" _pl="$_CMD_PLACE_STUB" _cb=0
   [ "$1" = effects ] && _fx="$_CMD_EFFECTS_AWK"
   [ "$1" = place ] && _pl="$_CMD_PLACE_AWK"
   ! cmd_case_blind "${_CMD_SCRIPT_ROOT:-${_CMD_SCRIPT_CWD:-$PWD}}" || _cb=1
-  _CMD_CASE_BLIND="$_cb" _CMD_HEAVY="$CMD_HEAVY_TABLE" GIT_ARGV_FRONT="$GIT_ARGV_FRONT" GIT_ARGV_SHELLS="$GIT_ARGV_SHELLS" \
+  _cmd_door "${_CMD_SCRIPT_ROOT:-${BIONIC_ROOT:-}}"
+  _CMD_DOOR_WORDS="$_CMD_DOOR" _CMD_CASE_BLIND="$_cb" _CMD_HEAVY="$CMD_HEAVY_TABLE" GIT_ARGV_FRONT="$GIT_ARGV_FRONT" \
+    GIT_ARGV_SHELLS="$GIT_ARGV_SHELLS" \
     GIT_ARGV_INTERPS="$GIT_ARGV_INTERPS" awk -v mode="$1" "$GIT_ARGV_REDIR_AWK$CMD_RUN_NORM_AWK$CMD_WORD_FOLD_AWK$_CMD_WRITES_AWK$_fx$_pl"'
     BEGIN {
       FOLD = (ENVIRON["_CMD_CASE_BLIND"] == "1")
@@ -444,7 +458,8 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       if (GAFT[w] == "exec") return after_exec(s)
       if (GAFT[w] == "bg") SAW_WRAPPER = 1
       s = skip_opts(s, GAFV[w])
-      if (GAFT[w] == "host" || (GAFT[w] == "time" && s ~ /^[0-9]/)) s = drop_word(s)
+      if (GAFT[w] == "host" || GAFT[w] == "lock" || (GAFT[w] == "time" && s ~ /^[0-9]/)) s = drop_word(s)
+      if (GAFT[w] == "lock" && s ~ /^(-c|--command)([ \t]|$)/) s = "sh " s
       return s
     }
     function list_has(w, list) {
@@ -677,10 +692,19 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return script_start(p)
     }
 
+    # 1 when argv opens on every word of the declared test command, as typed.
+    function door_is(a, n,   i) {
+      if (DOOR_N == "") DOOR_N = split(trim(ENVIRON["_CMD_DOOR_WORDS"]), DOOR, /[ \t]+/)
+      if (DOOR_N == 0 || n < DOOR_N) return 0
+      for (i = 1; i <= DOOR_N; i++) if (a[i] != DOOR[i]) return 0
+      return 1
+    }
+
     function classify_argv_read(s,   a, n, i, a1, a2, b0, b1, npxshift, n0, shc, v) {
       LAST_TARGET = ""; LAST_PATH = ""; LAST_DRY = 0; LAST_ONLY = ""; LAST_SKIND = ""
       n = argv_tok(s, a)
       if (n == 0) return "none"
+      if (door_is(a, n)) return "suite"
       # `--dry-run` runs nothing, wherever it stands; the class is still the runner.
       for (i = 1; i <= n; i++) if (a[i] == "--dry-run") LAST_DRY = 1
       b0 = base(a[1]); n0 = cmd_word_fold(b0)

@@ -578,16 +578,17 @@ poker_verb_reviews_part() {
 # (`reader <plan> pr`). Every refusal comes before anything is written: a version the plan does not name, an unproven
 # version, a failing review or an unread change exit 1; a refused summary exits 2. A request the log holds at this
 # head, branch and base exits 0; at a new head the branch is pushed and the request kept.
-# A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
+# A failed outward act exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
 # Its host calls are host_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
-  local key cause
+  local key cause said
   key="$(line_ask_key pr "$1")"
   cause="$(printf '%s' "$4" | tr '\n\r\t|' '    ' | sed 's/  */ /g; s/^ //; s/ $//')"
   proof_owed open --answers - "$key" "release: the pull request" "release of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
-  die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh release $RL_VER"
+  said="$(OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_said "$key")" || said=""
+  die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded.${said:+ $said} Run again once it is mended: bash $HOOK_DIR/session-poker.sh release $RL_VER"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
 publish_push() {
