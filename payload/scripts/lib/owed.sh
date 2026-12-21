@@ -529,7 +529,7 @@ _owed_settled() {
   printf 'settled %s\n' "$e"
 }
 
-owed_budget_row() {  # <key> [<plan> <root>] -> the row its open round's title names
+owed_budget_row() {  # <key> [<plan> <root>] -> its open round's row
   owed_lines "${2:-}" "${3:-}" | awk -F'|' -v k="$1" "$_READER_AWK"'
     line_kv("key") == k { t = line_kv("state") == "open" ? line_kv("title") : "" } END { if (sub(/^budget: [a-z]+ of /, "", t)) print t }'
 }
@@ -593,17 +593,17 @@ owed_unsent() {
 # caller never sends twice; a failed send unmarks it and stops. No channel: the store is not read.
 owed_send() { _owed_push "${1:-}" ""; }
 
-# A held ask is resent at lib/patrol.sh `repeat_gap`'s gaps, `notify-repeat:` naming the first and, as its largest
-# word, the ceiling; held OWED_HIGH_AFTER seconds it goes high, OWED_URGENT_AFTER urgent.
+# A held ask is resent at lib/patrol.sh `repeat_gap`'s gaps, `notify-repeat:` the first and largest; held
+# OWED_HIGH_AFTER seconds it goes high, OWED_URGENT_AFTER urgent.
 OWED_REPEAT_FIRST=1800
 OWED_REPEAT_MAX=14400
 OWED_HIGH_AFTER=3600
 OWED_URGENT_AFTER=7200
 
-# owed_resend <asks> -> owed_send's loop over the sitrep's ask lines that wait on the person and are due.
+# owed_resend <asks> -> owed_send over the sitrep's due asks on the person.
 owed_resend() { [ -z "${1:-}" ] || _owed_push "" "$1"; }
 
-_owed_repeat() {  # -> _OWED_FIRST, _OWED_MAX; a bad word, the defaults
+_owed_repeat() {  # -> _OWED_FIRST, _OWED_MAX, else the defaults
   local w s f="" m=0
   for w in $(config_value "$_OWED_R" notify-repeat ""); do
     s="$(parse_seconds "$w")" && [ "$s" -gt 0 ] 2>/dev/null || { f=""; break; }
@@ -612,7 +612,7 @@ _owed_repeat() {  # -> _OWED_FIRST, _OWED_MAX; a bad word, the defaults
   _OWED_FIRST="${f:-$OWED_REPEAT_FIRST}"; _OWED_MAX="$OWED_REPEAT_MAX"; [ -z "$f" ] || _OWED_MAX="$m"
 }
 
-_owed_sends() {  # -> `<key> TAB <round> TAB <sends>`, an unmarked send not one
+_owed_sends() {  # -> <key> TAB <round> TAB <sends>, none unmarked
   { if [ -f "$_OWED_P" ]; then reader_events "$_OWED_P"; elif [ -f "$_OWED_F" ] && [ ! -L "$_OWED_F" ]; then cat "$_OWED_F"; fi; } \
     | awk -F'|' "$_READER_AWK$_READER_ASK_AWK"'
     ev() == "ask" && (v = line_kv("sent")) != "" { i = ask_round(); L[i] = v; if (v != "-" && !((i, v) in S)) { S[i, v] = 1; T[i] = T[i] " " v } }
