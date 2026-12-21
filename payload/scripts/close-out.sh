@@ -1888,7 +1888,6 @@ facts_judge() {
   return 0
 }
 
-# co_run_name -> what the project's whole run is called (lib/follow.sh `follow_run_words`).
 co_run_name() {
   if bionic_need follow.sh follow_run_words; then follow_run_words "$ROOT"; else bionic_unread "the whole run's command"; echo; fi
 }

@@ -650,16 +650,14 @@ _card_runnable_or_refuse() {  # <plan path> — returns when the plan can run, e
   [ "$rc" = 1 ] && exit 64; exit 1
 }
 
-_card_floor() {  # [<plan path>] -> the setting the plan is read at, ` (not declared)` after it when it states no line
+_card_floor() {  # [<plan path>] -> the plan's setting, ` (not declared)` when it states none
   local v
   v="$(plan_regression_at "${1:-}")"
   printf '%s' "${v:-not declared}"
   [ -z "$v" ] || plan_regression_declared "$1" || printf ' (not declared)'
 }
 
-# One line: the plan's setting, else the scale's regression cell where no plan exists yet, and what it does:
-# `(overridden)` with a `regression-override:` line, `(not declared)` for a plan that states no line, `(scale default)`
-# where it is the cell, else `(set)`.
+# One line: the setting (the scale's cell with no plan yet), then `(overridden)`, `(not declared)`, `(scale default)` or `(set)`.
 _card_regression_line() {  # <scale> [<plan>] -> the line; returns 1 on a word that is no scale
   local scale="$1" plan="${2:-}" d v t="(set)"
   d="$(scale_cell "$scale" regression 2>/dev/null)" || return 1

@@ -699,7 +699,7 @@ expect_eq "(F10) AC-2.5 with the project's own command set, that command ran at 
   "0|$HF5||command: bash ci/check.sh" "$FE5_RC|$(fw_runs project)|$(fw_runs runner)|$(sed -n 2p "$RF5/.bionic/docs/record/wave-x/follow-$HF5.log")"
 expect_eq "(F11) AC-2.5 …and its green proves the version" "run/v1|ev=follow|head=$HF5|result=green|log=record/wave-x/follow-$HF5.log|1" \
   "$(fw_follow "$RF5" 1)|$(fw_proof "$RF5" "$HF5" | awk 'END { print NR }')"
-fw_names() {  # <root> -> one word a surface, in order: the card, the facts, the merge's line, the sheet's follower and its whole run; `command` where it names the project's command, `suite` where it says the whole suite
+fw_names() {  # <root> -> per surface: `command`, `suite` or `-`
   local p; p="$(ll_plan "$1")"
   { bash "$REPO/payload/scripts/card.sh" regression wave "$p" 2>&1
     bash "$REPO/payload/scripts/reader.sh" "$p" facts step0 2>&1 | /usr/bin/grep '^whole run: '
@@ -1041,13 +1041,13 @@ expect_regex "(FE1a) AC-20.3 …and the release is refused over the unproven ver
 expect_eq "(FE2) AC-20.4 AC-19.2 the first-step card shows the setting, where a plan that sets nothing owes whole runs and shows not declared" \
   "regression end: the whole suite runs once the last build task has merged  (set)|regression yes: adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait  (not declared)" \
   "$(fw_card "$RE")|$(fw_card "$RF")"
-fw_head() {  # <plan> <scale> <regression, - for none> — the header's scale: and regression: lines set, sealed
+fw_head() {  # <plan> <scale> <regression|-> — both lines set, sealed
   awk -v s="$2" -v v="$3" '/^---$/ { d++ } d == 1 && /^(scale|regression):/ { next } { print } NR == 1 { print "scale: " s; if (v != "-") print "regression: " v }' \
     "$1" > "$1.t" && mv "$1.t" "$1" && seal_fixture "$1" "$(run_log "$1")"
 }
-fw_facts() { bash "$REPO/payload/scripts/reader.sh" "$1" facts step0 2>&1; }   # <plan> -> the configuration's facts
+fw_facts() { bash "$REPO/payload/scripts/reader.sh" "$1" facts step0 2>&1; }   # <plan>
 fw_sig fe-g; RZ="$(fw_world)"; PZ="$(ll_plan "$RZ")"; FZ=""
-for z in task=- wave=- epic=- wave=yes wave=no wave=end; do   # <scale>=<the plan's line, - for none>: the card's word, the facts', the follower's
+for z in task=- wave=- epic=- wave=yes wave=no wave=end; do   # <scale>=<line|->
   fw_head "$PZ" "${z%=*}" "${z#*=}"
   c="$(bash "$REPO/payload/scripts/card.sh" regression "${z%=*}" "$PZ" | sed 's/^regression \([a-z]*\):.*/\1/')"
   s="$(fw_facts "$PZ" | sed -n 's/^regression: \([a-z]*\).*/\1/p')"
