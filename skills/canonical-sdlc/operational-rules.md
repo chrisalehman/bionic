@@ -35,7 +35,7 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 **Marks in the `task` cell** open on ` · ` and run to the next ` · `; ` · questions:` and ` · born:` are `steps/3.md`'s. The others:
 
 - ` · waits-row: <what it needs>`: a row whose `deps` name one it shares a file with says why; without it the plan's put refuses.
-- ` · before-card: <name>[,<name>]`: a check owed before the release card, which lists it as ran or not run.
+- ` · before-card: <name>[,<name>]`: a check owed before the release approval, which lists it as ran or not.
 - ` · adds: <n>` and ` · removes: <n>` (code), `tests-` and `tools-` before each (tests, and the workshop `tools/`): the characters the row may add and remove.
 
 **The row's section.** `## T<n> — <title>` holds what a person has to say about the row — research to read, rulings. Its agent, tree, base, state and landing are events: `reader.sh <plan> status <id>`.

@@ -54,8 +54,8 @@ fc_crit() {  # <name> <question> <record>... -> a critic's roster row pushed the
   local n="$1" q="$2" f; shift 2; f="$(printf ',.bionic/docs/%s' "$@")"
   printf '%s|questions=%s\n' "$(roster_row_fixture session="$SID" name="$n" agent_id="a-$n" subagent_type=bionic:critic pushed=severity files="${f#,}")" "$q" >> "$(roster_of "$RFC")"
 }
-section "§SENTENCE: a carry holds its sentence: stated before the card, drawn on it, carried by its move, refused at the card when missing"
-# fails-when: the card renders over a carry with no sentence or puts its approval first; or the Known limits refuse
+section "§SENTENCE: a carry holds its sentence: stated before the page, drawn on it, carried by its move, refused at the page when missing"
+# fails-when: the page renders over a carry with no sentence or puts its approval first; or the Known limits refuse
 # after the carry's move.
 FC_SA=record/wave-x/structure.md#1; FC_SB=record/wave-x/structure-whole.md#1; FC_SC=record/wave-x/adversarial-whole.md#1
 fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a name could be clearer\nsentence: 1 a name you read is unclear'
@@ -65,12 +65,12 @@ fc_plan "$FC_GOOD
 $(fc_deferred "$FC_SA" "$FC_SB")"
 fc_said() { poke "$RFC" finding-move "$1" stated "The sentence of ${1##*/}."; printf '%s' "$RC"; }
 fc_page
-expect_eq "SENT-1 a carry with no sentence: the card refuses (exit 1), naming the finding and the verb that states it" "1|yes|yes" \
+expect_eq "SENT-1 a carry with no sentence: the page refuses (exit 1), naming the finding and the verb that states it" "1|yes|yes" \
   "$FC_RC|$(fc_has "$FC_ERR" "REFUSED — $FC_SA is carried with no Known-limits sentence")|$(fc_has "$FC_ERR" "run: bash $BIONIC_HOOKS_DIR/session-poker.sh finding-move $FC_SA stated")"
 expect_eq "SENT-1b …before the approval: no page is recorded and the release approval is not opened" "|" "$(fc_pages)|$(fc_owed | /usr/bin/grep -x approve:release)"
 FC_SN="$(fc_said "$FC_SA")$(fc_said "$FC_SB")"
 fc_page
-expect_eq "SENT-2 each deferral states its sentence (exit 0), standing deferred still; the card renders (exit 0), records its page and opens the approval" \
+expect_eq "SENT-2 each deferral states its sentence (exit 0), standing deferred still; the page renders (exit 0), records its page and opens the approval" \
   "00|2|0|release-approval-$FC_H8.md|approve:release" "$FC_SN|$(bash "$FC_READER" "$PFC" findings | gc 'to=deferred')|$FC_RC|$(fc_pages)|$(fc_owed | /usr/bin/grep -x approve:release)"
 expect_eq "SENT-2b …drawing each carried finding under Findings in its sentence, and no count line in place of them" "yes|yes|0" \
   "$(fc_has "$(fc_carried)" "The sentence of structure.md#1.")|$(fc_has "$(fc_carried)" "The sentence of structure-whole.md#1.")|$(fc_under Findings | gc 'carried as known limit')"
@@ -88,7 +88,7 @@ expect_eq "SENT-6b a move to defer with its why, which holds a bar, is written (
 fc_reset
 fc_record structure structure piece; fc_record structure-whole structure whole; fc_aw
 fc_unpage
-# fails-when: the card falls back to the reviewer's title, or prints the title of a finding that states no sentence.
+# fails-when: the page falls back to the reviewer's title, or prints the title of a finding that states no sentence.
 FC_SAID='A failed write is reported as saved, so your change is lost'
 fc_aw $'finding: 1 S2 on lib/x.sh:1 x_write at lib/x.sh:1 skips the rc of mv\nshown: 1 cat lib/x.sh\nsentence: 1 '"$FC_SAID."
 fc_plan "$FC_GOOD"; fc_page
@@ -100,8 +100,8 @@ expect_eq "SENT-7b AC-10.2 …a finding that states no sentence is printed by it
   "$(fc_facts finding-unstated | gc .)|$(fc_has "$(fc_facts finding-unstated)" "a message could be clearer · record/wave-x/adversarial.md#1")|$(fc_out gc 'states no sentence')"
 fc_aw
 
-section "§STATED: a carried finding is drawn on the release card in its stated sentence, word for word, and a sentence no page would show is refused when stated (AC-15.1)"
-# fails-when: the card draws a carried finding as a count, or its sentence cut or reworded; a sentence stated for a note or
+section "§STATED: a carried finding is drawn on the release approval in its stated sentence, word for word, and a sentence no page would show is refused when stated (AC-15.1)"
+# fails-when: the page draws a carried finding as a count, or its sentence cut or reworded; a sentence stated for a note or
 # an open S1, which no page draws, is written.
 ST_SAID='A page cached before an edit is shown again, so you read words: the old ones.'
 ST_ID=record/wave-x/structure.md#1
@@ -112,7 +112,7 @@ $(fc_deferred "$ST_ID")"
 st_stated() { gc '|ev=finding|.*|stated=' "$FC_LOG"; }  # -> the sentences the run's log holds
 poke "$RFC" finding-move "$ST_ID" stated "$ST_SAID"; ST_RC="$RC"
 fc_page --preview
-expect_eq "STATED-1 the carried finding's sentence is stated (exit 0) and written; the card (exit 0) draws it under Findings word for word, and no count of carried findings" \
+expect_eq "STATED-1 the carried finding's sentence is stated (exit 0) and written; the page (exit 0) draws it under Findings word for word, and no count of carried findings" \
   "0|1|0|1|0" "$ST_RC|$(st_stated)|$FC_RC|$(fc_carried | gc -F "S3 · $ST_SAID · ")|$(fc_under Findings | gc 'carried as known limit')"
 poke "$RFC" finding-move "$FC_FID" stated 'A note no page shows.'; ST_RN="$RC"; ST_ON="$OUT"
 poke "$RFC" finding-move record/wave-x/adversarial-whole.md#1 stated 'An S1 no release carries.'; ST_R1="$RC"; ST_O1="$OUT"
@@ -121,8 +121,8 @@ expect_eq "STATED-2 a sentence for a note, and one for an open S1, is refused (e
   "$ST_RN|$(fc_has "$ST_ON" "REFUSED — $FC_FID ")|$(fc_has "$ST_ON" 'no page shows')|$ST_R1|$(fc_has "$ST_O1" 'REFUSED — record/wave-x/adversarial-whole.md#1 ')|$(fc_has "$ST_O1" 'no page shows')|$(st_stated)"
 fc_record structure structure piece; fc_aw; fc_unpage
 
-section "§OWED-CHECKS: the card states each check owed before it, the whole-range release check and each declared name, as run with its result and head, or not run"
-# fails-when: rr_facts drops the fact, so the card says nothing of a check that is owed; or a run behind the head counts.
+section "§OWED-CHECKS: the page states each check owed before it, the whole-range release check and each declared name, as run with its result and head, or not run"
+# fails-when: rr_facts drops the fact, so the page says nothing of a check that is owed; or a run behind the head counts.
 oc_rows() {  # <page> -> the page with the integrate row declaring copies, and a test row T4
   fc_inplace "$1" awk '/^\| T3 \| 8 \|/ { sub(/merge into main/, "merge into main · before-card: copies"); print
     print "| T4 | 5 | test | the whole run | T1 | 30 | REQ-1 | — | — |"; next } { print }'
@@ -147,23 +147,23 @@ mv "$TMPROOT/oc-cfg" "$RFC/.bionic/config.yaml" 2>/dev/null || rm -f "$RFC/.bion
 fc_unpage "$FC_REC/release-check-oc.log" "$PFC.bak"
 fc_reset
 
-section "§WAIVER-WORDS: a refuted criterion's waiver is the sentence stated for the finding that refutes it, the card is refused while there is none, and a limit the person carried is not put again (AC-16.1, AC-16.2)"
-# fails-when: the waiver prints the test row's words, the criterion's name or not run; the card renders with no
+section "§WAIVER-WORDS: a refuted criterion's waiver is the sentence stated for the finding that refutes it, the page is refused while there is none, and a limit the person carried is not put again (AC-16.1, AC-16.2)"
+# fails-when: the waiver prints the test row's words, the criterion's name or not run; the page renders with no
 # sentence; the person's carry writes no waiver, so the criterion is put again.
 WW_ID=record/wave-x/evidence.md#1
 WW_SAID="If you open two pages at once, the second shows the first page's words."
 fc_record evidence evidence piece $'finding: 1 S2 on lib/x.sh:1 the cache key leaves out the page\nshown: 1 cat lib/x.sh\nrefutes: 1 AC-1.2'
 fc_plan "$FC_GOOD
 $(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)" "" fc_owed_now; fc_page
-expect_eq "WW-1 no sentence stated: the card refuses (exit 1), naming the review and the command that states the sentence, and records no page" \
+expect_eq "WW-1 no sentence stated: the page refuses (exit 1), naming the review and the command that states the sentence, and records no page" \
   "1|yes|yes|" "$FC_RC|$(fc_has "$FC_ERR" 'REFUSED — the evidence review fails')|$(fc_has "$FC_ERR" "run: bash $BIONIC_HOOKS_DIR/session-poker.sh finding-move $WW_ID stated")|$(fc_pages)"
 poke "$RFC" finding-move "$WW_ID" stated "$WW_SAID"; WW_RC="$RC"; fc_page
 WW_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"; WW_D="$(fc_decision "$WW_SAID")"
-expect_eq "WW-2 stated (exit 0), the card renders (exit 0): the waiver's decision reads the sentence, refuted by the auditor, carries the finding, and is the finding's one decision" \
+expect_eq "WW-2 stated (exit 0), the page renders (exit 0): the waiver's decision reads the sentence, refuted by the auditor, carries the finding, and is the finding's one decision" \
   "0|0|yes|yes|yes|" "$WW_RC|$FC_RC|$(fc_has "${WW_D%%$'\n'*}" "$WW_SAID")|$(fc_has "$WW_T" '|why=refuted by the auditor')|$(fc_has "$WW_T" "|default=finding-move $WW_ID defer|")|$(fc_has "$WW_T" 'not run on this release')$(fc_keys | /usr/bin/grep -xF "finding:$WW_ID")"
 expect_eq "WW-3 …its heading names no criterion and no file" "0" "$(printf '%s\n' "${WW_D%%$'\n'*}" | gc -E 'AC-[0-9]|[a-z]+\.(sh|md)')"
 poke "$RFC" finding-move "$WW_ID" defer --why 'the person carries it'; WW_RC="$RC"; fc_page
-expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the card (exit 0) lists the limit carried and waived, and puts neither again, by number or as an open ask" \
+expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the page (exit 0) lists the limit carried and waived, and puts neither again, by number or as an open ask" \
   "0|1|0|1|yes|0" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -F "S2 · $WW_SAID · ")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out gc -F 'AC-1.2')"
 fc_record evidence evidence piece; fc_unpage
 
@@ -180,30 +180,30 @@ RR_PS="$(rp_plant state 'sum|of=room|n=2|s=0|t=36000|last=1|on=1|w=')"
 expect_eq "RUNS-4 ten hours of room in a leftover state change no narrow minute" "1|yes" \
   "$(gc '^sum|of=room|.*t=36000' "$RR_PS" 2>/dev/null)|$(fc_has "$(rr_score)" 'narrow 60 min')"
 
-section "§OVERRUNS: the card lists each overrun line of the run's log with its budget, number and row"
-# fails-when: the card reads overruns from the plan's text instead of the run's log, so one the log holds is absent,
+section "§OVERRUNS: the page lists each overrun line of the run's log with its budget, number and row"
+# fails-when: the page reads overruns from the plan's text instead of the run's log, so one the log holds is absent,
 # or lists an overrun with its budget, number or row missing.
 OV_EVS="$FC_GOOD
 run/v1|ev=overrun|budget=runs|n=7|amount=5|row=T4|at=2026-10-12T10:40:00Z
 run/v1|ev=overrun|budget=tests|n=31|amount=30|row=-|at=2026-10-12T10:41:00Z"
 fc_good; OV_NONE="$(fc_tests)"
 fc_plan "$OV_EVS"; fc_page; OV_T="$(fc_tests)"
-expect_eq "OV-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$OV_T" 'whole suite: ')"
-expect_eq "OV-1 a log with no overrun line: the card counts none" "" "$(fc_has "$OV_NONE" 'overrun')"
+expect_eq "OV-0 precondition: the page renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$OV_T" 'whole suite: ')"
+expect_eq "OV-1 a log with no overrun line: the page counts none" "" "$(fc_has "$OV_NONE" 'overrun')"
 expect_eq "OV-2 AC-9.1 two overrun lines in the log: each is printed with its budget, its number, the declared amount and its row" \
   "yes|yes" "$(fc_has "$(fc_facts overrun)" 'runs · 7 · 5 · row T4')|$(fc_has "$(fc_facts overrun)" 'tests · 31 · 30 · no row')"
 
-section "§COUNTS: the record lists each kind of hand act with its count and the list's path, the card prints none of them, and the three counts of hand acts are one"
-# fails-when: one fact per act; a line per kind of act or the raw hand-holds line on the card; the so-far line counts
+section "§COUNTS: each kind of hand act is one fact with its count and the list's path, never a line an act, and the three counts of hand acts are one"
+# fails-when: one fact per act; the so-far line counts
 # the late checks, so the three counts differ; or no list is written.
 fc_plan "$CN_EVS"; rm -f "$FC_REC/hand-acts.md"; fc_page; CN_OUT="$FC_OUT"
 CN_HAND="$(fc_facts handcount)"
-expect_eq "CN-0 precondition: the card renders and its record lists a kind of hand act" "0|yes" "$FC_RC|$(fc_has "$CN_HAND" 'amend · ')"
-expect_eq "CN-1 AC-15.2 AC-9.2 164 amends and 29 bypasses: one entry per kind, each with its count and the list's path, and no hand line or hand-holds line on the card" \
+expect_eq "CN-0 precondition: the page prints and names a kind of hand act" "0|yes" "$FC_RC|$(fc_has "$CN_HAND" 'amend · ')"
+expect_eq "CN-1 AC-15.2 AC-9.2 164 amends and 29 bypasses: one entry per kind, each with its count and the list's path, and no hand line or hand-holds line on the page" \
   "2|yes|yes|0|0" \
   "$(printf '%s\n' "$CN_HAND" | gc .)|$(fc_has "$CN_HAND" 'amend · 164 · record/wave-x/hand-acts.md')|$(fc_has "$CN_HAND" 'bypass · 29 · record/wave-x/hand-acts.md')|$(printf '%s\n' "$CN_OUT" | gc 'by hand: ')|$(printf '%s\n' "$CN_OUT" | gc '^hand-holds:')"
-expect_eq "CN-2 …and no line above the Tests block holds a suite list or a suite's name, where the so-far line is drawn" "yes|0" \
-  "$(fc_has "$(printf '%s\n' "$CN_OUT" | sed '/^Tests$/q')" 'run.so-far: ')|$(printf '%s\n' "$CN_OUT" | sed '/^Tests$/q' | gc -e 'suites=' -e '\.test\.sh')"
+expect_eq "CN-2 …and the so-far fact is printed and names no suite" "1|0" \
+  "$(fc_facts sofar | gc 'run\.so-far: ')|$(fc_facts sofar | gc -e 'suites=' -e '\.test\.sh')"
 CN_SF="$(printf '%s\n' "$CN_OUT" | sed -n 's/.*run\.so-far: \([0-9][0-9]*\) act.*/\1/p')"
 CN_ACTS="$(fc_facts handholds | sed -n 's/.*hand-holds: .* · acts=\([0-9][0-9]*\) · .*/\1/p')"
 CN_SUM="$(printf '%s\n' "$CN_HAND" | awk -F' · ' '$2 ~ /^[0-9]+$/ { s += $2; n++ } END { if (n) print s }')"
@@ -212,12 +212,12 @@ expect_eq "CN-3 AC-15.2 with three late ends beside them: the so-far count, the 
 expect_eq "CN-4 the acting draw wrote hand-acts.md, one line per act with its kind, time, what it was done to and why" "193|yes|yes" \
   "$(gc '^- ' "$FC_REC/hand-acts.md" 2>/dev/null)|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- bypass · 2026-10-12T14:02:44Z · landed T164 by hand · the line was down')|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- amend · 2026-10-12T14:00:00Z · w-0 · widen the files')"
 CN_P="$(rp_plant lists 'hand|what=intruder|act=planted|why=a stored item|at=2026-10-12T16:00:00Z')"; fc_page
-expect_eq "CN-5 a hand act planted in a leftover of the lists beside the copy is in no card's record, where the log's acts are" "1|yes|" \
+expect_eq "CN-5 a hand act planted in a leftover of the lists beside the copy is in no page's print, where the log's acts are" "1|yes|" \
   "$(gc '^hand|what=intruder' "$CN_P" 2>/dev/null)|$(fc_has "$(fc_facts handcount)" 'amend · 164')|$(fc_has "$FC_OUT" 'intruder')"
 rm -f "$FC_REC/hand-acts.md"
 
-section "§OWN-ROWS: a row added by hand is a task the orchestrator added, on the card's calls and the sheet alike, and a review-born one is not"
-# fails-when: a hand-added row is not counted, the card's so-far line lists the rows again, the sheet's line drops them,
+section "§OWN-ROWS: a row added by hand is a task the orchestrator added, on the page's calls and the sheet alike, and a review-born one is not"
+# fails-when: a hand-added row is not counted, the page's so-far line lists the rows again, the sheet's line drops them,
 # a review-born row counts, a row tied to a finding after its birth counts as own, or an own row with no cause is
 # skipped.
 ow_edit() {
@@ -229,10 +229,10 @@ run/v1|ev=born|row=T5|reason=own|at=2026-10-12T10:40:00Z
 run/v1|ev=born|row=T6|reason=review S1 on|finding=$FC_FID|at=2026-10-12T10:41:00Z" "" ow_edit
 fc_page; OW_CARD="$(fc_out sed -n 's/.*\(run\.so-far: .*\)/\1/p')"
 OW_SHEET="$(fc_in "$POKER" sitrep "$PFC" 2>/dev/null | /usr/bin/grep '^run\.so-far: ')"
-expect_eq "OW-0 precondition: the card renders and both print a so-far line" "0|yes|yes" "$FC_RC|$(fc_has "$OW_CARD" 'so-far: ')|$(fc_has "$OW_SHEET" 'so-far: ')"
+expect_eq "OW-0 precondition: the page renders and both print a so-far line" "0|yes|yes" "$FC_RC|$(fc_has "$OW_CARD" 'so-far: ')|$(fc_has "$OW_SHEET" 'so-far: ')"
 expect_eq "OW-1 T4 hand-added, T5 born own, T6 born of a review: two tasks added are printed among the calls, T4 and T5, each at its row's size" "2|1|1" \
   "$(fc_calls born | gc .)|$(fc_calls born | gc -x 'T4, added to the plan after its approval — no reason recorded · adds 30 min')|$(fc_calls born | gc -x 'T5, born on its own call — no reason recorded · adds 30 min')"
-expect_eq "OW-2 the sheet lists the two rows on its so-far line, and the card's so-far line does not" "yes|" \
+expect_eq "OW-2 the sheet lists the two rows on its so-far line, and the page's so-far line does not" "yes|" \
   "$(fc_has "$OW_SHEET" " · 2 rows made on the orchestrator's own call: T4, T5")|$(fc_has "$OW_CARD" "own call")"
 expect_eq "OW-3 T6 is counted on neither" "|0" "$(fc_has "$OW_SHEET" T6)|$(fc_calls born | gc '^T6')"
 ow_edit8() {  # <page> -> ow_edit's page with T7 and T8 too, T8's section stating its cause
@@ -247,7 +247,7 @@ run/v1|ev=finding|ref=$FC_FID|to=fixed|row=T7|by=orchestrator|at=2026-10-12T12:3
 run/v1|ev=born|row=T8|reason=own|at=2026-10-12T10:44:00Z" "" ow_edit8
 fc_page; OW_SHEET="$(fc_in "$POKER" sitrep "$PFC" 2>/dev/null)"
 OW_BORN="$(fc_calls born | paste -sd'|' -)"
-expect_eq "OW-4 precondition: the card renders, and the sheet counts eight tasks, three of them planned" "0|yes" \
+expect_eq "OW-4 precondition: the page renders, and the sheet counts eight tasks, three of them planned" "0|yes" \
   "$FC_RC|$(fc_has "$OW_SHEET" 'work.by-cause: 3 planned, 8 now; ')"
 expect_eq "OW-5 AC-16.2 T7, born on its own call and then the fix a finding was moved to, counts under review on the sheet and is listed as own on neither" \
   "yes|yes|" \
@@ -264,7 +264,7 @@ run/v1|ev=hand|what=amend|why=widen the files|at=2026-10-12T10:30:00Z
 $(printf "$LE_EV\n" turn-end 41 turn-end 42 turn-end 43 command 44 dispatch 45)"
 fc_plan "$FC_GOOD"; fc_page --preview; LE_NONE="$FC_RC|$(fc_facts lateends | gc .)"
 fc_plan "$LE_EVS"; fc_page
-expect_eq "LE-0 precondition: the card renders and its record still counts the other hand act (amend 1)" "0|yes" "$FC_RC|$(fc_has "$(fc_facts handcount)" 'amend · 1 · record/wave-x/hand-acts.md')"
+expect_eq "LE-0 precondition: the page prints and still counts the other hand act (amend 1)" "0|yes" "$FC_RC|$(fc_has "$(fc_facts handcount)" 'amend · 1 · record/wave-x/hand-acts.md')"
 expect_eq "LE-1 five late checks in the log: one fact carries the count 5, and no hand entry names one" "5|0" \
   "$(fc_facts lateends)|$(fc_facts handcount | gc -e '-unjudged')"
 expect_eq "LE-2 a run with no late end: the page prints (exit 0) and no late-end fact" "0|0" "$LE_NONE"
@@ -304,8 +304,8 @@ expect_eq "CA-10 a diagnosis is printed in a sort of its own, with its question 
   "0|diagnosis=1|1|0" \
   "$FC_RC|$(ca_sorts)|$(fc_calls diagnosis | gc -x 'dg1, adversarial: one error path — because each writer drops its error; the last attempt missed it: each fix read one writer · opinion pass · review unanswered · adds 20 min')|$(fc_calls design | gc .)"
 
-section "§RUN-COUNTS: release-note folds the run's counts at its instant from the calls the card draws, a waived criterion apart from the met"
-# fails-when: the entry's calls are counted apart from the card's, a call or a waiver written after the instant is
+section "§RUN-COUNTS: release-note folds the run's counts at its instant from the calls the page draws, a waived criterion apart from the met"
+# fails-when: the entry's calls are counted apart from the page's, a call or a waiver written after the instant is
 # counted, a waived criterion is counted among the met, or a whole run is counted but once per log its proofs cite.
 rn_counts() {  # <instant> -> the `run:` lines inside the fence release-note prints at the head and that instant
   fc_in "$POKER" release-note --at "$FC_R" --on "$1" "$PFC" 2>&1 | awk '/^```/ { f = !f; next } f && /^run: /'
@@ -318,7 +318,7 @@ run/v1|ev=follow|head=$FC_R|result=green|log=record/wave-x/floor.log|at=2026-10-
 expect_eq "RC-0 precondition: the page prints six calls in five sorts" \
   "0|born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" "$FC_RC|$(ca_sorts)"
 RC_ALL="$(rn_counts 2026-10-15T00:00:00Z)"
-expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the card's, the waived criterion apart from the met, the follower's one whole run the one full run, a proof of the point kind none" \
+expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the page's, the waived criterion apart from the met, the follower's one whole run the one full run, a proof of the point kind none" \
   "run: tasks=3 landed=2 planned=3 added=0 · full-runs=1 · criteria=2 met=1 waived=1 · calls=6 born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" \
   "$RC_ALL"
 expect_eq "RC-2 at 10:41:30 only T1's landing and the raise are written by then: T2's landing, the later calls, the waiver and the full run are not counted" \
@@ -328,13 +328,13 @@ rc_card() { fc_out awk 'match($0, / [0-9]+ of [0-9]+ tasks landed/) { split(subs
   /acceptance/ && match($0, /[0-9]+ of [0-9]+ criteri(on|a) proved/) { split(substr($0, RSTART), a, " "); c = a[3]; w = 0
     if (match($0, /[0-9]+ waived by you/)) w = substr($0, RSTART, RLENGTH) + 0 }
   END { printf "landed=%s tasks=%s criteria=%s waived=%s", l, t, c, w }'; }
-expect_eq "RC-3 AC-25.1 the card prints the tasks landed, the criteria and the waived the entry folds over the same run" \
+expect_eq "RC-3 AC-25.1 the page prints the tasks landed, the criteria and the waived the entry folds over the same run" \
   "landed=2 tasks=3 criteria=2 waived=1|landed=2 tasks=3 criteria=2 waived=1" \
   "$(rc_card)|$(printf '%s\n' "$RC_ALL" | awk '{ for (i = 1; i <= NF; i++) { split($i, k, "="); v[k[1]] = k[2] } } END { printf "landed=%s tasks=%s criteria=%s waived=%s", v["landed"], v["tasks"], v["criteria"], v["waived"] }')"
 
 section "§AMENDMENTS: each amendment of the approved plan is printed among the calls, with the person's words and what it adopted"
-# fails-when: an amendment is on no card line; calls.md omits it, its words, what it adopted or its rows' minutes, or
-# quotes the recorded answer, not the words typed; a run with no amendment reads otherwise.
+# fails-when: an amendment is not printed, or printed without its words, what it adopted or its rows' minutes, or
+# with the recorded answer, not the words typed; a run with no amendment reads otherwise.
 AM_EVS="$FC_GOOD
 run/v1|ev=cancel|of=approval|key=step3|by=Pat|said=take T5 and the tools room|via=amend|at=2026-10-12T10:50:00Z
 run/v1|ev=approval|key=step3|by=Pat|said=approved|message=m-1|via=amend|first=2026-10-12T09:00:00Z|added=T5|changed=T1|allowances=overrun-tools|at=2026-10-12T10:50:00Z
@@ -371,7 +371,7 @@ expect_eq "IN-1 I1 and I3 given and not disposed, I2 disposed: two are printed, 
 expect_eq "IN-2 the print keeps long words whole" "yes" "$(fc_has "$(fc_facts instruction)" "I3 · $IN_W and so on")"
 
 section "§RAISES: an allowance the approved plan states is raised to the number the person gives on the command, and every reader of it reads the raise"
-# fails-when: a raise is absent from the card; budget_rule or the code room read the text past a raise; a
+# fails-when: a raise is absent from the page; budget_rule or the code room read the text past a raise; a
 # raise is written with no number, one not above the value, for an unstated allowance, or without the person's words
 # or minutes.
 ra_rule() { sed 's/^release: 1\.0\.0$/&\noverrun-tests: 10000/' "$1" > "$1.n" && mv "$1.n" "$1"; }
@@ -429,25 +429,25 @@ expect_eq "RA-12 a budget's ask that proposes a number: the raise to it (exit 0)
 rm -f "$(fc_on_log owed_approved "$PFC")"
 
 section "§STANDING-USES: the print holds each standing approval and each use with its date, and none when the log holds none"
-# fails-when: the standing approvals or their uses do not reach the card, or it draws one for a log with none.
+# fails-when: the standing approvals or their uses do not reach the page, or it draws one for a log with none.
 SU_EVS="$FC_GOOD
 run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=approval:deploy-web|covers=deploy-web:T3:1.1|said=deploys are yours|at=2026-10-12T10:30:00Z
 run/v1|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=2026-10-13T10:31:00Z"
 fc_good; SU_NONE="$FC_RC|$(fc_out gc 'standing approval')|$(fc_facts standing | gc .)"
 fc_plan "$SU_EVS"; fc_page; SU_OUT="$(fc_out fc_flat)"
-expect_eq "SU-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$(fc_tests)" 'whole suite: ')"
+expect_eq "SU-0 precondition: the page renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$(fc_tests)" 'whole suite: ')"
 expect_eq "SU-1 a standing approval and one use: two facts, the approval with its words, then the use with its date" "2|yes|yes" \
   "$(fc_facts standing | gc .)|$(fc_has "$(fc_facts standing)" 'standing: standing.1 approval:deploy-web — deploys are yours')|$(fc_has "$(fc_facts standing)" 'standing.1 covered deploy-web · 2026-10-13')"
-expect_eq "SU-2 a log with no standing approval: the card renders and neither it nor its record names one" "0|0|0" "$SU_NONE"
+expect_eq "SU-2 a log with no standing approval: the page prints and names none" "0|0|0" "$SU_NONE"
 
-section "§STANDING-RED: a standing red is named by the tick, the sitrep and the card, each with its suite and head, until its suite next runs green"
-# fails-when: one of the three omits an open standing red, the card's fact is not emitted, or one still names it after
+section "§STANDING-RED: a standing red is named by the tick, the sitrep and the page, each with its suite and head, until its suite next runs green"
+# fails-when: one of the three omits an open standing red, the page's fact is not emitted, or one still names it after
 # a later green verdict of its suite.
 SD_WORDS="its failing lines fail at the accepted head too"
 SD_LINE="standing red a.test.sh at ${FC_C:0:8}: $SD_WORDS"
 SD_STAND="run/v1|ev=standing|head=$FC_C|suite=a.test.sh|lines=1|log=/fixture/standing-a.log|cause=code|against=-|at=2026-10-12T14:00:00Z"
 SD_PUB="run/v1|ev=published|row=T6|commit=$FC_F6|kind=queue|by=w-T6|why=landed|at=2026-10-12T14:10:00Z"
-sd_card() { fc_page --preview; fc_tests; }  # -> the card's Tests block
+sd_card() { fc_page --preview; fc_tests; }  # -> the page's Tests block
 sd_sitrep() { fc_in "$POKER" sitrep "$PFC" 2>/dev/null; }
 sd_names() {  # <text> -> yes when the text holds the line
   case "$(printf '%s\n' "$1" | fc_flat)" in *"$SD_LINE"*) echo yes ;; esac
@@ -456,9 +456,9 @@ fc_plan "$FC_GOOD
 $SD_STAND
 $SD_PUB" "" fc_t6_row
 SD_CARD="$(sd_card)"; SD_SR="$(sd_sitrep)"; SD_TICK="$(sd_tick)"
-expect_eq "sd0 precondition: the card renders its Tests block, the sitrep prints its suites line and the tick prints its sitrep line (the extractors read real output)" "yes|yes|yes" \
+expect_eq "sd0 precondition: the page renders its Tests block, the sitrep prints its suites line and the tick prints its sitrep line (the extractors read real output)" "yes|yes|yes" \
   "$(fc_has "$SD_CARD" 'whole suite: ')|$(fc_has "$SD_SR" 'tests.suites-run: ')|$(fc_has "$SD_TICK" 'poker: sitrep ')"
-expect_eq "sd1 the tick, the sitrep and the card each print standing red a.test.sh at ${FC_C:0:8}" "yes|yes|yes" "$(sd_names "$SD_TICK")|$(sd_names "$SD_SR")|$(sd_names "$SD_CARD")"
+expect_eq "sd1 the tick, the sitrep and the page each print standing red a.test.sh at ${FC_C:0:8}" "yes|yes|yes" "$(sd_names "$SD_TICK")|$(sd_names "$SD_SR")|$(sd_names "$SD_CARD")"
 SD_MUT="$TMPROOT/sd-mut"
 fc_copy "$SD_MUT"
 sed '/standing-red/d' "$BIONIC_HOOKS_DIR/poker/plan.sh" > "$SD_MUT/hooks/poker/plan.sh"
@@ -480,9 +480,9 @@ SD_P="$(rp_plant state "pub|row=T8|first=2026-10-12T14:30:00Z|n=1|ev=published|r
 expect_eq "sd3 a landing in a leftover state beside the copy is owed by no tick, where the log's new landing is" "1|yes|" \
   "$(gc '^pub|row=T8|' "$SD_P" 2>/dev/null)|$(fc_has "$SD_TICK3" "LANDED T7 $FC_F6")|$(fc_has "$SD_TICK3" 'LANDED T8')"
 
-section "§STANDING-FINDINGS: a question's newest pass is its whole reading: a defect two passes registered is listed once on the card, in the Known limits and in the PR facts"
+section "§STANDING-FINDINGS: a question's newest pass is its whole reading: a defect two passes registered is listed once on the page, in the Known limits and in the PR facts"
 # Pass 2 restates one of pass 1's two deferrals and drops the other.
-# fails-when: a defect both passes registered prints twice on the card, the rendered Known limits or the PR facts, or the defect
+# fails-when: a defect both passes registered prints twice on the page, the rendered Known limits or the PR facts, or the defect
 # the second pass dropped prints at all.
 sf_rec() {  # <name> <finding and sentence lines> <count> -> a rated adversarial pass over B..C in the readers' grammar
   printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: %s\n%s\n\nwhat the reader found\n' \
@@ -505,7 +505,7 @@ expect_eq "(sf0) precondition: both passes register (exit 0), proof-add writes e
   "$SF_R1|$SF_R2|$(gc '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|severity=S3|.*to=deferred' "$FC_LOG")|$SF_ST"
 expect_eq "(sf0b) the second pass registers with its link to no finding reported, and the finding stands on its own" "1" "$(printf '%s\n' "$SF_O2" | gc -F "$SF_B#1 restates $SF_A#9, which names no finding")"
 [ "$SF_R1$SF_R2" = 00 ] || printf '%s\n%s\n' "$SF_O1" "$SF_O2" | sed 's/^/    | /' | head -12
-sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines naming the cache defect, then the rotated-log defect, on each; the card's with its record's
+sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines naming the cache defect, then the rotated-log defect, on each
   local p="${1:-$POKER}" card kl pr
   card="$(fc_in "$p" release-approval "$PFC" 2>/dev/null | /usr/bin/grep -E '^finding(-[a-z]+)?: ')"
   fc_changelog
@@ -518,12 +518,12 @@ sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines na
     "$(printf '%s\n' "$kl" | gc -i 'rotated')" "$(printf '%s\n' "$pr" | gc -i 'rotated')"
 }
 SF_N="$(sf_count)"
-expect_eq "(sf1) one line per defect on the card, in known-limits-part and in the PR facts" "1|1|1~0|0|0" "$SF_N"
+expect_eq "(sf1) one line per defect on the page, in known-limits-part and in the PR facts" "1|1|1~0|0|0" "$SF_N"
 SF_M="$TMPROOT/sf-mut"; SF_P=payload/scripts/lib/reader.sh
 # lib/release-early.sh reaches session-poker.sh by payload/hooks.
 fc_copy "$SF_M" && ln -s ../hooks "$SF_M/payload/hooks"
 anchor file payload/scripts/lib/reader.sh '"|scope=" vf("scope")' '"|scope=" vf("evidence")' "$SF_M/$SF_P"
-expect_eq "(sf1-m) the plant keys passes by record path, and under it the card, the Known limits and the PR facts each list the cache defect twice and the dropped one once" \
+expect_eq "(sf1-m) the plant keys passes by record path, and under it the page, the Known limits and the PR facts each list the cache defect twice and the dropped one once" \
   "1|2|2|2~1|1|1" "$(cmp -s "$BIONIC_HOOKS_DIR/../$SF_P" "$SF_M/$SF_P" && echo 0 || echo 1)|$(sf_count "$SF_M/hooks/session-poker.sh")"
 fc_reset; fc_unpage "$FC_REC"/critic-adversarial*.md "$(roster_of "$RFC")"
 
@@ -542,7 +542,7 @@ fc_plan "$FC_GOOD" "" fc_owed_now
 fc_ask budget:tests 'tests 9000/0 at the landing of T1, past its rule of 4000 over: nothing landed, and the person rules'
 fc_page --preview
 PL_ROW="$(fc_decision 'AC-1.2')"; PL_FIND="$(fc_decision "$PL_SAID")"; PL_ASK="$(fc_decision 'tests 9000/0 at the landing of T1')"
-expect_eq "PLAIN-0 precondition: the card draws (exit 0), and the extractor finds the criterion's, the finding's and the ask's decision" "0|yes|yes|yes" \
+expect_eq "PLAIN-0 precondition: the page draws (exit 0), and the extractor finds the criterion's, the finding's and the ask's decision" "0|yes|yes|yes" \
   "$FC_RC|$([ -n "$PL_ROW" ] && echo yes)|$([ -n "$PL_FIND" ] && echo yes)|$([ -n "$PL_ASK" ] && echo yes)"
 expect_eq "PLAIN-1 AC-8.1 the criterion's decision is said in its Test design row's words, what its test fails when, and each of its two answers says what follows" \
   "yes|yes|yes|2|2" "$(fc_has "$(printf '%s' "$PL_ROW" | fc_flat)" 'Its test fails when: a second planted defect.')|$(fc_answers "$PL_ROW" | /usr/bin/grep -q '^waive (recommended, default): AC-1.2 is waived on your word' && echo yes)|$(fc_answers "$PL_ROW" | /usr/bin/grep -q '^run it: AC-1.2 stays open' && echo yes)|$(pl_plain "$PL_ROW" | cut -d'|' -f2-)"
@@ -556,7 +556,7 @@ fc_aw
 
 section "§STRUCTURE-FINDING: a structure finding carried is counted among the printed findings, in its sentence"
 # An S3 on structure finding is deferred, so carried.
-# fails-when: a structure reading's findings are left out of the card's count, or carried with no sentence.
+# fails-when: a structure reading's findings are left out of the page's count, or carried with no sentence.
 SR_REL=record/wave-x/critic-structure.md
 SR_SAID='Two copies of the page size can drift apart.'
 printf '%s\n' "reviewed: ${FC_B:0:10}..${FC_C:0:10}" "question: structure" "result: flag" "scope: piece" \
@@ -565,7 +565,7 @@ printf '%s\n' "reviewed: ${FC_B:0:10}..${FC_C:0:10}" "question: structure" "resu
   "finding: 1 S3 on lib/x.sh:1 the page size is computed in two places" "sentence: 1 $SR_SAID" > "$RFC/.bionic/docs/$SR_REL"
 fc_plan "$FC_GOOD"
 sr_count() { fc_facts findings; }  # the printed count of findings
-sr_carried() { fc_carried | gc .; }  # the carried findings the card draws
+sr_carried() { fc_carried | gc .; }  # the carried findings the page draws
 fc_good; SR_N0="$(sr_count)"; SR_C0="$(sr_carried)"
 new_roster "$RFC"
 fc_crit sr-crit structure "$SR_REL"
@@ -577,9 +577,9 @@ expect_eq "(sr0) precondition: the structure reading registers (exit 0) and writ
 [ "$SR_RC" = 0 ] || fc_show
 # Drawn once the reader is acknowledged.
 fc_page; SR_C1="$((SR_C0 + 1))"
-expect_eq "(sr1) the card's count of findings rises by one with the structure reading, and its carried findings with it" \
+expect_eq "(sr1) the page's count of findings rises by one with the structure reading, and its carried findings with it" \
   "$(( ${SR_N0:-0} + 1 ))|$SR_C1" "$(sr_count)|$(sr_carried)"
-expect_eq "(sr2) …the card draws the structure finding in its sentence, which the reviewer's record holds" "1|1" \
+expect_eq "(sr2) …the page draws the structure finding in its sentence, which the reviewer's record holds" "1|1" \
   "$(fc_carried | gc -F "S3 · $SR_SAID · ")|$(gc -xF "sentence: 1 $SR_SAID" "$RFC/.bionic/docs/$SR_REL")"
 # An S2 nothing carries waits on the person.
 SR_REL2=record/wave-x/critic-structure-2.md
@@ -589,12 +589,12 @@ poke "$RFC" proof-add review "$SR_REL2" --question structure --reader sr-crit2; 
 [ "$SR_RC2" = 0 ] || fc_show
 fc_page --preview
 SR_DEC="$(fc_sdec)"
-expect_eq "(sr3) a structure finding rated S2 registers open (exit 0), and the card draws it as a line awaiting the person's decision" \
+expect_eq "(sr3) a structure finding rated S2 registers open (exit 0), and the page draws it as a line awaiting the person's decision" \
   "0|0|1" "$SR_RC2|$(gc "^run/v1|ev=finding|ref=$SR_REL2#1|.*to=deferred" "$FC_LOG")|$(printf '%s\n' "$SR_DEC" | /usr/bin/grep -F "${SR_SAID%.}" | gc 'S2 .*(decision [0-9]')"
 rm -f "$RFC/.bionic/docs/$SR_REL" "$RFC/.bionic/docs/$SR_REL2" "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
 
 section "§FINDING-STANDS: a finding stands from the pass that raised it until it is settled, whatever pass of its question comes after"
-# fails-when: a replaced pass's open finding leaves the list or the card when a later pass registers, or a restated
+# fails-when: a replaced pass's open finding leaves the list or the page when a later pass registers, or a restated
 # finding loses its earlier id's sentence, or keeps a fix the restating pass read.
 fst_rec() {  # <name> <question> <result> <count> [<line>...] -> a pass over B..C in the readers' grammar
   local n="$1" q="$2" r="$3" c="$4"; shift 4
@@ -621,7 +621,7 @@ expect_eq "(fst1) the open finding of the replaced pass still stands, rated to f
   "$(fst_stand | /usr/bin/grep -F 'critic-structure' | awk '{ print $1, $2, $3, $4 }')"
 fc_page --preview
 FST_DEC="$(fc_sdec)"
-expect_eq "(fst2) the card draws it awaiting the person's decision, and the structure verdict is the clean pass's" "1|✅" \
+expect_eq "(fst2) the page draws it awaiting the person's decision, and the structure verdict is the clean pass's" "1|✅" \
   "$(printf '%s\n' "$FST_DEC" | /usr/bin/grep -F "${FST_SAID%.}" | gc 'S2 .*(decision [0-9]')|$(cv_mark structure)"
 expect_eq "(fst3) the clean pass closes the waive ask, as the judge reads the question covered; the finding stands on its own (fst1, fst2)" "0" "$(fc_owed | gc -x 'waive:structure')"
 rm -f "$FC_REC"/critic-structure*.md "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
@@ -660,11 +660,11 @@ fc_reset; fc_unpage "$FC_SEED" "$FC_REC"/critic-adversarial*.md
 
 section "§SLOW-RECORD: the release approval prints each suite past the limit with its seconds, in the tick's sentence, until it next runs under it (AC-38.2, AC-27.1)"
 # fails-when: the `slow-suite` fact is not emitted or not recorded; line_slow_open takes a discarded verdict's time, or
-# keeps a suite a later run brought under the limit; or the card or tick spells the sentence itself. The limit is one
+# keeps a suite a later run brought under the limit; or the page or tick spells the sentence itself. The limit is one
 # second, as tests/slow-suite.test.sh sets it.
 export BIONIC_LINE_SUITE_BAR=1
 sl_v() { printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=tests/%s|result=%s|log=-|actual=%s|at=2026-10-12T10:%s:00Z\n' "$FC_C" "$@"; }
-sl_draw() {  # <events> -> SL_REC, the slow suites the acting draw's record lists; SL_TICK, the tick's slow lines
+sl_draw() {  # <events> -> SL_REC, the slow suites the page prints; SL_TICK, the tick's slow lines
   fc_plan "$FC_GOOD
 $1"; fc_page; SL_REC="$(fc_facts slow-suite)"
   SL_TICK="$(sd_tick | sed -n 's/^poker: \(slow .*\)/\1/p')"
@@ -688,7 +688,7 @@ section "§SHOWN: a page before its asks, withdrawn when early"
 wf_card; ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" release-approval "$PFC" ) 2>&1 | true
 expect_eq "SH-1 a draw cut off by its reader leaves its page" "release-approval-$FC_H8.md" "$(fc_pages)"
 fc_ask budget:tests 'tests over'; fc_page
-expect_eq "SH-2 drawn again, the card lists the budget's ask, not its own" "0|1" "$FC_RC|$(fc_out gc 'Asked of you')"
+expect_eq "SH-2 drawn again, the page lists the budget's ask, not its own" "0|1" "$FC_RC|$(fc_out gc 'Asked of you')"
 fc_reset; fc_unpage
 
 section "§PROVEN: the release is approved and leaves the machine only on a proven version, and a refusal names the follower's state and the next step (AC-4.1)"
@@ -726,7 +726,7 @@ $(fc_reads "$FC_C")"; pv_ap
 expect_eq "PV-7 AC-17.3 a whole run proves the head, and the reviews read to C alone: release is refused (exit 1), none written, naming the unread range and the record that reads it" \
   "1|0|yes|yes" "$RC|$(fc_nrel)|$(pv_has "$OUT" "${FC_C:0:8}..${PV_D:0:8}")|$(pv_has "$OUT" 'record/wave-x/adversarial')"
 fc_page --preview
-expect_eq "PV-7b …and the card asks no release, saying why" "yes" "$(fc_has "$(printf '%s' "$FC_OUT" | tr '\n' ' ' | tr -s ' ')" "is not asked: a change is unread")"
+expect_eq "PV-7b …and the page asks no release, saying why" "yes" "$(fc_has "$(printf '%s' "$FC_OUT" | tr '\n' ' ' | tr -s ' ')" "is not asked: a change is unread")"
 # fails-when: a proven version whose tests carry a file whose header says timed is asked or released with no
 # green timed run at it (PV-8 to PV-10), or with a red one (PV-11); or one with a green timed run is still refused (PV-12).
 printf '#!/bin/bash\nexit 0\n' > "$RFC/tests/run.sh"
@@ -739,7 +739,7 @@ fc_plan "$PV_T"; pv_ap
 expect_eq "PV-8 AC-4.2 a version a whole run proves, its tests holding a timed file with no timed run: release is refused (exit 1), none written, naming the timed files and when they run" \
   "1|0|yes|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files have no run at ${FC_T:0:8}")|$(fc_has "$OUT" 'they run alone once no build task is open')"
 fc_unpage; fc_plan "$PV_T"; fc_page
-expect_contains "PV-9 …the card does not ask the release, and says why" "is not asked: the version ${FC_T:0:8} is not proven: its timed files have no run at ${FC_T:0:8}" "$FC_RC $(fc_out fc_flat) $FC_ERR"
+expect_contains "PV-9 …the page does not ask the release, and says why" "is not asked: the version ${FC_T:0:8} is not proven: its timed files have no run at ${FC_T:0:8}" "$FC_RC $(fc_out fc_flat) $FC_ERR"
 fc_plan "$PV_T"; pv_signed "$FC_T"; fc_release
 expect_eq "PV-10 …release over it, an approval of it in the log, is refused on the version naming the timed files, nothing pushed" "1|yes|no" \
   "$RC|$(fc_has "$OUT" "only on a proven version: the version ${FC_T:0:8} is not proven: its timed files have no run")|$(pv_has "$OUT" 'no remote named origin')"
@@ -818,7 +818,7 @@ expect_eq "CELL-0 precondition: the frozen spec holds the AC-12.1 row, and its c
   "$(gc '^| REQ-12 | [^|]* | AC-12\.1 |' "$FR_SPEC")|$(cell_read 'AC-12.1')"
 expect_eq "CELL-1 AC-11.2 a cell naming two criteria, with or without a blank after the comma, is read" "rc=0|rc=0" \
   "$(cell_read 'AC-12.1, AC-33.3')|$(cell_read 'AC-12.1,AC-33.3')"
-for CELL_WORDS in 'see AC-12.1 and AC-33.3' 'AC-12.1 the card over wave 58' 'AC-12.1,'; do
+for CELL_WORDS in 'see AC-12.1 and AC-33.3' 'AC-12.1 the page over wave 58' 'AC-12.1,'; do
   CELL_SAID="$(cell_read "$CELL_WORDS")"
   expect_eq "CELL-2 AC-11.2 a cell reading '$CELL_WORDS' is refused at the design's parse, naming its row and the cell" "rc=1|1" \
     "$(printf '%s\n' "$CELL_SAID" | head -1)|$(printf '%s\n' "$CELL_SAID" | gc -F "REQ-12: the Criterion cell '$CELL_WORDS'")"

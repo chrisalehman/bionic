@@ -241,7 +241,7 @@ sp_one() {
 expect_eq "O.1 the skill's page states the test in opinion.sh's words and no inline words of its own, and the other three cite it by name" \
   "101 001 001 001 " "$(sp_one "$SP_REPO")"
 SP_ONE_PARA="$(/usr/bin/grep -F '**The clean design first.**' "$SP_SKILL")"
-for sp_w in 'defer a concern that belongs to a later wave, and name it on the release card with its reason' \
+for sp_w in 'defer a concern that belongs to a later wave, and name it at the release with its reason' \
   'mend now when later waves depend on it, or when the code is already open in this wave'; do
   expect_contains "O.2 the paragraph holds what follows from the test: $sp_w" "$sp_w" "$SP_ONE_PARA"
 done
