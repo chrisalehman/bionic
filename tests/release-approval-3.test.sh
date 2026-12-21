@@ -778,9 +778,9 @@ NA_NUMBERS="tasks landed	 of [0-9]+ tasks landed
 criteria proved	 of [0-9]+ criteri(on|a) proved
 findings	^Findings — "
 na_numbers() {  # <page paragraph> <print> -> per number, whether the page names it and the print carries it
-  local n re
+  local n re h
   while IFS=$'\t' read -r n re; do
-    printf '%s:%s:%s ' "$n" "$(fc_has "$1" "$n" | sed 's/^$/no/')" "$(printf '%s\n' "$2" | /usr/bin/grep -cE -- "$re")"
+    h="$(fc_has "$1" "$n")"; printf '%s:%s:%s ' "$n" "${h:-no}" "$(printf '%s\n' "$2" | /usr/bin/grep -cE -- "$re")"
   done <<< "$NA_NUMBERS"
 }
 fc_plan "$FC_GOOD"; fc_page --preview; NA_OUT="$FC_OUT"
