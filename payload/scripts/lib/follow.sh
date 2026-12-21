@@ -1,11 +1,10 @@
 #!/bin/bash
-# payload/scripts/lib/follow.sh — the follower: one detached run of the project's whole test command at the newest
-# version of the working branch that has no result and no whole run's proof, in a landing tree, once per version.
-# One follower lives at a time (<record dir>/follow.lock), running `_follow_command`'s pick. Each run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on
-# green, the regression proof at the version it ran, never the branch's head when it ended. A run cut short (a signal,
-# no admission, the follower ended) is no result. Each unit a red names has its break event once: a file's merge is
-# searched, a red naming no file says what finding its merge would take. A run starts only when `follow_waits` lets it
-# and, once started, runs to its end.
+# payload/scripts/lib/follow.sh — the follower: one detached whole run at the newest version of the working branch with
+# no result and no whole run's proof, in a landing tree, once a version. One lives at a time (<record dir>/follow.lock).
+# A run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on green, the regression
+# proof at the version it ran, never the branch's head at its end. A run cut short (a signal, no admission, the follower
+# ended) is no result. Each unit a red names has its break event once: a file's merge is searched; a red naming no file
+# says what finding its merge would take. A run starts when `follow_waits` lets it and runs to its end.
 # Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
 # kind=timed at F.
 
@@ -17,28 +16,34 @@ bionic_need line.sh line_event
 _follow_lock() { printf '%s/follow.lock' "${1%/*}"; }       # <run log> -> the follower's lock
 _follow_words() { printf '%s/line/follow.log' "${1%/*}"; }  # <run log> -> the follower process's own words
 
-# _follow_command <root> <commit> -> 0 with FOLLOW_CMD the command that proves <commit> and FOLLOW_OWN `project` for
-# the project's own command or `runner` for that version's tests/run.sh; 1 when there is none.
+# _follow_command <root> <commit> -> 0 with FOLLOW_CMD what proves <commit>, FOLLOW_OWN `files` (the declared files, each
+# by the declared command), `project` (its one command) or `runner` (that version's tests/run.sh); 1 none.
 _follow_command() {
   FOLLOW_CMD=""; FOLLOW_OWN=""
-  bionic_need roots.sh config_value || return 1
+  bionic_need roots.sh test_files && bionic_need gate.sh gate_width || return 1
+  FOLLOW_CMD="$(test_command "$1")"
+  if [ -n "$FOLLOW_CMD" ] && [ -n "$(test_files "$1")" ]; then FOLLOW_OWN=files; return 0; fi
   FOLLOW_CMD="$(config_value "$1" regression-command "")"
   if [ -n "$FOLLOW_CMD" ]; then FOLLOW_OWN=project; return 0; fi
   git -C "$1" cat-file -e "${2}:tests/run.sh" 2>/dev/null || return 1
   FOLLOW_OWN=runner; FOLLOW_CMD=tests/run.sh
 }
-# follow_run_words <root> -> a whole run's name: the project's command, else the whole suite.
+# follow_run_words <root> -> a whole run's name.
 follow_run_words() (
   _follow_command "${1:-}" HEAD 2>/dev/null
   case "$FOLLOW_OWN" in
+    files)   printf 'test-files `%s`\n' "$(test_files "$1")" ;;
     project) printf 'regression-command `%s`\n' "$FOLLOW_CMD" ;;
     *)       printf 'whole suite\n' ;;
   esac
 )
-# The whole command as one unit: `tests/run.sh`, or `regression-command` for the project's own.
-_follow_unit() { _follow_command "$1" "$2" || return 1; [ "$FOLLOW_OWN" = runner ] && echo tests/run.sh || echo regression-command; }
-follow_whole() { case "${1##*/}" in run.sh|regression-command) return 0 ;; esac; return 1; }
-_FOLLOW_WHOLE_AWK='function follow_whole(t) { sub(/.*\//, "", t); return t == "run.sh" || t == "regression-command" }'
+# The whole command as one unit: its setting's name, else `tests/run.sh`.
+_follow_unit() {
+  _follow_command "$1" "$2" || return 1
+  case "$FOLLOW_OWN" in runner) echo tests/run.sh ;; files) echo test-files ;; *) echo regression-command ;; esac
+}
+follow_whole() { case "${1##*/}" in run.sh|regression-command|test-files) return 0 ;; esac; return 1; }
+_FOLLOW_WHOLE_AWK='function follow_whole(t) { sub(/.*\//, "", t); return t == "run.sh" || t == "regression-command" || t == "test-files" }'
 
 # follow_result <plan> <head> [<run log>] -> `<green|red>\t<log>\t<red files | ->`: <head>'s `follow` event, else its
 # regression proof; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
@@ -108,7 +113,7 @@ _follow_timed_owed() {
   git -C "$1" grep -q -I -e '^# timed[[:space:]]*$' "$2" -- 'tests/*.test.sh' 2>/dev/null
 }
 
-# follow_timed_said <plan> <root> <head> -> 0 printing why a proven <head>'s timed run holds the release; 1 when it does not.
+# follow_timed_said <plan> <root> <head> -> 0 printing why a proven <head>'s timed run holds the release; 1 when not.
 follow_timed_said() {
   local r l f lk k
   follow_timed "$1" "$3" >/dev/null 2>&1; case "$FOLLOW_GOT" in green$'\t'*) return 1 ;; esac
@@ -128,10 +133,10 @@ follow_timed_said() {
 }
 
 # follow_waits <plan> <regression> <root> -> 0 while a whole run waits to start, never with no build task open: at `end`
-# always; at `yes` while a test runs or waits in the machine's queue and fewer than PLAN_REGRESSION_BACKSTOP versions
-# stand past the last whole run's start (FOLLOW_STANDING). No follower lives when it is asked, so every open request is
-# another's. A queue that cannot be read is not quiet (FOLLOW_QUEUE `unread`, else `busy`): a whole run started on it
-# could start beside a builder's test. A count that cannot be read waits for nothing.
+# always; at `yes` while a test runs or waits in the queue and fewer than PLAN_REGRESSION_BACKSTOP versions stand past
+# the last whole run's start (FOLLOW_STANDING). No follower lives when asked, so each open request is another's. A queue
+# that cannot be read is not quiet (FOLLOW_QUEUE `unread`, else `busy`): a run started on it could start beside a
+# builder's test. A count that cannot be read waits for nothing.
 follow_waits() {
   FOLLOW_STANDING="" FOLLOW_QUEUE=""
   [ "$2" != no ] && bionic_need gate.sh gate_build_open && gate_build_open "$1" || return 1
@@ -152,8 +157,8 @@ _follow_standing() {
 }
 
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
-# the build is quiet and F owes a timed run with no result; 1 when none is owed, 2 when the start waits. A run already
-# started (`started`) does not ask the wait again.
+# the build is quiet and F owes a timed run with no result; 1 when none is owed, 2 when the start waits. A run started
+# (`started`) asks no wait.
 _follow_due() {
   local h rc t w
   bionic_need run.sh plan_regression_at && w="$(plan_regression_at "$1")" && [ "$w" != no ] \
@@ -217,8 +222,7 @@ follow_run() {
   follow_ensure "$plan" && printf 'follow: the branch moved on; pid %s follows %s\n' "$DETACH_PID" "$FOLLOW_HEAD"
   return "$rc"
 }
-# The suite is a background job under job control: a process group of its own, which lib/line.sh line_group_end ends
-# whole.
+# The run is a job in a process group of its own, which lib/line.sh line_group_end ends whole.
 _follow_end_run() {
   [ -n "$_FOLLOW_RUN" ] || return 0
   line_group_end "$_FOLLOW_RUN"; _FOLLOW_RUN=""
@@ -246,7 +250,7 @@ _follow_one() {
   dirty="$(_wt_piece_dirt "$_FOLLOW_LT" | awk 'END { print NR + 0 }')"
   tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-follow.XXXXXX")" && note="$tmp.note" || return 1
   rm -f "${log%.log}.sec"
-  _follow_exec "$_FOLLOW_LT" "$k" "$tmp" "$note" "${log%.log}.sec" || { rm -f "$tmp"; return 1; }
+  _follow_exec "$_FOLLOW_LT" "$k" "$tmp" "$note" "${log%.log}.sec" "$root" "$h" || { rm -f "$tmp"; return 1; }
   rc="$FOLLOW_RC"
   [ -s "${log%.log}.sec" ] || rm -f "${log%.log}.sec"
   cd "$root" || return 1
@@ -268,7 +272,6 @@ _follow_one() {
     || return 1
   # The proof names its run by the instant the run line carries, read back as proof-add regression reads it.
   at="$(proof_floor_run "$log" "$plan" "$root")" && at="${at%% *}" && [ -n "$at" ] || return 1
-  # A signal's exit is a run cut short, not a verdict on the version.
   [ "$rc" -le 128 ] || { printf 'follow: the run at %s ended on a signal (rc %s); no result\n' "$h" "$rc"; return 0; }
   if [ "$rc" = 0 ]; then
     res=green
@@ -282,16 +285,44 @@ _follow_one() {
 # _follow_red <log> <root> <head> -> the files a red log names, else the whole command.
 _follow_red() { local r; r="$(proof_floor_owed "$1")"; [ -n "$r" ] || r="$(_follow_unit "$2" "$3")"; printf '%s\n' "$r"; }
 
-# _follow_alone <root> <head> <file> -> 0 when <file> is a suite at <head>.
+# _follow_alone <root> <head> <file> -> 0 when <file> is a suite, or a declared file, at <head>.
 _follow_alone() {
-  case "${3##*/}" in *.test.sh) ;; *) return 1 ;; esac
-  git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null | awk -v s="$3" '$0 == s || substr($0, length($0) - length(s)) == "/" s { f = 1 } END { exit !f }'
+  { case "${3##*/}" in *.test.sh) git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null ;; *) _follow_listed "$1" "$2" ;; esac; } \
+    | awk -v s="$3" '$0 == s || substr($0, length($0) - length(s)) == "/" s { f = 1 } END { exit !f }'
+}
+# _follow_listed <root> <head> -> each file at <head> a blank-split pattern of `test-files:` names.
+_follow_listed() {
+  local f p ps
+  bionic_need roots.sh test_files && ps="$(test_files "$1")" && [ -n "$ps" ] || return 0
+  git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null | while IFS= read -r f; do
+    set -f; for p in $ps; do case "$f" in $p) printf '%s\n' "$f"; break ;; esac; done
+  done
+}
+# _follow_files <root> <head> -> each declared file run once by booked.sh as a follow request, gate_width at once; a
+# row each, then `Gating:` and `Failed:`. rc 1 red.
+_follow_files() {
+  local d f rc n=0 p=0 red=""
+  _follow_command "$1" "$2" && d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-files.XXXXXX")" || return 1
+  _follow_listed "$1" "$2" > "$d/files"
+  [ -s "$d/files" ] || { printf 'no file at %.8s matches test-files: %s\n' "$2" "$(test_files "$1")"; rm -rf "$d"; return 1; }
+  awk '{ print NR }' "$d/files" | FOLLOW_DIR="$d" FOLLOW_CMD="$FOLLOW_CMD" FOLLOW_BOOKED="${_FOLLOW_LIB_DIR%/*}/booked.sh" \
+    xargs -P "$(gate_width)" -n1 bash -c 'f="$(sed -n "$1p" "$FOLLOW_DIR/files")"
+      bash "$FOLLOW_BOOKED" --follow --stamp-dir . --suites "${f##*/}" -- "$FOLLOW_CMD $(printf %q "$f")" > "$FOLLOW_DIR/$1.out" 2>&1
+      echo "$?" > "$FOLLOW_DIR/$1.rc"' _
+  while IFS= read -r f; do
+    n=$((n + 1)); rc="$(cat "$d/$n.rc" 2>/dev/null)"
+    if [ "$rc" = 0 ]; then p=$((p + 1)); printf '  %s  green\n' "$f"; continue; fi
+    red="$red    - $f"$'\n'; printf '  %s  red (rc %s)\n' "$f" "${rc:-none}"; cat "$d/$n.out"
+  done < "$d/files"
+  rm -rf "$d"
+  printf 'Gating: %s passed, %s failed\n' "$p" "$((n - p))"
+  [ -z "$red" ] || { printf 'Failed:\n%s' "$red"; return 1; }
 }
 
 # follow_breaks <plan> <root> <head> <red units> <log> -> a break event for each red unit, never the owed one again: the
 # merge each red file's search finds, or why none. A red naming no file, or a file that cannot run alone, is the whole
-# command's, whose merge would take a whole run at each merge: that is said, and no such run starts. A declared debt is
-# written as one. Nothing on the branch is undone.
+# command's, whose merge would take a whole run at each merge: said, and not started. A declared debt is written as
+# one. Nothing on the branch is undone.
 follow_breaks() {
   local plan="$1" h="$3" s u k c r l g w debts found="" m t owed seen="," us="" out=""
   debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
@@ -363,20 +394,23 @@ follow_owed() {
     }'
 }
 
-# _follow_exec <tree> <whole|timed> <out> <note> <seconds> -> FOLLOW_RC; 1 refused.
+# _follow_exec <tree> <whole|timed> <out> <note> <seconds> <root> <head> -> FOLLOW_RC; 1 refused.
 _follow_exec() {
   local unenv=(-u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR)
   cd "$1" || return 1
-  if [ "$2" != timed ] && { [ "$FOLLOW_OWN" = project ] || ! /usr/bin/grep -q BIONIC_TEST_FOLLOW tests/run.sh 2>/dev/null; }; then
+  if [ "$2" != timed ] && [ "$FOLLOW_OWN" != files ] && { [ "$FOLLOW_OWN" = project ] || ! /usr/bin/grep -q BIONIC_TEST_FOLLOW tests/run.sh 2>/dev/null; }; then
     _follow_ask || return 1
   fi
   set -m
   {
   if [ "$2" = timed ]; then
     ( BIONIC_NOT_ADMITTED="$4" BIONIC_TEST_TIMING="$5" exec env "${unenv[@]}" bash tests/run.sh --timed ) </dev/null > "$3" 2>&1
+  elif [ "$FOLLOW_OWN" = files ]; then
+    ( BIONIC_NOT_ADMITTED="$4" exec env "${unenv[@]}" bash -c '. "$1" && _follow_files "$2" "$3"' _ "$_FOLLOW_LIB_DIR/follow.sh" "$6" "$7" ) \
+      </dev/null > "$3" 2>&1
   elif [ "$FOLLOW_OWN" = project ]; then
     ( set -f
-      # shellcheck disable=SC2086  # the configured command splits on blanks, as regression-run's does
+      # shellcheck disable=SC2086  # the command splits on blanks, as regression-run's does
       BIONIC_NOT_ADMITTED="$4" exec env "${unenv[@]}" $FOLLOW_CMD ) </dev/null > "$3" 2>&1
   else
     ( BIONIC_NOT_ADMITTED="$4" BIONIC_TEST_FOLLOW=1 BIONIC_TEST_TIMING="$5" exec env "${unenv[@]}" bash tests/run.sh ) </dev/null > "$3" 2>&1
@@ -389,9 +423,9 @@ _follow_exec() {
   _FOLLOW_GATE=""
 }
 
-# _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or with no admission when the gate
-# answers neither; 1 refused. Asked once, as the follower's own kind, from this shell, whose `times` gate_end reads: a
-# second ask on the store's error would make a removed store again and wait in it.
+# _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or no admission when the gate answers
+# neither; 1 refused. Asked once, as kind follow, from this shell, whose `times` gate_end reads: a second ask on the
+# store's error would make a removed store again and wait in it.
 _follow_ask() {
   local rc
   gate_ask_here bionic-follow-gate follow follow 2>/dev/null; rc=$?
@@ -414,8 +448,8 @@ follow_state() {
   case "$r" in green) printf 'green %s\n' "$h" ;; red) printf 'red %s %s\n' "$h" "${f:--}" ;; *) printf 'none\n' ;; esac
 }
 
-# follow_proven <plan> <root> <head> -> the newest proven version on <head>'s history: <head> itself when proven,
-# else the newest green regression proof that is its ancestor; nothing when none.
+# follow_proven <plan> <root> <head> -> the newest proven version on <head>'s history: <head> when proven, else
+# the newest green regression proof that is its ancestor; nothing when none.
 follow_proven() {
   local p
   _follow_proven_at "$1" "$2" "$3" && { printf '%s\n' "$3"; return 0; }
