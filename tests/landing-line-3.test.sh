@@ -1109,6 +1109,53 @@ expect_eq "(FA2) AC-2.1 AC-21.2 AC-21.3 quiet starts, a later ask stops none; bu
   " 1 0 1 9 of 0 0|$HQ $(git -C "$RQ" rev-parse HEAD~1) $(ll_head "$RQ")|3" "$FQ|$(fw_runs)|$(ll_ev "$RQ" follow | grep -c result=green)"
 rm -f "$BIONIC_GATE_DIR"/requests/4[12]
 
+section "§FOLLOW-FILES: a project that declares its files gets each run as its own request, side by side up to the queue's width, with a result each; a failed file starts once (AC-33.2, AC-33.3)"
+# fails-when: the files run one at a time on a queue with room (FF1); a file has no row of its own, or the run is not
+# the version's proof (FF2); a red names no file (FF3); a failed file starts a second time (FF4); a project that
+# declares no files runs other than its one command (FF5); the break search starts a declared file as `bash <file>`
+# (FF6).
+ff_world() {  # [d's text] -> a world declaring t/a..d.test.mjs, run by ci/one.sh, which notes each start and end
+  local r f
+  r="$(ll_world)" && mkdir -p "$r/t" "$r/ci" || maker_stop ff_world "no world"
+  cat > "$r/ci/one.sh" <<'FF_ONE'
+printf 'start %s\n' "$1" >> "$FW_SIG/files"; sleep 1; printf 'end %s\n' "$1" >> "$FW_SIG/files"
+if grep -qs fail "$1"; then echo "FAIL: $1"; exit 1; fi
+FF_ONE
+  printf 'printf "all\\n" >> "$FW_SIG/files"\n' > "$r/ci/all.sh"
+  for f in a b c d; do printf 'pass\n' > "$r/t/$f.test.mjs"; done
+  [ -z "${1:-}" ] || printf '%s\n' "$1" > "$r/t/d.test.mjs"
+  git -C "$r" add t ci && git -C "$r" commit -qm "fixture: four declared files" || maker_stop ff_world "its fixture did not commit"
+  printf 'test-command: bash ci/one.sh\ntest-files: t/*.test.mjs\n' > "$r/.bionic/config.yaml"
+  printf '%s' "$r"
+}
+ff_peak() { awk '$1 == "start" { if (++n > m) m = n } $1 == "end" { n-- } END { print m + 0 }' "$FW_SIG/files" 2>/dev/null; }
+ff_starts() { awk -v f="$1" '$1 == "start" && $2 == f { n++ } END { print n + 0 }' "$FW_SIG/files" 2>/dev/null; }
+ff_rows() { /usr/bin/grep -cE '^  t/[a-d]\.test\.mjs  (green|red)' "$1/.bionic/docs/record/wave-x/follow-$2.log"; }   # <root> <head>
+fw_sig ff-a; RFF="$(ff_world)"; HFF="$(ll_head "$RFF")"
+bk_red "$RFF" 1
+expect_eq "(FF1) AC-33.2 four declared files on a queue with room: each started once, and two or more at once" \
+  "1 1 1 1|yes" "$(ff_starts t/a.test.mjs) $(ff_starts t/b.test.mjs) $(ff_starts t/c.test.mjs) $(ff_starts t/d.test.mjs)|$([ "$(ff_peak)" -ge 2 ] && echo yes || ff_peak)"
+expect_eq "(FF2) AC-33.2 …each file has a row of its own in the log, and the green proves the version; the words name the files" \
+  "4|run/v1|ev=follow|head=$HFF|result=green|log=record/wave-x/follow-$HFF.log|1|test-files \`t/*.test.mjs\`" \
+  "$(ff_rows "$RFF" "$HFF")|$(fw_follow "$RFF" 1)|$(fw_proof "$RFF" "$HFF" | awk 'END { print NR }')|$(follow_run_words "$RFF")"
+fw_sig ff-b; RFR="$(ff_world fail)"; HFR="$(ll_head "$RFR")"
+bk_red "$RFR" 1
+expect_eq "(FF3) AC-33.2 one file fails: the run is red on that file alone, and nothing is proven" \
+  "run/v1|ev=follow|head=$HFR|result=red|log=record/wave-x/follow-$HFR.log|red=d.test.mjs|4|0" \
+  "$(fw_follow "$RFR" 1)|$(ff_rows "$RFR" "$HFR")|$(fw_proof "$RFR" "$HFR" | awk 'END { print NR }')"
+expect_eq "(FF4) AC-33.3 …the failed file started once in the run, as each other file did" "1|1 1 1" \
+  "$(ff_starts t/d.test.mjs)|$(ff_starts t/a.test.mjs) $(ff_starts t/b.test.mjs) $(ff_starts t/c.test.mjs)"
+fw_sig ff-c; RFC="$(ff_world)"; HFC="$(ll_head "$RFC")"
+printf 'regression-command: bash ci/all.sh\ntest-command: bash ci/one.sh\n' > "$RFC/.bionic/config.yaml"
+bk_red "$RFC" 1
+expect_eq "(FF5) a project that declares no files runs its one command, once, and no file alone" \
+  "all|command: bash ci/all.sh|green" "$(paste -sd' ' "$FW_SIG/files")|$(sed -n 2p "$RFC/.bionic/docs/record/wave-x/follow-$HFC.log")|$(bk_f "$RFC" follow result)"
+fw_sig ff-d; RFK="$(ff_world)"; bk_red "$RFK" 1
+bk_land "$RFK" T1 t/d.test.mjs fail; KFK1="$BK_M"; bk_land "$RFK" T2 lib/x.sh x; KFK2="$BK_M"
+expect_true "(FF6-pre) the red version's run ends and its search ends" bk_red "$RFK" 2
+expect_eq "(FF6) AC-33.2 the search for the break runs the red declared file by its declared command and names the merge that broke it" \
+  "$KFK1|T1|d.test.mjs|$KFK2" "$(bk_of "$(bk_ev "$RFK" break)" merge rows test head)"
+
 section "§CONFIG-REGRESSION: a project's standing regression: value prints with its source, and the plan alone sets the run's (AC-20.2)"
 # fails-when: the configuration facts leave the project's value out or print it with no source; lib/run.sh
 # plan_regression_at reads the project's value for a plan that states none, so the run follows the project and not its plan.
