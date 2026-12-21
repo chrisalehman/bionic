@@ -26,7 +26,7 @@
 # `bind` answers about a write: 0 bound, or NOT-ENGAGED; 1 REFUSED, the operand is not one of this root's open runs;
 # 2 the marker write failed, or a usage error; 3 no session key.
 #
-# The sweeper is found beside this script, never on PATH or by an environment override.
+# The sweeper is found beside this script, never on PATH or an environment override.
 set -u
 # This script's own directory, so the usage names the copy invoked.
 HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"

@@ -9,6 +9,7 @@
 . "$(dirname "$0")/lib/own-pid.sh" || exit 1
 . "$(dirname "$0")/lib/plan-fixture.sh" || exit 1
 . "$(dirname "$0")/lib/wait.sh" || exit 1
+. "$(dirname "$0")/lib/notify-channel.sh" || exit 1
 
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 . "$(dirname "$0")/session-poker.prelude.sh" || exit 1
@@ -73,6 +74,7 @@ wp_stuck_world() {
   new_roster "$r"; bound_ago "$r"; printf '%s' "$r"
 }
 
+# Its log holds step 3's approval, and a tick closes an ask the log settles, so a suite puts approve:step4 to the person.
 wp_person_world() {  # <label>
   WP_R="$(make_repo "$1")"; new_roster "$WP_R"; bound_ago "$WP_R"
   WP_PLAN="$(sp_plan_at_step "$WP_R" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"
@@ -154,5 +156,5 @@ EOF
 wp_ntfy_stub() {
   mkdir -p "$TMPROOT/nr-bin"; printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s"\n' "$TMPROOT/nr.calls" > "$TMPROOT/nr-bin/curl"
   chmod +x "$TMPROOT/nr-bin/curl"
-  printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\n' > "$WP_CFG/bionic/notify"; printf 'BIONIC_NTFY_TOPIC=nr-topic\n' > "$WP_CFG/cron.env"
+  channel_on "$WP_CFG" nr-topic
 }
