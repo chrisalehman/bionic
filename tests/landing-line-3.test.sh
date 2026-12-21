@@ -808,8 +808,9 @@ wait_for 30 fw_idle "$RON"
 section "§BREAK: after a red result the first merge where the file goes red is named in a break event and said as a fix owed; nothing is reverted, returned or moved (AC-3.1, AC-3.3)"
 # fails-when: a merge other than the first red is named, or the red version runs again; the branch, a tree or a ref
 # moves, a revert is made or a task returned; a red at the floor, on a declared debt or where it never ran names a merge,
-# or one with no whole run below names none where the plan's base had it green (BK20 to BK22); a helper runs git in, or
-# writes under, a root no world planted (BK0).
+# or one with no whole run below names none where the plan's base had it green (BK20 to BK22); the search walks the range
+# instead of halving it, names the first red it probes, or runs each red file alone at a version (BK23); a helper runs
+# git in, or writes under, a root no world planted (BK0).
 bk_world() {  # [red] -> bk_base's world, proven at its head by its first whole run
   local r
   r="$(bk_base "$@")" && follow_ensure "$(ll_plan "$r")" && fw_mine "$r" && wait_for 30 fw_has "$r" follow 1 && wait_for 10 fw_idle "$r" \
@@ -826,8 +827,11 @@ echo; echo "e.test.sh: 1/1 passed, 0 failed"
 BK_E
   cat > "$r/tests/run.sh" <<'BK_RUN'
 #!/bin/bash
+# This tool's grammar, which BIONIC_TEST_FOLLOW marks: a row a file, then Gating; its door --only runs the files named.
 cd "$(dirname "$0")/.." || exit 1
-f=""; p=0; for s in tests/*.test.sh; do if bash "$s" >/dev/null 2>&1; then p=$((p + 1)); else f="$f ${s#tests/}"; fi; done
+printf '%s %s\n' "$(git rev-parse HEAD)" "$*" >> "$FW_SIG/door.calls"
+[ "${1:-}" = --only ] && shift && set -- "${@/#/tests/}" || set -- tests/*.test.sh
+f=""; p=0; for s in "$@"; do if o="$(bash "$s" 2>&1)"; then p=$((p + 1)); o=""; m='✓ PASS'; else f="$f ${s#tests/}"; m='✗ FAIL'; fi; printf '  %s  %s\n' "${s#tests/}" "$m"; [ -z "$o" ] || printf '%s\n' "$o"; done
 set -- $f; printf 'Gating: %s passed, %s failed\n' "$p" "$#"
 [ -z "$f" ] || { printf 'Failed:\n'; printf '    - %s\n' $f; exit 1; }
 BK_RUN
@@ -880,13 +884,13 @@ expect_eq "(BK4) b ran at the proven version, then each merge in order to the fi
 expect_eq "(BK5) the red version has no proof, and the follower ran nothing after it" "red|0|2" \
   "$(bk_f "$RK" follow result)|$(fw_proof "$RK" "$KK3" | awk 'END { print NR }')|$(fw_n "$RK" follow)"
 
-fw_sig bk-b; RK2="$(bk_world)"
+fw_sig bk-b; RK2="$(bk_world)"; HC0="$(ll_head "$RK2")"
 bk_land "$RK2" T1 lib/b.sh broken; KC1="$BK_M"; bk_land "$RK2" T2 lib/b.sh "broken again"; KC2="$BK_M"
 bk_red "$RK2" 2
 expect_eq "(BK7) AC-3.1 two merges red alone: the first is named, and the head, the checkout and every tree are as they were" \
   "$KC1|T1|$KC2||0|0" "$(bk_of "$(bk_ev "$RK2" break)" merge rows)|$(ll_head "$RK2")|$(git -C "$RK2" status --porcelain)|$(for t in $(git -C "$RK2" worktree list --porcelain | sed -n 's/^worktree //p'); do git -C "$t" rev-parse -q --verify REVERT_HEAD; done | awk 'END { print NR }')|$(fw_n "$RK2" returned)"
 expect_eq "(BK8) AC-3.3 …and one alert names the test, the rows, the merge and the act owed, and no revert" "1|0" \
-  "$(line_break_said "$(bk_ev "$RK2" break)" | /usr/bin/grep -c "^b.test.sh red since T1 ${KC1:0:12}: open a fix task for its change$")|$(line_break_said "$(bk_ev "$RK2" break)" | /usr/bin/grep -ci revert)"
+  "$(line_break_said "$(bk_ev "$RK2" break)" | /usr/bin/grep -c "^b.test.sh red since T1 ${KC1:0:12}, green at ${HC0:0:12}: open a fix task for its change$")|$(line_break_said "$(bk_ev "$RK2" break)" | /usr/bin/grep -ci revert)"
 
 fw_sig bk-c; RK3="$(bk_world)"; HK3="$(ll_head "$RK3")"; : > "$FW_SIG/always"; bk_land "$RK3" T1 lib/c.sh c; bk_red "$RK3" 2
 expect_eq "(BK9) AC-3.1 red at the proven version too: the test's own fault, said, no merge named, nothing moved" "fault|-|$BK_M|0|1" \
@@ -894,8 +898,8 @@ expect_eq "(BK9) AC-3.1 red at the proven version too: the test's own fault, sai
 
 fw_sig bk-d; RK4="$(bk_world)"; HK4="$(ll_head "$RK4")"
 _wt_debt_write "$(line_record "$(ll_plan "$RK4")")" d1 T1 wt/T1 "$HK4" b.test.sh T9 && bk_land "$RK4" T1 lib/b.sh broken && bk_red "$RK4" 2
-expect_eq "(BK10) a red on a declared debt is read as one, takes nothing out and runs nothing more; the version stays unproven" \
-  "1|0|$BK_M|$HK4 $BK_M|0" "$(/usr/bin/grep -c 'b.test.sh red is a declared debt' "$RK4/.bionic/docs/record/wave-x/line/follow.log")|$(fw_n "$RK4" break)|$(ll_head "$RK4")|$(fw_runs b)|$(fw_proof "$RK4" "$BK_M" | awk 'END { print NR }')"
+expect_eq "(BK10) a red on a declared debt is read as one, its break event saying so and owed by the debt alone, takes nothing out and runs nothing more; the version stays unproven" \
+  "1|debt|1|0|$BK_M|$HK4 $BK_M|0" "$(/usr/bin/grep -c 'b.test.sh red is a declared debt' "$RK4/.bionic/docs/record/wave-x/line/follow.log")|$(bk_f "$RK4" break why)|$(follow_owed "$(ll_plan "$RK4")" "" debt | awk 'END { print NR }')|$(follow_owed "$(ll_plan "$RK4")" | awk 'END { print NR }')|$(ll_head "$RK4")|$(fw_runs b)|$(fw_proof "$RK4" "$BK_M" | awk 'END { print NR }')"
 
 bk_brk() { ll_ev "$1" break | /usr/bin/grep -F "|test=$3|" | /usr/bin/grep -F "|head=$2|" | log_untag | sed 's/|at=[^|]*$//'; }  # <root> <head> <test>
 bk_probes() {  # <root> <suite> -> `<commit>:<result>` of each verdict the search recorded for it, in order
@@ -913,6 +917,18 @@ expect_eq "(BK14) a file red in every earlier whole run names no merge, in one b
   "none|-|1|2|1" "$(bk_of "$(bk_brk "$RK5" "$HK5" c.test.sh)" why merge)|$(ll_ev "$RK5" break | /usr/bin/grep -cF '|test=c.test.sh|')|$(printf '%s\n' "$BK_SAID" | /usr/bin/grep -c "^follow: c.test.sh — no merge named: no earlier whole run passed it$")|$(line_break_said "$(bk_brk "$RK5" "$HK5" c.test.sh)" | /usr/bin/grep -c "^c.test.sh red at ${HK5:0:12}, no merge named: no earlier whole run passed it; open a fix task for the test$")"
 expect_eq "(BK15) AC-3.1 a file red at the merge that adds it, which the earlier run never held: that merge is named, and d ran nowhere it was not" \
   "$KE1|T1|$KE1:red" "$(bk_of "$(bk_brk "$RK5" "$KE3" d.test.sh)" merge rows)|$(bk_probes "$RK5" d.test.sh)"
+
+fw_sig bk-j; RJ="$(bk_world)"; HJ0="$(ll_head "$RJ")"; KJ=("$HJ0"); bk_land "$RJ" T1 tests/f.test.sh '! grep -qs broken lib/f.sh'; KJ[1]="$BK_M"
+for i in 2 3 4 5 6 7 8; do f="lib/x$i.sh"; [ "$i" != 5 ] || f=lib/f.sh; [ "$i" != 6 ] || f=lib/b.sh; bk_land "$RJ" "T$i" "$f" broken; KJ[i]="$BK_M"; done
+: > "$FW_SIG/door.calls"; bk_red "$RJ" 2
+expect_eq "(BK23) AC-25.1 eight merges, b broken at the sixth and f, which the first added, at the fifth: each break names its merge and the green before it" \
+  "${KJ[6]}|T6|${KJ[5]}|${KJ[5]}|T5|${KJ[4]}" "$(bk_of "$(bk_brk "$RJ" "${KJ[8]}" b.test.sh)" merge rows green)|$(bk_of "$(bk_brk "$RJ" "${KJ[8]}" f.test.sh)" merge rows green)"
+expect_eq "(BK23a) …the range halved: b ran four times, at the proven version and the fourth, sixth and fifth merges, and f three" \
+  "$HJ0:green ${KJ[4]}:green ${KJ[6]}:red ${KJ[5]}:green|${KJ[4]}:green ${KJ[6]}:red ${KJ[5]}:red" "$(bk_probes "$RJ" b.test.sh)|$(bk_probes "$RJ" f.test.sh)"
+expect_eq "(BK23b) …one call of the door at each probed version, with both files once f is there" \
+  "$HJ0:1 ${KJ[4]}:2 ${KJ[6]}:2 ${KJ[5]}:2" "$(awk '$2 == "--only" { printf "%s%s:%s", s, $1, NF - 2; s = " " }' "$FW_SIG/door.calls")"
+expect_eq "(BK23c) …and the words name the pair proved" "b.test.sh red since T6 ${KJ[6]:0:12}, green at ${KJ[5]:0:12}: open a fix task for its change" \
+  "$(line_break_said "$(bk_brk "$RJ" "${KJ[8]}" b.test.sh)")"
 
 fw_sig bk-f; RB="$(bk_base)"; HB0="$(ll_head "$RB")"; fw_set "$RB" base-sha "$HB0"
 bk_land "$RB" T1 lib/p.sh p; KB1="$BK_M"; bk_land "$RB" T2 lib/q.sh q; KB2="$BK_M"
@@ -934,9 +950,9 @@ bk_land "$RB3" T1 lib/c.sh c; KB31="$BK_M"; bk_red "$RB3" 2
 expect_eq "(BK22a) …a later red reads the base's red whole run, runs nothing at the base, and writes no second break" \
   "1|$HB3 $KB31" "$(fw_n "$RB3" break)|$(fw_runs b)"
 
-# A PROJECT'S OWN WORDS. fails-when: a red log naming no file in the grammar writes no break (BK16); a probe judged only
-# in this tool's grammar names no merge (BK17); a file probed where the version lacks it (BK18); the search reruns a
-# version or names a merge past a probe with no verdict (BK16a); a second red run writes its break again (BK19).
+# A PROJECT'S OWN WORDS. fails-when: a red log naming no file in the grammar writes no break, or not what finding its
+# merge would take (BK16); a whole run starts at a merge unasked (BK16a); a probe judged only in this tool's grammar
+# names no merge (BK17); a file probed where the version lacks it (BK18); a second red run writes its break again (BK19).
 bk_kit() {  # [gating] -> a proven world whose --only runner speaks its own words, its suites reading lib/g.sh; gating:
   # a regression-command printing the grammar's failures alone
   local r
@@ -971,20 +987,17 @@ bk_whole() { awk '$2 == "all" { printf "%s%s", s, $1; s = " " }' "$FW_SIG/kit.ru
 fw_sig bk-w; RW="$(bk_kit)"; HW0="$(ll_head "$RW")"
 bk_land "$RW" T1 lib/a.sh a; KW1="$BK_M"; bk_land "$RW" T2 lib/b.sh b; KW2="$BK_M"
 bk_land "$RW" T3 lib/g.sh broken; KW3="$BK_M"; bk_land "$RW" T4 lib/d.sh d; KW4="$BK_M"
-expect_true "(BK16-pre) the red version's whole run ends and its search ends" bk_red "$RW" 2
-expect_eq "(BK16) AC-3.1 a runner of its own words broken in the third of four merges: the whole command is the unit red, and the third merge is named" \
-  "red|tests/run.sh|$KW3|T3|tests/run.sh|$KW4" \
-  "$(bk_of "$(bk_ev "$RW" follow)" result red)|$(bk_of "$(bk_ev "$RW" break)" merge rows test head)"
-expect_eq "(BK16a) …the command ran whole at the proven version and the head, then once at each merge in order to the first red, green before it and red there" \
-  "$HW0 $KW4 $KW1 $KW2 $KW3|$KW1:green $KW2:green $KW3:red" "$(bk_whole)|$(bk_probes "$RW" tests/run.sh)"
-expect_eq "(BK16b) …its runs prove nothing: the proven version's proof stands alone, and no follow event names a merge it ran" "1|0|2" \
-  "$(ll_ev "$RW" proof | /usr/bin/grep -cF "|head=$HW0|")|$(ll_ev "$RW" proof | /usr/bin/grep -cF -e "|head=$KW1|" -e "|head=$KW2|" -e "|head=$KW3|")|$(fw_n "$RW" follow)"
-expect_eq "(BK16c) AC-3.2 …and the tick owes it as a fix, in these words" "1|tests/run.sh red since T3 ${KW3:0:12}: open a fix task for its change" \
+expect_true "(BK16-pre) the red version's whole run ends" bk_red "$RW" 2
+BK_W="finding its merge takes a whole run at each merge since the whole run at ${HW0:0:12}, 4 of them; not started"
+expect_eq "(BK16) AC-25.2 a runner of its own words red, naming no file: one break with no merge, saying what finding it would take" \
+  "red|tests/run.sh|-|none|tests/run.sh|$KW4|$BK_W" "$(bk_of "$(bk_ev "$RW" follow)" result red)|$(bk_of "$(bk_ev "$RW" break)" merge why test head said)"
+expect_eq "(BK16a) AC-25.2 …and no search started: the whole command ran at the proven version and the head alone" "$HW0 $KW4" "$(bk_whole)"
+expect_eq "(BK16c) AC-3.2 …and the tick owes it as a fix, in these words" "1|tests/run.sh red at ${KW4:0:12}, no merge named: $BK_W; open a fix task for the test" \
   "$(follow_owed "$(ll_plan "$RW")" | awk 'END { print NR }')|$(line_break_said "$(bk_ev "$RW" break)")"
 BK_OWED="$(follow_owed "$(ll_plan "$RW")")"
 bk_land "$RW" T5 lib/e.sh e; KW5="$BK_M"; bk_red "$RW" 3
 expect_eq "(BK19) a second red run while it stays red: no second break event, the break the tick owes as it was, and the command run at no merge again" \
-  "red|1|$BK_OWED|$HW0 $KW4 $KW1 $KW2 $KW3 $KW5" "$(bk_f "$RW" follow result)|$(fw_n "$RW" break)|$(follow_owed "$(ll_plan "$RW")")|$(bk_whole)"
+  "red|1|$BK_OWED|$HW0 $KW4 $KW5" "$(bk_f "$RW" follow result)|$(fw_n "$RW" break)|$(follow_owed "$(ll_plan "$RW")")|$(bk_whole)"
 
 fw_sig bk-g; RG="$(bk_kit gating)"; HG0="$(ll_head "$RG")"
 bk_land "$RG" T1 lib/a.sh a; KG1="$BK_M"; bk_land "$RG" T2 tests/h.test.sh "$(bk_suite h)"; KG2="$BK_M"
@@ -993,8 +1006,8 @@ bk_red "$RG" 2
 expect_eq "(BK17) AC-3.1 a command printing the grammar's failures and no line for a pass, broken in the third of four merges: the files are named and so is the third merge" \
   "greet.test.sh,h.test.sh|$KG3|T3|greet.test.sh,h.test.sh|1" \
   "$(bk_f "$RG" follow red)|$(bk_of "$(bk_ev "$RG" break)" merge rows test)|$(fw_n "$RG" break)"
-expect_eq "(BK17a) …greet ran alone at the whole run's version, green in its own words, then at each merge to the first red" \
-  "$HG0 $KG4 $HG0 $KG1 $KG2 $KG3|$HG0:green $KG1:green $KG2:green $KG3:red" "$(fw_runs greet)|$(bk_probes "$RG" greet.test.sh)"
+expect_eq "(BK17a) …greet ran alone at the whole run's version, green in its own words, then at the middle merge and the next" \
+  "$HG0 $KG4 $HG0 $KG2 $KG3|$HG0:green $KG2:green $KG3:red" "$(fw_runs greet)|$(bk_probes "$RG" greet.test.sh)"
 expect_eq "(BK18) AC-3.1 a file the second merge added and the third broke: it ran at the head's whole run, then at the merge that added it and the next" \
   "$KG4 $KG2 $KG3|$KG2:green $KG3:red" "$(fw_runs h)|$(bk_probes "$RG" h.test.sh)"
 

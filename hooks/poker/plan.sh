@@ -665,13 +665,15 @@ pv_header_cells() {
       die "REFUSED — could not build the amended row for $AMEND_NAME."
       exit 2
     fi
-    # One hand line per amend, naming what it changed; a ruling's grant has its own.
-    AM_EV=("name=$AMEND_NAME" "row=$(line_field "$AM_ROW" row)")
-    AM_A="$(poker_added , "$AM_OLD_FILES" "$AM_NEW_FILES")"; [ -z "$AM_A" ] || AM_EV+=("files=+$AM_A")
     printf '%s\n' "$AM_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
       poker_unwritten "$ROSTER_FILE" "amend with the same arguments"
     }
-    [ -n "${AMEND_RULED:-}" ] || poker_hand amend "$AMEND_REASON" "${AM_EV[@]}" 2>/dev/null || :
+    # The widening is recorded once, as a grant of the added files with its reason: the person's hand did not make it,
+    # and every later brief of the row carries it. The row is widened first, so a grant that cannot be written says so
+    # and exits non-zero: an act with no record is not a success to its caller.
+    AM_A="$(poker_added , "$AM_OLD_FILES" "$AM_NEW_FILES")"
+    ruling_grant "$ROSTER_FILE" "$AMEND_NAME" "files=$AM_A" "why=$(clean "$AMEND_REASON")" >/dev/null 2>&1 \
+      || poker_unwritten "the grant of $AM_A to $AMEND_NAME (its row is widened, its grant unwritten; bind this session to the run with: bash ${HOOK_DIR}/session-poker.sh bind <plan>, before the next widening)" ""
     # The success line asks `roster_row_for_id`, the walls' own pick, whether the row just written is the one
     # the wall reads for this id. No id yet: no wall keys on the agent before it is identified, and the recorder's
     # `identified` row inherits this successor, so the line says when, not now.
@@ -760,7 +762,7 @@ EOF
     poker_note "$TA_PLAN" "a new row, written by an edit and born by task-add <id>"
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_WHY" "" "${PK_FIELDS[@]}" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
-    worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
+    owed_settle "$TA_PLAN" "$PV_REPO"
     say "task-add — $TA_ID is dropped: its drop is in the run's log with its why, and $TA_PLAN is unchanged."
     poker_undo_say
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
@@ -1253,6 +1255,50 @@ EOF
     POKER_LOOP_SAID="$q is past its cap: $UNITS_DIAG_REC failed with its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP, the cap of $UNITS_LOOP_PASSES).${said:+ $said}"
   }
 
+  # poker_finding_lines <record file> <record> [<fixes>] [<numbers>] -> `finding <record>#<n>: <S> <reach> <where> <title>`
+  # per finding of the record in its order, each followed by a `fix <row>: <record>#<n>, landed at <commit>` line per fix
+  # of it among <fixes> (proof_fixed's lines); <numbers>, comma-joined, keeps those findings alone. Nothing unread.
+  poker_finding_lines() {
+    local got
+    got="$(proof_findings "$1" 2>/dev/null)" || return 0
+    printf '%s\n' "$got" | PBF_E="$2" PBF_F="${3:-}" PBF_N="${4:-}" awk -F'\t' '
+      BEGIN { e = ENVIRON["PBF_E"]; n = split(ENVIRON["PBF_F"], L, "\n")
+        for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 3) fx[f[1]] = fx[f[1]] "\nfix " f[2] ": " f[1] ", landed at " f[3]
+        m = split(ENVIRON["PBF_N"], W, ","); for (i = 1; i <= m; i++) want[W[i]] = 1 }
+      NF >= 7 && (!m || ($1 in want)) { printf "finding %s#%s: %s %s %s %s%s\n", e, $1, $2, $3, $4, $7, fx[e "#" $1] }'
+  }
+
+  # poker_fix_class_words -> the words a fix is briefed with, read from the builder role page that carries them, so the
+  # brief and the page say one text (agents-src/blocks/fix-class.md); 1 when the page holds none.
+  poker_fix_class_words() {
+    local file="${HOOK_DIR}/../agents/implementor.md" w
+    [ -r "$file" ] || return 1
+    w="$(awk '/^<!-- FIX-CLASS-END -->$/ { f = 0 } f; /^<!-- FIX-CLASS-BEGIN -->$/ { f = 1 }' "$file")"
+    [ -n "$w" ] && printf '%s\n' "$w"
+  }
+
+  # poker_brief_fix_class <plan> <row> <docs root> -> PBF_LINES: each finding the row's birth names, by its record in the
+  # record's order, then the words that ask for the finding's class and every case of it; nothing for a row born of no
+  # finding. 1 when the words cannot be read.
+  poker_brief_fix_class() {
+    local born rec ns got w
+    PBF_LINES=""
+    bionic_need units.sh units_born_findings && bionic_need proof.sh proof_findings || return 1
+    born="$(units_born_findings "$1" 2>/dev/null | awk -F'\t' -v r="$2" '
+      $1 == r { k = $3; n = k; sub(/#[0-9]+$/, "", k); sub(/^.*#/, "", n); if (!(k in ns)) { o[++c] = k; ns[k] = n } else ns[k] = ns[k] "," n }
+      END { for (i = 1; i <= c; i++) print o[i] "\t" ns[o[i]] }')"
+    [ -n "$born" ] || return 0
+    w="$(poker_fix_class_words)" || return 1
+    while IFS='	' read -r rec ns; do
+      [ -n "$rec" ] || continue
+      got="$(poker_finding_lines "$3/$rec" "$rec" "" "$ns")"
+      [ -z "$got" ] || PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}$got"
+    done <<PBF_BORN
+$born
+PBF_BORN
+    PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}$w"
+  }
+
   # poker_brief_fixes <plan> <repo> <head> <questions> <reviews> <docs root> -> PBF_FROM, `<question>\t<head>` for each
   # question whose failed reading every fix answers, and PBF_LINES, that reading with each finding and the fix tasks that
   # landed for it; 1 when the judge cannot read the run. Such a question is read again over the fixes alone.
@@ -1272,11 +1318,8 @@ EOF
     while IFS='	' read -r q ev h; do
       [ -n "$q" ] || continue
       PBF_FROM="$PBF_FROM$q	$h"$'\n'
-      got="$(proof_findings "$6/$ev" 2>/dev/null)" || got=""
-      PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}Failed reading ($q): $ev at $h$(printf '%s\n' "$got" | PBF_E="$ev" PBF_F="$fixed" awk -F'\t' '
-        BEGIN { e = ENVIRON["PBF_E"]; n = split(ENVIRON["PBF_F"], L, "\n")
-          for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 3) fx[f[1]] = fx[f[1]] "\nfix " f[2] ": " f[1] ", landed at " f[3] }
-        NF >= 7 { printf "\nfinding %s#%s: %s %s %s %s%s", e, $1, $2, $3, $4, $7, fx[e "#" $1] }')"
+      got="$(poker_finding_lines "$6/$ev" "$ev" "$fixed")"
+      PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}Failed reading ($q): $ev at $h${got:+$'\n'$got}"
       # A failed confirming read's diagnosis is what its fixes set out to remove, so the reader is asked of it too.
       units_diagnosis "$1" "$ev" || [ $? -eq 1 ] || return 1
       [ -z "$UNITS_DIAG" ] || PBF_LINES="$PBF_LINES$(printf '%s\n' "$UNITS_DIAG" | awk -F'\t' '{ printf "\nDiagnosis %s (%s): the cause, %s · where it belongs, %s · why the last attempt missed it, %s · what the fixes change, %s", $1, $2, $4, $5, $6, $7 }')"$'\n'"Is the cause gone? Say in your record whether the working head still holds this cause, beside each finding above."
@@ -1445,6 +1488,9 @@ $BRF_PINNED"; fi
           if (!mixed) print "Reviewed range: " a[1] ".." end " (scope: " scope(a[1]) ")"
           else for (i = 1; i <= n; i++) print "Reviewed range (" q[i] "): " a[i] ".." end " (scope: " scope(a[i]) ")"
         }')"
+    else
+      poker_brief_fix_class "$PV_PLAN" "$BRF_ID" "$BRF_DOCS" \
+        || poker_unread "the words a fix is briefed with (${HOOK_DIR}/../agents/implementor.md, between its FIX-CLASS markers)" "brief $BRF_ID $BRF_NAME"
     fi
     # Each use of a shared function the row's changes line names, at the working head, by file and line: the places
     # task-add held its Files to, for its writer to reach.
@@ -1476,6 +1522,8 @@ $BRF_PINNED"; fi
     poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_status "$BRF_ID"; BRF_STATUS="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^state=//p')"
     # The landing script by its path, a sibling of the library's directory, so the brief's command runs as written.
     BRF_LANDSH="$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/spawn-worktree.sh"
+    # The builders' checks page by its path, beside the library's `scripts/`, where the start push reads it.
+    BRF_CHECKS="$(cd "$BIONIC_LIB/../.." 2>/dev/null && pwd -P)/context/checks-build.md"
     BRF_BODY="$(mktemp "${TMPDIR:-/tmp}/brief.XXXXXX")" || poker_unwritten "a scratch file in ${TMPDIR:-/tmp}" "brief $BRF_ID $BRF_NAME"
     case "$BRF_SIZE" in ''|*[!0-9]*) BRF_BIG=no ;; *) if [ "$BRF_SIZE" -ge 15 ]; then BRF_BIG=yes; else BRF_BIG=no; fi ;; esac
     BRF_PROG="$(poker_brief_record_entry "$BRF_FILES" progress "$BRF_ID")"
@@ -1511,6 +1559,7 @@ BRF_EOF
       [ -z "$PBF_LINES" ] || printf '%s\n' "$PBF_LINES"
       [ -z "$BRF_RULES" ] || printf '%s\n' "$BRF_RULES"
       [ -z "$BRF_USES" ] || printf '%s\n' "$BRF_USES"
+      [ "$BRF_KIND" != build ] || printf 'Your work is read against the checks in %s, pushed to you at your start: hold it to each before you say it ready.\n' "$BRF_CHECKS"
       printf 'Plan: %s\n\n## Judgment\n\n' "$(clean "${PV_PLAN#"$PV_REPO"/}")"
       if [ -n "$BRF_JUDG" ]; then
         printf '%s\n' "$BRF_JUDG"
@@ -1567,7 +1616,7 @@ BRF_EOF
 
   # start: the row's words stand in the plan first; start takes every act after them, in order: the birth, by
   # task-add's path, so a refusal stops it; the brief, rendered under the name; the tree, by spawn-worktree.sh create
-  # --for the name, at the working head on wt/<wave n>-<id>. Then it prints the Agent call, one JSON object the
+  # --for the name, at the working head on wt/<epic n>-<wave n>-<id>. Then it prints the Agent call, one JSON object the
   # dispatch wall admits as printed, and last the task-list entry the row owes. A standing act is not taken again: a
   # logged birth is kept, and a linked worktree the row recorded is marked for the new name. Each act runs in a
   # subshell, since each verb exits. A row whose Files write no tracked path takes no tree.
@@ -1659,8 +1708,11 @@ BRF_EOF
           die "REFUSED — the plan's working branch (${ST_WB:-none named}) has no head in $PV_REPO, so the tree has no base; the brief stands. Name the branch in the plan's working-branch:, then start again."
           exit 1
         fi
+        # The branch is named by its epic, wave and task: wave numbers restart in each epic, so a branch an older epic's
+        # wave of the same number kept, with its commits, must not meet this start.
         ST_N="$(proof_plan_slug "$PV_PLAN")"; case "$ST_N" in wave-[0-9]*) ST_N="${ST_N#wave-}"; ST_N="${ST_N%%-*}" ;; esac
-        ST_BRANCH="wt/$ST_N-$ST_ID"
+        ST_E="$(plan_frontmatter_get "$PV_PLAN" epic)"; case "$ST_E" in epic-[0-9]*) ST_E="${ST_E#epic-}"; ST_E="${ST_E%%-*}-" ;; *) ST_E="" ;; esac
+        ST_BRANCH="wt/$ST_E$ST_N-$ST_ID"
         ST_OK="$(cd "$PV_REPO" && bash "$ST_SW" create "$ST_BASE" "$ST_BRANCH" --for "$ST_NAME" 2>&1)"
         ST_TREE="$(printf '%s\n' "$ST_OK" | awk "$_LINE_FIELDS_AWK"'/^spawn-worktree: OK / && (p = line_kv("path")) != "" { print p; exit }')"
       fi
@@ -1750,6 +1802,16 @@ BRF_EOF
 $(matrix_table_rows)
 RR_MATRIX
     )
+  }
+
+  # rr_measures <plan> [head] -> a `measure` fact per measure row whose record stands: the criterion, its target, its
+  # measured number and the word met or missed. Exit 2 when the facts cannot be read.
+  rr_measures() {
+    [ -f "$BIONIC_LIB/walls.sh" ] || return 2
+    ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_measure_facts >/dev/null 2>&1 || exit 2
+      DOCS_ROOT="$(docs_root "$PV_REPO")"
+      matrix_load "$1" "${2:-}" || exit 2
+      matrix_measure_facts )
   }
 
   rr_since() {  # <approved head> -> `approved at <head8>, <n> commit(s) landed since[ (<rows>)]`, the rows from the landing record
@@ -1930,6 +1992,7 @@ RR_MATRIX
     [ "$RR_PREVIEW" != yes ] || rr_fact preview
     rr_fact criteria "$RR_ACT" "$RR_ACW"
     for l in $RR_MISS; do rr_fact miss "$l"; done
+    [ -z "${RR_MEASURES:-}" ] || printf '%s\n' "$RR_MEASURES"
     for l in $RR_FAILED; do rr_fact failed "$l"; done
     for l in $RR_OWED; do rr_fact owed "${l%:*}" "${l##*:}"; done
     printf '%s\n' "${RR_CHG//,/$'\n'}" | while IFS= read -r l; do [ -z "$l" ] || rr_fact check "$l"; done
@@ -2123,6 +2186,9 @@ RR_WAIVES
     RR_REFS="$(proof_refutes "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}" "$RR_HEAD")"; then
       poker_unread "each matrix row's ruling (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
+    fi
+    if ! RR_MEASURES="$(rr_measures "$PV_PLAN" "$RR_HEAD")"; then
+      poker_unread "each measure row's record (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
     while IFS=$'\037' read -r ac tier st au ruled person reason; do
       [ -n "$ac" ] || continue

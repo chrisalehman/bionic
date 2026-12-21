@@ -586,7 +586,8 @@ RFW="$(fp_repo findings)"
 FW_B="$(git -C "$RFW" rev-parse HEAD)"
 FW_C1="$(fp_commit "$RFW" a.sh one)"
 fp_record "$RFW" adv.md adversarial fail "${FW_B:0:10}..${FW_C1:0:10}" 'findings: 1' \
-  'finding: 1 S2 on a.sh:1 data lost on a second run' 'shown: 1 bash a.sh; bash a.sh' 'sentence: 1 a second run loses your data'
+  'finding: 1 S2 on a.sh:1 data lost on a second run' 'shown: 1 bash a.sh; bash a.sh' 'sentence: 1 a second run loses your data' \
+  'refutes: 1 AC-1.1'
 fp_record "$RFW" st.md structure fail "${FW_B:0:10}..${FW_C1:0:10}" 'findings: 2' \
   'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data' \
   'finding: 2 S1 on b.sh:3 the parser crashes on an empty file' 'shown: 2 bash b.sh < /dev/null' 'sentence: 2 an empty file stops the run'
@@ -606,6 +607,12 @@ expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
 expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
+# WAIVING WHAT A FINDING REFUTES SETTLES THE FINDING: adversarial's finding refutes the fixture's one criterion.
+expect_eq "AK-11 precondition: adversarial's finding refutes AC-1.1, and its item is open" "record/wave-01-fixture/adv.md#1 AC-1.1|$FW_KA" \
+  "$(bash -c '. "$1/loader.sh" && bionic_need roots.sh docs_root && bionic_need proof.sh proof_refutes && proof_refutes "$2"' _ "$NT_LIB" "$(fp_plan_path "$RFW")")|$(cw_open "$RFW")"
+POKE_BOUND=180 poke "$RFW" waive AC-1.1 --why 'the criterion waits on the next release'
+expect_eq "AK-11 AC-2.2 waiving AC-1.1 closes the item of the finding that refutes it" "0|" "$RC|$(cw_open "$RFW")"
+expect_contains "AK-11a …closed by the waiver" "|key=$FW_KA|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
 
 # A WAIVER WAITS ON ITS FIX: while a row born of a finding of the failing review is open, `waive:<question>` waits on that
 # row and the turn end sends nothing for it; once the row lands it waits on the person and is sent.
@@ -673,6 +680,79 @@ expect_eq "RA5 an ask with no reply states its closing command" \
   "Asked the person (hold:merge): close-out refused Close it: asks close hold:merge --why '<reason>'." "$(nt_owed "$RRC" owed_said hold:merge)"
 nt_owed "$RRC" owed_close hold:merge test >/dev/null
 nt_owed "$RRC" owed_said hold:merge; expect_eq "RA5a …and once closed, prints nothing and fails" "1|" "$?|$(nt_owed "$RRC" owed_said hold:merge)"
+
+section "§SETTLED-ROW: an ask about a task closes when the task is registered, lands or is dropped, by=<that event>"
+# One world: budgets of T2, T3 and T4 as the landing's refusal opens them, an approval T5 waits on, and a finding of
+# structure's review. Then T2 and T5 land, T3 is dropped and T6 is registered as the finding's fix; T4 stays pending.
+# st_world <name> <log line>... -> the world's root, bound, its rows pending until the lines say otherwise.
+st_world() {
+  local r b; r="$(fp_repo "$1")"; shift; b="$(git -C "$r" rev-parse HEAD)"
+  fp_record "$r" st.md structure fail "${b:0:10}..${b:0:10}" 'findings: 1' 'finding: 1 S2 on b.sh:2 a side path loses data'
+  FP_ROW="$(printf '| T%s | 4 | build | row %s | implementor | %s | — | 30 | REQ-1 | %s.sh | — | — | pending |\n' \
+    2 2 — t2 3 3 — t3 4 4 — t4 5 5 approval:deploy t5 6 6 — t6)" fp_plan "$r" "${b:0:10}" "$@"
+  bound_marker "$r" "$SID" "$(fp_plan_path "$r")" >/dev/null 2>&1
+  printf '%s' "$r"
+}
+st_log() {  # <root> <line>... -> each appended to the run's log, sealed
+  printf '%s\n' "${@:2}" >> "$(run_log "$(fp_plan_path "$1")")"; seal_fixture "$(fp_plan_path "$1")" "$(run_log "$(fp_plan_path "$1")")"
+}
+st_by() { nt_owed "$1" owed_lines | awk -F'|' -v k="key=$2" '$3 == k { s = $4 "|" $5 } END { print s }'; }  # <root> <key> -> its state|by
+SR_F="finding:record:wave-01-fixture:st.md:1"
+RSR="$(st_world settled-row)"
+for SR_K in tests:T2 code:T3 docs:T4; do
+  nt_owed "$RSR" owed_open --answers - "budget:${SR_K%:*}" "budget: ${SR_K%:*} of ${SR_K#*:}" "past its rule" >/dev/null
+done
+nt_owed "$RSR" owed_open approve:deploy "approval: deploy" "T5 waits on approval:deploy" >/dev/null
+nt_owed "$RSR" owed_open "$SR_F" "Finding needs a ruling" "$SR_F" >/dev/null
+expect_eq "SR-0 precondition: each ask waits on the person while its task is pending" "user|user|user|user|user" \
+  "$(for k in budget:tests budget:code budget:docs approve:deploy "$SR_F"; do nt_owed "$RSR" ask_waits_on "$k"; done | paste -sd'|' -)"
+st_log "$RSR" 'run/v1|ev=published|row=T2|at=2026-10-04T12:20:00Z' 'run/v1|ev=drop|row=T3|why=not wanted|at=2026-10-04T12:21:00Z' \
+  'run/v1|ev=published|row=T5|at=2026-10-04T12:22:00Z' "run/v1|ev=born|row=T6|reason=review S2 on|finding=$FP_REC/st.md#1|at=2026-10-04T12:23:00Z"
+expect_eq "SR-1 AC-2.1 the test of settled names the event: landed T2, dropped T3, landed T5, task-add T6" \
+  "settled landed T2|settled dropped T3|settled landed T5|settled task-add T6" \
+  "$(for k in budget:tests budget:code approve:deploy "$SR_F"; do nt_owed "$RSR" ask_waits_on "$k"; done | paste -sd'|' -)"
+expect_eq "SR-1a …and T4's budget, its task pending, still waits on the person" "user" "$(nt_owed "$RSR" ask_waits_on budget:docs)"
+nt_owed "$RSR" owed_settle
+expect_eq "SR-2 AC-2.1 the sweep closes each settled ask by its event" \
+  "state=closed|by=landed T2;state=closed|by=dropped T3;state=closed|by=landed T5;state=closed|by=task-add T6" \
+  "$(for k in budget:tests budget:code approve:deploy "$SR_F"; do st_by "$RSR" "$k"; done | paste -sd';' -)"
+expect_eq "SR-2a …and leaves T4's budget open" "budget:docs" "$(cw_open "$RSR")"
+
+section "§SETTLED-SEND: just before a send, an ask already settled is closed and not sent"
+# Open and unsent: an approval already on the log, a decision ruled in the ledger, the budget of a landed task, and
+# the Step 1 card's ask, which still waits on the person.
+export CLAUDE_CONFIG_DIR="$NS_CFG"; channel_on "$NS_CFG"
+RSS="$(st_world settled-send 'run/v1|ev=approval|key=deploy-web|by=fixture|said=yes|at=2026-10-04T12:00:00Z' \
+  'run/v1|ev=decision|entry=Δ0|d=D1|verb=put|by=orchestrator|title=which way|options=2|at=2026-10-04T12:01:00Z' \
+  'run/v1|ev=decision|entry=Δ1|d=D1|verb=ruled|said=1|by=fixture|title=which way|at=2026-10-04T12:02:00Z' \
+  'run/v1|ev=published|row=T2|at=2026-10-04T12:03:00Z')"
+nt_owed "$RSS" owed_open approve:step1 "approval: Step 1" "Do you approve these requirements?" >/dev/null
+nt_owed "$RSS" owed_open approve:deploy-web "approval: deploy-web" "deploy-web waits" >/dev/null
+nt_owed "$RSS" owed_open decide:D1 "D1 · which way" "reply to D1" >/dev/null
+nt_owed "$RSS" owed_open --answers - budget:tests "budget: tests of T2" "past its rule" >/dev/null
+expect_eq "SS-0 precondition: four asks open and unsent" "approve:deploy-web,approve:step1,budget:tests,decide:D1" \
+  "$(nt_owed "$RSS" owed_unsent | sort | paste -sd, -)"
+: > "$NT_CALLS"
+nt_owed "$RSS" owed_send
+expect_eq "SS-1 AC-2.3 the turn end sends one notification, the ask still waiting on the person" "1" "$(nt_calls)"
+expect_contains "SS-1a …the Step 1 card's" "body=Do you approve these requirements?" "$(nt_last)"
+expect_eq "SS-2 AC-2.3 …and closes each settled one by its event, never sent" \
+  "state=closed|by=approved deploy-web;state=closed|by=ruled D1;state=closed|by=landed T2" \
+  "$(for k in approve:deploy-web decide:D1 budget:tests; do st_by "$RSS" "$k"; done | paste -sd';' -)"
+expect_eq "SS-2a …each of the three still reads never sent" "3" "$(nt_owed "$RSS" owed_lines | /usr/bin/grep -E '\|key=(approve:deploy-web|decide:D1|budget:tests)\|' | /usr/bin/grep -c '|sent=-|')"
+# A named kind is asked too: the budget of T2 opened again and sent by its prefix.
+nt_owed "$RSS" owed_open --answers - budget:code "budget: code of T2" "past its rule" >/dev/null
+nt_owed "$RSS" owed_send budget:
+expect_eq "SS-3 AC-2.3 a send by a named kind closes its settled ask and sends nothing" "1|state=closed|by=landed T2" \
+  "$(nt_calls)|$(st_by "$RSS" budget:code)"
+# The repeat: the sitrep's lines read before the event still say user; the sender asks again just before it sends.
+nt_owed "$RSS" owed_open approve:later "approval: later" "later waits" >/dev/null
+nt_owed "$RSS" owed_open approve:fresh "approval: fresh" "fresh waits" >/dev/null
+st_log "$RSS" 'run/v1|ev=approval|key=later|by=fixture|said=yes|at=2026-10-04T12:05:00Z'
+nt_owed "$RSS" owed_resend "$(printf 'approve:later\tT9\tlater\t-\tuser\t-\napprove:fresh\tT9\tfresh\t-\tuser\t-')"
+expect_eq "SS-4 AC-2.3 a repeat sends the ask that still waits and closes the one settled since its list was read" \
+  "2|fresh waits|state=closed|by=approved later" \
+  "$(nt_calls)|$(nt_last | sed -n 's/.*|body=\(fresh waits\).*/\1/p')|$(st_by "$RSS" approve:later)"
 
 section "§QUIET: progress never sends — a landing, a dispatch, a quiet tick (AC-2.4)"
 RQ="$(nt_world nt-quiet)"

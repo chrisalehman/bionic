@@ -1119,7 +1119,8 @@ EOF
 
   # `extend` re-opens a MET row: it appends a copy of the name's last row launched now, with
   # `extended=<iso> <reason>` (the reason is data, never in `claims=`, the pattern the sweeper hands to
-  # `pgrep -f`). The written deliverable then predates the launch, so the sweeper's verdict (which reads the
+  # `pgrep -f`), and `duration=` when `--to` gives the new expected time, which the tick measures from that
+  # launch, so the row is late only after it. The written deliverable then predates the launch, so the sweeper's verdict (which reads the
   # last row alone) leaves MET and the name is open again. Append-only, as every roster writer.
   poker_verb_extend() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
@@ -1156,6 +1157,9 @@ EOF
     EXTEND_RR_ARGS=("${ROW_COPY_ARGS[@]}")
     EXTEND_RR_ARGS+=(${POKER_ID_ARGS[@]+"${POKER_ID_ARGS[@]}"})
     EXTEND_RR_ARGS+=("launched_at=$EXTEND_NOW" "extended=$EXTEND_NOW $(clean "$EXTEND_REASON")")
+    # `roster_row` keeps the last value of a field, so the new time overrides the copied one; the tick measures it
+    # from the launch just written.
+    [ -z "$EXTEND_TO" ] || EXTEND_RR_ARGS+=("duration=$(clean "$EXTEND_TO")")
 
     EXTEND_NEW_ROW="$(roster_row "${EXTEND_RR_ARGS[@]}")" || EXTEND_NEW_ROW=""
     if [ -z "$EXTEND_NEW_ROW" ]; then
@@ -1224,33 +1228,15 @@ EOF
             RULE_TEXT="$RULE_TEXT ${RULE_F%%=*}=$RULE_V"
           done
         fi
-        # The call first, so an objected or refused one widens nothing; amend's checks need its write.
         rule_unwritten() { poker_unwritten "the ruling, in the run $RULE_WRITER's row names or the one this session is bound to${1:+ (${1#; })}," ""; }
-        RULE_ID=""; RULE_SAID=" — its next tool result carries it, and its commit and ready are refused until it is shown; read it with: rulings $RULE_WRITER"
-        if [ -n "$RULE_CALL" ]; then
-          RULE_ID="$(ruling_record "$ROSTER_FILE" "$RULE_WRITER" "$RULE_TEXT" ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} by=rule)"; RULE_RC=$?
-          case "$RULE_RC" in
-            0) say "ruling $RULE_ID recorded for $RULE_WRITER$RULE_SAID"; poker_undo_say ;;
-            1|2) exit "$RULE_RC" ;;
-            *) rule_unwritten ;;
-          esac
-        fi
-        rule_line() { printf 'bionic ruling %s for %s: read it with session-poker.sh rulings %s\n' "$RULE_ID" "$RULE_WRITER" "$RULE_WRITER"; }
-        [ -n "$RULE_FILES" ] || { [ -z "$RULE_ID" ] || rule_line; exit 0; }
-        RULE_AM="$(AMEND_NAME="$RULE_WRITER" AMEND_FILES="$RULE_FILES" AMEND_BY="" AMEND_RULED=1 \
-          AMEND_REASON="granted by ruling${RULE_ID:+ $RULE_ID}" poker_verb_amend 2>&1)"; RULE_AM_RC=$?
-        RULE_GF="$(printf '%s' "$RULE_FILES" | awk 'NF' | paste -sd, -)"
-        case "$RULE_AM_RC:$RULE_AM" in
-          0:*"amended — "*) : ;;
-          *) die "REFUSED — the grant could not widen $RULE_WRITER's row, so it is not written${RULE_ID:+ (the call $RULE_ID is recorded)}:"
-             printf '%s\n' "${RULE_AM:-(amend said nothing)}" >&2
-             [ -z "$RULE_ID" ] || die "grant it alone once the row can carry it: bash ${HOOK_DIR}/session-poker.sh rule $RULE_WRITER$(printf -- ' --files+ %s' ${RULE_GF//,/ })"
-             exit 2 ;;
+        RULE_SAID=" — its next tool result carries it, and its commit and ready are refused until it is shown; read it with: rulings $RULE_WRITER"
+        RULE_ID="$(ruling_record "$ROSTER_FILE" "$RULE_WRITER" "$RULE_TEXT" ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} by=rule)"; RULE_RC=$?
+        case "$RULE_RC" in
+          0) say "ruling $RULE_ID recorded for $RULE_WRITER$RULE_SAID"; poker_undo_say ;;
+          1|2) exit "$RULE_RC" ;;
+          *) rule_unwritten ;;
         esac
-        RULE_ID="$(ruling_grant "$ROSTER_FILE" "$RULE_WRITER" "files=$RULE_GF")" \
-          || rule_unwritten "; its row is widened, its grant unwritten"
-        say "ruling $RULE_ID recorded for $RULE_WRITER, its row widened by the grant$RULE_SAID"
-        rule_line
+        printf 'bionic ruling %s for %s: read it with session-poker.sh rulings %s\n' "$RULE_ID" "$RULE_WRITER" "$RULE_WRITER"
         exit 0 ;;
       rulings)
         RS_ANY=no

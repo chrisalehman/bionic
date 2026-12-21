@@ -708,16 +708,16 @@ _ROSTER_CALL_AWK='function ruling_call(at) {
     (line_kv("adds") != "" ? line_kv("adds") : "-")) }
 '
 
-ruling_grant() {  # <roster> <writer> files=<a,b> -> the id, never judged
-  local f="${1:-}" w="${2:-}" kv files="" now id
+ruling_grant() {  # <roster> <writer> files=<a,b> [why=<reason>] -> the id, never judged; the reason rides in the text
+  local f="${1:-}" w="${2:-}" kv files="" why="" now id
   for kv in "${@:3}"; do
-    case "$kv" in files=*) files="$(ruling_clean "${kv#*=}")" ;; *) return 1 ;; esac
+    case "$kv" in files=*) files="$(ruling_clean "${kv#*=}")" ;; why=*) why="$(ruling_clean "${kv#*=}")" ;; *) return 1 ;; esac
   done
   [ -n "$files" ] && _ruling_writer "$f" "$w" || return 1
   now="$(date +%s)"
   bionic_need root.sh bionic_id && bionic_id || return 1
   id="r${now}-${BIONIC_ID//./-}"
-  _ruling_put "$f" "$w" "id=$id" "recorded=$now" "files=$files" by=grant "text=granted: files $files" || return 1
+  _ruling_put "$f" "$w" "id=$id" "recorded=$now" "files=$files" by=grant "text=granted: files $files${why:+; why: $why}" || return 1
   _ruling_raise "$f" "$w"
   printf '%s' "$id"
 }

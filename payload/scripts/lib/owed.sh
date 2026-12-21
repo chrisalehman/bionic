@@ -492,15 +492,20 @@ owed_answer_of() {
     END { if (a != "") print s }'
 }
 
-# ask_waits_on <key> [<plan> <root>] -> `user` or `event <what>`: a carry waits on the release card, a delivery on
-# the close-out, a held merge on its waivers' events, a waiver on its review's re-run or the rows born of its findings,
-# a finding answered carry on its event; anything else on the user.
+# ask_waits_on <key> [<plan> <root>] -> `user`, `event <what>` or `settled <event>`: a carry waits on the release card,
+# a delivery on the close-out, a held merge on its waivers' events, a waiver on its review's re-run or the rows born of
+# its findings, a finding answered carry on its event; anything else on the user, unless `_owed_settled` answers.
 ask_waits_on() {
-  local key ans word ev
+  local key ans word ev plan="${2:-}"
   key="$(owed_key "${1:-}")"
   case "$key" in
     carry:*) printf 'event release card\n'; return 0 ;;
     delivered:*) printf 'event close-out\n'; return 0 ;;
+    decide:D[0-9]*|approve:?*|budget:?*|finding:?*)
+      [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
+      _owed_settled "$key" "$plan" "${3:-}" && return 0 ;;
+  esac
+  case "$key" in
     hold:merge) _owed_hold_waits "${2:-}" "${3:-}"; return 0 ;;
     waive:*|finding:*) : ;;
     *) printf 'user\n'; return 0 ;;
@@ -514,6 +519,56 @@ ask_waits_on() {
     *) printf 'user\n' ;;
   esac
   return 0
+}
+
+# _owed_settled <key> <plan> [<root>] -> `settled <event>` when the run's log settles the ask; rc 1 otherwise.
+_owed_settled() {
+  local key="$1" plan="$2" ids="" e="" r f
+  [ -f "$plan" ] || return 1
+  case "$key" in
+    decide:*) e="$(owed_decisions "$plan" | awk -F'\t' -v d="${key#decide:}" '$1 == d && $3 != "open" { print $3 " " d }')" ;;
+    approve:*)
+      bionic_need proof.sh proof_approved || return 1
+      if proof_approved "$plan" "${key#approve:}"; then e="approved ${key#approve:}"
+      else ids="$(owed_waiting "$plan" 2>/dev/null | awk -F'\t' -v k="${key#approve:}" '$1 == k { print $2 }')"; fi ;;
+    budget:*)
+      ids="$(owed_lines "$plan" "${3:-}" | awk -F'|' -v k="$key" "$_READER_AWK"'
+        line_kv("key") == k { t = line_kv("title") } END { if (sub(/^budget: [a-z]+ of /, "", t)) print t }')" ;;
+    finding:*)
+      bionic_need units.sh units_born_findings || return 1
+      while IFS=$'\t' read -r r _ f; do
+        [ -n "$f" ] && [ "$(finding_owed_key "$f")" = "$key" ] && { e="task-add $r"; break; }
+      done <<< "$(units_born_findings "$plan" 2>/dev/null)" ;;
+  esac
+  [ -z "$ids" ] || { bionic_need units.sh units_rows && e="$(units_rows "$plan" 2>/dev/null | awk -F'\t' -v ids=" ${ids//$'\n'/ } " '
+    index(ids, " " $1 " ") { n++; if ($10 != "landed" && $10 != "dropped") left = 1; o = o (o == "" ? "" : ", ") $10 " " $1 }
+    END { if (n && !left) print o }')"; }
+  [ -n "$e" ] || return 1
+  printf 'settled %s\n' "$e"
+}
+
+# owed_settle [<plan> <root>] -> rc 0, silent: each open ask answered settled is closed, its event as `by=`.
+owed_settle() {
+  local k w st
+  _owed_store_for "${1:-}" "${2:-}" || return 0
+  for k in $(_owed_list | cut -f1); do
+    w="$(ask_waits_on "$k" "${1:-}" "${2:-}")" && [ "${w#settled }" != "$w" ] && st="$(_owed_last "$k")" || continue
+    _owed_act "$_OWED_F" - "$k" "$(_owed_round "$st")" "reply=$(_owed_clean "${w#settled }")"
+  done
+  return 0
+}
+
+# A put opens a round and the next ruling of its number closes it; a ruling with no put open is a round of its own.
+# A decision is open while its last put has no ruling after it, withdrawn when its last ruling is. Over `D<n> TAB
+# <verb>` per entry, in order -> `D<n> TAB <rounds> TAB <ruled|withdrawn|open>` per decision, by first entry.
+OWED_ROUNDS_AWK='
+  { d = $1; if (!(d in r)) { o[++n] = d; r[d] = 0 } }
+  $2 == "put" { r[d]++; st[d] = "open"; next }
+  { if (st[d] != "open") r[d]++; st[d] = ($2 == "withdrawn") ? "withdrawn" : "ruled" }
+  END { for (i = 1; i <= n; i++) printf "%s\t%d\t%s\n", o[i], r[o[i]], st[o[i]] }'
+owed_decisions() {  # <plan> -> its run's decisions' rounds
+  bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { print line_kv("d") "\t" line_kv("verb") }' 2>/dev/null \
+    | awk -F'\t' "$OWED_ROUNDS_AWK"
 }
 
 _owed_fix_rows() {  # <question> [<plan>] -> `event fix row <ids>` while a row born of a finding of its reviews is open
@@ -566,7 +621,7 @@ _owed_gaps() {  # <words> -> _OWED_GAPS, the seconds of each word; rc 1 when one
 }
 
 _owed_push() {  # <key prefix> <asks or empty> -> owed_send's sends, or with <asks> owed_resend's
-  local asks="$2" due now="" key r prev age holds title prompt pri body
+  local asks="$2" due now="" key r prev age holds title prompt pri body w
   declare -F notify_send >/dev/null 2>&1 || return 0
   notify_declared || return 0
   _owed_at || return 0
@@ -576,9 +631,7 @@ _owed_push() {  # <key prefix> <asks or empty> -> owed_send's sends, or with <as
     _owed_gaps "$(config_value "$_OWED_R" notify-repeat "$OWED_REPEAT_DEFAULT")" || _owed_gaps "$OWED_REPEAT_DEFAULT" || return 0
     now="$(time_now)"
   else
-    # A named kind is sent as its caller asks: `delivered:` is news, and waits on no one.
-    asks="$(owed_unsent "$1" | while IFS= read -r key; do
-      { [ -n "$1" ] || [ "$(ask_waits_on "$key")" = user ]; } && printf '%s\t-\t-\t-\tuser\n' "$key"; done)"
+    asks="$(owed_unsent "$1" | awk '{ print $0 "\t-\t-\t-\tuser" }')"
     [ -n "$asks" ] || return 0
   fi
   due="$({ printf '%s\n\034\n' "$asks"; _owed_lines; } | OWED_GAPS="$_OWED_GAPS" OWED_NOW="$now" \
@@ -596,6 +649,13 @@ _owed_push() {  # <key prefix> <asks or empty> -> owed_send's sends, or with <as
     { print k, line_kv("round"), se, now - o, nz(H[k]), nz(line_kv("title")), nz(line_kv("prompt")) }')"
   while IFS=$'\t' read -r key r prev age holds title prompt; do
     [ -n "$key" ] || continue
+    # Asked at the send, as a list read earlier may be stale. A named kind is sent as its caller asks: `delivered:` is news.
+    w="$(ask_waits_on "$key" </dev/null)"
+    case "$w" in
+      settled\ ?*) owed_close "$key" "${w#settled }" </dev/null >/dev/null 2>&1; continue ;;
+      user) ;;
+      *) [ -n "$1" ] || continue ;;
+    esac
     [ "$title" != - ] || title=""; [ "$prompt" != - ] || prompt=""
     _owed_act "$_OWED_F" - "$key" "$r" "sent=$(owed_now)" || continue
     pri=""; body="$prompt"
