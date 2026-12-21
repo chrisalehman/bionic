@@ -2,25 +2,25 @@
 # SESSION POKER — the tick that decides whether a dispatched session needs a nudge, and the run's verbs.
 # [WALL: tests/session-poker.test.sh]
 #
-# Not a hook: registered on no channel, run on demand, one question an invocation, holding no process open.
-# `bash <plugin-root>/hooks/session-poker.sh <verb> …`, every verb listed by `usage` below. `<plugin-root>` is a
+# Not a hook: run on demand, one question an invocation, holding no process open.
+# `bash <plugin-root>/hooks/session-poker.sh <verb> …`, the verbs in `usage`. `<plugin-root>` is a
 # placeholder: a model types these in its own shell, where CLAUDE_PLUGIN_ROOT is unset, so the session carries the
 # root resolved once at engagement (lib/detect.sh `detect_plugin_root`).
 #
 # The tick is the watch's decision: hooks/watch.sh runs `tick --watch` between turns and wakes the model only when a
 # pass names an act. `tick` reads one `verdict` over the roster and, for an UNMET row only, that row's `duration=`
 # and `launched_at=`; MET, UNMET and STILL-LIVE are the verdict's judgment alone. It never stops, kills or notifies:
-# it prints one decision line and the caller acts. An ACKED row, read per row off the verdict line, is closed.
+# it prints one decision line and the caller acts. An ACKED row is closed.
 #
 # DECISIONS, in precedence order:
 #   DISARM   no OPEN row (every row MET, WAIVED or ACKED, or none), and the run delivered after this session bound
 #   NOTIFY   an unacked UNMET row past its declared `duration=`; a row with an unreadable duration or launch is skipped
-#   QUIET    open rows exist and none qualifies for NOTIFY
+#   QUIET    open rows, none for NOTIFY
 #   ON-YOU   QUIET that only the person can end (hooks/poker/tick.sh `tick_waits_only_on_person`), with no new gate
 #            request: `ON-YOU — the run waits only on you: <key> open <age>, holds <what>`
 #
 # Exit codes:
-#   0 — DISARM, QUIET or ON-YOU, and NOTIFY, which prints decision=NOTIFY
+#   0 — every decision; NOTIFY prints decision=NOTIFY
 #   2 — a usage error, or a refusal
 #   3 — no session key (CLAUDE_CODE_SESSION_ID)
 # `bind` answers about a write: 0 bound, or NOT-ENGAGED; 1 REFUSED, the operand is not one of this root's open runs;

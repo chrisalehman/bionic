@@ -585,7 +585,6 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     exit 0
   }
 
-  # override: the event, then its lines printed for an ordinary edit, since no program writes a plan.
   poker_verb_override() {
     local f="the plan's header" said at
     plan_verb_open override
