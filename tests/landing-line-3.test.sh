@@ -664,8 +664,9 @@ ll_ready "$RF" T2 "$(ll_carrier)" >/dev/null; KF2="$(ll_cand "$RF" T2 "$KF1")"; 
 ll_pub "$RF" T2
 expect_eq "(F2) AC-2.1 a second start (rc 1) and a second merge beside the live follower start none: one holder, one run" \
   "1|0:$KF2|$FW_HOLDER|$KF1" "$FE_RC|$LL_RC:$(ll_head "$RF")|$(cat "$(fw_lock "$RF")/holder" 2>/dev/null)|$(fw_runs)"
-expect_eq "(F3) AC-2.2 while it runs the report names the newest version, none proven, and the version it runs at" \
-  "newest ${KF2:0:8} · proven none · the follower runs at ${KF1:0:8}" "$(fw_said "$RF")"
+FW_AT="$(( $(stat -c %Y "$(fw_lock "$RF")/head" 2>/dev/null || stat -f %m "$(fw_lock "$RF")/head") + 7200 ))"
+expect_eq "(F3) AC-2.2 AC-33.6 while it runs the report names the newest version, none proven, the version it runs at, its age on a pinned clock and the one version past it" \
+  "newest ${KF2:0:8} · proven none · the follower runs at ${KF1:0:8} (for 2h 0m; 1 version past it)" "$(BIONIC_NOW_EPOCH="$FW_AT" fw_said "$RF")"
 rm -f "$FW_SIG/hold"
 expect_true "(F4-pre) the first version's result is written" wait_for 30 fw_has "$RF" follow 1
 expect_eq "(F4) AC-2.2 the result names the version the run ran at, not the head the branch moved to" \
@@ -1106,10 +1107,9 @@ fw_go "$RQ" 1 2; fw_drop "$RQ"; fw_go "$RQ" 1 3
 expect_eq "(FA2) AC-2.1 AC-21.2 AC-21.3 quiet starts, a later ask stops none; busy, nine wait, ten start; no build task open starts" \
   " 1 0 1 9 of 0 0|$HQ $(git -C "$RQ" rev-parse HEAD~1) $(ll_head "$RQ")|3" "$FQ|$(fw_runs)|$(ll_ev "$RQ" follow | grep -c result=green)"
 rm -f "$BIONIC_GATE_DIR"/requests/4[12]
-# A run held at one version, three past the plan's base, while ten more merge. fails-when: the count read from the
-# finished runs or the base, so it reads twelve at nine; no mark at ten, or one at nine; the mark naming another
-# holder or a checkout the run's own asks do not carry; a second run started or the held one ended; the mark left
-# once the run ends.
+# A run held at one version, three past the plan's base, while ten more merge. fails-when: the count from the finished
+# runs or the base; no mark at ten, or one at nine; the mark naming another holder or checkout; a second run started
+# or the held one ended; the mark left once the run ends.
 fw_marks() { sed -n 's/^holder=//p' "$BIONIC_GATE_DIR"/overdue/* 2>/dev/null; }   # -> each overdue mark's holder
 fw_sig fe-o; RV="$(fw_world)"; PV="$(ll_plan "$RV")"; fw_set "$RV" base-sha "$(ll_head "$RV")"
 for i in 1 2 3; do echo >> "$RV/v.sh"; git -C "$RV" add v.sh; git -C "$RV" commit -qm v; done
@@ -1128,6 +1128,21 @@ expect_eq "(FO2) AC-33.5 …the mark names the checkout the run's asks carry, no
 rm -f "$FW_SIG/hold"; wait_for 30 fw_has "$RV" follow 2; wait_for 10 fw_idle "$RV"
 expect_eq "(FO3) AC-33.5 the run ends: the mark is gone, and the next run proved the newest version (marks|runs)" \
   "|$HV $(ll_head "$RV")" "$(fw_marks)|$(fw_runs)"
+# fails-when: no mark at the start at ten past the last proved, or one at nine.
+fw_ten() {  # <root> <n> -> <n> versions of code on the branch
+  local i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); echo >> "$1/v.sh"; git -C "$1" add v.sh; git -C "$1" commit -qm v; done
+}
+fw_start_mark() {  # <root> <n> -> the live holder and each mark's holder, the run held at its start
+  local r="$1" p; p="$(ll_plan "$1")"; fw_set "$r" base-sha "$(ll_head "$r")"; fw_ten "$r" "$2"; : > "$FW_SIG/hold"
+  follow_ensure "$p"; fw_mine "$r"; wait_for 30 fw_ran "$(ll_head "$r")"
+  printf '%s|%s' "$(cat "$(fw_lock "$r")/holder" 2>/dev/null)" "$(fw_marks | paste -sd, -)"
+}
+fw_sig fe-t; RS9="$(fw_world)"; FS9="$(fw_start_mark "$RS9" 9)"
+rm -f "$FW_SIG/hold"; wait_for 30 fw_has "$RS9" follow 1; wait_for 10 fw_idle "$RS9"
+fw_sig fe-v; RS10="$(fw_world)"; fw_busy 3; FS10="$(fw_start_mark "$RS10" 10)"
+rm -f "$FW_SIG/hold" "$BIONIC_GATE_DIR"/requests/43; wait_for 30 fw_has "$RS10" follow 1; wait_for 10 fw_idle "$RS10"
+expect_nonempty "(FO4-pre) both runs started and held, each with a live holder" "${FS9%%|*}${FS10%%|*}"
+expect_eq "(FO4) AC-33.5 a run started at nine versions past the last proved has no mark, and one the backstop starts at ten has the mark naming its holder, gone at its end (nine|ten|after)"   "|${FS10%%|*}|" "${FS9#*|}|${FS10#*|}|$(fw_marks)"
 
 section "§FOLLOW-FILES: a project that declares its files gets each run as its own request, side by side up to the queue's width, with a result each; a failed file starts once (AC-33.2, AC-33.3)"
 # fails-when: the files run one at a time on a queue with room (FF1); a file has no row of its own, or the run is not

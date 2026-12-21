@@ -1,9 +1,8 @@
 #!/bin/bash
-# payload/scripts/lib/follow.sh — the follower: one detached whole run at the newest version of the working branch with
-# no result and no whole run's proof, in a landing tree, once a version. One lives at a time (<record dir>/follow.lock).
-# A run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on green, the regression
-# proof at the version it ran, never the branch's head at its end. A run cut short (a signal, no admission, the follower
-# ended) is no result. A run starts when `follow_waits` lets it and runs to its end.
+# payload/scripts/lib/follow.sh — the follower: one detached whole run at a time (<record dir>/follow.lock), at the newest
+# version of the working branch with no result and no whole run's proof. A run writes follow-<head>.log
+# in the whole run's grammar, a run line, one `follow` event and, on green, the regression proof at the version it ran,
+# never the branch's head at its end; one cut short (a signal, no admission, the follower ended) is no result.
 
 case "${BASH_SOURCE[0]}" in */*) _FOLLOW_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _FOLLOW_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
@@ -131,7 +130,7 @@ follow_timed_said() {
 
 # follow_waits <plan> <regression> <root> -> 0 while a whole run waits to start, never with no build task open: at `end`
 # always; at `yes` while a test runs or waits in the queue and FOLLOW_STANDING is under PLAN_REGRESSION_BACKSTOP. An
-# unread queue is not quiet (FOLLOW_QUEUE `unread`, else `busy`), lest a run start beside a test; an unread count waits.
+# unread queue or count waits (FOLLOW_QUEUE `unread`, else `busy`), lest a run start beside a test.
 follow_waits() {
   FOLLOW_STANDING="" FOLLOW_QUEUE=""
   [ "$2" != no ] && bionic_need gate.sh gate_build_open && gate_build_open "$1" || return 1
@@ -141,13 +140,13 @@ follow_waits() {
   case "$?" in 1) FOLLOW_QUEUE=busy ;; *) FOLLOW_QUEUE=unread ;; esac
   FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
 }
-# _follow_standing <plan> <root> -> the versions on the working branch past the one the live follower proves, else past
-# the newest proven one, else past the plan's base; rc 1 while the live follower names no version.
+# _follow_standing <plan> <root> [proven] -> the versions on the working branch past the one the live follower proves, else
+# past the newest proven one, else past the plan's base; rc 1 while the live follower names no version.
 _follow_standing() {
   local h s="" lk
   bionic_need proof.sh proof_plan_base && h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] \
     && lk="$(_follow_lock "$(line_record "$1")")" || return 1
-  if _line_held_live "$lk"; then { read -r s < "$lk/head"; } 2>/dev/null; [ -n "$s" ] || return 1
+  if [ -z "${3:-}" ] && _line_held_live "$lk"; then { read -r s < "$lk/head"; } 2>/dev/null; [ -n "$s" ] || return 1
   else s="$(follow_proven "$1" "$2" "$h")"; fi
   [ -n "$s" ] || s="$(proof_plan_base "$1" "$2")"
   git -C "$2" rev-list --first-parent --count "${s:+$s..}$h" 2>/dev/null
@@ -204,7 +203,7 @@ follow_ensure() {
 
 # follow_run <plan> -> one version run and recorded; 0 when it ran or none was owed, 1 refused or unwritten.
 follow_run() {
-  local plan="${1:-}" rec root lk h rc k
+  local plan="${1:-}" rec root lk h rc k n
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || return 1
   cd "$root" || return 1
   lk="$(_follow_lock "$rec")"
@@ -215,6 +214,8 @@ follow_run() {
   trap 'exit 143' TERM
   h="$(_follow_due "$plan" "$root" started)" || { printf 'follow: nothing owed\n'; return 0; }
   k="${h%% *}"; h="${h#* }"
+  FOLLOW_LATE=""
+  [ "$k" = timed ] || ! bionic_need run.sh plan_regression_clause || { n="$(_follow_standing "$plan" "$root" proven)" && [ "$n" -ge "$PLAN_REGRESSION_BACKSTOP" ] && FOLLOW_LATE=1; }
   printf '%s\n' "$h" > "$lk/head"
   printf '%s\n' "$k" > "$lk/kind"
   printf 'follow %s %s\n' "$k" "$h"
@@ -253,6 +254,7 @@ _follow_one() {
   _FOLLOW_LT="$(landing_tree_take "$root")" || { _FOLLOW_LT=""; return 1; }
   landing_tree_point "$_FOLLOW_LT" "$h" || return 1
   git -C "$_FOLLOW_LT" rev-parse --show-toplevel > "$(_follow_lock "$rec")/tree" 2>/dev/null
+  [ -z "$FOLLOW_LATE" ] || ! bionic_need gate.sh gate_overdue_put || gate_overdue_put "$LINE_ME" "$(cat "$(_follow_lock "$rec")/tree" 2>/dev/null)"
   dirty="$(_wt_piece_dirt "$_FOLLOW_LT" | awk 'END { print NR + 0 }')"
   tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-follow.XXXXXX")" && note="$tmp.note" || return 1
   rm -f "${log%.log}.sec"
@@ -327,7 +329,7 @@ _follow_files() {
 
 # follow_breaks <plan> <root> <head> <red units> <log> -> a break event a red unit, never one owed again: the merge its
 # file's search finds, or why none. A red naming no file, or a file that cannot run alone, is the whole command's: what
-# finding its merge would take is said, not started. A declared debt is written as one; nothing on the branch is undone.
+# finding its merge would take is said, not started. A declared debt is written as one.
 follow_breaks() {
   local plan="$1" h="$3" s u k c r l g w debts found="" m t owed seen="," us="" out=""
   debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
@@ -470,10 +472,19 @@ follow_proven() {
     END { for (i = n; i >= 1; i--) print f[i] }')"
 }
 
+# follow_running <plan> <root> -> `<head> <age in seconds> <versions past it>` of the live run.
+follow_running() {
+  local lk h t n
+  bionic_need time.sh file_mtime && lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")" && _line_held_live "$lk" || return 1
+  { read -r h < "$lk/head"; } 2>/dev/null
+  [ -n "$h" ] && t="$(file_mtime "$lk/head")" && n="$(_follow_standing "$1" "$2")" || return 1
+  printf '%s %s %s\n' "$h" "$(( $(time_now) - t ))" "$n"
+}
+
 # follow_said <plan> <root> -> one line: the newest version, the newest proven one and the follower's state.
 follow_said() {
-  local h p s w a c q
-  bionic_need run.sh plan_regression_clause || return 1
+  local h p s w a c q g
+  bionic_need run.sh plan_regression_clause && bionic_need observe.sh fmt_age || return 1
   h="$(line_head "$1" 2>/dev/null)" || h=""
   [ -n "$h" ] || { printf 'unverified: the working branch has no head\n'; return 0; }
   a="$(plan_regression_at "$1")"
@@ -481,7 +492,9 @@ follow_said() {
   p="$(follow_proven "$1" "$2" "$h")"
   s="$(follow_state "$1" "$2" "$h")"
   case "$s" in
-    running\ *) s="${s#running }"; w="the follower runs at ${s:0:8}" ;;
+    running\ *) s="${s#running }"; w="the follower runs at ${s:0:8}"
+       if read -r _ g c <<< "$(follow_running "$1" "$2")" && [ -n "$c" ]; then
+         w="$w (for $(fmt_age "$g"); $c version$([ "$c" = 1 ] || echo s) past it)"; fi ;;
     red\ *) set -- $s; w="red at ${2:0:8} on ${3//,/, }" ;;
     green\ *) w="green at ${h:0:8}" ;;
     *) w="the follower not started"
