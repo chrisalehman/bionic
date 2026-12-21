@@ -1049,6 +1049,85 @@ reader_q_cell() {  # <plan> <criterion> -> state= and by=; 1 not in the plan
     END { exit !f }'
 }
 
+# A step's facts, one `key: value` a line in the document's own words: no column padded, no line folded or cut. The
+# document is the one the step's approval sums (lib/plan.sh `plan_step_document`); a setting says where it comes from.
+reader_question facts list reader_q_facts
+reader_q_facts() {  # <plan> <step0|step1|step2|step3> -> the facts; 2 a usage, or a document its parse refuses
+  local n="${2#step}" doc
+  case "${2:-}:$#" in step[0-3]:2) ;; *) printf 'reader: usage: reader <plan> facts step0|step1|step2|step3\n' >&2; return 2 ;; esac
+  bionic_need run.sh rigor_print && bionic_need plan.sh plan_step_document && bionic_need units.sh units_rows && bionic_need roots.sh archive_root || return 2
+  doc="$(plan_step_document "$1" "$n")"
+  [ "$n" = 0 ] || plan_read_doc "$2" "$doc" || { printf 'reader: facts %s refused — %s: %s\n' "$2" "$doc" "$WCARD_ERR" >&2; return 2; }
+  printf 'document: %s\ngoal: %s\n' "$doc" "$(plan_goal_paragraph "$doc")"
+  "_reader_facts$n" "$1" "$doc"
+}
+_reader_fact_default() {  # <plan> <key> <value> <source> -> its line when the plan's header does not set <key>
+  [ -n "$(plan_frontmatter_get "$1" "$2")" ] || printf '%s: %s\n' "$2" "${3:-not declared}${3:+ · $4}"
+}
+_reader_facts0() {  # <plan>
+  local root lvl k d v f m e mp
+  plan_read_header "$1" | while IFS= read -r v; do printf '%s: %s · from the plan\n' "${v%%=*}" "${v#*=}"; done
+  lvl="$(rigor_level "$(plan_frontmatter_get "$1" rigor)" 2>/dev/null)"
+  _reader_fact_default "$1" review-cadence "${lvl:+$REVIEW_CADENCE_DEFAULT}" "from the rigor"
+  _reader_fact_default "$1" fix-policy "${lvl:+$FIX_POLICY_DEFAULT}" "from the rigor"
+  _reader_fact_default "$1" fix-cap "$(fix_cap_default "$lvl" 2>/dev/null)" "from the rigor"
+  _reader_fact_default "$1" fix-cap-raiser orchestrator "by default"
+  _reader_fact_default "$1" regression "$(scale_cell "$(plan_frontmatter_get "$1" scale)" regression 2>/dev/null)" "from the scale"
+  root="$(plan_read_root "$1")"
+  if [ -n "$root" ]; then
+    printf 'project: %s\ndocs: %s\n' "$root" "$(docs_root "$root")"
+    v="$(config_value "$root" archive-root "")"
+    _reader_fact_default "$1" archive-root "$(archive_root "$root")" "$([ -n "$v" ] && echo from config.yaml || echo by default)"
+    for k in permission-answers:on permission-screen:off; do
+      d="${k#*:}"; k="${k%:*}"; v="$(config_value "$root" "$k" "")"
+      printf '%s: %s\n' "$k" "${v:-$d} · $([ -n "$v" ] && echo from config.yaml || echo by default)"
+    done
+  fi
+  ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: declared'
+  mp="$(plan_frontmatter_get "$1" model_plan)"; mp=";${mp//[[:space:]]/}"
+  for f in "$_READER_LIB_DIR"/../../agents/*.md; do
+    k="${f##*/}"; k="${k%.md}"
+    case "$mp" in *";$k="*) continue ;; esac
+    [ -f "$f" ] || continue
+    m="$(awk '/^model:/ { print $2; exit }' "$f")"; e="$(awk '/^effort:/ { print $2; exit }' "$f")"
+    printf 'model %s: %s · from the role file\n' "$k" "${m:-unknown}${e:+-$e}"
+  done
+}
+_reader_facts1() {  # <plan> <requirements>
+  local cont
+  printf '%s\n' ${WCARD_RROW[@]+"${WCARD_RROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " criteria: " $3 }'
+  printf 'not doing: %s\n' ${WCARD_ND[@]+"${WCARD_ND[@]}"} | /usr/bin/grep -v '^not doing: $'
+  cont="$(plan_read_inherit_from "$2")"
+  plan_read_inherited "$2" | awk -F'\t' '$1 == "dropped" { d++; next } $1 == "unknown" { u = u "inherited disposal naming none: " $2 "\n"; next }
+    $1 != "" { n++ } $1 == "adopted" { a++ } $1 == "again" { c++ } $1 == "closed" { k++ }
+    END { printf "inherited: %d\ninherited adopted: %d\ninherited again: %d\ninherited closed: %d\n%s", n, a, c, k, u; if (d) print "debt lines dropped: " d }'
+  [ -z "$cont" ] || printf 'inherited from: %s\n' "${cont#"$(plan_read_root "$2")"/}"
+}
+_reader_facts2() {  # <plan> <spec>
+  [ -z "$WCARD_DESIGN" ] || printf 'design: %s\n' "$WCARD_DESIGN"
+  printf '%s\n' ${WCARD_DROW[@]+"${WCARD_DROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " serves: " $3 }'
+  printf '%s\n' ${WCARD_EROW[@]+"${WCARD_EROW[@]}"} | awk -F'\t' 'NF { r = ($1 == "total") ? "all" : $1; split($3, c, "/")
+    print r " test types: static " $4 " · unit " $5 " · hermetic " $6 " · live " $7 " · human " $8
+    print r " covered by an existing test: " c[1] " of " c[2] " criteria" }'
+}
+_reader_facts3() {  # <plan>
+  local p="$1" rows ceil k v
+  rows="$(units_rows "$1" 2>/dev/null)"
+  printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 ": " $4 " · step " $2 " · kind " $3 " · waits on " $6 " · size " $7 " · serves " $8 }'
+  ceil="$WCARD_WRITERS"; case "$ceil" in ''|*[!0-9]*|0) ceil="$(printf '%s\n' "$rows" | /usr/bin/grep -c .)" ;; esac
+  v="$(units_plan_chain "$1" "$ceil" "$rows" "$(units_edges "$1" 2>/dev/null)")" || printf 'longest chain: not computed: %s\n' "${v#units_width: }"
+  printf '%s\n' "$v" | awk -F'\t' '$1 == "chain" { c = $2; gsub(/,/, ", ", c); print "longest chain: " (c == "" ? "no open task" : c " · " $3 " min") }
+    $1 == "total" { print "work in all: " $2 " min" } $1 == "width" { print "peak width: " $2 } $1 == "mean" { print "mean width: " $2 }'
+  for k in code: tests:tests- tools:tools-; do
+    set -- $(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $4 }' | plan_size_sum "${k#*:}")
+    printf 'size %s: adds %s · removes %s · net %s · %s of %s rows state a size\n' "${k%:*}" "$1" "$2" "$(( $1 - $2 ))" "$3" "$4"
+  done
+  v="$(plan_size_room "$p")"; printf 'size room: %s\n' "${v%% *}"
+  v="$(plan_regression_at "$p")"; printf 'matrix rows: %s\nregression: %s\nwalk: %s\n' "$WCARD_MROWS" "${v:-not declared}" "${WCARD_WALK:-not declared}"
+  rigor_print "$WCARD_RIGOR" 2>/dev/null || printf 'review rigor: %s\n' "${WCARD_RIGOR:-not declared}"
+  printf 'fix-forecast: %s\nfix-cap rows: %s\n' "$(units_fix_forecast "$p" || echo not stated)" "$(units_fix_cap "$p" || echo not declared)"
+}
+
 # reader_cells <plan> [head] [flag head] -> per criterion, in order:
 # `<criterion>\037<state>\037<by>\037<tier>\037<evidence>\037<auditor>\037<confirmed>\037<serves>`. A standing
 # approval, waiver or passing proof naming it discharges it; an untimed proof displaces no timed waiver, an approval
