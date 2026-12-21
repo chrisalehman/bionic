@@ -218,7 +218,7 @@ _gate_alive() {  # the request last read has a live holder (holder=- is nobody)
   if [ -n "${_G_SEEN:-}" ]; then alive_seen "${_R_holder%%:*}" "${_R_holder#*:}"
   else alive_run "${_R_holder%%:*}" "${_R_holder#*:}"; fi
 }
-_gate_seen() {
+_gate_seen() {  # [<pid>...] read with the open requests' holders
   local f k y w t a h m p e r
   while IFS=$'\037' read -r f k y w t a h m p e r; do
     [ -n "$e" ] || set -- "$@" "${h%%:*}"
@@ -426,7 +426,7 @@ _gate_scan() {
     fi
     keep="$_GATE_KEEP_DEFAULT"
   fi
-  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE='' _G_EBB=''
+  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_OVD_IDS=' ' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE='' _G_EBB=''
   ! _gate_num "$(_res_now)" || now="$_G_NUM"
   _gate_reach "${now:--}" "$keep"
   if [ -d "$_GD/leases" ]; then
@@ -437,7 +437,10 @@ _gate_scan() {
     done
   fi
   _gate_pass ${_G_PATHS[@]+"${_G_PATHS[@]}"}
-  _gate_seen
+  _gate_overdue_read
+  # shellcheck disable=SC2086  # one pid a word
+  _gate_seen $_G_OVD_PIDS
+  _gate_overdue_live
   while IFS= read -r row <&3; do
     _gate_take "$row" || continue
     f="$_G_FILE"; id="${f##*/}"
@@ -473,6 +476,7 @@ _gate_scan() {
       [ "$_R_kind" != landing ] || _G_LWAIT=$((_G_LWAIT + 1))
       _G_QUEUE="${_G_QUEUE}${_R_kind} ${_R_asked} ${id} ${_R_key}
 "
+      [ "$_R_kind" != follow ] || case "$_G_OVD" in *$'\n'"$_R_tree"$'\n'*) _G_OVD_IDS="$_G_OVD_IDS $id " ;; esac
     fi
   done 3<<< "$_G_ROWS"
   _G_SEEN=''
@@ -549,12 +553,40 @@ EOF
 
 # _gate_head [<passed>] — the id the serve order admits next, from the last scan; nothing with none.
 _gate_head() {
-  printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" -v skip=" ${1:-} " '
+  printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" -v skip=" ${1:-} " -v first="$_G_OVD_IDS" '
     NF >= 3 && !index(skip, " " $3 " ") {
-      if ($1 == "whole") { if (unf > 0) next; r = 0 }
+      if (index(first, " " $3 " ")) r = 0
+      else if ($1 == "whole") { if (unf > 0) next; r = 0 }
       else r = ($1 == "landing" ? 1 : 2)
       print r, $2, $3
     }' | sort -n -k1,1 -k2,2 -k3,3 | awk 'NR == 1 { print $3 }'
+}
+
+# THE OVERDUE MARK: overdue/<pid>, holder=<pid>:<start> and tree=<checkout>, put by a whole run's follower once it is
+# overdue and dropped at its end. While its holder lives, a waiting follow request from that checkout heads the order;
+# a scan removes one whose holder is gone.
+gate_overdue_put() {  # <holder> <checkout>
+  _gate_store && mkdir -p "$_GD/overdue" && printf 'holder=%s\ntree=%s\n' "$1" "$2" > "$_GD/overdue/.${1%%:*}" \
+    && mv "$_GD/overdue/.${1%%:*}" "$_GD/overdue/${1%%:*}"
+}
+gate_overdue_drop() { _gate_store && rm -f "$_GD/overdue/${1%%:*}"; }   # <holder>
+_gate_overdue_read() {  # -> _G_OVD_ROWS `<file> <holder> <checkout>`, _G_OVD_PIDS their holders for _gate_seen
+  local f h t l
+  _G_OVD_ROWS='' _G_OVD=$'\n' _G_OVD_PIDS=''
+  for f in "$_GD"/overdue/[0-9]*; do
+    [ -f "$f" ] || continue
+    h='' t=''
+    while IFS= read -r l; do case "$l" in holder=*) h="${l#holder=}" ;; tree=*) t="${l#tree=}" ;; esac; done < "$f"
+    _G_OVD_ROWS="$_G_OVD_ROWS$f"$'\037'"$h"$'\037'"$t"$'\n'
+    _G_OVD_PIDS="$_G_OVD_PIDS ${h%%:*}"
+  done
+}
+_gate_overdue_live() {  # after _gate_seen: _G_OVD the live marks' checkouts, one a line; the others removed
+  local f h t
+  while IFS=$'\037' read -r f h t; do
+    [ -n "$f" ] || continue
+    if [ -n "$t" ] && alive_seen "${h%%:*}" "${h#*:}"; then _G_OVD="$_G_OVD$t"$'\n'; else rm -f "$f"; fi
+  done <<< "$_G_OVD_ROWS"
 }
 
 _gate_reading() {  # the memory reading as a whole number, -1 when unknown

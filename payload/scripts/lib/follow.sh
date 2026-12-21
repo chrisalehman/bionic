@@ -146,14 +146,24 @@ follow_waits() {
   case "$?" in 1) FOLLOW_QUEUE=busy ;; *) FOLLOW_QUEUE=unread ;; esac
   FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
 }
-# _follow_standing <plan> <root> -> the versions on the working branch past the one the last whole run started on (its
-# run line, which a run cut short writes too), else past the plan's base.
+# _follow_standing <plan> <root> -> the versions on the working branch past the one the live follower proves, else past
+# the newest proven one, else past the plan's base; rc 1 while the live follower names no version.
 _follow_standing() {
-  local h s
-  bionic_need reader.sh reader_kinds && bionic_need proof.sh proof_plan_base && h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] \
-    && s="$(reader_kinds "$(line_record "$1")" run 'line_kv("starter") == "follower" { s = line_kv("head") } END { print s }')" || return 1
+  local h s="" lk
+  bionic_need proof.sh proof_plan_base && h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] \
+    && lk="$(_follow_lock "$(line_record "$1")")" || return 1
+  if _line_held_live "$lk"; then { read -r s < "$lk/head"; } 2>/dev/null; [ -n "$s" ] || return 1
+  else s="$(follow_proven "$1" "$2" "$h")"; fi
   [ -n "$s" ] || s="$(proof_plan_base "$1" "$2")"
   git -C "$2" rev-list --first-parent --count "${s:+$s..}$h" 2>/dev/null
+}
+# _follow_overdue <plan> <root> <lock> -> the queue's overdue mark put for the live run once PLAN_REGRESSION_BACKSTOP
+# versions stand past it, so its waiting files go first until it ends; it is never ended for a newer one.
+_follow_overdue() {
+  local hd t n
+  { read -r hd < "$3/holder"; read -r t < "$3/tree"; } 2>/dev/null
+  [ -n "$hd" ] && [ -n "$t" ] && bionic_need run.sh plan_regression_clause && bionic_need gate.sh gate_overdue_put \
+    && n="$(_follow_standing "$1" "$2")" && [ "$n" -ge "$PLAN_REGRESSION_BACKSTOP" ] && gate_overdue_put "$hd" "$t"
 }
 
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
@@ -185,10 +195,10 @@ _follow_due() {
 # follow_ensure <plan> -> 0 when a follower started (DETACH_PID, FOLLOW_HEAD); 1 when none was owed or none could start.
 # A gate admission, an agent's name or a check's restart mark the caller holds is not handed on.
 follow_ensure() {
-  local plan="${1:-}" rec root w
+  local plan="${1:-}" rec root w lk
   FOLLOW_HEAD=""
-  root="$(_line_root "$plan")" && rec="$(_wt_proofs_path "$root" "$plan")" || return 1
-  _line_held_live "$(_follow_lock "$rec")" && return 1
+  root="$(_line_root "$plan")" && rec="$(_wt_proofs_path "$root" "$plan")" && lk="$(_follow_lock "$rec")" || return 1
+  if _line_held_live "$lk"; then _follow_overdue "$plan" "$root" "$lk"; return 1; fi
   FOLLOW_HEAD="$(_follow_due "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
   FOLLOW_HEAD="${FOLLOW_HEAD#* }"
   bionic_need detach.sh detach_start && detach_able || return 1
@@ -231,7 +241,8 @@ _follow_drop() {
   _follow_end_run
   [ -z "$_FOLLOW_GATE" ] || gate_end "$_FOLLOW_GATE" 1 >/dev/null 2>&1 || :
   [ -z "$_FOLLOW_LT" ] || landing_tree_free "$_FOLLOW_LT"
-  [ -z "$_FOLLOW_HELD" ] || _line_lock_drop "$_FOLLOW_HELD"
+  [ -z "$_FOLLOW_HELD" ] || { ! bionic_need gate.sh gate_overdue_drop || gate_overdue_drop "$LINE_ME" 2>/dev/null
+    _line_lock_drop "$_FOLLOW_HELD"; }
   _FOLLOW_GATE=""; _FOLLOW_LT=""; _FOLLOW_HELD=""
 }
 
@@ -247,6 +258,7 @@ _follow_one() {
   log="$docs/$rel"
   _FOLLOW_LT="$(landing_tree_take "$root")" || { _FOLLOW_LT=""; return 1; }
   landing_tree_point "$_FOLLOW_LT" "$h" || return 1
+  git -C "$_FOLLOW_LT" rev-parse --show-toplevel > "$(_follow_lock "$rec")/tree" 2>/dev/null
   dirty="$(_wt_piece_dirt "$_FOLLOW_LT" | awk 'END { print NR + 0 }')"
   tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-follow.XXXXXX")" && note="$tmp.note" || return 1
   rm -f "${log%.log}.sec"

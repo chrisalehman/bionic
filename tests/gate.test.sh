@@ -1284,6 +1284,46 @@ expect_eq "TU.11 a head alive, running and slower than three of the asker's look
   "0|none|" "$(rc_of s)|$(rc_of p)|$(field "$(req_of p)" passed)"
 release s
 reap
+# The overdue mark: a whole run's follower puts it, naming itself and its checkout, once ten versions stand past the
+# version it proves; it is put here while a work ask, a landing and a follow ask from the same checkout all wait.
+# fails-when: with a live mark the landing or the earlier work ask is admitted before the follow ask; with none, with
+# its holder gone or naming another checkout, the follow ask goes ahead of them; a mark whose holder is gone is kept.
+ov_any() { local n; for n; do has "$n.rc" && return 0; done; return 1; }
+ov_order() {  # <name>... — room for one at a time: the names in the order admitted, each released once admitted
+  local left=" $* " o="" n got
+  busy 1.0
+  while [ -n "${left// /}" ]; do
+    world_tick 1; wait_for 20 ov_any $left || { o="$o none"; break; }
+    got=""; for n in $left; do has "$n.rc" && got="$got+$n"; done
+    o="$o ${got#+}"; for n in ${got//+/ }; do release "$n"; left="${left/ $n / }"; done
+  done
+  printf '%s' "${o# }"
+}
+ov_row() {  # <name> <live|gone|none> [<checkout>] — three asks waiting, then the mark; OV_ORDER the order admitted
+  local p hd=""
+  fresh "$1"; world_machine 4 4096 30 16; busy 16; world_cost k 30
+  for a in w:work l:landing f:follow; do
+    BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LW HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
+    wait_for 20 asked_by "${a%:*}"; world_tick 5
+  done; wait_for 20 looked w l f
+  case "$2" in
+    live) sleep 600 & p=$!; BG="$BG $(own_pid "$p")"; hd="$p:$(_slots_since "$p")" ;;
+    gone) sh -c 'exit 0' & p=$!; wait "$p"; hd="$p:gone" ;;
+  esac
+  OV_PUT=-; [ -z "$hd" ] || OV_PUT="$( . "$GATE_LIB" 2>/dev/null; gate_overdue_put "$hd" "${3:-$(field "$(req_of f)" tree)}"; echo "$?")"
+  OV_ORDER="$(ov_order w l f)"
+}
+ov_row overdue-live live; OV_ON="$OV_ORDER"; OV_MARKS="$(ls "$BIONIC_GATE_DIR/overdue" 2>/dev/null | wc -l | tr -d ' ')"
+expect_eq "TU.12 a live mark on the follow ask's checkout, put while all three wait: the follow ask goes before the landing and the earlier work ask, and the mark stays (put rc|order|marks)" \
+  "0|f l w|1" "$OV_PUT|$OV_ON|$OV_MARKS"
+ov_row overdue-none none
+expect_eq "TU.13 no mark: the landing, then the work ask asked first, then the follow ask (order)" "l w f" "$OV_ORDER"
+ov_row overdue-gone gone; OV_GONE="$OV_ORDER"; OV_MARKS="$(ls "$BIONIC_GATE_DIR/overdue" 2>/dev/null | wc -l | tr -d ' ')"
+expect_eq "TU.14 a mark whose holder is gone changes nothing, and the reader removes it (put rc|order|marks)" \
+  "0|l w f|0" "$OV_PUT|$OV_GONE|$OV_MARKS"
+ov_row overdue-other live "$WORLD_ROOT/elsewhere"
+expect_eq "TU.15 a live mark naming another checkout moves no follow ask from this one (put rc|order)" "0|l w f" "$OV_PUT|$OV_ORDER"
+reap
 
 stop_tree() { local c; kill -STOP "$1" 2>/dev/null; for c in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$c"; done; }
 cont_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do cont_tree "$c"; done; kill -CONT "$1" 2>/dev/null; }

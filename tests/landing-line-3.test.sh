@@ -1108,6 +1108,28 @@ fw_go "$RQ" 1 2; fw_drop "$RQ"; fw_go "$RQ" 1 3
 expect_eq "(FA2) AC-2.1 AC-21.2 AC-21.3 quiet starts, a later ask stops none; busy, nine wait, ten start; no build task open starts" \
   " 1 0 1 9 of 0 0|$HQ $(git -C "$RQ" rev-parse HEAD~1) $(ll_head "$RQ")|3" "$FQ|$(fw_runs)|$(ll_ev "$RQ" follow | grep -c result=green)"
 rm -f "$BIONIC_GATE_DIR"/requests/4[12]
+# A run held at one version, three past the plan's base, while ten more merge. fails-when: the count read from the
+# finished runs or the base, so it reads twelve at nine; no mark at ten, or one at nine; the mark naming another
+# holder or a checkout the run's own asks do not carry; a second run started or the held one ended; the mark left
+# once the run ends.
+fw_marks() { sed -n 's/^holder=//p' "$BIONIC_GATE_DIR"/overdue/* 2>/dev/null; }   # -> each overdue mark's holder
+fw_sig fe-o; RV="$(fw_world)"; PV="$(ll_plan "$RV")"; fw_set "$RV" base-sha "$(ll_head "$RV")"
+for i in 1 2 3; do echo >> "$RV/v.sh"; git -C "$RV" add v.sh; git -C "$RV" commit -qm v; done
+HV="$(ll_head "$RV")"; : > "$FW_SIG/hold"
+follow_ensure "$PV"; FV_RC=$?; fw_mine "$RV"; wait_for 30 fw_ran "$HV"; FV_H0="$(cat "$(fw_lock "$RV")/holder" 2>/dev/null)"
+expect_nonempty "(FO0) the run at three past the base holds the follower's lock" "$FV_H0"
+FQ=""; fw_go "$RV" 9; FV9="$(_follow_standing "$PV" "$RV")|$(fw_marks)"
+fw_go "$RV" 1; FV10="$(_follow_standing "$PV" "$RV")|$(fw_marks)"
+FV_T="$(sed -n 's/^tree=//p' "$BIONIC_GATE_DIR"/overdue/* 2>/dev/null)"
+FV_ASK="$(cd "$FV_T" 2>/dev/null && bash -c '. "$1"; _gate_place; printf %s "$_GATE_TREE"' _ "$REPO/payload/scripts/lib/gate.sh")"
+expect_eq "(FO1) AC-33.4 a run held at its version reads nine at nine merges past it and ten at ten, with no mark at nine and one at ten naming the live holder (start|nine|ten)" \
+  "0|9||10|$FV_H0" "$FV_RC|$FV9|$FV10"
+expect_eq "(FO2) AC-33.5 …the mark names the checkout the run's asks carry, not the project's, and the live follower is still the one holder of the one run (tree|holder|runs|starts)" \
+  "yes|$FV_H0|$HV| 1 1" \
+  "$([ -n "$FV_T" ] && [ "$FV_T" != "$RV" ] && [ "$FV_T" = "$FV_ASK" ] && echo yes || echo "no:$FV_T:$FV_ASK")|$(cat "$(fw_lock "$RV")/holder" 2>/dev/null)|$(fw_runs)|$FQ"
+rm -f "$FW_SIG/hold"; wait_for 30 fw_has "$RV" follow 2; wait_for 10 fw_idle "$RV"
+expect_eq "(FO3) AC-33.5 the run ends: the mark is gone, and the next run proved the newest version (marks|runs)" \
+  "|$HV $(ll_head "$RV")" "$(fw_marks)|$(fw_runs)"
 
 section "§FOLLOW-FILES: a project that declares its files gets each run as its own request, side by side up to the queue's width, with a result each; a failed file starts once (AC-33.2, AC-33.3)"
 # fails-when: the files run one at a time on a queue with room (FF1); a file has no row of its own, or the run is not
