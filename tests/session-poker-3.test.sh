@@ -1528,7 +1528,7 @@ TR_B="$(git -C "$TR_R" rev-parse HEAD)"; TR_C1="$(s57_commit "$TR_R" lib/x.sh C1
 TR_C2="$(s57_commit "$TR_R" lib/x.sh C2)"; TR_C3="$(s57_commit "$TR_R" lib/x.sh C3)"
 TR_P="$TR_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${TR_P%/*}" "$TR_R/.bionic/docs/record/wave-01-fixture"
 fr_page "$TR_B" > "$TR_P"; bind_marker "$TR_R" "$TR_P"
-TR_LOG="$(run_log "$TR_P")"; mkdir -p "${TR_LOG%/*}"; sp3_log_open "$TR_C1" 4 5 6 > "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
+TR_LOG="$(run_log "$TR_P")"; mkdir -p "${TR_LOG%/*}"; fr_open "$TR_C1" 4 5 6 > "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
 new_roster "$TR_R"; s56_row "$(roster_of "$TR_R")" w-tr bionic:critic adversarial "$(s56_files tr-1 tr-2 tr-3 tr-4)" >> "$(roster_of "$TR_R")"
 tr_read() {  # <n> <from> <to> -> RC and OUT of registering a passing reading tr-<n> of <from>..<to>
   fr_record "$2" "$3" adversarial pass piece > "$TR_R/.bionic/docs/record/wave-01-fixture/tr-$1.md"
