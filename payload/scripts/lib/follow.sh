@@ -3,10 +3,7 @@
 # no result and no whole run's proof, in a landing tree, once a version. One lives at a time (<record dir>/follow.lock).
 # A run writes follow-<head>.log in the whole run's grammar, a run line, one `follow` event and, on green, the regression
 # proof at the version it ran, never the branch's head at its end. A run cut short (a signal, no admission, the follower
-# ended) is no result. Each unit a red names has its break event once: a file's merge is searched; a red naming no file
-# says what finding its merge would take. A run starts when `follow_waits` lets it and runs to its end.
-# Once the build is quiet and the newest version proven at F, F's `tests/run.sh --timed` runs once: timed-<F>.log, proof
-# kind=timed at F.
+# ended) is no result. A run starts when `follow_waits` lets it and runs to its end.
 
 case "${BASH_SOURCE[0]}" in */*) _FOLLOW_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _FOLLOW_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
@@ -133,10 +130,8 @@ follow_timed_said() {
 }
 
 # follow_waits <plan> <regression> <root> -> 0 while a whole run waits to start, never with no build task open: at `end`
-# always; at `yes` while a test runs or waits in the queue and fewer than PLAN_REGRESSION_BACKSTOP versions stand past
-# the last whole run's start (FOLLOW_STANDING). No follower lives when asked, so each open request is another's. A queue
-# that cannot be read is not quiet (FOLLOW_QUEUE `unread`, else `busy`): a run started on it could start beside a
-# builder's test. A count that cannot be read waits for nothing.
+# always; at `yes` while a test runs or waits in the queue and FOLLOW_STANDING is under PLAN_REGRESSION_BACKSTOP. An
+# unread queue is not quiet (FOLLOW_QUEUE `unread`, else `busy`), lest a run start beside a test; an unread count waits.
 follow_waits() {
   FOLLOW_STANDING="" FOLLOW_QUEUE=""
   [ "$2" != no ] && bionic_need gate.sh gate_build_open && gate_build_open "$1" || return 1
@@ -157,8 +152,7 @@ _follow_standing() {
   [ -n "$s" ] || s="$(proof_plan_base "$1" "$2")"
   git -C "$2" rev-list --first-parent --count "${s:+$s..}$h" 2>/dev/null
 }
-# _follow_overdue <plan> <root> <lock> -> the queue's overdue mark put for the live run once PLAN_REGRESSION_BACKSTOP
-# versions stand past it, so its waiting files go first until it ends; it is never ended for a newer one.
+# _follow_overdue <plan> <root> <lock> -> the overdue mark put for the live run at PLAN_REGRESSION_BACKSTOP versions past it.
 _follow_overdue() {
   local hd t n
   { read -r hd < "$3/holder"; read -r t < "$3/tree"; } 2>/dev/null
@@ -331,10 +325,9 @@ _follow_files() {
   [ -z "$red" ] || { printf 'Failed:\n%s' "$red"; return 1; }
 }
 
-# follow_breaks <plan> <root> <head> <red units> <log> -> a break event for each red unit, never the owed one again: the
-# merge each red file's search finds, or why none. A red naming no file, or a file that cannot run alone, is the whole
-# command's, whose merge would take a whole run at each merge: said, and not started. A declared debt is written as
-# one. Nothing on the branch is undone.
+# follow_breaks <plan> <root> <head> <red units> <log> -> a break event a red unit, never one owed again: the merge its
+# file's search finds, or why none. A red naming no file, or a file that cannot run alone, is the whole command's: what
+# finding its merge would take is said, not started. A declared debt is written as one; nothing on the branch is undone.
 follow_breaks() {
   local plan="$1" h="$3" s u k c r l g w debts found="" m t owed seen="," us="" out=""
   debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
@@ -460,8 +453,7 @@ follow_state() {
   case "$r" in green) printf 'green %s\n' "$h" ;; red) printf 'red %s %s\n' "$h" "${f:--}" ;; *) printf 'none\n' ;; esac
 }
 
-# follow_proven <plan> <root> <head> -> the newest proven version on <head>'s history: <head> when proven, else
-# the newest green regression proof that is its ancestor; nothing when none.
+# follow_proven <plan> <root> <head> -> <head> when proven, else the newest green regression proof below it; else nothing.
 follow_proven() {
   local p
   _follow_proven_at "$1" "$2" "$3" && { printf '%s\n' "$3"; return 0; }
