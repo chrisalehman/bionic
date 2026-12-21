@@ -491,11 +491,10 @@ rigor_print() {
 }
 
 # Header fields Step 0 writes, with defaults: review-cadence `once`; fix-policy, a comma set over FIX_POLICY_VOCAB
-# (`S1` both reaches, `S1-on` one); fix-cap, a count or <n>% of the ## Tasks rows (2 single, 10% double).
+# (`S1` both reaches, `S1-on` one).
 # review_cadence_level <word> -> `once`; rc 1 otherwise.
 # fix_policy_bad <set> -> rc 0 when every word is in the vocabulary; else rc 1 and the first word outside it.
 # fix_policy_covers <set> <S<n>> <on|off> -> rc 0 when the set names the severity whole or at that reach.
-# fix_cap_render <field> <level> <rows> -> the count, a percent of <rows> rounded up, or the level's default; rc 1 else.
 REVIEW_CADENCE_DEFAULT="once"
 FIX_POLICY_VOCAB="S1 S1-on S1-off S2 S2-on S2-off S3 S4"
 FIX_POLICY_DEFAULT="S1,S2-on"
@@ -534,21 +533,3 @@ fix_policy_covers() {
   return 1
 }
 
-fix_cap_default() {
-  case "$(rigor_level "${1:-}")" in
-    single) echo 2 ;;
-    double) echo 10% ;;
-    *)      return 1 ;;
-  esac
-}
-
-fix_cap_render() {
-  local field="${1:-}" level="${2:-}" rows="${3:-0}" n
-  [ -n "$field" ] || field="$(fix_cap_default "$level")" || return 1
-  case "$rows" in ''|*[!0-9]*) rows=0 ;; esac
-  case "$field" in
-    *[!0-9%]*|''|%*|*%?*) return 1 ;;
-    *%) n="${field%\%}"; echo $(( (10#$n * 10#$rows + 99) / 100 )) ;;
-    *)  echo $(( 10#$field )) ;;
-  esac
-}

@@ -41,7 +41,7 @@
 #              card's Branches block, naming the two commits and the change in code the release check counts; a plan whose
 #              base is the tagged commit draws no such row; a project declaring no release check names the commits alone.
 #   §CAN-RUN   the Step-3 card refuses, every fault at once and each with its fix, a plan whose design holds no criteria or a criterion with no tier or no Fails when, whose review row's
-#              questions, records or artifact a start would refuse, whose Files hold no path, or whose fix-cap is no number.
+#              questions, records or artifact a start would refuse, or whose Files hold no path.
 #   §TEST-NAMES the Step-2 card draws a Test cell naming a section its file holds, a new one by name, or for a human row a
 #              person, and counts per requirement the criteria an existing test covers; a section the file does not hold,
 #              or a cell of a test type naming none, exits 64 naming the row.
@@ -545,8 +545,8 @@ expect_eq "…and drawing the card wrote no ref in the scratch repository" "$LD_
 
 section "CAN-RUN"
 # fails-when: no criteria, an untyped or unfailable criterion, a review row no one
-# reader holds or short of records, its artifact or questions mark out of place, a Files entry no start carries, or a
-# cap that is no number is drawn; or the card names the first fault and stops.
+# reader holds or short of records, its artifact or questions mark out of place, or a Files entry no start carries is
+# drawn; or the card names the first fault and stops.
 CRP="$PD/wave-14-cr.plan.md"
 CR_B='| T1 | 4 | build | The first. It builds. | — | 60 | REQ-1 | a.sh | record/T1.md |'
 CR_F='| T3 | 5 | test | The full run. It proves. | T1 | 30 | REQ-1 | record/T3.md | record/T3.md |'
@@ -572,10 +572,8 @@ expect_eq "CR-6 a review row whose artifact is not its first record and whose qu
   "$CRX|$(/usr/bin/grep -c 'REFUSED — T4: its artifact cell reads "record/other.md", and a review row.s artifact is its first record: write record/T4.md' <<< "$CRC")|$(/usr/bin/grep -c 'REFUSED — T4: its · questions: mark is not last' <<< "$CRC")"
 crc "${CR_B/| a.sh |/| a.sh, <the lib> |}"
 expect_eq "CR-7 a Files entry a start carries no path from: named" "64|1" "$CRX|$(/usr/bin/grep -c 'REFUSED — T1: its Files cell "a.sh, <the lib>" holds an entry that is no path' <<< "$CRC")"
-crc "$CR_B" 'fix-cap: lots'
-expect_eq "CR-8 a fix cap that is no number: named" "64|1" "$CRX|$(/usr/bin/grep -c 'REFUSED — fix-cap: reads "lots" under rigor: double, which gives no cap' <<< "$CRC")"
-expect_eq "CR-9 the one check read alone answers the card's faults, and rc 1" "fix-cap: reads \"lots\"|1" \
-  "$(bash -c '. "$1" && units_runnable "$2" | cut -c1-21; exit "${PIPESTATUS[0]}"' _ "$PP_LIB/units.sh" "$CRP")|$?"
+expect_eq "CR-9 the one check read alone answers the card's faults, and rc 1" "T1: its Files cell|1" \
+  "$(bash -c '. "$1" && units_runnable "$2" | cut -c1-18; exit "${PIPESTATUS[0]}"' _ "$PP_LIB/units.sh" "$CRP")|$?"
 
 section "TEST-NAMES"
 # fails-when: a named section is never looked for, so a row naming one its file does not hold is drawn; a row naming no

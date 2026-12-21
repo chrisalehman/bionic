@@ -20,7 +20,7 @@ A call is the person's when it is hard to undo, changes what the release contain
 - **A fix to a review finding on the working branch is the orchestrator's.**
 - **A question from the person is never a ruling.** The orchestrator answers it and changes nothing.
 - **An unattended run grants nothing new.** The orchestrator never waits on a call that is its own. When it meets one that is the person's, the run does not stop: it starts everything that is ready first, then runs the command that asks, finishes everything around that call, carries on with whatever else is open, and brings the person each waiting call once.
-- **Allowances.** The cap on fixes is raised by whoever the plan names, the orchestrator unless the person set otherwise, and the raise carries its reason. Room for size and for a budget's overrun is raised only by the person. The limit on program starts is never raised mid-run.
+- **Allowances.** No count of fixes holds a fix: the run states its added tasks by their cause. Room for size and for a budget's overrun is raised only by the person. The limit on program starts is never raised mid-run.
 - **Always the person's:** a command asks when it leaves this machine or loosens a protection the person set. A verb of a bionic command file with no row in the table of acts (`payload/scripts/lib/acts.sh`) is refused, never asked. These commands are the person's: with `permission-screen: on` in `.bionic/config.yaml` Claude Code's own prompt asks, and without it the lead runs one only on the person's word in chat. These are the table's commands that ask:
   - `git push`: push to the host
   - `git tag`: make or delete a tag
@@ -39,13 +39,12 @@ A call is the person's when it is hard to undo, changes what the release contain
 Which of the orchestrator's own calls is right is decided by **The clean design first** on the `canonical-sdlc` skill's page. The cases this page settles, and the verb that records each:
 
 - A fix the orchestrator makes is a row born on its own call, inside the files the plan's rows name: `task-add <id> --born own`, once its section's first sentence says what is decided and it holds the line `cause: <the cause> · belongs: <where the thing belongs>`; or `--born <record>#<n> --judged '<why>'` for a finding outside `fix-policy:`. A fix it recommends but does not make goes on the card as `release-approval --against row:<id>`, which recommends withholding the approvals until it is made.
-- A fix past `fix-cap:`, when `fix-cap-raiser:` names the orchestrator, as it does unless set: the raise rides the row's birth (`task-add <id> --born … --why '<why this fix is owed past the cap>'`), and the run goes on. When it names the person, the raise is theirs.
 - A second return of one fault is the orchestrator's as a recorded call: a fix whose section says `follows: <row>`, a fix that itself follows one, is refused until its section holds `cause:` and `remedy:`. `task-add <id> --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'`, once the second opinion is asked, registers it and closes the question the refusal opened.
-- The person raises `fix-cap:` under that setting, `size-room:` and each budget's overrun, `overrun-code:`, `overrun-comment:`, `overrun-tests:` and `overrun-tools:`, with the number on the command: `approve raise <allowance> --to <n> --adds <minutes>`, which asks by the prompt, and `approve size-room --to <n>`. No verb moves a stated `starts-raise:` within the run; a plan amendment adds an allowance the plan never stated.
+- The person raises `size-room:` and each budget's overrun, `overrun-code:`, `overrun-comment:`, `overrun-tests:` and `overrun-tools:`, with the number on the command: `approve raise <allowance> --to <n> --adds <minutes>`, which asks by the prompt, and `approve size-room --to <n>`. No verb moves a stated `starts-raise:` within the run; a plan amendment adds an allowance the plan never stated.
 - A diagnosis is the orchestrator's recorded call (`diagnose <question> …`, once the second opinion is asked). Past three diagnoses of one question its next pass or its waiver is the person's.
 - A waiver the tool opens is the orchestrator's to close by work. It becomes the person's only when it is put to them, and then it is `waive <question|criterion> --why '<reason>'`.
 - The situation report prints each open question's closing command beside it; `asks close <key> --why '<reason>'` closes any kind nothing else ends.
-- A correction that touches only the release's documents and makes their text accurate is the orchestrator's, past `fix-cap:` too; born on its own call it is not counted against the cap.
+- A correction that touches only the release's documents and makes their text accurate is the orchestrator's, born on its own call.
 - This is the one test. No other page states its own.
 
 ## The short form
