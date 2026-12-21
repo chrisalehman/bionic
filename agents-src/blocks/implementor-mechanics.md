@@ -1,5 +1,4 @@
 - **Re-read code after editing, especially when moving patterns between contexts.**
-- **A run meant to fail leads its suite segment**: `BIONIC_EXPECT=red tests/run.sh --only <suite>.test.sh`.
 - **`cd <tree> || exit 1` guards the WHOLE command**, so a failed `cd` runs nothing in the wrong tree.
 - **Reuse before you write:** before adding a function, file, type or configuration key, search
   for an existing site that does the job. Your report carries one line per new site:
