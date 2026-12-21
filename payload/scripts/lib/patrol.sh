@@ -732,8 +732,17 @@ watch_turn_end() {
   _watch_write "${f%.state}.ended" "${f%/*}/.watch-$2.ended" "$3"
 }
 
-# watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key stamped, if one is new or past its gap (the
-# interval doubled per wake, to WATCH_GAP_MAX); rc 1 inside, or taken: woken before a turn's end, phoned once at
+# repeat_gap <first> <ceiling> <n> -> the seconds from the n-th send to the next: <first> doubled n-1 times, at most
+# <ceiling>. The one gap rule of the watch's wakes and of the person's asks.
+repeat_gap() {
+  local g="$1" n="$3"
+  while [ "$n" -gt 1 ] && [ "$g" -lt "$2" ]; do g=$(( g * 2 )); n=$(( n - 1 )); done
+  [ "$g" -le "$2" ] || g="$2"
+  printf '%s\n' "$g"
+}
+
+# watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key stamped, if one is new or past its gap
+# (repeat_gap from the interval, to WATCH_GAP_MAX); rc 1 inside, or taken: woken before a turn's end, phoned once at
 # the cap. A key not given leaves.
 WATCH_GAP_MAX=3600
 watch_owed() {
@@ -748,9 +757,7 @@ watch_owed() {
 $_WR_OWED
 EOF
     case "$at$n$5" in *[!0-9]*) rc=0; n=0 ;; *)
-      g="$5"; o="$n"
-      while [ "$o" -gt 1 ] && [ "$g" -lt "$WATCH_GAP_MAX" ]; do g=$(( g * 2 )); o=$(( o - 1 )); done
-      [ "$g" -le "$WATCH_GAP_MAX" ] || g="$WATCH_GAP_MAX"
+      g="$(repeat_gap "$5" "$WATCH_GAP_MAX" "$n")"
       if [ "$e" -le "$at" ] || [ "${_WR_WOKE:-0}" -lt "$at" ]; then [ "$now" -lt $(( at + g )) ] || rc=0
       elif [ -z "$p" ] && [ "$now" -ge $(( at + WATCH_GAP_MAX )) ]; then p=1; ph="$ph $k"; fi ;;
     esac

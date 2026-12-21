@@ -242,7 +242,7 @@ tick_owed_approval() {  # <reason> <printed line> -> always 0, prints nothing
   done <<< "${1//; /$'\n'}"
   bionic_need owed.sh owed_approval_answers || return 0
   for c in $names; do
-    OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers "$(owed_approval_answers "$c")" "approve:$c" "approval: $c" "$2" >/dev/null 2>&1
+    OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers "$(owed_approval_answers "$c")" "approve:$c" "approval: $c" "$2" "approve:$c" >/dev/null 2>&1
   done
   return 0
 }

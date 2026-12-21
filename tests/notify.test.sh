@@ -738,8 +738,9 @@ expect_eq "Q5 beside them, in the same world, an item opened is sent by the next
   "1" "$(nt_calls)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
-section "§RESEND: an ask that holds the run is sent again with no turn, at 30 minutes, then 15, then every 10, and never after its ruling (AC-19.3)"
-# The watcher's pass calls owed_resend with the sitrep's asks, here at each minute of a stub clock.
+section "§RESEND: an ask that holds the run is sent again with no turn, at a gap doubled each send up to a ceiling, and never after its ruling (AC-1.1)"
+# The watcher's pass calls owed_resend with the sitrep's asks, here at chosen minutes of a stub clock: each side of
+# every due send, and between them.
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"; channel_on "$CLAUDE_CONFIG_DIR"
 NR_T0=1800000000
 NR_ASKS="$(printf 'approve:release\tthe release\tapproval: release\t-\tuser')"
@@ -756,20 +757,26 @@ nr_run() {
 nr_open() { BIONIC_NOW_EPOCH="$NR_T0" nt_owed "$1" owed_open approve:release "approval: release" 'Approve release?' >/dev/null; }
 RR="$(nt_run nt-resend)"; nr_open "$RR"
 : > "$NT_CALLS"
-nr_run "$RR" $(seq 0 70)
-expect_eq "RS1 asked every minute, the ask is sent at 0, 30, 45, 55 and 65 minutes of its hold" "0 30 45 55 65" "$NR_SENT"
-expect_contains "RS1.a …each send saying how long the run has been held" "held 1h 5m" "$(sed -n 5p "$NT_CALLS")"
-expect_contains "RS1.b …and what waits behind it" "holds the release" "$(sed -n 5p "$NT_CALLS")"
-nr_run "$RR" $(seq 75 5 125)
-expect_eq "RS2 …then every 10 minutes" "75 85 95 105 115 125" "$NR_SENT"
-BIONIC_NOW_EPOCH=$((NR_T0 + 126 * 60)) nt_owed "$RR" owed_close approve:release approved >/dev/null
-nr_run "$RR" 130 135 140 150
+nr_run "$RR" 0 1 15 29 30 31 60 89 90 91 150 209 210 211 300
+expect_eq "RS1 the ask is sent at once, then 30 minutes on, then 60, then 120: at 0, 30, 90 and 210 minutes of its hold" \
+  "0 30 90 210" "$NR_SENT"
+expect_contains "RS1.a …each send saying how long the run has been held" "held 3h 30m" "$(sed -n 4p "$NT_CALLS")"
+expect_contains "RS1.b …and what waits behind it" "holds the release" "$(sed -n 4p "$NT_CALLS")"
+nr_run "$RR" 449 450 451 600 689 690 691 929 930
+expect_eq "RS2 …then at the ceiling of four hours, again and again: 450, 690, 930" "450 690 930" "$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 931 * 60)) nt_owed "$RR" owed_close approve:release approved >/dev/null
+nr_run "$RR" 940 1170 1180 1500
 expect_eq "RS3 …and none after its ruling" "" "$NR_SENT"
 cp "$NT_CALLS" "$TMPROOT/resend.calls"
 RV="$(nt_run nt-repeat)"; nr_open "$RV"
-printf 'notify-repeat: 20m 5m\n' > "$RV/.bionic/config.yaml"
-nr_run "$RV" $(seq 0 5 35)
-expect_eq "RS4 notify-repeat: 20m 5m in the project's config: sent at 0, 20, 25, 30 and 35" "0 20 25 30 35" "$NR_SENT"
+printf 'notify-repeat: 20m 1h\n' > "$RV/.bionic/config.yaml"
+nr_run "$RV" $(seq 0 5 180)
+expect_eq "RS4 notify-repeat: 20m 1h names the first gap and the ceiling: sent at 0, 20, 60, 120 and 180" "0 20 60 120 180" "$NR_SENT"
+RW="$(nt_run nt-repeat-list)"; nr_open "$RW"
+printf 'notify-repeat: 10m 5m 30m\n' > "$RW/.bionic/config.yaml"
+nr_run "$RW" $(seq 0 5 90)
+expect_eq "RS4.a a longer list gives its first as the first gap and its largest as the ceiling: sent at 0, 10, 30, 60 and 90" \
+  "0 10 30 60 90" "$NR_SENT"
 # An ask that holds nothing, as the sitrep says it, is sent once and not repeated; held work makes it due again.
 RN="$(nt_run nt-holds-nothing)"; nr_open "$RN"
 NR_KEEP="$NR_ASKS"; NR_ASKS="${NR_ASKS/	the release	/	nothing	}"
@@ -779,11 +786,54 @@ NR_ASKS="$NR_KEEP"; nr_run "$RN" 135
 expect_eq "RS5.a …and the same ask holding the release is due again" "135" "$NR_SENT"
 
 section "§PRIORITY: a send of an ask held an hour goes at high priority, and of one held two hours at urgent (AC-19.5)"
-# §RESEND's sends in order: the 2nd at 30 minutes, the 4th at 55, the 5th at 65, the 11th at 125.
+# §RESEND's sends in order: the 2nd at 30 minutes, the 3rd at 90, the 4th at 210.
 nr_prio() { sed -n "${1}p" "$TMPROOT/resend.calls" | sed -n 's/.*|prio=//p'; }
-expect_eq "PR1 the send at 65 minutes goes at high priority" "high" "$(nr_prio 5)"
-expect_eq "PR2 the send at 125 minutes goes urgent" "urgent" "$(nr_prio 11)"
-expect_eq "PR3 the sends at 30 and 55 minutes carry no priority" "|" "$(nr_prio 2)|$(nr_prio 4)"
+expect_eq "PR1 the send at 90 minutes goes at high priority" "high" "$(nr_prio 3)"
+expect_eq "PR2 the send at 210 minutes goes urgent" "urgent" "$(nr_prio 4)"
+expect_eq "PR3 the sends at 0 and 30 minutes carry no priority" "|" "$(nr_prio 1)|$(nr_prio 2)"
+
+section "§CHANGED: an ask whose question changed is sent at once, inside its old gap (AC-1.3)"
+# Sent at 0, the next send is due at 30. At 10 the same key is opened again: first with the same words, then with
+# the question changed.
+RC2="$(nt_run nt-changed)"; nr_open "$RC2"
+: > "$NT_CALLS"
+nr_run "$RC2" 0
+expect_eq "CH0 precondition: the ask is sent at 0" "0" "$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 10 * 60)) nt_owed "$RC2" owed_open approve:release "approval: release" 'Approve release?' >/dev/null
+nr_run "$RC2" 11 12
+expect_eq "CH1 the same words opened again are the same round: nothing is sent inside its gap" "" "$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 13 * 60)) nt_owed "$RC2" owed_open approve:release "approval: release" 'Approve release 2.0?' >/dev/null
+nr_run "$RC2" 14 15
+expect_eq "CH2 the question changed: sent at once, at 14, and not again at 15" "14" "$NR_SENT"
+expect_contains "CH2.a …with its new words" "body=Approve release 2.0?" "$(nt_last)"
+expect_eq "CH2.b …the old round closed as drawn again, the new one open" "state=closed|by=drawn again;state=open" \
+  "$(nt_owed "$RC2" owed_lines | awk -F'|' '$3 == "key=approve:release" { print $4 ($4 == "state=closed" ? "|" $5 : "") }' | paste -sd';' -)"
+# Words that change while the question stands give the sum that leaves them out. Two tasks waiting on one approval are
+# two WAIT lines in one pass, each opening the approval with its own line.
+export CLAUDE_CONFIG_DIR="$NS_CFG"
+RC3="$(nk_world nt-changed-two "| T6 | 4 | build | waits on the release too | implementor | approval:release | 15 | REQ-x | payload/w.sh | pending | |")"
+: > "$NT_CALLS"
+poke_pressure "$RC3" 8192 1.0 tick
+expect_eq "CH3 precondition: the tick prints a WAIT on the release approval for T4 and for T6" "2" \
+  "$(s47_lines WAIT | /usr/bin/grep -c ' — approval:release$')"
+nt_stop "$RC3"; poke_pressure "$RC3" 8192 1.0 tick; nt_stop "$RC3"
+expect_eq "CH3.a two tasks waiting on one approval: one round, sent once over two passes" "1|1" \
+  "$(nt_owed "$RC3" owed_rounds approve:release | /usr/bin/grep -c .)|$(nt_calls)"
+# A budget ask names the counts at the landing; the sum is its kind, its task and the raise it proposes.
+nb_over() {  # <root> <check line> -> the landing's overrun asks for T1, opened as worktree.sh opens them
+  ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/loader.sh" && bionic_need worktree.sh _wt_overruns && _wt_overruns "$2" "$3" T1 past "$4"' \
+      _ "$NT_LIB" "$1" "$(nt_plan "$1")" "$2" ) >/dev/null 2>&1
+  nt_owed "$1" owed_send
+}
+RC4="$(nt_run nt-changed-budget)"
+: > "$NT_CALLS"
+nb_over "$RC4" "overrun: code 1121/1000 · past 10"
+expect_eq "CH4 precondition: the landing past its rule opens budget:code and sends it" "1" "$(nt_calls)"
+nb_over "$RC4" "overrun: code 1125/1000 · past 10"
+expect_eq "CH4.a the counts moved, the raise it proposes (130) the same: not sent again" "1" "$(nt_calls)"
+nb_over "$RC4" "overrun: code 1300/1000 · past 10"
+expect_eq "CH4.b the raise it proposes moved to 300: a new question, sent" "2" "$(nt_calls)"
+expect_contains "CH4.c …naming the new raise" "--to 300" "$(nt_last)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
 section "§UNHEARD: with no channel declared, the commit wall's refusal, decisions put, the tick and the sitrep each print the no-channel line (AC-19.1)"
