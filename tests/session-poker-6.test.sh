@@ -997,6 +997,7 @@ section "§FREE: an approval, a ruling, an order and a finding's move each take 
 # fails-when: a free verb refuses, or picks its answer, for want of a message; it prints no way back, or prose; the
 # printed command, run as printed, leaves the state moved; a ruling that grants a raise raises it with no prompt.
 FR="$(make_repo free)"; git -C "$FR" commit -q --allow-empty -m i; FRP="$(s34_plan "$FR" 4)"; FRL="$(run_log "$FRP")"
+sed 's/^parallel-budget: .*/&\noverrun-code: 3000/' "$FRP" > "$FRP.t"; mv "$FRP.t" "$FRP"
 sed -e 's/| T1, T2 | 30/| T1, T2, approval:web | 30/' "$FRP" > "$FRP.t"; mv "$FRP.t" "$FRP"
 FR_R="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 fr_n() { /usr/bin/grep -c -- "$1" "$FRL" || :; }
@@ -1012,9 +1013,9 @@ poke "$FR" decisions put D1 'the room' --holds none --options 2; poke "$FR" deci
 FR_D="$RC|$(fr_n '|d=D1|verb=ruled|')|$(fr_open decide:D1)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ruled: D1 · option 2')"; fr_back
 expect_eq "FREE-2 decisions rule D1 --option 2 rules it (exit 0), closing its question; its way back puts D1 again, open" \
   "0|1|0|1|0|1|2" "$FR_D|$?|$(fr_open decide:D1)|$(fr_n '|d=D1|verb=put|')"
-poke "$FR" decisions put D2 'the cap' --holds none --options 2 --grants 1=raise:fix-cap:6; poke "$FR" decisions rule D2 --option 1
+poke "$FR" decisions put D2 'the budget' --holds none --options 2 --grants 1=raise:overrun-code:6; poke "$FR" decisions rule D2 --option 1
 expect_eq "FREE-3 a ruling whose option grants a raise raises nothing (exit 0) and prints the raise command, which asks" \
-  "0|0|1" "$RC|$(fr_n '|ev=raise|')|$(printf '%s' "$OUT" | /usr/bin/grep -c 'session-poker.sh approve raise fix-cap --to 6 --adds 0')"
+  "0|0|1" "$RC|$(fr_n '|ev=raise|')|$(printf '%s' "$OUT" | /usr/bin/grep -c 'session-poker.sh approve raise overrun-code --to 6 --adds 0')"
 poke "$FR" order 'hold the suites'; FR_O="$RC|$(bash "$FR_R" "$FRP" order | /usr/bin/grep -c 'order=given')"; fr_back
 expect_eq "FREE-4 order records its words (exit 0) with no message read; its way back lifts it" \
   "0|1|0|1" "$FR_O|$?|$(bash "$FR_R" "$FRP" order | /usr/bin/grep -c 'order=none')"

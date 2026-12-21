@@ -278,8 +278,7 @@ expect_eq "R-9 …and that way back approves the plan as it stands (exit 0): the
 
 section "§ALLOWANCE: allowances the plan never stated are added by the edit and the amendment, which names them, and the release check reads them (AC-20.3)"
 # fails-when: the release check reads the allowance from the first approval only; adding it needs an edit of a file
-# other than the plan; the amendment does not name what it added; the fix cap, which the raise verb moves though the
-# plan states none, is moved by an amendment too.
+# other than the plan; the amendment does not name what it added.
 RA="$(pa_repo allowance)"
 PA="$RA/$PA_REL"
 pa_plan "$PA" "" '| T1 | 4 | build | the row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' ''
@@ -290,11 +289,7 @@ HERE="$BIONIC_SCRIPTS_DIR/tests/lib"
 pa_starts() { BIONIC_CHECK_PROJECT="$RA" approved_text | /usr/bin/grep -cxF 'starts-raise: tick 484'; }
 pa_files() { ( cd "$RA" && find . -path ./.git -prune -o -path ./.bionic/tmp -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do cksum "$f"; done ); }
 expect_eq "A-0 setup: the release check reads the approved text" "1" "$(BIONIC_CHECK_PROJECT="$RA" approved_text | /usr/bin/grep -c '^| T1 ')"
-pa_in "$PA" awk '{ print } /^working-branch: / { print "fix-cap: 9" }'
-pa_show "$RA" "$PA_EARLY"
-expect_eq "A-1 a fix-cap: line the plan never stated is refused (exit 1), naming the raise verb, which moves the cap" "1|1" \
-  "$RC|$(pa_out "approve raise fix-cap --to <n> --adds <minutes>\. Nothing was asked")"
-pa_in "$PA" awk '!/^fix-cap: 9$/ { print } /^working-branch: / { print "starts-raise: tick 484"; print "overrun-tools: 500" }'
+pa_in "$PA" awk '{ print } /^working-branch: / { print "starts-raise: tick 484"; print "overrun-tools: 500" }'
 RA_FILES="$(pa_files | /usr/bin/grep -v 'wave-01-fixture.plan.md$')"
 expect_eq "A-2 CONTROL the line added by the edit alone is not read" "0" "$(pa_starts)"
 pa_amend "$RA"
@@ -321,8 +316,8 @@ section "§ONE-LIST: which allowances move only by the raise verb is one functio
 PO_T="$TMPROOT/plant"; mkdir -p "$PO_T/payload"; cp -R "$BIONIC_HOOKS_DIR" "$PO_T/hooks"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$PO_T/payload/scripts"
 cp -R "$BIONIC_SCRIPTS_DIR/payload/.claude-plugin" "$PO_T/payload/.claude-plugin" 2>/dev/null
 PO_PR="$PO_T/payload/scripts/lib/plan-read.sh"
-pa_in "$PO_PR" sed 's/^  for n in fix-cap size-room overrun-/  for n in fix-cap size-room extra-cap overrun-/'
-expect_eq "OL-0 setup: the plant reaches the one function's list" "1" "$(/usr/bin/grep -c '^  for n in fix-cap size-room extra-cap overrun-' "$PO_PR")"
+pa_in "$PO_PR" sed 's/^  for n in size-room overrun-/  for n in size-room extra-cap overrun-/'
+expect_eq "OL-0 setup: the plant reaches the one function's list" "1" "$(/usr/bin/grep -c '^  for n in size-room extra-cap overrun-' "$PO_PR")"
 RP="$(pa_repo onelist)"
 PP="$RP/$PA_REL"
 pa_plan "$PP" $'extra-cap: 5\noverrun-code: 100\n' '| T1 | 4 | build | the row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' ''

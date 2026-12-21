@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-COUNT, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ITEM, §PARTS,
+# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ITEM, §PARTS,
 # §START, §GREW, §LIMITS-FIRST, §CLOSER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
@@ -310,24 +310,24 @@ section "§RECOMMEND: a decision put with its recommended option asks it first, 
 # fails-when: the recommended option is not the ask's first answer; the option performs one grant of several, or none;
 # the ruling raises with no prompt; a recommendation no option is is written.
 RR="$(make_repo recommend)"; PR="$(s34_plan "$RR" 4)"; LR="$(run_log "$PR")"
-sed -e 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' -e 's/^parallel-budget: .*/&\noverrun-tests: 3000/' "$PR" > "$PR.t"; mv "$PR.t" "$PR"
+sed -e 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' -e 's/^parallel-budget: .*/&\noverrun-tests: 3000\noverrun-code: 3000/' "$PR" > "$PR.t"; mv "$PR.t" "$PR"
 rc_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RR" decisions put "$1" 'the budgets' --holds none --options 2 "${@:2}"; }
 OWED_ROOT="$RR" OWED_PLAN="$PR" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "raise tests to 4000;raise tests to <n>" --proposes budget:tests "budget: tests of T2" q' _ "$SP_SCR/lib"
-rc_put D1 --recommends 2 --grants 2=raise:overrun-tests:5,000 --grants 2=raise:fix-cap:6
+rc_put D1 --recommends 2 --grants 2=raise:overrun-tests:5,000 --grants 2=raise:overrun-code:6
 expect_eq "REC-1 the ask states the recommended option first, then the other, yes and 1 in the name budget:tests left them" \
   "0|2;D1: 1;D1: yes" "$RC|$(sp_answers decide:D1 "$PR" "$RR")"
-expect_eq "REC-1b …and the put records each grant" "1" "$(grep -c '|d=D1|verb=put|.*|grants=2=raise:overrun-tests:5,000;2=raise:fix-cap:6|' "$LR")"
+expect_eq "REC-1b …and the put records each grant" "1" "$(grep -c '|d=D1|verb=put|.*|grants=2=raise:overrun-tests:5,000;2=raise:overrun-code:6|' "$LR")"
 poke "$RR" decisions rule D1 --option 2
 expect_eq "REC-2 option 2 rules D1 and raises nothing, the budget's ask still open" \
   "0|1|0|1" "$RC|$(grep -c '|d=D1|verb=ruled|said=2|' "$LR")|$(grep -c '|ev=raise|' "$LR")|$(bash "$SP_SCR/reader.sh" "$PR" asks | grep -c 'key=budget:tests|')"
 expect_contains "REC-2b …and names each raise's command (REC-2 read the same output)" "session-poker.sh approve raise overrun-tests --to 5000 --adds 0" "$OUT"
-rc_put D2 --recommends 1 --grants 1=raise:fix-cap:8 --grants 1=size-room:22,000
+rc_put D2 --recommends 1 --grants 1=raise:overrun-code:8 --grants 1=size-room:22,000
 poke "$RR" decisions rule D2 --option 1
 expect_eq "REC-3 one option performs both grants: the approval written, the raise named" "0|1|1" \
-  "$RC|$(outg -c 'approve raise fix-cap --to 8 --adds 0')|$(grep -c '|ev=approval|key=size-room|.*|via=D2|' "$LR")"
+  "$RC|$(outg -c 'approve raise overrun-code --to 8 --adds 0')|$(grep -c '|ev=approval|key=size-room|.*|via=D2|' "$LR")"
 rc_put D3 --grants 1=size-room:22,000
 expect_eq "REC-4 a decision put with no recommendation states no yes, its 1 named while the budget's ask stating 1 stays open" "0|D3: 1;2" "$RC|$(sp_answers decide:D3 "$PR" "$RR")"
-for g in '--recommends 3' '--recommends x' '--grants 1=raise:overrun-tools:5' '--grants 1=raise:fix-cap:many'; do
+for g in '--recommends 3' '--recommends x' '--grants 1=raise:overrun-tools:5' '--grants 1=raise:overrun-code:many' '--grants 1=raise:fix-cap:6'; do
   RC_SUM="$(cksum < "$LR")"; rc_put D4 $g
   expect_eq "REC-5 a recommendation no option is, or a raise of no allowance or number ($g), is refused, the log unchanged" "1|$RC_SUM" "$RC|$(cksum < "$LR")"
 done
@@ -822,10 +822,9 @@ expect_eq "OWED-2 a born row (CAP-3d's T8) ends on the same line, its title with
 ta_add "$RCP" T11 7 doc "${CP_T31}. Over the cap." bionic:implementor 'T5' 30 REQ-1 '—'
 expect_eq "OWED-3 a refused task-add says nothing is owed" "1|0" "$RC|$(outg -c 'owed:')"
 unbound
-section "§FIX-COUNT: a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts, and task-add says which count it applied; a fix whose section follows a fix that itself follows one is a second return, which the orchestrator's call admits once the second opinion is asked"
-# fails-when: a third row inside the policy is refused at fix-cap: 2; a promoted or a carried row lands uncounted; a
-# third counted row lands; the refusal names neither the counted and exempt figures nor its exit; the line task-add
-# prints names the wrong count, or none.
+section "§FIX-BORN: review-born rows register by their finding however many there are, each born event carrying its rating, the carried record and a promotion; a fix whose section follows a fix that itself follows one is a second return, which the orchestrator's call admits once the second opinion is asked"
+# fails-when: a row past the count a 2.13.0 plan's fix-cap: 2 states is refused; a promoted or a carried row's born event
+# loses its marker; task-add's line names a count.
 bound 180
 REX="$(made_repo exempt)"
 PEX="$(s34_plan "$REX" 4)"; EX_H="$(git -C "$REX" rev-parse HEAD)"
@@ -852,80 +851,31 @@ expect_eq "EX-0 precondition: the plan reads fix-cap: 2 and no fix-policy: (the 
 
 ex_add T6 lib/e6.sh 'review S2 on'
 expect_eq "EX-1 the first row born review S2 on lands (exit 0)" "0" "$RC"
-expect_contains "EX-1b …and says it was exempt under the policy (AC-1.3)" " · exempt under fix-policy: S1,S2-on" "$(ex_born_line)"
 ex_add T7 lib/e7.sh 'review S2 on'
 expect_eq "EX-2 the second lands (exit 0)" "0" "$RC"
 ex_add T8 lib/e8.sh 'review S2 on'
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
-expect_eq "EX-3 the third born review S2 on row lands at fix-cap: 2 (exit 0): inside fix-policy: it is exempt (AC-1.1)" "0" "$RC"
+expect_eq "EX-3 the third born review S2 on row lands, the plan stating fix-cap: 2 (exit 0)" "0" "$RC"
 EX_LINE="$(ex_born_line)"
-expect_contains "EX-3b …its line ends exempt under fix-policy: S1,S2-on (AC-1.3)" " · exempt under fix-policy: S1,S2-on" "$EX_LINE"
-expect_absent "EX-3c …and names no count of the cap for an exempt row (AC-1.3)" "of cap" "$EX_LINE"
+expect_contains "EX-3b …its line says it is review-born and owed a line in the disposition" "T8 is review-born (review S2 on); say so in the review findings disposition." "$EX_LINE"
+expect_absent "EX-3c …and names no count (AC-17.1)" "count" "$EX_LINE"
 expect_eq "EX-3d …its born event carries the plain rating" "born: review S2 on" "$(ex_mark T8)"
-
 ex_add T9 lib/c1.sh "$EX_CARRIED#1"
-expect_eq "EX-4 a finding carried from another plan's record lands, counted (exit 0)" "0" "$RC"
-expect_contains "EX-4b …its line ends counted 1 of 2 (AC-1.3)" " · counted 1 of 2" "$(ex_born_line)"
+expect_eq "EX-4 a finding carried from another plan's record lands (exit 0)" "0" "$RC"
 expect_eq "EX-4c …its born event names the carried record" "born: review S2 on of=$EX_CARRIED#1" "$(ex_mark T9)"
 ex_add T10 lib/p1.sh "$EX_OWN#1"
-expect_eq "EX-5 a finding rated S3 on that the person moved to fix lands, counted (exit 0)" "0" "$RC"
-expect_contains "EX-5b …its line ends counted 2 of 2 (AC-1.3)" " · counted 2 of 2" "$(ex_born_line)"
+expect_eq "EX-5 a finding rated S3 on that the person moved to fix lands (exit 0)" "0" "$RC"
 expect_eq "EX-5c …its born event says it was promoted" "born: review S3 on of=$EX_OWN#1 promoted" "$(ex_mark T10)"
 ex_add T11 lib/p2.sh "$EX_OWN#2"
-expect_eq "EX-6 a third counted row, promoted from S3 on, is refused at fix-cap: 2 (exit 1) (AC-1.2)" "1" "$RC"
-expect_contains "EX-6b …the refusal names the counted and exempt figures and its exit" \
-  "task-add refused — rows born of a review or of the orchestrator's own call: 2 of cap 2 are counted (3 exempt under fix-policy: S1,S2-on); T11 stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=3 at the card." "$OUT"
-expect_eq "EX-6c …and the plan is unchanged across it" "$(cat "$TMPROOT/s42-before")" "$(cat "$PEX")"
-ex_add T11 lib/e11.sh 'review S1 off'
-expect_eq "EX-7 control: with the cap full, a row born review S1 off still lands (exit 0): S1 is inside the policy at either reach" "0" "$RC"
-expect_contains "EX-7b …exempt" " · exempt under fix-policy: S1,S2-on" "$(ex_born_line)"
+expect_eq "EX-6 a sixth review-born row, promoted from S3 on, lands too (exit 0) (AC-17.1)" "0|born: review S3 on of=$EX_OWN#2 promoted" "$RC|$(ex_mark T11)"
 xr_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
-xr_raises() { xr_log | /usr/bin/grep '|ev=raise|' | sed 's/|at=.*$//' || :; }
-xr_asks() { xr_log | /usr/bin/grep -c '|ev=ask|' || :; }
 xr_born_n() { xr_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
 xr_unborn_n() { xr_log | /usr/bin/grep -c "|ev=unborn|row=$1|" || :; }
-xr_why() {  # <id> <born> <why> -> OUT, RC: the add again, with its reason, the row's lines pasted as a short row's refusal prints them
-  poke "$REX" task-add "$1" --born "$2" --why "$3"
-  [ "$RC" = 1 ] && [ "${OUT/ is short /}" != "$OUT" ] || return 0
-  ta_put "$(sed -n 's/^plan=//p' "$(marker_of "$REX")")" "$(outg '^| T')"; poke "$REX" task-add "$1" --born "$2" --why "$3"
-}
-XR_WHY="the cap is full and this finding is owed a fix before the release"
-xr_own() { TA_PASTE=1 ta_add "$REX" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 lib/e6.sh --born own; }
-xr_set() { awk -v v="$1" '/^fix-cap-raiser: / { next } { print } /^fix-cap: / && v != "" { print "fix-cap-raiser: " v }' "$PEX" > "$PEX.n" && mv "$PEX.n" "$PEX"; }
 xr_card() {
   awk '/^## (SDLC State|Tasks)/ && !g { print "## Goal\n\nA fixture goal.\n"; g = 1 } { print }' "$PEX" > "${PEX%.plan.md}.card.plan.md"
-  bash "$SP_SCR/card.sh" step0 "${PEX%.plan.md}.card.plan.md" 2>&1 | /usr/bin/grep "${1:-fix-cap-raiser}" || :
+  bash "$SP_SCR/card.sh" step0 "${PEX%.plan.md}.card.plan.md" 2>&1 | /usr/bin/grep "$1" || :
 }
-xr_own T12
-expect_eq "XR-1 with fix-cap-raiser: person, a row born own past the cap is refused as ever (exit 1), no raise written" "1|" "$RC|$(xr_raises)"
-expect_contains "XR-1b …naming the count and the person's raise" "born: own is past fix-cap: 2 of cap 2 rows are counted" "$OUT"
-xr_set ""
-expect_contains "XR-2 the card draws the raiser as the orchestrator when the plan sets none" "orchestrator" "$(xr_card)"
-expect_contains "XR-2s …and the permission screen, off when the config sets none" "screen        off  (off unless permission-screen: on stands in .bionic/config.yaml)" "$(xr_card 'screen ')"
-ex_add T13 lib/p2.sh "$EX_OWN#2"
-expect_eq "XR-3a AC-16.1 a raise of the cap with no --why is refused (exit 1), and no raise and no born event is written" "1||0" "$RC|$(xr_raises)|$(xr_born_n T13)"
-expect_contains "XR-3a2 …the refusal names the raise and the --why that gives its reason" "a raise of fix-cap says why: task-add T13 --born" "$OUT"
-expect_contains "XR-3a3 …and says the row stands unborn" "T13 stands in the plan unborn" "$OUT"
-xr_why T13 "$EX_OWN#2" "$XR_WHY"
-expect_eq "XR-3 AC-16.1 with no fix-cap-raiser: line, a row born of a review finding past the cap lands with its --why (exit 0), the cap raised once, the reason on the raise's event, no ask opened" \
-  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|why=$XR_WHY|adds=30|0" "$RC|$(xr_raises)|$(xr_asks)"
-expect_contains "XR-3b …its line says the count and the raise" " · counted 3 of 3" "$(ex_born_line)"
-xr_own T14
-expect_eq "XR-4a AC-16.1 a row born own past the cap is refused the same way without its --why (exit 1): the log still holds the one raise, and no born event for T14" \
-  "1|1|0" "$RC|$(xr_raises | /usr/bin/grep -c .)|$(xr_born_n T14)"
-xr_why T14 own "$XR_WHY"
-expect_eq "XR-4 a row born own past the cap lands the same way with its --why (exit 0), the cap raised again from where it stood, each raise holding its reason" \
-  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|why=$XR_WHY|adds=30
-run/v1|ev=raise|allowance=fix-cap|from=3|to=4|by=orchestrator|row=T14|why=$XR_WHY|adds=30|0" "$RC|$(xr_raises)|$(xr_asks)"
-xr_set person
-ex_add T15 lib/p3.sh "$EX_OWN#3"
-expect_eq "XR-5 with fix-cap-raiser: person again, a review-born row past the cap is refused (exit 1) and raises nothing more" "1|2" "$RC|$(xr_raises | /usr/bin/grep -c .)"
-expect_contains "XR-5b …naming the count against the cap the last raise left" "4 of cap 4 are counted" "$OUT"
-expect_contains "XR-5c …and the card draws the person" "person" "$(xr_card)"
-xr_set anyone
-ex_add T15 lib/p3.sh "$EX_OWN#3"
-xr_why T15 "$EX_OWN#3" "$XR_WHY"
-expect_eq "XR-6 any other value reads as the orchestrator: the row lands with its --why (exit 0), the cap raised from 4 to 5" "0|1" "$RC|$(xr_raises | /usr/bin/grep -c "from=4|to=5|by=orchestrator|row=T15|why=$XR_WHY|adds=30\$")"
+expect_contains "XR-2s the card draws the permission screen off when the config sets none" "screen        off  (off unless permission-screen: on stands in .bionic/config.yaml)" "$(xr_card 'screen ')"
 RT_N="$(xr_born_n T6)"
 ex_add T6 lib/e6.sh 'review S2 on'
 expect_eq "RT-1 AC-22.1 task-add on a row already registered is refused (exit 1) and the log still holds its one born line, and no unborn event" "1|1|1|0" "$RT_N|$RC|$(xr_born_n T6)|$(xr_unborn_n T6)"
@@ -994,7 +944,7 @@ ex_add T30 lib/shared.sh 'review S2 on'
 op_reply '{\"ok\": true}'
 fc_call T30
 expect_eq "FC-5d AC-14.3 a call on a second return whose section states no remedy is refused (exit 1): nothing born, no opinion asked" "1|0|0" "$RC|$(fc_born T30)|$(op_count)"
-expect_eq "FC-6 a regression birth takes --why and --call as any birth, and --ruled not at all: T6 born already (exit 1), the flag its usage error (exit 2)" "112" \
+expect_eq "FC-6 a regression birth takes --call as any birth, and --why, a drop's reason, and --ruled not at all: each flag it does not take its usage error (exit 2), T6 born already (exit 1)" "212" \
   "$(for f in '--why x' '--call x --cause y --belongs z' --ruled; do poke "$REX" task-add T6 $f --born regression:a; printf %s "$RC"; done)"
 unbound
 

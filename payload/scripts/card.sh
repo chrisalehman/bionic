@@ -937,9 +937,6 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
     "$([ -n "$lvl" ] && printf '%s' "$REVIEW_CADENCE_DEFAULT")"
   _card_review_field fix-policy "$(plan_frontmatter_get "$CARD_CFG" fix-policy)" \
     "$([ -n "$lvl" ] && printf '%s' "$FIX_POLICY_DEFAULT")"
-  _card_review_field fix-cap "$(plan_frontmatter_get "$CARD_CFG" fix-cap)" "$(fix_cap_default "$lvl" 2>/dev/null)"
-  v="$(plan_frontmatter_get "$CARD_CFG" fix-cap-raiser)"; [ "$v" = person ] || v=orchestrator
-  _card_review_field fix-cap-raiser "$v" orchestrator "default"
   rec="$(plan_frontmatter_get "$CARD_CFG" scale-recommendation)"
   _card_cfg_row 4 scale "${scale:-unknown} — ${rec:-(no recommendation recorded)}" 16
   _card_cfg_row 4 name "$(_card_stem "$CARD_CFG")" 16
@@ -1298,10 +1295,9 @@ _card_step2_explain() {  # <D-id or number>
 
 # `$1` is the citation printed; `$2` the path as given, which the plan readers resolve.
 _card_step3() {  # <citation path> <artifact path as given>
-  local fcast cap
+  local fcast
   if fcast="$(plan_forecast_faults "$2")"; then printf 'card.sh: step3 refused — %s\n' "$fcast" >&2; exit 2; fi
   fcast="$(units_fix_forecast "$2")"
-  cap="$(units_fix_cap "$2")" || cap="not declared"
   # The chain, read by the refusal before this, gives its edges to the depends column.
   _card_edge_depends "$2"
   printf 'Step 3 · Plan\n\n'
@@ -1312,8 +1308,8 @@ _card_step3() {  # <citation path> <artifact path as given>
   printf '\n'
   _card_chain_block "$2"
   _card_size "$2"
-  printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n    fix rows: forecast %s · cap %s\n' \
-    "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")" "$fcast" "$cap"
+  printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n    fix rows: forecast %s\n' \
+    "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")" "$fcast"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
   printf '\n'; _card_q 3

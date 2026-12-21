@@ -321,16 +321,34 @@ expect_eq "CL-3 no rows are a ceiling of 1" "1" "$(cl_ceiling '')"
 expect_eq "CL-3b one row is a ceiling of 1" "1" "$(cl_ceiling 'R1	a')"
 expect_eq "CL-3c three rows are a ceiling of 3, each line counted whatever it holds" "3" "$(cl_ceiling $'R1\ta\n\nR3\tb c')"
 
-section "§PAGES-STOP: the decision page, the review step's page and the severity page tell the orchestrator no stop at the cap or at a count of fixes"
-# fails-when: a page says a count of fixes stops the run. What a raise carries is the decision page's alone, held by
-# scale-profile.test.sh §WHOSE-CALL.
+section "§PAGES-STOP: the decision page, the review step's page and the severity page tell the orchestrator no stop at the cap or at a count of fixes, and no code counts fixes against a cap"
+# fails-when: a page says a count of fixes stops the run, or names the cap (PG-1b..PG-1d); a line of the code names the
+# cap on fixes or counts fixes against one, so a fix can be refused, or a raise written, for a count (PG-3). What a
+# raise carries is the decision page's alone, held by scale-profile.test.sh §WHOSE-CALL.
 PG_ROOT="${BIONIC_HOOKS_DIR}/.."
 for pg in skills/decision/SKILL.md skills/canonical-sdlc/steps/6.md payload/context/severity.md; do
   PG_TEXT="$(cat "$PG_ROOT/$pg")"
   expect_contains "PG-1 $pg reads, and names the section that says whose call a fix is" "Whose call it is" "$PG_TEXT"
   expect_absent "PG-1b $pg does not say a count of fixes stops the run" "stop the run" "$PG_TEXT"
   expect_absent "PG-1c $pg does not say three fixes on one component stop anything" "Three fixes on one component" "$PG_TEXT"
+  expect_absent "PG-1d $pg names no cap on fixes" "fix-cap" "$PG_TEXT"
 done
+# The one line of the code that may name the cap is the raise reader's default: a raise an older run's log holds with a
+# row and no allowance reads as the cap's, so that log folds.
+pg_cap_lines() {  # <root> -> each line under its hooks and payload/scripts naming the cap on fixes or a count against it
+  ( cd "$1" && /usr/bin/grep -rnE 'fix-cap|fix_cap|units_born_counted|LINE_CAP_COUNTS| of cap ' hooks payload/scripts 2>/dev/null || true )
+}
+PG_CODE="$(pg_cap_lines "$PG_ROOT")"
+expect_eq "PG-3a precondition: the search reads the code: it finds the raise reader's default" "1" \
+  "$(printf '%s\n' "$PG_CODE" | /usr/bin/grep -c 'function raise_of(')"
+expect_eq "PG-3 AC-16.3 AC-17.1 no other line of the code names the cap on fixes or counts fixes against it" "" \
+  "$(printf '%s\n' "$PG_CODE" | /usr/bin/grep -v 'function raise_of(' || true)"
+PG_PLANT="$TMPROOT/pg-plant"; mkdir -p "$PG_PLANT/hooks/poker" "$PG_PLANT/payload/scripts/lib"
+cp "$PG_ROOT/payload/scripts/lib/plan-read.sh" "$PG_PLANT/payload/scripts/lib/plan-read.sh"
+{ cat "$PG_ROOT/hooks/poker/plan.sh"; printf '%s\n' '    die "task-add refused — 2 of cap 2 are counted; the person raises the cap: set fix-cap=3 at the card."'; } > "$PG_PLANT/hooks/poker/plan.sh"
+PG_PLANTED="$(pg_cap_lines "$PG_PLANT")"
+expect_eq "PG-3b with a cap refusal planted in a copy of task-add, the same search finds the raise reader's default and names the plant" "1|1" \
+  "$(printf '%s\n' "$PG_PLANTED" | /usr/bin/grep -c 'function raise_of(')|$(printf '%s\n' "$PG_PLANTED" | /usr/bin/grep -v 'function raise_of(' | /usr/bin/grep -c 'set fix-cap=3')"
 bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
 expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
 
