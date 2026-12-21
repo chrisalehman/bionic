@@ -112,10 +112,11 @@ co_hold() {  # <what holds the merge, in a few words> <the printed line> -> alwa
   r="$(OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_list 2>/dev/null \
     | awk -F'\t' '$1 == "hold:merge" { print $4; exit }')"
   if [ -n "$r" ]; then
-    [ "$r" = "$(printf '%s' "$2" | tr '|\t\r\n' '    ')" ] && return 0
+    [ "$r" != "$(printf '%s' "$2" | tr '|\t\r\n' '    ')" ] || { OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_said hold:merge || :; return 0; }
     OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_close hold:merge "close-out refused again" >/dev/null 2>&1
   fi
   OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_open --answers - hold:merge "merge held: $1" "$2" >/dev/null 2>&1
+  OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_said hold:merge || :
   return 0
 }
 # co_delivered_now -> 0 when the log holds the delivery, read past the fold (co_hold's callers exit after).

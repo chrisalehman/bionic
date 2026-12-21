@@ -126,11 +126,13 @@ waive_owed_findings() {  # [<readings, review_readings' answer read before the w
   return 0
 }
 
-# proof_owed <open|close|answer> <key> <title, closer or answer> [<reply or event>] -> always 0, prints nothing: the
+# proof_owed <open|close|answer|said> <key> <title, closer or answer> [<reply or event>] -> 0, prints nothing: the
 # item moved on the register of PV_PLAN's run, whichever session runs the verb. `open` takes owed_open's operands.
+# `said <key>` prints owed_said's line and returns its code: 1 with nothing printed when the key is not open there.
 proof_owed() {
   declare -F owed_open >/dev/null 2>&1 || return 0
   case "$1" in
+    said)   OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_said "$2"; return ;;
     open)   shift; OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$@" >/dev/null 2>&1 ;;
     close)  OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$2" "$3" >/dev/null 2>&1 ;;
     answer) declare -F owed_answer >/dev/null 2>&1 && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_answer "$2" "$3" "${4:-}" >/dev/null 2>&1 ;;
@@ -343,11 +345,11 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   }
   # An approval answers an ask the person was put: a copy's is opened here, to be asked; any other's by what asks it.
   approve_unasked() {
-    local by="a row that waits on it, or release-approval,"
+    local said by="a row that waits on it, or release-approval,"
     case "$AP_NAME" in plan) by="card.sh step3 or plan-amend" ;; step?) by="card.sh $AP_NAME" ;; copy:*)
       proof_owed open --answers "$(owed_approval_answers "$AP_NAME")" "$AP_RK" "approval: $AP_NAME" "Keep $AP_NAME, a copy the copies check found?" asked
-      [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — no ask of $AP_RK could be opened in the run's log of $PV_PLAN; nothing is recorded. Fix: make the record directory beside the plan writable, then run again."; exit 2; }
-      say "approve — asked: nothing is recorded, and the ask $AP_RK is open. Ask the person: $OWED_PROMPT On their yes, run the same command again."; exit 0 ;;
+      said="$(proof_owed said "$AP_RK")" || { die "REFUSED — no ask of $AP_RK could be opened in the run's log of $PV_PLAN; nothing is recorded. Fix: make the record directory beside the plan writable, then run again."; exit 2; }
+      say "approve — asked: nothing is recorded. $said On their yes, run the same command again."; exit 0 ;;
     esac
     die "REFUSED — no ask of $AP_RK is open, so the approval answers no ask; nothing was appended. Fix: $by opens it, and the person answers it."; exit 1
   }

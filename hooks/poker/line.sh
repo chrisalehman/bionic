@@ -584,11 +584,12 @@ poker_verb_reviews_part() {
 # Its host calls are host_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
-  local key cause
+  local key cause said
   key="$(line_ask_key pr "$1")"
   cause="$(printf '%s' "$4" | tr '\n\r\t|' '    ' | sed 's/  */ /g; s/^ //; s/ $//')"
   proof_owed open --answers - "$key" "release: the pull request" "release of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
-  die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh release $RL_VER"
+  said="$(proof_owed said "$key")" || said=""
+  die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded.${said:+ $said} Run again once it is mended: bash $HOOK_DIR/session-poker.sh release $RL_VER"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
 publish_push() {

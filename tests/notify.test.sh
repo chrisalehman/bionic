@@ -490,6 +490,9 @@ cw_world() {
 }
 cw_commit() {
   cw_world "$@"
+  cw_fire "$1"
+}
+cw_fire() {
   CW_ERR="$(jq -nc --arg s "$SID" --arg c "$1" \
       '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:"git commit -m x"},tool_use_id:"toolu_nt_ask"}' \
     | ( cd "$1" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" bash "$CW_HOOK" 2>&1 >/dev/null ))"
@@ -625,6 +628,51 @@ expect_eq "AK-10b once T2 lands the waiver waits on the person" "user" "$(nt_owe
 nt_owed "$RFX" owed_send
 expect_eq "AK-10c …and the turn end sends it" "1" "$(nt_calls)"
 expect_contains "AK-10d …carrying its prompt" "fix it, or waive structure" "$(nt_last)"
+
+section "§REFUSAL-ASKS: a refusal that opened a question names it and the reply it expects, and one that opened none names none (AC-9.1, AC-9.2)"
+# Each wall's refusal is read twice on one fixture: the store writable, then the run's log made a link, which the store
+# refuses to write. The line comes from the register, so the second refusal names no question and the register holds none.
+ra_link() { local l; l="$(run_address "$1")" && mkdir -p "${l%/*}" && { [ -e "$l" ] || : > "$l"; } && mv "$l" "$l.real" && ln -s "$l.real" "$l"; }
+ra_asks() { local l; l="$(run_address "$1")"; [ -f "$l.real" ] && printf '%s' "$(/usr/bin/grep -c '|ev=ask|' "$l.real")" || printf 'no-link'; }
+ra_open() { nt_owed "$1" owed_list | cut -f1 | paste -sd, -; }
+ra_commit() {  # <name> [link] -> RRA, CW_RC, CW_ERR: a commit whose newest structure review failed
+  RRA="$(mk_repo "$1")"; H_EG6="$(git -C "$RRA" rev-parse HEAD)"
+  cw_world "$RRA" "$(eg6_plan 6 wave "$(eg6_reading "$H_EG6" evidence pass)
+$(eg6_reading "$H_EG6" structure fail record/w27/structure-new.md)")"
+  [ -z "${2:-}" ] || ra_link "$EG6_PAGE"
+  cw_fire "$RRA"
+}
+H_SAVE="$H_EG6"
+ra_commit nt-refusal-commit
+expect_eq "RA1 precondition: the failing review is refused (exit 2) and opens waive:structure" "2|waive:structure" "$CW_RC|$(ra_open "$RRA")"
+expect_contains "RA1a AC-9.1 the commit wall's refusal names the key, the question and its reply" \
+  'Asked the person (waive:structure): commit refused — structure: the newest review is result=fail' "$CW_ERR"
+expect_contains "RA1b …the reply the register holds" 'Reply "waive".' "$CW_ERR"
+expect_absent "RA1c …and the waiver's fix text no longer says it asks" "which asks the person" "$CW_ERR"
+ra_commit nt-refusal-commit-link link
+expect_eq "RA2 AC-9.2 with the store a link, the store refuses an open (1), the same refusal stands (exit 2) and the log holds no ask" "1|2|0" \
+  "$(nt_owed "$RRA" owed_open waive:probe p q >/dev/null; echo $?)|$CW_RC|$(ra_asks "$EG6_PAGE")"
+expect_contains "RA2a …still names the failing question" "- structure: the newest review is result=fail" "$CW_ERR"
+expect_absent "RA2b …and names no question put to the person" "Asked the person" "$CW_ERR"
+H_EG6="$H_SAVE"
+RRD="$(nk_world nt-refusal-dispatch)"; poke_bind "$RRD"
+NK_PAYLOAD="$(jq -c --arg c "$RRD" '.cwd = $c | .tool_input |= (.description = "T4" | .prompt = "do T4\nRow: T4" | .name = "w99-T4")' <<< "$NK_PAYLOAD")"
+RA_OUT="$(nk_pre "$RRD")"
+expect_contains "RA3 AC-9.1 the dispatch wall's refusal names approve:release, its question and reply" \
+  'Asked the person (approve:release): ' "$RA_OUT"
+expect_contains "RA3a …its reply sentence" 'Reply \"approved\".' "$RA_OUT"
+RRE="$(nk_world nt-refusal-dispatch-link)"; poke_bind "$RRE"; ra_link "$(nt_plan "$RRE")"
+NK_PAYLOAD="$(jq -c --arg c "$RRE" '.cwd = $c' <<< "$NK_PAYLOAD")"
+RA_OUT="$(nk_pre "$RRE")"
+expect_eq "RA4 AC-9.2 with the store a link the dispatch is still refused, names no question, and the log holds no ask" "1|0|0" \
+  "$(printf '%s' "$RA_OUT" | /usr/bin/grep -c 'waits for approval:release')|$(printf '%s' "$RA_OUT" | /usr/bin/grep -c 'Asked the person')|$(ra_asks "$(nt_plan "$RRE")")"
+# An ask an event closes states its closing command; a closed one is not said.
+RRC="$(nt_run nt-refusal-said)"
+nt_owed "$RRC" owed_open --answers - hold:merge "merge held: x" "close-out refused" >/dev/null
+expect_eq "RA5 an ask with no reply states its closing command" \
+  "Asked the person (hold:merge): close-out refused Close it: asks close hold:merge --why '<reason>'." "$(nt_owed "$RRC" owed_said hold:merge)"
+nt_owed "$RRC" owed_close hold:merge test >/dev/null
+nt_owed "$RRC" owed_said hold:merge; expect_eq "RA5a …and once closed, prints nothing and fails" "1|" "$?|$(nt_owed "$RRC" owed_said hold:merge)"
 
 section "§QUIET: progress never sends — a landing, a dispatch, a quiet tick (AC-2.4)"
 RQ="$(nt_world nt-quiet)"
