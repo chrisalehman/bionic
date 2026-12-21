@@ -233,6 +233,42 @@ expect_contains "…open=1 counts only the unacked row" "open=1" "$OUT"
 expect_contains "…total=2 still counts both" "total=2" "$OUT"
 expect_absent   "…and the acked overdue row raises nothing" "decision=NOTIFY" "$OUT"
 
+# `extend --to` gives the new expected time, measured from the extension: the watch reads the appended row's duration.
+R3X="$(make_repo s3-extend)"; new_roster "$R3X"
+sp_plan_at_step "$R3X" 4 >/dev/null
+add_row "$R3X" name=w1 deliverable="$R3X/absent-w1.md" duration="60 minutes" launched_at="$(iso_ago 4200)"
+S3X_PLAN="$(find "$R3X/.bionic/docs/plans" -name '*.plan.md' | head -1)"
+S3X_SUM="$(shasum "$S3X_PLAN" | cut -d' ' -f1)"
+poke "$R3X" tick
+expect_contains "x1 a row 70 minutes into a 60-minute duration is late: NOTIFY naming it" "decision=NOTIFY|total=1|open=1|rows=w1|" "$OUT"
+poke "$R3X" extend w1 "waited on the slow-test lock" --to 120m
+expect_eq "x2 extend with --to is accepted (exit 0)" "0" "$RC"
+S3X_ROW="$(grep -F '|name=w1|' "$(roster_of "$R3X")" | tail -1)"
+expect_eq "x3 …and the appended row carries the new expected time" "120m" "$(printf '%s\n' "$S3X_ROW" | sed -n 's/.*|duration=\([^|]*\)|.*/\1/p')"
+expect_contains "x4 …and the reason" "extended=" "$S3X_ROW"
+poke "$R3X" tick
+expect_contains "x5 the tick after the extension reads the row open and quiet" "decision=QUIET|total=1|open=1" "$OUT"
+expect_absent   "x6 …no longer late at 70 of the old 60 minutes" "decision=NOTIFY" "$OUT"
+S3X_AT="$(printf '%s\n' "$S3X_ROW" | sed -n 's/.*|launched_at=\([^|]*\)|.*/\1/p')"
+expect_regex "x7 the extension's launch is read back before it is moved" '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$' "$S3X_AT"
+sed "s/|launched_at=$S3X_AT|/|launched_at=$(iso_ago 7800)|/" "$(roster_of "$R3X")" > "$TMPROOT/s3x.roster" \
+  && cp "$TMPROOT/s3x.roster" "$(roster_of "$R3X")"
+poke "$R3X" tick
+expect_contains "x8 130 minutes after the extension to 120 the row is late again" "decision=NOTIFY|total=1|open=1|rows=w1|" "$OUT"
+expect_eq "x9 the plan's sum is the same across the extension" "$S3X_SUM" "$(shasum "$S3X_PLAN" | cut -d' ' -f1)"
+
+# The reason is required, with or without the time; a time the watch cannot read is refused too.
+poke "$R3X" extend w1
+expect_eq "x10 extend with no reason is the usage error (exit 2)" "2" "$RC"
+poke "$R3X" extend w1 "" --to 120m
+expect_eq "x11 …and so is an empty reason beside --to" "2" "$RC"
+poke "$R3X" extend w1 "more work" --to "whenever it feels right"
+expect_eq "x12 a time the watch cannot read is the usage error (exit 2)" "2" "$RC"
+poke "$R3X" extend w1 "more work"
+expect_eq "x13 the control: the same reason with no --to is accepted (exit 0)" "0" "$RC"
+expect_eq "x14 …and keeps the row's expected time as it stood" "120m" \
+  "$(grep -F '|name=w1|' "$(roster_of "$R3X")" | tail -1 | sed -n 's/.*|duration=\([^|]*\)|.*/\1/p')"
+
 section "Section 4: refusals propagate from the sweeper's one read"
 
 # A refusal propagated from the sweeper's one read is the tick's own refusal, exit 2 (the exit table's line 2).

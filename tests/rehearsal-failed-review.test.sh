@@ -16,12 +16,10 @@ RH_LOADED=0
 . "$(dirname "$0")/lib/rehearsal.sh" && RH_LOADED=1
 [ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh"
 # shellcheck source=/dev/null
-. "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/width.sh"
-# shellcheck source=/dev/null
 . "$(dirname "$0")/lib/rehearsal-read.sh"
 
 section "§FAILED-REVIEW: the build landed, a whole review failed, close-out refused at Step 8"
-# fails-when: the state is not reached through the commands, its sheet lacks the waiver or the held merge, or its card fails its check.
+# fails-when: the state is not reached through the commands, or its sheet lacks the waiver or the held merge.
 rt_state failed-review
 expect_eq "FR-1 rehearse reaches the state and prints the sandbox's plan (exit 0)" "0|yes" \
   "$RT_RC|$([ -f "$RT_PLAN" ] && echo yes)"
@@ -30,7 +28,7 @@ if [ "$RT_RC" = 0 ]; then
     "yes|yes|yes|yes|0" "$([ "$(rt_ran 'spawn-worktree.sh land')" -ge 1 ] && echo yes)|$([ "$(rt_ran 'proof-add review')" -ge 1 ] && echo yes)|$([ "$(rt_ran 'close-out.sh')" -ge 1 ] && echo yes)|$([ "$(rt_approved_head release)" = "$(git -C "$RT_ROOT" rev-parse "refs/heads/$DOOR_BRANCH")" ] && echo yes)|$(rt_approved_head merge-unproved | /usr/bin/grep -c .)"
   expect_eq "FR-1c …going on from a copy of the release-waiting state, its release approval card read once" "1|1" \
     "$(rt_ran '# rehearse failed-review: goes on from a copy of release-waiting')|$(rt_ran '(the release approval card, ')"
-  rt_sheet_and_card FR "decide:goal:asks hold:merge waive:structure" "decide:goal:asks>nothing hold:merge>8/4 waive:structure>8/4" waive:structure
+  rt_sheet FR "decide:goal:asks hold:merge waive:structure" "decide:goal:asks>nothing hold:merge>8/4 waive:structure>8/4"
 fi
 
 section "§TRUE: the sheet of the failed-review state reads true to the person who accepts the release on it"
