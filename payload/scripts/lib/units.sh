@@ -257,13 +257,42 @@ units_loop_stop() {
   units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
   UNITS_LOOP="$(set -o pipefail; diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
   [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
-  g="$(reader_events "$1")" || return 2
-  g="$(printf '%s\n' "$g" | awk -F'|' -v k="waive:$q" "$_LINE_FIELDS_AWK"'
-    line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }')"
+  g="$(units_passes_granted "$1" "$q")" || return 2
   UNITS_LOOP_CAP=$(( UNITS_LOOP_PASSES + g ))
   [ "$UNITS_LOOP_N" -ge "$UNITS_LOOP_CAP" ] || return 1
   UNITS_LOOP_FULL=yes
   [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]
+}
+
+# units_passes_granted <plan> <question> -> the further passes the person granted the question. 2 unread.
+units_passes_granted() {
+  local g
+  bionic_need reader.sh reader_events && g="$(reader_events "$1")" || return 2
+  printf '%s\n' "$g" | awk -F'|' -v k="waive:$2" "$_LINE_FIELDS_AWK"'
+    line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }'
+}
+
+# A question is read in full twice, then over its fixes alone: a reading from the head of an earlier reading of the
+# question reads only what landed since, and any other is full. Full readings at one head are one read of that code. A
+# proof with no from=, written before the start was kept, is full when whole. Each granted pass admits one more.
+UNITS_FULL_READS=2
+# units_full_reads <plan> <record|question> [<from> <head>] -> UNITS_FULL the question's full reads, a reading of
+# <from>..<head> counted last, UNITS_FULL_NEW yes when it is a new one; UNITS_FULL_Q, UNITS_FULL_CAP. 2 unread.
+units_full_reads() {
+  local got
+  UNITS_FULL=0; UNITS_FULL_Q=""; UNITS_FULL_NEW=""; UNITS_FULL_CAP=""
+  bionic_need reader.sh reader_q_reviews || return 2
+  got="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" -v f="${3:-}" -v h="${4:-}" "$_LINE_FIELDS_AWK"'
+    function full(a, s,   i) { if (a == "") return s == "whole"; for (i in X) if (index(X[i], a) == 1) return 0; return 1 }
+    line_kv("ev") == "proof" { n++; Q[n] = line_kv("question"); H[n] = line_kv("head"); F[n] = line_kv("from"); S[n] = line_kv("scope")
+      if (line_kv("evidence") == r || Q[n] == r) q = Q[n] }
+    END { if (q == "") q = r
+      for (i = 1; i <= n; i++) if (Q[i] == q) { if (full(F[i], S[i]) && !(H[i] in C)) { C[H[i]]; c++ }; X[i] = H[i] }
+      if (f != "" && full(f) && !(h in C)) { c++; new = "yes" }
+      print q "\t" c + 0 "\t" new }')" || return 2
+  IFS=$'\t' read -r UNITS_FULL_Q UNITS_FULL UNITS_FULL_NEW <<< "$got"
+  got="$(units_passes_granted "$1" "$UNITS_FULL_Q")" || return 2
+  UNITS_FULL_CAP=$(( UNITS_FULL_READS + got ))
 }
 
 units_section_sum() {

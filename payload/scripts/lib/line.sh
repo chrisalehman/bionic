@@ -1085,9 +1085,9 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
     _wt_refuse "plan-out-of-shape row=${row} plan=${plan} — the plan breaks the rules its write is held to, so nothing is published: ${shape//$'\n'/ · }; repair each part named, then say ready again"
     return 2
   fi
-  # 0b. No place left open since ready (else 2).
-  shape="$(line_open_places "$plan" "$row" "$rec")"
-  [ -z "$shape" ] || { _wt_refuse "$(_line_open_words "$row" "$shape" "$rec")"; return 2; }
+  # 0b. The row's record answers for its change, as it did at ready (else 2).
+  shape="$(_line_record_refusal "$plan" "$row" "$rec")"
+  [ -z "$shape" ] || { _wt_refuse "$shape"; return 2; }
   lk="$(_line_lock_dir "$rec")"
   mkdir -p "${rec%/*}" 2>/dev/null
   _line_lock_take "$lk" "$row" || return $?
@@ -1496,8 +1496,8 @@ _line_ready() {
   rec="$(line_record "$plan")" && _wt_proofs_prove "$rec" || {
     _line_unwritable "$rec" "$branch" "say ready again"; return 2
   }
-  c="$(line_open_places "$plan" "$row" "$rec")"
-  [ -z "$c" ] || { _wt_refuse "$(_line_open_words "$row" "$c" "$rec")"; return 2; }
+  c="$(_line_record_refusal "$plan" "$row" "$rec")"
+  [ -z "$c" ] || { _wt_refuse "$c"; return 2; }
   bionic_need detach.sh detach_able && detach_able \
     || { _wt_refuse "no-detach row=${row} — the row's check starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
   # The check starts after the append, so a live one reads the new commit at its next look.
@@ -1662,6 +1662,37 @@ LINE_OPEN
 _line_open_words() {  # <row> <places, one a line> <record> -> the refusal's words
   printf 'open-place row=%s — places you left open have neither a fix nor a ruling: %s; under ## Open in %s/%s.md begin each item fixed: once it is fixed, or ruled <id>: with the id of the ruling that answers it, then say ready again' \
     "$1" "${2//$'\n'/ · }" "${3%/*}" "$1"
+}
+# A fix of a review finding answers the finding's class: its record names the class in a flush-left `class:` line, and
+# in a `planted:` line a case of it the finding did not name with the test that caught it. A landing waits on a fix
+# whose record lacks either, so a fix of one case alone does not land.
+line_fix_lacks() {  # <plan> <row> [<record>] -> each line the row's record lacks, class then planted; nothing for a row born of no finding
+  local rec="${3:-}" f l c="" p=""
+  [ -n "$(_line_born_records "$1" "$2")" ] || return 0
+  [ -n "$rec" ] || rec="$(line_record "$1")" || return 0
+  f="${rec%/*}/$2.md"
+  if [ -f "$f" ]; then
+    while IFS= read -r l || [ -n "$l" ]; do
+      case "$l" in 'class:'*[![:space:]]*) c=1 ;; 'planted:'*[![:space:]]*) p=1 ;; esac
+    done < "$f"
+  fi
+  [ -n "$c" ] || printf 'class\n'
+  [ -n "$p" ] || printf 'planted\n'
+  return 0
+}
+_line_fix_words() {  # <row> <lines lacking, one a line> <record> -> the refusal's words
+  local l="${2//$'\n'/: and }:"
+  printf 'fix-class row=%s — the record %s/%s.md lacks %s; a fix of a review finding names its class in a flush-left line class: <the class, and how its cases were listed> and a case the finding did not name in a line planted: <that case> — <the test that caught it>; write them, then say ready again' \
+    "$1" "${3%/*}" "$1" "$l"
+}
+# A task's record answers for its change before the change lands: no place left open, and a fix's class named. Ready and
+# the publish ask it alike, since the record is no commit and can change between them.
+_line_record_refusal() {  # <plan> <row> <record> -> the refusal's words; nothing when the record answers
+  local c
+  c="$(line_open_places "$1" "$2" "$3")"
+  [ -z "$c" ] || { _line_open_words "$2" "$c" "$3"; return 0; }
+  c="$(line_fix_lacks "$1" "$2" "$3")"
+  [ -z "$c" ] || _line_fix_words "$2" "$c" "$3"
 }
 _line_close_ack() {  # <root> <name> -> 0 acked (LINE_ACKED=1) or closed already · 1 not written
   local roster

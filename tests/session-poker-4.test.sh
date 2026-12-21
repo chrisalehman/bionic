@@ -634,6 +634,15 @@ expect_contains "JG-4a the refusals' verbs are read (finding-move, task-add and 
 JG_UNKNOWN=""
 for JG_V in $(printf '%s' "$JG_VERBS" | tr ',' ' '); do poke "$RJG" "$JG_V"; case "$OUT" in *"unknown verb"*) JG_UNKNOWN="$JG_UNKNOWN $JG_V" ;; esac; done
 expect_eq "JG-4 …and each dispatches: none answers unknown verb" "" "${JG_UNKNOWN# }"
+# From a question's second full read on, an S3 finding opens no fix on the orchestrator's judgment.
+sed -i '' 's/^fix-cap: 1$/fix-cap: 9/' "$PJG"; JG_H2="$(s57_commit "$RJG" lib/j1.sh H2)"
+for JG_X in "$JG_H" "$JG_H2"; do sp_fact "$PJG" "proved: kind=review head=$JG_X at=2026-10-20T00:01:00Z evidence=record/wave-01-fixture/full-$JG_X.md question=structure reader=w-rev result=pass scope=whole"; done
+jg_add T8 2; poke "$RJG" task-add T8 --born "$JG_REC#2" --judged 'another'
+expect_eq "JG-5 structure read in full twice: a judged fix of its S3 finding is refused (exit 1), unborn, naming the reads" "1|0|1" \
+  "$RC|$(jg_born '|ev=born|row=T8|')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'read in full 2 times')"
+sed -i '' '/full-.*question=structure/s/question=structure/question=adversarial/' "$(plan_fixture_log "$PJG")"; seal_fixture "$PJG" "$(plan_fixture_log "$PJG")"
+poke "$RJG" task-add T8 --born "$JG_REC#2" --judged 'another'
+expect_eq "JG-5b …with those reads another question's, the same judged fix is born (exit 0)" "0|1" "$RC|$(jg_born '|ev=born|row=T8|')"
 POKE_BOUND="$JG_WAS"
 
 section "§CAUSE-GROWTH: the forecast refuses no row; a task-add after the approval states a cause, and start holds to one only a row the approved text lacks (AC-20.2, AC-20.3)"

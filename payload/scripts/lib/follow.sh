@@ -123,13 +123,16 @@ follow_timed_said() {
 # follow_waits <plan> <regression> <root> -> 0 while a whole run waits to start, never with no build task open: at `end`
 # always; at `yes` while a test runs or waits in the machine's queue and fewer than PLAN_REGRESSION_BACKSTOP versions
 # stand past the last whole run's start (FOLLOW_STANDING). No follower lives when it is asked, so every open request is
-# another's. A queue or a count that cannot be read waits for nothing.
+# another's. A queue that cannot be read is not quiet (FOLLOW_QUEUE `unread`, else `busy`): a whole run started on it
+# could start beside a builder's test. A count that cannot be read waits for nothing.
 follow_waits() {
-  FOLLOW_STANDING=""
+  FOLLOW_STANDING="" FOLLOW_QUEUE=""
   [ "$2" != no ] && bionic_need gate.sh gate_build_open && gate_build_open "$1" || return 1
   [ "$2" != end ] || return 0
-  bionic_need run.sh plan_regression_clause && { gate_quiet; [ "$?" = 1 ]; } \
-    && FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
+  bionic_need run.sh plan_regression_clause || return 1
+  gate_quiet && return 1
+  case "$?" in 1) FOLLOW_QUEUE=busy ;; *) FOLLOW_QUEUE=unread ;; esac
+  FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
 }
 # _follow_standing <plan> <root> -> the versions on the working branch past the one the last whole run started on (its
 # run line, which a run cut short writes too), else past the plan's base.
@@ -424,7 +427,7 @@ follow_proven() {
 
 # follow_said <plan> <root> -> one line: the newest version, the newest proven one and the follower's state.
 follow_said() {
-  local h p s w a c
+  local h p s w a c q
   bionic_need run.sh plan_regression_clause || return 1
   h="$(line_head "$1" 2>/dev/null)" || h=""
   [ -n "$h" ] || { printf 'unverified: the working branch has no head\n'; return 0; }
@@ -439,7 +442,8 @@ follow_said() {
     *) w="the follower not started"
        if ! follow_waits "$1" "$a" "$2"; then :
        elif [ "$a" = end ]; then w="$w; $(plan_regression_clause end) (regression: end, Step 0)"
-       else c="$(plan_regression_clause "$a")"; w="$w; ${c%%:*}: the whole run waits for a quiet queue, $FOLLOW_STANDING of $PLAN_REGRESSION_BACKSTOP versions standing (regression: ${a:-yes}, Step 0)"
+       else c="$(plan_regression_clause "$a")"; q="a quiet queue"; [ "$FOLLOW_QUEUE" != unread ] || q="$q, which could not be read"
+         w="$w; ${c%%:*}: the whole run waits for $q, $FOLLOW_STANDING of $PLAN_REGRESSION_BACKSTOP versions standing (regression: ${a:-yes}, Step 0)"
        fi ;;
   esac
   [ -n "$p" ] || p=none

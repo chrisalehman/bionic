@@ -5,7 +5,7 @@ hooks/poker/judge.sh 4 # lowered when a failed read, write or load took one help
 hooks/poker/line.sh 29 # lowered when a failed read, write or load took one helper
 hooks/poker/plan.sh 30 # lowered when task-add lost its refusals at the cap on fixes
 hooks/poker/proof.sh 44 # lowered when a failed read, write or load took one helper
-hooks/poker/roster.sh 15 # lowered when a failed read, write or load took one helper
+hooks/poker/roster.sh 14 # lowered when rule lost its grant branch
 hooks/poker/sitrep.sh 18 # lowered when the status card went, taking its two refusals of a stale sheet
 hooks/poker/tick.sh 5 # counted at the first sweep, 2026-10-25
 hooks/preflight-probe.sh 10 # counted at the first sweep, 2026-10-25

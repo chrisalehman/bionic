@@ -769,6 +769,9 @@ expect_contains "(ba2-pre) T2 carries the regression-born marker" "|ev=born|row=
 ll_verb "$RB" T2
 expect_eq "(ba2) a row born of a regression's red is refused past-judgment too (exit 2)" "2 yes" \
   "$LL_RC $(printf '%s' "$LL_OUT" | grep -qF 'REFUSED reason=past-judgment why=current-8' && echo yes || echo no)"
+# A fix of a finding lands only with its class and a planted case in its record.
+ba_fix_record() { printf '# %s\n\nclass: a structure finding of the fixture\nplanted: lib/b.sh:1 a second case — a.test.sh caught it\n' "$2" > "$1/.bionic/docs/record/wave-x/$2.md"; }
+ba_fix_record "$RB" T1
 ll_verb "$RB" T1
 expect_eq "(ba3) the row born of the failing review's finding lands by ready at current 8 (exit 0)" "0" "$LL_RC"
 expect_contains "(ba3) …printing LANDED" "LANDED T1 " "$LL_OUT"
@@ -778,6 +781,7 @@ expect_eq "(ba1-ba2) the refused rows entered nothing: the record's ready events
   "$(ba_ready_rows "$RB")"
 ll_t3 "$RB" a.test.sh
 ba_born "$RB" T3 "review S1 off" record/wave-x/rev.md#1
+ba_fix_record "$RB" T3
 ll_verb "$RB" T3
 expect_eq "(ba4) T1 answered the review's one finding and no reading came after, so the question is still failing: a second row born of the same finding lands too (exit 0)" "0 yes" \
   "$LL_RC $(printf '%s' "$LL_OUT" | grep -qF 'LANDED T3 ' && echo yes || echo no)"

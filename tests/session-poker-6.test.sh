@@ -35,7 +35,7 @@ SEV_DIR="$RSEV/.bionic/docs/record/wave-01-fixture"
 SEV_RECS="r-ok r-nosev r-noreach r-s5 r-maybe r-count r-none r-twice r-where r-pri-bad r-pri-ok
 t-S1-on t-S1-off t-S2-on t-S2-off t-S3-on t-S3-off t-S4-on t-S4-off
 d-fix-flag d-defer-fail d-none-flag d-none-pass sh-dash sh-noshown sh-unsure sh-defer-unsure f-said c-fix c-later
-r-said-none r-said-twice s-nosaid s-nofix s-said"
+r-said-none r-said-twice s-nosaid s-nofix s-said h-1 h-2 h-3"
 sev_files() { local o="" n; for n in $1; do o="${o:+$o,}.bionic/docs/record/wave-01-fixture/$n.md"; done; printf '%s' "$o"; }
 SEV_RS="$(roster_of "$RSEV")"; new_roster "$RSEV"
 roster_row_fixture session="$SID" name=implementor agent_id=a-implementor subagent_type=implementor >> "$SEV_RS"
@@ -75,6 +75,7 @@ expect_eq "SEV-push3 …no key on the row (1.12.0's): not pushed" "1" "$(sev_pus
 expect_eq "SEV-push5 …a name that only contains the word is not it" "1" "$(sev_pushed severity-old)"
 
 RSEVA="$(make_repo sev-amend)"; new_roster "$RSEVA"
+RSEVA_P="$(vc_plan "$RSEVA" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | hooks/a.sh | active | — | — |')"; vc_15 "$RSEVA" "$RSEVA_P"
 s30_row "$RSEVA" subagent_type=bionic:critic questions=adversarial
 awk -v k='|pushed=checks-adversarial,severity' '{ l[NR] = $0 } END { for (i = 1; i <= NR; i++) print l[i] (i == NR ? k : "") }' \
   "$(roster_of "$RSEVA")" > "$TMPROOT/sev-amend-roster" && cat "$TMPROOT/sev-amend-roster" > "$(roster_of "$RSEVA")"
@@ -389,8 +390,8 @@ sev_render() {
     mkdir -p "$t/$(dirname "$p")" && cp -R "$SEV_REPO/$p" "$t/$(dirname "$p")/"
   done
   if [ "$1" = cut ]; then
-    sed 's/ A criterion the person waived[^.]*\.//' "$t/agents-src/blocks/checks-evidence.md" > "$t/cut.md" \
-      && cat "$t/cut.md" > "$t/agents-src/blocks/checks-evidence.md"
+    sed 's/ A criterion the person waived[^.]*\.//' "$t/agents-src/blocks/procedure-evidence.md" > "$t/cut.md" \
+      && cat "$t/cut.md" > "$t/agents-src/blocks/procedure-evidence.md"
   fi
   ( cd "$t" && bash agents-src/render.sh >/dev/null 2>&1 ); echo "$?|$t/$SEV_PAGE"
 }
@@ -408,6 +409,18 @@ SEV_CUT="$(sev_render cut)"
 expect_eq "SEV-waive4 with the sentence cut from the block, the render runs and the page differs from the committed one" "0|1" \
   "${SEV_CUT%%|*}|$(cmp -s "$SEV_REPO/$SEV_PAGE" "${SEV_CUT#*|}"; echo $?)"
 expect_eq "SEV-waive4b …and the sentence's extractor finds nothing in it" "" "$(sev_waive "${SEV_CUT#*|}")"
+
+section "§HOLDS-AT-ANY-READ: a first-severity finding, or a second-severity one in changed code, fails the reading at the first and second full read and at a confirming read (AC-14.2)"
+# fails-when: such a finding is rated a limit at some read, or a confirming read is refused as a full one.
+SEV_C2="$(s57_commit "$SEV_WT" lib/a.sh C2)"; SEV_C3="$(s57_commit "$SEV_WT" lib/a.sh C3)"
+ha_add() {  # <n> <from> <to> <severity> -> RC of registering h-<n>, one finding of <severity> on
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\nfindings: 1\nfinding: 1 %s on lib/a.sh:1 the h%s cell\nshown: 1 bash lib/a.sh\nsentence: 1 the h%s cell fails you\n' \
+    "$2" "$3" "$4" "$1" "$1" > "$SEV_DIR/h-$1.md"; sev_add "h-$1"
+}
+ha_fail() { s46_proved "$PSEV" | /usr/bin/grep -c "evidence=record/wave-01-fixture/h-$1.md question=adversarial reader=sev-crit result=fail " || :; }
+ha_add 1 "$SEV_B" "$SEV_C1" S1; ha_add 2 "$SEV_B" "$SEV_C2" S2; ha_add 3 "$SEV_C2" "$SEV_C3" S1
+expect_eq "HA-1 the first read (S1), the second full read (S2 on) and a confirming read from its head (S1) each register failed" \
+  "1|1|1" "$(ha_fail 1)|$(ha_fail 2)|$(ha_fail 3)"
 POKE_BOUND="$SEV_BOUND_WAS"
 
 section "§FLAG-FINDING: a structure flag is a numbered finding rated on the harm table, and a debt: line is no line of a review's grammar"
@@ -664,6 +677,7 @@ expect_eq "BP-7b AC-12.2 /usr/bin/grep -rn 'reads_suites\\|poker_brief_index_sui
 section "§AMEND-FILES: amend widens a live contract's files and takes no test list"
 # fails-when: amend accepts an option naming tests to run, or writes a row for one; or --files+ stops widening.
 AN="$(make_repo amend-files)"; new_roster "$AN"
+AN_P="$(vc_plan "$AN" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | hooks/a.sh | active | — | — |')"; vc_15 "$AN" "$AN_P"
 s30_row "$AN"
 AN_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
 for AN_OPT in --suites+ --suites=a.test.sh --reexec+; do
@@ -674,6 +688,17 @@ done
 poke "$AN" amend w1 --files+ lib/b.sh --reason 'one more file'
 expect_eq "AN-2 --files+ still widens (exit 0): the successor holds both files and no test field" "0|hooks/a.sh,lib/b.sh|0" \
   "$RC|$(s30_field "$(s30_last "$AN")" files)|$(s30_last "$AN" | /usr/bin/grep -cE '[|](suites_allowed|suites_source|re_executes)=' || true)"
+# fails-when: amend writes the hand line again, or its grant leaves out the files or the reason.
+AN_LOG="$(plan_fixture_log "$AN_P")"
+expect_eq "AN-3 the widening is no act of the person's hand: the run's log holds no ev=hand|what=amend line" "0" \
+  "$(/usr/bin/grep -c '^run/v1|ev=hand|what=amend|' "$AN_LOG")"
+expect_eq "AN-3b …and it holds one grant of the added file, with its reason" "1|files=lib/b.sh|by=grant|text=granted: files lib/b.sh; why: one more file" \
+  "$(/usr/bin/grep -c '^run/v1|ev=ruling|.*|by=grant|' "$AN_LOG")|$(/usr/bin/grep '^run/v1|ev=ruling|.*|by=grant|' "$AN_LOG" | sed -n 's/.*|\(files=[^|]*|by=grant|text=[^|]*\).*/\1/p')"
+expect_contains "AN-3c …and the row records the reason as before" "|amended=" "$(s30_last "$AN")"
+AN7="$(make_repo amend-unbound)"; new_roster "$AN7"; s30_row "$AN7"
+poke "$AN7" amend w1 --files+ lib/b.sh --reason 'no run to carry it'
+expect_eq "AN-3d with no run to hold the grant the row is widened, the refusal says its grant is unwritten, and the exit is not 0" \
+  "2|hooks/a.sh,lib/b.sh|1" "$RC|$(s30_field "$(s30_last "$AN7")" files)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'its row is widened, its grant unwritten')"
 poke "$AN" amend w1 --lands+ c.test.sh --reason 'no such flag'
 expect_eq "AN-9 --lands+ is no flag of amend (exit 2)" "2" "$RC"
 expect_contains "AN-9b …the refusal calls it unknown" "unknown argument for amend: --lands+" "$OUT"
