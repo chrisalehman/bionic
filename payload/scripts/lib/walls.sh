@@ -748,7 +748,7 @@ matrix_auditor_required() {
 }
 
 # matrix_load <plan> [head] -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when
-# the facts cannot be read. With a head, the evidence reviews read are those at a head that covers it (facts_cover).
+# the facts cannot be read. With a head, the evidence reviews read are those covering it (facts_cover).
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 matrix_load() {  # <plan> [head]
   [ -z "${BIONIC_COUNT:-}" ] || printf 'matrix matrix_load\n' 2>/dev/null >>"$BIONIC_COUNT" || :
