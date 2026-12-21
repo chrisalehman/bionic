@@ -576,14 +576,14 @@ plan_size_room() {  # <plan> -> `<n> <by>`
   printf '%s %s\n' "$ALLOWANCE_N" "$ALLOWANCE_BY"
 }
 
-# raise_of(): the allowance a raise moves; a row and no allowance is the fix cap's.
+# raise_of(): the allowance a raise moves; a row and no allowance is an older run's fix cap, so its log still folds.
 _PLAN_RAISE_AWK='
     function raise_of(   a) { a = line_kv("allowance"); return a != "" ? a : (line_kv("row") != "" ? "fix-cap" : "") }'
 
 # allowance_raised [<name>] -> 0 when `approve raise` moves <name>; none: each a line.
 allowance_raised() {
   local n
-  for n in fix-cap size-room overrun-${PLAN_BUDGETS// / overrun-}; do
+  for n in size-room overrun-${PLAN_BUDGETS// / overrun-}; do
     if [ $# -eq 0 ]; then printf '%s\n' "$n"; elif [ "$n" = "$1" ]; then return 0; fi
   done
   [ $# -eq 0 ]
@@ -604,11 +604,8 @@ allowance_value() {
   elif [ "$2" = size-room ]; then printf '0 plan\n'; return 1
   else
     budget_text "$1" || [ $? -ne 2 ] || return 2
-    case "$2" in
-      fix-cap) bionic_need units.sh units_fix_cap_of && v="$(units_fix_cap_of "$1" "$BUDGET_TEXT")" || return 1 ;;
-      *) v="$(plan_read_header "$BUDGET_TEXT" "$2")" || return 1; v="${v#*=}"; v="${v//,/}"
-        case "$v" in ''|*[!0-9]*) return 1 ;; esac ;;
-    esac
+    v="$(plan_read_header "$BUDGET_TEXT" "$2")" || return 1; v="${v#*=}"; v="${v//,/}"
+    case "$v" in ''|*[!0-9]*) return 1 ;; esac
     set -- "$((10#$v))" "$BUDGET_SOURCE"
   fi
   ALLOWANCE_N="$1"; printf '%s %s\n' "$1" "$2"

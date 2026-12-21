@@ -71,7 +71,7 @@ plan mode serves them better than any row in this table, `spike` included: it sh
 any rigor, but its writeup is a timeboxed research artifact, not a general document-production
 mode.
 
-**rigor** — how many independent minds answer the questions: `single` (one) or `double` (two). A level sets four things, each the user's to set at Step 0: the reviewers, `review-cadence:`, `fix-policy:` and `fix-cap:`.
+**rigor** — how many independent minds answer the questions: `single` (one) or `double` (two). A level sets three things, each the user's to set at Step 0: the reviewers, `review-cadence:` and `fix-policy:`.
 
 Every run that ships code answers four questions, at every rigor. The first, does it do what was asked, is answered by TDD RED→GREEN, the matrix discharged at each row's tier and the regression: the follower's whole run of the version to be released. The other three are read by independent minds: `evidence`, is the proof honest; `adversarial`, what is wrong that nobody asked about; `structure`, is it built from what exists, and shaped well.
 
@@ -84,7 +84,6 @@ Rigor follows one principle: the moment of a check is set by its cost model; mac
 | reviewers | one: the critic holds every question | two: the auditor takes `evidence` |
 | when (`review-cadence:`) | once, at Step 6, on the settled whole | once, at Step 6 |
 | becomes a row unasked (`fix-policy:`) | S1 + S2-on, in-diff | S1 + S2-on, in-diff |
-| cap on review-born rows (`fix-cap:`) | 2 | 10% of the plan |
 
 `steps/6.md` holds the review findings disposition and turns a review into a fact.
 
