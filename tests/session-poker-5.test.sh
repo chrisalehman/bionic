@@ -1421,6 +1421,45 @@ cp "$RFA/.bionic/docs/$FA_REC" "$RFA/.bionic/docs/record/wave-01-fixture/critic-
 poke "$RFA" task-add --findings record/wave-01-fixture/critic-structure.md
 expect_eq "FA-4 a record no review registered is refused (exit 1), nothing born" "1|$FA_BORN" "$RC|$(fa_born)"
 expect_true "FA-4b …the plan byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
+
+# FIXTURE FIDELITY: a plan of today's Tasks columns, a failed reading registered over it, the printed rows and sections
+# pasted unchanged, and the printed Agent call given to the real dispatch wall as the platform gives it.
+# fails-when: a printed row lacks its complexity, so start names no role (FA-6); or its artifact or its record in Files,
+# so the brief states no deliverable and the wall denies the agent (FA-5b, FA-7, FA-8).
+sr_world fix-start; new_roster "$RSR"; printf 'state=resting\nwhy=person\nat=2026-10-20T00:00:00Z\n' > "$RSR/.bionic/tmp/watch-$SID.state"
+FS_H="$(git -C "$RSR" rev-parse HEAD)"
+{ printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 3\n' "$FS_H" "$FS_H"
+  for fa_i in "1 S2" "2 S1" "3 S3"; do set -- $fa_i; printf 'finding: %s %s on lib/f%s.sh:3 the defect number %s\nshown: %s cat lib/f%s.sh\nsentence: %s the defect reaches you\n' "$1" "$2" "$1" "$1" "$1" "$1" "$1"; done
+} > "$RSR/.bionic/docs/$FA_REC"
+sp_fact "$PSR" "proved: kind=review head=$FS_H at=2026-10-20T00:00:00Z evidence=$FA_REC question=adversarial reader=w-adv result=fail scope=piece"
+printf 'run/v1|ev=finding|ref=%s#3|to=fix|by=%s|why=the user ruled it|at=2026-10-20T01:00:00Z\n' "$FA_REC" "$GIT_AUTHOR_NAME" >> "$SR_LOG"
+seal_fixture "$PSR" "$SR_LOG"
+fs_cells() { printf '%s\n' "$OUT" | awk -F' [|] ' -v c="$1" '/^[|] T[0-9]/ { x = $c; sub(/ [|]$/, "", x); if (c == 4) sub(/^.* · complexity: /, "complexity: ", x); printf "%s%s", (n++ ? ";" : ""), x }'; }
+poke "$RSR" task-add --findings "$FA_REC"
+expect_eq "FA-5 each printed row names a complexity by its finding's severity: complex for S1 and S2, standard below" \
+  "| T8;| T9;| T10|complexity: complex · born: review;complexity: complex · born: review;complexity: standard · born: review" "$(fs_cells 1)|$(fs_cells 4)"
+expect_eq "FA-5b …its artifact names the row's own record, and its Files that record beside the finding's file" \
+  "lib/f1.sh, record/wave-01-fixture/T8.md;lib/f2.sh, record/wave-01-fixture/T9.md;lib/f3.sh, record/wave-01-fixture/T10.md|record/wave-01-fixture/T8.md;record/wave-01-fixture/T9.md;record/wave-01-fixture/T10.md" \
+  "$(fs_cells 8)|$(fs_cells 9)"
+ta_put "$PSR" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"
+printf '\n%s\n' "$(printf '%s\n' "$OUT" | awk '/^poker:/ { if (f) exit; next } /^## T/ { f = 1 } f')" >> "$PSR"
+poke "$RSR" task-add --findings "$FA_REC"
+expect_eq "FA-6 precondition: the rows pasted as printed are born (exit 0)" "0|3" "$RC|$(/usr/bin/grep -c "|ev=born|.*|finding=$FA_REC#" "$SR_LOG")"
+fs_start() {  # <row> -> <exit>|<the call's role>|<the brief's artifact>|<the wall's exit and decision over the call>
+  local call w rc
+  poke "$RSR" start "$1"; rc=$RC
+  call="$(printf '%s\n' "$OUT" | sed -n 's/^poker: start — dispatch: //p')"
+  w="$(jq -nc --arg s "$SID" --arg c "$RSR" --argjson i "${call:-null}" '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Agent",tool_input:$i,tool_use_id:"toolu_fs"}' \
+    | ( cd "$RSR" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 ); printf ' rc=%s' "$?")"
+  printf '%s\n' "$w" >> "$TMPROOT/fs-wall"; case "$w" in *'"permissionDecision":"deny"'*|*refused*) w=denied ;; *' rc=0') w=let ;; *) w="?" ;; esac
+  printf '%s|%s|%s|%s' "$rc" "$(printf '%s' "$call" | jq -r .subagent_type 2>/dev/null)" \
+    "$(sed -n 's/^Expected artifact: //p' "$RSR/.bionic/docs/record/wave-01-fixture/briefs/$1.md" 2>/dev/null)" "$w"
+}
+FS_GOT="$(fs_start T8)"
+expect_eq "FA-7 a row pasted as printed starts: its complexity names the senior builder, its brief the record, and the dispatch wall lets the call go" \
+  "0|bionic:senior-implementor|record/wave-01-fixture/T8.md|let" "$FS_GOT"
+expect_eq "FA-8 …and the standard one starts the implementor" "0|bionic:implementor|record/wave-01-fixture/T10.md|let" "$(fs_start T10)"
+! /usr/bin/grep -q 'deny\|refused' "$TMPROOT/fs-wall" || cut -c1-600 "$TMPROOT/fs-wall" | sed 's/^/    | /'
 unbound
 
 finish

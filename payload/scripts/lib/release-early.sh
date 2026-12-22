@@ -124,7 +124,9 @@ CF_POST
     while [ "${out%$'\n'}" != "$out" ]; do out="${out%$'\n'}"; done
     [ -n "$rc" ] || { out="$judged"; rc=2; }
     [ "$rc" -eq 0 ] && continue
+    CF_WORK=""
     _re_settles "$out" && continue
+    [ -z "$CF_WORK" ] || { RE_WHY="$CF_WORK"; return 1; }
     line="$(printf '%s\n' "$out" | awk 'NF { print; exit }')"; line="${line#poker: }"
     RE_WHY="${line:-current $n --check exited $rc}"
     return 1
@@ -171,11 +173,17 @@ _re_fmt_is() {
   [ -z "$l" ]
 }
 
+# A failed review is the page's to waive once the orchestrator has no act left that can pass it (lib/owed.sh).
+_re_waiver() {  # <question> -> 0, its waiver appended to CF_SETTLE; 1 while work can pass the review, CF_WORK saying which
+  ! CF_WORK="$(owed_review_said "$1" "$CF_PLAN" "$CF_ROOT")" || return 1
+  CF_SETTLE="${CF_SETTLE}waive:$1"$'\n'
+}
+
 # _re_settles <a red check's output> -> 0 when every refusal is one the page settles, the items appended to
 # CF_SETTLE: an unconfirmed or awaiting matrix row, a tier-4 row whose confirmation is a placeholder, a live criterion
 # nothing discharged (`row:<AC>`); a failing reading (`waive:<q>`); a missing or stale release approval
 # (`approve:release`); and the unproved regression, which no answer settles: the page names the follower's state
-# in place of the release's ask. 1 on anything else. Each refusal is known by its owner's format.
+# in place of the release's ask. 1 on anything else, a failing reading the orchestrator can still pass included. Each refusal is known by its owner's format.
 _re_settles() {
   local l q k judge=0 reading=0 any=0 held=0 unap stale rfact rfail live await
   local -a _cs_f=()
@@ -192,7 +200,7 @@ _re_settles() {
       case "$l" in "bionic: commit refused — $rfact "*) reading=1; any=1; continue ;; esac
     fi
     if [ "$reading" = 1 ] && [ -n "$rfail" ] && _re_fmt_is "$rfail" "$l"; then
-      q="${l#- }"; q="${q%%:*}"; CF_SETTLE="${CF_SETTLE}waive:$q"$'\n'; continue
+      q="${l#- }"; q="${q%%:*}"; _re_waiver "$q" || return 1; continue
     fi
     case "$l" in
       "bionic: commit refused — the auditor has not confirmed "*)
@@ -221,7 +229,7 @@ _re_settles() {
         case "${_cs_f[0]}" in
           review)
             [ "${_cs_f[4]:-}" = failing ] || return 1
-            CF_SETTLE="${CF_SETTLE}waive:${_cs_f[1]}"$'\n' ;;
+            _re_waiver "${_cs_f[1]}" || return 1 ;;
           regression)
             [ "${_cs_f[1]:-}" = unproved ] || return 1 ;;
           *) return 1 ;;
