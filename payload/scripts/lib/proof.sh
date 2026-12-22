@@ -1469,7 +1469,7 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
   _proof_count_fresh
   _proof_log_at "$plan" || { [ "$?" = 1 ] && return 0; return 2; }
   bionic_need root.sh bionic_new && bionic_new "$d/.lines" || { _proof_hold_unmade "$d" "$plan"; return; }
-  h="$BIONIC_NEW"; rm -f "$d/key-$id"
+  h="$BIONIC_NEW"; [ ! -e "$d/key-$id" ] || rm -f "$d/key-$id"
   bionic_new "$d/.facts" || { rm -f "$h"; _proof_hold_unmade "$d" "$plan"; return; }
   # The fill's own writes (the keys file's mend) take names of their own, so the facts' name is kept here.
   g="$BIONIC_NEW"
@@ -1600,7 +1600,6 @@ proof_hold_begin() {
   local d
   ! _proof_held_dir || return 1
   d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-held-$$.XXXXXX" 2>/dev/null)" || return 1
-  chmod 700 "$d" 2>/dev/null || { rm -rf "$d"; return 1; }
   # Made here, so this process and its subshells need no check of it.
   BIONIC_HELD="$d"; _PROOF_HELD_SEEN="$d"; _PROOF_HELD_DIR="$d"; export BIONIC_HELD
 }

@@ -319,7 +319,7 @@ _zw() {
 _zf() {
   declare -F "$1" >&63 2>&63 && return 0
   case "$_zB" in *" $1 "*) return 0 ;; esac
-  type -P "$1" >&63 2>&63 && printf '\037 ;; %s\n' "$1" >&9
+  type -P "$1" >&63 2>&63 && printf '\037 ;; %s\n' "$1" >&87
   return 0
 }
 _zs() {
@@ -446,16 +446,16 @@ sp_traced() {
   "$SP_SHELL" -c 'compgen -b; compgen -k' > "$c/out/count-builtins"
   v="$("$SP_SHELL" -c 'echo ${BASH_VERSINFO[0]:-0}${BASH_VERSINFO[1]:-0}')"
   if [ "${v:-0}" -ge 41 ]; then
-    ea=(PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace)
+    ea=(PS4=$'\037 ;; ' BASH_XTRACEFD=87 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace)
   else
     sp_count_env "$c/out/count-$name.env"; ea=(-u SHELLOPTS -u BASH_XTRACEFD BASH_ENV="$c/out/count-$name.env")
   fi
   sp_count_awk "$c/out/count-$name.awk"
   tr="$c/out/count-$name.trace"
-  # Each record opens with a mark no traced word holds.
+  # Each record opens with a mark no traced word holds, on a descriptor no hook uses: a job of theirs closes 9.
   mkdir -p "$c/plugins"
   : > "$c/out/count-$name.bytes"
-  ( exec 9> "$tr"; sp_env "$c" env "${ea[@]}" BIONIC_COUNT="$c/out/count-$name.bytes" BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
+  ( exec 87> "$tr"; sp_env "$c" env "${ea[@]}" BIONIC_COUNT="$c/out/count-$name.bytes" BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
       BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 \
       BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 "$@" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
   LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" -v K="$c/out/count-$name.bytes" -v S="$SP_SHELL" -f "$c/out/count-$name.awk" "$tr"

@@ -1911,8 +1911,9 @@ _eg_v15_step_asks() {
   esac
 }
 _eg_v15_trees() {  # <plan> -> each path the run's latest tree events name but a correction row's; asked through _proof_ask
-  local t; t="$(reader_trees "$1")" || return 2
-  printf '%s\n' "$t" | awk -F'|' -v c=" $(_eg_v15_kind_rows "$1" correction | tr '\n' ' ') " "$_READER_AWK"'
+  local t c; t="$(reader_trees "$1")" || return 2
+  c="$(_eg_v15_kind_rows "$1" correction)"
+  printf '%s\n' "$t" | awk -F'|' -v c=" ${c//$'\n'/ } " "$_READER_AWK"'
     { p = line_kv("path") } p != "" && !index(c, " " line_kv("row") " ") { print p }'
 }
 _eg_v15_kind_rows() {  # <plan> <kind> -> the ids of its rows
