@@ -33,20 +33,22 @@ plan_header_value() {
   v="${v#*$'\n'"$2="}"; printf '%s\n' "${v%%$'\n'*}"
 }
 
-PLAN_REGRESSION_WORDS="yes no end"
-# Ends `yes`'s wait for a quiet queue; high: a backstop.
-PLAN_REGRESSION_BACKSTOP=10
+PLAN_REGRESSION_WORDS="yes no end <merges>"
+# The batch `yes` stands for: the merges that may stand unproven before no new task starts.
+PLAN_REGRESSION_BATCH=10
+plan_regression_ok() { case "${1:-}" in yes|no|end) ;; ''|0*|*[!0-9]*|?????*) return 1 ;; esac; }
 
-# plan_regression_at <plan> -> `no` or `end` exactly, else `yes` (no line too); nothing with no plan.
+# plan_regression_at <plan> -> `no`, `end` or the batch, a number (`yes`, no line and a value refused read as the
+# default's); nothing with no plan.
 plan_regression_at() {
   local v
   [ -f "${1:-}" ] || return 0
   v="$(plan_frontmatter_get "$1" regression)"
   case "$v" in
-    no|end) printf '%s\n' "$v" ;;
-    *)      printf 'yes\n' ;;
+    no|end) ;;
+    *) [ "$v" != yes ] && plan_regression_ok "$v" || v="$PLAN_REGRESSION_BATCH" ;;
   esac
-  return 0
+  printf '%s\n' "$v"
 }
 
 plan_override_words() {
@@ -69,16 +71,16 @@ plan_regression_clause() {
   w="$(follow_run_words "${2:-}")"
   case "${1:-}" in
     no)  printf 'no %s runs\n' "$w" ;;
-    end) printf 'the %s runs once the last build task has merged\n' "$w" ;;
-    *)   printf 'adaptive batching: the %s runs when the queue is quiet, or once %s versions wait\n' "$w" "$PLAN_REGRESSION_BACKSTOP" ;;
+    end) printf 'the %s runs alone on a quiet machine once the last build task has merged and no agent is open\n' "$w" ;;
+    *)   printf 'the %s runs alone on a quiet machine: at %s unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start\n' "$w" "${1:-$PLAN_REGRESSION_BATCH}" ;;
   esac
 }
 
-# plan_regression <plan> -> plan_regression_at with `end` read `yes`.
+# plan_regression <plan> -> `no`, else `yes`; nothing with no plan.
 plan_regression() {
   local v
   v="$(plan_regression_at "${1:-}")"
-  case "$v" in '') : ;; end) printf 'yes\n' ;; *) printf '%s\n' "$v" ;; esac
+  case "$v" in '') : ;; no) printf 'no\n' ;; *) printf 'yes\n' ;; esac
   return 0
 }
 

@@ -203,8 +203,9 @@ _rh_review() {
 _rh_rigor() { awk '/^---$/ { n++; next } n == 1 && /^rigor:/ { sub(/^rigor:[[:space:]]*/, ""); print; exit }' "$RH_PLAN"; }
 
 # _rh_proven <label> -> the follower's result at the working head, read through the sandbox's own follow.sh until it is
-# written, and 0 when it is green; RH_PROVEN_LOG its log. The landing starts the follower; with none alive and no result,
-# the wait starts it as the tick does, so a run the gate cut short is followed again. The deadline names the follower's
+# written, and 0 when it is green; RH_PROVEN_LOG its log. With none alive and no result the wait asks for the run as
+# the tick does: at regression: 1 each landing makes a whole run due, no task is ready until it has a result, and it
+# starts once the landed row's agent is closed. The deadline names the follower's
 # state when no result came.
 _rh_proven() {
   _rh_do "$1" bash -c '. "$1/loader.sh" && bionic_need follow.sh follow_result || exit 2
@@ -580,6 +581,7 @@ goals: $RH_GOALS
 base-sha: $RH_BASE
 release: $DOOR_VERSION
 rigor: $1
+regression: 1
 fix-forecast: 3
 scale: wave
 adrs: none: the run decides nothing durable

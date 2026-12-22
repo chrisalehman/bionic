@@ -389,12 +389,17 @@ assert_eq "walk_typo exit 2" 2 "$HOOK_EXIT"
 assert_contains "walk_typo names required" "required" "$HOOK_STDERR"
 assert_contains "walk_typo names exempt" "exempt" "$HOOK_STDERR"
 
-echo "regression: end → allow; regression: ned (typo) → block, names the three legal values"
+echo "regression: end → allow; regression: ned (typo) → block, names the legal values; a number of merges → allow; none, or one with a sign → block"
 run_write "$project/.bionic/docs/plans/epic-01-demo/regression-end.plan.md" "$(build_plan regression=end)"
 assert_eq "regression_end AC-20.4 a plan at regression: end is written (exit 0)" 0 "$HOOK_EXIT"
 run_write "$project/.bionic/docs/plans/epic-01-demo/regression-typo.plan.md" "$(build_plan regression=ned)"
-assert_eq "regression_typo AC-20.4 a plan at regression: ned is refused (exit 2), naming the value and the three words" \
-  "2|1|1" "$HOOK_EXIT|$(grep -c "invalid regression: 'ned'" <<< "$HOOK_VSTDERR")|$(grep -c 'allowed: yes|no|end' <<< "$HOOK_VSTDERR")"
+assert_eq "regression_typo AC-20.4 a plan at regression: ned is refused (exit 2), naming the value and what it takes" \
+  "2|1|1" "$HOOK_EXIT|$(grep -c "invalid regression: 'ned'" <<< "$HOOK_VSTDERR")|$(grep -c 'allowed: yes|no|end|<merges>' <<< "$HOOK_VSTDERR")"
+RG_N=""
+for v in 3 40 0 -3 3x; do
+  run_write "$project/.bionic/docs/plans/epic-01-demo/regression-n.plan.md" "$(build_plan regression=$v)"; RG_N="$RG_N $v:$HOOK_EXIT"
+done
+assert_eq "regression_number AC-33.6 a number of merges is written (exit 0); zero, a signed one and a word are refused (exit 2)" " 3:0 40:0 0:2 -3:2 3x:2" "$RG_N"
 
 echo "no walk: key → allow (this hook does not demand presence)"
 run_write "$project/.bionic/docs/plans/epic-01-demo/walk-absent.plan.md" \

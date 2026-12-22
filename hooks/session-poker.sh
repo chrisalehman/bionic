@@ -535,7 +535,7 @@ case "$VERB" in
   override)
     OV_UNDO=""; OV_VAL=""
     if [ $# -eq 2 ] && [ "$2" = --undo ] && plan_override_words "$1" >/dev/null; then OV_SET="$1"; OV_UNDO=yes
-    else { [ $# -eq 2 ] && OV_WORDS=" $(plan_override_words "$1") " && case "$OV_WORDS" in *" $2 "*) ;; *) false ;; esac; } \
+    else { [ $# -eq 2 ] && OV_WORDS=" $(plan_override_words "$1") " && case "$1:$OV_WORDS" in regression:*) plan_regression_ok "$2" ;; *" $2 "*) ;; *) false ;; esac; } \
       || usage "override takes a setting and a value it takes ($(for OV_SET in regression rigor design-interview design; do printf '%s: %s; ' "$OV_SET" "$(plan_override_words "$OV_SET")"; done | sed 's/; $//')); or a setting and --undo."
     OV_SET="$1"; OV_VAL="$2"; fi
     ;;

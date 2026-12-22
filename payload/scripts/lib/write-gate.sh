@@ -151,7 +151,7 @@ Fix: leave 'canonical_sdlc_version: 15' as it stands, and write the change in th
       _write_gate_frame "that walk is not required or exempt" "use required or exempt" \
         "invalid walk: '$1' — allowed: required|exempt" ;;
     bad-regression)  # <regression>
-      _write_gate_frame "that regression is not $(write_gate_or "$PLAN_REGRESSION_WORDS")" "use $(write_gate_or "$PLAN_REGRESSION_WORDS")" \
+      _write_gate_frame "that regression is not $(write_gate_or "$PLAN_REGRESSION_WORDS")" "use one of these" \
         "invalid regression: '$1' — allowed: $(write_gate_pipe "$PLAN_REGRESSION_WORDS")" ;;
     alias-project)  # <the alias map's sentence> <project root>
       _write_gate_frame "$1" "rename the key" \
@@ -274,7 +274,7 @@ write_gate_header_fault() {
     ''|required|exempt) ;;
     *) WG_FAULT=(bad-walk "$walk"); return 0 ;;
   esac
-  [ -z "$reg" ] || write_gate_has "$reg" "$PLAN_REGRESSION_WORDS" || { WG_FAULT=(bad-regression "$reg"); return 0; }
+  [ -z "$reg" ] || plan_regression_ok "$reg" || { WG_FAULT=(bad-regression "$reg"); return 0; }
   return 1
 }
 
