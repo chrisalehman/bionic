@@ -1,10 +1,11 @@
 #!/bin/bash
-# The failed-review run state.
+# The failed-review run state, and the delivered one it goes on to.
 #   §FAILED-REVIEW    the build landed, a whole review registered failing and close-out refused at
 #                     Step 8: the sheet owes the waiver and the held merge
 #   §TRUE             the sheet's reading is true of this state
 #   §FACTS            the sheet's facts hold over this state;
 #                     a review counted once by its latest result; and the added tasks counted by cause
+#   §DELIVERED        the run goes on from that state through its fix, the confirming reads, the release and the close
 
 set -uo pipefail
 
@@ -62,5 +63,11 @@ if [ -f "$RT_PLAN" ]; then
   expect_eq "FA-7 failed-review: five rows added past the approval, one of each cause: the tasks now five more and each cause one more" \
     "yes|$FA_W" "$([ -n "$FA_B" ] && echo yes)|$(rt_m "$RT_OUT" work.by-cause)"
 fi
+
+section "§DELIVERED: the failed review's fix lands and is read, and the run is released, merged and closed"
+# fails-when: the fix is briefed, landed, read again or released otherwise than the tool asks, so the replay stops.
+rt_state delivered
+expect_eq "DL-1 rehearse reaches delivered from a copy of the failed-review state: its log says so, and the request is merged" "0|delivered|MERGED" \
+  "$RT_RC|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$RT_PLAN" step 2>/dev/null | sed -n 's/^state=//p')|$(cut -d'|' -f2 "$RT_DIR/bin/gh.prs" 2>/dev/null)"
 
 finish
