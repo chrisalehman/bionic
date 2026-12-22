@@ -381,8 +381,8 @@ line_standing_open() {
   reader_filter "${1:-}" standing,verdict state '$1 == "standing" { printf "%s\t%s\t%s\t%s\n", line_kv("suite"), line_kv("head"), ((c = line_kv("cause")) == "" ? "-" : c), ((l = line_kv("log")) == "" ? "-" : l) }'
 }
 # line_slow_open <record> -> `<suite> TAB <seconds>` per suite whose newest timed landing run took more than
-# LINE_SUITE_BAR seconds, by lib/proof.sh `test_id` in the order first run. A suite is slow until a landing run of it comes in under
-# the limit; a regression verdict, a stopped run (`actual=-`) or a discarded one times no landing.
+# LINE_SUITE_BAR seconds, by lib/proof.sh `test_id` in the order first run. A suite is slow until a landing run of it
+# comes in under the limit; a regression verdict, a stopped run (`actual=-`) or a discarded one times no landing.
 line_slow_open() {
   bionic_need proof.sh proof_test_id || return 2
   reader_kinds "${1:-}" verdict -v bar="$LINE_SUITE_BAR" "$_READER_VERDICT_AWK$_PROOF_TEST_ID_AWK"'
@@ -2570,8 +2570,8 @@ _line_same_red() {  # <candidate's log> <head's log> -> 0 when every failing lin
     | awk '{ k = substr($0, 3) } /^h / { h[k]++; next } { n++; if (++c[k] > h[k]) x++ } END { exit !(n > 0 && x == 0) }'
 }
 
-# The `debt=` of the entry's latest `ready`, by lib/proof.sh `test_id`, unless a verdict on <candidate> reads it green: a merge
-# runs no test file, so the declared red is owed from the landing until the whole suite's run reads it green.
+# The `debt=` of the entry's latest `ready`, by lib/proof.sh `test_id`, unless a verdict on <candidate> reads it green: a
+# merge runs no test file, so the declared red is owed from the landing until the whole suite's run reads it green.
 _line_declared() {  # <rec> <row> <candidate> -> the suite; 1 when nothing is owed
   bionic_need proof.sh proof_test_id || return 1
   reader_kinds "$1" ready,returned,published,verdict -v r="$2" -v c="$3" "$_PROOF_TEST_ID_AWK"'
@@ -2637,8 +2637,7 @@ _line_kill_tree() {  # <pid> -> TERM it and every descendant in one `ps` snapsho
 }
 
 # One suite, its runner a process of its own holding the gate's request. Sets LINE_RESULT (green | red | none | gate)
-# and LINE_LOG.
-# The log is this run's alone, and a suite's own end names it by its file name.
+# and LINE_LOG, this run's alone, where a suite's own end names it by its file name.
 _line_prove() {  # <rec> <row> <commit> <landing tree> <suite>
   _line_prove_start "$@"
   wait "$LINE_RP" 2>/dev/null
