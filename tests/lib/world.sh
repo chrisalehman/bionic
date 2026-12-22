@@ -210,6 +210,13 @@ world_end_followers() {
   return 0
 }
 
+# world_fix_record <root> <row> — <row>'s record with the two lines a landing asks of a fix of a review finding; a
+# world whose row is born of a finding writes it before the row says ready.
+world_fix_record() {
+  printf '# %s\n\nclass: a finding of the fixture\nplanted: a second case of it — a.test.sh caught it\n' "$2" \
+    > "$1/.bionic/docs/record/wave-x/$2.md"
+}
+
 world_verbs() {
   : >> "$BIONIC_VERB_LOG" || return 1
   printf '%s' "$BIONIC_VERB_LOG"
