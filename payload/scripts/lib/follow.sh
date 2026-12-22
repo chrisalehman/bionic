@@ -129,8 +129,8 @@ follow_timed_said() {
 }
 
 # follow_hold <plan> -> 0 while no agent and no task may start, 1 when starts are free: the one answer the ready list, the
-# dispatch wall, the tick and the reports read. FOLLOW_HOLD is `running` from a whole run's start until its result is
-# written, or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version once no
+# dispatch wall, the tick and the reports read. FOLLOW_HOLD is `running` from a whole or a timed run's start until its
+# result is written, or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version once no
 # build task is open), FOLLOW_OPEN the agents it waits for. It asks the rosters and one list of git's, never the queue
 # or the load: a turn's end reads it. Kept for a process whose caller loaded the run's facts (lib/fill.sh).
 follow_hold() {
@@ -149,7 +149,7 @@ _follow_hold_read() {
   local root n
   FOLLOW_HOLD="" FOLLOW_STOOD="" FOLLOW_OPEN="" FOLLOW_BATCH="$(plan_regression_at "$1")"
   case "$FOLLOW_BATCH" in ''|no) return 1 ;; esac
-  if _follow_whole_lives "$1"; then FOLLOW_HOLD=running; return 0; fi
+  if _follow_run_lives "$1"; then FOLLOW_HOLD=running; return 0; fi
   # Before the build no run starts, so none is due.
   fill_ledger_live "$1" && root="$(fill_state_dir "$1")" && root="${root%/.bionic/tmp}" && [ -n "$root" ] && _follow_stood "$1" "$root" || return 1
   n="$FOLLOW_BATCH"
@@ -158,12 +158,13 @@ _follow_hold_read() {
   [ "$FOLLOW_STOOD" -ge "$n" ] && bionic_need detach.sh detach_able && detach_able || return 1
   case "$(_follow_due "$1" "$root")" in whole\ *) FOLLOW_HOLD=due; _follow_open "$1" ;; *) return 1 ;; esac
 }
-# _follow_whole_lives <plan> -> 0 while a live follower has a whole run with no result written.
-_follow_whole_lives() {
+# _follow_run_lives <plan> -> 0 while a live follower has a run, whole or timed, with no result written: a search for the
+# merge that began a red shares the machine.
+_follow_run_lives() {
   local lk k=""
   lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")" && _line_held_live "$lk" || return 1
   { read -r k < "$lk/kind"; } 2>/dev/null
-  case "$k" in timed|search) return 1 ;; esac
+  [ "$k" != search ]
 }
 # _follow_stood <plan> <root> -> FOLLOW_STOOD, the versions on the working branch past the newest one a whole run gave a
 # result for, red as green, so a red run never holds back its fix; else past the plan's base. 1 when neither is known.
@@ -279,7 +280,7 @@ follow_run() {
   FOLLOW_RED=""; _follow_one "$plan" "$rec" "$root" "$h" "$k"; rc=$?
   printf 'followed %s rc=%s\n' "$h" "$rc"
   # The result is written, so starts are free: the search for a red's merge shares the machine.
-  [ "$k" = timed ] || printf 'search\n' > "$lk/kind"
+  printf 'search\n' > "$lk/kind"
   [ -z "$FOLLOW_RED" ] || follow_breaks "$plan" "$root" "$h" "$FOLLOW_RED" "$FOLLOW_LOG"
   _follow_drop
   trap - EXIT TERM

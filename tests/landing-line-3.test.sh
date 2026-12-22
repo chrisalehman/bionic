@@ -1141,6 +1141,34 @@ fw_ten "$RU" 2; follow_run "$(ll_plan "$RU")" > /dev/null 2>&1
 printf 'a\n' > "$RU/README.md"; git -C "$RU" add README.md; git -C "$RU" commit -qm a; printf 'b\n' >> "$RU/README.md"; git -C "$RU" commit -qam b
 expect_eq "(HD6) prose alone past a green run, a batch of it, owes no run and holds nothing" "green|1||2|T3:w " \
   "$(ll_field "$(ll_ev "$RU" follow | tail -1)" result)|$(fw_hold "$RU")|$(fw_ready "$RU")"
+# THE TIMED RUN'S HOLD. fails-when: a live timed run holds nothing (HD13), its hold ends while it lives (HD14) or stands once
+# its result is written, green or red (HD15); a search holds, or a run whose kind is not yet written holds nothing (HD13).
+fw_sig fe-t; RV="$(fw_world)"; PV="$(ll_plan "$RV")"; fw_mark "$RV" >/dev/null; HV="$(ll_head "$RV")"; fw_set "$RV" base-sha "$HV"; fw_task "$RV" T3
+LV="$(fw_lock "$RV")"; HD_K="$(fw_hold "$RV")|$(fw_ready "$RV")"
+for k in whole timed search -; do   # a live follower's lock, planted: this shell holds it
+  _line_me; _line_take "$LV" follow; [ "$k" = - ] || printf '%s\n' "$k" > "$LV/kind"; printf '%s\n' "$HV" > "$LV/head"
+  HD_K="$HD_K $k:$(fw_hold "$RV")|$(fw_ready "$RV")"; _line_lock_drop "$LV"
+done
+expect_eq "(HD13) AC-33.4 a live follower's timed run holds starts and leaves no task ready, as its whole run does; a search holds none" \
+  "1||0|T3:w  whole:0|running|| timed:0|running|| search:1||0|T3:w  -:0|running||" "$HD_K"
+fw_whole() { ( follow_ensure() { return 1; }; follow_run "$PV" ) > /dev/null 2>&1; }   # the whole run in this shell, with no run started after it
+fw_whole; fw_drop "$RV"; printf 'run/v1|ev=drop|row=T3|why=fixture|at=2026-10-04T00:10:00Z\n' >> "$(ll_log "$RV")"; seal_fixture "$PV" "$(ll_log "$RV")"
+: > "$FW_SIG/hold"; follow_ensure "$PV"; fw_mine "$RV"
+wait_for 30 eval '[ "$(fw_targs "$RV" "$HV")" = "-|--timed" ]'
+expect_eq "(HD14) AC-33.4 the follower's own timed run holds starts while it runs, in the whole run's words" \
+  "-|--timed|0|running||a whole run has the machine: the follower runs at ${HV:0:8}" \
+  "$(fw_targs "$RV" "$HV")|$(fw_hold "$RV")|$(follow_hold "$PV"; follow_hold_said "$PV" | sed 's/ (for .*//')"
+rm -f "$FW_SIG/hold"; wait_for 30 fw_tdone "$RV" "$HV"; wait_for 30 fw_idle "$RV"
+# The follower's own process, read as it lets its lock go: the result is written and the lock still lives.
+fw_at_end() {  # <signal file or -> -> the timed result's rc at a new version, and the hold as the lock is let go
+  fw_ten "$RV" 1; fw_whole; [ "$1" = - ] || : > "$FW_SIG/$1"; rm -f "$FW_SIG/at-end"
+  ( eval "$(declare -f _follow_drop | sed '1s/_follow_drop/fw_drop_real/')"
+    _follow_drop() { [ -e "$FW_SIG/at-end" ] || { _line_held_live "$LV" && echo lives; fw_hold "$RV"; } > "$FW_SIG/at-end"; fw_drop_real; }
+    follow_run "$PV" > /dev/null 2>&1 )
+  rm -f "$FW_SIG/timed-red"; printf '%s:%s' "$(ll_field "$(fw_timed "$RV" "$(ll_head "$RV")")" rc)" "$(paste -sd: - < "$FW_SIG/at-end")"
+}
+expect_eq "(HD15) AC-33.4 the hold ends when the timed run's result is written, green or red, before the lock is let go" \
+  "0:lives:1||0 1:lives:1||0" "$(fw_at_end -) $(fw_at_end timed-red)"
 fw_sig fe-i; RI="$(fw_world)"; fw_set "$RI" base-sha "$(ll_head "$RI")"; fw_ten "$RI" 1; fw_agent "$RI" res-i; FI="$(fw_go "$RI")"; fw_gone "$RI"
 expect_eq "(HD12) AC-33.7 one version, no batch: a researcher open, nothing starts; no agent open and no task ready, the run does" "1| 0" \
   "$FI $(fw_go "$RI" | cut -d'|' -f1)"

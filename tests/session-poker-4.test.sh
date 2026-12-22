@@ -371,8 +371,8 @@ section "§FOLLOWER-ONLY: the tick starts the follower once and names no planned
 # fails-when: the tick starts no follower at a head past the proof, or a second tick starts a second (DUE-1, DUE-1b);
 # the tick names a run due for a row (RR-0); regression-run runs the suite, writes a run line or opens a whole request
 # (RR-1), or takes one of the modes a whole run was once started by (RR-2); a task is offered while a whole run is due
-# or runs, or none once it has a result (WR-1 to WR-3, WR-8); a busy machine is alerted at the first look, never, or at
-# every look, or with no program named (WR-4 to WR-6).
+# or runs, or a timed run runs, or none once it has a result (WR-1 to WR-3, WR-8); a busy machine is alerted at the first
+# look, never, or at every look, or with no program named (WR-4 to WR-6).
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 st_world starter
 expect_eq "DUE-0 precondition: the plan holds a regression proof at H0 (proof-add exit 0)" "0|$ST_H0" "$RC|$(s46_last "$PST" regression)"
@@ -407,6 +407,9 @@ export BIONIC_NOW_EPOCH="$ST_NOW"; st_tick
 expect_eq "WR-1 AC-33.8 while the run runs the tick offers no task and says the machine is its, and its age on a pinned clock" \
   "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m); no new task starts until it has a result|" "$(st_nofill)|$(st_fill)"
 expect_contains "WR-1a …the decision is not the person's: the run is work in motion" "decision=QUIET" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
+printf 'timed\n' > "$ST_DIR/follow.lock/kind"; st_tick; printf 'whole\n' > "$ST_DIR/follow.lock/kind"
+expect_eq "WR-1c AC-33.4 …and so while its timed run runs, in the same words" \
+  "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m); no new task starts until it has a result|" "$(st_nofill)|$(st_fill)"
 poke "$RST" regression-run
 expect_contains "WR-1b AC-33.8 regression-run says the same" "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m)" "$OUT"
 unset BIONIC_NOW_EPOCH; rm -f "$ST_CTL/hold"; st_until 30 eval '! st_following'
