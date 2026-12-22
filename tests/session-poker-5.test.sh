@@ -9,6 +9,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/session-poker-5.prelude.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 CK_LIB="$SP_SCR/lib"
 RCK="$(make_repo check)"
 printf '.bionic\n' > "$RCK/.gitignore"
@@ -127,6 +128,13 @@ $(ck_reads "$CK_C")"
 ck_case "CK-8g current 8 from 7, every fact the run owes holding at the head" 8 7 0 "$CK_GOOD"
 CK_8R_PROOFS="$CK_FAILREAD"
 ck_case "CK-8r current 8 from 7, both adversarial readings failing at the head" 8 7 1 "$CK_8R_PROOFS"
+expect_absent "CK-8r-b …with no finding to read, no work of the orchestrator's is named" "is yours to pass" "$CK_OUT"
+fr_record "${CK_B:0:10}" "${CK_C:0:10}" adversarial fail piece 1 > "$RCK/.bionic/docs/record/w35/adversarial-2.md"
+ck_plan 7 "$CK_GOOD
+$(ck_line review "$CK_C" 2026-10-12T12:30:00Z record/w35/adversarial-2.md adversarial w-read fail piece)"; poke "$RCK" current 8 --check
+expect_contains "CK-8w a failed review whose finding has no fix task: the refusal names the orchestrator's act before any waiver" \
+  "poker: adversarial failed and is yours to pass, not the person's to waive, while work can pass it: it waits on the fix tasks of record/w35/adversarial-2.md" "$OUT"
+rm -f "$RCK/.bionic/docs/record/w35/adversarial-2.md"
 ck_case "CK-8r2 current 8 from 7, the floor one commit behind the head" 8 7 1 "$(ck_floor "$CK_B")
 $(ck_reads "$CK_C")"
 expect_contains "CK-8r2-b …refused by the judge, naming the commit no run proves (the floor owes no suite: unproved, never owed)" \
@@ -1422,16 +1430,21 @@ poke "$RFA" task-add --findings record/wave-01-fixture/critic-structure.md
 expect_eq "FA-4 a record no review registered is refused (exit 1), nothing born" "1|$FA_BORN" "$RC|$(fa_born)"
 expect_true "FA-4b …the plan byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
 
-# FIXTURE FIDELITY: a plan of today's Tasks columns, a failed reading registered over it, the printed rows and sections
+# FIXTURE FIDELITY: a plan of today's Tasks columns, a failed reading registered by proof-add, the printed rows and sections
 # pasted unchanged, and the printed Agent call given to the real dispatch wall as the platform gives it.
 # fails-when: a printed row lacks its complexity, so start names no role (FA-6); or its artifact or its record in Files,
 # so the brief states no deliverable and the wall denies the agent (FA-5b, FA-7, FA-8).
 sr_world fix-start; new_roster "$RSR"; printf 'state=resting\nwhy=person\nat=2026-10-20T00:00:00Z\n' > "$RSR/.bionic/tmp/watch-$SID.state"
-FS_H="$(git -C "$RSR" rev-parse HEAD)"
-{ printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 3\n' "$FS_H" "$FS_H"
+FS_B="$(git -C "$RSR" rev-parse HEAD)"; FS_H="$(s57_commit "$RSR" lib/f1.sh 'the code')"
+sed -i '' "s/^base-sha: .*/base-sha: $FS_B/" "$PSR"
+{ printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 3\n' "$FS_B" "$FS_H"
   for fa_i in "1 S2" "2 S1" "3 S3"; do set -- $fa_i; printf 'finding: %s %s on lib/f%s.sh:3 the defect number %s\nshown: %s cat lib/f%s.sh\nsentence: %s the defect reaches you\n' "$1" "$2" "$1" "$1" "$1" "$1" "$1"; done
 } > "$RSR/.bionic/docs/$FA_REC"
-sp_fact "$PSR" "proved: kind=review head=$FS_H at=2026-10-20T00:00:00Z evidence=$FA_REC question=adversarial reader=w-adv result=fail scope=piece"
+printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=w-adv agent_id=a-w-adv subagent_type=bionic:critic pushed=severity files=".bionic/docs/$FA_REC")" >> "$(roster_of "$RSR")"
+poke "$RSR" proof-add review "$FA_REC" --question adversarial --reader w-adv
+expect_contains "FA-4c a failed reading registered names the next act, the orchestrator's: registering its fix tasks" \
+  "poker: proof-add — adversarial failed and is yours to pass, not the person's to waive, while work can pass it: it waits on the fix tasks of $FA_REC. Next: register its fix tasks: session-poker.sh task-add --findings $FA_REC." "$OUT"
+[ "$RC" = 0 ] || show_out 8
 printf 'run/v1|ev=finding|ref=%s#3|to=fix|by=%s|why=the user ruled it|at=2026-10-20T01:00:00Z\n' "$FA_REC" "$GIT_AUTHOR_NAME" >> "$SR_LOG"
 seal_fixture "$PSR" "$SR_LOG"
 fs_cells() { printf '%s\n' "$OUT" | awk -F' [|] ' -v c="$1" '/^[|] T[0-9]/ { x = $c; sub(/ [|]$/, "", x); if (c == 4) sub(/^.* · complexity: /, "complexity: ", x); printf "%s%s", (n++ ? ";" : ""), x }'; }

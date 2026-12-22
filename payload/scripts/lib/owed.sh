@@ -591,15 +591,19 @@ owed_decisions_read() {
   OWED_DECISIONS_OF="$1"; OWED_DECISIONS="$(owed_decisions "$1")"
 }
 
-# owed_review_act <question> [<plan> <root>] -> `<what the failed review waits on> TAB <the orchestrator's act for it>`,
+# owed_review_act <question|criterion> [<plan> <root>] -> `<what the failed review waits on> TAB <the orchestrator's act for it>`,
 # the act empty while tasks bring it; rc 1 when only the person can answer the question. A failed review is passed by
 # work: each finding rated fix gets a task (after a diagnosis, once a confirming read has failed), the tasks land and are
-# proven, and a reading passes over them. The person is asked once that work is spent: past the loop's passes, or with no
+# proven, and a reading passes over them. A criterion a finding refutes waits on that finding's review. The person is asked once that work is spent: past the loop's passes, or with no
 # finding to fix. With the whole run off, a landed fix that no suite of its own proved is spent too: nothing proves it later.
 owed_review_act() {
   local q="$1" plan="${2:-}" k v
   [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
   [ -f "$plan" ] && bionic_need proof.sh proof_findings_standing && bionic_need units.sh units_loop_stop || return 1
+  case "$q" in AC-*)
+    v="$(proof_refutes "$plan" 2>/dev/null | awk -v a="$q" '{ for (i = 2; i <= NF; i++) if ($i == a) { sub(/#[0-9]+$/, "", $1); print $1; exit } }')"
+    [ -n "$v" ] && q="$(proof_lines "$plan" 2>/dev/null | awk -v e="$v" "$(proof_awk)"'proof_fields($0) && PROOF_EVIDENCE == e { q = PROOF_QUESTION } END { print q }')" && [ -n "$q" ] || return 1 ;;
+  esac
   units_loop_stop "$plan" "$q"; [ $? = 1 ] || return 1
   IFS=$'\t' read -r k v <<< "$({ proof_lines "$plan" 2>/dev/null | awk -v q="$q" "$(proof_awk)"'
       proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE }'

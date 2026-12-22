@@ -617,7 +617,7 @@ expect_contains "AK-11a …closed by the waiver" "|key=$FW_KA|state=closed|by=wa
 RFX="$(fp_repo fix-born)"; FX_B="$(git -C "$RFX" rev-parse HEAD)"; FX_C1="$(fp_commit "$RFX" b.sh one)"
 fx_record() {  # <file> <from> <head>
   fp_record "$RFX" "$1" structure fail "${2:0:10}..${3:0:10}" 'findings: 2' \
-    'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data' \
+    'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data' 'refutes: 1 AC-1.1' \
     'finding: 2 S2 on b.sh:3 an empty file stops it' 'shown: 2 bash b.sh < /dev/null' 'sentence: 2 an empty file stops the run'
 }
 fx_record st.md "$FX_B" "$FX_C1"
@@ -634,6 +634,13 @@ fx_reads() {  # -> <what the waiver waits on>|<the orchestrator's act>|<sends a 
 FX_REG="session-poker.sh task-add --findings $FP_REC"
 expect_eq "AK-10 AC-7.2 a failed review whose findings have no fix task waits on their registration, and no waiver is sent" \
   "event fix tasks of $FP_REC/st.md|register its fix tasks: $FX_REG/st.md|0" "$(fx_reads)"
+expect_eq "AK-10g …the wall that opened the ask says so, and puts no question" \
+  "Not asked of the person (waive:structure): structure failed and is yours to pass, not the person's to waive, while work can pass it: it waits on the fix tasks of $FP_REC/st.md. Next: register its fix tasks: $FX_REG/st.md." \
+  "$(nt_owed "$RFX" owed_said waive:structure)"
+nt_owed "$RFX" owed_open waive:AC-1.1 "waiver: row AC-1.1" "the auditor's finding on AC-1.1 stands" >/dev/null
+expect_eq "AK-10h a criterion a finding of the review refutes waits with it; one no finding refutes is the person's" "event fix tasks of $FP_REC/st.md|user" \
+  "$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)|$(nt_owed "$RFX" ask_waits_on waive:AC-9.9)"
+nt_owed "$RFX" owed_close waive:AC-1.1 test >/dev/null
 fx_log "$(fr_born T2 "$FP_REC/st.md#1" 2026-10-04T12:10:00Z)"
 expect_eq "AK-10a one of two findings answered is the same: the other still has none" \
   "event fix tasks of $FP_REC/st.md|register its fix tasks: $FX_REG/st.md|0" "$(fx_reads)"
@@ -653,6 +660,7 @@ fx_log "$(fr_proof "$FX_C2" "$FP_REC/st-3.md" structure fail piece 2026-11-02T02
 expect_eq "AK-10e the passes spent and the confirming read failed again, nothing is left to the orchestrator: the waiver is the person's, and is sent" \
   "user||1" "$(fx_reads)"
 expect_contains "AK-10f …carrying its prompt" "fix it, or waive structure" "$(nt_last)"
+expect_contains "AK-10i …and the wall then says the person is asked (AK-10g's extractor)" "Asked the person (waive:structure): " "$(nt_owed "$RFX" owed_said waive:structure)"
 
 section "§REFUSAL-ASKS: a refusal that opened a question names it and the reply it expects, and one that opened none names none (AC-9.1, AC-9.2)"
 # Each wall's refusal is read twice on one fixture: the store writable, then the run's log made a link, which the store
