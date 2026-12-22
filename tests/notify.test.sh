@@ -625,14 +625,14 @@ fx() {  # [<log lines>] -> <what it waits on>|<the act the tick names>|<sends>
   poke "$RFX" tick; : > "$NT_CALLS"; nt_owed "$RFX" owed_send
   printf '%s|%s|%s' "$(nt_owed "$RFX" ask_waits_on waive:structure)" "$(sed -n "s/^poker: STUCK structure — .*person's: //p" <<< "$OUT")" "$(nt_calls)"
 }
-FX_F="fix tasks of $FP_REC/st.md"; FX_A="event $FX_F|register its fix tasks: session-poker.sh task-add --findings $FP_REC/st.md|0"
+FX_F="fix tasks of $FP_REC/st.md"
 expect_eq "AK-10 AC-7.2 no fix registered: the tick names registering them, and nothing is sent" \
-  "$FX_A" "$(fx)"
+  "event $FX_F|register its fix tasks: session-poker.sh task-add --findings $FP_REC/st.md|0" "$(fx)"
 nt_pass "$RFX"; expect_contains "AK-10a …and the pass wakes on it" "register its fix tasks" "$OUT"
 expect_eq "AK-10b the criterion it refutes waits too, another is the person's" "event $FX_F|user" \
   "$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)|$(nt_owed "$RFX" ask_waits_on waive:AC-9.9)"
 expect_contains "AK-10c …and a wall says it is not asked" "Not asked of the person (waive:structure)" "$(nt_owed "$RFX" owed_said waive:structure)"
-expect_eq "AK-10d one of two registered: still the other's; both: it waits on the open rows" "$FX_A;event fix row T2, T3||0" \
+expect_eq "AK-10d one of two registered: still the other's, the tick unchanged; both: the open rows" "event $FX_F||0;event fix row T2, T3||0" \
   "$(fx "$(fr_born T2 "$FP_REC/st.md#1" 2026-10-04T12:10:00Z)");$(fx "$(fr_born T3 "$FP_REC/st.md#2" 2026-10-04T12:11:00Z)")"
 expect_eq "AK-10e landed: the tick names the confirming read" \
   "event confirming read of structure|dispatch its confirming read: session-poker.sh brief <its review row>|0" "$(FX_C="$(fp_commit "$RFX" b.sh two)"; fx "$(fr_landed T2 "$FX_C" 04; fr_landed T3 "$FX_C" 05)")"
