@@ -572,6 +572,11 @@ expect_eq "(AD-6) the event has passed and the suite is still red (no green run 
 expect_true "(AD-7-pre) a regression run dated after the approval is written to the run's log" \
   ad_write "$PAD" 2099-01-01T00:00:09Z proof_event kind=regression head="$KAD" evidence=record/ad-floor.log
 expect_empty "(AD-7) a regression run after the event clears it: nothing is held open" "$(ad_open "$PAD")"
+# fails-when: the wall offers a failed review the waiver.
+AD_W="$(bash -c 'eval "$(sed -n "/^_eg_refuse_readings()/,/^}/p" "$1/walls.sh")"; refuse() { echo "$4 $5"; }
+  _eg_reading_gaps() { printf "failing\tq\tr\n"; }; _eg_refuse_readings x wave' _ "$(ad_lib)" 2>/dev/null)"
+expect_eq "(AD-8) the wall names no waiver to run" "1 0" \
+  "$(grep -c 'proof-add review' <<< "$AD_W") $(grep -c 'sh waive' <<< "$AD_W")"
 
 section "§LANDING-TIMES: tests/lib/landing-times.sh reads each landing's window, test time and slowest wait from a log"
 # fails-when: a row that landed twice counts twice, a probe, carried or regression verdict adds test time, a landing's
@@ -1144,9 +1149,9 @@ fw_ten "$RU" 2; follow_run "$(ll_plan "$RU")" > /dev/null 2>&1
 printf 'a\n' > "$RU/README.md"; git -C "$RU" add README.md; git -C "$RU" commit -qm a; printf 'b\n' >> "$RU/README.md"; git -C "$RU" commit -qam b
 expect_eq "(HD6) prose alone past a green run, a batch of it, owes no run and holds nothing" "green|1||2|T3:w " \
   "$(ll_field "$(ll_ev "$RU" follow | tail -1)" result)|$(fw_hold "$RU")|$(fw_ready "$RU")"
-# fails-when: a timed run holds nothing, or its hold outlives its result.
+# fails-when: a timed run's hold is missing, or outlives its result.
 fw_sig fe-t; RV="$(fw_world)"; PV="$(ll_plan "$RV")"; fw_mark "$RV" >/dev/null; fw_set "$RV" base-sha "$(ll_head "$RV")"; fw_drop "$RV"
-fw_held() {  # <signal> -> the hold as a timed run starts and as its lock goes, then its rc
+fw_held() {  # <signal> -> the hold as a timed run starts, as its lock goes, and its rc
   fw_ten "$RV" 1
   ( follow_ensure() { return 1; }; follow_run "$PV"; : > "$FW_SIG/$1"
     eval "a$(declare -f _follow_one)"; eval "a$(declare -f _follow_drop)"
@@ -1290,12 +1295,12 @@ expect_eq "(NM4) …and the name a red file falls back to, with no command to re
   "test=tests/run.sh|test=ci/new-runner" "$(nm_fallback "$NM_LIB")|$(nm_fallback "$NM_MUT")"
 nm_ev() { RUN_LOG="$(line_record "$(ll_plan "$NM")")" log_append "$@" rc=0 log=x evidence=x; }
 nm_ev follow head=aaaaaaa result=green; nm_ev proof kind=regression head=bbbbbbb; nm_ev proof kind=timed head=ccccccc
-nm_results() {  # <lib> -> the versions run to the hold, then to follow_result
+nm_results() {  # <lib> -> the versions each calls run
   bash -c '. "$1/follow.sh"; bionic_need fill.sh fill_facts_load; fill_facts_load "$2"; echo $_FILL_WHOLE
     for h in aaaaaaa bbbbbbb ccccccc; do ! follow_result "$2" $h >/dev/null || echo $h; done' _ "$1" "$(ll_plan "$NM")" | paste -sd' ' -
 }
 sed 's/=follow$/=none/; s/=regression$/=timed/' "$NM_LIB/reader.sh" > "$NM_MUT/reader.sh"
-expect_eq "(NM5) the hold and follow_result read a whole run's result by one list" \
+expect_eq "(NM5) the hold and follow_result read one list" \
   "aaaaaaa bbbbbbb aaaaaaa bbbbbbb|ccccccc ccccccc" "$(nm_results "$NM_LIB")|$(nm_results "$NM_MUT")"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"

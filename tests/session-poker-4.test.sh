@@ -416,11 +416,11 @@ seal_fixture "$PST" "$(st_rec)"
 s57_commit "$ST_WT" lib/a.sh N1 >/dev/null; st_tick
 expect_eq "WR-2 AC-33.6 one version past the result, the batch two: the task is offered" "T9" "$(st_fill)"
 ST_N2="$(s57_commit "$ST_WT" lib/a.sh N2)"; add_row "$RST" name=res-1 agent_id=ares1 subagent_type=researcher; rm -f "$ST_CTL/ran"; st_tick
-st_start() {  # -> rc, refusal, its tree, brief and birth counted
+st_start() {  # -> rc, refusal, what it made
   poke "$RST" start T9 --role bionic:implementor
   echo "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \([^:]*\).*/\1/p') $( { git -C "$RST" worktree list; ls "$ST_DIR/briefs"; /usr/bin/grep '|ev=born|' "$(st_rec)"; } 2>/dev/null | /usr/bin/grep -c T9)"
 }
-expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the agent open, and starts none; start refuses, nothing made" \
+expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the agent open, and starts none; start refuses" \
   "a whole run is due: 2 merges stand unproven; it starts once these agents have ended: res-1; no new task starts until it has a result||no|1 a whole run is due 0" \
   "$(st_nofill)|$(st_fill)|$(st_following && echo yes || echo no)|$(st_start)"
 new_roster "$RST"; ST_BIN="$TMPROOT/st-bin"; mkdir -p "$ST_BIN"
@@ -760,9 +760,9 @@ expect_eq "RP-2 a full run green at a head holding T8's landing and the red it a
 POKE_BOUND="$RP_BOUND_WAS"
 
 section "§ASKED: the asks are read once"
-# fails-when: owed_said says another key's words or a closed ask's.
+# fails-when: another key's words are said, or a closed ask's.
 AS_ONE='Asked the person (approve:one): First? Reply "a" or "b".'
-expect_eq "AS-1 the ask just opened is said unread, any other read, a closed one not; two held questions are one fold, a new ask a second" \
+expect_eq "AS-1 the ask just opened is said unread, a closed one not; held questions are one fold" \
   "$AS_ONE|0 $AS_ONE|1 |1 $AS_ONE|1 |0 1 2" "$(OWED_ROOT="$RRP" OWED_PLAN="$PRP" OWED_SID="$SID" BIONIC_COUNT="$TMPROOT/asked" bash -c '. "$1/owed.sh"; . "$1/proof.sh"
     n() { grep -c "^$1" "$BIONIC_COUNT"; }; said() { : > "$BIONIC_COUNT"; echo "$(owed_said "$1")|$(n "log reader_events")"; }
     owed_open --answers "a;b" approve:one t "First?"; said approve:one; owed_open approve:two t x; said approve:one

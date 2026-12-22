@@ -1443,18 +1443,19 @@ Fix: once the blocker clears (an approval: token by 'session-poker.sh approve <n
   _eg_debts="$(printf '%s\n' "$gaps" | awk -F'\t' '$1 == "debt" { print "- " $2 ": landed red until " $3 ", and no regression or task proof is recorded after that cleared" }')"
   [ -z "$_eg_debts" ] || lines="${lines}
 ${_eg_debts}"
-  #   A failing question is the person to waive: each opens waive:<question>. A question with no reading asks the
-  #   run for one, and stages nothing.
-  local _eg_q _eg_ev
+  #   Each failing question opens waive:<question>, and `owed_said` says whether the person or the orchestrator
+  #   answers it. A question with no reading asks the run for one, and stages nothing.
+  local _eg_q _eg_ev _eg_fix="record or waive each review"
   while IFS=$'\t' read -r _ _eg_q _eg_ev; do
     [ -n "$_eg_q" ] || continue
+    _eg_fix="record or pass each review"
     _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review is result=fail (evidence=${_eg_ev}), and no waiver is newer; waive it: session-poker.sh waive ${_eg_q} --why '<why>'"
   done <<< "$(printf '%s\n' "$gaps" | awk -F'\t' '$1 == "failing"')"
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step 6 each question the dealing owes at review rigor $(rigor_level "$2" || printf '%s' "$2") needs a review whose newest is not result=fail, or a newer waiver:
 ${lines}
 Plan: $PLAN
-Fix: register each review with 'session-poker.sh proof-add review <record> --question <q> --reader <name>', or waive it with 'session-poker.sh waive <q> --why <why>'."
-  refuse exit2 commit "$(eg_review_unanswered_fact)" "record or waive each review" "$_eg_detail"
+Fix: register each missing review with 'session-poker.sh proof-add review <record> --question <q> --reader <name>'. What a failed one waits on, an act of yours or the person's answer, is said after this, and by 'session-poker.sh tick'."
+  refuse exit2 commit "$(eg_review_unanswered_fact)" "$_eg_fix" "$_eg_detail"
 }
 
 # _eg_refuse_floor_absent: from Step 7 (6 when the regression is Step 5), a plan owing a regression with no

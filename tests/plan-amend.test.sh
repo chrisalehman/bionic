@@ -399,7 +399,7 @@ section "§RESUME-OLDER: a run 2.9.0 wrote, cut at its plan approval, resumes an
 RO="$TMPROOT/older"; mkdir -p "$RO"
 frozen_run "$RO"; RO_LOG="$(_fr_env "$RO" bash -c '. "$1/tests/lib/run-log.sh" && run_log "$PWD/$2"' _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL")"
 RO_CUT="$(/usr/bin/grep -n '^run/v1|ev=step|n=4|' "$RO_LOG" | head -1 | cut -d: -f1)"
-# The branch is cut back too, so no whole run is due.
+# Cut back, so no whole run is due.
 git -C "$RO/bionic" checkout -q -B "$FR_BRANCH" "$FR_BASE"
 head -n "$RO_CUT" "$RO_LOG" > "$RO_LOG.cut" && mv "$RO_LOG.cut" "$RO_LOG" && _fr_env "$RO" bash -c '. "$1/tests/lib/seal-fixture.sh" && seal_fixture "$PWD/$2"' _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL"
 expect_eq "O-0 setup: the cut log ends at Step 4, its one plan approval 2.9.0's, naming no version" "1|0|run/v1|ev=step|n=4" \
