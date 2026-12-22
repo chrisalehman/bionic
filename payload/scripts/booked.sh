@@ -13,7 +13,7 @@
 #   --shell <path>     run as `<path> -c "eval '<command>'"`, the harness's own shell
 #   --stamp-dir <dir>  the stamp and the ask's tree= are <dir>'s; the command runs where the shim is
 #   --unplaced         no stamp at any end; a line says the run did not count
-#   --suites <names>   names by lib/proof.sh `test_id`, comma-joined, `?` for one unnamed; one name is the gate's key
+#   --suites <names>   names by `test_id`, comma-joined, `?` if unnamed; one is the gate's key
 #   --agent <name>     exported as BIONIC_GATE_AGENT
 #   --runner           (or --suites run.sh) ask nothing: each suite asks for itself
 #   --expect red       the console gets 0 for a failure, 1 for a pass; a code that is no verdict
