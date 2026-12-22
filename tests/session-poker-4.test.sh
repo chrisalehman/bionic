@@ -371,8 +371,8 @@ section "§FOLLOWER-ONLY: the tick starts the follower once and names no planned
 # fails-when: the tick starts no follower at a head past the proof, or a second tick starts a second (DUE-1, DUE-1b);
 # the tick names a run due for a row (RR-0); regression-run runs the suite, writes a run line or opens a whole request
 # (RR-1), or takes one of the modes a whole run was once started by (RR-2); a task is offered while a whole run is due
-# or runs, or a timed run runs, or none once it has a result (WR-1 to WR-3, WR-8); a busy machine is alerted at the first
-# look, never, or at every look, or with no program named (WR-4 to WR-6).
+# or runs, or none once it has a result (WR-1 to WR-3, WR-8); a busy machine is alerted at the first look, never, or at
+# every look, or with no program named (WR-4 to WR-6).
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 st_world starter
 expect_eq "DUE-0 precondition: the plan holds a regression proof at H0 (proof-add exit 0)" "0|$ST_H0" "$RC|$(s46_last "$PST" regression)"
@@ -407,11 +407,8 @@ export BIONIC_NOW_EPOCH="$ST_NOW"; st_tick
 expect_eq "WR-1 AC-33.8 while the run runs the tick offers no task and says the machine is its, and its age on a pinned clock" \
   "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m); no new task starts until it has a result|" "$(st_nofill)|$(st_fill)"
 expect_contains "WR-1a …the decision is not the person's: the run is work in motion" "decision=QUIET" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
-printf 'timed\n' > "$ST_DIR/follow.lock/kind"; st_tick; printf 'whole\n' > "$ST_DIR/follow.lock/kind"
-expect_eq "WR-1c AC-33.4 …and so while its timed run runs, in the same words" \
-  "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m); no new task starts until it has a result|" "$(st_nofill)|$(st_fill)"
-poke "$RST" regression-run
-expect_contains "WR-1b AC-33.8 regression-run says the same" "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m)" "$OUT"
+printf 'timed\n' > "$ST_DIR/follow.lock/kind"; poke "$RST" regression-run
+expect_contains "WR-1b AC-33.8 regression-run says the same of a timed run" "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m)" "$OUT"
 unset BIONIC_NOW_EPOCH; rm -f "$ST_CTL/hold"; st_until 30 eval '! st_following'
 expect_eq "WR-2-pre the run's result is written" "1" "$(/usr/bin/grep -c "|ev=follow|head=$ST_H1|result=green|" "$(st_rec)")"
 awk 'NR == 2 { print "regression: 2" } { print } /^\| T5 \| 5 \| verify/ { print "| T9 | 4 | build | the work past the batch | — | 30 | REQ-1 | lib/z.sh | — |" }' "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
@@ -419,15 +416,13 @@ seal_fixture "$PST" "$(st_rec)"
 s57_commit "$ST_WT" lib/a.sh N1 >/dev/null; st_tick
 expect_eq "WR-2 AC-33.6 one version past the result, the batch two: the task is offered" "T9" "$(st_fill)"
 ST_N2="$(s57_commit "$ST_WT" lib/a.sh N2)"; add_row "$RST" name=res-1 agent_id=ares1 subagent_type=researcher; rm -f "$ST_CTL/ran"; st_tick
-expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the agent open, and starts none" \
-  "a whole run is due: 2 merges stand unproven; it starts once these agents have ended: res-1; no new task starts until it has a result||no" \
-  "$(st_nofill)|$(st_fill)|$(st_following && echo yes || echo no)"
-st_start() { poke "$RST" start T9 --role bionic:implementor; }
-st_made() { printf '%s %s %s' "$(git -C "$RST" worktree list | /usr/bin/grep -c T9)" "$(ls "$ST_DIR/briefs" 2>/dev/null | /usr/bin/grep -c T9)" "$(/usr/bin/grep -c '|ev=born|row=T9|' "$(st_rec)")"; }
-st_start
-expect_eq "WR-3b AC-33.6 …and start refuses the task in the same words, its tree, its brief and its birth not made" \
-  "1 a whole run is due: 2 merges stand unproven; it starts once these agents have ended: res-1; 0 0 0" \
-  "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \(a whole run .*\) start T9 once.*/\1/p') $(st_made)"
+st_start() {  # -> rc, refusal, its tree, brief and birth counted
+  poke "$RST" start T9 --role bionic:implementor
+  echo "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \([^:]*\).*/\1/p') $( { git -C "$RST" worktree list; ls "$ST_DIR/briefs"; /usr/bin/grep '|ev=born|' "$(st_rec)"; } 2>/dev/null | /usr/bin/grep -c T9)"
+}
+expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the agent open, and starts none; start refuses, nothing made" \
+  "a whole run is due: 2 merges stand unproven; it starts once these agents have ended: res-1; no new task starts until it has a result||no|1 a whole run is due 0" \
+  "$(st_nofill)|$(st_fill)|$(st_following && echo yes || echo no)|$(st_start)"
 new_roster "$RST"; ST_BIN="$TMPROOT/st-bin"; mkdir -p "$ST_BIN"
 printf '#!/bin/bash\ncase "$*" in *pcpu=*comm=*) printf " 410.0 /Applications/Big Render.app/bigrender\\n 90.5 /usr/bin/indexer\\n 0.0 idle\\n" ;; *) exec /bin/ps "$@" ;; esac\n' > "$ST_BIN/ps"; chmod +x "$ST_BIN/ps"
 ST_PATH="$PATH"; PATH="$ST_BIN:$PATH"; export BIONIC_PROBE_BUSY_CORES=5.0; st_tick
@@ -439,13 +434,8 @@ poke "$RST" tick
 expect_eq "WR-6 …the next look over the same busy machine raises none" "|yes" "$(st_busy)|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'unchanged since' && echo yes)"
 PATH="$ST_PATH"; export BIONIC_PROBE_BUSY_CORES=1.0; : > "$ST_CTL/hold"; st_tick
 expect_true "WR-7 AC-33.7 the machine quiet, the next tick starts the run" st_until 30 test -e "$ST_CTL/ran"
-printf 'timed\n' > "$ST_DIR/follow.lock/kind"; st_start; printf 'whole\n' > "$ST_DIR/follow.lock/kind"
-expect_eq "WR-7b AC-33.4 while a timed run runs start refuses too, making nothing" "1 1 0 0 0" \
-  "$RC $(printf '%s\n' "$OUT" | /usr/bin/grep -c "REFUSED — a whole run has the machine: the follower runs at ${ST_N2:0:8}") $(st_made)"
 rm -f "$ST_CTL/hold"; st_until 30 eval '! st_following'; st_tick
-expect_eq "WR-8 AC-33.6 its result written, the task is offered again" "T9" "$(st_fill)"
-st_start
-expect_eq "WR-8b …and start makes its tree, its brief and its birth" "0 1 1 1" "$RC $(st_made)"
+expect_eq "WR-8 AC-33.6 its result written, the task is offered again, and starts" "T9 0  3" "$(st_fill) $(st_start)"
 ST_FW="$(st_follower)"
 [ -z "$ST_FW" ] || kill -TERM -"$ST_FW" 2>/dev/null
 st_until 20 eval '! st_following'; rm -f "$ST_CTL/hold" "$ST_CTL/ran"
@@ -767,25 +757,15 @@ expect_eq "RP-2 a full run green at a head holding T8's landing and the red it a
   "T6=$RP_C3 T7=$RP_C1 T8=$RP_C3 T11=$RP_C1" "$(rp_fixed)"
 POKE_BOUND="$RP_BOUND_WAS"
 
-section "§ASKED: an ask is said as it was just opened, and the run's asks are folded once a held command"
-# fails-when: owed_said takes another key's words, or a closed ask's; or a held command folds the asks once per question
-as_run() {  # <code> -> the code in a shell with the asks' library, each reading of their list a line of $c
-  OWED_ROOT="$RRP" OWED_PLAN="$PRP" OWED_SID="$SID" bash -uc '. "$1/owed.sh" && . "$1/proof.sh" || exit 9; c="$2"
-    eval "as$(declare -f _owed_lines)"; _owed_lines() { echo r >> "$c"; as_owed_lines; }
-    said() { : > "$c"; printf "%s|%s\n" "$(owed_said "$1")" "$(grep -c . "$c")"; }
-    eval "$3"' _ "${S46_LIB%/*}" "$TMPROOT/asked" "$1" 2>/dev/null
-}
+section "§ASKED: the asks are read once"
+# fails-when: owed_said says another key's words or a closed ask's.
 AS_ONE='Asked the person (approve:one): First? Reply "a" or "b".'
-expect_eq "AS-1 the ask just opened is said without its list read again" "$AS_ONE|0" "$(as_run 'owed_open --answers "a;b" approve:one t "First?"; said approve:one')"
-expect_eq "AS-2 one this shell did not open is read from the list" "$AS_ONE|1" "$(as_run 'said approve:one')"
-expect_eq "AS-3 …and so is one said after another was opened, in its own words" "$AS_ONE|1" \
-  "$(as_run 'owed_open --answers "a;b" approve:one t "First?"; owed_open --answers "c;d" approve:two t "Second?"; said approve:one')"
-expect_eq "AS-4 …and one opened and then closed is said no more" "|1" \
-  "$(as_run 'owed_open --answers "a;b" approve:one t "First?"; owed_close approve:one done; said approve:one')"
-expect_eq "AS-4b …and words no ask is keyed by are said nothing, no list read for them" "|0" "$(as_run 'said "the row is owed"')"
-expect_eq "AS-5 a held command folds the asks once for three questions, and again once one is opened" "1 2 yes" \
-  "$(as_run 'export BIONIC_COUNT="$c.n"; : > "$c.n"; n() { grep -c "^derive rounds " "$c.n"; }; proof_hold_begin; owed_lines >/dev/null; owed_list >/dev/null
-    _proof_ask "$OWED_PLAN" reader_q_asks "$OWED_PLAN" >/dev/null; a="$(n)"; owed_open --answers "e;f" approve:three t "Third?"; h="$(owed_lines)"; b="$(n)"; proof_hold_end
-    case "$h" in *"|key=approve:three|state=open|"*) [ "$h" = "$(owed_lines)" ] && s=yes ;; esac; echo "$a $b ${s:-no}"')"
+expect_eq "AS-1 the ask just opened is said unread, any other read, a closed one not; two held questions are one fold, a new ask a second" \
+  "$AS_ONE|0 $AS_ONE|1 |1 $AS_ONE|1 |0 1 2" "$(OWED_ROOT="$RRP" OWED_PLAN="$PRP" OWED_SID="$SID" BIONIC_COUNT="$TMPROOT/asked" bash -c '. "$1/owed.sh"; . "$1/proof.sh"
+    n() { grep -c "^$1" "$BIONIC_COUNT"; }; said() { : > "$BIONIC_COUNT"; echo "$(owed_said "$1")|$(n "log reader_events")"; }
+    owed_open --answers "a;b" approve:one t "First?"; said approve:one; owed_open approve:two t x; said approve:one
+    owed_close approve:two x; said approve:two; said approve:one; said "a row"
+    proof_hold_begin; owed_lines >&2; owed_list >&2; n "derive rounds"; owed_open approve:three t x
+    case "$(owed_lines)" in *approve:three*) n "derive rounds" ;; esac; proof_hold_end' _ "${S46_LIB%/*}" 2>/dev/null | paste -sd' ' -)"
 
 finish

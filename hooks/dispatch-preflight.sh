@@ -123,7 +123,7 @@ dp_deadline_hit() {
     dispatch-unjudged "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"; exit 0; }
   dispatch_refuse deny deadline "$BIONIC_DEADLINE_SECS" "${ROSTER_FILE:-}"
 }
-DP_RECORDED=""; DP_ADMITTED=""; DP_HELD=""
+DP_RECORDED=""; DP_ADMITTED=""
 # A recorded launch refused (exit 0 with its deny, or 2) appends its row as `refused` and takes its event back.
 # Any other exit is the host's cut (143: bash 3.2 hands an untrapped signal's exit trap 0) or a fault, and the
 # `launching` row stays for the recorder.
@@ -134,7 +134,6 @@ dp_deadline_stop() {
     { printf '%s\n' "${ROW/|status=launching|/|status=refused|}" >> "$ROSTER_FILE"; } 2>/dev/null
     roster_dispatch_event "$ROW" cancel
   fi
-  [ -z "$DP_HELD" ] || proof_hold_end
   return 0
 }
 bionic_deadline_arm dispatch dp_deadline_hit
@@ -485,8 +484,6 @@ if ! is_agent_context && [ -z "$DP_INFLIGHT$DP_LIVE_WRITER" ]; then
   DP_RECORDED=1
   roster_dispatch_event "$ROW"
 fi
-# The launch is written, so one fold serves every question this wall still asks of the run's log.
-if bionic_need proof.sh proof_hold_begin && proof_hold_begin; then DP_HELD=1; _proof_facts_libsum; fi
 dp_probe
 
 
@@ -531,7 +528,7 @@ esac
 if ! role_is_readonly "$DP_SUBAGENT" && [ -z "$DP_PROTOTYPE" ] && [ -n "$PLAN" ]; then
   # The run's held place, through lib/fill.sh, so the tick and this wall agree. An approval this hook cannot read
   # is no approval.
-  # The facts are loaded once, for this arm and the whole run's hold below; a place they do not give is read alone.
+  # One load of the facts serves this arm and the whole run's hold below; a place they do not give is read alone.
   ! bionic_need fill.sh fill_plan_approved || { fill_facts_load "$PLAN" && [ -n "$_FILL_CURRENT_VALUE" ]; } 2>/dev/null || fill_current_forget
   DP_APPROVED=""; DP_CURRENT=""
   if ! declare -F fill_plan_approved >/dev/null 2>&1; then

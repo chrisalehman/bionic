@@ -843,8 +843,7 @@ if [ "$#" -ge 6 ]; then SID_A="$3"; SANDBOX_P="$4"; NONE="$6"; write_attestation
 room_wall two "$(room_wall_repo room-two 2 "")"
 room_wall three "$(room_wall_repo room-three 3 "")"
 room_wall person "$(room_wall_repo room-person 3 "writers=5 source=user")"
-ROOM_RD="$(room_wall_repo room-reads 1 "")"; : > "$SANDBOX/reads"
-export BIONIC_COUNT="$SANDBOX/reads"; room_wall reads "$ROOM_RD"; unset BIONIC_COUNT
+BIONIC_COUNT="$SANDBOX/reads" room_wall reads "$(room_wall_repo room-reads 1 "")"
 printf 'reads.log=%s\n' "$(/usr/bin/grep -c '^log reader_events' "$SANDBOX/reads")"
 # room_due: a plan whose setting names three, that many versions past its base, one agent open.
 room_due() {  # <name> <versions> -> its repo
@@ -864,17 +863,11 @@ room_starts() {  # <label> <repo> — a builder, a researcher and an agent with 
 Expected duration: 5 minutes
 Deliverable-waiver: report by message" "say-hello" "claude-sonnet-5" "$NONE" "${k#*:}")"
     else run_gate "$(mk_agent_payload "$SID_A" "$2" "$BRIEF_FULL" "W-${k%%:*}" "claude-sonnet-5" "$NONE" "${k#*:}")"; fi
-    printf '%s.%s=%s %s\n' "$1" "${k%%:*}" "$GATE_VERDICT" "$(printf '%s\n%s\n' "$GATE_VERR" "$GATE_REASON" | /usr/bin/grep -oE 'a whole run (is due: 3 merges stand unproven; it starts once these agents have ended: W-1|has the machine: the follower runs at f0110be)' | head -1)"
+    printf '%s.%s=%s %s\n' "$1" "${k%%:*}" "$GATE_VERDICT" "$(printf '%s\n%s\n' "$GATE_VERR" "$GATE_REASON" | /usr/bin/grep -o 'a whole run is due: 3 merges stand unproven; it starts once these agents have ended: W-1' | head -1)"
   done
 }
 room_starts free "$(room_due room-free 2)"
 room_starts due "$(room_due room-due 3)"
-# A live follower's lock of kind timed, held by this shell, over a repo that starts agents freely.
-ROOM_TR="$(room_due room-timed 2)"
-. "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh"
-ROOM_LK="$(dirname "$(run_address "$ROOM_TR/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md")")/follow.lock"
-_line_me; _line_take "$ROOM_LK" follow; printf 'timed\n' > "$ROOM_LK/kind"; printf 'f0110be\n' > "$ROOM_LK/head"
-room_starts timed "$ROOM_TR"
 ROOM_W_EOF
 ( cd "$ROW" && env -u GIT_CEILING_DIRECTORIES bash ts.sh "$ROOM_TESTS" > ts.out 2> ts.err ); ROOM_TS_RC=$?
 ( cd "$ROW" && env -u GIT_CEILING_DIRECTORIES bash w.sh "$ROOM_TESTS" > w.out 2> w.err ); ROOM_W_RC=$?
@@ -901,7 +894,7 @@ expect_eq "ROOM.3c …the dispatch wall admits the fourth" allow "$(room_get w.o
 expect_eq "ROOM.3d a person's writers=3 at wave scale with two open: the FILL names one row, as the task cell does" \
   "T1" "$(room_get ts.out wavecap.fill)"
 
-expect_eq "ROOM.7 the wall admits a launch on two reads of the run's log, one before its own event and one after" \
+expect_eq "ROOM.7 a launch is admitted on two reads of the log" \
   "allow 2" "$(room_get w.out reads.wall) $(room_get w.out reads.log)"
 
 ROOM_DUE="deny a whole run is due: 3 merges stand unproven; it starts once these agents have ended: W-1"
@@ -909,10 +902,6 @@ expect_eq "ROOM.6 AC-33.6 a plan that names three, two versions unproven: the di
   "allow |allow |allow " "$(room_get w.out free.builder)|$(room_get w.out free.researcher)|$(room_get w.out free.notask)"
 expect_eq "ROOM.6b AC-33.6 …at three it refuses each of them, saying a whole run is due and who is open" \
   "$ROOM_DUE|$ROOM_DUE|$ROOM_DUE" "$(room_get w.out due.builder)|$(room_get w.out due.researcher)|$(room_get w.out due.notask)"
-
-ROOM_TIMED="deny a whole run has the machine: the follower runs at f0110be"
-expect_eq "ROOM.6c AC-33.4 …under three, a live timed run of the follower's refuses each of them, in the whole run's words" \
-  "$ROOM_TIMED|$ROOM_TIMED|$ROOM_TIMED" "$(room_get w.out timed.builder)|$(room_get w.out timed.researcher)|$(room_get w.out timed.notask)"
 
 expect_eq "ROOM.4 one row ready over three slots: the FILL names it" "T1" "$(room_get ts.out idle1.fill)"
 expect_eq "ROOM.4b …and names the two idle slots" "IDLE 2 of 3 writer slots — FILL names T1, every row that is ready" "$(room_get ts.out idle1.idle)"

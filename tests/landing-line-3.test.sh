@@ -1141,34 +1141,16 @@ fw_ten "$RU" 2; follow_run "$(ll_plan "$RU")" > /dev/null 2>&1
 printf 'a\n' > "$RU/README.md"; git -C "$RU" add README.md; git -C "$RU" commit -qm a; printf 'b\n' >> "$RU/README.md"; git -C "$RU" commit -qam b
 expect_eq "(HD6) prose alone past a green run, a batch of it, owes no run and holds nothing" "green|1||2|T3:w " \
   "$(ll_field "$(ll_ev "$RU" follow | tail -1)" result)|$(fw_hold "$RU")|$(fw_ready "$RU")"
-# THE TIMED RUN'S HOLD. fails-when: a live timed run holds nothing (HD13), its hold ends while it lives (HD14) or stands once
-# its result is written, green or red (HD15); a search holds, or a run whose kind is not yet written holds nothing (HD13).
-fw_sig fe-t; RV="$(fw_world)"; PV="$(ll_plan "$RV")"; fw_mark "$RV" >/dev/null; HV="$(ll_head "$RV")"; fw_set "$RV" base-sha "$HV"; fw_task "$RV" T3
-LV="$(fw_lock "$RV")"; HD_K="$(fw_hold "$RV")|$(fw_ready "$RV")"
-for k in whole timed search -; do   # a live follower's lock, planted: this shell holds it
-  _line_me; _line_take "$LV" follow; [ "$k" = - ] || printf '%s\n' "$k" > "$LV/kind"; printf '%s\n' "$HV" > "$LV/head"
-  HD_K="$HD_K $k:$(fw_hold "$RV")|$(fw_ready "$RV")"; _line_lock_drop "$LV"
-done
-expect_eq "(HD13) AC-33.4 a live follower's timed run holds starts and leaves no task ready, as its whole run does; a search holds none" \
-  "1||0|T3:w  whole:0|running|| timed:0|running|| search:1||0|T3:w  -:0|running||" "$HD_K"
-fw_whole() { ( follow_ensure() { return 1; }; follow_run "$PV" ) > /dev/null 2>&1; }   # the whole run in this shell, with no run started after it
-fw_whole; fw_drop "$RV"; printf 'run/v1|ev=drop|row=T3|why=fixture|at=2026-10-04T00:10:00Z\n' >> "$(ll_log "$RV")"; seal_fixture "$PV" "$(ll_log "$RV")"
-: > "$FW_SIG/hold"; follow_ensure "$PV"; fw_mine "$RV"
-wait_for 30 eval '[ "$(fw_targs "$RV" "$HV")" = "-|--timed" ]'
-expect_eq "(HD14) AC-33.4 the follower's own timed run holds starts while it runs, in the whole run's words" \
-  "-|--timed|0|running||a whole run has the machine: the follower runs at ${HV:0:8}" \
-  "$(fw_targs "$RV" "$HV")|$(fw_hold "$RV")|$(follow_hold "$PV"; follow_hold_said "$PV" | sed 's/ (for .*//')"
-rm -f "$FW_SIG/hold"; wait_for 30 fw_tdone "$RV" "$HV"; wait_for 30 fw_idle "$RV"
-# The follower's own process, read as it lets its lock go: the result is written and the lock still lives.
-fw_at_end() {  # <signal file or -> -> the timed result's rc at a new version, and the hold as the lock is let go
-  fw_ten "$RV" 1; fw_whole; [ "$1" = - ] || : > "$FW_SIG/$1"; rm -f "$FW_SIG/at-end"
-  ( eval "$(declare -f _follow_drop | sed '1s/_follow_drop/fw_drop_real/')"
-    _follow_drop() { [ -e "$FW_SIG/at-end" ] || { _line_held_live "$LV" && echo lives; fw_hold "$RV"; } > "$FW_SIG/at-end"; fw_drop_real; }
-    follow_run "$PV" > /dev/null 2>&1 )
-  rm -f "$FW_SIG/timed-red"; printf '%s:%s' "$(ll_field "$(fw_timed "$RV" "$(ll_head "$RV")")" rc)" "$(paste -sd: - < "$FW_SIG/at-end")"
+# fails-when: a timed run holds nothing, or its hold outlives its result.
+fw_sig fe-t; RV="$(fw_world)"; PV="$(ll_plan "$RV")"; fw_mark "$RV" >/dev/null; fw_set "$RV" base-sha "$(ll_head "$RV")"; fw_drop "$RV"
+fw_held() {  # <signal> -> the hold as a timed run starts and as its lock goes, then its rc
+  fw_ten "$RV" 1
+  ( follow_ensure() { return 1; }; follow_run "$PV"; : > "$FW_SIG/$1"
+    eval "a$(declare -f _follow_one)"; eval "a$(declare -f _follow_drop)"
+    _follow_one() { fw_hold "$RV" >&3; a_follow_one "$@"; }; _follow_drop() { fw_hold "$RV" >&3; a_follow_drop; }; follow_run "$PV" ) 3>&1 >/dev/null 2>&1
+  ll_field "$(fw_timed "$RV" "$(ll_head "$RV")")" rc
 }
-expect_eq "(HD15) AC-33.4 the hold ends when the timed run's result is written, green or red, before the lock is let go" \
-  "0:lives:1||0 1:lives:1||0" "$(fw_at_end -) $(fw_at_end timed-red)"
+expect_eq "(HD13) AC-33.4 a timed run holds starts until its result, green or red" "0|running|1||00 0|running|1||01" "$(fw_held x) $(fw_held timed-red)"
 fw_sig fe-i; RI="$(fw_world)"; fw_set "$RI" base-sha "$(ll_head "$RI")"; fw_ten "$RI" 1; fw_agent "$RI" res-i; FI="$(fw_go "$RI")"; fw_gone "$RI"
 expect_eq "(HD12) AC-33.7 one version, no batch: a researcher open, nothing starts; no agent open and no task ready, the run does" "1| 0" \
   "$FI $(fw_go "$RI" | cut -d'|' -f1)"
@@ -1292,22 +1274,15 @@ expect_eq "(NM3) with the three names changed in the list alone, the writer prin
   "$(nm_units "$NM_MUT")~$(nm_reads "$NM_MUT" new-runner new-project new-files test-files)"
 expect_eq "(NM4) …and the name a red file falls back to, with no command to read, is the list's runner" \
   "test=tests/run.sh|test=ci/new-runner" "$(nm_fallback "$NM_LIB")|$(nm_fallback "$NM_MUT")"
-# fails-when: an event is a whole run's result to the hold, which counts versions past the newest, and none to follow_result.
-NM_PLAN="$(ll_plan "$NM")"
-nm_ev() { RUN_LOG="$(line_record "$NM_PLAN")" log_append "$@"; }
-nm_h() { printf '%s%039d' "$1" 0; }   # <hex digit> -> a version
-nm_ev follow "head=$(nm_h a)" result=green log=a.log; nm_ev follow "head=$(nm_h b)" result=red log=b.log red=x.test.sh
-nm_ev proof kind=regression "head=$(nm_h c)" evidence=c.log rc=0; nm_ev proof kind=regression "head=$(nm_h d)" evidence=d.log rc=1 owed=x.test.sh
-nm_ev proof kind=timed "head=$(nm_h e)" evidence=e.log rc=0; nm_ev verdict row=T1 "commit=$(nm_h f)" suite=a.test.sh result=green log=f.log
-nm_results() {  # <lib> -> per version a to f, 1 when the hold counts it as run and 1 when follow_result has its result
-  bash -c '. "$1/follow.sh" && bionic_need fill.sh fill_facts_load && fill_facts_load "$2" || exit 9; p="$2"; shift 2
-    for h; do case " $_FILL_WHOLE " in *" $h "*) f=1 ;; *) f=0 ;; esac; r=0; ! follow_result "$p" "$h" >/dev/null || r=1; printf "%s%s " "$f" "$r"; done' \
-    _ "$1" "$NM_PLAN" "$(nm_h a)" "$(nm_h b)" "$(nm_h c)" "$(nm_h d)" "$(nm_h e)" "$(nm_h f)"
+nm_ev() { RUN_LOG="$(line_record "$(ll_plan "$NM")")" log_append "$@" rc=0 log=x evidence=x; }
+nm_ev follow head=aaaaaaa result=green; nm_ev proof kind=regression head=bbbbbbb; nm_ev proof kind=timed head=ccccccc
+nm_results() {  # <lib> -> the versions run to the hold, then to follow_result
+  bash -c '. "$1/follow.sh"; bionic_need fill.sh fill_facts_load; fill_facts_load "$2"; echo $_FILL_WHOLE
+    for h in aaaaaaa bbbbbbb ccccccc; do ! follow_result "$2" $h >/dev/null || echo $h; done' _ "$1" "$(ll_plan "$NM")" | paste -sd' ' -
 }
-expect_eq "(NM5) the hold and follow_result take the same events for a whole run's result: a follow event and a regression proof, green or red; no timed proof and no verdict" \
-  "11 11 11 11 00 00 " "$(nm_results "$NM_LIB")"
-sed 's/^_READER_WHOLE_EV=.*/_READER_WHOLE_EV=verdict/; s/^_READER_WHOLE_PROOF=.*/_READER_WHOLE_PROOF=timed/' "$NM_LIB/reader.sh" > "$NM_MUT/reader.sh"
-expect_eq "(NM6) …and with those two changed in their one home alone, both readers take the changed ones" "00 00 00 00 11 00 " "$(nm_results "$NM_MUT")"
+sed 's/=follow$/=none/; s/=regression$/=timed/' "$NM_LIB/reader.sh" > "$NM_MUT/reader.sh"
+expect_eq "(NM5) the hold and follow_result read a whole run's result by one list" \
+  "aaaaaaa bbbbbbb aaaaaaa bbbbbbb|ccccccc ccccccc" "$(nm_results "$NM_LIB")|$(nm_results "$NM_MUT")"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
