@@ -1451,7 +1451,8 @@ section "§QUIET — the machine is quiet when what runs on it fits in the cores
 # where the share leaves more (GQ.6).
 fresh quiet
 gq_ps() { mkdir -p "$D/bin"; printf '#!/bin/bash\n%s\n' "$1" > "$D/bin/ps"; chmod +x "$D/bin/ps"; }
-gq_idle() { ( . "$GATE_LIB" 2>/dev/null; PATH="$D/bin:$PATH"; BIONIC_PROBE_CORES=8 BIONIC_PROBE_BUSY_CORES="$1" gate_idle; printf '%s:%s' "$?" "$GATE_BUSY" ); }
+gq_read() { ( . "$GATE_LIB" 2>/dev/null; PATH="$D/bin:$PATH"; BIONIC_PROBE_CORES="$1" BIONIC_PROBE_BUSY_CORES="$2" gate_idle; printf '%s:%s' "$?" "$GATE_BUSY" ); }   # <cores> <busy>
+gq_idle() { gq_read 8 "$1"; }
 gq_ps "printf ' 250.0 /A b/c d\\n 12.0 x\\n 7.0 c d\\n 1.0 y\\n'"
 GQ_LEFT="$( . "$GATE_LIB" 2>/dev/null; BIONIC_PROBE_CORES=8 _gate_share_cores | awk '{ printf "%.2f", 8 - $1 }')"
 expect_eq "GQ.1 a tenth of a core under what is left reads quiet; a tenth of a core over it reads busy, naming the most used by name, summed" \
@@ -1461,10 +1462,7 @@ expect_eq "GQ.1 a tenth of a core under what is left reads quiet; a tenth of a c
 gq_set() {  # <file> <value>
   if [ "$2" = - ]; then rm -f "$CLAUDE_CONFIG_DIR/bionic/$1"; else printf '%s\n' "$2" > "$CLAUDE_CONFIG_DIR/bionic/$1"; fi
 }
-gq_at() {
-  gq_set share "$2"; gq_set reserve "$3"
-  ( . "$GATE_LIB" 2>/dev/null; PATH="$D/bin:$PATH"; BIONIC_PROBE_CORES="$1" BIONIC_PROBE_BUSY_CORES="$4" gate_idle; printf '%s:%s' "$?" "$GATE_BUSY" )
-}
+gq_at() { gq_set share "$2"; gq_set reserve "$3"; gq_read "$1" "$4"; }
 gq_said() { printf '1:%s cores are in use where %s are left beside it; the most: c d 2.6, x 0.1' "$1" "$2"; }   # <in use> <left>
 expect_eq "GQ.3 eight cores, a share of 100 and no reserve leave nothing: up to one core in use reads quiet, over it busy (0.3|1|1.1|7)" \
   "0:|0:|$(gq_said 1.1 1.0)|$(gq_said 7.0 1.0)" "$(gq_at 8 100 0 0.3)|$(gq_at 8 100 0 1)|$(gq_at 8 100 0 1.1)|$(gq_at 8 100 0 7)"
