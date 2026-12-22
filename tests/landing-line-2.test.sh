@@ -763,6 +763,8 @@ ba_log() { printf 'run/v1|ev=%s|at=2026-10-20T00:06:00Z\n' "$1" >> "$(ll_log "$R
 ba_read() { ba_log "proof|kind=review|head=$(ll_head "$RB")|evidence=record/wave-x/$1.md|question=$2|result=$3|scope=piece"; }
 BA_D="$RB/.bionic/docs/record/wave-x"; for a in adv ev; do cp "$BA_D/rev.md" "$BA_D/$a.md"; done
 ba_read adv adversarial fail; ba_read ev evidence fail; qa_verb "$RB" finding-move record/wave-x/ev.md#1 carried T1
+# A later reading of adv.md, not registered, takes none of its places from the landing (ba7).
+printf 'reviewed: %s..%s\nquestion: adversarial\n' "$(ll_head "$RB")" ffffffff >> "$BA_D/adv.md"
 ba_owed 'owed_open waive:structure "waiver: structure" "proof-add: the structure review record/wave-x/rev.md failed"' >/dev/null
 expect_eq "(ba0) precondition: the run reads step 8 and the judge reads structure failing on rev.md" "8|failing|record/wave-x/rev.md|" \
   "$(ba_step "$PB")|$(ba_judged)"

@@ -4,7 +4,7 @@
 hooks/poker/judge.sh 4 # lowered when a failed read, write or load took one helper
 hooks/poker/line.sh 29 # lowered when a failed read, write or load took one helper
 hooks/poker/plan.sh 29 # lowered when task-add lost its check of the Tasks cell
-hooks/poker/proof.sh 43 # lowered when finding-move named the move that takes a landing's mark back
+hooks/poker/proof.sh 42 # lowered when finding-move took its finding from the one read of a finding
 hooks/poker/roster.sh 14 # lowered when rule lost its grant branch
 hooks/poker/sitrep.sh 18 # lowered when the status card went, taking its two refusals of a stale sheet
 hooks/poker/tick.sh 5 # counted at the first sweep, 2026-10-25

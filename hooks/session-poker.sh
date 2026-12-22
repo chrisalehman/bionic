@@ -1412,33 +1412,32 @@ plan_verb_id_ok() {
 
 # finding_read <plan> <repo> <record>#<n> -> 0 with the finding in FR_S, FR_R (the reader's rating), FR_P (the
 # priority the plan's moves give it, lib/proof.sh `proof_finding_rating`), FR_W (its <path>:<line> or -), FR_T
-# (its title), once the plan registered a reading of the record (a `proved: kind=review` line naming it as
-# evidence); 1 with FR_WHY, one clause naming what is missing
-# and the call that supplies it. Its reader: `task-add --born`.
+# (its title) and FR_O (the reader's own priority), from the reading of the record the log registers
+# (`proof_registered`); 1 with FR_WHY, one clause naming what is missing and the call that supplies it, 2 when the
+# run's facts are unread. Its readers: `task-add` and `finding-move`.
 finding_read() {
-  local plan="$1" repo="$2" id="$3" rec n got
-  FR_S=""; FR_R=""; FR_P=""; FR_W=""; FR_T=""; FR_WHY=""
+  local plan="$1" id="$3" rec="${3%#*}" n="${3##*#}" k held="" got add
+  FR_S=""; FR_R=""; FR_P=""; FR_W=""; FR_T=""; FR_O=""; FR_WHY=""
   if ! bionic_need proof.sh proof_finding_rating; then
     FR_WHY="the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB"; return 1
   fi
-  rec="${id%#*}"; n="${id##*#}"
-  got="$(proof_lines "$plan")" || { FR_WHY="the run's facts cannot be read, so whether $(clean "$rec") is a registered review is not known; run it again"; return 1; }
-  got="$(printf '%s\n' "$got" | awk -v ev="$rec" "$(proof_awk)"'
-    proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION != "" && PROOF_EVIDENCE == ev { q = PROOF_QUESTION; h = PROOF_HEAD }
-    END { if (q != "") print q "\t" h }')"
-  if [ -z "$got" ]; then
-    FR_WHY="$(clean "$rec") is no review the run registered (no review proof names it as its evidence); register it first: proof-add review $(clean "$rec") --question <question> --reader <name>"
+  add="proof-add review $(clean "$rec") --question <question> --reader <name>"
+  proof_registered "$plan" "$(docs_root "$2")" "$rec"
+  case $? in
+    1) FR_WHY="$(clean "$_PROOF_GOT")"; return 1 ;;
+    2) FR_WHY="the run's facts cannot be read, so whether $(clean "$rec") is a registered review is not known; run it again"; return 2 ;;
+    3) FR_WHY="$(clean "$rec") is no review the run registered (no review proof names it as its evidence); register it first: $add"; return 1 ;;
+  esac
+  while IFS='	' read -r k FR_S FR_R FR_W FR_O _ FR_T _; do
+    [ "$k" != "$n" ] || break
+    held="$held${held:+, }$k"
+  done <<< "$_PROOF_GOT"
+  if [ -z "$FR_S" ]; then
+    FR_WHY="the review $(clean "$rec") holds no finding $n (it holds ${held:-none})"
+    [ -z "$_PROOF_NEWER" ] || FR_WHY="$FR_WHY; its newest reading is not registered, and a finding of it is taken once it is: $add"
     return 1
   fi
-  got="$(proof_findings "$(docs_root "$repo")/$rec" 2>/dev/null)" || got=""
-  if ! printf '%s\n' "$got" | awk -F'\t' -v n="$n" '$1 == n { f = 1 } END { exit !f }'; then
-    FR_WHY="the review $(clean "$rec") holds no finding $n (it holds $(printf '%s\n' "$got" | awk -F'\t' '$1 ~ /^[0-9]+$/ { printf "%s%s", (k++ ? ", " : ""), $1 } END { if (!k) printf "none" }'))"
-    return 1
-  fi
-  IFS='	' read -r _ FR_S FR_R FR_W _ _ FR_T _ <<FINDING_READ
-$(printf '%s\n' "$got" | awk -F'\t' -v n="$n" '$1 == n { print; exit }')
-FINDING_READ
-  got="$(proof_finding_rating "$plan" "$id" "$FR_S" "$FR_R")" || { FR_WHY="the run's facts could not be read, so the moves of $(clean "$id") are not known"; return 1; }
+  got="$(proof_finding_rating "$plan" "$id" "$FR_S" "$FR_R")" || { FR_WHY="the run's facts could not be read, so the moves of $(clean "$id") are not known"; return 2; }
   set -- $got
   FR_P="${3:-}"
   return 0
