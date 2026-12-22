@@ -381,12 +381,13 @@ line_standing_open() {
   reader_filter "${1:-}" standing,verdict state '$1 == "standing" { printf "%s\t%s\t%s\t%s\n", line_kv("suite"), line_kv("head"), ((c = line_kv("cause")) == "" ? "-" : c), ((l = line_kv("log")) == "" ? "-" : l) }'
 }
 # line_slow_open <record> -> `<suite> TAB <seconds>` per suite whose newest timed landing run took more than
-# LINE_SUITE_BAR seconds, by file name in the order first run. A suite is slow until a landing run of it comes in under
-# the limit; a regression verdict, a stopped run (`actual=-`) or a discarded one times no landing.
+# LINE_SUITE_BAR seconds, by lib/proof.sh `test_id` in the order first run. A suite is slow until a landing run of it
+# comes in under the limit; a regression verdict, a stopped run (`actual=-`) or a discarded one times no landing.
 line_slow_open() {
-  reader_kinds "${1:-}" verdict -v bar="$LINE_SUITE_BAR" "$_READER_VERDICT_AWK"'
+  bionic_need proof.sh proof_test_id || return 2
+  reader_kinds "${1:-}" verdict -v bar="$LINE_SUITE_BAR" "$_READER_VERDICT_AWK$_PROOF_TEST_ID_AWK"'
     line_kv("kind") != "regression" && !run_killed(line_kv("result")) && (a = line_kv("actual")) ~ /^[0-9]+$/ {
-      s = line_kv("suite"); sub(/.*\//, "", s); if (!(s in t)) o[++n] = s; t[s] = a + 0 }
+      s = test_id(line_kv("suite")); if (!(s in t)) o[++n] = s; t[s] = a + 0 }
     END { for (i = 1; i <= n; i++) if (t[o[i]] > bar + 0) printf "%s\t%s\n", o[i], t[o[i]] }'
 }
 line_open_said() {
@@ -1399,7 +1400,7 @@ line_cmd_key() {  # <command text> -> `<first 40 characters>#<cksum>`
   ck="$(printf '%s' "$c" | cksum)"
   printf '%s#%s' "${c:0:40}" "${ck%% *}"
 }
-_line_gate_key() { printf '%s' "${1##*/}"; }  # <suite> -> its gate key, its file name
+_line_gate_key() { bionic_need proof.sh proof_test_id && proof_test_id "$1"; }  # <suite> -> its gate key, as the gate and booked.sh name the file
 # THE ROW'S WRITER. The launch line is the roster's row by `row=`, else by the agent cell as `name=`; it holds the debt
 # (`lands_red=`). The suites come off the row the budget wall picks for the agent's latest id, else the launch line.
 # The writer is that row's name, else the launch line's, else the agent cell, so a run adopted after a clear is marked
@@ -2428,7 +2429,8 @@ _line_past() {  # <plan> <root> <suite> <head>
 # holds while a file once red stays red: one fixed and broken again in the range can name the later break. Files on
 # one floor are searched together, all those due at a commit run there in one call. A verdict or a whole run's red is
 # read, not run; <head> never runs again; a commit with no verdict ends that file's search; each file's cost goes to
-# stderr first. LINE_FOUND, a line a file: `<file> break <commit> <rows> <log> <green commit|->`, `<file> fault|base
+# stderr first. A file <head> does not hold is searched nowhere: absent at each version, it would name the newest.
+# LINE_FOUND, a line a file: `<file> break <commit> <rows> <log> <green commit|->`, `<file> fault|base
 # <floor> <log>` or `<file> none <why>`; rc 2 when a search was refused.
 line_break_find() {  # <plan> <head> <log> <file>...
   local plan="$1" h="$2" log="$3" rec root u f fl="" out="" rc=0
@@ -2463,6 +2465,8 @@ _line_halve() {  # <plan> <rec> <root> <head> <log> <file>...
     k = split($4, o, ","); for (i = 1; i <= k; i++) print $1 "\t" (follow_whole(o[i]) ? "*" : o[i]) "\t" $3 }')"
   for j in "${!U[@]}"; do
     LO[j]=-1 HI[j]=$n G[j]=- RL[j]="$log"; [ "$rc" = 0 ] || LO[j]=""
+    git -C "$root" cat-file -e "$h:$(_line_suite_path "${U[j]}")" 2>/dev/null \
+      || { printf -v r 'the file was not found at %.12s' "$h"; LINE_HALVED="$LINE_HALVED${U[j]} none $r"$'\n'; LO[j]=""; continue; }
     v="one at each commit past it"; [ "$p" -ge $((n - 1)) ] || v="$p halving the $((n - 1)) commits past it"
     [ "$rc" != 0 ] || printf 'follow: %s — searched from %s %.12s: at most %s run%s of %s, one there and %s\n' "${U[j]}" \
       "$([ "$LINE_BASE" = 1 ] && echo "the run's base" || echo "the whole run at")" "$LINE_FLOOR" $((p + 1)) "$([ "$p" = 0 ] || echo s)" "${U[j]}" "$v" >&2
@@ -2500,10 +2504,10 @@ _line_halve() {  # <plan> <rec> <root> <head> <log> <file>...
   return "$rc"
 }
 # V[j], `<result><TAB><log>`, for each file U[j] at <commit>: a whole run's red or a recorded verdict read, `absent`
-# where the commit lacks it, else run. Files this tool's runner runs share one call, judged by its row for each; another
-# runner's words name no file, so each of its files runs alone. rc 2 refused.
+# where the commit lacks it, else run. Files in tests/ that this tool's runner runs share one call, judged by its row for
+# each; it runs no file of another folder, and another runner's words name no file, so each of those runs alone. rc 2 refused.
 _line_at() {  # <plan> <rec> <commit> <row> <reds> <index>...
-  local plan="$1" rec="$2" c="$3" row="$4" reds="$5" j s one names run=""
+  local plan="$1" rec="$2" c="$3" row="$4" reds="$5" j s one names run="" own=""
   shift 5
   for j; do
     s="${U[j]}"
@@ -2515,16 +2519,20 @@ _line_at() {  # <plan> <rec> <commit> <row> <reds> <index>...
   landing_tree_point "$_LINE_LT" "$c" || return 2
   set --
   for j in $run; do
-    if [ -e "$_LINE_LT/$(_line_suite_path "$_LINE_LT" "${U[j]}")" ]; then set -- "$@" "$j"; else V[j]=absent; fi
+    if [ -e "$_LINE_LT/$(_line_suite_path "${U[j]}")" ]; then set -- "$@" "$j"; else V[j]=absent; fi
   done
-  [ "$#" = 0 ] || ! /usr/bin/grep -qs BIONIC_TEST_FOLLOW "$_LINE_LT/tests/run.sh" || set -- "$*"
+  if /usr/bin/grep -qs BIONIC_TEST_FOLLOW "$_LINE_LT/tests/run.sh"; then
+    s=""; for j; do case "${U[j]}" in */*) own="$own $j" ;; *) s="$s $j" ;; esac; done
+    # shellcheck disable=SC2086  # the indexes
+    set -- ${s:+"${s# }"} $own
+  fi
   for one; do
-    names=""; for j in $one; do names="$names ${U[j]##*/}"; done
+    names=""; for j in $one; do names="$names ${U[j]}"; done
     _line_room_one || return 2
     _line_prove "$rec" "$row" "$c" "$_LINE_LT" "${names# }"; _LINE_GRANT=0
     case "$LINE_RESULT" in green|red|none) ;; *) return 2 ;; esac
     for j in $one; do
-      [ "$one" = "$j" ] || LINE_RESULT="$(_line_verdict "$LINE_RC" "$LINE_LOG" "${U[j]##*/}")"
+      [ "$one" = "$j" ] || LINE_RESULT="$(_line_verdict "$LINE_RC" "$LINE_LOG" "${U[j]}")"
       V[j]="$LINE_RESULT"$'\t'"$LINE_LOG"
       LINE_PROBE="${U[j]}" _line_verdict_put "$plan" "$row" "$c" "${U[j]}" "$LINE_RESULT" "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
     done
@@ -2562,12 +2570,13 @@ _line_same_red() {  # <candidate's log> <head's log> -> 0 when every failing lin
     | awk '{ k = substr($0, 3) } /^h / { h[k]++; next } { n++; if (++c[k] > h[k]) x++ } END { exit !(n > 0 && x == 0) }'
 }
 
-# The `debt=` of the entry's latest `ready`, a suite's file name, unless a verdict on <candidate> reads it green: a merge
-# runs no test file, so the declared red is owed from the landing until the whole suite's run reads it green.
+# The `debt=` of the entry's latest `ready`, by lib/proof.sh `test_id`, unless a verdict on <candidate> reads it green: a
+# merge runs no test file, so the declared red is owed from the landing until the whole suite's run reads it green.
 _line_declared() {  # <rec> <row> <candidate> -> the suite; 1 when nothing is owed
-  reader_kinds "$1" ready,returned,published,verdict -v r="$2" -v c="$3" '
-    line_kv("row") != r { next } line_ev() == "ready" { d = line_kv("debt"); delete g; next } line_ev() != "verdict" { d = ""; next }
-    line_kv("commit") == c && (s = line_kv("suite")) != "" { sub(/.*\//, "", s); g[s] = line_kv("result") == "green" }
+  bionic_need proof.sh proof_test_id || return 1
+  reader_kinds "$1" ready,returned,published,verdict -v r="$2" -v c="$3" "$_PROOF_TEST_ID_AWK"'
+    line_kv("row") != r { next } line_ev() == "ready" { d = test_id(line_kv("debt")); delete g; next } line_ev() != "verdict" { d = ""; next }
+    line_kv("commit") == c && (s = test_id(line_kv("suite"))) != "" { g[s] = line_kv("result") == "green" }
     END { if (d != "" && d != "-" && !g[d]) { print d; exit 0 } exit 1 }' 2>/dev/null
 }
 # One `debt:` line: row, branch, head, suite, LINE_DEBT_TOKEN, instant. Sets LINE_DEBT_ID and LINE_DEBT_SUITE (empty
@@ -2589,7 +2598,7 @@ _line_debt_write() {  # <rec> <row> <row commit> <candidate> <row branch> <at>
 _line_suite_log() {  # <rec> <row> <suite> <candidate> -> a new `line/<row>-<suite>-<12 hex>[-<n>].log` beside the record
   local d="${1%/*}/line" b p n=1
   mkdir -p "$d" 2>/dev/null
-  b="${3##*/}"
+  b="${3#./}"; b="${b//\//-}"
   b="${d}/${2//\//-}-${b%.test.sh}-$(printf '%.12s' "$4")"
   p="${b}.log"
   while [ -e "$p" ]; do n=$((n + 1)); p="${b}-${n}.log"; done
@@ -2628,7 +2637,7 @@ _line_kill_tree() {  # <pid> -> TERM it and every descendant in one `ps` snapsho
 }
 
 # One suite, its runner a process of its own holding the gate's request. Sets LINE_RESULT (green | red | none | gate)
-# and LINE_LOG.
+# and LINE_LOG, this run's alone, where a suite's own end names it by its file name.
 _line_prove() {  # <rec> <row> <commit> <landing tree> <suite>
   _line_prove_start "$@"
   wait "$LINE_RP" 2>/dev/null
@@ -2758,20 +2767,17 @@ _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted
     ${tk:+"tree=$(git rev-parse -q --verify "$3^{tree}")"} ${LINE_PROBE:+"probe=$LINE_PROBE"} \
     ${LINE_STARTS:+"starts=$LINE_STARTS"}
 }
-# A path at its path; a bare name at `tests/<name>`, else the one tracked file of that name, else `tests/<name>`.
-_line_suite_path() {  # <landing tree> <suite as the hand landing or the change names it> -> the suite's path in that tree
-  local tree="$1" name="$2" f hit="" n=0
-  case "$name" in */*) printf '%s\n' "$name"; return 0 ;; esac
-  if [ ! -e "$tree/tests/$name" ]; then
-    while IFS= read -r f; do
-      [ -n "$f" ] || continue
-      hit="$f"; n=$((n + 1))
-    done <<LINE_LS
-$(git -C "$tree" ls-files -- "$name" "*/$name" 2>/dev/null)
-LINE_LS
-    [ "$n" -ne 1 ] || { printf '%s\n' "$hit"; return 0; }
-  fi
-  printf 'tests/%s\n' "$name"
+_line_suite_path() {  # <file by lib/proof.sh `test_id`> -> its path from the top of the repository
+  case "$1" in ./*) printf '%s\n' "${1#./}" ;; */*) printf '%s\n' "$1" ;; *) printf 'tests/%s\n' "$1" ;; esac
+}
+# A project's own runner can print a bare name for a file outside tests/, so a name tests/ lacks is the one file of that
+# name in the commit.
+_line_suite_at() {  # <repository> <commit> <bare name> -> the file it names there, by `test_id`; 1 none, or more than one
+  bionic_need proof.sh proof_test_id || return 1
+  git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null | awk -v s="$3" "$_PROOF_TEST_ID_AWK"'
+    { i = test_id(index($0, "/") ? $0 : "./" $0); b = i; sub(/.*\//, "", b) }
+    i == s { x = 1 } b == s { hit = i; n++ }
+    END { if (x) print s; else if (n == 1) print hit; else exit 1 }'
 }
 # The runner, in its own `bash -c`: ask, run, sample the gate while the suite runs (a locked read raises the peak),
 # end the request with the suite's code; stop the suite if the carrier is gone. It asks in this shell, since gate_end
@@ -2790,8 +2796,8 @@ _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<l
   {
     p=""
     if [ -e "$2/.git" ]; then
-      s="$(_line_suite_path "$2" "$1")"
-      if [ "${s#tests/}" = "${s##*/}" ] && grep -qF -- --only "$2/tests/run.sh" 2>/dev/null; then
+      s="$(_line_suite_path "$1")"
+      if [ "$1" = "${1#*/}" ] && grep -qF -- --only "$2/tests/run.sh" 2>/dev/null; then
         # shellcheck disable=SC2086  # several suites, one call; a suite's name holds no blank
         BIONIC_SUITE_SCRUB="$DETACH_SCRUB" bionic_suite_start ${id:+--admit "$id"} "$2" tests/run.sh --only ${s#tests/} > "$3" 2>&1 \
           && p="$BIONIC_SUITE_PID"

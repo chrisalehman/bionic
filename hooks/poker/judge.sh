@@ -168,6 +168,11 @@ COVER_LINE
   done <<COVER_JUDGED
 $(printf '%s\n' "$out" | awk -F'\t' '$NF != "covered"')
 COVER_JUDGED
+  while IFS= read -r cv_q; do
+    [ -z "$cv_q" ] || ! cv_rest="$(owed_review_said "$cv_q" "$PV_PLAN" "$PV_REPO")" || die "$cv_rest"
+  done <<COVER_FAILED
+$(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $5 == "failing" && !s[$2]++ { print $2 }')
+COVER_FAILED
   die "Take the review or the regression run each line names and record it with proof-add, or waive a question: waive <question> --why '<why>', which asks the person; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
   exit 1
 }

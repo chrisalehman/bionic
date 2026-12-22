@@ -61,19 +61,29 @@ proof_floor_line() {
   printf '%s%s\n' "$l" "${5:+ $5}"
 }
 
+# WHAT A TEST FILE IS KNOWN BY, wherever a red, a debt or a run of it is kept: its path in the repository, awk
+# `test_id(t)`. A bare name is the short form of tests/<name>, so a file at the top is `./<name>`. A path from outside,
+# or with a folder holding a mark a kept list splits on, leaves its file name alone.
+_PROOF_TEST_ID_AWK='function test_id(t) {
+  while (t ~ /^\.\/.*\//) t = substr(t, 3)
+  if (t ~ /^\// || t ~ /[,|].*\// || t ~ /^tests\/[^\/]*$/) sub(/.*\//, "", t)
+  return t }
+'
+proof_test_id() { awk "$_PROOF_TEST_ID_AWK"'BEGIN { print test_id(ARGV[1]) }' "${1:-}"; }
+
 # A byte that is no character stops awk in a UTF-8 locale.
 _proof_log_awk() { LC_ALL=C awk "$@"; }
 
-# proof_floor_owed <log> [owed|count] -> the suites its last run left red, comma-joined by file name (the `Failed:`
+# proof_floor_owed <log> [owed|count] -> the files its last run left red, comma-joined by `test_id` (the `Failed:`
 # block after the last `Gating:` after the last `head=`; none for `rc=0`), or that `Gating:` as `<passed>/<total>`.
 proof_floor_owed() {
-  _proof_log_awk -v m="${2:-owed}" '
+  _proof_log_awk -v m="${2:-owed}" "$_PROOF_TEST_ID_AWK"'
     NF { last = $0 }
     /^head=([0-9a-f]+|none) dirty=([0-9]+|none)$/ { seen = 1; o = g = ""; inf = 0; next }
     !seen { next }
     /^Gating: [0-9]+ passed, [0-9]+ failed$/ { o = ""; inf = 0; v = 1; g = $2 "/" ($2 + $4); next }
     v && $0 == "Failed:" { inf = 1; next }
-    inf && /^    - [^ ]/ { s = substr($0, 7); sub(/ .*$/, "", s); sub(/.*\//, "", s); o = o (o == "" ? "" : ",") s; next }
+    inf && /^    - [^ ]/ { s = substr($0, 7); sub(/ .*$/, "", s); s = test_id(s); o = o (o == "" ? "" : ",") s; next }
     inf { inf = 0 }
     END { if (m == "count") { if (g != "") print g } else if (o != "" && last !~ /^rc=0[ \t\r]*$/) print o }' "${1:-/dev/null}" 2>/dev/null
 }
@@ -92,8 +102,8 @@ proof_inherited() {
   local l
   l="$(proof_inherited_lines "${1:-}")" || return 2
   [ -n "$l" ] || return 0
-  printf '%s\n' "$l" | awk '
-    { split($0, w, /[ \t]+/); s = w[2]; sub(/.*\//, "", s)
+  printf '%s\n' "$l" | awk "$_PROOF_TEST_ID_AWK"'
+    { split($0, w, /[ \t]+/); s = test_id(w[2])
       if (!(s in seen)) { seen[s] = 1; o = o (o == "" ? "" : ",") s } }
     END { if (o != "") print o }'
 }
@@ -1072,7 +1082,7 @@ _proof_read_dirty() {  # <evidence> <dirty count>
 # _proof_records <checkout> [<landing record>] -> the records lib/line.sh weighs, tab-separated, landing record first:
 #   O <commit> <row> <suites | ->               a published commit and its row's suites
 #   R <at> <commit> <suite | *> <green | red> <verdict | stamp | regression>   a row's newest run of a suite at a commit
-# A red a `cause=environment` standing event disowns is left out. Suites are keyed by file name. The verdicts are read
+# A red a `cause=environment` standing event disowns is left out. Suites are keyed by `test_id`. The verdicts are read
 # as events (`reader_kinds`): the kept state keeps a row's newest verdict alone, and an older one still
 # proves its own commit.
 _proof_records() {
@@ -1083,15 +1093,14 @@ _proof_records() {
     gd="$(git_common_dir "$co" 2>/dev/null)"
   fi
   [ -z "$gd" ] || for f in "$gd/bionic-stamps" "$gd"/worktrees/*/bionic-stamps; do [ ! -f "$f" ] || st="$st$f"$'\n'; done
-  prog="$_LINE_GREEN_AWK"'
-    function key(p) { sub(/.*\//, "", p); return p }
-    function keys(l,   a, n, i, o) { n = split(l, a, ","); o = ""; for (i = 1; i <= n; i++) o = o (i > 1 ? "," : "") key(a[i]); return o }
+  prog="$_LINE_GREEN_AWK$_PROOF_TEST_ID_AWK"'
+    function keys(l,   a, n, i, o) { n = split(l, a, ","); o = ""; for (i = 1; i <= n; i++) o = o (i > 1 ? "," : "") test_id(a[i]); return o }
     function kept(   r, c) { r = line_kv("row"); c = line_kv("commit")
       if ($1 == "row") { su[r] = keys(line_kv("suites")); lc[r] = line_kv("l_commit"); if ((c = line_kv("cand")) != "") base[c] = line_kv("cbase") }
       if ($1 == "pub" && c != "") { if (lc[r] != "" && lc[r] != c) ol[++no] = lc[r] "\t" r; ol[++no] = c "\t" r }
-      if ($1 == "standing" && line_kv("cause") == "environment") env[line_kv("head"), key(line_kv("suite"))] = 1 }
+      if ($1 == "standing" && line_kv("cause") == "environment") env[line_kv("head"), test_id(line_kv("suite"))] = 1 }
     BEGIN { for (n = split(ENVIRON["PROOF_KEPT"], K, "\n"); ++k <= n; ) { $0 = K[k]; kept() }; k = 0 }
-    { r = line_kv("row"); c = line_kv("commit"); s = key(line_kv("suite")); v = line_kv("result"); if (v == "green" && !line_green()) v = ""; o = NR
+    { r = line_kv("row"); c = line_kv("commit"); s = test_id(line_kv("suite")); v = line_kv("result"); if (v == "green" && !line_green()) v = ""; o = NR
       if (c != "" && s != "" && (v == "green" || v == "red")) { y = c SUBSEP s SUBSEP v SUBSEP r; if (y in lo) { delete rl[lo[y]]; delete vc[lo[y]] }; lo[y] = o
         rl[o] = "R\t" line_kv("at") "\t" c "\t" s "\t" v "\t" (line_kv("kind") == "regression" ? "regression" : "verdict"); if (o > mo) mo = o; if (v == "red") { vc[o] = c; vs[o] = s } } }
     function stamp(   h, d, rc, s, at, nh, nd, nr, ns, i, m, a, v) {
@@ -1111,7 +1120,7 @@ _proof_records() {
       for (i = 1; i <= m; i++) {
         if (a[i] == "" || a[i] == "?") continue
         if (a[i] == "run.sh") { print "R\t" at "\t" h "\t*\t" v "\tstamp"; continue }
-        print "R\t" at "\t" h "\t" key(a[i]) "\t" v "\tstamp"
+        print "R\t" at "\t" h "\t" test_id(a[i]) "\t" v "\tstamp"
       }
     }
     END {
@@ -2392,7 +2401,7 @@ PROOF_PATH_WALK
 
 # _proof_past_f_awk <all|list> -> the fold `_proof_past_f` runs over its input on stdin.
 _proof_past_f_awk() {
-  PROOF_ONLY="$1" awk -F'\t' '
+  PROOF_ONLY="$1" awk -F'\t' "$_PROOF_TEST_ID_AWK"'
     $1 == "W" { n++; wc[n] = $2; wt[n] = $3; np = split($4, p, " "); wp[n] = p[1]; wq[n] = (np > 1 ? p[2] : ""); tof[$2] = $3; next }
     $1 == "O" { if ($3 != "" && index($3, "—") != 1 && !(($2 SUBSEP $3) in oseen)) { oseen[$2, $3] = 1; orow[$2] = (($2 in orow) ? orow[$2] "," : "") $3 }
       if ($4 != "" && $4 != "-") osu[$2] = $4; next }
@@ -2406,7 +2415,7 @@ _proof_past_f_awk() {
         if (ENVIRON["PROOF_ONLY"] == "list") {
           su = (c in osu) ? osu[c] : substr(vs[c] (wq[i] != "" ? vs[wq[i]] : ""), 2)
           m = split(su, a, ","); ss = ""; split("", seen)
-          for (x = 1; x <= m; x++) { s = a[x]; sub(/.*\//, "", s); if (s != "" && s != "?" && !(s in seen)) { seen[s] = 1; ss = ss (ss == "" ? "" : ",") s } }
+          for (x = 1; x <= m; x++) { s = test_id(a[x]); if (s != "" && s != "?" && !(s in seen)) { seen[s] = 1; ss = ss (ss == "" ? "" : ",") s } }
           print "landing " c " row=" ((c in orow) ? orow[c] : "-") " suites=" (ss == "" ? "-" : ss) " " xs; continue
         }
         if (xs != "code") continue

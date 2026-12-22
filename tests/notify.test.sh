@@ -12,11 +12,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/poker-helpers.sh"
 . "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/notify-channel.sh"
 . "$(dirname "$0")/lib/newest-bash.sh"
@@ -607,27 +603,40 @@ POKE_BOUND=180 poke "$RFW" waive AC-1.1 --why 'the criterion waits on the next r
 expect_eq "AK-11 AC-2.2 waiving AC-1.1 closes the item of the finding that refutes it" "0|" "$RC|$(cw_open "$RFW")"
 expect_contains "AK-11a …closed by the waiver" "|key=$FW_KA|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
 
-# A WAIVER WAITS ON ITS FIX: while a row born of a finding of the failing review is open, `waive:<question>` waits on that
-# row and the turn end sends nothing for it; once the row lands it waits on the person and is sent.
+# A WAIVER WAITS ON WORK: `waive:<question>` waits on each act that can still pass the failed review, the tick names the
+# orchestrator's, and it is sent once none is left. A criterion a finding refutes waits with the review.
+# fails-when: it is sent with no fix registered, one of two, a fix open or a landed fix unread; or never, the passes spent.
 RFX="$(fp_repo fix-born)"; FX_B="$(git -C "$RFX" rev-parse HEAD)"; FX_C1="$(fp_commit "$RFX" b.sh one)"
-fp_record "$RFX" st.md structure fail "${FX_B:0:10}..${FX_C1:0:10}" 'findings: 1' \
-  'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data'
-FP_ROW='| T2 | 4 | build | the structure fix | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |' \
-  fp_plan "$RFX" "${FX_B:0:10}" "$(fp_proved "$FX_C1" st.md structure fail)" \
-  "run/v1|ev=born|row=T2|reason=review S2 on|finding=$FP_REC/st.md#1|at=2026-10-04T12:10:00Z"
-bound_marker "$RFX" "$SID" "$(fp_plan_path "$RFX")" >/dev/null 2>&1
+for fx_i in "" -2 -3; do fp_record "$RFX" "st$fx_i.md" structure fail "${FX_B:0:10}..${FX_C1:0:10}" 'findings: 2' \
+  'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data' 'refutes: 1 AC-1.1' \
+  'finding: 2 S2 on b.sh:3 it stops' 'shown: 2 bash b.sh' 'sentence: 2 it stops'; done
+FP_ROW='| T2 | 4 | build | the structure fix | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |
+| T3 | 4 | build | the stop | implementor | — | — | 30 | REQ-1 | c.sh | — | — | pending |' \
+  fp_plan "$RFX" "${FX_B:0:10}" "$(fp_proved "$FX_C1" st.md structure fail)"
+FX_P="$(fp_plan_path "$RFX")"; bound_marker "$RFX" "$SID" "$FX_P" >/dev/null 2>&1
 nt_owed "$RFX" owed_open waive:structure "waiver: structure" "the structure review failed: fix it, or waive structure" >/dev/null
-: > "$NT_CALLS"
-expect_eq "AK-10 AC-7.2 waive:structure waits on T2, open and born of its review's finding" "event fix row T2" \
-  "$(nt_owed "$RFX" ask_waits_on waive:structure)"
-nt_owed "$RFX" owed_send
-expect_eq "AK-10a …so the turn end sends nothing for it" "0" "$(nt_calls)"
-printf 'run/v1|ev=published|row=T2|at=2026-10-04T12:20:00Z\n' >> "$(run_log "$(fp_plan_path "$RFX")")"
-seal_fixture "$(fp_plan_path "$RFX")" "$(run_log "$(fp_plan_path "$RFX")")"
-expect_eq "AK-10b once T2 lands the waiver waits on the person" "user" "$(nt_owed "$RFX" ask_waits_on waive:structure)"
-nt_owed "$RFX" owed_send
-expect_eq "AK-10c …and the turn end sends it" "1" "$(nt_calls)"
-expect_contains "AK-10d …carrying its prompt" "fix it, or waive structure" "$(nt_last)"
+fx() {  # [<log lines>] -> <what it waits on>|<the act the tick names>|<sends>
+  [ -z "${1:-}" ] || printf '%s\n' "$1" >> "$(run_log "$FX_P")"; seal_fixture "$FX_P" "$(run_log "$FX_P")"
+  poke "$RFX" tick; : > "$NT_CALLS"; nt_owed "$RFX" owed_send
+  printf '%s|%s|%s' "$(nt_owed "$RFX" ask_waits_on waive:structure)" "$(sed -n "s/^poker: STUCK structure — .*person's: //p" <<< "$OUT")" "$(nt_calls)"
+}
+FX_F="fix tasks of $FP_REC/st.md"
+expect_eq "AK-10 AC-7.2 no fix registered: the tick names registering them, and nothing is sent" \
+  "event $FX_F|register its fix tasks: session-poker.sh task-add --findings $FP_REC/st.md|0" "$(fx)"
+nt_pass "$RFX"; expect_contains "AK-10a …and the pass wakes on it" "register its fix tasks" "$OUT"
+expect_eq "AK-10b the criterion it refutes waits too, another is the person's" "event $FX_F|user" \
+  "$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)|$(nt_owed "$RFX" ask_waits_on waive:AC-9.9)"
+expect_contains "AK-10c …and a wall says it is not asked" "Not asked of the person (waive:structure)" "$(nt_owed "$RFX" owed_said waive:structure)"
+expect_eq "AK-10d one of two registered: still the other's, the tick unchanged; both: the open rows" "event $FX_F||0;event fix row T2, T3||0" \
+  "$(fx "$(fr_born T2 "$FP_REC/st.md#1" 2026-10-04T12:10:00Z)");$(fx "$(fr_born T3 "$FP_REC/st.md#2" 2026-10-04T12:11:00Z)")"
+expect_eq "AK-10e landed: the tick names the confirming read" \
+  "event confirming read of structure|dispatch its confirming read: session-poker.sh brief <its review row>|0" "$(FX_C="$(fp_commit "$RFX" b.sh two)"; fx "$(fr_landed T2 "$FX_C" 04; fr_landed T3 "$FX_C" 05)")"
+fx_fail() { fr_proof "$(git -C "$RFX" rev-parse HEAD)" "$FP_REC/st-$1.md" structure fail piece "2026-11-02T0$1:00:00Z"; }
+expect_eq "AK-10f failed again: the diagnosis" \
+  "event diagnosis of structure|diagnose why its fixes do not converge: session-poker.sh diagnose structure|0" "$(fx "$(fx_fail 2)")"
+expect_eq "AK-10g the passes spent and failed again: the person's, and sent" "user||1" \
+  "$(fx "$(for fx_i in 1 2 3; do fr_diagnosis "D-$fx_i" structure 1793586000 2026-11-02T02:20:00Z; done; fx_fail 3)")"
+expect_contains "AK-10h …with its prompt" "fix it, or waive structure" "$(nt_last)"
 
 section "§REFUSAL-ASKS: a refusal that opened a question names it and the reply it expects, and one that opened none names none (AC-9.1, AC-9.2)"
 # Each wall's refusal is read twice on one fixture: the store writable, then the run's log made a link, which the store

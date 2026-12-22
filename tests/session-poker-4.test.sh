@@ -609,7 +609,7 @@ expect_eq "HH-3 AC-23.3 two acts after the approval count, and a build row landi
 POKE_BOUND="$WK_BOUND_WAS"
 
 section "§BORN-RED: a fix is born of the red the follower recorded, by the break it named, and of no verdict line beside it"
-# fails-when: a red the follower ran backs no fix (BR-1); a red verdict line, which no whole run writes, backs one (BR-2); a name rewritten to its last part, a bar left raw in the event, or an empty or control-character name admitted (BR-7 to BR-9); a red traced to a merge leaving the merge or its row out of the cause (BR-6).
+# fails-when: a red the follower ran backs no fix (BR-1); a red verdict line, which no whole run writes, backs one (BR-2); a name rewritten to its last part, a bar left raw in the event, or an empty or control-character name admitted (BR-7 to BR-10); a red traced to a merge leaving the merge or its row out of the cause (BR-6).
 BR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RBR="$(make_repo born-red)"; ( cd "$RBR" && git commit -q --allow-empty -m init ); BR_C1="$(git -C "$RBR" rev-parse HEAD)"
 git -C "$RBR" update-ref refs/heads/wave/01-fixture "$BR_C1"
@@ -637,6 +637,8 @@ printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-01-fixture/
 br_add T11 'dir|x/p.test.ts'
 expect_eq "BR-8 a red proof made by hand that owes the test backs a born row; a name holding a bar falls back to its last part for it and is written with the bar escaped, one field" "0|1" \
   "$RC|$(/usr/bin/grep -c '|ev=born|row=T11|reason=regression dir%7Cx/p.test.ts|finding=regression|' "$BR_LOG")"
+br_add T13 t/p.test.ts
+expect_eq "BR-10 …and no fix of another folder's file of that name" "1|0" "$RC|$(/usr/bin/grep -c '|ev=born|row=T13|' "$BR_LOG")"
 br_add T12 ''; BR_E1=$RC; br_add T12 $'q\tp.test.ts'; BR_E2=$RC
 expect_eq "BR-9 an empty name and one with a control character are refused, and neither is born (BR-7 read the same extractor)" "1|1|0" \
   "$([ "$BR_E1" -ne 0 ] && echo 1)|$([ "$BR_E2" -ne 0 ] && echo 1)|$(/usr/bin/grep -c '|ev=born|row=T12|' "$BR_LOG")"

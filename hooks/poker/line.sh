@@ -618,7 +618,7 @@ release_approve() {  # <head> <version>
   proof_owed close approve:release release
 }
 poker_verb_release() {
-  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver
+  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver q rq
   plan_verb_open release
   if bionic_need plan-read.sh plan_shape_faults && out="$(plan_shape_faults "$PV_PLAN")"; then
     die "REFUSED — the plan breaks the rules its write is held to, so nothing was pushed:"$'\n'"${out//$'\t'/: }"$'\n'"Repair each part named, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
@@ -665,7 +665,11 @@ poker_verb_release() {
   [ "$rc" -ne 2 ] || poker_fold_unread release
   out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "its fixes landed and no reading has passed over them" : "a finding of its newest reading stands") }')"
   if [ -n "$out" ]; then
-    die "REFUSED — the review question $out is failing at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or waive it, which asks the person: bash $HOOK_DIR/session-poker.sh waive <question> --why '<why>'. Then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
+    rq=""
+    for q in $(printf '%s\n' "$out" | sed 's/([^)]*)//g; s/,/ /g'); do
+      rq="$rq$(owed_review_said "$q" "$PV_PLAN" "$PV_REPO" || printf "No work of yours passes %s: waive it, which asks the person: bash %s/session-poker.sh waive %s --why '<why>'." "$q" "$HOOK_DIR" "$q") "
+    done
+    die "REFUSED — the review question $out is failing at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. ${rq}Then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?

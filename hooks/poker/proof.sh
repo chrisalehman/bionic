@@ -783,7 +783,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     # so the judge owes the floor nothing for it. Green at the base is a regression, refused. Only a suite the floor's
     # proof line owes can be inherited.
     if [ "$PF_KIND" = inherited ]; then
-      PF_SUITE="${PF_EVID##*/}"
+      PF_SUITE="$(proof_test_id "$PF_EVID")"
       plan_verb_open proof-add
       PF_FHEAD="$(proof_last "$PV_PLAN" regression)"
       if [ -z "$PF_FHEAD" ]; then
@@ -810,13 +810,18 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
         *) die "REFUSED — the plan's record directory cannot be resolved under $PF_DOCS/record/; the plan is unchanged."; exit 2 ;;
       esac
       mkdir -p "$PF_RECD" 2>/dev/null
-      PF_LOG="$PF_RECD/inherited-$PF_SUITE-${PF_BASEH:0:12}.log"; PF_REL="${PF_LOG#"$PF_DOCS"/}"
+      poker_need line.sh _line_suite_path "proof-add inherited with the same arguments"
+      PF_PATH="$(_line_suite_path "$PF_SUITE")"; PF_FLAT="${PF_SUITE#./}"; PF_FLAT="${PF_FLAT//\//-}"
+      # Two paths can flatten to one name, and a proof kept earlier names its log: each run's log is a new file.
+      PF_LOG="$PF_RECD/inherited-$PF_FLAT-${PF_BASEH:0:12}"; PF_N=1
+      while [ -e "$PF_LOG$([ "$PF_N" = 1 ] || echo "-$PF_N").log" ]; do PF_N=$((PF_N + 1)); done
+      PF_LOG="$PF_LOG$([ "$PF_N" = 1 ] || echo "-$PF_N").log"; PF_REL="${PF_LOG#"$PF_DOCS"/}"
       PF_SW="$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/spawn-worktree.sh"
       PF_PARENT="$(mktemp -d "${TMPDIR:-/tmp}/bionic-inherited.XXXXXX" 2>/dev/null)" || PF_PARENT=""
       if ! { bionic_need root.sh bionic_id && bionic_id; }; then
         die "REFUSED — no id can be made for the inherited run's branch (lib/root.sh bionic_id); the plan is unchanged. Fix: reinstall the plugin (claude plugin install bionic@bionic)."; exit 2
       fi
-      PF_BR="bionic-inherited/${PF_SUITE%.sh}-${PF_BASEH:0:12}-${BIONIC_ID//./-}"
+      PF_BR="bionic-inherited/${PF_FLAT%.sh}-${PF_BASEH:0:12}-${BIONIC_ID//./-}"
       PF_OK=""; [ -z "$PF_PARENT" ] || PF_OK="$(cd "$PV_REPO" && bash "$PF_SW" create "$PF_BASEH" "$PF_BR" "$PF_PARENT" 2>&1)"
       PF_WT="$(printf '%s
 ' "$PF_OK" | awk "$_LINE_FIELDS_AWK"'/^spawn-worktree: OK / && (p = line_kv("path")) != "" { print p; exit }')"
@@ -830,12 +835,18 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
         die "REFUSED — spawn-worktree.sh could not make a scratch tree at the base ${PF_BASEH:0:12}: $(clean "$(printf '%s' "$PF_OK" | tail -n 1)"). The plan is unchanged."
         exit 2
       fi
-      if [ ! -f "$PF_WT/tests/$PF_SUITE" ]; then
+      if [ ! -f "$PF_WT/$PF_PATH" ]; then
         _pf_drop
         die "REFUSED — $PF_SUITE is not at the base ${PF_BASEH:0:12}, so its red is this run's own, not inherited; fix it on a fix row. The plan is unchanged."
         exit 1
       fi
-      if [ -f "$PF_WT/tests/run.sh" ]; then PF_CMD="bash tests/run.sh --only $PF_SUITE"; else PF_CMD="bash tests/$PF_SUITE"; fi
+      # A declared file runs by the project's command; the runner's door takes a name in tests/ alone.
+      PF_CMD=""; case "$PF_SUITE" in *.test.sh) ;; *) PF_CMD="$(test_command "$PV_REPO")" ;; esac
+      case "$PF_CMD|$PF_SUITE" in
+        '|'*/*) PF_CMD="bash $(printf '%q' "$PF_PATH")" ;;
+        '|'*) if [ -f "$PF_WT/tests/run.sh" ]; then PF_CMD="bash tests/run.sh --only $PF_SUITE"; else PF_CMD="bash tests/$PF_SUITE"; fi ;;
+        *) PF_CMD="$PF_CMD $(printf '%q' "$PF_PATH")" ;;
+      esac
       PF_NOTE="$(poker_note_make)" || PF_NOTE=""
       ( cd "$PF_WT" && BIONIC_NOT_ADMITTED="$PF_NOTE" bash -c "$PF_CMD" ) > "$PF_LOG.out" 2>&1; PF_RC=$?
       PF_RC="$(poker_note_said "$PF_NOTE" "$PF_RC")"

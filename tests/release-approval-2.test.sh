@@ -278,6 +278,7 @@ cp "$TMPROOT/cv-one.md" "$FC_REC/adversarial-fail.md"
 # fails-when: a reviewer's `unrun:` note is not drawn, or is drawn with no landing beside it whose suite ran it or whose census lines name its code.
 # The passed questions read past the fix, so the page renders over the failing one.
 fc_plan "$FC_GOOD
+$(fc_spent adversarial)
 $FC_CV_FAIL
 $FC_CV_BORN
 $(cv_past "$FC_CV_F")" "" cv_t4_row
@@ -351,6 +352,15 @@ fc_record structure-pass structure piece
 WC_PASS="$(fc_line review "$FC_C" 2026-10-12T12:40:00Z record/wave-x/structure-pass.md structure w-read pass piece)"
 wc_ask() { fc_on_log owed_open waive:structure "waiver: structure" "proof-add: the structure review failed" >/dev/null; }
 WC_S="The page is sized twice."; WC_RUN="finding-move record/wave-x/structure-fail.md#1 stated"
+# fails-when: the page offers a waiver while work can pass the review, or stays early once the person waives it.
+fc_plan "$FC_GOOD
+$WC_FAIL"; wc_ask; fc_page; fc_c8; WC_A="structure failed and is yours to pass"; WC_T="task-add --findings record/wave-x/structure-fail.md"
+expect_eq "WC-E1 failed once, a fix possible: no page, its early line and current 8 both naming the act" "yes|yes||yes" \
+  "$(fc_has "$FC_ERR" "RELEASE-EARLY — $WC_A")|$(fc_has "$FC_ERR" "$WC_T")|$(fc_pages)|$(fc_has "$OUT" "$WC_A")"
+poke "$RFC" waive structure --why 'ship it'; WC_P="$RC"; fc_page
+expect_eq "WC-E2 the person's waive passes there, and the page draws" "0|0|yes" "$WC_P|$FC_RC|$(fc_has "$(fc_pages)" "$FC_H8")"
+WC_FAIL="$(fc_spent structure)
+$WC_FAIL"
 fc_plan "$FC_GOOD
 $WC_FAIL"; wc_ask; fc_page --preview; WC_P="$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")"; fc_page
 expect_eq "WC-0 no sentence: the draw (exit 1) and its preview (exit 0) name its command" "1yes|0yes" "$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")|$WC_P"
@@ -374,7 +384,6 @@ fc_unpage "$FC_REC/structure-fail.md" "$FC_REC/structure-pass.md"
 section "§FAILED: a question whose last reading failed is printed failed, its unread fixes are said in words, and its readings and passes of the loop are counted"
 # fails-when: the print leaves a question whose last reading failed out of its failed facts; the review fact gives a code
 # word where fixes landed and no reviewer has read them; a question read three times shows no count.
-. "$(dirname "$0")/lib/fixed-reading.sh"
 bf_ask() { fc_on_log owed_open waive:adversarial "waiver: adversarial" "proof-add: the adversarial review failed" >/dev/null; }
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail.md"
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail-2.md"
@@ -397,6 +406,7 @@ expect_contains "BF-3 AC-4.2 the question's Reviews line says in words that fixe
 expect_contains "BF-3b AC-4.3 …and counts its three readings, the piece and whole passes and the fail, and no pass of the loop" \
   "3 readings, no loop" "$(cv_adv)"
 fc_plan "$FC_GOOD
+$(fc_spent adversarial)
 $BF_FAIL
 $(fr_born T4 record/wave-x/bf-fail.md#1 2026-10-12T12:45:00Z)
 $(cv_past "$BF_F")" "" cv_t4_row
