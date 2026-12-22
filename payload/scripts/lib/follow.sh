@@ -140,23 +140,16 @@ follow_waits() {
   case "$?" in 1) FOLLOW_QUEUE=busy ;; *) FOLLOW_QUEUE=unread ;; esac
   FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
 }
-# _follow_standing <plan> <root> [proven] -> the versions on the working branch past the one the live follower proves, else
+# _follow_standing <plan> <root> -> the versions on the working branch past the one the live follower proves, else
 # past the newest proven one, else past the plan's base; rc 1 while the live follower names no version.
 _follow_standing() {
   local h s="" lk
   bionic_need proof.sh proof_plan_base && h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] \
     && lk="$(_follow_lock "$(line_record "$1")")" || return 1
-  if [ -z "${3:-}" ] && _line_held_live "$lk"; then { read -r s < "$lk/head"; } 2>/dev/null; [ -n "$s" ] || return 1
+  if _line_held_live "$lk"; then { read -r s < "$lk/head"; } 2>/dev/null; [ -n "$s" ] || return 1
   else s="$(follow_proven "$1" "$2" "$h")"; fi
   [ -n "$s" ] || s="$(proof_plan_base "$1" "$2")"
   git -C "$2" rev-list --first-parent --count "${s:+$s..}$h" 2>/dev/null
-}
-# _follow_overdue <plan> <root> <lock> -> the overdue mark put for the live run at PLAN_REGRESSION_BACKSTOP versions past it.
-_follow_overdue() {
-  local hd t n
-  { read -r hd < "$3/holder"; read -r t < "$3/tree"; } 2>/dev/null
-  [ -n "$hd" ] && [ -n "$t" ] && bionic_need run.sh plan_regression_clause && bionic_need gate.sh gate_overdue_put \
-    && n="$(_follow_standing "$1" "$2")" && [ "$n" -ge "$PLAN_REGRESSION_BACKSTOP" ] && gate_overdue_put "$hd" "$t"
 }
 
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
@@ -188,10 +181,10 @@ _follow_due() {
 # follow_ensure <plan> -> 0 when a follower started (DETACH_PID, FOLLOW_HEAD); 1 when none was owed or none could start.
 # A gate admission, an agent's name or a check's restart mark the caller holds is not handed on.
 follow_ensure() {
-  local plan="${1:-}" rec root w lk
+  local plan="${1:-}" rec root w
   FOLLOW_HEAD=""
-  root="$(_line_root "$plan")" && rec="$(_wt_proofs_path "$root" "$plan")" && lk="$(_follow_lock "$rec")" || return 1
-  if _line_held_live "$lk"; then _follow_overdue "$plan" "$root" "$lk"; return 1; fi
+  root="$(_line_root "$plan")" && rec="$(_wt_proofs_path "$root" "$plan")" || return 1
+  _line_held_live "$(_follow_lock "$rec")" && return 1
   FOLLOW_HEAD="$(_follow_due "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
   FOLLOW_HEAD="${FOLLOW_HEAD#* }"
   bionic_need detach.sh detach_start && detach_able || return 1
@@ -203,7 +196,7 @@ follow_ensure() {
 
 # follow_run <plan> -> one version run and recorded; 0 when it ran or none was owed, 1 refused or unwritten.
 follow_run() {
-  local plan="${1:-}" rec root lk h rc k n
+  local plan="${1:-}" rec root lk h rc k
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || return 1
   cd "$root" || return 1
   lk="$(_follow_lock "$rec")"
@@ -214,8 +207,6 @@ follow_run() {
   trap 'exit 143' TERM
   h="$(_follow_due "$plan" "$root" started)" || { printf 'follow: nothing owed\n'; return 0; }
   k="${h%% *}"; h="${h#* }"
-  FOLLOW_LATE=""
-  [ "$k" = timed ] || ! bionic_need run.sh plan_regression_clause || { n="$(_follow_standing "$plan" "$root" proven)" && [ "$n" -ge "$PLAN_REGRESSION_BACKSTOP" ] && FOLLOW_LATE=1; }
   printf '%s\n' "$h" > "$lk/head"
   printf '%s\n' "$k" > "$lk/kind"
   printf 'follow %s %s\n' "$k" "$h"
@@ -224,7 +215,8 @@ follow_run() {
   [ -z "$FOLLOW_RED" ] || follow_breaks "$plan" "$root" "$h" "$FOLLOW_RED" "$FOLLOW_LOG"
   _follow_drop
   trap - EXIT TERM
-  follow_ensure "$plan" && printf 'follow: the branch moved on; pid %s follows %s\n' "$DETACH_PID" "$FOLLOW_HEAD"
+  # A run refused would be refused again at once: the next merge or tick asks for it.
+  [ "$rc" = 0 ] && follow_ensure "$plan" && printf 'follow: the branch moved on; pid %s follows %s\n' "$DETACH_PID" "$FOLLOW_HEAD"
   return "$rc"
 }
 # The run is a job in a process group of its own, which lib/line.sh line_group_end ends whole.
@@ -236,8 +228,7 @@ _follow_drop() {
   _follow_end_run
   [ -z "$_FOLLOW_GATE" ] || gate_end "$_FOLLOW_GATE" 1 >/dev/null 2>&1 || :
   [ -z "$_FOLLOW_LT" ] || landing_tree_free "$_FOLLOW_LT"
-  [ -z "$_FOLLOW_HELD" ] || { ! bionic_need gate.sh gate_overdue_drop || gate_overdue_drop "$LINE_ME" 2>/dev/null
-    _line_lock_drop "$_FOLLOW_HELD"; }
+  [ -z "$_FOLLOW_HELD" ] || _line_lock_drop "$_FOLLOW_HELD"
   _FOLLOW_GATE=""; _FOLLOW_LT=""; _FOLLOW_HELD=""
 }
 
@@ -253,8 +244,6 @@ _follow_one() {
   log="$docs/$rel"
   _FOLLOW_LT="$(landing_tree_take "$root")" || { _FOLLOW_LT=""; return 1; }
   landing_tree_point "$_FOLLOW_LT" "$h" || return 1
-  git -C "$_FOLLOW_LT" rev-parse --show-toplevel > "$(_follow_lock "$rec")/tree" 2>/dev/null
-  [ -z "$FOLLOW_LATE" ] || ! bionic_need gate.sh gate_overdue_put || gate_overdue_put "$LINE_ME" "$(cat "$(_follow_lock "$rec")/tree" 2>/dev/null)"
   dirty="$(_wt_piece_dirt "$_FOLLOW_LT" | awk 'END { print NR + 0 }')"
   tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-follow.XXXXXX")" && note="$tmp.note" || return 1
   rm -f "${log%.log}.sec"
@@ -306,8 +295,8 @@ _follow_listed() {
     set -f; for p in $ps; do case "$f" in $p) printf '%s\n' "$f"; break ;; esac; done
   done
 }
-# _follow_files <root> <head> -> each declared file run once by booked.sh as a follow request, gate_width at once; a
-# row each, then `Gating:` and `Failed:`. rc 1 red.
+# _follow_files <root> <head> -> each declared file run once by booked.sh under the run's admission, gate_width at once;
+# a row each, then `Gating:` and `Failed:`. rc 1 red.
 _follow_files() {
   local d f rc n=0 p=0 red=""
   _follow_command "$1" "$2" && d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-files.XXXXXX")" || return 1
@@ -315,7 +304,7 @@ _follow_files() {
   [ -s "$d/files" ] || { printf 'no file at %.8s matches test-files: %s\n' "$2" "$(test_files "$1")"; rm -rf "$d"; return 1; }
   awk '{ print NR }' "$d/files" | FOLLOW_DIR="$d" FOLLOW_CMD="$FOLLOW_CMD" FOLLOW_BOOKED="${_FOLLOW_LIB_DIR%/*}/booked.sh" \
     xargs -P "$(gate_width)" -n1 bash -c 'f="$(sed -n "$1p" "$FOLLOW_DIR/files")"
-      bash "$FOLLOW_BOOKED" --follow --stamp-dir . --suites "${f##*/}" -- "$FOLLOW_CMD $(printf %q "$f")" > "$FOLLOW_DIR/$1.out" 2>&1
+      bash "$FOLLOW_BOOKED" --stamp-dir . --suites "${f##*/}" -- "$FOLLOW_CMD $(printf %q "$f")" > "$FOLLOW_DIR/$1.out" 2>&1
       echo "$?" > "$FOLLOW_DIR/$1.rc"' _
   while IFS= read -r f; do
     n=$((n + 1)); rc="$(cat "$d/$n.rc" 2>/dev/null)"
@@ -405,9 +394,7 @@ follow_owed() {
 _follow_exec() {
   local unenv=(-u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR)
   cd "$1" || return 1
-  if [ "$2" != timed ] && [ "$FOLLOW_OWN" != files ] && { [ "$FOLLOW_OWN" = project ] || ! /usr/bin/grep -q BIONIC_TEST_FOLLOW tests/run.sh 2>/dev/null; }; then
-    _follow_ask || return 1
-  fi
+  [ "$2" = timed ] || _follow_ask || { printf 'follow: the queue did not admit the whole run at %s; no result\n' "$7"; return 1; }
   set -m
   {
   if [ "$2" = timed ]; then
@@ -420,7 +407,7 @@ _follow_exec() {
       # shellcheck disable=SC2086  # the command splits on blanks, as regression-run's does
       BIONIC_NOT_ADMITTED="$4" exec env "${unenv[@]}" $FOLLOW_CMD ) </dev/null > "$3" 2>&1
   else
-    ( BIONIC_NOT_ADMITTED="$4" BIONIC_TEST_FOLLOW=1 BIONIC_TEST_TIMING="$5" exec env "${unenv[@]}" bash tests/run.sh ) </dev/null > "$3" 2>&1
+    ( BIONIC_NOT_ADMITTED="$4" BIONIC_TEST_TIMING="$5" exec env "${unenv[@]}" bash tests/run.sh ) </dev/null > "$3" 2>&1
   fi
   } &
   _FOLLOW_RUN=$!
@@ -430,17 +417,11 @@ _follow_exec() {
   _FOLLOW_GATE=""
 }
 
-# _follow_ask -> 0 with _FOLLOW_GATE admitted and BIONIC_GATE_ADMIT naming it, or no admission when the gate answers
-# neither; 1 refused. Asked once, as kind follow, from this shell, whose `times` gate_end reads: a second ask on the
-# store's error would make a removed store again and wait in it.
+# _follow_ask -> 0 with the run admitted alone: _FOLLOW_GATE, and BIONIC_GATE_ADMIT, which each file runs under; 1 not
+# admitted, the gate's words said. Asked once, from this shell, whose `times` gate_end reads.
 _follow_ask() {
-  local rc
-  gate_ask_here bionic-follow-gate follow follow 2>/dev/null; rc=$?
-  case "$rc" in
-    0) _FOLLOW_GATE="$GATE_ASK_ID"; export BIONIC_GATE_ADMIT="$GATE_ASK_ID" ;;
-    75) return 1 ;;
-  esac
-  return 0
+  gate_ask_here bionic-follow-gate whole follow || return 1
+  _FOLLOW_GATE="$GATE_ASK_ID"; export BIONIC_GATE_ADMIT="$GATE_ASK_ID"
 }
 
 # follow_state <plan> <root> [<head>] -> the follower at the newest version: `running <head>`, `red <head> <files|->`,
