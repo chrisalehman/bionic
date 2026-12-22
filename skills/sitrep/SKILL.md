@@ -30,7 +30,7 @@ Typed as `/bionic:sitrep`, it reports on this session's bound run and nothing el
    - **Added tasks.** How many tasks were added since the approval, and why? Give the tasks planned, the tasks now and the added ones under each cause, as `work.by-cause` states them: a review finding, a red whole run, a break a merge let through, a design change the user ruled, or the orchestrator's own call (`run.so-far` names the rows made on that call).
    - **Correctness.** Of the red tests, failed reviews and open findings, which matter and which are cosmetic?
    - **Waste.** What effort was lost to dropped tasks, discarded runs, or ready tasks left unstarted? `waste.narrow` is the minutes the machine had room while rows waited, read from the loop's passes, or not measured when the log holds no pass's room reading; weigh it against the plan's width.
-   - **Whole runs.** `tests.whole-run` and `tests.versions` say what the follower's own runs have proved: the newest version, the newest one a whole run proved, and the follower's state. A version with no result is unproven, never green.
+   - **Whole runs.** `tests.whole-run` and `tests.versions` say what the follower's own runs have proved: the newest version, the newest one a whole run proved, and the follower's state. A version with no result is unproven, never green. While a whole run is due or running no agent is started: say so, with the agents `tests.versions` names a due one as waiting for.
    - **Purpose.** What is the wave for, and is it on course? Weigh `run.goal:` against each `goal:` line's `for=` and status.
    - **Leverage.** What single thing would most change the outcome now?
    - **Change.** What is new since the last sitrep? What does the user need to know that the numbers don't show?
