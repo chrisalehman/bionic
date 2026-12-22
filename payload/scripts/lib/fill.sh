@@ -52,7 +52,7 @@ fill_facts_load() {
   done <<< "$got"
   _FILL_CURRENT_PLAN="$plan"; _FILL_ORDER_PLAN="$plan"
 }
-_fill_facts() {  # <plan> -> n=<step>, approved=1|0, given=<as gate_order_plan prints it> while an order stands, review_at=, whole=<each version a whole run gave a result for>
+_fill_facts() {  # <plan> -> n=, approved=1|0, given=<as gate_order_plan prints it>, review_at=, whole=<versions with a result>
   local t
   reader_q_step "$1" | grep '^n='
   if reader_q_approved "$1" step3 >/dev/null; then echo approved=1; else echo approved=0; fi
@@ -62,8 +62,7 @@ _fill_facts() {  # <plan> -> n=<step>, approved=1|0, given=<as gate_order_plan p
     ev() == "follow" || ev() == "proof" && line_kv("kind") == "regression" { w = w " " line_kv("head") }
     ev() == "proof" && line_kv("kind") == "review" && line_kv("at") > m { m = line_kv("at") } END { print "review_at=" m; print "whole=" w }' <<< "$t"
 }
-# _fill_held <plan> -> 0 while a whole run is due or running (lib/follow.sh `follow_hold`), when only the orchestrator's
-# own rows are ready.
+# _fill_held <plan> -> 0 while a whole run holds every start but the orchestrator's own.
 _fill_held() { bionic_need follow.sh follow_hold && follow_hold "$1"; }
 
 # fill_review_at <plan> -> the newest review proof's instant, or nothing; rc 1 when <plan>'s facts are not loaded.
