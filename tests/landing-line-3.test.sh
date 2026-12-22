@@ -1260,6 +1260,39 @@ fw_set "$RCR" regression end
 expect_eq "(CR1) the facts print the project's value and its source; a plan with no line does not read it, and one stating end does" \
   "1|not-end|end" "$(printf '%s\n' "$CRF" | /usr/bin/grep -cxF 'project regression: end · from config.yaml')|$CR0|$(cr_end)"
 
+section "§FOLLOW-NAMES: the names that stand for a whole run are one list: the writer, the shell test and the awk function are made from it"
+# fails-when: a name the writer prints is a whole run to one reader and a file to another; or the writer, a reader or the
+# name a red falls back to is spelt apart from the list, so a name changed in the list is not changed there.
+fw_sig nm; NM="$(fw_world)"; NM_LIB="$REPO/payload/scripts/lib"
+NM_PROJECT=$'regression-command: bash ci/all.sh\n'; NM_FILES=$'test-command: bash ci/one.sh\ntest-files: t/*.test.mjs\n'
+nm_unit() { printf '%s' "$2" > "$NM/.bionic/config.yaml"; bash -c '. "$1/follow.sh" && _follow_unit "$2" HEAD' _ "$1" "$NM"; }  # <lib> <config> -> the writer's name
+nm_units() { printf '%s|%s|%s' "$(nm_unit "$1" "")" "$(nm_unit "$1" "$NM_PROJECT")" "$(nm_unit "$1" "$NM_FILES")"; }   # <lib>
+nm_reads() {  # <lib> <name>... -> per name `<name>:<the shell test's rc>:<the awk function's answer>`
+  bash -c '. "$1/follow.sh" || exit 9; shift
+    for n; do follow_whole "$n"; s=$?; printf "%s:%s:%s " "$n" "$s" "$(awk -v t="$n" "$_FOLLOW_WHOLE_AWK"" BEGIN { print follow_whole(t) }")"; done' _ "$@"
+}
+nm_fallback() {  # <lib> -> the unit a red file is named by when no command reads at the head
+  bash -c '. "$1/follow.sh" || exit 9; o="$2"; : > "$o"
+    _follow_command() { return 1; }; _follow_alone() { return 1; }; _follow_whole_said() { :; }; proof_debts() { :; }; follow_owed() { :; }
+    line_break_event() { printf "%s" "$4" > "$o"; }
+    follow_breaks plan root head gone.test.sh log >/dev/null; cat "$o"' _ "$1" "$WORLD_ROOT/nm-fallback"
+}
+expect_eq "(NM1) the writer names each of the three commands a project can prove with" \
+  "tests/run.sh|regression-command|test-files" "$(nm_units "$NM_LIB")"
+expect_eq "(NM2) each of those names is a whole run to the shell test and to the awk function alike, and a test file to neither" \
+  "tests/run.sh:0:1 regression-command:0:1 test-files:0:1 tests/a.test.sh:1:0 " \
+  "$(nm_reads "$NM_LIB" tests/run.sh regression-command test-files tests/a.test.sh)"
+expect_eq "(NM2b) …whatever separator the caller set" "test-files:0 |tests/run.sh" \
+  "$(bash -c '. "$1/follow.sh" || exit 9; IFS=$'"'"'\t'"'"'; follow_whole test-files; printf "test-files:%s |%s" $? "$(_follow_name runner)"' _ "$NM_LIB")"
+NM_MUT="$WORLD_ROOT/nm-lib"; cp -R "$NM_LIB" "$NM_MUT"
+sed -e 's|runner=tests/run\.sh|runner=ci/new-runner|' -e 's|project=regression-command|project=new-project|' -e 's|files=test-files|files=new-files|' \
+  "$NM_LIB/follow.sh" > "$NM_MUT/follow.sh"
+expect_eq "(NM3) with the three names changed in the list alone, the writer prints the new ones and both readers take them, the old one gone" \
+  "ci/new-runner|new-project|new-files~new-runner:0:1 new-project:0:1 new-files:0:1 test-files:1:0 " \
+  "$(nm_units "$NM_MUT")~$(nm_reads "$NM_MUT" new-runner new-project new-files test-files)"
+expect_eq "(NM4) …and the name a red file falls back to, with no command to read, is the list's runner" \
+  "test=tests/run.sh|test=ci/new-runner" "$(nm_fallback "$NM_LIB")|$(nm_fallback "$NM_MUT")"
+
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"
