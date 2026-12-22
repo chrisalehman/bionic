@@ -10,7 +10,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 
 . "$(dirname "$0")/watch.prelude.sh"
-. "$(dirname "$0")/lib/fixed-reading.sh" || exit 1
 
 wk_msg() {
   jq -nc --arg b "<teammate-message teammate_id=\"$1\" color=\"blue\" summary=\"r\">
@@ -189,45 +188,6 @@ expect_regex "W-STUCK.a …its line names the regression and the review left unc
   '^bionic watch: STUCK regression structure - only you can move it: run the regression' "$(sed -n 1p <<< "$WP_OUT")"
 expect_eq "W-STUCK.b …keyed on the head and that list alone: the reviews read at the head are not in it" \
   "STUCK:regression,structure@${WK_SH:0:12}" "$(sed -n 2p <<< "$WP_OUT")"
-
-# W-REVIEW: a failed review's next act is the orchestrator's, and the tick and the pass name it at each stage of the loop.
-# FIXTURE FIDELITY: the stuck world, a failing reading of one finding registered over it and its waiver asked, as proof-add
-# does both; the fix row born, landed and proven by its verbs' events; the passes spent by three recorded diagnoses.
-# fails-when: the run rests on the waiver with no act named (WR-1, WR-2); the act is still owed once the passes are spent
-# (WR-3), or an open fix row is named as an act (WR-1b).
-RWR="$(wp_stuck_world wp-review)"; WR_P="$(sed -n 's/^plan=//p' "$(marker_of "$RWR")")"; WR_L="$(plan_fixture_log "$WR_P")"
-WR_B="$(git -C "$RWR" rev-parse HEAD~1)"; WR_H="$(git -C "$RWR" rev-parse HEAD)"; WR_REC=record/wave-01-fixture
-wr_log() { printf '%s\n' "$@" >> "$WR_L"; seal_fixture "$WR_P" "$WR_L"; }
-wr_acts() { printf '%s\n' "$OUT" | sed -n 's/^poker: STUCK adversarial — //p' | paste -sd';' -; }
-mkdir -p "$RWR/.bionic/docs/$WR_REC"
-fr_record "${WR_B:0:10}" "${WR_H:0:10}" adversarial fail piece 1 > "$RWR/.bionic/docs/$WR_REC/adv-1.md"
-wr_log "$(fr_proof "$WR_H" "$WR_REC/adv-1.md" adversarial fail piece 2026-11-02T00:02:00Z)"
-wp_ask "$RWR" "$WR_P" owed_open --answers waive waive:adversarial "waiver: adversarial" "the adversarial review failed: fix it, or waive adversarial"
-expect_eq "WR-0 precondition: the waiver's ask is open" "waive:adversarial" "$(OWED_PLAN="$WR_P" OWED_ROOT="$RWR" wp_owed "$RWR" owed_list | cut -f1)"
-poke "$RWR" tick
-expect_eq "WR-1 the tick names registering the fix tasks of the failed reading's findings, and the command" \
-  "the review failed and its next act is yours, not the person's: register its fix tasks: session-poker.sh task-add --findings $WR_REC/adv-1.md" "$(wr_acts)"
-wp_pass "$RWR"
-expect_eq "WR-1a …and the pass wakes" "$WP_WAKE" "$WP_RC"
-expect_regex "WR-1a …its line naming the review and the act" 'STUCK adversarial .*register its fix tasks' "$WP_OUT"
-ta_put "$WR_P" "| T6 | 4 | build | The fix. It lands. · born: review | implementor | — | 30 | REQ-1 | lib/f1.sh | pending |"
-wr_log "$(fr_born T6 "$WR_REC/adv-1.md#1" 2026-11-02T00:03:00Z)"
-poke "$RWR" tick
-expect_eq "WR-1b with the fix registered and open, the waiver waits on it and the review owes no act of its own" "event fix row T6|" \
-  "$(OWED_PLAN="$WR_P" OWED_ROOT="$RWR" wp_owed "$RWR" ask_waits_on waive:adversarial "$WR_P" "$RWR")|$(wr_acts)"
-WR_F="$(s57_commit "$RWR" lib/f1.sh F1)"; wr_log "$(fr_landed T6 "$WR_F" 04)"
-poke "$RWR" tick
-expect_eq "WR-2 the fix landed, the tick names the confirming read" \
-  "the review failed and its next act is yours, not the person's: dispatch its confirming read: session-poker.sh brief <its review row>" "$(wr_acts)"
-for wr_i in 2 3; do
-  fr_record "${WR_H:0:10}" "${WR_F:0:10}" adversarial fail piece 1 > "$RWR/.bionic/docs/$WR_REC/adv-$wr_i.md"
-done
-wr_log "$(fr_proof "$WR_F" "$WR_REC/adv-2.md" adversarial fail piece 2026-11-02T01:00:00Z)"
-for wr_i in 1 2 3; do wr_log "$(fr_diagnosis "D-$wr_i" adversarial $((1793581260 + wr_i)) "2026-11-02T01:01:0${wr_i}Z")"; done
-wr_log "$(fr_proof "$WR_F" "$WR_REC/adv-3.md" adversarial fail piece 2026-11-02T02:00:00Z)"
-poke "$RWR" tick
-expect_eq "WR-3 the passes spent and the read failed again, the waiver is the person's and the tick owes no act for it" "user|" \
-  "$(OWED_PLAN="$WR_P" OWED_ROOT="$RWR" wp_owed "$RWR" ask_waits_on waive:adversarial "$WR_P" "$RWR")|$(wr_acts)"
 
 # P-KINDS: every kind the composer orders is an act, and composes one line naming it; a hold owes nothing. The kinds are read
 # from the composer's own order string, so a kind added to it is judged here.

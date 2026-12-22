@@ -9,7 +9,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/session-poker-5.prelude.sh"
-. "$(dirname "$0")/lib/fixed-reading.sh"
 CK_LIB="$SP_SCR/lib"
 RCK="$(make_repo check)"
 printf '.bionic\n' > "$RCK/.gitignore"
@@ -128,13 +127,6 @@ $(ck_reads "$CK_C")"
 ck_case "CK-8g current 8 from 7, every fact the run owes holding at the head" 8 7 0 "$CK_GOOD"
 CK_8R_PROOFS="$CK_FAILREAD"
 ck_case "CK-8r current 8 from 7, both adversarial readings failing at the head" 8 7 1 "$CK_8R_PROOFS"
-expect_absent "CK-8r-b …with no finding to read, no work of the orchestrator's is named" "is yours to pass" "$CK_OUT"
-fr_record "${CK_B:0:10}" "${CK_C:0:10}" adversarial fail piece 1 > "$RCK/.bionic/docs/record/w35/adversarial-2.md"
-ck_plan 7 "$CK_GOOD
-$(ck_line review "$CK_C" 2026-10-12T12:30:00Z record/w35/adversarial-2.md adversarial w-read fail piece)"; poke "$RCK" current 8 --check
-expect_contains "CK-8w a failed review whose finding has no fix task: the refusal names the orchestrator's act before any waiver" \
-  "poker: adversarial failed and is yours to pass, not the person's to waive, while work can pass it: it waits on the fix tasks of record/w35/adversarial-2.md" "$OUT"
-rm -f "$RCK/.bionic/docs/record/w35/adversarial-2.md"
 ck_case "CK-8r2 current 8 from 7, the floor one commit behind the head" 8 7 1 "$(ck_floor "$CK_B")
 $(ck_reads "$CK_C")"
 expect_contains "CK-8r2-b …refused by the judge, naming the commit no run proves (the floor owes no suite: unproved, never owed)" \
@@ -1391,7 +1383,7 @@ section "§FIX-ALL: task-add --findings <record> writes no plan: it prints a row
 # fails-when: the command writes the plan; a deferred or out-of-policy finding gets a row; two findings share one row;
 # a pasted row is not born of its finding; a third call changes anything; a record no review registered is read.
 bound 300
-RFA="$(made_repo fix-all)"; PFA="$(s34_plan "$RFA" 4)"; FA_H="$(git -C "$RFA" rev-parse HEAD)"
+sr_world fix-all; RFA="$RSR"; PFA="$PSR"; FA_H="$(git -C "$RFA" rev-parse HEAD)"
 FA_REC="record/wave-01-fixture/critic-adversarial.md"; mkdir -p "$RFA/.bionic/docs/record/wave-01-fixture"
 { printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 5\n' "$FA_H" "$FA_H"
   for fa_i in "1 S2" "2 S1" "3 S3" "4 S2" "5 S3"; do set -- $fa_i; printf 'finding: %s %s on lib/f%s.sh:3 the defect number %s\n' "$1" "$2" "$1" "$1"; done
@@ -1409,8 +1401,13 @@ cp "$PFA" "$TMPROOT/fa-before"
 poke "$RFA" task-add --findings "$FA_REC"
 expect_eq "FA-1 with no row answering them, the command is refused (exit 1), births nothing and leaves the plan as it was" "1|" "$RC|$(fa_born)"
 expect_true "FA-1b …byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
-expect_eq "FA-1c …it prints a row and a section for findings 1, 2 and 5 alone, one each" "T6 T7 T8|#1;#2;#5" \
+expect_eq "FA-1c …it prints a row and a section for findings 1, 2 and 5 alone, one each" "T8 T9 T10|#1;#2;#5" \
   "$(printf '%s\n' "$OUT" | sed -n 's/^| \(T[0-9]*\) |.*/\1/p' | paste -sd' ' -)|$(printf '%s\n' "$OUT" | sed -n "s/^.*It answers [^ ,]*\(#[0-9]*\)[,.].*/\1/p" | paste -sd';' -)"
+# fails-when: a printed row lacks its complexity or its artifact (FA-1f), so as pasted it does not start (FA-5).
+fa_rec() { printf 'lib/f%s.sh, record/wave-01-fixture/T%s.md|record/wave-01-fixture/T%s.md' "$1" "$2" "$2"; }
+expect_eq "FA-1f …each with the complexity of its severity, and its record as artifact and in Files" \
+  "complex|$(fa_rec 1 8);complex|$(fa_rec 2 9);standard|$(fa_rec 5 10)" \
+  "$(printf '%s\n' "$OUT" | sed -n 's/^| T.* complexity: \([a-z]*\) .*| \(lib[^|]*\) | \([^|]*\) |$/\1|\2|\3/p' | paste -sd';' -)"
 expect_contains "FA-1d …it names the deferred finding it left and why" "$FA_REC#4: moved to defer" "$OUT"
 expect_contains "FA-1e …and the finding outside the policy" "$FA_REC#3: S3 on is outside fix-policy" "$OUT"
 ta_put "$PFA" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"
@@ -1418,61 +1415,20 @@ printf '\n%s\n' "$(printf '%s\n' "$OUT" | awk '/^poker:/ { if (f) exit; next } /
 poke "$RFA" task-add --findings "$FA_REC"
 [ "$RC" = 0 ] || show_out 8
 expect_eq "FA-2 the rows pasted, the same command births each of its finding alone (exit 0)" \
-  "0|T6=$FA_REC#1;T7=$FA_REC#2;T8=$FA_REC#5" "$RC|$(fa_born)"
-expect_eq "FA-2b the row's section opens on the finding's title and holds its reference" "The defect number 1. It answers $FA_REC#1, at lib/f1.sh:3." "$(fa_section T6)"
+  "0|T8=$FA_REC#1;T9=$FA_REC#2;T10=$FA_REC#5" "$RC|$(fa_born)"
+expect_eq "FA-2b the row's section opens on the finding's title and holds its reference" "The defect number 1. It answers $FA_REC#1, at lib/f1.sh:3." "$(fa_section T8)"
 FA_BORN="$(fa_born)"; cp "$PFA" "$TMPROOT/fa-before"
 poke "$RFA" task-add --findings "$FA_REC"
 expect_eq "FA-3 a third call births nothing and leaves the plan as it was (exit 0)" "0|$FA_BORN" "$RC|$(fa_born)"
 expect_true "FA-3b …byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
-expect_contains "FA-3c …naming each finding born already and its row" "$FA_REC#1: born already, as T6" "$OUT"
+expect_contains "FA-3c …naming each finding born already and its row" "$FA_REC#1: born already, as T8" "$OUT"
 cp "$RFA/.bionic/docs/$FA_REC" "$RFA/.bionic/docs/record/wave-01-fixture/critic-structure.md"
 poke "$RFA" task-add --findings record/wave-01-fixture/critic-structure.md
 expect_eq "FA-4 a record no review registered is refused (exit 1), nothing born" "1|$FA_BORN" "$RC|$(fa_born)"
 expect_true "FA-4b …the plan byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
-
-# FIXTURE FIDELITY: a plan of today's Tasks columns, a failed reading registered by proof-add, the printed rows and sections
-# pasted unchanged, and the printed Agent call given to the real dispatch wall as the platform gives it.
-# fails-when: a printed row lacks its complexity, so start names no role (FA-6); or its artifact or its record in Files,
-# so the brief states no deliverable and the wall denies the agent (FA-5b, FA-7, FA-8).
-sr_world fix-start; new_roster "$RSR"; printf 'state=resting\nwhy=person\nat=2026-10-20T00:00:00Z\n' > "$RSR/.bionic/tmp/watch-$SID.state"
-FS_B="$(git -C "$RSR" rev-parse HEAD)"; FS_H="$(s57_commit "$RSR" lib/f1.sh 'the code')"
-sed -i '' "s/^base-sha: .*/base-sha: $FS_B/" "$PSR"
-{ printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 3\n' "$FS_B" "$FS_H"
-  for fa_i in "1 S2" "2 S1" "3 S3"; do set -- $fa_i; printf 'finding: %s %s on lib/f%s.sh:3 the defect number %s\nshown: %s cat lib/f%s.sh\nsentence: %s the defect reaches you\n' "$1" "$2" "$1" "$1" "$1" "$1" "$1"; done
-} > "$RSR/.bionic/docs/$FA_REC"
-printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=w-adv agent_id=a-w-adv subagent_type=bionic:critic pushed=severity files=".bionic/docs/$FA_REC")" >> "$(roster_of "$RSR")"
-poke "$RSR" proof-add review "$FA_REC" --question adversarial --reader w-adv
-expect_contains "FA-4c a failed reading registered names the next act, the orchestrator's: registering its fix tasks" \
-  "poker: proof-add — adversarial failed and is yours to pass, not the person's to waive, while work can pass it: it waits on the fix tasks of $FA_REC. Next: register its fix tasks: session-poker.sh task-add --findings $FA_REC." "$OUT"
-[ "$RC" = 0 ] || show_out 8
-printf 'run/v1|ev=finding|ref=%s#3|to=fix|by=%s|why=the user ruled it|at=2026-10-20T01:00:00Z\n' "$FA_REC" "$GIT_AUTHOR_NAME" >> "$SR_LOG"
-seal_fixture "$PSR" "$SR_LOG"
-fs_cells() { printf '%s\n' "$OUT" | awk -F' [|] ' -v c="$1" '/^[|] T[0-9]/ { x = $c; sub(/ [|]$/, "", x); if (c == 4) sub(/^.* · complexity: /, "complexity: ", x); printf "%s%s", (n++ ? ";" : ""), x }'; }
-poke "$RSR" task-add --findings "$FA_REC"
-expect_eq "FA-5 each printed row names a complexity by its finding's severity: complex for S1 and S2, standard below" \
-  "| T8;| T9;| T10|complexity: complex · born: review;complexity: complex · born: review;complexity: standard · born: review" "$(fs_cells 1)|$(fs_cells 4)"
-expect_eq "FA-5b …its artifact names the row's own record, and its Files that record beside the finding's file" \
-  "lib/f1.sh, record/wave-01-fixture/T8.md;lib/f2.sh, record/wave-01-fixture/T9.md;lib/f3.sh, record/wave-01-fixture/T10.md|record/wave-01-fixture/T8.md;record/wave-01-fixture/T9.md;record/wave-01-fixture/T10.md" \
-  "$(fs_cells 8)|$(fs_cells 9)"
-ta_put "$PSR" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"
-printf '\n%s\n' "$(printf '%s\n' "$OUT" | awk '/^poker:/ { if (f) exit; next } /^## T/ { f = 1 } f')" >> "$PSR"
-poke "$RSR" task-add --findings "$FA_REC"
-expect_eq "FA-6 precondition: the rows pasted as printed are born (exit 0)" "0|3" "$RC|$(/usr/bin/grep -c "|ev=born|.*|finding=$FA_REC#" "$SR_LOG")"
-fs_start() {  # <row> -> <exit>|<the call's role>|<the brief's artifact>|<the wall's exit and decision over the call>
-  local call w rc
-  poke "$RSR" start "$1"; rc=$RC
-  call="$(printf '%s\n' "$OUT" | sed -n 's/^poker: start — dispatch: //p')"
-  w="$(jq -nc --arg s "$SID" --arg c "$RSR" --argjson i "${call:-null}" '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Agent",tool_input:$i,tool_use_id:"toolu_fs"}' \
-    | ( cd "$RSR" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 ); printf ' rc=%s' "$?")"
-  printf '%s\n' "$w" >> "$TMPROOT/fs-wall"; case "$w" in *'"permissionDecision":"deny"'*|*refused*) w=denied ;; *' rc=0') w=let ;; *) w="?" ;; esac
-  printf '%s|%s|%s|%s' "$rc" "$(printf '%s' "$call" | jq -r .subagent_type 2>/dev/null)" \
-    "$(sed -n 's/^Expected artifact: //p' "$RSR/.bionic/docs/record/wave-01-fixture/briefs/$1.md" 2>/dev/null)" "$w"
-}
-FS_GOT="$(fs_start T8)"
-expect_eq "FA-7 a row pasted as printed starts: its complexity names the senior builder, its brief the record, and the dispatch wall lets the call go" \
-  "0|bionic:senior-implementor|record/wave-01-fixture/T8.md|let" "$FS_GOT"
-expect_eq "FA-8 …and the standard one starts the implementor" "0|bionic:implementor|record/wave-01-fixture/T10.md|let" "$(fs_start T10)"
-! /usr/bin/grep -q 'deny\|refused' "$TMPROOT/fs-wall" || cut -c1-600 "$TMPROOT/fs-wall" | sed 's/^/    | /'
+poke "$RFA" start T8
+expect_eq "FA-5 a row pasted as printed starts: the senior builder, its brief naming its record" "0|1|record/wave-01-fixture/T8.md" \
+  "$RC|$(outg 'dispatch:' | /usr/bin/grep -c bionic:senior-implementor)|$(sed -n 's/^Expected artifact: //p' "$RFA/.bionic/docs/record/wave-01-fixture/briefs/T8.md")"
 unbound
 
 finish

@@ -276,7 +276,7 @@ expect_eq "COVERED-2b with a second failing finding no fix answers, the question
   "failing|" "$(cv_judge)"
 cp "$TMPROOT/cv-one.md" "$FC_REC/adversarial-fail.md"
 # fails-when: a reviewer's `unrun:` note is not drawn, or is drawn with no landing beside it whose suite ran it or whose census lines name its code.
-# The passed questions read past the fix, and the loop's passes are spent, so the page renders over the failing one.
+# The passed questions read past the fix, so the page renders over the failing one.
 fc_plan "$FC_GOOD
 $(fc_spent adversarial)
 $FC_CV_FAIL
@@ -352,20 +352,16 @@ fc_record structure-pass structure piece
 WC_PASS="$(fc_line review "$FC_C" 2026-10-12T12:40:00Z record/wave-x/structure-pass.md structure w-read pass piece)"
 wc_ask() { fc_on_log owed_open waive:structure "waiver: structure" "proof-add: the structure review failed" >/dev/null; }
 WC_S="The page is sized twice."; WC_RUN="finding-move record/wave-x/structure-fail.md#1 stated"
-# A review that failed once, its finding in no fix task: the orchestrator can still pass it, so no page puts its waiver;
-# the person's own waive settles it at any time, and the page then draws.
-# fails-when: the page asks the person to waive what a fix can still pass (WC-E1), its line names no act (WC-E1), or the
-# person's waiver leaves the page early (WC-E2).
+# fails-when: the page offers a waiver while work can pass the review, or stays early once the person waives it.
 fc_plan "$FC_GOOD
-$WC_FAIL"; wc_ask; fc_page
-expect_eq "WC-E1 failed once with a fix still possible: the page is early, its one line names registering the fix tasks, and no page is drawn" "yes|yes|" \
-  "$(fc_has "$FC_ERR" "RELEASE-EARLY — structure failed and is yours to pass")|$(fc_has "$FC_ERR" "session-poker.sh task-add --findings record/wave-x/structure-fail.md")|$(fc_pages)"
-poke "$RFC" waive structure --why 'ship it as it stands'; WC_WRC="$RC"; fc_page
-expect_eq "WC-E2 the person's waive still answers it there (exit 0), and the page then draws (exit 0) with no waiver of it to decide" "0|0|yes|0" \
-  "$WC_WRC|$FC_RC|$(fc_has "$(fc_pages)" "release-approval-$FC_H8.md")|$(fc_keys | gc -x waive:structure)"
-WC_SPENT="$(fc_spent structure)"
+$WC_FAIL"; wc_ask; fc_page; fc_c8; WC_A="structure failed and is yours to pass"; WC_T="task-add --findings record/wave-x/structure-fail.md"
+expect_eq "WC-E1 failed once, a fix possible: no page, its early line and current 8 both naming the act" "yes|yes||yes" \
+  "$(fc_has "$FC_ERR" "RELEASE-EARLY — $WC_A")|$(fc_has "$FC_ERR" "$WC_T")|$(fc_pages)|$(fc_has "$OUT" "$WC_A")"
+poke "$RFC" waive structure --why 'ship it'; WC_P="$RC"; fc_page
+expect_eq "WC-E2 the person's waive passes there, and the page draws" "0|0|yes" "$WC_P|$FC_RC|$(fc_has "$(fc_pages)" "$FC_H8")"
+WC_FAIL="$(fc_spent structure)
+$WC_FAIL"
 fc_plan "$FC_GOOD
-$WC_SPENT
 $WC_FAIL"; wc_ask; fc_page --preview; WC_P="$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")"; fc_page
 expect_eq "WC-0 no sentence: the draw (exit 1) and its preview (exit 0) name its command" "1yes|0yes" "$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")|$WC_P"
 sed -i '' 's/ S2 on / S1 on /' "$FC_REC/structure-fail.md"; fc_page
@@ -378,14 +374,12 @@ wc_draw() {  # <events> -> `<waive:structure decisions on the page>|<waive:struc
 }
 expect_eq "WC-1 the control: with the failed reading newest, the ask is open, the page puts its waiver decision and the ask stays open" \
   "1|1|1|1" "$(wc_draw "$FC_GOOD
-$WC_SPENT
 $WC_FAIL")"
 expect_eq "WC-2 AC-28.1 a passing reading after it at the head: the open ask gets no waiver decision on the page (WC-1's extractor), and no such ask is open after it" \
   "1|0|0|0" "$(wc_draw "$FC_GOOD
-$WC_SPENT
 $WC_FAIL
 $WC_PASS")"
-fc_unpage "$FC_REC/structure-fail.md" "$FC_REC/structure-pass.md" "$FC_REC/spent-structure.md"
+fc_unpage "$FC_REC/structure-fail.md" "$FC_REC/structure-pass.md"
 
 section "§FAILED: a question whose last reading failed is printed failed, its unread fixes are said in words, and its readings and passes of the loop are counted"
 # fails-when: the print leaves a question whose last reading failed out of its failed facts; the review fact gives a code
