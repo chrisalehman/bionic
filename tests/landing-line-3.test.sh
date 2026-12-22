@@ -610,7 +610,7 @@ expect_eq "(LT-3) the summary: four landings, the interpolated median and p75, t
   "landings: 4 · ready-to-landed median=8.0m p75=10.1m max=10.5m · tests total=11.0m over 2 runs" "$(tail -1 <<< "$LT_OUT")"
 
 section "§FOLLOW: after a merge one follower runs the whole command at the newest unproven version and proves the version it ran (AC-2.1, AC-2.2, AC-2.5)"
-# fails-when: nothing starts the follower after a merge; a second start or merge beside a live one runs a second; the
+# fails-when: a merge starts a run, its own agent still open; a second start or merge beside a live one runs a second; the
 # proof names the branch's head at the run's end; the report leaves out the newest or the proven version; a project's
 # own command is passed over for bionic's runner.
 . "$REPO/payload/scripts/lib/follow.sh"
@@ -631,10 +631,15 @@ printf 'Gating suites: a.test.sh\n  a.test.sh  ✓ PASS\nGating: 1 passed, 0 fai
 FW_RUN
   git -C "$1" add "$2" && git -C "$1" commit -qm "fixture: $2 notes its runs"
 }
+FW_SID=99999999-2222-4333-8444-555555555555   # another session of the same project
+fw_gone() { local f; for f in "$1"/.bionic/tmp/roster-*.state; do chmod 644 "$f" && : > "$f"; done; }   # <root> — no agent open in any session
+fw_agent() {  # <root> <name> — a researcher with no task, open in another session
+  roster_row_fixture session="$FW_SID" name="$2" agent_id="a-$2" subagent_type=researcher >> "$1/.bionic/tmp/roster-$FW_SID.state"
+}
 fw_sig() { export FW_SIG="$WORLD_ROOT/$1"; mkdir -p "$FW_SIG"; }   # <name> — the signal directory the runners note in
-fw_world() {  # -> a world whose working branch holds tests/run.sh
+fw_world() {  # -> a world whose working branch holds tests/run.sh, no agent open
   local r
-  r="$(ll_world)" && fw_runner "$r" tests/run.sh runner >/dev/null || maker_stop fw_world "no world with its runner"
+  r="$(ll_world)" && fw_gone "$r" && fw_runner "$r" tests/run.sh runner >/dev/null || maker_stop fw_world "no world with its runner"
   printf '%s' "$r"
 }
 fw_runs() { tr '\n' ' ' < "$FW_SIG/${1:-runner}.runs" 2>/dev/null | sed 's/ $//'; }   # [<runner name>] -> the versions run
@@ -656,7 +661,10 @@ fw_sig fw-a; RF="$(fw_world)"; PF="$(ll_plan "$RF")"; HF0="$(ll_head "$RF")"; : 
 ll_ready "$RF" T1 "$(ll_carrier)" >/dev/null; KF1="$(ll_cand "$RF" T1 "$HF0")"; ll_green "$RF" T1 "$KF1"
 ll_pub "$RF" T1
 expect_eq "(F-pre) T1 published at its candidate" "0:$KF1" "$LL_RC:$(ll_head "$RF")"
-expect_true "(F1) AC-2.1 the merge's publish starts the follower, and it runs at the published version" wait_for 30 fw_ran "$KF1"
+expect_true "(F1-pre) AC-33.7 the merge's publish starts no follower" fw_idle "$RF"
+follow_ensure "$PF"; FE_RC=$?
+expect_eq "(F1b) …and with no agent open and no task to start, a start after it does (rc 0)" "0" "$FE_RC"
+expect_true "(F1) AC-2.1 …which runs at the published version" wait_for 30 fw_ran "$KF1"
 fw_mine "$RF"
 FW_HOLDER="$(cat "$(fw_lock "$RF")/holder" 2>/dev/null)"
 expect_nonempty "(F1a) …holding the follower's lock" "$FW_HOLDER"
@@ -666,8 +674,8 @@ ll_pub "$RF" T2
 expect_eq "(F2) AC-2.1 a second start (rc 1) and a second merge beside the live follower start none: one holder, one run" \
   "1|0:$KF2|$FW_HOLDER|$KF1" "$FE_RC|$LL_RC:$(ll_head "$RF")|$(cat "$(fw_lock "$RF")/holder" 2>/dev/null)|$(fw_runs)"
 FW_AT="$(( $(stat -c %Y "$(fw_lock "$RF")/head" 2>/dev/null || stat -f %m "$(fw_lock "$RF")/head") + 7200 ))"
-expect_eq "(F3) AC-2.2 AC-33.6 while it runs the report names the newest version, none proven, the version it runs at, its age on a pinned clock and the one version past it" \
-  "newest ${KF2:0:8} · proven none · the follower runs at ${KF1:0:8} (for 2h 0m; 1 version past it)" "$(BIONIC_NOW_EPOCH="$FW_AT" fw_said "$RF")"
+expect_eq "(F3) AC-2.2 AC-33.8 while it runs the report names the newest version, none proven, the version it runs at and its age on a pinned clock" \
+  "newest ${KF2:0:8} · proven none · a whole run has the machine: the follower runs at ${KF1:0:8} (for 2h 0m)" "$(BIONIC_NOW_EPOCH="$FW_AT" fw_said "$RF")"
 rm -f "$FW_SIG/hold"
 expect_true "(F4-pre) the first version's result is written" wait_for 30 fw_has "$RF" follow 1
 expect_eq "(F4) AC-2.2 the result names the version the run ran at, not the head the branch moved to" \
@@ -832,7 +840,7 @@ bk_world() {  # [red] -> bk_base's world, proven at its head by its first whole 
 }
 bk_base() {  # [red] -> a world no whole run proved, its runner running each suite, b.test.sh reading lib/; red: c fails
   local r
-  r="$(ll_world)" || maker_stop bk_world "no world"
+  r="$(ll_world)" && fw_gone "$r" || maker_stop bk_world "no world"
   [ -z "${1:-}" ] || { printf 'echo "FAIL: c"; exit 1\n' > "$r/tests/c.test.sh"; cat > "$r/tests/e.test.sh"; } <<'BK_E'
 cd "$(dirname "$0")/.." || exit 1
 if grep -qs both lib/b.sh; then echo "FAIL: e reads lib"; echo; echo "e.test.sh: 0/1 passed, 1 failed"; exit 1; fi
@@ -969,7 +977,7 @@ expect_eq "(BK22a) …a later red reads the base's red whole run, runs nothing a
 bk_kit() {  # [gating] -> a proven world whose --only runner speaks its own words, its suites reading lib/g.sh; gating:
   # a regression-command printing the grammar's failures alone
   local r
-  r="$(ll_world)" && git -C "$r" rm -q tests/a.test.sh tests/b.test.sh && mkdir -p "$r/tests" "$r/ci" || maker_stop bk_kit "no world"
+  r="$(ll_world)" && fw_gone "$r" && git -C "$r" rm -q tests/a.test.sh tests/b.test.sh && mkdir -p "$r/tests" "$r/ci" || maker_stop bk_kit "no world"
   cat > "$r/tests/run.sh" <<'BK_KIT'
 #!/bin/bash
 cd "$(dirname "$0")" || exit 1
@@ -1024,8 +1032,10 @@ expect_eq "(BK17a) …greet ran alone at the whole run's version, green in its o
 expect_eq "(BK18) AC-3.1 a file the second merge added and the third broke: it ran at the head's whole run, then at the merge that added it and the next" \
   "$KG4 $KG2 $KG3|$KG2:green $KG3:red" "$(fw_runs h)|$(bk_probes "$RG" h.test.sh)"
 
-section "§FOLLOW-END: set to prove at the end, no whole run starts while a build task is open, one starts once the last has merged, and its red names its merge (AC-20.1, AC-20.2, AC-20.3, AC-20.4)"
-# fails-when: at regression: end a whole run starts while a build task is open, none once the last has merged, or a
+section "§FOLLOW-END: a whole run is due once a batch of versions stands past the newest result, or at end once the last build task has merged; it starts with no agent open on a quiet machine, and its red names its merge (AC-20.1, AC-20.2, AC-20.3, AC-20.4, AC-33.4, AC-33.7)"
+# fails-when: the count runs from the newest green, so a fix past a red is never offered (HD3); a prose commit holds
+# starts nobody can end (HD6); the hold outlives the result (HD4, HD5); a run starts beside a researcher of another
+# session, a roster nobody can read, a ready task or a busy machine (HD7 to HD12). At regression: end a whole run starts while a build task is open, none once the last has merged, or a
 # second at that version; the report says the follower
 # is not started where the whole run waits on the last build task; the facts show the scale default over end; a red at
 # the end names no merge, or the release goes on over an unproven version.
@@ -1034,13 +1044,13 @@ fw_late() { ( POKER_RUN_PLAN="$(ll_plan "$1")" REPO_REAL="$1"; . "$BIONIC_HOOKS_
 fw_sig fe-a; RE="$(fw_world)"; PE="$(ll_plan "$RE")"; HE0="$(ll_head "$RE")"; fw_set "$RE" regression end
 follow_ensure "$PE"; FE_RC=$?
 expect_eq "(FE1) AC-20.1 at regression: end with both build tasks open nothing starts (rc 1), nothing runs, the report says what the whole run waits for, not late" \
-  "1||newest ${HE0:0:8} · proven none · the follower not started; the whole suite runs once the last build task has merged (regression: end, Step 0)|1" \
+  "1||newest ${HE0:0:8} · proven none · the follower not started; the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open (regression: end, Step 0)|1" \
   "$FE_RC|$(fw_runs)|$(fw_said "$RE")|$(fw_late "$RE")"
 expect_regex "(FE1a) AC-20.3 …and the release is refused over the unproven version, saying when it runs" \
-  "^the version ${HE0:0:8} is not proven: .*the whole suite runs once the last build task has merged \(regression: end, Step 0\); ask again then rc=0 \$" \
+  "^the version ${HE0:0:8} is not proven: .*the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open \(regression: end, Step 0\); .*ask again once it has run rc=0 \$" \
   "$(fw_unp "$RE" "$HE0" | tr '\n' ' ')"
 expect_eq "(FE2) AC-20.4 AC-19.2 the first step's facts show the setting, where a plan that sets nothing owes whole runs and shows not declared" \
-  "regression: end · from the plan whole run: the whole suite runs once the last build task has merged|regression: yes · not declared whole run: adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait" \
+  "regression: end · from the plan whole run: the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open|regression: 10 · not declared whole run: the whole suite runs alone on a quiet machine: at 10 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start" \
   "$(fw_card "$RE")|$(fw_card "$RF")"
 fw_head() {  # <plan> <scale> <regression|-> — both lines set, sealed
   awk -v s="$2" -v v="$3" '/^---$/ { d++ } d == 1 && /^(scale|regression):/ { next } { print } NR == 1 { print "scale: " s; if (v != "-") print "regression: " v }' \
@@ -1048,25 +1058,27 @@ fw_head() {  # <plan> <scale> <regression|-> — both lines set, sealed
 }
 fw_facts() { bash "$REPO/payload/scripts/reader.sh" "$1" facts step0 2>&1; }   # <plan>
 fw_sig fe-g; RZ="$(fw_world)"; PZ="$(ll_plan "$RZ")"; FZ=""
-for z in task=- wave=- epic=- wave=yes wave=no wave=end; do   # <scale>=<line|->
+for z in task=- wave=- epic=- wave=yes wave=no wave=end wave=3; do   # <scale>=<line|->
   fw_head "$PZ" "${z%=*}" "${z#*=}"
-  s="$(fw_facts "$PZ" | sed -n 's/^regression: \([a-z]*\).*/\1/p')"
-  _follow_due "$PZ" "$RZ" >/dev/null; case $? in 0) f=yes ;; 1) f=no ;; *) f=end ;; esac
-  FZ="$FZ $s"; [ "$s" = "$f" ] || FZ="$FZ/$f"
+  s="$(fw_facts "$PZ" | sed -n 's/^regression: \([a-z0-9]*\).*/\1/p')"
+  follow_hold "$PZ"
+  FZ="$FZ $s>${FOLLOW_BATCH:-}"
 done
 expect_eq "(FE2b) AC-19.1 a plan with no line, at each scale, and a plan stating each value: the configuration's facts and the follower name the same setting" \
-  "yes yes yes yes no end" "${FZ# }"
+  "10>10 10>10 10>10 yes>10 no>no end>end 3>3" "${FZ# }"
 fw_head "$PZ" task -; FZ0="$(fw_facts "$PZ" | /usr/bin/grep '^regression: ')"
 fw_head "$PZ" task end; FZ1="$(fw_facts "$PZ" | /usr/bin/grep '^regression: ')"
-expect_eq "(FE2c) AC-19.2 the configuration's facts of a plan with no line say yes, not declared, and never the scale's word; a plan's end is from the plan" \
-  "regression: yes · not declared;regression: end · from the plan" "$FZ0;$FZ1"
+expect_eq "(FE2c) AC-19.2 the configuration's facts of a plan with no line say ten, not declared, and never the scale's word; a plan's end is from the plan" \
+  "regression: 10 · not declared;regression: end · from the plan" "$FZ0;$FZ1"
 fw_sig fe-a
 ll_ready "$RE" T1 "$(ll_carrier)" >/dev/null; KE1="$(ll_cand "$RE" T1 "$HE0")"; ll_green "$RE" T1 "$KE1"; ll_pub "$RE" T1
 follow_ensure "$PE"; FE_RC=$?
 expect_eq "(FE3) AC-20.1 T1 merged and T2 open: the merge's publish and a start after it run nothing (rc 1)" "0:$KE1|1|" \
   "$LL_RC:$(ll_head "$RE")|$FE_RC|$(fw_runs)"
 ll_ready "$RE" T2 "$(ll_carrier)" >/dev/null; KE2="$(ll_cand "$RE" T2 "$KE1")"; ll_green "$RE" T2 "$KE2"; ll_pub "$RE" T2
-expect_true "(FE4-pre) AC-20.1 the last build task's merge starts the whole run at its version" wait_for 30 fw_ran "$KE2"
+fw_agent "$RE" res-e; follow_ensure "$PE"; FE_RC=$?; fw_gone "$RE"; follow_ensure "$PE"
+expect_eq "(FE4a) AC-33.7 the last build task merged with a researcher open starts nothing (rc 1); the researcher gone, a start does (rc 0)" "1|0" "$FE_RC|$?"
+expect_true "(FE4-pre) AC-20.1 …the whole run at the last build task's version" wait_for 30 fw_ran "$KE2"
 fw_mine "$RE"
 expect_true "(FE4-pre2) …whose result is written, and the follower ends" wait_for 30 fw_has "$RE" follow 1
 wait_for 10 fw_idle "$RE"
@@ -1087,39 +1099,53 @@ expect_eq "(FE7) AC-20.3 the red at the end names the merge that broke it, searc
 expect_regex "(FE8) AC-20.3 …and the release is refused over the red version" "^the version ${KX2:0:8} is not proven: .* rc=0 \$" \
   "$(fw_unp "$RX" "$KX2" | tr '\n' ' ')"
 fw_top() { ls "$BIONIC_GATE_DIR/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }   # -> the newest request's number
-FW_BUSY=""
-fw_busy() { FW_BUSY="$BIONIC_GATE_DIR/requests/$(($(fw_top) + 1))"; printf 'kind=work\nholder=%s\nadmitted=2\npromise=1:1:1\n' "$(ll_carrier)" > "$FW_BUSY"; }   # a test runs, until fw_free
-fw_free() { [ -z "$FW_BUSY" ] || rm -f "$FW_BUSY"; FW_BUSY=""; }
 fw_ten() {  # <root> <n> -> <n> versions of code on the branch
   local i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); echo >> "$1/v.sh"; git -C "$1" add v.sh; git -C "$1" commit -qm v; done
 }
-fw_waits() {  # the newest request is a whole run's, and it has looked twice
-  awk '/^kind=whole$/ { k = 1 } /^looked=/ { n++ } /^looks=/ { n += substr($0, 7) } END { exit !(k && n >= 2) }' "$BIONIC_GATE_DIR/requests/$(fw_top)"
+fw_hold() { follow_hold "$(ll_plan "$1")"; printf '%s|%s|%s' "$?" "${FOLLOW_HOLD:-}" "${FOLLOW_STOOD:-}"; }   # <root> -> held 0|due or running|versions unproven
+fw_ready() { ( bionic_need fill.sh fill_ready_tagged; fill_ready_tagged "$(ll_plan "$1")" | tr '\t\n' ': ' ); }   # <root> -> each ready task
+fw_task() {  # <root> <id> — a build task nobody has started
+  local p; ll_planted "$1" || return 1; p="$(ll_plan "$1")"
+  printf '| %s | 4 | build | the fix | — | 10 | REQ-1 | %s.txt | — |\n' "$2" "$2" >> "$p" && seal_fixture "$p" "$(ll_log "$1")"
 }
-fw_go() {  # <root> <n> <results> — <n> versions, a start asked; beside a test the run started waits, and a test comes after it
-  fw_ten "$1" "$2"; follow_ensure "$(ll_plan "$1")"; FE_RC=$?; FQ="$FQ $FE_RC"; fw_mine "$1"
-  [ "$FE_RC" = 0 ] || return 0
-  if [ -n "$FW_BUSY" ]; then
-    wait_for 30 fw_waits; FQ="$FQ$(fw_ran "$(ll_head "$1")" && echo ran || echo waits)"; fw_free
-  fi
-  wait_for 30 fw_ran "$(ll_head "$1")"; fw_busy; wait_for 30 fw_has "$1" follow "${3:-1}"; wait_for 10 fw_idle "$1"
-}
-fw_sig fe-u; RU="$(fw_world)"; HU="$(ll_head "$RU")"; fw_set "$RU" base-sha "$HU"; FU_RO="$WORLD_ROOT/gate-ro"
-mkdir -p "$FU_RO"; chmod 555 "$FU_RO"
-BIONIC_GATE_DIR="$FU_RO/gate" follow_ensure "$(ll_plan "$RU")"; FU_RC=$?; fw_mine "$RU"
-expect_eq "(FA0) AC-26.3 the queue's store cannot be read, a build task open: nothing starts, the report says the queue could not be read" \
-  "1||newest ${HU:0:8} · proven none · the follower not started; adaptive batching: the whole run waits for a quiet queue, which could not be read, 0 of 10 versions standing (regression: yes, Step 0)" \
-  "$FU_RC|$(fw_runs)|$(BIONIC_GATE_DIR="$FU_RO/gate" fw_said "$RU")"
-chmod 755 "$FU_RO"
-fw_sig fe-q; RQ="$(fw_world)"; HQ="$(ll_head "$RQ")"; fw_set "$RQ" base-sha "$HQ"; fw_busy; FQ=""; fw_go "$RQ" 0
-expect_eq "(FA1) AC-21.1 AC-21.4 a test runs, a build task open: nothing starts, the report says why, not late" \
-  "1||newest ${HQ:0:8} · proven none · the follower not started; adaptive batching: the whole run waits for a quiet queue, 0 of 10 versions standing (regression: yes, Step 0)|1" \
-  "$FE_RC|$(fw_runs)|$(fw_said "$RQ")|$(fw_late "$RQ")"
-fw_free; fw_go "$RQ" 0 1; fw_go "$RQ" 9; FQ="$FQ $(fw_said "$RQ" | grep -o '[0-9]* of')"
-fw_go "$RQ" 1 2; fw_drop "$RQ"; fw_go "$RQ" 1 3
-expect_eq "(FA2) AC-2.1 AC-21.2 AC-21.3 AC-33.5 quiet starts, a later ask stops none; busy, nine wait, ten start; no build task open starts; a run started beside a test waits for it to end" \
-  " 1 0 1 9 of 0waits 0waits|$HQ $(git -C "$RQ" rev-parse HEAD~1) $(ll_head "$RQ")|3" "$FQ|$(fw_runs)|$(ll_ev "$RQ" follow | grep -c result=green)"
-fw_free
+fw_go() { follow_ensure "$(ll_plan "$1")"; FE_RC=$?; [ "$FE_RC" != 0 ] || fw_mine "$1"; printf '%s|%s' "$FE_RC" "$(fw_runs)"; }   # <root> -> the start's rc|the versions run
+fw_sig fe-q; RQ="$(fw_world)"; PQ="$(ll_plan "$RQ")"; fw_set "$RQ" base-sha "$(ll_head "$RQ")"; fw_task "$RQ" T3; fw_ten "$RQ" 9
+expect_eq "(HD1) AC-33.4 nine versions past the plan's base read nine: starts are free and the task is ready" "1||9|T3:w " "$(fw_hold "$RQ")|$(fw_ready "$RQ")"
+expect_eq "(HD7) AC-33.7 …no batch and no agent open, but a task can start: no run does (rc 1)" "1|" "$(fw_go "$RQ")"
+fw_ten "$RQ" 1; HQ="$(ll_head "$RQ")"
+expect_eq "(HD2) AC-33.4 AC-33.6 ten read ten: a whole run is due and no task is ready" "0|due|10|" "$(fw_hold "$RQ")|$(fw_ready "$RQ")"
+fw_agent "$RQ" res-q
+expect_eq "(HD8) AC-33.7 due, a researcher with no task open in another session: nothing starts (rc 1)" "1|" "$(fw_go "$RQ")"
+expect_contains "(HD8a) AC-33.8 …and the report says a run is due, the count and who is open" \
+  "the follower not started; a whole run is due: 10 merges stand unproven; it starts once these agents have ended: res-q" "$(fw_said "$RQ")"
+fw_gone "$RQ"; chmod 000 "$RQ/.bionic/tmp/roster-$FW_SID.state"
+expect_eq "(HD9) AC-33.7 a roster nobody can read counts as an agent open: nothing starts (rc 1), and it is named" "1||1" \
+  "$(fw_go "$RQ")|$(fw_said "$RQ" | /usr/bin/grep -c "roster-$FW_SID.state (cannot be read)")"
+fw_gone "$RQ"
+expect_eq "(HD10) AC-33.7 no agent open, the machine over what the share leaves (2.6 cores): nothing starts (rc 1)" "1|" "$(BIONIC_PROBE_BUSY_CORES=2.7 fw_go "$RQ")"
+: > "$FW_SIG/hold"; : > "$FW_SIG/red"
+expect_eq "(HD11) AC-33.7 …both clear, the next start does (rc 0)" "0" "$(BIONIC_PROBE_BUSY_CORES=2.5 fw_go "$RQ" | cut -d'|' -f1)"
+wait_for 30 fw_ran "$HQ"
+expect_eq "(HD4) AC-33.6 while it runs starts are held" "0|running||" "$(fw_hold "$RQ")|$(fw_ready "$RQ")"
+rm -f "$FW_SIG/hold"; wait_for 30 fw_has "$RQ" follow 1; wait_for 30 fw_idle "$RQ"
+expect_eq "(HD3) AC-33.4 a red result: the count starts again at that version, and the fix's task is ready" "red|1||0|T3:w " \
+  "$(ll_field "$(ll_ev "$RQ" follow | tail -1)" result)|$(fw_hold "$RQ")|$(fw_ready "$RQ")"
+fw_ten "$RQ" 1; expect_eq "(HD3a) …and one version past it reads one" "1||1" "$(fw_hold "$RQ")"
+fw_set "$RQ" regression 3; fw_ten "$RQ" 1; HD_2="$(fw_hold "$RQ")"; fw_ten "$RQ" 1
+expect_eq "(HD6a) AC-33.6 a plan that names three holds at three, not at two" "1||2 0|due|3" "$HD_2 $(fw_hold "$RQ")"
+# The follower's own process: the search for the break is replaced by a reading of the hold as it begins.
+HD_5="$( follow_breaks() { fw_hold "$RQ" > "$FW_SIG/at-search"; }; follow_run "$PQ" > /dev/null 2>&1; cat "$FW_SIG/at-search" )"
+expect_eq "(HD5) AC-33.6 the hold ends when the red result is written, before the search for its merge" "1||0" "$HD_5"
+rm -f "$FW_SIG/red"; fw_sig fe-p; RU="$(fw_world)"; fw_set "$RU" base-sha "$(ll_head "$RU")"; fw_set "$RU" regression 2; fw_task "$RU" T3
+fw_ten "$RU" 2; follow_run "$(ll_plan "$RU")" > /dev/null 2>&1
+printf 'a\n' > "$RU/README.md"; git -C "$RU" add README.md; git -C "$RU" commit -qm a; printf 'b\n' >> "$RU/README.md"; git -C "$RU" commit -qam b
+expect_eq "(HD6) prose alone past a green run, a batch of it, owes no run and holds nothing" "green|1||2|T3:w " \
+  "$(ll_field "$(ll_ev "$RU" follow | tail -1)" result)|$(fw_hold "$RU")|$(fw_ready "$RU")"
+fw_sig fe-i; RI="$(fw_world)"; fw_set "$RI" base-sha "$(ll_head "$RI")"; fw_ten "$RI" 1; fw_agent "$RI" res-i; FI="$(fw_go "$RI")"; fw_gone "$RI"
+expect_eq "(HD12) AC-33.7 one version, no batch: a researcher open, nothing starts; no agent open and no task ready, the run does" "1| 0" \
+  "$FI $(fw_go "$RI" | cut -d'|' -f1)"
+wait_for 30 fw_has "$RI" follow 1; wait_for 10 fw_idle "$RI"
+FU_RO="$WORLD_ROOT/gate-ro"; mkdir -p "$FU_RO"
 # fails-when: a run whose ask the store cannot take goes on as though it held the machine, says nothing, or starts again
 # at once (FA3).
 fw_sig fe-w; RW="$(fw_world)"; PW="$(ll_plan "$RW")"; HW="$(ll_head "$RW")"; fw_drop "$RW"; chmod 555 "$FU_RO"
@@ -1129,9 +1155,8 @@ fw_ended() { /usr/bin/grep -q '^followed ' "$FW_LOG" && fw_idle "$RW"; }
 wait_for 30 fw_ended; chmod 755 "$FU_RO"
 expect_eq "(FA3) AC-33.5 the queue's store cannot be written, no build task open: the run started runs nothing and gives no result, says why, and starts no second (start|runs|results|its words|starts)" \
   "0||0|1|1" "$FE_RC|$(fw_runs)|$(fw_n "$RW" follow)|$(/usr/bin/grep -c "^follow: the queue did not admit the whole run at $HW; no result" "$FW_LOG")|$(/usr/bin/grep -c '^follow whole ' "$FW_LOG")"
-fw_go "$RW" 0
+fw_go "$RW" >/dev/null; wait_for 30 fw_has "$RW" follow 1; wait_for 10 fw_idle "$RW"
 expect_eq "(FA3b) …and once it can, the next start runs the same version" "$HW|1" "$(fw_runs)|$(fw_n "$RW" follow)"
-fw_free
 
 section "§FOLLOW-FILES: a whole run asks the queue once and holds the machine; a project's declared files run under it side by side up to the queue's width, with a result each; a failed file starts once (AC-33.2, AC-33.3, AC-33.5)"
 # fails-when: the files run one at a time on a queue with room (FF1); a file has no row of its own, or the run is not
@@ -1141,7 +1166,7 @@ section "§FOLLOW-FILES: a whole run asks the queue once and holds the machine; 
 # test asked while it runs is admitted (FF7).
 ff_world() {  # [d's text] -> a world declaring t/a..d.test.mjs, run by ci/one.sh, which notes each start and end
   local r f
-  r="$(ll_world)" && mkdir -p "$r/t" "$r/ci" || maker_stop ff_world "no world"
+  r="$(ll_world)" && fw_gone "$r" && mkdir -p "$r/t" "$r/ci" || maker_stop ff_world "no world"
   cat > "$r/ci/one.sh" <<'FF_ONE'
 printf 'start %s\n' "$1" >> "$FW_SIG/files"; sleep 1; while [ -e "$FW_SIG/hold" ]; do sleep 0.1; done; printf 'end %s\n' "$1" >> "$FW_SIG/files"
 if grep -qs fail "$1"; then echo "FAIL: $1"; exit 1; fi

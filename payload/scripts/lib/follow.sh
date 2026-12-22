@@ -128,38 +128,84 @@ follow_timed_said() {
   fi
 }
 
-# follow_waits <plan> <regression> <root> -> 0 while a whole run waits to start, never with no build task open: at `end`
-# always; at `yes` while a test runs or waits in the queue and FOLLOW_STANDING is under PLAN_REGRESSION_BACKSTOP. An
-# unread queue or count waits (FOLLOW_QUEUE `unread`, else `busy`), lest a run start beside a test.
-follow_waits() {
-  FOLLOW_STANDING="" FOLLOW_QUEUE=""
-  [ "$2" != no ] && bionic_need gate.sh gate_build_open && gate_build_open "$1" || return 1
-  [ "$2" != end ] || return 0
-  bionic_need run.sh plan_regression_clause || return 1
-  gate_quiet && return 1
-  case "$?" in 1) FOLLOW_QUEUE=busy ;; *) FOLLOW_QUEUE=unread ;; esac
-  FOLLOW_STANDING="$(_follow_standing "$1" "$3")" && [ "$FOLLOW_STANDING" -lt "$PLAN_REGRESSION_BACKSTOP" ]
+# follow_hold <plan> -> 0 while no agent and no task may start, 1 when starts are free: the one answer the ready list, the
+# dispatch wall, the tick and the reports read. FOLLOW_HOLD is `running` from a whole run's start until its result is
+# written, or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version once no
+# build task is open), FOLLOW_OPEN the agents it waits for. It asks the rosters and one list of git's, never the queue
+# or the load: a turn's end reads it. Kept for a process whose caller loaded the run's facts (lib/fill.sh).
+follow_hold() {
+  bionic_need fill.sh fill_facts_load && bionic_need run.sh plan_regression_at || return 1
+  [ -z "${1:-}" ] || [ "$1" != "$_FILL_HOLD_PLAN" ] || return "$_FILL_HOLD"
+  if [ "${1:-}" != "$_FILL_ORDER_PLAN" ]; then
+    local _FILL_CURRENT_PLAN="" _FILL_CURRENT_VALUE="" _FILL_APPROVED=0 _FILL_ORDER_PLAN="" _FILL_ORDER="" _FILL_REVIEW_AT="" \
+      _FILL_WHOLE="" _FILL_HOLD_PLAN="" _FILL_HOLD=1 _FILL_UNREAD=""
+    fill_facts_load "$1"
+  fi
+  _FILL_HOLD=1; _follow_hold_read "$1" && _FILL_HOLD=0
+  _FILL_HOLD_PLAN="$1"
+  return "$_FILL_HOLD"
 }
-# _follow_standing <plan> <root> -> the versions on the working branch past the one the live follower proves, else
-# past the newest proven one, else past the plan's base; rc 1 while the live follower names no version.
-_follow_standing() {
-  local h s="" lk
-  bionic_need proof.sh proof_plan_base && h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] \
-    && lk="$(_follow_lock "$(line_record "$1")")" || return 1
-  if _line_held_live "$lk"; then { read -r s < "$lk/head"; } 2>/dev/null; [ -n "$s" ] || return 1
-  else s="$(follow_proven "$1" "$2" "$h")"; fi
-  [ -n "$s" ] || s="$(proof_plan_base "$1" "$2")"
-  git -C "$2" rev-list --first-parent --count "${s:+$s..}$h" 2>/dev/null
+_follow_hold_read() {
+  local root n
+  FOLLOW_HOLD="" FOLLOW_STOOD="" FOLLOW_OPEN="" FOLLOW_BATCH="$(plan_regression_at "$1")"
+  case "$FOLLOW_BATCH" in ''|no) return 1 ;; esac
+  if _follow_whole_lives "$1"; then FOLLOW_HOLD=running; return 0; fi
+  # Before the build no run starts, so none is due.
+  fill_ledger_live "$1" && root="$(fill_state_dir "$1")" && root="${root%/.bionic/tmp}" && [ -n "$root" ] && _follow_stood "$1" "$root" || return 1
+  n="$FOLLOW_BATCH"
+  if [ "$n" = end ]; then n=1; bionic_need gate.sh gate_build_open && ! gate_build_open "$1" || return 1; fi
+  # A batch of prose, or a project with no command, owes no run that could end the hold.
+  [ "$FOLLOW_STOOD" -ge "$n" ] && bionic_need detach.sh detach_able && detach_able || return 1
+  case "$(_follow_due "$1" "$root")" in whole\ *) FOLLOW_HOLD=due; _follow_open "$1" ;; *) return 1 ;; esac
+}
+# _follow_whole_lives <plan> -> 0 while a live follower has a whole run with no result written.
+_follow_whole_lives() {
+  local lk k=""
+  lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")" && _line_held_live "$lk" || return 1
+  { read -r k < "$lk/kind"; } 2>/dev/null
+  case "$k" in timed|search) return 1 ;; esac
+}
+# _follow_stood <plan> <root> -> FOLLOW_STOOD, the versions on the working branch past the newest one a whole run gave a
+# result for, red as green, so a red run never holds back its fix; else past the plan's base. 1 when neither is known.
+_follow_stood() {
+  local IFS=$' \t\n' c r n=0 b
+  bionic_need proof.sh proof_plan_base || return 1
+  b="$(proof_plan_base "$1")"
+  while read -r c; do
+    for r in $_FILL_WHOLE; do case "$c" in "$r"*) FOLLOW_STOOD=$n; return 0 ;; esac; done
+    n=$((n + 1))
+  done < <(git -C "$2" rev-list --first-parent "refs/heads/$(plan_working_branch "$1")" ${b:+"^$b"} 2>/dev/null)
+  [ -n "$b" ] && FOLLOW_STOOD=$n
+}
+# _follow_open <plan> -> FOLLOW_OPEN, each agent any session's roster holds open, whatever its role, with a task or
+# none; a roster that cannot be read counts as one.
+_follow_open() {
+  local d f o=""
+  FOLLOW_OPEN="the rosters (cannot be read)"
+  bionic_need roster.sh roster_open_names && bionic_need fill.sh fill_roster_holds || return 0
+  d="$(fill_state_dir "$1")"
+  for f in "$d"/roster-*.state; do
+    { [ ! -e "$f" ] && [ ! -L "$f" ]; } || { [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; } || o="$o, ${f##*/} (cannot be read)"
+  done
+  while IFS=$'\t' read -r _ f _; do [ -z "$f" ] || o="$o, $f"; done < <(fill_roster_holds "$d" 2>/dev/null)
+  FOLLOW_OPEN="${o#, }"
+}
+# follow_hold_said <plan> -> the hold follow_hold read, in words.
+follow_hold_said() {
+  local s=s v=stand
+  if [ "$FOLLOW_HOLD" = running ]; then printf 'a whole run has the machine: %s\n' "$(_follow_running "$1")"; return 0; fi
+  [ "$FOLLOW_STOOD" != 1 ] || { s=""; v=stands; }
+  printf 'a whole run is due: %s merge%s %s unproven; ' "$FOLLOW_STOOD" "$s" "$v"
+  if [ -n "$FOLLOW_OPEN" ]; then printf 'it starts once these agents have ended: %s\n' "$FOLLOW_OPEN"
+  else printf 'no agent is open, and it starts once the machine is quiet\n'; fi
 }
 
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
-# the build is quiet and F owes a timed run with no result; 1 when none is owed, 2 when the start waits. A run started
-# (`started`) asks no wait.
+# the build is quiet and F owes a timed run with no result; 1 when none is owed.
 _follow_due() {
   local h rc t w
   bionic_need run.sh plan_regression_at && w="$(plan_regression_at "$1")" && [ "$w" != no ] \
     && bionic_need proof.sh proof_branch_head || return 1
-  [ -n "${3:-}" ] || ! follow_waits "$1" "$w" "$2" || return 2
   h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] || return 1
   _follow_command "$2" "$h" || return 1
   follow_result "$1" "$h" "$(_wt_proofs_path "$2" "$1")" >/dev/null; rc=$?
@@ -178,14 +224,34 @@ _follow_due() {
   printf 'timed %s' "$FOLLOW_AT"
 }
 
+# _follow_clear <plan> <run log> <head> -> 0 when a whole run may start: a batch stands (follow_hold), or with none no
+# task can start and at `end` no build task is open; no agent is open; and the machine is quiet. FOLLOW_WAITS names the
+# version that waits for a quiet machine alone, FOLLOW_BUSY what the machine runs from the second look in a row that
+# found it busy: one reading may miss by a hair. The first look is remembered in the follower's own words.
+_follow_clear() {
+  local w l="" at="follow: $3 waits for a quiet machine"
+  if ! follow_hold "$1"; then
+    fill_ledger_live "$1" && { [ "$FOLLOW_BATCH" != end ] || ! gate_build_open "$1"; } \
+      && [ -z "$(fill_ready_tagged "$1" 2>/dev/null | grep '[wr]$')" ] || return 1
+    _follow_open "$1"
+  fi
+  [ -z "$FOLLOW_OPEN" ] || return 1
+  gate_idle && return 0
+  FOLLOW_WAITS="$3"; w="$(_follow_words "$2")"
+  l="$(tail -n 1 "$w" 2>/dev/null)"
+  if [ "$l" = "$at" ]; then FOLLOW_BUSY="$GATE_BUSY"; else mkdir -p "${w%/*}" && printf '%s\n' "$at" >> "$w"; fi 2>/dev/null
+  return 1
+}
+
 # follow_ensure <plan> -> 0 when a follower started (DETACH_PID, FOLLOW_HEAD); 1 when none was owed or none could start.
 # A gate admission, an agent's name or a check's restart mark the caller holds is not handed on.
 follow_ensure() {
   local plan="${1:-}" rec root w
-  FOLLOW_HEAD=""
+  FOLLOW_HEAD="" FOLLOW_WAITS="" FOLLOW_BUSY=""
   root="$(_line_root "$plan")" && rec="$(_wt_proofs_path "$root" "$plan")" || return 1
   _line_held_live "$(_follow_lock "$rec")" && return 1
   FOLLOW_HEAD="$(_follow_due "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
+  case "$FOLLOW_HEAD" in whole\ *) _follow_clear "$plan" "$rec" "${FOLLOW_HEAD#* }" || { FOLLOW_HEAD=""; return 1; } ;; esac
   FOLLOW_HEAD="${FOLLOW_HEAD#* }"
   bionic_need detach.sh detach_start && detach_able || return 1
   w="$(_follow_words "$rec")"
@@ -205,17 +271,19 @@ follow_run() {
   _FOLLOW_HELD="$lk"; _FOLLOW_LT=""; _FOLLOW_GATE=""; _FOLLOW_RUN=""
   trap '_follow_drop' EXIT
   trap 'exit 143' TERM
-  h="$(_follow_due "$plan" "$root" started)" || { printf 'follow: nothing owed\n'; return 0; }
+  h="$(_follow_due "$plan" "$root")" || { printf 'follow: nothing owed\n'; return 0; }
   k="${h%% *}"; h="${h#* }"
   printf '%s\n' "$h" > "$lk/head"
   printf '%s\n' "$k" > "$lk/kind"
   printf 'follow %s %s\n' "$k" "$h"
   FOLLOW_RED=""; _follow_one "$plan" "$rec" "$root" "$h" "$k"; rc=$?
   printf 'followed %s rc=%s\n' "$h" "$rc"
+  # The result is written, so starts are free: the search for a red's merge shares the machine.
+  [ "$k" = timed ] || printf 'search\n' > "$lk/kind"
   [ -z "$FOLLOW_RED" ] || follow_breaks "$plan" "$root" "$h" "$FOLLOW_RED" "$FOLLOW_LOG"
   _follow_drop
   trap - EXIT TERM
-  # A run refused would be refused again at once: the next merge or tick asks for it.
+  # A run refused would be refused again at once: the next tick asks for it.
   [ "$rc" = 0 ] && follow_ensure "$plan" && printf 'follow: the branch moved on; pid %s follows %s\n' "$DETACH_PID" "$FOLLOW_HEAD"
   return "$rc"
 }
@@ -453,19 +521,21 @@ follow_proven() {
     END { for (i = n; i >= 1; i--) print f[i] }')"
 }
 
-# follow_running <plan> <root> -> `<head> <age in seconds> <versions past it>` of the live run.
-follow_running() {
-  local lk h t n
-  bionic_need time.sh file_mtime && lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")" && _line_held_live "$lk" || return 1
+# _follow_running <plan> -> the version the live follower runs at, and for how long.
+_follow_running() {
+  local lk h="" t
+  lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")"
   { read -r h < "$lk/head"; } 2>/dev/null
-  [ -n "$h" ] && t="$(file_mtime "$lk/head")" && n="$(_follow_standing "$1" "$2")" || return 1
-  printf '%s %s %s\n' "$h" "$(( $(time_now) - t ))" "$n"
+  printf 'the follower runs at %.8s' "${h:--}"
+  if [ -n "$h" ] && bionic_need time.sh file_mtime && bionic_need observe.sh fmt_age && t="$(file_mtime "$lk/head")"; then
+    printf ' (for %s)' "$(fmt_age "$(( $(time_now) - t ))")"
+  fi
 }
 
 # follow_said <plan> <root> -> one line: the newest version, the newest proven one and the follower's state.
 follow_said() {
-  local h p s w a c q g
-  bionic_need run.sh plan_regression_clause && bionic_need observe.sh fmt_age || return 1
+  local h p s w a
+  bionic_need run.sh plan_regression_clause || return 1
   h="$(line_head "$1" 2>/dev/null)" || h=""
   [ -n "$h" ] || { printf 'unverified: the working branch has no head\n'; return 0; }
   a="$(plan_regression_at "$1")"
@@ -473,16 +543,14 @@ follow_said() {
   p="$(follow_proven "$1" "$2" "$h")"
   s="$(follow_state "$1" "$2" "$h")"
   case "$s" in
-    running\ *) s="${s#running }"; w="the follower runs at ${s:0:8}"
-       if read -r _ g c <<< "$(follow_running "$1" "$2")" && [ -n "$c" ]; then
-         w="$w (for $(fmt_age "$g"); $c version$([ "$c" = 1 ] || echo s) past it)"; fi ;;
+    running\ *) if follow_hold "$1"; then w="$(follow_hold_said "$1")"; else w="$(_follow_running "$1")"; fi ;;
     red\ *) set -- $s; w="red at ${2:0:8} on ${3//,/, }" ;;
     green\ *) w="green at ${h:0:8}" ;;
     *) w="the follower not started"
-       if ! follow_waits "$1" "$a" "$2"; then :
-       elif [ "$a" = end ]; then w="$w; $(plan_regression_clause end "$2") (regression: end, Step 0)"
-       else c="$(plan_regression_clause "$a" "$2")"; q="a quiet queue"; [ "$FOLLOW_QUEUE" != unread ] || q="$q, which could not be read"
-         w="$w; ${c%%:*}: the whole run waits for $q, $FOLLOW_STANDING of $PLAN_REGRESSION_BACKSTOP versions standing (regression: $a, Step 0)"
+       if follow_hold "$1"; then w="$w; $(follow_hold_said "$1")"
+       elif gate_build_open "$1"; then
+         if [ "$a" = end ]; then w="$w; $(plan_regression_clause end "$2") (regression: end, Step 0)"
+         elif [ "${FOLLOW_STOOD:-0}" != 0 ]; then w="$w; $FOLLOW_STOOD of the $a merges of a batch stand unproven"; fi
        fi ;;
   esac
   [ -n "$p" ] || p=none

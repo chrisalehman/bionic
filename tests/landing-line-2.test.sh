@@ -412,7 +412,7 @@ ll_answer "$RND" T3 "$ND_FROM"
 KND="$(ll_field "$(ll_ev "$RND" published)" commit)"
 expect_nonempty "(nd3) T3 was published" "$KND"
 expect_eq "(nd4) the landed line says the quick checks alone ran, and no suite verdict was written" \
-  "0|none|landed T3 $KND on the quick checks alone: adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait — owed: stop $ND_NAME|" \
+  "0|none|landed T3 $KND on the quick checks alone: the whole suite runs alone on a quiet machine: at 10 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start — owed: stop $ND_NAME|" \
   "$LL_RC|$(ll_field "$(ll_ev "$RND" published)" suites)|$(ch_landed "$LL_OUT")|$(ch_verdicts "$RND")"
 expect_eq "(nd5) the plan and the brief are the bytes the tool wrote: no edit by hand between start and landing" "same|same" \
   "$(cksum < "$PND" | cmp -s - "$WORLD_ROOT/nd.plan.sum" && echo same)|$(cksum < "$ND_BRIEF" | cmp -s - "$WORLD_ROOT/nd.brief.sum" && echo same)"
@@ -427,7 +427,7 @@ qw_tick >/dev/null
 ll_verb "$RQW" T1; KQW="$(ll_field "$(ll_ev "$RQW" published)" commit)"
 expect_nonempty "(qw0-pre) with no landing-command: T1 lands" "$KQW"
 expect_eq "(ns1) landed on the quick checks alone: the candidate names no suites, published suites=none, and the landed line says the whole suite follows" \
-  "0||none||landed T1 $KQW on the quick checks alone: adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait — owed: stop wx-T1" \
+  "0||none||landed T1 $KQW on the quick checks alone: the whole suite runs alone on a quiet machine: at 10 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start — owed: stop wx-T1" \
   "$LL_RC|$(ll_field "$(ll_ev "$RQW" candidate | tail -1)" suites)|$(ll_field "$(ll_ev "$RQW" published)" suites)|$(ch_verdicts "$RQW")|$(ch_landed "$LL_OUT")"
 expect_eq "(qw1) the landed line and the tick's LANDED line carry the one sentence" \
   "landed T1 $KQW $(line_quick_words) — owed: stop wx-T1|poker: LANDED T1 $KQW — $(line_quick_words)" \
@@ -439,7 +439,7 @@ qe_tick >/dev/null
 ll_verb "$RQE" T1; KQE="$(ll_field "$(ll_ev "$RQE" published)" commit)"
 expect_nonempty "(qw3-pre) at regression: end T1 lands" "$KQE"
 expect_eq "(qw3) AC-20.4 at regression: end the landed line and the tick's LANDED line say the whole suite waits for the last build task, never that it follows the merge" \
-  "landed T1 $KQE on the quick checks alone: the whole suite runs once the last build task has merged — owed: stop wx-T1|poker: LANDED T1 $KQE — on the quick checks alone: the whole suite runs once the last build task has merged|0" \
+  "landed T1 $KQE on the quick checks alone: the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open — owed: stop wx-T1|poker: LANDED T1 $KQE — on the quick checks alone: the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open|0" \
   "$(ch_landed "$LL_OUT")|$(qe_tick | grep "^poker: LANDED T1 ")|$(printf '%s\n' "$LL_OUT" | grep -c 'follows the merge')"
 anchor fn payload/scripts/lib/line.sh 'on the quick checks alone: %s' line_quick_words ''
 RNSM="$(ns_world)"

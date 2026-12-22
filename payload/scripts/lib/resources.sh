@@ -281,6 +281,19 @@ _res_busy_cores() {
   _res_busy_now 60
 }
 
+# _res_running -> `<cores in use>\t<the three programs using the most, each with its cores>`. ps gives each process's share
+# over its last seconds on macOS, but over its life on Linux, where the load answers for the cores in use.
+_res_running() {
+  local t="${BIONIC_PROBE_BUSY_CORES:-}"
+  [ -n "$t" ] || [ "$(uname -s 2>/dev/null)" = Darwin ] || t="$(_res_busy_cores)"
+  ps -Ao pcpu=,comm= 2>/dev/null | LC_ALL=C awk -v t="$t" '
+    { c = $1; $1 = ""; sub(/.*\//, ""); sub(/^ +/, ""); gsub(/[^A-Za-z0-9 ._+-]/, "_"); all += c; use[$0] += c }
+    END { if (!NR) exit 1
+      for (i = 1; i <= 3; i++) { m = ""; for (n in use) if (use[n] >= 5 && (m == "" || use[n] > use[m])) m = n
+        if (m == "") break; s = s (s == "" ? "" : ", ") sprintf("%s %.1f", m, use[m] / 100); delete use[m] }
+      printf "%s\t%s\n", (t == "" ? sprintf("%.2f", all / 100) : t), (s == "" ? "no program stands out" : s) }'
+}
+
 _res_busy_cores_5m() {
   if [ -n "${BIONIC_PROBE_BUSY_CORES_5M:-}" ]; then
     printf '%s' "${BIONIC_PROBE_BUSY_CORES_5M}"

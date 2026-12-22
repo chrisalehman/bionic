@@ -121,6 +121,15 @@ set the plan's rigor deals it, and its checks (reuse and one site per concept am
 pushed to it at start.
 
 Then retry the dispatch." ;;
+    whole-run)  # <the hold in words> <hook dir>
+      DISPATCH_HOLDERS="    ${1-}"
+      _dispatch_words "${1%%: *}" "wait for its result" \
+"A whole run never shares the machine, so no agent of any kind starts until its result is written:
+$DISPATCH_HOLDERS
+
+Fix: let the open agents finish and end; the tick starts the run, and offers tasks again once it has a
+     result. On the person's word alone, a larger number of merges, or no, ends the hold:
+       bash $(refuse_shell_word "${2-}/session-poker.sh") override regression <merges|no>" ;;
     facts-unread)  # <subagent type> <plan>
       _dispatch_words "the run's facts could not be read" "dispatch again" \
 "Role: $(_dispatch_role "${1-}")
@@ -477,11 +486,11 @@ dispatch_refuse() {  # <exit2|deny> <key> [facts...]
 
 # The first fault adds no line of its own: `refuse` renders it as the user line, so faults two and up
 # cost one line each in the same `<fact> (<fix>)` shape, and every fault's detail is kept for the case
-# where it stands alone. The one detail kept when faults pool is the budget's holder lines: they name the
-# tasks that hold the room, and no other line of the refusal does.
+# where it stands alone. The detail kept when faults pool is who holds the room or the machine: no other line of
+# the refusal names them.
 dispatch_finding() {  # <key> [facts...]
   dispatch_say "$@"
-  [ -z "$DISPATCH_HOLDERS" ] || _DISPATCH_HOLDERS="$DISPATCH_HOLDERS"
+  [ -z "$DISPATCH_HOLDERS" ] || _DISPATCH_HOLDERS="${_DISPATCH_HOLDERS:+$_DISPATCH_HOLDERS$'\n'}$DISPATCH_HOLDERS"
   _DISPATCH_N=$((_DISPATCH_N + 1))
   if [ "$_DISPATCH_N" -eq 1 ]; then
     _DISPATCH_FIRST_FACT="$DISPATCH_FACT"; _DISPATCH_FIRST_FIX="$DISPATCH_FIX"; _DISPATCH_FIRST_DETAIL="$DISPATCH_DETAIL"

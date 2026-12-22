@@ -785,9 +785,6 @@ expect_eq "WH.1 nothing unfinished: regression@<h8>'s whole ask is admitted (rc|
   "0|whole" "$(rc_of wh1)|$(field "$(id_of wh1)" kind)"
 expect_eq "WH.2 …alone: a work ask beside it waits, and its request is filed (rc|filed)" "75|yes" \
   "$(ask_fg wx work h 0 | tail -n 1)|$(asked_by wx && echo yes || echo no)"
-wh_open() { ( . "$GATE_LIB" 2>/dev/null; gate_whole_open "$1"; echo "$?" ); }
-expect_eq "WH.2b gate_whole_open: the checkout the admitted whole ask came from reads open, another tree does not (here|other)" \
-  "0|1" "$(wh_open "$WH_P")|$(wh_open "$D")"
 WH_END="$( . "$GATE_LIB" 2>/dev/null; gate_end "$(req_of wx)" 143 --by "$WORLD_SID" --why load; echo "$?")"
 expect_eq "WH.2d gate_end --by on the never-admitted work ask ends it, saying who and why (rc|rc=|by|why)" "0|143|$WORLD_SID|load" \
   "$WH_END|$(field "$(req_of wx)" rc)|$(field "$(req_of wx)" by)|$(field "$(req_of wx)" why)"
@@ -797,7 +794,6 @@ WH_BESIDE="$(rc_of wq) $(rc_of wl0)"; release wh1; wait_for 20 has wl0.rc; wait_
 expect_eq "WH.2f a work ask and a landing asked while it runs wait until it ends, then both are admitted (while it runs|after)" \
   "none none|0 0" "$WH_BESIDE|$(rc_of wq) $(rc_of wl0)"
 release wq; release wl0
-expect_eq "WH.2e once the whole run ends its checkout reads no open whole run" "1" "$(wh_open "$WH_P")"
 HOLD=1 ask_bg wl landing k 0; wait_for 20 has wl.rc
 expect_eq "WH.3-pre a landing is admitted and still running" "0" "$(rc_of wl)"
 AGENT=regression_0123abcd ask_fg wh2 whole tests/run.sh 0 >/dev/null
@@ -1444,14 +1440,20 @@ expect_eq "QU.5 the next head ($QU_SN) stopped: passed, one admitted within 3N p
 cont_tree "$(cat "$D/$QU_SN.pid")"
 reap
 
-section "§QUIET — quiet is no request running or waiting"
+section "§QUIET — the machine is quiet when what runs on it fits in the cores the share leaves to other programs"
+# fails-when: a machine over what is left reads quiet, one within it busy, an unread one quiet, or the words name no program.
 fresh quiet
-gq() { ( . "$GATE_LIB" 2>/dev/null; gate_quiet; printf '%s' "$?" ); }
-GQ="$(gq)"; plant 1 work k "$$"; GQ="$GQ$(gq)"; printf 'admitted=1\n' >> "$BIONIC_GATE_DIR/requests/1"
-expect_eq "GQ quiet with none open, busy with one waiting or running" "011" "$GQ$(gq)"
-GQ_RO="$D/ro"; mkdir -p "$GQ_RO"; chmod 555 "$GQ_RO"
-expect_eq "GQ.R a store that cannot be written answers 2, neither quiet nor busy" "2" "$(BIONIC_GATE_DIR="$GQ_RO/gate" gq)"
-chmod 755 "$GQ_RO"
+gq_ps() { mkdir -p "$D/bin"; printf '#!/bin/bash\n%s\n' "$1" > "$D/bin/ps"; chmod +x "$D/bin/ps"; }
+gq_idle() { ( . "$GATE_LIB" 2>/dev/null; PATH="$D/bin:$PATH"; BIONIC_PROBE_CORES=8 BIONIC_PROBE_BUSY_CORES="$1" gate_idle; printf '%s:%s' "$?" "$GATE_BUSY" ); }
+gq_ps "printf ' 250.0 /A b/c d\\n 12.0 x\\n 7.0 c d\\n 1.0 y\\n'"
+GQ_LEFT="$( . "$GATE_LIB" 2>/dev/null; BIONIC_PROBE_CORES=8 _gate_share_cores | awk '{ printf "%.2f", 8 - $1 }')"
+expect_eq "GQ.1 a tenth of a core under what is left reads quiet; a tenth of a core over it reads busy, naming the most used by name, summed" \
+  "0:|1:$(awk -v l="$GQ_LEFT" 'BEGIN { printf "%.1f cores are in use where %.1f", l + 0.1, l }') are left beside it; the most: c d 2.6, x 0.1" \
+  "$(gq_idle "$(awk -v l="$GQ_LEFT" 'BEGIN { print l - 0.1 }')")|$(gq_idle "$(awk -v l="$GQ_LEFT" 'BEGIN { print l + 0.1 }')")"
+gq_ps "exit 1"; expect_eq "GQ.2 a machine that cannot be read is not quiet" "1:the load cannot be read" "$(gq_idle "")"
+
+# gq -> 0 no request running or waiting, 1 one is, 2 the lock or the store could not be had
+gq() { ( . "$GATE_LIB" 2>/dev/null; l="$(gate_list)" || { printf 2; exit; }; case "$l" in *" waiting "*|*" admitted "*) printf 1 ;; *) printf 0 ;; esac ); }
 
 # frozen_lock [old] — the store's lock held by a stopped sleep with its pid and start, a holder alive that never moves;
 # `old` dates the lock 2020, past the one-minute bound on any hold.

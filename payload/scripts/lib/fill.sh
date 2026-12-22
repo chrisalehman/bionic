@@ -24,13 +24,6 @@ bionic_need fields.sh line_field_v
 # or "" when the run has none or its place cannot be read. Memoised per process, keyed by the plan path, with
 # the Step-3 approval in _FILL_APPROVED. A process that moves a run it read through this file calls
 # fill_current_forget after the write; a path that is no file is never memoised.
-_FILL_CURRENT_PLAN=""
-_FILL_CURRENT_VALUE=""
-_FILL_APPROVED=0
-_FILL_ORDER_PLAN=""
-_FILL_ORDER=""
-_FILL_REVIEW_AT=""
-_FILL_UNREAD=""
 fill_current_forget() {  # -> drops the memo; the next reader parses whatever path it names
   _FILL_CURRENT_PLAN=""
   _FILL_CURRENT_VALUE=""
@@ -38,8 +31,12 @@ fill_current_forget() {  # -> drops the memo; the next reader parses whatever pa
   _FILL_ORDER_PLAN=""
   _FILL_ORDER=""
   _FILL_REVIEW_AT=""
+  _FILL_WHOLE=""
+  _FILL_HOLD_PLAN=""
+  _FILL_HOLD=1
   _FILL_UNREAD=""
 }
+fill_current_forget
 
 # fill_facts_load <plan> -> the same memo and the order's, from the run's facts (lib/proof.sh's kept fold);
 # rc 1, the memo untouched, when the reader cannot load.
@@ -48,20 +45,26 @@ fill_facts_load() {
   if [ -z "$plan" ] || [ ! -f "$plan" ]; then fill_current_forget; return 0; fi
   bionic_need proof.sh _proof_ask || return 1
   got="$(_proof_ask "$plan" _fill_facts "$plan")" || return 1
-  _FILL_CURRENT_VALUE=""; _FILL_APPROVED=""; _FILL_ORDER=""; _FILL_REVIEW_AT=""
+  _FILL_CURRENT_VALUE=""; _FILL_APPROVED=""; _FILL_ORDER=""; _FILL_REVIEW_AT=""; _FILL_WHOLE=""
   while IFS= read -r l; do
     case "$l" in n=*) _FILL_CURRENT_VALUE="${l#n=}" ;; approved=*) _FILL_APPROVED="${l#approved=}" ;;
-      given=*) _FILL_ORDER="${l#given=}" ;; review_at=*) _FILL_REVIEW_AT="${l#review_at=}" ;; esac
+      given=*) _FILL_ORDER="${l#given=}" ;; review_at=*) _FILL_REVIEW_AT="${l#review_at=}" ;; whole=*) _FILL_WHOLE="${l#whole=}" ;; esac
   done <<< "$got"
   _FILL_CURRENT_PLAN="$plan"; _FILL_ORDER_PLAN="$plan"
 }
-_fill_facts() {  # <plan> -> n=<step>, approved=1|0, given=<as gate_order_plan prints it> while an order stands, review_at=
+_fill_facts() {  # <plan> -> n=<step>, approved=1|0, given=<as gate_order_plan prints it> while an order stands, review_at=, whole=<each version a whole run gave a result for>
+  local t
   reader_q_step "$1" | grep '^n='
   if reader_q_approved "$1" step3 >/dev/null; then echo approved=1; else echo approved=0; fi
   reader_q_order "$1" | awk -F= '{ v[$1] = substr($0, length($1) + 2) } END { if (v["order"] == "given") printf "given=given %s \"%s\"\n", v["at"], v["said"] }'
-  reader_q_reviews "$1" | awk -F'|' "$_READER_AWK"'
-    ev() == "proof" && line_kv("kind") == "review" && line_kv("at") > m { m = line_kv("at") } END { print "review_at=" m }'
+  t="$(reader_facts "$1" -)" || return
+  awk -F'|' "$_READER_AWK"'
+    ev() == "follow" || ev() == "proof" && line_kv("kind") == "regression" { w = w " " line_kv("head") }
+    ev() == "proof" && line_kv("kind") == "review" && line_kv("at") > m { m = line_kv("at") } END { print "review_at=" m; print "whole=" w }' <<< "$t"
 }
+# _fill_held <plan> -> 0 while a whole run is due or running (lib/follow.sh `follow_hold`), when only the orchestrator's
+# own rows are ready.
+_fill_held() { bionic_need follow.sh follow_hold && follow_hold "$1"; }
 
 # fill_review_at <plan> -> the newest review proof's instant, or nothing; rc 1 when <plan>'s facts are not loaded.
 fill_review_at() {
@@ -126,14 +129,15 @@ fill_step_token() {
 # fill_ready_set <plan> <rung> <open> -> the ids dispatchable now, one per line: read-only rows whatever the gap,
 # writers trimmed to it in chain order. The trim is here, so the tick and the wall agree.
 fill_ready_set() {
-  local plan="${1:-}" rung="${2:-}" open="${3:-}" gap
+  local plan="${1:-}" rung="${2:-}" open="${3:-}" gap rows
   fill_ledger_live "$plan" || return 0
   fill_order_open "$plan" >/dev/null && return 0
   case "$rung" in ''|*[!0-9]*) return 0 ;; esac
   case "$open" in ''|*[!0-9]*) open=0 ;; esac
   gap=$(( rung - open ))
   [ "$gap" -gt 0 ] || gap=0
-  units_memoised "$plan" _fill_ready_rows "$plan" "$gap"
+  rows="$(units_memoised "$plan" _fill_ready_rows "$plan" "$gap")"
+  [ -z "$rows" ] || _fill_held "$plan" || printf '%s\n' "$rows"
 }
 
 # _fill_ready_rows <plan> <gap> [tagged]: under units_memoised, so the ready rows and the kinds are one parse.
@@ -270,10 +274,14 @@ FILL_GATE_OWED
 
 # fill_ready_tagged <plan> -> every ready id, untrimmed, as `<id><TAB>w`, `r` or `o` (the orchestrator's), for the stop wall.
 fill_ready_tagged() {
-  local plan="${1:-}"
+  local plan="${1:-}" rows l held=1
   fill_ledger_live "$plan" || return 0
   fill_order_open "$plan" >/dev/null && return 0
-  units_memoised "$plan" _fill_ready_rows "$plan" 99999 tagged
+  rows="$(units_memoised "$plan" _fill_ready_rows "$plan" 99999 tagged)"
+  case "$rows" in *$'\t'[wr]*) ! _fill_held "$plan" || held=0 ;; esac
+  while IFS= read -r l; do
+    [ -z "$l" ] || case "$held$l" in 0*[wr]) ;; *) printf '%s\n' "$l" ;; esac
+  done <<< "$rows"
 }
 
 # fill_ready_ids <plan> -> every ready id, the orchestrator's rows too.

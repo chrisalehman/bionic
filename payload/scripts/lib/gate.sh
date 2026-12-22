@@ -23,8 +23,8 @@
 #       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
-#   gate_quiet   rc 0: no request is admitted and unended or waiting, every kind and project counted; rc 1: one is;
-#       rc 2: the store or its lock could not be read
+#   gate_idle    rc 0: what runs on the machine fits in the cores the share leaves to other programs; rc 1: it does not,
+#       or cannot be read, GATE_BUSY saying what runs. Asked when no agent is open, so the queue's own work is counted
 #   gate_share   the machine's share, 1 to 100 (else 92)
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
 # BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
@@ -1181,10 +1181,14 @@ gate_state() {
     "$share" "$(gate_reserve)" "$used" "$_G_UNF" "$_G_WAIT" "$_G_LWAIT" "$load" "$promised"
 }
 
-gate_quiet() {
-  local reading
-  _gate_scanned || return 2
-  [ "$_G_UNF" = 0 ] && [ "$_G_WAIT" = 0 ]
+gate_idle() {
+  local got
+  GATE_BUSY="the load cannot be read"
+  got="$(_res_running)" && [ -n "${got%%$'\t'*}" ] || return 1
+  GATE_BUSY="$(awk -v u="${got%%$'\t'*}" -v n="${got#*$'\t'}" -v c="$(_gate_cores)" -v s="$(_gate_share_cores)" 'BEGIN {
+    if (u !~ /^[0-9]+(\.[0-9]+)?$/) print "the load cannot be read"
+    else if (u > c - s) printf "%.1f cores are in use where %.1f are left beside it; the most: %s", u, c - s, n }')"
+  [ -z "$GATE_BUSY" ]
 }
 
 # _gate_room_line <reading> <owed> — after a scan: the room line, rc 0 for room; promised: the faded promises and
@@ -1425,18 +1429,6 @@ gate_run_times() {
     /^run=/ { t = substr($0, 5); r = t; sub(/^[^:]*:/, "", r); sub(/:.*/, "", t); t += 0 }
     /^admitted=/ { d = substr($0, 10) }
     END { fold(); if (!n) exit 1; printf "asked=%d", a; if (!u) printf " admitted=%d", m; print "" }' "${@:2}" 2>/dev/null
-}
-
-# gate_whole_open <tree> — rc 0 when an open whole request names <tree>, both resolved.
-gate_whole_open() {
-  local want row got
-  want="$(cd "${1:-}" 2>/dev/null && pwd -P)" || return 1
-  _gate_pass "$(gate_dir)"/requests/[0-9]*
-  while IFS= read -r row; do
-    _gate_take "$row" && [ ! -L "$_G_FILE" ] && [ "$_R_kind" = whole ] && _gate_open || continue
-    got="$(cd "$_R_tree" 2>/dev/null && pwd -P)" && [ "$got" = "$want" ] && return 0
-  done <<< "$_G_ROWS"
-  return 1
 }
 
 # gate_list — a line a request, lowest id first:

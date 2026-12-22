@@ -665,11 +665,16 @@ tick_check_revive() {
 $TICK_CARRIERS
 EOF
 }
-# Starts the follower when the working branch's newest version has no result, nothing proves it and the wait lets it;
-# a start needs nobody, so it says nothing.
+# Starts the whole run once it may start (lib/follow.sh `follow_ensure`), which needs nobody, so it says nothing. BUSY: no
+# agent is open, and two looks in a row found the machine busy. TICK_WHOLE: the run is started, due or running, or waits.
 tick_follow() {
+  TICK_WHOLE=""
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure || return 0
-  follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || :
+  ! follow_hold "$SCHED_PLAN" || TICK_WHOLE=1
+  # A run takes no machine an agent shares: with one open here, nothing is asked further.
+  if follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || [ -n "$FOLLOW_WAITS" ]; then TICK_WHOLE=1; fi
+  [ -z "$FOLLOW_BUSY" ] || tick_owe BUSY "${FOLLOW_WAITS:0:8}" "the whole run waits for a quiet machine: tell the person what runs" \
+    "BUSY ${FOLLOW_WAITS:0:8} — the whole run waits for a quiet machine: $(clean "$FOLLOW_BUSY")" "${FOLLOW_WAITS:0:12}"
 }
 # One BREAK for each break event lib/follow.sh follow_owed prints.
 tick_breaks() {
@@ -681,16 +686,6 @@ tick_breaks() {
     [ -n "$h" ] || continue
     tick_owe BREAK "$(line_field "$ev" test)" "open the fix task it names" "BREAK $(line_break_said "$ev")" "${h:0:12}"
   done < <(follow_owed "$SCHED_PLAN" "$rec" 2>/dev/null)
-}
-# OVERDUE: the run in progress has the backstop's versions past it.
-tick_overdue() {
-  local h a n
-  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_running && bionic_need run.sh plan_regression_clause \
-    && bionic_need observe.sh fmt_age || return 0
-  read -r h a n <<< "$(follow_running "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)"
-  [ "${n:-0}" -ge "$PLAN_REGRESSION_BACKSTOP" ] || return 0
-  tick_owe OVERDUE "${h:0:8}" "see where the follower stands (session-poker.sh regression-run) and tell the person the whole run is overdue" \
-    "OVERDUE ${h:0:8} — the whole run at ${h:0:8} has run $(fmt_age "$a") and $n versions stand past it, unproven" "${h:0:12}"
 }
 tick_line_entries() {  # <plan> -> TICK_ENTRIES, the line's entries, and TICK_CARRIERS, its present ones, as `_line_entries` prints them, read once a tick
   local rec
@@ -792,6 +787,7 @@ tick_waits_only_on_person() {
   case "${SCHED_READY_ALL:-}${SCHED_FILL:-}" in *[!\ ]*) TICK_REST_WHY=ready; return 1 ;; esac
   if [ -n "${TICK_RUNS_KEY:-}" ] || tick_runs_out || tick_drainer_out; then TICK_REST_WHY=detached-run; return 1; fi
   ! tick_run_delivered || { TICK_REST_WHY=delivered; return 1; }
+  [ -z "${TICK_WHOLE:-}" ] || { TICK_REST_WHY=whole-run; return 1; }
   [ -n "${SCHED_PLAN:-}" ] || { TICK_REST_WHY=no-plan; return 1; }
   [ "${POKER_RUN_OPEN:-}" != unreadable ] || { TICK_REST_WHY=plan-unreadable; return 1; }
   tick_run_pr_open "$SCHED_PLAN"
@@ -817,7 +813,7 @@ tick_late() {
   case "$1" in
     proven) bionic_need follow.sh follow_state || return 0
       case "$(follow_state "$POKER_RUN_PLAN" "$REPO_REAL")" in running*) return 1 ;; esac
-      _follow_due "$POKER_RUN_PLAN" "$REPO_REAL" >/dev/null 2>&1; [ "$?" = 1 ] ;;
+      ! _follow_due "$POKER_RUN_PLAN" "$REPO_REAL" >/dev/null 2>&1 ;;
     cover*) ! units_rows "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' "$(_units_files_awk)"'
         ($10 == "pending" || $10 == "active") && writes_head($9) { f = 1 } END { exit !f }' || return 1
       while IFS= read -r s; do
@@ -1132,7 +1128,7 @@ tick_watch_facts() {  # <file>
             $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT|WIDTH)$/ { print $2, $3, $4 }
             $2 == "RETURNED" { print $2, $3, $4, $5 }
             $2 == "BREAK" { print $2, $3, $6, $7 }
-            $2 == "OVERDUE" { print $2, $3 }
+            $2 == "BUSY" { print $2, $3 }
             $2 == "NOT-LANDED" { print }
             $2 == "UNMET" { print $2, $3, $9 }
             $2 == "WAITING" { print $2, $3, $7 }
@@ -1846,6 +1842,9 @@ EOF
     elif [ -n "$SCHED_PLAN" ] && SCHED_ORDER="$(fill_order_open "$SCHED_PLAN")"; then
       say "no FILL — an order of the user stands: $(clean_whole "$SCHED_ORDER"); order lift, on their word, ends it"
       tick_wait_report
+    elif [ -n "$SCHED_PLAN" ] && bionic_need follow.sh follow_hold && follow_hold "$SCHED_PLAN"; then
+      say "no FILL — $(clean_whole "$(follow_hold_said "$SCHED_PLAN")"); no new task starts until it has a result"
+      tick_wait_report
     elif [ -z "$SCHED_PLAN" ]; then
       note "no FILL — this session's run has no plan to read a budget or a task table from; write its plan under the docs root's plans/ and bind it: session-poker.sh bind <plan>."
     else
@@ -1935,7 +1934,6 @@ EOF
     tick_check_revive
     tick_follow
     tick_breaks
-    tick_overdue
 
     }
     tick_plan_memoised tick_schedule

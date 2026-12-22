@@ -211,7 +211,7 @@ sw_fix() {  # <setting> -> SW_FIX, the clause the Fix line opens with, at 7 with
 }
 sw_fix yes; SW_Y="$SW_FIX"; sw_fix no; SW_N="$SW_FIX"; sw_fix end; SW_E="$SW_FIX"
 expect_eq "SW1 AC-20.4 at yes and at end the Fix line opens with the one clause, and at no, where no proof is owed, no such Fix line stands" \
-  "adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait;;the whole suite runs once the last build task has merged" "$SW_Y;$SW_N;$SW_E"
+  "the whole suite runs alone on a quiet machine: at 10 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start;;the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open" "$SW_Y;$SW_N;$SW_E"
 
 section "§ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs"
 # tests/run.sh here prints the runner's verdict lines; a suite is green unless tests/red names it.
@@ -396,7 +396,7 @@ expect_eq "AH-1 approved head A, the working head A, code landed past the green 
 od_pa() { printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=%s/regression-run-%s.log|at=2026-10-12T11:30:00Z' "$OD_A" "$OD_RL" "$OD_H"; }  # the whole run proving head A
 # fails-when: current 7 over a covered head wants a word, over an uncovered one names a reply or card; 8 stops naming
 # the reply; or a docs commit past the run is refused at 7.
-OD_N7='needs: the follower — newest H · proven H · the follower not started; the next tick starts it; ask again once it has run'
+OD_N7='needs: the follower — newest H · proven H · the follower not started; the next tick starts it once no agent is open and the machine is quiet; ask again once it has run'
 od_x7() { OD_FL="$2" OD_S=$(($1 - 1)) od_s8 "$(od_appr "$OD_A")"; od_poke current "$1" --check; }  # <step> <floor line> -> the plan one step before it, asked for <step>
 od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }' | sed -E 's/[0-9a-f]{8}/H/g'; }
 od_x7 7 "$OD_FL"

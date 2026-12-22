@@ -370,8 +370,9 @@ POKE_BOUND="$VT_BOUND_WAS"
 section "§FOLLOWER-ONLY: the tick starts the follower once and names no planned run; regression-run prints the follower's state and starts nothing"
 # fails-when: the tick starts no follower at a head past the proof, or a second tick starts a second (DUE-1, DUE-1b);
 # the tick names a run due for a row (RR-0); regression-run runs the suite, writes a run line or opens a whole request
-# (RR-1), or takes one of the modes a whole run was once started by (RR-2); ten past a running follower raise no
-# OVERDUE, or nine do, or every pass tells it, or the words drop its age or count (OD-1 to OD-4).
+# (RR-1), or takes one of the modes a whole run was once started by (RR-2); a task is offered while a whole run is due
+# or runs, or none once it has a result (WR-1 to WR-3, WR-8); a busy machine is alerted at the first look, never, or at
+# every look, or with no program named (WR-4 to WR-6).
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 st_world starter
 expect_eq "DUE-0 precondition: the plan holds a regression proof at H0 (proof-add exit 0)" "0|$ST_H0" "$RC|$(s46_last "$PST" regression)"
@@ -397,19 +398,41 @@ forget_digest "$RST"; poke "$RST" tick
 expect_eq "DUE-1b AC-2.1 …and a second tick starts none: the one follower lives under its one whole request, and no start line, no object, no run line" \
   "$ST_FW|yes|||1|$ST_RUNS0" \
   "$(st_follower)|$(st_following && echo yes)|$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_wholes)|$(st_runs)"
-st_over() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: OVERDUE '; }
-st_said_at() { BIONIC_NOW_EPOCH="$ST_NOW" bash -c '. "$1/payload/scripts/lib/follow.sh" && follow_said "$2" "$3"' _ "$BIONIC_SCRIPTS_DIR" "$PST" "$RST" 2>/dev/null; }
+st_nofill() { printf '%s\n' "$OUT" | sed -n 's/^poker: no FILL — //p'; }
+st_fill() { printf '%s\n' "$OUT" | sed -n 's/^poker: FILL \(T.*\)/\1/p'; }
+st_busy() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: BUSY '; }
+st_tick() { forget_digest "$RST"; poke "$RST" tick; }
 ST_NOW="$(( $(stat -c %Y "$ST_DIR/follow.lock/head" 2>/dev/null || stat -f %m "$ST_DIR/follow.lock/head") + 10800 ))"
-for i in 1 2 3 4 5 6 7 8 9; do s57_commit "$ST_WT" lib/a.sh "N$i" >/dev/null; done
-forget_digest "$RST"; BIONIC_NOW_EPOCH="$ST_NOW" poke "$RST" tick
-expect_eq "OD-1 AC-33.6 nine versions past the running run: no alert, and the words say its age and the nine"   "|the follower runs at ${ST_H1:0:8} (for 3h 0m; 9 versions past it)" "$(st_over)|$(st_said_at | sed 's/.* · //')"
-s57_commit "$ST_WT" lib/a.sh N10 >/dev/null
-forget_digest "$RST"; BIONIC_NOW_EPOCH="$ST_NOW" poke "$RST" tick
-expect_eq "OD-2 AC-33.6 ten past it: one OVERDUE naming the run's version, its age and the ten"   "poker: OVERDUE ${ST_H1:0:8} — the whole run at ${ST_H1:0:8} has run 3h 0m and 10 versions stand past it, unproven" "$(st_over)"
-BIONIC_NOW_EPOCH="$ST_NOW" poke "$RST" tick
-expect_eq "OD-3 …and the next pass over the same facts raises none" "|yes" "$(st_over)|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'unchanged since' && echo yes)"
-BIONIC_NOW_EPOCH="$ST_NOW" poke "$RST" regression-run
-expect_contains "OD-4 AC-33.6 regression-run says the same age and count" "the follower runs at ${ST_H1:0:8} (for 3h 0m; 10 versions past it)" "$OUT"
+export BIONIC_NOW_EPOCH="$ST_NOW"; st_tick
+expect_eq "WR-1 AC-33.8 while the run runs the tick offers no task and says the machine is its, and its age on a pinned clock" \
+  "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m); no new task starts until it has a result|" "$(st_nofill)|$(st_fill)"
+expect_contains "WR-1a …the decision is not the person's: the run is work in motion" "decision=QUIET" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
+poke "$RST" regression-run
+expect_contains "WR-1b AC-33.8 regression-run says the same" "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m)" "$OUT"
+unset BIONIC_NOW_EPOCH; rm -f "$ST_CTL/hold"; st_until 30 eval '! st_following'
+expect_eq "WR-2-pre the run's result is written" "1" "$(/usr/bin/grep -c "|ev=follow|head=$ST_H1|result=green|" "$(st_rec)")"
+awk 'NR == 2 { print "regression: 2" } { print } /^\| T5 \| 5 \| verify/ { print "| T9 | 4 | build | the work past the batch | — | 30 | REQ-1 | lib/z.sh | — |" }' "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
+seal_fixture "$PST" "$(st_rec)"
+s57_commit "$ST_WT" lib/a.sh N1 >/dev/null; st_tick
+expect_eq "WR-2 AC-33.6 one version past the result, the batch two: the task is offered" "T9" "$(st_fill)"
+ST_N2="$(s57_commit "$ST_WT" lib/a.sh N2)"; add_row "$RST" name=res-1 agent_id=ares1 subagent_type=researcher; rm -f "$ST_CTL/ran"; st_tick
+expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the agent open, and starts none" \
+  "a whole run is due: 2 merges stand unproven; it starts once these agents have ended: res-1; no new task starts until it has a result||no" \
+  "$(st_nofill)|$(st_fill)|$(st_following && echo yes || echo no)"
+new_roster "$RST"; ST_BIN="$TMPROOT/st-bin"; mkdir -p "$ST_BIN"
+printf '#!/bin/bash\ncase "$*" in *pcpu=*comm=*) printf " 410.0 /Applications/Big Render.app/bigrender\\n 90.5 /usr/bin/indexer\\n 0.0 idle\\n" ;; *) exec /bin/ps "$@" ;; esac\n' > "$ST_BIN/ps"; chmod +x "$ST_BIN/ps"
+ST_PATH="$PATH"; PATH="$ST_BIN:$PATH"; export BIONIC_PROBE_BUSY_CORES=5.0; st_tick
+expect_eq "WR-4 AC-33.8 no agent open, one look finds the machine busy: no run starts and no alert is raised" "|no" "$(st_busy)|$(st_following && echo yes || echo no)"
+st_tick
+expect_eq "WR-5 AC-33.8 a second look in a row: one alert, naming the version, what is used and left, and the programs using the most" \
+  "poker: BUSY ${ST_N2:0:8} — the whole run waits for a quiet machine: 5.0 cores are in use where 2.6 are left beside it; the most: bigrender 4.1, indexer 0.9" "$(st_busy)"
+poke "$RST" tick
+expect_eq "WR-6 …the next look over the same busy machine raises none" "|yes" "$(st_busy)|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'unchanged since' && echo yes)"
+PATH="$ST_PATH"; export BIONIC_PROBE_BUSY_CORES=1.0; : > "$ST_CTL/hold"; st_tick
+expect_true "WR-7 AC-33.7 the machine quiet, the next tick starts the run" st_until 30 test -e "$ST_CTL/ran"
+rm -f "$ST_CTL/hold"; st_until 30 eval '! st_following'; st_tick
+expect_eq "WR-8 AC-33.6 its result written, the task is offered again" "T9" "$(st_fill)"
+ST_FW="$(st_follower)"
 [ -z "$ST_FW" ] || kill -TERM -"$ST_FW" 2>/dev/null
 st_until 20 eval '! st_following'; rm -f "$ST_CTL/hold" "$ST_CTL/ran"
 bash -c '. "$1/payload/scripts/lib/line.sh" && _line_me && _line_take "$2" follow && exec sleep 900' _ "$BIONIC_SCRIPTS_DIR" "$ST_DIR/follow.lock" >/dev/null 2>&1 &
