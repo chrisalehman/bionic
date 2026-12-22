@@ -745,11 +745,15 @@ reader_q_asks() {  # <plan> -> each ask whose round is open
     END { for (i = 1; i <= n; i++) if (ord[i] in open) print open[ord[i]] }'
 }
 
-# reader_ask_rounds <plan|-> -> each ask round (key, round) as one line, open until its reply. `-` reads stdin.
+# reader_ask_rounds <plan|-> -> each ask round (key, round) as one line, open until its reply. `-` reads stdin; a held
+# command folds them once (lib/proof.sh `_proof_rounds`).
 reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
   set -o pipefail
-  _READER_FILE=-
-  if [ "${1:-}" != - ] && ! { declare -F _proof_lines_at >/dev/null 2>&1 && _proof_lines_at "$1"; }; then reader_events "$1" | reader_ask_rounds -; exit; fi
+  [ "${1:-}" != - ] || { _reader_rounds -; exit; }
+  if declare -F _proof_rounds >/dev/null 2>&1 && _proof_rounds "$1"; then exit; fi
+  reader_events "$1" | _reader_rounds -
+)
+_reader_rounds() {  # <file|->
   awk -F'|' "$_READER_AWK$_READER_ASK_AWK"'
     ev() == "ask" { i = ask_round(); a = line_kv("at")
       if (!(i in ST)) { ord[++m] = i; ST[i] = "open"; SE[i] = "-" }
@@ -763,8 +767,8 @@ reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
       if ((v = line_kv("plan_sum")) != "") PS[i] = v
       if ((v = line_kv("answer")) != "") { RD[i] = v; AD[i] = a; EV[i] = line_kv("event") }
       if ((v = line_kv("reply")) != "") { ST[i] = "closed"; BY[i] = v; CL[i] = a; MS[i] = line_kv("message") } }
-    END { for (j = 1; j <= m; j++) { i = ord[j]; split(i, p, SUBSEP); ask_line(p[1], p[2], ST[i], SE[i], OP[i], TI[i], PR[i], BY[i], CL[i], RD[i], AD[i], EV[i], AN[i], MS[i], PS[i]) } }' "$_READER_FILE"
-)
+    END { for (j = 1; j <= m; j++) { i = ord[j]; split(i, p, SUBSEP); ask_line(p[1], p[2], ST[i], SE[i], OP[i], TI[i], PR[i], BY[i], CL[i], RD[i], AD[i], EV[i], AN[i], MS[i], PS[i]) } }' "$1"
+}
 
 # holds, stop, status and ready also read the Tasks table through lib/plan-read.sh.
 reader_identity finding ref

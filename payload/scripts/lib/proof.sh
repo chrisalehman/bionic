@@ -1488,6 +1488,14 @@ _proof_lines_at() {  # <plan> -> 0 with _READER_FILE the hold's copy of the run'
   _proof_held_dir && _proof_facts_hold "${1:-}" 2>/dev/null && [ -n "$_PROOF_HELD_FOLD" ] || return 1
   _READER_FILE="${_PROOF_HELD_ID%/*}/lines-${_PROOF_HELD_ID##*/}"; [ -f "$_READER_FILE" ]
 }
+# _proof_rounds <plan> -> lib/reader.sh `reader_ask_rounds`' lines, folded once a held command per facts key; 1 outside
+# a filled hold.
+_proof_rounds() {
+  local _PROOF_FACTS_FILE
+  _proof_lines_at "$1" || return 1
+  _PROOF_FACTS_FILE="$_PROOF_HELD_FOLD"
+  _proof_derive rounds "$1" _reader_rounds "$_READER_FILE"
+}
 # _proof_kept <plan> <state|lists|both> -> lib/reader.sh `reader_kept`'s fold over the run's lines, kept once a held
 # command per facts key (`_proof_derive`): the state and lists are one fold.
 _proof_kept() {
@@ -1874,6 +1882,8 @@ _proof_ask() {  # <plan> <reader question's function> [args] -> its answer and e
   local plan="$1"; shift
   proof_facts_at "$plan" || return
   _proof_reader_load || return 1
+  # The asks are read from the run's lines, so the fold is not loaded for them.
+  [ "$1" != reader_ask_rounds ] || { "$@"; return; }
   _proof_fold_now || return 2
   case "$1" in
     reader_q_step) reader_v_step "$2"; printf '%s\n' "$READER_STEP"; return 0 ;;

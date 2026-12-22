@@ -814,15 +814,14 @@ $(for f in "$2"/.bionic/tmp/roster-*.state; do [ -f "$f" ] && [ ! -L "$f" ] || c
 SITREP_LAUNCHES
 }
 
-# sitrep_work <plan> <rec> <root> <units_rows output> <now> <sitrep_launches output> -> one tab-separated line, whole
-# minutes sized (size cells) and own (launch to landing): 1-2 planned (`units_growth`) · 3-4 added · 5-6 dropped
+# sitrep_work <plan> <rec> <root> <units_rows output> <now> <sitrep_launches output> <growth> -> one tab-separated line, whole
+# minutes sized (size cells) and own (launch to landing): 1-2 planned (<growth>, `units_growth`'s lines) · 3-4 added · 5-6 dropped
 # · 7-8 landed · 9 live · 10-11 left · 12-14 task-time (landed with launch and landing: count, own, sized) · 15 landed
 # with no launch · 16-17 width, tasks at once: median by minute and peak, `-` with no launch · 18-20 build-time, 12-14
 # for build rows · 21 `units_growth_said`'s line
 sitrep_work() {
-  local plan="$1" rec="$2" root="$3" rows="$4" now="$5" g=""
+  local plan="$1" rec="$2" root="$3" rows="$4" now="$5" g="$7"
   _sitrep_reader || return 0
-  ! bionic_need units.sh units_growth || g="$(units_growth "$plan" "$rows" 2>/dev/null)"
   # Each part follows a \034 line naming it, so one awk reads them all.
   { printf '\034U\n%s\n\034G\n%s\n' "$rows" "$g"
     printf '\034N\n%s\n\034L\n' "$6"
@@ -921,7 +920,7 @@ sitrep_waiting() {
   spans="$(sitrep_record_spans "$plan")"
   waits="$( ! bionic_need owed.sh owed_decisions_read || owed_decisions_read "$plan"; { printf '%s\n' "$spans" | cut -f1
       printf '%s\n' "$reg" | awk -F'\t' '$3 == "closed" { print $2 }'
-    } | awk 'NF && !s[$0]++' | while IFS= read -r k; do printf 'W\t%s\t%s\n' "$k" "$(ask_waits_on "$k" "$plan" "$root")"; done)"
+    } | awk 'NF && !s[$0]++' | while IFS= read -r k; do printf 'W\t%s\t' "$k"; ask_waits_on "$k" "$plan" "$root"; done)"
   out="$( { printf '%s\n' "$asks" | awk -F'\t' 'NF >= 2 && $1 != "" { print "O\t" $1 "\t" $2 "\t" $5 }'
       printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/[ \t]/, "", s); k = $3; gsub(/[ \t]/, "", k)
         if (s == "dropped") next
@@ -1174,7 +1173,7 @@ SITREP_ASKS
 # why, when a `sheet` would say no task is open while tasks are left (`sitrep_false_none`).
 sitrep_gather() {
   local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait lstate ledges edges
-  local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
+  local sit ty gl lab desc kind note id stp state growth="" landed=0 total=0 last_id="" last_at="" proj pr_url
   # the findings held for this gather end with it, as fresh as its fold
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
   now="$(sitrep_now)"
@@ -1389,7 +1388,9 @@ SITREP_SIT
   fi
   [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; }
   launches="$(sitrep_launches "$plan" "$root")"
-  wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches")"
+  # The sheet alone shows the growth.
+  [ "$mode" != sheet ] || ! bionic_need units.sh units_growth || growth="$(units_growth "$plan" "$rows" 2>/dev/null)"
+  wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches" "$growth")"
   IFS='	' read -r pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs SG_W_CAUSES <<< "$wk"
   SG_W_PLANNED="$pn $(english_noun "$pn" task tasks), $pm min"
   SG_W_ADDED="$an $(english_noun "$an" task tasks), $am min"
@@ -1463,7 +1464,7 @@ SITREP_SIT
   [ -z "$appr_at" ] || [ "${SG_K_CHAIN%%:*}" != unknown ] || SG_LINE_CLOSE="$SG_K_CHAIN"
   SG_P_TIME="$SG_C_SHARE"; SG_P_WORK="$SG_W_SHARE"
   [ "$mode" = sheet ] || return 0
-  SG_SO_FAR="$(sitrep_so_far "$plan")"
+  SG_SO_FAR="$(sitrep_so_far "$plan" "$growth")"
 
   # ---- correctness and waste
   local k rv q sc res at ev nf passed=0 failed=0 neither=0 running=0 jhead jv jrc open idle_min rg rr rn rd rk g m st t md rdg fr u sn sg sr nsu cr
@@ -1602,12 +1603,12 @@ $SG_ASKS
 SITREP_SHEET_ASKS
 }
 
-# sitrep_so_far <plan> [--no-rows] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the own tasks
-# unless --no-rows.
+# sitrep_so_far <plan> [<growth>|--no-rows] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the own tasks
+# of <growth>, `units_growth`'s lines.
 sitrep_so_far() {
   local h a o="" l n=0
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2
-  [ "${2:-}" = --no-rows ] || ! bionic_need units.sh units_growth || o="$(units_growth "$1" 2>/dev/null | awk -F'\t' '$4 == "own" { l = l (c++ ? ", " : "") $1 } END { if (c) printf "%d\t%s", c, l }')"
+  case "${2:-}" in ''|--no-rows) ;; *) o="$(printf '%s\n' "$2" | awk -F'\t' '$4 == "own" { l = l (c++ ? ", " : "") $1 } END { if (c) printf "%d\t%s", c, l }')" ;; esac
   h="$(printf '%s\n' "$h" | awk -F'|' "$_READER_AWK"'NF && !(ev() == "hand" && line_kv("what") ~ '"$READER_LATE"') { n++ }
     END { print n + 0 }')"
   while IFS= read -r l; do [ -z "$l" ] || n=$((n + 1)); done <<< "$a"; a="$n"

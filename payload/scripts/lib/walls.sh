@@ -749,17 +749,16 @@ matrix_auditor_required() {
 
 # _matrix_heads <plan> <head> -> the evidence reviews' heads to walk: one whose lines precede <head>'s newest review
 # with no verdict decides no cell and is left out.
-_matrix_heads() {
-  local f
-  f="$(reader_facts "$1")" || return
-  awk -F'|' -v h="$2" "$_READER_AWK"'
+_matrix_heads() (
+  set -o pipefail
+  reader_facts "$1" | awk -F'|' -v h="$2" "$_READER_AWK"'
     ev() != "proof" { next }
     line_kv("kind") == "review" && line_kv("question") == "evidence" && (x = line_kv("head")) != "" {
       if (!(x in at)) ord[++n] = x; at[x] = NR; r[x, line_kv("evidence")] = NR }
     line_kv("kind") == "verdict" { x = line_kv("head"); said[x, line_kv("evidence")] = 1; vat[x] = NR }
     END { for (k in r) if (index(k, h SUBSEP) == 1 && !(k in said) && r[k] > s) s = r[k]
-      for (i = 1; i <= n; i++) { x = ord[i]; if (x == h || at[x] > s || vat[x] > s) print x } }' <<< "$f"
-}
+      for (i = 1; i <= n; i++) { x = ord[i]; if (x == h || at[x] > s || vat[x] > s) print x } }'
+)
 
 # matrix_load <plan> [head] -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when
 # the facts are unread. With a head, only evidence reviews covering it count (facts_cover).

@@ -843,6 +843,9 @@ if [ "$#" -ge 6 ]; then SID_A="$3"; SANDBOX_P="$4"; NONE="$6"; write_attestation
 room_wall two "$(room_wall_repo room-two 2 "")"
 room_wall three "$(room_wall_repo room-three 3 "")"
 room_wall person "$(room_wall_repo room-person 3 "writers=5 source=user")"
+ROOM_RD="$(room_wall_repo room-reads 1 "")"; : > "$SANDBOX/reads"
+export BIONIC_COUNT="$SANDBOX/reads"; room_wall reads "$ROOM_RD"; unset BIONIC_COUNT
+printf 'reads.log=%s\n' "$(/usr/bin/grep -c '^log reader_events' "$SANDBOX/reads")"
 # room_due: a plan whose setting names three, that many versions past its base, one agent open.
 room_due() {  # <name> <versions> -> its repo
   local r p i=0
@@ -897,6 +900,9 @@ expect_eq "ROOM.3b …the stop wall refuses for room" refused "$(room_get ts.out
 expect_eq "ROOM.3c …the dispatch wall admits the fourth" allow "$(room_get w.out person.wall)"
 expect_eq "ROOM.3d a person's writers=3 at wave scale with two open: the FILL names one row, as the task cell does" \
   "T1" "$(room_get ts.out wavecap.fill)"
+
+expect_eq "ROOM.7 the wall admits a launch on two reads of the run's log, one before its own event and one after" \
+  "allow 2" "$(room_get w.out reads.wall) $(room_get w.out reads.log)"
 
 ROOM_DUE="deny a whole run is due: 3 merges stand unproven; it starts once these agents have ended: W-1"
 expect_eq "ROOM.6 AC-33.6 a plan that names three, two versions unproven: the dispatch wall starts a builder, a researcher and an agent with no task" \

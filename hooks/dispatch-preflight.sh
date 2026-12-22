@@ -123,7 +123,7 @@ dp_deadline_hit() {
     dispatch-unjudged "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"; exit 0; }
   dispatch_refuse deny deadline "$BIONIC_DEADLINE_SECS" "${ROSTER_FILE:-}"
 }
-DP_RECORDED=""; DP_ADMITTED=""
+DP_RECORDED=""; DP_ADMITTED=""; DP_HELD=""
 # A recorded launch refused (exit 0 with its deny, or 2) appends its row as `refused` and takes its event back.
 # Any other exit is the host's cut (143: bash 3.2 hands an untrapped signal's exit trap 0) or a fault, and the
 # `launching` row stays for the recorder.
@@ -134,11 +134,14 @@ dp_deadline_stop() {
     { printf '%s\n' "${ROW/|status=launching|/|status=refused|}" >> "$ROSTER_FILE"; } 2>/dev/null
     roster_dispatch_event "$ROW" cancel
   fi
+  [ -z "$DP_HELD" ] || proof_hold_end
   return 0
 }
 bionic_deadline_arm dispatch dp_deadline_hit
 trap dp_deadline_stop EXIT
 trap 'exit 143' TERM HUP INT
+# One fold for every question this wall asks of the run's log, read again only after its own event.
+if bionic_need proof.sh proof_hold_begin && proof_hold_begin; then DP_HELD=1; _proof_facts_libsum; fi
 
 # The run scopes only the plan-bound arms. An unbound session's `fallback` plan is somebody else's run: it is
 # announced, never read, and a writer launched there is refused below.
