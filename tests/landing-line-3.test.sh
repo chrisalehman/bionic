@@ -1093,12 +1093,14 @@ fw_free() { [ -z "$FW_BUSY" ] || rm -f "$FW_BUSY"; FW_BUSY=""; }
 fw_ten() {  # <root> <n> -> <n> versions of code on the branch
   local i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); echo >> "$1/v.sh"; git -C "$1" add v.sh; git -C "$1" commit -qm v; done
 }
-fw_waits() { [ "$(sed -n 's/^kind=//p' "$BIONIC_GATE_DIR/requests/$(fw_top)")" = whole ]; }   # the newest request is a whole run's
+fw_waits() {  # the newest request is a whole run's, and it has looked twice
+  awk '/^kind=whole$/ { k = 1 } /^looked=/ { n++ } /^looks=/ { n += substr($0, 7) } END { exit !(k && n >= 2) }' "$BIONIC_GATE_DIR/requests/$(fw_top)"
+}
 fw_go() {  # <root> <n> <results> — <n> versions, a start asked; beside a test the run started waits, and a test comes after it
   fw_ten "$1" "$2"; follow_ensure "$(ll_plan "$1")"; FE_RC=$?; FQ="$FQ $FE_RC"; fw_mine "$1"
   [ "$FE_RC" = 0 ] || return 0
   if [ -n "$FW_BUSY" ]; then
-    wait_for 30 fw_waits; sleep 1; FQ="$FQ$(fw_ran "$(ll_head "$1")" && echo ran || echo waits)"; fw_free
+    wait_for 30 fw_waits; FQ="$FQ$(fw_ran "$(ll_head "$1")" && echo ran || echo waits)"; fw_free
   fi
   wait_for 30 fw_ran "$(ll_head "$1")"; fw_busy; wait_for 30 fw_has "$1" follow "${3:-1}"; wait_for 10 fw_idle "$1"
 }
