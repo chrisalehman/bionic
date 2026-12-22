@@ -701,7 +701,8 @@ POKE_BOUND="$CG_BOUND_WAS"
 
 section "§REPAIRED: a red result counts against a fix task until a newer green, the task's own or a full run's at a head that holds its landing (AC-6.1)"
 # fails-when: a red marks the task for good, so a repair landed green leaves its finding unfixed (RP-1, RP-2), or a green
-# that is no newer than the red, or one at a head that holds neither the landing nor the red, clears it (RP-2).
+# that is no newer than the red, or one at a head that holds neither the landing nor the red, clears it (RP-2); or the
+# follower's green whole run, its one proof line, counts for no landing (RP-2), or a red one, or one of an older version, counts (RP-1b).
 RP_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RRP="$(make_repo repaired)"; ( cd "$RRP" && git commit -q --allow-empty -m init ); RP_C1="$(git -C "$RRP" rev-parse HEAD)"
 RP_TREE="$(git -C "$RRP" rev-parse "${RP_C1}^{tree}")"; RP_C2="$(git -C "$RRP" commit-tree "$RP_TREE" -p "$RP_C1" -m c2)"
@@ -717,7 +718,8 @@ rp_ev() { printf 'run/v1|ev=%s|at=2026-10-20T00:00:00Z\n' "$1" >> "$RP_LOG"; }
 rp_green() { rp_ev "verdict|row=$1|commit=$2|suite=a.test.sh|result=green|log=-"; }                # <row> <commit>
 rp_whole_red() { rp_ev "verdict|row=$1|commit=$2|suite=e.test.sh|result=red|log=-|whole=$3"; }    # <row> <commit> <whole head>
 rp_land() { rp_ev "published|row=$1|commit=$2|kind=land|by=-|why=-"; }
-rp_full_green() { rp_ev "verdict|row=regression|commit=$1|suite=a.test.sh|result=green|log=-|admitted=-|width=-|kind=regression"; }
+rp_full_green() { rp_ev "proof|kind=regression|head=$1|evidence=record/wave-01-fixture/follow-$1.log|run=2026-10-20T00:00:00Z|rc=0"; }   # as the follower writes it
+rp_full_red() { rp_ev "proof|kind=regression|head=$1|evidence=record/wave-01-fixture/follow-$1.log|owed=e.test.sh|run=2026-10-20T00:00:00Z|rc=1"; }
 rp_fixed() { bash -c '. "$1" && proof_fixed "$2" "$3"' _ "$S46_LIB" "$PRP" "$RRP" | awk -F'\t' '{ printf "%s%s=%s", s, $2, $3; s = " " }'; }
 rp_green T11 "$RP_C1"; rp_land T11 "$RP_C1"; seal_fixture "$PRP" "$RP_LOG"
 expect_eq "RP-0 precondition: six rows are born of the review, and T11, with a green and no red, reads fixed at its green" "6|T11=$RP_C1" \
@@ -731,6 +733,8 @@ rp_green T10 "$RP_C1"; rp_whole_red T10 "$RP_C1" "$RP_C2"; rp_land T10 "$RP_C5"
 rp_green T6 "$RP_C3"; rp_land T6 "$RP_C3"
 seal_fixture "$PRP" "$RP_LOG"
 expect_eq "RP-1 every row has a red, T6 a newer green of its own, and no full run is green: only T6 reads fixed, at its repair (T11 as before)" "T6=$RP_C3 T11=$RP_C1" "$(rp_fixed)"
+rp_full_green "$RP_C1"; rp_full_red "$RP_C4"; seal_fixture "$PRP" "$RP_LOG"
+expect_eq "RP-1b a full run green at a version older than the repairs, then one red at a head holding them, fix nothing more" "T6=$RP_C3 T11=$RP_C1" "$(rp_fixed)"
 rp_full_green "$RP_C4"; seal_fixture "$PRP" "$RP_LOG"
 expect_eq "RP-2 a full run green at a head holding T8's landing and the red it answers reads T7 and T8 fixed, T6 as before; T9 (a red past that head) and T10 (a landing past it) stay" \
   "T6=$RP_C3 T7=$RP_C1 T8=$RP_C3 T11=$RP_C1" "$(rp_fixed)"
