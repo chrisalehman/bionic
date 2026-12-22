@@ -2495,10 +2495,11 @@ proof_debts() {
 # proof_debt_record <plan> [<tree>] -> `<docs-root>/record/<slug>/run.log`, lib/worktree.sh `_wt_proofs_path`'s rule;
 # rc 1 when no path can be named.
 proof_debt_record() {
-  local plan="${1:-}" tree="${2:-}" slug
+  local plan="${1:-}" tree="${2:-}" slug at=./
   [ -f "$plan" ] || return 1
   slug="$(proof_plan_slug "$plan")" || return 1
-  [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
+  case "$plan" in */*) at="${plan%/*}/" ;; esac
+  [ -n "$tree" ] || tree="$(git -C "$at" rev-parse --show-toplevel 2>/dev/null)"
   [ -n "$tree" ] || return 1
   _proof_roots_load
   declare -F docs_root >/dev/null 2>&1 && _proof_reader_load || return 1
