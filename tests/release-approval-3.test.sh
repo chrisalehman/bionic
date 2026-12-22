@@ -158,6 +158,7 @@ WW_ID=record/wave-x/evidence.md#1
 WW_SAID="If you open two pages at once, the second shows the first page's words."
 fc_record evidence evidence piece $'finding: 1 S2 on lib/x.sh:1 the cache key leaves out the page\nshown: 1 cat lib/x.sh\nrefutes: 1 AC-1.2'
 fc_plan "$FC_GOOD
+$(fc_spent evidence)
 $(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)" "" fc_owed_now; fc_page
 expect_eq "WW-1 no sentence stated: the page refuses (exit 1), naming the review and the command that states the sentence, and records no page" \
   "1|yes|yes|" "$FC_RC|$(fc_has "$FC_ERR" 'REFUSED — the evidence review fails')|$(fc_has "$FC_ERR" "run: bash $BIONIC_HOOKS_DIR/session-poker.sh finding-move $WW_ID stated")|$(fc_pages)"

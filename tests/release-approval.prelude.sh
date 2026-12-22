@@ -7,7 +7,7 @@
 
 # A helper is found beside this file; one that does not load stops the suite before the world is built.
 RA_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-for RA_HELPER in lib/bound-marker lib/roster-row lib/swept-marker lib/live-answer; do
+for RA_HELPER in lib/bound-marker lib/roster-row lib/swept-marker lib/live-answer lib/fixed-reading; do
   [ -r "$RA_HERE/$RA_HELPER.sh" ] && . "$RA_HERE/$RA_HELPER.sh" \
     || { echo "release-approval.prelude.sh: cannot load $RA_HERE/$RA_HELPER.sh" >&2; exit 1; }
 done
@@ -36,6 +36,14 @@ fc_record() {  # <name> <question> <scope> [<finding line>] -> a reading record 
   { printf 'question: %s\nresult: pass\nscope: %s\nreviewed: %s..%s\n' "$2" "$3" "${FC_B:0:10}" "${FC_C:0:10}"
     if [ -n "${4:-}" ]; then printf 'findings: 1\n%s\n' "$4"; else printf 'findings: 0\n'; fi
     printf '\nwhat the reader found\n'; } > "$FC_REC/$1.md"
+}
+# fc_spent <question> -> the loop's passes of the question spent before 12:00: a failed reading of it, then three
+# diagnoses. A later failing reading of the question is then the person's to waive, and the page puts it.
+fc_spent() {
+  local i
+  { printf 'question: %s\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 0\n\nwhat the reader found\n' "$1" "${FC_B:0:10}" "${FC_C:0:10}"; } > "$FC_REC/spent-$1.md"
+  fr_proof "$FC_C" "record/wave-x/spent-$1.md" "$1" fail piece 2026-10-12T11:00:00Z
+  for i in 1 2 3; do fr_diagnosis "spent-$1-$i" "$1" $((1791802800 + i)) "2026-10-12T11:00:0${i}Z"; done
 }
 FC_S3='finding: 1 S3 off lib/x.sh:1 a message could be clearer'
 fc_record evidence evidence piece
