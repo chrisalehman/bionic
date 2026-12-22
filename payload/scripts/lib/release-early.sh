@@ -173,8 +173,7 @@ _re_fmt_is() {
   [ -z "$l" ]
 }
 
-# A failed review is the page's to waive once the orchestrator has no act left that can pass it (lib/owed.sh).
-_re_waiver() {  # <question> -> 0, its waiver appended to CF_SETTLE; 1 while work can pass the review, CF_WORK saying which
+_re_waiver() {  # <question> -> 0, its waiver appended to CF_SETTLE; 1 while work can pass the review, named in CF_WORK
   ! CF_WORK="$(owed_review_said "$1" "$CF_PLAN" "$CF_ROOT")" || return 1
   CF_SETTLE="${CF_SETTLE}waive:$1"$'\n'
 }
@@ -183,7 +182,7 @@ _re_waiver() {  # <question> -> 0, its waiver appended to CF_SETTLE; 1 while wor
 # CF_SETTLE: an unconfirmed or awaiting matrix row, a tier-4 row whose confirmation is a placeholder, a live criterion
 # nothing discharged (`row:<AC>`); a failing reading (`waive:<q>`); a missing or stale release approval
 # (`approve:release`); and the unproved regression, which no answer settles: the page names the follower's state
-# in place of the release's ask. 1 on anything else, a failing reading the orchestrator can still pass included. Each refusal is known by its owner's format.
+# in place of the release's ask. 1 on anything else. Each refusal is known by its owner's format.
 _re_settles() {
   local l q k judge=0 reading=0 any=0 held=0 unap stale rfact rfail live await
   local -a _cs_f=()

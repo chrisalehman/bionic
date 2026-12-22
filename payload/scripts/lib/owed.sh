@@ -196,8 +196,7 @@ owed_open() {
     { _owed_act "$1" "$2" "$3" "$sup" "reply=drawn again" && _owed_act "$@"; } 3>&1)" && _log_put "$f" "$out"
 }
 
-# owed_said <key> -> the open round's question and reply, or for a waiver the orchestrator can still answer by work, that
-# work and no question; rc 1 if none.
+# owed_said <key> -> the open round's question and reply, or the work a waiver waits on; rc 1 if none.
 owed_said() {
   local key l row q a r
   key="$(owed_key "${1:-}")"
@@ -495,9 +494,8 @@ owed_answer_of() {
 }
 
 # ask_waits_on <key> [<plan> <root>] -> `user`, `event <what>` or `settled <event>`: a carry waits on the release,
-# a delivery on the close-out, a held merge on its waivers' events, a waiver on its review's re-run or on what the
-# orchestrator can still do for the review (`owed_review_act`), a finding answered carry on its event; anything else on
-# the user, unless `_owed_settled` answers.
+# a delivery on the close-out, a held merge on its waivers' events, a waiver on its review's re-run or on
+# `owed_review_act`, a finding answered carry on its event; anything else on the user, unless `_owed_settled` answers.
 ask_waits_on() {
   local key ans word ev plan="${2:-}"
   key="$(owed_key "${1:-}")"
@@ -604,11 +602,10 @@ owed_decisions_read() {
   OWED_DECISIONS_OF="$1"; OWED_DECISIONS="$(owed_decisions "$1")"
 }
 
-# owed_review_act <question|criterion> [<plan> <root>] -> `<what the failed review waits on> TAB <the orchestrator's act for it>`,
-# the act empty while tasks bring it; rc 1 when only the person can answer the question. A failed review is passed by
-# work: each finding rated fix gets a task (after a diagnosis, once a confirming read has failed), the tasks land and are
-# proven, and a reading passes over them. A criterion a finding refutes waits on that finding's review. The person is asked once that work is spent: past the loop's passes, or with no
-# finding to fix. With the whole run off, a landed fix that no suite of its own proved is spent too: nothing proves it later.
+# owed_review_act <question|criterion> [<plan> <root>] -> `<what the failed review waits on> TAB <the orchestrator's
+# act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
+# to fix. A criterion waits on the review whose finding refutes it. With the whole run off nothing will prove a landed
+# fix its own suite did not, so the person is asked.
 owed_review_act() {
   local q="$1" plan="${2:-}" k v
   [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
