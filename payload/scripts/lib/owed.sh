@@ -490,14 +490,14 @@ owed_answer_of() {
     END { if (a != "") print s }'
 }
 
-# ask_waits_on <key> [<plan> <root>] -> `user`, `event <what>` or `settled <event>`: a carry waits on the release card,
+# ask_waits_on <key> [<plan> <root>] -> `user`, `event <what>` or `settled <event>`: a carry waits on the release,
 # a delivery on the close-out, a held merge on its waivers' events, a waiver on its review's re-run or the rows born of
 # its findings, a finding answered carry on its event; anything else on the user, unless `_owed_settled` answers.
 ask_waits_on() {
   local key ans word ev plan="${2:-}"
   key="$(owed_key "${1:-}")"
   case "$key" in
-    carry:*) printf 'event release card\n'; return 0 ;;
+    carry:*) printf 'event release approval\n'; return 0 ;;
     delivered:*) printf 'event close-out\n'; return 0 ;;
     decide:D[0-9]*|approve:?*|budget:?*|finding:?*)
       [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
@@ -512,7 +512,7 @@ ask_waits_on() {
   word="${ans%%	*}"; ev="${ans##*	}"; [ "$ev" != - ] || ev=""
   case "$key|$word" in
     waive:*\|no) printf 'event %s\n' "${ev:-review ${key#waive:} re-run}" ;;
-    finding:*\|carry) printf 'event %s\n' "${ev:-release card}" ;;
+    finding:*\|carry) printf 'event %s\n' "${ev:-release approval}" ;;
     waive:*) _owed_fix_rows "${key#waive:}" "${2:-}" ;;
     *) printf 'user\n' ;;
   esac
