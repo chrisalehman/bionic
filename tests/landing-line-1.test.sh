@@ -433,15 +433,15 @@ KL9_M="$WORLD_ROOT/kl9-mut"; cp -R "$REPO/payload/scripts/lib" "$KL9_M"
 sed 's/ || git -C "\$4" merge-base --is-ancestor "\$3" "\$c" 2>\/dev\/null || continue$/ || continue/' "$REPO/payload/scripts/lib/proof.sh" > "$KL9_M/proof.sh"
 expect_eq "(k9-m) the plant reads moves alone, and under it the born-landed finding reads defer" "1|record/wave-x/critic.md#1 defer" \
   "$(cmp -s "$REPO/payload/scripts/lib/proof.sh" "$KL9_M/proof.sh" && echo 0 || echo 1)|$(kl_lib_at "$KL9_M" proof_findings_standing "$PK9" | awk 'NR == 1 { print $1, $4 }')"
-# The release card, the sitrep and the tick read the same standing findings over the same world.
-# fails-when: the card draws the born-landed finding carried, the sitrep's open count is not the standing fix and defer
+# The release approval, the sitrep and the tick read the same standing findings over the same world.
+# fails-when: the release approval prints the born-landed finding carried, the sitrep's open count is not the standing fix and defer
 # lines, or the tick names a finding that reads fixed.
-KL9_CARD="$(ww_poke "$RK9" release-approval --preview "$PK9" | awk 'f && $0 == "" { exit } index($0, "Findings — ") == 1 { f = 1 } f')"
+KL9_RA="$(ww_poke "$RK9" release-approval --preview "$PK9")"
 KL9_SR="$(ww_poke "$RK9" sitrep "$PK9" | sed -n 's/^findings\.open: \([0-9]*\) .*/\1/p')"
 KL9_TICK="$(ww_poke "$RK9" tick | sed -n 's/^poker: FINDING \([^ ]*\) .* \([a-z]*\) ".*/\1 \2/p' | paste -sd'|' -)"
-expect_eq "(k9-card) the card counts the born-landed finding fixed and draws the other carried, in its stated sentence" \
-  "Findings — 2|1|1" \
-  "$(printf '%s\n' "$KL9_CARD" | head -1)|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^1 finding fixed — ')|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -cxF "  S3   $KL_S2")"
+expect_eq "(k9-card) the release approval prints the born-landed finding fixed and the other carried, each in its stated sentence" \
+  "2|1|1" \
+  "$(printf '%s\n' "$KL9_RA" | sed -n 's/^findings: //p')|$(printf '%s\n' "$KL9_RA" | /usr/bin/grep -c '^finding-fixed: ')|$(printf '%s\n' "$KL9_RA" | /usr/bin/grep -cF "finding-carried: S3 · $KL_S2 · ")"
 expect_eq "(k9-sitrep) the sitrep counts one open finding, the standing deferral" "1" "$KL9_SR"
 expect_eq "(k9-tick) the tick names the standing deferral alone" "record/wave-x/critic.md#3 defer" "$KL9_TICK"
 ww_put "$RK9" "$KL9_AT" proof_finding_event ref=record/wave-x/critic.md#3 to=fixed row=T6 by=x; ww_poke "$RK9" known-limits-part T3 >/dev/null

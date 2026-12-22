@@ -626,8 +626,8 @@ proof_refutes() {
 }
 # proof_finding_sentence <plan> <record>#<n> [<S> <priority>] -> `<where><TAB><sentence>`: the finding's newest stated
 # sentence and where it is shown, by its standing rating (read from `proof_findings_standing` when not given):
-#   carried  at defer: the release card, the release entry's Known limits and the pull request; with none, one is owed
-#   offered  at fix, short of S1 and moved nowhere: the release card's carry answer, whose reply carries it
+#   carried  at defer: the approval, the release entry's Known limits and the pull request; with none, one is owed
+#   offered  at fix, short of S1 and moved nowhere: the approval's carry answer, whose reply carries it
 #   never    otherwise: no page draws it
 # 2 unread. The sentence is read by `proof_finding_stated`, so a check that replaces that reader replaces it here too.
 proof_finding_sentence() {
@@ -2326,7 +2326,7 @@ proof_merge_ask() {
 # is not proven (`proof_merge_ask`), the follower's state named; or is proven at a version whose timed files have no
 # green timed run (lib/follow.sh `follow_timed_said`); or when a review question has a change of code past its record's
 # last range unread, each range and record named: a commit of prose or of the release's own documents owes the release
-# check, which the card asks apart. The release card, the approval and the publish refuse on it, and no word of the
+# check, which the page asks apart. The page, the approval and the publish refuse on it, and no word of the
 # person's answers it.
 proof_unproven() {
   local q r u="" t

@@ -7,5 +7,5 @@ Each case runs in the project named; the walk record says what the screen and th
 2. **A break no task names.** In `py-project`, with `landing-command: python3 -m unittest`, a change that breaks `add()` is returned with the command's failure.
 3. **The fourth fix.** In `sh-project`, a fourth fix of one row is registered by a recorded call.
 4. **An edited plan.** The plan is edited by hand; amend adopts it.
-5. **The release card.** The card of the scratch run opens on its decisions.
-6. **This run's card.** The run's own card holds no open duplication finding.
+5. **The release approval.** The release approval of the scratch run prints its decisions first.
+6. **This run's approval.** The run's own release approval lists no open duplication finding.

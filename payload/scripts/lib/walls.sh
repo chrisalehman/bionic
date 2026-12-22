@@ -1095,7 +1095,7 @@ loaded_set_sizes() {
   fi
 }
 
-# The one spelling of the unanswered-review fact and failing-review line, read by payload/scripts/card.sh too.
+# The one spelling of the unanswered-review fact and failing-review line, read by lib/release-early.sh too.
 eg_review_unanswered_fact() { printf '%s' "a review question is unanswered"; }
 eg_review_failing_line() { printf '%s' "- %s: the newest review is result=fail (evidence=%s), and no waiver is newer"; }
 

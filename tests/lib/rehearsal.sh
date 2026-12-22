@@ -15,7 +15,7 @@
 #   delivered        the failed-review run carried through release (the bare remote and
 #                    the stand-in gh), the merge and close-out to delivered: (rehearse prints the archived plan's path)
 #   failed-review    the release-waiting run, Step 8, a failing structure review, the branch merged, close-out refused
-#   release-waiting  the release order carried through Steps 5 to 7 to the release approval card
+#   release-waiting  the release order carried through Steps 5 to 7 to the release approval
 #   stop-rule        the build landed; a stop-rule decision put: the register holds its decide: ask
 #   clean            the build landed and the release row launched: the register holds no open ask
 #   single-verify    the run at rigor: single carried to the Verify gate
@@ -223,7 +223,7 @@ _rh_proven() {
 
 # rh_prove <plan> [<head>] -> <head> (the working head when none) proven green, as the follower records its green: the
 # whole run's log, its run line, the regression proof citing that log and the `follow` event. For a world whose branch
-# carries no suite, where no follower can prove the version and publish, the release approval and the release card
+# carries no suite, where no follower can prove the version and publish, the release approval and its page
 # refuse it; the rehearsal, whose branch carries one, waits on its own follower instead (`_rh_proven`).
 rh_prove() {
   bash -c '. "$1/loader.sh" && bionic_need line.sh line_event && bionic_need proof.sh proof_event && bionic_need roots.sh docs_root || exit 1
@@ -287,7 +287,7 @@ _rh_release_card() {
   _rh_land T2 || return 1
   door_readers "$RH_ROOT" "$(_rh_head)" || return 1; _rh_hand record "the release's five readers green at its head, as its ready over them records them"
   _rh_poker "the release check at the release head" release-check || return 1
-  _rh_poker "the release approval card" release-approval "$RH_PLAN"
+  _rh_poker "the release approval" release-approval "$RH_PLAN"
 }
 
 _rh_note() { shift; _rh_run "the release note's numbers" "$@"; }
@@ -490,7 +490,7 @@ _rh_replay() {
   _rh_stopped w-T5 || return 1
   _rh_poker "the release check at the fix's head" release-check || return 1
   _rh_review w-evidence-whole-2 evidence whole "$RH_BASE" "$(_rh_head)" pass && _rh_stopped w-evidence-whole-2 || return 1
-  _rh_poker "the release approval card at the fix's head" release-approval "$RH_PLAN" || return 1
+  _rh_poker "the release approval at the fix's head" release-approval "$RH_PLAN" || return 1
   _rh_poker "the integrate row reads the pull request's facts" pr-facts || return 1
   printf '# A caller reaches the library change\n\n## Summary\n\nThe release answers the structure finding its review failed: a caller reaches the library change.\n\n## What changed\n\n- tests/rehearsal-row.test.sh calls rehearsal_landed in payload/scripts/lib/english.sh.\n\n## Upgrade notes\n\nNone.\n' \
     > "$RH_REC/pr-summary.md" || return 1

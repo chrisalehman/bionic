@@ -1455,7 +1455,7 @@ FM_FINDING
       person_name "$PV_REPO" || { die "$PERSON_SAID"; exit 1; }
       FM_WHO="$PERSON_NAME"; FM_SES=""; FM_OLD="$(finding_stand)"; FM_W="$(finding_stand mwhy)"
     fi
-    # A SENTENCE MOVES NOTHING: it is the orchestrator's, given before the release card, so it asks for no words. Its
+    # A SENTENCE MOVES NOTHING: it is the orchestrator's, given before the release is asked, so it asks no words. Its
     # event restates where the finding stands (its newest `to=`, which the reader's standing fact keeps): none, the
     # registration's deferral or a person's defer. A finding moved to fix or to a row is no carry, and is refused.
     if [ "$FM_TO" = stated ]; then
@@ -1467,12 +1467,12 @@ FM_FINDING
       FM_SHOWN="$(proof_finding_sentence "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same sentence"
       FM_AC="$(proof_refutes "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same sentence"
       if [ "${FM_SHOWN%%$'\t'*}" = never ] && [ -z "$FM_AC" ]; then
-        die "REFUSED — $(clean "$FM_ID") is rated $FM_RATED, and no page shows a Known-limits sentence for it: the card, the Known limits and the pull request draw a carried finding's, and the card's carry answer an open one's short of S1; nothing is written. Fix: once the person defers it, the sentence goes with that move: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$FM_ID") defer --why '<why>' '<sentence>'"
+        die "REFUSED — $(clean "$FM_ID") is rated $FM_RATED, and no page shows a Known-limits sentence for it: the release approval, the Known limits and the pull request print a carried finding's, and the approval's carry answer an open one's short of S1; nothing is written. Fix: once the person defers it, the sentence goes with that move: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$FM_ID") defer --why '<why>' '<sentence>'"
         exit 1
       fi
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" ${FM_STAND:+"to=$FM_STAND"} "stated=$(deferral_escape "$FM_SENT")" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"} \
         || { die "REFUSED — the sentence of $(clean "$FM_ID") could not be written to the run's log of $PV_PLAN; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same sentence"; exit 2; }
-      say "finding-move — $(clean "$FM_ID") states its Known-limits sentence, by $(clean "$FM_WHO"); it stands where it stood${FM_STAND:+ ($FM_STAND)}, and the release card draws it."
+      say "finding-move — $(clean "$FM_ID") states its Known-limits sentence, by $(clean "$FM_WHO"); it stands where it stood${FM_STAND:+ ($FM_STAND)}, and release-approval says it."
       exit 0
     fi
     if [ -n "$FM_ROW" ]; then
@@ -1493,8 +1493,8 @@ FM_FINDING
     [ "$FM_TO" != defer ] || [ -z "$FM_AC" ] || waive_write "$FM_AC" "$FM_WHO" "$(deferral_escape "$FM_WHY")" "finding-move with the same arguments"
     proof_owed close "$(carry_owed_key "$FM_ID")" "finding-move $FM_TO"
     # A DEFERRAL IS THE USER'S ANSWER, NOT THE END OF THE ASK: the finding is carried, so its item stays open answered
-    # carry and waits on the release approval card, whose reply closes it.
-    [ "$FM_TO" != defer ] || proof_owed answer "$(finding_owed_key "$FM_ID")" carry "release card"
+    # carry and waits on the release approval, whose reply closes it.
+    [ "$FM_TO" != defer ] || proof_owed answer "$(finding_owed_key "$FM_ID")" carry "release approval"
     # A CARRY TO A ROW IS AN ANSWER, NOT AN END: the item stays open answered carry with the row named, and the
     # landing of that row closes it. The line is a record of the person's choice only; it is no move to fixed, so
     # the finding reads as before until the row lands.
@@ -1582,11 +1582,11 @@ FM_FINDING
             fi ;;
           defer)
             DSP_STATE=deferred
-            # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
+            # An unruled deferral is a carry the run chose, an ask until the release's approval; a move to defer
             # is the person's ruling, owing nothing.
             [ -n "$DSP_MOVED" ] \
               || proof_owed open --answers - "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
-                   "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
+                   "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval rules it"
             DSP_STATED="$(proof_finding_sentence "$PV_PLAN" "$DSP_FID" "$DSP_S" "$DSP_P")" || DSP_STATED=""
             DSP_STATED="${DSP_STATED#carried$'\t'}" ;;
           *) DSP_STATE=accepted ;;

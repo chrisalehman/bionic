@@ -39,8 +39,8 @@ pah_fn() { local l="$1"; shift; bash -c '. "$1/roots.sh" && . "$1/proof.sh" && s
 
 . "$(dirname "$0")/lib/proof-at-head-world.sh" || { echo "proof-at-head.test.sh: cannot load lib/proof-at-head-world.sh"; exit 1; }
 
-# pah_card_mark <card> -> the mark before `whole suite: ` on the card's Tests line.
-pah_card_mark() { printf '%s\n' "$1" | awk '{ i = index($0, " whole suite: ") } i { s = substr($0, 1, i - 1); sub(/^ +/, "", s); print s; exit }'; }
+# pah_card_mark <print> -> the mark before `whole suite: ` on the release approval's regression line.
+pah_card_mark() { printf '%s\n' "$1" | awk '{ i = index($0, " whole suite: ") } i { s = substr($0, 1, i - 1); sub(/^regression: /, "", s); print s; exit }'; }
 
 # pah_one <state>... -> `one: <state>` when every surface printed the same state, else `split: <each>`.
 pah_one() {
