@@ -1210,7 +1210,8 @@ expect_eq "(FF6) AC-33.2 the search for the break runs the red declared file by 
 # version and names the newest merge (FF8); a file at the repository's top and one of its name in tests/ read as one
 # (FF9); a debt declared on one path, or a red inherited on it, excuses the other file's red (FF10, FF13); a file found
 # nowhere names a merge (FF11); two files of one name share a key in the queue (FF12); a suite outside tests/ is handed
-# to the runner's door, which runs the one of its name in tests/ (FF14).
+# to the runner's door, which runs the one of its name in tests/ (FF14); the log of one inherited red is written over the
+# other's (FF15).
 ff_twins() {  # <file> <file> <test-files:> -> ff_world's project with these two declared files, green, no whole run yet
   local r f
   r="$(ll_world)" && fw_gone "$r" && mkdir -p "$r/ci" && printf 'if grep -qs fail "$1"; then echo "FAIL: $1"; exit 1; fi\n' > "$r/ci/one.sh" \
@@ -1252,13 +1253,18 @@ expect_eq "(FF11) a name two files carry, and a path no version holds: the searc
 fw_sig ff-k; RF13="$(ff_twins t/one/index.test.mjs t/two/index.test.mjs 't/*/index.test.mjs')"; PF13="$(ll_plan "$RF13")"
 printf 'fail\n' > "$RF13/t/one/index.test.mjs"; git -C "$RF13" commit -qam "fixture: one of them red at the base"; HF13="$(ll_head "$RF13")"; fw_set "$RF13" base-sha "$HF13"
 bk_land "$RF13" T1 t/two/index.test.mjs fail; bk_red "$RF13" 1
-ff_add() { ( cd "$RF13" && bash "$REPO/hooks/session-poker.sh" proof-add "$@" 2>&1 ); echo "rc=$?"; }   # <kind> <evidence> -> its words and code
-FF13A="$(ff_add regression "record/wave-x/follow-$BK_M.log")"; FF13B="$(ff_add inherited t/one/index.test.mjs)"; FF13C="$(ff_add inherited t/two/index.test.mjs)"
+ff_add() { ( cd "$1" && bash "$REPO/hooks/session-poker.sh" proof-add "$2" "$3" 2>&1 ); echo "rc=$?"; }   # <root> <kind> <evidence> -> its words and code
+FF13A="$(ff_add "$RF13" regression "record/wave-x/follow-$BK_M.log")"; FF13B="$(ff_add "$RF13" inherited t/one/index.test.mjs)"; FF13C="$(ff_add "$RF13" inherited t/two/index.test.mjs)"
 expect_eq "(FF13-pre) the red whole run is a proof owing each file by its path" "rc=0|t/one/index.test.mjs,t/two/index.test.mjs" \
   "$(printf '%s\n' "$FF13A" | tail -1)|$(_proof_last_read "$PF13" regression owed)"
 expect_eq "(FF13) a red inherited on one path is run at the base by the declared command and excuses that file alone; the other, green there, is refused and stays owed" \
   "rc=0|t/one/index.test.mjs|rc=1|1|t/two/index.test.mjs" \
   "$(printf '%s\n' "$FF13B" | tail -1)|$(proof_inherited "$PF13")|$(printf '%s\n' "$FF13C" | tail -1)|$(printf '%s\n' "$FF13C" | /usr/bin/grep -c 't/two/index.test.mjs is green at the base')|$(_proof_whole_runs "$PF13" | cut -f2)"
+fw_set "$RF9" base-sha "$KF92"; PF9="$(ll_plan "$RF9")"
+FF15="$(ff_add "$RF9" regression "record/wave-x/follow-$KF93.log" | tail -1) $(ff_add "$RF9" inherited ./index.test.mjs | tail -1) $(ff_add "$RF9" inherited index.test.mjs | tail -1)"
+expect_eq "(FF15) one at the top and one of its name in tests/, both red at the base: each inherited red keeps a log of its own, with the command that ran its file" \
+  "rc=0 rc=0 rc=0|./index.test.mjs,index.test.mjs|command: bash ci/one.sh index.test.mjs,command: bash ci/one.sh tests/index.test.mjs" \
+  "$FF15|$(proof_inherited "$PF9")|$(cat "${PF9%/plans/*}"/record/wave-x/inherited-*.log | /usr/bin/grep '^command: ' | LC_ALL=C sort | paste -sd, -)"
 
 fw_sig ff-l; RF14="$(bk_base)"; HF14="$(ll_head "$RF14")"; mkdir -p "$RF14/sub"
 printf 'cd "$(dirname "$0")/.." || exit 1\nif grep -qs broken lib/s.sh; then echo "FAIL: s"; echo; echo "b.test.sh: 0/1 passed, 1 failed"; exit 1; fi\necho; echo "b.test.sh: 1/1 passed, 0 failed"\n' > "$RF14/sub/b.test.sh"

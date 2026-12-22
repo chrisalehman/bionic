@@ -812,7 +812,10 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       mkdir -p "$PF_RECD" 2>/dev/null
       poker_need line.sh _line_suite_path "proof-add inherited with the same arguments"
       PF_PATH="$(_line_suite_path "$PF_SUITE")"; PF_FLAT="${PF_SUITE#./}"; PF_FLAT="${PF_FLAT//\//-}"
-      PF_LOG="$PF_RECD/inherited-$PF_FLAT-${PF_BASEH:0:12}.log"; PF_REL="${PF_LOG#"$PF_DOCS"/}"
+      # Two paths can flatten to one name, and a proof kept earlier names its log: each run's log is a new file.
+      PF_LOG="$PF_RECD/inherited-$PF_FLAT-${PF_BASEH:0:12}"; PF_N=1
+      while [ -e "$PF_LOG$([ "$PF_N" = 1 ] || echo "-$PF_N").log" ]; do PF_N=$((PF_N + 1)); done
+      PF_LOG="$PF_LOG$([ "$PF_N" = 1 ] || echo "-$PF_N").log"; PF_REL="${PF_LOG#"$PF_DOCS"/}"
       PF_SW="$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/spawn-worktree.sh"
       PF_PARENT="$(mktemp -d "${TMPDIR:-/tmp}/bionic-inherited.XXXXXX" 2>/dev/null)" || PF_PARENT=""
       if ! { bionic_need root.sh bionic_id && bionic_id; }; then
