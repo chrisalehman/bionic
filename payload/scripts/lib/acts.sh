@@ -53,7 +53,7 @@ session-poker.sh known-limits-part	free	commit the known-limits part of the rele
 session-poker.sh brief	free	render a dispatch brief	delete the file it names	-
 session-poker.sh start	free	record a row as started	none needed: a start is a record	-
 session-poker.sh judge	free	read the judge	-	-
-session-poker.sh release-approval	free	print the release's facts and ask for its approval	none needed: a new print replaces it	-
+session-poker.sh release-approval	free	print the facts of the release and ask for its approval	none needed: a new print replaces it	-
 session-poker.sh record-check	free	check a record	-	-
 session-poker.sh regression-run	free	read the follower'"'"'s state	-	-
 session-poker.sh landing-report	free	print the landing report	-	-
