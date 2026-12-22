@@ -1190,6 +1190,19 @@ expect_eq "FU-4 a criterion neither record names reads pending with no auditor w
 FU_N="$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh FU-none)"
 expect_eq "FU-5 at a code change no record covers, no earlier record's verdict counts, and a proof still discharges" \
   "AC-1.1=discharged: AC-1.2=pending: AC-1.3=pending: AC-1.4=pending:" "$(fu_cells "$FU_N")"
+# A head whose lines all precede the judged head's newest review with no verdict decides no cell, so it is not walked.
+SK=(); for x in a b w; do SK+=("$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md "SK-$x")"); done
+printf 'run/v1|ev=proof|kind=%s|head=%s|evidence=%s|question=evidence|result=%s|ac=%s|verdict=REFUTED|at=2026\n' \
+  review ${SK[0]} a flag '' verdict ${SK[0]} a '' AC-1.1 review ${SK[2]} w pass '' review ${SK[1]} b flag '' verdict ${SK[1]} b '' AC-1.2 >> "$RFL"; seal_fixture "$PF" "$RFL"
+sk_cells() {  # <walls.sh> -> each head walked, then each cell's auditor word
+  bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$2"
+    eval "_sk_$(declare -f facts_cover)"; facts_cover() { printf "%s " "$2" >&3; _sk_facts_cover "$@"; }
+    matrix_load "$3" "$4"; cut -d"$5" -f6 <<< "$MATRIX_CELLS" | paste -sd, -' _ "$AL" "$1" "$PF" "${SK[2]}" $'\037' 3>&1
+}
+expect_eq "SK-1 only the head with a later verdict is walked, deciding its cell" \
+  "${SK[1]} CONFIRMED,REFUTED,CONFIRMED,CONFIRMED" "$(sk_cells "$AL/walls.sh")"
+SK_M="$(mktemp)"; sed 's/x == h || at.*> s) print/x == h) print/' "$AL/walls.sh" > "$SK_M"
+expect_eq "SK-2 MUTANT every older head skipped loses it" "CONFIRMED,CONFIRMED,CONFIRMED,CONFIRMED" "$(sk_cells "$SK_M")"
 
 section "PR"
 # fails-when: `pr` answers a request the log lacks, an older one over the newest, or lets a request at the reviews commit replace that part's fact.
