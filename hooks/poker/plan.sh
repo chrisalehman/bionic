@@ -196,7 +196,7 @@ born_floor_backing() {
     h="${h#*$'\n'}"; BFB_OF="break@${h:0:12}"; BFB_ROWS="${h#*$'\t'}"; [ "$BFB_ROWS" != - ] || BFB_ROWS=""; return 0
   fi
   BFB_UNITS="${h%%$'\n'*}"
-  case ",$BFB_OWED," in *",$suite,"*|*",${suite##*/},"*) BFB_OF=regression; return 0 ;; esac
+  case ",$BFB_OWED," in *",$(proof_test_id "$suite"),"*) BFB_OF=regression; return 0 ;; esac
   return 1
 }
 

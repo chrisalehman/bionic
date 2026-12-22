@@ -450,6 +450,8 @@ sb_read() {  # <locale> <function> -> what that library function prints for the 
 }
 expect_eq "SB-1 a red log with the byte before its Failed: block: the owed suites are read in the C locale (the positive beside SB-1b)" "a.test.sh" "$(sb_read C proof_floor_owed)"
 expect_eq "SB-1b …and the same log names the same suite in a UTF-8 locale" "a.test.sh" "$(sb_read en_US.UTF-8 proof_floor_owed)"
+printf 'head=%s dirty=0\nGating: 1 passed, 5 failed\nFailed:\n' "$OD_B" > "$SB_LOG.4"; printf '    - %s\n' tests/a ./tests/b t/x ./x /d/tests/c >> "$SB_LOG.4"
+expect_eq "SB-4 a red is kept by its path, bare for tests/ or from outside" "a,b,t/x,./x,c" "$(SB_LOG="$SB_LOG.4"; sb_read C proof_floor_owed)"
 expect_eq "SB-3 the log's header and close read in a UTF-8 locale as they do in the C locale" "$(sb_read C _proof_floor_ends | paste -sd'|' -)" "$(sb_read en_US.UTF-8 _proof_floor_ends | paste -sd'|' -)"
 
 # fails-when: a measure row is judged as live, so a recorded miss owes a waiver at 8 (MZ-1); every row with a record is
