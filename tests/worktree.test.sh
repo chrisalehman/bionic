@@ -476,6 +476,12 @@ sc_head() {
   l="$(printf '%s\n' "$1" | grep -m1 '^LANDED ')" || l="$(printf '%s\n' "$1" | head -1)"
   printf '%s\n' "$l" | cut -d' ' -f1-2
 }
+# A landing refuses a fix of a review finding whose record lacks `class:` or `planted:`, so a world whose row is born of
+# a finding writes that record before it asks.
+sc_fix_record() {  # <root> <row>
+  printf 'class: a row that commits wrong content, listed from the one finding of the reading\nplanted: a wrong second line — cat %s.txt\n' \
+    "$2" > "$1/.bionic/docs/record/wave-x/$2.md"
+}
 SUCC="33333333-4444-4555-8666-777777777777"
 SUCC2="44444444-5555-4666-8777-888888888888"
 
@@ -532,6 +538,7 @@ SD_H="$(git -C "$SD" rev-parse wave/x)"; SD_B="$(git -C "$SD" rev-parse main)"
 mkdir -p "$SD/.bionic/docs/record/wave-x"
 printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\nsentence: 1 the row you read is wrong\n' \
   "$SD_B" "$SD_H" > "$SD/.bionic/docs/record/wave-x/rev.md"
+sc_fix_record "$SD" T3
 SD_B="$SD_B" awk '/^working-branch: / && !fm { fm = 1; print; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["SD_B"]; next }
   { print }' "$SD_P" > "$SD_P.n" && mv "$SD_P.n" "$SD_P"
 printf 'run/v1|ev=%s|at=%s\n' "proof|kind=review|head=$SD_H|evidence=record/wave-x/rev.md|question=structure|reader=w-rev|result=fail|scope=piece" \
@@ -567,6 +574,7 @@ printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$WORLD_SID" n
   launched_at=2026-10-01T00:00:00Z deliverable="$HN_RD/rev.md")" >> "$HN/.bionic/tmp/roster-$WORLD_SID.state"
 HN_PA="$( cd "$HN" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$REPO/hooks/session-poker.sh" proof-add review record/wave-x/rev.md --question adversarial --reader w-rev 2>&1 )"; HN_PARC=$?
 printf 'run/v1|ev=born|row=T3|reason=review S1 off|finding=record/wave-x/rev.md#1|at=2026-10-20T00:00:00Z\n' >> "$HN_REC"; seal_fixture "$HN_P" "$HN_REC"
+sc_fix_record "$HN" T3
 hn_ask() { bash -c '. "$1/roots.sh" && . "$1/owed.sh" && owed_lines "$2" "$3"' _ "$REPO/payload/scripts/lib" "$HN_P" "$HN" 2>/dev/null \
   | awk -F'|' '{ k = s = b = ""; for (i = 2; i <= NF; i++) { if ($i ~ /^key=/) k = substr($i, 5); if ($i ~ /^state=/) s = substr($i, 7); if ($i ~ /^by=/) b = substr($i, 4) } } k == "waive:adversarial" { l = s "|" b } END { print l }'; }
 expect_eq "(hn0) proof-add registers the failing review (exit 0) and its waiver ask is open" "0|open|" "$HN_PARC|$(hn_ask)"
