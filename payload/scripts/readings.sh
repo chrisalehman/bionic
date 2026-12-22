@@ -42,7 +42,9 @@ echo "r6_hand_edit_lines=$(/usr/bin/grep -c 'hand-edit: ' "$rec/assumptions.md" 
 echo "r6_hand_holds_total_at_close=$(/usr/bin/grep -h -o -E '^hand-holds: total=[0-9]+' "$rec/continuation.md" 2>/dev/null | tail -1 | sed 's/.*=//')"
 # 7. born events the reader lists for the run
 pl=$(ls "$(dirname "$(dirname "$rec")")"/plans/*/"$(basename "$rec")".plan.md 2>/dev/null | head -1)
-f=""; [ -z "$pl" ] || f="$(set -o pipefail; . "$here/lib/reader.sh" && reader_q_log "$pl" --ev born,cancel | awk -F'|' -v ids="$READER_IDENTITY" "$_READER_FACTS_AWK"'BEGIN { rf_ids(ids) } { rf($0) } END { rf_hot(); rf_print() }')" || { echo "readings: the facts of $pl could not be read" >&2; exit 2; }
+[ -n "$pl" ] || { echo "readings: $rec is the record of no plan here, so its log is not read" >&2; exit 2; }
+f="$(set -o pipefail; . "$here/lib/reader.sh" && reader_q_log "$pl" --ev born,cancel | awk -F'|' -v ids="$READER_IDENTITY" "$_READER_FACTS_AWK"'BEGIN { rf_ids(ids) } { rf($0) } END { rf_hot(); rf_print() }')" || { echo "readings: the facts of $pl could not be read" >&2; exit 2; }
 echo "r7_born_events=$(printf '%s\n' "$f" | /usr/bin/grep -c '^run/v1|ev=born|')"
-# 8. whole passes: whole-run logs the record holds
-echo "r8_whole_runs=$(ls "$rec" | /usr/bin/grep -c -E '^regression-run-[0-9a-f]+\.log$')"
+# 8. whole passes: the results the follower wrote in the run's log
+f="$(set -o pipefail; . "$here/lib/reader.sh" && reader_q_log "$pl" --ev follow)" || { echo "readings: the log of $pl could not be read" >&2; exit 2; }
+echo "r8_whole_runs=$(printf '%s\n' "$f" | /usr/bin/grep -c -E '\|result=(green|red)(\||$)')"

@@ -822,7 +822,7 @@ _proof_fixed_made() {
       if ((v = line_kv("result")) == "absent") next
       owes[r] = 1
       if (v == "green") { g[r, c]++; if (o > go[r]) go[r] = o }
-      else if (o > ro[r]) { ro[r] = o; ra[r] = (line_kv("whole") != "" ? line_kv("whole") : c) }
+      else if (o > ro[r]) { ro[r] = o; ra[r] = c }
     }
     END {
       for (i = 1; i <= nb; i++) {
@@ -851,7 +851,7 @@ PROOF_FIXED_OUT
 }
 
 # _proof_regression_landing <git tree> <row> <units_landings lines> <green regression heads> [<red>] -> the row's last
-# `published` commit when a head descends from it, and from <red>, the commit or whole-run head of the row's newest red
+# `published` commit when a head descends from it, and from <red>, the commit of the row's newest red
 # no later green of its own answers, so a full run older than that red answers nothing; rc 1 otherwise.
 _proof_regression_landing() {
   local gt="$1" l h red="${5:-}"
@@ -1186,26 +1186,6 @@ proof_suite_met() {
   printf 'V\t%s\t%s\n' "$p" "$rel"
   proof_regression_results "$log" | awk -F'\t' '$2 == "green" { print "G\t" $1 }'
   _line_sections "$root" "$p" 2>/dev/null | awk '{ print "S\t" $0 }'
-}
-
-# proof_regression_fold <plan> <checkout> <head> <whole-run log> <log as named> -> one `kind=regression` verdict per
-# suite judged, once; exit 1 when lib/line.sh's writer cannot load.
-proof_regression_fold() {
-  local plan="$1" head="$3" log="$4" rel="$5" res v s r had=""
-  _proof_line_load || return 1
-  res="$(proof_regression_results "$log")"
-  [ -n "$res" ] || return 0
-  _proof_reader_load && v="$(reader_q_log "$plan" --ev verdict 2>/dev/null)" \
-    && had="$(printf '%s\n' "$v" | awk -F'|' -v c="$head" -v l="$rel" "$_LINE_FIELDS_AWK"'
-    line_kv("commit") == c && line_kv("log") == l && line_kv("kind") == "regression" { print line_kv("suite") }')"
-  while IFS='	' read -r s r; do
-    [ -n "$s" ] || continue
-    case $'\n'"$had"$'\n' in *$'\n'"$s"$'\n'*) continue ;; esac
-    line_verdict_event "$plan" "row=regression" "commit=$head" "suite=$s" "result=$r" "log=$rel" "admitted=-" "width=-" \
-      "kind=regression" || return 1
-  done <<PROOF_FOLD
-$res
-PROOF_FOLD
 }
 
 # _proof_floor_log <evidence> <working head> <checkout> [<plan>] [<root>] -> the head the log read, or exit 1 with the

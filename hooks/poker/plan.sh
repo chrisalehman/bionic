@@ -182,21 +182,13 @@ poker_additions_judged() {
   [ -z "$POKER_BRIEF_WORDS" ]
 }
 
-# born_floor_backing <plan> <repo> <suite> -> BFB_OF (`landing@`, `break@`, `standing@`, `run@<12-hex>`, `regression`)
-# and rc 0 when a red the machine recorded backs a floor-born marker for <suite>; rc 1 otherwise, with BFB_OWED,
-# BFB_BRANCH and BFB_UNITS set for the refusal. Asked in order: (a0) a red traced to its landing, BFB_ROWS its row;
-# (b0) an owed break of the unit; (a) the newest
-# regression proof owes the suite; (b) the landing record holds an `ev=standing` event for it at a commit on the working branch, newest
-# first; (c) it holds the `ev=verdict row=regression result=red` line a whole run left for it at such a commit.
+# born_floor_backing <plan> <suite> -> BFB_OF (`break@<12-hex>`, `regression`) and rc 0 when a red the machine recorded
+# backs a floor-born marker for <suite>; rc 1 otherwise, with BFB_OWED and BFB_UNITS set for the refusal. Asked in order:
+# an owed break of the unit, which the follower writes for each file its red run names, BFB_ROWS the merge's rows; then
+# the newest regression proof, which a red run made by hand leaves owing the suite.
 born_floor_backing() {
-  local plan="$1" repo="$2" suite="$3" rec bh h
-  BFB_OF=""; BFB_OWED="$(_proof_last_read "$plan" regression owed)"; BFB_BRANCH="$(plan_working_branch "$plan" 2>/dev/null)"
-  BFB_ROWS=""; BFB_UNITS=""
-  bionic_need line.sh line_held
-  rec="$(proof_debt_record "$plan" "$repo" 2>/dev/null)" && line_held "$rec" 2>/dev/null && bh="$(proof_branch_head "$plan" "$repo")" || rec=""
-  [ -z "$rec" ] || ! h="$(_bfb_newest "$plan" "$repo" "$bh" "$suite" verdict commit whole)" \
-    || { BFB_OF="landing@${h:0:12}"; BFB_ROWS="${h#*$'\t'}"; return 0; }
-  h=""
+  local plan="$1" suite="$2" h=""
+  BFB_OF=""; BFB_OWED="$(_proof_last_read "$plan" regression owed)"; BFB_ROWS=""; BFB_UNITS=""
   if bionic_need follow.sh follow_owed && h="$(follow_owed "$plan" 2>/dev/null | awk -F'|' -v s="$suite" "$_LINE_FIELDS_AWK"'
       { k = split(line_kv("test"), o, ","); for (i = 1; i <= k; i++) { if (!((o[i]) in u)) { u[o[i]] = 1; l = l (l == "" ? "" : ", ") o[i] }
           if (o[i] == s) f = (line_kv("merge") == "-" ? line_kv("head") : line_kv("merge")) "\t" line_kv("rows") } }
@@ -205,53 +197,6 @@ born_floor_backing() {
   fi
   BFB_UNITS="${h%%$'\n'*}"
   case ",$BFB_OWED," in *",$suite,"*|*",${suite##*/},"*) BFB_OF=regression; return 0 ;; esac
-  [ -n "$rec" ] || return 1
-  h="$(_bfb_newest "$plan" "$repo" "$bh" "$suite" standing head)" && { BFB_OF="standing@${h:0:12}"; return 0; }
-  h="$(_bfb_newest "$plan" "$repo" "$bh" "$suite" verdict commit)" && { BFB_OF="run@${h:0:12}"; return 0; }
-  return 1
-}
-
-# _bfb_newest <plan> <repo> <branch head> <suite> <ev> <field> [<mark>] -> `<commit>\t<row>`, the newest commit <field>
-# names on an <ev> line of the run's log for <suite> that is an ancestor of the branch head, rc 0; rc 1 when none. A
-# verdict counts only red: the regression's own, or one with <mark>; the newest line is the last.
-_bfb_newest() {
-  local h r l
-  bionic_need reader.sh reader_q_log && l="$(reader_q_log "$1" --ev "$5")" || return 1
-  while IFS=$'\t' read -r h r; do
-    [ -n "$h" ] || continue
-    h="$(git -C "$2" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" || continue
-    git -C "$2" merge-base --is-ancestor "$h" "$3" 2>/dev/null || continue
-    printf '%s\t%s' "$h" "$r"; return 0
-  done <<BFB_EVENTS
-$(printf '%s\n' "$l" | awk -F'|' -v want="$4" -v ev="$5" -v fld="$6" -v m="${7:-}" "$_LINE_FIELDS_AWK"'
-    BEGIN { wb = want; sub(/.*\//, "", wb) }
-    ev != "verdict" || ((m == "" ? line_kv("row") == "regression" : line_kv(m) != "") && line_kv("result") == "red") {
-      s = line_kv("suite"); b = s; sub(/.*\//, "", b); if ((s == want || b == want || s == wb) && line_kv(fld) != "") h[++n] = line_kv(fld) "\t" line_kv("row") }
-    END { for (i = n; i; i--) if (!d[h[i]]++) print h[i] }')
-BFB_EVENTS
-  return 1
-}
-
-# born_red_log <plan> <repo> -> BFB_LOG, the docs-relative path of the newest `regression-run-*.log` in the plan's
-# record whose header reads a clean head on the working branch and whose last line is a non-zero `rc=`; rc 1 and
-# BFB_LOG empty when none stands. Its ends are read by `_proof_floor_ends`.
-born_red_log() {
-  local plan="$1" repo="$2" rec dir bh f ends hdr last sha
-  BFB_LOG=""
-  rec="$(proof_debt_record "$plan" "$repo" 2>/dev/null)" || return 1
-  dir="$(dirname "$rec")"; [ -d "$dir" ] || return 1
-  bh="$(proof_branch_head "$plan" "$repo")" || return 1
-  while IFS= read -r f; do
-    [ -f "$f" ] || continue
-    ends="$(_proof_floor_ends "$f")"; hdr="${ends%%$'\n'*}"; last="${ends#*$'\n'}"
-    case "$hdr" in *\ 0) ;; *) continue ;; esac
-    case "$last" in rc=0|rc=) continue ;; rc=[0-9]*) ;; *) continue ;; esac
-    sha="${hdr%% *}"
-    git -C "$repo" merge-base --is-ancestor "$sha" "$bh" 2>/dev/null || continue
-    BFB_LOG="record/$(basename "$dir")/${f##*/}"; return 0
-  done <<BFB_LOGS
-$(ls -t "$dir"/regression-run-*.log 2>/dev/null)
-BFB_LOGS
   return 1
 }
 
@@ -1091,15 +1036,11 @@ EOF
       [ -z "$TA_BORN" ] || TA_CELL_TASK="$TA_CELL_TASK · born: ${TA_BORN%% *}"
     fi
     # A floor-born marker is admitted only with a recorded red behind it (`born_floor_backing`), and names it:
-    # ` of=regression`, ` of=standing@<12-hex>` or ` of=run@<12-hex>`.
+    # ` of=regression` or ` of=break@<12-hex>`.
     TA_BORN_OF=""
     if [ -n "$TA_BORN_SUITE" ]; then
-      if ! born_floor_backing "$TA_PLAN" "$REPO_REAL" "$TA_BORN_SUITE"; then
-        if born_red_log "$TA_PLAN" "$REPO_REAL"; then
-          die "task-add refused — born: regression $TA_BORN_SUITE names no red the machine recorded${BFB_UNITS:+; the breaks on record name $BFB_UNITS}; proof-add the red run's log first: bash ${HOOK_DIR}/session-poker.sh proof-add regression $BFB_LOG; $TA_ID stands in the plan unborn, the person's to remove."
-        else
-          die "task-add refused — born: regression $TA_BORN_SUITE names no red the machine recorded${BFB_UNITS:+; the breaks on record name $BFB_UNITS}; it is admitted when the plan's regression proof owes $TA_BORN_SUITE (it owes ${BFB_OWED:-nothing}; proof-add regression, from a whole run that left it red) or when the landing record holds a standing event or a red verdict for $TA_BORN_SUITE at a commit on ${BFB_BRANCH:-the working branch}; $TA_ID stands in the plan unborn, the person's to remove."
-        fi
+      if ! born_floor_backing "$TA_PLAN" "$TA_BORN_SUITE"; then
+        die "task-add refused — born: regression $TA_BORN_SUITE names no red the machine recorded${BFB_UNITS:+; the breaks on record name $BFB_UNITS}; it is admitted when a break the follower named holds $TA_BORN_SUITE, or when the plan's regression proof owes it (it owes ${BFB_OWED:-nothing}; bash ${HOOK_DIR}/session-poker.sh proof-add regression <log>, of a whole run made by hand that left it red); $TA_ID stands in the plan unborn, the person's to remove."
         exit 1
       fi
       TA_BORN_OF="$BFB_OF"; TA_CELL_TASK="$TA_CELL_TASK · born: regression"
