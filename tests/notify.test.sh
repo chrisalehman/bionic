@@ -715,12 +715,13 @@ section "§SETTLED-SEND: just before a send, an ask already settled is closed an
 # Open and unsent: an approval already on the log, a decision ruled in the ledger, the budget of a landed task, and
 # the Step 1 card's ask, which still waits on the person.
 export CLAUDE_CONFIG_DIR="$NS_CFG"; channel_on "$NS_CFG"
-RSS="$(st_world settled-send 'run/v1|ev=approval|key=deploy-web|by=fixture|said=yes|at=2026-10-04T12:00:00Z' \
+RSS="$(st_world settled-send \
   'run/v1|ev=decision|entry=Δ0|d=D1|verb=put|by=orchestrator|title=which way|options=2|at=2026-10-04T12:01:00Z' \
   'run/v1|ev=decision|entry=Δ1|d=D1|verb=ruled|said=1|by=fixture|title=which way|at=2026-10-04T12:02:00Z' \
   'run/v1|ev=published|row=T2|at=2026-10-04T12:03:00Z')"
 nt_owed "$RSS" owed_open approve:step1 "approval: Step 1" "Do you approve these requirements?" >/dev/null
 nt_owed "$RSS" owed_open approve:deploy-web "approval: deploy-web" "deploy-web waits" >/dev/null
+st_log "$RSS" 'run/v1|ev=approval|key=deploy-web|by=fixture|said=yes|at=2026-10-04T12:00:00Z'
 nt_owed "$RSS" owed_open decide:D1 "D1 · which way" "reply to D1" >/dev/null
 nt_owed "$RSS" owed_open --answers - budget:tests "budget: tests of T2" "past its rule" >/dev/null
 expect_eq "SS-0 precondition: four asks open and unsent" "approve:deploy-web,approve:step1,budget:tests,decide:D1" \
@@ -751,6 +752,18 @@ nt_owed "$RSS" owed_open decide:D1 "D1" "reply" >/dev/null
 expect_eq "SS-5 a held reading says user, yet the sender closes D1 unsent" "user|2|state=closed|by=ruled D1" \
   "$(nt_owed "$RSS" eval '_owed_at; OWED_DECISIONS_OF="$_OWED_P" OWED_DECISIONS=$'"'D1\t1\topen'"'
     ask_waits_on decide:D1; owed_resend $'"'decide:D1\tT9\tD1\t-\tuser\t-'"'')|$(nt_calls)|$(st_by "$RSS" decide:D1)"
+# A question put again is a new round: the approval that answered the round before it stands, and answers nothing here.
+nt_owed "$RSS" owed_open approve:later "approval: later" "later again" >/dev/null
+nt_owed "$RSS" owed_settle; nt_owed "$RSS" owed_send
+expect_eq "SS-6 a name approved in its first round and asked again waits on the person and is sent" "user|3|state=open" \
+  "$(nt_owed "$RSS" ask_waits_on approve:later)|$(nt_calls)|$(st_by "$RSS" approve:later | cut -d'|' -f1)"
+RSZ="$(nt_run settled-step0)"; SZ_P="$(nt_plan "$RSZ")"
+sz_put() { nt_card_at "$RSZ" 0 step0; nt_pass "$RSZ"; SZ="$SZ|$NT_RC $(nt_calls) $(st_by "$RSZ" approve:step0 | cut -d'|' -f1)"; }
+sz_ok() { poke "$RSZ" approve step0; SZ="$SZ|$RC $(st_by "$RSZ" approve:step0)"; }
+: > "$NT_CALLS"; SZ=; sz_put; sz_ok
+sed 's/writers=8/writers=6/' "$SZ_P" > "$SZ_P.n" && mv "$SZ_P.n" "$SZ_P"; sz_put; sz_ok
+expect_eq "SS-7 Step 0 put again after its configuration changed is sent and stays open until it is approved again" \
+  "|0 1 state=open|0 state=closed|by=approve step0|0 2 state=open|0 state=closed|by=approve step0" "$SZ"
 
 section "§QUIET: progress never sends — a landing, a dispatch, a quiet tick (AC-2.4)"
 RQ="$(nt_world nt-quiet)"
