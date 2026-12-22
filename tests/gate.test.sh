@@ -1512,13 +1512,12 @@ gq_set share 80; gq_set reserve 0
 # gq -> 0 no request running or waiting, 1 one is, 2 the lock or the store could not be had
 gq() { ( . "$GATE_LIB" 2>/dev/null; l="$(gate_list)" || { printf 2; exit; }; case "$l" in *" waiting "*|*" admitted "*) printf 1 ;; *) printf 0 ;; esac ); }
 
-# frozen_lock [old] — the store's lock held by a stopped sleep with its pid and start, a holder alive that never moves;
-# `old` dates the lock 2020, past the one-minute bound on any hold.
-fz_stopped() { [ "$(ps -o stat= -p "$1" | tr -d ' ' | cut -c1)" = T ]; }   # <pid> — the system has marked it stopped
+# frozen_lock [old] — the store's lock held by a sleep with its pid and start, a holder alive that never touches it;
+# `old` dates the lock 2020, past the one-minute bound on any hold. It is not sent a stop: the system loses one that
+# lands between a process's fork and its exec.
 frozen_lock() {
   local p
-  sleep 300 & p=$!; kill -STOP "$p"; BG="$BG $(own_pid "$p")"; FZ="$p"
-  wait_for 20 fz_stopped "$p"
+  sleep 300 & p=$!; BG="$BG $(own_pid "$p")"; FZ="$p"
   mkdir -p "$BIONIC_GATE_DIR/lock"
   printf '%s\n' "$(_slots_since "$p")" > "$BIONIC_GATE_DIR/lock/since"
   printf '%s\n' "$p" > "$BIONIC_GATE_DIR/lock/pid"
@@ -1526,15 +1525,17 @@ frozen_lock() {
 }
 lk_state() { ( . "$GATE_LIB" 2>/dev/null; _slots_state "$BIONIC_GATE_DIR/lock" ); }
 lk_pid() { cat "$BIONIC_GATE_DIR/lock/pid" 2>/dev/null; }
+# lk_tries <name> <n> — <name>.tries holds <n> lines or more; one not written yet holds none
+lk_tries() { local c; c="$(grep -c . "$D/$1.tries" 2>/dev/null)"; [ "${c:-0}" -ge "$2" ]; }
 
 section "§FROZEN-HOLDER — a lock held by a live process that does not move is taken over after its bound, and the waiters go on"
-# fails-when: a live holder is never taken over, so a stopped holder past one minute answers every waiter 2 (FH.2) and
+# fails-when: a live holder is never taken over, so a frozen holder past one minute answers every waiter 2 (FH.2) and
 # an ask is never decided (FH.3); or one is taken over at once, so a lock held under the bound is lost (FH.1).
 fresh frozen; world_machine 8 8192 30 1.0; world_cost k 30
 frozen_lock
-expect_eq "FH.0 the fixture: the planted lock's holder lives, stopped, and the lock reads live (state|ps stat)" \
-  "live|T" "$(lk_state)|$(ps -o stat= -p "$FZ" | tr -d ' ' | cut -c1)"
-expect_eq "FH.1 a lock under the bound, its holder stopped, is kept: the waiter's bound ends first (quiet rc|lock's pid)" \
+expect_eq "FH.0 the fixture: the planted lock's holder lives, and the lock reads live (state|holder lives)" \
+  "live|yes" "$(lk_state)|$(kill -0 "$FZ" 2>/dev/null && echo yes)"
+expect_eq "FH.1 a lock under the bound, its holder alive, is kept: the waiter's bound ends first (quiet rc|lock's pid)" \
   "2|$FZ" "$(BIONIC_GATE_LOCK_TRIES=5 gq 2>/dev/null)|$(lk_pid)"
 touch -t 202001010000 "$BIONIC_GATE_DIR/lock"
 expect_eq "FH.2 the same lock past the bound is taken over: the waiter is answered, the lock given back, its holder untouched (quiet rc|lock|holder lives)" \
@@ -1551,17 +1552,17 @@ fresh end-held; world_machine 8 8192 30 1.0; world_cost k 30
 plant 1 work k "$$"; printf 'admitted=1000\npromise=1:1:1\n' >> "$BIONIC_GATE_DIR/requests/1"
 EH_B="$(gq)"
 frozen_lock
-# The ender counts its lock calls in end.rc.calls.
-BIONIC_GATE_LOCK_TRIES=2 bash -c '. "$1"; c="$2.calls"; eval "_c_lock() $(declare -f _gate_lock | sed 1d)"
+# The ender counts its lock calls in end.tries.
+BIONIC_GATE_LOCK_TRIES=2 bash -c '. "$1"; c="${2%.rc}.tries"; eval "_c_lock() $(declare -f _gate_lock | sed 1d)"
   _gate_lock() { echo lock >> "$c"; _c_lock; }
   gate_end 1 0 2> "$2.err"; echo "$?" > "$2.t"; mv "$2.t" "$2"' _ "$GATE_LIB" "$D/end.rc" &
 BG="$BG $(own_pid $!)"
-eh_calls() { [ "$(grep -c . "$D/end.rc.calls" 2>/dev/null)" -ge 8 ] || has end.rc; }
+eh_calls() { lk_tries end 8 || has end.rc; }
 wait_for 20 eh_calls
 expect_eq "EH.0 the fixture: an admitted request reads busy, and its end asked behind a frozen lock under the bound (quiet rc|lock's pid)" \
   "1|$FZ" "$EH_B|$(lk_pid)"
 expect_eq "EH.1 past six of the ender's lock calls, the end has not given up: still asking (eight calls or more|given up)" \
-  "yes|no" "$([ "$(grep -c . "$D/end.rc.calls" 2>/dev/null)" -ge 8 ] && echo yes || echo no)|$(has end.rc && echo yes || echo no)"
+  "yes|no" "$(lk_tries end 8 && echo yes || echo no)|$(has end.rc && echo yes || echo no)"
 touch -t 202001010000 "$BIONIC_GATE_DIR/lock"
 wait_for 20 has end.rc
 expect_eq "EH.2 the lock past its bound, the end has it: rc 0, ended recorded, and the queue reads quiet (rc|ended|quiet rc)" \
@@ -1587,12 +1588,11 @@ echo "$LF_N" >> "$LF_D/order"
 i=0; while [ "$i" -lt 1200 ]; do i=$((i + 1)); command sleep 0.05; done
 LFC
 lf_start() { bash "$WORLD_ROOT/lf-caller.sh" "$D" "$1" "$2" >/dev/null 2>&1 & LF_PID=$!; BG="$BG $(own_pid "$LF_PID")"; }
-lf_tries() { local c; c="$(grep -c . "$D/$1.tries" 2>/dev/null)"; [ "${c:-0}" -ge "$2" ]; }
 lf_more() { [ "$(grep -c . "$D/order" 2>/dev/null)" -gt "$1" ]; }
 LF_B=6 LF_T=0 LF_P='' LF_C=0 LF_WON=''
 lf_start s0 wait; wait_for 20 has order
 for j in 1 2 3 4 5 6 7 8; do
-  lf_start "w$j" wait; LF_W="$LF_PID"; wait_for 20 lf_tries "w$j" 6; p=0
+  lf_start "w$j" wait; LF_W="$LF_PID"; wait_for 20 lk_tries "w$j" 6; p=0
   while [ "$LF_T" -le "$LF_B" ]; do
     LF_C=$((LF_C + 1)); n="$(grep -c . "$D/order")"; lf_start "c$LF_C" fresh; wait_for 20 lf_more "$n"
     [ "$(tail -n 1 "$D/order")" != "w$j" ] || { kill_tree "$LF_PID"; LF_WON="$LF_WON w$j"; break; }
