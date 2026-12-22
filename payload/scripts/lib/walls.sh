@@ -743,22 +743,34 @@ placeholder_cell() {  # $1 = a cell's text -> the text, or empty when it means "
 matrix_auditor_required() {
   case "$(rigor_level "$RIGOR")" in
     single) return 1 ;;
-    *)      return 0 ;;  # double, and anything unrecognized
+    *)      return 0 ;;
   esac
 }
 
+# _matrix_heads <plan> <head> -> the evidence reviews' heads to walk: one whose lines precede <head>'s newest review
+# with no verdict decides no cell and is left out.
+_matrix_heads() {
+  local f
+  f="$(reader_facts "$1")" || return
+  awk -F'|' -v h="$2" "$_READER_AWK"'
+    ev() != "proof" { next }
+    line_kv("kind") == "review" && line_kv("question") == "evidence" && (x = line_kv("head")) != "" {
+      if (!(x in at)) ord[++n] = x; at[x] = NR; r[x, line_kv("evidence")] = NR }
+    line_kv("kind") == "verdict" { x = line_kv("head"); said[x, line_kv("evidence")] = 1; vat[x] = NR }
+    END { for (k in r) if (index(k, h SUBSEP) == 1 && !(k in said) && r[k] > s) s = r[k]
+      for (i = 1; i <= n; i++) { x = ord[i]; if (x == h || at[x] > s || vat[x] > s) print x } }' <<< "$f"
+}
+
 # matrix_load <plan> [head] -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when
-# the facts cannot be read. With a head, the evidence reviews read are those covering it (facts_cover).
+# the facts are unread. With a head, only evidence reviews covering it count (facts_cover).
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 matrix_load() {  # <plan> [head]
   [ -z "${BIONIC_COUNT:-}" ] || printf 'matrix matrix_load\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   local rc=0 rp h="${2:-}" rv x hs=""
   rp="$(proof_run_plan "$1")"
   if [ -n "$h" ]; then
-    rv="$(_proof_ask "$rp" reader_q_reviews "$rp")" || return 2
-    for x in $(printf '%s\n' "$rv" | awk -F'|' '{ e = ""; q = ""; x = ""
-        for (i = 2; i <= NF; i++) { if ($i ~ /^ev=/) e = substr($i, 4); if ($i ~ /^question=/) q = substr($i, 10); if ($i ~ /^head=/) x = substr($i, 6) }
-        if (e == "proof" && q == "evidence" && x != "" && !(x in s)) { s[x] = 1; print x } }'); do
+    rv="$(_proof_ask "$rp" _matrix_heads "$rp" "$h")" || return 2
+    for x in $rv; do
       [ "$x" = "$h" ] || facts_cover "$rp" "$x" "$h" >/dev/null 2>&1 && hs="${hs:+$hs }$x"
     done
   fi
@@ -766,7 +778,7 @@ matrix_load() {  # <plan> [head]
   case "$rc" in 0) ;; 1) MATRIX_CELLS="" ;; *) return 2 ;; esac
   MATRIX_TASKS="$(plan_read_criterion_task "$1" 2>/dev/null)" || MATRIX_TASKS=""
   MATRIX_TASKS_OF="$1"
-  #   The rows of units_rows are held too, so the owing step is not folded once a criterion.
+  # Held too, so the owing step is not folded once a criterion.
   MATRIX_UROWS_OF="$1"; MATRIX_UROWS_RC=0
   MATRIX_UROWS="$(units_rows "$1" 2>/dev/null)" || MATRIX_UROWS_RC=1
   MATRIX_OWING=""; MATRIX_OWING_OF=""

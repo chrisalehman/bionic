@@ -746,6 +746,11 @@ nt_owed "$RSS" owed_resend "$(printf 'approve:later\tT9\tlater\t-\tuser\t-\nappr
 expect_eq "SS-4 AC-2.3 a repeat sends the ask that still waits and closes the one settled since its list was read" \
   "2|fresh waits|state=closed|by=approved later" \
   "$(nt_calls)|$(nt_last | sed -n 's/.*|body=\(fresh waits\).*/\1/p')|$(st_by "$RSS" approve:later)"
+# A held reading of the decisions answers its own loop, never a send.
+nt_owed "$RSS" owed_open decide:D1 "D1" "reply" >/dev/null
+expect_eq "SS-5 a held reading says user, yet the sender closes D1 unsent" "user|2|state=closed|by=ruled D1" \
+  "$(nt_owed "$RSS" eval '_owed_at; OWED_DECISIONS_OF="$_OWED_P" OWED_DECISIONS=$'"'D1\t1\topen'"'
+    ask_waits_on decide:D1; owed_resend $'"'decide:D1\tT9\tD1\t-\tuser\t-'"'')|$(nt_calls)|$(st_by "$RSS" decide:D1)"
 
 section "§QUIET: progress never sends — a landing, a dispatch, a quiet tick (AC-2.4)"
 RQ="$(nt_world nt-quiet)"
