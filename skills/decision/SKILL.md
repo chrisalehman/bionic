@@ -212,7 +212,7 @@ The last line names the option numbers, then the forms still available, then, wh
 
 With no form left it carries the options and the dig-in: ``Reply 1 or 2 · to see the change: `git show 3225216af` ``. A decision about no specific thing carries the options alone: `Reply 1 or 2`. Nothing follows the line, the dig-in included.
 
-The person's choice rides the command; no program reads their message. You read it and name it as an argument: `decisions rule D<n> --option <k>` rules option `k`, `approve D<n> --option <k>` rules it and approves it, `approve <name>` records an approval and `approve <name> --undo` takes it back, and `waive` and `approve raise` carry their reasons and amounts. A `yes` to a proposal is the option it proposed, which you name; `D3: 2` is option 2 of D3. A question from the person is not an answer.
+The person's choice rides the command; no program reads their message. You read it and name it as an argument: `decisions rule D<n> --option <k>` rules option `k` and approves it, as `approve D<n> --option <k>` does, `approve <name>` records an approval and `approve <name> --undo` takes it back, and `waive` and `approve raise` carry their reasons and amounts. A `yes` to a proposal is the option it proposed, which you name; `D3: 2` is option 2 of D3. A question from the person is not an answer.
 
 A reply that names a form gets that form directly, with no form in between. The decision then ends on a fresh reply line.
 

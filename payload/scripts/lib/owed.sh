@@ -382,6 +382,8 @@ owed_closer_kinds() {
 
 owed_never_covered() {
   local l
+  # An early yes names no option, and a decision is answered on one.
+  case "$1" in approve:D[1-9]*) case "${1#approve:D}" in *[!0-9]*) ;; *) echo "a decision, which is answered on an option"; return 0 ;; esac ;; esac
   bionic_need acts.sh acts_never_covered && l="$(acts_never_covered 2>/dev/null)" && [ -n "$l" ] \
     || { echo "the table of acts, unread"; return 0; }
   _owed_words "$l" "$1"
@@ -540,7 +542,12 @@ _owed_settled() {
       done <<< "$r" ;;
     approve:*)
       bionic_need proof.sh proof_approved || return 1
-      if proof_approved "$plan" "${key#approve:}"; then e="approved ${key#approve:}"
+      if proof_approved "$plan" "${key#approve:}"; then
+        # An approval logged before the round opened answered an earlier question, so it does not settle this one.
+        r="$(reader_log "$plan")" && reader_kinds "$r" ask,approval -v k="$key" '
+          line_kv("ev") == "approval" { if (("approve:" line_kv("key")) == k) a = 1; next }
+          line_kv("key") == k && !((r = line_kv("round")) in s) { s[r]; a = 0 }
+          END { exit !a }' && e="approved ${key#approve:}"
       else ids="$(owed_waiting "$plan" 2>/dev/null | awk -F'\t' -v k="${key#approve:}" '$1 == k { print $2 }')"; fi ;;
     budget:*) ids="$(owed_budget_row "$key" "$plan" "${3:-}")" ;;
     finding:*)
@@ -580,9 +587,20 @@ OWED_ROUNDS_AWK='
   $2 == "put" { r[d]++; st[d] = "open"; next }
   { if (st[d] != "open") r[d]++; st[d] = ($2 == "withdrawn") ? "withdrawn" : "ruled" }
   END { for (i = 1; i <= n; i++) printf "%s\t%d\t%s\n", o[i], r[o[i]], st[o[i]] }'
-owed_decisions() {  # <plan> -> its run's decisions' rounds
+owed_decisions() {  # <plan> -> its run's decisions' rounds, by whose answer each still waits
   bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { print line_kv("d") "\t" line_kv("verb") }' 2>/dev/null \
-    | awk -F'\t' "$OWED_ROUNDS_AWK"
+    | awk -F'\t' "$OWED_ROUNDS_AWK" | owed_unanswered "$1"
+}
+# owed_unanswered <plan> -> stdin's rounds, a decision reading open while an open row waits on its approval and none
+# stands: the approval is the person's, so a ruling that did not write it, the orchestrator's own, leaves theirs owed.
+owed_unanswered() {
+  local d w=" "
+  if /usr/bin/grep -q 'approval:D[0-9]' "${1:-}" 2>/dev/null && bionic_need units.sh units_approval_names && bionic_need proof.sh proof_approved; then
+    for d in $(units_approval_names "$1" 2>/dev/null); do
+      case "$d" in D[1-9]*) proof_approved "$1" "$d" || w="$w$d " ;; esac
+    done
+  fi
+  awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
 }
 
 # owed_decisions_read <plan> -> OWED_DECISIONS, `owed_decisions` of <plan>, and OWED_DECISIONS_OF, <plan>: the test of

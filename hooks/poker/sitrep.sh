@@ -165,12 +165,15 @@ sitrep_put_holds() {
     END { for (i = 1; i <= n; i++) if (h[o[i]] != "") printf "%s\t%s\n", o[i], h[o[i]] }'
 }
 
+# decisions_state <plan> <ledger> -> the rounds, a ruled decision whose approval a row still waits on reading open
+# (lib/owed.sh `owed_unanswered`): what the person owes, where `decisions_rounds` is what the ledger holds.
+decisions_state() { decisions_rounds "$2" | owed_unanswered "$1"; }
+
 # pages_open <plan> <ledger> -> `D<TAB>D<n><TAB><title><TAB><wait line><TAB><put clock>` per open decision, the one
 #   reader the sheet and the recap share: the newest put's title, wait line and `h:mm AM|PM`, each empty when none.
-#   <plan> is not read.
 pages_open() {
   local led="$2" open
-  open="$(decisions_rounds "$led" | awk -F'\t' '$3 == "open" { printf "%s ", $1 }')"
+  open="$(decisions_state "$1" "$led" | awk -F'\t' '$3 == "open" { printf "%s ", $1 }')"
   [ -n "$open" ] || return 0
   decisions_list "$led" times | awk -F'\t' -v open="$open" '
     $2 == "put" { t[$1] = $7; w[$1] = $6; k[$1] = ($4 == "" ? "" : $4 " " $5) }
@@ -1141,8 +1144,8 @@ sitrep_asks() {
   owed="$( { owed_list_plan "$plan" "$root" 2>/dev/null || :; } )"
   gk="$(printf '%s\n' "$goals" | awk -F'\t' '$1 == "reached" { print $2 }' | while IFS= read -r gt; do printf 'decide:goal:%s ' "$(plan_goal_slug "$gt")"; done)"
   led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
-  # ruled or withdrawn in the ledger is closed, whether or not its ask is settled yet
-  gk="$gk$(decisions_rounds "$led" | awk -F'\t' '$3 != "open" { printf "decide:%s ", $1 }')"
+  # answered in the ledger is closed, whether or not its ask is settled yet
+  gk="$gk$(decisions_state "$plan" "$led" | awk -F'\t' '$3 != "open" { printf "decide:%s ", $1 }')"
   [ -z "$gk" ] || owed="$(printf '%s\n' "$owed" | awk -F'\t' -v ks="$gk" 'BEGIN { n = split(ks, a, " "); for (i = 1; i <= n; i++) drop[a[i]] = 1 } !($1 in drop)')"
   pages="$(pages_open "$plan" "$led")"
   owed="$(printf '%s\n' "$owed" | pages_owed "$pages")"
@@ -2086,8 +2089,8 @@ sitrep_tick_line() {
     case "$LR_TEXT" in *$'\n'*) printf '%s\n' "${LR_TEXT#*$'\n'}" ;; esac
     exit 0
   }
-  # decisions_settle <plan> <ledger> -> 0, silent: closes on the register the ask of each decision its rounds read
-  # ruled or withdrawn, before every `decisions` read or put.
+  # decisions_settle <plan> <ledger> -> 0, silent: closes on the register the ask of each decision `decisions_state`
+  # reads answered, before every `decisions` read or put.
   decisions_settle() {
     local d st open
     declare -F owed_close >/dev/null 2>&1 || return 0
@@ -2095,7 +2098,7 @@ sitrep_tick_line() {
     # one register read, and a close only where the ask still stands open
     open="$(OWED_ROOT="$REPO_REAL" OWED_PLAN="$1" owed_rounds 'decide:.+' 2>/dev/null | awk -F'\t' '$3 == "open" { printf " %s ", $1 }')"
     [ -n "$open" ] || return 0
-    decisions_rounds "$2" | while IFS='	' read -r d _ st; do
+    decisions_state "$1" "$2" | while IFS='	' read -r d _ st; do
       [ "$st" != open ] || continue
       case "$open" in *" decide:$d "*) OWED_ROOT="$REPO_REAL" OWED_PLAN="$1" owed_close "decide:$d" "$st" >/dev/null 2>&1 ;; esac
     done
@@ -2167,6 +2170,9 @@ sitrep_tick_line() {
       exit 1
     fi
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
+    # A put asks anew, so the approval the last answer wrote goes first: no task starts on it while the question is open.
+    ! proof_approved "$plan" "$d" || proof_approval_cancel "$plan" "$d" by=orchestrator \
+      || poker_unwritten "the cancel of $d's approval in the run's log of $plan" "decisions with the same arguments" 1
     decisions_append "$plan" "d=$d" verb=put by=orchestrator "title=$title" ${wait:+"wait=$wait"} ${holds:+"holds=$holds"} ${g:+"grants=$g"} "options=$opts" ${rec:+"rec=$rec"} || exit 1
     if declare -F owed_open >/dev/null 2>&1; then
       OWED_ROOT="$REPO_REAL" OWED_PLAN="$plan" owed_open --answers "$ans" ${rec:+--proposes} "decide:$d" "reply to $d" "$d · $title: $wait" "$(printf '%s\n%s\n' "$title" "$opts" | cksum)" >/dev/null 2>&1 || :
@@ -2182,10 +2188,12 @@ sitrep_tick_line() {
 
   # THE RULING (`decisions rule`): one ruled round titled as the newest put, the register settled (`decide:D<n>`), a
   # double quote made single. With nothing after it <reply> is the person's option, one its ask states; `own` is a call
-  # (lib/roster.sh `ruling_call`) and grants nothing. The person's option grants the put's approval, the put's text its
-  # `grant=`, never theirs. 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
+  # (lib/roster.sh `ruling_call`) and grants nothing. The person's option writes the approval of <D<n>> a task may wait
+  # on, here alone, for `decisions rule` and `approve` both, and grants the put's approval, the put's text its `grant=`,
+  # never theirs. A ruled decision whose ask still states the option is the person's to rule yet: the orchestrator's own
+  # ruling did not answer it. 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
   decisions_rule() {  # <plan> <root> <D<n>> <option> | <rule> own <k=v>…
-    local plan="$1" root="$2" d="$3" reply="${4:-}" led who=orchestrator title st sq g="" gn opt=""
+    local plan="$1" root="$2" d="$3" reply="${4:-}" led who=orchestrator title st sq g="" gn opt="" asks="" head
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
@@ -2193,16 +2201,17 @@ sitrep_tick_line() {
     fi
     led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
     st="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $3 }')"
-    case "$st" in
-      ruled|withdrawn)
+    [ "${5:-}" = own ] || case $'\n'"$(owed_answers_of "decide:$d" "$plan" "$root" 2>/dev/null)"$'\n' in
+      *$'\n'"$reply"$'\n'*|*$'\n'"$d: $reply"$'\n'*) asks=yes ;; esac
+    case "$asks:$st" in
+      :ruled|:withdrawn)
         die "REFUSED — $d is already $st: $(decisions_list "$led" | awk -F' · ' -v d="$d" '$1 == d { l = $0 } END { print l }'); put it again to open a new round; nothing is written."
         return 3 ;;
     esac
-    case "${5:-}" in
-      own) reply="$(ruling_clean "$reply")" ;;
-      *) case $'\n'"$(owed_answers_of "decide:$d" "$plan" "$root" 2>/dev/null)"$'\n' in *$'\n'"$reply"$'\n'*|*$'\n'"$d: $reply"$'\n'*) ;; *)
-           die "REFUSED — $d's ask states no option $(clean "$reply"); nothing is written. Fix: rule it on one of its options: session-poker.sh decisions rule $d --option <k>"; return 1 ;; esac ;;
-    esac
+    if [ "${5:-}" = own ]; then reply="$(ruling_clean "$reply")"
+    elif [ -z "$asks" ]; then
+      die "REFUSED — $d's ask states no option $(clean "$reply"); nothing is written. Fix: rule it on one of its options: session-poker.sh decisions rule $d --option <k>"; return 1
+    fi
     sq="'"; reply="${reply//\"/$sq}"; reply="$(log_text "$reply")"
     if [ "${5:-}" != own ]; then
       person_name "$root" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
@@ -2228,6 +2237,12 @@ sitrep_tick_line() {
       return 1
     done <<< "$g"
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
+    if [ "${5:-}" != own ]; then
+      head="$(proof_branch_head "$plan" "$root" 2>/dev/null)" || head=""; case "$head" in *[!0-9a-f]*) head="" ;; esac
+      proof_approval_event "$plan" "$d" "by=$who" ${head:+"head=$head"} "said=$reply" || {
+        die "REFUSED — $d is ruled; its approval is not written. Fix: make the record directory beside the plan writable, then: session-poker.sh approve $d --option ${opt:-<k>}"
+        return 1; }
+    fi
     decisions_grant "$plan" "$root" "$d" "$who" "$reply" "$g" || return 1
     REPO_REAL="$root" decisions_settle "$plan" "$led"
     if [ "${5:-}" = own ]; then printf 'ruled: %s · "%s" · %s\n' "$d" "$reply" "${title:-(untitled)}"

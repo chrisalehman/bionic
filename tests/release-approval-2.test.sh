@@ -6,6 +6,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/notify-channel.sh"
 . "$(dirname "$0")/release-approval.prelude.sh"
 
 fc_dec() { fc_table | /usr/bin/grep -F "|key=approve:$1|" | sed -n 's/^release-approval\/v1|dec=\([0-9]*\)|.*/\1/p'; }  # <name> -> its decision's number
@@ -467,6 +468,24 @@ expect_eq "TASK-9 the release approved again at the fix's head (exit 0) and its 
   "0|1|0|facts: every fact the run owes holds at $FC_TF" "$FC_TR|$(ck_ans)|$(fc_close)"
 fc_reset
 fc_unpage "$FC_REC/adversarial-fail.md"
+
+section "§AGAIN: a release and a merge asked again at a later head are sent and stay open while the older approvals stand, and are then approved there"
+# fails-when: an approval given at an earlier head answers the question put again, so a tick closes it unsent and approve merge finds no ask.
+channel_on "$FC_CFG"; mkdir "$TMPROOT/an"; printf '#!/bin/bash\necho >> "%s"\n' "$TMPROOT/an/sent" > "$TMPROOT/an/curl"; chmod +x "$TMPROOT/an/curl"
+git -C "$RFC" reset -q --hard "$FC_F6"
+fc_plan "$(fc_floor "$FC_F6")
+$(fc_reads "$FC_F6")
+$(printf "run/v1|ev=approval|key=%s|by=f|head=$FC_R|said=y|at=2026-10-12T14:00:00Z\n" release merge)
+run/v1|ev=published|part=pr|url=https://h/1|branch=wave/01-fixture|commit=$FC_F6|base=main|by=publish|at=2026-10-12T14:01:00Z"
+fc_page; AN_K='^approve:'
+an_open() { fc_owed | /usr/bin/grep "$AN_K" | sort | paste -sd' ' -; }
+an_at() { for k in release merge; do fc_appr "$k" | gc "|head=$FC_F6|"; done | paste -sd' ' -; }
+expect_eq "AGAIN-0 precondition: the page at the fix's head puts both again, neither approved there" "0|approve:merge approve:release|0 0" "$FC_RC|$(an_open)|$(an_at)"
+PATH="$TMPROOT/an:$PATH" poke "$RFC" tick; PATH="$TMPROOT/an:$PATH" poke "$RFC" tick --watch
+expect_eq "AGAIN-1 a tick and a watcher's pass leave both open, each sent once" "approve:merge approve:release|2" "$(an_open)|$(gc '' "$TMPROOT/an/sent")"
+fc_ap merge; AN_R="$RC"; fc_release
+expect_eq "AGAIN-2 approve merge and release each approve at the new head and close their ask" "0|0|1 1|" "$AN_R|$RC|$(an_at)|$(an_open)"
+channel_off "$FC_CFG"; fc_reset; fc_unpage
 
 section "§AGREE: the page owes the gate's settles, and current 8 --check advances exactly when none is owed"
 # fails-when: a waived row reads as awaiting, or the page works the rows out beside the gate's answer.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §TYPED-ANSWER, §BRIEF-PINS,
-# §AMEND-NARROW, §REVIEW-FILES, §RED-ROUTE. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
+# §AMEND-NARROW, §REVIEW-FILES, §RED-ROUTE, §RULED. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
 
 set -uo pipefail
 
@@ -992,6 +992,68 @@ poke "$R59W" start T3; SW_S="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'sess
 s60_tick; SW_T="$(printf '%s\n' "$OUT" | sed -n 's/.*WAIT T3 — //p')"
 expect_nonempty "SW-0 the tick's wait line is read" "$SW_T"
 expect_eq "SW-1 start (exit 1) says the tick's wait and names start" "1|1|$SW_T" "$SW_S"
+
+section "§RULED: a decision the person ruled frees the task that waits on its approval, by either command; one they have not is asked once and said, whoever else ruled it"
+# fails-when: the ruling writes no approval, so start refuses the task (RU-1); each pass of the watch opens the answered
+# question again (RU-2); an own ruling frees the task, closes the person's question or hides it from the status (RU-3 to
+# RU-5); the person cannot answer over an own ruling by both commands (RU-6); a decision put again leaves its approval
+# standing (RU-7); a ruling with no approval beside it is asked at each pass, or said by nobody (RU-9); an early yes is taken for a decision, which it never answers (RU-8).
+ru_row() { printf '| %s | 4 | build | %s. It builds. | implementor | approval:%s | 30 | REQ-x | lib/%s.sh | pending | — |\n' "$1" "the build $1" "$2" "$1"; }
+ru_world() {  # <repo name> -> RU, RU_P, RU_L: T1 waits on D1 and T2 on D2, each put with two options
+  RU="$(make_repo "$1")"; git -C "$RU" commit -q --allow-empty -m i; git -C "$RU" checkout -q -b wave/01-fixture; new_roster "$RU"
+  RU_P="$(s47_plan "$RU" 8 "$(ru_row T1 D1)" "$(ru_row T2 D2)")"; RU_L="$(run_log "$RU_P")"
+  sed 's|^governing-skill: .*|&\nworking-branch: wave/01-fixture|' "$RU_P" > "$RU_P.t"; mv "$RU_P.t" "$RU_P"; seal_fixture "$RU_P" "$RU_L"
+  printf '\n## %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' T1 T2 >> "$RU_P"; seal_fixture "$RU_P" "$RU_L"
+  bound_marker "$RU" "$SID" "$RU_P" >/dev/null 2>&1
+  poke "$RU" decisions put D1 'the word it says' T1 --options 2; poke "$RU" decisions put D2 'the colour it has' T2 --options 2
+}
+ru_ready() { bash -c '. "$1/units.sh" && units_ready "$2" 4' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$RU_P" 2>/dev/null | paste -sd' ' -; }
+ru_start() { poke "$RU" start "$1" --role bionic:implementor; printf '%s|%s' "$RC" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "waits on approval:")"; }
+ru_wrote() { /usr/bin/grep "|ev=approval|key=$1|" "$RU_L" | tr '|' '\n' | sed -n 's/^\([a-z]*\)=.*/\1/p' | /usr/bin/grep -v '^ev$' | paste -sd' ' -; }
+ru_stands() { bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$RU_P" approved "$1" >/dev/null 2>&1; echo $?; }
+ru_opened() { /usr/bin/grep "|ev=ask|key=decide:$1|" "$RU_L" | /usr/bin/grep -c '|title='; }   # the rounds opened of it
+ru_pass() { local i; for i in 1 2 3; do forget_digest "$RU"; poke "$RU" tick --watch; done; }
+ru_owes() { bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$RU_P" asks | /usr/bin/grep -c "|key=decide:$1|" || :; }
+ru_said() { poke "$RU" sitrep; printf '%s\n' "$OUT" | /usr/bin/grep -c "^ask: key=decide:$1 .*holds=.*waits=user" || :; }
+ru_status() { poke "$RU" sitrep --line; printf '%s\n' "$OUT" | sed -n 's/.*owed: \([0-9]*\) on you.*/\1/p' | head -1; }
+
+ru_world ruled
+expect_eq "RU-0 precondition: T1 and T2 wait on their decisions: neither ready, start refused on the approval, two asked of the person" \
+  "|1|1|2|1" "$(ru_ready)|$(ru_start T1)|$(ru_status)|$(ru_said D1)"
+poke "$RU" decisions rule D1 --option 2; RU_1="$RC|$(ru_ready)|$(ru_owes D1)"
+expect_eq "RU-1 decisions rule D1 --option 2 frees T1 (exit 0): ready, its question closed" "0|T1|0" "$RU_1"
+RU_N="$(ru_opened D1)|$(ru_opened D2)"; ru_pass
+expect_eq "RU-2 three passes of the watch open no new round of the answered D1, nor of the open D2" "1|1|1|1" "$RU_N|$(ru_opened D1)|$(ru_opened D2)"
+expect_eq "RU-1b …and start takes T1 (exit 0)" "0|0" "$(ru_start T1)"
+poke "$RU" approve D2 --option 1
+expect_eq "RU-1c approve D2 --option 1 frees T2 the same (exit 0), its question closed" "0|T1 T2|0" "$RC|$(ru_ready)|$(ru_owes D2)"
+expect_eq "RU-1d …each command wrote one approval, of the same fields, which the dispatch wall's reader finds" "key by head said v at|key by head said v at|0|0" \
+  "$(ru_wrote D1)|$(ru_wrote D2)|$(ru_stands D1)|$(ru_stands D2)"
+
+ru_world ruled-own
+poke "$RU" decisions rule D1 --own 'the shorter word wins' --cause 'two words were open' --belongs 'the greeting' --adds 0; RU_3="$RC"
+expect_eq "RU-3 an own ruling of D1 (exit 0) is written, and leaves T1 waiting, start refused on the approval" "0|1||1|1" \
+  "$RU_3|$(/usr/bin/grep -c '|d=D1|verb=ruled|.*|by=orchestrator|' "$RU_L")|$(ru_ready)|$(ru_start T1)"
+expect_eq "RU-4 …the status still owes it on the person, by name, beside D2" "2|1|1" "$(ru_status)|$(ru_said D1)|$(ru_said D2)"
+ru_pass
+expect_eq "RU-5 …and three passes of the watch leave its one round open, opening none" "1|1" "$(ru_opened D1)|$(ru_owes D1)"
+poke "$RU" decisions rule D1 --option 3
+expect_eq "RU-6 an option its question lacks rules nothing over it (exit 1)" "1|0" "$RC|$(/usr/bin/grep -c '|d=D1|verb=ruled|said=3|' "$RU_L")"
+poke "$RU" decisions rule D1 --option 1; RU_6="$RC|$(ru_ready)"
+poke "$RU" decisions rule D2 --own 'the darker one' --cause 'two were open' --belongs 'the greeting' --adds 0; poke "$RU" approve D2 --option 2
+expect_eq "RU-6b the person's option over an own ruling frees the task, by decisions rule and by approve" "0|T1|0|T1 T2|0|0" \
+  "$RU_6|$RC|$(ru_ready)|$(ru_owes D1)|$(ru_owes D2)"
+poke "$RU" decisions put D1 again; RU_7="$RC|$(ru_ready)|$(ru_owes D1)"; ru_pass
+expect_eq "RU-7 D1 put again (exit 0) holds T1 once more, its question open and opened once by the put" "0|T2|1|2" "$RU_7|$(ru_opened D1)"
+# A log an older version wrote holds the person's ruling and no approval beside it.
+ru_world ruled-old
+printf 'run/v1|ev=decision|entry=Δ8|d=D1|verb=ruled|said=2|by=%s|title=the word it says|at=2026-10-04T10:00:00Z\nrun/v1|ev=ask|key=decide:D1|reply=ruled|at=2026-10-04T10:00:00Z\n' "$GIT_AUTHOR_NAME" >> "$RU_L"; seal_fixture "$RU_P" "$RU_L"
+RU_9="$(ru_owes D1)"; ru_pass; RU_9="$RU_9|$(ru_ready)|$(ru_opened D1)|$(ru_owes D1)|$(ru_status)"; poke "$RU" approve D1 --option 2
+expect_eq "RU-9 a ruling logged with no approval holds T1, asked again once in three passes and said; approve frees it (exit 0)" \
+  "0||2|1|2|0|T1|0" "$RU_9|$RC|$(ru_ready)|$(ru_owes D1)"
+poke "$RU" standing give approval:D2
+expect_eq "RU-8 an early yes for a decision is refused (exit 1), as a decision is answered on an option" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'approval:D2 reaches a decision')"
 
 section "§FREE: an approval, a ruling, an order and a finding's move each take their choice as arguments, with no conversation to read, write one event and print a way back that puts the state back as printed"
 # fails-when: a free verb refuses, or picks its answer, for want of a message; it prints no way back, or prose; the
