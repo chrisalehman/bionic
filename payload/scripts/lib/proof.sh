@@ -834,7 +834,7 @@ _proof_fixed_made() {
   case $'\n'"$out" in
     *$'\n'R$'\t'*)
       gt="$tree"; [ -n "$gt" ] || gt="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
-      heads="$(_proof_regression_heads "$plan" "$rec")" || return 2
+      heads="$(_proof_regression_heads "$plan")" || return 2
       [ -z "$heads" ] || ! declare -F units_landings >/dev/null 2>&1 || lands="$(units_landings "$plan" "$rec" 2>/dev/null)" ;;
   esac
   while IFS='	' read -r k id row c how; do
@@ -870,10 +870,11 @@ PROOF_REG_HEADS
   return 1
 }
 
-# _proof_regression_heads <plan> <landing record> -> the newest green regression head, inherited reds not counted.
+# _proof_regression_heads <plan> -> the head of the newest whole run that owes nothing.
 _proof_regression_heads() {
-  _proof_fields || return 0
-  _proof_read "${2:-}" '$1 == "regress" && line_kv("of") == "green" && line_kv("head") != "" { print line_kv("head") }'
+  local runs
+  runs="$(_proof_whole_runs "$1")" || return 2
+  awk -F'\t' '$2 == "-" { print $1; exit }' <<< "$runs"
 }
 
 # _proof_fixed_var <proof_fixed> <record> <head> <tree> [past] -> `_PROOF_FIXED_IDS`, `\n<id>\n…` of <record> fixed for
@@ -2202,14 +2203,22 @@ proof_stands() {
   _proof_tree_key "$1" "$2" "$h" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
   _proof_derive proof_stands "$_PROOF_TREE_KEY" _proof_stands_made "$1" "$2" "$h"
 }
+# _proof_whole_runs <plan> -> `<head>\t<owed | ->` per whole run's proof, newest first, no inherited red owed; 2
+# unreadable. The follower writes that proof line and no verdict per file, so a whole run's result is read from it alone.
+_proof_whole_runs() {
+  local pl inh
+  pl="$(proof_lines "$1")" && inh="$(proof_inherited "$1")" || return 2
+  printf '%s\n' "$pl" | PROOF_I=",$inh," awk "$(proof_awk)"'
+    proof_fields($0) && PROOF_KIND == "regression" {
+      o = ""; m = split(PROOF_OWED, w, ",")
+      for (i = 1; i <= m; i++) if (w[i] != "" && !index(ENVIRON["PROOF_I"], "," w[i] ",")) o = o (o == "" ? "" : ",") w[i]
+      r[++k] = PROOF_HEAD "\t" (o == "" ? "-" : o) }
+    END { for (i = k; i >= 1; i--) print r[i] }'
+}
 _proof_stands_made() {
-  local plan="$1" tree="$2" c="" pl inh runs f o fc n=-1 newest="" newest_owed="" walk x
+  local plan="$1" tree="$2" c="" runs f o fc n=-1 newest="" newest_owed="" walk x
   [ -z "${3:-}" ] || c="$(git -C "$tree" rev-parse --verify -q "${3}^{commit}" 2>/dev/null)" || c=""
-  pl="$(proof_lines "$plan")" || return 2
-  inh="$(proof_inherited "$plan")" || return 2
-  runs="$(printf '%s\n' "$pl" | awk "$(proof_awk)"'
-    proof_fields($0) && PROOF_KIND == "regression" { r[++k] = PROOF_HEAD "\t" (PROOF_OWED == "" ? "-" : PROOF_OWED) }
-    END { for (i = k; i >= 1; i--) print r[i] }')"
+  runs="$(_proof_whole_runs "$plan")" || return 2
   while IFS=$'\t' read -r f o; do
     [ -n "$f" ] || continue
     [ "$o" != - ] || o=""
@@ -2224,10 +2233,9 @@ $runs
 PROOF_STANDS_RUNS
   if [ "$n" = -1 ]; then
     x=absent
-    [ -z "$newest" ] || { x=passed; [ -z "$(_proof_less_inherited "$newest_owed" "$inh")" ] || x=failed; }
+    [ -z "$newest" ] || { x=passed; [ -z "$newest_owed" ] || x=failed; }
     printf 'none\t%s\t-\t%s\n' "${newest:--}" "$x"; return 0
   fi
-  o="$(_proof_less_inherited "$o" "$inh")"
   [ -z "$o" ] || { printf 'red\t%s\t%s\t%s\n' "$fc" "$n" "$o"; return 0; }
   [ "$n" != 0 ] || { printf 'covered\t%s\t0\t-\n' "$fc"; return 0; }
   walk="$(_proof_past_f "$plan" "$tree" "$fc" "$c" list)" || walk=""
@@ -2244,13 +2252,6 @@ PROOF_STANDS_RUNS
 proof_covered() {
   PROOF_STOOD="$(proof_stands "$1" "$2" "$3" 2>/dev/null)" || PROOF_STOOD=""
   [ "${PROOF_STOOD%%$'\t'*}" = covered ]
-}
-
-_proof_less_inherited() {
-  [ -n "$1" ] && [ -n "$2" ] || { [ -z "$1" ] || printf '%s\n' "$1"; return 0; }
-  PROOF_I=",$2," awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !index(ENVIRON["PROOF_I"], "," $i ",")) o = o (o == "" ? "" : ",") $i; if (o != "") print o }' <<PROOF_OWED_IN
-$1
-PROOF_OWED_IN
 }
 
 # proof_whole_text <plan> <tree> [<head>] -> `proof_stands` in words: the run at the head with its count, or the one
