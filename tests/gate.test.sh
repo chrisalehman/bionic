@@ -1416,6 +1416,10 @@ qu_to() {  # <name> <n> — yes when its last look under the lock came within <n
   awk -v n="$(awk -v f="$D/$1.count" '$2 == f { print $1 }' "$D/qu.at")" -v b="$2" 'NR > n + 0 && /^look$/ { c++ }
     NR > n + 0 && /^scan$/ { s = c + 0; z = 1 } END { if (z && s <= b) print "yes" }' "$D/$1.count" 2>/dev/null
 }
+qu_room() {  # room for one, the line count taken with it under the lock: a decision under way would read the new load
+  ( . "$GATE_LIB" 2>/dev/null; _gate_store || exit 1; until _gate_lock; do :; done   # and leave no scan past the count
+    wc -l "$D"/w*.count > "$D/qu.at"; busy 3.1; world_tick 1; _gate_unlock )
+}
 wait_for 60 qu_in; qu_from; wait_for 120 qu_polls 30   # each has looked with all thirty filed
 qu_from; wait_for 60 qu_polls 10; QU_R1="$(qu_rate)"
 expect_true "QU.1 thirty waiting, none admitted, no room: about two locks a poll, the head's and one ($QU_R1)" qu_rate
@@ -1427,12 +1431,12 @@ expect_regex "QU.3a a look is timed and reads the open, before and after (second
 expect_eq "QU.3 a look reads the same with them, in at most three times as long (read|${QU_B% *} s, ${QU_A% *} s)" \
   "${QU_B#* } ${QU_B#* }|yes" "${QU_B#* } ${QU_A#* }|$(awk -v b="${QU_B% *}" -v a="${QU_A% *}" 'BEGIN { if (a <= 3 * b + 0.01) print "yes" }')"
 read -r QU_H < "$BIONIC_GATE_DIR/head"; QU_HN="$(qu_name "$QU_H")"
-busy 3.1; world_tick 1; wc -l "$D"/w*.count > "$D/qu.at"; wait_for $((QN * 4)) has "$QU_HN.rc"   # room for one: 3.2 less 3.1
+qu_room; wait_for $((QN * 4)) has "$QU_HN.rc"   # room for one: 3.2 less 3.1
 expect_eq "QU.4 room for one: the head named ($QU_HN) is admitted at its next poll (rc|at most one)" "0|yes" "$(rc_of "$QU_HN")|$(qu_to "$QU_HN" 1)"
 busy 16; world_tick 1; release "$QU_HN"
 QU_S="$(for i in $(seq 1 "$QN"); do [ "w$i" = "$QU_HN" ] || req_of "w$i"; echo; done | grep . | sort -n | head -n 1)"; QU_SN="$(qu_name "$QU_S")"
 wait_for 20 stopped_free "$(cat "$D/$QU_SN.pid")" || no "QU.5 $QU_SN never stopped"
-QU_W=$(( QN - 2 )); busy 3.1; world_tick 1; wc -l "$D"/w*.count > "$D/qu.at"   # N: waiting, less the head
+QU_W=$(( QN - 2 )); qu_room   # N: waiting, less the head
 qu_any() { local i; for i in $(seq 1 "$QN"); do [ "w$i" != "$QU_HN" ] && [ "w$i" != "$QU_SN" ] && has "w$i.rc" && { QU_P="w$i"; return 0; }; done; return 1; }
 QU_P=''; wait_for $((QN * 6)) qu_any
 expect_eq "QU.5 the next head ($QU_SN) stopped: passed, one admitted within 3N polls, N $QU_W (rc|passed=|within)" \
