@@ -489,7 +489,7 @@ _rh_replay() {
   printf '# T5: the fix\n\nThe suite calls rehearsal_landed, so the library change has a caller.\n\nclass: %s\nplanted: %s\n' \
     'a library function no caller reaches, listed by searching payload and tests for each function the run adds' \
     'the library without the function, its caller kept — tests/rehearsal-row.test.sh' > "$RH_REC/T5.md" || return 1
-  _rh_hand record "T5's report record/wave-x/T5.md, naming the fix's class and its planted case"
+  _rh_hand record "T5's report record/wave-x/T5.md"
   RH_CWD="$t" _rh_ready "the fix row says ready" || return 1
   _rh_stopped w-T5 || return 1
   _rh_poker "the release check at the fix's head" release-check || return 1
