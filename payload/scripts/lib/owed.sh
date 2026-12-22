@@ -604,11 +604,12 @@ owed_decisions_read() {
 
 # owed_review_act <question|criterion> [<plan> <root>] -> `<what the failed review waits on> TAB <the orchestrator's
 # act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
-# to fix. A read the log holds as started owes its registration; the caller asks whether its reader still runs. A question
+# to fix; rc 3 when no reading of it is registered and none is written. A read the log holds as started owes its
+# registration, a first one once its record holds it; the caller asks whether its reader still runs. A question
 # whose newest reading passed waits on a read of what landed since. A criterion waits on the review whose finding refutes
 # it. With the whole run off nothing will prove a landed fix its own suite did not, so the person is asked.
 owed_review_act() {
-  local q="$1" plan="${2:-}" k v w
+  local q="$1" plan="${2:-}" k v w x
   [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
   [ -f "$plan" ] && bionic_need proof.sh proof_findings_standing && bionic_need units.sh units_loop_stop || return 1
   case "$q" in AC-*)
@@ -619,12 +620,12 @@ owed_review_act() {
   IFS=$'\t' read -r k v w <<< "$({ proof_lines "$plan" 2>/dev/null | awk -v q="$q" "$(proof_awk)"'
       proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE "\t" PROOF_RESULT }'
     units_rows "$plan" 2>/dev/null | awk -F'\t' -v q="$q," '{ t = $4 ","; e = $3 == "review" && $10 == "active" ? index(t, " · questions: ") : 0
-      print "S\t" $1 "\t" $10 "\t" (e && index(substr(t, e), q) ? $5 : "") }'
+      print "S\t" $1 "\t" $10 "\t" (e && index(substr(t, e), q) ? $5 : "") "\t" $9 }'
     units_born_findings "$plan" 2>/dev/null | awk -F'\t' '{ print "B\t" $1 "\t" $3 }'
     _proof_moved_fixed "$plan" "${3:-}" 2>/dev/null | sed 's/^/B	/'
     proof_findings_standing "$plan" "${3:-}" 2>/dev/null | awk '{ print "F\t" $1 "\t" $4 }'; } | awk -F'\t' -v ac="$1" '
     $1 == "R" { R[$2] = 1; rec = $2; read = $3 != "fail" && ac !~ /^AC-/ }
-    $1 == "S" { S[$2] = $3; if ($4 != "") by = $4 }
+    $1 == "S" { S[$2] = $3; if ($4 != "") { by = $4; at = $5 } }
     $1 == "B" && S[$2] != "dropped" { B[$3] = B[$3] " " $2 }
     $1 != "F" { next }
     { r = $2; sub(/#[0-9]+$/, "", r); if (!(r in R)) next }
@@ -633,7 +634,8 @@ owed_review_act() {
     !($2 in B) { if (new == "") new = r; next }
     { n = split(B[$2], b, " "); for (i = 1; i <= n; i++) if (!seen[b[i]]++) {
         if (S[b[i]] == "landed") land = land (land == "" ? "" : ", ") b[i]; else open = open (open == "" ? "" : ", ") b[i] } }
-    END { if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read) print "read\t" rec "\t" by }')"
+    END { if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read) print "read\t" rec "\t" by
+      else if (rec == "") print (by at == "" ? "none" : "first\t" at "\t" by) }')"
   case "$k" in
     new) if [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]; then
         printf 'diagnosis of %s\tdiagnose why its fixes do not converge: session-poker.sh diagnose %s\n' "$q" "$q"
@@ -643,16 +645,36 @@ owed_review_act() {
       printf 'whole run over %s\t\n' "$v" ;;
     read) printf 'confirming read of %s\t' "$q"
       if [ -z "$w" ]; then printf 'dispatch its confirming read: session-poker.sh brief <its review row>\n'
-      else printf 'register its confirming read: session-poker.sh proof-add review %s --question %s --reader %s (none written: dispatch it again)\n' "$v" "$q" "$w"; fi ;;
+      else _owed_register confirming "$v" "$q" "$w"; printf ' (none written: dispatch it again)\n'; fi ;;
+    first) IFS=', `' read -r -a x <<< "$v"
+      for v in ${x[@]+"${x[@]}"}; do
+        case "$v" in record/*|*/record/*) v="record/${v#*record/}" ;; *) continue ;; esac
+        _owed_written "${plan%/plans/*}/$v" "$q" || continue
+        printf 'registering of %s\t%s\n' "$q" "$(_owed_register first "$v" "$q" "$w")"; return 0
+      done
+      return 3 ;;
+    none) return 3 ;;
     *) return 1 ;;
   esac
 }
+_owed_register() {  # <first|confirming> <record> <question> <reader> -> the act a written reading owes
+  printf 'register its %s read: session-poker.sh proof-add review %s --question %s --reader %s' "$@"
+}
+_owed_written() {  # <record file> <question> -> 0 when its newest reading is of <question> and holds its result
+  local l q="" r=""
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  while IFS= read -r l || [ -n "$l" ]; do
+    case "$l" in "reviewed: "*) q=""; r="" ;; "question: $2"*) q=1 ;; "result: "?*) r=1 ;; esac
+  done < "$1"
+  [ -n "$q" ] && [ -n "$r" ]
+}
 
 owed_review_said() {  # <question> [<plan> <root>] -> owed_review_act as one sentence; rc 1 with it
-  local a n
+  local a n f=failed
   a="$(owed_review_act "$@")" || return 1
   n="${a#*	}"
-  printf '%s failed and is yours to pass, not the person'"'"'s to waive, while work can pass it: it waits on the %s.%s\n' "$1" "${a%%	*}" "${n:+ Next: $n.}"
+  case "$a" in registering*) f="is read, not registered," ;; esac
+  printf '%s %s and is yours to pass, not the person'"'"'s to waive, while work can pass it: it waits on the %s.%s\n' "$1" "$f" "${a%%	*}" "${n:+ Next: $n.}"
 }
 
 _owed_hold_waits() {  # [<plan> <root>] -> what hold:merge waits on: the open waivers' events, or user

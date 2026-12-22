@@ -828,19 +828,43 @@ tick_late() {
       case "$s" in "waiting "*) tick_late "${s#waiting }" deep ;; *) return 1 ;; esac ;;
   esac
 }
+# tick_review_act <question> <plan> -> what its review waits on (lib/owed.sh `owed_review_act`): TICK_ACT the act owed, or
+# TICK_WAIT the event that comes by itself; both empty when a reader can be dispatched.
+tick_review_act() {
+  local a
+  TICK_ACT=""; TICK_WAIT=""
+  bionic_need owed.sh owed_review_act || return 0
+  a="$(owed_review_act "$1" "$2" "$REPO_REAL")"
+  case "$?:$a" in
+    0:*"	") TICK_WAIT="${a%%	*}" ;;
+    0:*) TICK_ACT="${a#*	}" ;;
+    1:*) if [ -n "$(tick_open_asks "waive:$1")" ]; then TICK_WAIT="the person's waiver of $1"
+      else TICK_ACT="put its waiver to the person (session-poker.sh waive $1 records it)"; fi ;;
+  esac
+}
 # tick_waits <row> <words> -> 0 when the row is waiting (`units_state`): said as WAITING while its event is in motion,
 # else owed NOT-LANDED naming the event and the act it owes, once a tick (TICK_WAITED); 1 when it is not waiting.
 tick_waits() {
-  local s ev act
+  local s ev act="" q
   case " ${TICK_WAITED:-} " in *" $1 "*) return 0 ;; esac
   s="$(units_state "$POKER_RUN_PLAN" "$1" 2>/dev/null)"
   case "$s" in "waiting "*) ev="${s#waiting }"; TICK_WAITED="${TICK_WAITED:-} $1" ;; *) return 1 ;; esac
   tick_late "$ev" || { say "WAITING $1 on $ev — $2"; return 0; }
+  # Each question's own act is named, so two lines of one tick never name two; one that waits owes no reader.
+  case "$ev" in cover*)
+    s="${ev#cover}"; ev=""
+    for q in ${s//,/ }; do
+      tick_review_act "$q" "$POKER_RUN_PLAN"
+      act="$act${TICK_ACT:+${act:+; }$TICK_ACT}"; ev="${TICK_WAIT:-$ev}"
+    done
+    if [ -n "$act" ] || [ -z "$ev" ]; then ev="cover$s"; act="${act:-dispatch a reviewer to read the head (${s# })}"
+    else
+      case "$ev" in "whole run"*) tick_late proven ;; *) false ;; esac || { say "WAITING $1 on $ev — $2"; return 0; }
+    fi ;;
+  esac
   case "$ev" in
-    proven) act="see where the follower stands (session-poker.sh regression-run); at a red, the fix owed" ;;
-    cover*) act="dispatch a reviewer to read the head (${ev#cover})"
-      # A failed review's own act is named in its place, so two lines of one tick never name two.
-      ! bionic_need owed.sh owed_review_act || ! s="$(owed_review_act "${ev#cover }" "$POKER_RUN_PLAN" "$REPO_REAL")" || [ -z "${s#*	}" ] || act="${s#*	}" ;;
+    proven|"whole run"*) act="see where the follower stands (session-poker.sh regression-run); at a red, the fix owed" ;;
+    cover*) ;;
     approval:*) act="put ${ev#approval:}'s approval to the person" ;;
     *) act="move $ev, whose own wait is late" ;;
   esac
@@ -848,7 +872,7 @@ tick_waits() {
 }
 
 # Each open waiver whose review the orchestrator can still pass by work (lib/owed.sh `owed_review_act`) owes that act,
-# whatever else runs: the fixes' registration, the diagnosis, or the confirming read while no reader is on the head and
+# whatever else runs: the fixes' registration, the diagnosis, or a reading's own act while no reader is on the head and
 # no open task still writes it.
 tick_review_acts() {
   local k q a
@@ -856,13 +880,25 @@ tick_review_acts() {
   for k in $(tick_open_asks waive:); do
     q="${k#waive:}"
     a="$(owed_review_act "$q" "$SCHED_PLAN" "$REPO_REAL")" || continue
-    case "$a" in *"	") continue ;; "confirming read"*) tick_late cover || continue ;; esac
-    tick_owe STUCK "$q" "${a#*	}" "STUCK $q — the review failed and its next act is yours, not the person's: ${a#*	}" "${a%%	*}"
+    case "$a" in *"	") continue ;; "confirming read"*|registering*) tick_late cover || continue ;; esac
+    tick_owe STUCK "$q" "${a#*	}" "STUCK $q — its review has not passed and its next act is yours, not the person's: ${a#*	}" "${a%%	*}"
   done
 }
 
+# tick_read_held <question> -> TICK_WAIT, the pending review row that carries it and cannot start, with why.
+tick_read_held() {
+  local id r t
+  while IFS=$'\t' read -r id r _; do
+    t="${r%%: *}"
+    case "$t" in live:head) ;; live:head:*) case "+${t#live:head:}+" in *"+$1+"*) ;; *) continue ;; esac ;; *) continue ;; esac
+    TICK_WAIT="$id (${r#*: })"; return 0
+  done <<< "${SCHED_WAITING:-}"
+}
+
+# The line names no act the tool would refuse: a review is listed to dispatch only when one can start, a question that
+# waits is named with its event, and the whole run is asked for only where the plan runs one.
 tick_stuck_report() {
-  local head st q s a subj="" run="" qs=""
+  local head st q s subj="" run="" qs="" wait=""
   [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
   tick_line_entries "$SCHED_PLAN"; [ -z "${TICK_CARRIERS:-}" ] || return 0
   # Before the plan is approved the run waits on the step's card, late here: nothing is asked of the person.
@@ -870,22 +906,31 @@ tick_stuck_report() {
     tick_owe STUCK approval:plan "put the step's card to the person" "STUCK — the run waits on the step's card, and nothing is asked of the person: put the step's card to the person" plan
     return 0
   fi
-  bionic_need proof.sh facts_reviews && bionic_need units.sh _units_floor_state || return 0
+  bionic_need proof.sh facts_reviews && bionic_need units.sh _units_floor_state && bionic_need run.sh plan_regression || return 0
   _proof_roots_load
   head="$(proof_branch_head "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)" || return 0
   st="$(_units_floor_state "$SCHED_PLAN")"
   # A follower that runs or can start brings the whole run: that wait is not late.
-  case "$st" in covered*) ;; *) tick_late proven || st=covered ;; esac
+  case "$st" in covered*) ;; *) [ "$(plan_regression "$SCHED_PLAN")" != no ] && tick_late proven || st=covered ;; esac
   case "$st" in covered*) ;; owed"	"*) subj=regression; run="run the regression (${st#owed	})" ;;
     *) subj=regression; run="run the regression (the whole run)" ;; esac
   while IFS=$'\t' read -r q _ s _; do
-    case "$s" in uncovered|absent|failing) subj="${subj:+$subj }$q" ;; *) continue ;; esac
-    # A failed review's own act comes first: the wake's one line is cut at its end.
-    if [ "$s" = failing ] && a="$(owed_review_act "$q" "$SCHED_PLAN" "$REPO_REAL")" && [ -n "${a#*	}" ]; then run="$q: ${a#*	}${run:+, $run}"
+    case "$s" in uncovered|absent|failing) ;; *) continue ;; esac
+    # A question that has not failed owes more than a reader only where a row's reading waits, said above.
+    TICK_ACT=""; TICK_WAIT=""
+    if [ "$s" = failing ] || [ -n "${TICK_WAITED:-}" ]; then tick_review_act "$q" "$SCHED_PLAN"; fi
+    case "$TICK_WAIT$TICK_ACT" in ""|dispatch*) tick_read_held "$q" ;; esac
+    # The whole run is asked for above or comes by itself, so a question that waits on it owes nothing more.
+    case "$TICK_WAIT" in "whole run"*) continue ;; esac
+    subj="${subj:+$subj }$q"
+    # A question's own act comes first and a wait last: the wake's one line is cut at its end.
+    if [ -n "$TICK_WAIT" ]; then wait="$wait, $q waits on $TICK_WAIT"
+    elif [ -n "$TICK_ACT" ]; then run="$q: $TICK_ACT${run:+, $run}"
     else qs="${qs:+$qs }$q"; fi
   done <<< "$(facts_reviews "$SCHED_PLAN" "$head" 2>/dev/null)"
   [ -n "$subj" ] || return 0
   [ -z "$qs" ] || run="${run:+$run, }dispatch the reviews ($qs)"
+  run="$run$wait"; run="${run#, }"
   tick_owe STUCK "$subj" "only you can move it: $run" "STUCK at ${head:0:8} — no row open, nothing ready, no ask, and the head owes $subj: $run" "${head:0:12}"
 }
 
@@ -1150,7 +1195,7 @@ tick_watch_facts() {  # <file>
             $2 == "BUSY" { print $2, $3 }
             $2 == "NOT-LANDED" { print }
             # A failed review keeps its subject while its next act moves, so the act is hashed with it.
-            $2 == "STUCK" && index($0, " — the review failed and its next act is yours") > 0 { print }
+            $2 == "STUCK" && index($0, " and its next act is yours, not the person") > 0 { print }
             $2 == "UNMET" { print $2, $3, $9 }
             $2 == "WAITING" { print $2, $3, $7 }
             # An open check is told once: a new one, or one settled, moves the hash.
