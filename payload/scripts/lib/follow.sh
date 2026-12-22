@@ -33,13 +33,16 @@ follow_run_words() (
     *)       printf 'whole suite\n' ;;
   esac
 )
-# The whole command as one unit: its setting's name, else `tests/run.sh`.
-_follow_unit() {
-  _follow_command "$1" "$2" || return 1
-  case "$FOLLOW_OWN" in runner) echo tests/run.sh ;; files) echo test-files ;; *) echo regression-command ;; esac
-}
-follow_whole() { case "$1" in tests/run.sh|run.sh|regression-command|test-files) return 0 ;; esac; return 1; }
-_FOLLOW_WHOLE_AWK='function follow_whole(t) { return t == "tests/run.sh" || t == "run.sh" || t == "regression-command" || t == "test-files" }'
+# A whole run's names, `<FOLLOW_OWN kind>=<name>`: the writer, the shell test and the awk function are each made from
+# this list, so a name is changed here alone. The runner is matched by its path or its bare name, so a
+# declared `run.sh` of another folder is a file.
+_FOLLOW_WHOLE="runner=tests/run.sh files=test-files project=regression-command"
+_follow_name() { local p IFS=' '; for p in $_FOLLOW_WHOLE; do [ "${p%%=*}" != "$1" ] || echo "${p#*=}"; done; }   # <kind>
+# The whole command as one unit: its kind's name.
+_follow_unit() { _follow_command "$1" "$2" && _follow_name "$FOLLOW_OWN"; }
+follow_whole() { local p IFS=' '; for p in $_FOLLOW_WHOLE; do case "$1" in "${p#*=}"|"${p##*[=/]}") return 0 ;; esac; done; return 1; }
+_FOLLOW_WHOLE_AWK='function follow_whole(t,   i, n, w) { n = split("'"$_FOLLOW_WHOLE"'", w, " ")
+  for (i = 1; i <= n; i++) { sub(/^[^=]*=/, "", w[i]); if (w[i] == t) return 1; sub(/.*\//, "", w[i]); if (w[i] == t) return 1 }; return 0 }'
 
 # follow_result <plan> <head> [<run log>] -> `<green|red>\t<log>\t<red files | ->`: <head>'s `follow` event, else its
 # regression proof; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
@@ -408,7 +411,7 @@ follow_breaks() {
     for (i = 1; i <= k; i++) print o[i] "\t" (m == "" ? "-" : m) "\t" (w == "" ? "-" : w) }')"
   for s in ${4//,/ }; do
     case "$debts" in *" $s "*) out="$out$s debt"$'\n'; continue ;; esac
-    u="$s"; follow_whole "$s" || _follow_alone "$2" "$h" "$s" || u="$(_follow_unit "$2" "$h")" || u=tests/run.sh
+    u="$s"; follow_whole "$s" || _follow_alone "$2" "$h" "$s" || u="$(_follow_unit "$2" "$h")" || u="$(_follow_name runner)"
     case "$seen" in *",$u,"*) continue ;; esac
     seen="$seen$u,"
     if follow_whole "$u"; then out="$out$u none $(_follow_whole_said "$plan" "$2" "$u" "$h")"$'\n'; else us="$us $u"; fi
@@ -518,21 +521,17 @@ follow_state() {
   case "$r" in green) printf 'green %s\n' "$h" ;; red) printf 'red %s %s\n' "$h" "${f:--}" ;; *) printf 'none\n' ;; esac
 }
 
-# follow_proven <plan> <root> <head> -> <head> when proven, else the newest green regression proof below it; else nothing.
+# follow_proven <plan> <root> <head> -> <head> when proven, else the newest whole run below it that owes no red
+# (lib/proof.sh `_proof_whole_runs`, the one list of them); else nothing.
 follow_proven() {
-  local p
+  local p o
   _follow_proven_at "$1" "$2" "$3" && { printf '%s\n' "$3"; return 0; }
-  bionic_need proof.sh proof_lines || return 0
-  while read -r p; do
-    [ -n "$p" ] || continue
+  bionic_need proof.sh _proof_whole_runs || return 0
+  while IFS=$'\t' read -r p o; do
+    [ "$o" = - ] || continue
     p="$(git -C "$2" rev-parse --verify -q "${p}^{commit}" 2>/dev/null)" && git -C "$2" merge-base --is-ancestor "$p" "$3" 2>/dev/null \
       && { printf '%s\n' "$p"; return 0; }
-  done <<< "$(proof_lines "$1" 2>/dev/null | awk -v inh=",$(proof_inherited "$1" 2>/dev/null)," "$(proof_awk)"'
-    proof_fields($0) && PROOF_KIND == "regression" {
-      k = split(PROOF_OWED, o, ","); left = 0
-      for (i = 1; i <= k; i++) if (o[i] != "" && !index(inh, "," o[i] ",")) left = 1
-      if (!left) f[++n] = PROOF_HEAD }
-    END { for (i = n; i >= 1; i--) print f[i] }')"
+  done <<< "$(_proof_whole_runs "$1" 2>/dev/null)"
 }
 
 # _follow_running <plan> -> the version the live follower runs at, and for how long.
