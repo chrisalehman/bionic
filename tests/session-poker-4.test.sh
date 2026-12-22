@@ -782,6 +782,7 @@ expect_eq "AS-3 …and so is one said after another was opened, in its own words
   "$(as_run 'owed_open --answers "a;b" approve:one t "First?"; owed_open --answers "c;d" approve:two t "Second?"; said approve:one')"
 expect_eq "AS-4 …and one opened and then closed is said no more" "|1" \
   "$(as_run 'owed_open --answers "a;b" approve:one t "First?"; owed_close approve:one done; said approve:one')"
+expect_eq "AS-4b …and words no ask is keyed by are said nothing, no list read for them" "|0" "$(as_run 'said "the row is owed"')"
 expect_eq "AS-5 a held command folds the asks once for three questions, and again once one is opened" "1 2 yes" \
   "$(as_run 'export BIONIC_COUNT="$c.n"; : > "$c.n"; n() { grep -c "^derive rounds " "$c.n"; }; proof_hold_begin; owed_lines >/dev/null; owed_list >/dev/null
     _proof_ask "$OWED_PLAN" reader_q_asks "$OWED_PLAN" >/dev/null; a="$(n)"; owed_open --answers "e;f" approve:three t "Third?"; h="$(owed_lines)"; b="$(n)"; proof_hold_end

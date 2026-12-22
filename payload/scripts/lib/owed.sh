@@ -202,6 +202,7 @@ owed_open() {
 # said from it as the log keeps it, a control character a space; any other is read.
 owed_said() {
   local key l row q a r
+  _owed_key_ok "${1:-}" || return 1   # no ask is opened under such a key
   key="$(owed_key "${1:-}")"
   if [ -n "$_OWED_OPENED" ] && _owed_store_for "${2:-}" "${3:-}" && [ "$_OWED_OPENED" = "$_OWED_F $key" ]; then
     row="${OWED_PROMPT//[${_LOG_CTL:- }]/ }"$'\037'"$OWED_ANSWERS"

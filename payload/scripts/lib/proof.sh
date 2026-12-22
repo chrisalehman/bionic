@@ -1602,7 +1602,8 @@ proof_hold_begin() {
   ! _proof_held_dir || return 1
   d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-held-$$.XXXXXX" 2>/dev/null)" || return 1
   chmod 700 "$d" 2>/dev/null || { rm -rf "$d"; return 1; }
-  BIONIC_HELD="$d"; export BIONIC_HELD
+  # Made here, so this process and its subshells need no check of it.
+  BIONIC_HELD="$d"; _PROOF_HELD_SEEN="$d"; _PROOF_HELD_DIR="$d"; export BIONIC_HELD
 }
 proof_hold_end() {  # -> the directory proof_hold_begin opened removed, and nothing held any more
   case "${BIONIC_HELD:-}" in */bionic-held-"$$".*) rm -rf "$BIONIC_HELD" ;; esac

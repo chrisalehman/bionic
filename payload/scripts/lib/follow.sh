@@ -50,12 +50,12 @@ follow_result() {
   FOLLOW_GOT="" FOLLOW_TIMED_AT='?'
   bionic_need reader.sh reader_kinds && out="$(_follow_events "${1:-}" "${2:-}" "${3:-}")" || return 2
   [ -z "$out" ] || { FOLLOW_GOT="${out#*$'\t'}"; printf '%s\n' "$FOLLOW_GOT"; return 0; }
-  _follow_proof_at "$1" regression "${2:-}"
+  _follow_proof_at "$1" "$_READER_WHOLE_PROOF" "${2:-}"
 }
 _follow_events() {
   local rec="${3:-}"
   [ -n "$rec" ] || rec="$(line_record "$1")" || return 2
-  reader_kinds "$rec" follow -v h="$2" 'h == "*" || line_kv("head") == h {
+  reader_kinds "$rec" "$_READER_WHOLE_EV" -v h="$2" 'h == "*" || line_kv("head") == h {
       r = line_kv("head") "\t" line_kv("result") "\t" line_kv("log") "\t" (line_kv("red") == "" ? "-" : line_kv("red")); if (h == "*") print r }
     END { if (h != "*" && r != "") print r }'
 }
@@ -65,11 +65,11 @@ _follow_events() {
 follow_floor() {
   local ev pl h f=""
   FOLLOW_FLOOR="" FOLLOW_BASE=0
-  bionic_need proof.sh proof_lines && ev="$(_follow_events "$1" '*')" && pl="$(proof_lines "$1")" || return 2
+  bionic_need reader.sh reader_kinds && bionic_need proof.sh proof_lines && ev="$(_follow_events "$1" '*')" && pl="$(proof_lines "$1")" || return 2
   while read -r h; do
     h="$(git -C "$2" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" && git -C "$2" merge-base --is-ancestor "$h" "$4" 2>/dev/null \
       && { [ -z "$f" ] || git -C "$2" merge-base --is-ancestor "$f" "$h" 2>/dev/null; } && f="$h"
-  done <<< "$( { printf '%s\n' "$pl" | awk "$(proof_awk)"'proof_fields($0) && PROOF_KIND == "regression" { print PROOF_HEAD "\t-\t-\t" PROOF_OWED }'
+  done <<< "$( { printf '%s\n' "$pl" | awk -v k="$_READER_WHOLE_PROOF" "$(proof_awk)"'proof_fields($0) && PROOF_KIND == k { print PROOF_HEAD "\t-\t-\t" PROOF_OWED }'
       printf '%s\n' "$ev"; } | awk -F'\t' -v s="${3##*/}" "$_FOLLOW_WHOLE_AWK"'
       NF { k = ($4 == "-" ? 0 : split($4, o, ",")); if ((k && follow_whole(s)) || (!k && $2 == "red")) next
         for (i = 1; i <= k; i++) { sub(/.*\//, "", o[i]); if (o[i] == s || follow_whole(o[i])) next }; print $1 }')"

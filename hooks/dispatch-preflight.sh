@@ -140,8 +140,6 @@ dp_deadline_stop() {
 bionic_deadline_arm dispatch dp_deadline_hit
 trap dp_deadline_stop EXIT
 trap 'exit 143' TERM HUP INT
-# One fold for every question this wall asks of the run's log, read again only after its own event.
-if bionic_need proof.sh proof_hold_begin && proof_hold_begin; then DP_HELD=1; _proof_facts_libsum; fi
 
 # The run scopes only the plan-bound arms. An unbound session's `fallback` plan is somebody else's run: it is
 # announced, never read, and a writer launched there is refused below.
@@ -487,6 +485,8 @@ if ! is_agent_context && [ -z "$DP_INFLIGHT$DP_LIVE_WRITER" ]; then
   DP_RECORDED=1
   roster_dispatch_event "$ROW"
 fi
+# The launch is written, so one fold serves every question this wall still asks of the run's log.
+if bionic_need proof.sh proof_hold_begin && proof_hold_begin; then DP_HELD=1; _proof_facts_libsum; fi
 dp_probe
 
 
@@ -531,7 +531,8 @@ esac
 if ! role_is_readonly "$DP_SUBAGENT" && [ -z "$DP_PROTOTYPE" ] && [ -n "$PLAN" ]; then
   # The run's held place, through lib/fill.sh, so the tick and this wall agree. An approval this hook cannot read
   # is no approval.
-  bionic_need fill.sh fill_plan_approved
+  # The facts are loaded once, for this arm and the whole run's hold below; a place they do not give is read alone.
+  ! bionic_need fill.sh fill_plan_approved || { fill_facts_load "$PLAN" && [ -n "$_FILL_CURRENT_VALUE" ]; } 2>/dev/null || fill_current_forget
   DP_APPROVED=""; DP_CURRENT=""
   if ! declare -F fill_plan_approved >/dev/null 2>&1; then
     DP_APPROVED=unreadable

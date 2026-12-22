@@ -1292,6 +1292,22 @@ expect_eq "(NM3) with the three names changed in the list alone, the writer prin
   "$(nm_units "$NM_MUT")~$(nm_reads "$NM_MUT" new-runner new-project new-files test-files)"
 expect_eq "(NM4) …and the name a red file falls back to, with no command to read, is the list's runner" \
   "test=tests/run.sh|test=ci/new-runner" "$(nm_fallback "$NM_LIB")|$(nm_fallback "$NM_MUT")"
+# fails-when: an event is a whole run's result to the hold, which counts versions past the newest, and none to follow_result.
+NM_PLAN="$(ll_plan "$NM")"
+nm_ev() { RUN_LOG="$(line_record "$NM_PLAN")" log_append "$@"; }
+nm_h() { printf '%s%039d' "$1" 0; }   # <hex digit> -> a version
+nm_ev follow "head=$(nm_h a)" result=green log=a.log; nm_ev follow "head=$(nm_h b)" result=red log=b.log red=x.test.sh
+nm_ev proof kind=regression "head=$(nm_h c)" evidence=c.log rc=0; nm_ev proof kind=regression "head=$(nm_h d)" evidence=d.log rc=1 owed=x.test.sh
+nm_ev proof kind=timed "head=$(nm_h e)" evidence=e.log rc=0; nm_ev verdict row=T1 "commit=$(nm_h f)" suite=a.test.sh result=green log=f.log
+nm_results() {  # <lib> -> per version a to f, 1 when the hold counts it as run and 1 when follow_result has its result
+  bash -c '. "$1/follow.sh" && bionic_need fill.sh fill_facts_load && fill_facts_load "$2" || exit 9; p="$2"; shift 2
+    for h; do case " $_FILL_WHOLE " in *" $h "*) f=1 ;; *) f=0 ;; esac; r=0; ! follow_result "$p" "$h" >/dev/null || r=1; printf "%s%s " "$f" "$r"; done' \
+    _ "$1" "$NM_PLAN" "$(nm_h a)" "$(nm_h b)" "$(nm_h c)" "$(nm_h d)" "$(nm_h e)" "$(nm_h f)"
+}
+expect_eq "(NM5) the hold and follow_result take the same events for a whole run's result: a follow event and a regression proof, green or red; no timed proof and no verdict" \
+  "11 11 11 11 00 00 " "$(nm_results "$NM_LIB")"
+sed 's/^_READER_WHOLE_EV=.*/_READER_WHOLE_EV=verdict/; s/^_READER_WHOLE_PROOF=.*/_READER_WHOLE_PROOF=timed/' "$NM_LIB/reader.sh" > "$NM_MUT/reader.sh"
+expect_eq "(NM6) …and with those two changed in their one home alone, both readers take the changed ones" "00 00 00 00 11 00 " "$(nm_results "$NM_MUT")"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
