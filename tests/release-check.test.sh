@@ -218,7 +218,8 @@ P="$LN_P" RC_PLAN="$LN_PLAN" J="$LN_J"
 
 section "§COUNTS: the entry's line of the run's counts is drawn from the record, and a count that differs is refused"
 # fails-when: release-note prints no line of the run's counts, or one with a size of code no setting asked for; check 4
-# skips the line, so an entry stating 14 tasks added where the record holds one passes.
+# skips the line, so an entry stating 14 tasks added where the record holds one passes; the readings count whole runs by a
+# log's name, so they read none (cn0c), or a record they cannot read as none (cn0d).
 CN_P="$P" CN_PLAN="$RC_PLAN"
 cp -R "$P" "$RC_ROOT/project-5" && P="$RC_ROOT/project-5" && RC_PLAN="$P/${CN_PLAN#"$CN_P"/}"
 # No count a constant: a row added past the approved text (one call), two finished whole runs (the fixture's green and a
@@ -241,6 +242,11 @@ cn_entry 's/x/x/'
 CN_LINE="$(git -C "$P" show HEAD:CHANGELOG.md | /usr/bin/grep '^run: ')"
 expect_regex "(cn0) AC-25.1 the block holds one line of the run's counts: one row added and its call, two whole runs, a waiver" \
   "^run: tasks=$CN_ROWS landed=0 planned=$((CN_ROWS - 1)) added=1 · full-runs=2 · criteria=[0-9]+ met=[0-9]+ waived=1 · calls=1 born=1\$" "$CN_LINE"
+expect_eq "(cn0c) the readings of the record count the same two whole runs" "r8_whole_runs=2" \
+  "$(cd "$P" && bash "$SRC/payload/scripts/readings.sh" HEAD "$P/.bionic/docs/record/wave-99-fixture" 2>&1 | tail -n 1)"
+mkdir -p "$RC_ROOT/lost/record/none"
+expect_eq "(cn0d) …and a record whose plan is not found is refused, never read as none" "2|readings: the record of no plan" \
+  "$(cd "$P" && bash "$SRC/payload/scripts/readings.sh" HEAD "$RC_ROOT/lost/record/none" > "$RC_ROOT/lost/out" 2>&1; echo "$?|$(tail -n 1 "$RC_ROOT/lost/out" | sed 's/ [^ ]* is \(the record of no plan\).*/ \1/')")"
 expect_absent "(cn0b) AC-25.3 …and states no size of code" "size" "$CN_LINE"
 rc_run C
 expect_eq "(cn1) the check holds the line to the head's render" \

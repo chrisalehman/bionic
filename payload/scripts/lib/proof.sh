@@ -822,7 +822,7 @@ _proof_fixed_made() {
       if ((v = line_kv("result")) == "absent") next
       owes[r] = 1
       if (v == "green") { g[r, c]++; if (o > go[r]) go[r] = o }
-      else if (o > ro[r]) { ro[r] = o; ra[r] = (line_kv("whole") != "" ? line_kv("whole") : c) }
+      else if (o > ro[r]) { ro[r] = o; ra[r] = c }
     }
     END {
       for (i = 1; i <= nb; i++) {
@@ -851,7 +851,7 @@ PROOF_FIXED_OUT
 }
 
 # _proof_regression_landing <git tree> <row> <units_landings lines> <green regression heads> [<red>] -> the row's last
-# `published` commit when a head descends from it, and from <red>, the commit or whole-run head of the row's newest red
+# `published` commit when a head descends from it, and from <red>, the commit of the row's newest red
 # no later green of its own answers, so a full run older than that red answers nothing; rc 1 otherwise.
 _proof_regression_landing() {
   local gt="$1" l h red="${5:-}"
