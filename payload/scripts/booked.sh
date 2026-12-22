@@ -13,7 +13,7 @@
 #   --shell <path>     run as `<path> -c "eval '<command>'"`, the harness's own shell
 #   --stamp-dir <dir>  the stamp and the ask's tree= are <dir>'s; the command runs where the shim is
 #   --unplaced         no stamp at any end; a line says the run did not count
-#   --suites <names>   basenames, comma-joined, `?` for one unnamed; one name is the gate's key
+#   --suites <names>   names by lib/proof.sh `test_id`, comma-joined, `?` for one unnamed; one name is the gate's key
 #   --agent <name>     exported as BIONIC_GATE_AGENT
 #   --runner           (or --suites run.sh) ask nothing: each suite asks for itself
 #   --expect red       the console gets 0 for a failure, 1 for a pass; a code that is no verdict
@@ -152,7 +152,7 @@ booked_stamp() {  # <rc>
   [ -n "$stamp_file" ] || return 0
   local c s=""
   c="$(booked_one_line "$cmd" 120)"
-  [ -z "$suites" ] || s="|suites=${suites//[!A-Za-z0-9._+,?-]/?}"
+  [ -z "$suites" ] || s="|suites=${suites//[!A-Za-z0-9._+,?\/-]/?}"
   printf 'stamp/v1|head=%s|dirty=%s|rc=%s|at=%s%s|cmd=%s\n' \
     "$stamp_head" "${stamp_dirty:-0}" "$1" "$(iso_now)" "$s" "$c" \
     >> "$stamp_file" 2>/dev/null
@@ -603,7 +603,7 @@ case "${BIONIC_SETTLE_MAX_WAIT:-}" in ''|*[!0-9]*) BOOKED_ASK_MAX=1200 ;; *) BOO
 [ -z "$run_log" ] || [ -n "$BOOKED_WITHIN" ] || BOOKED_WITHIN="$BOOKED_ASK_MAX"
 case "$suites" in
   ''|*,*|*'?'*) bionic_need line.sh line_cmd_key || exit 2; BOOKED_KEY="$(line_cmd_key "$cmd")" ;;
-  *) BOOKED_KEY="${suites//[!A-Za-z0-9._+-]/?}" ;;
+  *) BOOKED_KEY="${suites//[!A-Za-z0-9._+\/-]/?}" ;;
 esac
 BOOKED_SAMPLE_TICKS="$(awk -v p="${BIONIC_GATE_POLL:-2}" 'BEGIN { t = int(p / 0.2 + 0.5); print (t >= 1 ? t : 1) }' 2>/dev/null)"
 case "$BOOKED_SAMPLE_TICKS" in ''|*[!0-9]*|0) BOOKED_SAMPLE_TICKS=10 ;; esac

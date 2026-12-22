@@ -114,18 +114,25 @@ expect_eq "(r6k2) …a path keeps its directories, one spelling per file; no ..,
   "tests/a.test.sh|./a.test.sh|d/x.test.sh,x.test.sh|FAIL|FAIL|FAIL|FAIL|FAIL" \
   "$(_line_suites './tests/a, tests/a.test.sh')|$(_line_suites ./a)|$(_line_suites 'd/x x')|$(_line_suites ../a.test.sh || echo FAIL)|$(_line_suites /d/a.test.sh || echo FAIL)|$(_line_suites d//a.test.sh || echo FAIL)|$(_line_suites d/./a.test.sh || echo FAIL)|$(_line_suites d/run.sh || echo FAIL)"
 
-section "§KEY: a suite's gate key is its file name, so the writer's run and the landing share a history; booked.sh keys a command by its text"
+section "§KEY: a suite's gate key is its path, a bare name for one in tests/, so the writer's run and the landing share a history; booked.sh keys a command by its text"
 ky_key() { ( cd "$WORLD_ROOT" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key "$1" ); }
 KW="$(ll_world)"
 KH=": flag-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 KHE='`'"${KH// /%20}"'`'
-expect_eq "(k-name) a suite's gate key is its file name, a path or a bare name; a backticked entry is no suite, so the hand landing refuses it" \
+expect_eq "(k-name) a suite in tests/ has its bare name for a gate key, given by path or by name; a backticked entry is no suite, so the hand landing refuses it" \
   "a.test.sh|a.test.sh|FAIL" \
   "$(ky_key a.test.sh)|$(ky_key tests/a.test.sh)|$(_line_suites "$KHE" || echo FAIL)"
 expect_eq "(k-name) …and its gate key is no command's: no checksum in it" "0" "$(ky_key "$KHE" | /usr/bin/grep -c '#' || :)"
 ( cd "$KW" && bash "$REPO/payload/scripts/booked.sh" -- "$KH" >/dev/null 2>&1 )
 expect_true "(ky5) a run of a command by booked.sh asks the gate under its text's key, 40 readable characters and the checksum" \
   /usr/bin/grep -qsxF "key=$(line_cmd_key "$KH")" "$BIONIC_GATE_DIR"/requests/*
+
+# fails-when: the folder is dropped from the key or made another character, so two files of one name share a history, or
+# the whole run and the search keep two for one file (ky6).
+( cd "$KW" && bash "$REPO/payload/scripts/booked.sh" --stamp-dir . --suites t/one/index.test.mjs -- true >/dev/null 2>&1 )
+expect_eq "(ky6) a file outside tests/ is asked for by its path, in the search and in a run of booked.sh, whose stamp names it so; one at the top keeps its ./" \
+  "t/one/index.test.mjs|./index.test.mjs|yes|1" \
+  "$(ky_key t/one/index.test.mjs)|$(ky_key ./index.test.mjs)|$(/usr/bin/grep -qsxF 'key=t/one/index.test.mjs' "$BIONIC_GATE_DIR"/requests/* && echo yes)|$(/usr/bin/grep -cF '|suites=t/one/index.test.mjs|' "$(git -C "$KW" rev-parse --absolute-git-dir)/bionic-stamps")"
 
 section "§GUARD (ready half): a row that commits .bionic is refused before any landing tree (AC-14.1)"
 RU="$(ll_rworld)"; HU="$(ll_head "$RU")"

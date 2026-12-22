@@ -38,8 +38,8 @@ _follow_unit() {
   _follow_command "$1" "$2" || return 1
   case "$FOLLOW_OWN" in runner) echo tests/run.sh ;; files) echo test-files ;; *) echo regression-command ;; esac
 }
-follow_whole() { case "${1##*/}" in run.sh|regression-command|test-files) return 0 ;; esac; return 1; }
-_FOLLOW_WHOLE_AWK='function follow_whole(t) { sub(/.*\//, "", t); return t == "run.sh" || t == "regression-command" || t == "test-files" }'
+follow_whole() { case "$1" in tests/run.sh|run.sh|regression-command|test-files) return 0 ;; esac; return 1; }
+_FOLLOW_WHOLE_AWK='function follow_whole(t) { return t == "tests/run.sh" || t == "run.sh" || t == "regression-command" || t == "test-files" }'
 
 # follow_result <plan> <head> [<run log>] -> `<green|red>\t<log>\t<red files | ->`: <head>'s `follow` event, else its
 # regression proof; rc 1 none, 2 unreadable. Sets FOLLOW_GOT and FOLLOW_TIMED_AT (`?`: unread).
@@ -68,9 +68,10 @@ follow_floor() {
     h="$(git -C "$2" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" && git -C "$2" merge-base --is-ancestor "$h" "$4" 2>/dev/null \
       && { [ -z "$f" ] || git -C "$2" merge-base --is-ancestor "$f" "$h" 2>/dev/null; } && f="$h"
   done <<< "$( { printf '%s\n' "$pl" | awk "$(proof_awk)"'proof_fields($0) && PROOF_KIND == "regression" { print PROOF_HEAD "\t-\t-\t" PROOF_OWED }'
-      printf '%s\n' "$ev"; } | awk -F'\t' -v s="${3##*/}" "$_FOLLOW_WHOLE_AWK"'
+      printf '%s\n' "$ev"; } | awk -F'\t' -v s="$3" "$_FOLLOW_WHOLE_AWK$_PROOF_TEST_ID_AWK"'
+      BEGIN { s = test_id(s) }
       NF { k = ($4 == "-" ? 0 : split($4, o, ",")); if ((k && follow_whole(s)) || (!k && $2 == "red")) next
-        for (i = 1; i <= k; i++) { sub(/.*\//, "", o[i]); if (o[i] == s || follow_whole(o[i])) next }; print $1 }')"
+        for (i = 1; i <= k; i++) if (test_id(o[i]) == s || follow_whole(o[i])) next; print $1 }')"
   if [ -z "$f" ]; then
     f="$(proof_plan_base "$1" "$2")" && [ -n "$f" ] && f="$(git -C "$2" rev-parse --verify -q "${f}^{commit}" 2>/dev/null)" \
       && git -C "$2" merge-base --is-ancestor "$f" "$4" 2>/dev/null && FOLLOW_BASE=1 || return 1
@@ -347,32 +348,44 @@ _follow_one() {
   line_event "$plan" follow "head=$h" "result=$res" "log=$rel" ${red:+"red=$red"} && FOLLOW_RED="$red" FOLLOW_LOG="$log"
 }
 
-# _follow_red <log> <root> <head> -> the files a red log names, else the whole command.
-_follow_red() { local r; r="$(proof_floor_owed "$1")"; [ -n "$r" ] || r="$(_follow_unit "$2" "$3")"; printf '%s\n' "$r"; }
+# _follow_red <log> <root> <head> -> the files a red log names, a bare name as the one file it names there; else the
+# whole command.
+_follow_red() {
+  local r="" s p
+  while IFS= read -r s; do
+    [ -n "$s" ] || continue
+    case "$s" in */*) ;; *) ! p="$(_line_suite_at "$2" "$3" "$s")" || s="$p" ;; esac
+    r="$r${r:+,}$s"
+  done <<< "$(proof_floor_owed "$1" | tr ',' '\n')"
+  [ -n "$r" ] || r="$(_follow_unit "$2" "$3")"
+  printf '%s\n' "$r"
+}
 
 # _follow_alone <root> <head> <file> -> 0 when <file> is a suite, or a declared file, at <head>.
 _follow_alone() {
   { case "${3##*/}" in *.test.sh) git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null ;; *) _follow_listed "$1" "$2" ;; esac; } \
-    | awk -v s="$3" '$0 == s || substr($0, length($0) - length(s)) == "/" s { f = 1 } END { exit !f }'
+    | awk -v s="${3#./}" '$0 == s || substr($0, length($0) - length(s)) == "/" s { f = 1 } END { exit !f }'
 }
-# _follow_listed <root> <head> -> each file at <head> a blank-split pattern of `test-files:` names.
+# _follow_listed <root> <head> -> each file at <head> a blank-split pattern of `test-files:` names, one at the top as
+# `./<name>`, since a log's bare name is a file in tests/.
 _follow_listed() {
   local f p ps
   bionic_need roots.sh test_files && ps="$(test_files "$1")" && [ -n "$ps" ] || return 0
   git -C "$1" ls-tree -r --name-only "$2" 2>/dev/null | while IFS= read -r f; do
-    set -f; for p in $ps; do case "$f" in $p) printf '%s\n' "$f"; break ;; esac; done
+    set -f; for p in $ps; do case "$f" in $p) case "$f" in */*) ;; *) f="./$f" ;; esac; printf '%s\n' "$f"; break ;; esac; done
   done
 }
 # _follow_files <root> <head> -> each declared file run once by booked.sh under the run's admission, gate_width at once;
 # a row each, then `Gating:` and `Failed:`. rc 1 red.
 _follow_files() {
   local d f rc n=0 p=0 red=""
-  _follow_command "$1" "$2" && d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-files.XXXXXX")" || return 1
+  bionic_need proof.sh proof_test_id && _follow_command "$1" "$2" && d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-files.XXXXXX")" || return 1
   _follow_listed "$1" "$2" > "$d/files"
   [ -s "$d/files" ] || { printf 'no file at %.8s matches test-files: %s\n' "$2" "$(test_files "$1")"; rm -rf "$d"; return 1; }
+  awk "$_PROOF_TEST_ID_AWK"'{ print test_id($0) }' "$d/files" > "$d/names"
   awk '{ print NR }' "$d/files" | FOLLOW_DIR="$d" FOLLOW_CMD="$FOLLOW_CMD" FOLLOW_BOOKED="${_FOLLOW_LIB_DIR%/*}/booked.sh" \
     xargs -P "$(gate_width)" -n1 bash -c 'f="$(sed -n "$1p" "$FOLLOW_DIR/files")"
-      bash "$FOLLOW_BOOKED" --stamp-dir . --suites "${f##*/}" -- "$FOLLOW_CMD $(printf %q "$f")" > "$FOLLOW_DIR/$1.out" 2>&1
+      bash "$FOLLOW_BOOKED" --stamp-dir . --suites "$(sed -n "$1p" "$FOLLOW_DIR/names")" -- "$FOLLOW_CMD $(printf %q "${f#./}")" > "$FOLLOW_DIR/$1.out" 2>&1
       echo "$?" > "$FOLLOW_DIR/$1.rc"' _
   while IFS= read -r f; do
     n=$((n + 1)); rc="$(cat "$d/$n.rc" 2>/dev/null)"
@@ -389,11 +402,12 @@ _follow_files() {
 # finding its merge would take is said, not started. A declared debt is written as one.
 follow_breaks() {
   local plan="$1" h="$3" s u k c r l g w debts found="" m t owed seen="," us="" out=""
-  debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' '{ sub(/.*\//, "", $2); printf "%s ", $2 }')"
+  bionic_need proof.sh proof_debts || return 1
+  debts=" $(proof_debts "$plan" "$2" 2>/dev/null | awk -F'\t' "$_PROOF_TEST_ID_AWK"'{ printf "%s ", test_id($2) }')"
   owed="$(follow_owed "$plan" "" debt 2>/dev/null | awk -F'|' "$_LINE_FIELDS_AWK"'{ k = split(line_kv("test"), o, ","); m = line_kv("merge"); w = line_kv("why")
     for (i = 1; i <= k; i++) print o[i] "\t" (m == "" ? "-" : m) "\t" (w == "" ? "-" : w) }')"
   for s in ${4//,/ }; do
-    case "$debts" in *" ${s##*/} "*) out="$out$s debt"$'\n'; continue ;; esac
+    case "$debts" in *" $s "*) out="$out$s debt"$'\n'; continue ;; esac
     u="$s"; follow_whole "$s" || _follow_alone "$2" "$h" "$s" || u="$(_follow_unit "$2" "$h")" || u=tests/run.sh
     case "$seen" in *",$u,"*) continue ;; esac
     seen="$seen$u,"

@@ -1191,7 +1191,7 @@ expect_eq "(FF2) AC-33.2 …each file has a row of its own in the log, and the g
 fw_sig ff-b; RFR="$(ff_world fail)"; HFR="$(ll_head "$RFR")"
 bk_red "$RFR" 1
 expect_eq "(FF3) AC-33.2 one file fails: the run is red on that file alone, and nothing is proven" \
-  "run/v1|ev=follow|head=$HFR|result=red|log=record/wave-x/follow-$HFR.log|red=d.test.mjs|4|0" \
+  "run/v1|ev=follow|head=$HFR|result=red|log=record/wave-x/follow-$HFR.log|red=t/d.test.mjs|4|0" \
   "$(fw_follow "$RFR" 1)|$(ff_rows "$RFR" "$HFR")|$(fw_proof "$RFR" "$HFR" | awk 'END { print NR }')"
 expect_eq "(FF4) AC-33.3 …the failed file started once in the run, as each other file did" "1|1 1 1" \
   "$(ff_starts t/d.test.mjs)|$(ff_starts t/a.test.mjs) $(ff_starts t/b.test.mjs) $(ff_starts t/c.test.mjs)"
@@ -1204,7 +1204,69 @@ fw_sig ff-d; RFK="$(ff_world)"; bk_red "$RFK" 1
 bk_land "$RFK" T1 t/d.test.mjs fail; KFK1="$BK_M"; bk_land "$RFK" T2 lib/x.sh x; KFK2="$BK_M"
 expect_true "(FF6-pre) the red version's run ends and its search ends" bk_red "$RFK" 2
 expect_eq "(FF6) AC-33.2 the search for the break runs the red declared file by its declared command and names the merge that broke it" \
-  "$KFK1|T1|d.test.mjs|$KFK2" "$(bk_of "$(bk_ev "$RFK" break)" merge rows test head)"
+  "$KFK1|T1|t/d.test.mjs|$KFK2" "$(bk_of "$(bk_ev "$RFK" break)" merge rows test head)"
+
+# TWO FILES OF ONE NAME. fails-when: a red is kept by its bare name, so the search finds no file, reads it absent at each
+# version and names the newest merge (FF8); a file at the repository's top and one of its name in tests/ read as one
+# (FF9); a debt declared on one path, or a red inherited on it, excuses the other file's red (FF10, FF13); a file found
+# nowhere names a merge (FF11); two files of one name share a key in the queue (FF12); a suite outside tests/ is handed
+# to the runner's door, which runs the one of its name in tests/ (FF14).
+ff_twins() {  # <file> <file> <test-files:> -> ff_world's project with these two declared files, green, no whole run yet
+  local r f
+  r="$(ll_world)" && fw_gone "$r" && mkdir -p "$r/ci" && printf 'if grep -qs fail "$1"; then echo "FAIL: $1"; exit 1; fi\n' > "$r/ci/one.sh" \
+    || maker_stop ff_twins "no world"
+  for f in "$1" "$2"; do case "$f" in */*) mkdir -p "$r/${f%/*}" ;; esac; printf 'pass\n' > "$r/$f"; done
+  git -C "$r" add ci "$1" "$2" && git -C "$r" commit -qm "fixture: two files of one name" || maker_stop ff_twins "its fixture did not commit"
+  printf 'test-command: bash ci/one.sh\ntest-files: %s\n' "$3" > "$r/.bionic/config.yaml"
+  printf '%s' "$r"
+}
+ff_said() { /usr/bin/grep -c "$2" "$1/.bionic/docs/record/wave-x/line/follow.log" || :; }   # <root> <ERE> -> the follower's lines like it
+fw_sig ff-h; RF8="$(ff_twins t/one/index.test.mjs t/two/index.test.mjs 't/*/index.test.mjs')"; HF8="$(ll_head "$RF8")"; bk_red "$RF8" 1
+bk_land "$RF8" T1 t/one/index.test.mjs fail; KF81="$BK_M"; bk_land "$RF8" T2 lib/x.sh x; KF82="$BK_M"
+expect_true "(FF8-pre) the red version's run ends and its search ends" bk_red "$RF8" 2
+expect_eq "(FF8) two declared files of one name, the first broken by the first of two merges: the red and the break carry its path, and the first merge is named" \
+  "t/one/index.test.mjs|$KF81|T1|t/one/index.test.mjs|$KF82|$HF8:green $KF81:red" \
+  "$(bk_f "$RF8" follow red)|$(bk_of "$(bk_ev "$RF8" break)" merge rows test head)|$(bk_probes "$RF8" t/one/index.test.mjs)"
+expect_eq "(FF12) …and each of the two files asked the queue, or was booked, under a name of its own: the search's key is the path" "1" \
+  "$(/usr/bin/grep -lx 'key=t/one/index.test.mjs' "$BIONIC_GATE_DIR"/requests/[0-9]* | awk 'END { print (NR > 0) }')"
+
+fw_sig ff-i; RF9="$(ff_twins index.test.mjs tests/index.test.mjs '*index.test.mjs')"; bk_red "$RF9" 1
+bk_land "$RF9" T1 ./index.test.mjs fail; KF91="$BK_M"; bk_land "$RF9" T2 tests/index.test.mjs fail; KF92="$BK_M"; bk_land "$RF9" T3 lib/x.sh x; KF93="$BK_M"
+bk_red "$RF9" 2
+expect_eq "(FF9) a declared file at the repository's top and one of its name in tests/, broken by two merges: each is red by a name of its own and names its own merge" \
+  "./index.test.mjs,index.test.mjs|$KF91|T1|$KF92|T2" \
+  "$(bk_f "$RF9" follow red)|$(bk_of "$(bk_brk "$RF9" "$KF93" ./index.test.mjs)" merge rows)|$(bk_of "$(bk_brk "$RF9" "$KF93" index.test.mjs)" merge rows)"
+
+fw_sig ff-j; RF10="$(ff_twins t/one/index.test.mjs t/two/index.test.mjs 't/*/index.test.mjs')"; HF10="$(ll_head "$RF10")"; bk_red "$RF10" 1
+_wt_debt_write "$(line_record "$(ll_plan "$RF10")")" d1 T1 wt/T1 "$HF10" t/one/index.test.mjs T9
+bk_land "$RF10" T1 t/one/index.test.mjs fail; bk_land "$RF10" T2 t/two/index.test.mjs fail; KF102="$BK_M"; bk_red "$RF10" 2
+expect_eq "(FF10) a debt declared on one path excuses that file's red and not the other's: the other's merge is named" \
+  "debt|-|$KF102|T2|1" \
+  "$(bk_of "$(bk_brk "$RF10" "$KF102" t/one/index.test.mjs)" why merge)|$(bk_of "$(bk_brk "$RF10" "$KF102" t/two/index.test.mjs)" merge rows)|$(ff_said "$RF10" 'red is a declared debt')"
+
+FF11="$(cd "$RF8" && line_break_find "$(ll_plan "$RF8")" "$KF82" "$WORLD_ROOT/none.log" index.test.mjs t/none/x.test.mjs 2>/dev/null)"
+expect_eq "(FF11) a name two files carry, and a path no version holds: the search says each file was not found and names no merge" \
+  "index.test.mjs none the file was not found at ${KF82:0:12}|t/none/x.test.mjs none the file was not found at ${KF82:0:12}" \
+  "$(printf '%s\n' "$FF11" | paste -sd'|' -)"
+
+fw_sig ff-k; RF13="$(ff_twins t/one/index.test.mjs t/two/index.test.mjs 't/*/index.test.mjs')"; PF13="$(ll_plan "$RF13")"
+printf 'fail\n' > "$RF13/t/one/index.test.mjs"; git -C "$RF13" commit -qam "fixture: one of them red at the base"; HF13="$(ll_head "$RF13")"; fw_set "$RF13" base-sha "$HF13"
+bk_land "$RF13" T1 t/two/index.test.mjs fail; bk_red "$RF13" 1
+ff_add() { ( cd "$RF13" && bash "$REPO/hooks/session-poker.sh" proof-add "$@" 2>&1 ); echo "rc=$?"; }   # <kind> <evidence> -> its words and code
+FF13A="$(ff_add regression "record/wave-x/follow-$BK_M.log")"; FF13B="$(ff_add inherited t/one/index.test.mjs)"; FF13C="$(ff_add inherited t/two/index.test.mjs)"
+expect_eq "(FF13-pre) the red whole run is a proof owing each file by its path" "rc=0|t/one/index.test.mjs,t/two/index.test.mjs" \
+  "$(printf '%s\n' "$FF13A" | tail -1)|$(_proof_last_read "$PF13" regression owed)"
+expect_eq "(FF13) a red inherited on one path is run at the base by the declared command and excuses that file alone; the other, green there, is refused and stays owed" \
+  "rc=0|t/one/index.test.mjs|rc=1|1|t/two/index.test.mjs" \
+  "$(printf '%s\n' "$FF13B" | tail -1)|$(proof_inherited "$PF13")|$(printf '%s\n' "$FF13C" | tail -1)|$(printf '%s\n' "$FF13C" | /usr/bin/grep -c 't/two/index.test.mjs is green at the base')|$(_proof_whole_runs "$PF13" | cut -f2)"
+
+fw_sig ff-l; RF14="$(bk_base)"; HF14="$(ll_head "$RF14")"; mkdir -p "$RF14/sub"
+printf 'cd "$(dirname "$0")/.." || exit 1\nif grep -qs broken lib/s.sh; then echo "FAIL: s"; echo; echo "b.test.sh: 0/1 passed, 1 failed"; exit 1; fi\necho; echo "b.test.sh: 1/1 passed, 0 failed"\n' > "$RF14/sub/b.test.sh"
+git -C "$RF14" add sub && git -C "$RF14" commit -qm "fixture: a suite of b's name outside tests/"; HF14="$(ll_head "$RF14")"; fw_set "$RF14" base-sha "$HF14"
+bk_land "$RF14" T1 lib/s.sh broken; KF141="$BK_M"; bk_land "$RF14" T2 lib/x.sh x; KF142="$BK_M"
+expect_eq "(FF14) under this tool's runner a suite outside tests/ and the one of its name in it, searched together: the first is run itself and names its merge, the second is red nowhere it ran" \
+  "sub/b.test.sh break $KF141 T1|b.test.sh break $KF142 T2" \
+  "$(cd "$RF14" && line_break_find "$(ll_plan "$RF14")" "$KF142" - sub/b.test.sh b.test.sh 2>/dev/null | cut -d' ' -f1-4 | paste -sd'|' -)"
 
 ff_probe() { bash -c '. "$1"; gate_ask_here p work probe --within 0 2>/dev/null; r=$?; [ "$r" != 0 ] || gate_end "$GATE_ASK_ID" 0; echo "$r"' _ "$REPO/payload/scripts/lib/gate.sh"; }   # -> a test's ask, its rc
 ff_alone() {  # <root> <what its runner notes> -> <kinds asked for the run>|<a test's ask while it is held>|<after it>
