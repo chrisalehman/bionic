@@ -217,20 +217,22 @@ units_born_event() {
 }
 
 # A question's first failed reading is fixed directly; one after an earlier failed reading of it is a failed confirming
-# read, whose findings are fixed only after a diagnosis of the question recorded since its proof.
+# read, whose findings are fixed only after a diagnosis of the question recorded since its proof. A reading is its record
+# and the head it read: a confirming reader adds to the first one's record, at a later head, and a reading registered
+# again keeps both.
 # units_diagnosis <plan> <record|question> -> UNITS_DIAG: empty when the record's reading, or the question's newest, owes
 # no diagnosis, else the newest one since its proof as `diagnoses` prints it; rc 1 when none. UNITS_DIAG_Q, _REC, _AT and
-# _BEFORE: its question, record, proof time and earlier failed record. 2 unread.
+# _BEFORE: its question, record, proof time and the earlier failed `<record> at <head>`. 2 unread.
 units_diagnosis() {
   local got at
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
   bionic_need reader.sh reader_q_reviews && bionic_need time.sh iso_epoch && bionic_need roster.sh diagnoses || return 2
   got="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") != "proof" { next }
-    { n++; E[n] = line_kv("evidence"); Q[n] = line_kv("question"); R[n] = line_kv("result"); A[n] = line_kv("at") }
+    { n++; E[n] = line_kv("evidence"); Q[n] = line_kv("question"); R[n] = line_kv("result"); A[n] = line_kv("at"); H[n] = line_kv("head") }
     E[n] == r || Q[n] == r && (!p || A[n] >= A[p]) { p = n }
     END { if (!p || R[p] != "fail") exit
-      for (i = 1; i <= n; i++) if (i != p && Q[i] == Q[p] && R[i] == "fail" && E[i] != E[p] && (A[i] < A[p] || A[i] == A[p] && i < p)) b = E[i]
+      for (i = 1; i <= n; i++) if (Q[i] == Q[p] && R[i] == "fail" && (E[i] != E[p] || H[i] != H[p]) && (A[i] < A[p] || A[i] == A[p] && i < p)) b = E[i] " at " substr(H[i], 1, 12)
       if (b != "") print Q[p] "\t" E[p] "\t" A[p] "\t" b }')" || return 2
   [ -n "$got" ] || return 0
   IFS=$'\t' read -r UNITS_DIAG_Q UNITS_DIAG_REC UNITS_DIAG_AT UNITS_DIAG_BEFORE <<< "$got"

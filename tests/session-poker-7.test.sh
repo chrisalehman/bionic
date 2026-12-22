@@ -436,7 +436,7 @@ section "§DIAGNOSE: a failed confirming read's findings are fixed only after a 
 # read's finding is born with no diagnosis, or one older than that read admits it (DG-3); a diagnosis is recorded with no
 # opinion asked, or over an objection (DG-4); its record lacks the question, what was missed, the opinion's id or answer
 # (DG-5); the fix born after it does not name it (DG-6); a diagnosis missing a fact is taken (DG-7); a typed rating's
-# fix is born while one is owed (DG-3c).
+# fix is born while one is owed (DG-3c); two readings in one record are read as one (DG-9, DG-10), or one as two (DG-8).
 bound 180
 . "$(dirname "$0")/lib/fixed-reading.sh"
 RDG="$(made_repo diagnose)"; PDG="$(s34_plan "$RDG" 4)"; LDG="$(plan_fixture_log "$PDG")"
@@ -501,6 +501,23 @@ expect_eq "DG-7 a diagnosis with no --missed is the usage error (exit 2), nothin
 expect_contains "DG-7b …naming it" "--missed" "$OUT"
 poke "$RDG" diagnose speed 'x' --cause c --belongs b --missed m --adds 5
 expect_eq "DG-7c a diagnosis of no question the run reads is refused (exit 1), nothing recorded" "1|2" "$RC|$(dg_calls)"
+# Every structure reading is in one record, each added after the last as a confirming reader writes it.
+DG_S=record/wave-01-fixture/critic-structure.md
+dg_read() {  # <to> <scope> <minute>
+  fr_record "$DG_C1" "$1" structure fail "$2" 1 >> "$RDG/.bionic/docs/$DG_S"
+  dg_plant "$(fr_proof "$1" "$DG_S" structure fail "$2" "2026-11-02T00:$3:00Z")"
+}
+dg_read "$DG_C1" piece 02; dg_read "$DG_C1" whole 03
+dg_add T33 lib/f1.sh "$DG_S#1"
+expect_eq "DG-8 one failed reading registered twice is a first failure: its fix is born" "0|1" "$RC|$(dg_born T33 | /usr/bin/grep -c .)"
+dg_read "$DG_C2" piece 05
+dg_add T34 lib/f3.sh "$DG_S#1"
+expect_eq "DG-9 a second one in the same record owes a diagnosis: its fix is refused" "1|0|1" \
+  "$RC|$(dg_born T34 | /usr/bin/grep -c .)|$(outg -c "at ${DG_C1:0:12} failed, and no diagnosis of structure")"
+for dg_i in 1 2 3; do dg_plant "$(fr_diagnosis "rs$dg_i" structure 1 2026-11-02T00:04:00Z)"; done
+dg_add T34 lib/f3.sh "$DG_S#1"
+expect_eq "DG-10 …and its passes spent, the loop stops and the person is asked" "1|1|1" \
+  "$RC|$(outg -c 'passes are spent')|$(dg_log | /usr/bin/grep -c '|ev=ask|key=budget:passes|' || :)"
 unbound
 
 
