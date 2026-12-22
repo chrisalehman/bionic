@@ -749,16 +749,16 @@ matrix_auditor_required() {
 
 # _matrix_heads <plan> <head> -> the evidence reviews' heads to walk: one whose lines precede <head>'s newest review
 # with no verdict decides no cell and is left out.
-_matrix_heads() (
-  set -o pipefail
-  reader_facts "$1" | awk -F'|' -v h="$2" "$_READER_AWK"'
+_matrix_heads() {
+  local f; f="$(reader_facts "$1")" || return
+  printf '%s\n' "$f" | awk -F'|' -v h="$2" "$_READER_AWK"'
     ev() != "proof" { next }
     line_kv("kind") == "review" && line_kv("question") == "evidence" && (x = line_kv("head")) != "" {
       if (!(x in at)) ord[++n] = x; at[x] = NR; r[x, line_kv("evidence")] = NR }
     line_kv("kind") == "verdict" { x = line_kv("head"); said[x, line_kv("evidence")] = 1; vat[x] = NR }
     END { for (k in r) if (index(k, h SUBSEP) == 1 && !(k in said) && r[k] > s) s = r[k]
       for (i = 1; i <= n; i++) { x = ord[i]; if (x == h || at[x] > s || vat[x] > s) print x } }'
-)
+}
 
 # matrix_load <plan> [head] -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when
 # the facts are unread. With a head, only evidence reviews covering it count (facts_cover).
@@ -1443,8 +1443,7 @@ Fix: once the blocker clears (an approval: token by 'session-poker.sh approve <n
   _eg_debts="$(printf '%s\n' "$gaps" | awk -F'\t' '$1 == "debt" { print "- " $2 ": landed red until " $3 ", and no regression or task proof is recorded after that cleared" }')"
   [ -z "$_eg_debts" ] || lines="${lines}
 ${_eg_debts}"
-  #   Each failing question opens waive:<question>, and `owed_said` says whether the person or the orchestrator
-  #   answers it. A question with no reading asks the run for one, and stages nothing.
+  #   Each failing question opens waive:<question>; `owed_said` says who answers it. An unread one opens nothing.
   local _eg_q _eg_ev _eg_fix="record or waive each review"
   while IFS=$'\t' read -r _ _eg_q _eg_ev; do
     [ -n "$_eg_q" ] || continue
@@ -1454,7 +1453,7 @@ ${_eg_debts}"
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step 6 each question the dealing owes at review rigor $(rigor_level "$2" || printf '%s' "$2") needs a review whose newest is not result=fail, or a newer waiver:
 ${lines}
 Plan: $PLAN
-Fix: register each missing review with 'session-poker.sh proof-add review <record> --question <q> --reader <name>'. What a failed one waits on, an act of yours or the person's answer, is said after this, and by 'session-poker.sh tick'."
+Fix: register each missing review with 'session-poker.sh proof-add review <record> --question <q> --reader <name>'. What a failed one waits on is said below and by 'session-poker.sh tick'."
   refuse exit2 commit "$(eg_review_unanswered_fact)" "$_eg_fix" "$_eg_detail"
 }
 

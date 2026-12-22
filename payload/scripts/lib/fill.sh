@@ -53,12 +53,14 @@ fill_facts_load() {
   _FILL_CURRENT_PLAN="$plan"; _FILL_ORDER_PLAN="$plan"
 }
 _fill_facts() {  # <plan> -> n=, approved=1|0, given=<as gate_order_plan prints it>, review_at=, whole=<versions with a result>
+  local f
   reader_q_step "$1" | grep '^n='
   if reader_q_approved "$1" step3 >/dev/null; then echo approved=1; else echo approved=0; fi
   reader_q_order "$1" | awk -F= '{ v[$1] = substr($0, length($1) + 2) } END { if (v["order"] == "given") printf "given=given %s \"%s\"\n", v["at"], v["said"] }'
-  ( set -o pipefail; reader_facts "$1" - | awk -F'|' "$_READER_AWK$_READER_WHOLE_AWK"'
+  f="$(reader_facts "$1" -)" || return
+  printf '%s\n' "$f" | awk -F'|' "$_READER_AWK$_READER_WHOLE_AWK"'
     whole_result() { w = w " " line_kv("head") }
-    ev() == "proof" && line_kv("kind") == "review" && line_kv("at") > m { m = line_kv("at") } END { print "review_at=" m; print "whole=" w }' )
+    ev() == "proof" && line_kv("kind") == "review" && line_kv("at") > m { m = line_kv("at") } END { print "review_at=" m; print "whole=" w }'
 }
 # _fill_held <plan> -> 0 while a whole run holds every start but the orchestrator's own.
 _fill_held() { bionic_need follow.sh follow_hold && follow_hold "$1"; }
