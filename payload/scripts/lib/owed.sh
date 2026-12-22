@@ -613,10 +613,11 @@ owed_decisions_read() {
 
 # owed_review_act <question|criterion> [<plan> <root>] -> `<what the failed review waits on> TAB <the orchestrator's
 # act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
-# to fix. A criterion waits on the review whose finding refutes it. With the whole run off nothing will prove a landed
-# fix its own suite did not, so the person is asked.
+# to fix. A read the log holds as started owes its registration; the caller asks whether its reader still runs. A question
+# whose newest reading passed waits on a read of what landed since. A criterion waits on the review whose finding refutes
+# it. With the whole run off nothing will prove a landed fix its own suite did not, so the person is asked.
 owed_review_act() {
-  local q="$1" plan="${2:-}" k v
+  local q="$1" plan="${2:-}" k v w
   [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
   [ -f "$plan" ] && bionic_need proof.sh proof_findings_standing && bionic_need units.sh units_loop_stop || return 1
   case "$q" in AC-*)
@@ -624,13 +625,16 @@ owed_review_act() {
     [ -n "$v" ] && q="$(proof_lines "$plan" 2>/dev/null | awk -v e="$v" "$(proof_awk)"'proof_fields($0) && PROOF_EVIDENCE == e { q = PROOF_QUESTION } END { print q }')" && [ -n "$q" ] || return 1 ;;
   esac
   units_loop_stop "$plan" "$q"; [ $? = 1 ] || return 1
-  IFS=$'\t' read -r k v <<< "$({ proof_lines "$plan" 2>/dev/null | awk -v q="$q" "$(proof_awk)"'
-      proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE }'
-    units_rows "$plan" 2>/dev/null | awk -F'\t' '{ print "S\t" $1 "\t" $10 }'
+  IFS=$'\t' read -r k v w <<< "$({ proof_lines "$plan" 2>/dev/null | awk -v q="$q" "$(proof_awk)"'
+      proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE "\t" PROOF_RESULT }'
+    units_rows "$plan" 2>/dev/null | awk -F'\t' -v q="$q," '{ t = $4 ","; e = $3 == "review" && $10 == "active" ? index(t, " · questions: ") : 0
+      print "S\t" $1 "\t" $10 "\t" (e && index(substr(t, e), q) ? $5 : "") }'
     units_born_findings "$plan" 2>/dev/null | awk -F'\t' '{ print "B\t" $1 "\t" $3 }'
     _proof_moved_fixed "$plan" "${3:-}" 2>/dev/null | sed 's/^/B	/'
-    proof_findings_standing "$plan" "${3:-}" 2>/dev/null | awk '{ print "F\t" $1 "\t" $4 }'; } | awk -F'\t' '
-    $1 == "R" { R[$2] = 1 } $1 == "S" { S[$2] = $3 } $1 == "B" && S[$2] != "dropped" { B[$3] = B[$3] " " $2 }
+    proof_findings_standing "$plan" "${3:-}" 2>/dev/null | awk '{ print "F\t" $1 "\t" $4 }'; } | awk -F'\t' -v ac="$1" '
+    $1 == "R" { R[$2] = 1; rec = $2; read = $3 != "fail" && ac !~ /^AC-/ }
+    $1 == "S" { S[$2] = $3; if ($4 != "") by = $4 }
+    $1 == "B" && S[$2] != "dropped" { B[$3] = B[$3] " " $2 }
     $1 != "F" { next }
     { r = $2; sub(/#[0-9]+$/, "", r); if (!(r in R)) next }
     $3 == "fixed" { read = 1 }
@@ -638,7 +642,7 @@ owed_review_act() {
     !($2 in B) { if (new == "") new = r; next }
     { n = split(B[$2], b, " "); for (i = 1; i <= n; i++) if (!seen[b[i]]++) {
         if (S[b[i]] == "landed") land = land (land == "" ? "" : ", ") b[i]; else open = open (open == "" ? "" : ", ") b[i] } }
-    END { if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read) print "read" }')"
+    END { if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read) print "read\t" rec "\t" by }')"
   case "$k" in
     new) if [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]; then
         printf 'diagnosis of %s\tdiagnose why its fixes do not converge: session-poker.sh diagnose %s\n' "$q" "$q"
@@ -646,7 +650,9 @@ owed_review_act() {
     open) printf 'fix row %s\t\n' "$v" ;;
     land) bionic_need run.sh plan_regression && [ "$(plan_regression "$plan")" != no ] || return 1
       printf 'whole run over %s\t\n' "$v" ;;
-    read) printf 'confirming read of %s\tdispatch its confirming read: session-poker.sh brief <its review row>\n' "$q" ;;
+    read) printf 'confirming read of %s\t' "$q"
+      if [ -z "$w" ]; then printf 'dispatch its confirming read: session-poker.sh brief <its review row>\n'
+      else printf 'register its confirming read: session-poker.sh proof-add review %s --question %s --reader %s (none written: dispatch it again)\n' "$v" "$q" "$w"; fi ;;
     *) return 1 ;;
   esac
 }

@@ -524,13 +524,17 @@ _proof_findings_awk() {
   PROOF_NOSPAN="$_PROOF_NOSPAN" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" awk -v pass=$((m > 0)) -v each=$((m > 1)) -v ref=$((m > 2)) '
     BEGIN {
       rec = ENVIRON["PROOF_REC"]; nrv = !pass
+      n = split(ENVIRON["PROOF_AT"], c, "\n"); for (i = 1; i < n; i++) { split(c[i], h, "\t"); at[h[1]] = h[2]; from[h[1]] = h[3] }
       n = split(ENVIRON["PROOF_PRI"], c, " ")
       for (i = 1; i <= n; i++) { k = c[i]; sub(/=.*$/, "", k); v = c[i]; sub(/^[^=]*=/, "", v); pri[k] = v }
       n = split(ENVIRON["PROOF_SEV"], c, " "); for (i = 1; i <= n; i++) sev[c[i]] = 1
       n = split(ENVIRON["PROOF_REACH"], c, " "); for (i = 1; i <= n; i++) rch[c[i]] = 1
     }
-    pass && FNR == 1 { if (NR > 1) fin(); rec = FILENAME; nrv = 0 }
-    pass && /^reviewed:[ \t]/ { if (nrv++) clr() }
+    pass && FNR == 1 { if (NR > 1) fin(); rec = FILENAME; nrv = hit = past = 0 }
+    pass && /^reviewed:[ \t]/ { a = b = tolower($2); sub(/\.\..*$/, "", a); sub(/^.*\.\./, "", b)
+      b = b != "" && index(at[FILENAME], b) == 1 && (from[FILENAME] == "" || index(from[FILENAME], a) == 1)
+      if (hit && !b) past = 1; else { hit = b; if (nrv++) clr() } }
+    past { next }
     !nrv { next }
     function bad(m) { if (err == "") err = "the review " rec " " m }
     function rest(s, k,   i) { for (i = 0; i < k; i++) sub(/^[^ \t]+[ \t]*/, "", s); sub(/[ \t]+$/, "", s); return s }
@@ -628,10 +632,10 @@ proof_finding_stated() {
 # proof_refutes <plan> [<finding>] -> `<finding> <criterion>` per standing finding a `refutes:` line names, with <finding> its criterion; 2 unread
 proof_refutes() {
   local st d f
-  st="$(proof_findings_standing "$1")" || return 2
+  _proof_reviews_load "$1" && st="$(proof_findings_standing "$1")" || return 2
   d="$(docs_root "$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)")/"
-  f="$(printf '%s\n' "$st" | awk -v d="$d" '{ sub(/#[0-9]+$/, "", $1) } $1 != "" && !s[$1]++ { print d $1 }')"
-  [ -z "$f" ] || _proof_findings_awk 3 $f | ST="$st" awk -F'\t' -v d="$d" 'BEGIN { n = split(ENVIRON["ST"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], w, " "); s[w[1]] } }
+  f="$(awk -v d="$d" '{ sub(/#[0-9]+$/, "", $1) } $1 != "" && !s[$1]++ { print d $1 }' <<< "$st")"
+  [ -z "$f" ] || { _proof_heads "${d%/}"; PROOF_AT="$_PROOF_AT" _proof_findings_awk 3 $f; } | ST="$st" awk -F'\t' -v d="$d" 'BEGIN { n = split(ENVIRON["ST"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], w, " "); s[w[1]] } }
       NF == 3 && (r = substr($1, length(d) + 1) "#" $2) in s { print (k == "" ? r " " $3 : r == k ? $3 : "") }' k="${2:-}" | awk NF
 }
 # proof_finding_sentence <plan> <record>#<n> [<S> <priority>] -> `<where><TAB><sentence>`: the finding's newest stated
@@ -726,7 +730,6 @@ _proof_moved_fixed() {
 # each question and scope's newest pass, then of one it replaced, unrestated and unsettled; 2 unread.
 proof_findings_standing() {
   local plan="${1:-}" tree="${2:-}" k a b seen="" docs ev fixed moves rec h got ga n s r t mv e f x ids own past="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
-  local -a fs=()
   [ -f "$plan" ] || return 0
   h="${plan%/*}"; [ "$h" != "$plan" ] || h=.
   [ -n "$tree" ] || tree="$(git -C "$h" rev-parse --show-toplevel 2>/dev/null)"
@@ -738,10 +741,7 @@ proof_findings_standing() {
     { b = proof_bound($0); if (b == "") next; m = proof_move_of($0); d = proof_fkv($0, "said") != ""
       if (m != "" || d) print b "\t" m "\t" d }')"
   case "$_PROOF_REVIEWS" in *"${nl}P$tab"*) waived="$(_proof_ask "$plan" _proof_waived_q "$plan")" || return 2 ;; esac
-  while IFS='	' read -r k rec _; do
-    case "$k:$nl$seen" in [RP]:*"$nl$rec$nl"*|[!RP]:*) ;; *) seen="$seen$rec$nl"; fs+=("$docs/$rec") ;; esac
-  done <<< "$_PROOF_REVIEWS"
-  got="$(proof_findings_each ${fs[@]+"${fs[@]}"})"; ga="$got"; seen=""
+  _proof_heads "$docs"; ga="$(PROOF_AT="$_PROOF_AT" proof_findings_each ${_PROOF_RECS[@]+"${_PROOF_RECS[@]}"})"
   while IFS='	' read -r k rec a b _; do
     case "$k" in
       R) h="$nl$_PROOF_REVIEWS"; h="${h##*"$nl"R	"$rec"	}"; h="${h#*	}"; h="${h%%	*}" ;;
@@ -911,7 +911,7 @@ _proof_binding_table() {
   local k a b d hit=""
   [ -f "$1" ] || return 1
   _proof_reviews_load "$1" || return 2
-  while IFS='	' read -r k a b _ d; do
+  while IFS='	' read -r k a b _ d _; do
     case "$k$a" in "R$2") [ "$d" != 1 ] || hit=1 ;; "M$2#"*) printf '%s\t%s\n' "$a" "$b" ;; esac
   done <<< "$_PROOF_REVIEWS"
   [ -n "$hit" ]
@@ -921,7 +921,7 @@ _proof_binding_table() {
 _proof_reading_derive() {
   local droot="$1" ev="$2" res="$3" fixed="${5:-}" nl tb tab got n s r w mv out="" open="" IFS=$' \t\n'
   nl=$'\n'; tb=$'\t'; tab="$nl$4"; PROOF_DERIVED="$res"; PROOF_ANSWERED=""
-  got="$(proof_findings "$droot/$ev" 2>/dev/null)" || return 0
+  _proof_heads "$droot"; got="$(PROOF_AT="$_PROOF_AT" proof_findings "$droot/$ev" 2>/dev/null)" || return 0
   while IFS='	' read -r n s r w _; do
     [ -n "$n" ] || continue
     mv=""
@@ -1755,18 +1755,14 @@ proof_finding_key() { printf -v "$1" '%s|%s' "${2:--}" "$3"; }
 # title; 2 unread.
 _PROOF_RESTATED=""; _PROOF_RESTATED_OF=""
 _proof_restated_load() {
-  local k rec q cq="" new="" ps="" docs="" got="" seen="" nl=$'\n' tab=$'\t' out="" IFS=$' \t\n'
-  local -a fs=()
+  local k rec q cq="" new="" ps="" docs="" got="" nl=$'\n' tab=$'\t' out="" IFS=$' \t\n'
   _proof_reviews_load "$1" || return 2
   case "$_PROOF_REVIEWS" in *"${nl}P${tab}"*) : ;; *) _PROOF_RESTATED=""; return 0 ;; esac
   [ "$_PROOF_RESTATED_OF" != "$1$nl$_PROOF_REVIEWS" ] || return 0
   k="${2:-}"; q="${1%/*}"; [ "$q" != "$1" ] || q=.
   [ -n "$k" ] || k="$(git -C "$q" rev-parse --show-toplevel 2>/dev/null)"
   _proof_roots_load; docs="$(docs_root "$k" 2>/dev/null)"
-  while IFS='	' read -r k rec _; do
-    case "$k:$nl$seen" in [RP]:*"$nl$rec$nl"*|[!RP]:*) ;; *) seen="$seen$rec$nl"; fs+=("$docs/$rec") ;; esac
-  done <<< "$_PROOF_REVIEWS"
-  got="$(proof_findings_each ${fs[@]+"${fs[@]}"})"
+  _proof_heads "$docs"; got="$(PROOF_AT="$_PROOF_AT" proof_findings_each ${_PROOF_RECS[@]+"${_PROOF_RECS[@]}"})"
   while IFS='	' read -r k rec _ q; do
     case "$k" in
       R) [ -z "$ps" ] || _proof_restated_chain; new="$rec"; ps="" ;;
@@ -1803,16 +1799,27 @@ proof_restates_unnamed() {
     case "$nl$_PROOF_RESTATED" in *"$nl$2#$n$tab$l$nl"*) ;; *) printf '%s#%s %s\n' "$2" "$n" "$l" ;; esac
   done <<< "$_PROOF_GOT"
 }
+# _proof_heads <docs root> -> over _PROOF_REVIEWS, _PROOF_RECS each record once and _PROOF_AT the head each is registered
+# at and its start, last line winning: given as PROOF_AT, a pass written after that one and not registered is not read.
+_proof_heads() {
+  local k rec a b c nl=$'\n' tab=$'\t'
+  _PROOF_RECS=(); _PROOF_AT=""
+  while IFS='	' read -r k rec a b _ c; do
+    case "$k" in R|P) ;; *) continue ;; esac
+    case "$nl$_PROOF_AT" in *"$nl$1/$rec$tab"*) ;; *) _PROOF_RECS+=("$1/$rec") ;; esac
+    if [ "$k" = R ]; then _PROOF_AT="$_PROOF_AT$1/$rec$tab$b$tab$c$nl"; else _PROOF_AT="$1/$rec$tab$a$nl$_PROOF_AT"; fi
+  done <<< "$_PROOF_REVIEWS"
+}
 # _proof_reviews_load <plan> -> 0 with _PROOF_REVIEWS, per review proof the state keeps, `R<TAB><evidence><TAB><result>
-# <TAB><head><TAB><bound>`, each pass it replaced `P<TAB><evidence><TAB><head><TAB><question>`, and once per finding
-# moved whole `M<TAB><evidence>#<n><TAB><to><TAB><row>`; 2 unread.
+# <TAB><head><TAB><1 bound, else 0><TAB><from>`, each pass it replaced `P<TAB><evidence><TAB><head><TAB><question>`, and
+# once per finding moved whole `M<TAB><evidence>#<n><TAB><to><TAB><row>`; 2 unread.
 _proof_reviews_load() {
   [ -f "${1:-}" ] || { _PROOF_REVIEWS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_REVIEWS="$_PROOF_HELD_REVIEWS"; return 0; fi
   _proof_state_at "$1" || return 2
   [ "$_PROOF_REVIEWS_AT" = "$_PROOF_FACTS_KEY" ] && return
   _PROOF_REVIEWS="$(reader_filter "$1" proof,finding state '$1 == "proof" && $2 == "kind=review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" {
-    print "R\t" e "\t" line_kv("result") "\t" line_kv("head") "\t" line_kv("bound")
+    print "R\t" e "\t" line_kv("result") "\t" line_kv("head") "\t" (line_kv("bound") == 1) "\t" line_kv("from")
     n = split(line_kv("was"), m, ","); for (i = 1; i <= n; i++) { j = index(m[i], ":"); print "P\t" substr(m[i], j + 1) "\t" substr(m[i], 1, j - 1) "\t" line_kv("question") }
     n = split(line_kv("moved"), m, ","); for (i = 1; i <= n; i++) { split(m[i], f, ":"); id = e "#" f[1]
       if (!(id in s)) { s[id] = 1; print "M\t" id "\t" f[2] "\t" f[3] } } }')" || return 2
@@ -2072,9 +2079,9 @@ proof_readings_derived() {
     ! declare -F docs_root >/dev/null 2>&1 || droot="$(docs_root "$tree" 2>/dev/null)"
     fixed="$(proof_fixed "$plan" "$tree")" || return 2
   fi
-  while IFS='	' read -r k e r h b; do
+  while IFS='	' read -r k e r h b _; do
     [ "$k" = R ] || continue
-    any="$any$b"
+    [ "$b" != 1 ] || any=1
     case "$nl$out" in *"$nl$e	$r	"*) continue ;; esac
     _proof_reading_result_var "$plan" "$droot" "$e" "$r" "$h" "$tree" "$fixed" || return 2
     out="$out$e	$r	$PROOF_DERIVED
