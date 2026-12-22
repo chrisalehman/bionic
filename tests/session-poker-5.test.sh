@@ -1383,7 +1383,7 @@ section "§FIX-ALL: task-add --findings <record> writes no plan: it prints a row
 # fails-when: the command writes the plan; a deferred or out-of-policy finding gets a row; two findings share one row;
 # a pasted row is not born of its finding; a third call changes anything; a record no review registered is read.
 bound 300
-RFA="$(made_repo fix-all)"; PFA="$(s34_plan "$RFA" 4)"; FA_H="$(git -C "$RFA" rev-parse HEAD)"
+sr_world fix-all; RFA="$RSR"; PFA="$PSR"; FA_H="$(git -C "$RFA" rev-parse HEAD)"
 FA_REC="record/wave-01-fixture/critic-adversarial.md"; mkdir -p "$RFA/.bionic/docs/record/wave-01-fixture"
 { printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 5\n' "$FA_H" "$FA_H"
   for fa_i in "1 S2" "2 S1" "3 S3" "4 S2" "5 S3"; do set -- $fa_i; printf 'finding: %s %s on lib/f%s.sh:3 the defect number %s\n' "$1" "$2" "$1" "$1"; done
@@ -1401,8 +1401,13 @@ cp "$PFA" "$TMPROOT/fa-before"
 poke "$RFA" task-add --findings "$FA_REC"
 expect_eq "FA-1 with no row answering them, the command is refused (exit 1), births nothing and leaves the plan as it was" "1|" "$RC|$(fa_born)"
 expect_true "FA-1b …byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
-expect_eq "FA-1c …it prints a row and a section for findings 1, 2 and 5 alone, one each" "T6 T7 T8|#1;#2;#5" \
+expect_eq "FA-1c …it prints a row and a section for findings 1, 2 and 5 alone, one each" "T8 T9 T10|#1;#2;#5" \
   "$(printf '%s\n' "$OUT" | sed -n 's/^| \(T[0-9]*\) |.*/\1/p' | paste -sd' ' -)|$(printf '%s\n' "$OUT" | sed -n "s/^.*It answers [^ ,]*\(#[0-9]*\)[,.].*/\1/p" | paste -sd';' -)"
+# fails-when: a printed row lacks its complexity or its artifact (FA-1f), so as pasted it does not start (FA-5).
+fa_rec() { printf 'lib/f%s.sh, record/wave-01-fixture/T%s.md|record/wave-01-fixture/T%s.md' "$1" "$2" "$2"; }
+expect_eq "FA-1f …each with the complexity of its severity, and its record as artifact and in Files" \
+  "complex|$(fa_rec 1 8);complex|$(fa_rec 2 9);standard|$(fa_rec 5 10)" \
+  "$(printf '%s\n' "$OUT" | sed -n 's/^| T.* complexity: \([a-z]*\) .*| \(lib[^|]*\) | \([^|]*\) |$/\1|\2|\3/p' | paste -sd';' -)"
 expect_contains "FA-1d …it names the deferred finding it left and why" "$FA_REC#4: moved to defer" "$OUT"
 expect_contains "FA-1e …and the finding outside the policy" "$FA_REC#3: S3 on is outside fix-policy" "$OUT"
 ta_put "$PFA" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"
@@ -1410,17 +1415,20 @@ printf '\n%s\n' "$(printf '%s\n' "$OUT" | awk '/^poker:/ { if (f) exit; next } /
 poke "$RFA" task-add --findings "$FA_REC"
 [ "$RC" = 0 ] || show_out 8
 expect_eq "FA-2 the rows pasted, the same command births each of its finding alone (exit 0)" \
-  "0|T6=$FA_REC#1;T7=$FA_REC#2;T8=$FA_REC#5" "$RC|$(fa_born)"
-expect_eq "FA-2b the row's section opens on the finding's title and holds its reference" "The defect number 1. It answers $FA_REC#1, at lib/f1.sh:3." "$(fa_section T6)"
+  "0|T8=$FA_REC#1;T9=$FA_REC#2;T10=$FA_REC#5" "$RC|$(fa_born)"
+expect_eq "FA-2b the row's section opens on the finding's title and holds its reference" "The defect number 1. It answers $FA_REC#1, at lib/f1.sh:3." "$(fa_section T8)"
 FA_BORN="$(fa_born)"; cp "$PFA" "$TMPROOT/fa-before"
 poke "$RFA" task-add --findings "$FA_REC"
 expect_eq "FA-3 a third call births nothing and leaves the plan as it was (exit 0)" "0|$FA_BORN" "$RC|$(fa_born)"
 expect_true "FA-3b …byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
-expect_contains "FA-3c …naming each finding born already and its row" "$FA_REC#1: born already, as T6" "$OUT"
+expect_contains "FA-3c …naming each finding born already and its row" "$FA_REC#1: born already, as T8" "$OUT"
 cp "$RFA/.bionic/docs/$FA_REC" "$RFA/.bionic/docs/record/wave-01-fixture/critic-structure.md"
 poke "$RFA" task-add --findings record/wave-01-fixture/critic-structure.md
 expect_eq "FA-4 a record no review registered is refused (exit 1), nothing born" "1|$FA_BORN" "$RC|$(fa_born)"
 expect_true "FA-4b …the plan byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
+poke "$RFA" start T8
+expect_eq "FA-5 a row pasted as printed starts: the senior builder, its brief naming its record" "0|1|record/wave-01-fixture/T8.md" \
+  "$RC|$(outg 'dispatch:' | /usr/bin/grep -c bionic:senior-implementor)|$(sed -n 's/^Expected artifact: //p' "$RFA/.bionic/docs/record/wave-01-fixture/briefs/T8.md")"
 unbound
 
 finish

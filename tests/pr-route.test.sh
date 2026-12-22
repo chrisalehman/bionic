@@ -156,6 +156,7 @@ prr_publish
 expect_eq "UC-1 AC-3.5 publish exits 1, refused, naming the question and why it holds" "1|yes" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'REFUSED — the review question adversarial (its fixes landed and no reading has passed over them)' && echo yes)"
 [ "$DOOR_RC" = 1 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_contains "UC-1b …and the act it waits on, no waiver" "the confirming read of adversarial. Next: dispatch its confirming read" "$DOOR_OUT"
 expect_eq "UC-2 …before any network: the bare remote holds main alone, the stand-in's log is empty, the run's log holds no request" \
   "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
 printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=fixture|said=ship it|at=2026-11-02T00:05:00Z\n' "$UC_F" >> "$L"; seal_fixture "$P" "$L"

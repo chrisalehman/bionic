@@ -845,8 +845,22 @@ tick_waits() {
   tick_owe NOT-LANDED "$1" "$act" "NOT-LANDED $1 — it waits on $ev and nothing in motion brings it: $act; $2" "$ev"
 }
 
+# Each open waiver whose review the orchestrator can still pass by work (lib/owed.sh `owed_review_act`) owes that act,
+# whatever else runs: the fixes' registration, the diagnosis, or the confirming read while no reader is on the head and
+# no open task still writes it.
+tick_review_acts() {
+  local k q a
+  [ -n "${SCHED_PLAN:-}" ] && bionic_need owed.sh owed_review_act || return 0
+  for k in $(tick_open_asks waive:); do
+    q="${k#waive:}"
+    a="$(owed_review_act "$q" "$SCHED_PLAN" "$REPO_REAL")" || continue
+    case "$a" in *"	") continue ;; "confirming read"*) tick_late cover || continue ;; esac
+    tick_owe STUCK "$q" "${a#*	}" "STUCK $q — the review failed and its next act is yours, not the person's: ${a#*	}" "${a%%	*}"
+  done
+}
+
 tick_stuck_report() {
-  local head st q s subj="" run="" qs=""
+  local head st q s a subj="" run="" qs=""
   [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
   tick_line_entries "$SCHED_PLAN"; [ -z "${TICK_CARRIERS:-}" ] || return 0
   # Before the plan is approved the run waits on the step's card, late here: nothing is asked of the person.
@@ -863,7 +877,10 @@ tick_stuck_report() {
   case "$st" in covered*) ;; owed"	"*) subj=regression; run="run the regression (${st#owed	})" ;;
     *) subj=regression; run="run the regression (the whole run)" ;; esac
   while IFS=$'\t' read -r q _ s _; do
-    case "$s" in uncovered|absent|failing) subj="${subj:+$subj }$q"; qs="${qs:+$qs }$q" ;; esac
+    case "$s" in uncovered|absent|failing) subj="${subj:+$subj }$q" ;; *) continue ;; esac
+    # A failed review's own act comes first: the wake's one line is cut at its end.
+    if [ "$s" = failing ] && a="$(owed_review_act "$q" "$SCHED_PLAN" "$REPO_REAL")" && [ -n "${a#*	}" ]; then run="$q: ${a#*	}${run:+, $run}"
+    else qs="${qs:+$qs }$q"; fi
   done <<< "$(facts_reviews "$SCHED_PLAN" "$head" 2>/dev/null)"
   [ -n "$subj" ] || return 0
   [ -z "$qs" ] || run="${run:+$run, }dispatch the reviews ($qs)"
@@ -1130,6 +1147,8 @@ tick_watch_facts() {  # <file>
             $2 == "BREAK" { print $2, $3, $6, $7 }
             $2 == "BUSY" { print $2, $3 }
             $2 == "NOT-LANDED" { print }
+            # A failed review keeps its subject while its next act moves, so the act is hashed with it.
+            $2 == "STUCK" && index($0, " — the review failed and its next act is yours") > 0 { print }
             $2 == "UNMET" { print $2, $3, $9 }
             $2 == "WAITING" { print $2, $3, $7 }
             # An open check is told once: a new one, or one settled, moves the hash.
@@ -1173,6 +1192,7 @@ tick_watch_facts() {  # <file>
     tick_band() { tick_plan_memoised _tick_band; }
     _tick_band() {  # -> TICK_DECISION, the band left standing once tick_conclude has run
       tick_orphan_report
+      tick_review_acts
       TICK_DECISION=QUIET
       [ -n "$SD_ORDER_NAMES" ] && TICK_DECISION=STANDDOWN
       [ -n "${SCHED_FILL:-}" ] && TICK_DECISION=FILL

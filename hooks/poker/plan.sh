@@ -702,9 +702,11 @@ EOF
   ta_policy_admits() { [ "$FR_P" = fix ] || fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; }
 
   # task-add --findings <record>: a finding the policy admits is born once a row's section answers it, as start births
-  # a row; for one no row answers, the row and section to paste are printed and the verb exits 1.
+  # a row; for one no row answers, the row and section to paste are printed and the verb exits 1. The printed row holds
+  # every cell a start reads: a complexity, which names its role, and its own record as artifact and among its Files. A
+  # fix of an S1 or S2 is complex, since harm or a broken core function wants the senior builder; a milder one is standard.
   poker_verb_task_findings() {
-    local rec="$TA_FINDINGS" got n w t f at b mv born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
+    local rec="$TA_FINDINGS" got n w t f at b cx art mv born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
     bionic_need units.sh units_born_findings || poker_unloaded units.sh "$again"
     got="$(proof_findings "$(docs_root "$REPO_REAL")/$rec")" || { die "task-add refused — $(clean "$got"); nothing is born. Fix: bash ${HOOK_DIR}/session-poker.sh task-add --findings <a review's record>"; exit 1; }
     TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
@@ -713,18 +715,21 @@ EOF
       id="$rec#$n"
       finding_read "$TA_PLAN" "$REPO_REAL" "$id" || { die "task-add refused — $FR_WHY; nothing is born, so run again: bash ${HOOK_DIR}/session-poker.sh $again"; exit 1; }
       mv="$(_proof_moved_to "$TA_PLAN" "$id")" || poker_fold_unread "$again"
-      w="$(printf '%s\n' "$born" | awk -F'\t' -v f="$id" '$3 == f { print $1; exit }')"
+      w="$(printf '%s\n' "$born" | awk -F'\t' -v f="$id" '$3 == f && $2 != "dropped" { print $1; exit }')"
       if [ -n "$w" ]; then w="born already, as $w"
       elif [ -n "$mv" ] && [ "$mv" != fix ]; then w="moved to $mv"
       elif ! ta_policy_admits; then w="$FR_S $FR_R is outside fix-policy: $TA_POL"
-      else keep="$keep$n	$FR_W	$FR_T"$'\n'; continue; fi
+      else
+        cx=standard; case "$FR_S" in S[12]) cx=complex ;; esac
+        keep="$keep$n	$FR_W	$cx	$FR_T"$'\n'; continue
+      fi
       say "task-add — left $(clean "$id"): $w."
     done
     rows="$(plan_read_rows "$TA_PLAN" Tasks id 2>/dev/null | sed -n 's/^id=\([^	]*\).*/\1/p')"
     m="$(printf '%s\n' "$rows" | sed -n 's/^T\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)"
     ans="$(for k in $rows; do plan_read_section "$TA_PLAN" "$k" 2>/dev/null | sed -n "s/.*It answers \([^ ,]*#[0-9][0-9]*\)[,.].*/\1	$k/p"; done)"
     b="${rec##*/}"; b="Fix ${b%.md}#"
-    while IFS='	' read -r n w t; do
+    while IFS='	' read -r n w cx t; do
       [ -n "$n" ] || continue
       id="$(printf '%s\n' "$ans" | awk -F'\t' -v f="$rec#$n" '$1 == f { print $2; exit }')"
       if [ -n "$id" ]; then
@@ -735,10 +740,11 @@ EOF
       m=$((m + 1)); id="T$m"
       t="${t//\`/}"; t="${t// · /, }"; t="${t%.}"; t="$(printf '%s' "${t:0:1}" | tr '[:lower:]' '[:upper:]')${t:1}"
       f="${w%:*}" at=", at $w"; [ "$w" != - ] || { f="$rec"; at=""; }
+      art="record/$(proof_plan_slug "$TA_PLAN")/$id.md"
       set --
       for k in $(plan_read_rows "$TA_PLAN" Tasks id 2>/dev/null | sed -n '1{s/=[^	]*//g;p;}'); do
-        case "$k" in id) w="$id" ;; step) w="$TA_CUR" ;; kind) w=build ;; task) w="$b$n. $t. · born: review" ;; files) w="$f" ;; size) w=30 ;;
-          agent) w=bionic:implementor ;; status) w=pending ;; *) w='—' ;; esac
+        case "$k" in id) w="$id" ;; step) w="$TA_CUR" ;; kind) w=build ;; task) w="$b$n. $t. · complexity: $cx · born: review" ;; files) w="$f, $art" ;;
+          artifact) w="$art" ;; size) w=30 ;; status) w=pending ;; *) w='—' ;; esac
         set -- "$@" "$k=$w"
       done
       owed="$owed$(ta_line "${rows%%$'\n'*}" "$@")"$'\n'"## $id — $b$n"$'\n\n'"$t. It answers $rec#$n$at."$'\n\n'"cause: $t · belongs: $f"$'\n'"changes: none"$'\n\n'"Set changes: and the row's deps before start when two fixes touch one function."$'\n\n'

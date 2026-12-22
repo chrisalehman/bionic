@@ -7,12 +7,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/plan-fixture.sh"
-. "$(dirname "$0")/lib/fixed-reading.sh"
+. "$(dirname "$0")/lib/poker-helpers.sh"
 
 # Red evidence: W2_POKER_UNDER_TEST=/tmp/mutant.sh bash tests/session-poker-3.test.sh
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"

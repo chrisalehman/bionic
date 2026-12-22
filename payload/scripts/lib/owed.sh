@@ -196,7 +196,7 @@ owed_open() {
     { _owed_act "$1" "$2" "$3" "$sup" "reply=drawn again" && _owed_act "$@"; } 3>&1)" && _log_put "$f" "$out"
 }
 
-# owed_said <key> -> the open round's question and reply; rc 1 if none.
+# owed_said <key> -> the open round's question and reply, or the work a waiver waits on; rc 1 if none.
 owed_said() {
   local key l row q a r
   key="$(owed_key "${1:-}")"
@@ -209,6 +209,7 @@ owed_said() {
   else
     q="${q:+$q }Close it: $(owed_closer "$key")."
   fi
+  case "$key" in waive:*) if r="$(owed_review_said "${key#waive:}" "${2:-}" "${3:-}")"; then printf 'Not asked of the person (%s): %s\n' "$key" "$r"; return 0; fi ;; esac
   printf 'Asked the person (%s): %s\n' "$key" "$q"
 }
 
@@ -493,8 +494,8 @@ owed_answer_of() {
 }
 
 # ask_waits_on <key> [<plan> <root>] -> `user`, `event <what>` or `settled <event>`: a carry waits on the release,
-# a delivery on the close-out, a held merge on its waivers' events, a waiver on its review's re-run or the rows born of
-# its findings, a finding answered carry on its event; anything else on the user, unless `_owed_settled` answers.
+# a delivery on the close-out, a held merge on its waivers' events, a waiver on its review's re-run or on
+# `owed_review_act`, a finding answered carry on its event; anything else on the user, unless `_owed_settled` answers.
 ask_waits_on() {
   local key ans word ev plan="${2:-}"
   key="$(owed_key "${1:-}")"
@@ -515,7 +516,7 @@ ask_waits_on() {
   case "$key|$word" in
     waive:*\|no) printf 'event %s\n' "${ev:-review ${key#waive:} re-run}" ;;
     finding:*\|carry) printf 'event %s\n' "${ev:-release approval}" ;;
-    waive:*) _owed_fix_rows "${key#waive:}" "${2:-}" ;;
+    waive:*) if ans="$(owed_review_act "${key#waive:}" "$plan" "${3:-}")"; then printf 'event %s\n' "${ans%%	*}"; else printf 'user\n'; fi ;;
     *) printf 'user\n' ;;
   esac
   return 0
@@ -601,19 +602,51 @@ owed_decisions_read() {
   OWED_DECISIONS_OF="$1"; OWED_DECISIONS="$(owed_decisions "$1")"
 }
 
-_owed_fix_rows() {  # <question> [<plan>] -> `event fix row <ids>` while a row born of a finding of its reviews is open
-  local plan="${2:-}" rows=""
+# owed_review_act <question|criterion> [<plan> <root>] -> `<what the failed review waits on> TAB <the orchestrator's
+# act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
+# to fix. A criterion waits on the review whose finding refutes it. With the whole run off nothing will prove a landed
+# fix its own suite did not, so the person is asked.
+owed_review_act() {
+  local q="$1" plan="${2:-}" k v
   [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
-  if [ -f "$plan" ] && bionic_need proof.sh proof_lines && bionic_need units.sh units_born_findings; then
-    rows="$({ proof_lines "$plan" 2>/dev/null | awk -v q="$1" "$(proof_awk)"'
-        proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print PROOF_EVIDENCE }'
-      printf '\034\n'; units_born_findings "$plan" 2>/dev/null; } | awk -F'\t' '
-      $0 == "\034" { b = 1; next }
-      !b { R[$0] = 1; next }
-      { r = $3; sub(/#[0-9]+$/, "", r) }
-      (r in R) && $2 != "" && $2 != "landed" && $2 != "dropped" && !s[$1]++ { printf "%s%s", (n++ ? ", " : ""), $1 }')"
-  fi
-  if [ -n "$rows" ]; then printf 'event fix row %s\n' "$rows"; else printf 'user\n'; fi
+  [ -f "$plan" ] && bionic_need proof.sh proof_findings_standing && bionic_need units.sh units_loop_stop || return 1
+  case "$q" in AC-*)
+    v="$(proof_refutes "$plan" 2>/dev/null | awk -v a="$q" '{ for (i = 2; i <= NF; i++) if ($i == a) { sub(/#[0-9]+$/, "", $1); print $1; exit } }')"
+    [ -n "$v" ] && q="$(proof_lines "$plan" 2>/dev/null | awk -v e="$v" "$(proof_awk)"'proof_fields($0) && PROOF_EVIDENCE == e { q = PROOF_QUESTION } END { print q }')" && [ -n "$q" ] || return 1 ;;
+  esac
+  units_loop_stop "$plan" "$q"; [ $? = 1 ] || return 1
+  IFS=$'\t' read -r k v <<< "$({ proof_lines "$plan" 2>/dev/null | awk -v q="$q" "$(proof_awk)"'
+      proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE }'
+    units_rows "$plan" 2>/dev/null | awk -F'\t' '{ print "S\t" $1 "\t" $10 }'
+    units_born_findings "$plan" 2>/dev/null | awk -F'\t' '{ print "B\t" $1 "\t" $3 }'
+    _proof_moved_fixed "$plan" "${3:-}" 2>/dev/null | sed 's/^/B	/'
+    proof_findings_standing "$plan" "${3:-}" 2>/dev/null | awk '{ print "F\t" $1 "\t" $4 }'; } | awk -F'\t' '
+    $1 == "R" { R[$2] = 1 } $1 == "S" { S[$2] = $3 } $1 == "B" && S[$2] != "dropped" { B[$3] = B[$3] " " $2 }
+    $1 != "F" { next }
+    { r = $2; sub(/#[0-9]+$/, "", r); if (!(r in R)) next }
+    $3 == "fixed" { read = 1 }
+    $3 != "fix" { next }
+    !($2 in B) { if (new == "") new = r; next }
+    { n = split(B[$2], b, " "); for (i = 1; i <= n; i++) if (!seen[b[i]]++) {
+        if (S[b[i]] == "landed") land = land (land == "" ? "" : ", ") b[i]; else open = open (open == "" ? "" : ", ") b[i] } }
+    END { if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read) print "read" }')"
+  case "$k" in
+    new) if [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]; then
+        printf 'diagnosis of %s\tdiagnose why its fixes do not converge: session-poker.sh diagnose %s\n' "$q" "$q"
+      else printf 'fix tasks of %s\tregister its fix tasks: session-poker.sh task-add --findings %s\n' "$v" "$v"; fi ;;
+    open) printf 'fix row %s\t\n' "$v" ;;
+    land) bionic_need run.sh plan_regression && [ "$(plan_regression "$plan")" != no ] || return 1
+      printf 'whole run over %s\t\n' "$v" ;;
+    read) printf 'confirming read of %s\tdispatch its confirming read: session-poker.sh brief <its review row>\n' "$q" ;;
+    *) return 1 ;;
+  esac
+}
+
+owed_review_said() {  # <question> [<plan> <root>] -> owed_review_act as one sentence; rc 1 with it
+  local a n
+  a="$(owed_review_act "$@")" || return 1
+  n="${a#*	}"
+  printf '%s failed and is yours to pass, not the person'"'"'s to waive, while work can pass it: it waits on the %s.%s\n' "$1" "${a%%	*}" "${n:+ Next: $n.}"
 }
 
 _owed_hold_waits() {  # [<plan> <root>] -> what hold:merge waits on: the open waivers' events, or user
