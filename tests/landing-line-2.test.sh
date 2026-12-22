@@ -48,7 +48,7 @@ ba_world() {
   local r p h b
   r="$(ll_rworld)" || return 1
   p="$(ll_plan "$r")"; h="$(ll_head "$r")"; b="$(git -C "$r" rev-parse main)"
-  printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T1.txt:1 the row is wrong\nshown: 1 cat T1.txt\nsentence: 1 the row you read is wrong\n' \
+  printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S1 off T1.txt:1 the row is wrong\nshown: 1 cat T1.txt\nsentence: 1 the row you read is wrong\nfinding: 2 S3 off T1.txt:1 no end\n' \
     "$b" "$h" > "$r/.bionic/docs/record/wave-x/rev.md"
   BA_B="$b" awk '{ print } /^working-branch: / && !fm { fm = 1; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["BA_B"] }' \
     "$p" > "$p.n" && mv "$p.n" "$p"
@@ -60,8 +60,8 @@ ba_world() {
 # ll_gate_own <name> -> a gate store of the section's own: a whole request another section left admitted gives a landing no room.
 ll_gate_own() { export BIONIC_GATE_DIR="$WORLD_ROOT/gate-$1"; }
 qa_says() { printf '%s' "$QA_OUT" | grep -qF -- "${1:-Fix: }" && echo yes; }   # [<text>] -> yes when printed
-qa_verb() {  # <cwd> <verb> <row> -> QA_OUT, both streams, and QA_RC: the verb run on the main thread of the world's session
-  QA_OUT="$( cd "$1" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$2" "$3" 2>&1 )"; QA_RC=$?
+qa_verb() {  # <cwd> <verb> <arg>... -> QA_OUT, both streams, and QA_RC: the verb run on the main thread of the world's session
+  QA_OUT="$( cd "$1" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "${@:2}" 2>&1 )"; QA_RC=$?
 }
 qa_last() { ll_ev "$1" "$2" | grep -F "|row=$3|" | tail -1; }   # <root> <event> <row> -> its latest such line
 qa_fields() { local l="$1" f o=""; shift; for f in "$@"; do o="$o|$(ll_field "$l" "$f")"; done; printf '%s' "${o#|}"; }
@@ -747,20 +747,25 @@ expect_eq "(nj4) with no verb in the candidate the row lands, its block the plug
 
 section "§BORN-AT-8: past judgment only a fix born of a failing review lands; any other row is refused past-judgment; the fix keeps the question failing, and only the person's waiver covers it"
 # The reading, the waiver's ask and the markers are planted in the shapes `proof-add review` and `task-add --born` write them.
-# fails-when: lib/worktree.sh `_wt_land_checks` keeps the past-judgment refusal for the born row (ba3), or admits a row the born rule does not name: unborn (ba1), regression-born (ba2); or a landed fix turns the question covered, so a second fix of the same finding is refused (ba4) or the waiver's ask closes with no reply and no passing reading (ba5).
+# fails-when: lib/worktree.sh `_wt_land_checks` keeps the past-judgment refusal for the born row (ba3), or admits a row the born rule does not name: unborn (ba1), regression-born (ba2); or a landed fix turns the question covered, so a second fix of the same finding is refused (ba4) or the waiver's ask closes with no reply and no passing reading (ba5); or a landing marks fixed another finding of a record its row answers (ba7, ba8), or its wrong mark cannot be taken back (ba10).
 ba_step() { bash "$REPO/payload/scripts/reader.sh" "$1" step 2>/dev/null | sed -n 's/^n=//p'; }
 ba_ready_rows() { ll_ev "$1" ready | sed -n 's/^[a-z]*\/v1|ev=ready|row=\([^|]*\)|.*/\1/p' | tr '\n' ' ' | sed 's/ $//'; }
 RB="$(ba_world)"; PB="$(ll_plan "$RB")"
 ba_owed() { ( cd "$RB" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" '"$1" _ "$REPO/payload/scripts/lib" "$RB" "$PB" "${@:2}" ) 2>/dev/null; }  # <script> [<arg>...] -> it run with lib/owed.sh over the run's register
 ba_asks() { ba_owed 'owed_list' | cut -f1 | /usr/bin/grep -cx waive:structure; }  # -> how many waive:structure asks are open
-ba_judged() {  # -> the judge's structure state and its reason, `<state>|<reason>`
+ba_judged() {  # -> the judge's structure state, its evidence and its reason, `|` between
   bash -c '. "$1/proof.sh" && facts_state "$2" "$3"' _ "$REPO/payload/scripts/lib" "$PB" "$(ll_head "$RB")" 2>/dev/null \
-    | awk -F'\t' '$1 == "review" && $2 == "structure" { print $5 "|" $7 }'
+    | awk -F'\t' '$1 == "review" && $2 == "structure" { print $5 "|" $6 "|" $7 }'
 }
+# Three reviews name one place twice each; T1 answers rev.md#1 and carries ev.md#1.
+ba_log() { printf 'run/v1|ev=%s|at=2026-10-20T00:06:00Z\n' "$1" >> "$(ll_log "$RB")"; seal_fixture "$PB" "$(ll_log "$RB")"; }
+# <record> <question> <result> -> the reading registered at the head
+ba_read() { ba_log "proof|kind=review|head=$(ll_head "$RB")|evidence=record/wave-x/$1.md|question=$2|result=$3|scope=piece"; }
+BA_D="$RB/.bionic/docs/record/wave-x"; for a in adv ev; do cp "$BA_D/rev.md" "$BA_D/$a.md"; done
+ba_read adv adversarial fail; ba_read ev evidence fail; qa_verb "$RB" finding-move record/wave-x/ev.md#1 carried T1
 ba_owed 'owed_open waive:structure "waiver: structure" "proof-add: the structure review record/wave-x/rev.md failed"' >/dev/null
-expect_eq "(ba0) precondition: the run reads step 8 and the judge reads structure failing on rev.md" "8|failing	record/wave-x/rev.md" \
-  "$(ba_step "$PB")|$(bash -c '. "$1/proof.sh" && facts_state "$2" "$3"' _ "$REPO/payload/scripts/lib" "$PB" "$(ll_head "$RB")" 2>/dev/null \
-     | awk -F'\t' '$1 == "review" && $2 == "structure" { print $5 "\t" $6 }')"
+expect_eq "(ba0) precondition: the run reads step 8 and the judge reads structure failing on rev.md" "8|failing|record/wave-x/rev.md|" \
+  "$(ba_step "$PB")|$(ba_judged)"
 ll_verb "$RB" T2
 expect_eq "(ba1) an unborn row is refused (exit 2)" "2" "$LL_RC"
 expect_contains "(ba1) …past-judgment, as before" "REFUSED reason=past-judgment why=current-8" "$LL_OUT"
@@ -778,19 +783,33 @@ expect_contains "(ba3) …published by the queue" "|row=T1|commit=$(ll_head "$RB
 expect_eq "(ba3) …the step never moved back" "8" "$(ba_step "$PB")"
 expect_eq "(ba1-ba2) the refused rows entered nothing: the record's ready events are T1's alone (ba3 read the same extractor)" "T1" \
   "$(ba_ready_rows "$RB")"
+expect_eq "(ba7) T1's landing marks fixed the finding carried to it and those of a third record at the same place, and no other finding of the two records it answers" "adv.md#1 adv.md#2 ev.md#1" \
+  "$(ll_ev "$RB" finding | sed -n 's/.*wave-x.\(.*\)|to=fixed|.*/\1/p' | sort | paste -sd' ' -)"
 ll_t3 "$RB" a.test.sh
 ba_born "$RB" T3 "review S1 off" record/wave-x/rev.md#1
 world_fix_record "$RB" T3
 ll_verb "$RB" T3
-expect_eq "(ba4) T1 answered the review's one finding and no reading came after, so the question is still failing: a second row born of the same finding lands too (exit 0)" "0 yes" \
+expect_eq "(ba4) T1 answered the finding and no reading came after, so the question is still failing: a second row born of the same finding lands too (exit 0)" "0 yes" \
   "$LL_RC $(printf '%s' "$LL_OUT" | grep -qF 'LANDED T3 ' && echo yes || echo no)"
 expect_eq "(ba5) AC-3.1 AC-3.3 with both fixes landed and no whole run past them, the judge reads the question failing, no fix confirmed, and the waiver's ask opened before them is still open" \
-  "failing||1" "$(ba_judged)|$(ba_asks)"
-ba_wv() { BA_WV="$( cd "$RB" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR="" bash "$BIONIC_HOOKS_DIR/session-poker.sh" waive structure --why 'the fixture takes the finding' 2>&1 )"; BA_WV_RC=$?; }
-ba_wv
+  "failing|record/wave-x/rev.md||1" "$(ba_judged)|$(ba_asks)"
+qa_verb "$RB" waive structure --why 'the fixture takes the finding'
 expect_eq "(ba6) AC-3.3 the person's waiver, with its why, is recorded (exit 0), the judge reads the question covered and the ask is closed (ba5's extractors)" \
-  "0|covered||0" "$BA_WV_RC|$(ba_judged)|$(ba_asks)"
-[ "$BA_WV_RC" = 0 ] || printf '      the waive verb said: %s\n' "$BA_WV"
+  "0|covered|||0" "$QA_RC|$(ba_judged)|$(ba_asks)"
+[ "$QA_RC" = 0 ] || printf '      the waive verb said: %s\n' "$QA_OUT"
+sed -i.b "/: 1 /d; s/^findings: 2/findings: 1/; s/fail$/flag/; s/[.][.].*/..$(ll_head "$RB")/" "$BA_D/rev.md"; ba_read rev structure flag
+expect_eq "(ba8) a passing reading that names the second finding as not fixed covers the question" "covered||" "$(ba_judged)"
+# A landing's mark on a fault it left makes the passing reading fail, so the person can take the mark back.
+ba_log "finding|ref=record/wave-x/rev.md#2|to=fixed|row=T1|by=landing|landing=$(ll_head "$RB")"
+ba_move() { qa_verb "$RB" finding-move record/wave-x/rev.md#2 "$@"; }
+BA_WAS="$(ba_judged)"; ba_move fix
+expect_eq "(ba9) a wrong mark reads the question failing, and a move with no why is refused, naming the landing and the form that takes it back" \
+  "failing|record/wave-x/rev.md||1|yes|yes" "$BA_WAS|$QA_RC|$(qa_says 'settled by the landing of T1')|$(qa_says "<fix|defer> --why '<why>'")"
+ba_move defer --why 'T1 left it'
+expect_eq "(ba10) with a why the mark is taken back (exit 0), the reason is in the log and the question reads covered" "0|T1 left it|covered||" \
+  "$QA_RC|$(ll_field "$(ll_ev "$RB" finding | grep -F 'rev.md#2|to=defer|' | tail -1)" why)|$(ba_judged)"
+ba_move fixed T3
+expect_eq "(ba11) …and no landing holds the finding any more: a later move of it is taken" "0" "$QA_RC"
 
 section "§INTEGRATE: an integrate row is told its own route, and a removed tree lets the tick land its record"
 # The tick lands a launched row only while the fill's tree cell for it is empty (hooks/poker/tick.sh), so that cell is the tick's answer.

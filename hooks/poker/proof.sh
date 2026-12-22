@@ -1451,10 +1451,12 @@ FM_FINDING
       die "REFUSED — $FM_ROW is no row of the ## Tasks table of $PV_PLAN, and a finding is $([ "$FM_TO" = carried ] && echo carried || echo fixed) only by a row the plan carries; the plan is unchanged."
       exit 1
     fi
-    # A finding a landing settled (`line_settle`) is refused, naming that landing. line.sh is asked for by this
-    # function, since a fields library another library loaded holds only the reader's text.
-    if bionic_need line.sh line_settled_by && FM_BY_LANDING="$(line_settled_by "$PV_PLAN" findings "$FM_ID")"; then
-      die "REFUSED — $(clean "$FM_ID") was settled by the landing of ${FM_BY_LANDING% *} at ${FM_BY_LANDING#* }: that landing wrote it fixed and closed its ask, so no move corrects it; the plan is unchanged."
+    # A landing settles by place too, so its mark can be wrong: a move to fix or defer with its why takes it back, any
+    # other is refused, naming that landing. line.sh is asked for by this function, since a fields library another
+    # library loaded holds only the reader's text.
+    if bionic_need line.sh line_settled_by && FM_BY_LANDING="$(line_settled_by "$PV_PLAN" findings "$FM_ID")" \
+       && [ -z "$FM_WHY" ]; then
+      die "REFUSED — $(clean "$FM_ID") was settled by the landing of ${FM_BY_LANDING% *} at ${FM_BY_LANDING#* }: that landing wrote it fixed and closed its ask, so only a move with its reason takes that back: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$FM_ID") <fix|defer> --why '<why>'; the plan is unchanged."
       exit 1
     fi
     # A CARRY TO A ROW THAT WILL NOT LAND AGAIN closes at once: to a landed row it is that row's fix, written as a move

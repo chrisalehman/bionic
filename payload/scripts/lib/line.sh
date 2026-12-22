@@ -920,10 +920,10 @@ _line_answered_records() {  # <plan> <row>
     _line_landing_moves "$1" | awk -F'\t' -v r="$2" '$2 == r { sub(/#[0-9]+$/, "", $1); print $1 }'
   } | awk 'NF && !s[$0]++'
 }
-# _line_landing_moves <plan> -> `<record>#<n> TAB <row> TAB <commit>`, each finding's newest fix by a landing; 2 unread
+# _line_landing_moves <plan> -> `<record>#<n> TAB <row> TAB <commit>`, each finding a landing's fix moved last; 2 unread
 _line_landing_moves() {
   bionic_need reader.sh reader_filter || return 2
-  reader_filter "$1" finding lists '$1 == "finding" && line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
+  reader_filter "$1" finding lists '$1 == "finding" && line_kv("lrow") != "" && line_kv("by") == "landing" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
 }
 # Closes the waive ask of each covered question of the row's records.
 _line_born_close() {  # <plan> <root> <row>
@@ -955,9 +955,9 @@ _line_carried_close() {  # <plan> <root> <row>
 }
 
 # --- the landing's settlement
-# THE SETTLEMENT. `line_settle` names in LINE_SETTLED_F each finding carried to the row, and each a registered review
-# names at the site of one the row answers; `line_settled` appends its move to fixed (`by=landing landing=<commit>`)
-# and closes its asks. A landing marks no matrix status.
+# THE SETTLEMENT. `line_settle` names in LINE_SETTLED_F each finding carried to the row, and each at the site of one the
+# row answers under a record it answers nothing of: one record's two findings at a site are two faults. `line_settled`
+# appends its move to fixed (`by=landing landing=<commit>`) and closes its asks. A landing marks no matrix status.
 #
 # A site is carried between two reviews' heads through git's diff of the path: a line inside a changed hunk joins
 # nothing, one outside moves by the hunks above it.
@@ -1032,8 +1032,8 @@ line_settle() {
     LINE_SETTLED_F="$(
       printf '%s\n' "$moves" | awk -F'\t' -v r="$row" '$2 == "carried" && $3 == r { print $1 }'
       printf '%s\n' "$sites" | LINE_OWN="$own" awk -F'\t' '
-        BEGIN { n = split(ENVIRON["LINE_OWN"], a, "\n"); for (i = 1; i <= n; i++) own[a[i]] = 1 }
-        $1 != "" && !($1 in own)' | _line_same_site "$root" "$osites" "$moves"
+        BEGIN { n = split(ENVIRON["LINE_OWN"], a, "\n"); for (i = 1; i <= n; i++) { sub(/#[0-9]+$/, "", a[i]); rec[a[i]] = 1 } }
+        { r = $1; sub(/#[0-9]+$/, "", r) } r != "" && !(r in rec)' | _line_same_site "$root" "$osites" "$moves"
     )"
     LINE_SETTLED_F="$(printf '%s\n' "$LINE_SETTLED_F" | awk 'NF && !s[$0]++' | tr '\n' ' ')"
   fi
