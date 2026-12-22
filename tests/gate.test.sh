@@ -1416,6 +1416,10 @@ qu_to() {  # <name> <n> — yes when its last look under the lock came within <n
   awk -v n="$(awk -v f="$D/$1.count" '$2 == f { print $1 }' "$D/qu.at")" -v b="$2" 'NR > n + 0 && /^look$/ { c++ }
     NR > n + 0 && /^scan$/ { s = c + 0; z = 1 } END { if (z && s <= b) print "yes" }' "$D/$1.count" 2>/dev/null
 }
+qu_room() {  # room for one, the line count taken with it under the lock: a decision under way would read the new load
+  ( . "$GATE_LIB" 2>/dev/null; _gate_store || exit 1; until _gate_lock; do :; done   # and leave no scan past the count
+    wc -l "$D"/w*.count > "$D/qu.at"; busy 3.1; world_tick 1; _gate_unlock )
+}
 wait_for 60 qu_in; qu_from; wait_for 120 qu_polls 30   # each has looked with all thirty filed
 qu_from; wait_for 60 qu_polls 10; QU_R1="$(qu_rate)"
 expect_true "QU.1 thirty waiting, none admitted, no room: about two locks a poll, the head's and one ($QU_R1)" qu_rate
@@ -1427,12 +1431,12 @@ expect_regex "QU.3a a look is timed and reads the open, before and after (second
 expect_eq "QU.3 a look reads the same with them, in at most three times as long (read|${QU_B% *} s, ${QU_A% *} s)" \
   "${QU_B#* } ${QU_B#* }|yes" "${QU_B#* } ${QU_A#* }|$(awk -v b="${QU_B% *}" -v a="${QU_A% *}" 'BEGIN { if (a <= 3 * b + 0.01) print "yes" }')"
 read -r QU_H < "$BIONIC_GATE_DIR/head"; QU_HN="$(qu_name "$QU_H")"
-busy 3.1; world_tick 1; wc -l "$D"/w*.count > "$D/qu.at"; wait_for $((QN * 4)) has "$QU_HN.rc"   # room for one: 3.2 less 3.1
+qu_room; wait_for $((QN * 4)) has "$QU_HN.rc"   # room for one: 3.2 less 3.1
 expect_eq "QU.4 room for one: the head named ($QU_HN) is admitted at its next poll (rc|at most one)" "0|yes" "$(rc_of "$QU_HN")|$(qu_to "$QU_HN" 1)"
 busy 16; world_tick 1; release "$QU_HN"
 QU_S="$(for i in $(seq 1 "$QN"); do [ "w$i" = "$QU_HN" ] || req_of "w$i"; echo; done | grep . | sort -n | head -n 1)"; QU_SN="$(qu_name "$QU_S")"
 wait_for 20 stopped_free "$(cat "$D/$QU_SN.pid")" || no "QU.5 $QU_SN never stopped"
-QU_W=$(( QN - 2 )); busy 3.1; world_tick 1; wc -l "$D"/w*.count > "$D/qu.at"   # N: waiting, less the head
+QU_W=$(( QN - 2 )); qu_room   # N: waiting, less the head
 qu_any() { local i; for i in $(seq 1 "$QN"); do [ "w$i" != "$QU_HN" ] && [ "w$i" != "$QU_SN" ] && has "w$i.rc" && { QU_P="w$i"; return 0; }; done; return 1; }
 QU_P=''; wait_for $((QN * 6)) qu_any
 expect_eq "QU.5 the next head ($QU_SN) stopped: passed, one admitted within 3N polls, N $QU_W (rc|passed=|within)" \
@@ -1440,26 +1444,81 @@ expect_eq "QU.5 the next head ($QU_SN) stopped: passed, one admitted within 3N p
 cont_tree "$(cat "$D/$QU_SN.pid")"
 reap
 
-section "§QUIET — the machine is quiet when what runs on it fits in the cores the share leaves to other programs"
-# fails-when: a machine over what is left reads quiet, one within it busy, an unread one quiet, or the words name no program.
+section "§QUIET — the machine is quiet when what runs on it fits in the cores the share leaves to other programs, or in one core"
+# fails-when: a machine over what is left reads quiet, one within it busy, an unread one quiet, or the words name no
+# program; where the share leaves under one core, a little in use reads busy, so a due run never starts and the hold it
+# keeps on new agents never ends (GQ.3 to GQ.5, GQ.7, GQ.8), or a busy machine reads quiet there; the one core taken
+# where the share leaves more (GQ.6).
 fresh quiet
 gq_ps() { mkdir -p "$D/bin"; printf '#!/bin/bash\n%s\n' "$1" > "$D/bin/ps"; chmod +x "$D/bin/ps"; }
-gq_idle() { ( . "$GATE_LIB" 2>/dev/null; PATH="$D/bin:$PATH"; BIONIC_PROBE_CORES=8 BIONIC_PROBE_BUSY_CORES="$1" gate_idle; printf '%s:%s' "$?" "$GATE_BUSY" ); }
+gq_read() { ( . "$GATE_LIB" 2>/dev/null; PATH="$D/bin:$PATH"; BIONIC_PROBE_CORES="$1" BIONIC_PROBE_BUSY_CORES="$2" gate_idle; printf '%s:%s' "$?" "$GATE_BUSY" ); }   # <cores> <busy>
+gq_idle() { gq_read 8 "$1"; }
 gq_ps "printf ' 250.0 /A b/c d\\n 12.0 x\\n 7.0 c d\\n 1.0 y\\n'"
 GQ_LEFT="$( . "$GATE_LIB" 2>/dev/null; BIONIC_PROBE_CORES=8 _gate_share_cores | awk '{ printf "%.2f", 8 - $1 }')"
 expect_eq "GQ.1 a tenth of a core under what is left reads quiet; a tenth of a core over it reads busy, naming the most used by name, summed" \
   "0:|1:$(awk -v l="$GQ_LEFT" 'BEGIN { printf "%.1f cores are in use where %.1f", l + 0.1, l }') are left beside it; the most: c d 2.6, x 0.1" \
   "$(gq_idle "$(awk -v l="$GQ_LEFT" 'BEGIN { print l - 0.1 }')")|$(gq_idle "$(awk -v l="$GQ_LEFT" 'BEGIN { print l + 0.1 }')")"
+# gq_at <cores> <share> <reserve> <busy> -> gate_idle's rc and words on that machine under those settings; `-` no file
+gq_set() {  # <file> <value>
+  if [ "$2" = - ]; then rm -f "$CLAUDE_CONFIG_DIR/bionic/$1"; else printf '%s\n' "$2" > "$CLAUDE_CONFIG_DIR/bionic/$1"; fi
+}
+gq_at() { gq_set share "$2"; gq_set reserve "$3"; gq_read "$1" "$4"; }
+gq_said() { printf '1:%s cores are in use where %s are left beside it; the most: c d 2.6, x 0.1' "$1" "$2"; }   # <in use> <left>
+expect_eq "GQ.3 eight cores, a share of 100 and no reserve leave nothing: up to one core in use reads quiet, over it busy (0.3|1|1.1|7)" \
+  "0:|0:|$(gq_said 1.1 1.0)|$(gq_said 7.0 1.0)" "$(gq_at 8 100 0 0.3)|$(gq_at 8 100 0 1)|$(gq_at 8 100 0 1.1)|$(gq_at 8 100 0 7)"
+expect_eq "GQ.4 one core leaves nothing beside the queue at a share of 80 and a reserve of 1: the same floor (0.3|1.1)" \
+  "0:|$(gq_said 1.1 1.0)" "$(gq_at 1 80 1 0.3)|$(gq_at 1 80 1 1.1)"
+expect_eq "GQ.5 a share of 98 and no reserve leaves a part of a core, 0.16 of eight: still one core (0.3|1.1)" \
+  "0:|$(gq_said 1.1 1.0)" "$(gq_at 8 98 0 0.3)|$(gq_at 8 98 0 1.1)"
+expect_eq "GQ.6 the default share and reserve leave 2.12 of fourteen cores, more than one, and that is the bound (2.1|2.2)" \
+  "0:|$(gq_said 2.2 2.1)" "$(gq_at 14 - - 2.1)|$(gq_at 14 - - 2.2)"
 gq_ps "exit 1"; expect_eq "GQ.2 a machine that cannot be read is not quiet" "1:the load cannot be read" "$(gq_idle "")"
+
+# gq_world <name> -> a planted repository with one commit of code past its base and no agent open, where that one unproven
+# version makes a whole run due; the whole command notes the version it ran in $D/<name>.ran
+gq_world() {
+  local r p f
+  r="$( . "$REPO_ROOT/payload/scripts/lib/roster.sh" && . "$REPO_ROOT/tests/lib/seal-fixture.sh" && world_repo )" || return 1
+  p="$(gq_plan "$r")"
+  awk -v b="$(git -C "$r" rev-parse HEAD)" 'NR == 2 { print "regression: 1"; print "base-sha: " b } { print }' "$p" > "$p.t" && mv "$p.t" "$p" || return 1
+  ( . "$REPO_ROOT/tests/lib/run-log.sh" && . "$REPO_ROOT/tests/lib/seal-fixture.sh" && seal_fixture "$p" "$(run_log "$p")" ) || return 1
+  mkdir -p "$r/ci" && printf 'git rev-parse HEAD >> "%s/%s.ran"\n' "$D" "$1" > "$r/ci/all.sh" || return 1
+  git -C "$r" add ci && git -C "$r" commit -qm "fixture: the whole command" || return 1
+  printf 'regression-command: bash ci/all.sh\n' > "$r/.bionic/config.yaml"
+  for f in "$r"/.bionic/tmp/roster-*.state; do : > "$f"; done
+  printf '%s' "$r"
+}
+gq_plan() { printf '%s/.bionic/docs/plans/epic-x/wave-x.plan.md' "$1"; }
+gq_hold() { ( . "$REPO_ROOT/payload/scripts/lib/follow.sh"; follow_hold "$(gq_plan "$1")"; printf '%s:%s' "$?" "$FOLLOW_HOLD" ); }   # <root>
+gq_start() { ( . "$REPO_ROOT/payload/scripts/lib/follow.sh"; BIONIC_PROBE_BUSY_CORES="$2" follow_ensure "$(gq_plan "$1")"; printf '%s' "$?" ); }   # <root> <busy>
+gq_ran() { paste -sd, - 2>/dev/null < "$D/$1.ran"; }   # <name> -> the versions the whole command ran
+gq_ended() { /usr/bin/grep -q '^followed ' "$1/.bionic/docs/record/wave-x/line/follow.log" 2>/dev/null; }
+gq_whole() {  # <name> <cores> <share> <reserve> -> hold|start busy|ran|start quiet|ran|result|hold, the version run last
+  local r h a b c d e
+  gq_set share "$3"; gq_set reserve "$4"; world_machine "$2" 8192 30 0.3
+  r="$(gq_world "$1")" || return 1
+  h="$(git -C "$r" rev-parse HEAD)"
+  a="$(gq_hold "$r")"; b="$(gq_start "$r" 1.1)"; c="$(gq_ran "$1")"
+  d="$(gq_start "$r" 0.3)"; [ "$d" != 0 ] || wait_for 30 gq_ended "$r"
+  e="$( . "$REPO_ROOT/payload/scripts/lib/follow.sh"; follow_result "$(gq_plan "$r")" "$h" | cut -f1 )"
+  printf '%s|%s|%s|%s|%s|%s|%s' "$a" "$b" "$c" "$d" "$(gq_ran "$1" | sed "s/^$h\$/the due version/")" "$e" "$(gq_hold "$r")"
+}
+GQ_RUN="0:due|1||0|the due version|green|1:"
+expect_eq "GQ.7 a whole run due on eight cores at a share of 100 and no reserve: a busy machine starts nothing, a little in use starts it, and its written result ends the hold (hold|start at 1.1|ran|start at 0.3|ran|result|hold)" \
+  "$GQ_RUN" "$(gq_whole gq7 8 100 0)"
+expect_eq "GQ.8 …and on one core" "$GQ_RUN" "$(gq_whole gq8 1 80 1)"
+gq_set share 80; gq_set reserve 0
 
 # gq -> 0 no request running or waiting, 1 one is, 2 the lock or the store could not be had
 gq() { ( . "$GATE_LIB" 2>/dev/null; l="$(gate_list)" || { printf 2; exit; }; case "$l" in *" waiting "*|*" admitted "*) printf 1 ;; *) printf 0 ;; esac ); }
 
 # frozen_lock [old] — the store's lock held by a stopped sleep with its pid and start, a holder alive that never moves;
 # `old` dates the lock 2020, past the one-minute bound on any hold.
+fz_stopped() { [ "$(ps -o stat= -p "$1" | tr -d ' ' | cut -c1)" = T ]; }   # <pid> — the system has marked it stopped
 frozen_lock() {
   local p
   sleep 300 & p=$!; kill -STOP "$p"; BG="$BG $(own_pid "$p")"; FZ="$p"
+  wait_for 20 fz_stopped "$p"
   mkdir -p "$BIONIC_GATE_DIR/lock"
   printf '%s\n' "$(_slots_since "$p")" > "$BIONIC_GATE_DIR/lock/since"
   printf '%s\n' "$p" > "$BIONIC_GATE_DIR/lock/pid"
