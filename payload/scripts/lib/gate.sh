@@ -15,7 +15,6 @@
 #   reach          THE REACH
 #   ratios, factor  of `_gate_ratio`, `_gate_factor_put`
 #   marks/<nonce>  THE MARK: agent= sid= at=, written by the suite wall alone (`gate_mark_put`)
-#   overdue/<pid>  THE OVERDUE MARK
 #
 #   gate_ask <kind> <key> [--within <s>] [--class <heavy class>]   rc 0, the id on stdout: admitted.
 #       rc 75: an admission it carries unconfirmed (one line on stderr, nothing filed), or not admitted
@@ -30,11 +29,11 @@
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
 # BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
 #
-# Admission takes the head of the order (an overdue run's follow, and whole when nothing admitted is unfinished, then
-# landing, then work and follow by asked, then id) while gate_usage fits the share and the busy cores, faded promises
-# and its own fit `_gate_share_cores`. Follow is the whole suite's run file by file, in work's turn after a merge's
-# check; one untaken is passed over (THE TURN). Unknown memory admits only into an idle gate; a whole request runs
-# alone. Bash 3.2.
+# Admission takes the head of the order (whole, then landing, then work and follow by asked, then id) while gate_usage
+# fits the share and the busy cores, faded promises and its own fit `_gate_share_cores`; one untaken is passed over
+# (THE TURN). A whole request, the whole suite's run, is admitted alone: while it waits nothing else is, so what is
+# admitted ends. Follow is how release 2.13.0 asks for one file of that run. Unknown memory admits only into an idle
+# gate. Bash 3.2.
 #
 # [WALL: tests/gate.test.sh]
 
@@ -219,7 +218,7 @@ _gate_alive() {  # the request last read has a live holder (holder=- is nobody)
   if [ -n "${_G_SEEN:-}" ]; then alive_seen "${_R_holder%%:*}" "${_R_holder#*:}"
   else alive_run "${_R_holder%%:*}" "${_R_holder#*:}"; fi
 }
-_gate_seen() {  # [<pid>...] read too
+_gate_seen() {
   local f k y w t a h m p e r
   while IFS=$'\037' read -r f k y w t a h m p e r; do
     [ -n "$e" ] || set -- "$@" "${h%%:*}"
@@ -413,7 +412,7 @@ _gate_promise() {
 #   _G_UNF   admitted and unfinished         _G_WHOLE  one of them is whole
 #   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines
 #   _G_WAIT  waiting      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
-#   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"   _G_OVD_IDS  waiting follow, marked
+#   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"
 #   _G_EBB   "E:<promise>:<admitted>:<ended>" lines, ended this minute, whole aside   _G_LASTIN newest admitted=
 # It removes spent leases, reaps, ends finished landing requests, prunes closed ones past the keep.
 _gate_scan() {
@@ -427,7 +426,7 @@ _gate_scan() {
     fi
     keep="$_GATE_KEEP_DEFAULT"
   fi
-  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_OVD_IDS=' ' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE='' _G_EBB=''
+  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE='' _G_EBB=''
   ! _gate_num "$(_res_now)" || now="$_G_NUM"
   _gate_reach "${now:--}" "$keep"
   if [ -d "$_GD/leases" ]; then
@@ -438,7 +437,7 @@ _gate_scan() {
     done
   fi
   _gate_pass ${_G_PATHS[@]+"${_G_PATHS[@]}"}
-  _gate_overdue
+  _gate_seen
   while IFS= read -r row <&3; do
     _gate_take "$row" || continue
     f="$_G_FILE"; id="${f##*/}"
@@ -474,7 +473,6 @@ _gate_scan() {
       [ "$_R_kind" != landing ] || _G_LWAIT=$((_G_LWAIT + 1))
       _G_QUEUE="${_G_QUEUE}${_R_kind} ${_R_asked} ${id} ${_R_key}
 "
-      [ "$_R_kind" != follow ] || case "$_G_OVD" in *$'\n'"$_R_tree"$'\n'*) _G_OVD_IDS="$_G_OVD_IDS $id " ;; esac
     fi
   done 3<<< "$_G_ROWS"
   _G_SEEN=''
@@ -551,35 +549,9 @@ EOF
 
 # _gate_head [<passed>] — the id the serve order admits next, from the last scan; nothing with none.
 _gate_head() {
-  printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" -v skip=" ${1:-} " -v first="$_G_OVD_IDS" '
-    NF >= 3 && !index(skip, " " $3 " ") {
-      if (index(first, " " $3 " ")) r = 0
-      else if ($1 == "whole") { if (unf > 0) next; r = 0 }
-      else r = ($1 == "landing" ? 1 : 2)
-      print r, $2, $3
-    }' | sort -n -k1,1 -k2,2 -k3,3 | awk 'NR == 1 { print $3 }'
-}
-
-# THE OVERDUE MARK, holder= tree=: put by an overdue run's follower, dropped at its end. While its holder lives a
-# waiting follow request from that checkout heads the order; else a scan removes it.
-gate_overdue_put() {  # <holder> <checkout>
-  _gate_store && mkdir -p "$_GD/overdue" && printf 'holder=%s\ntree=%s\n' "$1" "$2" > "$_GD/overdue/.${1%%:*}" \
-    && mv "$_GD/overdue/.${1%%:*}" "$_GD/overdue/${1%%:*}"
-}
-gate_overdue_drop() { _gate_store && rm -f "$_GD/overdue/${1%%:*}"; }
-_gate_overdue() {  # in a scan: _G_OVD, the live marks' checkouts
-  local f h t l rows='' pids=()
-  _G_OVD=$'\n'
-  for f in "$_GD"/overdue/[0-9]*; do
-    [ -f "$f" ] || continue
-    h='' t=''
-    while IFS= read -r l; do case "$l" in holder=*) h="${l#holder=}" ;; tree=*) t="${l#tree=}" ;; esac; done < "$f"
-    rows="$rows$f"$'\037'"$h"$'\037'"$t"$'\n' pids[${#pids[@]}]="${h%%:*}"
-  done
-  _gate_seen ${pids[@]+"${pids[@]}"}
-  while IFS=$'\037' read -r f h t; do
-    [ -z "$f" ] || { [ -n "$t" ] && alive_seen "${h%%:*}" "${h#*:}" && _G_OVD="$_G_OVD$t"$'\n'; } || rm -f "$f"
-  done <<< "$rows"
+  printf '%s' "$_G_QUEUE" | awk -v skip=" ${1:-} " '
+    NF >= 3 && !index(skip, " " $3 " ") { print ($1 == "whole" ? 0 : ($1 == "landing" ? 1 : 2)), $2, $3 }
+    ' | sort -n -k1,1 -k2,2 -k3,3 | awk 'NR == 1 { print $3 }'
 }
 
 _gate_reading() {  # the memory reading as a whole number, -1 when unknown
@@ -644,7 +616,7 @@ _gate_decide() {
   [ "$h" = "$1" ] && [ "$_G_WHOLE" -eq 0 ] && _gate_fits "$1" "$reading" || return 1
   printf 'admitted=%s\npromise=%s\n' "$_G_NOW" "$_G_P" >> "$_GD/requests/$1"
   case "$_G_BUSY" in ''|.|*.*.*|*[!0-9.]*) : ;; *) printf 'load=%s\n' "$_G_BUSY" >> "$_GD/requests/$1" ;; esac
-  _gate_head_put "$(_G_UNF=$((_G_UNF + 1)); _gate_head "$1")" $((_G_UNF + 1))   # so the next looks at its next poll
+  _gate_head_put "$(_gate_head "$1")" $((_G_UNF + 1))   # so the next looks at its next poll
   return 0
 }
 _gate_head_put() { printf '%s\n%s\n' "$1" "$2" > "$_GD/head.new" && mv "$_GD/head.new" "$_GD/head"; }
@@ -658,7 +630,7 @@ _gate_fits() {
   [ "$_G_UNF" -gt 0 ] || _gate_idle "$2" "$_G_BUSY"
   _G_P="$(_gate_promise "$_R_key" "$_R_tree" "$_R_kind" "$_R_class" "$_G_BUSY" "$fd")"
   if [ "$_G_UNF" -gt 0 ]; then
-    [ "$2" -ge 0 ] || return 1
+    [ "$2" -ge 0 ] && [ "$_R_kind" != whole ] || return 1
   fi
   awk -v r="$2" -v u="$(gate_usage "$2")" -v share="$(gate_share)" -v lim="$(_gate_share_cores)" \
       -v busy="$_G_BUSY" -v f="$fd" -v p="$_G_P" -v unf="$_G_UNF" "$_GATE_FITS_AWK"'
@@ -977,7 +949,8 @@ _gate_landing_ok() {
 # THE TURN. A look counts while nothing is admitted and this request has room. From the third in a row naming one
 # next, nothing admitted since the first, it is passed over until anything is, on its own evidence: a look since the
 # first naming one still waiting and not passed (_gate_mark), a stopped holder, or none in ten units of this asker's
-# longest look gap, at least its poll (as the head's: askers share one) and a second, on the gate's clock.
+# longest look gap, at least its poll (as the head's: askers share one) and a second, on the gate's clock. A look does
+# not count against a whole request: every build puts it first, so one that looks is waiting for room.
 _G_PASS='' _G_SINCE=0 _G_AHEAD='' _G_LOOKS=0 _G_FIRST=0 _G_MARK='' _G_GAP=0 _G_UNIT=3
 _gate_ahead() {  # <id> <now>: rc 0 when it passed one
   local k a i y why u s
@@ -989,7 +962,7 @@ _gate_ahead() {  # <id> <now>: rc 0 when it passed one
   _G_LOOKS=$((_G_LOOKS + 1))
   [ "$_G_LOOKS" -ge 3 ] || return 1
   _gate_mark "$_G_LOOK"; u=$((_G_GAP > _G_UNIT ? _G_GAP : _G_UNIT))
-  s=${_G_HN:+0}; while read -r k a i y; do [ "$i" != "$_G_HN" ] || s=; done <<< "$_G_QUEUE"
+  s=${_G_HN:+0}; while read -r k a i y; do [ "$i" != "$_G_HN" ] || s=; [ "$k $i" != "whole $_G_LOOK" ] || { s=0; break; }; done <<< "$_G_QUEUE"
   if [ "$_G_MK" != "$_G_MARK" ] && [ -z "$s" ] && case "$_G_PASS " in *" $_G_HN "*) false ;; esac; then
     why='it looked and was not admitted'
   elif _gate_stopped "$_G_HPID"; then why='its asker is stopped'
@@ -1169,12 +1142,14 @@ gate_end() {
     secs=$((now - _R_admitted)); [ "$secs" -ge 0 ] || secs=0
     printf 'ended=%s\nrc=%s\n' "$now" "$rc" >> "$f"
   fi
-  # Its cores: the children's seconds since cpu0= per second, 0.1 to the machine's cores.
+  # Its cores: the children's seconds since cpu0= per second, 0.1 to the machine's cores; none for a whole request,
+  # whose cores are many files' and would raise the middle that stands for one.
   if [ "$secs" -gt 0 ]; then
     case "$_R_load" in ''|.|*.*.*|*[!0-9.]*) ld='' ;; *) ld="$_R_load" ;; esac
     _gate_cpu
     cores="$(awk -v u="$_G_CPU" -v u0="$_R_cpu0" -v s="$secs" -v c="$(_res_cores)" \
       'BEGIN { k = (u - u0) / s; if (c + 0 >= 1 && k > c + 0) k = c + 0; if (k < 0.1) k = 0.1; printf "%g\n", int(k * 100 + 0.5) / 100 }')"
+    [ "$_R_kind" != whole ] || cores=''
     case "$_R_key" in */*) blob="$_R_tree/$_R_key" ;; *) blob="$_R_tree/tests/$_R_key" ;; esac
     if [ -f "$blob" ]; then blob="$(git hash-object -- "$blob" 2>/dev/null)"; else blob=''; fi
     { cat "$cf" 2>/dev/null
