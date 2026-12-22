@@ -531,7 +531,12 @@ _owed_settled() {
       done <<< "$r" ;;
     approve:*)
       bionic_need proof.sh proof_approved || return 1
-      if proof_approved "$plan" "${key#approve:}"; then e="approved ${key#approve:}"
+      if proof_approved "$plan" "${key#approve:}"; then
+        # An approval logged before the round opened answered an earlier question, so it does not settle this one.
+        r="$(reader_log "$plan")" && reader_kinds "$r" ask,approval -v k="$key" '
+          line_kv("ev") == "approval" { if (("approve:" line_kv("key")) == k) a = 1; next }
+          line_kv("key") == k && !((r = line_kv("round")) in s) { s[r]; a = 0 }
+          END { exit !a }' && e="approved ${key#approve:}"
       else ids="$(owed_waiting "$plan" 2>/dev/null | awk -F'\t' -v k="${key#approve:}" '$1 == k { print $2 }')"; fi ;;
     budget:*) ids="$(owed_budget_row "$key" "$plan" "${3:-}")" ;;
     finding:*)
