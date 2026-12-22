@@ -712,6 +712,25 @@ expect_eq "(w3) a sentence planted in a copy of a source is found beside its blo
   "$(wt_homes "$WT_T" "${WT_SENTENCES[0]}" | /usr/bin/grep '^agents-src/' | paste -sd' ' -)"
 expect_eq "(w3) …and a retired label planted in a page is found by its page" "skills/canonical-sdlc/steps/5.md" \
   "$( (cd "$WT_T" && /usr/bin/grep -rlE -- "$WT_OLD" $WT_OLD_PAGES) | paste -sd' ' -)"
+# fails-when: the clause lib/run.sh prints for a batch is reworded or the rule's pages reword their copy, so a page
+# says when the whole run runs in other words than the tool; or a page that needs a part of the rule drops it.
+wt_clause() {  # <setting> -> the code's clause for it, in a project with no command of its own
+  bash -c '. "$1/loader.sh" && bionic_need run.sh plan_regression_clause && plan_regression_clause "$2" "$3"' _ "$REPO/payload/scripts/lib" "$1" "$SANDBOX"
+}
+wt_lacks() {  # <root> <words> <page>... -> the pages that do not hold the words
+  local r="$1" w="$2" p; shift 2
+  for p in "$@"; do /usr/bin/grep -qF -- "$w" "$r/$p" || printf '%s ' "$p"; done
+}
+WT_STEP0="skills/canonical-sdlc/steps/0.md"
+expect_eq "(w4) the rule's pages hold the code's clause for a batch: $(wt_clause '<N>')" "" \
+  "$(wt_c="$(wt_clause '<N>')"; wt_lacks "$REPO" "${wt_c:-no clause read}" $WT_PAGES)"
+expect_eq "(w5) the configuration page names the three forms and the batch used when none is given" "|" \
+  "$(wt_lacks "$REPO" 'regression: <no|end|merges>' "$WT_STEP0")|$(wt_lacks "$REPO" "$(. "$REPO/payload/scripts/lib/run.sh"; printf '%s merges when none is given' "$PLAN_REGRESSION_BATCH")" "$WT_STEP0")"
+expect_eq "(w6) the rule's pages say no agent is started while one is due or running, and that one told so waits" "|" \
+  "$(wt_lacks "$REPO" 'No agent is started while a whole run is due or running' $WT_PAGES)|$(wt_lacks "$REPO" 'looks for no other way to start' $WT_PAGES)"
+sed 's/quiet machine/idle machine/g' "$REPO/payload/context/survival.md" > "$WT_T/payload/context/survival.md"
+expect_eq "(w7) a page reworded away from the code's clause is named, its neighbour not" "payload/context/survival.md " \
+  "$(cp "$REPO/skills/canonical-sdlc/dispatch.md" "$WT_T/skills/canonical-sdlc/"; wt_lacks "$WT_T" "$(wt_clause '<N>')" $WT_PAGES)"
 
 section "§FORM-ONCE: each reviewer's page names the record check and states no rule of form (AC-18.2)"
 # fails-when: a reviewer's role file, its checks or the severity scale lists a line the record check holds (the range,

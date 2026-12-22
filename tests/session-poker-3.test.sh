@@ -925,7 +925,7 @@ expect_eq "59g AC-1.5 two read rows sharing a question are not ready together: T
 expect_contains "59g2 …T4 waits, naming the row that goes first" "poker: WAIT T4 — live:head:adversarial: review T3 goes first" "$(s47_lines WAIT)"
 POKE_BOUND="$S59_BOUND_WAS"
 
-section "§LOG-REVIEW: waive, the release approval card and finding-move read a run's review proofs through the reader, so one its log alone holds is read"
+section "§LOG-REVIEW: waive, the release approval and finding-move read a run's review proofs through the reader, so one its log alone holds is read"
 # fails-when: a reader under hooks/poker reads the plan's proved: lines. The log's lines are by hand.
 LR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RLR="$(make_repo s-log-review)"; ( cd "$RLR" && git commit -q --allow-empty -m init )
@@ -947,7 +947,7 @@ lr_owed() { lr_reg owed_list 2>/dev/null | cut -f1; }
 expect_eq "LR-0 precondition: the plan holds no proved: line, and the reader holds the log's review proof" "0|1" \
   "$(/usr/bin/grep -c '^proved:' "$PLR")|$(bash "${S46_LIB%/lib/*}/reader.sh" "$PLR" reviews | /usr/bin/grep -c "|evidence=$LR_REC|")"
 poke "$RLR" release-approval --preview
-expect_contains "LR-1 the release approval card lists the finding of the review the log alone holds" "your data is lost" "$OUT"
+expect_contains "LR-1 the release approval lists the finding of the review the log alone holds" "your data is lost" "$OUT"
 poke "$RLR" finding-move "$LR_REC#9" fixed T1
 expect_contains "LR-3 finding-move takes the record as registered, and refuses only the finding it lacks" "holds no finding 9" "$OUT"
 lr_reg owed_open finding:record:wave-01-fixture:adv-log.md:1 'fixture: the finding' 'poker: fixture item' >/dev/null 2>&1

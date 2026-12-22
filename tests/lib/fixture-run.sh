@@ -360,7 +360,7 @@ _fx_tail() {
   _fx_c proof_step_event @P 6
   _fx_c proof_step_event @P 7
   [ "$last" = 8 ] || return 0
-  _fx_c _owed_act @L @AT approve:release 1 sent=- "title=approve: release" "prompt=poker: release is decision 1 on the release approval card"
+  _fx_c _owed_act @L @AT approve:release 1 sent=- "title=approve: release" "prompt=poker: release is decision 1 on the release approval"
   _fx_c _owed_act @L @AT approve:release 1 sent=2026-11-01T00:00:00Z
   _fx_c proof_approval_event @P release by=fixture "head=$FX_HEAD" "said=all recommended"
   _fx_c _owed_act @L @AT approve:release 1 reply=approve
