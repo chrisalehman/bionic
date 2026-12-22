@@ -705,10 +705,16 @@ EOF
   # a row; for one no row answers, the row and section to paste are printed and the verb exits 1. The printed row holds
   # every cell a start reads: a complexity, which names its role, and its own record as artifact and among its Files. A
   # fix of an S1 or S2 is complex, since harm or a broken core function wants the senior builder; a milder one is standard.
+  # The findings are the registered reading's: PROOF_AT holds `finding_read` to it too, and a newer one is named.
   poker_verb_task_findings() {
-    local rec="$TA_FINDINGS" got n w t f at b cx art mv born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
+    local -x PROOF_AT=""
+    local d new rec="$TA_FINDINGS" got n w t f at b cx art mv born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
     bionic_need units.sh units_born_findings || poker_unloaded units.sh "$again"
-    got="$(proof_findings "$(docs_root "$REPO_REAL")/$rec")" || { die "task-add refused — $(clean "$got"); nothing is born. Fix: bash ${HOOK_DIR}/session-poker.sh task-add --findings <a review's record>"; exit 1; }
+    d="$(docs_root "$REPO_REAL")"; new="$(proof_findings "$d/$rec")"
+    _proof_reviews_load "$TA_PLAN" || poker_fold_unread "$again"
+    _proof_heads "$d"; PROOF_AT="$_PROOF_AT"
+    got="$(proof_findings "$d/$rec")" || { die "task-add refused — $(clean "$got"); nothing is born. Fix: bash ${HOOK_DIR}/session-poker.sh task-add --findings <a review's record>"; exit 1; }
+    [ "$got" = "$new" ] || say "task-add — the newest reading in $(clean "$rec") is not registered, so its findings are left out: proof-add review $(clean "$rec") --question <question> --reader <name>."
     TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
     born="$(units_born_findings "$TA_PLAN")" || poker_fold_unread "$again"
     for n in $(printf '%s\n' "$got" | cut -f1); do

@@ -838,7 +838,9 @@ tick_waits() {
   tick_late "$ev" || { say "WAITING $1 on $ev — $2"; return 0; }
   case "$ev" in
     proven) act="see where the follower stands (session-poker.sh regression-run); at a red, the fix owed" ;;
-    cover*) act="dispatch a reviewer to read the head (${ev#cover})" ;;
+    cover*) act="dispatch a reviewer to read the head (${ev#cover})"
+      # A failed review's own act is named in its place, so two lines of one tick never name two.
+      ! bionic_need owed.sh owed_review_act || ! s="$(owed_review_act "${ev#cover }" "$POKER_RUN_PLAN" "$REPO_REAL")" || [ -z "${s#*	}" ] || act="${s#*	}" ;;
     approval:*) act="put ${ev#approval:}'s approval to the person" ;;
     *) act="move $ev, whose own wait is late" ;;
   esac

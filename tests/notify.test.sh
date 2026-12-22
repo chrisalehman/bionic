@@ -611,13 +611,14 @@ for fx_i in "" -2 -3; do fp_record "$RFX" "st$fx_i.md" structure fail "${FX_B:0:
   'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data' 'refutes: 1 AC-1.1' \
   'finding: 2 S2 on b.sh:3 it stops' 'shown: 2 bash b.sh' 'sentence: 2 it stops'; done
 FP_ROW='| T2 | 4 | build | the structure fix | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |
-| T3 | 4 | build | the stop | implementor | — | — | 30 | REQ-1 | c.sh | — | — | pending |' \
-  fp_plan "$RFX" "${FX_B:0:10}" "$(fp_proved "$FX_C1" st.md structure fail)"
+| T3 | 4 | build | the stop | implementor | — | — | 30 | REQ-1 | c.sh | — | — | pending |
+| T4 | 6 | review | the read · questions: structure | w-read | — | — | 30 | REQ-1 | '"$FP_REC"'/st.md | — | — | pending |' \
+  fp_plan "$RFX" "${FX_B:0:10}" "$(fp_proved "$FX_C1" st.md structure fail)|from=$FX_B"
 FX_P="$(fp_plan_path "$RFX")"; bound_marker "$RFX" "$SID" "$FX_P" >/dev/null 2>&1
 nt_owed "$RFX" owed_open waive:structure "waiver: structure" "the structure review failed: fix it, or waive structure" >/dev/null
 fx() {  # [<log lines>] -> <what it waits on>|<the act the tick names>|<sends>
   [ -z "${1:-}" ] || printf '%s\n' "$1" >> "$(run_log "$FX_P")"; seal_fixture "$FX_P" "$(run_log "$FX_P")"
-  poke "$RFX" tick; : > "$NT_CALLS"; nt_owed "$RFX" owed_send
+  poke "$RFX" tick; printf '%s' "$OUT" > "$TMPROOT/fx.out"; : > "$NT_CALLS"; nt_owed "$RFX" owed_send
   printf '%s|%s|%s' "$(nt_owed "$RFX" ask_waits_on waive:structure)" "$(sed -n "s/^poker: STUCK structure — .*person's: //p" <<< "$OUT")" "$(nt_calls)"
 }
 FX_F="fix tasks of $FP_REC/st.md"
@@ -629,11 +630,55 @@ expect_eq "AK-10b the criterion it refutes waits too, another is the person's" "
 expect_contains "AK-10c …and a wall says it is not asked" "Not asked of the person (waive:structure)" "$(nt_owed "$RFX" owed_said waive:structure)"
 expect_eq "AK-10d one of two registered: still the other's, the tick unchanged; both: the open rows" "event $FX_F||0;event fix row T2, T3||0" \
   "$(fx "$(fr_born T2 "$FP_REC/st.md#1" 2026-10-04T12:10:00Z)");$(fx "$(fr_born T3 "$FP_REC/st.md#2" 2026-10-04T12:11:00Z)")"
+fx_keep() { cp "$(run_log "$FX_P")" "$TMPROOT/fx.log"; "$@"; cp "$TMPROOT/fx.log" "$(run_log "$FX_P")"; seal_fixture "$FX_P" "$(run_log "$FX_P")"; }
+expect_eq "AK-10l one dropped: its finding wants a fix task again" \
+  "event $FX_F|register its fix tasks: session-poker.sh task-add --findings $FP_REC/st.md|0" \
+  "$(fx_keep fx 'run/v1|ev=drop|row=T2|why=not wanted|at=2026-11-02T00:03:00Z')"
+FX_C="$(fp_commit "$RFX" b.sh two)"; FX_L="$({ fr_landed T2 "$FX_C" 04; fr_landed T3 "$FX_C" 05; } | /usr/bin/grep -v 'ev=verdict')"
+expect_eq "AK-10m landed, not run green: the whole run's" "event whole run over T2, T3||0" "$(fx_keep fx "$FX_L")"
+cp "$FX_P" "$TMPROOT/fx.plan"; sed 's/^rigor: double$/&\
+regression: no/' "$TMPROOT/fx.plan" > "$FX_P"
+expect_eq "AK-10n …that run off: the person's, and sent" "no|user||1" \
+  "$(sed -n 's/^regression: //p' "$FX_P")|$(fx_keep fx "$FX_L")"
+cp "$TMPROOT/fx.plan" "$FX_P"; seal_fixture "$FX_P" "$(run_log "$FX_P")"
 expect_eq "AK-10e landed: the tick names the confirming read" \
-  "event confirming read of structure|dispatch its confirming read: session-poker.sh brief <its review row>|0" "$(FX_C="$(fp_commit "$RFX" b.sh two)"; fx "$(fr_landed T2 "$FX_C" 04; fr_landed T3 "$FX_C" 05)")"
+  "event confirming read of structure|dispatch its confirming read: session-poker.sh brief <its review row>|0" "$(fx "$(fr_landed T2 "$FX_C" 04; fr_landed T3 "$FX_C" 05)")"
+# fails-when: a pass no proof registered is read, so the waiver is sent or a fix task named; its registering goes unnamed;
+# a dropped fix answers its finding; or a landed fix, run green nowhere, waits on no whole run, or on one turned off.
+FX_R="event confirming read of structure"; FX_H="$(git -C "$RFX" rev-parse HEAD)"; FX_D="$RFX/.bionic/docs/$FP_REC"
+fx_text() { printf '%s\n' "$@" >> "$FX_D/st.md"; fx; }
+fx_judge() {  # -> structure's state, then what stands
+  bash -c '. "$1/loader.sh"; bionic_need roots.sh docs_root; bionic_need proof.sh facts_reviews
+    facts_reviews "$2" "$3" | awk "/^structure/ { print \$3 }"; proof_findings_standing "$2" | awk "{ print \$1, \$4 }"' _ \
+    "$NT_LIB" "$FX_P" "$FX_H" 2>/dev/null | sed 's#record/[^/]*/##' | paste -sd, -; }
+FX_J="$(fx_judge)"; roster_row_fixture session="$SID" name=w-read subagent_type=bionic:critic > "$RFX/.bionic/tmp/roster-$SID.state"
+expect_eq "AK-10i the read started: nothing named, nothing sent" "failing,st.md#1 fixed,st.md#2 fixed|$FX_R||0" \
+  "$FX_J|$(fx 'run/v1|ev=dispatch|row=T4|name=w-read|at=2026-11-02T00:06:00Z')"
+expect_eq "AK-10i2 …half written, at the first's head: the same" "$FX_R||0" "$(fx_text "reviewed: $FX_C1..$FX_C1" 'question: structure')"
+expect_eq "AK-10i3 …failing with a new finding: the same" "$FX_R||0" \
+  "$(fx_text 'result: fail' 'findings: 1' 'finding: 3 S2 on b.sh:4 new' 'shown: 3 b')"
+poke "$RFX" task-add --findings "$FP_REC/st.md"
+expect_eq "AK-10i4 …task-add makes no fix task of it and names proof-add" "0|2|1" \
+  "$RC|$(/usr/bin/grep -c 'born already, as T[23]' <<< "$OUT")|$(/usr/bin/grep -c 'not registered.*proof-add review' <<< "$OUT")"
+expect_eq "AK-10i5 …passing: the same, to the judge and the criterion too" "$FX_R||0|$FX_J|$FX_R" \
+  "$(fx_text "reviewed: $FX_H..$FX_H" 'question: structure' 'result: pass' 'findings: 0')|$(fx_judge)|$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)"
+sed 's/structure/adversarial/' "$FX_D/st-2.md" > "$FX_D/adv.md"
+expect_eq "AK-10i6 a first reading of another written: nothing asks for it" "$FX_R||0|waive:structure" \
+  "$(fx)|$(cw_open "$RFX")"
+rm "$RFX/.bionic/tmp/roster-$SID.state"
+expect_eq "AK-10j the reader ended: registering is named" \
+  "$FX_R|register its confirming read: session-poker.sh proof-add review $FP_REC/st.md --question structure --reader w-read (none written: dispatch it again)|0" "$(fx)"
+expect_contains "AK-10j2 …on the review's line too" "nothing in motion brings it: register its confirming read" "$(/usr/bin/grep 'NOT-LANDED T4' "$TMPROOT/fx.out")"
+expect_eq "AK-10k registered as passing: not the person's" "$FX_R|0" \
+  "$(fx_keep fx "$(fr_proof "$FX_H" "$FP_REC/st.md" structure pass piece 2026-11-02T00:30:00Z)" | cut -d'|' -f1,3)"
+fx_text "reviewed: $FX_H..$FX_H" 'question: structure' 'result: flag' 'findings: 1' 'finding: 3 S3 on - it stops' 'refutes: 3 AC-1.1' >/dev/null
+expect_eq "AK-10k2 as a flag: the same, the criterion it refutes the person's" "$FX_R|0;user" \
+  "$(fx "$(fr_proof "$FX_H" "$FP_REC/st.md" structure flag piece 2026-11-02T00:30:00Z)" | cut -d'|' -f1,3);$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)"
 fx_fail() { fr_proof "$(git -C "$RFX" rev-parse HEAD)" "$FP_REC/st-$1.md" structure fail piece "2026-11-02T0$1:00:00Z"; }
 expect_eq "AK-10f failed again: the diagnosis" \
   "event diagnosis of structure|diagnose why its fixes do not converge: session-poker.sh diagnose structure|0" "$(fx "$(fx_fail 2)")"
+FX_J="$(fx_judge)"; sed -i.b "s/\.\..*/..$FX_H/" "$FX_D/st-2.md"; echo "reviewed: $FX_H..$FX_C1" >> "$FX_D/st-2.md"
+expect_eq "AK-10f2 …text after it: the restated stays so" "failing,st-2.md#1 fix,st-2.md#2 fix|$FX_J" "$FX_J|$(fx_judge)"
 expect_eq "AK-10g the passes spent and failed again: the person's, and sent" "user||1" \
   "$(fx "$(for fx_i in 1 2 3; do fr_diagnosis "D-$fx_i" structure 1793586000 2026-11-02T02:20:00Z; done; fx_fail 3)")"
 expect_contains "AK-10h …with its prompt" "fix it, or waive structure" "$(nt_last)"
