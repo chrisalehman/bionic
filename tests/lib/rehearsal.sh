@@ -487,11 +487,12 @@ _rh_replay() {
   _rh_hand code "T5's suite, a caller of the library change, committed in .worktrees/T5"
   # A landing reads the record of a review finding's fix for its class and its planted case, so it is written before ready.
   printf '# T5: the fix\n\nThe suite calls rehearsal_landed, so the library change has a caller.\n\nclass: %s\nplanted: %s\n' \
-    'a library function no caller reaches, listed by searching payload and tests for each function the run adds' \
+    'a library function no caller reaches, listed by searching payload and tests for each function added' \
     'the library without the function, its caller kept — tests/rehearsal-row.test.sh' > "$RH_REC/T5.md" || return 1
   _rh_hand record "T5's report record/wave-x/T5.md"
   RH_CWD="$t" _rh_ready "the fix row says ready" || return 1
   _rh_stopped w-T5 || return 1
+  _rh_proven "the fix is proven" || return 1
   _rh_poker "the release check at the fix's head" release-check || return 1
   _rh_review w-evidence-whole-2 evidence whole "$RH_BASE" "$(_rh_head)" pass \
     && _rh_review w-structure-fix structure piece "$b" "$(_rh_head)" pass \
