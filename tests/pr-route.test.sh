@@ -159,6 +159,10 @@ expect_eq "UC-1 AC-3.5 publish exits 1, refused, naming the question and why it 
 expect_contains "UC-1b …and the act it waits on, no waiver" "the confirming read of adversarial. Next: dispatch its confirming read" "$DOOR_OUT"
 expect_eq "UC-2 …before any network: the bare remote holds main alone, the stand-in's log is empty, the run's log holds no request" \
   "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+{ for u in 1 2 3; do fr_diagnosis "D-$u" adversarial 1793577900 2026-11-02T00:05:00Z; done
+  fr_proof "$UC_F" "${UC_EV%.md}-2.md" adversarial fail piece 2026-11-02T00:06:00Z; } >> "$L"
+cp "$R/.bionic/docs/$UC_EV" "$R/.bionic/docs/${UC_EV%.md}-2.md"; seal_fixture "$P" "$L"; prr_publish
+expect_contains "UC-2b its passes spent: the waiver is offered" "No work of yours passes adversarial: waive it" "$DOOR_OUT"
 printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=fixture|said=ship it|at=2026-11-02T00:05:00Z\n' "$UC_F" >> "$L"; seal_fixture "$P" "$L"
 prr_publish
 expect_eq "UC-3 the person's waiver of the question passes it: publish exits 0, the remote holds the working head and the run's log the request" \
