@@ -114,7 +114,7 @@ _owed_last() {
     line_kv("key") == key { s = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent") } END { if (s != "") print s }'
 }
 
-# _OWED_OPENED: the store and key of the ask whose words OWED_PROMPT and OWED_ANSWERS hold; any act on an ask empties it.
+# _OWED_OPENED: the store and key of the ask OWED_PROMPT and OWED_ANSWERS hold; any act on an ask empties it.
 _OWED_OPENED=""
 # _owed_act <store> <ISO-UTC or -> <key> <round> <field>... -> one ask event appended; rc 1, nothing written, else.
 _owed_act() {
@@ -198,11 +198,11 @@ owed_open() {
     { _owed_act "$1" "$2" "$3" "$sup" "reply=drawn again" && _owed_act "$@"; } 3>&1)" && _log_put "$f" "$out"
 }
 
-# owed_said <key> -> the open round's question and reply; rc 1 if none. The ask `owed_open` just left (_OWED_OPENED) is
-# said from it as the log keeps it, a control character a space; any other is read.
+# owed_said <key> -> the open round's question and reply; rc 1 if none. The ask `owed_open` just left is
+# said unread, spelt as the log keeps it.
 owed_said() {
   local key l row q a r
-  _owed_key_ok "${1:-}" || return 1   # no ask is opened under such a key
+  _owed_key_ok "${1:-}" || return 1
   key="$(owed_key "${1:-}")"
   if [ -n "$_OWED_OPENED" ] && _owed_store_for "${2:-}" "${3:-}" && [ "$_OWED_OPENED" = "$_OWED_F $key" ]; then
     row="${OWED_PROMPT//[${_LOG_CTL:- }]/ }"$'\037'"$OWED_ANSWERS"
@@ -505,7 +505,7 @@ owed_answer_of() {
 # its findings, a finding answered carry on its event; anything else on the user, unless `_owed_settled` answers.
 ask_waits_on() {
   local key="${1:-}" ans word ev plan="${2:-}"
-  # Asked of every key a run has raised, so a process is started for the one spelling `owed_key` changes.
+  # Asked of every key a run has raised, so no process is started for one `owed_key` leaves alone.
   case "$key" in approve:D[0-9]*) key="$(owed_key "$key")" ;; esac
   case "$key" in
     carry:*) printf 'event release approval\n'; return 0 ;;

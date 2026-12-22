@@ -745,14 +745,12 @@ reader_q_asks() {  # <plan> -> each ask whose round is open
     END { for (i = 1; i <= n; i++) if (ord[i] in open) print open[ord[i]] }'
 }
 
-# A whole run's result at its head: the follower's own event, else a regression proof. The awk test and lib/follow.sh's
-# readers are each made from these two.
+# A whole run's result: the follower's own event, else a regression proof. Every reader of one is made from these two.
 _READER_WHOLE_EV=follow
 _READER_WHOLE_PROOF=regression
 _READER_WHOLE_AWK='function whole_result() { return ev() == "'"$_READER_WHOLE_EV"'" || ev() == "proof" && line_kv("kind") == "'"$_READER_WHOLE_PROOF"'" }
 '
-# reader_ask_rounds <plan|-> -> each ask round (key, round) as one line, open until its reply. `-` reads stdin; a held
-# command folds them once (lib/proof.sh `_proof_rounds`).
+# reader_ask_rounds <plan|-> -> each ask round (key, round) as one line, open until its reply. `-` reads stdin.
 reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
   set -o pipefail
   [ "${1:-}" != - ] || { _reader_rounds -; exit; }

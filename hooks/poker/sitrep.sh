@@ -817,9 +817,9 @@ $(for f in "$2"/.bionic/tmp/roster-*.state; do [ -f "$f" ] && [ ! -L "$f" ] || c
 SITREP_LAUNCHES
 }
 
-# sitrep_work <plan> <rec> <root> <units_rows output> <now> <sitrep_launches output> <growth> -> one tab-separated line,
-# whole minutes sized (size cells) and own (launch to landing): 1-2 planned (<growth>, `units_growth`'s lines) · 3-4 added
-# · 5-6 dropped · 7-8 landed · 9 live · 10-11 left · 12-14 task-time (landed with launch and landing: count, own, sized) · 15 landed
+# sitrep_work <plan> <rec> <root> <units_rows output> <now> <sitrep_launches output> <units_growth output> -> one line of
+# tab-separated whole minutes, sized (size cells) and own (launch to landing): 1-2 planned · 3-4 added · 5-6 dropped
+# · 7-8 landed · 9 live · 10-11 left · 12-14 task-time (landed with launch and landing: count, own, sized) · 15 landed
 # with no launch · 16-17 width, tasks at once: median by minute and peak, `-` with no launch · 18-20 build-time, 12-14
 # for build rows · 21 `units_growth_said`'s line
 sitrep_work() {
@@ -1391,7 +1391,6 @@ SITREP_SIT
   fi
   [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; }
   launches="$(sitrep_launches "$plan" "$root")"
-  # The sheet alone shows the growth.
   [ "$mode" != sheet ] || ! bionic_need units.sh units_growth || growth="$(units_growth "$plan" "$rows" 2>/dev/null)"
   wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches" "$growth")"
   IFS='	' read -r pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs SG_W_CAUSES <<< "$wk"
@@ -1606,8 +1605,8 @@ $SG_ASKS
 SITREP_SHEET_ASKS
 }
 
-# sitrep_so_far <plan> [<growth>|--no-rows] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the own tasks
-# of <growth>, `units_growth`'s lines.
+# sitrep_so_far <plan> [<units_growth output>|--no-rows] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the
+# own tasks.
 sitrep_so_far() {
   local h a o="" l n=0
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2

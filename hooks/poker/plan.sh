@@ -1564,7 +1564,7 @@ BRF_EOF
       die "REFUSED — $PV_PLAN holds no row $(clean "$ST_ID") in its ## Tasks table: write the row, then start again. Nothing was done."
       exit 1
     fi
-    # The hold the dispatch wall refuses the agent by is read before anything is made for it.
+    # Nothing is made for an agent the dispatch wall would refuse.
     if bionic_need follow.sh follow_hold && follow_hold "$PV_PLAN"; then
       die_run "REFUSED — $(clean_whole "$(follow_hold_said "$PV_PLAN")"); start $ST_ID once it has a result. Nothing was done." "$ST_AGAIN"
       exit 1

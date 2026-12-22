@@ -131,10 +131,10 @@ follow_timed_said() {
 }
 
 # follow_hold <plan> -> 0 while no agent and no task may start, 1 when starts are free: the one answer the ready list, the
-# dispatch wall, the tick and the reports read. FOLLOW_HOLD is `running` from a whole or a timed run's start until its
-# result is written, or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version
-# once no build task is open), FOLLOW_OPEN the agents it waits for. It asks the rosters and one list of git's, never the
-# queue or the load: a turn's end reads it. Kept for a process whose caller loaded the run's facts (lib/fill.sh).
+# dispatch wall, the tick and the reports read. FOLLOW_HOLD is `running` from a whole or timed run's start to its result,
+# or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version once no
+# build task is open), FOLLOW_OPEN the agents it waits for. It asks the rosters and one list of git's, never the queue
+# or the load: a turn's end reads it. Kept for a process whose caller loaded the run's facts (lib/fill.sh).
 follow_hold() {
   bionic_need fill.sh fill_facts_load && bionic_need run.sh plan_regression_at || return 1
   [ -z "${1:-}" ] || [ "$1" != "$_FILL_HOLD_PLAN" ] || return "$_FILL_HOLD"
@@ -160,8 +160,7 @@ _follow_hold_read() {
   [ "$FOLLOW_STOOD" -ge "$n" ] && bionic_need detach.sh detach_able && detach_able || return 1
   case "$(_follow_due "$1" "$root")" in whole\ *) FOLLOW_HOLD=due; _follow_open "$1" ;; *) return 1 ;; esac
 }
-# _follow_run_lives <plan> -> 0 while a live follower has a run, whole or timed, with no result written: a search for the
-# merge that began a red shares the machine.
+# _follow_run_lives <plan> -> 0 while a live follower's run has no result written; a search shares the machine.
 _follow_run_lives() {
   local lk k=""
   lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")" && _line_held_live "$lk" || return 1
