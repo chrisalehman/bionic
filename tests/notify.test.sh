@@ -12,12 +12,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/plan-fixture.sh"
-. "$(dirname "$0")/lib/fixed-reading.sh"
+. "$(dirname "$0")/lib/poker-helpers.sh"
 . "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/notify-channel.sh"
 . "$(dirname "$0")/lib/newest-bash.sh"
