@@ -619,6 +619,7 @@ fw_runner() {  # <root> <file> <name> — a committed runner noting each version
   mkdir -p "$1/${2%/*}"
   cat > "$1/$2" <<FW_RUN
 #!/bin/bash
+# BIONIC_TEST_FOLLOW marks this tool's own runner.
 cd "\$(dirname "\$0")/.." || exit 1
 git rev-parse HEAD >> "\$FW_SIG/$3.runs"
 printf '%s %s\n' "\$(git rev-parse HEAD)" "\$*" >> "\$FW_SIG/$3.args"
@@ -1085,11 +1086,21 @@ expect_eq "(FE7) AC-20.3 the red at the end names the merge that broke it, searc
   "$(bk_of "$(bk_ev "$RX" break)" merge rows test head)|$(fw_runs b)|$(/usr/bin/grep -c "^follow: b.test.sh — searched from the run's base ${HX0:0:12}: at most 2 runs of b.test.sh, one there and one at each commit past it$" "$RX/.bionic/docs/record/wave-x/line/follow.log")"
 expect_regex "(FE8) AC-20.3 …and the release is refused over the red version" "^the version ${KX2:0:8} is not proven: .* rc=0 \$" \
   "$(fw_unp "$RX" "$KX2" | tr '\n' ' ')"
-fw_busy() { printf 'kind=work\nholder=%s\nadmitted=2\npromise=1:1:1\n' "$(ll_carrier)" > "$BIONIC_GATE_DIR/requests/4$1"; }
-fw_go() {  # <root> <n> <results> — <n> versions of code, a start asked; a run started gets a test after it
+fw_top() { ls "$BIONIC_GATE_DIR/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }   # -> the newest request's number
+FW_BUSY=""
+fw_busy() { FW_BUSY="$BIONIC_GATE_DIR/requests/$(($(fw_top) + 1))"; printf 'kind=work\nholder=%s\nadmitted=2\npromise=1:1:1\n' "$(ll_carrier)" > "$FW_BUSY"; }   # a test runs, until fw_free
+fw_free() { [ -z "$FW_BUSY" ] || rm -f "$FW_BUSY"; FW_BUSY=""; }
+fw_ten() {  # <root> <n> -> <n> versions of code on the branch
   local i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); echo >> "$1/v.sh"; git -C "$1" add v.sh; git -C "$1" commit -qm v; done
-  follow_ensure "$(ll_plan "$1")"; FE_RC=$?; FQ="$FQ $FE_RC"; fw_mine "$1"
-  [ "$FE_RC" != 0 ] || { fw_busy 2; wait_for 30 fw_has "$1" follow "${3:-1}"; wait_for 10 fw_idle "$1"; }
+}
+fw_waits() { [ "$(sed -n 's/^kind=//p' "$BIONIC_GATE_DIR/requests/$(fw_top)")" = whole ]; }   # the newest request is a whole run's
+fw_go() {  # <root> <n> <results> — <n> versions, a start asked; beside a test the run started waits, and a test comes after it
+  fw_ten "$1" "$2"; follow_ensure "$(ll_plan "$1")"; FE_RC=$?; FQ="$FQ $FE_RC"; fw_mine "$1"
+  [ "$FE_RC" = 0 ] || return 0
+  if [ -n "$FW_BUSY" ]; then
+    wait_for 30 fw_waits; sleep 1; FQ="$FQ$(fw_ran "$(ll_head "$1")" && echo ran || echo waits)"; fw_free
+  fi
+  wait_for 30 fw_ran "$(ll_head "$1")"; fw_busy; wait_for 30 fw_has "$1" follow "${3:-1}"; wait_for 10 fw_idle "$1"
 }
 fw_sig fe-u; RU="$(fw_world)"; HU="$(ll_head "$RU")"; fw_set "$RU" base-sha "$HU"; FU_RO="$WORLD_ROOT/gate-ro"
 mkdir -p "$FU_RO"; chmod 555 "$FU_RO"
@@ -1098,62 +1109,39 @@ expect_eq "(FA0) AC-26.3 the queue's store cannot be read, a build task open: no
   "1||newest ${HU:0:8} · proven none · the follower not started; adaptive batching: the whole run waits for a quiet queue, which could not be read, 0 of 10 versions standing (regression: yes, Step 0)" \
   "$FU_RC|$(fw_runs)|$(BIONIC_GATE_DIR="$FU_RO/gate" fw_said "$RU")"
 chmod 755 "$FU_RO"
-fw_sig fe-q; RQ="$(fw_world)"; HQ="$(ll_head "$RQ")"; fw_set "$RQ" base-sha "$HQ"; fw_busy 1; FQ=""; fw_go "$RQ" 0
+fw_sig fe-q; RQ="$(fw_world)"; HQ="$(ll_head "$RQ")"; fw_set "$RQ" base-sha "$HQ"; fw_busy; FQ=""; fw_go "$RQ" 0
 expect_eq "(FA1) AC-21.1 AC-21.4 a test runs, a build task open: nothing starts, the report says why, not late" \
   "1||newest ${HQ:0:8} · proven none · the follower not started; adaptive batching: the whole run waits for a quiet queue, 0 of 10 versions standing (regression: yes, Step 0)|1" \
   "$FE_RC|$(fw_runs)|$(fw_said "$RQ")|$(fw_late "$RQ")"
-rm "$BIONIC_GATE_DIR/requests/41"; fw_go "$RQ" 0 1; fw_go "$RQ" 9; FQ="$FQ $(fw_said "$RQ" | grep -o '[0-9]* of')"
+fw_free; fw_go "$RQ" 0 1; fw_go "$RQ" 9; FQ="$FQ $(fw_said "$RQ" | grep -o '[0-9]* of')"
 fw_go "$RQ" 1 2; fw_drop "$RQ"; fw_go "$RQ" 1 3
-expect_eq "(FA2) AC-2.1 AC-21.2 AC-21.3 quiet starts, a later ask stops none; busy, nine wait, ten start; no build task open starts" \
-  " 1 0 1 9 of 0 0|$HQ $(git -C "$RQ" rev-parse HEAD~1) $(ll_head "$RQ")|3" "$FQ|$(fw_runs)|$(ll_ev "$RQ" follow | grep -c result=green)"
-rm -f "$BIONIC_GATE_DIR"/requests/4[12]
-# A run held at one version, three past the plan's base, while ten more merge. fails-when: the count from the finished
-# runs or the base; no mark at ten, or one at nine; the mark naming another holder or checkout; a second run started
-# or the held one ended; the mark left once the run ends.
-fw_marks() { sed -n 's/^holder=//p' "$BIONIC_GATE_DIR"/overdue/* 2>/dev/null; }   # -> each overdue mark's holder
-fw_sig fe-o; RV="$(fw_world)"; PV="$(ll_plan "$RV")"; fw_set "$RV" base-sha "$(ll_head "$RV")"
-for i in 1 2 3; do echo >> "$RV/v.sh"; git -C "$RV" add v.sh; git -C "$RV" commit -qm v; done
-HV="$(ll_head "$RV")"; : > "$FW_SIG/hold"
-follow_ensure "$PV"; FV_RC=$?; fw_mine "$RV"; wait_for 30 fw_ran "$HV"; FV_H0="$(cat "$(fw_lock "$RV")/holder" 2>/dev/null)"
-expect_nonempty "(FO0) the run at three past the base holds the follower's lock" "$FV_H0"
-FQ=""; fw_go "$RV" 9; FV9="$(_follow_standing "$PV" "$RV")|$(fw_marks)"
-fw_go "$RV" 1; FV10="$(_follow_standing "$PV" "$RV")|$(fw_marks)"
-FV_T="$(sed -n 's/^tree=//p' "$BIONIC_GATE_DIR"/overdue/* 2>/dev/null)"
-FV_ASK="$(cd "$FV_T" 2>/dev/null && bash -c '. "$1"; _gate_place; printf %s "$_GATE_TREE"' _ "$REPO/payload/scripts/lib/gate.sh")"
-expect_eq "(FO1) AC-33.4 a run held at its version reads nine at nine merges past it and ten at ten, with no mark at nine and one at ten naming the live holder (start|nine|ten)" \
-  "0|9||10|$FV_H0" "$FV_RC|$FV9|$FV10"
-expect_eq "(FO2) AC-33.5 …the mark names the checkout the run's asks carry, not the project's, and the live follower is still the one holder of the one run (tree|holder|runs|starts)" \
-  "yes|$FV_H0|$HV| 1 1" \
-  "$([ -n "$FV_T" ] && [ "$FV_T" != "$RV" ] && [ "$FV_T" = "$FV_ASK" ] && echo yes || echo "no:$FV_T:$FV_ASK")|$(cat "$(fw_lock "$RV")/holder" 2>/dev/null)|$(fw_runs)|$FQ"
-rm -f "$FW_SIG/hold"; wait_for 30 fw_has "$RV" follow 2; wait_for 10 fw_idle "$RV"
-expect_eq "(FO3) AC-33.5 the run ends: the mark is gone, and the next run proved the newest version (marks|runs)" \
-  "|$HV $(ll_head "$RV")" "$(fw_marks)|$(fw_runs)"
-# fails-when: no mark at the start at ten past the last proved, or one at nine.
-fw_ten() {  # <root> <n> -> <n> versions of code on the branch
-  local i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); echo >> "$1/v.sh"; git -C "$1" add v.sh; git -C "$1" commit -qm v; done
-}
-fw_start_mark() {  # <root> <n> -> the live holder and each mark's holder, the run held at its start
-  local r="$1" p; p="$(ll_plan "$1")"; fw_set "$r" base-sha "$(ll_head "$r")"; fw_ten "$r" "$2"; : > "$FW_SIG/hold"
-  follow_ensure "$p"; fw_mine "$r"; wait_for 30 fw_ran "$(ll_head "$r")"
-  printf '%s|%s' "$(cat "$(fw_lock "$r")/holder" 2>/dev/null)" "$(fw_marks | paste -sd, -)"
-}
-fw_sig fe-t; RS9="$(fw_world)"; FS9="$(fw_start_mark "$RS9" 9)"
-rm -f "$FW_SIG/hold"; wait_for 30 fw_has "$RS9" follow 1; wait_for 10 fw_idle "$RS9"
-fw_sig fe-v; RS10="$(fw_world)"; fw_busy 3; FS10="$(fw_start_mark "$RS10" 10)"
-rm -f "$FW_SIG/hold" "$BIONIC_GATE_DIR"/requests/43; wait_for 30 fw_has "$RS10" follow 1; wait_for 10 fw_idle "$RS10"
-expect_nonempty "(FO4-pre) both runs started and held, each with a live holder" "${FS9%%|*}${FS10%%|*}"
-expect_eq "(FO4) AC-33.5 a run started at nine versions past the last proved has no mark, and one the backstop starts at ten has the mark naming its holder, gone at its end (nine|ten|after)"   "|${FS10%%|*}|" "${FS9#*|}|${FS10#*|}|$(fw_marks)"
+expect_eq "(FA2) AC-2.1 AC-21.2 AC-21.3 AC-33.5 quiet starts, a later ask stops none; busy, nine wait, ten start; no build task open starts; a run started beside a test waits for it to end" \
+  " 1 0 1 9 of 0waits 0waits|$HQ $(git -C "$RQ" rev-parse HEAD~1) $(ll_head "$RQ")|3" "$FQ|$(fw_runs)|$(ll_ev "$RQ" follow | grep -c result=green)"
+fw_free
+# fails-when: a run whose ask the store cannot take goes on as though it held the machine, says nothing, or starts again
+# at once (FA3).
+fw_sig fe-w; RW="$(fw_world)"; PW="$(ll_plan "$RW")"; HW="$(ll_head "$RW")"; fw_drop "$RW"; chmod 555 "$FU_RO"
+FW_LOG="$RW/.bionic/docs/record/wave-x/line/follow.log"
+BIONIC_GATE_DIR="$FU_RO/gate" follow_ensure "$PW"; FE_RC=$?; fw_mine "$RW"
+fw_ended() { /usr/bin/grep -q '^followed ' "$FW_LOG" && fw_idle "$RW"; }
+wait_for 30 fw_ended; chmod 755 "$FU_RO"
+expect_eq "(FA3) AC-33.5 the queue's store cannot be written, no build task open: the run started runs nothing and gives no result, says why, and starts no second (start|runs|results|its words|starts)" \
+  "0||0|1|1" "$FE_RC|$(fw_runs)|$(fw_n "$RW" follow)|$(/usr/bin/grep -c "^follow: the queue did not admit the whole run at $HW; no result" "$FW_LOG")|$(/usr/bin/grep -c '^follow whole ' "$FW_LOG")"
+fw_go "$RW" 0
+expect_eq "(FA3b) …and once it can, the next start runs the same version" "$HW|1" "$(fw_runs)|$(fw_n "$RW" follow)"
+fw_free
 
-section "§FOLLOW-FILES: a project that declares its files gets each run as its own request, side by side up to the queue's width, with a result each; a failed file starts once (AC-33.2, AC-33.3)"
+section "§FOLLOW-FILES: a whole run asks the queue once and holds the machine; a project's declared files run under it side by side up to the queue's width, with a result each; a failed file starts once (AC-33.2, AC-33.3, AC-33.5)"
 # fails-when: the files run one at a time on a queue with room (FF1); a file has no row of its own, or the run is not
 # the version's proof (FF2); a red names no file (FF3); a failed file starts a second time (FF4); a project that
 # declares no files runs other than its one command (FF5); the break search starts a declared file as `bash <file>`
-# (FF6).
+# (FF6); in any of the three ways of running the run asks more than once or as a request that shares the machine, so a
+# test asked while it runs is admitted (FF7).
 ff_world() {  # [d's text] -> a world declaring t/a..d.test.mjs, run by ci/one.sh, which notes each start and end
   local r f
   r="$(ll_world)" && mkdir -p "$r/t" "$r/ci" || maker_stop ff_world "no world"
   cat > "$r/ci/one.sh" <<'FF_ONE'
-printf 'start %s\n' "$1" >> "$FW_SIG/files"; sleep 1; printf 'end %s\n' "$1" >> "$FW_SIG/files"
+printf 'start %s\n' "$1" >> "$FW_SIG/files"; sleep 1; while [ -e "$FW_SIG/hold" ]; do sleep 0.1; done; printf 'end %s\n' "$1" >> "$FW_SIG/files"
 if grep -qs fail "$1"; then echo "FAIL: $1"; exit 1; fi
 FF_ONE
   printf 'printf "all\\n" >> "$FW_SIG/files"\n' > "$r/ci/all.sh"
@@ -1190,6 +1178,21 @@ bk_land "$RFK" T1 t/d.test.mjs fail; KFK1="$BK_M"; bk_land "$RFK" T2 lib/x.sh x;
 expect_true "(FF6-pre) the red version's run ends and its search ends" bk_red "$RFK" 2
 expect_eq "(FF6) AC-33.2 the search for the break runs the red declared file by its declared command and names the merge that broke it" \
   "$KFK1|T1|d.test.mjs|$KFK2" "$(bk_of "$(bk_ev "$RFK" break)" merge rows test head)"
+
+ff_probe() { bash -c '. "$1"; gate_ask_here p work probe --within 0 2>/dev/null; r=$?; [ "$r" != 0 ] || gate_end "$GATE_ASK_ID" 0; echo "$r"' _ "$REPO/payload/scripts/lib/gate.sh"; }   # -> a test's ask, its rc
+ff_alone() {  # <root> <what its runner notes> -> <kinds asked for the run>|<a test's ask while it is held>|<after it>
+  local top beside; top="$(fw_top)"; : > "$FW_SIG/hold"
+  follow_ensure "$(ll_plan "$1")"; fw_mine "$1"; wait_for 30 test -s "$FW_SIG/$2"; beside="$(ff_probe)"
+  rm -f "$FW_SIG/hold"; wait_for 60 fw_has "$1" follow 1; wait_for 30 fw_idle "$1"
+  printf '%s|%s|%s' "$(for f in "$BIONIC_GATE_DIR"/requests/[0-9]*; do
+    [ "${f##*/}" -le "$top" ] || /usr/bin/grep -qx key=probe "$f" || sed -n 's/^kind=//p' "$f"; done | paste -sd, -)" "$beside" "$(ff_probe)"
+}
+fw_sig ff-e; RFE="$(ff_world)"; FF7="$(ff_alone "$RFE" files)"
+fw_sig ff-f; RFP="$(fw_world)"; fw_runner "$RFP" ci/check.sh project >/dev/null
+printf 'regression-command: bash ci/check.sh\n' > "$RFP/.bionic/config.yaml"; FF7="$FF7 $(ff_alone "$RFP" project.runs)"
+fw_sig ff-g; RFO="$(fw_world)"; FF7="$FF7 $(ff_alone "$RFO" runner.runs)"
+expect_eq "(FF7) AC-33.5 declared files, a project's one command and this tool's runner: each run asks once, as kind whole, and a test asked while it runs waits, where one asked after it is admitted (asked|beside|after)" \
+  "whole|75|0 whole|75|0 whole|75|0" "$FF7"
 
 section "§CONFIG-REGRESSION: a project's standing regression: value prints with its source, and the plan alone sets the run's (AC-20.2)"
 # fails-when: the configuration facts leave the project's value out or print it with no source; lib/run.sh

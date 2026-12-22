@@ -149,6 +149,8 @@ release() {
   touch "$D/$1.go"
   wait_for 20 has "$1.endrc"
 }
+busy() { printf '%s\n' "$1" > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; }
+tu_looks() { local c; c="$(grep -c '^look$' "$D/$1.count" 2>/dev/null)"; [ "${c:-0}" -ge "$2" ]; }
 dead() { ! kill -0 "$1" 2>/dev/null; }
 resumed() {
   case "$(field "$1" holder)" in "$(cat "$D/$2.pid" 2>/dev/null):"*) return 0 ;; esac
@@ -765,12 +767,12 @@ we() {
 }
 expect_eq "WE.1 a world ends its own on exit and TERM" "up up" "$(we e) $(we t)"
 
-section "§WHOLE-HOLDER — a whole run's files, held by regression@<h8>, ask kind follow: admitted beside a landing and work, served after a landing and with work by the time asked; a whole ask still runs alone"
-# The runner asks once per file as kind follow (booked.sh spells the object `regression_<h8>`). The fixture is a real
-# repository; the askers are real processes asking from inside it.
-# fails-when: a follow ask refused; a landing, a work ask or a landing's width held beside an admitted follow; a waiting
-# follow served before a waiting landing, or after a younger work ask, or before an older one; a whole ask admitted
-# beside another run, or passing a landing that is still running.
+section "§WHOLE-HOLDER — a whole run holds the machine: admitted alone, nothing is admitted beside it or ahead of it while it waits, and its files run under its admission"
+# The follower asks once, as kind whole. The fixture is a real repository; the askers are real processes asking from
+# inside it, and WH.7's later work ask comes from another directory, as another project's does.
+# fails-when: a whole ask admitted beside another run (WH.3, WH.7); a work ask or a landing admitted beside a whole run
+# (WH.2, WH.2f), or ahead of one that waits (WH.7) or that looks and finds no room (WH.8); a file of the run filing a
+# request of its own (WH.6).
 fresh whole-holder
 world_machine 8 8192 30 0.3
 world_cost h 30
@@ -778,40 +780,6 @@ world_cost k 30
 world_cost stop.test.sh 30
 WH_P="$D/proj"; mkdir -p "$WH_P"; git -C "$WH_P" init -q
 WH_HERE="$(pwd -P)"; cd "$WH_P" || exit 1
-AGENT=regression_0123abcd HOLD=1 ask_bg wf follow stop.test.sh 0; wait_for 20 has wf.rc
-expect_eq "WF.1 a file of regression@<h8>'s whole run, asked kind follow, is admitted (rc|kind)" \
-  "0|follow" "$(rc_of wf)|$(field "$(id_of wf)" kind)"
-WF_WIDTH="$(wask LW)"
-BIONIC_GATE_LANDING=LW HOLD=1 ask_bg wfl landing k 0; wait_for 20 has wfl.rc
-HOLD=1 ask_bg wfw work h 0; wait_for 20 has wfw.rc
-expect_eq "WF.2 AC-2.4 beside the admitted follow a landing's width ask answers room, and a landing and a work ask are admitted (width|landing|work)" \
-  "yes|0|0" "$(printf '%s' "$WF_WIDTH" | awk -F'|' '$2 == 0 && $1 + 0 > 0 { print "yes"; exit } { print "no:" $0 }')|$(rc_of wfl)|$(rc_of wfw)"
-release wf; release wfl; release wfw
-world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
-for a in f1:follow w1:work l1:landing; do
-  BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LW HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
-  wait_for 20 asked_by "${a%:*}"; world_tick 5
-done; wait_for 20 looked f1 w1 l1
-expect_eq "WF.3 three asks at load 16, the follow asked first: all wait (rc rc rc|kinds)" "none none none|follow work landing" \
-  "$(rc_of f1) $(rc_of w1) $(rc_of l1)|$(field "$(req_of f1)" kind) $(field "$(req_of w1)" kind) $(field "$(req_of l1)" kind)"
-printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has l1.rc; wait_for 20 looked f1 w1
-expect_eq "WF.4 the load falls: the landing is admitted first; the older follow and the work wait (l1|f1|w1)" "0|none|none" \
-  "$(rc_of l1)|$(rc_of f1)|$(rc_of w1)"
-release l1; wait_for 20 has f1.rc; world_tick 1; wait_for 20 looked w1
-expect_eq "WF.5 the landing ended: the follow, asked before the work ask, is admitted first and the work waits (f1|w1)" "0|none" "$(rc_of f1)|$(rc_of w1)"
-release f1; wait_for 20 has w1.rc
-expect_eq "WF.6 the follow ended: the younger work ask is admitted next (w1)" "0" "$(rc_of w1)"
-release w1
-world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
-for a in w2:work f2:follow w3:work; do
-  BUSY_FILE="$D/busy" HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
-  wait_for 20 asked_by "${a%:*}"; world_tick 5
-done; wait_for 20 looked w2 f2 w3
-printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has w2.rc; wait_for 20 looked f2 w3
-expect_eq "WF.7 the work ask asked before the follow is admitted first and the younger follow waits (w2|f2)" "0|none" "$(rc_of w2)|$(rc_of f2)"
-release w2; wait_for 20 has f2.rc; world_tick 1; wait_for 20 looked w3
-expect_eq "WF.8 that work ask ended: the follow takes its turn ahead of a work ask asked after it, which waits (f2|w3)" "0|none" "$(rc_of f2)|$(rc_of w3)"
-release f2; wait_for 20 has w3.rc; release w3; world_machine 8 8192 30 0.3
 AGENT=regression_0123abcd HOLD=1 ask_bg wh1 whole tests/run.sh 0; wait_for 20 has wh1.rc
 expect_eq "WH.1 nothing unfinished: regression@<h8>'s whole ask is admitted (rc|kind)" \
   "0|whole" "$(rc_of wh1)|$(field "$(id_of wh1)" kind)"
@@ -823,7 +791,12 @@ expect_eq "WH.2b gate_whole_open: the checkout the admitted whole ask came from 
 WH_END="$( . "$GATE_LIB" 2>/dev/null; gate_end "$(req_of wx)" 143 --by "$WORLD_SID" --why load; echo "$?")"
 expect_eq "WH.2d gate_end --by on the never-admitted work ask ends it, saying who and why (rc|rc=|by|why)" "0|143|$WORLD_SID|load" \
   "$WH_END|$(field "$(req_of wx)" rc)|$(field "$(req_of wx)" by)|$(field "$(req_of wx)" why)"
-release wh1
+HOLD=1 ask_bg wq work h 600; BIONIC_GATE_LANDING=LW HOLD=1 ask_bg wl0 landing k 600
+wait_for 20 asked_by wq; wait_for 20 asked_by wl0; world_tick 1; wait_for 20 looked wq wl0
+WH_BESIDE="$(rc_of wq) $(rc_of wl0)"; release wh1; wait_for 20 has wl0.rc; wait_for 20 has wq.rc
+expect_eq "WH.2f a work ask and a landing asked while it runs wait until it ends, then both are admitted (while it runs|after)" \
+  "none none|0 0" "$WH_BESIDE|$(rc_of wq) $(rc_of wl0)"
+release wq; release wl0
 expect_eq "WH.2e once the whole run ends its checkout reads no open whole run" "1" "$(wh_open "$WH_P")"
 HOLD=1 ask_bg wl landing k 0; wait_for 20 has wl.rc
 expect_eq "WH.3-pre a landing is admitted and still running" "0" "$(rc_of wl)"
@@ -846,6 +819,24 @@ for WS in stop.test.sh runner-width.test.sh; do
     "0|0|yes" "$(rc_of "$WSN-run")|$(rc_of "$WSN")|$([ -n "$(id_of "$WSN")" ] && [ "$(id_of "$WSN")" = "$(id_of "$WSN-run")" ] && echo yes || echo no)"
   release "$WSN-run"
 done
+HOLD=1 ask_bg r1 work h 0; wait_for 20 has r1.rc; HOLD=1 ask_bg r2 work k 0; wait_for 20 has r2.rc
+expect_eq "WH.7-pre the machine has room for two: a second work ask is admitted beside the first" "0 0" "$(rc_of r1) $(rc_of r2)"
+release r2; HOLD=1 ask_bg q0 whole follow 600; wait_for 20 asked_by q0; world_tick 1
+cd "$D" || exit 1; HOLD=1 ask_bg q1 work h 600; cd "$WH_P" || exit 1
+BIONIC_GATE_LANDING=LW HOLD=1 ask_bg q2 landing k 600; wait_for 20 asked_by q1; wait_for 20 asked_by q2
+world_tick 1; wait_for 20 looked q0 q1 q2; WH_Q="$(rc_of q0) $(rc_of q1) $(rc_of q2)"
+release r1; wait_for 20 has q0.rc; world_tick 1; wait_for 20 looked q1 q2; WH_Q="$WH_Q|$(rc_of q0) $(rc_of q1) $(rc_of q2)"
+release q0; wait_for 20 has q1.rc; wait_for 20 has q2.rc
+expect_eq "WH.7 a whole ask waits for the one run admitted, and a later work ask from another tree and a later landing wait behind it with room to spare; that run ends, the whole run goes alone, then both (whole work landing: before|during|after)" \
+  "none none none|0 none none|0 0 0" "$WH_Q|$(rc_of q0) $(rc_of q1) $(rc_of q2)"
+release q1; release q2; busy 16; world_cost k 30
+BUSY_FILE="$D/busy" COUNT=1 HOLD=1 ask_bg p0 whole follow 600; wait_for 20 asked_by p0; world_tick 1
+COUNT=1 HOLD=1 ask_bg p1 work k 600; wait_for 20 tu_looks p1 8
+expect_eq "WH.8 a whole ask that looks and finds no room is not passed by one that finds room, over eight looks (whole|work|its passed=)" \
+  "none|none|" "$(rc_of p0)|$(rc_of p1)|$(field "$(req_of p1)" passed)"
+busy 0.3; world_tick 1; wait_for 20 has p0.rc; release p0; wait_for 20 has p1.rc
+expect_eq "WH.8b room comes: the whole run goes first, then the work ask (whole|work)" "0|0" "$(rc_of p0)|$(rc_of p1)"
+release p1
 cd "$WH_HERE" || exit 1
 reap
 
@@ -1015,6 +1006,11 @@ expect_eq "CO.5b the promise read under set -u on kept 7.5 prints the whole prom
 expect_eq "CO.5c …and the stderr read is not vacuous: a planted line reads back (promise|stderr)" "0:7.5:30|planted" "$(sv planted)|$(cat "$D/pr.err")"
 world_machine 8 8192 30 0.5; HOLD=1 ask_bg c6h work hv 99999; wait_for 5 has c6h.rc; world_tick 120
 expect_eq "CO.6 a light key asked behind it while it holds, its promise a minute old, is admitted (heavy|light rc)" "0|0" "$(rc_of c6h)|$(ask_fg c6l work lt 0 | tail -n 1)"
+reap
+fresh cost-whole; world_machine 8 8192 30 0
+PLANT_CPU=400 HOLD=1 ask_bg w whole follow 0; wait_for 20 has w.rc; world_tick 10; release w
+expect_eq "CO.7 a whole run of 400 s of processor over 10 s keeps its seconds and no cores, so an open writer is still held at the suite cost, not at a whole run's (cost line|cores)" \
+  "10:1010:0:|$PROMISE" "$(cat "$(costf follow)")|$( . "$GATE_LIB" 2>/dev/null; _gate_store; _gate_cores_for work )"
 reap
 
 section "§CLASS — a browser run is promised the free room, and a work ask waits beside it (AC-2.1, AC-2.2, AC-3.3)"
@@ -1226,8 +1222,6 @@ looker() {  # <id> — LK, a live holder that only looks: looked= at the clock e
   ( while :; do printf 'looked=%s\n' "$(cat "$BIONIC_NOW_FILE")" >> "$BIONIC_GATE_DIR/requests/$1"; sleep 0.05; done ) &
   LK=$!; BG="$BG $(own_pid "$LK")"
 }
-busy() { printf '%s\n' "$1" > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; }
-tu_looks() { local c; c="$(grep -c '^look$' "$D/$1.count" 2>/dev/null)"; [ "${c:-0}" -ge "$2" ]; }
 
 section "§TURN — a turn not taken is lost: with nothing admitted and room for the asker, a request ahead left unadmitted for three of its looks is passed over, the limits never"
 # fails-when: a request ahead that never admits itself holds the asker for ever, or is passed before the asker's third
@@ -1284,47 +1278,6 @@ expect_eq "TU.11 a head alive, running and slower than three of the asker's look
   "0|none|" "$(rc_of s)|$(rc_of p)|$(field "$(req_of p)" passed)"
 release s
 reap
-# The overdue mark: a whole run's follower puts it, naming itself and its checkout, once ten versions stand past the
-# version it proves; it is put here while a work ask, a landing and a follow ask from the same checkout all wait.
-# fails-when: with a live mark the landing or the earlier work ask is admitted before the follow ask; with none, with
-# its holder gone or naming another checkout, the follow ask goes ahead of them; a mark whose holder is gone is kept.
-ov_any() { local n; for n; do has "$n.rc" && return 0; done; return 1; }
-ov_order() {  # <name>... — room for one at a time: the names in the order admitted, each released once admitted
-  local left=" $* " o="" n got
-  busy 1.0
-  while [ -n "${left// /}" ]; do
-    world_tick 1; wait_for 20 ov_any $left || { o="$o none"; break; }
-    got=""; for n in $left; do has "$n.rc" && got="$got+$n"; done
-    o="$o ${got#+}"; for n in ${got//+/ }; do release "$n"; left="${left/ $n / }"; done
-  done
-  printf '%s' "${o# }"
-}
-ov_row() {  # <name> <live|gone|none> [<checkout>] — three asks waiting, then the mark; OV_ORDER the order admitted
-  local p hd=""
-  fresh "$1"; world_machine 4 4096 30 16; busy 16; world_cost k 30
-  for a in w:work l:landing f:follow; do
-    BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LW HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600
-    wait_for 20 asked_by "${a%:*}"; world_tick 5
-  done; wait_for 20 looked w l f
-  case "$2" in
-    live) sleep 600 & p=$!; BG="$BG $(own_pid "$p")"; hd="$p:$(_slots_since "$p")" ;;
-    gone) sh -c 'exit 0' & p=$!; wait "$p"; hd="$p:gone" ;;
-  esac
-  OV_PUT=-; [ -z "$hd" ] || OV_PUT="$( . "$GATE_LIB" 2>/dev/null; gate_overdue_put "$hd" "${3:-$(field "$(req_of f)" tree)}"; echo "$?")"
-  OV_ORDER="$(ov_order w l f)"
-}
-ov_row overdue-live live; OV_ON="$OV_ORDER"; OV_MARKS="$(ls "$BIONIC_GATE_DIR/overdue" 2>/dev/null | wc -l | tr -d ' ')"
-expect_eq "TU.12 a live mark on the follow ask's checkout, put while all three wait: the follow ask goes before the landing and the earlier work ask, and the mark stays (put rc|order|marks)" \
-  "0|f l w|1" "$OV_PUT|$OV_ON|$OV_MARKS"
-ov_row overdue-none none
-expect_eq "TU.13 no mark: the landing, then the work ask asked first, then the follow ask (order)" "l w f" "$OV_ORDER"
-ov_row overdue-gone gone; OV_GONE="$OV_ORDER"; OV_MARKS="$(ls "$BIONIC_GATE_DIR/overdue" 2>/dev/null | wc -l | tr -d ' ')"
-expect_eq "TU.14 a mark whose holder is gone changes nothing, and the reader removes it (put rc|order|marks)" \
-  "0|l w f|0" "$OV_PUT|$OV_GONE|$OV_MARKS"
-ov_row overdue-other live "$WORLD_ROOT/elsewhere"
-expect_eq "TU.15 a live mark naming another checkout moves no follow ask from this one (put rc|order)" "0|l w f" "$OV_PUT|$OV_ORDER"
-reap
-
 stop_tree() { local c; kill -STOP "$1" 2>/dev/null; for c in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$c"; done; }
 cont_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do cont_tree "$c"; done; kill -CONT "$1" 2>/dev/null; }
 stopped_free() {  # <pid> — its tree stopped while none of it holds the gate's lock; else let run till wait_for's next try

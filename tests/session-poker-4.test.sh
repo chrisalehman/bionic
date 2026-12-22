@@ -378,7 +378,7 @@ expect_eq "DUE-0 precondition: the plan holds a regression proof at H0 (proof-ad
 st_started() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: regression-run started ' ; }
 st_due() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: DUE ' ; }
 st_objects() { /usr/bin/grep -F "|name=$1|" "$(roster_of "$RST")" 2>/dev/null; }
-st_open() { bash -c '. "$1/payload/scripts/lib/gate.sh" && gate_whole_open "$2"' _ "$BIONIC_SCRIPTS_DIR" "$ST_WT"; }
+st_wholes() { local d; d="$(bash -c '. "$1/payload/scripts/lib/gate.sh" && gate_dir' _ "$BIONIC_SCRIPTS_DIR")"; cat "$d"/requests/[0-9]* 2>/dev/null | /usr/bin/grep -cx kind=whole || :; }   # -> the whole requests ever asked
 st_rec() { run_log "$PST"; }
 st_runs() { /usr/bin/grep -c '|ev=run|' "$(st_rec)" 2>/dev/null || :; }
 
@@ -394,9 +394,9 @@ expect_true "DUE-1 AC-2.1 a head past the proof, nothing ready, no writer: the t
   st_until 30 test -e "$ST_CTL/ran"
 ST_FW="$(st_follower)"
 forget_digest "$RST"; poke "$RST" tick
-expect_eq "DUE-1b AC-2.1 …and a second tick starts none: the one follower lives, and no start line, no object, no whole request, no run line" \
-  "$ST_FW|yes|||no|$ST_RUNS0" \
-  "$(st_follower)|$(st_following && echo yes)|$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_open && echo yes || echo no)|$(st_runs)"
+expect_eq "DUE-1b AC-2.1 …and a second tick starts none: the one follower lives under its one whole request, and no start line, no object, no run line" \
+  "$ST_FW|yes|||1|$ST_RUNS0" \
+  "$(st_follower)|$(st_following && echo yes)|$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_wholes)|$(st_runs)"
 st_over() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: OVERDUE '; }
 st_said_at() { BIONIC_NOW_EPOCH="$ST_NOW" bash -c '. "$1/payload/scripts/lib/follow.sh" && follow_said "$2" "$3"' _ "$BIONIC_SCRIPTS_DIR" "$PST" "$RST" 2>/dev/null; }
 ST_NOW="$(( $(stat -c %Y "$ST_DIR/follow.lock/head" 2>/dev/null || stat -f %m "$ST_DIR/follow.lock/head") + 10800 ))"
@@ -422,13 +422,13 @@ awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run
 forget_digest "$RST"; poke "$RST" tick
 expect_nonempty "RR-0-pre the tick printed its decision line over a plan holding a ' · point' row" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
 expect_eq "RR-0 AC-4.4 …and names no planned run due" "" "$(st_due)"
-rm -f "$ST_CTL/ran"; ST_RUNS1="$(st_runs)"
+rm -f "$ST_CTL/ran"; ST_RUNS1="$(st_runs)"; ST_WH1="$(st_wholes)"
 poke "$RST" regression-run
 ST_SAID="$(bash -c '. "$1/payload/scripts/lib/follow.sh" && follow_said "$2" "$3"' _ "$BIONIC_SCRIPTS_DIR" "$PST" "$RST" 2>/dev/null)"
 expect_nonempty "RR-1-pre the follower's line reads at this plan" "$ST_SAID"
 expect_eq "RR-1 AC-4.4 regression-run prints the follower's state (exit 0) and starts nothing: no run of the runner, no run line, no whole request" \
-  "0|poker: regression-run — $ST_SAID|no|$ST_RUNS1|no" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: regression-run — ')|$(rr_ran)|$(st_runs)|$(st_open && echo yes || echo no)"
+  "0|poker: regression-run — $ST_SAID|no|$ST_RUNS1|$ST_WH1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: regression-run — ')|$(rr_ran)|$(st_runs)|$(st_wholes)"
 for m in "--for T11" "--unplanned why" "--repeat --why w" "--starter person" "--detach"; do
   poke "$RST" regression-run $m
   expect_eq "RR-2 AC-4.4 regression-run $m is a usage error (exit 2) and runs nothing" "2|no|$ST_RUNS1" "$RC|$(rr_ran)|$(st_runs)"

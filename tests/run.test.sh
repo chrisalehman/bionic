@@ -130,10 +130,9 @@ expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run bar
   "$(BIONIC_HELD="$RT_HELD" bash -c '. "$1" && _proof_held_dir && printf %s "$_PROOF_HELD_DIR"' _ "$REPO/payload/scripts/lib/proof.sh")|$(: > "$W/held.log"; cd "$W" && env BIONIC_HELD="$RT_HELD" "${RT_WATCH[@]}" bash tests/h.test.sh >/dev/null 2>&1; cat "$W/held.log")"
 expect_eq "H1 the door: started held under the watch, the runner runs h green, and h sees no BIONIC_HELD and no BIONIC_WATCH_ name" "0|held=unset watch=" "$(rt_held)"
 expect_eq "H2 --serial: the same" "0|held=unset watch=" "$(rt_held --serial)"
-section "§FOLLOW: a whole run asks the gate per file, kind follow when started as the follower, else work, and asks nothing for itself"
-# The follower's run asks as kind follow, served with work by asked time and after any landing, and gives way between
-# files, so a merge's check never waits on it; a whole run never takes the gate alone. fails-when: the whole run files a request of its own (a tests/run.sh key) and its files ride it;
-# BIONIC_TEST_FOLLOW unread or not handed to the workers, so the follower's files ask as work.
+section "§FOLLOW: under the follower's one admission the runner's files ask for nothing; started otherwise each asks as work"
+# The follower (lib/follow.sh) asks once as kind whole and starts the runner under that admission. fails-when: the runner
+# or a file of it files a request of its own beside the run's, so it waits on its own run (FW1).
 rt_top() { ls "$TMPROOT/gate/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }
 rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sorted
   local f
@@ -144,10 +143,11 @@ rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sort
 }
 rt_each() { (cd "$W/tests" && ls ./*.test.sh) | sed "s#^\./#$1 #" | LC_ALL=C sort | paste -sd',' -; }
 rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
-RT_TOP="$(rt_top)"
-OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_TEST_FOLLOW=1 bash tests/run.sh 2>&1)"; RC=$?
-expect_eq "FW1 AC-2.4 started as the follower, the whole run asks once per file as kind follow and files nothing for itself (gating line|asks)" \
-  "1|$(rt_each follow)" "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_asks "$RT_TOP")"
+RT_TOP="$(rt_top)"; RT_N="$(rt_runs)"
+OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a whole follow 2>/dev/null
+  BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh 2>&1; gate_end "$GATE_ASK_ID" 0')"
+expect_eq "FW1 AC-33.5 a whole run under one whole admission runs its files and the store holds that one request (gating line|x's runs|asks)" \
+  "1|$((RT_N + 1))|whole follow" "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_runs)|$(rt_asks "$RT_TOP")"
 RT_TOP="$(rt_top)"; rt_whole
 expect_eq "FW2 …started otherwise, each file asks as work (asks)" "$(rt_each work)" "$(rt_asks "$RT_TOP")"
 
