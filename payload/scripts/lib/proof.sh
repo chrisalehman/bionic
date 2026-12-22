@@ -1188,26 +1188,6 @@ proof_suite_met() {
   _line_sections "$root" "$p" 2>/dev/null | awk '{ print "S\t" $0 }'
 }
 
-# proof_regression_fold <plan> <checkout> <head> <whole-run log> <log as named> -> one `kind=regression` verdict per
-# suite judged, once; exit 1 when lib/line.sh's writer cannot load.
-proof_regression_fold() {
-  local plan="$1" head="$3" log="$4" rel="$5" res v s r had=""
-  _proof_line_load || return 1
-  res="$(proof_regression_results "$log")"
-  [ -n "$res" ] || return 0
-  _proof_reader_load && v="$(reader_q_log "$plan" --ev verdict 2>/dev/null)" \
-    && had="$(printf '%s\n' "$v" | awk -F'|' -v c="$head" -v l="$rel" "$_LINE_FIELDS_AWK"'
-    line_kv("commit") == c && line_kv("log") == l && line_kv("kind") == "regression" { print line_kv("suite") }')"
-  while IFS='	' read -r s r; do
-    [ -n "$s" ] || continue
-    case $'\n'"$had"$'\n' in *$'\n'"$s"$'\n'*) continue ;; esac
-    line_verdict_event "$plan" "row=regression" "commit=$head" "suite=$s" "result=$r" "log=$rel" "admitted=-" "width=-" \
-      "kind=regression" || return 1
-  done <<PROOF_FOLD
-$res
-PROOF_FOLD
-}
-
 # _proof_floor_log <evidence> <working head> <checkout> [<plan>] [<root>] -> the head the log read, or exit 1 with the
 # refusal. The floor's grammar reads two lines: the first `head=<40-hex> dirty=0` at the working head, and the last
 # non-blank `rc=<n>`. A red run stands only as a red candidate whose `Failed:` block names its `Gating:` count.

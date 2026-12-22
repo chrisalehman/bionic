@@ -352,8 +352,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 #   holds          `what=hold` and `what=extend`, one per act. A widening of a row's files is a grant, not a hand act: an
 #   extensions     old log's `what=amend` lines count in acts= and in no other field.
 #   waivers        each waiver event `waive` writes, of a question or a criterion.
-#   second-regressions  a whole run a person started past the first, and a regression proof past the first that cites
-#                  no started run.
+#   second-regressions  each regression proof past the first that cites a log the follower did not write.
 #   adoptions      `what=adopt`, one per agent `adopt` took over.
 #   fixed          a `finding` moved to fixed after the first publication of its row; `by=landing` is never a hand. A
 #                  move whose row had no publication then is unplaced: in fixed= only with neither end set.
@@ -787,7 +786,8 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 
 # The request's body is seven sections in order. Summary, What changed and Upgrade notes are the orchestrator's, in
 # `pr-summary.md` beside the run's log; Testing, Review, Known limits and Decision records are printed by `pr-facts`:
-#   Testing           the whole regression standing for the head (`proof_stands`), or none; the tasks landed and by
+#   Testing           the whole run of the version (lib/follow.sh `follow_result`), else the one standing for it
+#                     (`proof_stands`), its files as its log counts them, or none; the tasks landed and by
 #                     cause with the own ones (`units_growth_said`); the run's counts (`run_counts`)
 #   Review            each question's newest review proof or waiver
 #   Known limits      each carried finding's stated sentence (`known_limits_part`)
@@ -802,27 +802,32 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 PR_WRITTEN='Summary|What changed|Upgrade notes'
 PR_KL_NONE='- None deferred.'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
-  local plan="$1" vd rv kl slug adr rc t c st sst sf sn counts said
-  { _line_load_proof && _proof_reader_load; } >/dev/null 2>&1 || return 2
-  vd="$(reader_q_log "$plan" --ev verdict 2>/dev/null)"; rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
+  local plan="$1" rv kl slug adr rc t c st h w log n=0 counts said
+  { _line_load_proof && _proof_reader_load && bionic_need follow.sh follow_result; } >/dev/null 2>&1 || return 2
+  rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
     || return 2
   kl="$(known_limits_part "$plan"; rc=$?; [ "$rc" -ne 1 ] || printf -- '- %s, deferred, states no sentence.\n' "$KL_UNSTATED"; exit "$rc")"
   [ "$?" -ne 2 ] || return 2
-  st="$(proof_stands "$plan" "$3" 2>/dev/null)" || return 2
   counts="$(run_counts "$plan" "$3")" || return 2
   said="$(units_growth "$plan" 2>/dev/null | units_growth_said)"
-  IFS=$'\t' read -r sst sf sn _ <<PR_STANDS
-$st
-PR_STANDS
-  case "$sst" in
-    covered|red)
-      t="$(printf '%s\n' "$vd" | awk -F'|' -v f="$sf" -v st="$sst" -v k="$sn" "$_READER_AWK"'
-        line_kv("row") == "regression" && line_kv("commit") == f { s = line_kv("suite"); if (!(s in w)) n++; else if (line_kv("result") == "discarded") next; w[s] = line_kv("result") }
-        END { for (s in w) if (w[s] == "green") g++
-              printf "- The whole regression at `%s`%s: ", substr(f, 1, 12), (k > 0 ? ", " k (k == 1 ? " landing" : " landings") " since" : "")
-              if (n) printf "%d of %d suites green.\n", g, n
-              else printf "its proof %s, no suite verdicts recorded.\n", (st == "red" ? "failed" : "passed") }')" ;;
-    *) t="- No whole regression is recorded for this head." ;;
+  # The version's own run, green or red, else the run that stands for it with only prose landed since.
+  h="$(proof_branch_head "$plan" "$3")" || h=""
+  w="$(follow_result "$plan" "$h")"; rc=$?
+  if [ "$rc" = 1 ]; then
+    st="$(proof_stands "$plan" "$3" "$h" 2>/dev/null)" || return 2
+    case "$st" in covered*|red*) IFS=$'\t' read -r _ h n _ <<< "$st"; w="$(follow_result "$plan" "$h")"; rc=$? ;; esac
+  fi
+  case "$rc" in
+    0)
+      IFS=$'\t' read -r st log _ <<< "$w"
+      case "$log" in /*) ;; *) log="$2/$log" ;; esac
+      c="$(proof_floor_owed "$log" count)"
+      case "$c" in '') c="its log holds no count of files" ;; *) c="${c%/*} of ${c#*/} test files green" ;; esac
+      case "$n" in 0) n="" ;; 1) n=", 1 landing since" ;; *) n=", $n landings since" ;; esac
+      if [ "$st" = red ]; then st=failed; else st=passed; fi
+      t="- The whole run at \`${h:0:12}\`$n: it $st, $c." ;;
+    1) t="- No whole run of this version has a result." ;;
+    *) return 2 ;;
   esac
   t="$t"$'\n'"$(printf '%s\n' "$counts" | SAID="$said" awk '
     { for (i = 2; i <= NF; i++) if (split($i, kv, "=") == 2) { if (k) c = c (c == "" ? "" : ", ") kv[2] " " kv[1]; else v[kv[1]] = kv[2]; k = k || kv[1] == "calls" } }

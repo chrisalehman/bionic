@@ -221,6 +221,21 @@ expect_eq "WINDOW-4 a bypass and an end in the window read by-hand=1 and stop-ru
 expect_contains "WINDOW-4a …and a window that closes before both reads neither" \
   "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · " "$(ww_hh "$RW5" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
 
+# fails-when: a follower's green past the first counts as a whole run made by hand, or one made by hand and registered does not.
+ww_whole() {  # <root> <at> <head> <log's name> <starter> -> a green whole run's two lines, by the writers the follower and proof-add use
+  LOG_AT="$2" bash -c '. "$1/run.sh" && . "$1/proof.sh" && bionic_need line.sh line_run_event || exit 1
+    l="record/wave-x/$4-$3.log"; line_run_event "$(line_record "$2")" "log=$l" "head=$3" dirty=0 rc=0 sha256=x "starter=$5" \
+      && proof_event "$2" kind=regression "head=$3" "evidence=$l" rc=0' _ "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "${@:3}"
+}
+ww_second() { ww_hh "$RW8" --since 2026-10-20T09:00:00Z --until 2026-10-20T14:00:00Z | grep -oE 'total=[0-9]+|second-regressions=[0-9]+' | paste -sd' ' -; }
+RW8="$(ll_world)"
+ww_whole "$RW8" 2026-10-20T10:00:00Z "$WW_C" follow follower; ww_whole "$RW8" 2026-10-20T11:00:00Z "$WW_D" follow follower
+expect_eq "WINDOW-5 two versions the follower ran green: two proofs, and no whole run by hand" "2|total=0 second-regressions=0" \
+  "$(grep -c '|ev=proof|kind=regression|' "$(ll_log "$RW8")")|$(ww_second)"
+ww_whole "$RW8" 2026-10-20T12:00:00Z "$WW_D" by-hand orchestrator; ww_whole "$RW8" 2026-10-20T13:00:00Z "$WW_C" follow follower
+expect_eq "WINDOW-5a …a whole run made by hand past them is counted once, and the follower's next green adds none" \
+  "4|total=1 second-regressions=1" "$(grep -c '|ev=proof|kind=regression|' "$(ll_log "$RW8")")|$(ww_second)"
+
 RW4="$(ll_world)"; WW_RD4="$(dirname "$(run_address "$(ll_plan "$RW4")")")"
 { printf 'run/v1|ev=approval|key=step3|by=fixture|said=1|at=2026-10-20T11:00:00Z\n'; ww_pub T9 hand 2026-10-20T11:30:00Z; } >> "$(ll_log "$RW4")"
 ww_seal "$RW4"
