@@ -99,7 +99,7 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed 
 }
 
 # run_counts <plan> <project root> [<instant> [<calls> [<units_growth lines>]]] -> the counts over the facts written by <instant>, else now:
-# `run: tasks=<n> landed=<n> planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n> · calls=<n>` and
+# `run: tasks=<n> landed=<n>[ dropped=<n>] planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n> · calls=<n>` and
 # each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand, added those `units_growth` reads
 # added; a full run is a `follow` event with a result; a waived criterion is never met; the calls are run_calls's at
 # <instant>, which a caller holding them passes, as it passes the growth it read. 2 unread.
@@ -120,10 +120,12 @@ run_counts() {
       n = split(ENVIRON["CALLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 2 && f[1] == "call") { k++; if (!(f[2] in s)) o[++ns] = f[2]; s[f[2]]++ }
     }
     (e = line_kv("ev")) == "published" && ((r = line_kv("row")) in row) && !(r in ld) { ld[r] = 1; nl++ }
+    e == "drop" && (r = line_kv("row")) in row { dp[r] = 1 }
     e == "follow" && (line_kv("result") == "red" || line_kv("result") == "green") { fr++ }
     END {
       for (i = 2; i <= ns; i++) { x = o[i]; for (j = i - 1; j >= 1 && o[j] > x; j--) o[j + 1] = o[j]; o[j + 1] = x }
-      printf "run: tasks=%d landed=%d planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d · calls=%d", t, nl, t - ad, ad, fr, nc, m, w, k
+      for (r in dp) if (!(r in ld)) nd++
+      printf "run: tasks=%d landed=%d%s planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d · calls=%d", t, nl, (nd ? " dropped=" nd : ""), t - ad, ad, fr, nc, m, w, k
       for (i = 1; i <= ns; i++) printf " %s=%d", o[i], s[o[i]]
       printf "\n" }'
 }
@@ -1705,7 +1707,7 @@ BRF_EOF
   # ---------------------------------------------------------------- the release approval
   #
   # `release-approval [--preview] [--against <key>]... [<plan>]`: `rr_facts` gathers the run's facts and `rr_said`
-  # prints each as one plain line, `<kind>: <its fields>`, the decisions first.
+  # prints each as one plain line, `<kind>: <its fields>`: how the print is shown, its title, the decisions, the rest.
   #
   # A decision: an approval an open row reads, not given; a question waiver owed; a criterion neither proved nor waived;
   # a finding only under `--against finding:<record>#<n>`. Its sentence is its record's, and each answer says what it
@@ -1944,11 +1946,12 @@ RR_MATRIX
     done
   }
 
-  rr_facts() {  # -> the RR_* facts the verb gathered, one tagged line a fact, its fields tab-separated, the decisions first
+  rr_facts() {  # -> the RR_* facts the verb gathered, one tagged line a fact, its fields tab-separated, in the print's order
     local i l x o k m lab mark
     local -a aw=()
+    rr_fact show "the whole print to the person in one fenced block, every line as printed, before the decision and any other words"
     rr_fact title "$RR_PROJ" "$RR_REL" "$(sitrep_date "$(sitrep_now)" '%A %-I:%M %p')" "head $RR_H8" \
-      "$([ "$RR_TOTAL" -eq 0 ] || printf '%d of %d tasks landed' "$RR_LANDED" "$RR_TOTAL")"
+      "$([ "$RR_TOTAL" -eq 0 ] || printf '%d of %d tasks landed' "$RR_LANDED" "$RR_TOTAL")${RR_DROPPED:+, $RR_DROPPED dropped}"
     for ((i = 0; i < RR_N; i++)); do
       if [ "${RR_PICK[$i]}" = default ]; then lab="recommended, default"; mark=""; else lab="default"; mark=" (recommended)"; fi
       rr_fact decision "$((i + 1)). ${RR_SUBJ[$i]}" "${RR_KEY[$i]}" "${RR_DLAB[$i]} ($lab): ${RR_DDO[$i]}" \
@@ -2127,9 +2130,9 @@ RR_MATRIX
     RR_HH="$(run_calls "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_GROWTH")" || poker_fold_unread "$RR_AGAIN"
     # The tasks and criteria are the run's counts at the page's instant, the ones the entry and the pull request print.
     RR_COUNTS="$(run_counts "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_HH" "$RR_GROWTH")" || poker_fold_unread "$RR_AGAIN"
-    RR_TOTAL=0; RR_LANDED=0; RR_ACT=0; RR_ACW=0
+    RR_TOTAL=0; RR_LANDED=0; RR_DROPPED=""; RR_ACT=0; RR_ACW=0
     for line in ${RR_COUNTS%% · calls=*}; do
-      case "$line" in tasks=*) RR_TOTAL="${line#*=}" ;; landed=*) RR_LANDED="${line#*=}" ;;
+      case "$line" in tasks=*) RR_TOTAL="${line#*=}" ;; landed=*) RR_LANDED="${line#*=}" ;; dropped=*) RR_DROPPED="${line#*=}" ;;
         criteria=*) RR_ACT="${line#*=}" ;; waived=*) RR_ACW="${line#*=}" ;; esac
     done
     RR_CALLF=""

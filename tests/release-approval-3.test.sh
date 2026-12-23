@@ -782,6 +782,10 @@ for pg in $NA_PAGES; do
     "$(fc_has "$NA_SAID" 'whole print in one fenced code block, every line as printed')|$(fc_has "$NA_SAID" 'after the block, never inside it or in its place')"
   expect_eq "NA-2 …each number it names, release-approval prints over a run" "0|$NA_WANT" "$FC_RC|$(na_numbers "$NA_SAID" "$NA_OUT")"
 done
+NA_HOW='the whole print to the person in one fenced block, every line as printed, before the decision'
+NA_SAID="$(/usr/bin/grep -F '`release-approval` prints' "$BIONIC_HOOKS_DIR/../skills/decision/SKILL.md")"
+expect_eq "NA-7 the preview, the real print and the decision page open on one rule" "yes|yes|yes" \
+  "$(fc_has "${NA_OUT%%$'\n'*}" "show: $NA_HOW")|$(fc_has "${FC_GOOD_OUT%%$'\n'*}" "show: $NA_HOW")|$(fc_has "$NA_SAID" "show $NA_HOW's heading")"
 NA_M="$TMPROOT/na-mut"; fc_copy "$NA_M"
 sed "s/printf '%d of %d tasks landed'/printf ''/" "$BIONIC_HOOKS_DIR/poker/plan.sh" > "$NA_M/hooks/poker/plan.sh"
 NA_MOUT="$( ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$NA_M/hooks/session-poker.sh" release-approval --preview "$PFC" ) 2>/dev/null)"
@@ -791,7 +795,9 @@ expect_eq "NA-3 with the count of tasks landed planted out of a copy, its print 
 na_w() { printf 'run/v1|ev=waiver|question=%s|head=%s|at=2026-10-12T%s:30:00Z\n' "$@"; }
 NA_W='waived by you, 2026-10-12 2:30 PM'
 fc_plan "$(printf '%s\n' "$FC_GOOD" | /usr/bin/grep -v '|question=')
-$(na_w evidence "$FC_C" 12; na_w adversarial "$FC_B" 12)"; TZ=UTC-2 fc_page --preview
+$(na_w evidence "$FC_C" 12; na_w adversarial "$FC_B" 12)
+run/v1|ev=drop|row=T3|why=x|at=2026-10-12T14:00:00Z"; TZ=UTC-2 fc_page --preview
+expect_eq "NA-6 the dropped are counted, when any" "1|0" "$(fc_facts title | gc ' 2 of 3 tasks landed, 1 dropped$')|$(gc dropped <<< "$NA_OUT")"
 expect_eq "NA-4 a waived unread question says so in local time, and code past it" "0|1|1|1" \
   "$FC_RC|$(fc_facts review | gc -x "➖ evidence — $NA_W")|$(fc_facts review | gc -x "➖ adversarial — $NA_W, not covered at this head")|$(fc_facts review | gc -x '❔ structure — not read yet')"
 fc_plan "$FC_GOOD
