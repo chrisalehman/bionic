@@ -705,16 +705,17 @@ EOF
   # a row; for one no row answers, the row and section to paste are printed and the verb exits 1. The printed row holds
   # every cell a start reads: a complexity, which names its role, and its own record as artifact and among its Files. A
   # fix of an S1 or S2 is complex, since harm or a broken core function wants the senior builder; a milder one is standard.
-  # The findings are the registered reading's: PROOF_AT holds `finding_read` to it too, and a newer one is named.
+  # The findings are the registered reading's (`proof_registered`), and a newer one is named.
   poker_verb_task_findings() {
-    local -x PROOF_AT=""
-    local d new rec="$TA_FINDINGS" got n w t f at b cx art mv born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
+    local rec="$TA_FINDINGS" got n w t f at b cx art mv born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
     bionic_need units.sh units_born_findings || poker_unloaded units.sh "$again"
-    d="$(docs_root "$REPO_REAL")"; new="$(proof_findings "$d/$rec")"
-    _proof_reviews_load "$TA_PLAN" || poker_fold_unread "$again"
-    _proof_heads "$d"; PROOF_AT="$_PROOF_AT"
-    got="$(proof_findings "$d/$rec")" || { die "task-add refused — $(clean "$got"); nothing is born. Fix: bash ${HOOK_DIR}/session-poker.sh task-add --findings <a review's record>"; exit 1; }
-    [ "$got" = "$new" ] || say "task-add — the newest reading in $(clean "$rec") is not registered, so its findings are left out: proof-add review $(clean "$rec") --question <question> --reader <name>."
+    proof_registered "$TA_PLAN" "$(docs_root "$REPO_REAL")" "$rec"
+    case $? in
+      0) got="$_PROOF_GOT" ;;
+      2) poker_fold_unread "$again" ;;
+      *) die "task-add refused — $(clean "${_PROOF_GOT:-$rec is no review the run registered: proof-add review $rec --question <question> --reader <name>}"); nothing is born. Fix: bash ${HOOK_DIR}/session-poker.sh task-add --findings <a review's record>"; exit 1 ;;
+    esac
+    [ -z "$_PROOF_NEWER" ] || say "task-add — the newest reading in $(clean "$rec") is not registered, so its findings are left out: proof-add review $(clean "$rec") --question <question> --reader <name>."
     TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
     born="$(units_born_findings "$TA_PLAN")" || poker_fold_unread "$again"
     for n in $(printf '%s\n' "$got" | cut -f1); do
@@ -1200,13 +1201,12 @@ EOF
     POKER_LOOP_SAID="The review's passes are spent: $UNITS_DIAG_REC failed past the cap of $UNITS_LOOP_CAP.${said:+ $said} The grant: bash ${HOOK_DIR}/session-poker.sh approve raise passes --to <n> --adds <minutes>, which asks; or the waiver: bash ${HOOK_DIR}/session-poker.sh waive $q --why '<reason>'."
   }
 
-  # poker_finding_lines <record file> <record> [<fixes>] [<numbers>] -> `finding <record>#<n>: <S> <reach> <where> <title>`
-  # per finding of the record in its order, each followed by a `fix <row>: <record>#<n>, landed at <commit>` line per fix
+  # poker_finding_lines <plan> <docs root> <record> [<fixes>] [<numbers>] -> `finding <record>#<n>: <S> <reach> <where> <title>`
+  # per finding of its registered reading in order, each followed by a `fix <row>: <record>#<n>, landed at <commit>` line per fix
   # of it among <fixes> (proof_fixed's lines); <numbers>, comma-joined, keeps those findings alone. Nothing unread.
   poker_finding_lines() {
-    local got
-    got="$(proof_findings "$1" 2>/dev/null)" || return 0
-    printf '%s\n' "$got" | PBF_E="$2" PBF_F="${3:-}" PBF_N="${4:-}" awk -F'\t' '
+    proof_registered "$1" "$2" "$3" || return 0
+    printf '%s\n' "$_PROOF_GOT" | PBF_E="$3" PBF_F="${4:-}" PBF_N="${5:-}" awk -F'\t' '
       BEGIN { e = ENVIRON["PBF_E"]; n = split(ENVIRON["PBF_F"], L, "\n")
         for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 3) fx[f[1]] = fx[f[1]] "\nfix " f[2] ": " f[1] ", landed at " f[3]
         m = split(ENVIRON["PBF_N"], W, ","); for (i = 1; i <= m; i++) want[W[i]] = 1 }
@@ -1228,15 +1228,15 @@ EOF
   poker_brief_fix_class() {
     local born rec ns got w
     PBF_LINES=""
-    bionic_need units.sh units_born_findings && bionic_need proof.sh proof_findings || return 1
+    bionic_need units.sh units_born_findings && bionic_need proof.sh proof_registered || return 1
     born="$(units_born_findings "$1" 2>/dev/null | awk -F'\t' -v r="$2" '
       $1 == r { k = $3; n = k; sub(/#[0-9]+$/, "", k); sub(/^.*#/, "", n); if (!(k in ns)) { o[++c] = k; ns[k] = n } else ns[k] = ns[k] "," n }
       END { for (i = 1; i <= c; i++) print o[i] "\t" ns[o[i]] }')"
     [ -n "$born" ] || return 0
-    w="$(poker_fix_class_words)" || return 1
+    w="$(poker_fix_class_words)" && _proof_reviews_load "$1" || return 1
     while IFS='	' read -r rec ns; do
       [ -n "$rec" ] || continue
-      got="$(poker_finding_lines "$3/$rec" "$rec" "" "$ns")"
+      got="$(poker_finding_lines "$1" "$3" "$rec" "" "$ns")"
       [ -z "$got" ] || PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}$got"
     done <<PBF_BORN
 $born
@@ -1252,7 +1252,8 @@ PBF_BORN
     PBF_FROM=""; PBF_LINES=""
     [ -n "$3" ] && printf '%s\n' "$5" | awk -F'|' -v qs=",$4," "$_LINE_FIELDS_AWK"'
       line_kv("ev") == "proof" && line_kv("result") == "fail" && index(qs, "," line_kv("question") ",") { f = 1 } END { exit !f }' || return 0
-    bionic_need proof.sh facts_state || return 1
+    # Loaded in this shell, so every answer below shares the one read of the reviews.
+    bionic_need proof.sh facts_state && _proof_reviews_load "$1" || return 1
     fs="$(facts_state "$1" "$3" 2>/dev/null)"; [ $? -ne 2 ] && fixed="$(proof_fixed "$1" "$2")" || return 1
     u="$(printf '%s\n' "$fs" | awk -F'\t' -v qs=",$4," '$1 == "review" && $5 == "failing" && $7 == "unconfirmed" && index(qs, "," $2 ",") && !s[$2]++ { print $2 "\t" $6 }')"
     [ -n "$u" ] || return 0
@@ -1263,7 +1264,7 @@ PBF_BORN
     while IFS='	' read -r q ev h; do
       [ -n "$q" ] || continue
       PBF_FROM="$PBF_FROM$q	$h"$'\n'
-      got="$(poker_finding_lines "$6/$ev" "$ev" "$fixed")"
+      got="$(poker_finding_lines "$1" "$6" "$ev" "$fixed")"
       PBF_LINES="$PBF_LINES${PBF_LINES:+$'\n'}Failed reading ($q): $ev at $h${got:+$'\n'$got}"
       # A failed confirming read's diagnosis is what its fixes set out to remove, so the reader is asked of it too.
       units_diagnosis "$1" "$ev" || [ $? -eq 1 ] || return 1
