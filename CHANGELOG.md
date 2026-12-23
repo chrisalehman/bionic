@@ -220,6 +220,25 @@ release, with the four duplicated rules below.
 - `extend <name> '<reason>' --to <duration>` gives a task a new expected time, and the watch reads it.
 - `amend <name> --files+ <path> --reason '<why>'` widens the files a task may touch, in one recorded act.
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: fail at 3d8e2655 by T38, 2026-12-22T10:49:10Z (`critic-adversarial.md`)
+- structure review, whole: fail at 3d8e2655 by T38, 2026-12-22T10:49:15Z (`critic-structure.md`)
+- structure review, piece: fail at 19a43bf4 by T38-r2, 2026-12-23T06:59:58Z (`critic-structure.md`)
+- adversarial review, piece: flag at 19a43bf4 by T38-r2, 2026-12-23T07:00:00Z (`critic-adversarial.md`)
+- structure review, piece: fail at 837e48e0 by T38-r3, 2026-12-23T13:18:42Z (`critic-structure.md`)
+- adversarial review, piece: flag at 837e48e0 by T38-r3, 2026-12-23T13:18:45Z (`critic-adversarial.md`)
+- structure review: waived at 8a42e300 by Chris Lehman, 2026-12-23T15:05:41Z
+- adversarial review, piece: flag at 8a42e300 by T38-r4, 2026-12-23T16:40:25Z (`critic-adversarial.md`)
+- structure review, piece: fail at 8a42e300 by T38-r4, 2026-12-23T16:40:35Z (`critic-structure.md`)
+- evidence review, whole: flag at 8a42e300 by T39, 2026-12-23T16:43:00Z (`auditor-evidence.md`)
+- evidence review, piece: flag at ef310364 by T39-r2, 2026-12-23T17:12:22Z (`auditor-evidence.md`)
+- adversarial review, piece: flag at ef310364 by T38-r5, 2026-12-23T17:18:12Z (`critic-adversarial.md`)
+- structure review, piece: fail at ef310364 by T38-r5, 2026-12-23T17:18:17Z (`critic-structure.md`)
+- structure review: waived at ef310364 by Chris Lehman, 2026-12-23T17:21:47Z
+
 ### Known limits
 
 Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
