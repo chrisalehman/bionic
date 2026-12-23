@@ -759,7 +759,7 @@ expect_eq "PV-12 …a green timed run at it: release is not refused on the versi
 fc_reset; fc_unpage
 
 section "§NUMBERS-AS-PRINTED: the release's numbers are printed by release-approval and the step-8 page says to show them as printed (REQ-29 AC-29.2)"
-# fails-when: the page lets the agent restate the release's numbers, or names one release-approval stops printing.
+# fails-when: the page lets the agent retype the print, names a number it lacks, or a standing waiver goes unsaid in it.
 NA_PAGES="skills/canonical-sdlc/steps/8.md agents-src/templates/skills/canonical-sdlc/steps/8.md.tmpl"
 na_said() {  # <page> -> the page's paragraph that names release-approval, one line
   awk 'index($0, "`session-poker.sh release-approval`") { print; exit }' "$BIONIC_HOOKS_DIR/../$1" 2>/dev/null
@@ -778,8 +778,8 @@ fc_plan "$FC_GOOD"; fc_page --preview; NA_OUT="$FC_OUT"
 NA_WANT="tasks landed:yes:1 criteria proved:yes:1 findings:yes:1 "
 for pg in $NA_PAGES; do
   NA_SAID="$(na_said "$pg")"
-  expect_eq "NA-1 $pg says release-approval prints the release's numbers and they are shown as it printed them, unaltered" "yes|yes" \
-    "$(fc_has "$NA_SAID" 'release-approval')|$(fc_has "$NA_SAID" 'as it printed them, unaltered')"
+  expect_eq "NA-1 $pg has the print shown whole in one fenced block, your words after it" "yes|yes" \
+    "$(fc_has "$NA_SAID" 'whole print in one fenced code block, every line as printed')|$(fc_has "$NA_SAID" 'after the block, never inside it or in its place')"
   expect_eq "NA-2 …each number it names, release-approval prints over a run" "0|$NA_WANT" "$FC_RC|$(na_numbers "$NA_SAID" "$NA_OUT")"
 done
 NA_M="$TMPROOT/na-mut"; fc_copy "$NA_M"
@@ -788,6 +788,17 @@ NA_MOUT="$( ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$NA_M/ho
 expect_eq "NA-3 with the count of tasks landed planted out of a copy, its print still draws and the number the page names is missing from it" \
   "1|yes|tasks landed:yes:0 criteria proved:yes:1 findings:yes:1 " \
   "$(cmp -s "$BIONIC_HOOKS_DIR/poker/plan.sh" "$NA_M/hooks/poker/plan.sh" && echo 0 || echo 1)|$(fc_has "$NA_MOUT" 'title: ')|$(na_numbers "$(na_said skills/canonical-sdlc/steps/8.md)" "$NA_MOUT")"
+na_w() { printf 'run/v1|ev=waiver|question=%s|head=%s|at=2026-10-12T%s:30:00Z\n' "$@"; }  # <question> <head> <hour>
+NA_W='waived by you, 2026-10-12 2:30 PM'
+fc_plan "$(printf '%s\n' "$FC_GOOD" | /usr/bin/grep -v '|question=')
+$(na_w evidence "$FC_C" 12; na_w adversarial "$FC_B" 12)"; TZ=UTC-2 fc_page --preview
+expect_eq "NA-4 a waived question never read says so, at local time, and any code past it; an unwaived one is not read" "0|1|1|1" \
+  "$FC_RC|$(fc_facts review | gc -x "➖ evidence — $NA_W")|$(fc_facts review | gc -x "➖ adversarial — $NA_W, not covered at this head")|$(fc_facts review | gc -x '❔ structure — not read yet')"
+fc_plan "$FC_GOOD
+$(na_w adversarial "$FC_C" 11; na_w evidence "$FC_C" 12)
+$(fc_line review "$FC_C" 2026-10-12T12:10:00Z record/wave-x/evidence.md evidence w-read fail piece)"; TZ=UTC-2 fc_page --preview
+expect_eq "NA-5 a waived failed reading says both; a waiver a reading follows is not said" "1|1" \
+  "$(fc_facts review | gc "evidence — .* fail, .*, $NA_W\$")|$(fc_facts review | gc 'waived')"
 fc_reset; fc_unpage
 
 # A real run, frozen at the instant its release was asked: the 2.9.0 run, which owes one structure review past its last fix.
