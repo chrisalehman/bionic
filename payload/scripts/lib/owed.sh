@@ -613,10 +613,9 @@ owed_decisions_read() {
 
 # owed_review_act <question|criterion> [<plan> <root>] -> `<what the failed review waits on> TAB <the orchestrator's
 # act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
-# to fix; rc 3 when no reading of it is registered and none is written. A read the log holds as started owes its
-# registration; a written one not registered (`proof_unregistered`) is `registering of <question>`, before any other wait;
-# the caller asks whether its reader still runs. A question whose newest reading passed waits on a read of what landed
-# since. A criterion waits on the review whose finding refutes it. With the whole run off nothing will prove a landed fix
+# to fix; rc 3 when no reading of it is registered and none is written. A read written and not registered
+# (`proof_unregistered`) is `registering of <question>`, before any other wait; the caller asks whether its reader still
+# runs. A question whose newest reading passed waits on a read of what landed since. A criterion waits on the review whose finding refutes it. With the whole run off nothing will prove a landed fix
 # its own suite did not, so the person is asked.
 owed_review_act() {
   local q="$1" plan="${2:-}" k v w
@@ -656,8 +655,8 @@ owed_review_act() {
     *) return 1 ;;
   esac
 }
-# _owed_review_facts <plan> <question> <root> -> what owed_review_act weighs: the question's reading not registered, as
-# `proof_unregistered` prints it, then by a leading letter its registered ones, the rows, their findings, the standing ones.
+# _owed_review_facts <plan> <question> <root> -> `proof_unregistered`'s line, then, each led by a letter, the readings, the
+# rows, their findings and the standing ones.
 _owed_review_facts() {
   proof_unregistered "$1" "$2"
   proof_lines "$1" 2>/dev/null | awk -v q="$2" "$(proof_awk)"'
