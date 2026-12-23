@@ -504,7 +504,8 @@ proof_findings_each() {
   [ "${#r[@]}" -eq 0 ] || _proof_findings_awk 2 "${r[@]}"
 }
 # proof_registered <plan> <docs root> <record> -> 0 with _PROOF_GOT `proof_findings`' lines of the reading of <record> the
-# log registers, and _PROOF_NEWER 1 when the record holds a later one, or that one no more; 1 with the refusal there, 2 unread, 3 none registered.
+# log registers, and _PROOF_NEWER 1 when the record holds a later one, or that one no more; 1 with the refusal there,
+# 2 unread, 3 none registered.
 # Called in the current shell: a subshell loses both variables.
 # What a registered review found is asked here: `proof_findings` alone reads the newest text, as the verbs that judge it do.
 proof_registered() {
@@ -529,7 +530,7 @@ proof_unregistered() {
   while IFS= read -r k; do case "$k" in *$'\treview\t'*" · questions: "*$'\tactive\t'*) rows="$rows$k"$'\n' ;; esac; done <<< "$l"
   for q in ${2//,/ }; do
     how=first; by=""; rec=""; at=()
-    while IFS=$'\t' read -r k e _ _ _ x _; do
+    while IFS=$'\t' read -r k e _ _ _ _ x _; do
       [ "$k:$x" != "R:$q" ] || { how=confirming; at+=("$e"); }
     done <<< "$_PROOF_REVIEWS"
     while IFS= read -r l; do
@@ -538,7 +539,9 @@ proof_unregistered() {
       IFS=$', `' read -r -a fs <<< "$f"
       for f in ${fs[@]+"${fs[@]}"}; do case "$f" in *record/*) at+=("record/${f##*record/}") ;; esac; done
     done <<< "$rows"
+    x=" "
     for f in ${at[@]+"${at[@]}"}; do
+      case "$x" in *" $f "*) continue ;; esac; x="$x$f "
       _proof_reading_written "$d/$f" "$q" || continue
       proof_registered "$plan" "$d" "$f"; c=$?
       [ "$c" != 2 ] || return 2
@@ -1854,26 +1857,30 @@ proof_restates_unnamed() {
   done <<< "$_PROOF_GOT"
 }
 # _proof_heads <docs root> -> over _PROOF_REVIEWS, _PROOF_RECS each record once and _PROOF_AT the head each is registered
-# at and its start, last line winning: given as PROOF_AT, a pass written after that one and not registered is not read.
+# at and its start, last line winning, the newest of its scopes: given as PROOF_AT, a pass written after that one and not
+# registered is not read.
 _proof_heads() {
-  local k rec a b c nl=$'\n' tab=$'\t'
+  local k rec a b c n o s=$'\n' nl=$'\n' tab=$'\t'
   _PROOF_RECS=(); _PROOF_AT=""
-  while IFS='	' read -r k rec a b _ _ c; do
+  while IFS='	' read -r k rec a b _ n _ c; do
     case "$k" in R|P) ;; *) continue ;; esac
     case "$nl$_PROOF_AT" in *"$nl$1/$rec$tab"*) ;; *) _PROOF_RECS+=("$1/$rec") ;; esac
-    if [ "$k" = R ]; then _PROOF_AT="$_PROOF_AT$1/$rec$tab$b$tab$c$nl"; else _PROOF_AT="$1/$rec$tab$a$nl$_PROOF_AT"; fi
+    if [ "$k" = R ]; then
+      o=0; case "$s" in *"$nl$rec$tab"*) o="${s#*"$nl$rec$tab"}"; o="${o%%"$nl"*}" ;; esac
+      if [ "$n" -gt "$o" ]; then s="$nl$rec$tab$n$s"; _PROOF_AT="$_PROOF_AT$1/$rec$tab$b$tab$c$nl"; else _PROOF_AT="$1/$rec$tab$b$tab$c$nl$_PROOF_AT"; fi
+    else _PROOF_AT="$1/$rec$tab$a$nl$_PROOF_AT"; fi
   done <<< "$_PROOF_REVIEWS"
 }
 # _proof_reviews_load <plan> -> 0 with _PROOF_REVIEWS, per review proof the state keeps, `R<TAB><evidence><TAB><result>
-# <TAB><head><TAB><1 bound, else 0><TAB><question><TAB><from>`, each pass it replaced `P<TAB><evidence><TAB><head><TAB><question>`, and
-# once per finding moved whole `M<TAB><evidence>#<n><TAB><to><TAB><row>`; 2 unread.
+# <TAB><head><TAB><1 bound, else 0><TAB><its place in the log><TAB><question><TAB><from>`, each pass it
+# replaced `P<TAB><evidence><TAB><head><TAB><question>`, and once per finding moved whole `M<TAB><evidence>#<n><TAB><to><TAB><row>`; 2 unread.
 _proof_reviews_load() {
   [ -f "${1:-}" ] || { _PROOF_REVIEWS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_REVIEWS="$_PROOF_HELD_REVIEWS"; return 0; fi
   _proof_state_at "$1" || return 2
   [ "$_PROOF_REVIEWS_AT" = "$_PROOF_FACTS_KEY" ] && return
   _PROOF_REVIEWS="$(reader_filter "$1" proof,finding state '$1 == "proof" && $2 == "kind=review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" {
-    print "R\t" e "\t" line_kv("result") "\t" line_kv("head") "\t" (line_kv("bound") == 1) "\t" line_kv("question") "\t" line_kv("from")
+    print "R\t" e "\t" line_kv("result") "\t" line_kv("head") "\t" (line_kv("bound") == 1) "\t" line_kv("n") "\t" line_kv("question") "\t" line_kv("from")
     n = split(line_kv("was"), m, ","); for (i = 1; i <= n; i++) { j = index(m[i], ":"); print "P\t" substr(m[i], j + 1) "\t" substr(m[i], 1, j - 1) "\t" line_kv("question") }
     n = split(line_kv("moved"), m, ","); for (i = 1; i <= n; i++) { split(m[i], f, ":"); id = e "#" f[1]
       if (!(id in s)) { s[id] = 1; print "M\t" id "\t" f[2] "\t" f[3] } } }')" || return 2

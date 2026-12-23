@@ -249,8 +249,7 @@ _lg_verdict() {
   VERDICT_RC=$?
   # Any code but 0 or 1 is no answer, and marks nothing.
   case "$VERDICT_RC" in 0|1) : ;; *) return 1 ;; esac
-  LINE=$(printf '%s\n' "$LINE" | grep -F 'landing-verdict/v1|' | head -1)
-  [ -n "$LINE" ]
+  case "$LINE" in *'landing-verdict/v1|'*) LINE="landing-verdict/v1|${LINE#*landing-verdict/v1|}"; LINE="${LINE%%$'\n'*}" ;; *) return 1 ;; esac
 }
 
 stop_landing_gate() {  # <event> -> 0 nothing · 1 advisory · 2 block
@@ -401,10 +400,6 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
 [ -n "$CANDIDATES" ] || return "$_adv"
 
 LINE=""
-_field() {  # <key> — by key, never by position, as every reader of these lines does
-  printf '%s' "$LINE" | tr '|' '\n' | grep "^$1=" | head -1 | cut -d= -f2-
-}
-
 REFUSALS=""
 # The first kind found names the one line; every row's paragraph rides the detail.
 REFUSE_KIND=""
@@ -425,7 +420,7 @@ while IFS=$'\t' read -r AID NAME KIND CFILES; do
   [ "$KIND" = none ] && { TE_STATE=NONE; continue; }
 
   _lg_verdict "$NAME" || continue
-  STATE=$(_field state)
+  line_field_v STATE "$LINE" state || :
   TE_STATE="$STATE"
   [ "$KIND" = end ] && continue
 
@@ -532,11 +527,11 @@ LGDIFF
   [ "$VERDICT_RC" -eq 1 ] || continue
   [ "$STATE" = "UNMET" ] || continue
 
-  [ "$(_field acked)" = "yes" ] && continue
+  [ "$(line_field "$LINE" acked)" = "yes" ] && continue
 
   # Prefixed by the row: a sweep answers about contracts, not about whoever stops.
   [ -n "$REFUSE_KIND" ] || REFUSE_KIND=unmet
-  REFUSALS="${REFUSALS}LANDING CONTRACT UNMET — ${NAME}: $(_field detail). Land the contract (write the named artifacts), or stop again to pass — this gate blocks once.
+  REFUSALS="${REFUSALS}LANDING CONTRACT UNMET — ${NAME}: $(line_field "$LINE" detail). Land the contract (write the named artifacts), or stop again to pass — this gate blocks once.
 "
 done <<EOF
 $CANDIDATES
@@ -549,7 +544,7 @@ fi
 [ -z "$REFUSALS" ] || [ "$MODE" = sweep ] || LG_CLOSE=""
 while IFS= read -r NAME; do
   [ -n "$NAME" ] && _lg_verdict "$NAME" || continue
-  case "$(_field state)" in MET|WAIVED) ;; *) continue ;; esac
+  case "$(line_field "$LINE" state)" in MET|WAIVED) ;; *) continue ;; esac
   ( cd "$BIONIC_ROOT" 2>/dev/null \
     && CLAUDE_CODE_SESSION_ID="$BIONIC_SID" bash "$SWEEPER" ack "$NAME" --by patrol --reason landed ) >/dev/null 2>&1 || :
 done <<< "$LG_CLOSE"
