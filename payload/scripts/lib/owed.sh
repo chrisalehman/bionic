@@ -650,13 +650,12 @@ owed_decisions_read() {
 
 # owed_review_act <question|criterion> [<plan> <root>] -> `<what the failed review waits on> TAB <the orchestrator's
 # act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
-# to fix; rc 3 when no reading of it is registered and none is written. A read the log holds as started owes its
-# registration, one in a record of the reader's row not registered yet as `registering of <question>` once that record
-# holds it; the caller asks whether its reader still runs. A question
-# whose newest reading passed, or whose fixes are waived, waits on a read. A criterion waits on the review whose finding refutes
-# it. With the whole run off nothing will prove a landed fix its own suite did not, so the person is asked.
+# to fix; rc 3 when no reading of it is registered or written. One written and not registered (`proof_unregistered`) is
+# `registering of <question>`, first; the caller asks whether its reader still runs. A question whose newest reading
+# passed, or whose fixes are waived, waits on a read, a criterion on the review whose finding refutes it. With the whole run off
+# nothing will prove a landed fix its own suite did not, so the person is asked.
 owed_review_act() {
-  local q="$1" plan="${2:-}" k v w x r
+  local q="$1" plan="${2:-}" k v w
   [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
   [ -f "$plan" ] && bionic_need proof.sh proof_findings_standing && bionic_need units.sh units_loop_stop || return 1
   case "$q" in AC-*)
@@ -664,15 +663,10 @@ owed_review_act() {
     [ -n "$v" ] && q="$(proof_lines "$plan" 2>/dev/null | awk -v e="$v" "$(proof_awk)"'proof_fields($0) && PROOF_EVIDENCE == e { q = PROOF_QUESTION } END { print q }')" && [ -n "$q" ] || return 1 ;;
   esac
   units_loop_stop "$plan" "$q"; [ $? = 1 ] || return 1
-  IFS=$'\t' read -r k v w x <<< "$({ proof_lines "$plan" 2>/dev/null | awk -v q="$q" "$(proof_awk)"'
-      proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE "\t" PROOF_RESULT }'
-    units_rows "$plan" 2>/dev/null | awk -F'\t' -v q="$q," '{ t = $4 ","; e = $3 == "review" && $10 == "active" ? index(t, " · questions: ") : 0
-      print "S\t" $1 "\t" $10 "\t" (e && index(substr(t, e), q) ? $5 : "") "\t" $9 }'
-    owed_findings_settled "$plan" "${3:-}" 2>/dev/null | sed 's/^/B	/'
-    proof_findings_standing "$plan" "${3:-}" 2>/dev/null | awk '{ print "F\t" $1 "\t" $4 }'; } | awk -F'\t' -v ac="$1" '
-    function unread(  i, n, f, o) { n = split(at, f, /[, `]+/); for (i = 1; i <= n; i++) if (sub(/^.*record\//, "record/", f[i]) && !(f[i] in R)) o = o " " f[i]; return o }
+  IFS=$'\t' read -r k v w <<< "$(units_memoised "$plan" _owed_review_facts "$plan" "$q" "${3:-}" | awk -F'\t' -v ac="$1" -v q="$q" '
+    $1 == q { un = $2 == "none" ? "" : $2 "\t" $3 "\t" $4; next }
     $1 == "R" { R[$2] = 1; rec = $2; read = $3 != "fail" && ac !~ /^AC-/ }
-    $1 == "S" { S[$2] = $3; if ($4 != "") { by = $4; at = $5 } }
+    $1 == "S" { S[$2] = $3; if ($4 != "") by = $4 }
     $1 == "B" { if ($3 != "-") { if (S[$3] != "dropped") B[$2] = B[$2] " " $3 } else if ($4 ~ /^(waived|review waived)/) W[$2] = 1 }
     $1 != "F" { next }
     { r = $2; sub(/#[0-9]+$/, "", r); if (!(r in R)) next }
@@ -681,15 +675,8 @@ owed_review_act() {
     !($2 in B) { if ($2 in W) read = 1; else if (new == "") new = r; next }
     { n = split(B[$2], b, " "); for (i = 1; i <= n; i++) if (!seen[b[i]]++) {
         if (S[b[i]] == "landed") land = land (land == "" ? "" : ", ") b[i]; else open = open (open == "" ? "" : ", ") b[i] } }
-    END { if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read) print "read\t" rec "\t" by "\t" unread()
-      else if (rec == "") print "first\t-\t" by "\t" unread() }')"
-  case "$k" in first|read)
-    for r in $x; do
-      _owed_written "${plan%/plans/*}/$r" "$q" || continue
-      [ "$k" = first ] || k=confirming
-      printf 'registering of %s\t' "$q"; _owed_register "$k" "$r" "$q" "$w"; printf '\n'; return 0
-    done ;;
-  esac
+    END { if (un != "") print un; else if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read) print "read\t" rec "\t" by
+      else if (rec == "") print "unread" }')"
   case "$k" in
     new) if [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]; then
         printf 'diagnosis of %s\tdiagnose why its fixes do not converge: session-poker.sh diagnose %s\n' "$q" "$q"
@@ -699,21 +686,24 @@ owed_review_act() {
       printf 'whole run over %s\t\n' "$v" ;;
     read) printf 'confirming read of %s\t' "$q"
       if [ -z "$w" ]; then printf 'dispatch its confirming read: session-poker.sh brief <its review row>\n'
-      else _owed_register confirming "$v" "$q" "$w"; printf ' (none written: dispatch it again)\n'; fi ;;
-    first) return 3 ;;
+      else printf '%s (none written: dispatch it again)\n' "$(owed_reading_act confirming "$v" "$q" "$w")"; fi ;;
+    first|confirming) printf 'registering of %s\t%s\n' "$q" "$(owed_reading_act "$k" "$v" "$q" "$w")" ;;
+    unread) return 3 ;;
     *) return 1 ;;
   esac
 }
-_owed_register() {  # <first|confirming> <record> <question> <reader> -> the act a written reading owes
-  printf 'register its %s read: session-poker.sh proof-add review %s --question %s --reader %s' "$@"
+# _owed_review_facts <plan> <question> <root> -> what owed_review_act weighs, each kind led by its letter
+_owed_review_facts() {
+  proof_unregistered "$1" "$2"
+  proof_lines "$1" 2>/dev/null | awk -v q="$2" "$(proof_awk)"'
+    proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE "\t" PROOF_RESULT }'
+  units_rows "$1" 2>/dev/null | awk -F'\t' -v q="$2," '{ t = $4 ","; e = $3 == "review" && $10 == "active" ? index(t, " · questions: ") : 0
+    print "S\t" $1 "\t" $10 "\t" (e && index(substr(t, e), q) ? $5 : "") }'
+  owed_findings_settled "$1" "$3" 2>/dev/null | sed 's/^/B	/'
+  proof_findings_standing "$1" "$3" 2>/dev/null | awk '{ print "F\t" $1 "\t" $4 }'
 }
-_owed_written() {  # <record file> <question> -> 0 when its newest reading is of <question> and holds its result
-  local l q="" r=""
-  [ -f "$1" ] && [ ! -L "$1" ] || return 1
-  while IFS= read -r l || [ -n "$l" ]; do
-    case "$l" in "reviewed: "*) q=""; r="" ;; "question: $2"*) q=1 ;; "result: "?*) r=1 ;; esac
-  done < "$1"
-  [ -n "$q" ] && [ -n "$r" ]
+owed_reading_act() {  # <first|confirming> <record> <question> <reader> -> the act a written reading owes
+  printf 'register its %s read: session-poker.sh proof-add review %s --question %s --reader %s' "$@"
 }
 
 owed_review_said() {  # <question> [<plan> <root>] -> owed_review_act as one sentence; rc 1 with it

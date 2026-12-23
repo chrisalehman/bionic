@@ -688,7 +688,8 @@ FX_J="$(fx_judge)"; roster_row_fixture session="$SID" name=w-read subagent_type=
 expect_eq "AK-10i the read started: nothing named, nothing sent" "failing,st.md#1 fixed,st.md#2 fixed|$FX_R||0" \
   "$FX_J|$(fx "$FX_T")"
 expect_eq "AK-10i2 …half written, at the first's head: the same" "$FX_R||0" "$(fx_text "reviewed: $FX_C1..$FX_C1" 'question: structure')"
-expect_eq "AK-10i3 …failing with a new finding: the same" "$FX_R||0" \
+FX_N="event registering of structure"
+expect_eq "AK-10i3 …failing with a new finding: to register" "$FX_N||0" \
   "$(fx_text 'result: fail' 'findings: 1' 'finding: 3 S2 on b.sh:4 new' 'shown: 3 b')"
 poke "$RFX" task-add --findings "$FP_REC/st.md"
 expect_eq "AK-10i4 …task-add makes no fix task of it and names proof-add" "0|2|1" \
@@ -703,19 +704,19 @@ fx_brief() { POKE_BOUND=180 poke "$RFX" brief T4 r-T4-r2; sed -n 's/^\(finding .
 expect_eq "AK-10p …the reader's brief lists what stands and each fix" "finding st.md#1,fix T2: st.md#1,finding st.md#2,fix T3: st.md#2" "$(fx_keep fx_brief)"
 POKE_BOUND=180 poke "$RFX" release-approval --preview
 expect_eq "AK-10q …the release page shows both, fixed" "2" "$(/usr/bin/grep -c 'finding-fixed: .*fixed by T[23]' <<< "$OUT")"
-expect_eq "AK-10i5 …passing: the same, to the judge and the criterion too" "$FX_R||0|$FX_J|$FX_R" \
+expect_eq "AK-10i5 …passing: the same, to the judge and the criterion too" "$FX_N||0|$FX_J|$FX_N" \
   "$(fx_text "reviewed: $FX_H..$FX_H" 'question: structure' 'result: pass' 'findings: 0')|$(fx_judge)|$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)"
 echo "reviewed: $FX_B..$FX_H
 question: adversarial
 result: pass" > "$FX_D/adv.md"
-expect_eq "AK-10i6 a first reading of another written: nothing asks for it" "$FX_R||0|waive:structure" \
+expect_eq "AK-10i6 a first reading of another written: nothing asks for it" "$FX_N||0|waive:structure" \
   "$(fx)|$(cw_open "$RFX")"
 sed "/^| T4/{s/: structure/: adversarial,structure/; s#/st.md#&, $FP_REC/adv.md#;}" "$TMPROOT/fx.plan" > "$FX_P"
-FX_T="confirming read|dispatch it again)"
+FX_T="confirming read"
 expect_eq "AK-10t …its row's first one too" "first read|$FX_T|$FX_T|first read|$FX_G)" "$(fx_keep fx_stuck)"
 fx_start() { "$@" >/dev/null; poke "$RFX" start T4; sed -n 's/.*REFUSED.* its \(.*\) read:.*\/\(.*\) --q.*/\1 \2/p' <<< "$OUT"; }
-expect_eq "AK-10u …start says it" "first adv.md|confirming adv.md|confirming st.md|" \
-  "$(fx_start :)|$(fx_start sed -i.b s/adv.*/structure/ "$FX_D/adv.md")|$(fx_start rm "$FX_D/adv.md")|$(fx_start fx_text reviewed:\ x)"
+expect_eq "AK-10u …start says it" "first adv.md|confirming st.md|confirming st.md|" \
+  "$(fx_start :)|$(fx_start sed -i.b s/adv.*/structure/ "$FX_D/adv.md")|$(fx_start rm "$FX_D/adv.md")|$(fx_start fx_text "reviewed: $FX_H..$FX_H")"
 cp "$TMPROOT/fx.plan" "$FX_P"; rm "$RFX/.bionic/tmp/roster-$SID.state"
 expect_eq "AK-10j the reader ended: registering is named" \
   "$FX_R|register its confirming read: session-poker.sh proof-add review $FP_REC/st.md --question structure --reader w-read (none written: dispatch it again)|0" "$(fx)"
@@ -724,6 +725,7 @@ expect_eq "AK-10k registered as passing: not the person's" "$FX_R|0" \
 fx_text "reviewed: $FX_H..$FX_H" 'question: structure' 'result: flag' 'findings: 1' 'finding: 3 S3 on - it stops' 'refutes: 3 AC-1.1' >/dev/null
 expect_eq "AK-10k2 as a flag: the same, the criterion it refutes the person's" "$FX_R|0;user" \
   "$(fx "$(fr_proof "$FX_H" "$FP_REC/st.md" structure flag piece 2026-11-02T00:30:00Z)" | cut -d'|' -f1,3);$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)"
+expect_eq "AK-10k3 …edited below it: the same, and start asks no registering" "|$FX_R|0" "$(fx_start fx_text edited)|$(fx | cut -d'|' -f1,3)"
 fx_fail() { fr_proof "$(git -C "$RFX" rev-parse HEAD)" "$FP_REC/st-$1.md" structure fail piece "2026-11-02T0$1:00:00Z"; }
 expect_eq "AK-10f failed again: the diagnosis" \
   "event diagnosis of structure|diagnose why its fixes do not converge: session-poker.sh diagnose structure|0" "$(fx "$(fx_fail 2)")"
@@ -732,6 +734,7 @@ expect_eq "AK-10f2 …text after it: the restated stays so" "failing,st-2.md#1 f
 expect_eq "AK-10g the passes spent and failed again: the person's, and sent" "user||1" \
   "$(fx "$(for fx_i in 1 2 3; do fr_diagnosis "D-$fx_i" structure 1793586000 2026-11-02T02:20:00Z; done; fx_fail 3)")"
 expect_contains "AK-10h …with its prompt" "fix it, or waive structure" "$(nt_last)"
+expect_eq "AK-10h2 …start still says a reading to register" "confirming st.md" "$(fx_start fx_text reviewed:\ x 'question: structure' 'result: pass')"
 
 section "§REFUSAL-ASKS: a refusal that opened a question names it and the reply it expects, and one that opened none names none (AC-9.1, AC-9.2)"
 # Each wall's refusal is read twice on one fixture: the store writable, then the run's log made a link, which the store

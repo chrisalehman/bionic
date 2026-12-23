@@ -351,6 +351,19 @@ roster_mark_landed "$CLR" implementor "$(printf 'c%.0s' {1..40})" "$(iso_ago 0)"
 run_gate "$GATE" "$(stop_payload "$RCL" "$SID" false)"; CL_W="$(cl_open)"
 te_stop "$RCL" implementor; te_stop "$RCL" implementor
 expect_eq "CL-2: back at work as it lands: open till it ends; a second opens nothing" "implementor test-runner|test-runner" "$CL_W|$(cl_open)"
+# fails-when: a row closes with a question unread, or a reading not registered, the record rewritten to it alone; or an edit
+# below a registered reading, a second question's record or an older scope's proof holds it open.
+cl_read() {  # <record> <question> <range> [<head registered>] [<scope>]
+  printf 'reviewed: %s\nquestion: %s\nresult: pass\nfindings: 0\n' "$3" "$2" > "$RCL/.bionic/docs/record/$1"
+  printf 'run/v1|ev=proof|kind=review|head=%s|evidence=record/%s|question=%s|result=pass|scope=%s|at=%s\n' "${4:-${3#*..}}" "$1" "$2" "${5:-whole}" "$(iso_ago 60)" \
+    >> "$(run_log "$RCL/.bionic/docs/plans/epic-16-landing-contract/wave-01-landing-contract.plan.md")"
+  te_stop "$RCL" critic; cl_open
+}
+roster_row_fixture session="$SID" name=critic agent_id=a-c teammate_id=t launched_at="$(iso_ago 600)" subagent_type=bionic:critic \
+  questions=adversarial,structure deliverable=.bionic/docs/record/a.md >> "$CLR"
+expect_eq "CL-3: a critic of two questions: open at one registered, at a later one not; closed once both are" \
+  "test-runner critic|test-runner critic|test-runner" \
+  "$(cl_read a.md adversarial a1..b2)|$(cl_read a.md adversarial b2..c3 b2 piece >/dev/null; cl_read s.md structure a1..c3)|$(cl_read a.md adversarial b2..c3)"
 
 section "Section 3: STILL-LIVE by the payload — a running agent is skipped, not judged"
 
