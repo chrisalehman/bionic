@@ -575,7 +575,7 @@ _proof_findings_awk() {
       if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : k == "restates" ? "<record>#<n>" : k == "refutes" ? "<criterion>" : "<what goes wrong for the person>")); next }
       if (k == "shown") sh[f[2]] = 1
       else if (k == "restates") rs[f[2]] = f[3]
-      else if (k == "refutes") rf[f[2]] = f[3]
+      else if (k == "refutes") rf[f[2]] = rf[f[2]] " " rest($0, 2)
       else if (f[2] in said) { bad("gives finding " f[2] " two sentence: lines; write one"); next }
       else said[f[2]] = rest($0, 2)
       named[f[2]] = k; next
@@ -593,7 +593,7 @@ _proof_findings_awk() {
         else if (p == "fix" && !(W[id] != "-" && (id in sh))) bad("sends finding " id " (" S[id] " " R[id] ") to fix, but shows it nowhere; write its <path>:<line> and shown: " id " <command>")
       }
       if (err != "") print (each ? rec "\t" : "") "!" err
-      else if (ref) for (id in rf) print rec "\t" id "\t" rf[id]
+      else if (ref) { for (id in rf) { k = split(rf[id], c, /[ ,\t]+/); for (i = 1; i <= k; i++) if (c[i] != "") print rec "\t" id "\t" c[i] } }
       else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s%s\n", (each ? rec "\t" : ""), id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id], (each ? "\t" ((id in rs) ? rs[id] : "-") : "") }
       clr()
     }
@@ -643,7 +643,7 @@ proof_finding_stated() {
   [ -z "$l" ] || printf '%s\n' "$l" | LC_ALL=C sed -e 's/\\\(.\)/\1/g'
   [ -n "$d" ]
 }
-# proof_refutes <plan> [<finding>] -> `<finding> <criterion>` per standing finding a `refutes:` line names, with <finding> its criterion; 2 unread
+# proof_refutes <plan> [<finding>] -> `<finding> <criterion>` per criterion a standing finding's `refutes:` lines name, with <finding> its criteria; 2 unread
 proof_refutes() {
   local st d f
   _proof_reviews_load "$1" && st="$(proof_findings_standing "$1")" || return 2
