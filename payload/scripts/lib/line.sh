@@ -974,16 +974,12 @@ _line_site_map() {  # <root> <path> <line> <from head> <to head> -> the line's n
     END { if (gone) exit 1; print L + off }'
 }
 _line_review_sites() {  # <plan> <docs root> -> `<record>#<n> TAB <path> TAB <line> TAB <head>` per finding with a site; 2 unread
-  local ev h pl
-  bionic_need proof.sh _proof_records || return 0
-  pl="$(proof_lines "$1")" || return 2
-  for ev in $(printf '%s\n' "$pl" | awk "$(proof_awk)"'
-      proof_fields($0) && PROOF_KIND == "review" && PROOF_EVIDENCE != "" && !(PROOF_EVIDENCE in s) { s[PROOF_EVIDENCE] = 1; print PROOF_EVIDENCE }'); do
-    [ -f "$2/$ev" ] || continue
-    h="$(awk '/^reviewed:[ \t]/ { v = $2; sub(/^.*\.\./, "", v) } END { print v }' "$2/$ev")"
-    proof_findings "$2/$ev" 2>/dev/null | awk -F'\t' -v ev="$ev" -v h="$h" '
-      $1 ~ /^[0-9]+$/ && $4 ~ /:[0-9]+$/ { p = $4; sub(/:[0-9]+$/, "", p); l = substr($4, length(p) + 2); print ev "#" $1 "\t" p "\t" l "\t" h }'
-  done
+  bionic_need proof.sh proof_findings_each || return 0
+  _proof_reviews_load "$1" || return 2
+  _proof_heads "$2"
+  PROOF_AT="$_PROOF_AT" proof_findings_each ${_PROOF_RECS[@]+"${_PROOF_RECS[@]}"} | PROOF_AT="$_PROOF_AT" awk -F'\t' -v d="$2/" '
+    BEGIN { n = split(ENVIRON["PROOF_AT"], a, "\n"); for (i = 1; i < n; i++) { split(a[i], f, "\t"); at[f[1]] = f[2] } }
+    $2 ~ /^[0-9]+$/ && $5 ~ /:[0-9]+$/ { p = $5; sub(/:[0-9]+$/, "", p); print substr($1, length(d) + 1) "#" $2 "\t" p "\t" substr($5, length(p) + 2) "\t" at[$1] }'
   # A review with no findings is no failure: under pipefail the loop would answer with its status, read as unread.
   return 0
 }
