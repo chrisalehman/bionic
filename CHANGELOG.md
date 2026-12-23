@@ -219,6 +219,14 @@ release, with the four duplicated rules below.
 - `extend <name> '<reason>' --to <duration>` gives a task a new expected time, and the watch reads it.
 - `amend <name> --files+ <path> --reason '<why>'` widens the files a task may touch, in one recorded act.
 
+### Known limits
+
+Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
+
+- When a later review still finds a fault under the same finding number, the tool counts the earlier fix as having settled it and asks for no new diagnosis; record the diagnosis and add the fix task by hand.
+- A reviewer that stops with a second review half written, or with one of its two questions read, is closed as done; check that both questions are registered before relying on it.
+- Waiving a review again in the same words at the same version, after a new failing review, is reported as written and has no effect; change the reason text to waive it again.
+
 ### The landing numbers
 
 `landing-report --rows` at 8a42e300fbf0bb9627182da17c491e3ffac577c2 on 2026-12-23T16:43:28Z:
