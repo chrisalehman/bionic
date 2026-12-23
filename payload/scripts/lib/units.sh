@@ -217,20 +217,22 @@ units_born_event() {
 }
 
 # A question's first failed reading is fixed directly; one after an earlier failed reading of it is a failed confirming
-# read, whose findings are fixed only after a diagnosis of the question recorded since its proof.
+# read, whose findings are fixed only after a diagnosis of the question recorded since its proof. A reading is its record
+# and the head it read: a confirming reader adds to the first one's record, at a later head, and a reading registered
+# again keeps both.
 # units_diagnosis <plan> <record|question> -> UNITS_DIAG: empty when the record's reading, or the question's newest, owes
 # no diagnosis, else the newest one since its proof as `diagnoses` prints it; rc 1 when none. UNITS_DIAG_Q, _REC, _AT and
-# _BEFORE: its question, record, proof time and earlier failed record. 2 unread.
+# _BEFORE: its question, record, proof time and the earlier failed `<record> at <head>`. 2 unread.
 units_diagnosis() {
   local got at
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
   bionic_need reader.sh reader_q_reviews && bionic_need time.sh iso_epoch && bionic_need roster.sh diagnoses || return 2
   got="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") != "proof" { next }
-    { n++; E[n] = line_kv("evidence"); Q[n] = line_kv("question"); R[n] = line_kv("result"); A[n] = line_kv("at") }
+    { n++; E[n] = line_kv("evidence"); Q[n] = line_kv("question"); R[n] = line_kv("result"); A[n] = line_kv("at"); H[n] = line_kv("head") }
     E[n] == r || Q[n] == r && (!p || A[n] >= A[p]) { p = n }
     END { if (!p || R[p] != "fail") exit
-      for (i = 1; i <= n; i++) if (i != p && Q[i] == Q[p] && R[i] == "fail" && E[i] != E[p] && (A[i] < A[p] || A[i] == A[p] && i < p)) b = E[i]
+      for (i = 1; i <= n; i++) if (Q[i] == Q[p] && R[i] == "fail" && (E[i] != E[p] || H[i] != H[p]) && (A[i] < A[p] || A[i] == A[p] && i < p)) b = E[i] " at " substr(H[i], 1, 12)
       if (b != "") print Q[p] "\t" E[p] "\t" A[p] "\t" b }')" || return 2
   [ -n "$got" ] || return 0
   IFS=$'\t' read -r UNITS_DIAG_Q UNITS_DIAG_REC UNITS_DIAG_AT UNITS_DIAG_BEFORE <<< "$got"
@@ -241,29 +243,54 @@ units_diagnosis() {
   UNITS_DIAG="$got"
 }
 
-# The failed passes of the loop one question takes before its next pass or its waiver is the person's. A pass of the
-# loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+# A pass of the loop is a diagnosis. Each question takes three, and every question as many more as the person's one
+# grant, the allowance passes, holds; past them its next pass or its waiver is the person's.
 UNITS_LOOP_PASSES=3
 # units_loop_stop <plan> <record|question> -> 0 when the passes are full (UNITS_LOOP_FULL) and the newest failed
-# confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*.
+# confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*;
+# UNITS_LOOP_WAIVED yes when a waiver of the question is newer than its last failed reading.
 units_loop_stop() {
-  local q g
-  UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""
+  local q
+  UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""; UNITS_LOOP_WAIVED=""
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
-  bionic_need reader.sh reader_events || return 2
+  bionic_need reader.sh reader_events && bionic_need plan-read.sh allowance_value || return 2
   q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
   [ -n "$q" ] || return 1
+  UNITS_LOOP_WAIVED="$(reader_events "$1")" || return 2
+  UNITS_LOOP_WAIVED="$(printf '%s\n' "$UNITS_LOOP_WAIVED" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("question") != q { next }
+    line_kv("ev") == "waiver" { w = "yes" } line_kv("ev") == "proof" && line_kv("result") == "fail" { w = "" } END { print w }')"
   units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
   UNITS_LOOP="$(set -o pipefail; diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
   [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
-  g="$(reader_events "$1")" || return 2
-  g="$(printf '%s\n' "$g" | awk -F'|' -v k="waive:$q" "$_LINE_FIELDS_AWK"'
-    line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }')"
-  UNITS_LOOP_CAP=$(( UNITS_LOOP_PASSES + g ))
+  allowance_value "$1" passes >/dev/null || return 2
+  UNITS_LOOP_CAP=$(( UNITS_LOOP_PASSES + ALLOWANCE_N ))
   [ "$UNITS_LOOP_N" -ge "$UNITS_LOOP_CAP" ] || return 1
   UNITS_LOOP_FULL=yes
   [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]
+}
+
+# A question is read in full twice, then over its fixes alone: a reading from the head of an earlier reading of the
+# question reads only what landed since, and any other is full. Full readings at one head are one read of that code. A
+# proof with no from=, written before the start was kept, is full when whole. Each granted pass admits one more.
+UNITS_FULL_READS=2
+# units_full_reads <plan> <record|question> [<from> <head>] -> UNITS_FULL the question's full reads, a reading of
+# <from>..<head> counted last, UNITS_FULL_NEW yes when it is a new one; UNITS_FULL_Q, UNITS_FULL_CAP. 2 unread.
+units_full_reads() {
+  local got
+  UNITS_FULL=0; UNITS_FULL_Q=""; UNITS_FULL_NEW=""; UNITS_FULL_CAP=""
+  bionic_need reader.sh reader_q_reviews || return 2
+  got="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" -v f="${3:-}" -v h="${4:-}" "$_LINE_FIELDS_AWK"'
+    function full(a, s,   i) { if (a == "") return s == "whole"; for (i in X) if (index(X[i], a) == 1) return 0; return 1 }
+    line_kv("ev") == "proof" { n++; Q[n] = line_kv("question"); H[n] = line_kv("head"); F[n] = line_kv("from"); S[n] = line_kv("scope")
+      if (line_kv("evidence") == r || Q[n] == r) q = Q[n] }
+    END { if (q == "") q = r
+      for (i = 1; i <= n; i++) if (Q[i] == q) { if (full(F[i], S[i]) && !(H[i] in C)) { C[H[i]]; c++ }; X[i] = H[i] }
+      if (f != "" && full(f) && !(h in C)) { c++; new = "yes" }
+      print q "\t" c + 0 "\t" new }')" || return 2
+  IFS=$'\t' read -r UNITS_FULL_Q UNITS_FULL UNITS_FULL_NEW <<< "$got"
+  bionic_need plan-read.sh allowance_value && allowance_value "$1" passes >/dev/null || return 2
+  UNITS_FULL_CAP=$(( UNITS_FULL_READS + ALLOWANCE_N ))
 }
 
 units_section_sum() {
@@ -1423,19 +1450,28 @@ _units_sched_awk() {
       return live_judge(i)
     }
 
-    function rdparse(   m, E, k, f) {
+    # rdparse: the piece and whole lines of each question of the judge (facts_state). A question owes a read (rdo) when a line
+    # reads uncovered, its piece line absent, or a line failing with a landed fix for each finding (`unconfirmed`); a line
+    # failing with a finding no fix answers holds it, since no read passes it before that fix. A whole line absent owes
+    # nothing here: a read past a reading is dealt a piece range, which never answers it. rdq is the state a wait names.
+    function rdparse(   m, E, k, f, nf, q, s) {
       if (rdp) return rdok
       rdp = 1; rdok = (readst == "covered")
       m = split(readst, E, "; ")
       for (k = 1; k <= m; k++) {
-        split(E[k], f, " ")
-        if (f[1] == "review" && f[4] == "piece" && f[2] != "") { rdok = 1; rdq[f[2]] = f[5] }
+        nf = split(E[k], f, " "); q = f[2]; s = f[5]
+        if (f[1] != "review" || q == "" || (f[4] != "piece" && f[4] != "whole")) continue
+        rdok = 1
+        if (s == "failing" && f[nf] != "unconfirmed") rdhold[q] = 1
+        if (s == "uncovered" || (s == "absent" && f[4] == "piece") || (s == "failing" && f[nf] == "unconfirmed")) rdo[q] = 1
+        if (!(q in rdq) || s == "failing") rdq[q] = s
       }
+      for (q in rdhold) delete rdo[q]
       return rdok
     }
     function live_owes(i,   k, q) {
-      if (nq[i]) { for (k = 1; k <= nq[i]; k++) { q = rq[i, k]; if ((q in rdq) && (rdq[q] == "uncovered" || rdq[q] == "absent")) return 1 } return 0 }
-      for (q in rdq) if (rdq[q] == "uncovered" || rdq[q] == "absent") return 1
+      if (nq[i]) { for (k = 1; k <= nq[i]; k++) if (rq[i, k] in rdo) return 1; return 0 }
+      for (q in rdo) return 1
       return 0
     }
     function live_judge(i,   k, q, s, m, Q) {
@@ -1448,7 +1484,7 @@ _units_sched_awk() {
         q = (nq[i] ? rq[i, k] : Q[k])
         s = s (k > 1 ? ", " : "") q " " ((q in rdq) ? rdq[q] : "covered")
       }
-      lwhy = "the judge (facts_state) reads " s " at " substr(livehead, 1, 12) "; only an uncovered question is read again"
+      lwhy = "the judge (facts_state) reads " s " at " substr(livehead, 1, 12) "; a question owes a read when it is uncovered, or failing with a landed fix for each finding"
       return 0
     }
     # revcover(j, p): review row j is met once it covers the head, and for a row whose Files are all prose (p) once each
@@ -1722,19 +1758,16 @@ units_columns() {
 # and the commit check ask one question. `criteria` asks the criteria's faults alone.
 units_runnable() {
   local plan="${1:-}" only="${2:-}" out="" v id kind task files art qs owed n first k r p
-  bionic_need run.sh fix_cap_render && bionic_need scale.sh scale_tier_awk && bionic_need brief.sh brief_contract \
+  bionic_need run.sh plan_frontmatter_get && bionic_need scale.sh scale_tier_awk && bionic_need brief.sh brief_contract \
     && bionic_need proof.sh facts_owed || { printf '%s, so whether it can run is not known\n' "$(bionic_unloaded "the readers of a plan")"; return 2; }
   case "$only" in ''|criteria) out="$(plan_read_criteria "$plan" 2>/dev/null | awk -F'\t' "$(scale_tier_awk)$_PLAN_CELL_AWK"'
     { c = cell("criterion"); if (c == "" || seen[c]++) next; n++; t = cell("test-type"); f = cell("fails-when"); gsub(/^[ \t]+|[ \t]+$/, "", f)
-      if (tier_of(t) !~ /^T[0-4]$/) print c ": its test type reads \"" t "\", none of static, unit, hermetic, live and human: write the one its test is"
+      if (tier_of(t) !~ /^T([0-4]|M)$/) print c ": its test type reads \"" t "\", none of static, unit, hermetic, live, human and measure: write the one its test is"
       if (f == "" || f == "—" || f == "-") print c ": its Fails when cell is empty: write the defect its test goes red on" }
     END { if (!n) print "the design holds no criteria: add its ## Test design table, a row per criterion, to the spec the plan'"'"'s spec: line names or to the plan" }')" ;; esac
   if [ -z "$only" ]; then
     [ "$(plan_frontmatter_get "$plan" walk)" != required ] || plan_walk_rows "$plan" >/dev/null \
       || out="$out"$'\n'"the plan reads walk: required and holds no task of the kind walk: add the walk as a task whose kind is walk, its record its artifact, or set walk: exempt at Step 0"
-    v="$(plan_frontmatter_get "$plan" fix-cap)"
-    fix_cap_render "$v" "$(plan_frontmatter_get "$plan" rigor)" 0 >/dev/null \
-      || out="$out"$'\n'"fix-cap: reads \"$v\" under rigor: $(plan_frontmatter_get "$plan" rigor), which gives no cap: write a whole number or a percent of the rows (fix-cap: 10%)"
   fi
   [ -z "$only" ] || { out="${out#$'\n'}"; [ -z "$out" ] || { printf '%s\n' "$out"; return 1; }; return 0; }
   v="$(_units_table "$plan")"; v="${v#*$'\n'}"
@@ -2367,13 +2400,6 @@ units_returns() {
   done
 }
 
-_units_born_scan() {
-  local out
-  out="$(_units_born_rows "${1:-}" 9)" || return 1
-  [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' "$_UNITS_REVIEW_AWK"'
-    $2 == "own" { r = "own" } $2 ~ /^regression / { r = "regression" } r != "" { printf "%s\t%s\t%s\t%s\n", $1, r, $5, ($3 != "" ? "of=" $3 : "") ($4 != "" ? " promoted" : "") }'
-}
-
 # _units_born_rows <plan> <column> -> `_units_born_facts`' lines, the row's <column> of `units_rows` fifth.
 _units_born_rows() {
   local plan="${1:-}" born rows
@@ -2394,41 +2420,6 @@ units_fix_policy() {
   local v
   declare -F fix_policy_covers >/dev/null 2>&1 || return 1
   if v="$(plan_read_header "${1:-}" fix-policy)"; then printf '%s' "${v#*=}"; else printf '%s' "$FIX_POLICY_DEFAULT"; fi
-}
-
-# units_born_class <plan> <policy> <S<n> <reach>|own|regression> <marker words> [<row id>] -> `exempt` for an `own` row
-# whose Files are all prose, and for a rating inside <policy> whose every ` of=` finding is in this plan's own record
-# directory (a defect its own review may raise unasked); else `counted`, as are `regression`, ` promoted` and every row
-# when lib/run.sh is not loaded.
-units_born_class() {
-  local plan="${1:-}" pol="${2:-}" rating="${3:-}" words=" ${4:-} " row="${5:-}" own ids id
-  [ "$rating" != own ] || ! _units_prose_row "$plan" "$row" || { echo exempt; return 0; }
-  case "$rating:$words" in own:*|regression:*|*" promoted "*) echo counted; return 0 ;; esac
-  if ! declare -F fix_policy_covers >/dev/null 2>&1 || ! fix_policy_covers "$pol" "${rating% *}" "${rating#* }"; then
-    echo counted; return 0
-  fi
-  bionic_need reader.sh reader_slug && own="record/$(reader_slug "$plan")/" || { echo counted; return 0; }
-  ids=""
-  case "$words" in *" of="*) ids="${words#* of=}"; ids="${ids%% *}" ;; esac
-  for id in $(printf '%s' "$ids" | tr ',' ' '); do
-    case "${id%#*}" in "$own"*) : ;; *) echo counted; return 0 ;; esac
-  done
-  echo exempt
-}
-
-# _units_prose_row <plan> <row id> -> 0 when the row names a path and every path it names is prose by lib/prose.sh:
-# its cell in the plan plus each file an amend added to it, read at each ask.
-_units_prose_row() {
-  local plan="${1:-}" row="${2:-}" tree cell hands
-  [ -n "$row" ] && tree="$(git -C "${plan%/*}" rev-parse --show-toplevel 2>/dev/null)" || return 1
-  bionic_need prose.sh prose_list && bionic_need prose.sh prose_path || return 1
-  cell="$(units_rows "$plan" 2>/dev/null)" || return 1
-  cell="$(printf '%s\n' "$cell" | awk -F'\t' -v r="$row" '$1 == r { print $9; exit }')"
-  bionic_need proof.sh _proof_ask && bionic_need reader.sh reader_q_hands || return 1
-  hands="$(_proof_ask "$plan" reader_q_hands "$plan")" || return 1
-  hands="$(printf '%s\n' "$hands" | awk -F'|' -v r="$row" "$_READER_AWK"'
-    line_kv("what") == "amend" && line_kv("row") == r && substr(line_kv("files"), 1, 1) == "+" { print substr(line_kv("files"), 2) }')"
-  _units_cell_prose "$(prose_list "$tree" 2>/dev/null)" "$cell${hands:+, $hands}"
 }
 
 # _units_cell_prose <prose list> <Files cell> -> 0 when the cell names a path and every path it names is prose.
@@ -2453,22 +2444,6 @@ _units_prose_ids() {
   done <<< "$(printf '%s\n' "$2" | awk -F'\t' '{ print $1 "\037" $9 }')"
 }
 
-# units_born_counted <plan> -> `<id>\t<S<n> <reach>|own|regression>\t<exempt|counted>` per born row, in its order; exit 1
-# when the plan or its policy cannot be read. `task-add --born` refuses a counted row at fix-cap:.
-units_born_counted() {
-  local plan="${1:-}" pol out id r words
-  out="$(_units_born_scan "$plan")" || return 1
-  pol="$(units_fix_policy "$plan")" || return 1
-  [ -n "$out" ] || return 0
-  # Joined on \037: a tab is IFS white space to read, so an empty Files cell would shift the words.
-  while IFS=$'\037' read -r id r words; do
-    [ -n "$id" ] || continue
-    printf '%s\t%s\t%s\n' "$id" "$r" "$(units_born_class "$plan" "$pol" "$r" "$words" "$id")"
-  done <<UNITS_BORN_COUNTED
-$(printf '%s\n' "$out" | awk -F'\t' '{ printf "%s\037%s\037%s\n", $1, $2, $4 }')
-UNITS_BORN_COUNTED
-}
-
 # units_born_findings <plan> -> `<id>\t<status>\t<record>#<n>` per finding a review-born row's born event names;
 # nothing, exit 0, with none; 1 when the plan cannot be read.
 units_born_findings() {
@@ -2488,22 +2463,6 @@ _units_born_findings_made() {
     r != "" && $3 != "" { n = split($3, ids, ","); for (i = 1; i <= n; i++) if (ids[i] ~ /^[^#]+#[1-9][0-9]*$/) printf "%s\t%s\t%s\n", $1, $5, ids[i] }'
 }
 
-# units_fix_cap <plan> -> the fix cap; rc lib/plan-read.sh `allowance_value`'s.
-units_fix_cap() {
-  declare -F fix_cap_render >/dev/null 2>&1 && bionic_need plan-read.sh allowance_value || return 1
-  allowance_value "${1:-}" fix-cap >/dev/null || return
-  printf '%s\n' "$ALLOWANCE_N"
-}
-# units_fix_cap_of <plan> <text> -> <text>'s `fix-cap:` over the plan's rows (lib/run.sh `fix_cap_render`).
-units_fix_cap_of() {
-  local n
-  declare -F fix_cap_render >/dev/null 2>&1 && declare -F plan_frontmatter_get >/dev/null 2>&1 || return 1
-  [ -r "${1:-}" ] && [ -r "${2:-}" ] || return 1
-  n="$(units_rows "$1" 2>/dev/null | awk -F'\t' '$1 != "" { n++ } END { print n + 0 }')"
-  fix_cap_render "$(plan_frontmatter_get "$2" fix-cap)" "$(plan_frontmatter_get "$2" rigor)" "$n"
-}
-
-
 units_fix_forecast() {
   local v
   bionic_need run.sh plan_frontmatter_get || return 1
@@ -2512,27 +2471,46 @@ units_fix_forecast() {
   printf '%s' "$v"
 }
 
-# units_growth <plan> [<its units_rows>] -> `<id>\t<planned|added>\t<cause>` per row; rc 1 when no rows read. Added:
-# a row the kept approved text lacks (`owed_plan_rows`), else one whose first born event has a reason (a bare one is
-# start's birth of a planned row). Its cause: a regression's suite, else its section's `cause:`.
+# units_growth <plan> [<its units_rows>] -> `<id>\t<planned|added>\t<cause>\t<class>` per row; rc 1 when no rows read.
+# Added: unlike the kept approved text, named by an approved amendment, or born with a reason (start's bare birth is a
+# planned row's). Cause: a regression's suite, else the section's `cause:`. Class, the first that holds: review (born
+# of a finding, or a finding moved to fixed names it), break (a regression traced to its merge: landing@, break@),
+# red-run (other regressions), own (born own), ruled (an amendment added it), own.
 units_growth() {
-  local plan="${1:-}" rows born kept="" added=""
+  local plan="${1:-}" rows born kept="" added="" amend="" moved=""
   [ -n "$plan" ] && [ -r "$plan" ] || return 1
   rows="${2:-}"; [ -n "$rows" ] || rows="$(units_rows "$plan" 2>/dev/null)" || return 1
-  born="$(_units_born_firsts "$plan")" || return 1
+  born="$(_units_born_facts "$plan")" || return 1
   if bionic_need owed.sh owed_plan_rows && added="$(owed_plan_rows "$plan" 2>/dev/null)"; then kept=1; fi
-  printf '%s\n\034\n%s\n\034\n%s\n\034\n' "$rows" "$born" "$added" | awk -F'\t' -v kept="$kept" "$_PLAN_READ_FENCE$_PLAN_READ_SECTION"'
+  # Cancelled amendments too: each cancels the one before.
+  ! bionic_need line.sh line_record || ! bionic_need reader.sh reader_kinds \
+    || amend="$(reader_kinds "$(line_record "$plan")" approval 'line_kv("via") == "amend" { n = split(line_kv("added"), a, ","); for (i = 1; i <= n; i++) print a[i] }' 2>/dev/null)"
+  ! bionic_need proof.sh _proof_moved_fixed || moved="$(_proof_moved_fixed "$plan" 2>/dev/null)"
+  printf '%s\n\034\n%s\n\034\n%s\n\034\n%s\n\034\n%s\n\034\n' "$rows" "$born" "$added" "$amend" "$moved" \
+    | awk -F'\t' -v kept="$kept" "$_PLAN_READ_FENCE$_PLAN_READ_SECTION"'
     FILENAME == "-" && $0 == "\034" { part++; next }
     FILENAME == "-" && part == 0 { if ($1 != "" && !($1 in seen)) { seen[$1] = 1; ord[++n] = $1 }; next }
-    FILENAME == "-" && part == 1 { if ($1 != "") why[$1] = $2; next }
-    FILENAME == "-" { if (part == 2 && $2 == "added") add[$1] = 1; next }
+    FILENAME == "-" && part == 1 { if ($1 != "") { why[$1] = $2; of[$1] = $3 }; next }
+    FILENAME == "-" { if (part == 2 && $2 == "added" && kept) add[$1] = 1; else if (part == 3 && $1 != "") am[$1] = 1
+      else if (part == 4 && $1 != "") fix[$1] = 1; next }
     { sub(/\r$/, ""); f = fenced($0) }
     !f && /^#+[ \t]/ { h = heading($0); on = (h in seen) && !(h in read); if (on) read[h] = 1; cur = h; next }
     on && !(cur in cause) && index($0, "cause:") == 1 { v = substr($0, 7); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/\t/, " ", v); cause[cur] = v }
-    END { for (i = 1; i <= n; i++) { id = ord[i]
-      a = kept ? (id in add) : (id in why && why[id] != "")
-      c = (why[id] ~ /^regression /) ? why[id] : cause[id]
-      if (a) printf "%s\tadded\t%s\n", id, c; else printf "%s\tplanned\t\n", id } }' - "$plan"
+    END { for (i = 1; i <= n; i++) { id = ord[i]; w = why[id]
+      if (!((id in add) || (id in am) || w != "")) { printf "%s\tplanned\t\t\n", id; continue }
+      k = (w ~ /^review / || (id in fix)) ? "review" : (w ~ /^regression /) ? (of[id] ~ /^(break|landing)@/ ? "break" : "red-run") \
+        : (w != "own" && (id in am)) ? "ruled" : "own"
+      printf "%s\tadded\t%s\t%s\n", id, (w ~ /^regression /) ? w : cause[id], k } }' - "$plan"
+}
+
+# units_growth_said < `units_growth` -> one line of the tasks planned, now and added by class; then `<id> · <cause>`
+# per own task, the cause up to its first ` · `.
+units_growth_said() {
+  awk -F'\t' '
+    NF < 2 { next } { n++ } $2 == "planned" { p++; next } { c[$4]++ }
+    $4 == "own" { v = $3; sub(/ · .*/, "", v); o = o $1 " · " (v == "" ? "no cause recorded" : v) "\n" }
+    END { printf "%d planned, %d now; added: %d for a review finding, %d for a red whole run, %d for a break a merge let through, %d for a design change the person ruled, %d on the orchestrator'"'"'s own call\n%s",
+      p, n, c["review"], c["red-run"], c["break"], c["ruled"], c["own"], o }'
 }
 
 _units_born_firsts() { _units_born_derive _units_born_firsts "${1:-}" _units_born_firsts_made; }

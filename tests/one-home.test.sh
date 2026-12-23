@@ -5,6 +5,8 @@
 # §VERSION: the manifest's version has one reader, lib/roots.sh `plugin_version`.
 # §NO-READER: no program reads the person's typed words from the transcript, and no test plants them.
 # §WHEN-TESTS-RUN: the rule for when a test runs is stated in one source block, which the pages that need it render.
+# §BUILDER-BAR: a build task is handed the checks its work is reviewed against, from the blocks the reviewers' pages render.
+# §CARD-GONE: the card script is gone, and no program or test names it.
 # Every count names the file found, so a count of one is a positive finding of the home.
 
 set -uo pipefail
@@ -41,8 +43,8 @@ expect_eq "(h1) …and keys_read, keys_write and keys_mend each ask keys_state_o
 expect_eq "(h2) the slow-suite sentence is spelled once, in line.sh" "1 payload/scripts/lib/line.sh" "$(oh_where 'at its last landing')"
 expect_eq "(h2) the standing-red sentence is spelled once, in line.sh" "1 payload/scripts/lib/line.sh" \
   "$(oh_where 'its failing lines fail at the accepted head too')"
-expect_eq "(h2) …and the tick, the card and the sitrep say both through line_open_said" "yes yes yes" \
-  "$(oh_calls 'line_open_said ' hooks/poker/tick.sh payload/scripts/card.sh hooks/poker/sitrep.sh)"
+expect_eq "(h2) …and the tick, the release approval and the sitrep say both through line_open_said" "yes yes yes" \
+  "$(oh_calls 'line_open_said ' hooks/poker/tick.sh hooks/poker/plan.sh hooks/poker/sitrep.sh)"
 expect_eq "(h3) the filter of a log's lines by kind is one program, in reader.sh" "1 payload/scripts/lib/reader.sh" "$(oh_where '_READER_KIND_AWK=')"
 expect_eq "(h3) …the log question, the kept fold and the by-kind read use it; line.sh reads through reader_kinds" "3|yes" \
   "$(oh_sites '$_READER_KIND_AWK' | /usr/bin/grep -c '^payload/scripts/lib/reader.sh:')|$(oh_calls 'reader_kinds ' payload/scripts/lib/line.sh)"
@@ -262,7 +264,7 @@ expect_eq "(f8) …which reads the file when named, else the text, through awk w
       proof_facts_read "" "$3"; printf "|"; proof_facts_read "" "$4" /ev=b/; printf "|"
       proof_facts_read "$2.gone" "$3"; printf "rc=%s" "$?"; } | tr "\n" +' _ "$REPO" "$OH_FR" $'text\n' $'run/v1|ev=a\nrun/v1|ev=b\n' 2>/dev/null)"
 expect_eq "(f8) …and each place that chose calls it" "yes yes yes yes yes yes" \
-  "$(oh_calls 'proof_facts_read ' payload/scripts/lib/units.sh payload/scripts/lib/proof.sh hooks/poker/sitrep.sh payload/scripts/card.sh payload/scripts/lib/plan.sh payload/scripts/lib/reader.sh)"
+  "$(oh_calls 'proof_facts_read ' payload/scripts/lib/units.sh payload/scripts/lib/proof.sh hooks/poker/sitrep.sh payload/scripts/lib/plan-read.sh payload/scripts/lib/plan.sh payload/scripts/lib/reader.sh)"
 expect_eq "(f8) …and the scheduler pass asks it with its filter" "yes" \
   "$(sed -n '/^_units_sched_run() {/,/^}/p' "$REPO/$OH_U" | /usr/bin/grep -q "_units_facts_cat '" && echo yes)"
 OH_TIME="$(once_sites "$REPO" clock 2>/dev/null)"
@@ -669,13 +671,13 @@ expect_eq "(s16) each name of the three lists asks, bare, wrapped, by var" y "$(
 oh_fronts() {  # -> each front program's command as _git_argv_skip and cmd_unwrap_head leave it, `<one>=<other>|`
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
     while IFS= read -r l; do
-      n="${l%%	*}"; c="$n"; case "${l#"$n"}" in *host) c="$c h" ;; *time) c="$c 5" ;; *exec) c="$c . -exec" ;; esac; c="$c git push origin main"
+      n="${l%%	*}"; c="$n"; case "${l#"$n"}" in *host) c="$c h" ;; *time) c="$c 5" ;; *exec) c="$c . -exec" ;; *lock) c="$c f" ;; esac; c="$c git push origin main"
       _git_argv_skip "$(git_argv_segments "$c")"; printf "%s=%s|" "${GIT_ARGV_REST//$GIT_ARGV_US/ }" "$(cmd_unwrap_head "$c")"
     done <<< "$GIT_ARGV_FRONT"' _ "$OH_LIB"
 }
 require_helpers oh_fronts
 oh_n="$(oh_fronts)"; oh_c="${oh_n//git push origin main=git push origin main|/}"
-expect_eq "(s19) both readers take each front program off alike: ${oh_c:-all}" "14|" \
+expect_eq "(s19) both readers take each front program off alike: ${oh_c:-all}" "16|" \
   "$(printf '%s' "$oh_n" | /usr/bin/grep -o '=' | /usr/bin/grep -c .)|$oh_c"
 expect_eq "(s19b) …from one list each of front programs, shells and interpreters, in git-argv.sh, which cmd-class.sh reads" \
   "1 payload/scripts/lib/git-argv.sh|yes|1 payload/scripts/lib/git-argv.sh|yes|1 payload/scripts/lib/git-argv.sh|yes|0 " \
@@ -710,6 +712,25 @@ expect_eq "(w3) a sentence planted in a copy of a source is found beside its blo
   "$(wt_homes "$WT_T" "${WT_SENTENCES[0]}" | /usr/bin/grep '^agents-src/' | paste -sd' ' -)"
 expect_eq "(w3) …and a retired label planted in a page is found by its page" "skills/canonical-sdlc/steps/5.md" \
   "$( (cd "$WT_T" && /usr/bin/grep -rlE -- "$WT_OLD" $WT_OLD_PAGES) | paste -sd' ' -)"
+# fails-when: the clause lib/run.sh prints for a batch is reworded or the rule's pages reword their copy, so a page
+# says when the whole run runs in other words than the tool; or a page that needs a part of the rule drops it.
+wt_clause() {  # <setting> -> the code's clause for it, in a project with no command of its own
+  bash -c '. "$1/loader.sh" && bionic_need run.sh plan_regression_clause && plan_regression_clause "$2" "$3"' _ "$REPO/payload/scripts/lib" "$1" "$SANDBOX"
+}
+wt_lacks() {  # <root> <words> <page>... -> the pages that do not hold the words
+  local r="$1" w="$2" p; shift 2
+  for p in "$@"; do /usr/bin/grep -qF -- "$w" "$r/$p" || printf '%s ' "$p"; done
+}
+WT_STEP0="skills/canonical-sdlc/steps/0.md"
+expect_eq "(w4) the rule's pages hold the code's clause for a batch: $(wt_clause '<N>')" "" \
+  "$(wt_c="$(wt_clause '<N>')"; wt_lacks "$REPO" "${wt_c:-no clause read}" $WT_PAGES)"
+expect_eq "(w5) the configuration page names the three forms and the batch used when none is given" "|" \
+  "$(wt_lacks "$REPO" 'regression: <no|end|merges>' "$WT_STEP0")|$(wt_lacks "$REPO" "$(. "$REPO/payload/scripts/lib/run.sh"; printf '%s merges when none is given' "$PLAN_REGRESSION_BATCH")" "$WT_STEP0")"
+expect_eq "(w6) the rule's pages say no agent is started while one is due or running, and that one told so waits" "|" \
+  "$(wt_lacks "$REPO" 'No agent is started while a whole run is due or running' $WT_PAGES)|$(wt_lacks "$REPO" 'looks for no other way to start' $WT_PAGES)"
+sed 's/quiet machine/idle machine/g' "$REPO/payload/context/survival.md" > "$WT_T/payload/context/survival.md"
+expect_eq "(w7) a page reworded away from the code's clause is named, its neighbour not" "payload/context/survival.md " \
+  "$(cp "$REPO/skills/canonical-sdlc/dispatch.md" "$WT_T/skills/canonical-sdlc/"; wt_lacks "$WT_T" "$(wt_clause '<N>')" $WT_PAGES)"
 
 section "§FORM-ONCE: each reviewer's page names the record check and states no rule of form (AC-18.2)"
 # fails-when: a reviewer's role file, its checks or the severity scale lists a line the record check holds (the range,
@@ -739,5 +760,80 @@ expect_eq "(f3) a planted line in a copy is found by its file, and alone" \
   "agents/critic.md:$(/usr/bin/grep -c '' "$OH_FT/agents/critic.md")|payload/context/checks-structure.md:$(/usr/bin/grep -c '' "$OH_FT/payload/context/checks-structure.md")" \
   "$(oh_form_sites "$OH_FT" | LC_ALL=C sort | paste -sd'|' -)"
 expect_eq "(f3) …and a page that lost the check's name is named" "agents/auditor.md" "$(oh_form_names "$OH_FT")"
+
+section "§BUILDER-BAR: a build task is handed the checks its work is reviewed against, from the blocks the reviewers' pages render"
+# fails-when: a sentence of a check is spelled in a source other than its block, the builders' page lacks a check or
+# carries a reviewer's procedure, a reviewer's page loses its checks or its procedure, a builder's start is not pushed the
+# page or another role's is, or the search misses a planted copy.
+BB_Q=(adversarial structure evidence)
+BB_CHECK=("Try to falsify the claim that this is ready to merge" "Is the change built from what already exists, and shaped well?" "Walk three levels, top-down")
+BB_PROC=("read only how the pieces interact, not each piece again" "read only what the pieces duplicate between them" '`| AC | verdict |`')
+BB_PAGE="payload/context/checks-build.md"
+bb_homes() {  # <root> <sentence> -> the sources and pages naming it, one a line
+  ( cd "$1" && /usr/bin/grep -rlF -- "$2" agents-src skills agents payload/context ) | LC_ALL=C sort
+}
+BB_LINES="$(/usr/bin/grep -c . "$REPO/$BB_PAGE" 2>/dev/null)"
+expect_true "(b0) the builders' page is read: ${BB_LINES:-0} lines" test "${BB_LINES:-0}" -ge 20
+for bb_i in 0 1 2; do
+  bb_q="${BB_Q[$bb_i]}"
+  expect_eq "(b1) the $bb_q check is spelled in its block alone among the sources" "agents-src/blocks/checks-$bb_q.md" \
+    "$(bb_homes "$REPO" "${BB_CHECK[$bb_i]}" | /usr/bin/grep '^agents-src/')"
+  expect_eq "(b1) …and rendered into its reviewer's page and the builders' page, and no other" "$(printf '%s\n' "payload/context/checks-$bb_q.md" "$BB_PAGE" | LC_ALL=C sort | paste -sd' ' -)" \
+    "$(bb_homes "$REPO" "${BB_CHECK[$bb_i]}" | /usr/bin/grep -v '^agents-src/' | paste -sd' ' -)"
+  expect_eq "(b2) the $bb_q procedure is spelled in its block alone among the sources" "agents-src/blocks/procedure-$bb_q.md" \
+    "$(bb_homes "$REPO" "${BB_PROC[$bb_i]}" | /usr/bin/grep '^agents-src/')"
+  expect_eq "(b2) …and rendered into its reviewer's page alone, never the builders'" "payload/context/checks-$bb_q.md" \
+    "$(bb_homes "$REPO" "${BB_PROC[$bb_i]}" | /usr/bin/grep -v '^agents-src/' | paste -sd' ' -)"
+done
+BB_SID="6c85684c-9588-45a0-bd26-e8c46956c94f"; BB_REPO="$SANDBOX/build/repo"
+mkdir -p "$BB_REPO/.bionic/tmp" && git -C "$BB_REPO" init -q 2>/dev/null
+: > "$BB_REPO/.bionic/tmp/engaged-$BB_SID.state"; printf '# roster\n' > "$BB_REPO/.bionic/tmp/roster-$BB_SID.state"
+bb_start() {  # <agent_type> -> the additionalContext the build registration pushes a start of that type
+  jq -n --arg s "$BB_SID" --arg c "$BB_REPO" --arg t "$1" --arg a "a-build-$1" \
+    '{session_id:$s, transcript_path:"/irrelevant.jsonl", cwd:$c, agent_id:$a, agent_type:$t, hook_event_name:"SubagentStart"}' \
+    | ( cd "$BB_REPO" && env CLAUDE_CODE_SESSION_ID="$BB_SID" CLAUDE_PROJECT_DIR= bash "$BIONIC_HOOKS_DIR/execution-recorder.sh" build 2>/dev/null ) \
+    | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null
+}
+BB_IMPL="$(bb_start bionic:implementor)"; BB_SENIOR="$(bb_start bionic:senior-implementor)"
+bb_has() {  # <pushed text> -> `yes` when it holds the three checks and none of the procedures
+  local i out=yes
+  for i in 0 1 2; do
+    case "$1" in *"${BB_CHECK[$i]}"*) : ;; *) out=no ;; esac
+    case "$1" in *"${BB_PROC[$i]}"*) out=no ;; esac
+  done
+  printf '%s' "$out"
+}
+expect_eq "(b3) a bionic:implementor start is pushed the three checks and no procedure…" "yes" "$(bb_has "$BB_IMPL")"
+expect_eq "(b3) …and so is a bionic:senior-implementor's" "yes" "$(bb_has "$BB_SENIOR")"
+expect_eq "(b3) …and no reviewer's, researcher's or runner's start is pushed anything" "||" \
+  "$(bb_start bionic:critic)|$(bb_start bionic:researcher)|$(bb_start bionic:test-runner)"
+expect_eq "(b3) …and hooks.json registers that start once, beside the questions'" "1|1" \
+  "$(jq -r '[.hooks.SubagentStart[].hooks[].command | select(endswith("/execution-recorder.sh build"))] | length' "$BIONIC_HOOKS_DIR/hooks.json")|$(jq -r '[.hooks.SubagentStart[].hooks[].command | select(endswith("/execution-recorder.sh structure"))] | length' "$BIONIC_HOOKS_DIR/hooks.json")"
+BB_O="$SANDBOX/over"; mkdir -p "$BB_O/payload"; cp -R "$REPO/hooks" "$BB_O/hooks" && cp -R "$REPO/payload/scripts" "$REPO/payload/context" "$BB_O/payload/"
+head -c 9600 /dev/zero | tr '\0' 'x' >> "$BB_O/payload/context/checks-build.md"
+BB_OVER="$(jq -n --arg s "$BB_SID" --arg c "$BB_REPO" '{session_id:$s, transcript_path:"/irrelevant.jsonl", cwd:$c, agent_id:"a-build-over", agent_type:"bionic:implementor", hook_event_name:"SubagentStart"}' \
+  | ( cd "$BB_REPO" && env CLAUDE_CODE_SESSION_ID="$BB_SID" CLAUDE_PROJECT_DIR= bash "$BB_O/hooks/execution-recorder.sh" build 2>/dev/null ) \
+  | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null)"
+expect_eq "(b3b) a page over the push limit is pushed as one line naming it, never cut" "1|0" \
+  "$(printf '%s\n' "$BB_OVER" | /usr/bin/grep -c "^Read this file before anything else: .*/payload/context/checks-build.md$")|$(printf '%s' "$BB_OVER" | /usr/bin/grep -c 'xxxx')"
+BB_T="$SANDBOX/buildbar"; mkdir -p "$BB_T/payload"; cp -R "$REPO/agents-src" "$REPO/skills" "$REPO/agents" "$BB_T/" 2>/dev/null; cp -R "$REPO/payload/context" "$BB_T/payload/"
+printf '\n%s\n' "${BB_CHECK[1]}, and a copy of it." >> "$BB_T/agents-src/templates/implementor.md.tmpl"
+sed 's/Walk three levels/Walk two levels/' "$BB_T/$BB_PAGE" > "$BB_T/page.new" 2>/dev/null && mv "$BB_T/page.new" "$BB_T/$BB_PAGE"
+expect_eq "(b4) a check planted in a copy of a source is found beside its block" "agents-src/blocks/checks-structure.md agents-src/templates/implementor.md.tmpl" \
+  "$(bb_homes "$BB_T" "${BB_CHECK[1]}" | /usr/bin/grep '^agents-src/' | paste -sd' ' -)"
+expect_eq "(b4) …and a word changed in the builders' page leaves it out of that page's homes" "payload/context/checks-evidence.md" \
+  "$(bb_homes "$BB_T" "${BB_CHECK[2]}" | /usr/bin/grep -v '^agents-src/' | paste -sd' ' -)"
+
+section "§CARD-GONE: the card script is gone, and no line of code in the program or the tests names it"
+# fails-when: the script that drew the cards is in the tree, or a program or test still runs or loads it.
+CG_NAME="$(printf 'card.%s' sh)"
+cg_names() {  # <root> <path>... -> each file whose code names the script, comments aside
+  ( cd "$1" && shift && /usr/bin/grep -rnF --include='*.sh' -- "/$CG_NAME" "$@" 2>/dev/null ) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1 | LC_ALL=C sort -u
+}
+CG_T="$SANDBOX/card-gone"; mkdir -p "$CG_T/tests"
+printf 'bash "$S/payload/scripts/%s" release\n' "$CG_NAME" > "$CG_T/tests/x.test.sh"; printf '# %s\n' "/$CG_NAME" > "$CG_T/tests/y.test.sh"
+expect_eq "(cg1) a planted test that runs the script is named, one whose comment names it is not" "tests/x.test.sh" "$(cg_names "$CG_T" tests)"
+expect_eq "(cg2) no file of the tree is the script, and no code names it but the size check, which restores it from the tag" "|tests/release-check.test.sh" \
+  "$(cd "$REPO" && find hooks payload tests -name "$CG_NAME")|$(cg_names "$REPO" hooks payload tests)"
 
 finish

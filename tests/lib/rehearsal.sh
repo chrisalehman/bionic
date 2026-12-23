@@ -1,6 +1,6 @@
 # tests/lib/rehearsal.sh — the rehearsal: a small run played forward in a sandbox through the commands a real run uses,
-# from the skill's invocation and the configuration card of a project with no plan, until it holds one of the states the
-# sitrep card is read in, or the Verify gate of a single-rigor run.
+# from the skill's invocation and the configuration put of a project with no plan, until it holds one of the states
+# below, or the Verify gate of a single-rigor run.
 #     . "$(dirname "$0")/lib/resolve-roots.sh"      # first, so BIONIC_SCRIPTS_DIR names the tree under test
 #     . "$(dirname "$0")/lib/rehearsal.sh"          # sources tests/lib/door.sh, and with it tests/lib/world.sh
 #     w="$(world_get rh-<state> rh_world <state>)"   # a suite's copy of <state> at $w/<state>; its plan's path in $w/<state>/plan
@@ -11,17 +11,17 @@
 # rehearsal: its line and output go to stderr, rc 1, nothing on stdout; an unknown state is rc 2. After each command the
 # run's log is kept as <dir>/logs/<n>.log and the plan's checksum before and after is a line `<label>|<before>|<after>`
 # of <dir>/plan-sums. Each rehearsed ready waits for its check's own end.
-# Every state starts at version 15 (_rh_fresh): Step 4 entered after Steps 0 to 3 through their cards. The states:
+# Every state starts at version 15 (_rh_fresh): Step 4 entered after Steps 0 to 3 through their puts. The states:
 #   delivered        the failed-review run carried through release (the bare remote and
 #                    the stand-in gh), the merge and close-out to delivered: (rehearse prints the archived plan's path)
 #   failed-review    the release-waiting run, Step 8, a failing structure review, the branch merged, close-out refused
-#   release-waiting  the release order carried through Steps 5 to 7 to the release approval card
+#   release-waiting  the release order carried through Steps 5 to 7 to the release approval
 #   stop-rule        the build landed; a stop-rule decision put: the register holds its decide: ask
 #   clean            the build landed and the release row launched: the register holds no open ask
 #   single-verify    the run at rigor: single carried to the Verify gate
 # The first three hold the close row and declare the real release check; each goes on from the one below it.
 # The sandbox is tests/lib/door.sh's `door_project`; each command runs from its root through `door_run`, and the plugin's
-# scripts, context files and skills are the sandbox's own copies. Each `# by hand:` line names its kind first, one of
+# scripts, context files, skills and agents are the sandbox's own copies. Each `# by hand:` line names its kind first, one of
 # RH_HAND_KINDS: prose (the person's words), record (an agent's), code, typed (the transcript's typed words and
 # ListAgents answer), launch (a roster row through the production writer), plan (the orchestrator's edit of ## Tasks).
 # A register, ledger line, proof, step, approval, brief or landing record is never written here: each comes from its command.
@@ -203,8 +203,9 @@ _rh_review() {
 _rh_rigor() { awk '/^---$/ { n++; next } n == 1 && /^rigor:/ { sub(/^rigor:[[:space:]]*/, ""); print; exit }' "$RH_PLAN"; }
 
 # _rh_proven <label> -> the follower's result at the working head, read through the sandbox's own follow.sh until it is
-# written, and 0 when it is green; RH_PROVEN_LOG its log. The landing starts the follower; with none alive and no result,
-# the wait starts it as the tick does, so a run the gate cut short is followed again. The deadline names the follower's
+# written, and 0 when it is green; RH_PROVEN_LOG its log. With none alive and no result the wait asks for the run as
+# the tick does: at regression: 1 each landing makes a whole run due, no task is ready until it has a result, and it
+# starts once the landed row's agent is closed. The deadline names the follower's
 # state when no result came.
 _rh_proven() {
   _rh_do "$1" bash -c '. "$1/loader.sh" && bionic_need follow.sh follow_result || exit 2
@@ -223,7 +224,7 @@ _rh_proven() {
 
 # rh_prove <plan> [<head>] -> <head> (the working head when none) proven green, as the follower records its green: the
 # whole run's log, its run line, the regression proof citing that log and the `follow` event. For a world whose branch
-# carries no suite, where no follower can prove the version and publish, the release approval and the release card
+# carries no suite, where no follower can prove the version and publish, the release approval and its page
 # refuse it; the rehearsal, whose branch carries one, waits on its own follower instead (`_rh_proven`).
 rh_prove() {
   bash -c '. "$1/loader.sh" && bionic_need line.sh line_event && bionic_need proof.sh proof_event && bionic_need roots.sh docs_root || exit 1
@@ -260,7 +261,7 @@ _rh_verify() {
 
 _rh_reg_row() { _rh_row "add the regression row" '| T3 | 5 | test | the regression. The whole suite runs once. | — | 10 | REQ-1 | .bionic/docs/record/wave-x/T3.md | — |' T3; }
 
-_rh_release_card() {
+_rh_release_waiting() {
   local h1 qs t2
   _rh_cell "the release row moves to step 7" T2 step=7 || return 1
   _rh_reg_row || return 1
@@ -287,7 +288,7 @@ _rh_release_card() {
   _rh_land T2 || return 1
   door_readers "$RH_ROOT" "$(_rh_head)" || return 1; _rh_hand record "the release's five readers green at its head, as its ready over them records them"
   _rh_poker "the release check at the release head" release-check || return 1
-  _rh_poker "the release approval card" release-approval "$RH_PLAN"
+  _rh_poker "the release approval" release-approval "$RH_PLAN"
 }
 
 _rh_note() { shift; _rh_run "the release note's numbers" "$@"; }
@@ -467,15 +468,16 @@ GH
 }
 
 _rh_replay() {
-  local dir="$1" t f h
+  local dir="$1" t f h b
   printf '# replay: from failed-review, through the verbs to delivered:\n' >> "$RH_LOG"
   _rh_stopped w-structure-whole-2 || return 1
   _rh_review w-adversarial-whole-2 adversarial whole "$RH_BASE" "$(_rh_head)" fail || return 1
   _rh_stopped w-adversarial-whole-2 || return 1
-  _rh_addrow '| T5 | 4 | build | Answer the structure finding. A caller reaches the library change. The caller and the library agree again. · born: review | — | 10 | REQ-1 | payload/scripts/lib/english.sh, tests/rehearsal-row.test.sh | — |' T5 'no caller reaches the library change · removed by: a caller' \
+  _rh_addrow '| T5 | 4 | build | Answer the finding of both failed reviews. A caller reaches the library change. The caller and the library agree again. · born: review | — | 10 | REQ-1 | payload/scripts/lib/english.sh, tests/rehearsal-row.test.sh | — |' T5 'no caller reaches the library change · removed by: a caller' \
     && _rh_cell "the release row waits on the fix" T2 deps=T5 && _rh_cell "the integrate row waits on the fix" T4 deps=T5 \
     && { [ "${DOOR_LIVE_ROW:-}" != 1 ] || _rh_cell "the close row waits on the fix" T9 deps=T5; } \
-    && _rh_poker "the fix row born of the finding" task-add T5 --born record/wave-x/w-structure-whole-2.md#1 || return 1
+    && _rh_poker "the fix row born of the finding" task-add T5 --born 'record/wave-x/w-structure-whole-2.md#1,record/wave-x/w-adversarial-whole-2.md#1' || return 1
+  b="$(_rh_head)"
   _rh_brief w-T5 T5 || return 1
   _rh_do "the fix row's tree" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" create "$(_rh_head)" wt/T5 --for w-T5 || return 1
   _rh_launch w-T5 T5 || return 1
@@ -484,13 +486,20 @@ _rh_replay() {
     && _rh_commit "$t" "a caller reaches the library change" \
     || { echo "rehearse $RH_STATE: the fix's commit in .worktrees/T5 failed" >&2; return 1; }
   _rh_hand code "T5's suite, a caller of the library change, committed in .worktrees/T5"
-  RH_CWD="$t" _rh_ready "the fix row says ready" || return 1
-  printf '# T5: the fix\n\nThe suite calls rehearsal_landed, so the library change has a caller.\n' > "$RH_REC/T5.md" || return 1
+  # A landing reads the record of a review finding's fix for its class and its planted case, so it is written before ready.
+  printf '# T5: the fix\n\nThe suite calls rehearsal_landed, so the library change has a caller.\n\nclass: %s\nplanted: %s\n' \
+    'a library function no caller reaches, listed by searching payload and tests for each function added' \
+    'the library without the function, its caller kept — tests/rehearsal-row.test.sh' > "$RH_REC/T5.md" || return 1
   _rh_hand record "T5's report record/wave-x/T5.md"
+  RH_CWD="$t" _rh_ready "the fix row says ready" || return 1
   _rh_stopped w-T5 || return 1
+  _rh_proven "the fix is proven" || return 1
   _rh_poker "the release check at the fix's head" release-check || return 1
-  _rh_review w-evidence-whole-2 evidence whole "$RH_BASE" "$(_rh_head)" pass && _rh_stopped w-evidence-whole-2 || return 1
-  _rh_poker "the release approval card at the fix's head" release-approval "$RH_PLAN" || return 1
+  _rh_review w-evidence-whole-2 evidence whole "$RH_BASE" "$(_rh_head)" pass \
+    && _rh_review w-structure-fix structure piece "$b" "$(_rh_head)" pass \
+    && _rh_review w-adversarial-fix adversarial piece "$b" "$(_rh_head)" pass \
+    && _rh_stopped w-evidence-whole-2 w-structure-fix w-adversarial-fix || return 1
+  _rh_poker "the release approval at the fix's head" release-approval "$RH_PLAN" || return 1
   _rh_poker "the integrate row reads the pull request's facts" pr-facts || return 1
   printf '# A caller reaches the library change\n\n## Summary\n\nThe release answers the structure finding its review failed: a caller reaches the library change.\n\n## What changed\n\n- tests/rehearsal-row.test.sh calls rehearsal_landed in payload/scripts/lib/english.sh.\n\n## Upgrade notes\n\nNone.\n' \
     > "$RH_REC/pr-summary.md" || return 1
@@ -511,11 +520,11 @@ _rh_replay() {
   RH_PLAN="$f"
 }
 
-_rh_card() { _rh_do "the Step ${1#step} card" bash "$RH_PLUGIN/scripts/card.sh" "$1" "$2"; }
+_rh_put() { _rh_poker "put $1 for approval" put "$1"; }
 _rh_approve() { _rh_poker "approve $1" approve "$1"; }
 
 # rh_play <plan's page> <requirements> <spec> <plan's rows> -> RH_PLAN's run from the skill's invocation to Step 4, each
-# step ending on its card, approval and advance; the specs beside the plan's epic.
+# step ending on its put, approval and advance; the specs beside the plan's epic.
 rh_play() {
   local e="${RH_PLAN%/*}" w="${RH_PLAN##*/}" s d
   w="${w%.plan.md}"; s="${e%/plans/*}/specs/${e##*/}"; d="${s#"$RH_ROOT"/.bionic/docs/}/$w"
@@ -526,15 +535,15 @@ rh_play() {
   _rh_sealed
   _rh_hand prose "the plan's page at Step 0, ${RH_PLAN#"$RH_ROOT"/}"
   _rh_poker "the plan binds the session" bind "$RH_PLAN" || return 1
-  _rh_card step0 "$RH_PLAN" && _rh_approve step0 && _rh_poker "enter Step 1" current 1 || return 1
+  _rh_put step0 && _rh_approve step0 && _rh_poker "enter Step 1" current 1 || return 1
   printf '%s' "$2" > "$s/$w.requirements.md" && _rh_hand prose "the requirements, $d.requirements.md" || return 1
-  _rh_card step1 "$s/$w.requirements.md" && _rh_approve step1 && _rh_poker "enter Step 2" current 2 || return 1
+  _rh_put step1 && _rh_approve step1 && _rh_poker "enter Step 2" current 2 || return 1
   printf '%s' "$3" > "$s/$w.spec.md" && _rh_hand prose "the spec, $d.spec.md" || return 1
-  _rh_card step2 "$s/$w.spec.md" && _rh_approve step2 && _rh_poker "enter Step 3" current 3 || return 1
+  _rh_put step2 && _rh_approve step2 && _rh_poker "enter Step 3" current 3 || return 1
   printf '%s' "$4" >> "$RH_PLAN" || return 1
   _rh_sealed
   _rh_hand prose "the plan's Step-3 prose: its rows and its Eval design"
-  _rh_card step3 "$RH_PLAN" && _rh_approve plan && _rh_poker "enter Step 4" current 4
+  _rh_put plan && _rh_approve plan && _rh_poker "enter Step 4" current 4
 }
 
 # _rh_fresh <rigor> -> the rehearsal's pages, played.
@@ -572,6 +581,7 @@ goals: $RH_GOALS
 base-sha: $RH_BASE
 release: $DOOR_VERSION
 rigor: $1
+regression: 1
 fix-forecast: 3
 scale: wave
 adrs: none: the run decides nothing durable
@@ -680,9 +690,9 @@ _rh_stage() {
     single-verify) _rh_cell "the release row moves to step 7" T2 step=7 && _rh_reg_row && _rh_verify ;;
     stop-rule)
       _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' --options 2 ;;
-    release-waiting) _rh_release_card ;;
+    release-waiting) _rh_release_waiting ;;
     failed-review)
-      _rh_released "the release approved at the card's head" && _rh_poker "enter Step 8" current 8 \
+      _rh_released "the release approved at its head" && _rh_poker "enter Step 8" current 8 \
         && _rh_review w-structure-whole-2 structure whole "$RH_BASE" "$(_rh_head)" fail \
         && _rh_do "merge the working branch into main" git -C "$RH_ROOT" fetch --quiet . "$DOOR_BRANCH:main" \
         && _rh_refused "close-out, refused on the failing review" env HOME="$RH_DIR/home" BIONIC_CLAUDE_HOME="$RH_DIR/home/.claude" \
@@ -750,10 +760,10 @@ rehearse() {
   RH_ROOT="${built% *}"; RH_PLUGIN="$RH_ROOT/payload"; RH_BASE="${built##* }"
   RH_PLAN="$RH_ROOT/$DOOR_PLAN_REL"
   RH_REC="$RH_ROOT/.bionic/docs/record/wave-x"
-  # The plugin's context files and skills go beside its scripts, excluded from the sandbox's git so they never enter the range.
-  cp -R "$BIONIC_SCRIPTS_DIR/payload/context" "$RH_ROOT/payload/context" && cp -R "$BIONIC_SCRIPTS_DIR/skills" "$RH_ROOT/skills" \
-    && printf 'payload/context/\nskills/\n' >> "$RH_ROOT/.git/info/exclude" \
-    || { echo "rehearse $state: the plugin's context files and skills could not be laid beside its scripts" >&2; return 1; }
+  # The plugin's context files, skills and agents go beside its scripts, excluded from the sandbox's git so they never enter the range.
+  cp -R "$BIONIC_SCRIPTS_DIR/payload/context" "$RH_ROOT/payload/context" && cp -R "$BIONIC_SCRIPTS_DIR/skills" "$BIONIC_SCRIPTS_DIR/agents" "$RH_ROOT/" \
+    && printf 'payload/context/\nskills/\nagents/\n' >> "$RH_ROOT/.git/info/exclude" \
+    || { echo "rehearse $state: the plugin's context files, skills and agents could not be laid beside its scripts" >&2; return 1; }
   # A project's config is its person's words. The close and the states it follows are judged by the real release
   # check; the other states declare the name scan alone.
   if [ "$DOOR_LIVE_ROW" = 1 ]; then

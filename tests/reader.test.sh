@@ -407,10 +407,10 @@ words() {
   printf 'sums %s\n' "$(pr_lib plan-read.sh plan_read_criterion_sums "$p" test | tr '\t\n' ':;')"
   printf 'close %s\n' "$(words_wall "$p" matrix_close_rows "$p" | paste -sd' ' -)"
 }
-words_card() {
+words_card() {  # <dir> -> the Step 2 parse's test rows of its spec, then rc=
   local o rc
-  o="$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" step2 "$1/wave-98-words.spec.md" 2>&1)"; rc=$?
-  printf '%s\nrc=%s\n' "$(printf '%s\n' "$o" | /usr/bin/grep -v 'wave-98-words.spec.md')" "$rc"
+  o="$(bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_read_doc step2 "$2" && printf "%s\n" "${PLAN_DOC_EROW[@]}"' _ "${READER%/*}/lib" "$1/wave-98-words.spec.md" 2>&1)"; rc=$?
+  printf '%s\nrc=%s\n' "$o" "$rc"
 }
 words_plan words-new 'Test design' 'Test type' Test
 words_plan words-old 'Eval design' 'Eval type' Eval
@@ -419,7 +419,7 @@ WORDS_NEW="$(words words-new)"; WORDS_OLD="$(words words-old)"
 word() { printf '%s\n' "$2" | sed -n "s/^$1 //p" | paste -sd'|' -; }
 
 section "NEW-WORDS"
-# fails-when: a Test design plan reads as no criteria, an empty type, no rows for a wall, or a refused Step 2 card.
+# fails-when: a Test design plan reads as no criteria, an empty type, no rows for a wall, or a refused Step 2 parse.
 expect_eq "NW-1 a criterion under Test design is its row, its type and its test under the keys test-type and test" \
   "requirement=REQ-1 approach=a suite criterion=AC-1.1 test-type=unit test=\`tests/x.test.sh §ONE\` fails-when=it reds task=T1" \
   "$(W=words-new flat criterion AC-1.1)"
@@ -430,16 +430,16 @@ expect_eq "NW-4 the stale check sums each criterion and reads its Test cell" \
   "$(word sums "$WORDS_NEW" | sed -E 's/:[0-9]+:/:#:/g')"
 expect_eq "NW-5 the close's row is the criterion owed at 9 whose Test is its measure" "AC-1.2" "$(word close "$WORDS_NEW")"
 WC_NEW="$(words_card "$WS/new")"
-expect_eq "NW-6 the Step 2 card draws a spec headed Test design, its two criteria counted" "rc=0|1" \
-  "$(printf '%s\n' "$WC_NEW" | tail -1)|$(printf '%s\n' "$WC_NEW" | awk '$1 == "REQ-1" && $(NF - 1) == 1 && $(NF - 3) == 1 { n++ } END { print n + 0 }')"
+expect_eq "NW-6 the Step 2 parse reads a spec headed Test design, its two criteria counted, one unit and one live" "rc=0|1" \
+  "$(printf '%s\n' "$WC_NEW" | tail -1)|$(printf '%s\n' "$WC_NEW" | awk -F'\t' '$1 == "REQ-1" && $3 == "0/2" && $5 == 1 && $7 == 1 { n++ } END { print n + 0 }')"
 
 section "OLD-WORDS"
-# fails-when: the same plan under the old heading answers otherwise, gives a wall no rows, or the card refuses it.
+# fails-when: the same plan under the old heading answers otherwise, gives a wall no rows, or the parse refuses it.
 expect_eq "OW-1 the old plan's criterion reads its type and its test under the same keys" "test-type=unit|test=\`tests/x.test.sh §ONE\`" \
   "$(W=words-old ask criterion AC-1.1 | /usr/bin/grep -e '^test-type=' -e '^test=' | paste -sd'|' -)"
 expect_eq "OW-2 each reader answers the old plan as it answers the new: the reader, its tiers, the fails-when wall, the sums, the close's row" \
   "$WORDS_NEW" "$WORDS_OLD"
-expect_eq "OW-3 the Step 2 card draws the old spec as it draws the new" "$WC_NEW" "$(words_card "$WS/old")"
+expect_eq "OW-3 the Step 2 parse reads the old spec as it reads the new" "$WC_NEW" "$(words_card "$WS/old")"
 expect_eq "OW-4 the old row sums as it did before the new words, so a sum a dispatch recorded still holds its cites" \
   "AC-1.1:3503496114:" "$(word sums "$WORDS_OLD" | cut -d';' -f1 | cut -d: -f1-2):"
 
@@ -528,16 +528,16 @@ expect_eq "TC-6 AC-11.1 the commit check's fails-when wall names the first crite
   "$(fw_first "$TP")"
 expect_eq "TC-7 AC-11.1 the close's rows are both criteria of a shared cell owed at 9 on the close measure" "AC-2.1 AC-2.2" \
   "$(words_wall "$TP" matrix_close_rows "$TP" | paste -sd' ' -)"
-# The card refuses a criterion with no Fails when, so it draws the plan with the close's cell filled.
+# The put refuses a criterion with no Fails when, so its facts are read with the close's cell filled.
 TCC="$D/plans/epic-x/twocard.plan.md"; sed -e 's/| — | 9 |$/| the report is wrong | 9 |/' "$TP" > "$TCC"; mkdir -p "$(dirname "$(rl twocard)")"; cp "$(rl two)" "$(rl twocard)"
-TC_CARD="$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" step3 "$TCC" 2>&1)"; TC_RC=$?
-expect_eq "TC-8 AC-11.1 the plan's card draws and counts four criteria in two rows" "0|4 matrix rows" \
-  "$TC_RC|$(printf '%s\n' "$TC_CARD" | /usr/bin/grep -o '[0-9]* matrix rows')"
-# A run past its design card whose cell carries words beside its id reads that cell whole, as one name, comma and all:
-# only the card refuses such a cell, and a run already past it neither loses the row nor stops.
+TC_CARD="$(bash "$READER" "$TCC" facts step3 2>&1)"; TC_RC=$?
+expect_eq "TC-8 AC-11.1 the plan's facts count four criteria in two rows" "0|matrix rows: 4" \
+  "$TC_RC|$(printf '%s\n' "$TC_CARD" | /usr/bin/grep '^matrix rows: ')"
+# A run past its design whose cell carries words beside its id reads that cell whole, as one name, comma and all:
+# only the Step 2 put refuses such a cell, and a run already past it neither loses the row nor stops.
 sed -e 's/| AC-1.1, AC-1.2 |/| AC-1.1 the first, read whole |/' "$TP" > "$D/plans/epic-x/label.plan.md"; : > "$(rl label)"
 TL="$D/plans/epic-x/label.plan.md"
-expect_eq "TC-9 a labelled cell past the card is still one criterion under its whole text, beside the shared cell split" \
+expect_eq "TC-9 a labelled cell past the design is still one criterion under its whole text, beside the shared cell split" \
   "AC-1.1 the first, read whole|AC-2.1|AC-2.2|AC-1.1 the first, read whole	T1" \
   "$(pr_lib reader.sh reader_cells "$TL" | cut -d$'\037' -f1 | paste -sd'|' -)|$(pr_lib reader.sh plan_read_criterion_task "$TL" | head -1)"
 expect_eq "TC-10 …its row answers under that whole text, and the stale check's sums leave it out as before, keeping the split pair" \
@@ -581,6 +581,13 @@ expect_eq "the proof appended at 15 is stamped with its instant" 1 "$(grep -c '^
 fwd() { every "$@" | tr ';' '\n' | awk -F, '$1 == "AC-7.1" || $1 == "AC-7.4" { printf "%s=%s:%s ", $1, $3, $6 }'; }
 expect_eq "at 15 a criterion takes the verdict the act carried on its proof, at any head; one named on a proof appended at 15 is the review's at the head" \
   "AC-7.1=proof:CONFIRMED AC-7.4=proof:REFUTED |AC-7.1=proof:CONFIRMED AC-7.4=proof: " "$(fwd "$G")|$(fwd)"
+W=flg; plan flg <<EOF
+run/v1|ev=proof|kind=review|question=evidence|head=$H|result=pass|evidence=record/flg/a.md|at=2026-11-01T00:00:01Z
+run/v1|ev=proof|kind=review|question=evidence|head=$G|result=flag|evidence=record/flg/b.md|at=2026-11-01T00:00:02Z
+EOF
+cp "$D/plans/epic-x/new.plan.md" "$D/plans/epic-x/flg.plan.md"
+expect_eq "an evidence review with no verdict line lends its result to every criterion, a pass CONFIRMED; a flag names none it holds back, so it lends no word, and as the newer it answers" \
+  "CONFIRMED||" "$(every "$H" | cut -d, -f6)|$(every "$G" | cut -d, -f6)|$(every "$H $G" | cut -d, -f6)"
 W=new; ask cell AC-9.9; expect_status "a criterion the plan lacks has no cell" 1 "$?"
 ask cell; expect_status "cell with no criterion is refused" 2 "$?"
 
@@ -777,14 +784,15 @@ RF_DIR="$RF/.bionic/docs/record/wave-01-fixture"; RFL="$(run_log "$PF")"; printf
 ( cd "$RF" && git worktree add -q -b wave/01-fixture "$RF/.worktrees/01-fixture" "$RF_B" ) >/dev/null 2>&1; new_roster "$RF"
 printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-aud agent_id=a-w-aud subagent_type=bionic:auditor \
   files=.bionic/docs/record/wave-01-fixture/ev-fail.md,.bionic/docs/record/wave-01-fixture/ev-pass.md,.bionic/docs/record/wave-01-fixture/ev-flag.md)" >> "$(roster_of "$RF")"
-rec() { printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: %s\nscope: piece\n\nwhat the reader found\n' "${RF_B:0:10}" "$2" "$3" > "$RF_DIR/$1"; }
+rec() { printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: %s\nscope: piece\n\nwhat the reader found\n' "${4:-${RF_B:0:10}}" "$2" "$3" > "$RF_DIR/$1"; }
 rec ev-fail.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C1)" fail
 RF_SUM="$(cksum < "$PF")"
 poke "$RF" proof-add review record/wave-01-fixture/ev-fail.md --question evidence --reader w-aud
 expect_eq "a registered proof leaves the plan byte for byte as it was and adds one proof event to the run's log" "$RF_SUM|1" \
   "$(cksum < "$PF")|$(/usr/bin/grep -c '^run/v1|ev=proof|kind=review|head=[0-9a-f]*|evidence=record/wave-01-fixture/ev-fail.md|question=evidence|' "$RFL")"
 expect_eq "a failing reading registered (exit 0) opens its waiver on the run's list at once" "0|waive:evidence" "$RC|$(reg "$RF" "$PF")"
-rec ev-pass.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C2)" pass
+# A second reading from the failed one's head reads the fixes alone, so the flag reading below is the second full read.
+RF_C1="$(git -C "$RF/.worktrees/01-fixture" rev-parse HEAD)"; rec ev-pass.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C2)" pass "$RF_C1"
 poke "$RF" proof-add review record/wave-01-fixture/ev-pass.md --question evidence --reader w-aud
 expect_eq "a passing reading of the question registered (exit 0) closes it, the closer named" "0||yes" "$RC|$(reg "$RF" "$PF")|$(al owed_lines "$PF" "$RF" \
   | /usr/bin/grep -q '|key=waive:evidence|state=closed|by=passing reading|' && echo yes)"
@@ -823,8 +831,8 @@ poke "$HR" amend w1 --files+ lib/z.sh --reason 'the brief missed lib/z.sh'; AM_R
 printf 'STANDDOWN\tw1\tmet\t0:0:0\n' > "$HR/.bionic/tmp/watch-$SID.owed"
 poke "$HR" answer STANDDOWN w1 --why 'kept for a second pass'; HO_RC="$RC"
 poke "$HR" extend w1 'more to read'
-expect_eq "an amend, a stand-down's answer and an extension each leave one hand event with the verb's reason (exits)" \
-  "0 0 0|amend:the brief missed lib/z.sh|extend:more to read|hold:kept for a second pass" \
+expect_eq "an amend leaves no hand event; a stand-down's answer and an extension each leave one with the verb's reason (exits)" \
+  "0 0 0||extend:more to read|hold:kept for a second pass" \
   "$AM_RC $HO_RC $RC|$(hw amend)|$(hw extend)|$(hw hold)"
 HPRED="9f1e2d3c-4b5a-6978-8899-aabbccddeeff"; roster_header > "$(roster_of "$HR" "$HPRED")"
 for n in a1 a2; do roster_row_fixture status=identified session="$HPRED" name="w-$n" agent_id="a$n" plan="$HP" >> "$(roster_of "$HR" "$HPRED")"; done
@@ -864,20 +872,15 @@ seal_fixture "$LP"
 ( cd "$LR2" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SPW" land "$LT" --by-hand --reason 'the queue could not be read' ) >/dev/null 2>&1; LH_RC=$?
 expect_eq "a by-hand landing is one published landing of the hand kind with its reason, answered by hands (exit)" \
   "0|hand|the queue could not be read" "$LH_RC|$(bash "$READER" "$LP" hands | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^(kind|why)=/) printf "|%s", substr($i, index($i, "=") + 1) }' | cut -c2-)"
-# fails-when: two amends of one row for one reason in one second count once, or the hand line leaves out what the amend changed.
+# fails-when: an amend leaves a hand line, or its grant leaves out what it added or its reason.
 H9R="$(make_repo hands9)"; H9P="$(s34_plan "$H9R" 4)"; new_roster "$H9R"
 s30_row "$H9R" "$(said "$H9R" w1)"
-export LOG_AT=2026-12-07T10:00:00Z
 poke "$H9R" amend w1 --files+ lib/a.sh --reason 'the brief missed a file'; H9A="$RC"
 poke "$H9R" amend w1 --files+ lib/b.sh --reason 'the brief missed a file'; H9B="$RC"
-unset LOG_AT
-H9L="$(bash "$READER" "$H9P" hands | /usr/bin/grep '|what=amend|')"
-H9S="$(printf '%s\n' "$H9L" | awk -F'|' '{ for (i = 2; i <= NF; i++) if (index($i, "at=") == 1) print substr($i, 4) }' | sort -u | wc -l | tr -d ' ')"
-H9T="$(grep -c '|ev=hand|what=amend|' "$(run_log "$H9P")")"
-expect_eq "(h9 meta) both amends exit 0 and both lines carry one pinned second, else the clock was not pinned" "0 0 1 2" "$H9A $H9B $H9S $H9T"
-expect_eq "(h9) hands total=2 amend=2, the log's two lines" "total=2 amend=2" \
-  "total=$(bash "$READER" "$H9P" hands | /usr/bin/grep -c '^run/v1|ev=hand|') amend=$(printf '%s\n' "$H9L" | /usr/bin/grep -c .)"
-expect_contains "(h9) each hand line names what its amend added" "|files=+lib/b.sh|" "$H9L"
+H9G="$(/usr/bin/grep '^run/v1|ev=ruling|.*|by=grant|' "$(run_log "$H9P")")"
+expect_eq "(h9 meta) both amends exit 0 and the log holds one grant for each, else the amends wrote nothing to read" "0 0 2" "$H9A $H9B $(printf '%s\n' "$H9G" | /usr/bin/grep -c .)"
+expect_eq "(h9) the hands read are none: a widening is no hand act" "0" "$(bash "$READER" "$H9P" hands | /usr/bin/grep -c '^run/v1|ev=hand|')"
+expect_contains "(h9) each grant names what its amend added and why" "|files=lib/b.sh|by=grant|text=granted: files lib/b.sh; why: the brief missed a file|" "$H9G"
 
 section "SESSION"
 # fails-when: a later bind counts a session again or replaces its first act.
@@ -1136,11 +1139,70 @@ expect_eq "FL-2 at the flag review's head each cell is its row's verdict, none R
 FL_D="$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md D1)"
 fl_ruled() { bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && matrix_load "$2" "$3" && matrix_table_rows |
   while IFS=$'"'"'\037'"'"' read -r a t s e u c w; do matrix_row_ruled "$t" "$s" "$u" "$c" "$w" && echo "ruled $a:$u" || echo "not $a:$u"; done' _ "$AL" "$PF" "$1" | paste -sd' ' -; }
-expect_eq "FL-3 the gate's matrix at a later head the flag review covers rules the rows its record confirms; the one it leaves unverifiable has no verdict there" \
-  "ruled AC-1.1:CONFIRMED ruled AC-1.2:CONFIRMED not AC-1.3:" "$(fl_ruled "$FL_D")"
+expect_eq "FL-3 the gate's matrix at a later head the flag review covers rules the rows its record confirms; the one it leaves unverifiable keeps that word and is not ruled" \
+  "ruled AC-1.1:CONFIRMED ruled AC-1.2:CONFIRMED not AC-1.3:UNVERIFIABLE" "$(fl_ruled "$FL_D")"
 printf 'result: flag\nauditor-wave: CONFIRMED\nAC-1.1: CONFIRMED — red, then green\nAC-1.2: unverifiable\nAC-1.3: shown\n' > "$RF_DIR/lines.md"
 expect_eq "FL-4 a record's AC-x: VERDICT lines are its row verdicts too; the wave's line and a word outside the four are not" "AC-1.1=CONFIRMED AC-1.2=UNVERIFIABLE" \
   "$(bash -c '. "$1" && proof_row_verdicts "$2"' _ "$BIONIC_HOOKS_DIR/poker/proof.sh" "$RF_DIR/lines.md" | tr '\t' '=' | paste -sd' ' -)"
+# fu_rec <record> <head> <result> <AC=VERDICT>... -> proof-add's exit, the record registered as an evidence review by w-fu
+printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-fu agent_id=a-w-fu subagent_type=bionic:auditor files="$(printf \
+  '.bionic/docs/record/wave-01-fixture/%s,' ev-flag2.md fu-{a,b}-pass-same.md fu-{a,b}-flag-same.md fu-{a,b}-flag-later.md | sed 's/,$//')")" >> "$(roster_of "$RF")"
+# Its range starts at the newest evidence reading's head, so it reads the fixes since and is no further full reading.
+fu_rec() {
+  local r from
+  from="$(/usr/bin/grep '^run/v1|ev=proof|kind=review|' "$RFL" | /usr/bin/grep '|question=evidence|' | sed -n 's/.*|head=\([0-9a-f]*\)|.*/\1/p' | tail -n 1)"
+  [ -n "$from" ] || printf 'fu_rec %s: no earlier evidence reading in the log\n' "$1" >&2
+  rec "$1" "$2" "$3" "$from"; printf '| AC | verdict | why |\n|---|---|---|\n' >> "$RF_DIR/$1"
+  for r in "${@:4}"; do printf '| %s | %s | read |\n' "${r%=*}" "${r#*=}" >> "$RF_DIR/$1"; done
+  poke "$RF" proof-add review "record/wave-01-fixture/$1" --question evidence --reader w-fu; printf '%s' "$RC"
+  [ "$RC" = 0 ] || printf 'fu_rec %s: %s\n' "$1" "$OUT" >&2
+}
+FL_E="$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md D2)"
+expect_eq "FL-5 after a second flag review, at a later covered head, names one row, the gate's matrix still rules the rows the first confirmed, and the named row takes its newer word" \
+  "0|ruled AC-1.1:CONFIRMED ruled AC-1.2:CONFIRMED not AC-1.3:REFUTED" "$(fu_rec ev-flag2.md "$FL_D" flag AC-1.3=REFUTED)|$(fl_ruled "$FL_E")"
+
+section "FOLLOW-UP"
+# fails-when: a verdict counts only at the judged head, so a follow-up record's unnamed criteria read its whole result,
+# REFUTED, or nothing; a criterion no record names takes a passing record's result; a record a code change left behind counts.
+printf '| REQ-1 | fixture | AC-1.4 | hermetic | `tests/a.test.sh` | the fixture is wrong |\n' >> "$PF"; seal_fixture "$PF" "$RFL"
+fu_cells() { bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && matrix_load "$2" "$3" && printf "%s\n" "$MATRIX_CELLS"' \
+  _ "$AL" "$PF" "$1" | awk -F'\037' '{ printf "%s%s=%s:%s", (n++ ? " " : ""), $1, $2, $6 }'; }
+# fu_case <the follow-up's result> <same | later> -> both records' proof-add exits, then the cells at the follow-up's head or a
+# docs commit past it: a first record at a code change, then a follow-up at a docs commit naming two of its three criteria
+fu_case() {
+  local a d j ra rb fx="$RF/.worktrees/01-fixture"
+  a="$(s57_commit "$fx" lib/a.sh "FU-$1-$2")"
+  ra="$(fu_rec "fu-a-$1-$2.md" "$a" flag AC-1.1=CONFIRMED AC-1.2=REFUTED AC-1.3=UNVERIFIABLE)"
+  d="$(s57_commit "$fx" .bionic/docs/record/wave-01-fixture/note.md "FU-$1-$2")"
+  rb="$(fu_rec "fu-b-$1-$2.md" "$d" "$1" AC-1.1=REFUTED AC-1.2=CONFIRMED)"
+  j="$d"; [ "$2" = same ] || j="$(s57_commit "$fx" .bionic/docs/record/wave-01-fixture/note.md "FU-$1-$2 later")"
+  printf '%s%s|%s' "$ra" "$rb" "$(fu_cells "$j")"
+}
+FU_KEPT="00|AC-1.1=discharged:REFUTED AC-1.2=pending:CONFIRMED AC-1.3=pending:UNVERIFIABLE AC-1.4=pending:"
+FU_PASS="$(fu_case pass same)"
+expect_eq "FU-1 a passing follow-up naming two criteria changes those two; the third keeps the first record's word, not the pass" "$FU_KEPT" "$FU_PASS"
+expect_eq "FU-2 a flagged follow-up read at its own head changes the two it names and leaves the rest as the first record judged them, none REFUTED" \
+  "$FU_KEPT" "$(fu_case flag same)"
+expect_eq "FU-3 a flagged follow-up read at a later head it covers leaves the rest as the first record judged them, not empty" \
+  "$FU_KEPT" "$(fu_case flag later)"
+expect_eq "FU-4 a criterion neither record names reads pending with no auditor word, beside one the first record named" \
+  "AC-1.3=pending:UNVERIFIABLE AC-1.4=pending:" "$(printf '%s\n' "${FU_PASS#*|}" | tr ' ' '\n' | /usr/bin/grep -E '^AC-1\.[34]=' | paste -sd' ' -)"
+FU_N="$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh FU-none)"
+expect_eq "FU-5 at a code change no record covers, no earlier record's verdict counts, and a proof still discharges" \
+  "AC-1.1=discharged: AC-1.2=pending: AC-1.3=pending: AC-1.4=pending:" "$(fu_cells "$FU_N")"
+# A head whose lines all precede the judged head's newest review with no verdict decides no cell, so it is not walked.
+SK=(); for x in a b w; do SK+=("$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md "SK-$x")"); done
+printf 'run/v1|ev=proof|kind=%s|head=%s|evidence=%s|question=evidence|result=%s|ac=%s|verdict=REFUTED|at=2026\n' \
+  review ${SK[0]} a flag '' verdict ${SK[0]} a '' AC-1.1 review ${SK[2]} w pass '' review ${SK[1]} b flag '' verdict ${SK[1]} b '' AC-1.2 >> "$RFL"; seal_fixture "$PF" "$RFL"
+sk_cells() {  # <walls.sh> -> each head walked, then each cell's auditor word
+  bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$2"
+    eval "_sk_$(declare -f facts_cover)"; facts_cover() { printf "%s " "$2" >&3; _sk_facts_cover "$@"; }
+    matrix_load "$3" "$4"; cut -d"$5" -f6 <<< "$MATRIX_CELLS" | paste -sd, -' _ "$AL" "$1" "$PF" "${SK[2]}" $'\037' 3>&1
+}
+expect_eq "SK-1 only the head with a later verdict is walked, deciding its cell" \
+  "${SK[1]} CONFIRMED,REFUTED,CONFIRMED,CONFIRMED" "$(sk_cells "$AL/walls.sh")"
+SK_M="$(mktemp)"; sed 's/x == h || at.*> s) print/x == h) print/' "$AL/walls.sh" > "$SK_M"
+expect_eq "SK-2 MUTANT every older head skipped loses it" "CONFIRMED,CONFIRMED,CONFIRMED,CONFIRMED" "$(sk_cells "$SK_M")"
 
 section "PR"
 # fails-when: `pr` answers a request the log lacks, an older one over the newest, or lets a request at the reviews commit replace that part's fact.
@@ -1173,9 +1235,6 @@ expect_regex "U1 the answered ask leaves one use line naming the approval, its w
   "$(/usr/bin/grep -c '|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=' "$ADL")|$UD"
 expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-web — deploys are yours|  standing.1 covered deploy-web · $UD" \
   "$(printf '%s\n' "$SU" | paste -sd'|' -)"
-U3_OUT="$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release "$D/release-facts.md" record/x/release-facts.md)"
-expect_eq "U3 the release card counts both lines on one, and its record lists the use" "1|1" \
-  "$(printf '%s\n' "$U3_OUT" | /usr/bin/grep -cx '2 standing approvals and uses — record/x/release-facts.md')|$(/usr/bin/grep -c '^-   standing.1 covered deploy-web · ' "$D/release-facts.md" 2>/dev/null)"
 
 section "GOALS"
 # fails-when: a target written as a number word reads as no target, or a prose result: line hides the record's verdict line.

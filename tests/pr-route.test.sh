@@ -14,9 +14,11 @@
 #   §BODY     the request opens titled by the summary's first line, its body the summary's three
 #             written sections then the four `pr-facts` prints, each count the reader's; a summary with an empty
 #             section, or a count the facts do not state, is refused before the push.
-#             The Testing line names the whole run that stands for the release head, with the landings since, or says none is
-#             recorded; an older commit's run is not the release's. A decision record whose header states no status
-#             shows the one its body states.
+#             The Testing line states the follower's result at the release head and the files its log counts, or the run
+#             that stands for it with the landings since, or that none has a result; an older commit's run is not the
+#             release's. A decision record whose header states no status shows the one its body states.
+#   §CAUSES   pr-facts' Testing states the tasks landed, then the planned, the now and each added task under its five
+#             causes, and lists each own task with its cause; release-note's block states the same line and tasks.
 #   §TEMPLATE with `pr-template:` naming a template, the body is its headings in order, read outside fences, or from
 #             the first fenced block that holds one, the path read from the person's home under `~/`; the tool fills
 #             its Proof from the facts, as rows when it shows a table; a summary heading outside its set, a Proof
@@ -71,13 +73,15 @@ prr_deferred() {  # <head> <sentence> [<base>] -> a passing review of <base>..<h
   prr_put proof_event kind=review "head=$1" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
   prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=$2"
 }
+prr_ran() {  # <head> <the Gating line> -> the log of the follower's run at <head> (`rh_prove`) closing on that line
+  local l="$R/.bionic/docs/record/wave-x/follow-$1.log"
+  sed "s/^Gating: .*/$2/" "$l" > "$l.n" && mv "$l.n" "$l"
+}
 bd_part() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && /^- /' "$HD/bin/gh.body"; }   # <heading> -> its bullets
 tp_world() {  # <case> <the path the setting names> -> the case with its create captured, its facts planted, approved
   prr_case "$1"; prr_capture
   TP_H="$(prr_head)"; prr_approve "$TP_H"
-  for s in a b; do prr_put line_verdict_event row=regression "commit=$TP_H" "suite=$s.test.sh" result=green kind=regression; done
-  printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
-  prr_put proof_event kind=regression "head=$TP_H" evidence=record/wave-x/reg.log
+  prr_ran "$TP_H" 'Gating: 2 passed, 0 failed'
   : > "$R/.bionic/docs/record/wave-x/critic.md"
   prr_put proof_event kind=review "head=$TP_H" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
   printf 'pr-template: %s\n' "$2" >> "$R/.bionic/config.yaml"
@@ -152,8 +156,13 @@ prr_publish
 expect_eq "UC-1 AC-3.5 publish exits 1, refused, naming the question and why it holds" "1|yes" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'REFUSED — the review question adversarial (its fixes landed and no reading has passed over them)' && echo yes)"
 [ "$DOOR_RC" = 1 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_contains "UC-1b …and the act it waits on, no waiver" "the confirming read of adversarial. Next: dispatch its confirming read" "$DOOR_OUT"
 expect_eq "UC-2 …before any network: the bare remote holds main alone, the stand-in's log is empty, the run's log holds no request" \
   "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+{ for u in 1 2 3; do fr_diagnosis "D-$u" adversarial 1793577900 2026-11-02T00:05:00Z; done
+  fr_proof "$UC_F" "${UC_EV%.md}-2.md" adversarial fail piece 2026-11-02T00:06:00Z; } >> "$L"
+cp "$R/.bionic/docs/$UC_EV" "$R/.bionic/docs/${UC_EV%.md}-2.md"; seal_fixture "$P" "$L"; prr_publish
+expect_contains "UC-2b its passes spent: the waiver is offered" "No work of yours passes adversarial: waive it" "$DOOR_OUT"
 printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=fixture|said=ship it|at=2026-11-02T00:05:00Z\n' "$UC_F" >> "$L"; seal_fixture "$P" "$L"
 prr_publish
 expect_eq "UC-3 the person's waiver of the question passes it: publish exits 0, the remote holds the working head and the run's log the request" \
@@ -249,10 +258,7 @@ section "§BODY: the request is titled and its body is seven headings, the facts
 # reader's, or a summary with an empty section or a count the facts do not state is opened.
 prr_case body; prr_capture
 BD_H="$(prr_head)"; prr_approve "$BD_H"
-for s in a b; do prr_put line_verdict_event row=regression "commit=$BD_H" "suite=$s.test.sh" result=green kind=regression; done
-prr_put line_verdict_event row=regression "commit=$BD_H" suite=c.test.sh result=red kind=regression
-printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
-prr_put proof_event kind=regression "head=$BD_H" evidence=record/wave-x/reg.log
+prr_ran "$BD_H" 'Gating: 3 passed, 0 failed'
 prr_put proof_event kind=task "head=$BD_H" evidence=record/wave-x/T1.md ac=AC-1.1 rc=0
 prr_deferred "$BD_H" 'The cap is not measured.'
 mkdir -p "$R/.bionic/docs/adrs/epic-x"
@@ -265,10 +271,9 @@ printf -- '---\nwave: wave-x\n---\n# ADR-005 — a plain status line\n\nStatus: 
 printf -- '---\nwave: wave-x\n---\n# ADR-006 — none stated\n\nThe text names no state.\n' > "$R/.bionic/docs/adrs/epic-x/adr-006-none.md"
 # A template file on disk that no setting names is not read.
 mkdir -p "$R/.github" && printf '## Problem\n\n## Proof\n' > "$R/.github/pull_request_template.md"
-BD_G="$(bash "$PRR_READER" "$P" verdicts regression | /usr/bin/grep "|commit=$BD_H|" | /usr/bin/grep -c '|result=green|' | tr -d ' ')"
 BD_RV="$(bash "$PRR_READER" "$P" reviews | /usr/bin/grep -c . | tr -d ' ')"
-expect_eq "BD-0 precondition: the reader holds 2 green suites of the head's regression, one review and AC-1.1 discharged" \
-  "2|1|state=discharged" "$BD_G|$BD_RV|$(bash "$PRR_READER" "$P" cell AC-1.1 | head -1)"
+expect_eq "BD-0 precondition: the reader holds the head's green whole run, one review and AC-1.1 discharged" \
+  "0|1|state=discharged" "$(bash "$PRR_READER" "$P" green "$BD_H"; echo $?)|$BD_RV|$(bash "$PRR_READER" "$P" cell AC-1.1 | head -1)"
 door_run "$R" bash "$DOOR_POKER" pr-facts; BD_FACTS="$DOOR_OUT"
 expect_eq "BD-1 pr-facts exits 0 and prints the four fact sections, in order" "0|Testing|Review|Known limits|Decision records" \
   "$DOOR_RC|$(printf '%s\n' "$BD_FACTS" | sed -n 's/^## //p' | paste -sd'|' -)"
@@ -279,16 +284,16 @@ expect_eq "BD-2 publish exits 0, its request titled by the summary's first line,
 expect_eq "BD-3 …its body the seven headings in order, no commit subject in it, and its tail what pr-facts printed" \
   "Summary|What changed|Upgrade notes|Testing|Review|Known limits|Decision records|0|yes" \
   "$(sed -n 's/^## //p' "$HD/bin/gh.body" | paste -sd'|' -)|$(/usr/bin/grep -c "the row's work" "$HD/bin/gh.body" | tr -d ' ')|$([ -n "$BD_FACTS" ] && [ "$(sed -n '/^## Testing$/,$p' "$HD/bin/gh.body")" = "$BD_FACTS" ] && echo yes)"
-expect_eq "BD-4 …Testing names the reader's green suites of 3 and its criteria, Review its one review" \
-  "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q "$BD_G of 3 suites green" && echo yes)|$(bd_part Testing | /usr/bin/grep -qx -- '- 1 of 1 criteria met, 0 waived.' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
+expect_eq "BD-4 …Testing names the 3 files the whole run's log counts and the reader's criteria, Review its one review" \
+  "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q 'it passed, 3 of 3 test files green\.$' && echo yes)|$(bd_part Testing | /usr/bin/grep -qx -- '- 1 of 1 criteria met, 0 waived.' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
 expect_eq "BD-5 …Known limits the deferral's sentence, Decision records the run's one ADR and not another run's" \
   "- The cap is not measured.|1|0" "$(bd_part 'Known limits')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-001' | tr -d ' ')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-002' | tr -d ' ')"
 expect_eq "BD-5b …a record with no status in its header shows the one its body states, by heading, bold line or plain line; one stating none says so" \
   "- ADR-001 · accepted · the run's own|- ADR-003 · Accepted · a status heading|- ADR-004 · Proposed · a bold status line|- ADR-005 · SUPERSEDED by a later record · a plain status line|- ADR-006 · (no status) · none stated" \
   "$(bd_part 'Decision records' | paste -sd'|' -)"
-BD_TASKS="$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ of [0-9]+ tasks landed: ')"
+BD_TASKS="$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ of [0-9]+ tasks landed; ')"
 expect_eq "BD-4b AC-25.1 …Testing names the tasks landed of the plan's rows, the planned and the added, then the full runs and the calls" \
-  "- 0 of $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') tasks landed: $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') planned, 0 added.|- 1 full run.|- The orchestrator's calls: none." \
+  "- 0 of $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') tasks landed; $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') planned, $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 0 for a design change the person ruled, 0 on the orchestrator's own call.|- 1 full run.|- The orchestrator's calls: none." \
   "$BD_TASKS|$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ full runs?\.$')|$(bd_part Testing | /usr/bin/grep "^- The orchestrator's calls")"
 prr_case body-true; BT_S="$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_capture; prr_approve "$(prr_head)"
 prr_put proof_waiver_event ac=AC-1.1 by=fixture "said=I waive AC-1.1"
@@ -314,29 +319,55 @@ prr_case body-head
 bh_line() { door_run "$R" bash "$DOOR_POKER" pr-facts; printf '%s\n' "$DOOR_OUT" | sed -n '/^## Testing$/,/^## Review$/p' | /usr/bin/grep '^- The whole\|^- No whole' | head -1; }
 bh_c() { printf '`%s`' "${1:0:12}"; }
 BH_X="$(prr_head)"; prr_code; BH_F="$(prr_head)"; prr_approve "$BH_F"
-printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
-prr_put proof_event kind=regression "head=$BH_F" evidence=record/wave-x/reg.log
-for s in a b; do prr_put line_verdict_event row=regression "commit=$BH_F" "suite=$s.test.sh" result=green kind=regression; done
+prr_ran "$BH_F" 'Gating: 3 passed, 0 failed'
+# A verdict line for each file, as an older release left them: the line's count is the run's log's, never theirs.
 prr_put line_verdict_event row=regression "commit=$BH_F" suite=c.test.sh result=red kind=regression
-prr_put line_verdict_event row=regression "commit=$BH_X" suite=x.test.sh result=red kind=regression
-expect_eq "BD-H1 the run at the head stands: its commit and its suites, not the older commit's block that the log holds last" \
-  "- The whole regression at $(bh_c "$BH_F"): 2 of 3 suites green." "$(bh_line)"
+expect_eq "BD-H1 the follower's green at the head: its commit and the files its log counts, not the verdict lines beside it" \
+  "- The whole run at $(bh_c "$BH_F"): it passed, 3 of 3 test files green." "$(bh_line)"
 printf 'a note\n' >> "$R/README.md"; git -C "$R" add -A; git -C "$R" commit --quiet -m "a prose note"
 expect_eq "BD-H2 a prose landing past it: the same run, the landings since named" \
-  "- The whole regression at $(bh_c "$BH_F"), 1 landing since: 2 of 3 suites green." "$(bh_line)"
+  "- The whole run at $(bh_c "$BH_F"), 1 landing since: it passed, 3 of 3 test files green." "$(bh_line)"
 prr_code; BH_G="$(prr_head)"
-expect_eq "BD-H3 a landing of code its suites did not prove past it: no run stands for the head, the older run not printed as the release's" \
-  "- No whole regression is recorded for this head." "$(bh_line)"
-prr_put proof_event kind=regression "head=$BH_G" evidence=record/wave-x/reg.log
-expect_eq "BD-H4 a regression proof at the head with no verdicts: it says the proof's result" \
-  "- The whole regression at $(bh_c "$BH_G"): its proof passed, no suite verdicts recorded." "$(bh_line)"
+expect_eq "BD-H3 a landing of code past it: no run has a result at the version, the older run not printed as its own" \
+  "- No whole run of this version has a result." "$(bh_line)"
+printf 'head=%s dirty=0\nGating: 2 passed, 1 failed\nFailed:\n    - c.test.sh\nrc=1\n' "$BH_G" > "$R/.bionic/docs/record/wave-x/follow-$BH_G.log"
+prr_put line_event follow "head=$BH_G" result=red "log=record/wave-x/follow-$BH_G.log" red=c.test.sh
+expect_eq "BD-H4 the follower's red there, which leaves no proof line: the run failed, and the files that passed of those run" \
+  "- The whole run at $(bh_c "$BH_G"): it failed, 2 of 3 test files green." "$(bh_line)"
+prr_code; BH_K="$(prr_head)"; rh_prove "$P" "$BH_K"; prr_ran "$BH_K" 'the tool prints no count'
+expect_eq "BD-H5 a green whose log counts no files: its result, and no count" \
+  "- The whole run at $(bh_c "$BH_K"): it passed, its log holds no count of files." "$(bh_line)"
+
+section "§CAUSES: the pull request's facts and the release note state the tasks planned, the tasks now and each added task under its cause, and list each own task with its cause"
+# fails-when: the line prints planned and added alone, a break a merge let through or a ruled row is counted as the
+# orchestrator's own, the release note's line differs from the request's, or an own task with no cause is not listed.
+prr_case causes
+awk '{ print } /^\| T2 \|/ { for (i = 3; i <= 8; i++) printf "| T%d | 4 | build | added row %d | — | 10 | REQ-1 | payload/scripts/lib/english.sh | — |\n", i, i }' "$P" > "$P.n" && mv "$P.n" "$P"
+printf '\n## T7 — added row 7\n\ncause: the reader drops a row · belongs: lib/x.sh\n' >> "$P"
+cs_born() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/units.sh" && units_born_event "$2" "${@:3}"' _ "$PRR_LIB" "$P" "$@"; }
+cs_born T3 'review S2 on' record/wave-x/critic.md#1; cs_born T4 'regression c.test.sh' run@0123456789ab
+cs_born T5 'regression d.test.sh' break@0123456789ab; cs_born T7 own; cs_born T8 own
+prr_put proof_approval_event step3 by=fixture said=approved via=amend added=T6
+door_run "$R" bash "$DOOR_POKER" pr-facts; CS_FACTS="$DOOR_OUT"; CS_RC="$DOOR_RC"
+CS_LINE="2 planned, 8 now; added: 1 for a review finding, 1 for a red whole run, 1 for a break a merge let through, 1 for a design change the person ruled, 2 on the orchestrator's own call"
+CS_T="$(printf '%s\n' "$CS_FACTS" | sed -n '/^## Testing$/,/^## Review$/p')"
+expect_eq "CS-0 precondition: pr-facts exits 0 over the eight rows, and Testing holds one line of tasks landed" "0|1" \
+  "$CS_RC|$(printf '%s\n' "$CS_T" | /usr/bin/grep -c 'tasks landed')"
+expect_eq "CS-1 AC-16.4 Testing states the tasks landed, then the planned, the now and each added task under its cause" \
+  "- 0 of 8 tasks landed; $CS_LINE." "$(printf '%s\n' "$CS_T" | /usr/bin/grep 'tasks landed')"
+expect_eq "CS-2 AC-7.2 …and lists each own task with its cause, the one with none said so" \
+  "- Own task T7 · the reader drops a row.|- Own task T8 · no cause recorded." "$(printf '%s\n' "$CS_T" | /usr/bin/grep '^- Own task' | paste -sd'|' -)"
+door_run "$R" bash "$DOOR_POKER" release-note "$P"
+expect_eq "CS-3 AC-16.4 the release note's block states the same line and the same own tasks" \
+  "0|tasks: $CS_LINE|own: T7 · the reader drops a row|own: T8 · no cause recorded" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -e '^tasks: ' -e '^own: ' | paste -sd'|' -)"
 
 section "§TEMPLATE: a template the project names sets the request's headings, and the tool fills its Proof from the facts (AC-26.1, AC-26.3)"
 # fails-when: publish ignores `pr-template:` and opens the seven fixed sections; the headings are read from the wrong
 # place (outside a fence when a fenced block holds the template, or never inside one); the Proof is left as the
 # template's placeholder or holds a count the facts do not print; a summary heading outside the template's set, or a
 # Proof the summary writes itself, is opened; a named template that cannot be read is passed over for the fixed shape.
-# FIXTURE FIDELITY: §BODY's case, its whole run two green suites at the head and one passing review. The three template
+# FIXTURE FIDELITY: §BODY's case, its whole run two green files at the head and one passing review. The three template
 # shapes are SYNTHESIZED here: GitHub's (headings outside, no fence), one fenced block alone, and a guide whose own
 # heading stands outside a fenced template, the shape of the person's own.
 tp_facts() {  # -> the lines pr-facts prints under Testing and Review, then each of its Known limits led by `Known limits: `
@@ -353,8 +384,8 @@ printf '<!-- Say what and why. -->\n\n## Problem\n\nWhat is broken.\n\n## Soluti
   > "$R/.github/pull_request_template.md"
 printf '# One idea\n\n## Problem\n\nThe fixture broke.\n\n## Solution\n\nenglish.sh answers.\n' > "$TP_S"
 TP_F="$(tp_facts)"
-expect_eq "TP-0 precondition: the facts hold the whole run's line, 2 of 2 suites green, and the review's" "yes|yes" \
-  "$(printf '%s\n' "$TP_F" | /usr/bin/grep -q '2 of 2 suites green' && echo yes)|$(printf '%s\n' "$TP_F" | /usr/bin/grep -q '^- adversarial: pass' && echo yes)"
+expect_eq "TP-0 precondition: the facts hold the whole run's line, 2 of 2 test files green, and the review's" "yes|yes" \
+  "$(printf '%s\n' "$TP_F" | /usr/bin/grep -q '2 of 2 test files green' && echo yes)|$(printf '%s\n' "$TP_F" | /usr/bin/grep -q '^- adversarial: pass' && echo yes)"
 prr_publish
 expect_eq "TP-1 with a template of headings outside any fence publish exits 0, its body those headings in order" \
   "0|Problem|Solution|Proof" "$DOOR_RC|$(tp_heads)"
@@ -444,7 +475,7 @@ expect_eq "TP-12 …the body opens on the summary's line before its first headin
 TP_P="$(tp_sec Proof)"
 expect_eq "TP-13 …the template showing a table under Proof: its header, then a row for the whole run and one for the review" \
   "| Claim | How it was proven |@|---|---|@yes@yes" \
-  "$(printf '%s\n' "$TP_P" | sed -n 1p)@$(printf '%s\n' "$TP_P" | sed -n 2p)@$(printf '%s\n' "$TP_P" | /usr/bin/grep -qxF "| Testing: The whole regression at \`${TP_H:0:12}\` | 2 of 2 suites green |" && echo yes)@$(printf '%s\n' "$TP_P" | /usr/bin/grep -qxF '| Review: adversarial | pass by r, record/wave-x/critic.md |' && echo yes)"
+  "$(printf '%s\n' "$TP_P" | sed -n 1p)@$(printf '%s\n' "$TP_P" | sed -n 2p)@$(printf '%s\n' "$TP_P" | /usr/bin/grep -qxF "| Testing: The whole run at \`${TP_H:0:12}\` | it passed, 2 of 2 test files green |" && echo yes)@$(printf '%s\n' "$TP_P" | /usr/bin/grep -qxF '| Review: adversarial | pass by r, record/wave-x/critic.md |' && echo yes)"
 expect_eq "TP-14 …one row for each fact line, every count in it one the facts print, no placeholder row and no guide text" \
   "$(( $(printf '%s\n' "$TP_F" | /usr/bin/grep -c .) + 2 ))|$(printf '%s\n' "$TP_F" | tp_counts)|0|0" \
   "$(printf '%s\n' "$TP_P" | /usr/bin/grep -c '^|')|$(printf '%s\n' "$TP_P" | tp_counts)|$(/usr/bin/grep -c '<what is true>' "$HD/bin/gh.body" | tr -d ' ')|$(/usr/bin/grep -c 'How to write one\|Rules: no history' "$HD/bin/gh.body" | tr -d ' ')"
@@ -902,7 +933,7 @@ section "§ANCHOR: any anchor is adopted; a line of no shape is refused"
 # fails-when: the shape takes only #<digits>, or a line of no shape is dropped.
 AR="$WORLD_ROOT/an/.bionic/docs/plans/e/w2.requirements.md"; mkdir -p "$WORLD_ROOT/an/.bionic/docs/record/w1" "${AR%/*}"
 printf '## Deferrals\n\ndeferred: r/n.md#q-1-a 2 reach "t" stated="-" from=w1\n' > "$WORLD_ROOT/an/.bionic/docs/record/w1/continuation.md"
-an() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$AR" 2>&1; echo "rc=$?"; }
+an() { bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_read_carried "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$AR" 2>&1; echo "rc=$?"; }
 printf '## Inherited deferrals\n\nadopted: r/n.md#q-1-a as REQ-3\n' > "$AR"
 expect_eq "AN-1 a word anchor reads adopted" "adopted" "$(an | cut -f1 | head -1)"
 printf '## Inherited deferrals\n\nadopted: x#1 as req-3\n' > "$AR"

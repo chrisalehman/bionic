@@ -13,6 +13,7 @@
 #   §COPIES
 #   §BASE
 #   §WORDS
+#   §SMALLER
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
 # copies.sh, payload/scripts/lib/ and hooks/, copied from this checkout, so the check loads `$J`'s libraries. `$P` holds
@@ -217,7 +218,8 @@ P="$LN_P" RC_PLAN="$LN_PLAN" J="$LN_J"
 
 section "§COUNTS: the entry's line of the run's counts is drawn from the record, and a count that differs is refused"
 # fails-when: release-note prints no line of the run's counts, or one with a size of code no setting asked for; check 4
-# skips the line, so an entry stating 14 tasks added where the record holds one passes.
+# skips the line, so an entry stating 14 tasks added where the record holds one passes; the readings count whole runs by a
+# log's name, so they read none (cn0c), or a record they cannot read as none (cn0d).
 CN_P="$P" CN_PLAN="$RC_PLAN"
 cp -R "$P" "$RC_ROOT/project-5" && P="$RC_ROOT/project-5" && RC_PLAN="$P/${CN_PLAN#"$CN_P"/}"
 # No count a constant: a row added past the approved text (one call), two finished whole runs (the fixture's green and a
@@ -240,6 +242,11 @@ cn_entry 's/x/x/'
 CN_LINE="$(git -C "$P" show HEAD:CHANGELOG.md | /usr/bin/grep '^run: ')"
 expect_regex "(cn0) AC-25.1 the block holds one line of the run's counts: one row added and its call, two whole runs, a waiver" \
   "^run: tasks=$CN_ROWS landed=0 planned=$((CN_ROWS - 1)) added=1 · full-runs=2 · criteria=[0-9]+ met=[0-9]+ waived=1 · calls=1 born=1\$" "$CN_LINE"
+expect_eq "(cn0c) the readings of the record count the same two whole runs" "r8_whole_runs=2" \
+  "$(cd "$P" && bash "$SRC/payload/scripts/readings.sh" HEAD "$P/.bionic/docs/record/wave-99-fixture" 2>&1 | tail -n 1)"
+mkdir -p "$RC_ROOT/lost/record/none"
+expect_eq "(cn0d) …and a record whose plan is not found is refused, never read as none" "2|readings: the record of no plan" \
+  "$(cd "$P" && bash "$SRC/payload/scripts/readings.sh" HEAD "$RC_ROOT/lost/record/none" > "$RC_ROOT/lost/out" 2>&1; echo "$?|$(tail -n 1 "$RC_ROOT/lost/out" | sed 's/ [^ ]* is \(the record of no plan\).*/ \1/')")"
 expect_absent "(cn0b) AC-25.3 …and states no size of code" "size" "$CN_LINE"
 rc_run C
 expect_eq "(cn1) the check holds the line to the head's render" \
@@ -378,7 +385,7 @@ expect_eq "(cp1) unbound or bound, the refusal (rc 1) names the command and open
 CP_ID="$(sed -n 's/.*(\(copy:[0-9a-f]*\)).*/\1/p' <<< "$CP_O" | head -1)"
 CP_A="$(cd "$P" && CLAUDE_CODE_SESSION_ID=s bash "$SRC/hooks/session-poker.sh" approve "$CP_ID" 2>&1)"; CP_RC=$?
 expect_eq "(cp2) the command it names, with no ask open, asks it (exit 0) and opens approve:$CP_ID, the extractor cp1 read" "0|1|1" \
-  "$CP_RC|$(/usr/bin/grep -c "asked: nothing is recorded, and the ask approve:$CP_ID is open" <<< "$CP_A")|$(cp_asks)"
+  "$CP_RC|$(/usr/bin/grep -c "asked: nothing is recorded. Asked the person (approve:$CP_ID): " <<< "$CP_A")|$(cp_asks)"
 [ "$CP_RC" = 0 ] || printf '      approve said: %s\n' "$CP_A"
 
 section "§BASE: the release base is the nearest tag merged into the branch"
@@ -422,5 +429,21 @@ wd_plant wd2 hooks/session-poker.sh "  die \"  bash \${HOOK_DIR}/session-poker.s
 wd_plant wd3 payload/scripts/spawn-worktree.sh 'echo "usage: land <tree> --said <text>"'
 wd_plant wd4 hooks/poker/proof.sh '      --reply) AP_REPLY="$2"; shift 2 ;;'
 wd_plant wd5 payload/scripts/lib/line.sh '    --words=*) LINE_SAID="${1#*=}" ;;'
+
+section "§SMALLER: the code at this checkout's head is smaller than at the 2.13.0 tag, and would not be with the old card script restored"
+# fails-when: the head's code count is at or above the tag's, as with the drawing of the early cards left in place.
+# The counts read this checkout's objects from a scratch repository borrowing them, so nothing is written in the checkout.
+SM="$RC_ROOT/smaller"; git init -q "$SM" && (cd "$SRC" && cd "$(git rev-parse --git-common-dir)" && pwd -P) | sed 's|$|/objects|' > "$SM/.git/objects/info/alternates"
+SM_HEAD="$(git -C "$SRC" rev-parse -q --verify 'HEAD^{commit}')"; SM_TAG="$(git -C "$SRC" rev-parse -q --verify 'v2.13.0^{commit}')"
+sm_code() { (cd "$SM" && bash "$J/tests/lib/release-check.sh" --count "$1" 2>/dev/null) | awk 'NF == 5 { print $2 }'; }
+SM_AT_HEAD="$(sm_code "$SM_HEAD")" SM_AT_TAG="$(sm_code "$SM_TAG")"
+expect_eq "(sm0) precondition: the tag and the head are read, and each has a code count" "yes|yes" \
+  "$([ -n "$SM_TAG" ] && [ -n "$SM_HEAD" ] && echo yes)|$([ -n "$SM_AT_HEAD" ] && [ -n "$SM_AT_TAG" ] && echo yes)"
+expect_eq "(sm1) the head's code count, $SM_AT_HEAD, is below the tag's, $SM_AT_TAG" "yes" "$([ "${SM_AT_HEAD:-0}" -lt "${SM_AT_TAG:-0}" ] && echo yes)"
+SM_PLANT="$(cd "$SM" && export GIT_INDEX_FILE="$SM/plant.idx" && git read-tree "$SM_HEAD" \
+  && git update-index --add --cacheinfo "100644,$(git rev-parse "$SM_TAG:payload/scripts/card.sh"),payload/scripts/card-restored.sh" && git write-tree)"
+SM_AT_PLANT="$(sm_code "$SM_PLANT")"
+expect_eq "(sm2) the head with the tag's card script restored counts more than the head, at or above the tag's, $SM_AT_TAG" "yes|yes" \
+  "$([ "${SM_AT_PLANT:-0}" -gt "${SM_AT_HEAD:-0}" ] && echo yes)|$([ "${SM_AT_PLANT:-0}" -ge "${SM_AT_TAG:-1}" ] && echo yes)"
 
 finish

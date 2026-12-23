@@ -267,6 +267,22 @@ _ROSTER_OPEN_AWK="$_LINE_FIELDS_AWK"'
     if (cand == "") cand = _roster_kv(line, "launched_at")
     return cand
   }
+  # roster_ended(line), fed a roster in order -> the name of the line, its ENDED the state its last turn ended in, absent at
+  # work, ENDED_AT and ENDED_ID that end. The one test of ended. An open agent returns to work by a `duplicate-start` copy
+  # of its row, its start time unmoved. No teammate: it ends at its swept mark.
+  function roster_ended(line,   nm, b) {
+    if (line !~ /^(roster-state|turn-end|landing-swept)\//) return ""
+    nm = _roster_kv(line, "name")
+    if (line !~ /^roster-state/) {
+      if (line ~ /^turn-end/ || (nm in ENDED) || _ENDED_ROW[nm] !~ /\|teammate_id=[^|]/) {
+        ENDED[nm] = _roster_kv(line, "state"); ENDED_AT[nm] = _roster_kv(line, "at"); ENDED_ID[nm] = _roster_kv(line, "agent_id") }
+      return nm
+    }
+    b = line; sub(/\|status=[^|]*/, "", b)
+    if ((nm in ENDED) && ((line ~ /\|status=duplicate-start\|/ && b == _ENDED_ROW[nm]) || _roster_occupied_at(line) "" >= ENDED_AT[nm] "")) delete ENDED[nm]
+    _ENDED_ROW[nm] = b
+    return nm
+  }
   function _roster_live_name(line, sid, rpfx,   rs, nm) {
     if (index(line, rpfx) != 1 || !_roster_live(_roster_kv(line, "status"))) return ""
     rs = _roster_kv(line, "session")
@@ -490,17 +506,12 @@ roster_landed() {  # <roster> <name> -> commit<TAB>at; 1 when the current work c
     END { if (m == "") exit 1; print m }' "$f" 2>/dev/null
 }
 
-roster_turn_ends() {  # <roster> -> name TAB agent_id TAB at TAB state, each name ended since its last (re)start
+roster_turn_ends() {  # <roster> -> name TAB agent_id TAB at TAB state, each name `roster_ended` reads as ended
   local f="${1:-}"
   { [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; } || return 0
-  awk -F'|' "$_LINE_FIELDS_AWK"'
-    index($0, "roster-state/") == 1 { n = line_kv("name"); s = line_kv("restarted_at"); l = line_kv("launched_at")
-      if (l > s) s = l
-      if (s > go[n]) go[n] = s
-      next }
-    index($0, "turn-end/v1|") == 1 { n = line_kv("name"); if (!(n in at)) o[++k] = n
-      at[n] = line_kv("at"); e[n] = line_kv("agent_id") "\t" at[n] "\t" line_kv("state") }
-    END { for (i = 1; i <= k; i++) if (at[o[i]] > go[o[i]]) print o[i] "\t" e[o[i]] }' "$f" 2>/dev/null
+  awk "$_ROSTER_OPEN_AWK"'
+    { nm = roster_ended($0); if ((nm in ENDED) && !(nm in seen)) { seen[nm] = 1; o[++k] = nm } }
+    END { for (i = 1; i <= k; i++) if ((nm = o[i]) in ENDED) print nm "\t" ENDED_ID[nm] "\t" ENDED_AT[nm] "\t" ENDED[nm] }' "$f" 2>/dev/null
   return 0
 }
 
@@ -708,16 +719,16 @@ _ROSTER_CALL_AWK='function ruling_call(at) {
     (line_kv("adds") != "" ? line_kv("adds") : "-")) }
 '
 
-ruling_grant() {  # <roster> <writer> files=<a,b> -> the id, never judged
-  local f="${1:-}" w="${2:-}" kv files="" now id
+ruling_grant() {  # <roster> <writer> files=<a,b> [why=<reason>] -> the id, never judged; the reason rides in the text
+  local f="${1:-}" w="${2:-}" kv files="" why="" now id
   for kv in "${@:3}"; do
-    case "$kv" in files=*) files="$(ruling_clean "${kv#*=}")" ;; *) return 1 ;; esac
+    case "$kv" in files=*) files="$(ruling_clean "${kv#*=}")" ;; why=*) why="$(ruling_clean "${kv#*=}")" ;; *) return 1 ;; esac
   done
   [ -n "$files" ] && _ruling_writer "$f" "$w" || return 1
   now="$(date +%s)"
   bionic_need root.sh bionic_id && bionic_id || return 1
   id="r${now}-${BIONIC_ID//./-}"
-  _ruling_put "$f" "$w" "id=$id" "recorded=$now" "files=$files" by=grant "text=granted: files $files" || return 1
+  _ruling_put "$f" "$w" "id=$id" "recorded=$now" "files=$files" by=grant "text=granted: files $files${why:+; why: $why}" || return 1
   _ruling_raise "$f" "$w"
   printf '%s' "$id"
 }

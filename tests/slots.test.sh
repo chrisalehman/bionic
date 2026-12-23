@@ -843,6 +843,31 @@ if [ "$#" -ge 6 ]; then SID_A="$3"; SANDBOX_P="$4"; NONE="$6"; write_attestation
 room_wall two "$(room_wall_repo room-two 2 "")"
 room_wall three "$(room_wall_repo room-three 3 "")"
 room_wall person "$(room_wall_repo room-person 3 "writers=5 source=user")"
+BIONIC_COUNT="$SANDBOX/reads" room_wall reads "$(room_wall_repo room-reads 1 "")"
+printf 'reads.log=%s\n' "$(/usr/bin/grep -c '^log reader_events' "$SANDBOX/reads")"
+# room_due: a plan whose setting names three, that many versions past its base, one agent open.
+room_due() {  # <name> <versions> -> its repo
+  local r p i=0
+  r="$(room_wall_repo "$1" 1 "writers=9 source=user")"; p="$r/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md"
+  mkdir -p "$r/tests"; printf 'exit 0\n' > "$r/tests/run.sh"; git -C "$r" add tests/run.sh; git -C "$r" commit -qm runner
+  awk -v b="$(git -C "$r" rev-parse HEAD)" -v w="$(git -C "$r" symbolic-ref --short HEAD)" \
+    '/^(working-branch|base-sha|regression):/ { next } { print } NR == 1 { print "working-branch: " w; print "base-sha: " b; print "regression: 3" }' "$p" > "$p.tmp" && mv "$p.tmp" "$p"
+  while [ "$i" -lt "$2" ]; do i=$((i + 1)); echo "$i" >> "$r/v.sh"; git -C "$r" add v.sh; git -C "$r" commit -qm "v$i"; done
+  seal_fixture "$p" "$(run_log "$p")"
+  printf '%s' "$r"
+}
+room_starts() {  # <label> <repo> — a builder, a researcher and an agent with no task, each at the real wall
+  local k
+  for k in builder:implementor researcher:researcher notask:general-purpose; do
+    if [ "${k%%:*}" = notask ]; then run_gate "$(mk_agent_payload "$SID_A" "$2" "Say hello.
+Expected duration: 5 minutes
+Deliverable-waiver: report by message" "say-hello" "claude-sonnet-5" "$NONE" "${k#*:}")"
+    else run_gate "$(mk_agent_payload "$SID_A" "$2" "$BRIEF_FULL" "W-${k%%:*}" "claude-sonnet-5" "$NONE" "${k#*:}")"; fi
+    printf '%s.%s=%s %s\n' "$1" "${k%%:*}" "$GATE_VERDICT" "$(printf '%s\n%s\n' "$GATE_VERR" "$GATE_REASON" | /usr/bin/grep -o 'a whole run is due: 3 merges stand unproven; it starts once these agents have ended: W-1' | head -1)"
+  done
+}
+room_starts free "$(room_due room-free 2)"
+room_starts due "$(room_due room-due 3)"
 ROOM_W_EOF
 ( cd "$ROW" && env -u GIT_CEILING_DIRECTORIES bash ts.sh "$ROOM_TESTS" > ts.out 2> ts.err ); ROOM_TS_RC=$?
 ( cd "$ROW" && env -u GIT_CEILING_DIRECTORIES bash w.sh "$ROOM_TESTS" > w.out 2> w.err ); ROOM_W_RC=$?
@@ -868,6 +893,15 @@ expect_eq "ROOM.3b …the stop wall refuses for room" refused "$(room_get ts.out
 expect_eq "ROOM.3c …the dispatch wall admits the fourth" allow "$(room_get w.out person.wall)"
 expect_eq "ROOM.3d a person's writers=3 at wave scale with two open: the FILL names one row, as the task cell does" \
   "T1" "$(room_get ts.out wavecap.fill)"
+
+expect_eq "ROOM.7 a launch is admitted on two reads of the log" \
+  "allow 2" "$(room_get w.out reads.wall) $(room_get w.out reads.log)"
+
+ROOM_DUE="deny a whole run is due: 3 merges stand unproven; it starts once these agents have ended: W-1"
+expect_eq "ROOM.6 AC-33.6 a plan that names three, two versions unproven: the dispatch wall starts a builder, a researcher and an agent with no task" \
+  "allow |allow |allow " "$(room_get w.out free.builder)|$(room_get w.out free.researcher)|$(room_get w.out free.notask)"
+expect_eq "ROOM.6b AC-33.6 …at three it refuses each of them, saying a whole run is due and who is open" \
+  "$ROOM_DUE|$ROOM_DUE|$ROOM_DUE" "$(room_get w.out due.builder)|$(room_get w.out due.researcher)|$(room_get w.out due.notask)"
 
 expect_eq "ROOM.4 one row ready over three slots: the FILL names it" "T1" "$(room_get ts.out idle1.fill)"
 expect_eq "ROOM.4b …and names the two idle slots" "IDLE 2 of 3 writer slots — FILL names T1, every row that is ready" "$(room_get ts.out idle1.idle)"

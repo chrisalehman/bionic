@@ -233,7 +233,7 @@ for lv_q in evidence adversarial structure; do
 done
 new_roster "$LV"
 add_row "$LV" name=w-T11 deliverable="$LV_D/live-adversarial.md" duration="1 minute" launched_at="$(iso_ago 600)"
-add_row "$LV" name=w-T12 deliverable="$LV_D/T12-done.md" duration="1 minute" launched_at="$(iso_ago 600)"
+add_row "$LV" name=w-T12 agent_id=a12 deliverable="$LV_D/T12-done.md" duration="1 minute" launched_at="$(iso_ago 600)"
 lv_state() { row_states "$LV_P" "$@"; }
 lv_pub() { cat "$(run_log "$LV_P")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=published|row=$1|.*|kind=record|"; }
 poke "$LV" tick
@@ -370,14 +370,16 @@ POKE_BOUND="$VT_BOUND_WAS"
 section "§FOLLOWER-ONLY: the tick starts the follower once and names no planned run; regression-run prints the follower's state and starts nothing"
 # fails-when: the tick starts no follower at a head past the proof, or a second tick starts a second (DUE-1, DUE-1b);
 # the tick names a run due for a row (RR-0); regression-run runs the suite, writes a run line or opens a whole request
-# (RR-1), or takes one of the modes a whole run was once started by (RR-2).
+# (RR-1), or takes one of the modes a whole run was once started by (RR-2); a task is offered while a whole run is due
+# or runs, or none once it has a result (WR-1 to WR-3, WR-8); a busy machine is alerted at the first look, never, or at
+# every look, or with no program named (WR-4 to WR-6).
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 st_world starter
 expect_eq "DUE-0 precondition: the plan holds a regression proof at H0 (proof-add exit 0)" "0|$ST_H0" "$RC|$(s46_last "$PST" regression)"
 st_started() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: regression-run started ' ; }
 st_due() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: DUE ' ; }
 st_objects() { /usr/bin/grep -F "|name=$1|" "$(roster_of "$RST")" 2>/dev/null; }
-st_open() { bash -c '. "$1/payload/scripts/lib/gate.sh" && gate_whole_open "$2"' _ "$BIONIC_SCRIPTS_DIR" "$ST_WT"; }
+st_wholes() { local d; d="$(bash -c '. "$1/payload/scripts/lib/gate.sh" && gate_dir' _ "$BIONIC_SCRIPTS_DIR")"; cat "$d"/requests/[0-9]* 2>/dev/null | /usr/bin/grep -cx kind=whole || :; }   # -> the whole requests ever asked
 st_rec() { run_log "$PST"; }
 st_runs() { /usr/bin/grep -c '|ev=run|' "$(st_rec)" 2>/dev/null || :; }
 
@@ -393,9 +395,48 @@ expect_true "DUE-1 AC-2.1 a head past the proof, nothing ready, no writer: the t
   st_until 30 test -e "$ST_CTL/ran"
 ST_FW="$(st_follower)"
 forget_digest "$RST"; poke "$RST" tick
-expect_eq "DUE-1b AC-2.1 …and a second tick starts none: the one follower lives, and no start line, no object, no whole request, no run line" \
-  "$ST_FW|yes|||no|$ST_RUNS0" \
-  "$(st_follower)|$(st_following && echo yes)|$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_open && echo yes || echo no)|$(st_runs)"
+expect_eq "DUE-1b AC-2.1 …and a second tick starts none: the one follower lives under its one whole request, and no start line, no object, no run line" \
+  "$ST_FW|yes|||1|$ST_RUNS0" \
+  "$(st_follower)|$(st_following && echo yes)|$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_wholes)|$(st_runs)"
+st_nofill() { printf '%s\n' "$OUT" | sed -n 's/^poker: no FILL — //p'; }
+st_fill() { printf '%s\n' "$OUT" | sed -n 's/^poker: FILL \(T.*\)/\1/p'; }
+st_busy() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: BUSY '; }
+st_tick() { forget_digest "$RST"; poke "$RST" tick; }
+ST_NOW="$(( $(stat -c %Y "$ST_DIR/follow.lock/head" 2>/dev/null || stat -f %m "$ST_DIR/follow.lock/head") + 10800 ))"
+export BIONIC_NOW_EPOCH="$ST_NOW"; st_tick
+expect_eq "WR-1 AC-33.8 while the run runs the tick offers no task and says the machine is its, and its age on a pinned clock" \
+  "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m); no new task starts until it has a result|" "$(st_nofill)|$(st_fill)"
+expect_contains "WR-1a …the decision is not the person's: the run is work in motion" "decision=QUIET" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
+printf 'timed\n' > "$ST_DIR/follow.lock/kind"; poke "$RST" regression-run
+expect_contains "WR-1b AC-33.8 regression-run says the same of a timed run" "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m)" "$OUT"
+unset BIONIC_NOW_EPOCH; rm -f "$ST_CTL/hold"; st_until 30 eval '! st_following'
+expect_eq "WR-2-pre the run's result is written" "1" "$(/usr/bin/grep -c "|ev=follow|head=$ST_H1|result=green|" "$(st_rec)")"
+awk 'NR == 2 { print "regression: 2" } { print } /^\| T5 \| 5 \| verify/ { print "| T9 | 4 | build | the work past the batch | — | 30 | REQ-1 | lib/z.sh | — |" }' "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
+seal_fixture "$PST" "$(st_rec)"
+s57_commit "$ST_WT" lib/a.sh N1 >/dev/null; st_tick
+expect_eq "WR-2 AC-33.6 one version past the result, the batch two: the task is offered" "T9" "$(st_fill)"
+ST_N2="$(s57_commit "$ST_WT" lib/a.sh N2)"; add_row "$RST" name=res-1 agent_id=ares1 subagent_type=researcher; rm -f "$ST_CTL/ran"; st_tick
+st_start() {  # -> rc, refusal, what it made
+  poke "$RST" start T9 --role bionic:implementor
+  echo "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \([^:]*\).*/\1/p') $( { git -C "$RST" worktree list; ls "$ST_DIR/briefs"; /usr/bin/grep '|ev=born|' "$(st_rec)"; } 2>/dev/null | /usr/bin/grep -c T9)"
+}
+expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the agent open, and starts none; start refuses" \
+  "a whole run is due: 2 merges stand unproven; it starts once these agents have ended: res-1; no new task starts until it has a result||no|1 a whole run is due 0" \
+  "$(st_nofill)|$(st_fill)|$(st_following && echo yes || echo no)|$(st_start)"
+new_roster "$RST"; ST_BIN="$TMPROOT/st-bin"; mkdir -p "$ST_BIN"
+printf '#!/bin/bash\ncase "$*" in *pcpu=*comm=*) printf " 410.0 /Applications/Big Render.app/bigrender\\n 90.5 /usr/bin/indexer\\n 0.0 idle\\n" ;; *) exec /bin/ps "$@" ;; esac\n' > "$ST_BIN/ps"; chmod +x "$ST_BIN/ps"
+ST_PATH="$PATH"; PATH="$ST_BIN:$PATH"; export BIONIC_PROBE_BUSY_CORES=5.0; st_tick
+expect_eq "WR-4 AC-33.8 no agent open, one look finds the machine busy: no run starts and no alert is raised" "|no" "$(st_busy)|$(st_following && echo yes || echo no)"
+st_tick
+expect_eq "WR-5 AC-33.8 a second look in a row: one alert, naming the version, what is used and left, and the programs using the most" \
+  "poker: BUSY ${ST_N2:0:8} — the whole run waits for a quiet machine: 5.0 cores are in use where 2.6 are left beside it; the most: bigrender 4.1, indexer 0.9" "$(st_busy)"
+poke "$RST" tick
+expect_eq "WR-6 …the next look over the same busy machine raises none" "|yes" "$(st_busy)|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'unchanged since' && echo yes)"
+PATH="$ST_PATH"; export BIONIC_PROBE_BUSY_CORES=1.0; : > "$ST_CTL/hold"; st_tick
+expect_true "WR-7 AC-33.7 the machine quiet, the next tick starts the run" st_until 30 test -e "$ST_CTL/ran"
+rm -f "$ST_CTL/hold"; st_until 30 eval '! st_following'; st_tick
+expect_eq "WR-8 AC-33.6 its result written, the task is offered again, and starts" "T9 0  3" "$(st_fill) $(st_start)"
+ST_FW="$(st_follower)"
 [ -z "$ST_FW" ] || kill -TERM -"$ST_FW" 2>/dev/null
 st_until 20 eval '! st_following'; rm -f "$ST_CTL/hold" "$ST_CTL/ran"
 bash -c '. "$1/payload/scripts/lib/line.sh" && _line_me && _line_take "$2" follow && exec sleep 900' _ "$BIONIC_SCRIPTS_DIR" "$ST_DIR/follow.lock" >/dev/null 2>&1 &
@@ -408,13 +449,13 @@ awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run
 forget_digest "$RST"; poke "$RST" tick
 expect_nonempty "RR-0-pre the tick printed its decision line over a plan holding a ' · point' row" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
 expect_eq "RR-0 AC-4.4 …and names no planned run due" "" "$(st_due)"
-rm -f "$ST_CTL/ran"; ST_RUNS1="$(st_runs)"
+rm -f "$ST_CTL/ran"; ST_RUNS1="$(st_runs)"; ST_WH1="$(st_wholes)"
 poke "$RST" regression-run
 ST_SAID="$(bash -c '. "$1/payload/scripts/lib/follow.sh" && follow_said "$2" "$3"' _ "$BIONIC_SCRIPTS_DIR" "$PST" "$RST" 2>/dev/null)"
 expect_nonempty "RR-1-pre the follower's line reads at this plan" "$ST_SAID"
 expect_eq "RR-1 AC-4.4 regression-run prints the follower's state (exit 0) and starts nothing: no run of the runner, no run line, no whole request" \
-  "0|poker: regression-run — $ST_SAID|no|$ST_RUNS1|no" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: regression-run — ')|$(rr_ran)|$(st_runs)|$(st_open && echo yes || echo no)"
+  "0|poker: regression-run — $ST_SAID|no|$ST_RUNS1|$ST_WH1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: regression-run — ')|$(rr_ran)|$(st_runs)|$(st_wholes)"
 for m in "--for T11" "--unplanned why" "--repeat --why w" "--starter person" "--detach"; do
   poke "$RST" regression-run $m
   expect_eq "RR-2 AC-4.4 regression-run $m is a usage error (exit 2) and runs nothing" "2|no|$ST_RUNS1" "$RC|$(rr_ran)|$(st_runs)"
@@ -567,58 +608,50 @@ expect_eq "HH-3 AC-23.3 two acts after the approval count, and a build row landi
 
 POKE_BOUND="$WK_BOUND_WAS"
 
-section "§BORN-RED: a floor-born marker is admitted on the red verdict a whole run recorded, and the refusal names the log to record"
-# fails-when: the verdict backing is dropped (BR-1), a green or off-branch verdict backs it (BR-2), or the refusal misnames the log (BR-3 to BR-5); a bisected red's cause lacks its landing (BR-6); a name rewritten to its last part, a bar left raw in the event, or an empty or control-character name admitted (BR-7 to BR-9).
+section "§BORN-RED: a fix is born of the red the follower recorded, by the break it named, and of no verdict line beside it"
+# fails-when: a red the follower ran backs no fix (BR-1); a red verdict line, which no whole run writes, backs one (BR-2); a name rewritten to its last part, a bar left raw in the event, or an empty or control-character name admitted (BR-7 to BR-10); a red traced to a merge leaving the merge or its row out of the cause (BR-6).
 BR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RBR="$(make_repo born-red)"; ( cd "$RBR" && git commit -q --allow-empty -m init ); BR_C1="$(git -C "$RBR" rev-parse HEAD)"
-BR_TREE="$(git -C "$RBR" rev-parse "${BR_C1}^{tree}")"; BR_C2="$(git -C "$RBR" commit-tree "$BR_TREE" -p "$BR_C1" -m second)"
-BR_OFF="$(git -C "$RBR" commit-tree "$BR_TREE" -m off-branch)"; git -C "$RBR" update-ref refs/heads/wave/01-fixture "$BR_C2"
+git -C "$RBR" update-ref refs/heads/wave/01-fixture "$BR_C1"
 PBR="$(s42_plan "$RBR" 4 $'  worktree: .worktrees/01-fixture\n  base-sha: abc1234\n  branch: wave/01-fixture\n  working-branch: wave/01-fixture')"
 awk '{ print } /^rigor: / { print "fix-cap: 8" }' "$PBR" > "$PBR.n" && mv "$PBR.n" "$PBR"
 ( cd "$RBR" && git add -f "$PBR" && git commit -qm plan ) >/dev/null 2>&1; BR_DIR="$RBR/.bionic/docs/record/wave-01-fixture"; BR_LOG="$(run_log "$PBR")"; mkdir -p "$BR_DIR"
-br_verdict() { printf 'run/v1|ev=verdict|row=regression|commit=%s|suite=%s|result=%s|log=-|admitted=-|width=-|kind=regression|at=2026-11-04T10:00:00Z\n' "$1" "$2" "$3" >> "$BR_LOG"; seal_fixture "$PBR" "$BR_LOG"; }
-br_log() { printf 'head=%s dirty=%s\nGating: 1 passed, 1 failed\nrc=%s\n' "$1" "$2" "$3" > "$BR_DIR/regression-run-$1.log"; touch -t "$4" "$BR_DIR/regression-run-$1.log"; }  # <sha> <dirty> <rc> <mtime>
 br_add() { ta_add "$RBR" "$1" 4 build 'fix the red. The red suite turns green.' bionic:implementor '—' 30 REQ-5 "lib/$1.sh" --born "regression:$2"; }
-br_verdict "$BR_C1" a.test.sh red; br_add T6 a.test.sh
-expect_eq "BR-1 a red verdict at a branch commit and no proof line: task-add --born regression:a.test.sh exits 0, the born event reading the run" "0|1" \
-  "$RC|$(/usr/bin/grep -c "|ev=born|row=T6|reason=regression a.test.sh|finding=run@${BR_C1:0:12}|" "$BR_LOG")"
-br_verdict "$BR_C1" b.test.sh green; br_add T7 b.test.sh; BR_RC=$RC
-br_verdict "$BR_OFF" c.test.sh red; br_add T7 c.test.sh
-expect_eq "BR-2 a green verdict, and a red one at a commit off the branch, back nothing (exit 1 each)" "1|1" "$BR_RC|$RC"
-br_log "$BR_C1" 0 0 202611040900; br_log "$BR_C2" 1 1 202611040910; br_log "$BR_OFF" 0 1 202611040920; br_add T7 d.test.sh
-expect_eq "BR-3 no verdict and only a green, a dirty and an off-branch log: refused in today's words, naming no log" "1|1|0" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'it owes nothing')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'proof-add regression record/')"
-br_log "$BR_C1" 0 1 202611040930; br_add T7 d.test.sh
-expect_contains "BR-4 a red log on the branch: the refusal names the proof-add line with it" \
-  "proof-add the red run's log first: bash ${BIONIC_HOOKS_DIR}/session-poker.sh proof-add regression record/wave-01-fixture/regression-run-${BR_C1}.log" "$OUT"
-br_log "$BR_C2" 0 2 202611041000; br_add T7 d.test.sh
-expect_eq "BR-5 two red logs on the branch: the newer is named, the older not" "1|0" \
-  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "regression-run-${BR_C2}.log")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "regression-run-${BR_C1}.log")"
-printf 'run/v1|ev=verdict|row=T2|commit=%s|suite=e.test.sh|result=red|log=-|whole=%s|at=2026-11-04T11:00:00Z\nrun/v1|ev=standing|head=%s|suite=f.test.sh|cause=code|against=-|at=2026-11-04T11:00:00Z\n' \
-  "$BR_C1" "$BR_C2" "$BR_C2" >> "$BR_LOG"; seal_fixture "$PBR" "$BR_LOG"
-br_add T8 e.test.sh; BR_RC=$RC; br_add T9 f.test.sh
-expect_eq "BR-6 AC-19.2 a whole run's red bisected to T2 backs a born row whose cause names T2 and its landing; AC-19.3 a standing red names no landing" "0|1|0|1" \
-  "$BR_RC|$(/usr/bin/grep -c "|ev=born|row=T8|reason=regression e.test.sh|finding=landing@${BR_C1:0:12}|rows=T2|" "$BR_LOG")|$RC|$(/usr/bin/grep -c "|ev=born|row=T9|reason=regression f.test.sh|finding=standing@${BR_C2:0:12}|" "$BR_LOG")"
-br_verdict "$BR_C1" test/a.test.ts red; br_add T10 test/a.test.ts
+br_break() { bash -c '. "$1/follow.sh" && line_break_event "$2" "merge=$3" "rows=$4" "test=$5" "head=$6" log=-' _ "${S46_LIB%/*}" "$PBR" "${2:--}" "${3:--}" "$1" "$BR_C1" >/dev/null; seal_fixture "$PBR" "$BR_LOG"; }  # <unit> [<merge> <rows>]
+printf 'run/v1|ev=follow|head=%s|result=red|log=record/wave-01-fixture/follow-%s.log|red=a.test.sh|at=2026-11-04T10:00:00Z\n' "$BR_C1" "$BR_C1" >> "$BR_LOG"
+bash -c '. "$1/follow.sh" && follow_breaks "$2" "$3" "$4" a.test.sh -' _ "${S46_LIB%/*}" "$PBR" "$RBR" "$BR_C1" >/dev/null 2>&1; seal_fixture "$PBR" "$BR_LOG"
+BR_UNIT="$(/usr/bin/grep '|ev=break|' "$BR_LOG" | sed -n 's/.*|test=\([^|]*\)|.*/\1/p')"; br_add T6 "$BR_UNIT"
+expect_eq "BR-1 the follower's red, with the break its own code writes: task-add --born of the unit it names exits 0, the born event reading the red version" "1|0|1" \
+  "$([ -n "$BR_UNIT" ] && echo 1)|$RC|$(/usr/bin/grep -c "|ev=born|row=T6|reason=regression $BR_UNIT|finding=break@${BR_C1:0:12}|" "$BR_LOG")"
+printf 'run/v1|ev=verdict|row=regression|commit=%s|suite=d.test.sh|result=red|log=-|admitted=-|width=-|kind=regression|at=2026-11-04T10:00:00Z\n' "$BR_C1" >> "$BR_LOG"; seal_fixture "$PBR" "$BR_LOG"
+br_add T7 d.test.sh
+expect_eq "BR-2 a red verdict line and no break backs nothing (exit 1), unborn, and the refusal names what does: a break the follower named, or a red proof" "1|0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=born|row=T7|' "$BR_LOG")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "admitted when a break the follower named holds d.test.sh, or when .* (it owes nothing; .*session-poker.sh proof-add regression <log>")"
+br_break e.test.sh "$BR_C1" T2; br_add T8 e.test.sh
+expect_eq "BR-6 AC-19.2 a red traced to T2's merge backs a born row whose cause names the merge and T2" "0|1" \
+  "$RC|$(/usr/bin/grep -c "|ev=born|row=T8|reason=regression e.test.sh|finding=break@${BR_C1:0:12}|rows=T2|" "$BR_LOG")"
+br_break test/a.test.ts; br_add T10 test/a.test.ts
 expect_eq "BR-7 a test named as written, test/a.test.ts, over a red recorded for it: born, the event reading the whole name" "0|1" \
   "$RC|$(/usr/bin/grep -c "|ev=born|row=T10|reason=regression test/a.test.ts|" "$BR_LOG")"
-br_verdict "$BR_C1" p.test.ts red; br_add T11 'dir|x/p.test.ts'
-expect_eq "BR-8 a name holding a bar falls back to its last part for the red and is written with the bar escaped, one field" "0|1" \
-  "$RC|$(/usr/bin/grep -c '|ev=born|row=T11|reason=regression dir%7Cx/p.test.ts|finding=run@' "$BR_LOG")"
+printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-01-fixture/hand.log|run=2026-11-04T11:00:00Z|rc=1|owed=p.test.ts|at=2026-11-04T11:00:00Z\n' "$BR_C1" >> "$BR_LOG"; seal_fixture "$PBR" "$BR_LOG"
+br_add T11 'dir|x/p.test.ts'
+expect_eq "BR-8 a red proof made by hand that owes the test backs a born row; a name holding a bar falls back to its last part for it and is written with the bar escaped, one field" "0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=born|row=T11|reason=regression dir%7Cx/p.test.ts|finding=regression|' "$BR_LOG")"
+br_add T13 t/p.test.ts
+expect_eq "BR-10 …and no fix of another folder's file of that name" "1|0" "$RC|$(/usr/bin/grep -c '|ev=born|row=T13|' "$BR_LOG")"
 br_add T12 ''; BR_E1=$RC; br_add T12 $'q\tp.test.ts'; BR_E2=$RC
 expect_eq "BR-9 an empty name and one with a control character are refused, and neither is born (BR-7 read the same extractor)" "1|1|0" \
   "$([ "$BR_E1" -ne 0 ] && echo 1)|$([ "$BR_E2" -ne 0 ] && echo 1)|$(/usr/bin/grep -c '|ev=born|row=T12|' "$BR_LOG")"
 POKE_BOUND="$BR_BOUND_WAS"
 
-section "§JUDGED: task-add --judged admits a finding outside fix-policy on the orchestrator's call, counted and never promoted; each refusal of the add names a verb that dispatches"
-# fails-when: the policy guard ignores --judged (JG-2), the judged row is not counted (JG-3), the born event drops the why or marks it promoted (JG-2), or a refusal of the add names a verb the poker does not know (JG-4).
+section "§JUDGED: task-add --judged admits a finding outside fix-policy on the orchestrator's call, never promoted; each refusal of the add names a verb that dispatches"
+# fails-when: the policy guard ignores --judged (JG-2), the born event drops the why or marks it promoted (JG-2), or a refusal of the add names a verb the poker does not know (JG-4).
 JG_WAS="$POKE_BOUND"; POKE_BOUND=180
 RJG="$(make_repo judged)"; ( cd "$RJG" && git commit -q --allow-empty -m init )
 PJG="$(s34_plan "$RJG" 4)"; JG_H="$(git -C "$RJG" rev-parse HEAD)"; JG_REC="record/wave-01-fixture/rev.md"
 mkdir -p "$RJG/.bionic/docs/record/wave-01-fixture"
 printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S3 on lib/j1.sh:1 a plain defect\nfinding: 2 S3 on lib/j2.sh:1 another plain defect\nshown: 1 cat lib/j1.sh\nshown: 2 cat lib/j2.sh\nsentence: 1 a defect you meet\nsentence: 2 another defect you meet\n' \
   "$JG_H" "$JG_H" > "$RJG/.bionic/docs/$JG_REC"
-awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 1"; print "fix-cap-raiser: person" }' "$PJG" > "$PJG.n" && mv "$PJG.n" "$PJG"
 sp_fact "$PJG" "proved: kind=review head=$JG_H at=2026-10-20T00:00:00Z evidence=$JG_REC question=structure reader=w-rev result=fail scope=piece"
 jg_add() { ta_add "$RJG" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/j$2.sh" --born "$JG_REC#$2"; }
 jg_born() { /usr/bin/grep -c "$1" "$(plan_fixture_log "$PJG")" || :; }
@@ -627,39 +660,49 @@ expect_eq "JG-1 a finding rated S3 on, outside the default policy, with no move 
 poke "$RJG" task-add T6 --born "$JG_REC#1" --judged 'a plain defect'
 expect_eq "JG-2 the same row with --judged '<why>' is born (exit 0): by the orchestrator, the why on the event, and not promoted" "0|1|0" \
   "$RC|$(jg_born "|ev=born|row=T6|reason=review S3 on|finding=$JG_REC#1|by=orchestrator|judged=a plain defect|sum=")|$(jg_born '|ev=born|row=T6|.*promoted=')"
-jg_add T7 2; poke "$RJG" task-add T7 --born "$JG_REC#2" --judged 'another'
-expect_eq "JG-3 at fix-cap: 1 the judged row T6 counts, so a second judged row is refused (exit 1) at 1 of cap 1" "1|1" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'are counted (0 exempt under fix-policy: S1,S2-on)')"
 # Every verb a refusal of the add names, found after `anyway: `, `then ` or `; or ` and before its operand, or after the poker's own path.
 JG_VERBS="$(awk '/poker_verb_task_add\(\)/ { on = 1 } on && index($0, "die \"task-add refused") { s = $0
   while (match(s, /(anyway: |then |; or )[a-z][a-z-]* (\$|<|again)|session-poker\.sh [a-z][a-z-]*/)) { w = substr(s, RSTART, RLENGTH); sub(/^(anyway: |then |; or |session-poker\.sh )/, "", w); sub(/ .*$/, "", w); print w; s = substr(s, RSTART + RLENGTH) } }' \
   "${BIONIC_HOOKS_DIR}/poker/plan.sh" | sort -u | paste -sd, -)"
-expect_contains "JG-4a the refusals' verbs are read (finding-move, task-add and proof-add among them)" "finding-move,proof-add,task-add" "$JG_VERBS"
+expect_eq "JG-4a the refusals' verbs are read (finding-move, task-add and proof-add among them)" " finding-move proof-add task-add" \
+  "$(for v in finding-move proof-add task-add; do case ",$JG_VERBS," in (*",$v,"*) printf ' %s' "$v" ;; esac; done)"
 JG_UNKNOWN=""
 for JG_V in $(printf '%s' "$JG_VERBS" | tr ',' ' '); do poke "$RJG" "$JG_V"; case "$OUT" in *"unknown verb"*) JG_UNKNOWN="$JG_UNKNOWN $JG_V" ;; esac; done
 expect_eq "JG-4 …and each dispatches: none answers unknown verb" "" "${JG_UNKNOWN# }"
+# From a question's second full read on, an S3 finding opens no fix on the orchestrator's judgment.
+sed -i '' 's/^fix-cap: 1$/fix-cap: 9/' "$PJG"; JG_H2="$(s57_commit "$RJG" lib/j1.sh H2)"
+for JG_X in "$JG_H" "$JG_H2"; do sp_fact "$PJG" "proved: kind=review head=$JG_X at=2026-10-20T00:01:00Z evidence=record/wave-01-fixture/full-$JG_X.md question=structure reader=w-rev result=pass scope=whole"; done
+jg_add T8 2; poke "$RJG" task-add T8 --born "$JG_REC#2" --judged 'another'
+expect_eq "JG-5 structure read in full twice: a judged fix of its S3 finding is refused (exit 1), unborn, naming the reads" "1|0|1" \
+  "$RC|$(jg_born '|ev=born|row=T8|')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'read in full 2 times')"
+sed -i '' '/full-.*question=structure/s/question=structure/question=adversarial/' "$(plan_fixture_log "$PJG")"; seal_fixture "$PJG" "$(plan_fixture_log "$PJG")"
+poke "$RJG" task-add T8 --born "$JG_REC#2" --judged 'another'
+expect_eq "JG-5b …with those reads another question's, the same judged fix is born (exit 0)" "0|1" "$RC|$(jg_born '|ev=born|row=T8|')"
 POKE_BOUND="$JG_WAS"
 
 section "§CAUSE-GROWTH: the forecast refuses no row; a task-add after the approval states a cause, and start holds to one only a row the approved text lacks (AC-20.2, AC-20.3)"
 # fails-when: task-add compares the rows with fix-forecast: (CG-1); a plain task-add after the approval with no cause:
-# is born (CG-2); start holds a row the approved text has to a cause (CG-3), or births a row that text lacks with none (CG-4).
+# is born (CG-2); start holds a row the approved text has to a cause (CG-3), or births a row that text lacks with none (CG-4);
+# an own row's birth prints no line for the person with its task, cause and minutes (CG-1b).
 CG_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
 RCG="$(make_repo cause-growth)"
 ( cd "$RCG" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
 PCG="$(plan_fixture "$RCG/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
   "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |" \
   "| T2 | 4 | build | The second build. It lands. · complexity: complex | — | — | — | 30 | REQ-1 | lib/b.sh | — | — | pending |")"
-awk '/^fix-forecast: / { print "fix-forecast: 0"; print "fix-cap: 5"; next } { print }' "$PCG" > "$PCG.n" && mv "$PCG.n" "$PCG"
+awk '/^fix-forecast: / { print "fix-forecast: 0"; next } { print }' "$PCG" > "$PCG.n" && mv "$PCG.n" "$PCG"
 CG_LOG="$(run_log "$PCG")"; seal_fixture "$PCG" "$CG_LOG"; bind_marker "$RCG" "$PCG"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG"
 cg_born() { /usr/bin/grep -c "|ev=born|row=$1|" "$CG_LOG"; }
 cg_cause() { printf '\n## %s — %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$1" "$2" >> "$PCG"; }
-expect_eq "CG-0 precondition: the plan forecasts no fix row under a cap of 5, and the approved text is kept" "fix-forecast: 0|fix-cap: 5|1" \
-  "$(/usr/bin/grep '^fix-forecast:' "$PCG")|$(/usr/bin/grep '^fix-cap:' "$PCG")|$(bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null && echo 1' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG")"
+expect_eq "CG-0 precondition: the plan forecasts no fix row, and the approved text is kept" "fix-forecast: 0|1" \
+  "$(/usr/bin/grep '^fix-forecast:' "$PCG")|$(bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null && echo 1' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG")"
 ta_put "$PCG" '| T9 | 4 | build | Fix it. The defect is gone. · born: own | — | 30 | REQ-1 | lib/a.sh | — |'; cg_cause T9 'Fix it'
 poke "$RCG" task-add T9 --born own
-expect_eq "CG-1 AC-20.3 a row past the forecast of 0, under the cap, with its cause: task-add --born own exits 0 and the row is born" \
+expect_eq "CG-1 AC-20.3 a row past the forecast of 0, with its cause: task-add --born own exits 0 and the row is born" \
   "0|1" "$RC|$(cg_born T9)"
+expect_eq "CG-1b AC-7.1 …and it prints one line for the person naming the task, its cause and the minutes it adds" "1" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: task-add — for the person: own task T9, Fix it · cause: the defect · adds 30 minutes$')"
 ta_put "$PCG" '| T7 | 4 | build | Add the row. It is added after the approval. | — | 30 | REQ-1 | lib/c.sh | — |'
 poke "$RCG" task-add T7
 expect_eq "CG-2 AC-20.2 a plain task-add after the approval, its section stating no cause, is refused naming cause: and nothing is born" \
@@ -678,7 +721,8 @@ POKE_BOUND="$CG_BOUND_WAS"
 
 section "§REPAIRED: a red result counts against a fix task until a newer green, the task's own or a full run's at a head that holds its landing (AC-6.1)"
 # fails-when: a red marks the task for good, so a repair landed green leaves its finding unfixed (RP-1, RP-2), or a green
-# that is no newer than the red, or one at a head that holds neither the landing nor the red, clears it (RP-2).
+# that is no newer than the red, or one at a head that holds neither the landing nor the red, clears it (RP-2), or a
+# full run that is red, or of an older version, clears it (RP-1b).
 RP_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RRP="$(make_repo repaired)"; ( cd "$RRP" && git commit -q --allow-empty -m init ); RP_C1="$(git -C "$RRP" rev-parse HEAD)"
 RP_TREE="$(git -C "$RRP" rev-parse "${RP_C1}^{tree}")"; RP_C2="$(git -C "$RRP" commit-tree "$RP_TREE" -p "$RP_C1" -m c2)"
@@ -692,25 +736,38 @@ sp_fact "$PRP" "proved: kind=review head=$RP_C1 at=2026-10-20T00:00:00Z evidence
 for n in 1 2 3 4 5 6; do ta_add "$RRP" "T$((n + 5))" 4 build "Fix $n. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/r$n.sh" --born "$RP_REC#$n"; done
 rp_ev() { printf 'run/v1|ev=%s|at=2026-10-20T00:00:00Z\n' "$1" >> "$RP_LOG"; }
 rp_green() { rp_ev "verdict|row=$1|commit=$2|suite=a.test.sh|result=green|log=-"; }                # <row> <commit>
-rp_whole_red() { rp_ev "verdict|row=$1|commit=$2|suite=e.test.sh|result=red|log=-|whole=$3"; }    # <row> <commit> <whole head>
+rp_red() { rp_ev "verdict|row=$1|commit=$2|suite=e.test.sh|result=red|log=-|probe=e.test.sh"; }    # <row> <commit>, as the search for a break writes it
 rp_land() { rp_ev "published|row=$1|commit=$2|kind=land|by=-|why=-"; }
-rp_full_green() { rp_ev "verdict|row=regression|commit=$1|suite=a.test.sh|result=green|log=-|admitted=-|width=-|kind=regression"; }
+rp_full() { rp_ev "proof|kind=regression|head=$1|evidence=record/wave-01-fixture/follow-$1.log|run=2026-10-20T00:00:00Z|rc=${2:-0}"; }   # as the follower writes it
 rp_fixed() { bash -c '. "$1" && proof_fixed "$2" "$3"' _ "$S46_LIB" "$PRP" "$RRP" | awk -F'\t' '{ printf "%s%s=%s", s, $2, $3; s = " " }'; }
 rp_green T11 "$RP_C1"; rp_land T11 "$RP_C1"; seal_fixture "$PRP" "$RP_LOG"
 expect_eq "RP-0 precondition: six rows are born of the review, and T11, with a green and no red, reads fixed at its green" "6|T11=$RP_C1" \
   "$(/usr/bin/grep -c '|ev=born|row=T[0-9]*|reason=review' "$RP_LOG")|$(rp_fixed)"
 # T6 is repaired by its own later green; T7 never is; T8 is repaired by a landing with no result of its own, then a full run; T9's red is newer than the full run's head; T10 landed past the full run's head.
-rp_green T6 "$RP_C1"; rp_land T6 "$RP_C1"; rp_whole_red T6 "$RP_C1" "$RP_C2"
-rp_green T7 "$RP_C1"; rp_land T7 "$RP_C1"; rp_whole_red T7 "$RP_C1" "$RP_C2"
-rp_green T8 "$RP_C1"; rp_land T8 "$RP_C1"; rp_whole_red T8 "$RP_C1" "$RP_C2"; rp_land T8 "$RP_C3"
-rp_green T9 "$RP_C1"; rp_land T9 "$RP_C1"; rp_whole_red T9 "$RP_C1" "$RP_C5"
-rp_green T10 "$RP_C1"; rp_whole_red T10 "$RP_C1" "$RP_C2"; rp_land T10 "$RP_C5"
+rp_green T6 "$RP_C1"; rp_land T6 "$RP_C1"; rp_red T6 "$RP_C2"
+rp_green T7 "$RP_C1"; rp_land T7 "$RP_C1"; rp_red T7 "$RP_C2"
+rp_green T8 "$RP_C1"; rp_land T8 "$RP_C1"; rp_red T8 "$RP_C2"; rp_land T8 "$RP_C3"
+rp_green T9 "$RP_C1"; rp_land T9 "$RP_C1"; rp_red T9 "$RP_C5"
+rp_green T10 "$RP_C1"; rp_red T10 "$RP_C2"; rp_land T10 "$RP_C5"
 rp_green T6 "$RP_C3"; rp_land T6 "$RP_C3"
 seal_fixture "$PRP" "$RP_LOG"
 expect_eq "RP-1 every row has a red, T6 a newer green of its own, and no full run is green: only T6 reads fixed, at its repair (T11 as before)" "T6=$RP_C3 T11=$RP_C1" "$(rp_fixed)"
-rp_full_green "$RP_C4"; seal_fixture "$PRP" "$RP_LOG"
+rp_full "$RP_C1"; rp_full "$RP_C4" '1|owed=e.test.sh'; seal_fixture "$PRP" "$RP_LOG"
+expect_eq "RP-1b a full run green at a version older than the repairs, then one red at a head holding them, fix nothing more" "T6=$RP_C3 T11=$RP_C1" "$(rp_fixed)"
+rp_full "$RP_C4"; seal_fixture "$PRP" "$RP_LOG"
 expect_eq "RP-2 a full run green at a head holding T8's landing and the red it answers reads T7 and T8 fixed, T6 as before; T9 (a red past that head) and T10 (a landing past it) stay" \
   "T6=$RP_C3 T7=$RP_C1 T8=$RP_C3 T11=$RP_C1" "$(rp_fixed)"
 POKE_BOUND="$RP_BOUND_WAS"
+
+section "§ASKED: the asks are read once"
+# fails-when: another key's words are said, or a closed ask's.
+AS_ONE='Asked the person (approve:one): First? Reply "a" or "b".'
+expect_eq "AS-1 the ask just opened is said unread, a closed one not; held questions are one fold" \
+  "$AS_ONE|0 $AS_ONE|1 |1 $AS_ONE|1 |0 1 2" "$(OWED_ROOT="$RRP" OWED_PLAN="$PRP" OWED_SID="$SID" BIONIC_COUNT="$TMPROOT/asked" bash -c '. "$1/owed.sh"; . "$1/proof.sh"
+    n() { grep -c "^$1" "$BIONIC_COUNT"; }; said() { : > "$BIONIC_COUNT"; echo "$(owed_said "$1")|$(n "log reader_events")"; }
+    owed_open --answers "a;b" approve:one t "First?"; said approve:one; owed_open approve:two t x; said approve:one
+    owed_close approve:two x; said approve:two; said approve:one; said "a row"
+    proof_hold_begin; owed_lines >&2; owed_list >&2; n "derive rounds"; owed_open approve:three t x
+    case "$(owed_lines)" in *approve:three*) n "derive rounds" ;; esac; proof_hold_end' _ "${S46_LIB%/*}" 2>/dev/null | paste -sd' ' -)"
 
 finish

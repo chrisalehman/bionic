@@ -193,7 +193,7 @@ BIONIC_NOW_EPOCH="$PA_EARLY" poke "$RT" standing give 'approval:deploy,amend'
 expect_eq "TE-4 an early yes is asked for the deploy row (exit 0), but one naming the amendment's key is refused (exit 1), naming a change to the plan, and nothing more is asked" \
   "0|1|1|1" "$TE_RC|$RC|$(pa_out 'reaches a change to the plan')|$(pa_ev "$PT" 'ask|key=approve:standing\.')"
 RF="$(pa_repo first)"; PF="$RF/$PA_REL"
-pa_plan "$PF" "" '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' ''
+pa_plan "$PF" $'fix-forecast: 3\n' '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' $'\n## Goal\n\nThe plan first approved.\n'
 printf 'run/v1|ev=step|n=3|at=2026-10-04T00:03:00Z\n' > "$(run_log "$PF")"; seal_fixture "$PF" "$(run_log "$PF")"; bind_marker "$RF" "$PF"
 pa_ask "$PF" approve:step2; pa_ask "$PF" approve:step3 "$(cksum < "$PF")"; TF_OPEN="$(pa_open "$PF")"
 pa_approve "$RF"
@@ -271,15 +271,14 @@ expect_eq "R-8 with no kept text, the budget is not read and a raise is refused 
   "|1|1|0|0" "$(pa_bud)|$RC|$(pa_ref)|$(pa_ev "$PR" raise)|$(pa_out 'No such file')"
 poke "$RR" brief T1 pa-T1
 expect_eq "R-8b …T1's brief is refused alike (exit 1)" "3:|1|1" "$(pa_kept_check T1)|$RC|$(pa_ref)"
-OUT="$(cd "$RR" && bash "$PA_LIB/../card.sh" size-net "$PR" 2>&1)"; RC=$?
-expect_eq "R-8c …and the card's size-net (exit 2)" "2|1" "$RC|$(pa_ref)"
+OUT="$(cd "$RR" && bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_size_net "$2"' _ "$PA_LIB" "$PR" 2>&1)"; RC=$?
+expect_eq "R-8c …and plan_size_net (exit 2)" "2|1" "$RC|$(pa_ref)"
 pa_amend "$RR"
 expect_eq "R-9 …and that way back approves the plan as it stands (exit 0): the budget reads 300" "0|300 approved" "$RC|$(pa_bud)"
 
 section "§ALLOWANCE: allowances the plan never stated are added by the edit and the amendment, which names them, and the release check reads them (AC-20.3)"
 # fails-when: the release check reads the allowance from the first approval only; adding it needs an edit of a file
-# other than the plan; the amendment does not name what it added; the fix cap, which the raise verb moves though the
-# plan states none, is moved by an amendment too.
+# other than the plan; the amendment does not name what it added.
 RA="$(pa_repo allowance)"
 PA="$RA/$PA_REL"
 pa_plan "$PA" "" '| T1 | 4 | build | the row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' ''
@@ -290,11 +289,7 @@ HERE="$BIONIC_SCRIPTS_DIR/tests/lib"
 pa_starts() { BIONIC_CHECK_PROJECT="$RA" approved_text | /usr/bin/grep -cxF 'starts-raise: tick 484'; }
 pa_files() { ( cd "$RA" && find . -path ./.git -prune -o -path ./.bionic/tmp -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do cksum "$f"; done ); }
 expect_eq "A-0 setup: the release check reads the approved text" "1" "$(BIONIC_CHECK_PROJECT="$RA" approved_text | /usr/bin/grep -c '^| T1 ')"
-pa_in "$PA" awk '{ print } /^working-branch: / { print "fix-cap: 9" }'
-pa_show "$RA" "$PA_EARLY"
-expect_eq "A-1 a fix-cap: line the plan never stated is refused (exit 1), naming the raise verb, which moves the cap" "1|1" \
-  "$RC|$(pa_out "approve raise fix-cap --to <n> --adds <minutes>\. Nothing was asked")"
-pa_in "$PA" awk '!/^fix-cap: 9$/ { print } /^working-branch: / { print "starts-raise: tick 484"; print "overrun-tools: 500" }'
+pa_in "$PA" awk '{ print } /^working-branch: / { print "starts-raise: tick 484"; print "overrun-tools: 500" }'
 RA_FILES="$(pa_files | /usr/bin/grep -v 'wave-01-fixture.plan.md$')"
 expect_eq "A-2 CONTROL the line added by the edit alone is not read" "0" "$(pa_starts)"
 pa_amend "$RA"
@@ -321,8 +316,8 @@ section "§ONE-LIST: which allowances move only by the raise verb is one functio
 PO_T="$TMPROOT/plant"; mkdir -p "$PO_T/payload"; cp -R "$BIONIC_HOOKS_DIR" "$PO_T/hooks"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$PO_T/payload/scripts"
 cp -R "$BIONIC_SCRIPTS_DIR/payload/.claude-plugin" "$PO_T/payload/.claude-plugin" 2>/dev/null
 PO_PR="$PO_T/payload/scripts/lib/plan-read.sh"
-pa_in "$PO_PR" sed 's/^  for n in fix-cap size-room overrun-/  for n in fix-cap size-room extra-cap overrun-/'
-expect_eq "OL-0 setup: the plant reaches the one function's list" "1" "$(/usr/bin/grep -c '^  for n in fix-cap size-room extra-cap overrun-' "$PO_PR")"
+pa_in "$PO_PR" sed 's/^  for n in size-room passes overrun-/  for n in size-room passes extra-cap overrun-/'
+expect_eq "OL-0 setup: the plant reaches the one function's list" "1" "$(/usr/bin/grep -c '^  for n in size-room passes extra-cap overrun-' "$PO_PR")"
 RP="$(pa_repo onelist)"
 PP="$RP/$PA_REL"
 pa_plan "$PP" $'extra-cap: 5\noverrun-code: 100\n' '| T1 | 4 | build | the row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' ''
@@ -404,6 +399,8 @@ section "§RESUME-OLDER: a run 2.9.0 wrote, cut at its plan approval, resumes an
 RO="$TMPROOT/older"; mkdir -p "$RO"
 frozen_run "$RO"; RO_LOG="$(_fr_env "$RO" bash -c '. "$1/tests/lib/run-log.sh" && run_log "$PWD/$2"' _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL")"
 RO_CUT="$(/usr/bin/grep -n '^run/v1|ev=step|n=4|' "$RO_LOG" | head -1 | cut -d: -f1)"
+# Cut back, so no whole run is due.
+git -C "$RO/bionic" checkout -q -B "$FR_BRANCH" "$FR_BASE"
 head -n "$RO_CUT" "$RO_LOG" > "$RO_LOG.cut" && mv "$RO_LOG.cut" "$RO_LOG" && _fr_env "$RO" bash -c '. "$1/tests/lib/seal-fixture.sh" && seal_fixture "$PWD/$2"' _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL"
 expect_eq "O-0 setup: the cut log ends at Step 4, its one plan approval 2.9.0's, naming no version" "1|0|run/v1|ev=step|n=4" \
   "$(/usr/bin/grep -c '|ev=approval|key=step3|' "$RO_LOG")|$(/usr/bin/grep -c '|ev=approval|.*|v=' "$RO_LOG")|$(tail -1 "$RO_LOG" | cut -d'|' -f1-3)"

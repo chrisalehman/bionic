@@ -8,73 +8,39 @@ Its criteria are read in place in the spec, unless it holds its own table; a row
 
 <!-- INJECT: plan-edit -->
 
-**Task-scale variant.** Requirements go under `## Requirements`, each a `### REQ-<n> — <title>` heading with a `provenance:` line (the Step-1 card renders them). The register is the one `## Tasks` table; the reviews its rigor deals (review proofs, or a waiver) are owed from Step 6. Its frontmatter names `base-sha:` (`git rev-parse HEAD` at the start), without which the first review is refused, and `working-branch:`, without which `proof-add`, `waive` and `current 8` refuse.
+**Task-scale variant.** Requirements go under `## Requirements`, each a `### REQ-<n> — <title>` heading with a `provenance:` line (`put step1` prints them). The register is the one `## Tasks` table; the reviews its rigor deals (review proofs, or a waiver) are owed from Step 6. Its frontmatter names `base-sha:` (`git rev-parse HEAD` at the start), without which the first review is refused, and `working-branch:`, without which `proof-add`, `waive` and `current 8` refuse.
 
-**A `## Tasks` cell opens on a title of at most 30 characters,** then a period and the detail; the card refuses a longer title, and `show task <n>` prints the whole cell.
+**A `## Tasks` cell opens on its title,** then a period and the detail.
 
 **A row's tree is an event.** `spawn-worktree.sh create --for <name>` records it. A commit from it is judged by that row — its step at wave scale, its task arms at task scale — never by the run's step, and a row ahead of the run is refused.
 
 `## Assumptions` points to `record/<wave>/assumptions.md` — seeded from Step 1's "Not Doing" plus spec ambiguities; Step 4 appends there before each commit.
 
-Tag every Step-4 task `complexity: standard | complex`; when uncertain, `complex`. On a build or test row the card's agent column reads it: `complex` is senior-implementor, `standard` implementor.
+Tag every Step-4 task `complexity: standard | complex`; when uncertain, `complex`. On a build or test row it names the agent: `complex` is senior-implementor, `standard` implementor.
 
 **Plan for width.** Work does not wait for a check. Split a task on the longest chain wherever it can be
 split. A file that cannot be merged (`!` in `Files`) gets one short first task. A row names another in
 `deps` only where it reads what that row writes. A row waiting on one it shares a file with says why in its cell,
-` · waits-row: <what it needs>`, a read or a ruling and never caution; without it the card refuses to draw (exit 64).
+` · waits-row: <what it needs>`, a read or a ruling and never caution; without it the put refuses the plan.
 No row is planned for a whole run: the follower runs it (`dispatch.md`).
-**A walk is a `walk` row;** at `walk: required` the card refuses a plan with none (exit 64).
+**A walk is a `walk` row;** at `walk: required` the put refuses a plan with none.
 
-**Step 3 approves the plan and the matrix only**, against the card below.
+**Step 3 approves the plan and the matrix only.** Run `session-poker.sh put plan` and read the facts it prints:
+each task, the longest chain, the sizes and the verification. Tell the person what is being approved (the tasks and
+their order), what could change their mind (the chain's length, the sizes against their rules, the fix forecast, a task they
+expected and do not see) and where the full text is (the plan, its rows' sections), and end on the question it prints.
 
-**The gate is the person's approval of the card, and nothing else is**: `session-poker.sh approve plan`
-records it.
+**The gate is the person's approval, and nothing else is**: on their yes, `session-poker.sh approve plan` records it.
 
 Until the plan is approved no commit at Step 4 or later and no writer dispatch is admitted.
 
-**An approved plan is amended**: edit, `session-poker.sh plan-amend` shows and asks it, then
-`approve plan` once they approve it. Who raises a stated allowance, "Whose call it is" in
-`skills/decision/SKILL.md` says.
+**An approved plan is amended**: `session-poker.sh plan-amend` asks an edit, `approve plan` keeps it; who
+raises an allowance, the `decision` skill's "Whose call it is" says. An own task is reported, not amended
+in, drawing on each `overrun-<budget>:`, sized for `fix-forecast:`.
 
-On approval, build the task list from the plan before the first dispatch: one `<step>/<n>: <title>` entry per `## Tasks` row, then one `<step>: <desc>` entry per remaining step. A row born after that owes one entry, added at the end of the list. Mark a row's entry in progress in the turn it is dispatched.
+On approval, build the task list from the plan before the first dispatch: one `<step>/<n>: <title>` entry per `## Tasks` row, then one `<step>: <desc>` entry per remaining step. Mark a row's entry in progress in the turn it is dispatched.
 
-```
-Step 3 · Plan
-
-  Branches
-    working       <branch>              (from <base> @ <sha>)
-    integration   <branch>              (Step 8 merges here)
-
-  Tasks                                  serves       kind      depends      agent
-    <n>   <the task title>               <REQ-n>      build     —            senior-implementor
-    <n>   <the task title>               <REQ-n>      doc       <n>          —
-
-  Chain and width
-    longest chain  <n> → <n> → <n> · <minutes> min
-    peak width     <n> of <writers> writers
-    mean width     <n.n>
-    batch <n> · <n> of <n>
-
-  Size
-    rows   +<a> -<r> · net <n> · room <n> · <k> of <m> rows state a size
-    tests  +<a> -<r> · net <n> · <k> of <m> rows state a size
-    tools  +<a> -<r> · net <n> · <k> of <m> rows state a size
-    growth · tests net <n> · program net <n>
-
-  Verification
-    <n> matrix rows · regression <yes|no> · walk <required|exempt>
-    review rigor: <single|double> (<one|two> independent mind[s])
-    fix rows: forecast <F> · cap <C>
-
-  Artifacts
-    plan  <docs-root>/plans/epic-NN-<slug>/wave-NN-<slug>.plan.md
-    spec  <docs-root>/specs/epic-NN-<slug>/wave-NN-<slug>.spec.md
-
-Do you approve this plan? Reply "approved" or "yes".
-show task <n> · explain <decision>
-```
-
-Card: `bash <plugin-root>/scripts/card.sh step3 <plan.md>`. It refuses a plan whose header states no `fix-forecast: <n>`, and one whose tests' net is above both 0 and the program's (the Size block's growth line) with no header line `tests-growth-reason: <why>`; with it, the reason is printed beside the nets. The size tags are `operational-rules.md`'s. The code's net is set against the room the release check adds to its ceiling: `approve size-room --to <n>` for a row waiting on `approval:size-room`.
+The put refuses a plan whose header states no `fix-forecast: <n>`, and one whose tests' net is above both 0 and the program's with no header line `tests-growth-reason: <why>`. The size tags are `operational-rules.md`'s. The code's net is set against the room the release check adds to its ceiling: `approve size-room --to <n>` for a row waiting on `approval:size-room`.
 
 **Wave shape locks at approval, and changes only by re-plan**, on a finding, a red test, an approved scope change, a task overrunning its size, a report naming follow-up work. A row is changed by an edit, and added by one: every cell its header carries, a review row's task cell ending ` · questions: <q>[,<q>]` when it owes fewer than its rigor deals, its deps the rows it follows, a born row's ` · born: review` or ` · born: regression`; then `session-poker.sh task-add <id>` records its birth (`--born <record>#<n>`, `--born regression:<name>`, the test's name as written); a row added after the approval, or born of anything but a regression, first states a `cause:` line in its section, and a fix row `changes:`, the shared functions whose meaning it changes or `none`, and `follows: <row>` when it answers an earlier fix. A pending row no longer owed is dropped by `session-poker.sh task-add <id> --drop`; neither writes the plan. A short row is refused with the lines to paste; a refused birth leaves the row unborn, the person's to remove. Any other discovery is a W+1 candidate; one that makes the wave impossible surfaces a Wake Note and halts.
 

@@ -44,10 +44,10 @@ recorded with attribution.
 Three rules bound what a finding becomes:
 
 - In-diff only: a finding in code the run did not change is a next-wave item unless it is S1.
-- A fix past `fix-cap:` is settled by the `decision` skill's "Whose call it is".
+- Who rules on a fix to a finding is settled by the `decision` skill's "Whose call it is".
 - A fix row is never re-read by a fresh pass.
 <!-- SEVERITY-END -->
 
 ## The findings
 
-Number each finding and give it its severity, whether a user meets it, the file and line it stands on (or none), and a title; count them, 0 for none. One the table sends to fix names the command that shows it. One it sends to fix or defer carries one plain sentence the person reads on the card for your title: what goes wrong for them, no file or line. A finding on code or a suite the door refused to rerun is marked `unrun: <n> <path or suite>`, a line `record-check` does not hold. Write no priority: the table gives it. `result` is `fail` with a finding to fix, else `flag` with any finding, else `pass`.
+Number each finding and give it its severity, whether a user meets it, the file and line it stands on (or none), and a title; count them, 0 for none. One the table sends to fix names the command that shows it. One it sends to fix or defer carries one plain sentence the person reads at release for your title: what goes wrong for them, no file or line. A finding on code or a suite the door refused to rerun is marked `unrun: <n> <path or suite>`, a line `record-check` does not hold. Write no priority: the table gives it. `result` is `fail` with a finding to fix, else `flag` with any finding, else `pass`.

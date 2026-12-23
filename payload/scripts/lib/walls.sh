@@ -725,7 +725,7 @@ wall_gate_judge_steps() {
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 keys_for_tier() {
   case "$1" in
-    T0|T1|T2|T3) echo "evidence" ;;
+    T0|T1|T2|T3|TM) echo "evidence" ;;
     T4)          echo "user-confirmed evidence" ;;
   esac
 }
@@ -743,31 +743,41 @@ placeholder_cell() {  # $1 = a cell's text -> the text, or empty when it means "
 matrix_auditor_required() {
   case "$(rigor_level "$RIGOR")" in
     single) return 1 ;;
-    *)      return 0 ;;  # double, and anything unrecognized
+    *)      return 0 ;;
   esac
 }
 
+# _matrix_heads <plan> <head> -> the evidence reviews' heads to walk: one whose lines precede <head>'s newest review
+# with no verdict decides no cell and is left out.
+_matrix_heads() {
+  local f; f="$(reader_facts "$1")" || return
+  printf '%s\n' "$f" | awk -F'|' -v h="$2" "$_READER_AWK"'
+    ev() != "proof" { next }
+    line_kv("kind") == "review" && line_kv("question") == "evidence" && (x = line_kv("head")) != "" {
+      if (!(x in at)) ord[++n] = x; at[x] = NR; r[x, line_kv("evidence")] = NR }
+    line_kv("kind") == "verdict" { x = line_kv("head"); said[x, line_kv("evidence")] = 1; vat[x] = NR }
+    END { for (k in r) if (index(k, h SUBSEP) == 1 && !(k in said) && r[k] > s) s = r[k]
+      for (i = 1; i <= n; i++) { x = ord[i]; if (x == h || at[x] > s || vat[x] > s) print x } }'
+}
+
 # matrix_load <plan> [head] -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when
-# the facts cannot be read. With a head, the evidence review is read covered to the working head (facts_cover).
+# the facts are unread. With a head, only evidence reviews covering it count (facts_cover).
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 matrix_load() {  # <plan> [head]
   [ -z "${BIONIC_COUNT:-}" ] || printf 'matrix matrix_load\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  local rc=0 rp h="${2:-}" rv lh fh=""
+  local rc=0 rp h="${2:-}" rv x hs=""
   rp="$(proof_run_plan "$1")"
   if [ -n "$h" ]; then
-    rv="$(_proof_ask "$rp" reader_q_reviews "$rp")" || return 2
-    lh="$(printf '%s\n' "$rv" | awk -F'|' '{ q = ""; x = ""; r = ""
-        for (i = 2; i <= NF; i++) { if ($i ~ /^question=/) q = substr($i, 10); if ($i ~ /^head=/) x = substr($i, 6); if ($i ~ /^result=/) r = substr($i, 8) }
-        if (q == "evidence") { last = (r == "pass") ? x : ""; fl = (r == "flag") ? x : "" } } END { print last "," fl }')"
-    fh="${lh#*,}"; lh="${lh%,*}"
-    if [ -n "$lh" ] && { [ "$lh" = "$h" ] || facts_cover "$rp" "$lh" "$h" >/dev/null 2>&1; }; then h="$lh"
-    elif [ -z "$fh" ] || ! { [ "$fh" = "$h" ] || facts_cover "$rp" "$fh" "$h" >/dev/null 2>&1; }; then fh=""; fi
+    rv="$(_proof_ask "$rp" _matrix_heads "$rp" "$h")" || return 2
+    for x in $rv; do
+      [ "$x" = "$h" ] || facts_cover "$rp" "$x" "$h" >/dev/null 2>&1 && hs="${hs:+$hs }$x"
+    done
   fi
-  MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$h" "$fh")" || rc=$?
+  MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$hs")" || rc=$?
   case "$rc" in 0) ;; 1) MATRIX_CELLS="" ;; *) return 2 ;; esac
   MATRIX_TASKS="$(plan_read_criterion_task "$1" 2>/dev/null)" || MATRIX_TASKS=""
   MATRIX_TASKS_OF="$1"
-  #   The rows of units_rows are held too, so the owing step is not folded once a criterion.
+  # Held too, so the owing step is not folded once a criterion.
   MATRIX_UROWS_OF="$1"; MATRIX_UROWS_RC=0
   MATRIX_UROWS="$(units_rows "$1" 2>/dev/null)" || MATRIX_UROWS_RC=1
   MATRIX_OWING=""; MATRIX_OWING_OF=""
@@ -948,38 +958,71 @@ deploy_target_named() {
   esac
 }
 
-# matrix_row_has_verdict <tier> <status> <auditor> <confirmed> <waiver> -> 0 when waived with its waiver
-# recorded, the auditor cell is a verdict, or a tier-4 row carries any user-confirmed:.
+# matrix_measure_read <evidence> -> `<target> TAB <measured> TAB <met|missed|unmarked>` from a record under record/;
+# 1 without a `target:` and a `measured:` line. The word is the `result:` line's.
+matrix_measure_read() {
+  local f v w
+  f="${1%% — *}"
+  case "/$f/" in */../*) return 1 ;; esac
+  [ -n "$f" ] || return 1
+  case "$f" in record/*) f="$DOCS_ROOT/$f" ;; esac
+  case "$f" in "$DOCS_ROOT"/record/*) ;; *) return 1 ;; esac
+  [ -f "$f" ] || return 1
+  v="$(LC_ALL=C awk '
+    function val(s) { sub(/^[^:]*:[ \t]*/, "", s); sub(/[ \t\r]+$/, "", s); return s }
+    /^target:[ \t]*[^ \t]/ && t == "" { t = val($0) }
+    /^measured:[ \t]*[^ \t]/ && m == "" { m = val($0) }
+    END { if (t == "" || m == "") exit 1; printf "%s\t%s", t, m }' "$f")" || return 1
+  bionic_need plan.sh plan_goal_verdict && w="$(plan_goal_verdict "$f")" || w=""
+  case "$w" in reached) w=met ;; missed) ;; *) w=unmarked ;; esac
+  printf '%s\t%s\n' "$v" "$w"
+}
+
+# matrix_measure_facts -> a `measure` line per measure row whose record stands.
+matrix_measure_facts() {
+  local ac tier status ev aud conf w v
+  while IFS=$'\037' read -r ac tier status ev aud conf w; do
+    [ "$tier" = TM ] && [ -n "$ac" ] && v="$(matrix_measure_read "$ev")" || continue
+    printf 'measure\t%s\t%s\n' "$ac" "$v"
+  done <<MATRIX_ROWS
+$(matrix_table_rows)
+MATRIX_ROWS
+}
+
+# matrix_row_has_verdict <tier> <status> <auditor> <confirmed> <waiver> [<evidence>] -> 0 when waived with its waiver
+# recorded, the auditor cell is a verdict, a tier-4 row has user-confirmed:, or a measure record stands.
 matrix_row_has_verdict() {
   [ "$2" = waived ] && [ "$5" = 1 ] && return 0
   case "$(placeholder_cell "$3")" in
     CONFIRMED|REFUTED|UNVERIFIABLE) return 0 ;;
   esac
+  [ "$1" = TM ] && matrix_measure_read "${6:-}" >/dev/null && return 0
   [ "$1" = T4 ] && [ -n "$4" ]
 }
 
-# matrix_row_ruled <tier> <status> <auditor> <confirmed> <waiver> -> 0 when waived with its waiver, CONFIRMED, or
-# a tier-4 row with an attributed confirmation and an empty auditor cell.
+# matrix_row_ruled <tier> <status> <auditor> <confirmed> <waiver> [<evidence>] -> 0 when waived with its waiver,
+# CONFIRMED, a measure record stands, or a tier-4 row has an attributed confirmation, its auditor cell empty.
 matrix_row_ruled() {
   local aud
   aud="$(placeholder_cell "$3")"
   [ "$2" = waived ] && [ "$5" = 1 ] && return 0
+  [ "$1" = TM ] && matrix_measure_read "${6:-}" >/dev/null && return 0
   [ "$1" = T4 ] && [ -z "$4" ] && return 1
   [ "$aud" = CONFIRMED ] && return 0
   [ "$1" = T4 ] && [ -z "$aud" ] && user_confirmed_attributed "$4"
 }
 
-# matrix_row_owes <step> <tier> <status> <auditor> <confirmed> <waiver> <deferred> -> verdict or ruling and 0
+# matrix_row_owes <step> <tier> <status> <auditor> <confirmed> <waiver> <deferred> [<evidence>] -> verdict or ruling and 0
 # when owed at step · 1 neither. Ask matrix_auditor_required first.
 matrix_row_owes() {
   local n="${1%[ab]}"
   [ "$n" -gt 5 ] 2>/dev/null || return 1
   [ "$7" = 1 ] && return 1
   if [ "$n" -ge 8 ]; then
-    matrix_row_ruled "$2" "$3" "$4" "$5" "$6" && return 1
+    matrix_row_ruled "$2" "$3" "$4" "$5" "$6" "${8:-}" && return 1
     printf 'ruling'
   else
-    matrix_row_has_verdict "$2" "$3" "$4" "$5" "$6" && return 1
+    matrix_row_has_verdict "$2" "$3" "$4" "$5" "$6" "${8:-}" && return 1
     printf 'verdict'
   fi
   return 0
@@ -1005,7 +1048,7 @@ matrix_unruled_held() {
     [ -n "$ac" ] || continue
     _matrix_owing "$PLAN" "$ac"
     defer=0; matrix_row_deferred "$PLAN" "$_MO_STEP" "$2" "$status" "$_MO_OPEN" && defer=1
-    matrix_row_owes "$2" "$tier" "$status" "$aud" "$conf" "$waiver" "$defer" >/dev/null || continue
+    matrix_row_owes "$2" "$tier" "$status" "$aud" "$conf" "$waiver" "$defer" "$ev" >/dev/null || continue
     [ -z "${3:-}" ] || matrix_row_awaits "$tier" "$status" "$aud" "$conf" "$waiver" || continue
     printf '%s\n' "$ac"
   done <<MATRIX_ROWS
@@ -1051,7 +1094,7 @@ loaded_set_sizes() {
   fi
 }
 
-# The one spelling of the unanswered-review fact and failing-review line, read by payload/scripts/card.sh too.
+# The one spelling of the unanswered-review fact and failing-review line, read by lib/release-early.sh too.
 eg_review_unanswered_fact() { printf '%s' "a review question is unanswered"; }
 eg_review_failing_line() { printf '%s' "- %s: the newest review is result=fail (evidence=%s), and no waiver is newer"; }
 
@@ -1400,18 +1443,18 @@ Fix: once the blocker clears (an approval: token by 'session-poker.sh approve <n
   _eg_debts="$(printf '%s\n' "$gaps" | awk -F'\t' '$1 == "debt" { print "- " $2 ": landed red until " $3 ", and no regression or task proof is recorded after that cleared" }')"
   [ -z "$_eg_debts" ] || lines="${lines}
 ${_eg_debts}"
-  #   A failing question is the person to waive: each opens waive:<question>. A question with no reading asks the
-  #   run for one, and stages nothing.
-  local _eg_q _eg_ev
+  #   Each failing question opens waive:<question>; `owed_said` says who answers it. An unread one opens nothing.
+  local _eg_q _eg_ev _eg_fix="record or waive each review"
   while IFS=$'\t' read -r _ _eg_q _eg_ev; do
     [ -n "$_eg_q" ] || continue
-    _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review is result=fail (evidence=${_eg_ev}), and no waiver is newer; waive it, which asks the person: session-poker.sh waive ${_eg_q} --why '<why>'"
+    _eg_fix="record or pass each review"
+    _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review is result=fail (evidence=${_eg_ev}), and no waiver is newer; waive it: session-poker.sh waive ${_eg_q} --why '<why>'"
   done <<< "$(printf '%s\n' "$gaps" | awk -F'\t' '$1 == "failing"')"
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step 6 each question the dealing owes at review rigor $(rigor_level "$2" || printf '%s' "$2") needs a review whose newest is not result=fail, or a newer waiver:
 ${lines}
 Plan: $PLAN
-Fix: register each review with 'session-poker.sh proof-add review <record> --question <q> --reader <name>', or waive it with 'session-poker.sh waive <q> --why <why>', which asks the person."
-  refuse exit2 commit "$(eg_review_unanswered_fact)" "record or waive each review" "$_eg_detail"
+Fix: register each missing review with 'session-poker.sh proof-add review <record> --question <q> --reader <name>'. What a failed one waits on is said below and by 'session-poker.sh tick'."
+  refuse exit2 commit "$(eg_review_unanswered_fact)" "$_eg_fix" "$_eg_detail"
 }
 
 # _eg_refuse_floor_absent: from Step 7 (6 when the regression is Step 5), a plan owing a regression with no
@@ -1430,7 +1473,7 @@ _eg_refuse_floor_absent() {
   fi
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step ${from} the regression is owed: ${why}.
 Plan: $PLAN
-Fix: $(plan_regression_clause "$(plan_regression_at "$PLAN")"), and the follower records its green run as the regression proof; 'session-poker.sh regression-run' prints its state. Whether that regression is covered, owed or uncovered at the working head is the judge's, asked by 'current 7' and 'current 8'."
+Fix: $(plan_regression_clause "$(plan_regression_at "$PLAN")" "$(plan_read_root "$PLAN")"), and the follower records its green run as the regression proof; 'session-poker.sh regression-run' prints its state. Whether that regression is covered, owed or uncovered at the working head is the judge's, asked by 'current 7' and 'current 8'."
   refuse exit2 commit "no regression proof on this plan yet" "record it with proof-add regression" "$_eg_detail"
 }
 
@@ -1828,7 +1871,7 @@ _eg_v15_approved() {  # <key> -> 0 an approval of <key> stands, 1 none; a fold t
 _eg_v15_step_asks() {
   local n="${CURRENT%[ab]}" st v p r miss=""
   case "$n" in
-    1|2|3) _eg_v15_approved "step$((n - 1))" || _eg_v15_ask "Step $((n - 1))'s approval (the log holds none)" ;;
+    1|2|3) _eg_v15_approved "step$((n - 1))" || _eg_v15_ask "Step $((n - 1))'s approval (the log holds none over its document as it is now: session-poker.sh put step$((n - 1)), then approve step$((n - 1)))" ;;
     4) [ -n "$(frontmatter_get working-branch)" ] && [ -n "$(frontmatter_get base-sha)" ] \
          || _eg_v15_ask "Step 4's branch and base: the header's working-branch: and base-sha:" ;;
     5) [ "$(plan_regression "$PLAN")" = no ] || [ -n "$(_proof_last_read "$(proof_run_plan "$PLAN")" regression head)" ] \
@@ -1868,8 +1911,9 @@ _eg_v15_step_asks() {
   esac
 }
 _eg_v15_trees() {  # <plan> -> each path the run's latest tree events name but a correction row's; asked through _proof_ask
-  local t; t="$(reader_trees "$1")" || return 2
-  printf '%s\n' "$t" | awk -F'|' -v c=" $(_eg_v15_kind_rows "$1" correction | tr '\n' ' ') " "$_READER_AWK"'
+  local t c; t="$(reader_trees "$1")" || return 2
+  c="$(_eg_v15_kind_rows "$1" correction)"
+  printf '%s\n' "$t" | awk -F'|' -v c=" ${c//$'\n'/ } " "$_READER_AWK"'
     { p = line_kv("path") } p != "" && !index(c, " " line_kv("row") " ") { print p }'
 }
 _eg_v15_kind_rows() {  # <plan> <kind> -> the ids of its rows
@@ -1957,7 +2001,7 @@ validate_matrix() {
       "$(bionic_unread "the run's facts"), so no criterion's state can be judged." \
       "run the commit again; if it is refused the same way, bash payload/scripts/reader.sh <plan> step names why the run's log or its record is unread."
   fi
-  # The plan card's own check of the criteria (lib/units.sh `units_runnable`): a plan edited after its card reaches
+  # The plan's own check of the criteria (lib/units.sh `units_runnable`): a plan edited after its approval reaches
   # this step too, and is never verified on criteria that cannot be.
   if ! _eg_f="$(units_runnable "$PLAN" criteria)"; then
     block_matrix "the plan's criteria cannot be verified" "correct each criterion named" \
@@ -2019,7 +2063,7 @@ validate_matrix() {
           T3|T4)
             case "$val" in
               [nN]/[aA]|[nN]/[aA]:*)
-                _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — ${ac} calls its ${key} evidence n/a, a live tier; waive the row, which asks the person: session-poker.sh waive ${ac} --why '<why>'"
+                _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — ${ac} calls its ${key} evidence n/a, a live tier; waive the row: session-poker.sh waive ${ac} --why '<why>'"
                 block_matrix "${ac} calls its ${key} evidence n/a" "record it, or waive the row" \
                   "matrix row '${ac}' (${tier}) key '${key}' is a self-written 'n/a' on a live tier." \
                   "a live-tier field cannot be n/a — downgrade the row via the Waiver Protocol (record 'waiver: <user> <date> <reason>'), a user decision." ;;
@@ -2065,10 +2109,10 @@ validate_matrix() {
     #     standing REFUTED or UNVERIFIABLE on a confirmed tier-4 row is refused naming the finding, not the attribution.
     # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
     if matrix_auditor_required \
-       && owed=$(matrix_row_owes "$CURRENT" "$tier" "$status" "$aud" "$ucv" "$row_is_waived" "$deferred"); then
+       && owed=$(matrix_row_owes "$CURRENT" "$tier" "$status" "$aud" "$ucv" "$row_is_waived" "$deferred" "$ev"); then
       if [ "$tier" = "T4" ]; then
         if user_confirmed_attributed "$ucv"; then
-          _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — the auditor's finding on ${ac} stands ('${aud}'); settle it with the auditor, or waive the row, which asks the person: session-poker.sh waive ${ac} --why '<why>'"
+          _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — the auditor's finding on ${ac} stands ('${aud}'); settle it with the auditor, or waive the row: session-poker.sh waive ${ac} --why '<why>'"
           block_matrix "the auditor's finding on ${ac} stands" "settle it with the auditor" \
             "matrix row '${ac}' (T4) carries a well-formed 'user-confirmed:', but the independent auditor's standing verdict on it is '${aud}', at step ${CURRENT}." \
             "a user's confirmation does not overturn an auditor's finding — it replaces the WAIVER a T4 row used to need, not the audit. Resolve the '${aud}' verdict (re-run the audit and record CONFIRMED, or clear the cell if the finding was withdrawn), or waive the row."
@@ -2080,11 +2124,11 @@ validate_matrix() {
       if [ "$owed" = verdict ]; then
         block_matrix "the auditor has not confirmed ${ac}" "get the auditor's verdict on it" \
           "matrix row '${ac}' has no auditor verdict: the cell is '${aud:-empty}', not CONFIRMED, REFUTED or UNVERIFIABLE, at step ${CURRENT}." \
-          "from Step 6 the independent auditor gives every non-waived row a verdict; a REFUTED or UNVERIFIABLE row is ruled at the merge advance, on the release approval card. Record the auditor's verdict, or else needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'."
+          "from Step 6 the independent auditor gives every non-waived row a verdict; a REFUTED or UNVERIFIABLE row is ruled at the merge advance, on the release approval. Record the auditor's verdict, or else needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'."
       fi
       block_matrix "the auditor has not confirmed ${ac}" "get the auditor to confirm it" \
         "matrix row '${ac}' auditor verdict is '${aud:-empty}', not CONFIRMED, at step ${CURRENT}." \
-        "from Step 8 every row is ruled: the independent auditor CONFIRMS it, the row is waived (the release approval card puts it), or a T4 row carries its user's attributed confirmation. Short of a CONFIRMED verdict, needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'."
+        "from Step 8 every row is ruled: the independent auditor CONFIRMS it, the row is waived (the release approval puts it), or a T4 row carries its user's attributed confirmation. Short of a CONFIRMED verdict, needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'."
     fi
   done <<< "$rows"
 

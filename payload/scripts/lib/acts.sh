@@ -17,12 +17,13 @@ session-poker.sh release	ask	approve the release, push the working branch to the
 session-poker.sh correction	ask	correct the release entry, so release carries the changed lines with no new approval	none once published	-
 session-poker.sh waive	ask	waive a failed review or criterion, so it counts as passed	none: no verb lifts a waiver	-
 session-poker.sh approve raise	ask	raise a limit you set	none: no verb lowers it	-
-session-poker.sh diagnose another-pass	ask	take another pass of the review loop past its cap	none: the pass stands	-
 session-poker.sh check-from	ask	choose the commit the release checks start from	session-poker.sh check-from <another commit>	the judge'"'"'s move=approve:judge approve:check-from
 session-poker.sh approve	lead	record an approval	session-poker.sh approve <name> --undo	a step card=approve:step* approve:plan
+session-poker.sh put	lead	put a step for the person'"'"'s approval	leave the ask unanswered	-
+session-poker.sh override	lead	record the person'"'"'s choice of a setting	session-poker.sh override <setting> --undo	-
 session-poker.sh plan-amend	lead	open a change to the approved plan	leave the ask unanswered	a change to the plan=approve:amend
 session-poker.sh amend	lead	add files to a live row'"'"'s contract	none: no verb takes a file off a row	-
-session-poker.sh extend	lead	add time to a live row	session-poker.sh extend <name> with the old minutes	-
+session-poker.sh extend	lead	add time to a live row	session-poker.sh extend <name> '"'"'<why>'"'"' --to <the old time>	-
 session-poker.sh task-add	lead	add, change or drop a row of the plan	session-poker.sh task-add <id> --drop --why '"'"'<why>'"'"'	-
 session-poker.sh diagnose	lead	record a diagnosis call	none: a call stands as recorded	-
 session-poker.sh answer	lead	answer an alert with a reason	none needed: the next change of its facts raises it again	-
@@ -52,7 +53,7 @@ session-poker.sh known-limits-part	free	commit the known-limits part of the rele
 session-poker.sh brief	free	render a dispatch brief	delete the file it names	-
 session-poker.sh start	free	record a row as started	none needed: a start is a record	-
 session-poker.sh judge	free	read the judge	-	-
-session-poker.sh release-approval	free	draw the release approval card	none needed: a new card replaces it	-
+session-poker.sh release-approval	free	print the facts of the release and ask for its approval	none needed: a new print replaces it	-
 session-poker.sh record-check	free	check a record	-	-
 session-poker.sh regression-run	free	read the follower'"'"'s state	-	-
 session-poker.sh landing-report	free	print the landing report	-	-

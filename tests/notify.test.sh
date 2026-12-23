@@ -1,8 +1,8 @@
 #!/bin/bash
 # tests/notify.test.sh — THE PERSON'S LEDGER AND THE ONE SENDER.
 # The person's ledger (payload/scripts/lib/owed.sh, `.bionic/tmp/owed-<session>.state`) is written by the sources that
-# leave the person a decision (the Step cards, the tick's GATE) and closed by the verbs that record the answer; one sender
-# (payload/scripts/lib/notify.sh) is called by the Stop and the tick once per open item.
+# leave the person a decision (the Step puts, the tick's GATE) and closed by the verbs that record the answer; one sender
+# (payload/scripts/lib/notify.sh) is called by the watcher's pass and the tick once per open item, never by the turn end.
 # `curl` is a stub on PATH that counts its calls and records each one's title and body; HOME and CLAUDE_CONFIG_DIR are
 # scratch and the session id is the fixture's, so no real channel file, cron.env or live store is touched. Fixtures are
 # built from the shapes the shipped code writes; the channel file and cron.env are synthesized to the shape the brief names.
@@ -12,12 +12,9 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/poker-helpers.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+. "$(dirname "$0")/lib/notify-channel.sh"
 . "$(dirname "$0")/lib/newest-bash.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "notify: jq absent — suite cannot run"; exit 1; }
@@ -25,7 +22,6 @@ command -v jq >/dev/null 2>&1 || { echo "notify: jq absent — suite cannot run"
 POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
 PREFLIGHT="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
-CARD_SH="${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh"
 NT_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 . "$(dirname "$0")/session-poker.prelude.sh"
 
@@ -50,7 +46,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 printf 'url=%s|title=%s|body=%s|prio=%s\n' "$url" "$title" "$(printf '%s' "$body" | tr '\n' ' ')" "$prio" >> "$NT_CALLS"
-# NT_CURL_KILL=1: the caller is killed mid-send, after this call is recorded (the Stop's ten seconds).
+# NT_CURL_KILL=1: the caller is killed mid-send, after this call is recorded.
 [ -z "${NT_CURL_KILL:-}" ] || kill -9 "$PPID"
 exit "${NT_CURL_RC:-0}"
 STUB
@@ -60,13 +56,6 @@ export NT_CURL_RC=0
 
 nt_calls() { /usr/bin/grep -c '^url=' "$NT_CALLS" 2>/dev/null | tr -d ' ' || true; }
 nt_last()  { tail -1 "$NT_CALLS" 2>/dev/null; }
-
-channel_on() {
-  mkdir -p "$1/bionic"
-  printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\ntitle-prefix=bionic-fixture\n' > "$1/bionic/notify"
-  printf '# fixture cron env\nexport BIONIC_NTFY_TOPIC=fixture-topic-123\n' > "$1/cron.env"
-}
-channel_off() { rm -f "$1/bionic/notify"; }
 
 # nt_owed <repo> <function> [args...] -> the shipped owed.sh's answer in that repo for the fixture session, run as a hook runs it.
 NT_BASH="$(ht_newest_bash)"
@@ -87,9 +76,12 @@ nt_stop() {
   NT_RC=$?
 }
 
-nt_card() {
-  local repo="$1"; shift
-  NT_OUT=$(cd "$repo" && CLAUDE_CODE_SESSION_ID="$SID" bash "$CARD_SH" "$@" 2>&1 0<&-)
+# nt_pass <repo> -> RC: one pass of the watcher, `session-poker.sh tick --watch`, the one sender of the person's asks.
+nt_pass() { poke "$1" tick --watch; }
+
+nt_card() {  # <repo> <step0-3> -> NT_OUT, NT_RC: that step's put, which opens its ask
+  local s="$2"; [ "$s" != step3 ] || s=plan
+  NT_OUT=$(cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" put "$s" 2>&1 0<&-)
   NT_RC=$?
 }
 
@@ -200,10 +192,10 @@ FIXEOF
 }
 nt_plan() { printf '%s/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md' "$1"; }
 nt_req()  { printf '%s/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md' "$1"; }
-# nt_current <repo> <step> -> the fixture's run at that step: a card opens its step's ask only while that is the run's current step.
+# nt_current <repo> <step> -> the fixture's run at that step: a put opens its step's ask only while that is the run's current step.
 nt_current() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "$NT_LIB" "$(nt_plan "$1")" "$2"; }
 nt_card_at() {
-  nt_current "$1" "$2"; nt_card "$1" "$3" "$4"; nt_current "$1" 3
+  nt_current "$1" "$2"; nt_card "$1" "$3"; nt_current "$1" 3
 }
 nt_spec() { printf '%s/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.spec.md' "$1"; }
 
@@ -214,15 +206,18 @@ RO="$(nt_run nt-once)"
 : > "$NT_CALLS"
 
 nt_card_at "$RO" 1 step1 "$(nt_req "$RO")"
-expect_eq "N1 the Step-1 card renders (exit 0)" "0" "$NT_RC"
+expect_eq "N1 the Step-1 put passes (exit 0)" "0" "$NT_RC"
 N_LIST="$(nt_owed "$RO" owed_list)"
-expect_nonempty "N1b the store reader answers: the card opened an item (the extractor works)" "$N_LIST"
+expect_nonempty "N1b the store reader answers: the put opened an item (the extractor works)" "$N_LIST"
 expect_contains "N1c …keyed approve:step1" "approve:step1" "$(printf '%s\n' "$N_LIST" | cut -f1)"
 expect_eq "N1d …and it is unsent" "approve:step1" "$(nt_owed "$RO" owed_unsent)"
-expect_eq "N1e rendering a card sends nothing by itself" "0" "$(nt_calls)"
+expect_eq "N1e a put sends nothing by itself" "0" "$(nt_calls)"
 
 nt_stop "$RO"
-expect_eq "N2 AC-2.2 the Stop that ends the blocked turn sends exactly one notification" "1" "$(nt_calls)"
+expect_eq "N2 the Stop that ends the blocked turn sends nothing: a turn end never sends" "0" "$(nt_calls)"
+expect_eq "N2-0 …and leaves the item unsent" "approve:step1" "$(nt_owed "$RO" owed_unsent)"
+nt_pass "$RO"
+expect_eq "N2a AC-2.2 the watcher's pass after it sends exactly one notification" "1" "$(nt_calls)"
 expect_contains "N2b …to the topic named in cron.env, never stored in the channel file" \
   "url=https://ntfy.sh/fixture-topic-123|" "$(nt_last)"
 expect_contains "N2c …under the declared title prefix" "|title=bionic-fixture " "$(nt_last)"
@@ -231,56 +226,48 @@ expect_eq "N2d …and the item is marked sent: nothing is unsent" "" "$(nt_owed 
 expect_contains "N2e …while it stays open (the block is unresolved)" "approve:step1" "$(nt_owed "$RO" owed_list | cut -f1)"
 expect_regex "N2f the bound session's store is its run's log under record/" \
   '/\.bionic/docs/record/wave-01-fixture/run\.log$' "$(nt_owed "$RO" owed_file)"
-expect_contains "N2g …where the Stop stamped the item it sent" "|key=approve:step1|state=open|sent=20" \
+expect_contains "N2g …where the pass stamped the item it sent" "|key=approve:step1|state=open|sent=20" \
   "$(nt_owed "$RO" owed_lines)"
 
-nt_stop "$RO"
-expect_eq "N3 AC-2.2 a later turn on the same unresolved block sends nothing" "1" "$(nt_calls)"
+nt_stop "$RO"; nt_pass "$RO"
+expect_eq "N3 AC-2.2 a later turn and pass on the same unresolved block send nothing" "1" "$(nt_calls)"
 nt_card_at "$RO" 1 step1 "$(nt_req "$RO")"
-nt_stop "$RO"
-expect_eq "N3a …nor does the same card rendered again (the open is idempotent per key)" "1" "$(nt_calls)"
-nt_stop "$RO" Stop true
-expect_eq "N3b …nor a re-entry Stop" "1" "$(nt_calls)"
+nt_pass "$RO"
+expect_eq "N3a …nor does the same put again (the open is idempotent per key)" "1" "$(nt_calls)"
+nt_stop "$RO" Stop true; nt_pass "$RO"
+expect_eq "N3b …nor a re-entry Stop and the pass after it" "1" "$(nt_calls)"
 
 nt_owed "$RO" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
 expect_eq "N4 a second open key is unsent" "approve:release" "$(nt_owed "$RO" owed_unsent)"
-nt_stop "$RO" SubagentStop
-expect_eq "N4a a subagent's stop is not the person's turn end: it sends nothing" "1" "$(nt_calls)"
-nt_stop "$RO"
-expect_eq "N4b the next Stop sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
-expect_contains "N4c …with its own line, its answer named since the card's open ask takes the bare one" "body=Approve release? Reply \"release: approved\"." "$(nt_last)"
+nt_stop "$RO" SubagentStop; nt_stop "$RO"
+expect_eq "N4a an agent's stop and the person's turn end send nothing" "1" "$(nt_calls)"
+nt_pass "$RO"
+expect_eq "N4b the next pass sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
+expect_contains "N4c …with its own line, its answer named since the put's open ask takes the bare one" "body=Approve release? Reply \"release: approved\"." "$(nt_last)"
 
 nt_card_at "$RO" 2 step2 "$(nt_spec "$RO")"
-expect_eq "N6 the Step-2 card renders (exit 0)" "0" "$NT_RC"
+expect_eq "N6 the Step-2 put passes (exit 0)" "0" "$NT_RC"
 N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
 expect_contains "N6a …it opens approve:step2" "approve:step2" "$N_KEYS"
-expect_absent "N6b …and closes approve:step1: a later card is shown only once the earlier one is answered" "approve:step1" "$N_KEYS"
-nt_stop "$RO"
+expect_absent "N6b …and closes approve:step1: a later step is put only once the earlier one is answered" "approve:step1" "$N_KEYS"
+nt_stop "$RO"; nt_pass "$RO"
 expect_eq "N7 AC-2.2 a new key sends one" "3" "$(nt_calls)"
-nt_stop "$RO"
+nt_pass "$RO"
 expect_eq "N7b …and once" "3" "$(nt_calls)"
 
 nt_card "$RO" step3 "$(nt_plan "$RO")"
-expect_eq "N8 the Step-3 card renders (exit 0)" "0" "$NT_RC"
-[ "$NT_RC" = 0 ] || printf '%s\n' "$NT_OUT" | head -6 | sed 's/^/      the card said: /'
+expect_eq "N8 the Step-3 put passes (exit 0)" "0" "$NT_RC"
+[ "$NT_RC" = 0 ] || printf '%s\n' "$NT_OUT" | head -6 | sed 's/^/      the put said: /'
 expect_eq "N8a …and its item is unsent" "approve:step3" "$(nt_owed "$RO" owed_unsent)"
 printf 'run/v1|ev=approval|key=step3|by='"$GIT_AUTHOR_NAME"'|said=approved|at=2026-10-11T00:00:00Z\n' >> "$(run_log "$(nt_plan "$RO")")"
 seal_fixture "$(nt_plan "$RO")" "$(run_log "$(nt_plan "$RO")")"
-nt_stop "$RO"
-expect_eq "N8b a plan approved before the turn ended owes nothing: the Stop closes the step items and sends none" \
+nt_stop "$RO"; nt_pass "$RO"
+expect_eq "N8b a plan approved before the turn ended owes nothing: the Stop closes the step items and the pass sends none" \
   "3" "$(nt_calls)"
 N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
 expect_absent "N8c …approve:step3 is closed" "approve:step3" "$N_KEYS"
 expect_absent "N8d …and approve:step2 with it" "approve:step2" "$N_KEYS"
 
-RO2="$(nt_run nt-other)"
-mkdir -p "$RO2/.bionic/docs/specs/epic-98-other"
-cp "$(nt_req "$RO2")" "$RO2/.bionic/docs/specs/epic-98-other/wave-02-other.requirements.md"
-nt_card_at "$RO2" 1 step1 "$RO2/.bionic/docs/specs/epic-98-other/wave-02-other.requirements.md"
-expect_eq "N9 another run's card renders (exit 0)" "0" "$NT_RC"
-nt_card_at "$RO2" 1 step1 "$(nt_req "$RO2")"
-expect_eq "N9a …and opens nothing: the only item is this run's own card's" "approve:step1" \
-  "$(nt_owed "$RO2" owed_list | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 
 section "§SOURCES: a tick deciding GATE sends one notification per request (AC-2.3, the tick half)"
 NS_CFG="$(fake_config_dir nt-gate)"
@@ -441,11 +428,13 @@ expect_absent "AK2a …and the row that also waits on other work opens none (sam
 expect_eq "AK2b …carrying the line the tick printed, and the answer it records" 'poker: WAIT T4 — approval:release Reply "approved".' "$(nk_reply "$RK" approve:release)"
 expect_eq "AK2c the tick sends nothing for it by itself" "0" "$(nt_calls)"
 nt_stop "$RK"
-expect_eq "AK3 the Stop that ends the blocked turn sends one notification" "1" "$(nt_calls)"
-expect_contains "AK3a …carrying the WAIT line" "body=poker: WAIT T4 — approval:release" "$(nt_last)"
+expect_eq "AK3 the Stop that ends the blocked turn sends nothing" "0" "$(nt_calls)"
+nt_pass "$RK"
+expect_eq "AK3a the watcher's pass sends one notification while T1 still works" "1" "$(nt_calls)"
+expect_contains "AK3b …carrying the WAIT line" "body=poker: WAIT T4 — approval:release" "$(nt_last)"
 poke_pressure "$RK" 8192 1.0 tick
-nt_stop "$RK"
-expect_eq "AK4 a later turn on the same unresolved approval sends nothing" "1" "$(nt_calls)"
+nt_stop "$RK"; nt_pass "$RK"
+expect_eq "AK4 a later turn and pass on the same unresolved approval send nothing" "1" "$(nt_calls)"
 expect_eq "AK4a …and the store holds one open item for it, not two" "1" \
   "$(nt_owed "$RK" owed_list | cut -f1 | /usr/bin/grep -c '^approve:release$')"
 
@@ -490,6 +479,9 @@ cw_world() {
 }
 cw_commit() {
   cw_world "$@"
+  cw_fire "$1"
+}
+cw_fire() {
   CW_ERR="$(jq -nc --arg s "$SID" --arg c "$1" \
       '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:"git commit -m x"},tool_use_id:"toolu_nt_ask"}' \
     | ( cd "$1" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" bash "$CW_HOOK" 2>&1 >/dev/null ))"
@@ -569,6 +561,9 @@ fp_plan() {
   printf '%s\n' "$@" >> "$(run_log "$p")"
   seal_fixture "$p" "$(run_log "$p")"
 }
+st_log() {  # <root> <line>... -> each appended to the run's log, sealed
+  printf '%s\n' "${@:2}" >> "$(run_log "$(fp_plan_path "$1")")"; seal_fixture "$(fp_plan_path "$1")" "$(run_log "$(fp_plan_path "$1")")"
+}
 fp_record() {
   local r="$1" f="$2" q="$3" res="$4" rg="$5"; shift 5
   { printf 'question: %s\nresult: %s\nscope: piece\nreviewed: %s\n' "$q" "$res" "$rg"; printf '%s\n' "$@"; printf '\nwhat the reader found\n'; } \
@@ -583,11 +578,12 @@ RFW="$(fp_repo findings)"
 FW_B="$(git -C "$RFW" rev-parse HEAD)"
 FW_C1="$(fp_commit "$RFW" a.sh one)"
 fp_record "$RFW" adv.md adversarial fail "${FW_B:0:10}..${FW_C1:0:10}" 'findings: 1' \
-  'finding: 1 S2 on a.sh:1 data lost on a second run' 'shown: 1 bash a.sh; bash a.sh' 'sentence: 1 a second run loses your data'
+  'finding: 1 S2 on a.sh:1 data lost on a second run' 'shown: 1 bash a.sh; bash a.sh' 'sentence: 1 a second run loses your data' \
+  'refutes: 1 AC-1.1'
 fp_record "$RFW" st.md structure fail "${FW_B:0:10}..${FW_C1:0:10}" 'findings: 2' \
   'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data' \
-  'finding: 2 S1 on b.sh:3 the parser crashes on an empty file' 'shown: 2 bash b.sh < /dev/null' 'sentence: 2 an empty file stops the run'
-fp_plan "$RFW" "${FW_B:0:10}" "$(fp_proved "$FW_C1" adv.md adversarial fail)" "$(fp_proved "$FW_C1" st.md structure fail)"
+  'refutes: 1 AC-1.1' 'refutes: 1 AC-7 AC-8, AC-9' 'finding: 2 S1 on b.sh:3 the parser crashes on an empty file' 'shown: 2 bash b.sh < /dev/null' 'sentence: 2 an empty file stops the run'
+fp_plan "$RFW" "${FW_B:0:10}\nregression: no\nadrs: none — x" "$(fp_proved "$FW_C1" adv.md adversarial fail)" "$(fp_proved "$FW_C1" st.md structure fail)"
 ( cd "$RFW" && git add -f .bionic/docs && git commit -qm "the plan and its records" ) >/dev/null 2>&1
 bound_marker "$RFW" "$SID" "$(fp_plan_path "$RFW")" >/dev/null 2>&1
 FW_KA="finding:record:wave-01-fixture:adv.md:1"
@@ -603,28 +599,275 @@ expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
 expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
+# WAIVING ALL A FINDING REFUTES SETTLES THE FINDING, wherever it is asked about.
+expect_eq "AK-11 precondition: each criterion a finding refutes is read, however written; adversarial's item is open" \
+  "adv.md#1 AC-1.1,st.md#1 AC-1.1,st.md#1 AC-7,st.md#1 AC-8,st.md#1 AC-9|$FW_KA" \
+  "$(bash -c '. "$1/loader.sh" && bionic_need roots.sh docs_root && bionic_need proof.sh proof_refutes && proof_refutes "$2"' _ "$NT_LIB" "$(fp_plan_path "$RFW")" | sed 's/.*e.//' | sort | paste -sd, -)|$(cw_open "$RFW")"
+POKE_BOUND=180 poke "$RFW" waive AC-1.1 --why 'the criterion waits on the next release'
+expect_eq "AK-11 AC-2.2 waiving AC-1.1 closes the item of the finding that refutes it" "0|" "$RC|$(cw_open "$RFW")"
+expect_contains "AK-11a …closed by the waiver" "|key=$FW_KA|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
+expect_eq "AK-11b …its review waits on no fix" "event confirming read of adversarial" "$(nt_owed "$RFW" ask_waits_on waive:adversarial)"
+poke "$RFW" task-add --findings "$FP_REC/adv.md"; expect_eq "AK-11c …no fix task is owed" 0 "$RC"
+fx_waive() { POKE_BOUND=180 poke "$RFW" waive "$1" --why x; }
+fx_fix() { poke "$RFW" task-add --findings "$FP_REC/st.md"; echo "$RC $(/usr/bin/grep -c '^| T' <<< "$OUT")"; }
+FX_W="$(fp_proved "$FW_C1" st2.md structure fail)"; st_log "$RFW" "${FX_W/scope=piece/scope=whole}"
+fx_waive evidence; fx_waive adversarial
+expect_eq "AK-11d …a later failing reading puts them back" "1 2" "$(fx_fix)"
+fx_waive structure; POKE_BOUND=180 poke "$RFW" release-approval
+expect_contains "AK-11e …the page says so" "structure #1 · waived by you" "$OUT"
+expect_eq "AK-11f its review's waiver settles them" "|0 0|event confirming read of structure" \
+  "$(cw_open "$RFW")|$(fx_fix)|$(nt_owed "$RFW" ask_waits_on waive:AC-7)"
+POKE_BOUND=180 poke "$RFW" finding-move "$FP_REC/st.md#1" fix
+expect_eq "AK-11g …a move to fix keeps its task" "1 1" "$(fx_fix)"
+st_log "$RFW" "$(fp_proved "$FW_C1" st.md structure pass)"
+expect_eq "AK-11h …a later record is asked" "1 2" "$(fx_fix)"
 
-# A WAIVER WAITS ON ITS FIX: while a row born of a finding of the failing review is open, `waive:<question>` waits on that
-# row and the turn end sends nothing for it; once the row lands it waits on the person and is sent.
+# A WAIVER WAITS ON WORK: `waive:<question>` waits on each act that can still pass the failed review, the tick names the
+# orchestrator's, and it is sent once none is left. A criterion a finding refutes waits with the review.
+# fails-when: it is sent with no fix registered, one of two, a fix open or a landed fix unread; or never, the passes spent.
 RFX="$(fp_repo fix-born)"; FX_B="$(git -C "$RFX" rev-parse HEAD)"; FX_C1="$(fp_commit "$RFX" b.sh one)"
-fp_record "$RFX" st.md structure fail "${FX_B:0:10}..${FX_C1:0:10}" 'findings: 1' \
-  'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data'
-FP_ROW='| T2 | 4 | build | the structure fix | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |' \
-  fp_plan "$RFX" "${FX_B:0:10}" "$(fp_proved "$FX_C1" st.md structure fail)" \
-  "run/v1|ev=born|row=T2|reason=review S2 on|finding=$FP_REC/st.md#1|at=2026-10-04T12:10:00Z"
-bound_marker "$RFX" "$SID" "$(fp_plan_path "$RFX")" >/dev/null 2>&1
+for fx_i in "" -2 -3; do fp_record "$RFX" "st$fx_i.md" structure fail "${FX_B:0:10}..${FX_C1:0:10}" 'findings: 2' \
+  'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data' 'refutes: 1 AC-1.1' \
+  'finding: 2 S2 on b.sh:3 it stops' 'shown: 2 bash b.sh' 'sentence: 2 it stops'; done
+FP_ROW='| T2 | 4 | build | the structure fix | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |
+| T3 | 4 | build | the stop | implementor | — | — | 30 | REQ-1 | c.sh | — | — | pending |
+| T4 | 6 | review | the read · questions: structure | w-read | — | — | 30 | REQ-1 | '"$FP_REC"'/st.md | — | — | pending |' \
+  fp_plan "$RFX" "${FX_B:0:10}" "$(fp_proved "$FX_C1" st.md structure fail)|from=$FX_B"
+FX_P="$(fp_plan_path "$RFX")"; bound_marker "$RFX" "$SID" "$FX_P" >/dev/null 2>&1
 nt_owed "$RFX" owed_open waive:structure "waiver: structure" "the structure review failed: fix it, or waive structure" >/dev/null
+fx() {  # [<log lines>] -> <what it waits on>|<the act the tick names>|<sends>
+  [ -z "${1:-}" ] || printf '%s\n' "$1" >> "$(run_log "$FX_P")"; seal_fixture "$FX_P" "$(run_log "$FX_P")"
+  poke "$RFX" tick; printf '%s' "$OUT" > "$TMPROOT/fx.out"; : > "$NT_CALLS"; nt_owed "$RFX" owed_send
+  printf '%s|%s|%s' "$(nt_owed "$RFX" ask_waits_on waive:structure)" "$(sed -n "s/^poker: STUCK structure — .*person's: //p" <<< "$OUT")" "$(nt_calls)"
+}
+FX_F="fix tasks of $FP_REC/st.md"
+expect_eq "AK-10 AC-7.2 no fix registered: the tick names registering them, and nothing is sent" \
+  "event $FX_F|register its fix tasks: session-poker.sh task-add --findings $FP_REC/st.md|0" "$(fx)"
+nt_pass "$RFX"; expect_contains "AK-10a …and the pass wakes on it" "register its fix tasks" "$OUT"
+expect_eq "AK-10b the criterion it refutes waits too, another is the person's" "event $FX_F|user" \
+  "$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)|$(nt_owed "$RFX" ask_waits_on waive:AC-9.9)"
+expect_contains "AK-10c …and a wall says it is not asked" "Not asked of the person (waive:structure)" "$(nt_owed "$RFX" owed_said waive:structure)"
+expect_eq "AK-10d one of two registered: still the other's, the tick unchanged; both: the open rows" "event $FX_F||0;event fix row T2, T3||0" \
+  "$(fx "$(fr_born T2 "$FP_REC/st.md#1" 2026-10-04T12:10:00Z)");$(fx "$(fr_born T3 "$FP_REC/st.md#2" 2026-10-04T12:11:00Z)")"
+fx_keep() { cp "$(run_log "$FX_P")" "$TMPROOT/fx.log"; "$@"; cp "$TMPROOT/fx.log" "$(run_log "$FX_P")"; seal_fixture "$FX_P" "$(run_log "$FX_P")"; }
+expect_eq "AK-10l one dropped: its finding wants a fix task again" \
+  "event $FX_F|register its fix tasks: session-poker.sh task-add --findings $FP_REC/st.md|0" \
+  "$(fx_keep fx 'run/v1|ev=drop|row=T2|why=not wanted|at=2026-11-02T00:03:00Z')"
+FX_C="$(fp_commit "$RFX" b.sh two)"; FX_L="$({ fr_landed T2 "$FX_C" 04; fr_landed T3 "$FX_C" 05; } | /usr/bin/grep -v 'ev=verdict')"
+expect_eq "AK-10m landed, not run green: the whole run's" "event whole run over T2, T3||0" "$(fx_keep fx "$FX_L")"
+# fails-when: a stuck run is asked for a reader it cannot start or a run turned off.
+fx_stuck() {  # -> the acts named
+  nt_owed "$RFX" owed_close waive:structure t; : > "$RFX/.bionic/tmp/roster-$SID.state"; rm -f "$RFX"/.bionic/tmp/tick-digest-*
+  fx "${1:-}"$'\nrun/v1|ev=step|n=4\nrun/v1|ev=approval|key=step3|by=f|said=approved' >/dev/null
+  sed -n 's/.*brings it//p; s/.*head owes [^:]*//p' "$TMPROOT/fx.out" |
+    grep -oE '(dispatch|run|first|confirming|waive|waits) [(a-z][^,;:]*' | paste -sd'|' -; }
+FX_T='run/v1|ev=dispatch|row=T4|name=w-read|at=2026-11-02T00:06:00Z'; FX_G="run the regression (the whole run)|dispatch the reviews (evidence"
+expect_eq "AK-10r …no reader asked for" "$FX_G adversarial)" "$(fx_keep fx_stuck "$FX_L
+$FX_T")"
+cp "$FX_P" "$TMPROOT/fx.plan"; sed 's/^rigor: double$/&\
+regression: no/' "$TMPROOT/fx.plan" > "$FX_P"
+expect_eq "AK-10n …that run off: the person's, and sent" "no|user||1" \
+  "$(sed -n 's/^regression: //p' "$FX_P")|$(fx_keep fx "$FX_L")"
+expect_eq "AK-10s …nor asked for" "waive structure records it)|waive structure records it)|${FX_G#*|} adversarial)" "$(fx_keep fx_stuck "$FX_L
+$FX_T")"
+sed '/^| T4/s/structure/adversarial/; /^| T3/s/ — / ext:x /' "$TMPROOT/fx.plan" > "$FX_P"
+expect_eq "AK-10v a held one named" "$FX_G)|waits on T4 (build T3 is open)|waits on fix row T3" \
+  "$(fx_keep fx_stuck "$(head -2 <<< "$FX_L")")"
+cp "$TMPROOT/fx.plan" "$FX_P"; seal_fixture "$FX_P" "$(run_log "$FX_P")"
+expect_eq "AK-10e landed: the tick names the confirming read" \
+  "event confirming read of structure|dispatch its confirming read: session-poker.sh brief <its review row>|0" "$(fx "$(fr_landed T2 "$FX_C" 04; fr_landed T3 "$FX_C" 05)")"
+# fails-when: a pass no proof registered is read, so the waiver is sent or a fix task named; its registering goes unnamed;
+# a dropped fix answers its finding; or a landed fix, run green nowhere, waits on no whole run, or on one turned off.
+FX_R="event confirming read of structure"; FX_H="$(git -C "$RFX" rev-parse HEAD)"; FX_D="$RFX/.bionic/docs/$FP_REC"
+fx_text() { printf '%s\n' "$@" >> "$FX_D/st.md"; fx; }
+fx_judge() {  # -> structure's state, then what stands
+  bash -c '. "$1/loader.sh"; bionic_need roots.sh docs_root; bionic_need proof.sh facts_reviews
+    facts_reviews "$2" "$3" | awk "/^structure/ { print \$3 }"; proof_findings_standing "$2" | awk "{ print \$1, \$4 }"' _ \
+    "$NT_LIB" "$FX_P" "$FX_H" 2>/dev/null | sed 's#record/[^/]*/##' | paste -sd, -; }
+FX_J="$(fx_judge)"; roster_row_fixture session="$SID" name=w-read subagent_type=bionic:critic > "$RFX/.bionic/tmp/roster-$SID.state"
+expect_eq "AK-10i the read started: nothing named, nothing sent" "failing,st.md#1 fixed,st.md#2 fixed|$FX_R||0" \
+  "$FX_J|$(fx "$FX_T")"
+expect_eq "AK-10i2 …half written, at the first's head: the same" "$FX_R||0" "$(fx_text "reviewed: $FX_C1..$FX_C1" 'question: structure')"
+FX_N="event registering of structure"
+expect_eq "AK-10i3 …failing with a new finding: to register" "$FX_N||0" \
+  "$(fx_text 'result: fail' 'findings: 1' 'finding: 3 S2 on b.sh:4 new' 'shown: 3 b')"
+poke "$RFX" task-add --findings "$FP_REC/st.md"
+expect_eq "AK-10i4 …task-add makes no fix task of it and names proof-add" "0|2|1" \
+  "$RC|$(/usr/bin/grep -c 'born already, as T[23]' <<< "$OUT")|$(/usr/bin/grep -c 'not registered.*proof-add review' <<< "$OUT")"
+# fails-when: a command takes the reading no proof registered: it refuses a registered finding or moves the other, or the
+# reader's brief or the release page loses the findings that stand.
+fx_move() { poke "$RFX" finding-move "$FP_REC/st.md#$1" defer --why later; printf '%s|%s|%s;' "$RC" \
+  "$(/usr/bin/grep -c "#$1|to=defer|" "$(run_log "$FX_P")")" "$(/usr/bin/grep -c 'no finding 3 .*not registered.*proof-add review' <<< "$OUT")"; }
+fx_moves() { fx_move 1; fx_move 3; }
+expect_eq "AK-10o …finding-move moves a registered finding and refuses the new one as not registered" "0|1|0;1|0|1;" "$(fx_keep fx_moves)"
+fx_brief() { POKE_BOUND=180 poke "$RFX" brief T4 r-T4-r2; sed -n 's/^\(finding .*\): S2.*/\1/p; s/^\(fix .*\), landed.*/\1/p' "$FX_D/briefs/r-T4-r2.md" | sed "s#$FP_REC/##" | paste -sd, -; }
+expect_eq "AK-10p …the reader's brief lists what stands and each fix" "finding st.md#1,fix T2: st.md#1,finding st.md#2,fix T3: st.md#2" "$(fx_keep fx_brief)"
+POKE_BOUND=180 poke "$RFX" release-approval --preview
+expect_eq "AK-10q …the release page shows both, fixed" "2" "$(/usr/bin/grep -c 'finding-fixed: .*fixed by T[23]' <<< "$OUT")"
+expect_eq "AK-10i5 …passing: the same, to the judge and the criterion too" "$FX_N||0|$FX_J|$FX_N" \
+  "$(fx_text "reviewed: $FX_H..$FX_H" 'question: structure' 'result: pass' 'findings: 0')|$(fx_judge)|$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)"
+echo "reviewed: $FX_B..$FX_H
+question: adversarial
+result: pass" > "$FX_D/adv.md"
+expect_eq "AK-10i6 a first reading of another written: nothing asks for it" "$FX_N||0|waive:structure" \
+  "$(fx)|$(cw_open "$RFX")"
+sed "/^| T4/{s/: structure/: adversarial,structure/; s#/st.md#&, $FP_REC/adv.md#;}" "$TMPROOT/fx.plan" > "$FX_P"
+FX_T="confirming read"
+expect_eq "AK-10t …its row's first one too" "first read|$FX_T|$FX_T|first read|$FX_G)" "$(fx_keep fx_stuck)"
+fx_start() { "$@" >/dev/null; poke "$RFX" start T4; sed -n 's/.*REFUSED.* its \(.*\) read:.*\/\(.*\) --q.*/\1 \2/p' <<< "$OUT"; }
+expect_eq "AK-10u …start says it" "first adv.md|confirming st.md|confirming st.md|" \
+  "$(fx_start :)|$(fx_start sed -i.b s/adv.*/structure/ "$FX_D/adv.md")|$(fx_start rm "$FX_D/adv.md")|$(fx_start fx_text "reviewed: $FX_H..$FX_H")"
+cp "$TMPROOT/fx.plan" "$FX_P"; rm "$RFX/.bionic/tmp/roster-$SID.state"
+expect_eq "AK-10j the reader ended: registering is named" \
+  "$FX_R|register its confirming read: session-poker.sh proof-add review $FP_REC/st.md --question structure --reader w-read (none written: dispatch it again)|0" "$(fx)"
+expect_eq "AK-10k registered as passing: not the person's" "$FX_R|0" \
+  "$(fx_keep fx "$(fr_proof "$FX_H" "$FP_REC/st.md" structure pass piece 2026-11-02T00:30:00Z)" | cut -d'|' -f1,3)"
+fx_text "reviewed: $FX_H..$FX_H" 'question: structure' 'result: flag' 'findings: 1' 'finding: 3 S3 on - it stops' 'refutes: 3 AC-1.1' >/dev/null
+expect_eq "AK-10k2 as a flag: the same, the criterion it refutes the person's" "$FX_R|0;user" \
+  "$(fx "$(fr_proof "$FX_H" "$FP_REC/st.md" structure flag piece 2026-11-02T00:30:00Z)" | cut -d'|' -f1,3);$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)"
+expect_eq "AK-10k3 …edited below it: the same, and start asks no registering" "|$FX_R|0" "$(fx_start fx_text edited)|$(fx | cut -d'|' -f1,3)"
+fx_fail() { fr_proof "$(git -C "$RFX" rev-parse HEAD)" "$FP_REC/st-$1.md" structure fail piece "2026-11-02T0$1:00:00Z"; }
+expect_eq "AK-10f failed again: the diagnosis" \
+  "event diagnosis of structure|diagnose why its fixes do not converge: session-poker.sh diagnose structure|0" "$(fx "$(fx_fail 2)")"
+FX_J="$(fx_judge)"; sed -i.b "s/\.\..*/..$FX_H/" "$FX_D/st-2.md"; echo "reviewed: $FX_H..$FX_C1" >> "$FX_D/st-2.md"
+expect_eq "AK-10f2 …text after it: the restated stays so" "failing,st-2.md#1 fix,st-2.md#2 fix|$FX_J" "$FX_J|$(fx_judge)"
+expect_eq "AK-10g the passes spent and failed again: the person's, and sent" "user||1" \
+  "$(fx "$(for fx_i in 1 2 3; do fr_diagnosis "D-$fx_i" structure 1793586000 2026-11-02T02:20:00Z; done; fx_fail 3)")"
+expect_contains "AK-10h …with its prompt" "fix it, or waive structure" "$(nt_last)"
+expect_eq "AK-10h2 …start still says a reading to register" "confirming st.md" "$(fx_start fx_text reviewed:\ x 'question: structure' 'result: pass')"
+
+section "§REFUSAL-ASKS: a refusal that opened a question names it and the reply it expects, and one that opened none names none (AC-9.1, AC-9.2)"
+# Each wall's refusal is read twice on one fixture: the store writable, then the run's log made a link, which the store
+# refuses to write. The line comes from the register, so the second refusal names no question and the register holds none.
+ra_link() { local l; l="$(run_address "$1")" && mkdir -p "${l%/*}" && { [ -e "$l" ] || : > "$l"; } && mv "$l" "$l.real" && ln -s "$l.real" "$l"; }
+ra_asks() { local l; l="$(run_address "$1")"; [ -f "$l.real" ] && printf '%s' "$(/usr/bin/grep -c '|ev=ask|' "$l.real")" || printf 'no-link'; }
+ra_open() { nt_owed "$1" owed_list | cut -f1 | paste -sd, -; }
+ra_commit() {  # <name> [link] -> RRA, CW_RC, CW_ERR: a commit whose newest structure review failed
+  RRA="$(mk_repo "$1")"; H_EG6="$(git -C "$RRA" rev-parse HEAD)"
+  cw_world "$RRA" "$(eg6_plan 6 wave "$(eg6_reading "$H_EG6" evidence pass)
+$(eg6_reading "$H_EG6" structure fail record/w27/structure-new.md)")"
+  [ -z "${2:-}" ] || ra_link "$EG6_PAGE"
+  cw_fire "$RRA"
+}
+H_SAVE="$H_EG6"
+ra_commit nt-refusal-commit
+expect_eq "RA1 precondition: the failing review is refused (exit 2) and opens waive:structure" "2|waive:structure" "$CW_RC|$(ra_open "$RRA")"
+expect_contains "RA1a AC-9.1 the commit wall's refusal names the key, the question and its reply" \
+  'Asked the person (waive:structure): commit refused — structure: the newest review is result=fail' "$CW_ERR"
+expect_contains "RA1b …the reply the register holds" 'Reply "waive".' "$CW_ERR"
+expect_absent "RA1c …and the waiver's fix text no longer says it asks" "which asks the person" "$CW_ERR"
+ra_commit nt-refusal-commit-link link
+expect_eq "RA2 AC-9.2 with the store a link, the store refuses an open (1), the same refusal stands (exit 2) and the log holds no ask" "1|2|0" \
+  "$(nt_owed "$RRA" owed_open waive:probe p q >/dev/null; echo $?)|$CW_RC|$(ra_asks "$EG6_PAGE")"
+expect_contains "RA2a …still names the failing question" "- structure: the newest review is result=fail" "$CW_ERR"
+expect_absent "RA2b …and names no question put to the person" "Asked the person" "$CW_ERR"
+H_EG6="$H_SAVE"
+RRD="$(nk_world nt-refusal-dispatch)"; poke_bind "$RRD"
+NK_PAYLOAD="$(jq -c --arg c "$RRD" '.cwd = $c | .tool_input |= (.description = "T4" | .prompt = "do T4\nRow: T4" | .name = "w99-T4")' <<< "$NK_PAYLOAD")"
+RA_OUT="$(nk_pre "$RRD")"
+expect_contains "RA3 AC-9.1 the dispatch wall's refusal names approve:release, its question and reply" \
+  'Asked the person (approve:release): ' "$RA_OUT"
+expect_contains "RA3a …its reply sentence" 'Reply \"approved\".' "$RA_OUT"
+RRE="$(nk_world nt-refusal-dispatch-link)"; poke_bind "$RRE"; ra_link "$(nt_plan "$RRE")"
+NK_PAYLOAD="$(jq -c --arg c "$RRE" '.cwd = $c' <<< "$NK_PAYLOAD")"
+RA_OUT="$(nk_pre "$RRE")"
+expect_eq "RA4 AC-9.2 with the store a link the dispatch is still refused, names no question, and the log holds no ask" "1|0|0" \
+  "$(printf '%s' "$RA_OUT" | /usr/bin/grep -c 'waits for approval:release')|$(printf '%s' "$RA_OUT" | /usr/bin/grep -c 'Asked the person')|$(ra_asks "$(nt_plan "$RRE")")"
+# An ask an event closes states its closing command; a closed one is not said.
+RRC="$(nt_run nt-refusal-said)"
+nt_owed "$RRC" owed_open --answers - hold:merge "merge held: x" "close-out refused" >/dev/null
+expect_eq "RA5 an ask with no reply states its closing command" \
+  "Asked the person (hold:merge): close-out refused Close it: asks close hold:merge --why '<reason>'." "$(nt_owed "$RRC" owed_said hold:merge)"
+nt_owed "$RRC" owed_close hold:merge test >/dev/null
+nt_owed "$RRC" owed_said hold:merge; expect_eq "RA5a …and once closed, prints nothing and fails" "1|" "$?|$(nt_owed "$RRC" owed_said hold:merge)"
+
+section "§SETTLED-ROW: an ask about a task closes when the task is registered, lands or is dropped, by=<that event>"
+# One world: budgets of T2, T3 and T4 as the landing's refusal opens them, an approval T5 waits on, and a finding of
+# structure's review. Then T2 and T5 land, T3 is dropped and T6 is registered as the finding's fix; T4 stays pending.
+# st_world <name> <log line>... -> the world's root, bound, its rows pending until the lines say otherwise.
+st_world() {
+  local r b; r="$(fp_repo "$1")"; shift; b="$(git -C "$r" rev-parse HEAD)"
+  fp_record "$r" st.md structure fail "${b:0:10}..${b:0:10}" 'findings: 1' 'finding: 1 S2 on b.sh:2 a side path loses data'
+  FP_ROW="$(printf '| T%s | 4 | build | row %s | implementor | %s | — | 30 | REQ-1 | %s.sh | — | — | pending |\n' \
+    2 2 — t2 3 3 — t3 4 4 — t4 5 5 approval:deploy t5 6 6 — t6)" fp_plan "$r" "${b:0:10}" "$@"
+  bound_marker "$r" "$SID" "$(fp_plan_path "$r")" >/dev/null 2>&1
+  printf '%s' "$r"
+}
+st_by() { nt_owed "$1" owed_lines | awk -F'|' -v k="key=$2" '$3 == k { s = $4 "|" $5 } END { print s }'; }  # <root> <key> -> its state|by
+SR_F="finding:record:wave-01-fixture:st.md:1"
+RSR="$(st_world settled-row)"
+for SR_K in tests:T2 code:T3 docs:T4; do
+  nt_owed "$RSR" owed_open --answers - "budget:${SR_K%:*}" "budget: ${SR_K%:*} of ${SR_K#*:}" "past its rule" >/dev/null
+done
+nt_owed "$RSR" owed_open approve:deploy "approval: deploy" "T5 waits on approval:deploy" >/dev/null
+nt_owed "$RSR" owed_open "$SR_F" "Finding needs a ruling" "$SR_F" >/dev/null
+expect_eq "SR-0 precondition: each ask waits on the person while its task is pending" "user|user|user|user|user" \
+  "$(for k in budget:tests budget:code budget:docs approve:deploy "$SR_F"; do nt_owed "$RSR" ask_waits_on "$k"; done | paste -sd'|' -)"
+st_log "$RSR" 'run/v1|ev=published|row=T2|at=2026-10-04T12:20:00Z' 'run/v1|ev=drop|row=T3|why=not wanted|at=2026-10-04T12:21:00Z' \
+  'run/v1|ev=published|row=T5|at=2026-10-04T12:22:00Z' "run/v1|ev=born|row=T6|reason=review S2 on|finding=$FP_REC/st.md#1|at=2026-10-04T12:23:00Z"
+expect_eq "SR-1 AC-2.1 the test of settled names the event: landed T2, dropped T3, landed T5, task-add T6" \
+  "settled landed T2|settled dropped T3|settled landed T5|settled task-add T6" \
+  "$(for k in budget:tests budget:code approve:deploy "$SR_F"; do nt_owed "$RSR" ask_waits_on "$k"; done | paste -sd'|' -)"
+expect_eq "SR-1a …and T4's budget, its task pending, still waits on the person" "user" "$(nt_owed "$RSR" ask_waits_on budget:docs)"
+nt_owed "$RSR" owed_settle
+expect_eq "SR-2 AC-2.1 the sweep closes each settled ask by its event" \
+  "state=closed|by=landed T2;state=closed|by=dropped T3;state=closed|by=landed T5;state=closed|by=task-add T6" \
+  "$(for k in budget:tests budget:code approve:deploy "$SR_F"; do st_by "$RSR" "$k"; done | paste -sd';' -)"
+expect_eq "SR-2a …and leaves T4's budget open" "budget:docs" "$(cw_open "$RSR")"
+
+section "§SETTLED-SEND: just before a send, an ask already settled is closed and not sent"
+# Open and unsent: an approval already on the log, a decision ruled in the ledger, the budget of a landed task, and
+# the Step 1 card's ask, which still waits on the person.
+export CLAUDE_CONFIG_DIR="$NS_CFG"; channel_on "$NS_CFG"
+RSS="$(st_world settled-send \
+  'run/v1|ev=decision|entry=Δ0|d=D1|verb=put|by=orchestrator|title=which way|options=2|at=2026-10-04T12:01:00Z' \
+  'run/v1|ev=decision|entry=Δ1|d=D1|verb=ruled|said=1|by=fixture|title=which way|at=2026-10-04T12:02:00Z' \
+  'run/v1|ev=published|row=T2|at=2026-10-04T12:03:00Z')"
+nt_owed "$RSS" owed_open approve:step1 "approval: Step 1" "Do you approve these requirements?" >/dev/null
+nt_owed "$RSS" owed_open approve:deploy-web "approval: deploy-web" "deploy-web waits" >/dev/null
+st_log "$RSS" 'run/v1|ev=approval|key=deploy-web|by=fixture|said=yes|at=2026-10-04T12:00:00Z'
+nt_owed "$RSS" owed_open decide:D1 "D1 · which way" "reply to D1" >/dev/null
+nt_owed "$RSS" owed_open --answers - budget:tests "budget: tests of T2" "past its rule" >/dev/null
+expect_eq "SS-0 precondition: four asks open and unsent" "approve:deploy-web,approve:step1,budget:tests,decide:D1" \
+  "$(nt_owed "$RSS" owed_unsent | sort | paste -sd, -)"
 : > "$NT_CALLS"
-expect_eq "AK-10 AC-7.2 waive:structure waits on T2, open and born of its review's finding" "event fix row T2" \
-  "$(nt_owed "$RFX" ask_waits_on waive:structure)"
-nt_owed "$RFX" owed_send
-expect_eq "AK-10a …so the turn end sends nothing for it" "0" "$(nt_calls)"
-printf 'run/v1|ev=published|row=T2|at=2026-10-04T12:20:00Z\n' >> "$(run_log "$(fp_plan_path "$RFX")")"
-seal_fixture "$(fp_plan_path "$RFX")" "$(run_log "$(fp_plan_path "$RFX")")"
-expect_eq "AK-10b once T2 lands the waiver waits on the person" "user" "$(nt_owed "$RFX" ask_waits_on waive:structure)"
-nt_owed "$RFX" owed_send
-expect_eq "AK-10c …and the turn end sends it" "1" "$(nt_calls)"
-expect_contains "AK-10d …carrying its prompt" "fix it, or waive structure" "$(nt_last)"
+nt_owed "$RSS" owed_send
+expect_eq "SS-1 AC-2.3 the turn end sends one notification, the ask still waiting on the person" "1" "$(nt_calls)"
+expect_contains "SS-1a …the Step 1 card's" "body=Do you approve these requirements?" "$(nt_last)"
+expect_eq "SS-2 AC-2.3 …and closes each settled one by its event, never sent" \
+  "state=closed|by=approved deploy-web;state=closed|by=ruled D1;state=closed|by=landed T2" \
+  "$(for k in approve:deploy-web decide:D1 budget:tests; do st_by "$RSS" "$k"; done | paste -sd';' -)"
+expect_eq "SS-2a …each of the three still reads never sent" "3" "$(nt_owed "$RSS" owed_lines | /usr/bin/grep -E '\|key=(approve:deploy-web|decide:D1|budget:tests)\|' | /usr/bin/grep -c '|sent=-|')"
+# A named kind is asked too: the budget of T2 opened again and sent by its prefix.
+nt_owed "$RSS" owed_open --answers - budget:code "budget: code of T2" "past its rule" >/dev/null
+nt_owed "$RSS" owed_send budget:
+expect_eq "SS-3 AC-2.3 a send by a named kind closes its settled ask and sends nothing" "1|state=closed|by=landed T2" \
+  "$(nt_calls)|$(st_by "$RSS" budget:code)"
+# The repeat: the sitrep's lines read before the event still say user; the sender asks again just before it sends.
+nt_owed "$RSS" owed_open approve:later "approval: later" "later waits" >/dev/null
+nt_owed "$RSS" owed_open approve:fresh "approval: fresh" "fresh waits" >/dev/null
+st_log "$RSS" 'run/v1|ev=approval|key=later|by=fixture|said=yes|at=2026-10-04T12:05:00Z'
+nt_owed "$RSS" owed_resend "$(printf 'approve:later\tT9\tlater\t-\tuser\t-\napprove:fresh\tT9\tfresh\t-\tuser\t-')"
+expect_eq "SS-4 AC-2.3 a repeat sends the ask that still waits and closes the one settled since its list was read" \
+  "2|fresh waits|state=closed|by=approved later" \
+  "$(nt_calls)|$(nt_last | sed -n 's/.*|body=\(fresh waits\).*/\1/p')|$(st_by "$RSS" approve:later)"
+# A held reading of the decisions answers its own loop, never a send.
+nt_owed "$RSS" owed_open decide:D1 "D1" "reply" >/dev/null
+expect_eq "SS-5 a held reading says user, yet the sender closes D1 unsent" "user|2|state=closed|by=ruled D1" \
+  "$(nt_owed "$RSS" eval '_owed_at; OWED_DECISIONS_OF="$_OWED_P" OWED_DECISIONS=$'"'D1\t1\topen'"'
+    ask_waits_on decide:D1; owed_resend $'"'decide:D1\tT9\tD1\t-\tuser\t-'"'')|$(nt_calls)|$(st_by "$RSS" decide:D1)"
+# A question put again is a new round: the approval that answered the round before it stands, and answers nothing here.
+nt_owed "$RSS" owed_open approve:later "approval: later" "later again" >/dev/null
+nt_owed "$RSS" owed_settle; nt_owed "$RSS" owed_send
+expect_eq "SS-6 a name approved in its first round and asked again waits on the person and is sent" "user|3|state=open" \
+  "$(nt_owed "$RSS" ask_waits_on approve:later)|$(nt_calls)|$(st_by "$RSS" approve:later | cut -d'|' -f1)"
+RSZ="$(nt_run settled-step0)"; SZ_P="$(nt_plan "$RSZ")"
+sz_put() { nt_card_at "$RSZ" 0 step0; nt_pass "$RSZ"; SZ="$SZ|$NT_RC $(nt_calls) $(st_by "$RSZ" approve:step0 | cut -d'|' -f1)"; }
+sz_ok() { poke "$RSZ" approve step0; SZ="$SZ|$RC $(st_by "$RSZ" approve:step0)"; }
+: > "$NT_CALLS"; SZ=; sz_put; sz_ok
+sed 's/writers=8/writers=6/' "$SZ_P" > "$SZ_P.n" && mv "$SZ_P.n" "$SZ_P"; sz_put; sz_ok
+expect_eq "SS-7 Step 0 put again after its configuration changed is sent and stays open until it is approved again" \
+  "|0 1 state=open|0 state=closed|by=approve step0|0 2 state=open|0 state=closed|by=approve step0" "$SZ"
 
 section "§QUIET: progress never sends — a landing, a dispatch, a quiet tick (AC-2.4)"
 RQ="$(nt_world nt-quiet)"
@@ -642,7 +885,7 @@ expect_eq "Q1b beside it: the same world's GATE tick sends exactly its one reque
   "1" "$(nt_calls)"
 expect_contains "Q1c …the GATE line, not the card item" "body=poker: GATE busy — billing: stripe charges create" "$(nt_last)"
 
-# THE RUN WORLD, ON ITS OWN COUNT: nothing owed, a dispatch, then one item opened, which the next Stop sends.
+# THE RUN WORLD, ON ITS OWN COUNT: nothing owed, a dispatch, then one item opened, which the next watcher's pass sends.
 RL="$(nt_run nt-landing)"
 : > "$NT_CALLS"
 nt_stop "$RL"
@@ -653,13 +896,14 @@ NQ_PAYLOAD=$(jq -nc --arg c "$RL" --arg s "$SID" \
 expect_eq "Q4 AC-2.4 a dispatch sends nothing" "0" "$(nt_calls)"
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 nt_owed "$RL" owed_open approve:release "approval: release" 'Approve release?' >/dev/null
-nt_stop "$RL"
-expect_eq "Q5 beside them, in the same world, an item opened is sent by the next Stop (the counter works here)" \
+nt_pass "$RL"
+expect_eq "Q5 beside them, in the same world, an item opened is sent by the next watcher's pass (the counter works here)" \
   "1" "$(nt_calls)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
-section "§RESEND: an ask that holds the run is sent again with no turn, at 30 minutes, then 15, then every 10, and never after its ruling (AC-19.3)"
-# The watcher's pass calls owed_resend with the sitrep's asks, here at each minute of a stub clock.
+section "§RESEND: an ask that holds the run is sent again with no turn, at a gap doubled each send up to a ceiling, and never after its ruling (AC-1.1)"
+# The watcher's pass calls owed_resend with the sitrep's asks, here at chosen minutes of a stub clock: each side of
+# every due send, and between them.
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"; channel_on "$CLAUDE_CONFIG_DIR"
 NR_T0=1800000000
 NR_ASKS="$(printf 'approve:release\tthe release\tapproval: release\t-\tuser')"
@@ -676,20 +920,26 @@ nr_run() {
 nr_open() { BIONIC_NOW_EPOCH="$NR_T0" nt_owed "$1" owed_open approve:release "approval: release" 'Approve release?' >/dev/null; }
 RR="$(nt_run nt-resend)"; nr_open "$RR"
 : > "$NT_CALLS"
-nr_run "$RR" $(seq 0 70)
-expect_eq "RS1 asked every minute, the ask is sent at 0, 30, 45, 55 and 65 minutes of its hold" "0 30 45 55 65" "$NR_SENT"
-expect_contains "RS1.a …each send saying how long the run has been held" "held 1h 5m" "$(sed -n 5p "$NT_CALLS")"
-expect_contains "RS1.b …and what waits behind it" "holds the release" "$(sed -n 5p "$NT_CALLS")"
-nr_run "$RR" $(seq 75 5 125)
-expect_eq "RS2 …then every 10 minutes" "75 85 95 105 115 125" "$NR_SENT"
-BIONIC_NOW_EPOCH=$((NR_T0 + 126 * 60)) nt_owed "$RR" owed_close approve:release approved >/dev/null
-nr_run "$RR" 130 135 140 150
+nr_run "$RR" 0 1 15 29 30 31 60 89 90 91 150 209 210 211 300
+expect_eq "RS1 the ask is sent at once, then 30 minutes on, then 60, then 120: at 0, 30, 90 and 210 minutes of its hold" \
+  "0 30 90 210" "$NR_SENT"
+expect_contains "RS1.a …each send saying how long the run has been held" "held 3h 30m" "$(sed -n 4p "$NT_CALLS")"
+expect_contains "RS1.b …and what waits behind it" "holds the release" "$(sed -n 4p "$NT_CALLS")"
+nr_run "$RR" 449 450 451 600 689 690 691 929 930
+expect_eq "RS2 …then at the ceiling of four hours, again and again: 450, 690, 930" "450 690 930" "$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 931 * 60)) nt_owed "$RR" owed_close approve:release approved >/dev/null
+nr_run "$RR" 940 1170 1180 1500
 expect_eq "RS3 …and none after its ruling" "" "$NR_SENT"
 cp "$NT_CALLS" "$TMPROOT/resend.calls"
 RV="$(nt_run nt-repeat)"; nr_open "$RV"
-printf 'notify-repeat: 20m 5m\n' > "$RV/.bionic/config.yaml"
-nr_run "$RV" $(seq 0 5 35)
-expect_eq "RS4 notify-repeat: 20m 5m in the project's config: sent at 0, 20, 25, 30 and 35" "0 20 25 30 35" "$NR_SENT"
+printf 'notify-repeat: 20m 1h\n' > "$RV/.bionic/config.yaml"
+nr_run "$RV" $(seq 0 5 180)
+expect_eq "RS4 notify-repeat: 20m 1h names the first gap and the ceiling: sent at 0, 20, 60, 120 and 180" "0 20 60 120 180" "$NR_SENT"
+RW="$(nt_run nt-repeat-list)"; nr_open "$RW"
+printf 'notify-repeat: 10m 5m 30m\n' > "$RW/.bionic/config.yaml"
+nr_run "$RW" $(seq 0 5 90)
+expect_eq "RS4.a a longer list gives its first as the first gap and its largest as the ceiling: sent at 0, 10, 30, 60 and 90" \
+  "0 10 30 60 90" "$NR_SENT"
 # An ask that holds nothing, as the sitrep says it, is sent once and not repeated; held work makes it due again.
 RN="$(nt_run nt-holds-nothing)"; nr_open "$RN"
 NR_KEEP="$NR_ASKS"; NR_ASKS="${NR_ASKS/	the release	/	nothing	}"
@@ -699,22 +949,78 @@ NR_ASKS="$NR_KEEP"; nr_run "$RN" 135
 expect_eq "RS5.a …and the same ask holding the release is due again" "135" "$NR_SENT"
 
 section "§PRIORITY: a send of an ask held an hour goes at high priority, and of one held two hours at urgent (AC-19.5)"
-# §RESEND's sends in order: the 2nd at 30 minutes, the 4th at 55, the 5th at 65, the 11th at 125.
+# §RESEND's sends in order: the 2nd at 30 minutes, the 3rd at 90, the 4th at 210.
 nr_prio() { sed -n "${1}p" "$TMPROOT/resend.calls" | sed -n 's/.*|prio=//p'; }
-expect_eq "PR1 the send at 65 minutes goes at high priority" "high" "$(nr_prio 5)"
-expect_eq "PR2 the send at 125 minutes goes urgent" "urgent" "$(nr_prio 11)"
-expect_eq "PR3 the sends at 30 and 55 minutes carry no priority" "|" "$(nr_prio 2)|$(nr_prio 4)"
+expect_eq "PR1 the send at 90 minutes goes at high priority" "high" "$(nr_prio 3)"
+expect_eq "PR2 the send at 210 minutes goes urgent" "urgent" "$(nr_prio 4)"
+expect_eq "PR3 the sends at 0 and 30 minutes carry no priority" "|" "$(nr_prio 1)|$(nr_prio 2)"
+
+section "§CHANGED: an ask whose stated facts changed is sent at once, inside its old gap; other words alone change nothing (AC-1.3)"
+# Sent at 0, the next send is due at 30. At 10 the same key is opened again in other words with no sum, as a second
+# opener does; at 13 with a sum of changed facts.
+RC2="$(nt_run nt-changed)"; nr_open "$RC2"
+: > "$NT_CALLS"
+nr_run "$RC2" 0
+expect_eq "CH0 precondition: the ask is sent at 0" "0" "$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 10 * 60)) nt_owed "$RC2" owed_open approve:release "approval: the release" 'Is the release approved?' >/dev/null
+nr_run "$RC2" 11 12
+expect_eq "CH1 opened again in other words with no sum: the same round, nothing sent inside its gap" "1|" \
+  "$(nt_owed "$RC2" owed_rounds approve:release | /usr/bin/grep -c .)|$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 13 * 60)) nt_owed "$RC2" owed_open approve:release "approval: release" 'Approve release 2.0?' 'release 2.0' >/dev/null
+nr_run "$RC2" 14 15
+expect_eq "CH2 its facts changed: sent at once, at 14, and not again at 15" "14" "$NR_SENT"
+expect_contains "CH2.a …with its new words" "body=Approve release 2.0?" "$(nt_last)"
+expect_eq "CH2.b …the old round closed as drawn again, the new one open" "state=closed|by=drawn again;state=open" \
+  "$(nt_owed "$RC2" owed_lines | awk -F'|' '$3 == "key=approve:release" { print $4 ($4 == "state=closed" ? "|" $5 : "") }' | paste -sd';' -)"
+# Two tasks waiting on one approval are two WAIT lines in one pass, each opening the approval in its own words.
+export CLAUDE_CONFIG_DIR="$NS_CFG"
+RC3="$(nk_world nt-changed-two "| T6 | 4 | build | waits on the release too | implementor | approval:release | 15 | REQ-x | payload/w.sh | pending | |")"
+: > "$NT_CALLS"
+poke_pressure "$RC3" 8192 1.0 tick
+expect_eq "CH3 precondition: the tick prints a WAIT on the release approval for T4 and for T6" "2" \
+  "$(s47_lines WAIT | /usr/bin/grep -c ' — approval:release$')"
+nt_pass "$RC3"; poke_pressure "$RC3" 8192 1.0 tick; nt_pass "$RC3"
+expect_eq "CH3.a two tasks waiting on one approval: one round, sent once over two passes" "1|1" \
+  "$(nt_owed "$RC3" owed_rounds approve:release | /usr/bin/grep -c .)|$(nt_calls)"
+# A budget ask names the counts at the landing; the sum is its kind, its task and the raise it proposes.
+nb_over() {  # <root> <check line> [<row>] -> the landing's overrun asks for the row (T1), opened as worktree.sh opens them
+  ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/loader.sh" && bionic_need worktree.sh _wt_overruns && _wt_overruns "$2" "$3" "$5" past "$4"' \
+      _ "$NT_LIB" "$1" "$(nt_plan "$1")" "$2" "${3:-T1}" ) >/dev/null 2>&1
+  nt_owed "$1" owed_send
+}
+RC4="$(nt_run nt-changed-budget)"
+: > "$NT_CALLS"
+nb_over "$RC4" "overrun: code 1121/1000 · past 10"
+expect_eq "CH4 precondition: the landing past its rule opens budget:code and sends it" "1" "$(nt_calls)"
+nb_over "$RC4" "overrun: code 1125/1000 · past 10"
+expect_eq "CH4.a the counts moved, the raise it proposes (130) the same: not sent again" "1" "$(nt_calls)"
+nb_over "$RC4" "overrun: code 1300/1000 · past 10"
+expect_eq "CH4.b the raise it proposes moved to 300: a new question, sent" "2" "$(nt_calls)"
+expect_contains "CH4.c …naming the new raise" "--to 300" "$(nt_last)"
+nb_over "$RC4" "overrun: code 1500/1000 · past 10" T2
+expect_eq "CH4.d a second row over the same budget opens nothing and changes nothing: two rounds, two sends, the open one of T1" \
+  "2|2|budget: code of T1" "$(nt_owed "$RC4" owed_rounds budget:code | /usr/bin/grep -c .)|$(nt_calls)|$(nt_owed "$RC4" owed_list | awk -F'\t' '$1 == "budget:code" { print $3 }')"
+# A decision put again states its title and options; its wait line moves with the clock and is no fact of it.
+uh_world() {
+  local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
+  bind_marker "$r" "$(sp_plan_at_step "$r" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"
+  printf '%s' "$r"
+}
+RC5="$(uh_world nt-changed-decide)"
+: > "$NT_CALLS"
+poke "$RC5" decisions put D1 'the split' T1 --options 2; nt_owed "$RC5" owed_send
+expect_eq "CH5 precondition: decisions put opens decide:D1 and it is sent" "0|1" "$RC|$(nt_calls)"
+poke "$RC5" decisions put D1 'the split' T1 --options 2; nt_owed "$RC5" owed_send
+expect_eq "CH5.a put again unchanged (exit 0): one round, not sent again" "0|1|1" "$RC|$(nt_owed "$RC5" owed_rounds decide:D1 | /usr/bin/grep -c .)|$(nt_calls)"
+poke "$RC5" decisions put D1 'the split, by file' T1 --options 2; nt_owed "$RC5" owed_send
+expect_eq "CH5.b put again with a new title (exit 0): a new round, sent at once" "0|2|2" "$RC|$(nt_owed "$RC5" owed_rounds decide:D1 | /usr/bin/grep -c .)|$(nt_calls)"
+expect_contains "CH5.c …naming the new title" "the split, by file" "$(nt_last)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
 section "§UNHEARD: with no channel declared, the commit wall's refusal, decisions put, the tick and the sitrep each print the no-channel line (AC-19.1)"
 # The line is read from its one home. The world: a run at Step 3 with no row open, so only the person can move the run.
 NT_UNHEARD="notify: $(bash -c '. "$1/owed.sh" >/dev/null 2>&1; printf %s "${OWED_UNHEARD:-}"' _ "$NT_LIB")"
 expect_ne "UH0 precondition: owed.sh names the no-channel line" "notify: " "$NT_UNHEARD"
-uh_world() {
-  local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
-  bind_marker "$r" "$(sp_plan_at_step "$r" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"
-  printf '%s' "$r"
-}
 uh_has() { printf '%s\n' "$1" | /usr/bin/grep -cF "$NT_UNHEARD" | tr -d ' '; }
 uh_commit() {
   local h; h="$(git -C "$1" rev-parse HEAD)"
@@ -755,8 +1061,8 @@ nt_owed "$RW" owed_open --answers approved approve:release "approval: release" '
 expect_eq "W0 precondition: the item is open and unsent (the reader works on this fixture)" \
   "approve:release" "$(nt_owed "$RW" owed_unsent)"
 : > "$NT_CALLS"
-BIONIC_NOTIFY=off nt_stop "$RW"
-expect_eq "W1 AC-24.1 under BIONIC_NOTIFY=off a Stop with an unsent item sends nothing" "0" "$(nt_calls)"
+BIONIC_NOTIFY=off nt_pass "$RW"
+expect_eq "W1 AC-24.1 under BIONIC_NOTIFY=off a watcher's pass with an unsent item sends nothing" "0" "$(nt_calls)"
 expect_eq "W1a …and marks nothing sent: the item waits for a channel" "approve:release" "$(nt_owed "$RW" owed_unsent)"
 expect_eq "W1b …notify_declared answers no under the switch" "1" \
   "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_declared; echo $?' _ "$NT_LIB" 2>/dev/null)"
@@ -764,11 +1070,11 @@ expect_eq "W1c …and notify_send under it leaves NOTIFY_RC 1, no call" "1:0" \
   "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_send t b; echo "$NOTIFY_RC:$(/usr/bin/grep -c "^url=" "$2")"' _ "$NT_LIB" "$NT_CALLS" 2>/dev/null)"
 expect_eq "W1d …and the unheard line, a channel declared, says sends are silenced" "notify: off — sends are silenced, so an ask reaches the person only in this chat" \
   "$(BIONIC_NOTIFY=off bash -c '. "$1/owed.sh"; owed_unheard' _ "$NT_LIB" 2>/dev/null)"
-nt_stop "$RW"
+nt_pass "$RW"
 expect_eq "W2 beside it, the same world without the switch sends the one item (the counter works here)" \
   "1" "$(nt_calls)"
 nt_owed "$RW" owed_open approve:step1 "approval: step1" 'Approve step 1?' >/dev/null
-BIONIC_NOTIFY=on nt_stop "$RW"
+BIONIC_NOTIFY=on nt_pass "$RW"
 expect_eq "W2a any value but off leaves the channel as declared: a new item is sent" "2" "$(nt_calls)"
 
 section "§WATCHER: a watcher's facts file in the run's environment reaches no tick the suite starts"
@@ -795,20 +1101,23 @@ expect_eq "WF2 beside it, the same tick handed the file itself sends the ask (th
 expect_contains "WF2a …and writes the watcher's file" "watch-facts/v1" "$(cat "$NX_F")"
 
 section "§ANSWERS: an ask records the answers it accepts and states them where it is shown; one an open ask holds is named (AC-9.1)"
-# fails-when: owed_open drops the answers, the prompt states other words than the record holds, a second ask that
-# accepts `approved` records it bare, decisions put asks with no option count, or an opener of a person's ask passes none.
+# fails-when: owed_open drops the answers, the prompt states other words than the record holds, put prints other words
+# than its ask records, a second ask that accepts `approved` records it bare, decisions put asks with no option count,
+# or an opener of a person's ask passes none.
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 an_kv() { nt_owed "$1" owed_lines | /usr/bin/grep -F "|key=$2|" | tail -1 | tr '|' '\n' | sed -n "s/^$3=//p"; }
 an_open() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && shift && owed_open "$@" && printf "%s|%s" "$OWED_ANSWERS" "$OWED_PROMPT"' _ "$NT_LIB" "${@:2}" ) 2>/dev/null; }
 RA="$(nt_run nt-answers)"
-nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"
+# nt_put_at <repo> <step> <name> -> NT_OUT: the step put while it is the run's step, the run then back at Step 3
+nt_put_at() { nt_current "$1" "$2"; poke "$1" put "$3"; NT_OUT="$OUT"; nt_current "$1" 3; }
+nt_put_at "$RA" 1 step1
 AN_Q='Do you approve these requirements? Reply "approved" or "yes".'
-expect_eq "AS1 the Step-1 card's ask records its answer, and yes, as it proposes" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
+expect_eq "AS1 the ask step 1's put opens records its answer, and yes, as it proposes" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
 expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
-expect_eq "AS1b …the card prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "$AN_Q" | tr -d ' ')"
-an_rounds() { nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
+expect_eq "AS1b …put prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "question: $AN_Q" | tr -d ' ')"
+an_rounds() { nt_put_at "$RA" 1 step1; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
 AN_1="$(an_rounds)"; echo >> "$(nt_plan "$RA")"; AN_2="$(an_rounds)"; echo >> "$(nt_req "$RA")"
-expect_eq "AS1c a step card drawn again is one round, over a changed plan too; over a changed step document, its round closes and the next opens" "1:open |1:open |1:closed 2:open " "$AN_1|$AN_2|$(an_rounds)"
+expect_eq "AS1c a step put again is one round, over a changed plan too; over a changed step document, its round closes and the next opens" "1:open |1:open |1:closed 2:open " "$AN_1|$AN_2|$(an_rounds)"
 AN_R='Approve the release? Reply "release: approved".'
 expect_eq "AS2 a second ask that accepts approved while step1 is open states it with its name" "release: approved|$AN_R" \
   "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"
@@ -842,7 +1151,7 @@ expect_eq "AS7d a put with no option count is refused, naming the form" "1|yes|"
 # THE OPENERS: every call that opens an ask passes its answers; `-` for one an event closes.
 AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(owed_open|proof_owed open) ' hooks/*.sh hooks/poker/*.sh payload/scripts/*.sh payload/scripts/lib/*.sh \
   | /usr/bin/grep -vE ':[0-9]+:[[:space:]]*#|declare -F owed_open|bionic_need owed.sh owed_open|owed_open\(\)|# owed_open|owed_open "\$@"')"
-expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/card.sh:.*approve:step')"
+expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/lib/plan-read.sh:.*approve:step')"
 expect_eq "AS8a every opener passes its answers" "" \
   "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -v -- '--answers ' | cut -d: -f1 | sort -u | paste -sd' ' -)"
 

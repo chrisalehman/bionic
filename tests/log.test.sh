@@ -89,7 +89,7 @@ for t in settled batch drain carry debt width; do refused "$t, a retired type" "
 refused "a type holding a space" "ready step" row=T1
 for t in ready candidate verdict published returned stalled standing admitted void run walk step \
   approval proof finding waiver decision order bind handoff dispatch tree born unborn ask stop \
-  abandon cancel hand drop ruling trigger instruct answer room overrun check raise held opinion repeat correction asked follow break; do
+  abandon cancel hand drop ruling trigger instruct answer room overrun check raise held opinion repeat correction asked follow break override; do
   log_append "$t" k=v 2>/dev/null; rc=$?; n=$((${n:-0} + 1)); expect_eq "$t is accepted" 0 "$rc"
 done
 # shellcheck disable=SC2086

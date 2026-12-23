@@ -7,12 +7,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/plan-fixture.sh"
-. "$(dirname "$0")/lib/fixed-reading.sh"
+. "$(dirname "$0")/lib/poker-helpers.sh"
 
 # Red evidence: W2_POKER_UNDER_TEST=/tmp/mutant.sh bash tests/session-poker-3.test.sh
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
@@ -78,6 +73,10 @@ s56_row "$S56_RS" w-noq bionic:auditor
 s56_row "$S56_RO" w-old bionic:critic adversarial "$(s56_files adv2)"
 s56_row "$S56_RS" w-two bionic:critic adversarial
 s56_row "$S56_RO" w-two bionic:implementor adversarial
+# The other session is one that still runs (this suite's own process stands in for it): only an ended session's roster is skipped.
+mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+jq -n --argjson p "$$" --arg t "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$$" | awk '{ $1 = $1; print }')" --arg s "$S56_OSID" --arg c "$R56" \
+  '{pid: $p, sessionId: $s, procStart: $t, cwd: $c}' > "$CLAUDE_CONFIG_DIR/sessions/$$.json"
 expect_regex "56a0 precondition: the working branch's head is C4, a 40-hex commit" '^[0-9a-f]{40}$' "$S56_C4"
 expect_eq "56a0b precondition: a fixture row carries the appended questions key, read by key" "evidence" \
   "$(/usr/bin/grep -F '|name=w-aud|' "$S56_RS" | tr '|' '\n' | sed -n 's/^questions=//p')"
@@ -342,6 +341,13 @@ s57_state() {
 s57_of() {
   printf '%s\n' "$S57_OUT" | F="$1" awk 'index($0, ENVIRON["F"] "\t") == 1 { print substr($0, length(ENVIRON["F"]) + 2); exit }'
 }
+# A landing and the person's words, each one line of the run's log in the shape its verb writes.
+s57_event() { printf 'run/v1|%s|at=2026-10-04T12:30:00Z\n' "$1" >> "$L57" && seal_fixture "$P57" "$L57"; }
+s57_landed() { s57_event "ev=published|row=$1|commit=$2|kind=queue|by=-|why=-"; }
+s57_instructed() {
+  s57_event "ev=instruct|act=given|id=I1|said=land $1 past the waiver"
+  s57_event "ev=instruct|act=disposed|id=I1|to=mechanism|ref=$1"
+}
 S57_EV="$(printf 'review\tevidence\tbionic:auditor\tpiece')"
 S57_AD="$(printf 'review\tadversarial\tbionic:critic\tpiece')"
 S57_ST="$(printf 'review\tstructure\tbionic:critic\tpiece')"
@@ -413,6 +419,11 @@ s57_reset; s57_fact evidence "$S57_C2" fail piece; s57_waiver evidence "$S57_C2"
 s57_state "$P57" "$S57_C4"
 expect_eq "57e3 …a waiver covers its question up to its own head, and code past it is uncovered" \
   "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+s57_reset; s57_fact evidence "$S57_C1" fail piece; s57_waiver evidence "$S57_C1"
+s57_instructed T1; s57_landed T1 "$S57_C2"; s57_landed T2 "$S57_C4"
+s57_state "$P57" "$S57_C4"
+expect_eq "57e3b …and a landing nobody ordered, past an ordered one, is uncovered from the waiver's head" \
+  "uncovered	${S57_C1}..${S57_C4}" "$(s57_of "$S57_EV")"
 s57_reset; s57_waiver structure "$S57_C4"
 s57_state "$P57" "$S57_C4"
 expect_eq "57e4 …a waiver alone covers its question at its head" "covered" "$(s57_of "$S57_ST")"
@@ -533,6 +544,54 @@ s57_state "$P57T" "$S57T_C2"
 expect_eq "57t5 …and a commit past the readings is uncovered there too" "uncovered	${S57T_C1}..${S57T_C2}" \
   "$(s57_of "$(printf 'review\tadversarial\tbionic:critic\tpiece')")"
 POKE_BOUND="$S57_BOUND_WAS"
+
+section "§WAIVE-ORDERED: the landing of a task the person ordered, by an instruction given it as its home or a decision they ruled that it waits on, keeps a question they waived covered"
+# Section 57's repository: C2 and C4 change code, C3 the docs root alone. Each case waives evidence at C2 and lands T1 at C4.
+s57_ruled() {  # <by> [holds] -> D1 put by the orchestrator, then ruled by <by>
+  s57_event "ev=decision|entry=Δ1|d=D1|verb=put|by=orchestrator|title=land the fix${2:+|holds=$2}|options=1"
+  s57_event "ev=decision|entry=Δ2|d=D1|verb=ruled|said=D1: 1|by=$1|title=land the fix"
+}
+s57_waits_d1() { sed '/^| T1 | /s/| the first build | — |/| the first build | approval:D1 |/' "$P57" > "$P57.new" && mv "$P57.new" "$P57" && seal_fixture "$P57" "$L57"; }
+wo_base() { s57_reset; s57_fact evidence "$S57_C2" fail piece; s57_waiver evidence "$S57_C2"; }
+
+wo_base; s57_event "ev=instruct|act=given|id=I1|said=land T1 past the waiver"; s57_landed T1 "$S57_C4"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-0 an instruction with no home orders nothing: T1's landing past the waiver is uncovered" \
+  "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+s57_event "ev=instruct|act=disposed|id=I1|to=mechanism|ref=T1"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-1 AC-6.1 once the instruction is given T1 as its home, T1's landing keeps the waived question covered" \
+  "covered" "$(s57_of "$S57_EV")"
+s57_event "ev=instruct|act=lifted|id=I1"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-2 a lifted instruction orders nothing: uncovered again" "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+
+wo_base; s57_waits_d1; s57_landed T1 "$S57_C4"
+expect_eq "WO-3a precondition: T1 waits on approval:D1 in the plan" "1" "$(/usr/bin/grep -c '^| T1 | .*| approval:D1 |' "$P57")"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-3b a decision not yet ruled orders nothing: uncovered" "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+s57_ruled "$GIT_AUTHOR_NAME"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-3 AC-6.1 a task that waits on a decision the person ruled: its landing keeps the waived question covered" \
+  "covered" "$(s57_of "$S57_EV")"
+wo_base; s57_waits_d1; s57_landed T1 "$S57_C4"; s57_ruled orchestrator
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-4 the orchestrator's own ruling is no word of the person's: uncovered" \
+  "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+wo_base; s57_landed T1 "$S57_C4"; s57_ruled "$GIT_AUTHOR_NAME" T1
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-5 a ruled decision whose put holds T1, the plan sealed, orders T1 as the wait does: covered" \
+  "covered" "$(s57_of "$S57_EV")"
+
+s57_reset; s57_fact evidence "$S57_C2" pass piece; s57_instructed T1; s57_landed T1 "$S57_C4"
+s57_state "$P57" "$S57_C4"
+expect_eq "WO-6 an order keeps only a waiver: past a reading, the ordered landing is code that reading never saw" \
+  "uncovered	${S57_C2}..${S57_C4}" "$(s57_of "$S57_EV")"
+s57_reset; s57_fact evidence "$S57_C1" fail piece; s57_waiver evidence "$S57_C1"; s57_instructed T1; s57_landed T1 "$S57_C2"
+s57_state "$P57" "$S57_C3"
+expect_eq "WO-7 an ordered landing and a docs commit after it: covered at the docs commit, as 57e3b's unordered landing past it is not" \
+  "covered" "$(s57_of "$S57_EV")"
+s57_reset
 
 section "Section 58 §READING: a reading is one pass, by the reader dealt it, saying what its record says (wave-27 T41; review pass 10 F1 to F6, F8; REQ-2 AC-2.1, REQ-1 AC-1.4, REQ-4 AC-4.3; D1, D7)"
 # The plan's base is C1, so B is an ancestor.
@@ -861,7 +920,7 @@ expect_eq "59g AC-1.5 two read rows sharing a question are not ready together: T
 expect_contains "59g2 …T4 waits, naming the row that goes first" "poker: WAIT T4 — live:head:adversarial: review T3 goes first" "$(s47_lines WAIT)"
 POKE_BOUND="$S59_BOUND_WAS"
 
-section "§LOG-REVIEW: waive, the release approval card and finding-move read a run's review proofs through the reader, so one its log alone holds is read"
+section "§LOG-REVIEW: waive, the release approval and finding-move read a run's review proofs through the reader, so one its log alone holds is read"
 # fails-when: a reader under hooks/poker reads the plan's proved: lines. The log's lines are by hand.
 LR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RLR="$(make_repo s-log-review)"; ( cd "$RLR" && git commit -q --allow-empty -m init )
@@ -883,7 +942,7 @@ lr_owed() { lr_reg owed_list 2>/dev/null | cut -f1; }
 expect_eq "LR-0 precondition: the plan holds no proved: line, and the reader holds the log's review proof" "0|1" \
   "$(/usr/bin/grep -c '^proved:' "$PLR")|$(bash "${S46_LIB%/lib/*}/reader.sh" "$PLR" reviews | /usr/bin/grep -c "|evidence=$LR_REC|")"
 poke "$RLR" release-approval --preview
-expect_contains "LR-1 the release approval card lists the finding of the review the log alone holds" "your data is lost" "$OUT"
+expect_contains "LR-1 the release approval lists the finding of the review the log alone holds" "your data is lost" "$OUT"
 poke "$RLR" finding-move "$LR_REC#9" fixed T1
 expect_contains "LR-3 finding-move takes the record as registered, and refuses only the finding it lacks" "holds no finding 9" "$OUT"
 lr_reg owed_open finding:record:wave-01-fixture:adv-log.md:1 'fixture: the finding' 'poker: fixture item' >/dev/null 2>&1
@@ -1171,13 +1230,7 @@ fr_page "$CF_B" F1 lib/f1.sh F2 lib/f2.sh > "$CF_P"
 bind_marker "$CF_R" "$CF_P"
 fr_record "${CF_B:0:10}" "${CF_C:0:10}" adversarial fail piece 2 > "$CF_R/.bionic/docs/$CF_EV"
 CF_LOG="$(run_log "$CF_P")"; mkdir -p "${CF_LOG%/*}"
-sp3_log_open() {  # <T1's commit> <step>… -> a run log entering each step, approved at Step 3, T1 landed at the commit
-  local c="$1" i=0 n; shift
-  for n in "$@"; do i=$((i + 1)); printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' "$n" "$i"; done
-  printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-02T00:00:04Z\n'
-  fr_landed T1 "$c" 01
-}
-{ sp3_log_open "$CF_C" 4 5 6
+{ fr_open "$CF_C" 4 5 6
   fr_proof "$CF_C" "$CF_EV" adversarial fail piece 2026-11-02T00:02:00Z
   fr_proof "$CF_C" record/wave-01-fixture/critic-structure.md structure pass piece 2026-11-02T00:02:01Z
   fr_born F1 "$CF_EV#1" 2026-11-02T00:03:01Z; fr_born F2 "$CF_EV#2" 2026-11-02T00:03:02Z
@@ -1208,6 +1261,11 @@ cf_pass 3 "${CF_C:0:10}" "$CF_F2"
 poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-F2
 expect_eq "CF-2 AC-3.2 the same pass over C..F2 under F2's writer is refused (exit 1), no proof line written" "1|0" "$RC|$(cf_proofs 3)"
 expect_contains "CF-2b …by the refusal that stands, naming the way out: a reviewer registers it" "a review is registered for a reviewer, never a writer" "$OUT"
+# An ended session's roster names the reviewer's own name as a writer: only a live session's roster answers who a name is.
+CF_DEAD="ended-session-cf"; CF_DEAD_RF="$(roster_of "$CF_R" "$CF_DEAD")"; roster_header > "$CF_DEAD_RF"
+roster_row_fixture session="$CF_DEAD" name=w-cf agent_id=a-ended-w-cf subagent_type=bionic:implementor >> "$CF_DEAD_RF"
+expect_eq "CF-2c AC-2.5 an ended session's roster holds a writer row of the reviewer's name, a session no process holds" "1|1" \
+  "$(/usr/bin/grep -c '|name=w-cf|.*|subagent_type=bionic:implementor|' "$CF_DEAD_RF")|$(bash -c '. "$1/alive.sh" && ! alive_session "$2" && echo 1' _ "${S46_LIB%/*}" "$CF_DEAD" 2>/dev/null)"
 poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-cf
 expect_eq "CF-3 AC-3.2 under the reviewer it registers (exit 0) and the question reads covered: its head holds both fix landings" \
   "0|1|covered|" "$RC|$(cf_proofs 3)|$(cf_line adversarial piece)"
@@ -1222,6 +1280,40 @@ sed -i '' '/critic-adversarial\.md|question=adversarial/s/|scope=piece|/|scope=w
 expect_eq "CF-4 the failed reading whole, answered by both fixes and read past both: the whole line reads covered" "covered|" "$(cf_line adversarial whole)"
 sed -i '' '/critic-adversarial-3\.md/d' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG"
 expect_eq "CF-4b …with only the pass before F2, the whole line stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial whole)"
+
+section "§CONFIRM-FAILS: a confirming read with a new second-severity finding in the changed code leaves the question failing"
+# fails-when: a finding that owes a fix is read as a flag, so the confirming read passes the question with it open; or
+# the failed whole reading's landed fix passes the question past a confirming read that failed.
+# Base, T1's code, one fix past a failed whole reading of one finding; the confirming read finds a new S2 on in the fix.
+CX_R="$(make_repo confirm-fails)"; ( cd "$CX_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+CX_B="$(git -C "$CX_R" rev-parse HEAD)"
+CX_C="$(s57_commit "$CX_R" lib/x.sh 'T1: the code')"
+CX_F1="$(s57_commit "$CX_R" lib/f1.sh 'F1: the fix')"
+CX_P="$CX_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${CX_P%/*}"
+CX_REC="$CX_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$CX_REC"; CX_EV=record/wave-01-fixture/critic-adversarial.md
+fr_page "$CX_B" F1 lib/f1.sh > "$CX_P"
+bind_marker "$CX_R" "$CX_P"
+fr_record "${CX_B:0:10}" "${CX_C:0:10}" adversarial fail whole 1 > "$CX_R/.bionic/docs/$CX_EV"
+CX_LOG="$(run_log "$CX_P")"; mkdir -p "${CX_LOG%/*}"
+{ fr_open "$CX_C" 4 5 6
+  fr_proof "$CX_C" "$CX_EV" adversarial fail whole 2026-11-02T00:02:00Z
+  fr_born F1 "$CX_EV#1" 2026-11-02T00:03:01Z; fr_landed F1 "$CX_F1" 04; } > "$CX_LOG"
+seal_fixture "$CX_P" "$CX_LOG"
+new_roster "$CX_R"
+s56_row "$(roster_of "$CX_R")" w-cx bionic:critic adversarial "$(s56_files critic-adversarial)"
+cx_lines() {  # -> each adversarial line the judge reads at the fix, `<scope> <state> <evidence> <reason>`, comma-joined
+  bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$CX_P" "$CX_F1" 2>/dev/null \
+    | awk -F'\t' '$1 == "review" && $2 == "adversarial" { print $4 " " $5 " " $6 " " $7 }' | paste -sd, -
+}
+expect_eq "CX-0 precondition: the fix landed and no reading came after the failed one: both lines read failing, unconfirmed" \
+  "piece failing $CX_EV unconfirmed,whole failing $CX_EV unconfirmed" "$(cx_lines)"
+fr_record "${CX_C:0:10}" "$CX_F1" adversarial fail piece 1 | sed 's/the f1 writer drops its error/the fix opens a second error path/' \
+  > "$CX_REC/critic-adversarial-2.md"
+poke "$CX_R" proof-add review record/wave-01-fixture/critic-adversarial-2.md --question adversarial --reader w-cx
+expect_eq "CX-1 the reviewer's confirming read over C..F1, failed, registers (exit 0), its proof line written" "0|1" \
+  "$RC|$(log_untag < "$CX_LOG" | /usr/bin/grep -cF 'evidence=record/wave-01-fixture/critic-adversarial-2.md')"
+expect_eq "CX-2 AC-11.4 its head holds the fix, yet its new S2 on finding leaves the question failing: the piece line on the confirming read with no fix to answer it, the whole line still on the first" \
+  "piece failing record/wave-01-fixture/critic-adversarial-2.md ,whole failing $CX_EV unconfirmed" "$(cx_lines)"
 
 section "§BUILD-END: the adversarial and structure reviews start once the build has landed, beside the full run and the walk; the evidence review waits for both"
 # fails-when: adversarial or structure waits on the walk or a test; or evidence registers, or stops waiting, before the walk.
@@ -1240,7 +1332,7 @@ BE_REC="$BE_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$BE_REC"; BE_RD=re
 } > "$BE_P"
 bind_marker "$BE_R" "$BE_P"
 BE_LOG="$(run_log "$BE_P")"; mkdir -p "${BE_LOG%/*}"
-sp3_log_open "$BE_C" 4 5 > "$BE_LOG"
+fr_open "$BE_C" 4 5 > "$BE_LOG"
 seal_fixture "$BE_P" "$BE_LOG"
 new_roster "$BE_R"
 s56_row "$(roster_of "$BE_R")" w-be-crit bionic:critic adversarial,structure "$BE_RD/critic-adversarial.md,$BE_RD/critic-structure.md"
@@ -1432,5 +1524,30 @@ rk_wl() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract
 RK_WALL="bash $BIONIC_HOOKS_DIR/session-poker.sh record-check record/wave-01-fixture/ev-ok.md"
 expect_eq "RK-9 the contract-verb reader finds a contract verb in a proof-add call, and none in a record-check call, so a dispatched agent may run it" "0|proof-add|1|" \
   "$(rk_wl "${RK_WALL/record-check/proof-add}")|$(rk_wl "$RK_WALL")"
+
+section "§THIRD-READ: a question is read in full twice; a third full reading is refused without the person's grant, and a reading from an earlier reading's head registers (AC-14.3)"
+# fails-when: a confirming read is counted as a full read, the first full read is not counted, or a grant admits nothing.
+TR_R="$(make_repo third-read)"; ( cd "$TR_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+TR_B="$(git -C "$TR_R" rev-parse HEAD)"; TR_C1="$(s57_commit "$TR_R" lib/x.sh C1)"
+TR_C2="$(s57_commit "$TR_R" lib/x.sh C2)"; TR_C3="$(s57_commit "$TR_R" lib/x.sh C3)"
+TR_P="$TR_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${TR_P%/*}" "$TR_R/.bionic/docs/record/wave-01-fixture"
+fr_page "$TR_B" > "$TR_P"; bind_marker "$TR_R" "$TR_P"
+TR_LOG="$(run_log "$TR_P")"; mkdir -p "${TR_LOG%/*}"; fr_open "$TR_C1" 4 5 6 > "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
+new_roster "$TR_R"; s56_row "$(roster_of "$TR_R")" w-tr bionic:critic adversarial "$(s56_files tr-1 tr-2 tr-3 tr-4)" >> "$(roster_of "$TR_R")"
+tr_read() {  # <n> <from> <to> -> RC and OUT of registering a passing reading tr-<n> of <from>..<to>
+  fr_record "$2" "$3" adversarial pass piece > "$TR_R/.bionic/docs/record/wave-01-fixture/tr-$1.md"
+  poke "$TR_R" proof-add review "record/wave-01-fixture/tr-$1.md" --question adversarial --reader w-tr
+}
+tr_proofs() { log_untag < "$TR_LOG" | /usr/bin/grep -c "evidence=record/wave-01-fixture/tr-$1.md" || :; }
+tr_read 1 "$TR_B" "$TR_C1"; tr_read 2 "$TR_B" "$TR_C2"
+expect_eq "TR-1 two full readings from the base, at C1 and at C2, register (exit 0)" "0|1|1" "$RC|$(tr_proofs 1)|$(tr_proofs 2)"
+tr_read 3 "$TR_B" "$TR_C3"
+expect_eq "TR-2 a third full reading, from the base to C3, is refused (exit 1), no proof written" "1|0" "$RC|$(tr_proofs 3)"
+expect_contains "TR-2b …naming the count and the grant that admits it" "read in full 3 times" "$OUT"
+tr_read 4 "$TR_C2" "$TR_C3"
+expect_eq "TR-3 a reading from C2, the second reading's head, to C3 is a confirming read and registers (exit 0)" "0|1" "$RC|$(tr_proofs 4)"
+printf 'run/v1|ev=raise|allowance=passes|from=0|to=1|by=person|said=approve raise passes --to 1|adds=10|at=2026-11-02T00:09:00Z\n' >> "$TR_LOG"; seal_fixture "$TR_P" "$TR_LOG"
+tr_read 3 "$TR_B" "$TR_C3"
+expect_eq "TR-4 with the person's grant of one pass, approve raise passes --to 1, the third full reading registers (exit 0)" "0|1" "$RC|$(tr_proofs 3)"
 
 finish

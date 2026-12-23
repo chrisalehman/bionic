@@ -33,36 +33,54 @@ plan_header_value() {
   v="${v#*$'\n'"$2="}"; printf '%s\n' "${v%%$'\n'*}"
 }
 
-PLAN_REGRESSION_WORDS="yes no end"
-# Ends `yes`'s wait for a quiet queue; high: a backstop.
-PLAN_REGRESSION_BACKSTOP=10
+PLAN_REGRESSION_WORDS="yes no end <merges>"
+# The batch `yes` stands for: the merges that may stand unproven before no new task starts.
+PLAN_REGRESSION_BATCH=10
+plan_regression_ok() { case "${1:-}" in yes|no|end) ;; ''|0*|*[!0-9]*|?????*) return 1 ;; esac; }
 
-# plan_regression_at <plan> -> `no` or `end` exactly, else `yes`; nothing when absent.
+# plan_regression_at <plan> -> `no`, `end` or the batch, a number (`yes`, no line and a value refused read as the
+# default's); nothing with no plan.
 plan_regression_at() {
   local v
-  v="$(plan_frontmatter_get "${1:-}" regression)"
+  [ -f "${1:-}" ] || return 0
+  v="$(plan_frontmatter_get "$1" regression)"
   case "$v" in
-    '')     : ;;
-    no|end) printf '%s\n' "$v" ;;
-    *)      printf 'yes\n' ;;
+    no|end) ;;
+    *) [ "$v" != yes ] && plan_regression_ok "$v" || v="$PLAN_REGRESSION_BATCH" ;;
   esac
-  return 0
+  printf '%s\n' "$v"
 }
 
-# plan_regression_clause <setting> -> when the whole suite runs, in the card's words.
-plan_regression_clause() {
+plan_override_words() {
   case "${1:-}" in
-    no)  printf 'no whole suite runs\n' ;;
-    end) printf 'the whole suite runs once the last build task has merged\n' ;;
-    *)   printf 'adaptive batching: the whole suite runs when the queue is quiet, or once %s versions wait\n' "$PLAN_REGRESSION_BACKSTOP" ;;
+    regression) printf '%s\n' "$PLAN_REGRESSION_WORDS" ;;
+    rigor) printf 'double single\n' ;;
+    design-interview) printf 'true false\n' ;;
+    design) printf 'required waived\n' ;;
+    *) return 1 ;;
   esac
 }
 
-# plan_regression <plan> -> plan_regression_at with `end` read `yes`.
+# plan_regression_declared <plan> -> 0 when the plan states regression:.
+plan_regression_declared() { [ -n "$(plan_frontmatter_get "${1:-}" regression)" ]; }
+
+# plan_regression_clause <setting> <root> -> when the whole run runs.
+plan_regression_clause() {
+  local w
+  bionic_need follow.sh follow_run_words || { printf '%s\n' "$(bionic_unread "when the whole run runs")"; return 0; }
+  w="$(follow_run_words "${2:-}")"
+  case "${1:-}" in
+    no)  printf 'no %s runs\n' "$w" ;;
+    end) printf 'the %s runs alone on a quiet machine once the last build task has merged and no agent is open\n' "$w" ;;
+    *)   printf 'the %s runs alone on a quiet machine: at %s unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start\n' "$w" "${1:-$PLAN_REGRESSION_BATCH}" ;;
+  esac
+}
+
+# plan_regression <plan> -> `no`, else `yes`; nothing with no plan.
 plan_regression() {
   local v
   v="$(plan_regression_at "${1:-}")"
-  case "$v" in '') : ;; end) printf 'yes\n' ;; *) printf '%s\n' "$v" ;; esac
+  case "$v" in '') : ;; no) printf 'no\n' ;; *) printf 'yes\n' ;; esac
   return 0
 }
 
@@ -491,11 +509,10 @@ rigor_print() {
 }
 
 # Header fields Step 0 writes, with defaults: review-cadence `once`; fix-policy, a comma set over FIX_POLICY_VOCAB
-# (`S1` both reaches, `S1-on` one); fix-cap, a count or <n>% of the ## Tasks rows (2 single, 10% double).
+# (`S1` both reaches, `S1-on` one).
 # review_cadence_level <word> -> `once`; rc 1 otherwise.
 # fix_policy_bad <set> -> rc 0 when every word is in the vocabulary; else rc 1 and the first word outside it.
 # fix_policy_covers <set> <S<n>> <on|off> -> rc 0 when the set names the severity whole or at that reach.
-# fix_cap_render <field> <level> <rows> -> the count, a percent of <rows> rounded up, or the level's default; rc 1 else.
 REVIEW_CADENCE_DEFAULT="once"
 FIX_POLICY_VOCAB="S1 S1-on S1-off S2 S2-on S2-off S3 S4"
 FIX_POLICY_DEFAULT="S1,S2-on"
@@ -534,21 +551,3 @@ fix_policy_covers() {
   return 1
 }
 
-fix_cap_default() {
-  case "$(rigor_level "${1:-}")" in
-    single) echo 2 ;;
-    double) echo 10% ;;
-    *)      return 1 ;;
-  esac
-}
-
-fix_cap_render() {
-  local field="${1:-}" level="${2:-}" rows="${3:-0}" n
-  [ -n "$field" ] || field="$(fix_cap_default "$level")" || return 1
-  case "$rows" in ''|*[!0-9]*) rows=0 ;; esac
-  case "$field" in
-    *[!0-9%]*|''|%*|*%?*) return 1 ;;
-    *%) n="${field%\%}"; echo $(( (10#$n * 10#$rows + 99) / 100 )) ;;
-    *)  echo $(( 10#$field )) ;;
-  esac
-}

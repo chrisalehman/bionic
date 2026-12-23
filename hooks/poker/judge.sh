@@ -30,7 +30,7 @@ cur8_unruled() {
 }
 
 # cur8_awaiting_line -> the printf format of the line for an unruled row awaiting its person, %s the criterion. The
-# release approval card (card.sh `_card_settles`) reads this function from this file to settle it by these words.
+# release approval (lib/release-early.sh `_re_settles`) settles it by these words, read from this file.
 cur8_awaiting_line() {
   printf '%s' "bionic: commit refused — %s awaits its person's confirmation (it is proved; its person confirms it: session-poker.sh approve <criterion>)"
 }
@@ -61,21 +61,21 @@ cover_basis() {
 }
 
 # cur8_unapproved_line -> the printf format of `current 8`'s refusal with no release approval; its three %s are the
-# order clause (empty with no release row), what is missing, and the working head. card.sh `_card_settles` reads this
+# order clause (empty with no release row), what is missing, and the working head. lib/release-early.sh `_re_settles` reads this
 # function from this file, so a rewording changes both. A percent sign in it is written as two.
 cur8_unapproved_line() {
   printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the working head %s is approved by release <version>. The plan is unchanged."
 }
 
 # cur8_stale_line -> the printf format of `current 8`'s refusal when code or a release-set file landed past the approved
-# head; its two %s are the working head and the approved one. Read by the card as `cur8_unapproved_line` is.
+# head; its two %s are the working head and the approved one. Read as `cur8_unapproved_line` is.
 cur8_stale_line() {
   printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (release <version>). The plan is unchanged."
 }
 
 # cur8_release_holds <approved head> <working head> -> 0 when the approval covers the working head: the same head, or
 # only prose touching no release-set file past it (`proof_prose_past`). The one staleness test: the advance refuses on
-# it and the card asks the approval again on it.
+# it and `release-approval` asks again on it.
 cur8_release_holds() { [ "$1" = "$2" ] || proof_prose_past "$PV_PLAN" "$1" "$2"; }
 
 # cur8_approved_head -> returns when the newest `approved: release` head holds for PV_HEAD8; otherwise refuses
@@ -135,14 +135,14 @@ cur7_judge() {
     ( [ -z "${PV_CHECK:-}" ] || { owed_list() { :; }; poker_owed_close() { :; }; }
       if [ "$step" = 8 ]; then cur8_owed_waivers "$out" "$unruled"; else cur8_owed_waivers "$out"; fi )
   fi
-  # The approval is asked last: asked first, its refusal would hide the other facts from the release card.
+  # The approval is asked last: asked first, its refusal would hide the other facts from its page.
   if [ "$rc" -eq 0 ] && [ -z "$unruled" ]; then
     [ "$step" != 8 ] || [ -z "$PV_INTEG" ] || cur8_approved_head
     return 0
   fi
   for ac in $unruled; do printf '%s\n' "$(cur8_unruled_line "$ac")" >&2; done
   if [ "$rc" -eq 0 ]; then
-    die "current: 8 waits on a ruling of each row above; settle each on the release approval card, or waive it: waive <AC> --why '<why>', which asks the person. The plan is unchanged."
+    die "current: 8 waits on a ruling of each row above; settle each on the release approval, or waive it: waive <AC> --why '<why>', which asks the person. The plan is unchanged."
     exit 1
   fi
   if [ "$rc" -eq 2 ]; then
@@ -168,6 +168,11 @@ COVER_LINE
   done <<COVER_JUDGED
 $(printf '%s\n' "$out" | awk -F'\t' '$NF != "covered"')
 COVER_JUDGED
+  while IFS= read -r cv_q; do
+    [ -z "$cv_q" ] || ! cv_rest="$(owed_review_said "$cv_q" "$PV_PLAN" "$PV_REPO")" || die "$cv_rest"
+  done <<COVER_FAILED
+$(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $5 == "failing" && !s[$2]++ { print $2 }')
+COVER_FAILED
   die "Take the review or the regression run each line names and record it with proof-add, or waive a question: waive <question> --why '<why>', which asks the person; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
   exit 1
 }

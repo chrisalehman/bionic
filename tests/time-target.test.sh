@@ -191,6 +191,8 @@ expect_eq "C0 meta: the table's own loop measures each of its keys" "0 $TT_KN" "
 while read -r k s v; do
   expect_true "C-$k starts within its ceiling, $(sc_ceil "$SCT" "$k"): $s starts at 1,914 lines" test "$v" = within
 done <<< "$FC"
+# fails-when: the tool traces on a descriptor a hook closes.
+expect_true "C-FD the wall's own checks are counted" test "$(fl_f "$FS" wall starts)" -gt 9
 # fl_mut <copy> <as> <line> <awk over l> -> the close counted as <as> on an edited close-out.sh
 fl_mut() {
   local p="$1/plain/proj" t="$1/plain/proj/payload/scripts/close-out.sh"

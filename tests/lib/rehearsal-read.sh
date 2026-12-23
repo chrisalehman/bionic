@@ -1,6 +1,6 @@
 # Readers shared by the rehearsal suites: each plays one run state through tests/lib/rehearsal.sh `rehearse`, then reads the
-# sandbox's own sheet and card through the sandbox's own poker. Sourced after assert.sh, resolve-roots.sh, rehearsal.sh, world.sh
-# and lib/width.sh; it defines functions and runs nothing.
+# sandbox's own sheet through the sandbox's own poker. Sourced after assert.sh, resolve-roots.sh, rehearsal.sh and world.sh;
+# it defines functions and runs nothing.
 
 # The calendar reading (`_TIME_ISO_AWK`, `time_local`) is the shipped clock's, never a second copy.
 # shellcheck source=/dev/null
@@ -33,40 +33,9 @@ rt_holds() { printf '%s\n' "$1" | sed -n 's/^ask: key=\([^ ]*\) holds=\(.*\) tit
 rt_ran() { /usr/bin/grep -c -F -- "$1" "$RT_LOG" 2>/dev/null; }
 # rt_m <sheet> <key> -> a measured line's value alone, the part before its ` — `
 rt_m() { printf '%s\n' "$1" | awk -v k="$2: " 'index($0, k) == 1 { v = substr($0, length(k) + 1); i = index(v, " — "); print (i ? substr(v, 1, i - 1) : v); exit }'; }
-# rt_judgment <sheet> -> a judgment in the card's grammar written from the sheet: the seven lines, code drawing every row but the
-# purpose, the call, the point and the asks.
-rt_judgment() {
-  printf '%s\n' "$1" | awk '
-    function val(f, nxt,   s, r, e) {
-      s = index($0, " " f "="); if (!s) return ""
-      r = substr($0, s + length(f) + 2)
-      if (nxt != "") { e = index(r, " " nxt "="); if (e) r = substr(r, 1, e - 1) }
-      return r
-    }
-    /^run\.goal: / { goal = substr($0, 11); next }
-    /^[a-z][a-z.-]*: / && index($0, " — ") { k = substr($0, 1, index($0, ": ") - 1); v = substr($0, index($0, ": ") + 2); mv[k] = substr(v, 1, index(v, " — ") - 1) }
-    /^close\.predicted: / { pr = mv["close.predicted"]; next }
-    /^ask: / { w = $0; $0 = " " substr($0, 6)
-      if (w ~ / waits=event/) next
-      na++; ak[na] = val("key", "holds"); ah[na] = val("holds", "title"); next }
-    END {
-      print "purpose: " ((goal == "") ? "the run ships its rows; on course" : goal)
-      if (na) print "call: Answer what the run waits on, below."; else print "call: Nothing is owed: let the build land."
-      print "grade: B"; print "point: The run moved through its own commands to this state."
-      for (i = 1; i <= na; i++) print "ask " ak[i] ": The ask that holds " ah[i] " — recommend the default"
-      print "close: " ((pr == "" || pr == "-") ? "No close predicted yet" : pr) ", if the next command lands first time."
-    }'
-}
-rt_wide() {
-  local l
-  while IFS= read -r l; do
-    _bionic_cols_into "$l"
-    [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ] || printf '%s: %s\n' "$BIONIC_COLS" "$l"
-  done <<< "$1"
-}
-# rt_sheet_and_card <label> <want asks> <want holds> <drop key|""> -> the sheet, the card and the refusal of one state
-rt_sheet_and_card() {
-  local lb="$1" want="$2" holds="$3" drop="$4" asks j lab
+# rt_sheet <label> <want asks> <want holds> -> the checks that the sandbox's poker prints the state's sheet with its asks
+rt_sheet() {
+  local lb="$1" want="$2" holds="$3" asks
   rt_poker sitrep "$RT_PLAN"
   expect_eq "$lb-2 the sandbox's poker prints the sheet (exit 0)" "0|yes" \
     "$RT_PRC|$(printf '%s\n' "$RT_OUT" | head -1 | /usr/bin/grep -q '^sheet/v1' && echo yes)"
@@ -75,25 +44,6 @@ rt_sheet_and_card() {
   [ -z "$want" ] || expect_eq "$lb-3a …each holding the row that reads it" "$holds" "$(rt_holds "$RT_OUT")"
   [ -n "$want" ] || expect_eq "$lb-3b …the same sheet read line by line: its tasks are there, and no ask: line" "yes|0" \
     "$([ "$(printf '%s\n' "$RT_OUT" | /usr/bin/grep -c '^task: ')" -ge 1 ] && echo yes)|$(printf '%s\n' "$RT_OUT" | /usr/bin/grep -c '^ask: ')"
-  j="$(rt_judgment "$RT_OUT")"
-  rt_poker sitrep card "$RT_PLAN" <<< "$j"
-  expect_eq "$lb-4 a judgment naming every open ask renders the card (exit 0, nothing on stderr)" "0|" "$RT_PRC|$RT_ERR"
-  expect_eq "$lb-4b …the card's head and its Blocked on you section" "yes|yes" \
-    "$(printf '%s\n' "$RT_OUT" | head -1 | /usr/bin/grep -q '^Sitrep · ' && echo yes)|$(printf '%s\n' "$RT_OUT" | /usr/bin/grep -qx '  Blocked on you' && echo yes)"
-  expect_eq "$lb-5 every line of the card is at most $BIONIC_LINE_WIDTH columns (it has $(printf '%s\n' "$RT_OUT" | wc -l | tr -d ' ') lines)" \
-    "" "$(rt_wide "$RT_OUT")"
-  if [ -n "$drop" ]; then
-    # An ask the judgment leaves out is repaired, never refused: the card draws it alone.
-    lab="$(printf '%s\n' "$holds" | tr ' ' '\n' | sed -n "s|^$drop>||p")"
-    rt_poker sitrep card "$RT_PLAN" <<< "$(printf '%s\n' "$j" | /usr/bin/grep -v -F "ask $drop: ")"
-    expect_eq "$lb-6 a judgment that drops $drop still draws (exit 0): the ask is drawn alone, with what it holds" "0|yes" \
-      "$RT_PRC|$(printf '%s\n' "$RT_OUT" | /usr/bin/grep -qF -- " · holds $lab" && echo yes)"
-    expect_nonempty "$lb-6b …naming what it holds (the label $drop>$lab was read from the state's holds)" "$lab"
-  else
-    rt_poker sitrep card "$RT_PLAN" <<< "$(printf '%s\nask decide:D9: a decision nobody put — recommend 1\n' "$j")"
-    expect_eq "$lb-6 a judgment naming an ask the register lacks is refused: exit 1, stdout empty" "1|" "$RT_PRC|$RT_OUT"
-    expect_contains "$lb-6b …the reason naming the key on stderr" "decide:D9" "$RT_ERR"
-  fi
 }
 
 rt_elapsed_min() {
@@ -146,10 +96,8 @@ rt_true_state() {
     "clock.forecast=near close.predicted=near" "$(rt_days_near "$TR_SHEET")"
   expect_eq "TR-3 $TR_ST: no task held on you says it is building or gives no note" "" \
     "$(printf '%s\n' "$TR_SHEET" | /usr/bin/grep '^task: .* state=held ' | /usr/bin/grep -vE 'note=waits on ')"
-  rt_poker sitrep card "$RT_PLAN" <<< "$(rt_judgment "$TR_SHEET")"
-  expect_eq "TR-4 $TR_ST: the plan has no wave number, and the card's head leaves the wave out (exit 0)" \
-    "run.wave: -|0|Sitrep · project 99.0.0" \
-    "$(printf '%s\n' "$TR_SHEET" | /usr/bin/grep '^run\.wave: ')|$RT_PRC|$(printf '%s\n' "$RT_OUT" | head -1 | sed 's/ · [A-Za-z]* [0-9:]* [AP]M$//')"
+  expect_eq "TR-4 $TR_ST: the plan has no wave number, and the sheet says so" "run.wave: -" \
+    "$(printf '%s\n' "$TR_SHEET" | /usr/bin/grep '^run\.wave: ')"
 }
 
 # rt_facts_state <state> -> the checks that the sheet of a rehearsed state states its facts true
@@ -175,38 +123,4 @@ rt_facts_state() {
     "$(rt_m "$TR_SHEET" tests.suites-run | /usr/bin/grep -qE '^[0-9]+: [0-9]+ green, [0-9]+ red$' && echo yes)|$(rt_m "$TR_SHEET" tests.whole-run | /usr/bin/grep -qE "^(not run yet|(green|red) at [0-9a-f]{8}, ([0-9]+/[0-9]+|\\?/\\?)|no whole run at [0-9a-f]{8}: in its place ([0-9]+/[0-9]+|\\?/\\?) at [0-9a-f]{8}, (1 landing|([02-9]|[1-9][0-9]+) landings) since(; red there: [^ ;]+ (green since at [0-9a-f]{8} \\([^)]+\\)|not since)(; [^ ;]+ (green since at [0-9a-f]{8} \\([^)]+\\)|not since))*)?|red at [0-9a-f]{8}, not in this head's history|[0-9]+ of (1 landing|([02-9]|[1-9][0-9]+) landings) not covered since green at [0-9a-f]{8}: [0-9a-f]{8}( and [0-9]+ more)?|no whole run in this head's history; the newest, at [0-9a-f]{8}, passed)\$" && echo yes)"
   expect_eq "FA-4 $TR_ST: no task's note counts what it leaves out (FA-1 read the same sheet)" "0" \
     "$(printf '%s\n' "$TR_SHEET" | /usr/bin/grep '^task: ' | /usr/bin/grep -cE ' note=.* \+[0-9]+$')"
-  rt_bind_state "$TR_ST" "$TR_SHEET"
-}
-
-# rt_bind_state <state> <sheet> -> the card refuses a point that sets a number beside the word of another line: the suite counts and
-# the share and minutes are swapped, each beside its control. A wrong card of either kind carries no refused word, so only the card
-# verb's binding stands between it and the person.
-rt_bind_state() {
-  local st="$1" sheet="$2" run g r p m lt j
-  run="$(rt_m "$sheet" tests.suites-run)"
-  g="$(printf '%s\n' "$run" | sed -n 's/^[0-9][0-9]*: \([0-9][0-9]*\) green, [0-9][0-9]* red$/\1/p')"
-  r="$(printf '%s\n' "$run" | sed -n 's/^[0-9][0-9]*: [0-9][0-9]* green, \([0-9][0-9]*\) red$/\1/p')"
-  p="$(rt_m "$sheet" work.landed | sed -n 's/^.*, \([0-9][0-9]*\)%$/\1/p')"
-  lt="$(rt_m "$sheet" work.left)"
-  m="$(printf '%s\n' "$lt" | sed -n 's/^[0-9][0-9]* tasks*, \([0-9][0-9]*\) min$/\1/p')"
-  j="$(rt_judgment "$sheet")"
-  if [ -n "$g" ] && [ -n "$r" ] && [ "$g" != "$r" ]; then
-    rt_bind_point "BD-S $st" "$j" "$g suites green and $r red" "$r suites green and $g red" "$r beside \"green\"" "$g beside \"red\""
-  fi
-  expect_eq "BD-0 $st: the sheet's work.landed share ($p%) is a count of its own: none of work.left's ($lt) holds it, so a trade of the two is a different card" "yes" \
-    "$([ -n "$p" ] && [ -n "$m" ] && [ "$p" != "$m" ] && ! printf '%s\n' "$lt" | /usr/bin/grep -qw "$p" && echo yes)"
-  [ -n "$p" ] && [ -n "$m" ] && [ "$p" != "$m" ] || return 0
-  rt_bind_point "BD-L $st" "$j" "$p% landed and $m min left" "$m% landed and $p min left" "$p beside \"left\""
-}
-# rt_bind_point <label> <judgment> <point in the sheet's order> <the point traded> <fragment of the refusal>... -> the ordered point
-# draws (exit 0) with its words on the card; the traded one is refused (exit 1), stdout empty, naming each fragment.
-rt_bind_point() {
-  local lb="$1" j="$2" good="$3" swap="$4" f
-  shift 4
-  rt_poker sitrep card "$RT_PLAN" <<< "$(printf '%s\n' "$j" | sed "s/^point: .*/point: $good./")"
-  expect_eq "$lb-1 the point in the sheet's order draws (exit 0) and the card carries it" "0|1" \
-    "$RT_PRC|$(printf '%s\n' "$RT_OUT" | /usr/bin/grep -c -F "$good")"
-  rt_poker sitrep card "$RT_PLAN" <<< "$(printf '%s\n' "$j" | sed "s/^point: .*/point: $swap./")"
-  expect_eq "$lb-2 the same numbers traded between their words are refused (exit 1) and nothing is drawn" "1|" "$RT_PRC|$RT_OUT"
-  for f in "$@"; do expect_contains "$lb-2b …naming the number beside the word it does not stand by: says $f" "says $f" "$RT_ERR"; done
 }

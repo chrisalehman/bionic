@@ -1,6 +1,6 @@
 #!/bin/bash
-# payload/scripts/lib/fill.sh — the one answer to "which rows may be dispatched now", which the tick prints, the
-# stop wall refuses by and card.sh sizes batches with; readiness is a property of the row, never of the scale.
+# payload/scripts/lib/fill.sh — the one answer to "which rows may be dispatched now", which the tick prints and the
+# stop wall refuses by; readiness is a property of the row, never of the scale.
 # The width and the occupancy are the caller's, since the tick and the stop wall count them differently; the
 # ready set is not. lib/units.sh is the one table parser. Silent when sourced; bash 3.2.
 #
@@ -23,14 +23,7 @@ bionic_need fields.sh line_field_v
 # _fill_current_field <plan> -> the run's step as lib/proof.sh `proof_step_held` answers it, sub-step letter kept,
 # or "" when the run has none or its place cannot be read. Memoised per process, keyed by the plan path, with
 # the Step-3 approval in _FILL_APPROVED. A process that moves a run it read through this file calls
-# fill_current_forget after the write, as card.sh's projection does; a path that is no file is never memoised.
-_FILL_CURRENT_PLAN=""
-_FILL_CURRENT_VALUE=""
-_FILL_APPROVED=0
-_FILL_ORDER_PLAN=""
-_FILL_ORDER=""
-_FILL_REVIEW_AT=""
-_FILL_UNREAD=""
+# fill_current_forget after the write; a path that is no file is never memoised.
 fill_current_forget() {  # -> drops the memo; the next reader parses whatever path it names
   _FILL_CURRENT_PLAN=""
   _FILL_CURRENT_VALUE=""
@@ -38,8 +31,12 @@ fill_current_forget() {  # -> drops the memo; the next reader parses whatever pa
   _FILL_ORDER_PLAN=""
   _FILL_ORDER=""
   _FILL_REVIEW_AT=""
+  _FILL_WHOLE=""
+  _FILL_HOLD_PLAN=""
+  _FILL_HOLD=1
   _FILL_UNREAD=""
 }
+fill_current_forget
 
 # fill_facts_load <plan> -> the same memo and the order's, from the run's facts (lib/proof.sh's kept fold);
 # rc 1, the memo untouched, when the reader cannot load.
@@ -48,20 +45,25 @@ fill_facts_load() {
   if [ -z "$plan" ] || [ ! -f "$plan" ]; then fill_current_forget; return 0; fi
   bionic_need proof.sh _proof_ask || return 1
   got="$(_proof_ask "$plan" _fill_facts "$plan")" || return 1
-  _FILL_CURRENT_VALUE=""; _FILL_APPROVED=""; _FILL_ORDER=""; _FILL_REVIEW_AT=""
+  _FILL_CURRENT_VALUE=""; _FILL_APPROVED=""; _FILL_ORDER=""; _FILL_REVIEW_AT=""; _FILL_WHOLE=""
   while IFS= read -r l; do
     case "$l" in n=*) _FILL_CURRENT_VALUE="${l#n=}" ;; approved=*) _FILL_APPROVED="${l#approved=}" ;;
-      given=*) _FILL_ORDER="${l#given=}" ;; review_at=*) _FILL_REVIEW_AT="${l#review_at=}" ;; esac
+      given=*) _FILL_ORDER="${l#given=}" ;; review_at=*) _FILL_REVIEW_AT="${l#review_at=}" ;; whole=*) _FILL_WHOLE="${l#whole=}" ;; esac
   done <<< "$got"
   _FILL_CURRENT_PLAN="$plan"; _FILL_ORDER_PLAN="$plan"
 }
-_fill_facts() {  # <plan> -> n=<step>, approved=1|0, given=<as gate_order_plan prints it> while an order stands, review_at=
+_fill_facts() {  # <plan> -> n=, approved=1|0, given=<as gate_order_plan prints it>, review_at=, whole=<versions with a result>
+  local f
   reader_q_step "$1" | grep '^n='
   if reader_q_approved "$1" step3 >/dev/null; then echo approved=1; else echo approved=0; fi
   reader_q_order "$1" | awk -F= '{ v[$1] = substr($0, length($1) + 2) } END { if (v["order"] == "given") printf "given=given %s \"%s\"\n", v["at"], v["said"] }'
-  reader_q_reviews "$1" | awk -F'|' "$_READER_AWK"'
-    ev() == "proof" && line_kv("kind") == "review" && line_kv("at") > m { m = line_kv("at") } END { print "review_at=" m }'
+  f="$(reader_facts "$1" -)" || return
+  printf '%s\n' "$f" | awk -F'|' "$_READER_AWK$_READER_WHOLE_AWK"'
+    whole_result() { w = w " " line_kv("head") }
+    ev() == "proof" && line_kv("kind") == "review" && line_kv("at") > m { m = line_kv("at") } END { print "review_at=" m; print "whole=" w }'
 }
+# _fill_held <plan> -> 0 while a whole run holds every start but the orchestrator's own.
+_fill_held() { bionic_need follow.sh follow_hold && follow_hold "$1"; }
 
 # fill_review_at <plan> -> the newest review proof's instant, or nothing; rc 1 when <plan>'s facts are not loaded.
 fill_review_at() {
@@ -126,14 +128,15 @@ fill_step_token() {
 # fill_ready_set <plan> <rung> <open> -> the ids dispatchable now, one per line: read-only rows whatever the gap,
 # writers trimmed to it in chain order. The trim is here, so the tick and the wall agree.
 fill_ready_set() {
-  local plan="${1:-}" rung="${2:-}" open="${3:-}" gap
+  local plan="${1:-}" rung="${2:-}" open="${3:-}" gap rows
   fill_ledger_live "$plan" || return 0
   fill_order_open "$plan" >/dev/null && return 0
   case "$rung" in ''|*[!0-9]*) return 0 ;; esac
   case "$open" in ''|*[!0-9]*) open=0 ;; esac
   gap=$(( rung - open ))
   [ "$gap" -gt 0 ] || gap=0
-  units_memoised "$plan" _fill_ready_rows "$plan" "$gap"
+  rows="$(units_memoised "$plan" _fill_ready_rows "$plan" "$gap")"
+  [ -z "$rows" ] || _fill_held "$plan" || printf '%s\n' "$rows"
 }
 
 # _fill_ready_rows <plan> <gap> [tagged]: under units_memoised, so the ready rows and the kinds are one parse.
@@ -270,10 +273,14 @@ FILL_GATE_OWED
 
 # fill_ready_tagged <plan> -> every ready id, untrimmed, as `<id><TAB>w`, `r` or `o` (the orchestrator's), for the stop wall.
 fill_ready_tagged() {
-  local plan="${1:-}"
+  local plan="${1:-}" rows l held=1
   fill_ledger_live "$plan" || return 0
   fill_order_open "$plan" >/dev/null && return 0
-  units_memoised "$plan" _fill_ready_rows "$plan" 99999 tagged
+  rows="$(units_memoised "$plan" _fill_ready_rows "$plan" 99999 tagged)"
+  case "$rows" in *$'\t'[wr]*) ! _fill_held "$plan" || held=0 ;; esac
+  while IFS= read -r l; do
+    [ -z "$l" ] || case "$held$l" in 0*[wr]) ;; *) printf '%s\n' "$l" ;; esac
+  done <<< "$rows"
 }
 
 # fill_ready_ids <plan> -> every ready id, the orchestrator's rows too.
@@ -500,6 +507,18 @@ roster_row_open() {  # <sid> <name> <agent id> <launched ISO> [<row plan>] -> 0 
   return 0
 }
 
+# fill_open_agents <roster> <ack ledger> [<sid>] -> name TAB ENDED state per open agent, for the tick and the whole run.
+# Only an ack closes one.
+fill_open_agents() {
+  { [ -f "${1:-}" ] && [ ! -L "$1" ] && [ -r "$1" ]; } || return 0
+  FILL_OA_F="$1" FILL_OA_L="${2:-}" awk -v sid="${3:-}" -v rpfx="roster-state/$ROSTER_SCHEMA_VERSION|" "$_ROSTER_OPEN_AWK"'
+    BEGIN {
+      f = ENVIRON["FILL_OA_F"]; n = split(_roster_open_of(f, ENVIRON["FILL_OA_L"], sid, rpfx), o, "\n")
+      while ((getline line < f) > 0) roster_ended(line)
+      for (i = 1; i < n; i++) printf "%s\t%s\n", o[i], ENDED[o[i]]
+    }' </dev/null 2>/dev/null
+}
+
 # fill_state_dir <plan> -> the `.bionic/tmp` nearest above the plan, or nothing.
 fill_state_dir() {
   local d="${1:-}"
@@ -523,9 +542,10 @@ _fill_plan_key() {
 }
 
 # fill_roster_holds <state dir> [<plan>] -> sid TAB name TAB row per name a roster holds open, less those
-# roster_row_open closes; <row> is the latest `row=`, else the name. Given <plan>, only names dispatched under it.
+# roster_row_open closes; <row> is the latest `row=`, else the name. Given <plan>, only names dispatched under it; given
+# none, a fourth field, its ENDED state.
 fill_roster_holds() {
-  local d="${1:-}" plan="${2:-}" root pkey="" sid rf led open name id launched hasplan rplan row rpa
+  local d="${1:-}" plan="${2:-}" root pkey="" sid rf led open name id launched hasplan rplan row rpa end
   local lastraw="" lastkey=""
   [ -n "$d" ] && declare -F roster_open_names >/dev/null 2>&1 || return 0
   root="${d%/.bionic/tmp}"
@@ -533,9 +553,9 @@ fill_roster_holds() {
   roster_closure_begin "$d"
   while IFS=$'\t' read -r sid rf led; do
     [ -n "$sid" ] || continue
-    open="$(roster_open_names "$rf" "$led")"
+    open="$(fill_open_agents "$rf" "$led")"
     [ -n "$open" ] || continue
-    while IFS='|' read -r name id launched hasplan rplan row; do
+    while IFS='|' read -r name id launched hasplan rplan row end; do
       [ -n "$name" ] || continue
       if [ -n "$pkey" ]; then
         [ "$hasplan" = 1 ] && [ -n "$rplan" ] && [ "$rplan" != none ] || continue
@@ -544,10 +564,11 @@ fill_roster_holds() {
       fi
       rpa=""; [ "$hasplan" = 1 ] && rpa="$rplan"
       roster_row_open "$sid" "$name" "$id" "$launched" "$rpa" || { [ $? -eq 1 ] && continue; }
-      printf '%s\t%s\t%s\n' "$sid" "$name" "${row:-$name}"
+      [ -n "$pkey" ] && end="" || end=$'\t'"$end"
+      printf '%s\t%s\t%s%s\n' "$sid" "$name" "${row:-$name}" "$end"
     done <<FILL_HOLD_ROWS
 $(FILL_HOLD_OPEN="$open" awk -F'|' '
-  BEGIN { n = split(ENVIRON["FILL_HOLD_OPEN"], o, "\n"); for (i = 1; i <= n; i++) if (o[i] != "") isopen[o[i]] = 1 }
+  BEGIN { n = split(ENVIRON["FILL_HOLD_OPEN"], o, "\n"); for (i = 1; i <= n; i++) if (split(o[i], q, "\t")) isopen[q[1]] = q[2] }
   $1 ~ /^roster-state\// {
     split("", kv)
     for (i = 2; i <= NF; i++) { e = index($i, "="); if (e > 1) kv[substr($i, 1, e - 1)] = substr($i, e + 1) }
@@ -558,7 +579,7 @@ $(FILL_HOLD_OPEN="$open" awk -F'|' '
     if ("row" in kv) rw[nm] = kv["row"]
     if (kv["status"] == "identified" || kv["status"] == "confirmed") if (kv["agent_id"] != "") id[nm] = kv["agent_id"]
   }
-  END { for (i = 1; i <= cnt; i++) { nm = order[i]; printf "%s|%s|%s|%s|%s|%s\n", nm, id[nm], la[nm], hp[nm], pl[nm], rw[nm] } }
+  END { for (i = 1; i <= cnt; i++) { nm = order[i]; printf "%s|%s|%s|%s|%s|%s|%s\n", nm, id[nm], la[nm], hp[nm], pl[nm], rw[nm], isopen[nm] } }
 ' "$rf" 2>/dev/null)
 FILL_HOLD_ROWS
   done <<FILL_HOLD_WALK

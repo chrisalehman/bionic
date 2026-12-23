@@ -148,7 +148,7 @@ $(patrol_state_session_ids "$root")
 EOF
 }
 
-# patrol_rows_out <plan> -> `<id>\t<name>\t<sid>` per row a live writer holds open; rc 2 when unreadable, never "none".
+# patrol_rows_out <plan> -> `<id>\t<name>\t<sid>` per row, landed and dropped ones apart, a live writer holds open; rc 2 when unreadable, never "none".
 patrol_rows_out() {
   local plan="${1:-}" rows
   [ -n "$plan" ] && [ -f "$plan" ] || return 2
@@ -156,7 +156,7 @@ patrol_rows_out() {
   declare -F _units_roster_libs >/dev/null 2>&1 && _units_roster_libs || return 2
   declare -F fill_held_ids >/dev/null 2>&1 || return 2
   rows="$(units_rows "$plan" 2>/dev/null)" || return 2
-  fill_held_ids "$plan" "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 }')"
+  fill_held_ids "$plan" "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" && tolower($10) !~ /landed|dropped/ { print $1 }')"
 }
 # patrol_rows_out_stop <path> -> the stop clause; builtins only
 patrol_rows_out_stop() { printf 'to stop one: bash %s order <name>, then %s stopped <name> once it is gone' "$1" "$1"; }
@@ -498,12 +498,12 @@ watch_answered() {
   return 1
 }
 
-# watch_owe <list> <KIND> <subjects> <act> [<fact>] -> a tab-separated line on its list; rc 3, nothing written, if answered.
+# watch_owe <list> <KIND> <subjects> <act> [<fact>] [<held>] -> a tab-separated line on its list; rc 3, nothing written, if answered.
 watch_owe() {
   local f="${5:-}"; f="${f//$'\t'/ }"; f="${f//$'\n'/ }"
   ! watch_answered "$2" "$3" "$f" || return 3
   [ -n "${1:-}" ] && [ ! -L "$1" ] || return 0
-  printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$f" >> "$1" 2>/dev/null || :
+  printf '%s\t%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$f" "${6:-}" >> "$1" 2>/dev/null || :
 }
 # watch_owed_list <root> <sid> -> the session's last owed list.
 watch_owed_list() { local f; f="$(watch_record_path "${1:-}" "${2:-}")" && printf '%s\n' "${f%.state}.owed"; }
@@ -511,7 +511,7 @@ WATCH_RESTART_ACT="run session-poker.sh tick and tell the person its restart lin
 
 # watch_wake_line <owed list> [<room_n>] [<news>] -> one ASCII line of at most WATCH_LINE_MAX, the lead the first kind
 # in `order` not news and its act, `; also` the rest, cut by item, counted; a kind owed twice shows its last act.
-# BIONIC_WATCH_KEYS: line 2 keys each act, `@` its fact.
+# BIONIC_WATCH_KEYS: line 2 keys each act, `@` its fact, `<held>>` a kind's every act held.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
@@ -528,15 +528,17 @@ watch_wake_line() {
     $1 == "" || ($1 == "WIDTH" && room + 0 < rooms) { next }
     { seen[$1] = 1; act[$1] = ascii($3); n = split($2, w, " ")
       for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } }
-      if ($4 != "") { s = fact($4); if (!(($1, s) in hasf)) { hasf[$1, s] = 1; facts[$1] = facts[$1] (facts[$1] == "" ? "" : ",") s } } }
+      if ($4 != "") { s = fact($4); if (!(($1, s) in hasf)) { hasf[$1, s] = 1; facts[$1] = facts[$1] (facts[$1] == "" ? "" : ",") s } }
+      if ($5 == "") free[$1] = 1
+      n = split($5, w, ","); for (i = 1; i <= n; i++) if (!(($1, w[i]) in hash)) { hash[$1, w[i]] = 1; held[$1] = held[$1] (held[$1] == "" ? "" : ",") w[i] } }
     END {
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY STANDDOWN BREAK RETURNED NOT-LANDED STUCK UNBORN LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY STANDDOWN BREAK RETURNED NOT-LANDED BUSY STUCK UNBORN LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; t = 0; keys = ""; m = split(news, nw, " "); for (i = 1; i <= m; i++) isnews[nw[i]] = 1
       for (i = 1; i <= k; i++) if (order[i] in seen && !(order[i] in isnews)) { first = i; break }
       if (!first) exit
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
-        s = subj[order[i]]; gsub(/ /, ",", s); keys = keys (keys == "" ? "" : " ") order[i] ":" s (facts[order[i]] == "" ? "" : "@" facts[order[i]])
+        s = subj[order[i]]; gsub(/ /, ",", s); keys = keys (keys == "" ? "" : " ") ((order[i] in free) ? "" : held[order[i]] ">") order[i] ":" s (facts[order[i]] == "" ? "" : "@" facts[order[i]])
         if (i == first) {
           s = cap(subj[order[i]], 40)
           lead = "bionic watch: " order[i] (s == "" ? "" : " " s) " - " act[order[i]]
@@ -732,9 +734,16 @@ watch_turn_end() {
   _watch_write "${f%.state}.ended" "${f%/*}/.watch-$2.ended" "$3"
 }
 
-# watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key stamped, if one is new or past its gap (the
-# interval doubled per wake, to WATCH_GAP_MAX); rc 1 inside, or taken: woken before a turn's end, phoned once at
-# the cap. A key not given leaves.
+repeat_gap() {  # <first> <max> <n> -> <first> doubled n-1 times to <max>
+  local g="$1" n="$3"
+  while [ "$n" -gt 1 ] && [ "$g" -lt "$2" ]; do g=$(( g * 2 )); n=$(( n - 1 )); done
+  [ "$g" -le "$2" ] || g="$2"
+  printf '%s\n' "$g"
+}
+
+# watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key stamped, if one is new or past its
+# repeat_gap; rc 1 inside, or taken: woken before a turn's end, phoned once at the cap. A key not given leaves; a
+# held one wakes once, its question resent.
 WATCH_GAP_MAX=3600
 watch_owed() {
   local k o oa on op at n p g now f e=0 keep="" stamp="" ph="" rc=1 nl=$'\n' ks=()
@@ -748,11 +757,11 @@ watch_owed() {
 $_WR_OWED
 EOF
     case "$at$n$5" in *[!0-9]*) rc=0; n=0 ;; *)
-      g="$5"; o="$n"
-      while [ "$o" -gt 1 ] && [ "$g" -lt "$WATCH_GAP_MAX" ]; do g=$(( g * 2 )); o=$(( o - 1 )); done
-      [ "$g" -le "$WATCH_GAP_MAX" ] || g="$WATCH_GAP_MAX"
-      if [ "$e" -le "$at" ] || [ "${_WR_WOKE:-0}" -lt "$at" ]; then [ "$now" -lt $(( at + g )) ] || rc=0
-      elif [ -z "$p" ] && [ "$now" -ge $(( at + WATCH_GAP_MAX )) ]; then p=1; ph="$ph $k"; fi ;;
+      case "$k" in decide:*'>'*|approve:*'>'*) ;; *)
+        g="$(repeat_gap "$5" "$WATCH_GAP_MAX" "$n")"
+        if [ "$e" -le "$at" ] || [ "${_WR_WOKE:-0}" -lt "$at" ]; then [ "$now" -lt $(( at + g )) ] || rc=0
+        elif [ -z "$p" ] && [ "$now" -ge $(( at + WATCH_GAP_MAX )) ]; then p=1; ph="$ph $k"; fi ;;
+      esac ;;
     esac
     keep="$keep${keep:+$nl}$k $at $n${p:+ $p}"; stamp="$stamp${stamp:+$nl}$k $now $(( n + 1 ))"
   done

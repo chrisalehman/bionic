@@ -9,6 +9,7 @@ set -euo pipefail
 # The em dash is three bytes and one column, so the sweep counts columns.
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/width.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 HOOK="${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh"
 
@@ -388,12 +389,17 @@ assert_eq "walk_typo exit 2" 2 "$HOOK_EXIT"
 assert_contains "walk_typo names required" "required" "$HOOK_STDERR"
 assert_contains "walk_typo names exempt" "exempt" "$HOOK_STDERR"
 
-echo "regression: end → allow; regression: ned (typo) → block, names the three legal values"
+echo "regression: end → allow; regression: ned (typo) → block, names the legal values; a number of merges → allow; none, or one with a sign → block"
 run_write "$project/.bionic/docs/plans/epic-01-demo/regression-end.plan.md" "$(build_plan regression=end)"
 assert_eq "regression_end AC-20.4 a plan at regression: end is written (exit 0)" 0 "$HOOK_EXIT"
 run_write "$project/.bionic/docs/plans/epic-01-demo/regression-typo.plan.md" "$(build_plan regression=ned)"
-assert_eq "regression_typo AC-20.4 a plan at regression: ned is refused (exit 2), naming the value and the three words" \
-  "2|1|1" "$HOOK_EXIT|$(grep -c "invalid regression: 'ned'" <<< "$HOOK_VSTDERR")|$(grep -c 'allowed: yes|no|end' <<< "$HOOK_VSTDERR")"
+assert_eq "regression_typo AC-20.4 a plan at regression: ned is refused (exit 2), naming the value and what it takes" \
+  "2|1|1" "$HOOK_EXIT|$(grep -c "invalid regression: 'ned'" <<< "$HOOK_VSTDERR")|$(grep -c 'allowed: yes|no|end|<merges>' <<< "$HOOK_VSTDERR")"
+RG_N=""
+for v in 3 40 0 -3 3x; do
+  run_write "$project/.bionic/docs/plans/epic-01-demo/regression-n.plan.md" "$(build_plan regression=$v)"; RG_N="$RG_N $v:$HOOK_EXIT"
+done
+assert_eq "regression_number AC-33.6 a number of merges is written (exit 0); zero, a signed one and a word are refused (exit 2)" " 3:0 40:0 0:2 -3:2 3x:2" "$RG_N"
 
 echo "no walk: key → allow (this hook does not demand presence)"
 run_write "$project/.bionic/docs/plans/epic-01-demo/walk-absent.plan.md" \
@@ -537,12 +543,15 @@ assert_contains "floor_never_blocks logs epic-minimum" "epic-minimum" "$(read_au
 echo
 section "rigor-override: marker (epic-14 AC-10, AC-11)"
 
-RIGOR_OVERRIDE_LINE='rigor-override: chris 2026-08-01 derived=double chosen=single'
+RIGOR_OVERRIDE_LINE='rigor-override: by chris on 2026-08-01'
 
 echo "project-minimum violated + rigor-override marker → writes cleanly, logs user-overridden, not the violation"
 project=$(make_project)
 printf 'rigor-minimum: double\n' > "$project/.bionic/config.yaml"
-run_write "$project/.bionic/docs/plans/epic-01-demo/override-present.plan.md" \
+# The marker stands beside the override event that wrote it, as the plan's shape asks of every override line.
+RO_PLAN="$project/.bionic/docs/plans/epic-01-demo/override-present.plan.md"; : > "$RO_PLAN"; RO_LOG="$(run_log "$RO_PLAN")"
+mkdir -p "${RO_LOG%/*}"; printf 'run/v1|ev=override|setting=rigor|value=single|by=chris|at=2026-08-01T00:00:00Z\n' > "$RO_LOG"
+run_write "$RO_PLAN" \
   "$(build_plan intent=build rigor=single override="$RIGOR_OVERRIDE_LINE")"
 assert_eq "rigor_override_present exit 0" 0 "$HOOK_EXIT"
 assert_contains "rigor_override_present stderr says user-overridden" "user-overridden" "$HOOK_STDERR"
@@ -696,7 +705,7 @@ assert_contains "WG-2 a frame key renders the path under the artifact" "invalid 
 Path: /p/x.plan.md" "$(wg bad-scale x.plan.md /p/x.plan.md huge)"
 wh() { bash -c '. "$1"; . "$2"; shift 2; write_gate_header_fault "$@"; echo "rc=$? ${WG_FAULT[*]}"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/run.sh" "$WG" "$@"; }
 assert_eq "WG-4 the header's first fault is named; a whole header has none" "rc=0 bad-scale huge|rc=0 mode|rc=1 " \
-  "$(wh '' build double huge '' 0 '' 0 '' 0 '')|$(wh x build double wave '' 0 '' 0 '' 0 '')|$(wh '' build double wave '' 0 '' 0 '' 0 '')"
+  "$(wh '' build double huge '' 0 '' 0 '')|$(wh x build double wave '' 0 '' 0 '')|$(wh '' build double wave '' 0 '' 0 '')"
 assert_eq "WG-3 a key that is none of these says nothing, rc 2" "2 " "$(wg nope x /p >/dev/null; echo "$?") $(wg nope x /p 2>/dev/null)"
 WRC=0; WR="$(bash -c '. "$1"; . "$2"; write_gate_refuse zz-rule x.plan.md /p/x.plan.md "T1: its line"' _ "$WG" "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/refuse.sh" 2>&1)" || WRC=$?
 assert_eq "WG-5 a rule with no words of its own is refused, naming the rule and its line" "2|1|1" "$WRC|$(grep -c "rule 'zz-rule'" <<< "$WR")|$(grep -c 'T1: its line' <<< "$WR")"
@@ -713,8 +722,8 @@ assert_contains "TRIPLE-4 a missing and a bad scale name the scale list" "requir
 assert_contains "TRIPLE-5 a bad rigor names the rigor list in words" "invalid rigor: 'q' — allowed: single, double or zz-rigor" "$(wl bad-rigor x.plan.md /p/x.plan.md q '')"
 assert_eq "TRIPLE-6 the scale library's rows are the write gate's scales, and its refusal names them" "task wave epic|scale.sh: 'q' is no scale — use task, wave or epic" \
   "$(bash -c '. "$1"; printf "%s|" "$SCALE_ROWS"; scale_cell q patrol 2>&1' _ "$WL/scale.sh")"
-assert_eq "TRIPLE-7 the intent list is spelt on one line of the three files, the scale list on one, the rigor words on none" "1 1 0" \
-  "$(/usr/bin/grep -c 'incident-response' "$WL/write-gate.sh" | tr -d ' ') $(/usr/bin/grep -c 'WRITE_GATE_SCALES=' "$WL/write-gate.sh" | tr -d ' ') $(cat "$WL/scale.sh" "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" | /usr/bin/grep -c 'single or double\|single|double\|task, wave or epic\|task|wave|epic' | tr -d ' ')"
+assert_eq "TRIPLE-7 the intent list is spelt on one line of the two files, the scale list on one, the rigor words on none" "1 1 0" \
+  "$(/usr/bin/grep -c 'incident-response' "$WL/write-gate.sh" | tr -d ' ') $(/usr/bin/grep -c 'WRITE_GATE_SCALES=' "$WL/write-gate.sh" | tr -d ' ') $(cat "$WL/scale.sh" | /usr/bin/grep -c 'single or double\|single|double\|task, wave or epic\|task|wave|epic' | tr -d ' ')"
 
 section "WINDOW: a plan write the hook admitted leaves the run's log one file in the home, a line appended in its window too"
 # Each tool call as the CLI makes it: the before-arm, the tool's bytes on disk, the after-arm.
@@ -835,5 +844,44 @@ CH_NOHOME="$(ch_audit_path)"
 assert_eq "CH-4 with no home folder set, audit_path answers rc 1 with nothing on stdout or stderr" "1||" "$CH_NOHOME"
 CH_CFG="$(ch_audit_path CLAUDE_CONFIG_DIR=/cfg)"
 assert_eq "CH-4 …while a named config home still answers without HOME" "0|/cfg/logs/proj-$(printf '%s' /p/proj | cksum | cut -d' ' -f1)/sdlc-audit.md|" "$CH_CFG"
+
+section "NO-LAYOUT-LIMITS: a requirement, a decision and a task titled in forty characters, with a backtick in a first sentence, are admitted at the write, the put and the approval"
+# fails-when: a limit only a drawn card needed is kept: the title cap at the plan's write, or the Approach cell's
+# backtick, width or one-per-requirement rule at the put or the approval of the design.
+declare -F plan_fixture >/dev/null 2>&1 || . "$(dirname "$0")/lib/plan-fixture.sh"
+NL_T='The title of forty characters, written x'
+NL_ROW="| T1 | 4 | build | ${NL_T}. It reads \`a.sh\` whole. | — | 30 | R | a.sh | — |"
+nl_write() {  # <tenth heading cell or ""> <row>
+  run_write "$project/.bionic/docs/plans/epic-01-demo/wave-01-x.plan.md" "$(build_plan version=15 step=4)$(printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |%s\n|---|---|---|---|---|---|---|---|---|\n%s\n' "${1:+ $1 |}" "$2")"; printf '%s' "$HOOK_EXIT"; }
+assert_eq "NL-0 precondition: the title is forty characters" 40 "${#NL_T}"
+assert_eq "NL-1 a plan whose Tasks cell opens on that title, a backtick in its sentence, is admitted at the write" 0 "$(nl_write '' "$NL_ROW")"
+assert_eq "NL-1b …and the same row under a tenth heading cell is refused there, so the write judged the table" 2 "$(nl_write status "$NL_ROW pending |")"
+NL_G="$(cd "$(mktemp -d)" && pwd -P)"; cleanup_dirs+=("$NL_G"); mkdir -p "$NL_G/tests"
+git -C "$NL_G" init -q && git -C "$NL_G" checkout -q -b wave/01-fixture
+printf '#!/bin/bash\nsection "§ONE: the one section"\n' > "$NL_G/tests/a.test.sh"; git -C "$NL_G" add tests && git -C "$NL_G" commit -qm tests
+NL_P="$(plan_fixture --current 1 "$NL_G/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | ${NL_T}. It reads \`a.sh\` whole. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
+NL_L="$(plan_fixture_log "$NL_P")"; /usr/bin/grep -v 'ev=approval' "$NL_L" > "$NL_L.t" && mv "$NL_L.t" "$NL_L"; seal_fixture "$NL_P" "$NL_L"
+bound_marker "$NL_G" "$GS_SID" "$NL_P"
+NL_D="${NL_P%/plans/*}/specs/epic-99-fixture/wave-01-fixture"
+printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' "- ${NL_T}: not this run." '' \
+  '## Requirements and acceptance criteria' '' "### REQ-1 — ${NL_T}" '' 'It reads `a.sh` whole.' '' 'provenance: user 2026-10-13 "do it"' \
+  '- AC-1.1 the criterion. Fails when: it does not hold.' > "$NL_D.requirements.md"
+NL_A="the approach is ninety columns wide, and it reads \`a.sh\` whole, as the design says it does"
+printf '%s\n' '# spec' '' '## Goal' '' 'A design.' '' '## Design' '' 'One design.' '' '### Component boundaries' '' \
+  "- D1 — ${NL_T}. It reads \`a.sh\` whole. (D1; REQ-1)" '' '## Test design' '' '| Requirement | Approach | Criterion | Test type | Test | Fails when |' \
+  '|---|---|---|---|---|---|' "| REQ-1 | ${NL_A} | AC-1.1 | static | \`tests/a.test.sh\` new § PIN | the pin is gone |" \
+  '| REQ-1 | a second approach to the one requirement | AC-1.1 | unit | `tests/a.test.sh` § ONE | the section is gone |' > "$NL_D.spec.md"
+assert_eq "NL-2 precondition: the Approach cell is ninety columns" 90 "$(bionic_cols "$NL_A")"
+nl_poke() { ( cd "$NL_G" && HOME="$FAKE_HOME" CLAUDE_CODE_SESSION_ID="$GS_SID" bash "${BIONIC_HOOKS_DIR}/session-poker.sh" "$@" ) > "$NL_G.out" 2>&1; echo "$?"; }
+nl_n() { /usr/bin/grep -c "^run/v1|ev=approval|key=step$1|" "$NL_L" || :; }
+for nl_s in 0 1 2 3; do
+  bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$NL_P" "$nl_s"
+  nl_v=step$nl_s; [ "$nl_s" != 3 ] || nl_v=plan
+  NL_PUT="$(nl_poke put "$nl_v")"; NL_SAID="$(/usr/bin/grep -c "^document: " "$NL_G.out" || :)"; cp "$NL_G.out" "$NL_G.put"; NL_APP="$(nl_poke approve "$nl_v")"
+  assert_eq "NL-3.$nl_s put $nl_v admits its document (exit 0), printing its facts, and approve records it (exit 0), once" \
+    "0|1|0|1" "$NL_PUT|$NL_SAID|$NL_APP|$(nl_n "$nl_s")"
+  [ "$NL_APP" = 0 ] || sed "s/^/    | /" "$NL_G.put" "$NL_G.out"
+done
 
 finish

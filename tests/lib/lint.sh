@@ -312,7 +312,7 @@ function names_exit(s,   t, n, i) {
   gsub(/REFUSED (—|--) [a-z][a-z-]*( --[a-z-]+)*:/, "REFUSED —", t)
   if (t ~ /session-poker\.sh [a-z]/ || t ~ /card\.sh [a-z]/ || index(t, "spawn-worktree.sh") || index(t, "close-out.sh")) return 1
   if (index(t, "Fix:") || index(t, "next call:") || index(t, "run again:") || index(t, "needs: ")) return 1
-  if (index(t, "set fix-cap") || index(t, "decisions rule")) return 1
+  if (index(t, "decisions rule")) return 1
   n = split(VERBS, V, /[ \t\n]+/)
   for (i = 1; i <= n; i++) if (V[i] != "" && match(t, "(^|[^A-Za-z0-9_-])" V[i] "([^A-Za-z0-9_-]|$)")) return 1
   n = split(WORDS, W, /[ \t\n]+/)
@@ -666,7 +666,7 @@ lint_onehome() {
 ONCE_POKER="hooks/session-poker.sh hooks/poker"
 ONCE_LIBS="payload/scripts/lib/loader.sh payload/scripts/lib/line.sh payload/scripts/lib/proof.sh
   payload/scripts/lib/worktree.sh payload/scripts/lib/reader.sh payload/scripts/lib/time.sh payload/scripts/lib/walls.sh
-  payload/scripts/lib/units.sh payload/scripts/card.sh payload/scripts/close-out.sh payload/scripts/spawn-worktree.sh
+  payload/scripts/lib/units.sh payload/scripts/lib/release-early.sh payload/scripts/close-out.sh payload/scripts/spawn-worktree.sh
   hooks/poker/judge.sh hooks/preflight-probe.sh"
 ONCE_REFUSAL='die "(REFUSED|[a-z-]+ refused) — [^"]*'
 cat > "$LINT_TMP/once.tsv" <<'ONCE_TABLE_EOF'

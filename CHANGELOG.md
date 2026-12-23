@@ -8,6 +8,353 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
+## 2.14.0 — 2026-12-23
+
+This release interrupts you for real choices and not for the tool's own bookkeeping, ends a code review when the work
+is done, and gives the whole test suite a quiet machine to itself. A question is sent once and closes when its matter is
+settled. A failed review is passed by a second read of its fixes, with no waiver from you. When ten merged versions
+stand without a whole run, no new task starts, the open agents finish, and the whole suite runs alone; then work goes
+on. The number is yours to set. The cards are gone: bionic prints the facts as plain lines and keeps every check that
+guards an approval, and the agent tells you what matters in its own words.
+
+Know three things before you upgrade. First, no agent is started while a whole run is due or running, so work pauses for
+it, which it did not in 2.13.0. Second, the review of the code's structure failed at its last read and the release goes out on the maintainer's
+waiver: four rules are each still worked out in more than one place, and three of them can make two parts of the tool
+disagree about a review. They are the first items under "What this release does not do yet", with the way around each.
+Third, bionic's own tests grew by 135,490 characters while the program shrank by 45,936.
+
+On the laptop that built this release, a whole run of bionic's own suite, alone, took 1,915 seconds (31.9 minutes) on the
+released code, 97 of 97 files passing. The same laptop took 2,450 seconds (40.8 minutes) on 2.13.0's code, so the run is
+22 percent shorter by the clock, though the test files did more work: 20,605 seconds against 14,284.
+
+**The whole suite's four times.** One laptop, 14 cores and 24 GB. Each is a single run.
+
+| Whole run | Code | Result | Time |
+|---|---|---|---|
+| Alone, before any change | 2.13.0 | 96 of 98 files passed; 2 failed on one fault of the tests' own set-up, since mended | 2,450 s (40.8 min) |
+| Beside 23 working agents, before any change | 2.13.0 | stopped by hand with 36 of 98 files done, so it has no finished time | 10,932 s (3 h 2 min) when stopped; about 8 hours at that pace |
+| Alone, at the close | this release | 97 of 97 files passed | 1,915 s (31.9 min) |
+| The wait before the closing run | this release | no agent was open; a test left running by a stopped agent held the test queue until it was ended by hand | about 20 min |
+
+That wait is a fault and not the design at work; it is listed below. The waits before two earlier whole runs, with nothing
+left over, were under 10 seconds and about 40 seconds. No whole run was made beside agents at the close, because a whole
+run no longer shares the machine. Twenty-three test files took over 300 seconds in the closing run, against 16 in
+2.13.0's, which was timed on another machine; the slowest, `time-target`, took 973.
+
+**The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
+tools`: `3701233 2759259 2082401 676858 30473` at `a0e429cc9`, the released 2.13.0, and `3836723 2713323 2039444 673879 30520`
+at `8a42e300f`, the last merge of the build.
+
+| | 2.13.0 | 2.14.0 | change |
+|---|---|---|---|
+| The program, in characters | 2,759,259 | 2,713,323 | 45,936 fewer: 42,957 of code and 2,979 of comments |
+| The tests, in characters | 3,701,233 | 3,836,723 | 135,490 more |
+| The script that drew the cards, in lines | 3,562 | 0 | deleted, the release card with it |
+| The test file only for the release card, in lines | 355 | 0 | deleted |
+| The 22 other test files that named the card script, in lines | 16,142 | 17,239 | 1,097 more: they test much else, and now read the plain facts |
+
+The three changes that deleted the cards took out 1,463 lines of tests and their fixtures and put in 891. The tests grew
+within a limit that the maintainer raised three times during the build, from 60,000 to 70,000, 75,000 and 78,000
+characters over the plan's own figure; the last raise was not used. One time target was taken again by the rule its own
+file states: the check before each tool call, from 4.4 to 5.7 seconds. 2.13.0 and this release read the same on that check
+in the same minutes, 4.17 and 4.19 seconds. No ceiling on the number of programs a command starts was raised.
+
+**How the build itself went**, beside 2.13.0's. These were goals and not gates. The counts were taken on the morning of
+the release, before its approval.
+
+| Measure | 2.13.0 | 2.14.0 |
+|---|---|---|
+| Times the maintainer's hand was needed after the plan was approved | 40, about 30 of them bookkeeping | 20: 17 rulings on 14 decisions, and 3 approvals of a changed plan |
+| Questions sent again unchanged | one decision was sent 49 times | 1: the first configuration question, once, after 33 minutes |
+| Approval rounds only for fix tasks the orchestrator may add itself | 25 | none; one approval of a changed design also listed four of them |
+| Waivers owed to the tool and not to the work | 8 of 12 | none so far; the one waiver is of the structure review, whose findings are open |
+| Alerts answered as needing nothing done | 86 | 23 |
+| Checks at the end of a turn that ran out of time | 549 | 354 |
+| Reads of each code review | 4, all failed | 5: one of the whole and four of the changes since, the last of the release notes alone; the goal was three at most. The structure review failed each time; the adversarial review failed once and then passed with small findings |
+| Findings, read by read | 4, 5, 4 and 18 | 5, 3, 5, 4 and 3 new ones, over both reviews |
+| Code reviews closed by waiver | every one | one, the structure review, with its five findings open |
+| Tasks planned, and at the close | 42 and 96 | 42 and 77, one of them dropped |
+| Settings recorded in a person's name without their word | an agent's line kept the whole suite off for two runs (issue 196) | none: no setting was overridden |
+| Whole runs, and how many failed | 19, 11 failed | 5, none failed |
+| Breaks whose merge was named | 6 of 54 | none to name, as no whole run failed |
+
+**Tasks added after the plan's approval.** 35 were added to the plan's 42: 7 for a review's findings, 7 for changes to
+the design the maintainer ruled, and 21 on the orchestrator's own call, most of them faults that the hands-on trial or a
+builder found. One was dropped. Each task added on the orchestrator's call is an `own:` line of The landing numbers, with
+its cause. Of the 81 criteria, the auditor found the proof of all 81 in order and none refuted. Two of them are the maintainer's
+own to approve, and were approved at the release.
+
+**Issues.** This release answers 149 (the cards), 156, 161, 162, 164, 165, 167, 169 (a task's branch blocked by an older
+wave's), 173, 174, 175, 176, 177, 179, 187, 189, 190, 191, 194 (a failed check ran on and held the queue), 196 and 197 (the
+whole suite on a quiet machine for a project whose tests are not bionic's). Of 163 it takes the reminders only. The close
+closes each issue whose criteria are all proved. Issue 199 stays open: the second opinion on a diagnosis misses its own
+bar on one kind of case. Issue 201, a decision that shows its first-principles answer before its options, leads the next
+release, with the four duplicated rules below.
+
+**What this release does not do yet**, beside the Known limits below.
+
+*Rules worked out in two places.* The structure review found these, and they are the next release's first work.
+- After you waive a failed review, it fails again, and you waive it a second time in the same words, one part of the tool
+  reads the review as waived and another still asks you to fix or decide its findings. Give the second waiver a different
+  reason.
+- When one review is read in part, then whole, then in part again, and the last read still finds a fault, the tool can show
+  that fault as fixed and ask for another review where a fix is owed. The check that blocks a release reads it
+  correctly, so nothing ships by it.
+- When you waive the criterion behind a failed review's last finding, the tool says to start the second read, and `start`
+  then refuses it. Run `session-poker.sh brief <the review's task>` and dispatch the reviewer by hand; that works.
+- The count of dropped tasks printed at the release is worked out apart from the rest of the tool. Both give the same
+  number today, and no test holds them equal.
+
+*Whole runs and the test queue.*
+- Stopping an agent leaves its test processes running. One of them held the queue for about 20 minutes and kept a whole
+  run from starting, and the waiting line did not say what held it. After you stop an agent, look for its tests and end
+  them.
+- With whole runs off (`regression: no`), a failed review can only be waived: its fixes are never counted as proven, so the
+  second read is refused.
+- A project's own `tests/run.sh` that takes `--only` is taken for bionic's runner, so its test runs do not ask the queue.
+  Declare it with `test-command:` to close the gap.
+- The words of `test-command:` are matched as you wrote them. The same tests started by other words are not booked.
+- A virus scanner alone can make the machine read busy. In one trial it held a due run back for about three minutes.
+- The follower's run of the timed tests does not wait for every agent to end, or for a quiet machine, as the whole run
+  does. While it goes, the refusals call it a whole run.
+
+*Reviews and fixes.*
+- The fix tasks that `task-add --findings` prints name the faulty file and not its test. Add the test file to the task
+  before you start it, or its builder may stop and ask.
+- A criterion that needs your own approval cannot be approved before the release approval opens its question.
+- The second opinion on a diagnosis let a known workaround pass in 2 of 10 tries, where its bar is 1 in 10 (issue 199).
+
+*What you see during a run.*
+- On a loaded machine the check at the end of a turn can still run out of its 7 seconds. It now names the duty it was on.
+- The limits on time and on programs started are measured on the common, cheap cases. While a finding's question is open or
+  a waiver is on the log, the tick and the situation report start more programs than those limits measure.
+- In the turn an agent finishes, the tick can still call it at work and tell you to stop it. The next tick has it right.
+- Settle one of several decisions of a release approval, and the others are sent to you once more in the same words.
+- The note that a finding is carried stays in the situation report after its fix has merged.
+- The release approval's first line tells the agent to show every line, itself included. Three of five trial agents left
+  that line out, and two said something wrong in their own words after the block. Every fact in the block was shown
+  unchanged in all five, so rely on the block.
+- The pull request says how many tasks merged and not how many were dropped.
+- A bionic command run from another folder is judged against that folder's project, and its refusal does not say so.
+
+**What you do when you upgrade.**
+- **Update the plugin and restart Claude Code with no agent out.** The hooks changed, and a session reads them when it
+  starts. The plan format stays at `canonical_sdlc_version: 15`.
+- **Choose how often the whole suite runs.** `regression:` in the plan's header is now `no`, `end` or a number of merges.
+  `yes`, or no line at all, reads as 10. At that many merges with no whole run, nothing new starts until one has run. It
+  runs sooner when no agent is open and no task can start. `end` runs it once, after the last build task.
+- **Declare your tests if they are not `tests/run.sh`.** In `.bionic/config.yaml`, `test-command:` gives the words that run
+  one test file, with the file last, and `test-files:` a pattern that names the files. Every run of that command is then
+  booked with the queue, also behind `lockf` or `flock`, and the whole run spreads the files over the cores with a
+  result for each. A project that cannot list its files keeps `regression-command:`.
+- **Let a failing check stop early.** A `landing-command:` now ends at its first line that begins `FAIL: `. If yours marks
+  a failure another way, give the pattern as `landing-fail:`.
+- **Approve a step in the new way.** `session-poker.sh put step0|step1|step2|plan` runs every check, prints the facts and
+  asks you. `approve` runs the checks again. A requirements file or a design changed after your approval must be approved
+  again; before, it still read as approved.
+- **Stop calling the card commands.** `card.sh` and `sitrep card` are gone; `sitrep` prints the facts. `approve raise
+  fix-cap`, `diagnose another-pass` and `rule --files+` are gone too. A plan that states `fix-cap:` is still read, and the
+  line does nothing.
+- **Change a setting with its command.** `override <regression|rigor|design-interview|design> <value>` records the
+  setting, the value, who chose it and when, and prints the lines for the plan. It takes no reply and no reason. A plan
+  that holds such a line without the command behind it is refused. `--undo` takes it back.
+- **Set your reminders if the default does not suit you.** A question that still waits is sent again after 30 minutes, then
+  at gaps that double up to 4 hours. `notify-repeat:` states your own first gap and longest gap.
+
+### What shipped
+
+**You are asked only for a real choice.**
+- A question closes when a ruling, an approval, a landing, a drop or a waiver settles it, and the sender checks that it is
+  still open just before it sends. A question whose words changed is sent at once.
+- A task that waits only on your answer wakes the session once.
+- A fix task the orchestrator may add on its own call starts without a new approval, and you are told in one line: the
+  task, its cause and the minutes it adds. A change to what the release holds still asks you.
+- A criterion keeps the newest verdict a review gave it, so a later record that does not name it no longer reads as a
+  refusal. A measured target is settled once its number is recorded, met or missed, and a miss is shown at the release.
+- A review you waived stays waived after a commit you ordered. Any other later commit opens it again.
+- A refusal that opens a question says so, and gives the reply it expects.
+- An idle agent from before the run, an ended session's agents and a writer whose work has merged no longer raise an alert
+  or hold the close.
+
+**A review ends by work.**
+- Once the fixes of a failed review have merged, its second read covers those fixes, starts like any task, and passes the
+  review when it finds nothing serious. Until then the next act is the orchestrator's, and you are not asked for a waiver.
+- `task-add --findings <record>` registers one fix task for each finding that must be fixed. A fix must name the kind of
+  fault, cover every case of it and plant one case the finding did not name, or it is sent back.
+- Builders are handed the checks the reviewers will use, in the same words.
+- A question is read in full at most twice. From the second full read on, a small finding ships as a stated limit.
+- `approve raise passes --to <n> --adds <minutes>` grants a number of further passes once, for the whole review.
+- The situation report and the release count the tasks added by cause. The cap on fixes is gone.
+- A criterion you waive settles the finding against it, and a review question you waive settles that review's findings,
+  until a later read of that question fails.
+- A reviewer given two questions is closed once both answers are registered. An agent that has ended is reported as
+  ended, with the time its turn ended, and no longer holds the whole run once its work is registered.
+
+**The tool says what it does.**
+- One reading of the whole-suite setting serves what you are shown and what the tool does. A plan with no line is shown as
+  not declared, and whole runs are owed.
+- A project can keep a standing `regression:` in `.bionic/config.yaml`; the configuration shows it with its source. The
+  plan's own `regression:` line is what a run follows, so a plan with no line is not set by the project's.
+- A run of your project's own command is named by that command and not called the whole suite.
+- The pace in the situation report leaves out the time the run waited on you, and shows that wait as its own figure.
+
+**A break shows up near its cause.**
+- A whole run has the machine to itself, across projects. While one is due the tick names the agents still open; if none is
+  open and the machine is busy, it names what is running and raises one alert.
+- A failed file is not run a second time inside a whole run, so a red stays red.
+- A failed whole run names the merge that broke each file by halving the range: eight merges cost at most four runs of the
+  file. When the output names no file, the report says that a full search would be needed, and none starts by itself.
+- A lock on the test queue held for more than a minute is taken over, even from a frozen process. Fifteen waiting tests now
+  use 2.8 percent of the laptop on average, against 4.1 in 2.13.0.
+
+**Facts in place of the cards.**
+- The configuration, the requirements, the design, the plan and the situation report are each printed by one command as
+  plain lines, read from the documents and the run's log.
+- Limits that only the drawing needed are gone, such as a title of 30 characters.
+- `release-approval` prints the release's numbers for the agent to show whole, in one block, before the decision. Its title
+  line counts dropped tasks, and a review you waived is shown as waived.
+
+**Two acts are no longer done by hand.**
+- A task's branch is named by epic, wave and task, `wt/<epic>-<wave>-<task>`, so an older wave's branch does not block it
+  and keeps its commits.
+- `extend <name> '<reason>' --to <duration>` gives a task a new expected time, and the watch reads it.
+- `amend <name> --files+ <path> --reason '<why>'` widens the files a task may touch, in one recorded act.
+
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: fail at 3d8e2655 by T38, 2026-12-22T10:49:10Z (`critic-adversarial.md`)
+- structure review, whole: fail at 3d8e2655 by T38, 2026-12-22T10:49:15Z (`critic-structure.md`)
+- structure review, piece: fail at 19a43bf4 by T38-r2, 2026-12-23T06:59:58Z (`critic-structure.md`)
+- adversarial review, piece: flag at 19a43bf4 by T38-r2, 2026-12-23T07:00:00Z (`critic-adversarial.md`)
+- structure review, piece: fail at 837e48e0 by T38-r3, 2026-12-23T13:18:42Z (`critic-structure.md`)
+- adversarial review, piece: flag at 837e48e0 by T38-r3, 2026-12-23T13:18:45Z (`critic-adversarial.md`)
+- structure review: waived at 8a42e300 by Chris Lehman, 2026-12-23T15:05:41Z
+- adversarial review, piece: flag at 8a42e300 by T38-r4, 2026-12-23T16:40:25Z (`critic-adversarial.md`)
+- structure review, piece: fail at 8a42e300 by T38-r4, 2026-12-23T16:40:35Z (`critic-structure.md`)
+- evidence review, whole: flag at 8a42e300 by T39, 2026-12-23T16:43:00Z (`auditor-evidence.md`)
+- evidence review, piece: flag at ef310364 by T39-r2, 2026-12-23T17:12:22Z (`auditor-evidence.md`)
+- adversarial review, piece: flag at ef310364 by T38-r5, 2026-12-23T17:18:12Z (`critic-adversarial.md`)
+- structure review, piece: fail at ef310364 by T38-r5, 2026-12-23T17:18:17Z (`critic-structure.md`)
+- structure review: waived at ef310364 by Chris Lehman, 2026-12-23T17:21:47Z
+
+### Known limits
+
+Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
+
+- When a later review still finds a fault under the same finding number, the tool counts the earlier fix as having settled it and asks for no new diagnosis; record the diagnosis and add the fix task by hand.
+- A reviewer that stops with a second review half written, or with one of its two questions read, is closed as done; check that both questions are registered before relying on it.
+- Waiving a review again in the same words at the same version, after a new failing review, is reported as written and has no effect; change the reason text to waive it again.
+- A review record read in part, then whole, then in part again can show a fault the last review still holds as fixed, and the tool then asks for another review where a fix is owed; the check that blocks a release reads it correctly.
+
+### The landing numbers
+
+`landing-report --rows` at 8a42e300fbf0bb9627182da17c491e3ffac577c2 on 2026-12-23T17:00:27Z:
+
+```
+landings: queue=69 hand=0 git=0 · ready-to-landed median=1.1m p75=1.9m max=176.7m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=639 absent=0 reused=0 · waited median=0s · killed=0
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=1.1m p75=1.2m · rework median=0.0m p75=0.3m
+T23 queue ready=2026-12-21T07:01:58Z landed=2026-12-21T07:03:10Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=3694s run=419s
+T2 queue ready=2026-12-21T07:55:11Z landed=2026-12-21T07:58:03Z minutes=2.9 runs=0 queued=0.0 gate=0.0 suites=1.3 rework=1.6 width=- held-by=- test-wait room=6676s run=452s
+T1 queue ready=2026-12-21T08:23:20Z landed=2026-12-21T08:24:22Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=8261s run=260s
+T25 queue ready=2026-12-21T08:25:30Z landed=2026-12-21T08:26:39Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=7929s run=792s
+T34 queue ready=2026-12-21T08:31:07Z landed=2026-12-21T08:32:15Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=9114s run=415s
+T17 queue ready=2026-12-21T08:57:38Z landed=2026-12-21T08:58:50Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=10474s run=150s
+T33 queue ready=2026-12-21T09:22:51Z landed=2026-12-21T09:23:59Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=11508s run=1102s
+T29 queue ready=2026-12-21T09:30:36Z landed=2026-12-21T09:36:49Z minutes=6.2 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=5.1 width=- held-by=- test-wait room=12142s run=762s
+T9 queue ready=2026-12-21T09:40:57Z landed=2026-12-21T09:42:34Z minutes=1.6 runs=0 queued=0.0 gate=0.0 suites=1.6 rework=0.0 width=- held-by=- test-wait room=12038s run=1487s
+T8 queue ready=2026-12-21T09:50:45Z landed=2026-12-21T09:54:21Z minutes=3.6 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=2.5 width=- held-by=- test-wait room=13217s run=841s
+T27 queue ready=2026-12-21T09:50:55Z landed=2026-12-21T10:01:14Z minutes=10.3 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=8.9 width=- held-by=- test-wait room=13864s run=546s
+T24 queue ready=2026-12-21T09:58:03Z landed=2026-12-21T10:03:18Z minutes=5.2 runs=0 queued=0.0 gate=0.0 suites=3.3 rework=1.9 width=- held-by=- test-wait room=14602s run=801s
+T16 queue ready=2026-12-21T10:22:10Z landed=2026-12-21T10:23:43Z minutes=1.6 runs=0 queued=0.0 gate=0.0 suites=1.6 rework=0.0 width=- held-by=- test-wait room=14947s run=654s
+T11 queue ready=2026-12-21T10:02:12Z landed=2026-12-21T10:37:43Z minutes=35.5 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=34.1 width=- held-by=- test-wait room=14643s run=1785s
+T26 queue ready=2026-12-21T07:48:57Z landed=2026-12-21T10:45:38Z minutes=176.7 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=175.5 width=- held-by=- test-wait room=13925s run=2717s
+T18 queue ready=2026-12-21T10:11:27Z landed=2026-12-21T10:52:21Z minutes=40.9 runs=0 queued=0.0 gate=0.0 suites=1.3 rework=39.6 width=- held-by=- test-wait room=15357s run=2518s
+T18 queue ready=2026-12-21T11:01:44Z landed=2026-12-21T11:02:41Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=15357s run=2518s
+T5 queue ready=2026-12-21T11:11:18Z landed=2026-12-21T11:12:25Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=20589s run=5103s
+T10 queue ready=2026-12-21T11:14:02Z landed=2026-12-21T11:15:05Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=16172s run=2391s
+T7 queue ready=2026-12-21T11:29:16Z landed=2026-12-21T11:30:27Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=16900s run=2804s
+T43 queue ready=2026-12-21T11:39:48Z landed=2026-12-21T11:40:57Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=1970s run=298s
+T14 queue ready=2026-12-21T10:35:53Z landed=2026-12-21T11:59:47Z minutes=83.9 runs=0 queued=0.0 gate=0.0 suites=2.3 rework=81.6 width=- held-by=- test-wait room=11950s run=3781s
+T47 queue ready=2026-12-21T12:18:00Z landed=2026-12-21T12:19:02Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=218s run=798s
+T6 queue ready=2026-12-21T12:33:43Z landed=2026-12-21T12:34:50Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=17976s run=5101s
+T21 queue ready=2026-12-21T12:45:59Z landed=2026-12-21T12:47:08Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=3661s run=4079s
+T13 queue ready=2026-12-21T13:11:54Z landed=2026-12-21T13:13:00Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=17707s run=3140s
+T12 queue ready=2026-12-21T11:11:52Z landed=2026-12-21T13:24:41Z minutes=132.8 runs=0 queued=0.0 gate=0.0 suites=3.2 rework=129.6 width=- held-by=- test-wait room=16048s run=3022s
+T22 queue ready=2026-12-21T13:49:15Z landed=2026-12-21T13:50:48Z minutes=1.6 runs=0 queued=0.0 gate=0.0 suites=1.6 rework=0.0 width=- held-by=- test-wait room=3080s run=5057s
+T3 queue ready=2026-12-21T12:25:50Z landed=2026-12-21T13:57:07Z minutes=91.3 runs=0 queued=0.0 gate=0.0 suites=2.2 rework=89.1 width=- held-by=- test-wait room=7879s run=8535s
+T28 queue ready=2026-12-21T13:07:24Z landed=2026-12-21T14:29:00Z minutes=81.6 runs=0 queued=0.0 gate=0.0 suites=2.2 rework=79.3 width=- held-by=- test-wait room=3443s run=9320s
+T44 queue ready=2026-12-21T14:48:14Z landed=2026-12-21T14:49:24Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=359s run=5354s
+T4 queue ready=2026-12-21T15:02:26Z landed=2026-12-21T15:03:44Z minutes=1.3 runs=0 queued=0.0 gate=0.0 suites=1.3 rework=0.0 width=- held-by=- test-wait room=552s run=1711s
+T15 queue ready=2026-12-21T14:15:06Z landed=2026-12-21T15:24:35Z minutes=69.5 runs=0 queued=0.0 gate=0.0 suites=2.1 rework=67.3 width=- held-by=- test-wait room=715s run=4565s
+T30 queue ready=2026-12-21T16:07:52Z landed=2026-12-21T16:08:53Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=705s run=4318s
+T20 queue ready=2026-12-21T16:15:18Z landed=2026-12-21T16:16:24Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=160s run=1929s
+T45 queue ready=2026-12-21T16:25:59Z landed=2026-12-21T16:27:04Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=555s run=4318s
+T19 queue ready=2026-12-21T17:08:18Z landed=2026-12-21T17:09:22Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=327s run=3491s
+T46 queue ready=2026-12-21T18:35:20Z landed=2026-12-21T18:36:24Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=94s run=6538s
+T31 queue ready=2026-12-21T20:06:27Z landed=2026-12-21T20:07:32Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=1s run=1691s
+T48 queue ready=2026-12-22T00:30:55Z landed=2026-12-22T00:31:56Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=67s run=2227s
+T49 queue ready=2026-12-22T00:53:18Z landed=2026-12-22T00:54:27Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=394s run=177s
+T32 queue ready=2026-12-22T01:49:15Z landed=2026-12-22T01:50:20Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=5929s run=6138s
+T50 queue ready=2026-12-22T03:43:32Z landed=2026-12-22T03:44:37Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=1736s run=2793s
+T51 queue ready=2026-12-22T04:14:03Z landed=2026-12-22T04:15:03Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=1942s run=2600s
+T54 queue ready=2026-12-22T06:06:17Z landed=2026-12-22T06:07:21Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=1s run=2024s
+T52 queue ready=2026-12-22T07:18:09Z landed=2026-12-22T07:28:14Z minutes=10.1 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=8.8 width=- held-by=- test-wait room=414s run=569s
+T53 queue ready=2026-12-22T08:56:55Z landed=2026-12-22T08:57:55Z minutes=1.0 runs=0 queued=0.0 gate=0.0 suites=1.0 rework=0.0 width=- held-by=- test-wait room=3413s run=597s
+T58 queue ready=2026-12-22T11:48:00Z landed=2026-12-22T11:49:06Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=2008s run=794s
+T56 queue ready=2026-12-22T12:53:42Z landed=2026-12-22T12:54:49Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=1542s run=1889s
+T60 queue ready=2026-12-22T13:22:54Z landed=2026-12-22T13:24:02Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=4232s run=2830s
+T59 queue ready=2026-12-22T14:14:33Z landed=2026-12-22T14:17:10Z minutes=2.6 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=1.4 width=- held-by=- test-wait room=608s run=1635s
+T61 queue ready=2026-12-22T15:59:46Z landed=2026-12-22T16:33:21Z minutes=33.6 runs=0 queued=0.0 gate=0.0 suites=2.4 rework=31.1 width=- held-by=- test-wait room=6341s run=8593s
+T57 queue ready=2026-12-22T16:26:58Z landed=2026-12-22T16:34:40Z minutes=7.7 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=6.3 width=- held-by=- test-wait room=8805s run=6714s
+T62 queue ready=2026-12-22T17:59:01Z landed=2026-12-22T18:00:11Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=263s run=171s
+T63 queue ready=2026-12-22T18:54:18Z landed=2026-12-22T18:55:27Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=979s run=604s
+T64 queue ready=2026-12-22T20:25:44Z landed=2026-12-22T20:26:49Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=2112s run=5548s
+T65 queue ready=2026-12-22T22:01:01Z landed=2026-12-22T22:02:04Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=2218s run=2266s
+T66 queue ready=2026-12-23T00:34:56Z landed=2026-12-23T00:36:05Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=3140s run=1737s
+T68 queue ready=2026-12-23T01:55:25Z landed=2026-12-23T01:56:41Z minutes=1.3 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=2578s run=5489s
+T67 queue ready=2026-12-23T02:27:36Z landed=2026-12-23T02:45:45Z minutes=18.1 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=17.0 width=- held-by=- test-wait room=5770s run=3892s
+T55 queue ready=2026-12-23T04:45:16Z landed=2026-12-23T04:46:27Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=13121s run=13581s
+T69 queue ready=2026-12-23T05:52:11Z landed=2026-12-23T05:53:08Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=0s run=516s
+T70 queue ready=2026-12-23T09:33:11Z landed=2026-12-23T09:34:25Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=2150s run=1028s
+T71 queue ready=2026-12-23T10:02:54Z landed=2026-12-23T10:04:05Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=4340s run=1010s
+T73 queue ready=2026-12-23T10:33:00Z landed=2026-12-23T10:34:12Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=2832s run=2748s
+T72 queue ready=2026-12-23T11:10:59Z landed=2026-12-23T11:12:06Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=5703s run=4029s
+T75 queue ready=2026-12-23T11:43:21Z landed=2026-12-23T11:44:24Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=604s run=1818s
+T74 queue ready=2026-12-23T11:48:02Z landed=2026-12-23T11:49:06Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=2207s run=2914s
+T76 queue ready=2026-12-23T13:44:52Z landed=2026-12-23T13:45:56Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=3s run=1860s
+run: tasks=77 landed=72 dropped=1 planned=42 added=35 · full-runs=5 · criteria=81 met=79 waived=0 · calls=31 amend=3 born=22 design=1 diagnosis=2 person-raise=3
+tasks: 42 planned, 77 now; added: 7 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 7 for a design change the person ruled, 21 on the orchestrator's own call
+own: T47 · a waiter that backs off sleeps up to 200 ms while each new caller starts again at 20 ms, so new callers keep taking the lock ahead of one already waiting: a request polling every 50 ms waited 2.15 to 2.76 s for the lock where 2.13.0 made it wait 0.95 to 1.07 s, and its turn took 4.4 to 10.5 s against 2.6 to 5.0 s
+own: T48 · `matrix_load` now runs `facts_cover` on every evidence review's head, an old one that a newer review at the working head supersedes included, and each cover walks up to 100 commits with one `git merge-base` apiece; and the test of settled reruns the read of the run's decisions, four awk, for each decision key the situation report holds. The check command went from 123 program starts to 242 against a ceiling of 135, close from 635 to about 880 against 700, the situation report from 379 to 467 against 421
+own: T49 · a landing refuses a fix of a review finding whose record lacks `class:` or `planted:` (`line_fix_lacks`), and the fixtures of `tests/worktree.test.sh` at the rows mc2 and hn1 build such a fix with no record, so the landing is refused with `reason=fix-class` and mc2, hn1, hn2 and hn3b fail; the builder of that rule ran its own test files and not this one
+own: T50 · the replay in `tests/lib/rehearsal.sh` (`_rh_replay`) adds a fix born of a review finding, and two things the tool now asks of such a fix are missing from it: the sandbox holds no `agents/` folder, so the words a fix is briefed with cannot be read and `brief T5 w-T5` is refused; and the fix's record is written after it says ready and holds no `class:` or `planted:` line, so its landing is refused with `reason=fix-class`. No test builds the state, so no run reported it
+own: T54 · the whole run is made by the follower, which writes one proof line and one result line for each run and names its logs `follow-<head>.log`; the caller of the writer of a verdict line for each test file was removed before this release's base. Two readers were left reading the old lines: the count of second whole runs made by hand (`payload/scripts/lib/reader.sh`, the `second` tally) tells a follower's run from a person's by a log name the follower does not use, so a follower's second green run is counted as a hand-hold and the close's criterion of no hand-holds reads blocked; and the pull request's Testing line (`pr_facts`, `hooks/poker/line.sh`) reads the verdict lines, so it always says no suite verdicts were recorded. No test plants what the follower writes, so no run reported either
+own: T55 · the timed test file `tests/time-target-2.test.sh`, run by the follower at `3d8e26556` once the whole run was green, failed three of its time rows: the watcher's first pass 10.62 s against 10.4, the check before a tool call 4.64 s against 4.4, and the situation report 5.96 s against 5.7 (`timed-3d8e26556dc8043f4638d0dc4eac61f2160f0e1f.log`). The same file run once at the release's base and once at the head, one after the other with no agent working (`logs/timed-diag-base.log`, `logs/timed-diag-head.log`), shows two causes. This release made commands slower: the check before a tool call 4.35 s to 4.56, the dispatch check 2.75 to 3.66, the close 7.80 to 8.56, the check 2.12 to 2.30, the tick 7.89 to 8.15. And two targets stand with almost no room on this laptop: at the base the watcher's first pass read 10.45 s and the situation report 5.84, both already past their targets by a hair. Beside it, the hold on new starts does not cover the timed run: the follower's lock of kind `timed` is left out where a live whole run is read, so the tick named two tasks for dispatch while the timing ran, though the page says a timed file runs alone
+own: T60 · the walk found it at the release's head. A task waited on `approval:D1`. After `decisions rule D1 --option 2` the tool printed "ruled: D1
+own: T61 · two faults met after one failed review, in the walk and then in this run. The tasks `task-add --findings` prints name no complexity, so `start` refuses them as naming no role, and their artifact cell is a dash, so the agent's start is refused as naming no deliverable: the cell list that builds the printed row (`hooks/poker/plan.sh`, about lines 739 to 741) has no case for the artifact column and fills an `agent` column the task table no longer has. And right after a review fails, the tick reads the run as waiting only on the person for a waiver and the watch sends them that question, though the next act is the orchestrator's: register the fixes, and once they land start the confirming read. In this run both waiver questions were sent to the person at 2:49 AM on 22 December, a minute after the review was registered and before any fix could be
+own: T62 · row FH.0 failed three times in this release's runs, each time reading the holder as sleeping where it expects stopped (`expected 'live|T', got 'live|S'`): once in the task that built the hold, once before a wait was added, and once after, at a head that changes neither the test file nor the queue (`logs/T57-final-e.log`, line 370). The fixture starts `sleep 300`, sends it a stop and waits up to 20 seconds for the system to mark it stopped; the wait was in place the third time, so either the stop never took or something resumed the process. A builder then stopped a just-started process 300 times alone and 150 times under load and read it stopped at the first look every time, so the fault needs the conditions of a run through the test door. A row that fails on its own turns the whole run red, and a red is never run again to pass
+own: T63 · the walk met it live at the release's head. A critic's record held two findings at one line of one file: a wrong operator, rated to fix, and unchecked arguments, rated lower and deferred. The fix task answered the first only, and its record said the second stays. Its landing wrote the second as fixed too (`…critic-adversarial.md#4|to=fixed|row=T3|by=landing`). The confirming read's brief then told the critic the task had fixed it; the critic checked, wrote that it was not fixed, and passed the review with a flag; and the judge still read the question as failing, because a finding marked fixed counts as one that must be fixed. No command takes the mark back: `finding-move` answers that the landing settled it. So a review whose fixes are all good can never pass
+own: T64 · the walk met it at the release's head, by the commands. A confirming critic writes its second reading into the same record file as the first. From then until the orchestrator registers it, the one test of what a failed review waits on (`owed_review_act`, payload/scripts/lib/owed.sh) reads the record, finds none of the first reading's findings standing, takes nothing of the orchestrator's to be left and gives the question to the person: the ask turned to waiting on the person and the notifier sent "waiver: adversarial … fix it, or waive". With the reader ended and its reading still unregistered, the tick read that the run waits only on the person, though registering the reading is the orchestrator's next act. The test reads the record's text where it should read what the run's log holds of that reading
+own: T65 · a builder met it in a run at the release's head. The one test of whether a failed reading is a confirming one (`units_diagnosis`, payload/scripts/lib/units.sh) looks for an earlier failed reading of the same question in another record file (`E[i] != E[p]`). A confirming critic writes its reading into the same record as the first, and the run's log then holds two failed readings that name one record, so the second is taken for a first failure: no diagnosis is asked, its fix tasks are registered as if nothing had been tried, and the loop's count of passes never fills, so a review that does not converge is never put to the person. The rows that hold the rule give each reading its own record, so none saw it
+own: T66 · a builder probed it at the release's head. The reader of what stands was mended to stop at the registered reading, and five other places still open a record and take its newest text. While a reviewer has written a reading that nobody has registered, each of the five gives a wrong answer: the command that moves a finding refuses the registered finding and writes a move of one no proof registered; the brief for a reader started again after one died lists no finding and no fix; the reading of one finding says a registered finding does not exist or gives it the new one's rating; the release page shows no findings where two stand; and the places a landing settles by come out empty or from the new text. Five copies of one question, four of them never tested at that stage
+own: T67 · the walk met it live at the release's head. Three fixes had landed and the whole run was due. It did not start for 70 minutes, and its start never got as far as asking whether the machine was quiet. The start waits for no agent to be open (`_follow_open`, payload/scripts/lib/follow.sh), and it still counted the first critic: that critic had ended, its reading was registered and the turn-end check had marked its row met, but nobody had closed the row. In the same minute the tick said "QUIET — no open row on this roster", and no watch line named the critic; its only hint was a note that the stand-down was deferred. When the tick did order the stop, `TaskStop` answered that no such task existed, since the agent was already gone, and the other way the tick offered left the row open. Only `stop-orders.sh stopped <name>` freed it. Whether a run meets this depends on when the orchestrator happens to read the panel
+own: T68 · the walk met three wrong lines from one function at the release's head (`tick_stuck_report`, hooks/poker/tick.sh), and the orchestrator met one of them in this run. While a failed review waits on a whole run that is not under way, the line says "dispatch the reviews" and lists that question, though `start` refuses the review: a failing question whose next act is only a wait falls into the list of reviews to dispatch. With a first reading written by a reviewer who has ended and not yet registered, the tick says to dispatch a reviewer and `start` offers a second one, where the act owed is `proof-add review`; the confirming read's lines name that, the first read's do not. And with whole runs set off, the line still says to run the regression
+own: T69 · the timed run at the head that holds every build task read the check before a tool call at 4.44 s against 4.4 s, once, and was not run again. The 4.4 was taken from 2.8.0 over the run the suite generated then; the suite generates a different run today, and the file says a change to the generator means the baseline is taken again. Measured by that rule, least of five, 2.8.0 reads 4.49 s over today's run, which times 1.25 and rounded up to a tenth is 5.7 s. The release's base and this head read the same in the same minutes (4.17 s and 4.19 s), so the release adds no cost to this check. The person ruled option 1 of the decision on this target.
+own: T70 · the walk at the release's head found the criterion on closing a finding's question refuted in use. `release-approval` opened the question of a finding whose record says `refutes: 2 AC-1.2`; `waive AC-1.2` closed it (`reply=waive` in the run's log); the next `release-approval` opened it again as round 2, listed it as a decision, the situation report showed it waiting on the person, and the notifier sent it. `waive_write` (hooks/poker/proof.sh) closes the question once and nothing remembers that the waiver answered the finding: `finding_disposition` (hooks/poker/proof.sh) opens a question for every standing finding to fix that has no task and no move and does not ask whether its criterion is waived, and the test of settled, `_owed_settled` (payload/scripts/lib/owed.sh), reads only registered fix tasks. After the waiver `task-add --findings` still prints a fix task for the finding and the tick says to register it. The criterion's own test checks the close and runs no release approval after it.
+own: T73 · the walk at the release's head found the criterion on release numbers refuted in one of two live looks, and one false line in the print. A fresh agent asked to put the release to the person rewrote the print under a heading that called it unaltered: the tool printed "acceptance — 0 of 2 criteria proved; 2 waived by you" and the agent showed "Criteria: 0 of 2 criteria discharged, 2 waived (waived by you)"; the tool printed "findings: 5" and the agent showed a breakdown of its own. No number was wrong. The page (`skills/canonical-sdlc/steps/8.md`, line 7) says to show the numbers "unaltered: never restated, rounded or summed", which names a quality and no act, so an agent that retypes the lines believes it complied. The pages of the plugin's commands give the act: the output goes inside a single fenced code block, unchanged. Second, the print says "❔ evidence — not read yet" for a review question the person waived (hooks/poker/plan.sh, the loop over the review questions in the release approval): with no registered reading it does not look for a waiver, and both live agents then told the person the reviews had not been read.
+own: T74 · the builder of the fix for a waived criterion reported the same fault through the other kind of waiver. `waive structure` closes the questions of that review's findings (`waive_owed_findings`, hooks/poker/proof.sh), and the next `release-approval` opens them again, because the settled test, `owed_findings_settled` (payload/scripts/lib/owed.sh), counts a fix task, a move and a waiver of every refuted criterion, and not a waiver of the question. The builder saw it in a scratch run on the older code and kept no output, so it is unverified until this task shows it red.
+own: T75 · a break a merge let through. tests/watch.test.sh is red at 721a5eb97 in a clean clone, 115 of 117, rows END-0 and END-1 (`record/wave-65-real-choices-facts-not-cards/logs/T72-watch-working-branch.log`), and it passed before the merge of the fix that gave "has this agent's turn ended" one fold. The fixture gives its agent a swept mark with its contract unmet and no teammate id. Since that fix such an agent has ended at its swept mark for every reader, so the watcher's first pass wakes at once with UNMET where END-0 expects one silent pass. The landing ran the quick checks alone and that fix's builder did not run this file at its final head. The class: a fixture that plants a swept background agent with its contract unmet and expects what the older, start-time-only rule answered.
+own: T76 · the walk's second look at the criterion on release numbers, at the head with the release page already changed, still found it refuted: three of five fresh agents showed the print whole in one fenced block, and two showed no line of it and put a decision with the numbers in their own words ("of the two, one is waived and one has not been run" for the tool's "acceptance — 0 of 2 criteria proved; 1 waived by you, 1 not run"). No number was wrong. Seen on the five screens: one of the two failing agents had opened the release page, so the page's order alone does not hold, and the other showed no sign of opening it; all five loaded the decision page just before answering, and that page gives a decision its fixed shape and says only that `release-approval` "prints the release's facts first", never that they are shown; three ran `release-approval --preview` and two the real one. An order kept on a page the agent may not open, or opens and then overrides with the shape of another page, is in the wrong place.
+figure: run-seconds · 2.12.0 1846 · now 1915
+figure: file-seconds · 2.12.0 21088 · now 20605
+figure: files-over-300 · 2.12.0 25 · now 23
+figure: tests-characters · 2.12.0 3683271 · now 3836723
+figure: alerts-answered · 2.12.0 43 · now 23
+figure: fix-to-ready-seconds · 2.12.0 1163 · now 11597
+```
+
 ## 2.13.0 — 2026-12-20
 
 This release tests each version of your code once, asks you less, and alerts you only when there is something to do.

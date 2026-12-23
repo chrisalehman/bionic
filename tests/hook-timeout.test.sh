@@ -615,23 +615,31 @@ HT_ARGS='*/bionic-fold.*' ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in
 expect_eq "ONE-1 a deny held past its 1 s deadline once printed: the deadline fired, one document on stdout, exit 0" \
   "fired|1|0" "$([ ! -e "$HT_SLOW/fired" ] || echo fired)|$(printf '%s' "$HT_OUT" | jq -s length)|$HT_RC"
 
-section "TURN-END — a turn end past its deadline ends every time, silent, with one hand line that is not a refusal"
+section "TURN-END — a turn end past its deadline ends every time, with one hand line that is not a refusal and one system message"
 # fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or none, or its
-# deadline is not armed, so a slowed end writes no line.
+# deadline is not armed, so a slowed end writes no line; the end says nothing to the person, or names no duty, or names
+# one its hand line does not.
 R_TE="$(mk_repo turn-end)"; TE_PLAN="$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md"
 bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$TE_PLAN" wave)"
 jq -nc --arg s "$SID" --arg d "$R_TE" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/te.json"
 te_hands() { /usr/bin/grep -h 'ev=hand|' "$(run_log "$TE_PLAN")" 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
+te_duty() { /usr/bin/grep -h 'ev=hand|' "$(run_log "$TE_PLAN")" 2>/dev/null | tail -1 | /usr/bin/grep -oE '\|duty=[a-z_]+\|' | tr -d '|'; }
+te_said() { printf '%s' "$HT_OUT" | jq -r '.systemMessage // empty' 2>/dev/null; }
 te_stop() { ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
 TE_LIMIT="$(ht_limit stop.sh)"; te_want=""
 for n in 1 2 3; do
   te_stop slow; te_want="${te_want:+$te_want }what=turn-end-unjudged deadline=1"
-  expect_eq "TE-$n slow end $n in a row: exit 0, silent, one hand line more and none a refusal's" "0|||$te_want" \
-    "$HT_RC|$HT_OUT|$HT_ERR|$(te_hands)"
+  expect_eq "TE-$n slow end $n in a row: exit 0, nothing on stderr, one hand line more and none a refusal's" "0||$te_want" \
+    "$HT_RC|$HT_ERR|$(te_hands)"
+  te_d="$(te_duty)"; te_d="${te_d#duty=}"
+  expect_nonempty "TE-$n …the hand line names the duty the deadline stopped" "$te_d"
+  expect_eq "TE-$n …and stdout is one system message naming that duty" \
+    "1|bionic: the turn-end check ran out of its 1 s in $te_d, so this turn ended unchecked" \
+    "$(printf '%s' "$HT_OUT" | jq -s length 2>/dev/null)|$(te_said)"
   expect_true "TE-$n …inside the ${TE_LIMIT:-?} s the platform allows (took ${HT_SECS} s)" test "$HT_SECS" -lt "${TE_LIMIT:-0}"
 done
 te_stop
-expect_eq "TE-4 a turn end judged in time passes, and writes no hand line" "0|$te_want" "$HT_RC|$(te_hands)"
+expect_eq "TE-4 a turn end judged in time passes, and writes no hand line and no system message" "0|$te_want|" "$HT_RC|$(te_hands)|$(te_said)"
 
 section "LATE — a check out of time refuses only an act that is hard to undo; the rest goes ahead, logged unchecked"
 # fails-when: the command wall reads no words before its clock, so a late commit, push or deletion runs, or a late listing

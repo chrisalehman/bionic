@@ -1,9 +1,6 @@
 #!/bin/bash
 # hooks/stop.sh — the turn's end, one process for Stop, SubagentStop and PreToolUse of TaskStop.
-# Stop runs lib/stop.sh's four verdicts and composes them by lib/fold.sh's one rule:
-#
-#     any block is a block · all reasons print · blocks before advisories
-#
+# Stop runs lib/stop.sh's four verdicts, composed by lib/fold.sh's one rule.
 # An agent's own stop is judged the same only in a session `stop_agent_armed` calls armed;
 # TaskStop by `stop_guard`. Any other tool passes before anything loads.
 #
@@ -95,12 +92,13 @@ case "$EVENT" in
   SubagentStop) stop_start_end; stop_agent_armed || exit 0 ;;
 esac
 
-stop_late_arm
+stop_late_arm "$EVENT"
 # One fold for the whole turn end.
 if bionic_need proof.sh proof_hold_begin && proof_hold_begin; then trap 'proof_hold_end; bionic_deadline_stop' EXIT; fi
 
 # Every stop is recorded before the guard, the re-entry included: it is the one that sees the
 # launches made in answer to a refusal. The recorder prints nothing and refuses nothing.
+BIONIC_DUTY=stop_fill_ledger
 stop_fill_ledger "$EVENT" 2>/dev/null
 
 # A re-entry passes; an agent's is recorded by the landing arm.

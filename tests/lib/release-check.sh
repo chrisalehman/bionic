@@ -21,7 +21,7 @@ set +x +v
 #      a release at or past NUMS_RULE_FROM.
 #   5. the tests' and the workshop's sizes: non-whitespace characters of the tracked `*.sh` files under tests/, and under
 #      tools/, in the tree at BIONIC_CHECK_HEAD, each against its ceiling raised by the net the newest open run's plan
-#      states for it when that plan's Step 3 is approved and the net is above 0 (`card.sh size-net`: its rows'
+#      states for it when that plan's Step 3 is approved and the net is above 0 (`plan_size_net`: its rows'
 #      `tests-adds:`, `tests-removes:`, `tools-adds:` and `tools-removes:`). A pass prints `test-size: <tests>/<ceiling> ·
 #      room <n> — against <whose>` and `tools-size: ` the same. No shell file outside tests/ and tools/ is exit 2, for
 #      check 7 has no code to count.
@@ -29,7 +29,7 @@ set +x +v
 #      `one-reader:` line.
 #   7. the two sizes: executable and comment characters, each against its ceiling (the room raises the executable one:
 #      the first number in the words of the latest `size-room` approval in the log of the newest open run under
-#      BIONIC_CHECK_PROJECT, read by `card.sh size-room`; none, or unreadable, is 0). A pass prints `size: executable
+#      BIONIC_CHECK_PROJECT, read by `plan_size_room`; none, or unreadable, is 0). A pass prints `size: executable
 #      <n>/<r>[+<room>] · room <n> · comment <n>/<r> · room <n>`; with a room, both lines end `; room <n> named by <who>`.
 #   8. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; a pass prints its
 #      `copies:` line.
@@ -375,7 +375,7 @@ tests_check() {
     4) echo "release-check: refused — test-size finds no comment lexer in the judge's payload/scripts/lib/line.sh or no count in its tests/lib/lint.sh"; return 2 ;;
     *) echo "release-check: refused — test-size cannot read the shell files at $head"; return 2 ;;
   esac
-  [ -z "$rel" ] || read -r gt gw <<< "$(size_card size-net)"
+  [ -z "$rel" ] || read -r gt gw <<< "$(size_card plan_size_net)"
   [[ $gt =~ ^-?[0-9]+$ ]] || gt=0; [[ $gw =~ ^-?[0-9]+$ ]] || gw=0
   kind_check test-size: 1 tests "$gt"; fold_rc $?
   kind_check tools-size: 5 tools "$gw"; fold_rc $?
@@ -523,19 +523,20 @@ if [ -n "$chg_version" ]; then
   ( set +u; entry_rule nums_check landing-numbers "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule figs_check figures-stated "$chg_version" "$changelog" ); fold_rc $?
 fi
-# size_card <verb> [<budget>] -> what `card.sh <verb>` prints for the newest open run under the project; 1 with none.
+# size_card <function> [<budget>] -> what lib/plan-read.sh <function> prints for the newest open run under the project;
+# 1 with none.
 size_card() {
-  local top r
+  local top r L="$HERE/../../payload/scripts/lib"
   top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
-  r="$(set +u; . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && open_runs "$top" 2>/dev/null | head -n 1)" \
-    && [ -n "$r" ] && (cd "$top" && bash "$HERE/../../payload/scripts/card.sh" "$1" "$r" ${2:+"$2"} 2>/dev/null)
+  r="$(set +u; . "$L/run.sh" >/dev/null 2>&1 && open_runs "$top" 2>/dev/null | head -n 1)" && [ -n "$r" ] \
+    && (set +u; cd "$top" && . "$L/run.sh" && . "$L/plan.sh" && . "$L/plan-read.sh" && "$1" "$r" ${2:+"$2"}) 2>/dev/null
 }
-rule_of() { set -- $(size_card budget-rule "$1"); case "${2:-}" in ''|*[!0-9]*) echo 0 ;; *) echo "$2" ;; esac; }
+rule_of() { set -- $(size_card budget_rule "$1"); case "${2:-}" in ''|*[!0-9]*) echo 0 ;; *) echo "$2" ;; esac; }
 room_say() { if [ "$2" -le "$1" ]; then echo "room $(( $1 - $2 ))"; else echo "over $(( $2 - $1 ))"; fi; }
-# size_room -> `<n> <who>` of the newest open run's size-room approval, through the card's one reader; `0` when none.
+# size_room -> `<n> <who>` of the newest open run's size-room approval, through its one reader; `0` when none.
 size_room() {
   local r
-  r="$(size_card size-room)" || r=0
+  r="$(size_card plan_size_room)" || r=0
   case "${r%% *}" in ''|*[!0-9]*) r=0 ;; esac
   printf '%s\n' "$r"
 }

@@ -130,10 +130,9 @@ expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run bar
   "$(BIONIC_HELD="$RT_HELD" bash -c '. "$1" && _proof_held_dir && printf %s "$_PROOF_HELD_DIR"' _ "$REPO/payload/scripts/lib/proof.sh")|$(: > "$W/held.log"; cd "$W" && env BIONIC_HELD="$RT_HELD" "${RT_WATCH[@]}" bash tests/h.test.sh >/dev/null 2>&1; cat "$W/held.log")"
 expect_eq "H1 the door: started held under the watch, the runner runs h green, and h sees no BIONIC_HELD and no BIONIC_WATCH_ name" "0|held=unset watch=" "$(rt_held)"
 expect_eq "H2 --serial: the same" "0|held=unset watch=" "$(rt_held --serial)"
-section "§FOLLOW: a whole run asks the gate per file, kind follow when started as the follower, else work, and asks nothing for itself"
-# The follower's run asks as kind follow, served with work by asked time and after any landing, and gives way between
-# files, so a merge's check never waits on it; a whole run never takes the gate alone. fails-when: the whole run files a request of its own (a tests/run.sh key) and its files ride it;
-# BIONIC_TEST_FOLLOW unread or not handed to the workers, so the follower's files ask as work.
+section "§FOLLOW: under the follower's one admission the runner's files ask for nothing; started otherwise each asks as work"
+# The follower (lib/follow.sh) asks once as kind whole and starts the runner under that admission. fails-when: the runner
+# or a file of it files a request of its own beside the run's, so it waits on its own run (FW1).
 rt_top() { ls "$TMPROOT/gate/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }
 rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sorted
   local f
@@ -144,10 +143,11 @@ rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sort
 }
 rt_each() { (cd "$W/tests" && ls ./*.test.sh) | sed "s#^\./#$1 #" | LC_ALL=C sort | paste -sd',' -; }
 rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
-RT_TOP="$(rt_top)"
-OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_TEST_FOLLOW=1 bash tests/run.sh 2>&1)"; RC=$?
-expect_eq "FW1 AC-2.4 started as the follower, the whole run asks once per file as kind follow and files nothing for itself (gating line|asks)" \
-  "1|$(rt_each follow)" "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_asks "$RT_TOP")"
+RT_TOP="$(rt_top)"; RT_N="$(rt_runs)"
+OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a whole follow 2>/dev/null
+  BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh 2>&1; gate_end "$GATE_ASK_ID" 0')"
+expect_eq "FW1 AC-33.5 a whole run under one whole admission runs its files and the store holds that one request (gating line|x's runs|asks)" \
+  "1|$((RT_N + 1))|whole follow" "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_runs)|$(rt_asks "$RT_TOP")"
 RT_TOP="$(rt_top)"; rt_whole
 expect_eq "FW2 …started otherwise, each file asks as work (asks)" "$(rt_each work)" "$(rt_asks "$RT_TOP")"
 
@@ -209,7 +209,7 @@ expect_eq "S5 proved by a whole run at the head while build row T1 is open: x ru
 rt_log 'drop|row=T1|why=not owed' 3; rt_run
 expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how, and x never ran" "1|1|$((RT_N + 1))" "$RC|$(printf '%s\n' "$OUT" | grep -c 'settled (proved, no build row open)')|$(rt_runs)"
 expect_contains "S7 AC-17.1 …and the refusal names the follower's whole run as owed, with when the plan's setting has it run" \
-  "the follower's whole run (session-poker.sh regression-run prints its state; adaptive batching:" "$OUT"
+  "the follower's whole run (session-poker.sh regression-run prints its state; the whole suite runs alone on a quiet machine:" "$OUT"
 expect_eq "S2 …a run under a landing's or a whole run's admission is owed and runs (exit 0); one under a suite's own admission is refused" "0 0 1 " "$(rt_adm landing; rt_adm whole; rt_adm work)"
 expect_eq "S3 …a run in a row's own tree runs (exit 0)" "0|ran" "$(cd "$TMPROOT/wt" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; printf '%s|%s' "$?" "$(cat ran.log)")"
 
@@ -238,23 +238,34 @@ RT_MK2="$(rt_mark critic-T28)"
 expect_eq "M5 …and the next put sweeps it from the store, leaving the fresh one" "gone|kept" \
   "$([ -e "$TMPROOT/gate/marks/$RT_MK" ] && echo kept || echo gone)|$([ -e "$TMPROOT/gate/marks/$RT_MK2" ] && echo kept || echo gone)"
 
-section "§SCHEDULE: one clause says when the whole suite runs, and the merge's line, the first-step card, the follower's report, the situation report's sheet and the door's refusal each print it at yes, no and end"
-# fails-when: a surface words the schedule of its own, so one setting reads two ways.
+section "§SCHEDULE: one clause says when the whole suite runs, and the merge's line, the first step's facts, the follower's report, the situation report's sheet and the door's refusal each print it at yes, no and end"
+# fails-when: a surface words the schedule, the command or a missing setting of its own, so one setting reads two ways.
 rt_set() { awk -v v="$1" '/^regression:/ { next } NR == 1 { print; print "regression: " v; next } { print }' "$P" > "$P.t" && mv "$P.t" "$P" && seal_fixture "$P" "$RT_L"; }
 rt_lib() { (cd "$W" && BIONIC_LIB="$W/payload/scripts/lib" bash -c '. "$BIONIC_LIB/loader.sh"; . "$BIONIC_LIB/$1"; shift; "$@"' _ "$@"); }
 rt_says() {
   rt_set "$1"
-  printf '%s|%s|%s|%s|%s|%s' "$(rt_lib run.sh plan_regression_clause "$1")" \
+  printf '%s|%s|%s|%s|%s|%s' "$(rt_lib run.sh plan_regression_clause "$1" "$W")" \
     "$(rt_lib line.sh line_quick_words "$P" | sed 's/^on the quick checks alone: //')" \
-    "$(bash "$REPO/payload/scripts/card.sh" regression wave "$P" | sed 's/^regression [a-z]*: //; s/  (.*//')" \
+    "$(bash "$REPO/payload/scripts/reader.sh" "$P" facts step0 | sed -n 's/^whole run: //p')" \
     "$(rt_poke sitrep "$P"; printf '%s\n' "$OUT" | sed -n 's/^tests.versions: .*(regression:, Step 0): \(.*\) · unit: .*/\1/p')" \
     "$(rt_run; printf '%s\n' "$OUT" | sed -n 's/^.*prints its state; \(.*\)), any run in a row.*/\1/p')" \
     "$(rt_lib follow.sh follow_said "$P" "$W" | sed -n 's/^.* no follower: \(.*\) (regression: no, Step 0)$/\1/p')"
 }
-SC_Y="adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait"; SC_N="no whole suite runs"; SC_E="the whole suite runs once the last build task has merged"
-expect_eq "SC1 AC-20.4 at yes, no and end the function's clause, the merge's line, the card, the sheet and the door's refusal say the same words, and the follower's report says them at no" \
+SC_Y="the whole suite runs alone on a quiet machine: at 7 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start"; SC_N="no whole suite runs"; SC_E="the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open"
+expect_eq "SC1 AC-20.4 AC-33.6 at a number, no and end the function's clause, the merge's line, the facts, the sheet and the door's refusal say the same words, and the follower's report says them at no" \
   "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
-  "$(rt_says yes);$(rt_says no);$(rt_says end)"
+  "$(rt_says 7);$(rt_says no);$(rt_says end)"
+printf 'regression-command: bash ci/check.sh\n' > "$W/.bionic/config.yaml"
+SC_C='the regression-command `bash ci/check.sh`'
+SC_Y="$SC_C runs alone on a quiet machine: at 7 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start"; SC_N="no ${SC_C#the } runs"; SC_E="$SC_C runs alone on a quiet machine once the last build task has merged and no agent is open"
+expect_eq "SC2 AC-21.1 with the project's own command set, the same surfaces name that command at a number, no and end, never the whole suite" \
+  "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
+  "$(rt_says 7);$(rt_says no);$(rt_says end)"
+rm -f "$W/.bionic/config.yaml"
+rt_facts() { awk '/^regression:/ { next } { print }' "$P" > "$P.t" && mv "$P.t" "$P" && seal_fixture "$P" "$RT_L"; [ -z "$1" ] || rt_set "$1"
+  bash "$REPO/payload/scripts/reader.sh" "$P" facts step0 | /usr/bin/grep '^regression: '; bash "$REPO/payload/scripts/reader.sh" "$P" facts step3 | /usr/bin/grep '^regression: '; }
+expect_eq "SC3 AC-19.2 the plan's facts at the first step and the plan's: a plan with no line reads ten, not declared; one stating end reads end" \
+  "regression: 10 · not declared|regression: 10 · not declared|regression: end · from the plan|regression: end" "$(rt_facts '' | paste -sd'|' -)|$(rt_facts end | paste -sd'|' -)"
 
 section "§HOST: a test file finds no gh, no host token and no network transport for git; its own stand-in wins; local clones and pushes work"
 # REACHED marks a call that would leave the machine: a door that lets one through fails the row.

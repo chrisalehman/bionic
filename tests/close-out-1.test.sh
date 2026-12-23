@@ -463,17 +463,15 @@ PBW="$(co_fixture branch-agree-wb)"; /usr/bin/grep -v '^working-branch:' "$PBW/$
 run_close "$PBW" check; BA_REF="$(printf '%s\n' "$CO_OUT" | /usr/bin/grep 'close-out refused')"
 expect_contains "BH2 a page whose header names no working-branch: refused, naming working-branch:" "working-branch:" "$BA_REF"
 expect_absent "BH2b …and no state section" "SDLC State" "$BA_REF"
-ba_card() {  # <project> -> the integration branch card.sh step0 prints for the plan, a ## Goal added first
-  awk '/^## (SDLC State|Tasks)/ && !g { print "## Goal"; print ""; print "A fixture goal."; print ""; g = 1 } { print }' "$1/$PLAN_REL" \
-    > "$1/$PLAN_REL.g" && mv "$1/$PLAN_REL.g" "$1/$PLAN_REL"
-  bash "$REPO_ROOT/payload/scripts/card.sh" step0 "$1/$PLAN_REL" 2>/dev/null | sed -n 's/^    integration  *\([^ ]*\) .*/\1/p'
+ba_card() {  # <project> -> the integration branch the Step 0 facts print for the plan
+  bash "$REPO_ROOT/payload/scripts/reader.sh" "$1/$PLAN_REL" facts step0 2>/dev/null | sed -n 's/^integration-branch: \([^ ]*\) .*/\1/p'
 }
 
 PBF="$(co_fixture branch-agree-fm)"   # a page at 15 names its branch in its header alone
 ba_doors "$PBF"
 expect_eq "BA2b check and closed-form both name the header's branch (check prints its merge verdict only past its refusal)" \
   "main|main" "$BA_CHECK|$BA_CLOSED"
-expect_eq "BA4 the card reads the header's branch too" "main" "$(ba_card "$PBF")"
+expect_eq "BA4 the Step 0 facts read the header's branch too" "main" "$(ba_card "$PBF")"
 BAT="$SANDBOX/ba-tree"; mkdir -p "$BAT/payload"; cp -R "$BIONIC_HOOKS_DIR" "$BAT/hooks"; cp -R "$REPO_ROOT/payload/scripts" "$BAT/payload/scripts"
 printf '%s\n' 'v="$(plan_frontmatter_get "$p" integration-branch)"' > "$BAT/hooks/planted.sh"
 expect_eq "BA5 the grep finds the planted reader and lib/plan.sh's, nothing else" "hooks/planted.sh:1 payload/scripts/lib/plan.sh:2" \
@@ -715,9 +713,9 @@ expect_eq "IS-5 with the host failing the run still delivers, the close naming 7
   "0|n=9|yes|" "$CO_RC|$(co_step_answer "$PIF" | sed -n 1p)|$(contains "$(is_line 'issue 7: ')" 'issue 7: still open — HTTP 502: the host is down')|$(co_hold_state "$PIF" | /usr/bin/grep -x open)"
 
 IS_CARD="$SANDBOX/is-card.requirements.md"
-is_card() { bash "$REPO_ROOT/payload/scripts/card.sh" issues "$IS_CARD" 2>&1; echo "rc=$?"; }  # -> card.sh issues' lines, then rc=
+is_card() { bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_read_issues "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$IS_CARD" 2>&1; echo "rc=$?"; }
 is_requirements > "$IS_CARD"
-expect_eq "IS-6 card.sh issues reads each requirement's field with its criteria, and no number from provenance" \
+expect_eq "IS-6 plan_read_issues reads each requirement's field with its criteria, and no number from provenance" \
   "REQ-1	7	AC-1.1|REQ-2	9	AC-2.1|REQ-3	10	AC-3.1|rc=0" "$(is_card | paste -sd'|' -)"
 awk '{ if ($0 == "issues: 9") print "issues: 9, 12"; else print }' "$IS_CARD" > "$IS_CARD.n" && mv "$IS_CARD.n" "$IS_CARD"
 expect_eq "IS-7 …two issues on the line are both read" "REQ-2	9 12	AC-2.1" "$(is_card | /usr/bin/grep '^REQ-2')"
@@ -730,7 +728,7 @@ for IS_BAD in after-criterion before-provenance no-number; do
     k == "no-number" && $0 == "issues: 7" { print "issues: #7"; next }
     { print }' > "$IS_CARD"
   expect_regex "IS-8-$IS_BAD an issues: line out of its place, or holding no number, is refused by name" \
-    'card\.sh: issues refused — REQ-[13]: .*issues:.*rc=2$' "$(is_card | paste -sd' ' -)"
+    '^issues refused — REQ-[13]: .*issues:.*rc=2$' "$(is_card | paste -sd' ' -)"
 done
 
 section "ARCHIVE-AGAIN — AC-31.2: the close run again finishes the archive a delivered run left unfinished"
@@ -815,6 +813,30 @@ expect_eq "RO1: the close's refusal names the row, its writer and the clause" "y
   "$(contains "$RO_C" "rows out: T4 (w-T4 on roster abcdef01)")|$(contains "$RO_C" "$RO_STOP")"
 expect_eq "RO2: …and the tick's account opens with the row and the same clause" "yes|yes" \
   "$(printf '%s\n' "$RO_T" | /usr/bin/grep -q '^rows out: T4 ' && echo yes || echo no)|$(contains "$RO_T" "$RO_STOP")"
+
+section "ROWS-LANDED — AC-3.1: a landed row's writer, still open on the roster, does not hold the close; a row not landed still does"
+# The real patrol_rows_out runs over a fixture plan and its log, with the roster the close reads; nothing in it is stubbed.
+# fails-when: the roster is asked about a landed (or dropped) row, so its idle writer is named in `rows out:`; or the question
+# is dropped for every row, so a writer of a row not landed is no longer named.
+RL="$(co_fixture rows-landed)"; advance_to "$RL" 8
+awk '{ print } index($0, "| T2 | 4 | build |") == 1 { print "| T3 | 9 | close | the close | — | 10 | AC-1 | .bionic/docs/record/wave-01-fixture/continuation.md | record/wave-01-fixture/continuation.md |" }' \
+  "$RL/$PLAN_REL" > "$RL/$PLAN_REL.c" && mv "$RL/$PLAN_REL.c" "$RL/$PLAN_REL" && seal_fixture "$RL/$PLAN_REL" "$RL/$LOG_REL"
+RL_PLAN="$RL/$PLAN_REL"
+RL_RF="$RL/.bionic/tmp/roster-rows-landed.state"; roster_header > "$RL_RF"
+for RL_ROW in T1 T3; do
+  roster_row_fixture session=rows-landed name="w-$RL_ROW" row="$RL_ROW" agent_id="a-$RL_ROW-1111111111111111" plan="$RL_PLAN" >> "$RL_RF"
+done
+rl_out() {  # <plan> -> patrol_rows_out's answer, in the project, as the session that holds the roster
+  ( in_fixture "$RL" || exit 9
+    HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO_ROOT/payload" BIONIC_CLAUDE_HOME="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID=rows-landed \
+      bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" && patrol_rows_out "$2"' _ "$REPO_ROOT/payload/scripts" "$1" ) 2>&1
+}
+RL_STATES="$(bash -c '. "$1/lib/loader.sh" && bionic_need units.sh units_rows && units_rows "$2"' _ "$REPO_ROOT/payload/scripts" "$RL_PLAN" 2>/dev/null \
+  | awk -F'\t' '$1 == "T1" || $1 == "T3" { print $1 "=" $10 }' | paste -sd' ' -)"
+expect_eq "RL0: precondition: T1 is landed and the close row is not" "T1=landed T3=pending" "$RL_STATES"
+RL_HELD="$(rl_out "$RL_PLAN")"
+expect_eq "RL1: the writer of the row not landed holds the close, named with its row" "T3|w-T3|rows-landed" "$(printf '%s\n' "$RL_HELD" | awk -F'\t' '$1 == "T3" { print $1 "|" $2 "|" $3 }')"
+expect_eq "RL2: …and the idle writer of the landed row is not named" "1" "$(printf '%s\n' "$RL_HELD" | grep -c .)"
 
 section "WORLD — the close-out project is built once a run, and each copy reads as a build from nothing"
 # fails-when: a suite's project is built from nothing under the run's store, or its copy keeps the build's paths in its worktree, its archive root or its run's copy of the log.

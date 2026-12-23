@@ -15,8 +15,8 @@ section "§HAND-HOLDS — wave-35 T12 (REQ-8 AC-8.1, D17): the hand-hold count i
 HH_C="$(printf 'd%.0s' $(seq 40))"
 # The window opens at the plan's approval (2026-09-14), before every line, so the default window counts what a window
 # opening before every line counts. acts= is the seven lines the hands question answers: the hand landing, the
-# stop-run, two amends, the adopt, the hold and the extend.
-HH_ALL="hand-holds: total=9 · acts=7 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=2 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
+# stop-run, two amends of an old log, the adopt, the hold and the extend; the amends are in acts= and in no total.
+HH_ALL="hand-holds: total=7 · acts=7 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
 HH_WANT="$HH_ALL"
 # hh_plant <project> -> one use of every verb, and prose that counts nothing
 hh_plant() {
@@ -82,7 +82,7 @@ awk '/^## Tasks/ { print "- T1: landed by-hand (kind=hand) after waived: evidenc
 seal_fixture "$PHP/$PLAN_REL" "$PHP/$LOG_REL"
 HH_PROSE="$(hh_report "$PHP" --hand-holds)"
 expect_eq "HH-4 a run whose only by-hand, stop-run, decline, lift, waiver and approval are prose counts zero in every kind" \
-  "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
+  "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(printf '%s\n' "$HH_PROSE" | grep '^hand-holds: ')"
 run_close "$PH" check
 expect_eq "HH-5 check prints the hand-holds line on the card" "$HH_WANT" "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"
@@ -108,7 +108,6 @@ expect_contains "HH-13 AC-2.3 one ev=stop-run reads stop-runs=1 · by-hand=0, co
 # runs the real one, so the children a verb starts show.
 SC_DIR="$(mktemp -d "${TMPDIR:-/tmp}/close-out-sc.XXXXXX")"
 mkdir -p "$SC_DIR/scripts"; ln -s "$REPO_ROOT/payload/scripts/lib" "$SC_DIR/scripts/lib"
-ln -s "$REPO_ROOT/payload/scripts/card.sh" "$SC_DIR/scripts/card.sh"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/calls"\nexec bash "%s/payload/hooks/session-poker.sh" "$@"\n' "$SC_DIR" "$REPO_ROOT" > "$SC_DIR/poker.sh"
 sed "s|^co_poker() .*|co_poker() { printf '%s' \"$SC_DIR/poker.sh\"; }|" "$SCRIPT" > "$SC_DIR/scripts/close-out.sh"
 expect_eq "SC-0 precondition: the doctored copy differs from the script in exactly the poker's line" "1" \
@@ -194,10 +193,10 @@ run_close "$PFN" run
 expect_eq "FL8 AC-7.10 close-out.sh run delivers on the project's own runner's log (rc 0), the plan closed" "0|1" \
   "$CO_RC|$(run_open_rc "$PFN/$PLAN_REL")"
 
-section "§NO-CARRY — the close carries no debt line, and the next run's Step 1 card says once how many an older continuation held"
+section "§NO-CARRY — the close carries no debt line, and the next run's Step 1 facts say once how many an older continuation held"
 # A run's log and its predecessor's continuation written before the list was deleted hold `debt` events and `debt:`
-# lines; the close reads none of them, and the card counts them dropped on one line.
-# fails-when: the close still carries a debt line or prints the debt count; the card refuses a debt: line, counts it as
+# lines; the close reads none of them, and the facts count them dropped on one line.
+# fails-when: the close still carries a debt line or prints the debt count; the facts refuse a debt: line, count it as
 # inherited, or says nothing of it.
 NC_OLD='run/v1|ev=debt|concept=tree_count|kind=duplicate|sites=lib/a.sh:1|raised-by=record/wave-01-fixture/critic-structure.md|touches=4|at=2026-10-04T12:00:00Z'
 NC_D1="debt: tree_count duplicate \"lib/a.sh:1, lib/b.sh:2\" touches=2 raised-by=record/$CARRY_PREV/critic-structure.md from=$CARRY_PREV"
@@ -234,20 +233,21 @@ printf '%s\n' '---' 'sdlc-step: 1' 'working-branch: wave/02-next' 'integration-b
   '### REQ-1 — the one requirement' '' 'The next run starts.' '' \
   'provenance: user 2026-10-13 "start it"' \
   '- AC-1.1 the criterion. Fails when: it does not hold.' > "$NC_REQ"
-NC_CARD="$(bash "$REPO_ROOT/payload/scripts/card.sh" step1 "$NC_REQ" 2>"$SANDBOX/nc-card.err" 0<&-)"; NC_CRC=$?
-expect_eq "NC-3 the next run's Step 1 card over a continuation of three debt: lines renders (exit 0, nothing refused), the one of no shape included" "0|" \
+NC_PLAN="$PNC/.bionic/docs/plans/epic-fx/wave-02-next.plan.md"; printf '%s\n' '---' 'sdlc-step: 1' '---' > "$NC_PLAN"
+nc_facts() { bash "$REPO_ROOT/payload/scripts/reader.sh" "$NC_PLAN" facts step1 2>"$SANDBOX/nc-card.err" 0<&-; }
+NC_CARD="$(nc_facts)"; NC_CRC=$?
+expect_eq "NC-3 the next run's Step 1 facts over a continuation of three debt: lines are read (exit 0, nothing refused), the one of no shape included" "0|" \
   "$NC_CRC|$(cat "$SANDBOX/nc-card.err")"
-expect_eq "NC-4 …says once that the three were dropped, and counts none of them inherited" \
-  "1|1|0 inherited" \
-  "$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c 'debt: line' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c '3 debt: lines of an older release dropped' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -o '[0-9]* inherited')"
-expect_absent "NC-4b …and prints none of the lines themselves" "tree_count" "$NC_CARD"
+expect_eq "NC-4 …say once that the three were dropped, and count none of them inherited" "1|1|inherited: 0" \
+  "$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c 'debt lines' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c '^debt lines dropped: 3$' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep '^inherited: ')"
+expect_absent "NC-4b …and print none of the lines themselves" "tree_count" "$NC_CARD"
 printf '%s\n' "# continuation — $CARRY_W" "" "## Deferrals" "" "none" "" "## Resume instruction" "" "nothing" > "$PNC/$CONT_REL"
-NC_CARD="$(bash "$REPO_ROOT/payload/scripts/card.sh" step1 "$NC_REQ" 2>/dev/null 0<&-)"
-expect_eq "NC-5 control: a continuation with no debt: line draws the Inherited line and no word of debt" "1|0" \
-  "$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c '0 inherited' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c 'debt: line' || true)"
+NC_CARD="$(nc_facts)"
+expect_eq "NC-5 control: a continuation with no debt: line gives the inherited count and no word of debt" "inherited: 0|0" \
+  "$(printf '%s\n' "$NC_CARD" | /usr/bin/grep '^inherited: ')|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c 'debt lines' || true)"
 
 section "SHAPELESS — a disposal of no shape makes the close refuse, naming it"
-# fails-when: the close throws away the words of the card's refusal.
+# fails-when: the close throws away the words of the reader's refusal.
 PSL="$(co_fixture shapeless1)"; advance_to "$PSL" 8
 printf '\n## Inherited deferrals\n\nadopted: x#1 as req-3\n' >> "$PSL/.bionic/docs/plans/epic-fx/wave-01-fixture.requirements.md"
 run_close "$PSL" run

@@ -1,5 +1,5 @@
-# The world and the helpers both parts of the release approval card's suite share (hooks/session-poker.sh `release-approval` and `release`,
-# payload/scripts/card.sh `early`). Sourced by release-approval-2.test.sh and -3 after resolve-roots.sh and assert.sh; not a suite.
+# The world and the helpers both parts of the release approval's suite share (hooks/session-poker.sh `release-approval` and `release`,
+# payload/scripts/lib/release-early.sh). Sourced by release-approval-2.test.sh and -3 after resolve-roots.sh and assert.sh; not a suite.
 #
 # FIXTURE FIDELITY: a real repository on `wave/01-fixture`, base B, a code commit C, then the release text's commit R touching CHANGELOG.md alone;
 # a double wave plan the real gate admits at Steps 6 to 8, every proof an event in the shape `proof_event` appends, five reading records, one
@@ -7,13 +7,12 @@
 
 # A helper is found beside this file; one that does not load stops the suite before the world is built.
 RA_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-for RA_HELPER in lib/bound-marker lib/roster-row lib/swept-marker lib/live-answer; do
+for RA_HELPER in lib/bound-marker lib/roster-row lib/swept-marker lib/live-answer lib/fixed-reading; do
   [ -r "$RA_HERE/$RA_HELPER.sh" ] && . "$RA_HERE/$RA_HELPER.sh" \
     || { echo "release-approval.prelude.sh: cannot load $RA_HERE/$RA_HELPER.sh" >&2; exit 1; }
 done
 
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
-CARD="${BIONIC_CARD_UNDER_TEST:-${BIONIC_HOOKS_DIR}/../payload/scripts/card.sh}"
 FC_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
 S46_LIB="${FC_LIB}/proof.sh"
 [ -r "$RA_HERE/session-poker.prelude.sh" ] && . "$RA_HERE/session-poker.prelude.sh" \
@@ -37,6 +36,11 @@ fc_record() {  # <name> <question> <scope> [<finding line>] -> a reading record 
   { printf 'question: %s\nresult: pass\nscope: %s\nreviewed: %s..%s\n' "$2" "$3" "${FC_B:0:10}" "${FC_C:0:10}"
     if [ -n "${4:-}" ]; then printf 'findings: 1\n%s\n' "$4"; else printf 'findings: 0\n'; fi
     printf '\nwhat the reader found\n'; } > "$FC_REC/$1.md"
+}
+fc_spent() {  # <question> -> its passes spent, so a later failing reading is the person's: a failed reading, three diagnoses
+  local i; fr_record "${FC_B:0:10}" "${FC_C:0:10}" "$1" fail piece > "$FC_REC/spent-$1.md"
+  fr_proof "$FC_C" "record/wave-x/spent-$1.md" "$1" fail piece 2026-10-12T11:00:00Z
+  for i in 1 2 3; do fr_diagnosis "$1-$i" "$1" 1791802860 2026-10-12T11:01:00Z; done
 }
 FC_S3='finding: 1 S3 off lib/x.sh:1 a message could be clearer'
 fc_record evidence evidence piece
@@ -112,8 +116,16 @@ fc_appr() { /usr/bin/grep -h -e "^approved: $1 " -e "^run/v1|ev=approval|key=$1|
 fc_owed() { bash -c '. "$1/owed.sh"; OWED_ROOT="$2" OWED_SID="$3" owed_list' _ "$FC_LIB" "$RFC" "$SID" 2>/dev/null | cut -f1; }
 fc_flat() { tr '\n' ' ' | tr -s ' ' | sed 's/ $//'; }
 fc_has() { case "$1" in *"$2"*) echo yes ;; esac; }  # <haystack> <needle> -> yes when it holds it
-fc_under() {  # <section> -> the page's lines under that section head, to the next blank line
-  printf '%s\n' "$FC_OUT" | awk -v h="$1" 'f && $0 == "" { exit } f { print } $0 == h || index($0, h " — ") == 1 { f = 1 }'
+fc_facts() {  # <kind> -> each fact the print holds of that kind, one a line, without its `<kind>: `
+  printf '%s\n' "$FC_OUT" | awk -v k="$1: " 'index($0, k) == 1 { print substr($0, length(k) + 1) }'
+}
+fc_under() {  # <Tests|Reviews|Findings> -> the facts of the kinds that answer for it, one a line
+  case "$1" in
+    Tests) set -- acceptance regression run before standing-red measure overrun slow-suite ;;
+    Reviews) set -- review ;;
+    Findings) set -- finding finding-carried finding-fixed finding-unlogged finding-unstated ;;
+  esac
+  for k; do fc_facts "$k"; done
 }
 
 fc_published() {  # <row> <commit> -> a landing's events: its suites ready, its green verdict at the commit, published
@@ -122,8 +134,6 @@ fc_published() {  # <row> <commit> -> a landing's events: its suites ready, its 
   printf 'run/v1|ev=published|row=%s|commit=%s|kind=land|by=w-%s|why=landed|at=2026-10-12T14:00:00Z\n' "$1" "$2" "$1"
 }
 
-# What the card counts it lists in the record its draw writes, one section a kind (`card.sh release-kinds`).
-FC_FACTS="$FC_REC/release-facts.md"
 gc() { /usr/bin/grep -c "$@"; }
 fc_nrel() { fc_appr release | gc .; }  # -> how many release approvals stand
 fc_release() { poke "$RFC" release 1.0.0; }
@@ -136,61 +146,49 @@ fc_changelog() { s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture releas
 fc_ap() { poke "$RFC" approve "$@"; }
 fc_inplace() { "${@:2}" "$1" > "$1.new" && mv "$1.new" "$1"; }  # <file> <command>...: the file run through the command
 fc_after_t2() { fc_inplace "$1" awk -v r="$2" '{ print } /^\| T2 \|/ { print r }'; }  # <page> <row>: the row added after T2
-fc_entries() { awk -v k="$1" '/^## / { f = ($2 == k); next } f && /^- / { print substr($0, 3) }' "$2" 2>/dev/null; }  # <kind> <record>
-fc_facts() { fc_entries "$1" "$FC_FACTS"; }  # <kind> -> the entries the card's record lists under that kind, one a line
-# The orchestrator's calls: fc_calls <sort> -> the entries calls.md lists under that sort; fc_call_lines -> their
-# section on the card, its line folded.
-fc_calls() { fc_entries "$1" "$FC_REC/calls.md"; }
+# The orchestrator's calls: fc_calls <sort> -> the calls of that sort the print holds, one a line, without the sort.
+fc_calls() { fc_facts call | awk -v s="$1 · " 'index($0, s) == 1 { print substr($0, length(s) + 1) }'; }
 fc_deferred() { for f; do printf 'run/v1|ev=finding|ref=%s|severity=S3|reach=on|to=deferred|title=t|at=2026-10-12T12:10:00Z\n' "$f"; done; }  # <ref>... -> the log line of a deferred S3 finding for each
-fc_out() { printf '%s\n' "$FC_OUT" | "$@"; }  # <command> [<arg>...] -> the card through it
-fc_call_lines() { fc_out awk 'f && $0 == "" { exit } index($0, "Orchestrator'"'"'s calls — ") == 1 { f = 1 } f'; }
-fc_count() { fc_out gc -x -- "$1 — record/wave-x/release-facts.md"; }  # <n noun> -> 1 when the card prints that count line
-# fc_carried -> the card's carried findings, one a line, as drawn under Findings' "Carried as known limits"
-fc_carried() { fc_under Findings | awk 'f && !/^  / { exit } f { print } $0 == "Carried as known limits" { f = 1 }'; }
-# The card's decisions, first on it: from the line under the opening line to the first blank line.
-fc_decisions() { fc_out awk 'NR > 2 && $0 == "" { exit } NR > 2 { print }'; }
-# fc_decision <words> -> the one decision whose lines, joined, hold <words>: its heading and the lines under it
-fc_decision() {
-  fc_decisions | awk -v w="$1" '
-    function done() { if (b != "" && index(f, w)) printf "%s", b; b = ""; f = "" }
-    /^[0-9]+\. |^- Asked of you: / { done() }
-    { b = b $0 "\n"; t = $0; sub(/^ +/, "", t); f = f " " t }
-    END { done() }'
-}
+fc_out() { printf '%s\n' "$FC_OUT" | "$@"; }  # <command> [<arg>...] -> the print through it
+fc_carried() { fc_facts finding-carried; }  # -> the carried findings, one a line
+fc_decisions() { fc_facts decision; fc_facts aside; }  # -> the decisions, then the asks in the person's own words
+fc_decision() { fc_decisions | awk -v w="$1" 'index($0, w) { print; exit }'; }  # <words> -> the one decision holding them
 # fc_ask <key> <its text> -> the ask opened in the run's log, as a landing over its budget opens one
 fc_on_log() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" "${@:4}"' _ "$FC_LIB" "$RFC" "$PFC" "$@" ) 2>/dev/null; }  # <owed.sh function> [<arg>...] over the run's log
 fc_relask() { BIONIC_NOW_EPOCH=1767261600 fc_on_log owed_open --answers approved approve:release "approve: release" r >/dev/null; }
 fc_ask() { fc_on_log owed_open "$1" "budget: ${1#budget:}" "$2" >/dev/null; }
-# fc_answers <decision> -> its answer lines, `- <answer>: <what it does>` on the card, each joined with the lines it
-# wraps onto and read without its dash
-fc_answers() { printf '%s\n' "$1" | awk '/^   - / { if (a != "") print a; a = substr($0, 6); next } /^     / && a != "" { t = $0; sub(/^ +/, "", t); a = a " " t } END { if (a != "") print a }'; }
+# fc_answers <decision> -> its answers, `<answer>: <what it does>`, one a line: a numbered decision's after its key,
+# an ask's after its text
+fc_answers() { printf '%s\n' "$1" | awk -F' · ' '{ for (i = ($1 ~ /^[0-9]+\. / ? 3 : 2); i <= NF; i++) print $i }'; }
 fc_show() { printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8; }
 fc_reset() { git -C "$RFC" reset -q --hard "$FC_R"; }
 fc_unpage() { rm -f "$FC_REC"/release-approval-*.md "$@"; }
 fc_in() { ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$@" ); }
+fc_early() { fc_in -c '. "$1/loader.sh" && . "$1/release-early.sh" && release_early "$2"' _ "$FC_LIB" "$PFC"; }  # -> release_early over PFC, as this session
 fc_tests() { fc_under Tests | fc_flat; }
 FC_READER="$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh"
 fc_lib() { bash -c '. "$1/roots.sh"; . "$1/proof.sh"; '"$1" _ "$FC_LIB" "$PFC" "$RFC" "${@:2}" 2>/dev/null; }  # <script> [<arg>...] -> its output with lib/proof.sh loaded: $2 the plan, $3 the repo, $4... the args
 fc_copy() { mkdir -p "$1/payload" && cp -R "$BIONIC_HOOKS_DIR" "$1/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$1/payload/scripts"; }  # <dir> -> a copy of the code under test there, to plant a defect in
 fc_aw() { fc_record adversarial-whole adversarial whole "$@"; }
 cv_mark() { fc_under Reviews | awk -v q="$1 — " 'index($0, q) { print $1; exit }'; }
-fc_sdec() { fc_under Findings | awk 'f && /^[^ ]/ { exit } f { print } /^Awaiting your decision/ { f = 1 }' | fc_flat; }  # -> the decisions under Findings, flat
+fc_sdec() { fc_facts finding | fc_flat; }  # -> the findings awaiting the person's decision, flat
 fc_t6_row() {  # <page> -> the page with T6's Tasks row after T2's, dispatched
   fc_after_t2 "$1" '| T6 | 4 | build | fix the x message · born: review | — | 30 | REQ-1 | lib/x.sh | — |'
   printf 'run/v1|ev=dispatch|row=T6|name=implementor|at=\n' >> "$FC_EV"
 }
 # A fix landed past the head, off the head's line until a section moves the head to it.
 FC_F6="$(s57_commit "$RFC" lib/x.sh 'T6: the fix that greens a')"; fc_reset
-# The covered world's card is drawn once, acting, before any section: every section whose control is that world reads
-# its output, its exit and the records it wrote from here, so no section draws the same card again to read one more line.
-setup_section "the covered world's card, drawn once"
+# The covered world's page is printed once, acting, before any section: every section whose control is that world reads
+# its output, its exit and the records it wrote from here, so no section prints the same page again to read one more line.
+setup_section "the covered world's page, printed once"
 FC_GOOD_REC="$TMPROOT/fc-good"; mkdir -p "$FC_GOOD_REC"
 fc_plan "$FC_GOOD"; fc_page; FC_GOOD_RC="$FC_RC"; FC_GOOD_OUT="$FC_OUT"
-for f in release-facts.md calls.md hand-acts.md; do [ ! -f "$FC_REC/$f" ] || cp "$FC_REC/$f" "$FC_GOOD_REC/"; done
-fc_good() {  # -> FC_RC, FC_OUT and the card's records as that one draw left them
-  local f; FC_RC="$FC_GOOD_RC"; FC_OUT="$FC_GOOD_OUT"
-  for f in release-facts.md calls.md hand-acts.md; do rm -f "$FC_REC/$f"; [ ! -f "$FC_GOOD_REC/$f" ] || cp "$FC_GOOD_REC/$f" "$FC_REC/"; done
+for f in hand-acts.md "release-approval-$FC_H8.md"; do [ ! -f "$FC_REC/$f" ] || cp "$FC_REC/$f" "$FC_GOOD_REC/"; done
+fc_good() {  # -> FC_RC, FC_OUT and the hand acts' record as that one print left them
+  FC_RC="$FC_GOOD_RC"; FC_OUT="$FC_GOOD_OUT"
+  rm -f "$FC_REC/hand-acts.md"; [ ! -f "$FC_GOOD_REC/hand-acts.md" ] || cp "$FC_GOOD_REC/hand-acts.md" "$FC_REC/"
 }
-expect_eq "GOOD-0 precondition: the covered world's card renders (exit 0), its Tests block and its record written" "0|yes|yes" \
-  "$FC_GOOD_RC|$(fc_has "$FC_GOOD_OUT" 'whole suite: ')|$([ -s "$FC_GOOD_REC/release-facts.md" ] && echo yes)"
+# fails-when: the kept page holds other lines than the print gave, or no fact line at all.
+expect_eq "GOOD-0 precondition: the covered world's page prints (exit 0), one plain line a fact, its regression among them, and the kept page opens with the same lines" "0|yes|0|yes" \
+  "$FC_GOOD_RC|$(fc_has "$FC_GOOD_OUT" $'\nregression: ')|$(printf '%s\n' "$FC_GOOD_OUT" | /usr/bin/grep -vc '^[a-z-]*: ')|$([ "$(head -n "$(printf '%s\n' "$FC_GOOD_OUT" | wc -l)" "$FC_GOOD_REC/release-approval-$FC_H8.md" 2>/dev/null)" = "$FC_GOOD_OUT" ] && echo yes)"
 fc_unpage

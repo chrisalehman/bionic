@@ -25,19 +25,13 @@ CO_SCRIPTS="$(cd "$(_co_self_dir)" && pwd -P)"
 CO_LIB="$CO_SCRIPTS/lib"
 
 # The libraries this script sources: a missing one has no report to print but this.
-for _co_lib in loader.sh roots.sh root.sh run.sh plan.sh handoff.sh archive.sh patrol.sh units.sh proof.sh seal.sh; do
+for _co_lib in loader.sh roots.sh root.sh run.sh plan.sh plan-read.sh handoff.sh archive.sh patrol.sh units.sh proof.sh seal.sh; do
   if [ ! -f "${CO_LIB}/${_co_lib}" ]; then
     echo "close-out.sh: cannot find ${CO_LIB}/${_co_lib} — the payload looks incomplete." >&2
     echo "              reinstall with: claude plugin install bionic@bionic" >&2
     exit 2
   fi
 done
-# card.sh is executed, not sourced: it holds the one reading of inherited deferrals.
-if [ ! -f "${CO_SCRIPTS}/card.sh" ]; then
-  echo "close-out.sh: cannot find ${CO_SCRIPTS}/card.sh — the payload looks incomplete." >&2
-  echo "              reinstall with: claude plugin install bionic@bionic" >&2
-  exit 2
-fi
 
 # shellcheck source=/dev/null
 . "${CO_LIB}/loader.sh"
@@ -47,6 +41,8 @@ fi
 . "${CO_LIB}/run.sh"
 # shellcheck source=/dev/null
 . "${CO_LIB}/plan.sh"
+# shellcheck source=/dev/null
+. "${CO_LIB}/plan-read.sh"
 # shellcheck source=/dev/null
 . "${CO_LIB}/handoff.sh"
 # shellcheck source=/dev/null
@@ -80,12 +76,12 @@ say() { printf '%s\n' "$*"; }
 # caller reads the line. Not `refuse`: lib/refuse.sh owns that name, for a five-argument renderer.
 CO_ORDINARY=""
 _co_refuse() {
-  printf 'bionic: close-out refused — %s\n' "$*"
   co_hold "${CO_HOLD_SAYS:-close-out stopped}" "bionic: close-out refused — $*"
+  printf 'bionic: close-out refused — %s\n' "$*"
   if [ -n "$CO_ORDINARY" ] && bionic_need refuse.sh refuse_ordinary_exit; then exit "$(refuse_ordinary_exit "$CO_ORDINARY" 2)"; fi
   exit 2
 }
-# _co_held <what holds the merge, in a few words> <sentence> -> _co_refuse <sentence>, the words the ask's title
+# _co_held <title words> <sentence> -> _co_refuse <sentence>
 _co_held() {
   CO_HOLD_SAYS="$1"
   _co_refuse "$2"
@@ -104,7 +100,7 @@ co_hold_sid() {
   if [ -n "$CO_SID" ]; then CO_HOLD_SID="$CO_SID"; return 0; fi
   bionic_need root.sh bionic_id && bionic_id && CO_HOLD_SID="closeout-${BIONIC_ID//./-}"
 }
-co_hold() {  # <what holds the merge, in a few words> <the printed line> -> always 0, prints nothing
+co_hold() {  # <what holds the merge, in a few words> <the printed line> -> always 0; prints the ask it opens
   local r
   [ "$CO_HOLD" = yes ] && [ "${BASH_SUBSHELL:-0}" -eq 0 ] || return 0
   declare -F owed_open >/dev/null 2>&1 && co_hold_sid || return 0
@@ -112,10 +108,11 @@ co_hold() {  # <what holds the merge, in a few words> <the printed line> -> alwa
   r="$(OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_list 2>/dev/null \
     | awk -F'\t' '$1 == "hold:merge" { print $4; exit }')"
   if [ -n "$r" ]; then
-    [ "$r" = "$(printf '%s' "$2" | tr '|\t\r\n' '    ')" ] && return 0
+    [ "$r" != "$(printf '%s' "$2" | tr '|\t\r\n' '    ')" ] || { OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_said hold:merge || :; return 0; }
     OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_close hold:merge "close-out refused again" >/dev/null 2>&1
   fi
   OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_open --answers - hold:merge "merge held: $1" "$2" >/dev/null 2>&1
+  OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_said hold:merge || :
   return 0
 }
 # co_delivered_now -> 0 when the log holds the delivery, read past the fold (co_hold's callers exit after).
@@ -954,7 +951,7 @@ TASKS_LINE="mark every 4/*, 5–9 entry completed (TaskUpdate)"
 # overwritten.
 CONT_LINE=""
 
-# The standing deferrals (lib/proof.sh `proof_findings_standing`), in the form the next Step 1 card reads:
+# The standing deferrals (lib/proof.sh `proof_findings_standing`), in the form the next Step 1 check reads:
 #     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
 co_deferrals() {  # -> the lines, or nothing
   local id s r p t st
@@ -965,7 +962,7 @@ co_deferrals() {  # -> the lines, or nothing
   done < <(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')
 }
 
-# The inherited deferrals not settled (card.sh `inherited`), carried as written. With no requirements file the path
+# The inherited deferrals not settled (lib/plan-read.sh `plan_read_carried`), carried as written. With no requirements file the path
 # is `<plans dir>/<wave slug>.requirements.md`, which still says which continuation to skip.
 CO_CARRIED=""
 co_requirements() {  # -> the run's requirements file, or the path naming none
@@ -980,7 +977,7 @@ co_requirements() {  # -> the run's requirements file, or the path naming none
   printf '%s\n' "$r"
 }
 # ─── The issues
-# The issues a requirement names on its `issues:` line (card.sh `issues`) are delivered when every criterion of every
+# The issues a requirement names on its `issues:` line (lib/plan-read.sh `plan_read_issues`) are delivered when every criterion of every
 # requirement naming them is met by a passing proof or the person's approval: the criteria the requirement lists and
 # those the Test design serves it with. Else each is left, with each criterion that is not and why. A delivered run
 # closes its delivered issues on the host after its delivery is recorded, so a host that fails leaves the run delivered,
@@ -991,9 +988,9 @@ co_issues() {  # -> 0 with CO_ISS_DONE (space-joined) and CO_ISS_LEFT (`<n> (<wh
   local req named cells rc out
   CO_ISS_DONE=""; CO_ISS_LEFT=""; CO_ISS_WHY=""
   req="$(co_requirements)"
-  # A file with no field pays no card's start.
+  # A file with no field pays no parse.
   [ -f "$req" ] && /usr/bin/grep -q '^issues:' "$req" 2>/dev/null || return 1
-  named="$(bash "$CO_SCRIPTS/card.sh" issues "$req" 2>&1)" || { CO_ISS_WHY="${named#card.sh: }"; return 2; }
+  named="$(plan_read_issues "$req" 2>&1)" || { CO_ISS_WHY="$named"; return 2; }
   [ -n "$named" ] || return 1
   cells="$(co_ask reader_cells)"; rc=$?
   [ "$rc" -le 1 ] || { CO_ISS_WHY="$(bionic_unread "the run's criteria")"; return 2; }
@@ -1059,11 +1056,11 @@ co_issues_close() {
   done
 }
 
-# co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` read once; its refusal's words are the person's to read
+# co_inherited -> CO_REQ and CO_INHERITED, read once; its refusal's words are the person's to read
 CO_REQ=""; CO_INHERITED=""
 co_inherited() {
   CO_REQ="$(co_requirements)"
-  CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ")"
+  CO_INHERITED="$(plan_read_carried "$CO_REQ")"
 }
 co_carried() {  # -> each inherited deferred: line deferred again or open, as written, then each instruction carried
   local all
@@ -1349,7 +1346,7 @@ continuation_template() {
       at="$(printf '%s\n' "$line" | sed -n 's/.* at=\([^ ]*\).*/\1/p')"
       ev="$(printf '%s\n' "$line" | sed -n 's/.* evidence=\([^ ]*\).*/\1/p')"
       whole_text="$(proof_whole_text "$PLAN" "$ROOT")"
-      regress="$(printf 'the regression: whole suite %s (proved %s, %s)' "${whole_text:-unverified}" "${at:-?}" "${ev:-no record}")"
+      regress="$(printf 'the regression: %s %s (proved %s, %s)' "$(co_run_name)" "${whole_text:-unverified}" "${at:-?}" "${ev:-no record}")"
     fi
   fi
   reviews="$(co_reviews_text)"
@@ -1455,7 +1452,7 @@ act_continuation_write() {
   local missing
   co_heard; CO_DEFER="$(co_deferrals)" || _co_refuse "$CO_UNREAD"
   { co_inherited && CO_CARRIED="$(co_carried)"; } \
-    || _co_refuse "$(bionic_unread "the deferrals this run inherited (card.sh inherited)") — no continuation written"
+    || _co_refuse "$(bionic_unread "the deferrals this run inherited") — no continuation written"
   co_settle
   if [ -f "$CONT" ]; then
     # An existing continuation keeps every byte but the `deferred:` lines this run settled; owed deferrals and
@@ -1882,16 +1879,20 @@ facts_judge() {
        FACTS_WHY="the facts the run owes do not all hold at the working head $FACTS_HEAD (facts_state); record each with proof-add, or have the user waive a question"
        # A merge no whole run proved waits on the follower's whole run, which no word of the person's settles; the sentence names it.
        ah="$(printf '%s\n' "$FACTS_LINES" | awk -F'\t' '$1 == "regression" && $2 == "unproved" { print $4; exit }')"
-       [ -z "$ah" ] || FACTS_WHY="$FACTS_WHY; the whole suite has not run at this head: $ah"
+       [ -z "$ah" ] || FACTS_WHY="$FACTS_WHY; the $(co_run_name) has not run at this head: $ah"
        FACTS_SAYS="$(co_facts_says "$FACTS_LINES")" ;;
   esac
   return 0
 }
 
-# co_facts_says <facts_state lines that do not hold> -> what the first holds the merge on, in a few words, and how many
-# more: "the structure review failed, and 1 more". A review's piece and whole are one review.
+co_run_name() {
+  if bionic_need follow.sh follow_run_words; then follow_run_words "$ROOT"; else bionic_unread "the whole run's command"; echo; fi
+}
+
+# co_facts_says <facts_state lines that do not hold> -> what the first holds the merge on, and how many more. A
+# review's piece and whole are one review.
 co_facts_says() {
-  printf '%s\n' "$1" | awk -F'\t' '
+  printf '%s\n' "$1" | awk -F'\t' -v run="$(co_run_name)" '
     NF == 0 { next }
     { st = ""; for (i = 2; i <= NF; i++) if ($i ~ /^(uncovered|owed|failing|absent|unproved)$/) { st = $i; break }
       if ($1 == "review") w = "the " $2 " review"; else if ($1 == "regression") w = "the regression"
@@ -1902,7 +1903,7 @@ co_facts_says() {
       if ($1 == "debt") s = w " is still red"
       else if (st == "failing") s = w " failed"
       else if (st == "owed") s = w " has red suites"
-      else if (st == "unproved") s = "the whole suite has not run at this head, and the follower runs it"
+      else if (st == "unproved") s = "the " run " has not run at this head, and the follower runs it"
       else s = w " has not run at this head" }
     END { if (n == 0) s = "the run\047s proofs do not all hold"; else if (n > 1) s = s ", and " (n - 1) " more"; print s }'
 }
@@ -2084,7 +2085,7 @@ do_check() {
       CK_LINE="continuation: $CONT_REL already written — run appends the ## Deferrals section"
     else
       { co_inherited && CO_CARRIED="$(co_carried)"; } \
-        || _co_refuse "$(bionic_unread "the deferrals this run inherited (card.sh inherited)")"
+        || _co_refuse "$(bionic_unread "the deferrals this run inherited")"
       CO_DEFER="$(co_deferrals)" || _co_refuse "$CO_UNREAD"
       co_settle
       CK_DROP="$(co_cont_settled ids)"

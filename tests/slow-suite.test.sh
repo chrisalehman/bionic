@@ -1,16 +1,16 @@
 #!/bin/bash
 # tests/slow-suite.test.sh — time refuses no landing, and a slow suite is shown: a row whose suite once ran past the limit
 # lands through `ready`; the scheduler's tick names a suite whose newest run went past the limit, with its seconds, and the
-# release card counts it, from one reader, payload/scripts/lib/line.sh `line_slow_open`, until the suite's next run comes in
-# under the limit. The card's record, which only a draw past early writes, is read in the release card suite's §SLOW-RECORD.
+# release approval prints it, from one reader, payload/scripts/lib/line.sh `line_slow_open`, until the suite's next run comes in
+# under the limit.
 # Usage: bash tests/slow-suite.test.sh
 #
 # FIXTURE FIDELITY (rule "Fixture fidelity", .claude/rules/test-harness.md): the landing's model world (tests/lib/world.sh,
 # tests/lib/landing-world.sh) with the real `ready`, the real check and the real gate. A landing runs no test file, so a
 # suite's seconds come from the verdict lines a break search's run writes, planted through lib/log.sh in their shape. The
 # limit is set to one second through BIONIC_LINE_SUITE_BAR, which every process of the world inherits: the check, the tick
-# and the card. The suite's one prior timing, a writer's door run of 700 s on the gate's cost record, is what the deleted
-# time rule refused on. The tick is `session-poker.sh tick` and the card `session-poker.sh release-approval --preview`, each
+# and the release approval. The suite's one prior timing, a writer's door run of 700 s on the gate's cost record, is what the deleted
+# time rule refused on. The tick is `session-poker.sh tick` and the approval `session-poker.sh release-approval --preview`, each
 # run whole over the world's own plan and log, a run at Step 4.
 #
 # ANTI-VACUITY (rule "Anti-vacuity"): each surface's extractor is first shown to read real output (s2-pre, s3-pre, s4-pre);
@@ -35,17 +35,16 @@ ss_put() {  # <suite file> <result> <seconds> -> one verdict line of a run at th
       promised=- "actual=$3" && seal_fixture "$SS_PLAN" )
 }
 ss_tick() { ( cd "$SS" && bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick 2>&1 ); }
-ss_tests() {  # -> the release card's Tests block, one line
+ss_tests() {  # -> the release approval's facts of the suites
   ( cd "$SS" && bash "$BIONIC_HOOKS_DIR/session-poker.sh" release-approval --preview "$SS_PLAN" 2>/dev/null ) \
-    | awk 'f && $0 == "" { exit } f { print } $0 == "Tests" { f = 1 }' | tr '\n' ' '
+    | /usr/bin/grep -E '^(regression|slow-suite): '
 }
 ss_has() { case "$1" in *"$2"*) echo yes ;; esac; }  # <haystack> <needle> -> yes when it holds it
 SS_WORDS="slow a.test.sh 2s at its last landing: over ten minutes, split it"
-SS_COUNT="1 suite over ten minutes — "  # the card's one line for its slow suites
 
-section "§SLOW: a suite past the limit lands, and the tick and the card name it until it next runs under the limit (AC-38.1, AC-38.2)"
+section "§SLOW: a suite past the limit lands, and the tick and the release approval name it until it next runs under the limit (AC-38.1, AC-38.2)"
 # fails-when: line_ready still asks a time rule (the 700 s timing refuses the row); the landing runs the row's test file;
-# the tick or the card's Tests block prints nothing of the slow suite; or either still names it after a run of it under the
+# the tick or the release approval prints nothing of the slow suite; or either still names it after a run of it under the
 # limit.
 ll_launch "$SS" T1 ''
 printf '# T1\n' >> "$SS/.worktrees/T1/tests/a.test.sh"; git -C "$SS/.worktrees/T1" commit -qam "T1: a, one line"
@@ -56,18 +55,18 @@ expect_eq "(s1) a row changing a suite once timed past the limit lands, with no 
   "$LL_RC|$(ll_ev "$SS" published | grep -c '|row=T1|' || :)|$(printf '%s\n' "$LL_READY$LL_OUT" | grep -c 'too-long' || :)|$(ss_actual T1)"
 ss_put a.test.sh green 2
 SS_TICK="$(ss_tick)"; ss_tests > "$LL_SIG/ss.card"; SS_CARD="$(cat "$LL_SIG/ss.card")"
-expect_eq "(s2-pre) a run of a at 2 s is read, the tick prints its sitrep line and the card its Tests block (the extractors read real output)" "2|yes|yes" \
+expect_eq "(s2-pre) a run of a at 2 s is read, the tick prints its sitrep line and the approval its whole run (the extractors read real output)" "2|yes|yes" \
   "$(ss_actual T8)|$(ss_has "$SS_TICK" 'poker: sitrep ')|$(ss_has "$SS_CARD" 'whole suite: ')"
-expect_eq "(s2) the tick names the suite and its seconds; the release card counts it on one line" "yes|yes" \
-  "$(ss_has "$SS_TICK" "$SS_WORDS")|$(ss_has "$SS_CARD" "$SS_COUNT")"
+expect_eq "(s2) the tick and the release approval name the suite and its seconds" "yes|yes" \
+  "$(ss_has "$SS_TICK" "$SS_WORDS")|$(ss_has "$SS_CARD" "slow-suite: $SS_WORDS")"
 
 ss_put a.test.sh green 0
 SS_TICK="$(ss_tick)"; ss_tests > "$LL_SIG/ss.card"; SS_CARD="$(cat "$LL_SIG/ss.card")"
-expect_eq "(s3-pre) a's next run came in under the limit; the tick and the card still print (its seconds, sitrep, Tests)" \
+expect_eq "(s3-pre) a's next run came in under the limit; the tick and the approval still print (its seconds, sitrep, whole run)" \
   "0|yes|yes" \
   "$(ss_actual T8)|$(ss_has "$SS_TICK" 'poker: sitrep ')|$(ss_has "$SS_CARD" 'whole suite: ')"
-expect_eq "(s3) after a run under the limit neither names it: the tick names no slow a, and the card counts no slow suite" "|" \
-  "$(ss_has "$SS_TICK" 'slow a.test.sh')|$(ss_has "$SS_CARD" 'over ten minutes')"
+expect_eq "(s3) after a run under the limit neither names it: the tick names no slow a, and the approval no slow suite" "|" \
+  "$(ss_has "$SS_TICK" 'slow a.test.sh')|$(ss_has "$SS_CARD" 'slow-suite: ')"
 
 section "§DISCARD: a discarded verdict moves no time, so a killed run neither names a suite nor drops one (AC-38.2)"
 # fails-when: line_slow_open takes a discarded verdict's `actual=` as the suite's newest time: b, standing over the limit, is

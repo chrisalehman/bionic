@@ -349,12 +349,10 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 #   stop-runs      `what=stop-run` and `what=end`: a run stopped or a request ended.
 #   declines       a `stop` event's `state=decline` and `state=lift`: no verb writes either, so both read 0.
 #   lifts
-#   amends         `what=amend`, `what=hold` and `what=extend`, one per act.
-#   holds
-#   extensions
+#   holds          `what=hold` and `what=extend`, one per act. A widening of a row's files is a grant, not a hand act: an
+#   extensions     old log's `what=amend` lines count in acts= and in no other field.
 #   waivers        each waiver event `waive` writes, of a question or a criterion.
-#   second-regressions  a whole run a person started past the first, and a regression proof past the first that cites
-#                  no started run.
+#   second-regressions  each regression proof past the first that cites a log the follower did not write.
 #   adoptions      `what=adopt`, one per agent `adopt` took over.
 #   fixed          a `finding` moved to fixed after the first publication of its row; `by=landing` is never a hand. A
 #                  move whose row had no publication then is unplaced: in fixed= only with neither end set.
@@ -365,7 +363,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 # fold reads a copy of the log cut at the end, its step-3 approval at the start. With either end set the line ends
 # ` · unplaced=<n>`. A call recorded after `--until` is not listed. Read-only; an absent source counts zero.
 hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] [--calls] [--own] -> the one hand-holds line, then with --calls each call since --since; rc 0, 2 unread
-  local plan="$3" log hands="" hand=0 stp=0 ney=0 fl=0 wv=0 fix=0 amd=0 hld=0 ext=0 ado=0 acts=0
+  local plan="$3" log hands="" hand=0 stp=0 ney=0 fl=0 wv=0 fix=0 hld=0 ext=0 ado=0 acts=0
   local since="" until="" want="" own="" cp="" f="" src="$plan" part=state rc u1=0
   shift 3
   while [ $# -ge 1 ]; do
@@ -391,14 +389,14 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
     fi
     hands="$(reader_kept_read "$src" "$part" -v HH_C="$since" -v HH_U="$until" -v w="${since:+after}" "$_TIME_ISO_AWK$cp"'
       $1 == "count" { k = line_kv("of"); C[k] = line_kv(w == "" ? "n" : w); if (k ~ /^hand[.]/) a += C[k] }
-      END { printf "%d %d %d %d %d %d %d %d %d %d %d %d\n", C["landed.hand"] + C["hand.bypass"], C["hand.stop-run"] + C["hand.end"], C["needs"], C["second"],
-        C["waiver"], C["fixed"], C["hand.amend"], C["hand.hold"], C["hand.extend"], C["hand.adopt"], a + C["landed.hand"], C["fixed.unplaced"]; for (i = 1; i <= nc; i++) printf "%s", CC[i] }' < "${f:-/dev/null}")"
+      END { printf "%d %d %d %d %d %d %d %d %d %d %d\n", C["landed.hand"] + C["hand.bypass"], C["hand.stop-run"] + C["hand.end"], C["needs"], C["second"],
+        C["waiver"], C["fixed"], C["hand.hold"], C["hand.extend"], C["hand.adopt"], a + C["landed.hand"], C["fixed.unplaced"]; for (i = 1; i <= nc; i++) printf "%s", CC[i] }' < "${f:-/dev/null}")"
     rc=$?; [ -z "$f" ] || rm -f "$f"; [ "$rc" = 0 ] || return 2
-    read -r hand stp ney fl wv fix amd hld ext ado acts u1 <<< "$hands"
+    read -r hand stp ney fl wv fix hld ext ado acts u1 <<< "$hands"
     [ -n "$since$until" ] || fix=$(( fix + u1 ))
   fi
-  printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=0 · lifts=0 · amends=%d · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
-    $(( hand + stp + amd + hld + ext + wv + fl + ado + fix + ney )) "${acts:-0}" "${hand:-0}" "${stp:-0}" "${amd:-0}" "${hld:-0}" "${ext:-0}" "${wv:-0}" "${fl:-0}" "${ado:-0}" "${fix:-0}" "${ney:-0}"
+  printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=0 · lifts=0 · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
+    $(( hand + stp + hld + ext + wv + fl + ado + fix + ney )) "${acts:-0}" "${hand:-0}" "${stp:-0}" "${hld:-0}" "${ext:-0}" "${wv:-0}" "${fl:-0}" "${ado:-0}" "${fix:-0}" "${ney:-0}"
   if [ -n "$since$until" ]; then printf ' · unplaced=%d' "${u1:-0}"; fi
   printf '\n'
   case "$hands" in *$'\n'*) printf '%s\n' "${hands#*$'\n'}" ;; esac
@@ -579,16 +577,17 @@ poker_verb_reviews_part() {
 # (`reader <plan> pr`). Every refusal comes before anything is written: a version the plan does not name, an unproven
 # version, a failing review or an unread change exit 1; a refused summary exits 2. A request the log holds at this
 # head, branch and base exits 0; at a new head the branch is pushed and the request kept.
-# A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
+# A failed outward act exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
 # Its host calls are host_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
-  local key cause
+  local key cause said
   key="$(line_ask_key pr "$1")"
   cause="$(printf '%s' "$4" | tr '\n\r\t|' '    ' | sed 's/  */ /g; s/^ //; s/ $//')"
   proof_owed open --answers - "$key" "release: the pull request" "release of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
-  die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh release $RL_VER"
+  said="$(OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_said "$key")" || said=""
+  die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded.${said:+ $said} Run again once it is mended: bash $HOOK_DIR/session-poker.sh release $RL_VER"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
 publish_push() {
@@ -619,7 +618,7 @@ release_approve() {  # <head> <version>
   proof_owed close approve:release release
 }
 poker_verb_release() {
-  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver
+  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver q rq
   plan_verb_open release
   if bionic_need plan-read.sh plan_shape_faults && out="$(plan_shape_faults "$PV_PLAN")"; then
     die "REFUSED — the plan breaks the rules its write is held to, so nothing was pushed:"$'\n'"${out//$'\t'/: }"$'\n'"Repair each part named, then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
@@ -666,7 +665,11 @@ poker_verb_release() {
   [ "$rc" -ne 2 ] || poker_fold_unread release
   out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "its fixes landed and no reading has passed over them" : "a finding of its newest reading stands") }')"
   if [ -n "$out" ]; then
-    die "REFUSED — the review question $out is failing at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or waive it, which asks the person: bash $HOOK_DIR/session-poker.sh waive <question> --why '<why>'. Then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
+    rq=""
+    for q in $(printf '%s\n' "$out" | sed 's/([^)]*)//g; s/,/ /g'); do
+      rq="$rq$(owed_review_said "$q" "$PV_PLAN" "$PV_REPO" || printf "No work of yours passes %s: waive it, which asks the person: bash %s/session-poker.sh waive %s --why '<why>'." "$q" "$HOOK_DIR" "$q") "
+    done
+    die "REFUSED — the review question $out is failing at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. ${rq}Then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?
@@ -787,9 +790,9 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 
 # The request's body is seven sections in order. Summary, What changed and Upgrade notes are the orchestrator's, in
 # `pr-summary.md` beside the run's log; Testing, Review, Known limits and Decision records are printed by `pr-facts`:
-#   Testing           the whole regression that stands for the head (`proof_stands`: its landings since, its suites
-#                     green of those it ran), or none, then the run's counts (`run_counts`): its tasks landed, its full
-#                     runs, its criteria met with the waived apart, and the orchestrator's calls by sort
+#   Testing           the whole run of the version (lib/follow.sh `follow_result`), else the one standing for it
+#                     (`proof_stands`), its files as its log counts them, or none; the tasks landed and by
+#                     cause with the own ones (`units_growth_said`); the run's counts (`run_counts`)
 #   Review            each question's newest review proof or waiver
 #   Known limits      each carried finding's stated sentence (`known_limits_part`)
 #   Decision records  each ADR whose `wave:` is the run's (`decisions_all`)
@@ -803,30 +806,38 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 PR_WRITTEN='Summary|What changed|Upgrade notes'
 PR_KL_NONE='- None deferred.'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
-  local plan="$1" vd rv kl slug adr rc t c st sst sf sn counts
-  { _line_load_proof && _proof_reader_load; } >/dev/null 2>&1 || return 2
-  vd="$(reader_q_log "$plan" --ev verdict 2>/dev/null)"; rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
+  local plan="$1" rv kl slug adr rc t c st h w log n=0 counts said
+  { _line_load_proof && _proof_reader_load && bionic_need follow.sh follow_result; } >/dev/null 2>&1 || return 2
+  rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
     || return 2
   kl="$(known_limits_part "$plan"; rc=$?; [ "$rc" -ne 1 ] || printf -- '- %s, deferred, states no sentence.\n' "$KL_UNSTATED"; exit "$rc")"
   [ "$?" -ne 2 ] || return 2
-  st="$(proof_stands "$plan" "$3" 2>/dev/null)" || return 2
   counts="$(run_counts "$plan" "$3")" || return 2
-  IFS=$'\t' read -r sst sf sn _ <<PR_STANDS
-$st
-PR_STANDS
-  case "$sst" in
-    covered|red)
-      t="$(printf '%s\n' "$vd" | awk -F'|' -v f="$sf" -v st="$sst" -v k="$sn" "$_READER_AWK"'
-        line_kv("row") == "regression" && line_kv("commit") == f { s = line_kv("suite"); if (!(s in w)) n++; else if (line_kv("result") == "discarded") next; w[s] = line_kv("result") }
-        END { for (s in w) if (w[s] == "green") g++
-              printf "- The whole regression at `%s`%s: ", substr(f, 1, 12), (k > 0 ? ", " k (k == 1 ? " landing" : " landings") " since" : "")
-              if (n) printf "%d of %d suites green.\n", g, n
-              else printf "its proof %s, no suite verdicts recorded.\n", (st == "red" ? "failed" : "passed") }')" ;;
-    *) t="- No whole regression is recorded for this head." ;;
+  said="$(units_growth "$plan" 2>/dev/null | units_growth_said)"
+  # The version's own run, green or red, else the run that stands for it with only prose landed since.
+  h="$(proof_branch_head "$plan" "$3")" || h=""
+  w="$(follow_result "$plan" "$h")"; rc=$?
+  if [ "$rc" = 1 ]; then
+    st="$(proof_stands "$plan" "$3" "$h" 2>/dev/null)" || return 2
+    case "$st" in covered*|red*) IFS=$'\t' read -r _ h n _ <<< "$st"; w="$(follow_result "$plan" "$h")"; rc=$? ;; esac
+  fi
+  case "$rc" in
+    0)
+      IFS=$'\t' read -r st log _ <<< "$w"
+      case "$log" in /*) ;; *) log="$2/$log" ;; esac
+      c="$(proof_floor_owed "$log" count)"
+      case "$c" in '') c="its log holds no count of files" ;; *) c="${c%/*} of ${c#*/} test files green" ;; esac
+      case "$n" in 0) n="" ;; 1) n=", 1 landing since" ;; *) n=", $n landings since" ;; esac
+      if [ "$st" = red ]; then st=failed; else st=passed; fi
+      t="- The whole run at \`${h:0:12}\`$n: it $st, $c." ;;
+    1) t="- No whole run of this version has a result." ;;
+    *) return 2 ;;
   esac
-  t="$t"$'\n'"$(printf '%s\n' "$counts" | awk '
+  t="$t"$'\n'"$(printf '%s\n' "$counts" | SAID="$said" awk '
     { for (i = 2; i <= NF; i++) if (split($i, kv, "=") == 2) { if (k) c = c (c == "" ? "" : ", ") kv[2] " " kv[1]; else v[kv[1]] = kv[2]; k = k || kv[1] == "calls" } }
-    END { printf "- %d of %d tasks landed: %d planned, %d added.\n", v["landed"], v["tasks"], v["planned"], v["added"]
+    END { n = split(ENVIRON["SAID"], S, "\n")
+          printf "- %d of %d tasks landed; %s.\n", v["landed"], v["tasks"], S[1]
+          for (i = 2; i <= n; i++) if (S[i] != "") printf "- Own task %s.\n", S[i]
           printf "- %d %s.\n", v["full-runs"], (v["full-runs"] == 1 ? "full run" : "full runs")
           if (v["criteria"]) printf "- %d of %d criteria met, %d waived.\n", v["met"], v["criteria"], v["waived"]
           printf "- The orchestrator'"'"'s calls: %s.", (c == "" ? "none" : c) }')"
@@ -1055,7 +1066,8 @@ poker_verb_known_limits_part() {
 }
 
 # release-note [--at <commit>] [--on <instant>] [<plan>] prints the entry's `### The landing numbers` block: one line
-# naming the head and the instant, then `landing_report`'s line and rows and `run_counts`'s line in a fence, folded over
+# naming the head and the instant, then `landing_report`'s line and rows, `run_counts`'s and `units_growth_said`'s lines
+# in a fence, folded over
 # the lines written at or before the instant (a line with none is kept), so a block renders the same whenever it is
 # rendered again; from release 2.13.0 the fence ends with `release_figures`'s lines. The
 # head is the working branch's (`proof_branch_head`), else the checkout's, or --at's; the instant now, or --on's. The
@@ -1111,6 +1123,7 @@ poker_verb_known_limits_part() {
       die "REFUSED — the run's counts cannot be folded from its facts, so no block is printed. Run again: bash ${HOOK_DIR}/session-poker.sh release-note $plan --at $head --on $on"
       exit 2
     fi
+    counts="$counts"$'\n'"$(units_growth "$plan" 2>/dev/null | units_growth_said | awk 'NR == 1 { print "tasks: " $0; next } { print "own: " $0 }')"
     figs=""
     ver="$(plan_frontmatter_get "$plan" release 2>/dev/null)"
     if [ -n "$ver" ] && bionic_need detect.sh version_compare && [ "$(version_compare "$ver" 2.13.0)" != lag ]; then

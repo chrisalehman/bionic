@@ -528,7 +528,8 @@ esac
 if ! role_is_readonly "$DP_SUBAGENT" && [ -z "$DP_PROTOTYPE" ] && [ -n "$PLAN" ]; then
   # The run's held place, through lib/fill.sh, so the tick and this wall agree. An approval this hook cannot read
   # is no approval.
-  bionic_need fill.sh fill_plan_approved
+  # Loaded once, for this arm and the hold below; a step the facts do not give is read alone.
+  ! bionic_need fill.sh fill_plan_approved || { fill_facts_load "$PLAN" && [ -n "$_FILL_CURRENT_VALUE" ]; } 2>/dev/null || fill_current_forget
   DP_APPROVED=""; DP_CURRENT=""
   if ! declare -F fill_plan_approved >/dev/null 2>&1; then
     DP_APPROVED=unreadable
@@ -553,6 +554,7 @@ fi
 
 # == A ROW THAT READS AN APPROVAL WAITS FOR IT
 # A row waiting on `approval:<name>` is refused, whatever the role, until the person's approval stands.
+DP_ASKED=""
 [ -z "${DP_NAME_AMBIG_SAY:-}" ] || dispatch_finding name-ambiguous "$DP_ROW_NAME" "$DP_NAME_ROWS" "$PLAN"
 if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
   # Waits that could not be read are not known to be none: refused.
@@ -587,6 +589,9 @@ if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
       DP_AW_RC=0; proof_approved "$PLAN" "$DP_AW_NAME" </dev/null || DP_AW_RC=$?
       [ "$DP_AW_RC" -eq 0 ] && continue
       dispatch_finding approval-waits "$DP_AW_ID" "$DP_AW_NAME" "$DP_ROW_NAME" "$PLAN" "$HOOK_DIR"
+      DP_AW_SAID="$(OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" owed_said "approve:${DP_AW_NAME}" 2>/dev/null)" || DP_AW_SAID=""
+      [ -z "$DP_AW_SAID" ] || DP_ASKED="${DP_ASKED}${DP_AW_SAID}
+"
     done <<DP_AW
 $DP_APPROVAL_WAITS
 DP_AW
@@ -607,6 +612,11 @@ fi
 # that is its own project, or whose main repository cannot be resolved, passes.
 if ! is_agent_context && git_tree_lease "$BIONIC_CWD" "$BIONIC_ROOT"; then
   dispatch_finding worktree "$BIONIC_CWD" "$BIONIC_LEASE_TOP" "$BIONIC_LEASE_MAIN"
+fi
+
+# A whole run due or running has the machine to itself, so it refuses every role, and an agent's own dispatch too.
+if [ -n "$PLAN" ] && bionic_need follow.sh follow_hold && follow_hold "$PLAN"; then
+  dispatch_finding whole-run "$(follow_hold_said "$PLAN")" "$HOOK_DIR"
 fi
 
 # A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`); no plan, none.
@@ -819,6 +829,11 @@ if [ -z "$DP_PROTOTYPE" ] && { [ -n "$DP_BRIEF_PATH" ] || [ -n "$DP_BOUND_REC" ]
 fi
 
 # == THE ONE REFUSAL, FOR EVERY FAULT
+if [ -n "${DP_ASKED:-}" ]; then
+  if [ "$_DISPATCH_N" -eq 1 ]; then _DISPATCH_FIRST_DETAIL="${_DISPATCH_FIRST_DETAIL}
+
+${DP_ASKED%$'\n'}"; else _DISPATCH_LINES="${_DISPATCH_LINES}${DP_ASKED}"; fi
+fi
 dispatch_refuse_findings
 
 # == WHAT AN ADMITTED DISPATCH IS TOLD

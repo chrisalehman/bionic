@@ -34,6 +34,10 @@
 #   §REVIEW-RUNS an approved review row starts with no role typed, as the one role its questions are dealt to; its
 #            brief carries the task cell's reruns mark in the row's own words, beside the range it reads, and it stays a
 #            reader with no tree; a row whose questions are two roles' is refused naming the deal.
+#   §FIX-CLASS the brief of a fix born of findings names each with its title, then the fix-class block's words, which
+#            the builder role pages carry too; a row born of no finding is asked for no class.
+#   §FIX-RECORD a fix's record in the wave's record folder names its class and a planted case in flush-left lines; the
+#            landing's publish refuses a fix whose record lacks either, and asks nothing of a row born of no finding.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -100,6 +104,8 @@ judg() { awk '/^## Judgment/ { f = 1; next } f' "$BD/$1.md"; }
 expect_contains "R3b …the section's words are its judgment" "Research to read: record/wave-01-fixture/research.md" "$(judg w01-T1)"
 expect_eq "R3d …its Files are the Files cell's, and it names no test to run: no Suites and no Re-executes line" \
   "1|0" "$(grep -c '^Files: .*tests/a.test.sh' "$BD/w01-T1.md")|$(grep -c '^Suites:\|^Re-executes:' "$BD/w01-T1.md")"
+expect_eq "R3e …it names the builders' checks page by its path, and a review's brief names none" "1|0" \
+  "$(grep -c '^Your work is read against the checks in .*/context/checks-build.md, ' "$BD/w01-T1.md")|$(grep -c 'checks-build.md' "$BD/w01-R1.md")"
 expect_eq "R4 the row's admitted red is its Lands-red, with the evidence the writer writes" \
   "Lands-red: a.test.sh until ext:ci|Red-evidence: .bionic/docs/record/wave-01-fixture/w01-T1-red.md" \
   "$(grep '^Lands-red:\|^Red-evidence:' "$BD/w01-T1.md" | tr '\n' '|' | sed 's/|$//')"
@@ -587,6 +593,15 @@ expect_eq "FX-2b …a record of another stem by the same rule: auditor-evidence.
   "0|$(printf '%s\n' "Expected artifact: $FX_REC/auditor-evidence.md" "Files: $FX_REC/auditor-evidence.md")" "$RC|$(fx_rec fx-R2)"
 poke "$FX" brief T1 fx-T1
 expect_eq "FX-2c …and a row that is no review's keeps its Files as its cell has them" "0|Files: lib/x.sh" "$RC|$(/usr/bin/grep '^Files: ' "$FXBD/fx-T1.md")"
+# The working branch at the first fix: the question's newest proof, the pass there, stands at the working head, and the
+# second fix's landing is past it, so that pass confirms nothing.
+git -C "$FX" update-ref refs/heads/wave/01-fixture "$FX_F1"
+expect_eq "FX-3 precondition: at the working head F1 the judge reads adversarial failing, unconfirmed" "failing|unconfirmed" \
+  "$(bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$FXP" "$FX_F1" 2>/dev/null | awk -F'\t' '$1 == "review" && $2 == "adversarial" && $4 == "piece" { print $5 "|" $7 }')"
+poke "$FX" brief R1 fx3-R1
+expect_eq "FX-3 AC-11.1 with the newest proof at the working head, the range still runs from the failed reading's head to it, never the empty range at the head" \
+  "0|Reviewed range: $FX_C..$FX_F1 (scope: piece)" "$RC|$(/usr/bin/grep '^Reviewed range:' "$FXBD/fx3-R1.md")"
+git -C "$FX" update-ref refs/heads/wave/01-fixture "$FX_F2"
 
 section "§DIAGNOSIS-READ: the brief of the review after a failed confirming read holds its diagnosis and asks whether the cause is gone"
 # FIXTURE FIDELITY: §FIXES-READ's world, a second failed adversarial reading at the first fix's head, a diagnosis of the
@@ -676,5 +691,75 @@ poke "$RV" start T3
 expect_eq "RV-5 a review row whose questions are two roles' is refused (exit 1), naming the deal and offering the critic" \
   "1|1|1" "$RC|$(printf '%s\n' "$OUT" | grep -c 'are dealt to different roles at double rigor')|$(printf '%s\n' "$OUT" | grep -c -- '--role bionic:critic')"
 POKE_BOUND="$RV_BOUND_WAS"
+
+section "§FIX-CLASS: the brief of a fix born of a finding names each finding and asks for its class and every case of it (AC-12.1)"
+# FIXTURE FIDELITY: a failed adversarial reading at the code with two findings, a fix row born of the first, another
+# born of both, and the x code's row born of none; the real verb, and the block the role pages are rendered from.
+# fails-when: a fix row's brief prints no finding, a finding without its title, or the finding with the class sentence
+# dropped or typed apart from the block; a row born of no finding is asked for a class; or a builder role page does
+# not carry the block's words.
+FC="$(make_repo brief-fix-class)"; ( cd "$FC" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+FC_B="$(git -C "$FC" rev-parse HEAD)"; FC_C="$(s57_commit "$FC" lib/x.sh 'T1: the code')"
+FCBD="$FC/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$FCBD"; FC_EV=record/wave-01-fixture/critic-adversarial.md
+FCP="$FC/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${FCP%/*}"
+# Its rows are T-numbered, the review's too, so the plan is in the shape a publish holds it to.
+fr_page "$FC_B" T2 lib/f1.sh T3 'lib/f1.sh, lib/f2.sh' | sed 's/^| R1 |/| T4 |/' > "$FCP"
+bind_marker "$FC" "$FCP"
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 2 > "$FC/.bionic/docs/$FC_EV"
+{ printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
+  fr_proof "$FC_C" "$FC_EV" adversarial fail piece 2026-11-02T00:02:00Z
+  fr_born T2 "$FC_EV#1" 2026-11-02T00:03:01Z; fr_born T3 "$FC_EV#1,$FC_EV#2" 2026-11-02T00:03:02Z; } > "$(run_log "$FCP")"
+FC_BLOCK="$(cat "$BIONIC_SCRIPTS_DIR/agents-src/blocks/fix-class.md" 2>/dev/null)"
+expect_nonempty "FC-0 the block the fix's words come from holds them" "$FC_BLOCK"
+# Of the part of a brief between its working head and its plan line, where a row's findings are printed, each finding
+# line and each line of the block's words, in order.
+fc_part() {
+  FC_W="$FC_BLOCK" awk 'BEGIN { n = split(ENVIRON["FC_W"], L, "\n"); for (i = 1; i <= n; i++) w[L[i]] = 1 }
+    /^Working head: / { f = 1; next } /^Plan: / { f = 0 } f && (/^finding / || ($0 in w))' "$FCBD/$1.md" 2>/dev/null
+}
+poke "$FC" brief T2 fc-T2
+expect_eq "FC-1 the brief of a fix born of one finding renders (exit 0): the finding with its title, then the block's words" \
+  "0|$(printf '%s\n' "finding $FC_EV#1: S2 on lib/f1.sh:1 the f1 writer drops its error" "$FC_BLOCK")" "$RC|$(fc_part fc-T2)"
+[ "$RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /'
+poke "$FC" brief T3 fc-T3
+expect_eq "FC-2 a fix born of two findings names both, in their record's order, then the words once" \
+  "0|$(printf '%s\n' "finding $FC_EV#1: S2 on lib/f1.sh:1 the f1 writer drops its error" \
+    "finding $FC_EV#2: S2 on lib/f2.sh:1 the f2 writer drops its error" "$FC_BLOCK")" "$RC|$(fc_part fc-T3)"
+poke "$FC" brief T1 fc-T1
+expect_eq "FC-3 a row born of no finding is asked for no class: its part is empty (exit 0; FC-1 read the same part)" \
+  "0|" "$RC|$(fc_part fc-T1)"
+for FC_ROLE in implementor senior-implementor; do
+  FC_PAGE="$(awk '/^<!-- FIX-CLASS-END -->$/ { f = 0 } f; /^<!-- FIX-CLASS-BEGIN -->$/ { f = 1 }' "$BIONIC_SCRIPTS_DIR/agents/$FC_ROLE.md")"
+  expect_eq "FC-4 the $FC_ROLE role page carries the block's words, between its markers, and they are not empty" \
+    "words|$FC_BLOCK" "${FC_PAGE:+words}|$FC_PAGE"
+done
+
+section "§FIX-RECORD: a fix whose record lacks its class or a planted case is refused at its landing (AC-12.2)"
+# FIXTURE FIDELITY: §FIX-CLASS's world; the record in the wave's record folder, where the landing reads a task's
+# record; the landing's own reader and its publish, from line.sh.
+# fails-when: the check accepts a record with class: and no planted:, or one with neither; a fix whose record names both
+# is held; a row born of no finding is asked for either; or the publish lands a fix whose record lacks one.
+FR_DIR="$FC/.bionic/docs/record/wave-01-fixture"; FR_LINE="$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh"
+fr_lacks() { bash -c '. "$1" && line_fix_lacks "$2" "$3"' _ "$FR_LINE" "$FCP" "$1" 2>&1; }
+fr_publish() { bash -c '. "$1" && line_publish "$2" "$3"; echo "rc=$?"' _ "$FR_LINE" "$FCP" "$1" 2>&1; }
+rm -f "$FR_DIR/T2.md"
+expect_eq "FR-1 a fix born of a finding with no record lacks both lines" "$(printf '%s\n' class planted)" "$(fr_lacks T2)"
+printf '# T2\n\nclass: a writer that drops its error\n' > "$FR_DIR/T2.md"
+expect_eq "FR-2 a record that names the class and no planted case lacks the planted line" "planted" "$(fr_lacks T2)"
+FR_OUT="$(fr_publish T2)"
+expect_contains "FR-2b …and the publish refuses it (exit 2), naming the row and the line it lacks" \
+  "REFUSED reason=fix-class row=T2" "$FR_OUT"
+expect_contains "FR-2c …saying the line it lacks" "T2.md lacks planted:" "$FR_OUT"
+expect_contains "FR-2d …the refusal's end" "rc=2" "$FR_OUT"
+printf '# T2\n\n  class: indented, so not the line\nplanted: lib/f3.sh:4 a third writer — tests/a.test.sh caught it\n' > "$FR_DIR/T2.md"
+expect_eq "FR-3 a class: line that is not flush left is no class" "class" "$(fr_lacks T2)"
+printf '# T2\n\nclass: a writer that drops its error\nplanted: lib/f3.sh:4 a third writer — tests/a.test.sh caught it\n' > "$FR_DIR/T2.md"
+expect_eq "FR-4 a record naming both lacks nothing (FR-1 read the same check)" "" "$(fr_lacks T2)"
+FR_OUT="$(fr_publish T2)"
+expect_contains "FR-4b …and the publish goes past the record: it is refused for another cause (FR-2b read the same publish)" \
+  "rc=" "$FR_OUT"
+expect_absent "FR-4c …never this one" "reason=fix-class" "$FR_OUT"
+rm -f "$FR_DIR/T1.md"
+expect_eq "FR-5 a row born of no finding lacks nothing, with no record at all (FR-1 read the same check)" "" "$(fr_lacks T1)"
 
 finish

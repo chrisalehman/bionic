@@ -211,7 +211,7 @@ sw_fix() {  # <setting> -> SW_FIX, the clause the Fix line opens with, at 7 with
 }
 sw_fix yes; SW_Y="$SW_FIX"; sw_fix no; SW_N="$SW_FIX"; sw_fix end; SW_E="$SW_FIX"
 expect_eq "SW1 AC-20.4 at yes and at end the Fix line opens with the one clause, and at no, where no proof is owed, no such Fix line stands" \
-  "adaptive batching: the whole suite runs when the queue is quiet, or once 10 versions wait;;the whole suite runs once the last build task has merged" "$SW_Y;$SW_N;$SW_E"
+  "the whole suite runs alone on a quiet machine: at 10 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start;;the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open" "$SW_Y;$SW_N;$SW_E"
 
 section "§ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs"
 # tests/run.sh here prints the runner's verdict lines; a suite is green unless tests/red names it.
@@ -295,10 +295,8 @@ expect_eq "WR-2 precondition: a green whole run at the base B, its log as the fo
 printf 'b.test.sh\n' > "$OD/tests/red"; od_git commit -qam 'b breaks'; OD_H="$(od_git rev-parse HEAD)"
 OD_PLANT=0
 (cd "$OD" && { bash tests/run.sh 2>&1 || :; }) | regression_fixture "$OD_PLAN" "$OD_REC/regression-run-$OD_H.log" "$OD_H" 0 1 || OD_PLANT=$?
-bash -c '. "$1/proof.sh" && proof_regression_fold "$2" "$3" "$4" "$5" "$6"' _ "$OD_LIB" "$OD_PLAN" "$OD" "$OD_H" \
-  "$OD_REC/regression-run-$OD_H.log" "$OD_RL/regression-run-$OD_H.log" || OD_PLANT=$((OD_PLANT + 10))
-expect_eq "FX-1c precondition: the red run is left at H (both writers exit 0), its run line and its one red verdict in the record" "0|1|1" \
-  "$OD_PLANT|$(od_lall | /usr/bin/grep -c "^run/v1|ev=run|log=$OD_RL/regression-run-$OD_H.log|head=$OD_H|")|$(od_lall | /usr/bin/grep -c "^run/v1|ev=verdict|row=regression|commit=$OD_H|suite=b.test.sh|result=red|")"
+expect_eq "FX-1c precondition: the red run is left at H (the writer exits 0), its one run line in the record" "0|1" \
+  "$OD_PLANT|$(od_lall | /usr/bin/grep -c "^run/v1|ev=run|log=$OD_RL/regression-run-$OD_H.log|head=$OD_H|")"
 OD_FL="run/v1|ev=proof|kind=regression|head=$OD_H|evidence=$OD_RL/regression-run-$OD_H.log|owed=b.test.sh|at=2026-10-12T11:00:00Z"
 od_plan 5 "$OD_FL" "$(od_rows landed landed pending)"
 expect_eq "FX-1b precondition: the regression at H owes the red suite" "owed" "$(od_state)"
@@ -398,7 +396,7 @@ expect_eq "AH-1 approved head A, the working head A, code landed past the green 
 od_pa() { printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=%s/regression-run-%s.log|at=2026-10-12T11:30:00Z' "$OD_A" "$OD_RL" "$OD_H"; }  # the whole run proving head A
 # fails-when: current 7 over a covered head wants a word, over an uncovered one names a reply or card; 8 stops naming
 # the reply; or a docs commit past the run is refused at 7.
-OD_N7='needs: the follower — newest H · proven H · the follower not started; the next tick starts it; ask again once it has run'
+OD_N7='needs: the follower — newest H · proven H · the follower not started; the next tick starts it once no agent is open and the machine is quiet; ask again once it has run'
 od_x7() { OD_FL="$2" OD_S=$(($1 - 1)) od_s8 "$(od_appr "$OD_A")"; od_poke current "$1" --check; }  # <step> <floor line> -> the plan one step before it, asked for <step>
 od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }' | sed -E 's/[0-9a-f]{8}/H/g'; }
 od_x7 7 "$OD_FL"
@@ -452,7 +450,33 @@ sb_read() {  # <locale> <function> -> what that library function prints for the 
 }
 expect_eq "SB-1 a red log with the byte before its Failed: block: the owed suites are read in the C locale (the positive beside SB-1b)" "a.test.sh" "$(sb_read C proof_floor_owed)"
 expect_eq "SB-1b …and the same log names the same suite in a UTF-8 locale" "a.test.sh" "$(sb_read en_US.UTF-8 proof_floor_owed)"
+printf 'head=%s dirty=0\nGating: 1 passed, 5 failed\nFailed:\n' "$OD_B" > "$SB_LOG.4"; printf '    - %s\n' tests/a ./tests/b t/x ./x /d/tests/c >> "$SB_LOG.4"
+expect_eq "SB-4 a red is kept by its path, bare for tests/ or from outside" "a,b,t/x,./x,c" "$(SB_LOG="$SB_LOG.4"; sb_read C proof_floor_owed)"
 expect_eq "SB-3 the log's header and close read in a UTF-8 locale as they do in the C locale" "$(sb_read C _proof_floor_ends | paste -sd'|' -)" "$(sb_read en_US.UTF-8 _proof_floor_ends | paste -sd'|' -)"
+
+# fails-when: a measure row is judged as live, so a recorded miss owes a waiver at 8 (MZ-1); every row with a record is
+# settled, so a live row (MZ-2) or a measure record with no measured line (MZ-3) is admitted; or the release facts print
+# the result word alone, without the target and the measured number (MZ-4).
+section "§MEASURE — a measured target is settled by its record, met or missed; every other type still owes its proof or a waiver"
+
+mz_home() {  # <type> <record lines...> -> M32_H at 8 under double rigor, the evidence review failed, its proof naming the record
+  local t="$1"; shift
+  m32_home 8 double "$t" fail 'run/v1|ev=proof|ac=AC-1.1|evidence=record/measure-record.md|at=2026-10-04T01:00:12Z'
+  printf '%s\n' "$@" > "$M32_H/.bionic/docs/record/measure-record.md"
+}
+mz_facts() {  # -> the release facts of the measure rows, over M32_H's plan
+  bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && DOCS_ROOT="$3" && matrix_load "$2" && matrix_measure_facts' \
+    _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$P32" "$M32_H/.bionic/docs" 2>/dev/null
+}
+mz_home measure 'target: whole run under 10 minutes' 'measured: 14 minutes' 'result: missed'
+expect_allow "MZ-1 a measure row whose record holds its target and its measured number, a miss, is settled at 8 with no waiver" "$M32_H" 'git commit -m "x"'
+expect_eq "MZ-4 AC-5.1 the release facts print the row, its target, its measured number and the word missed" \
+  "$(printf 'measure\tAC-1.1\twhole run under 10 minutes\t14 minutes\tmissed')" "$(mz_facts)"
+mz_home live 'target: whole run under 10 minutes' 'measured: 14 minutes' 'result: missed'
+expect_block "MZ-2 AC-5.2 a live row with the same record and no confirmation still owes its ruling at 8" "$M32_H" 'git commit -m "x"' "not CONFIRMED"
+expect_eq "MZ-2b …and the release facts name no row of it" "" "$(mz_facts)"
+mz_home measure 'target: whole run under 10 minutes' 'result: missed'
+expect_block "MZ-3 a measure row whose record holds no measured line still owes its ruling at 8" "$M32_H" 'git commit -m "x"' "not CONFIRMED"
 
 section "§CORRECTION-ROW — after the merge, a correction row's tree is made off the merged integration branch, and the commit check lets it stand"
 # fails-when: the validator refuses kind correction; start makes the tree at the working head or before the merge; its
@@ -480,7 +504,7 @@ expect_eq "CR-1 AC-16.1 before the merge, start of a correction row is refused (
 expect_contains "CR-1b …naming the correction verb, the way before the merge" "session-poker.sh correction" "$OD_OUT"
 od_git checkout -q main; od_git merge -q --no-ff -m 'merge the release' wave/01-fixture; CR_M="$(od_git rev-parse HEAD)"; od_git checkout -q wave/01-fixture
 od_poke start T6
-CR_T="$OD/.worktrees/01-T6"
+CR_T="$OD/.worktrees/99-01-T6"
 expect_eq "CR-2 AC-16.1 once merged, start exits 0 and the row's tree stands at the merge commit M, not the working head W" \
   "0|$CR_M|yes" "$OD_RC|$(git -C "$CR_T" rev-parse HEAD 2>/dev/null)|$([ "$CR_M" != "$CR_W" ] && echo yes)"
 printf 'run/v1|ev=dispatch|row=T6|name=T6|at=2026-10-04T03:00:00Z\n' >> "$OD_LOG"; seal_fixture "$OD_PLAN" "$OD_LOG"
@@ -495,6 +519,6 @@ expect_absent "CR-4b …and Step 8's trees does not name the correction's tree" 
 sed -i.k 's/^| T6 | 8 | correction |/| T6 | 8 | build |/' "$OD_PLAN"; rm -f "$OD_PLAN.k"; seal_fixture "$OD_PLAN" "$OD_LOG"
 cr_wall "$OD"
 expect_contains "CR-4c …while the same tree of a build row is named as standing (the extractor CR-4b reads)" \
-  "owed at 15: Step 8's trees: .worktrees/01-T6 still stands" "$CR_SAID"
+  "owed at 15: Step 8's trees: .worktrees/99-01-T6 still stands" "$CR_SAID"
 
 finish

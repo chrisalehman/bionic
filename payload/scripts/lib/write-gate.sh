@@ -147,14 +147,11 @@ Fix: leave 'canonical_sdlc_version: 15' as it stands, and write the change in th
     policy-word)  # <fix-policy> <the word that is no rating> <vocabulary>
       _write_gate_frame "a fix-policy word is no rating" "${3// /,}" \
         "invalid fix-policy: '$1' — '$2' is no rating; allowed, comma-joined: $3" ;;
-    bad-cap)  # <fix-cap>
-      _write_gate_frame "that fix-cap is no count" "a whole number, or a percent" \
-        "invalid fix-cap: '$1' — allowed: a whole number (2) or a percent of the plan's ## Tasks rows (10%)" ;;
     bad-walk)  # <walk>
       _write_gate_frame "that walk is not required or exempt" "use required or exempt" \
         "invalid walk: '$1' — allowed: required|exempt" ;;
     bad-regression)  # <regression>
-      _write_gate_frame "that regression is not $(write_gate_or "$PLAN_REGRESSION_WORDS")" "use $(write_gate_or "$PLAN_REGRESSION_WORDS")" \
+      _write_gate_frame "that regression is not $(write_gate_or "$PLAN_REGRESSION_WORDS")" "use one of these" \
         "invalid regression: '$1' — allowed: $(write_gate_pipe "$PLAN_REGRESSION_WORDS")" ;;
     alias-project)  # <the alias map's sentence> <project root>
       _write_gate_frame "$1" "rename the key" \
@@ -202,11 +199,6 @@ Fix: remove each part named; a version-15 run's state is read from its log, not 
 $1
 Path: $FILE_PATH
 Fix: write in each named Task cell a task id the table holds, several joined by commas, or 9 alone for the close." ;;
-    title)  # <each Tasks title over the cap>
-      WG_FACT="a Tasks title is over the cap"; WG_FIX="shorten each title named"
-      WG_DETAIL="canonical-sdlc plan '$BASENAME': a Tasks title is over the cap:
-$1
-Path: $FILE_PATH" ;;
     design)  # <scale> <what went wrong>
       # One row for four arms: each says no design is named; <what went wrong> says which route was tried.
       WG_FACT="this spec names no '## Design' anywhere"; WG_FIX="add a '## Design' section"
@@ -252,13 +244,13 @@ Fix: group the REQs under three to six '## <theme>' sections, each opening on on
   esac
 }
 
-# write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> <has cap> <cap> [<regression>]
+# write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> [<regression>]
 #     The header refusals, in this order: a declared `mode:`; the triple missing, then outside its sets; a
-#     present review-cadence:, fix-policy: or fix-cap: outside lib/run.sh's vocabulary; a walk: or regression: not
+#     present review-cadence: or fix-policy: outside lib/run.sh's vocabulary; a walk: or regression: not
 #     its words. rc 0 with WG_FAULT the refusal key and its facts, for write_gate_refuse; rc 1 and WG_FAULT empty when
 #     the header holds none.
 write_gate_header_fault() {
-  local mode="$1" intent="$2" rigor="$3" scale="$4" walk="$5" cad="$7" pol="$9" cap="${11}" reg="${12:-}" set bad w
+  local mode="$1" intent="$2" rigor="$3" scale="$4" walk="$5" cad="$7" pol="$9" reg="${10:-}" set bad w
   WG_FAULT=()
   [ -z "$mode" ] || { WG_FAULT=(mode); return 0; }
   [ -n "$intent" ] || { WG_FAULT=(no-intent); return 0; }
@@ -278,14 +270,11 @@ write_gate_header_fault() {
     else WG_FAULT=(policy-word "$pol" "$bad" "$FIX_POLICY_VOCAB"); return 0
     fi
   fi
-  if [ "${10}" = 1 ]; then
-    { [ -n "$cap" ] && fix_cap_render "$cap" "$rigor" 0 >/dev/null; } || { WG_FAULT=(bad-cap "$cap"); return 0; }
-  fi
   case "$walk" in
     ''|required|exempt) ;;
     *) WG_FAULT=(bad-walk "$walk"); return 0 ;;
   esac
-  [ -z "$reg" ] || write_gate_has "$reg" "$PLAN_REGRESSION_WORDS" || { WG_FAULT=(bad-regression "$reg"); return 0; }
+  [ -z "$reg" ] || plan_regression_ok "$reg" || { WG_FAULT=(bad-regression "$reg"); return 0; }
   return 1
 }
 

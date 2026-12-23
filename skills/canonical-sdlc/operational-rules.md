@@ -34,8 +34,8 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 
 **Marks in the `task` cell** open on ` · ` and run to the next ` · `; ` · questions:` and ` · born:` are `steps/3.md`'s. The others:
 
-- ` · waits-row: <what it needs>`: a row whose `deps` name one it shares a file with says why; without it the plan card refuses to draw.
-- ` · before-card: <name>[,<name>]`: a check owed before the release card, which lists it as ran or not run.
+- ` · waits-row: <what it needs>`: a row whose `deps` name one it shares a file with says why; without it the plan's put refuses.
+- ` · before-card: <name>[,<name>]`: a check owed before the release approval, which lists it as ran or not.
 - ` · adds: <n>` and ` · removes: <n>` (code), `tests-` and `tools-` before each (tests, and the workshop `tools/`): the characters the row may add and remove.
 
 **The row's section.** `## T<n> — <title>` holds what a person has to say about the row — research to read, rulings. Its agent, tree, base, state and landing are events: `reader.sh <plan> status <id>`.
@@ -47,7 +47,8 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 | approval | `session-poker.sh approve <name>`: one approval event, at the working head for a named one. `approve step0`, `step1`, `step2` and `plan` are Steps 0 to 3's, each once. An early yes, `standing give approval:<name>[,<name>…]`, names each approval and the rows waiting on it, answers only those, and lapses for a row whose cells change; a pattern or a budget is refused |
 | proof | `session-poker.sh proof-add <kind> <evidence>`: one proof event, `kind=<regression\|review\|task\|walk>`, `head=` and `evidence=<path under record/>`; the head is the evidence's own (a log's `head=` header, a review's `reviewed: a..b` end), never an operand; `proof-add check` is refused |
 | review | `proof-add review <record> --question <q> --reader <name>` adds `question=`, `reader=`, `result=<pass\|flag\|fail>` and `scope=<piece\|whole>`; the reviewer's role is read from its roster row and must be dealt the question. The record's lines are `steps/6.md`'s |
-| declared check | `release-check: <command>` in `.bionic/config.yaml`, run with `BIONIC_CHECK_BASE`, `BIONIC_CHECK_HEAD` and `BIONIC_CHECK_TREE`; exit 0 passes; its words split on white space, so a check needing quoting is a script. `session-poker.sh release-check` (main thread, clean tree, no operand) runs it from the last release to the working head, writes `record/<wave>/release-check-<head>.log` and a `kind=check` proof (`result=fail` on a non-zero exit). `land` runs `release-check:` in a landing tree: it runs the code of the last release (or the `check-from` commit), the range's end reaching it only as `BIONIC_CHECK_HEAD`; it refuses `why=release-check` when the check fails, or `reason=check-dirtied` when it moved that tree's HEAD or dirtied either tree; nothing is merged. `landing-command:` runs the landing's own code in a tree at the candidate, with `BIONIC_LANDING_BASE` and `BIONIC_LANDING_HEAD`; a non-zero exit returns the row as `why=command`. `session-poker.sh check-from [<commit>]`, which asks by the prompt, records that the commit, the working head unless named, judges every landing and release check after it |
+| declared check | `release-check: <command>` in `.bionic/config.yaml`, run with `BIONIC_CHECK_BASE`, `BIONIC_CHECK_HEAD` and `BIONIC_CHECK_TREE`; exit 0 passes; its words split on white space, so a check needing quoting is a script. `session-poker.sh release-check` (main thread, clean tree, no operand) runs it from the last release to the working head, writes `record/<wave>/release-check-<head>.log` and a `kind=check` proof (`result=fail` on a non-zero exit). `land` runs `release-check:` in a landing tree: it runs the code of the last release (or the `check-from` commit), the range's end reaching it only as `BIONIC_CHECK_HEAD`; it refuses `why=release-check` when the check fails, or `reason=check-dirtied` when it moved that tree's HEAD or dirtied either tree; nothing is merged. `landing-command:` runs the landing's own code in a tree at the candidate, with `BIONIC_LANDING_BASE` and `BIONIC_LANDING_HEAD`; a non-zero exit or its first output line matching `landing-fail:` (else `^FAIL: `), ending it, returns the row as `why=command`. `session-poker.sh check-from [<commit>]`, which asks by the prompt, records that the commit, the working head unless named, judges every landing and release check after it |
+| declared tests | `test-command: <words>`, which run one test file named last, and `test-files: <pattern>` in `.bionic/config.yaml`: a command opening on the words is a suite, booked as bionic's runner is. A `lockf` or `flock` in front comes off with its options and lock file |
 | landing | `ready` and the hand landing (`spawn-worktree.sh land <tree> --by-hand --reason '<why>'`) append one event per act to the run's log, never rewritten; a row's landing is the `commit=` of its last `published` event. An unwritable log refuses `why=proofs-unwritable` |
 | queue | `withdraw <row>` takes a landing off the line |
 | declared debt | a brief's one `Lands-red: <name>.test.sh until <ext:slug\|approval:name>` with `Red-evidence: <path under record/>`, recorded by the dispatch wall alone (`amend` cannot add them). `land` accepts that one suite red, every other suite green, when the evidence holds `head: <40-hex>` naming the head landed, and appends an `admitted` event (its row, suite and token) to the run's log. It stays open until a regression or task proof shows the suite green after the red landing (and after the named approval, for `approval:`); `current 8`, close-out, the integrate row and, from Step 6, the commit gate refuse while it is open |
@@ -57,8 +58,6 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 **Cell shapes.** A proof's `evidence=` names exactly one path under `record/`. The regression proof is the run's log (`steps/5.md`); `advisory-exceeded: <M>` beside it is recorded, never judged.
 
 ## Design section authoring (the Step-2 back-half)
-
-SKILL.md carries the contract; this is how to author one that earns its keep.
 
 ### The view menu
 
@@ -71,7 +70,7 @@ A design is several *views* of one change, and a design goes wrong less by a wro
 - **integration surfaces** — the contracts crossed: APIs, hooks, CLIs, file formats, events;
 - **deployment / runtime architecture** — where it runs, in what process, under what lifecycle.
 
-**The design names which views the change touches, and includes those.** A view excluded costs one clause — "no persistence: nothing is stored" — and that clause is the difference between a decision and an oversight. **Silent omission is the failure the menu exists to prevent**: a view in neither list is itself the finding. Padding with empty headings is its own failure: exclude the rest in a clause apiece.
+**The design names which views the change touches, and includes those.** A view excluded costs one clause — "no persistence: nothing is stored" — and that clause is the difference between a decision and an oversight. **Silent omission is the failure the menu exists to prevent**: a view in neither list is itself the finding.
 
 ### The form menu
 
@@ -91,7 +90,7 @@ it down: a wave whose design is one decision wide gets a short section, not a do
 result in the frame with the one-line reason it was derived; the user moves it up, moves it down,
 or lets it stand.
 
-**Nothing enforces the rung, deliberately.** The three-way wall accepts every rung, in place or by pointer, so form selection cannot fail a gate: it is guidance approved in conversation.
+**Nothing enforces the rung, deliberately:** the three-way wall accepts every rung, in place or by pointer.
 
 ### The ownership table
 
@@ -114,12 +113,11 @@ The load-bearing row of the section, and the only part later steps consume mecha
 `## Test design` sits beside `## Design` in a wave-or-epic spec; SKILL.md carries its contract. How to fill one in:
 
 - **Approach is one line, and it is a design decision.** "Grep the rendered file for the six column headers" is an approach; "test it" is not. It names the seam the test reaches through, which is why the table is authored at Step 2, once the architecture has decided what is observable.
-- **Test type is the ladder in words** — static · unit · hermetic · live · human, T0–T4 — because the Step-2 card counts types per requirement and `T0 T0 T2` tells a reader nothing to push back on.
+- **Test type is the ladder in words** — static · unit · hermetic · live · human, T0–T4 — because the Step-2 facts count types per requirement and `T0 T0 T2` tells a reader nothing. **measure** marks a number to come under (`steps/2.md`).
 - **Test is `<file> § <title> → expected observation`,** both halves (`steps/2.md` says what the first names): a section alone is a thing you ran, an observation alone is a hope. The observation is what the terminal shows — `rc=2, stderr names AC-K2.3`, never `the wall works`.
-- **Fails when names a PLANTED DEFECT, singular and specific.** "the code is broken" fails the column; "the `fails-when:` line is deleted from one AC block" passes it, because a writer can make that mutation and watch the test turn red, first, before the code.
-- **A criterion that admits no "Fails when" goes back to Step 1.** The defect is in the criterion's wording, and a test rewritten around an unfalsifiable criterion buys a green that means nothing.
-- **Read in place in the spec.** The Criterion cell is `steps/2.md`'s; Step 3 adds sequencing and authors no test.
-- **The gate reads the Fails when column.** From step 4 on, a criterion whose Fails when is empty refuses the commit, naming the row. A waiver dissolves the obligation to RUN a test, never the obligation to have designed one.
+- **Fails when names a PLANTED DEFECT, singular and specific.** "the code is broken" fails the column; "the `fails-when:` line is deleted from one AC block" passes it, because a writer can make that mutation and watch the test go red before the code.
+- **A criterion that admits no "Fails when" goes back to Step 1.** A test rewritten around an unfalsifiable criterion buys a green that means nothing.
+- **The gate reads Fails when.** From step 4 on, an empty one refuses the commit, naming the row. A waiver dissolves the obligation to RUN a test, never the obligation to have designed one.
 
 ## Close-out report (Step 9)
 
@@ -140,7 +138,7 @@ The load-bearing row of the section, and the only part later steps consume mecha
 - **Learnings** — what the next run should carry forward.
 - **Next** — the immediate next action, named.
 
-**The anti-ceremony bound.** The whole report reads in the time it takes to read this paragraph twice. A per-AC breakdown, a restated matrix, a section per step's evidence or a sub-heading per finding is the same failure: confirmation dressed up as an audit. A part with nothing to say gets one clause ("no material risks"), not a heading. Plain English means no jargon a plain reader would look up; the altitude is decisions and outcomes, not diffs, commands or file paths.
+**The anti-ceremony bound.** The whole report reads in the time it takes to read this paragraph twice. A per-AC breakdown, a restated matrix, a section per step's evidence or a sub-heading per finding is the same failure: confirmation dressed up as an audit. A part with nothing to say gets one clause ("no material risks"), not a heading. Plain English means no jargon a plain reader would look up.
 
 **Archiving.** `archive-root:` (default `$HOME/bionic-archive`) and `archive-on-close:` (default `true`) in `.bionic/config.yaml` set where Step 9's `archive_run` moves a closed run's files and whether it moves any; what moves and what stays is `steps/9.md`'s.
 

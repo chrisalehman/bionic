@@ -6,6 +6,7 @@
 # predecessor is alive as long as that process. The caller's own session is alive to itself.
 #
 #   alive_run <pid> <start>                 rc 0 alive (an empty start: kill -0)
+#   alive_read <pid>...; alive_seen <pid> <start>   the same for many pids, by one ps
 #   alive_since <pid>                       -> the start a record of <pid> carries
 #   alive_session <sid>                     rc 0 alive
 #   alive_sessions                          -> session=<sid>|pid=<pid>|cwd=<path>, one per live session
@@ -21,6 +22,32 @@ bionic_need slots.sh _slots_live || :
 bionic_need roots.sh claude_home || :
 
 alive_run() { _slots_live "${1:-}" "${2:-}"; }
+
+# alive_read <pid>... -> ALIVE_READ, a "<pid>|<start>" line for each that lives, by one ps; alive_seen <pid> <start>
+# then answers as alive_run would, a live pid ps left out alive.
+alive_read() {
+  local p l o q=, IFS=$' \t\n'
+  ALIVE_READ=$'\n'
+  for p in "$@"; do
+    case "$p" in ''|*[!0-9]*) continue ;; esac
+    case "$q" in *",$p,"*) continue ;; esac
+    ! _slots_alive "$p" || q="$q$p,"
+  done
+  [ "$q" != , ] || return 0
+  o="$(LC_ALL=C TZ=UTC0 ps -o pid=,lstart= -p "${q:1:${#q}-2}" 2>/dev/null)"
+  while read -r p l; do
+    case "$q" in *",$p,"*) ;; *) continue ;; esac
+    # shellcheck disable=SC2086
+    set -- $l
+    ALIVE_READ="$ALIVE_READ$p|$*"$'\n'
+    q="${q/,$p,/,}"
+  done <<< "$o"
+  for p in ${q//,/ }; do ALIVE_READ="$ALIVE_READ$p|"$'\n'; done
+}
+alive_seen() {
+  case "$ALIVE_READ" in *$'\n'"$1|"$'\n'*) return 0 ;; *$'\n'"$1|"*) ;; *) return 1 ;; esac
+  [ -z "${2:-}" ] || case "$ALIVE_READ" in *$'\n'"$1|$2"$'\n'*) ;; *) return 1 ;; esac
+}
 
 alive_since() { _slots_since "${1:-}"; }
 

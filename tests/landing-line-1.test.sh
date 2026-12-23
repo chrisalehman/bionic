@@ -46,7 +46,7 @@ printf '%s|row=T1\n' "$(roster_row_fixture status=intended session="$WORLD_SID" 
 ll_verb "$RR3" T1
 expect_eq "(r6) a launch line naming no suite: it lands on the quick checks alone (exit 0), no suite run" \
   "0|none|0" "$LL_RC|$(ll_field "$(ll_ev "$RR3" published)" suites)|$(ll_ev "$RR3" verdict | grep -c . || :)"
-expect_contains "(r6) …saying so" "on the quick checks alone: adaptive batching:" "$LL_OUT"
+expect_contains "(r6) …saying so" "on the quick checks alone: the whole suite runs alone on a quiet machine:" "$LL_OUT"
 # A RUN OPEN AT UPGRADE: a launch row written before the list was deleted carries its fields, appended as such a row
 # held them; the landing reads no list off it.
 RR4="$(ll_world)"
@@ -114,18 +114,21 @@ expect_eq "(r6k2) …a path keeps its directories, one spelling per file; no ..,
   "tests/a.test.sh|./a.test.sh|d/x.test.sh,x.test.sh|FAIL|FAIL|FAIL|FAIL|FAIL" \
   "$(_line_suites './tests/a, tests/a.test.sh')|$(_line_suites ./a)|$(_line_suites 'd/x x')|$(_line_suites ../a.test.sh || echo FAIL)|$(_line_suites /d/a.test.sh || echo FAIL)|$(_line_suites d//a.test.sh || echo FAIL)|$(_line_suites d/./a.test.sh || echo FAIL)|$(_line_suites d/run.sh || echo FAIL)"
 
-section "§KEY: a suite's gate key is its file name, so the writer's run and the landing share a history; booked.sh keys a command by its text"
+section "§KEY: a suite's gate key is its path, bare in tests/, so the writer's run and the landing share a history; booked.sh keys a command by its text"
 ky_key() { ( cd "$WORLD_ROOT" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key "$1" ); }
 KW="$(ll_world)"
 KH=": flag-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 KHE='`'"${KH// /%20}"'`'
-expect_eq "(k-name) a suite's gate key is its file name, a path or a bare name; a backticked entry is no suite, so the hand landing refuses it" \
+expect_eq "(k-name) a suite in tests/ is keyed by its bare name, given either way; a backticked entry is no suite, so the hand landing refuses it" \
   "a.test.sh|a.test.sh|FAIL" \
   "$(ky_key a.test.sh)|$(ky_key tests/a.test.sh)|$(_line_suites "$KHE" || echo FAIL)"
 expect_eq "(k-name) …and its gate key is no command's: no checksum in it" "0" "$(ky_key "$KHE" | /usr/bin/grep -c '#' || :)"
 ( cd "$KW" && bash "$REPO/payload/scripts/booked.sh" -- "$KH" >/dev/null 2>&1 )
 expect_true "(ky5) a run of a command by booked.sh asks the gate under its text's key, 40 readable characters and the checksum" \
   /usr/bin/grep -qsxF "key=$(line_cmd_key "$KH")" "$BIONIC_GATE_DIR"/requests/*
+( cd "$KW" && bash "$REPO/payload/scripts/booked.sh" --stamp-dir . --suites t/x.mjs -- true >/dev/null 2>&1 )
+expect_eq "(ky6) a file outside tests/ is keyed by its path, in booked.sh's request and stamp too" "t/x.mjs|1|1" \
+  "$(ky_key t/x.mjs)|$(cat "$BIONIC_GATE_DIR"/requests/[0-9]* | /usr/bin/grep -cx key=t/x.mjs)|$(/usr/bin/grep -c '|suites=t/x.mjs|' "$KW/.git/bionic-stamps")"
 
 section "§GUARD (ready half): a row that commits .bionic is refused before any landing tree (AC-14.1)"
 RU="$(ll_rworld)"; HU="$(ll_head "$RU")"
@@ -167,7 +170,7 @@ RW1="$(ll_world)"
 ww_pub T1 hand 2026-10-20T10:00:00Z >> "$(ll_log "$RW1")"
 ww_seal "$RW1"
 expect_eq "WINDOW-1 a hand landing before the window reads by-hand=0" \
-  "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
+  "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW1" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 expect_contains "WINDOW-1a …and a window that opens before the landing counts it: the record is read, the window moved it" \
   "hand-holds: total=1 · acts=1 · by-hand=1 · " "$(ww_hh "$RW1" --since 2026-10-20T09:00:00Z --until 2026-10-20T13:00:00Z)"
@@ -198,28 +201,43 @@ n=0; for q in adversarial structure evidence; do n=$((n + 1)); t="$(echo 10:30 1
   ww_put "$RW2" "2026-10-20T$t:00Z" proof_finding_event "ref=record/wave-x/rev.md#$n" to=fixed row=T1 by="$GIT_AUTHOR_NAME"; done
 expect_eq "WINDOW-1c-0 precondition: the run's log holds the four regression proofs, six waivers (three of a question, three of a criterion) and three moves to fixed" "4/3/3/3" \
   "$(grep -c '|ev=proof|kind=regression|' "$(ll_log "$RW2")")/$(grep -c '|ev=waiver|question=' "$(ll_log "$RW2")")/$(grep -c '|ev=waiver|ac=' "$(ll_log "$RW2")")/$(grep -c '|ev=finding|.*|to=fixed|' "$(ll_log "$RW2")")"
-expect_eq "WINDOW-1c a wide window reads three of every kind, the adoptions placed by their events, the regressions past the first" \
-  "hand-holds: total=30 · acts=18 · by-hand=3 · stop-runs=3 · declines=0 · lifts=0 · amends=3 · holds=3 · extensions=3 · waivers=6 · second-regressions=3 · adoptions=3 · fixed=3 · needs-you=0 · unplaced=0" \
+expect_eq "WINDOW-1c a wide window reads three of every kind, the old log's amends in acts= only, the adoptions placed by their events, the regressions past the first" \
+  "hand-holds: total=27 · acts=18 · by-hand=3 · stop-runs=3 · declines=0 · lifts=0 · holds=3 · extensions=3 · waivers=6 · second-regressions=3 · adoptions=3 · fixed=3 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW2" --since 2026-10-20T08:00:00Z --until 2026-10-20T16:00:00Z)"
-WW_1D="hand-holds: total=10 · acts=6 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=1 · holds=1 · extensions=1 · waivers=2 · second-regressions=1 · adoptions=1 · fixed=1 · needs-you=0 · unplaced=0"
+WW_1D="hand-holds: total=9 · acts=6 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · holds=1 · extensions=1 · waivers=2 · second-regressions=1 · adoptions=1 · fixed=1 · needs-you=0 · unplaced=0"
 expect_eq "WINDOW-1d …and the window 11:00 to 13:00 reads one of each, every source filtered by its own time" \
   "$WW_1D" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 rm -f "$WW_RO"
 expect_eq "WINDOW-1e …and with the rosters gone, as a close leaves them, the line is the same: each of the four kinds is read from its event" \
   "$WW_1D" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 t=12:45; ww_hand amend w-a "widen the files" >> "$(ll_log "$RW2")"; ww_seal "$RW2"
-expect_eq "WINDOW-1f …and a second amend of one agent for one reason at another time is a second act" \
-  "$(printf '%s\n' "$WW_1D" | sed 's/total=10/total=11/; s/acts=6 /acts=7 /; s/amends=1 /amends=2 /')" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
+expect_eq "WINDOW-1f …and an old log's second amend of one agent for one reason at another time is a second act in acts=, and in no total" \
+  "$(printf '%s\n' "$WW_1D" | sed 's/acts=6 /acts=7 /')" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 
 RW5="$(ll_world)"
 printf 'run/v1|ev=hand|what=bypass|act=ran the gate by hand|by=fixture|why=the gate was down|at=2026-10-20T12:00:00Z\n' >> "$(ll_log "$RW5")"
 printf 'run/v1|ev=hand|what=end|why=stop the run|session=fixture|at=2026-10-20T12:10:00Z\n' >> "$(ll_log "$RW5")"
 ww_seal "$RW5"
 expect_eq "WINDOW-4 a bypass and an end in the window read by-hand=1 and stop-runs=1, and total=2" \
-  "hand-holds: total=2 · acts=2 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
+  "hand-holds: total=2 · acts=2 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW5" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 expect_contains "WINDOW-4a …and a window that closes before both reads neither" \
   "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · " "$(ww_hh "$RW5" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
+
+# fails-when: a follower's green past the first counts as a whole run made by hand, or one made by hand and registered does not.
+ww_whole() {  # <root> <at> <head> <log's name> <starter> -> a green whole run's two lines, by the writers the follower and proof-add use
+  LOG_AT="$2" bash -c '. "$1/run.sh" && . "$1/proof.sh" && bionic_need line.sh line_run_event || exit 1
+    l="record/wave-x/$4-$3.log"; line_run_event "$(line_record "$2")" "log=$l" "head=$3" dirty=0 rc=0 sha256=x "starter=$5" \
+      && proof_event "$2" kind=regression "head=$3" "evidence=$l" rc=0' _ "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "${@:3}"
+}
+ww_second() { ww_hh "$RW8" --since 2026-10-20T09:00:00Z --until 2026-10-20T14:00:00Z | grep -oE 'total=[0-9]+|second-regressions=[0-9]+' | paste -sd' ' -; }
+RW8="$(ll_world)"
+ww_whole "$RW8" 2026-10-20T10:00:00Z "$WW_C" follow follower; ww_whole "$RW8" 2026-10-20T11:00:00Z "$WW_D" follow follower
+expect_eq "WINDOW-5 two versions the follower ran green: two proofs, and no whole run by hand" "2|total=0 second-regressions=0" \
+  "$(grep -c '|ev=proof|kind=regression|' "$(ll_log "$RW8")")|$(ww_second)"
+ww_whole "$RW8" 2026-10-20T12:00:00Z "$WW_D" by-hand orchestrator; ww_whole "$RW8" 2026-10-20T13:00:00Z "$WW_C" follow follower
+expect_eq "WINDOW-5a …a whole run made by hand past them is counted once, and the follower's next green adds none" \
+  "4|total=1 second-regressions=1" "$(grep -c '|ev=proof|kind=regression|' "$(ll_log "$RW8")")|$(ww_second)"
 
 RW4="$(ll_world)"; WW_RD4="$(dirname "$(run_address "$(ll_plan "$RW4")")")"
 { printf 'run/v1|ev=approval|key=step3|by=fixture|said=1|at=2026-10-20T11:00:00Z\n'; ww_pub T9 hand 2026-10-20T11:30:00Z; } >> "$(ll_log "$RW4")"
@@ -260,7 +278,7 @@ ww_put "$RW6" 2026-10-20T12:30:00Z proof_finding_event "ref=record/wave-x/rev.md
 expect_eq "MOVED-0 precondition: the run's log holds the three moves and T2's one landing" "3|1" \
   "$(grep -c '|ev=finding|.*|to=fixed|' "$(ll_log "$RW6")")|$(grep -c '|ev=published|row=T2|' "$(ll_log "$RW6")")"
 expect_eq "MOVED-1 the move a minute after T2 landed counts, the one a minute before does not, the one naming a row never landed is unplaced" \
-  "hand-holds: total=1 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=1 · needs-you=0 · unplaced=1" \
+  "hand-holds: total=1 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=1 · needs-you=0 · unplaced=1" \
   "$(ww_hh "$RW6" --since 2026-10-20T09:00:00Z --until 2026-10-20T14:00:00Z)"
 RW7="$(ll_world)"
 ww_pub T2 queue 2026-10-20T12:00:00Z >> "$(ll_log "$RW7")"
@@ -433,15 +451,15 @@ KL9_M="$WORLD_ROOT/kl9-mut"; cp -R "$REPO/payload/scripts/lib" "$KL9_M"
 sed 's/ || git -C "\$4" merge-base --is-ancestor "\$3" "\$c" 2>\/dev\/null || continue$/ || continue/' "$REPO/payload/scripts/lib/proof.sh" > "$KL9_M/proof.sh"
 expect_eq "(k9-m) the plant reads moves alone, and under it the born-landed finding reads defer" "1|record/wave-x/critic.md#1 defer" \
   "$(cmp -s "$REPO/payload/scripts/lib/proof.sh" "$KL9_M/proof.sh" && echo 0 || echo 1)|$(kl_lib_at "$KL9_M" proof_findings_standing "$PK9" | awk 'NR == 1 { print $1, $4 }')"
-# The release card, the sitrep and the tick read the same standing findings over the same world.
-# fails-when: the card draws the born-landed finding carried, the sitrep's open count is not the standing fix and defer
+# The release approval, the sitrep and the tick read the same standing findings over the same world.
+# fails-when: the release approval prints the born-landed finding carried, the sitrep's open count is not the standing fix and defer
 # lines, or the tick names a finding that reads fixed.
-KL9_CARD="$(ww_poke "$RK9" release-approval --preview "$PK9" | awk 'f && $0 == "" { exit } index($0, "Findings — ") == 1 { f = 1 } f')"
+KL9_RA="$(ww_poke "$RK9" release-approval --preview "$PK9")"
 KL9_SR="$(ww_poke "$RK9" sitrep "$PK9" | sed -n 's/^findings\.open: \([0-9]*\) .*/\1/p')"
 KL9_TICK="$(ww_poke "$RK9" tick | sed -n 's/^poker: FINDING \([^ ]*\) .* \([a-z]*\) ".*/\1 \2/p' | paste -sd'|' -)"
-expect_eq "(k9-card) the card counts the born-landed finding fixed and draws the other carried, in its stated sentence" \
-  "Findings — 2|1|1" \
-  "$(printf '%s\n' "$KL9_CARD" | head -1)|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^1 finding fixed — ')|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -cxF "  S3   $KL_S2")"
+expect_eq "(k9-card) the release approval prints the born-landed finding fixed and the other carried, each in its stated sentence" \
+  "2|1|1" \
+  "$(printf '%s\n' "$KL9_RA" | sed -n 's/^findings: //p')|$(printf '%s\n' "$KL9_RA" | /usr/bin/grep -c '^finding-fixed: ')|$(printf '%s\n' "$KL9_RA" | /usr/bin/grep -cF "finding-carried: S3 · $KL_S2 · ")"
 expect_eq "(k9-sitrep) the sitrep counts one open finding, the standing deferral" "1" "$KL9_SR"
 expect_eq "(k9-tick) the tick names the standing deferral alone" "record/wave-x/critic.md#3 defer" "$KL9_TICK"
 ww_put "$RK9" "$KL9_AT" proof_finding_event ref=record/wave-x/critic.md#3 to=fixed row=T6 by=x; ww_poke "$RK9" known-limits-part T3 >/dev/null

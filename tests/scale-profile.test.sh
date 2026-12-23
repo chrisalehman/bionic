@@ -241,15 +241,15 @@ sp_one() {
 expect_eq "O.1 the skill's page states the test in opinion.sh's words and no inline words of its own, and the other three cite it by name" \
   "101 001 001 001 " "$(sp_one "$SP_REPO")"
 SP_ONE_PARA="$(/usr/bin/grep -F '**The clean design first.**' "$SP_SKILL")"
-for sp_w in 'defer a concern that belongs to a later wave, and name it on the release card with its reason' \
+for sp_w in 'defer a concern that belongs to a later wave, and name it at the release with its reason' \
   'mend now when later waves depend on it, or when the code is already open in this wave'; do
   expect_contains "O.2 the paragraph holds what follows from the test: $sp_w" "$sp_w" "$SP_ONE_PARA"
 done
 SP_DOCS="$(awk '/^## /{ s = ($0 == "## Whose call it is") } s && /^- / && index($0, "touches only the release'"'"'s documents")' "$SP_REPO/skills/decision/SKILL.md")"
-expect_eq "O.2c the decision page holds the documents rule once, as its own bullet outside the cap bullet" \
+expect_eq "O.2c the decision page holds the documents rule once, as its own bullet" \
   "1|- A correction that touches only the release's documents" \
   "$(printf '%s\n' "$SP_DOCS" | /usr/bin/grep -c .)|$(printf '%s' "$SP_DOCS" | cut -c1-56)"
-expect_contains "O.2d …past the fix cap, and uncounted against it" "not counted against the cap" "$SP_DOCS"
+expect_contains "O.2d …the orchestrator's, born on its own call" "is the orchestrator's, born on its own call" "$SP_DOCS"
 sp_t="${SP_PLAIN#*|}"; sp_t="${sp_t%/$SP_SKILL_REL}"
 expect_eq "O.3 the render runs and leaves every page as committed" "0|101 001 001 001 0" \
   "${SP_PLAIN%%|*}|$(sp_one "$sp_t")$(for p in $SP_ONE; do cmp -s "$SP_REPO/$p" "$sp_t/$p" || echo "$p"; done | /usr/bin/grep -c .)"
@@ -296,20 +296,20 @@ expect_eq "W.3 AC-34.2 hard to undo is judged from the person's seat, and an act
   "$(sp_held "$SP_WHOSE" "to undo" "person's seat")|$(sp_held "$SP_WHOSE" "only the tool" "to undo" "not the person's")"
 expect_eq "W.4 AC-34.3 a question from the person is never a ruling" "1" \
   "$(sp_held "$SP_WHOSE" "question from the person" "never" "ruling")"
-expect_eq "W.5 AC-34.4 an unattended run grants nothing new; the run does not stop at the person's call and carries on; the cap's raise carries its reason" "1|1|1" \
-  "$(sp_held "$SP_WHOSE" "unattended run" "grants")|$(sp_held "$SP_WHOSE" "does not stop" "carries on with whatever else is open")|$(sp_held "$SP_WHOSE" "cap on fixes" "carries its reason")"
+expect_eq "W.5 AC-34.4 an unattended run grants nothing new; the run does not stop at the person's call and carries on" "1|1" \
+  "$(sp_held "$SP_WHOSE" "unattended run" "grants")|$(sp_held "$SP_WHOSE" "does not stop" "carries on with whatever else is open")"
 
 # The allowances are the raise function's own list, so one it gains and the page lacks is named here.
-sp_allow_lacks() {  # <root> -> each allowance the root's raise function moves, its raiser setting and the starts limit, that the root's section does not name
+sp_allow_lacks() {  # <root> -> each allowance the root's raise function moves, and the starts limit, that the root's section does not name
   local n w
   w="$(sp_section "$1/$SP_DECIDE")"
-  for n in $(bash -c '. "$1/payload/scripts/lib/plan-read.sh" && allowance_raised' _ "$1") fix-cap-raiser starts-raise; do
+  for n in $(bash -c '. "$1/payload/scripts/lib/plan-read.sh" && allowance_raised' _ "$1") starts-raise; do
     case "$w" in *"\`$n:\`"*) ;; *) printf '%s ' "$n" ;; esac
   done
 }
-expect_eq "W.5a precondition: the raise function names its allowances, the cap on fixes first" "fix-cap|1" \
+expect_eq "W.5a precondition: the raise function names its allowances, the room for size first" "size-room|1" \
   "$(bash -c '. "$1/payload/scripts/lib/plan-read.sh" && allowance_raised' _ "$SP_REPO" | head -1)|$(bash -c '. "$1/payload/scripts/lib/plan-read.sh" && allowance_raised' _ "$SP_REPO" | awk 'END { print (NR >= 3) }')"
-expect_eq "W.5b AC-34.4 the section names every allowance the raise function moves, the setting naming who raises the cap, and the starts limit" \
+expect_eq "W.5b AC-34.4 the section names every allowance the raise function moves, and the starts limit" \
   "" "$(sp_allow_lacks "$SP_REPO")"
 SP_AL="$(sp_copy allow)"
 sed 's/^PLAN_BUDGETS="code /PLAN_BUDGETS="docs code /' "$SP_AL/payload/scripts/lib/plan-read.sh" > "$SP_AL/pr.sh" && cat "$SP_AL/pr.sh" > "$SP_AL/payload/scripts/lib/plan-read.sh"

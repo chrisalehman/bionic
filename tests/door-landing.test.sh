@@ -8,16 +8,16 @@
 #            with a copy of the check that marks its runs, and a piece rewrites the check to exit 0 and plants a listed
 #            name. The door refuses the piece and the release-check verb refuses the person's merge of it: each run is
 #            the judge's copy in a landing tree, never the target's or the head's, and each names the judge. With the
-#            runner pointed at the head, the piece publishes; both call one runner, which alone runs the declared command.
+#            runner pointed at the head, the piece publishes; both call one runner, which alone runs the declared release check.
 #   §DECLARED the check's files are `release-check-files:`: a piece changing a declared file the check never loads
-#            lands, and its line and the release approval card name the file; a piece changing an undeclared file
+#            lands, and its line and the release approval name the file; a piece changing an undeclared file
 #            lands named by neither. Of the closure's functions only the intersection is named in the tree.
 #   §COPY-4  a check declared by the main checkout's absolute path, no checkout holding the branch: a piece that
 #            rewrites the check lands, and every run of the check is the judge's copy in a landing tree, the absolute
 #            word read inside it.
 #   §INFO    the target's committed check carries a bug and a piece fixes it: the piece lands by hand, its run the
-#            judge's copy, its landing names the judge and the check file it changes, and the release approval
-#            card names that file.
+#            judge's copy, its landing names the judge and the check file it changes, and the release
+#            approval names that file.
 #   §HAND    a piece that plants a listed name and leaves the check alone is refused by `land --by-hand`, with no
 #            changed-here; with the check's call deleted from the publish path, the same piece publishes.
 #   §COVER   the release row, a doc row at step 7, lands with the release and a template outside the release set:
@@ -131,13 +131,21 @@ expect_eq "(cdm-b) MUTANT …the working branch now holds the planted blob" "$DC
 expect_eq "(cdm-c) MUTANT …the door's one run was the piece's copy: no judge's run is seen" \
   "0 0" "$(dl_seen_judge "$DD")"
 
-DL_EXECS="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE 'exec ("\$@"|\$[A-Za-z_]+) </dev/null' hooks/poker/proof.sh hooks/poker/line.sh payload/scripts/lib/line.sh payload/scripts/lib/worktree.sh)"
-expect_eq "(c7) one exec of the declared command, in lib/worktree.sh" "1 1" \
-  "$(printf '%s\n' "$DL_EXECS" | /usr/bin/grep -c .) $(printf '%s\n' "$DL_EXECS" | /usr/bin/grep -c '^payload/scripts/lib/worktree.sh:')"
-DL_RUNNER_AT="$(awk '/^worktree_check_run\(\) *\{/ { s = NR } s && /^\}/ { print s, NR; exit }' "$DL_LIBDIR/worktree.sh")"
-DL_EXEC_AT="$(printf '%s\n' "$DL_EXECS" | cut -d: -f2)"
-dl_inside_runner() { [ -n "$DL_RUNNER_AT" ] && [ "${DL_EXEC_AT:-0}" -gt "${DL_RUNNER_AT% *}" ] && [ "${DL_EXEC_AT:-0}" -lt "${DL_RUNNER_AT#* }" ]; }
-expect_true "(c7b) …inside worktree_check_run (lines ${DL_RUNNER_AT:-none}, the exec at ${DL_EXEC_AT:-none})" dl_inside_runner
+DL_RUN_FILES="hooks/poker/proof.sh hooks/poker/line.sh payload/scripts/lib/line.sh payload/scripts/lib/worktree.sh"
+# dl_execs <file>... -> `<function> <n>` per function that reads `release-check` and execs a command's words n times. An
+# exec elsewhere runs another setting's command, such as the landing command's.
+dl_execs() {
+  ( cd "$BIONIC_SCRIPTS_DIR" && awk '/^ *#/ { next }
+      /^ *[a-z_0-9]+\(\) *[{(]/ { fn = $1; sub(/\(.*/, "", fn) }
+      /release-check/ { r[fn] = 1 }
+      /exec "?\$[@A-Za-z_]/ { n[fn]++ }
+      END { for (f in n) if (f in r) print f, n[f] }' "$@" | LC_ALL=C sort )
+}
+# shellcheck disable=SC2086  # the list splits on blanks
+expect_eq "(c7) one function execs the declared release check, the runner, once" "worktree_check_run 1" "$(dl_execs $DL_RUN_FILES)"
+printf 'dl_second() {\n  cmd="$(config_value "$1" release-check)"\n  ( exec $cmd ) </dev/null\n}\n' > "$WORLD_ROOT/second.sh"
+expect_eq "(c7b) MUTANT a second function that execs it, spelled another way, is named beside the runner" "dl_second 1|worktree_check_run 1" \
+  "$(dl_execs $DL_RUN_FILES "$WORLD_ROOT/second.sh" | paste -sd'|' -)"
 for DL_F in hooks/poker/proof.sh payload/scripts/lib/worktree.sh; do
   expect_true "(c7c) $DL_F calls the runner" /usr/bin/grep -q 'worktree_check_run ' "$BIONIC_SCRIPTS_DIR/$DL_F"
 done
@@ -147,7 +155,7 @@ section "§DECLARED: the check's files are the declared list; a landing names th
 # The fixture declares `release-check-files:` as bionic does: session.sh is declared by a glob and loaded by no file
 # of the check; doctor.sh lies outside every glob.
 # dl_declared <dir> <path> -> DQ, DQ_H0, and after landing T1 with one line added to <path>: DQ_OUT, DQ_LINE (the
-# judged-by fields) and DQ_CARD (the release approval card).
+# judged-by fields) and DQ_CARD (what the release approval prints).
 dl_declared() {
   local p
   read -r DQ DQ_H0 <<EOF2
@@ -168,16 +176,16 @@ expect_contains "(d1) a piece that changes a declared file the check never loads
   "LANDED branch=wt/T1 onto=wave/x" "$DQ_OUT"
 expect_eq "(d2) …its line names the judge and the declared file it changes" \
   "judged-by=$(dl_release "$DQ" | cut -c1-12) changed-here=payload/scripts/lib/session.sh" "$DQ_LINE"
-expect_eq "(d3) …and the release approval card names it as a change to the release check" \
-  "- This release changes the release check: payload/scripts/lib/session.sh." \
-  "$(printf '%s\n' "$DQ_CARD" | /usr/bin/grep 'changes the release check')"
+expect_eq "(d3) …and the release approval names it as a file of the check the release changes" \
+  "check: payload/scripts/lib/session.sh" \
+  "$(printf '%s\n' "$DQ_CARD" | /usr/bin/grep '^check: ')"
 
 dl_declared undeclared payload/scripts/doctor.sh
 expect_contains "(d4) CONTROL a piece that changes a file no glob declares lands by hand" \
   "LANDED branch=wt/T1 onto=wave/x" "$DQ_OUT"
 expect_eq "(d4b) CONTROL …its line names the judge alone" "judged-by=$(dl_release "$DQ" | cut -c1-12)" "$DQ_LINE"
-expect_contains "(d4c) CONTROL …the release approval card renders" "Bottom line" "$DQ_CARD"
-expect_absent "(d4d) CONTROL …and says nothing of the check" "changes the release check" "$DQ_CARD"
+expect_contains "(d4c) CONTROL …the release approval prints its facts" "regression: " "$DQ_CARD"
+expect_absent "(d4d) CONTROL …and names no file of the check" $'\ncheck: ' "$DQ_CARD"
 
 # The declaration alone decides the check's files; the readers call the one function that meets it with the range.
 DL_FNS="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rhoE '_wt_(check_(closure|loads|judge|beside)|repo_paths)' payload hooks tests | sort -u)"
@@ -209,7 +217,7 @@ expect_eq "(c4-1c) the door's run of the check is the judge's copy in a landing 
   "1 1" "$(dl_seen_judge "$DQ")"
 expect_absent "(c4-1d) …never the main checkout's working copy the word names" " script=$DQ/tests/lib/release-check.sh" "$DQ_SEEN"
 
-section "§INFO: a landing that changes the check lands; its line and the release approval card name what it changes"
+section "§INFO: a landing that changes the check lands; its line and the release approval name what it changes"
 
 # dl_named <root> -> DL_NP, the row T1's tree, and DL_NH1, the accepted head. The target's check carries a bug (exit 3
 # after the sentinel), T1 restores it, then a commit to the name scan moves the accepted head past T1's base: it cuts a
@@ -245,8 +253,8 @@ expect_eq "(n2) T1's landing names the judge and the file of the check the landi
 expect_eq "(n3) the one run is the judge's copy" "1 1" "$(dl_seen_judge "$DN")"
 expect_absent "(n3b) …never the target's bug nor the fix's mark" "copy=fix" "$(door_seen)"
 door_run "$DN" bash "$DOOR_POKER" release-approval --preview
-DN_CARD="$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -F 'changes the release check')"
-expect_nonempty "(n4-0) the release approval card has its check line" "$DN_CARD"
+DN_CARD="$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep '^check: ')"
+expect_nonempty "(n4-0) the release approval has its check line" "$DN_CARD"
 expect_contains "(n4) …naming the check's file the release changes" "tests/lib/release-check.sh" "$DN_CARD"
 
 section "§HAND: the hand route meets the check: a planted name is refused, and without the check's call it publishes"

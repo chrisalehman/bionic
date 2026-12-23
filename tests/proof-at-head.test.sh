@@ -18,6 +18,7 @@
 #        as they do under the default
 # §EXISTING-TEST a criterion naming a section the whole run at a proven version read green is met from its log, with
 #        nothing registered; one to be written there, or of a file the run never read, waits
+# §PROVEN-READ the version the follower names proven is read off the one list of whole runs, inherited reds out
 # §LOAD  an open debt reads the same whether the record's fields were loaded before proof.sh or not
 # Fixture fidelity: close-out's own project at Step 8; `pah_world` lays the proof and landings as the real writers do.
 # Anti-vacuity: each extractor is shown non-empty first.
@@ -39,8 +40,8 @@ pah_fn() { local l="$1"; shift; bash -c '. "$1/roots.sh" && . "$1/proof.sh" && s
 
 . "$(dirname "$0")/lib/proof-at-head-world.sh" || { echo "proof-at-head.test.sh: cannot load lib/proof-at-head-world.sh"; exit 1; }
 
-# pah_card_mark <card> -> the mark before `whole suite: ` on the card's Tests line.
-pah_card_mark() { printf '%s\n' "$1" | awk '{ i = index($0, " whole suite: ") } i { s = substr($0, 1, i - 1); sub(/^ +/, "", s); print s; exit }'; }
+# pah_card_mark <print> -> the mark before `whole suite: ` on the release approval's regression line.
+pah_card_mark() { printf '%s\n' "$1" | awk '{ i = index($0, " whole suite: ") } i { s = substr($0, 1, i - 1); sub(/^regression: /, "", s); print s; exit }'; }
 
 # pah_one <state>... -> `one: <state>` when every surface printed the same state, else `split: <each>`.
 pah_one() {
@@ -422,6 +423,30 @@ expect_eq "ET-1 the section that stands in a file the run read green is met, by 
 AC-9.2|pending||
 AC-9.3|pending||" "$(et_cells)"
 expect_eq "ET-2 …and nothing was registered for the met criterion" "0" "$(/usr/bin/grep -c 'ac=AC-9.1' "$(co_log "$PAH_P")")"
+
+section "§PROVEN-READ: the version the follower names proven is read off the one list of whole runs, inherited reds out"
+# fails-when: follow_proven keeps a list of its own, so it passes over a run whose only red is inherited, or takes one
+# that owes a red, and names proven another version than the judge's list does.
+pah_world proven "" 0; PV_F="$PAH_F"
+pv_run() {  # <head> <owed> <hour> -> a whole run's proof at <head> that left <owed> red
+  LOG_AT="2026-10-04T$3:00:00Z" bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_event "$2" kind=regression "head=$3" "evidence=record/wave-01-fixture/regression-run-$3.log" "owed=$4"' \
+    _ "$PAH_LIB" "$PAH_PLAN" "$1" "$2"
+}
+pah_past payload/scripts/x.sh; PV_B="$PAH_H"; pv_run "$PV_B" b.test.sh 13
+printf 'run/v1|ev=proof|kind=inherited|head=%s|evidence=record/wave-01-fixture/i-b.log|suite=b.test.sh|base=%s|at=2026-10-04T13:30:00Z\n' "$PV_B" "$PV_F" >> "$(co_log "$PAH_P")"
+seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
+pah_past payload/scripts/y.sh; PV_C="$PAH_H"; pv_run "$PV_C" c.test.sh 14
+pah_past payload/scripts/z.sh
+pv_proven() {  # [<a definition that stands in for one of the library's>] -> the version named proven at the head
+  ( in_fixture "$PAH_P" || exit 9
+    bash -c '. "$1/follow.sh" && . "$1/proof.sh" && eval "$4" && follow_proven "$2" "$3" "$5"' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_P" "${1:-:}" "$PAH_H" )
+}
+expect_eq "PV-1 precondition: three whole runs, newest first, the red of the middle one inherited, and the head past each by code" \
+  "$PV_C c.test.sh|$PV_B -|$PV_F -|covered no" \
+  "$(pah_fn "$PAH_LIB" _proof_whole_runs "$PAH_PLAN" | tr '\t\n' ' |')covered $(pah_fn "$PAH_LIB" proof_covered "$PAH_PLAN" "$PAH_P" "$PAH_H" && echo yes || echo no)"
+expect_eq "PV-2 the run whose only red is inherited proves its version; the newer one, owing a red of its own, does not" "$PV_B" "$(pv_proven)"
+expect_eq "PV-3 …and with the list's one reader saying otherwise, the version named is what it says: the run it lists owing nothing" "$PV_F" \
+  "$(pv_proven "_proof_whole_runs() { printf '%s\\t%s\\n' $PV_C c.test.sh $PV_B b.test.sh $PV_F -; }")"
 
 section "§LOAD: a library that loaded the record's fields alone leaves the proof readers whole"
 # fails-when: proof.sh takes a loaded fields.sh as the sign that line.sh is loaded, so a reader after it finds no
