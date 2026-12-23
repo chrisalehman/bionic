@@ -140,8 +140,8 @@ expect_absent   "…and the overdue arm does not name it" "rows=busy-overdue" "$
 # A landing-swept/v1 marker after the roster row must not shadow it when NOTIFY reads duration=/launched_at=: the marker
 # carries neither.
 R3SW="$(make_repo s3-swept-marker)"; new_roster "$R3SW"
-add_row "$R3SW" name=overdue-swept deliverable="$R3SW/absent-overdue-swept.md" \
-  duration="1 minute" launched_at="$(iso_ago 120)"
+roster_row_fixture session="$SID" name=overdue-swept teammate_id=t deliverable="$R3SW/absent-overdue-swept.md" \
+  duration="1 minute" launched_at="$(iso_ago 120)" >> "$(roster_of "$R3SW")"
 swept_marker_write "$(roster_of "$R3SW")" "$(iso_ago 1)" "$SID" overdue-swept a000 UNMET
 poke "$R3SW" tick
 expect_eq "a landing-swept marker after the row does not silence NOTIFY (exit 0)" "0" "$RC"

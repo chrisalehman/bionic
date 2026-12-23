@@ -1174,6 +1174,16 @@ fw_sig fe-i; RI="$(fw_world)"; fw_set "$RI" base-sha "$(ll_head "$RI")"; fw_ten 
 expect_eq "(HD12) AC-33.7 one version, no batch: a researcher open, nothing starts; no agent open and no task ready, the run does" "1| 0" \
   "$FI $(fw_go "$RI" | cut -d'|' -f1)"
 wait_for 30 fw_has "$RI" follow 1; wait_for 10 fw_idle "$RI"
+# fails-when: a reader folds ends of its own, or a return to work or a swept mark is missed.
+FB="$RI/.bionic/tmp/roster-$WORLD_SID.state"; : > "$RI/n"
+fb() { echo $( ( cd "$RI" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick ) 2>&1 | /usr/bin/grep -oE 'declared duration: b|UNMET p — its turn ended'); }
+fb_ends() { echo $(roster_turn_ends "$FB" | cut -f1,4) = $(fill_open_agents "$FB"); }
+for n in b p; do roster_row_fixture session="$WORLD_SID" name=$n agent_id=$n teammate_id=${n#p} deliverable=x duration=1s cadence=1h progress=n >> "$FB"; done
+FB1="$(fb)"; printf '%s|at=2026-09-03T00:00:00Z|name=%s|agent_id=a|state=UNMET\n' turn-end/v1 b landing-swept/v1 p >> "$FB"
+sed -n '/=b|a/s/confirmed/duplicate-start/p' "$FB" >> "$FB"
+expect_eq "(FB1) sent back: late as at first, at work to both readers, the swept one UNMET; both ended once the fold misses a return" \
+  "declared duration: b|UNMET p — its turn ended declared duration: b|p UNMET = b p UNMET|b UNMET p UNMET = b UNMET p UNMET" \
+  "$FB1|$(fb)|$(fb_ends)|$(_ROSTER_OPEN_AWK="${_ROSTER_OPEN_AWK/=duplicate-start/}"; fb_ends)"
 FU_RO="$WORLD_ROOT/gate-ro"; mkdir -p "$FU_RO"
 # fails-when: a run whose ask the store cannot take goes on as though it held the machine, says nothing, or starts again
 # at once (FA3).
