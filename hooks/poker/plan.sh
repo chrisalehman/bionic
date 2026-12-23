@@ -707,8 +707,8 @@ EOF
   # fix of an S1 or S2 is complex, since harm or a broken core function wants the senior builder; a milder one is standard.
   # The findings are the registered reading's (`proof_registered`), and a newer one is named.
   poker_verb_task_findings() {
-    local rec="$TA_FINDINGS" got n w t f at b cx art mv born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
-    bionic_need units.sh units_born_findings || poker_unloaded units.sh "$again"
+    local rec="$TA_FINDINGS" got n w t f at b cx art settled keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
+    bionic_need owed.sh owed_findings_settled || poker_unloaded owed.sh "$again"
     proof_registered "$TA_PLAN" "$(docs_root "$REPO_REAL")" "$rec"
     case $? in
       0) got="$_PROOF_GOT" ;;
@@ -717,14 +717,13 @@ EOF
     esac
     [ -z "$_PROOF_NEWER" ] || say "task-add — the newest reading in $(clean "$rec") is not registered, so its findings are left out: proof-add review $(clean "$rec") --question <question> --reader <name>."
     TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
-    born="$(units_born_findings "$TA_PLAN")" || poker_fold_unread "$again"
+    settled="$(owed_findings_settled "$TA_PLAN" "$REPO_REAL")" || poker_fold_unread "$again"
     for n in $(printf '%s\n' "$got" | cut -f1); do
       id="$rec#$n"
       finding_read "$TA_PLAN" "$REPO_REAL" "$id" || { die "task-add refused — $FR_WHY; nothing is born, so run again: bash ${HOOK_DIR}/session-poker.sh $again"; exit 1; }
-      mv="$(_proof_moved_to "$TA_PLAN" "$id")" || poker_fold_unread "$again"
-      w="$(printf '%s\n' "$born" | awk -F'\t' -v f="$id" '$3 == f && $2 != "dropped" { print $1; exit }')"
-      if [ -n "$w" ]; then w="born already, as $w"
-      elif [ -n "$mv" ] && [ "$mv" != fix ]; then w="moved to $mv"
+      # A finding moved to fix is settled, and its fix task is what that move asks for.
+      w="$(printf '%s\n' "$settled" | awk -F'\t' -v f="$id" '$1 == f && $3 != "moved to fix" { print $3; exit }')"
+      if [ -n "$w" ]; then case "$w" in "task-add "*) w="born already, as ${w#task-add }" ;; "waived "*) w="what it refutes is waived, ${w#waived }" ;; esac
       elif ! ta_policy_admits; then w="$FR_S $FR_R is outside fix-policy: $TA_POL"
       else
         cx=standard; case "$FR_S" in S[12]) cx=complex ;; esac
@@ -1823,7 +1822,8 @@ RR_MATRIX
     for k in $(sed -n 's/.*|dec=.*|key=\([^|]*\).*/\1/p' "$f"); do OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$k" withdrawn >/dev/null 2>&1; done
     printf 'replied: withdrawn, %s\n' "$RR_EARLY" >> "$f"
   }
-  rr_ref() { printf '%s\n' "$RR_REFS" | awk -v k="$1" -v c="$2" '$c == k { print $(3 - c); exit }'; }  # <finding|criterion> <1|2> -> the other
+  # rr_ref <finding|criterion> <1|2> -> each criterion the finding refutes, or the first finding that refutes the criterion
+  rr_ref() { printf '%s\n' "$RR_REFS" | awk -v k="$1" -v c="$2" '$c == k { print $(3 - c); if (c == 2) exit }'; }
 
   rr_add() {  # <kind> <key> <default verb> <other verb> <why> <sentence> <default label> <other label> <what the default does> <what the other does>
     RR_KIND[RR_N]="$1"; RR_KEY[RR_N]="$2"; RR_DO[RR_N]="$3"; RR_ELSE[RR_N]="$4"; RR_WHYS[RR_N]="$5"
@@ -2288,7 +2288,8 @@ RR_ROWS_EOF
         done
         [ "$state" = fixed ] || [ -z "$dec" ] || sent="$sent (not landed yet)"
         dec=""
-      elif ac="$(rr_ref "$fid" 1)" && [ -n "$ac" ] && dec="$(rr_dec_of "row:$ac")"; then
+      elif [ "$state" = waived ]; then grp=A
+      elif for ac in $(rr_ref "$fid" 1); do ! dec="$(rr_dec_of "row:$ac")" || break; done; [ -n "$dec" ]; then
         grp=A
       elif [ "$state" = open ] && [ -z "${to:-}" ] && ! rr_dec_of "waive:$q" >/dev/null; then
         # A finding open with no row and no move of the person's is a numbered decision, the policy's fix first. An S1
@@ -2316,7 +2317,7 @@ RR_ROWS_EOF
       if [ "$grp" = C ]; then case "${to:-}" in deferred|defer|carried) : ;; *) grp=R ;; esac; fi
       case "$grp" in
         F) [ -n "$fk" ] || fk=finding-fixed; ftl="${q:-a review} #$num${rows:+ · fixed by $(printf '%s' "$rows" | sed 's/,/, /g')}" ;;
-        A) [ -n "$fk" ] || fk=finding; ftl="${q:-a review} #$num" ;;
+        A) [ -n "$fk" ] || fk=finding; ftl="${q:-a review} #$num"; [ "$state" != waived ] || ftl="$ftl · what it refutes is waived by you" ;;
         C) [ -n "$fk" ] || fk=finding-carried; ftl="${q:-a review} #$num"; [ -z "$stated" ] || sent="$stated" ;;
         R) [ -n "$fk" ] || fk=finding-unlogged; ftl="${q:-a review} #$num, with no deferral in the run's log" ;;
       esac
