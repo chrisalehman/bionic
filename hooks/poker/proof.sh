@@ -1304,16 +1304,16 @@ PF_PAIRS_LIST
   }
 
   waive_write() {  # <criterion> <by> <why> <rerun>
-    local h refs f c
-    # The waiver answers each finding that refutes the criterion, read before it is written, so their asks close too.
-    refs="$(proof_refutes "$PV_PLAN" 2>/dev/null)"
+    local h f c
     h="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || h=""; case "$h" in *[!0-9a-f]*) h="" ;; esac
     proof_waiver_event "$PV_PLAN" "ac=$1" ${h:+"head=$h"} "by=$2" ${3:+"why=$3"} \
       || poker_unwritten "the waiver of $1 in the run's log of $PV_PLAN" "$4"
     poker_owed_close "$PV_REPO" "waive:$1" "waive"; poker_owed_close "$PV_REPO" "row:$1" "waive"
-    while read -r f c; do
-      [ "$c" = "$1" ] && poker_owed_close "$PV_REPO" "$(finding_owed_key "$f")" "waive"
-    done <<< "$refs"
+    # A finding whose last criterion this waives is settled by it, so its ask closes here; one of several stays asked.
+    # The verb's lines are held until it ends, so they are laid over the log read.
+    while IFS=$'\t' read -r f _ c; do
+      case "$c, " in waived*" $1, "*) poker_owed_close "$PV_REPO" "$(finding_owed_key "$f")" "waive" ;; esac
+    done <<< "$(_PROOF_PENDING="$(sed 1d "$POKER_HOLD")"; owed_findings_settled "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
   }
 
   # waive_criterion -> the criterion WV_Q waived, with WV_WHY_RAW's why: 0 written, 1 refused, 2 when the libraries or
@@ -1490,8 +1490,8 @@ PF_PAIRS_LIST
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "by=$FM_WHO" \
         ${FM_WHY:+"why=$(deferral_escape "$FM_WHY")"}
     fi || { die "REFUSED — the move of $(clean "$FM_ID") could not be written to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."; exit 2; }
-    # The person's carry accepts the limit: the criterion its finding refutes is waived with it.
-    [ "$FM_TO" != defer ] || [ -z "$FM_AC" ] || waive_write "$FM_AC" "$FM_WHO" "$(deferral_escape "$FM_WHY")" "finding-move with the same arguments"
+    # The person's carry accepts the limit: each criterion its finding refutes is waived with it.
+    [ "$FM_TO" != defer ] || for FM_A in $FM_AC; do waive_write "$FM_A" "$FM_WHO" "$(deferral_escape "$FM_WHY")" "finding-move with the same arguments"; done
     proof_owed close "$(carry_owed_key "$FM_ID")" "finding-move $FM_TO"
     # A DEFERRAL IS THE USER'S ANSWER, NOT THE END OF THE ASK: the finding is carried, so its item stays open answered
     # carry and waits on the release approval, whose reply closes it.
@@ -1525,29 +1525,20 @@ PF_PAIRS_LIST
   # finding_disposition: one line per standing finding (`proof_findings_standing`), in its order:
   #
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
-  #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
+  #           state=<open|waived|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
-  # state is the owner's: fixed fixed, fix open, defer deferred, note accepted. An open finding no row or ruling
-  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. The plan is not written;
+  # state is the owner's: fixed fixed, fix open, or waived with what it refutes, defer deferred, note accepted. One
+  # `owed_findings_settled` leaves out gets one owed item: `finding_owed_key` open, its carry's deferred. The plan is not written;
   # unread facts are said on stderr, and the return is 2.
   finding_disposition() {
-    bionic_need proof.sh proof_findings_standing \
-      || poker_unloaded "lib/proof.sh" release-approval
+    bionic_need proof.sh proof_findings_standing && bionic_need owed.sh owed_findings_settled \
+      || poker_unloaded "lib/proof.sh or lib/owed.sh" release-approval
     DSP_DOCS="$(docs_root "$PV_REPO")"
-    _proof_findings_load "$PV_PLAN" "$PV_REPO" && DSP_FEV="$_PROOF_FINDINGS" \
-      && DSP_STAND="$(proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
+    DSP_STAND="$(proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
+      && DSP_BY="$(owed_findings_settled "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
       || poker_fold_unread release-approval
-    DSP_BORN="$(units_born_findings "$PV_PLAN" 2>/dev/null)" || DSP_BORN=""
     DSP_READS="$(review_readings "$PV_PLAN")" \
       || poker_fold_unread release-approval
-    # Per finding `<id> TAB <newest move> TAB <its fixed row>`, and `<id> TAB <born rows>`.
-    DSP_FMOVES="$(printf '%s\n' "$DSP_FEV" | awk "$(proof_bind_awk)"'
-  { b = proof_bound($0); if (b == "") next
-    if (!(b in seen)) { seen[b] = 1; ord[++n] = b }
-    m = proof_move_of($0); if (m != "") { to[b] = m; r[b] = proof_move_row($0) } }
-  END { for (i = 1; i <= n; i++) { b = ord[i]; print b "\t" to[b] "\t" r[b] } }')"
-    DSP_BROWS="$(printf '%s\n' "$DSP_BORN" | awk -F'\t' '$3 != "" { if ($3 in v) v[$3] = v[$3] "," $1; else { v[$3] = $1; ord[++n] = $3 } }
-  END { for (i = 1; i <= n; i++) print ord[i] "\t" v[ord[i]] }')"
     while IFS='	' read -r DSP_EV DSP_Q DSP_H; do
       [ -n "$DSP_EV" ] || continue
       if ! proof_registered "$PV_PLAN" "$DSP_DOCS" "$DSP_EV"; then
@@ -1562,31 +1553,26 @@ PF_PAIRS_LIST
           *$'\n'"$DSP_FID "*) DSP_RX=$'\n'"$DSP_STAND"; DSP_RX="${DSP_RX#*$'\n'"$DSP_FID "}"; read -r _ _ DSP_P _ <<< "${DSP_RX%%$'\n'*}" ;;
           *) continue ;;
         esac
-        DSP_MOVED=""; DSP_MV=""; DSP_ROWS=""
-        case $'\n'"$DSP_FMOVES" in
-          *$'\n'"$DSP_FID"$'\t'*)
-            DSP_RX=$'\n'"$DSP_FMOVES"; DSP_RX="${DSP_RX#*$'\n'"$DSP_FID"$'\t'}"; DSP_RX="${DSP_RX%%$'\n'*}"
-            DSP_MOVED="${DSP_RX%%$'\t'*}"; DSP_MV="${DSP_RX#*$'\t'}" ;;
-        esac
-        case $'\n'"$DSP_BROWS" in
-          *$'\n'"$DSP_FID"$'\t'*) DSP_RX=$'\n'"$DSP_BROWS"; DSP_RX="${DSP_RX#*$'\n'"$DSP_FID"$'\t'}"; DSP_ROWS="${DSP_RX%%$'\n'*}" ;;
-        esac
-        if [ "$DSP_MOVED" = fixed ]; then
-          case ",$DSP_ROWS," in *",$DSP_MV,"*) : ;; *) DSP_ROWS="${DSP_ROWS:+$DSP_ROWS,}$DSP_MV" ;; esac
-        fi
+        DSP_ROWS=""; DSP_SET=""
+        while IFS=$'\t' read -r DSP_RX DSP_MV DSP_EVT; do
+          [ "$DSP_RX" = "$DSP_FID" ] || continue
+          DSP_SET="$DSP_EVT"
+          case "$DSP_MV,$DSP_ROWS," in -,*|*",$DSP_MV,"*) ;; *) DSP_ROWS="${DSP_ROWS:+$DSP_ROWS,}$DSP_MV" ;; esac
+        done <<< "$DSP_BY"
         DSP_STATED=""
         case "$DSP_P" in
           fixed) DSP_STATE=fixed ;;
           fix)
             DSP_STATE=open
-            if [ -z "$DSP_ROWS" ] && [ -z "$DSP_MOVED" ] && declare -F owed_open >/dev/null 2>&1; then
-              finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" "$DSP_Q"
-            fi ;;
+            case "$DSP_ROWS$DSP_SET" in
+              "") finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" "$DSP_Q" ;;
+              "waived "*) DSP_STATE=waived ;;
+            esac ;;
           defer)
             DSP_STATE=deferred
-            # An unruled deferral is a carry the run chose, an ask until the release's approval; a move to defer
-            # is the person's ruling, owing nothing.
-            [ -n "$DSP_MOVED" ] \
+            # An unruled deferral is a carry the run chose, an ask until the release's approval; a settled one owes
+            # nothing.
+            [ -n "$DSP_SET" ] \
               || proof_owed open --answers - "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
                    "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval rules it"
             DSP_STATED="$(proof_finding_sentence "$PV_PLAN" "$DSP_FID" "$DSP_S" "$DSP_P")" || DSP_STATED=""
