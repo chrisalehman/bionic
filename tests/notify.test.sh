@@ -579,8 +579,8 @@ fp_record "$RFW" adv.md adversarial fail "${FW_B:0:10}..${FW_C1:0:10}" 'findings
   'refutes: 1 AC-1.1'
 fp_record "$RFW" st.md structure fail "${FW_B:0:10}..${FW_C1:0:10}" 'findings: 2' \
   'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data' \
-  'finding: 2 S1 on b.sh:3 the parser crashes on an empty file' 'shown: 2 bash b.sh < /dev/null' 'sentence: 2 an empty file stops the run'
-fp_plan "$RFW" "${FW_B:0:10}" "$(fp_proved "$FW_C1" adv.md adversarial fail)" "$(fp_proved "$FW_C1" st.md structure fail)"
+  'refutes: 1 AC-1.1' 'refutes: 1 AC-7 AC-8, AC-9' 'finding: 2 S1 on b.sh:3 the parser crashes on an empty file' 'shown: 2 bash b.sh < /dev/null' 'sentence: 2 an empty file stops the run'
+fp_plan "$RFW" "${FW_B:0:10}\nregression: no\nadrs: none — x" "$(fp_proved "$FW_C1" adv.md adversarial fail)" "$(fp_proved "$FW_C1" st.md structure fail)"
 ( cd "$RFW" && git add -f .bionic/docs && git commit -qm "the plan and its records" ) >/dev/null 2>&1
 bound_marker "$RFW" "$SID" "$(fp_plan_path "$RFW")" >/dev/null 2>&1
 FW_KA="finding:record:wave-01-fixture:adv.md:1"
@@ -596,12 +596,18 @@ expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
 expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
-# WAIVING WHAT A FINDING REFUTES SETTLES THE FINDING: adversarial's finding refutes the fixture's one criterion.
-expect_eq "AK-11 precondition: adversarial's finding refutes AC-1.1, and its item is open" "record/wave-01-fixture/adv.md#1 AC-1.1|$FW_KA" \
-  "$(bash -c '. "$1/loader.sh" && bionic_need roots.sh docs_root && bionic_need proof.sh proof_refutes && proof_refutes "$2"' _ "$NT_LIB" "$(fp_plan_path "$RFW")")|$(cw_open "$RFW")"
+# WAIVING ALL A FINDING REFUTES SETTLES THE FINDING, wherever it is asked about.
+expect_eq "AK-11 precondition: each criterion a finding refutes is read, however written; adversarial's item is open" \
+  "adv.md#1 AC-1.1,st.md#1 AC-1.1,st.md#1 AC-7,st.md#1 AC-8,st.md#1 AC-9|$FW_KA" \
+  "$(bash -c '. "$1/loader.sh" && bionic_need roots.sh docs_root && bionic_need proof.sh proof_refutes && proof_refutes "$2"' _ "$NT_LIB" "$(fp_plan_path "$RFW")" | sed 's/.*e.//' | sort | paste -sd, -)|$(cw_open "$RFW")"
 POKE_BOUND=180 poke "$RFW" waive AC-1.1 --why 'the criterion waits on the next release'
 expect_eq "AK-11 AC-2.2 waiving AC-1.1 closes the item of the finding that refutes it" "0|" "$RC|$(cw_open "$RFW")"
 expect_contains "AK-11a …closed by the waiver" "|key=$FW_KA|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
+expect_eq "AK-11b …its review waits on no fix" "event confirming read of adversarial" "$(nt_owed "$RFW" ask_waits_on waive:adversarial)"
+poke "$RFW" task-add --findings "$FP_REC/adv.md"; expect_eq "AK-11c …no fix task is owed" 0 "$RC"
+for fx_i in 'waive all --why x' release-approval sitrep; do POKE_BOUND=180 poke "$RFW" $fx_i; done
+expect_eq "AK-11d …the next approval asks only of one waived in part and one that refutes nothing" "$FW_K1,$FW_K2" \
+  "$(sed -n 's/^ask: key=\([^ ]*\).*/\1/p' <<< "$OUT" | paste -sd, -)"
 
 # A WAIVER WAITS ON WORK: `waive:<question>` waits on each act that can still pass the failed review, the tick names the
 # orchestrator's, and it is sent once none is left. A criterion a finding refutes waits with the review.
