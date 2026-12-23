@@ -565,15 +565,13 @@ _owed_settled() {
   printf 'settled %s\n' "$e"
 }
 
-# owed_findings_settled <plan> [<root>] -> `<record>#<n> TAB <its fix row|-> TAB <event>` per finding whose question is
-# settled, by each event that settles it; 2 unread. `task-add <row>`: a fix task not dropped answers it. `moved to
-# <fix|defer|fixed>`: the person or a row took it; one moved to fix still wants its task. `waived <criteria>`: every
-# criterion it refutes reads waived (lib/reader.sh `reader_cells`), and it was not moved to fix. Every place that asks
-# about a finding, or counts the fix tasks owed, reads this.
+# owed_findings_settled <plan> [<root>] -> `<record>#<n> TAB <its fix row|-> TAB <event>` per event settling a finding's
+# question; 2 unread. `task-add <row>`: a fix task not dropped; `moved to <fix|defer|fixed>`, one to fix still wanting its
+# task; `waived <criteria>`: all it refutes, unless moved to fix. Whatever asks about a finding, or its fix task, reads this.
 owed_findings_settled() {
   local k="" c
   bionic_need units.sh units_born_findings && bionic_need proof.sh proof_refutes || return 2
-  # Asked once per open finding, so a held command keeps the answer, by the plan's sum too since its rows are read.
+  # Asked per open finding, so a held command keeps it, by the plan's sum too: its rows are read.
   ! _proof_derive_ready "$1" || ! c="$(cksum < "$1" 2>/dev/null)" || k="$1"$'\035'"${2:-}"$'\035'"plan=$c"
   _proof_derive owed_findings_settled "$k" _owed_findings_settled_made "$@"
 }
@@ -643,9 +641,9 @@ owed_decisions_read() {
 # act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
 # to fix; rc 3 when no reading of it is registered and none is written. A read the log holds as started owes its
 # registration, one in a record of the reader's row not registered yet as `registering of <question>` once that record
-# holds it; the caller asks whether its reader still runs. A question whose newest reading passed, or whose findings to
-# fix are settled by a waiver, waits on a read. A criterion waits on the review whose finding refutes it. With the whole
-# run off nothing will prove a landed fix its own suite did not, so the person is asked.
+# holds it; the caller asks whether its reader still runs. A question
+# whose newest reading passed, or whose fixes are waived, waits on a read. A criterion waits on the review whose finding refutes
+# it. With the whole run off nothing will prove a landed fix its own suite did not, so the person is asked.
 owed_review_act() {
   local q="$1" plan="${2:-}" k v w x r
   [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
