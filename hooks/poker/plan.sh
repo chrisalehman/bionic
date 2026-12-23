@@ -2317,7 +2317,7 @@ RR_ROWS_EOF
       if [ "$grp" = C ]; then case "${to:-}" in deferred|defer|carried) : ;; *) grp=R ;; esac; fi
       case "$grp" in
         F) [ -n "$fk" ] || fk=finding-fixed; ftl="${q:-a review} #$num${rows:+ · fixed by $(printf '%s' "$rows" | sed 's/,/, /g')}" ;;
-        A) [ -n "$fk" ] || fk=finding; ftl="${q:-a review} #$num"; [ "$state" != waived ] || ftl="$ftl · what it refutes is waived by you" ;;
+        A) [ -n "$fk" ] || fk=finding; ftl="${q:-a review} #$num"; [ "$state" != waived ] || ftl="$ftl · waived by you" ;;
         C) [ -n "$fk" ] || fk=finding-carried; ftl="${q:-a review} #$num"; [ -z "$stated" ] || sent="$stated" ;;
         R) [ -n "$fk" ] || fk=finding-unlogged; ftl="${q:-a review} #$num, with no deferral in the run's log" ;;
       esac
