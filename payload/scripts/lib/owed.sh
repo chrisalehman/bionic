@@ -567,11 +567,11 @@ _owed_settled() {
 
 # owed_findings_settled <plan> [<root>] -> `<record>#<n> TAB <its fix row|-> TAB <event>` per event settling a finding's
 # question; 2 unread. `task-add <row>`: a fix task not dropped; `moved to <fix|defer|fixed>`, one to fix still wanting its
-# task; `waived <criteria>`: all it refutes, unless moved to fix. Whatever asks about a finding, or its fix task, reads this.
+# task; `waived <criteria>`: all it refutes, unless moved to fix.
 owed_findings_settled() {
   local k="" c
   bionic_need units.sh units_born_findings && bionic_need proof.sh proof_refutes || return 2
-  # Asked per open finding, so a held command keeps it, by the plan's sum too: its rows are read.
+  # Kept once a held command, by the plan's sum too: its rows are read.
   ! _proof_derive_ready "$1" || ! c="$(cksum < "$1" 2>/dev/null)" || k="$1"$'\035'"${2:-}"$'\035'"plan=$c"
   _proof_derive owed_findings_settled "$k" _owed_findings_settled_made "$@"
 }
