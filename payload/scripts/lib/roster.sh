@@ -279,7 +279,7 @@ _ROSTER_OPEN_AWK="$_LINE_FIELDS_AWK"'
       return nm
     }
     b = line; sub(/\|status=[^|]*/, "", b)
-    if (_roster_occupied_at(line) "" >= ENDED_AT[nm] "" || (line ~ /\|status=duplicate-start\|/ && b == _ENDED_ROW[nm])) delete ENDED[nm]
+    if ((nm in ENDED) && ((line ~ /\|status=duplicate-start\|/ && b == _ENDED_ROW[nm]) || _roster_occupied_at(line) "" >= ENDED_AT[nm] "")) delete ENDED[nm]
     _ENDED_ROW[nm] = b
     return nm
   }
