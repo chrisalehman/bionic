@@ -227,29 +227,17 @@ return "$_adv"
 # [WALL: tests/landing-gate.test.sh]
 
 # _lg_registered <name> <its roster row> -> 0 once its work is registered: a writer's by its landing's mark, a reviewer's by
-# a reading of each question dealt it, taken since its record was last written; another role's record is its work.
+# the log's reading of each question dealt it (lib/proof.sh `proof_unregistered`); another role's record is its work.
 _lg_registered() {
-  local role qs q d ds plan lines l e at hit
+  local role qs plan l
   line_field_v role "$2" subagent_type || :
   if ! role_is_readonly "$role"; then
     case "$2" in *"|landed="*) roster_landed "$ROSTER_FILE" "$1" >/dev/null; return ;; *) return 1 ;; esac
   fi
   line_field_v qs "$2" questions && [ -n "$qs" ] || return 0
-  line_field_v plan "$2" plan || :; line_field_v ds "$2" deliverable || :
+  line_field_v plan "$2" plan || :
   case "$plan" in ''|none) plan="${BIONIC_RUN_PLAN:-}" ;; /*) ;; *) plan="$BIONIC_ROOT/$plan" ;; esac
-  [ -n "$plan" ] && bionic_need proof.sh proof_lines && lines="$(proof_lines "$plan" 2>/dev/null)" || return 1
-  for q in ${qs//,/ }; do
-    hit=""
-    while IFS= read -r l; do
-      case "$l" in "proved: kind=review "*" question=$q "*) ;; *) continue ;; esac
-      e="${l#* evidence=}"; e="$(docs_path "$BIONIC_ROOT" "${e%% *}")"; at="${l#* at=}"
-      for d in ${ds//,/ }; do
-        d="$(docs_path "$BIONIC_ROOT" "$d")"
-        [ "$d" -ef "$e" ] && [ "$(iso_epoch "${at%% *}")" -ge "$(file_mtime "$d")" ] 2>/dev/null && hit=1
-      done
-    done <<< "$lines"
-    [ -n "$hit" ] || return 1
-  done
+  [ -n "$plan" ] && bionic_need proof.sh proof_unregistered && l="$(proof_unregistered "$plan" "$qs" 2>/dev/null)" && [ -z "$l" ]
 }
 
 # _lg_verdict <name> -> LINE, the sweeper's verdict line on it, and VERDICT_RC; 1 when it gave no answer. From the repo,
