@@ -51,7 +51,7 @@ at `8a42e300f`, the last merge of the build.
 | The tests, in characters | 3,701,233 | 3,836,723 | 135,490 more |
 | The script that drew the cards, in lines | 3,562 | 0 | deleted, the release card with it |
 | The test file only for the release card, in lines | 355 | 0 | deleted |
-| The 23 test files that ran the card script, in lines | 16,497 | 17,239 | 742 more: they test much else, and now read the plain facts |
+| The 22 other test files that named the card script, in lines | 16,142 | 17,239 | 1,097 more: they test much else, and now read the plain facts |
 
 The three changes that deleted the cards took out 1,463 lines of tests and their fixtures and put in 891. The tests grew
 within a limit that the maintainer raised three times during the build, from 60,000 to 70,000, 75,000 and 78,000
@@ -70,9 +70,9 @@ the release, before its approval.
 | Waivers owed to the tool and not to the work | 8 of 12 | none so far; the one waiver is of the structure review, whose findings are open |
 | Alerts answered as needing nothing done | 86 | 23 |
 | Checks at the end of a turn that ran out of time | 549 | 354 |
-| Reads of each code review | 4, all failed | 4: one of the whole and three of the changes since; the goal was three at most. The structure review failed each time; the adversarial review failed once and then passed with small findings |
-| Findings, read by read | 4, 5, 4 and 18 | 5, 3, 5 and 4 new ones, over both reviews |
-| Code reviews closed by waiver | every one | one, the structure review, with its four findings open |
+| Reads of each code review | 4, all failed | 5: one of the whole and four of the changes since, the last of the release notes alone; the goal was three at most. The structure review failed each time; the adversarial review failed once and then passed with small findings |
+| Findings, read by read | 4, 5, 4 and 18 | 5, 3, 5, 4 and 3 new ones, over both reviews |
+| Code reviews closed by waiver | every one | one, the structure review, with its five findings open |
 | Tasks planned, and at the close | 42 and 96 | 42 and 77, one of them dropped |
 | Settings recorded in a person's name without their word | an agent's line kept the whole suite off for two runs (issue 196) | none: no setting was overridden |
 | Whole runs, and how many failed | 19, 11 failed | 5, none failed |
@@ -81,8 +81,8 @@ the release, before its approval.
 **Tasks added after the plan's approval.** 35 were added to the plan's 42: 7 for a review's findings, 7 for changes to
 the design the maintainer ruled, and 21 on the orchestrator's own call, most of them faults that the hands-on trial or a
 builder found. One was dropped. Each task added on the orchestrator's call is an `own:` line of The landing numbers, with
-its cause. Of the 81 criteria, the auditor found 78 proven and none refuted. The other three waited on the figures in
-this entry and on the maintainer's approval.
+its cause. Of the 81 criteria, the auditor found the proof of all 81 in order and none refuted. Two of them are the maintainer's
+own to approve, and were approved at the release.
 
 **Issues.** This release answers 149 (the cards), 156, 161, 162, 164, 165, 167, 169 (a task's branch blocked by an older
 wave's), 173, 174, 175, 176, 177, 179, 187, 189, 190, 191, 194 (a failed check ran on and held the queue), 196 and 197 (the
@@ -183,7 +183,7 @@ release, with the four duplicated rules below.
   fault, cover every case of it and plant one case the finding did not name, or it is sent back.
 - Builders are handed the checks the reviewers will use, in the same words.
 - A question is read in full at most twice. From the second full read on, a small finding ships as a stated limit.
-- `approve raise passes --to <n>` grants a number of further passes once, for the whole review.
+- `approve raise passes --to <n> --adds <minutes>` grants a number of further passes once, for the whole review.
 - The situation report and the release count the tasks added by cause. The cap on fixes is gone.
 - A criterion you waive settles the finding against it, and a review question you waive settles that review's findings,
   until a later read of that question fails.
@@ -193,7 +193,8 @@ release, with the four duplicated rules below.
 **The tool says what it does.**
 - One reading of the whole-suite setting serves what you are shown and what the tool does. A plan with no line is shown as
   not declared, and whole runs are owed.
-- A project can keep a standing `regression:` in `.bionic/config.yaml`; the configuration shows it with its source.
+- A project can keep a standing `regression:` in `.bionic/config.yaml`; the configuration shows it with its source. The
+  plan's own `regression:` line is what a run follows, so a plan with no line is not set by the project's.
 - A run of your project's own command is named by that command and not called the whole suite.
 - The pace in the situation report leaves out the time the run waited on you, and shows that wait as its own figure.
 
