@@ -828,11 +828,14 @@ tick_late() {
       case "$s" in "waiting "*) tick_late "${s#waiting }" deep ;; *) return 1 ;; esac ;;
   esac
 }
-# tick_review_act <question> <plan> -> what its review waits on (lib/owed.sh `owed_review_act`): TICK_ACT the act owed, or
-# TICK_WAIT the event that comes by itself; both empty when a reader can be dispatched.
+# tick_review_act <question> <plan> [<state>] -> what its review waits on (lib/owed.sh `owed_review_act`): TICK_ACT the act
+# owed, or TICK_WAIT the event that comes by itself; both empty when a reader can be dispatched. Asked once a tick (TICK_ACTS);
+# a question whose state is not failing owes more than a reader only where its row's reading waits, asked there.
 tick_review_act() {
-  local a
+  local a=$'\n'"${TICK_ACTS:-}"
   TICK_ACT=""; TICK_WAIT=""
+  case "$a" in *$'\n'"$1	"*) a="${a#*$'\n'"$1	"}"; a="${a%%$'\n'*}"; TICK_ACT="${a%%	*}"; TICK_WAIT="${a#*	}"; return 0 ;; esac
+  [ "${3:-failing}" = failing ] || return 0
   bionic_need owed.sh owed_review_act || return 0
   a="$(owed_review_act "$1" "$2" "$REPO_REAL")"
   case "$?:$a" in
@@ -841,6 +844,7 @@ tick_review_act() {
     1:*) if [ -n "$(tick_open_asks "waive:$1")" ]; then TICK_WAIT="the person's waiver of $1"
       else TICK_ACT="put its waiver to the person (session-poker.sh waive $1 records it)"; fi ;;
   esac
+  TICK_ACTS="${TICK_ACTS:-}$1	$TICK_ACT	$TICK_WAIT"$'\n'
 }
 # tick_waits <row> <words> -> 0 when the row is waiting (`units_state`): said as WAITING while its event is in motion,
 # else owed NOT-LANDED naming the event and the act it owes, once a tick (TICK_WAITED); 1 when it is not waiting.
@@ -916,9 +920,7 @@ tick_stuck_report() {
     *) subj=regression; run="run the regression (the whole run)" ;; esac
   while IFS=$'\t' read -r q _ s _; do
     case "$s" in uncovered|absent|failing) ;; *) continue ;; esac
-    # A question that has not failed owes more than a reader only where a row's reading waits, said above.
-    TICK_ACT=""; TICK_WAIT=""
-    if [ "$s" = failing ] || [ -n "${TICK_WAITED:-}" ]; then tick_review_act "$q" "$SCHED_PLAN"; fi
+    tick_review_act "$q" "$SCHED_PLAN" "$s"
     case "$TICK_WAIT$TICK_ACT" in ""|dispatch*) tick_read_held "$q" ;; esac
     # The whole run is asked for above or comes by itself, so a question that waits on it owes nothing more.
     case "$TICK_WAIT" in "whole run"*) continue ;; esac

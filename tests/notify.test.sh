@@ -636,8 +636,8 @@ expect_eq "AK-10l one dropped: its finding wants a fix task again" \
   "$(fx_keep fx 'run/v1|ev=drop|row=T2|why=not wanted|at=2026-11-02T00:03:00Z')"
 FX_C="$(fp_commit "$RFX" b.sh two)"; FX_L="$({ fr_landed T2 "$FX_C" 04; fr_landed T3 "$FX_C" 05; } | /usr/bin/grep -v 'ev=verdict')"
 expect_eq "AK-10m landed, not run green: the whole run's" "event whole run over T2, T3||0" "$(fx_keep fx "$FX_L")"
-# fails-when: a stuck run is asked for a reader it cannot start, or for a run turned off.
-fx_stuck() {  # <log lines> -> the acts its lines name
+# fails-when: a stuck run is asked for a reader it cannot start or a run turned off.
+fx_stuck() {  # -> the acts named
   nt_owed "$RFX" owed_close waive:structure t; : > "$RFX/.bionic/tmp/roster-$SID.state"; rm -f "$RFX"/.bionic/tmp/tick-digest-*
   fx "${1:-}"$'\nrun/v1|ev=step|n=4\nrun/v1|ev=approval|key=step3|by=f|said=approved' >/dev/null
   sed -n 's/.*brings it//p; s/.*head owes [^:]*//p' "$TMPROOT/fx.out" |
@@ -694,11 +694,12 @@ expect_eq "AK-10i6 a first reading of another written: nothing asks for it" "$FX
 sed "/^| T4/{s/: structure/: adversarial,structure/; s#/st.md#&, $FP_REC/adv.md#;}" "$TMPROOT/fx.plan" > "$FX_P"
 FX_T="confirming read|dispatch it again)"
 expect_eq "AK-10t …its row's first one too" "first read|$FX_T|$FX_T|first read|$FX_G)" "$(fx_keep fx_stuck)"
-poke "$RFX" start T4; expect_eq "AK-10u …start says it" "1|1" "$RC|$(grep -c "first read: .*/adv.md --question adversarial --reader w-read" <<< "$OUT")"
+fx_start() { "$@" >/dev/null; poke "$RFX" start T4; sed -n 's/.*REFUSED.* its \(.*\) read:.*\/\(.*\) --q.*/\1 \2/p' <<< "$OUT"; }
+expect_eq "AK-10u …start says it" "first adv.md|confirming adv.md|confirming st.md|" \
+  "$(fx_start :)|$(fx_start sed -i.b s/adv.*/structure/ "$FX_D/adv.md")|$(fx_start rm "$FX_D/adv.md")|$(fx_start fx_text reviewed:\ x)"
 cp "$TMPROOT/fx.plan" "$FX_P"; rm "$RFX/.bionic/tmp/roster-$SID.state"
 expect_eq "AK-10j the reader ended: registering is named" \
   "$FX_R|register its confirming read: session-poker.sh proof-add review $FP_REC/st.md --question structure --reader w-read (none written: dispatch it again)|0" "$(fx)"
-expect_contains "AK-10j2 …on the review's line too" "nothing in motion brings it: register its confirming read" "$(/usr/bin/grep 'NOT-LANDED T4' "$TMPROOT/fx.out")"
 expect_eq "AK-10k registered as passing: not the person's" "$FX_R|0" \
   "$(fx_keep fx "$(fr_proof "$FX_H" "$FP_REC/st.md" structure pass piece 2026-11-02T00:30:00Z)" | cut -d'|' -f1,3)"
 fx_text "reviewed: $FX_H..$FX_H" 'question: structure' 'result: flag' 'findings: 1' 'finding: 3 S3 on - it stops' 'refutes: 3 AC-1.1' >/dev/null
