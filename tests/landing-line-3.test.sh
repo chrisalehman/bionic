@@ -1121,10 +1121,21 @@ fw_agent "$RQ" res-q
 expect_eq "(HD8) AC-33.7 due, a researcher with no task open in another session: nothing starts (rc 1)" "1|" "$(fw_go "$RQ")"
 expect_contains "(HD8a) AC-33.8 …and the report says a run is due, the count and who is open" \
   "the follower not started; a whole run is due: 10 merges stand unproven; it starts once these agents have ended: res-q" "$(fw_said "$RQ")"
+fw_tick() { ( SCHED_PLAN="$PQ" REPO_REAL="$RQ" BIONIC_WATCH_OWED="$FW_SIG/owed"; : > "$BIONIC_WATCH_OWED"
+  . "$BIONIC_HOOKS_DIR/poker/tick.sh"; say() { echo "$1"; }; tick_follow; cat "$BIONIC_WATCH_OWED" ) 2>&1 | tr '\t\n' '  '; }
+expect_regex "(HD8b) tick and watch name it" "^BUSY res-q — .*ended: res-q BUSY res-q holds .*ListAgents " "$(fw_tick)"
 fw_gone "$RQ"; chmod 000 "$RQ/.bionic/tmp/roster-$FW_SID.state"
 expect_eq "(HD9) AC-33.7 a roster nobody can read counts as an agent open: nothing starts (rc 1), and it is named" "1||1" \
   "$(fw_go "$RQ")|$(fw_said "$RQ" | /usr/bin/grep -c "roster-$FW_SID.state (cannot be read)")"
 fw_gone "$RQ"
+# fails-when: a reviewer that ended holds the run once its reading is registered, or does not before.
+printf '%s|questions=evidence\n' "$(roster_row_fixture session="$WORLD_SID" name=rev-q agent_id=a-q teammate_id=t subagent_type=bionic:critic \
+  deliverable=.bionic/docs/record/q.md)" >> "$RQ/.bionic/tmp/roster-$WORLD_SID.state"; echo q > "$RQ/.bionic/docs/record/q.md"
+fw_stop() { printf '{"session_id":"%s","cwd":"%s","agent_id":"a-q","background_tasks":[],"hook_event_name":"%s"}' "$WORLD_SID" "$RQ" "$1" \
+  | bash "$BIONIC_HOOKS_DIR/stop.sh" >/dev/null 2>&1; }
+fw_stop SubagentStop
+expect_regex "(HD9a) ended, its reading unregistered: held, named" "^BUSY rev-q — .*registered.*: rev-q BUSY rev-q ended, " "$(fw_tick)"
+proof_event "$PQ" kind=review head="$HQ" question=evidence evidence=record/q.md result=pass; fw_stop Stop
 expect_eq "(HD10) AC-33.7 no agent open, the machine over what the share leaves (2.6 cores): nothing starts (rc 1)" "1|" "$(BIONIC_PROBE_BUSY_CORES=2.7 fw_go "$RQ")"
 : > "$FW_SIG/hold"; : > "$FW_SIG/red"
 expect_eq "(HD11) AC-33.7 …both clear, the next start does (rc 0)" "0" "$(BIONIC_PROBE_BUSY_CORES=2.5 fw_go "$RQ" | cut -d'|' -f1)"

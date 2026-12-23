@@ -585,11 +585,13 @@ tick_untold() {
     $1 == "wait" { l = substr($0, length($1 $2) + 3); if (!(l in t)) w = w l "\n" }
     END { printf "%s%s", r, w; if (p) print "landed" }' 2>/dev/null
 }
-# tick_row_land <row> -> 0 with BS_OUT, its landing's words · 1 with BS_WHY, its refusal
+# tick_row_land <row> [<writer>] -> 0 with BS_OUT, its landing's words, the writer's roster row marked as `ready` marks one
+# · 1 with BS_WHY, its refusal
 tick_row_land() {
   BS_OUT="$( cd "$REPO_REAL" && PV_PLAN="$POKER_RUN_PLAN" PV_REPO="$REPO_REAL" record_row_land "$1" 2>&1 )" || {
     BS_WHY="$(printf '%s\n' "$BS_OUT" | /usr/bin/grep -m1 'REFUSED' | sed 's/^poker: //')"; return 1; }
   BS_OUT="$(clean "$(printf '%s\n' "$BS_OUT" | sed -n 's/^poker: landed [^ ]* — //p' | head -1)")"
+  [ -z "${2:-}" ] || roster_mark_landed "$ROSTER_FILE" "$2" "${BS_OUT##* }" "$(iso_now)" || :
 }
 # tick_landed <row> <words> -> `LANDED <row> <commit>` owed, as a writer is sent it; its words said apart
 tick_landed() {
@@ -665,12 +667,18 @@ tick_check_revive() {
 $TICK_CARRIERS
 EOF
 }
-# Starts the whole run once it may start (lib/follow.sh `follow_ensure`), which needs nobody, so it says nothing. BUSY: no
-# agent is open, and two looks in a row found the machine busy. TICK_WHOLE: the run is started, due or running, or waits.
+# Starts the whole run once it may start (lib/follow.sh `follow_ensure`), which needs nobody, so it says nothing. BUSY: an
+# agent open holds a run that is due, or none is and two looks in a row found the machine busy. TICK_WHOLE: the run is
+# started, due or running, or waits.
 tick_follow() {
+  local who act="holds the due whole run until it ends: if it may be gone, ListAgents"
   TICK_WHOLE=""
-  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure || return 0
-  ! follow_hold "$SCHED_PLAN" || TICK_WHOLE=1
+  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure && bionic_need patrol.sh watch_owe || return 0
+  if follow_hold "$SCHED_PLAN"; then
+    TICK_WHOLE=1; who="${FOLLOW_ENDED:-$FOLLOW_OPEN}"
+    [ -z "$FOLLOW_ENDED" ] || act="ended, holds the due whole run: register its work, or close its row"
+    [ -z "$who" ] || tick_owe BUSY "${who//, / }" "$act" "BUSY $who — $act; $(follow_hold_said "$SCHED_PLAN")"
+  fi
   # A run takes no machine an agent shares: with one open here, nothing is asked further.
   if follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || [ -n "$FOLLOW_WAITS" ]; then TICK_WHOLE=1; fi
   [ -z "$FOLLOW_BUSY" ] || tick_owe BUSY "${FOLLOW_WAITS:0:8}" "the whole run waits for a quiet machine: tell the person what runs" \
@@ -1343,10 +1351,11 @@ EOF
     TOTAL=0; OPEN=0; NOTIFY_ROWS=""; NOTIFY_DETAIL=""; TICK_NOTIFY_ARMS=""
     STANDDOWN_NAMES=""
     TICK_ACKED_NAMES="|"
-    # Read once; a quoted `case` pattern keeps `*` or `?` in a name literal.
-    SWEPT_ALL="$(grep -F "$SWEPT_SCHEMA|" "$ROSTER_FILE" 2>/dev/null)"
     OPEN_NAMES=""
-    # Every row not acked, the stop wall's predicate. `OPEN` drops MET rows, trimmed by liveness.
+    # Every row not acked, the stop wall's predicate. `OPEN` drops a met row whose agent has ended (lib/fill.sh
+    # `fill_open_agents`), kept in TICK_LEFT: it does no work, and holds a due whole run until its work is registered.
+    TICK_LEFT=""
+    TICK_AT="$(fill_open_agents "$ROSTER_FILE" "$REPO_REAL/.bionic/tmp/sweeper-$SESSION_ID.state" "$SESSION_ID")"
     TICK_UNACKED_NAMES=""
     # Unacked UNMET, STILL-LIVE or AMBIGUOUS rows a fresh panel may show gone; the report never acks.
     GONE_CANDIDATE_NAMES=""
@@ -1371,7 +1380,11 @@ EOF
           if [ "$RSTATE" = "MET" ]; then
             STANDDOWN_NAMES="${STANDDOWN_NAMES}${STANDDOWN_NAMES:+ }$(clean "$RNAME")"
           fi
-          continue ;;                         # closed — not open
+          case $'\n'"$TICK_AT"$'\n' in
+            *$'\n'"$RNAME"$'\t'$'\n'*) OPEN=$((OPEN + 1)) ;;
+            *$'\n'"$RNAME"$'\t'*) TICK_LEFT="${TICK_LEFT}${TICK_LEFT:+, }$(clean "$RNAME")" ;;
+          esac
+          continue ;;
         *)          OPEN=$((OPEN + 1))        # STILL-LIVE, UNMET, AMBIGUOUS — open
                     OPEN_NAMES="${OPEN_NAMES}${RNAME}
 "
@@ -1490,7 +1503,7 @@ EOF
             fi
             continue
           fi
-          if tick_row_land "$BS_ID"; then
+          if tick_row_land "$BS_ID" "$BS_AGENT"; then
             tick_landed "$BS_ID" "$(clean "$BS_AGENT") ended (MET); the tick landed its row: $BS_OUT"
           else
             tick_waits "$BS_ID" "$(clean "$BS_AGENT") ended (MET): $(clean "$BS_WHY")" \
@@ -1650,7 +1663,7 @@ EOF
           DS_NAME="$(clean "$(line_field "$DS_LINE" name)")"
           [ -n "$DS_NAME" ] || continue
           case "$TICK_ACKED_NAMES" in *"|${DS_NAME}|"*) continue ;; esac
-          case "$SWEPT_ALL" in *"|name=${DS_NAME}|"*) continue ;; esac
+          grep -F "$SWEPT_SCHEMA|" "$ROSTER_FILE" 2>/dev/null | grep -qF "|name=${DS_NAME}|" && continue
           tick_owe DUPLICATE-START "$DS_NAME" "ListAgents and look at it; never stop it silently" "DUPLICATE-START ${DS_NAME} — a second start under an id that already has a live row; the dispatch wall is the door that closes"
           case "$DUP_START_NAMES" in
             *"|${DS_NAME}|"*) : ;;
@@ -2062,7 +2075,8 @@ EOF
     elif [ "$TICK_DECISION" = ON-YOU ]; then
       tick_on_you_say
     elif [ "$OPEN_ROSTER" -eq 0 ]; then
-      say "QUIET — no open row on this roster, but the run is not delivered (${RUN_STATE_WHY}); the watch goes on."
+      TICK_LEFT_SAID="no open row"; [ -z "$TICK_LEFT" ] || TICK_LEFT_SAID="$TICK_LEFT ended with its work not registered, and no agent is at work"
+      say "QUIET — $TICK_LEFT_SAID on this roster, but the run is not delivered (${RUN_STATE_WHY}); the watch goes on."
       tick_stuck_report
     else
       say "QUIET — $OPEN_ROSTER open row(s) on this roster, none past their declared duration."

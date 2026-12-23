@@ -507,6 +507,37 @@ roster_row_open() {  # <sid> <name> <agent id> <launched ISO> [<row plan>] -> 0 
   return 0
 }
 
+# fill_ended(line), awk over _ROSTER_OPEN_AWK, fed a roster's lines in order: ENDED[<name>], the state its agent's last
+# turn ended in, absent while the agent works. A row stamped since that end is a start, and so is a `duplicate-start` row
+# that repeats the row before it, which is how the recorder writes an open agent's return to work. An agent that is no
+# teammate ends at its landing's mark.
+_FILL_ENDED_AWK='
+  function fill_ended(line,   nm, b) {
+    if (line !~ /^(roster-state|turn-end|landing-swept)\//) return
+    nm = _roster_kv(line, "name")
+    if (line !~ /^roster-state/) {
+      if (line ~ /^turn-end/ || (nm in ENDED) || _FE_ROW[nm] !~ /\|teammate_id=[^|]/) {
+        ENDED[nm] = _roster_kv(line, "state"); _FE_AT[nm] = _roster_kv(line, "at") }
+      return
+    }
+    b = line; sub(/\|status=[^|]*/, "", b)
+    if (_roster_occupied_at(line) "" >= _FE_AT[nm] "" || (line ~ /\|status=duplicate-start\|/ && b == _FE_ROW[nm])) delete ENDED[nm]
+    _FE_ROW[nm] = b
+  }
+'
+# fill_open_agents <roster> <ack ledger> [<sid>] -> name TAB state per agent the roster holds open: the one test of an open
+# agent, the tick's and the whole run's. Closed is an ack's work alone; <state> is empty while the agent works, else what
+# its last turn ended in (`fill_ended`).
+fill_open_agents() {
+  { [ -f "${1:-}" ] && [ ! -L "$1" ] && [ -r "$1" ]; } || return 0
+  FILL_OA_F="$1" FILL_OA_L="${2:-}" awk -v sid="${3:-}" -v rpfx="roster-state/$ROSTER_SCHEMA_VERSION|" "$_ROSTER_OPEN_AWK$_FILL_ENDED_AWK"'
+    BEGIN {
+      f = ENVIRON["FILL_OA_F"]; n = split(_roster_open_of(f, ENVIRON["FILL_OA_L"], sid, rpfx), o, "\n")
+      while ((getline line < f) > 0) fill_ended(line)
+      for (i = 1; i < n; i++) printf "%s\t%s\n", o[i], ENDED[o[i]]
+    }' </dev/null 2>/dev/null
+}
+
 # fill_state_dir <plan> -> the `.bionic/tmp` nearest above the plan, or nothing.
 fill_state_dir() {
   local d="${1:-}"
@@ -530,19 +561,20 @@ _fill_plan_key() {
 }
 
 # fill_roster_holds <state dir> [<plan>] -> sid TAB name TAB row per name a roster holds open, less those
-# roster_row_open closes; <row> is the latest `row=`, else the name. Given <plan>, only names dispatched under it.
+# roster_row_open closes; <row> is the latest `row=`, else the name. Given <plan>, only names dispatched under it; given
+# none, a fourth field, <state> of `fill_open_agents`.
 fill_roster_holds() {
-  local d="${1:-}" plan="${2:-}" root pkey="" sid rf led open name id launched hasplan rplan row rpa
+  local d="${1:-}" plan="${2:-}" root pkey="" sid rf led open name id launched hasplan rplan row rpa end
   local lastraw="" lastkey=""
-  [ -n "$d" ] && declare -F roster_open_names >/dev/null 2>&1 || return 0
+  [ -n "$d" ] && declare -F roster_open_names >/dev/null 2>&1 || return 0  # lib/roster.sh is loaded
   root="${d%/.bionic/tmp}"
   [ -z "$plan" ] || pkey="$(_fill_plan_key "$plan" "$root")"
   roster_closure_begin "$d"
   while IFS=$'\t' read -r sid rf led; do
     [ -n "$sid" ] || continue
-    open="$(roster_open_names "$rf" "$led")"
+    open="$(fill_open_agents "$rf" "$led")"
     [ -n "$open" ] || continue
-    while IFS='|' read -r name id launched hasplan rplan row; do
+    while IFS='|' read -r name id launched hasplan rplan row end; do
       [ -n "$name" ] || continue
       if [ -n "$pkey" ]; then
         [ "$hasplan" = 1 ] && [ -n "$rplan" ] && [ "$rplan" != none ] || continue
@@ -551,10 +583,11 @@ fill_roster_holds() {
       fi
       rpa=""; [ "$hasplan" = 1 ] && rpa="$rplan"
       roster_row_open "$sid" "$name" "$id" "$launched" "$rpa" || { [ $? -eq 1 ] && continue; }
-      printf '%s\t%s\t%s\n' "$sid" "$name" "${row:-$name}"
+      [ -n "$pkey" ] && end="" || end=$'\t'"$end"
+      printf '%s\t%s\t%s%s\n' "$sid" "$name" "${row:-$name}" "$end"
     done <<FILL_HOLD_ROWS
 $(FILL_HOLD_OPEN="$open" awk -F'|' '
-  BEGIN { n = split(ENVIRON["FILL_HOLD_OPEN"], o, "\n"); for (i = 1; i <= n; i++) if (o[i] != "") isopen[o[i]] = 1 }
+  BEGIN { n = split(ENVIRON["FILL_HOLD_OPEN"], o, "\n"); for (i = 1; i <= n; i++) if (split(o[i], q, "\t")) isopen[q[1]] = q[2] }
   $1 ~ /^roster-state\// {
     split("", kv)
     for (i = 2; i <= NF; i++) { e = index($i, "="); if (e > 1) kv[substr($i, 1, e - 1)] = substr($i, e + 1) }
@@ -565,7 +598,7 @@ $(FILL_HOLD_OPEN="$open" awk -F'|' '
     if ("row" in kv) rw[nm] = kv["row"]
     if (kv["status"] == "identified" || kv["status"] == "confirmed") if (kv["agent_id"] != "") id[nm] = kv["agent_id"]
   }
-  END { for (i = 1; i <= cnt; i++) { nm = order[i]; printf "%s|%s|%s|%s|%s|%s\n", nm, id[nm], la[nm], hp[nm], pl[nm], rw[nm] } }
+  END { for (i = 1; i <= cnt; i++) { nm = order[i]; printf "%s|%s|%s|%s|%s|%s|%s\n", nm, id[nm], la[nm], hp[nm], pl[nm], rw[nm], isopen[nm] } }
 ' "$rf" 2>/dev/null)
 FILL_HOLD_ROWS
   done <<FILL_HOLD_WALK

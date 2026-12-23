@@ -338,6 +338,19 @@ te_stop "$RTE5" te-none
 expect_eq "TE-5: a row that declares nothing writes state=NONE" \
   "pass|turn-end/v1|at=ISO|session=$SID|name=te-none|agent_id=$AID_A|state=NONE" "$(lg_verdict)|$(te_shape "$RTE5")"
 
+# fails-when: a met row whose agent ended stays open, or closes before its tree lands or its turn ends.
+RCL="$(make_wave_repo rcl)"; CLR="$(roster_of "$RCL")"; CLD=.bionic/docs/record/c.md
+cl_open() { roster_open_names "$CLR" "$RCL/.bionic/tmp/sweeper-$SID.state" | xargs; }
+for n in researcher implementor test-runner; do
+  roster_row_fixture session="$SID" name="$n" agent_id="a-$n" teammate_id=t launched_at="$(iso_ago 600)" subagent_type="bionic:$n" deliverable="$CLD" >> "$CLR"
+done
+deliver "$RCL" "$CLD"; te_stop "$RCL" researcher; te_stop "$RCL" implementor
+expect_eq "CL-1: two end, met: a tree not landed, an agent at work stay open" "implementor test-runner" "$(cl_open)"
+roster_mark_landed "$CLR" implementor "$(printf 'c%.0s' {1..40})" "$(iso_ago 0)"
+run_gate "$GATE" "$(stop_payload "$RCL" "$SID" false)"
+te_stop "$RCL" implementor
+expect_eq "CL-2: landed, the next turn end closes it, a later end opens nothing" test-runner "$(cl_open)"
+
 section "Section 3: STILL-LIVE by the payload — a running agent is skipped, not judged"
 
 R3="$(make_wave_repo r3)"
