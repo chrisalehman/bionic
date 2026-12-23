@@ -226,6 +226,7 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - When a later review still finds a fault under the same finding number, the tool counts the earlier fix as having settled it and asks for no new diagnosis; record the diagnosis and add the fix task by hand.
 - A reviewer that stops with a second review half written, or with one of its two questions read, is closed as done; check that both questions are registered before relying on it.
 - Waiving a review again in the same words at the same version, after a new failing review, is reported as written and has no effect; change the reason text to waive it again.
+- A review record read in part, then whole, then in part again can show a fault the last review still holds as fixed, and the tool then asks for another review where a fix is owed; the check that blocks a release reads it correctly.
 
 ### The landing numbers
 
