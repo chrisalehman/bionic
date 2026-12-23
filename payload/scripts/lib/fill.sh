@@ -507,10 +507,8 @@ roster_row_open() {  # <sid> <name> <agent id> <launched ISO> [<row plan>] -> 0 
   return 0
 }
 
-# fill_ended(line), awk over _ROSTER_OPEN_AWK, fed a roster's lines in order: ENDED[<name>], the state its agent's last
-# turn ended in, absent while the agent works. A row stamped since that end is a start, and so is a `duplicate-start` row
-# that repeats the row before it, which is how the recorder writes an open agent's return to work. An agent that is no
-# teammate ends at its landing's mark.
+# fill_ended(line), awk fed a roster in order -> ENDED[<name>], the state its last turn ended in, absent at work. An open
+# agent's return to work is written as a `duplicate-start` copy of its row. No teammate: it ends at its swept mark.
 _FILL_ENDED_AWK='
   function fill_ended(line,   nm, b) {
     if (line !~ /^(roster-state|turn-end|landing-swept)\//) return
@@ -525,9 +523,8 @@ _FILL_ENDED_AWK='
     _FE_ROW[nm] = b
   }
 '
-# fill_open_agents <roster> <ack ledger> [<sid>] -> name TAB state per agent the roster holds open: the one test of an open
-# agent, the tick's and the whole run's. Closed is an ack's work alone; <state> is empty while the agent works, else what
-# its last turn ended in (`fill_ended`).
+# fill_open_agents <roster> <ack ledger> [<sid>] -> name TAB ENDED state per open agent, for the tick and the whole run.
+# Only an ack closes one.
 fill_open_agents() {
   { [ -f "${1:-}" ] && [ ! -L "$1" ] && [ -r "$1" ]; } || return 0
   FILL_OA_F="$1" FILL_OA_L="${2:-}" awk -v sid="${3:-}" -v rpfx="roster-state/$ROSTER_SCHEMA_VERSION|" "$_ROSTER_OPEN_AWK$_FILL_ENDED_AWK"'
@@ -562,11 +559,11 @@ _fill_plan_key() {
 
 # fill_roster_holds <state dir> [<plan>] -> sid TAB name TAB row per name a roster holds open, less those
 # roster_row_open closes; <row> is the latest `row=`, else the name. Given <plan>, only names dispatched under it; given
-# none, a fourth field, <state> of `fill_open_agents`.
+# none, a fourth field, its ENDED state.
 fill_roster_holds() {
   local d="${1:-}" plan="${2:-}" root pkey="" sid rf led open name id launched hasplan rplan row rpa end
   local lastraw="" lastkey=""
-  [ -n "$d" ] && declare -F roster_open_names >/dev/null 2>&1 || return 0  # lib/roster.sh is loaded
+  [ -n "$d" ] && declare -F roster_open_names >/dev/null 2>&1 || return 0
   root="${d%/.bionic/tmp}"
   [ -z "$plan" ] || pkey="$(_fill_plan_key "$plan" "$root")"
   roster_closure_begin "$d"

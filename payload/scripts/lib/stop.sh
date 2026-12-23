@@ -222,13 +222,12 @@ return "$_adv"
 # Stop judges once each landed row (its agent_id left background_tasks[]) declaring a deliverable, marks it
 # landing-swept/v1, and refuses it once when UNMET and not acked. A teammate never leaves background_tasks[]:
 # SubagentStop judges it at each stop, and writes turn-end/v1 for a stop it lets end.
-# An agent that has ended, its contract met and its work registered, works no more, so its row is closed here by the ack
-# a stop writes: at its own end, or at the session's next turn end when its work was registered after it.
+# The row of an agent ended, met and registered is closed here by an ack: at its own end, or at the session's next turn
+# end when its work was registered later.
 # [WALL: tests/landing-gate.test.sh]
 
-# _lg_registered <name> <its roster row> -> 0 once the work of an agent that has ended is registered: a writer's by its
-# landing's mark, a reviewer's by a reading of each question dealt it, taken since its record was last written; another
-# read-only role's record is its work.
+# _lg_registered <name> <its roster row> -> 0 once its work is registered: a writer's by its landing's mark, a reviewer's by
+# a reading of each question dealt it, taken since its record was last written; another role's record is its work.
 _lg_registered() {
   local role qs q d ds plan lines l e at hit
   line_field_v role "$2" subagent_type || :
