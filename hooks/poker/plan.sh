@@ -2441,43 +2441,57 @@ RR_AGAINST_EOF
     # `facts_reviews` reads it at the head, with its reason. Only
     # a passed newest reading draws the pass mark. A plan the judge cannot deal shows the recorded result.
     # Each question counts its readings (review proofs) and its passes of the loop (diagnoses).
-    RR_REVIEWS=""; RR_FAILED=""; RR_READ=""
+    RR_REVIEWS=""; RR_FAILED=""; RR_READ=""; RR_LINKS=""
     RR_COV="$(facts_reviews "$PV_PLAN" "$RR_HEAD" 2>/dev/null)"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_header rigor; RR_RIGOR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^rigor=//p')"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
+    # `RR_LINKS` is each question's chain in log order, a waiver with its instant: a waiver stands while it is last.
     while IFS= read -r line; do
-      line_field_v r "$line" ev && [ "$r" = proof ] && line_field_v r "$line" question && line_field_v h "$line" result \
-        && RR_READ="$RR_READ $r/$h"
+      line_field_v r "$line" question || continue
+      if line_field_v h "$line" ev && [ "$h" = waiver ]; then line_field_v h "$line" at; RR_LINKS="$RR_LINKS $r/$h"
+      else RR_LINKS="$RR_LINKS $r/"; line_field_v h "$line" result && RR_READ="$RR_READ $r/$h"; fi
     done <<< "$RR_ANS"
     for q in $PROOF_QUESTIONS; do
       role=critic
       [ "$q" != evidence ] || [ "$RR_RIGOR" != double ] || role=auditor
       line="$(proof_last_line "$PV_PLAN" review "$q" 2>/dev/null)"
-      if [ -z "$line" ]; then RR_REVIEWS="${RR_REVIEWS}❔ $q — not read yet"$'\n'; continue; fi
-      h="$(rr_proof_field "$line" head)"; r="$(rr_proof_field "$line" result)"
-      behind="$(git -C "$PV_REPO" rev-list --count "$h..$RR_HEAD" 2>/dev/null)" || behind=""
-      if [ "$h" = "$RR_HEAD" ] || [ "$behind" = 0 ]; then nm="$role at this head"
-      elif [ -n "$behind" ]; then nm="$role at ${h:0:8}, $(english_plural "$behind" commit commits) behind"
-      else nm="$role at ${h:0:8}"; fi
+      wat=""; for r2 in $RR_LINKS; do case "$r2" in "$q/"*) wat="${r2#*/}" ;; esac; done
+      if [ -z "$line$wat" ]; then RR_REVIEWS="${RR_REVIEWS}❔ $q — not read yet"$'\n'; continue; fi
       IFS=$'\t' read -r _ _ cst _ cwhy <<< "$(printf '%s\n' "$RR_COV" | awk -F'\t' -v q="$q" '$1 == q { print; exit }')"
+      r="$(rr_proof_field "$line" result)"
       case "$(facts_review_mark "${cst:-}" "$r")" in pass) mk="✅" ;; fail) mk="✖️" ;; *) mk="➖" ;; esac
       nr=0; np=0; cnt=""
       for r2 in $RR_READ; do case "$r2" in "$q/"*) nr=$((nr + 1)) ;; esac; done
       while IFS= read -r r2; do case "$r2" in "call	diagnosis	"*", $q	"*) np=$((np + 1)) ;; esac; done <<< "$RR_CALLF"
       if [ "$np" -gt 0 ]; then cnt="$(english_plural "$nr" reading readings), $(english_plural "$np" "pass of the loop" "passes of the loop"); "
       elif [ "$nr" -gt 0 ]; then cnt="$(english_plural "$nr" reading readings), no loop; "; fi
-      case "${cst:-}:$r" in
-        failing:*|:fail) why=", failing"; RR_FAILED="$RR_FAILED $q"
-          [ "${cwhy:-}" != unconfirmed ] || why="; fixes landed after the last reading, and no reviewer has read them" ;;
-        covered:pass) why="" ;;
-        covered:*) why=", result ${r:-none}, covered at this head" ;;
-        uncovered:pass) why=", passed, and owes one reading of what landed since" ;;
-        uncovered:*) why=", not covered at this head" ;;
-        absent:*) why=", a review still owed at this head" ;;
-        :pass) why="" ;;
-        *) why=", ${r:-no result}" ;;
-      esac
-      RR_REVIEWS="${RR_REVIEWS}$mk $q — $cnt$nm$why"$'\n'
+      said=""; why=""
+      if [ -n "$line" ]; then
+        h="$(rr_proof_field "$line" head)"
+        behind="$(git -C "$PV_REPO" rev-list --count "$h..$RR_HEAD" 2>/dev/null)" || behind=""
+        if [ "$h" = "$RR_HEAD" ] || [ "$behind" = 0 ]; then nm="$role at this head"
+        elif [ -n "$behind" ]; then nm="$role at ${h:0:8}, $(english_plural "$behind" commit commits) behind"
+        else nm="$role at ${h:0:8}"; fi
+        case "${cst:-}:$r" in
+          failing:*|:fail) why=", failing"; RR_FAILED="$RR_FAILED $q"
+            [ "${cwhy:-}" != unconfirmed ] || why="; fixes landed after the last reading, and no reviewer has read them" ;;
+          covered:pass) why="" ;;
+          covered:*) why=", result ${r:-none}, covered at this head" ;;
+          uncovered:pass) why=", passed, and owes one reading of what landed since" ;;
+          uncovered:*) why=", not covered at this head" ;;
+          absent:*) why=", a review still owed at this head" ;;
+          :pass) why="" ;;
+          *) why=", ${r:-no result}" ;;
+        esac
+        said="$nm$why"
+      elif [ "${cst:-}" = uncovered ]; then why=", not covered at this head"
+      fi
+      # The person's waiver, after the reading's words where there is one, at its time in the machine's zone.
+      if [ -n "$wat" ]; then
+        said="${said:+$said, }waived by you, $(sitrep_date "$(iso_epoch "$wat")" '%Y-%m-%d %-I:%M %p')"
+        [ -n "$line" ] || said="$said$why"
+      fi
+      RR_REVIEWS="${RR_REVIEWS}$mk $q — $cnt$said"$'\n'
     done
 
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN" --no-rows)"
