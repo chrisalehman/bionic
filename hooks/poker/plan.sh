@@ -1609,6 +1609,24 @@ BRF_EOF
     ST_W="$(units_waiting "$PV_PLAN" "$(fill_step_token "$PV_PLAN")" 2>/dev/null | awk -F'\t' -v r="$ST_ID" -v k="$ST_KIND" \
       '$1 == r && $2 != "unborn" && ($2 != "merge" || k != "correction") { printf "%s; ", $2 }')"
     [ -z "$ST_W" ] || { die_run "REFUSED — row $ST_ID waits on ${ST_W%; }; start it once that is met. Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_ID"; exit 1; }
+    # A reading its reader finished and nobody registered is what the question waits on, so no second reader is started;
+    # a confirming one stands in the registered record, after the reading the log holds.
+    if [ "$ST_KIND" = review ] && bionic_need owed.sh owed_review_act; then
+      ST_QS="$(units_questions "$(printf '%s\t%s\t%s\t%s' "$ST_ID" "$ST_STEP" "$ST_KIND" "$ST_TASK")")"
+      for ST_Q in ${ST_QS//,/ }; do
+        ST_ACT="$(owed_review_act "$ST_Q" "$PV_PLAN" "$PV_REPO")" || continue
+        case "$ST_ACT" in
+          registering*) ;;
+          *"proof-add review "*) ST_R="${ST_ACT#*proof-add review }"; ST_R="${ST_R%% *}"; ST_ACT="${ST_ACT% (none written*}"
+            _owed_written "$(docs_root "$PV_REPO")/$ST_R" "$ST_Q" && bionic_need proof.sh proof_registered || continue
+            proof_registered "$PV_PLAN" "$(docs_root "$PV_REPO")" "$ST_R"; [ -n "$_PROOF_NEWER" ] || continue ;;
+          *) continue ;;
+        esac
+        ST_ACT="${ST_ACT#*	}"
+        die_run "REFUSED — row $ST_ID's reading of $ST_Q is written and not registered: $ST_ACT. Nothing was done." "bash ${HOOK_DIR}/${ST_ACT#*: }"
+        exit 1
+      done
+    fi
     case "$ST_ROLE" in *:*) : ;; *) ST_ROLE="bionic:$ST_ROLE" ;; esac
     [ -n "$ST_NAME" ] || ST_NAME="$(fill_name "$(roster_path "$PV_REPO" "$(session_id)")" "$ST_ID")"
     if ! plan_verb_id_ok "$ST_NAME" || ! fill_row_launched "$ST_ID" "$ST_NAME"; then
