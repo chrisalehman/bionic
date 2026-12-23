@@ -1128,7 +1128,7 @@ fw_gone "$RQ"; chmod 000 "$RQ/.bionic/tmp/roster-$FW_SID.state"
 expect_eq "(HD9) AC-33.7 a roster nobody can read counts as an agent open: nothing starts (rc 1), and it is named" "1||1" \
   "$(fw_go "$RQ")|$(fw_said "$RQ" | /usr/bin/grep -c "roster-$FW_SID.state (cannot be read)")"
 fw_gone "$RQ"
-# fails-when: a reviewer that ended holds the run once its reading is registered, or does not before.
+# fails-when: a reviewer that ended holds the run once its reading is registered, or not before.
 printf '%s|questions=evidence\n' "$(roster_row_fixture session="$WORLD_SID" name=rev-q agent_id=a-q teammate_id=t subagent_type=bionic:critic \
   deliverable=.bionic/docs/record/q.md)" >> "$RQ/.bionic/tmp/roster-$WORLD_SID.state"; echo q > "$RQ/.bionic/docs/record/q.md"
 fw_stop() { printf '{"session_id":"%s","cwd":"%s","agent_id":"a-q","background_tasks":[],"hook_event_name":"%s"}' "$WORLD_SID" "$RQ" "$1" \
