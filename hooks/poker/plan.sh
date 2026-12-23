@@ -1577,6 +1577,11 @@ BRF_EOF
       die "REFUSED — $PV_PLAN holds no row $(clean "$ST_ID") in its ## Tasks table: write the row, then start again. Nothing was done."
       exit 1
     fi
+    # Nothing is made for an agent the dispatch wall would refuse.
+    if bionic_need follow.sh follow_hold && follow_hold "$PV_PLAN"; then
+      die_run "REFUSED — $(clean_whole "$(follow_hold_said "$PV_PLAN")"); start $ST_ID once it has a result. Nothing was done." "$ST_AGAIN"
+      exit 1
+    fi
     st_cell() { printf '%s\n' "$ST_ROW" | sed -n "s/^$1=//p" | head -1; }
     ST_KIND="$(st_cell kind)"; ST_TASK="$(st_cell task)"; ST_STEP="$(st_cell step)"; ST_FILES="$(st_cell files)"
     ST_TITLE="$(clean_whole "$(plan_task_title "$ST_TASK")")"

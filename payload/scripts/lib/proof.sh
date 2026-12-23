@@ -1492,7 +1492,7 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
   _proof_count_fresh
   _proof_log_at "$plan" || { [ "$?" = 1 ] && return 0; return 2; }
   bionic_need root.sh bionic_new && bionic_new "$d/.lines" || { _proof_hold_unmade "$d" "$plan"; return; }
-  h="$BIONIC_NEW"; rm -f "$d/key-$id"
+  h="$BIONIC_NEW"; [ ! -e "$d/key-$id" ] || rm -f "$d/key-$id"
   bionic_new "$d/.facts" || { rm -f "$h"; _proof_hold_unmade "$d" "$plan"; return; }
   # The fill's own writes (the keys file's mend) take names of their own, so the facts' name is kept here.
   g="$BIONIC_NEW"
@@ -1510,6 +1510,13 @@ _proof_hold_unmade() {  # <hold> <plan> -> 2, one line on stderr: the hold's fil
 _proof_lines_at() {  # <plan> -> 0 with _READER_FILE the hold's copy of the run's lines; 1 outside a filled hold
   _proof_held_dir && _proof_facts_hold "${1:-}" 2>/dev/null && [ -n "$_PROOF_HELD_FOLD" ] || return 1
   _READER_FILE="${_PROOF_HELD_ID%/*}/lines-${_PROOF_HELD_ID##*/}"; [ -f "$_READER_FILE" ]
+}
+# _proof_rounds <plan> -> `reader_ask_rounds`' lines, folded once a held command; 1 outside a filled hold.
+_proof_rounds() {
+  local _PROOF_FACTS_FILE
+  _proof_lines_at "$1" || return 1
+  _PROOF_FACTS_FILE="$_PROOF_HELD_FOLD"
+  _proof_derive rounds "$1" _reader_rounds "$_READER_FILE"
 }
 # _proof_kept <plan> <state|lists|both> -> lib/reader.sh `reader_kept`'s fold over the run's lines, kept once a held
 # command per facts key (`_proof_derive`): the state and lists are one fold.
@@ -1616,8 +1623,8 @@ proof_hold_begin() {
   local d
   ! _proof_held_dir || return 1
   d="$(mktemp -d "${TMPDIR:-/tmp}/bionic-held-$$.XXXXXX" 2>/dev/null)" || return 1
-  chmod 700 "$d" 2>/dev/null || { rm -rf "$d"; return 1; }
-  BIONIC_HELD="$d"; export BIONIC_HELD
+  # Made here, so this process and its subshells need no check of it.
+  BIONIC_HELD="$d"; _PROOF_HELD_SEEN="$d"; _PROOF_HELD_DIR="$d"; export BIONIC_HELD
 }
 proof_hold_end() {  # -> the directory proof_hold_begin opened removed, and nothing held any more
   case "${BIONIC_HELD:-}" in */bionic-held-"$$".*) rm -rf "$BIONIC_HELD" ;; esac
@@ -1904,6 +1911,8 @@ _proof_ask() {  # <plan> <reader question's function> [args] -> its answer and e
   local plan="$1"; shift
   proof_facts_at "$plan" || return
   _proof_reader_load || return 1
+  # Read from the run's lines, so no fold is loaded.
+  [ "$1" != reader_ask_rounds ] || { "$@"; return; }
   _proof_fold_now || return 2
   case "$1" in
     reader_q_step) reader_v_step "$2"; printf '%s\n' "$READER_STEP"; return 0 ;;
@@ -2500,10 +2509,11 @@ proof_debts() {
 # proof_debt_record <plan> [<tree>] -> `<docs-root>/record/<slug>/run.log`, lib/worktree.sh `_wt_proofs_path`'s rule;
 # rc 1 when no path can be named.
 proof_debt_record() {
-  local plan="${1:-}" tree="${2:-}" slug
+  local plan="${1:-}" tree="${2:-}" slug at=./
   [ -f "$plan" ] || return 1
   slug="$(proof_plan_slug "$plan")" || return 1
-  [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
+  case "$plan" in */*) at="${plan%/*}/" ;; esac
+  [ -n "$tree" ] || tree="$(git -C "$at" rev-parse --show-toplevel 2>/dev/null)"
   [ -n "$tree" ] || return 1
   _proof_roots_load
   declare -F docs_root >/dev/null 2>&1 && _proof_reader_load || return 1

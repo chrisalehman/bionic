@@ -528,7 +528,8 @@ esac
 if ! role_is_readonly "$DP_SUBAGENT" && [ -z "$DP_PROTOTYPE" ] && [ -n "$PLAN" ]; then
   # The run's held place, through lib/fill.sh, so the tick and this wall agree. An approval this hook cannot read
   # is no approval.
-  bionic_need fill.sh fill_plan_approved
+  # Loaded once, for this arm and the hold below; a step the facts do not give is read alone.
+  ! bionic_need fill.sh fill_plan_approved || { fill_facts_load "$PLAN" && [ -n "$_FILL_CURRENT_VALUE" ]; } 2>/dev/null || fill_current_forget
   DP_APPROVED=""; DP_CURRENT=""
   if ! declare -F fill_plan_approved >/dev/null 2>&1; then
     DP_APPROVED=unreadable

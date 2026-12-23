@@ -114,10 +114,12 @@ _owed_last() {
     line_kv("key") == key { s = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent") } END { if (s != "") print s }'
 }
 
+# _OWED_OPENED: the store and key of the ask OWED_PROMPT and OWED_ANSWERS hold; any act on an ask empties it.
+_OWED_OPENED=""
 # _owed_act <store> <ISO-UTC or -> <key> <round> <field>... -> one ask event appended; rc 1, nothing written, else.
 _owed_act() {
   local f="$1" at="$2" key="$3" r="$4"
-  shift 4
+  shift 4; _OWED_OPENED=""
   _owed_dir_ok "$f" || return 1
   bionic_need log.sh log_append || return 1
   [ "$at" != - ] || at="$(owed_now)"
@@ -153,7 +155,7 @@ owed_reply_line() {
 # --proposes: the prompt offers yes for the first answer; never for the release, a standing approval or a waiver.
 owed_open() {
   local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=-
-  OWED_ANSWERS=""; OWED_PROMPT=""
+  OWED_ANSWERS=""; OWED_PROMPT=""; _OWED_OPENED=""
   if [ "${1:-}" = --answers ]; then given=1; ans="${2:-}"; shift 2 || return 1; fi
   if [ "${1:-}" = --proposes ]; then yes=yes; shift; fi
   key="${1:-}"
@@ -184,25 +186,31 @@ owed_open() {
   IFS=$'\037' read -r st pa pp ps na nr <<< "$out"
   case "$st" in
     open*)
-      if [ -z "${4:-}" ] || [ "$ps" = "$4" ]; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; return 0; fi
+      if [ -z "${4:-}" ] || [ "$ps" = "$4" ]; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; _OWED_OPENED="$f $key"; return 0; fi
       sup="$(_owed_round "$st")"; r=$((sup + 1)); at="$(owed_now)" ;;
     *) r=$(( ${st:+$(_owed_round "$st")} + 1 )) ;;
   esac
   [ -z "$given" ] || { [ -n "$na" ] || return 1; OWED_ANSWERS="$na"; [ -z "$nr" ] || reply="${reply:+$reply }$nr"; }
   OWED_PROMPT="$reply"
   set -- "$f" "$at" "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"} ${given:+"answers=$OWED_ANSWERS"}
-  [ -n "$sup" ] || { _owed_act "$@"; return; }
+  [ -n "$sup" ] || { _owed_act "$@" && _OWED_OPENED="$f $key"; return; }
   bionic_need log.sh log_append && out="$(_log_put() { printf '%s\n' "$2" >&3; }
     { _owed_act "$1" "$2" "$3" "$sup" "reply=drawn again" && _owed_act "$@"; } 3>&1)" && _log_put "$f" "$out"
 }
 
-# owed_said <key> -> the open round's question and reply, or the work a waiver waits on; rc 1 if none.
+# owed_said <key> -> the open round's question and reply, or the work a waiver waits on; rc 1 if none. The ask
+# `owed_open` just left is said unread, spelt as the log keeps it.
 owed_said() {
   local key l row q a r
+  _owed_key_ok "${1:-}" || return 1
   key="$(owed_key "${1:-}")"
-  l="$(owed_lines "${2:-}" "${3:-}")" || return 1
-  row="$(printf '%s\n' "$l" | awk -F'|' -v key="$key" "$_READER_AWK$_OWED_OPEN_AWK"'
-    { ask_open(key) } END { if (OPEN == "") exit 1; $0 = OPEN; printf "%s\037%s\n", line_kv("prompt"), line_kv("answers") }')" || return 1
+  if [ -n "$_OWED_OPENED" ] && _owed_store_for "${2:-}" "${3:-}" && [ "$_OWED_OPENED" = "$_OWED_F $key" ]; then
+    row="${OWED_PROMPT//[${_LOG_CTL:- }]/ }"$'\037'"$OWED_ANSWERS"
+  else
+    l="$(owed_lines "${2:-}" "${3:-}")" || return 1
+    row="$(printf '%s\n' "$l" | awk -F'|' -v key="$key" "$_READER_AWK$_OWED_OPEN_AWK"'
+      { ask_open(key) } END { if (OPEN == "") exit 1; $0 = OPEN; printf "%s\037%s\n", line_kv("prompt"), line_kv("answers") }')" || return 1
+  fi
   IFS=$'\037' read -r q a <<< "$row"
   if r="$(owed_reply_line "$a")"; then
     case "$q" in *"$r") ;; *) q="${q:+$q }$r" ;; esac
@@ -497,8 +505,9 @@ owed_answer_of() {
 # a delivery on the close-out, a held merge on its waivers' events, a waiver on its review's re-run or on
 # `owed_review_act`, a finding answered carry on its event; anything else on the user, unless `_owed_settled` answers.
 ask_waits_on() {
-  local key ans word ev plan="${2:-}"
-  key="$(owed_key "${1:-}")"
+  local key="${1:-}" ans word ev plan="${2:-}"
+  # Asked of every key a run has raised, so no process is started for one `owed_key` leaves alone.
+  case "$key" in approve:D[0-9]*) key="$(owed_key "$key")" ;; esac
   case "$key" in
     carry:*) printf 'event release approval\n'; return 0 ;;
     delivered:*) printf 'event close-out\n'; return 0 ;;
