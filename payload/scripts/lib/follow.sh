@@ -134,9 +134,10 @@ follow_timed_said() {
 
 # follow_hold <plan> -> 0 while no agent and no task may start, 1 when starts are free: the one answer the ready list, the
 # dispatch wall, the tick and the reports read. FOLLOW_HOLD is `running` from a whole or timed run's start to its result,
-# or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version once no
-# build task is open), FOLLOW_OPEN the agents it waits for. It asks the rosters and one list of git's, never the queue
-# or the load: a turn's end reads it. Kept for a process whose caller loaded the run's facts (lib/fill.sh).
+# or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version once no build task
+# is open), FOLLOW_OPEN the agents at work it waits for, FOLLOW_ENDED those ended whose work is not registered. It asks
+# the rosters and one list of git's, never the queue or the load: a turn's end reads it. Kept for a process whose caller
+# loaded the run's facts (lib/fill.sh).
 follow_hold() {
   bionic_need fill.sh fill_facts_load && bionic_need run.sh plan_regression_at || return 1
   [ -z "${1:-}" ] || [ "$1" != "$_FILL_HOLD_PLAN" ] || return "$_FILL_HOLD"
@@ -151,7 +152,7 @@ follow_hold() {
 }
 _follow_hold_read() {
   local root n
-  FOLLOW_HOLD="" FOLLOW_STOOD="" FOLLOW_OPEN="" FOLLOW_BATCH="$(plan_regression_at "$1")"
+  FOLLOW_HOLD="" FOLLOW_STOOD="" FOLLOW_OPEN="" FOLLOW_ENDED="" FOLLOW_BATCH="$(plan_regression_at "$1")"
   case "$FOLLOW_BATCH" in ''|no) return 1 ;; esac
   if _follow_run_lives "$1"; then FOLLOW_HOLD=running; return 0; fi
   # Before the build no run starts, so none is due.
@@ -181,18 +182,20 @@ _follow_stood() {
   done < <(git -C "$2" rev-list --first-parent "refs/heads/$(plan_working_branch "$1")" ${b:+"^$b"} 2>/dev/null)
   [ -n "$b" ] && FOLLOW_STOOD=$n
 }
-# _follow_open <plan> -> FOLLOW_OPEN, each agent any session's roster holds open, whatever its role, with a task or
-# none; a roster that cannot be read counts as one.
+# _follow_open <plan> -> FOLLOW_OPEN and FOLLOW_ENDED, each agent any session's roster holds open, whatever its role, with
+# a task or none; a roster that cannot be read counts as one at work.
 _follow_open() {
-  local d f o=""
-  FOLLOW_OPEN="the rosters (cannot be read)"
+  local d f e o="" w=""
+  FOLLOW_OPEN="the rosters (cannot be read)" FOLLOW_ENDED=""
   bionic_need roster.sh roster_open_names && bionic_need fill.sh fill_roster_holds || return 0
   d="$(fill_state_dir "$1")"
   for f in "$d"/roster-*.state; do
     { [ ! -e "$f" ] && [ ! -L "$f" ]; } || { [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; } || o="$o, ${f##*/} (cannot be read)"
   done
-  while IFS=$'\t' read -r _ f _; do [ -z "$f" ] || o="$o, $f"; done < <(fill_roster_holds "$d" 2>/dev/null)
-  FOLLOW_OPEN="${o#, }"
+  while IFS=$'\t' read -r _ f _ e; do
+    [ -z "$f" ] || if [ -n "$e" ]; then w="$w, $f"; else o="$o, $f"; fi
+  done < <(fill_roster_holds "$d" 2>/dev/null)
+  FOLLOW_OPEN="${o#, }" FOLLOW_ENDED="${w#, }"
 }
 # follow_hold_said <plan> -> the hold follow_hold read, in words.
 follow_hold_said() {
@@ -200,7 +203,10 @@ follow_hold_said() {
   if [ "$FOLLOW_HOLD" = running ]; then printf 'a whole run has the machine: %s\n' "$(_follow_running "$1")"; return 0; fi
   [ "$FOLLOW_STOOD" != 1 ] || { s=""; v=stands; }
   printf 'a whole run is due: %s merge%s %s unproven; ' "$FOLLOW_STOOD" "$s" "$v"
-  if [ -n "$FOLLOW_OPEN" ]; then printf 'it starts once these agents have ended: %s\n' "$FOLLOW_OPEN"
+  if [ -n "$FOLLOW_ENDED" ]; then
+    printf 'it starts once %sthe work of these, which have ended, is registered (a reading by proof-add, a tree by its landing) or their rows are closed: %s\n' \
+      "${FOLLOW_OPEN:+these agents have ended: $FOLLOW_OPEN; and }" "$FOLLOW_ENDED"
+  elif [ -n "$FOLLOW_OPEN" ]; then printf 'it starts once these agents have ended: %s\n' "$FOLLOW_OPEN"
   else printf 'no agent is open, and it starts once the machine is quiet\n'; fi
 }
 
@@ -239,7 +245,7 @@ _follow_clear() {
       && [ -z "$(fill_ready_tagged "$1" 2>/dev/null | grep '[wr]$')" ] || return 1
     _follow_open "$1"
   fi
-  [ -z "$FOLLOW_OPEN" ] || return 1
+  [ -z "$FOLLOW_OPEN$FOLLOW_ENDED" ] || return 1
   gate_idle && return 0
   FOLLOW_WAITS="$3"; w="$(_follow_words "$2")"
   l="$(tail -n 1 "$w" 2>/dev/null)"

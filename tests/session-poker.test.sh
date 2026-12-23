@@ -152,6 +152,7 @@ R3C="$(make_repo s3-closed)"; new_roster "$R3C"; bound_ago "$R3C"; delivered_pla
 DEL_C="$R3C/delivered.md"; echo "done" > "$DEL_C"
 add_row "$R3C" name=finished deliverable="$DEL_C" duration="1 minute" \
   launched_at="$(iso_ago 600)"
+turn_end_write "$(roster_of "$R3C")" "$(iso_ago 30)" "$SID" finished a000 MET
 poke "$R3C" tick
 expect_eq "a roster with every row MET ticks quietly (exit 0)" "0" "$RC"
 expect_contains "…decides DISARM even though the roster is non-empty" "decision=DISARM" "$OUT"
@@ -164,6 +165,7 @@ add_row "$R3M" name=already-landed deliverable="$DEL_M" duration="1 minute" \
   launched_at="$(iso_ago 600)"
 add_row "$R3M" name=overdue-agent-2 deliverable="$R3M/absent-2.md" \
   duration="1 minute" launched_at="$(iso_ago 120)"
+turn_end_write "$(roster_of "$R3M")" "$(iso_ago 30)" "$SID" already-landed a000 MET
 poke "$R3M" tick
 expect_eq "a mixed roster still resolves to NOTIFY (exit 0)" "0" "$RC"
 expect_contains "…names the overdue row" "rows=overdue-agent-2" "$OUT"

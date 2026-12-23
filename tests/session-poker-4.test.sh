@@ -233,7 +233,7 @@ for lv_q in evidence adversarial structure; do
 done
 new_roster "$LV"
 add_row "$LV" name=w-T11 deliverable="$LV_D/live-adversarial.md" duration="1 minute" launched_at="$(iso_ago 600)"
-add_row "$LV" name=w-T12 deliverable="$LV_D/T12-done.md" duration="1 minute" launched_at="$(iso_ago 600)"
+add_row "$LV" name=w-T12 agent_id=a12 deliverable="$LV_D/T12-done.md" duration="1 minute" launched_at="$(iso_ago 600)"
 lv_state() { row_states "$LV_P" "$@"; }
 lv_pub() { cat "$(run_log "$LV_P")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=published|row=$1|.*|kind=record|"; }
 poke "$LV" tick
