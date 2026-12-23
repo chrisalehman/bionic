@@ -576,11 +576,11 @@ owed_findings_settled() {
   _proof_derive owed_findings_settled "$k" _owed_findings_settled_made "$@"
 }
 _owed_findings_settled_made() {
-  local born cells refs=""
-  _proof_findings_load "$1" "${2:-}" \
-    && born="$(units_born_findings "$1")" || return 2
-  cells="$(_proof_ask "$1" reader_cells "$1")" || [ $? = 1 ] || return 2
+  local born cells="" refs=""
+  _proof_findings_load "$1" "${2:-}" && born="$(units_born_findings "$1")" && proof_facts_at "$1" && _proof_fold_now || return 2
+  case "$READER_FOLD" in *waiver*) cells="$(_proof_ask "$1" reader_cells "$1")" || [ $? = 1 ] || return 2 ;; esac
   case "$cells" in *$'\037waiver\037'*) refs="$(proof_refutes "$1")" || return 2 ;; esac
+  [ -n "$born$_PROOF_FINDINGS$refs" ] || return 0
   printf '%s\n\034\n%s\n\034\n%s\n\034\n%s\n' "$born" "$_PROOF_FINDINGS" "$cells" "$refs" | awk "$(proof_bind_awk)"'
     $0 == "\034" { part++; next }
     !part { split($0, b, "\t"); if (b[3] != "" && b[2] != "dropped") print b[3] "\t" b[1] "\ttask-add " b[1]; next }
