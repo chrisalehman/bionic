@@ -222,13 +222,54 @@ return "$_adv"
 # Stop judges once each landed row (its agent_id left background_tasks[]) declaring a deliverable, marks it
 # landing-swept/v1, and refuses it once when UNMET and not acked. A teammate never leaves background_tasks[]:
 # SubagentStop judges it at each stop, and writes turn-end/v1 for a stop it lets end.
+# The row of an agent ended, met and registered is closed here by an ack: at its own end, or at the session's next turn
+# end when its work was registered later.
 # [WALL: tests/landing-gate.test.sh]
+
+# _lg_registered <name> <its roster row> -> 0 once its work is registered: a writer's by its landing's mark, a reviewer's by
+# a reading of each question dealt it, taken since its record was last written; another role's record is its work.
+_lg_registered() {
+  local role qs q d ds plan lines l e at hit
+  line_field_v role "$2" subagent_type || :
+  if ! role_is_readonly "$role"; then
+    case "$2" in *"|landed="*) roster_landed "$ROSTER_FILE" "$1" >/dev/null; return ;; *) return 1 ;; esac
+  fi
+  line_field_v qs "$2" questions && [ -n "$qs" ] || return 0
+  line_field_v plan "$2" plan || :; line_field_v ds "$2" deliverable || :
+  case "$plan" in ''|none) plan="${BIONIC_RUN_PLAN:-}" ;; /*) ;; *) plan="$BIONIC_ROOT/$plan" ;; esac
+  [ -n "$plan" ] && bionic_need proof.sh proof_lines && lines="$(proof_lines "$plan" 2>/dev/null)" || return 1
+  for q in ${qs//,/ }; do
+    hit=""
+    while IFS= read -r l; do
+      case "$l" in "proved: kind=review "*" question=$q "*) ;; *) continue ;; esac
+      e="${l#* evidence=}"; e="$(docs_path "$BIONIC_ROOT" "${e%% *}")"; at="${l#* at=}"
+      for d in ${ds//,/ }; do
+        d="$(docs_path "$BIONIC_ROOT" "$d")"
+        [ "$d" -ef "$e" ] && [ "$(iso_epoch "${at%% *}")" -ge "$(file_mtime "$d")" ] 2>/dev/null && hit=1
+      done
+    done <<< "$lines"
+    [ -n "$hit" ] || return 1
+  done
+}
+
+# _lg_verdict <name> -> LINE, the sweeper's verdict line on it, and VERDICT_RC; 1 when it gave no answer. From the repo,
+# with the session key; a failed cd exits 9, out of the verb's exit-1 band.
+_lg_verdict() {
+  LINE="$( cd "$BIONIC_ROOT" 2>/dev/null || exit 9
+           BIONIC_ENDED_ID="${STOP_AGENT_ID:+$AID}" CLAUDE_CODE_SESSION_ID="$BIONIC_SID" \
+             bash "$SWEEPER" verdict "$1" 2>/dev/null )"
+  VERDICT_RC=$?
+  # Any code but 0 or 1 is no answer, and marks nothing.
+  case "$VERDICT_RC" in 0|1) : ;; *) return 1 ;; esac
+  LINE=$(printf '%s\n' "$LINE" | grep -F 'landing-verdict/v1|' | head -1)
+  [ -n "$LINE" ]
+}
 
 stop_landing_gate() {  # <event> -> 0 nothing · 1 advisory · 2 block
   local _ev="${1:-}" _adv=0
   local EVENT MODE STOP_AGENT_ID STOP_AGENT_NAME LIVE_IDS ROSTER_FILE SWEEPER
   local CANDIDATES LINE REFUSALS REFUSE_KIND NOW AID NAME KIND CFILES
-  local VERDICT VERDICT_RC STATE TE_NAME TE_STATE="" LG_REENTRY=""
+  local LG_CLOSE="" VERDICT_RC STATE TE_NAME TE_STATE="" LG_REENTRY=""
   local LG_WT LG_MAIN_BRANCH LG_BASE LG_WHY LG_WORKING_BRANCH
   local LG_ROW_RC LG_ROW_ID LG_ROW_BASE LG_FALLBACK_WHY LG_BASE_SRC LG_RUN_PLAN
   local _LG_ROW_ID _LG_ROW_BASE
@@ -277,9 +318,16 @@ SWEEPER="${_STOP_HOOK_DIR_ABS}/session-sweeper.sh"
 [ -f "$SWEEPER" ] || return "$_adv"
 
 # One pass over the roster, folded as `latest_rows` folds it. It prints <agent_id> TAB <name> TAB <kind> [TAB <files>],
-# kind `verdict` (a first answer), `recheck` (a supersession), `end` (judged only) or `none`.
-CANDIDATES=$(awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEMA}|" -v sid="$BIONIC_SID" \
-                 -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" '
+# kind `verdict` (a first answer), `recheck` (a supersession), `end` (judged only) or `none`; then, its row in place of
+# <files>, `close` for an open row whose agent ended met (lib/fill.sh `fill_ended`), `closing` for one just judged.
+CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEMA}|" -v sid="$BIONIC_SID" \
+                 -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" "$_ROSTER_OPEN_AWK$_FILL_ENDED_AWK"'
+  function close_line(nm, k) {
+    if ((nm in ACK) && _roster_discharged(born[nm], ACK[nm])) return
+    printf "%s\t%s\t%s\t%s\n", ((nm in agent) ? agent[nm] : "-"), nm, k, row[nm]
+  }
+  BEGIN { _roster_acks(ENVIRON["LG_ACKS"], ACK) }
+  { fill_ended($0) }
   index($0, spfx) == 1 {
     nf = split($0, f, "|"); a = ""; mn = ""; ms = ""
     for (i = 1; i <= nf; i++) {
@@ -310,7 +358,8 @@ CANDIDATES=$(awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEM
     if (!(name in seen)) { seen[name] = 1; order[++n] = name }
     if (aid != "") agent[name] = aid
     if (tid != "") tm[name] = tid
-    dl[name] = deliv
+    dl[name] = deliv; row[name] = $0; gsub(/\t/, " ", row[name])
+    if (_roster_occupied_at($0) "" > born[name] "") born[name] = _roster_occupied_at($0)
     gsub(/\t/, " ", fls)
     fl[name] = fls
   }
@@ -332,11 +381,13 @@ CANDIDATES=$(awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEM
       k = (reentry || (a in swept) || (pid in swept)) ? "end" : "verdict"
       if (dl[nm] == "") k = "none"
       printf "%s\t%s\t%s\t%s\n", a, nm, k, fl[nm]
+      close_line(nm, "closing")
       exit
     }
 
     for (i = 1; i <= n; i++) {
       nm = order[i]
+      if (ENDED[nm] ~ /^(MET|NONE)$/) close_line(nm, "close")
       # Teammates are the SubagentStop arm; the sweep only supersedes a latest UNMET whose deliverable is now found.
       if (tm[nm] != "") {
         if (!(nm in mstate)) continue       # unanswered: not this arm to answer
@@ -354,6 +405,7 @@ CANDIDATES=$(awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEM
       if (dl[nm] == "") continue            # declares nothing; MET vacuously either way
       if (agent[nm] in swept) continue      # already answered for, once and for all
       printf "%s\t%s\t%s\t%s\n", agent[nm], nm, "verdict", fl[nm]
+      close_line(nm, "closing")
     }
   }
 ' "$ROSTER_FILE" 2>/dev/null)
@@ -369,27 +421,22 @@ REFUSALS=""
 # The first kind found names the one line; every row's paragraph rides the detail.
 REFUSE_KIND=""
 
-NOW=$(iso_now)
+NOW=""
 
 while IFS=$'\t' read -r AID NAME KIND CFILES; do
   [ -n "$AID" ] && [ -n "$NAME" ] || continue
+  case "$KIND" in clos*)
+    [ "$KIND" = close ] || case "$TE_NAME|$TE_STATE" in "$NAME|MET"|"$NAME|NONE") ;; *) continue ;; esac
+    ! _lg_registered "$NAME" "$CFILES" || LG_CLOSE="$LG_CLOSE$NAME"$'\n'
+    continue ;;
+  esac
+  [ -n "$NOW" ] || NOW=$(iso_now)
   # Still in flight: no verdict and no marker, its one answer still owed.
   case "$LIVE_IDS" in *"|$AID|"*) continue ;; esac
-  TE_NAME="$NAME"
+  TE_NAME="$NAME" TE_STATE=""
   [ "$KIND" = none ] && { TE_STATE=NONE; continue; }
 
-  # From the repo, with the session key; a failed cd exits 9, out of the verb's exit-1 band.
-  VERDICT=$( cd "$BIONIC_ROOT" 2>/dev/null || exit 9
-             BIONIC_ENDED_ID="${STOP_AGENT_ID:+$AID}" CLAUDE_CODE_SESSION_ID="$BIONIC_SID" \
-               bash "$SWEEPER" verdict "$NAME" 2>/dev/null )
-  VERDICT_RC=$?
-
-  # Any code but 0 or 1 is no answer, and marks nothing.
-  case "$VERDICT_RC" in 0|1) : ;; *) continue ;; esac
-
-  LINE=$(printf '%s\n' "$VERDICT" | grep -F 'landing-verdict/v1|' | head -1)
-  [ -n "$LINE" ] || continue
-
+  _lg_verdict "$NAME" || continue
   STATE=$(_field state)
   TE_STATE="$STATE"
   [ "$KIND" = end ] && continue
@@ -510,6 +557,14 @@ EOF
 if [ -z "$REFUSALS" ] && [ "$MODE" = landing ] && [ -n "$TE_STATE" ]; then
   turn_end_write "$ROSTER_FILE" "$NOW" "$BIONIC_SID" "$TE_NAME" "$STOP_AGENT_ID" "$TE_STATE"
 fi
+# Judged again as it closes, since a message sent it and not answered is work begun. A refused stop ends nothing.
+[ -z "$REFUSALS" ] || [ "$MODE" = sweep ] || LG_CLOSE=""
+while IFS= read -r NAME; do
+  [ -n "$NAME" ] && _lg_verdict "$NAME" || continue
+  case "$(_field state)" in MET|WAIVED) ;; *) continue ;; esac
+  ( cd "$BIONIC_ROOT" 2>/dev/null \
+    && CLAUDE_CODE_SESSION_ID="$BIONIC_SID" bash "$SWEEPER" ack "$NAME" --by patrol --reason landed ) >/dev/null 2>&1 || :
+done <<< "$LG_CLOSE"
 [ -n "$REFUSALS" ] || return "$_adv"
 # On SubagentStop the refusal goes to the writer, on that event's one channel; on Stop it is the orchestrator's duty.
 local LG_CHANNEL=exit2

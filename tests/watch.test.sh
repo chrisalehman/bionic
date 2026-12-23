@@ -454,6 +454,12 @@ expect_regex "END-3 its second end: the watcher wakes again, under a new key" \
   "^$WP_WAKE[|]bionic watch: UNMET w1 - [^|]*[|]UNMET:w1@[0-9]+-[0-9]+[|]yes\$" \
   "$WH_RC|$WH_ERR|$(wh_field "$RE" owed)|$([ "$(wh_field "$RE" owed)" != "$EN_KEY" ] && echo yes)"
 wh_kill
+echo > "$RE/w2.md"; EN_GONE=(deliverable="$RE/w2.md" launched_at="$(iso_ago 60)")
+add_row "$RE" name=w2 agent_id=aw2 "${EN_GONE[@]}"; add_row "$RE" name=w3 agent_id=aw3 "${EN_GONE[@]}" "$(said "$RE" w3)"
+plant_answer "$WP_TR" fresh "w1:running"; poke "$RE" tick
+( cd "$RE" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop-orders.sh" stopped w2 ) >/dev/null 2>&1
+expect_eq "END-4 gone with no turn end: the tick closes the one that reported, names the other's close" "3|2" \
+  "$(/usr/bin/grep -cE '^poker: GONE w2 .* stopped w2$| 3 open row' <<< "$OUT")|$(/usr/bin/grep -c '|event=ack|' "$RE/.bionic/tmp/sweeper-$SID.state")"
 
 section "§WHOLE-WORDS: a wake over the ceiling is cut between items, counted, never inside a word"
 wl() { printf "$1" > "$TMPROOT/wl"; bash -c '. "$1/patrol.sh" && watch_wake_line "$2"' _ "$WP_LIB" "$TMPROOT/wl"; }
