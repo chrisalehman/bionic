@@ -1423,26 +1423,12 @@ PF_PAIRS_LIST
       exit 1
     fi
     plan_verb_open finding-move
-    FM_REC="${FM_ID%#*}"; FM_N="${FM_ID##*#}"
-    FM_READS="$(review_readings "$PV_PLAN")" \
-      || poker_fold_unread "finding-move with the same arguments"
-    if ! printf '%s\n' "$FM_READS" | awk -F'\t' -v ev="$FM_REC" '$1 == ev { hit = 1 } END { exit !hit }'; then
-      die "REFUSED — $(clean "$FM_REC") is no review the run registered (no review proof names it as its evidence), and only a registered finding is moved; the plan is unchanged."
-      exit 1
-    fi
-    FM_DOCS="$(docs_root "$PV_REPO")"
-    FM_F="$(proof_findings "$FM_DOCS/$FM_REC" 2>/dev/null | awk -F'\t' -v n="$FM_N" '$1 == n { print; exit }')"
-    if [ -z "$FM_F" ]; then
-      die "REFUSED — the review $(clean "$FM_REC") holds no finding $FM_N (read as $(clean "$FM_DOCS/$FM_REC")); the plan is unchanged."
-      exit 1
-    fi
-    IFS='	' read -r _ FM_S FM_R _ FM_PLACE _ FM_TITLE _ <<FM_FINDING
-$FM_F
-FM_FINDING
-    FM_RATED="$(proof_finding_rating "$PV_PLAN" "$FM_ID" "$FM_S" "$FM_R")" \
-      || poker_fold_unread "finding-move with the same arguments"
-    set -- $FM_RATED
-    FM_S="$1"; FM_R="$2"
+    finding_read "$PV_PLAN" "$PV_REPO" "$FM_ID"
+    case $? in
+      0) FM_S="$FR_S"; FM_R="$FR_R"; FM_PLACE="$FR_O"; FM_TITLE="$FR_T"; FM_RATED="$FR_S $FR_R $FR_P" ;;
+      2) poker_fold_unread "finding-move with the same arguments" ;;
+      *) die "REFUSED — $FR_WHY; the plan is unchanged."; exit 1 ;;
+    esac
     if [ "$FM_TO" = defer ] && [ "$FM_S" = S1 ]; then
       die "REFUSED — $(clean "$FM_ID") is rated S1 $FM_R, and an S1 is never deferred, whoever asks; the plan is unchanged."
       exit 1
@@ -1564,10 +1550,11 @@ FM_FINDING
   END { for (i = 1; i <= n; i++) print ord[i] "\t" v[ord[i]] }')"
     while IFS='	' read -r DSP_EV DSP_Q DSP_H; do
       [ -n "$DSP_EV" ] || continue
-      if ! DSP_GOT="$(proof_findings "$DSP_DOCS/$DSP_EV" 2>&1)"; then
-        say "review $(clean "$DSP_EV") ($DSP_Q) cannot be read: $(clean "$DSP_GOT")"
+      if ! proof_registered "$PV_PLAN" "$DSP_DOCS" "$DSP_EV"; then
+        say "review $(clean "$DSP_EV") ($DSP_Q) cannot be read: $(clean "$_PROOF_GOT")"
         continue
       fi
+      DSP_GOT="$_PROOF_GOT"
       while IFS='	' read -r DSP_N DSP_S DSP_R DSP_W _ _ DSP_T DSP_SAID; do
         [ -n "$DSP_N" ] || continue
         DSP_FID="$DSP_EV#$DSP_N"

@@ -674,6 +674,16 @@ expect_eq "AK-10i3 …failing with a new finding: the same" "$FX_R||0" \
 poke "$RFX" task-add --findings "$FP_REC/st.md"
 expect_eq "AK-10i4 …task-add makes no fix task of it and names proof-add" "0|2|1" \
   "$RC|$(/usr/bin/grep -c 'born already, as T[23]' <<< "$OUT")|$(/usr/bin/grep -c 'not registered.*proof-add review' <<< "$OUT")"
+# fails-when: a command takes the reading no proof registered: it refuses a registered finding or moves the other, or the
+# reader's brief or the release page loses the findings that stand.
+fx_move() { poke "$RFX" finding-move "$FP_REC/st.md#$1" defer --why later; printf '%s|%s|%s;' "$RC" \
+  "$(/usr/bin/grep -c "#$1|to=defer|" "$(run_log "$FX_P")")" "$(/usr/bin/grep -c 'no finding 3 .*not registered.*proof-add review' <<< "$OUT")"; }
+fx_moves() { fx_move 1; fx_move 3; }
+expect_eq "AK-10o …finding-move moves a registered finding and refuses the new one as not registered" "0|1|0;1|0|1;" "$(fx_keep fx_moves)"
+fx_brief() { POKE_BOUND=180 poke "$RFX" brief T4 r-T4-r2; sed -n 's/^\(finding .*\): S2.*/\1/p; s/^\(fix .*\), landed.*/\1/p' "$FX_D/briefs/r-T4-r2.md" | sed "s#$FP_REC/##" | paste -sd, -; }
+expect_eq "AK-10p …the reader's brief lists what stands and each fix" "finding st.md#1,fix T2: st.md#1,finding st.md#2,fix T3: st.md#2" "$(fx_keep fx_brief)"
+POKE_BOUND=180 poke "$RFX" release-approval --preview
+expect_eq "AK-10q …the release page shows both, fixed" "2" "$(/usr/bin/grep -c 'finding-fixed: .*fixed by T[23]' <<< "$OUT")"
 expect_eq "AK-10i5 …passing: the same, to the judge and the criterion too" "$FX_R||0|$FX_J|$FX_R" \
   "$(fx_text "reviewed: $FX_H..$FX_H" 'question: structure' 'result: pass' 'findings: 0')|$(fx_judge)|$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)"
 echo "reviewed: $FX_B..$FX_H
