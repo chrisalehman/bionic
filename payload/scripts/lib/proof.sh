@@ -618,7 +618,7 @@ _proof_findings_awk() {
       if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : k == "restates" ? "<record>#<n>" : k == "refutes" ? "<criterion>" : "<what goes wrong for the person>")); next }
       if (k == "shown") sh[f[2]] = 1
       else if (k == "restates") rs[f[2]] = f[3]
-      else if (k == "refutes") rf[f[2]] = f[3]
+      else if (k == "refutes") rf[f[2]] = rf[f[2]] " " rest($0, 2)
       else if (f[2] in said) { bad("gives finding " f[2] " two sentence: lines; write one"); next }
       else said[f[2]] = rest($0, 2)
       named[f[2]] = k; next
@@ -636,7 +636,7 @@ _proof_findings_awk() {
         else if (p == "fix" && !(W[id] != "-" && (id in sh))) bad("sends finding " id " (" S[id] " " R[id] ") to fix, but shows it nowhere; write its <path>:<line> and shown: " id " <command>")
       }
       if (err != "") print (each ? rec "\t" : "") "!" err
-      else if (ref) for (id in rf) print rec "\t" id "\t" rf[id]
+      else if (ref) { for (id in rf) { k = split(rf[id], c, /[ ,\t]+/); for (i = 1; i <= k; i++) if (c[i] != "") print rec "\t" id "\t" c[i] } }
       else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s%s\n", (each ? rec "\t" : ""), id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id], (each ? "\t" ((id in rs) ? rs[id] : "-") : "") }
       clr()
     }
@@ -686,7 +686,7 @@ proof_finding_stated() {
   [ -z "$l" ] || printf '%s\n' "$l" | LC_ALL=C sed -e 's/\\\(.\)/\1/g'
   [ -n "$d" ]
 }
-# proof_refutes <plan> [<finding>] -> `<finding> <criterion>` per standing finding a `refutes:` line names, with <finding> its criterion; 2 unread
+# proof_refutes <plan> [<finding>] -> `<finding> <criterion>` per criterion a standing finding's `refutes:` lines name, with <finding> its criteria; 2 unread
 proof_refutes() {
   local st d f
   _proof_reviews_load "$1" && st="$(proof_findings_standing "$1")" || return 2
@@ -1860,19 +1860,18 @@ proof_restates_unnamed() {
 # at and its start, last line winning, the newest of its scopes: given as PROOF_AT, a pass written after that one and not
 # registered is not read.
 _proof_heads() {
-  local k rec a b c n o s=$'\n' nl=$'\n' tab=$'\t'
+  local k rec a b c n nl=$'\n' tab=$'\t'
   _PROOF_RECS=(); _PROOF_AT=""
   while IFS='	' read -r k rec a b _ n _ c; do
     case "$k" in R|P) ;; *) continue ;; esac
     case "$nl$_PROOF_AT" in *"$nl$1/$rec$tab"*) ;; *) _PROOF_RECS+=("$1/$rec") ;; esac
     if [ "$k" = R ]; then
-      o=0; case "$s" in *"$nl$rec$tab"*) o="${s#*"$nl$rec$tab"}"; o="${o%%"$nl"*}" ;; esac
-      if [ "$n" -gt "$o" ]; then s="$nl$rec$tab$n$s"; _PROOF_AT="$_PROOF_AT$1/$rec$tab$b$tab$c$nl"; else _PROOF_AT="$1/$rec$tab$b$tab$c$nl$_PROOF_AT"; fi
+      if [ "$n" = 1 ]; then _PROOF_AT="$_PROOF_AT$1/$rec$tab$b$tab$c$nl"; else _PROOF_AT="$1/$rec$tab$b$tab$c$nl$_PROOF_AT"; fi
     else _PROOF_AT="$1/$rec$tab$a$nl$_PROOF_AT"; fi
   done <<< "$_PROOF_REVIEWS"
 }
 # _proof_reviews_load <plan> -> 0 with _PROOF_REVIEWS, per review proof the state keeps, `R<TAB><evidence><TAB><result>
-# <TAB><head><TAB><1 bound, else 0><TAB><its place in the log><TAB><question><TAB><from>`, each pass it
+# <TAB><head><TAB><1 bound, else 0><TAB><1 the newest proof of its record, else 0><TAB><question><TAB><from>`, each pass it
 # replaced `P<TAB><evidence><TAB><head><TAB><question>`, and once per finding moved whole `M<TAB><evidence>#<n><TAB><to><TAB><row>`; 2 unread.
 _proof_reviews_load() {
   [ -f "${1:-}" ] || { _PROOF_REVIEWS=""; return 0; }
@@ -1880,10 +1879,12 @@ _proof_reviews_load() {
   _proof_state_at "$1" || return 2
   [ "$_PROOF_REVIEWS_AT" = "$_PROOF_FACTS_KEY" ] && return
   _PROOF_REVIEWS="$(reader_filter "$1" proof,finding state '$1 == "proof" && $2 == "kind=review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" {
-    print "R\t" e "\t" line_kv("result") "\t" line_kv("head") "\t" (line_kv("bound") == 1) "\t" line_kv("n") "\t" line_kv("question") "\t" line_kv("from")
-    n = split(line_kv("was"), m, ","); for (i = 1; i <= n; i++) { j = index(m[i], ":"); print "P\t" substr(m[i], j + 1) "\t" substr(m[i], 1, j - 1) "\t" line_kv("question") }
+    if ((i = line_kv("n") + 0) > at[e]) { at[e] = i; top[e] = ln + 1 }
+    E[++ln] = e; L[ln] = "R\t" e "\t" line_kv("result") "\t" line_kv("head") "\t" (line_kv("bound") == 1); Q[ln] = line_kv("question") "\t" line_kv("from")
+    n = split(line_kv("was"), m, ","); for (i = 1; i <= n; i++) { j = index(m[i], ":"); L[++ln] = "P\t" substr(m[i], j + 1) "\t" substr(m[i], 1, j - 1) "\t" line_kv("question") }
     n = split(line_kv("moved"), m, ","); for (i = 1; i <= n; i++) { split(m[i], f, ":"); id = e "#" f[1]
-      if (!(id in s)) { s[id] = 1; print "M\t" id "\t" f[2] "\t" f[3] } } }')" || return 2
+      if (!(id in s)) { s[id] = 1; L[++ln] = "M\t" id "\t" f[2] "\t" f[3] } } }
+    END { for (i = 1; i <= ln; i++) print L[i] ((i in Q) ? "\t" (top[E[i]] == i) "\t" Q[i] : "") }')" || return 2
   _PROOF_REVIEWS_AT="$_PROOF_FACTS_KEY"
 }
 

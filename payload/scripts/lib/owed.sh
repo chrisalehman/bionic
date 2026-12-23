@@ -64,7 +64,8 @@ _owed_run() {  # <root> <plan> -> _OWED_F and _OWED_P; rc 1 when <plan> names no
 
 # finding_owed_key <record>#<n> -> `finding:` and the identity, each character a key may not hold written `:`.
 finding_owed_key() {
-  printf 'finding:%s' "$(printf '%s' "$1" | LC_ALL=C tr -c 'A-Za-z0-9._-' ':')"
+  local LC_ALL=C
+  printf 'finding:%s' "${1//[!A-Za-z0-9._-]/:}"
 }
 
 _owed_key_ok() {  # <key>
@@ -552,16 +553,41 @@ _owed_settled() {
       else ids="$(owed_waiting "$plan" 2>/dev/null | awk -F'\t' -v k="${key#approve:}" '$1 == k { print $2 }')"; fi ;;
     budget:*) ids="$(owed_budget_row "$key" "$plan" "${3:-}")" ;;
     finding:*)
-      bionic_need units.sh units_born_findings || return 1
-      while IFS=$'\t' read -r r _ f; do
-        [ -n "$f" ] && [ "$(finding_owed_key "$f")" = "$key" ] && { e="task-add $r"; break; }
-      done <<< "$(units_born_findings "$plan" 2>/dev/null)" ;;
+      # A deferral's ask stays, answered carry, until the release approval.
+      while IFS=$'\t' read -r f _ s; do
+        [ -n "$f" ] && [ "$s" != "moved to defer" ] && [ "$(finding_owed_key "$f")" = "$key" ] && { e="$s"; break; }
+      done <<< "$(owed_findings_settled "$plan" "${3:-}" 2>/dev/null)" ;;
   esac
   [ -z "$ids" ] || { bionic_need units.sh units_rows && e="$(units_rows "$plan" 2>/dev/null | awk -F'\t' -v ids=" ${ids//$'\n'/ } " '
     index(ids, " " $1 " ") { n++; if ($10 != "landed" && $10 != "dropped") left = 1; o = o (o == "" ? "" : ", ") $10 " " $1 }
     END { if (n && !left) print o }')"; }
   [ -n "$e" ] || return 1
   printf 'settled %s\n' "$e"
+}
+
+# owed_findings_settled <plan> [<root>] -> `<record>#<n> TAB <its fix row|-> TAB <event>` per event settling a finding's
+# question; 2 unread. `task-add <row>`: a fix task not dropped; `moved to <fix|defer|fixed>`, one to fix still wanting its
+# task; `waived <criteria>`: all it refutes, unless moved to fix.
+owed_findings_settled() {
+  local k="" c
+  bionic_need units.sh units_born_findings && bionic_need proof.sh proof_refutes || return 2
+  # Kept once a held command, by the plan's sum too: its rows are read.
+  ! _proof_derive_ready "$1" || ! c="$(cksum < "$1" 2>/dev/null)" || k="$1"$'\035'"${2:-}"$'\035'"plan=$c"
+  _proof_derive owed_findings_settled "$k" _owed_findings_settled_made "$@"
+}
+_owed_findings_settled_made() {
+  local born cells="" refs=""
+  _proof_findings_load "$1" "${2:-}" && born="$(units_born_findings "$1")" && proof_facts_at "$1" && _proof_fold_now || return 2
+  case "$READER_FOLD" in *waiver*) cells="$(_proof_ask "$1" reader_cells "$1")" || [ $? = 1 ] || return 2 ;; esac
+  case "$cells" in *$'\037waiver\037'*) refs="$(proof_refutes "$1")" || return 2 ;; esac
+  [ -n "$born$_PROOF_FINDINGS$refs" ] || return 0
+  printf '%s\n\034\n%s\n\034\n%s\n\034\n%s\n' "$born" "$_PROOF_FINDINGS" "$cells" "$refs" | awk "$(proof_bind_awk)"'
+    $0 == "\034" { part++; next }
+    !part { split($0, b, "\t"); if (b[3] != "" && b[2] != "dropped") print b[3] "\t" b[1] "\ttask-add " b[1]; next }
+    part == 1 { if ((m = proof_move_of($0)) != "") { id = proof_bound($0); to[id] = m; r = proof_move_row($0); print id "\t" (r == "" ? "-" : r) "\tmoved to " m }; next }
+    part == 2 { split($0, c, "\037"); if (c[3] == "waiver") W[c[1]] = 1; next }
+    { if (!($1 in all)) ord[++n] = $1; all[$1] = all[$1] (all[$1] == "" ? "" : ", ") $2; if (!($2 in W)) left[$1] = 1 }
+    END { for (i = 1; i <= n; i++) if (!(ord[i] in left) && to[ord[i]] != "fix") print ord[i] "\t-\twaived " all[ord[i]] }'
 }
 
 owed_budget_row() {  # <key> [<plan> <root>] -> its open round's row
@@ -615,7 +641,7 @@ owed_decisions_read() {
 # act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
 # to fix; rc 3 when no reading of it is registered or written. One written and not registered (`proof_unregistered`) is
 # `registering of <question>`, first; the caller asks whether its reader still runs. A question whose newest reading
-# passed waits on a read of what landed since, a criterion on the review whose finding refutes it. With the whole run off
+# passed, or whose fixes are waived, waits on a read, a criterion on the review whose finding refutes it. With the whole run off
 # nothing will prove a landed fix its own suite did not, so the person is asked.
 owed_review_act() {
   local q="$1" plan="${2:-}" k v w
@@ -630,12 +656,12 @@ owed_review_act() {
     $1 == q { un = $2 == "none" ? "" : $2 "\t" $3 "\t" $4; next }
     $1 == "R" { R[$2] = 1; rec = $2; read = $3 != "fail" && ac !~ /^AC-/ }
     $1 == "S" { S[$2] = $3; if ($4 != "") by = $4 }
-    $1 == "B" && S[$2] != "dropped" { B[$3] = B[$3] " " $2 }
+    $1 == "B" { if ($3 != "-") { if (S[$3] != "dropped") B[$2] = B[$2] " " $3 } else if ($4 ~ /^waived /) W[$2] = 1 }
     $1 != "F" { next }
     { r = $2; sub(/#[0-9]+$/, "", r); if (!(r in R)) next }
     $3 == "fixed" { read = 1 }
     $3 != "fix" { next }
-    !($2 in B) { if (new == "") new = r; next }
+    !($2 in B) { if ($2 in W) read = 1; else if (new == "") new = r; next }
     { n = split(B[$2], b, " "); for (i = 1; i <= n; i++) if (!seen[b[i]]++) {
         if (S[b[i]] == "landed") land = land (land == "" ? "" : ", ") b[i]; else open = open (open == "" ? "" : ", ") b[i] } }
     END { if (un != "") print un; else if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read) print "read\t" rec "\t" by
@@ -656,15 +682,14 @@ owed_review_act() {
   esac
 }
 # _owed_review_facts <plan> <question> <root> -> `proof_unregistered`'s line, then, each led by a letter, the readings, the
-# rows, their findings and the standing ones.
+# rows, what settles a finding and the standing ones.
 _owed_review_facts() {
   proof_unregistered "$1" "$2"
   proof_lines "$1" 2>/dev/null | awk -v q="$2" "$(proof_awk)"'
     proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE "\t" PROOF_RESULT }'
   units_rows "$1" 2>/dev/null | awk -F'\t' -v q="$2," '{ t = $4 ","; e = $3 == "review" && $10 == "active" ? index(t, " · questions: ") : 0
     print "S\t" $1 "\t" $10 "\t" (e && index(substr(t, e), q) ? $5 : "") }'
-  units_born_findings "$1" 2>/dev/null | awk -F'\t' '{ print "B\t" $1 "\t" $3 }'
-  _proof_moved_fixed "$1" "$3" 2>/dev/null | sed 's/^/B	/'
+  owed_findings_settled "$1" "$3" 2>/dev/null | sed 's/^/B	/'
   proof_findings_standing "$1" "$3" 2>/dev/null | awk '{ print "F\t" $1 "\t" $4 }'
 }
 owed_reading_act() {  # <first|confirming> <record> <question> <reader> -> the act a written reading owes
