@@ -507,30 +507,14 @@ roster_row_open() {  # <sid> <name> <agent id> <launched ISO> [<row plan>] -> 0 
   return 0
 }
 
-# fill_ended(line), awk fed a roster in order -> ENDED[<name>], the state its last turn ended in, absent at work. An open
-# agent's return to work is written as a `duplicate-start` copy of its row. No teammate: it ends at its swept mark.
-_FILL_ENDED_AWK='
-  function fill_ended(line,   nm, b) {
-    if (line !~ /^(roster-state|turn-end|landing-swept)\//) return
-    nm = _roster_kv(line, "name")
-    if (line !~ /^roster-state/) {
-      if (line ~ /^turn-end/ || (nm in ENDED) || _FE_ROW[nm] !~ /\|teammate_id=[^|]/) {
-        ENDED[nm] = _roster_kv(line, "state"); _FE_AT[nm] = _roster_kv(line, "at") }
-      return
-    }
-    b = line; sub(/\|status=[^|]*/, "", b)
-    if (_roster_occupied_at(line) "" >= _FE_AT[nm] "" || (line ~ /\|status=duplicate-start\|/ && b == _FE_ROW[nm])) delete ENDED[nm]
-    _FE_ROW[nm] = b
-  }
-'
 # fill_open_agents <roster> <ack ledger> [<sid>] -> name TAB ENDED state per open agent, for the tick and the whole run.
 # Only an ack closes one.
 fill_open_agents() {
   { [ -f "${1:-}" ] && [ ! -L "$1" ] && [ -r "$1" ]; } || return 0
-  FILL_OA_F="$1" FILL_OA_L="${2:-}" awk -v sid="${3:-}" -v rpfx="roster-state/$ROSTER_SCHEMA_VERSION|" "$_ROSTER_OPEN_AWK$_FILL_ENDED_AWK"'
+  FILL_OA_F="$1" FILL_OA_L="${2:-}" awk -v sid="${3:-}" -v rpfx="roster-state/$ROSTER_SCHEMA_VERSION|" "$_ROSTER_OPEN_AWK"'
     BEGIN {
       f = ENVIRON["FILL_OA_F"]; n = split(_roster_open_of(f, ENVIRON["FILL_OA_L"], sid, rpfx), o, "\n")
-      while ((getline line < f) > 0) fill_ended(line)
+      while ((getline line < f) > 0) roster_ended(line)
       for (i = 1; i < n; i++) printf "%s\t%s\n", o[i], ENDED[o[i]]
     }' </dev/null 2>/dev/null
 }
