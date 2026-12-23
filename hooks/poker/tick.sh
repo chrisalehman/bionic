@@ -1663,7 +1663,7 @@ EOF
           DS_NAME="$(clean "$(line_field "$DS_LINE" name)")"
           [ -n "$DS_NAME" ] || continue
           case "$TICK_ACKED_NAMES" in *"|${DS_NAME}|"*) continue ;; esac
-          grep -F "$SWEPT_SCHEMA|" "$ROSTER_FILE" 2>/dev/null | grep -qF "|name=${DS_NAME}|" && continue
+          case "$(grep -F "$SWEPT_SCHEMA|" "$ROSTER_FILE" 2>/dev/null)" in *"|name=${DS_NAME}|"*) continue ;; esac
           tick_owe DUPLICATE-START "$DS_NAME" "ListAgents and look at it; never stop it silently" "DUPLICATE-START ${DS_NAME} — a second start under an id that already has a live row; the dispatch wall is the door that closes"
           case "$DUP_START_NAMES" in
             *"|${DS_NAME}|"*) : ;;
