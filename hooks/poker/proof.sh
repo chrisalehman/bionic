@@ -1527,7 +1527,7 @@ PF_PAIRS_LIST
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
   #           state=<open|waived|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
-  # state is the owner's: fixed fixed, fix open, or waived with what it refutes, defer deferred, note accepted. One
+  # state is the owner's: fixed fixed, fix open, or waived (its review, or what it refutes), defer deferred, note accepted. One
   # `owed_findings_settled` leaves out gets one owed item: `finding_owed_key` open, its carry's deferred. The plan is not written;
   # unread facts are said on stderr, and the return is 2.
   finding_disposition() {
@@ -1566,7 +1566,7 @@ PF_PAIRS_LIST
             DSP_STATE=open
             case "$DSP_ROWS$DSP_SET" in
               "") finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" "$DSP_Q" ;;
-              "waived "*) DSP_STATE=waived ;;
+              "waived "*|"review waived"*) DSP_STATE=waived ;;
             esac ;;
           defer)
             DSP_STATE=deferred
