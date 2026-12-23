@@ -605,9 +605,21 @@ expect_eq "AK-11 AC-2.2 waiving AC-1.1 closes the item of the finding that refut
 expect_contains "AK-11a …closed by the waiver" "|key=$FW_KA|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
 expect_eq "AK-11b …its review waits on no fix" "event confirming read of adversarial" "$(nt_owed "$RFW" ask_waits_on waive:adversarial)"
 poke "$RFW" task-add --findings "$FP_REC/adv.md"; expect_eq "AK-11c …no fix task is owed" 0 "$RC"
-for fx_i in 'waive all --why x' release-approval sitrep; do POKE_BOUND=180 poke "$RFW" $fx_i; done
-expect_eq "AK-11d …the next approval asks only of one waived in part and one that refutes nothing" "$FW_K1,$FW_K2" \
-  "$(sed -n 's/^ask: key=\([^ ]*\).*/\1/p' <<< "$OUT" | paste -sd, -)"
+fx_waive() { POKE_BOUND=180 poke "$RFW" waive "$1" --why x; }
+fx_fix() { poke "$RFW" task-add --findings "$FP_REC/st.md"; echo "$RC $(/usr/bin/grep -c '^| T' <<< "$OUT")"; }
+fx_log() {
+  local p; p="$(fp_plan_path "$RFW")"
+  printf '%s\n' "$1" >> "$(run_log "$p")"; seal_fixture "$p" "$(run_log "$p")"
+}
+FX_W="$(fp_proved "$FW_C1" st2.md structure fail)"; fx_log "${FX_W/scope=piece/scope=whole}"
+fx_waive evidence; fx_waive adversarial
+expect_eq "AK-11d …a later failing reading puts them back" "1 2" "$(fx_fix)"
+fx_waive structure; POKE_BOUND=180 poke "$RFW" release-approval
+expect_contains "AK-11e …the page says so" "structure #1 · waived by you" "$OUT"
+expect_eq "AK-11f its review's waiver settles them" "|0 0|event confirming read of structure" \
+  "$(cw_open "$RFW")|$(fx_fix)|$(nt_owed "$RFW" ask_waits_on waive:AC-7)"
+fx_log "$(fp_proved "$FW_C1" st.md structure pass)"
+expect_eq "AK-11g …a later record stays asked" "1 2" "$(fx_fix)"
 
 # A WAIVER WAITS ON WORK: `waive:<question>` waits on each act that can still pass the failed review, the tick names the
 # orchestrator's, and it is sent once none is left. A criterion a finding refutes waits with the review.

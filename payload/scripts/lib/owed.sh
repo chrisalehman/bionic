@@ -567,7 +567,8 @@ _owed_settled() {
 
 # owed_findings_settled <plan> [<root>] -> `<record>#<n> TAB <its fix row|-> TAB <event>` per event settling a finding's
 # question; 2 unread. `task-add <row>`: a fix task not dropped; `moved to <fix|defer|fixed>`, one to fix still wanting its
-# task; `waived <criteria>`: all it refutes, unless moved to fix.
+# task; `waived <criteria>`: all it refutes; `review waived, <question>`: its record's question, the waiver logged after
+# the record with no failing reading of that question since. A move to fix outlives either waiver.
 owed_findings_settled() {
   local k="" c
   bionic_need units.sh units_born_findings && bionic_need proof.sh proof_refutes || return 2
@@ -576,17 +577,27 @@ owed_findings_settled() {
   _proof_derive owed_findings_settled "$k" _owed_findings_settled_made "$@"
 }
 _owed_findings_settled_made() {
-  local born cells="" refs=""
+  local born cells="" refs="" stood="" nl=$'\n' q
   _proof_findings_load "$1" "${2:-}" && born="$(units_born_findings "$1")" && proof_facts_at "$1" && _proof_fold_now || return 2
   case "$READER_FOLD" in *waiver*) cells="$(_proof_ask "$1" reader_cells "$1")" || [ $? = 1 ] || return 2 ;; esac
   case "$cells" in *$'\037waiver\037'*) refs="$(proof_refutes "$1")" || return 2 ;; esac
-  [ -n "$born$_PROOF_FINDINGS$refs" ] || return 0
-  printf '%s\n\034\n%s\n\034\n%s\n\034\n%s\n' "$born" "$_PROOF_FINDINGS" "$cells" "$refs" | awk "$(proof_bind_awk)"'
+  # A question's waiver, its fields in name order; a criterion's names none.
+  q="\\|ev=waiver\\|[^$nl]*\\|question="
+  [[ $READER_FOLD =~ $q ]] && { stood="$(proof_findings_standing "$1" "${2:-}")" || return 2; }
+  [ -n "$born$_PROOF_FINDINGS$refs$stood" ] || return 0
+  printf '%s\n\034\n' "$born" "$_PROOF_FINDINGS" "$cells" "$refs" "${stood:+$READER_FOLD}" "$stood" | awk "$(proof_bind_awk)"'
     $0 == "\034" { part++; next }
     !part { split($0, b, "\t"); if (b[3] != "" && b[2] != "dropped") print b[3] "\t" b[1] "\ttask-add " b[1]; next }
     part == 1 { if ((m = proof_move_of($0)) != "") { id = proof_bound($0); to[id] = m; r = proof_move_row($0); print id "\t" (r == "" ? "-" : r) "\tmoved to " m }; next }
     part == 2 { split($0, c, "\037"); if (c[3] == "waiver") W[c[1]] = 1; next }
-    { if (!($1 in all)) ord[++n] = $1; all[$1] = all[$1] (all[$1] == "" ? "" : ", ") $2; if (!($2 in W)) left[$1] = 1 }
+    part == 3 { if (!($1 in all)) ord[++n] = $1; all[$1] = all[$1] (all[$1] == "" ? "" : ", ") $2; if (!($2 in W)) left[$1] = 1; next }
+    part == 4 { q = proof_fkv($0, "question"); e = proof_fkv($0, "evidence")
+      if (q == "") next
+      if (proof_fkv($0, "ev") == "waiver") w[q] = NR
+      else if (proof_fkv($0, "ev") == "proof" && proof_fkv($0, "kind") == "review") {
+        of[e] = q; at[e] = NR; if (proof_fkv($0, "result") == "fail") delete w[q] }
+      next }
+    part == 5 && $0 != "" { r = $1; sub(/#[0-9]+$/, "", r); if (w[of[r]] > at[r] && to[$1] != "fix") print $1 "\t-\treview waived, " of[r] }
     END { for (i = 1; i <= n; i++) if (!(ord[i] in left) && to[ord[i]] != "fix") print ord[i] "\t-\twaived " all[ord[i]] }'
 }
 
@@ -662,7 +673,7 @@ owed_review_act() {
     function unread(  i, n, f, o) { n = split(at, f, /[, `]+/); for (i = 1; i <= n; i++) if (sub(/^.*record\//, "record/", f[i]) && !(f[i] in R)) o = o " " f[i]; return o }
     $1 == "R" { R[$2] = 1; rec = $2; read = $3 != "fail" && ac !~ /^AC-/ }
     $1 == "S" { S[$2] = $3; if ($4 != "") { by = $4; at = $5 } }
-    $1 == "B" { if ($3 != "-") { if (S[$3] != "dropped") B[$2] = B[$2] " " $3 } else if ($4 ~ /^waived /) W[$2] = 1 }
+    $1 == "B" { if ($3 != "-") { if (S[$3] != "dropped") B[$2] = B[$2] " " $3 } else if ($4 ~ /^(waived|review waived)/) W[$2] = 1 }
     $1 != "F" { next }
     { r = $2; sub(/#[0-9]+$/, "", r); if (!(r in R)) next }
     $3 == "fixed" { read = 1 }
