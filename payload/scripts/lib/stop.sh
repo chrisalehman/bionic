@@ -319,15 +319,15 @@ SWEEPER="${_STOP_HOOK_DIR_ABS}/session-sweeper.sh"
 
 # One pass over the roster, folded as `latest_rows` folds it. It prints <agent_id> TAB <name> TAB <kind> [TAB <files>],
 # kind `verdict` (a first answer), `recheck` (a supersession), `end` (judged only) or `none`; then, its row in place of
-# <files>, `close` for an open row whose agent ended met (lib/fill.sh `fill_ended`), `closing` for one just judged.
+# <files>, `close` for an open row whose agent ended met (lib/roster.sh `roster_ended`), `closing` for one just judged.
 CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEMA}|" -v sid="$BIONIC_SID" \
-                 -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" "$_ROSTER_OPEN_AWK$_FILL_ENDED_AWK"'
+                 -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" "$_ROSTER_OPEN_AWK"'
   function close_line(nm, k) {
     if ((nm in ACK) && _roster_discharged(born[nm], ACK[nm])) return
     printf "%s\t%s\t%s\t%s\n", ((nm in agent) ? agent[nm] : "-"), nm, k, row[nm]
   }
   BEGIN { _roster_acks(ENVIRON["LG_ACKS"], ACK) }
-  { fill_ended($0) }
+  { roster_ended($0) }
   index($0, spfx) == 1 {
     nf = split($0, f, "|"); a = ""; mn = ""; ms = ""
     for (i = 1; i <= nf; i++) {
