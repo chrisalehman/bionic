@@ -503,6 +503,20 @@ proof_findings_each() {
   done
   [ "${#r[@]}" -eq 0 ] || _proof_findings_awk 2 "${r[@]}"
 }
+# proof_registered <plan> <docs root> <record> -> 0 with _PROOF_GOT `proof_findings`' lines of the reading of <record> the
+# log registers, and _PROOF_NEWER 1 when the record holds a later one; 1 with the refusal there, 2 unread, 3 none registered.
+# Called in the current shell: a subshell loses both variables.
+# What a registered review found is asked here: `proof_findings` alone reads the newest text, as the verbs that judge it do.
+proof_registered() {
+  local rc=0
+  _PROOF_GOT=""; _PROOF_NEWER=""
+  _proof_reviews_load "$1" || return 2
+  _proof_heads "$2"
+  case $'\n'"$_PROOF_AT" in *$'\n'"$2/$3"$'\t'*) ;; *) return 3 ;; esac
+  _PROOF_GOT="$(PROOF_AT="$_PROOF_AT" PROOF_NEWER=1 proof_findings "$2/$3")" || rc=1
+  case "$_PROOF_GOT" in *$'\034') _PROOF_NEWER=1; _PROOF_GOT="${_PROOF_GOT%$'\034'}"; _PROOF_GOT="${_PROOF_GOT%$'\n'}" ;; esac
+  return "$rc"
+}
 _proof_findings_of() {
   local x nl=$'\n'
   _PROOF_GOT=""
@@ -567,7 +581,7 @@ _proof_findings_awk() {
       named[f[2]] = k; next
     }
     /^priority:/ { m = split($0, f, /[ \t]+/); wp[f[2]] = f[3]; named[f[2]] = "priority"; next }
-    END { if (NR || !each) fin() }
+    END { if (NR || !each) fin(); if (past && ENVIRON["PROOF_NEWER"] != "") print "\034" }
     function fin(   i, k, id, p) {
       if (!nrv) err = sprintf(ENVIRON["PROOF_NOSPAN"], rec)
       if (err == "" && !hf) err = "the review " rec " carries no findings: <n> line, and its reviewer was pushed the severity scale; write findings: <n> and one finding: line per finding (findings: 0 when it found none)"
