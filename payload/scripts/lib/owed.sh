@@ -681,8 +681,7 @@ owed_review_act() {
     *) return 1 ;;
   esac
 }
-# _owed_review_facts <plan> <question> <root> -> `proof_unregistered`'s line, then, each led by a letter, the readings, the
-# rows, what settles a finding and the standing ones.
+# _owed_review_facts <plan> <question> <root> -> what owed_review_act weighs, each kind led by its letter
 _owed_review_facts() {
   proof_unregistered "$1" "$2"
   proof_lines "$1" 2>/dev/null | awk -v q="$2" "$(proof_awk)"'
