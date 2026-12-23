@@ -81,8 +81,8 @@ the release, before its approval.
 **Tasks added after the plan's approval.** 35 were added to the plan's 42: 7 for a review's findings, 7 for changes to
 the design the maintainer ruled, and 21 on the orchestrator's own call, most of them faults that the hands-on trial or a
 builder found. One was dropped. Each task added on the orchestrator's call is an `own:` line of The landing numbers, with
-its cause. Of the 81 criteria, the auditor found 78 proven and none refuted. The other three are about the figures in this
-entry and the maintainer's word on them.
+its cause. Of the 81 criteria, the auditor found 78 proven and none refuted. The other three waited on the figures in
+this entry and on the maintainer's approval.
 
 **Issues.** This release answers 149 (the cards), 156, 161, 162, 164, 165, 167, 169 (a task's branch blocked by an older
 wave's), 173, 174, 175, 176, 177, 179, 187, 189, 190, 191, 194 (a failed check ran on and held the queue), 196 and 197 (the
@@ -229,10 +229,10 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at 8a42e300fbf0bb9627182da17c491e3ffac577c2 on 2026-12-23T16:43:28Z:
+`landing-report --rows` at 8a42e300fbf0bb9627182da17c491e3ffac577c2 on 2026-12-23T17:00:27Z:
 
 ```
-landings: queue=69 hand=0 git=0 · ready-to-landed median=1.1m p75=1.9m max=176.7m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=638 absent=0 reused=0 · waited median=0s · killed=0
+landings: queue=69 hand=0 git=0 · ready-to-landed median=1.1m p75=1.9m max=176.7m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=639 absent=0 reused=0 · waited median=0s · killed=0
 parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=1.1m p75=1.2m · rework median=0.0m p75=0.3m
 T23 queue ready=2026-12-21T07:01:58Z landed=2026-12-21T07:03:10Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=3694s run=419s
 T2 queue ready=2026-12-21T07:55:11Z landed=2026-12-21T07:58:03Z minutes=2.9 runs=0 queued=0.0 gate=0.0 suites=1.3 rework=1.6 width=- held-by=- test-wait room=6676s run=452s
@@ -303,7 +303,7 @@ T72 queue ready=2026-12-23T11:10:59Z landed=2026-12-23T11:12:06Z minutes=1.1 run
 T75 queue ready=2026-12-23T11:43:21Z landed=2026-12-23T11:44:24Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=604s run=1818s
 T74 queue ready=2026-12-23T11:48:02Z landed=2026-12-23T11:49:06Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=2207s run=2914s
 T76 queue ready=2026-12-23T13:44:52Z landed=2026-12-23T13:45:56Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=3s run=1860s
-run: tasks=77 landed=72 dropped=1 planned=42 added=35 · full-runs=5 · criteria=81 met=77 waived=0 · calls=31 amend=3 born=22 design=1 diagnosis=2 person-raise=3
+run: tasks=77 landed=72 dropped=1 planned=42 added=35 · full-runs=5 · criteria=81 met=79 waived=0 · calls=31 amend=3 born=22 design=1 diagnosis=2 person-raise=3
 tasks: 42 planned, 77 now; added: 7 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 7 for a design change the person ruled, 21 on the orchestrator's own call
 own: T47 · a waiter that backs off sleeps up to 200 ms while each new caller starts again at 20 ms, so new callers keep taking the lock ahead of one already waiting: a request polling every 50 ms waited 2.15 to 2.76 s for the lock where 2.13.0 made it wait 0.95 to 1.07 s, and its turn took 4.4 to 10.5 s against 2.6 to 5.0 s
 own: T48 · `matrix_load` now runs `facts_cover` on every evidence review's head, an old one that a newer review at the working head supersedes included, and each cover walks up to 100 commits with one `git merge-base` apiece; and the test of settled reruns the read of the run's decisions, four awk, for each decision key the situation report holds. The check command went from 123 program starts to 242 against a ceiling of 135, close from 635 to about 880 against 700, the situation report from 379 to 467 against 421
@@ -331,7 +331,7 @@ figure: file-seconds · 2.12.0 21088 · now 20605
 figure: files-over-300 · 2.12.0 25 · now 23
 figure: tests-characters · 2.12.0 3683271 · now 3836723
 figure: alerts-answered · 2.12.0 43 · now 23
-figure: fix-to-ready-seconds · 2.12.0 1163 · now -
+figure: fix-to-ready-seconds · 2.12.0 1163 · now 11597
 ```
 
 ## 2.13.0 — 2026-12-20
