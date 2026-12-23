@@ -422,7 +422,8 @@ expect_regex "ON-STUCK.a the head moved: the next pass wakes at once, keyed on t
 section "§END: an agent's stop runs the live watcher's pass at once; its unmet end wakes once, and its next end again"
 RE="$(make_repo wh-end)"; new_roster "$RE"; bound_ago "$RE"; printf 'watch-interval: 1m\n' > "$RE/.bionic/config.yaml"
 EN_AID=aend-one-eeeeeeeeeeeeeeee
-add_row "$RE" name=w1 agent_id="$EN_AID" deliverable="$RE/absent-w1.md" duration="4 hours" launched_at="$(iso_ago 60)"
+roster_row_fixture session="$SID" name=w1 agent_id="$EN_AID" teammate_id=t deliverable="$RE/absent-w1.md" \
+  duration="4 hours" launched_at="$(iso_ago 60)" >> "$(roster_of "$RE")"
 swept_marker_write "$(roster_of "$RE")" "$(iso_ago 30)" "$SID" w1 "$EN_AID" UNMET
 plant_answer "$WP_TR" fresh "w1:running"
 eval "$(sed -n -e '/^TURN_END_SCHEMA=/p' -e '/^turn_end_write()/,/^}/p' "$BIONIC_SWEPT_SOURCE")"
