@@ -849,7 +849,7 @@ proof_waived() {
 }
 
 # proof_findings_waived <plan> [<tree>] -> `<record>#<n><TAB><criteria><TAB>-<TAB>waived`, as `proof_fixed`, per
-# finding not moved to fix whose refuted criteria are all waived; 2 unread. With none waived, no program.
+# finding not moved to fix whose refuted criteria are all waived; 2 unread.
 proof_findings_waived() {
   proof_facts_at "$1" && _proof_reader_load && _proof_fold_now || return 2
   case "$READER_FOLD" in *"|ev=waiver|ac="*) ;; *) return 0 ;; esac
@@ -1849,7 +1849,7 @@ _proof_restated_load() {
   _proof_roots_load; docs="$(docs_root "$k" 2>/dev/null)"
   _proof_heads "$docs"; got="$(PROOF_AT="$_PROOF_AT" proof_findings_each ${_PROOF_RECS[@]+"${_PROOF_RECS[@]}"})"
   while IFS='	' read -r k rec _ q _; do
-    # A record read again stands once, at its last place, or its findings restate themselves.
+    # A record stands once, or its findings restate themselves.
     ps="$nl$ps"; ps="${ps/"$nl$rec$nl"/$nl}"; ps="${ps#"$nl"}"
     case "$k" in
       R) [ -z "$ps" ] || _proof_restated_chain; new="$rec"; ps="" ;;

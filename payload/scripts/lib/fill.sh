@@ -64,7 +64,7 @@ _fill_facts() {  # <plan> -> n=, approved=1|0, given=<as gate_order_plan prints 
     ev() == "proof" && line_kv("kind") == "review" && line_kv("at") > m { m = line_kv("at") } END { print "review_at=" m; print "whole=" w }'
   [ "${2:-}" != build ] || { printf build=; fill_build "$1"; }
 }
-# fill_build <plan> -> `open` with a build task open, `active` with another task at work, else `quiet` (`gate_build_open`)
+# fill_build <plan> -> open|active|quiet, the build as `gate_build_open` reads it
 fill_build() {
   if ! bionic_need gate.sh gate_build_open || gate_build_open "$1"; then echo open; elif gate_build_open "$1" active; then echo active; else echo quiet; fi
 }
