@@ -421,7 +421,7 @@ owed_waiting() (
 owed_standing() {
   bionic_need reader.sh reader_kept_read || return 2
   reader_kept_read "$1" state '$1 == "rule" && line_kv("scope") != "" { u = line_kv("used"); gsub(",", " ", u)
-      print line_kv("key") "\t" line_kv("scope") "\t" line_kv("at") "\t" line_kv("said") "\t" u "\t" line_kv("covers") }'
+      print line_kv("key") "\t" line_kv("scope") "\t" line_kv("at") "\t" line_kv("said") "\t" u "\t" line_kv("covers") "\t" line_kv("by") }'
 }
 
 # _owed_covered <key> -> 0 when an early yes lists <key> with each row now waiting on it, at its sum.
@@ -429,7 +429,7 @@ _owed_covered() {
   local n g a w u c st k="${1#approve:}" now="" e
   case "$1" in approve:standing.*|approve:*[!A-Za-z0-9._-]*) return 1 ;; approve:?*) ;; *) return 1 ;; esac
   [ -f "$_OWED_P" ] && ! owed_never_covered "$1" >/dev/null && bionic_need log.sh log_append || return 1
-  while IFS=$'\037' read -r n g a w u c; do
+  while IFS=$'\037' read -r n g a w u c _; do
     case ",$c" in *",$k:"*) ;; *) continue ;; esac
     [ -n "$now" ] || now="$(owed_waiting "$_OWED_P" | awk -F'\t' -v k="$k" '$1 == k { print $1 ":" $2 ":" $3 }')" || return 1
     [ -n "$now" ] || return 1
