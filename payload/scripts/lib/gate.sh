@@ -8,7 +8,7 @@
 #     rc=<n|gone>, and by= why= from stop-run; looked=<now> looks=<n> while waiting; passed=<id> each passed over;
 #     run=<epoch>:<run> by each asking run (BIONIC_GATE_RUN). An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>:<record>:<its epoch>, newest last
-#     (`/` in the key written `%`). The record is the blob's fastest pass of the last day, on each line since only three stay.
+#     (`/` in the key written `%`); the record, a day's fastest pass, is on each since only three stay.
 #   cost/landed    `gate_landed`'s lines, newest last: <cores> <seconds> <epoch> <agent> <plan>
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading and the load when nothing was admitted; the lock every decision is under
@@ -90,7 +90,7 @@ gate_reserve() {
   awk -v v="$v" 'BEGIN { printf "%.10g\n", v + 0 }'
 }
 
-# _gate_share_cores [<more>] — share × cores ÷ 100 less the reserve, at least 1, and <more>: the one site of that product.
+# _gate_share_cores [<more>] — share × cores ÷ 100 less the reserve, at least 1, plus <more>: the one site of that product.
 _gate_share_cores() {
   local c
   c="$(_gate_cores)"
@@ -98,19 +98,16 @@ _gate_share_cores() {
     'BEGIN { x = s * c / 100 - r; if (x < 1) x = 1; if (m ~ /^[0-9]+(\.[0-9]+)?$/) x += m; printf "%.10g", x }'
 }
 
-# THE LINE: what the processor's sum is held to. Load says how busy the machine is, not whether one more file slows the
-# others, so the line is the share's cores and what finished files have shown fits above them
-# (docs/adrs/adr-148-the-machine-is-filled-by-what-is-measured.md). `line` holds `<cores above> <since> <work>`, then a
-# `<time over record> <running>` line for each pass let in since. Kept as cores above the share, it is never under it.
+# THE LINE: the share's cores and what finished files showed fits above them, by
+# docs/adrs/adr-148-the-machine-is-filled-by-what-is-measured.md. `line`: `<cores above> <since> <work>`, then
+# `<time over record> <running>` a pass.
 _gate_line() {
   local m=''
   { read -r m _ < "$_GD/line"; } 2>/dev/null
   _gate_share_cores "$m"
 }
-# _gate_line_put <admitted> <record> <seconds> — at a pass's end, under the lock. It judges the middle of as many files as
-# run at once, three at least, a middle's fewest. One more file adds one part in <running> of the work, so files that lose
-# less than that keep their time: the line rises by what a file is promised, if a test waits and the line is what holds it.
-# Files that lose more, with less work done than when they last kept it, halve what is above the share.
+# _gate_line_put <admitted> <record> <seconds> — judges the last passes, as many as run at once and at least three. One
+# more file adds one part in <running> of the work, so a smaller loss is no slowing.
 _gate_line_put() {
   local b step=''
   { read -r _ step _ < "$_GD/factor"; } 2>/dev/null
@@ -340,8 +337,7 @@ _gate_cost_file() {  # <key> <project> -> its cost file, cost/<project>%<key>
   printf '%s/cost/%s%%%s\n' "$_GD" "$2" "${1//\//%}"
 }
 
-# _gate_cost_home <key> <project> -> the project whose record answers for the key: its own, else the one that ran it last,
-# since a copy of the repository is a project of its own and has measured nothing yet.
+# _gate_cost_home <key> <project> -> whose record answers: its own, else the last to run it.
 _gate_cost_home() {
   local f n=''
   if [ ! -s "$(_gate_cost_file "$1" "$2")" ]; then
@@ -452,7 +448,7 @@ _gate_seconds() {
 _gate_promise() {
   local pk
   pk="$(_gate_project "${2:-}")"
-  [ -n "${4:-}" ] || pk="$(_gate_cost_home "$1" "$pk")"   # a class names a command, which another project spells alike
+  [ -n "${4:-}" ] || pk="$(_gate_cost_home "$1" "$pk")"
   if [ "$#" -ge 6 ]; then
     printf '0:%s:%s\n' "$(_gate_cores_for "${3:-work}" "$4" "$1" "$pk" "$5" "$6")" "$(_gate_seconds "$1" "$pk" "$5")"
   else
@@ -463,7 +459,7 @@ _gate_promise() {
 # _gate_scan — under the lock: tallies open requests and held leases. Sets
 #   _G_UNF   admitted and unfinished         _G_WHOLE  one of them is whole
 #   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines
-#   _G_WAIT  waiting, _G_WAITED seconds in all; _G_RAN, those admitted have run      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
+#   _G_WAIT  waiting, _G_WAITED s; _G_RAN s run      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
 #   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"
 #   _G_EBB   "E:<promise>:<admitted>:<ended>" lines, ended this minute, whole aside   _G_LASTIN newest admitted=
 # It removes spent leases, reaps, ends finished landing requests, prunes closed ones past the keep.
@@ -499,7 +495,7 @@ _gate_scan() {
       case "$_R_state" in
         dying) _gate_reap "$f"; ids="$ids $id"; continue ;;
         gone) if [ "$_R_kind" = landing ] && _gate_landing_end "$f"; then :
-              elif [ "${_R_holder:--}" != - ] && [ -n "$now" ]; then   # no ask resumes it, once a killed asker's child has had its minute to hand it back
+              elif [ "${_R_holder:--}" != - ] && [ -n "$now" ]; then   # its child has a minute to hand it back
                 if ! _gate_num "$_R_left"; then printf 'left=%s\n' "$now" >> "$f"
                 elif [ "$((now - _G_NUM))" -ge 60 ]; then _gate_gone "$f" "$now" holder-gone
                 fi
@@ -1215,7 +1211,7 @@ gate_end() {
     if [ -n "$blob" ] && [ "$_R_kind" != whole ]; then
       rec="$(awk -F: -v b="$blob" -v o="$((now - _GATE_KEEP_DEFAULT))" '$5 == b { r = ($6 + 0 > 0 && $7 + 0 >= o ? $6 ":" $7 : "") }
         END { print r }' "$(_gate_cost_file "$_R_key" "$(_gate_cost_home "$_R_key" "$pk")")" 2>/dev/null)"
-      if [ "$rc" -eq 0 ]; then   # a failed run may have stopped early, so its time says nothing
+      if [ "$rc" -eq 0 ]; then   # a failed run may stop early
         [ -z "$rec" ] || pass="$_R_admitted ${rec%%:*} $secs"
         [ -n "$rec" ] && [ "$secs" -gt "${rec%%:*}" ] || rec="$secs:$now"
       fi
@@ -1263,7 +1259,8 @@ gate_idle() {
 }
 
 # THE WRITER'S PROMISE: the cores a writer is held until it lands or stops, since its tests come late: the middle of this
-# run's cost/landed, else of earlier runs' here, else half the room, so two work until one has been measured. A stopped agent's runs measure no task.
+# run's cost/landed, else of earlier runs' here, else half the room, so two work. A stopped agent's runs measure no
+# task.
 _GATE_WRITER_AWK="$_GATE_PICK_AWK"'
   function docs(p) { return match(p, /.*\/plans\//) ? substr(p, 1, RLENGTH) : p }
   function middle(a, n) { sortv(a, n); return median(a, n) }
@@ -1324,7 +1321,7 @@ _gate_room_line() {
     function known(v) { return v ~ /^[0-9]+(\.[0-9]+)?$/ }
     BEGIN {
       most = writer()
-      if (!most) {   # half of what the higher load leaves: both loads are asked below, and a second writer fits beside one
+      if (!most) {
         top = known(b1) ? b1 + 0 : 0; if (known(b5) && b5 + 0 > top) top = b5 + 0
         most = int((lim - top - f) * 50 + 1e-6) / 100; if (most < 1) most = 1
       }
@@ -1336,7 +1333,7 @@ _gate_room_line() {
       if (known(b1)) { if (b1 + prom + most > lim + 1e-6) room = 0 }
       if (known(b5)) { if (b5 + prom + most > lim + 1e-6) room = 0 }
       if (r >= 0 && !fits(used, share)) room = 0
-      if (waited + 0 > ran + 0) room = 0   # another writer would only lengthen the queue
+      if (waited + 0 > ran + 0) room = 0
       printf "room=%s load=%s/%s cores=%d promised=%g waiting=%d waited=%d ran=%d\n", (room ? "yes" : "no"), b1, b5, cores, prom, wait, waited, ran
       exit !room
     }'
