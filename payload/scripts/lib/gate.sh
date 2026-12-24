@@ -24,6 +24,7 @@
 #       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
+#   gate_room [--plan <plan>] [--owed <n>]...   THE WRITER'S PROMISE
 #   gate_idle    rc 0: what runs fits the cores the share leaves other programs, never under one, as no reading fits
 #       none; rc 1: not, or unread, GATE_BUSY saying what runs. Asked with no agent open: the queue's own work counts
 #   gate_share   the machine's share, 1 to 100 (else 92)
@@ -1209,11 +1210,12 @@ _GATE_WRITER_AWK="$_GATE_PICK_AWK"'
     return m ? middle(own, m) : (e ? middle(old, e) : 0)
   }
 '
-_gate_plan_key() {
+_gate_plan_key() {  # <plan> -> its path, resolved
   case "${1:-}" in */*) printf '%s/%s' "$(cd "${1%/*}" 2>/dev/null && pwd -P)" "${1##*/}" ;; esac
 }
 
-# gate_landed takes no lock: a landing never waits on the gate.
+# gate_landed <plan> <sid>:<agent> — keeps its test runs' promised core-seconds over the seconds one or more ran; rc 1 not
+# kept. No lock: a landing never waits on the gate.
 gate_landed() {
   local f got
   _GD="$(gate_dir)"; f="$_GD/cost/landed"
@@ -1226,6 +1228,7 @@ gate_landed() {
     && mv "$f.new" "$f"
 } 2>/dev/null
 
+# gate_owed <plan> [<sid>:<agent>]... -> the writers' promises, less their admitted runs
 gate_owed() {
   local plan="$1" row runs='' w=" ${*:2} "
   shift
@@ -1242,6 +1245,7 @@ gate_owed() {
     END { if ((m = writer()) > 0) for (k in r) n -= (r[k] < m ? r[k] / m : 1); printf "%.10g", n }'
 }
 
+# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room; promised: the faded and <owed>
 _gate_room_line() {
   local b1 b5
   b1="$(_res_busy_cores 2>/dev/null)"; b5="$(_res_busy_cores_5m 2>/dev/null)"
@@ -1266,7 +1270,8 @@ _gate_room_line() {
     }'
 }
 
-# gate_room: the asking writer's own promise is in the answer, not in `promised=`.
+# gate_room [--plan <plan>] [--owed <n>]... — may one more writer start beside <n> promises? One line, rc 0 for yes; its
+# own promise is in the answer, not in `promised=`.
 gate_room() {
   local owed='' reading plan=''
   while [ "$#" -gt 0 ]; do
