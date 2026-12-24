@@ -72,6 +72,7 @@ sr_world() {  # <label> -> RSR, PSR
   PSR="$(plan_fixture "$RSR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
     "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
   ta_put "$PSR" '| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/s.sh, tests/s.test.sh | — |'
+  plan_fixture_reuse "$PSR" T7
   SR_LOG="$(plan_fixture_log "$PSR")"; seal_fixture "$PSR" "$SR_LOG"; bind_marker "$RSR" "$PSR"
 }
 section "§CHECK: current <N> --check runs what current <N> runs before it writes, writes nothing, and answers as the advance would, exiting 0 on either answer"
@@ -835,7 +836,7 @@ unbound
 # itself follows one is admitted with no remedy line, or its refusal names another chain.
 bound 180
 fx_sec() {  # <id> <line>... -> the row's section in the plan, as an edit of it writes it, before the row is added
-  { printf '\n## %s — Fix %s\n\n' "$1" "$1"; printf '%s\n' "${@:2}"; } >> "$PEX"
+  { printf '\n## %s — Fix %s\n\n' "$1" "$1"; printf '%s\n' "${@:2}" "$PLAN_FIXTURE_REUSE"; } | plan_fixture_add "$PEX"
 }
 FC_REM='each caller reads its own part'
 fx_sec T22 'follows: T21'
@@ -1419,6 +1420,7 @@ expect_contains "FA-1d …it names the deferred finding it left and why" "$FA_RE
 expect_contains "FA-1e …and the finding outside the policy" "$FA_REC#3: S3 on is outside fix-policy" "$OUT"
 ta_put "$PFA" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"
 printf '\n%s\n' "$(printf '%s\n' "$OUT" | awk '/^poker:/ { if (f) exit; next } /^## T/ { f = 1 } f')" >> "$PFA"
+plan_fixture_reuse "$PFA" T8 T9 T10
 poke "$RFA" task-add --findings "$FA_REC"
 [ "$RC" = 0 ] || show_out 8
 expect_eq "FA-2 the rows pasted, the same command births each of its finding alone (exit 0)" \
