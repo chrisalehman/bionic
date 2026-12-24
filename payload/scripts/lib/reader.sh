@@ -1194,13 +1194,14 @@ _reader_facts3() {  # <plan>
 
 # reader_cells <plan> -> per criterion, in order:
 # `<criterion>\037<state>\037<by>\037<tier>\037<evidence>\037<auditor>\037<confirmed>\037<serves>`. A standing
-# approval, waiver or passing proof naming it discharges it; an untimed proof displaces no timed waiver, an approval
-# only what nothing else does. auditor: an untimed proof `auditor=`, else the newer of its newest verdict from the
-# evidence reviews covering the working head and the result of the newest of those that wrote no verdict (pass CONFIRMED,
-# fail REFUTED, flag none). A criterion whose Test cell names a section is met, as a proof, by the whole run's log at a
-# proven version that reads its file green while its suite holds the section there (lib/proof.sh `proof_suite_met`):
-# nothing is registered for it. The newer fact wins over what met it, save over a waiver: a failed proof leaves it pending,
-# a REFUTED word `refuted`, by nothing, its evidence kept (a measure is settled by its record). 1 for none.
+# waiver or passing proof naming it discharges it, an untimed proof displacing no timed waiver; an approval fills
+# <confirmed> alone, for a person's word proves nothing of what they were shown. auditor: an untimed proof `auditor=`,
+# else the newer of its newest verdict from the evidence reviews covering the working head and the result of the newest
+# of those that wrote no verdict (pass CONFIRMED, fail REFUTED, flag none). A criterion whose Test cell names a
+# section is met, as a proof, by the whole run's log at a proven version that reads its file green while its suite
+# holds the section there (lib/proof.sh `proof_suite_met`): nothing is registered for it. The newer fact wins over
+# what met it, save over a waiver: a failed proof leaves it pending, a REFUTED word `refuted`, by nothing, its
+# evidence kept (a measure is settled by its record). 1 for none.
 reader_cells() {
   local _rc_plan="$1" _rc_heads _rc_test _rc_facts _rc_suite _rc_out
   _rc_test="$(plan_read_criteria "$_rc_plan" 2>/dev/null)" || _rc_test=""
@@ -1265,7 +1266,7 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
     e == "proof" && line_kv("kind") == "verdict" { x = line_kv("head")
       if (x in cov) { said[x, line_kv("evidence")] = 1; if (c in seen) { vd[c] = line_kv("verdict"); vseq[c] = NR } }; next }
     c == "" || !(c in seen) { next }
-    e == "approval" { if (by[c] == "") { by[c] = "approval"; met[c] = NR }; g = line_kv("by"); gsub(/[^A-Za-z0-9._-]+/, "-", g); sub(/^-+/, "", g); sub(/-+$/, "", g)
+    e == "approval" { g = line_kv("by"); gsub(/[^A-Za-z0-9._-]+/, "-", g); sub(/^-+/, "", g); sub(/-+$/, "", g)
       ok[c] = g " " substr(line_kv("at"), 1, 10) " " (line_kv("said") != "" ? line_kv("said") : c) }
     e == "proof" && line_kv("at") == "" && by[c] == "waiver" && at_[c] != "" { next }
     e == "proof" && (line_kv("rc") !~ /^0?$/ || line_kv("result") == "fail") { lost[c] = NR; next }
@@ -1273,10 +1274,10 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
       by[c] = e; met[c] = NR; ev_[c] = line_kv("evidence"); aud[c] = line_kv("auditor"); at_[c] = line_kv("at") }
     END {
       for (rk in rseq) if (!(rk in said) && rseq[rk] > wseq) { wseq = rseq[rk]; review = rres[rk] }
-      if (probe && whole) for (i = 1; i <= n; i++) { c = ord[i]; b = held(c); if (tf[c] != "" && (b == "" || b == "approval")) { print "\034need"; exit } }
+      if (probe && whole) for (i = 1; i <= n; i++) { c = ord[i]; if (tf[c] != "" && held(c) == "") { print "\034need"; exit } }
       for (i = 1; i <= n; i++) {
         c = ord[i]; b = held(c); f = tf[c]; sub(/.*\//, "", f)
-        if ((b == "" || b == "approval") && slog != "" && (f in green) && ((tf[c], tt[c]) in sec) && ran[sver] + 0 >= lost[c] + 0) {
+        if (b == "" && slog != "" && (f in green) && ((tf[c], tt[c]) in sec) && ran[sver] + 0 >= lost[c] + 0) {
           b = "proof"; met[c] = ran[sver]; ev_[c] = slog; aud[c] = "" }
         ev1 = (b == "proof" || b == "waiver") ? ev_[c] : ""
         if (b == "proof" && at_[c] == "" && aud[c] != "") { a = aud[c]; w = met[c] + 1 }

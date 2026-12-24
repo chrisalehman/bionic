@@ -398,10 +398,14 @@ sev_render() {
 sev_waive() { /usr/bin/grep -o 'A criterion the person waived[^.]*\.' "$1" 2>/dev/null; }
 expect_contains "SEV-waive1 the auditor's page holds one sentence naming a waived criterion and result" "result" "$(sev_waive "$SEV_REPO/$SEV_PAGE")"
 expect_eq "SEV-waive1b …and it is one sentence" "1" "$(sev_waive "$SEV_REPO/$SEV_PAGE" | wc -l | tr -d ' ')"
-expect_contains "SEV-waive2 the page reads the row verdicts as the table walk reads, in its four words" \
-  "| AC | verdict |" "$(cat "$SEV_REPO/$SEV_PAGE")"
-expect_contains "SEV-waive2b …a table proof-add walk reads, WAIVED among its words" "WAIVED" \
+expect_contains "SEV-waive2 the page has every row's verdict in the one table proof-add review reads" \
+  'one table `proof-add review` reads, `| AC | verdict |`' "$(cat "$SEV_REPO/$SEV_PAGE")"
+expect_contains "SEV-waive2b …WAIVED among its words" "WAIVED" \
   "$(/usr/bin/grep -F '| AC | verdict |' "$SEV_REPO/$SEV_PAGE")"
+expect_contains "SEV-person …it says to judge a person's criterion on its proof, their approval not waited for" \
+  "Judge the proof of a T4 row as any other and never wait for the user's approval." "$(cat "$SEV_REPO/$SEV_PAGE")"
+expect_contains "SEV-person2 …and step 5 gives the approval no proof to make" "An approval confirms a T4 criterion and proves nothing." \
+  "$(cat "$SEV_REPO/skills/canonical-sdlc/steps/5.md")"
 SEV_PLAIN="$(sev_render plain)"
 expect_eq "SEV-waive3 the render leaves the page as committed (render exit 0, page identical)" "0|0" \
   "${SEV_PLAIN%%|*}|$(cmp -s "$SEV_REPO/$SEV_PAGE" "${SEV_PLAIN#*|}"; echo $?)"
