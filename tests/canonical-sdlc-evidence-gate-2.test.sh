@@ -279,7 +279,7 @@ od_lall() { cat "$(od_lrec)" 2>/dev/null; }   # the record's lines: the run's lo
 od_state() { bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && proof_state "$2" "$3"' _ "$OD_LIB" "$OD_PLAN" "$OD" 2>/dev/null | cut -f1; }
 
 od_plan 4 '' "$(od_rows pending pending pending; od_row T9 7 test 'a second regression. The suite runs again after the release.' test-runner .bionic/docs/record/w/T9.md pending 'approval:plan')"
-printf '\n## T9 — a second regression\n\ncause: the suite runs again · removed by: the row\n' >> "$OD_PLAN"
+printf '\n## T9 — a second regression\n\ncause: the suite runs again · removed by: the row\n' | plan_fixture_add "$OD_PLAN"
 cp "$OD_PLAN" "$OD_ROOT/before"; od_poke task-add T9
 expect_eq "OV-1 AC-7.1 task-add of a regression row after the review and the release is refused (exit 1)" "1" "$OD_RC"
 expect_eq "OV-1b …and the refusal is the validator's one line for T9, naming T3, the review row it follows" \
@@ -492,7 +492,7 @@ CR_F="$CR_F"$'\n'"run/v1|ev=proof|kind=regression|head=$CR_W|evidence=$OD_RL/gen
 CR_F="$CR_F"$'\n'"run/v1|ev=proof|kind=walk|head=$CR_W|evidence=$OD_RL/generic-evidence.md|at=2026-10-04T02:02:00Z"
 CR_F="$CR_F"$'\n'"run/v1|ev=approval|key=release|by=f|head=$CR_W|said=approved|at=2026-10-04T02:03:00Z"
 od_plan 8 "$CR_F" "$(od_rows landed landed landed; od_row T6 8 correction 'a correction. One line. · complexity: standard' implementor lib/b.sh pending T5)"
-printf '\n## T6 — a correction\n\ncause: the person asked for one line more after the merge · belongs: lib/b.sh · removed by: the row\n' >> "$OD_PLAN"
+printf '\n## T6 — a correction\n\ncause: the person asked for one line more after the merge · belongs: lib/b.sh · removed by: the row\n' | plan_fixture_add "$OD_PLAN"
 seal_fixture "$OD_PLAN" "$OD_LOG"
 cr_wall() {  # <dir> -> CR_RC and CR_SAID: the commit wall's answer on `git commit` run from <dir>
   local in; in="$(jq -n --arg c "git commit -m fix" --arg cwd "$1" --arg s "$OD_SID" '{session_id: $s, tool_input: {command: $c}, cwd: $cwd}')"

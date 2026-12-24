@@ -235,6 +235,7 @@ NP="$NR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "$
   printf '| N4 | 4 | build | a task that only deletes | — | 30 | REQ-1 | lib/old.sh, record/wave-01-fixture/N4.md | — |\n\n'
   printf '## N1 — the wall reads its brief\n\nRulings: the file is the contract.\n'
 } > "$NP"
+plan_fixture_reuse "$NP"
 bind_marker "$NR" "$NP"
 for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$n" "$n"; done > "$(run_log "$NP")"
 printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\n' >> "$(run_log "$NP")"
@@ -474,6 +475,7 @@ cp "$TMPROOT/ks-approved.plan.md" "$KSP"
 # A row added after approval: task-add records its section's sum on its born event, and the brief holds to it.
 ta_put "$KSP" '| T5 | 4 | build | The row added. It is added after approval. | — | 30 | REQ-1 | lib/e.sh, tests/e.test.sh | — |'
 printf '\n## T5 — the row added after approval\n\ncause: the defect · belongs: lib/e.sh · removed by: the fix\nRulings: the words at birth.\n' >> "$KSP"
+plan_fixture_reuse "$KSP" T5
 poke "$KS" task-add T5
 KS_BORN="$(/usr/bin/grep '|ev=born|row=T5|' "$KSL" | tail -1)"
 expect_eq "KS-4 task-add of a row added after approval is born (exit 0)" "0" "$RC"
@@ -496,6 +498,7 @@ poke "$KS" amend w1 --files+ lib/z.sh --reason 'one more file'; KS_V="$RC"
 bf_answer "$KS"; KS_V="$KS_V|$RC"
 ta_put "$KSP" '| T6 | 4 | build | Another row added. It is added too. | — | 30 | REQ-1 | lib/f.sh, tests/f.test.sh | — |'
 printf '\n## T6 — another row added\n\ncause: a second defect · belongs: lib/f.sh · removed by: the fix\n' >> "$KSP"
+plan_fixture_reuse "$KSP" T6
 cp "$KSP" "$TMPROOT/ks-six.plan.md"; KS_SUM="$(cksum < "$KSP")"
 poke "$KS" task-add T6; KS_V="$KS_V|$RC"
 expect_eq "KS-6 setup: amend, a stand-down's answer and a second task-add each exit 0" "0|0|0" "$KS_V"
@@ -519,6 +522,7 @@ expect_eq "KS-7b a section written after a bare birth is refused (exit 1), as di
 # A row registered after approval, its section edited, then shown by plan-amend and approved by the person after that
 # ask: the born sum is read only while the approved text lacks the row, so the amended section renders.
 sed -i.bak 's/^Rulings: the words at birth\.$/Rulings: the words amended after birth./' "$KSP" && rm -f "$KSP.bak"
+plan_fixture_reuse "$KSP" T7
 poke "$KS" brief T5 ks-T5; KS_V="$RC"
 BIONIC_NOW_EPOCH=1767261600 poke "$KS" plan-amend; KS_V="$KS_V|$RC"
 poke "$KS" approve plan; KS_V="$KS_V|$RC"

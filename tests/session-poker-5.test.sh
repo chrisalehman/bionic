@@ -72,6 +72,7 @@ sr_world() {  # <label> -> RSR, PSR
   PSR="$(plan_fixture "$RSR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
     "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
   ta_put "$PSR" '| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/s.sh, tests/s.test.sh | — |'
+  plan_fixture_reuse "$PSR" T7
   SR_LOG="$(plan_fixture_log "$PSR")"; seal_fixture "$PSR" "$SR_LOG"; bind_marker "$RSR" "$PSR"
 }
 section "§CHECK: current <N> --check runs what current <N> runs before it writes, writes nothing, and answers as the advance would, exiting 0 on either answer"
@@ -345,9 +346,9 @@ while IFS='	' read -r na_cmd na_ev; do
     "$RC|$(outg -c 'Ask them')|$(/usr/bin/grep -cF "|by=$GIT_AUTHOR_NAME|undo=" <<< "$(/usr/bin/grep -F "$na_ev" "$NAL")")"
 done <<'NA'
 task-add T5 --drop --why not-owed	|ev=drop|row=T5|why=not-owed|
-instruct keep replies short	|ev=instruct|act=given|id=I1|said=keep replies short|
-instruct dispose I1 file	|ev=instruct|act=disposed|id=I1|to=file|
-instruct lift I1	|ev=instruct|act=lifted|id=I1|
+instruct keep replies short --starter person	|ev=instruct|act=given|id=I1|said=keep replies short|
+instruct dispose I1 file --starter person	|ev=instruct|act=disposed|id=I1|to=file|
+instruct lift I1 --starter person	|ev=instruct|act=lifted|id=I1|
 NA
 expect_eq "NA-2 …and no act opened an ask, while each printed its way back" "$NA_A|yes" "$(na_asks)|$(outg -q 'instruct — undo: instruct <words>' && echo yes)"
 RNU="$(made_repo no-ask-unread)"; NUP="$(s34_plan "$RNU" 4)"; poke "$RNU" task-add T5 --drop
@@ -816,8 +817,14 @@ expect_eq "EX-6 a sixth review-born row, promoted from S3 on, lands too (exit 0)
 xr_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
 xr_born_n() { xr_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
 xr_unborn_n() { xr_log | /usr/bin/grep -c "|ev=unborn|row=$1|" || :; }
-expect_eq "XR-2s the Step 0 facts say the permission screen is off when the config sets none" "permission-screen: off · by default" \
-  "$(bash "$SP_SCR/reader.sh" "$PEX" facts step0 2>&1 | /usr/bin/grep '^permission-screen: ')"
+xr_screen() { bash "$SP_SCR/reader.sh" "$PEX" facts step0 2>&1 | /usr/bin/grep -E '^(permission-screen|screen-commands): '; }
+expect_eq "XR-2s the Step 0 facts say the permission screen is on, and the project lists no command of its own, when the config sets none" \
+  "permission-screen: on · by default
+screen-commands: none listed · by default" "$(xr_screen)"
+cp "$REX/.bionic/config.yaml" "$REX/xr.keep" 2>/dev/null; printf 'permission-screen: off\nscreen-commands: x deploy\n' >> "$REX/.bionic/config.yaml"
+expect_eq "XR-2t …and as the config sets them when it does" "permission-screen: off · from config.yaml
+screen-commands: x deploy · from config.yaml" "$(xr_screen)"
+rm "$REX/.bionic/config.yaml"; [ ! -f "$REX/xr.keep" ] || mv "$REX/xr.keep" "$REX/.bionic/config.yaml"
 RT_N="$(xr_born_n T6)"
 ex_add T6 lib/e6.sh 'review S2 on'
 expect_eq "RT-1 AC-22.1 task-add on a row already registered is refused (exit 1) and the log still holds its one born line, and no unborn event" "1|1|1|0" "$RT_N|$RC|$(xr_born_n T6)|$(xr_unborn_n T6)"
@@ -829,7 +836,7 @@ unbound
 # itself follows one is admitted with no remedy line, or its refusal names another chain.
 bound 180
 fx_sec() {  # <id> <line>... -> the row's section in the plan, as an edit of it writes it, before the row is added
-  { printf '\n## %s — Fix %s\n\n' "$1" "$1"; printf '%s\n' "${@:2}"; } >> "$PEX"
+  { printf '\n## %s — Fix %s\n\n' "$1" "$1"; printf '%s\n' "${@:2}" "$PLAN_FIXTURE_REUSE"; } | plan_fixture_add "$PEX"
 }
 FC_REM='each caller reads its own part'
 fx_sec T22 'follows: T21'
@@ -875,6 +882,7 @@ expect_eq "FC-4 the call kept over the objection: born (exit 0), no opinion aske
 expect_contains "FC-4b …its ruling names the objection kept and why" "|answer=object|kept=over-objection|fallback=the split is the next wave|" "$(fc_ruling T27)"
 fx_sec T28 'follows: T27' "remedy: $FC_REM"
 ex_add T28 lib/shared.sh 'review S2 on'
+FC_CALL='the shared helper goes, so each caller owns its part'   # an objection stands against the words it was made on
 op_reply '{\"ok\": true}'
 fc_call T28
 expect_eq "FC-5 a second return on the orchestrator's call, the opinion passing: born (exit 0), the opinion asked once" "0|1|1" "$RC|$(fc_born T28)|$(op_count)"
@@ -1412,6 +1420,7 @@ expect_contains "FA-1d …it names the deferred finding it left and why" "$FA_RE
 expect_contains "FA-1e …and the finding outside the policy" "$FA_REC#3: S3 on is outside fix-policy" "$OUT"
 ta_put "$PFA" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"
 printf '\n%s\n' "$(printf '%s\n' "$OUT" | awk '/^poker:/ { if (f) exit; next } /^## T/ { f = 1 } f')" >> "$PFA"
+plan_fixture_reuse "$PFA" T8 T9 T10
 poke "$RFA" task-add --findings "$FA_REC"
 [ "$RC" = 0 ] || show_out 8
 expect_eq "FA-2 the rows pasted, the same command births each of its finding alone (exit 0)" \

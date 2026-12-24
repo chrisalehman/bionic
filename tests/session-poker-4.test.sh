@@ -412,6 +412,7 @@ expect_contains "WR-1b AC-33.8 regression-run says the same of a timed run" "a w
 unset BIONIC_NOW_EPOCH; rm -f "$ST_CTL/hold"; st_until 30 eval '! st_following'
 expect_eq "WR-2-pre the run's result is written" "1" "$(/usr/bin/grep -c "|ev=follow|head=$ST_H1|result=green|" "$(st_rec)")"
 awk 'NR == 2 { print "regression: 2" } { print } /^\| T5 \| 5 \| verify/ { print "| T9 | 4 | build | the work past the batch | — | 30 | REQ-1 | lib/z.sh | — |" }' "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
+plan_fixture_reuse "$PST" T9
 seal_fixture "$PST" "$(st_rec)"
 s57_commit "$ST_WT" lib/a.sh N1 >/dev/null; st_tick
 expect_eq "WR-2 AC-33.6 one version past the result, the batch two: the task is offered" "T9" "$(st_fill)"
@@ -574,7 +575,7 @@ expect_eq "WS-2 one proof names the criterion whole, and none names a word of it
 expect_eq "WS-3 the ev=walk line counts four criteria discharged, not their words" "1" \
   "$(wk_ev walk | /usr/bin/grep -c '|record=record/wave-01-fixture/walk-spaces.md|discharged=4|at=')"
 expect_contains "WS-4 the verb's line names each criterion whole" \
-  "the walk discharged AC-1.1; AC-1.2; AC-1.3; card prints whole (4); left as they stood: scorecard reads judge;" "$OUT"
+  "the walk discharged AC-1.1; AC-1.2; AC-1.3; card prints whole (4); refuted: scorecard reads judge; left as they stood: none;" "$OUT"
 bash -c '. "$1" && proof_event "$2" ac=card evidence=record/wave-01-fixture/walk-spaces.md' _ "$S46_LIB" "$PWK"
 wk_rec walk-spaces2 'verdict: CONFIRMED — every card read the judge' "head: $WK_A" \
   '| AC-1.1 | CONFIRMED | again |' '| AC-1.2 | CONFIRMED | again |' '| AC-1.3 | CONFIRMED | again |' \
@@ -584,6 +585,44 @@ expect_eq "WS-6b a standing proof naming card, which the plan names no criterion
   "0|discharged proof record/wave-01-fixture/walk-spaces2.md|discharged proof record/wave-01-fixture/walk-spaces2.md|discharged proof record/wave-01-fixture/walk-spaces2.md" \
   "$RC|$(wk_cell AC-1.1 'card prints whole' 'scorecard reads judge')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+
+section "§WALK-REFUTED: a walk registered again with a criterion marked REFUTED takes that criterion's discharge back"
+# fails-when: a refuted row stays among those left as they stood, so its criterion stays discharged by the walk's first proof
+# (WR-1, WR-2); an UNVERIFIABLE row takes a discharge back too; or a row the record confirms again stays refuted (WR-3).
+wr_walk() {  # <second row's verdict> <third's> -> walk-turn.md registered with them, its exit and the three cells
+  wk_rec walk-turn 'verdict: CONFIRMED — read again' "head: $WK_A" '| AC-1.1 | CONFIRMED | whole |' "| AC-1.2 | $1 | read |" \
+    "| AC-1.3 | $2 | read |" '| card prints whole | CONFIRMED | whole |' '| scorecard reads judge | CONFIRMED | whole |'
+  wk_add walk-turn; WR_GOT="$RC|$(wk_cell AC-1.1 AC-1.2 AC-1.3)"
+}
+WR_BY="discharged proof record/wave-01-fixture/walk-turn.md"
+wr_walk CONFIRMED CONFIRMED
+expect_eq "WR-0 precondition: every row confirmed, the record registers (exit 0) and discharges each criterion" "0|$WR_BY|$WR_BY|$WR_BY" "$WR_GOT"
+wr_walk REFUTED UNVERIFIABLE
+expect_eq "WR-1 AC-6.2 the record again, one row REFUTED and one UNVERIFIABLE: the refuted criterion reads not discharged, the others as they were" \
+  "0|$WR_BY|pending  |$WR_BY" "$WR_GOT"
+expect_contains "WR-2 …and the verb's line names it apart from the one left as it stood" "; refuted: AC-1.2; left as they stood: AC-1.3;" "$OUT"
+wr_walk CONFIRMED CONFIRMED
+expect_eq "WR-3 …and confirmed again by the record, it is discharged again" "0|$WR_BY|$WR_BY|$WR_BY" "$WR_GOT"
+
+section "§TWO-TABLES: a record with two verdict tables is read by the newest (AC-2.2)"
+# fails-when: the parser stops at the first table, so a record read again keeps its first verdicts and its first head.
+tt_rows() { printf '| %s | %s | read |\n' AC-1.1 "$1" AC-1.2 "$2" AC-1.3 "$3" 'card prints whole' CONFIRMED 'scorecard reads judge' CONFIRMED; }
+wk_rec walk-two 'verdict: REFUTED — AC-1.2' "head: $WK_A" "$(tt_rows CONFIRMED REFUTED CONFIRMED)"
+printf '\n# read again\n\nhead: %s\n\n| AC | verdict | why |\n|---|---|---|\n%s\n\nverdict: CONFIRMED — all\n' "$WK_C" "$(tt_rows CONFIRMED confirmed CONFIRMED)" >> "$WK_DIR/walk-two.md"
+wk_add walk-two
+expect_eq "TT-1 AC-2.2 a walk's record read twice registers (exit 0) at its second head, the criterion its first table refutes discharged by it" \
+  "0|1|discharged proof record/wave-01-fixture/walk-two.md" \
+  "$RC|$(s46_proved "$PWK" | /usr/bin/grep -c "^proved: kind=walk head=$WK_C .* evidence=record/wave-01-fixture/walk-two.md$")|$(wk_cell AC-1.2)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+{ printf 'reviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: piece\n\n| AC | verdict | why |\n|---|---|---|\n%s\n' "${WK_B:0:10}" "${WK_C:0:10}" "$(tt_rows REFUTED CONFIRMED CONFIRMED)"
+  printf '\n| AC | verdict | why |\n|---|---|---|\n%s\n\nwhat the reader found\n' "$(tt_rows CONFIRMED UNVERIFIABLE CONFIRMED)"; } > "$WK_DIR/ev-two.md"
+printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-two agent_id=a-w-two subagent_type=bionic:auditor files=.bionic/docs/record/wave-01-fixture/ev-two.md)" >> "$(roster_of "$RWK")"
+poke "$RWK" proof-add review record/wave-01-fixture/ev-two.md --question evidence --reader w-two
+expect_eq "TT-2 AC-2.2 …and a review's registers its second table's verdicts, none of the first" "0|AC-1.1=CONFIRMED AC-1.2=UNVERIFIABLE AC-1.3=CONFIRMED" \
+  "$RC|$(wk_ev proof | sed -n 's/.*|kind=verdict|ac=\(AC-[^|]*\)|verdict=\([^|]*\)|.*ev-two.md.*/\1=\2/p' | paste -sd' ' -)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+wk_rec walk-twice 'verdict: CONFIRMED — all' - "$(tt_rows CONFIRMED CONFIRMED CONFIRMED)"; echo 'verdict: REFUTED — or not' >> "$WK_DIR/walk-twice.md"
+wk_add walk-twice; expect_eq "TT-3 one table with two verdict: lines is refused still" "1|1" "$RC|$(/usr/bin/grep -c 'gives 2 verdict: lines' <<< "$OUT")"
 
 POKE_BOUND="$WK_BOUND_WAS"
 
@@ -694,7 +733,7 @@ awk '/^fix-forecast: / { print "fix-forecast: 0"; next } { print }' "$PCG" > "$P
 CG_LOG="$(run_log "$PCG")"; seal_fixture "$PCG" "$CG_LOG"; bind_marker "$RCG" "$PCG"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG"
 cg_born() { /usr/bin/grep -c "|ev=born|row=$1|" "$CG_LOG"; }
-cg_cause() { printf '\n## %s — %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$1" "$2" >> "$PCG"; }
+cg_cause() { printf '\n## %s — %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$1" "$2" | plan_fixture_add "$PCG"; }
 expect_eq "CG-0 precondition: the plan forecasts no fix row, and the approved text is kept" "fix-forecast: 0|1" \
   "$(/usr/bin/grep '^fix-forecast:' "$PCG")|$(bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null && echo 1' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG")"
 ta_put "$PCG" '| T9 | 4 | build | Fix it. The defect is gone. · born: own | — | 30 | REQ-1 | lib/a.sh | — |'; cg_cause T9 'Fix it'

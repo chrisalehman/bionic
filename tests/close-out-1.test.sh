@@ -474,7 +474,7 @@ expect_eq "BA2b check and closed-form both name the header's branch (check print
 expect_eq "BA4 the Step 0 facts read the header's branch too" "main" "$(ba_card "$PBF")"
 BAT="$SANDBOX/ba-tree"; mkdir -p "$BAT/payload"; cp -R "$BIONIC_HOOKS_DIR" "$BAT/hooks"; cp -R "$REPO_ROOT/payload/scripts" "$BAT/payload/scripts"
 printf '%s\n' 'v="$(plan_frontmatter_get "$p" integration-branch)"' > "$BAT/hooks/planted.sh"
-expect_eq "BA5 the grep finds the planted reader and lib/plan.sh's, nothing else" "hooks/planted.sh:1 payload/scripts/lib/plan.sh:2" \
+expect_eq "BA5 the grep finds the planted reader, lib/plan.sh's and the name in lib/reader.sh's list of settings, nothing else" "hooks/planted.sh:1 payload/scripts/lib/plan.sh:2 payload/scripts/lib/reader.sh:1" \
   "$( (cd "$BAT" && /usr/bin/grep -rn 'integration-branch' hooks payload) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#|(die|usage|_co_refuse|log_finding)( [a-z-]+)? "' \
      | cut -d: -f1 | uniq -c | awk '{ print $2 ":" $1 }' | LC_ALL=C sort | paste -sd' ' -)"
 

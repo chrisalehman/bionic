@@ -112,7 +112,7 @@ _rh_addrow() { RH_R="$1" RH_S="${3:+## $2
 
 cause: $3
 changes: none}" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] }; if (ENVIRON["RH_S"] != "") print "\n" ENVIRON["RH_S"] }' \
-  "$RH_PLAN" > "$RH_PLAN.t" && mv "$RH_PLAN.t" "$RH_PLAN" && _rh_sealed && _rh_hand plan "the row $2"; }
+  "$RH_PLAN" > "$RH_PLAN.t" && mv "$RH_PLAN.t" "$RH_PLAN" && { [ -z "${2:-}" ] || plan_fixture_reuse "$RH_PLAN" "${2%% *}"; } && _rh_sealed && _rh_hand plan "the row $2"; }
 _rh_cell() {
   local w="$1"; shift
   awk -F'|' -v OFS='|' -v set="$*" '
@@ -540,7 +540,7 @@ rh_play() {
   _rh_put step1 && _rh_approve step1 && _rh_poker "enter Step 2" current 2 || return 1
   printf '%s' "$3" > "$s/$w.spec.md" && _rh_hand prose "the spec, $d.spec.md" || return 1
   _rh_put step2 && _rh_approve step2 && _rh_poker "enter Step 3" current 3 || return 1
-  printf '%s' "$4" >> "$RH_PLAN" || return 1
+  printf '%s' "$4" >> "$RH_PLAN" && plan_fixture_reuse "$RH_PLAN" || return 1
   _rh_sealed
   _rh_hand prose "the plan's Step-3 prose: its rows and its Eval design"
   _rh_put plan && _rh_approve plan && _rh_poker "enter Step 4" current 4
@@ -804,6 +804,7 @@ DOOR_BRANCH="wave/01-x"
 . "${BIONIC_SCRIPTS_DIR}/tests/lib/carry.sh" || return 1 2>/dev/null || exit 1
 # shellcheck source=/dev/null
 declare -F seal_fixture >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/seal-fixture.sh" || return 1 2>/dev/null || exit 1
+declare -F plan_fixture_reuse >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/plan-fixture.sh" || return 1 2>/dev/null || exit 1
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   rehearse "$1" "$WORLD_ROOT/$1"
