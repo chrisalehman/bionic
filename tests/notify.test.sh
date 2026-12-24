@@ -125,6 +125,7 @@ Land the fixture's two requirements under the fixture spec's design.
 |---|---|---|---|---|---|
 | REQ-1 | fixture | AC-1.1 | hermetic | `tests/a.test.sh` | it does not hold |
 FIXEOF
+  plan_fixture_reuse "$p" || return 1
   mkdir -p "$r/.bionic/docs/record/wave-01-fixture"
   printf 'run/v1|ev=step|n=%s|at=2026-10-11T00:0%s:00Z\n' 1 1 2 2 3 3 > "$(run_log "$p")"
   cat > "$q" <<'FIXEOF'

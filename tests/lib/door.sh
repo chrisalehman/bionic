@@ -26,6 +26,7 @@ if [ -z "${WORLD_ROOT:-}" ]; then
 fi
 declare -F world_get >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/worlds.sh" || return 1
 declare -F run_log >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/run-log.sh" || return 1
+declare -F plan_fixture_reuse >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/plan-fixture.sh" || return 1
 if ! type -t bound_marker >/dev/null 2>&1; then
   # shellcheck source=/dev/null
   . "${BIONIC_SCRIPTS_DIR}/tests/lib/bound-marker.sh" || return 1
@@ -133,6 +134,7 @@ canonical_sdlc_version: 15
 |---|---|---|---|---|---|
 | REQ-1 | fixture run | AC-1.1 | hermetic | \`tests/run.sh\` | the whole run is red |$le
 PLAN
+  plan_fixture_reuse "$1" || return 1
   printf 'run/v1|ev=%s|at=2026-10-04T00:0%s:00Z\n' 'step|n=1' 1 'step|n=2' 2 'step|n=3' 3 'step|n=4' 4 \
     'approval|key=step3|by=fixture|said=approved' 5 'dispatch|row=T1|name=dw-T1' 6 'dispatch|row=T2|name=dw-T2' 7 \
     > "$(run_log "$1")"

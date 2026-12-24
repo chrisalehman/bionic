@@ -35,6 +35,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 . "$(dirname "$0")/lib/world.sh"
 . "$(dirname "$0")/lib/carry.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/run-log.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
@@ -419,7 +420,7 @@ awk '{ print } /^working-branch: / { print "fix-cap: 3" }' "$TP" > "$TP.n" && mv
 ta_row() {  # <id> [<size>] -> the row, born own, of size 10 or <size>, and its section opening on what is decided
   awk -v r="| $1 | 4 | build | Fix it. The defect is gone. · born: own | — | ${2:-10} | REQ-1 | T1.txt | — |" \
     '{ print } /^\| T2 \|/ { print r }' "$TP" > "$TP.n" && mv "$TP.n" "$TP" &&
-    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\nchanges: none\n' "$1" >> "$TP"
+    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\nchanges: none\n' "$1" | plan_fixture_add "$TP"
 }
 ta_try() {  # <id> <cause> [<claude dir>] -> task-add <id> --born own; TA_ADDS the events it wrote but unborn
   local n

@@ -196,6 +196,7 @@ db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> th
 }"
     printf '| T5 | 5 | verify | the floor | T1, T2 | 30 | REQ-1 | — | — |\n\n'
   } > "$f"
+  plan_fixture_reuse "$f"
   { printf '%s\n' 'step|n=1' 'step|n=2' 'step|n=3' 'step|n=4' 'approval|key=step3|by=fixture|said=approved' \
       "proof|kind=review|head=$h|evidence=$DB_CARRIED/critic.md|question=adversarial|reader=w-adv|result=fail|scope=piece" \
       'dispatch|row=T1|name=implementor' 'published|row=T1' 'dispatch|row=T2|name=w-T2' 'tree|row=T2|path=.worktrees/01-T2'
@@ -222,6 +223,7 @@ db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 b
   [ "$5" != own ] || t=own
   awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
   case "${DB_NO_CAUSE:-}:$5" in *:regression*) ;; :*) db_cause "$p" "$3" ;; *) printf '\n## %s — Fix %s\n\nchanges: none\n' "$3" "$3" >> "$p" ;; esac
+  plan_fixture_reuse "$p" "$3"
   db_ta "$@"
 }
 # db_cause <plan> <id>: the row's section states its cause and that it changes none; a section DB_NO_CAUSE wrote, holding
@@ -727,7 +729,7 @@ own_land_world() {
   bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$OW_P"
   awk -v r="| T6 | 4 | build | Fix T6. The defect is gone. · tests-adds: 2000 · born: own | — | 30 | REQ-1 | a.sh | — |" \
     '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, T6") } { print } /^\| T5 \| 5 \|/ { print r }' "$OW_P" > "$OW_P.t" && mv "$OW_P.t" "$OW_P"
-  db_cause "$OW_P" T6; db_ta "$DB_POKER" "$OW_R" T6 a.sh own
+  db_cause "$OW_P" T6; plan_fixture_reuse "$OW_P" T6; db_ta "$DB_POKER" "$OW_R" T6 a.sh own
 }
 # own_land <n> -> OW_LAND: the release check's tests lines for a head <n> test characters over the release.
 own_land() {
@@ -764,7 +766,7 @@ section "§RETURNS — a fix names the fix it follows: unrelated fixes to one fi
 # follows: line naming no row, a row no born event shows, or the row itself is born.
 rt_sec() {  # <plan> <id> <line>... -> the row's section, as an edit of the plan writes it
   local p="$1" id="$2"; shift 2
-  { printf '\n## %s — Fix %s\n\n' "$id" "$id"; printf '%s\n' "$@"; } >> "$p"
+  { printf '\n## %s — Fix %s\n\n' "$id" "$id"; printf '%s\n' "$@" "$PLAN_FIXTURE_REUSE"; } | plan_fixture_add "$p"
 }
 rt_world() {  # <label> -> RT_R, RT_P: T3, T4 and T6 born on lib/x.sh, T4's section following T3; the stub opinion passing
   RT_R="$(db_repo "rt-$1")"

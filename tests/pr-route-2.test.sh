@@ -197,7 +197,7 @@ cl_world() {  # <name> <merge|squash|side|open> -> the world, the first request 
   git -C "$R" fetch --quiet origin
   awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T9 | 8 | correction | a correction. One line more after the merge. · complexity: standard | — | 10 | REQ-1 | payload/scripts/lib/english.sh, tests/correction-row.test.sh, CHANGELOG.md | — |" }' \
     "$P" > "$P.n" && mv "$P.n" "$P"
-  printf '\n## T9 — a correction\n\ncause: the person asked for one line more after the merge · belongs: payload/scripts/lib/english.sh · removed by: the row\n' >> "$P"
+  printf '\n## T9 — a correction\n\ncause: the person asked for one line more after the merge · belongs: payload/scripts/lib/english.sh · removed by: the row\n' | plan_fixture_add "$P"
   seal_fixture "$P" "$L"
   RH_ROOT="$R" RH_PLAN="$P" RH_REC="$R/.bionic/docs/record/wave-x" RH_PLUGIN="$BIONIC_SCRIPTS_DIR/payload" RH_DIR="${R%/project}/rh" RH_STATE="$1"
   RH_LOG="$RH_DIR/rehearsal.log"; mkdir -p "$RH_DIR/logs"

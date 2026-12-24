@@ -116,6 +116,7 @@ _fx_plan() {
       fi
       i=$((i + 1)); done
   } > "$p"
+  plan_fixture_reuse "$p"
 }
 
 _fx_specs() {

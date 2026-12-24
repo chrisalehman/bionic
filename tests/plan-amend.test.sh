@@ -80,7 +80,9 @@ pa_plan() {
   mkdir -p "${1%/*}"
   { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n%s---\n\n# fixture\n\n' "$2"
     plan_fixture_head; printf '%s\n' "$3"; printf '%s' "$4"; printf '\n%s\n' "$PA_TD"; } > "$1"
+  plan_fixture_reuse "$1"
 }
+pa_put() { ta_put "$1" "$2" && plan_fixture_reuse "$1"; }   # <plan> <Tasks lines> -> the rows, each writing one with its reuse line
 PA_TD='## Test design
 
 | Requirement | Approach | Criterion | Test type | Test | Fails when |
@@ -112,7 +114,7 @@ pa_plan "$PW" "" '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh
 pa_run "$PW"; PW_KEPT="$(pa_kept "$PW")"
 pa_show "$RW"
 expect_eq "W-1 a plan as approved: plan-amend is refused (exit 1), nothing to show" "1|1" "$RC|$(pa_out 'as approved')"
-ta_put "$PW" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |'
+pa_put "$PW" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |'
 pa_approve "$RW"
 expect_eq "W-2a the change before it is shown adopts nothing: approve plan is refused (exit 1), the kept copy and the approvals unchanged" \
   "1|$PW_KEPT|1|0" "$RC|$(pa_kept "$PW")|$(pa_acts "$PW")"
@@ -125,7 +127,7 @@ pa_show "$RW"
 expect_eq "W-3 plan-amend shows the change (exit 0) and adopts nothing: the kept copy and the approvals unchanged, one ask holding the plan's sum" \
   "0|$PW_KEPT|1|0|$(cksum < "$PW")" "$RC|$(pa_kept "$PW")|$(pa_acts "$PW")|$(pa_drawn "$PW")"
 expect_contains "W-3b …printing what changed against the kept copy" "+| T2 | 4 | build | the second row |" "$OUT"
-cp "$PW" "$TMPROOT/pw.shown"; ta_put "$PW" "$PA_T3"
+cp "$PW" "$TMPROOT/pw.shown"; pa_put "$PW" "$PA_T3"
 pa_approve "$RW"
 expect_eq "W-6 a plan moved since the ask is refused (exit 1), naming plan-amend to show it again; the kept copy unchanged, the ask open" \
   "1|1|$PW_KEPT|$(cksum < "$TMPROOT/pw.shown")" "$RC|$(pa_out 'plan-amend')|$(pa_kept "$PW")|$(pa_drawn "$PW")"
@@ -167,7 +169,7 @@ pa_plan "$PT" "" '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh
 pa_run "$PT"
 printf 'run/v1|ev=approval|key=standing.1|by=fixture|scope=approval:a*|said=approved|at=2026-10-04T00:07:00Z\n' >> "$(run_log "$PT")"
 seal_fixture "$PT" "$(run_log "$PT")"
-ta_put "$PT" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |'
+pa_put "$PT" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |'
 pa_show "$RT" "$PA_EARLY"; TE_RC="$RC"
 pa_ask "$PT" approve:step2
 pa_stop "$RT"
@@ -181,13 +183,13 @@ pa_approve "$RT"
 expect_eq "TE-2 after it approve plan adopts the change (exit 0): the plan kept as approved, nothing open, the amendment's ask closed by that act" \
   "0|$(cksum < "$PT")||1|1" \
   "$RC|$(pa_kept "$PT")|$(pa_open "$PT")|$(pa_ev "$PT" "ask|key=approve:amend|reply=approve plan|")|$(pa_ev "$PT" "approval|key=step3|.*|via=amend|")"
-ta_put "$PT" "$PA_T3"
+pa_put "$PT" "$PA_T3"
 pa_show "$RT" "$PA_EARLY"; pa_stop "$RT"; TE_OPEN="$(pa_open "$PT")"
 pa_approve "$RT"
 expect_eq "TE-3 the same again: open past the turn's end, then adopted (exit 0), each closed by approve plan" \
   "approve:amend|0|$(cksum < "$PT")|2" \
   "$TE_OPEN|$RC|$(pa_kept "$PT")|$(pa_ev "$PT" "ask|key=approve:amend|.*reply=approve plan|")"
-ta_put "$PT" '| T4 | 4 | build | the deploy | approval:deploy | 30 | REQ-1 | lib/d.sh | — |'
+pa_put "$PT" '| T4 | 4 | build | the deploy | approval:deploy | 30 | REQ-1 | lib/d.sh | — |'
 BIONIC_NOW_EPOCH="$PA_EARLY" poke "$RT" standing give 'approval:deploy'; TE_RC="$RC"
 BIONIC_NOW_EPOCH="$PA_EARLY" poke "$RT" standing give 'approval:deploy,amend'
 expect_eq "TE-4 an early yes is asked for the deploy row (exit 0), but one naming the amendment's key is refused (exit 1), naming a change to the plan, and nothing more is asked" \
@@ -211,7 +213,7 @@ pa_plan "$PL" "" '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh
 pa_run "$PL"; PL_KEPT="$(pa_kept "$PL")"
 expect_eq "L-1 an approval that names no sum, as every approval before this did, still reads its kept text: the plan as approved" \
   "$(cksum < "$PL")|0" "$PL_KEPT|$(pa_ev "$PL" 'approval|key=step3|.*|sum=')"
-ta_put "$PL" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |'
+pa_put "$PL" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |'
 pa_show "$RL" "$PA_EARLY"; PL_LOG="$(run_log "$PL")"
 chmod 444 "$PL_LOG"; pa_approve "$RL"; PL_RC="$RC"; chmod 644 "$PL_LOG"
 expect_eq "L-2 an approval whose append to the log fails is refused (exit 2): the earlier approval stands uncancelled, its text the kept one read, the ask open on the plan's sum" \
@@ -220,14 +222,14 @@ pa_approve "$RL"
 expect_eq "L-3 …so the person's approval is given again (exit 0): the plan kept as approved, the ask closed, the new approval naming the sum of the text it adopted" \
   "0|$(cksum < "$PL")||1" "$RC|$(pa_kept "$PL")|$(pa_drawn "$PL")|$(pa_ev "$PL" "approval|key=step3|.*|sum=$(cksum < "$PL")|")"
 cp "$PL" "$TMPROOT/pl.adopted"
-ta_put "$PL" "$PA_T3"
+pa_put "$PL" "$PA_T3"
 pa_keep "$PL"
 expect_eq "L-4 a kept text no standing approval names is not read as approved: the edited plan kept by hand reads as none kept (2)" \
   "2" "$(pa_lib owed.sh -- 'owed_approved "$1" >/dev/null; echo $?' "$PL")"
 cp "$TMPROOT/pl.adopted" "$PL"; pa_keep "$PL"
 expect_eq "L-4b CONTROL …and the adopted text kept again is read again" "0|$(cksum < "$PL")" \
   "$(pa_lib owed.sh -- 'owed_approved "$1" >/dev/null; echo $?' "$PL")|$(pa_kept "$PL")"
-ta_put "$PL" "$PA_T3"
+pa_put "$PL" "$PA_T3"
 pa_show "$RL" "$PA_EARLY"
 PL_AT="$(pa_keep_at "$PL")"; mkdir -m 555 "$PL_AT.approving"; pa_approve "$RL"; rmdir "$PL_AT.approving"
 expect_eq "L-5 a keep made to fail refuses the approval (exit 2), saying so: nothing appended, the adopted text still read" \
@@ -259,7 +261,8 @@ pa_amend "$RR"
 expect_eq "R-3 with the allowance as stated, the amendment is adopted (exit 0), and the budget reads 100, as approved" "0|100 approved" "$RC|$(pa_bud)"
 expect_eq "R-4 the kept section check holds T1's amended section as approved" "0:approved" "$(pa_kept_check T1)"
 poke "$RR" brief T1 pa-T1
-expect_eq "R-5 the changed task's brief renders (exit 0), its judgment the amended words" "0|Rulings: the amended words." \
+expect_eq "R-5 the changed task's brief renders (exit 0), its judgment the amended words" "0|Rulings: the amended words.
+$PLAN_FIXTURE_REUSE" \
   "$RC|$(awk '/^## Judgment/ { f = 1; next } f && NF' "$RR/.bionic/docs/record/wave-01-fixture/briefs/pa-T1.md")"
 poke "$RR" start T1 --role bionic:implementor; [ "$RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/  start: /'
 expect_eq "R-6 that task starts (exit 0): its brief carries the amended words and its tree is made" "0|1|wt/01-T1" \
@@ -346,17 +349,17 @@ pa_in "$PCR" /usr/bin/grep -vF "$PCR_F"; PCR_SUM="$(cksum < "$PCR")"
 pa_show "$RCR"
 expect_eq "CR-1 a change that removes the last test row is shown and asked (exit 0), no fault named; the plan and the kept copy unchanged" \
   "0|0|$PCR_SUM|$PCR_SUM|$PCR_KEPT" "$RC|$(pa_out 'add a test row')|$(pa_drawn "$PCR")|$(cksum < "$PCR")|$(pa_kept "$PCR")"
-ta_put "$PCR" "$PCR_F"; pa_in "$PCR" sed '/^## Test design$/,$d'
+pa_put "$PCR" "$PCR_F"; pa_in "$PCR" sed '/^## Test design$/,$d'
 pa_show "$RCR"
 expect_eq "CR-2 a change that removes every criterion is refused (exit 1), naming the fix, and asks nothing: the ask CR-1 opened stands" "1|1|$PCR_SUM" \
   "$RC|$(pa_out '^the design holds no criteria: add its ## Test design table')|$(pa_drawn "$PCR")"
-printf '\n%s\n' "$PA_TD" >> "$PCR"; ta_put "$PCR" '| T3 | 4 | build | a third row | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |'
+printf '\n%s\n' "$PA_TD" >> "$PCR"; pa_put "$PCR" '| T3 | 4 | build | a third row | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |'
 pa_show "$RCR"
 expect_eq "CR-3 control: a change that keeps both is shown and asked (exit 0)" "0|$(cksum < "$PCR")" "$RC|$(pa_drawn "$PCR")"
 # An approved plan was judged at its approval: a fault it already showed is noted, unless the change edits its row.
 RCS="$(pa_repo can-run-since)"; PCS="$RCS/$PA_REL"
 pa_plan "$PCS" $'walk: required\n' '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |'$'\n''| T2 | 5 | verify | the floor | T1 | 30 | REQ-1 | — | — |' ''
-pa_run "$PCS"; ta_put "$PCS" "$PA_T3"
+pa_run "$PCS"; pa_put "$PCS" "$PA_T3"
 pa_show "$RCS"
 expect_eq "CR-4 a change beside two faults the approved plan showed is asked (exit 0), each fault printed as a note" "0|$(cksum < "$PCS")|1|1|0" \
   "$RC|$(pa_drawn "$PCS")|$(pa_out 'note — .*walk: required and holds no task of the kind walk')|$(pa_out 'note — .*T2: a verify row.s Files name no record')|$(pa_out REFUSED)"

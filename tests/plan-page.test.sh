@@ -96,6 +96,7 @@ put_page() { { cat; printf '\n%s\n' "$TD"; } | page 15 'fix-forecast: 1' "$@"; }
 # pp_step <step> <plan> -> each fault the step's put refuses on as `REFUSED — <fault>`, rc 1; else its facts, rc 0. Run in
 # PP_IN, else the project.
 pp_step() {
+  plan_fixture_reuse "$2"
   local f; f="$(cd "${PP_IN:-$R}" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash -c '. "$1/run.sh" && . "$1/plan.sh" && . "$1/plan-read.sh" && plan_step_faults "$2" "$3"' _ "$PP_LIB" "$@" 2>&1)"
   [ -z "$f" ] || { printf '%s\n' "$f" | sed 's/^/REFUSED — /'; return 1; }
   cd "${PP_IN:-$R}" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "${PP_LIB%/lib}/reader.sh" "$2" facts "step$1" 2>&1
