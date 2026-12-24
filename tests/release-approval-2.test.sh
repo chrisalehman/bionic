@@ -442,7 +442,7 @@ fc_task_plan() {  # <rigor> -> PFC: the task-scale run at <rigor>
 }
 fc_owes() {  # -> the page's owed rows|the rows the gate's two asks at 8 name
   printf '%s|' "$(fc_keys | sed -n 's/^row://p' | sort | paste -sd' ' -)"
-  bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && PLAN="$2" && { matrix_unruled "$2" 8 "$3"; matrix_load "$2" "$3" &&
+  bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && PLAN="$2" && { matrix_unruled "$2" 8; matrix_load "$2" &&
     matrix_table_rows | while IFS=$'"'"'\037'"'"' read -r a t s e u c w; do ! matrix_row_awaits "$t" "$s" "$u" "$c" "$w" || echo "$a"; done; } | sort -u | paste -sd" " -' _ "$FC_LIB" "$PFC" "$FC_R" 2>/dev/null
 }
 fc_close() { fc_in "${FC_READER%/*}/close-out.sh" "$PFC" check 2>/dev/null | /usr/bin/grep -m1 '^facts: '; }
