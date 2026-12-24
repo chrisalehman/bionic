@@ -166,8 +166,8 @@ release_deferrals() {
   done
 }
 
-# The critic's evidence record carries the verdicts its registration writes into the matrix: the first table whose
-# header names AC and verdict and one `verdict:` line, outside fences, as PROOF_RECORD_SHAPE says.
+# The critic's evidence record carries the verdicts its registration writes into the matrix: the newest table whose
+# header names AC and verdict and the last `verdict:` line, one a table, outside fences, as PROOF_RECORD_SHAPE says.
 # proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><VERDICT>` per row, exit 0; or the refusal, exit 1:
 # an empty cell, a criterion twice, a verdict in other words, no row, no verdict: line or two of them.
 PROOF_RECORD_SHAPE='a markdown table whose header row names the columns AC and verdict, one row per criterion, each verdict one of CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED in any case, and one flush-left line: verdict: <VERDICT>[ — <finding>]'
@@ -175,18 +175,18 @@ _PROOF_VERDICTS_AWK='
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     function word(v) { v = toupper(match(v, /[A-Za-z]+/) ? substr(v, RSTART, RLENGTH) : "")
       return (v ~ /^(CONFIRMED|REFUTED|UNVERIFIABLE|WAIVED)$/) ? v : "" }
-    /^[ \t]*```/ { fence = !fence; next }
+    /^[ \t]*```/ { fence = !fence }
+    fence || !/^[ \t]*\|/ { on = 0 }
     fence { next }
-    /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); if (nv == 1) { wv = trim(w); ww = word(wv); if (ww != "") sub(/[A-Za-z]+/, ww, wv) } next }
+    /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); wv = trim(w); ww = word(wv); if (ww != "") sub(/[A-Za-z]+/, ww, wv); next }
     each && /^[A-Za-z]+-[0-9][0-9.]*:/ { a = substr($0, 1, index($0, ":") - 1); v = word(substr($0, length(a) + 2))
-      if (v != "" && !(a in lseen)) { lseen[a] = 1; lrows = lrows a "\t" v "\n" } ; next }
+      if (v != "") { if (!(a in lv)) lo[++nl] = a; lv[a] = v }; next }
     /^[ \t]*\|/ {
-      if (done) next
       n = split($0, c, "|")
-      if (!hdr) {
+      if (!on) {
         ca = 0; cv = 0
         for (j = 2; j < n; j++) { h = tolower(trim(c[j])); if (h == "ac" && !ca) ca = j; if (h == "verdict" && !cv) cv = j }
-        if (ca && cv) hdr = 1
+        if (ca && cv) { on = 1; nt++; nr = 0; rows = bad = ""; split("", seen) }
         next
       }
       if ($0 ~ /^[ \t]*\|[-|: \t]*$/) next
@@ -197,15 +197,14 @@ _PROOF_VERDICTS_AWK='
       seen[a] = 1; rows = rows a "\t" (w == "" ? v : w) "\n"; nr++
       next
     }
-    hdr && !done { done = 1 }
     END {
       if (each) { n = split(rows, r, "\n"); for (i = 1; i < n; i++) { split(r[i], f, "\t"); v = word(f[2]); if (v != "") print f[1] "\t" v }
-        n = split(lrows, r, "\n"); for (i = 1; i < n; i++) { split(r[i], f, "\t"); if (!(f[1] in seen)) print r[i] }; exit }
-      if (!hdr) { print "E\tnotable"; exit }
+        for (i = 1; i <= nl; i++) if (!(lo[i] in seen)) print lo[i] "\t" lv[lo[i]]; exit }
+      if (!nt) { print "E\tnotable"; exit }
       if (bad != "") { print "E\t" bad; exit }
       if (!nr) { print "E\tnorows"; exit }
       if (nv == 0 || wv == "") { print "E\tnowave"; exit }
-      if (nv > 1) { print "E\twavetwice\t" nv; exit }
+      if (nv > nt) { print "E\twavetwice\t" nv; exit }
       if (ww == "") { print "E\tword\tthe wave\t" wv; exit }
       printf "wave\t%s\n%s", wv, rows
     }'
@@ -219,7 +218,7 @@ proof_verdicts() {
     E$'\t'word$'\t'*) out="${out#E$'\t'word$'\t'}"; m="the evidence record $1 gives ${out%%$'\t'*} the verdict ${out#*$'\t'}, which is no verdict word" ;;
     E$'\t'norows*) m="the evidence record $1 has a verdict table with no row" ;;
     E$'\t'nowave*) m="the evidence record $1 carries no verdict: line" ;;
-    E$'\t'wavetwice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} verdict: lines, and the wave has one" ;;
+    E$'\t'wavetwice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} verdict: lines, and the wave has one a table" ;;
     E*|'') m="the evidence record $1 cannot be read for its verdicts" ;;
     *) printf '%s\n' "$out"; return 0 ;;
   esac
@@ -230,10 +229,10 @@ proof_verdicts() {
 proof_row_verdicts() { awk -v each=1 "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null; }
 
 # walk_head <record> <repository> <working head> -> the 40-hex head; exit 1 printing the refusal. A flush-left
-# `head: <sha>` line outside fences names it and must be on the working branch's history; none is the working head.
+# `head: <sha>` line outside fences, the last, names it and must be on the working branch's history; none is the working head.
 walk_head() {
   local h hh
-  h="$(awk '/^[ \t]*```/ { f = !f; next } !f && /^head:[ \t]/ { sub(/^head:[ \t]+/, ""); sub(/[ \t].*$/, ""); print; exit }' "$1" 2>/dev/null)"
+  h="$(awk '/^[ \t]*```/ { f = !f; next } !f && /^head:[ \t]/ { sub(/^head:[ \t]+/, ""); sub(/[ \t].*$/, ""); h = $0 } END { if (h != "") print h }' "$1" 2>/dev/null)"
   if [ -z "$h" ]; then printf '%s' "$3"; return 0; fi
   hh=""
   case "$h" in *[!0-9a-fA-F]*) : ;; ?????*) hh="$(git -C "$2" rev-parse --verify -q "$h^{commit}" 2>/dev/null)" ;; esac
@@ -245,16 +244,17 @@ walk_head() {
   printf '%s' "$hh"
 }
 
-# walk_settle <plan> <evidence> < verdicts -> WALK_DONE, WALK_LEFT (ids a line: a name may hold spaces), WALK_WAVE;
-# exit 1 with WALK_WHY. In the caller's shell. A CONFIRMED row naming a plan criterion is a proof; the record holds every
-# plan criterion a standing walk proof names, read before the new walk is pending, so none is taken from under one.
+# walk_settle <plan> <evidence> < verdicts -> WALK_DONE, WALK_REFUTED, WALK_LEFT (ids a line: a name may hold spaces),
+# WALK_WAVE; exit 1 with WALK_WHY. In the caller's shell. A CONFIRMED row naming a plan criterion is a proof, a REFUTED one
+# a failed proof, taking the earlier back; the record holds every plan criterion a standing walk proof confirms, read
+# before the new walk is pending, so none is taken from under one.
 walk_settle() {
   local plan="$1" ev="$2" ac v known facts walked named=$'\n' left=""
-  WALK_DONE=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
+  WALK_DONE=""; WALK_REFUTED=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
   _proof_reader_load && known="$(reader_criteria "$plan" 2>/dev/null)" || known=""
   proof_facts_at "$(proof_run_plan "$plan")" || { WALK_WHY="the run's facts cannot be read, so the standing walk cannot be judged"; return 1; }
   walked="$(_proof_facts_awk -F'|' "$(proof_fact_awk)"'ev() == "proof" { k = line_kv("kind"); e = line_kv("evidence"); a = line_kv("ac")
-      if (k == "walk") w[e] = 1; else if (k == "" && a != "") by[a] = e }
+      if (k == "walk") w[e] = 1; else if (k == "" && a != "") { if (line_kv("result") == "fail") delete by[a]; else by[a] = e } }
     END { for (a in by) if (by[a] in w) print a }')"
   while IFS='	' read -r ac v; do
     [ -n "$ac" ] || continue
@@ -265,7 +265,11 @@ walk_settle() {
          return 1 ;;
     esac
     named="$named$ac"$'\n'
-    if [ "$v" = CONFIRMED ]; then WALK_DONE="${WALK_DONE:+$WALK_DONE$'\n'}$ac"; else WALK_LEFT="${WALK_LEFT:+$WALK_LEFT$'\n'}$ac"; fi
+    case "$v" in
+      CONFIRMED) WALK_DONE="${WALK_DONE:+$WALK_DONE$'\n'}$ac" ;;
+      REFUTED) WALK_REFUTED="${WALK_REFUTED:+$WALK_REFUTED$'\n'}$ac" ;;
+      *) WALK_LEFT="${WALK_LEFT:+$WALK_LEFT$'\n'}$ac" ;;
+    esac
   done
   while IFS= read -r ac; do
     [ -n "$ac" ] || continue
@@ -298,15 +302,15 @@ walk_register() {
   return 0
 }
 walk_append() {
-  local ac
+  local ac r
   if ! proof_event "$WALK_PLAN" "${WALK_EV[@]}"; then
     poker_unwritten "the walk proof at ${WALK_HEAD:0:12} in the run's log of $WALK_PLAN" "proof-add with the same arguments"
   fi
-  while IFS= read -r ac; do
+  while IFS=$'\t' read -r ac r; do
     [ -n "$ac" ] || continue
-    proof_event "$WALK_PLAN" "ac=$ac" "evidence=$WALK_REL" \
+    proof_event "$WALK_PLAN" "ac=$ac" "evidence=$WALK_REL" ${r:+"$r"} \
       || say "the walk is registered, but the proof of $ac could not be appended to the run's log: register the walk again."
-  done <<< "$WALK_DONE"
+  done <<< "$WALK_DONE"$'\n'"$(printf '%s\n' "$WALK_REFUTED" | awk 'NF { print $0 "\tresult=fail" }')"
   proof_pending
 }
 # walk_recorded: one `ev=walk` line naming the record and how many criteria it discharged, after the proofs; the
@@ -317,8 +321,8 @@ walk_recorded() {  # <plan> <record docs-relative>
     || say "the walk is registered, but the ev=walk line could not be appended to the landing record."
 }
 walk_said() {  # <record docs-relative> -> what the registration discharged, one line, each list's ids joined by "; "
-  printf 'the walk discharged %s (%s); left as they stood: %s; record: %s; verdict: %s' \
-    "$(_walk_ids "${WALK_DONE:-no criterion}")" "${WALK_N:-0}" "$(_walk_ids "${WALK_LEFT:-none}")" "$1" "$WALK_WAVE"
+  printf 'the walk discharged %s (%s); refuted: %s; left as they stood: %s; record: %s; verdict: %s' \
+    "$(_walk_ids "${WALK_DONE:-no criterion}")" "${WALK_N:-0}" "$(_walk_ids "${WALK_REFUTED:-none}")" "$(_walk_ids "${WALK_LEFT:-none}")" "$1" "$WALK_WAVE"
 }
 _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $0 }'; }   # <ids, one per line> -> one line
 
@@ -590,8 +594,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     say "approve — undo: bash ${HOOK_DIR}/session-poker.sh approve $AP_NAME"
     exit 0
   }
-  # A raise is the person's: the wall asks it by Claude Code's prompt, so its number is theirs. An overrun's raise
-  # closes its budget's ask, `budget:<b>`.
+  # A raise is the person's, so its number is theirs. An overrun's raise closes its budget's ask, `budget:<b>`.
   raise_lines() {
     local was
     bionic_need plan-read.sh allowance_value && was="$(allowance_value "$PV_PLAN" "$AP_RAISE")" || was="$?"
@@ -676,8 +679,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   }
 
   # instruct: one instruct event in the bound open run's log, read by lib/reader.sh `reader_q_instructions`: given (the
-  # next I<n>, its words), lifted, or disposed to its home. Given, lifted or filed in the person's file, it records their
-  # latest message (`poker_note`).
+  # next I<n>, its words), lifted, or disposed to its home. Given, lifted or filed in the person's file, it is signed by
+  # the orchestrator unless IN_BY is empty, the person's (`poker_note`): only their words make a row ordered.
   poker_verb_instruct() {
     local plan all n
     poker_needs_open_run "to hold the instruction"
@@ -699,9 +702,9 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     PK_FIELDS=(); PK_UNDO=""
     if [ -n "$IN_SAID" ]; then
       case "$IN_ACT" in
-        given) poker_note "$plan" "instruct lift $IN_ID"; PK_FIELDS=("said=$(log_text "$IN_WORDS")" "${PK_FIELDS[@]}") ;;
-        lifted) poker_note "$plan" "instruct <words>, a new instruction" ;;
-        *) poker_note "$plan" "none: a home stands; instruct <words> gives a new instruction" ;;
+        given) poker_note "$plan" "instruct lift $IN_ID" "$IN_BY"; PK_FIELDS=("said=$(log_text "$IN_WORDS")" "${PK_FIELDS[@]}") ;;
+        lifted) poker_note "$plan" "instruct <words>, a new instruction" "$IN_BY" ;;
+        *) poker_note "$plan" "none: a home stands; instruct <words> gives a new instruction" "$IN_BY" ;;
       esac
     fi
     if ! line_event "$plan" instruct "act=$IN_ACT" "id=$IN_ID" ${IN_TO:+"to=$IN_TO"} ${IN_REF:+"ref=$IN_REF"} \
@@ -709,7 +712,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       poker_unwritten "the instruction in the run's log of $plan" "instruct with the same arguments"
     fi
     case "$IN_ACT" in
-      given) say "instruct — $IN_ID given; every agent started from now on is handed it, and the close holds until it has a home." ;;
+      given) say "instruct — $IN_ID given by ${IN_BY:-the person}; every agent started from now on is handed it, and the close holds until it has a home." ;;
       lifted) say "instruct — $IN_ID lifted; no agent started from now on is handed it." ;;
       *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}." ;;
     esac
@@ -718,10 +721,28 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   }
 
   # An early yes names each approval and the rows that wait on it, each at the sum of its text, and covers those
-  # alone: a pattern would cover a name added later, and a budget no ask at all, so both are refused.
+  # alone: a pattern would cover a name added later, and a budget no ask at all, so both are refused. A ruling is the
+  # person's words and covers nothing by itself, so it asks nothing. No number is used twice, since an act names one.
   poker_verb_standing() {
     local n="$SG_ARG" scope="" names covers="" asked="" title k rows t w act
     plan_verb_open standing
+    if [ "$SG_ACT" = list ]; then
+      t="$(sitrep_standing "$PV_PLAN")" || poker_unread "the run's log" standing
+      if [ -n "$t" ]; then printf '%s\n' "$t"; else say "standing — none stands."; fi
+      exit 0
+    fi
+    if [ "$SG_ACT" != lift ]; then
+      t="$(reader_events "$PV_PLAN")" || poker_unread "the run's log" "standing $SG_ACT with the same words"
+      n="$(printf '%s\n' "$t" | awk -F'|' "$_READER_AWK"'{ k = line_kv("key") } sub(/^(approve:)?standing[.]/, "", k) && k + 0 > m { m = k + 0 } END { print m + 1 }')"
+    fi
+    if [ "$SG_ACT" = rule ]; then
+      person_name "$PV_REPO" || { die "$PERSON_SAID"; exit 1; }
+      bionic_need proof.sh proof_approval_event && proof_approval_event "$PV_PLAN" "standing.$n" "by=$PERSON_NAME" scope=ruling "said=$(log_text "$SG_ARG")" \
+        || poker_unwritten "the ruling in the run's log" "standing rule with the same words"
+      say "standing — standing.$n recorded, given by $PERSON_NAME; it stands until lifted or the run ends."
+      poker_undo "session-poker.sh standing" "<n>=$n"
+      exit 0
+    fi
     if [ "$SG_ACT" = give ]; then
       case "$SG_ARG" in
         budget:*) die "REFUSED — an early yes covers named approvals, never a budget: $SG_ARG. Fix: session-poker.sh standing give approval:<name>[,<name>…]."; exit 1 ;;
@@ -745,12 +766,12 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
         scope="${scope:+$scope,}$k"; asked="${asked:+$asked, and }approval $k, which $t on"
       done
       scope="approval:$scope"; title="$scope ${covers#,}"
-      n="$(owed_rounds 'approve:standing\.[0-9]+' "$PV_PLAN" "$PV_REPO" | awk '{ v = substr($1, 18) + 0; if (v > m) m = v } END { print m + 1 }')"
       asked="give standing.$n: $asked, until lifted or the run ends? A row added or changed after it is asked about again."
     else
-      scope="$(owed_standing "$PV_PLAN" | awk -F'\t' -v k="standing.$n" '$1 == k { print $2 }')"
+      IFS=$'\t' read -r _ scope _ w _ <<< "$(owed_standing "$PV_PLAN" | awk -F'\t' -v k="standing.$n" '$1 == k')"
       [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand. Fix: session-poker.sh standing lift <n> of one that does."; exit 1; }
       title="$scope"; asked="lift standing.$n: $scope is asked about again from now on?"
+      [ "$scope" != ruling ] || asked="lift standing.$n, the ruling: $w?"
     fi
     bionic_need owed.sh owed_approval_answers && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$(owed_approval_answers "standing.$n")" "approve:standing.$n" "$SG_ACT standing.$n: $title" \
       "$asked" \
@@ -1337,7 +1358,7 @@ PF_PAIRS_LIST
     say "waive — $ac waived by $(clean "$who"): one waiver event in the run's log."
   }
 
-  # waive: one waiver event, the person's by Claude Code's prompt; the plan is not written:
+  # waive: one waiver event, on the person's word in the chat; the plan is not written:
   #
   #   waiver question=<q> head=<working head> by=<git user.name> why=<why>
   #

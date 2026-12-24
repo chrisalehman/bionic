@@ -337,6 +337,20 @@ expect_eq "RC-3 AC-25.1 the page prints the tasks landed, the criteria and the w
   "landed=2 tasks=3 criteria=2 waived=1|landed=2 tasks=3 criteria=2 waived=1" \
   "$(rc_card)|$(printf '%s\n' "$RC_ALL" | awk '{ for (i = 1; i <= NF; i++) { split($i, k, "="); v[k[1]] = k[2] } } END { printf "landed=%s tasks=%s criteria=%s waived=%s", v["landed"], v["tasks"], v["criteria"], v["waived"] }')"
 
+section "§DROPPED-COUNT: the count of dropped tasks is the count the reader calls dropped (AC-3.1)"
+# fails-when: the count keeps its own rule, so a task that landed and is named by a drop after it counts as dropped here.
+dc_n() {  # <log lines> -> dropped tasks the facts count|those the reader calls dropped
+  local n; fc_plan "$CA_EVS
+$1"; n="$(rn_counts 2026-10-15T00:00:00Z | sed -n 's/^run: .* dropped=\([0-9]*\).*/\1/p')"
+  printf '%s|%s' "${n:-0}" "$( . "$BIONIC_HOOKS_DIR/../payload/scripts/lib/units.sh"; units_rows "$PFC" | awk -F'\t' '$10 == "dropped" { n++ } END { print n + 0 }')"
+}
+dc_l() { printf 'run/v1|ev=%s|at=2026-10-13T0%s:00:00Z\n' "$1" "$2"; }
+DC_3="$(dc_l 'drop|row=T3|why=x' 1)"; DC_1="$(dc_l 'drop|row=T1|why=x' 2)"
+expect_eq "DC-1 AC-3.1 T3 pending, dropped, dropped and born again, and T1 landed then named by a drop: the facts count what the reader calls dropped" \
+  "0|0 1|1 1|1 0|0 1|1" "$(dc_n '') $(dc_n "$DC_3") $(dc_n "$DC_3
+$(dc_l 'born|row=T3|reason=again' 3)") $(dc_n "$DC_1") $(dc_n "$DC_3
+$DC_1")"
+
 section "§AMENDMENTS: each amendment of the approved plan is printed among the calls, with the person's words and what it adopted"
 # fails-when: an amendment is not printed, or printed without its words, what it adopted or its rows' minutes, or
 # with the recorded answer, not the words typed; a run with no amendment reads otherwise.
@@ -742,7 +756,7 @@ PV_T="$(fc_floor "$FC_T")
 $(fc_reads "$FC_T")"
 fc_plan "$PV_T"; pv_ap
 expect_eq "PV-8 AC-4.2 a version a whole run proves, its tests holding a timed file with no timed run: release is refused (exit 1), none written, naming the timed files and when they run" \
-  "1|0|yes|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files have no run at ${FC_T:0:8}")|$(fc_has "$OUT" 'they run alone once no build task is open')"
+  "1|0|yes|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files have no run at ${FC_T:0:8}")|$(fc_has "$OUT" 'they run alone on a quiet machine once no build task is open')"
 fc_unpage; fc_plan "$PV_T"; fc_page
 expect_contains "PV-9 …the page does not ask the release, and says why" "is not asked: the version ${FC_T:0:8} is not proven: its timed files have no run at ${FC_T:0:8}" "$FC_RC $(fc_out fc_flat) $FC_ERR"
 fc_plan "$PV_T"; pv_signed "$FC_T"; fc_release

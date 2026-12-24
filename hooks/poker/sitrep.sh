@@ -1611,9 +1611,15 @@ sitrep_so_far() {
   printf 'run.so-far: %s %s taken by hand · %s open %s%s\n' "$h" "$(english_noun "$h" act acts)" "$a" "$(english_noun "$a" ask asks)" "$o"
 }
 
-sitrep_standing() {
-  owed_standing "$1" | awk -F'\t' '{ print "standing: " $1 " " $2 " — " $4; n = split($5, u, " ")
-    for (i = 1; i <= n; i++) { k = index(u[i], "@"); print "  " $1 " covered " substr(u[i], 1, k - 1) " · " substr(u[i], k + 1) } }'
+sitrep_standing() {  # <plan> -> each early yes and ruling that stands: its words, giver and local time, then its uses; 2 unread
+  local r k s at w u by e
+  r="$(owed_standing "$1")" && bionic_need time.sh time_local || return 2
+  [ -n "$r" ] || return 0
+  while IFS=$'\037' read -r k s at w u _ by; do
+    e="$(iso_epoch "$at")" && at="$(time_local "$e" '%Y-%m-%d %-I:%M %p %Z')"
+    printf 'standing: %s %s — %s · %s %s\n' "$k" "$s" "$w" "${by:--}" "$at"
+    for e in $u; do printf '  %s covered %s · %s\n' "$k" "${e%%@*}" "${e#*@}"; done
+  done <<< "$(printf '%s\n' "$r" | tr '\t' '\037')"
 }
 
 sitrep_m() { printf '%s: %s — %s · unit: %s · %s\n' "$1" "$2" "$3" "$4" "$5"; }

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 7, the second part of shard 5: §STANDING, §ACT-USAGE, §AGAIN-ASK,
-# §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §PACE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §PAGES-PRESENT, §QUEUE-STATUS, §DIAGNOSE,
+# §STANDING-APPROVAL, §RULING-LISTED, §INSTRUCT-SIGNED, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §PACE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §PAGES-PRESENT, §QUEUE-STATUS, §DIAGNOSE,
 # §LOOP-STOP. Its setup is tests/session-poker-5.prelude.sh, shared with session-poker-5.test.sh.
 
 set -uo pipefail
@@ -91,6 +91,32 @@ sa_rc() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2" | grep -c 
 SA_CL="$SAR/lib-unread"; cp -R "$SP_SCR/lib" "$SA_CL"; printf '\nreader_lines() { return 3; }\n' >> "$SA_CL/reader.sh"
 expect_eq "SA-UNTOLD owed_standing answers the standing approval from the log; the log unread, nothing and exit 2" \
   "1 rc=0|0 rc=2" "$(sa_rc "$SAB")|$(SA_LIB="$SA_CL" sa_rc "$SAB")"
+
+section "§RULING-LISTED: a ruling is recorded once and listed in the words given, with the giver and the time, until it is lifted (REQ-12 AC-12.1)"
+# fails-when: the words are altered, the giver or the time is missing, a lifted ruling is listed or its number used again.
+RLR="$(make_repo ruling)"; RLL="$(run_log "$(s34_plan "$RLR" 4)")"; RL_W="merge when it's green: \\n & 100% \"yes\" — don't ask"
+rl_list() { poke "$RLR" standing; printf '%s' "$RC|$(outg '^standing:' | paste -sd'|' -)"; }
+rl_line() { printf 'standing: standing.%s ruling — %s · %s %s' "$1" "$2" "$GIT_AUTHOR_NAME" "$(bash -c '. "$1/time.sh"; time_local "$(iso_epoch "$2")" "%Y-%m-%d %-I:%M %p %Z"' _ "$SP_SCR/lib" "$(sed -n "s/.*|key=standing.$1|.*|at=\([^|]*\).*/\1/p" "$RLL" | head -1)")"; }
+poke "$RLR" standing rule ' '; expect_eq "RL-0 a ruling of no words is a usage error, and none is listed" "2|0|" "$RC|$(rl_list)"
+poke "$RLR" standing rule "$RL_W"; RL_A="$RC|$(outg -c 'Ask them')"; poke "$RLR" standing rule 'tag it too'
+expect_eq "RL-1 AC-12.1 each is recorded with no question and listed in its words, with who gave it and when" \
+  "0|0|0|$(rl_line 1 "$RL_W")|$(rl_line 2 'tag it too')" "$RL_A|$(rl_list)"
+poke "$RLR" standing lift 2; expect_eq "RL-2 the lift's question shows the words" "1" "$(outg -c 'lift standing.2.*tag it too')"
+poke "$RLR" approve standing.2; RL_A="$(rl_list)"; poke "$RLR" standing rule 'a third'
+expect_eq "RL-3 a lifted ruling is not listed, and no number is used twice" "0|$(rl_line 1 "$RL_W")|0|$(rl_line 1 "$RL_W")|$(rl_line 3 'a third')" "$RL_A|$(rl_list)"
+
+section "§INSTRUCT-SIGNED: the orchestrator signs an instruction the person did not give, and it makes no task one they ordered (REQ-12 AC-12.6)"
+# fails-when: an instruction, its lift or its file home is signed with the git user's name unasked, or the orchestrator's orders a task.
+ISR="$(make_repo signed)"; ISP="$(s34_plan "$ISR" 4)"; ISL="$(run_log "$ISP")"
+is_by() { /usr/bin/grep -F "|ev=instruct|act=$1|id=$2|" "$ISL" | sed 's/.*|by=\([^|]*\)|.*/\1/'; }
+poke "$ISR" instruct 'land T1'; poke "$ISR" instruct 'land T2' --starter person; poke "$ISR" instruct 'be brief'
+expect_eq "IS-1 AC-12.6 the orchestrator signs its own, the person theirs, the flag in no words" "orchestrator|$GIT_AUTHOR_NAME|1" \
+  "$(is_by given I1)|$(is_by given I2)|$(/usr/bin/grep -c '|id=I2|said=land T2|' "$ISL")"
+for a in 1 2; do poke "$ISR" instruct dispose "I$a" mechanism "T$a"; printf 'run/v1|ev=published|row=T%s|commit=c%s|kind=queue|at=2026-12-01T00:00:00Z\n' "$a" "$a" >> "$ISL"; done
+expect_eq "IS-2 AC-12.6 only the person's instruction makes its task one they ordered" "c2 T2" \
+  "$(bash -c '. "$1/reader.sh"; reader_q_ordered "$2"' _ "$SP_SCR/lib" "$ISP" | tr '\t' ' ')"
+poke "$ISR" instruct dispose I3 file; poke "$ISR" instruct lift I3
+expect_eq "IS-3 a file home and a lift are signed the same way" "orchestrator|orchestrator" "$(is_by disposed I3)|$(is_by lifted I3)"
 
 section "§STANDING-CONTROL: a control byte in a typed word is recorded as a space, so no typed byte splits the kept state"
 # fails-when: log_append passes a control byte through (SA-RS2), or folds it in said= alone (SA-RS2: the waiver's, the
@@ -483,13 +509,13 @@ dg_diag --missed 'each fix read one writer'
 expect_eq "DG-4 AC-5.3 the second opinion objects: refused (exit 1), asked once, its objection recorded and no diagnosis" "1|1|1|1" \
   "$RC|$(op_count)|$(dg_log | /usr/bin/grep -c '|ev=opinion|.*|answer=object|reason=merge the writers first|' || :)|$(dg_calls)"
 op_reply '{\"ok\": true}'
-dg_diag --missed 'each fix read one writer'
+dg_diag --missed 'each fix read one writer, never their path'   # an objection stands against the words it was made on
 DG_ID="$(printf '%s\n' "$OUT" | sed -n 's/^poker: diagnose — \(r[^ ]*\) .*/\1/p')"
 DG_L="$(dg_log | /usr/bin/grep "|ev=ruling|id=$DG_ID|" || :)"
 DG_O="$(dg_log | /usr/bin/grep '|ev=opinion|.*|answer=pass|' | sed -n 's/^run\/v1|ev=opinion|id=\(o[^|]*\)|.*/\1/p' | tail -1)"
 expect_eq "DG-5 AC-5.3 the opinion passing: the diagnosis is recorded (exit 0), the opinion asked once" "0|1|2" "$RC|$(op_count)|$(dg_calls)"
 expect_regex "DG-5b …one call of no writer, holding its question, cause, where it belongs, what was missed, its minutes, the opinion's id and answer" \
-  "\|row=\|writer=-\|question=adversarial\|recorded=[0-9]+\|cause=each writer drops its own error\|belongs=lib/f.sh\|missed=each fix read one writer\|adds=20\|opinion=$DG_O\|answer=pass\|by=diagnosis\|text=the writers share one error path\|" "$DG_L"
+  "\|row=\|writer=-\|question=adversarial\|recorded=[0-9]+\|cause=each writer drops its own error\|belongs=lib/f.sh\|missed=each fix read one writer, never their path\|adds=20\|opinion=$DG_O\|answer=pass\|by=diagnosis\|text=the writers share one error path\|" "$DG_L"
 dg_add T32 lib/f1.sh "$DG_R2#1"
 expect_eq "DG-6 AC-5.4 the fix of the confirming read's finding is born now (exit 0)" "0|1" "$RC|$(dg_born T32 | /usr/bin/grep -c .)"
 expect_contains "DG-6b …its born event names the newest diagnosis since that read, never the older one" "|diag=$DG_ID|" "$(dg_born T32)"
@@ -555,8 +581,9 @@ ls_next() {  # <n> [<findings> [<rating>]] -> the n-th reading, of a new landing
   LS_H="$(git -C "$LS_WT" rev-parse HEAD)"; ls_read "$1" "$h" "$LS_H" "${2:-1}" "${3:-S2}"
 }
 ls_add() { ta_add "$RLS" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "$2" --born "$3"; }
+LS_K=0   # numbers each diagnosis's words, since the same words are asked about once
 ls_diag() { poke "$RLS" diagnose "$@" adversarial 'the writers share one error path' --cause 'each writer drops its own error' \
-  --belongs 'lib/f.sh' --missed 'each fix read one writer' --adds 20; }
+  --belongs 'lib/f.sh' --missed "each fix read one writer, pass $((LS_K += 1))" --adds 20; }
 ls_diags() { ls_log | /usr/bin/grep -c "|ev=ruling|.*|question=${1:-adversarial}|.*|by=diagnosis|" || :; }
 ls_born() { ls_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
 ls_opens() { ls_log | /usr/bin/grep -c "|ev=ask|key=${1:-budget:passes}|.*|answers=passes <n>" || :; }

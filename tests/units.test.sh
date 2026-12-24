@@ -196,6 +196,7 @@ db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> th
 }"
     printf '| T5 | 5 | verify | the floor | T1, T2 | 30 | REQ-1 | — | — |\n\n'
   } > "$f"
+  plan_fixture_reuse "$f"
   { printf '%s\n' 'step|n=1' 'step|n=2' 'step|n=3' 'step|n=4' 'approval|key=step3|by=fixture|said=approved' \
       "proof|kind=review|head=$h|evidence=$DB_CARRIED/critic.md|question=adversarial|reader=w-adv|result=fail|scope=piece" \
       'dispatch|row=T1|name=implementor' 'published|row=T1' 'dispatch|row=T2|name=w-T2' 'tree|row=T2|path=.worktrees/01-T2'
@@ -222,6 +223,7 @@ db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 b
   [ "$5" != own ] || t=own
   awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
   case "${DB_NO_CAUSE:-}:$5" in *:regression*) ;; :*) db_cause "$p" "$3" ;; *) printf '\n## %s — Fix %s\n\nchanges: none\n' "$3" "$3" >> "$p" ;; esac
+  plan_fixture_reuse "$p" "$3"
   db_ta "$@"
 }
 # db_cause <plan> <id>: the row's section states its cause and that it changes none; a section DB_NO_CAUSE wrote, holding
@@ -727,7 +729,7 @@ own_land_world() {
   bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$OW_P"
   awk -v r="| T6 | 4 | build | Fix T6. The defect is gone. · tests-adds: 2000 · born: own | — | 30 | REQ-1 | a.sh | — |" \
     '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, T6") } { print } /^\| T5 \| 5 \|/ { print r }' "$OW_P" > "$OW_P.t" && mv "$OW_P.t" "$OW_P"
-  db_cause "$OW_P" T6; db_ta "$DB_POKER" "$OW_R" T6 a.sh own
+  db_cause "$OW_P" T6; plan_fixture_reuse "$OW_P" T6; db_ta "$DB_POKER" "$OW_R" T6 a.sh own
 }
 # own_land <n> -> OW_LAND: the release check's tests lines for a head <n> test characters over the release.
 own_land() {
@@ -764,7 +766,7 @@ section "§RETURNS — a fix names the fix it follows: unrelated fixes to one fi
 # follows: line naming no row, a row no born event shows, or the row itself is born.
 rt_sec() {  # <plan> <id> <line>... -> the row's section, as an edit of the plan writes it
   local p="$1" id="$2"; shift 2
-  { printf '\n## %s — Fix %s\n\n' "$id" "$id"; printf '%s\n' "$@"; } >> "$p"
+  { printf '\n## %s — Fix %s\n\n' "$id" "$id"; printf '%s\n' "$@" "$PLAN_FIXTURE_REUSE"; } | plan_fixture_add "$p"
 }
 rt_world() {  # <label> -> RT_R, RT_P: T3, T4 and T6 born on lib/x.sh, T4's section following T3; the stub opinion passing
   RT_R="$(db_repo "rt-$1")"
@@ -1401,7 +1403,7 @@ section "§ASKS — the readers in units, plans, asks and walls ask the run's lo
 AS_R="$(db_repo asks)"; AS_H="$(printf 'a%.0s' {1..40})"
 AS_P="$(db_plan "$AS_R" 10 "" "$(printf '%s\n' 'published|row=T2|commit=ABCDEF1' \
   'verdict|row=T2|commit=c0ffee1200|suite=a.test.sh|result=green|log=-' \
-  'approval|key=standing.1|scope=approval:ship-a|covers=ship-a:T1:1.2|said=ships are yours' 'approval|key=ship-a|by=standing.1|said=s' \
+  'approval|key=standing.1|by=me|scope=approval:ship-a|covers=ship-a:T1:1.2|said=ships are yours' 'approval|key=ship-a|by=standing.1|said=s' \
   'ask|key=approve:x|title=t|prompt=p' 'ask|key=approve:x|reply=me|answer=yes' \
   "proof|kind=walk|head=$AS_H|evidence=walk.md|result=pass|scope=whole|environments=local,ci")" \
   'goals: gate · a green (a.test.sh §ONE)')"
@@ -1410,7 +1412,7 @@ AS_REC="$AS_R/.bionic/docs/$DB_OWN/run.log"
 as_ask() { bash -c 'for l in units plan owed walls line; do . "$1/$l.sh" >/dev/null 2>&1 || exit 9; done; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@" 2>/dev/null; }
 expect_eq "AS-1 units_record_landings: each published row in order, its commit in lower case" "$(printf '1\tT1\t\n2\tT2\tabcdef1')" "$(as_ask units_record_landings "$AS_REC")"
 expect_eq "AS-2 plan_goals_read: a suite goal reads its newest green" "$(printf 'reached\tgate\ta green\ta.test.sh green at c0ffee12')" "$(as_ask plan_goals_read "$AS_P" "$AS_REC" "")"
-expect_eq "AS-3 owed_standing: the standing rule, its scope, its use and the list it covers" "$(printf 'standing.1\tapproval:ship-a\t2026-10-20T00:00:13Z\tships are yours\tship-a@2026-10-20\tship-a:T1:1.2')" "$(as_ask owed_standing "$AS_P")"
+expect_eq "AS-3 owed_standing: the standing rule, its scope, its use, the list it covers and its giver" "$(printf 'standing.1\tapproval:ship-a\t2026-10-20T00:00:13Z\tships are yours\tship-a@2026-10-20\tship-a:T1:1.2\tme')" "$(as_ask owed_standing "$AS_P")"
 expect_eq "AS-4 owed_stops: the asks after Step 3 and their minutes" "$(printf '1\t0')" "$(as_ask owed_stops "$AS_P")"
 # The evidence gate defines its readers inside its own body, so this one is taken from the file as written.
 AS_WALK="$(sed -n '/^_eg_v15_walk_envs() {/,/^}/p' "$REPO_ROOT/payload/scripts/lib/walls.sh")"

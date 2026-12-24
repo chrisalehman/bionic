@@ -238,6 +238,7 @@ ta_add() {
   case "$b" in regression:*) ;; *) awk -v id="$1" -v t="$4" -v c="cause: the defect it answers · belongs: lib · removes · removed by: the fix" -v g="${TA_CHANGES:-none}" '
     BEGIN { if (g != "-") c = c "\nchanges: " g }
     { print } /^## / && $2 == id && !d { print ""; print c; d = 1 } END { if (!d) printf "\n## %s — %s\n\n%s\n", id, t, c }' "$p" > "$p.c" && mv "$p.c" "$p" ;; esac
+  plan_fixture_reuse "$p" "$1"
   cp "$p" "$TMPROOT/s42-before"; poke "$repo" task-add "$1" ${b:+--born "$b"}
   [ "${TA_PASTE:-}$RC" = 11 ] && [ "${OUT/ is short /}" != "$OUT" ] && { ta_put "$p" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"; poke "$repo" task-add "$1" ${b:+--born "$b"}; }; :
 }

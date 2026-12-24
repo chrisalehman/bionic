@@ -1004,7 +1004,7 @@ co_issues() {  # -> 0 with CO_ISS_DONE (space-joined) and CO_ISS_LEFT (`<n> (<wh
         q = r[i]; nc = split(crit[q] " " serves[q], cs, " "); why = ""; m = 0; split("", seen)
         for (j = 1; j <= nc; j++) {
           c = cs[j]; if (c == "" || (c in seen)) continue; seen[c] = 1; m++
-          if (by[c] == "proof" || by[c] == "approval") continue
+          if (by[c] == "proof") continue
           why = why (why == "" ? "" : ", ") c (by[c] == "waiver" ? " waived" : " not proved")
         }
         if (!m) why = q " has no criterion"

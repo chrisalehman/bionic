@@ -101,7 +101,7 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed 
 # run_counts <plan> <project root> [<instant> [<calls> [<units_growth lines>]]] -> the counts over the facts written by <instant>, else now:
 # `run: tasks=<n> landed=<n>[ dropped=<n>] planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n> · calls=<n>` and
 # each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand, added those `units_growth` reads
-# added; a full run is a `follow` event with a result; a waived criterion is never met; the calls are run_calls's at
+# added; a full run is a `follow` event with a result; a waived or a refuted criterion is never met; the calls are run_calls's at
 # <instant>, which a caller holding them passes, as it passes the growth it read. 2 unread.
 run_counts() {
   local plan="$1" root="$2" on="${3:-}" facts cells calls rc growth
@@ -112,7 +112,7 @@ run_counts() {
   cells="$(reader_facts() { printf '%s\n' "$facts"; }; reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
   if [ $# -ge 5 ]; then growth="$5"; else growth="$(units_growth "$plan" 2>/dev/null)"; fi
   if [ $# -ge 4 ]; then calls="$4"; else calls="$(run_calls "$plan" "$root" "$on" "$growth")" || return 2; fi
-  printf '%s\n' "$facts" | UNITS="$(units_rows "$plan" 2>/dev/null)" ROWS="$growth" CELLS="$cells" CALLS="$calls" awk -F'|' "$_LINE_FIELDS_AWK"'
+  printf '%s\n' "$facts" | UNITS="$(units_rows "$plan" 2>/dev/null)" ROWS="$growth" CELLS="$cells" CALLS="$calls" awk -F'|' "$_READER_AWK$_READER_DROP_AWK"'
     BEGIN {
       n = split(ENVIRON["UNITS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 10) { t++; row[f[1]] = 1 }
       n = split(ENVIRON["ROWS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); if (f[2] == "added") ad++ }
@@ -120,11 +120,10 @@ run_counts() {
       n = split(ENVIRON["CALLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 2 && f[1] == "call") { k++; if (!(f[2] in s)) o[++ns] = f[2]; s[f[2]]++ }
     }
     (e = line_kv("ev")) == "published" && ((r = line_kv("row")) in row) && !(r in ld) { ld[r] = 1; nl++ }
-    e == "drop" && (r = line_kv("row")) in row { dp[r] = 1 }
     e == "follow" && (line_kv("result") == "red" || line_kv("result") == "green") { fr++ }
     END {
       for (i = 2; i <= ns; i++) { x = o[i]; for (j = i - 1; j >= 1 && o[j] > x; j--) o[j + 1] = o[j]; o[j + 1] = x }
-      for (r in dp) if (!(r in ld)) nd++
+      for (r in row) if (dropped(r)) nd++
       printf "run: tasks=%d landed=%d%s planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d · calls=%d", t, nl, (nd ? " dropped=" nd : ""), t - ad, ad, fr, nc, m, w, k
       for (i = 1; i <= ns; i++) printf " %s=%d", o[i], s[o[i]]
       printf "\n" }'
@@ -1735,7 +1734,7 @@ BRF_EOF
     printf '%s' "$v"
   }
 
-  # rr_rows <plan> <current> [head] -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<person>\037`
+  # rr_rows <plan> <current> -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<person>\037`
   # per criterion, in the reader's order. Unruled where the gate settles `row:<AC>`; an early page holds no settle, so
   # there as walls.sh rules it at Step 8. Deferred at <current>: `owed:<step>`. Exit 2 when the facts cannot be read.
   rr_rows() {
@@ -1743,7 +1742,7 @@ BRF_EOF
     ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_row_awaits >/dev/null 2>&1 \
         && declare -F matrix_row_deferred >/dev/null 2>&1 || exit 2
       PLAN="$1"; unruled="$RR_SETTLE"
-      matrix_load "$PLAN" "${3:-}" || exit 2
+      matrix_load "$PLAN" || exit 2
       matrix_owing_load "$PLAN" >/dev/null 2>&1
       if [ -n "$RR_EARLY" ]; then
         unruled="$(RIGOR="$(plan_frontmatter_get "$PLAN" rigor)" matrix_unruled_held "$PLAN" 8)" || exit 2
@@ -1765,13 +1764,13 @@ RR_MATRIX
     )
   }
 
-  # rr_measures <plan> [head] -> a `measure` fact per measure row whose record stands: the criterion, its target, its
+  # rr_measures <plan> -> a `measure` fact per measure row whose record stands: the criterion, its target, its
   # measured number and the word met or missed. Exit 2 when the facts cannot be read.
   rr_measures() {
     [ -f "$BIONIC_LIB/walls.sh" ] || return 2
     ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_measure_facts >/dev/null 2>&1 || exit 2
       DOCS_ROOT="$(docs_root "$PV_REPO")"
-      matrix_load "$1" "${2:-}" || exit 2
+      matrix_load "$1" || exit 2
       matrix_measure_facts )
   }
 
@@ -2182,10 +2181,10 @@ RR_WAIVES
     RR_ACP=0; RR_ACY=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
     RR_REFS="$(proof_refutes "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
-    if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}" "$RR_HEAD")"; then
+    if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}")"; then
       poker_unread "each matrix row's ruling (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
-    if ! RR_MEASURES="$(rr_measures "$PV_PLAN" "$RR_HEAD")"; then
+    if ! RR_MEASURES="$(rr_measures "$PV_PLAN")"; then
       poker_unread "each measure row's record (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
     while IFS=$'\037' read -r ac tier st au ruled person reason; do
@@ -2203,6 +2202,8 @@ RR_WAIVES
         owed:*) RR_ACL=$((RR_ACL + 1)); RR_OWED="${RR_OWED:+$RR_OWED }$ac:later"; continue ;;
       esac
       RR_MISS="${RR_MISS:+$RR_MISS }$ac"
+      # A refuted row the gate owes no ruling on is no decision, and no proof either.
+      if [ "$ruled" = 1 ] && [ "$st" = refuted ]; then RR_ACU=$((RR_ACU + 1)); continue; fi
       if [ "$person" = awaits ] && [ "$st" = discharged ]; then
         RR_ACA=$((RR_ACA + 1))
         rr_add row "row:$ac" "approve $ac" "waive $ac" "a T4 criterion, the user's own check" \
@@ -2210,7 +2211,7 @@ RR_WAIVES
           "$ac is confirmed on your word, and counts as proved" "$ac is waived on your word, and the release goes without it"
         continue
       fi
-      if [ "$st" = discharged ]; then RR_ACU=$((RR_ACU + 1)); else RR_ACR=$((RR_ACR + 1)); fi
+      if [ "$st" != pending ]; then RR_ACU=$((RR_ACU + 1)); else RR_ACR=$((RR_ACR + 1)); fi
       why="$reason"
       if [ -z "$why" ]; then
         if [ "$au" = REFUTED ]; then why="refuted by the auditor"
@@ -2446,21 +2447,19 @@ RR_AGAINST_EOF
     # `facts_reviews` reads it at the head, with its reason. Only
     # a passed newest reading draws the pass mark. A plan the judge cannot deal shows the recorded result.
     # Each question counts its readings (review proofs) and its passes of the loop (diagnoses).
-    RR_REVIEWS=""; RR_FAILED=""; RR_READ=""; RR_LINKS=""
+    RR_REVIEWS=""; RR_FAILED=""; RR_READ=""
     RR_COV="$(facts_reviews "$PV_PLAN" "$RR_HEAD" 2>/dev/null)"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_header rigor; RR_RIGOR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^rigor=//p')"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
-    # `RR_LINKS` is each question's chain in log order, a waiver with its instant: a waiver stands while it is last.
     while IFS= read -r line; do
-      line_field_v r "$line" question || continue
-      if line_field_v h "$line" ev && [ "$h" = waiver ]; then line_field_v h "$line" at; RR_LINKS="$RR_LINKS $r/$h"
-      else RR_LINKS="$RR_LINKS $r/"; line_field_v h "$line" result && RR_READ="$RR_READ $r/$h"; fi
+      line_field_v r "$line" question && line_field_v h "$line" result && RR_READ="$RR_READ $r/$h"
     done <<< "$RR_ANS"
     for q in $PROOF_QUESTIONS; do
       role=critic
       [ "$q" != evidence ] || [ "$RR_RIGOR" != double ] || role=auditor
       line="$(proof_last_line "$PV_PLAN" review "$q" 2>/dev/null)"
-      wat=""; for r2 in $RR_LINKS; do case "$r2" in "$q/"*) wat="${r2#*/}" ;; esac; done
+      wat="$(proof_chain_head "$PV_PLAN" "$q")" || poker_fold_unread "$RR_AGAIN"
+      case "$wat" in *" waiver "*) wat="${wat##* }" ;; *) wat="" ;; esac
       if [ -z "$line$wat" ]; then RR_REVIEWS="${RR_REVIEWS}❔ $q — not read yet"$'\n'; continue; fi
       IFS=$'\t' read -r _ _ cst _ cwhy <<< "$(printf '%s\n' "$RR_COV" | awk -F'\t' -v q="$q" '$1 == q { print; exit }')"
       r="$(rr_proof_field "$line" result)"
@@ -2479,7 +2478,7 @@ RR_AGAINST_EOF
         else nm="$role at ${h:0:8}"; fi
         case "${cst:-}:$r" in
           failing:*|:fail) why=", failing"; RR_FAILED="$RR_FAILED $q"
-            [ "${cwhy:-}" != unconfirmed ] || why="; fixes landed after the last reading, and no reviewer has read them" ;;
+            [ "${cwhy:-}" != unconfirmed ] || why="; each finding is fixed or waived, and no reading has passed since" ;;
           covered:pass) why="" ;;
           covered:*) why=", result ${r:-none}, covered at this head" ;;
           uncovered:pass) why=", passed, and owes one reading of what landed since" ;;

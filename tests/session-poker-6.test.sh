@@ -398,10 +398,14 @@ sev_render() {
 sev_waive() { /usr/bin/grep -o 'A criterion the person waived[^.]*\.' "$1" 2>/dev/null; }
 expect_contains "SEV-waive1 the auditor's page holds one sentence naming a waived criterion and result" "result" "$(sev_waive "$SEV_REPO/$SEV_PAGE")"
 expect_eq "SEV-waive1b …and it is one sentence" "1" "$(sev_waive "$SEV_REPO/$SEV_PAGE" | wc -l | tr -d ' ')"
-expect_contains "SEV-waive2 the page reads the row verdicts as the table walk reads, in its four words" \
-  "| AC | verdict |" "$(cat "$SEV_REPO/$SEV_PAGE")"
-expect_contains "SEV-waive2b …a table proof-add walk reads, WAIVED among its words" "WAIVED" \
+expect_contains "SEV-waive2 the page has every row's verdict in the one table proof-add review reads" \
+  'one table `proof-add review` reads, `| AC | verdict |`' "$(cat "$SEV_REPO/$SEV_PAGE")"
+expect_contains "SEV-waive2b …WAIVED among its words" "WAIVED" \
   "$(/usr/bin/grep -F '| AC | verdict |' "$SEV_REPO/$SEV_PAGE")"
+expect_contains "SEV-person …it says to judge a person's criterion on its proof, their approval not waited for" \
+  "Judge the proof of a T4 row as any other and never wait for the user's approval." "$(cat "$SEV_REPO/$SEV_PAGE")"
+expect_contains "SEV-person2 …and step 5 gives the approval no proof to make" "An approval confirms a T4 criterion and proves nothing." \
+  "$(cat "$SEV_REPO/skills/canonical-sdlc/steps/5.md")"
 SEV_PLAIN="$(sev_render plain)"
 expect_eq "SEV-waive3 the render leaves the page as committed (render exit 0, page identical)" "0|0" \
   "${SEV_PLAIN%%|*}|$(cmp -s "$SEV_REPO/$SEV_PAGE" "${SEV_PLAIN#*|}"; echo $?)"
@@ -936,7 +940,7 @@ RR="$(make_repo red-route)"; ( cd "$RR" && git commit -q --allow-empty -m init &
 RR_P="$(vc_plan "$RR" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |')"; vc_15 "$RR" "$RR_P"
 printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/x.log|owed=b.test.sh|at=2026-10-22T10:00:00Z\n' "$(git -C "$RR" rev-parse HEAD)" >> "$(plan_fixture_log "$RR_P")"
 seal_fixture "$RR_P" "$(plan_fixture_log "$RR_P")"
-printf '\n## T9 — Fix the red\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' >> "$RR_P"
+printf '\n## T9 — Fix the red\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n%s\n' "$PLAN_FIXTURE_REUSE" >> "$RR_P"
 rr_row() { ta_put "$RR_P" "| T9 | 4 | build | Fix the red. It is green.$1 | — | 30 | REQ-1 | lib/zz.sh | — |"; }
 rr_row ' · born: own'; poke "$RR" task-add T9 --born own
 RR_CMD="${OUT##*run: }"; RR_CMD="${RR_CMD%%$'\n'*}"
@@ -979,7 +983,7 @@ poke "$AR" task-add T5
 expect_eq "AR-4 the row edited after the approval is refused (exit 1) for its own fault" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T5 cannot run as written')"
 awk -v row="$(/usr/bin/grep '^| T9 ' "$AR_P" | sed 's/T9/T6/g')" '{ print } /^\| T9 / { print row }' "$AR_P" > "$AR_P.new" && mv "$AR_P.new" "$AR_P"
-printf '\n## T6 — the row T6\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' >> "$AR_P"
+printf '\n## T6 — the row T6\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' | plan_fixture_add "$AR_P"
 poke "$AR" task-add T6
 verb_said
 expect_eq "AR-5 a row new since the approval is refused (exit 1) for its own fault" "1|1" \
@@ -1043,7 +1047,7 @@ ru_world() {  # <repo name> -> RU, RU_P, RU_L: T1 waits on D1 and T2 on D2, each
   RU="$(make_repo "$1")"; git -C "$RU" commit -q --allow-empty -m i; git -C "$RU" checkout -q -b wave/01-fixture; new_roster "$RU"
   RU_P="$(s47_plan "$RU" 8 "$(ru_row T1 D1)" "$(ru_row T2 D2)")"; RU_L="$(run_log "$RU_P")"
   sed 's|^governing-skill: .*|&\nworking-branch: wave/01-fixture|' "$RU_P" > "$RU_P.t"; mv "$RU_P.t" "$RU_P"; seal_fixture "$RU_P" "$RU_L"
-  printf '\n## %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' T1 T2 >> "$RU_P"; seal_fixture "$RU_P" "$RU_L"
+  printf '\n## %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' T1 T2 | plan_fixture_add "$RU_P"; seal_fixture "$RU_P" "$RU_L"
   bound_marker "$RU" "$SID" "$RU_P" >/dev/null 2>&1
   poke "$RU" decisions put D1 'the word it says' T1 --options 2; poke "$RU" decisions put D2 'the colour it has' T2 --options 2
 }
