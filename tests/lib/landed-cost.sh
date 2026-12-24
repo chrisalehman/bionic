@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # tests/lib/landed-cost.sh — a landed task's cost in the scratch gate. Sourced, not run.
-# With none kept, a writer's cost is unknown and counts as the whole machine, so the tick offers one writer at a time.
+# With none kept, a writer's cost is unknown and counts as half the room free, so the tick offers two writers at the most.
 # landed_cost <cores> <plan or repo> -> one landed task that cost <cores>, of <plan>, or of an earlier run in <repo>. It is
 # added to $BIONIC_GATE_DIR's list, which must be set: the real one is never written.
 landed_cost() {

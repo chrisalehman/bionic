@@ -586,8 +586,8 @@ expect_contains "GAP3e …and no row ready" "|ready=|" "$(gap_led "$GAP_D2" | ta
 expect_eq "GAP3f the rows wait on the ruling: the turn passes" "" \
   "$(verdict_of)"
 
-# A waiting request alone leaves room: the gate's room reads its admitted runs and the owed count, never its queue. The
-# holder is this suite's own shell, never a sleep (shell-lint's clock census).
+# A test that waits with none running has waited longer than any ran, so the gate gives no room beside an agent; with none at
+# work the tick still offers a row. The holder is this suite's own shell, never a sleep (shell-lint's clock census).
 GAP4_GATE="$(cd "$(mktemp -d)" && pwd -P)/gate"; mkdir -p "$GAP4_GATE/requests" "$GAP4_GATE/cost"
 GAP4_HOLDER=$$
 cp "$STOP_GATE/cost/landed" "$GAP4_GATE/cost/landed"
@@ -600,9 +600,9 @@ expect_eq "GAP4-pre the request is still open after the tick: its holder lives, 
   "$(grep -q '^ended=' "$GAP4_GATE/requests/1" 2>/dev/null && echo ended || { [ -s "$GAP4_GATE/requests/1" ] && echo open; })"
 GAP4_LINE="$(printf '%s\n' "$GAP_T4" | grep -F 'poker: gate ' | head -n 1)"
 expect_nonempty "GAP4a precondition: the tick printed its gate line" "$GAP4_LINE"
-expect_contains "GAP4b …which counts the one waiting request and gives room: the room reads admitted runs, not waiters" \
-  "waiting=1 room=yes" "$GAP4_LINE"
-expect_contains "GAP4c the tick offers FILL though a request waits at the gate" "poker: FILL T13" "$GAP_T4"
+expect_contains "GAP4b …which counts the one waiting request and gives no room: it waits and none runs" \
+  "waiting=1 room=no" "$GAP4_LINE"
+expect_contains "GAP4c …and with no agent at work the tick offers FILL all the same" "poker: FILL T13" "$GAP_T4"
 # bash runs a here-string's command substitution under a builtin's temporary IFS, so `IFS=<tab> read … <<< "$(gate_state)"`
 # has no space in IFS; the padded start ps prints must still match the record, or a live holder reads as dead.
 GAP4_TAB="$( . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/gate.sh" && export BIONIC_GATE_DIR="$GAP4_GATE" \
