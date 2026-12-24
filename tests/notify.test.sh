@@ -683,8 +683,8 @@ expect_eq "AK-10e landed: the tick names the confirming read" \
 # a dropped fix answers its finding; or a landed fix, run green nowhere, waits on no whole run, or on one turned off.
 FX_R="event confirming read of structure"; FX_H="$(git -C "$RFX" rev-parse HEAD)"; FX_D="$RFX/.bionic/docs/$FP_REC"
 fx_text() { printf '%s\n' "$@" >> "$FX_D/st.md"; fx; }
-fx_judge() {  # -> structure's state, then what stands
-  bash -c '. "$1/loader.sh"; bionic_need roots.sh docs_root; bionic_need proof.sh facts_reviews
+fx_judge() {  # -> structure's state, then what stands; the processor bound ends a read that never would
+  bash -c 'ulimit -t 60; . "$1/loader.sh"; bionic_need roots.sh docs_root; bionic_need proof.sh facts_reviews
     facts_reviews "$2" "$3" | awk "/^structure/ { print \$3 }"; proof_findings_standing "$2" | awk "{ print \$1, \$4 }"' _ \
     "$NT_LIB" "$FX_P" "$FX_H" 2>/dev/null | sed 's#record/[^/]*/##' | paste -sd, -; }
 fx_save fixed
