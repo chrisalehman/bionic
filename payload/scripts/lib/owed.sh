@@ -636,14 +636,24 @@ owed_unanswered() {
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
 }
 
-# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row the newest put of an open decision holds, or of any; 2 unread.
+# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row the newest put of an open decision holds, or of any; 2 unread. One
+# pass over the run's standing facts, and no other while nothing is held: the dispatch check asks it at every launch. The
+# scheduler asks at each of its passes, so its memo keeps the answer (units.sh `_units_once`).
 owed_held_by() {
-  local o=""
-  bionic_need reader.sh reader_filter || return 2
-  [ -n "${2:-}" ] || o=" $(owed_decisions "$1" | awk '$3 == "open" { printf "%s ", $1 }')"
-  reader_filter "$1" decision lists -v o="$o" '
-    $1 == "decision" && line_kv("verb") == "put" { if (!((d = line_kv("d")) in h)) D[++n] = d; h[d] = line_kv("holds") }
-    END { for (i = 1; i <= n; i++) if (o == "" || index(o, " " D[i] " ")) { m = split(h[D[i]], r, " "); for (k = 1; k <= m; k++) print r[k] "\t" D[i] } }'
+  bionic_need units.sh _units_once && bionic_need proof.sh proof_facts_at || return 2
+  _units_once "held${2:+-$2}" "$1" "" _owed_held_by_made "$@"
+}
+_owed_held_by_made() {
+  local e r=""
+  proof_facts_at "$1" || return 2
+  e="$(_proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'index($0, "|ev=decision|") { print line_kv("d") "\t" line_kv("verb") "\t" line_kv("holds") }')" || return 2
+  [[ $e == *$'\tput\t'[!$'\n']* ]] || return 0
+  [ -n "${2:-}" ] || r="$(printf '%s\n' "$e" | awk -F'\t' "$OWED_ROUNDS_AWK" | owed_unanswered "$1")"
+  printf '%s\n\034\n%s\n' "$r" "$e" | awk -F'\t' -v all="${2:-}" '
+    $0 == "\034" { put = 1; next }
+    !put { if ($3 == "open") open[$1] = 1; next }
+    $2 == "put" { if (!($1 in h)) D[++n] = $1; h[$1] = $3 }
+    END { for (i = 1; i <= n; i++) if (all != "" || D[i] in open) { m = split(h[D[i]], r, " "); for (k = 1; k <= m; k++) print r[k] "\t" D[i] } }'
 }
 
 # owed_decisions_read <plan> -> OWED_DECISIONS, `owed_decisions` of <plan>, and OWED_DECISIONS_OF, <plan>: the test of
@@ -704,7 +714,8 @@ owed_review_act() {
 # _owed_review_facts <plan> <question> <root> -> what owed_review_act weighs, each kind led by its letter; the next read
 # runs under the last row that carries the question
 _owed_review_facts() {
-  { owed_held_by "$1" | sed 's/^/H	/'; units_live_rows "$1" --question "$2" | sed 's/^/L	/'; } 2>/dev/null
+  local h; h="$(owed_held_by "$1" 2>/dev/null)"
+  [ -z "$h" ] || { printf 'H\t%s\n' "${h//$'\n'/$'\nH\t'}"; units_live_rows "$1" --question "$2" 2>/dev/null | sed 's/^/L	/'; }
   proof_unregistered "$1" "$2"
   proof_lines "$1" 2>/dev/null | awk -v q="$2" "$(proof_awk)"'
     proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE "\t" PROOF_RESULT }'

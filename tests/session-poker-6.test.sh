@@ -1002,6 +1002,7 @@ section "§HELD-BY-DECISION: start and the dispatch wall refuse a task an open d
 # (HD-4) or offers a held row (HD-6); a ruling, the person's or the orchestrator's own, leaves the row held (HD-5, HD-7); an open
 # decision is put to the person again (HD-9).
 # T3's review of A failed, T7 fixed it at B and a whole run is green at C, so its confirming read is owed; T4 is dropped.
+HD_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 s59_world held "proved: kind=review head=@A at=2026-10-04T10:01:00Z evidence=record/wave-01-fixture/T3.md question=structure reader=critic result=fail scope=whole" \
   "$S60_T1" "$(s59w_q T3 structure)" "$(s59w_q T4 structure)" "${S60_T7/b.sh/a.sh}" "| T9 | 4 | build | free | implementor | — | 30 | REQ-1 | $S59_REL/T9.md | — | — | pending |  |"
 HD_L="$(run_log "$P59W")"; HD_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; mkdir -p "$R59W/$S59_REL"
@@ -1036,6 +1037,7 @@ printf 'run/v1|ev=dispatch|row=T9|name=w-T9|at=2026-11-02T02:00:00Z\n' >> "$HD_L
 poke "$R59W" decisions put D9 'a third one' T9 --options 2; new_roster "$R59W"; s60_tick
 expect_eq "HD-9 T9, its record written, on no roster and held by D9, is said to wait on it: its approval is not owed to the person a second time" "1|0" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: WAITING T9 on approval:D9')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'NOT-LANDED T9')"
+POKE_BOUND="$HD_BOUND_WAS"
 
 section "§RULED: a decision the person ruled frees the task that waits on its approval, by either command; one they have not is asked once and said, whoever else ruled it"
 # fails-when: the ruling writes no approval, so start refuses the task (RU-1); each pass of the watch opens the answered
