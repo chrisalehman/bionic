@@ -572,6 +572,54 @@ expect_contains "(dg5) …what was missed beside where it belongs" "|belongs=lib
 expect_contains "(dg6) the opinion is asked the cause with why the last attempt missed it" \
   '--cause \"each writer drops its error; the last attempt missed it: each fix read one writer\"' "$(cat "$DG_OP/args" 2>/dev/null)"
 
+section "§HELD: an answer the run holds at a text's sum is not asked for again, for a call and for a text that is no call"
+# fails-when: a call made again is asked again, passed or objected (hc1, hc2); its sum leaves out the question or the
+# model (hc3). opinion_held writes a call, or drops the sum, the ask or the answer (hd1, hd2); asks again over a held
+# answer (hd1, hd2); --kept asks, or takes another text's objection or a pass (hd3, hd4); no answer holds the text or is
+# reused (hd5).
+. "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/opinion.sh"
+hc_call() {  # <reply> [<constant> <value>] -> HC: exit|asks|the kinds written, HC_OUT what it said
+  local n rc; n="$(/usr/bin/grep -c . "$REC")"; op_reply "$1"
+  HC_OUT="$( [ $# -lt 3 ] || printf -v "$2" '%s' "$3"; dg_call missed= by=rule cause='two readers of one line' )"; rc=$?
+  HC="$rc|$(op_count)|$(dr_kinds "$(in_new "$n")")"
+}
+hc_call '{\"ok\": true}'; HC1="$HC"; hc_call '{\"ok\": false, \"reason\": \"z\"}'
+expect_eq "(hc1) a passed call made again asks once in all, and is written on the answer held" "0|1|opinion ruling then 0|0|ruling" "$HC1 then $HC"
+for HC_K in FIRST_PRINCIPLES OPINION_MODEL; do
+  hc_call '{\"ok\": false, \"reason\": \"z\"}' "$HC_K" "another $HC_K"; HC1="$HC"
+  expect_eq "(hc3) with another $HC_K the same call is asked again" "1|1|opinion" "$HC1"
+  hc_call '{\"ok\": true}' "$HC_K" "another $HC_K"
+  expect_eq "(hc2) …and, objected, made again it is refused with no new ask" "1|0|" "$HC"
+  expect_contains "(hc2) …saying the objection held" "bionic: the second opinion objects — z" "$HC_OUT"
+done
+
+hd_ask() { echo ask >> "$OP_DIR/count"; printf '%s\t%s\t3\tm\tmore\n' "$1" "$2"; }
+hd_held() {  # <sum> <kept> <answer> <reason> -> HD: exit|asks|answer|reason|the kinds written, HD_NEW the lines
+  local n rc; n="$(/usr/bin/grep -c . "$REC")"; : > "$OP_DIR/count"
+  opinion_held "$DG_PLAN" "$1" "$2" hd_ask "$3" "$4"; rc=$?
+  HD_NEW="$(in_new "$n")"; HD="$rc|$(op_count)|${HELD_ANSWER-}|${HELD_REASON-}|$(dr_kinds "$HD_NEW")"
+}
+hd_held 71 '' pass ''; HD_ID="${HELD_ID-}"
+expect_eq "(hd1) a text the ask passes goes on: asked once, its opinion alone written" "0|1|pass||opinion" "$HD"
+expect_contains "(hd1) …at the caller's sum, under the id handed back" "|id=$HD_ID|sum=71|answer=pass|reason=|model=m|secs=3|" "$HD_NEW"
+hd_held 71 '' object 'late'
+expect_eq "(hd1) …and again, nothing asked or written, by the same id" "0|0|pass|||$HD_ID" "$HD|${HELD_ID-}"
+hd_held 72 '' object 'one reader'; HD_ID="${HELD_ID-}"
+expect_eq "(hd2) an objection holds it (exit 1), the reason handed back" "1|1|object|one reader|opinion" "$HD"
+hd_held 72 '' pass ''
+expect_eq "(hd2) …and again, nothing asked or written, by the same id" "1|0|object|one reader||$HD_ID" "$HD|${HELD_ID-}"
+hd_held 72 'y' pass ''
+expect_eq "(hd3) kept over that objection it goes on, nothing asked or written" "0|0|object|one reader||$HD_ID" "$HD|${HELD_ID-}"
+for HD_S in 71:pass 73:; do
+  hd_held "${HD_S%:*}" 'y' pass ''
+  expect_eq "(hd4) --kept at sum ${HD_S%:*}, passed or never asked, is refused (exit 3), nothing asked or written" \
+    "3|0|${HD_S#*:}|--kept needs an objection to these facts; none is recorded|" "$HD"
+done
+hd_held 74 '' none 'no claude'
+expect_eq "(hd5) no answer holds nothing, and says why" "0|1|none|no claude|opinion" "$HD"
+hd_held 74 '' maybe ''
+expect_eq "(hd5) …and is asked again; an answer that cannot be read is none" "0|1|none|unreadable answer|opinion" "$HD"
+
 section "§CLEAR: a ruling crosses a /clear in both orders, and one a roster held still reaches its writer (AC-12.1, AC-12.2)"
 
 # A new session bound to the same plan runs `adopt`, which carries the writer's row to its own roster; both the old (A)
