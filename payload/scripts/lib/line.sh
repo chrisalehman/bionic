@@ -510,20 +510,43 @@ line_state() {  # <plan> -> the open entries (THE FOLD)
   _line_entries "$rec" "$head" | cut -f1-8
 }
 
-# The candidate: the row's commit merged --no-ff onto <base>. A conflict prints its files, aborts and returns 1.
-line_build() {  # <landing tree> <base> <row commit> <branch> -> candidate | files
+# The candidate: the row's commit merged --no-ff onto <base>. Files <root>'s config names as
+# generated, clashing alone, are made again; any other clash prints its files, aborts and returns 1. The publish gives no
+# <root>, for no check reads what it builds.
+line_build() {  # <landing tree> <base> <row commit> <branch> [<root>] -> candidate | files
   local t="$1" said files
   landing_tree_point "$t" "$2" || return 2
-  if said="$(LC_ALL=C git -C "$t" merge --no-ff -q -m "merge ${4} (land)" "$3" 2>&1)"; then
+  if said="$(LC_ALL=C git -C "$t" merge --no-ff -q -m "merge ${4} (land)" "$3" 2>&1)" \
+    || { files="$(_line_differ "$t" --diff-filter=U)"; _line_regenerate "$t" "${5:-}" "$files" >&2; }; then
     git -C "$t" rev-parse --verify -q HEAD
     return 0
   fi
-  files="$(git -C "$t" diff --name-only --diff-filter=U 2>/dev/null | _line_five)"
-  git -C "$t" merge --abort >/dev/null 2>&1
-  printf '%s' "${files:-${said%%$'\n'*}}"
+  landing_tree_point "$t" "$2"
+  printf '%s' "${files:-${said%%$'\n'*}}" | paste -sd, -
   return 1
 }
-_line_five() { head -5 | paste -sd, -; }
+_line_differ() { git -C "$1" -c core.quotePath=false diff --name-only "${@:2}" 2>/dev/null; }   # <tree> [<option>...]
+# The clashing files are removed first, so one its command did not make is missing, never committed with git's marks. The
+# merge takes every named file a command changed.
+_line_regenerate() {  # <landing tree> <root | empty> <clashing files, one a line> -> 0 the merge committed
+  local f c o cmds=""
+  [ -n "$2" ] && [ -n "$3" ] && bionic_need roots.sh landing_generated || return 1
+  while IFS= read -r f; do
+    c="$(landing_generated "$2" "$f")"
+    [ -n "$c" ] && rm -f -- "$1/$f" || return 1
+    cmds="$cmds$c"$'\n'
+  done <<< "$3"
+  while IFS= read -r c; do
+    # shellcheck disable=SC2086
+    o="$( _bionic_suite_env "" "$1"; set -f; exec $c </dev/null 2>&1 )" \
+      || { printf 'generated: exit %s — %s\n%s\n' "$?" "$c" "$o"; return 1; }
+  done <<< "$(printf '%s' "$cmds" | sort -u)"
+  while IFS= read -r f; do
+    [ -n "$(landing_generated "$2" "$f")" ] || continue
+    [ -e "$1/$f" ] && git -C "$1" add -- "$f" || { printf 'generated: %s was not made\n' "$f"; return 1; }
+  done <<< "$(_line_differ "$1")"
+  GIT_EDITOR=true git -C "$1" merge --continue >/dev/null
+}
 # --- the publish
 # THE PUBLISH LOCK: `<record dir>/publish.lock`, its `holder` `<pid>:<start>`; a dead holder's lock is taken over. A
 # wait past BIONIC_LINE_LOCK_WAIT seconds (900) is rc 75.
@@ -1328,7 +1351,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
     fi
     if [ "$base" != "$lb" ]; then
       [ -n "$lt" ] || lt="$(landing_tree_take "$root")" || { _wt_refuse "landing-tree-unavailable root=${root}"; rc=2; break; }
-      if ! c="$(line_build "$lt" "$base" "$head" "$branch")"; then
+      if ! c="$(line_build "$lt" "$base" "$head" "$branch" "$root")"; then
         line_returned_event "$plan" "row=${row}" why=conflict "detail=${c:-?}" >/dev/null
         _wt_refuse "conflict branch=${branch} onto=${onto} files=${c:-<unreadable>} — the row does not merge onto what is ahead of it; merge ${onto} into the tree, land again"; rc=2; break
       fi
@@ -1976,7 +1999,7 @@ _line_check_carry() {
     fi
     if [ -n "$nb" ]; then
       [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$root")" || { _LINE_LT=""; _wt_refuse "landing-tree-unavailable root=${root}"; return 2; }
-      c="$(line_build "$_LINE_LT" "$head" "$com" "$br")"; rc=$?
+      c="$(line_build "$_LINE_LT" "$head" "$com" "$br" "$root")"; rc=$?
       case $rc in
         0) line_candidate_event "$plan" "row=${row}" "base=${head}" "commit=${c}" "tree=${_LINE_LT}" "cause=${LINE_CAUSE}" \
              ${LINE_CAUSE_AT:+"$LINE_CAUSE_AT"} >/dev/null || { _line_unwritable "$rec" "$br"; return 2; }

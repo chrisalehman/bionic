@@ -1343,6 +1343,75 @@ sed 's/=follow$/=none/; s/=regression$/=timed/' "$NM_LIB/reader.sh" > "$NM_MUT/r
 expect_eq "(NM5) the hold and follow_result read one list" \
   "aaaaaaa bbbbbbb aaaaaaa bbbbbbb|ccccccc ccccccc" "$(nm_results "$NM_LIB")|$(nm_results "$NM_MUT")"
 
+section "§REGENERATED: a merge that clashes only in files the project names as generated lands with them made again; any other clash returns the row (AC-32.1, AC-32.2)"
+# fails-when: the clash returns the row (RG1, RG5); a file no setting names is settled, or a command runs for it (RG2); the
+# row's own words are read (RG3); a file its command did not make is committed (RG4); the publish makes a candidate no check read (RG6).
+# The generated file is a registry file, so the publish does not count it as shared and tries the merge itself.
+RG_F=tests/CENSUS.md; RG_MAKE="$WORLD_ROOT/rg-make.sh"; RG_LOOK="$WORLD_ROOT/rg-look.sh"
+cat > "$RG_MAKE" <<'MK'
+#!/bin/bash
+# <runs file> [<exit code>] [<file it takes away>]: makes the generated file, count.txt and side.txt, which no setting names
+echo run >> "$1"
+cat part/* > tests/CENSUS.md; cat part/* | grep -c . > count.txt; echo remade > side.txt
+rm -f "${3:-none}"; exit "${2:-0}"
+MK
+printf '%s\n' 'echo "$(git rev-parse HEAD) $(paste -sd, - < tests/CENSUS.md)" >> "$1"' > "$RG_LOOK"
+rg_commit() {  # <tree> <part> [<hand.txt's words>]
+  printf '%s\n' "$2" > "$1/part/$2"; ( cd "$1" && bash "$RG_MAKE" /dev/null )
+  git -C "$1" checkout -q -- count.txt side.txt; [ -z "${3:-}" ] || printf '%s\n' "$3" > "$1/hand.txt"
+  git -C "$1" add -- part "$RG_F" hand.txt && git -C "$1" commit -qm "part $2"
+}
+rg_world() {  # <name> <the command naming the generated file> [<hand.txt clashes too>] -> root; the head is not yet moved
+  local r
+  r="$(ll_rworld)" && mkdir "$r/part" && printf 'as it was\n' | tee "$r/count.txt" "$r/side.txt" > "$r/hand.txt" || return 1
+  git -C "$r" add count.txt side.txt; rg_commit "$r" 0
+  git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && rg_commit "$r/.worktrees/T1" 1 ${3:+"by T1"} || return 1
+  printf '%s\n' "landing-command: bash $RG_LOOK $WORLD_ROOT/$1.look" "generated $RG_F: $2" "generated count.txt: $2" >> "$r/.bionic/config.yaml"
+  printf '%s' "$r"
+}
+rg_runs() { ll_lines "$WORLD_ROOT/$1.runs"; }
+rg_made() { local f; for f in "$RG_F" count.txt side.txt; do git -C "$1" show "wave/x:$f" | paste -sd, -; done | paste -sd' ' -; }   # <root> -> the three files at the head
+rg_folder() { ( cd "$1" && git rev-parse HEAD && git status --porcelain && cat hand.txt count.txt "$RG_F" ) | cksum; }   # <tree>
+
+RG="$(rg_world rg1 "bash $RG_MAKE $WORLD_ROOT/rg1.runs")"; rg_commit "$RG" 2; HG="$(ll_head "$RG")"; TG="$(git -C "$RG/.worktrees/T1" rev-parse HEAD)"
+ll_verb "$RG" T1; KG="$(ll_head "$RG")"
+expect_eq "(RG1) the row lands, a merge of its commit onto the head" "0 $HG $TG" "$LL_RC $(pa_parents "$RG" "$KG")"
+expect_eq "(RG1) …each named file made on the merged code by one run of their one command, and the file no setting names left out" \
+  "1 0,1,2 3 as it was" "$(rg_runs rg1) $(rg_made "$RG")"
+expect_eq "(RG1) …and the landing's command ran on that commit" "$KG 0,1,2" "$(cat "$WORLD_ROOT/rg1.look" 2>/dev/null)"
+
+RG2="$(rg_world rg2 "bash $RG_MAKE $WORLD_ROOT/rg2.runs" hand)"; rg_commit "$RG2" 2 "by the head"; HG2="$(ll_head "$RG2")"
+TG2="$RG2/.worktrees/T1"; WG2="$(rg_folder "$TG2")"
+ll_verb "$RG2" T1
+expect_eq "(RG2) with a hand-written file clashing too the row comes back naming both, and nothing is published" \
+  "1 $HG2 CONFLICT T1 hand.txt,$RG_F"$'\n'"run: git -C $TG2 merge $HG2" "$LL_RC $(ll_head "$RG2") $LL_OUT"
+expect_eq "(RG2) …no command ran, and the writer's folder is as it was" "0 $WG2" "$(rg_runs rg2) $(rg_folder "$TG2")"
+rm -rf "$TG2/.bionic"; mkdir "$TG2/.bionic"; sed "s,count.txt,hand.txt," "$RG2/.bionic/config.yaml" > "$TG2/.bionic/config.yaml"
+git -C "$TG2" add -f .bionic/config.yaml && git -C "$TG2" commit -qm "T1: names hand.txt as generated"
+LTG="$(landing_tree_take "$RG2")"
+expect_eq "(RG3) a setting the row commits names nothing: both files clash still, and no command ran" "hand.txt,$RG_F 1 0" \
+  "$(line_build "$LTG" "$HG2" "$(git -C "$TG2" rev-parse HEAD)" wt/T1 "$RG2") $? $(rg_runs rg2)"
+landing_tree_free "$LTG"
+
+for RGC in "bash $RG_MAKE $WORLD_ROOT/rg4.runs 3" true "bash $RG_MAKE /dev/null 0 count.txt"; do
+  RG4="$(rg_world rg4 "$RGC")"; rg_commit "$RG4" 2; HG4="$(ll_head "$RG4")"; ll_verb "$RG4" T1
+  expect_eq "(RG4) a command that fails, makes nothing or takes a named file away (${RGC##* }) returns the row, and nothing is published" \
+    "1 1 $HG4" "$LL_RC $(grep -cxF "CONFLICT T1 $RG_F" <<< "$LL_OUT") $(ll_head "$RG4")"
+  expect_contains "(RG4) …its words saying why" "generated: " "$LL_OUT"
+done
+expect_eq "(RG4) …the failing one having run" "1" "$(rg_runs rg4)"
+
+RG5="$(rg_world rg5 "bash $RG_MAKE $WORLD_ROOT/rg5.runs")"; rg_commit "$RG5" 2
+LL_OUT="$( cd "$RG5" && bash "$SPAWN" land "$RG5/.worktrees/T1" --by-hand --reason 'by hand' 2>&1 )"; LL_RC=$?
+expect_eq "(RG5) a landing by hand makes them again too" "0 1 0,1,2 3 as it was" "$LL_RC $(rg_runs rg5) $(rg_made "$RG5")"
+
+RG6="$(rg_world rg6 "bash $RG_MAKE $WORLD_ROOT/rg6.runs")"; ll_ready "$RG6" T1 - >/dev/null
+KG6="$(ll_cand "$RG6" T1 "$(ll_head "$RG6")")"; ll_green "$RG6" T1 "$KG6"; rg_commit "$RG6" 2; HG6="$(ll_head "$RG6")"
+ll_pub "$RG6" T1
+expect_eq "(RG6) the publish makes nothing: a clash the head brought since the check sends the row to be built and checked again" \
+  "3 0 $HG6" "$LL_RC $(rg_runs rg6) $(ll_head "$RG6")"
+expect_contains "(RG6) …naming the file" "REBUILD T1 — $RG_F changed on the head since its check; cause=conflict" "$LL_OUT"
+
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"
