@@ -595,8 +595,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     say "approve — undo: bash ${HOOK_DIR}/session-poker.sh approve $AP_NAME"
     exit 0
   }
-  # A raise is the person's: the wall asks it by Claude Code's prompt, so its number is theirs. An overrun's raise
-  # closes its budget's ask, `budget:<b>`.
+  # A raise is the person's, so its number is theirs. An overrun's raise closes its budget's ask, `budget:<b>`.
   raise_lines() {
     local was
     bionic_need plan-read.sh allowance_value && was="$(allowance_value "$PV_PLAN" "$AP_RAISE")" || was="$?"
@@ -1360,7 +1359,7 @@ PF_PAIRS_LIST
     say "waive — $ac waived by $(clean "$who"): one waiver event in the run's log."
   }
 
-  # waive: one waiver event, the person's by Claude Code's prompt; the plan is not written:
+  # waive: one waiver event, on the person's word in the chat; the plan is not written:
   #
   #   waiver question=<q> head=<working head> by=<git user.name> why=<why>
   #

@@ -102,14 +102,14 @@ bw_record_asked() {
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
     acts_record_asked "$BW_USE" "$BW_BY" "$COMMAND" || :
 }
-# bw_alert_asked — tells the person's channel each act's kind, never the command; sent apart, it never holds the prompt.
+# bw_alert_asked — tells the person's channel each question, never the command; sent apart, it never holds the prompt.
 bw_alert_asked() {
   local n k=""
   bionic_need notify.sh notify_send || return 0
   while IFS="$ACTS_TAB" read -r n _; do
-    acts_row "$n" && case "; $k; " in *"; $ACTS_WORDS; "*) ;; *) k="${k:+$k; }$ACTS_WORDS" ;; esac
+    acts_row "$n" && case "$k" in *"$ACTS_QUESTION"*) ;; *) k="${k:+$k }$ACTS_QUESTION" ;; esac
   done <<< "$BIONIC_WALL_ASKS"
-  ( NOTIFY_KEY=asked notify_send "waiting on you" "bionic is waiting on you at Claude Code's prompt, which asks before it runs: $k." ) \
+  ( NOTIFY_KEY=asked notify_send "waiting on you" "bionic is waiting on you at Claude Code's prompt, which asks before it runs: $k" ) \
     </dev/null >/dev/null 2>&1 76>&- 77>&- &
 }
 # bw_record_past — this call is past its asker's prompt: their asks for other calls close.
