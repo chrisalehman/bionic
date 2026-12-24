@@ -5,7 +5,7 @@
 # that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §LATE read a clock, a deadline
 # of a second or two against the host's limit of ten or more, which load does not close: a slowed wall answers in time, a
 # late turn end ends. Each hook's bar on a long log, and its target, is a clock load can pass, so tests/time-target-2.test.sh,
-# which runs alone, holds both.
+# which runs alone, holds both. §KEPT-COST holds one shell operation against another in the same shell, a ratio load does not move.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
@@ -640,6 +640,27 @@ for n in 1 2 3; do
 done
 te_stop
 expect_eq "TE-4 a turn end judged in time passes, and writes no hand line and no system message" "0|$te_want|" "$HT_RC|$(te_hands)|$(te_said)"
+
+section "KEPT-COST — a held command's kept answer comes back whole, at about the cost of its bytes under bash 3.2"
+# fails-when: lib/proof.sh `_proof_derive_got` reads a kept answer with `read -d ''`, five times the cost of its bytes here
+# (KC-2), or drops its last line breaks or a byte of a multibyte character, to the asker or the kept state's reader (KC-1).
+# The time is a ratio of two loops in one shell, so load, which slows both, does not decide it.
+cat > "$SANDBOX/kept.sh" <<'KC'
+. "$1/proof.sh" && _proof_reader_load && proof_hold_begin && _proof_derive_ready "$2" || exit 5
+trap proof_hold_end EXIT
+TIMEFORMAT=%R; p="$2"; a="$3"
+{ yes 'why=a kept line — of the size a long run keeps, 60 bytes' | head -9999; echo; } > "$a"
+big() { cat "$a"; }
+kept() { _proof_derive kept-state "$p" big; }
+bytes() { local x; x="$(cat "$a")"; printf '%s' "$x"; }
+six() { { time for i in 1 2 3 4 5 6; do "$1"; done > /dev/null; } 2>&1; }
+kept > /dev/null; big() { return 3; }
+kept | cmp - "$a" && _proof_kept_had "$p" | cmp - "$a" && echo "whole $(six bytes) $(six kept)"
+KC
+KC_R="$(cd "$R_TE" && LANG=en_US.UTF-8 LC_ALL= TMPDIR="$SANDBOX" /bin/bash "$SANDBOX/kept.sh" "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$TE_PLAN" "$SANDBOX/ans" 2>&1)"
+expect_match "KC-1 590 KB come back whole to both readers" "whole [0-9]*" "$KC_R"
+expect_true "KC-2 a read costs under three by cat (cat, kept): $KC_R" \
+  awk -v r="$KC_R" 'BEGIN { split(r, t, " "); exit !(t[3] > 0 && t[3] < 3 * t[2]) }'
 
 section "LATE — a check out of time refuses only an act that is hard to undo; the rest goes ahead, logged unchecked"
 # fails-when: the command wall reads no words before its clock, so a late commit, push or deletion runs, or a late listing
