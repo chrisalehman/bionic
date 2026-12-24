@@ -32,6 +32,7 @@ fill_current_forget() {  # -> drops the memo; the next reader parses whatever pa
   _FILL_ORDER=""
   _FILL_REVIEW_AT=""
   _FILL_WHOLE=""
+  _FILL_BUILD=""
   _FILL_HOLD_PLAN=""
   _FILL_HOLD=1
   _FILL_UNREAD=""
@@ -45,14 +46,15 @@ fill_facts_load() {
   if [ -z "$plan" ] || [ ! -f "$plan" ]; then fill_current_forget; return 0; fi
   bionic_need proof.sh _proof_ask || return 1
   got="$(_proof_ask "$plan" _fill_facts "$plan")" || return 1
-  _FILL_CURRENT_VALUE=""; _FILL_APPROVED=""; _FILL_ORDER=""; _FILL_REVIEW_AT=""; _FILL_WHOLE=""
+  _FILL_CURRENT_VALUE=""; _FILL_APPROVED=""; _FILL_ORDER=""; _FILL_REVIEW_AT=""; _FILL_WHOLE=""; _FILL_BUILD=""
   while IFS= read -r l; do
     case "$l" in n=*) _FILL_CURRENT_VALUE="${l#n=}" ;; approved=*) _FILL_APPROVED="${l#approved=}" ;;
-      given=*) _FILL_ORDER="${l#given=}" ;; review_at=*) _FILL_REVIEW_AT="${l#review_at=}" ;; whole=*) _FILL_WHOLE="${l#whole=}" ;; esac
+      given=*) _FILL_ORDER="${l#given=}" ;; review_at=*) _FILL_REVIEW_AT="${l#review_at=}" ;; whole=*) _FILL_WHOLE="${l#whole=}" ;; build=*) _FILL_BUILD="${l#build=}" ;; esac
   done <<< "$got"
   _FILL_CURRENT_PLAN="$plan"; _FILL_ORDER_PLAN="$plan"
 }
-_fill_facts() {  # <plan> -> n=, approved=1|0, given=<as gate_order_plan prints it>, review_at=, whole=<versions with a result>
+_fill_facts() {  # <plan> -> n=, approved=1|0, given=<as gate_order_plan prints it>, review_at=, whole=<versions with a result>,
+                 # build=<open|active|quiet> as gate_build_open reads it
   local f
   reader_q_step "$1" | grep '^n='
   if reader_q_approved "$1" step3 >/dev/null; then echo approved=1; else echo approved=0; fi
@@ -61,6 +63,8 @@ _fill_facts() {  # <plan> -> n=, approved=1|0, given=<as gate_order_plan prints 
   printf '%s\n' "$f" | awk -F'|' "$_READER_AWK$_READER_WHOLE_AWK"'
     whole_result() { w = w " " line_kv("head") }
     ev() == "proof" && line_kv("kind") == "review" && line_kv("at") > m { m = line_kv("at") } END { print "review_at=" m; print "whole=" w }'
+  bionic_need gate.sh gate_build_open || return 0
+  if gate_build_open "$1"; then echo build=open; elif gate_build_open "$1" active; then echo build=active; else echo build=quiet; fi
 }
 # _fill_held <plan> -> 0 while a whole run holds every start but the orchestrator's own.
 _fill_held() { bionic_need follow.sh follow_hold && follow_hold "$1"; }

@@ -1472,8 +1472,7 @@ _units_sched_awk() {
       for (q in rdo) if (!due || rdq[q] == "failing") { if (!nq[i]) return 1; for (k = 1; k <= nq[i]; k++) if (rq[i, k] == q) return 1 }
       return 0
     }
-    # live_due(i): row i has a failing question whose findings are all answered, so it owes a read where nothing landed
-    # too, as after a waiver; the judge is not run for it.
+    # live_due(i): a failing question of row i has every finding answered, so it is read though nothing landed.
     function live_due(i) { return (readst != "" && rdparse() && live_owes(i, 1)) }
     function live_judge(i,   k, q, s, m, Q) {
       if (readst == "") { needread = 1; lwhy = "the reviews are judged by facts_state and are not known here"; return 0 }
