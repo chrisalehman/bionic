@@ -831,7 +831,7 @@ tick_late() {
           *critic|*auditor) return 1 ;; esac
       done <<< "${OPEN_NAMES:-}"
       return 0 ;;
-    approval:*) [ -z "$(tick_open_asks approve:; tick_open_asks decide:D)" ] ;;
+    approval:*) [ -z "$(tick_open_asks approve:)" ] ;;
     *) [ -z "${2:-}" ] || return 1
       s="$(units_state "$POKER_RUN_PLAN" "$1" 2>/dev/null)"
       case "$s" in "waiting "*) tick_late "${s#waiting }" deep ;; *) return 1 ;; esac ;;

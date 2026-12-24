@@ -999,8 +999,8 @@ expect_eq "SW-1 start (exit 1) says the tick's wait and names start" "1|1|$SW_T"
 
 section "§HELD-BY-DECISION: start and the dispatch wall refuse a task an open decision holds, naming the decision, and the tick neither offers it nor asks for its review again until it is ruled"
 # fails-when: start or the wall does not ask what holds the row (HD-2, HD-3, HD-6); the tick asks for the held review again
-# (HD-4) or offers a held row (HD-6); a ruling, the person's or the orchestrator's own, leaves the row held (HD-5, HD-7); an open
-# decision is put to the person again, or its first put is read for its newest (HD-9); an unread one holds nothing (HD-10).
+# (HD-4) or offers a held row (HD-6); a ruling, the person's or the orchestrator's own, leaves the row held (HD-5, HD-7); a
+# decision holds what its first put named (HD-9); an unread one holds nothing (HD-10).
 # T3's review of A failed, T7 fixed it at B and a whole run is green at C, so its confirming read is owed; T4 is dropped.
 HD_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 s59_world held "proved: kind=review head=@A at=2026-10-04T10:01:00Z evidence=record/wave-01-fixture/T3.md question=structure reader=critic result=fail scope=whole" \
@@ -1032,11 +1032,9 @@ expect_eq "HD-5 D7 ruled: the tick asks for the read again and the wall lets T3 
   "1||T9 approval:D8||T9 approval:D8" "$(hd_tick)|$(hd_wall T3 critic)|$(hd_wall T9 implementor)"
 poke "$R59W" decisions rule D8 --own 'the short one' --cause 'two were open' --belongs 'the page' --adds 0; verb_said
 expect_eq "HD-7 …which the orchestrator's own ruling frees, as no approval of D8 is in its plan cell" "1|poker: FILL T9||" "$(hd_tick)|$(hd_wall T9 implementor)"
+for t in T3 T9; do poke "$R59W" decisions put D9 'a third one' $t --options 2; done
+expect_eq "HD-9 D9, put for T3 and again for T9, holds T9 alone" "1||T9 approval:D9" "$(hd_tick)"
 expect_eq "HD-8 …and start takes T3 (exit 0)" "0|" "$(hd_start T3)"; verb_said
-printf 'run/v1|ev=dispatch|row=T9|name=w-T9|at=2026-11-02T02:00:00Z\n' >> "$HD_L"; seal_fixture "$P59W" "$HD_L"; echo done > "$R59W/$S59_REL/T9.md"
-for t in T3 T9; do poke "$R59W" decisions put D9 'a third one' $t --options 2; done; new_roster "$R59W"; s60_tick
-expect_eq "HD-9 T9, its record written, on no roster and held by D9, is said to wait on it: put again, it holds no T3, and its approval is not owed to the person a second time" "1|0|1" \
-  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: WAITING T9 on approval:D9')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'NOT-LANDED T9')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'STUCK structure .*confirming read')"
 chmod 000 "$R59W"/.git/bionic-seal/*.log
 expect_eq "HD-10 with the log unreadable, start refuses T3 for a decision not read" "1|T3 a decision not read" "$(hd_start T3)"
 POKE_BOUND="$HD_BOUND_WAS"

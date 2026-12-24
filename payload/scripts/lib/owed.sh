@@ -634,6 +634,7 @@ owed_unanswered() {
       case "$d" in D[1-9]*) proof_approved "$1" "$d" || w="$w$d " ;; esac
     done
   fi
+  [ "$w" != " " ] || { while IFS= read -r d; do printf '%s\n' "$d"; done; return 0; }
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
 }
 
@@ -644,11 +645,13 @@ owed_held_by() {
   _units_once "held${2:-}" "$1" "" _owed_held_by_made "$@"
 }
 _owed_held_by_made() {
-  local r
+  local r d st h IFS=$' \t\n'
   r="$(_proof_facts_read "$1" -F'|' "$_LINE_FIELDS_AWK"'!index($0, "|ev=decision|") { next }
     { $0 = line_kv("d") "|" line_kv("verb") "|||||||" line_kv("holds") }'"$OWED_ROUNDS_AWK")" || return 2
   case "$r" in *$'\t'*$'\t'*$'\t'*) ;; *) return 0 ;; esac
-  printf '%s\n' "$r" | owed_unanswered "$1" | awk -F'\t' -v all="${2:-}" '$3 == "open" || all != "" { n = split($4, h, " "); for (i = 1; i <= n; i++) print h[i] "\t" $1 }'
+  printf '%s\n' "$r" | owed_unanswered "$1" | while IFS=$'\t' read -r d _ st h; do
+    [ "$st" = open ] || [ -n "${2:-}" ] || continue
+    for r in $h; do printf '%s\t%s\n' "$r" "$d"; done; done
 }
 
 # owed_decisions_read <plan> -> OWED_DECISIONS, `owed_decisions` of <plan>, and OWED_DECISIONS_OF, <plan>: the test of
