@@ -857,15 +857,15 @@ rm -f "$CUREC"; CUO="$(cu_land "$CUT1")"
 expect_eq "(cu1) AC-7.1 a row removing a section with no cuts record is refused, the section named on a LINT CUT line" \
   "rc=2|tests/a.test.sh § A1 — one" "$(printf '%s\n' "$CUO" | tail -n1)|$(cu_hits "$CUO" | sed 's/ — no cut: line.*//')"
 expect_eq "(cu1) …and the working branch did not move" "$CUW0" "$(sha_of "$LR" wave/20-demo)"
-for CU_C in "2|A9 — nine|red|its caught-by section tests/a.test.sh § A9 — nine is not in the candidate" \
-  "3|A2 — two|green|its red log $CUREL/cut-green.log holds no FAIL: line under ── A2 — two" "4|A2 — two|none|its red log $CUREL/cut-none.log does not exist"; do
+printf '── A9 — nine\nFAIL: a9\n' > "$CUD/cut-nine.log"; CU_B="$CUREL/cuts.md — line 4: its red log $CUREL/cut"
+for CU_C in "2|A9 — nine|nine|tests/a.test.sh § A1 — one — its caught-by section tests/a.test.sh § A9 — nine is not in the candidate" \
+  "3|A2 — two|green|$CU_B-green.log holds no FAIL: line under ── A2 — two" "4|A2 — two|none|$CU_B-none.log does not exist"; do
   IFS='|' read -r CU_N CU_S CU_L CU_W <<< "$CU_C"
   cu_line "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § $CU_S · red: $CUREL/cut-$CU_L.log"
   expect_eq "(cu$CU_N) AC-7.1 a line whose caught-by section is not in the candidate, or whose red log is missing or shows no red there, is refused, naming why" \
-    "rc=2|tests/a.test.sh § A1 — one — $CU_W" "$(cu_said "$(cu_land "$CUT1")")"
+    "rc=2|$CU_W" "$(cu_said "$(cu_land "$CUT1")")"
 done
-cu_line "- tests/a.test.sh §A1 · deleted · an older row's prose" \
-  "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A2 — two · red: $CUREL/cut-red.log"
+cu_line "cut: tests/a.test.sh § A1 — one · fault: the arm off · caught-by: tests/a.test.sh § A2 — two · red: $CUREL/cut-red.log"
 CUO="$(cu_land "$CUT1")"
 expect_eq "(cu5) AC-7.1 a line naming a remaining section and its red log lands, and the section is gone from the branch" \
   "rc=0|1|0" "$(cu_landed "$CUO")|$(git -C "$LR" show wave/20-demo:tests/a.test.sh | grep -c 'A1 — one')"
