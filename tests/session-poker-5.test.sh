@@ -323,7 +323,7 @@ expect_eq "FL-3 a ruled decision put again draws the parts it had, its ruling un
   "$RC|$(fl_frame | sed -n '3p')|$(fl_frame | /usr/bin/grep '^1')"
 expect_eq "FL-4 AC-15.4 the decision page ends any other message on a line naming each decision still open" "1" \
   "$(/usr/bin/grep -c 'End every other message with one line naming each decision still open' "$BIONIC_SCRIPTS_DIR/skills/decision/SKILL.md")"
-# The run's design holds D1, so the first number is the second.
+# The design holds D1, so the first number is D2.
 RL="$(make_repo frame-look)"; PL="$RL/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; plan_fixture --current 1 "$PL" wave > /dev/null
 FL_S="${PL%/plans/*}/specs/epic-99-fixture/wave-01-fixture"; plan_fixture_requirements "$FL_S.requirements.md"; plan_fixture_spec "$FL_S.spec.md"
 FL_OLD="$(run_log "$PL")"; sed -i.b '/ev=approval/d' "$FL_OLD"; seal_fixture "$PL" "$FL_OLD"; bound_marker "$RL" "$SID" "$PL" > /dev/null 2>&1
@@ -334,7 +334,7 @@ echo >> "$FL_S.spec.md"; poke "$RL" put step2
 expect_eq "FL-6 an approval put again, unanswered, over a changed document keeps its number" "D4" "$(fl_n)"
 poke "$RL" decisions put D4 'a taken number' --holds none "${PUT_PARTS[@]}"
 expect_eq "FL-7 a decision put on a number an approval opened with is refused, naming the next free one" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "D4 is the number of approve:step2;.* next, which is D5")"
-# A log an older version wrote: a put with a count and no parts, one ruled and one open, beside a put by parts.
+# An older version's log: a put with a count and no parts, one ruled, one open, beside a put by parts.
 printf '%s\n' 'run/v1|ev=decision|entry=Δ8|d=D8|verb=put|by=orchestrator|title=an old one|wait=w|options=2|rec=1|at=2026-10-05T10:00:00Z' \
   "run/v1|ev=decision|entry=Δ9|d=D8|verb=ruled|said=2|by=$GIT_AUTHOR_NAME|title=an old one|at=2026-10-05T10:01:00Z" \
   'run/v1|ev=decision|entry=Δ10|d=D9|verb=put|by=orchestrator|title=an open one|wait=w|options=2|rec=1|at=2026-10-05T10:02:00Z' \
@@ -346,8 +346,8 @@ poke "$RL" decisions rule D9 --option 2; FL="$RC"; poke "$RL" decisions put next
 expect_eq "FL-9 …the open one is ruled on its option, and the next number is past them both" "0|0|D10" "$FL|$RC|$(fl_n)"
 
 section "§ONE-REPLY: an option that adopts the change plan-amend showed is ruled once: the plan is adopted by that reply and its own ask closed; with no change shown, or the plan changed since, it adopts nothing"
-# fails-when: the grant is taken with no change shown, or over a plan edited since; the ruling adopts a text other than
-# the one the decision was put with; the frame does not say the option adopts it; the plan's ask outlives the ruling.
+# fails-when: the grant is taken with no change shown, or over a plan edited since; the ruling adopts another text than
+# the put's; the frame does not say the option adopts it; the plan's ask outlives the ruling.
 RO="$(make_repo one-reply)"; git -C "$RO" checkout -q -b wave/01-fixture; git -C "$RO" commit -q --allow-empty -m base
 PO="$(s34_plan "$RO" 4)"; LO="$(run_log "$PO")"; sed -i.b 's/| T1, T2 | 30/| T1, T2, approval:D4 | 30/' "$PO"
 or_lib() { OWED_ROOT="$RO" OWED_PLAN="$PO" bash -c '. "$1/owed.sh" >/dev/null 2>&1; shift; "$@"' _ "$SP_SCR/lib" "$@"; }
