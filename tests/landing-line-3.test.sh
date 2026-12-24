@@ -1412,6 +1412,24 @@ expect_eq "(RG6) the publish makes nothing: a clash the head brought since the c
   "3 0 $HG6" "$LL_RC $(rg_runs rg6) $(ll_head "$RG6")"
 expect_contains "(RG6) …naming the file" "REBUILD T1 — $RG_F changed on the head since its check; cause=conflict" "$LL_OUT"
 
+section "§CUTS-FORM: a row changing a test file is held to the whole cuts record, in record-check's words"
+# fails-when: a line off its form lands or is refused in other words (CF1); one in form (CF2) or no test change (CF3) is refused.
+RCF="$(ll_rworld)"; CFD="$RCF/.bionic/docs/record/wave-x"; mkdir -p "$CFD"
+printf '── ONE\nFAIL: x\n── TWO\n' > "$CFD/cf.log"; CFR="red: record/wave-x/cf.log"
+cf_land() { echo "$2" > "$CFD/cuts.md"; ll_verb "$RCF" "$1"; }
+for CFL in "rewrite: tests/a.test.sh § TWO · fault: x · $CFR" "rewrite: tests/a.test.sh § ONE · $CFR" "- tests/a.test.sh, prose"; do
+  cf_land T1 "$CFL"
+  CFS="$(cd "$RCF" && bash "$REPO/hooks/session-poker.sh" record-check record/wave-x/cuts.md 2>&1 | sed -n 's/.*cuts\.md, \(line 1: .*\)\. Nothing was.*/\1/p')"
+  expect_eq "(CF1) refused, nothing published: $CFL" \
+    "1  LINT T1 CUT record/wave-x/cuts.md — ${CFS:-none}" "$LL_RC $(own_rows "$RCF") $(grep ^LINT <<< "$LL_OUT")"
+done
+expect_contains "(CF1) …naming the forms" "the forms are cut: " "$LL_OUT"
+cf_land T1 "rewrite: tests/a.test.sh § ONE · fault: x · $CFR"
+expect_eq "(CF2) in form: lands" "0 T1:queue" "$LL_RC $(own_rows "$RCF")"
+( cd "$RCF/.worktrees/T2" && git reset -q --hard wave/x && git commit -q --allow-empty -m x )
+cf_land T2 "$CFL"
+expect_eq "(CF3) no test changed: lands" "0 T1:queue T2:queue" "$LL_RC $(own_rows "$RCF")"
+
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"
