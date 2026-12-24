@@ -2248,11 +2248,11 @@ _line_defines() {
 
 # THE CUT LINT: a section title tests/*.test.sh hold fewer times in a suite at the candidate than at <base>, and fewer
 # times in them all, owes a `cut:` line in the cuts record beside the run's log (lib/proof.sh `proof_cuts_lines`). A
-# title moved to another suite is no cut; one changed in place is. A cut's caught-by section stands in the candidate and
-# its red log fails under it, or its gone-with code stands at <base> and not in the candidate. A rewrite keeps its
-# title, so no lint finds it: its line is held by `session-poker.sh record-check`.
+# title moved to another suite is no cut; one changed in place is. A cut's caught-by section stands in the candidate, or
+# its gone-with code stands at <base> and not in the candidate. A change to any suite is held to the whole record, as
+# `session-poker.sh record-check` holds it.
 _line_cut_lint() {  # <root> <base> <candidate> <run log> -> `CUT <file> § <title> — <why>` per hit; 0 · 1 · 2 unreadable
-  local root="$1" base="$2" cand="$3" cuts="${4%/*}/cuts.md" docs ch was now cut lines="" file title row fn p why hits="" cf ct gw red
+  local root="$1" base="$2" cand="$3" cuts="${4%/*}/cuts.md" docs ch was now cut lines="" file title row fn p why hits="" cf ct gw
   ch="$(git -C "$root" diff --name-only --no-renames "$base" "$cand" -- 'tests/*.test.sh' 2>&1)" \
     || { printf 'diff-unreadable base=%s candidate=%s — %s\n' "$base" "$cand" "$(printf '%s\n' "$ch" | head -1)"; return 2; }
   [ -n "$ch" ] || return 0
@@ -2261,12 +2261,14 @@ _line_cut_lint() {  # <root> <base> <candidate> <run log> -> `CUT <file> § <tit
   cut="$(LINE_NOW="$now" LC_ALL=C awk -F'\t' 'BEGIN { n = split(ENVIRON["LINE_NOW"], L, "\n")
       for (i = 1; i <= n; i++) if (L[i] != "") { split(L[i], x, "\t"); c[L[i]]++; tc[x[2]]++ } }
     NF { b[$0]++; tb[$2]++ } END { for (k in b) { split(k, x, "\t"); if (b[k] > c[k] && tb[x[2]] > tc[x[2]]) print k } }' <<< "$was" | LC_ALL=C sort)"
-  [ -n "$cut" ] || return 0
   [ -n "$4" ] || { printf 'run-log-unknown — the cut lint reads the cuts record beside the run log\n'; return 2; }
-  bionic_need proof.sh proof_cuts_red && bionic_need roots.sh docs_root \
+  bionic_need proof.sh proof_cuts && bionic_need roots.sh docs_root \
     || { printf 'library-unloadable — lib/proof.sh or lib/roots.sh under %s\n' "$_LINE_LIB_DIR"; return 2; }
   docs="$(docs_root "$root")"
-  [ ! -f "$cuts" ] || lines="$(proof_cuts_lines "$cuts")" || { printf 'cuts-unreadable path=%s\n' "$cuts"; return 2; }
+  if [ -f "$cuts" ]; then
+    lines="$(proof_cuts_lines "$cuts")" || { printf 'cuts-unreadable path=%s\n' "$cuts"; return 2; }
+    why="$(proof_cuts "$cuts" "$docs")" || hits="CUT ${cuts#"$docs/"} — ${why}"$'\n'
+  fi
   while IFS=$'\t' read -r file title; do
     [ -n "$file" ] || continue
     # Through the environment: awk -v reads a backslash in a title as an escape.
@@ -2277,7 +2279,7 @@ _line_cut_lint() {  # <root> <base> <candidate> <run log> -> `CUT <file> § <tit
     if [ -z "$row" ]; then
       why="no cut: line names it in ${cuts#"$docs/"}; write \`cut: ${file} § ${title} · fault: <what was planted> · caught-by: <file> § <title> · red: <log>\` or \`cut: ${file} § ${title} · gone-with: <deleted path>[:<function>]\` there, then land again"
     else
-      IFS=$'\t' read -r _ _ _ _ _ cf ct gw red <<< "$row"
+      IFS=$'\t' read -r _ _ _ _ _ cf ct gw _ <<< "$row"
       if [ "$gw" != - ]; then
         p="${gw%%:*}"; fn=""; case "$gw" in *:*) fn="${gw#*:}" ;; esac
         ! _line_defines "$root" "$cand" "$p" "$fn" || why="its gone-with code ${gw} stands in the candidate"
@@ -2285,8 +2287,6 @@ _line_cut_lint() {  # <root> <base> <candidate> <run log> -> `CUT <file> § <tit
       elif ! LC_ALL=C awk -F'\t' -v f="$cf" -v t="$ct" '
           function same(a, b) { return index(a, b) == 1 && length(a) == length(b) } same($1, f) && same($2, t) { h = 1; exit } END { exit !h }' <<< "$now"; then
         why="its caught-by section ${cf} § ${ct} is not in the candidate"
-      else
-        why="$(proof_cuts_red "$docs" "$red" "$ct")" && why=""
       fi
     fi
     [ -z "$why" ] || hits="${hits}CUT ${file} § ${title} — ${why}"$'\n'
