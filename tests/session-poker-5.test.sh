@@ -372,6 +372,30 @@ poke "$RO" decisions put "$OR_D" again; poke "$RO" approve "$OR_D" --option 2
 expect_eq "ON-5 …put again it is: option 1 adopts nothing, and option 2, ruled by approve, adopts it" "0|0|unadopted 1 1|0|adopted 0 2" "$OR|$RC|$(or_state)"
 for f in release step2; do or_put D90 "1=$f"; OR_P="$RC"; or_put D90 "1=$f:go"; expect_eq "ON-6 $f stays no option's to grant" "1|1|0" "$OR_P|$RC|$(grep -c '|d=D90|' "$LO")"; done
 
+section "§HELD-REVIEW: a decision that holds a review whose question failed names it as waiting, though the review landed"
+# fails-when: a landed review leaves the waiters, so its decision is said to hold nothing (HR-1, HR-3); or one that owes no
+# read stays among them (HR-2); or the minutes a ruled decision held it are lost (HR-4).
+hr_world() {  # <label> <result> <T3's last event> -> RD_LOG
+  s59_world "$1" "proved: kind=review head=@C at=2026-10-04T10:01:00Z evidence=$S59_REL/T3.md question=structure reader=critic result=$2 scope=whole" \
+    "$S60_T1" "$(s59w_q T3 structure)"
+  RD_LOG="$(run_log "$P59W")"; printf 'run/v1|ev=%s|at=2026-10-04T10:02:00Z\n' "$3" >> "$RD_LOG"; seal_fixture "$P59W" "$RD_LOG"
+}
+hr_put() { poke "$R59W" decisions put D1 'what the review is held to' T3 "${PUT_PARTS[@]}"
+  printf '%s|%s|%s' "$RC" "$(outg '^wait: ' | grep -c 'T3')" "$(outg '^wait: ' | grep -c 'nothing moves')"; }
+HR_PUB="published|row=T3|commit=-|kind=record|by=-|why=-"
+hr_world held-review fail "$HR_PUB"
+expect_eq "HR-1 AC-13.2 the wait line names T3, landed with its question failed" "0|1|0" "$(hr_put)"
+poke "$R59W" sitrep
+expect_contains "HR-3 …and so does the sheet, by its place in the plan" "holds=6/3 " "$(outg '^ask: key=decide:D1 ')"
+hr_world held-minutes fail "$HR_PUB"
+printf 'run/v1|ev=decision|entry=Δ%s|d=D1|verb=%s|at=2026-10-04T1%s:00Z\n' 1 'put|by=orchestrator|title=t|holds=T3|options=2' 1:00 \
+  2 "ruled|said=1|by=$GIT_AUTHOR_NAME|title=t" 1:30 >> "$RD_LOG"; seal_fixture "$P59W" "$RD_LOG"; poke "$R59W" sitrep
+expect_contains "HR-4 a decision ruled 30 minutes after it held T3 keeps those minutes" "30 min: decide:D1" "$(outg '^waste.waiting-on-you: ')"
+hr_world held-review-passed pass "$HR_PUB"
+expect_eq "HR-2 a review that passed owes no read: nothing moves" "0|0|1" "$(hr_put)"
+hr_world held-review-dropped fail "drop|row=T3|why=not wanted"
+expect_eq "HR-2b …nor one dropped" "0|0|1" "$(hr_put)"
+
 section "§GRANTS: a decision's ask states its options; decisions rule takes the person's option on the command, and a granted approval keeps the grant's text under its own field"
 # fails-when: the ask states an answer twice; the rule takes words, rules with no option or one its ask lacks; an
 # approval is written for another option or the orchestrator's call; the grant's text is recorded as the person's word;

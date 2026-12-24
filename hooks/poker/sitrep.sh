@@ -157,14 +157,6 @@ _sitrep_epochs() {
 # the one rule of rounds (lib/owed.sh OWED_ROUNDS_AWK) over the ledger's entries.
 decisions_rounds() { bionic_need owed.sh owed_decisions && decisions_list "$1" times | awk -F'\t' "$OWED_ROUNDS_AWK"; }
 
-# sitrep_put_holds <ledger> -> `D<n><TAB><rows>` per decision whose newest put names rows it holds.
-sitrep_put_holds() {
-  _sitrep_ledger_facts "$1" | awk -F'|' '
-    { split("", f); for (i = 2; i <= NF; i++) { e = index($i, "="); f[substr($i, 1, e - 1)] = substr($i, e + 1) } }
-    f["ev"] == "decision" && f["verb"] == "put" { if (!(f["d"] in h)) o[++n] = f["d"]; h[f["d"]] = f["holds"] }
-    END { for (i = 1; i <= n; i++) if (h[o[i]] != "") printf "%s\t%s\n", o[i], h[o[i]] }'
-}
-
 # decisions_state <plan> <ledger> -> the rounds, a ruled decision whose approval a row still waits on reading open
 # (lib/owed.sh `owed_unanswered`): what the person owes, where `decisions_rounds` is what the ledger holds.
 decisions_state() { decisions_rounds "$2" | owed_unanswered "$1"; }
@@ -325,17 +317,18 @@ sitrep_approval_rows() {
 }
 
 # What waits on D<n>: each task not landed or dropped that reads `approval:D<n>` or that the newest put holds (with
-# <rows>, those instead); the release, while the newest release approval page puts D<n>; the merge, while a held
-# merge names D<n> as a whole word.
+# <rows>, those instead), a landed review too while it owes a read (units.sh `units_live_held`); the release, while the
+# newest release approval page puts D<n>; the merge, while a held merge names D<n> as a whole word.
 decision_waiters() {  # <plan> <D<n>> [<root>] [<rows>] -> one line per waiter: task ids, then `release`, then `merge`
-  local root dir page rows held
+  local root dir page rows held id s
   rows="$(units_rows "$1" 2>/dev/null)"
   root="${3:-}"; [ -n "$root" ] || root="$(project_root "${1%/*}" 2>/dev/null)"
   if [ $# -ge 4 ]; then held="$4"
-  elif [ -n "$root" ] && declare -F proof_plan_slug >/dev/null 2>&1; then held="$(sitrep_put_holds "$(docs_root "$root")/record/$(proof_plan_slug "$1")/design-ledger.md" | awk -F'\t' -v d="$2" '$1 == d { print $2 }')"
+  else held="$(bionic_need owed.sh owed_held_by && owed_held_by "$1" | awk -v d="$2" '$2 == d { printf "%s ", $1 }')"
   fi
   { sitrep_approval_rows "$1" "$rows" "$2"
-    printf '%s\n' "$rows" | awk -F'\t' -v h=" ${held:-} " '{ s = tolower($10); gsub(/[ \t]/, "", s) } s != "landed" && s != "dropped" && index(h, " " $1 " ") { print $1 }'
+    printf '%s\n' "$rows" | awk -F'\t' -v h=" ${held:-} " '{ s = tolower($10); gsub(/[ \t]/, "", s) } s != "dropped" && index(h, " " $1 " ") { print $1 "\t" s }' \
+      | while IFS=$'\t' read -r id s; do [ "$s" != landed ] || { units_live_held "$1" "$id" >/dev/null; [ $? = 1 ]; } || continue; printf '%s\n' "$id"; done
   } | awk 'NF && !s[$0]++'
   [ -n "$root" ] || return 0
   if declare -F docs_root >/dev/null 2>&1 && declare -F proof_plan_slug >/dev/null 2>&1; then
@@ -930,7 +923,7 @@ sitrep_waiting() {
         if (k == "integrate") print "I"
         print "U\t" $1 }'
       sitrep_approval_waits "$plan" | awk -F'\t' '{ print "V\t" $1 "\t" $2 }'
-      sitrep_put_holds "$led" | awk -F'\t' '{ n = split($2, r, " "); for (i = 1; i <= n; i++) print "V\t" r[i] "\t" $1 }'
+      ! bionic_need owed.sh owed_held_by || owed_held_by "$plan" all | awk '{ print "V\t" $0 }'
       sitrep_card_puts "$plan" "$root" | awk -F'\t' '{ print "P\t" $1 "\t" $2 }'
       sitrep_ledger_times "$led" | awk -F'\t' '{ print "D\tdecide:" $1 "\t" $2 "\t" $3 }'
       printf '%s\n' "$spans" | awk -F'\t' 'NF { print "S\t" $1 "\t" $2 "\t" $3 }'

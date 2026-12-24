@@ -637,12 +637,13 @@ owed_settle() {
 
 # A put opens a round and the next ruling of its number closes it; a ruling with no put open is a round of its own.
 # A decision is open while its last put has no ruling after it, withdrawn when its last ruling is. Over `D<n> TAB
-# <verb>` per entry, in order -> `D<n> TAB <rounds> TAB <ruled|withdrawn|open>` per decision, by first entry.
+# <verb>` per entry, in order -> `D<n> TAB <rounds> TAB <ruled|withdrawn|open>` per decision, by first entry; then the
+# rows its newest put holds, a put's ninth field, past those `decisions_list` prints.
 OWED_ROUNDS_AWK='
   { d = $1; if (!(d in r)) { o[++n] = d; r[d] = 0 } }
-  $2 == "put" { r[d]++; st[d] = "open"; next }
+  $2 == "put" { r[d]++; st[d] = "open"; h[d] = $9; next }
   { if (st[d] != "open") r[d]++; st[d] = ($2 == "withdrawn") ? "withdrawn" : "ruled" }
-  END { for (i = 1; i <= n; i++) printf "%s\t%d\t%s\n", o[i], r[o[i]], st[o[i]] }'
+  END { for (i = 1; i <= n; i++) printf "%s\t%d\t%s%s\n", o[i], r[o[i]], st[o[i]], (h[o[i]] == "" ? "" : "\t" h[o[i]]) }'
 owed_decisions() {  # <plan> -> its run's decisions' rounds, by whose answer each still waits
   bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { print line_kv("d") "\t" line_kv("verb") }' 2>/dev/null \
     | awk -F'\t' "$OWED_ROUNDS_AWK" | owed_unanswered "$1"
@@ -656,7 +657,26 @@ owed_unanswered() {
       case "$d" in D[1-9]*) proof_approved "$1" "$d" || w="$w$d " ;; esac
     done
   fi
+  [ "$w" != " " ] || { while IFS= read -r d; do printf '%s\n' "$d"; done; return 0; }
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
+}
+
+# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row an open decision's newest put holds, or any one's; 2 unread. Kept
+# by the scheduler's memo, which asks at each pass.
+owed_held_by() {
+  bionic_need units.sh _units_once && bionic_need proof.sh proof_facts_at || return 2
+  _units_once "held${2:-}" "$1" "" _owed_held_by_made "$@"
+}
+_owed_held_by_made() {
+  local r d st h IFS=$' \t\n'
+  proof_facts_at "$1" || return 2
+  [ -n "$_PROOF_FACTS_FILE" ] || case "$_PROOF_FACTS_TEXT" in *'|holds='*) ;; *) return 0 ;; esac
+  r="$(_proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'!index($0, "|ev=decision|") { next }
+    { $0 = line_kv("d") "|" line_kv("verb") "|||||||" line_kv("holds") }'"$OWED_ROUNDS_AWK")" || return 2
+  case "$r" in *$'\t'*$'\t'*$'\t'*) ;; *) return 0 ;; esac
+  printf '%s\n' "$r" | owed_unanswered "$1" | while IFS=$'\t' read -r d _ st h; do
+    [ "$st" = open ] || [ -n "${2:-}" ] || continue
+    for r in $h; do printf '%s\t%s\n' "$r" "$d"; done; done
 }
 
 # owed_decisions_read <plan> -> OWED_DECISIONS, `owed_decisions` of <plan>, and OWED_DECISIONS_OF, <plan>: the test of
@@ -670,8 +690,9 @@ owed_decisions_read() {
 # act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
 # to fix; rc 3 when no reading of it is registered or written. One written and not registered (`proof_unregistered`) is
 # `registering of <question>`, first; the caller asks whether its reader still runs. A question whose newest reading
-# passed, or whose fixes are waived, waits on a read, a criterion on the review whose finding refutes it. With the whole run off
-# nothing will prove a landed fix its own suite did not, so the person is asked.
+# passed, or whose fixes are waived, waits on a read, or on the ruling of the decision that holds the read's row, a
+# criterion on the review whose finding refutes it. With the whole run off nothing will prove a landed fix its own suite
+# did not, so the person is asked.
 owed_review_act() {
   local q="$1" plan="${2:-}" k v w
   [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
@@ -685,6 +706,8 @@ owed_review_act() {
     $1 == q { un = $2 == "none" ? "" : $2 "\t" $3 "\t" $4; next }
     $1 == "R" { R[$2] = 1; rec = $2; read = $3 != "fail" && ac !~ /^AC-/ }
     $1 == "S" { S[$2] = $3; if ($4 != "") by = $4 }
+    $1 == "H" { H[$2] = $3 }
+    $1 == "L" && $4 != "dropped" { held = H[$2] }
     $1 == "B" { if ($3 != "-") { if (S[$3] != "dropped") B[$2] = B[$2] " " $3 } else if ($4 ~ /^(waived|review waived)/) W[$2] = 1 }
     $1 != "F" { next }
     { r = $2; sub(/#[0-9]+$/, "", r); if (!(r in R)) next }
@@ -693,7 +716,7 @@ owed_review_act() {
     !($2 in B) { if ($2 in W) read = 1; else if (new == "") new = r; next }
     { n = split(B[$2], b, " "); for (i = 1; i <= n; i++) if (!seen[b[i]]++) {
         if (S[b[i]] == "landed") land = land (land == "" ? "" : ", ") b[i]; else open = open (open == "" ? "" : ", ") b[i] } }
-    END { if (un != "") print un; else if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read) print "read\t" rec "\t" by
+    END { if (un != "") print un; else if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read && held != "") print "held\t" held; else if (read) print "read\t" rec "\t" by
       else if (rec == "") print "unread" }')"
   case "$k" in
     new) if [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]; then
@@ -702,6 +725,7 @@ owed_review_act() {
     open) printf 'fix row %s\t\n' "$v" ;;
     land) bionic_need run.sh plan_regression && [ "$(plan_regression "$plan")" != no ] || return 1
       printf 'whole run over %s\t\n' "$v" ;;
+    held) printf 'ruling of %s\t\n' "$v" ;;
     read) printf 'confirming read of %s\t' "$q"
       if [ -z "$w" ]; then printf 'dispatch its confirming read: session-poker.sh brief <its review row>\n'
       else printf '%s (none written: dispatch it again)\n' "$(owed_reading_act confirming "$v" "$q" "$w")"; fi ;;
@@ -712,6 +736,8 @@ owed_review_act() {
 }
 # _owed_review_facts <plan> <question> <root> -> what owed_review_act weighs, each kind led by its letter
 _owed_review_facts() {
+  local h; h="$(owed_held_by "$1" 2>/dev/null)"
+  [ -z "$h" ] || { printf 'H\t%s\n' "${h//$'\n'/$'\nH\t'}"; units_live_rows "$1" --question "$2" 2>/dev/null | sed 's/^/L	/'; }
   proof_unregistered "$1" "$2"
   proof_lines "$1" 2>/dev/null | awk -v q="$2" "$(proof_awk)"'
     proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE "\t" PROOF_RESULT }'
