@@ -842,14 +842,14 @@ PROOF_STANDING_FINDINGS
   printf '%s' "$out"
 }
 # proof_waived <plan> -> `<question><TAB><record>` per review record whose question was waived after it with no failing
-# reading since; 2 unread. With none waived, no program.
+# reading since; 2 unread.
 proof_waived() {
   [ -f "${1:-}" ] || return 0
   _proof_index "$1" || return 2
   ! _proof_index_find W || printf '%s\n' "${_PROOF_HIT//$'\036'/$'\n'}"
 }
 
-# proof_findings_waived <plan> [<tree>] -> `<record>#<n><TAB><criteria><TAB>-<TAB>waived`, as `proof_fixed`, per
+# proof_findings_waived <plan> [<tree>] -> `<record>#<n><TAB><criteria><TAB>-<TAB>waived` per
 # finding not moved to fix whose refuted criteria are all waived; 2 unread.
 proof_findings_waived() {
   _proof_index "$1" || return 2
@@ -2001,7 +2001,7 @@ _proof_ask() {  # <plan> <reader question's function> [args] -> its answer and e
 }
 
 # proof_fact_awk -> awk `proof_fact()`, `proof_take` of a proof event, `proof_fact_line()`, its `proved:` line, and
-# `proof_waiver()`, the question a waiver at a well-formed commit answers, else empty.
+# `proof_waiver()`, the question a waiver at a well-formed commit answers.
 proof_fact_awk() {
   _proof_reader_load
   printf '%s' "$_READER_AWK$_PROOF_TAKE_AWK"'

@@ -244,7 +244,7 @@ _follow_due() {
   printf 'timed %s' "$FOLLOW_AT"
 }
 
-# _follow_clear <plan> <run log> <head> -> 0 when the due run, whole or timed, may start: it holds starts (follow_hold), or
+# _follow_clear <plan> <run log> <head> -> 0 when the due run may start: it holds starts (follow_hold), or
 # no task can start and at `end` no build task is open; no agent is open; and the machine is quiet. FOLLOW_WAITS names the
 # version that waits for a quiet machine alone, FOLLOW_BUSY what the machine runs from the second look in a row that
 # found it busy: one reading may miss by a hair. The first look is remembered in the follower's own words.
