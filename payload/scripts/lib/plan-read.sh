@@ -558,7 +558,7 @@ _PLAN_RAISE_AWK='
 # allowance_raised [<name>] -> 0 when `approve raise` moves <name>; none: each a line.
 allowance_raised() {
   local n
-  for n in size-room passes overrun-${PLAN_BUDGETS// / overrun-}; do
+  for n in size-room passes overrun-${PLAN_BUDGETS// / overrun-} live-spend; do
     if [ $# -eq 0 ]; then printf '%s\n' "$n"; elif [ "$n" = "$1" ]; then return 0; fi
   done
   [ $# -eq 0 ]

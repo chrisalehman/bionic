@@ -596,7 +596,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   }
   # A raise is the person's, so its number is theirs. An overrun's raise closes its budget's ask, `budget:<b>`.
   raise_lines() {
-    local was
+    local was adds=" --adds <minutes>"
+    [ "$AP_RAISE" != live-spend ] || adds=""
     bionic_need plan-read.sh allowance_value && was="$(allowance_value "$PV_PLAN" "$AP_RAISE")" || was="$?"
     case "${was#* }" in raised|approved|rule) ;; 2)
       die "REFUSED — $(budget_unkept "$PV_PLAN" "no allowance is read" "nothing was appended") Fix: $BUDGET_WAY_BACK"
@@ -604,7 +605,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
       exit 1 ;; esac
     if [ "$AP_NUM" -le "${was%% *}" ]; then
-      die "REFUSED — $AP_NUM is not above the value of $AP_RAISE, ${was%% *}; nothing was appended. Fix: session-poker.sh approve raise $AP_RAISE --to <a number above it> --adds <minutes>"
+      die "REFUSED — $AP_NUM is not above the value of $AP_RAISE, ${was%% *}; nothing was appended. Fix: session-poker.sh approve raise $AP_RAISE --to <a number above it>$adds"
       exit 1
     fi
     approval_who

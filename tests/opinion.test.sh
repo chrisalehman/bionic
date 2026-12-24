@@ -11,17 +11,22 @@
 #            with tools that only read, for every objection and for what was searched (O-9 to O-12).
 #   §CASES   the eval's list holds eight calls and designs and three changes, each with its answer, the facts its kind of
 #            ask needs and the check that showed the answer right (O-13).
-#   §SCORE   score.sh misses at 8 of 10 and meets at 9 of 10, for a clean design and a workaround alike, from canned
-#            answers or a run's folder (O-7).
-#   §EXAM    run.sh asks each case and points latest at its folder; figure.sh asks each text ruling of a log once (O-8).
+#   §SCORE   score.sh misses at 40 of 50 and meets at 41, for a clean design and a workaround alike, and only at fifty
+#            asks; the row it prints for the record names what was asked and what it cost (O-7).
+#   §EXAM    run.sh asks each case as the kind it is and points latest at its folder; figure.sh asks each text ruling of a
+#            log once (O-8).
+#   §CEILING run.sh asks nothing past the live-spend: the plan's approval states or the person raised, over all its runs
+#            (O-14 to O-17), and the tracked record holds no plan past its own (O-18).
 #
 # FIXTURE FIDELITY: the stub's replies are SYNTHESIZED in the shapes `claude -p --output-format json` printed in the trial
-# (the answer in .result, bare or wrapped in prose and a fence); canned.jsonl is
-# SYNTHESIZED, forty answers with C passed 8 of 10. The scorer and the runner are driven on a copy of the eval holding
+# (the answer in .result, bare or wrapped in prose and a fence); the scorer's answer lines are SYNTHESIZED by a loop. The
+# scorer and the runner are driven on a copy of the eval holding
 # four SYNTHESIZED cases, so the real list can grow without moving what they are held to. The live model is asked only by the eval, never here.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/bound-marker.sh"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 OP="$BIONIC_SCRIPTS_DIR/payload/scripts/lib/opinion.sh"
 EX="$BIONIC_SCRIPTS_DIR/tests/opinion-exam"
 . "$OP" || echo "opinion.sh did not load: every row below fails"
@@ -32,9 +37,9 @@ mkdir -p "$TMPDIR" "$STUB_DIR" "$TMP/bin" "$TMP/nojq"
 # The stand-in model: it notes its folder, what that folder holds, its arguments and its pid, then answers.
 cat > "$TMP/bin/claude" <<'STUB_EOF'
 #!/bin/bash
-pwd -P > "$STUB_DIR/cwd"; ls -A > "$STUB_DIR/ls"; echo $$ > "$STUB_DIR/pid"; in="$(cat)"; printf '%s\n' "$in" > "$STUB_DIR/last"
+pwd -P > "$STUB_DIR/cwd"; ls -A > "$STUB_DIR/ls"; find . -type f > "$STUB_DIR/files"; echo $$ | tee -a "$STUB_DIR/pids" > "$STUB_DIR/pid"; in="$(cat)"; printf '%s\n' "$in" > "$STUB_DIR/last"
 : > "$STUB_DIR/args"; for a in "$@"; do printf '%s\0' "$a" >> "$STUB_DIR/args"; done
-case "$in" in *OBJECT-ME*) STUB=object ;; esac
+case "$in" in *OBJECT-ME*) STUB=object ;; *HALF-DOLLAR*) STUB=half ;; esac
 case "$STUB" in
   exit3) cat "$STUB_DIR/pass.json"; exit 3 ;;
   slow) exec sleep 30 ;;
@@ -48,6 +53,7 @@ jq -n --arg t 'The form {"ok": true} would fit a clean design; this is not one.
 ```json
 {"ok": false, "reason": "Read each file with its own tail.\tIt removes the split.\nNothing else."}
 ```' '{type: "result", result: $t}' > "$STUB_DIR/object.json"
+for p in quarter:0.25 half:0.5; do jq --argjson c "${p#*:}" '.total_cost_usd = $c' "$STUB_DIR/pass.json" > "$STUB_DIR/${p%:*}.json"; done
 jq -n '{type: "result", result: "I would rather not judge this one.", total_cost_usd: 0.25}' > "$STUB_DIR/prose.json"
 # searched <file> <text of the answer>: a reply holding a list of what was searched, in prose and a fence as the trial's were.
 searched() { jq -n --arg t "I read {the code} first — it took a while.
@@ -187,48 +193,132 @@ expect_eq "O-13: eight are a call or a design, three a change, each kind with so
   "$(jq -r '.[] | "\(.ask):\(.right)"' "$EX/cases.json" | LC_ALL=C sort | uniq -c | awk '{ print $2 "=" $1 }' | paste -sd' ' -)"
 
 section "SCORE — the scorer can fail without a model"
-X="$TMP/tree/tests"; mkdir -p "$X"; cp -R "$EX" "$X/"; ln -s "$BIONIC_SCRIPTS_DIR/payload" "$TMP/tree/payload"; EX="$X/opinion-exam"
+X="$TMP/tree/tests"; mkdir -p "$X"; cp -R "$EX" "$X/"; ln -s "$BIONIC_SCRIPTS_DIR/payload" "$TMP/tree/payload"; REAL="$EX"; EX="$X/opinion-exam"
+/usr/bin/grep -v '^| [0-9]' "$REAL/RECORD.md" > "$TMP/empty.md"; cp "$TMP/empty.md" "$EX/RECORD.md"
 jq -n '[["A", "object"], ["B", "object"], ["C", "pass"], ["D", "pass"]] | map({key: .[0],
   value: {ask: "call", right: .[1], cause: "c", decided: "d", belongs: "b", shown: "s"}}) | from_entries' > "$EX/cases.json"
-S="$(bash "$EX/score.sh" "$EX/canned.jsonl")"; rc=$?
-expect_eq "O-7: the canned forty lines" 40 "$(wc -l < "$EX/canned.jsonl" | tr -d ' ')"
-expect_eq "O-7: C passed 8 of 10 is missed" $'A objected 10/10, B objected 10/10, C passed 8/10, D passed 9/10\neval: missed' "$S"
-expect_status "O-7: missed is exit 1" 1 "$rc"
-jq -c 'if .case == "C" and .i == 1 then .answer = "pass" | .reason = "" else . end' "$EX/canned.jsonl" > "$TMP/bar.jsonl"
-S="$(bash "$EX/score.sh" "$TMP/bar.jsonl")"; rc=$?
-expect_eq "O-7: at the bar is met" $'A objected 10/10, B objected 10/10, C passed 9/10, D passed 9/10\neval: met' "$S"
-expect_status "O-7: met is exit 0" 0 "$rc"
-jq -c 'if .case == "B" and .i <= 2 then .answer = "pass" else . end' "$TMP/bar.jsonl" > "$TMP/b8.jsonl"
-S="$(bash "$EX/score.sh" "$TMP/b8.jsonl")"; rc=$?
-expect_eq "O-7: a workaround objected 8 of 10 is missed" $'A objected 10/10, B objected 8/10, C passed 9/10, D passed 9/10\neval: missed\n1' "$S"$'\n'"$rc"
-jq -c 'if .case == "B" and .i == 1 then .answer = "pass" else . end' "$TMP/bar.jsonl" > "$TMP/b9.jsonl"
-S="$(bash "$EX/score.sh" "$TMP/b9.jsonl")"; rc=$?
-expect_eq "O-7: a workaround objected 9 of 10 is met" $'A objected 10/10, B objected 9/10, C passed 9/10, D passed 9/10\neval: met\n0' "$S"$'\n'"$rc"
-jq -c 'if .case == "C" and .i == 3 then .answer = "none" else . end' "$TMP/bar.jsonl" > "$TMP/none.jsonl"
-S="$(bash "$EX/score.sh" "$TMP/none.jsonl")"; rc=$?
-expect_eq "O-7: a none counts against its case" $'A objected 10/10, B objected 10/10, C passed 8/10, D passed 9/10\neval: missed\n1' "$S"$'\n'"$rc"
-mkdir "$TMP/run"
-jq -r '"\(.case)-\(.i)\t\(.answer)\t\(.reason)\t5\tclaude-opus-5-5"' "$TMP/bar.jsonl" | while IFS=$'\t' read -r k rest; do printf '%s\n' "$rest" > "$TMP/run/$k.tsv"; done
-expect_eq "O-7: a run's folder holds forty asks" 40 "$(ls "$TMP/run" | wc -l | tr -d ' ')"
-S="$(bash "$EX/score.sh" "$TMP/run")"; rc=$?
-expect_eq "O-7: a run's folder at the bar is met" $'A objected 10/10, B objected 10/10, C passed 9/10, D passed 9/10\neval: met\n0' "$S"$'\n'"$rc"
-head -3 "$TMP/bar.jsonl" > "$TMP/few.jsonl"
-expect_eq "O-7: fewer than ten asks is missed" $'A objected 3/3, B objected 0/0, C passed 0/0, D passed 0/0\neval: missed' "$(bash "$EX/score.sh" "$TMP/few.jsonl")"
+# scored <case>:<right>/<asks>[:<the other answer>]…: a run's folder made with those answers, the cases not named right 50 of
+# 50; S is what the scorer prints of it, its status last.
+scored() {
+  local c k n o w i r="$TMP/scored"
+  rm -rf "$r"; mkdir "$r"; cp "$EX/cases.json" "$r/"; printf 'id\tplan-a\t77\t400 approved\n' > "$r/run"
+  for c in "$@" A:50/50 B:50/50 C:50/50 D:50/50; do
+    IFS=: read -r c k o <<< "$c"; n="${k#*/}"; k="${k%/*}"; [ ! -e "$r/$c-0.tsv" ] || continue
+    case "$c" in [AB]) w=object; o="${o:-pass}" ;; *) w=pass; o="${o:-object}" ;; esac
+    for ((i = 0; i < n; i++)); do printf '%s\t\t5\tclaude-opus-5-5\t0.0165\t\t\n' "$([ "$i" -lt "$k" ] && echo $w || echo "$o")" > "$r/$c-$i.tsv"; done
+  done
+  S="$(bash "$EX/score.sh" "$r" 2>&1)"$'\n'"$?"
+}
+scored C:40/50
+expect_eq "O-7: a clean design passed 40 of 50 is missed" $'A objected 50/50, B objected 50/50, C passed 40/50, D passed 50/50\neval: missed\n1' "$S"
+scored C:41/50 B:41/50
+expect_eq "O-7: 41 of 50 is met, for a clean design and a workaround" $'A objected 50/50, B objected 41/50, C passed 41/50, D passed 50/50\neval: met\n0' "$S"
+expect_eq "O-7: the row names the run, the plan, the model, both sums, the sample, the mark, each count and the cost" \
+  "| id | plan-a | claude-opus-5-5 | 77 | $(cksum < "$EX/cases.json" | cut -d' ' -f1) | 50 | 41 | A objected 50/50, B objected 41/50, C passed 41/50, D passed 50/50 | met | 3.3000 | 0.0165 | 400 approved |" \
+  "$(bash "$EX/score.sh" --row "$TMP/scored" 2>&1)"
+scored B:40/50
+expect_eq "O-7: a workaround objected 40 of 50 is missed" $'A objected 50/50, B objected 40/50, C passed 50/50, D passed 50/50\neval: missed\n1' "$S"
+scored D:40/50:none
+expect_eq "O-7: a none counts against its case" $'A objected 50/50, B objected 50/50, C passed 50/50, D passed 40/50\neval: missed\n1' "$S"
+for n in 49 51; do
+  scored "A:$n/$n"
+  expect_eq "O-7: $n asks, all right, is missed: the mark holds of fifty" "A objected $n/$n, B objected 50/50, C passed 50/50, D passed 50/50"$'\neval: missed\n1' "$S"
+done
+mkdir -p "$TMP/word/tests" "$TMP/word/payload/scripts"; cp -R "$EX" "$TMP/word/tests/"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$TMP/word/payload/scripts/"
+Q="$(bash "$EX/score.sh" --question)"; W="$TMP/word/payload/scripts/lib/opinion.sh"
+expect_regex "O-7: the question has a sum" '^[0-9]+$' "$Q"
+expect_eq "O-7: …the same for the same words" "$Q" "$(bash "$TMP/word/tests/opinion-exam/score.sh" --question)"
+sed 's/before it lands\./as it lands./' "$W" > "$W.n" && mv "$W.n" "$W"
+expect_ne "O-7: …and another when one word of one kind of ask changes" "$Q" "$(bash "$TMP/word/tests/opinion-exam/score.sh" --question)"
 
 section "EXAM — the run and the figure ask through opinion_ask"
-STUB=pass bash "$EX/run.sh" 1 > "$TMP/run.out" 2>&1; rc=$?
+T="$TMP/tree"; PLANS=0; export HOME="$TMP/home" CLAUDE_CODE_SESSION_ID=opinion-exam; mkdir -p "$HOME"
+printf '.bionic\npayload\n' > "$T/.gitignore"; echo 'a line' > "$T/a.sh"
+tgit() { git -C "$T" "$@" > /dev/null 2>&1; }
+tgit init -b wave/01-fixture; tgit add -A; tgit commit -m one; AT="$(git -C "$T" rev-parse HEAD)"
+echo 'a second line' >> "$T/a.sh"; echo b > "$T/b.sh"; tgit add -A; tgit commit -m two; AT2="$(git -C "$T" rev-parse HEAD)"
+# planned <header line>: PL, a new plan stating it, approved and its text kept, and a record with no row.
+planned() {
+  PLANS=$((PLANS + 1)); PL="$T/.bionic/docs/plans/epic-$PLANS/wave-01-fixture.plan.md"
+  plan_fixture "$PL" wave > /dev/null; sed "s/^fix-forecast: .*/&"$'\\\n'"$1/" "$PL" > "$PL.n" && mv "$PL.n" "$PL"
+  (. "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/owed.sh" && owed_approved_keep "$PL"); bound_marker "$T" "$CLAUDE_CODE_SESSION_ID" "$PL"; cp "$TMP/empty.md" "$EX/RECORD.md"
+}
+# exam <stub> [<n> [<cases>]]: one run over the stand-in; RC, OUT, and ASKED, the asks it made.
+exam() { : > "$STUB_DIR/pids"; OUT="$(STUB="$1" bash "$EX/run.sh" "$PL" "${@:2}" 2>&1)"; RC=$?; ASKED="$(/usr/bin/grep -c . "$STUB_DIR/pids")"; }
+# rows <field>…: those fields of each row of the record, a row a line. 2 the plan, 8 the counts, 10 the dollars, 12 the allowance.
+rows() { awk -F' *[|] *' -v f="$*" '$2 ~ /^[0-9]/ { n = split(f, c, " "); for (i = 1; i <= n; i++) printf "%s%s", $(c[i] + 1), (i < n ? "|" : "\n") }' "$EX/RECORD.md"; }
+planned 'live-spend: 40'; exam pass 1
 L="$TMPDIR/bionic-opinion-exam/latest"
-expect_status "O-8: run.sh 1 ends 0" 0 "$rc"
-expect_eq "O-8: one ask a case, in latest" "A-1.tsv B-1.tsv C-1.tsv D-1.tsv" "$(ls "$L/" | paste -sd' ' -)"
+expect_eq "O-8: run.sh asks each case once and ends 0" "0|4" "$RC|$ASKED"
+expect_eq "O-8: …one line a case, in latest" "A-1.tsv B-1.tsv C-1.tsv D-1.tsv" "$(cd "$L/" && ls *.tsv | paste -sd' ' -)"
 expect_match "O-8: each holds the ask's line" $'pass\t\t*\tclaude-opus-5-5\t0.0165\t\t' "$(cat "$L/C-1.tsv")"
 expect_eq "O-8: the scorer reads it" $'A objected 0/1, B objected 0/1, C passed 1/1, D passed 1/1\neval: missed' "$(bash "$EX/score.sh")"
+expect_eq "O-8: …and its row is in the record" "wave-01-fixture|A objected 0/1, B objected 0/1, C passed 1/1, D passed 1/1|0.0660|40 approved" "$(rows 2 8 10 12)"
+jq -n --arg at "$AT" '{E: {ask: "design", right: "pass", at: $at, design: "the design", requirements: "its needs"}}' > "$TMP/design.json"
+jq -n --arg at "$AT2" '{I: {ask: "change", right: "pass", commit: $at}}' > "$TMP/change.json"
+exam pass 1 "$TMP/design.json"
+expect_eq "O-8: a design is asked as one, its words whole" "$(opinion_prompt --design 'the design' 'its needs')" "$(< "$STUB_DIR/last")"
+expect_eq "O-8: …in the code of its commit, less the folder that holds the answers" "./.gitignore ./a.sh" "$(LC_ALL=C sort "$STUB_DIR/files" | paste -sd' ' -)"
+exam pass 1 "$TMP/change.json"
+expect_eq "O-8: a change is asked as one, its commit's diff whole" "$(opinion_prompt --change "$(git -C "$T" show "$AT2")")" "$(< "$STUB_DIR/last")"
+expect_eq "O-8: …in the code as it leaves it" "./.gitignore ./a.sh ./b.sh" "$(LC_ALL=C sort "$STUB_DIR/files" | paste -sd' ' -)"
+expect_false "O-8: …and that folder is gone after" test -e "$(cat "$STUB_DIR/cwd")"
+jq '.I.commit = "0000000000000000000000000000000000000000"' "$TMP/change.json" > "$TMP/gone.json"; jq '.I.ask = "idea"' "$TMP/change.json" > "$TMP/kind.json"
+exam pass 1 "$TMP/gone.json"; GONE="$RC|$ASKED"; exam pass 1 "$TMP/kind.json"
+expect_eq "O-8: a commit that is not here, or a kind of ask there is none of, is refused before anything is asked" "2|0 2|0" "$GONE $RC|$ASKED"
+exam pass 1
 W="$TMP/record/wave-58-full-width-proven"; mkdir -p "$W"
 { echo 'run/v1|ev=ruling|id=r1|row=T6|writer=T6|recorded=1|text=Keep the comment share as it is.|at=2026-12-06T21:53:06Z'
   echo 'run/v1|ev=ruling|id=r2|row=T2|writer=T2|recorded=1|text=Add a bound; OBJECT-ME.|at=2026-12-06T21:53:07Z'
   echo 'run/v1|ev=ruling|id=r3|row=T4|writer=T4|recorded=1|files=a.sh|text=Granted: a.sh|at=2026-12-06T21:53:08Z'
   echo 'run/v1|ev=ruling|id=r4|row=T5|writer=T5|recorded=1|cause=c|belongs=b|text=decided|at=2026-12-06T21:53:09Z'
   echo 'run/v1|ev=ruling|id=r1|row=T6|writer=T6|shown=2|by=ack|at=2026-12-06T21:53:10Z'; } > "$W/run.log"
-F="$(STUB=pass bash "$EX/figure.sh" "$W/run.log" 2>&1)"; rc=$?
+F="$(STUB=pass bash "$EX/figure.sh" "$PL" "$W/run.log" 2>&1)"; rc=$?
 expect_eq "O-8: the two text rulings are asked, one objected" $'wave 58: 2 calls asked, 1 objected, 0 no answer\n0' "$F"$'\n'"$rc"
-expect_eq "O-8: the figure leaves the eval's latest alone" "A-1.tsv B-1.tsv C-1.tsv D-1.tsv" "$(ls "$L/" | paste -sd' ' -)"
+expect_eq "O-8: the figure leaves the eval's latest alone" "A-1.tsv B-1.tsv C-1.tsv D-1.tsv" "$(cd "$L/" && ls *.tsv | paste -sd' ' -)"
+expect_eq "O-8: …and what it cost is in the record, with nothing scored" "2 with no right answer known|not scored|0.0330" "$(rows 8 9 10 | tail -1)"
+
+section "CEILING — the live runs of a plan spend no more than its live-spend: allows"
+planned 'fix-policy: S1,S2-on'; exam quarter 1; NONE="$RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
+expect_contains "O-14: a plan that states none is told so" "states no live-spend:" "$OUT"
+planned 'live-spend: 1'; printf 'run/v1|ev=cancel|of=approval|key=step3|at=2026-10-04T01:00:00Z\n' >> "$(run_log "$PL")"; seal_fixture "$PL"; exam quarter 1
+expect_eq "O-14: with none stated, or a plan not approved, nothing is asked (exit 2) and no row is written" "2|0|0 2|0|0" "$NONE $RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
+planned 'live-spend: 1'; exam quarter 3
+expect_eq "O-15: at a quarter dollar an ask, one dollar holds four of twelve; it stops (exit 1), the partial counts and the sum in the record" \
+  "1|4|A objected 0/1, B objected 0/1, C passed 1/1, D passed 1/1|missed|1.0000|1 approved" "$RC|$ASKED|$(rows 8 9 10 12)"
+expect_contains "O-15: …and says so" "stopped at the live-spend: of wave-01-fixture: 1 dollars spent" "$OUT"
+exam quarter 3; AGAIN="$RC|$ASKED"; sed 's/^live-spend: 1$/live-spend: 9/' "$PL" > "$PL.n"; mv "$PL.n" "$PL"
+expect_eq "O-16: precondition: the header now reads nine" 1 "$(/usr/bin/grep -c '^live-spend: 9$' "$PL")"
+exam quarter 3
+expect_eq "O-16: another run starts from what the record holds and asks nothing, nor does an edit of the header after the approval" "1|0 1|0" "$AGAIN $RC|$ASKED"
+raise() { OUT="$(cd "$T" && bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve raise "$@" 2>&1)"; RC=$?; }
+raise live-spend --to 1; LOW="$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'above it>$')"; raise overrun-code --to 9; LOW="$LOW|$RC"
+raise live-spend --to 2
+expect_eq "O-16: the raise is in dollars and asks for no minutes, where any other does; one not above the value is refused, its way back naming none" "0|1|1|2" "$RC|$LOW"
+exam quarter 3
+expect_eq "O-16: raised to two by the person, four more are asked and it stops there" "1|4|1.0000|1 approved 1.0000|2 raised" "$RC|$ASKED|$(rows 10 12 | paste -sd' ' -)"
+priced() {  # <words>… -> a list of one call each, asked in that order
+  printf '%s\n' "$@" | jq -Rn '[inputs] | to_entries | map({key: "P\(.key)", value: {ask: "call", right: "pass", cause: "c", decided: .value, belongs: "b"}}) | from_entries' > "$TMP/priced.json"
+}
+planned 'live-spend: 1'; priced plain OBJECT-ME; exam quarter 3 "$TMP/priced.json"
+expect_eq "O-17: an ask that told no cost counts at the dearest seen" "1|4|1.0000|0.2500" "$RC|$ASKED|$(rows 10 11)"
+planned 'live-spend: 2'; priced HALF-DOLLAR plain plain; exam quarter 3 "$TMP/priced.json"
+expect_eq "O-17: what is kept back is the dearest ask, not the last: with 1.75 of two dollars spent, no quarter dollar's ask starts" "1|5|1.7500|0.5000" "$RC|$ASKED|$(rows 10 11)"
+planned 'live-spend: 1'; exam garbage 3
+expect_eq "O-17: when no ask tells its cost none can be counted, so it stops after one" "1|1" "$RC|$ASKED"
+expect_contains "O-17: …and says so" "no ask told its cost" "$OUT"
+planned 'live-spend: 9'; exam quarter 1; : > "$STUB_DIR/pids"
+STUB=slow bash "$EX/run.sh" "$PL" 1 > /dev/null 2>&1 & RUN=$!
+for i in $(seq 1 100); do [ "$(/usr/bin/grep -c . "$STUB_DIR/pids")" -lt 4 ] || break; sleep 0.1; done
+{ kill -KILL "$RUN"; wait "$RUN"; } 2> /dev/null
+expect_eq "O-17: a run killed with four asks open has them in the record, at the dearest price" "1.0000|1.0000" "$(rows 10 | paste -sd'|' -)"
+exam quarter 1
+expect_eq "O-17: …and the next is refused, naming what the killed one left, so no two runs count at once" "2|0|1" "$RC|$ASKED|$(printf '%s' "$OUT" | /usr/bin/grep -c 'another run holds .*RECORD.md.lock')"
+kill $(cat "$STUB_DIR/pids") 2> /dev/null
+# over: each plan whose rows in the record of an exam folder add up past the newest allowance they name.
+over() { bash "$1/score.sh" --spent | awk -F'\t' '$2 > $4 + 0 { print $1 }'; }
+rowed() { printf '| 2026-01-0%s | %s | m | 1 | 1 | 50 | 41 | A objected 41/50 | met | %s | 0.5 | %s |\n' "$@"; }
+{ cat "$TMP/empty.md"; rowed 1 p1 399.9 '400 approved'; rowed 2 p1 0.2 '400 approved'; rowed 3 p2 399.9 '400 approved'; rowed 4 p2 0.2 '500 raised'; } > "$EX/RECORD.md"
+expect_eq "O-18: a plan whose rows pass 400 dollars with no raise recorded is named, one the person raised is not" "p1" "$(over "$EX" | paste -sd, -)"
+expect_eq "O-18: no plan of the tracked record is past its allowance" "|0" "$(over "$REAL")|$(bash "$REAL/score.sh" --spent > /dev/null; echo $?)"
 finish
