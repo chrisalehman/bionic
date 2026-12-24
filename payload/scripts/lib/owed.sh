@@ -149,13 +149,34 @@ owed_reply_line() {
   OWED_A="${1:-}" awk "$_OWED_REPLY_AWK"'BEGIN { s = reply_line(ENVIRON["OWED_A"]); if (s == "") exit 1; print s }'
 }
 
+# owed_numbers [<plan> <root>] -> `<n> TAB <key>` per number the store's log or the run's design holds: a decision's, the
+# one an ask's prompt opens with (`D<n> · `), and the design's, its key `design`. rc 1 when the log cannot be read.
+owed_numbers() {
+  local doc=""
+  _owed_store_for "${1:-}" "${2:-}" && [ ! -L "$_OWED_F" ] && bionic_need reader.sh reader_kinds || return 1
+  reader_kinds "$_OWED_F" ask,decision "$_READER_KEY_AWK"'
+    { p = line_kv("prompt"); k = line_kv("d"); k = k != "" ? "decide:" k : ask_key(line_kv("key"))
+      if (k ~ /^decide:D[0-9]+$/) print substr(k, 9) "\t" k
+      else if (p ~ /^D[0-9]+ / && index(p, " · ") == index(p, " ")) print substr(p, 2) + 0 "\t" k }' || return 1
+  [ -z "$_OWED_P" ] || ! bionic_need plan.sh plan_step_document || doc="$(plan_step_document "$_OWED_P" 2)"
+  [ -z "$doc" ] || awk '{ while (match($0, /(\(|\*\*)D[0-9]+(;| )/)) { s = substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH); gsub(/[^0-9]/, "", s); print s "\tdesign" } }' "$doc"
+}
+# decision_next [<plan> <root>] -> D<n>, one past the highest of them, so the numbers stand in the order asked.
+decision_next() {
+  local l
+  l="$(owed_numbers "$@")" || return 1
+  awk '$1 + 0 > m { m = $1 + 0 } END { print "D" m + 1 }' <<< "$l"
+}
+
 # owed_open [--answers <a>[;<b>…]|-] [--proposes] <key> <title> <question> [<plan sum>] -> rc 0; OWED_ANSWERS,
 # OWED_PROMPT the open round's.
 # An open key is left, so a card drawn twice is one ask; at another `plan_sum=` it closes as the new round opens. An
 # answer another open ask holds is stated `D3: 1`, else by the whole key.
+# The approval of a step, of a change to the plan and of the release opens on a number, `decision_next`'s, which it keeps
+# while it is open.
 # --proposes: the prompt offers yes for the first answer; never for the release, a standing approval or a waiver.
 owed_open() {
-  local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=-
+  local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=- num=""
   OWED_ANSWERS=""; OWED_PROMPT=""; _OWED_OPENED=""
   if [ "${1:-}" = --answers ]; then given=1; ans="${2:-}"; shift 2 || return 1; fi
   if [ "${1:-}" = --proposes ]; then yes=yes; shift; fi
@@ -163,6 +184,7 @@ owed_open() {
   _owed_key_ok "$key" || return 1
   key="$(owed_key "$key")"
   case "$key" in approve:release|approve:standing.*|waive:*) yes="" ;; esac
+  case "$key" in approve:step[0-3]|approve:amend|approve:release) num=next ;; esac
   case "$yes:$ans" in yes:|yes:-) yes="" ;; yes:*'<n>'*) case ";$ans;" in *';1;'*) ;; *) yes="yes;1" ;; esac ;; esac
   title="$(_owed_clean "${2:-}")"
   reply="$(_owed_clean "${3:-}")"
@@ -185,13 +207,16 @@ owed_open() {
           o = o (o != "" ? ";" : "") a } }
       $0 = S; printf "%s\037%s\037%s\037%s\037%s\037%s\n", L, A, P, line_kv("plan_sum"), o, reply_line(o) }')" || return 1
   IFS=$'\037' read -r st pa pp ps na nr <<< "$out"
+  case "$num:$pp" in next:D[1-9]*' · '*) num="${pp%% *}" ;; esac
   case "$st" in
     open*)
-      if [ -z "${4:-}" ] || [ "$ps" = "$4" ]; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; _OWED_OPENED="$f $key"; return 0; fi
+      if [ "$num" != next ] && { [ -z "${4:-}" ] || [ "$ps" = "$4" ]; }; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; _OWED_OPENED="$f $key"; return 0; fi
       sup="$(_owed_round "$st")"; r=$((sup + 1)); at="$(owed_now)" ;;
     *) r=$(( ${st:+$(_owed_round "$st")} + 1 )) ;;
   esac
   [ -z "$given" ] || { [ -n "$na" ] || return 1; OWED_ANSWERS="$na"; [ -z "$nr" ] || reply="${reply:+$reply }$nr"; }
+  [ "$num" != next ] || num="$(decision_next "$_OWED_P" "$_OWED_R")" || return 1
+  reply="${num:+$num · }$reply"
   OWED_PROMPT="$reply"
   set -- "$f" "$at" "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"} ${given:+"answers=$OWED_ANSWERS"}
   [ -n "$sup" ] || { _owed_act "$@" && _OWED_OPENED="$f $key"; return; }

@@ -1009,7 +1009,7 @@ ru_world() {  # <repo name> -> RU, RU_P, RU_L: T1 waits on D1 and T2 on D2, each
   sed 's|^governing-skill: .*|&\nworking-branch: wave/01-fixture|' "$RU_P" > "$RU_P.t"; mv "$RU_P.t" "$RU_P"; seal_fixture "$RU_P" "$RU_L"
   printf '\n## %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' T1 T2 | plan_fixture_add "$RU_P"; seal_fixture "$RU_P" "$RU_L"
   bound_marker "$RU" "$SID" "$RU_P" >/dev/null 2>&1
-  poke "$RU" decisions put D1 'the word it says' T1 --options 2; poke "$RU" decisions put D2 'the colour it has' T2 --options 2
+  poke "$RU" decisions put D1 'the word it says' T1 "${PUT_PARTS[@]}"; poke "$RU" decisions put D2 'the colour it has' T2 "${PUT_PARTS[@]}"
 }
 ru_ready() { bash -c '. "$1/units.sh" && units_ready "$2" 4' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$RU_P" 2>/dev/null | paste -sd' ' -; }
 ru_start() { poke "$RU" start "$1" --role bionic:implementor; printf '%s|%s' "$RC" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "waits on approval:")"; }
@@ -1075,11 +1075,11 @@ poke "$FR" approve web; FR_A="$RC|$(fr_n '|ev=approval|key=web|')|$(bash "$FR_R"
 expect_eq "FREE-1 approve web records it (exit 0) in one event with no message read; its way back cancels it" \
   "0|1|0|0|1" "$FR_A|$?|$(bash "$FR_R" "$FRP" approved web; echo $?)"
 expect_contains "FREE-1b …and the way back is the command, not prose" "session-poker.sh approve web --undo" "$FR_U"
-poke "$FR" decisions put D1 'the room' --holds none --options 2; poke "$FR" decisions rule D1 --option 2
+poke "$FR" decisions put D1 'the room' --holds none "${PUT_PARTS[@]}"; poke "$FR" decisions rule D1 --option 2
 FR_D="$RC|$(fr_n '|d=D1|verb=ruled|')|$(fr_open decide:D1)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ruled: D1 · option 2')"; fr_back
 expect_eq "FREE-2 decisions rule D1 --option 2 rules it (exit 0), closing its question; its way back puts D1 again, open" \
   "0|1|0|1|0|1|2" "$FR_D|$?|$(fr_open decide:D1)|$(fr_n '|d=D1|verb=put|')"
-poke "$FR" decisions put D2 'the budget' --holds none --options 2 --grants 1=raise:overrun-code:6; poke "$FR" decisions rule D2 --option 1
+poke "$FR" decisions put D2 'the budget' --holds none "${PUT_PARTS[@]}" --grants 1=raise:overrun-code:6; poke "$FR" decisions rule D2 --option 1
 expect_eq "FREE-3 a ruling whose option grants a raise raises nothing (exit 0) and prints the raise command, which asks" \
   "0|0|1" "$RC|$(fr_n '|ev=raise|')|$(printf '%s' "$OUT" | /usr/bin/grep -c 'session-poker.sh approve raise overrun-code --to 6 --adds 0')"
 poke "$FR" order 'hold the suites'; FR_O="$RC|$(bash "$FR_R" "$FRP" order | /usr/bin/grep -c 'order=given')"; fr_back

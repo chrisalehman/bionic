@@ -132,6 +132,7 @@ poker_unloaded() {  # <the library or libraries> <verb and arguments to run agai
 poker_need() { bionic_need "$1" "$2" || poker_unloaded "lib/$1" "$3" "${4:-2}"; }  # <lib> <function> <verb to run again> [exit code]
 
 # Every argument error exits 2. RA_USAGE is the verb's usage line, said by `usage` and `release-approval --help`.
+DC_FORM="decisions put <D<n>|next> '<what is decided>' <row>…|--holds none --principle '<line>' --fact '<line>'…|--facts none --option|--patch '<line>'… --undo '<how hard it is to undo>' --recommends <k> --why '<line>' [--changed '<line>'] [--grants <k>=<approval>:<words>|<k>=raise:<allowance>:<n>|<k>=plan]…"
 RA_USAGE="release-approval [--preview] [--against <key>]... [<plan>]   the release approval of the bound run: its decisions, then its facts, one a line; --against names a decision or finding the orchestrator recommends against its default, or a row or criterion it would fix first; --preview renders it whatever the facts and records nothing"
 usage() {  # [message]
   [ $# -gt 0 ] && die "$1"
@@ -198,7 +199,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh resume <handoff.md>   the one door: engage this session when it is not, bind the plan the file names, adopt and tick; print the run in a dozen lines (bound, step, agents running, landed since, owed now, watch) and the path of the recap file holding the rest (task-list:, settled:, open:, the step file). A closed or no-run file binds nothing"
   die "  bash ${HOOK_DIR}/session-poker.sh promote <adr|design|requirement> <path>   copy one durable record into the project's tracked home (docs-tracked: in .bionic/config.yaml, docs/ when absent) as <home>/<kind>s/<name>, the run number dropped from the name; a plan, a log or a run record is refused and nothing is copied"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions [--all]   the bound run's rulings, D<n> · \"<reply>\" · <who> <date> · <title>, from record/<wave>/design-ledger.md and the run's log as one list; --all: every run's, keyed by wave, with the ADRs (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh decisions put D<n> '<what is decided>' [<row>…] --options <n> [--recommends <k>] [--grants <k>=<approval>:<words>|<k>=raise:<allowance>:<n>|<k>=act:<the key of the act's question>]…   during a run, append the decision's put to the run's log, ask it with its option numbers as the answers, the recommended first; ruling option k performs every grant it carries, a raise by printing its command, which asks; print its wait line: what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain"
+  die "  bash ${HOOK_DIR}/session-poker.sh ${DC_FORM}   during a run, append the decision's put to the run's log by its parts, each a line no longer than decision-line: in .bionic/config.yaml, 160 characters where none is set: the principle, up to three facts that would change the answer, two options or more, --patch one that patches, how hard the choice is to undo, the recommendation and its reason, and from the second round what changed; next takes the next free number; ask it with its option numbers as the answers, the recommended first; ruling option k performs every grant it carries, a raise by printing its command, which asks, and plan by adopting the change plan-amend showed; print its wait line, what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain, then the frame to show the person"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions rule D<n> --option <k>   during a run, append the ruling of the person's option k, one its ask states, who gave it and their approval of D<n>, to the run's log and close the ask; a release approval's reply rules through the same writer; a decision already ruled is refused; decisions put D<n> again puts its newest put again, which undoes the ruling"
   die "  bash ${HOOK_DIR}/session-poker.sh brief <row> [<name>]   render the dispatch brief of that plan row into record/<wave>/briefs/<name>.md (<name> the agent's, else the fill's for the row): the scaffold from the row, the judgment from the task's own section of the plan, the review range, Questions and Lands-red from the reader; it never rewrites a brief it did not render, and never changes the plan"
   exit 2
@@ -792,23 +793,27 @@ $1"; shift ;;
     ;;
   # THE REGISTER. At most one flag, --all.
   decisions)
-    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN="" DC_GRANT="" DC_OPTIONS="" DC_REC=""
+    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN="" DC_GRANT="" DC_REC="" DC_PARTS=()
     if [ $# -eq 1 ] && [ "$1" = --all ]; then DC_ALL=yes
     elif [ $# -eq 3 ] && [ "$1" = put ] && [ "$3" = again ]; then DC_PUT="$2"; DC_TITLE=again
     elif [ $# -ge 1 ] && [ "$1" = put ]; then
-      [ $# -ge 3 ] || usage "decisions put takes the decision's number, what is decided and the rows it holds or --holds none, as in: decisions put D7 'which findings reach the user' T4 T5."
-      DC_PUT="$2"; DC_TITLE="$3"; shift 3
+      [ $# -ge 3 ] || usage "the put is $DC_FORM."
+      DC_PUT="$2"; DC_TITLE="$3"; shift 3; DC_N=0; DC_F=0; DC_P=""; DC_SEEN=" "
       while [ $# -gt 0 ]; do
+        case "$1" in --holds|[!-]*) DC_HOLDS+="${DC_HOLDS:+ }$1"; shift; continue ;; esac
+        [ $# -ge 2 ] || usage "decisions put takes $1 and its value: $DC_FORM."
         case "$1" in
-          --grants) [ $# -ge 2 ] || usage "decisions put takes --grants and its value, once for each grant."
-            DC_GRANT+="${DC_GRANT:+$'\n'}$2"; shift 2 ;;
-          --recommends) { [ $# -ge 2 ] && [ -z "$DC_REC" ]; } || usage "decisions put takes one --recommends and the option's number."
-            DC_REC="$2"; shift 2 ;;
-          --options) { [ $# -ge 2 ] && [ -z "$DC_OPTIONS" ]; } || usage "decisions put takes one --options and the number of options."
-            DC_OPTIONS="$2"; shift 2 ;;
-          *) DC_HOLDS+="${DC_HOLDS:+ }$1"; shift ;;
+          --grants) DC_GRANT+="${DC_GRANT:+$'\n'}$2" ;;
+          --fact) DC_F=$((DC_F + 1)); DC_PARTS+=("fact$DC_F=$2") ;;
+          --option|--patch) DC_N=$((DC_N + 1)); DC_PARTS+=("opt$DC_N=$2"); [ "$1" = --option ] || DC_P+="${DC_P:+,}$DC_N" ;;
+          --recommends|--principle|--facts|--undo|--why|--changed)
+            case "$DC_SEEN" in *" $1 "*) usage "decisions put takes one $1." ;; esac
+            DC_SEEN+="$1 "; if [ "$1" = --recommends ]; then DC_REC="$2"; else DC_PARTS+=("${1#--}=$2"); fi ;;
+          *) usage "decisions put takes no $1: it is $DC_FORM." ;;
         esac
+        shift 2
       done
+      [ -z "$DC_P" ] || DC_PARTS+=("patch=$DC_P")
     elif [ $# -ge 1 ] && [ "$1" = rule ]; then
       if [ $# -ge 4 ] && [ "$3" = --own ]; then
         DC_OWN=yes; ruling_flags "${@:5}"
@@ -817,7 +822,7 @@ $1"; shift ;;
       if [ -n "$DC_OWN" ]; then [ $# -eq 3 ]; else [ $# -eq 4 ] && [ "$3" = --option ] && case "$4" in ''|0*|*[!0-9]*) false ;; esac; fi \
         || usage "decisions rule takes the decision's number and the person's option, as in: decisions rule D7 --option 2; or --own and the rule the orchestrator applied, as in: decisions rule D7 --own 'the stop rule names it' --cause c --belongs b --adds 0, --adds the whole minutes it adds."
       DC_RULE="$2"; DC_REPLY="${4:-$3}"
-    elif [ $# -ne 0 ]; then usage "decisions takes --all, put D<n> '<what is decided>', put D<n> again, rule D<n> --option <k>, or rule D<n> --own '<the rule applied>'."; fi
+    elif [ $# -ne 0 ]; then usage "decisions takes --all, put with the decision's parts, put D<n> again, rule D<n> --option <k>, or rule D<n> --own '<the rule applied>'."; fi
     ;;
   # brief <row> [<name>]: the shapes, and whether the plan has the row, are the verb's refusal (1).
   brief)

@@ -2115,48 +2115,97 @@ sitrep_tick_line() {
     local plan="$1"; shift
     proof_decision_event "$plan" "$@" || poker_unwritten "this round in the run's log (no record for the plan, or a value holding a |)" "decisions with the same arguments" 1
   }
-  # THE PUT: one round, by orchestrator, with its title, the rows it holds (a sealed plan cannot gain an approval
-  # read, so the put names them), its wait line and grant, then an ask on the register; prints round and wait.
-  # REFUSED (1), nothing written: no D<n>, a title not one line, a row the plan lacks, a bad grant or recommendation.
-  decisions_put() {  # <plan> <ledger> <D<n>> <title> <rows, space-separated> <grants, a line each> <options> [<k>]
-    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" gs="${6:-}" opts="${7:-}" rec="${8:-}" g wait r ids=" " h rows live none="" cmd ans="" i
+  # decisions_plan_shown <plan> <root> -> the sum of the plan when it is the text its open amendment showed; else 1.
+  decisions_plan_shown() {
+    local s
+    s="$(cksum < "$1")" && [ "$(owed_drawn approve:amend "$1" "$2" 2>/dev/null)" = "$s" ] && printf '%s' "$s"
+  }
+  # decisions_parts <D<n>> <round> <the put's form> <what is decided> <option recommended> [<part>=<words>]… -> 0, DP_OPTS
+  # the count of options and DP_ASKED the words asked, when the put holds each part of the frame, a line each, no longer
+  # than the project's decision-line; else 1, the refusal said. A patch leads only when every option is one.
+  decisions_parts() {
+    local d="$1" round="$2" cmd="$3" title="$4" rec="$5" g k v i facts=0 none="" changed="" patch="" seen=" " lacks="" max
+    shift 5; max="$(decision_line "$REPO_REAL")"; DP_OPTS=0; DP_ASKED=""
+    for g in "title=$title" "$@"; do
+      k="${g%%=*}"; v="${g#*=}"
+      case "$k:$v" in
+        opt*|fact[1-9]*) ;;
+        *:) continue ;;
+        patch:*) patch=",$v"; DP_ASKED="$DP_ASKED$g"; continue ;;
+        facts:*) none="$v" ;;
+        changed:*) changed=yes ;;
+      esac
+      seen="$seen$k "; [ "$k" = changed ] || DP_ASKED="$DP_ASKED$g"$'\n'
+      case "$k" in opt*) DP_OPTS=$((DP_OPTS + 1)); k="option ${k#opt}" ;; fact[1-9]*) facts=$((facts + 1)); k="fact ${k#fact}" ;; title) k="<what is decided>" ;; *) k="--$k" ;; esac
+      case "$v" in ''|*'|'*|*[[:cntrl:]]*) die "REFUSED — $k is one line of words, with no |; nothing is written. Fix: $cmd"; return 1 ;; esac
+      i="$(bionic_chars "$v")"; [ "$i" -le "$max" ] && continue
+      die "REFUSED — $k is $i characters and a line of the frame holds $max, the setting decision-line: in .bionic/config.yaml; nothing is written. Fix: say it in fewer words, or split the decision: one that does not fit is two."
+      return 1
+    done
+    [ -z "$rec" ] || seen="${seen}recommends "; [ "$DP_OPTS" -lt 2 ] || seen="${seen}option "; [ "$facts" -eq 0 ] || seen="${seen}facts "; [ "$round" -gt 1 ] || seen="${seen}changed "
+    for k in title recommends principle facts option undo why changed; do
+      case "$seen" in *" $k "*) continue ;; esac
+      case "$k" in title) k="<what is decided>" ;; option) k="--option or --patch, two or more of them" ;; *) k="--$k" ;; esac
+      lacks="${lacks:+$lacks, }$k"
+    done
+    if [ -n "$lacks" ]; then
+      case "$lacks" in *--principle*) lacks="$lacks; the principle is the answer to this question: $FIRST_PRINCIPLES"$'\n'"Nothing is written" ;; *) lacks="$lacks; nothing is written" ;; esac
+      die "REFUSED — $d lacks $lacks. Fix: $cmd"
+      return 1
+    fi
+    k=""; [ -z "$changed" ] || [ "$round" -gt 1 ] || k="$d has no round before this one, so --changed has nothing to say"
+    case "$facts:$none" in [1-3]:|0:none) ;; *) k="$d takes up to three --fact, or --facts none" ;; esac
+    case "$patch" in ,1|,1,*) v="${patch//[!,]/}"; [ "${#v}" -eq "$DP_OPTS" ] || k="option 1 is a patch while another option is none: put the clean design first" ;; esac
+    case "$rec" in 0*|*[!0-9]*) i=0 ;; *) i="$rec" ;; esac
+    [ "$i" -ge 1 ] && [ "$i" -le "$DP_OPTS" ] || k="--recommends takes the number of one of its $DP_OPTS options"
+    [ -z "$k" ] || { die "REFUSED — $k; nothing is written. Fix: $cmd"; return 1; }
+  }
+  # THE PUT: one round, by orchestrator, holding the decision's parts, the rows it holds (a sealed plan cannot gain an
+  # approval read, so the put names them), its wait line and grants, then an ask on the register; prints the round, the
+  # wait and the frame, last. REFUSED (1), nothing written: a part `decisions_parts` refuses, a number an approval holds, a
+  # row the plan lacks, a bad grant.
+  decisions_put() {  # <plan> <ledger> <D<n>|next> <title> <rows, space-separated> <grants, a line each> <option recommended> [<part>=<words>]…
+    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" gs="${6:-}" rec="${7:-}" round g wait r ids=" " h rows live none="" cmd ans="" i gl=""
+    [ "$d" != next ] || d="$(decision_next "$plan" "$REPO_REAL")" || poker_unread "the numbers the run's log holds" "decisions with the same arguments" 1
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
-      die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
+      die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7, or next; nothing is written."
       exit 1
     fi
-    case "$title" in ''|*$'\n'*) die "REFUSED — the title is one line saying what is decided; nothing is written."; exit 1 ;; esac
-    # The ask states the answers it accepts, the option numbers, so the count is the orchestrator's to name.
-    case "$opts" in ''|0*|1|*[!0-9]*)
-      die "REFUSED — a decision is asked with the number of its options, two or more, its answers; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>' <row>… --options <n>"
-      exit 1 ;;
-    esac
-    cmd="bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>'"
+    shift 7; cmd="bash ${HOOK_DIR}/session-poker.sh ${DC_FORM/"<D<n>|next>"/$d}"
+    poker_need width.sh bionic_chars "decisions with the same arguments"
+    poker_need roots.sh decision_line "decisions with the same arguments"
+    poker_need opinion.sh opinion_prompt "decisions with the same arguments"
+    round="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $2 }')"; round=$(( ${round:-0} + 1 ))
+    decisions_parts "$d" "$round" "$cmd" "$title" "$rec" "$@" || exit 1
+    h="$(owed_numbers "$plan" "$REPO_REAL" | awk -F'\t' -v n="${d#D}" '$1 == n && $2 !~ /^(decide:|design$)/ { print $2; exit }')"
+    [ -z "$h" ] || { die "REFUSED — $d is the number of $h; nothing is written. Fix: put it as next, which is $(decision_next "$plan" "$REPO_REAL"): $cmd"; exit 1; }
     # The recommended option is the ask's first answer, which yes takes: owed_open states it for a proposal.
-    case "$rec" in '') ;; 0*|*[!0-9]*) rec=x ;; *) [ "$rec" -le "$opts" ] || rec=x ;; esac
-    if [ "$rec" = x ]; then
-      die "REFUSED — --recommends takes the number of one of its $opts options; nothing is written. Fix: $cmd <row>… --options $opts --recommends 1"
-      exit 1
-    fi
-    for ((i = 1; i <= opts; i++)); do [ "$i" = "$rec" ] || ans="${ans:+$ans;}$i"; done; ans="${rec:+$rec${ans:+;}}$ans"
+    ans="$rec"; for ((i = 1; i <= DP_OPTS; i++)); do [ "$i" = "$rec" ] || ans="$ans;$i"; done
     [ "$holds" != "--holds none" ] || { holds=""; none=yes; }
     while IFS= read -r g; do
       [ -n "$g" ] || continue
       h="${g#*=}"; h="${h%%:*}"
       case "${g%%=*}" in ''|0*|*[!0-9]*) h="" ;; esac
+      # An option adopts the plan only as its change was shown: the grant keeps the sum of that text for the ruling.
+      if [ -n "$h" ] && [ "${g#*=}" = plan ]; then
+        i="$(decisions_plan_shown "$plan" "$REPO_REAL")" || {
+          die "REFUSED — no change to the plan stands shown as the plan reads now, so no option can adopt it; nothing is written. Fix: show the change, session-poker.sh plan-amend, then put $d with the same arguments"; exit 1; }
+        gl="${gl:+$gl;}$g:$i"; continue
+      fi
       case "$g" in *'|'*|*';'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
       case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
         *) case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac ;; esac
       if [ -z "$h" ]; then
-        die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, <option>=raise:<allowance the plan states>:<number>, no | ; or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
+        die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, <option>=raise:<allowance the plan states>:<number>, <option>=plan, no | ; or line break; nothing is written. Fix: --grants 1=<approval>:<words>, in $cmd"
         exit 1
       fi
       if [ "$h" = size-room ] && ! sitrep_number "${g#*:}" "${g#*:}" >/dev/null; then
-        die "REFUSED — --grants takes size-room:<one number, the room>, not words around it; nothing is written. Fix: $cmd --grants ${g%%=*}=size-room:22,000"
+        die "REFUSED — --grants takes size-room:<one number, the room>, not words around it; nothing is written. Fix: --grants ${g%%=*}=size-room:22,000, in $cmd"
         exit 1
       fi
+      gl="${gl:+$gl;}$g"
     done <<< "$gs"
-    g="${gs//$'\n'/;}"
     # a row's id is its `id` cell as `units_field_v` gives it: no second reading of the table
     rows="$(units_rows "$plan" 2>/dev/null)"
     while IFS= read -r r; do
@@ -2166,29 +2215,47 @@ sitrep_tick_line() {
     # the refusal on its own line: on the case line its words would read as a match
     for h in $holds; do
       case "$ids" in *" $h "*) continue ;; esac
-      die "REFUSED — the plan has no row '$(clean "$h")' for $d to hold; nothing is written; needs: the orchestrator — a row of the plan's ## Tasks table: $cmd <row>"
+      die "REFUSED — the plan has no row '$(clean "$h")' for $d to hold; nothing is written; needs: the orchestrator — a row of the plan's ## Tasks table, in $cmd"
       exit 1
     done
     live="$(decision_writers "$plan")"
     if [ -z "$holds" ] && [ -z "$none" ] && [ -n "$live" ]; then
-      die "REFUSED — ${live//$'\n'/ } has a live writer and $d names no row it holds; nothing is written; needs: the orchestrator — its rows, $cmd <row>…, or $cmd --holds none"
+      die "REFUSED — ${live//$'\n'/ } has a live writer and $d names no row it holds; nothing is written; needs: the orchestrator — its rows, or --holds none, in $cmd"
       exit 1
     fi
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
     # A put asks anew, so the approval the last answer wrote goes first: no task starts on it while the question is open.
     ! proof_approved "$plan" "$d" || proof_approval_cancel "$plan" "$d" by=orchestrator \
       || poker_unwritten "the cancel of $d's approval in the run's log of $plan" "decisions with the same arguments" 1
-    decisions_append "$plan" "d=$d" verb=put by=orchestrator "title=$title" ${wait:+"wait=$wait"} ${holds:+"holds=$holds"} ${g:+"grants=$g"} "options=$opts" ${rec:+"rec=$rec"} || exit 1
+    decisions_append "$plan" "d=$d" verb=put by=orchestrator "title=$title" ${wait:+"wait=$wait"} ${holds:+"holds=$holds"} ${gl:+"grants=$gl"} "rec=$rec" "$@" || exit 1
     if declare -F owed_open >/dev/null 2>&1; then
-      OWED_ROOT="$REPO_REAL" OWED_PLAN="$plan" owed_open --answers "$ans" ${rec:+--proposes} "decide:$d" "reply to $d" "$d · $title: $wait" "$(printf '%s\n%s\n' "$title" "$opts" | cksum)" >/dev/null 2>&1 || :
+      OWED_ROOT="$REPO_REAL" OWED_PLAN="$plan" owed_open --answers "$ans" --proposes "decide:$d" "reply to $d" "$d · $title: $wait" "$(cksum <<< "$DP_ASKED$gl")" >/dev/null 2>&1 || :
     fi
-    r="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $2 }')"
-    printf 'put: %s · round %s · %s\n' "$d" "${r:-1}" "$title"
-    [ -z "${OWED_ANSWERS:-}" ] || printf 'answers: %s\n' "$(owed_reply_line "$OWED_ANSWERS")"
+    printf 'put: %s · round %s · %s\n' "$d" "$round" "$title"
     printf 'wait: %s\n' "$wait"
     proof_head "$plan" "$REPO_REAL" 2>/dev/null | sed 's/^/ran: /'
     ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
+    echo; decision_frame "$led" "$d"
     exit 0
+  }
+
+  # decision_frame <ledger> <D<n>> -> the newest put of D<n> as the person reads it, a blank line between its parts so
+  # the chat keeps them apart; the one printer of a decision. 1, nothing printed, for a put that holds no parts.
+  decision_frame() {
+    local r
+    r="$(decisions_rounds "$1" | awk -F'\t' -v d="$2" '$1 == d { print $2 }')"
+    _sitrep_ledger_facts "$1" | awk -F'|' -v d="$2" -v r="$r" "$_READER_AWK"'
+      line_kv("d") == d && line_kv("verb") == "put" { l = $0 }
+      END { $0 = l; if (line_kv("principle") == "") exit 1
+        print "━━━ DECISION " d " · round " r " ━━━\n"
+        if ((v = line_kv("changed")) != "") print "What changed: " v "\n"
+        print line_kv("title") "\n\nPrinciple: " line_kv("principle") "\n\nWould change the answer:" (line_kv("fact1") == "" ? " nothing known" : "")
+        for (i = 1; (v = line_kv("fact" i)) != ""; i++) print "- " v
+        print ""; p = "," line_kv("patch") ","; g = ";" line_kv("grants")
+        for (n = 1; (v = line_kv("opt" n)) != ""; n++) { print n ". " v (index(p, "," n ",") ? " (a patch)" : "") (index(g, ";" n "=plan:") ? " (adopts the change to the plan shown above)" : ""); a = a (n == 1 ? "" : ", ") n }
+        sub(/, [0-9]+$/, " or " (n - 1), a)
+        print "\nTo undo: " line_kv("undo")
+        print "\nRecommended: option " line_kv("rec") ". Why: " line_kv("why") "\n\nReply " a "." }'
   }
 
   # THE RULING (`decisions rule`): one ruled round titled as the newest put, the register settled (`decide:D<n>`), a
@@ -2237,6 +2304,9 @@ sitrep_tick_line() {
     # A grant the writer would refuse is refused before the ruling is written, so no ruling stands without its grant.
     while IFS=$'\t' read -r gn _; do
       [ -n "$gn" ] || continue
+      case "$gn" in plan:*) [ "$(decisions_plan_shown "$plan" "$root")" != "${gn#*:}" ] || continue
+        die "REFUSED — the plan is not the text whose change $d was put with, so option $opt would adopt words the person was not shown; $d is not ruled. Fix: show the change, session-poker.sh plan-amend, then session-poker.sh decisions put $d again"
+        return 1 ;; esac
       proof_room_standing "$plan" "${gn%%:*}"; [ $? -ne 1 ] || continue
       die "${PROOF_ROOM_WORDS:-REFUSED — the size room of the run could not be read.} $d is not ruled. Fix: rule another option, session-poker.sh decisions rule $d --option <k>"
       return 1
@@ -2265,8 +2335,8 @@ sitrep_tick_line() {
       && allowance_value "$1" "$a" >/dev/null
   }
   # decisions_grant <plan> <root> <D<n>> <who> <reply> <grants> -> each grant performed: an approval written
-  # by <D<n>> and its ask closed; a raise, which asks, named as its command. DG_SAID the lines
-  # saying so. 1 refused.
+  # by <D<n>> and its ask closed; the plan's shown change adopted by `approve plan` itself, inside the lines a caller holds;
+  # a raise, which asks, named as its command. DG_SAID the lines saying so. 1 refused.
   decisions_grant() {
     local g n a
     DG_SAID=""
@@ -2275,6 +2345,11 @@ sitrep_tick_line() {
       case "$g" in
         raise:*) a="${g#raise:}"; a="${a%%:*}"
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raise: $a to $n · via $3, asked as a raise is: bash ${HOOK_DIR}/session-poker.sh approve raise $a --to $n --adds 0" ;;
+        plan:*) a="$(VERB=approve; AP_NAME=plan; AP_REPLY="$3: ${5#"$3: "}"; AP_WHY=""; AP_RAISE=""; AP_UNDO=""; AP_OPT=""; AP_NUM=""
+            if [ -f "${POKER_HOLD:-}" ]; then approve_lines; else poker_verb_approve; fi 2>&1)" || {
+            die "REFUSED — $3 is ruled; the plan's change is not adopted: ${a#poker: } Fix: session-poker.sh approve plan"
+            return 1; }
+          DG_SAID="${DG_SAID:+$DG_SAID$'\n'}$a" ;;
         *) if ! proof_approval_event "$1" "${g%%:*}" "by=$4" "said=$5" "grant=${g#*:}" ${n:+"n=$n"} "via=$3"; then
             die "REFUSED — $3 is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*}"
             return 1
@@ -2284,14 +2359,21 @@ sitrep_tick_line() {
       esac
     done <<< "$6"
   }
-  # decisions_again <plan> <ledger> <D<n>>: the newest put of D<n> put again, its words and options, so the decision
+  # decisions_again <plan> <ledger> <D<n>>: the newest put of D<n> put again, its parts as they were, so the decision
   # reads open as before its ruling.
   decisions_again() {
-    local t h g o r
-    IFS=$'\037' read -r t h g o r <<< "$(_sitrep_ledger_facts "$2" | awk -F'|' -v d="$3" "$_READER_AWK"'line_kv("d") == d && line_kv("verb") == "put" {
-      l = line_kv("title") "\037" line_kv("holds") "\037" line_kv("grants") "\037" line_kv("options") "\037" line_kv("rec") } END { print l }')"
-    [ -n "$o" ] || { die "REFUSED — no put of $(clean "$3") names its options, so it cannot be put again; nothing is written. Fix: session-poker.sh decisions put $3 '<what is decided>' <row>… --options <n>"; exit 1; }
-    decisions_put "$1" "$2" "$3" "$t" "${h:---holds none}" "${g//;/$'\n'}" "$o" "$r"
+    local l t="" h="" g="" r="" why="nothing: it is put again as it was"
+    local -a a=()
+    while IFS= read -r l; do
+      case "$l" in title=*) t="${l#*=}" ;; holds=*) h="${l#*=}" ;; grants=*) g="${l#*=}" ;; rec=*) r="${l#*=}" ;; ?*) a+=("$l") ;; esac
+    done <<< "$(_sitrep_ledger_facts "$2" | awk -F'|' -v d="$3" "$_READER_AWK"'line_kv("d") == d && line_kv("verb") == "put" { l = $0 }
+      END { $0 = l; if (line_kv("principle") != "") for (i = 2; i <= NF; i++) if ($i !~ /^(ev|entry|d|verb|by|wait|changed|at)=/) print $i }')"
+    [ -n "$t" ] || { die "REFUSED — no put of $(clean "$3") holds its parts, so it cannot be put again; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh ${DC_FORM/"<D<n>|next>"/$3}"; exit 1; }
+    [ "$(decisions_rounds "$2" | awk -F'\t' -v d="$3" '$1 == d { print $3 }')" = open ] || why="its ruling is undone"
+    # A change to the plan adopted already is no option's to adopt, so its grant is left out; one still shown is granted anew.
+    l=p; decisions_plan_shown "$1" "$REPO_REAL" >/dev/null || l=d
+    g="$(printf '%s\n' "${g//;/$'\n'}" | sed -E "/=plan:/{ s/:.*//; $l; }" | sed '/^$/d')"
+    decisions_put "$1" "$2" "$3" "$t" "${h:---holds none}" "$g" "$r" "${a[@]}" "changed=$why"
   }
   # `decisions` lists the bound run's rounds (`decisions_list`); `--all` every run's with the ADRs. 1 naming the
   # log when the run has no round; 2 with no run. `decisions put` and `decisions rule` write.
@@ -2317,7 +2399,7 @@ sitrep_tick_line() {
     DC_LEDGER="$DC_DOCS/record/$(proof_plan_slug "$DC_PLAN")/design-ledger.md"
     decisions_settle "$DC_PLAN" "$DC_LEDGER"
     [ "${DC_TITLE:-}" != again ] || decisions_again "$DC_PLAN" "$DC_LEDGER" "$DC_PUT"
-    [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}" "${DC_OPTIONS:-}" "${DC_REC:-}"
+    [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}" "${DC_REC:-}" ${DC_PARTS[@]+"${DC_PARTS[@]}"}
     if [ -n "${DC_RULE:-}" ]; then
       decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
       [ $? -eq 2 ] && exit 2; exit 1

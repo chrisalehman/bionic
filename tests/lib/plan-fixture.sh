@@ -9,6 +9,10 @@
 # fails-when in an `## Eval design`, and the run's log (`plan_fixture_log`) holding what the agent, worktree and status cells say.
 # Each builder seals the plan and the log (tests/lib/seal-fixture.sh); a test that writes more by hand calls `seal_fixture` itself.
 plan_fixture_head() { [ -z "${1:-}" ] || echo; printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'; }
+# The parts of a decision's put, two options with the first recommended, the recommendation its first two words so a
+# test naming its own takes the rest (`"${PUT_PARTS[@]:2}"`); PUT_AGAIN, a round after the first, says what changed.
+PUT_PARTS=(--recommends 1 --principle 'one rule decides it' --facts none --option 'the first way' --option 'the second way' --undo 'one command' --why 'it holds')
+PUT_AGAIN=("${PUT_PARTS[@]}" --changed 'a fact moved')
 # plan_fixture_criteria -> the fixture's `## Test design`, one criterion with its tier and its Fails when, a blank line first.
 plan_fixture_criteria() {
   printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n'

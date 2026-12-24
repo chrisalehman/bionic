@@ -236,7 +236,8 @@ proof_bind_event() {  # <plan> <session id> <engage|bind|write> -> one bind even
 
 # One decision round, `entry=` one past the highest the reader holds:
 #
-#   decision  entry=Δ<k> d=D<n> verb=put by=<who> title=<title> [wait=<the wait line>]
+#   decision  entry=Δ<k> d=D<n> verb=put by=<who> title=<title> [wait=<the wait line>] rec=<k> principle= fact<i>=|facts=none
+#             opt<i>= [patch=<i>,<i>] undo= why= [changed=] [grants=<i>=<name>:<words>;<i>=plan:<sum>]
 #   decision  entry=Δ<k> d=D<n> verb=ruled said=<the reply> by=<who> [title=<title>]
 proof_decision_event() {  # <plan> <field>=<value>… -> one decision round in the plan's run log
   local log k

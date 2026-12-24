@@ -49,7 +49,7 @@ Every number you give is a value the sheet holds, beside the word the sheet sets
 
 ## Asks
 
-Before you put any ask to the user in chat, record it through its verb so the sheet reads it. Record a decision or a stop-rule call with `decisions put D<n> '<what is decided>' <row>… --options <n>` (`--holds none` when it holds none). Approvals and waivers are opened by the verbs that raise them. An ask the sheet does not hold is one the user cannot see is owed.
+Before you put any ask to the user in chat, record it through its verb so the sheet reads it. Record a decision or a stop-rule call with `decisions put`, by its parts, as the `decision` skill gives them. Approvals and waivers are opened by the verbs that raise them. An ask the sheet does not hold is one the user cannot see is owed.
 
 ## The rules
 

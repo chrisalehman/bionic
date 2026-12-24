@@ -1086,11 +1086,11 @@ uh_world() {
 }
 RC5="$(uh_world nt-changed-decide)"
 : > "$NT_CALLS"
-poke "$RC5" decisions put D1 'the split' T1 --options 2; nt_owed "$RC5" owed_send
+poke "$RC5" decisions put D1 'the split' T1 "${PUT_PARTS[@]}"; nt_owed "$RC5" owed_send
 expect_eq "CH5 precondition: decisions put opens decide:D1 and it is sent" "0|1" "$RC|$(nt_calls)"
-poke "$RC5" decisions put D1 'the split' T1 --options 2; nt_owed "$RC5" owed_send
+poke "$RC5" decisions put D1 'the split' T1 "${PUT_AGAIN[@]}"; nt_owed "$RC5" owed_send
 expect_eq "CH5.a put again unchanged (exit 0): one round, not sent again" "0|1|1" "$RC|$(nt_owed "$RC5" owed_rounds decide:D1 | /usr/bin/grep -c .)|$(nt_calls)"
-poke "$RC5" decisions put D1 'the split, by file' T1 --options 2; nt_owed "$RC5" owed_send
+poke "$RC5" decisions put D1 'the split, by file' T1 "${PUT_AGAIN[@]}"; nt_owed "$RC5" owed_send
 expect_eq "CH5.b put again with a new title (exit 0): a new round, sent at once" "0|2|2" "$RC|$(nt_owed "$RC5" owed_rounds decide:D1 | /usr/bin/grep -c .)|$(nt_calls)"
 expect_contains "CH5.c …naming the new title" "the split, by file" "$(nt_last)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
@@ -1108,7 +1108,7 @@ $(eg6_reading "$h" structure fail record/w27/structure-new.md)")"
 }
 channel_off "$NS_CFG"
 RUH="$(uh_world nt-unheard)"; PUH="$(nt_plan "$RUH")"
-poke "$RUH" decisions put D1 'which way the tick goes' T1 --options 2
+poke "$RUH" decisions put D1 'which way the tick goes' T1 "${PUT_PARTS[@]}"
 expect_eq "UH1 decisions put, no channel: the put prints the no-channel line once" "0|1" "$RC|$(uh_has "$OUT")"
 poke "$RUH" tick
 expect_eq "UH2 the tick over the decision on the person: ON-YOU, and the no-channel line once" "ON-YOU|1" \
@@ -1120,7 +1120,7 @@ uh_commit "$RUC"
 expect_eq "UH4 the commit wall's refusal that opens a waiver: refused, and the no-channel line once" "2|1" "$CW_RC|$(uh_has "$CW_ERR")"
 # THE SAME FOUR WITH THE CHANNEL DECLARED: each print still happens, and none carries the line.
 channel_on "$NS_CFG"
-poke "$RUH" decisions put D2 'which way the sitrep goes' T1 --options 2
+poke "$RUH" decisions put D2 'which way the sitrep goes' T1 "${PUT_PARTS[@]}"
 expect_eq "UH5 a channel declared: the put prints, without the line" "0|yes|0" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^put: D2 ' && echo yes)|$(uh_has "$OUT")"
 forget_digest "$RUH"; poke "$RUH" tick
@@ -1189,14 +1189,14 @@ RA="$(nt_run nt-answers)"
 # nt_put_at <repo> <step> <name> -> NT_OUT: the step put while it is the run's step, the run then back at Step 3
 nt_put_at() { nt_current "$1" "$2"; poke "$1" put "$3"; NT_OUT="$OUT"; nt_current "$1" 3; }
 nt_put_at "$RA" 1 step1
-AN_Q='Do you approve these requirements? Reply "approved" or "yes".'
+AN_Q='D2 · Do you approve these requirements? Reply "approved" or "yes".'
 expect_eq "AS1 the ask step 1's put opens records its answer, and yes, as it proposes" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
 expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
 expect_eq "AS1b …put prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "question: $AN_Q" | tr -d ' ')"
 an_rounds() { nt_put_at "$RA" 1 step1; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
 AN_1="$(an_rounds)"; echo >> "$(nt_plan "$RA")"; AN_2="$(an_rounds)"; echo >> "$(nt_req "$RA")"
 expect_eq "AS1c a step put again is one round, over a changed plan too; over a changed step document, its round closes and the next opens" "1:open |1:open |1:closed 2:open " "$AN_1|$AN_2|$(an_rounds)"
-AN_R='Approve the release? Reply "release: approved".'
+AN_R='D3 · Approve the release? Reply "release: approved".'
 expect_eq "AS2 a second ask that accepts approved while step1 is open states it with its name" "release: approved|$AN_R" \
   "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"
 expect_eq "AS2a …and the record holds what the prompt states" "release: approved|$AN_R" \
@@ -1217,15 +1217,15 @@ expect_eq "AS6 an ask an event closes records - and states no reply" "-|poker: G
   "$(an_kv "$RA" gate:nt answers)|$(an_kv "$RA" gate:nt prompt)"
 # THE DECISION: its answers are its option numbers, named once another open decision holds them.
 RAD="$(uh_world nt-answers-decide)"
-poke "$RAD" decisions put D1 'the first' T1 --options 2
-expect_eq "AS7 decisions put records its options as the answers" "0|1;2" "$RC|$(an_kv "$RAD" decide:D1 answers)"
-expect_contains "AS7a …and prints the sentence the record states" 'Reply "1" or "2".' "$OUT"
-poke "$RAD" decisions put D2 'the second' T1 --options 3
-expect_eq "AS7b a second decision names the numbers the first holds" 'D2: 1;D2: 2;3' "$(an_kv "$RAD" decide:D2 answers)"
-expect_contains "AS7c …in its prompt" 'Reply "D2: 1", "D2: 2" or "3".' "$(an_kv "$RAD" decide:D2 prompt)"
+poke "$RAD" decisions put D1 'the first' T1 "${PUT_PARTS[@]}"
+expect_eq "AS7 decisions put records its options as the answers" "0|1;2;yes" "$RC|$(an_kv "$RAD" decide:D1 answers)"
+expect_contains "AS7a …and prints them as its reply line" 'Reply 1 or 2.' "$OUT"
+poke "$RAD" decisions put D2 'the second' T1 "${PUT_PARTS[@]}" --option 'the third way'
+expect_eq "AS7b a second decision names the numbers the first holds" 'D2: 1;D2: 2;3;D2: yes' "$(an_kv "$RAD" decide:D2 answers)"
+expect_contains "AS7c …in its prompt" 'Reply "D2: 1", "D2: 2", "3" or "D2: yes".' "$(an_kv "$RAD" decide:D2 prompt)"
 poke "$RAD" decisions put D3 'the third' T1
-expect_eq "AS7d a put with no option count is refused, naming the form" "1|yes|" \
-  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -q -- '--options <n>' && echo yes)|$(an_kv "$RAD" decide:D3 key)"
+expect_eq "AS7d a put with no option is refused, naming the form" "1|yes|" \
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -q -- 'lacks .*--option or --patch.* Fix: ' && echo yes)|$(an_kv "$RAD" decide:D3 key)"
 # THE OPENERS: every call that opens an ask passes its answers; `-` for one an event closes.
 AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(owed_open|proof_owed open) ' hooks/*.sh hooks/poker/*.sh payload/scripts/*.sh payload/scripts/lib/*.sh \
   | /usr/bin/grep -vE ':[0-9]+:[[:space:]]*#|declare -F owed_open|bionic_need owed.sh owed_open|owed_open\(\)|# owed_open|owed_open "\$@"')"

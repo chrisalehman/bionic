@@ -47,6 +47,11 @@ config_value() {
 landing_command() { config_value "$1" landing-command ""; }   # <root> -> what a landing runs, or empty
 landing_fail() { config_value "$1" landing-fail ""; }
 test_command() { config_value "$1" test-command ""; }   # <root> -> words running one file, named last
+decision_line() {   # <root> -> the most characters a line of a decision's frame holds
+  local v; v="$(config_value "$1" decision-line 160)"
+  case "$v" in ''|0*|*[!0-9]*) v=160 ;; esac
+  printf '%s\n' "$v"
+}
 test_files() { config_value "$1" test-files ""; }
 
 # pr_template <root> -> the pr-template: file, ~/ read from home; empty if unnamed

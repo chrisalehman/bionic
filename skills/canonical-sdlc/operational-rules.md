@@ -140,7 +140,9 @@ The load-bearing row of the section, and the only part later steps consume mecha
 
 **The anti-ceremony bound.** The whole report reads in the time it takes to read this paragraph twice. A per-AC breakdown, a restated matrix, a section per step's evidence or a sub-heading per finding is the same failure: confirmation dressed up as an audit. A part with nothing to say gets one clause ("no material risks"), not a heading. Plain English means no jargon a plain reader would look up.
 
-**Archiving.** `archive-root:` (default `$HOME/bionic-archive`) and `archive-on-close:` (default `true`) in `.bionic/config.yaml` set where Step 9's `archive_run` moves a closed run's files and whether it moves any; what moves and what stays is `steps/9.md`'s.
+**Archiving.** `archive-root:` (default `$HOME/bionic-archive`) and `archive-on-close:` (default `true`) in `.bionic/config.yaml` say where Step 9 moves a closed run's files and whether it does (`steps/9.md`).
+
+`decision-line:` there (default 160) is a decision line's most characters.
 
 **The released version.** An optional plan frontmatter field, `release: <version>`, names what the run released: `close-out.sh` writes it into step 9's `delivered`, the epic row's version cell and the continuation header; with none, no version is written and the epic cell reads `—`. The installed tool's version stays on `attested-by:`.
 
