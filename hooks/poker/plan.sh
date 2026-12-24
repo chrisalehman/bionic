@@ -1620,6 +1620,11 @@ BRF_EOF
       done <<< "$(proof_unregistered "$PV_PLAN" "$(units_questions "$(printf '%s\t%s\t%s\t%s' "$ST_ID" "$ST_STEP" "$ST_KIND" "$ST_TASK")")")"
     fi
     case "$ST_ROLE" in *:*) : ;; *) ST_ROLE="bionic:$ST_ROLE" ;; esac
+    ST_SID="$(session_id)"
+    if ! role_is_readonly "$ST_ROLE" && ! fill_start_free "$PV_PLAN" "$ST_ID" "$(roster_path "$PV_REPO" "$ST_SID")" "$ST_SID" "$(session_transcript "$ST_SID")"; then
+      die_run "REFUSED — $(clean_whole "$FILL_SAID"). Row $ST_ID is ready: the tick offers it once it may start. Nothing was done." "$ST_AGAIN"
+      exit 1
+    fi
     [ -n "$ST_NAME" ] || ST_NAME="$(fill_name "$(roster_path "$PV_REPO" "$(session_id)")" "$ST_ID")"
     if ! plan_verb_id_ok "$ST_NAME" || ! fill_row_launched "$ST_ID" "$ST_NAME"; then
       die_run "REFUSED — '$(clean "$ST_NAME")' is not a name of row $ST_ID: the dispatch wall binds a name to the row it ends with (the id, or <prefix>-$ST_ID, with -r<n> for a re-dispatch). Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_ID" 

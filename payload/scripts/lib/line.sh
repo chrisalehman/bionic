@@ -689,6 +689,10 @@ _line_roster_mark() {  # <plan> <root> <row> <commit> <at>
   roster="$(roster_path "${2%/}" "$LINE_SID")"
   line_row_writer "$roster" "$1" "$3" || return 0
   roster_mark_landed "$roster" "$LINE_WRITER" "$4" "$5" && LINE_MARKED="$LINE_WRITER"
+  # The one moment that tells a landed task from a stopped one, so the gate keeps here what its test runs cost.
+  { bionic_need gate.sh gate_landed && gate_landed "$1" "$LINE_SID:$LINE_WRITER"; } \
+    || printf 'COST %s — landed; what its test runs cost the machine was not kept\n' "$3"
+  return 0
 }
 
 # A release row (a doc row at step 7 or later) prints the judge's basis of its candidate, `COVER <row> <candidate>

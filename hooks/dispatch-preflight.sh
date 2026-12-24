@@ -455,8 +455,10 @@ dp_live_writer() {  # sets DP_BOUND_TREE (the row's tree, or empty), DP_LIVE_WRI
     fi
   fi
   bionic_need fill.sh fill_roster_holds || return 0
-  # Every holder is asked: this name in this session is skipped, and another may stand behind it.
-  hold="$(fill_roster_holds "$(fill_state_dir "$PLAN")" "$PLAN" | while IFS=$'\t' read -r h_sid h_name h_row; do
+  # Every holder is asked: this name in this session is skipped, and another may stand behind it. Kept: the start asks
+  # over the same rosters below.
+  fill_plan_holds "$PLAN" keep
+  hold="$(fill_plan_holds "$PLAN" | while IFS=$'\t' read -r h_sid h_name h_row _; do
             [ -n "$h_sid" ] || continue
             [ "$h_sid" = "$BIONIC_SID" ] && [ "$h_name" = "$AGENT_NAME" ] && continue
             fill_row_launched "$DP_BOUND_ROW" "$h_row" && { printf '%s\t%s\n' "$h_sid" "$h_name"; break; }
@@ -616,9 +618,13 @@ if ! is_agent_context && git_tree_lease "$BIONIC_CWD" "$BIONIC_ROOT"; then
   dispatch_finding worktree "$BIONIC_CWD" "$BIONIC_LEASE_TOP" "$BIONIC_LEASE_MAIN"
 fi
 
-# A whole run due or running has the machine to itself, so it refuses every role, and an agent's own dispatch too.
+# A whole run due or running has the machine to itself, so it refuses every role, and an agent's own dispatch too. Else a
+# writer needs what `start` asks for: a place in the batch and, beside another agent, room on the machine.
 if [ -n "$PLAN" ] && bionic_need follow.sh follow_hold && follow_hold "$PLAN"; then
   dispatch_finding whole-run "$(follow_hold_said "$PLAN")" "$HOOK_DIR"
+elif [ -n "$PLAN" ] && ! is_agent_context && ! role_is_readonly "$DP_SUBAGENT" && bionic_need fill.sh fill_start_free \
+     && ! fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$(bionic_jq .transcript_path)"; then
+  dispatch_finding "start-$FILL_WHY" "$FILL_SAID"
 fi
 
 # A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`); no plan, none.

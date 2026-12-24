@@ -819,6 +819,7 @@ T="$1"
 . "$T/lib/live-answer.sh"
 . "$T/lib/swept-marker.sh"
 . "$T/dispatch-preflight.prelude.sh"
+. "$T/lib/landed-cost.sh"
 room_wall_repo() {  # <name> <open writers> <budget line or ""> -> a task-scale repo with that many writers open
   local r p k=0
   r="$(make_repo "$1" yes)"
@@ -827,6 +828,7 @@ room_wall_repo() {  # <name> <open writers> <budget line or ""> -> a task-scale 
   sed 's/^scale: wave$/scale: task/' "$p" > "$p.tmp" && mv "$p.tmp" "$p"
   while [ "$k" -lt "$2" ]; do k=$((k + 1)); s22_roster_row "$r" "$SID_A" "W-$k"; done
   [ -z "$3" ] || s22_set_budget "$r" "$3"
+  landed_cost 0.1 "$r"
   printf '%s' "$r"
 }
 NONE="$SANDBOX/.none.jsonl"; mk_transcript "$NONE" none
