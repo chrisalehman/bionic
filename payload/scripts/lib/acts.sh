@@ -1,13 +1,12 @@
 #!/bin/bash
 # payload/scripts/lib/acts.sh — the table of the commands that act, and its one lookup. An act the person
-# could not undo asks before it runs, by Claude Code's own prompt; the rest runs and says its undo. The lookup starts
-# git for a push alone, since only git tells a branch from a tag.
+# could not undo asks before it runs, by Claude Code's own prompt; the rest runs and says its undo. Only a push starts a
+# program: git tells a branch from a tag.
 # Sourced, silent. Bash 3.2.
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
 # `<name> TAB <face> TAB <the undo, or -> TAB <what an early yes never answers> [TAB <question>]`, the fourth as
-# `<what>=<register keys>` joined by `;`, or `-`. A row with a question asks; its face is the harm. A lead row runs
-# unasked, by the lead alone.
+# `<what>=<register keys>` joined by `;`, or `-`. A row with a question asks. A lead row is the lead's alone.
 ACTS_TABLE='gh pr merge	permanent	-	a merge=hold:merge approve:merge	Merge this pull request?
 pushes to the integration branch	permanent	-	a push=gate:* approve:push	Push straight to the integration branch?
 rewrites or deletes	permanent	-	a rewrite of history=gate:* approve:rewrite	Rewrite or delete this on the host, where nothing here brings it back?
@@ -256,8 +255,7 @@ acts_call() {
   return 0
 }
 
-# _acts_bionic: the row of an acts_call, the longest name first; no row sets ACTS_UNKNOWN, `<file> <verb>`. An approval
-# named by an expansion is unread: its name decides.
+# _acts_bionic: the row of an acts_call, the longest name first; no row sets ACTS_UNKNOWN, `<file> <verb>`.
 _acts_bionic() {
   local n u="$GIT_ARGV_US" w="${ACTS_ARGS:0:300}" one two
   _ACTS_NAME=""; _ACTS_OBJECT=""
@@ -280,8 +278,7 @@ acts_lead() {
   case "$ACTS_KIND" in ''|free) return 1 ;; esac
 }
 
-# _acts_placed -> 0 when the row of _ACTS_NAME asks; else 2, the act in ACTS_LEAD, a host act before a bionic verb, since
-# a writer may run some verbs.
+# _acts_placed -> 0 when the row of _ACTS_NAME asks; else 2, the act in ACTS_LEAD, a host act before a bionic verb.
 _acts_placed() {
   acts_row "$_ACTS_NAME"
   [ -z "$ACTS_QUESTION" ] || return 0
@@ -292,7 +289,7 @@ _acts_placed() {
 _acts_ref() { git -C "${ACTS_CWD:-${BIONIC_CWD:-.}}" "$@" 2>/dev/null; }
 _acts_branch() { [ -n "$ACTS_BRANCH" ] || ACTS_BRANCH="$(_acts_ref symbolic-ref --short -q HEAD)"; }
 
-# _acts_push <the words after push> -> _ACTS_NAME, its gravest row; a name git does not know may be a tag not yet made.
+# _acts_push <the words after push> -> _ACTS_NAME, its gravest row; a name git does not know may be a tag.
 _acts_push() {
   local a s d n=0 into="" del="" main="" tag="" other=""
   bionic_need run.sh plan_read_header && bionic_need plan.sh plan_integration_branch && into="$(plan_integration_branch "${BIONIC_BOUND_PLAN:-${BIONIC_RUN_PLAN:-}}")"

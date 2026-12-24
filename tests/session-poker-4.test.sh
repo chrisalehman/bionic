@@ -574,7 +574,7 @@ expect_eq "WS-2 one proof names the criterion whole, and none names a word of it
 expect_eq "WS-3 the ev=walk line counts four criteria discharged, not their words" "1" \
   "$(wk_ev walk | /usr/bin/grep -c '|record=record/wave-01-fixture/walk-spaces.md|discharged=4|at=')"
 expect_contains "WS-4 the verb's line names each criterion whole" \
-  "the walk discharged AC-1.1; AC-1.2; AC-1.3; card prints whole (4); left as they stood: scorecard reads judge;" "$OUT"
+  "the walk discharged AC-1.1; AC-1.2; AC-1.3; card prints whole (4); refuted: scorecard reads judge; left as they stood: none;" "$OUT"
 bash -c '. "$1" && proof_event "$2" ac=card evidence=record/wave-01-fixture/walk-spaces.md' _ "$S46_LIB" "$PWK"
 wk_rec walk-spaces2 'verdict: CONFIRMED — every card read the judge' "head: $WK_A" \
   '| AC-1.1 | CONFIRMED | again |' '| AC-1.2 | CONFIRMED | again |' '| AC-1.3 | CONFIRMED | again |' \
@@ -584,6 +584,24 @@ expect_eq "WS-6b a standing proof naming card, which the plan names no criterion
   "0|discharged proof record/wave-01-fixture/walk-spaces2.md|discharged proof record/wave-01-fixture/walk-spaces2.md|discharged proof record/wave-01-fixture/walk-spaces2.md" \
   "$RC|$(wk_cell AC-1.1 'card prints whole' 'scorecard reads judge')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+
+section "§WALK-REFUTED: a walk registered again with a criterion marked REFUTED takes that criterion's discharge back"
+# fails-when: a refuted row stays among those left as they stood, so its criterion stays discharged by the walk's first proof
+# (WR-1, WR-2); an UNVERIFIABLE row takes a discharge back too; or a row the record confirms again stays refuted (WR-3).
+wr_walk() {  # <second row's verdict> <third's> -> walk-turn.md registered with them, its exit and the three cells
+  wk_rec walk-turn 'verdict: CONFIRMED — read again' "head: $WK_A" '| AC-1.1 | CONFIRMED | whole |' "| AC-1.2 | $1 | read |" \
+    "| AC-1.3 | $2 | read |" '| card prints whole | CONFIRMED | whole |' '| scorecard reads judge | CONFIRMED | whole |'
+  wk_add walk-turn; WR_GOT="$RC|$(wk_cell AC-1.1 AC-1.2 AC-1.3)"
+}
+WR_BY="discharged proof record/wave-01-fixture/walk-turn.md"
+wr_walk CONFIRMED CONFIRMED
+expect_eq "WR-0 precondition: every row confirmed, the record registers (exit 0) and discharges each criterion" "0|$WR_BY|$WR_BY|$WR_BY" "$WR_GOT"
+wr_walk REFUTED UNVERIFIABLE
+expect_eq "WR-1 AC-6.2 the record again, one row REFUTED and one UNVERIFIABLE: the refuted criterion reads not discharged, the others as they were" \
+  "0|$WR_BY|pending  |$WR_BY" "$WR_GOT"
+expect_contains "WR-2 …and the verb's line names it apart from the one left as it stood" "; refuted: AC-1.2; left as they stood: AC-1.3;" "$OUT"
+wr_walk CONFIRMED CONFIRMED
+expect_eq "WR-3 …and confirmed again by the record, it is discharged again" "0|$WR_BY|$WR_BY|$WR_BY" "$WR_GOT"
 
 POKE_BOUND="$WK_BOUND_WAS"
 
