@@ -525,7 +525,7 @@ case "$DP_SUBAGENT" in
   bionic:reviewer)
     dispatch_finding reviewer-retired "$DP_SUBAGENT" ;;
 esac
-# One fold of the log, in this shell, serves every read below: one made in a subshell is lost with it.
+# Folded in this shell for every read below: a subshell's fold is lost with it.
 [ -z "$PLAN" ] || ! bionic_need proof.sh proof_facts_at || proof_facts_at "$PLAN" 2>/dev/null || :
 if ! role_is_readonly "$DP_SUBAGENT" && [ -z "$DP_PROTOTYPE" ] && [ -n "$PLAN" ]; then
   # The run's held place, through lib/fill.sh, so the tick and this wall agree. An approval this hook cannot read

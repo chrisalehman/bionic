@@ -1268,7 +1268,7 @@ _units_sched_awk() {
       next
     }
     # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits), then
-    # owed_held_by and owed_waiting. A row a decision holds waits on its approval.
+    # owed_held_by, whose decision's approval the row waits on, and owed_waiting.
     part == 3 {
       if (NF == 2) wl[$1] = wl[$1] ",approval:" $2
       if (NF == 3) wsum[$1, $2] = $3

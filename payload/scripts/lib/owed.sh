@@ -615,7 +615,7 @@ owed_settle() {
 # A put opens a round and the next ruling of its number closes it; a ruling with no put open is a round of its own.
 # A decision is open while its last put has no ruling after it, withdrawn when its last ruling is. Over `D<n> TAB
 # <verb>` per entry, in order -> `D<n> TAB <rounds> TAB <ruled|withdrawn|open>` per decision, by first entry; then the
-# rows its newest put holds, given as a put's ninth field, past those `decisions_list` prints.
+# rows its newest put holds, a put's ninth field, past those `decisions_list` prints.
 OWED_ROUNDS_AWK='
   { d = $1; if (!(d in r)) { o[++n] = d; r[d] = 0 } }
   $2 == "put" { r[d]++; st[d] = "open"; h[d] = $9; next }
@@ -638,8 +638,8 @@ owed_unanswered() {
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
 }
 
-# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row the newest put of an open decision holds, or of any; 2 unread. The
-# scheduler asks at each of its passes, so its memo keeps the answer (units.sh `_units_once`).
+# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row an open decision's newest put holds, or any one's; 2 unread. Kept
+# by the scheduler's memo, which asks at each pass.
 owed_held_by() {
   bionic_need units.sh _units_once && bionic_need proof.sh proof_facts_at || return 2
   _units_once "held${2:-}" "$1" "" _owed_held_by_made "$@"
@@ -711,8 +711,7 @@ owed_review_act() {
     *) return 1 ;;
   esac
 }
-# _owed_review_facts <plan> <question> <root> -> what owed_review_act weighs, each kind led by its letter; the last
-# row that carries the question is its next read's
+# _owed_review_facts <plan> <question> <root> -> what owed_review_act weighs, each kind led by its letter
 _owed_review_facts() {
   local h; h="$(owed_held_by "$1" 2>/dev/null)"
   [ -z "$h" ] || { printf 'H\t%s\n' "${h//$'\n'/$'\nH\t'}"; units_live_rows "$1" --question "$2" 2>/dev/null | sed 's/^/L	/'; }
