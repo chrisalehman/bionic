@@ -641,7 +641,7 @@ expect_eq "PF-5 the status report's facts are the sheet sitrep prints: the plan'
 expect_regex "…as plain lines, the version line aside" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$(printf '%s\n' "$PFR" | sed 1d)")"
 
 section "FACT-GROUPS"
-# fails-when: a setting leaves the reader's list, so it prints no line set or unset; an unset one prints nothing or an
+# fails-when: a setting leaves the reader's list, so a plan without it prints no line for it; an unset one prints nothing or an
 # empty value; a flag the write hook requires is in no group; the rigor prints without the reviewers it means.
 FG_SET="epic wave intent rigor regression review-cadence fix-policy scale scale-recommendation release seed goals forecast fix-forecast passes tests-growth-reason
  overrun-code overrun-comment overrun-tests overrun-tools working-branch base-sha integration-branch archive-root requirements spec adrs
