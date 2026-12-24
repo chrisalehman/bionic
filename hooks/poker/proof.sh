@@ -166,8 +166,8 @@ release_deferrals() {
   done
 }
 
-# The critic's evidence record carries the verdicts its registration writes into the matrix: the first table whose
-# header names AC and verdict and one `verdict:` line, outside fences, as PROOF_RECORD_SHAPE says.
+# The critic's evidence record carries the verdicts its registration writes into the matrix: the newest table whose
+# header names AC and verdict and the last `verdict:` line, one a table, outside fences, as PROOF_RECORD_SHAPE says.
 # proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><VERDICT>` per row, exit 0; or the refusal, exit 1:
 # an empty cell, a criterion twice, a verdict in other words, no row, no verdict: line or two of them.
 PROOF_RECORD_SHAPE='a markdown table whose header row names the columns AC and verdict, one row per criterion, each verdict one of CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED in any case, and one flush-left line: verdict: <VERDICT>[ — <finding>]'
@@ -175,18 +175,18 @@ _PROOF_VERDICTS_AWK='
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     function word(v) { v = toupper(match(v, /[A-Za-z]+/) ? substr(v, RSTART, RLENGTH) : "")
       return (v ~ /^(CONFIRMED|REFUTED|UNVERIFIABLE|WAIVED)$/) ? v : "" }
-    /^[ \t]*```/ { fence = !fence; next }
+    /^[ \t]*```/ { fence = !fence }
+    fence || !/^[ \t]*\|/ { on = 0 }
     fence { next }
-    /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); if (nv == 1) { wv = trim(w); ww = word(wv); if (ww != "") sub(/[A-Za-z]+/, ww, wv) } next }
+    /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); wv = trim(w); ww = word(wv); if (ww != "") sub(/[A-Za-z]+/, ww, wv); next }
     each && /^[A-Za-z]+-[0-9][0-9.]*:/ { a = substr($0, 1, index($0, ":") - 1); v = word(substr($0, length(a) + 2))
-      if (v != "" && !(a in lseen)) { lseen[a] = 1; lrows = lrows a "\t" v "\n" } ; next }
+      if (v != "") { if (!(a in lv)) lo[++nl] = a; lv[a] = v }; next }
     /^[ \t]*\|/ {
-      if (done) next
       n = split($0, c, "|")
-      if (!hdr) {
+      if (!on) {
         ca = 0; cv = 0
         for (j = 2; j < n; j++) { h = tolower(trim(c[j])); if (h == "ac" && !ca) ca = j; if (h == "verdict" && !cv) cv = j }
-        if (ca && cv) hdr = 1
+        if (ca && cv) { on = 1; nt++; nr = 0; rows = bad = ""; split("", seen) }
         next
       }
       if ($0 ~ /^[ \t]*\|[-|: \t]*$/) next
@@ -197,15 +197,14 @@ _PROOF_VERDICTS_AWK='
       seen[a] = 1; rows = rows a "\t" (w == "" ? v : w) "\n"; nr++
       next
     }
-    hdr && !done { done = 1 }
     END {
       if (each) { n = split(rows, r, "\n"); for (i = 1; i < n; i++) { split(r[i], f, "\t"); v = word(f[2]); if (v != "") print f[1] "\t" v }
-        n = split(lrows, r, "\n"); for (i = 1; i < n; i++) { split(r[i], f, "\t"); if (!(f[1] in seen)) print r[i] }; exit }
-      if (!hdr) { print "E\tnotable"; exit }
+        for (i = 1; i <= nl; i++) if (!(lo[i] in seen)) print lo[i] "\t" lv[lo[i]]; exit }
+      if (!nt) { print "E\tnotable"; exit }
       if (bad != "") { print "E\t" bad; exit }
       if (!nr) { print "E\tnorows"; exit }
       if (nv == 0 || wv == "") { print "E\tnowave"; exit }
-      if (nv > 1) { print "E\twavetwice\t" nv; exit }
+      if (nv > nt) { print "E\twavetwice\t" nv; exit }
       if (ww == "") { print "E\tword\tthe wave\t" wv; exit }
       printf "wave\t%s\n%s", wv, rows
     }'
@@ -219,7 +218,7 @@ proof_verdicts() {
     E$'\t'word$'\t'*) out="${out#E$'\t'word$'\t'}"; m="the evidence record $1 gives ${out%%$'\t'*} the verdict ${out#*$'\t'}, which is no verdict word" ;;
     E$'\t'norows*) m="the evidence record $1 has a verdict table with no row" ;;
     E$'\t'nowave*) m="the evidence record $1 carries no verdict: line" ;;
-    E$'\t'wavetwice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} verdict: lines, and the wave has one" ;;
+    E$'\t'wavetwice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} verdict: lines, and the wave has one a table" ;;
     E*|'') m="the evidence record $1 cannot be read for its verdicts" ;;
     *) printf '%s\n' "$out"; return 0 ;;
   esac
@@ -230,10 +229,10 @@ proof_verdicts() {
 proof_row_verdicts() { awk -v each=1 "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null; }
 
 # walk_head <record> <repository> <working head> -> the 40-hex head; exit 1 printing the refusal. A flush-left
-# `head: <sha>` line outside fences names it and must be on the working branch's history; none is the working head.
+# `head: <sha>` line outside fences, the last, names it and must be on the working branch's history; none is the working head.
 walk_head() {
   local h hh
-  h="$(awk '/^[ \t]*```/ { f = !f; next } !f && /^head:[ \t]/ { sub(/^head:[ \t]+/, ""); sub(/[ \t].*$/, ""); print; exit }' "$1" 2>/dev/null)"
+  h="$(awk '/^[ \t]*```/ { f = !f; next } !f && /^head:[ \t]/ { sub(/^head:[ \t]+/, ""); sub(/[ \t].*$/, ""); h = $0 } END { if (h != "") print h }' "$1" 2>/dev/null)"
   if [ -z "$h" ]; then printf '%s' "$3"; return 0; fi
   hh=""
   case "$h" in *[!0-9a-fA-F]*) : ;; ?????*) hh="$(git -C "$2" rev-parse --verify -q "$h^{commit}" 2>/dev/null)" ;; esac

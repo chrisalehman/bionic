@@ -87,6 +87,23 @@ expect_eq "two amends of one agent for one reason at two times are two acts; two
 printf 'run/v1|ev=cancel|of=hand|what=amend|name=w1|by=s|why=the brief missed a.sh|at=2026-11-01T00:00:03Z\n' >> "$(rl twice)"
 expect_eq "…and a cancel naming the act by its fields retracts it at each time it was taken" "stop-run " "$(whats)"
 
+section "WAIVER-AGAIN"
+# fails-when: a waiver given again in the same words stays at its old place, before the failure it answers.
+W=waived; plan waived <<EOF
+run/v1|ev=proof|kind=review|head=$H|question=structure|reader=r|result=fail|scope=piece|evidence=record/waived/a.md|at=2026-11-01T00:00:01Z
+run/v1|ev=waiver|question=structure|head=$H|by=me|said=w|at=2026-11-01T00:00:02Z
+run/v1|ev=waiver|ac=AC-1|head=$H|by=me|said=w|at=2026-11-01T00:00:03Z
+run/v1|ev=proof|kind=review|head=$G|question=structure|reader=r|result=fail|scope=piece|evidence=record/waived/b.md|at=2026-11-01T00:00:04Z
+EOF
+wa_chain() { ask reviews | awk -F'|' '{ v = "waiver"; for (i = 2; i <= NF; i++) if ($i ~ /^evidence=/) v = $i; print v }' | sed 's/.*[/]//' | tr '\n' ' '
+  pr_lib proof.sh proof_waived "$D/plans/epic-x/waived.plan.md" | awk 'END { print NR }'; }
+WA_1="$(wa_chain)"
+printf 'run/v1|ev=waiver|%s|head=%s|by=me|said=w|at=2026-11-01T00:00:05Z\n' question=structure "$H" ac=AC-1 "$H" >> "$(rl waived)"
+expect_eq "WA-1 AC-1.2 a waiver, a failure, and the waiver again in the same words: it folds after the failure, and both records read waived where none did" \
+  "a.md waiver b.md 0|a.md b.md waiver 2" "$WA_1|$(wa_chain)"
+expect_eq "WA-2 …a criterion's waiver moves too, and is one fact" "AC-1 last 1" \
+  "$(pr_lib reader.sh reader_facts "$D/plans/epic-x/waived.plan.md" | awk '/[|]ev=waiver[|]/ && /AC-1/ { n++; l = NR } END { print "AC-1", (l == NR ? "last" : l "/" NR), n }')"
+
 section "NAME"
 QS=("step" "approved step3" "approved release" "green $H" "green $G" "proof $H" "proof $H regression" "landed" "asks")
 answers() { local q; for q in "${QS[@]}"; do W=$1; out="$(ask $q)"; printf '%s rc=%s %s\n' "$q" "$?" "$out"; done; }
