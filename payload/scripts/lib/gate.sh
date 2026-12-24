@@ -1210,7 +1210,7 @@ _GATE_WRITER_AWK="$_GATE_PICK_AWK"'
     return m ? middle(own, m) : (e ? middle(old, e) : 0)
   }
 '
-_gate_plan_key() {  # <plan> -> its path, the folder resolved
+_gate_plan_key() {  # <plan> -> its path, resolved
   case "${1:-}" in */*) printf '%s/%s' "$(cd "${1%/*}" 2>/dev/null && pwd -P)" "${1##*/}" ;; esac
 }
 
@@ -1228,7 +1228,7 @@ gate_landed() {
     && mv "$f.new" "$f"
 } 2>/dev/null
 
-# gate_owed <plan> [<sid>:<agent>]... -> the writers' promises not yet in their admitted runs, which the gate counts itself
+# gate_owed <plan> [<sid>:<agent>]... -> the writers' promises, less their admitted runs
 gate_owed() {
   local plan="$1" row runs='' w=" ${*:2} "
   shift
