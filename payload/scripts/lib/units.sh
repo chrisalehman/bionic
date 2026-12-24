@@ -1468,13 +1468,13 @@ _units_sched_awk() {
       for (q in rdhold) delete rdo[q]
       return rdok
     }
-    function live_owes(i,   k, q) {
-      if (nq[i]) { for (k = 1; k <= nq[i]; k++) if (rq[i, k] in rdo) return 1; return 0 }
-      for (q in rdo) return 1
+    function live_owes(i, due,   k, q) {
+      for (q in rdo) if (!due || rdq[q] == "failing") { if (!nq[i]) return 1; for (k = 1; k <= nq[i]; k++) if (rq[i, k] == q) return 1 }
       return 0
     }
-    # live_due(i): row i owes a read where nothing landed, as after a waiver; the judge is not run for it.
-    function live_due(i) { return (readst != "" && rdparse() && live_owes(i)) }
+    # live_due(i): row i has a failing question whose findings are all answered, so it owes a read where nothing landed
+    # too, as after a waiver; the judge is not run for it.
+    function live_due(i) { return (readst != "" && rdparse() && live_owes(i, 1)) }
     function live_judge(i,   k, q, s, m, Q) {
       if (readst == "") { needread = 1; lwhy = "the reviews are judged by facts_state and are not known here"; return 0 }
       if (!rdparse()) { lwhy = "the reviews are not known here: " readst; return 0 }
