@@ -27,6 +27,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/wait.sh"
 OP="$BIONIC_SCRIPTS_DIR/payload/scripts/lib/opinion.sh"
 EX="$BIONIC_SCRIPTS_DIR/tests/opinion-exam"
 . "$OP" || echo "opinion.sh did not load: every row below fails"
@@ -245,6 +246,7 @@ planned() {
 }
 # exam <stub> [<n> [<cases>]]: one run over the stand-in; RC, OUT, and ASKED, the asks it made.
 exam() { : > "$STUB_DIR/pids"; OUT="$(STUB="$1" bash "$EX/run.sh" "$PL" "${@:2}" 2>&1)"; RC=$?; ASKED="$(/usr/bin/grep -c . "$STUB_DIR/pids")"; }
+approve() { OUT="$(cd "$T" && bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$@" 2>&1)"; RC=$?; }
 # rows <field>…: those fields of each row of the record, a row a line. 2 the plan, 8 the counts, 10 the dollars, 12 the allowance.
 rows() { awk -F' *[|] *' -v f="$*" '$2 ~ /^[0-9]/ { n = split(f, c, " "); for (i = 1; i <= n; i++) printf "%s%s", $(c[i] + 1), (i < n ? "|" : "\n") }' "$EX/RECORD.md"; }
 planned 'live-spend: 40'; exam pass 1
@@ -281,8 +283,8 @@ expect_eq "O-8: …and what it cost is in the record, with nothing scored" "2 wi
 section "CEILING — the live runs of a plan spend no more than its live-spend: allows"
 planned 'fix-policy: S1,S2-on'; exam quarter 1; NONE="$RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
 expect_contains "O-14: a plan that states none is told so" "states no live-spend:" "$OUT"
-planned 'live-spend: 1'; printf 'run/v1|ev=cancel|of=approval|key=step3|at=2026-10-04T01:00:00Z\n' >> "$(run_log "$PL")"; seal_fixture "$PL"; exam quarter 1
-expect_eq "O-14: with none stated, or a plan not approved, nothing is asked (exit 2) and no row is written" "2|0|0 2|0|0" "$NONE $RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
+planned 'live-spend: 1'; approve plan --undo; NONE="$NONE $RC"; exam quarter 1
+expect_eq "O-14: with none stated, or the approval taken back, nothing is asked (exit 2) and no row is written" "2|0|0 0 2|0|0" "$NONE $RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
 planned 'live-spend: 1'; exam quarter 3
 expect_eq "O-15: at a quarter dollar an ask, one dollar holds four of twelve; it stops (exit 1), the partial counts and the sum in the record" \
   "1|4|A objected 0/1, B objected 0/1, C passed 1/1, D passed 1/1|missed|1.0000|1 approved" "$RC|$ASKED|$(rows 8 9 10 12)"
@@ -291,9 +293,8 @@ exam quarter 3; AGAIN="$RC|$ASKED"; sed 's/^live-spend: 1$/live-spend: 9/' "$PL"
 expect_eq "O-16: precondition: the header now reads nine" 1 "$(/usr/bin/grep -c '^live-spend: 9$' "$PL")"
 exam quarter 3
 expect_eq "O-16: another run starts from what the record holds and asks nothing, nor does an edit of the header after the approval" "1|0 1|0" "$AGAIN $RC|$ASKED"
-raise() { OUT="$(cd "$T" && bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve raise "$@" 2>&1)"; RC=$?; }
-raise live-spend --to 1; LOW="$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'above it>$')"; raise overrun-code --to 9; LOW="$LOW|$RC"
-raise live-spend --to 2
+approve raise live-spend --to 1; LOW="$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'above it>$')"; approve raise overrun-code --to 9; LOW="$LOW|$RC"
+approve raise live-spend --to 2
 expect_eq "O-16: the raise is in dollars and asks for no minutes, where any other does; one not above the value is refused, its way back naming none" "0|1|1|2" "$RC|$LOW"
 exam quarter 3
 expect_eq "O-16: raised to two by the person, four more are asked and it stops there" "1|4|1.0000|1 approved 1.0000|2 raised" "$RC|$ASKED|$(rows 10 12 | paste -sd' ' -)"
@@ -309,7 +310,7 @@ expect_eq "O-17: when no ask tells its cost none can be counted, so it stops aft
 expect_contains "O-17: …and says so" "no ask told its cost" "$OUT"
 planned 'live-spend: 9'; exam quarter 1; : > "$STUB_DIR/pids"
 STUB=slow bash "$EX/run.sh" "$PL" 1 > /dev/null 2>&1 & RUN=$!
-for i in $(seq 1 100); do [ "$(/usr/bin/grep -c . "$STUB_DIR/pids")" -lt 4 ] || break; sleep 0.1; done
+four_open() { [ "$(/usr/bin/grep -c . "$STUB_DIR/pids")" -ge 4 ]; }; wait_for 20 four_open
 { kill -KILL "$RUN"; wait "$RUN"; } 2> /dev/null
 expect_eq "O-17: a run killed with four asks open has them in the record, at the dearest price" "1.0000|1.0000" "$(rows 10 | paste -sd'|' -)"
 exam quarter 1
