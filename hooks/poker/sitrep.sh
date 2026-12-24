@@ -1581,8 +1581,7 @@ SITREP_GOALS
   return 0
 }
 
-# sitrep_unchecked_turns <plan> <approval epoch> -> the turn ends that ran out of time since that approval, from the
-# reader's own count in the kept state; `-` with no approval.
+# sitrep_unchecked_turns <plan> <approval epoch> -> the reader's count of turn ends unchecked since it; `-` before it
 sitrep_unchecked_turns() {
   local t l n=0
   [ -n "$2" ] || { printf -- '-\n'; return 0; }
