@@ -1234,8 +1234,7 @@ stop_agent_armed() {  # -> 0 armed; 1 not
   [ ! -L "$roster" ] && [ -f "$roster" ]
 }
 
-# ─── stop_late: a late turn end exits 0; its hand line and one message name its BIONIC_DUTY ───
-# None once the fold renders: stdout may hold its answer.
+# ─── stop_late: a late turn end exits 0, silent, as the person can act on nothing; the sheet counts its hand line ───
 stop_late_arm() {  # <event> -> 0
   bionic_judged && [ -n "${BIONIC_SID:-}" ] && [ -d "${BIONIC_ROOT:-}/.bionic/tmp" ] || return 0
   bionic_deadline_arm stop stop_late "${1:-}"
@@ -1249,9 +1248,6 @@ stop_late() {  # <event> -> exits 0
     plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" || exit 0
     line_hand_event "$plan" turn-end-unjudged "ran out of time" "deadline=${BIONIC_DEADLINE_SECS}" "duty=$duty" "event=$ev"
   ) >/dev/null 2>&1 || :
-  [ "$duty" = bionic_fold ] \
-    || jq -nc --arg m "bionic: the turn-end check ran out of its ${BIONIC_DEADLINE_SECS} s in $duty, so this turn ended unchecked" \
-      '{systemMessage: $m}' 2>/dev/null
   exit 0
 }
 

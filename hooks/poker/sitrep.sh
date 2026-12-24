@@ -632,7 +632,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
 #   run.release · run.name · run.wave · run.now · run.step · run.project · run.started · run.last-landing · run.goal
 #   step: n=<0-9> name=<name> state=<done|running|pending> tasks=<k>
 #   task: id=<Tn> step=<n> state=<done|running|held|failed|pending> desc=<title> note=<few words or ->
-#   clock.* · work.* · stops.* · pace.* · close.* · tests.* · reviews · findings.open · waste.*   (`sitrep_sheet`)
+#   clock.* · work.* · stops.* · pace.* · close.* · tests.* · reviews · findings.open · turn-ends.unchecked · waste.*   (`sitrep_sheet`)
 #   run.so-far: … · goal: name= status= measure= [for=] · ask: key= holds= title= raised= blocks= waits=, then ask-closes: key= command= · review: …
 # A list line's fields keep their order, a value running to the next ` <name>=`. A measured line is `<key>: <value> —
 # <what it measures> · unit: <unit> · source: <source>`, the close's `basis:` in place of its source. `--line` prints
@@ -1382,7 +1382,7 @@ SITREP_SIT
     SG_C_EL="$(sitrep_dur "$el")"
     [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(( (el * 200 + span) / (span * 2) ))%"
   fi
-  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; }
+  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; SG_UNCHECKED="$(sitrep_unchecked_turns "$plan" "$appr_at")"; }
   launches="$(sitrep_launches "$plan" "$root")"
   [ "$mode" != sheet ] || ! bionic_need units.sh units_growth || growth="$(units_growth "$plan" "$rows" 2>/dev/null)"
   wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches" "$growth")"
@@ -1581,6 +1581,18 @@ SITREP_GOALS
   return 0
 }
 
+# sitrep_unchecked_turns <plan> <approval epoch> -> the turn ends that ran out of time since that approval, from the
+# reader's own count in the kept state; `-` with no approval.
+sitrep_unchecked_turns() {
+  local t l n=0
+  [ -n "$2" ] || { printf -- '-\n'; return 0; }
+  t="$(_proof_kept "$1" state)" || { printf 'unverified\n'; return 0; }
+  while IFS= read -r l; do
+    case "$l" in 'count|of=late.turn-end|'*'|after='*) n="${l##*|after=}"; n="${n%%|*}"; break ;; esac
+  done <<< "$t"
+  printf '%s\n' "$n"
+}
+
 # sitrep_ask_lines -> one `ask:` line per ask: `blocks=yes` only when it holds something and waits on the user;
 # `waits=` stands last. The handoff's head reads this same rule; the model decides neither field. Each is followed by
 # its `ask-closes:` line, the command that closes its kind (lib/owed.sh `owed_closer`), a line of its own so the
@@ -1659,6 +1671,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   sitrep_m tests.cap "$SG_T_CAP" "the cap on tests as the release check printed it, and the head it ran at" "characters of tests, their ceiling, the room left" "source: the log of the newest release check, as the release approval quotes it"
   sitrep_m reviews "$SG_T_REVIEWS" "${SG_T_REVIEWS_WHAT:-the reviews, each question and scope once by its latest result}" "${SG_T_REVIEWS_UNIT:-count passed, failed, running}" "source: the review proofs and the review tasks in flight"
   sitrep_m findings.open "$SG_T_FINDINGS" "the review findings not yet closed" "count" "source: the review records"
+  sitrep_m turn-ends.unchecked "$SG_UNCHECKED" "the turn ends whose check ran out of time since the approval" "count" "source: the run's log"
   sitrep_m waste.dropped "$SG_W_DROPPED" "the tasks dropped, as work.dropped" "count, sized minutes" "source: the rows with status dropped"
   sitrep_m waste.runs-discarded "$SG_X_RUNS" "the suite runs thrown away" "count of all suite runs" "source: the landing record and the gate"
   sitrep_m waste.ready-unstarted "$SG_X_IDLE" "the minutes a ready task sat while the machine had room" "minutes" "source: the fill record"

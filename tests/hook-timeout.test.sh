@@ -615,31 +615,26 @@ HT_ARGS='*/bionic-fold.*' ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in
 expect_eq "ONE-1 a deny held past its 1 s deadline once printed: the deadline fired, one document on stdout, exit 0" \
   "fired|1|0" "$([ ! -e "$HT_SLOW/fired" ] || echo fired)|$(printf '%s' "$HT_OUT" | jq -s length)|$HT_RC"
 
-section "TURN-END — a turn end past its deadline ends every time, with one hand line that is not a refusal and one system message"
+section "TURN-END — a turn end past its deadline ends every time, silent, with one hand line that is not a refusal"
 # fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or none, or its
-# deadline is not armed, so a slowed end writes no line; the end says nothing to the person, or names no duty, or names
-# one its hand line does not.
+# deadline is not armed, so a slowed end writes no line; the end prints anything, or its hand line names no duty.
 R_TE="$(mk_repo turn-end)"; TE_PLAN="$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md"
 bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$TE_PLAN" wave)"
 jq -nc --arg s "$SID" --arg d "$R_TE" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/te.json"
 te_hands() { /usr/bin/grep -h 'ev=hand|' "$(run_log "$TE_PLAN")" 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
 te_duty() { /usr/bin/grep -h 'ev=hand|' "$(run_log "$TE_PLAN")" 2>/dev/null | tail -1 | /usr/bin/grep -oE '\|duty=[a-z_]+\|' | tr -d '|'; }
-te_said() { printf '%s' "$HT_OUT" | jq -r '.systemMessage // empty' 2>/dev/null; }
 te_stop() { ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
 TE_LIMIT="$(ht_limit stop.sh)"; te_want=""
 for n in 1 2 3; do
   te_stop slow; te_want="${te_want:+$te_want }what=turn-end-unjudged deadline=1"
-  expect_eq "TE-$n slow end $n in a row: exit 0, nothing on stderr, one hand line more and none a refusal's" "0||$te_want" \
-    "$HT_RC|$HT_ERR|$(te_hands)"
+  expect_eq "TE-$n slow end $n in a row: exit 0, silent on both streams, one hand line more and none a refusal's" "0|||$te_want" \
+    "$HT_RC|$HT_OUT|$HT_ERR|$(te_hands)"
   te_d="$(te_duty)"; te_d="${te_d#duty=}"
   expect_nonempty "TE-$n …the hand line names the duty the deadline stopped" "$te_d"
-  expect_eq "TE-$n …and stdout is one system message naming that duty" \
-    "1|bionic: the turn-end check ran out of its 1 s in $te_d, so this turn ended unchecked" \
-    "$(printf '%s' "$HT_OUT" | jq -s length 2>/dev/null)|$(te_said)"
   expect_true "TE-$n …inside the ${TE_LIMIT:-?} s the platform allows (took ${HT_SECS} s)" test "$HT_SECS" -lt "${TE_LIMIT:-0}"
 done
 te_stop
-expect_eq "TE-4 a turn end judged in time passes, and writes no hand line and no system message" "0|$te_want|" "$HT_RC|$(te_hands)|$(te_said)"
+expect_eq "TE-4 a turn end judged in time passes, silent, and writes no hand line" "0|$te_want|" "$HT_RC|$(te_hands)|$HT_OUT"
 
 section "KEPT-COST — a kept answer comes back whole at about its bytes' cost, and a label is built only when counted"
 # fails-when: lib/proof.sh `_proof_derive_got` reads with `read -d ''`, five times the bytes' cost under bash 3.2 (KC-2), or
@@ -670,6 +665,9 @@ section "LATE — a check out of time refuses only an act that is hard to undo; 
 # an agent start late after its record is refused or leaves no line, or a start late before its record goes ahead (LT-6, LT-7).
 R_LT="$(mk_repo late)"; LT_PLAN="$R_LT/.bionic/docs/plans/epic-01-demo/wave-01-n.plan.md"
 bound_marker "$R_LT" "$SID" "$(plan_fixture --current 5 "$LT_PLAN" wave)"
+# One late turn end dated before the plan's approval, which the sheet's count leaves out (LT-10).
+printf 'run/v1|ev=hand|what=turn-end-unjudged|deadline=1|why=ran out of time|at=2026-10-04T00:00:30Z\n' >> "$(run_log "$LT_PLAN")"
+seal_fixture "$LT_PLAN" "$(run_log "$LT_PLAN")"
 lt_hands() { /usr/bin/grep -h "|ev=hand|what=$1|" "$(run_log "$LT_PLAN")" 2>/dev/null | /usr/bin/grep -c . ; }
 lt_fired() { [ ! -e "$HT_SLOW/fired" ] || printf fired; }
 lt_wall() {  # <command> [slow] -> one call of the command wall on it
@@ -726,5 +724,21 @@ expect_eq "LT-7 a start held past its deadline before its record is refused for 
   "$(dl_late_out)|$(lt_fired)|$(lt_roster lt2)"
 expect_contains "LT-7 …in the deadline's words" "ran out of time" "$HT_ERR"
 expect_eq "LT-7 …and no unchecked line" "1" "$(lt_hands dispatch-unjudged)"
+# fails-when: a late turn end prints anything or leaves no event (LT-9); the sheet has no count of them, or counts one from
+# before the approval, or a late command or dispatch with them (LT-10).
+jq -nc --arg s "$SID" --arg d "$R_LT" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/lt-stop.json"
+lt_unchecked() {  # -> the situation report's count of unchecked turn ends
+  (cd "$R_LT" && env HOME="$FAKE_HOME" TMPDIR="$HT_TMP" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
+    BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" bash "$BIONIC_HOOKS_DIR/session-poker.sh" sitrep "$LT_PLAN" 2>&1) \
+    | sed -n 's/^turn-ends\.unchecked: \([^ ]*\) — .*/\1/p'
+}
+expect_eq "LT-10 the report counts none of the one late turn end dated before the approval" "0" "$(lt_unchecked)"
+for lt_n in 1 2 3; do
+  ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/lt-stop.json" "$R_LT" slow
+  expect_eq "LT-9 turn end $lt_n, slowed past its deadline: it ends, nothing for the person on either stream" "0|||fired" \
+    "$HT_RC|$HT_OUT|$HT_ERR|$(lt_fired)"
+  expect_eq "LT-9 …and the log holds its event" "$((lt_n + 1))" "$(lt_hands turn-end-unjudged)"
+done
+expect_eq "LT-10 …and three since it: the three late turn ends, and no late command or dispatch" "3" "$(lt_unchecked)"
 
 finish
