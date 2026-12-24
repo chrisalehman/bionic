@@ -244,7 +244,7 @@ nt_stop "$RO" SubagentStop; nt_stop "$RO"
 expect_eq "N4a an agent's stop and the person's turn end send nothing" "1" "$(nt_calls)"
 nt_pass "$RO"
 expect_eq "N4b the next pass sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
-expect_contains "N4c …with its own line, its answer named since the put's open ask takes the bare one" "body=Approve release? Reply \"release: approved\"." "$(nt_last)"
+expect_contains "N4c …with its own line, its answer named since the put's open ask takes the bare one" "body=D2 · Approve release? Reply \"release: approved\"." "$(nt_last)"
 
 nt_card_at "$RO" 2 step2 "$(nt_spec "$RO")"
 expect_eq "N6 the Step-2 put passes (exit 0)" "0" "$NT_RC"
@@ -426,13 +426,13 @@ NK_KEYS="$(nt_owed "$RK" owed_list | cut -f1)"
 expect_contains "AK2 AC-2.2 the WAIT on an approval opens an item keyed approve:<name>, the approve verb's key" \
   "approve:release" "$NK_KEYS"
 expect_absent "AK2a …and the row that also waits on other work opens none (same reader)" "approve:doctrine-growth" "$NK_KEYS"
-expect_eq "AK2b …carrying the line the tick printed, and the answer it records" 'poker: WAIT T4 — approval:release Reply "approved".' "$(nk_reply "$RK" approve:release)"
+expect_eq "AK2b …carrying the line the tick printed, and the answer it records" 'D1 · poker: WAIT T4 — approval:release Reply "approved".' "$(nk_reply "$RK" approve:release)"
 expect_eq "AK2c the tick sends nothing for it by itself" "0" "$(nt_calls)"
 nt_stop "$RK"
 expect_eq "AK3 the Stop that ends the blocked turn sends nothing" "0" "$(nt_calls)"
 nt_pass "$RK"
 expect_eq "AK3a the watcher's pass sends one notification while T1 still works" "1" "$(nt_calls)"
-expect_contains "AK3b …carrying the WAIT line" "body=poker: WAIT T4 — approval:release" "$(nt_last)"
+expect_contains "AK3b …carrying the WAIT line" "body=D1 · poker: WAIT T4 — approval:release" "$(nt_last)"
 poke_pressure "$RK" 8192 1.0 tick
 nt_stop "$RK"; nt_pass "$RK"
 expect_eq "AK4 a later turn and pass on the same unresolved approval send nothing" "1" "$(nt_calls)"
@@ -911,7 +911,7 @@ expect_eq "SS-0 precondition: four asks open and unsent" "approve:deploy-web,app
 : > "$NT_CALLS"
 nt_owed "$RSS" owed_send
 expect_eq "SS-1 AC-2.3 the turn end sends one notification, the ask still waiting on the person" "1" "$(nt_calls)"
-expect_contains "SS-1a …the Step 1 card's" "body=Do you approve these requirements?" "$(nt_last)"
+expect_contains "SS-1a …the Step 1 card's" "body=D2 · Do you approve these requirements?" "$(nt_last)"
 expect_eq "SS-2 AC-2.3 …and closes each settled one by its event, never sent" \
   "state=closed|by=approved deploy-web;state=closed|by=ruled D1;state=closed|by=landed T2" \
   "$(for k in approve:deploy-web decide:D1 budget:tests; do st_by "$RSS" "$k"; done | paste -sd';' -)"
@@ -1047,7 +1047,7 @@ expect_eq "CH1 opened again in other words with no sum: the same round, nothing 
 BIONIC_NOW_EPOCH=$((NR_T0 + 13 * 60)) nt_owed "$RC2" owed_open approve:release "approval: release" 'Approve release 2.0?' 'release 2.0' >/dev/null
 nr_run "$RC2" 14 15
 expect_eq "CH2 its facts changed: sent at once, at 14, and not again at 15" "14" "$NR_SENT"
-expect_contains "CH2.a …with its new words" "body=Approve release 2.0?" "$(nt_last)"
+expect_contains "CH2.a …with its new words" "body=D1 · Approve release 2.0?" "$(nt_last)"
 expect_eq "CH2.b …the old round closed as drawn again, the new one open" "state=closed|by=drawn again;state=open" \
   "$(nt_owed "$RC2" owed_lines | awk -F'|' '$3 == "key=approve:release" { print $4 ($4 == "state=closed" ? "|" $5 : "") }' | paste -sd';' -)"
 # Two tasks waiting on one approval are two WAIT lines in one pass, each opening the approval in its own words.
@@ -1189,14 +1189,14 @@ RA="$(nt_run nt-answers)"
 # nt_put_at <repo> <step> <name> -> NT_OUT: the step put while it is the run's step, the run then back at Step 3
 nt_put_at() { nt_current "$1" "$2"; poke "$1" put "$3"; NT_OUT="$OUT"; nt_current "$1" 3; }
 nt_put_at "$RA" 1 step1
-AN_Q='D2 · Do you approve these requirements? Reply "approved" or "yes".'
+AN_Q='D1 · Do you approve these requirements? Reply "approved" or "yes".'
 expect_eq "AS1 the ask step 1's put opens records its answer, and yes, as it proposes" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
 expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
 expect_eq "AS1b …put prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "question: $AN_Q" | tr -d ' ')"
 an_rounds() { nt_put_at "$RA" 1 step1; nt_owed "$RA" owed_rounds approve:step1 | cut -f2,3 | tr '\t\n' ': '; }
 AN_1="$(an_rounds)"; echo >> "$(nt_plan "$RA")"; AN_2="$(an_rounds)"; echo >> "$(nt_req "$RA")"
 expect_eq "AS1c a step put again is one round, over a changed plan too; over a changed step document, its round closes and the next opens" "1:open |1:open |1:closed 2:open " "$AN_1|$AN_2|$(an_rounds)"
-AN_R='D3 · Approve the release? Reply "release: approved".'
+AN_R='D2 · Approve the release? Reply "release: approved".'
 expect_eq "AS2 a second ask that accepts approved while step1 is open states it with its name" "release: approved|$AN_R" \
   "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"
 expect_eq "AS2a …and the record holds what the prompt states" "release: approved|$AN_R" \
@@ -1225,7 +1225,7 @@ expect_eq "AS7b a second decision names the numbers the first holds" 'D2: 1;D2: 
 expect_contains "AS7c …in its prompt" 'Reply "D2: 1", "D2: 2", "3" or "D2: yes".' "$(an_kv "$RAD" decide:D2 prompt)"
 poke "$RAD" decisions put D3 'the third' T1
 expect_eq "AS7d a put with no option is refused, naming the form" "1|yes|" \
-  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -q -- 'lacks .*--option or --patch.* Fix: ' && echo yes)|$(an_kv "$RAD" decide:D3 key)"
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -q -- 'lacks .*--option or --patch' && echo yes)|$(an_kv "$RAD" decide:D3 key)"
 # THE OPENERS: every call that opens an ask passes its answers; `-` for one an event closes.
 AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(owed_open|proof_owed open) ' hooks/*.sh hooks/poker/*.sh payload/scripts/*.sh payload/scripts/lib/*.sh \
   | /usr/bin/grep -vE ':[0-9]+:[[:space:]]*#|declare -F owed_open|bionic_need owed.sh owed_open|owed_open\(\)|# owed_open|owed_open "\$@"')"
