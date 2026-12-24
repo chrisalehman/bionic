@@ -5,6 +5,7 @@
 #             targets' reader, and nothing left beside the log by any key
 #   §TOOL     tools/speed.sh's least=, its stop at a run within, the ready copy's tree
 #   §BUDGET   the turn end folding the log four times is caught on the speed tool's copies
+#   §TURN-END a turn end that reaches its duties costs in UTF-8 what it costs in C
 #   §CEILING  each key's program starts at 1,914 lines within its ceiling
 #   §NO-WAIVER a log with no waiver pays nothing for the waiver's rule
 #   §KEPT     a pass over a still run reads no byte of the log
@@ -175,6 +176,23 @@ bt_hook stop B0 0 SILENT "$(sc_ceil "$SCT" stop)" 0
 BT_R="$(tt_kv log_read "$(cat "$SANDBOX/bt-long.line" 2>/dev/null)")"
 expect_true "B0 meta: the planted turn end reads the long log whole, ${BT_R:-none} bytes of $(bt_log "$BT_L")" test "${BT_R:-0}" -ge "$(bt_log "$BT_L")"
 for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/run.sh; done
+
+section "TURN-END — a turn end that reaches its duties costs in a UTF-8 locale what it costs in the C one"
+# fails-when: lib/stop.sh `stop_fill_ledger` judges in the caller's locale, where bash 3.2 and awk walk the run's facts a
+# character at a time, a quarter more; or it leaves before its duties, as the tool's `stop` payload, which names no
+# transcript, does (E1, said=). Runs taken in turn, so load slows both.
+cat > "$SANDBOX/turn-end.sh" <<'TE'
+. "$1/tools/speed.sh"; d="$2/plain"; t="$d/turn"; sp_shell "$d/proj/hooks/stop.sh"; TIMEFORMAT=%R
+echo '{"type":"user","message":{"content":"go on"},"uuid":"u-turn"}' > "$t"
+SP_IN="{transcript_path:\"$t\", hook_event_name:\"Stop\"}"; in="$(sp_input "$d" turn)"
+turn() { sp_restore "$d"; { time sp_env "$d" env LANG=en_US.UTF-8 LC_ALL="$2" "$SP_SHELL" hooks/stop.sh < "$in" > /dev/null 2>&1; } 2>&1 | sed "s/^/$1=/"; }
+for i in 1 2 3 4 5; do turn utf ''; turn c C; done | sort -t= -k1,1 -k2n | awk -F= '!s[$1]++'
+echo "said=$(tail -1 "$(sp_log "$d")" | grep -c '|ev=stop|.*|turn=u-turn|')"
+sp_restore "$d"
+TE
+TE_L="$("${NEWEST_BASH:-false}" "$SANDBOX/turn-end.sh" "$BIONIC_SCRIPTS_DIR" "$FL" 2>&1 | xargs)"
+expect_true "E1 UTF-8 costs under an eighth more than C: $TE_L" \
+  awk -v l="$TE_L" 'BEGIN { split(l, t, /[ =]/); exit !(t[1] == "c" && t[3] == "utf" && t[4] * 8 < t[2] * 9 && t[6] == 1) }'
 
 section "CEILING — each key's program starts at 1,914 lines within its ceiling"
 # fails-when: a key's starts at 1,914 lines pass its ceiling (C-<key>); a key added to the table goes unmeasured, as when

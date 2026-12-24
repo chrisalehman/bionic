@@ -21,7 +21,7 @@ _units_held() {
   local got=""
   _UNITS_HELD_OUT=""; _UNITS_HELD_RC=""
   [ -n "$_UNITS_HOLD_FILE" ] && [ -f "$_UNITS_HOLD_FILE" ] || return 1
-  IFS= read -r -d '' got < "$_UNITS_HOLD_FILE" 2>/dev/null || :
+  { got="$(<"$_UNITS_HOLD_FILE")"; } 2>/dev/null; got="${got%x}"
   [ "${got%%$'\n'*}" = "$_UNITS_HOLD_KEY" ] || return 1
   got="${got#*$'\n'}"
   _UNITS_HELD_RC="${got%%$'\n'*}"; _UNITS_HELD_OUT="${got#*$'\n'}"
@@ -29,7 +29,7 @@ _units_held() {
 _units_keep() {
   local tmp
   [ -n "$_UNITS_HOLD_FILE" ] && tmp="$(mktemp "$_UNITS_HOLD_FILE.XXXXXX" 2>/dev/null)" || return 0
-  { printf '%s\n%s\n' "$_UNITS_HOLD_KEY" "$1"; printf '%s' "$2"; } > "$tmp" && mv -f "$tmp" "$_UNITS_HOLD_FILE" 2>/dev/null || rm -f "$tmp"
+  { printf '%s\n%s\n' "$_UNITS_HOLD_KEY" "$1"; printf '%sx' "$2"; } > "$tmp" && mv -f "$tmp" "$_UNITS_HOLD_FILE" 2>/dev/null || rm -f "$tmp"
 }
 
 # _units_read's first line is the control line, then one TSV row per data row; 1 with no table.

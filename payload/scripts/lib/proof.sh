@@ -1599,15 +1599,14 @@ _proof_kept() {
   _proof_derive "kept-$p" "$1" _proof_kept_made "$1" "$p"
 }
 _proof_kept_made() { _reader_fold_lines "$1" "$2"; }
-# _proof_kept_had <plan> -> 0 and the kept state and lists when this held command has folded them already; 1 when not
+# _proof_kept_had <plan> -> 0 and the kept state and lists once this held command folded them, else 1
 _proof_kept_had() {
-  local _PROOF_FACTS_FILE="" t=""
+  local _PROOF_FACTS_FILE=""
   _proof_held_dir && _proof_facts_hold "$1" && [ -n "$_PROOF_HELD_FOLD" ] || return 1
   _PROOF_FACTS_FILE="$_PROOF_HELD_FOLD"
   [ -f "$_PROOF_HELD_DIR/derive-kept-state" ] && _proof_derive_key "$1" || return 1
   _proof_derive_got "$_PROOF_HELD_DIR/derive-kept-state" "kept-state"$'\035'"$_PROOF_DERIVE_KEY" || return 1
-  IFS= read -r -d '' t < "$_PROOF_DERIVE_GOT" || :
-  printf '%s' "$t"
+  printf '%s' "$_PROOF_DERIVE_GOT"
 }
 # _proof_facts_libsum -> 0 with _PROOF_FACTS_LIBSUM and _PROOF_DERIVE_LIBSUM summed once a process;
 # 1 when a reader library cannot be read. _PROOF_DERIVE_LIBS is what `_proof_derive`'s functions read, transitively.
@@ -1712,12 +1711,10 @@ _proof_derive() {
   shift 3
   if [ -n "$key" ] && _proof_held_dir && _proof_derive_key "$key"; then
     key="$name"$'\035'"$_PROOF_DERIVE_KEY"; idx="$_PROOF_HELD_DIR/derive-$name"
-    if _proof_derive_got "$idx" "$key"; then
-      out=""; IFS= read -r -d '' out < "$_PROOF_DERIVE_GOT" || :
-      printf '%s' "$out"; return 0
-    fi
+    if _proof_derive_got "$idx" "$key"; then printf '%s' "$_PROOF_DERIVE_GOT"; return 0; fi
   fi
-  _proof_count derive "$name ${idx:+${key//[[:space:]]/_}}${idx:--}"
+  # The label's pattern is slow in bash 3.2.
+  [ -z "${BIONIC_COUNT:-}" ] || _proof_count derive "$name ${idx:+${key//[[:space:]]/_}}${idx:--}"
   [ -n "$idx" ] || { "$fn" "$@"; return; }
   out="$("$fn" "$@"; printf 'x%s' "$?")"; rc="${out##*x}"; out="${out%x*}"
   if [ "$rc" = 0 ] && _proof_derive_file "$idx" "$out"; then
@@ -1726,22 +1723,22 @@ _proof_derive() {
   fi
   printf '%s' "$out"; return "$rc"
 }
-# _proof_derive_got <index> <full key> -> 0 with _PROOF_DERIVE_GOT the file a kept answer stands in; 1 none kept
+# _proof_derive_got <index> <full key> -> 0 with _PROOF_DERIVE_GOT the kept answer; 1 none kept
 _PROOF_DERIVE_GOT=""
 _proof_derive_got() {
-  local k p
+  local LC_ALL=C k p f=""
   _PROOF_DERIVE_GOT=""
   [ -f "$1" ] || return 1
-  while IFS=$'\t' read -r k p; do [ "$k" != "$2" ] || _PROOF_DERIVE_GOT="$p"; done < "$1"
-  [ -n "$_PROOF_DERIVE_GOT" ] && [ -f "$_PROOF_DERIVE_GOT" ]
+  while IFS=$'\t' read -r k p; do [ "$k" != "$2" ] || f="$p"; done < "$1"
+  [ -n "$f" ] && [ -f "$f" ] && k="$(<"$f")" && [ "${k%x}" != "$k" ] && _PROOF_DERIVE_GOT="${k%x}"
 }
-# _proof_derive_file <index> <answer> -> 0 with _PROOF_DERIVE_FILE a new file holding <answer>, made by lib/root.sh
-# `bionic_new`: sibling subshells share $$ and, under bash 3.2, the same $RANDOM.
+# _proof_derive_file <index> <answer> -> 0 with _PROOF_DERIVE_FILE a new file of <answer> and an `x`, as `$(<f)` drops
+# last line breaks; `bionic_new`, as sibling subshells share $$ and, under bash 3.2, $RANDOM.
 _PROOF_DERIVE_FILE=""
 _proof_derive_file() {
   _PROOF_DERIVE_FILE=""
   bionic_need root.sh bionic_new && bionic_new "$1" || return 1
-  if { printf '%s' "$2" >| "$BIONIC_NEW"; } 2>/dev/null; then _PROOF_DERIVE_FILE="$BIONIC_NEW"; return 0; fi
+  if { printf '%sx' "$2" >| "$BIONIC_NEW"; } 2>/dev/null; then _PROOF_DERIVE_FILE="$BIONIC_NEW"; return 0; fi
   rm -f "$BIONIC_NEW"; return 1
 }
 # _proof_derive_key <key> -> 0 with _PROOF_DERIVE_KEY; 1 when the code or a held view has no key.
