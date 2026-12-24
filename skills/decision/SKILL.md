@@ -67,14 +67,13 @@ An act only the person can take, a restart among them, is not a decision: ask fo
 
 **Recommendation:** Option 2, because <the principle that decides it>. Not 1: <why not>. Not 3: <why not>.
 
-**Significance:** <the rule it sets for later work, what follows downstream, what compounds, how hard it is to reverse> <during a run, the put's wait line, as printed>
+**Significance:** <the rule it sets for later work, what follows downstream, what compounds, how hard it is to reverse>
 
 Reply 1, 2 or 3 · or matrix, diagram, page · to see <the thing>: `<dig-in command>`
 ```
 
-- The heading numbers and names the decision. `D<n>` counts the decisions of a run in one sequence, in the order asked, and never restarts; with no run open it counts the conversation's. The name is a few plain words saying what is decided, so a reader scanning a transcript knows which decision this is before reading on. The user can answer by the number.
+- The heading numbers and names the decision. `D<n>` counts a run's decisions and approvals in one sequence, in the order asked, and never restarts; with no run open it counts the conversation's. The name says what is decided in a few plain words.
 - The four labels are bold, end in a colon, and come in this order. Nothing else is a label.
-- The reasoning lives inside Recommendation. There is no separate rationale part.
 - Options are a numbered list of two or more, never lettered or bulleted.
 - Recommendation opens on the option number and says why it wins. Then it says why not each other option.
 - The reply line is the last line, and nothing follows it. The dig-in command rides on it.
@@ -108,9 +107,8 @@ Before any label, reframe the Goal and Options at a conceptual level, in plain l
 - Before any option, apply the test of **The clean design first** on the `canonical-sdlc` skill's page, and derive the design from its purpose. That design is option 1 and the default recommendation, naming the principle that decides it.
 - An option that patches the existing design is labelled a fallback and says what it leaves in place.
 - A decision whose options are all patches says so in its first sentence.
-- Significance names the rule the choice sets for later work.
 
-The failure to avoid is a Goal or Options written straight from research: files, functions, tables and versions that bury the one difference. The opposite failure is a context that names nothing: "a change you ordered", "the diff you asked for", with no way to tell which.
+The failure to avoid is a Goal or Options written straight from research: files, functions, tables and versions that bury the one difference.
 
 ## Worked pairs
 
@@ -217,7 +215,15 @@ A reply that names a form gets that form directly, with no form in between. The 
 
 - Any decision that is the person's by the rule above, at any step and with no run open. The requirements interview and the design interview are its heaviest users.
 - One question per message. A decision waits for the person's answer before the next is put.
+- End every other message with one line naming each decision still open: `Still open: D7, D9`.
 - The release is one command, run on the person's word in chat: `release <version>` approves the release at the working head, pushes the working branch and opens its pull request. `release-approval` prints the release's facts first: show the whole print to the person in one fenced block, every line as printed, before the decision's heading, and restate no number from it in the decision. A call that is the orchestrator's is never put: it is made as "Whose call it is" says.
 - A settled decision, one the run's log holds as ruled, is put again only as `reopening D<n>: <one sentence of new evidence>`; with no new evidence, the ruling stands. A ruling comes back only as a reopening with new evidence, never as an option of another decision.
 
-During a run, a decision is put with one command before it is shown: `bash <plugin-root>/hooks/session-poker.sh decisions put D<n> '<what is decided>' <row>… --options <n> [--recommends <k>]`, naming the rows the decision holds; while a writer is open, a put that names none is refused, and `--holds none` says it holds none. An option that grants an approval is put with `--grants <option>=<approval>:<words>`, the approval one a row reads, one that raises an allowance with `--grants <option>=raise:<allowance>:<n>`, and one that grants a listed act with `--grants <option>=act:<the act's key>`, so ruling that option performs it, `via=` the decision; a raise prints its command, which asks, a listed act asks as it does, and your own ruling grants nothing. It appends the put to the run's log (`bash <plugin-root>/scripts/reader.sh <plan> log`, cited `record/<wave>/run.log:<n>`), prints `ran:` lines (what has run at the working head) and a `wait:` line: what changes if the decision is answered in an hour rather than now, from the tasks that wait on it and the longest chain. That line ends Significance as printed, never typed. A re-put or a reopening is put the same way. It is ruled with `decisions rule D<n> --option <k>`, the person's option, or, when the call is yours, `decisions rule D<n> --own '<rule>' --cause '<why>' --belongs '<where it belongs>' --adds <minutes>`, recorded as the orchestrator's call once the second opinion is asked (`--kept '<why>'` keeps it over an objection); either appends the ruling and who gave it to the same log, closes the round and prints its way back; a ruling written by hand is not read as one. With no run open, nothing is written.
+During a run, a decision is put with one command, and you show the frame it prints, from its DECISION line to its reply line: `bash <plugin-root>/hooks/session-poker.sh decisions put <D<n>|next> '<what is decided>' <row>… --principle '<line>' --fact '<line>'… --option '<line>'… --undo '<line>' --recommends <k> --why '<line>'`. Each part is required:
+
+- the decision in one sentence, and the rows it holds, or `--holds none`; `next` is the next free number;
+- `--principle`, your answer to the first-principles question; up to three `--fact` that would change the answer, or `--facts none`;
+- two or more `--option`, each by what it costs the person, `--patch` for one that patches, never first beside one that does not; `--undo`, how hard the choice is to undo; the option you recommend, and why;
+- from the second round, `--changed '<what changed, in one sentence>'`.
+
+A line holds 160 characters, or the project's `decision-line:`; a decision that does not fit is two. An option that grants an approval a row reads is put with `--grants <option>=<approval>:<words>`, one that raises an allowance with `--grants <option>=raise:<allowance>:<n>`, one that changes the approved plan with `--grants <option>=plan`, the change written and shown by `plan-amend` first, so one reply adopts both; ruling it performs it, a raise by printing its command, which asks, and your own ruling grants nothing. The put goes to the run's log (`bash <plugin-root>/scripts/reader.sh <plan> log`, cited `record/<wave>/run.log:<n>`). It prints `ran:` lines, what has run at the working head, and a `wait:` line, what an hour's wait changes. It is ruled with `decisions rule D<n> --option <k>`, the person's option, or, when the call is yours, `decisions rule D<n> --own '<rule>' --cause '<why>' --belongs '<where it belongs>' --adds <minutes>` (`--kept '<why>'` keeps it over an objection); either closes the round and prints its way back; a ruling written by hand is not read. With no run open, nothing is written.

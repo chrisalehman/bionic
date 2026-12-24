@@ -959,10 +959,10 @@ section "§WHO: a decision is ruled on the person's option given on the command,
 RWHO="$(make_repo who)"; PWHO="$(s34_plan "$RWHO" 4)"
 who_act() { local m="${1%%:*}" s="${1#*:}"
   BIONIC_NOW_EPOCH=$((1795168800 + 10#$m * 60 + 10#$s)) LOG_AT="2026-11-20T10:$1Z" poke "$RWHO" decisions "${@:2}"; }
-for d in D1 D2 D3; do who_act 00:00 put "$d" "the decision $d" --options 3; done
+for d in D1 D2 D3; do who_act 00:00 put "$d" "the decision $d" "${PUT_PARTS[@]}" --option 'the third way'; done
 who_act 01:00 rule D1 --option 1; who_act 01:00 rule D2 --option 3; who_act 01:00 rule D3 --option 1
-who_act 22:00 put D6 'the sixth' --options 2; who_act 22:01 rule D6 --option 3; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "D6's ask states no option 3")"
-who_act 23:00 put D7 'the seventh' --options 2; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --adds 0
+who_act 22:00 put D6 'the sixth' "${PUT_PARTS[@]}"; who_act 22:01 rule D6 --option 3; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "D6's ask states no option 3")"
+who_act 23:00 put D7 'the seventh' "${PUT_PARTS[@]}"; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --adds 0
 poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
 expect_eq "WHO-1 AC-27.2 each decision is ruled on the option the person gave on the command, as the person's" \
   "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D[4-9]=.*/ /')"
@@ -972,7 +972,7 @@ expect_absent "WHO-3b …and the refused option writes no ruling of D6 (WHO-4 re
 # fails-when: approve of a decision takes no option, writes the approval alone, or leaves its ask open.
 sed '/^| T5 | /s/| T1, T2 |/| T1, T2, approval:D8 |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
 who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$(run_log "$PWHO")"; }
-who_act 30:00 put D8 'the eighth' --options 2
+who_act 30:00 put D8 'the eighth' "${PUT_PARTS[@]}"
 LOG_AT=2026-11-20T10:30:30Z poke "$RWHO" approve D8
 WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'approve D8 --option <k>')|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | grep -c '^D8 · ')"
@@ -986,7 +986,7 @@ expect_eq "WHO-6b …the approval holds the option, and the decision's ask is cl
 sed '/^| T5 | /s/approval:D8 |/approval:D8, approval:room-a, approval:room-b, approval:room-c, approval:room-d |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
 who_grant() { /usr/bin/grep -c "|ev=approval|key=$1|.*|via=$2|" "$(run_log "$PWHO")"; }
 for g in D10:3=room-a D11:1=room-b D12:1=room-c D13:2=room-d; do
-  who_act 40:00 put "${g%%:*}" "the room ${g%%:*}" --holds none --grants "${g#*:}:the room" --options 3; done
+  who_act 40:00 put "${g%%:*}" "the room ${g%%:*}" --holds none --grants "${g#*:}:the room" "${PUT_PARTS[@]}" --option 'the third way'; done
 who_act 41:30 rule D10 --option 3; who_act 41:30 rule D11 --option 2; who_act 41:30 rule D12 --option 1
 expect_eq "GRANT-1 each decision's option grants its option's approval: D10 its 3, D12 its 1, D11's 2 nothing" \
   "1|0|1" "$(who_grant room-a D10)|$(who_grant room-b D11)|$(who_grant room-c D12)"

@@ -230,7 +230,7 @@ expect_contains "CY-1b …its basis says the chain is unknown, naming the rows" 
 forget_digest "$CY"; poke "$CY" tick; CY_TICK="$OUT"
 expect_eq "CY-3 (AC-27.1) the tick says the chain is unknown, naming the cycle, and its status line forecasts no close time" \
   "1|1" "$(printf '%s\n' "$CY_TICK" | /usr/bin/grep -c 'CHAIN unknown — a cycle among T1,T2')|$(printf '%s\n' "$CY_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close unknown: a cycle among T1,T2$')"
-poke "$CY" decisions put D4 'the pair' T1 --options 2; CY_WAIT="$(outg '^wait: ')"
+poke "$CY" decisions put D4 'the pair' T1 "${PUT_PARTS[@]}"; CY_WAIT="$(outg '^wait: ')"
 expect_eq "CY-4 (AC-27.1) the decision wait line says the close is unknown, naming the cycle, and never that it holds or moves" \
   "1|0" "$(printf '%s\n' "$CY_WAIT" | /usr/bin/grep -c '^wait: The predicted close is unknown: a cycle among T1,T2\.')|$(printf '%s\n' "$CY_WAIT" | /usr/bin/grep -c 'close holds\|close moves')"
 expect_eq "CY-4b (AC-27.2) none of the three says no task is open (CY-1 to CY-4 read each non-empty)" "0" \

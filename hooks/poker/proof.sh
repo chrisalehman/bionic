@@ -392,7 +392,6 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     diff -u --label approved --label amended "${AM_KEPT:-/dev/null}" "$PV_PLAN"
     # Its own key, not the plan card's: the turn's end closes the step asks of an approved plan, and this one stays
     # open until approve plan records the person's answer to it.
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close approve:amend "plan-amend" >/dev/null 2>&1
     bionic_need owed.sh owed_approval_answers && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$(owed_approval_answers amend)" --proposes approve:amend "approval: an amendment of the plan" \
       'Do you approve this change to the plan?' "$sum" >/dev/null 2>&1
     if [ "$(owed_drawn approve:amend "$PV_PLAN" "$PV_REPO" 2>/dev/null)" != "$sum" ]; then

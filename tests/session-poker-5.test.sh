@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §RECOMMEND, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
+# Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ITEM, §PARTS,
 # §START, §START-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
@@ -192,13 +192,13 @@ printf '# design ledger\n\n## Δ0 — D1 ruled "1" ('"$GIT_AUTHOR_NAME"' 2026-10
 rw_rule() { poke "$RW" decisions rule D3 --own "$1" --cause c --belongs b --adds 0; }
 rw_led() { bash "$SP_SCR/reader.sh" "$PW" ledger "$@"; }
 rw_asks() { bash "$SP_SCR/reader.sh" "$PW" asks | sed -n 's/.*|key=\(decide:D[0-9]*\)|.*/\1/p' | tr '\n' ' '; }
-poke "$RW" decisions put D3 'the third' --options 2
+poke "$RW" decisions put D3 'the third' "${PUT_PARTS[@]}"
 expect_eq "RD-1 decisions put exits 0 on the bound run" "0" "$RC"
 expect_eq "RD-1b …and appends one put round for it to the run's log, the ledger unchanged" "1|2" "$(rw_led D3 | grep -c '|verb=put|')|$(grep -c . "$RW_L")"
 RD_PUT="$(rw_asks)"
 rw_rule 1; RD_RULED="$(rw_asks)"
-poke "$RW" decisions put D3 'the third, again' --options 2; RD_AGAIN="$(rw_asks)"; rw_rule 2
-poke "$RW" decisions put D3 'the third, once more' --options 2; rw_rule 3; poke "$RW" decisions put D2 'the second' --options 2
+poke "$RW" decisions put D3 'the third, again' "${PUT_AGAIN[@]}"; RD_AGAIN="$(rw_asks)"; rw_rule 2
+poke "$RW" decisions put D3 'the third, once more' "${PUT_AGAIN[@]}"; rw_rule 3; poke "$RW" decisions put D2 'the second' "${PUT_PARTS[@]}"
 expect_eq "RD-2 a put opens its ask on the register, the verb's ruling closes it, and a second put opens it again" "decide:D3 ||decide:D3 " \
   "$RD_PUT|$RD_RULED|$RD_AGAIN"
 poke "$RW" decisions
@@ -214,7 +214,7 @@ rw_wait() {
       && bionic_need proof.sh proof_plan_slug && bionic_need owed.sh owed_list_plan && . "$2" || exit 9
     decision_wait "$3" "$4" "$5" "" ""' _ "$SP_SCR" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$PW" "$1" "$(cd "$RW" && pwd -P)" 2>&1
 }
-poke "$RW" decisions put D8 'on the chain' --options 2; RW_ON="$(outg '^wait: ')"
+poke "$RW" decisions put D8 'on the chain' "${PUT_PARTS[@]}"; RW_ON="$(outg '^wait: ')"
 expect_eq "WT-1 the put prints the wait line decision_wait answers for its decision" "wait: $(rw_wait D8)" "$RW_ON"
 RW_OFF="$(rw_wait D7)"; RW_NONE="$(rw_wait D9)"
 expect_contains "WT-1b …and names that task" "T4" "$RW_ON"
@@ -233,7 +233,7 @@ RD_LOG="$(run_log "$P59W")"
   printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=a.test.sh|result=green|log=/rec/T1.log|at=2026-10-04T11:00:30Z\n' "$S59W_B"
   printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-04T11:00:50Z\n' "$S59W_B"; } >> "$RD_LOG"
 seal_fixture "$P59W" "$RD_LOG"
-poke "$R59W" decisions put D1 'the first' T1 --options 2
+poke "$R59W" decisions put D1 'the first' T1 "${PUT_PARTS[@]}"
 expect_eq "RD-6 AC-8.1 the put prints what ran at the head: the whole run, the landing with its suites, the state" "2|1" \
   "$(outg -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh code)$")|$(outg -c '^ran: state ')"
 
@@ -247,6 +247,131 @@ RS_T=$(($(date +%s) + 3600)); rs_at() { BIONIC_NOW_EPOCH=$((RS_T + $1)) rs_owed 
 for k in decide:D3:600 gate:push:300 decide:goal:stops:1200; do rs_at 0 owed_open "${k%:*}" t r; rs_at "${k##*:}" owed_close "${k%:*}" ruling; done
 expect_eq "RD-8 …and two more ruled, of 10 and 5 minutes, beside a goal ask: three stops, 15 minutes" "3 15" "$(rs_owed owed_stops "$PS" | tr '\t' ' ')"
 
+section "§FRAME: a decision is put by its parts: one that lacks a part, or whose line is too long, is refused by name with nothing written; the length is the project's to set; a patch leads only patches; the refusal for want of a principle asks the question whole"
+# fails-when: the check of one part, or of a line's length, is dropped, or counts bytes; the project's length is not
+# read, or its refusal names no setting; option 1 is not compared with
+# the rest; the question is cut, or is left out of the refusal; the checker's prompt says when to object a second time.
+RF="$(make_repo frame)"; PF="$(s34_plan "$RF" 4)"; LF="$(run_log "$PF")"
+fr_put() { local was; was="$(cksum < "$LF")"; poke "$RF" decisions put "$1" "$2" --holds none "${@:3}"; FR="$RC|$([ "$was" = "$(cksum < "$LF")" ] && echo same || echo written)"; }
+fr_said() { printf '%s\n' "$OUT" | /usr/bin/grep -cF -- "$1" || :; }
+fr_less() { local a=() d="$1"; set -- "${PUT_PARTS[@]}"; while [ $# -gt 0 ]; do [ "$1" = "$d" ] || a+=("$1" "$2"); shift 2; done; fr_put D1 'which way' "${a[@]}"; }
+for f in --recommends --principle --facts --option --undo --why; do
+  fr_less "$f"; expect_eq "FR-1 AC-15.2 a put with no $f is refused (exit 1) naming it, nothing written" "1|same|1" "$FR|$(fr_said "D1 lacks $f")"
+done
+fr_put D1 '' "${PUT_PARTS[@]}"; expect_eq "FR-1b …and so is one with no sentence saying what is decided" "1|same|1" "$FR|$(fr_said 'D1 lacks <what is decided>')"
+fr_less --none; expect_eq "FR-1c …while the same put with every part is written (exit 0)" "0|written" "$FR"
+fr_less --principle; FR_Q="$(sed -n "s/^FIRST_PRINCIPLES='\(.*\)'$/\1/p" "$CK_LIB/opinion.sh")"
+expect_eq "FR-2 AC-10.1 AC-10.3 the refusal for want of a principle asks the first-principles question whole, a more secure design among its ways" "1|same|1|1" \
+  "$FR|$(fr_said "$FR_Q")|$(printf '%s' "$FR_Q" | /usr/bin/grep -c 'A simpler or more secure design does the same job')"
+FR_ASK="$(bash -c '. "$1/opinion.sh" && opinion_prompt a b c' _ "$CK_LIB")"
+expect_eq "FR-2b …and the checker's prompt says when to object in that question alone, asked whole on every call" "1|1" \
+  "$(printf '%s\n' "$FR_ASK" | /usr/bin/grep -cxF -- "$FR_Q")|$(printf '%s\n' "$FR_ASK" | /usr/bin/grep -ci 'object only\|object if\|object when')"
+FR_160="—$(printf 'a%.0s' {1..159})"
+FR_N=20
+fr_long() { case "$1" in title) fr_put "D$FR_N" "$2" "${PUT_PARTS[@]}" ;; --option|--patch) fr_put "D$FR_N" t "${PUT_PARTS[@]}" "$1" "$2" ;; --changed) fr_put D1 t "${PUT_PARTS[@]}" --changed "$2" ;;
+  *) local a=("${PUT_PARTS[@]}") i; for ((i = 0; i < ${#a[@]}; i += 2)); do [ "${a[i]%s}" != "$1" ] || { a[i]="$1"; a[i + 1]="$2"; }; done; fr_put "D$FR_N" t "${a[@]}" ;; esac; }
+for f in title --principle --fact --option --patch --undo --why --changed; do
+  fr_long "$f" "${FR_160}a"; FR_L="$FR|$(fr_said '161 characters')"; fr_long "$f" "$FR_160"
+  expect_eq "FR-3 AC-15.2 a line of 161 characters is refused ($f), its count said; one of 160 is written" "1|same|1|0|written" "$FR_L|$FR"; FR_N=$((FR_N + 1))
+done
+FR_200="$FR_160$(printf 'a%.0s' {1..40})"; mkdir -p "$RF/.bionic"; echo 'decision-line: 200' > "$RF/.bionic/config.yaml"
+fr_long --why "${FR_200}a"; FR_L="$FR|$(fr_said '201 characters and a line of the frame holds 200, the setting decision-line:')"; fr_long --why "$FR_200"; FR_L="$FR_L|$FR"; FR_N=$((FR_N + 1))
+echo 'decision-line: none' > "$RF/.bionic/config.yaml"; fr_long --why "${FR_160}a"; rm "$RF/.bionic/config.yaml"
+expect_eq "FR-6 AC-15.5 a project's decision-line of 200 passes a line of 200 and refuses one of 201 naming the setting; one that is no number leaves the length 160" "1|same|1|0|written|1|same|1" \
+  "$FR_L|$FR|$(fr_said 'holds 160, the setting decision-line:')"
+FR_P=("${PUT_PARTS[@]:0:6}" --undo u)
+fr_put D3 t "${FR_P[@]}" --patch a --option b --why w; FR_L="$FR|$(fr_said 'option 1 is a patch')"; fr_put D3 t "${FR_P[@]}" --option a --patch b --why w; FR_L="$FR_L|$FR"
+fr_put D4 t "${FR_P[@]}" --patch a --patch b --why w
+expect_eq "FR-4 AC-10.2 a patch as option 1 beside an option that is none is refused; a patch second, and patches alone, are written" "1|same|1|0|written|0|written" "$FR_L|$FR"
+FR_L=""; for f in 'a|b' $'a\nb'; do fr_put D5 t "${FR_P[@]}" --option "$f" --option b --why w; FR_L="$FR_L$FR "; done
+fr_put D5 t "${FR_P[@]}" --option a --why w; FR_L="$FR_L$FR "; fr_put D5 t --fact 1 --fact 2 --fact 3 --fact 4 "${PUT_PARTS[@]:0:4}" "${PUT_PARTS[@]:6}"; FR_L="$FR_L$FR "
+fr_put D5 t "${PUT_PARTS[@]}" --options 2
+expect_eq "FR-5 a part that is no one line, a lone option, a fourth fact and the count of options are refused" "1|same 1|same 1|same 1|same 2|same|1" "$FR_L$FR|$(fr_said 'takes no --options')"
+
+section "§FRAME-LOOK: a decision opens on one line nothing else prints and ends on its reply line, a later round says what changed, and every approval put to the person opens with a number from the decisions' sequence"
+# fails-when: a second round prints with no sentence of change; the frame draws other words than the put stored; an
+# approval takes a number a decision or the design has, or a new one when it is put again; an old put stops reading.
+fl_frame() { printf '%s\n' "$OUT" | sed -n '/DECISION/,$p'; }
+fr_put D6 'whether a name is kept' --principle 'one home for a name' --fact 'a second reader' --fact 'a rename' --option 'keep it' --patch 'copy it' --option 'drop it' --undo 'a day of edits' --recommends 3 --why 'nothing reads it'
+expect_eq "FL-1 AC-15.4 AC-15.6 the frame opens on its line, holds each part as put, and ends the print on the reply line" "━━━ DECISION D6 · round 1 ━━━
+
+whether a name is kept
+
+Principle: one home for a name
+
+Would change the answer:
+- a second reader
+- a rename
+
+1. keep it
+2. copy it (a patch)
+3. drop it
+
+To undo: a day of edits
+
+Recommended: option 3. Why: nothing reads it
+
+Reply 1, 2 or 3." "$(fl_frame)"
+expect_eq "FL-1b …and that line is written at one place in the program" "1" "$(cat "$BIONIC_HOOKS_DIR"/*.sh "$BIONIC_HOOKS_DIR"/poker/*.sh "$SP_SCR"/*.sh "$SP_SCR"/lib/*.sh | /usr/bin/grep -c '━━━ DECISION')"
+fr_put D6 'whether a name is kept' "${PUT_PARTS[@]}"; FL="$FR|$(fr_said 'D6 lacks --changed')"; fr_put D7 'the first round' "${PUT_AGAIN[@]}"; FL="$FL|$FR"
+fr_put D6 'whether a name is kept' "${PUT_AGAIN[@]}"
+expect_eq "FL-2 AC-15.4 round two with no --changed is refused, as is round one with one; with it, the change stands under the opening line" \
+  "1|same|1|1|same|0|written|━━━ DECISION D6 · round 2 ━━━|What changed: a fact moved" "$FL|$FR|$(fl_frame | sed -n '1p;3p' | paste -sd'|' -)"
+expect_contains "FL-2b …and no fact is said as none" "Would change the answer: nothing known" "$(fl_frame)"
+poke "$RF" decisions rule D6 --option 2; poke "$RF" decisions put D6 again
+expect_eq "FL-3 a ruled decision put again draws the parts it had, its ruling undone" "0|What changed: its ruling is undone|1. the first way" \
+  "$RC|$(fl_frame | sed -n '3p')|$(fl_frame | /usr/bin/grep '^1')"
+expect_eq "FL-4 AC-15.4 the decision page ends any other message on a line naming each decision still open" "1" \
+  "$(/usr/bin/grep -c 'End every other message with one line naming each decision still open' "$BIONIC_SCRIPTS_DIR/skills/decision/SKILL.md")"
+# The design holds D1, so the first number is D2.
+RL="$(make_repo frame-look)"; PL="$RL/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; plan_fixture --current 1 "$PL" wave > /dev/null
+FL_S="${PL%/plans/*}/specs/epic-99-fixture/wave-01-fixture"; plan_fixture_requirements "$FL_S.requirements.md"; plan_fixture_spec "$FL_S.spec.md"
+FL_OLD="$(run_log "$PL")"; sed -i.b '/ev=approval/d' "$FL_OLD"; seal_fixture "$PL" "$FL_OLD"; bound_marker "$RL" "$SID" "$PL" > /dev/null 2>&1
+fl_n() { printf '%s\n' "$OUT" | sed -nE 's/^(question: |━━━ DECISION )(D[0-9]+) .*/\2/p'; }
+poke "$RL" put step1; FL="$(fl_n)"; poke "$RL" decisions put next 'the first' --holds none "${PUT_PARTS[@]}"; FL="$FL $(fl_n)"; poke "$RL" put step2; FL="$FL $(fl_n)"
+expect_eq "FL-5 AC-15.4 two steps' approvals with a decision between them open with three numbers in order, none the design has" "D2 D3 D4" "$FL"
+echo >> "$FL_S.spec.md"; poke "$RL" put step2
+expect_eq "FL-6 an approval put again, unanswered, over a changed document keeps its number" "D4" "$(fl_n)"
+poke "$RL" decisions put D4 'a taken number' --holds none "${PUT_PARTS[@]}"
+expect_eq "FL-7 a decision put on a number an approval opened with is refused, naming the next free one" "1|1" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "D4 is the number of approve:step2;.* next, which is D5")"
+# An older version's log: a put with a count and no parts, one ruled, one open, beside a put by parts.
+printf '%s\n' 'run/v1|ev=decision|entry=Δ8|d=D8|verb=put|by=orchestrator|title=an old one|wait=w|options=2|rec=1|at=2026-10-05T10:00:00Z' \
+  "run/v1|ev=decision|entry=Δ9|d=D8|verb=ruled|said=2|by=$GIT_AUTHOR_NAME|title=an old one|at=2026-10-05T10:01:00Z" \
+  'run/v1|ev=decision|entry=Δ10|d=D9|verb=put|by=orchestrator|title=an open one|wait=w|options=2|rec=1|at=2026-10-05T10:02:00Z' \
+  'run/v1|ev=ask|key=decide:D9|sent=-|title=reply to D9|prompt=D9 · an open one: w Reply "1" or "2".|answers=1;2|at=2026-10-05T10:02:00Z' >> "$FL_OLD"; seal_fixture "$PL" "$FL_OLD"
+poke "$RL" decisions; FL="$OUT"; bash -c '. "$1/log.sh" && log_publish "$2"' _ "$SP_SCR/lib" "$PL"; poke "$RL" decisions --all; FL_ALL="$OUT"; poke "$RL" sitrep "$PL"
+expect_eq "FL-8 a put and its ruling written the old way read as they did, beside the new form: in decisions, in --all, and in the report, which owes the open one of each" "1|1|1|1" \
+  "$(printf '%s\n' "$FL" | /usr/bin/grep -c '^D8 · "2" · .* · an old one$')|$(printf '%s\n' "$FL_ALL" | /usr/bin/grep -c 'D8 · "2" · .* · an old one$')|$(outg -c 'D9.*an open one')|$(outg -c 'D3.*the first')"
+poke "$RL" decisions rule D9 --option 2; FL="$RC"; poke "$RL" decisions put next 'the next' --holds none "${PUT_PARTS[@]}"
+expect_eq "FL-9 …the open one is ruled on its option, and the next number is past them both" "0|0|D10" "$FL|$RC|$(fl_n)"
+
+section "§ONE-REPLY: an option that adopts the change plan-amend showed is ruled once: the plan is adopted by that reply and its own ask closed; with no change shown, or the plan changed since, it adopts nothing"
+# fails-when: the grant is taken with no change shown, or over a plan edited since; the ruling adopts another text than
+# the put's; the frame does not say the option adopts it; the plan's ask outlives the ruling.
+RO="$(make_repo one-reply)"; git -C "$RO" checkout -q -b wave/01-fixture; git -C "$RO" commit -q --allow-empty -m base
+PO="$(s34_plan "$RO" 4)"; LO="$(run_log "$PO")"; sed -i.b 's/| T1, T2 | 30/| T1, T2, approval:D4 | 30/' "$PO"
+or_lib() { OWED_ROOT="$RO" OWED_PLAN="$PO" bash -c '. "$1/owed.sh" >/dev/null 2>&1; shift; "$@"' _ "$SP_SCR/lib" "$@"; }
+or_put() { poke "$RO" decisions put "$1" 'whether the note is added' --holds none "${PUT_PARTS[@]}" --grants "${2:-2=plan}" --grants "${2:-2=plan}"; }
+or_state() { printf '%s %s %s' "$([ "$(cksum < "$(or_lib owed_approved "$PO")")" = "$(cksum < "$PO")" ] && echo adopted || echo unadopted)" "$(or_lib owed_list | cut -f1 | /usr/bin/grep -c '^approve:amend$')" "$(grep -c "|ev=approval|key=step3|.*|via=amend|" "$LO")"; }
+or_ask() { printf '%s/%s' "$(or_lib owed_list | sed -nE 's/^approve:amend.*	(D[0-9]+) · .*/\1/p')" "$(/usr/bin/grep -c '|ev=ask|key=approve:amend|.*|prompt=' "$LO")"; }   # its number / how often it was asked
+or_lib owed_approved_keep "$PO"
+or_put D1; OR="$RC|$(outg -c 'no change to the plan stands shown')"
+printf '\n## A note\n' >> "$PO"; or_put D1; OR="$OR|$RC"; poke "$RO" plan-amend; OR_N="$(or_ask)"; poke "$RO" plan-amend; OR_N="$OR_N $(or_ask)"; echo more >> "$PO"; or_put D1; OR="$OR|$RC"
+expect_eq "ON-1 AC-15.7 with no change shown, one written and not shown, or the plan changed since, the grant is refused at the put, nothing written" "1|1|1|1|0" "$OR|$(grep -c '|d=D1|' "$LO")"
+poke "$RO" plan-amend; expect_eq "ON-1b AC-15.4 the same change shown again, unanswered, keeps its one question; a changed one replaces it under the same number" "D1/1 D1/1 D1/2" "$OR_N $(or_ask)"
+or_put next; OR_D="$(fl_n)"; OR="$RC|$(outg -c '^2. the second way (adopts the change to the plan shown above)$')|$(outg -c 'adopts the change')|$(or_state)"
+poke "$RO" decisions rule "$OR_D" --option 2
+expect_eq "ON-2 AC-15.7 the frame says which option adopts the change; ruling it adopts the plan as shown and closes the plan's ask, with no second reply" \
+  "0|1|1|unadopted 1 0|0|adopted 0 1" "$OR|$RC|$(or_state)"
+poke "$RO" decisions put "$OR_D" again
+expect_eq "ON-3 …and the way back the ruling prints is taken: put again, no option adopts a change adopted already" "0|0" "$RC|$(outg -c 'adopts the change')"
+echo again >> "$PO"; poke "$RO" plan-amend; or_put next; OR_D="$(fl_n)"; echo later >> "$PO"; poke "$RO" plan-amend; poke "$RO" decisions rule "$OR_D" --option 2
+expect_eq "ON-4 AC-15.7 a change shown after the decision was put is not adopted by its option, the decision left open" "1|unadopted 1 1|0" "$RC|$(or_state)|$(grep -c "|d=$OR_D|verb=ruled|" "$LO")"
+poke "$RO" decisions put "$OR_D" again; OR="$RC"; poke "$RO" decisions rule "$OR_D" --option 1; OR="$OR|$RC|$(or_state)"
+poke "$RO" decisions put "$OR_D" again; poke "$RO" approve "$OR_D" --option 2
+expect_eq "ON-5 …put again it is: option 1 adopts nothing, and option 2, ruled by approve, adopts it" "0|0|unadopted 1 1|0|adopted 0 2" "$OR|$RC|$(or_state)"
+for f in release step2; do or_put D90 "1=$f"; OR_P="$RC"; or_put D90 "1=$f:go"; expect_eq "ON-6 $f stays no option's to grant" "1|1|0" "$OR_P|$RC|$(grep -c '|d=D90|' "$LO")"; done
+
 section "§HELD-REVIEW: a decision that holds a review whose question failed names it as waiting, though the review landed"
 # fails-when: a landed review leaves the waiters, so its decision is said to hold nothing (HR-1, HR-3); or one that owes no
 # read stays among them (HR-2); or the minutes a ruled decision held it are lost (HR-4).
@@ -255,7 +380,7 @@ hr_world() {  # <label> <result> <T3's last event> -> RD_LOG
     "$S60_T1" "$(s59w_q T3 structure)"
   RD_LOG="$(run_log "$P59W")"; printf 'run/v1|ev=%s|at=2026-10-04T10:02:00Z\n' "$3" >> "$RD_LOG"; seal_fixture "$P59W" "$RD_LOG"
 }
-hr_put() { poke "$R59W" decisions put D1 'what the review is held to' T3 --options 2
+hr_put() { poke "$R59W" decisions put D1 'what the review is held to' T3 "${PUT_PARTS[@]}"
   printf '%s|%s|%s' "$RC" "$(outg '^wait: ' | grep -c 'T3')" "$(outg '^wait: ' | grep -c 'nothing moves')"; }
 HR_PUB="published|row=T3|commit=-|kind=record|by=-|why=-"
 hr_world held-review fail "$HR_PUB"
@@ -278,21 +403,21 @@ section "§GRANTS: a decision's ask states its options; decisions rule takes the
 # grant replaces it the same way (GR-7c), or a raise by either path fails to move it (GR-7d).
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room, approval:merge | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
-gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" --options 2; GR_P=$RC; }
+gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" "${PUT_PARTS[@]}"; GR_P=$RC; }
 gr_rule() { poke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=[^|]*|.*|via=$1|" "$LG")"; }
 gr_ask() { bash "$SP_SCR/reader.sh" "$PG" asks | grep -c 'key=approve:size-room|'; }
 gr_answers() { sp_answers "decide:$1" "$PG" "$RG"; }
 gr_asked() { OWED_ROOT="$1" OWED_PLAN="$2" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "size-room <n>" approve:size-room t r' _ "$SP_SCR/lib"; }
 gr_asked "$RG" "$PG"
 gr_put D1; GR_ASK="$(gr_ask)"
-expect_eq "GR-0 a decision's ask states its option numbers, each once" "1;2" "$(gr_answers D1)"
+expect_eq "GR-0 a decision's ask states its option numbers, each once, and yes for the one recommended" "1;2;yes" "$(gr_answers D1)"
 expect_eq "GR-0b with no option, the rule is the usage error (exit 2): nothing ruled, the ask open" "0|2|0|0|1" \
   "$(gr_rule D1)|$(grep -c '|d=D1|verb=ruled|' "$LG")|$(gr_answers D1 | grep -c .)"
 expect_eq "GR-1 option 1 rules D1 and writes the approval by the person, the option its word, the put's text its grant, via D1, which the room reads, both asks closed" "0|0|1|1|1|1|22000 $GIT_AUTHOR_NAME|1|0|1" \
   "$(gr_rule D1 --option 1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=1|grant=22,000|n=22000|via=D1|" "$LG")|$(bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_size_room "$2"' _ "$SP_SCR/lib" "$PG")|$GR_ASK|$(gr_ask)|$(grep -c '|ev=ask|key=decide:D1|reply=' "$LG")"
 gr_put D2; expect_eq "GR-2 option 2 rules D2 and grants nothing" "0|0|0|1" "$(gr_rule D2 --option 2)|$(grep -c '|d=D2|verb=ruled|said=2|' "$LG")"
 gr_put D6 '2=merge:go'; gr_put D7 '1=merge:go'
-expect_eq "GR-6 D7, put while D6 holds 1 and 2, states each answer once, with its name" "D7: 1;D7: 2" "$(gr_answers D7)"
+expect_eq "GR-6 D7, put while D6 holds 1 and 2, states each answer once, with its name" "D7: 1;D7: 2;D7: yes" "$(gr_answers D7)"
 GR_6="$(gr_rule D6 --option 3)"; GR_7="$(gr_rule D7 --option 1)"
 expect_eq "GR-6b an option its ask lacks rules nothing (exit 1); D7's option 1 rules D7 alone and grants (exit 0)" "0|1|0|0|0|1|0" "$GR_6|$GR_7|$(grep -c '|d=D6|verb=ruled|' "$LG")"
 poke "$RG" decisions rule D6 --option 2; GR_6="$RC|$(grep -c '|ev=approval|key=merge|.*|via=D6|' "$LG")"
@@ -313,13 +438,13 @@ poke "$R7" approve size-room --to 99999
 expect_eq "GR-7b a second room, at a later head of the working branch with its ask open, is refused (exit 1) naming the raise, which asks; the log holds the one room, which still reads 3000" \
   "1|1|1|3000 $GIT_AUTHOR_NAME" \
   "$RC|$(grep -c 'approve raise size-room --to <n> --adds <minutes>' <<< "$OUT")|$(grep -c '|key=size-room|' "$L7")|$(gr_card)"
-LOG_AT=2026-01-01T10:00:00Z poke "$R7" decisions put D8 'a second room: 1 allow, 2 hold' --holds none --grants 1=size-room:99,999 --options 2; GR_P=$RC
+LOG_AT=2026-01-01T10:00:00Z poke "$R7" decisions put D8 'a second room: 1 allow, 2 hold' --holds none --grants 1=size-room:99,999 "${PUT_PARTS[@]}"; GR_P=$RC
 poke "$R7" decisions rule D8 --option 1
 expect_eq "GR-7c a decision's grant of a second room, one standing, is refused (exit 1) naming the raise, which asks: D8 is not ruled, the log holds the one room, which still reads 3000" \
   "0|1|1|0|1|3000 $GIT_AUTHOR_NAME" \
   "$GR_P|$RC|$(grep -c 'approve raise size-room --to <n> --adds <minutes>' <<< "$OUT")|$(grep -c '|d=D8|verb=ruled|' "$L7")|$(grep -c '|key=size-room|' "$L7")|$(gr_card)"
 poke "$R7" approve raise size-room --to 5000 --adds 10; GR_V="$RC|$(gr_card)"
-LOG_AT=2026-01-01T10:00:00Z poke "$R7" decisions put D9 'raise the room: 1 raise, 2 hold' --holds none --grants 1=raise:size-room:7,000 --options 2
+LOG_AT=2026-01-01T10:00:00Z poke "$R7" decisions put D9 'raise the room: 1 raise, 2 hold' --holds none --grants 1=raise:size-room:7,000 "${PUT_PARTS[@]}"
 poke "$R7" decisions rule D9 --option 1; GR_D="$RC|$(grep -c 'approve raise size-room --to 7000 --adds 0' <<< "$OUT")|$(gr_card)"
 poke "$R7" approve raise size-room --to 7000 --adds 0
 expect_eq "GR-7d a raise moves the room by either path: the verb's own, and the command a decision's raise grant names, which asks and moves it only when run" \
@@ -336,7 +461,7 @@ section "§RECOMMEND: a decision put with its recommended option asks it first, 
 # the ruling raises with no prompt; a recommendation no option is is written.
 RR="$(make_repo recommend)"; PR="$(s34_plan "$RR" 4)"; LR="$(run_log "$PR")"
 sed -e 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' -e 's/^parallel-budget: .*/&\noverrun-tests: 3000\noverrun-code: 3000/' "$PR" > "$PR.t"; mv "$PR.t" "$PR"
-rc_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RR" decisions put "$1" 'the budgets' --holds none --options 2 "${@:2}"; }
+rc_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RR" decisions put "$1" 'the budgets' --holds none "${@:2}" "${PUT_PARTS[@]:2}"; }
 OWED_ROOT="$RR" OWED_PLAN="$PR" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "raise tests to 4000;raise tests to <n>" --proposes budget:tests "budget: tests of T2" q' _ "$SP_SCR/lib"
 rc_put D1 --recommends 2 --grants 2=raise:overrun-tests:5,000 --grants 2=raise:overrun-code:6
 expect_eq "REC-1 the ask states the recommended option first, then the other, yes and 1 in the name budget:tests left them" \
@@ -350,10 +475,10 @@ rc_put D2 --recommends 1 --grants 1=raise:overrun-code:8 --grants 1=size-room:22
 poke "$RR" decisions rule D2 --option 1
 expect_eq "REC-3 one option performs both grants: the approval written, the raise named" "0|1|1" \
   "$RC|$(outg -c 'approve raise overrun-code --to 8 --adds 0')|$(grep -c '|ev=approval|key=size-room|.*|via=D2|' "$LR")"
-rc_put D3 --grants 1=size-room:22,000
-expect_eq "REC-4 a decision put with no recommendation states no yes, its 1 named while the budget's ask stating 1 stays open" "0|D3: 1;2" "$RC|$(sp_answers decide:D3 "$PR" "$RR")"
+rc_put D3 --recommends 1 --grants 1=size-room:22,000
+expect_eq "REC-4 the recommended option's 1 is named while the budget's ask stating 1 stays open" "0|D3: 1;2;D3: yes" "$RC|$(sp_answers decide:D3 "$PR" "$RR")"
 for g in '--recommends 3' '--recommends x' '--grants 1=raise:overrun-tools:5' '--grants 1=raise:overrun-code:many' '--grants 1=raise:fix-cap:6'; do
-  RC_SUM="$(cksum < "$LR")"; rc_put D4 $g
+  RC_SUM="$(cksum < "$LR")"; case "$g" in --recommends*) rc_put D4 $g ;; *) rc_put D4 --recommends 1 $g ;; esac
   expect_eq "REC-5 a recommendation no option is, or a raise of no allowance or number ($g), is refused, the log unchanged" "1|$RC_SUM" "$RC|$(cksum < "$LR")"
 done
 

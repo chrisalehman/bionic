@@ -1022,17 +1022,17 @@ hd_wall() {  # <row> <role> -> the approval the wall says the row waits for
 }
 expect_eq "HD-1 precondition: with no decision open the tick asks for the confirming read and offers T9, and the wall names no approval" \
   "1|poker: FILL T9||" "$(hd_tick)|$(hd_wall T3 critic)"
-poke "$R59W" decisions put D7 'what the review is held to' T3 T9 --options 2; verb_said
+poke "$R59W" decisions put D7 'what the review is held to' T3 T9 "${PUT_PARTS[@]}"; verb_said
 expect_eq "HD-2 AC-13.1 start of T3, read before, is refused (exit 1) naming D7" "1|T3 approval:D7" "$(hd_start T3)"
 expect_eq "HD-3 AC-13.1 …and so is its dispatch, sent without start" "T3 approval:D7" "$(hd_wall T3 critic)"
 expect_eq "HD-4 AC-13.1 …and the tick asks for no read and offers nothing: T9, held and never run, waits on D7" "0||T9 approval:D7" "$(hd_tick)"
 expect_eq "HD-6 start and the wall refuse T9 the same" "1|T9 approval:D7|T9 approval:D7" "$(hd_start T9 --role bionic:implementor)|$(hd_wall T9 implementor)"
-poke "$R59W" decisions put D8 'a second one' T9 --options 2; poke "$R59W" decisions rule D7 --option 1; verb_said
+poke "$R59W" decisions put D8 'a second one' T9 "${PUT_PARTS[@]}"; poke "$R59W" decisions rule D7 --option 1; verb_said
 expect_eq "HD-5 D7 ruled: the tick asks for the read again and the wall lets T3 by; T9 waits on D8, which holds it too" \
   "1||T9 approval:D8||T9 approval:D8" "$(hd_tick)|$(hd_wall T3 critic)|$(hd_wall T9 implementor)"
 poke "$R59W" decisions rule D8 --own 'the short one' --cause 'two were open' --belongs 'the page' --adds 0; verb_said
 expect_eq "HD-7 …which the orchestrator's own ruling frees, as no approval of D8 is in its plan cell" "1|poker: FILL T9||" "$(hd_tick)|$(hd_wall T9 implementor)"
-for t in T3 T9; do poke "$R59W" decisions put D9 'a third one' $t --options 2; done
+poke "$R59W" decisions put D9 'a third one' T3 "${PUT_PARTS[@]}"; poke "$R59W" decisions put D9 'a third one' T9 "${PUT_AGAIN[@]}"
 expect_eq "HD-9 D9, put for T3 and again for T9, holds T9 alone" "1||T9 approval:D9" "$(hd_tick)"
 expect_eq "HD-8 …and start takes T3 (exit 0)" "0|" "$(hd_start T3)"; verb_said
 chmod 000 "$R59W"/.git/bionic-seal/*.log
@@ -1051,7 +1051,7 @@ ru_world() {  # <repo name> -> RU, RU_P, RU_L: T1 waits on D1 and T2 on D2, each
   sed 's|^governing-skill: .*|&\nworking-branch: wave/01-fixture|' "$RU_P" > "$RU_P.t"; mv "$RU_P.t" "$RU_P"; seal_fixture "$RU_P" "$RU_L"
   printf '\n## %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' T1 T2 | plan_fixture_add "$RU_P"; seal_fixture "$RU_P" "$RU_L"
   bound_marker "$RU" "$SID" "$RU_P" >/dev/null 2>&1
-  poke "$RU" decisions put D1 'the word it says' T1 --options 2; poke "$RU" decisions put D2 'the colour it has' T2 --options 2
+  poke "$RU" decisions put D1 'the word it says' T1 "${PUT_PARTS[@]}"; poke "$RU" decisions put D2 'the colour it has' T2 "${PUT_PARTS[@]}"
 }
 ru_ready() { bash -c '. "$1/units.sh" && units_ready "$2" 4' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$RU_P" 2>/dev/null | paste -sd' ' -; }
 ru_start() { poke "$RU" start "$1" --role bionic:implementor; printf '%s|%s' "$RC" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "waits on approval:")"; }
@@ -1117,11 +1117,11 @@ poke "$FR" approve web; FR_A="$RC|$(fr_n '|ev=approval|key=web|')|$(bash "$FR_R"
 expect_eq "FREE-1 approve web records it (exit 0) in one event with no message read; its way back cancels it" \
   "0|1|0|0|1" "$FR_A|$?|$(bash "$FR_R" "$FRP" approved web; echo $?)"
 expect_contains "FREE-1b …and the way back is the command, not prose" "session-poker.sh approve web --undo" "$FR_U"
-poke "$FR" decisions put D1 'the room' --holds none --options 2; poke "$FR" decisions rule D1 --option 2
+poke "$FR" decisions put D1 'the room' --holds none "${PUT_PARTS[@]}"; poke "$FR" decisions rule D1 --option 2
 FR_D="$RC|$(fr_n '|d=D1|verb=ruled|')|$(fr_open decide:D1)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ruled: D1 · option 2')"; fr_back
 expect_eq "FREE-2 decisions rule D1 --option 2 rules it (exit 0), closing its question; its way back puts D1 again, open" \
   "0|1|0|1|0|1|2" "$FR_D|$?|$(fr_open decide:D1)|$(fr_n '|d=D1|verb=put|')"
-poke "$FR" decisions put D2 'the budget' --holds none --options 2 --grants 1=raise:overrun-code:6; poke "$FR" decisions rule D2 --option 1
+poke "$FR" decisions put D2 'the budget' --holds none "${PUT_PARTS[@]}" --grants 1=raise:overrun-code:6; poke "$FR" decisions rule D2 --option 1
 expect_eq "FREE-3 a ruling whose option grants a raise raises nothing (exit 0) and prints the raise command, which asks" \
   "0|0|1" "$RC|$(fr_n '|ev=raise|')|$(printf '%s' "$OUT" | /usr/bin/grep -c 'session-poker.sh approve raise overrun-code --to 6 --adds 0')"
 poke "$FR" order 'hold the suites'; FR_O="$RC|$(bash "$FR_R" "$FRP" order | /usr/bin/grep -c 'order=given')"; fr_back

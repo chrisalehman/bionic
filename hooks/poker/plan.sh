@@ -1959,7 +1959,8 @@ RR_MATRIX
       "$([ "$RR_TOTAL" -eq 0 ] || printf '%d of %d tasks landed' "$RR_LANDED" "$RR_TOTAL")${RR_DROPPED:+, $RR_DROPPED dropped}"
     for ((i = 0; i < RR_N; i++)); do
       if [ "${RR_PICK[$i]}" = default ]; then lab="recommended, default"; mark=""; else lab="default"; mark=" (recommended)"; fi
-      rr_fact decision "$((i + 1)). ${RR_SUBJ[$i]}" "${RR_KEY[$i]}" "${RR_DLAB[$i]} ($lab): ${RR_DDO[$i]}" \
+      x=""; [ "${RR_KEY[$i]}" != approve:release ] || x="${RR_D:-}"
+      rr_fact decision "$x$((i + 1)). ${RR_SUBJ[$i]}" "${RR_KEY[$i]}" "${RR_DLAB[$i]} ($lab): ${RR_DDO[$i]}" \
         "$([ -z "${RR_OLAB[$i]}" ] || printf '%s%s: %s' "${RR_OLAB[$i]}" "$mark" "${RR_ODO[$i]}")"
     done
     printf '%s\n' "$RR_ASIDE" | while IFS='	' read -r k l; do
@@ -2523,21 +2524,22 @@ RR_AGAINST_EOF
     fi
     RR_BEFORE="$(rr_before)" || poker_fold_unread "$RR_AGAIN"
 
-    RR_TEXT="$(rr_facts | rr_said)"
-    [ "$RR_PREVIEW" = yes ] || rr_record "$RR_TEXT"
     # Each decision's ask is opened with the page's head and decisions, so a page put again opens it anew.
     RR_DRAWN="$( { echo "$RR_HEAD"; for ((num = 0; num < RR_N; num++)); do printf '%s %s %s %s\n' "${RR_KEY[$num]}" "${RR_PICK[$num]}" \
       "$(rr_word "${RR_DLAB[$num]}")" "$(rr_word "${RR_OLAB[$num]}")"; done; } | cksum)"
-    RR_PUT=""
+    RR_PUT=""; RR_D=""
     for ((num = 0; num < RR_N; num++)); do
       [ "$RR_PREVIEW" != yes ] || break
       key="${RR_KEY[$num]}"
       case "$key" in
         approve:*|waive:*|row:*) rr_item_answers "$num"
           OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$RR_ANS" "$key" "${key%%:*}: ${key#*:}" \
-            "poker: ${key#*:} is decision $((num + 1)) on the release approval at $RR_H8" "$RR_DRAWN" >/dev/null 2>&1 && RR_PUT=yes ;;
+            "${key#*:} is decision $((num + 1)) on the release approval at $RR_H8" "$RR_DRAWN" >/dev/null 2>&1 && RR_PUT=yes
+          case "$key:$OWED_PROMPT" in approve:release:D[1-9]*) RR_D="${OWED_PROMPT%% *} · " ;; esac ;;
       esac
     done
+    RR_TEXT="$(rr_facts | rr_said)"
+    [ "$RR_PREVIEW" = yes ] || rr_record "$RR_TEXT"
     printf '%s\n' "$RR_TEXT"
     [ -z "${RR_PUT:-}" ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard >&2
     exit 0

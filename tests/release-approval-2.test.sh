@@ -448,7 +448,7 @@ expect_eq "WS-2 AC-1.3 the page and the tick say so in words, and neither says a
 rm -f "$FC_REC/bf-fail.md"; fc_reset
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its page asks what the gate owes"
-# fails-when: current 8 or the close admits the run with its page unanswered, or refuses after the typed reply; or the page's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
+# fails-when: the release is put with no number, or a new one when its page is drawn again; current 8 or the close admits the run with its page unanswered, or refuses after the typed reply; or the page's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
 fc_task_plan() {  # <rigor> -> PFC: the task-scale run at <rigor>
   local q; FC_RIGOR="$1"
   fc_plan "$(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read "$([ "$q" = evidence ] && echo flag || echo pass)" whole; done)" "" fc_task
@@ -465,6 +465,9 @@ expect_eq "TASK-0 precondition: the page has an integrate row, no documents or t
   "$(gc '| integrate |' "$PFC")|$(gc -E '\| (doc|test) \|' "$PFC")|$(sed -n 's/^rigor: //p' "$PFC")"
 fc_page
 expect_eq "TASK-1 the page is drawn (exit 0) and puts the release approval" "0|yes" "$FC_RC|$(fc_keys | grep -qx approve:release && echo yes)"
+FC_RN="$(fc_on_log owed_list | sed -nE 's/^approve:release.*	(D[0-9]+) · .*/\1/p')"
+expect_eq "TASK-1b AC-15.4 …whose line opens on the number its ask opened with, which the page put again keeps" "yes|1|1" \
+  "${FC_RN:+yes}|$(fc_facts decision | gc -E "^$FC_RN · [0-9]+\. ")|$(fc_page; fc_facts decision | gc -E "^$FC_RN · [0-9]+\. ")"
 expect_eq "TASK-2 its owed rows are the gate's: at single the person's check alone, at double the auditor's row too" "AC-1.1|AC-1.1|AC-1.1 AC-1.2|AC-1.1 AC-1.2" "$(fc_owes)|$FC_TD"
 expect_contains "TASK-2b …and at single the row the evidence review did not confirm reads proved" "acceptance — 1 of 2 criteria proved; 1 awaiting your confirmation" "$(fc_under Tests)"
 fc_c8

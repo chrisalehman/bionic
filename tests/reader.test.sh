@@ -785,7 +785,7 @@ expect_eq "…and the log is the one file of the record" "run.log" "$(ls "$AD")"
 expect_eq "every round reads as one list, on the library's clock, the round opened again numbered 2" \
   "approve:step2 1 closed 2026-11-02T00:05:00Z 2026-11-02T00:06:00Z|approve:step2 2 open 2026-11-02T00:07:00Z -|waive:new 1 closed 2026-11-02T00:01:00Z 2026-11-02T00:04:00Z" \
   "$(ao "$T0" owed_rounds 'approve:step2|waive:.*' | tr '\t' ' ' | LC_ALL=C sort | paste -sd'|' -)"
-expect_eq "the open list: the round open, with its title and prompt" "approve:step2 - t2 poker: r2" "$(ao "$T0" owed_list | tr '\t' ' ' | paste -sd'|' -)"
+expect_eq "the open list: the round open, with its title and prompt" "approve:step2 - t2 D2 · poker: r2" "$(ao "$T0" owed_list | tr '\t' ' ' | paste -sd'|' -)"
 expect_eq "the answer reads on its closed round" "no 2026-11-02T00:02:00Z" "$(ao "$T0" owed_answer_of waive:new | cut -f1-2 | tr '\t' ' ')"
 expect_eq "the reader gives a round whole, folded once: opened, sent, answered and closed in four events, one line" \
   "run/v1|ev=ask|key=waive:new|state=closed|by=waive|at=2026-11-02T00:04:00Z|opened=2026-11-02T00:01:00Z|sent=2026-11-02T00:03:00Z|round=1|answer=no|answered=2026-11-02T00:02:00Z|event=-" \

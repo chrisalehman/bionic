@@ -949,7 +949,7 @@ pr_summary_file() {  # <plan> -> pr-summary.md beside the run's log; rc 1 when t
   l="$(reader_log "$1" 2>/dev/null)" || return 1
   printf '%s/pr-summary.md' "${l%/*}"
 }
-# The title is counted in characters, not bytes: one byte in each that does not continue a UTF-8 character.
+# The title is counted in characters, not bytes.
 PR_TITLE_MAX=72
 pr_title() {  # <plan> -> the summary's first line `# <title>`, as the title; rc 1, printing the fault, when it is missing, empty or long
   local sum t="" n
@@ -958,7 +958,7 @@ pr_title() {  # <plan> -> the summary's first line `# <title>`, as the title; rc
   case "$t" in "# "*) t="${t#"# "}" ;; *) t="" ;; esac
   t="${t#"${t%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"
   [ -n "$t" ] || { printf 'the summary %s opens with no title: write its first line as `# <the title>`, one idea in %s characters at most' "$sum" "$PR_TITLE_MAX"; return 1; }
-  n="$(printf '%s' "$t" | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c | tr -d ' ')"
+  bionic_need width.sh bionic_chars && n="$(bionic_chars "$t")" || { bionic_unloaded lib/width.sh; return 1; }
   [ "$n" -le "$PR_TITLE_MAX" ] \
     || { printf 'the title on the first line of the summary %s is %s characters: shorten it to one idea in %s at most' "$sum" "$n" "$PR_TITLE_MAX"; return 1; }
   printf '%s' "$t"
