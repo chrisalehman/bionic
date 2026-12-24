@@ -1619,15 +1619,10 @@ BRF_EOF
       done <<< "$(proof_unregistered "$PV_PLAN" "$(units_questions "$(printf '%s\t%s\t%s\t%s' "$ST_ID" "$ST_STEP" "$ST_KIND" "$ST_TASK")")")"
     fi
     case "$ST_ROLE" in *:*) : ;; *) ST_ROLE="bionic:$ST_ROLE" ;; esac
-    # A writer needs a place in the batch and, beside another agent, room on the machine; the dispatch wall asks the same.
-    if ! role_is_readonly "$ST_ROLE"; then
-      ST_SID="$(session_id)"; ST_ROSTER="$(roster_path "$PV_REPO" "$ST_SID")"
-      ST_TR="$(session_transcript "$ST_SID")" || ST_TR=""
-      ST_W="$(roster_slot_writers "$ST_ROSTER" "${ST_ROSTER%/*}/sweeper-$ST_SID.state" "$ST_SID" "${ST_ROSTER%/*}/stop-orders-$ST_SID.state" "${ST_TR:+$(live_stops "$ST_TR")}")"
-      if ! fill_start_free "$PV_PLAN" "$ST_ID" "$ST_ROSTER" "$ST_SID" "$ST_W"; then
-        die_run "REFUSED — $(clean_whole "$FILL_SAID"). Row $ST_ID is ready: the tick offers it once it may start. Nothing was done." "$ST_AGAIN"
-        exit 1
-      fi
+    ST_SID="$(session_id)"
+    if ! role_is_readonly "$ST_ROLE" && ! fill_start_free "$PV_PLAN" "$ST_ID" "$(roster_path "$PV_REPO" "$ST_SID")" "$ST_SID" "$(session_transcript "$ST_SID")"; then
+      die_run "REFUSED — $(clean_whole "$FILL_SAID"). Row $ST_ID is ready: the tick offers it once it may start. Nothing was done." "$ST_AGAIN"
+      exit 1
     fi
     [ -n "$ST_NAME" ] || ST_NAME="$(fill_name "$(roster_path "$PV_REPO" "$(session_id)")" "$ST_ID")"
     if ! plan_verb_id_ok "$ST_NAME" || ! fill_row_launched "$ST_ID" "$ST_NAME"; then

@@ -24,7 +24,7 @@
 #       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
-#   gate_room [--plan <plan>] [--owed <n>]   may one more writer start beside <n> writers' promises? THE WRITER'S PROMISE
+#   gate_room [--plan <plan>] [--owed <n>]...   may one more writer start beside <n> writers' promises? THE WRITER'S PROMISE
 #   gate_idle    rc 0: what runs fits the cores the share leaves other programs, never under one, as no reading fits
 #       none; rc 1: not, or unread, GATE_BUSY saying what runs. Asked with no agent open: the queue's own work counts
 #   gate_share   the machine's share, 1 to 100 (else 92)
@@ -1222,11 +1222,9 @@ gate_landed() {
   local f got
   _GD="$(gate_dir)"; f="$_GD/cost/landed"
   _gate_pass "$_GD"/requests/[0-9]*
-  got="$(printf '%s\n' "$_G_ROWS" | GATE_WHO="$2" awk -F'\037' '
-    $3 == "work" && $4 == ENVIRON["GATE_WHO"] && $8 != "" && $10 + 0 > $8 + 0 { split($9, p, ":"); c += p[2] * ($10 - $8); a[++n] = $8 + 0; b[n] = $10 + 0 }
-    END { for (i = 2; i <= n; i++) for (j = i; j > 1 && a[j - 1] > a[j]; j--) { t = a[j]; a[j] = a[j - 1]; a[j - 1] = t; t = b[j]; b[j] = b[j - 1]; b[j - 1] = t }
-      for (i = 1; i <= n; i++) { if (a[i] < e) a[i] = e; if (b[i] > a[i]) { s += b[i] - a[i]; e = b[i] } }
-      if (c > 0) printf "%.2f %d", c / s, s }')"
+  got="$(printf '%s\n' "$_G_ROWS" | GATE_WHO="$2" awk -F'\037' '$3 == "work" && $4 == ENVIRON["GATE_WHO"] && $8 != "" && $10 + 0 > $8 + 0 {
+      split($9, p, ":"); print $8 + 0, $10 + 0, p[2] }' | sort -n \
+    | awk '{ c += $3 * ($2 - $1); if ($1 < e) $1 = e; if ($2 > $1) { s += $2 - $1; e = $2 } } END { if (c > 0) printf "%.2f %d", c / s, s }')"
   [ -n "$got" ] || return 0
   { tail -n 99 "$f" 2>/dev/null; printf '%s %s %s %s\n' "$got" "$(_res_now)" "${2#*:}" "$(_gate_plan_key "$1")"; } 2>/dev/null > "$f.new" \
     && mv "$f.new" "$f"
@@ -1263,8 +1261,8 @@ _gate_room_line() {
     BEGIN {
       most = writer()
       if (!most) { most = int(lim - (known(b1) ? b1 : 0) - f); if (most < 1) most = 1 }
-      if (most > lim) most = lim
-      prom = f + owed * most
+      for (k = split(owed, o, " "); k > 0; k--) n += o[k]
+      owed = n + 0; prom = f + owed * most
       quiet = (unf == 0 && owed == 0)
       room = 1
       if (!known(b1) || !known(b5) || r < 0) { if (!quiet) room = 0 }
@@ -1276,18 +1274,18 @@ _gate_room_line() {
     }'
 }
 
-# gate_room [--plan <plan>] [--owed <n>] — may another writer start now, beside <n> writers' promises (`gate_owed`)? One
+# gate_room [--plan <plan>] [--owed <n>]... — may another writer start now, beside so many writers' promises in all? One
 # line, rc 0 for yes; the newcomer's own promise is in the answer and not in `promised=`.
 gate_room() {
-  local owed=0 reading plan=''
+  local owed='' reading plan=''
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --plan) plan="${2:-}"; shift 2 2>/dev/null || shift ;;
-      --owed) owed="${2:-}"; shift 2 2>/dev/null || shift ;;
-      *) echo "gate: usage: gate_room [--plan <plan>] [--owed <n>]" >&2; return 2 ;;
+      --owed) case "${2:-}" in ''|.*|*.|*.*.*|*[!0-9.]*) echo "gate: --owed takes a number, not '${2:-}'" >&2; return 2 ;; esac
+        owed="$owed $2"; shift 2 2>/dev/null || shift ;;
+      *) echo "gate: usage: gate_room [--plan <plan>] [--owed <n>]..." >&2; return 2 ;;
     esac
   done
-  case "$owed" in ''|.*|*.|*.*.*|*[!0-9.]*) echo "gate: --owed takes a number, not '$owed'" >&2; return 2 ;; esac
   _gate_scanned || return
   reading="$_G_READING"
   _gate_room_line "$reading" "$owed" "$plan"

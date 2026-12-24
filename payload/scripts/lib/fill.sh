@@ -229,29 +229,20 @@ fill_chain_order() {
     }'
 }
 
-# fill_writer_fits <plan> <owed> <writers> [<task>] -> 0 when one more writer may start: the gate has room beside <owed>
-# writers' promises, or no other agent of the run is at work, so a machine busy for its own reasons never stops the run.
-# <writers> open or offered already answers the second without a roster read. FILL_ROOM is the gate's line.
-fill_writer_fits() {
-  FILL_ROOM="$(gate_room --plan "$1" --owed "$2" 2>/dev/null)" && return 0
-  [ "$3" -eq 0 ] && bionic_need follow.sh follow_rows && follow_rows "$1" "${4:-}" && [ -z "$FOLLOW_WORK" ]
-}
-
-# fill_start_free <plan> <task> <roster> <sid> <writers' names> -> 0 when <task>'s writer may start; else 1, with FILL_WHY
-# `batch` or `room` and FILL_SAID in words. The one answer the start and the dispatch wall give; the tick and the turn end
-# offer by the same two questions, `follow_places` and `fill_writer_fits`. Before the build it asks neither.
+# fill_start_free <plan> <task> <roster> <sid> <transcript> -> 0 when <task>'s writer may start; else 1, with FILL_WHY
+# `batch` or `room` and FILL_SAID in words. With no other agent of the run at work there is always room, so a machine busy
+# for its own reasons never stops the run. The one answer of the start and the dispatch wall; `fill_gate_width` offers by it.
 fill_start_free() {
-  local owed n
-  FILL_WHY="" FILL_SAID=""
+  local owed n d="${3%/*}"
   fill_ledger_live "$1" && bionic_need follow.sh follow_places || return 0
   follow_rows "$1" "$2"
   if [ -n "$2" ] && follow_places "$1" && [ "$FOLLOW_FREE" -eq 0 ]; then FILL_WHY=batch FILL_SAID="$(follow_places_said)"; return 1; fi
   [ -n "$FOLLOW_WORK" ] || return 0
-  owed="$(printf '%s\n' "$5" | fill_gate_owed "$3" "$4")"
-  ! fill_writer_fits "$1" "$owed" 1 || return 0
-  n="${FILL_ROOM#* load=}"
-  FILL_WHY=room
-  FILL_SAID="the machine has no room for one more writer: load ${n%% *} of $(line_field "${FILL_ROOM// /|}" cores) cores, $(line_field "${FILL_ROOM// /|}" promised) promised to what is open, and the share is $(gate_share)%; at work: $FOLLOW_WORK"
+  owed="$(roster_slot_writers "$3" "$d/sweeper-$4.state" "$4" "$d/stop-orders-$4.state" \
+    "$(bionic_need agents.sh live_stops && live_stops "$5")" | fill_gate_owed "$3" "$4")"
+  n="$(gate_room --plan "$1" --owed "$owed" 2>/dev/null)" && return 0
+  owed="${n#* load=}" n="${n// /|}" FILL_WHY=room
+  FILL_SAID="no room for one more writer: load ${owed%% *} of $(line_field "$n" cores) cores, $(line_field "$n" promised) promised to what is open, and the share is $(gate_share)%; at work: $FOLLOW_WORK"
   return 1
 }
 
@@ -267,22 +258,21 @@ fill_writers_open() {
   done
 }
 
-# fill_gate_width <open> <owed> <ready writers> [<cap>] -> <open> plus one row per yes of `fill_writer_fits`, the rows
-# already offered counted, stopping at the first no, at <cap> or at the batch's last place. With none ready it is the
-# machine's own room for one. The run is the one whose facts the caller loaded.
+# fill_gate_width <open> <owed> <ready writers> [<cap>] -> <open> plus one row per yes of `gate_room`, the rows already
+# offered counted, stopping at the first no, at <cap> or at the batch's last place; the first ready one is a yes with no
+# agent at work. The run is the one whose facts the caller loaded.
 fill_gate_width() {
-  local open="${1:-0}" owed="${2:-0}" want="${3:-0}" cap="${4:-}" k=0 f none=0
+  local open="${1:-0}" owed="${2:-0}" want="${3:-0}" cap="${4:-}" k=0
   case "$open" in ''|*[!0-9]*) open=0 ;; esac
-  case "$owed" in ''|.*|*[!0-9.]*) owed=0 ;; esac
-  case "$owed" in *.*) f=".${owed#*.}"; owed="${owed%%.*}" ;; *) f="" ;; esac
   case "$want" in ''|*[!0-9]*) want=0 ;; esac
   case "$cap" in *[!0-9]*) cap="" ;; esac
-  [ "$want" -gt 0 ] || want=1 none=1
   if declare -F gate_room >/dev/null 2>&1; then
-    while [ "$k" -lt "$want" ]; do
+    while [ "$k" -lt "$((want ? want : 1))" ]; do
       if [ -n "$cap" ] && [ $((open + k)) -ge "$cap" ]; then break; fi
       [ "$k" -lt "${FOLLOW_FREE:-99999}" ] || break
-      fill_writer_fits "$_FILL_ORDER_PLAN" "$((owed + k))$f" "$((open + k + none))" || break
+      gate_room --plan "$_FILL_ORDER_PLAN" --owed "$owed" --owed "$k" >/dev/null 2>&1 \
+        || { [ "$want" -gt 0 ] && [ $((open + k)) -eq 0 ] && bionic_need follow.sh follow_rows \
+             && follow_rows "$_FILL_ORDER_PLAN" && [ -z "$FOLLOW_WORK" ]; } || break
       k=$((k + 1))
     done
   fi
@@ -312,10 +302,9 @@ fill_cap() {
 # fill_gate_owed <roster> <sid> -> what the open writers on stdin are still promised (`gate_owed`), a number of writers'
 # promises; a read-only role is no writer, and a landed one is promised nothing.
 fill_gate_owed() {  # <roster> <session id>; stdin: the open names, one per line
-  local nm
-  set -- "${1:-}" "${2:-}" "$(fill_writers_open "${1:-}")"
-  while IFS= read -r nm; do [ -z "$nm" ] || set -- "$@" "$2:$nm"; done <<< "$3"
-  gate_owed "$_FILL_ORDER_PLAN" "${@:4}"
+  local nm who=()
+  while IFS= read -r nm; do who+=("$2:$nm"); done < <(fill_writers_open "$1")
+  gate_owed "$_FILL_ORDER_PLAN" ${who[@]+"${who[@]}"}
 }
 
 # fill_ready_tagged <plan> [all] -> every ready id as `<id><TAB>w`, `r` or `o` (the orchestrator's), for the stop wall; the

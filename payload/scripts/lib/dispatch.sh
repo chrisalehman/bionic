@@ -132,10 +132,8 @@ Fix: let the open agents finish and end; the tick starts the run, and offers tas
        bash $(refuse_shell_word "${2-}/session-poker.sh") override regression <merges|no>" ;;
     start-room|start-batch)  # <why no writer starts, in words>
       DISPATCH_HOLDERS="    ${1-}"
-      _dispatch_words "${1%%: *}" "wait; the tick offers the row" \
+      _dispatch_words "${1%%: *}" "the tick offers it again" \
 "$DISPATCH_HOLDERS
-
-A writer's tests load the machine long after its start, and its version joins the batch one whole run proves.
 
 Fix: let the tasks at work land; the tick offers this row again once it may start. A read-only role is not held." ;;
     facts-unread)  # <subagent type> <plan>

@@ -376,7 +376,7 @@ TICK_WAIT
   case "${SCHED_IDLE_AT:-}" in ''|*[!0-9]*) return 0 ;; esac
   [ -n "$split" ] || return 0
   IFS=$'\t' read -r sp_id sp_sz sp_nf sp_k <<< "$split"
-  gate_room --plan "$SCHED_PLAN" --owed "$SCHED_IDLE_OWED" >/dev/null 2>&1 || return 0
+  gate_room --plan "$SCHED_PLAN" --owed "$SCHED_OWED" --owed "$SCHED_GAP" >/dev/null 2>&1 || return 0
   say "SPLIT $(clean "$sp_id") — ${sp_sz} min, ${sp_nf} files, ${sp_k} rows wait on it; width idles at ${SCHED_IDLE_AT}"
 }
 
@@ -1899,7 +1899,7 @@ EOF
     tick_plan_report
 
     # The untrimmed ready set: "nothing ready" is said only when it is empty.
-    SCHED_READY_ALL=""; SCHED_IDLE_AT=""; SCHED_IDLE_OWED=""; SCHED_IDLE_SLOTS=""
+    SCHED_READY_ALL=""; SCHED_IDLE_AT=""; SCHED_IDLE_SLOTS=""
     if [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
       SCHED_READY_ALL="$(tick_words fill_ready_ids "$SCHED_PLAN")"
     fi
@@ -1946,7 +1946,7 @@ EOF
       # Width may idle: room, every ready writer offered, the cap not reached; SPLIT is then asked.
       if [ "${SCHED_GATE_ROOM:-}" = yes ] && [ "$SCHED_GAP" -ge "$SCHED_READY_W" ] \
          && { [ -z "$SCHED_CAP" ] || [ "$SCHED_WIDTH" -lt "$SCHED_CAP" ]; }; then
-        case "$SCHED_OWED" in ''|*[!0-9.]*) ;; *) SCHED_IDLE_AT="$SCHED_WIDTH"; SCHED_IDLE_OWED="$(( ${SCHED_OWED%%.*} + SCHED_GAP ))${SCHED_OWED#"${SCHED_OWED%%.*}"}" ;; esac
+        SCHED_IDLE_AT="$SCHED_WIDTH"
         [ -z "$SCHED_CAP" ] || SCHED_IDLE_SLOTS=$(( SCHED_CAP - SCHED_WIDTH ))
       fi
       # Read-only rows take no writer slot, so a closed gap still offers them.

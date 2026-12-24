@@ -455,8 +455,8 @@ dp_live_writer() {  # sets DP_BOUND_TREE (the row's tree, or empty), DP_LIVE_WRI
     fi
   fi
   bionic_need fill.sh fill_roster_holds || return 0
-  # Every holder is asked: this name in this session is skipped, and another may stand behind it. The rosters are kept for
-  # the start's question, since nothing here writes one before it.
+  # Every holder is asked: this name in this session is skipped, and another may stand behind it. Kept: the start asks
+  # over the same rosters below.
   fill_plan_holds "$PLAN" keep
   hold="$(fill_plan_holds "$PLAN" | while IFS=$'\t' read -r h_sid h_name h_row _; do
             [ -n "$h_sid" ] || continue
@@ -616,27 +616,13 @@ if ! is_agent_context && git_tree_lease "$BIONIC_CWD" "$BIONIC_ROOT"; then
   dispatch_finding worktree "$BIONIC_CWD" "$BIONIC_LEASE_TOP" "$BIONIC_LEASE_MAIN"
 fi
 
-DP_HELD=""
-# A whole run due or running has the machine to itself, so it refuses every role, and an agent's own dispatch too.
+# A whole run due or running has the machine to itself, so it refuses every role, and an agent's own dispatch too. Else a
+# writer needs what `start` asks for: a place in the batch and, beside another agent, room on the machine.
 if [ -n "$PLAN" ] && bionic_need follow.sh follow_hold && follow_hold "$PLAN"; then
   dispatch_finding whole-run "$(follow_hold_said "$PLAN")" "$HOOK_DIR"
-  DP_HELD=1
-fi
-
-# dp_slot_writers -> BUDGET_OPEN_NAMES, the writers that hold a slot, read once for the start and the cap. The owner is given
-# no panel: a writer holds its slot until it is ordered, stopped or acked, idle or not.
-DP_ORDERS_FILE="$STATE_DIR/stop-orders-${BIONIC_SID}.state"; BUDGET_OPEN_NAMES=""; DP_STOPS=""; DP_SLOTS_READ=""
-dp_slot_writers() {
-  [ -z "$DP_SLOTS_READ" ] || return 0
-  DP_SLOTS_READ=1 DP_STOPS="$(dp_stops)"
-  BUDGET_OPEN_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
-}
-
-# A writer needs a place in the batch and, beside another agent, room on the machine: asked as `start` asks it.
-if [ -n "$PLAN" ] && [ -z "$DP_HELD" ] && ! is_agent_context && ! role_is_readonly "$DP_SUBAGENT" && bionic_need fill.sh fill_start_free; then
-  fill_plan_holds "$PLAN" keep
-  [ -z "$(fill_plan_holds "$PLAN")" ] || dp_slot_writers
-  fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$BUDGET_OPEN_NAMES" || dispatch_finding "start-$FILL_WHY" "$FILL_SAID"
+elif [ -n "$PLAN" ] && ! is_agent_context && ! role_is_readonly "$DP_SUBAGENT" && bionic_need fill.sh fill_start_free \
+     && ! fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$(bionic_jq .transcript_path)"; then
+  dispatch_finding "start-$FILL_WHY" "$FILL_SAID"
 fi
 
 # A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`); no plan, none.
@@ -652,7 +638,9 @@ DP_BUDGET_SOURCE=person
 [ -n "$DP_BUDGET_WRITERS" ] && [ -z "$(budget_cap "$PLAN")" ] && DP_BUDGET_SOURCE=scale
 
 if [ -n "$DP_BUDGET_WRITERS" ]; then
-  dp_slot_writers
+  # The owner is given no panel: a writer holds its slot until it is ordered, stopped or acked, idle or not.
+  DP_ORDERS_FILE="$STATE_DIR/stop-orders-${BIONIC_SID}.state"; DP_STOPS="$(dp_stops)"
+  BUDGET_OPEN_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
   BUDGET_OPEN=0
   if [ -n "$BUDGET_OPEN_NAMES" ]; then _dp_nl="${BUDGET_OPEN_NAMES//[!$'\n']/}"; BUDGET_OPEN=$(( ${#_dp_nl} + 1 )); fi
   BUDGET_ASK=1
