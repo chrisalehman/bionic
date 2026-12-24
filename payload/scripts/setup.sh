@@ -760,13 +760,13 @@ setup_working_principles() {
 # Step 9: the notification channel, `<claude home>/bionic/notify`: where the topic is read (never copied) and a
 # title prefix. A yes declares it and sends one test message carrying a word; that word, typed back at a later run,
 # confirms it. The word and the topic are never printed: whoever relays this output must not be able to answer.
-_setup_notify_write() {  # <file> [<asked= or confirmed= line>] -> the file with that line as its only one of the two
+_setup_notify_write() {  # <file> <asked= or confirmed= line> -> the file with that line as its only one of the two
   local file="$1"
   SETUP_TMP=""
   { mkdir -p "${file%/*}" && _setup_stage_tmp "${file}.setup" && {
       if [ -f "$file" ]; then awk '!/^(asked|confirmed)=/' "$file"
       else printf 'topic-from=%s\ntitle-prefix=bionic\n' "$BIONIC_NOTIFY_TOPIC_FROM"; fi
-      [ -z "${2:-}" ] || printf '%s\n' "$2"
+      printf '%s\n' "$2"
     } >| "$SETUP_TMP" && _setup_publish_tmp "$SETUP_TMP" "$(bionic_link_target "$file")"; } 2>/dev/null && return 0
   [ -z "$SETUP_TMP" ] || rm -f "$SETUP_TMP" 2>/dev/null
   item "$SETUP_BAD" "notifications" "could not write ${file} — it is as it was"
@@ -793,7 +793,7 @@ _setup_notify_word() {  # <file> -> 0 send a new message · 1 no · 2 nobody ans
 
 setup_notify() {
   _setup_wants notify || return 0
-  local file src var from state word ask="Send one test notification now, carrying a word to type back?"
+  local file src var from state word new="" ask="Send one test notification now, carrying a word to type back?"
   file="$(notify_file 2>/dev/null)" || return 0
   from="$BIONIC_NOTIFY_TOPIC_FROM"; src="${from%%:*}"; var="${from#*:}"
   state="$(bionic_check_notify_state)"
@@ -816,7 +816,7 @@ setup_notify() {
       say "     topic-from=${from}"
       say "     title-prefix=bionic"
       say "   The topic stays in ${src}; it is read when a notification is sent, and never copied."
-      ask="Declare the channel, and send one test notification now, carrying a word to type back?" ;;
+      new="$from"; ask="Declare the channel, and send one test notification now, carrying a word to type back?" ;;
   esac
   if [ "$state" = unconfirmed ] && [ "${SETUP_ALL:-0}" != 1 ] && [ -n "$(_notify_value "$file" asked)" ]; then
     _setup_notify_word "$file"; _setup_consent_rc=$?
@@ -824,12 +824,11 @@ setup_notify() {
   else consent "   $ask"; _setup_consent_rc=$?; fi
   if [ "$_setup_consent_rc" -ne 0 ]; then _setup_say_declined "$_setup_consent_rc" "${file} is as it was and nothing is sent."; action "declare the notification channel in ${file} and send one test notification — $(_setup_answer_yes notify)"; return 0; fi  # consent gate: notify item
 
-  [ "$state" != offered ] || _setup_notify_write "$file" || return 0
   # Six letters from a to p, so no word is a yes or a no; a short read would make one that is easy to guess.
   word="$(od -An -N3 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n' | tr '0-9a-f' 'a-p')"
   [ "${#word}" -eq 6 ] || { item "$SETUP_BAD" "notifications" "no random word could be made — nothing is sent"; return 0; }
   # Kept before the send, so a word that arrives can always be answered.
-  _setup_notify_write "$file" "asked=$(_notify_sum "$(_notify_topic)" "$word")" || return 0
+  _setup_notify_write "$file" "asked=$(_notify_sum "$(_notify_topic "$new")" "$word")" || return 0
   notify_send "setup test" "bionic setup: the run can reach you here once you type this back in the session. The word: ${word}"
   case "${NOTIFY_RC:-1}" in
     0) item "$SETUP_OK" "notifications" "one test notification sent — unconfirmed until its word is typed back"

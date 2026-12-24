@@ -1169,6 +1169,9 @@ cf_setup "$W2"; expect_eq "CF6a …and the old address's word does not confirm t
 NT_CURL_RC=7 cf_setup y; expect_eq "CF7 a test message that does not go: unconfirmed, and said" "yes|unconfirmed" "$(cf_has "$CF_OUT" 'did not go')|$(cf_lib notify_state)"
 expect_eq "CF7a with no sum to take, an empty one matches nothing" "unconfirmed" \
   "$(CLAUDE_CONFIG_DIR="$CF" bash -c '. "$1/notify.sh"; cksum() { :; }; notify_state' _ "$NT_LIB" 2>/dev/null)"
+printf 'BIONIC_NTFY_TOPIC=cf-old\n\texport  BIONIC_NTFY_TOPIC="cf-new"\r' > "$CF/cron.env"
+cf_setup y; expect_eq "CF7b an address quoted, exported, set twice and ending the file with no newline: the last is sent to, its marks off" "url=https://ntfy.sh/cf-new" \
+  "$(nt_last | /usr/bin/grep -o 'url=[^|]*')"
 cf_topic 'cf topic'
 expect_eq "CF8 an address no send can use: failing, its reason in the sentence, its text not" "failing|yes|no" \
   "$(cf_lib notify_state)|$(cf_has "$(cf_lib owed_unheard)" 'is not an ntfy topic')|$(cf_has "$(cf_lib owed_unheard)" 'cf topic')"

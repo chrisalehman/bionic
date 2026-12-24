@@ -32,29 +32,37 @@ NOTIFY_RC=1
 # notify_file -> the channel file's path.
 notify_file() { printf '%s/bionic/notify\n' "$(claude_home)"; }
 
-# notify_state -> whether the person can be reached: off (BIONIC_NOTIFY=off, which moves no path), absent (no channel
-# file to read), failing (its topic cannot be had, so no send can go), unconfirmed, or confirmed.
-notify_state() {
-  local f topic kept s=unconfirmed
-  f="$(notify_file)"
-  if [ "${BIONIC_NOTIFY:-}" = off ]; then s=off
-  elif [ ! -f "$f" ] || [ ! -r "$f" ]; then s=absent
-  elif ! topic="$(_notify_topic)"; then s=failing
-  elif kept="$(_notify_value "$f" confirmed)" && [ -n "$kept" ] && [ "$kept" = "$(_notify_sum "$topic")" ]; then s=confirmed; fi
-  printf '%s' "$s"
+# notify_declared -> rc 0 when a send may be tried, whether or not the person is known to read it: the channel file is
+# there to read. BIONIC_NOTIFY=off answers no and moves no path.
+notify_declared() {
+  [ "${BIONIC_NOTIFY:-}" = off ] && return 1
+  local f; f="$(notify_file)"
+  [ -f "$f" ] && [ -r "$f" ]
 }
 
-# notify_declared -> rc 0 when a send may be tried, whether or not the person is known to read it.
-notify_declared() { case "$(notify_state)" in off|absent) return 1 ;; esac; }
+# notify_state -> whether the person can be reached: off, absent (no channel file), failing (its topic cannot be had, so
+# no send can go), unconfirmed, or confirmed. Each tick asks it, so only a kept word's sum starts a program.
+notify_state() {
+  local topic kept s=unconfirmed
+  if [ "${BIONIC_NOTIFY:-}" = off ]; then s=off
+  elif ! notify_declared; then s=absent
+  elif ! topic="$(_notify_topic)"; then s=failing
+  elif kept="$(_notify_value "$(notify_file)" confirmed)" && [ -n "$kept" ] && [ "$kept" = "$(_notify_sum "$topic")" ]; then s=confirmed; fi
+  printf '%s' "$s"
+}
 
 # notify_why [<file>:<VAR>] -> why the topic cannot be had, and never the topic.
 notify_why() { local w; w="$(_notify_topic "$@")" || printf '%s' "$w"; }
 
-_notify_sum() { printf '%s' "$*" | cksum | tr ' ' '-'; }  # <topic> [<word>]
+_notify_sum() { local s; s="$(printf '%s' "$*" | cksum)"; printf '%s' "${s// /-}"; }  # <topic> [<word>]
 
-_notify_value() {  # <file> <key> -> the first `<key>=` line's value
-  awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$1" 2>/dev/null \
-    | tr -d '\r'
+_notify_value() {  # <file> <name> -> what its last `<name>=` line sets, an `export ` before it allowed
+  local l v="" cr=$'\r'
+  while IFS=$' \t' read -r l || [ -n "$l" ]; do
+    case "$l" in export[[:blank:]]*) l="${l#export}"; l="${l#"${l%%[![:blank:]]*}"}" ;; esac
+    case "$l" in "$2="*) v="${l#*=}" ;; esac
+  done 2>/dev/null < "$1"
+  printf '%s' "${v//$cr/}"
 }
 
 # _notify_topic [<file>:<VAR>] -> the topic on stdout, read through that name, else the channel file's `topic-from=`;
@@ -71,10 +79,7 @@ _notify_topic() {
   case "$var" in *[!A-Za-z0-9_]*) printf 'topic-from names no variable'; return 1 ;; esac
   path="$(claude_home)/$src"
   [ -r "$path" ] || { printf '%s is not readable' "$src"; return 1; }
-  val="$(awk -v v="$var" '{
-      l = $0; sub(/^[ \t]+/, "", l); sub(/^export[ \t]+/, "", l)
-      if (index(l, v "=") == 1) { val = substr(l, length(v) + 2) }
-    } END { print val }' "$path" 2>/dev/null | tr -d '\r')"
+  val="$(_notify_value "$path" "$var")"
   val="${val%\"}"; val="${val#\"}"; val="${val%\'}"; val="${val#\'}"
   case "$val" in
     '') printf '%s carries no %s' "$src" "$var"; return 1 ;;
@@ -109,8 +114,8 @@ notify_send() {
     _notify_fail "$topic"
     return 0
   fi
-  prefix="$(_notify_value "$(notify_file)" title-prefix | tr '\r\n' '  ')"
-  # The value's own line ending became a trailing space above; one space joins the prefix to the title.
+  prefix="$(_notify_value "$(notify_file)" title-prefix)"
+  # One space joins the prefix to the title.
   prefix="${prefix%"${prefix##*[![:space:]]}"}"
   t="${prefix:+$prefix }${title}"
   case "${NOTIFY_PRIORITY:-}" in high|urgent) pri="$NOTIFY_PRIORITY" ;; esac
