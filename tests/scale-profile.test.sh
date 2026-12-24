@@ -8,7 +8,7 @@
 #           no page of the method, names a merge as a route
 #   §ONE-TEST  the skill's page states the one test, and three pages cite it
 #   §WHOSE-CALL  the decision page states whose call an act is, once; the pages that stated it point there
-#   §ONE-QUESTION  the question is opinion.sh's constant: both pages pinned to it, the renderer able to fill it
+#   §ONE-QUESTION  the question is opinion.sh's constant: each template takes its token, each page states it
 #
 # fails-when: two readers dealt unflagged, a branch refused, a fourth writer admitted with no
 # person's cap, a cell of the doctrine table differing from the library, or a merge named as a
@@ -345,30 +345,17 @@ expect_eq "W.8 precondition: a rule sentence planted in a step's template render
   "$SP_PLRC|$(/usr/bin/grep -cxF "$SP_PLANTED" "$SP_PL/skills/canonical-sdlc/steps/5.md")"
 expect_eq "W.8b …and the search names the planted page" "skills/canonical-sdlc/steps/5.md $SP_DECIDE" "$(sp_rule_said "$SP_PL")"
 
-section "§ONE-QUESTION — the question is opinion.sh's constant: both pages state it word for word, and the renderer can fill it"
+section "§ONE-QUESTION — the question is opinion.sh's constant: each template takes its token, and each page states it word for word"
 
-# The landing judges the generated pages with the last release's renderer, which leaves an unknown token raw, so the
-# two templates hold the sentence itself and this pin holds each page's sentence to the constant. Once the landing's
-# renderer knows @@FIRST_PRINCIPLES@@, the templates take the token and the pin goes.
-sp_fp_said() {  # <root> -> one "<page> <sentence>" line per page that states the question
-  awk 'index($0, "**The clean design first.**") == 1 { s = $0; sub(/^.*mid-run alike: /, "", s); sub(/ Default to,.*$/, "", s)
-         print "skills/canonical-sdlc/SKILL.md " s }' "$1/$SP_SKILL_REL"
-  awk 'index($0, "- **first-principles** — ") == 1 { s = $0; sub(/^- \*\*first-principles\*\* — /, "", s)
-         print "payload/context/checks-structure.md " s }' "$1/payload/context/checks-structure.md"
-}
-sp_fp_off() {  # <root> <question> -> the pages whose sentence is not the question, space-joined
-  local pg said
-  said="$(sp_fp_said "$1")"
-  for pg in "$SP_SKILL_REL" payload/context/checks-structure.md; do
-    printf '%s\n' "$said" | /usr/bin/grep -xF "$pg $2" >/dev/null || printf '%s ' "$pg"
-  done
+SP_ASKS="$SP_SKILL_REL payload/context/checks-structure.md payload/context/checks-build.md"
+sp_fp_off() {  # <root> <question> -> the pages that do not state the question on one line of their own, space-joined
+  local pg
+  for pg in $SP_ASKS; do [ "$(/usr/bin/grep -cF "$2" "$1/$pg")" = 1 ] || printf '%s ' "$pg"; done
 }
 SP_TMPLS="agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl agents-src/blocks/checks-structure.md"
-expect_eq "Q.0 precondition: each page's sentence reads, one line a page" "2" \
-  "$(sp_fp_said "$SP_REPO" | awk 'NF > 3' | /usr/bin/grep -c .)"
-expect_eq "Q.1 each page states opinion.sh's question word for word" "" "$(sp_fp_off "$SP_REPO" "$SP_FP")"
-expect_eq "Q.2 each template keeps the sentence and no token: the landing renders with the last release's renderer, which leaves the token raw" \
-  "0:1 0:1 " "$(for t in $SP_TMPLS; do printf '%s:%s ' "$(/usr/bin/grep -cF '@@FIRST_PRINCIPLES@@' "$SP_REPO/$t")" "$(/usr/bin/grep -cF "$SP_FP" "$SP_REPO/$t")"; done)"
+expect_eq "Q.1 each page states opinion.sh's question word for word, once" "" "$(sp_fp_off "$SP_REPO" "$SP_FP")"
+expect_eq "Q.2 each template takes the token once and holds no copy of the sentence" \
+  "1:0 1:0 " "$(for t in $SP_TMPLS; do printf '%s:%s ' "$(/usr/bin/grep -cF '@@FIRST_PRINCIPLES@@' "$SP_REPO/$t")" "$(/usr/bin/grep -cF "$SP_FP" "$SP_REPO/$t")"; done)"
 
 SP_Q="$(sp_copy question)"
 SP_NEW='Does the change remove its cause at the layer it lives in? A planted question for this suite.'
@@ -378,23 +365,19 @@ sp_plant() {  # <copy> <question|empty> -> opinion.sh's constant set to the ques
 }
 sp_plant "$SP_Q" "$SP_NEW"
 expect_eq "Q.3 precondition: the copy's opinion.sh holds the planted question" "$SP_NEW" "$(sp_fp "$SP_Q")"
-expect_eq "Q.4 with the constant alone changed, the pin names both pages" "$SP_SKILL_REL payload/context/checks-structure.md " \
-  "$(sp_fp_off "$SP_Q" "$SP_NEW")"
+sp_q_render() { (cd "$SP_Q" && bash agents-src/render.sh "$@" >/dev/null 2>"$SANDBOX/q.err"; echo $?); }
+expect_eq "Q.4 with the constant alone changed, no page states it and the render's check is red" "$SP_ASKS |1" \
+  "$(sp_fp_off "$SP_Q" "$SP_NEW")|$(sp_q_render --check)"
 sp_q_words() {  # <text> -> new:old, each 1 when the text holds that question
   printf '%s:%s' "$(printf '%s' "$1" | /usr/bin/grep -qF "$SP_NEW" && echo 1 || echo 0)" \
     "$(printf '%s' "$1" | /usr/bin/grep -qF "$SP_FP" && echo 1 || echo 0)"
 }
 expect_eq "Q.5 the opinion's prompt reads the constant: the planted question and not the old" "1:0" \
   "$(sp_q_words "$(bash -c '. "$1/payload/scripts/lib/opinion.sh" && opinion_prompt "a cause" "a decision" "a place"' _ "$SP_Q" 2>/dev/null)")"
-printf '<!-- GENERATED-HEADER -->\n\nq: @@FIRST_PRINCIPLES@@\n' > "$SP_Q/agents-src/templates/context/zz-question.md.tmpl"
-SP_QRC="$(cd "$SP_Q" && bash agents-src/render.sh >/dev/null 2>&1; echo $?)"
-expect_eq "Q.6 a fixture template's token renders as the constant: render exit 0, the line filled, no token left" \
-  "0|1|0" "$SP_QRC|$(/usr/bin/grep -cxF "q: $SP_NEW" "$SP_Q/payload/context/zz-question.md")|$(/usr/bin/grep -c '@@' "$SP_Q/payload/context/zz-question.md")"
-sp_plant "$SP_Q" "A second planted question."
-expect_eq "Q.7 …and with the constant changed again and no render, the render's check is red" "1" \
-  "$(cd "$SP_Q" && bash agents-src/render.sh --check >/dev/null 2>&1; echo $?)"
+expect_eq "Q.6 …and rendered, every page states it: render exit 0, no page left out, no token on a page" "0||0" \
+  "$(sp_q_render)|$(sp_fp_off "$SP_Q" "$SP_NEW")|$(cd "$SP_Q" && cat $SP_ASKS | /usr/bin/grep -c '@@FIRST')"
 sp_plant "$SP_Q" ""
 expect_eq "Q.8 …and with the constant gone, the render refuses, naming it" "1|1" \
-  "$(cd "$SP_Q" && bash agents-src/render.sh >/dev/null 2>"$SANDBOX/q8.err"; echo $?)|$(/usr/bin/grep -c 'declares no FIRST_PRINCIPLES' "$SANDBOX/q8.err")"
+  "$(sp_q_render)|$(sort -u "$SANDBOX/q.err" | /usr/bin/grep -c 'declares no FIRST_PRINCIPLES')"
 
 finish

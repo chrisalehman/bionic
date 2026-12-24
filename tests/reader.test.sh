@@ -1245,7 +1245,7 @@ SU="$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; . "$1/reader.sh"; eval "$(sed -n
 UD="$(sed -n 's/.*|key=deploy-web|by=standing.1|.*|at=\(.\{10\}\).*/\1/p' "$ADL")"
 expect_regex "U1 the answered ask leaves one use line naming the approval, its words and a date" '^1[|]20[0-9-]{8}$' \
   "$(/usr/bin/grep -c '|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=' "$ADL")|$UD"
-expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-web — deploys are yours|  standing.1 covered deploy-web · $UD" \
+expect_eq "U2 the list is the approval with its giver and local time, then its use with its date" "standing: standing.1 approval:deploy-web — deploys are yours · $GIT_AUTHOR_NAME $(bash -c '. "$1"; time_local 1793578140 "%Y-%m-%d %-I:%M %p %Z"' _ "${READER%/reader.sh}/lib/time.sh")|  standing.1 covered deploy-web · $UD" \
   "$(printf '%s\n' "$SU" | paste -sd'|' -)"
 
 section "GOALS"

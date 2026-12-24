@@ -584,9 +584,9 @@ if [ -n "$IS_START" ]; then
     case "$_si_plan" in 'bound-open '*) _si_plan="${_si_plan#bound-open }" ;; *) return 0 ;; esac
     bionic_need reader.sh reader_instruct_lines && _si_l=$(reader_instruct_lines "$_si_plan" 2>/dev/null) || return 0
     [ -n "$_si_l" ] || return 0
-    START_IN="Standing instructions the person gave in this run, in their words; each binds you until they lift it:
+    START_IN="Standing instructions of this run; each binds you until it is lifted:
 $_si_l"
-    START_IN_Q="Standing instructions the person gave in this run bind you, and they are over this push's size: read them before anything else with bash ${BIONIC_LIB%/lib}/reader.sh $_si_plan instructions"
+    START_IN_Q="Standing instructions of this run bind you, and they are over this push's size: read them before anything else with bash ${BIONIC_LIB%/lib}/reader.sh $_si_plan instructions"
   }
   deliver_terms() {
     local _dt_f="$START_CONTEXT_DIR/survival.md" _dt_line _dt_t
