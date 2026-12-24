@@ -38,7 +38,6 @@ follow_run_words() (
 # declared `run.sh` of another folder is a file.
 _FOLLOW_WHOLE="runner=tests/run.sh files=test-files project=regression-command"
 _follow_name() { local p IFS=' '; for p in $_FOLLOW_WHOLE; do [ "${p%%=*}" != "$1" ] || echo "${p#*=}"; done; }   # <kind>
-# The whole command as one unit: its kind's name.
 _follow_unit() { _follow_command "$1" "$2" && _follow_name "$FOLLOW_OWN"; }
 follow_whole() { local p IFS=' '; for p in $_FOLLOW_WHOLE; do case "$1" in "${p#*=}"|"${p##*[=/]}") return 0 ;; esac; done; return 1; }
 _FOLLOW_WHOLE_AWK='function follow_whole(t,   i, n, w) { n = split("'"$_FOLLOW_WHOLE"'", w, " ")
@@ -252,10 +251,9 @@ follow_places_said() {
   printf "the batch's %s places are taken: %s %s unproven and these tasks are open: %s; one more task starts once a whole run has its result\n" \
     "$FOLLOW_BATCH" "$FOLLOW_STOOD" "$v" "${FOLLOW_TAKEN:-none}"
 }
-# follow_hold_said <plan> -> the hold follow_hold read, in words.
 follow_hold_said() {
   local s=s v=stand
-  if [ "$FOLLOW_HOLD" = running ]; then printf 'a whole run has the machine: %s\n' "$(_follow_running "$1")"; return 0; fi
+  if [ "$FOLLOW_HOLD" = running ]; then _follow_running "$1" held; echo; return 0; fi
   [ "$FOLLOW_STOOD" != 1 ] || { s=""; v=stands; }
   if [ "$FOLLOW_KIND" = timed ]; then printf 'a timed run is due: the proven version has none; '
   else printf 'a whole run is due: %s merge%s %s unproven; ' "$FOLLOW_STOOD" "$s" "$v"; fi
@@ -598,12 +596,27 @@ follow_proven() {
   done <<< "$(_proof_whole_runs "$1" 2>/dev/null)"
 }
 
-# _follow_running <plan> -> the version the live follower runs at, and for how long.
+# _follow_queued <lock> -> 0 until the run is let in. Only a whole run asks the queue, having named its version; a
+# request older than the lock is another's.
+_follow_queued() {
+  local h="" k="" me="" f
+  { read -r h < "$1/head"; } 2>/dev/null
+  [ -n "$h" ] || return 0
+  { read -r k < "$1/kind"; } 2>/dev/null
+  [ "$k" = whole ] || return 1
+  { read -r me < "$1/holder"; } 2>/dev/null
+  bionic_need gate.sh gate_dir || return 0
+  for f in "$(gate_dir)"/requests/[0-9]*; do
+    [ "$f" -ot "$1/holder" ] || ! _gate_read "$f" || [ "$_R_holder" != "$me" ] || [ -z "$_R_admitted" ] || return 1
+  done
+}
 _follow_running() {
-  local lk h="" t
+  local lk h="" t s=runs m='has the machine'
   lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")"
+  ! _follow_queued "$lk" || { s='is queued'; m='waits in the queue'; }
+  [ -z "${2:-}" ] || printf 'a whole run %s: ' "$m"
   { read -r h < "$lk/head"; } 2>/dev/null
-  printf 'the follower runs at %.8s' "${h:--}"
+  printf 'the follower %s at %.8s' "$s" "${h:--}"
   if [ -n "$h" ] && bionic_need time.sh file_mtime && bionic_need observe.sh fmt_age && t="$(file_mtime "$lk/head")"; then
     printf ' (for %s)' "$(fmt_age "$(( $(time_now) - t ))")"
   fi
