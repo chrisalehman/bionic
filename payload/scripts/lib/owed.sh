@@ -149,8 +149,7 @@ owed_reply_line() {
   OWED_A="${1:-}" awk "$_OWED_REPLY_AWK"'BEGIN { s = reply_line(ENVIRON["OWED_A"]); if (s == "") exit 1; print s }'
 }
 
-# owed_numbers [<plan> <root>] -> `<n> TAB <key>` per number the store's log or the run's design holds: a decision's, the
-# one an ask's prompt opens with (`D<n> · `), and the design's, its key `design`. rc 1 when the log cannot be read.
+# owed_numbers [<plan> <root>] -> `<n> TAB <key>` per number a decision, an ask's prompt or the design (key `design`) holds; 1 unread.
 owed_numbers() {
   local doc=""
   _owed_store_for "${1:-}" "${2:-}" && [ ! -L "$_OWED_F" ] && bionic_need reader.sh reader_kinds || return 1
@@ -161,7 +160,7 @@ owed_numbers() {
   [ -z "$_OWED_P" ] || ! bionic_need plan.sh plan_step_document || doc="$(plan_step_document "$_OWED_P" 2)"
   [ -z "$doc" ] || awk '{ while (match($0, /(\(|\*\*)D[0-9]+(;| )/)) { s = substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH); gsub(/[^0-9]/, "", s); print s "\tdesign" } }' "$doc"
 }
-# decision_next [<plan> <root>] -> D<n>, one past the highest of them, so the numbers stand in the order asked.
+# decision_next [<plan> <root>] -> D<n>, one past the highest, so the numbers run in order.
 decision_next() {
   local l
   l="$(owed_numbers "$@")" || return 1
@@ -172,8 +171,7 @@ decision_next() {
 # OWED_PROMPT the open round's.
 # An open key is left, so a card drawn twice is one ask; at another `plan_sum=` it closes as the new round opens. An
 # answer another open ask holds is stated `D3: 1`, else by the whole key.
-# The approval of a step, of a change to the plan and of the release opens on a number, `decision_next`'s, which it keeps
-# while it is open.
+# An approval of a step, the plan's change or the release opens on `decision_next`'s number, kept while it is open.
 # --proposes: the prompt offers yes for the first answer; never for the release, a standing approval or a waiver.
 owed_open() {
   local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=- num=""

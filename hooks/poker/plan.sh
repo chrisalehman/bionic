@@ -2518,8 +2518,8 @@ RR_AGAINST_EOF
     fi
     RR_BEFORE="$(rr_before)" || poker_fold_unread "$RR_AGAIN"
 
-    # Each decision's ask is opened with the page's head and decisions, so a page put again opens it anew, and before the
-    # page is drawn, so the page prints the number the release's ask opens on.
+    # Each decision's ask is opened with the page's head and decisions, so a page put again opens it anew, and
+    # before the print, which holds the release's number.
     RR_DRAWN="$( { echo "$RR_HEAD"; for ((num = 0; num < RR_N; num++)); do printf '%s %s %s %s\n' "${RR_KEY[$num]}" "${RR_PICK[$num]}" \
       "$(rr_word "${RR_DLAB[$num]}")" "$(rr_word "${RR_OLAB[$num]}")"; done; } | cksum)"
     RR_PUT=""; RR_D=""

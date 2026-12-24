@@ -25,7 +25,7 @@ bionic_cols() {  # <string> -> its width in terminal columns
   printf '%s' "$BIONIC_COLS"
 }
 
-# bionic_chars <string> -> its characters, one byte in each that does not continue a UTF-8 one, in any locale.
+# bionic_chars <string> -> its UTF-8 characters, in any locale.
 bionic_chars() {
   local LC_ALL=C s
   s="${1//[$'\200'-$'\277']/}"

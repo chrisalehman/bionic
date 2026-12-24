@@ -949,7 +949,7 @@ pr_summary_file() {  # <plan> -> pr-summary.md beside the run's log; rc 1 when t
   l="$(reader_log "$1" 2>/dev/null)" || return 1
   printf '%s/pr-summary.md' "${l%/*}"
 }
-# The title is counted in characters, not bytes (lib/width.sh `bionic_chars`).
+# The title is counted in characters, not bytes.
 PR_TITLE_MAX=72
 pr_title() {  # <plan> -> the summary's first line `# <title>`, as the title; rc 1, printing the fault, when it is missing, empty or long
   local sum t="" n
