@@ -421,7 +421,7 @@ owed_waiting() (
 owed_standing() {
   bionic_need reader.sh reader_kept_read || return 2
   reader_kept_read "$1" state '$1 == "rule" && line_kv("scope") != "" { u = line_kv("used"); gsub(",", " ", u)
-      print line_kv("key") "\t" line_kv("scope") "\t" line_kv("at") "\t" line_kv("said") "\t" u "\t" line_kv("covers") }'
+      print line_kv("key") "\t" line_kv("scope") "\t" line_kv("at") "\t" line_kv("said") "\t" u "\t" line_kv("covers") "\t" line_kv("by") }'
 }
 
 # _owed_covered <key> -> 0 when an early yes lists <key> with each row now waiting on it, at its sum.
@@ -429,7 +429,7 @@ _owed_covered() {
   local n g a w u c st k="${1#approve:}" now="" e
   case "$1" in approve:standing.*|approve:*[!A-Za-z0-9._-]*) return 1 ;; approve:?*) ;; *) return 1 ;; esac
   [ -f "$_OWED_P" ] && ! owed_never_covered "$1" >/dev/null && bionic_need log.sh log_append || return 1
-  while IFS=$'\037' read -r n g a w u c; do
+  while IFS=$'\037' read -r n g a w u c _; do
     case ",$c" in *",$k:"*) ;; *) continue ;; esac
     [ -n "$now" ] || now="$(owed_waiting "$_OWED_P" | awk -F'\t' -v k="$k" '$1 == k { print $1 ":" $2 ":" $3 }')" || return 1
     [ -n "$now" ] || return 1
@@ -567,8 +567,8 @@ _owed_settled() {
 
 # owed_findings_settled <plan> [<root>] -> `<record>#<n> TAB <its fix row|-> TAB <event>` per event settling a finding's
 # question; 2 unread. `task-add <row>`: a fix task not dropped; `moved to <fix|defer|fixed>`, one to fix still wanting its
-# task; `waived <criteria>`: all it refutes; `review waived, <question>`: its record's question, the waiver logged after
-# the record with no failing reading of that question since. A move to fix outlives either waiver.
+# task; `waived <criteria>`: all it refutes; `review waived, <question>`: its record's question (`proof_waived`). A move
+# to fix outlives either waiver. A fix landed green settles nothing while the newest reading holds the finding.
 owed_findings_settled() {
   local k="" c
   bionic_need units.sh units_born_findings && bionic_need proof.sh proof_refutes || return 2
@@ -577,28 +577,23 @@ owed_findings_settled() {
   _proof_derive owed_findings_settled "$k" _owed_findings_settled_made "$@"
 }
 _owed_findings_settled_made() {
-  local born cells="" refs="" stood="" nl=$'\n' q
-  _proof_findings_load "$1" "${2:-}" && born="$(units_born_findings "$1")" && proof_facts_at "$1" && _proof_fold_now || return 2
-  case "$READER_FOLD" in *waiver*) cells="$(_proof_ask "$1" reader_cells "$1")" || [ $? = 1 ] || return 2 ;; esac
-  case "$cells" in *$'\037waiver\037'*) refs="$(proof_refutes "$1")" || return 2 ;; esac
-  # A question's waiver, its fields in name order; a criterion's names none.
-  q="\\|ev=waiver\\|[^$nl]*\\|question="
-  [[ $READER_FOLD =~ $q ]] && { stood="$(proof_findings_standing "$1" "${2:-}")" || return 2; }
-  [ -n "$born$_PROOF_FINDINGS$refs$stood" ] || return 0
-  printf '%s\n\034\n' "$born" "$_PROOF_FINDINGS" "$cells" "$refs" "${stood:+$READER_FOLD}" "$stood" | awk "$(proof_bind_awk)"'
-    $0 == "\034" { part++; next }
-    !part { split($0, b, "\t"); if (b[3] != "" && b[2] != "dropped") print b[3] "\t" b[1] "\ttask-add " b[1]; next }
-    part == 1 { if ((m = proof_move_of($0)) != "") { id = proof_bound($0); to[id] = m; r = proof_move_row($0); print id "\t" (r == "" ? "-" : r) "\tmoved to " m }; next }
-    part == 2 { split($0, c, "\037"); if (c[3] == "waiver") W[c[1]] = 1; next }
-    part == 3 { if (!($1 in all)) ord[++n] = $1; all[$1] = all[$1] (all[$1] == "" ? "" : ", ") $2; if (!($2 in W)) left[$1] = 1; next }
-    part == 4 { q = proof_fkv($0, "question"); e = proof_fkv($0, "evidence")
-      if (q == "") next
-      if (proof_fkv($0, "ev") == "waiver") w[q] = NR
-      else if (proof_fkv($0, "ev") == "proof" && proof_fkv($0, "kind") == "review") {
-        of[e] = q; at[e] = NR; if (proof_fkv($0, "result") == "fail") delete w[q] }
-      next }
-    part == 5 && $0 != "" { r = $1; sub(/#[0-9]+$/, "", r); if (w[of[r]] > at[r] && to[$1] != "fix") print $1 "\t-\treview waived, " of[r] }
-    END { for (i = 1; i <= n; i++) if (!(ord[i] in left) && to[ord[i]] != "fix") print ord[i] "\t-\twaived " all[ord[i]] }'
+  local born crit revs fixed="" stood=""
+  _proof_findings_load "$1" "${2:-}" && born="$(units_born_findings "$1")" && crit="$(proof_findings_waived "$1" "${2:-}")" \
+    && revs="$(proof_waived "$1")" || return 2
+  case "$born$_PROOF_FINDINGS" in *$'\tlanded\t'*|*"|mto=fixed"*) fixed="$(proof_fixed "$1" "${2:-}")" || return 2 ;; esac
+  [ -z "$revs$fixed" ] || stood="$(proof_findings_standing "$1" "${2:-}")" || return 2
+  [ -n "$born$_PROOF_FINDINGS$crit$stood" ] || return 0
+  printf '%s\n\034\n' "$stood" "$fixed" "$born" "$_PROOF_FINDINGS" "$revs" "$crit" | awk "$(proof_bind_awk)"'
+    $0 == "\034" { if (++part == 5) for (i = 1; i <= n; i++) { r = id[i]; sub(/#[0-9]+$/, "", r)
+        if (of[r] != "" && to[id[i]] != "fix") print id[i] "\t-\treview waived, " of[r] }; next }
+    !part { if (NF) { id[++n] = $1; owes[$1] = $4 == "fix" }; next }
+    { split($0, b, "\t") }
+    part == 1 { failed[b[1], b[2]] = owes[b[1]]; next }
+    part == 2 { if (b[3] != "" && b[2] != "dropped" && !failed[b[3], b[1]]) print b[3] "\t" b[1] "\ttask-add " b[1]; next }
+    part == 3 { if ((m = proof_move_of($0)) == "") next
+      f = proof_bound($0); to[f] = m; r = proof_move_row($0); if (!failed[f, r]) print f "\t" (r == "" ? "-" : r) "\tmoved to " m; next }
+    part == 4 { of[b[2]] = b[1]; next }
+    NF { print b[1] "\t-\twaived " b[2] }'
 }
 
 owed_budget_row() {  # <key> [<plan> <root>] -> its open round's row

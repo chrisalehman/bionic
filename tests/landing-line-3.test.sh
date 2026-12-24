@@ -761,7 +761,7 @@ follow_ensure "$PT"; FT_RC=$?
 expect_eq "(FT1) AC-4.2 the version proven green while build rows are open: no timed run starts (rc 1), only the whole run ran there" \
   "1|-|0" "$FT_RC|$(fw_targs "$RT" "$HT")|$(fw_timed "$RT" "$HT" | awk 'END { print NR }')"
 expect_regex "(FT2) AC-4.2 …and the release is refused over it, naming its timed files and when they run" \
-  "^the version ${HT:0:8} is not proven: its timed files have no run at ${HT:0:8}; they run alone once no build task is open and no task is active; .* rc=0 $" \
+  "^the version ${HT:0:8} is not proven: its timed files have no run at ${HT:0:8}; they run alone on a quiet machine once no build task is open, no task is active and no agent is open; .* rc=0 $" \
   "$(fw_unp "$RT" "$HT" | tr '\n' ' ')"
 fw_drop "$RT"; follow_ensure "$PT"; FT_RC=$?; fw_mine "$RT"
 expect_true "(FT3-pre) the build quiet, the timed run's result is written" wait_for 30 fw_tdone "$RT" "$HT"
@@ -1126,8 +1126,8 @@ fw_agent "$RQ" res-q
 expect_eq "(HD8) AC-33.7 due, a researcher with no task open in another session: nothing starts (rc 1)" "1|" "$(fw_go "$RQ")"
 expect_contains "(HD8a) AC-33.8 …and the report says a run is due, the count and who is open" \
   "the follower not started; a whole run is due: 10 merges stand unproven; it starts once these agents have ended: res-q" "$(fw_said "$RQ")"
-fw_tick() { ( SCHED_PLAN="$PQ" REPO_REAL="$RQ" BIONIC_WATCH_OWED="$FW_SIG/owed"; : > "$BIONIC_WATCH_OWED"
-  . "$BIONIC_HOOKS_DIR/poker/tick.sh"; say() { echo "$1"; }; tick_follow; cat "$BIONIC_WATCH_OWED" ) 2>&1 | tr '\t\n' '  '; }
+fw_tick() { ( SCHED_PLAN="$(ll_plan "${1:-$RQ}")" REPO_REAL="${1:-$RQ}" BIONIC_WATCH_OWED="$FW_SIG/owed"; : > "$BIONIC_WATCH_OWED"
+  . "$BIONIC_HOOKS_DIR/poker/tick.sh"; say() { echo "$1"; }; clean() { echo "$1"; }; tick_follow; cat "$BIONIC_WATCH_OWED" ) 2>&1 | tr '\t\n' '  '; }
 expect_regex "(HD8b) tick and watch name it" "^BUSY res-q — .*ended: res-q BUSY res-q holds .*ListAgents " "$(fw_tick)"
 fw_gone "$RQ"; chmod 000 "$RQ/.bionic/tmp/roster-$FW_SID.state"
 expect_eq "(HD9) AC-33.7 a roster nobody can read counts as an agent open: nothing starts (rc 1), and it is named" "1||1" \
@@ -1196,6 +1196,25 @@ expect_eq "(FA3) AC-33.5 the queue's store cannot be written, no build task open
   "0||0|1|1" "$FE_RC|$(fw_runs)|$(fw_n "$RW" follow)|$(/usr/bin/grep -c "^follow: the queue did not admit the whole run at $HW; no result" "$FW_LOG")|$(/usr/bin/grep -c '^follow whole ' "$FW_LOG")"
 fw_go "$RW" >/dev/null; wait_for 30 fw_has "$RW" follow 1; wait_for 10 fw_idle "$RW"
 expect_eq "(FA3b) …and once it can, the next start runs the same version" "$HW|1" "$(fw_runs)|$(fw_n "$RW" follow)"
+
+section "§TIMED-QUIET: a due timed run waits while an agent is open or the machine is loaded, holds new starts, then runs (AC-5.1)"
+# fails-when: the free-machine test is asked for a whole run alone, so a timed file runs beside an agent or a busy machine;
+# or a due timed run holds no start, so agents started one after another keep it waiting for ever.
+fw_sig tq-a; RTQ="$(fw_world)"; fw_mark "$RTQ" >/dev/null; HTQ="$(ll_head "$RTQ")"; fw_go "$RTQ" >/dev/null
+expect_true "(TQ0-pre) the version is proven while the build is open" wait_for 30 fw_has "$RTQ" follow 1; wait_for 10 fw_idle "$RTQ"
+expect_eq "(TQ0) …so no timed run is due and starts are free" "1||0" "$(fw_hold "$RTQ")"
+fw_drop "$RTQ"; fw_agent "$RTQ" res-t
+expect_eq "(TQ1) AC-5.1 the build quiet and a researcher open: a timed run is due and holds new starts, and none runs (rc 1)" "0|due|0|1|-" \
+  "$(fw_hold "$RTQ")|$(fw_go "$RTQ" | cut -d'|' -f1)|$(fw_targs "$RTQ" "$HTQ")"
+expect_regex "(TQ1a) …the tick names who holds it" "^BUSY res-t — .*a timed run is due: .*ended: res-t BUSY res-t holds the due timed run .*ListAgents " "$(fw_tick "$RTQ")"
+fw_gone "$RTQ"
+tq_busy() { export BIONIC_PROBE_BUSY_CORES=2.7; fw_go "$RTQ" | cut -d'|' -f1; fw_tick "$RTQ"; }
+TQ_B="$(tq_busy)"
+expect_regex "(TQ2) AC-5.1 no agent open, the machine over what the share leaves: none runs (rc 1), and the second look says why" \
+  "^1 ?BUSY ${HTQ:0:8} — the timed run waits for a quiet machine: [^ ]" "$(tr '\n' ' ' <<< "$TQ_B")"
+expect_eq "(TQ3) AC-5.1 both clear, it starts (rc 0)" "-|0" "$(fw_targs "$RTQ" "$HTQ")|$(fw_go "$RTQ" | cut -d'|' -f1)"
+expect_true "(TQ3a) …and its result is written" wait_for 30 fw_tdone "$RTQ" "$HTQ"; wait_for 10 fw_idle "$RTQ"
+expect_eq "(TQ4) …once, and starts are free again" "-|--timed|1||0" "$(fw_targs "$RTQ" "$HTQ")|$(fw_hold "$RTQ")"
 
 section "§FOLLOW-FILES: a whole run asks the queue once and holds the machine; a project's declared files run under it side by side up to the queue's width, with a result each; a failed file starts once (AC-33.2, AC-33.3, AC-33.5)"
 # fails-when: the files run one at a time on a queue with room (FF1); a file has no row of its own, or the run is not

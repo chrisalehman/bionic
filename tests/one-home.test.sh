@@ -342,8 +342,8 @@ section "§SORTED: every verb that acts is sorted into ask, lead or free in one 
 # changing the host runs unasked, or one that only reads the host asks (s9, s9b); acts.sh keeps its own list of what
 # leaves the machine, so a class grant.sh adds later runs unasked, or its screen passes over a program grant.sh's
 # screen names (s10, s11); a verb that is the lead's alone, asks close among them, is let to a dispatched agent, a
-# verb anyone may run is refused, or the wall keeps a list of its own beside the table (s12 to s12c); the release
-# prompt names no tag (s4e, s13); close-out run's undo names no way back for a deleted branch, or calls a pushed tag
+# verb anyone may run is refused, or the wall keeps a list of its own beside the table (s12 to s12c); the
+# verbs the person settles in the chat are let to an agent (s12); close-out run's undo names no way back for a deleted branch, or calls a pushed tag
 # one it takes down (s14); a wrapped act asks other than written plainly (s15); unread text naming a listed word
 # passes or asks under another row (s16); a listed word in text that runs nothing asks (s17); a wrapped command's
 # segments lose a body or hold a heredoc's text (s18); an act given to a program no list knows passes, a word known
@@ -361,9 +361,9 @@ oh_unsorted() {  # <file> <script> -> the verbs that file dispatches and the tab
   done <<< "$(oh_verbs "$1")"
   printf '%s' "${out# }"
 }
-oh_ask() {  # <command> -> `<kind of the first act asked about>|<words>` as acts_ask reads it, or `free|`; `|<file> <verb>` after it when a verb has no row
+oh_ask() {  # <command> -> `ask|<words>` as acts_ask reads it, `unread|<what it names>` or `free|`; `|<file> <verb>` after it when a verb has no row
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" || exit 9
-    if acts_ask "$2"; then printf "ask|%s" "$ACTS_SAY"; else printf "free|"; fi; printf "|%s" "$ACTS_UNKNOWN"' _ "$OH_LIB" "$1"
+    if acts_ask "$2"; then printf "ask|%s" "$ACTS_SAY"; elif [ -n "$ACTS_UNREAD" ]; then printf "unread|%s" "$ACTS_UNREAD"; else printf "free|"; fi; printf "|%s" "$ACTS_UNKNOWN"' _ "$OH_LIB" "$1"
 }
 oh_argv() {  # <command> -> the words of each segment the scanner reads, joined by ~, the segments by |
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" || exit 9; git_argv_expand "$2" | tr "\037" "~" | paste -sd"|" -' _ "$OH_LIB" "$1"
@@ -395,23 +395,22 @@ expect_eq "(s4c) a call naming no verb runs unasked and unnamed, whatever redire
 expect_eq "(s4d) …a verb with no row is named without the redirection, before or after it" \
   "free||session-poker.sh frobnicate;free||session-poker.sh frobnicate;free||session-poker.sh frobnicate" \
   "$(oh_ask 'bash hooks/session-poker.sh frobnicate 2>&1');$(oh_ask 'bash hooks/session-poker.sh 2>&1 frobnicate');$(oh_ask 'bash hooks/session-poker.sh frobnicate > out.txt')"
-expect_contains "(s4e) …a verb whose row asks still asks, its object the version and no redirection" "of version: 2.13.0, its tag v2.13.0. Yes runs it once" \
-  "$(oh_ask 'bash hooks/session-poker.sh release 2.13.0 2>&1')"
+expect_contains "(s4e) …a verb whose row asks still asks, its object the new sum and no redirection" "in dollars? (--to 500) Yes runs it once" \
+  "$(oh_ask 'bash hooks/session-poker.sh approve raise live-spend --to 500 2>&1')"
 expect_eq "(s4h) …the prompt says what Yes and No do and promises nothing of what follows a No" \
-  "ask|bionic asks before this command runs: approve the release, push the working branch to the host and open its pull request, and once the host has merged it, make the version's tag at the merge and push it, of version: 2.13.0, its tag v2.13.0. Yes runs it once; No leaves it not run.|" \
-  "$(oh_ask 'bash hooks/session-poker.sh release 2.13.0 2>&1')"
+  "ask|bionic asks before this command runs. Merge this pull request? (pull request 5) Yes runs it once; No leaves it not run.|" \
+  "$(oh_ask 'gh pr merge 5 2>&1')"
 expect_eq "(s4f) …a push, a tag and a merge name no redirection in their object" \
-  "push to the host: main to origin.|make or delete a tag: v1.|merge a pull request on the host: pull request 5." \
-  "$(oh_ask 'git push origin main 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')|$(oh_ask 'git tag v1 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')|$(oh_ask 'gh pr merge 5 2>&1' | sed -n 's/.*runs: \([^;]*\)\. Yes.*/\1./p')"
-mkdir -p "$SANDBOX/on/.bionic"; echo 'permission-screen: on' > "$SANDBOX/on/.bionic/config.yaml"
-oh_wall() {  # <command> -> `<wall_ask's answer>|<the block it staged: verb>|<its fact>`, in a project whose screen is on
+  "main to origin|tag, v1 to origin|pull request 5" \
+  "$(for oh_f in 'git push origin main' 'git push origin tag v1' 'gh pr merge 5'; do printf '%s\n' "$(oh_ask "$oh_f 2>&1" | sed -n 's/.*? (\(.*\)) Yes.*/\1/p')"; done | paste -sd'|' -)"
+oh_wall() {  # <command> -> `<wall_ask's answer>|<the block it staged: verb>|<its fact>`, in a project that sets nothing
   bash -c '. "$1/loader.sh" >/dev/null 2>&1; . "$1/git-argv.sh"; . "$1/fold.sh"; . "$1/walls.sh"
     BIONIC_ROOT="$3"; COMMAND="$2"; wall_ask x >/dev/null 2>&1; printf "%s|%s|%s" "$?" "${_BF_PEND_VERB:-}" "${_BF_PEND_FACT:-}"' _ "$OH_LIB" "$1" "$SANDBOX/on"
 }
 require_helpers oh_wall
 expect_eq "(s4g) the wall blocks a verb with no row with one line and asks nothing; a bare call passes; a verb whose row asks is asked" \
   "2|unknown-verb|frobnicate is no command of session-poker.sh; it did not run;0||;3||" \
-  "$(oh_wall 'bash hooks/session-poker.sh frobnicate 2>&1');$(oh_wall 'bash hooks/session-poker.sh 2>&1 | head -3');$(oh_wall 'bash hooks/session-poker.sh release 2.13.0')"
+  "$(oh_wall 'bash hooks/session-poker.sh frobnicate 2>&1');$(oh_wall 'bash hooks/session-poker.sh 2>&1 | head -3');$(oh_wall 'bash hooks/session-poker.sh approve raise live-spend --to 500')"
 oh_rows='git push origin main 2>&1 => git~push~origin~main
 bash hooks/x.sh 2>/dev/null => bash~hooks/x.sh
 echo a >out.txt b => echo~a~b
@@ -465,27 +464,26 @@ $3"; . "$1/owed.sh" && owed_never_covered "$2"' _ "$OH_LIB" "$1" "${2:-}" 2>/dev
 expect_eq "(s6) the table's keeps answer: a push, a merge, the release" "a push|a merge|the release" \
   "$(oh_nc gate:git-push)|$(oh_nc hold:merge)|$(oh_nc approve:release)"
 expect_eq "(s6b) …a row planted in the table is owed.sh's answer at once, and a key no row keeps is covered" \
-  "a planted act|" "$(oh_nc approve:planted "$(printf 'x.sh planted\task\tplant\t-\ta planted act=approve:planted')")|$(oh_nc approve:planted)"
+  "a planted act|" "$(oh_nc approve:planted "$(printf 'x.sh planted\tlead\t-\ta planted act=approve:planted')")|$(oh_nc approve:planted)"
 oh_asks() {  # -> one `  - `<name>`: <words>` line per command of the table that asks
-  bash -c '. "$1/acts.sh" && acts_names ask | while IFS= read -r n; do acts_row "$n"; printf "  - \`%s\`: %s\n" "$n" "$ACTS_WORDS"; done' _ "$OH_LIB"
+  bash -c '. "$1/acts.sh" && acts_names ask | while IFS= read -r n; do acts_row "$n"; printf "  - \`%s\`: %s\n" "$n" "$ACTS_QUESTION"; done' _ "$OH_LIB"
 }
 oh_listed() {  # <page> -> the lines of its always-the-person's list
   awk '/^- \*\*Always the person/ { f = 1; next } f && /^  - `/ { print; next } f { exit }' "$1"
 }
-OH_DEC="$REPO/skills/decision/SKILL.md"; /usr/bin/grep -v '`git push`' "$OH_DEC" > "$SANDBOX/decision.md"
-expect_eq "(s7) the decision page lists each command of the table that asks, as the table words it, and no other" "" "$(diff <(oh_asks) <(oh_listed "$OH_DEC"))"
-expect_eq "(s7) …a page cut of one command's line differs from the table by that command" "git push" \
-  "$(diff <(oh_asks) <(oh_listed "$SANDBOX/decision.md") | sed -n 's/^< .*`\(git push\)`.*/\1/p')"
+OH_DEC="$REPO/skills/decision/SKILL.md"; /usr/bin/grep -v '`gh pr merge`' "$OH_DEC" > "$SANDBOX/decision.md"
+expect_eq "(s7) the decision page lists each command of the table that asks, with its question, and no other" "" "$(diff <(oh_asks) <(oh_listed "$OH_DEC"))"
+expect_eq "(s7) …a page cut of one command's line differs from the table by that command" "gh pr merge" \
+  "$(diff <(oh_asks) <(oh_listed "$SANDBOX/decision.md") | sed -n 's/^< .*`\(gh pr merge\)`.*/\1/p')"
 oh_c=""; oh_r=""
-for oh_f in 'gh release create v1.0.0' 'gh api -X POST repos/o/r/git/refs -f ref=refs/tags/v1 -f sha=abc' 'gh pr edit 3 --title y' \
-            'gh pr close 3' 'gh issue create --title x' 'npm publish' 'git subtree push --prefix x origin main'; do
-  case "$(oh_ask "$oh_f")" in "ask|"*"run a command that changes something on the host: $oh_f."*) ;; *) oh_c="$oh_c$oh_f;" ;; esac
+for oh_f in 'gh api -X POST repos/o/r/git/refs -f ref=refs/tags/v1 -f sha=abc' 'gh label create x' 'git subtree push --prefix x origin main'; do
+  case "$(oh_ask "$oh_f")" in "ask|"*"the table has no row for? ($oh_f)"*) ;; *) oh_c="$oh_c$oh_f;" ;; esac
 done
 for oh_f in 'gh pr view 3' 'gh pr list' 'gh pr checks 3' 'gh pr diff 3' 'gh issue view 4' 'gh release view v1' 'gh repo view' \
             'gh api repos/o/r/pulls/3'; do
   [ "$(oh_ask "$oh_f")" = "free||" ] || oh_r="$oh_r$oh_f;"
 done
-expect_eq "(s9) each command grant.sh reads as changing the host asks under one row, its words naming the command" "" "$oh_c"
+expect_eq "(s9) each host change no other row places asks under one row, its words naming the command" "" "$oh_c"
 expect_eq "(s9b) …and each that only reads the host runs unasked" "" "$oh_r"
 oh_planted() {  # <command> -> ask or free, as acts_ask reads it with grant.sh planted to read `frob` as a change on the host
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" && . "$1/grant.sh" || exit 9
@@ -511,7 +509,8 @@ oh_lead() {  # <verb and args> -> 0 when the wall refuses it to a dispatched age
 require_helpers oh_lead
 oh_c=""; oh_r=""
 for oh_f in amend extend task-add diagnose answer current proof-add approve plan-amend release-check finding-move share handoff \
-            rule order reviews-part decisions bypass end reopen instruct standing withdraw 'asks close act:git-push --why x'; do
+            rule order reviews-part decisions bypass end reopen instruct standing withdraw release correction waive check-from \
+            'approve raise overrun-tests --to 5 --adds 0' 'asks close act:git-push --why x'; do
   oh_lead "$oh_f" || oh_c="$oh_c$oh_f;"
 done
 for oh_f in sitrep rulings record-check brief; do ! oh_lead "$oh_f" || oh_r="$oh_r$oh_f;"; done
@@ -519,17 +518,14 @@ expect_eq "(s12) the wall refuses a dispatched agent each verb the table holds a
 expect_eq "(s12b) …and lets it run the verbs anyone may run" "" "$oh_r"
 expect_eq "(s12c) …reading the table: the wall names no verb of its own, and asks the table's reader" "0 |yes" \
   "$(oh_where 'amend|extend|task-add')|$(oh_calls 'acts_lead' payload/scripts/lib/walls.sh)"
-expect_contains "(s13) the release prompt names the tag that closing the run pushes" \
-  "once the host has merged it, make the version's tag at the merge and push it, of version: 2.13.0, its tag v2.13.0." \
-  "$(oh_ask 'bash hooks/session-poker.sh release 2.13.0')"
 expect_eq "(s14) close-out run stays free, and its undo puts a deleted branch back by a command of its own and leaves a pushed tag to the person" "free|yes|yes|yes" \
   "$(bash -c '. "$1/acts.sh" && acts_row "close-out.sh run" && printf "%s|%s" "$ACTS_KIND" "$ACTS_UNDO"' _ "$OH_LIB" | awk -F'|' '{
     printf "%s|%s|%s|%s", $1, (index($2, "so one command each puts it back; git branch <name> <its commit>;") ? "yes" : "no"),
       (index($2, "a pushed tag is taken down only by the person") ? "yes" : "no"), (index($2, ".bionic/tmp held nothing kept") ? "yes" : "no") }')"
-oh_act() {  # <command> -> the acts and objects acts_ask puts to the person, or free
+oh_act() {  # <command> -> the questions acts_ask puts to the person, what it could not read, or free
   local s; s="$(oh_ask "$1")"
-  case "$s" in free\|*) printf free; return 0 ;; esac
-  s="${s#ask|bionic asks before this command runs: }"; printf '%s' "${s%%. Yes runs it once; No leaves it not run.|*}"
+  case "$s" in free\|*) printf free; return 0 ;; unread\|*) s="${s#*|}"; printf 'unread: %s' "${s%|*}"; return 0 ;; esac
+  s="${s#ask|bionic asks before this command runs. }"; printf '%s' "${s%% Yes runs it once; No leaves it not run.|*}"
 }
 require_helpers oh_act
 OH_ACTS=('git push origin main' 'gh release create v1.0.0' 'gh pr merge 5' 'git tag v9 && git push origin --tags')
@@ -547,10 +543,9 @@ for oh_w in "${OH_WRAPS[@]}"; do
   for oh_p in "${OH_ACTS[@]}"; do oh_got="$oh_got$(oh_act "${oh_w//@/$oh_p}")|"; done
   expect_eq "(s15) wrapped as ${oh_w//$'\n'/⏎}, each act asks as it does written plainly" "$oh_plain" "$oh_got"
 done
-OH_UNREAD='run a command bionic could not read whole, which names'
 while IFS= read -r oh_l; do
   oh_f="${oh_l%% => *}"; oh_f="${oh_f//\\n/$'\n'}"; oh_w="${oh_l##* => }"
-  case "$oh_w" in free) oh_n=s17 ;; =*) oh_n=s16; oh_w="$(oh_act "${oh_w#=}")" ;; *) oh_n=s16; oh_w="$OH_UNREAD: $oh_w" ;; esac
+  case "$oh_w" in free) oh_n=s17 ;; =*) oh_n=s16; oh_w="$(oh_act "${oh_w#=}")" ;; *) oh_n=s16; oh_w="unread: $oh_w" ;; esac
   expect_eq "($oh_n) ${oh_l%% => *} asks as its row says" "$oh_w" "$(oh_act "$oh_f")"
 done <<'OHROWS'
 git -c alias.p=push p origin main => push
@@ -606,7 +601,7 @@ X='git push origin main' make => =git push origin main
 bash <(echo 'git push origin main') => =git push origin main
 source <(printf 'gh pr merge 5') => =gh pr merge 5
 run() { "$@" 2>&1; }; run git push origin main => =git push origin main
-gh pr create --body 'git push origin main first' => =gh pr create
+gh pr create --body 'git push origin main first' => free
 awk 'BEGIN { system("git push origin main") }' => push
 sed -n '1e git push origin main' f => push
 vim -es -c '!gh pr merge 5' => gh
@@ -666,8 +661,8 @@ g=gi; ${g}t pu'sh' o x => push
 IFS=,; c='git,push'; grep "$c" f => free
 OHROWS
 expect_eq "(s16) each name of the three lists asks, bare, wrapped, by var" y "$(bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" || exit 9
-  k=${GIT_ARGV_FEEDERS:+${GIT_ARGV_SHELLS:+${GIT_ARGV_INTERPS:+y}}}; while read -r p r; do v=${p%:*}; for p in $v "caffeinate $v" \$v "caffeinate \$v"; do p="v=$v;$p"; t="$p <<< $2"
-  acts_ask "$t" || acts_ask "$t -f -" || acts_ask "$p -e $2" || k="$k $p"; done; done <<< "$(printf "%s\n" $GIT_ARGV_SHELLS $GIT_ARGV_INTERPS "$GIT_ARGV_FEEDERS")"; printf %s "$k"' _ "$OH_LIB" "'x git push;os.system(1);e;!execSync;os.execute;do shell script'")"
+  a() { acts_ask "$1" || [ -n "$ACTS_UNREAD" ]; }; k=${GIT_ARGV_FEEDERS:+${GIT_ARGV_SHELLS:+${GIT_ARGV_INTERPS:+y}}}; while read -r p r; do v=${p%:*}; for p in $v "caffeinate $v" \$v "caffeinate \$v"; do p="v=$v;$p"; t="$p <<< $2"
+  a "$t" || a "$t -f -" || a "$p -e $2" || k="$k $p"; done; done <<< "$(printf "%s\n" $GIT_ARGV_SHELLS $GIT_ARGV_INTERPS "$GIT_ARGV_FEEDERS")"; printf %s "$k"' _ "$OH_LIB" "'x gh pr merge;os.system(1);e;!execSync;os.execute;do shell script'")"
 oh_fronts() {  # -> each front program's command as _git_argv_skip and cmd_unwrap_head leave it, `<one>=<other>|`
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
     while IFS= read -r l; do

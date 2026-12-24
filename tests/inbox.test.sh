@@ -34,7 +34,8 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 
 . "$(dirname "$0")/lib/world.sh"
 . "$(dirname "$0")/lib/carry.sh"
-. "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/wait.sh"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/run-log.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
@@ -111,8 +112,18 @@ in_walls() {  # <root> <agent_id> <command>
 }
 
 in_log() { run_log "$1/.bionic/docs/plans/epic-x/wave-x.plan.md"; }   # <root> -> the world's run log
+# A check writes its last line, `state=stop`, to the run's log after it says `carried`, so that line is waited for: a
+# count taken next would hold it or not by chance.
+in_checked() {  # <root> <row> -> 0 when each check the row started has its stop in the run's log
+  awk -v r="|row=$2|" 'index($0, "|ev=check|") && index($0, r) { a += index($0, "|state=start|") > 0; o += index($0, "|state=stop|") > 0 }
+    END { exit !(a && a == o) }' "$(in_log "$1")"
+}
 in_ready() {  # <root> <row> -> IN_OUT (both streams), IN_RC: ready from the row's tree, and the line's carry of it
-  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$(carry_log "$(run_address "$1/.bionic/docs/plans/epic-x/wave-x.plan.md")")" bash "$SPAWN" ready )"; IN_RC=$?
+  local dir
+  dir="$(carry_log "$(run_address "$1/.bionic/docs/plans/epic-x/wave-x.plan.md")")"
+  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$dir" bash "$SPAWN" ready )"; IN_RC=$?
+  case "$IN_OUT" in *"QUEUED $2 "*) ;; *) return 0 ;; esac
+  expect_true "(landing) the check of $2 wrote its last line to the run's log" wait_for 60 in_checked "$1" "$2"
 }
 
 W="$(in_world)"
@@ -419,7 +430,7 @@ awk '{ print } /^working-branch: / { print "fix-cap: 3" }' "$TP" > "$TP.n" && mv
 ta_row() {  # <id> [<size>] -> the row, born own, of size 10 or <size>, and its section opening on what is decided
   awk -v r="| $1 | 4 | build | Fix it. The defect is gone. · born: own | — | ${2:-10} | REQ-1 | T1.txt | — |" \
     '{ print } /^\| T2 \|/ { print r }' "$TP" > "$TP.n" && mv "$TP.n" "$TP" &&
-    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\nchanges: none\n' "$1" >> "$TP"
+    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\nchanges: none\n' "$1" | plan_fixture_add "$TP"
 }
 ta_try() {  # <id> <cause> [<claude dir>] -> task-add <id> --born own; TA_ADDS the events it wrote but unborn
   local n
@@ -461,7 +472,7 @@ DR_O="$(printf '%s\n' "$DR_NEW" | /usr/bin/grep '^run/v1|ev=opinion|')"
 DR_OID="$(printf '%s\n' "$DR_O" | sed -n 's/^run\/v1|ev=opinion|id=\(o[0-9][^|]*\)|.*/\1/p')"
 expect_nonempty "(d2) the opinion's line carries its id" "$DR_OID"
 expect_regex "(d2) …the facts' sum, the answer, the model and the seconds" \
-  "\|sum=[0-9]+\|answer=pass\|reason=\|model=[^|]+\|secs=[0-9]+\|at=" "$DR_O"
+  "\|sum=[0-9]+\|answer=pass\|reason=\|model=claude-[a-z0-9-]+\|secs=[0-9]+\|at=" "$DR_O"
 expect_contains "(d2) the call names that opinion and its answer" \
   "|id=$DR_ID|row=T2|writer=wx-T2|recorded=" "$(printf '%s\n' "$DR_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
 expect_contains "(d2) …in the order of the call line" \
@@ -545,7 +556,7 @@ section "§DIAGNOSIS-FACTS: a diagnosis is a call that names its question and wh
 # line, or the opinion asked without what was missed (dg5, dg6).
 DG_PLAN="$W/.bionic/docs/plans/epic-x/wave-x.plan.md"
 DG_OP="$WORLD_ROOT/opinion-args"
-mkdir -p "$DG_OP" && printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "${0%%/*}/args"; echo ask >> "%s/count"; cat "%s/reply"\n' "$OP_DIR" "$OP_DIR" > "$DG_OP/claude" \
+mkdir -p "$DG_OP" && printf '#!/bin/sh\ncat > "${0%%/*}/args"; echo ask >> "%s/count"; cat "%s/reply"\n' "$OP_DIR" "$OP_DIR" > "$DG_OP/claude" \
   && chmod +x "$DG_OP/claude"
 dg_call() { ( cd "$W" && PATH="$DG_OP:$PATH" ruling_call "$DG_PLAN" - 'one error path for the writers' cause='each writer drops its error' belongs=lib/f.sh adds=20 "$@" ) 2>&1; }
 dg_refused() {  # <tag> <words> <facts...>
@@ -571,6 +582,54 @@ expect_contains "(dg5) …what was missed beside where it belongs" "|belongs=lib
   "$(printf '%s\n' "$DG_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
 expect_contains "(dg6) the opinion is asked the cause with why the last attempt missed it" \
   '--cause \"each writer drops its error; the last attempt missed it: each fix read one writer\"' "$(cat "$DG_OP/args" 2>/dev/null)"
+
+section "§HELD: an answer the run holds at a text's sum is not asked for again, for a call and for a text that is no call"
+# fails-when: a call made again is asked again, passed or objected (hc1, hc2); its sum leaves out the question or the
+# model (hc3). opinion_held writes a call, or drops the sum, the ask or the answer (hd1, hd2); asks again over a held
+# answer (hd1, hd2); --kept asks, or takes another text's objection or a pass (hd3, hd4); no answer holds the text or is
+# reused (hd5).
+. "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/opinion.sh"
+hc_call() {  # <reply> [<constant> <value>] -> HC: exit|asks|the kinds written, HC_OUT what it said
+  local n rc; n="$(/usr/bin/grep -c . "$REC")"; op_reply "$1"
+  HC_OUT="$( [ $# -lt 3 ] || printf -v "$2" '%s' "$3"; dg_call missed= by=rule cause='two readers of one line' )"; rc=$?
+  HC="$rc|$(op_count)|$(dr_kinds "$(in_new "$n")")"
+}
+hc_call '{\"ok\": true}'; HC1="$HC"; hc_call '{\"ok\": false, \"reason\": \"z\"}'
+expect_eq "(hc1) a passed call made again asks once in all, and is written on the answer held" "0|1|opinion ruling then 0|0|ruling" "$HC1 then $HC"
+for HC_K in FIRST_PRINCIPLES OPINION_MODEL; do
+  hc_call '{\"ok\": false, \"reason\": \"z\"}' "$HC_K" "another $HC_K"; HC1="$HC"
+  expect_eq "(hc3) with another $HC_K the same call is asked again" "1|1|opinion" "$HC1"
+  hc_call '{\"ok\": true}' "$HC_K" "another $HC_K"
+  expect_eq "(hc2) …and, objected, made again it is refused with no new ask" "1|0|" "$HC"
+  expect_contains "(hc2) …saying the objection held" "bionic: the second opinion objects — z" "$HC_OUT"
+done
+
+hd_ask() { echo ask >> "$OP_DIR/count"; printf '%s\t%s\t3\tm\tmore\n' "$1" "$2"; }
+hd_held() {  # <sum> <kept> <answer> <reason> -> HD: exit|asks|answer|reason|the kinds written, HD_NEW the lines
+  local n rc; n="$(/usr/bin/grep -c . "$REC")"; : > "$OP_DIR/count"
+  opinion_held "$DG_PLAN" "$1" "$2" hd_ask "$3" "$4"; rc=$?
+  HD_NEW="$(in_new "$n")"; HD="$rc|$(op_count)|${HELD_ANSWER-}|${HELD_REASON-}|$(dr_kinds "$HD_NEW")"
+}
+hd_held 71 '' pass ''; HD_ID="${HELD_ID-}"
+expect_eq "(hd1) a text the ask passes goes on: asked once, its opinion alone written" "0|1|pass||opinion" "$HD"
+expect_contains "(hd1) …at the caller's sum, under the id handed back" "|id=$HD_ID|sum=71|answer=pass|reason=|model=m|secs=3|" "$HD_NEW"
+hd_held 71 '' object 'late'
+expect_eq "(hd1) …and again, nothing asked or written, by the same id" "0|0|pass|||$HD_ID" "$HD|${HELD_ID-}"
+hd_held 72 '' object 'one reader'; HD_ID="${HELD_ID-}"
+expect_eq "(hd2) an objection holds it (exit 1), the reason handed back" "1|1|object|one reader|opinion" "$HD"
+hd_held 72 '' pass ''
+expect_eq "(hd2) …and again, nothing asked or written, by the same id" "1|0|object|one reader||$HD_ID" "$HD|${HELD_ID-}"
+hd_held 72 'y' pass ''
+expect_eq "(hd3) kept over that objection it goes on, nothing asked or written" "0|0|object|one reader||$HD_ID" "$HD|${HELD_ID-}"
+for HD_S in 71:pass 73:; do
+  hd_held "${HD_S%:*}" 'y' pass ''
+  expect_eq "(hd4) --kept at sum ${HD_S%:*}, passed or never asked, is refused (exit 3), nothing asked or written" \
+    "3|0|${HD_S#*:}|--kept needs an objection to these facts; none is recorded|" "$HD"
+done
+hd_held 74 '' none 'no claude'
+expect_eq "(hd5) no answer holds nothing, and says why" "0|1|none|no claude|opinion" "$HD"
+hd_held 74 '' maybe ''
+expect_eq "(hd5) …and is asked again; an answer that cannot be read is none" "0|1|none|unreadable answer|opinion" "$HD"
 
 section "§CLEAR: a ruling crosses a /clear in both orders, and one a roster held still reaches its writer (AC-12.1, AC-12.2)"
 

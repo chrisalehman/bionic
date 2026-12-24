@@ -1,6 +1,6 @@
 #!/bin/bash
 # tests/pr-route.test.sh — the pull request route: `session-poker.sh release` against a bare remote and a stand-in host.
-#   §CONSENT  release asks one prompt naming the approval, the push, the request and the version; a version the plan
+#   §CONSENT  release opens no prompt; a version the plan
 #             does not name is refused before any network; with no approval, or one at an older head, it approves the
 #             working head, pushes and opens the request; a run changed by hand releases and opens no ask.
 #   §UNCONFIRMED with the approval at the head and a review question failing unwaived, publish exits 1 naming it before
@@ -96,16 +96,16 @@ prr_refused() {  # <id> <what> <the words the refusal names> -> exit 2 naming th
 FULL=(BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_USED_PCT=99 BIONIC_PROBE_FREE_PCT=1 BIONIC_PROBE_FREE_MB=81
   BIONIC_PROBE_BUSY_CORES=64 BIONIC_PROBE_BUSY_CORES_5M=64 BIONIC_PROBE_LOAD_1M=64 BIONIC_PROBE_SWAP_PCT=0)
 
-section "§CONSENT: release is one prompt naming the approval, the push, the request and the version, and approves the working head itself"
-# fails-when: the prompt leaves out the approval, the push, the request or the version; release goes ahead on a version
+section "§CONSENT: release opens no prompt, and approves the working head itself"
+# fails-when: release asks by the prompt, or is no longer the lead's alone; release goes ahead on a version
 # the plan does not name; or it needs an approval written before it, or keeps one at a head the working head moved past
 # with code; or it holds a run changed by hand.
 prr_case consent-none
 # fails-when: a relocation's rekey writes the log onto its own name and then removes it, so the world's run is empty.
 expect_eq "RK-1 a relocated world holds its run's log, line for line" "$(wc -l < "$(run_log "$PRR_SET/project/$DOOR_PLAN_REL")")" "$(wc -l < "$L")"
-CN_SAY="$(bash -c '. "$1/loader.sh" && . "$1/acts.sh" && acts_ask "bash $2 release $3" && printf "%s" "$ACTS_SAY"' _ "$PRR_LIB" "$DOOR_POKER" "$DOOR_VERSION")"
-expect_eq "CN-9 the wall asks release once, its prompt naming the approval, the push, the request and the version" "yes|yes|yes|yes" \
-  "$(for w in 'approve the release' 'push the working branch' 'open its pull request' "$DOOR_VERSION"; do printf '%s' "$CN_SAY" | /usr/bin/grep -qF "$w" && printf 'yes|' || printf 'no|'; done | sed 's/|$//')"
+CN_ASK() { bash -c '. "$1/loader.sh" && . "$1/acts.sh"; acts_ask "$2"; printf "%s|%s" "$?" "$ACTS_LEAD"' _ "$PRR_LIB" "$1"; }
+expect_eq "CN-9 release opens no prompt and is the lead's alone, and the merge it leads to asks" "1|session-poker.sh release;0|" \
+  "$(CN_ASK "bash $DOOR_POKER release $DOOR_VERSION");$(CN_ASK 'gh pr merge 5')"
 expect_eq "CN-0 precondition: the bare remote holds main alone, the plan names the integration branch, no approval stands" \
   "main|main|1" "$(prr_remote_heads)|$(bash "$PRR_READER" "$P" header integration-branch | sed 's/^integration-branch=//')|$(bash "$PRR_READER" "$P" approved release; echo $?)"
 door_run "$R" env PATH="$RH_GHPATH" bash "$DOOR_POKER" release 9.9.9
@@ -154,7 +154,7 @@ expect_eq "UC-0 precondition: the release approved at the head, the fix landed t
   "$UC_F|failing|unconfirmed" "$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")|$(uc_judge)"
 prr_publish
 expect_eq "UC-1 AC-3.5 publish exits 1, refused, naming the question and why it holds" "1|yes" \
-  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'REFUSED — the review question adversarial (its fixes landed and no reading has passed over them)' && echo yes)"
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'REFUSED — the review question adversarial (each finding is fixed or waived, and no reading has passed since)' && echo yes)"
 [ "$DOOR_RC" = 1 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 expect_contains "UC-1b …and the act it waits on, no waiver" "the confirming read of adversarial. Next: dispatch its confirming read" "$DOOR_OUT"
 expect_eq "UC-2 …before any network: the bare remote holds main alone, the stand-in's log is empty, the run's log holds no request" \
