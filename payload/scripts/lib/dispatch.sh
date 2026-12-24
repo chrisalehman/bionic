@@ -130,7 +130,7 @@ $DISPATCH_HOLDERS
 Fix: let the open agents finish and end; the tick starts the run, and offers tasks again once it has a
      result. On the person's word alone, a larger number of merges, or no, ends the hold:
        bash $(refuse_shell_word "${2-}/session-poker.sh") override regression <merges|no>" ;;
-    start-room|start-batch)
+    start-room|start-batch)  # <why no writer starts, in words>
       DISPATCH_HOLDERS="    ${1-}"
       _dispatch_words "${1%%: *}" "the tick offers it again" \
 "$DISPATCH_HOLDERS
