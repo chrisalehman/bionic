@@ -334,7 +334,7 @@ printf '%s\n' 'oh_plant() { roster_row suites_allowed=a.test.sh; }' >> "$OH_T/ho
 expect_eq "(n2) a planted field in a copy is found by its site, and alone" \
   "hooks/poker/tick.sh:$(/usr/bin/grep -c '' "$OH_T/hooks/poker/tick.sh")" "$(oh_list_sites "$OH_T")"
 
-section "§SORTED: every verb that acts is sorted into one that asks, lead or free in one table, and the never-covered list is read from it"
+section "§SORTED: every verb that acts is sorted into ask, lead or free in one table, and the never-covered list is read from it"
 # fails-when: a verb added to a dispatcher and not to the table of acts (so it asks unsorted, or a sorted one goes
 # missing) (s1 to s3); a verb with no row is put to the person, or let through unnamed (s4, s4d); a redirection read
 # as the verb or as part of an object, so a bare call asks (s4c, s4e, s4f, s8), or read two ways (s8c, s8d); owed.sh
