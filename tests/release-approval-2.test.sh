@@ -561,13 +561,13 @@ fc_unpage "$FC_REC"/ag-fail.md*
 
 section "§CONFIRMED-NOT-EARLY: a person's criterion confirmed with no proof stays owed, and the release asked again does not read as early"
 # fails-when: an approval alone discharges the criterion, so the gate words its refusal as for a proved row and the release reads early.
-cn_t4() { ag_t4 "$1"; fc_inplace "$FC_EV" /usr/bin/grep -v '|ac=AC-1\.1|'; }  # <page> -> its first criterion the person's own, with no proof
+cn_t4() { ag_t4 "$1"; CN_P="$(/usr/bin/grep '|ac=AC-1\.1|' "$FC_EV")"; fc_inplace "$FC_EV" /usr/bin/grep -v '|ac=AC-1\.1|'; }  # <page> -> its first criterion the person's own, its proof taken out into CN_P
 cn_cell() { fc_lib '. "$1/reader.sh"; reader_cells "$2"' | awk -F'\037' '$1 == "AC-1.1" { print $2 ":" $3 ":" ($7 != "") }'; }
 ag "$FC_GOOD
 $AG_A" cn_t4; fc_ap AC-1.1; CN_RC="$RC"; fc_unpage; ag_read; poke "$RFC" current 7 --check
 expect_eq "CN-1 its person confirms it (exit 0) and the release is asked again: pending and confirmed, owed by the page and the gate, not early; step 7 refuses" \
   "0|pending::1|row:AC-1.1|row:AC-1.1|settles: row:AC-1.1|1" "$CN_RC|$(cn_cell)|${AG%|*}|$(fc_early)|$(ck_ans)"
-printf 'run/v1|ev=proof|ac=AC-1.1|evidence=record/generic-evidence.md|auditor=CONFIRMED|at=\n' >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+printf '%s\n' "$CN_P" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
 fc_unpage; ag_read
 expect_eq "CN-2 …its proof discharges it, the confirmation kept: nothing owed, the advance admitted" "discharged:proof:1|||0" "$(cn_cell)|$AG"
 fc_unpage
