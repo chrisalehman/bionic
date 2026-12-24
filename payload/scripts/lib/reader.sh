@@ -1112,7 +1112,7 @@ _reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <wh
       design-interview:*) w="required" ;;
       permission-*|screen-commands:*) v="$(config_value "$root" "$k" "")"; s="from config.yaml"
         [ -n "$v" ] || { s="by default"; v=on; [ "$k" != screen-commands ] || v="none listed"; } ;;
-      notify:) ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: declared'; continue ;;
+      notify:) ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: confirmed'; continue ;;
       model_plan:*) _reader_models "$v"; continue ;;
     esac
     printf '%s: %s\n' "$k" "${v:-not declared}${v:+${s:+ · $s}}${w:+ · $w}"

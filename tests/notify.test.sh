@@ -1118,10 +1118,11 @@ expect_eq "UH3 the sitrep's sheet holding the blocking ask: the no-channel line 
 RUC="$(mk_repo nt-unheard-gate)"
 uh_commit "$RUC"
 expect_eq "UH4 the commit wall's refusal that opens a waiver: refused, and the no-channel line once" "2|1" "$CW_RC|$(uh_has "$CW_ERR")"
-# THE SAME FOUR WITH THE CHANNEL DECLARED: each print still happens, and none carries the line.
+# THE SAME FOUR WITH THE CHANNEL CONFIRMED: each print still happens, and none carries the line.
 channel_on "$NS_CFG"
+CLAUDE_CONFIG_DIR="$NS_CFG" bash -c '. "$1/notify.sh"; echo "confirmed=$(_notify_sum "$(_notify_topic)")" >> "$(notify_file)"' _ "$NT_LIB"
 poke "$RUH" decisions put D2 'which way the sitrep goes' T1 "${PUT_PARTS[@]}"
-expect_eq "UH5 a channel declared: the put prints, without the line" "0|yes|0" \
+expect_eq "UH5 a channel confirmed: the put prints, without the line" "0|yes|0" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^put: D2 ' && echo yes)|$(uh_has "$OUT")"
 forget_digest "$RUH"; poke "$RUH" tick
 expect_eq "UH6 …the tick still says ON-YOU, without the line" "1|0" \
@@ -1131,6 +1132,50 @@ expect_eq "UH7 …the sheet still lists the ask, without the line" "yes|0" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^ask: key=decide:D1 ' && echo yes)|$(uh_has "$OUT")"
 uh_commit "$RUC"
 expect_eq "UH8 …the commit wall still refuses, without the line" "2|0" "$CW_RC|$(uh_has "$CW_ERR")"
+section "§CONFIRMED: only the word its test message carried, typed back, confirms the channel (AC-14.1)"
+# The real setup, its answer on stdin; the word is read from the stand-in sender's record, and no row prints it.
+CF="$TMPROOT/cf"; mkdir -p "$CF"; CF_F="$CF/bionic/notify"
+cf_topic() { printf 'BIONIC_NTFY_TOPIC=%s\n' "$1" > "$CF/cron.env"; }
+cf_setup() {  # [<answer>] -> CF_OUT, CF_N: its output and how many sends it made; no answer is a closed stdin
+  : > "$NT_CALLS"
+  CF_OUT="$({ [ $# -eq 0 ] || printf '%s\n' "$1"; } | env CLAUDE_CONFIG_DIR="$CF" BIONIC_CLAUDE_HOME="$CF" \
+    PATH="$NT_BIN:/usr/bin:/bin" bash "$BIONIC_SCRIPTS_DIR/payload/scripts/setup.sh" --only notify 2>&1)"
+  CF_N="$(nt_calls)"
+}
+cf_word() { nt_last | sed -n 's/.*word: \([a-p]\{6\}\)|.*/\1/p'; }
+# Each state is asked with no program on PATH: a tick that waits on the person asks it, and has no start to spare.
+cf_lib() { CLAUDE_CONFIG_DIR="$CF" BIONIC_CLAUDE_HOME="$CF" bash -c '. "$1/owed.sh"; PATH=/nonexistent; "$2"' _ "$NT_LIB" "$1" 2>/dev/null; }
+cf_has() { case "$1" in *"$2"*) echo yes ;; *) echo no ;; esac; }
+cf_topic cf-topic-one
+expect_eq "CF0 no channel file: absent" "absent" "$(cf_lib notify_state)"
+cf_setup y; W1="$(cf_word)"
+expect_eq "CF1 setup declares and its test message, carrying a word, goes: unconfirmed" "1|6|unconfirmed" "$CF_N|${#W1}|$(cf_lib notify_state)"
+expect_eq "CF1a …setup says a word is awaited, and neither it nor the file holds the word or the address" "yes|no|no|no" \
+  "$(cf_has "$CF_OUT" 'type the word')|$(cf_has "$CF_OUT$(cat "$CF_F")" "${W1:-topic}")|$(cf_has "$CF_OUT" cf-topic-one)|$(cf_has "$(cat "$CF_F")" cf-topic-one)"
+expect_eq "CF1b …and the one sentence about reach says so" "yes" "$(cf_has "$(cf_lib owed_unheard)" 'notify: unconfirmed — ')"
+cf_setup; expect_eq "CF2 nobody answers: the question stands, nothing is sent" "yes|0|unconfirmed" "$(cf_has "$CF_OUT" 'not asked')|$CF_N|$(cf_lib notify_state)"
+for a in '' yess "x$W1"; do
+  cf_setup "$a"; expect_eq "CF3 an answer that is not the word (${#a} long) confirms nothing and sends nothing" "0|unconfirmed" "$CF_N|$(cf_lib notify_state)"
+done
+sed 's/^title-prefix=.*/title-prefix=mine/' "$CF_F" > "$CF/f" && cat "$CF/f" > "$CF_F"
+cf_setup y; W2="$(cf_word)"
+cf_setup "$W1"; expect_eq "CF4 a new message goes on a yes, and the old one's word is spent" "6|unconfirmed" "${#W2}|$(cf_lib notify_state)"
+cf_setup " $(printf %s "$W2" | tr a-p A-P) "
+expect_eq "CF5 the new word, as a phone capitalises it: confirmed, the person's prefix kept" "0|confirmed|title-prefix=mine|" \
+  "$CF_N|$(cf_lib notify_state)|$(/usr/bin/grep '^title-prefix' "$CF_F")|$(cf_lib owed_unheard)"
+cf_setup y; expect_eq "CF5a …and setup then asks and sends nothing" "yes|0" "$(cf_has "$CF_OUT" 'confirmed in')|$CF_N"
+cf_topic cf-topic-two
+expect_eq "CF6 the address changes: unconfirmed again" "unconfirmed" "$(cf_lib notify_state)"
+cf_setup "$W2"; expect_eq "CF6a …and the old address's word does not confirm the new one" "unconfirmed" "$(cf_lib notify_state)"
+NT_CURL_RC=7 cf_setup y; expect_eq "CF7 a test message that does not go: unconfirmed, and said" "yes|unconfirmed" "$(cf_has "$CF_OUT" 'did not go')|$(cf_lib notify_state)"
+printf 'BIONIC_NTFY_TOPIC=cf-old\n\texport  BIONIC_NTFY_TOPIC="cf-new"\r' > "$CF/cron.env"
+cf_setup y; expect_eq "CF7a an address quoted, exported, set twice and ending the file with no newline: the last is sent to, its marks off" "url=https://ntfy.sh/cf-new" \
+  "$(nt_last | /usr/bin/grep -o 'url=[^|]*')"
+for a in 'cf topic' 'cf|topic'; do cf_topic "$a"
+  expect_eq "CF8 an address no send can use, '${a:2:1}' in it: failing, its reason in the sentence, its text not" "failing|yes|no" \
+    "$(cf_lib notify_state)|$(cf_has "$(cf_lib owed_unheard)" 'is not an ntfy topic')|$(cf_has "$(cf_lib owed_unheard)" 'cf')"
+done
+
 section "§SWITCH: one variable silences every send, and a typed approval is still found (AC-24.1)"
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 channel_on "$CLAUDE_CONFIG_DIR"

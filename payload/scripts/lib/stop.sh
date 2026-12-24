@@ -968,11 +968,13 @@ stop_steps_close() {  # <event> -> always 0
   return 0
 }
 
-# One stop event per Stop of an engaged run with a live ledger (lib/line.sh `line_event`), silent on every failure:
+# One stop event per Stop of an engaged run with a live ledger. It never prints, so it runs in the C locale:
+# bash 3.2 and awk lag in UTF-8.
 #   run/v1|ev=stop|session|turn|current|state|ceiling|width|open|free|ready|launched|declined|missed|idle|room|at
 # idle: ready rows not launched while a slot was free; room: the free slots; declined: kept, empty. It runs before the
-# re-entry guard, so a refused turn records twice under one turn= and the idle fold counts the later.
+# re-entry guard, so a refused turn records twice under one turn=, the later counted.
 stop_fill_ledger() {  # <event> -> always 0
+  local -x LC_ALL=C
   stop_steps_close "${1:-}"
   [ "${1:-}" = Stop ] || return 0
   stop_turn_facts || return 0
