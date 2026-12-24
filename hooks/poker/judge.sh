@@ -26,7 +26,7 @@ cur8_unruled() {
   [ -f "$BIONIC_LIB/walls.sh" ] || return 1
   ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 || exit 1
     declare -F matrix_unruled >/dev/null 2>&1 || exit 1
-    matrix_unruled "$PV_PLAN" 8 "${PV_HEAD8:-}" "$@" )
+    matrix_unruled "$PV_PLAN" 8 "$@" )
 }
 
 # cur8_awaiting_line -> the printf format of the line for an unruled row awaiting its person, %s the criterion. The

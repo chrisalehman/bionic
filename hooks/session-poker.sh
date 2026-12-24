@@ -159,8 +159,8 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh judge <N> [<N>…]   the advance's judgment for each step from 5 to 8 in one process: what current <N> --check prints for each, each closed by judged <N> exit <rc>, the step's code (1 would refuse), which is what a caller reads; appends nothing; exits 0 when every step answered, else the highest code a step gave"
   die "  bash ${HOOK_DIR}/session-poker.sh order <words>   record the user's order, its words: an order event in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift   end the open order: an order: lifted line with the time"
-  die "  bash ${HOOK_DIR}/session-poker.sh instruct <words> | lift I<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file   a standing instruction of the run, its words, recorded with who gave it as a lift and a file home are: every agent started after it is handed it, and the close holds while one has no home"
-  die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<name>[,<name>…] | lift <n>   an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
+  die "  bash ${HOOK_DIR}/session-poker.sh instruct <words> | lift I<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file [--starter person]   a standing instruction of the run, its words, signed by the orchestrator, or by the person with --starter person, as a lift and a file home are: every agent started after it is handed it, and the close holds while one has no home"
+  die "  bash ${HOOK_DIR}/session-poker.sh standing [rule <words> | give approval:<name>[,<name>…] | lift <n>]   alone, list what stands; rule records a ruling of the person's for this run in their words, asking nothing; give asks an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, and closes its ask; approve <name> --undo cancels it; approve D<n> --option <k> rules the decision on the person's option and approves it; approve raise <allowance> --to <n> --adds <minutes> (the whole minutes the raise adds) raises it to n, and asks by Claude Code's prompt; approve size-room --to <n> records the room"
   die "  bash ${HOOK_DIR}/session-poker.sh put step0|step1|step2|plan   run every check the step's approval needs, print its facts and open its ask at its document's sum; approve <name> checks again"
   die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> | <setting> --undo   record the person's choice of a setting on the lead's word: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
@@ -559,8 +559,14 @@ case "$VERB" in
     [ $# -le 1 ] && case "${1:-}" in *[[:space:]]*) false ;; esac || usage "check-from takes no words, only optionally a commit the working head holds."
     CF_AT="${1:-}"
     ;;
-  # instruct | lift I<n> | dispose I<n> <home>, the homes the usage line names
+  # instruct | lift I<n> | dispose I<n> <home>, the homes the usage line names; --starter person signs it as theirs
   instruct)
+    IN_BY=orchestrator; IN_A=()
+    while [ $# -gt 0 ]; do
+      case "$1" in --starter) [ "${2:-}" = person ] || usage "instruct --starter takes person."; IN_BY=""; shift ;; *) IN_A+=("$1") ;; esac
+      shift
+    done
+    set -- ${IN_A[@]+"${IN_A[@]}"}
     IN_ACT=given; IN_ID=""; IN_TO=""; IN_REF=""; IN_SAID=yes; IN_WORDS="$*"
     case "${1:-}" in
       lift) [ $# -eq 2 ] || usage "instruct lift takes the instruction's id, as in: instruct lift I1."
@@ -572,11 +578,13 @@ case "$VERB" in
     esac
     case "$IN_ACT:$IN_ID" in given:|*:I[1-9]*) ;; *) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
     case "${IN_ID#I}" in *[!0-9]*) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
+    [ -n "$IN_SAID$IN_BY" ] || usage "instruct dispose takes --starter person with the home file alone."
     case "$IN_REF$IN_WORDS" in *$'\n'*|*$'\r'*) usage "instruct takes one line." ;; esac
     ;;
   standing)
-    case "$#:${1:-}" in 2:give|2:lift) ;; *) usage "standing takes give <scope> or lift <n>." ;; esac
-    SG_ACT="$1"; SG_ARG="$2"
+    SG_ACT="${1:-list}"; SG_ARG="${*:2}"
+    case "$#:$SG_ACT:$SG_ARG" in *$'\n'*|*$'\r'*) false ;; 0:*|2:give:*|2:lift:*|*:rule:*[![:space:]]*) ;; *) false ;; esac \
+      || usage "standing takes rule <words> on one line, give <scope>, lift <n>, or nothing: the list."
     ;;
   order)
     OR_LIFT=""; OR_WORDS="$*"
@@ -1380,11 +1388,11 @@ pv_next() {  # <verb> <operand>... -> the call on stderr, one line
   die "next call: $(launch_sync_hand "$@")"
 }
 
-# poker_note <plan> <undo> -> PK_FIELDS: by=, git's user, and undo=, how the act is undone; PK_UNDO. An act easy to
+# poker_note <plan> <undo> [<who>] -> PK_FIELDS: by=, who or git's user, and undo=, how the act is undone; PK_UNDO. An act easy to
 # undo asks nothing, and the words it records are the ones passed to it.
 poker_note() {
-  local who=- root="${REPO_REAL:-$(project_root "$PWD")}"
-  ! person_name "$root" || who="$PERSON_NAME"
+  local who="${3:--}" root="${REPO_REAL:-$(project_root "$PWD")}"
+  [ -n "${3:-}" ] || ! person_name "$root" || who="$PERSON_NAME"
   PK_UNDO="$2"; PK_FIELDS=("by=$who" "undo=$2")
 }
 poker_undo_say() { [ -z "${PK_UNDO:-}" ] || say "$VERB — undo: $PK_UNDO."; }

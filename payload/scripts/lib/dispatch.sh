@@ -159,7 +159,7 @@ Step: ${3:-(unreadable)} — writers run against an APPROVED plan, and nothing r
 A writer is the first act of a plan that cannot be taken back by closing a file. Before
 approval only a read-only role dispatches: ${4-}.
 
-Fix: put the Step-3 card to the user and wait for the literal word 'approved'; then
+Fix: put the plan's facts to the user (session-poker.sh put step3) and wait for the literal word 'approved'; then
      record it in the run's log; the verb reads their reply itself:
        bash $(refuse_shell_word "${5-}/session-poker.sh") approve plan
      Silence, a question, or a partial reply is never recorded as approval.
