@@ -2666,33 +2666,38 @@ _wall_expand() {
   _WALL_EXPAND_KEY="$1"; _WALL_EXPAND_SET=1
 }
 
-# wall_ask: a command lib/acts.sh sorts as asking is the person's; a verb with no row is blocked. An agent's is
-# refused: it may not take the person's acts. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS)
-# only under `permission-screen: on`, else runs on the person's word in chat: an unasked screen stops the run.
+# wall_ask: a command whose row in lib/acts.sh asks is the person's; a verb with no row is blocked. An agent's is
+# refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the project
+# sets `permission-screen: off`. A command not read whole is refused there: nobody asked could tell what they allow.
 BIONIC_WALL_ASKS=""
 wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
   [ -n "$COMMAND" ] && bionic_need acts.sh acts_ask && acts_screen "$COMMAND" || return 0
   _wall_expand "$COMMAND"
-  ACTS_BRANCH=""
-  acts_ask "$COMMAND" "$_WALL_EXPANDED" || [ -n "$ACTS_UNKNOWN" ] || return 0
+  local ACTS_CWD="" by _EG_CWD _EG_CWD_SRC _EG_MOVING
+  case "$_WALL_EXPANDED" in *push*) _eg_git_cwd push; ACTS_CWD="$_EG_CWD" ;; esac
+  acts_ask "$COMMAND" "$_WALL_EXPANDED" || [ -n "$ACTS_UNKNOWN$ACTS_LEAD$ACTS_UNREAD" ] || return 0
   if [ -n "$ACTS_UNKNOWN" ]; then
     fold_block exit2 unknown-verb "${ACTS_UNKNOWN#* } is no command of ${ACTS_UNKNOWN%% *}; it did not run" "call it bare to list verbs" ""
     return 2
   fi
-  #   The branch a bare push or pull request names, read only for a command that asks.
-  case "$ACTS_ASKS" in
-    *"the current branch"*|*"its upstream"*)
-      ACTS_BRANCH="$(git -C "${BIONIC_CWD:-$PWD}" symbolic-ref --short -q HEAD 2>/dev/null)" || ACTS_BRANCH=""
-      [ -z "$ACTS_BRANCH" ] || acts_ask "$COMMAND" "$_WALL_EXPANDED" ;;
-  esac
-  if [ -n "$(bionic_jq .agent_id)" ]; then
-    local _s="${ACTS_SAY#*: }"
-    fold_block exit2 ask "an agent's command never goes to the person" "send it to your lead" \
-      "It did not run; it asks: ${_s%%. Yes runs it once*}. If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
+  by="$(bionic_jq .agent_id)"
+  [ -n "$by" ] || ! bionic_need roots.sh config_value || [ "$(config_value "$BIONIC_ROOT" permission-screen on)" != off ] || return 0
+  if [ -n "$ACTS_UNREAD" ]; then
+    fold_block exit2 ask "bionic cannot read all this command runs" "write each word of it out" \
+      "It did not run; it names $ACTS_UNREAD, in words a variable, an alias or a program makes. Write the act as a plain command; text that only names one goes in a file, passed by its path."
     return 2
   fi
-  bionic_need roots.sh config_value && [ "$(config_value "$BIONIC_ROOT" permission-screen off)" = on ] || return 0
+  if [ -n "$by" ]; then
+    #   The contract-verb wall judges a bionic verb: it admits a writer's own calls.
+    case "$ACTS_ASKS|$ACTS_LEAD" in '|'*.sh\ *) return 0 ;; esac
+    local _s="${ACTS_SAY#*. }"
+    [ -n "$_s" ] && _s="it asks: ${_s%% Yes runs it once*}" || _s="$ACTS_LEAD is the lead's alone."
+    fold_block exit2 ask "an agent's command never goes to the person" "send it to your lead" \
+      "It did not run; $_s If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
+    return 2
+  fi
+  [ -n "$ACTS_ASKS" ] || return 0
   ACTS_SAY="$ACTS_SAY With nobody here to answer, it does not run; to run it yourself: ${COMMAND:0:300}"
   fold_ask "$ACTS_SAY"
   BIONIC_WALL_ASKS="$ACTS_ASKS"

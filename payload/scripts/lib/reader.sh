@@ -1087,7 +1087,7 @@ _reader_facts0() {  # <plan>
     v="$(config_value "$root" regression "")"; [ -z "$v" ] || printf 'project regression: %s · from config.yaml\n' "$v"
     v="$(config_value "$root" archive-root "")"
     _reader_fact_default "$1" archive-root "$(archive_root "$root")" "$([ -n "$v" ] && echo from config.yaml || echo by default)"
-    for k in permission-answers:on permission-screen:off; do
+    for k in permission-answers:on permission-screen:on "screen-commands:none listed"; do
       d="${k#*:}"; k="${k%:*}"; v="$(config_value "$root" "$k" "")"
       printf '%s: %s\n' "$k" "${v:-$d} · $([ -n "$v" ] && echo from config.yaml || echo by default)"
     done

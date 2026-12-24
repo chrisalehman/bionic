@@ -98,7 +98,8 @@ if [ "$PA_TOOL" = Bash ]; then
   # shellcheck source=/dev/null
   . "$BIONIC_LIB/acts.sh"
   PA_ASKED="$(printf '%s' "$BIONIC_INPUT" | jq -r '.tool_input.command | if type == "string" then . else empty end' 2>/dev/null)"
-  [ -z "$PA_ASKED" ] || ! acts_ask "$PA_ASKED" || exit 0
+  # A lead's act or unread text has effects this hook cannot judge.
+  [ -z "$PA_ASKED" ] || ! { acts_ask "$PA_ASKED" || [ -n "$ACTS_LEAD$ACTS_UNREAD" ]; } || exit 0
 fi
 
 # _pa_clean <text> [<max chars>] -> the text cut to <max> (default 2000), with `|`, CR and LF as spaces. The cut
