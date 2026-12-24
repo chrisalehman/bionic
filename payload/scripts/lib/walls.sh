@@ -747,33 +747,13 @@ matrix_auditor_required() {
   esac
 }
 
-# _matrix_heads <plan> <head> -> the evidence reviews' heads to walk: one whose lines precede <head>'s newest review
-# with no verdict decides no cell and is left out.
-_matrix_heads() {
-  local f; f="$(reader_facts "$1")" || return
-  printf '%s\n' "$f" | awk -F'|' -v h="$2" "$_READER_AWK"'
-    ev() != "proof" { next }
-    line_kv("kind") == "review" && line_kv("question") == "evidence" && (x = line_kv("head")) != "" {
-      if (!(x in at)) ord[++n] = x; at[x] = NR; r[x, line_kv("evidence")] = NR }
-    line_kv("kind") == "verdict" { x = line_kv("head"); said[x, line_kv("evidence")] = 1; vat[x] = NR }
-    END { for (k in r) if (index(k, h SUBSEP) == 1 && !(k in said) && r[k] > s) s = r[k]
-      for (i = 1; i <= n; i++) { x = ord[i]; if (x == h || at[x] > s || vat[x] > s) print x } }'
-}
-
-# matrix_load <plan> [head] -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when
-# the facts are unread. With a head, only evidence reviews covering it count (facts_cover).
+# matrix_load <plan> -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when the facts
+# are unread.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-matrix_load() {  # <plan> [head]
+matrix_load() {  # <plan>
   [ -z "${BIONIC_COUNT:-}" ] || printf 'matrix matrix_load\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  local rc=0 rp h="${2:-}" rv x hs=""
-  rp="$(proof_run_plan "$1")"
-  if [ -n "$h" ]; then
-    rv="$(_proof_ask "$rp" _matrix_heads "$rp" "$h")" || return 2
-    for x in $rv; do
-      [ "$x" = "$h" ] || facts_cover "$rp" "$x" "$h" >/dev/null 2>&1 && hs="${hs:+$hs }$x"
-    done
-  fi
-  MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$hs")" || rc=$?
+  local rc=0
+  MATRIX_CELLS="$(_proof_ask "$(proof_run_plan "$1")" reader_cells "$1")" || rc=$?
   case "$rc" in 0) ;; 1) MATRIX_CELLS="" ;; *) return 2 ;; esac
   MATRIX_TASKS="$(plan_read_criterion_task "$1" 2>/dev/null)" || MATRIX_TASKS=""
   MATRIX_TASKS_OF="$1"
@@ -901,7 +881,7 @@ matrix_live_row_exit() {  # <AC> -> the repair prose of a live row's evidence re
 }
 
 # matrix_table_rows -> AC 037 tier 037 status 037 evidence 037 auditor 037 confirmed 037 waiver per criterion.
-# The status is discharged, waived or pending; a waiver is the event naming the criterion.
+# The status is discharged, waived, refuted or pending; a waiver is the event naming the criterion.
 matrix_table_rows() {
   local ac st by tier ev aud conf sv w
   while IFS=$'\037' read -r ac st by tier ev aud conf sv; do
@@ -1028,14 +1008,14 @@ matrix_row_owes() {
   return 0
 }
 
-# matrix_unruled <plan> <step> [head] [awaiting] -> each criterion owing a ruling or verdict at step, by the walk
-# of the arm (matrix_row_owes); a fourth word keeps those awaiting their person at any rigor · 2 facts unread.
+# matrix_unruled <plan> <step> [awaiting] -> each criterion owing a ruling or verdict at step, by the walk
+# of the arm (matrix_row_owes); a third word keeps those awaiting their person at any rigor · 2 facts unread.
 matrix_unruled() {
   local PLAN="$1" MATRIX_CELLS MATRIX_TASKS MATRIX_TASKS_OF MATRIX_UROWS MATRIX_UROWS_OF MATRIX_UROWS_RC MATRIX_OWING MATRIX_OWING_OF RIGOR
   RIGOR="$(plan_frontmatter_get "$1" rigor)"
-  matrix_auditor_required || [ -n "${4:-}" ] || return 0
-  matrix_load "$PLAN" "${3:-}" || return 2
-  matrix_unruled_held "$PLAN" "$2" "${4:-}"
+  matrix_auditor_required || [ -n "${3:-}" ] || return 0
+  matrix_load "$PLAN" || return 2
+  matrix_unruled_held "$PLAN" "$2" "${3:-}"
 }
 
 # matrix_unruled_held <plan> <step> [awaiting] -> the same over what matrix_load holds · 2 when it holds another
@@ -1983,13 +1963,10 @@ matrix_is_placeholder() {
   is_placeholder_value "$1"
 }
 
-# _eg_matrix_once -> the one matrix_load of this judgment, the evidence review read at the working branch head,
-# held for the walk arm and the matrix arm, with its exit.
+# _eg_matrix_once -> the one matrix_load of this judgment, held for the walk arm and the matrix arm, with its exit.
 _eg_matrix_once() {
-  local head
   [ -z "${_EG_MATRIX_RC:-}" ] || return "$_EG_MATRIX_RC"
-  head="$(proof_branch_head "$PLAN" "$BIONIC_ROOT" 2>/dev/null)" || head=""
-  matrix_load "$PLAN" "$head"; _EG_MATRIX_RC=$?
+  matrix_load "$PLAN"; _EG_MATRIX_RC=$?
   return "$_EG_MATRIX_RC"
 }
 
@@ -2151,7 +2128,7 @@ resolve_walk_path() {  # $1 = raw walk-artifact value
   esac
 }
 
-# validate_walk_artifact: at current 5 to 9, once any criterion is discharged, the newest walk proof must name a
+# validate_walk_artifact: at current 5 to 9, once any criterion is discharged or refuted, the newest walk proof must name a
 # record. Waived rows do not trigger it.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 validate_walk_artifact() {
@@ -2162,7 +2139,7 @@ validate_walk_artifact() {
   [ -n "${MATRIX_CELLS:-}" ] || _eg_matrix_once || matrix_load "$PLAN" || discharged=1
   if [ -z "${discharged:-}" ]; then
     discharged=0
-    while IFS=$'\037' read -r _ c2 c3 _; do [ "$c2" != discharged ] || [ "$c3" = waiver ] || discharged=$((discharged + 1)); done <<< "${MATRIX_CELLS:-}"
+    while IFS=$'\037' read -r _ c2 c3 _; do case "$c2:$c3" in *:waiver) ;; discharged:*|refuted:*) discharged=$((discharged + 1)) ;; esac; done <<< "${MATRIX_CELLS:-}"
   fi
   [ "$discharged" -gt 0 ] || return 0
 
@@ -2666,33 +2643,38 @@ _wall_expand() {
   _WALL_EXPAND_KEY="$1"; _WALL_EXPAND_SET=1
 }
 
-# wall_ask: a command lib/acts.sh sorts as asking is the person's; a verb with no row is blocked. An agent's is
-# refused: it may not take the person's acts. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS)
-# only under `permission-screen: on`, else runs on the person's word in chat: an unasked screen stops the run.
+# wall_ask: a command whose row in lib/acts.sh asks is the person's; a verb with no row is blocked. An agent's is
+# refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the project
+# sets `permission-screen: off`. A command not read whole is refused there: nobody asked could tell what they allow.
 BIONIC_WALL_ASKS=""
 wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
   [ -n "$COMMAND" ] && bionic_need acts.sh acts_ask && acts_screen "$COMMAND" || return 0
   _wall_expand "$COMMAND"
-  ACTS_BRANCH=""
-  acts_ask "$COMMAND" "$_WALL_EXPANDED" || [ -n "$ACTS_UNKNOWN" ] || return 0
+  local ACTS_CWD="" by _EG_CWD _EG_CWD_SRC _EG_MOVING
+  case "$_WALL_EXPANDED" in *push*) _eg_git_cwd push; ACTS_CWD="$_EG_CWD" ;; esac
+  acts_ask "$COMMAND" "$_WALL_EXPANDED" || [ -n "$ACTS_UNKNOWN$ACTS_LEAD$ACTS_UNREAD" ] || return 0
   if [ -n "$ACTS_UNKNOWN" ]; then
     fold_block exit2 unknown-verb "${ACTS_UNKNOWN#* } is no command of ${ACTS_UNKNOWN%% *}; it did not run" "call it bare to list verbs" ""
     return 2
   fi
-  #   The branch a bare push or pull request names, read only for a command that asks.
-  case "$ACTS_ASKS" in
-    *"the current branch"*|*"its upstream"*)
-      ACTS_BRANCH="$(git -C "${BIONIC_CWD:-$PWD}" symbolic-ref --short -q HEAD 2>/dev/null)" || ACTS_BRANCH=""
-      [ -z "$ACTS_BRANCH" ] || acts_ask "$COMMAND" "$_WALL_EXPANDED" ;;
-  esac
-  if [ -n "$(bionic_jq .agent_id)" ]; then
-    local _s="${ACTS_SAY#*: }"
-    fold_block exit2 ask "an agent's command never goes to the person" "send it to your lead" \
-      "It did not run; it asks: ${_s%%. Yes runs it once*}. If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
+  by="$(bionic_jq .agent_id)"
+  [ -n "$by" ] || ! bionic_need roots.sh config_value || [ "$(config_value "$BIONIC_ROOT" permission-screen on)" != off ] || return 0
+  if [ -n "$ACTS_UNREAD" ]; then
+    fold_block exit2 ask "bionic cannot read all this command runs" "write each word of it out" \
+      "It did not run; it names $ACTS_UNREAD, in words a variable, an alias or a program makes. Write the act as a plain command; text that only names one goes in a file, passed by its path."
     return 2
   fi
-  bionic_need roots.sh config_value && [ "$(config_value "$BIONIC_ROOT" permission-screen off)" = on ] || return 0
+  if [ -n "$by" ]; then
+    #   The contract-verb wall judges a bionic verb: it admits a writer's own calls.
+    case "$ACTS_ASKS|$ACTS_LEAD" in '|'*.sh\ *) return 0 ;; esac
+    local _s="${ACTS_SAY#*. }"
+    [ -n "$_s" ] && _s="it asks: ${_s%% Yes runs it once*}" || _s="$ACTS_LEAD is the lead's alone."
+    fold_block exit2 ask "an agent's command never goes to the person" "send it to your lead" \
+      "It did not run; $_s If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
+    return 2
+  fi
+  [ -n "$ACTS_ASKS" ] || return 0
   ACTS_SAY="$ACTS_SAY With nobody here to answer, it does not run; to run it yourself: ${COMMAND:0:300}"
   fold_ask "$ACTS_SAY"
   BIONIC_WALL_ASKS="$ACTS_ASKS"

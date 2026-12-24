@@ -101,7 +101,7 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed 
 # run_counts <plan> <project root> [<instant> [<calls> [<units_growth lines>]]] -> the counts over the facts written by <instant>, else now:
 # `run: tasks=<n> landed=<n>[ dropped=<n>] planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n> · calls=<n>` and
 # each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand, added those `units_growth` reads
-# added; a full run is a `follow` event with a result; a waived criterion is never met; the calls are run_calls's at
+# added; a full run is a `follow` event with a result; a waived or a refuted criterion is never met; the calls are run_calls's at
 # <instant>, which a caller holding them passes, as it passes the growth it read. 2 unread.
 run_counts() {
   local plan="$1" root="$2" on="${3:-}" facts cells calls rc growth
@@ -1733,7 +1733,7 @@ BRF_EOF
     printf '%s' "$v"
   }
 
-  # rr_rows <plan> <current> [head] -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<person>\037`
+  # rr_rows <plan> <current> -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<person>\037`
   # per criterion, in the reader's order. Unruled where the gate settles `row:<AC>`; an early page holds no settle, so
   # there as walls.sh rules it at Step 8. Deferred at <current>: `owed:<step>`. Exit 2 when the facts cannot be read.
   rr_rows() {
@@ -1741,7 +1741,7 @@ BRF_EOF
     ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_row_awaits >/dev/null 2>&1 \
         && declare -F matrix_row_deferred >/dev/null 2>&1 || exit 2
       PLAN="$1"; unruled="$RR_SETTLE"
-      matrix_load "$PLAN" "${3:-}" || exit 2
+      matrix_load "$PLAN" || exit 2
       matrix_owing_load "$PLAN" >/dev/null 2>&1
       if [ -n "$RR_EARLY" ]; then
         unruled="$(RIGOR="$(plan_frontmatter_get "$PLAN" rigor)" matrix_unruled_held "$PLAN" 8)" || exit 2
@@ -1763,13 +1763,13 @@ RR_MATRIX
     )
   }
 
-  # rr_measures <plan> [head] -> a `measure` fact per measure row whose record stands: the criterion, its target, its
+  # rr_measures <plan> -> a `measure` fact per measure row whose record stands: the criterion, its target, its
   # measured number and the word met or missed. Exit 2 when the facts cannot be read.
   rr_measures() {
     [ -f "$BIONIC_LIB/walls.sh" ] || return 2
     ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_measure_facts >/dev/null 2>&1 || exit 2
       DOCS_ROOT="$(docs_root "$PV_REPO")"
-      matrix_load "$1" "${2:-}" || exit 2
+      matrix_load "$1" || exit 2
       matrix_measure_facts )
   }
 
@@ -2180,10 +2180,10 @@ RR_WAIVES
     RR_ACP=0; RR_ACY=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
     RR_REFS="$(proof_refutes "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
-    if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}" "$RR_HEAD")"; then
+    if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}")"; then
       poker_unread "each matrix row's ruling (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
-    if ! RR_MEASURES="$(rr_measures "$PV_PLAN" "$RR_HEAD")"; then
+    if ! RR_MEASURES="$(rr_measures "$PV_PLAN")"; then
       poker_unread "each measure row's record (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
     while IFS=$'\037' read -r ac tier st au ruled person reason; do
@@ -2201,6 +2201,8 @@ RR_WAIVES
         owed:*) RR_ACL=$((RR_ACL + 1)); RR_OWED="${RR_OWED:+$RR_OWED }$ac:later"; continue ;;
       esac
       RR_MISS="${RR_MISS:+$RR_MISS }$ac"
+      # A refuted row the gate owes no ruling on is no decision, and no proof either.
+      if [ "$ruled" = 1 ] && [ "$st" = refuted ]; then RR_ACU=$((RR_ACU + 1)); continue; fi
       if [ "$person" = awaits ] && [ "$st" = discharged ]; then
         RR_ACA=$((RR_ACA + 1))
         rr_add row "row:$ac" "approve $ac" "waive $ac" "a T4 criterion, the user's own check" \
@@ -2208,7 +2210,7 @@ RR_WAIVES
           "$ac is confirmed on your word, and counts as proved" "$ac is waived on your word, and the release goes without it"
         continue
       fi
-      if [ "$st" = discharged ]; then RR_ACU=$((RR_ACU + 1)); else RR_ACR=$((RR_ACR + 1)); fi
+      if [ "$st" != pending ]; then RR_ACU=$((RR_ACU + 1)); else RR_ACR=$((RR_ACR + 1)); fi
       why="$reason"
       if [ -z "$why" ]; then
         if [ "$au" = REFUTED ]; then why="refuted by the auditor"

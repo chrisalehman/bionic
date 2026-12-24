@@ -462,7 +462,7 @@ DR_O="$(printf '%s\n' "$DR_NEW" | /usr/bin/grep '^run/v1|ev=opinion|')"
 DR_OID="$(printf '%s\n' "$DR_O" | sed -n 's/^run\/v1|ev=opinion|id=\(o[0-9][^|]*\)|.*/\1/p')"
 expect_nonempty "(d2) the opinion's line carries its id" "$DR_OID"
 expect_regex "(d2) …the facts' sum, the answer, the model and the seconds" \
-  "\|sum=[0-9]+\|answer=pass\|reason=\|model=[^|]+\|secs=[0-9]+\|at=" "$DR_O"
+  "\|sum=[0-9]+\|answer=pass\|reason=\|model=claude-[a-z0-9-]+\|secs=[0-9]+\|at=" "$DR_O"
 expect_contains "(d2) the call names that opinion and its answer" \
   "|id=$DR_ID|row=T2|writer=wx-T2|recorded=" "$(printf '%s\n' "$DR_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
 expect_contains "(d2) …in the order of the call line" \
@@ -546,7 +546,7 @@ section "§DIAGNOSIS-FACTS: a diagnosis is a call that names its question and wh
 # line, or the opinion asked without what was missed (dg5, dg6).
 DG_PLAN="$W/.bionic/docs/plans/epic-x/wave-x.plan.md"
 DG_OP="$WORLD_ROOT/opinion-args"
-mkdir -p "$DG_OP" && printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "${0%%/*}/args"; echo ask >> "%s/count"; cat "%s/reply"\n' "$OP_DIR" "$OP_DIR" > "$DG_OP/claude" \
+mkdir -p "$DG_OP" && printf '#!/bin/sh\ncat > "${0%%/*}/args"; echo ask >> "%s/count"; cat "%s/reply"\n' "$OP_DIR" "$OP_DIR" > "$DG_OP/claude" \
   && chmod +x "$DG_OP/claude"
 dg_call() { ( cd "$W" && PATH="$DG_OP:$PATH" ruling_call "$DG_PLAN" - 'one error path for the writers' cause='each writer drops its error' belongs=lib/f.sh adds=20 "$@" ) 2>&1; }
 dg_refused() {  # <tag> <words> <facts...>

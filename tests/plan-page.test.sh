@@ -48,6 +48,12 @@
 #   §PLAIN-FACTS reader.sh's facts question prints the configuration, the requirements, the design and the plan as
 #              `key: value` lines in each document's own words, the document found as the step's approval finds it; the
 #              status report's facts are the sheet sitrep prints, read as it is.
+#   §FACT-GROUPS the configuration's facts print under six named groups, every setting a plan may hold among them, one
+#              not set as not declared, the rigor with the reviewers it means and whether it is the scale's default.
+#   §FACTS-REQUIREMENTS each requirement's title is followed by its own sentence.
+#   §FACTS-DESIGN the design's facts hold the approach, each risk whole, each decision's sentence and record, how each
+#              requirement is tested in words, the branches and the design's files.
+#   §EVERY-KIND every kind of test the design names is counted, and the kinds add up to the criteria.
 #   §OVERRIDE  a line recording the person's choice of a setting (the whole suite, the rigor, the design interview, a
 #              waived design in the spec) is refused at the write with no override event of the same value behind it;
 #              session-poker.sh override writes the event and the line, quoting the reply, and says its undo; the
@@ -557,7 +563,7 @@ tns "$TN_ONE"$'\n'"$TN_NEW"$'\n'"$TN_TWO"$'\n'"$TN_MAN"
 expect_eq "TN-1 control: sections that exist by their key, a new one by name and a person pass (exit 0)" 0 "$TNX"
 expect_contains "…REQ-1: one of its three criteria an existing test covers" "REQ-1 covered by an existing test: 1 of 3 criteria" "$TNC"
 expect_contains "…REQ-2: one of two, its other a person's" "REQ-2 covered by an existing test: 1 of 2 criteria" "$TNC"
-expect_contains "…and the total, one human row among them" "all test types: static 0 · unit 2 · hermetic 1 · live 0 · human 1" "$TNC"
+expect_contains "…and the total, one human row among them" "all test types: unit 2 · hermetic 2 · human 1" "$TNC"
 tns "$TN_ONE"$'\n''| REQ-1 | a suite | AC-1.2 | unit | `tests/run.sh --only x.test.sh` § FOUR → it holds | it reds |'
 expect_eq "TN-2 a row naming a section its file does not hold: the put refuses, naming the row and the section" "1|1" \
   "$TNX|$(/usr/bin/grep -c 'Test design row REQ-1 AC-1.2: its Test cell names tests/x.test.sh § FOUR, which tests/x.test.sh does not hold' <<< "$TNC")"
@@ -623,7 +629,7 @@ expect_eq "…each requirement with its count of criteria, an item left out whol
 expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
 pf step2
 expect_eq "PF-2 the design's facts, from the spec: its goal and paragraph, each decision with what it serves, the test types of each requirement" "0|1|1|1|1|1|1|1|1|1" \
-  "$PFX|$(pf_has "document: $PFS")|$(pf_has 'goal: The goal the design states.')|$(pf_has 'design: The design in a paragraph.')|$(pf_has 'D1: Read in place')|$(pf_has 'D2 serves: REQ-1, REQ-2')|$(pf_has 'REQ-1 test types: static 0 · unit 1 · hermetic 1 · live 0 · human 0')|$(pf_has 'REQ-2 test types: static 0 · unit 0 · hermetic 0 · live 0 · human 1')|$(pf_has 'REQ-1 covered by an existing test: 0 of 2 criteria')|$(pf_has 'all test types: static 0 · unit 1 · hermetic 1 · live 0 · human 1')"
+  "$PFX|$(pf_has "document: $PFS")|$(pf_has 'goal: The goal the design states.')|$(pf_has 'design: The design in a paragraph.')|$(pf_has 'D1: Read in place')|$(pf_has 'D2 serves: REQ-1, REQ-2')|$(pf_has 'REQ-1 test types: unit 1 · hermetic 1')|$(pf_has 'REQ-2 test types: human 1')|$(pf_has 'REQ-1 covered by an existing test: 0 of 2 criteria')|$(pf_has 'all test types: unit 1 · hermetic 1 · human 1')"
 expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
 pf step3
 expect_eq "PF-3 the plan's facts: each task in its own words, backtick kept, the longest chain, the sizes and the verification line" "0|1|1|1|1|1|1|1|1" \
@@ -634,6 +640,144 @@ expect_eq "PF-4 a fact offered as an argument is refused, the usage named (exit 
 PFR="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$BIONIC_HOOKS_DIR/session-poker.sh" sitrep "$PFP" 2>&1)"; PFX=$?
 expect_eq "PF-5 the status report's facts are the sheet sitrep prints: the plan's goal as written" "0|1" "$PFX|$(printf '%s\n' "$PFR" | /usr/bin/grep -cxF 'run.goal: A plan written by a person.')"
 expect_regex "…as plain lines, the version line aside" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$(printf '%s\n' "$PFR" | sed 1d)")"
+
+section "FACT-GROUPS"
+# fails-when: a setting leaves the reader's list, so a plan without it prints no line for it; an unset one prints nothing or an
+# empty value; a flag the write hook requires is in no group; the rigor prints without the reviewers it means.
+FG_SET="epic wave intent rigor regression review-cadence fix-policy scale scale-recommendation release seed goals forecast fix-forecast passes tests-growth-reason
+ overrun-code overrun-comment overrun-tests overrun-tools working-branch base-sha integration-branch archive-root requirements spec adrs
+ surface_type language has_ui multi_agent deploy_target use_worktree cleanup_on_finish environments parallel-budget walk design-interview"
+# fg_plan <file> <header lines> -> a plan holding those lines alone
+fg_plan() { printf -- '---\n%s\n---\n\n## Goal\n\nThe goal.\n' "$2" > "$1"; }
+# fg_lost <pattern after the key> -> each setting with no line, or more than one, reading so
+fg_lost() { local k; for k in $FG_SET; do [ "$(printf '%s\n' "$PFO" | /usr/bin/grep -cE "^$k: $1")" = 1 ] || printf '%s ' "$k"; done; }
+fg_at() { printf '%s\n' "$PFO" | awk -v k="$1: " '/^group: / { g = substr($0, 8) } index($0, k) == 1 { print g; exit }'; }   # <key> -> its group
+PFP="$PD/wave-23-fg.plan.md"
+fg_all() { local k v; for k in $FG_SET; do
+  case "$k" in rigor) v=double ;; scale) v=wave ;; regression) v=end ;; multi_agent) v=true ;; design-interview) v="false by a-person on 2026-11-01" ;; *) v="v-$k" ;; esac
+  printf '%s: %s\n' "$k" "$v"; done; }
+fg_plan "$PFP" "$(fg_all)
+model_plan: orchestrator=a-model; researcher = b-high; retired-role=c
+odd-key: kept"
+pf step0
+expect_eq "FG-1 the configuration's facts print under the six groups, in order" "0|Run Branches Paths Shape Gates Models" \
+  "$PFX|$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
+expect_eq "FG-2 every setting a plan holds prints once, with its value and source" "" "$(fg_lost '[^ ].* · from the plan')"
+expect_eq "…each in its group, a key that is no setting with the run's" "Run Run Branches Paths Paths Shape Gates Gates Gates Models" \
+  "$(for k in rigor odd-key base-sha tmp spec deploy_target walk permission-screen notify 'model researcher'; do fg_at "$k"; done | paste -sd' ' -)"
+expect_eq "FG-3 the rigor says the reviewers it means and that it is the scale's default; the agents, the waiver and the merge in words; the run's name" "1|1|1|1|1" \
+  "$(pf_has "rigor: double · from the plan · two independent reviewers · the scale's default")|$(pf_has 'multi_agent: true · from the plan · multi-agent, tiered dispatch')|$(pf_has 'design-interview: false by a-person on 2026-11-01 · from the plan · waived')|$(pf_has 'Step 8 merges into: v-integration-branch')|$(pf_has "name: wave-23-fg · from the plan's file name")"
+expect_eq "FG-4 each role's model has a line of its own, one with no role file among them, and the others their role file's" "1|1|1|1|0" \
+  "$(pf_has 'model orchestrator: a-model · from the plan')|$(pf_has 'model researcher: b-high · from the plan')|$(pf_has 'model retired-role: c · from the plan')|$(printf '%s\n' "$PFO" | /usr/bin/grep -c '^model auditor: .* · from the role file$')|$(printf '%s\n' "$PFO" | /usr/bin/grep -c '^model researcher: .* · from the role file$')"
+expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
+fg_plan "$PFP" 'scale: wave
+rigor: single
+release:'
+pf step0
+expect_eq "FG-5 a setting the plan leaves out, or leaves empty, prints as not declared, but for the ones with a default and the three it holds" \
+  "0|rigor regression review-cadence fix-policy scale archive-root " "$PFX|$(fg_lost 'not declared( · |$)')"
+expect_eq "…those six printing their value: the default with where it comes from" "1|1|1|1|1|1" \
+  "$(pf_has "rigor: single · from the plan · one independent reviewer · not the scale's default, which is double")|$(pf_has 'regression: 10 · not declared')|$(pf_has 'review-cadence: once · from the rigor')|$(pf_has 'fix-policy: S1,S2-on · from the rigor')|$(pf_has 'scale: wave · from the plan')|$(pf_has "archive-root: $HOME_DIR/bionic-archive · by default")"
+expect_eq "…and the orchestrator's model among the undeclared, an interview nobody waived required" "1|1" \
+  "$(pf_has 'model orchestrator: not declared')|$(pf_has 'design-interview: not declared · required')"
+FG_ASK="$(sed -nE 's/^REQUIRED_(OPT_IN|DISCRIMINATORS)=\((.*)\)$/\2/p' "$HOOK" | tr -d '"' | paste -sd' ' -)"
+expect_eq "FG-6 every flag the write hook requires of a plan is a setting the facts print" "7|" \
+  "$(wc -w <<< "$FG_ASK" | tr -d ' ')|$(for k in $FG_ASK; do [ -n "$(fg_at "$k")" ] || printf '%s ' "$k"; done)"
+
+section "FACTS-REQUIREMENTS"
+# fails-when: the parse passes over the text between a requirement's title and its provenance: line, keeps its first
+# line or paragraph alone, or takes a criterion or the provenance into it.
+PFP="$PD/wave-24-fr.plan.md"; fg_plan "$PFP" 'scale: wave'
+printf -- '---\nsdlc-step: 1\n---\n\n## Goal\n\nThe goal.\n\n### REQ-1 — Read in place\n\nThe reader reads `the file`\nwhere it stands.\n\nIt copies **nothing**.\n\nprovenance: the person\nissues: 7\n\n- AC-1.1 It reads. Fails when: it does not.\n\n### REQ-2 — Print plain lines\nprovenance: the person\n\n- AC-2.1 It prints. Fails when: it does not.\n' > "$PSD/wave-24-fr.requirements.md"
+pf step1
+expect_eq "FR-1 each title is followed by its own sentence, every line of it up to the provenance; one with none says so" "0|REQ-1: Read in place
+REQ-1 says: The reader reads the file where it stands. It copies nothing.
+REQ-1 criteria: 1
+REQ-2: Print plain lines
+REQ-2 says: nothing stated
+REQ-2 criteria: 1" "$PFX|$(printf '%s\n' "$PFO" | /usr/bin/grep '^REQ-')"
+expect_eq "FR-2 the facts print under their groups" "Requirements Not doing Inherited" "$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
+
+section "FACTS-DESIGN"
+# fails-when: the parse passes over the Approach or the Risks, cuts a risk at its first line or paragraph, or drops a
+# decision's sentence; a record is told of the wrong decision; a second approach of a requirement, or a file, is left out.
+PFP="$PD/wave-25-fd.plan.md" PFS="$PSD/wave-25-fd.spec.md"
+fg_plan "$PFP" 'working-branch: wave/25
+requirements: specs/e/r.md
+adrs: adrs/e/adr-3-c.md · adrs/e/adr-1-a.md'
+cat > "$PFS" <<'FD'
+---
+sdlc-step: 2
+design-ledger: record/l.md
+---
+
+## Goal
+
+The goal.
+
+## Design
+
+### Approach
+
+First the parser,
+then `the reader`.
+
+1. Then the pages.
+
+### Risks
+
+- **It may grow.** The facts are longer,
+  and a person reads them slower.
+
+  The page says so.
+- It may be slow.
+
+### 2. Component boundaries and interfaces
+
+- **D1 — Read in place** The reader reads `the file`. Nothing is copied. (D1; REQ-1)
+- D2 — One loop. It walks the list. It ends. (D2; REQ-1, REQ-2)
+- **D3 — No copy.** (D3; REQ-2)
+
+### ADR pointers
+
+- `adrs/e/adr-1-a.md` (D1; D3; REQ-1): in place of D2's.
+- `adrs/e/adr-2-b.md` (D3; REQ-2): written later.
+
+## Test design
+
+| Requirement | Approach | Criterion | Test type | Test | Fails when |
+|---|---|---|---|---|---|
+| REQ-1 | a planted file | AC-1.1 | unit | `tests/x.test.sh` new § ONE | it reds |
+| REQ-1 | the page read back | AC-1.2 | unit | `tests/x.test.sh` new § TWO | it reds |
+| REQ-1 | a planted file | AC-1.3 | unit | `tests/x.test.sh` new § TWO | it reds |
+FD
+pf step2
+fd_of() { printf '%s\n' "$PFO" | /usr/bin/grep -E "^($1)" | paste -sd'~' -; }   # <pattern> -> its lines, joined
+expect_eq "FD-1 the approach, a paragraph or step a line, and each risk whole with its later lines and paragraph" \
+  "0|approach: First the parser, then the reader.~approach: 1. Then the pages.|risk: It may grow. The facts are longer, and a person reads them slower. The page says so.~risk: It may be slow." \
+  "$PFX|$(fd_of 'approach: ')|$(fd_of 'risk: ')"
+expect_eq "FD-2 each decision with its own sentence, what it serves and its record or none" \
+  "D1: Read in place~D1 says: The reader reads the file.~D1 serves: REQ-1~D1 record: adrs/e/adr-1-a.md~D2: One loop~D2 says: It walks the list.~D2 serves: REQ-1, REQ-2~D2 record: none~D3: No copy~D3 says: nothing stated~D3 serves: REQ-2~D3 record: adrs/e/adr-1-a.md, adrs/e/adr-2-b.md" "$(fd_of 'D[0-9]')"
+expect_eq "FD-3 how each requirement is tested, in the design's words, each once" "REQ-1 tested by: a planted file · the page read back" "$(fd_of 'REQ-1 tested')"
+expect_eq "FD-4 the branches, and each file of the design once: the requirements, the records of both homes, the ledger" \
+  "working-branch: wave/25 · from the plan~base-sha: not declared~integration-branch: not declared~Step 8 merges into: not declared|1|requirements: specs/e/r.md~decision record: adrs/e/adr-1-a.md~decision record: adrs/e/adr-2-b.md~decision record: adrs/e/adr-3-c.md~design-ledger: record/l.md" \
+  "$(fd_of '(working-branch|base-sha|integration-branch|Step 8 merges into): ')|$(pf_has "document: $PFS")|$(fd_of '(requirements|decision record|design-ledger): ')"
+expect_eq "…under their groups" "Approach Risks Branches Decisions Test design Files" "$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
+expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
+
+section "EVERY-KIND"
+# fails-when: the count goes back to a list of kinds, so a kind off it is counted nowhere; or a row naming two criteria
+# counts one, so the kinds fall short of the criteria.
+PFP="$PD/wave-26-ek.plan.md" PFS="$PSD/wave-26-ek.spec.md"; fg_plan "$PFP" 'scale: wave'
+{ printf -- '---\nsdlc-step: 2\n---\n\n## Goal\n\nThe goal.\n\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n'
+  n=0; for k in static unit hermetic measure live human; do n=$((n + 1)); printf '| REQ-1 | a run | AC-1.%s | %s | `tests/x.test.sh` new § K%s | it reds |\n' "$n" "$k" "$n"; done
+  printf '| REQ-2 | a run | AC-2.1, AC-2.2 | hermetic | `tests/x.test.sh` new § L | it reds |\n| REQ-2 | a run | AC-2.3 | rehearsal | `tests/x.test.sh` new § M | it reds |\n'; } > "$PFS"
+pf step2
+expect_eq "EK-1 every kind the design names is counted, measure and one nobody listed among them, by requirement and in all" "0|1|1|1" \
+  "$PFX|$(pf_has 'REQ-1 test types: static 1 · unit 1 · hermetic 1 · measure 1 · live 1 · human 1')|$(pf_has 'REQ-2 test types: hermetic 2 · rehearsal 1')|$(pf_has 'all test types: static 1 · unit 1 · hermetic 3 · measure 1 · live 1 · human 1 · rehearsal 1')"
+# ek_sums -> per line of kinds, their sum over the criteria the covered line counts
+ek_sums() { printf '%s\n' "$PFO" | awk '/ test types: / { s = 0; for (i = 4; i <= NF; i++) if ($i ~ /^[0-9]+$/) s += $i; sum[$1] = s } / covered by an existing test: / { print $1 " " sum[$1] "/" $(NF - 1) }' | paste -sd' ' -; }
+expect_eq "EK-2 the kinds add up to the criteria, a row naming two counting both" "REQ-1 6/6 REQ-2 3/3 all 9/9" "$(ek_sums)"
 
 section "OVERRIDE"
 # fails-when: plan-read.sh plan_override_faults left out of plan_shape_faults, or comparing the value alone, so an override

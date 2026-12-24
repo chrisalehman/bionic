@@ -85,8 +85,8 @@ _plan_first_sentence() {
   printf '%s\n' "${1:-}" | awk 'NF { if (match($0, /\. /)) print substr($0, 1, RSTART); else print; exit }'
 }
 
-# _plan_matrix_acs <plan> -> `M<TAB><criterion><TAB><state><TAB><serves>` per criterion, the state discharged, waived or
-# pending. 2 when the run's facts could not be read.
+# _plan_matrix_acs <plan> -> `M<TAB><criterion><TAB><state><TAB><serves>` per criterion, the state discharged, waived,
+# refuted or pending. 2 when the run's facts could not be read.
 _plan_matrix_acs() {
   local plan="${1:-}" cells rc=0
   # A fold the calling shell holds for this plan is read, never taken again.

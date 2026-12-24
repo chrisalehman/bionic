@@ -1754,7 +1754,7 @@ units_columns() {
 
 # units_runnable <plan> [criteria] -> one line a fault the plan's text shows that a later step refuses, each naming its
 # fix, a row's opening on its id; rc 1 with any, 0 none, 2 when the readers do not load. It reads the plan, the design
-# its spec: line names and its header, never the run's log, so the plan card, a change to the plan, a task added later
+# its spec: line names and its header, never the run's log, so the plan's put, a change to the plan, a task added later
 # and the commit check ask one question. `criteria` asks the criteria's faults alone.
 units_runnable() {
   local plan="${1:-}" only="${2:-}" out="" v id kind task files art qs owed n first k r p

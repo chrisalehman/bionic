@@ -346,9 +346,9 @@ while IFS='	' read -r na_cmd na_ev; do
     "$RC|$(outg -c 'Ask them')|$(/usr/bin/grep -cF "|by=$GIT_AUTHOR_NAME|undo=" <<< "$(/usr/bin/grep -F "$na_ev" "$NAL")")"
 done <<'NA'
 task-add T5 --drop --why not-owed	|ev=drop|row=T5|why=not-owed|
-instruct keep replies short	|ev=instruct|act=given|id=I1|said=keep replies short|
-instruct dispose I1 file	|ev=instruct|act=disposed|id=I1|to=file|
-instruct lift I1	|ev=instruct|act=lifted|id=I1|
+instruct keep replies short --starter person	|ev=instruct|act=given|id=I1|said=keep replies short|
+instruct dispose I1 file --starter person	|ev=instruct|act=disposed|id=I1|to=file|
+instruct lift I1 --starter person	|ev=instruct|act=lifted|id=I1|
 NA
 expect_eq "NA-2 …and no act opened an ask, while each printed its way back" "$NA_A|yes" "$(na_asks)|$(outg -q 'instruct — undo: instruct <words>' && echo yes)"
 RNU="$(made_repo no-ask-unread)"; NUP="$(s34_plan "$RNU" 4)"; poke "$RNU" task-add T5 --drop
@@ -817,8 +817,14 @@ expect_eq "EX-6 a sixth review-born row, promoted from S3 on, lands too (exit 0)
 xr_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
 xr_born_n() { xr_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
 xr_unborn_n() { xr_log | /usr/bin/grep -c "|ev=unborn|row=$1|" || :; }
-expect_eq "XR-2s the Step 0 facts say the permission screen is off when the config sets none" "permission-screen: off · by default" \
-  "$(bash "$SP_SCR/reader.sh" "$PEX" facts step0 2>&1 | /usr/bin/grep '^permission-screen: ')"
+xr_screen() { bash "$SP_SCR/reader.sh" "$PEX" facts step0 2>&1 | /usr/bin/grep -E '^(permission-screen|screen-commands): '; }
+expect_eq "XR-2s the Step 0 facts say the permission screen is on, and the project lists no command of its own, when the config sets none" \
+  "permission-screen: on · by default
+screen-commands: none listed · by default" "$(xr_screen)"
+cp "$REX/.bionic/config.yaml" "$REX/xr.keep" 2>/dev/null; printf 'permission-screen: off\nscreen-commands: x deploy\n' >> "$REX/.bionic/config.yaml"
+expect_eq "XR-2t …and as the config sets them when it does" "permission-screen: off · from config.yaml
+screen-commands: x deploy · from config.yaml" "$(xr_screen)"
+rm "$REX/.bionic/config.yaml"; [ ! -f "$REX/xr.keep" ] || mv "$REX/xr.keep" "$REX/.bionic/config.yaml"
 RT_N="$(xr_born_n T6)"
 ex_add T6 lib/e6.sh 'review S2 on'
 expect_eq "RT-1 AC-22.1 task-add on a row already registered is refused (exit 1) and the log still holds its one born line, and no unborn event" "1|1|1|0" "$RT_N|$RC|$(xr_born_n T6)|$(xr_unborn_n T6)"

@@ -415,7 +415,7 @@ expect_eq "IN-0 precondition: I1 and I2 are given, each its words (exit 0 and 0)
 IN_L1="instruction: I1 — $IN_W1"; IN_L2="instruction: I2 — $IN_W2"
 IN_RS="$(in_start bionic:researcher)"
 expect_contains "IN-1 a bionic:researcher start is pushed the survival terms…" "SURVIVAL-BEGIN" "$IN_RS"
-expect_eq "IN-1b …and the I1 line, once" "1" "$(printf '%s\n' "$IN_RS" | /usr/bin/grep -cxF -- "$IN_L1")"
+expect_eq "IN-1b …and the I1 line, once, under a heading that names no giver" "1|1|0" "$(printf '%s\n' "$IN_RS" | /usr/bin/grep -cxF -- "$IN_L1")|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c '^Standing instructions of this run')|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c '^Standing.*the person gave')"
 IN_GP="$(in_start general-purpose)"
 expect_eq "IN-2 a general-purpose start is pushed the I1 line too" "1" "$(printf '%s\n' "$IN_GP" | /usr/bin/grep -cxF -- "$IN_L1")"
 expect_absent "IN-2b …with no survival terms, which stay bionic:*'s (IN-1 read the terms through the same reader)" "SURVIVAL-BEGIN" "$IN_GP"
