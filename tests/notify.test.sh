@@ -799,15 +799,15 @@ section "§STILL-HELD: a finding the confirming review still holds owes a fix ag
 fx_at "$FX_C" fixed; FX_H="$(fp_commit "$RFX" d.sh 3)"
 sh_said() {  # -> the events settling st.md's findings | task-add's exit, the rows it prints, whether it asks a diagnosis
   local s; s="$(nt_owed "$RFX" owed_findings_settled "$FX_P" "$RFX" | sed 's/.*#//' | tr '\t' ' ' | paste -sd, -)"
-  poke "$RFX" task-add --findings "$FP_REC/st.md"; printf '%s|%s %s %s' "$s" "$RC" "$(/usr/bin/grep -c '^| T' <<< "$OUT")" "$(/usr/bin/grep -c 'diagnose structure' <<< "$OUT")"; }
+  poke "$RFX" task-add --findings "$FP_REC/st.md"; printf '%s\n' "$OUT" > "$TMPROOT/sh.out"; printf '%s|%s %s %s' "$s" "$RC" "$(/usr/bin/grep -c '^| T' <<< "$OUT")" "$(/usr/bin/grep -c 'diagnose structure' <<< "$OUT")"; }
 sh_move() { st_log "$RFX" "run/v1|ev=finding|ref=$FP_REC/st.md#1|to=fixed|row=T3|by=orchestrator|at=2026-11-02T00:05:30Z"; }
 sh_move; expect_eq "SH-1 precondition: each fix landed green, one moved to the other's row too: both settled, no task owed" \
   "1 T2 task-add T2,2 T3 task-add T3,1 T3 moved to fixed|0 0 0" "$(sh_said)"
 sed "/^reviewed/s/[.][.].*/..$FX_H/" "$TMPROOT/fx.fixed.md" >> "$FX_D/st.md"
 st_log "$RFX" "$(fr_proof "$FX_H" "$FP_REC/st.md" structure fail piece 2026-11-02T00:06:00Z)"
-SH_1="$(sh_said)"; /usr/bin/grep '^| T' <<< "$OUT" > "$TMPROOT/sh.rows"
+SH_1="$(sh_said)"; /usr/bin/grep '^| T' "$TMPROOT/sh.out" > "$TMPROOT/sh.rows"
 awk -v r="$TMPROOT/sh.rows" '{ print } /^[|] T4 /{ while ((getline l < r) > 0) print l }' "$TMPROOT/fx.plan" > "$FX_P"
-awk '/^## T/ { f = 1 } /owed: the rows/ { f = 0 } f' <<< "$OUT" >> "$FX_P"; seal_fixture "$FX_P" "$(run_log "$FX_P")"
+awk '/^## T/ { f = 1 } /owed: the rows/ { f = 0 } f' "$TMPROOT/sh.out" >> "$FX_P"; seal_fixture "$FX_P" "$(run_log "$FX_P")"
 SH_1="$SH_1;$(sh_said)"; st_log "$RFX" "$(fr_diagnosis D-1 structure 1793586000 2026-11-02T02:20:00Z)"
 SH_1="$SH_1;$(sh_said)"
 expect_eq "SH-2 AC-4.2 the confirming review holds both: nothing settles them and a second fix each is owed, refused until a diagnosis is recorded, then born" \
