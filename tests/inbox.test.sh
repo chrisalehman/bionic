@@ -111,8 +111,14 @@ in_walls() {  # <root> <agent_id> <command>
 }
 
 in_log() { run_log "$1/.bionic/docs/plans/epic-x/wave-x.plan.md"; }   # <root> -> the world's run log
+# A check writes its last line to the run's log after it says `carried`, so its end is waited for: a count taken next
+# would hold that line or not by chance.
 in_ready() {  # <root> <row> -> IN_OUT (both streams), IN_RC: ready from the row's tree, and the line's carry of it
-  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$(carry_log "$(run_address "$1/.bionic/docs/plans/epic-x/wave-x.plan.md")")" bash "$SPAWN" ready )"; IN_RC=$?
+  local dir pid i
+  dir="$(carry_log "$(run_address "$1/.bionic/docs/plans/epic-x/wave-x.plan.md")")"
+  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$dir" bash "$SPAWN" ready )"; IN_RC=$?
+  { read -r pid < "$dir/$2.check.log.pid"; } 2>/dev/null || return 0
+  for i in {1..300}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
 }
 
 W="$(in_world)"
