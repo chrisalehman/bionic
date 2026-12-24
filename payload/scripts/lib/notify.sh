@@ -7,6 +7,11 @@
 #
 #   topic-from=cron.env:BIONIC_NTFY_TOPIC
 #   title-prefix=<a word or two>
+#   asked=<sum> | confirmed=<sum>        setup's own line
+#
+# A good send proves the server took it, not that anyone read it: only the word a test message carried, typed back at
+# setup, confirms the channel. `asked` sums the topic and that word, `confirmed` the topic, so a changed topic reads
+# as unconfirmed.
 #
 # The topic is never stored here: `topic-from=<file>:<VAR>` names a file in the claude home, read at
 # send time and never sourced. A topic is letters, digits, `_` and `-`, or the send fails.
@@ -27,23 +32,36 @@ NOTIFY_RC=1
 # notify_file -> the channel file's path.
 notify_file() { printf '%s/bionic/notify\n' "$(claude_home)"; }
 
-# notify_declared -> rc 0 when the channel file is there to read; BIONIC_NOTIFY=off answers no and moves no path.
-notify_declared() {
-  [ "${BIONIC_NOTIFY:-}" = off ] && return 1
-  local f; f="$(notify_file)"
-  [ -f "$f" ] && [ -r "$f" ]
+# notify_state -> whether the person can be reached: off (BIONIC_NOTIFY=off, which moves no path), absent (no channel
+# file to read), failing (its topic cannot be had, so no send can go), unconfirmed, or confirmed.
+notify_state() {
+  local f topic kept s=unconfirmed
+  f="$(notify_file)"
+  if [ "${BIONIC_NOTIFY:-}" = off ]; then s=off
+  elif [ ! -f "$f" ] || [ ! -r "$f" ]; then s=absent
+  elif ! topic="$(_notify_topic)"; then s=failing
+  elif kept="$(_notify_value "$f" confirmed)" && [ -n "$kept" ] && [ "$kept" = "$(_notify_sum "$topic")" ]; then s=confirmed; fi
+  printf '%s' "$s"
 }
+
+# notify_declared -> rc 0 when a send may be tried, whether or not the person is known to read it.
+notify_declared() { case "$(notify_state)" in off|absent) return 1 ;; esac; }
+
+# notify_why [<file>:<VAR>] -> why the topic cannot be had, and never the topic.
+notify_why() { local w; w="$(_notify_topic "$@")" || printf '%s' "$w"; }
+
+_notify_sum() { printf '%s' "$*" | cksum | tr ' ' '-'; }  # <topic> [<word>]
 
 _notify_value() {  # <file> <key> -> the first `<key>=` line's value
   awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$1" 2>/dev/null \
     | tr -d '\r'
 }
 
-# _notify_topic -> the topic on stdout, read through the channel file's `topic-from=`; rc 1 with
-# the reason on stdout when it cannot be had.
+# _notify_topic [<file>:<VAR>] -> the topic on stdout, read through that name, else the channel file's `topic-from=`;
+# rc 1 with the reason on stdout when it cannot be had.
 _notify_topic() {
   local from src var path val
-  from="$(_notify_value "$(notify_file)" topic-from)"
+  from="${1:-$(_notify_value "$(notify_file)" topic-from)}"
   src="${from%%:*}"; var="${from#*:}"
   if [ -z "$from" ] || [ "$src" = "$from" ] || [ -z "$src" ] || [ -z "$var" ]; then
     printf 'the channel file names no topic-from=<file>:<VAR>'; return 1

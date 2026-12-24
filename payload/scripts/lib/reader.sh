@@ -1092,7 +1092,7 @@ _reader_facts0() {  # <plan>
       printf '%s: %s\n' "$k" "${v:-$d} · $([ -n "$v" ] && echo from config.yaml || echo by default)"
     done
   fi
-  ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: declared'
+  ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: confirmed'
   mp="$(plan_frontmatter_get "$1" model_plan)"; mp=";${mp//[[:space:]]/}"
   for f in "$_READER_LIB_DIR"/../../agents/*.md; do
     k="${f##*/}"; k="${k%.md}"

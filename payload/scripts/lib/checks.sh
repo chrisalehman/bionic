@@ -13,7 +13,7 @@ bionic_need detect.sh detect_statusline_npx_command
 bionic_need patrol.sh patrol_dead_sessions
 
 # Soft: without notify.sh the notification row reads absent.
-bionic_need notify.sh notify_declared || :
+bionic_need notify.sh notify_state || :
 
 bionic_check_route() {  # <setup|cli|user>
   case "${1:-}" in
@@ -223,42 +223,19 @@ bionic_check_working_principles() {
 # The string is the one spelling setup writes as the file's `topic-from=` line; the topic itself is never stored.
 BIONIC_NOTIFY_TOPIC_FROM="cron.env:BIONIC_NTFY_TOPIC"
 
-bionic_check_notify_file() { notify_file; }
-
-# `<VAR> <file>` the channel file names, or nothing when it names none.
-bionic_check_notify_reads() {
-  local from
-  declare -F _notify_value >/dev/null 2>&1 || return 0
-  from="$(_notify_value "$(notify_file)" topic-from 2>/dev/null)"
-  case "$from" in
-    *:*) [ -n "${from%%:*}" ] && [ -n "${from#*:}" ] && printf '%s %s' "${from#*:}" "${from%%:*}" ;;
-  esac
-  return 0
-}
-
-# rc 0 when the variable the default names is set in its file, read as the sender reads it.
-bionic_check_notify_topic_set() {
-  local nf f pat
-  declare -F notify_file >/dev/null 2>&1 || return 1
-  nf="$(notify_file)"
-  f="${nf%/bionic/notify}/${BIONIC_NOTIFY_TOPIC_FROM%%:*}"
-  [ -r "$f" ] || return 1
-  pat="^[[:space:]]*(export[[:space:]]+)?${BIONIC_NOTIFY_TOPIC_FROM#*:}=[\"']?[^\"'[:space:]]"
-  /usr/bin/grep -Eq "$pat" "$f" 2>/dev/null
-}
-
-# declared (the file is there) | offered (a topic to declare against) | absent.
+# notify_state's answer, with absent read as offered when there is a topic to declare against.
 bionic_check_notify_state() {
-  declare -F notify_declared >/dev/null 2>&1 || { printf 'absent'; return 0; }
-  if notify_declared; then printf 'declared'
-  elif bionic_check_notify_topic_set; then printf 'offered'
-  else printf 'absent'; fi
-  return 0
+  local s
+  declare -F notify_state >/dev/null 2>&1 || { printf 'absent'; return 0; }
+  s="$(notify_state)"
+  [ "$s" != absent ] || ! _notify_topic "$BIONIC_NOTIFY_TOPIC_FROM" >/dev/null || s=offered
+  printf '%s' "$s"
 }
 
-# Fires only when offered: a machine with no topic has nothing setup can do.
+# Fires where setup has a question: a channel to declare, or one to confirm.
 bionic_check_notify() {
-  [ "$(bionic_check_notify_state)" = "offered" ]
+  case "$(bionic_check_notify_state)" in offered|unconfirmed) return 0 ;; esac
+  return 1
 }
 
 # No jq is not a question: the step says so and changes nothing.

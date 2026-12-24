@@ -1301,12 +1301,10 @@ esac
 _notify_label="$(bionic_check_label notify)"
 _notify_hint="$(bionic_check_hint notify)"
 case "$(bionic_check_notify_state)" in
-  declared) _notify_reads="$(bionic_check_notify_reads)"
-            if [ -n "$_notify_reads" ]; then
-              _doctor_env3 "$DOCTOR_OK" "$_notify_label" "on" "reads ${_notify_reads%% *} from ${_notify_reads#* }"
-            else
-              _doctor_env3 "$DOCTOR_NIL" "$_notify_label" "on" "$(_doctor_tilde "$(bionic_check_notify_file)") names no topic-from= line, so no notification can go"
-            fi ;;
+  confirmed) _doctor_env3 "$DOCTOR_OK" "$_notify_label" "confirmed" "its topic is $(_notify_value "$(notify_file)" topic-from)" ;;
+  unconfirmed) _doctor_env3 "$DOCTOR_NIL" "$_notify_label" "unconfirmed" "no word typed — " "${_notify_hint}'s notify item" ;;
+  failing)  _doctor_env3 "$DOCTOR_BAD" "$_notify_label" "failing" "$(notify_why), so no notification can go" ;;
+  off)      _doctor_env3 "$DOCTOR_NIL" "$_notify_label" "off" "BIONIC_NOTIFY=off, so nothing is sent" ;;
   offered)  _doctor_env3 "$DOCTOR_NIL" "$_notify_label" "—" "not set — " "${_notify_hint}'s notify item"
             printf '%s\n' "$(bionic_line "      " "${BIONIC_NOTIFY_TOPIC_FROM#*:} is in ${BIONIC_NOTIFY_TOPIC_FROM%%:*} but no channel file exists, so nothing is sent")" ;;
   *)        _doctor_env3 "$DOCTOR_NIL" "$_notify_label" "—" "not set — set ${BIONIC_NOTIFY_TOPIC_FROM#*:} in ${BIONIC_NOTIFY_TOPIC_FROM%%:*}, then ${_notify_hint} offers it" ;;
