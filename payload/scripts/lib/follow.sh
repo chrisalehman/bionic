@@ -206,8 +206,6 @@ _follow_open() {
   done < <(fill_roster_holds "$d" 2>/dev/null)
   FOLLOW_OPEN="${o#, }" FOLLOW_ENDED="${w#, }"
 }
-# follow_rows <plan> [<task>] -> FOLLOW_ROWS, the names any session's roster holds open for this run, one `<sid> TAB <name>
-# TAB <task>` each, `-` for a name bound to no task, and FOLLOW_WORK, those at work, whatever their role; less <task>'s own.
 follow_rows() {
   local s n r e b id ids=""
   FOLLOW_ROWS="" FOLLOW_WORK=""
@@ -223,9 +221,8 @@ follow_rows() {
     [ "$e" != - ] || FOLLOW_WORK="$FOLLOW_WORK${FOLLOW_WORK:+, }$n"
   done < <(fill_plan_holds "$1")
 }
-# follow_places <plan> -> 0 with FOLLOW_FREE, the places left in the batch, and FOLLOW_TAKEN, the open tasks that hold
-# one, of FOLLOW_ROWS; 1 where nothing counts them: `regression: end` or `no`, no build yet, or a run that holds every
-# start. An open writer's task holds one until its landing is on the roster, ended or not: its version is still to come.
+# An open writer's task holds a place in the batch until its landing is on the roster, ended or not: its version is still
+# to come.
 follow_places() {
   local s n r e done="" w t=0
   FOLLOW_FREE="" FOLLOW_TAKEN=""
@@ -250,7 +247,6 @@ follow_places() {
   fi
   FOLLOW_FREE=$((FOLLOW_BATCH - FOLLOW_STOOD - t)); [ "$FOLLOW_FREE" -ge 0 ] || FOLLOW_FREE=0
 }
-# follow_places_said -> why follow_places left none, in words.
 follow_places_said() {
   local v="versions stand"; [ "$FOLLOW_STOOD" != 1 ] || v="version stands"
   printf "the batch's %s places are taken: %s %s unproven and these tasks are open: %s; one more task starts once a whole run has its result\n" \
