@@ -811,12 +811,17 @@ OWED_DUE
   return 0
 }
 
-# owed_unheard -> `notify: <OWED_UNHEARD>`, rc 0, when no channel is declared (silenced under BIONIC_NOTIFY=off);
-# rc 1 when one is. Every printer of a holding ask calls it.
+# owed_unheard -> `notify: <state> — <why>`, rc 0; rc 1 when it is confirmed. Every printer of a holding ask
+# calls it.
 OWED_UNHEARD='none — no channel is declared, so an ask reaches the person only in this chat'
 owed_unheard() {
-  declare -F notify_declared >/dev/null 2>&1 && notify_declared && return 1
-  local w="$OWED_UNHEARD"
-  [ "${BIONIC_NOTIFY:-}" != off ] || w="off — sends are silenced${w#*declared}"
+  local w="$OWED_UNHEARD" s=absent
+  ! declare -F notify_state >/dev/null 2>&1 || s="$(notify_state)"
+  case "$s" in
+    confirmed) return 1 ;;
+    off) w="off — sends are silenced${w#*declared}" ;;
+    failing) w="failing — $(notify_why)${w#*declared}" ;;
+    unconfirmed) w='unconfirmed — no test message to its address has been answered, so the person may be unreachable; /bionic:setup confirms the channel' ;;
+  esac
   printf 'notify: %s\n' "$w"
 }

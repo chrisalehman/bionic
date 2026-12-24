@@ -151,7 +151,7 @@ _setup_item_verb() {  # <name>
         edited) say "update bionic's working principles span without asking, in $(principles_file)" ;;
         *)      say "show bionic's working principles and ask again before adding them to $(principles_file)" ;;
       esac ;;
-    notify)             say "declare the notification channel in $(notify_file) (its topic read from ${BIONIC_NOTIFY_TOPIC_FROM%%:*}) and send one test notification" ;;
+    notify)             say "declare or confirm the notification channel in $(notify_file) with one test notification" ;;
     *)                  return 1 ;;
   esac
   return 0
@@ -758,51 +758,86 @@ setup_working_principles() {
 }
 
 # Step 9: the notification channel, `<claude home>/bionic/notify`: where the topic is read (never copied) and a
-# title prefix. One question for the file and one test send; no topic is said. A failed test send is not a failed step.
+# title prefix. A yes sends one test message carrying a word; that word, typed back at a later run, confirms the
+# channel. Neither it nor the topic is printed: who relays this output must not be able to answer.
+_setup_notify_write() {  # <file> <asked= or confirmed= line> -> the file, that line its only one of the two
+  local file="$1"
+  SETUP_TMP=""
+  { mkdir -p "${file%/*}" && _setup_stage_tmp "${file}.setup" && {
+      if [ -f "$file" ]; then awk '!/^(asked|confirmed)=/' "$file"
+      else printf 'topic-from=%s\ntitle-prefix=bionic\n' "$BIONIC_NOTIFY_TOPIC_FROM"; fi
+      printf '%s\n' "$2"
+    } >| "$SETUP_TMP" && _setup_publish_tmp "$SETUP_TMP" "$(bionic_link_target "$file")"; } 2>/dev/null && return 0
+  [ -z "$SETUP_TMP" ] || rm -f "$SETUP_TMP" 2>/dev/null
+  item "$SETUP_BAD" "notifications" "could not write ${file} — it is as it was"
+  action "declare the notification channel in ${file} (bionic could not write the file)"
+  return 1
+}
+
+_setup_notify_word() {  # <file> -> 0 send a new message · 1 no · 2 nobody answered · 3 a word was typed and judged
+  local answer=""
+  printf '   Type the word the last test notification carried, or y to send a new one: '
+  IFS= read -r answer || [ -n "$answer" ] || { say ""; return 2; }
+  say ""
+  # A phone capitalises a first word.
+  answer="$(printf '%s' "$answer" | tr 'A-Z' 'a-z' | tr -d '[:space:]')"
+  case "$answer" in y|yes) return 0 ;; ''|n|no) return 1 ;; esac
+  if [ "$(_notify_sum "$(_notify_topic)" "$answer")" != "$(_notify_value "$1" asked)" ]; then
+    item "$SETUP_BAD" "notifications" "not the word the last test notification carried — still unconfirmed"
+    action "type the word the last test notification carried, or y for a new one, at ${SETUP_SELF_CMD} --only notify"
+  elif _setup_notify_write "$1" "confirmed=$(_notify_sum "$(_notify_topic)")"; then
+    item "$SETUP_OK" "notifications" "confirmed in ${1} — the run can reach you"
+  fi
+  return 3
+}
+
 setup_notify() {
   _setup_wants notify || return 0
-  local file src var from state
+  local file src var from state word new="" ask="Send one test notification now, carrying a word to type back?"
   file="$(notify_file 2>/dev/null)" || return 0
   from="$BIONIC_NOTIFY_TOPIC_FROM"; src="${from%%:*}"; var="${from#*:}"
   state="$(bionic_check_notify_state)"
   say ""
   say "9. Notifications"
-  if [ "$state" = "declared" ]; then
-    item "$SETUP_OK" "notifications" "already declared in ${file} — nothing to do"  # idempotence guard: notify item
-    return 0
-  fi
-  if [ "$state" = "absent" ]; then
-    item "$SETUP_NIL" "notifications" "no ${var} in ${file%/bionic/notify}/${src} — nothing to declare yet"
-    action "to be told when the run needs you, set ${var}=<your ntfy topic> in ${file%/bionic/notify}/${src}, then run ${SETUP_SELF_CMD} --only notify"
-    return 0
-  fi
+  case "$state" in
+    confirmed) item "$SETUP_OK" "notifications" "already confirmed in ${file} — nothing to do"; return 0 ;;  # idempotence guard: notify item
+    off) item "$SETUP_NIL" "notifications" "BIONIC_NOTIFY=off, so nothing is sent"; return 0 ;;
+    failing)
+      item "$SETUP_BAD" "notifications" "no notification can go — $(notify_why)"
+      action "mend the notification channel of ${file}: $(notify_why)"
+      return 0 ;;
+    absent)
+      item "$SETUP_NIL" "notifications" "$(notify_why "$from") — nothing to declare yet"
+      action "to be told when the run needs you, set ${var}=<your ntfy topic> in ${file%/bionic/notify}/${src}, then run ${SETUP_SELF_CMD} --only notify"
+      return 0 ;;
+    offered)
+      say "   bionic can tell you when a run is waiting on you (an approval, a gate act, a delivery)."
+      say "   It would write ${file}:"
+      say "     topic-from=${from}"
+      say "     title-prefix=bionic"
+      say "   The topic stays in ${src}; it is read when a notification is sent, and never copied."
+      new="$from"; ask="Declare the channel, and send one test notification now, carrying a word to type back?" ;;
+  esac
+  if [ "$state" = unconfirmed ] && [ "${SETUP_ALL:-0}" != 1 ] && [ -n "$(_notify_value "$file" asked)" ]; then
+    _setup_notify_word "$file"; _setup_consent_rc=$?
+    [ "$_setup_consent_rc" -ne 3 ] || return 0
+  else consent "   $ask"; _setup_consent_rc=$?; fi
+  if [ "$_setup_consent_rc" -ne 0 ]; then _setup_say_declined "$_setup_consent_rc" "${file} is as it was and nothing is sent."; action "declare the notification channel in ${file} and send one test notification — $(_setup_answer_yes notify)"; return 0; fi  # consent gate: notify item
 
-  say "   bionic can tell you when a run is waiting on you (an approval, a gate act, a delivery)."
-  say "   It would write ${file}:"
-  say "     topic-from=${from}"
-  say "     title-prefix=bionic"
-  say "   The topic stays in ${src}; it is read when a notification is sent, and never copied."
-  consent "   Declare the channel, and send one test notification now?"; _setup_consent_rc=$?
-  if [ "$_setup_consent_rc" -ne 0 ]; then _setup_say_declined "$_setup_consent_rc" "${file} is not written and nothing is sent."; action "declare the notification channel in ${file} and send one test notification — $(_setup_answer_yes notify)"; return 0; fi  # consent gate: notify item
-
-  SETUP_TMP=""
-  if ! { mkdir -p "${file%/*}" && _setup_stage_tmp "${file}.setup" \
-         && printf 'topic-from=%s\ntitle-prefix=bionic\n' "$from" >| "$SETUP_TMP" \
-         && _setup_publish_tmp "$SETUP_TMP" "$file"; } 2>/dev/null; then
-    [ -z "$SETUP_TMP" ] || rm -f "$SETUP_TMP" 2>/dev/null
-    item "$SETUP_BAD" "notifications" "could not write ${file} — it is as it was"
-    action "declare the notification channel in ${file} (bionic could not write the file)"
-    return 0
-  fi
-  notify_send "setup test" "bionic setup: this is the one test notification. If you can read it, the run can reach you here."
+  # Six letters: never a yes or a no, and a short read is refused as easy to guess.
+  word="$(od -An -N3 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n' | tr '0-9a-f' 'a-p')"
+  [ "${#word}" -eq 6 ] || { item "$SETUP_BAD" "notifications" "no random word could be made — nothing is sent"; return 0; }
+  # Kept before the send, so a word that arrives can always be answered.
+  _setup_notify_write "$file" "asked=$(_notify_sum "$(_notify_topic "$new")" "$word")" || return 0
+  notify_send "setup test" "bionic setup: the run can reach you here once you type this back in the session. The word: ${word}"
   case "${NOTIFY_RC:-1}" in
-    0) item "$SETUP_OK" "notifications" "declared in ${file} — one test notification sent" ;;
-    *) item "$SETUP_NIL" "notifications" "declared in ${file} — the test notification did not go"
-       action "check that ${var} in ${file%/bionic/notify}/${src} is your ntfy topic and the network is up — the channel is declared, the test notification did not go" ;;
+    0) item "$SETUP_OK" "notifications" "one test notification sent — unconfirmed until its word is typed back"
+       action "type the word the test notification carried, as the answer to ${SETUP_SELF_CMD} --only notify" ;;
+    *) item "$SETUP_NIL" "notifications" "the test notification did not go — unconfirmed"
+       action "check that ${var} in ${file%/bionic/notify}/${src} is your ntfy topic and the network is up, then $(_setup_answer_yes notify)" ;;
   esac
   return 0
 }
-
 
 setup_summary() {
   say ""

@@ -1276,7 +1276,7 @@ tick_watch_facts() {  # <file>
       TICK_ONYOU="${k} open${age}, holds ${h:-nothing}"
       [ "${n:-1}" -le 1 ] || TICK_ONYOU="${TICK_ONYOU}; and $((n - 1)) more on you"
     }
-    # tick_on_you_say -> the ON-YOU sentence, and the no-channel line when no channel is declared.
+    # tick_on_you_say -> the ON-YOU sentence, and owed_unheard's line unless the channel is confirmed.
     tick_on_you_say() {
       local u
       say "ON-YOU — the run waits only on you: ${TICK_ONYOU}"
