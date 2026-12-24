@@ -245,16 +245,17 @@ walk_head() {
   printf '%s' "$hh"
 }
 
-# walk_settle <plan> <evidence> < verdicts -> WALK_DONE, WALK_LEFT (ids a line: a name may hold spaces), WALK_WAVE;
-# exit 1 with WALK_WHY. In the caller's shell. A CONFIRMED row naming a plan criterion is a proof; the record holds every
-# plan criterion a standing walk proof names, read before the new walk is pending, so none is taken from under one.
+# walk_settle <plan> <evidence> < verdicts -> WALK_DONE, WALK_REFUTED, WALK_LEFT (ids a line: a name may hold spaces),
+# WALK_WAVE; exit 1 with WALK_WHY. In the caller's shell. A CONFIRMED row naming a plan criterion is a proof, a REFUTED one
+# a failed proof, taking the earlier back; the record holds every plan criterion a standing walk proof confirms, read
+# before the new walk is pending, so none is taken from under one.
 walk_settle() {
   local plan="$1" ev="$2" ac v known facts walked named=$'\n' left=""
-  WALK_DONE=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
+  WALK_DONE=""; WALK_REFUTED=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
   _proof_reader_load && known="$(reader_criteria "$plan" 2>/dev/null)" || known=""
   proof_facts_at "$(proof_run_plan "$plan")" || { WALK_WHY="the run's facts cannot be read, so the standing walk cannot be judged"; return 1; }
   walked="$(_proof_facts_awk -F'|' "$(proof_fact_awk)"'ev() == "proof" { k = line_kv("kind"); e = line_kv("evidence"); a = line_kv("ac")
-      if (k == "walk") w[e] = 1; else if (k == "" && a != "") by[a] = e }
+      if (k == "walk") w[e] = 1; else if (k == "" && a != "") { if (line_kv("result") == "fail") delete by[a]; else by[a] = e } }
     END { for (a in by) if (by[a] in w) print a }')"
   while IFS='	' read -r ac v; do
     [ -n "$ac" ] || continue
@@ -265,7 +266,11 @@ walk_settle() {
          return 1 ;;
     esac
     named="$named$ac"$'\n'
-    if [ "$v" = CONFIRMED ]; then WALK_DONE="${WALK_DONE:+$WALK_DONE$'\n'}$ac"; else WALK_LEFT="${WALK_LEFT:+$WALK_LEFT$'\n'}$ac"; fi
+    case "$v" in
+      CONFIRMED) WALK_DONE="${WALK_DONE:+$WALK_DONE$'\n'}$ac" ;;
+      REFUTED) WALK_REFUTED="${WALK_REFUTED:+$WALK_REFUTED$'\n'}$ac" ;;
+      *) WALK_LEFT="${WALK_LEFT:+$WALK_LEFT$'\n'}$ac" ;;
+    esac
   done
   while IFS= read -r ac; do
     [ -n "$ac" ] || continue
@@ -298,15 +303,15 @@ walk_register() {
   return 0
 }
 walk_append() {
-  local ac
+  local ac r
   if ! proof_event "$WALK_PLAN" "${WALK_EV[@]}"; then
     poker_unwritten "the walk proof at ${WALK_HEAD:0:12} in the run's log of $WALK_PLAN" "proof-add with the same arguments"
   fi
-  while IFS= read -r ac; do
+  while IFS=$'\t' read -r ac r; do
     [ -n "$ac" ] || continue
-    proof_event "$WALK_PLAN" "ac=$ac" "evidence=$WALK_REL" \
+    proof_event "$WALK_PLAN" "ac=$ac" "evidence=$WALK_REL" ${r:+"$r"} \
       || say "the walk is registered, but the proof of $ac could not be appended to the run's log: register the walk again."
-  done <<< "$WALK_DONE"
+  done <<< "$WALK_DONE"$'\n'"$(printf '%s\n' "$WALK_REFUTED" | awk 'NF { print $0 "\tresult=fail" }')"
   proof_pending
 }
 # walk_recorded: one `ev=walk` line naming the record and how many criteria it discharged, after the proofs; the
@@ -317,8 +322,8 @@ walk_recorded() {  # <plan> <record docs-relative>
     || say "the walk is registered, but the ev=walk line could not be appended to the landing record."
 }
 walk_said() {  # <record docs-relative> -> what the registration discharged, one line, each list's ids joined by "; "
-  printf 'the walk discharged %s (%s); left as they stood: %s; record: %s; verdict: %s' \
-    "$(_walk_ids "${WALK_DONE:-no criterion}")" "${WALK_N:-0}" "$(_walk_ids "${WALK_LEFT:-none}")" "$1" "$WALK_WAVE"
+  printf 'the walk discharged %s (%s); refuted: %s; left as they stood: %s; record: %s; verdict: %s' \
+    "$(_walk_ids "${WALK_DONE:-no criterion}")" "${WALK_N:-0}" "$(_walk_ids "${WALK_REFUTED:-none}")" "$(_walk_ids "${WALK_LEFT:-none}")" "$1" "$WALK_WAVE"
 }
 _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $0 }'; }   # <ids, one per line> -> one line
 
