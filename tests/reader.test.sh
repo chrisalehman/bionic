@@ -1247,7 +1247,7 @@ for k in 1 3 4 5 6; do ru "proof|kind=verdict|ac=AC-1.$k|verdict=REFUTED|head=$R
 ru_git commit -q --allow-empty -m 'past the review, no code'
 expect_eq "RU-1 AC-6.1 a later review's REFUTED reads refuted and by nothing, over a proof, one the person approved and a section read green; the waiver and the measure stand" \
   "1=refuted: 2=discharged:proof 3=refuted: 4=discharged:waiver 5=refuted: 6=discharged:proof" "$(ru_cells)"
-ru_n() { grep -c "refuted$1"; }
+ru_n() { grep -c refuted; }
 expect_eq "RU-2 AC-6.1 every caller reads it, handing in no commit: the cell question, the gate's matrix, the plan's figures, a held command" "state=refuted|3|3|3" \
   "$(bash "$READER" "$RUP" cell AC-1.1)|$(ru_lib 'matrix_load "$2"; matrix_table_rows' | ru_n)|$(ru_lib '_plan_matrix_acs "$2"' | ru_n)|$(
      ru_lib 'proof_hold_begin; _proof_ask "$2" reader_cells "$2" >/dev/null; _proof_ask "$2" reader_cells "$2"; proof_hold_end' | ru_n)"
