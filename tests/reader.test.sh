@@ -431,7 +431,7 @@ expect_eq "NW-4 the stale check sums each criterion and reads its Test cell" \
 expect_eq "NW-5 the close's row is the criterion owed at 9 whose Test is its measure" "AC-1.2" "$(word close "$WORDS_NEW")"
 WC_NEW="$(words_card "$WS/new")"
 expect_eq "NW-6 the Step 2 parse reads a spec headed Test design, its two criteria counted, one unit and one live" "rc=0|1" \
-  "$(printf '%s\n' "$WC_NEW" | tail -1)|$(printf '%s\n' "$WC_NEW" | awk -F'\t' '$1 == "REQ-1" && $3 == "0/2" && $5 == 1 && $7 == 1 { n++ } END { print n + 0 }')"
+  "$(printf '%s\n' "$WC_NEW" | tail -1)|$(printf '%s\n' "$WC_NEW" | awk -F'\t' '$1 == "REQ-1" && $3 == "0/2" && $4 == "unit 1 · live 1" { n++ } END { print n + 0 }')"
 
 section "OLD-WORDS"
 # fails-when: the same plan under the old heading answers otherwise, gives a wall no rows, or the parse refuses it.

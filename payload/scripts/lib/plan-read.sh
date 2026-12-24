@@ -678,16 +678,19 @@ plan_read_root() {
 # the file's requirements, decisions and test rows, never from stdin. A defective document (no `## Goal`, a `### REQ-`
 # with no `provenance:`) is refused by name before any of it is read. Backticks come off every cell.
 
-# A decision row: its title, the label and closing period off, and what it serves. Shared by the parse and the cut of a
-# title written with no bold span.
+# A decision row: its title, the label and closing period off, what it serves, and the first sentence after the title.
+# Shared by the parse and the cut of a title written with no bold span.
 _PLAN_READ_DEC_AWK='
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 function clean(s) { gsub(/`/, "", s); gsub(/\t/, " ", s); return trim(s) }
-function dec_out(id, serves, title) {
-  title = clean(title)
+function plain(s) { gsub(/\*\*/, "", s); return clean(s) }
+function dec_out(id, serves, title, rest) {
+  title = clean(title); rest = plain(rest)
+  sub(/^((\.|:|—|--)[ \t]*)+/, "", rest)
+  if (match(rest, /\. /)) rest = substr(rest, 1, RSTART)
   sub(/^D[0-9]+[ \t]*(—|--|-|:)[ \t]*/, "", title)
   sub(/\.$/, "", title)
-  print "DROW" OFS id OFS title OFS clean(serves)
+  print "DROW" OFS id OFS title OFS clean(serves) OFS rest
 }
 '
 # A Criterion cell is read by criteria_of, and a Test cell by test_named: the rules every reader of the table shares.
@@ -704,9 +707,9 @@ function flush_nd() { if (ndbuf != "") { print "ND" OFS clean(ndbuf); ndbuf = ""
 function flush_req() {
   if (rid == "") return
   if (rprov == "") { err("REQ-" rid " has no provenance: line"); rid = ""; return }
-  print "RROW" OFS "REQ-" rid OFS rtext OFS racs
+  print "RROW" OFS "REQ-" rid OFS rtext OFS racs OFS plain(rsay)
   if (riss != "") print "RISS" OFS "REQ-" rid OFS riss OFS racids
-  rid = ""; rtext = ""; rprov = ""; racs = 0; riss = ""; racids = ""; rlast = ""
+  rid = ""; rtext = ""; rprov = ""; racs = 0; riss = ""; racids = ""; rlast = ""; rsay = ""
 }
 # The (D<n>; REQ-...) group is lifted out and the text on both sides read as one; a leading bold span is the title, else
 # the cut takes the first sentence.
@@ -725,7 +728,7 @@ function flush_dec(   line, id, serves) {
     serves = id; sub(/^D[0-9]+;[ \t]*/, "", serves)
     sub(/;.*$/, "", id)
     line = decl_splice(line)
-    if (match(line, /^\*\*[^*]+\*\*/)) dec_out(id, serves, substr(line, 3, RLENGTH - 4))
+    if (match(line, /^\*\*[^*]+\*\*/)) dec_out(id, serves, substr(line, 3, RLENGTH - 4), substr(line, RLENGTH + 1))
     else {
       gsub(/\*\*/, "", line); gsub(/\t/, " ", line)
       print "DCUT" OFS id OFS serves OFS line
@@ -741,14 +744,24 @@ function words(s, n,   a, m, k, o) {
   for (k = 1; k <= m && k <= n; k++) o = o (o == "" ? "" : " ") a[k]
   return o
 }
-function flush_adr(   line, path) {
+function flush_adr(   line, path, group) {
   if (abuf == "") return
   line = abuf; abuf = ""
   if (!match(line, /`[^`]*adr-[^`]*`/)) return
   path = substr(line, RSTART + 1, RLENGTH - 2)
   if (line !~ /\(D[0-9]+[^)]*\)/) err("ADR line names " path " with no (D<n>) group")
+  while (match(line, /\(D[0-9]+[^)]*\)/)) {
+    group = substr(line, RSTART, RLENGTH); line = substr(line, RSTART + RLENGTH)
+    while (match(group, /D[0-9]+/)) { print "ADR" OFS substr(group, RSTART, RLENGTH) OFS path; group = substr(group, RSTART + RLENGTH) }
+  }
 }
-function flush_all() { flush_nd(); flush_req(); flush_dec(); flush_adr() }
+function flush_say() { if (say != "") print "SAY" OFS sub2 OFS plain(say); say = ""; gap = 0 }
+# The kinds of test counted for <r>, in the order the table first names them.
+function kinds(r,   i, o) {
+  for (i = 1; i <= kn; i++) if ((r, kord[i]) in ecnt) o = o (o == "" ? "" : " · ") kord[i] " " ecnt[r, kord[i]]
+  return o
+}
+function flush_all() { flush_nd(); flush_req(); flush_dec(); flush_adr(); flush_say() }
 BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
 /^## / {
   flush_all()
@@ -773,13 +786,21 @@ BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
   }
   else if (h ~ /Component boundaries/) sub2 = "dec"
   else if (h ~ /ADR pointers/) sub2 = "adr"
-  else if (h ~ /^(Approach|Risks|Worth your eye)[ \t]*$/) sub2 = "aside"
+  else if (h ~ /^Approach[ \t]*$/) sub2 = "approach"
+  else if (h ~ /^(Risks|Worth your eye)[ \t]*$/) sub2 = "risk"
   else sub2 = ""
   next
 }
-sec == "goal" || sub2 == "aside" { next }
-# A task-scale design paragraph: the first paragraph under `## Design`, else the Goal.
-sec == "design" && designdone != 1 {
+sec == "goal" { next }
+# The approach and the risks are kept whole, an entry a paragraph or a list item with the indented lines under it.
+sub2 == "approach" || sub2 == "risk" {
+  if (trim($0) == "") { gap = 1; next }
+  if (/^([-*+]|[0-9]+[.)])[ \t]/ || (gap && !/^[ \t]/)) flush_say()
+  gap = 0; sub(/^[-*+][ \t]+/, ""); say = say (say == "" ? "" : " ") trim($0)
+  next
+}
+# A task-scale design paragraph: the first paragraph under `## Design`, before any heading of its own.
+sec == "design" && sub2 == "" && designdone != 1 {
   if (trim($0) == "") { if (DESIGN != "") designdone = 1 }
   else DESIGN = DESIGN (DESIGN == "" ? "" : " ") clean($0)
   next
@@ -803,6 +824,7 @@ sec == "reqs" && rid != "" {
   }
   else if (/^provenance:/) { rprov = clean(substr($0, 12)); rlast = "provenance" }
   else if (/^- AC-/) { racs++; split(clean(substr($0, 3)), w, /[ \t]+/); racids = racids (racids == "" ? "" : " ") w[1] }
+  else if (rprov == "" && !racs && trim($0) != "") rsay = rsay (rsay == "" ? "" : " ") trim($0)
   next
 }
 # The Test cell names a section that stands, a new one, or, on a human row, a person; a section said to stand is checked
@@ -821,9 +843,11 @@ sec == "test" && /^[ \t]*\|/ {
     else if (!named && !test_human(c[4])) err(erowid ": its Test cell names no section: write <file> § <title> for a test that exists, or <file> new § <title> for one to write; a human row may name the person who checks it")
     if (named && !TN_NEW) print "TSEC" OFS erowid OFS TN_FILE OFS TN_TITLE
   }
-  if (!(r in eapp)) { eapp[r] = c[2]; enum++; eord[enum] = r }
-  ecnt[r, c[4]]++
-  tot[c[4]]++
+  if (!(r in call)) eord[++enum] = r
+  if (c[2] != "" && !((r, c[2]) in asaid)) { asaid[r, c[2]] = 1; eapp[r] = eapp[r] (eapp[r] == "" ? "" : " · ") c[2] }
+  k = (c[4] == "") ? "unnamed" : c[4]
+  if (!(("total", k) in ecnt)) kord[++kn] = k
+  ecnt[r, k] += nc; ecnt["total", k] += nc
   call[r] += nc; tcall += nc
   if (named && !TN_NEW) { cov[r] += nc; tcov += nc }
   next
@@ -849,19 +873,15 @@ END {
   print "META" OFS "design" OFS DESIGN
   for (i = 1; i <= enum; i++) {
     r = eord[i]
-    print "EROW" OFS r OFS eapp[r] OFS (cov[r] + 0) "/" (call[r] + 0) OFS (ecnt[r, "static"] + 0) OFS (ecnt[r, "unit"] + 0) \
-      OFS (ecnt[r, "hermetic"] + 0) OFS (ecnt[r, "live"] + 0) OFS (ecnt[r, "human"] + 0)
+    print "EROW" OFS r OFS eapp[r] OFS (cov[r] + 0) "/" call[r] OFS kinds(r)
   }
-  if (enum > 0) {
-    print "EROW" OFS "total" OFS "" OFS (tcov + 0) "/" (tcall + 0) OFS (tot["static"] + 0) OFS (tot["unit"] + 0) \
-      OFS (tot["hermetic"] + 0) OFS (tot["live"] + 0) OFS (tot["human"] + 0)
-  }
+  if (enum > 0) print "EROW" OFS "total" OFS "" OFS (tcov + 0) "/" tcall OFS kinds("total")
 }
 '
 
 plan_read_doc() {  # <verb> <artifact> — sets the PLAN_DOC_* globals, or PLAN_DOC_ERR and 1
   PLAN_DOC_ERR=""; PLAN_DOC_DESIGN=""; PLAN_DOC_SCALE=""; PLAN_DOC_RIGOR=""; PLAN_DOC_WALK=""; PLAN_DOC_WRITERS=""; PLAN_DOC_MROWS="0"
-  PLAN_DOC_ND=(); PLAN_DOC_RROW=(); PLAN_DOC_DROW=(); PLAN_DOC_EROW=(); PLAN_DOC_RISS=()
+  PLAN_DOC_ND=(); PLAN_DOC_RROW=(); PLAN_DOC_DROW=(); PLAN_DOC_EROW=(); PLAN_DOC_RISS=(); PLAN_DOC_SAY=(); PLAN_DOC_ADR=()
   local out line key rest k v rc tsec="" T=$'\t'
   bionic_need run.sh budget_cap && bionic_need plan.sh plan_cut && bionic_need proof.sh _proof_ask \
     || { PLAN_DOC_ERR="$(bionic_unloaded "lib/run.sh, lib/plan.sh and lib/proof.sh"), so the document is not read"; return 1; }
@@ -878,10 +898,10 @@ plan_read_doc() {  # <verb> <artifact> — sets the PLAN_DOC_* globals, or PLAN_
             rest="${line#DCUT"$T"}"; k="${rest%%"$T"*}"; rest="${rest#*"$T"}"
             v="${rest%%"$T"*}"; rest="${rest#*"$T"}"
             plan_cut "$rest" || :
-            printf 'DCUT\t%s\t%s\t%s\n' "$k" "$v" "$PLAN_CUT_HEAD" ;;
+            printf 'DCUT\t%s\t%s\t%s\t%s\n' "$k" "$v" "$PLAN_CUT_HEAD" "$PLAN_CUT_REST" ;;
           (*) printf '%s\n' "$line" ;;
         esac
-      done <<< "$out" | awk -F'\t' "$_PLAN_READ_DEC_AWK"'BEGIN { OFS = "\t" } $1 == "DCUT" { dec_out($2, $3, $4); next } { print }')" ;;
+      done <<< "$out" | awk -F'\t' "$_PLAN_READ_DEC_AWK"'BEGIN { OFS = "\t" } $1 == "DCUT" { dec_out($2, $3, $4, $5); next } { print }')" ;;
   esac
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -894,6 +914,8 @@ plan_read_doc() {  # <verb> <artifact> — sets the PLAN_DOC_* globals, or PLAN_
       RISS) PLAN_DOC_RISS[${#PLAN_DOC_RISS[@]}]="$rest" ;;
       DROW) PLAN_DOC_DROW[${#PLAN_DOC_DROW[@]}]="$rest" ;;
       EROW) PLAN_DOC_EROW[${#PLAN_DOC_EROW[@]}]="$rest" ;;
+      SAY)  PLAN_DOC_SAY[${#PLAN_DOC_SAY[@]}]="$rest" ;;
+      ADR)  PLAN_DOC_ADR[${#PLAN_DOC_ADR[@]}]="$rest" ;;
       TSEC) tsec="${tsec}${rest}"$'\n' ;;
     esac
   done < <(printf '%s\n' "$out")

@@ -1069,31 +1069,61 @@ reader_q_facts() {  # <plan> <step0|step1|step2|step3> -> the facts; 2 a usage, 
   printf 'document: %s\ngoal: %s\n' "$doc" "$(plan_goal_paragraph "$doc")"
   "_reader_facts$n" "$1" "$doc"
 }
-_reader_fact_default() {  # <plan> <key> <value> <source> -> its line when the plan's header does not set <key>
-  [ -n "$(plan_frontmatter_get "$1" "$2")" ] || printf '%s: %s\n' "$2" "${3:-not declared}${3:+ · $4}"
-}
-_reader_facts0() {  # <plan>
-  local root lvl k d v f m e mp
-  plan_read_header "$1" | while IFS= read -r v; do printf '%s: %s · from the plan\n' "${v%%=*}" "${v#*=}"; done
+# The settings a step's facts print: a `<Name>:` word opens a group, each other word is a setting. `marks` stands for the
+# header's lines that are no setting, and the recorded overrides.
+_READER_BRANCHES="Branches: working-branch base-sha integration-branch merges"
+_READER_CONFIG="Run: name seed intent rigor regression whole-run project-regression review-cadence fix-policy scale scale-recommendation
+ epic wave release goals forecast fix-forecast passes overrun-${PLAN_BUDGETS// / overrun-} tests-growth-reason marks
+ $_READER_BRANCHES Paths: project docs tmp archive-root requirements spec adrs
+ Shape: surface_type language has_ui multi_agent deploy_target use_worktree cleanup_on_finish environments parallel-budget
+ Gates: walk design-interview permission-answers permission-screen notify Models: model_plan"
+_reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <what it means>]`, or `not declared`
+  local h k v s w root lvl
+  h=$'\n'"$(plan_read_header "$1")"$'\n'; root="$(plan_read_root "$1")"
   lvl="$(rigor_level "$(plan_frontmatter_get "$1" rigor)" 2>/dev/null)"
-  _reader_fact_default "$1" review-cadence "${lvl:+$REVIEW_CADENCE_DEFAULT}" "from the rigor"
-  _reader_fact_default "$1" fix-policy "${lvl:+$FIX_POLICY_DEFAULT}" "from the rigor"
+  for k in $2; do
+    v=""; w=""; s="from the plan"
+    case "$h" in *$'\n'"$k="*) v="${h#*$'\n'"$k="}"; v="${v%%$'\n'*}" ;; esac
+    case "$k:$v" in
+      *::) printf 'group: %s\n' "${k%:}"; continue ;;
+      name:) v="${1##*/}"; v="${v%.plan.md}"; s="from the plan's file name" ;;
+      rigor:?*) w="$(rigor_print "$v" 2>/dev/null)"; w="${w#*(}"; w="${w%)}"; w="${w/mind/reviewer}"
+        s="$(scale_cell "$(plan_frontmatter_get "$1" scale)" rigor 2>/dev/null)"
+        [ -z "$s" ] || w="${w:+$w · }$([ "$s" = "$v" ] && echo "the scale's default" || echo "not the scale's default, which is $s")"
+        s="from the plan" ;;
+      regression:) v="$(plan_regression_at "$1")"; s="not declared" ;;
+      whole-run:) k="whole run"; v="$(plan_regression_clause "$(plan_regression_at "$1")" "$root")"; s="" ;;
+      project-regression:) k="project regression"; v="$(config_value "$root" regression "")"; s="from config.yaml" ;;
+      review-cadence:) v="${lvl:+$REVIEW_CADENCE_DEFAULT}"; s="from the rigor" ;;
+      fix-policy:) v="${lvl:+$FIX_POLICY_DEFAULT}"; s="from the rigor" ;;
+      marks:) _reader_marks "$1" "$h"; continue ;;
+      merges:) k="Step 8 merges into"; v="$(plan_integration_branch "$1")"; s="" ;;
+      project:) v="$root"; s="" ;;
+      docs:) v="${root:+$(docs_root "$root")}"; s="" ;;
+      tmp:) v="${root:+$(tmp_root "$root")}"; s="by default" ;;
+      archive-root:) v="${root:+$(archive_root "$root")}"
+        s="$([ -n "$(config_value "$root" archive-root "")" ] && echo from config.yaml || echo by default)" ;;
+      multi_agent:true) w="multi-agent, tiered dispatch" ;;
+      multi_agent:false) w="single-thread" ;;
+      design-interview:false*) w="waived" ;;
+      design-interview:*) w="required" ;;
+      permission-*) v="$(config_value "$root" "$k" "")"; s="from config.yaml"
+        [ -n "$v" ] || { s="by default"; v=on; [ "$k" = permission-answers ] || v=off; } ;;
+      notify:) ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: declared'; continue ;;
+      model_plan:*) _reader_models "$v"; continue ;;
+    esac
+    printf '%s: %s\n' "$k" "${v:-not declared}${v:+${s:+ · $s}}${w:+ · $w}"
+  done
+}
+_reader_marks() {  # <plan> <header lines>
+  printf '%s' "$2" | awk -v known=" ${_READER_CONFIG//$'\n'/ } " '{ e = index($0, "="); k = substr($0, 1, e - 1) }
+    e && !index(known, " " k " ") { print k ": " substr($0, e + 1) " · from the plan" }'
   _reader_of "$1" override | awk -F'|' "$_READER_AWK"'{ printf "override %s: %s · by %s · at %s\n", line_kv("setting"), line_kv("value"), line_kv("by"), line_kv("at") }'
-  plan_regression_declared "$1" || printf 'regression: %s · not declared\n' "$(plan_regression_at "$1")"
-  root="$(plan_read_root "$1")"
-  printf 'whole run: %s\n' "$(plan_regression_clause "$(plan_regression_at "$1")" "$root")"
-  if [ -n "$root" ]; then
-    printf 'project: %s\ndocs: %s\n' "$root" "$(docs_root "$root")"
-    v="$(config_value "$root" regression "")"; [ -z "$v" ] || printf 'project regression: %s · from config.yaml\n' "$v"
-    v="$(config_value "$root" archive-root "")"
-    _reader_fact_default "$1" archive-root "$(archive_root "$root")" "$([ -n "$v" ] && echo from config.yaml || echo by default)"
-    for k in permission-answers:on permission-screen:off; do
-      d="${k#*:}"; k="${k%:*}"; v="$(config_value "$root" "$k" "")"
-      printf '%s: %s\n' "$k" "${v:-$d} · $([ -n "$v" ] && echo from config.yaml || echo by default)"
-    done
-  fi
-  ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: declared'
-  mp="$(plan_frontmatter_get "$1" model_plan)"; mp=";${mp//[[:space:]]/}"
+}
+_reader_models() {  # <model_plan> -> a line a role: the plan's word, else its role file's
+  local mp=";${1//[[:space:]]/}" f k m e
+  case "$mp" in *";orchestrator="*) ;; *) echo 'model orchestrator: not declared' ;; esac
+  printf '%s\n' "${mp//;/$'\n'}" | awk -F= '$1 != "" { print "model " $1 ": " ($2 == "" ? "not declared" : $2 " · from the plan") }'
   for f in "$_READER_LIB_DIR"/../../agents/*.md; do
     k="${f##*/}"; k="${k%.md}"
     case "$mp" in *";$k="*) continue ;; esac
@@ -1102,10 +1132,14 @@ _reader_facts0() {  # <plan>
     printf 'model %s: %s · from the role file\n' "$k" "${m:-unknown}${e:+-$e}"
   done
 }
+_reader_facts0() { _reader_settings "$1" "$_READER_CONFIG"; }  # <plan>
 _reader_facts1() {  # <plan> <requirements>
   local cont
-  printf '%s\n' ${PLAN_DOC_RROW[@]+"${PLAN_DOC_RROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " criteria: " $3 }'
+  printf '%s\n' "group: Requirements" ${PLAN_DOC_RROW[@]+"${PLAN_DOC_RROW[@]}"} | awk -F'\t' 'NF < 2 { print; next }
+    { print $1 ": " $2; print $1 " says: " ($4 == "" ? "nothing stated" : $4); print $1 " criteria: " $3 }'
+  echo 'group: Not doing'
   printf 'not doing: %s\n' ${PLAN_DOC_ND[@]+"${PLAN_DOC_ND[@]}"} | /usr/bin/grep -v '^not doing: $'
+  echo 'group: Inherited'
   cont="$(plan_read_inherit_from "$2")"
   plan_read_inherited "$2" | awk -F'\t' '$1 == "dropped" { d++; next } $1 == "unknown" { u = u "inherited disposal naming none: " $2 "\n"; next }
     $1 != "" { n++ } $1 == "adopted" { a++ } $1 == "again" { c++ } $1 == "closed" { k++ }
@@ -1113,11 +1147,31 @@ _reader_facts1() {  # <plan> <requirements>
   [ -z "$cont" ] || printf 'inherited from: %s\n' "${cont#"$(plan_read_root "$2")"/}"
 }
 _reader_facts2() {  # <plan> <spec>
+  local k v
   [ -z "$PLAN_DOC_DESIGN" ] || printf 'design: %s\n' "$PLAN_DOC_DESIGN"
-  printf '%s\n' ${PLAN_DOC_DROW[@]+"${PLAN_DOC_DROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " serves: " $3 }'
+  printf '%s\n' ${PLAN_DOC_SAY[@]+"${PLAN_DOC_SAY[@]}"} | awk -F'\t' 'NF { if ($1 != g) print "group: " ($1 == "risk" ? "Risks" : "Approach"); g = $1; print g ": " $2 }'
+  _reader_settings "$1" "$_READER_BRANCHES"
+  echo 'group: Decisions'
+  printf '%s\n' ${PLAN_DOC_ADR[@]+"${PLAN_DOC_ADR[@]}"} "" ${PLAN_DOC_DROW[@]+"${PLAN_DOC_DROW[@]}"} | awk -F'\t' '
+    !NF { rows = 1; next }
+    !rows { if (!seen[$1, $2]++) rec[$1] = rec[$1] (rec[$1] == "" ? "" : ", ") $2; next }
+    { print $1 ": " $2; print $1 " says: " ($4 == "" ? "nothing stated" : $4); print $1 " serves: " $3
+      print $1 " record: " (rec[$1] == "" ? "none" : rec[$1]) }'
+  echo 'group: Test design'
   printf '%s\n' ${PLAN_DOC_EROW[@]+"${PLAN_DOC_EROW[@]}"} | awk -F'\t' 'NF { r = ($1 == "total") ? "all" : $1; split($3, c, "/")
-    print r " test types: static " $4 " · unit " $5 " · hermetic " $6 " · live " $7 " · human " $8
-    print r " covered by an existing test: " c[1] " of " c[2] " criteria" }'
+    if (r != "all") print r " tested by: " ($2 == "" ? "nothing stated" : $2)
+    print r " test types: " $4; print r " covered by an existing test: " c[1] " of " c[2] " criteria" }'
+  echo 'group: Files'
+  for k in requirements design adrs design-ledger; do
+    v="$(plan_frontmatter_get "$2" "$k")"; [ -n "$v" ] || v="$(plan_frontmatter_get "$1" "$k")"
+    case "$k:$v" in
+      requirements:*) printf 'requirements: %s\n' "${v:-not declared}" ;;
+      design:?*) printf 'design file: %s\n' "$v" ;;
+      design-ledger:?*) printf 'design-ledger: %s\n' "$v" ;;
+      adrs:*) { printf '%s\n' ${PLAN_DOC_ADR[@]+"${PLAN_DOC_ADR[@]}"} | cut -f2; printf '%s\n' "$v" | tr -s ' ,' '\n'; } |
+        awk '/adr-/ && !seen[$0]++ { print "decision record: " $0; n++ } END { if (!n) print "decision record: none" }' ;;
+    esac
+  done
 }
 _reader_facts3() {  # <plan>
   local p="$1" rows ceil k v
