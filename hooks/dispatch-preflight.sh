@@ -525,7 +525,7 @@ case "$DP_SUBAGENT" in
   bionic:reviewer)
     dispatch_finding reviewer-retired "$DP_SUBAGENT" ;;
 esac
-# The log is folded once, in this shell, for every read below: a fold made in a subshell is lost with it.
+# One fold of the log, in this shell, serves every read below: one made in a subshell is lost with it.
 [ -z "$PLAN" ] || ! bionic_need proof.sh proof_facts_at || proof_facts_at "$PLAN" 2>/dev/null || :
 if ! role_is_readonly "$DP_SUBAGENT" && [ -z "$DP_PROTOTYPE" ] && [ -n "$PLAN" ]; then
   # The run's held place, through lib/fill.sh, so the tick and this wall agree. An approval this hook cannot read
@@ -555,8 +555,7 @@ if ! role_is_readonly "$DP_SUBAGENT" && [ -n "$DP_UNBOUND_PLAN" ]; then
 fi
 
 # == A ROW THAT READS AN APPROVAL WAITS FOR IT
-# A row waiting on `approval:<name>`, or held by an open decision (lib/owed.sh `owed_held_by`), is refused, whatever the
-# role, until the person's approval stands.
+# A row waiting on `approval:<name>`, or held by an open decision, is refused, whatever the role, until it stands.
 DP_ASKED=""
 [ -z "${DP_NAME_AMBIG_SAY:-}" ] || dispatch_finding name-ambiguous "$DP_ROW_NAME" "$DP_NAME_ROWS" "$PLAN"
 if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then

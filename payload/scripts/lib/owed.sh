@@ -614,12 +614,13 @@ owed_settle() {
 
 # A put opens a round and the next ruling of its number closes it; a ruling with no put open is a round of its own.
 # A decision is open while its last put has no ruling after it, withdrawn when its last ruling is. Over `D<n> TAB
-# <verb>` per entry, in order -> `D<n> TAB <rounds> TAB <ruled|withdrawn|open>` per decision, by first entry.
+# <verb>` per entry, in order -> `D<n> TAB <rounds> TAB <ruled|withdrawn|open>` per decision, by first entry; then the
+# rows its newest put holds, given as a put's ninth field, past those `decisions_list` prints.
 OWED_ROUNDS_AWK='
   { d = $1; if (!(d in r)) { o[++n] = d; r[d] = 0 } }
-  $2 == "put" { r[d]++; st[d] = "open"; next }
+  $2 == "put" { r[d]++; st[d] = "open"; h[d] = $9; next }
   { if (st[d] != "open") r[d]++; st[d] = ($2 == "withdrawn") ? "withdrawn" : "ruled" }
-  END { for (i = 1; i <= n; i++) printf "%s\t%d\t%s\n", o[i], r[o[i]], st[o[i]] }'
+  END { for (i = 1; i <= n; i++) printf "%s\t%d\t%s%s\n", o[i], r[o[i]], st[o[i]], (h[o[i]] == "" ? "" : "\t" h[o[i]]) }'
 owed_decisions() {  # <plan> -> its run's decisions' rounds, by whose answer each still waits
   bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { print line_kv("d") "\t" line_kv("verb") }' 2>/dev/null \
     | awk -F'\t' "$OWED_ROUNDS_AWK" | owed_unanswered "$1"
@@ -636,24 +637,18 @@ owed_unanswered() {
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
 }
 
-# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row the newest put of an open decision holds, or of any; 2 unread. One
-# pass over the run's standing facts, and no other while nothing is held: the dispatch check asks it at every launch. The
+# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row the newest put of an open decision holds, or of any; 2 unread. The
 # scheduler asks at each of its passes, so its memo keeps the answer (units.sh `_units_once`).
 owed_held_by() {
   bionic_need units.sh _units_once && bionic_need proof.sh proof_facts_at || return 2
-  _units_once "held${2:+-$2}" "$1" "" _owed_held_by_made "$@"
+  _units_once "held${2:-}" "$1" "" _owed_held_by_made "$@"
 }
 _owed_held_by_made() {
-  local e r=""
-  proof_facts_at "$1" || return 2
-  e="$(_proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'index($0, "|ev=decision|") { print line_kv("d") "\t" line_kv("verb") "\t" line_kv("holds") }')" || return 2
-  [[ $e == *$'\tput\t'[!$'\n']* ]] || return 0
-  [ -n "${2:-}" ] || r="$(printf '%s\n' "$e" | awk -F'\t' "$OWED_ROUNDS_AWK" | owed_unanswered "$1")"
-  printf '%s\n\034\n%s\n' "$r" "$e" | awk -F'\t' -v all="${2:-}" '
-    $0 == "\034" { put = 1; next }
-    !put { if ($3 == "open") open[$1] = 1; next }
-    $2 == "put" { if (!($1 in h)) D[++n] = $1; h[$1] = $3 }
-    END { for (i = 1; i <= n; i++) if (all != "" || D[i] in open) { m = split(h[D[i]], r, " "); for (k = 1; k <= m; k++) print r[k] "\t" D[i] } }'
+  local r
+  r="$(_proof_facts_read "$1" -F'|' "$_LINE_FIELDS_AWK"'!index($0, "|ev=decision|") { next }
+    { $0 = line_kv("d") "|" line_kv("verb") "|||||||" line_kv("holds") }'"$OWED_ROUNDS_AWK")" || return 2
+  case "$r" in *$'\t'*$'\t'*$'\t'*) ;; *) return 0 ;; esac
+  printf '%s\n' "$r" | owed_unanswered "$1" | awk -F'\t' -v all="${2:-}" '$3 == "open" || all != "" { n = split($4, h, " "); for (i = 1; i <= n; i++) print h[i] "\t" $1 }'
 }
 
 # owed_decisions_read <plan> -> OWED_DECISIONS, `owed_decisions` of <plan>, and OWED_DECISIONS_OF, <plan>: the test of
@@ -711,8 +706,8 @@ owed_review_act() {
     *) return 1 ;;
   esac
 }
-# _owed_review_facts <plan> <question> <root> -> what owed_review_act weighs, each kind led by its letter; the next read
-# runs under the last row that carries the question
+# _owed_review_facts <plan> <question> <root> -> what owed_review_act weighs, each kind led by its letter; the last
+# row that carries the question is its next read's
 _owed_review_facts() {
   local h; h="$(owed_held_by "$1" 2>/dev/null)"
   [ -z "$h" ] || { printf 'H\t%s\n' "${h//$'\n'/$'\nH\t'}"; units_live_rows "$1" --question "$2" 2>/dev/null | sed 's/^/L	/'; }

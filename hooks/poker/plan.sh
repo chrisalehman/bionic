@@ -1604,8 +1604,7 @@ BRF_EOF
       die_run "REFUSED — row $ST_ID names no role: $ST_SAID" "$ST_AGAIN --role bionic:$ST_OFFER"
       exit 1
     fi
-    # The tick's waits (`units_waiting`), of a pending row alone, and the decisions holding a row of any state; start
-    # reads a correction's merge itself.
+    # The tick's waits, a pending row's alone, and the decisions holding any row; start reads a correction's merge itself.
     sched_budget_read "$PV_REPO" "$(session_id)"
     ST_W="$(set -o pipefail; { units_waiting "$PV_PLAN" "$(fill_step_token "$PV_PLAN")" 2>/dev/null
       owed_held_by "$PV_PLAN" | sed $'s/\t/&approval:/' || printf '%s\ta decision not read\n' "$ST_ID"; } | awk -F'\t' -v r="$ST_ID" -v k="$ST_KIND" \
