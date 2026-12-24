@@ -808,7 +808,7 @@ sed "/^reviewed/s/[.][.].*/..$FX_H/" "$TMPROOT/fx.fixed.md" >> "$FX_D/st.md"
 st_log "$RFX" "$(fr_proof "$FX_H" "$FP_REC/st.md" structure fail piece 2026-11-02T00:06:00Z)"
 SH_1="$(sh_said)"; /usr/bin/grep '^| T' "$TMPROOT/sh.out" > "$TMPROOT/sh.rows"
 awk -v r="$TMPROOT/sh.rows" '{ print } /^[|] T4 /{ while ((getline l < r) > 0) print l }' "$TMPROOT/fx.plan" > "$FX_P"
-awk '/^## T/ { f = 1 } /owed: the rows/ { f = 0 } f' "$TMPROOT/sh.out" >> "$FX_P"; seal_fixture "$FX_P" "$(run_log "$FX_P")"
+awk '/^## T/ { f = 1 } /owed: the rows/ { f = 0 } f' "$TMPROOT/sh.out" >> "$FX_P"; plan_fixture_reuse "$FX_P" T5 T6; seal_fixture "$FX_P" "$(run_log "$FX_P")"
 SH_1="$SH_1;$(sh_said)"; st_log "$RFX" "$(fr_diagnosis D-1 structure 1793586000 2026-11-02T02:20:00Z)"
 SH_1="$SH_1;$(sh_said)"
 expect_eq "SH-2 AC-4.2 the confirming review holds both: nothing settles them and a second fix each is owed, refused until a diagnosis is recorded, then born" \
