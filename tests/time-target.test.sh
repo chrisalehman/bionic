@@ -6,6 +6,7 @@
 #   §TOOL     tools/speed.sh's least=, its stop at a run within, the ready copy's tree
 #   §BUDGET   the turn end folding the log four times is caught on the speed tool's copies
 #   §CEILING  each key's program starts at 1,914 lines within its ceiling
+#   §NO-WAIVER a log with no waiver pays nothing for the waiver's rule
 #   §KEPT     a pass over a still run reads no byte of the log
 # FIXTURE FIDELITY: every figure is the speed tool's own run of the command, under the shell the host starts it with, on copies
 # of the generator's 100-row run (tests/lib/fixture-run.sh). The copies live under the
@@ -220,6 +221,25 @@ expect_eq "C6-1 one start planted on the stop hook's path in the tool's copy: th
 SCP="tick=300 wall=x"
 SCR=""; for c in "tick 300" "tick 301" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
 expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|tick:over|wall:nan|stop:none|" "$SCR"
+
+section "NO-WAIVER — on a log with no waiver the waiver's rule starts no program"
+# fails-when: the shell test for a waiver line is gone from either rule, so a run where nobody waived pays for the rule at
+# each tick. The count to hold is the same command's with both rules answering nothing. The commit check asks neither.
+NW_P="$FS/plain/proj/payload/scripts/lib/proof.sh"; NW_L="$(ls "$FS"/plain/snap/seal/*.log)"; cp "$NW_L" "$SANDBOX/nw.log"
+nw_n() { fl_count "$FS" "$1" "$1-nw"; fl_f "$FS" "$1-nw" starts; }  # <key> -> its starts
+nw_with() { cat >> "$NW_P"; nw_n "$1"; git -C "$FS/plain/proj" checkout -q -- .; }  # <key> <lines on stdin> -> its starts, the lines last in lib/proof.sh
+expect_eq "NW-0 meta: the copy's log holds a waiver, and none once its lines are out" "1 0" \
+  "$(/usr/bin/grep -c '|ev=waiver|' "$NW_L") $(/usr/bin/grep -v '|ev=waiver|' "$SANDBOX/nw.log" > "$NW_L"; /usr/bin/grep -c '|ev=waiver|' "$NW_L")"
+NW_W="$(nw_n wall)"; NW_T="$(nw_n tick)"
+expect_regex "NW-0b meta: the commit check and the tick are counted there" '^[1-9][0-9]+ [1-9][0-9]+$' "$NW_W $NW_T"
+NW_NONE='proof_waived() { :; }; proof_findings_waived() { :; }'
+expect_eq "NW-1 AC-1.4 each starts as many programs as with no waiver rule at all" "$(nw_with wall <<< "$NW_NONE") $(nw_with tick <<< "$NW_NONE")" "$NW_W $NW_T"
+for k in 'proof_waived [[ $READER_FOLD =~ $q ]] || return 0' 'proof_findings_waived case "$READER_FOLD" in *"|ev=waiver|ac="*) ;; *) return 0 ;; esac'; do
+  NW_F="$(sed -n "/^${k%% *}() {/,/^}/p" "$NW_P")"
+  NW_M="$(nw_with tick <<< "${NW_F/"  ${k#* }"/}")"
+  expect_true "NW-2 with the test of the log out of ${k%% *}, the tick starts more: ${NW_M:-none} > $NW_T" test "${NW_M:-0}" -gt "$NW_T"
+done
+cp "$SANDBOX/nw.log" "$NW_L"
 
 section "KEPT — a pass over a still run reads what its look kept, and no byte of the log"
 # fails-when: a kept pass reads the log (K1); merge facts gone, short or of another version are trusted (K3); a request

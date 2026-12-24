@@ -585,6 +585,27 @@ expect_eq "WS-6b a standing proof naming card, which the plan names no criterion
   "$RC|$(wk_cell AC-1.1 'card prints whole' 'scorecard reads judge')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 
+
+section "§TWO-TABLES: a record with two verdict tables is read by the newest (AC-2.2)"
+# fails-when: the parser stops at the first table, so a record read again keeps its first verdicts and its first head.
+tt_rows() { printf '| %s | %s | read |\n' AC-1.1 "$1" AC-1.2 "$2" AC-1.3 "$3" 'card prints whole' CONFIRMED 'scorecard reads judge' CONFIRMED; }
+wk_rec walk-two 'verdict: REFUTED — AC-1.2' "head: $WK_A" "$(tt_rows CONFIRMED REFUTED CONFIRMED)"
+printf '\n# read again\n\nhead: %s\n\n| AC | verdict | why |\n|---|---|---|\n%s\n\nverdict: CONFIRMED — all\n' "$WK_C" "$(tt_rows CONFIRMED confirmed CONFIRMED)" >> "$WK_DIR/walk-two.md"
+wk_add walk-two
+expect_eq "TT-1 AC-2.2 a walk's record read twice registers (exit 0) at its second head, the criterion its first table refutes discharged by it" \
+  "0|1|discharged proof record/wave-01-fixture/walk-two.md" \
+  "$RC|$(s46_proved "$PWK" | /usr/bin/grep -c "^proved: kind=walk head=$WK_C .* evidence=record/wave-01-fixture/walk-two.md$")|$(wk_cell AC-1.2)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+{ printf 'reviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: piece\n\n| AC | verdict | why |\n|---|---|---|\n%s\n' "${WK_B:0:10}" "${WK_C:0:10}" "$(tt_rows REFUTED CONFIRMED CONFIRMED)"
+  printf '\n| AC | verdict | why |\n|---|---|---|\n%s\n\nwhat the reader found\n' "$(tt_rows CONFIRMED UNVERIFIABLE CONFIRMED)"; } > "$WK_DIR/ev-two.md"
+printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-two agent_id=a-w-two subagent_type=bionic:auditor files=.bionic/docs/record/wave-01-fixture/ev-two.md)" >> "$(roster_of "$RWK")"
+poke "$RWK" proof-add review record/wave-01-fixture/ev-two.md --question evidence --reader w-two
+expect_eq "TT-2 AC-2.2 …and a review's registers its second table's verdicts, none of the first" "0|AC-1.1=CONFIRMED AC-1.2=UNVERIFIABLE AC-1.3=CONFIRMED" \
+  "$RC|$(wk_ev proof | sed -n 's/.*|kind=verdict|ac=\(AC-[^|]*\)|verdict=\([^|]*\)|.*ev-two.md.*/\1=\2/p' | paste -sd' ' -)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+wk_rec walk-twice 'verdict: CONFIRMED — all' - "$(tt_rows CONFIRMED CONFIRMED CONFIRMED)"; echo 'verdict: REFUTED — or not' >> "$WK_DIR/walk-twice.md"
+wk_add walk-twice; expect_eq "TT-3 one table with two verdict: lines is refused still" "1|1" "$RC|$(/usr/bin/grep -c 'gives 2 verdict: lines' <<< "$OUT")"
+
 POKE_BOUND="$WK_BOUND_WAS"
 
 section "§HAND-HOLDS: the report of a run with no delivery says the run's log holds none yet (AC-27.1)"

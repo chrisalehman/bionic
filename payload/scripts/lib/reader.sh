@@ -1,8 +1,8 @@
 #!/bin/bash
 # payload/scripts/lib/reader.sh — the one reader of a run's log, `<docs>/record/<plan name>/run.log`.
 #   reader_main <plan> <question> [args]   answers one question of the closed list.
-# `reader_facts` folds lines into facts, in the order last set: lines equal but for `at=` are one (save a step or
-# approval given again, and timed hands); a later line with the same `reader_identity` fields replaces the earlier;
+# `reader_facts` folds lines into facts, in the order last set: lines equal but for `at=` are one (save a step,
+# approval or waiver given again, and timed hands); a later line with the same `reader_identity` fields replaces the earlier;
 # a discarded verdict replaces none; `cancel` retracts what it names. A question's form is `yes` (exit alone),
 # `value` (`key=value` lines), `list` (facts) or `raw` (the log's own lines, read before any fold). An unknown question, no plan or a missing argument exits 2. bash 3.2.
 
@@ -164,8 +164,8 @@ _READER_FACTS_AWK="$_READER_VERDICT_AWK$_READER_FIRST_AWK"'
     if (t == "cancel" && named == "hand") for (x in live) if (act[x] == id) delete live[x]
     if (t == "cancel") { delete live[id]; return }
     if (t == "verdict" && run_killed(f["result"]) && (id in live)) return
-    # a step or approval given again stands at its new place
-    if ((named == "step" || named == "approval") && (id in live) && fact[id] == body) delete live[id]
+    # a step, approval or waiver given again stands at its new place
+    if ((named == "step" || named == "approval" || named == "waiver") && (id in live) && fact[id] == body) delete live[id]
     if ((id in live) && fact[id] == body) return
     live[id] = 1; fact[id] = body; type[id] = t; stamp[id] = f["at"]; place[id] = ++seq
   }
@@ -429,6 +429,9 @@ _READER_STATE_AWK='
     if (sE == "proof" && vf("kind") == "inherited") sn("inherited|" sh)
     else if (sE == "proof") { sn(X = "proof|kind=" vf("kind") "|question=" vf("question") "|ac=" vf("ac") "|scope=" vf("scope") "|point=" vf("point"))
       V = sg(X, "evidence"); W = V == vf("evidence") || V == "" || vf("kind") != "review" ? "" : sg(X, "head") ":" V
+      # A move to fixed answers the readings before it.
+      if (vf("kind") == "review") for (Y in SA) if (index(Y, "proof|kind=review|") == 1 && sg(Y, "evidence") == vf("evidence") && sg(Y, "head") != vf("head") && (R = sg(Y, "moved")) ~ /:fixed:/) {
+        gsub(/:fixed:[^:,]*/, "&:read", R); gsub(/:read:read/, ":read", R); ss(Y, "moved", R) }
       srw(X, "^(kind|question|ac|scope|point)=", (V == vf("evidence") ? "bound moved " : "") "was"); if (W != "") sx(X, "was", W); ss(X, "n", SLN) }
     if (MF) st("malformed")
     if (sE ~ /^(ready|published|returned)$/) { delete SA[X = "ret|row=" sR]; if (sE == "returned") { sn(X); SA[X] = X "|" $0 } }

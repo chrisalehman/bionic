@@ -663,7 +663,7 @@ poker_verb_release() {
   # A review question failing at the head holds the request; only a passing reading or the person's waiver answers it.
   out="$(facts_reviews "$PV_PLAN" "$head" 2>/dev/null)"; rc=$?
   [ "$rc" -ne 2 ] || poker_fold_unread release
-  out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "its fixes landed and no reading has passed over them" : "a finding of its newest reading stands") }')"
+  out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "each finding is fixed or waived, and no reading has passed since" : "a finding of its newest reading stands") }')"
   if [ -n "$out" ]; then
     rq=""
     for q in $(printf '%s\n' "$out" | sed 's/([^)]*)//g; s/,/ /g'); do

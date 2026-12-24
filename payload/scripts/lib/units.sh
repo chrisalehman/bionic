@@ -248,18 +248,17 @@ units_diagnosis() {
 UNITS_LOOP_PASSES=3
 # units_loop_stop <plan> <record|question> -> 0 when the passes are full (UNITS_LOOP_FULL) and the newest failed
 # confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*;
-# UNITS_LOOP_WAIVED yes when a waiver of the question is newer than its last failed reading.
+# UNITS_LOOP_WAIVED yes while the person's waiver of the question stands (`proof_waived`).
 units_loop_stop() {
   local q
   UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""; UNITS_LOOP_WAIVED=""
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
-  bionic_need reader.sh reader_events && bionic_need plan-read.sh allowance_value || return 2
+  bionic_need reader.sh reader_q_reviews && bionic_need plan-read.sh allowance_value && bionic_need proof.sh proof_waived || return 2
   q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
   [ -n "$q" ] || return 1
-  UNITS_LOOP_WAIVED="$(reader_events "$1")" || return 2
-  UNITS_LOOP_WAIVED="$(printf '%s\n' "$UNITS_LOOP_WAIVED" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("question") != q { next }
-    line_kv("ev") == "waiver" { w = "yes" } line_kv("ev") == "proof" && line_kv("result") == "fail" { w = "" } END { print w }')"
+  UNITS_LOOP_WAIVED="$(proof_waived "$1")" || return 2
+  case $'\n'"$UNITS_LOOP_WAIVED" in *$'\n'"$q"$'\t'*) UNITS_LOOP_WAIVED=yes ;; *) UNITS_LOOP_WAIVED="" ;; esac
   units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
   UNITS_LOOP="$(set -o pipefail; diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
   [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
@@ -1420,7 +1419,7 @@ _units_sched_awk() {
       return 0
     }
     # live_head(i): row i may read the moving head: no open row of its kind sharing a question goes first, and work
-    # has landed past its last reading; past it the judge decides (live_judge). A wait sets lwhy.
+    # has landed past its last reading or live_due; past it the judge decides (live_judge). A wait sets lwhy.
     function live_head(i,   j, h, k, o) {
       if (rbadq[i]) { lwhy = "the read names a question outside " pq " or sits on a row that is not a review"; return 0 }
       for (j = 1; j <= n; j++) {
@@ -1437,7 +1436,7 @@ _units_sched_awk() {
           o = live_oldest(i, 0)
           lwhy = "the head past the " o " review proof at " substr(prvq[o], 1, 12) " is not known here"; return 0
         }
-        if (live_oldest(i, 1) == "") { lwhy = "nothing landed past the " qlab[i] " review proof at " substr(livehead, 1, 12); return 0 }
+        if (live_oldest(i, 1) == "" && !live_due(i)) { lwhy = "nothing landed past the " qlab[i] " review proof at " substr(livehead, 1, 12); return 0 }
         return live_judge(i)
       }
       if (!("review" in prvh)) {
@@ -1446,13 +1445,13 @@ _units_sched_awk() {
       }
       h = prvh["review"]
       if (livehead == "") { lwhy = "the head past the review proof at " substr(h, 1, 12) " is not known here"; return 0 }
-      if (livehead == h) { lwhy = "nothing landed past the review proof at " substr(h, 1, 12); return 0 }
+      if (livehead == h && !live_due(i)) { lwhy = "nothing landed past the review proof at " substr(h, 1, 12); return 0 }
       return live_judge(i)
     }
 
     # rdparse: the piece and whole lines of each question of the judge (facts_state). A question owes a read (rdo) when a line
-    # reads uncovered, its piece line absent, or a line failing with a landed fix for each finding (`unconfirmed`); a line
-    # failing with a finding no fix answers holds it, since no read passes it before that fix. A whole line absent owes
+    # reads uncovered, its piece line absent, or a line failing with each finding fixed or waived (`unconfirmed`); a line
+    # failing with a finding neither answers holds it, since no read passes it before its fix. A whole line absent owes
     # nothing here: a read past a reading is dealt a piece range, which never answers it. rdq is the state a wait names.
     function rdparse(   m, E, k, f, nf, q, s) {
       if (rdp) return rdok
@@ -1474,6 +1473,8 @@ _units_sched_awk() {
       for (q in rdo) return 1
       return 0
     }
+    # live_due(i): row i owes a read where nothing landed, as after a waiver; the judge is not run for it.
+    function live_due(i) { return (readst != "" && rdparse() && live_owes(i)) }
     function live_judge(i,   k, q, s, m, Q) {
       if (readst == "") { needread = 1; lwhy = "the reviews are judged by facts_state and are not known here"; return 0 }
       if (!rdparse()) { lwhy = "the reviews are not known here: " readst; return 0 }
@@ -1484,7 +1485,7 @@ _units_sched_awk() {
         q = (nq[i] ? rq[i, k] : Q[k])
         s = s (k > 1 ? ", " : "") q " " ((q in rdq) ? rdq[q] : "covered")
       }
-      lwhy = "the judge (facts_state) reads " s " at " substr(livehead, 1, 12) "; a question owes a read when it is uncovered, or failing with a landed fix for each finding"
+      lwhy = "the judge (facts_state) reads " s " at " substr(livehead, 1, 12) "; a question owes a read when it is uncovered, or failing with each finding fixed or waived"
       return 0
     }
     # revcover(j, p): review row j is met once it covers the head, and for a row whose Files are all prose (p) once each
@@ -1509,13 +1510,13 @@ _units_sched_awk() {
     function live_idle(j,   k) {
       if (!nq[j]) {
         if (!("review" in prvh) || livehead == "") return 0
-        if (livehead == prvh["review"]) return 1
+        if (livehead == prvh["review"]) return !live_due(j)
         return (readst != "" && rdparse() && !live_owes(j))
       }
       if (livehead == "") return 0
       for (k = 1; k <= nq[j]; k++) if (!(rq[j, k] in prvq)) return 0
       for (k = 1; k <= nq[j]; k++) if (prvq[rq[j, k]] != livehead) break
-      if (k > nq[j]) return 1
+      if (k > nq[j]) return !live_due(j)
       return (readst != "" && rdparse() && !live_owes(j))
     }
 

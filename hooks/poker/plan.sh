@@ -112,7 +112,7 @@ run_counts() {
   cells="$(reader_facts() { printf '%s\n' "$facts"; }; reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
   if [ $# -ge 5 ]; then growth="$5"; else growth="$(units_growth "$plan" 2>/dev/null)"; fi
   if [ $# -ge 4 ]; then calls="$4"; else calls="$(run_calls "$plan" "$root" "$on" "$growth")" || return 2; fi
-  printf '%s\n' "$facts" | UNITS="$(units_rows "$plan" 2>/dev/null)" ROWS="$growth" CELLS="$cells" CALLS="$calls" awk -F'|' "$_LINE_FIELDS_AWK"'
+  printf '%s\n' "$facts" | UNITS="$(units_rows "$plan" 2>/dev/null)" ROWS="$growth" CELLS="$cells" CALLS="$calls" awk -F'|' "$_READER_AWK$_READER_DROP_AWK"'
     BEGIN {
       n = split(ENVIRON["UNITS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 10) { t++; row[f[1]] = 1 }
       n = split(ENVIRON["ROWS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); if (f[2] == "added") ad++ }
@@ -120,11 +120,10 @@ run_counts() {
       n = split(ENVIRON["CALLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 2 && f[1] == "call") { k++; if (!(f[2] in s)) o[++ns] = f[2]; s[f[2]]++ }
     }
     (e = line_kv("ev")) == "published" && ((r = line_kv("row")) in row) && !(r in ld) { ld[r] = 1; nl++ }
-    e == "drop" && (r = line_kv("row")) in row { dp[r] = 1 }
     e == "follow" && (line_kv("result") == "red" || line_kv("result") == "green") { fr++ }
     END {
       for (i = 2; i <= ns; i++) { x = o[i]; for (j = i - 1; j >= 1 && o[j] > x; j--) o[j + 1] = o[j]; o[j + 1] = x }
-      for (r in dp) if (!(r in ld)) nd++
+      for (r in row) if (dropped(r)) nd++
       printf "run: tasks=%d landed=%d%s planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d · calls=%d", t, nl, (nd ? " dropped=" nd : ""), t - ad, ad, fr, nc, m, w, k
       for (i = 1; i <= ns; i++) printf " %s=%d", o[i], s[o[i]]
       printf "\n" }'
@@ -2444,21 +2443,19 @@ RR_AGAINST_EOF
     # `facts_reviews` reads it at the head, with its reason. Only
     # a passed newest reading draws the pass mark. A plan the judge cannot deal shows the recorded result.
     # Each question counts its readings (review proofs) and its passes of the loop (diagnoses).
-    RR_REVIEWS=""; RR_FAILED=""; RR_READ=""; RR_LINKS=""
+    RR_REVIEWS=""; RR_FAILED=""; RR_READ=""
     RR_COV="$(facts_reviews "$PV_PLAN" "$RR_HEAD" 2>/dev/null)"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_header rigor; RR_RIGOR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^rigor=//p')"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
-    # `RR_LINKS` is each question's chain in log order, a waiver with its instant: a waiver stands while it is last.
     while IFS= read -r line; do
-      line_field_v r "$line" question || continue
-      if line_field_v h "$line" ev && [ "$h" = waiver ]; then line_field_v h "$line" at; RR_LINKS="$RR_LINKS $r/$h"
-      else RR_LINKS="$RR_LINKS $r/"; line_field_v h "$line" result && RR_READ="$RR_READ $r/$h"; fi
+      line_field_v r "$line" question && line_field_v h "$line" result && RR_READ="$RR_READ $r/$h"
     done <<< "$RR_ANS"
     for q in $PROOF_QUESTIONS; do
       role=critic
       [ "$q" != evidence ] || [ "$RR_RIGOR" != double ] || role=auditor
       line="$(proof_last_line "$PV_PLAN" review "$q" 2>/dev/null)"
-      wat=""; for r2 in $RR_LINKS; do case "$r2" in "$q/"*) wat="${r2#*/}" ;; esac; done
+      wat="$(proof_chain_head "$PV_PLAN" "$q")" || poker_fold_unread "$RR_AGAIN"
+      case "$wat" in *" waiver "*) wat="${wat##* }" ;; *) wat="" ;; esac
       if [ -z "$line$wat" ]; then RR_REVIEWS="${RR_REVIEWS}❔ $q — not read yet"$'\n'; continue; fi
       IFS=$'\t' read -r _ _ cst _ cwhy <<< "$(printf '%s\n' "$RR_COV" | awk -F'\t' -v q="$q" '$1 == q { print; exit }')"
       r="$(rr_proof_field "$line" result)"
@@ -2477,7 +2474,7 @@ RR_AGAINST_EOF
         else nm="$role at ${h:0:8}"; fi
         case "${cst:-}:$r" in
           failing:*|:fail) why=", failing"; RR_FAILED="$RR_FAILED $q"
-            [ "${cwhy:-}" != unconfirmed ] || why="; fixes landed after the last reading, and no reviewer has read them" ;;
+            [ "${cwhy:-}" != unconfirmed ] || why="; each finding is fixed or waived, and no reading has passed since" ;;
           covered:pass) why="" ;;
           covered:*) why=", result ${r:-none}, covered at this head" ;;
           uncovered:pass) why=", passed, and owes one reading of what landed since" ;;

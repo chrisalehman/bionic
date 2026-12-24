@@ -261,7 +261,7 @@ $FC_CV_BORN" "" cv_t4_row
 fc_page --preview
 expect_eq "COVERED-1 AC-3.1 the fix landed at the head and no reading came after: the judge reads the question failing, with the reason unconfirmed" \
   "failing|unconfirmed" "$(cv_judge)"
-expect_contains "COVERED-1b …the page's adversarial line says the reason in words" "fixes landed after the last reading, and no reviewer has read them" "$(cv_adv)"
+expect_contains "COVERED-1b …the page's adversarial line says the reason in words" "each finding is fixed or waived, and no reading has passed since" "$(cv_adv)"
 expect_absent "COVERED-1c …and never covered (COVERED-1b read the same line)" "covered" "$(cv_adv)"
 expect_eq "COVERED-1d …the failed reading keeps the fail mark; the evidence pass beside it, read before the fix landed, loses ✅" "✖️|➖" "$(cv_mark adversarial)|$(cv_mark evidence)"
 expect_contains "COVERED-1e AC-33.3 …and its line says it owes one reading of what landed since it passed" "evidence — " "$(cv_reviews)"
@@ -383,7 +383,7 @@ fc_unpage "$FC_REC/structure-fail.md" "$FC_REC/structure-pass.md"
 
 section "§FAILED: a question whose last reading failed is printed failed, its unread fixes are said in words, and its readings and passes of the loop are counted"
 # fails-when: the print leaves a question whose last reading failed out of its failed facts; the review fact gives a code
-# word where fixes landed and no reviewer has read them; a question read three times shows no count.
+# word where each finding is answered and no reading passed since; a question read three times shows no count.
 bf_ask() { fc_on_log owed_open waive:adversarial "waiver: adversarial" "proof-add: the adversarial review failed" >/dev/null; }
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail.md"
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail-2.md"
@@ -401,8 +401,8 @@ fc_page --preview
 expect_eq "BF-1 precondition: the fix landed and no reading came after, so the judge reads the question failing, unconfirmed" \
   "0|failing|unconfirmed" "$FC_RC|$(cv_judge)"
 expect_eq "BF-2 AC-4.1 the print names the question failed" "adversarial" "$(fc_facts failed)"
-expect_contains "BF-3 AC-4.2 the question's Reviews line says in words that fixes landed and no reviewer has read them" \
-  "fixes landed after the last reading, and no reviewer has read them" "$(cv_adv)"
+expect_contains "BF-3 AC-4.2 the question's Reviews line says in words that each finding is answered and no reading has passed since" \
+  "each finding is fixed or waived, and no reading has passed since" "$(cv_adv)"
 expect_contains "BF-3b AC-4.3 …and counts its three readings, the piece and whole passes and the fail, and no pass of the loop" \
   "3 readings, no loop" "$(cv_adv)"
 fc_plan "$FC_GOOD
@@ -433,6 +433,19 @@ expect_eq "BF-6 hooks and payload/scripts walk and test the review questions onl
 expect_eq "BF-6b …and the lint names a planted walk by its site, with the home" "hooks/bf.sh:1 questions home=payload/scripts/lib/proof.sh" \
   "$(once_judge "$BF_T" questions 2>&1 | awk '{ print $2, $3, $4 }')"
 fc_unpage "$FC_REC/bf-fail.md" "$FC_REC/bf-fail-2.md"
+
+section "§WAIVED-SAID: a failed review whose finding the person waived is said fixed or waived, never that its fix landed (AC-1.3)"
+# fails-when: a sentence says a fix landed where a waiver answered the finding and nothing landed.
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail.md"; echo 'refutes: 1 AC-1.1' >> "$FC_REC/bf-fail.md"
+fc_plan "$FC_GOOD
+$BF_FAIL
+run/v1|ev=waiver|ac=AC-1.1|head=$FC_C|by=Pat|said=w|at=2026-10-12T12:50:00Z"
+fc_page --preview; WS_T="$(fc_in "$POKER" tick 2>&1)"
+expect_eq "WS-1 precondition: nothing landed since the reading, and the judge reads the question failing, unconfirmed" "0|failing|unconfirmed" \
+  "$(/usr/bin/grep -c 'ev=published|row=T4' "$FC_LOG")|$(cv_judge)"
+ws_said() { printf '%s|%s' "$(/usr/bin/grep -ciE 'fixed or waived|confirming read' <<< "$1")" "$(/usr/bin/grep -ciE 'fix(es)? (has |have )?landed|landed fix' <<< "$1")"; }
+expect_eq "WS-2 AC-1.3 the page and the tick say so in words, and neither says a fix landed" "1|0 1|0" "$(ws_said "$(cv_adv)") $(ws_said "$WS_T")"
+rm -f "$FC_REC/bf-fail.md"; fc_reset
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its page asks what the gate owes"
 # fails-when: current 8 or the close admits the run with its page unanswered, or refuses after the typed reply; or the page's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.

@@ -128,16 +128,17 @@ follow_timed_said() {
     printf 'its timed files ran red at %.8s on %s (%s); fix what it names, and they run again at the next proven version\n' \
       "$FOLLOW_AT" "${f//,/, }" "$l"
   else
-    printf 'its timed files have no run at %.8s; they run alone once no build task is open and no task is active; ask again once they have run\n' "$FOLLOW_AT"
+    printf 'its timed files have no run at %.8s; they run alone on a quiet machine once no build task is open, no task is active and no agent is open; ask again once they have run\n' "$FOLLOW_AT"
   fi
 }
 
 # follow_hold <plan> -> 0 while no agent and no task may start, 1 when starts are free: the one answer the ready list, the
 # dispatch wall, the tick and the reports read. FOLLOW_HOLD is `running` from a whole or timed run's start to its result,
 # or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version once no build task
-# is open), FOLLOW_OPEN the agents at work it waits for, FOLLOW_ENDED those ended whose work is not registered. It asks
-# the rosters and one list of git's, never the queue or the load: a turn's end reads it. Kept for a process whose caller
-# loaded the run's facts (lib/fill.sh).
+# is open), or a timed run is owed, else new agents hold it for ever. FOLLOW_KIND is `whole` or `timed`, FOLLOW_DUE
+# `_follow_due`'s answer (`-` none), FOLLOW_OPEN the agents at work it waits for, FOLLOW_ENDED those ended whose work is
+# not registered. It asks the rosters and git, never the queue or the load: a turn's end reads it. Kept for a process
+# whose caller loaded the run's facts (lib/fill.sh).
 follow_hold() {
   bionic_need fill.sh fill_facts_load && bionic_need run.sh plan_regression_at || return 1
   [ -z "${1:-}" ] || [ "$1" != "$_FILL_HOLD_PLAN" ] || return "$_FILL_HOLD"
@@ -152,16 +153,24 @@ follow_hold() {
 }
 _follow_hold_read() {
   local root n
-  FOLLOW_HOLD="" FOLLOW_STOOD="" FOLLOW_OPEN="" FOLLOW_ENDED="" FOLLOW_BATCH="$(plan_regression_at "$1")"
+  FOLLOW_DUE="" FOLLOW_HOLD="" FOLLOW_KIND="" FOLLOW_STOOD="" FOLLOW_OPEN="" FOLLOW_ENDED="" FOLLOW_BATCH="$(plan_regression_at "$1")"
   case "$FOLLOW_BATCH" in ''|no) return 1 ;; esac
   if _follow_run_lives "$1"; then FOLLOW_HOLD=running; return 0; fi
   # Before the build no run starts, so none is due.
   fill_ledger_live "$1" && root="$(fill_state_dir "$1")" && root="${root%/.bionic/tmp}" && [ -n "$root" ] && _follow_stood "$1" "$root" || return 1
   n="$FOLLOW_BATCH"
-  if [ "$n" = end ]; then n=1; bionic_need gate.sh gate_build_open && ! gate_build_open "$1" || return 1; fi
+  bionic_need gate.sh gate_build_open || return 1
+  if [ "$n" = end ]; then n=1; ! gate_build_open "$1" || return 1; fi
+  [ "$FOLLOW_STOOD" -ge "$n" ] || ! gate_build_open "$1" active || return 1
   # A batch of prose, or a project with no command, owes no run that could end the hold.
-  [ "$FOLLOW_STOOD" -ge "$n" ] && bionic_need detach.sh detach_able && detach_able || return 1
-  case "$(_follow_due "$1" "$root")" in whole\ *) FOLLOW_HOLD=due; _follow_open "$1" ;; *) return 1 ;; esac
+  bionic_need detach.sh detach_able && detach_able || return 1
+  FOLLOW_DUE="$(_follow_due "$1" "$root")" || FOLLOW_DUE=-
+  case "$FOLLOW_DUE" in
+    whole\ *) [ "$FOLLOW_STOOD" -ge "$n" ] || return 1; FOLLOW_KIND=whole ;;
+    timed\ *) FOLLOW_KIND=timed ;;
+    *) return 1 ;;
+  esac
+  FOLLOW_HOLD=due; _follow_open "$1"
 }
 # _follow_run_lives <plan> -> 0 while a live follower's run has no result written; a search shares the machine.
 _follow_run_lives() {
@@ -202,7 +211,8 @@ follow_hold_said() {
   local s=s v=stand
   if [ "$FOLLOW_HOLD" = running ]; then printf 'a whole run has the machine: %s\n' "$(_follow_running "$1")"; return 0; fi
   [ "$FOLLOW_STOOD" != 1 ] || { s=""; v=stands; }
-  printf 'a whole run is due: %s merge%s %s unproven; ' "$FOLLOW_STOOD" "$s" "$v"
+  if [ "$FOLLOW_KIND" = timed ]; then printf 'a timed run is due: the proven version has none; '
+  else printf 'a whole run is due: %s merge%s %s unproven; ' "$FOLLOW_STOOD" "$s" "$v"; fi
   if [ -n "$FOLLOW_ENDED" ]; then
     printf 'it starts once %sthe work of these, which have ended, is registered (a reading by proof-add, a tree by its landing) or their rows are closed: %s\n' \
       "${FOLLOW_OPEN:+these agents have ended: $FOLLOW_OPEN; and }" "$FOLLOW_ENDED"
@@ -234,8 +244,8 @@ _follow_due() {
   printf 'timed %s' "$FOLLOW_AT"
 }
 
-# _follow_clear <plan> <run log> <head> -> 0 when a whole run may start: a batch stands (follow_hold), or with none no
-# task can start and at `end` no build task is open; no agent is open; and the machine is quiet. FOLLOW_WAITS names the
+# _follow_clear <plan> <run log> <head> -> 0 when the due run, whole or timed, may start: it holds starts (follow_hold), or
+# no task can start and at `end` no build task is open; no agent is open; and the machine is quiet. FOLLOW_WAITS names the
 # version that waits for a quiet machine alone, FOLLOW_BUSY what the machine runs from the second look in a row that
 # found it busy: one reading may miss by a hair. The first look is remembered in the follower's own words.
 _follow_clear() {
@@ -256,13 +266,15 @@ _follow_clear() {
 # follow_ensure <plan> -> 0 when a follower started (DETACH_PID, FOLLOW_HEAD); 1 when none was owed or none could start.
 # A gate admission, an agent's name or a check's restart mark the caller holds is not handed on.
 follow_ensure() {
-  local plan="${1:-}" rec root w
+  local plan="${1:-}" rec root w k
   FOLLOW_HEAD="" FOLLOW_WAITS="" FOLLOW_BUSY=""
   root="$(_line_root "$plan")" && rec="$(_wt_proofs_path "$root" "$plan")" || return 1
   _line_held_live "$(_follow_lock "$rec")" && return 1
-  FOLLOW_HEAD="$(_follow_due "$plan" "$root")" || { FOLLOW_HEAD=""; return 1; }
-  case "$FOLLOW_HEAD" in whole\ *) _follow_clear "$plan" "$rec" "${FOLLOW_HEAD#* }" || { FOLLOW_HEAD=""; return 1; } ;; esac
-  FOLLOW_HEAD="${FOLLOW_HEAD#* }"
+  [ "$plan" != "${_FILL_HOLD_PLAN:-}" ] || FOLLOW_HEAD="$FOLLOW_DUE"
+  [ -n "$FOLLOW_HEAD" ] || FOLLOW_HEAD="$(_follow_due "$plan" "$root")" || FOLLOW_HEAD=-
+  [ "$FOLLOW_HEAD" != - ] || { FOLLOW_HEAD=""; return 1; }
+  k="${FOLLOW_HEAD%% *}"; FOLLOW_HEAD="${FOLLOW_HEAD#* }"
+  _follow_clear "$plan" "$rec" "$FOLLOW_HEAD" || { FOLLOW_HEAD=""; FOLLOW_KIND="$k"; return 1; }
   bionic_need detach.sh detach_start && detach_able || return 1
   w="$(_follow_words "$rec")"
   mkdir -p "${w%/*}" 2>/dev/null && : >> "$w" || return 1
