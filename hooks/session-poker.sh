@@ -505,11 +505,12 @@ case "$VERB" in
   approve)
     AP_RAISE=""; AP_NUM=""; AP_ADDS=""; AP_UNDO=""; AP_OPT=""
     # A raise names no task, so it states the whole minutes it adds; the new value, like the room, is the person's
-    # choice on the command.
+    # choice on the command. Dollars add no minutes.
     if [ "${1:-}" = raise ]; then
+      [ "${2:-}:$#" != live-spend:4 ] || set -- "$@" --adds 0
       [ $# -eq 6 ] && [ "$3" = --to ] && [ "$5" = --adds ] && case "$4:$6" in *[!0-9:]*|:*|*:) false ;; esac \
         && bionic_need plan-read.sh allowance_raised && allowance_raised "$2" \
-        || usage "approve raise takes an allowance the raise verb moves, $(allowance_raised 2>/dev/null | paste -sd, - | sed 's/,/, /g'), --to <its new value> and --adds <the minutes it adds>, both whole numbers."
+        || usage "approve raise takes an allowance the raise verb moves, $(allowance_raised 2>/dev/null | paste -sd, - | sed 's/,/, /g'), --to <its new value> and --adds <the minutes it adds>, both whole numbers; live-spend, in dollars, needs no --adds."
       AP_RAISE="$2"; AP_NUM="$4"; AP_ADDS="$6"; set -- raise
     elif [ "${1:-}" = size-room ]; then
       [ $# -eq 3 ] && [ "$2" = --to ] && case "$3" in ''|*[!0-9]*) false ;; esac || usage "approve size-room takes --to <the room>, a whole number."
