@@ -646,7 +646,9 @@ owed_held_by() {
 }
 _owed_held_by_made() {
   local r d st h IFS=$' \t\n'
-  r="$(_proof_facts_read "$1" -F'|' "$_LINE_FIELDS_AWK"'!index($0, "|ev=decision|") { next }
+  proof_facts_at "$1" || return 2
+  [ -n "$_PROOF_FACTS_FILE" ] || case "$_PROOF_FACTS_TEXT" in *'|holds='*) ;; *) return 0 ;; esac
+  r="$(_proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'!index($0, "|ev=decision|") { next }
     { $0 = line_kv("d") "|" line_kv("verb") "|||||||" line_kv("holds") }'"$OWED_ROUNDS_AWK")" || return 2
   case "$r" in *$'\t'*$'\t'*$'\t'*) ;; *) return 0 ;; esac
   printf '%s\n' "$r" | owed_unanswered "$1" | while IFS=$'\t' read -r d _ st h; do
