@@ -442,7 +442,7 @@ _READER_STATE_AWK='
     if (sE == "admitted") { sn(X = "debt|id=" vf("id")); sc(X, "at token suite head branch row") }
     if (sE == "void") delete SA["debt|id=" vf("id")]
     if (sE == "run") { st("run"); if (vf("card") != "") sn("\001whole|n=" SLN "|" sh) }
-    if (sE == "hand" && (W = vf("what")) ~ '"$READER_LATE"') st("late")
+    if (sE == "hand" && (W = vf("what")) ~ '"$READER_LATE"') { st("late"); if (W == "turn-end-unjudged") st("late.turn-end") }
     else if (sE == "hand") { st("hand." W); sn("\001hand|n=" SLN "|" $2 "|" sh); if (vf("needs") == "person") st("needs")
       if (W == "commit-unjudged" && sC != "") { sn(X = "unjudged|commit=" sC); ss(X, "at", sT) }
       if (W == "bypass") for (X in SA) if (index(X, "unjudged|") == 1 && index(vf("act"), sg(X, "commit"))) delete SA[X] }
