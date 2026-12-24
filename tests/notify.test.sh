@@ -1172,9 +1172,10 @@ expect_eq "CF7a with no sum to take, an empty one matches nothing" "unconfirmed"
 printf 'BIONIC_NTFY_TOPIC=cf-old\n\texport  BIONIC_NTFY_TOPIC="cf-new"\r' > "$CF/cron.env"
 cf_setup y; expect_eq "CF7b an address quoted, exported, set twice and ending the file with no newline: the last is sent to, its marks off" "url=https://ntfy.sh/cf-new" \
   "$(nt_last | /usr/bin/grep -o 'url=[^|]*')"
-cf_topic 'cf topic'
-expect_eq "CF8 an address no send can use: failing, its reason in the sentence, its text not" "failing|yes|no" \
-  "$(cf_lib notify_state)|$(cf_has "$(cf_lib owed_unheard)" 'is not an ntfy topic')|$(cf_has "$(cf_lib owed_unheard)" 'cf topic')"
+for a in 'cf topic' 'cf|topic'; do cf_topic "$a"
+  expect_eq "CF8 an address no send can use, '${a:2:1}' in it: failing, its reason in the sentence, its text not" "failing|yes|no" \
+    "$(cf_lib notify_state)|$(cf_has "$(cf_lib owed_unheard)" 'is not an ntfy topic')|$(cf_has "$(cf_lib owed_unheard)" 'cf')"
+done
 
 section "§SWITCH: one variable silences every send, and a typed approval is still found (AC-24.1)"
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"

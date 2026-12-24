@@ -24,6 +24,7 @@
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need time.sh _time_epoch || :
+bionic_need fields.sh line_field_v || :
 bionic_need roots.sh claude_home || :
 
 NOTIFY_RC=1
@@ -40,7 +41,7 @@ notify_declared() {
 }
 
 # notify_state -> off, absent (no channel file), failing (its topic cannot be had), unconfirmed or confirmed. The tick
-# asks it, so only the sum starts a program.
+# asks it, so it starts two programs at most: the topic's reading and its sum.
 notify_state() {
   local topic kept s=unconfirmed
   if [ "${BIONIC_NOTIFY:-}" = off ]; then s=off
@@ -55,12 +56,10 @@ notify_why() { local w; w="$(_notify_topic "$@")" || printf '%s' "$w"; }
 
 _notify_sum() { local s; s="$(printf '%s' "$*" | cksum)"; printf '%s' "${s// /-}"; }  # <topic> [<word>]
 
-_notify_value() {  # <file> <name> -> what its last `<name>=` line sets, an `export ` before it allowed
-  local l v="" cr=$'\r'
-  while IFS=$' \t' read -r l || [ -n "$l" ]; do
-    case "$l" in export[[:blank:]]*) l="${l#export}"; l="${l#"${l%%[![:blank:]]*}"}" ;; esac
-    case "$l" in "$2="*) v="${l#*=}" ;; esac
-  done 2>/dev/null < "$1"
+_notify_value() {  # <file> <key> -> the first `<key>=` line's value, cut at a `|`
+  local v cr=$'\r'
+  { v="$(<"$1")"; } 2>/dev/null
+  line_field_v v "$v" "$2"
   printf '%s' "${v//$cr/}"
 }
 
@@ -78,7 +77,11 @@ _notify_topic() {
   case "$var" in *[!A-Za-z0-9_]*) printf 'topic-from names no variable'; return 1 ;; esac
   path="$(claude_home)/$src"
   [ -r "$path" ] || { printf '%s is not readable' "$src"; return 1; }
-  val="$(_notify_value "$path" "$var")"
+  # Not line_field_v, which would cut a bad topic at a `|` into another person's.
+  val="$(awk -v v="$var" '{
+      l = $0; sub(/^[ \t]+/, "", l); sub(/^export[ \t]+/, "", l)
+      if (index(l, v "=") == 1) { val = substr(l, length(v) + 2) }
+    } END { gsub(/\r/, "", val); print val }' "$path" 2>/dev/null)"
   val="${val%\"}"; val="${val#\"}"; val="${val%\'}"; val="${val#\'}"
   case "$val" in
     '') printf '%s carries no %s' "$src" "$var"; return 1 ;;
