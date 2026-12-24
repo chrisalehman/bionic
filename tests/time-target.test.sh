@@ -192,7 +192,7 @@ for i in 1 2 3 4 5; do turn utf ''; turn c C; done | sort -t= -k1,1 -k2,2n | awk
 echo "said=$(tail -1 "$(sp_log "$d")" | grep -c '|ev=stop|.*|turn=u-turn|')"
 sp_restore "$d"
 TE
-TE_L="$("${NEWEST_BASH:-false}" "$SANDBOX/turn-end.sh" "$BIONIC_SCRIPTS_DIR" "$FS" 2>&1 | tail -2 | xargs)"
+TE_L="$("${NEWEST_BASH:-false}" "$SANDBOX/turn-end.sh" "$BIONIC_SCRIPTS_DIR" "$FL" 2>&1 | tail -2 | xargs)"
 expect_eq "E0 the turn end judged its duties: its line is the log's last" 1 "$(tt_kv said "$TE_L")"
 expect_true "E1 UTF-8 costs under an eighth more than C: $TE_L" \
   awk -v a="$(tt_kv utf "$TE_L")" -v b="$(tt_kv c "$TE_L")" 'BEGIN { exit !(a > 0 && b > 0 && a * 8 < b * 9) }'
