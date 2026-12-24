@@ -6,7 +6,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-for l in bound-marker roster-row swept-marker live-answer regression-fixture plan-fixture run-log; do . "$(dirname "$0")/lib/$l.sh"; done
+for l in bound-marker roster-row swept-marker live-answer regression-fixture plan-fixture run-log fixed-reading; do . "$(dirname "$0")/lib/$l.sh"; done
 
 # W2_POKER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
@@ -996,6 +996,48 @@ poke "$R59W" start T3; SW_S="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'sess
 s60_tick; SW_T="$(printf '%s\n' "$OUT" | sed -n 's/.*WAIT T3 — //p')"
 expect_nonempty "SW-0 the tick's wait line is read" "$SW_T"
 expect_eq "SW-1 start (exit 1) says the tick's wait and names start" "1|1|$SW_T" "$SW_S"
+
+section "§HELD-BY-DECISION: start and the dispatch wall refuse a task an open decision holds, naming the decision, and the tick neither offers it nor asks for its review again until it is ruled"
+# fails-when: start or the wall does not ask what holds the row (HD-2, HD-3, HD-6); the tick asks for the held review again
+# (HD-4) or offers a held row (HD-6); a ruling, the person's or the orchestrator's own, leaves the row held (HD-5, HD-7); a
+# decision holds what its first put named (HD-9); an unread one holds nothing (HD-10).
+# T3's review of A failed, T7 fixed it at B and a whole run is green at C, so its confirming read is owed; T4 is dropped.
+HD_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+s59_world held "proved: kind=review head=@A at=2026-10-04T10:01:00Z evidence=record/wave-01-fixture/T3.md question=structure reader=critic result=fail scope=whole" \
+  "$S60_T1" "$(s59w_q T3 structure)" "$(s59w_q T4 structure)" "${S60_T7/b.sh/a.sh}" "| T9 | 4 | build | free | implementor | — | 30 | REQ-1 | $S59_REL/T9.md | — | — | pending |  |"
+HD_L="$(run_log "$P59W")"; HD_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; mkdir -p "$R59W/$S59_REL"
+fr_record "$(git -C "$R59W" rev-parse --short=10 "$S59W_A~1")" "${S59W_A:0:10}" structure fail whole 1 > "$R59W/$S59_REL/T3.md"
+{ printf 'run/v1|ev=%s|at=2026-10-04T1%s:00Z\n' "drop|row=T4|why=twice" 0:00 "dispatch|row=T3|name=critic" 0:01 "published|row=T3|commit=$S59W_A|kind=record|by=-|why=-" 0:02
+  fr_born T7 record/wave-01-fixture/T3.md#1 2026-10-04T10:03:00Z; fr_landed T7 "$S59W_B" 04
+  printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-01-fixture/run.log|at=2026-11-02T01:00:00Z\n' "$S59W_C"; } >> "$HD_L"
+awk -v f="$S59_REL/T3.md" '/^\| T3 /{ sub(/— \|$/, f " |") } { print }' "$P59W" > "$P59W.t" && mv "$P59W.t" "$P59W"; seal_fixture "$P59W" "$HD_L"
+OWED_ROOT="$R59W" OWED_PLAN="$P59W" OWED_SID="$SID" bash -c '. "$1/roots.sh" && . "$1/owed.sh" && owed_open waive:structure "waiver: structure" "fix it, or waive it"' _ "$HD_LIB" >/dev/null 2>&1
+hd_tick() { s60_tick; printf '%s|%s|%s' "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: STUCK structure .*confirming read')" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: FILL T')" "$(printf '%s\n' "$OUT" | sed -n 's/^poker: WAIT \(T[89]\) — /\1 /p')"; }
+hd_start() { poke "$R59W" start "$@"; printf '%s|%s' "$RC" "$(printf '%s\n' "$OUT" | sed -n 's/.*row \(T[0-9]*\) waits on \(.*\); start it once.*/\1 \2/p')"; }
+hd_wall() {  # <row> <role> -> the approval the wall says the row waits for
+  ( cd "$R59W" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 <<< \
+    "$(jq -nc --arg c "$R59W" --arg s "$SID" --arg r "$1" --arg t "bionic:$2" '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Agent",tool_input:{description:$r,prompt:("do it\nRow: "+$r),subagent_type:$t,name:("w-"+$r)}}')" ) \
+    > "$TMPROOT/hd.wall"; [ -s "$TMPROOT/hd.wall" ] || echo silent
+  sed -n 's/.*row \(T[0-9]*\) waits for \(approval:D[0-9]*\).*/\1 \2/p' "$TMPROOT/hd.wall" | head -1
+}
+expect_eq "HD-1 precondition: with no decision open the tick asks for the confirming read and offers T9, and the wall names no approval" \
+  "1|poker: FILL T9||" "$(hd_tick)|$(hd_wall T3 critic)"
+poke "$R59W" decisions put D7 'what the review is held to' T3 T9 --options 2; verb_said
+expect_eq "HD-2 AC-13.1 start of T3, read before, is refused (exit 1) naming D7" "1|T3 approval:D7" "$(hd_start T3)"
+expect_eq "HD-3 AC-13.1 …and so is its dispatch, sent without start" "T3 approval:D7" "$(hd_wall T3 critic)"
+expect_eq "HD-4 AC-13.1 …and the tick asks for no read and offers nothing: T9, held and never run, waits on D7" "0||T9 approval:D7" "$(hd_tick)"
+expect_eq "HD-6 start and the wall refuse T9 the same" "1|T9 approval:D7|T9 approval:D7" "$(hd_start T9 --role bionic:implementor)|$(hd_wall T9 implementor)"
+poke "$R59W" decisions put D8 'a second one' T9 --options 2; poke "$R59W" decisions rule D7 --option 1; verb_said
+expect_eq "HD-5 D7 ruled: the tick asks for the read again and the wall lets T3 by; T9 waits on D8, which holds it too" \
+  "1||T9 approval:D8||T9 approval:D8" "$(hd_tick)|$(hd_wall T3 critic)|$(hd_wall T9 implementor)"
+poke "$R59W" decisions rule D8 --own 'the short one' --cause 'two were open' --belongs 'the page' --adds 0; verb_said
+expect_eq "HD-7 …which the orchestrator's own ruling frees, as no approval of D8 is in its plan cell" "1|poker: FILL T9||" "$(hd_tick)|$(hd_wall T9 implementor)"
+for t in T3 T9; do poke "$R59W" decisions put D9 'a third one' $t --options 2; done
+expect_eq "HD-9 D9, put for T3 and again for T9, holds T9 alone" "1||T9 approval:D9" "$(hd_tick)"
+expect_eq "HD-8 …and start takes T3 (exit 0)" "0|" "$(hd_start T3)"; verb_said
+chmod 000 "$R59W"/.git/bionic-seal/*.log
+expect_eq "HD-10 with the log unreadable, start refuses T3 for a decision not read" "1|T3 a decision not read" "$(hd_start T3)"
+POKE_BOUND="$HD_BOUND_WAS"
 
 section "§RULED: a decision the person ruled frees the task that waits on its approval, by either command; one they have not is asked once and said, whoever else ruled it"
 # fails-when: the ruling writes no approval, so start refuses the task (RU-1); each pass of the watch opens the answered
