@@ -2191,7 +2191,8 @@ sitrep_tick_line() {
       if [ -n "$h" ] && [ "${g#*=}" = plan ]; then
         i="$(decisions_plan_shown "$plan" "$REPO_REAL")" || {
           die "REFUSED — no change to the plan stands shown as the plan reads now, so no option can adopt it; nothing is written. Fix: show the change, session-poker.sh plan-amend, then put $d with the same arguments"; exit 1; }
-        gl="${gl:+$gl;}$g:$i"; continue
+        case ";$gl;" in *";$g:$i;"*) ;; *) gl="${gl:+$gl;}$g:$i" ;; esac
+        continue
       fi
       case "$g" in *'|'*|*';'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
       case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
@@ -2371,8 +2372,8 @@ sitrep_tick_line() {
     [ -n "$t" ] || { die "REFUSED — no put of $(clean "$3") holds its parts, so it cannot be put again; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh ${DC_FORM/"<D<n>|next>"/$3}"; exit 1; }
     [ "$(decisions_rounds "$2" | awk -F'\t' -v d="$3" '$1 == d { print $3 }')" = open ] || why="its ruling is undone"
     # A change to the plan adopted already is no option's to adopt, so its grant is left out; one still shown is granted anew.
-    l=p; decisions_plan_shown "$1" "$REPO_REAL" >/dev/null || l=d
-    g="$(printf '%s\n' "${g//;/$'\n'}" | sed -E "/=plan:/{ s/:.*//; $l; }" | sed '/^$/d')"
+    g="$(printf '%s\n' "${g//;/$'\n'}" | sed 's/=plan:.*/=plan/')"
+    decisions_plan_shown "$1" "$REPO_REAL" >/dev/null || g="$(sed '/=plan$/d' <<< "$g")"
     decisions_put "$1" "$2" "$3" "$t" "${h:---holds none}" "$g" "$r" "${a[@]}" "changed=$why"
   }
   # `decisions` lists the bound run's rounds (`decisions_list`); `--all` every run's with the ADRs. 1 naming the

@@ -339,7 +339,7 @@ printf '%s\n' 'run/v1|ev=decision|entry=Δ8|d=D8|verb=put|by=orchestrator|title=
   "run/v1|ev=decision|entry=Δ9|d=D8|verb=ruled|said=2|by=$GIT_AUTHOR_NAME|title=an old one|at=2026-10-05T10:01:00Z" \
   'run/v1|ev=decision|entry=Δ10|d=D9|verb=put|by=orchestrator|title=an open one|wait=w|options=2|rec=1|at=2026-10-05T10:02:00Z' \
   'run/v1|ev=ask|key=decide:D9|sent=-|title=reply to D9|prompt=D9 · an open one: w Reply "1" or "2".|answers=1;2|at=2026-10-05T10:02:00Z' >> "$FL_OLD"; seal_fixture "$PL" "$FL_OLD"
-poke "$RL" decisions; FL="$OUT"; poke "$RL" decisions --all; FL_ALL="$OUT"; poke "$RL" sitrep "$PL"
+poke "$RL" decisions; FL="$OUT"; bash -c '. "$1/log.sh" && log_publish "$2"' _ "$SP_SCR/lib" "$PL"; poke "$RL" decisions --all; FL_ALL="$OUT"; poke "$RL" sitrep "$PL"
 expect_eq "FL-8 a put and its ruling written the old way read as they did, beside the new form: in decisions, in --all, and in the report, which owes the open one of each" "1|1|1|1" \
   "$(printf '%s\n' "$FL" | /usr/bin/grep -c '^D8 · "2" · .* · an old one$')|$(printf '%s\n' "$FL_ALL" | /usr/bin/grep -c 'D8 · "2" · .* · an old one$')|$(outg -c 'D9.*an open one')|$(outg -c 'D3.*the first')"
 poke "$RL" decisions rule D9 --option 2; FL="$RC"; poke "$RL" decisions put next 'the next' --holds none "${PUT_PARTS[@]}"
@@ -349,26 +349,28 @@ section "§ONE-REPLY: an option that adopts the change plan-amend showed is rule
 # fails-when: the grant is taken with no change shown, or over a plan edited since; the ruling adopts a text other than
 # the one the decision was put with; the frame does not say the option adopts it; the plan's ask outlives the ruling.
 RO="$(make_repo one-reply)"; git -C "$RO" checkout -q -b wave/01-fixture; git -C "$RO" commit -q --allow-empty -m base
-PO="$(s34_plan "$RO" 4)"; LO="$(run_log "$PO")"
+PO="$(s34_plan "$RO" 4)"; LO="$(run_log "$PO")"; sed -i.b 's/| T1, T2 | 30/| T1, T2, approval:D4 | 30/' "$PO"
 or_lib() { OWED_ROOT="$RO" OWED_PLAN="$PO" bash -c '. "$1/owed.sh" >/dev/null 2>&1; shift; "$@"' _ "$SP_SCR/lib" "$@"; }
-or_put() { poke "$RO" decisions put "$1" 'whether the note is added' --holds none "${PUT_PARTS[@]}" --grants "${2:-2=plan}"; }
-or_state() { printf '%s %s %s' "$([ "$(cksum < "$(or_lib owed_approved "$PO")")" = "$(cksum < "$PO")" ] && echo adopted || echo unadopted)" "$(or_lib owed_list | cut -f1 | /usr/bin/grep -c '^approve:amend$')" "$(grep -c '|key=step3|.*|via=amend|' "$LO")"; }
+or_put() { poke "$RO" decisions put "$1" 'whether the note is added' --holds none "${PUT_PARTS[@]}" --grants "${2:-2=plan}" --grants "${2:-2=plan}"; }
+or_state() { printf '%s %s %s' "$([ "$(cksum < "$(or_lib owed_approved "$PO")")" = "$(cksum < "$PO")" ] && echo adopted || echo unadopted)" "$(or_lib owed_list | cut -f1 | /usr/bin/grep -c '^approve:amend$')" "$(grep -c "|ev=approval|key=step3|.*|via=amend|" "$LO")"; }
+or_ask() { printf '%s/%s' "$(or_lib owed_list | sed -nE 's/^approve:amend.*	(D[0-9]+) · .*/\1/p')" "$(/usr/bin/grep -c '|ev=ask|key=approve:amend|.*|prompt=' "$LO")"; }   # its number / how often it was asked
 or_lib owed_approved_keep "$PO"
 or_put D1; OR="$RC|$(outg -c 'no change to the plan stands shown')"
-printf '\n## A note\n' >> "$PO"; or_put D1; OR="$OR|$RC"; poke "$RO" plan-amend; echo more >> "$PO"; or_put D1; OR="$OR|$RC"
-expect_eq "OR-1 AC-15.7 with no change shown, one written and not shown, or the plan changed since, the grant is refused at the put, nothing written" "1|1|1|1|0" "$OR|$(grep -c '|d=D1|' "$LO")"
-poke "$RO" plan-amend; or_put next; OR_D="$(fl_n)"; OR="$RC|$(outg -c '^2. the second way (adopts the change to the plan shown above)$')|$(outg -c 'adopts the change')|$(or_state)"
+printf '\n## A note\n' >> "$PO"; or_put D1; OR="$OR|$RC"; poke "$RO" plan-amend; OR_N="$(or_ask)"; poke "$RO" plan-amend; OR_N="$OR_N $(or_ask)"; echo more >> "$PO"; or_put D1; OR="$OR|$RC"
+expect_eq "ON-1 AC-15.7 with no change shown, one written and not shown, or the plan changed since, the grant is refused at the put, nothing written" "1|1|1|1|0" "$OR|$(grep -c '|d=D1|' "$LO")"
+poke "$RO" plan-amend; expect_eq "ON-1b AC-15.4 the same change shown again, unanswered, keeps its one question; a changed one replaces it under the same number" "D1/1 D1/1 D1/2" "$OR_N $(or_ask)"
+or_put next; OR_D="$(fl_n)"; OR="$RC|$(outg -c '^2. the second way (adopts the change to the plan shown above)$')|$(outg -c 'adopts the change')|$(or_state)"
 poke "$RO" decisions rule "$OR_D" --option 2
-expect_eq "OR-2 AC-15.7 the frame says which option adopts the change; ruling it adopts the plan as shown and closes the plan's ask, with no second reply" \
+expect_eq "ON-2 AC-15.7 the frame says which option adopts the change; ruling it adopts the plan as shown and closes the plan's ask, with no second reply" \
   "0|1|1|unadopted 1 0|0|adopted 0 1" "$OR|$RC|$(or_state)"
 poke "$RO" decisions put "$OR_D" again
-expect_eq "OR-3 …and the way back the ruling prints is taken: put again, no option adopts a change adopted already" "0|0" "$RC|$(outg -c 'adopts the change')"
+expect_eq "ON-3 …and the way back the ruling prints is taken: put again, no option adopts a change adopted already" "0|0" "$RC|$(outg -c 'adopts the change')"
 echo again >> "$PO"; poke "$RO" plan-amend; or_put next; OR_D="$(fl_n)"; echo later >> "$PO"; poke "$RO" plan-amend; poke "$RO" decisions rule "$OR_D" --option 2
-expect_eq "OR-4 AC-15.7 a change shown after the decision was put is not adopted by its option, the decision left open" "1|unadopted 1 1|0" "$RC|$(or_state)|$(grep -c "|d=$OR_D|verb=ruled|" "$LO")"
+expect_eq "ON-4 AC-15.7 a change shown after the decision was put is not adopted by its option, the decision left open" "1|unadopted 1 1|0" "$RC|$(or_state)|$(grep -c "|d=$OR_D|verb=ruled|" "$LO")"
 poke "$RO" decisions put "$OR_D" again; OR="$RC"; poke "$RO" decisions rule "$OR_D" --option 1; OR="$OR|$RC|$(or_state)"
 poke "$RO" decisions put "$OR_D" again; poke "$RO" approve "$OR_D" --option 2
-expect_eq "OR-5 …put again it is: option 1 adopts nothing, and option 2, ruled by approve, adopts it" "0|0|unadopted 1 1|0|adopted 0 2" "$OR|$RC|$(or_state)"
-for f in release step2; do or_put D90 "1=$f"; OR_P="$RC"; or_put D90 "1=$f:go"; expect_eq "OR-6 $f stays no option's to grant" "1|1|0" "$OR_P|$RC|$(grep -c '|d=D90|' "$LO")"; done
+expect_eq "ON-5 …put again it is: option 1 adopts nothing, and option 2, ruled by approve, adopts it" "0|0|unadopted 1 1|0|adopted 0 2" "$OR|$RC|$(or_state)"
+for f in release step2; do or_put D90 "1=$f"; OR_P="$RC"; or_put D90 "1=$f:go"; expect_eq "ON-6 $f stays no option's to grant" "1|1|0" "$OR_P|$RC|$(grep -c '|d=D90|' "$LO")"; done
 
 section "§GRANTS: a decision's ask states its options; decisions rule takes the person's option on the command, and a granted approval keeps the grant's text under its own field"
 # fails-when: the ask states an answer twice; the rule takes words, rules with no option or one its ask lacks; an
