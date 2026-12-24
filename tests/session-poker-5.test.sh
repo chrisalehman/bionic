@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ITEM, §PARTS,
-# §START, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §START-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -635,6 +635,7 @@ OR_R="$(or_room)"; for _ in 1 2; do BIONIC_WATCH_FACTS="$ROR/f" poke "$ROR" tick
 expect_eq "OR-10b only a pass writes room, once" "|free=1|waiting=4|running=0" "$OR_R|$(or_room)"
 expect_regex "OR-10b.a …and the room it wrote carries the width key the pass asked" '^[0-9]+-[0-9]+$' \
   "$(awk -F'|' '$2 == "ev=room" { print $6 }' "$(or_log)" | sed -n '1s/^key=//p')"
+add_row "$ROR" name=res-or agent_id=aresor subagent_type=bionic:researcher plan="$ROR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
 forget_digest "$ROR"; BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
 expect_regex "OR-9b precondition: the gate is full (room=no) on the same plan" '^poker: gate .* room=no ' "$(s47_lines gate)"
 expect_eq "OR-9c the gate full and no writer row ready: the width is occupied and the gap 0" \
@@ -1450,6 +1451,96 @@ expect_eq "START-3c …and it owes no new entry: the one it has goes in progress
   "poker: start — owed: mark the task-list entry 4/T7: Start the row in progress." "$(printf '%s\n' "$OUT" | tail -1)"
 poke "$RSR" start T7-r4
 expect_contains "START-4 a name typed as the row is refused, naming the form that starts it" "start T7 T7-r4 starts row T7" "$OUT"
+unbound
+
+# so_call <repo> <plan> <row> <role> -> what the dispatch wall says of that row's agent: `room`, `batch` or `-` for neither,
+# its whole answer in $TMPROOT/so-said. The payload is the call `start` prints; its other faults are not read here.
+so_call() {
+  local out
+  out="$(jq -cn --arg s "$SID" --arg c "$1" --arg n "$3" --arg r "$4" --arg t "$TMPROOT/so-none.jsonl" --arg b ".bionic/docs/record/wave-01-fixture/briefs/$3.md" \
+      '{session_id: $s, transcript_path: $t, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Agent", tool_use_id: "toolu_so",
+        tool_input: {name: $n, subagent_type: $r, description: "the row", prompt: ($b + "\nRead the brief first."), run_in_background: true}}' \
+    | ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WALL_VERBOSE=1 bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 ))"
+  case "$out" in *'no room for one more writer'*) printf room ;; *"places are taken"*) printf batch ;; *) printf -- - ;; esac
+  printf '%s' "$out" > "$TMPROOT/so-said"
+}
+so_made() { { ls "$1/.bionic/docs/record/wave-01-fixture/briefs" "$1/.worktrees"; /usr/bin/grep '|ev=born|' "$SR_LOG"; } 2>/dev/null | /usr/bin/grep -c "$2"; }
+so_start() {  # <repo> <row> [<role>] -> the start's rc and what refused it, its words in $TMPROOT/so-out; `made` if a refusal made anything
+  local w=- m
+  m="$(so_made "$1" "$2")"; poke "$1" start "$2" ${3:+--role "$3"}; printf '%s' "$OUT" > "$TMPROOT/so-out"
+  case "$OUT" in *'no room for one more writer'*) w=room ;; *"places are taken"*) w=batch ;; esac
+  [ "$RC" = 0 ] || [ "$m" = "$(so_made "$1" "$2")" ] || w="$w made"
+  printf '%s %s' "$RC" "$w"
+}
+so_landed() { rm -f "$BIONIC_GATE_DIR/cost/landed"; landed_cost "$1" "$PSR"; }
+so_fill() { forget_digest "$RSR"; poke "$RSR" tick; printf '%s|%s' "$(printf '%s\n' "$OUT" | sed -n 's/^poker: FILL \(T.*\)/\1/p')" "$(printf '%s\n' "$OUT" | sed -n 's/^poker: no FILL — //p')"; }
+
+section "§START-ROOM: a writer starts beside another agent only where the machine has room for it, at the start and at the dispatch wall; alone it starts, and a reader starts (AC-28.2)"
+# fails-when: the start or the wall lets a writer in beside an agent on a full machine, or says no load or share; either
+# refuses a writer that would work alone, or a reader; the tick offers what they refuse, or offers none where they start it.
+bound 240
+sr_world start-room; new_roster "$RSR"; so_landed 2
+export BIONIC_PROBE_BUSY_CORES=5.0 BIONIC_PROBE_BUSY_CORES_5M=5.0
+add_row "$RSR" name=res-1 agent_id=ares1 subagent_type=bionic:researcher plan="$PSR"
+expect_eq "SR-1 5 of 8 cores busy, a task costing 2, the share 80% less one core: with a researcher at work a writer's start is refused and makes nothing (rc|why)" \
+  "1 room" "$(so_start "$RSR" T7)"
+expect_contains "SR-1b …it states the load, the share and who is at work" "load 5.0/5.0 of 8 cores" "$(cat "$TMPROOT/so-out")"
+expect_contains "SR-1c …" "the share is 80%" "$(cat "$TMPROOT/so-out")"
+expect_contains "SR-1d …" "at work: res-1" "$(cat "$TMPROOT/so-out")"
+expect_eq "SR-1e …and the tick offers no writer" "|the gate gives no room (its line above); 2 writer row(s) wait." "$(so_fill)"
+expect_eq "SR-2 the same room, asked by the dispatch wall: a writer is refused" "room" "$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+expect_contains "SR-2b …stating the load and the share" "load 5.0/5.0 of 8 cores" "$(cat "$TMPROOT/so-said")"
+expect_eq "SR-3 a reader is not refused for room there, nor at its start (wall|start)" "-|0 -" "$(so_call "$RSR" "$PSR" T7 bionic:researcher)|$(so_start "$RSR" T7 bionic:researcher)"
+new_roster "$RSR"
+expect_eq "SR-4 no agent at work, the machine as busy: the tick offers one writer, and start and wall let it in" "T1||0 -|-" \
+  "$(so_fill)|$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+add_row "$RSR" name=res-2 agent_id=ares2 subagent_type=bionic:researcher plan="$PSR"
+export BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
+expect_eq "SR-5 the load gone, the agent still at work: both let the writer in" "0 -|-" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; add_row "$RSR" name=T5 row=T5 agent_id=at5 plan="$PSR"
+expect_eq "SR-6 idle, with two writers that have asked for no run yet: what they are promised is held for them, and both refuse a third" \
+  "1 room|room" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+rm -f "$BIONIC_GATE_DIR/cost/landed"
+unbound
+
+section "§START-BATCH: a task that starts takes a place in the batch, beside the versions that stand unproven, and has it back at a whole run's result (AC-28.5)"
+# fails-when: the count reads the landed versions alone; a landed writer holds two places, or a reader one; the refusal
+# names no batch; versions that owe no whole run hold places; the tick offers a task past the last place; a whole run's result gives no place back; `regression: end`
+# or `no` counts places.
+bound 300
+sr_world start-batch; new_roster "$RSR"; so_landed 0.1
+sb_set() { awk -v v="$1" -v b="$SB_BASE" 'NR == 1 { print; print "regression: " v; print "base-sha: " b; next } /^(regression|base-sha):/ { next } { print }' "$PSR" > "$PSR.t" && mv "$PSR.t" "$PSR"; seal_fixture "$PSR" "$SR_LOG"; }
+SB_BASE="$(git -C "$RSR" rev-parse HEAD)"; mkdir -p "$RSR/tests"; printf 'exit 0\n' > "$RSR/tests/run.sh"
+sb_version() { echo "$1" >> "$RSR/v.sh"; git -C "$RSR" add v.sh tests; git -C "$RSR" commit -qm "$1"; }
+sb_version one; sb_set 3
+add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; add_row "$RSR" name=res-1 agent_id=ares1 subagent_type=bionic:researcher plan="$PSR"
+expect_eq "SB-1 a batch of three, one version unproven, one writer and one reader open: one place is left, and a writer takes it (tick|start|wall)" \
+  "T7||0 -|-" "$(so_fill)|$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+sb_version two
+expect_eq "SB-2 two versions and the writer open: three, so one more is refused by both, and the tick offers none" "1 batch|batch" \
+  "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+expect_contains "SB-2b …naming the batch, what stands and which task holds a place" \
+  "the batch's 3 places are taken: 2 versions stand unproven and these tasks are open: T1" "$(cat "$TMPROOT/so-out")"
+expect_contains "SB-2c …the dispatch wall in the same words" "the batch's 3 places are taken: 2 versions stand unproven and these tasks are open: T1" "$(cat "$TMPROOT/so-said")"
+expect_contains "SB-2d …and so does the tick, which offers no writer" "|the batch's 3 places are taken: 2 versions stand unproven and these tasks are open: T1" "$(so_fill)"
+expect_eq "SB-3 a reader takes no place: it starts" "0 -|-" "$(so_start "$RSR" T7 bionic:researcher)|$(so_call "$RSR" "$PSR" T7 bionic:researcher)"
+expect_eq "SB-4 the task that holds the place is not refused by itself: its next agent is let in" "-" "$(so_call "$RSR" "$PSR" T1 bionic:implementor)"
+SB_H="$(git -C "$RSR" rev-parse HEAD)"
+printf 'run/v1|ev=follow|head=%s|result=red|at=2026-10-25T09:00:00Z\n' "$SB_H" >> "$SR_LOG"; seal_fixture "$PSR" "$SR_LOG"
+expect_eq "SB-5 a whole run's result at that version, red, gives its places back: the writer starts" "0 -|-" \
+  "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+sb_version three; sb_version four
+expect_eq "SB-6 …until the count is reached again" "1 batch" "$(so_start "$RSR" T7)"
+bash -c '. "$1/roster.sh" && roster_mark_landed "$2" T1 "$3" 2026-10-25T10:00:00Z' _ "$SP_SCR/lib" "$(roster_of "$RSR")" "$SB_H"
+expect_eq "SB-7 T1's landing on its roster: its version holds the place and the writer no second one" "0 -" "$(so_start "$RSR" T7)"
+add_row "$RSR" name=T4 row=T4 agent_id=at4 plan="$PSR"
+expect_eq "SB-7b …and a writer in its stead takes the last" "1 batch" "$(so_start "$RSR" T7)"
+git -C "$RSR" rm -q tests/run.sh; sb_version five; sb_set 4
+expect_eq "SB-9 the count reached and no whole run owed, the version holding no command to run: its versions take no place, since no result would give one back" \
+  "0 -" "$(so_start "$RSR" T7)"
+sb_set end; SB_END="$(so_start "$RSR" T7)"; sb_set no
+expect_eq "SB-8 set to end, or to no, there is no count and no place: the same writer starts (end|no)" "0 -|0 -" "$SB_END|$(so_start "$RSR" T7)"
+rm -f "$BIONIC_GATE_DIR/cost/landed"
 unbound
 
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"

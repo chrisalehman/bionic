@@ -119,7 +119,7 @@ gate_report() {  # <project root> <session id> -> sets SCHED_GATE_ROOM/SCHED_OWE
     return 0
   fi
   st="$(gate_state 2>/dev/null)"
-  rm="$(gate_room --owed "$SCHED_OWED" 2>/dev/null)"
+  rm="$(gate_room --plan "${SCHED_PLAN:-}" --owed "$SCHED_OWED" 2>/dev/null)"
   share="$(space_field "$st" share)"; used="$(space_field "$st" used)"
   SCHED_GATE_ROOM="$(space_field "$rm" room)"
   say "gate share=${share:--} used=${used:--}% load=$(space_field "$rm" load) of $(space_field "$rm" cores) promised=$(space_field "$rm" promised) admitted=$(space_field "$st" admitted) waiting=$(space_field "$st" waiting) room=${SCHED_GATE_ROOM:-no} widths: $(gate_widths)"
@@ -153,7 +153,7 @@ GATE_WIDTHS
   printf '%s' "${out:-none}"
 }
 
-# The open writer rows whose agent has not asked the gate for a run.
+# What the open writers are still promised.
 sched_owed() {
   if ! declare -F fill_gate_owed >/dev/null 2>&1; then printf '0'; return 0; fi
   printf '%s' "${TICK_OCC_NAMES:-}" | fill_gate_owed "${ROSTER_FILE:-}" "${SESSION_ID:-}"
@@ -376,7 +376,7 @@ TICK_WAIT
   case "${SCHED_IDLE_AT:-}" in ''|*[!0-9]*) return 0 ;; esac
   [ -n "$split" ] || return 0
   IFS=$'\t' read -r sp_id sp_sz sp_nf sp_k <<< "$split"
-  gate_room --owed "$SCHED_IDLE_OWED" >/dev/null 2>&1 || return 0
+  gate_room --plan "$SCHED_PLAN" --owed "$SCHED_OWED" --owed "$SCHED_GAP" >/dev/null 2>&1 || return 0
   say "SPLIT $(clean "$sp_id") — ${sp_sz} min, ${sp_nf} files, ${sp_k} rows wait on it; width idles at ${SCHED_IDLE_AT}"
 }
 
@@ -1893,11 +1893,13 @@ EOF
     # Run under one parse of the table, in this shell.
     tick_schedule() {
     gate_report "$REPO_REAL" "$SESSION_ID"
+    # This tick's acks and orders are written, so its rosters are read once for every fill below.
+    [ -z "${SCHED_PLAN:-}" ] || fill_plan_holds "$SCHED_PLAN" keep
 
     tick_plan_report
 
     # The untrimmed ready set: "nothing ready" is said only when it is empty.
-    SCHED_READY_ALL=""; SCHED_IDLE_AT=""; SCHED_IDLE_OWED=""; SCHED_IDLE_SLOTS=""
+    SCHED_READY_ALL=""; SCHED_IDLE_AT=""; SCHED_IDLE_SLOTS=""
     if [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
       SCHED_READY_ALL="$(tick_words fill_ready_ids "$SCHED_PLAN")"
     fi
@@ -1933,26 +1935,28 @@ EOF
     else
       # No cap is not a fault: the width is the gate's.
       SCHED_CAP="$(fill_cap "$SCHED_PLAN")"
+      # The batch's places, read here so each `$( )` below has them.
+      fill_places "$SCHED_PLAN"
       # The writer rows are offered one gate ask at a time, up to the first no or the cap.
       SCHED_READY_W="$(fill_ready_tagged "$SCHED_PLAN" 2>/dev/null | awk -F'\t' '$2 == "w" { n++ } END { print n + 0 }')"
-      SCHED_WIDTH="$TICK_OCCUPIED"
-      [ "${SCHED_GATE_ROOM:-}" = yes ] \
-        && SCHED_WIDTH="$(fill_gate_width "$TICK_OCCUPIED" "$SCHED_OWED" "$SCHED_READY_W" "$SCHED_CAP")"
+      SCHED_WIDTH="$(fill_gate_width "$TICK_OCCUPIED" "$SCHED_OWED" "$SCHED_READY_W" "$SCHED_CAP")"
       case "$SCHED_WIDTH" in ''|*[!0-9]*) SCHED_WIDTH="$TICK_OCCUPIED" ;; esac
       SCHED_GAP=$(( SCHED_WIDTH - TICK_OCCUPIED ))
       [ "$SCHED_GAP" -lt 0 ] && SCHED_GAP=0
       # Width may idle: room, every ready writer offered, the cap not reached; SPLIT is then asked.
       if [ "${SCHED_GATE_ROOM:-}" = yes ] && [ "$SCHED_GAP" -ge "$SCHED_READY_W" ] \
          && { [ -z "$SCHED_CAP" ] || [ "$SCHED_WIDTH" -lt "$SCHED_CAP" ]; }; then
-        case "$SCHED_OWED" in ''|*[!0-9]*) ;; *) SCHED_IDLE_AT="$SCHED_WIDTH"; SCHED_IDLE_OWED=$(( SCHED_OWED + SCHED_GAP )) ;; esac
+        SCHED_IDLE_AT="$SCHED_WIDTH"
         [ -z "$SCHED_CAP" ] || SCHED_IDLE_SLOTS=$(( SCHED_CAP - SCHED_WIDTH ))
       fi
       # Read-only rows take no writer slot, so a closed gap still offers them.
       SCHED_RO_READY=""
       [ "$SCHED_GAP" -eq 0 ] && SCHED_RO_READY="$(fill_ready_set "$SCHED_PLAN" "$SCHED_WIDTH" "$TICK_OCCUPIED")"
-      if [ "$SCHED_GAP" -eq 0 ] && [ -z "$SCHED_RO_READY" ] && [ "$SCHED_READY_W" -gt 0 ]; then
+      if [ "$SCHED_GAP" -eq 0 ] && [ -z "$SCHED_RO_READY" ] && { [ "$SCHED_READY_W" -gt 0 ] || [ "${FOLLOW_FREE:-}" = 0 ]; }; then
         SCHED_READY=""; TICK_ROOM_WAITS=1
-        if [ -n "$SCHED_CAP" ] && [ "$TICK_OCCUPIED" -ge "$SCHED_CAP" ]; then
+        if [ "${FOLLOW_FREE:-}" = 0 ]; then
+          say "no FILL — $(clean_whole "$(follow_places_said)")."
+        elif [ -n "$SCHED_CAP" ] && [ "$TICK_OCCUPIED" -ge "$SCHED_CAP" ]; then
           say "no FILL — the cap writers=${SCHED_CAP} is reached by ${TICK_OCCUPIED} unacked roster row(s); ${SCHED_READY_W} writer row(s) wait."
         else
           say "no FILL — the gate gives no room (its line above); ${SCHED_READY_W} writer row(s) wait."

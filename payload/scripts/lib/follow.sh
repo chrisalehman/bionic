@@ -201,10 +201,56 @@ _follow_open() {
   for f in "$d"/roster-*.state; do
     { [ ! -e "$f" ] && [ ! -L "$f" ]; } || { [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; } || o="$o, ${f##*/} (cannot be read)"
   done
-  while IFS=$'\t' read -r _ f _ e; do
-    [ -z "$f" ] || if [ -n "$e" ]; then w="$w, $f"; else o="$o, $f"; fi
+  while IFS=$'\t' read -r _ f _ e _; do
+    [ -z "$f" ] || if [ "$e" != - ]; then w="$w, $f"; else o="$o, $f"; fi
   done < <(fill_roster_holds "$d" 2>/dev/null)
   FOLLOW_OPEN="${o#, }" FOLLOW_ENDED="${w#, }"
+}
+follow_rows() {
+  local s n r e b id ids=""
+  FOLLOW_ROWS="" FOLLOW_WORK=""
+  bionic_need fill.sh fill_roster_holds || return 0
+  while IFS=$'\t' read -r s n r e b; do
+    [ -n "$n" ] || continue
+    [ -z "${2:-}" ] || ! fill_row_launched "$2" "$r" || continue
+    if [ -z "$b" ]; then
+      [ -n "$ids" ] || ids="$(units_rows "$1" 2>/dev/null)"$'\n'
+      while IFS=$'\t' read -r id _; do ! fill_row_launched "$id" "$n" || { b="$id"; break; }; done <<< "$ids"
+    fi
+    FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"${b:--}"$'\n'
+    [ "$e" != - ] || FOLLOW_WORK="$FOLLOW_WORK${FOLLOW_WORK:+, }$n"
+  done < <(fill_plan_holds "$1")
+}
+# An open writer's task holds a place in the batch until its landing is on the roster, ended or not: its version is still
+# to come.
+follow_places() {
+  local s n r e done="" w t=0
+  FOLLOW_FREE="" FOLLOW_TAKEN=""
+  ! follow_hold "$1" || return 1
+  case "$FOLLOW_BATCH:$FOLLOW_STOOD" in :*|*:|*[!0-9:]*) return 1 ;; esac
+  while IFS=$'\t' read -r s _; do
+    case "$s" in ''|"$done") continue ;; esac
+    done="$s"
+    w=$'\n'"$(while IFS=$'\t' read -r r n _; do [ "$r" != "$s" ] || printf '%s\n' "$n"; done <<< "$FOLLOW_ROWS" \
+      | fill_writers_open "$(fill_state_dir "$1")/roster-$s.state")"$'\n'
+    while IFS=$'\t' read -r e n r; do
+      [ "$e" = "$s" ] && [ "$r" != - ] || continue
+      case "$w" in *$'\n'"$n"$'\n'*) ;; *) continue ;; esac
+      case ", $FOLLOW_TAKEN, " in *", $r, "*) continue ;; esac
+      FOLLOW_TAKEN="$FOLLOW_TAKEN${FOLLOW_TAKEN:+, }$r"; t=$((t + 1))
+    done <<< "$FOLLOW_ROWS"
+  done <<< "$FOLLOW_ROWS"
+  # Versions that owe no whole run (prose alone, no command to run) hold no place: no result would give one back.
+  if [ $((FOLLOW_STOOD + t)) -ge "$FOLLOW_BATCH" ]; then
+    [ -n "$FOLLOW_DUE" ] || { s="$(fill_state_dir "$1")"; bionic_need detach.sh detach_able && detach_able && FOLLOW_DUE="$(_follow_due "$1" "${s%/.bionic/tmp}")"; } || FOLLOW_DUE=-
+    case "$FOLLOW_DUE" in whole\ *) ;; *) FOLLOW_STOOD=0 ;; esac
+  fi
+  FOLLOW_FREE=$((FOLLOW_BATCH - FOLLOW_STOOD - t)); [ "$FOLLOW_FREE" -ge 0 ] || FOLLOW_FREE=0
+}
+follow_places_said() {
+  local v="versions stand"; [ "$FOLLOW_STOOD" != 1 ] || v="version stands"
+  printf "the batch's %s places are taken: %s %s unproven and these tasks are open: %s; one more task starts once a whole run has its result\n" \
+    "$FOLLOW_BATCH" "$FOLLOW_STOOD" "$v" "${FOLLOW_TAKEN:-none}"
 }
 # follow_hold_said <plan> -> the hold follow_hold read, in words.
 follow_hold_said() {

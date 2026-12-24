@@ -130,6 +130,12 @@ $DISPATCH_HOLDERS
 Fix: let the open agents finish and end; the tick starts the run, and offers tasks again once it has a
      result. On the person's word alone, a larger number of merges, or no, ends the hold:
        bash $(refuse_shell_word "${2-}/session-poker.sh") override regression <merges|no>" ;;
+    start-room|start-batch)
+      DISPATCH_HOLDERS="    ${1-}"
+      _dispatch_words "${1%%: *}" "the tick offers it again" \
+"$DISPATCH_HOLDERS
+
+Fix: let the tasks at work land; the tick offers this row again once it may start. A read-only role is not held." ;;
     facts-unread)  # <subagent type> <plan>
       _dispatch_words "the run's facts could not be read" "dispatch again" \
 "Role: $(_dispatch_role "${1-}")

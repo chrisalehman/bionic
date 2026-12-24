@@ -142,6 +142,8 @@ GATE_OUT=""; GATE_ERR=""; GATE_VERR=""; GATE_ST=0
 GATE_DENY=""; GATE_REASON=""; GATE_VERDICT="allow"
 # A directory here drives the gate with a sandboxed CLAUDE_CONFIG_DIR: the roster prune's liveness lookup reads it.
 GATE_CONFIG_DIR=""
+# The wall asks the machine for room, so the machine is fixture data: idle, its gate store a scratch one.
+export BIONIC_GATE_DIR="$SANDBOX/gate" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 # Extra `KEY=VALUE` assignments for the gate's environment, unquoted; the inline probe reads a config dir.
 GATE_ENV=""
 # The environment mirrors the payload's session id (lib/session.sh takes ENV as primary), so a fixture id never diverges

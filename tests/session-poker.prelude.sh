@@ -10,6 +10,8 @@ SP_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=/dev/null
 declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$SP_HERE/lib/seal-fixture.sh" ] && . "$SP_HERE/lib/seal-fixture.sh"; } \
   || { echo "session-poker.prelude.sh: cannot load $SP_HERE/lib/seal-fixture.sh" >&2; exit 1; }
+[ -r "$SP_HERE/lib/landed-cost.sh" ] && . "$SP_HERE/lib/landed-cost.sh" \
+  || { echo "session-poker.prelude.sh: cannot load $SP_HERE/lib/landed-cost.sh" >&2; exit 1; }
 [ -r "$SP_HERE/lib/duty-read.sh" ] && . "$SP_HERE/lib/duty-read.sh" \
   || { echo "session-poker.prelude.sh: cannot load $SP_HERE/lib/duty-read.sh" >&2; exit 1; }
 [ -r "$SP_HERE/lib/maker-stop.sh" ] && . "$SP_HERE/lib/maker-stop.sh" \
@@ -66,6 +68,7 @@ make_repo() {  # <label> -> repo path, in a session that has ENGAGED bionic
   [ -d "$r" ] && [ "$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$r" && pwd -P)" ] \
     || maker_stop make_repo "no repository of its own at '$r'"
   engage "$r"
+  landed_cost 0.1 "$r"
   printf '%s' "$r"
 }
 

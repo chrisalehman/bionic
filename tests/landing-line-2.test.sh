@@ -7,6 +7,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/landing-line.prelude.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/landed-cost.sh"
 
 KD="$WORLD_ROOT/kinds"; ORK="$REPO/payload/scripts/one-reader-check.sh"
 kd_tree() {  # <name> <sed program for lib/log.sh> <hook line>... -> the judged tree's path
@@ -387,7 +388,7 @@ nd_world() {  # -> a world whose approved plan holds T3, a library row naming no
   local r p
   r="$(ll_world)" || return 1; p="$(ll_plan "$r")"
   printf '| T3 | 4 | build | A library file. It names no suite. · complexity: standard | — | 10 | REQ-1 | lib/x.sh, record/wave-x/T3.md | — |\n' >> "$p" \
-    && plan_fixture_reuse "$p" T3 && seal_fixture "$p" "$(ll_log "$r")" && printf '%s' "$r"
+    && plan_fixture_reuse "$p" T3 && seal_fixture "$p" "$(ll_log "$r")" && landed_cost 0.1 "$r" && printf '%s' "$r"
 }
 RND="$(nd_world)"; PND="$(ll_plan "$RND")"
 expect_nonempty "(nd0) the world holds the unstarted row T3" "$RND"
