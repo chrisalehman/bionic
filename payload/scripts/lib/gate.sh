@@ -9,7 +9,7 @@
 #     run=<epoch>:<run> by each asking run (BIONIC_GATE_RUN). An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>, newest last (`/` in the key
 #     written `%`).
-#   cost/landed    a line a landed task, newest last: <cores> <seconds> <epoch> <agent> <plan>, of `gate_landed`
+#   cost/landed    `gate_landed`'s lines, newest last: <cores> <seconds> <epoch> <agent> <plan>
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading and the load when nothing was admitted; the lock every decision is under
 #   head           the id the last decision found next, then how many were admitted
@@ -1194,9 +1194,8 @@ gate_idle() {
   [ -z "$GATE_BUSY" ]
 }
 
-# THE WRITER'S PROMISE: the cores a writer is held from its start to its landing or stop, since its tests come late: the
-# middle of what this run's landed tasks held, else earlier runs' under the same docs root, else the whole room. Only a
-# landing writes cost/landed: a stopped agent's runs measure no task.
+# THE WRITER'S PROMISE: the cores a writer is held until it lands or stops, since its tests come late: the middle of this
+# run's cost/landed, else of earlier runs' here, else the whole room. A stopped agent's runs measure no task.
 _GATE_WRITER_AWK="$_GATE_PICK_AWK"'
   function docs(p) { return match(p, /.*\/plans\//) ? substr(p, 1, RLENGTH) : p }
   function middle(a, n) { sortv(a, n); return median(a, n) }
@@ -1271,8 +1270,8 @@ _gate_room_line() {
     }'
 }
 
-# gate_room [--plan <plan>] [--owed <n>]... — may another writer start beside <n> writers' promises? One line, rc 0 for
-# yes; the newcomer's own promise is in the answer, not in `promised=`.
+# gate_room [--plan <plan>] [--owed <n>]... — may one more writer start beside <n> promises? One line, rc 0 for yes; its
+# own promise is in the answer, not in `promised=`.
 gate_room() {
   local owed='' reading plan=''
   while [ "$#" -gt 0 ]; do
