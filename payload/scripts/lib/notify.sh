@@ -7,6 +7,8 @@
 #
 #   topic-from=cron.env:BIONIC_NTFY_TOPIC
 #   title-prefix=<a word or two>
+#   asked=<sum>      of the topic and the word setup's test message carried
+#   confirmed=<sum>  of the topic, once that word is typed back: a good send proves no reader
 #
 # The topic is never stored here: `topic-from=<file>:<VAR>` names a file in the claude home, read at
 # send time and never sourced. A topic is letters, digits, `_` and `-`, or the send fails.
@@ -20,6 +22,7 @@
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need time.sh _time_epoch || :
+bionic_need fields.sh line_field_v || :
 bionic_need roots.sh claude_home || :
 
 NOTIFY_RC=1
@@ -27,23 +30,43 @@ NOTIFY_RC=1
 # notify_file -> the channel file's path.
 notify_file() { printf '%s/bionic/notify\n' "$(claude_home)"; }
 
-# notify_declared -> rc 0 when the channel file is there to read; BIONIC_NOTIFY=off answers no and moves no path.
+# notify_declared -> rc 0 when a send may be tried, confirmed or not. BIONIC_NOTIFY=off answers no and moves no path.
 notify_declared() {
   [ "${BIONIC_NOTIFY:-}" = off ] && return 1
   local f; f="$(notify_file)"
   [ -f "$f" ] && [ -r "$f" ]
 }
 
-_notify_value() {  # <file> <key> -> the first `<key>=` line's value
-  awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$1" 2>/dev/null \
-    | tr -d '\r'
+# notify_state -> off, absent, failing (no topic to be had), unconfirmed or confirmed. The tick asks it: start no program.
+notify_state() {
+  local topic kept s=unconfirmed
+  if [ "${BIONIC_NOTIFY:-}" = off ]; then s=off
+  elif ! notify_declared; then s=absent
+  elif ! topic="$(_notify_topic)"; then s=failing
+  elif kept="$(_notify_value "$(notify_file)" confirmed)" && [ "$kept" = "$(_notify_sum "$topic")" ]; then s=confirmed; fi
+  printf '%s' "$s"
 }
 
-# _notify_topic -> the topic on stdout, read through the channel file's `topic-from=`; rc 1 with
-# the reason on stdout when it cannot be had.
+# notify_why [<file>:<VAR>] -> why there is no topic.
+notify_why() { local w; w="$(_notify_topic "$@")" || printf '%s' "$w"; }
+
+_notify_sum() {  # <topic> [<word>]
+  local s="$1 ${2:-}" h=5381 c
+  while [ -n "$s" ]; do printf -v c %d "'${s:0:1}"; h=$(( (h * 33 + c) % 4294967291 )); s="${s#?}"; done
+  printf '%s' "$h"
+}
+
+_notify_value() {  # <file> <key> -> the first `<key>=` line's value, cut at a `|`
+  local v cr=$'\r'
+  { v="$(<"$1")"; } 2>/dev/null
+  line_field_v v "$v" "$2"
+  printf '%s' "${v//$cr/}"
+}
+
+# _notify_topic [<file>:<VAR>] -> the topic that name, else `topic-from=`, points at; rc 1 with the reason in its place.
 _notify_topic() {
-  local from src var path val
-  from="$(_notify_value "$(notify_file)" topic-from)"
+  local from src var path l v val="" cr=$'\r'
+  from="${1:-$(_notify_value "$(notify_file)" topic-from)}"
   src="${from%%:*}"; var="${from#*:}"
   if [ -z "$from" ] || [ "$src" = "$from" ] || [ -z "$src" ] || [ -z "$var" ]; then
     printf 'the channel file names no topic-from=<file>:<VAR>'; return 1
@@ -53,10 +76,11 @@ _notify_topic() {
   case "$var" in *[!A-Za-z0-9_]*) printf 'topic-from names no variable'; return 1 ;; esac
   path="$(claude_home)/$src"
   [ -r "$path" ] || { printf '%s is not readable' "$src"; return 1; }
-  val="$(awk -v v="$var" '{
-      l = $0; sub(/^[ \t]+/, "", l); sub(/^export[ \t]+/, "", l)
-      if (index(l, v "=") == 1) { val = substr(l, length(v) + 2) }
-    } END { print val }' "$path" 2>/dev/null | tr -d '\r')"
+  while IFS=$' \t' read -r l || [ -n "$l" ]; do
+    case "$l" in export[[:blank:]]*) l="${l#export}"; l="${l#"${l%%[![:blank:]]*}"}" ;; esac
+    # A `|` ends a field, and a bad topic cut there would be another person's.
+    line_field_v v "${l//|/ }" "$var" && val="${v//$cr/}"
+  done 2>/dev/null < "$path"
   val="${val%\"}"; val="${val#\"}"; val="${val%\'}"; val="${val#\'}"
   case "$val" in
     '') printf '%s carries no %s' "$src" "$var"; return 1 ;;
@@ -91,8 +115,7 @@ notify_send() {
     _notify_fail "$topic"
     return 0
   fi
-  prefix="$(_notify_value "$(notify_file)" title-prefix | tr '\r\n' '  ')"
-  # The value's own line ending became a trailing space above; one space joins the prefix to the title.
+  prefix="$(_notify_value "$(notify_file)" title-prefix)"
   prefix="${prefix%"${prefix##*[![:space:]]}"}"
   t="${prefix:+$prefix }${title}"
   case "${NOTIFY_PRIORITY:-}" in high|urgent) pri="$NOTIFY_PRIORITY" ;; esac
