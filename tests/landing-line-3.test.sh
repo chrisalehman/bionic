@@ -1425,10 +1425,10 @@ for CFL in "rewrite: tests/a.test.sh § TWO · fault: x · $CFR" "rewrite: tests
 done
 expect_contains "(CF1) …naming the forms" "the forms are cut: " "$LL_OUT"
 cf_land T1 "rewrite: tests/a.test.sh § ONE · fault: x · $CFR"
-expect_eq "(CF2) in form, it lands" "0 T1:queue" "$LL_RC $(own_rows "$RCF")"
+expect_eq "(CF2) in form: lands" "0 T1:queue" "$LL_RC $(own_rows "$RCF")"
 ( cd "$RCF/.worktrees/T2" && git reset -q --hard wave/x && git commit -q --allow-empty -m x )
 cf_land T2 "$CFL"
-expect_eq "(CF3) no test changed, it lands" "0 T1:queue T2:queue" "$LL_RC $(own_rows "$RCF")"
+expect_eq "(CF3) no test changed: lands" "0 T1:queue T2:queue" "$LL_RC $(own_rows "$RCF")"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
