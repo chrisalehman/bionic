@@ -881,6 +881,7 @@ expect_eq "FC-4 the call kept over the objection: born (exit 0), no opinion aske
 expect_contains "FC-4b …its ruling names the objection kept and why" "|answer=object|kept=over-objection|fallback=the split is the next wave|" "$(fc_ruling T27)"
 fx_sec T28 'follows: T27' "remedy: $FC_REM"
 ex_add T28 lib/shared.sh 'review S2 on'
+FC_CALL='the shared helper goes, so each caller owns its part'   # an objection stands against the words it was made on
 op_reply '{\"ok\": true}'
 fc_call T28
 expect_eq "FC-5 a second return on the orchestrator's call, the opinion passing: born (exit 0), the opinion asked once" "0|1|1" "$RC|$(fc_born T28)|$(op_count)"
