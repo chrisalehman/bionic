@@ -25,7 +25,7 @@ bionic_cols() {  # <string> -> its width in terminal columns
   printf '%s' "$BIONIC_COLS"
 }
 
-bionic_chars() {  # <string> -> its characters, in any locale
+bionic_chars() {
   local LC_ALL=C s
   s="${1//[$'\200'-$'\277']/}"
   printf '%s' "${#s}"

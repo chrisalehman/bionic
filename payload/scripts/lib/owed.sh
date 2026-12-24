@@ -149,7 +149,6 @@ owed_reply_line() {
   OWED_A="${1:-}" awk "$_OWED_REPLY_AWK"'BEGIN { s = reply_line(ENVIRON["OWED_A"]); if (s == "") exit 1; print s }'
 }
 
-# owed_numbers [<plan> <root>] -> `<n> TAB <key>` per number a decision, an ask's prompt or the design (key `design`) holds; 1 unread.
 owed_numbers() {
   local doc=""
   _owed_store_for "${1:-}" "${2:-}" && [ ! -L "$_OWED_F" ] && bionic_need reader.sh reader_kinds || return 1
