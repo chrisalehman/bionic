@@ -186,7 +186,7 @@ cat > "$SANDBOX/turn-end.sh" <<'TE'
 echo '{"type":"user","message":{"content":"go on"},"uuid":"u-turn"}' > "$t"
 SP_IN="{transcript_path:\"$t\", hook_event_name:\"Stop\"}"; in="$(sp_input "$d" turn)"
 turn() { sp_restore "$d"; { time sp_env "$d" env LANG=en_US.UTF-8 LC_ALL="$2" "$SP_SHELL" hooks/stop.sh < "$in" > /dev/null 2>&1; } 2>&1 | sed "s/^/$1=/"; }
-for i in 1 2 3 4 5; do turn utf; turn c C; done | sort -t= -k1,1 -k2n | awk -F= '!s[$1]++'
+for i in 1 2 3 4 5; do turn utf ''; turn c C; done | sort -t= -k1,1 -k2n | awk -F= '!s[$1]++'
 echo "said=$(tail -1 "$(sp_log "$d")" | grep -c '|ev=stop|.*|turn=u-turn|')"
 sp_restore "$d"
 TE
