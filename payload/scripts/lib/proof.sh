@@ -686,11 +686,12 @@ proof_finding_stated() {
   [ -z "$l" ] || printf '%s\n' "$l" | LC_ALL=C sed -e 's/\\\(.\)/\1/g'
   [ -n "$d" ]
 }
-# proof_refutes <plan> [<finding>] -> `<finding> <criterion>` per criterion a standing finding's `refutes:` lines name, with <finding> its criteria; 2 unread
+# proof_refutes <plan> [<finding>] [<tree>] -> `<finding> <criterion>` per criterion a standing finding's `refutes:` lines name, with <finding> its criteria; 2 unread
 proof_refutes() {
   local st d f
-  d="$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)"
+  d="${3:-}"; [ -n "$d" ] || d="$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)"
   _proof_reviews_load "$1" && st="$(proof_findings_standing "$1" "$d")" || return 2
+  [ -n "$st" ] || return 0
   d="$(docs_root "$d")/"
   f="$(awk -v d="$d" '{ sub(/#[0-9]+$/, "", $1) } $1 != "" && !s[$1]++ { print d $1 }' <<< "$st")"
   [ -z "$f" ] || { _proof_heads "${d%/}"; PROOF_AT="$_PROOF_AT" _proof_findings_awk 3 $f; } | ST="$st" awk -F'\t' -v d="$d" 'BEGIN { n = split(ENVIRON["ST"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], w, " "); s[w[1]] } }
@@ -843,27 +844,22 @@ PROOF_STANDING_FINDINGS
 # proof_waived <plan> -> `<question><TAB><record>` per review record whose question was waived after it with no failing
 # reading since; 2 unread. With none waived, no program.
 proof_waived() {
-  local q="\\|ev=waiver\\|[^"$'\n'"]*\\|question="
-  proof_facts_at "$1" && _proof_reader_load && _proof_fold_now || return 2
-  [[ $READER_FOLD =~ $q ]] || return 0
-  awk -F'|' "$(proof_fact_awk)"'
-    (q = proof_waiver()) != "" { w[q] = NR; next }
-    proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" {
-      of[PROOF_EVIDENCE] = PROOF_QUESTION; at[PROOF_EVIDENCE] = NR; if (PROOF_RESULT == "fail") delete w[PROOF_QUESTION] }
-    END { for (e in at) if (w[of[e]] > at[e]) print of[e] "\t" e }' <<< "$READER_FOLD"
+  [ -f "${1:-}" ] || return 0
+  _proof_index "$1" || return 2
+  ! _proof_index_find W || printf '%s\n' "${_PROOF_HIT//$'\036'/$'\n'}"
 }
 
 # proof_findings_waived <plan> [<tree>] -> `<record>#<n><TAB><criteria><TAB>-<TAB>waived`, as `proof_fixed`, per
 # finding not moved to fix whose refuted criteria are all waived; 2 unread.
 proof_findings_waived() {
-  proof_facts_at "$1" && _proof_reader_load && _proof_fold_now || return 2
-  case "$READER_FOLD" in *"|ev=waiver|ac="*) ;; *) return 0 ;; esac
+  _proof_index "$1" || return 2
+  _proof_index_find V || return 0
   _proof_tree_key "$1" "${2:-}" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
   _proof_derive proof_findings_waived "$_PROOF_TREE_KEY" _proof_findings_waived_made "$@"
 }
 _proof_findings_waived_made() {
   local cells refs
-  _proof_findings_load "$1" "${2:-}" && refs="$(proof_refutes "$1")" || return 2
+  _proof_findings_load "$1" "${2:-}" && refs="$(proof_refutes "$1" "" "${2:-}")" || return 2
   [ -n "$refs" ] || return 0
   cells="$(_proof_ask "$1" reader_cells "$1")" || [ $? = 1 ] || return 2
   printf '%s\n\034\n' "$cells" "$_PROOF_FINDINGS" "$refs" | awk "$(proof_bind_awk)"'
@@ -2125,7 +2121,7 @@ PROOF_HIT
 # _proof_index <plan> -> 0 with _PROOF_INDEX, made once per facts key, entries' fields after \037: `L kind question`
 # the newest proof's head, owed=, evidence= and line; `C head` the newest check there, its place, 1 for a fail, its
 # evidence; `H question` its chain's last link; `A key` the newest approval's head; `P` the newest step
-# key's sum.
+# key's sum; `W` what `proof_waived` prints; `V` a waiver names a criterion.
 _PROOF_INDEX=""; _PROOF_HIT=""
 _proof_index() {
   proof_facts_at "$1" || return 2
@@ -2138,12 +2134,17 @@ _proof_index_made() {
       n++; v = PROOF_HEAD S PROOF_OWED S PROOF_EVIDENCE S proof_fact_line(); L[PROOF_KIND S] = v
       if (PROOF_QUESTION != "") L[PROOF_KIND S PROOF_QUESTION] = v
       if (PROOF_KIND == "check") C[PROOF_HEAD] = n S (PROOF_RESULT == "fail") S PROOF_EVIDENCE
-      if (PROOF_KIND == "review" && PROOF_QUESTION != "") H[PROOF_QUESTION] = PROOF_HEAD " proof"
+      if (PROOF_KIND == "review" && PROOF_QUESTION != "") {
+        H[PROOF_QUESTION] = PROOF_HEAD " proof"; of[PROOF_EVIDENCE] = PROOF_QUESTION; at[PROOF_EVIDENCE] = NR
+        if (PROOF_RESULT == "fail") delete w[PROOF_QUESTION] }
       next
     }
-    (q = proof_waiver()) != "" { H[q] = line_kv("head") " waiver " line_kv("at"); next }
+    (q = proof_waiver()) != "" { H[q] = line_kv("head") " waiver " line_kv("at"); w[q] = NR; next }
+    ev() == "waiver" && line_kv("ac") != "" { crit = 1 }
     ev() == "approval" { ak = line_kv("key"); A[ak] = line_kv("head"); if (ak ~ /^step[0-3]$/ && ak >= am) { am = ak; as = line_kv("sum") } }
-    END { for (k in L) print "L" S k S L[k]; for (k in C) print "C" S k S C[k]; for (k in H) print "H" S k S H[k]; for (k in A) print "A" S k S A[k]; if (as != "") print "P" S as }'
+    END { for (k in L) print "L" S k S L[k]; for (k in C) print "C" S k S C[k]; for (k in H) print "H" S k S H[k]; for (k in A) print "A" S k S A[k]; if (as != "") print "P" S as
+      for (e in at) if (w[of[e]] > at[e]) wv = wv (wv == "" ? "" : "\036") of[e] "\t" e
+      if (wv != "") print "W" S wv; if (crit) print "V" S 1 }'
 }
 _proof_index_find() {  # <entry> -> 0 with _PROOF_HIT the fields of that entry of _PROOF_INDEX; 1, it empty, when it holds none
   local i="${_PROOF_INDEX#*$'\n'"$1"$'\037'}"

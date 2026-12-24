@@ -223,8 +223,8 @@ SCR=""; for c in "tick 300" "tick 301" "wall 1" "stop 1"; do set -- $c; SCR="$SC
 expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|tick:over|wall:nan|stop:none|" "$SCR"
 
 section "NO-WAIVER — on a log with no waiver the waiver's rule starts no program"
-# fails-when: the shell test for a waiver line is gone from either rule, so a run where nobody waived pays for the rule at
-# each tick. The count to hold is the same command's with both rules answering nothing. The commit check asks neither.
+# fails-when: a rule makes the kept index again or goes on past it with no waiver in the log, so a run where nobody waived
+# pays for the rule at each tick. The count to hold is the same command's with both rules answering nothing. The commit check asks neither.
 NW_P="$FS/plain/proj/payload/scripts/lib/proof.sh"; NW_L="$(ls "$FS"/plain/snap/seal/*.log)"; cp "$NW_L" "$SANDBOX/nw.log"
 nw_n() { fl_count "$FS" "$1" "$1-nw"; fl_f "$FS" "$1-nw" starts; }  # <key> -> its starts
 nw_with() { cat >> "$NW_P"; nw_n "$1"; git -C "$FS/plain/proj" checkout -q -- .; }  # <key> <lines on stdin> -> its starts, the lines last in lib/proof.sh
@@ -234,11 +234,14 @@ NW_W="$(nw_n wall)"; NW_T="$(nw_n tick)"
 expect_regex "NW-0b meta: the commit check and the tick are counted there" '^[1-9][0-9]+ [1-9][0-9]+$' "$NW_W $NW_T"
 NW_NONE='proof_waived() { :; }; proof_findings_waived() { :; }'
 expect_eq "NW-1 AC-1.4 each starts as many programs as with no waiver rule at all" "$(nw_with wall <<< "$NW_NONE") $(nw_with tick <<< "$NW_NONE")" "$NW_W $NW_T"
-for k in 'proof_waived [[ $READER_FOLD =~ $q ]] || return 0' 'proof_findings_waived case "$READER_FOLD" in *"|ev=waiver|ac="*) ;; *) return 0 ;; esac'; do
-  NW_F="$(sed -n "/^${k%% *}() {/,/^}/p" "$NW_P")"
-  NW_M="$(nw_with tick <<< "${NW_F/"  ${k#* }"/}")"
-  expect_true "NW-2 with the test of the log out of ${k%% *}, the tick starts more: ${NW_M:-none} > $NW_T" test "${NW_M:-0}" -gt "$NW_T"
-done
+nw_plant() {  # <function> <its line> <the line planted for it> -> the tick's starts with it, `unplanted` when the line is gone
+  local f; f="$(sed -n "/^$1() {/,/^}/p" "$NW_P")"
+  case "$f" in *"  $2"*) nw_with tick <<< "${f/"  $2"/  $3}" ;; *) echo unplanted ;; esac
+}
+NW_M="$(nw_plant proof_waived '_proof_index "$1" || return 2' "_PROOF_INDEX=\$'\\n'\"\$(proof_facts_at \"\$1\" && _proof_index_made)\"\$'\\n'")"
+expect_true "NW-2 with the kept index made again for proof_waived, the tick starts more: ${NW_M:-none} > $NW_T" test "${NW_M:-0}" -gt "$NW_T"
+NW_M="$(nw_plant proof_findings_waived '_proof_index_find V || return 0' :)"
+expect_true "NW-2b with its early return out of proof_findings_waived, the tick starts more: ${NW_M:-none} > $NW_T" test "${NW_M:-0}" -gt "$NW_T"
 cp "$SANDBOX/nw.log" "$NW_L"
 
 section "KEPT — a pass over a still run reads what its look kept, and no byte of the log"
