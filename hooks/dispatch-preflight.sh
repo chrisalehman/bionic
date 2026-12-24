@@ -553,19 +553,20 @@ if ! role_is_readonly "$DP_SUBAGENT" && [ -n "$DP_UNBOUND_PLAN" ]; then
 fi
 
 # == A ROW THAT READS AN APPROVAL WAITS FOR IT
-# A row waiting on `approval:<name>` is refused, whatever the role, until the person's approval stands.
+# A row waiting on `approval:<name>`, or held by an open decision (lib/owed.sh `owed_held_by`), is refused, whatever the
+# role, until the person's approval stands.
 DP_ASKED=""
 [ -z "${DP_NAME_AMBIG_SAY:-}" ] || dispatch_finding name-ambiguous "$DP_ROW_NAME" "$DP_NAME_ROWS" "$PLAN"
 if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
   # Waits that could not be read are not known to be none: refused.
   DP_APPROVAL_WAITS=""; DP_AW_NAMES=""; DP_AW_RC=2
-  if declare -F units_approval_names >/dev/null 2>&1; then
-    DP_AW_RC=0; DP_AW_NAMES="$(units_approval_names "$PLAN" "$DP_BOUND_ROW" </dev/null)" || DP_AW_RC=$?
+  if declare -F units_approval_names >/dev/null 2>&1 && bionic_need owed.sh owed_held_by; then
+    DP_AW_RC=0; DP_AW_NAMES="$(units_approval_names "$PLAN" "$DP_BOUND_ROW" </dev/null && owed_held_by "$PLAN" </dev/null)" || DP_AW_RC=$?
   fi
   if [ "$DP_AW_RC" -ne 0 ]; then
     dispatch_finding waits-unread "$DP_BOUND_ROW" "$DP_ROW_NAME" "$PLAN"
   else
-    DP_APPROVAL_WAITS=$(printf '%s\n' "$DP_AW_NAMES" | awk -v id="$DP_BOUND_ROW" '$0 != "" && $0 != "plan" { print id "\t" $0 }')
+    DP_APPROVAL_WAITS=$(printf '%s\n' "$DP_AW_NAMES" | awk -v id="$DP_BOUND_ROW" 'NF == 2 { $0 = $1 == id ? $2 : "" } $0 != "" && $0 != "plan" && !s[$0]++ { print id "\t" $0 }')
   fi
   if [ -n "$DP_APPROVAL_WAITS" ]; then
     # Taken with its exit; a reader that fails refuses and never falls back to the plan's text.

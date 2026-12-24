@@ -958,9 +958,10 @@ _units_sched_on() {
 }
 
 _units_sched_run() {
-  local ap; ap="$(_units_facts_cat 'index($0, "|ev=approval|")')"
+  local ap; ap="$(_units_facts_cat 'index($0, "|ev=approval|") || index($0, "|holds=")')"
   {
     printf '\034rows\n%s\n\034facts\n%s\n\034waits\n%s\n' "$4" "$ap" "$7"
+    [[ $ap != *'|holds='* ]] || { bionic_need owed.sh owed_held_by && owed_held_by "$(_units_origin "$2")"; }
     [[ $ap != *'|by=standing.'* ]] || { bionic_need owed.sh owed_waiting && owed_waiting "$2"; }
     printf '\034proofs\n%s\n' "$8"
   } | _UNITS_FLOOR_ST="$5" _UNITS_READ_ST="$6" _UNITS_FACTS_ST="${UNITS_FACTS_STATE:-}" awk -F'\t' -v mode="$1" -v want="$3" \
@@ -1267,8 +1268,10 @@ _units_sched_awk() {
       at[$1] = n
       next
     }
-    # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits), then owed_waiting.
+    # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits), then
+    # owed_held_by and owed_waiting. A row a decision holds waits on its approval.
     part == 3 {
+      if (NF == 2) wl[$1] = wl[$1] ",approval:" $2
       if (NF == 3) wsum[$1, $2] = $3
       if ($2 == "kind") { wl[$1] = $4; wim[$1] = "," $5 "," }
       if ($2 == "row") { m = split($4, a, ","); for (k = 1; k <= m; k++) wr[$1, a[k]] = wr[$1, a[k]] " " $3 }
