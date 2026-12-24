@@ -913,9 +913,9 @@ tick_stuck_report() {
   local head st q s subj="" run="" qs="" wait=""
   [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
   tick_line_entries "$SCHED_PLAN"; [ -z "${TICK_CARRIERS:-}" ] || return 0
-  # Before the plan is approved the run waits on the step's card, late here: nothing is asked of the person.
+  # Before the plan is approved the run waits on the step's facts, late here: nothing is asked of the person.
   if tick_ask reader_q_approved step3; [ $? = 1 ]; then
-    tick_owe STUCK approval:plan "put the step's card to the person" "STUCK — the run waits on the step's card, and nothing is asked of the person: put the step's card to the person" plan
+    tick_owe STUCK approval:plan "put the step's facts to the person" "STUCK — the run waits on the step's facts, and nothing is asked of the person: put the step's facts to the person" plan
     return 0
   fi
   bionic_need proof.sh facts_reviews && bionic_need units.sh _units_floor_state && bionic_need run.sh plan_regression || return 0
