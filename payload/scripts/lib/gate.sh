@@ -1282,8 +1282,8 @@ _gate_plan_key() {
   case "${1:-}" in */*) printf '%s/%s' "$(cd "${1%/*}" 2>/dev/null && pwd -P)" "${1##*/}" ;; esac
 }
 
-# gate_landed <plan> <sid>:<agent> — keeps its test runs' promised core-seconds over the seconds one or more ran; rc 1 not
-# kept. No lock: a landing never waits on the gate.
+# gate_landed <plan> <sid>:<agent> — keeps its test runs' promised core-seconds over the seconds one or more ran; rc 1 when
+# they cannot be written, rc 0 with nothing kept when it ran none. No lock: a landing never waits on the gate.
 gate_landed() {
   local f got
   _GD="$(gate_dir)"; f="$_GD/cost/landed"
