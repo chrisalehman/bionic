@@ -758,9 +758,9 @@ setup_working_principles() {
 }
 
 # Step 9: the notification channel, `<claude home>/bionic/notify`: where the topic is read (never copied) and a
-# title prefix. A yes declares it and sends one test message carrying a word; that word, typed back at a later run,
-# confirms it. The word and the topic are never printed: whoever relays this output must not be able to answer.
-_setup_notify_write() {  # <file> <asked= or confirmed= line> -> the file with that line as its only one of the two
+# title prefix. A yes sends one test message carrying a word; that word, typed back at a later run, confirms the
+# channel. It is never printed, nor is the topic: whoever relays this output must not be able to answer.
+_setup_notify_write() {  # <file> <asked= or confirmed= line> -> the file, that line its only one of the two
   local file="$1"
   SETUP_TMP=""
   { mkdir -p "${file%/*}" && _setup_stage_tmp "${file}.setup" && {
@@ -824,7 +824,7 @@ setup_notify() {
   else consent "   $ask"; _setup_consent_rc=$?; fi
   if [ "$_setup_consent_rc" -ne 0 ]; then _setup_say_declined "$_setup_consent_rc" "${file} is as it was and nothing is sent."; action "declare the notification channel in ${file} and send one test notification — $(_setup_answer_yes notify)"; return 0; fi  # consent gate: notify item
 
-  # Six letters from a to p, so no word is a yes or a no; a short read would make one that is easy to guess.
+  # Six letters: never a yes or a no, and a short read is refused as easy to guess.
   word="$(od -An -N3 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n' | tr '0-9a-f' 'a-p')"
   [ "${#word}" -eq 6 ] || { item "$SETUP_BAD" "notifications" "no random word could be made — nothing is sent"; return 0; }
   # Kept before the send, so a word that arrives can always be answered.

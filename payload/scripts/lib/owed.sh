@@ -811,8 +811,8 @@ OWED_DUE
   return 0
 }
 
-# owed_unheard -> `notify: <state> — <why>`, rc 0, unless the channel is confirmed: rc 1, nothing printed. The one
-# sentence about reach: every printer of a holding ask calls it.
+# owed_unheard -> `notify: <state> — <why>`, rc 0; rc 1 when it is confirmed. Every printer of a holding ask
+# calls it.
 OWED_UNHEARD='none — no channel is declared, so an ask reaches the person only in this chat'
 owed_unheard() {
   local w="$OWED_UNHEARD" s=absent
