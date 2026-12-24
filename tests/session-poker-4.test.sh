@@ -464,6 +464,26 @@ done
 kill "$ST_FW_HOLD" 2>/dev/null; wait "$ST_FW_HOLD" 2>/dev/null
 POKE_BOUND="$ST_BOUND_WAS"
 
+section "§QUEUED-RUNNING: the follower's line says queued, then running (AC-28.3)"
+# fails-when: one sentence serves both, or another's admitted run reads as the follower's.
+qr() { unset BIONIC_GATE_ADMIT; exec bash -c '. "$1/payload/scripts/lib/$2.sh" && eval "$3"' _ "$BIONIC_SCRIPTS_DIR" "$@" 2>/dev/null; }  # piped or &
+qs() { qr follow "follow_said '$PST' '$RST'" | sed 's/.* · //; s/ at .*//'; }
+QQ='a whole run waits in the queue: the follower is queued' QG='a whole run has the machine: the follower runs'
+s57_commit "$ST_WT" lib/a.sh Q >/dev/null; rm -f "$ST_CTL/ran"; : > "$ST_CTL/hold"; QW="$(st_wholes)"
+qr gate "gate_ask whole x > '$ST_CTL/x' && exec sleep 900" & QO=$!; st_until 30 test -s "$ST_CTL/x"
+BIONIC_GATE_POLL=0.2 qr follow "follow_run '$PST'" >/dev/null & QF=$!
+expect_true "QR-0 it waits behind another's run" st_until 30 eval '[ "$(st_wholes)" = $((QW + 2)) ]'
+touch "$SP_GATE_DIR/requests/$(cat "$ST_CTL/x")"  # as new as the follower's lock
+expect_eq "QR-1 held in the queue" "no|$QQ" "$(rr_ran)|$(qs)"
+kill "$QO"; st_until 30 test -e "$ST_CTL/ran"
+expect_eq "QR-2 let in" "yes|$QG" "$(rr_ran)|$(qs)"
+rm -f "$ST_CTL/hold"; wait "$QF"
+qr line "_line_me && _line_take '$ST_DIR/follow.lock' follow && exec sleep 900" & QH=$!; st_until 20 st_following
+expect_eq "QR-3 no version named: queued" "$QQ" "$(qs)"
+echo Q > "$ST_DIR/follow.lock/head"; echo timed > "$ST_DIR/follow.lock/kind"
+expect_eq "QR-4 a timed run asks no queue" "$QG" "$(qs)"
+kill "$QH"; rm -rf "$ST_DIR/follow.lock"
+
 section "§WALK: a walk's record discharges each criterion it confirms by one proof naming it, the plan unwritten"
 WK_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 wk_world walk
