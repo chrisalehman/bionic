@@ -623,18 +623,20 @@ if [ -n "$PLAN" ] && bionic_need follow.sh follow_hold && follow_hold "$PLAN"; t
   DP_HELD=1
 fi
 
-# The writers that hold a slot, read once for the start and the cap. The owner is given no panel: a writer holds its slot
-# until it is ordered, stopped or acked, idle or not.
-DP_ORDERS_FILE="$STATE_DIR/stop-orders-${BIONIC_SID}.state"; BUDGET_OPEN_NAMES=""; DP_STOPS=""
-if [ -n "$PLAN" ]; then
-  DP_STOPS="$(dp_stops)"
+# dp_slot_writers -> BUDGET_OPEN_NAMES, the writers that hold a slot, read once for the start and the cap. The owner is given
+# no panel: a writer holds its slot until it is ordered, stopped or acked, idle or not.
+DP_ORDERS_FILE="$STATE_DIR/stop-orders-${BIONIC_SID}.state"; BUDGET_OPEN_NAMES=""; DP_STOPS=""; DP_SLOTS_READ=""
+dp_slot_writers() {
+  [ -z "$DP_SLOTS_READ" ] || return 0
+  DP_SLOTS_READ=1 DP_STOPS="$(dp_stops)"
   BUDGET_OPEN_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
-fi
+}
 
 # A writer needs a place in the batch and, beside another agent, room on the machine: asked as `start` asks it.
-if [ -n "$PLAN" ] && [ -z "$DP_HELD" ] && ! is_agent_context && ! role_is_readonly "$DP_SUBAGENT" && bionic_need fill.sh fill_start_free \
-   && ! fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$BUDGET_OPEN_NAMES"; then
-  dispatch_finding "start-$FILL_WHY" "$FILL_SAID"
+if [ -n "$PLAN" ] && [ -z "$DP_HELD" ] && ! is_agent_context && ! role_is_readonly "$DP_SUBAGENT" && bionic_need fill.sh fill_start_free; then
+  fill_plan_holds "$PLAN" keep
+  [ -z "$(fill_plan_holds "$PLAN")" ] || dp_slot_writers
+  fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$BUDGET_OPEN_NAMES" || dispatch_finding "start-$FILL_WHY" "$FILL_SAID"
 fi
 
 # A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`); no plan, none.
@@ -650,6 +652,7 @@ DP_BUDGET_SOURCE=person
 [ -n "$DP_BUDGET_WRITERS" ] && [ -z "$(budget_cap "$PLAN")" ] && DP_BUDGET_SOURCE=scale
 
 if [ -n "$DP_BUDGET_WRITERS" ]; then
+  dp_slot_writers
   BUDGET_OPEN=0
   if [ -n "$BUDGET_OPEN_NAMES" ]; then _dp_nl="${BUDGET_OPEN_NAMES//[!$'\n']/}"; BUDGET_OPEN=$(( ${#_dp_nl} + 1 )); fi
   BUDGET_ASK=1
