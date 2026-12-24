@@ -455,8 +455,10 @@ dp_live_writer() {  # sets DP_BOUND_TREE (the row's tree, or empty), DP_LIVE_WRI
     fi
   fi
   bionic_need fill.sh fill_roster_holds || return 0
-  # Every holder is asked: this name in this session is skipped, and another may stand behind it.
-  hold="$(fill_roster_holds "$(fill_state_dir "$PLAN")" "$PLAN" | while IFS=$'\t' read -r h_sid h_name h_row _; do
+  # Every holder is asked: this name in this session is skipped, and another may stand behind it. The rosters are kept for
+  # the start's question, since nothing here writes one before it.
+  fill_plan_holds "$PLAN" keep
+  hold="$(fill_plan_holds "$PLAN" | while IFS=$'\t' read -r h_sid h_name h_row _; do
             [ -n "$h_sid" ] || continue
             [ "$h_sid" = "$BIONIC_SID" ] && [ "$h_name" = "$AGENT_NAME" ] && continue
             fill_row_launched "$DP_BOUND_ROW" "$h_row" && { printf '%s\t%s\n' "$h_sid" "$h_name"; break; }
