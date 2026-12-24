@@ -626,12 +626,42 @@ ruling_clean() {  # <text> -> the text as a ruling carries it
   printf '%s' "$t"
 }
 
+# One text's second opinion: the answer the run holds at <sum>, else one asked for and logged. <sum> covers the text, the
+# question and the model, so a change to any of them is asked about anew; `none` is no answer, so it is never reused.
+# rc 1 objected · 2 not read or written · 3 <kept> with no objection held; HELD_REASON says why and the caller words it.
+opinion_held() {  # <plan> <sum> <kept> <ask> <its arguments>... -> HELD_ID, HELD_ANSWER, HELD_REASON
+  local got secs model
+  HELD_ID="" HELD_ANSWER="" HELD_REASON='the run could not be read'
+  { bionic_need reader.sh reader_events && got="$(reader_events "$1")"; } || return 2
+  got="$(printf '%s\n' "$got" | awk -F'|' -v s="$2" "$_LINE_FIELDS_AWK"'
+    index($0, "run/v1|ev=opinion|") == 1 && line_kv("sum") == s && line_kv("answer") ~ /^(pass|object)$/ {
+      o = line_kv("id") "\t" line_kv("answer") "\t" line_kv("reason") }
+    END { print o }')"
+  IFS=$'\t' read -r HELD_ID HELD_ANSWER HELD_REASON <<< "$got"
+  if [ -n "$3" ]; then
+    [ "$HELD_ANSWER" != object ] || return 0
+    HELD_REASON='--kept needs an objection to these facts; none is recorded'
+    return 3
+  fi
+  if [ -z "$HELD_ID" ]; then
+    HELD_REASON='no id could be made'
+    bionic_need root.sh bionic_id && bionic_id || return 2
+    HELD_ID="o$(date +%s)-${BIONIC_ID//./-}"
+    if bionic_need opinion.sh "$4"; then got="$("${@:4}")"; else got=$'none\tno opinion library\t0\t-'; fi
+    IFS="$RULING_US" read -r HELD_ANSWER HELD_REASON secs model _ <<< "${got//$'\t'/$RULING_US}"
+    case "$HELD_ANSWER" in pass|object) ;; *) HELD_ANSWER=none; HELD_REASON="${HELD_REASON:-unreadable answer}" ;; esac
+    HELD_REASON="$(ruling_clean "$HELD_REASON")"
+    _ruling_ev "$1" opinion "id=$HELD_ID" "sum=$2" "answer=$HELD_ANSWER" "reason=$HELD_REASON" "model=${model:--}" \
+      "secs=${secs:-0}" || { HELD_REASON='the run log could not be written'; return 2; }
+  fi
+  [ "$HELD_ANSWER" != object ]
+}
+
 # The one writer of a design call; rc 1 objected, 2 refused. adds= is the whole minutes it adds, required. A diagnosis
 # (by=diagnosis) also names its question and why the last attempt missed the cause, and the second opinion is asked the
 # cause with that miss, so it judges whether the decision reaches what the fixes before it did not.
 ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
-  local plan="${1:-}" w="${2:-}" t kv k cause="" belongs="" adds="" row="" d="" by="" kept="" question="" missed="" rc=0 now sfx sum got ans reason secs model oid
-  local unwritten='the run log could not be written' evs asked
+  local plan="${1:-}" w="${2:-}" t kv k cause="" belongs="" adds="" row="" d="" by="" kept="" question="" missed="" rc=0 now sum="" id asked
   t="$(ruling_clean "${3-}")"
   for kv in "${@:4}"; do
     k="${kv%%=*}"
@@ -652,36 +682,25 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
   fi
   [ "$rc" -eq 0 ] || return 2
   asked="$cause${missed:+; the last attempt missed it: $missed}"
-  sum="$(printf '%s\n' "$asked" "$t" "$belongs" | cksum)"; sum="${sum%%[!0-9]*}"
+  bionic_need opinion.sh opinion_prompt && sum="$(opinion_prompt "$asked" "$t" "$belongs")"
+  sum="$(printf '%s\n' "$sum" "${OPINION_MODEL:-}" | cksum)"
   now="$(date +%s)"
+  opinion_held "$plan" "${sum%%[!0-9]*}" "$kept" opinion_ask "$asked" "$t" "$belongs" || rc=$?
+  case "$rc$HELD_ANSWER" in
+    1*) printf 'bionic: the second opinion objects — %s\n%s\n' "$HELD_REASON" \
+          "change the call and run again, or keep it with --kept '<why the design it names does not fit>'" >&2
+        return 1 ;;
+    2*) _call_refused "$HELD_REASON"; return 2 ;;
+    3*) printf 'bionic: %s\n' "$HELD_REASON" >&2; return 2 ;;
+    0none) printf 'bionic: the second opinion gave no answer (%s); the call is recorded unchallenged and the card lists it\n' \
+             "$HELD_REASON" >&2 ;;
+  esac
   bionic_need root.sh bionic_id && bionic_id || { _call_refused 'no id could be made'; return 2; }
-  sfx="${now}-${BIONIC_ID//./-}"
-  if [ -n "$kept" ]; then
-    { bionic_need reader.sh reader_events && evs="$(reader_events "$plan")"; } || { _call_refused 'the run could not be read'; return 2; }
-    oid="$(printf '%s\n' "$evs" | awk -F'|' -v s="$sum" "$_LINE_FIELDS_AWK"'
-      index($0, "run/v1|ev=opinion|") == 1 && line_kv("sum") == s && line_kv("answer") == "object" { o = line_kv("id") }
-      END { print o }')"
-    [ -n "$oid" ] || { printf 'bionic: --kept needs an objection to these facts; none is recorded\n' >&2; return 2; }
-    ans=object
-  else
-    if bionic_need opinion.sh opinion_ask; then got="$(opinion_ask "$asked" "$t" "$belongs")"; else got=$'none\tno opinion library\t0\t-'; fi
-    IFS="$RULING_US" read -r ans reason secs model _ <<< "${got//$'\t'/$RULING_US}"
-    case "$ans" in pass|object) ;; *) ans=none; reason="${reason:-unreadable answer}" ;; esac
-    oid="o$sfx"
-    _ruling_ev "$plan" opinion "id=$oid" "sum=$sum" "answer=$ans" "reason=$(ruling_clean "$reason")" "model=${model:--}" \
-      "secs=${secs:-0}" || { _call_refused "$unwritten"; return 2; }
-    case "$ans" in
-      object) printf 'bionic: the second opinion objects — %s\n%s\n' "$(ruling_clean "$reason")" \
-                "change the call and run again, or keep it with --kept '<why the design it names does not fit>'" >&2
-              return 1 ;;
-      none) printf 'bionic: the second opinion gave no answer (%s); the call is recorded unchallenged and the card lists it\n' \
-              "$(ruling_clean "$reason")" >&2 ;;
-    esac
-  fi
-  _ruling_log "$plan" "id=r$sfx" "row=$row" "writer=$w" ${d:+"d=$d"} ${question:+"question=$question"} "recorded=$now" "cause=$cause" \
-    "belongs=$belongs" ${missed:+"missed=$missed"} "adds=$adds" "opinion=$oid" "answer=$ans" ${kept:+kept=over-objection "fallback=$kept"} ${by:+"by=$by"} "text=$t" \
-    || { _call_refused "$unwritten"; return 2; }
-  printf '%s' "r$sfx"
+  id="r${now}-${BIONIC_ID//./-}"
+  _ruling_log "$plan" "id=$id" "row=$row" "writer=$w" ${d:+"d=$d"} ${question:+"question=$question"} "recorded=$now" "cause=$cause" \
+    "belongs=$belongs" ${missed:+"missed=$missed"} "adds=$adds" "opinion=$HELD_ID" "answer=$HELD_ANSWER" ${kept:+kept=over-objection "fallback=$kept"} ${by:+"by=$by"} "text=$t" \
+    || { _call_refused 'the run log could not be written'; return 2; }
+  printf '%s' "$id"
 }
 _call_refused() { printf 'bionic: call refused — %s\n' "$1" >&2; }
 

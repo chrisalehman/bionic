@@ -1382,11 +1382,7 @@ _eg_reading_gaps() {
       t[PROOF_QUESTION] = "fact"; r[PROOF_QUESTION] = ((pe SUBSEP PROOF_RESULT) in D) ? D[pe SUBSEP PROOF_RESULT] : PROOF_RESULT; e[PROOF_QUESTION] = pe
       next
     }
-    ev() == "waiver" {
-      q = line_kv("question"); h = line_kv("head")
-      if (q == "" || h !~ /^[0-9a-f]+$/ || length(h) < 7 || length(h) > 40) next
-      t[q] = "waiver"
-    }
+    (q = proof_waiver()) != "" { t[q] = "waiver" }
     END {
       n = split(qs, Q, " ")
       for (i = 1; i <= n; i++) {

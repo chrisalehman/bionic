@@ -618,6 +618,7 @@ fx_waive structure; POKE_BOUND=180 poke "$RFW" release-approval
 expect_contains "AK-11e …the page says so" "structure #1 · waived by you" "$OUT"
 expect_eq "AK-11f its review's waiver settles them" "|0 0|event confirming read of structure" \
   "$(cw_open "$RFW")|$(fx_fix)|$(nt_owed "$RFW" ask_waits_on waive:AC-7)"
+cp "$(run_log "$(fp_plan_path "$RFW")")" "$TMPROOT/fw.waived"
 POKE_BOUND=180 poke "$RFW" finding-move "$FP_REC/st.md#1" fix
 expect_eq "AK-11g …a move to fix keeps its task" "1 1" "$(fx_fix)"
 st_log "$RFW" "$(fp_proved "$FW_C1" st.md structure pass)"
@@ -654,6 +655,8 @@ fx_keep() { cp "$(run_log "$FX_P")" "$TMPROOT/fx.log"; "$@"; cp "$TMPROOT/fx.log
 expect_eq "AK-10l one dropped: its finding wants a fix task again" \
   "event $FX_F|register its fix tasks: session-poker.sh task-add --findings $FP_REC/st.md|0" \
   "$(fx_keep fx 'run/v1|ev=drop|row=T2|why=not wanted|at=2026-11-02T00:03:00Z')"
+fx_save() { cp "$(run_log "$FX_P")" "$TMPROOT/fx.$1"; cp "$RFX/.bionic/docs/$FP_REC/st.md" "$TMPROOT/fx.$1.md"; }
+fx_save born
 FX_C="$(fp_commit "$RFX" b.sh two)"; FX_L="$({ fr_landed T2 "$FX_C" 04; fr_landed T3 "$FX_C" 05; } | /usr/bin/grep -v 'ev=verdict')"
 expect_eq "AK-10m landed, not run green: the whole run's" "event whole run over T2, T3||0" "$(fx_keep fx "$FX_L")"
 # fails-when: a stuck run is asked for a reader it cannot start or a run turned off.
@@ -681,10 +684,11 @@ expect_eq "AK-10e landed: the tick names the confirming read" \
 # a dropped fix answers its finding; or a landed fix, run green nowhere, waits on no whole run, or on one turned off.
 FX_R="event confirming read of structure"; FX_H="$(git -C "$RFX" rev-parse HEAD)"; FX_D="$RFX/.bionic/docs/$FP_REC"
 fx_text() { printf '%s\n' "$@" >> "$FX_D/st.md"; fx; }
-fx_judge() {  # -> structure's state, then what stands
-  bash -c '. "$1/loader.sh"; bionic_need roots.sh docs_root; bionic_need proof.sh facts_reviews
+fx_judge() {  # -> structure's state, then what stands; the processor bound ends a read that never would
+  bash -c 'ulimit -t 60; . "$1/loader.sh"; bionic_need roots.sh docs_root; bionic_need proof.sh facts_reviews
     facts_reviews "$2" "$3" | awk "/^structure/ { print \$3 }"; proof_findings_standing "$2" | awk "{ print \$1, \$4 }"' _ \
     "$NT_LIB" "$FX_P" "$FX_H" 2>/dev/null | sed 's#record/[^/]*/##' | paste -sd, -; }
+fx_save fixed
 FX_J="$(fx_judge)"; roster_row_fixture session="$SID" name=w-read subagent_type=bionic:critic > "$RFX/.bionic/tmp/roster-$SID.state"
 expect_eq "AK-10i the read started: nothing named, nothing sent" "failing,st.md#1 fixed,st.md#2 fixed|$FX_R||0" \
   "$FX_J|$(fx "$FX_T")"
@@ -736,6 +740,79 @@ expect_eq "AK-10g the passes spent and failed again: the person's, and sent" "us
   "$(fx "$(for fx_i in 1 2 3; do fr_diagnosis "D-$fx_i" structure 1793586000 2026-11-02T02:20:00Z; done; fx_fail 3)")"
 expect_contains "AK-10h …with its prompt" "fix it, or waive structure" "$(nt_last)"
 expect_eq "AK-10h2 …start still says a reading to register" "confirming st.md" "$(fx_start fx_text reviewed:\ x 'question: structure' 'result: pass')"
+
+section "§WAIVED-ONCE: a review waived, failed and waived again in the same words reads waived to every reader (AC-1.1)"
+# fails-when: a reader of a review's waiver keeps a rule of its own, so one log reads waived here and failing there.
+fx_says() {  # -> structure waived, by the loop's stop, the settled findings, the chain, the judge and the page
+  POKE_BOUND=180 poke "$RFW" release-approval --preview
+  bash -c '. "$1/loader.sh"; bionic_need roots.sh docs_root; bionic_need owed.sh owed_findings_settled; bionic_need units.sh units_loop_stop
+    units_loop_stop "$2" structure; echo "${UNITS_LOOP_WAIVED:-no}"; owed_findings_settled "$2" "$3" | grep -c "review waived, s"
+    proof_chain_head "$2" structure | cut -d" " -f2; facts_reviews "$2" HEAD | awk "/^structure/ { print \$3 }"' _ \
+    "$NT_LIB" "$(fp_plan_path "$RFW")" "$RFW" 2>/dev/null | paste -sd, -
+  /usr/bin/grep -c '^review: .*structure.*waived by you' <<< "$OUT"
+}
+FX_Y="yes,2,waiver,covered 1"; FX_F="no,0,proof,failing 0"
+fx_again() { st_log "$RFW" "${FX_W/scope=piece|/scope=whole|n=2|}"; fx_says; fx_waive structure; fx_says; }
+cp "$TMPROOT/fw.waived" "$(run_log "$(fp_plan_path "$RFW")")"; seal_fixture "$(fp_plan_path "$RFW")" "$(run_log "$(fp_plan_path "$RFW")")"
+expect_eq "WO-1 AC-1.1 waived to every reader; failed again, to none; waived again in the same words, to every one" "$FX_Y $FX_F $FX_Y" "$(echo $(fx_says; fx_again))"
+POKE_BOUND=180 poke "$RFW" waive structure --why y; st_log "$RFW" "$(fp_proved "$FW_C1" x.md structure fail)"
+expect_eq "WO-2 …failed once more: a record replaced since owes its fixes again" 2 \
+  "$(bash -c '. "$1/proof.sh"; proof_findings_standing "$2"' _ "$NT_LIB" "$(fp_plan_path "$RFW")" 2>/dev/null | /usr/bin/grep -c 'st.md#. .* fix ')"
+
+fx_at() {  # <head> <born|fixed> -> the fix-born run as fx_save left it, at <head>
+  git -C "$RFX" reset -q --hard "$1"; rm -f "$RFX/.bionic/tmp/roster-$SID.state"; cp "$TMPROOT/fx.plan" "$FX_P"
+  cp "$TMPROOT/fx.$2" "$(run_log "$FX_P")"; cp "$TMPROOT/fx.$2.md" "$FX_D/st.md"; seal_fixture "$FX_P" "$(run_log "$FX_P")"; }
+
+section "§NEWEST-PROOF: a record read more than once is held at its newest reading (AC-2.1)"
+fx_at "$FX_C" fixed
+# fails-when: the newest proof of a record is taken by its place in the state, so a finding a later reading holds reads fixed;
+# or a finding restates itself, and the read never ends.
+fx_third() {  # <record>:<scope>..., each a failed reading, a + one past the fixes, where st.md is read again -> fx_judge
+  local i h; FX_H="$(fp_commit "$RFX" d.sh 3)"; cp "$FX_D/st.md" "$TMPROOT/st.md"
+  sed "/^reviewed/s/[.][.].*/..$FX_H/" "$TMPROOT/st.md" >> "$FX_D/st.md"; cp "$FX_D/st.md" "$FX_D/x.md"
+  for i; do h="$FX_C1"; [ "$i" = "${i#+}" ] || h="$FX_H"; i="${i#+}"
+    st_log "$RFX" "$(fr_proof "$h" "$FP_REC/${i%:*}.md" structure fail "${i#*:}" 2026-11-02T00:06:00Z)"; done
+  fx_judge; rm "$FX_D/x.md"; cp "$TMPROOT/st.md" "$FX_D/st.md"; git -C "$RFX" reset -q --hard HEAD~1; }
+FX_J="failing,st.md#1 fix,st.md#2 fix"
+expect_eq "NP-1 AC-2.1 a record read by piece, whole, piece, or read again and replaced twice, is held at its last head; two in a ring end" \
+  "$FX_J;$FX_J;4" "$(fx_keep fx_third st:whole +st:piece);$(fx_keep fx_third x:piece +st:piece +y:piece);$(
+  fx_keep fx_third +x:piece +x:whole +st:whole | tr , '\n' | /usr/bin/grep -c ' fix$')"
+
+section "§CONFIRM-ACT: once each finding is fixed or waived the tick names the confirming review and start begins it (AC-4.1)"
+fx_at "$FX_C1" born
+# fails-when: `start` or the judge wants a fix of a finding whose criteria are waived, or takes a fix task not landed for one.
+fx_read() { printf '%s;' "$(fx "$1")"; poke "$RFX" start T4; /usr/bin/grep -c 'T4 waits on' <<< "$OUT"; }
+FX_V='run/v1|ev=waiver|ac=AC-1.1|by=f|at=2026-11-02T00:03:01Z'; FX_O="run/v1|ev=drop|row=T2|at=2026-11-02T00:03:00Z
+$FX_V"
+FX_E="event confirming read of structure|dispatch its confirming read: session-poker.sh brief <its review row>|0;0"
+expect_eq "CA-1 AC-4.1 one waived, one deferred, nothing landed: the tick names the confirming read and start begins it" "$FX_E" \
+  "$(fx_keep fx_read "${FX_O/T2/T3}
+$FX_O
+run/v1|ev=finding|ref=$FP_REC/st.md#2|to=defer|by=f|at=2026-11-02T00:03:02Z")"
+expect_eq "CA-2 one waived, the other's fix open: neither" "event fix row T3||0;1" "$(fx_keep fx_read "$FX_O")"
+git -C "$RFX" reset -q --hard "$FX_C"
+expect_eq "CA-3 …that fix landed green: both" "$FX_E" "$(fx_keep fx_read "$FX_O
+$(fr_landed T3 "$FX_C" 05)")"
+
+section "§STILL-HELD: a finding the confirming review still holds owes a fix again, given once a diagnosis is recorded (AC-4.2)"
+# fails-when: a fix not dropped settles its finding for good, born of it or named by a move, so no second fix is ever given;
+# or the second is given with no diagnosis.
+fx_at "$FX_C" fixed; FX_H="$(fp_commit "$RFX" d.sh 3)"
+sh_said() {  # -> the events settling st.md's findings | task-add's exit, the rows it prints, whether it asks a diagnosis
+  local s; s="$(nt_owed "$RFX" owed_findings_settled "$FX_P" "$RFX" | sed 's/.*#//' | tr '\t' ' ' | paste -sd, -)"
+  poke "$RFX" task-add --findings "$FP_REC/st.md"; printf '%s\n' "$OUT" > "$TMPROOT/sh.out"; printf '%s|%s %s %s' "$s" "$RC" "$(/usr/bin/grep -c '^| T' <<< "$OUT")" "$(/usr/bin/grep -c 'diagnose structure' <<< "$OUT")"; }
+sh_move() { st_log "$RFX" "run/v1|ev=finding|ref=$FP_REC/st.md#1|to=fixed|row=T3|by=orchestrator|at=2026-11-02T00:05:30Z"; }
+sh_move; expect_eq "SH-1 precondition: each fix landed green, one moved to the other's row too: both settled, no task owed" \
+  "1 T2 task-add T2,2 T3 task-add T3,1 T3 moved to fixed|0 0 0" "$(sh_said)"
+sed "/^reviewed/s/[.][.].*/..$FX_H/" "$TMPROOT/fx.fixed.md" >> "$FX_D/st.md"
+st_log "$RFX" "$(fr_proof "$FX_H" "$FP_REC/st.md" structure fail piece 2026-11-02T00:06:00Z)"
+SH_1="$(sh_said)"; /usr/bin/grep '^| T' "$TMPROOT/sh.out" > "$TMPROOT/sh.rows"
+awk -v r="$TMPROOT/sh.rows" '{ print } /^[|] T4 /{ while ((getline l < r) > 0) print l }' "$TMPROOT/fx.plan" > "$FX_P"
+awk '/^## T/ { f = 1 } /owed: the rows/ { f = 0 } f' "$TMPROOT/sh.out" >> "$FX_P"; seal_fixture "$FX_P" "$(run_log "$FX_P")"
+SH_1="$SH_1;$(sh_said)"; st_log "$RFX" "$(fr_diagnosis D-1 structure 1793586000 2026-11-02T02:20:00Z)"
+SH_1="$SH_1;$(sh_said)"
+expect_eq "SH-2 AC-4.2 the confirming review holds both: nothing settles them and a second fix each is owed, refused until a diagnosis is recorded, then born" \
+  "|1 2 0;|1 0 1;|0 0 0;1 T5 task-add T5,2 T6 task-add T6|0 0 0" "$SH_1;$(sh_said)"
 
 section "§REFUSAL-ASKS: a refusal that opened a question names it and the reply it expects, and one that opened none names none (AC-9.1, AC-9.2)"
 # Each wall's refusal is read twice on one fixture: the store writable, then the run's log made a link, which the store

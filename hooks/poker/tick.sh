@@ -667,22 +667,23 @@ tick_check_revive() {
 $TICK_CARRIERS
 EOF
 }
-# Starts the whole run once it may start (lib/follow.sh `follow_ensure`), which needs nobody, so it says nothing. BUSY: an
+# Starts the due run once it may start (lib/follow.sh `follow_ensure`), which needs nobody, so it says nothing. BUSY: an
 # agent open holds a run that is due, or none is and two looks in a row found the machine busy. TICK_WHOLE: the run is
 # started, due or running, or waits.
 tick_follow() {
-  local who act="holds the due whole run until it ends: if it may be gone, ListAgents"
+  local who act
   TICK_WHOLE=""
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need follow.sh follow_ensure && bionic_need patrol.sh watch_owe || return 0
   if follow_hold "$SCHED_PLAN"; then
     TICK_WHOLE=1; who="${FOLLOW_ENDED:-$FOLLOW_OPEN}"
-    [ -z "$FOLLOW_ENDED" ] || act="ended, holds the due whole run: register its work, or close its row"
+    act="holds the due $FOLLOW_KIND run until it ends: if it may be gone, ListAgents"
+    [ -z "$FOLLOW_ENDED" ] || act="ended, holds the due $FOLLOW_KIND run: register its work, or close its row"
     [ -z "$who" ] || tick_owe BUSY "${who//, / }" "$act" "BUSY $who — $act; $(follow_hold_said "$SCHED_PLAN")"
   fi
   # A run takes no machine an agent shares: with one open here, nothing is asked further.
   if follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || [ -n "$FOLLOW_WAITS" ]; then TICK_WHOLE=1; fi
-  [ -z "$FOLLOW_BUSY" ] || tick_owe BUSY "${FOLLOW_WAITS:0:8}" "the whole run waits for a quiet machine: tell the person what runs" \
-    "BUSY ${FOLLOW_WAITS:0:8} — the whole run waits for a quiet machine: $(clean "$FOLLOW_BUSY")" "${FOLLOW_WAITS:0:12}"
+  [ -z "$FOLLOW_BUSY" ] || tick_owe BUSY "${FOLLOW_WAITS:0:8}" "the $FOLLOW_KIND run waits for a quiet machine: tell the person what runs" \
+    "BUSY ${FOLLOW_WAITS:0:8} — the $FOLLOW_KIND run waits for a quiet machine: $(clean "$FOLLOW_BUSY")" "${FOLLOW_WAITS:0:12}"
 }
 # One BREAK for each break event lib/follow.sh follow_owed prints.
 tick_breaks() {
