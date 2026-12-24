@@ -145,7 +145,7 @@ follow_hold() {
   if [ "${1:-}" != "$_FILL_ORDER_PLAN" ]; then
     local _FILL_CURRENT_PLAN="" _FILL_CURRENT_VALUE="" _FILL_APPROVED=0 _FILL_ORDER_PLAN="" _FILL_ORDER="" _FILL_REVIEW_AT="" \
       _FILL_WHOLE="" _FILL_BUILD="" _FILL_HOLD_PLAN="" _FILL_HOLD=1 _FILL_UNREAD=""
-    fill_facts_load "$1"
+    fill_facts_load "$1" build
   fi
   _FILL_HOLD=1; _follow_hold_read "$1" && _FILL_HOLD=0
   _FILL_HOLD_PLAN="$1"
@@ -159,7 +159,8 @@ _follow_hold_read() {
   # Before the build no run starts, so none is due.
   fill_ledger_live "$1" && root="$(fill_state_dir "$1")" && root="${root%/.bionic/tmp}" && [ -n "$root" ] && _follow_stood "$1" "$root" || return 1
   n="$FOLLOW_BATCH"
-  if [ "$n" = end ]; then n=1; case "$_FILL_BUILD" in active|quiet) ;; *) return 1 ;; esac; fi
+  [ "$FOLLOW_STOOD" -ge "$n" ] 2>/dev/null || [ -n "$_FILL_BUILD" ] || _FILL_BUILD="$(fill_build "$1")"
+  if [ "$n" = end ]; then n=1; [ "$_FILL_BUILD" != open ] || return 1; fi
   [ "$FOLLOW_STOOD" -ge "$n" ] || [ "$_FILL_BUILD" = quiet ] || return 1
   # A batch of prose, or a project with no command, owes no run that could end the hold.
   bionic_need detach.sh detach_able && detach_able || return 1
