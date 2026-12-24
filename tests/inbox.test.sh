@@ -34,6 +34,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 
 . "$(dirname "$0")/lib/world.sh"
 . "$(dirname "$0")/lib/carry.sh"
+. "$(dirname "$0")/lib/wait.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
 . "$(dirname "$0")/lib/run-log.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh"
@@ -111,15 +112,18 @@ in_walls() {  # <root> <agent_id> <command>
 }
 
 in_log() { run_log "$1/.bionic/docs/plans/epic-x/wave-x.plan.md"; }   # <root> -> the world's run log
-# A check writes its last line to the run's log after it says `carried`, so its end is waited for: a count taken next
-# would hold that line or not by chance.
+# A check writes its last line, `state=stop`, to the run's log after it says `carried`, so that line is waited for: a
+# count taken next would hold it or not by chance.
+in_checked() {  # <root> <row> -> 0 when each check the row started has its stop in the run's log
+  awk -v r="|row=$2|" 'index($0, "|ev=check|") && index($0, r) { a += index($0, "|state=start|") > 0; o += index($0, "|state=stop|") > 0 }
+    END { exit !(a && a == o) }' "$(in_log "$1")"
+}
 in_ready() {  # <root> <row> -> IN_OUT (both streams), IN_RC: ready from the row's tree, and the line's carry of it
-  local dir pid since
+  local dir
   dir="$(carry_log "$(run_address "$1/.bionic/docs/plans/epic-x/wave-x.plan.md")")"
   IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$dir" bash "$SPAWN" ready )"; IN_RC=$?
   case "$IN_OUT" in *"QUEUED $2 "*) ;; *) return 0 ;; esac
-  { read -r pid < "$dir/$2.check.log.pid"; } 2>/dev/null && since="$(_slots_since "$pid")" || return 0
-  while [ -n "$since" ] && _slots_live "$pid" "$since"; do sleep 0.1; done
+  expect_true "(landing) the check of $2 wrote its last line to the run's log" wait_for 60 in_checked "$1" "$2"
 }
 
 W="$(in_world)"
