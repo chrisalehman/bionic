@@ -529,7 +529,7 @@ gap_fixture() {  # -> project dir; a page at 15 with three pending writer rows T
   sp_at15 "$d/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
   bound_marker "$d" "$SID" "$d/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
   roster_header > "$d/.bionic/tmp/roster-$SID.state"
-  landed_cost 0.1 "$d"
+  landed_cost 0.3 "$d"
   printf '%s' "$d"
 }
 gap_tick() {  # <project> <busy cores> -> the real tick's output on that reading
