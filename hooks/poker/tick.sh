@@ -1893,6 +1893,8 @@ EOF
     # Run under one parse of the table, in this shell.
     tick_schedule() {
     gate_report "$REPO_REAL" "$SESSION_ID"
+    # This tick's acks and orders are written, so its rosters are read once for every fill below.
+    [ -z "${SCHED_PLAN:-}" ] || fill_plan_holds "$SCHED_PLAN" keep
 
     tick_plan_report
 
