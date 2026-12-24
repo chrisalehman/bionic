@@ -2,7 +2,7 @@
 # payload/scripts/lib/reader.sh — the one reader of a run's log, `<docs>/record/<plan name>/run.log`.
 #   reader_main <plan> <question> [args]   answers one question of the closed list.
 # `reader_facts` folds lines into facts, in the order last set: lines equal but for `at=` are one (save a step,
-# approval or waiver given again, and timed hands); a later line with the same `reader_identity` fields replaces the earlier;
+# approval, waiver or criterion's proof given again, and timed hands); a later line with the same `reader_identity` replaces it;
 # a discarded verdict replaces none; `cancel` retracts what it names. A question's form is `yes` (exit alone),
 # `value` (`key=value` lines), `list` (facts) or `raw` (the log's own lines, read before any fold). An unknown question, no plan or a missing argument exits 2. bash 3.2.
 
@@ -164,8 +164,8 @@ _READER_FACTS_AWK="$_READER_VERDICT_AWK$_READER_FIRST_AWK"'
     if (t == "cancel" && named == "hand") for (x in live) if (act[x] == id) delete live[x]
     if (t == "cancel") { delete live[id]; return }
     if (t == "verdict" && run_killed(f["result"]) && (id in live)) return
-    # a step, approval or waiver given again stands at its new place
-    if ((named == "step" || named == "approval" || named == "waiver") && (id in live) && fact[id] == body) delete live[id]
+    # a step, approval or waiver given again, or a proof or verdict naming a criterion, stands at its new place
+    if ((named == "step" || named == "approval" || named == "waiver" || named == "proof" && f["ac"] != "") && (id in live) && fact[id] == body) delete live[id]
     if ((id in live) && fact[id] == body) return
     live[id] = 1; fact[id] = body; type[id] = t; stamp[id] = f["at"]; place[id] = ++seq
   }
@@ -389,7 +389,7 @@ _READER_STATE_AWK='
     if (sU >= 0 && (sE == "verdict" && vf("kind") != "regression" || sE == "ready" && sZ == "") && (sg("run", "t0") == "" || sU < sg("run", "t0") + 0)) ss("run", "t0", sU)
     if (sE == "step") ss("run", "step", vf("n"))
     else if (sE == "abandon") ss("run", "gone", 1)
-    else if (sE == "approval" && (V = vf("key")) ~ /^standing[.]/) { X = "rule|key=" V; if (vf("lifted") != "") delete SA[X]; else { sn(X); sc(X, "scope covers at said"); if (sg(X, "uses") == "") ss(X, "uses", 0) } }
+    else if (sE == "approval" && (V = vf("key")) ~ /^standing[.]/) { X = "rule|key=" V; if (vf("lifted") != "") delete SA[X]; else { sn(X); sc(X, "scope covers at said by"); if (sg(X, "uses") == "") ss(X, "uses", 0) } }
     else if (sE == "approval" && V != "") { sd("run", "approved", V); if (V == "step3") ss("run", "step3", (W = vf("first")) != "" ? iso2epoch(W) : sU); sn(X = "approval|key=" V); sw(X, "^key=") }
     else if (sE == "cancel" && vf("of") == "approval") { V = vf("key"); delete SA["rule|key=" V]; delete SA["approval|key=" V]; ss("run", "approved", sdr(sg("run", "approved"), V)) }
     else if (sE == "cancel" && vf("of") == "dispatch" && (X = "one|of=dispatch|row=" sR) in SA && sg(X, "name") == vf("name")) ss(X, "cancelled", 1)
@@ -915,14 +915,14 @@ reader_instruct_lines() {  # <plan> -> `instruction: I<n> — <words>` each, as 
 
 # A row is ordered when words of the person's that the log holds name it: a standing instruction given it as its home
 # (`instruct dispose I<n> mechanism <row>`), or a decision they ruled that it waits on, by the plan's `approval:D<n>` or
-# by the put that holds it. The orchestrator's own ruling is no word of theirs, and a later put of the decision reopens it.
+# by the put that holds it. The orchestrator's own ruling or instruction is no word of theirs, and a later put of the decision reopens it.
 reader_question ordered list reader_q_ordered
 reader_q_ordered() {  # <plan> -> `<commit><TAB><row>` per landing of a row the person ordered
   { plan_read_waits "$1" 2>/dev/null; printf '\034\n'; reader_facts "$1"; } | awk -F'|' "$_READER_AWK"'
     $0 == "\034" { facts = 1; next }
     !facts { split($0, w, "\t"); if (w[2] == "wait" && w[3] ~ /^approval:D[0-9]+$/) waits[w[1], substr(w[3], 10)] = 1; next }
     ev() == "instruct" { i = line_kv("id"); a = line_kv("act")
-      if (a == "given") given[i] = 1
+      if (a == "given") { if (line_kv("by") != "orchestrator") given[i] = 1 }
       else if (a == "lifted") delete given[i]
       else if (a == "disposed" && line_kv("to") == "mechanism") home[i] = line_kv("ref") }
     ev() == "decision" { d = line_kv("d"); v = line_kv("verb")
@@ -1051,7 +1051,7 @@ reader_q_criterion() {  # <plan> <id> -> its criteria row as key=value; 1 none
 }
 
 reader_question cell value reader_q_cell
-reader_q_cell() {  # <plan> <criterion> -> state= and by=; 1 not in the plan
+reader_q_cell() {  # <plan> <criterion> -> state=, and by= what discharges it; 1 not in the plan
   _reader_needs cell '<criterion>' "${2:-}" || return 2
   local all
   all="$(reader_cells "$1")" || return
@@ -1072,31 +1072,61 @@ reader_q_facts() {  # <plan> <step0|step1|step2|step3> -> the facts; 2 a usage, 
   printf 'document: %s\ngoal: %s\n' "$doc" "$(plan_goal_paragraph "$doc")"
   "_reader_facts$n" "$1" "$doc"
 }
-_reader_fact_default() {  # <plan> <key> <value> <source> -> its line when the plan's header does not set <key>
-  [ -n "$(plan_frontmatter_get "$1" "$2")" ] || printf '%s: %s\n' "$2" "${3:-not declared}${3:+ · $4}"
-}
-_reader_facts0() {  # <plan>
-  local root lvl k d v f m e mp
-  plan_read_header "$1" | while IFS= read -r v; do printf '%s: %s · from the plan\n' "${v%%=*}" "${v#*=}"; done
+# The settings a step's facts print: a `<Name>:` word opens a group, each other word is a setting. `marks` stands for the
+# header's lines that are no setting, and the recorded overrides.
+_READER_BRANCHES="Branches: working-branch base-sha integration-branch merges"
+_READER_CONFIG="Run: name seed intent rigor regression whole-run project-regression review-cadence fix-policy scale scale-recommendation
+ epic wave release goals forecast fix-forecast passes overrun-${PLAN_BUDGETS// / overrun-} tests-growth-reason marks
+ $_READER_BRANCHES Paths: project docs tmp archive-root requirements spec adrs
+ Shape: surface_type language has_ui multi_agent deploy_target use_worktree cleanup_on_finish environments parallel-budget
+ Gates: walk design-interview permission-answers permission-screen screen-commands notify Models: model_plan"
+_reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <what it means>]`, or `not declared`
+  local h k v s w root lvl
+  h=$'\n'"$(plan_read_header "$1")"$'\n'; root="$(plan_read_root "$1")"
   lvl="$(rigor_level "$(plan_frontmatter_get "$1" rigor)" 2>/dev/null)"
-  _reader_fact_default "$1" review-cadence "${lvl:+$REVIEW_CADENCE_DEFAULT}" "from the rigor"
-  _reader_fact_default "$1" fix-policy "${lvl:+$FIX_POLICY_DEFAULT}" "from the rigor"
+  for k in $2; do
+    v=""; w=""; s="from the plan"
+    case "$h" in *$'\n'"$k="*) v="${h#*$'\n'"$k="}"; v="${v%%$'\n'*}" ;; esac
+    case "$k:$v" in
+      *::) printf 'group: %s\n' "${k%:}"; continue ;;
+      name:) v="${1##*/}"; v="${v%.plan.md}"; s="from the plan's file name" ;;
+      rigor:?*) w="$(rigor_print "$v" 2>/dev/null)"; w="${w#*(}"; w="${w%)}"; w="${w/mind/reviewer}"
+        s="$(scale_cell "$(plan_frontmatter_get "$1" scale)" rigor 2>/dev/null)"
+        [ -z "$s" ] || w="${w:+$w · }$([ "$s" = "$v" ] && echo "the scale's default" || echo "not the scale's default, which is $s")"
+        s="from the plan" ;;
+      regression:) v="$(plan_regression_at "$1")"; s="not declared" ;;
+      whole-run:) k="whole run"; v="$(plan_regression_clause "$(plan_regression_at "$1")" "$root")"; s="" ;;
+      project-regression:) k="project regression"; v="$(config_value "$root" regression "")"; s="from config.yaml" ;;
+      review-cadence:) v="${lvl:+$REVIEW_CADENCE_DEFAULT}"; s="from the rigor" ;;
+      fix-policy:) v="${lvl:+$FIX_POLICY_DEFAULT}"; s="from the rigor" ;;
+      marks:) _reader_marks "$1" "$h"; continue ;;
+      merges:) k="Step 8 merges into"; v="$(plan_integration_branch "$1")"; s="" ;;
+      project:) v="$root"; s="" ;;
+      docs:) v="${root:+$(docs_root "$root")}"; s="" ;;
+      tmp:) v="${root:+$(tmp_root "$root")}"; s="by default" ;;
+      archive-root:) v="${root:+$(archive_root "$root")}"
+        s="$([ -n "$(config_value "$root" archive-root "")" ] && echo from config.yaml || echo by default)" ;;
+      multi_agent:true) w="multi-agent, tiered dispatch" ;;
+      multi_agent:false) w="single-thread" ;;
+      design-interview:false*) w="waived" ;;
+      design-interview:*) w="required" ;;
+      permission-*|screen-commands:*) v="$(config_value "$root" "$k" "")"; s="from config.yaml"
+        [ -n "$v" ] || { s="by default"; v=on; [ "$k" != screen-commands ] || v="none listed"; } ;;
+      notify:) ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: declared'; continue ;;
+      model_plan:*) _reader_models "$v"; continue ;;
+    esac
+    printf '%s: %s\n' "$k" "${v:-not declared}${v:+${s:+ · $s}}${w:+ · $w}"
+  done
+}
+_reader_marks() {  # <plan> <header lines>
+  printf '%s' "$2" | awk -v known=" ${_READER_CONFIG//$'\n'/ } " '{ e = index($0, "="); k = substr($0, 1, e - 1) }
+    e && !index(known, " " k " ") { print k ": " substr($0, e + 1) " · from the plan" }'
   _reader_of "$1" override | awk -F'|' "$_READER_AWK"'{ printf "override %s: %s · by %s · at %s\n", line_kv("setting"), line_kv("value"), line_kv("by"), line_kv("at") }'
-  plan_regression_declared "$1" || printf 'regression: %s · not declared\n' "$(plan_regression_at "$1")"
-  root="$(plan_read_root "$1")"
-  printf 'whole run: %s\n' "$(plan_regression_clause "$(plan_regression_at "$1")" "$root")"
-  if [ -n "$root" ]; then
-    printf 'project: %s\ndocs: %s\n' "$root" "$(docs_root "$root")"
-    v="$(config_value "$root" regression "")"; [ -z "$v" ] || printf 'project regression: %s · from config.yaml\n' "$v"
-    v="$(config_value "$root" archive-root "")"
-    _reader_fact_default "$1" archive-root "$(archive_root "$root")" "$([ -n "$v" ] && echo from config.yaml || echo by default)"
-    for k in permission-answers:on permission-screen:off; do
-      d="${k#*:}"; k="${k%:*}"; v="$(config_value "$root" "$k" "")"
-      printf '%s: %s\n' "$k" "${v:-$d} · $([ -n "$v" ] && echo from config.yaml || echo by default)"
-    done
-  fi
-  ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: declared'
-  mp="$(plan_frontmatter_get "$1" model_plan)"; mp=";${mp//[[:space:]]/}"
+}
+_reader_models() {  # <model_plan> -> a line a role: the plan's word, else its role file's
+  local mp=";${1//[[:space:]]/}" f k m e
+  case "$mp" in *";orchestrator="*) ;; *) echo 'model orchestrator: not declared' ;; esac
+  printf '%s\n' "${mp//;/$'\n'}" | awk -F= '$1 != "" { print "model " $1 ": " ($2 == "" ? "not declared" : $2 " · from the plan") }'
   for f in "$_READER_LIB_DIR"/../../agents/*.md; do
     k="${f##*/}"; k="${k%.md}"
     case "$mp" in *";$k="*) continue ;; esac
@@ -1105,10 +1135,14 @@ _reader_facts0() {  # <plan>
     printf 'model %s: %s · from the role file\n' "$k" "${m:-unknown}${e:+-$e}"
   done
 }
+_reader_facts0() { _reader_settings "$1" "$_READER_CONFIG"; }  # <plan>
 _reader_facts1() {  # <plan> <requirements>
   local cont
-  printf '%s\n' ${PLAN_DOC_RROW[@]+"${PLAN_DOC_RROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " criteria: " $3 }'
+  printf '%s\n' "group: Requirements" ${PLAN_DOC_RROW[@]+"${PLAN_DOC_RROW[@]}"} | awk -F'\t' 'NF < 2 { print; next }
+    { print $1 ": " $2; print $1 " says: " ($4 == "" ? "nothing stated" : $4); print $1 " criteria: " $3 }'
+  echo 'group: Not doing'
   printf 'not doing: %s\n' ${PLAN_DOC_ND[@]+"${PLAN_DOC_ND[@]}"} | /usr/bin/grep -v '^not doing: $'
+  echo 'group: Inherited'
   cont="$(plan_read_inherit_from "$2")"
   plan_read_inherited "$2" | awk -F'\t' '$1 == "dropped" { d++; next } $1 == "unknown" { u = u "inherited disposal naming none: " $2 "\n"; next }
     $1 != "" { n++ } $1 == "adopted" { a++ } $1 == "again" { c++ } $1 == "closed" { k++ }
@@ -1116,11 +1150,31 @@ _reader_facts1() {  # <plan> <requirements>
   [ -z "$cont" ] || printf 'inherited from: %s\n' "${cont#"$(plan_read_root "$2")"/}"
 }
 _reader_facts2() {  # <plan> <spec>
+  local k v
   [ -z "$PLAN_DOC_DESIGN" ] || printf 'design: %s\n' "$PLAN_DOC_DESIGN"
-  printf '%s\n' ${PLAN_DOC_DROW[@]+"${PLAN_DOC_DROW[@]}"} | awk -F'\t' 'NF { print $1 ": " $2; print $1 " serves: " $3 }'
+  printf '%s\n' ${PLAN_DOC_SAY[@]+"${PLAN_DOC_SAY[@]}"} | awk -F'\t' 'NF { if ($1 != g) print "group: " ($1 == "risk" ? "Risks" : "Approach"); g = $1; print g ": " $2 }'
+  _reader_settings "$1" "$_READER_BRANCHES"
+  echo 'group: Decisions'
+  printf '%s\n' ${PLAN_DOC_ADR[@]+"${PLAN_DOC_ADR[@]}"} "" ${PLAN_DOC_DROW[@]+"${PLAN_DOC_DROW[@]}"} | awk -F'\t' '
+    !NF { rows = 1; next }
+    !rows { if (!seen[$1, $2]++) rec[$1] = rec[$1] (rec[$1] == "" ? "" : ", ") $2; next }
+    { print $1 ": " $2; print $1 " says: " ($4 == "" ? "nothing stated" : $4); print $1 " serves: " $3
+      print $1 " record: " (rec[$1] == "" ? "none" : rec[$1]) }'
+  echo 'group: Test design'
   printf '%s\n' ${PLAN_DOC_EROW[@]+"${PLAN_DOC_EROW[@]}"} | awk -F'\t' 'NF { r = ($1 == "total") ? "all" : $1; split($3, c, "/")
-    print r " test types: static " $4 " · unit " $5 " · hermetic " $6 " · live " $7 " · human " $8
-    print r " covered by an existing test: " c[1] " of " c[2] " criteria" }'
+    if (r != "all") print r " tested by: " ($2 == "" ? "nothing stated" : $2)
+    print r " test types: " $4; print r " covered by an existing test: " c[1] " of " c[2] " criteria" }'
+  echo 'group: Files'
+  for k in requirements design adrs design-ledger; do
+    v="$(plan_frontmatter_get "$2" "$k")"; [ -n "$v" ] || v="$(plan_frontmatter_get "$1" "$k")"
+    case "$k:$v" in
+      requirements:*) printf 'requirements: %s\n' "${v:-not declared}" ;;
+      design:?*) printf 'design file: %s\n' "$v" ;;
+      design-ledger:?*) printf 'design-ledger: %s\n' "$v" ;;
+      adrs:*) { printf '%s\n' ${PLAN_DOC_ADR[@]+"${PLAN_DOC_ADR[@]}"} | cut -f2; printf '%s\n' "$v" | tr -s ' ,' '\n'; } |
+        awk '/adr-/ && !seen[$0]++ { print "decision record: " $0; n++ } END { if (!n) print "decision record: none" }' ;;
+    esac
+  done
 }
 _reader_facts3() {  # <plan>
   local p="$1" rows ceil k v
@@ -1141,19 +1195,22 @@ _reader_facts3() {  # <plan>
   printf 'fix-forecast: %s\n' "$(units_fix_forecast "$p" || echo not stated)"
 }
 
-# reader_cells <plan> [covered heads] -> per criterion, in order:
+# reader_cells <plan> -> per criterion, in order:
 # `<criterion>\037<state>\037<by>\037<tier>\037<evidence>\037<auditor>\037<confirmed>\037<serves>`. A standing
-# approval, waiver or passing proof naming it discharges it; an untimed proof displaces no timed waiver, an approval
-# only what nothing else does. auditor: an untimed proof `auditor=`, else the newer of its newest verdict from the
-# evidence reviews at <covered heads> and the result of the newest of those that wrote no verdict (pass CONFIRMED, fail
-# REFUTED, flag none). A criterion whose Test cell names a section is met, as a proof, by the whole run's log at a
-# proven version that reads its file green while its suite holds the section there (lib/proof.sh `proof_suite_met`):
-# nothing is registered for it. 1 for none.
+# waiver or passing proof naming it discharges it, an untimed proof displacing no timed waiver; an approval fills
+# <confirmed> alone, for a person's word proves nothing of what they were shown. auditor: an untimed proof `auditor=`,
+# else the newer of its newest verdict from the evidence reviews covering the working head and the result of the newest
+# of those that wrote no verdict (pass CONFIRMED, fail REFUTED, flag none). A criterion whose Test cell names a
+# section is met, as a proof, by the whole run's log at a proven version that reads its file green while its suite
+# holds the section there (lib/proof.sh `proof_suite_met`): nothing is registered for it. The newer fact wins over
+# what met it, save over a waiver: a failed proof leaves it pending, a REFUTED word `refuted`, by nothing, its
+# evidence kept (a measure is settled by its record). 1 for none.
 reader_cells() {
-  local _rc_plan="$1" _rc_heads="${2:-}" _rc_test _rc_facts _rc_suite _rc_out
+  local _rc_plan="$1" _rc_heads _rc_test _rc_facts _rc_suite _rc_out
   _rc_test="$(plan_read_criteria "$_rc_plan" 2>/dev/null)" || _rc_test=""
   [ -n "$_rc_test" ] || return 1
   _rc_facts="$(reader_facts "$_rc_plan")" || return
+  _rc_heads="$(_reader_covered "$_rc_plan" "$_rc_facts")" || return 2
   # The suite is read only when the fold asks for it: a criterion naming a section still waits beside a whole run's proof.
   _rc_suite=""; case "$_rc_facts" in *kind=regression*) _rc_suite="?" ;; esac
   _rc_out="$(_reader_cells_fold)" || return
@@ -1163,9 +1220,37 @@ reader_cells() {
   fi
   [ -z "$_rc_out" ] || printf '%s\n' "$_rc_out"
 }
+# _reader_covered <plan> <facts> -> the evidence reviews' heads that cover the working branch's (lib/proof.sh `facts_cover`):
+# worked out here, so no caller can leave them out. One whose lines precede that head's newest review with no verdict
+# decides no cell and is not walked.
+_reader_covered() {
+  local plan h rv k="" IFS=$' \t\n'
+  case "$2" in *'|question=evidence|'*) ;; *) return 0 ;; esac
+  bionic_need proof.sh facts_cover || return 2
+  plan="$(proof_run_plan "$1")"
+  k="${plan%/*}"; [ "$k" != "$plan" ] || k=.
+  h="$(proof_branch_head "$plan" "$k")" && [ -n "$h" ] || return 0
+  rv="$(printf '%s\n' "$2" | awk -F'|' -v h="$h" "$_READER_AWK"'
+    ev() != "proof" { next }
+    line_kv("kind") == "review" && line_kv("question") == "evidence" && (x = line_kv("head")) != "" {
+      if (!(x in at)) ord[++n] = x; at[x] = NR; r[x, line_kv("evidence")] = NR }
+    line_kv("kind") == "verdict" { x = line_kv("head"); said[x, line_kv("evidence")] = 1; vat[x] = NR }
+    END { for (k in r) if (index(k, h SUBSEP) == 1 && !(k in said) && r[k] > s) s = r[k]
+      for (i = 1; i <= n; i++) { x = ord[i]; if (x == h || at[x] > s || vat[x] > s) print x } }')" || return 2
+  [ "$rv" != "$h" ] || { printf '%s' "$h"; return 0; }
+  k=""; ! _proof_derive_ready "$plan" || k="$plan"$'\035'"$h"$'\035'"$rv"
+  _proof_derive covered "$k" _reader_covered_made "$plan" "$h" $rv
+}
+_reader_covered_made() {  # <plan> <working head> <review's head>… -> those that cover it
+  local plan="$1" h="$2" x hs=""
+  shift 2
+  for x; do [ "$x" != "$h" ] && ! facts_cover "$plan" "$x" "$h" >/dev/null 2>&1 || hs="${hs:+$hs }$x"; done
+  printf '%s' "$hs"
+}
 _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034need line when the suite must be read first
-  printf 'E\n%s\nM\n%s\nF\n%s\n' "$_rc_test" "$_rc_suite" "$_rc_facts" | awk -F'|' -v hs="$_rc_heads" "$_READER_AWK$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
+  printf 'E\n%s\nM\n%s\nF\n%s\n' "$_rc_test" "$_rc_suite" "$_rc_facts" | awk -F'|' -v hs="$_rc_heads" "$_READER_AWK$_READER_WHOLE_AWK$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
     function cell(s, k,   n, i, c) { n = split(s, c, "\t"); for (i = 1; i <= n; i++) if (index(c[i], k "=") == 1) return substr(c[i], length(k) + 2); return "" }
+    function held(c) { return (by[c] != "waiver" && lost[c] > met[c]) ? "" : by[c] }
     BEGIN { nh = split(hs, hl, " "); for (i = 1; i <= nh; i++) cov[hl[i]] = 1 }
     $0 == "E" || $0 == "M" || $0 == "F" { part = $0; next }
     $0 == "" { next }
@@ -1173,29 +1258,36 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
       if (test_named(cell($0, "test"))) { tf[c] = TN_FILE; tt[c] = TN_TITLE }; next }
     part == "M" && $0 == "?" { probe = 1; next }
     part == "M" { split($0, m, "\t")
-      if (m[1] == "V") slog = m[3]; else if (m[1] == "G") green[m[2]] = 1; else if (m[1] == "S") { sec[m[2], m[3]] = 1; sec[m[2], section_key(m[3])] = 1 }
+      if (m[1] == "V") { sver = m[2]; slog = m[3] } else if (m[1] == "G") green[m[2]] = 1; else if (m[1] == "S") { sec[m[2], m[3]] = 1; sec[m[2], section_key(m[3])] = 1 }
       next }
     { e = ev(); c = (e == "approval") ? line_kv("key") : line_kv("ac") }
     e == "proof" && line_kv("kind") == "regression" { whole = 1 }
+    whole_result() { ran[line_kv("head")] = NR }
     # A review and its verdicts share a head and a record, the review first. A flag names no criterion it holds back.
     e == "proof" && line_kv("kind") == "review" && line_kv("question") == "evidence" && (line_kv("head") in cov) { r = line_kv("result")
       rk = line_kv("head") SUBSEP line_kv("evidence"); rseq[rk] = NR; rres[rk] = (r == "pass") ? "CONFIRMED" : (r == "flag") ? "" : "REFUTED" }
     e == "proof" && line_kv("kind") == "verdict" { x = line_kv("head")
       if (x in cov) { said[x, line_kv("evidence")] = 1; if (c in seen) { vd[c] = line_kv("verdict"); vseq[c] = NR } }; next }
     c == "" || !(c in seen) { next }
-    e == "approval" { if (by[c] == "") by[c] = "approval"; g = line_kv("by"); gsub(/[^A-Za-z0-9._-]+/, "-", g); sub(/^-+/, "", g); sub(/-+$/, "", g)
+    e == "approval" { g = line_kv("by"); gsub(/[^A-Za-z0-9._-]+/, "-", g); sub(/^-+/, "", g); sub(/-+$/, "", g)
       ok[c] = g " " substr(line_kv("at"), 1, 10) " " (line_kv("said") != "" ? line_kv("said") : c) }
     e == "proof" && line_kv("at") == "" && by[c] == "waiver" && at_[c] != "" { next }
-    e == "waiver" || e == "proof" && line_kv("rc") ~ /^0?$/ && line_kv("result") != "fail" {
-      by[c] = e; ev_[c] = line_kv("evidence"); aud[c] = line_kv("auditor"); at_[c] = line_kv("at") }
+    e == "proof" && (line_kv("rc") !~ /^0?$/ || line_kv("result") == "fail") { lost[c] = NR; next }
+    e == "waiver" || e == "proof" {
+      by[c] = e; met[c] = NR; ev_[c] = line_kv("evidence"); aud[c] = line_kv("auditor"); at_[c] = line_kv("at") }
     END {
       for (rk in rseq) if (!(rk in said) && rseq[rk] > wseq) { wseq = rseq[rk]; review = rres[rk] }
-      if (probe && whole) for (i = 1; i <= n; i++) { c = ord[i]; if (tf[c] != "" && (by[c] == "" || by[c] == "approval")) { print "\034need"; exit } }
+      if (probe && whole) for (i = 1; i <= n; i++) { c = ord[i]; if (tf[c] != "" && held(c) == "") { print "\034need"; exit } }
       for (i = 1; i <= n; i++) {
-        c = ord[i]; b = by[c]; f = tf[c]; sub(/.*\//, "", f)
-        if ((b == "" || b == "approval") && slog != "" && (f in green) && ((tf[c], tt[c]) in sec)) { b = "proof"; ev_[c] = slog; aud[c] = "" }
-        ev1 = (b == "proof" || b == "waiver") ? ev_[c] : ""; a = (b == "proof" && at_[c] == "" && aud[c] != "") ? aud[c] : (c in vd && vseq[c] > wseq) ? vd[c] : review
-        print c "\037" (b == "" ? "pending" : "discharged") "\037" b "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c]
+        c = ord[i]; b = held(c); f = tf[c]; sub(/.*\//, "", f)
+        if (b == "" && slog != "" && (f in green) && ((tf[c], tt[c]) in sec) && ran[sver] + 0 >= lost[c] + 0) {
+          b = "proof"; met[c] = ran[sver]; ev_[c] = slog; aud[c] = "" }
+        ev1 = (b == "proof" || b == "waiver") ? ev_[c] : ""
+        if (b == "proof" && at_[c] == "" && aud[c] != "") { a = aud[c]; w = met[c] + 1 }
+        else if (c in vd && vseq[c] > wseq) { a = vd[c]; w = vseq[c] }
+        else { a = review; w = wseq }
+        st = (b == "") ? "pending" : (a == "REFUTED" && w > met[c] && b != "waiver" && tier[c] != "TM") ? "refuted" : "discharged"
+        print c "\037" st "\037" (st == "refuted" ? "" : b) "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c]
       }
     }'
 }

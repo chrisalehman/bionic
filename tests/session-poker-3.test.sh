@@ -1107,14 +1107,14 @@ ey_give 'approval:deploy-*'; EY_P="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c
 ey_give 'budget:tests'; EY_B="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'never a budget')"
 ey_give 'approval:deploy-nothing'; EY_W="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'no row of the plan waits on approval:deploy-nothing')"
 expect_eq "EY-5 AC-7.4 a pattern, a budget and a name no task waits on are each refused (exit 1), naming why, and nothing asked" \
-  "1|1 1|1 1|1 0" "$EY_P $EY_B $EY_W $(ey_n '|key=approve:standing.2|')"
+  "1|1 1|1 1|1 0" "$EY_P $EY_B $EY_W $(ey_n '|key=approve:standing.9|')"
 printf 'run/v1|ev=approval|key=standing.9|by=%s|scope=approval:deploy-*|said=deploys are yours|at=2026-10-04T13:00:00Z\n' "$GIT_AUTHOR_NAME" >> "$EYL"
 ey_reg owed_open approve:deploy-cache t r >/dev/null 2>&1
 expect_eq "EY-5b AC-7.4 an older grant holding a pattern is listed, and covers nothing: the ask it matches is put" "1|0|1" \
   "$(ey_reg owed_standing "$EYP" 2>/dev/null | /usr/bin/grep -c '^standing\.9	approval:deploy-\*	')|$(ey_n '|key=deploy-cache|by=standing')|$(ey_put deploy-cache)"
-ey_give approval:deploy-cache; EY_RC="$RC"; ey_yes 2; ey_reg owed_open approve:deploy-cache t r >/dev/null 2>&1
+ey_give approval:deploy-cache; EY_RC="$RC"; ey_yes 10; ey_reg owed_open approve:deploy-cache t r >/dev/null 2>&1
 expect_eq "EY-6 an ask put before its grant is closed by it, and off the register" "0|0|1|1|0" \
-  "$EY_RC|$RC|$(ey_n '|key=deploy-cache|by=standing.2|')|$(log_untag < "$EYL" | /usr/bin/grep -c '|key=approve:deploy-cache|reply=standing.2|')|$(ey_put deploy-cache)"
+  "$EY_RC|$RC|$(ey_n '|key=deploy-cache|by=standing.10|')|$(log_untag < "$EYL" | /usr/bin/grep -c '|key=approve:deploy-cache|reply=standing.10|')|$(ey_put deploy-cache)"
 
 section "§CALLS-ANSWERED: a structure review answers by name each call recorded since the plan's approval, and its proof keeps the answers"
 # fails-when: a structure record that skips a call registers; calls_since lists a call before the approval, a grant, a

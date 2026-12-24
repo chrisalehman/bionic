@@ -665,7 +665,7 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
     ans=object
   else
     if bionic_need opinion.sh opinion_ask; then got="$(opinion_ask "$asked" "$t" "$belongs")"; else got=$'none\tno opinion library\t0\t-'; fi
-    IFS="$RULING_US" read -r ans reason secs model <<< "${got//$'\t'/$RULING_US}"
+    IFS="$RULING_US" read -r ans reason secs model _ <<< "${got//$'\t'/$RULING_US}"
     case "$ans" in pass|object) ;; *) ans=none; reason="${reason:-unreadable answer}" ;; esac
     oid="o$sfx"
     _ruling_ev "$plan" opinion "id=$oid" "sum=$sum" "answer=$ans" "reason=$(ruling_clean "$reason")" "model=${model:--}" \
