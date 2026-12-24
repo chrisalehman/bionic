@@ -1,12 +1,12 @@
 #!/bin/bash
 # width.sh — the one column budget for everything bionic prints: a line the terminal wraps turns one table row into
 # two. Too wide is cut (`bionic_trunc`) or folded (`bionic_wrap`) by whole characters, never by `printf '%.*s'`,
-# whose precision counts bytes and halves a glyph. The loops set variables, forking nothing per character. Sourced.
+# which counts bytes. The loops set variables, forking nothing per character. Sourced.
 
 BIONIC_LINE_WIDTH=100
 
 # A terminal lays out columns, printf pads bytes: each non-ASCII glyph bionic prints becomes as many ASCII characters
-# as it takes columns, so the measure needs no locale. One outside the set measures its bytes: it pads short, never long.
+# as it takes columns, so the measure needs no locale. One outside the set measures its bytes, so it pads short.
 _bionic_cols_into() {  # <string> -> BIONIC_COLS
   local s="${1:-}"
   s="${s//✓/.}"; s="${s//✗/.}"; s="${s//–/.}"; s="${s//—/.}"
@@ -25,8 +25,7 @@ bionic_cols() {  # <string> -> its width in terminal columns
   printf '%s' "$BIONIC_COLS"
 }
 
-# bionic_chars <string> -> its UTF-8 characters, in any locale.
-bionic_chars() {
+bionic_chars() {  # <string> -> its characters, in any locale
   local LC_ALL=C s
   s="${1//[$'\200'-$'\277']/}"
   printf '%s' "${#s}"

@@ -234,10 +234,9 @@ proof_bind_event() {  # <plan> <session id> <engage|bind|write> -> one bind even
   RUN_LOG="$log" log_append bind "session=$2" "by=$3"
 }
 
-# One decision round, `entry=` one past the highest the reader holds:
+# One decision round, `entry=` one past the highest held:
 #
-#   decision  entry=Δ<k> d=D<n> verb=put by=<who> title=<title> [wait=<the wait line>] rec=<k> principle= fact<i>=|facts=none
-#             opt<i>= [patch=<i>,<i>] undo= why= [changed=] [grants=]
+#   decision  entry=Δ<k> d=D<n> verb=put by=<who> title=<title> [wait=<line>] rec=<k> <its parts>
 #   decision  entry=Δ<k> d=D<n> verb=ruled said=<the reply> by=<who> [title=<title>]
 proof_decision_event() {  # <plan> <field>=<value>… -> one decision round in the plan's run log
   local log k

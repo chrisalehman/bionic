@@ -6,7 +6,7 @@ hooks/poker/line.sh 29 # lowered when a failed read, write or load took one help
 hooks/poker/plan.sh 29 # lowered when task-add lost its check of the Tasks cell
 hooks/poker/proof.sh 42 # lowered when finding-move took its finding from the one read of a finding
 hooks/poker/roster.sh 14 # lowered when rule lost its grant branch
-hooks/poker/sitrep.sh 18 # lowered when the status card went, taking its two refusals of a stale sheet
+hooks/poker/sitrep.sh 17 # lowered when the checks of a put's parts became one function, which returns its refusals
 hooks/poker/tick.sh 5 # counted at the first sweep, 2026-10-25
 hooks/preflight-probe.sh 10 # counted at the first sweep, 2026-10-25
 hooks/session-poker.sh 3 # lowered when task-add took one operand
