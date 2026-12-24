@@ -7,10 +7,8 @@
 #
 #   topic-from=cron.env:BIONIC_NTFY_TOPIC
 #   title-prefix=<a word or two>
-#   asked=<sum>      setup's: the topic and the word its test message carried
-#   confirmed=<sum>  setup's, once that word is typed back: the topic, so a changed one reads as unconfirmed
-#
-# A good send proves only that the server took it.
+#   asked=<sum>      of the topic and the word setup's test message carried
+#   confirmed=<sum>  of the topic, once that word is typed back: a good send proves no reader
 #
 # The topic is never stored here: `topic-from=<file>:<VAR>` names a file in the claude home, read at
 # send time and never sourced. A topic is letters, digits, `_` and `-`, or the send fails.
@@ -32,16 +30,14 @@ NOTIFY_RC=1
 # notify_file -> the channel file's path.
 notify_file() { printf '%s/bionic/notify\n' "$(claude_home)"; }
 
-# notify_declared -> rc 0 when a send may be tried: the channel file is there to read, confirmed or not.
-# BIONIC_NOTIFY=off answers no and moves no path.
+# notify_declared -> rc 0 when a send may be tried, confirmed or not. BIONIC_NOTIFY=off answers no and moves no path.
 notify_declared() {
   [ "${BIONIC_NOTIFY:-}" = off ] && return 1
   local f; f="$(notify_file)"
   [ -f "$f" ] && [ -r "$f" ]
 }
 
-# notify_state -> off, absent (no channel file), failing (its topic cannot be had), unconfirmed or confirmed. The tick
-# asks it, so nothing it calls starts a program.
+# notify_state -> off, absent, failing (no topic to be had), unconfirmed or confirmed. The tick asks it: start no program.
 notify_state() {
   local topic kept s=unconfirmed
   if [ "${BIONIC_NOTIFY:-}" = off ]; then s=off
@@ -51,7 +47,7 @@ notify_state() {
   printf '%s' "$s"
 }
 
-# notify_why [<file>:<VAR>] -> why the topic cannot be had; never the topic.
+# notify_why [<file>:<VAR>] -> why there is no topic.
 notify_why() { local w; w="$(_notify_topic "$@")" || printf '%s' "$w"; }
 
 _notify_sum() {  # <topic> [<word>]
@@ -67,8 +63,7 @@ _notify_value() {  # <file> <key> -> the first `<key>=` line's value, cut at a `
   printf '%s' "${v//$cr/}"
 }
 
-# _notify_topic [<file>:<VAR>] -> the topic on stdout, read through that name, else the channel file's `topic-from=`;
-# rc 1 with the reason in its place.
+# _notify_topic [<file>:<VAR>] -> the topic that name, else `topic-from=`, points at; rc 1 with the reason in its place.
 _notify_topic() {
   local from src var path l v val="" cr=$'\r'
   from="${1:-$(_notify_value "$(notify_file)" topic-from)}"
