@@ -1143,7 +1143,8 @@ cf_setup() {  # [<answer>] -> CF_OUT, CF_N: its output and how many sends it mad
   CF_N="$(nt_calls)"
 }
 cf_word() { nt_last | sed -n 's/.*word: \([a-p]\{6\}\)|.*/\1/p'; }
-cf_lib() { CLAUDE_CONFIG_DIR="$CF" BIONIC_CLAUDE_HOME="$CF" bash -c '. "$1/owed.sh"; "$2"' _ "$NT_LIB" "$1" 2>/dev/null; }
+# Each state is asked with no program on PATH: a tick that waits on the person asks it, and has no start to spare.
+cf_lib() { CLAUDE_CONFIG_DIR="$CF" BIONIC_CLAUDE_HOME="$CF" bash -c '. "$1/owed.sh"; PATH=/nonexistent; "$2"' _ "$NT_LIB" "$1" 2>/dev/null; }
 cf_has() { case "$1" in *"$2"*) echo yes ;; *) echo no ;; esac; }
 cf_topic cf-topic-one
 expect_eq "CF0 no channel file: absent" "absent" "$(cf_lib notify_state)"
@@ -1167,10 +1168,8 @@ cf_topic cf-topic-two
 expect_eq "CF6 the address changes: unconfirmed again" "unconfirmed" "$(cf_lib notify_state)"
 cf_setup "$W2"; expect_eq "CF6a …and the old address's word does not confirm the new one" "unconfirmed" "$(cf_lib notify_state)"
 NT_CURL_RC=7 cf_setup y; expect_eq "CF7 a test message that does not go: unconfirmed, and said" "yes|unconfirmed" "$(cf_has "$CF_OUT" 'did not go')|$(cf_lib notify_state)"
-expect_eq "CF7a with no sum to take, an empty one matches nothing" "unconfirmed" \
-  "$(CLAUDE_CONFIG_DIR="$CF" bash -c '. "$1/notify.sh"; cksum() { :; }; notify_state' _ "$NT_LIB" 2>/dev/null)"
 printf 'BIONIC_NTFY_TOPIC=cf-old\n\texport  BIONIC_NTFY_TOPIC="cf-new"\r' > "$CF/cron.env"
-cf_setup y; expect_eq "CF7b an address quoted, exported, set twice and ending the file with no newline: the last is sent to, its marks off" "url=https://ntfy.sh/cf-new" \
+cf_setup y; expect_eq "CF7a an address quoted, exported, set twice and ending the file with no newline: the last is sent to, its marks off" "url=https://ntfy.sh/cf-new" \
   "$(nt_last | /usr/bin/grep -o 'url=[^|]*')"
 for a in 'cf topic' 'cf|topic'; do cf_topic "$a"
   expect_eq "CF8 an address no send can use, '${a:2:1}' in it: failing, its reason in the sentence, its text not" "failing|yes|no" \

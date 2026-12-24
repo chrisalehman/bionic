@@ -41,20 +41,24 @@ notify_declared() {
 }
 
 # notify_state -> off, absent (no channel file), failing (its topic cannot be had), unconfirmed or confirmed. The tick
-# asks it, so it starts two programs at most: the topic's reading and its sum.
+# asks it, so nothing it calls starts a program.
 notify_state() {
   local topic kept s=unconfirmed
   if [ "${BIONIC_NOTIFY:-}" = off ]; then s=off
   elif ! notify_declared; then s=absent
   elif ! topic="$(_notify_topic)"; then s=failing
-  elif kept="$(_notify_value "$(notify_file)" confirmed)" && [ -n "$kept" ] && [ "$kept" = "$(_notify_sum "$topic")" ]; then s=confirmed; fi
+  elif kept="$(_notify_value "$(notify_file)" confirmed)" && [ "$kept" = "$(_notify_sum "$topic")" ]; then s=confirmed; fi
   printf '%s' "$s"
 }
 
 # notify_why [<file>:<VAR>] -> why the topic cannot be had; never the topic.
 notify_why() { local w; w="$(_notify_topic "$@")" || printf '%s' "$w"; }
 
-_notify_sum() { local s; s="$(printf '%s' "$*" | cksum)"; printf '%s' "${s// /-}"; }  # <topic> [<word>]
+_notify_sum() {  # <topic> [<word>]
+  local s="$1 ${2:-}" h=5381 c
+  while [ -n "$s" ]; do printf -v c %d "'${s:0:1}"; h=$(( (h * 33 + c) % 4294967291 )); s="${s#?}"; done
+  printf '%s' "$h"
+}
 
 _notify_value() {  # <file> <key> -> the first `<key>=` line's value, cut at a `|`
   local v cr=$'\r'
@@ -66,7 +70,7 @@ _notify_value() {  # <file> <key> -> the first `<key>=` line's value, cut at a `
 # _notify_topic [<file>:<VAR>] -> the topic on stdout, read through that name, else the channel file's `topic-from=`;
 # rc 1 with the reason in its place.
 _notify_topic() {
-  local from src var path val
+  local from src var path l v val="" cr=$'\r'
   from="${1:-$(_notify_value "$(notify_file)" topic-from)}"
   src="${from%%:*}"; var="${from#*:}"
   if [ -z "$from" ] || [ "$src" = "$from" ] || [ -z "$src" ] || [ -z "$var" ]; then
@@ -77,11 +81,11 @@ _notify_topic() {
   case "$var" in *[!A-Za-z0-9_]*) printf 'topic-from names no variable'; return 1 ;; esac
   path="$(claude_home)/$src"
   [ -r "$path" ] || { printf '%s is not readable' "$src"; return 1; }
-  # Not line_field_v, which would cut a bad topic at a `|` into another person's.
-  val="$(awk -v v="$var" '{
-      l = $0; sub(/^[ \t]+/, "", l); sub(/^export[ \t]+/, "", l)
-      if (index(l, v "=") == 1) { val = substr(l, length(v) + 2) }
-    } END { gsub(/\r/, "", val); print val }' "$path" 2>/dev/null)"
+  while IFS=$' \t' read -r l || [ -n "$l" ]; do
+    case "$l" in export[[:blank:]]*) l="${l#export}"; l="${l#"${l%%[![:blank:]]*}"}" ;; esac
+    # A `|` ends a field, and a bad topic cut there would be another person's.
+    line_field_v v "${l//|/ }" "$var" && val="${v//$cr/}"
+  done 2>/dev/null < "$path"
   val="${val%\"}"; val="${val#\"}"; val="${val%\'}"; val="${val#\'}"
   case "$val" in
     '') printf '%s carries no %s' "$src" "$var"; return 1 ;;
