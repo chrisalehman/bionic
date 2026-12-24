@@ -201,22 +201,26 @@ _follow_open() {
   for f in "$d"/roster-*.state; do
     { [ ! -e "$f" ] && [ ! -L "$f" ]; } || { [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; } || o="$o, ${f##*/} (cannot be read)"
   done
-  while IFS=$'\t' read -r _ f _ e; do
-    [ -z "$f" ] || if [ -n "$e" ]; then w="$w, $f"; else o="$o, $f"; fi
+  while IFS=$'\t' read -r _ f _ e _; do
+    [ -z "$f" ] || if [ "$e" != - ]; then w="$w, $f"; else o="$o, $f"; fi
   done < <(fill_roster_holds "$d" 2>/dev/null)
   FOLLOW_OPEN="${o#, }" FOLLOW_ENDED="${w#, }"
 }
 # follow_rows <plan> [<task>] -> FOLLOW_ROWS, the names any session's roster holds open for this run, one `<sid> TAB <name>
-# TAB <task> TAB <ended>` each, and FOLLOW_WORK, those at work, whatever their role; less <task>'s own.
+# TAB <task>` each, `-` for a name bound to no task, and FOLLOW_WORK, those at work, whatever their role; less <task>'s own.
 follow_rows() {
-  local s n r e
+  local s n r e b id ids=""
   FOLLOW_ROWS="" FOLLOW_WORK=""
   bionic_need fill.sh fill_roster_holds || return 0
-  while IFS=$'\t' read -r s n r e; do
+  while IFS=$'\t' read -r s n r e b; do
     [ -n "$n" ] || continue
     [ -z "${2:-}" ] || ! fill_row_launched "$2" "$r" || continue
-    FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"$r"$'\t'"$e"$'\n'
-    [ -n "$e" ] || FOLLOW_WORK="$FOLLOW_WORK${FOLLOW_WORK:+, }$n"
+    if [ -z "$b" ]; then
+      [ -n "$ids" ] || ids="$(units_rows "$1" 2>/dev/null)"$'\n'
+      while IFS=$'\t' read -r id _; do ! fill_row_launched "$id" "$n" || { b="$id"; break; }; done <<< "$ids"
+    fi
+    FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"${b:--}"$'\n'
+    [ "$e" != - ] || FOLLOW_WORK="$FOLLOW_WORK${FOLLOW_WORK:+, }$n"
   done < <(fill_plan_holds "$1")
 }
 # follow_places <plan> -> 0 with FOLLOW_FREE, the places left in the batch, and FOLLOW_TAKEN, the open tasks that hold
@@ -233,8 +237,8 @@ follow_places() {
     done="$s"
     w=$'\n'"$(while IFS=$'\t' read -r r n _; do [ "$r" != "$s" ] || printf '%s\n' "$n"; done <<< "$FOLLOW_ROWS" \
       | fill_writers_open "$(fill_state_dir "$1")/roster-$s.state")"$'\n'
-    while IFS=$'\t' read -r e n r _; do
-      [ "$e" = "$s" ] || continue
+    while IFS=$'\t' read -r e n r; do
+      [ "$e" = "$s" ] && [ "$r" != - ] || continue
       case "$w" in *$'\n'"$n"$'\n'*) ;; *) continue ;; esac
       case ", $FOLLOW_TAKEN, " in *", $r, "*) continue ;; esac
       FOLLOW_TAKEN="$FOLLOW_TAKEN${FOLLOW_TAKEN:+, }$r"; t=$((t + 1))

@@ -486,6 +486,7 @@ OR_R="$(or_room)"; for _ in 1 2; do BIONIC_WATCH_FACTS="$ROR/f" poke "$ROR" tick
 expect_eq "OR-10b only a pass writes room, once" "|free=1|waiting=4|running=0" "$OR_R|$(or_room)"
 expect_regex "OR-10b.a …and the room it wrote carries the width key the pass asked" '^[0-9]+-[0-9]+$' \
   "$(awk -F'|' '$2 == "ev=room" { print $6 }' "$(or_log)" | sed -n '1s/^key=//p')"
+add_row "$ROR" name=res-or agent_id=aresor subagent_type=bionic:researcher plan="$ROR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
 forget_digest "$ROR"; BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
 expect_regex "OR-9b precondition: the gate is full (room=no) on the same plan" '^poker: gate .* room=no ' "$(s47_lines gate)"
 expect_eq "OR-9c the gate full and no writer row ready: the width is occupied and the gap 0" \
@@ -1322,7 +1323,7 @@ so_start() {  # <repo> <row> [<role>] -> the start's rc and what refused it, its
   [ "$RC" = 0 ] || [ "$m" = "$(so_made "$1" "$2")" ] || w="$w made"
   printf '%s %s' "$RC" "$w"
 }
-so_landed() { mkdir -p "$BIONIC_GATE_DIR/cost"; printf '%s 60 1000 T0 %s\n' "$1" "$(cd "${PSR%/*}" && pwd -P)/${PSR##*/}" > "$BIONIC_GATE_DIR/cost/landed"; }
+so_landed() { rm -f "$BIONIC_GATE_DIR/cost/landed"; landed_cost "$1" "$PSR"; }
 so_fill() { forget_digest "$RSR"; poke "$RSR" tick; printf '%s|%s' "$(printf '%s\n' "$OUT" | sed -n 's/^poker: FILL \(T.*\)/\1/p')" "$(printf '%s\n' "$OUT" | sed -n 's/^poker: no FILL — //p')"; }
 
 section "§START-ROOM: a writer starts beside another agent only where the machine has room for it, at the start and at the dispatch wall; alone it starts, and a reader starts (AC-28.2)"

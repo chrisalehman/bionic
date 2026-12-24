@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/wait.sh"
+. "$(dirname "$0")/lib/landed-cost.sh"
 . "$(dirname "$0")/lib/own-pid.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -449,13 +450,11 @@ reap
 
 section "§ROOM — a promise fades into the load, read alike by the room and an ask (AC-4.1 to AC-4.3)"
 fresh room; world_machine 8 8192 30 0; for n in r1 r2 r3; do HOLD=1 ask_bg "$n" work k 0; wait_for 20 has "$n.rc"; done
-# kept_task <cores> <plan> — a task of that run landed, its test runs having held that many cores
-kept_task() { mkdir -p "$BIONIC_GATE_DIR/cost"; printf '%s 60 1000 T0 %s\n' "$1" "$(cd "${2%/*}" && pwd -P)/${2##*/}" >> "$BIONIC_GATE_DIR/cost/landed"; }
 room() { ( . "$GATE_LIB" 2>/dev/null; [ -z "${BUSY_FILE:-}" ] || _res_busy_cores() { cat "$BUSY_FILE"; }; gate_room "$@" 2>&1 ) | sed -n 's/^room=\([a-z]*\) .* promised=\([^ ]*\) .*/promised=\2 room=\1/p'; }
 world_machine 8 8192 30 2.95; world_clock 1120
 expect_eq "RM.1 three admitted ($(rc_of r1)$(rc_of r2)$(rc_of r3)) 120 s ago at $PROMISE, busy 2.95 of 6.4: the load carries them" "promised=0 room=yes" "$(room)"
 world_clock 1010; expect_true "RM.2 …admitted 10 s ago, five sixths of $(pr 3), about 4.0, which closes the room ($(room))" awk -v l="$(room)" 'BEGIN { split(l, a, /[= ]/); exit !(a[2] >= 3.9 && a[2] <= 4.1 && a[4] == "no") }'
-mkdir -p "$D/plans"; : > "$D/plans/p.plan.md"; kept_task "$PROMISE" "$D/plans/p.plan.md"
+mkdir -p "$D/plans"; : > "$D/plans/p.plan.md"; landed_cost "$PROMISE" "$D/plans/p.plan.md"
 rm_margin() { world_machine 8 8192 30 "$1"; printf '%s|%s' "$(room --plan "$D/plans/p.plan.md" | sed 's/.*room=//')" "$(ask_fg "$2" work k 0)"; }
 expect_eq "RM.3 a newcomer at the margin, landed tasks having cost one suite: gate_room and the ask agree, busy 0.8 no and waits, 0.7 yes and admitted" "no|75 yes|0" "$(rm_margin 0.8 r4) $(rm_margin 0.7 r5)"
 fresh roomu; world_machine 8 8192 30 0; for n in u1 u2 u3; do HOLD=1 ask_bg "$n" work k 0; wait_for 20 has "$n.rc"; done; world_clock 1030

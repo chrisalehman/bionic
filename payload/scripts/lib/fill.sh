@@ -245,7 +245,7 @@ fill_start_free() {
   FILL_WHY="" FILL_SAID=""
   fill_ledger_live "$1" && bionic_need follow.sh follow_places || return 0
   follow_rows "$1" "$2"
-  if follow_places "$1" && [ "$FOLLOW_FREE" -eq 0 ]; then FILL_WHY=batch FILL_SAID="$(follow_places_said)"; return 1; fi
+  if [ -n "$2" ] && follow_places "$1" && [ "$FOLLOW_FREE" -eq 0 ]; then FILL_WHY=batch FILL_SAID="$(follow_places_said)"; return 1; fi
   [ -n "$FOLLOW_WORK" ] || return 0
   owed="$(printf '%s\n' "$5" | fill_gate_owed "$3" "$4")"
   ! fill_writer_fits "$1" "$owed" 1 || return 0
@@ -591,9 +591,9 @@ _fill_plan_key() {
   printf '%s/%s' "$dir" "${p##*/}"
 }
 
-# fill_roster_holds <state dir> [<plan>] -> sid TAB name TAB row per name a roster holds open, less those
-# roster_row_open closes, and its ENDED state; <row> is the latest `row=`, else the name. Given <plan>, only names
-# dispatched under it.
+# fill_roster_holds <state dir> [<plan>] -> sid TAB name TAB row TAB end TAB bound per name a roster holds open, less
+# those roster_row_open closes: <row> is the latest `row=`, else the name; <end> its ENDED state, else `-`; <bound> that
+# `row=` alone. Given <plan>, only names dispatched under it.
 fill_roster_holds() {
   local d="${1:-}" plan="${2:-}" root pkey="" sid rf led open name id launched hasplan rplan row rpa end
   local lastraw="" lastkey=""
@@ -614,7 +614,7 @@ fill_roster_holds() {
       fi
       rpa=""; [ "$hasplan" = 1 ] && rpa="$rplan"
       roster_row_open "$sid" "$name" "$id" "$launched" "$rpa" || { [ $? -eq 1 ] && continue; }
-      printf '%s\t%s\t%s\t%s\n' "$sid" "$name" "${row:-$name}" "$end"
+      printf '%s\t%s\t%s\t%s\t%s\n' "$sid" "$name" "${row:-$name}" "${end:--}" "$row"
     done <<FILL_HOLD_ROWS
 $(FILL_HOLD_OPEN="$open" awk -F'|' '
   BEGIN { n = split(ENVIRON["FILL_HOLD_OPEN"], o, "\n"); for (i = 1; i <= n; i++) if (split(o[i], q, "\t")) isopen[q[1]] = q[2] }

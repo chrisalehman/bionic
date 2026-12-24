@@ -36,6 +36,7 @@ printf '5:0.1:30:1000\n' > "$STOP_GATE/cost/fixture.test.sh"
 export BIONIC_GATE_DIR="$STOP_GATE"
 export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 
+. "$(dirname "$0")/lib/landed-cost.sh" || { echo "stop: cannot load lib/landed-cost.sh — suite refuses to run"; exit 1; }
 . "$(dirname "$0")/lib/plan-fixture.sh" || { echo "stop: cannot load lib/plan-fixture.sh — suite refuses to run"; exit 1; }
 
 # Resolved with `pwd -P`: mktemp answers under /var, a symlink to /private/var, and verdicts print the physical path.
@@ -367,6 +368,11 @@ expect_eq "8g: AC-16.1 a correction's tree counted from its recorded base: only 
 
 section "9: the fill refusal's headline names only the rows the turn left out (wave-20 T11b; review R4; wave-36 T32)"
 
+# reader_at_work <project> <plan> -> a researcher at work for the run: with no agent at work a writer needs no room.
+reader_at_work() {
+  roster_row_fixture session="$SID" name=res-1 agent_id=ares1 launched_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" duration="4 hours" \
+    subagent_type=bionic:researcher deliverable= plan="$2" >> "$1/.bionic/tmp/roster-$SID.state"
+}
 # A launched row stays in the ready set until ledgered `active`, so the refusal subtracts the turn's launches by dispatch name.
 s9_fixture() {  # [<row>] [<working branch>] -> project dir; a page at 15 with T13, T14 and <row> pending, writers=8
   local d
@@ -387,6 +393,7 @@ s9_fixture() {  # [<row>] [<working branch>] -> project dir; a page at 15 with T
   sp_at15 "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
   bound_marker "$d" "$SID" "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
   roster_header > "$d/.bionic/tmp/roster-$SID.state"
+  landed_cost 0.1 "$d"
   printf '%s' "$d"
 }
 s9_transcript() {  # <file> [agent name]...
@@ -468,7 +475,7 @@ expect_contains "9m: …while the reason names every row" "T106" "$(reason_of)"
 
 # 8.0 busy cores of 8 is over the gate's width at any share below 100 (92 x 8 / 100 less the reserve of 1 = 6.36): the
 # wall owes no row and records the hold.
-S9_DG="$(s9_fixture)"
+S9_DG="$(s9_fixture)"; reader_at_work "$S9_DG" "$S9_DG/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
 S9_TXG="$(mktemp)"; s9_transcript "$S9_TXG"
 BIONIC_PROBE_BUSY_CORES_5M=8.0 s7_fire "$S9_DG" "$S9_TXG"
 S9_LEDG="$(stop_led "$S9_DG/.bionic/docs/record/wave-09-fixture")"
@@ -522,6 +529,7 @@ gap_fixture() {  # -> project dir; a page at 15 with three pending writer rows T
   sp_at15 "$d/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
   bound_marker "$d" "$SID" "$d/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
   roster_header > "$d/.bionic/tmp/roster-$SID.state"
+  landed_cost 0.1 "$d"
   printf '%s' "$d"
 }
 gap_tick() {  # <project> <busy cores> -> the real tick's output on that reading
@@ -535,7 +543,7 @@ gap_tick() {  # <project> <busy cores> -> the real tick's output on that reading
 gap_led() { stop_led "$1/.bionic/docs/record/wave-37-fixture"; }
 require_helpers gap_fixture gap_tick gap_led s7_transcript s7_fire s9_headline
 
-GAP_D1="$(gap_fixture)"
+GAP_D1="$(gap_fixture)"; reader_at_work "$GAP_D1" "$GAP_D1/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
 GAP_T1="$(gap_tick "$GAP_D1" 8.0)"
 GAP_X1="$(mktemp)"; s7_transcript "$GAP_X1" "$GAP_T1"
 BIONIC_PROBE_BUSY_CORES=8.0 BIONIC_PROBE_BUSY_CORES_5M=8.0 s7_fire "$GAP_D1" "$GAP_X1"
@@ -582,6 +590,7 @@ expect_eq "GAP3f the rows wait on the ruling: the turn passes" "" \
 # holder is this suite's own shell, never a sleep (shell-lint's clock census).
 GAP4_GATE="$(cd "$(mktemp -d)" && pwd -P)/gate"; mkdir -p "$GAP4_GATE/requests" "$GAP4_GATE/cost"
 GAP4_HOLDER=$$
+cp "$STOP_GATE/cost/landed" "$GAP4_GATE/cost/landed"
 GAP4_START="$(bash -c '. "$1/payload/scripts/lib/slots.sh" && _slots_since "$2"' _ "$BIONIC_SCRIPTS_DIR" "$GAP4_HOLDER")"
 printf 'key=a.test.sh\nkind=landing\nwho=%s:wx-T1\ntree=/\nasked=1000\nholder=%s:%s\n' \
   "$SID" "$GAP4_HOLDER" "$GAP4_START" > "$GAP4_GATE/requests/1"
@@ -629,7 +638,7 @@ load_req 1 wl-T14 "$LOAD_HA" 'admitted=1000
 promise=0:1.61:60
 '
 load_req 2 wl-T14 "$LOAD_HP"
-LOAD_D="$(load_fixture 2)"
+LOAD_D="$(load_fixture 2)"; BIONIC_GATE_DIR="$LOAD_GATE" landed_cost 0.1 "$LOAD_D"
 LOAD_P="$LOAD_D/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
 load_rows() {  # -> the status of T13 T14 T15 on one line
   bash -c '. "$1/units.sh" && units_rows "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_P" \
