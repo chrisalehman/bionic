@@ -759,7 +759,7 @@ setup_working_principles() {
 
 # Step 9: the notification channel, `<claude home>/bionic/notify`: where the topic is read (never copied) and a
 # title prefix. A yes sends one test message carrying a word; that word, typed back at a later run, confirms the
-# channel. It is never printed, nor is the topic: whoever relays this output must not be able to answer.
+# channel. Neither it nor the topic is printed: who relays this output must not be able to answer.
 _setup_notify_write() {  # <file> <asked= or confirmed= line> -> the file, that line its only one of the two
   local file="$1"
   SETUP_TMP=""

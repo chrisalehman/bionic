@@ -223,7 +223,7 @@ bionic_check_working_principles() {
 # The string is the one spelling setup writes as the file's `topic-from=` line; the topic itself is never stored.
 BIONIC_NOTIFY_TOPIC_FROM="cron.env:BIONIC_NTFY_TOPIC"
 
-# notify_state's answer, with absent read as offered when there is a topic to declare against.
+# notify_state's answer; absent reads offered when there is a topic to declare.
 bionic_check_notify_state() {
   local s
   declare -F notify_state >/dev/null 2>&1 || { printf 'absent'; return 0; }
@@ -232,7 +232,7 @@ bionic_check_notify_state() {
   printf '%s' "$s"
 }
 
-# Fires where setup has a question: a channel to declare, or one to confirm.
+# Fires where there is a channel to declare or confirm.
 bionic_check_notify() {
   case "$(bionic_check_notify_state)" in offered|unconfirmed) return 0 ;; esac
   return 1
