@@ -9,6 +9,7 @@
 #     run=<epoch>:<run> by each asking run (BIONIC_GATE_RUN). An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>, newest last (`/` in the key
 #     written `%`).
+#   cost/landed    a line a landed task, newest last: <cores> <seconds> <epoch> <agent> <plan>, of `gate_landed`
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading and the load when nothing was admitted; the lock every decision is under
 #   head           the id the last decision found next, then how many were admitted
@@ -23,6 +24,7 @@
 #       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
+#   gate_room [--plan <plan>] [--owed <n>]   may one more writer start beside <n> writers' promises? THE WRITER'S PROMISE
 #   gate_idle    rc 0: what runs fits the cores the share leaves other programs, never under one, as no reading fits
 #       none; rc 1: not, or unread, GATE_BUSY saying what runs. Asked with no agent open: the queue's own work counts
 #   gate_share   the machine's share, 1 to 100 (else 92)
@@ -1192,42 +1194,103 @@ gate_idle() {
   [ -z "$GATE_BUSY" ]
 }
 
-# _gate_room_line <reading> <owed> — after a scan: the room line, rc 0 for room; promised: the faded promises and
-# <owed> × `_gate_cores_for work`.
+# THE WRITER'S PROMISE: the cores an open writer is held, from its start to its landing or its stop, since its tests
+# come long after its start. It is what the test runs of a landed task held while they ran: the middle of this run's
+# landed tasks, else of the tasks earlier runs under the same docs root landed, else unknown and the whole room, so one
+# writer works until the first lands. Only a landing writes cost/landed: a stopped agent's runs measure no task.
+_GATE_WRITER_AWK="$_GATE_PICK_AWK"'
+  function docs(p) { return match(p, /.*\/plans\//) ? substr(p, 1, RLENGTH) : p }
+  function middle(a, n) { sortv(a, n); return median(a, n) }
+  function writer(   l, p, q, m, e, own, old) {   # 0 unknown
+    if (ENVIRON["GATE_PLAN"] == "") return 0
+    while ((getline l < ENVIRON["GATE_LANDED"]) > 0) {
+      if (split(l, q, " ") < 5 || q[1] + 0 <= 0) continue
+      p = l; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ /, "", p)
+      if (p == ENVIRON["GATE_PLAN"]) own[++m] = q[1] + 0
+      else if (docs(p) == docs(ENVIRON["GATE_PLAN"])) old[++e] = q[1] + 0
+    }
+    return m ? middle(own, m) : (e ? middle(old, e) : 0)
+  }
+'
+_gate_plan_key() {  # <plan> -> its path, the folder resolved
+  case "${1:-}" in */*) printf '%s/%s' "$(cd "${1%/*}" 2>/dev/null && pwd -P)" "${1##*/}" ;; esac
+}
+
+# gate_landed <plan> <sid>:<agent> — keeps the landed task's cost: its test runs' promised core-seconds over the seconds
+# at least one of them ran. rc 0 kept, or no run to measure; rc 1 not kept. No lock: a landing never waits on the gate.
+gate_landed() {
+  local f got
+  _GD="$(gate_dir)"; f="$_GD/cost/landed"
+  _gate_pass "$_GD"/requests/[0-9]*
+  got="$(printf '%s\n' "$_G_ROWS" | GATE_WHO="$2" awk -F'\037' '
+    $3 == "work" && $4 == ENVIRON["GATE_WHO"] && $8 != "" && $10 + 0 > $8 + 0 { split($9, p, ":"); c += p[2] * ($10 - $8); a[++n] = $8 + 0; b[n] = $10 + 0 }
+    END { for (i = 2; i <= n; i++) for (j = i; j > 1 && a[j - 1] > a[j]; j--) { t = a[j]; a[j] = a[j - 1]; a[j - 1] = t; t = b[j]; b[j] = b[j - 1]; b[j - 1] = t }
+      for (i = 1; i <= n; i++) { if (a[i] < e) a[i] = e; if (b[i] > a[i]) { s += b[i] - a[i]; e = b[i] } }
+      if (c > 0) printf "%.2f %d", c / s, s }')"
+  [ -n "$got" ] || return 0
+  { tail -n 99 "$f" 2>/dev/null; printf '%s %s %s %s\n' "$got" "$(_res_now)" "${2#*:}" "$(_gate_plan_key "$1")"; } 2>/dev/null > "$f.new" \
+    && mv "$f.new" "$f"
+} 2>/dev/null
+
+# gate_owed <plan> [<sid>:<agent>]... -> what those open writers are still promised, counted in writers' promises: each is
+# held the larger of its promise and what its admitted runs are promised, which the gate counts for itself.
+gate_owed() {
+  local plan="$1" row runs='' w=" ${*:2} "
+  shift
+  [ "$#" -gt 0 ] || { printf 0; return 0; }
+  _GD="$(gate_dir)"
+  _gate_pass "$_GD"/requests/[0-9]*
+  while IFS= read -r row; do
+    _gate_take "$row" && [ -n "$_R_admitted" ] && [ -z "$_R_ended" ] || continue
+    case "$w" in *" $_R_who "*) ! _gate_open || runs="$runs$_R_who $_R_promise"$'\n' ;; esac
+  done <<< "$_G_ROWS"
+  [ -n "$runs" ] || { printf '%s' "$#"; return 0; }
+  printf '%s' "$runs" | GATE_PLAN="$(_gate_plan_key "$plan")" GATE_LANDED="$_GD/cost/landed" awk -v n="$#" "$_GATE_WRITER_AWK"'
+    { split($2, p, ":"); r[$1] += p[2] }
+    END { if ((m = writer()) > 0) for (k in r) n -= (r[k] < m ? r[k] / m : 1); printf "%.10g", n }'
+}
+
+# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 when one more writer has room; promised:
+# the faded promises and <owed> writers' promises.
 _gate_room_line() {
-  local b1 b5 most
+  local b1 b5
   b1="$(_res_busy_cores 2>/dev/null)"; b5="$(_res_busy_cores_5m 2>/dev/null)"
-  most="$(_gate_cores_for work)"
+  GATE_PLAN="$(_gate_plan_key "${3:-}")" GATE_LANDED="$_GD/cost/landed" \
   awk -v r="$1" -v owed="$2" -v b1="${b1:--1}" -v b5="${b5:--1}" -v f="$(_gate_faded "$(_res_now)" "$b1")" \
-      -v most="$most" -v share="$(gate_share)" -v lim="$(_gate_share_cores)" -v cores="$(_res_cores)" \
-      -v unf="$_G_UNF" -v wait="$_G_WAIT" -v used="$(gate_usage "$1")" "$_GATE_FITS_AWK"'
+      -v share="$(gate_share)" -v lim="$(_gate_share_cores)" -v cores="$(_res_cores)" \
+      -v unf="$_G_UNF" -v wait="$_G_WAIT" -v used="$(gate_usage "$1")" "$_GATE_FITS_AWK$_GATE_WRITER_AWK"'
     function known(v) { return v ~ /^[0-9]+(\.[0-9]+)?$/ }
     BEGIN {
+      most = writer()
+      if (!most) { most = int(lim - (known(b1) ? b1 : 0) - f); if (most < 1) most = 1 }
+      if (most > lim) most = lim
       prom = f + owed * most
       quiet = (unf == 0 && owed == 0)
       room = 1
       if (!known(b1) || !known(b5) || r < 0) { if (!quiet) room = 0 }
-      if (known(b1)) { if (b1 + prom > lim) room = 0 }
-      if (known(b5)) { if (b5 + prom > lim) room = 0 }
+      if (known(b1)) { if (b1 + prom + most > lim) room = 0 }
+      if (known(b5)) { if (b5 + prom + most > lim) room = 0 }
       if (r >= 0 && !fits(used, share)) room = 0
       printf "room=%s load=%s/%s cores=%d promised=%g waiting=%d\n", (room ? "yes" : "no"), b1, b5, cores, prom, wait
       exit !room
     }'
 }
 
-# gate_room [--owed <n>] — may another writer start now? One line, rc 0 for yes.
+# gate_room [--plan <plan>] [--owed <n>] — may another writer start now, beside <n> writers' promises (`gate_owed`)? One
+# line, rc 0 for yes; the newcomer's own promise is in the answer and not in `promised=`.
 gate_room() {
-  local owed=0 reading
+  local owed=0 reading plan=''
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      --plan) plan="${2:-}"; shift 2 2>/dev/null || shift ;;
       --owed) owed="${2:-}"; shift 2 2>/dev/null || shift ;;
-      *) echo "gate: usage: gate_room [--owed <n>]" >&2; return 2 ;;
+      *) echo "gate: usage: gate_room [--plan <plan>] [--owed <n>]" >&2; return 2 ;;
     esac
   done
-  case "$owed" in ''|*[!0-9]*) echo "gate: --owed takes a whole number, not '$owed'" >&2; return 2 ;; esac
+  case "$owed" in ''|.*|*.|*.*.*|*[!0-9.]*) echo "gate: --owed takes a number, not '$owed'" >&2; return 2 ;; esac
   _gate_scanned || return
   reading="$_G_READING"
-  _gate_room_line "$reading" "$((10#$owed))"
+  _gate_room_line "$reading" "$owed" "$plan"
 }
 
 # THE LEASE: a landing's place in line, held by its carrier from its first ask until it publishes, is returned or

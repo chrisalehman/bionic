@@ -130,6 +130,13 @@ $DISPATCH_HOLDERS
 Fix: let the open agents finish and end; the tick starts the run, and offers tasks again once it has a
      result. On the person's word alone, a larger number of merges, or no, ends the hold:
        bash $(refuse_shell_word "${2-}/session-poker.sh") override regression <merges|no>" ;;
+    start-room|start-batch)  # <why no writer starts, in words>
+      _dispatch_words "${1%%: *}" "wait; the tick offers the row" \
+"    ${1-}
+
+A writer's tests load the machine long after its start, and its version joins the batch one whole run proves.
+
+Fix: let the tasks at work land; the tick offers this row again once it may start. A read-only role is not held." ;;
     facts-unread)  # <subagent type> <plan>
       _dispatch_words "the run's facts could not be read" "dispatch again" \
 "Role: $(_dispatch_role "${1-}")

@@ -206,6 +206,48 @@ _follow_open() {
   done < <(fill_roster_holds "$d" 2>/dev/null)
   FOLLOW_OPEN="${o#, }" FOLLOW_ENDED="${w#, }"
 }
+# follow_rows <plan> [<task>] -> FOLLOW_ROWS, the names any session's roster holds open for this run, one `<sid> TAB <name>
+# TAB <task> TAB <ended>` each, and FOLLOW_WORK, those at work, whatever their role; less <task>'s own.
+follow_rows() {
+  local s n r e
+  FOLLOW_ROWS="" FOLLOW_WORK=""
+  bionic_need fill.sh fill_roster_holds || return 0
+  while IFS=$'\t' read -r s n r e; do
+    [ -n "$n" ] || continue
+    [ -z "${2:-}" ] || ! fill_row_launched "$2" "$r" || continue
+    FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"$r"$'\t'"$e"$'\n'
+    [ -n "$e" ] || FOLLOW_WORK="$FOLLOW_WORK${FOLLOW_WORK:+, }$n"
+  done < <(fill_plan_holds "$1")
+}
+# follow_places <plan> -> 0 with FOLLOW_FREE, the places left in the batch, and FOLLOW_TAKEN, the open tasks that hold
+# one, of FOLLOW_ROWS; 1 where nothing counts them: `regression: end` or `no`, no build yet, or a run that holds every
+# start. A version that stands unproven holds a place until a whole run's result, and so does a task whose writer is open
+# until its landing is on the roster, ended or not, since its version is still to come.
+follow_places() {
+  local s n r e done="" w t=0
+  FOLLOW_FREE="" FOLLOW_TAKEN=""
+  ! follow_hold "$1" || return 1
+  case "$FOLLOW_BATCH:$FOLLOW_STOOD" in :*|*:|*[!0-9:]*) return 1 ;; esac
+  while IFS=$'\t' read -r s _; do
+    case "$s" in ''|"$done") continue ;; esac
+    done="$s"
+    w=$'\n'"$(while IFS=$'\t' read -r r n _; do [ "$r" != "$s" ] || printf '%s\n' "$n"; done <<< "$FOLLOW_ROWS" \
+      | fill_writers_open "$(fill_state_dir "$1")/roster-$s.state")"$'\n'
+    while IFS=$'\t' read -r e n r _; do
+      [ "$e" = "$s" ] || continue
+      case "$w" in *$'\n'"$n"$'\n'*) ;; *) continue ;; esac
+      case ", $FOLLOW_TAKEN, " in *", $r, "*) continue ;; esac
+      FOLLOW_TAKEN="$FOLLOW_TAKEN${FOLLOW_TAKEN:+, }$r"; t=$((t + 1))
+    done <<< "$FOLLOW_ROWS"
+  done <<< "$FOLLOW_ROWS"
+  FOLLOW_FREE=$((FOLLOW_BATCH - FOLLOW_STOOD - t)); [ "$FOLLOW_FREE" -ge 0 ] || FOLLOW_FREE=0
+}
+# follow_places_said -> why follow_places left none, in words.
+follow_places_said() {
+  local v="versions stand"; [ "$FOLLOW_STOOD" != 1 ] || v="version stands"
+  printf "the batch's %s places are taken: %s %s unproven and these tasks are open: %s; one more task starts once a whole run has its result\n" \
+    "$FOLLOW_BATCH" "$FOLLOW_STOOD" "$v" "${FOLLOW_TAKEN:-none}"
+}
 # follow_hold_said <plan> -> the hold follow_hold read, in words.
 follow_hold_said() {
   local s=s v=stand
