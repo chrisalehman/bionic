@@ -788,10 +788,15 @@ _proof_moved_fixed() {
 # proof_findings_standing <plan> [<tree>] -> `<record>#<n> <S> <reach> <fix|defer|note|fixed> "<title>"` per finding of
 # each question and scope's newest pass, then of one it replaced, unrestated and unsettled; 2 unread.
 proof_findings_standing() {
-  local plan="${1:-}" tree="${2:-}" k a b went docs ev fixed moves rec h got ga n s r t mv e f x ids own past="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
-  [ -f "$plan" ] || return 0
-  h="${plan%/*}"; [ "$h" != "$plan" ] || h=.
+  local tree="${2:-}" h="${1%/*}"
+  [ -f "${1:-}" ] || return 0
+  [ "$h" != "$1" ] || h=.
   [ -n "$tree" ] || tree="$(git -C "$h" rev-parse --show-toplevel 2>/dev/null)"
+  _proof_tree_key "$1" "$tree" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
+  _proof_derive proof_findings_standing "$_PROOF_TREE_KEY" _proof_findings_standing_made "$1" "$tree"
+}
+_proof_findings_standing_made() {
+  local plan="$1" tree="$2" k a b went docs ev fixed moves rec h got ga n s r t mv e f x ids own past="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
   _proof_reader_load && _proof_roots_load && _proof_fields || return 2
   _proof_findings_load "$plan" "$tree" && _proof_reviews_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
   fixed="$(proof_fixed "$plan" "$tree")" || return 2
@@ -858,9 +863,9 @@ proof_findings_waived() {
 }
 _proof_findings_waived_made() {
   local cells refs
-  cells="$(_proof_ask "$1" reader_cells "$1")" || [ $? = 1 ] || return 2
-  case "$cells" in *$'\037waiver\037'*) ;; *) return 0 ;; esac
   _proof_findings_load "$1" "${2:-}" && refs="$(proof_refutes "$1")" || return 2
+  [ -n "$refs" ] || return 0
+  cells="$(_proof_ask "$1" reader_cells "$1")" || [ $? = 1 ] || return 2
   printf '%s\n\034\n' "$cells" "$_PROOF_FINDINGS" "$refs" | awk "$(proof_bind_awk)"'
     $0 == "\034" { part++; next }
     !part { split($0, c, "\037"); if (c[3] == "waiver") W[c[1]]; next }
