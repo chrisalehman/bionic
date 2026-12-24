@@ -7,7 +7,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/landing-line.prelude.sh"
-. "$(dirname "$0")/lib/seal-fixture.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 
 ll_carrier_env

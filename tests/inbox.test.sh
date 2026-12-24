@@ -34,7 +34,6 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 
 . "$(dirname "$0")/lib/world.sh"
 . "$(dirname "$0")/lib/carry.sh"
-. "$(dirname "$0")/lib/seal-fixture.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/run-log.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh"
