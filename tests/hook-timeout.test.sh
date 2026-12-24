@@ -644,7 +644,8 @@ expect_eq "TE-4 a turn end judged in time passes, and writes no hand line and no
 section "KEPT-COST — a held command's kept answer comes back whole, at about the cost of its bytes under bash 3.2"
 # fails-when: lib/proof.sh `_proof_derive_got` reads a kept answer with `read -d ''`, five times the cost of its bytes here
 # (KC-2), or drops its last line breaks or a byte of a multibyte character, to the asker or the kept state's reader (KC-1).
-# The time is a ratio of two loops in one shell, so load, which slows both, does not decide it.
+# `_proof_derive` builds its counter's label with no counter asked for, 0.1 s and more at a real key's length (KC-3).
+# Each time is a ratio of two loops in one shell, so load, which slows both, does not decide it.
 cat > "$SANDBOX/kept.sh" <<'KC'
 . "$1/proof.sh" && _proof_reader_load && proof_hold_begin && _proof_derive_ready "$2" || exit 5
 trap proof_hold_end EXIT
@@ -656,11 +657,19 @@ bytes() { local x; x="$(cat "$a")"; printf '%s' "$x"; }
 six() { { time for i in 1 2 3 4 5 6; do "$1"; done > /dev/null; } 2>&1; }
 kept > /dev/null; big() { return 3; }
 kept | cmp - "$a" && _proof_kept_had "$p" | cmp - "$a" && echo "whole $(six bytes) $(six kept)"
+# A name is no key's whole length, so the plan's own path, over and over, makes one as long as a judge's.
+k="$p"; while [ "${#k}" -lt 1500 ]; do k="$k $p"; done
+_proof_derive_key() { _PROOF_DERIVE_KEY="$1"; }
+worked() { _proof_derive none "$k" false; }
+echo "label $(six worked) $(BIONIC_COUNT="$a.count" six worked)"
 KC
 KC_R="$(cd "$R_TE" && LANG=en_US.UTF-8 LC_ALL= TMPDIR="$SANDBOX" /bin/bash "$SANDBOX/kept.sh" "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$TE_PLAN" "$SANDBOX/ans" 2>&1)"
+KC_L="${KC_R##*$'\n'}"; KC_R="${KC_R%%$'\n'*}"
 expect_match "KC-1 590 KB come back whole to both readers" "whole [0-9]*" "$KC_R"
 expect_true "KC-2 a read costs under three by cat (cat, kept): $KC_R" \
   awk -v r="$KC_R" 'BEGIN { split(r, t, " "); exit !(t[3] > 0 && t[3] < 3 * t[2]) }'
+expect_true "KC-3 an answer worked out uncounted costs under half of one counted: $KC_L" \
+  awk -v r="$KC_L" 'BEGIN { split(r, t, " "); exit !(t[1] == "label" && t[3] > 0 && 2 * t[2] < t[3]) }'
 
 section "LATE — a check out of time refuses only an act that is hard to undo; the rest goes ahead, logged unchecked"
 # fails-when: the command wall reads no words before its clock, so a late commit, push or deletion runs, or a late listing

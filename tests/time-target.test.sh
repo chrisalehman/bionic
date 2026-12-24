@@ -5,7 +5,7 @@
 #             targets' reader, and nothing left beside the log by any key
 #   §TOOL     tools/speed.sh's least=, its stop at a run within, the ready copy's tree
 #   §BUDGET   the turn end folding the log four times is caught on the speed tool's copies
-#   §TURN-END a turn end that reaches its duties pays for no count nobody asked for
+#   §TURN-END a turn end that reaches its duties costs in UTF-8 what it costs in C
 #   §CEILING  each key's program starts at 1,914 lines within its ceiling
 #   §NO-WAIVER a log with no waiver pays nothing for the waiver's rule
 #   §KEPT     a pass over a still run reads no byte of the log
@@ -177,23 +177,25 @@ BT_R="$(tt_kv log_read "$(cat "$SANDBOX/bt-long.line" 2>/dev/null)")"
 expect_true "B0 meta: the planted turn end reads the long log whole, ${BT_R:-none} bytes of $(bt_log "$BT_L")" test "${BT_R:-0}" -ge "$(bt_log "$BT_L")"
 for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/run.sh; done
 
-section "TURN-END — a turn end that reaches its duties pays for no count nobody asked for"
-# fails-when: lib/proof.sh `_proof_derive` builds its counter's label with no counter asked for, 0.1 s and more of bash 3.2
-# at each answer worked out, so the turn end costs the same counted or not (E1). The tool's `stop` payload names no
-# transcript, so that key's turn end leaves before the fill duty; this one names one. A turn end that left early would work
-# out no answer and cost the same both ways, so E1 holds only when the duties ran. It is a ratio of runs taken in turn
-# under the hook's own shell, so load, which slows both, does not decide it.
+section "TURN-END — a turn end that reaches its duties costs in a UTF-8 locale what it costs in the C one"
+# fails-when: lib/stop.sh `stop_fill_ledger` judges in the caller's locale, where bash 3.2 and awk walk the run's facts a
+# character at a time, so a turn end costs a quarter more in UTF-8 than in C, and twice as much where a kept answer or a
+# label is walked too (E1); or it leaves before its duties and costs the same by doing nothing (E0). The tool's `stop`
+# payload names no transcript, so that key's turn end leaves early; this one names one. It is a ratio of runs taken in
+# turn under the hook's own shell, so load, which slows both, does not decide it.
 cat > "$SANDBOX/turn-end.sh" <<'TE'
 . "$1/tools/speed.sh"; d="$2/plain"; t="$d/turn"; sp_shell "$d/proj/hooks/stop.sh"; TIMEFORMAT=%R
 echo '{"type":"user","message":{"content":"go on"},"timestamp":"2026-11-20T00:01:00Z","uuid":"u-turn"}' > "$t"
 SP_IN="{transcript_path:\"$t\", hook_event_name:\"Stop\"}"; in="$(sp_input "$d" turn)"
-turn() { sp_restore "$d"; { time sp_env "$d" env "$2" "$SP_SHELL" hooks/stop.sh < "$in" > /dev/null 2>&1; } 2>&1 | sed "s/^/$1=/"; }
-for i in 1 2 3; do turn off A=; turn on BIONIC_COUNT="$t.count"; done | sort | awk -F= '!s[$1]++' | xargs
+turn() { sp_restore "$d"; { time sp_env "$d" env LANG=en_US.UTF-8 LC_ALL="$2" "$SP_SHELL" hooks/stop.sh < "$in" > /dev/null 2>&1; } 2>&1 | sed "s/^/$1=/"; }
+for i in 1 2 3 4 5; do turn utf ''; turn c C; done | sort -t= -k1,1 -k2,2n | awk -F= '!s[$1]++' | xargs
+echo "said=$(tail -1 "$(sp_log "$d")" | grep -c '|ev=stop|.*|turn=u-turn|')"
 sp_restore "$d"
 TE
-TE_L="$("${NEWEST_BASH:-false}" "$SANDBOX/turn-end.sh" "$BIONIC_SCRIPTS_DIR" "$FS" 2>&1 | tail -1)"
-expect_true "E1 it costs under two thirds of one counted: $TE_L" \
-  awk -v a="$(tt_kv off "$TE_L")" -v b="$(tt_kv on "$TE_L")" 'BEGIN { exit !(a > 0 && a * 3 < b * 2) }'
+TE_L="$("${NEWEST_BASH:-false}" "$SANDBOX/turn-end.sh" "$BIONIC_SCRIPTS_DIR" "$FS" 2>&1 | tail -2 | xargs)"
+expect_eq "E0 the turn end judged its duties: its line is the log's last" 1 "$(tt_kv said "$TE_L")"
+expect_true "E1 UTF-8 costs under an eighth more than C: $TE_L" \
+  awk -v a="$(tt_kv utf "$TE_L")" -v b="$(tt_kv c "$TE_L")" 'BEGIN { exit !(a > 0 && b > 0 && a * 8 < b * 9) }'
 
 section "CEILING — each key's program starts at 1,914 lines within its ceiling"
 # fails-when: a key's starts at 1,914 lines pass its ceiling (C-<key>); a key added to the table goes unmeasured, as when
