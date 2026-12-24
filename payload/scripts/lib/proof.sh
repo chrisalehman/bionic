@@ -1599,7 +1599,7 @@ _proof_kept() {
   _proof_derive "kept-$p" "$1" _proof_kept_made "$1" "$p"
 }
 _proof_kept_made() { _reader_fold_lines "$1" "$2"; }
-# _proof_kept_had <plan> -> 0 and the kept state and lists when this held command has folded them already; 1 when not
+# _proof_kept_had <plan> -> 0 and the kept state and lists once this held command folded them, else 1
 _proof_kept_had() {
   local _PROOF_FACTS_FILE=""
   _proof_held_dir && _proof_facts_hold "$1" && [ -n "$_PROOF_HELD_FOLD" ] || return 1
@@ -1713,7 +1713,7 @@ _proof_derive() {
     key="$name"$'\035'"$_PROOF_DERIVE_KEY"; idx="$_PROOF_HELD_DIR/derive-$name"
     if _proof_derive_got "$idx" "$key"; then printf '%s' "$_PROOF_DERIVE_GOT"; return 0; fi
   fi
-  # Built only when counted: under bash 3.2 a bracket pattern takes 0.1 s and more over a key's length.
+  # The label's pattern is slow in bash 3.2.
   [ -z "${BIONIC_COUNT:-}" ] || _proof_count derive "$name ${idx:+${key//[[:space:]]/_}}${idx:--}"
   [ -n "$idx" ] || { "$fn" "$@"; return; }
   out="$("$fn" "$@"; printf 'x%s' "$?")"; rc="${out##*x}"; out="${out%x*}"
@@ -1723,8 +1723,7 @@ _proof_derive() {
   fi
   printf '%s' "$out"; return "$rc"
 }
-# _proof_derive_got <index> <full key> -> 0 with _PROOF_DERIVE_GOT the kept answer, byte for byte; 1 none kept. Its file ends
-# in an `x`, as `$(<f)` drops a last line break: `read -d ''` keeps it, and bash 3.2 takes ten times as long over a large file.
+# _proof_derive_got <index> <full key> -> 0 with _PROOF_DERIVE_GOT the kept answer; 1 none kept
 _PROOF_DERIVE_GOT=""
 _proof_derive_got() {
   local LC_ALL=C k p f=""
@@ -1733,8 +1732,8 @@ _proof_derive_got() {
   while IFS=$'\t' read -r k p; do [ "$k" != "$2" ] || f="$p"; done < "$1"
   [ -n "$f" ] && [ -f "$f" ] && k="$(<"$f")" && [ "${k%x}" != "$k" ] && _PROOF_DERIVE_GOT="${k%x}"
 }
-# _proof_derive_file <index> <answer> -> 0 with _PROOF_DERIVE_FILE a new file holding <answer> and an `x`, made by lib/root.sh
-# `bionic_new`: sibling subshells share $$ and, under bash 3.2, the same $RANDOM.
+# _proof_derive_file <index> <answer> -> 0 with _PROOF_DERIVE_FILE a new file of <answer> and an `x`, as `$(<f)` drops
+# last line breaks; `bionic_new`, as sibling subshells share $$ and, under bash 3.2, $RANDOM.
 _PROOF_DERIVE_FILE=""
 _proof_derive_file() {
   _PROOF_DERIVE_FILE=""
