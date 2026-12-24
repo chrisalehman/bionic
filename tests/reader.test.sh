@@ -546,7 +546,7 @@ expect_eq "TC-10 …its row answers under that whole text, and the stale check's
 
 section "CELL"
 # This section's docs stand in a repository of their own: CH a commit, CG an empty one past it, which any review of CH covers.
-CR="$(cd "$(mktemp -d)" && pwd -P)"; cr_git() { git -C "$CR" -c user.name=t -c user.email=t@t "$@"; }
+CR="$(cd "$(mktemp -d)" && pwd -P)"; cr_git() { git -C "$CR" "$@"; }
 cr_git init -q; cr_git commit -q --allow-empty -m H; CH="$(cr_git rev-parse HEAD)"; cr_git commit -q --allow-empty -m G; CG="$(cr_git rev-parse HEAD)"
 W=new; cat > "$(rl new)" <<EOF
 run/v1|ev=proof|kind=eval|head=$H|ac=AC-7.1|rc=0|at=2026-11-01T00:00:01Z
@@ -1224,7 +1224,7 @@ section "REFUTED"
 # criterion as met; a proof given again, or a section read green, takes no place in the order; or a newer failed proof changes nothing.
 RU="$(cd "$(mktemp -d)" && pwd -P)"; RUD="$RU/.bionic/docs"; RUP="$RUD/plans/epic-x/ref.plan.md"; RUL="$RUD/record/ref/run.log"
 mkdir -p "$RUD/plans/epic-x" "$RUD/record/ref" "$RU/tests"; printf 'section "§MET: the reader holds"\n' > "$RU/tests/x.test.sh"
-ru_git() { git -C "$RU" -c user.name=t -c user.email=t@t "$@"; }
+ru_git() { git -C "$RU" "$@"; }
 ru_git init -q -b wave/ref; ru_git add tests; ru_git commit -qm base; RU_H="$(ru_git rev-parse HEAD)"
 { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/ref\n---\n\n'
   plan_fixture_head; printf '| T1 | 4 | build | one | — | 30 | REQ-1 | a.sh | — |\n'; plan_fixture_criteria

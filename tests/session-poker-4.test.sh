@@ -588,7 +588,7 @@ expect_eq "WS-6b a standing proof naming card, which the plan names no criterion
 section "§WALK-REFUTED: a walk registered again with a criterion marked REFUTED takes that criterion's discharge back"
 # fails-when: a refuted row stays among those left as they stood, so its criterion stays discharged by the walk's first proof
 # (WR-1, WR-2); an UNVERIFIABLE row takes a discharge back too; or a row the record confirms again stays refuted (WR-3).
-wr_walk() {  # <AC-1.2's verdict> <AC-1.3's> -> walk-turn.md registered with them, its exit and the three cells
+wr_walk() {  # <second row's verdict> <third's> -> walk-turn.md registered with them, its exit and the three cells
   wk_rec walk-turn 'verdict: CONFIRMED — read again' "head: $WK_A" '| AC-1.1 | CONFIRMED | whole |' "| AC-1.2 | $1 | read |" \
     "| AC-1.3 | $2 | read |" '| card prints whole | CONFIRMED | whole |' '| scorecard reads judge | CONFIRMED | whole |'
   wk_add walk-turn; WR_GOT="$RC|$(wk_cell AC-1.1 AC-1.2 AC-1.3)"
