@@ -1413,6 +1413,7 @@ expect_contains "FA-1d …it names the deferred finding it left and why" "$FA_RE
 expect_contains "FA-1e …and the finding outside the policy" "$FA_REC#3: S3 on is outside fix-policy" "$OUT"
 ta_put "$PFA" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"
 printf '\n%s\n' "$(printf '%s\n' "$OUT" | awk '/^poker:/ { if (f) exit; next } /^## T/ { f = 1 } f')" >> "$PFA"
+plan_fixture_reuse "$PFA" T8 T9 T10
 poke "$RFA" task-add --findings "$FA_REC"
 [ "$RC" = 0 ] || show_out 8
 expect_eq "FA-2 the rows pasted, the same command births each of its finding alone (exit 0)" \
