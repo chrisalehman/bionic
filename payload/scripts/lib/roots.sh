@@ -46,6 +46,7 @@ config_value() {
 
 landing_command() { config_value "$1" landing-command ""; }   # <root> -> what a landing runs, or empty
 landing_fail() { config_value "$1" landing-fail ""; }
+landing_generated() { config_value "$1" "generated $2" ""; }
 test_command() { config_value "$1" test-command ""; }   # <root> -> words running one file, named last
 test_files() { config_value "$1" test-files ""; }
 
