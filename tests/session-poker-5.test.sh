@@ -345,9 +345,9 @@ while IFS='	' read -r na_cmd na_ev; do
     "$RC|$(outg -c 'Ask them')|$(/usr/bin/grep -cF "|by=$GIT_AUTHOR_NAME|undo=" <<< "$(/usr/bin/grep -F "$na_ev" "$NAL")")"
 done <<'NA'
 task-add T5 --drop --why not-owed	|ev=drop|row=T5|why=not-owed|
-instruct keep replies short	|ev=instruct|act=given|id=I1|said=keep replies short|
-instruct dispose I1 file	|ev=instruct|act=disposed|id=I1|to=file|
-instruct lift I1	|ev=instruct|act=lifted|id=I1|
+instruct keep replies short --starter person	|ev=instruct|act=given|id=I1|said=keep replies short|
+instruct dispose I1 file --starter person	|ev=instruct|act=disposed|id=I1|to=file|
+instruct lift I1 --starter person	|ev=instruct|act=lifted|id=I1|
 NA
 expect_eq "NA-2 …and no act opened an ask, while each printed its way back" "$NA_A|yes" "$(na_asks)|$(outg -q 'instruct — undo: instruct <words>' && echo yes)"
 RNU="$(made_repo no-ask-unread)"; NUP="$(s34_plan "$RNU" 4)"; poke "$RNU" task-add T5 --drop

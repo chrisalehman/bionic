@@ -389,7 +389,7 @@ _READER_STATE_AWK='
     if (sU >= 0 && (sE == "verdict" && vf("kind") != "regression" || sE == "ready" && sZ == "") && (sg("run", "t0") == "" || sU < sg("run", "t0") + 0)) ss("run", "t0", sU)
     if (sE == "step") ss("run", "step", vf("n"))
     else if (sE == "abandon") ss("run", "gone", 1)
-    else if (sE == "approval" && (V = vf("key")) ~ /^standing[.]/) { X = "rule|key=" V; if (vf("lifted") != "") delete SA[X]; else { sn(X); sc(X, "scope covers at said"); if (sg(X, "uses") == "") ss(X, "uses", 0) } }
+    else if (sE == "approval" && (V = vf("key")) ~ /^standing[.]/) { X = "rule|key=" V; if (vf("lifted") != "") delete SA[X]; else { sn(X); sc(X, "scope covers at said by"); if (sg(X, "uses") == "") ss(X, "uses", 0) } }
     else if (sE == "approval" && V != "") { sd("run", "approved", V); if (V == "step3") ss("run", "step3", (W = vf("first")) != "" ? iso2epoch(W) : sU); sn(X = "approval|key=" V); sw(X, "^key=") }
     else if (sE == "cancel" && vf("of") == "approval") { V = vf("key"); delete SA["rule|key=" V]; delete SA["approval|key=" V]; ss("run", "approved", sdr(sg("run", "approved"), V)) }
     else if (sE == "cancel" && vf("of") == "dispatch" && (X = "one|of=dispatch|row=" sR) in SA && sg(X, "name") == vf("name")) ss(X, "cancelled", 1)
@@ -912,14 +912,14 @@ reader_instruct_lines() {  # <plan> -> `instruction: I<n> — <words>` each, as 
 
 # A row is ordered when words of the person's that the log holds name it: a standing instruction given it as its home
 # (`instruct dispose I<n> mechanism <row>`), or a decision they ruled that it waits on, by the plan's `approval:D<n>` or
-# by the put that holds it. The orchestrator's own ruling is no word of theirs, and a later put of the decision reopens it.
+# by the put that holds it. The orchestrator's own ruling or instruction is no word of theirs, and a later put of the decision reopens it.
 reader_question ordered list reader_q_ordered
 reader_q_ordered() {  # <plan> -> `<commit><TAB><row>` per landing of a row the person ordered
   { plan_read_waits "$1" 2>/dev/null; printf '\034\n'; reader_facts "$1"; } | awk -F'|' "$_READER_AWK"'
     $0 == "\034" { facts = 1; next }
     !facts { split($0, w, "\t"); if (w[2] == "wait" && w[3] ~ /^approval:D[0-9]+$/) waits[w[1], substr(w[3], 10)] = 1; next }
     ev() == "instruct" { i = line_kv("id"); a = line_kv("act")
-      if (a == "given") given[i] = 1
+      if (a == "given") { if (line_kv("by") != "orchestrator") given[i] = 1 }
       else if (a == "lifted") delete given[i]
       else if (a == "disposed" && line_kv("to") == "mechanism") home[i] = line_kv("ref") }
     ev() == "decision" { d = line_kv("d"); v = line_kv("verb")
