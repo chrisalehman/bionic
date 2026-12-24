@@ -24,7 +24,7 @@
 #       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
-#   gate_room [--plan <plan>] [--owed <n>]...   may one more writer start beside <n> writers' promises? THE WRITER'S PROMISE
+#   gate_room [--plan <plan>] [--owed <n>]...   THE WRITER'S PROMISE
 #   gate_idle    rc 0: what runs fits the cores the share leaves other programs, never under one, as no reading fits
 #       none; rc 1: not, or unread, GATE_BUSY saying what runs. Asked with no agent open: the queue's own work counts
 #   gate_share   the machine's share, 1 to 100 (else 92)
@@ -1194,10 +1194,9 @@ gate_idle() {
   [ -z "$GATE_BUSY" ]
 }
 
-# THE WRITER'S PROMISE: the cores an open writer is held, from its start to its landing or its stop, since its tests
-# come long after its start. It is what the test runs of a landed task held while they ran: the middle of this run's
-# landed tasks, else of the tasks earlier runs under the same docs root landed, else unknown and the whole room, so one
-# writer works until the first lands. Only a landing writes cost/landed: a stopped agent's runs measure no task.
+# THE WRITER'S PROMISE: the cores a writer is held from its start to its landing or stop, since its tests come late: the
+# middle of what this run's landed tasks held, else earlier runs' under the same docs root, else the whole room. Only a
+# landing writes cost/landed: a stopped agent's runs measure no task.
 _GATE_WRITER_AWK="$_GATE_PICK_AWK"'
   function docs(p) { return match(p, /.*\/plans\//) ? substr(p, 1, RLENGTH) : p }
   function middle(a, n) { sortv(a, n); return median(a, n) }
@@ -1216,8 +1215,8 @@ _gate_plan_key() {  # <plan> -> its path, the folder resolved
   case "${1:-}" in */*) printf '%s/%s' "$(cd "${1%/*}" 2>/dev/null && pwd -P)" "${1##*/}" ;; esac
 }
 
-# gate_landed <plan> <sid>:<agent> — keeps the landed task's cost: its test runs' promised core-seconds over the seconds
-# at least one of them ran. rc 0 kept, or no run to measure; rc 1 not kept. No lock: a landing never waits on the gate.
+# gate_landed <plan> <sid>:<agent> — keeps its test runs' promised core-seconds over the seconds one or more ran; rc 1 not
+# kept. No lock: a landing never waits on the gate.
 gate_landed() {
   local f got
   _GD="$(gate_dir)"; f="$_GD/cost/landed"
@@ -1230,8 +1229,7 @@ gate_landed() {
     && mv "$f.new" "$f"
 } 2>/dev/null
 
-# gate_owed <plan> [<sid>:<agent>]... -> what those open writers are still promised, counted in writers' promises: each is
-# held the larger of its promise and what its admitted runs are promised, which the gate counts for itself.
+# gate_owed <plan> [<sid>:<agent>]... -> the writers' promises not yet in their admitted runs, which the gate counts itself
 gate_owed() {
   local plan="$1" row runs='' w=" ${*:2} "
   shift
@@ -1248,8 +1246,7 @@ gate_owed() {
     END { if ((m = writer()) > 0) for (k in r) n -= (r[k] < m ? r[k] / m : 1); printf "%.10g", n }'
 }
 
-# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 when one more writer has room; promised:
-# the faded promises and <owed> writers' promises.
+# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room; promised: the faded and <owed>
 _gate_room_line() {
   local b1 b5
   b1="$(_res_busy_cores 2>/dev/null)"; b5="$(_res_busy_cores_5m 2>/dev/null)"
@@ -1274,8 +1271,8 @@ _gate_room_line() {
     }'
 }
 
-# gate_room [--plan <plan>] [--owed <n>]... — may another writer start now, beside so many writers' promises in all? One
-# line, rc 0 for yes; the newcomer's own promise is in the answer and not in `promised=`.
+# gate_room [--plan <plan>] [--owed <n>]... — may another writer start beside <n> writers' promises? One line, rc 0 for
+# yes; the newcomer's own promise is in the answer, not in `promised=`.
 gate_room() {
   local owed='' reading plan=''
   while [ "$#" -gt 0 ]; do

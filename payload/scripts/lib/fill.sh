@@ -73,8 +73,7 @@ fill_build() {
 # _fill_held <plan> -> 0 while a whole run holds every start but the orchestrator's own.
 _fill_held() { bionic_need follow.sh follow_hold && follow_hold "$1"; }
 
-# fill_places <plan> -> follow_places's answer over the run's open rows, kept for this process: no caller moves a roster
-# between two askings.
+# fill_places <plan> -> follow_places over the run's open rows, kept for this process
 fill_places() {
   [ -n "$1" ] && [ "$1" = "$_FILL_PLACES_PLAN" ] || { bionic_need follow.sh follow_places && follow_rows "$1" && { follow_places "$1" || :; } && _FILL_PLACES_PLAN="$1"; }
   [ -n "${FOLLOW_FREE:-}" ]
@@ -230,8 +229,7 @@ fill_chain_order() {
 }
 
 # fill_start_free <plan> <task> <roster> <sid> <transcript> -> 0 when <task>'s writer may start; else 1, with FILL_WHY
-# `batch` or `room` and FILL_SAID in words. With no other agent of the run at work there is always room, so a machine busy
-# for its own reasons never stops the run. The one answer of the start and the dispatch wall; `fill_gate_width` offers by it.
+# `batch` or `room`, FILL_SAID in words. With no other agent at work there is room, or a busy machine would stop the run.
 fill_start_free() {
   local owed n d="${3%/*}"
   fill_ledger_live "$1" && bionic_need follow.sh follow_places || return 0
@@ -258,9 +256,8 @@ fill_writers_open() {
   done
 }
 
-# fill_gate_width <open> <owed> <ready writers> [<cap>] -> <open> plus one row per yes of `gate_room`, the rows already
-# offered counted, stopping at the first no, at <cap> or at the batch's last place; the first ready one is a yes with no
-# agent at work. The run is the one whose facts the caller loaded.
+# fill_gate_width <open> <owed> <ready writers> [<cap>] -> <open> plus one row per yes of `gate_room`, stopping at the
+# first no, at <cap> or at the batch's last place; with no agent at work the first ready row is a yes.
 fill_gate_width() {
   local open="${1:-0}" owed="${2:-0}" want="${3:-0}" cap="${4:-}" k=0
   case "$open" in ''|*[!0-9]*) open=0 ;; esac
@@ -299,9 +296,8 @@ fill_cap() {
   printf '%s' "$c"
 }
 
-# fill_gate_owed <roster> <sid> -> what the open writers on stdin are still promised (`gate_owed`), a number of writers'
-# promises; a read-only role is no writer, and a landed one is promised nothing.
-fill_gate_owed() {  # <roster> <session id>; stdin: the open names, one per line
+# fill_gate_owed <roster> <sid>; stdin: the open names -> `gate_owed` of the writers among them that have not landed
+fill_gate_owed() {
   local nm who=()
   while IFS= read -r nm; do who+=("$2:$nm"); done < <(fill_writers_open "$1")
   gate_owed "$_FILL_ORDER_PLAN" ${who[@]+"${who[@]}"}
@@ -626,7 +622,7 @@ FILL_HOLD_WALK
   return 0
 }
 
-# fill_plan_holds <plan> [keep] -> fill_roster_holds of the plan's own rosters; `keep` reads them once for this process.
+# fill_plan_holds <plan> [keep] -> fill_roster_holds of its rosters; `keep` reads them once for this process
 fill_plan_holds() {
   local d
   if [ "${1:-}" != "$_FILL_HOLDS_PLAN" ] || [ -z "$1" ]; then

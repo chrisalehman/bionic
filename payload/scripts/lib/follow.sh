@@ -225,8 +225,7 @@ follow_rows() {
 }
 # follow_places <plan> -> 0 with FOLLOW_FREE, the places left in the batch, and FOLLOW_TAKEN, the open tasks that hold
 # one, of FOLLOW_ROWS; 1 where nothing counts them: `regression: end` or `no`, no build yet, or a run that holds every
-# start. A version that stands unproven holds a place until a whole run's result, and so does a task whose writer is open
-# until its landing is on the roster, ended or not, since its version is still to come.
+# start. An open writer's task holds one until its landing is on the roster, ended or not: its version is still to come.
 follow_places() {
   local s n r e done="" w t=0
   FOLLOW_FREE="" FOLLOW_TAKEN=""
