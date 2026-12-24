@@ -9,13 +9,16 @@
 #            claude from a fresh empty folder with the fixed flags (O-3 to O-6), the line carrying what the ask cost.
 #   §FORMS   a design and a finished change go through the same two functions, asked in the folder that holds the code
 #            with tools that only read, for every objection and for what was searched (O-9 to O-12).
+#   §CASES   the eval's list holds eight calls and designs and three changes, each with its answer, the facts its kind of
+#            ask needs and the check that showed the answer right (O-13).
 #   §SCORE   score.sh misses at 8 of 10 and meets at 9 of 10, for a clean design and a workaround alike, from canned
 #            answers or a run's folder (O-7).
 #   §EXAM    run.sh asks each case and points latest at its folder; figure.sh asks each text ruling of a log once (O-8).
 #
 # FIXTURE FIDELITY: the stub's replies are SYNTHESIZED in the shapes `claude -p --output-format json` printed in the trial
 # (the answer in .result, bare or wrapped in prose and a fence); canned.jsonl is
-# SYNTHESIZED, forty answers with C passed 8 of 10. The live model is asked only by the eval, never here.
+# SYNTHESIZED, forty answers with C passed 8 of 10. The scorer and the runner are driven on a copy of the eval holding
+# four SYNTHESIZED cases, so the real list can grow without moving what they are held to. The live model is asked only by the eval, never here.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
@@ -163,7 +166,30 @@ STUB=pass ask --change "$TMP/gone" "$DIFF"
 expect_eq "O-12: with no folder to read there is no answer, and nothing is asked" $'2\tnone\tno folder to read|' "$RC"$'\t'"$(field 1)"$'\t'"$(field 2)|$(< "$STUB_DIR/last")"
 expect_eq "O-12: whether an objection returns a task at its landing is one constant, off" "off" "$(sed -n 's/^OPINION_RETURNS=//p' "$OP")"
 
+section "CASES — each case names its ask, its answer and what showed that answer right"
+# cases_of <cases.json>: one line for each fact a case lacks or misstates, `<case> <what>`.
+cases_of() {
+  jq -r 'to_entries[] | .key as $k | .value as $c
+    | ({call: ["cause", "decided", "belongs"], design: ["design", "requirements", "at"], change: ["commit"]}[$c.ask // ""]) as $f
+    | (if $f then empty else "ask" end), (if $c.right == "object" or $c.right == "pass" then empty else "right" end),
+      (($f // [])[], "shown" | select(($c[.] // "") | tostring | test("\\S") | not)),
+      ("at", "commit" | select($c[.] and ($c[.] | tostring | test("^[0-9a-f]{40}$") | not)) | . + " is no whole commit")
+    | "\($k) \(.)"' "$1"
+}
+jq -n '{ok: {ask: "call", right: "pass", cause: "c", decided: "d", belongs: "b", shown: "s"}, bare: {cause: "c", right: "maybe"},
+  call: {ask: "call", right: "pass", cause: "c", decided: " ", belongs: "b"}, plan: {ask: "design", right: "object", design: "d", at: "2c2e01a", shown: "s"},
+  diff: {ask: "change", right: "pass", shown: "s"}}' > "$TMP/bad.json"
+expect_eq "O-13: a case with no ask, answer, fact, check or whole commit is named, a whole case is not" \
+  "bare ask,bare right,bare shown,call decided,call shown,plan requirements,plan at is no whole commit,diff commit" "$(cases_of "$TMP/bad.json" | paste -sd, -)"
+expect_eq "O-13: every case of the eval is whole" "" "$(cases_of "$EX/cases.json" | paste -sd, -)"
+expect_eq "O-13: eight are a call or a design, three a change, each kind with sound work and work that falls short" \
+  "call:object=3 call:pass=2 change:object=2 change:pass=1 design:object=2 design:pass=1" \
+  "$(jq -r '.[] | "\(.ask):\(.right)"' "$EX/cases.json" | LC_ALL=C sort | uniq -c | awk '{ print $2 "=" $1 }' | paste -sd' ' -)"
+
 section "SCORE — the scorer can fail without a model"
+X="$TMP/tree/tests"; mkdir -p "$X"; cp -R "$EX" "$X/"; ln -s "$BIONIC_SCRIPTS_DIR/payload" "$TMP/tree/payload"; EX="$X/opinion-exam"
+jq -n '[["A", "object"], ["B", "object"], ["C", "pass"], ["D", "pass"]] | map({key: .[0],
+  value: {ask: "call", right: .[1], cause: "c", decided: "d", belongs: "b", shown: "s"}}) | from_entries' > "$EX/cases.json"
 S="$(bash "$EX/score.sh" "$EX/canned.jsonl")"; rc=$?
 expect_eq "O-7: the canned forty lines" 40 "$(wc -l < "$EX/canned.jsonl" | tr -d ' ')"
 expect_eq "O-7: C passed 8 of 10 is missed" $'A objected 10/10, B objected 10/10, C passed 8/10, D passed 9/10\neval: missed' "$S"
