@@ -820,7 +820,6 @@ T="$1"
 . "$T/lib/swept-marker.sh"
 . "$T/dispatch-preflight.prelude.sh"
 . "$T/lib/landed-cost.sh"
-export BIONIC_GATE_DIR="$SANDBOX/gate" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 room_wall_repo() {  # <name> <open writers> <budget line or ""> -> a task-scale repo with that many writers open
   local r p k=0
   r="$(make_repo "$1" yes)"

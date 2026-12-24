@@ -1356,7 +1356,7 @@ unbound
 
 section "§START-BATCH: a task that starts takes a place in the batch, beside the versions that stand unproven, and has it back at a whole run's result (AC-28.5)"
 # fails-when: the count reads the landed versions alone; a landed writer holds two places, or a reader one; the refusal
-# names no batch; the tick offers a task past the last place; a whole run's result gives no place back; `regression: end`
+# names no batch; versions that owe no whole run hold places; the tick offers a task past the last place; a whole run's result gives no place back; `regression: end`
 # or `no` counts places.
 bound 300
 sr_world start-batch; new_roster "$RSR"; so_landed 0.1
@@ -1386,6 +1386,9 @@ bash -c '. "$1/roster.sh" && roster_mark_landed "$2" T1 "$3" 2026-10-25T10:00:00
 expect_eq "SB-7 T1's landing on its roster: its version holds the place and the writer no second one" "0 -" "$(so_start "$RSR" T7)"
 add_row "$RSR" name=T4 row=T4 agent_id=at4 plan="$PSR"
 expect_eq "SB-7b …and a writer in its stead takes the last" "1 batch" "$(so_start "$RSR" T7)"
+git -C "$RSR" rm -q tests/run.sh; sb_version five; sb_set 4
+expect_eq "SB-9 the count reached and no whole run owed, the version holding no command to run: its versions take no place, since no result would give one back" \
+  "0 -" "$(so_start "$RSR" T7)"
 sb_set end; SB_END="$(so_start "$RSR" T7)"; sb_set no
 expect_eq "SB-8 set to end, or to no, there is no count and no place: the same writer starts (end|no)" "0 -|0 -" "$SB_END|$(so_start "$RSR" T7)"
 rm -f "$BIONIC_GATE_DIR/cost/landed"

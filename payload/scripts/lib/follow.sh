@@ -244,6 +244,11 @@ follow_places() {
       FOLLOW_TAKEN="$FOLLOW_TAKEN${FOLLOW_TAKEN:+, }$r"; t=$((t + 1))
     done <<< "$FOLLOW_ROWS"
   done <<< "$FOLLOW_ROWS"
+  # Versions that owe no whole run (prose alone, no command to run) hold no place: no result would give one back.
+  if [ $((FOLLOW_STOOD + t)) -ge "$FOLLOW_BATCH" ]; then
+    [ -n "$FOLLOW_DUE" ] || { s="$(fill_state_dir "$1")"; bionic_need detach.sh detach_able && detach_able && FOLLOW_DUE="$(_follow_due "$1" "${s%/.bionic/tmp}")"; } || FOLLOW_DUE=-
+    case "$FOLLOW_DUE" in whole\ *) ;; *) FOLLOW_STOOD=0 ;; esac
+  fi
   FOLLOW_FREE=$((FOLLOW_BATCH - FOLLOW_STOOD - t)); [ "$FOLLOW_FREE" -ge 0 ] || FOLLOW_FREE=0
 }
 # follow_places_said -> why follow_places left none, in words.
