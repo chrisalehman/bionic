@@ -463,63 +463,6 @@ printf '1.0\n' > "$D/ub"; expect_true "RM.4 control: three admitted 30 s ago at 
   awk -v l="$(BUSY_FILE="$D/ub" room)" 'BEGIN { split(l, a, /[= ]/); exit !(a[2] >= 2.3 && a[2] <= 2.5) }'
 printf -- '-\n' > "$D/ub"; expect_eq "RM.5 the same three, the busy reading unreadable: every promise counts whole, $(pr 3)" "promised=$(pr 3) room=no" "$(BUSY_FILE="$D/ub" room)"
 
-section "§HELD — an open writer's promise stays whole until its landing or its stop, sized by what landed tasks' test runs cost here (AC-28.4)"
-# fails-when: a writer's promise fades with the clock, or outlives its landing or its stop; a test command's no longer
-# fades; a promise is sized by one key's cost, by a stopped agent's runs or by the machine where an earlier run at this
-# root landed a task; with nothing landed a second writer finds room; a cost that cannot be kept stops a landing.
-hd_plan() { mkdir -p "$D/repo/.bionic/docs/plans/epic-x"; : > "$D/repo/.bionic/docs/plans/epic-x/$1.plan.md"; printf '%s' "$D/repo/.bionic/docs/plans/epic-x/$1.plan.md"; }
-hd_run() {  # <id> <agent> <admitted> <ended or -> <cores> — a test run of the agent's, this shell its holder
-  plant "$1" work k "$$"
-  sed "s/^who=.*/who=$WORLD_SID:$2/" "$BIONIC_GATE_DIR/requests/$1" > "$D/r" && mv "$D/r" "$BIONIC_GATE_DIR/requests/$1"
-  printf 'admitted=%s\npromise=0:%s:60\n' "$3" "$5" >> "$BIONIC_GATE_DIR/requests/$1"
-  [ "$4" = - ] || printf 'ended=%s\nrc=0\n' "$4" >> "$BIONIC_GATE_DIR/requests/$1"
-}
-hd_lib() { ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; "$@" 2>&1 ); }
-hd_landed() { hd_lib gate_landed "$1" "$WORLD_SID:$2"; }
-hd_owed() {  # <plan> <name>... -> the promises those open writers still hold, by their roster
-  local p="$1"; shift
-  ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; _FILL_ORDER_PLAN="$p"; printf '%s\n' "$@" | fill_gate_owed "$D/roster" "$WORLD_SID" 2>&1 )
-}
-hd_room() { room --plan "$1" --owed "$(hd_owed "$@")"; }   # <plan> <name>...
-hd_roster() { local n; for n in "$@"; do ( . "$REPO_ROOT/payload/scripts/lib/roster.sh"; roster_row_fixture session="$WORLD_SID" name="$n" launched_at=2026-09-02T00:00:00Z status=intended ); done > "$D/roster"; }
-fresh held; world_machine 8 8192 30 0; HP="$(hd_plan wave-1)"; HP2="$(hd_plan wave-2)"; hd_roster w1 w2 w3
-expect_eq "HE.1 nothing landed at this root: with no writer open one has room, and one open writer is owed the whole machine" \
-  "promised=0 room=yes|promised=6 room=no" "$(room --plan "$HP" --owed 0)|$(hd_room "$HP" w1)"
-hd_run 1 T9 1000 1060 6
-expect_eq "HE.1b …a stopped agent's runs are no measure of a task: still the whole machine" "promised=6 room=no" "$(hd_room "$HP" w1)"
-hd_run 2 T1 1000 1060 1; hd_run 3 T1 1030 1060 2; hd_run 4 T1 1200 1260 1.5; hd_landed "$HP" T1
-expect_eq "HE.2 a task landed whose runs held 1 and 2 cores together, then 1.5: 210 core-seconds over 120 s, so each open writer is owed 1.75" \
-  "promised=1.75 room=yes|promised=3.5 room=yes|promised=5.25 room=no" "$(hd_room "$HP" w1)|$(hd_room "$HP" w1 w2)|$(hd_room "$HP" w1 w2 w3)"
-expect_eq "HE.3 a later run at this root with nothing landed takes the earlier run's figure, and not the whole machine" \
-  "promised=1.75 room=yes" "$(hd_room "$HP2" w1)"
-hd_run 5 T2 1000 1060 3; hd_landed "$HP2" T2
-expect_eq "HE.3b …and its own landed task's once one has landed; the earlier run keeps its own" "promised=3 room=yes|promised=1.75 room=yes" \
-  "$(hd_room "$HP2" w1)|$(hd_room "$HP" w1)"
-mkdir -p "$D/other/plans"; : > "$D/other/plans/wave-1.plan.md"
-expect_eq "HE.3c …and another root takes neither" "promised=6 room=no" "$(hd_room "$D/other/plans/wave-1.plan.md" w1)"
-hd_run 6 w1 1300 - 1; world_clock 1300
-expect_eq "HE.4 w1 runs a test at 1 core, its promise not yet in the load: 1 for the run and 2 more for the writer, 3 in all" "promised=3 room=yes" "$(hd_room "$HP2" w1)"
-world_clock 4900
-expect_eq "HE.4b an hour on the run's 1 has faded into the load, and the writer still holds the other 2" "promised=2 room=yes" "$(hd_room "$HP2" w1)"
-hd_run 6 w1 1300 1360 1
-expect_eq "HE.4c …and all 3 once that run has ended, an hour after the writer began" "promised=3 room=yes" "$(hd_room "$HP2" w1)"
-( . "$REPO_ROOT/payload/scripts/lib/roster.sh"; roster_mark_landed "$D/roster" w1 "$(printf '%040d' 1)" 2026-09-02T01:00:00Z )
-expect_eq "HE.5 landed: w1 is owed nothing, and w2 beside it is owed its 3" "promised=0 room=yes|promised=3 room=yes" "$(hd_room "$HP2" w1)|$(hd_room "$HP2" w1 w2)"
-hd_slots() { hd_lib roster_slot_writers "$D/roster" "$D/none" "$WORLD_SID" "$D/none" "${1:-}" | paste -sd' ' -; }
-expect_eq "HE.5b stopped: w2 is no writer at work, so it is owed nothing" "w1 w2 w3|w1 w3" "$(hd_slots)|$(hd_slots "w2 2026-09-02T02:00:00Z")"
-chmod 555 "$BIONIC_GATE_DIR/cost"; hd_run 7 T3 1000 1060 5
-expect_eq "HE.6 a cost that cannot be kept is said (rc 1), and the figures kept stand" "1|promised=3 room=yes" \
-  "$(hd_landed "$HP2" T3 >/dev/null; echo $?)|$(hd_room "$HP2" w2)"
-hd_mark() {  # -> the landing's roster mark with T3's cost unkept: rc, the name marked, what it says
-  ( . "$REPO_ROOT/payload/scripts/lib/line.sh" 2>/dev/null; bionic_need roster.sh roster_path; LINE_SID="$WORLD_SID"
-    mkdir -p "$D/repo/.bionic/tmp"; roster_row_fixture session="$WORLD_SID" name=T3 row=T3 status=intended > "$(roster_path "$D/repo" "$WORLD_SID")"
-    _line_roster_mark "$HP2" "$D/repo" T3 "$(printf '%040d' 2)" 2026-09-02T01:00:00Z > "$D/said" 2>&1; echo "$?|$LINE_MARKED|$(cat "$D/said")" )
-}
-expect_regex "HE.6b …the landing goes on: the roster is marked, and it says the cost was not kept" '^0\|T3\|.*T3.*not kept' "$(hd_mark)"
-chmod 755 "$BIONIC_GATE_DIR/cost"
-expect_eq "HE.6c …and the same landing with the folder writable says nothing and keeps it: 3 and 5, so 4" "0|T3||promised=4 room=no" \
-  "$(hd_mark)|$(hd_room "$HP2" w2)"
-
 section "§LONE — the limit holds with nothing admitted, and the order goes first when the load falls (AC-5.2, AC-5.4)"
 fresh lone; world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
 for a in w1:work w2:work l1:landing; do BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LL HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600; wait_for 20 asked_by "${a%:*}"; world_tick 5; done; wait_for 20 looked w1 w2 l1
@@ -1698,6 +1641,64 @@ sed -i.bak 's/if \[ -n "\${_G_SEEN:-}" \]; then/if false; then/' "$MSA"
 SA_MUT="$(sa_scan "$MSA")"
 expect_eq "SA.M the mutant asking each holder alone still scans alike, and starts more than two ps (more|waiting|ids)" \
   "yes|20|$SA_IDS" "$(awk -v n="${SA_MUT%%|*}" 'BEGIN { if (n > 2) print "yes" }')|${SA_MUT#*|}"
+reap
+
+section "§HELD — an open writer's promise stays whole until its landing or its stop, sized by what landed tasks' test runs cost here (AC-28.4)"
+# fails-when: a writer's promise fades with the clock, or outlives its landing or its stop; a test command's no longer
+# fades; a promise is sized by one key's cost, by a stopped agent's runs or by the machine where an earlier run at this
+# root landed a task; with nothing landed a second writer finds room; a cost that cannot be kept stops a landing.
+hd_plan() { mkdir -p "$D/repo/.bionic/docs/plans/epic-x"; : > "$D/repo/.bionic/docs/plans/epic-x/$1.plan.md"; printf '%s' "$D/repo/.bionic/docs/plans/epic-x/$1.plan.md"; }
+hd_run() {  # <id> <agent> <admitted> <ended or -> <cores> — a test run of the agent's, this shell its holder
+  plant "$1" work k "$$"
+  sed "s/^who=.*/who=$WORLD_SID:$2/" "$BIONIC_GATE_DIR/requests/$1" > "$D/r" && mv "$D/r" "$BIONIC_GATE_DIR/requests/$1"
+  printf 'admitted=%s\npromise=0:%s:60\n' "$3" "$5" >> "$BIONIC_GATE_DIR/requests/$1"
+  [ "$4" = - ] || printf 'ended=%s\nrc=0\n' "$4" >> "$BIONIC_GATE_DIR/requests/$1"
+}
+hd_lib() { ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; "$@" 2>&1 ); }
+hd_landed() { hd_lib gate_landed "$1" "$WORLD_SID:$2"; }
+hd_owed() {  # <plan> <name>... -> the promises those open writers still hold, by their roster
+  local p="$1"; shift
+  ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; _FILL_ORDER_PLAN="$p"; printf '%s\n' "$@" | fill_gate_owed "$D/roster" "$WORLD_SID" 2>&1 )
+}
+hd_room() { room --plan "$1" --owed "$(hd_owed "$@")"; }   # <plan> <name>...
+hd_roster() { local n; for n in "$@"; do ( . "$REPO_ROOT/payload/scripts/lib/roster.sh"; roster_row_fixture session="$WORLD_SID" name="$n" launched_at=2026-09-02T00:00:00Z status=intended ); done > "$D/roster"; }
+fresh held; world_machine 8 8192 30 0; HP="$(hd_plan wave-1)"; HP2="$(hd_plan wave-2)"; hd_roster w1 w2 w3
+expect_eq "HE.1 nothing landed at this root: with no writer open one has room, and one open writer is owed the whole machine" \
+  "promised=0 room=yes|promised=6 room=no" "$(room --plan "$HP" --owed 0)|$(hd_room "$HP" w1)"
+hd_run 1 T9 1000 1060 6
+expect_eq "HE.1b …a stopped agent's runs are no measure of a task: still the whole machine" "promised=6 room=no" "$(hd_room "$HP" w1)"
+hd_run 2 T1 1000 1060 1; hd_run 3 T1 1030 1060 2; hd_run 4 T1 1200 1260 1.5; hd_landed "$HP" T1
+expect_eq "HE.2 a task landed whose runs held 1 and 2 cores together, then 1.5: 210 core-seconds over 120 s, so each open writer is owed 1.75" \
+  "promised=1.75 room=yes|promised=3.5 room=yes|promised=5.25 room=no" "$(hd_room "$HP" w1)|$(hd_room "$HP" w1 w2)|$(hd_room "$HP" w1 w2 w3)"
+expect_eq "HE.3 a later run at this root with nothing landed takes the earlier run's figure, and not the whole machine" \
+  "promised=1.75 room=yes" "$(hd_room "$HP2" w1)"
+hd_run 5 T2 1000 1060 3; hd_landed "$HP2" T2
+expect_eq "HE.3b …and its own landed task's once one has landed; the earlier run keeps its own" "promised=3 room=yes|promised=1.75 room=yes" \
+  "$(hd_room "$HP2" w1)|$(hd_room "$HP" w1)"
+mkdir -p "$D/other/plans"; : > "$D/other/plans/wave-1.plan.md"
+expect_eq "HE.3c …and another root takes neither" "promised=6 room=no" "$(hd_room "$D/other/plans/wave-1.plan.md" w1)"
+hd_run 6 w1 1300 - 1; world_clock 1300
+expect_eq "HE.4 w1 runs a test at 1 core, its promise not yet in the load: 1 for the run and 2 more for the writer, 3 in all" "promised=3 room=yes" "$(hd_room "$HP2" w1)"
+world_clock 4900
+expect_eq "HE.4b an hour on the run's 1 has faded into the load, and the writer still holds the other 2" "promised=2 room=yes" "$(hd_room "$HP2" w1)"
+hd_run 6 w1 1300 1360 1
+expect_eq "HE.4c …and all 3 once that run has ended, an hour after the writer began" "promised=3 room=yes" "$(hd_room "$HP2" w1)"
+( . "$REPO_ROOT/payload/scripts/lib/roster.sh"; roster_mark_landed "$D/roster" w1 "$(printf '%040d' 1)" 2026-09-02T01:00:00Z )
+expect_eq "HE.5 landed: w1 is owed nothing, and w2 beside it is owed its 3" "promised=0 room=yes|promised=3 room=yes" "$(hd_room "$HP2" w1)|$(hd_room "$HP2" w1 w2)"
+hd_slots() { hd_lib roster_slot_writers "$D/roster" "$D/none" "$WORLD_SID" "$D/none" "${1:-}" | paste -sd' ' -; }
+expect_eq "HE.5b stopped: w2 is no writer at work, so it is owed nothing" "w1 w2 w3|w1 w3" "$(hd_slots)|$(hd_slots "w2 2026-09-02T02:00:00Z")"
+chmod 555 "$BIONIC_GATE_DIR/cost"; hd_run 7 T3 1000 1060 5
+expect_eq "HE.6 a cost that cannot be kept is said (rc 1), and the figures kept stand" "1|promised=3 room=yes" \
+  "$(hd_landed "$HP2" T3 >/dev/null; echo $?)|$(hd_room "$HP2" w2)"
+hd_mark() {  # -> the landing's roster mark with T3's cost unkept: rc, the name marked, what it says
+  ( . "$REPO_ROOT/payload/scripts/lib/line.sh" 2>/dev/null; bionic_need roster.sh roster_path; LINE_SID="$WORLD_SID"
+    mkdir -p "$D/repo/.bionic/tmp"; roster_row_fixture session="$WORLD_SID" name=T3 row=T3 status=intended > "$(roster_path "$D/repo" "$WORLD_SID")"
+    _line_roster_mark "$HP2" "$D/repo" T3 "$(printf '%040d' 2)" 2026-09-02T01:00:00Z > "$D/said" 2>&1; echo "$?|$LINE_MARKED|$(cat "$D/said")" )
+}
+expect_regex "HE.6b …the landing goes on: the roster is marked, and it says the cost was not kept" '^0\|T3\|.*T3.*not kept' "$(hd_mark)"
+chmod 755 "$BIONIC_GATE_DIR/cost"
+expect_eq "HE.6c …and the same landing with the folder writable says nothing and keeps it: 3 and 5, so 4" "0|T3||promised=4 room=no" \
+  "$(hd_mark)|$(hd_room "$HP2" w2)"
 reap
 
 finish

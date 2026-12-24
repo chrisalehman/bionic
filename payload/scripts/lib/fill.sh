@@ -268,21 +268,21 @@ fill_writers_open() {
 }
 
 # fill_gate_width <open> <owed> <ready writers> [<cap>] -> <open> plus one row per yes of `fill_writer_fits`, the rows
-# already offered counted, stopping at the first no, at <cap> or at the batch's last place. The run is the one whose facts
-# the caller loaded.
+# already offered counted, stopping at the first no, at <cap> or at the batch's last place. With none ready it is the
+# machine's own room for one. The run is the one whose facts the caller loaded.
 fill_gate_width() {
-  local open="${1:-0}" owed="${2:-0}" want="${3:-0}" cap="${4:-}" k=0 f
+  local open="${1:-0}" owed="${2:-0}" want="${3:-0}" cap="${4:-}" k=0 f none=0
   case "$open" in ''|*[!0-9]*) open=0 ;; esac
   case "$owed" in ''|.*|*[!0-9.]*) owed=0 ;; esac
   case "$owed" in *.*) f=".${owed#*.}"; owed="${owed%%.*}" ;; *) f="" ;; esac
   case "$want" in ''|*[!0-9]*) want=0 ;; esac
   case "$cap" in *[!0-9]*) cap="" ;; esac
-  [ "$want" -gt 0 ] || want=1
+  [ "$want" -gt 0 ] || want=1 none=1
   if declare -F gate_room >/dev/null 2>&1; then
     while [ "$k" -lt "$want" ]; do
       if [ -n "$cap" ] && [ $((open + k)) -ge "$cap" ]; then break; fi
       [ "$k" -lt "${FOLLOW_FREE:-99999}" ] || break
-      fill_writer_fits "$_FILL_ORDER_PLAN" "$((owed + k))$f" "$((open + k))" || break
+      fill_writer_fits "$_FILL_ORDER_PLAN" "$((owed + k))$f" "$((open + k + none))" || break
       k=$((k + 1))
     done
   fi
