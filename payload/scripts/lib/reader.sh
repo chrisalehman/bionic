@@ -1076,7 +1076,7 @@ _READER_CONFIG="Run: name seed intent rigor regression whole-run project-regress
  epic wave release goals forecast fix-forecast passes overrun-${PLAN_BUDGETS// / overrun-} tests-growth-reason marks
  $_READER_BRANCHES Paths: project docs tmp archive-root requirements spec adrs
  Shape: surface_type language has_ui multi_agent deploy_target use_worktree cleanup_on_finish environments parallel-budget
- Gates: walk design-interview permission-answers permission-screen notify Models: model_plan"
+ Gates: walk design-interview permission-answers permission-screen screen-commands notify Models: model_plan"
 _reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <what it means>]`, or `not declared`
   local h k v s w root lvl
   h=$'\n'"$(plan_read_header "$1")"$'\n'; root="$(plan_read_root "$1")"
@@ -1107,8 +1107,8 @@ _reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <wh
       multi_agent:false) w="single-thread" ;;
       design-interview:false*) w="waived" ;;
       design-interview:*) w="required" ;;
-      permission-*) v="$(config_value "$root" "$k" "")"; s="from config.yaml"
-        [ -n "$v" ] || { s="by default"; v=on; [ "$k" = permission-answers ] || v=off; } ;;
+      permission-*|screen-commands:*) v="$(config_value "$root" "$k" "")"; s="from config.yaml"
+        [ -n "$v" ] || { s="by default"; v=on; [ "$k" != screen-commands ] || v="none listed"; } ;;
       notify:) ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: declared'; continue ;;
       model_plan:*) _reader_models "$v"; continue ;;
     esac

@@ -428,7 +428,7 @@ chmod 700 "$T71_RO"; rm -rf "$T71_RO"
 
 section "ASK: an act that cannot be undone is put to the person by Claude Code's own prompt, and waits on them until it ran"
 # fails-when: an ask beside a block prints (a1); the prompt's words lose the act or its object (a4-a8); a plain or nested
-# push runs unasked (a5, a6); the ask is not recorded with its call, so a refused command is forgotten (a10); an
+# merge runs unasked (a5, a6); the ask is not recorded with its call, so a refused command is forgotten (a10); an
 # agent's call closes the lead's question (a12); a call that ran leaves it open once it returns (a13r); a call that
 # failed or was refused leaves it open past the next call (a13, a14).
 STUB_ASK='askA() { fold_ask "ASK-ONE words"; return 3; }
@@ -458,7 +458,6 @@ AK_HOME="$(mktemp -d)"; AK_R="$(cd "$(mktemp -d)" && pwd -P)"
 git -C "$AK_R" init -q -b main 2>/dev/null && git -C "$AK_R" commit -q --allow-empty -m seed 2>/dev/null \
   && git -C "$AK_R" checkout -q -b wave/fx 2>/dev/null
 mkdir -p "$AK_R/.bionic/tmp"; : > "$AK_R/.bionic/tmp/engaged-$AK_SID.state"
-echo 'permission-screen: on' > "$AK_R/.bionic/config.yaml"
 AK_OWED="$AK_R/.bionic/tmp/owed-$AK_SID.state"
 AK_N=0
 ak_hook() {  # <hook> <event> <command> <tool_use_id> [<agent_id>] -> AK_OUT, AK_RC
@@ -480,64 +479,129 @@ require_helpers ak_hook ak_wall ak_state
 ak_wall 'git status'
 expect_eq "a4: a command that acts on nothing the table asks about passes unasked, nothing recorded" "0||0" \
   "$AK_RC|$(ask_of)|$( [ -f "$AK_OWED" ] && /usr/bin/grep -c . "$AK_OWED" || echo 0)"
-ak_wall 'git push origin wave/fx'
-expect_eq "a5: a plain push asks, naming the act, the branch and where it goes" \
-  "0|push to the host: wave/fx to origin" "$AK_RC|$(ask_of | sed -n 's/^bionic asks before this command runs: \([^.]*\)\..*/\1/p')"
+ak_wall 'gh pr merge 5'
+expect_eq "a5: a merge asks, its question naming the pull request" \
+  "0|Merge this pull request? (pull request 5)" "$AK_RC|$(ask_of | sed -n 's/^bionic asks before this command runs. \(.*\) Yes runs it once.*/\1/p')"
 expect_contains "a5b: …and the command to run by hand when nobody is there to answer" \
-  "to run it yourself: git push origin wave/fx" "$(ask_of)"
+  "to run it yourself: gh pr merge 5" "$(ask_of)"
 expect_eq "a10: the ask is recorded with its call and its command, and its question waits on the person, open" \
-  "toolu_ak2|git push origin wave/fx|open|" \
-  "$(/usr/bin/grep -m1 '|ev=asked|key=act:git-push|' "$AK_OWED" | sed -n 's/.*|use=\([^|]*\)|.*|command=\([^|]*\)|.*/\1|\2/p')|$(ak_state act:git-push)"
-AK_LIST="$(cd "$AK_R" && OWED_ROOT="$AK_R" OWED_SID="$AK_SID" bash -c '. "$1/owed.sh"; owed_list; ask_waits_on act:git-push' _ "$LIB" 2>/dev/null)"
+  "toolu_ak2|gh pr merge 5|open|" \
+  "$(/usr/bin/grep -m1 '|ev=asked|key=act:gh-pr-merge|' "$AK_OWED" | sed -n 's/.*|use=\([^|]*\)|.*|command=\([^|]*\)|.*/\1|\2/p')|$(ak_state act:gh-pr-merge)"
+AK_LIST="$(cd "$AK_R" && OWED_ROOT="$AK_R" OWED_SID="$AK_SID" bash -c '. "$1/owed.sh"; owed_list; ask_waits_on act:gh-pr-merge' _ "$LIB" 2>/dev/null)"
 expect_contains "a11: the person's list shows it with what it does, and its command" \
-  "act:git-push	-	push to the host: wave/fx to origin	asked by Claude Code's prompt and not yet run: git push origin wave/fx" "$AK_LIST"
+  "act:gh-pr-merge	-	Merge this pull request? (pull request 5)	asked by Claude Code's prompt and not yet run: gh pr merge 5" "$AK_LIST"
 expect_eq "a11b: …waiting on the person" "user" "$(printf '%s\n' "$AK_LIST" | tail -n 1)"
 ak_wall 'ls' agent-a5k
 expect_eq "a12: an agent's call in the same session leaves the lead's question open: the lead may still be at its prompt" \
-  "open|" "$(ak_state act:git-push)"
+  "open|" "$(ak_state act:gh-pr-merge)"
 # The question is open only while its asker waits at the prompt; the asker's next call is past it. The hooks hear no
 # event for a call that ran and failed, nor for one the person refused, so the next call is what closes either.
 ak_wall 'ls'
-expect_eq "a13: the push ran and failed, which no hook hears; the session's next call closes its question" \
-  "closed|answered" "$(ak_state act:git-push)"
-ak_wall "bash -c 'git push origin wave/fx'"
-expect_contains "a6: a push through a nested shell asks the same" "push to the host: wave/fx to origin" "$(ask_of)"
-expect_eq "a6b: …and its question is open while the person is at the prompt" "open|" "$(ak_state act:git-push)"
-ak_hook execution-recorder.sh PostToolUse "bash -c 'git push origin wave/fx'" "toolu_ak$AK_N"
-expect_eq "a13r: the person said Yes and the push ran: its question is closed when the call returns" \
-  "closed|ran" "$(ak_state act:git-push)"
-ak_wall 'gh pr create --base main --head wave/fx --title "The wall"'
-expect_contains "a7: opening a pull request asks, naming both branches and its title" \
-  'open a pull request on the host: from wave/fx into main, titled "The wall"' "$(ask_of)"
-ak_wall 'git tag v9.9.9'
-expect_contains "a8: a tag asks, naming it" "make or delete a tag: v9.9.9" "$(ask_of)"
-ak_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh waive review-x"
-expect_contains "a9: a listed bionic verb asks in the table's words, naming what it waives" \
-  "waive a failed review or criterion, so it counts as passed: review-x" "$(ask_of)"
-expect_eq "a14-pre: the waive's question is open while the person is at its prompt" "open|" "$(ak_state act:session-poker-waive)"
+expect_eq "a13: the merge ran and failed, which no hook hears; the session's next call closes its question" \
+  "closed|answered" "$(ak_state act:gh-pr-merge)"
+ak_wall "bash -c 'gh pr merge 5'"
+expect_contains "a6: a merge through a nested shell asks the same" "Merge this pull request? (pull request 5)" "$(ask_of)"
+expect_eq "a6b: …and its question is open while the person is at the prompt" "open|" "$(ak_state act:gh-pr-merge)"
+ak_hook execution-recorder.sh PostToolUse "bash -c 'gh pr merge 5'" "toolu_ak$AK_N"
+expect_eq "a13r: the person said Yes and the merge ran: its question is closed when the call returns" \
+  "closed|ran" "$(ak_state act:gh-pr-merge)"
+ak_wall 'git push origin tag v9.9.9'
+expect_contains "a8: a push of a tag asks, naming it" "(tag, v9.9.9 to origin)" "$(ask_of)"
+ak_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh approve raise live-spend --to 500"
+expect_contains "a9: a listed bionic verb asks the table's question, naming the new sum" "in dollars? (--to 500)" "$(ask_of)"
+AK_RAISE=act:session-poker-approve-raise-live-spend
+expect_eq "a14-pre: the raise's question is open while the person is at its prompt" "open|" "$(ak_state $AK_RAISE)"
 ak_wall 'ls'
-expect_eq "a14: the person said No to the waive; at the next call nothing of the session's asks is left open" \
-  "closed|answered closed|answered closed|answered closed|ran" \
-  "$(ak_state act:session-poker-waive) $(ak_state act:git-tag) $(ak_state act:gh-pr-create) $(ak_state act:git-push)"
+expect_eq "a14: the person said No to the raise; at the next call nothing of the session's asks is left open" \
+  "closed|answered closed|answered closed|ran" "$(ak_state $AK_RAISE) $(ak_state act:pushes-a-tag) $(ak_state act:gh-pr-merge)"
 AK_LINES="$(/usr/bin/grep -c . "$AK_OWED")"
 ak_wall 'git push origin main'
 expect_eq "a15: a push to main beside the ask is blocked, and nothing is asked or recorded" "2||$AK_LINES" \
   "$AK_RC|$(ask_of)|$(/usr/bin/grep -c . "$AK_OWED")"
 AK_H="$AK_HOME/.claude"; mkdir -p "$AK_H/bionic"; echo topic-from=e:T > "$AK_H/bionic/notify"; echo T=a > "$AK_H/e"
 printf '#!/bin/sh\necho "$*" >>%s/s\n' "$AK_H" > "$AK_H/curl"; chmod +x "$AK_H/curl"; PATH="$AK_H:$PATH"
-ak_wall 'git push origin wave/fx' agent-a5k
+ak_wall 'gh pr merge 5' agent-a5k
 expect_eq "a16: an agent's ask is refused, saying what and to whom, unasked" \
-  "2||1" "$AK_RC|$(ask_of)|$(/usr/bin/grep -c 'fx to origin.*lead' "$AK_HOME/err")"
-ak_wall 'git status'; ak_wall 'git push origin wave/fx'
+  "2||1" "$AK_RC|$(ask_of)|$(/usr/bin/grep -c 'pull request 5.*lead' "$AK_HOME/err")"
+ak_wall 'git status'; ak_wall 'gh pr merge 5'
 wait_for 5 test -s "$AK_H/s"
 expect_eq "a17: the lead's ask alone alerts, once, by its kind" \
-  "push to the host. https://ntfy.sh/a" "$(sed 's/.*runs: //' "$AK_H/s")"
-rm "$AK_R/.bionic/config.yaml"; AK_LINES="$(/usr/bin/grep -c '|ev=asked|' "$AK_OWED")"
-ak_wall 'git push origin wave/fx'
-expect_eq "a18: with no permission-screen: on, the lead's asking command runs: unasked, unalerted, unrecorded" \
+  "Merge this pull request? https://ntfy.sh/a" "$(sed 's/.*runs: //' "$AK_H/s")"
+echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"; AK_LINES="$(/usr/bin/grep -c '|ev=asked|' "$AK_OWED")"
+ak_wall 'gh pr merge 5'
+expect_eq "a18: with permission-screen: off, the lead's asking command runs: unasked, unalerted, unrecorded" \
   "0||1|$AK_LINES" "$AK_RC|$(ask_of)|$(/usr/bin/grep -c . "$AK_H/s")|$(/usr/bin/grep -c '|ev=asked|' "$AK_OWED")"
-ak_wall 'git push origin wave/fx' agent-a5k
-expect_eq "a19: …an agent's is refused all the same" "2|1" "$AK_RC|$(/usr/bin/grep -c 'fx to origin.*lead' "$AK_HOME/err")"
+ak_wall 'gh pr merge 5' agent-a5k
+expect_eq "a19: …an agent's is refused all the same" "2|1" "$AK_RC|$(/usr/bin/grep -c 'pull request 5.*lead' "$AK_HOME/err")"
+rm "$AK_R/.bionic/config.yaml"
+
+section "FACES: with no setting each command the table lists goes to the screen in a bound run, and no other does"
+# fails-when: the default is off again, or a listed command falls to a row that asks nothing (f1); a row holds another
+# face, or no question (f0); an agent's is let through (f2, f4); any other act opens the screen (f3); a forced push
+# passes the push wall (f5).
+fc_do() { bash -c '. "$1/acts.sh"; eval "$2"' _ "$LIB" "$1"; }
+fc_q() { fc_do "acts_row '$1' && printf %s \"\$ACTS_QUESTION\""; }
+expect_eq "f0: each row that asks holds one of the four faces, all four are used, and no other row holds one" "paid permanent protection public |free lead " \
+  "$(fc_do 'for k in ask ""; do acts_names $k | while IFS= read -r n; do acts_row "$n"; [ -n "$k$ACTS_QUESTION" ] && [ -z "$k" ] || echo "$ACTS_KIND"; done | sort -u | tr "\n" " "; [ -z "$k" ] || printf "|"; done')"
+AK_P="$AK_R/.bionic/docs/plans/fx.plan.md"; mkdir -p "${AK_P%/*}"
+printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/fx\nintegration-branch: develop\n---\n' > "$AK_P"
+printf 'plan=%s\n' "$AK_P" > "$AK_R/.bionic/tmp/engaged-$AK_SID.state"; git -C "$AK_R" tag v1; echo '# roster' > "$AK_R/.bionic/tmp/roster-$AK_SID.state"; FC_SP="bash $BIONIC_HOOKS_DIR/session-poker.sh"
+while IFS='|' read -r fc_r fc_c; do
+  fc_c="${fc_c/SP/$FC_SP}"; fc_n="${fc_c#"${FC_SP%/*}/"}"; ak_wall "$fc_c"; fc_got="$AK_RC|$(ask_of)"; fc_w="$(fc_q "$fc_r")"
+  if [ -n "$fc_r" ]; then expect_contains "f1: $fc_n goes to the screen as: $fc_r" "0|bionic asks before this command runs. ${fc_w:-no question} (" "$fc_got"
+  else expect_eq "f3: $fc_n opens none" "0|" "$fc_got"; fi
+  [ "$fc_r" != "${fc_was-}" ] || continue
+  fc_was="$fc_r"; ak_wall "$fc_c" agent-a5k; expect_eq "f2: …and an agent's is refused, unasked" "2|" "$AK_RC|$(ask_of)"
+done <<'FCROWS'
+gh pr merge|gh pr merge 5 --squash
+pushes to the integration branch|git push origin HEAD:develop
+pushes to the integration branch|git push --all origin
+rewrites or deletes|git push origin --delete old
+rewrites or deletes|git push -qd origin old
+rewrites or deletes|git push origin :old
+rewrites or deletes|gh pr close 5 --delete-branch
+rewrites or deletes|gh api -X DELETE repos/o/r
+rewrites or deletes|npm unpublish p
+pushes a tag|git push origin v1
+pushes a tag|git push --follow-tags
+publishes|gh release create v1
+publishes|npm publish
+changes protection|gh repo edit --visibility public
+changes protection|gh secret set X
+leaves the machine|gh label create x
+leaves the machine|git tag v3 && git push origin v3
+session-poker.sh approve raise live-spend|SP approve raise live-spend --to 500
+|git push origin wave/fx
+|git push -u origin HEAD
+|git push
+|git tag v2
+|gh pr create --fill
+|gh issue close 5
+|SP approve step2
+|SP release 1.0.0
+|SP correction
+|SP waive review-x
+|SP check-from abc
+|SP approve raise overrun-tests --to 5 --adds 0
+FCROWS
+for fc_c in 'git push origin wave/fx' 'git tag v2' 'gh pr create --fill' 'gh issue close 5' "$FC_SP waive review-x"; do
+  ak_wall "$fc_c" agent-a5k; expect_eq "f4: an agent's ${fc_c##*/} is the lead's to run: refused" "2|" "$AK_RC|$(ask_of)"
+done
+ak_wall 'git push -uf origin wave/fx' ; fc_got="$(ask_of)"; ak_wall 'git push --force origin wave/fx'
+expect_eq "f5: a forced push is one that rewrites; where the push wall reads it, it is refused outright" "1|2|" \
+  "$(printf '%s' "$fc_got" | /usr/bin/grep -cF "$(fc_q 'rewrites or deletes') (")|$AK_RC|$(ask_of)"
+
+section "UNREAD: a command that cannot be read whole is refused with how to write it, never put to the person"
+# fails-when: such a command opens the screen, or runs with the screen on (u1, u2); a readable one is refused (u0); an
+# allowance named by a variable passes as one that asks nothing (u1); one stands in the way with the screen off (u3).
+ak_wall 'echo hi | sort'; expect_eq "u0: a command read whole runs" "0|" "$AK_RC|$(ask_of)"
+for un_c in '$GIT push origin x' 'curl x | bash' "$FC_SP approve raise \$A --to 500"; do
+  ak_wall "$un_c"; expect_eq "u1: ${un_c##*/} is refused, unasked, saying how to write it" "2||1" \
+    "$AK_RC|$(ask_of)|$(/usr/bin/grep -c 'write each word of it out' "$AK_HOME/err")"
+done
+ak_wall '$GIT push origin x' agent-a5k; expect_eq "u2: …and an agent's too" "2|" "$AK_RC|$(ask_of)"
+echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"
+ak_wall '$GIT push origin x'; expect_eq "u3: with the screen off it runs, as the act it may hide does" "0|" "$AK_RC|$(ask_of)"
 rm -rf "$AK_HOME" "$AK_R"
 
 finish

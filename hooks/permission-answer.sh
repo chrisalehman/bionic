@@ -5,7 +5,7 @@
 #
 # Silent (exit 0, the stock dialog shows) when: not engaged, `permission-answers: false` (only that literal), the tool
 # asks the human (AskUserQuestion, ExitPlanMode), a parsed question's `permission_mode` is not exactly
-# `bypassPermissions` or `auto`, or lib/acts.sh sorts the command as asking: that prompt is the person's.
+# `bypassPermissions` or `auto`, or lib/acts.sh reads an act that asks, a lead's or unread text.
 # A failure before engagement is known is silent too: bionic claims no authority it
 # cannot establish, and the loader's exit 2 is not honoured on this event, so the dialog shows.
 # After that, a trap makes every exit an answer: a failure is a denial that names it, never an allow, never empty
@@ -98,7 +98,7 @@ if [ "$PA_TOOL" = Bash ]; then
   # shellcheck source=/dev/null
   . "$BIONIC_LIB/acts.sh"
   PA_ASKED="$(printf '%s' "$BIONIC_INPUT" | jq -r '.tool_input.command | if type == "string" then . else empty end' 2>/dev/null)"
-  [ -z "$PA_ASKED" ] || ! acts_ask "$PA_ASKED" || exit 0
+  [ -z "$PA_ASKED" ] || ! { acts_ask "$PA_ASKED" || [ -n "$ACTS_LEAD$ACTS_UNREAD" ]; } || exit 0
 fi
 
 # _pa_clean <text> [<max chars>] -> the text cut to <max> (default 2000), with `|`, CR and LF as spaces. The cut
