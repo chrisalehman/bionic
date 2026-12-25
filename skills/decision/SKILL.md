@@ -1,6 +1,6 @@
 ---
 name: decision
-description: "Use whenever you put a decision to the user: numbered options, a choice between approaches, a fork only they can rule on. When the user asks which of several options to use, that is a decision too: put it in the shape, never in prose. Applies at any step and with no run open, and when the user types /bionic:decision. Puts the decision in one fixed shape, Goal, Options, Recommendation, Significance, ending on one reply line."
+description: "Use whenever you put a decision to the user: numbered options, a choice between approaches, a fork only they can rule on. When the user asks which of several options to use, that is a decision too: put it in the frame, never in prose. Applies at any step and with no run open, and when the user types /bionic:decision, whose --open and --all list the run's decisions. Puts the decision in one fixed frame, ending on one reply line."
 layer: technique
 needs: []
 loading: deferred
@@ -8,18 +8,23 @@ loading: deferred
 
 # Decision
 
-One page holds the rule for asking: whose call it is, the form it takes, and how many at a time. A decision reads the same whoever raises it and at whatever step.
+One page holds the rule for asking: whose call it is, the frame it is put in, and how many at a time. A decision reads the same whoever raises it and at whatever step.
 
-Typed as `/bionic:decision` with no argument, it puts what was last under discussion to the user. With an argument, it puts that.
+Typed as `/bionic:decision` with no argument, it puts what was last under discussion to the user. With an argument, it puts that. Two arguments show a list instead:
+
+- `/bionic:decision --open`: run `bash <plugin-root>/hooks/session-poker.sh decisions open`, every open decision in its frame, those that hold work first.
+- `/bionic:decision --all`: run `bash <plugin-root>/hooks/session-poker.sh decisions`, every decision of the run, each ruled one with its reply.
+
+Show either print whole, in one fenced block, every line as printed, and put no decision.
 
 ## Whose call it is
 
-A call is the person's when it is hard to undo, changes what the release contains, leaves this machine, or spends money. Every other call is the orchestrator's: it makes the call, records its reason and the minutes it adds, and the release's facts list it for the person to object to.
+The acts listed below under "Always the person's" are a floor: no judgment lifts one. Above it stands one test: a call is the person's when a reasonable user, looking back, would have wanted to reverse the orchestrator's call. How hard the call is to undo, judged from the person's seat, is the weight inside that test: the harder, the less doubt it takes to ask. Every other call is the orchestrator's: it makes the call, records its reason and the minutes it adds, and the release's facts list it for the person to object to. No other page states a test of its own.
 
-- **Hard to undo is judged from the person's seat.** An act that only the tool finds hard to undo is not the person's on that ground.
 - **A fix to a review finding on the working branch is the orchestrator's.**
 - **A question from the person is never a ruling.** The orchestrator answers it and changes nothing.
-- **An unattended run grants nothing new.** The orchestrator never waits on a call that is its own. When it meets one that is the person's, the run does not stop: it starts everything that is ready first, then runs the command that asks, finishes everything around that call, carries on with whatever else is open, and brings the person each waiting call once.
+- **An unattended run grants nothing new.** The orchestrator never waits on a call that is its own. When it meets one that is the person's, the run does not stop: it starts everything that is ready first, then runs the command that asks, carries on with whatever the question does not hold, and brings the person each waiting call once.
+- **A review the decision holds waits for it.** The put names the review's row, and no repeat review is started while the decision is open: that is not work around it.
 - **Allowances.** No count of fixes holds a fix: the run states its added tasks by their cause. Room for size and for a budget's overrun is raised only by the person. The limit on program starts is never raised mid-run.
 - **Always the person's:** a command whose harm they cannot undo from their seat asks by Claude Code's prompt. `permission-screen: off` in `.bionic/config.yaml` opens none; the lead runs it only on their word in chat. One not read whole, or a bionic verb with no row in `lib/acts.sh`, is refused unasked. Its rows that ask:
   - `gh pr merge`: Merge this pull request?
@@ -37,195 +42,67 @@ A call is the person's when it is hard to undo, changes what the release contain
 Which of the orchestrator's own calls is right is decided by **The clean design first** on the `canonical-sdlc` skill's page. The cases this page settles, and the verb that records each:
 
 - A review's fixes: `task-add --findings <record>` prints the row and section owed for each finding `fix-policy:` makes a task or the person moved to fix, and says each finding it leaves and why; once you have added them to the plan, the same command births each of its finding.
-- A fix the orchestrator makes is a row born on its own call, inside the files the plan's rows name: `task-add <id> --born own`, once its section's first sentence says what is decided and it holds the line `cause: <the cause> · belongs: <where the thing belongs>`; or `--born <record>#<n> --judged '<why>'` for a finding outside `fix-policy:`. An own task is registered and reported, never put through an amended plan: `task-add` prints one line for the person, the task, its cause and the minutes it adds, and you tell them it. Its landing draws on the room the approved plan states, each budget's net and its overrun rule; past that room the landing asks the person's raise. A row for files outside the plan's changes what the release contains, so `task-add` refuses it and names `plan-amend`, which asks the person. A fix it recommends but does not make goes in the release's facts as `release-approval --against row:<id>`, which recommends withholding the approvals until it is made.
+- A fix the orchestrator makes is a row born on its own call, inside the files the plan's rows name: `task-add <id> --born own`, once its section's first sentence says what is decided and it holds the line `cause: <the cause> · belongs: <where the thing belongs>`; or `--born <record>#<n> --judged '<why>'` for a finding outside `fix-policy:`. An own task is registered and reported, never put through an amended plan: `task-add` prints one line for the person, the task, its cause and the minutes it adds, and you tell them it. Its landing draws on the room the approved plan states, each budget's net and its overrun rule; past that room the landing asks the person's raise. A row for files outside the plan's is refused by `task-add`, which names `plan-amend`: that asks the person. A fix it recommends but does not make goes in the release's facts as `release-approval --against row:<id>`, which recommends withholding the approvals until it is made.
 - A second return of one fault is the orchestrator's as a recorded call: a fix whose section says `follows: <row>`, a fix that itself follows one, is refused until its section holds `cause:` and `remedy:`. `task-add <id> --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'`, once the second opinion is asked, registers it and closes the question the refusal opened.
 - The person raises `size-room:`, by `approve size-room --to <n>`; `passes:`, every question's further review passes, none until a raise grants them; each budget's overrun, `overrun-code:`, `overrun-comment:`, `overrun-tests:` and `overrun-tools:`; and `live-spend:`, in dollars, by the prompt above. The command, `approve raise <allowance> --to <n> --adds <minutes>`, runs on their word in chat; dollars take no minutes. No verb moves a stated `starts-raise:` within the run; an amendment adds one the plan never stated.
 - A diagnosis is the orchestrator's recorded call (`diagnose <question> …`, once the second opinion is asked). Past three diagnoses of one question its next pass or its waiver is the person's.
 - A waiver the tool opens is the orchestrator's to close by work. It becomes the person's only when it is put to them, and then it is `waive <question|criterion> --why '<reason>'`.
 - The situation report prints each open question's closing command beside it; `asks close <key> --why '<reason>'` closes any kind nothing else ends.
 - A correction that touches only the release's documents and makes their text accurate is the orchestrator's, born on its own call.
-- This is the one test. No other page states its own.
 
-## The short form
+## The frame
 
-The short form is the default: the heading line, then a few plain sentences, the question, each option in a line, the pick and why, and the reply line. It carries no labels. The long form below is kept for a call that is hard to undo.
-
-An act only the person can take, a restart among them, is not a decision: ask for it as an act, in one line that says what to do, with no decision number and no options.
-
-## The long form
+Every decision is put in this one frame, read in ten seconds:
 
 ```text
-**D<n> · <what is decided, in a few words>**
+━━━ DECISION D7 · round 1 ━━━
 
-**Goal:** <what is being decided, and why it matters now: as short as it can be and still be clear>
+whether a worker is known by the folder it works in, or by a name carried on every command it runs
 
-<the context: the thing this is about, in one clause, and why the rule bites now. With no specific thing, only when the options make no sense until the problem is stated: the problem, short and plain>
+Principle: who is asking is a fact about where the work happens, and a fact read from one place cannot drift
 
-**Options:**
+Would change the answer:
+- a worker that has to run its tests from outside its own folder
 
-1. <the idea, named>: <what it means for the user, what it costs>
-2. <the idea, named>: <what it means for the user, what it costs>
-3. <the idea, named>: <what it means for the user, what it costs>
+1. Known by its folder: no command is rewritten, but a test started elsewhere counts as yours and no budget limits it
+2. Known by its name, the folder as a fallback: every command still carries it, and the two can disagree (a patch)
 
-**Recommendation:** Option 2, because <the principle that decides it>. Not 1: <why not>. Not 3: <why not>.
+To undo: a day of edits, and nothing you see changes
 
-**Significance:** <the rule it sets for later work, what follows downstream, what compounds, how hard it is to reverse>
+Recommended: option 1. Why: a second source is a second answer
 
-Reply 1, 2 or 3 · or matrix, diagram, page · to see <the thing>: `<dig-in command>`
+Reply 1 or 2.
 ```
 
-- The heading numbers and names the decision. `D<n>` counts a run's decisions and approvals in one sequence, in the order asked, and never restarts; with no run open it counts the conversation's. The name says what is decided in a few plain words.
-- The four labels are bold, end in a colon, and come in this order. Nothing else is a label.
-- Options are a numbered list of two or more, never lettered or bulleted.
-- Recommendation opens on the option number and says why it wins. Then it says why not each other option.
-- The reply line is the last line, and nothing follows it. The dig-in command rides on it.
+- **The decision** is one sentence naming the one thing the options differ on, as a contrast. When it is about one commit, task or finding, it says what that is in plain words.
+- **The principle** is your answer to the test of **The clean design first**. Derive the design from its purpose before you write an option: that design is option 1 and the default recommendation.
+- **The facts** are only those that would change the answer, three at most, or none.
+- **Each option** is an idea, by what it costs the person and what could go wrong. One that patches the existing design is marked a patch, and never leads one that does not.
+- **To undo** says how hard the choice is to take back, and **Recommended** gives one reason. Nothing follows the reply line.
 
-## The context
+Write it for a reader new to the work: ideas, not mechanisms, so no file, function, row or version. Cut facts before you cut words. A decision that does not fit the frame is two decisions: split it. A diagram, a table or a page is made only when the person asks for one, and leaves the machine only when they ask for a link.
 
-The paragraph between Goal and Options is the context. It is owed whenever the decision is about a specific thing: a commit, a task, a finding, a measurement.
-
-- It identifies the thing in one clause: what it is, which commit or record, whose ruling it came from.
-- It says in one sentence why the rule bites now.
-- It never pastes the artifact. The reader who wants the artifact types the dig-in command on the reply line and sees it whole.
-
-A decision about no specific thing owes no context, and keeps the paragraph for a problem the options cannot be read without. A brief that makes the reader ask "what change?" has failed before its options are read.
-
-> The commit that removed the plan argument from the sitrep skill, landed on your ruling this morning, came after the critic's last review. Evidence provenance now requires every commit past a review to carry a review or your waiver, and this one has neither.
->
-> Reply 1 or 2 · to see the change: `git show 3225216af`
-
-## Altitude
-
-Before any label, reframe the Goal and Options at a conceptual level, in plain language, for a reader new to the research. The context paragraph is where the thing is named, and the Altitude rule does not govern it.
-
-1. Name the one thing the options differ on before any structure, as a contrast: whether this, or that. Pitch the brief at the level of abstraction that makes the options differ most.
-2. Cut detail before cutting sentences: concise means fewer facts, not denser ones.
-3. Plain words over the record's house style, which stays in the record.
-4. Then write the four labels:
-
-- Frame the decision as concepts, not mechanisms: its Goal and Options carry no file, function, row, task or version identifiers.
-- The goal says what and why: what is being decided, and why it matters now, stated as that contrast. The Goal runs as long as clarity needs and no longer: one sentence when one carries it; when the options make no sense until the problem is stated, a short plain paragraph after the Goal explains the problem before any option.
-- Each option is named as an idea and says what it means for the user.
-- Before any option, apply the test of **The clean design first** on the `canonical-sdlc` skill's page, and derive the design from its purpose. That design is option 1 and the default recommendation, naming the principle that decides it.
-- An option that patches the existing design is labelled a fallback and says what it leaves in place.
-- A decision whose options are all patches says so in its first sentence.
-
-The failure to avoid is a Goal or Options written straight from research: files, functions, tables and versions that bury the one difference.
-
-## Worked pairs
-
-Each pair is one decision written twice: first at the level of mechanisms, the failure, then at design altitude. Write the second.
-
-### How a rule is enforced
-
-Mechanism level:
-
-> **Goal:** Decide whether `walls.sh` keeps T3's script-start carry once `gate.sh` reads `<git-dir>/bionic-agent`.
->
-> 1. Retire both carries: fold the marker read into the existing `git rev-parse` call; AC-1.5's residual stands.
-> 2. Keep T3's carry for out-of-tree starts: two sources of `who`, reconciled in the gate.
-
-Design altitude:
-
-> **Goal:** Decide whether the system tells which worker is asking from where the work happens, or from a name carried on every command, so each is held to its own budget.
->
-> Today a worker's name rides on every command it runs, and a command that loses the name counts as the main thread, which no budget limits.
->
-> 1. Identity from place: the folder a worker works in says who it is, and no command is rewritten. A test started outside that folder counts as the main thread.
-> 2. Identity carried, place as a fallback: the name still rides on commands, and the folder fills in when it is lost. Two sources that can disagree.
->
-> **Recommendation:** Option 1, because who is asking is a fact about where the work happens, and a fact read from one place cannot drift. Not 2: a second source is a second answer.
->
-> **Significance:** Sets the rule that identity is read where work happens, never written into commands.
-
-### What a wave builds
-
-Mechanism level:
-
-> **Goal:** Decide whether REQ-14 adopts items 1–5 of `inbound/bionic-1.16.0-w1-feedback.md` or carries them with items 6–9.
->
-> 1. Adopt items 1–5 as REQ-14 with AC-14.1 to AC-14.5; carry 6–9 and Jest support.
-> 2. Carry all nine to the next charter.
-
-Design altitude:
-
-> **Goal:** Decide whether this wave fixes the defects another project just reported, or holds to its planned scope.
->
-> A project on the last release met five places where the tool told it something false or refused correct work, and four where it was merely awkward.
->
-> 1. Fix the five false ones now, carry the four awkward ones: the wave grows, and the release stops misleading its users.
-> 2. Carry all nine: the plan holds, and users keep meeting false reports until the next wave.
->
-> **Recommendation:** Option 1, because a tool that reports falsely costs more trust than a late feature does. Not 2: it ships a known lie.
->
-> **Significance:** Sets the rule that a defect in what the tool tells its user outranks planned scope; friction waits its turn.
-
-### How a shared resource is shared
-
-Mechanism level:
-
-> **Goal:** Decide how `gate.sh` admits a whole test run: room under the share alone or a reserved width.
->
-> 1. Room under the share alone: the run waits its turn like any heavy command.
-> 2. Reserve a fixed width of 4 for the run in `tests/run.sh`.
-
-Design altitude:
-
-> **Goal:** Decide whether a full test run takes only spare capacity, or holds a fixed share of the machine beside the workers.
->
-> The full run catches what each worker's own tests miss, but it wants every core, and the workers and their landings need them too.
->
-> 1. Spare capacity only: the run takes what is free, keeps some back for the next landing, and steps aside when anyone needs more. It may start late.
-> 2. A fixed share: the run always holds part of the machine. It starts on time, and every worker runs slower.
->
-> **Recommendation:** Option 1, because a check must never slow the work it checks, and one that starts late still finishes. Not 2: it taxes every worker for a result nobody needs yet.
->
-> **Significance:** Sets the rule that a check takes only what is spare; anything added later asks the same way.
-
-## Forms
-
-Every long-form decision arrives first as the four parts, in the terminal. A richer form adds to them and never replaces them, and the recommendation always appears in the terminal.
-
-- **Matrix**, in the terminal under Options, when there are three or more options or the options differ on three or more criteria. Rows are options; columns are criteria.
-- **Diagram**, offered at medium significance or above when the options differ in structure the user has not seen: what connects, what moves, what comes first.
-- **Page**, a figure and a matrix with the reasons, offered only when the decision is hard to reverse or crosses waves.
-- Video and raster images are never forms of a decision.
-
-A diagram is an SVG file and a page an HTML file. Write it locally and print its path. It leaves the machine only when the user asks for a link.
-
-Significance sets the cap:
-
-- Trivial: reversible in minutes, nothing downstream. The cap is the matrix.
-- Medium: shapes later work, reversible at a cost. The cap is the diagram.
-- Momentous: hard to reverse, crosses waves, or reaches users or their data. The cap is the page.
-
-## The reply line
-
-The last line names the option numbers, then the forms still available, then, when the decision is about a specific thing, one dig-in command the reader can type to see that thing whole, as in the shape above. It lists only the forms not yet shown and allowed by the significance. The dig-in is one of:
-
-- `git show <sha>` for a commit.
-- `show task <n>` for a task.
-- `show finding <record>#<n>` for a finding.
-
-With no form left it carries the options and the dig-in: ``Reply 1 or 2 · to see the change: `git show 3225216af` ``. A decision about no specific thing carries the options alone: `Reply 1 or 2`. Nothing follows the line, the dig-in included.
-
-The person's choice rides the command; no program reads their message. You read it and name it as an argument: `decisions rule D<n> --option <k>` rules option `k` and approves it, as `approve D<n> --option <k>` does, `approve <name>` records an approval and `approve <name> --undo` takes it back, and `waive` and `approve raise` carry their reasons and amounts. A `yes` to a proposal is the option it proposed, which you name; `D3: 2` is option 2 of D3. A question from the person is not an answer.
-
-A reply that names a form gets that form directly, with no form in between. The decision then ends on a fresh reply line.
+`D<n>` counts a run's decisions and approvals in one sequence and never restarts; with no run open it counts the conversation's, and you write the frame yourself.
 
 ## When it applies
 
 - Any decision that is the person's by the rule above, at any step and with no run open. The requirements interview and the design interview are its heaviest users.
-- One question per message. A decision waits for the person's answer before the next is put.
+- An act only the person can take, a restart among them, is not a decision: ask for it in one line that says what to do.
+- One question per message. A decision waits for the person's answer before the next is put, and the list of every open decision is shown only when the person asks for it.
 - End every other message with one line naming each decision still open: `Still open: D7, D9`.
-- The release is one command, run on the person's word in chat: `release <version>` approves the release at the working head, pushes the working branch and opens its pull request. `release-approval` prints the release's facts first: show the whole print to the person in one fenced block, every line as printed, before the decision's heading, and restate no number from it in the decision. A call that is the orchestrator's is never put: it is made as "Whose call it is" says.
-- A settled decision, one the run's log holds as ruled, is put again only as `reopening D<n>: <one sentence of new evidence>`; with no new evidence, the ruling stands. A ruling comes back only as a reopening with new evidence, never as an option of another decision.
+- The release is one command, run on the person's word in chat: `release <version>` approves the release at the working head, pushes the working branch and opens its pull request. `release-approval` prints the release's facts first: show the whole print to the person in one fenced block, every line as printed, before the decision's heading, and restate no number from it in the decision.
+- A settled decision, one the run's log holds as ruled, is put again only as `reopening D<n>: <one sentence of new evidence>`; with no new evidence, the ruling stands. A ruling never comes back as an option of another decision.
+
+## The put
 
 During a run, a decision is put with one command, and you show the frame it prints, from its DECISION line to its reply line: `bash <plugin-root>/hooks/session-poker.sh decisions put <D<n>|next> '<what is decided>' <row>… --principle '<line>' --fact '<line>'… --option '<line>'… --undo '<line>' --recommends <k> --why '<line>'`. Each part is required:
 
-- the decision in one sentence, and the rows it holds, or `--holds none`; `next` is the next free number;
-- `--principle`, your answer to the first-principles question; up to three `--fact` that would change the answer, or `--facts none`;
-- two or more `--option`, each by what it costs the person, `--patch` for one that patches, never first beside one that does not; `--undo`, how hard the choice is to undo; the option you recommend, and why;
+- the decision, and the rows it holds, or `--holds none`; `next` is the next free number;
+- up to three `--fact`, or `--facts none`; two or more `--option`, `--patch` in its place for one that patches;
 - from the second round, `--changed '<what changed, in one sentence>'`.
 
-A line holds 160 characters, or the project's `decision-line:`; a decision that does not fit is two. An option that grants an approval a row reads is put with `--grants <option>=<approval>:<words>`, one that raises an allowance with `--grants <option>=raise:<allowance>:<n>`, one that changes the approved plan with `--grants <option>=plan`, the change written and shown by `plan-amend` first, so one reply adopts both; ruling it performs it, a raise by printing its command, which asks, and your own ruling grants nothing. The put goes to the run's log (`bash <plugin-root>/scripts/reader.sh <plan> log`, cited `record/<wave>/run.log:<n>`). It prints `ran:` lines, what has run at the working head, and a `wait:` line, what an hour's wait changes. It is ruled with `decisions rule D<n> --option <k>`, the person's option, or, when the call is yours, `decisions rule D<n> --own '<rule>' --cause '<why>' --belongs '<where it belongs>' --adds <minutes>` (`--kept '<why>'` keeps it over an objection); either closes the round and prints its way back; a ruling written by hand is not read. With no run open, nothing is written.
+A line holds 160 characters, or the project's `decision-line:`. An option that grants an approval a row reads is put with `--grants <option>=<approval>:<words>`, one that raises an allowance with `--grants <option>=raise:<allowance>:<n>`, one that changes the approved plan with `--grants <option>=plan`, the change written and shown by `plan-amend` first, so one reply adopts both; ruling it performs it, a raise by printing its command, which asks, and your own ruling grants nothing. The put goes to the run's log (`bash <plugin-root>/scripts/reader.sh <plan> log`, cited `record/<wave>/run.log:<n>`). It prints `ran:` lines, what has run at the working head, and a `wait:` line, what an hour's wait changes. With no run open, nothing is written.
+
+The person's choice rides the command; no program reads their message. You read it and name it as an argument: `decisions rule D<n> --option <k>` rules option `k` and approves it, as `approve D<n> --option <k>` does, `approve <name>` records an approval and `approve <name> --undo` takes it back, and `waive` and `approve raise` carry their reasons and amounts. A `yes` to a proposal is the option it proposed, which you name; `D3: 2` is option 2 of D3. A reply to the whole list is one command, which `decisions open` prints.
+
+A call that is yours is ruled `decisions rule D<n> --own '<rule>' --cause '<why>' --belongs '<where it belongs>' --adds <minutes>` (`--kept '<why>'` keeps it over an objection). Either ruling closes the round and prints its way back; one written by hand is not read.

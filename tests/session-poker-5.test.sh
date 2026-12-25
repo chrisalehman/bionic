@@ -339,7 +339,9 @@ printf '%s\n' 'run/v1|ev=decision|entry=Δ8|d=D8|verb=put|by=orchestrator|title=
   "run/v1|ev=decision|entry=Δ9|d=D8|verb=ruled|said=2|by=$GIT_AUTHOR_NAME|title=an old one|at=2026-10-05T10:01:00Z" \
   'run/v1|ev=decision|entry=Δ10|d=D9|verb=put|by=orchestrator|title=an open one|wait=w|options=2|rec=1|at=2026-10-05T10:02:00Z' \
   'run/v1|ev=ask|key=decide:D9|sent=-|title=reply to D9|prompt=D9 · an open one: w Reply "1" or "2".|answers=1;2|at=2026-10-05T10:02:00Z' >> "$FL_OLD"; seal_fixture "$PL" "$FL_OLD"
-poke "$RL" decisions; FL="$OUT"; bash -c '. "$1/log.sh" && log_publish "$2"' _ "$SP_SCR/lib" "$PL"; poke "$RL" decisions --all; FL_ALL="$OUT"; poke "$RL" sitrep "$PL"
+poke "$RL" decisions; FL="$OUT"; poke "$RL" decisions --all
+expect_eq "FL-10 an open run, its log not yet in its record, is among every run's decisions" "1" "$(outg -c 'D8 · "2" · .* · an old one$')"
+bash -c '. "$1/log.sh" && log_publish "$2"' _ "$SP_SCR/lib" "$PL"; poke "$RL" decisions --all; FL_ALL="$OUT"; poke "$RL" sitrep "$PL"
 expect_eq "FL-8 a put and its ruling written the old way read as they did, beside the new form: in decisions, in --all, and in the report, which owes the open one of each" "1|1|1|1" \
   "$(printf '%s\n' "$FL" | /usr/bin/grep -c '^D8 · "2" · .* · an old one$')|$(printf '%s\n' "$FL_ALL" | /usr/bin/grep -c 'D8 · "2" · .* · an old one$')|$(outg -c 'D9.*an open one')|$(outg -c 'D3.*the first')"
 poke "$RL" decisions rule D9 --option 2; FL="$RC"; poke "$RL" decisions put next 'the next' --holds none "${PUT_PARTS[@]}"
@@ -494,7 +496,9 @@ ol_open() { poke "$RN" decisions open; OL="$RC|$(outg -oE '^━━━ DECISION D
 ol_rule() { local was; was="$(cksum < "$LN")"; poke "$RN" decisions rule --all "$@"; OL="$RC|$([ "$was" = "$(cksum < "$LN")" ] && echo same || echo written)"; }
 ol_ruled() { grep -oE '\|d=D[0-9]+\|verb=ruled\|said=[0-9]+' "$LN" | sed 's/|d=//; s/|.*=/=/' | paste -sd' ' -; }
 ol_open; expect_eq "OL-0 with none open it says so" "0||1" "$OL|$(outg -c 'no question waits on you')"
-ol_put D1 --holds none; ol_put D2 --holds none; ol_put D3 T5; gr_asked "$RN" "$PN"; poke "$RN" decisions rule D2 --option 1; ol_open
+ol_put D1 --holds none; poke "$RN" decisions
+expect_eq "OL-6 AC-16.5 with one put and none ruled, decisions prints it as open and waiting" "0|D1 · open, waits for your answer · about D1" "$RC|$OUT"
+ol_put D2 --holds none; ol_put D3 T5; gr_asked "$RN" "$PN"; poke "$RN" decisions rule D2 --option 1; ol_open
 expect_eq "OL-1 AC-16.1 the one that holds work is first, the ruled one gone, the answering command names each round, the other question follows" \
   "0|D3 · round 1|D1 · round 1|--all D3.1=<k> D1.1=<k>|(approve:size-room)" "$OL"
 expect_eq "OL-1b …each to its reply line" "2|1" "$(outg -c '^Reply 1 or 2\.$')|$(outg -c 'Reply "size-room <n>"')"
@@ -513,6 +517,9 @@ expect_eq "OL-4c …and one over a room that stands" "1|same|1" "$OL|$(outg -c '
 printf '%s\n' 'run/v1|ev=decision|entry=Δ90|d=D90|verb=put|title=an old one|options=2|at=2026-10-05T10:02:00Z' \
   'run/v1|ev=ask|key=decide:D90|sent=-|title=reply to D90|prompt=D90 · an old one|answers=1;2|at=2026-10-05T10:02:00Z' >> "$LN"; seal_fixture "$PN" "$LN"
 ol_open; expect_eq "OL-5 one put with no parts is listed; the answering command stands with no other question" "0|D7 · round 1|D8 · round 1|(decide:D90)|--all D7.1=<k> D8.1=<k> D90.1=<k>" "$OL"
+poke "$RN" decisions
+expect_eq "OL-6b AC-16.5 decisions prints every decision of the run: each ruled one with its reply, then each open one" \
+  '0|D2 "1" D1 "1" D4 "2" D3 "1" D5 "2" D6 "1" D7 open, D8 open, D90 open,' "$RC|$(outg -oE '^D[0-9]+ · [^ ]+' | sed 's/ · / /' | paste -sd' ' -)"
 
 section "§NO-ASK: an act easy to undo is done at once: it opens no ask, and its event holds who took it and how to undo it"
 # fails-when: an act easy to undo asks, or is refused for want of a wording; its event names no one, or no way back;

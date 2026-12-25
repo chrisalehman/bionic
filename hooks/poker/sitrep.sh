@@ -362,7 +362,7 @@ decisions_all() {
   {
     for f in "$docs"/record/*/; do
       f="$(_sitrep_log_in "${f%/}")"
-      [ -f "$f" ] && [ ! -L "$f" ] || continue
+      line_held "$f" || continue
       slug="${f%/*}"; slug="${slug##*/}"
       out="$(decisions_list "${f%/*}/design-ledger.md")"
       [ -z "$out" ] || printf '%s\n' "$out" | awk -v s="$slug" '{ printf "%s\t1\t%06d\t%s %s\n", s, NR, s, $0 }'
@@ -2166,7 +2166,7 @@ sitrep_tick_line() {
   }
   # THE PUT: one round, by orchestrator, with its parts, the rows it holds (a sealed plan cannot gain an approval
   # read, so the put names them), its wait line and grants, then an ask on the register; prints the frame last.
-  # REFUSED (1), nothing written: a bad part, grant or number, a row the plan lacks, none named beside a live writer.
+  # REFUSED (1), nothing written: a bad part, grant or number, no such row, a live writer and no row named.
   decisions_put() {  # <plan> <ledger> <D<n>|next> <title> <rows, space-separated> <grants, a line each> <option recommended> [<part>=<words>]…
     local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" gs="${6:-}" rec="${7:-}" round g wait r ids=" " h rows live none="" cmd ans="" i gl=""
     [ "$d" != next ] || d="$(decision_next "$plan" "$REPO_REAL")" || poker_unread "the numbers the run's log holds" "decisions with the same arguments" 1
@@ -2425,7 +2425,7 @@ sitrep_tick_line() {
     decisions_plan_shown "$1" "$REPO_REAL" >/dev/null || g="$(sed '/=plan$/d' <<< "$g")"
     decisions_put "$1" "$2" "$3" "$t" "${h:---holds none}" "$g" "$r" "${a[@]}" "changed=$why"
   }
-  # `decisions` lists the bound run's rounds (`decisions_list`); `--all` every run's with the ADRs. 1 naming the
+  # `decisions` lists the bound run's rulings, then what is open; `--all` every run's with the ADRs. 1 naming the
   # log when the run has no round; 2 with no run. `open` lists what is open; `put` and `rule` write.
   poker_verb_decisions() {
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
@@ -2455,7 +2455,8 @@ sitrep_tick_line() {
       decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
       [ $? -eq 2 ] && exit 2; exit 1
     fi
-    DC_OUT="$(decisions_list "$DC_LEDGER")"
+    DC_OUT="$(decisions_list "$DC_LEDGER"
+      pages_open "$DC_PLAN" "$DC_LEDGER" | awk -F'\t' '{ print $2 " · open, waits for your answer · " $3 }')"
     if [ -z "$DC_OUT" ]; then
       DC_LOG="$(_sitrep_log_in "${DC_LEDGER%/*}")"
       say "no ruling in the run's log, ${DC_LOG#"$REPO_REAL"/} — this run has recorded no ruling"
