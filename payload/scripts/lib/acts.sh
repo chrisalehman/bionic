@@ -463,7 +463,7 @@ acts_published() {
 # _acts_rides: _ACTS_OBJECT gains the tag and the issues the close acts on once this merge is in: one yes covers them.
 _acts_rides() {
   local t i
-  bionic_need plan.sh plan_requirements_file && bionic_need plan-read.sh plan_read_issues || return 0
+  bionic_need run.sh plan_frontmatter_get && bionic_need plan.sh plan_requirements_file && bionic_need plan-read.sh plan_read_issues || return 0
   t="$(plan_frontmatter_get "$BIONIC_BOUND_PLAN" release)"; t="${t:+pushes tag v${t#v}}"
   i="$(plan_read_issues "$(plan_requirements_file "$BIONIC_BOUND_PLAN")" 2>/dev/null \
     | awk -F'\t' '{ n = split($2, a, " "); for (i = 1; i <= n; i++) if (!s[a[i]]++) printf "%s%s", (c++ ? ", " : ""), a[i] }')"
