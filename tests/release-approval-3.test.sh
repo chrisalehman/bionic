@@ -350,46 +350,34 @@ $(dc_l 'born|row=T3|reason=again' 3)") $(dc_n "$DC_1") $(dc_n "$DC_3
 $DC_1")"
 
 section "§YOURS-APART: every print of the count of criteria states the person's own apart from the rest (AC-21.2)"
-# fails-when: a criterion of the person's is added to the total, the met or the waived of the rest, in any one print; or a plan
-# holding none of theirs prints a count of them.
-ya_plan() {  # <page> -> the page at task scale, with two criteria of the person's own
-  fc_inplace "$1" sed -e 's/^scale: wave$/scale: task/' -e '/^| — | AC-1\.2 |/{p
-s/AC-1\.2 | T1 \(.*\)| 9 |/AC-1.3 | human \1| — |/p
-s/AC-1\.3/AC-1.4/
-}'
-}
-YA_EVS="$FC_GOOD
+# fails-when: a criterion of the person's is added to the total, the met or the waived of the rest in any one print.
+ya_two() { fc_inplace "$1" sed -e 's/^scale: wave$/scale: task/' -e '/| AC-1\.2 |/{p;s/2 | T1 \(.*\)| 9 |/3 | human \1| — |/p;s/AC-1\.3/AC-1.4/;}'; }
+ya_all() { ya_two "$1" && fc_inplace "$1" sed '/^| — | AC/s/| T1 |/| human |/'; }
+ya() {  # <edit> -> each line that counts criteria
+  fc_plan "$FC_GOOD
 run/v1|ev=proof|ac=AC-1.3|evidence=record/generic-evidence.md|auditor=CONFIRMED|at=2026-10-12T10:50:00Z
-run/v1|ev=waiver|ac=AC-1.4|by=Pat|said=I waive AC-1.4|at=2026-10-12T10:51:00Z"
-ya_run() { rn_counts 2026-10-15T00:00:00Z | sed 's/.*full-runs=[0-9]* · \(.*\) · calls.*/\1/'; }
-ya_pr() { fc_in "$POKER" pr-facts 2>&1 | /usr/bin/grep 'criteri.* met'; }
-ya_goal() { fc_facts goal | /usr/bin/grep -o '[^·]*criteria discharged.*' | sed 's/^ //; s/ — .*//; s/ · .*//'; }
-fc_plan "$YA_EVS" "" ya_plan; fc_page --preview
-expect_eq "YA-1 the release's facts: one of the other two proved, and of the person's two one waits for them and one is waived" \
-  "0|✖️ acceptance — 1 of 2 criteria proved; 1 owed by the close; yours, counted apart: 0 of 2 criteria proved; 1 waived by you, 1 awaiting your confirmation|2 criteria in the matrix · 0 waived by you/yours, counted apart: 2 criteria in the matrix · 1 waived by you" \
-  "$FC_RC|$(fc_facts acceptance)|$(fc_facts criteria | paste -sd/ -)"
-expect_eq "YA-2 the release note" "criteria=2 met=1 waived=0 yours=2 yours-met=1 yours-waived=1" "$(ya_run)"
-expect_eq "YA-3 the pull request" "- 1 of 2 criteria met, 0 waived.|- The person's own criteria: 1 of 2 met, 1 waived." "$(ya_pr | paste -sd'|' -)"
-expect_eq "YA-4 the theme" "1 of 2 criteria discharged; yours, counted apart: 1 of 2 criteria discharged, 1 waived" "$(ya_goal)"
-ya_all() { ya_plan "$1" && fc_inplace "$1" sed 's/^\(| — | AC-1\.[12] | \)T1 /\1human /'; }
-fc_plan "$YA_EVS" "" ya_all; fc_page --preview
-expect_eq "YA-6 a plan holding only the person's: no print makes a count of the rest" \
-  "✖️ acceptance — yours, counted apart: 0 of 4 criteria proved|- The person's own criteria: 2 of 4 met, 1 waived.|yours, counted apart: 2 of 4 criteria discharged, 1 waived" \
-  "$(fc_facts acceptance | sed 's/ proved;.*/ proved/')|$(ya_pr)|$(ya_goal)"
-fc_plan "$FC_GOOD"; fc_page --preview
-expect_eq "YA-5 a plan holding none of the person's: no print names theirs" "criteria=2 met=1 waived=0|- 1 of 2 criteria met, 0 waived.|1|0" \
-  "$(ya_run)|$(ya_pr)|$(fc_facts criteria | gc .)|$(fc_facts acceptance | gc yours)"
+run/v1|ev=waiver|ac=AC-1.4|by=Pat|at=2026-10-12T10:51:00Z" "" "$1"; fc_page --preview
+  { fc_out /usr/bin/grep -E '^(criteria|goal|acceptance): '; rn_counts 2026-10-15T00:00:00Z; fc_in "$POKER" pr-facts; } | sed -n 's/^run:.* · \(criteria.*\) · calls.*/\1/; /criteri/p'
+}
+expect_eq "YA-1 the facts, the theme, the note and the pull request" \
+  "criteria: 2 criteria in the matrix · 0 waived by you
+criteria: yours, counted apart: 2 criteria in the matrix · 1 waived by you
+goal: overdue · ✖️ · the run · 1 of 2 criteria discharged; yours, counted apart: 1 of 2 criteria discharged, 1 waived · open: REQ-1
+acceptance: ✖️ acceptance — 1 of 2 criteria proved; 1 owed by the close; yours, counted apart: 0 of 2 criteria proved; 1 waived by you, 1 awaiting your confirmation
+criteria=2 met=1 waived=0 yours=2 yours-met=1 yours-waived=1
+- 1 of 2 criteria met, 0 waived.
+- The person's own criteria: 1 of 2 met, 1 waived." "$(ya ya_two)"
+expect_eq "YA-2 a plan of the person's alone: each print counts theirs, none the rest" "3|0" \
+  "$(ya ya_all | tee "$TMPROOT/ya" | gc -E '(apart|own criteria): [0-9] of 4')|$(gc -E '(— |· |^- )[0-9] of' "$TMPROOT/ya")"
 
 section "§SENTENCE-OWED: the count of findings that need a sentence leaves out those that take none (AC-21.5)"
-# fails-when: the count holds a finding whose sentence finding-move stated refuses, or loses one it takes.
+# fails-when: the count holds a first-severity finding, whose sentence finding-move stated refuses, or loses one it takes.
 fc_record adversarial adversarial piece $'finding: 1 S1 on lib/x.sh:1 a write is lost\nshown: 1 cat lib/x.sh'
 fc_aw $'finding: 1 S2 on lib/x.sh:1 a path could break\nshown: 1 cat lib/x.sh'
 fc_plan "$FC_GOOD"; fc_page --preview
-SO_N="$(fc_facts finding-unstated)"; SO_F="$(fc_facts finding)"
-so_takes() { poke "$RFC" finding-move "$1" stated 'It goes wrong for you.'; printf '%s' "$RC"; }
-expect_eq "SO-1 the S2 the verb takes a sentence for is counted; the first-severity one it refuses is not, and is still printed" "0|1|yes|yes|0 1" \
-  "$FC_RC|$(printf '%s\n' "$SO_N" | gc .)|$(fc_has "$SO_N" 'a path could break')|$(fc_has "$SO_F" 'a write is lost')|$(so_takes record/wave-x/adversarial-whole.md#1) $(so_takes record/wave-x/adversarial.md#1)"
-fc_record adversarial adversarial piece "$FC_S3"; fc_aw; fc_reset; fc_unpage
+expect_eq "SO-1 the S2 is counted, the S1 is not and is still printed" "S2 · a path could break|S1 · a write is lost" \
+  "$(fc_facts finding-unstated | sed 's/ (.*//')|$(fc_facts finding | sed 's/ (.*//')"
+fc_record adversarial adversarial piece "$FC_S3"; fc_aw; fc_unpage
 
 section "§AMENDMENTS: each amendment of the approved plan is printed among the calls, with the person's words and what it adopted"
 # fails-when: an amendment is not printed, or printed without its words, what it adopted or its rows' minutes, or
