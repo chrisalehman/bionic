@@ -1,7 +1,7 @@
 #!/bin/bash
 # hooks/execution-recorder.sh — records what actually ran. One script, three registrations:
-#   PostToolUse|Bash  — a commit no wall admitted is named in the run's log, and a call that ran closes its own
-#                       question as `ran` and its asker's others (lib/acts.sh).
+#   PostToolUse|Bash  — a commit no wall admitted is named in the run's log, and a call that ran closes its asker's
+#                       questions (lib/acts.sh).
 #   PostToolUse|Agent — ARM 2, the roster: a spawned dispatch's `intended` row is appended again as `confirmed`.
 #   SubagentStart     — ARM 3, the identification: the agent's transcript-form id is joined onto its row as
 #                       `identified`, and the dispatch terms and a reader's checks are pushed to it.
