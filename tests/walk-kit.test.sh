@@ -117,7 +117,9 @@ SO="$(bash "$T/s1/drv/mkrun.sh" "$T/s1/sh-project" "$T/s1/drv/content-sh.sh" 2>&
 expect_status "(b9) the shell project is built, its three born fixes registered" 0 "$RS"
 expect_eq "(b10) …each by task-add, exit 0" "rc=0|rc=0|rc=0" \
   "$(for i in 2 3 4; do rc_of "$T/s1/cap/build-sh-project.txt" "task-add T$i"; done | paste -sd'|' -)"
-expect_eq "(b11) …each second opinion asked of the builder's own stand-in" "3" "$(/usr/bin/grep -c 'claude -p --model' "$T/s1/builder-claude.log")"
+BL="$(/usr/bin/grep -rhs '|ev=opinion|' "$T" | sort -u)"
+expect_eq "(b11) …each second opinion asked of the builder's own stand-in: the three calls and each project's design" "5: calls 3, designs 2" \
+  "$(/usr/bin/grep -c 'claude -p --model' "$T/s1/builder-claude.log"): calls $(printf '%s\n' "$BL" | /usr/bin/grep -vc '|form='), designs $(printf '%s\n' "$BL" | /usr/bin/grep -c '|form=design|')"
 expect_contains "(b12) …the kit's claude, which objects here, logs the walk's own calls" "claude --version" "$(cat "$T/s1/claude-calls.log")"
 expect_absent "(b13) …and the builder asked it nothing" "claude -p" "$(cat "$T/s1/claude-calls.log")"
 
