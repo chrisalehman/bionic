@@ -115,7 +115,7 @@ printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: 
 tl_rw() { cat "$(run_log "$TL_P")" 2>/dev/null | /usr/bin/grep -c "|ev=proof|kind=review|.*|evidence=$TL_RD/rw.md|"; }
 poke "$TL" proof-add review "$TL_RD/rw.md" --question evidence --reader w-tl
 expect_eq "TL-WK2 with the walk T23 unproved, proof-add review is refused (exit 1) and no review proof is written" "1|0" "$RC|$(tl_rw)"
-expect_contains "TL-WK2b …naming the walk row and the registration it owes" "T23" "$OUT"
+expect_contains "TL-WK2b …naming the walk row and the registration it owes" "no proof stands for T23, its walk (register it: " "$OUT"
 expect_contains "TL-WK2c …and the verb that registers the walk" "proof-add walk $TL_RD/walk.md" "$OUT"
 tl_plant "$(bash -c '. "$1" && proof_line walk "$2" 2026-10-22T12:00:00Z "$3"' _ "$S46_LIB" "$TL_H" "$TL_RD/walk.md")"
 poke "$TL" proof-add review "$TL_RD/rw.md" --question evidence --reader w-tl
@@ -417,9 +417,17 @@ seal_fixture "$PST" "$(st_rec)"
 s57_commit "$ST_WT" lib/a.sh N1 >/dev/null; st_tick
 expect_eq "WR-2 AC-33.6 one version past the result, the batch two: the task is offered" "T9" "$(st_fill)"
 ST_N2="$(s57_commit "$ST_WT" lib/a.sh N2)"; add_row "$RST" name=res-1 agent_id=ares1 subagent_type=researcher; rm -f "$ST_CTL/ran"; st_tick
+# A start's tree, brief and born line are counted by the task's whole name in each: a path or a line may hold the same
+# letters by chance, as the brief planted here for another task does.
+mkdir -p "$ST_DIR/briefs"; : > "$ST_DIR/briefs/T90.md"
+st_made() {
+  { git -C "$RST" worktree list --porcelain | sed -n 's|^worktree .*/||p' | /usr/bin/grep -x '99-01-T9'
+    ls "$ST_DIR/briefs" | /usr/bin/grep -x 'T9\.md'
+    /usr/bin/grep '|ev=born|row=T9|' "$(st_rec)"; } 2>/dev/null | /usr/bin/grep -c .
+}
 st_start() {  # -> rc, refusal, what it made
   poke "$RST" start T9 --role bionic:implementor
-  echo "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \([^:]*\).*/\1/p') $( { git -C "$RST" worktree list; ls "$ST_DIR/briefs"; /usr/bin/grep '|ev=born|' "$(st_rec)"; } 2>/dev/null | /usr/bin/grep -c T9)"
+  echo "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \([^:]*\).*/\1/p') $(st_made)"
 }
 expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the agent open, and starts none; start refuses" \
   "a whole run is due: 2 merges stand unproven; it starts once these agents have ended: res-1; no new task starts until it has a result||no|1 a whole run is due 0" \
