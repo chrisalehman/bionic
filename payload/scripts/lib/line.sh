@@ -11,8 +11,8 @@
 #   check     state row [commit] [why] [on req]
 #   standing  head suite lines log cause against   (an older run's)
 #   returned  row why detail log
-#   published row commit kind by why [numbers] ... suites [command command-log]   (kind: queue | hand | git; numbers:
-#             `_line_numbers`; command: the declared command's exit, `_line_command`)
+#   published row commit kind by why [numbers] ... [asked] suites [command command-log]   (kind: queue | hand | git;
+#             numbers: `_line_numbers`; asked: `line_change_asked`; command: the declared command's exit)
 #   stop-run, integrate, close-out: acts no fold reads
 #
 # A MERGE RUNS NO TEST FILE: a landing passes on its quick checks (`_line_checks`) and its judgment (`_line_judge`); the
@@ -1172,7 +1172,7 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   line_published_event "$plan" "row=${row}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" \
     ${LINE_NOTE[@]+"${LINE_NOTE[@]}"} "why=${LINE_WHY}" \
     ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
-    "suites=${sui:-none}" ${LINE_COMMAND_RC:+"command=${LINE_COMMAND_RC}"} ${LINE_COMMAND_LOG:+"command-log=${LINE_COMMAND_LOG}"} >/dev/null
+    ${LINE_ASKED:+"asked=${LINE_ASKED}"} "suites=${sui:-none}" ${LINE_COMMAND_RC:+"command=${LINE_COMMAND_RC}"} ${LINE_COMMAND_LOG:+"command-log=${LINE_COMMAND_LOG}"} >/dev/null
   ! bionic_need owed.sh owed_settle || owed_settle "$plan" "$root"
   [ -z "$LINE_DEBT_ID" ] \
     || printf 'DEBT %s %s — published with the declared suite owed; the run owes a green run of %s (debt %s in %s)\n' \
@@ -1315,7 +1315,7 @@ _line_hand_verdicts() {  # <plan> <row> <green-at> <suites> <log> -> 0 a green p
   done
 }
 _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <log> — the carrier's own subshell
-  local target="$1" onto="$2" plan="$3" sid="$4" why="$5" suites="$6" at="$7" vlog="$8" person="${9:-}" wt root branch head acc rec row c lt lb rc i n s g="" lo lc
+  local target="$1" onto="$2" plan="$3" sid="$4" why="$5" suites="$6" at="$7" vlog="$8" person="${9:-}" wt root branch head acc rec row c _LINE_LT="" lb rc i n g="" lc
   _wt_land_checks "$target" "$onto" "$plan" 0 || return 2
   wt="$_WT_ABS"; root="$_WT_ROOT"; branch="$_WT_BRANCH"
   head="$(git -C "$wt" rev-parse --verify -q HEAD 2>/dev/null)"
@@ -1341,7 +1341,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   fi
   LINE_KIND=hand; LINE_WHY="$why"; LINE_SID="$sid"
   n="${BIONIC_LINE_HAND_WAIT:-900}"; case "$n" in ''|*[!0-9]*) n=900 ;; esac
-  lt=""; lb=""; i=0; rc=3
+  lb=""; i=0; rc=3
   while [ "$rc" = 3 ]; do
     local base
     acc="$(line_head "$plan")"
@@ -1350,32 +1350,19 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
       _wt_refuse "not-in-line branch=${branch} — the row left the line before its publish (git log ${onto})"; rc=2; break
     fi
     if [ "$base" != "$lb" ]; then
-      [ -n "$lt" ] || lt="$(landing_tree_take "$root")" || { _wt_refuse "landing-tree-unavailable root=${root}"; rc=2; break; }
-      if ! c="$(line_build "$lt" "$base" "$head" "$branch" "$root")"; then
+      [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$root")" || { _wt_refuse "landing-tree-unavailable root=${root}"; rc=2; break; }
+      if ! c="$(line_build "$_LINE_LT" "$base" "$head" "$branch" "$root")"; then
         line_returned_event "$plan" "row=${row}" why=conflict "detail=${c:-?}" >/dev/null
         _wt_refuse "conflict branch=${branch} onto=${onto} files=${c:-<unreadable>} — the row does not merge onto what is ahead of it; merge ${onto} into the tree, land again"; rc=2; break
       fi
-      lo="$(_line_lint_all "$root" "$lt" "$base" "$c" "$rec")"; lc=$?
-      case $lc in
-        0) ;;
-        1) line_returned_event "$plan" "row=${row}" why=lint "detail=$(printf '%s\n' "$lo" | head -1)" >/dev/null
-           printf '%s\n' "$lo" | while IFS= read -r s; do printf 'LINT %s %s\n' "$row" "$s"; done
-           _wt_refuse "lint branch=${branch} — a line the row adds is refused by a lint, each named on a LINT line above; fix it there, land again"; rc=2; break ;;
-        *) _wt_refuse "lint-unreadable row=${row} — ${lo:-the lint printed nothing}"; rc=2; break ;;
-      esac
-      _line_stale_say "$plan" "$row" "$root" "$base" "$c"; lc=$?
+      _line_checks "$plan" "$root" "$row" "$base" "$c" ""; lc=$?
       if [ "$lc" != 0 ]; then
-        [ "$lc" != 1 ] || _wt_refuse "stale branch=${branch} — the row deletes what the test of a criterion cites; restate the criterion or have it waived, land again"
-        rc=2; break
-      fi
-      _line_command "$plan" "$root" "$row" "$lt" "$base" "$c"; lc=$?
-      if [ "$lc" != 0 ]; then
-        [ "$lc" != 1 ] || _wt_refuse "command branch=${branch} — the landing command failed on the candidate, as the line above says; fix it, land again"
+        [ "$lc" != 1 ] || _wt_refuse "returned branch=${branch} — a check returned the row, as the lines above say; fix it there, land again"
         rc=2; break
       fi
       # A later candidate follows a publish that asked for it, in this shell, its cause set.
       [ -n "$lb" ] || _line_cause_put first
-      line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${lt}" ${suites:+"suites=${suites}"} \
+      line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${_LINE_LT}" ${suites:+"suites=${suites}"} \
         "cause=${LINE_CAUSE}" ${LINE_CAUSE_AT:+"$LINE_CAUSE_AT"} >/dev/null
       lb="$base"
     fi
@@ -1384,7 +1371,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
     i=$((i + 1)); [ "$i" -le $((n * 5)) ] || { _wt_refuse "line-wait branch=${branch} — its publish asked for a rebuild for ${n} s; land again"; rc=2; break; }
     sleep 0.2
   done
-  [ -z "$lt" ] || landing_tree_free "$lt"
+  [ -z "$_LINE_LT" ] || landing_tree_free "$_LINE_LT"
   [ "$rc" = 0 ] || return 2
   [ -z "$suites" ] || printf 'verdicts: %s green at %s, from %s\n' "$suites" "$g" "$vlog"
   _wt_hand_remove "$wt" "$root" "$branch" "$onto" "${LINE_CHECKOUT:-<none>}" "$LINE_PUBLISHED" "$rec" || return $?
@@ -1748,8 +1735,8 @@ _line_stops() {
   proof_facts_at "$1" && at="$(owed_approved_ready)" && [ -n "$at" ] && n="$(owed_stops "$1" "$2" "$at")" || return 0
   printf "stops: %s since the plan's approval · target 1\n" "${n%%	*}"
 }
-# A return's last line: the command a person pastes to go on.
-_line_run() { printf 'run: %s\n' "$1"; }
+# A return's last line: the command a person pastes to go on; a landing by hand gives none.
+_line_run() { [ -z "$1" ] || printf 'run: %s\n' "$1"; }
 
 # A dead carrier's lease is pruned by the gate.
 _line_lease_open() {  # <row> -> 0 leased · 2 gate-unavailable
@@ -1770,8 +1757,8 @@ _line_carry_end() {  # the carried entry's lease closed and its landing tree fre
   return 0
 }
 
-# A row's checks over <base>..<candidate>, once per candidate, before any suite. rc 0 passed; 1 returned, its words
-# printed; 3 returned and refused; 2 refused.
+# A row's checks over <base>..<candidate>, once per candidate, on both landing paths. rc 0 passed; 1 returned, its words
+# printed; 2 refused.
 _line_checks() {  # <plan> <root> <row> <base> <candidate> <again>
   local plan="$1" root="$2" row="$3" cbase="$4" cand="$5" again="$6" c rc s
   # 3a. Every suite's mutation anchors, even of a suite the change leaves unrun.
@@ -1779,7 +1766,7 @@ _line_checks() {  # <plan> <root> <row> <base> <candidate> <again>
   case $rc in
     0) ;;
     1) line_returned_event "$plan" "row=${row}" why=anchor-moved "detail=$(printf '%s\n' "$c" | head -1)" >/dev/null
-       _wt_refuse "anchor-moved row=${row} candidate=${cand} — a suite's mutation anchor no longer holds on the candidate; re-anchor it in that suite or restore the text, then say ready again"
+       _wt_refuse "anchor-moved row=${row} candidate=${cand} — a suite's mutation anchor no longer holds on the candidate; re-anchor it in that suite or restore the text, then land it again"
        printf '%s\n' "$c"; return 2 ;;
     *) _wt_refuse "anchors-unreadable row=${row} — ${c:-the check printed nothing}"; return 2 ;;
   esac
@@ -1796,9 +1783,36 @@ _line_checks() {  # <plan> <root> <row> <base> <candidate> <again>
   # 3c. What a criterion's test cites.
   _line_stale_say "$plan" "$row" "$root" "$cbase" "$cand"
   case $? in 0) ;; 1) _line_run "$again"; return 1 ;; *) return 2 ;; esac
-  # 3d. The project's declared command.
+  # 3d. A fresh model's word on the change.
+  line_change_asked "$plan" "$root" "$row" "$cbase" "$cand" || { _line_run "$again"; return 1; }
+  # 3e. The project's declared command.
   _line_command "$plan" "$root" "$row" "$_LINE_LT" "$cbase" "$cand"
   case $? in 0) ;; 1) _line_run "$again"; return 1 ;; *) return 2 ;; esac
+}
+
+# THE CHANGE IS ASKED ABOUT: a fresh model judges a change that writes code, reading the code it leaves. The answer is held
+# at the row's commit, so a candidate built again asks nothing. An objection returns the row only when it names existing
+# code and OPINION_RETURNS is on; any other, or no answer, goes on the published line, where the tick reads it.
+LINE_ASKED=""; _LINE_ASKED_AT=""
+line_change_asked() {  # <plan> <root> <row> <base> <candidate> -> 0 the landing goes on, LINE_ASKED what to note · 1 returned
+  local com rc=2
+  com="$(git -C "$2" rev-parse --verify -q "$5^2")"
+  [ "$_LINE_ASKED_AT" != "$com" ] || return 0
+  _LINE_ASKED_AT="$com"; LINE_ASKED=""; HELD_REASON="$(bionic_unloaded "lib/roster.sh or lib/opinion.sh")"
+  if _line_load_proof && _proof_path_walk "$2" "$4" "$5"; then case "$_PROOF_WALK" in *$'\t'0) ;; *) return 0 ;; esac; fi
+  if bionic_need roster.sh opinion_held && bionic_need opinion.sh opinion_sum; then
+    opinion_held "$1" "$(opinion_sum --change "$com")" "" _line_change_ask --change "$_LINE_LT" "$4" "$5"; rc=$?
+  fi
+  [ "$rc" != 2 ] || HELD_ANSWER=none
+  case "$HELD_ANSWER" in none) LINE_ASKED="gave no answer, so it stands unchecked: $HELD_REASON" ;; object) LINE_ASKED="objects: $HELD_REASON${HELD_BUILT:+ · already built: $HELD_BUILT}" ;; esac
+  [ "$HELD_ANSWER" = object ] && [ -n "$HELD_BUILT" ] && [ "$OPINION_RETURNS" = on ] || return 0
+  line_returned_event "$1" "row=$3" why=built "detail=$HELD_BUILT — $HELD_REASON" >/dev/null
+  printf 'BUILT %s %s\n' "$3" "$HELD_BUILT"; return 1
+}
+# Without `.bionic`, which a project may track: an independent reader sees no notes of the run.
+_line_change_ask() {  # --change <landing tree> <base> <candidate> -> opinion_ask's answer on the row's messages and diff
+  landing_tree_point "$2" "$4" && rm -rf "$2/.bionic" || { _opinion_said none 'no tree to read the code in'; return; }
+  opinion_ask --change "$2" "$(git -C "$2" log --no-merges --reverse --format='%B' "$3..$4"; git -C "$2" diff --no-color --no-ext-diff "$3" "$4")"
 }
 
 # THE DECLARED COMMAND: `landing-command:` (lib/roots.sh `landing_command`), the tests a project says its change can

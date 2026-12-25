@@ -72,7 +72,7 @@ opinion_ask() {
       { kill -TERM "$pid"; sleep 1; kill -KILL "$pid"; wait "$pid"; } 2>/dev/null; rm -rf "$t"
       _opinion_said none "no answer in ${wait}s" "$((SECONDS - start))"; return
     fi
-    sleep 1
+    sleep 0.2
   done
   wait "$pid"; rc=$?; secs=$((SECONDS - start))
   IFS=$'\x1f' read -r ans reason cost has searched <<< "$(jq -Rrs "$_OPINION_READ" "$t/out" 2>/dev/null)"; rm -rf "$t"
