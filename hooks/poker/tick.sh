@@ -733,12 +733,14 @@ tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end sin
   return 1
 }
 
+# A role that cannot write owes nothing: no line sent to it brings a file.
 # An agent the session stopped since its last start owes no UNMET: the stop is the act UNMET names, and a stop's own
 # turn end, judged before its report is read, is no news of it. Nor one a later message or its live run set to work.
 tick_unmet_ends() {  # -> UNMET owed per unacked name whose turn ended unmet, keyed on its at
-  local n at st ends stopped="" sent=""
+  local n at st ends stopped="" sent="" writers said
   ends="$(roster_turn_ends "$ROSTER_FILE")"
   case "$ends" in *$'\t'UNMET*) ;; *) return 0 ;; esac
+  writers=$'\n'"$(roster_writer_names "$ROSTER_FILE" <<< "$TICK_UNACKED_NAMES")"$'\n'
   [ -n "${TICK_TR:-}" ] || TICK_TR="$(session_transcript "$SESSION_ID")" || TICK_TR=""
   [ -z "$TICK_TR" ] || { stopped="$(tick_stopped_since_start "$(live_stops "$TICK_TR")")"; sent="$(live_messages "$TICK_TR")"; }
   while IFS=$'\t' read -r n _ at st; do
@@ -746,8 +748,11 @@ tick_unmet_ends() {  # -> UNMET owed per unacked name whose turn ended unmet, ke
     case "$stopped" in *"|$n|"*) continue ;; esac
     case "${TICK_RUNS_KEY:-}" in "RUNNING $n "*|*$'\n'"RUNNING $n "*) continue ;; esac
     printf '%s\n' "$sent" | awk -v n="$n" -v at="$(_la_norm_ts "$at")" '$1 == n && $2 > at { f = 1 } END { exit !f }' && continue
-    case "$st|"$'\n'"$TICK_UNACKED_NAMES" in UNMET\|*$'\n'"$n"$'\n'*)
-      tick_owe UNMET "$n" "stopped without its deliverable: send it the UNMET line, or stop it" "UNMET $n — its turn ended at $at and its contract is unmet" "$at" ;;
+    case "$st|"$'\n'"$TICK_UNACKED_NAMES" in UNMET\|*$'\n'"$n"$'\n'*) ;; *) continue ;; esac
+    said="UNMET $n — its turn ended at $at and its contract is unmet"
+    case "$writers" in
+      *$'\n'"$n"$'\n'*) tick_owe UNMET "$n" "stopped without its deliverable: send it the UNMET line, or stop it" "$said" "$at" ;;
+      *) say "$said; its role writes nothing, so it owes nothing" ;;
     esac
   done <<< "$ends"
 }
@@ -1017,7 +1022,8 @@ tick_pr_watched() {
 
 # tick_watch_facts <file> -> the person's unsent asks sent; `watch-facts/v1|rest=yes` (ON-YOU, the asks due resent) or
 # `|rest=no|why=<fact>`, with `|plan=unreadable`, `|pr=open`, `|still=yes` (no clock can move it), `|room=waits` (a
-# ready writer row waits for a place: a finished agent is an act, not news), then `root=`, `plan=` and, after its
+# ready writer row waits for a place: a finished agent is an act, not news), `|ended=holds` (an ended agent's work holds
+# the due run: BUSY is an act, not news), then `root=`, `plan=` and, after its
 # own room append, `own=<bytes> <log>` lines, for the watcher's pass.
 tick_watch_facts() {  # <file>
   local f="${1:-}" line more="" still=""
@@ -1033,6 +1039,7 @@ tick_watch_facts() {  # <file>
   tick_pr_watched && line="${line}|pr=open" && more=1
   [ -z "$still" ] || line="${line}|still=yes"
   [ -z "${TICK_ROOM_WAITS:-}" ] || line="${line}|room=waits"
+  [ -z "${FOLLOW_ENDED:-}" ] || line="${line}|ended=holds"
   [ -z "$more$still" ] || more="root=${REPO_REAL}"$'\n'"plan=${SCHED_PLAN}"$'\n'
   [ -z "${TICK_ROOM_OWN:-}" ] || more="${more}own=${TICK_ROOM_OWN}"$'\n'
   printf '%s\n%s' "$line" "$more" > "$f" 2>/dev/null || :
@@ -1101,6 +1108,9 @@ tick_watch_facts() {  # <file>
         tick_owe restart "${TICK_RESTART_FILES//,/ }" "$WATCH_RESTART_ACT" "$TICK_RESTART" "$TICK_RESTART_KEY"
         [ -z "$TICK_MARKS" ] || restart_write "$TICK_RESTART_ROOT" "$SESSION_ID" raised 0 "$TICK_RESTART_FILES" "$TICK_RESTART_KEY" \
           || die "WARN — the restart record could not be written; the next tick raises it again."
+      fi
+      if _watch_read "$(watch_record_path "$TICK_RUN_ROOT" "$SESSION_ID")" && [ "$_WR_STATE|$_WR_WHY" = "resting|renew" ]; then
+        tick_owe RENEW "" "end this turn; its end starts a new watch" "RENEW — the watch ran its day; the end of this turn starts a new watch"
       fi
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${TICK_DECIDED:-}" ] || tick_standing_lines
@@ -1397,7 +1407,7 @@ EOF
       exit "$VERDICT_RC"
     fi
 
-    TOTAL=0; OPEN=0; NOTIFY_ROWS=""; NOTIFY_DETAIL=""; TICK_NOTIFY_ARMS=""
+    TOTAL=0; OPEN=0; NOTIFY_ROWS=""; NOTIFY_DETAIL=""; TICK_NOTIFY_ARMS=""; TICK_LATE=""
     STANDDOWN_NAMES=""
     TICK_ACKED_NAMES="|"
     OPEN_NAMES=""
@@ -1461,8 +1471,10 @@ EOF
         AGE=$(( $(now_epoch) - LE ))
         if [ "$AGE" -gt "$DUR_S" ]; then
           NOTIFY_ROWS="${NOTIFY_ROWS}${NOTIFY_ROWS:+,}$(clean "$RNAME")"
+          ROW_SAID="$(clean "$RNAME"): $(line_field "$LINE" detail) (elapsed ${AGE}s past declared duration \"$DUR_RAW\" (${DUR_S}s))"
+          NOTIFY_DETAIL="${NOTIFY_DETAIL}${NOTIFY_DETAIL:+; }$ROW_SAID"
           TICK_NOTIFY_ARMS="${TICK_NOTIFY_ARMS} $(clean "$RNAME"):overdue"
-          NOTIFY_DETAIL="${NOTIFY_DETAIL}${NOTIFY_DETAIL:+; }$(clean "$RNAME"): $(line_field "$LINE" detail) (elapsed ${AGE}s past declared duration \"$DUR_RAW\" (${DUR_S}s))"
+          TICK_LATE="${TICK_LATE}${RSTATE}"$'\t'"$(clean "$RNAME")"$'\t'"$ROW_SAID"$'\n'
         fi
       fi
 
@@ -2112,7 +2124,14 @@ EOF
 
     if [ "$TICK_DECISION" = NOTIFY ]; then
       tick_gate_report
-      [ -n "$NOTIFY_DETAIL" ] && tick_owe NOTIFY "${NOTIFY_ROWS//,/ }" "past its duration: ListAgents and message the agent" "NOTIFY — past declared duration: $NOTIFY_DETAIL"
+      # A silent agent wakes: its time alone names a hang.
+      while IFS=$'\t' read -r st n said; do
+        case "$st" in
+          '') ;;
+          STILL-LIVE) tick_owe OVERDUE "$n" "at work: leave it" "OVERDUE — at work past declared duration: $said" ;;
+          *) tick_owe NOTIFY "$n" "past its duration: ListAgents and message the agent" "NOTIFY — past declared duration: $said" ;;
+        esac
+      done <<< "$TICK_LATE"
       tick_decision_line NOTIFY "$TOTAL" "$OPEN" "$NOTIFY_ROWS" \
         "$(clean "$NOTIFY_DETAIL")" \
         "$SCHED_FILL" "$LEASE_TREES" "$TICK_GATE_FIELD"
@@ -2151,7 +2170,7 @@ EOF
   # (`watch_merge_look`). BIONIC_WATCH_PR and BIONIC_WATCH_LOOK, when the watcher names them, hold the request watched
   # and the look kept.
   poker_verb_watch_pass() {
-    local out facts rc line="" room=0 rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v own="" mf="" kl="" ran=""
+    local out facts rc line="" rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v own="" mf="" kl="" ran=""
     local news="$WATCH_NEWS"
     [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] && look="$BIONIC_WATCH_LOOK"
     out="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
@@ -2180,10 +2199,11 @@ EOF
       case "$fl" in *'|rest=yes'*) rest=yes ;; esac
       case "$fl" in *'|pr=open'*) pr=open ;; esac
       case "$fl" in *'|room=waits'*) news="${news//STANDDOWN/}" ;; esac
-      room="$(watch_room_count "$root" "${CLAUDE_CODE_SESSION_ID:-}" "$out")"; line="$(watch_wake_line "$out" "$room" "$news")"
+      case "$fl" in *'|ended=holds'*) news="${news//BUSY/}" ;; esac
+      line="$(watch_wake_line "$out" "$news")"
       [ -n "$line" ] || case "$fl" in *'|plan=unreadable'*)
         watch_owe "$out" PLAN unreadable "only the person can restore read access to the bound plan: tell them"
-        line="$(watch_wake_line "$out" "$room" "$news")" ;; esac
+        line="$(watch_wake_line "$out" "$news")" ;; esac
       # KEPT ONLY over a tick that woke nothing and named its answer still, whose own writes moved nothing it reads.
       # With the request open, the merge facts are read before the stillness check, and kept with the look.
       if [ -n "$stamp" ] && [ -z "$line" ]; then
@@ -2202,8 +2222,8 @@ EOF
     if [ -z "$line" ]; then
       poker_watch_interval_seconds >/dev/null \
         || watch_owe "$out" watch-interval refused "set watch-interval: to $((WATCH_INTERVAL_MAX / 60))m or less in .bionic/config.yaml"
-      [ -n "$(watch_wake_line "$out" "$room" "$news")" ] || [ "$pr" = no ] || watch_merge_look "$pr_root" "$pr_plan" "$out" "$mf"
-      line="$(watch_wake_line "$out" "$room" "$news")"
+      [ -n "$(watch_wake_line "$out" "$news")" ] || [ "$pr" = no ] || watch_merge_look "$pr_root" "$pr_plan" "$out" "$mf"
+      line="$(watch_wake_line "$out" "$news")"
     fi
     # A kept pass ran no tick: the last tick's list stands.
     if [ -n "$ran" ] && kl="$(watch_owed_list "$root" "${CLAUDE_CODE_SESSION_ID:-}")" && [ ! -L "$kl" ]; then

@@ -88,7 +88,7 @@ ACTS_TAB=$'\t'
 # Said on the screen and in its record, and looked for by acts_yes.
 ACTS_TAG_SAYS="pushes tag "; ACTS_ASKED_SAYS="asked by Claude Code's prompt and not yet run: "
 ACTS_FILES="session-poker.sh close-out.sh spawn-worktree.sh"
-ACTS_PERMIT=""; ACTS_REFUSED=""
+ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_OFF=""
 
 # acts_row <name> -> 0 with ACTS_KIND, ACTS_UNDO, ACTS_KEEPS, ACTS_QUESTION; 1 no row.
 acts_row() {
@@ -336,6 +336,7 @@ _acts_bionic() {
 }
 
 ACTS_PERMIT_ROW="session-poker.sh standing permit"
+ACTS_RAISE_ROW="session-poker.sh approve raise live-spend"
 acts_scope() { printf 'act %s on %s' "$1" "$2"; }  # <act> <thing> -> what a permission covers, as the log keeps it
 # acts_permit <words> --act <act> --on <thing> -> 0 with ACTS_P_SAID, ACTS_P_ACT, ACTS_P_SCOPE and ACTS_P_SAYS, what the
 # screen shows; 1 with ACTS_P_WHY. A thing the shell fills in is no one thing, and one the screen cuts is not shown.
@@ -502,16 +503,17 @@ _acts_rides() {
 }
 
 # acts_yes <plan> <commit> <tag> -> 0 when the log holds the person's yes to merge <commit> and push <tag>: a question that
-# named both and closed `ran`, or a standing permission the merge named.
+# named both and closed `ran`, or a standing permission the merge named that was not given with the screen off.
 acts_yes() {
   local l
   [[ ${2:-} =~ ^[0-9a-f]{40}$ ]] && [ -n "${3:-}" ] && bionic_need reader.sh reader_events && l="$(reader_events "$1")" || return 1
   awk -F'|' -v c="$2" -v t="$ACTS_TAG_SAYS$3 " -v s=" · $ACTS_ASKED_SAYS" "$_READER_AWK"'
+    ev() == "approval" && line_kv("screen") == "off" { off[line_kv("key")] = 1 }
     ev() == "ask" && line_kv("key") == "act:gh-pr-merge" {
       r = line_kv("round"); if ((p = line_kv("prompt")) != "") put[r] = p
       if (line_kv("reply") == "ran") ran[put[r]] = 1 }
     ev() == "asked" && line_kv("act") == "gh pr merge" && line_kv("commit") == c && index(line_kv("object") " ", t) {
-      if (line_kv("permit") != "") yes = 1; else asked[line_kv("d") s line_kv("command")] = 1 }
+      if (line_kv("permit") == "") asked[line_kv("d") s line_kv("command")] = 1; else if (!(line_kv("permit") in off)) yes = 1 }
     END { for (a in asked) if (a in ran) yes = 1; exit !yes }' <<< "$l"
 }
 
@@ -870,6 +872,7 @@ acts_asked_open() { _acts_asked_file && [ -s "$_ACTS_AF" ]; }
 # each screen is a round of its own; rc 1 when nothing was written.
 acts_record_asked() {
   local use="${1:-}" by="${2:-lead}" cmd="${3:-}" name obj at act said sum rc=0 num="" own
+  local raise='^--to ([0-9]+)( --adds ([0-9]+))?$'
   [ -n "$ACTS_ASKS" ] && bionic_need owed.sh owed_open && bionic_need log.sh log_append && _owed_at || return 1
   cmd="$(_owed_clean "${cmd:0:300}")"; by="$(_owed_clean "$by")"
   case "$ACTS_NUM" in D[1-9]*) num="$ACTS_NUM" ;; esac
@@ -878,9 +881,12 @@ acts_record_asked() {
     [ -n "$name" ] || continue
     acts_key "$name"; acts_row "$name" || :
     own=(${at:+"commit=$at"}); [ -z "$act" ] || own=("scope=$(log_text "$at")" "covers=$(log_text "$act")" "said=$(log_text "$said")")
+    # With the screen off the hook's two acts alone leave an event. A figure the shell fills in was shown to nobody.
+    [ -z "$ACTS_OFF" ] || [ "$name" = "$ACTS_RAISE_ROW" ] || [ "$name" = "$ACTS_PERMIT_ROW" ] || continue
+    [ "$name" != "$ACTS_RAISE_ROW" ] || [[ ! $obj =~ $raise ]] || own=("allowance=${name##* }" "to=${BASH_REMATCH[1]}" "adds=${BASH_REMATCH[3]:-0}")
     RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" ${num:+"d=$num"} "question=$(_owed_clean "$ACTS_QUESTION")" "object=$(_owed_clean "$obj")" "use=${use:--}" \
-      "by=$by" ${own[@]+"${own[@]}"} ${ACTS_PERMIT:+"permit=$ACTS_PERMIT" "said=$ACTS_SAID"} "command=$cmd" >/dev/null 2>&1 || rc=1
-    [ -z "$ACTS_PERMIT" ] || continue
+      "by=$by" ${own[@]+"${own[@]}"} ${ACTS_PERMIT:+"permit=$ACTS_PERMIT" "said=$ACTS_SAID"} ${ACTS_OFF:+screen=off} "command=$cmd" >/dev/null 2>&1 || rc=1
+    [ -z "$ACTS_PERMIT$ACTS_OFF" ] || continue
     owed_open --answers - "$ACTS_KEY" "$ACTS_QUESTION${obj:+ ($obj)}" \
       "${num:+$num · }$ACTS_ASKED_SAYS$cmd" "$sum" >/dev/null 2>&1 || rc=1
     _acts_asked_file && printf '%s\t%s\t%s\n' "$by" "${use:--}" "$ACTS_KEY" >> "$_ACTS_AF" 2>/dev/null || rc=1
@@ -911,21 +917,34 @@ acts_asker() {
   ACTS_USE=""; [[ $BIONIC_INPUT =~ $re ]] && ACTS_USE="${BASH_REMATCH[1]}"
   ACTS_BY="$(bionic_jq .agent_id)"; ACTS_BY="${ACTS_BY:+agent $ACTS_BY}"; ACTS_BY="${ACTS_BY:-lead}"
 }
-# acts_permit_ran: this call ran, so each permission it asked for is recorded, once, from the log: the asker's next call
-# may have closed the question. The command alone is matched: its output may hold any word.
-acts_permit_ran() {
-  local p n s c w re='"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*permit'
-  [[ $BIONIC_INPUT == *permit* && $BIONIC_INPUT =~ $re ]] || return 0
+# acts_ran: this call ran, so each permission and raise of spending it asked for is recorded, from the log: the asker's
+# next call may have closed the question. The command alone is matched: its output may hold any word.
+acts_ran() {
+  local p n k way a b c w re='"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*(permit|live-spend)'
+  case $BIONIC_INPUT in *permit*|*live-spend*) [[ $BIONIC_INPUT =~ $re ]] || return 0 ;; *) return 0 ;; esac
   p="$(session_run "$BIONIC_ROOT" "$BIONIC_SID")"
   case "$p" in 'bound-open '*) p="${p#* }" ;; *) return ;; esac
   acts_asker
-  bionic_need reader.sh reader_events && bionic_need proof.sh proof_standing && w="$(reader_events "$p")" || return 1
+  bionic_need reader.sh reader_events && w="$(reader_events "$p")" || return 1
   awk -F'|' -v u="$ACTS_USE" -v b="$ACTS_BY" "$_READER_AWK"'line_kv("use") != u { next }
     ev() == "approval" { o = "" }
-    ev() == "asked" && line_kv("by") == b && line_kv("covers") != "" { o = o line_kv("scope") "\t" line_kv("covers") "\t" line_kv("said") "\n" }
-    END { printf "%s", o }' <<< "$w" | while IFS="$ACTS_TAB" read -r s c w; do
-      n="$(proof_standing_next "$p")" && proof_standing "$p" "$BIONIC_ROOT" "$n" "scope=$s" "covers=$c" "said=$w" "use=$ACTS_USE"
+    ev() != "asked" || line_kv("by") != b { next }
+    { way = line_kv("screen") == "off" ? "screen-off" : "prompt"; if (line_kv("permit") != "") way = line_kv("permit") }
+    line_kv("covers") != "" { o = o "permit\t" way "\t" line_kv("scope") "\t" line_kv("covers") "\t" line_kv("said") "\n" }
+    line_kv("allowance") != "" { o = o "raise\t" way "\t" line_kv("allowance") "\t" line_kv("to") "\t" line_kv("adds") "\n" }
+    END { printf "%s", o }' <<< "$w" | while IFS="$ACTS_TAB" read -r k way a b c; do
+      case "$k" in
+        raise) _acts_raise "$p" "$a" "$b" "$c" "$way" ;;
+        permit) [ "$way" = screen-off ] || way=""
+          bionic_need proof.sh proof_standing && n="$(proof_standing_next "$p")" \
+          && proof_standing "$p" "$BIONIC_ROOT" "$n" "scope=$a" "covers=$b" "said=$c" "use=$ACTS_USE" ${way:+screen=off} ;;
+      esac
     done
+}
+# _acts_raise <plan> <allowance> <to> <adds> <via>: judged again, as a command may exit 0 past the verb's refusal.
+_acts_raise() {
+  bionic_need plan-read.sh allowance_over && allowance_over "$1" "$2" "$3" && person_name "$BIONIC_ROOT" || return 1
+  allowance_raise "$1" "$2" "$ALLOWANCE_N" "$3" "$4" "$PERSON_NAME" "approve raise $2 --to $3" "" "" "$ACTS_USE" "$5"
 }
 # acts_put <what was asked about> — the fold's asks, told to the person's channel by question and recorded with the call's
 # id; the send, sent apart, never holds the prompt. A plan verb's dry commit records none.
@@ -943,13 +962,17 @@ acts_put() {
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
     acts_record_asked "$ACTS_USE" "$ACTS_BY" "$1" || :
 }
-# acts_permitted: folded last, so a command a wall blocks leaves no use; an act whose use cannot be kept does not run.
+# acts_permitted: folded last, so a blocked command, an agent's asking one among them, leaves no event. An act whose use
+# cannot be kept does not run. With the screen off, the gate's reading of the typed command says the lead ran it.
 acts_permitted() {
-  [ -n "$ACTS_PERMIT" ] && [ "$BIONIC_FOLD_BLOCKS" = 0 ] || return 0
+  [ "$BIONIC_FOLD_BLOCKS" = 0 ] || return 0
+  [ -n "$ACTS_PERMIT" ] || { [ -n "${ACTS_ASKS:-}" ] && bionic_need roots.sh config_value \
+    && [ "$(config_value "$BIONIC_ROOT" permission-screen on)" = off ] && ACTS_OFF=1; } || return 0
   case "$BIONIC_SID" in planverb-*) return 0 ;; esac
   acts_asker
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
     acts_record_asked "$ACTS_USE" "$ACTS_BY" "$COMMAND" && return 0
+  [ -n "$ACTS_PERMIT" ] || return 0
   fold_block exit2 ask "the use of $ACTS_PERMIT could not be recorded" "make the run's log writable" "It did not run."
   return 2
 }

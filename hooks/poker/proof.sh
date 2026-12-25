@@ -615,25 +615,28 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     say "approve — undo: bash ${HOOK_DIR}/session-poker.sh approve $AP_NAME"
     exit 0
   }
-  # A raise is the person's, so its number is theirs. An overrun's raise closes its budget's ask, `budget:<b>`.
+  # A raise is the person's, so its number is theirs. An overrun's raise closes its budget's ask, `budget:<b>`. A
+  # script runs this verb too, so live-spend is written after the asking call alone (lib/acts.sh `acts_ran`).
   raise_lines() {
-    local was adds=" --adds <minutes>"
+    local adds=" --adds <minutes>" rc=0
     [ "$AP_RAISE" != live-spend ] || adds=""
-    bionic_need plan-read.sh allowance_value && was="$(allowance_value "$PV_PLAN" "$AP_RAISE")" || was="$?"
-    case "${was#* }" in raised|approved|rule) ;; 2)
+    bionic_need plan-read.sh allowance_over && allowance_over "$PV_PLAN" "$AP_RAISE" "$AP_NUM" || rc=$?
+    case "$rc" in 0) ;; 2)
       die "REFUSED — $(budget_unkept "$PV_PLAN" "no allowance is read" "nothing was appended") Fix: $BUDGET_WAY_BACK"
+      exit 1 ;; 3)
+      die "REFUSED — $AP_NUM is not above the value of $AP_RAISE, $ALLOWANCE_N; nothing was appended. Fix: session-poker.sh approve raise $AP_RAISE --to <a number above it>$adds"
       exit 1 ;; *)
       die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
       exit 1 ;; esac
-    if [ "$AP_NUM" -le "${was%% *}" ]; then
-      die "REFUSED — $AP_NUM is not above the value of $AP_RAISE, ${was%% *}; nothing was appended. Fix: session-poker.sh approve raise $AP_RAISE --to <a number above it>$adds"
-      exit 1
-    fi
     approval_who
-    allowance_raise "$PV_PLAN" "$AP_RAISE" "${was%% *}" "$AP_NUM" "$AP_ADDS" "$AP_WHO" "approve raise $AP_RAISE --to $AP_NUM" \
+    if [ "$AP_RAISE" = live-spend ]; then
+      say "approve raise — live-spend: $ALLOWANCE_N to $AP_NUM stands once this call returns, if its command names that figure; this verb wrote nothing."
+      exit 0
+    fi
+    allowance_raise "$PV_PLAN" "$AP_RAISE" "$ALLOWANCE_N" "$AP_NUM" "$AP_ADDS" "$AP_WHO" "approve raise $AP_RAISE --to $AP_NUM" \
       || poker_unwritten "the raise of $AP_RAISE in the run's log of $PV_PLAN (make the record directory beside the plan writable)" "approve raise $AP_RAISE --to $AP_NUM --adds $AP_ADDS"
     case "$AP_RAISE" in overrun-?*) proof_owed close "budget:${AP_RAISE#overrun-}" "raise $AP_RAISE" ;; passes) proof_owed close budget:passes "raise passes" ;; esac
-    say "approve raise — $AP_RAISE: ${was%% *} to $AP_NUM, raised by $AP_WHO, appended to the run's log of $PV_PLAN."
+    say "approve raise — $AP_RAISE: $ALLOWANCE_N to $AP_NUM, raised by $AP_WHO, appended to the run's log of $PV_PLAN."
     exit 0
   }
 
@@ -761,7 +764,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     if [ "$SG_ACT" = permit ]; then
       BIONIC_ROOT="$PV_REPO"; bionic_need acts.sh acts_permit; acts_screen "" || :
       acts_permit ${SG_OPS[@]+"${SG_OPS[@]}"} || { die "REFUSED — $ACTS_P_WHY. Nothing was recorded. Fix: session-poker.sh standing permit with that mended."; exit 1; }
-      say "standing — recorded once this call returns, if Claude Code's prompt asked: session-poker.sh standing lists its <n>, and BIONIC_RULING=standing.<n> before that act alone, from $PV_REPO, runs it with no prompt."
+      say "standing — recorded once this call returns, unless a script ran it: session-poker.sh standing lists its <n>, and BIONIC_RULING=standing.<n> before that act alone, from $PV_REPO, runs it with no prompt."
       exit 0
     fi
     if [ "$SG_ACT" = rule ]; then
