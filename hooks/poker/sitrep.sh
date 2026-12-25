@@ -2132,6 +2132,7 @@ sitrep_tick_line() {
     case "$1" in *'*'*|*'`'*|*'~'*|*\\*|*']('*|*'<'[A-Za-z!/]*) return 0 ;; esac
     [[ "$1" =~ $lead ]] || [[ "$1" =~ $side ]]
   }
+  decisions_no() { die "REFUSED — $1; nothing is written. Fix: $2"; }  # <what is wrong> <how to write it>
   # decisions_parts <D<n>> <round> <the put's form> <what is decided> <option recommended> [<part>=<words>]…
   # -> DP_OPTS the count of options, DP_ASKED the words; 1, the refusal said. A put holding `undo=` is one of the form
   # without measures, put again from the log: it is held to the parts that form had.
@@ -2162,15 +2163,15 @@ sitrep_tick_line() {
         easy|costly|never) levels=$((levels + 1)); k="--$k" ;;
         *) k="--$k" ;;
       esac
-      case "$v" in ''|*'|'*|*[[:cntrl:]]*) die "REFUSED — $k is one line of words, with no |; nothing is written. Fix: $cmd"; return 1 ;; esac
+      case "$v" in ''|*'|'*|*[[:cntrl:]]*) decisions_no "$k is one line of words, with no |" "$cmd"; return 1 ;; esac
       if [ -z "$old" ] && decisions_marked "$v"; then
-        die "REFUSED — $k holds a Markdown mark, which would break the frame; nothing is written. Fix: say it in plain words, with no * \` ~ \\ _ link or <tag>, and no heading, quote or list mark at its start: $cmd"
+        decisions_no "$k holds a Markdown mark, which would break the frame" "say it in plain words, with no * \` ~ \\ _ link or <tag>, and no heading, quote or list mark at its start: $cmd"
         return 1
       fi
       case "$k:$v" in "measure "*:[Aa]' '[Yy][Ee][Ss]' '[Aa][Ll][Ss][Oo]' '[Gg][Rr][Aa][Nn][Tt][Ss])
-        die "REFUSED — '$v' is the line the tool writes for what a yes grants; nothing is written. Fix: give the measure another name: $cmd"; return 1 ;; esac
+        decisions_no "'$v' is the line the tool writes for what a yes grants" "give the measure another name: $cmd"; return 1 ;; esac
       i="$(bionic_chars "$v")"; [ "$i" -le "$cap" ] && continue
-      die "REFUSED — $k is $i characters and $holds; nothing is written. Fix: say it in fewer words, or split the decision: one that does not fit is two."
+      decisions_no "$k is $i characters and $holds" "say it in fewer words, or split the decision: one that does not fit is two."
       return 1
     done
     [ -z "$rec" ] || seen="${seen}recommends "; [ "$DP_OPTS" -lt 2 ] || seen="${seen}option "; [ "$facts" -eq 0 ] || seen="${seen}facts "; [ "$round" -gt 1 ] || seen="${seen}changed "
@@ -2202,7 +2203,7 @@ sitrep_tick_line() {
     case "$patch" in ,1|,1,*) v="${patch//[!,]/}"; [ "${#v}" -eq "$DP_OPTS" ] || k="option 1 is a patch while another option is none: put the clean design first" ;; esac
     case "$rec" in 0*|*[!0-9]*) i=0 ;; *) i="$rec" ;; esac
     [ "$i" -ge 1 ] && [ "$i" -le "$DP_OPTS" ] || k="--recommends takes the number of one of its $DP_OPTS options"
-    [ -z "$k" ] || { die "REFUSED — $k; nothing is written. Fix: $cmd"; return 1; }
+    [ -z "$k" ] || { decisions_no "$k" "$cmd"; return 1; }
   }
   # THE PUT: one round, by orchestrator, with its parts, the rows it holds (a sealed plan cannot gain an approval
   # read, so the put names them), its wait line and grants, then an ask on the register; prints the frame last.
