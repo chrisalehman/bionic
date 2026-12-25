@@ -103,7 +103,7 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed 
 # run_counts <plan> <project root> [<instant> [<calls> [<units_growth lines>]]] -> the counts over the facts written by <instant>, else now:
 # `run: tasks=<n> landed=<n>[ dropped=<n>] planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n>[ yours=<n>
 # yours-met=<n> yours-waived=<n>] · calls=<n>` and each sort's `<sort>=<n>`, in name order. A criterion only the person can
-# approve (tier T4) counts under yours alone. The tasks are the plan's rows as they stand, added those `units_growth` reads
+# approve counts under yours alone. The tasks are the plan's rows as they stand, added those `units_growth` reads
 # added; a full run is a `follow` event with a result; a waived or a refuted criterion is never met; the calls are run_calls's at
 # <instant>, which a caller holding them passes, as it passes the growth it read. 2 unread.
 run_counts() {
