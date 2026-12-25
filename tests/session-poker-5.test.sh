@@ -269,16 +269,15 @@ expect_eq "FR-2 AC-10.1 AC-10.3 the refusal for want of a principle asks the fir
 FR_ASK="$(bash -c '. "$1/opinion.sh" && opinion_prompt a b c' _ "$CK_LIB")"
 expect_eq "FR-2b …and the checker's prompt says when to object in that question alone, asked whole on every call" "1|1" \
   "$(printf '%s\n' "$FR_ASK" | /usr/bin/grep -cxF -- "$FR_Q")|$(printf '%s\n' "$FR_ASK" | /usr/bin/grep -ci 'object only\|object if\|object when')"
-# FR_B is a put's parts before its level of undoing, its principle and its options; FR_O two options of two measures.
+# FR_B is a put before its undo word, principle and options; FR_O two options of two measures.
 FR_B=(--recommends 1 --facts none --why w --measure Work --measure 'Main risk')
 FR_O=(--option a --answer x --answer y --option b --answer x --answer y)
 FR_L=""; FR_N=40; for f in --easy --costly --never; do fr_put "D$FR_N" t "${FR_B[@]}" --principle p "$f" u "${FR_O[@]}"; FR_L="$FR_L$FR "; FR_N=$((FR_N + 1)); done
-expect_eq "FR-7 AC-15.6 each of the three levels of undoing is taken" "0|written 0|written 0|written " "$FR_L"
-fr_put D2 t "${FR_B[@]}" --principle p --easy u --never v "${FR_O[@]}"; FR_L="$FR|$(fr_said 'one of --easy, --costly and --never')"
-fr_put D2 t "${FR_B[@]}" --principle p "${FR_O[@]}"; FR_L="$FR_L|$FR"
-expect_eq "FR-7b …and a put with two levels, or with none, is refused, nothing written" "1|same|1|1|same" "$FR_L"
-fr_put D8 t "${FR_B[@]}" --never u "${FR_O[@]}"; FR_L="$FR|$(fr_said 'D8 lacks --principle')"; fr_put D8 t "${FR_B[@]}" --easy u "${FR_O[@]}"; FR_L="$FR_L|$FR"
-expect_eq "FR-7c a choice that cannot be undone is refused with no principle, and one easy to undo is written with none" "1|same|1|0|written" "$FR_L"
+fr_put D2 t "${FR_B[@]}" --principle p --easy u --never v "${FR_O[@]}"; FR_L="$FR_L$FR|$(fr_said 'one of --easy, --costly and --never') "
+fr_put D2 t "${FR_B[@]}" --principle p "${FR_O[@]}"; FR_L="$FR_L$FR"
+expect_eq "FR-7 AC-15.6 each level of undoing is taken; two, or none, are refused" "0|written 0|written 0|written 1|same|1 1|same" "$FR_L"
+fr_put D8 t "${FR_B[@]}" --never u "${FR_O[@]}"; FR_L="$FR|$(fr_said 'D8 lacks --principle')"; fr_put D8 t "${FR_B[@]}" --easy u "${FR_O[@]}"
+expect_eq "FR-7c a choice that cannot be undone needs a principle, one easy to undo none" "1|same|1|0|written" "$FR_L|$FR"
 FR_M=(--recommends 1 --facts none --why w --easy u)
 fr_put D9 t "${FR_M[@]}" --measure Work --option a --answer x --option b --answer x; FR_L="$FR|$(fr_said 'two to four --measure')"
 fr_put D9 t "${FR_M[@]}" --measure m1 --measure m2 --measure m3 --measure m4 --measure m5 --option a --option b; FR_L="$FR_L|$FR|$(fr_said 'two to four --measure')"
@@ -288,15 +287,10 @@ fr_put D10 t "${FR_B[@]}" --easy u --option a --answer x --answer y --option b -
 fr_put D10 t "${FR_B[@]}" --easy u --option a --answer x --answer y --answer z --option b --answer x --answer y; FR_L="$FR_L|$FR|$(fr_said 'option 1 has 3 answers and the decision has 2 measures')"
 fr_put D10 t "${FR_B[@]}" --easy u --answer x "${FR_O[@]}"; FR_L="$FR_L|$FR|$(fr_said '--answer follows the --option or --patch it answers')"
 expect_eq "FR-9 an answer missing, one too many and one before any option are refused by name" "1|same|1|1|same|1|1|same|1" "$FR_L"
-# Each mark formatted text draws is refused wherever a part stands; words that only look like one are taken.
-FR_L=""; for f in 'a **bold** word' 'an _italic_ word' 'the `code`' 'a ~struck~ one' 'a [link](x)' 'a <k> tag' 'a back\slash' '# a heading' '> a quote' '- an item' '+ an item' '1. an item' ' indented' '---'; do
+# Each mark formatted text draws is refused.
+FR_L=""; for f in '**b**' '_i_' '`c`' '~s~' '[l](u)' '<k>' 'a\b' '# h' '>q' '- i' '+ i' '1. i' ' i' '---'; do
   fr_put D11 t "${FR_B[@]}" --easy u --option "$f" --answer x --answer y --option b --answer x --answer y; FR_L="$FR_L$FR|$(fr_said 'holds a Markdown mark') "; done
 expect_eq "FR-10 a part that holds a Markdown mark is refused, nothing written" "$(printf '1|same|1 %.0s' {1..14})" "$FR_L"
-FR_L=""; for f in title --principle --fact --measure --option --answer --easy --why; do
-  a=(--recommends 1 --principle p --fact f --why w --easy u --measure Work --measure Risk --option a --answer x --answer y --option b --answer x --answer y); t=t
-  if [ "$f" = title ]; then t='*t*'; else for ((i = 0; i < ${#a[@]}; i += 2)); do [ "${a[i]}" != "$f" ] || { a[i + 1]='*m*'; break; }; done; fi
-  fr_put D11 "$t" "${a[@]}"; FR_L="$FR_L$FR|$(fr_said 'holds a Markdown mark') "; done
-expect_eq "FR-10b …the title, the principle, a fact, a measure, an option, an answer, the undoing and the reason alike" "$(printf '1|same|1 %.0s' {1..8})" "$FR_L"
 fr_put D11 'whether size_room is #12' "${FR_B[@]}" --easy 'a < b, -5, 1.5 days' --option '$500 to $1,500' --answer '½ day' --answer '(a patch) 2) no' --option 'c++' --answer '#1' --answer 'x - y'
 expect_eq "FR-10c …while words that only look like one are written" "0|written" "$FR"
 fr_put D12 t "${FR_B[@]}" --easy u --measure 'A yes also grants' --option a --answer x --answer y --answer nothing --option b --answer x --answer y --answer nothing
@@ -315,6 +309,8 @@ fr_long() {
   esac
   fr_put "$n" "$t" "${a[@]}"
 }
+FR_L=""; for f in title --principle --fact --measure --option --answer --easy --why; do fr_long "$f" '*m*'; FR_L="$FR_L$FR|$(fr_said 'holds a Markdown mark') "; done
+expect_eq "FR-10b …in the title, the principle, a fact, a measure, an option, an answer, the undo word and the reason alike" "$(printf '1|same|1 %.0s' {1..8})" "$FR_L"
 for f in title --principle --fact --option --patch --answer --easy --costly --never --why; do
   fr_long "$f" "${FR_160}a"; FR_L="$FR|$(fr_said '161 characters')"; fr_long "$f" "$FR_160"
   expect_eq "FR-3 AC-15.2 a line of 161 characters is refused ($f), its count said; one of 160 is written" "1|same|1|0|written" "$FR_L|$FR"; FR_N=$((FR_N + 1))
@@ -394,19 +390,15 @@ expect_eq "FK-2e …and four are the list" "0|0|4|1" "$RC|$(fl_line '^|')|$(fl_l
 FL_U=(--recommends 2 --why w --measure Work --measure Risk "${FL_O[@]}")
 fl_put D6 t "${FL_U[@]}" --facts none --easy 'one command' --principle 'never printed here' --changed "$FR_60"
 expect_eq "FK-3 AC-15.4 a later round says what changed at the end of the undo line, and an easy choice prints no principle" \
-  "0|Easy to undo: one command · round 6: $FR_60|0|0" "$RC|$(fl_frame | sed -n 3p)|$(fl_line 'never printed here')|$(fl_line 'The answer changes')"
-expect_eq "FK-3b …its table stands directly under it" "| | 1. Ask first | 2. Retry for three days |" "$(fl_frame | sed -n 5p)"
+  "0|Easy to undo: one command · round 6: $FR_60|| | 1. Ask first | 2. Retry for three days ||0|0" "$RC|$(fl_frame | sed -n '3,5p' | paste -sd'|' -)|$(fl_line 'never printed here')|$(fl_line 'The answer changes')"
 fl_put D6 t "${FL_U[@]}" --never 'the old files are gone' --principle 'keep what cannot be made again' --changed c --fact 'a copy exists.' --fact 'no one reads them'
-expect_eq "FK-3c a choice that cannot be undone says so, its principle bare directly above the options" \
-  "Cannot be undone: the old files are gone · round 7: c|keep what cannot be made again||| | 1. Ask first | 2. Retry for three days |" "$(fl_frame | sed -n '3p;5,7p' | paste -sd'|' -)"
-expect_eq "FK-3d …and each fact is one sentence opened by the tool's words, its full stop not doubled" \
-  "The answer changes if a copy exists.|The answer changes if no one reads them." "$(fl_frame | /usr/bin/grep '^The answer' | paste -sd'|' -)"
+expect_eq "FK-3c a choice that cannot be undone says so, its principle bare above the options, each fact one sentence, its stop not doubled" \
+  "Cannot be undone: the old files are gone · round 7: c|keep what cannot be made again||| | 1. Ask first | 2. Retry for three days ||The answer changes if a copy exists.|The answer changes if no one reads them." "$(fl_frame | sed -n '3p;5,7p' | paste -sd'|' -)|$(fl_frame | /usr/bin/grep '^The answer' | paste -sd'|' -)"
 poke "$RF1" decisions rule D6 --option 2; poke "$RF1" decisions put D6 again
 expect_eq "FK-4 a ruled decision put again draws the parts it had, its ruling undone" "0|Cannot be undone: the old files are gone · round 8: its ruling is undone|| | 1. Ask first | 2. Retry for three days |" \
   "$RC|$(fl_frame | sed -n '3p;7p' | paste -sd'|' -)"
-expect_eq "FK-5 with one decision open the reply line is bare" "Reply **1** or **2**" "$(fl_frame | tail -1)"
-fl_put D7 'the other' "${PUT_PARTS[@]}"
-expect_eq "FK-5b …and with another open it carries the number" "0|Reply **D7: 1** or **D7: 2**" "$RC|$(fl_frame | tail -1)"
+FL_L="$(fl_frame | tail -1)"; fl_put D7 'the other' "${PUT_PARTS[@]}"
+expect_eq "FK-5 the reply line is bare with one decision open and carries the number with another" "Reply **1** or **2**|0|Reply **D7: 1** or **D7: 2**" "$FL_L|$RC|$(fl_frame | tail -1)"
 # An older put: the parts of the form before, one with a grant, read from the log as it stands.
 printf '%s\n' 'run/v1|ev=decision|entry=Δ90|d=D30|verb=put|by=orchestrator|title=an older one|wait=w|rec=1|principle=one home|fact1=a second reader comes|opt1=keep it|opt2=copy it|patch=2|undo=a day of edits|why=nothing reads it|at=2026-10-05T10:02:00Z' \
   'run/v1|ev=decision|entry=Δ91|d=D31|verb=put|by=orchestrator|title=an older grant|wait=w|rec=1|grants=1=raise:overrun-code:6|principle=p|opt1=raise it|opt2=hold|undo=u|why=y|at=2026-10-05T10:03:00Z' >> "$LF1"; seal_fixture "$PF1" "$LF1"
@@ -445,13 +437,15 @@ fg_put; expect_eq "FG-1 a decision whose options grant nothing prints no grants 
 fg_put --grants 1=raise:overrun-tests:5,000
 expect_eq "FG-2 a raise says in words the figure it stands at and the figure it goes to, the other option nothing" \
   "0|| A yes also grants | test overrun 3000 to 5000 | nothing |" "$RC|$(fg_row)"
-fg_put --grants 1=raise:overrun-tests:5000 --grants 2=merge:go
-expect_eq "FG-3 an approval is said by its name, never its grant's words" "0|| A yes also grants | test overrun 3000 to 5000 | approval merge |" "$RC|$(fg_row)"
-fg_put --grants 2=size-room:22,000
-expect_eq "FG-4 the size room, none standing, is said by its new figure" "0|| A yes also grants | nothing | size room 22000 |" "$RC|$(fg_row)"
+fg_put --grants 1=merge:go --grants 2=size-room:22,000
+expect_eq "FG-3 an approval is said by its name, never its grant's words; a room none stands for by its new figure" "0|| A yes also grants | approval merge | size room 22000 |" "$RC|$(fg_row)"
 fg_put --grants 1=raise:overrun-tests:5000 --grants 1=raise:overrun-code:200000000 --grants 2=merge:go
 expect_eq "FG-5 two grants of one option join by a semicolon, and a cell past 40 characters draws the list" \
   "0|0|    - A yes also grants: test overrun 3000 to 5000; code overrun 100000000 to 200000000~    - A yes also grants: approval merge" "$RC|$(fl_line '^|')|$(fg_row)"
+OWED_ROOT="$RG1" OWED_PLAN="$PG1" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "size-room <n>" approve:size-room t r' _ "$SP_SCR/lib"
+poke "$RG1" approve size-room --to 3000; fg_put --grants 1=raise:size-room:7,000
+expect_eq "FG-6 …and one that stands by both figures" "0|| A yes also grants | size room 3000 to 7000 | nothing |" "$RC|$(fg_row)"
+
 # The design holds D1, so the first number is D2.
 RL="$(make_repo frame-look)"; PL="$RL/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; plan_fixture --current 1 "$PL" wave > /dev/null
 FL_S="${PL%/plans/*}/specs/epic-99-fixture/wave-01-fixture"; plan_fixture_requirements "$FL_S.requirements.md"; plan_fixture_spec "$FL_S.spec.md"
