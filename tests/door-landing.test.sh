@@ -9,8 +9,8 @@
 #            name. The door refuses the piece and the release-check verb refuses the person's merge of it: each run is
 #            the judge's copy in a landing tree, never the target's or the head's, and each names the judge. With the
 #            runner pointed at the head, the piece publishes; both call one runner, which alone runs the declared release check.
-#   §OWN-READING, §OLD-LIMIT with `release-limits:` declared, the verb reads the head with its own copy and holds it to the
-#            last release's limits, by that release's copy; a landing is judged by the last release's copy alone.
+#   §OWN-READING with `release-limits:` declared, the verb reads the head with its own copy; a landing, with the last release's.
+#   §OLD-LIMIT …and holds the head to the last release's limits, by that release's copy.
 #   §DECLARED the check's files are `release-check-files:`: a piece changing a declared file the check never loads
 #            lands, and its line and the release approval name the file; a piece changing an undeclared file
 #            lands named by neither. Of the closure's functions only the intersection is named in the tree.

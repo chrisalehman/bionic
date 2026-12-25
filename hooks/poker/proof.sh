@@ -1708,7 +1708,7 @@ DSP_READINGS
       RC_BY="$RC_BASE"; RC_WHO="$RC_FROM"
       case "$RC_KEY$RC_LIM" in release-check?*) RC_BY="$RC_HEAD"; RC_WHO="the head's own copy" ;; esac
       if ! worktree_check_run "$PV_REPO" "$PV_PLAN" "$RC_BY" "$RC_BASE" "$RC_HEAD" "$RC_CO" "" "$RC_KEY"; then
-        die "REFUSED — the declared $RC_KEY ($(clean "$WT_CHECK_CMD")) cannot be run as ${RC_BY:0:12} ($RC_WHO) holds it: $(clean "$WT_CHECK_OUT"). No proof was written and the plan is unchanged."
+        die "REFUSED — the declared $RC_KEY ($(clean "$WT_CHECK_CMD")) cannot be run as ${RC_BY:0:12} ($RC_WHO) holds it: $(clean "$WT_CHECK_OUT"). No proof was written; mend that and run release-check again."
         exit 1
       fi
       RC_OUT="${RC_OUT:+$RC_OUT$'\n'}$WT_CHECK_OUT"

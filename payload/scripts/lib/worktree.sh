@@ -506,9 +506,9 @@ RB_TAGS
   [ -n "$RB_BASE" ]
 }
 
-# The one runner of the declared `release-check:`, or of the command <key> names, as the judge holds it: <judge>,
-# else `release_base`, else <base> (WT_CHECK_FROM says which), in a landing tree. Words split on blanks, no glob, an
-# absolute word under <root> read inside the tree. Exports BIONIC_CHECK_PROJECT, _BASE, _HEAD, _TREE, _BRANCH and
+# The one runner of `release-check:`, or <key>'s command, as the judge holds it: <judge>, else
+# `release_base`, else <base> (WT_CHECK_FROM), in a landing tree. Words split on blanks, no glob; one under
+# <root> is read inside the tree. Exports BIONIC_CHECK_PROJECT, _BASE, _HEAD, _TREE, _BRANCH and
 # _RELEASE. Sets WT_CHECK_CMD, _OUT, _RC, _JUDGE, _FROM, _DIR, _BEFORE (<tree>'s changes before the check) and _LEFT.
 worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>] [<key>] -> 0 ran · 1 none declared · 2 not run
   local root="$1" plan="$2" judge="$3" base="$4" head="$5" tree="${6:-}" branch="${7:-}" lt rp rel=""
