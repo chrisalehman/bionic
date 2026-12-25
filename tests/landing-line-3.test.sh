@@ -1472,11 +1472,19 @@ ca_model '{"ok": true}'; RC5="$(ll_world)"; git -C "$RC5/.worktrees/T1" reset -q
 git -C "$RC5/.worktrees/T1" add README.md && git -C "$RC5/.worktrees/T1" commit -qm "T1: prose"; ll_launch "$RC5" T1 ""; ll_verb "$RC5" T1
 expect_eq "(CA5) a change of prose alone lands unasked" "0 T1:queue 0 |" "$LL_RC $(own_rows "$RC5") $(ll_lines "$CA_DIR/count") $(ca_said "$RC5")|$(ca_field "$RC5")"
 
-# In a shell of its own: the door's library sets names this suite sets too.
-CA6="$( . "$REPO/tests/lib/rehearsal.sh" && d="$WORLD_ROOT/ca6" && mkdir -p "$d/h" && rh_host "$d/h" || exit 1
-  ca_found() { door_run "$d" "$@" bash -c 'command -v claude'; cmp -s "$DOOR_OUT" "$REPO/tests/lib/stub-bin/claude" && printf 'silent '; }
-  ca_found env; ca_found env PATH="$RH_GHPATH" )"
-expect_eq "(CA6) a command of the door fixture, and one on its pull request's PATH, finds the silent claude" "silent silent " "$CA6"
+# ca_client <PATH before the door's library loads> [<folder put on PATH after>] -> what a door_run command finds as claude, and
+# one on the pull request's PATH: silent, or its folder's name. Its world and temporary folder are its own; what is found is
+# never run.
+CA_W="$WORLD_ROOT/ca6"; CA_STUB="$REPO/tests/lib/stub-bin"; CA_P="${PATH#"$CA_DIR:"}"; CA_BARE="$CA_W-live:${CA_P//"$CA_STUB:"/}"
+mkdir -p "$CA_W/h" "$CA_W/kit" "$CA_W-tmp/own" "$CA_W-live"
+for i in "$CA_W/kit" "$CA_W-tmp/own" "$CA_W-live"; do : > "$i/claude"; chmod +x "$i/claude"; done
+ca_client() ( WORLD_ROOT="$CA_W"; export TMPDIR="$CA_W-tmp"; PATH="$1"; . "$REPO/tests/lib/rehearsal.sh" || exit 1; PATH="${2:+$2:}$PATH"; rh_host "$CA_W/h"
+  door_run "$CA_W/h" bash -c 'command -v claude'; a="$DOOR_OUT"; door_run "$CA_W/h" env PATH="$RH_GHPATH" bash -c 'command -v claude'
+  for i in "$a" "$DOOR_OUT"; do cmp -s "$i" "$CA_STUB/claude" && printf 'silent ' || { i="${i%/claude}"; printf '%s ' "${i##*/}"; }; done )
+expect_eq "(CA6) a command of the door fixture never finds the live claude, in a suite or outside one" "silent silent | silent silent " \
+  "$(ca_client "$CA_P:$CA_W-live")| $(ca_client "$CA_BARE")"
+expect_eq "(CA6) …a suite's own is found, put on PATH before the library loads or after, and so is a kit's, the tree's silent one ahead of it or not" \
+  "own own | own own | kit kit | kit kit " "$(ca_client "$CA_W-tmp/own:$CA_P")| $(ca_client "$CA_P" "$CA_W-tmp/own")| $(ca_client "$CA_STUB:$CA_W/kit:$CA_BARE")| $(ca_client "$CA_W/kit:$CA_BARE")"
 
 section "§CHANGE-NOTED: only an objection naming existing code returns the row, and only with the rule on; any other lands and is noted (AC-8.5)"
 # fails-when: an objection of another kind, or any with the rule off, holds the landing (CN1); the note is dropped or told twice
