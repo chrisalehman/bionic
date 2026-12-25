@@ -319,8 +319,6 @@ sp_rule_said() {  # <root> -> the pages holding a sentence of the section or a k
         END { gsub(/[[:space:]]+/, " ", t); for (i = 1; i <= k; i++) if (index(t, n[i])) { print f; exit } }' "$nd" "$f"
     done) | paste -sd' ' -
 }
-expect_eq "W.6 AC-33.2 no page but the decision page holds a sentence of the section or a known paraphrase" \
-  "$SP_DECIDE" "$(sp_rule_said "$SP_REPO")"
 SP_POINTED="$SP_SKILL_REL skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/steps/3.md skills/canonical-sdlc/steps/6.md payload/context/severity.md skills/canonical-sdlc/operational-rules.md payload/context/working-principles.md"
 expect_eq "W.7 AC-33.2 each of the seven pages that stated the rule points to the section by its heading" "" \
   "$(for p in $SP_POINTED; do /usr/bin/grep -qF '"Whose call it is"' "$SP_REPO/$p" || printf '%s ' "$p"; done)"
@@ -347,17 +345,14 @@ expect_eq "G.1b …and how hard a call is to undo is the weight inside it, from 
 awk '{ print } $0 == "## When it applies" { print ""; print "A call is the person'"'"'s when it is hard to undo or changes what the release contains." }' \
   "$SP_REPO/$SP_DECIDE" > "$SANDBOX/decide-two.md"
 expect_eq "G.1p …with the old conditions planted under another heading, the page reads two" "2|1|1" "$(sp_regret "$SANDBOX/decide-two.md")"
-expect_eq "G.2 AC-11.1 no other page states a test" "$SP_DECIDE" "$(sp_rule_said "$SP_REPO")"
-SP_G=0
-while IFS='|' read -r sp_t sp_p sp_w; do
-  SP_G=$((SP_G + 1)); SP_GR="$(sp_copy "regret-$SP_G")"; printf '\n%s\n' "$sp_w" >> "$SP_GR/agents-src/templates/$sp_t"
-  ( cd "$SP_GR" && bash agents-src/render.sh > /dev/null 2>&1 )
-  expect_eq "G.2p …with '$sp_w' planted in $sp_t and rendered, the search names $sp_p" "1" "$(sp_rule_said "$SP_GR" | tr ' ' '\n' | /usr/bin/grep -cxF "$sp_p")"
-done <<'SP_PLANTS'
-context/working-principles.md.tmpl|payload/context/working-principles.md|If a wrong call can be reverted, make it and move on.
-context/working-principles.md.tmpl|payload/context/working-principles.md|What it does is the user's to decide.
-commands/help.md.tmpl|payload/commands/help.md|Ask when a reasonable user would want it reversed.
-SP_PLANTS
+expect_eq "G.2 AC-11.1 no page but the decision page holds a sentence of the section or states a test" "$SP_DECIDE" "$(sp_rule_said "$SP_REPO")"
+SP_GR="$(sp_copy regret)"; SP_GT="$SP_GR/agents-src/templates"
+printf '\nIf a wrong call can be reverted, make it and move on.\n' >> "$SP_GT/context/working-principles.md.tmpl"
+printf "\nWhat it does is the user's to decide.\n" >> "$SP_GT/skills/canonical-sdlc/steps/5.md.tmpl"
+printf '\nAsk when a reasonable user would want it reversed.\n' >> "$SP_GT/commands/help.md.tmpl"
+( cd "$SP_GR" && bash agents-src/render.sh > /dev/null 2>&1 )
+expect_eq "G.2p …with an old test planted in the working principles, a step's page and the help page, the search names each" \
+  "payload/commands/help.md payload/context/working-principles.md skills/canonical-sdlc/steps/5.md $SP_DECIDE" "$(sp_rule_said "$SP_GR")"
 
 section "§ONE-QUESTION — the question is opinion.sh's constant: each template takes its token, and each page states it word for word"
 

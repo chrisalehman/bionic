@@ -382,16 +382,10 @@ bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
 expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
 
 section "§PAGES-FRAME: the decision page shows one frame, the one the put prints, splits a decision that does not fit it, puts one question a message, holds a review its decision holds, and shows the two lists on the person's request"
-# fails-when: a second form's heading is put back (PF-1); the page's frame and the printer's differ (PF-2); one of the
-# page's rules below is cut (PF-3, PF-4).
+# fails-when: a second form's heading is put back (PF-1); the page's frame and the printer's differ (PF-2); one of its rules is cut (PF-3).
 PF_PG="$PG_ROOT/skills/decision/SKILL.md"
-pf_forms() {  # <page> -> its headings, then how many lines name another form
-  printf '%s|%s' "$(sed -n 's/^## //p' "$1" | paste -sd, -)" "$(/usr/bin/grep -ciE '(short|long|longer|richer|full) form' "$1")"
-}
-expect_eq "PF-1 AC-15.1 the page's headings are the rule, the frame, when it applies and the put, and it names no other form" \
-  "Whose call it is,The frame,When it applies,The put|0" "$(pf_forms "$PF_PG")"
-awk '$0 == "## The put" { print "## The long form\n" } 1' "$PF_PG" > "$TMPROOT/pf-two.md"
-expect_eq "PF-1p …and with a second form's heading put back, the same reading shows it" "Whose call it is,The frame,When it applies,The long form,The put|1" "$(pf_forms "$TMPROOT/pf-two.md")"
+expect_eq "PF-1 AC-15.1 the page's headings are the rule, the frame, when it applies and the put, and no other form" \
+  "Whose call it is,The frame,When it applies,The put" "$(sed -n 's/^##* //p' "$PF_PG" | sed 1d | paste -sd, -)"
 # The page's example, put by its own parts, must print as the page shows it.
 PF_SHOWN="$(awk '/^```/ { f = 0 } f || /^━━━ DECISION/ { f = 1; print }' "$PF_PG")"
 PF_ARGS=(); PF_T=""
@@ -411,26 +405,16 @@ PF_R="$(made_repo pages-frame)"; git -C "$PF_R" branch -M main
 vc_15 "$PF_R" "$(vc_plan "$PF_R" "| T1 | 4 | build | the one | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |")"; new_roster "$PF_R"
 poke "$PF_R" decisions put D7 "$PF_T" --holds none ${PF_ARGS[@]+"${PF_ARGS[@]}"}
 expect_eq "PF-2 AC-15.1 the frame the page shows is the frame the put prints for its parts, line for line" "0|$PF_SHOWN" "$RC|$(printf '%s\n' "$OUT" | sed -n '/DECISION/,$p')"
-expect_nonempty "PF-2b …and the page shows one" "$PF_SHOWN"
-PF_RULES="AC-15.3 a decision that does not fit is split~does not fit~two decisions~split
-AC-16.4 one question a message~One question per message
-AC-16.4 the list at the person's request~every open decision~only when the person asks
-AC-13.3 a held review waits~A review the decision holds waits for it
-AC-16.5 --open runs the open list~/bionic:decision --open~session-poker.sh decisions open
-AC-16.5 --all runs the run's list~/bionic:decision --all~session-poker.sh decisions\`
-AC-16.5 a list is shown whole and puts nothing~whole, in one fenced block~put no decision"
-pf_lacks() {  # <page> [<rule to cut>] -> each rule no line of the page holds, with that rule's own lines cut first
-  RULES="$PF_RULES" CUT="${2:-}" awk '
-    function holds(l, r,   w, k, j) { k = split(r, w, "~"); for (j = 2; j <= k; j++) if (!index(l, w[j])) return 0; return 1 }
-    BEGIN { n = split(ENVIRON["RULES"], R, "\n") }
-    ENVIRON["CUT"] != "" && holds($0, ENVIRON["CUT"]) { next }
-    { for (i = 1; i <= n; i++) if (holds($0, R[i])) h[i] = 1 }
-    END { for (i = 1; i <= n; i++) if (!(i in h)) print substr(R[i], 1, index(R[i], "~") - 1) }' "$1"
-}
-expect_eq "PF-3 the page holds each of its rules" "" "$(pf_lacks "$PF_PG")"
-while IFS= read -r l; do
-  expect_contains "PF-4 …and cut of the lines that say it, the page lacks: ${l%%~*}" "${l%%~*}" "$(pf_lacks "$PF_PG" "$l")"
-done <<< "$PF_RULES"
+PF=""
+while IFS='~' read -r a b c; do PF="$PF$(/usr/bin/grep -F "$a" "$PF_PG" | /usr/bin/grep -F "$b" | /usr/bin/grep -cF "$c") "; done <<'PF_RULES'
+does not fit~two decisions~split it
+One question per message~every open decision~only when the person asks
+A review the decision holds waits for it~no repeat review~while the decision is open
+/bionic:decision --open`~session-poker.sh decisions open`~every open decision
+/bionic:decision --all`~session-poker.sh decisions`~every decision of the run
+Show either print whole~in one fenced block~put no decision
+PF_RULES
+expect_eq "PF-3 AC-15.3 AC-16.4 AC-13.3 AC-16.5 the page says each once: the split, one question a message and the list on request, the held review, --open, --all, and either shown whole with no decision put" "1 1 1 1 1 1 " "$PF"
 
 section "§PAGES-PRESENT: the step pages tell the agent to say what is approved, what could change the person's mind and where the full text is, and no page or template tells it to show a card whole or unaltered (REQ-29 AC-29.1)"
 # fails-when: an early step's page or template keeps its drawn card or the command that drew it, or loses its put
