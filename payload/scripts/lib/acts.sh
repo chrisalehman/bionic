@@ -15,6 +15,7 @@ session-poker.sh approve raise live-spend	paid	-	-	Raise what this run may spend
 pushes a tag	public	-	a tag=gate:* approve:tag	Put this tag on the host, where everyone sees it?
 publishes	public	-	-	Publish this release or package?
 changes protection	protection	-	-	Change who can see or reach this on the host, or its secrets or settings?
+changes the screen	protection	-	-	Change this screen?
 git push	lead	-	-
 git tag	lead	-	-
 gh pr	lead	-	-
@@ -97,6 +98,39 @@ acts_row() {
   return 1
 }
 
+# _acts_rows <list> -> _ACTS_OWN, a project's rows (`<command> | <face> | <question>`, `;` between), put before the
+# table's. One that is not whole has the face `!` and its fault as the question; ACTS_BAD is the first fault.
+_ACTS_OWN=""; _ACTS_OWN_OF=""; ACTS_BAD=""
+_acts_rows() {
+  local r n t="${1//"$ACTS_TAB"/ };" re='^ *([^|]*[^| ]) *\| *(permanent|paid|public|protection) *\| *(.*[^ ])'
+  ACTS_TABLE="${ACTS_TABLE#"$_ACTS_OWN"}"; _ACTS_OWN=""; ACTS_BAD=""
+  while [ -n "$t" ]; do
+    r="${t%%;*}"; t="${t#*;}"
+    [ -n "${r// /}" ] || continue
+    if [[ $r =~ $re ]]; then r="${BASH_REMATCH[1]}|${BASH_REMATCH[2]}|-|-|${BASH_REMATCH[3]}"
+    else
+      read -r n <<< "${r%%|*}"; r="'$n' lacks a face or a question"
+      ACTS_BAD="${ACTS_BAD:-$r}"; r="${n:--}|!|-|-|$r"
+    fi
+    _ACTS_OWN="$_ACTS_OWN${r//|/$ACTS_TAB}"$'\n'
+  done
+  ACTS_TABLE="$_ACTS_OWN$ACTS_TABLE"
+}
+
+# _acts_own <segment-line> -> 0 with _ACTS_NAME, the project's row whose program the line runs and whose words it holds.
+_acts_own() {
+  local n w h
+  [ -n "$_ACTS_OWN" ] && _git_argv_skip "$1" && git_argv_words || return 1
+  cmd_word_fold "${GIT_ARGV_WORDS[0]##*/}"
+  _ACTS_OBJECT="${GIT_ARGV_WORDS[*]}"; h=" ${_ACTS_OBJECT//=/ } "
+  while IFS="$ACTS_TAB" read -r n _; do
+    [ -n "$n" ] && read -r -a w <<< "${n//=/ }" && [ "${w[0]##*/}" = "$CMD_WORD_FOLDED" ] || continue
+    for w in "${w[@]:1}"; do case "$h" in *" $w "*) ;; *) continue 2 ;; esac; done
+    _ACTS_NAME="$n"; return 0
+  done <<< "$_ACTS_OWN"
+  return 1
+}
+
 # acts_undo <row> [<placeholder>=<words>...] -> the row's undo on stdout, each placeholder filled by the words the caller read;
 # 1 when the row has none. A clause (`; `-split) that begins with git or a command file is a command: one line, each value
 # quoted for the shell (unless ACTS_QUOTED is set, the caller having quoted them) and a command file written as
@@ -167,6 +201,8 @@ acts_never_covered() {
 
 ACTS_HOST_RE='(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
 ACTS_GIT_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
+# The settings file that holds the switch and the list, its folder, or a pattern in it.
+ACTS_SET_RE='\.bionic(/?([^/[:alnum:]_.-]|$)|/[^[:space:]]*config\.yaml|/[^[:space:]/]*[*?[{])'
 
 # How each interpreter's language launches a command: a program holding none runs no act.
 ACTS_LAUNCH='python	subprocess|os\.(system|popen|exec|spawn)|pty\.spawn|commands\.
@@ -185,7 +221,15 @@ vim	!|system[[:space:]]*\('
 # acts_screen <text> -> 0 maybe an asking act, 1 none: its words in any case, read again with quotes, backslashes and
 # line breaks split out, or a word that runs what a pipe or substitution feeds it; a substitution would be quadratic on
 # a 200 KB command.
-acts_screen() { _acts_screened "${1:-}"; }
+acts_screen() {
+  local d="${BIONIC_ROOT:-${CLAUDE_PROJECT_DIR:-$PWD}}" CONFIG_VALUE=""
+  if [ "$d" != "$_ACTS_OWN_OF" ]; then
+    _ACTS_OWN_OF="$d"; d="$d/.bionic/config.yaml"
+    [ ! -f "$d" ] || ! bionic_need roots.sh config_read || config_read screen-commands "$d"
+    _acts_rows "$CONFIG_VALUE"; ACTS_BAD=""
+  fi
+  _acts_screened "${1:-}"
+}
 
 # acts_seen <text> -> 0 with ACTS_SEEN, a listed word the text names; push and tag only beside git.
 ACTS_SEEN=""
@@ -214,7 +258,14 @@ _acts_screened() {  # <text> [seen]
   return "$rc"
 }
 _acts_listed() {  # <text> [seen] -> 0 with _ACTS_WORD; with seen, push and tag count only beside git
+  local n w
   _ACTS_WORD=""
+  [ -n "$2" ] || ! [[ "$1 ${_BIONIC_JQ_CWD:-$PWD}" =~ $ACTS_SET_RE ]] || { _ACTS_SET=1; _ACTS_WORD=config.yaml; return 0; }
+  while IFS="$ACTS_TAB" read -r n _; do
+    [ -n "$n" ] && read -r -a w <<< "$n" || continue
+    for w in "${w[@]}"; do case "$1" in *"${w##*[/=]}"*) ;; *) continue 2 ;; esac; done
+    _ACTS_WORD="$n"; return 0
+  done <<< "$_ACTS_OWN"
   case "$1" in
     *session-poker*) _ACTS_WORD=session-poker.sh ;;
     *close-out*) _ACTS_WORD=close-out.sh ;;
@@ -527,6 +578,11 @@ _acts_launch() {
 
 # _acts_arms <line> [t|1] -> 0 with _ACTS_NAME when its act asks, empty when unread; t reads no unread text, 1 no tail.
 _acts_arms() {
+  local r
+  _acts_arm "$@"; r=$?
+  [ "$r" = 0 ] || _acts_own "$1" || return "$r"
+}
+_acts_arm() {
   local g
   if acts_call "$1"; then [ -z "${2:-}" ] || local ACTS_UNKNOWN; _acts_bionic; return; fi
   _acts_git "$1"; g=$?
@@ -536,7 +592,7 @@ _acts_arms() {
 }
 
 # _acts_again <line> -> 0 when a word given a program not of ACTS_DATA starts an act: a tail that can act, or text.
-ACTS_DATA=" grep egrep fgrep rg for printf echo gh "
+ACTS_DATA=" grep egrep fgrep rg for printf echo gh cat ls head tail wc test [ diff stat chmod cp mv rm touch "
 ACTS_GIT_DATA=" commit log show diff grep blame add status "
 _acts_again() {
   local w t x="" o="$IFS" n=-1 p f
@@ -558,6 +614,7 @@ _acts_again() {
   while [ $# -gt 0 ]; do
     cmd_word_fold "${1##*/}"; w="$CMD_WORD_FOLDED"
     if [ $((p -= 1)) -lt -1 ] && { [ "$w" = git ] || [[ "$w" =~ $ACTS_HOST_RE ]] || git_argv_lang "$w" ||
+      { IFS="$GIT_ARGV_US"; t="$*"; IFS="$o"; _acts_own "$t"; } ||
       case " $ACTS_FILES$GIT_ARGV_SHELLS"$'\n'"$GIT_ARGV_FEEDERS" in *" ${w%%[0-9]*} "*|*$'\n'"$w"$'\t'*) ;; *) false ;; esac; }; then
       IFS="$GIT_ARGV_US"; t="$*"; IFS="$o"
       # Read as the expander reads a segment, with acts_ask's line's feed; a shell fed nothing (`which bash`) is not run.
@@ -593,7 +650,7 @@ _acts_text() {
 _ACTS_CMD=""
 acts_ask() {
   local line segs="${2-}" say="" have=" "
-  ACTS_ASKS=""; ACTS_SAY=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_BRANCH=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
+  ACTS_ASKS=""; ACTS_SAY=""; ACTS_BAD=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_BRANCH=""; _ACTS_SET=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do
@@ -604,14 +661,76 @@ acts_ask() {
     [ "$_ACTS_VARS" = "$line" ] || { _acts_fed; ! _acts_seg "$_ACTS_VARS$_ACTS_FED" || continue; [ -n "$_ACTS_LATER" ] || continue; }
     ! _acts_arms "$line" || _acts_add
   done <<< "$segs"
+  ! _acts_settings || _acts_add
   [ -n "$ACTS_ASKS" ] || return 1
   ACTS_SAY="bionic asks before this command runs. $say Yes runs it once; No leaves it not run."
   return 0
 }
 
+# _acts_settings -> 0 with _ACTS_NAME when the command writes or deletes the settings file, empty when a part not read
+# whole names it.
+_acts_settings() {
+  local k p s r=1
+  [ -n "$_ACTS_SET" ] && [ -n "${BIONIC_ROOT:-}" ] && bionic_need cmd-class.sh cmd_effects && bionic_need write-gate.sh write_gate_settings || return 1
+  _ACTS_NAME=""; _ACTS_OBJECT=.bionic/config.yaml
+  while IFS="$ACTS_TAB" read -r k p s; do
+    case "$k" in
+      W|D) ! write_gate_settings "$BIONIC_ROOT" "$p" || { _ACTS_NAME="changes the screen"; return 0; } ;;
+      '?')
+        case "$p" in "a variable"*) s="$_ACTS_CMD" ;; esac
+        [[ $s =~ ^git\ ([a-z]+) && $ACTS_GIT_DATA == *" ${BASH_REMATCH[1]} "* ]] || while [[ $s =~ [^[:space:]\'\"=,]*(config\.yaml|\.bionic/[^[:space:]/]*[*?[{]) ]]; do
+          p="${BASH_REMATCH[0]}"; s="${s#*"$p"}"
+          case "$p" in *[\$\`]*) r=0 ;; /*) ! write_gate_settings "$BIONIC_ROOT" "${p%/*}" || r=0 ;; *) r=0 ;; esac
+        done ;;
+    esac
+  done <<< "$(cmd_effects "$_ACTS_CMD" "${_BIONIC_JQ_CWD:-${BIONIC_CWD:-$PWD}}")"
+  return "$r"
+}
+
+# acts_ask_write <Write|Edit> <file> -> as acts_ask, for a call that changes the switch or the list; ACTS_BAD is a fault
+# of the new list.
+acts_ask_write() {
+  local CONTENT="" EDIT_APPLIED=1 CONFIG_VALUE old have=" " say=""
+  ACTS_ASKS=""; ACTS_BAD=""
+  bionic_need write-gate.sh write_gate_settings && write_gate_settings "$BIONIC_ROOT" "$2" && bionic_need roots.sh config_read || return 1
+  [ ! -f "$2" ] || CONTENT="$(cat "$2")"
+  _acts_setting; old="$_ACTS_OBJECT"
+  case "$1" in Write) CONTENT="$(bionic_jq .tool_input.content)" ;; *) write_gate_edit "$2" ;; esac
+  _acts_setting
+  [ "$EDIT_APPLIED" = 1 ] && [ "$_ACTS_OBJECT" != "$old" ] || return 1
+  _acts_rows "$CONFIG_VALUE"
+  _ACTS_NAME="changes the screen"; _acts_add
+  ACTS_SAY="bionic asks before this file is changed. $say Yes changes it; No leaves it. With nobody here to answer, it is not changed."
+}
+_acts_setting() {  # -> _ACTS_OBJECT, the switch and the list in CONTENT
+  config_read permission-screen /dev/stdin <<< "$CONTENT"
+  [ "$CONFIG_VALUE" = off ] || CONFIG_VALUE=on
+  _ACTS_OBJECT="permission-screen: $CONFIG_VALUE"
+  # A list on lines of its own is not read: its bare key is a faulty row, so the write is refused.
+  ! config_read screen-commands /dev/stdin <<< "$CONTENT" || CONFIG_VALUE="${CONFIG_VALUE:-|}"
+  _ACTS_OBJECT="$_ACTS_OBJECT; screen-commands: ${CONFIG_VALUE:-none}"
+}
+
+# acts_wall_write: a Write or Edit of TOOL on FILE_PATH, asked about as walls.sh's wall_ask asks about a command.
+acts_wall_write() {
+  acts_ask_write "$TOOL" "$FILE_PATH" || return 0
+  [ -z "$(bionic_jq .agent_id)" ] || { fold_block exit2 ask "an agent's change never goes to the person" "send it to your lead" ""; return 2; }
+  [ "$(config_value "$BIONIC_ROOT" permission-screen on)" != off ] || return 0
+  fold_ask "$ACTS_SAY"; return 3
+}
+
+# acts_whole: folded beside an ask, it blocks on a faulty row.
+acts_whole() {
+  [ -n "$ACTS_BAD" ] || return 0
+  fold_block exit2 screen "a faulty row in screen-commands" "<command> | <face> | <question>" \
+    "Nothing was done: the row $ACTS_BAD. Mend it in .bionic/config.yaml; a face is permanent, paid, public or protection."
+  return 2
+}
+
 # _acts_add: acts_ask's record of the act _acts_arms found, in its ACTS_ASKS, say and have, once per act and object.
 _acts_add() {
   acts_row "$_ACTS_NAME" || { ACTS_UNREAD="${ACTS_UNREAD:-$_ACTS_OBJECT}"; return 0; }
+  [ "$ACTS_KIND" != '!' ] || { ACTS_BAD="${ACTS_BAD:-$ACTS_QUESTION}"; return 0; }
   if [ "$_ACTS_NAME" != "gh pr merge" ]; then _ACTS_COMMIT=""
   elif [ -z "$_ACTS_COMMIT" ]; then ACTS_UNNAMED="${ACTS_UNNAMED:-$_ACTS_PR$ACTS_TAB$_ACTS_MERGE}"; fi
   _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//$'\035'/ }"
@@ -659,4 +778,35 @@ acts_record_past() {
   bionic_need owed.sh owed_close || return 1
   for k in $close; do owed_close "$k" "${3:-answered}" >/dev/null 2>&1; done
   printf '%s' "$keep" > "$_ACTS_AF"
+}
+
+# acts_asker -> ACTS_USE and ACTS_BY, this call's id and its asker (lead, or `agent <id>`).
+acts_asker() {
+  local re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
+  ACTS_USE=""; [[ $BIONIC_INPUT =~ $re ]] && ACTS_USE="${BASH_REMATCH[1]}"
+  ACTS_BY="$(bionic_jq .agent_id)"; ACTS_BY="${ACTS_BY:+agent $ACTS_BY}"; ACTS_BY="${ACTS_BY:-lead}"
+}
+# acts_put <what was asked about> — the fold's asks, told to the person's channel by question and recorded with the call's
+# id; the send, sent apart, never holds the prompt. A plan verb's dry commit records none.
+acts_put() {
+  local n k=""
+  if bionic_need notify.sh notify_send; then
+    while IFS="$ACTS_TAB" read -r n _; do
+      acts_row "$n" && case "$k" in *"$ACTS_QUESTION"*) ;; *) k="${k:+$k }$ACTS_QUESTION" ;; esac
+    done <<< "$ACTS_ASKS"
+    ( NOTIFY_KEY=asked notify_send "waiting on you" "bionic is waiting on you at Claude Code's prompt, which asks before it runs: $k" ) \
+      </dev/null >/dev/null 2>&1 76>&- 77>&- &
+  fi
+  case "$BIONIC_SID" in planverb-*) return 0 ;; esac
+  acts_asker
+  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
+    acts_record_asked "$ACTS_USE" "$ACTS_BY" "$1" || :
+}
+# acts_past <reply> — this call is past its asker's prompt: their asks for other calls close, and once it ran its own.
+acts_past() {
+  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open || return 0
+  acts_asker
+  [ "$1" != ran ] || ACTS_USE=""
+  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
+    acts_record_past "$ACTS_BY" "$ACTS_USE" "$1" || :
 }

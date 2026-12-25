@@ -17,31 +17,30 @@ _ROOTS_PAYLOAD_DIR="$(cd "$_ROOTS_LIB_DIR/../.." && pwd -P)"
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need root.sh project_root
 
-# config_value <root> <key> <default> -> the first `<key>:` line's value in <root>/.bionic/config.yaml, else
-# <default>, as for an empty first match. A quote comes off each end before the trailing space, so `"v" ` keeps its
-# closing quote. It starts no program.
+# config_value <root> <key> <default> -> the first `<key>:` value in <root>/.bionic/config.yaml, else
+# <default>, as for an empty one. config_read <key> <file> -> CONFIG_VALUE; 1: no key. A quote at each end goes, but
+# `"v" ` keeps its last.
 config_value() {
-  local root="$1" key="$2" default="$3" l
-  local config="$root/.bionic/config.yaml"
-  local value=""
-  if [ -f "$config" ]; then
-    while IFS= read -r l || [ -n "$l" ]; do
-      l="${l#"${l%%[![:space:]]*}"}"
-      case "$l" in "$key"*) l="${l#"$key"}" ;; *) continue ;; esac
-      l="${l#"${l%%[![:space:]]*}"}"
-      case "$l" in :*) l="${l#:}" ;; *) continue ;; esac
-      l="${l#"${l%%[![:space:]]*}"}"
-      case "$l" in [\'\"]*) l="${l#?}" ;; esac
-      case "$l" in *[\'\"]) l="${l%?}" ;; esac
-      value="${l%"${l##*[![:space:]]}"}"
-      break
-    done 2>/dev/null < "$config"
-  fi
-  if [ -n "$value" ]; then
-    printf '%s\n' "$value"
+  local CONFIG_VALUE
+  config_read "$2" "$1/.bionic/config.yaml"
+  printf '%s\n' "${CONFIG_VALUE:-$3}"
+}
+config_read() {
+  local l
+  CONFIG_VALUE=""
+  [ -r "$2" ] || return 1
+  while IFS= read -r l || [ -n "$l" ]; do
+    l="${l#"${l%%[![:space:]]*}"}"
+    case "$l" in "$1"*) l="${l#"$1"}" ;; *) continue ;; esac
+    l="${l#"${l%%[![:space:]]*}"}"
+    case "$l" in :*) l="${l#:}" ;; *) continue ;; esac
+    l="${l#"${l%%[![:space:]]*}"}"
+    case "$l" in [\'\"]*) l="${l#?}" ;; esac
+    case "$l" in *[\'\"]) l="${l%?}" ;; esac
+    CONFIG_VALUE="${l%"${l##*[![:space:]]}"}"
     return 0
-  fi
-  printf '%s\n' "$default"
+  done 2>/dev/null < "$2"
+  return 1
 }
 
 landing_command() { config_value "$1" landing-command ""; }   # <root> -> what a landing runs, or empty

@@ -89,37 +89,6 @@ bw_open_asks() {
   owed_unheard >&2 || :
 }
 
-# bw_asker -> BW_USE and BW_BY, this call's id and its asker (lead, or `agent <id>`).
-bw_asker() {
-  local re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
-  BW_USE=""; [[ $BIONIC_INPUT =~ $re ]] && BW_USE="${BASH_REMATCH[1]}"
-  BW_BY="$(bionic_jq .agent_id)"; BW_BY="${BW_BY:+agent $BW_BY}"; BW_BY="${BW_BY:-lead}"
-}
-# bw_record_asked — the fold's asks, recorded with the call's id; a plan verb's dry commit records none.
-bw_record_asked() {
-  case "$BIONIC_SID" in planverb-*) return 0 ;; esac
-  ACTS_ASKS="$BIONIC_WALL_ASKS"; bw_asker
-  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
-    acts_record_asked "$BW_USE" "$BW_BY" "$COMMAND" || :
-}
-# bw_alert_asked — tells the person's channel each question, never the command; sent apart, it never holds the prompt.
-bw_alert_asked() {
-  local n k=""
-  bionic_need notify.sh notify_send || return 0
-  while IFS="$ACTS_TAB" read -r n _; do
-    acts_row "$n" && case "$k" in *"$ACTS_QUESTION"*) ;; *) k="${k:+$k }$ACTS_QUESTION" ;; esac
-  done <<< "$BIONIC_WALL_ASKS"
-  ( NOTIFY_KEY=asked notify_send "waiting on you" "bionic is waiting on you at Claude Code's prompt, which asks before it runs: $k" ) \
-    </dev/null >/dev/null 2>&1 76>&- 77>&- &
-}
-# bw_record_past — this call is past its asker's prompt: their asks for other calls close.
-bw_record_past() {
-  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open || return 0
-  bw_asker
-  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
-    acts_record_past "$BW_BY" "$BW_USE" answered || :
-}
-
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:
 # a command whose effects (`cmd_effects`) write or delete there is refused, each path
 # resolved where it lies (lib/grant.sh). A screen on `.git` or the home's name spares a fork.
@@ -230,9 +199,10 @@ wall_ruling_unread() {  # <event> -> 0 nothing · 2 block
   ruling_unread_refusal "$BIONIC_RULINGS_WRITER" "$BIONIC_RULINGS_UNREAD"
 }
 
-bw_record_past
+acts_past answered
 bionic_fold "$EVENT" \
   wall_ask \
+  acts_whole \
   wall_protect_main \
   wall_protect_database \
   wall_evidence_gate \
@@ -255,7 +225,7 @@ fi
 bionic_deadline_passed "$_bw_rc"
 
 bw_open_asks
-[ "${BIONIC_FOLD_ASKED:-0}" = 1 ] && { bw_alert_asked; bw_record_asked; }
+[ "${BIONIC_FOLD_ASKED:-0}" = 1 ] && { ACTS_ASKS="$BIONIC_WALL_ASKS"; acts_put "$COMMAND"; }
 exit $_bw_rc
 }
 

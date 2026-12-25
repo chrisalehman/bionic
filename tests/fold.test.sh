@@ -650,6 +650,62 @@ done
 ak_wall '$GIT push origin x' agent-a5k; expect_eq "u2: …and an agent's too" "2|" "$AK_RC|$(ask_of)"
 echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"
 ak_wall '$GIT push origin x'; expect_eq "u3: with the screen off it runs, as the act it may hide does" "0|" "$AK_RC|$(ask_of)"
+rm "$AK_R/.bionic/config.yaml"
+
+section "OWN-LIST: a project's own commands go to the screen, and so does a change of that list or of the switch"
+# fails-when: a listed command runs with no screen, or another opens it (o1, o2); a faulty row passes unnamed (o3); the
+# switch or the list changes with no screen, or bionic answers for the person (o4 to o7).
+OW_F="$AK_R/.bionic/config.yaml"; OW_S='permission-screen: off'; AK_OWED="$(. "${0%/*}/lib/run-log.sh"; run_log "$AK_P")"
+ow_file() {  # <hook> <event> <mode> <agent_id> <tool> <tool_input as jq reads it, $f the settings file> -> AK_RC, FOLD_OUT
+  FOLD_OUT="$(jq -n --arg s "$AK_SID" --arg c "$AK_R" --arg f "$OW_F" --arg e "$2" --arg m "$3" --arg a "$4" --arg t "$5" \
+    '{session_id:$s,cwd:$c,hook_event_name:$e,tool_name:$t,permission_mode:$m,tool_use_id:"toolu_ow",tool_input:'"$6"'}+(if $a=="" then {} else {agent_id:$a} end)' \
+    | (cd "$AK_R" && env HOME="$AK_HOME" CLAUDE_CONFIG_DIR="$AK_HOME/.claude" CLAUDE_CODE_SESSION_ID="$AK_SID" CLAUDE_PROJECT_DIR="$AK_R" \
+        bash "$BIONIC_HOOKS_DIR/$1" 2>"$AK_HOME/err"))"; AK_RC=$?
+}
+ow_tool() { ow_file canonical-sdlc-governing-skill.sh PreToolUse "${3:-default}" "${4:-}" "$1" "$2"; }
+ow_text() { printf '{file_path:$f,content:"%s"}' "$1"; }
+ow_got() { printf '%s|%s' "$AK_RC" "$(ask_of | /usr/bin/grep -cF "$(fc_q 'changes the screen') (")"; }
+require_helpers ow_file ow_tool ow_text ow_got
+printf 'poker-interval: 20m\nscreen-commands: vercel deploy --prod | public | Deploy it?; ./bin/ship | paid | Ship it?\n' > "$OW_F"
+while IFS='~' read -r ow_c ow_w; do
+  ak_wall "$ow_c"; expect_contains "o1: $ow_c asks" "$ow_w (" "$(ask_of)"
+done <<'OWROWS'
+vercel deploy --prod~Deploy it?
+cd web && npx vercel --yes deploy --prod~Deploy it?
+bash bin/ship now~Ship it?
+OWROWS
+ak_wall 'vercel deploy --prod' agent-a5k; expect_eq "o1b: not an agent's" "2|0" "$(ow_got)"
+for ow_c in 'vercel deploy' 'echo vercel deploy --prod' 'cat bin/ship' 'grep x .bionic/config.yaml' "echo x > $AK_HOME/config.yaml"; do
+  ak_wall "$ow_c"; expect_eq "o2: ${ow_c%%/*} opens none" "0|" "$AK_RC|$(ask_of)"
+done
+for ow_c in "echo '$OW_S' >> .bionic/config.yaml" 'cd .bionic && cp /dev/null config.yaml' "sed -i '' s/paid/x/ $OW_F" 'rm -rf .bionic' 'mv .bionic/config.yaml x'; do
+  ak_wall "$ow_c"; expect_eq "o4: ${ow_c%% *} on the settings asks" "0|1" "$(ow_got)"
+done
+ak_wall 'rm .bionic/config.yaml' agent-a5k; expect_eq "o4b: not an agent's" "2|0" "$(ow_got)"
+ak_wall "python3 -c \"open('.bionic/config.yaml','w')\""; expect_eq "o4c: one not read whole too" "2|0" "$(ow_got)"
+for ow_m in default acceptEdits plan auto bypassPermissions dontAsk; do
+  ow_tool Write "$(ow_text "$OW_S")" "$ow_m"; expect_eq "o5: in $ow_m a Write of the switch asks" "0|1" "$(ow_got)"
+done
+expect_eq "o5b: …recorded, and open" "open|" "$(ak_state act:changes-the-screen)"
+ow_file canonical-sdlc-governing-skill.sh PostToolUse default "" Write "$(ow_text x)"; expect_eq "o5c: …and closed once written" "closed|ran" "$(ak_state act:changes-the-screen)"
+ow_tool Edit '{file_path:$f,old_string:"paid",new_string:"public"}'; expect_eq "o5d: an Edit of the list goes too" "0|1" "$(ow_got)"
+ow_tool Edit '{file_path:$f,old_string:"20m",new_string:"30m"}'; expect_eq "o5e: another setting opens none" "0|" "$AK_RC|$(ask_of)"
+ln -s "$OW_F" "$AK_HOME/l"; ow_tool Write "{file_path:\"$AK_HOME/l\",content:\"\"}"; expect_eq "o5f: a link to it is seen" "0|1" "$(ow_got)"
+ow_tool Write "$(ow_text "$OW_S")" auto agent-a5k; expect_eq "o5g: not an agent's" "2|0" "$(ow_got)"
+for ow_m in auto bypassPermissions; do
+  ow_file permission-answer.sh PermissionRequest "$ow_m" "" Write "$(ow_text "$OW_S")"; expect_eq "o6: in $ow_m the answer is the person's" "0|" "$AK_RC|$FOLD_OUT"
+  ow_file permission-answer.sh PermissionRequest "$ow_m" "" Write '{file_path:"/x",content:""}'; expect_contains "o6b: …and bionic's for another file" decision "$FOLD_OUT"
+done
+while read -r ow_c; do
+  ow_tool Write "$(ow_text "screen-commands: $ow_c")"; expect_eq "o3: '$ow_c' is refused by name" "2|0|1" "$(ow_got)|$(yc_said "'x deploy' lacks a face or a question")"
+  echo "screen-commands: $ow_c" > "$OW_F"; ak_wall 'x deploy'; expect_eq "o3b: …its command too" "2|0|1" "$(ow_got)|$(yc_said "'x deploy' lacks a face or a question")"
+  ak_wall ls; expect_eq "o3c: …and no other" "0|" "$AK_RC|$(ask_of)"
+done <<'OWROWS'
+x deploy | loud | Deploy?
+x deploy | paid
+OWROWS
+ow_tool Write "$(ow_text 'screen-commands:\n- x | paid | Go?')"; expect_eq "o3d: …one on later lines too" "2|0" "$(ow_got)"
+echo "$OW_S" > "$OW_F"; ow_tool Write "$(ow_text '')"; expect_eq "o7: with the screen off it is unasked" "0|" "$AK_RC|$(ask_of)"
 rm -rf "$AK_HOME" "$AK_R"
 
 finish
