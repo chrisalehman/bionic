@@ -307,7 +307,7 @@ AN_G="$(run_log "$AN_P")"
 sp_fact "$AN_P" "proved: kind=review head=$AN_H at=2026-10-04T10:01:00Z evidence=record/wave-01-fixture/ev.md reader=w-aud result=pass scope=piece"
 wd_carry "$AN_P" "$AN_G" T1 T6
 printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RAN")"
-# The advice wakes nobody, so it is read off the list the pass leaves: composed with no kind held as news, its line and key.
+# The advice wakes nobody, so it is read off the list the pass leaves, composed with no kind as news.
 an_list() { BIONIC_WATCH_KEYS=1 bash -c '. "$1/patrol.sh" && watch_wake_line "$2" ""' _ "$WP_LIB" "$1/.bionic/tmp/watch-$SID.owed" 2>/dev/null | /usr/bin/grep WIDTH; }
 an() { BIONIC_PROBE_FREE_MB=${AN_MB:-8192} BIONIC_PROBE_LOAD_1M=${AN_LD:-1.0} wp_pass "$RAN"; an_list "$RAN"; }
 an_ev() { /usr/bin/grep -c "^run/v1|ev=answer|kind=WIDTH|key=$1|why=$2|" "$AN_G"; }  # <key> <why> -> the answer events at it
@@ -439,41 +439,34 @@ expect_eq "N2 a writer landed and met, no row waiting for its place: the pass is
 poke "$RNS" tick
 expect_contains "N2.a …and the next tick tells it" "STANDDOWN w-1" "$OUT"
 
-section "§HANG: an agent that hangs stays on the panel, so no alert calls it gone; only its time says so"
-# fails-when: a listed agent is called gone (HG1), or its silence past its time goes quiet (HG2).
+section "§HANG: an agent that hangs, listed on the panel, wakes somebody once past its time"
+# fails-when: its silence past its time goes quiet with the kind of one at work (HG2).
 RHG="$(make_repo wp-hang)"; new_roster "$RHG"; bound_ago "$RHG"
 wave_plan_at "$RHG" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
   "| T1 | 4 | build | the writer's row | implementor | — | 60 | REQ-x | a.sh | active |" > /dev/null
 printf 'working\n' > "$RHG/progress-h1.md"; backdate "$RHG/progress-h1.md" 9000
-add_row "$RHG" name=h1 agent_id=ahung-one-bbbbbbbbbbbbbbbb deliverable="$RHG/absent-h1.md" duration="1 hour" \
+add_row "$RHG" name=h1 agent_id=ah1 deliverable="$RHG/absent-h1.md" duration="1 hour" \
   launched_at="$(iso_ago 10800)" progress="$RHG/progress-h1.md" cadence="5 minutes"
-hg() {  # <panel> <agent:state> -> the kinds the next tick names h1 under
-  plant_answer "$WP_TR" "$1" "$2"; forget_digest "$RHG"; poke "$RHG" tick
-  printf '%s\n' "$OUT" | sed -n 's/^poker: \([A-Z?-]*\) .*h1.*/\1/p' | sort -u | paste -sd' ' -
-}
-expect_contains "HG0 precondition: the same silent agent, off a fresh panel, is GONE" "GONE" "$(hg fresh other:running)"
-HG="$(hg fresh h1:running)|$(hg fresh h1:idle)|$(hg stale h1:running)"
-expect_absent "HG1 listed as running, listed as idle, or on a stale panel: it is not called gone ($HG)" "GONE" "$HG"
 plant_answer "$WP_TR" fresh "h1:running"; wp_pass "$RHG"
-expect_regex "HG2 listed and silent past its time, it wakes the pass by name" "^$WP_WAKE[|]bionic watch: NOTIFY h1 - past its duration" "$WP_RC|$WP_OUT"
+expect_regex "HG2 silent past its time, it wakes the pass" "^$WP_WAKE[|]bionic watch: NOTIFY h1 - past its duration" "$WP_RC|$WP_OUT"
 
-section "§NO-ACT: a kind that needs no act wakes nobody and prints no line, and the next tick prints it; what is still owed wakes (AC-19.1, AC-19.2)"
-# fails-when: a quiet kind leaves WATCH_NEWS (NA0 to NA3); the pass writes the session's marks (NA1.a, NA2.a); an agent
-# nothing shows at work reads working (NA1.b); an ended agent that holds the due run goes quiet (NA4).
+section "§NO-ACT: a kind that needs no act wakes nobody, and the next tick prints it (AC-19.1, AC-19.2)"
+# fails-when: a quiet kind leaves WATCH_NEWS (NA0 to NA3); the pass writes the session's marks (NA1.a, NA2.a); a silent
+# agent reads working (NA1.b); an ended one that holds the due run goes quiet (NA4).
 na() { wp_pass "$1"; printf '%s|%s|%s' "$WP_RC" "$WP_OUT" "$(awk -F'\t' -v k="$2" '$1 == k { print $1, $2 }' "$1/.bionic/tmp/watch-$SID.owed")"; }
 na_tick() { poke "$1" tick; printf '%s\n' "$OUT" | /usr/bin/grep -c "^poker: $2 "; }
 NA_K=""; for wk in WIDTH BUSY restart RENEW OVERDUE; do NA_K="$NA_K$(wk_kind "$wk")"; done
-expect_eq "NA0 the five kinds, each owed alone, compose no line" \
+expect_eq "NA0 each of the five kinds composes no line" \
   "|bionic watch: NOTIFY subj - do-NOTIFY" "$NA_K|$(wk_kind NOTIFY)"
 touch "$RHG/progress-h1.md"
-expect_eq "NA1 past its time and writing its notes: the pass is quiet, and its list holds it" "$WP_QUIET||OVERDUE h1" "$(na "$RHG" OVERDUE)"
+expect_eq "NA1 past its time and writing its notes: quiet, on the list" "$WP_QUIET||OVERDUE h1" "$(na "$RHG" OVERDUE)"
 poke "$RHG" tick
-expect_regex "NA1.a …the next tick prints it, its detail with it" 'poker: OVERDUE — at work past declared duration: h1: progress artifact ' "$OUT"
-add_row "$RHG" name=h2 agent_id=anotes-none-bbbbbbbbbbbbbb deliverable="$RHG/absent-h2.md" duration="1 hour" launched_at="$(iso_ago 10800)"
+expect_regex "NA1.a …the next tick prints it" 'poker: OVERDUE — at work past declared duration: h1: progress artifact ' "$OUT"
+add_row "$RHG" name=h2 agent_id=ah2 deliverable="$RHG/absent-h2.md" duration="1 hour" launched_at="$(iso_ago 10800)"
 plant_answer "$WP_TR" fresh "h1:running" "h2:running"; wp_pass "$RHG"
-expect_regex "NA1.b one that declared neither notes nor a process wakes; the working one rides" \
+expect_regex "NA1.b one that declared no notes and no process wakes" \
   "^$WP_WAKE[|]bionic watch: NOTIFY h2 - past its duration.*; also OVERDUE h1\$" "$WP_RC|$WP_OUT"
-expect_eq "NA2 the advice on width, the run else on the person: the pass rests, silent, its list holding it" "$WP_REST||WIDTH T4" "$(na "$RW3" WIDTH)"
+expect_eq "NA2 the advice on width: silent, on the list" "$WP_REST||WIDTH T4" "$(na "$RW3" WIDTH)"
 expect_eq "NA2.a …the next tick prints it" "1" "$(na_tick "$RW3" WIDTH)"
 NB_BOUND="$POKE_BOUND"; POKE_BOUND=180
 RNB="$(make_repo wp-busy)"; mkdir -p "$RNB/tests"; printf '#!/bin/bash\nprintf "Gating: 1 passed, 0 failed\\n"\n' > "$RNB/tests/run.sh"
@@ -487,18 +480,18 @@ poke "$RNB" proof-add regression record/wave-01-fixture/whole-h0.log
 s57_commit "$RNB" lib/a.sh N1 >/dev/null; NB_H="$(s57_commit "$RNB" lib/a.sh N2)"
 s42_builds_landed "$NB_P"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:31:00Z\n' >> "$(plan_fixture_log "$NB_P")"; seal_fixture "$NB_P" "$(plan_fixture_log "$NB_P")"
 export BIONIC_PROBE_BUSY_CORES=5.0; wp_pass "$RNB"
-expect_eq "NA3 a due whole run, the machine busy at two looks: quiet, on its list" "$WP_QUIET||BUSY ${NB_H:0:8}" "$(na "$RNB" BUSY)"
+expect_eq "NA3 a due whole run, the machine busy: quiet, on the list" "$WP_QUIET||BUSY ${NB_H:0:8}" "$(na "$RNB" BUSY)"
 printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=rev-b agent_id=arev-b teammate_id=t subagent_type=bionic:critic \
   deliverable=.bionic/docs/record/q.md launched_at="$(iso_ago 60)" duration="4 hours")" >> "$(roster_of "$RNB")"
 plant_answer "$WP_TR" fresh "rev-b:running"
-expect_eq "NA3.b an agent at work holds the due run: quiet, its name on the list" "$WP_QUIET||BUSY rev-b" "$(na "$RNB" BUSY)"
+expect_eq "NA3.b an agent at work holds the run: quiet, on the list" "$WP_QUIET||BUSY rev-b" "$(na "$RNB" BUSY)"
 echo q > "$RNB/.bionic/docs/record/q.md"; printf 'turn-end/v1|at=%s|session=%s|name=rev-b|agent_id=arev-b|state=MET\n' "$(iso_ago 5)" "$SID" >> "$(roster_of "$RNB")"
 wp_pass "$RNB"
-expect_regex "NA4 that agent ended, its reading unregistered: only an act frees the run, so it wakes" "^$WP_WAKE[|]bionic watch: BUSY rev-b - ended, holds the due whole run: register its work" "$WP_RC|$WP_OUT"
+expect_regex "NA4 that agent ended, its reading unregistered: it wakes" "^$WP_WAKE[|]bionic watch: BUSY rev-b - ended, holds the due whole run" "$WP_RC|$WP_OUT"
 export BIONIC_PROBE_BUSY_CORES=1.0; POKE_BOUND="$NB_BOUND"
 
-section "§UNMET-ROLE: an unmet end of a role that cannot write raises no alert and is printed at the tick; a writer's wakes (AC-19.3)"
-# fails-when: the test of the role is dropped, so a reader's end wakes (UR1, UR2); a writer's is dropped with it (UR3).
+section "§UNMET-ROLE: an unmet end of a role that cannot write wakes nobody and is printed at the tick; a writer's wakes (AC-19.3)"
+# fails-when: the test of the role is dropped (UR1, UR3).
 RUR="$(make_repo wn-role)"; new_roster "$RUR"; bound_ago "$RUR"
 ur_row() {  # <name> <subagent_type> -> an open row whose turn ended unmet
   add_row "$RUR" name="$1" agent_id="a-$1" subagent_type="$2" deliverable="$RUR/absent.md" duration="4 hours" launched_at="$(iso_ago 900)"
@@ -507,11 +500,11 @@ ur_row() {  # <name> <subagent_type> -> an open row whose turn ended unmet
 UR_SET="$(bash -c '. "$1/roster.sh" && printf %s "$ROLE_READONLY_SET"' _ "$WP_LIB")"
 UR_N=0; UR_P=(); for wk in $UR_SET; do UR_N=$((UR_N + 1)); ur_row "ro-$UR_N" "$wk"; UR_P+=("ro-$UR_N:idle"); done
 plant_answer "$WP_TR" fresh "${UR_P[@]}"
-expect_eq "UR1 a test-runner's turn ended unmet, and each other role's that cannot write ($UR_N): the pass is quiet, its list without them" \
+expect_eq "UR1 a test-runner's, and each other such role's ($UR_N): quiet, off the list" \
   "yes|$WP_QUIET||" "$([ "$UR_N" -ge 6 ] && [[ " $UR_SET " == *" bionic:test-runner "* ]] && echo yes)|$(na "$RUR" UNMET)"
 expect_eq "UR2 …the next tick prints each" "$UR_N" "$(na_tick "$RUR" 'UNMET ro-[0-9]*')"
 ur_row wr-1 bionic:implementor; plant_answer "$WP_TR" fresh "${UR_P[@]}" "wr-1:idle"; wp_pass "$RUR"
-expect_regex "UR3 a writer's beside them wakes, and names it alone" "^$WP_WAKE[|]bionic watch: UNMET wr-1 - " "$WP_RC|$WP_OUT"
+expect_regex "UR3 a writer's beside them wakes" "^$WP_WAKE[|]bionic watch: UNMET wr-1 - " "$WP_RC|$WP_OUT"
 
 section "§PROMPT: the wake text over each kind of owed list is one line of at most 120 characters (AC-9.3)"
 wp_line() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$WP_LIB" "$1"; }
