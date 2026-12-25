@@ -1098,6 +1098,9 @@ expect_eq "CH5.a put again unchanged (exit 0): one round, not sent again" "0|1|1
 poke "$RC5" decisions put D1 'the split, by file' T1 "${PUT_AGAIN[@]}"; nt_owed "$RC5" owed_send
 expect_eq "CH5.b put again with a new title (exit 0): a new round, sent at once" "0|2|2" "$RC|$(nt_owed "$RC5" owed_rounds decide:D1 | /usr/bin/grep -c .)|$(nt_calls)"
 expect_contains "CH5.c …naming the new title" "the split, by file" "$(nt_last)"
+CH5_SAID="$(nt_last | sed 's/.*|title=//; s/|prio=.*//; s/|body=/ /')"
+expect_eq "CH5.d the notice is plain text" "1|0" \
+  "$(printf '%s\n' "$CH5_SAID" | /usr/bin/grep -cF 'Reply "1"')|$(printf '%s\n' "$CH5_SAID" | /usr/bin/grep -cE '\*|#|\||`|_')"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
 section "§UNHEARD: with no channel declared, the commit wall's refusal, decisions put, the tick and the sitrep each print the no-channel line (AC-19.1)"
@@ -1269,8 +1272,8 @@ expect_eq "AS6 an ask an event closes records - and states no reply" "-|poker: G
 RAD="$(uh_world nt-answers-decide)"
 poke "$RAD" decisions put D1 'the first' T1 "${PUT_PARTS[@]}"
 expect_eq "AS7 decisions put records its options as the answers" "0|1;2;yes" "$RC|$(an_kv "$RAD" decide:D1 answers)"
-expect_contains "AS7a …and prints them as its reply line" 'Reply 1 or 2.' "$OUT"
-poke "$RAD" decisions put D2 'the second' T1 "${PUT_PARTS[@]}" --option 'the third way'
+expect_contains "AS7a …and prints them as its reply line" 'Reply **1** or **2**' "$OUT"
+poke "$RAD" decisions put D2 'the second' T1 "${PUT_PARTS[@]}" --option 'the third way' --answer 'a week' --answer 'none'
 expect_eq "AS7b a second decision names the numbers the first holds" 'D2: 1;D2: 2;3;D2: yes' "$(an_kv "$RAD" decide:D2 answers)"
 expect_contains "AS7c …in its prompt" 'Reply "D2: 1", "D2: 2", "3" or "D2: yes".' "$(an_kv "$RAD" decide:D2 prompt)"
 poke "$RAD" decisions put D3 'the third' T1

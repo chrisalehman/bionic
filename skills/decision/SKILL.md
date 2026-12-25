@@ -15,7 +15,7 @@ Typed as `/bionic:decision` with no argument, it puts what was last under discus
 - `/bionic:decision --open`: run `bash <plugin-root>/hooks/session-poker.sh decisions open`, every open decision in its frame, those that hold work first.
 - `/bionic:decision --all`: run `bash <plugin-root>/hooks/session-poker.sh decisions`, every decision of the run, each ruled one with its reply.
 
-Show either print whole, in one fenced block, every line as printed, and put no decision.
+Show either print whole and put no decision: `--open` as formatted text, `--all` in one fenced block.
 
 ## Whose call it is
 
@@ -52,35 +52,37 @@ Which of the orchestrator's own calls is right is decided by **The clean design 
 
 ## The frame
 
-Every decision is put in this one frame, read in ten seconds:
+Every decision is put in this one frame. It and a list of frames are shown as formatted text, never in a fenced block:
 
-```text
-━━━ DECISION D7 · round 1 ━━━
+```markdown
+### D7 · Know a worker by its folder, or by a name on every command?
 
-whether a worker is known by the folder it works in, or by a name carried on every command it runs
+Costly to undo: a day of edits, and nothing you see changes.
 
-Principle: who is asking is a fact about where the work happens, and a fact read from one place cannot drift
+Who is asking is a fact about where the work happens.
 
-Would change the answer:
-- a worker that has to run its tests from outside its own folder
+| | 1. Its folder | 2. A name too (a patch) |
+|---|---|---|
+| Commands rewritten | none | every one |
+| Main risk | a test elsewhere has no limit | name and folder disagree |
 
-1. Known by its folder: no command is rewritten, but a test started elsewhere counts as yours and no budget limits it
-2. Known by its name, the folder as a fallback: every command still carries it, and the two can disagree (a patch)
+The answer changes if a worker has to test from outside its folder.
 
-To undo: a day of edits, and nothing you see changes
+**Recommended: option 1.** A second source is a second answer.
 
-Recommended: option 1. Why: a second source is a second answer
-
-Reply 1 or 2.
+Reply **1** or **2**
 ```
 
-- **The decision** is one sentence naming the one thing the options differ on, as a contrast. When it is about one commit, task or finding, it says what that is in plain words.
-- **The principle** is your answer to the test of **The clean design first**. Derive the design from its purpose before you write an option: that design is option 1 and the default recommendation.
-- **The facts** are only those that would change the answer, three at most, or none.
-- **Each option** is an idea, by what it costs the person and what could go wrong. One that patches the existing design is marked a patch, and never leads one that does not.
-- **To undo** says how hard the choice is to take back, and **Recommended** gives one reason. Nothing follows the reply line.
+The only mark is bold, on the path through the decision: what can be chosen, what is recommended, what the person types. A part is known by its place, and each thing is said once.
 
-Write it for a reader new to the work: ideas, not mechanisms, so no file, function, row or version. Cut facts before you cut words. A decision that does not fit the frame is two decisions: split it. A diagram, a table or a page is made only when the person asks for one, and leaves the machine only when they ask for a link.
+- **The decision** is one sentence naming the one thing the options differ on, as a contrast, about the cause and never a symptom. A commit or task is named in plain words.
+- **Undo** says how hard the choice is to take back, and why: easy, costly or never.
+- **The principle** is your answer to the test of **The clean design first**, not printed for an easy choice. Derive the design from its purpose before you write an option: that design is option 1 and the default recommendation.
+- **The facts** are only those that would change the answer, three at most, or none.
+- **The options** are ideas, each answering the same two to four measures: what it costs the person, what could go wrong. A patch of the existing design is marked and never leads. The tool draws them, and writes what a yes grants.
+- **Recommended** gives one reason. Nothing follows the reply line.
+
+Write it for a reader new to the work: ideas, not mechanisms, so no file, function, row or version. Cut facts before you cut words. A decision that does not fit the frame is two decisions: split it. A diagram or a page is made only when asked for, and leaves the machine only for an asked link.
 
 `D<n>` counts a run's decisions and approvals in one sequence and never restarts; with no run open it counts the conversation's, and you write the frame yourself.
 
@@ -95,13 +97,13 @@ Write it for a reader new to the work: ideas, not mechanisms, so no file, functi
 
 ## The put
 
-During a run, a decision is put with one command, and you show the frame it prints, from its DECISION line to its reply line: `bash <plugin-root>/hooks/session-poker.sh decisions put <D<n>|next> '<what is decided>' <row>… --principle '<line>' --fact '<line>'… --option '<line>'… --undo '<line>' --recommends <k> --why '<line>'`. Each part is required:
+During a run, a decision is put with one command, and you show what it prints from the heading to the reply line: `bash <plugin-root>/hooks/session-poker.sh decisions put <D<n>|next> '<what is decided>' <row>… --easy|--costly|--never '<why>' --principle '<line>' --fact '<line>'… --measure '<name>'… --option '<idea>' --answer '<answer>'… --recommends <k> --why '<line>'`. Each part is required:
 
-- the decision, and the rows it holds, or `--holds none`; `next` is the next free number;
-- up to three `--fact`, or `--facts none`; two or more `--option`, `--patch` in its place for one that patches;
-- from the second round, `--changed '<what changed, in one sentence>'`.
+- the rows it holds, or `--holds none`; `next` is the next free number; up to three `--fact`, or `--facts none`;
+- two to four `--measure`; two or more `--option`, `--patch` for one that patches, each with an `--answer` per measure, in order;
+- `--principle`, unless `--easy`; from the second round, `--changed '<what changed>'`, 60 characters at most.
 
-A line holds 160 characters, or the project's `decision-line:`. An option that grants an approval a row reads is put with `--grants <option>=<approval>:<words>`, one that raises an allowance with `--grants <option>=raise:<allowance>:<n>`, one that changes the approved plan with `--grants <option>=plan`, the change written and shown by `plan-amend` first, so one reply adopts both; ruling it performs it, a raise by printing its command, which asks, and your own ruling grants nothing. The put goes to the run's log (`bash <plugin-root>/scripts/reader.sh <plan> log`, cited `record/<wave>/run.log:<n>`). It prints `ran:` lines, what has run at the working head, and a `wait:` line, what an hour's wait changes. With no run open, nothing is written.
+A part holds no Markdown mark, and 160 characters or the project's `decision-line:`. An option that grants an approval a row reads is put with `--grants <option>=<approval>:<words>`, one that raises an allowance with `--grants <option>=raise:<allowance>:<n>`, one that changes the approved plan with `--grants <option>=plan`, the change written and shown by `plan-amend` first, so one reply adopts both; ruling it performs it, a raise by printing its command, which asks, and your own ruling grants nothing. The put goes to the run's log (`bash <plugin-root>/scripts/reader.sh <plan> log`, cited `record/<wave>/run.log:<n>`). It prints `ran:` lines, what has run at the working head, and a `wait:` line, what an hour's wait changes. With no run open, nothing is written.
 
 The person's choice rides the command; no program reads their message. You read it and name it as an argument: `decisions rule D<n> --option <k>` rules option `k` and approves it, as `approve D<n> --option <k>` does, `approve <name>` records an approval and `approve <name> --undo` takes it back, and `waive` and `approve raise` carry their reasons and amounts. A `yes` to a proposal is the option it proposed, which you name; `D3: 2` is option 2 of D3. A reply to the whole list is one command, which `decisions open` prints.
 
