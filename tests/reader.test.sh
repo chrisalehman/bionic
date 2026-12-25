@@ -1269,9 +1269,9 @@ ru_n() { grep -c refuted; }
 expect_eq "RU-2 AC-6.1 every caller reads it, handing in no commit: the cell question, the gate's matrix, the plan's figures, a held command" "state=refuted|3|3|3" \
   "$(bash "$READER" "$RUP" cell AC-1.1)|$(ru_lib 'matrix_load "$2"; matrix_table_rows' | ru_n)|$(ru_lib '_plan_matrix_acs "$2"' | ru_n)|$(
      ru_lib 'proof_hold_begin; _proof_ask "$2" reader_cells "$2" >/dev/null; _proof_ask "$2" reader_cells "$2"; proof_hold_end' | ru_n)"
-ru_count() { ru_lib '. "'"$BIONIC_HOOKS_DIR"'/poker/plan.sh"; run_counts "$2" "$PWD" "'"${1:-}"'" "" ""' | grep -o 'met=[0-9]* waived=[0-9]*'; }
+ru_count() { ru_lib '. "'"$BIONIC_HOOKS_DIR"'/poker/plan.sh"; run_counts "$2" "$PWD" "'"${1:-}"'" "" ""' | grep -o ' met=.* · calls' | sed 's/^ //; s/ · calls//; s/yours-//g'; }
 expect_eq "RU-3 AC-6.1 the run's count leaves the three out, and holds them at an instant before the review" \
-  "met=2 waived=1|met=5 waived=1" "$(ru_count)|$(ru_count 2026-11-01T00:00:07Z)"
+  "met=2 waived=1 yours=1 met=0 waived=0|met=4 waived=1 yours=1 met=1 waived=0" "$(ru_count)|$(ru_count 2026-11-01T00:00:07Z)"
 ru 'proof|ac=AC-1.1|evidence=r/walk.md'; ru_run run-2
 expect_eq "RU-4 a proof given again in the same words, and a whole run, each past the word, meet their criteria again; the third keeps it" \
   "1=discharged:proof 3=refuted: 5=discharged:proof" "$(ru_cells | tr ' ' '\n' | grep '^[135]=' | paste -sd' ' -)"

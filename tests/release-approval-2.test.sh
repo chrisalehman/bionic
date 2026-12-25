@@ -469,7 +469,7 @@ FC_RN="$(fc_on_log owed_list | sed -nE 's/^approve:release.*	(D[0-9]+) · .*/\1/
 expect_eq "TASK-1b AC-15.4 …whose line opens on the number its ask opened with, which the page put again keeps" "yes|1|1" \
   "${FC_RN:+yes}|$(fc_facts decision | gc -E "^$FC_RN · [0-9]+\. ")|$(fc_page; fc_facts decision | gc -E "^$FC_RN · [0-9]+\. ")"
 expect_eq "TASK-2 its owed rows are the gate's: at single the person's check alone, at double the auditor's row too" "AC-1.1|AC-1.1|AC-1.1 AC-1.2|AC-1.1 AC-1.2" "$(fc_owes)|$FC_TD"
-expect_contains "TASK-2b …and at single the row the evidence review did not confirm reads proved" "acceptance — 1 of 2 criteria proved; 1 awaiting your confirmation" "$(fc_under Tests)"
+expect_contains "TASK-2b …and at single the row the evidence review did not confirm reads proved" "acceptance — 1 of 1 criterion proved; yours, counted apart: 0 of 1 criterion proved; 1 awaiting your confirmation" "$(fc_under Tests)"
 fc_c8
 expect_eq "TASK-3 with the page unanswered, current 8 --check refuses (exit 0: would refuse), naming the row awaiting its person" "1|yes" "$(ck_ans)|$(fc_has "$OUT" 'AC-1.1 awaits its person')"
 expect_contains "TASK-4 …and the close refuses on it" "facts: WOULD REFUSE — no approved: release line names a head" "$(fc_close)"
@@ -528,7 +528,7 @@ ag "$FC_GOOD
 $AG_W
 $AG_A" ag_t4
 expect_eq "AGREE-A1 a waived tier-4 row: nothing owed, the advance admitted" "||0" "$AG"
-expect_contains "AGREE-A1b …drawn waived" "acceptance — 0 of 2 criteria proved; 1 waived by you, 1 owed by the close" "$(fc_tests)"
+expect_contains "AGREE-A1b …drawn waived" "acceptance — 0 of 1 criterion proved; 1 owed by the close; yours, counted apart: 0 of 1 criterion proved; 1 waived by you" "$(fc_tests)"
 ag "$FC_GOOD"
 expect_eq "AGREE-A2 unapproved: the page's own question is the one settle, owed by neither; the advance refuses" \
   "|approve:release|1|yes" "$AG|$(fc_keys | /usr/bin/grep -qx approve:release && echo yes)"

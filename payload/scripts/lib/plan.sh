@@ -85,8 +85,8 @@ _plan_first_sentence() {
   printf '%s\n' "${1:-}" | awk 'NF { if (match($0, /\. /)) print substr($0, 1, RSTART); else print; exit }'
 }
 
-# _plan_matrix_acs <plan> -> `M<TAB><criterion><TAB><state><TAB><serves>` per criterion, the state discharged, waived,
-# refuted or pending. 2 when the run's facts could not be read.
+# _plan_matrix_acs <plan> -> `M<TAB><criterion><TAB><state><TAB><serves><TAB><tier>` per criterion, the state discharged,
+# waived, refuted or pending. 2 when the run's facts could not be read.
 _plan_matrix_acs() {
   local plan="${1:-}" cells rc=0
   # A fold the calling shell holds for this plan is read, never taken again.
@@ -96,7 +96,7 @@ _plan_matrix_acs() {
   elif declare -F _proof_ask >/dev/null 2>&1; then cells="$(_proof_ask "$plan" reader_cells "$plan")" || rc=$?
   else cells="$( . "${BASH_SOURCE[0]%/*}/reader.sh" && reader_cells "$plan")" || rc=$?; fi
   case "$rc" in 0) ;; 1) return 0 ;; *) return 2 ;; esac
-  printf '%s\n' "$cells" | awk -F'\037' '$1 != "" { print "M\t" $1 "\t" ($3 == "waiver" ? "waived" : $2) "\t" $8 }'
+  printf '%s\n' "$cells" | awk -F'\037' '$1 != "" { print "M\t" $1 "\t" ($3 == "waiver" ? "waived" : $2) "\t" $8 "\t" $4 }'
 }
 
 # `_plan_ac_req(id, serves)` -> the requirement: the first `REQ-` of serves, else <req> of `AC-<req>.<n>`, else "".
@@ -189,18 +189,19 @@ _plan_theme_reads() {
       if (PAR_BY == "id") byid++
       else if (PAR_BY == "") { unm++; un = un (un == "" ? "" : " ") $2; next }
       t = own[req]; if (!t) next
-      tot[t]++
-      if ($3 == "discharged") d[t]++; else if ($3 == "waived") w[t]++; else { p[t]++; op[t, req] = 1 } }
+      y = ($5 == "T4"); tot[t, y]++
+      if ($3 == "discharged") d[t, y]++; else if ($3 == "waived") w[t, y]++; else { p[t]++; op[t, req] = 1 } }
     END {
       step = cur; sub(/[^0-9].*$/, "", step)
       for (t = 1; t <= n; t++) {
-        m = goal_measure(d[t], tot[t], w[t])
+        m = (tot[t, 0] || !tot[t, 1]) ? goal_measure(d[t, 0], tot[t, 0], w[t, 0]) : ""
+        if (tot[t, 1]) m = m (m == "" ? "" : "; ") "yours, counted apart: " goal_measure(d[t, 1], tot[t, 1], w[t, 1])
         f = (fr[t] != "" ? "\t" fr[t] : "")
-        if (!tot[t]) { print "unmeasured\t" nm[t] "\t" m "\tthe matrix holds none of its criteria" f; continue }
+        if (!(tot[t, 0] + tot[t, 1])) { print "unmeasured\t" nm[t] "\t" m "\tthe matrix holds none of its criteria" f; continue }
         if (!p[t]) { print "reached\t" nm[t] "\t" m "\tnone open" f; continue }
         o = ""; c = 0
         for (i = 1; i <= k[t]; i++) if ((t, rq[t, i]) in op) { c++; if (c <= 2) o = o (c > 1 ? ", " : "") "REQ-" rq[t, i] }
-        print ((step != "" && step + 0 >= 6) ? "overdue" : (d[t] ? "oncourse" : "pending")) "\t" nm[t] "\t" m "\t" goal_open(o, c - 2) f }
+        print ((step != "" && step + 0 >= 6) ? "overdue" : (d[t, 0] + d[t, 1] ? "oncourse" : "pending")) "\t" nm[t] "\t" m "\t" goal_open(o, c - 2) f }
       if (byid) print "mapping\tmapped by id: " byid " criteria name no requirement in the Requirement cell, read by their dotted id"
       if (many) print "mapping\tread as the first: " many " rows serve several requirements"
       if (unm) print "mapping\tnot mapped: " unm " criteria name no requirement and no dotted id: write the requirement in the Requirement cell of each row under ## Test design\t" un
@@ -270,18 +271,6 @@ _PLAN_GOAL_MEASURE_AWK='
     if (r == "not measured") r = ""
     if (m != "" && r != "") return m " — " r
     return (m != "") ? m : ((r != "") ? r : "-")
-  }
-  # goal_read <measure> -> 1 with GR_K, GR_N, GR_W, GR_O, GR_MORE set, 0 and all empty for no count of criteria
-  function goal_read(m,   h, r) {
-    GR_K = ""; GR_N = ""; GR_W = ""; GR_O = ""; GR_MORE = ""
-    if (!match(m, /^[0-9]+ of [0-9]+ criteria discharged/)) return 0
-    split(substr(m, 1, RLENGTH), h, " "); GR_K = h[1]; GR_N = h[3]; r = substr(m, RLENGTH + 1)
-    if (match(r, /^, [0-9]+ waived/)) GR_W = substr(r, 3, RLENGTH - 9)
-    if (sub(/^.* — open: /, "", r)) {
-      GR_O = r
-      if (match(GR_O, / and [0-9]+ more$/)) { GR_MORE = substr(GR_O, RSTART + 5, RLENGTH - 10); GR_O = substr(GR_O, 1, RSTART - 1) }
-    }
-    return 1
   }'
 
 # goal_digits <text> -> each whole word zero to twenty as its number.

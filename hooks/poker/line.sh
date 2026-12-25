@@ -843,6 +843,7 @@ pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothi
           for (i = 2; i <= n; i++) if (S[i] != "") printf "- Own task %s.\n", S[i]
           printf "- %d %s.\n", v["full-runs"], (v["full-runs"] == 1 ? "full run" : "full runs")
           if (v["criteria"]) printf "- %d of %d criteria met, %d waived.\n", v["met"], v["criteria"], v["waived"]
+          if (v["yours"]) printf "- The person'"'"'s own criteria: %d of %d met, %d waived.\n", v["yours-met"], v["yours"], v["yours-waived"]
           printf "- The orchestrator'"'"'s calls: %s.", (c == "" ? "none" : c) }')"
   rv="$(printf '%s\n' "$rv" | awk -F'|' "$_READER_AWK"'
     { q = line_kv("question"); if (q == "") next; if (!(q in r)) o[++n] = q
