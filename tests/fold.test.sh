@@ -933,6 +933,9 @@ expect_eq "r12: with the screen off a permission so given, and its use, are no y
   "$(/usr/bin/grep -c '|ev=approval|key=standing.3|.*|screen=off|' "$RS_LOG")|$(/usr/bin/grep -c '|ev=asked|key=act:gh-pr-merge|.*|permit=standing.3|' "$RS_LOG")|$(rs_yes)"
 rm "$AK_R/.bionic/config.yaml"; rs_given; ak_wall "BIONIC_RULING=standing.4 $RS_M"
 expect_eq "r12b: …where one given at the prompt is, so the same reader sees a yes" "0||0" "$AK_RC|$(ask_of)|$(rs_yes)"
+chmod 000 "$RS_LOG"; rs_run "$FC_SP approve raise overrun-code --to 9 --adds 0"; chmod 600 "$RS_LOG"
+expect_eq "r13: an allowance that cannot be read refuses the raise, saying so" "1|1" \
+  "$RS_RC|$(printf '%s' "$RS_OUT" | /usr/bin/grep -c 'no allowance is read')"
 expect_eq "r10: the verbs of the tool that ask are these two, each recorded by the call that asked" \
   "session-poker.sh approve raise live-spend|session-poker.sh standing permit" \
   "$(fc_do 'acts_names ask' | /usr/bin/grep -E '^[a-z-]+\.sh ' | LC_ALL=C sort | paste -sd'|' -)"

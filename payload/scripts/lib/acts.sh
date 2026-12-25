@@ -927,7 +927,7 @@ acts_ran() {
   acts_asker
   bionic_need reader.sh reader_events && w="$(reader_events "$p")" || return 1
   awk -F'|' -v u="$ACTS_USE" -v b="$ACTS_BY" "$_READER_AWK"'line_kv("use") != u { next }
-    ev() == "approval" || ev() == "raise" { o = "" }
+    ev() == "approval" { o = "" }
     ev() != "asked" || line_kv("by") != b { next }
     { way = line_kv("screen") == "off" ? "screen-off" : "prompt"; if (line_kv("permit") != "") way = line_kv("permit") }
     line_kv("covers") != "" { o = o "permit\t" way "\t" line_kv("scope") "\t" line_kv("covers") "\t" line_kv("said") "\n" }
