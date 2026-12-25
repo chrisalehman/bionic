@@ -163,7 +163,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh instruct <words> | lift I<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file [--starter person]   a standing instruction of the run, its words, signed by the orchestrator, or by the person with --starter person, as a lift and a file home are: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing [rule <words> | give approval:<name>[,<name>…] | lift <n>]   alone, list what stands; rule records a ruling of the person's for this run in their words, asking nothing; give asks an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, and closes its ask; approve <name> --undo cancels it; approve D<n> --option <k> rules the decision on the person's option and approves it; approve raise <allowance> --to <n> --adds <minutes> (the whole minutes the raise adds) raises it to n, and asks by Claude Code's prompt; approve size-room --to <n> records the room"
-  die "  bash ${HOOK_DIR}/session-poker.sh put step0|step1|step2|plan   run every check the step's approval needs, print its facts and open its ask at its document's sum; approve <name> checks again"
+  die "  bash ${HOOK_DIR}/session-poker.sh put step0|step1|step2|plan   run every check the step's approval needs, print its facts and open its ask at its document's sum; approve <name> checks again; step2 asks a fresh model about the design first, and its objection holds both until the design changes or is kept: put step2 --kept '<why the design it names does not fit>'"
   die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> | <setting> --undo   record the person's choice of a setting on the lead's word: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
@@ -530,8 +530,10 @@ case "$VERB" in
     AP_NAME="$1"; AP_REPLY=""; AP_WHY=""
     ;;
   put)
+    PUT_KEPT=""
+    if [ $# -eq 3 ] && [ "$1 $2" = "step2 --kept" ]; then PUT_KEPT="$(ruling_clean "$3")"; [ -z "$PUT_KEPT" ] || set -- step2; fi
     [ $# -eq 1 ] && case "$1" in step0|step1|step2|plan) true ;; *) false ;; esac \
-      || usage "put takes one step: step0, step1, step2 or plan."
+      || usage "put takes one step: step0, step1, step2 or plan; step2 also --kept '<why the design the objection names does not fit>'."
     PUT_NAME="$1"
     ;;
   override)

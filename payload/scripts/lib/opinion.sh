@@ -7,6 +7,8 @@ OPINION_MODEL='claude-opus-5-5'
 # Whether an objection that names existing code returns a task at its landing: on only while the eval holds that rule at its mark.
 OPINION_RETURNS=off
 OPINION_WAIT=90
+# A whole design took 98 seconds at the longest of the trial's asks, so it is given twice that; the Step 2 page's timeout outlasts it.
+OPINION_WAIT_DESIGN=200
 OPINION_RULE_ANSWER='Answer with one JSON object: {"ok": true}, or {"ok": false, "reason": "<two sentences>"}.'
 OPINION_RULE_SEARCHED='Search the code by meaning before you answer. Give every objection, numbered in "reason", two sentences each. Either answer also holds "searched": [{"for": "<a rule, value or answer the proposal works out>", "nearest": "<file:line, or none>", "same": <true when the proposal builds again what that place gives, else false>}], one entry for each.'
 
@@ -30,6 +32,9 @@ opinion_prompt() {
   case "${1-}" in --design|--change) printf '%s\n' "$OPINION_RULE_SEARCHED" ;; esac
 }
 
+# opinion_sum <opinion_prompt's arguments>: the checksum an answer is held at, of the whole question and the model it is put to.
+opinion_sum() { local p; p="$(opinion_prompt "$@")"; p="$(printf '%s\n' "$p" "$OPINION_MODEL" | cksum)"; printf '%s' "${p%%[!0-9]*}"; }
+
 # The last object holding ok, wherever prose or a fence stands around it -> answer, reason, cost, existing code, searched.
 _OPINION_READ='def answer: split("}") as $c | first(range(($c | length) - 1; 0; -1) as $k | ($c[:$k] | join("}")) + "}" | split("{") as $o
     | range(1; $o | length) as $j | "{" + ($o[$j:] | join("{")) | fromjson? | objects | select(.ok | type == "boolean"));
@@ -48,7 +53,8 @@ _opinion_said() {
 # opinion_ask <opinion_prompt's arguments>, a form followed by the folder that holds the code:
 # <pass|object|none>\t<reason>\t<secs>\t<model>\t<dollars, empty when not known>\t<existing code an objection names>\t<searched>; rc 0, 1, 2.
 opinion_ask() {
-  local t pid rc start secs ans reason cost has searched dir="" tools=""
+  local t pid rc start secs ans reason cost has searched dir="" tools="" wait="$OPINION_WAIT"
+  [ "${1-}" != --design ] || wait="$OPINION_WAIT_DESIGN"
   case "${1-}" in --design|--change)
     dir="${2-}"; tools=Read,Grep,Glob; [ -d "$dir" ] || { _opinion_said none 'no folder to read'; return; }; set -- "$1" "${@:3}" ;;
   esac
@@ -62,9 +68,9 @@ opinion_ask() {
     > "$t/out" 2> /dev/null < "$t/ask" &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
-    if [ $((SECONDS - start)) -ge "$OPINION_WAIT" ]; then
+    if [ $((SECONDS - start)) -ge "$wait" ]; then
       { kill -TERM "$pid"; sleep 1; kill -KILL "$pid"; wait "$pid"; } 2>/dev/null; rm -rf "$t"
-      _opinion_said none "no answer in ${OPINION_WAIT}s" "$((SECONDS - start))"; return
+      _opinion_said none "no answer in ${wait}s" "$((SECONDS - start))"; return
     fi
     sleep 1
   done

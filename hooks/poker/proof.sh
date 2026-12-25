@@ -360,6 +360,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     plan_verb_open put
     poker_need plan-read.sh plan_step_ask "put $PUT_NAME"
     poker_need reader.sh reader_q_facts "put $PUT_NAME"
+    [ "$n" != 2 ] || put_design_asked
     put_checked "$n" "$PUT_NAME" "nothing was asked"
     reader_q_facts "$PV_PLAN" "step$n" || poker_unread "the facts of $(plan_step_document "$PV_PLAN" "$n")" "put $PUT_NAME"
     plan_step_ask "$n" "$PV_PLAN" "$PV_REPO" "$(session_id)" || rc=$?
@@ -370,6 +371,27 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       *) poker_unwritten "the ask of $PUT_NAME in the run's log of $PV_PLAN (make the record directory beside the plan writable)" "put $PUT_NAME" ;;
     esac
     exit 0
+  }
+  # The answer goes to the run's log, where put_checked and approve judge it; a design its parse refuses, or one settled, is
+  # not asked about.
+  put_design_asked() {
+    local doc rc=0
+    doc="$(plan_step_document "$PV_PLAN" 2)"
+    ! plan_step_past 2 "$PV_PLAN" && [ -z "$(_plan_doc_fault step2 "$doc")" ] || return 0
+    plan_design_check "$PV_PLAN" "$doc" || rc=$?
+    [ "$rc" -ne 2 ] || return 0
+    rc=0; opinion_held "$PV_PLAN" "$DESIGN_SUM" "$PUT_KEPT" put_design_ask "${DESIGN_ASK[@]}" || rc=$?
+    case "$rc" in
+      2) poker_unwritten "the design's check in the run's log of $PV_PLAN ($HELD_REASON)" "put step2" ;;
+      3) die "REFUSED — $HELD_REASON, so nothing was asked. Fix: put the design as it is: session-poker.sh put step2"; exit 1 ;;
+    esac
+  }
+  put_design_ask() {  # --design <design> <requirements> -> opinion_ask's answer over the working head's code
+    local t h
+    h="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || h=HEAD
+    bionic_need worktree.sh landing_tree_code && t="$(landing_tree_code "$PV_REPO" "$h")" || { _opinion_said none 'no tree to read the code in'; return; }
+    opinion_ask --design "$t" "${@:2}"
+    landing_tree_free "$t"
   }
   # put_checked <step> <name> <not done> -> exits 1 naming each fault a check finds.
   put_checked() {
