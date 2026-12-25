@@ -309,7 +309,7 @@ SWEEPER="${_STOP_HOOK_DIR_ABS}/session-sweeper.sh"
 # <files>, `close` for an open row whose agent ended met (`roster_ended`), `closing` for one just judged.
 CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEMA}|" -v sid="$BIONIC_SID" \
                  -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" "$_ROSTER_OPEN_AWK"'
-  # A closed agent is under no kind: its answer can change nothing.
+  # A closed agent is judged no more, till a launch starts it again.
   function closed(nm) { return (nm in ACK) && _roster_discharged(born[nm], ACK[nm]) }
   function close_line(nm, k) {
     printf "%s\t%s\t%s\t%s\n", ((nm in agent) ? agent[nm] : "-"), nm, k, row[nm]
@@ -347,7 +347,6 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
     if (aid != "") agent[name] = aid
     if (tid != "") tm[name] = tid
     dl[name] = deliv; row[name] = $0; gsub(/\t/, " ", row[name])
-    # Only a started launch reopens a name.
     if (_roster_live(_roster_kv($0, "status")) && _roster_occupied_at($0) "" > born[name] "") born[name] = _roster_occupied_at($0)
     gsub(/\t/, " ", fls)
     fl[name] = fls
@@ -355,7 +354,7 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
   END {
     if (mode == "landing") {
       nm = ""
-      # By id first: the recorder fills the payload id onto the row at SubagentStart.
+      # By id: the recorder fills the payload id onto the row at SubagentStart.
       for (i = 1; i <= n; i++) {
         k = order[i]
         if (tm[k] == "") continue
@@ -379,8 +378,8 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
       if (ENDED[nm] ~ /^(MET|NONE)$/) close_line(nm, "close")
       # Teammates are the SubagentStop arm; the sweep only supersedes a latest UNMET whose deliverable is now found.
       if (tm[nm] != "") {
-        if (!(nm in mstate)) continue
-        if (mstate[nm] != "UNMET") continue
+        if (!(nm in mstate)) continue       # unanswered: not this arm to answer
+        if (mstate[nm] != "UNMET") continue # the current answer is no failure; nothing to supersede
         if (dl[nm] == "") continue          # declares nothing; MET vacuously either way
         ra = ""
         # The id off the marker first: a teammate row carries no agent_id.
@@ -391,8 +390,8 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
         continue
       }
       if (!(nm in agent)) continue          # never confirmed: cannot be placed
-      if (dl[nm] == "") continue
-      if (agent[nm] in swept) continue
+      if (dl[nm] == "") continue            # declares nothing; MET vacuously either way
+      if (agent[nm] in swept) continue      # already answered for, once and for all
       printf "%s\t%s\t%s\t%s\n", agent[nm], nm, "verdict", fl[nm]
       close_line(nm, "closing")
     }
