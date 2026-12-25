@@ -398,7 +398,7 @@ expect_eq "(s4d) …a verb with no row is named without the redirection, before 
 expect_contains "(s4e) …a verb whose row asks still asks, its object the new sum and no redirection" "in dollars? (--to 500) Yes runs it once" \
   "$(oh_ask 'bash hooks/session-poker.sh approve raise live-spend --to 500 2>&1')"
 expect_eq "(s4h) …the prompt says what Yes and No do and promises nothing of what follows a No" \
-  "ask|bionic asks before this command runs. Merge this pull request? (pull request 5) Yes runs it once; No leaves it not run.|" \
+  "ask|Merge this pull request? (pull request 5) Yes runs it once; No leaves it not run.|" \
   "$(oh_ask 'gh pr merge 5 2>&1')"
 expect_eq "(s4f) …a push, a tag and a merge name no redirection in their object" \
   "main to origin|tag, v1 to origin|pull request 5" \
@@ -525,7 +525,7 @@ expect_eq "(s14) close-out run stays free, and its undo puts a deleted branch ba
 oh_act() {  # <command> -> the questions acts_ask puts to the person, what it could not read, or free
   local s; s="$(oh_ask "$1")"
   case "$s" in free\|*) printf free; return 0 ;; unread\|*) s="${s#*|}"; printf 'unread: %s' "${s%|*}"; return 0 ;; esac
-  s="${s#ask|bionic asks before this command runs. }"; printf '%s' "${s%% Yes runs it once; No leaves it not run.|*}"
+  s="${s#ask|}"; printf '%s' "${s%% Yes runs it once; No leaves it not run.|*}"
 }
 require_helpers oh_act
 OH_ACTS=('git push origin main' 'gh release create v1.0.0' 'gh pr merge 5' 'git tag v9 && git push origin --tags')
