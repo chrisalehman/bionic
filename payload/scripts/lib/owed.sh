@@ -478,12 +478,6 @@ owed_permit() {
   owed_standing "$2" | awk -F'\t' -v k="$1" '$1 == k && $2 ~ /^act / { print $2 "\t" $6 "\t" $4; f = 1 } END { exit !f }'
 }
 
-# owed_titled <key> <title> <plan> <root> -> 0 when the key's open round asks <title>.
-owed_titled() {
-  owed_lines "$3" "$4" | OWED_T="$(_owed_clean "$2")" awk -F'|' -v k="$1" "$_READER_AWK$_OWED_OPEN_AWK"'{ ask_open(k) }
-    END { $0 = OPEN; exit !(OPEN != "" && line_kv("title") == ENVIRON["OWED_T"]) }'
-}
-
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.
 owed_list_plan() {
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1

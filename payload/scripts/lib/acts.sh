@@ -712,8 +712,8 @@ _acts_text() {
   return 1
 }
 
-# acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>[ TAB <commit>]` lines) and ACTS_SAY, the
-# prompt after its number; 1 none, or a standing permission its text names covers it (ACTS_PERMIT; ACTS_REFUSED, why one
+# acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>[ TAB <commit or terms>]` lines) and ACTS_SAY,
+# the prompt after its number; 1 none, or a standing permission its text names covers it (ACTS_PERMIT; ACTS_REFUSED, why one
 # does not). ACTS_UNNAMED is the first merge that names no commit: `<request> TAB <command>`.
 # Whatever else asks, ACTS_UNKNOWN is the first `<file> <verb>` with no row, ACTS_LEAD a lead's act and ACTS_UNREAD
 # what the first text not read whole names.
@@ -848,7 +848,8 @@ acts_whole() {
 _acts_add() {
   acts_row "$_ACTS_NAME" || { ACTS_UNREAD="${ACTS_UNREAD:-$_ACTS_OBJECT}"; return 0; }
   [ "$ACTS_KIND" != '!' ] || { ACTS_BAD="${ACTS_BAD:-$ACTS_QUESTION}"; return 0; }
-  if [ "$_ACTS_NAME" != "gh pr merge" ]; then _ACTS_COMMIT=""
+  if [ "$_ACTS_NAME" = "$ACTS_PERMIT_ROW" ]; then _ACTS_COMMIT="$ACTS_P_SCOPE$ACTS_TAB$ACTS_P_ACT$ACTS_TAB$ACTS_P_SAID"
+  elif [ "$_ACTS_NAME" != "gh pr merge" ]; then _ACTS_COMMIT=""
   elif [ -z "$_ACTS_COMMIT" ]; then ACTS_UNNAMED="${ACTS_UNNAMED:-$_ACTS_PR$ACTS_TAB$_ACTS_MERGE}"; fi
   _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//$'\035'/ }"
   case "$have" in *" $_ACTS_NAME|$_ACTS_OBJECT "*) return 0 ;; esac
@@ -868,16 +869,17 @@ acts_asked_open() { _acts_asked_file && [ -s "$_ACTS_AF" ]; }
 # acts_record_asked <tool_use_id> <asker> <command>: for OWED_ROOT and OWED_SID, under ACTS_NUM, which its sum holds, so
 # each screen is a round of its own; rc 1 when nothing was written.
 acts_record_asked() {
-  local use="${1:-}" by="${2:-lead}" cmd="${3:-}" name obj at sum rc=0 num=""
+  local use="${1:-}" by="${2:-lead}" cmd="${3:-}" name obj at act said sum rc=0 num="" own
   [ -n "$ACTS_ASKS" ] && bionic_need owed.sh owed_open && bionic_need log.sh log_append && _owed_at || return 1
   cmd="$(_owed_clean "${cmd:0:300}")"; by="$(_owed_clean "$by")"
   case "$ACTS_NUM" in D[1-9]*) num="$ACTS_NUM" ;; esac
   sum="$(printf '%s' "$num $cmd" | cksum 2>/dev/null)"; sum="${sum%% *}"
-  while IFS="$ACTS_TAB" read -r name obj at; do
+  while IFS="$ACTS_TAB" read -r name obj at act said; do
     [ -n "$name" ] || continue
     acts_key "$name"; acts_row "$name" || :
+    own=(${at:+"commit=$at"}); [ -z "$act" ] || own=("scope=$(log_text "$at")" "covers=$(log_text "$act")" "said=$(log_text "$said")")
     RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" ${num:+"d=$num"} "question=$(_owed_clean "$ACTS_QUESTION")" "object=$(_owed_clean "$obj")" "use=${use:--}" \
-      "by=$by" ${at:+"commit=$at"} ${ACTS_PERMIT:+"permit=$ACTS_PERMIT" "said=$ACTS_SAID"} "command=$cmd" >/dev/null 2>&1 || rc=1
+      "by=$by" ${own[@]+"${own[@]}"} ${ACTS_PERMIT:+"permit=$ACTS_PERMIT" "said=$ACTS_SAID"} "command=$cmd" >/dev/null 2>&1 || rc=1
     [ -z "$ACTS_PERMIT" ] || continue
     owed_open --answers - "$ACTS_KEY" "$ACTS_QUESTION${obj:+ ($obj)}" \
       "${num:+$num · }$ACTS_ASKED_SAYS$cmd" "$sum" >/dev/null 2>&1 || rc=1
@@ -908,6 +910,22 @@ acts_asker() {
   local re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
   ACTS_USE=""; [[ $BIONIC_INPUT =~ $re ]] && ACTS_USE="${BASH_REMATCH[1]}"
   ACTS_BY="$(bionic_jq .agent_id)"; ACTS_BY="${ACTS_BY:+agent $ACTS_BY}"; ACTS_BY="${ACTS_BY:-lead}"
+}
+# acts_permit_ran: this call ran, so each permission it asked for is recorded, once, from the log: the asker's next call
+# may have closed the question. The command alone is matched: its output may hold any word.
+acts_permit_ran() {
+  local p n s c w re='"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*permit'
+  [[ $BIONIC_INPUT == *permit* && $BIONIC_INPUT =~ $re ]] || return 0
+  p="$(session_run "$BIONIC_ROOT" "$BIONIC_SID")"
+  case "$p" in 'bound-open '*) p="${p#* }" ;; *) return ;; esac
+  acts_asker
+  bionic_need reader.sh reader_events && bionic_need proof.sh proof_standing && w="$(reader_events "$p")" || return 1
+  awk -F'|' -v u="$ACTS_USE" -v b="$ACTS_BY" "$_READER_AWK"'line_kv("use") != u { next }
+    ev() == "approval" { o = "" }
+    ev() == "asked" && line_kv("by") == b && line_kv("covers") != "" { o = o line_kv("scope") "\t" line_kv("covers") "\t" line_kv("said") "\n" }
+    END { printf "%s", o }' <<< "$w" | while IFS="$ACTS_TAB" read -r s c w; do
+      n="$(proof_standing_next "$p")" && proof_standing "$p" "$BIONIC_ROOT" "$n" "scope=$s" "covers=$c" "said=$w" "use=$ACTS_USE"
+    done
 }
 # acts_put <what was asked about> — the fold's asks, told to the person's channel by question and recorded with the call's
 # id; the send, sent apart, never holds the prompt. A plan verb's dry commit records none.
