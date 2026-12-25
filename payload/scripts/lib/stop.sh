@@ -347,7 +347,7 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
     if (aid != "") agent[name] = aid
     if (tid != "") tm[name] = tid
     dl[name] = deliv; row[name] = $0; gsub(/\t/, " ", row[name])
-    # A launch refused, or still at the wall, started nothing and so reopens nothing.
+    # Only a launch that started reopens a name.
     if (_roster_live(_roster_kv($0, "status")) && _roster_occupied_at($0) "" > born[name] "") born[name] = _roster_occupied_at($0)
     gsub(/\t/, " ", fls)
     fl[name] = fls
