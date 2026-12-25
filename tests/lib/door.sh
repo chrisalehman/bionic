@@ -45,6 +45,11 @@ DOOR_PLAN_REL=".bionic/docs/plans/epic-x/wave-x.plan.md"
 DOOR_SPAWN="${BIONIC_SCRIPTS_DIR}/payload/scripts/spawn-worktree.sh"
 DOOR_POKER="${BIONIC_SCRIPTS_DIR}/hooks/session-poker.sh"
 export DOOR_SEEN
+# The silent claude again, from outside the tree: door_run and a rehearsal's gh PATH drop every folder of the tree, and the
+# client found behind it is the real one. A suite's own stand-in, put on PATH later, still answers first.
+mkdir -p "$WORLD_ROOT/no-model" && cp "${BIONIC_SCRIPTS_DIR}/tests/lib/stub-bin/claude" "$WORLD_ROOT/no-model/claude" \
+  || { echo "door.sh: no stand-in for claude at $WORLD_ROOT/no-model" >&2; return 1 2>/dev/null || exit 1; }
+export PATH="$WORLD_ROOT/no-model:$PATH"
 
 # A fixture path is a directory under WORLD_ROOT: a command run from anywhere else would act on a real checkout.
 _door_inside() {  # <path> -> 0 when it lies under WORLD_ROOT
