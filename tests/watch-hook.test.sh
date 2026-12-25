@@ -139,15 +139,17 @@ printf '{}' > "$TMPROOT/wh.in"
 expect_eq "HR3 an input that names no session: exit 0, silent, no record" "0||no" \
   "$?|$(cat "$TMPROOT/wh.out" "$TMPROOT/wh.err")|$([ -e "$(wh_rec "$RHR")" ] && echo yes || echo no)"
 
-section "§HOOK-DAY: near its day's end a watcher with an agent out wakes once so the turn's end replaces it; with none, or waiting on the person, it rests"
+section "§HOOK-DAY: near its day's end a watcher with an agent out rests, and the next tick says so until a new watch starts; with none, or waiting on the person, it rests"
 RHL="$(wp_quiet_world wh-day)"; wh_fast "$RHL"
 plant_answer "$WP_TR" fresh "busy:running"
-poke "$RHL" tick >/dev/null
+hl_said() { poke "$RHL" tick; printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: RENEW — .*end of this turn starts a new watch'; }
+expect_eq "HL0 no watch has rested at its day's end: the tick says nothing of it" "0" "$(hl_said)"
 wh_start "$RHL" Stop BIONIC_WATCH_DEADLINE=3; wh_wait
-expect_eq "HL1 an open row and the day nearly spent: the watcher exits with the wake code" "$WP_WAKE" "$WH_RC"
-expect_regex "HL1.a …its one line says to end the turn so a new watch starts" '^bionic watch: RENEW .*turn' "$WH_ERR"
-expect_eq "HL1.b …one line, inside the ceiling" "1|yes" "$(wp_lines "$WH_ERR")|$([ "$(wp_len "$WH_ERR")" -le "$WP_MAX" ] && echo yes)"
-expect_eq "HL1.c …its record says resting, woken" "resting|woke" "$(wh_field "$RHL" state)|$(wh_field "$RHL" why)"
+expect_eq "HL1 an agent out and the day nearly spent: the watcher exits 0, silent" "0|" "$WH_RC|$WH_OUT$WH_ERR"
+expect_eq "HL1.a …its record says resting, to be renewed" "resting|renew" "$(wh_field "$RHL" state)|$(wh_field "$RHL" why)"
+expect_eq "HL1.b …the next tick says so, over a run it has already shown" "1" "$(hl_said)"
+wh_start "$RHL" Stop; wh_passes "$RHL" 1
+expect_eq "HL1.c …and once a new watcher claims the record, no more" "watching|0" "$(wh_field "$RHL" state)|$(hl_said)"; wh_kill
 wp_person_world wh-day-none
 RHN="$WP_R"; wh_fast "$RHN"
 wh_start "$RHN" Stop BIONIC_WATCH_DEADLINE=3; wh_wait
