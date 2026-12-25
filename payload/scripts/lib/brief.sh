@@ -20,7 +20,7 @@ sanitize() {  # <value> <max-chars> [<field name>]
   esac
 }
 
-# brief_contract <text> -> one `kind=value` line per label the text carries, the first line winning;
+# brief_contract <text> -> one `kind=value` line per label, the first line winning;
 # matched case-blind at a line's start outside a ``` fence, after an indent and one list mark:
 #   Expected artifact(s)  deliverable   one path, its first word
 #   Expected duration     duration      to its first full stop, comma or bracket
@@ -28,8 +28,7 @@ sanitize() {  # <value> <max-chars> [<field name>]
 #   Cadence               cadence       to its first full stop, comma or bracket
 #   Subprocess claim      claims        the backticked run, else the text before a comma or an arrow
 #   Done marker           done          one path
-#   Deliverable-waiver    waiver        the whole value
-#   reuse                 reuse         the whole value, a `<slot>` too: a search may hold one
+#   Deliverable-waiver, reuse   waiver, reuse   the whole value
 #   Files                 files         comma-separated paths, and each `<path>  # (pinned by …)` line below
 #   Questions             questions     evidence, adversarial, structure, in that order
 #   Lands-red, Red-evidence, Row, Kind, Throwaway tree   lands_red, red_evidence, row, kind, tree

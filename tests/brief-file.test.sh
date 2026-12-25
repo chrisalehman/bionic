@@ -13,6 +13,7 @@
 #            roster row; a read-only dispatch that binds no row needs no file.
 #   §NO-SUITE a task whose files name no shell suite renders with no slot, is admitted by the dispatch check as
 #            rendered, and is named by the tick's FILL line; a doc page and a delete-only task go the same way.
+#   §REUSE   a writing row names its search for code to reuse, or is refused.
 #   §NO-LANDS a brief names no landing: a `Lands-on:` line typed in one is read as nothing, and a dispatch's roster
 #            row carries no `lands_on=`.
 #   §PROSE   with one brief file, prose in the prompt naming other suites changes neither the verdict nor
@@ -766,7 +767,7 @@ expect_absent "FR-4c …never this one" "reason=fix-class" "$FR_OUT"
 rm -f "$FR_DIR/T1.md"
 expect_eq "FR-5 a row born of no finding lacks nothing, with no record at all (FR-1 read the same check)" "" "$(fr_lacks T1)"
 
-section "§REUSE: a build, test or correction row names its search for code to reuse, or its put, its birth and its dispatch are refused; no other row owes one (AC-9.1, AC-9.2)"
+section "§REUSE: a writing row names its search for code to reuse, or its put, birth and dispatch are refused (AC-9.1, AC-9.2)"
 # fails-when: a bare none or an unfilled form is an answer, a check is dropped, or a refusal leaves out either form.
 RU_F="reuse: searched '<pattern>' in <paths> ·"; RU_G=""; RU_NO=""
 while IFS=/ read -r i n k l; do
@@ -800,7 +801,6 @@ for i in "$(grep '^U1: ' <<< "$RU_PUT")" "$RU_WR"; do
   expect_contains "RU-3 AC-9.2 the refusal shows the line ending in the code reused" "$RU_F reused <site>" "$i"
   expect_contains "RU-3b …and ending in none fits and why" "$RU_F none fits: <why>" "$i"
 done
-# Two findings' rows, pasted as printed.
 i="$(grep -v '^| T[23] |' "$FCP")"; printf '%s\n' "$i" > "$FCP"
 i="$(run_log "$FCP")"; k="$(grep -v 'ev=born' "$i")"; printf '%s\n' "$k" > "$i"
 poke "$FC" task-add --findings "$FC_EV"; RU_G="$(grep -cFx "$RU_F reused <site>" <<< "$OUT")"
