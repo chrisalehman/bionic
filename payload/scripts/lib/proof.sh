@@ -189,7 +189,7 @@ proof_room_standing() {
   bionic_need plan-read.sh allowance_value || return 2
   allowance_value "$1" size-room >/dev/null
   case $? in 0) ;; 2) return 2 ;; *) return 1 ;; esac
-  PROOF_ROOM_WORDS="REFUSED — the run already holds a size room of $ALLOWANCE_N, set by ${ALLOWANCE_BY:-the person}, and a room the person set moves only by a raise, which asks them: session-poker.sh approve raise size-room --to <n> --adds <minutes>. Nothing was appended."
+  PROOF_ROOM_WORDS="REFUSED — the run already holds a size room of $ALLOWANCE_N, set by ${ALLOWANCE_BY:-the person}, and a room the person set moves only by a raise, on their word: session-poker.sh approve raise size-room --to <n> --adds <minutes>. Nothing was appended."
 }
 # proof_approval_event: fields `by= [head=] said=`, then `v=`; 2 for a key that is not one name, 3 for a second size room.
 proof_approval_event() {  # <plan> <key> [<field>=<value>…] -> one approval event in the plan's run log

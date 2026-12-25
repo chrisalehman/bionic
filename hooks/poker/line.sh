@@ -572,7 +572,7 @@ poker_verb_reviews_part() {
 }
 
 # release <version> approves the release at the working head, pushes the working branch to `origin` and opens its pull
-# request against the integration branch with gh: one act, so one prompt asks all three. It records the approval
+# request against the integration branch with gh: one act, on one word of the person's. It records the approval
 # (`approval key=release head= version=`) unless one holds for the head, then `part=pr url= branch= commit= base= by=publish`
 # (`reader <plan> pr`). Every refusal comes before anything is written: a version the plan does not name, an unproven
 # version, a failing review or an unread change exit 1; a refused summary exits 2. A request the log holds at this
@@ -630,7 +630,7 @@ poker_verb_release() {
     || poker_unloaded "lib/proof.sh, lib/reader.sh or lib/host.sh" release
   ver="$(plan_frontmatter_get "$PV_PLAN" release)"
   if [ -z "$ver" ] || [ "$ver" != "$RL_VER" ]; then
-    die "REFUSED — release $RL_VER names a version the plan does not: its release: is ${ver:-none}, and the prompt asked the person about the version it names. Nothing was written, pushed or opened. Fix: bash $HOOK_DIR/session-poker.sh release ${ver:-<the version, once the plan names it>}"
+    die "REFUSED — release $RL_VER names a version the plan does not: its release: is ${ver:-none}, and the person's word is for the version it names. Nothing was written, pushed or opened. Fix: bash $HOOK_DIR/session-poker.sh release ${ver:-<the version, once the plan names it>}"
     exit 1
   fi
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
@@ -653,7 +653,7 @@ poker_verb_release() {
     exit 2
   fi
   draft=""; [ "$rc" -ne 0 ] || draft=--draft
-  # The person's yes to this prompt is the approval; one of this version kept for the head is not written again.
+  # The person's word for this version is the approval; one of this version kept for the head is not written again.
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)"; rc=$?
   [ "$rc" -ne 2 ] || poker_fold_unread release
   [ -n "$ah" ] && cur8_release_holds "$ah" "$head" && [ "$(line_release_version "$PV_PLAN")" = "$ver" ] || ah=""
@@ -668,7 +668,7 @@ poker_verb_release() {
   if [ -n "$out" ]; then
     rq=""
     for q in $(printf '%s\n' "$out" | sed 's/([^)]*)//g; s/,/ /g'); do
-      rq="$rq$(owed_review_said "$q" "$PV_PLAN" "$PV_REPO" || printf "No work of yours passes %s: waive it, which asks the person: bash %s/session-poker.sh waive %s --why '<why>'." "$q" "$HOOK_DIR" "$q") "
+      rq="$rq$(owed_review_said "$q" "$PV_PLAN" "$PV_REPO" || printf "No work of yours passes %s: waive it, on the person's word: bash %s/session-poker.sh waive %s --why '<why>'." "$q" "$HOOK_DIR" "$q") "
     done
     die "REFUSED — the review question $out is failing at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. ${rq}Then run again: bash $HOOK_DIR/session-poker.sh release $RL_VER"
     exit 1
@@ -734,9 +734,9 @@ poker_verb_release() {
   exit 0
 }
 
-# correction: lines of this release's entry in CHANGELOG.md past the release approval keep it. It asks by the prompt,
-# whose yes is the authority, so no card; one event names both heads and the file's blob. Code, a test, configuration
-# or a line outside the entry is refused by name, exit 1.
+# correction: lines of this release's entry in CHANGELOG.md past the release approval keep it, on the person's
+# word; one event names both heads and the file's blob. Code, a test, configuration or a line outside the entry is
+# refused by name, exit 1.
 poker_verb_correction() {
   local ah head ver f out plist blob who
   plan_verb_open correction

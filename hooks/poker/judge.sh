@@ -142,7 +142,7 @@ cur7_judge() {
   fi
   for ac in $unruled; do printf '%s\n' "$(cur8_unruled_line "$ac")" >&2; done
   if [ "$rc" -eq 0 ]; then
-    die "current: 8 waits on a ruling of each row above; settle each on the release approval, or waive it: waive <AC> --why '<why>', which asks the person. The plan is unchanged."
+    die "current: 8 waits on a ruling of each row above; settle each on the release approval, or waive it: waive <AC> --why '<why>', on the person's word. The plan is unchanged."
     exit 1
   fi
   if [ "$rc" -eq 2 ]; then
@@ -173,7 +173,7 @@ COVER_JUDGED
   done <<COVER_FAILED
 $(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $5 == "failing" && !s[$2]++ { print $2 }')
 COVER_FAILED
-  die "Take the review or the regression run each line names and record it with proof-add, or waive a question: waive <question> --why '<why>', which asks the person; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
+  die "Take the review or the regression run each line names and record it with proof-add, or waive a question: waive <question> --why '<why>', on the person's word; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
   exit 1
 }
 
