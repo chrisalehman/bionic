@@ -1013,7 +1013,7 @@ expect_eq "t5: typed and never run: an agent's command leaves its event, the lea
   "$TY_GOT $(ty_left)|$(ty_no "$TY_PAST") $(ty_n)"
 ty_type "$ty_w once"; ty_put "$ty_w once"; pm_run "$TY_S"
 expect_eq "t5b: …and one typed and run is spent: a script of the same words records nothing more" "1 1" "$(ty_no "$TY_PAST") $(ty_n)"
-echo "session-poker.sh waive adversarial --why made" > "$AK_R/.bionic/tmp/typed-$AK_SID.toolu_made-1.state"; ty_put "LOG_USE=toolu_made ACTS_WORDS= $ty_w made"; ty_mark; pm_run "$TY_S"
+echo "waive adversarial --why made" > "$AK_R/.bionic/tmp/typed-$AK_SID.toolu_made-1.state"; ty_put "LOG_USE=toolu_made ACTS_WORDS= $ty_w made"; ty_mark; pm_run "$TY_S"
 expect_eq "t6: a file made by hand, with no event of the gate's, and settings of the script's own let nothing through" "1 0" "$(ty_no "$TY_NOT") $(ty_n)"
 ak_wall "$ty_w one"; ty_put "$ty_w two"; ty_mark; pm_run "$TY_S"; TY_GOT="$(ty_no "$TY_NOT") $(ty_n)"; pm_run "$ty_w one"
 expect_eq "t7: an event lets through its own words alone" "1 0 0 1" "$TY_GOT $AK_RC $(ty_n)"

@@ -39,7 +39,7 @@ patrol_live_sessions() {
 #   patrol none (an old stamp and `.armed`) · stop-orders stop-orders · tick-digest session-poker ·
 #   workspaces lib/worktree · gate permission-answer · start-clock execution-recorder, `start-clock-<sid>.<agent>.state`
 #   · owed lib/owed · tick-run poker/tick · watch watch · duty lib/refuse · stop-said lib/stop · admit bash-walls ·
-#   typed lib/acts, `typed-<sid>.<call>-<n>.state`
+#   typed lib/acts
 # No class is another's prefix followed by `-`, or its glob would read the other's files. The owner is the name up to
 # its first dot: a session id holds none, an agent id may. A per-start file is a regular file or nothing.
 PATROL_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed tick-run watch duty stop-said admit typed"

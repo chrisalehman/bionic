@@ -402,7 +402,7 @@ cmd_land() {
     exit 2
   fi
   line_libs
-  [ -z "$person" ] || { bionic_need acts.sh acts_word && acts_word spawn-worktree.sh "${typed[@]}"; } \
+  [ -z "$person" ] || { bionic_need acts.sh acts_word && acts_word "${typed[@]}"; } \
     || { contract "REFUSED reason=not-typed — ${ACTS_WORD_SAID:-lib/acts.sh does not load}"; exit 2; }
   sid="$(session_id 2>/dev/null)" || sid=""
   root="$(worktree_root "${target:-.}" 2>/dev/null)" || root="$(worktree_root 2>/dev/null)" || root=""

@@ -5,7 +5,7 @@
 p="$1"; shift
 r="$(cd "$(dirname "$0")/../.." && pwd -P)"
 . "$r/payload/scripts/lib/loader.sh"; . "$r/payload/scripts/lib/acts.sh"
-if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && acts_worded "${p##*/}" "$@"; then
+if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && acts_worded "$@"; then
   c="bash $p"; q="'"; e="'\\''"; for a in "$@"; do c="$c '${a//$q/$e}'"; done
   g="${p%/*}/bash-walls.sh"; [ -f "$g" ] || g="$r/hooks/bash-walls.sh"
   jq -n --arg s "$CLAUDE_CODE_SESSION_ID" --arg d "$PWD" --arg c "$c" --arg u "toolu_typed$$" \
