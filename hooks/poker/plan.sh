@@ -754,7 +754,7 @@ EOF
           artifact) w="$art" ;; size) w=30 ;; status) w=pending ;; *) w='—' ;; esac
         set -- "$@" "$k=$w"
       done
-      owed="$owed$(ta_line "${rows%%$'\n'*}" "$@")"$'\n'"## $id — $b$n"$'\n\n'"$t. It answers $rec#$n$at."$'\n\n'"cause: $t · belongs: $f"$'\n'"changes: none"$'\n\n'"Set changes: and the row's deps before start when two fixes touch one function."$'\n\n'
+      owed="$owed$(ta_line "${rows%%$'\n'*}" "$@")"$'\n'"## $id — $b$n"$'\n\n'"$t. It answers $rec#$n$at."$'\n\n'"cause: $t · belongs: $f"$'\n'"changes: none"$'\n'"${UNITS_REUSE_FORMS%%$'\n'*}"$'\n\n'"Fill reuse:, or end it none fits: <why>. Set changes: and the row's deps before start when two fixes touch one function."$'\n\n'
     done <<< "$keep"
     say "task-add — born of $(clean "$rec"):${ids:- none}."
     [ -n "$owed" ] || exit 0

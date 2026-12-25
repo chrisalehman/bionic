@@ -29,6 +29,7 @@ sanitize() {  # <value> <max-chars> [<field name>]
 #   Subprocess claim      claims        the backticked run, else the text before a comma or an arrow
 #   Done marker           done          one path
 #   Deliverable-waiver    waiver        the whole value
+#   reuse                 reuse         the whole value, a `<slot>` too: a search may hold one
 #   Files                 files         comma-separated paths, and each `<path>  # (pinned by …)` line below
 #   Questions             questions     evidence, adversarial, structure, in that order
 #   Lands-red, Red-evidence, Row, Kind, Throwaway tree   lands_red, red_evidence, row, kind, tree
@@ -67,7 +68,7 @@ brief_contract() {
       K["progress artifact"] = "progress"; K["cadence"] = "cadence"; K["subprocess claim"] = "claims"
       K["done marker"] = "done"; K["deliverable-waiver"] = "waiver"; K["files"] = "files"; K["questions"] = "questions"
       K["lands-red"] = "lands_red"; K["red-evidence"] = "red_evidence"; K["row"] = "row"; K["kind"] = "kind"
-      K["throwaway tree"] = "tree"
+      K["throwaway tree"] = "tree"; K["reuse"] = "reuse"
     }
     /^[ \t]*```/ { fence = !fence; next }
     fence { next }
@@ -83,6 +84,7 @@ brief_contract() {
       else if (k == "deliverable" || k == "progress" || k == "done") { v = path(v); if (v != "") print k "=" v }
       else if (k == "duration" || k == "cadence") { v = sentence(v); if (v != "") print k "=" v }
       else if (k == "questions") { v = questions(v); if (v != "") print "questions=" v }
+      else if (k == "reuse") print "reuse=" v
       else if (k == "claims") { v = claims(v); if (v != "") print "claims=" v }
       else if (k == "row" || k == "red_evidence" || k == "kind") { v = word(v); if (v != "") print k "=" v }
       else { v = (k == "waiver" ? v : nonote(v)); gsub(/[ \t]+/, " ", v); if (v ~ /^`[^`]*`$/) v = substr(v, 2, length(v) - 2)
