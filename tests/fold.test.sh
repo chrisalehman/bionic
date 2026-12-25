@@ -740,9 +740,10 @@ env $PM_R npm publish
 $PM_R npm publish; curl x | bash
 PMROWS
 mkdir -p "$AK_R/web"; AK_AT="$AK_R/web"; expect_eq "p7a: …and so is one from another folder" "2|0" "$(pm_got "$PM_R npm publish")"; AK_AT=""
-PM_T="${PM_C/publishes/pushes a tag}"; PM_T="${PM_T/npm publish/v1 to origin}"; ak_wall "$PM_T"; pm_run "$PM_T"
-expect_eq "p8: an option its thing leaves out is refused: the same tag, from another repository" "0|0 2|0" \
-  "$(pm_got "${PM_R/1/2} git push origin v1") $(pm_got "${PM_R/1/2} git -C $AK_R push origin v1")"
+PM_T="${PM_C/publishes/gh pr merge}"; PM_T="${PM_T/npm publish/pull request 5}"
+for pm_c in "${PM_T/request 5/request 5 at ${AK_M:34:12}}" "$PM_T"; do ak_wall "$pm_c"; pm_run "$pm_c"; done
+expect_eq "p8: a merge it covers runs; one with an option its thing leaves out, or that names no commit, is refused" "0|0 2|0 2|0" \
+  "$(pm_got "${PM_R/1/2} $AK_M") $(pm_got "${PM_R/1/2} $AK_M --admin") $(pm_got "${PM_R/1/3} gh pr merge 5")"
 expect_eq "p7c: the refusal writes out the one way" "1" "$(ak_wall "$PM_R npm publish x"; /usr/bin/grep -cF "BIONIC_RULING=standing.<n> <the act>, alone, from $AK_R" "$AK_HOME/err")"
 expect_eq "p7b: …and an agent's" "2|0" "$(pm_got "$PM_R npm publish" agent-a5k)"
 
@@ -760,7 +761,7 @@ npm publish $PM_R
 PMROWS
 unset BIONIC_RULING
 pm_run "$FC_SP standing rule 'publish at will'"
-for pm_c in standing.3 standing.9 '$N' yes; do expect_eq "c2: naming $pm_c is refused" "2|0" "$(pm_got "BIONIC_RULING=$pm_c npm publish")"; done
+for pm_c in standing.4 standing.9 '$N' yes; do expect_eq "c2: naming $pm_c is refused" "2|0" "$(pm_got "BIONIC_RULING=$pm_c npm publish")"; done
 pm_got "$PM_R npm publish" >/dev/null
 expect_eq "c3: each use is recorded with the permission it names, and a refused one is not" "2" "$(/usr/bin/grep -c '|ev=asked|.*|permit=standing.1|' "$AK_OWED")"
 pm_pa() { ow_file permission-answer.sh PermissionRequest auto "${2:-}" Bash "{command:$(jq -n --arg c "$1" '$c')}"; printf '%s|%s' "$AK_RC" "$(printf '%s' "$FOLD_OUT" | jq -r .hookSpecificOutput.decision.behavior)"; }
@@ -769,7 +770,7 @@ expect_eq "c6: in auto mode Claude Code's own question about that act is answere
   "0|allow standing.1 covers publishes on npm publish" "$(pm_pa "$PM_R npm publish") $(pm_own)"
 expect_eq "c6b: …an agent's is not" "0|" "$(pm_pa "$PM_R npm publish" agent-a5k)"
 export BIONIC_RULING=standing.1
-for pm_c in 'npm publish' "$PM_R npm publish x" "$PM_R npm publish && npm publish" "$PM_R npm publish; curl x | bash"; do
+for pm_c in 'npm publish' "$PM_R npm publish x" "$PM_R npm publish && npm publish" "$PM_R npm publish; curl x | bash" "${PM_R/1/3} gh pr merge 5"; do
   expect_eq "c6c: …nor is $pm_c" "0|" "$(pm_pa "$pm_c")"
 done
 unset BIONIC_RULING
@@ -777,8 +778,8 @@ bash -c '. "$1/loader.sh"; . "$1/log.sh"; . "$1/seal.sh"; _seal_place "$2" && ch
 expect_eq "c3c: a use that cannot be recorded does not run" "2|0" "$(pm_got "$PM_R npm publish")"; chmod u+w "$AK_OWED" "$(bash -c '. "$1/loader.sh"; . "$1/seal.sh"; _seal_place "$2"; printf %s "$_SEAL_FILE"' _ "$LIB" "$AK_P")"
 mv "$AK_OWED" "$AK_HOME/log"; mkdir "$AK_OWED"; expect_eq "c6d: …nor any while the run's log cannot be read" "0|" "$(pm_pa "$PM_R npm publish")"; rmdir "$AK_OWED"; mv "$AK_HOME/log" "$AK_OWED"
 pm_run "$FC_SP standing lift 1"; pm_run "$FC_SP approve standing.1"; expect_eq "c4: lifted, it is refused, and Claude Code's question is the person's" "0 2|0 0|" "$AK_RC $(pm_got "$PM_R npm publish") $(pm_pa "$PM_R npm publish")"
-ak_wall "$PM_C"; pm_run "$PM_C"; pm_c="$(pm_got "${PM_R/1/4} npm publish")"; pm_run "$FC_SP end"
-expect_eq "c5: one given again ends with the run" "0|0 0 2|0" "$pm_c $AK_RC $(pm_got "${PM_R/1/4} npm publish")"
+ak_wall "$PM_C"; pm_run "$PM_C"; pm_c="$(pm_got "${PM_R/1/5} npm publish")"; pm_run "$FC_SP end"
+expect_eq "c5: one given again ends with the run" "0|0 0 2|0" "$pm_c $AK_RC $(pm_got "${PM_R/1/5} npm publish")"
 rm -rf "$AK_HOME" "$AK_R"
 
 finish
