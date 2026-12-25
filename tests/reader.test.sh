@@ -547,7 +547,7 @@ expect_eq "TC-7 AC-11.1 the close's rows are both criteria of a shared cell owed
   "$(words_wall "$TP" matrix_close_rows "$TP" | paste -sd' ' -)"
 # The put refuses a criterion with no Fails when, so its facts are read with the close's cell filled.
 TCC="$D/plans/epic-x/twocard.plan.md"; sed -e 's/| — | 9 |$/| the report is wrong | 9 |/' "$TP" > "$TCC"; mkdir -p "$(dirname "$(rl twocard)")"; cp "$(rl two)" "$(rl twocard)"
-TC_CARD="$(bash "$READER" "$TCC" facts step3 2>&1)"; TC_RC=$?
+TC_CARD="$(BIONIC_GATE_DIR="$D/gate" bash "$READER" "$TCC" facts step3 2>&1)"; TC_RC=$?
 expect_eq "TC-8 AC-11.1 the plan's facts count four criteria in two rows" "0|matrix rows: 4" \
   "$TC_RC|$(printf '%s\n' "$TC_CARD" | /usr/bin/grep '^matrix rows: ')"
 # A run past its design whose cell carries words beside its id reads that cell whole, as one name, comma and all:
