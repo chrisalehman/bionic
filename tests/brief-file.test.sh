@@ -781,25 +781,26 @@ U5/4/build/reuse: searched 'a' in lib · reused none
 U6/4/build/reuse: searched '' in lib · reused f
 G1/4/build/reuse: searched 'a (b|<c>)' in lib hooks · reused lib/a.sh:1, f
 G2/4/test/reuse: searched 'a' in lib · none fits: each reads another file
-G3/8/correction/reuse: searched 'a' in lib · reused f
 D1/4/doc/Rulings: none.
 R1/6/review/Rulings: none.
 EOF
+sed -i.b "s/Row R1. A case./& · questions: evidence/; s/^scale: wave/&\\nbase-sha: $(git -C "$NR" rev-parse HEAD)/" "$NP"
 RU_PUT="$(bash -c '. "$1/run.sh"; . "$1/plan-read.sh"; plan_step_faults 3 "$2"' _ "${S46_LIB%/*}" "$NP" 2>&1)"
-for i in U1 U2 U3 U4 U5 U6 G1 G2 G3 D1 R1; do
-  poke "$NR" brief $i w01-$i; wall w01-$i bionic:implementor "$(ns_brief $i)"
+for i in U1 U2 U3 U4 U5 U6 G1 G2 D1 R1; do
+  poke "$NR" brief $i w01-$i; k=implementor; [ $i != R1 ] || k=critic
+  wall w01-$i bionic:$k "$(ns_brief $i)"
   case "$WR" in *"names no search"*) RU_NO="$RU_NO$i " ;; esac
-  case $i in U1) RU_WR="$WR" ;; G[12]) RU_G="$RU_G$(verdict_as allow) " ;; esac
+  case $i in U1) RU_WR="$WR" ;; G[12]|[DR]1) RU_G="$RU_G$(verdict_as allow) " ;; esac
 done
 ru_ids() { sed -n 's/^\([A-Z][0-9]*\): .* names no search.*/\1/p' | tr '\n' ' '; }
-expect_eq "RU-1 the put refuses each writing row with no line, a bare none, an unfilled form or an empty search, and no other" \
+expect_eq "RU-1 the put refuses each writing row that names no search, and no other" \
   "U1 U2 U3 U4 U5 U6 " "$(ru_ids <<< "$RU_PUT")"
-expect_eq "RU-2 …the dispatch check refuses the same rows and admits a whole line" "U1 U2 U3 U4 U5 U6 |allow allow " "$RU_NO|$RU_G"
+expect_eq "RU-2 …the dispatch check refuses the same, and admits a whole line, a doc and a review" "U1 U2 U3 U4 U5 U6 |allow allow allow allow " "$RU_NO|$RU_G"
 for i in "$(grep '^U1: ' <<< "$RU_PUT")" "$RU_WR"; do
   expect_contains "RU-3 AC-9.2 the refusal shows the line ending in the code reused" "$RU_F reused <site>" "$i"
-  expect_contains "RU-3b …and ending in none fits with the reason" "$RU_F none fits: <why>" "$i"
+  expect_contains "RU-3b …and ending in none fits and why" "$RU_F none fits: <why>" "$i"
 done
-# The two findings' rows, born of none, pasted as printed.
+# Two findings' rows, pasted as printed.
 i="$(grep -v '^| T[23] |' "$FCP")"; printf '%s\n' "$i" > "$FCP"
 i="$(run_log "$FCP")"; k="$(grep -v 'ev=born' "$i")"; printf '%s\n' "$k" > "$i"
 poke "$FC" task-add --findings "$FC_EV"; RU_G="$(grep -cFx "$RU_F reused <site>" <<< "$OUT")"
