@@ -438,6 +438,22 @@ expect_eq "N2 a writer landed and met, no row waiting for its place: the pass is
 poke "$RNS" tick
 expect_contains "N2.a …and the next tick tells it" "STANDDOWN w-1" "$OUT"
 
+section "§HANG: an agent that hangs stays on the panel, so no alert calls it gone; only its time says so"
+# fails-when: a listed agent is called gone (HG1), or one off the panel is not (HG0).
+RHG="$(make_repo wp-hang)"; new_roster "$RHG"; bound_ago "$RHG"
+wave_plan_at "$RHG" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
+  "| T1 | 4 | build | the writer's row | implementor | — | 60 | REQ-x | a.sh | active |" > /dev/null
+printf 'working\n' > "$RHG/progress-h1.md"; backdate "$RHG/progress-h1.md" 9000
+add_row "$RHG" name=h1 agent_id=ahung-one-bbbbbbbbbbbbbbbb deliverable="$RHG/absent-h1.md" duration="1 hour" \
+  launched_at="$(iso_ago 10800)" progress="$RHG/progress-h1.md" cadence="5 minutes"
+hg() {  # <panel> <agent:state> -> the kinds the next tick names h1 under
+  plant_answer "$WP_TR" "$1" "$2"; forget_digest "$RHG"; poke "$RHG" tick
+  printf '%s\n' "$OUT" | sed -n 's/^poker: \([A-Z?-]*\) .*h1.*/\1/p' | sort -u | paste -sd' ' -
+}
+expect_contains "HG0 precondition: the same silent agent, off a fresh panel, is GONE" "GONE" "$(hg fresh other:running)"
+HG="$(hg fresh h1:running)|$(hg fresh h1:idle)|$(hg stale h1:running)"
+expect_absent "HG1 listed as running, listed as idle, or on a stale panel: it is not called gone ($HG)" "GONE" "$HG"
+
 section "§PROMPT: the wake text over each kind of owed list is one line of at most 120 characters (AC-9.3)"
 wp_line() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$WP_LIB" "$1"; }
 WP_LONG="$(printf 'agent-%.0s' $(seq 1 34))"
