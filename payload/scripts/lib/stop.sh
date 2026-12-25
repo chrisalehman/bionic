@@ -379,8 +379,8 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
       if (ENDED[nm] ~ /^(MET|NONE)$/) close_line(nm, "close")
       # Teammates are the SubagentStop arm; the sweep only supersedes a latest UNMET whose deliverable is now found.
       if (tm[nm] != "") {
-        if (!(nm in mstate)) continue       # unanswered: not this arm to answer
-        if (mstate[nm] != "UNMET") continue # the current answer is no failure; nothing to supersede
+        if (!(nm in mstate)) continue
+        if (mstate[nm] != "UNMET") continue
         if (dl[nm] == "") continue          # declares nothing; MET vacuously either way
         ra = ""
         # The id off the marker first: a teammate row carries no agent_id.
