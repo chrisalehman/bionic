@@ -403,7 +403,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   }
   approve_copy_said() {  # <key> <repo> <plan>
     local said
-    said="$(OWED_ROOT="$2" OWED_PLAN="$3" owed_said "$1")" || { die "REFUSED — no ask of $1 could be opened in the run's log of $3; nothing is recorded. Fix: make the record directory beside the plan writable, then run again."; exit 2; }
+    said="$(OWED_ROOT="$2" OWED_PLAN="$3" owed_question "$1")" || { die "REFUSED — no ask of $1 could be opened in the run's log of $3; nothing is recorded. Fix: make the record directory beside the plan writable, then run again."; exit 2; }
     say "approve — asked: nothing is recorded. $said On their yes, run the same command again."
   }
   poker_verb_plan_amend() {

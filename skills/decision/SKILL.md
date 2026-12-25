@@ -90,7 +90,7 @@ Write it for a reader new to the work: ideas, not mechanisms, so no file, functi
 - An act only the person can take, a restart among them, is not a decision: ask for it in one line that says what to do.
 - One question per message. A decision waits for the person's answer before the next is put, and the list of every open decision is shown only when the person asks for it.
 - End every other message with one line naming each decision still open: `Still open: D7, D9`.
-- The release is one command, run on the person's word in chat: `release <version>` approves the release at the working head, pushes the working branch and opens its pull request. `release-approval` prints the release's facts first: show the whole print to the person in one fenced block, every line as printed, before the decision's heading, and restate no number from it in the decision.
+- The release is one command, run on the person's word in chat: `release <version>` approves the release at the working head, pushes the working branch and opens its pull request. `release-approval` prints the release's facts first, and its first line says how to show them.
 - A settled decision, one the run's log holds as ruled, is put again only as `reopening D<n>: <one sentence of new evidence>`; with no new evidence, the ruling stands. A ruling never comes back as an option of another decision.
 
 ## The put

@@ -833,6 +833,9 @@ expect_eq "RA1 precondition: the failing review is refused (exit 2) and opens wa
 expect_contains "RA1a AC-9.1 the commit wall's refusal names the key, the question and its reply" \
   'Asked the person (waive:structure): commit refused — structure: the newest review is result=fail' "$CW_ERR"
 expect_contains "RA1b …the reply the register holds" 'Reply "waive".' "$CW_ERR"
+cw_fire "$RRA"
+expect_eq "RA1d AC-20.2 refused again: what failed, and the question by its key" "1|1|0" \
+  "$(/usr/bin/grep -c -- '- structure: the newest review is result=fail' <<< "$CW_ERR")|$(/usr/bin/grep -c 'Still open (waive:structure)' <<< "$CW_ERR")|$(/usr/bin/grep -c 'Asked the person' <<< "$CW_ERR")"
 expect_absent "RA1c …and the waiver's fix text no longer says it asks" "which asks the person" "$CW_ERR"
 ra_commit nt-refusal-commit-link link
 expect_eq "RA2 AC-9.2 with the store a link, the store refuses an open (1), the same refusal stands (exit 2) and the log holds no ask" "1|2|0" \
@@ -855,7 +858,7 @@ expect_eq "RA4 AC-9.2 with the store a link the dispatch is still refused, names
 RRC="$(nt_run nt-refusal-said)"
 nt_owed "$RRC" owed_open --answers - hold:merge "merge held: x" "close-out refused" >/dev/null
 expect_eq "RA5 an ask with no reply states its closing command" \
-  "Asked the person (hold:merge): close-out refused Close it: asks close hold:merge --why '<reason>'." "$(nt_owed "$RRC" owed_said hold:merge)"
+  "Asked the person (hold:merge): close-out refused Close it: asks close hold:merge --why '<reason>'." "$(nt_owed "$RRC" owed_question hold:merge)"
 nt_owed "$RRC" owed_close hold:merge test >/dev/null
 nt_owed "$RRC" owed_said hold:merge; expect_eq "RA5a …and once closed, prints nothing and fails" "1|" "$?|$(nt_owed "$RRC" owed_said hold:merge)"
 

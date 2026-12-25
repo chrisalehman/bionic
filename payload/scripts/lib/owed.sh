@@ -116,7 +116,8 @@ _owed_last() {
 }
 
 # _OWED_OPENED: the store and key of the ask OWED_PROMPT and OWED_ANSWERS hold; any act on an ask empties it.
-_OWED_OPENED=""
+# _OWED_NEW: `<store> <key>|` of each round this process opened.
+_OWED_OPENED="" _OWED_NEW=""
 # _owed_act <store> <ISO-UTC or -> <key> <round> <field>... -> one ask event appended; rc 1, nothing written, else.
 _owed_act() {
   local f="$1" at="$2" key="$3" r="$4"
@@ -217,14 +218,15 @@ owed_open() {
   reply="${num:+$num · }$reply"
   OWED_PROMPT="$reply"
   set -- "$f" "$at" "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"} ${given:+"answers=$OWED_ANSWERS"}
+  _OWED_NEW="$_OWED_NEW$f $key|"
   [ -n "$sup" ] || { _owed_act "$@" && _OWED_OPENED="$f $key"; return; }
   bionic_need log.sh log_append && out="$(_log_put() { printf '%s\n' "$2" >&3; }
     { _owed_act "$1" "$2" "$3" "$sup" "reply=drawn again" && _owed_act "$@"; } 3>&1)" && _log_put "$f" "$out"
 }
 
-# owed_said <key> -> the open round's question and reply, or the work a waiver waits on; rc 1 if none. The ask
-# `owed_open` just left is said unread, spelt as the log keeps it.
-owed_said() {
+# owed_question <key> [<plan> <root>] -> the open round's question and reply whole, or the work a waiver waits on; rc 1 if
+# none. The ask `owed_open` just left is said unread, spelt as the log keeps it.
+owed_question() {
   local key l row q a r
   _owed_key_ok "${1:-}" || return 1
   key="$(owed_key "${1:-}")"
@@ -243,6 +245,19 @@ owed_said() {
   fi
   case "$key" in waive:*) if r="$(owed_review_said "${key#waive:}" "${2:-}" "${3:-}")"; then printf 'Not asked of the person (%s): %s\n' "$key" "$r"; return 0; fi ;; esac
   printf 'Asked the person (%s): %s\n' "$key" "$q"
+}
+
+# owed_said <key> [<plan> <root>] -> owed_question, but a round another process opened, asked already, is its key alone.
+owed_said() {
+  local s k
+  s="$(owed_question "$@")" || return 1
+  k="${s#Asked the person (}"; k="${k%%)*}"
+  _owed_store_for "${2:-}" "${3:-}"
+  case "$s|$_OWED_NEW" in
+    *"|$_OWED_F $k|"*) ;;
+    Asked*) s="Still open ($k): session-poker.sh decisions open shows it whole." ;;
+  esac
+  printf '%s\n' "$s"
 }
 
 # owed_answers_of <key> [<plan> <root>] -> the open round's answers, one a line; rc 1 none, rc 2 `-`.

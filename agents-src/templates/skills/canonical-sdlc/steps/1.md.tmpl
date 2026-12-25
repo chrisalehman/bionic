@@ -13,15 +13,19 @@ sections, each opening on one sentence that says what the run is for in that res
 hook refuses. The themes are the run's goals: the situation report prints one goal line per
 theme, its criteria discharged and its open REQs read from the matrix, so a theme is never typed
 into the plan's `goals:` line, which carries measured goals only. The `## Goal` paragraph names
-the themes, and the step's facts print it whole.
+the themes.
 
 **Write every criterion so a "fails when" is nameable.** Step 2 has to be able to say what
 planted defect would turn each criterion's test red; a criterion that admits no such sentence
 ("the code is clean", "performance is good") cannot be tested and is rewritten here, where
-it is still cheap. That is a Step-1 quality bar, not a Step-2 discovery.
+it is still cheap.
 
 **Titles.** A `### REQ-<n> — <title>` heading and a `## Not Doing` item (`<title>: <reason>`) open on a short title; the detail follows it.
 
-**The step ends at its approval.** Run `session-poker.sh put step1` and read the facts it prints: each requirement's title and count of criteria, each item left out, and the inherited counts. Tell the person what is being approved (the requirements, one line each), what could change their mind (an item left out, a criterion that reads thin, a deferral carried again) and where the full text is (the requirements file), and end on the question it prints. On their yes, run `session-poker.sh approve step1`, which the gate asks of every commit at Step 2.
+**The step ends at its approval.** Run `session-poker.sh put step1`.
 
-The requirements file's `## Inherited deferrals` disposes of each deferral the newest continuation carries with one of `adopted: <id> as REQ-<n>`, `again: <id>` (carried) or `closed: <id> <reason>`; the facts count them, and count the `debt:` lines a continuation of an older release carries, which no run reads. The put refuses a disposal naming an id the continuation lacks, and a twice-carried deferral until it is closed, adopted or carried by `again: <id>`.
+<!-- INJECT: approval-facts -->
+
+What could change their mind: an item left out, a criterion that reads thin, a deferral carried again. On their yes, run `session-poker.sh approve step1`, which the gate asks of every commit at Step 2.
+
+The requirements file's `## Inherited deferrals` disposes of each deferral the newest continuation carries with one of `adopted: <id> as REQ-<n>`, `again: <id>` (carried) or `closed: <id> <reason>`. The put refuses a disposal naming an id the continuation lacks, and a twice-carried deferral until it is closed, adopted or carried by `again: <id>`.
