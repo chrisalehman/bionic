@@ -1732,35 +1732,35 @@ ll_world() {  # <name> — one test that runs on (90), a wait for five cores tha
 }
 ll_world ll; ll_in gate_end 91 0 --by x >/dev/null; world_cost_cores one 60 1.0 1.0 1.0
 BUSY_FILE="$D/busy" ask_bg w work one 99999; wait_for 20 asked_by w; LL_N=200; world_tick 1; wait_for 20 looked w; LL_0="$(rc_of w)"; ll_round 60; wait_for 20 has w.rc
-expect_eq "LL.1 load 6.0 of 6.4 and a file of one core waits; three files then end at their recorded 60 s, the load as it was, and it is let in (before|after)" \
+expect_eq "LL.1 load 6.0 of 6.4: a file of one core waits; three files end at their recorded 60 s, the load the same, and it is let in (before|after)" \
   "none|0" "$LL_0|$(rc_of w)"
 ll_world ll2; LL_0="$(ll_line)"; for i in 1 2 3 4; do ll_near; ll_round 60; LL_0="$LL_0 $(ll_line)"; done
-expect_eq "LL.2 each three files that keep their time raise the line one step, what one more file is promised" "6.4 7.4 8.4 9.4 10.4" "$LL_0"
+expect_eq "LL.2 each three files that keep their time raise the line by what one more is promised" "6.4 7.4 8.4 9.4 10.4" "$LL_0"
 ll_load 5.0; ll_round 60; LL_1="$(ll_line)"; ll_near; ll_in gate_end 91 0 --by x >/dev/null; ll_round 60
-expect_eq "LL.3 with room for one more under the line, or with no test waiting, it stays: what it held back is nothing (room|none waits)" "10.4|10.4" "$LL_1|$(ll_line)"
+expect_eq "LL.3 with room for one more, or no test waiting, it stays (room|none waits)" "10.4|10.4" "$LL_1|$(ll_line)"
 ll_world ll4; for i in 1 2 3 4; do ll_near; ll_round 60; done; LL_0="$(ll_line)"; for i in 1 2 3; do ll_near; ll_round 120; LL_0="$LL_0 $(ll_line)"; done
-expect_eq "LL.4 three files at twice their time: the line falls by half toward the share's, and again while they stay slow" "10.4 8.4 7.4 6.9" "$LL_0"
+expect_eq "LL.4 files at twice their time: what is above the share's halves, and again while they stay slow" "10.4 8.4 7.4 6.9" "$LL_0"
 for i in 1 2 3 4 5 6 7; do ll_round 120; done
 expect_eq "LL.4b …and never under it" "6.4" "$(ll_line)"
 ll_near; ll_round 60; ll_near; LL_0="$(ll_line)"; ll_round 60; expect_eq "LL.4c …and it rises again once they keep their time" "7.4 8.4" "$LL_0 $(ll_line)"
 for i in 93 94 95; do ll_admit "$i" long; done; ll_near; ll_round 85; ll_round 85; LL_1="$(ll_line)"
 for i in 93 94 95; do ll_in gate_end "$i" 0 --by x >/dev/null; done; ll_round 85
-expect_eq "LL.5 six at once, each two fifths slower, do more work than three at full speed: the line stays; three at once as slow do less, and it falls (six|three)" \
+expect_eq "LL.5 six at once, two fifths slower, do more work than three at full speed: the line stays; three as slow do less, and it falls (six|three)" \
   "8.4|7.4" "$LL_1|$(ll_line)"
 ll_world ll6; ll_near; ll_round 60; LL_0="$(ll_line)"; ll_round 120 1; ll_round 5 1; LL_1="$(ll_line)"
 for i in a b c; do echo "$i, more tests" > "$D/tests/$i.test.sh"; done; ll_round 120; LL_1="$LL_1 $(ll_line)"
-expect_eq "LL.6 failed runs, slow or cut short, and a new version's first runs move nothing (the line|after failed runs|after a new version)" "7.4|7.4 7.4" "$LL_0|$LL_1"
+expect_eq "LL.6 failed runs, slow or short, and a new version's first runs move nothing (before|failed|new version)" "7.4|7.4 7.4" "$LL_0|$LL_1"
 ll_round 240; expect_eq "LL.6b …though that version's next runs, at twice its first, do" "6.9" "$(ll_line)"
 ll_world ll6c; ll_admit 96 a.test.sh; ll_admit 97 b.test.sh; ll_admit 98 c.test.sh; world_tick 10; ll_near; ll_round 60; ll_round 60
 LL_0="$(ll_line)"; world_tick 60; for i in 96 97 98; do ll_end "$i" 0; done
-expect_eq "LL.6c runs let in before the line last moved are not judged by it (the line|after they end slow)" "7.4|7.4" "$LL_0|$(ll_line)"
+expect_eq "LL.6c runs let in before the line last moved are not judged (before|after)" "7.4|7.4" "$LL_0|$(ll_line)"
 ll_world ll7; ll_near; ll_round 60; for i in 1 2 3 4 5; do ll_near; ll_round 120; done
-expect_eq "LL.7 five runs at twice the time do not become the record: the line is back at the share's" "6.4" "$(ll_line | awk '{ printf "%.1f", $1 }')"
+expect_eq "LL.7 five runs at twice the time do not become the record: the line is the share's" "6.4" "$(ll_line | awk '{ printf "%.1f", $1 }')"
 world_tick 86400; ll_round 120; ll_near; ll_round 120
 expect_eq "LL.7b …a day with no faster pass and they do: the same time is then kept" "yes" "$(ll_line | awk '$1 + 0 > 6.4 { print "yes" }')"
 ll_world ll8; for i in 1 2; do ll_near; ll_round 60; done; world_cost_cores one 60 1.0 1.0 1.0; ll_in gate_end 91 0 --by x >/dev/null
 world_machine 8 8192 85 7.0; LL_0="$(ask_fg m1 work one 0)"; world_machine 8 8192 30 7.0
-expect_eq "LL.8 the line raised to 8.4 and the load at 7.0: at 85% of memory, over the share of 80, an ask is refused, and at 30% let in (line|85|30)" \
+expect_eq "LL.8 the line at 8.4 and the load at 7.0: with 85% of memory used, over the share of 80, an ask is refused, with 30% let in (line|85|30)" \
   "8.4|75|0" "$(ll_line)|$LL_0|$(ask_fg m2 work one 0)"
 printf 'x -3 y\n' > "$BIONIC_GATE_DIR/line"; expect_eq "LL.9 a kept line nobody can read is the share's" "6.4" "$(ll_line)"
 
@@ -1768,18 +1768,18 @@ fresh of; world_machine 8 8192 30 0; mkdir -p "$BIONIC_GATE_DIR/cost"
 printf '70:900:1:0.9:x\n' > "$BIONIC_GATE_DIR/cost/0123abcd%f.test.sh"; touch -t 202001010000 "$BIONIC_GATE_DIR/cost/0123abcd%f.test.sh"
 printf '70:900:1:4:x\n' > "$BIONIC_GATE_DIR/cost/0123abcd%sub%g.test.sh"
 OF_1="$(ll_in _gate_promise f.test.sh)"; printf '80:950:1:0.7:x\n' > "$BIONIC_GATE_DIR/cost/4567abcd%f.test.sh"
-expect_eq "OF.1 a file with no record here is promised what it measured in another folder, the folder that ran it last (one folder|two)" \
+expect_eq "OF.1 a file with no record here is promised what it measured in the folder that ran it last (one folder|two)" \
   "0:0.9:70|0:0.7:80" "$OF_1|$(ll_in _gate_promise f.test.sh)"
-expect_eq "OF.2 one run nowhere gets the fixed figure, though a file of its name is kept under a folder's path" "0:$PROMISE:0" "$(ll_in _gate_promise g.test.sh)"
+expect_eq "OF.2 one run nowhere gets the fixed figure, though a path that ends in its name is kept" "0:$PROMISE:0" "$(ll_in _gate_promise g.test.sh)"
 expect_eq "OF.3 a browser run of that name is no such file: it is promised the room" "0:6:0" "$(ll_in _gate_promise f.test.sh "$D" work browser)"
 world_cost_cores f.test.sh 30 2.5; expect_eq "OF.4 its own record, once it has one, is the one read" "0:2.5:30" "$(ll_in _gate_promise f.test.sh)"
 
 fresh dr; world_machine 8 8192 30 8; bash -c : & DR_PID=$!; wait "$DR_PID"
 plant 1 work k "$$"; plant 2 work k "$DR_PID"; plant 3 work k "$DR_PID"; printf 'admitted=1000\npromise=0:1:9\n' >> "$BIONIC_GATE_DIR/requests/3"
 plant 4 work k "$DR_PID"; state >/dev/null; DR_0="$(field 2 ended)$(field 4 ended)"; ll_in _gate_holder 4 -; world_tick 60
-expect_match "DR.1 a request whose program lives is counted, and a minute on one that waited or ran for an ended program is in neither count" \
+expect_match "DR.1 a minute on, a request that waited or ran for an ended program is in neither count; a live one is" \
   "* admitted=0 waiting=1 *" "$(state)"
-expect_eq "DR.2 …both are written ended, so a count of the files says the same; one a killed asker's child hands back within the minute keeps its turn (at first|waiting|running|handed back)" \
+expect_eq "DR.2 …both are written ended; one handed back within the minute keeps its turn (at first|waiting|running|handed back)" \
   "|gone 1060|137 1000| " "$DR_0|$(field 2 rc) $(field 2 ended)|$(field 3 rc) $(field 3 ended)|$(field 4 rc) $(field 4 ended)"
 reap
 
@@ -1790,7 +1790,7 @@ rq_room() { ll_in gate_room --plan "$RQ_PLAN" --owed 1 | sed -E 's/ load=.* wait
 fresh rq; world_machine 8 8192 30 1.0; mkdir -p "$D/plans"; RQ_PLAN="$D/plans/p.plan.md"; : > "$RQ_PLAN"; landed_cost 1 "$RQ_PLAN"
 plant 1 work k "$$"; printf 'admitted=1000\npromise=0:1:60\n' >> "$BIONIC_GATE_DIR/requests/1"; world_tick 100; plant 2 work k "$$"
 world_tick 50; plant 3 work k "$$"; plant 4 work k "$DR_PID"; RQ_0="$(rq_room)"; world_tick 60; RQ_1="$(rq_room)"
-expect_eq "RQ.1 one test has run 150 s and two have waited 50 s in all: a second writer has room; a minute on, 210 s against 170 s, still; two more minutes and they have waited longer than it ran, so it has none" \
+expect_eq "RQ.1 one test has run 150 s and two have waited 50 s in all: a second writer has room; at 210 s against 170 s, still; once they have waited longer than it ran, none" \
   "room=yes waiting=2 waited=50 ran=150|room=yes waiting=2 waited=170 ran=210|room=no waiting=2 waited=410 ran=330" "$RQ_0|$RQ_1|$(world_tick 120; rq_room)"
 rq_fill() { ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; . "$REPO_ROOT/payload/scripts/lib/follow.sh" 2>/dev/null
   RQ_WORK="$1"; shift; follow_rows() { FOLLOW_WORK="$RQ_WORK"; }; follow_places() { return 1; }; fill_ledger_live() { :; }; roster_slot_writers() { printf '%s' "$RQ_WORK"; }
