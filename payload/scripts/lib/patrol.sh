@@ -454,7 +454,7 @@ WATCH_FAILS_WAKE=3
 WATCH_WITNESS_LIMIT=600
 
 # Kinds owing no act before the next turn: they ride on a wake, never lead or cause one, and the next tick prints them.
-WATCH_NEWS="LANDED STANDDOWN OVERDUE BUSY WIDTH restart RENEW"
+WATCH_NEWS="LANDED STANDDOWN OVERDUE BUSY WIDTH restart"
 WATCH_JOIN=60
 WATCH_FACT_MAX=40
 
@@ -529,7 +529,7 @@ watch_wake_line() {
       if ($5 == "") free[$1] = 1
       n = split($5, w, ","); for (i = 1; i <= n; i++) if (!(($1, w[i]) in hash)) { hash[$1, w[i]] = 1; held[$1] = held[$1] (held[$1] == "" ? "" : ",") w[i] } }
     END {
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY OVERDUE STANDDOWN BREAK RETURNED NOT-LANDED BUSY STUCK UNBORN LANDED FILL WIDTH PLAN watch-interval RENEW MERGED DELIVERED", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY OVERDUE STANDDOWN BREAK RETURNED NOT-LANDED BUSY STUCK UNBORN LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; t = 0; keys = ""; m = split(news, nw, " "); for (i = 1; i <= m; i++) isnews[nw[i]] = 1
       for (i = 1; i <= k; i++) if (order[i] in seen && !(order[i] in isnews)) { first = i; break }
       if (!first) exit
@@ -558,7 +558,7 @@ watch_wake_line() {
 # ─── THE WATCH RECORD ───
 #
 # `watch-<sid>.state`, hooks/watch.sh's: `state=watching` `pid=` `start=` [`wait=person`]; `state=resting`
-# `why=<woke|limit|renew|cleared|lost|killed>`; `at=`; `lost=`, `said=`; `owed=` `owed_at=`
+# `why=<woke|limit|cleared|lost|killed>`; `at=`; `lost=`, `said=`; `owed=` `owed_at=`
 # `owed_n=` [`owed_phoned=`] an act; `fails=`; `woke=`. The lock: claimed before the first pass, asked before
 # each.
 watch_record_path() {  # <root> <sid> -> path

@@ -213,8 +213,8 @@ expect_eq "P-KINDS2 the tick's owing sites include the MERGED close that held, a
   "1|0" "$WK_SITES|$WK_HOLD"
 WK_PAGE="$(grep -F 'The kinds, the person' "$BIONIC_SKILLS_DIR/canonical-sdlc/dispatch.md" | sed 's/^.*The kinds, the person/The kinds, the person/; s/\. .*$//')"
 WK_KINDS=", ${WK_PAGE#*first: }"
-WK_MISS=""; for wk in $WK_ORDER FAILED; do case "$WK_KINDS," in *", $wk,"*) ;; *) WK_MISS="$WK_MISS $wk" ;; esac; done
-expect_eq "P-KINDS3 the dispatch page lists every kind that wakes, the composer's and the loop's FAILED" "" "$WK_MISS"
+WK_MISS=""; for wk in $WK_ORDER FAILED RENEW; do case "$WK_KINDS," in *", $wk,"*) ;; *) WK_MISS="$WK_MISS $wk" ;; esac; done
+expect_eq "P-KINDS3 the dispatch page lists every kind that wakes, the composer's and the loop's FAILED and RENEW" "" "$WK_MISS"
 expect_eq "P-KINDS3.a …and RECONCILE, which no longer wakes, is not among them" "0" "$(printf '%s' "$WK_PAGE" | /usr/bin/grep -c RECONCILE)"
 expect_regex "P-KINDS3.b …the extractor found the sentence" '^The kinds, the person.s first: GATE, ' "$WK_PAGE"
 
@@ -449,14 +449,19 @@ add_row "$RHG" name=h1 agent_id=ah1 deliverable="$RHG/absent-h1.md" duration="1 
   launched_at="$(iso_ago 10800)" progress="$RHG/progress-h1.md" cadence="5 minutes"
 plant_answer "$WP_TR" fresh "h1:running"; wp_pass "$RHG"
 expect_regex "HG2 silent past its time, it wakes the pass" "^$WP_WAKE[|]bionic watch: NOTIFY h1 - past its duration" "$WP_RC|$WP_OUT"
+touch "$RHG/progress-h1.md"; wh_start "$RHG" Stop BIONIC_WATCH_DEADLINE=3; wh_wait; HG_D="$WH_RC|$WH_ERR"
+# A hung agent ends no turn: only a wake starts a watcher.
+[ "$WH_RC" != "$WP_WAKE" ] || { backdate "$RHG/progress-h1.md" 9000; wh_start "$RHG" Stop; wh_wait; }
+expect_regex "HG3 out at day's end, then hung: woken" \
+  "^$WP_WAKE[|].*RENEW.*$WP_WAKE[|]bionic watch: NOTIFY h1 " "$HG_D $WH_RC|$WH_ERR"
 
 section "§NO-ACT: a kind that needs no act wakes nobody, and the next tick prints it (AC-19.1, AC-19.2)"
 # fails-when: a quiet kind leaves WATCH_NEWS (NA0 to NA3); the pass writes the session's marks (NA1.a, NA2.a); a silent
 # agent reads working (NA1.b); an ended one that holds the due run goes quiet (NA4).
 na() { wp_pass "$1"; printf '%s|%s|%s' "$WP_RC" "$WP_OUT" "$(awk -F'\t' -v k="$2" '$1 == k { print $1, $2 }' "$1/.bionic/tmp/watch-$SID.owed")"; }
 na_tick() { poke "$1" tick; printf '%s\n' "$OUT" | /usr/bin/grep -c "^poker: $2 "; }
-NA_K=""; for wk in WIDTH BUSY restart RENEW OVERDUE; do NA_K="$NA_K$(wk_kind "$wk")"; done
-expect_eq "NA0 each of the five kinds composes no line" \
+NA_K=""; for wk in WIDTH BUSY restart OVERDUE; do NA_K="$NA_K$(wk_kind "$wk")"; done
+expect_eq "NA0 each of the four kinds composes no line" \
   "|bionic watch: NOTIFY subj - do-NOTIFY" "$NA_K|$(wk_kind NOTIFY)"
 touch "$RHG/progress-h1.md"
 expect_eq "NA1 past its time and writing its notes: quiet, on the list" "$WP_QUIET||OVERDUE h1" "$(na "$RHG" OVERDUE)"
