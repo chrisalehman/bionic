@@ -480,8 +480,8 @@ ak_wall 'git status'
 expect_eq "a4: a command that acts on nothing the table asks about passes unasked, nothing recorded" "0||0" \
   "$AK_RC|$(ask_of)|$( [ -f "$AK_OWED" ] && /usr/bin/grep -c . "$AK_OWED" || echo 0)"
 ak_wall "$AK_M"
-expect_eq "a5: a merge asks, its question naming the pull request" \
-  "0|Merge this pull request? (pull request 5 at 0123456789ab)" "$AK_RC|$(ask_of | sed -n 's/^bionic asks before this command runs. \(.*\) Yes runs it once.*/\1/p')"
+expect_eq "a5: a merge asks, its question naming the pull request, and says there is no run" \
+  "0|No run, so no number · Merge this pull request? (pull request 5 at 0123456789ab)" "$AK_RC|$(ask_of | sed -n 's/ Yes runs it once.*//p')"
 expect_contains "a5b: …and the command to run by hand when nobody is there to answer" \
   "to run it yourself: $AK_M" "$(ask_of)"
 expect_eq "a10: the ask is recorded with its call and its command, and its question waits on the person, open" \
@@ -547,8 +547,8 @@ AK_P="$AK_R/.bionic/docs/plans/fx.plan.md"; mkdir -p "${AK_P%/*}"
 printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/fx\nintegration-branch: develop\n---\n' > "$AK_P"
 printf 'plan=%s\n' "$AK_P" > "$AK_R/.bionic/tmp/engaged-$AK_SID.state"; git -C "$AK_R" tag v1; echo '# roster' > "$AK_R/.bionic/tmp/roster-$AK_SID.state"; FC_SP="bash $BIONIC_HOOKS_DIR/session-poker.sh"
 while IFS='|' read -r fc_r fc_c; do
-  fc_c="${fc_c/SP/$FC_SP}"; fc_n="${fc_c#"${FC_SP%/*}/"}"; ak_wall "$fc_c"; fc_got="$AK_RC|$(ask_of)"; fc_w="$(fc_q "$fc_r")"
-  if [ -n "$fc_r" ]; then expect_contains "f1: $fc_n goes to the screen as: $fc_r" "0|bionic asks before this command runs. ${fc_w:-no question} (" "$fc_got"
+  fc_c="${fc_c/SP/$FC_SP}"; fc_n="${fc_c#"${FC_SP%/*}/"}"; ak_wall "$fc_c"; fc_got="$AK_RC|$(ask_of | sed 's/^D[0-9]* · /#/')"; fc_w="$(fc_q "$fc_r")"
+  if [ -n "$fc_r" ]; then expect_contains "f1: $fc_n goes to the screen as: $fc_r" "0|#${fc_w:-no question} (" "$fc_got"
   else expect_eq "f3: $fc_n opens none" "0|" "$fc_got"; fi
   [ "$fc_r" != "${fc_was-}" ] || continue
   fc_was="$fc_r"; ak_wall "$fc_c" agent-a5k; expect_eq "f2: …and an agent's is refused, unasked" "2|" "$AK_RC|$(ask_of)"
@@ -652,6 +652,31 @@ echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"
 ak_wall '$GIT push origin x'; expect_eq "u3: with the screen off it runs, as the act it may hide does" "0|" "$AK_RC|$(ask_of)"
 rm "$AK_R/.bionic/config.yaml"
 
+section "SCREEN-WORDS: the screen opens on its number and its question, says what the command acts on, and is kept with its answer"
+# fails-when: the number is left out or is not the next (w1, w3 to w7); the question or the object is left out (w1); the
+# run's merge names no tag or issue, or another's does (w1, w5); the register loses one of them, or the answer (w2 to w6).
+AK_OWED="$(. "${0%/*}/lib/run-log.sh"; run_log "$AK_P")"; mkdir -p "$AK_R/.bionic/specs/plans"
+printf '## Goal\nx\n\n## Requirements\n\n### REQ-1 — x\n\nprovenance: x\nissues: 7, 5\n\n- AC-1.1 x\n\n### REQ-2 — x\n\nprovenance: x\nissues: 5\n\n- AC-2.1 x\n' > "$AK_R/.bionic/specs/plans/fx.requirements.md"
+sed 's/^integration-branch:.*/&\nrelease: 1.2.0/' "$AK_P" > "$AK_HOME/p" && cat "$AK_HOME/p" > "$AK_P"
+bash -c '. "$1/log.sh"; RUN_LOG="$2" log_append decision verb=put d=D41' _ "$LIB" "$AK_OWED"
+sw_ask() { ak_wall "$1"; SW="$(ask_of | sed 's/ Yes runs.*//')"; }
+sw_kept() { /usr/bin/grep "|ev=ask|key=$1|.*|prompt=" "$AK_OWED" | tail -n 1 | sed 's/.*|prompt=\(D[0-9]*\) .*/\1/'; }
+require_helpers sw_ask sw_kept
+SW_Q="Merge this pull request?"; SW_9="gh pr merge 9 --match-head-commit $YC_H"
+sw_ask "$YC_C"; expect_eq "w1: the run's merge: the next number, the question, the request, the tag and the issues" \
+  "D42 · $SW_Q (pull request 1 at ${YC_H:0:12}, squashed; the close then pushes tag v1.2.0 and closes those it delivered of issues 7, 5)" "$SW"
+ak_wall ls agent-a5k
+expect_eq "w2: …kept open under that number, and with the commit" "open||D42|1" "$(ak_state act:gh-pr-merge)|$(sw_kept act:gh-pr-merge)|$(/usr/bin/grep -c "|ev=asked|key=act:gh-pr-merge|.*|d=D42|question=$SW_Q|.*|commit=$YC_H|" "$AK_OWED")"
+ak_hook execution-recorder.sh PostToolUse "$YC_C" "toolu_ak$AK_N"; expect_eq "w2b: …its Yes too, once it ran" "closed|ran" "$(ak_state act:gh-pr-merge)"
+sw_ask 'git push origin v1 && npm publish'; expect_eq "w3: two acts of one command are one screen, under one number" \
+  "D43 · $(fc_q 'pushes a tag') (v1 to origin) $(fc_q publishes) (npm publish)" "$SW"
+sw_ask "$SW_9"; expect_eq "w5: another request names no tag and no issue" "D44 · $SW_Q (pull request 9 at ${YC_H:0:12})" "$SW"
+expect_eq "w4: …and what did not run is closed" "closed|answered D43" "$(ak_state act:publishes) $(sw_kept act:publishes)"
+cp "$AK_R/.bionic/tmp/engaged-$AK_SID.state" "$AK_R/.bionic/tmp/engaged-b$AK_SID.state"
+expect_eq "w6: another session of the run asks the same: its own number, kept" "D45 D45" "$(AK_SID="b$AK_SID"; sw_ask "$SW_9"; echo "${SW%% *}") $(sw_kept act:gh-pr-merge)"
+chmod 000 "$AK_OWED"; sw_ask "$SW_9"; chmod 600 "$AK_OWED"
+expect_eq "w7: an unread log is said, and the act still asks" "The run's log is unread, so no number · $SW_Q (pull request 9 at ${YC_H:0:12})" "$SW"
+
 section "OWN-LIST: a project's own commands go to the screen, and so does a change of that list or of the switch"
 # fails-when: a listed command runs with no screen, or another opens it (o1, o2); a faulty row passes unnamed (o3); the
 # switch or the list changes with no screen, or bionic answers for the person (o4 to o7).
@@ -689,6 +714,7 @@ done
 expect_eq "o5b: …recorded, and open" "open|" "$(ak_state act:changes-the-screen)"
 ow_file canonical-sdlc-governing-skill.sh PostToolUse default "" Write "$(ow_text x)"; expect_eq "o5c: …and closed once written" "closed|ran" "$(ak_state act:changes-the-screen)"
 ow_tool Edit '{file_path:$f,old_string:"paid",new_string:"public"}'; expect_eq "o5d: an Edit of the list goes too" "0|1" "$(ow_got)"
+expect_regex "o5h: …under its number" '^D[0-9]+ · Change' "$(ask_of)"
 ow_tool Edit '{file_path:$f,old_string:"20m",new_string:"30m"}'; expect_eq "o5e: another setting opens none" "0|" "$AK_RC|$(ask_of)"
 ln -s "$OW_F" "$AK_HOME/l"; ow_tool Write "{file_path:\"$AK_HOME/l\",content:\"\"}"; expect_eq "o5f: a link to it is seen" "0|1" "$(ow_got)"
 ow_tool Write "$(ow_text "$OW_S")" auto agent-a5k; expect_eq "o5g: not an agent's" "2|0" "$(ow_got)"
@@ -744,6 +770,7 @@ PM_T="${PM_C/publishes/gh pr merge}"; PM_T="${PM_T/npm publish/pull request 5}"
 for pm_c in "${PM_T/request 5/request 5 at ${AK_M:34:12}}" "$PM_T"; do ak_wall "$pm_c"; pm_run "$pm_c"; done
 expect_eq "p8: a merge it covers runs; one with an option its thing leaves out, or that names no commit, is refused" "0|0 2|0 2|0" \
   "$(pm_got "${PM_R/1/2} $AK_M") $(pm_got "${PM_R/1/2} $AK_M --admin") $(pm_got "${PM_R/1/3} gh pr merge 5")"
+ak_wall "$AK_M -d -r"; expect_contains "p8b: …and the screen shows each option of a merge, in either order" "${AK_M:34:12}, rebased, its branch deleted)" "$(ask_of)"
 expect_eq "p7c: the refusal writes out the one way" "1" "$(ak_wall "$PM_R npm publish x"; /usr/bin/grep -cF "BIONIC_RULING=standing.<n> <the act>, alone, from $AK_R" "$AK_HOME/err")"
 expect_eq "p7b: …and an agent's" "2|0" "$(pm_got "$PM_R npm publish" agent-a5k)"
 

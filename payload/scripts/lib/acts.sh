@@ -457,7 +457,7 @@ _acts_merge() {
         --match-head-commit=*) c="$c ${a#*=}"; continue ;;
         --auto*) c="$c $a"; continue ;;
         --disable-auto) _ACTS_NAME="gh pr" ;;
-        -s|--squash) m=", squashed" ;; -r|--rebase) m=", rebased" ;;
+        -s|--squash) m=", squashed$m" ;; -r|--rebase) m=", rebased$m" ;;
         -d|--delete-branch) m="$m, its branch deleted" ;;
         --body|--body-file|--subject|--author-email|--repo) val=1 ;;
         -*) [[ ! $a =~ ^-[dmrs]*[AbFtR]$ ]] || val=1 ;;
@@ -472,6 +472,31 @@ _acts_merge() {
   _ACTS_PR="${n:-$ACTS_BRANCH}"
   [ -n "$n" ] && n="pull request $n" || n="the pull request of ${ACTS_BRANCH:-the current branch}"
   _ACTS_OBJECT="$n${_ACTS_COMMIT:+ at ${_ACTS_COMMIT:0:12}}$m"
+  # Stdin holds the lines acts_ask reads.
+  [ -z "$_ACTS_COMMIT" ] || { ! acts_published "$_ACTS_PR" || _acts_rides; } </dev/null
+}
+
+# acts_published <request> -> ACTS_HEAD, the head the bound run published for it; 1 when it opened no such request.
+acts_published() {
+  local l
+  ACTS_HEAD=""
+  [ -n "${BIONIC_BOUND_PLAN:-}" ] && bionic_need proof.sh _proof_ask || return 1
+  l="$(_proof_ask "$BIONIC_BOUND_PLAN" reader_q_pr "$BIONIC_BOUND_PLAN" 2>/dev/null)" || return 1
+  ACTS_HEAD="$(awk -F= -v s="$1" '
+    { v[$1] = substr($0, length($1) + 2) }
+    END { n = v["url"]; sub(/.*\//, "", n); if (s == n || s == v["url"] || s == v["branch"]) print v["commit"] }' <<< "$l")"
+  [ -n "$ACTS_HEAD" ]
+}
+
+# _acts_rides: _ACTS_OBJECT gains the tag and the issues the close acts on once this merge is in: one yes covers them.
+_acts_rides() {
+  local t i
+  bionic_need run.sh plan_frontmatter_get && bionic_need plan.sh plan_requirements_file && bionic_need plan-read.sh plan_read_issues || return 0
+  t="$(plan_frontmatter_get "$BIONIC_BOUND_PLAN" release)"; t="${t:+pushes tag v${t#v}}"
+  i="$(plan_read_issues "$(plan_requirements_file "$BIONIC_BOUND_PLAN")" 2>/dev/null \
+    | awk -F'\t' '{ n = split($2, a, " "); for (i = 1; i <= n; i++) if (!s[a[i]]++) printf "%s%s", (c++ ? ", " : ""), a[i] }')"
+  i="${i:+closes those it delivered of issues $i}"
+  [ -z "$t$i" ] || _ACTS_OBJECT="$_ACTS_OBJECT; the close then $t${t:+${i:+ and }}$i"
 }
 
 # _acts_host <segment-line>: a host change by lib/grant.sh, 0 or 2; 1 else. One no arm places asks.
@@ -672,8 +697,8 @@ _acts_text() {
 }
 
 # acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>[ TAB <commit>]` lines) and ACTS_SAY, the
-# prompt; 1 none, or a standing permission its text names covers it (ACTS_PERMIT; ACTS_REFUSED, why one does not).
-# ACTS_UNNAMED is the first merge that names no commit: `<request> TAB <command>`.
+# prompt after its number; 1 none, or a standing permission its text names covers it (ACTS_PERMIT; ACTS_REFUSED, why one
+# does not). ACTS_UNNAMED is the first merge that names no commit: `<request> TAB <command>`.
 # Whatever else asks, ACTS_UNKNOWN is the first `<file> <verb>` with no row, ACTS_LEAD a lead's act and ACTS_UNREAD
 # what the first text not read whole names.
 _ACTS_CMD=""
@@ -692,7 +717,7 @@ acts_ask() {
   done <<< "$segs"
   ! _acts_settings || _acts_add
   [ -n "$ACTS_ASKS" ] || return 1
-  ACTS_SAY="bionic asks before this command runs. $say Yes runs it once; No leaves it not run."
+  ACTS_SAY="$say Yes runs it once; No leaves it not run."
   case "$_ACTS_CMD" in *BIONIC_RULING=*) ! _acts_cited || return 1 ;; esac
   return 0
 }
@@ -764,7 +789,7 @@ acts_ask_write() {
   [ "$EDIT_APPLIED" = 1 ] && [ "$_ACTS_OBJECT" != "$old" ] || return 1
   _acts_rows "$CONFIG_VALUE"
   _ACTS_NAME="changes the screen"; _acts_add
-  ACTS_SAY="bionic asks before this file is changed. $say Yes changes it; No leaves it. With nobody here to answer, it is not changed."
+  ACTS_SAY="$say Yes changes it; No leaves it. With nobody here to answer, it is not changed."
 }
 _acts_setting() {  # -> _ACTS_OBJECT, the switch and the list in CONTENT
   config_read permission-screen /dev/stdin <<< "$CONTENT"
@@ -775,12 +800,25 @@ _acts_setting() {  # -> _ACTS_OBJECT, the switch and the list in CONTENT
   _ACTS_OBJECT="$_ACTS_OBJECT; screen-commands: ${CONFIG_VALUE:-none}"
 }
 
+# acts_fold_ask [<words after ACTS_SAY>]: every screen opens here, on ACTS_NUM: the run's next decision number, else why
+# there is none. A number not read never lets the act run unasked.
+ACTS_NUM=""
+acts_fold_ask() {
+  ACTS_NUM=""
+  if bionic_need owed.sh decision_next && OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" _owed_at; then
+    if [ -n "$_OWED_P" ]; then ACTS_NUM="$(decision_next "$_OWED_P" "$_OWED_R")" || ACTS_NUM=""
+    elif [ -z "${BIONIC_BOUND_PLAN:-}" ]; then ACTS_NUM="No run, so no number"; fi
+  fi
+  [ -n "$ACTS_NUM" ] || ACTS_NUM="The run's log is unread, so no number"
+  fold_ask "$ACTS_NUM · $ACTS_SAY${1:-}"
+}
+
 # acts_wall_write: a Write or Edit of TOOL on FILE_PATH, asked about as walls.sh's wall_ask asks about a command.
 acts_wall_write() {
   acts_ask_write "$TOOL" "$FILE_PATH" || return 0
   [ -z "$(bionic_jq .agent_id)" ] || { fold_block exit2 ask "an agent's change never goes to the person" "send it to your lead" ""; return 2; }
   [ "$(config_value "$BIONIC_ROOT" permission-screen on)" != off ] || return 0
-  fold_ask "$ACTS_SAY"; return 3
+  acts_fold_ask; return 3
 }
 
 # acts_whole: folded beside an ask, it blocks on a faulty row.
@@ -812,21 +850,22 @@ _acts_asked_file() { _ACTS_AF="$OWED_ROOT/.bionic/tmp/asked-$OWED_SID.state"; [ 
 # acts_asked_open -> 0 when the session holds an open ask; reads one file's size, nothing more.
 acts_asked_open() { _acts_asked_file && [ -s "$_ACTS_AF" ]; }
 
-# acts_record_asked <tool_use_id> <asker> <command>: for OWED_ROOT and OWED_SID; rc 1 when nothing was written. An act
-# let through on ACTS_PERMIT is recorded with it, and asks nothing.
+# acts_record_asked <tool_use_id> <asker> <command>: for OWED_ROOT and OWED_SID, under ACTS_NUM, which its sum holds, so
+# each screen is a round of its own; rc 1 when nothing was written.
 acts_record_asked() {
-  local use="${1:-}" by="${2:-lead}" cmd="${3:-}" name obj at sum rc=0
+  local use="${1:-}" by="${2:-lead}" cmd="${3:-}" name obj at sum rc=0 num=""
   [ -n "$ACTS_ASKS" ] && bionic_need owed.sh owed_open && bionic_need log.sh log_append && _owed_at || return 1
   cmd="$(_owed_clean "${cmd:0:300}")"; by="$(_owed_clean "$by")"
-  sum="$(printf '%s' "$cmd" | cksum 2>/dev/null)"; sum="${sum%% *}"
+  case "$ACTS_NUM" in D[1-9]*) num="$ACTS_NUM" ;; esac
+  sum="$(printf '%s' "$num $cmd" | cksum 2>/dev/null)"; sum="${sum%% *}"
   while IFS="$ACTS_TAB" read -r name obj at; do
     [ -n "$name" ] || continue
     acts_key "$name"; acts_row "$name" || :
-    RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" "object=$(_owed_clean "$obj")" "use=${use:--}" \
+    RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" ${num:+"d=$num"} "question=$(_owed_clean "$ACTS_QUESTION")" "object=$(_owed_clean "$obj")" "use=${use:--}" \
       "by=$by" ${at:+"commit=$at"} ${ACTS_PERMIT:+"permit=$ACTS_PERMIT" "said=$ACTS_SAID"} "command=$cmd" >/dev/null 2>&1 || rc=1
     [ -z "$ACTS_PERMIT" ] || continue
     owed_open --answers - "$ACTS_KEY" "$ACTS_QUESTION${obj:+ ($obj)}" \
-      "asked by Claude Code's prompt and not yet run: $cmd" "$sum" >/dev/null 2>&1 || rc=1
+      "${num:+$num · }asked by Claude Code's prompt and not yet run: $cmd" "$sum" >/dev/null 2>&1 || rc=1
     _acts_asked_file && printf '%s\t%s\t%s\n' "$by" "${use:--}" "$ACTS_KEY" >> "$_ACTS_AF" 2>/dev/null || rc=1
   done <<< "$ACTS_ASKS"
   return "$rc"
