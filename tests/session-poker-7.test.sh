@@ -385,24 +385,31 @@ section "§PAGES-FRAME: the decision page shows one frame, the one the put print
 # fails-when: a second form's heading is put back (PF-1); the page's frame and the printer's differ (PF-2); one of its rules is cut (PF-3).
 PF_PG="$PG_ROOT/skills/decision/SKILL.md"
 expect_eq "PF-1 AC-15.1 the page's headings are the rule, the frame, when it applies and the put, and no other form" \
-  "Whose call it is,The frame,When it applies,The put" "$(sed -n 's/^##* //p' "$PF_PG" | sed 1d | paste -sd, -)"
+  "Whose call it is,The frame,When it applies,The put" "$(awk '/^```/ { f = !f; next } !f' "$PF_PG" | sed -n 's/^##* //p' | sed 1d | paste -sd, -)"
 # The page's example, put by its own parts, must print as the page shows it.
-PF_SHOWN="$(awk '/^```/ { f = 0 } f || /^━━━ DECISION/ { f = 1; print }' "$PF_PG")"
-PF_ARGS=(); PF_T=""
+PF_SHOWN="$(awk '/^```/ { f = 0 } f || /^### D/ { f = 1; print }' "$PF_PG")"
+PF_ARGS=(); PF_T=""; PF_O=(); PF_A=()
+# The table's head gives each option and its mark, each row below it a measure and one answer per option.
 while IFS= read -r l; do
   case "$l" in
-    ''|'━━━'*|'Would change'*|'Reply '*) ;;
-    'Principle: '*) PF_ARGS+=(--principle "${l#*: }") ;;
-    '- '*) PF_ARGS+=(--fact "${l#- }") ;;
-    [1-9]'. '*' (a patch)') l="${l#*. }"; PF_ARGS+=(--patch "${l% (a patch)}") ;;
-    [1-9]'. '*) PF_ARGS+=(--option "${l#*. }") ;;
-    'To undo: '*) PF_ARGS+=(--undo "${l#*: }") ;;
-    'Recommended: option '*) l="${l#Recommended: option }"; PF_ARGS+=(--recommends "${l%%.*}" --why "${l#*Why: }") ;;
-    *) PF_T="$l" ;;
+    ''|'|---'*|'Reply '*) ;;
+    '### '*) PF_T="${l#*· }" ;;
+    'Costly to undo: '*) PF_ARGS+=(--costly "${l#*: }") ;;
+    '| | '*) IFS='|' read -r -a c <<< "${l#'| |'}"; for o in "${c[@]}"; do o="${o# }"; o="${o% }"; PF_O+=("${o#*. }"); PF_A+=(""); done ;;
+    '| '*) IFS='|' read -r -a c <<< "${l#|}"; m="${c[0]# }"; PF_ARGS+=(--measure "${m% }")
+      for ((i = 1; i < ${#c[@]}; i++)); do o="${c[i]# }"; PF_A[i - 1]="${PF_A[i - 1]}${o% }|"; done ;;
+    'The answer changes if '*) l="${l#The answer changes if }"; PF_ARGS+=(--fact "${l%.}") ;;
+    '**Recommended: option '*) l="${l#\*\*Recommended: option }"; PF_ARGS+=(--recommends "${l%%.*}" --why "${l#*\*\* }") ;;
+    *) PF_ARGS+=(--principle "$l") ;;
   esac
 done <<< "$PF_SHOWN"
-poke "$CY" decisions put D7 "$PF_T" --holds none ${PF_ARGS[@]+"${PF_ARGS[@]}"}
-expect_eq "PF-2 AC-15.1 the frame the page shows is the frame the put prints for its parts, line for line" "0|$PF_SHOWN" "$RC|$(printf '%s\n' "$OUT" | sed -n '/DECISION/,$p')"
+for ((i = 0; i < ${#PF_O[@]}; i++)); do
+  o="${PF_O[i]}"; case "$o" in *' (a patch)') PF_ARGS+=(--patch "${o% (a patch)}") ;; *) PF_ARGS+=(--option "$o") ;; esac
+  IFS='|' read -r -a c <<< "${PF_A[i]}"; for o in "${c[@]}"; do PF_ARGS+=(--answer "$o"); done
+done
+PFR="$(make_repo page-frame)"; s34_plan "$PFR" 4 >/dev/null
+poke "$PFR" decisions put D7 "$PF_T" --holds none ${PF_ARGS[@]+"${PF_ARGS[@]}"}
+expect_eq "PF-2 AC-15.1 the frame the page shows is the frame the put prints for its parts, line for line" "0|$PF_SHOWN" "$RC|$(printf '%s\n' "$OUT" | sed -n '/^### D/,$p')"
 PF=""
 while IFS='~' read -r a b c; do PF="$PF$(/usr/bin/grep -F "$a" "$PF_PG" | /usr/bin/grep -F "$b" | /usr/bin/grep -cF "$c") "; done <<'PF_RULES'
 does not fit~two decisions~split it
@@ -410,9 +417,12 @@ One question per message~every open decision~only when the person asks
 A review the decision holds waits for it~no repeat review~while the decision is open
 /bionic:decision --open`~session-poker.sh decisions open`~every open decision
 /bionic:decision --all`~session-poker.sh decisions`~every decision of the run
-Show either print whole~in one fenced block~put no decision
+Show either print whole~`--open` as formatted text~`--all` in one fenced block
+It and a list of frames~shown as formatted text~never in a fenced block
+The only mark is bold~on the path through the decision~each thing is said once
+about the cause~never a symptom~**The decision**
 PF_RULES
-expect_eq "PF-3 AC-15.3 AC-16.4 AC-13.3 AC-16.5 the page says each once: the split, one question a message and the list on request, the held review, --open, --all, and either shown whole with no decision put" "1 1 1 1 1 1 " "$PF"
+expect_eq "PF-3 AC-15.3 AC-16.4 AC-13.3 AC-16.5 the page says each rule once" "1 1 1 1 1 1 1 1 1 " "$PF"
 
 section "§PAGES-FACTS: at an approval the step pages have every fact shown, then what could change the person's mind, then the question, and no page lets a summary or a card stand in for them"
 # fails-when: the shared block leaves a page, or its parts change order; a page tells the person anything beside the block.

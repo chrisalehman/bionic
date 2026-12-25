@@ -2125,44 +2125,85 @@ sitrep_tick_line() {
     local s
     s="$(cksum < "$1")" && [ "$(owed_drawn approve:amend "$1" "$2" 2>/dev/null)" = "$s" ] && printf '%s' "$s"
   }
+  # decisions_marked <words> -> 0 when formatted text would draw one of them as a mark: a part holds words alone, so
+  # none can break the frame it stands in.
+  decisions_marked() {
+    local lead='^(#{1,6}( |$)|>|[-+]( |$)|---|[0-9]{1,9}[.)]( |$)| )' side='(^|[^[:alnum:]])_|_([^[:alnum:]]|$)'
+    case "$1" in *'*'*|*'`'*|*'~'*|*\\*|*']('*|*'<'[A-Za-z!/]*) return 0 ;; esac
+    [[ "$1" =~ $lead ]] || [[ "$1" =~ $side ]]
+  }
+  decisions_no() { die "REFUSED — $1; nothing is written. Fix: $2"; }  # <what is wrong> <how to write it>
   # decisions_parts <D<n>> <round> <the put's form> <what is decided> <option recommended> [<part>=<words>]…
-  # -> DP_OPTS the count of options, DP_ASKED the words; 1, the refusal said.
+  # -> DP_OPTS the count of options, DP_ASKED the words; 1, the refusal said. A put holding `undo=` is one of the form
+  # without measures, put again from the log: it is held to the parts that form had.
   decisions_parts() {
-    local d="$1" round="$2" cmd="$3" title="$4" rec="$5" g k v i facts=0 none="" changed="" patch="" seen=" " lacks="" max
+    local d="$1" round="$2" cmd="$3" title="$4" rec="$5" g k v i j cap holds facts=0 none="" changed="" patch="" seen=" " lacks="" max
+    local old="" levels=0 m=0 need="title recommends principle facts option level measure why changed"
+    local -a names=() have=()
     shift 5; max="$(decision_line "$REPO_REAL")"; DP_OPTS=0; DP_ASKED=""
+    for g in "$@"; do case "$g" in undo=*) old=yes; need="title recommends principle facts option undo why changed" ;; esac; done
     for g in "title=$title" "$@"; do
       k="${g%%=*}"; v="${g#*=}"
       case "$k:$v" in
-        opt*|fact[1-9]*) ;;
+        opt*|fact[1-9]*|measure[1-9]*|answer[0-9]*) ;;
         *:) continue ;;
         patch:*) patch=",$v"; DP_ASKED="$DP_ASKED$g"; continue ;;
         facts:*) none="$v" ;;
         changed:*) changed=yes ;;
       esac
       seen="$seen$k "; [ "$k" = changed ] || DP_ASKED="$DP_ASKED$g"$'\n'
-      case "$k" in opt*) DP_OPTS=$((DP_OPTS + 1)); k="option ${k#opt}" ;; fact[1-9]*) facts=$((facts + 1)); k="fact ${k#fact}" ;; title) k="<what is decided>" ;; *) k="--$k" ;; esac
-      case "$v" in ''|*'|'*|*[[:cntrl:]]*) die "REFUSED — $k is one line of words, with no |; nothing is written. Fix: $cmd"; return 1 ;; esac
-      i="$(bionic_chars "$v")"; [ "$i" -le "$max" ] && continue
-      die "REFUSED — $k is $i characters and a line of the frame holds $max, the setting decision-line: in .bionic/config.yaml; nothing is written. Fix: say it in fewer words, or split the decision: one that does not fit is two."
+      cap=$max; holds="a line of the frame holds $max, the setting decision-line: in .bionic/config.yaml"
+      case "$k" in
+        opt*) DP_OPTS=$((DP_OPTS + 1)); k="option ${k#opt}" ;;
+        fact[1-9]*) facts=$((facts + 1)); k="fact ${k#fact}" ;;
+        measure*) m=$((m + 1)); names[m]="$v"; k="measure ${k#measure}"; cap=24; holds="a measure's name holds 24" ;;
+        answer*) i="${k#answer}"; j="${i#*-}"; i="${i%-*}"; have[i]=$j; k="option $i's answer $j" ;;
+        title) k="<what is decided>" ;;
+        changed) k="--changed"; cap=60; holds="what changed holds 60" ;;
+        easy|costly|never) levels=$((levels + 1)); k="--$k" ;;
+        *) k="--$k" ;;
+      esac
+      case "$v" in ''|*'|'*|*[[:cntrl:]]*) decisions_no "$k is one line of words, with no |" "$cmd"; return 1 ;; esac
+      if [ -z "$old" ] && decisions_marked "$v"; then
+        decisions_no "$k holds a Markdown mark, which would break the frame" "say it in plain words, with no * \` ~ \\ _ link or <tag>, and no heading, quote or list mark at its start: $cmd"
+        return 1
+      fi
+      case "$k:$v" in "measure "*:[Aa]' '[Yy][Ee][Ss]' '[Aa][Ll][Ss][Oo]' '[Gg][Rr][Aa][Nn][Tt][Ss])
+        decisions_no "'$v' is the line the tool writes for what a yes grants" "give the measure another name: $cmd"; return 1 ;; esac
+      i="$(bionic_chars "$v")"; [ "$i" -le "$cap" ] && continue
+      decisions_no "$k is $i characters and $holds" "say it in fewer words, or split the decision: one that does not fit is two."
       return 1
     done
     [ -z "$rec" ] || seen="${seen}recommends "; [ "$DP_OPTS" -lt 2 ] || seen="${seen}option "; [ "$facts" -eq 0 ] || seen="${seen}facts "; [ "$round" -gt 1 ] || seen="${seen}changed "
-    for k in title recommends principle facts option undo why changed; do
+    [ "$levels" -eq 0 ] || seen="${seen}level "; [ "$m" -eq 0 ] || seen="${seen}measure "
+    case "$seen" in *" easy "*) seen="${seen}principle " ;; esac
+    for k in $need; do
       case "$seen" in *" $k "*) continue ;; esac
-      case "$k" in title) k="<what is decided>" ;; option) k="--option or --patch, two or more of them" ;; *) k="--$k" ;; esac
+      case "$k" in title) k="<what is decided>" ;; option) k="--option or --patch, two or more of them" ;; level) k="--easy, --costly or --never" ;; measure) k="--measure, two to four of them" ;; *) k="--$k" ;; esac
       lacks="${lacks:+$lacks, }$k"
     done
+    k=""
+    if [ -z "$old" ] && [ "$m" -ge 2 ] && [ "$m" -le 4 ]; then
+      for ((i = 1; i <= DP_OPTS; i++)); do
+        j=${have[i]:-0}
+        [ "$j" -ge "$m" ] || lacks="${lacks:+$lacks, }option $i's answer to ${names[j + 1]}"
+        [ "$j" -le "$m" ] || k="option $i has $j answers and the decision has $m measures"
+      done
+    fi
     if [ -n "$lacks" ]; then
       case "$lacks" in *--principle*) lacks="$lacks; the principle is the answer to this question: $FIRST_PRINCIPLES"$'\n'"Nothing is written" ;; *) lacks="$lacks; nothing is written" ;; esac
       die "REFUSED — $d lacks $lacks. Fix: $cmd"
       return 1
     fi
-    k=""; [ -z "$changed" ] || [ "$round" -gt 1 ] || k="$d has no round before this one, so --changed has nothing to say"
+    [ -z "${have[0]:-}" ] || k="--answer follows the --option or --patch it answers"
+    [ "$m" -eq 0 ] || { [ "$m" -ge 2 ] && [ "$m" -le 4 ]; } || k="$d takes two to four --measure"
+    [ "$levels" -le 1 ] || k="$d takes one of --easy, --costly and --never"
+    [ -z "$changed" ] || [ "$round" -gt 1 ] || k="$d has no round before this one, so --changed has nothing to say"
     case "$facts:$none" in [1-3]:|0:none) ;; *) k="$d takes up to three --fact, or --facts none" ;; esac
     case "$patch" in ,1|,1,*) v="${patch//[!,]/}"; [ "${#v}" -eq "$DP_OPTS" ] || k="option 1 is a patch while another option is none: put the clean design first" ;; esac
     case "$rec" in 0*|*[!0-9]*) i=0 ;; *) i="$rec" ;; esac
     [ "$i" -ge 1 ] && [ "$i" -le "$DP_OPTS" ] || k="--recommends takes the number of one of its $DP_OPTS options"
-    [ -z "$k" ] || { die "REFUSED — $k; nothing is written. Fix: $cmd"; return 1; }
+    [ -z "$k" ] || { decisions_no "$k" "$cmd"; return 1; }
   }
   # THE PUT: one round, by orchestrator, with its parts, the rows it holds (a sealed plan cannot gain an approval
   # read, so the put names them), its wait line and grants, then an ask on the register; prints the frame last.
@@ -2239,26 +2280,75 @@ sitrep_tick_line() {
     printf 'wait: %s\n' "$wait"
     proof_head "$plan" "$REPO_REAL" 2>/dev/null | sed 's/^/ran: /'
     ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
-    echo; decision_frame "$led" "$d"
+    echo; decision_frame "$led" "$d" "$plan"
     exit 0
   }
 
-  # decision_frame <ledger> <D<n>> -> the newest put of D<n> as the person reads it; 1 for a put with no parts.
+  # decisions_room <plan> <allowance> <to> -> in words, the room a grant moves: what it stands at, when the plan states
+  # or the person set a figure, and what it goes to.
+  decisions_room() {
+    local w="$2" u="" from=""
+    case "$2" in
+      size-room) w="size room" ;; passes) w="review passes" ;; live-spend) w="live spend"; u='$' ;;
+      overrun-*) w="${2#overrun-}"; w="${w%s} overrun" ;;
+    esac
+    bionic_need plan-read.sh allowance_value && allowance_value "$1" "$2" >/dev/null && from="$ALLOWANCE_N"
+    printf '%s %s%s\n' "$w" "${from:+$u$from to }" "$u${3//,/}"
+  }
+  # decisions_granted <plan> <the put's line> -> `<option> TAB <words>` per thing a ruling of an option grants, written
+  # from the put's grants and from no words of its writer's.
+  decisions_granted() {
+    local gs g v a
+    gs="$(awk -F'|' "$_READER_AWK"'{ print line_kv("grants") }' <<< "$2")"
+    while IFS= read -r g; do
+      [ -n "$g" ] || continue
+      v="${g#*=}"; printf '%s\t' "${g%%=*}"
+      case "$v" in
+        plan:*) printf '%s\n' "the plan's change" ;;
+        raise:*) a="${v#raise:}"; decisions_room "$1" "${a%%:*}" "${a#*:}" ;;
+        size-room:*) decisions_room "$1" size-room "${v#*:}" ;;
+        *) printf 'approval %s\n' "${v%%:*}" ;;
+      esac
+    done <<< "${gs//;/$'\n'}"
+  }
+  # decision_frame <ledger> <D<n>> <plan> -> the newest put of D<n> as the person reads it, formatted text with bold
+  # only on the path through it; 1 for a put with no options. A table compares and sentences explain: two or three
+  # options whose every cell holds 40 characters at most are a table, any other set a list. A put with no measures is
+  # a list, and its word on undoing reads as a cost.
   decision_frame() {
-    local r
+    local r l more
     r="$(decisions_rounds "$1" | awk -F'\t' -v d="$2" '$1 == d { print $2 }')"
-    _sitrep_ledger_facts "$1" | awk -F'|' -v d="$2" -v r="$r" "$_READER_AWK"'
+    l="$(_sitrep_ledger_facts "$1" | awk -F'|' -v d="$2" "$_READER_AWK"'
       line_kv("d") == d && line_kv("verb") == "put" { l = $0 }
-      END { $0 = l; if (line_kv("principle") == "") exit 1
-        print "━━━ DECISION " d " · round " r " ━━━\n"
-        if ((v = line_kv("changed")) != "") print "What changed: " v "\n"
-        print line_kv("title") "\n\nPrinciple: " line_kv("principle") "\n\nWould change the answer:" (line_kv("fact1") == "" ? " nothing known" : "")
-        for (i = 1; (v = line_kv("fact" i)) != ""; i++) print "- " v
-        print ""; p = "," line_kv("patch") ","; g = ";" line_kv("grants")
-        for (n = 1; (v = line_kv("opt" n)) != ""; n++) { print n ". " v (index(p, "," n ",") ? " (a patch)" : "") (index(g, ";" n "=plan:") ? " (adopts the change to the plan shown above)" : ""); a = a (n == 1 ? "" : ", ") n }
-        sub(/, [0-9]+$/, " or " (n - 1), a)
-        print "\nTo undo: " line_kv("undo")
-        print "\nRecommended: option " line_kv("rec") ". Why: " line_kv("why") "\n\nReply " a "." }'
+      END { $0 = l; if (line_kv("opt1") == "") exit 1; print l }')" || return 1
+    more="$(decisions_state "$3" "$1" | awk -F'\t' -v d="$2" '$3 == "open" && $1 != d { n = 1 } END { print n + 0 }')"
+    GRANTED="$(decisions_granted "$3" "$l")" LC_ALL=C awk -F'|' -v d="$2" -v r="$r" -v more="$more" "$_READER_AWK"'
+      function cell(s) { gsub(/[\200-\277]/, "", s); if (length(s) > 40) wide = 1 }
+      { p = "," line_kv("patch") ","
+        while ((v = line_kv("opt" (n + 1))) != "") { n++; o[n] = v; mark[n] = index(p, "," n ",") ? " (a patch)" : "" }
+        while ((v = line_kv("measure" (m + 1))) != "") { m++; name[m] = v; for (i = 1; i <= n; i++) a[i, m] = line_kv("answer" i "-" m) }
+        table = m > 0 && n >= 2 && n <= 3
+        c = split(ENVIRON["GRANTED"], G, "\n")
+        for (i = 1; i <= c; i++) if ((t = index(G[i], "\t")) > 0) { k = substr(G[i], 1, t - 1) + 0; w[k] = (k in w ? w[k] "; " : "") substr(G[i], t + 1); granted = 1 }
+        if (granted) { m++; name[m] = "A yes also grants"; for (i = 1; i <= n; i++) a[i, m] = (i in w) ? w[i] : "nothing" }
+        for (i = 1; i <= n; i++) { cell(o[i]); for (j = 1; j <= m; j++) cell(a[i, j]) }
+        print "### " d " · " line_kv("title") "\n"
+        if ((u = line_kv("easy")) != "") u = "Easy to undo: " u
+        else if ((u = line_kv("never")) != "") u = "Cannot be undone: " u
+        else u = "Costly to undo: " line_kv("costly") line_kv("undo")
+        if (r > 1 && (v = line_kv("changed")) != "") u = u " · round " r ": " v
+        print u "\n"
+        if (line_kv("easy") == "" && (v = line_kv("principle")) != "") print v "\n"
+        if (table && !wide) {
+          h = "| |"; s = "|---|"; for (i = 1; i <= n; i++) { h = h " " i ". " o[i] mark[i] " |"; s = s "---|" }
+          print h "\n" s
+          for (j = 1; j <= m; j++) { h = "| " name[j] " |"; for (i = 1; i <= n; i++) h = h " " a[i, j] " |"; print h }
+        } else for (i = 1; i <= n; i++) { print i ". **" o[i] "**" mark[i]; for (j = 1; j <= m; j++) print "    - " name[j] ": " a[i, j] }
+        print ""
+        for (i = 1; (v = line_kv("fact" i)) != ""; i++) { sub(/[.]$/, "", v); print "The answer changes if " v ".\n" }
+        print "**Recommended: option " line_kv("rec") ".** " line_kv("why") "\n"
+        for (i = 1; i <= n; i++) x = x (i == 1 ? "" : (i == n ? " or " : ", ")) "**" (more + 0 ? d ": " : "") i "**"
+        print "Reply " x }' <<< "$l"
   }
 
   # decisions_judge <plan> <root> <D<n>> <option> | <rule> own -> 0 with its caller's led, reply, who, opt and g set, or
@@ -2369,7 +2459,7 @@ sitrep_tick_line() {
     [ "$asks" != - ] || { say "no question waits on you"; return 0; }
     while IFS=$'\t' read -r k t; do
       case "$k" in
-        decide:D*) k="${k#*:}"; decision_frame "$3" "$k" || owed_question "decide:$k" "$1" "$2" || echo "$t"
+        decide:D*) k="${k#*:}"; decision_frame "$3" "$k" "$1" || owed_question "decide:$k" "$1" "$2" || echo "$t"
           all="$all $k.$(decisions_rounds "$3" | awk -F'\t' -v d="$k" '$1 == d { print $2 }')=<k>"; echo ;;
         -) [ -z "$all" ] || printf 'To answer all: bash %s/session-poker.sh decisions rule --all%s\n\n' "$HOOK_DIR" "$all" ;;
         *) owed_question "$k" "$1" "$2" ;;
@@ -2417,7 +2507,7 @@ sitrep_tick_line() {
     while IFS= read -r l; do
       case "$l" in title=*) t="${l#*=}" ;; holds=*) h="${l#*=}" ;; grants=*) g="${l#*=}" ;; rec=*) r="${l#*=}" ;; ?*) a+=("$l") ;; esac
     done <<< "$(_sitrep_ledger_facts "$2" | awk -F'|' -v d="$3" "$_READER_AWK"'line_kv("d") == d && line_kv("verb") == "put" { l = $0 }
-      END { $0 = l; if (line_kv("principle") != "") for (i = 2; i <= NF; i++) if ($i !~ /^(ev|entry|d|verb|by|wait|changed|at)=/) print $i }')"
+      END { $0 = l; if (line_kv("opt1") != "") for (i = 2; i <= NF; i++) if ($i !~ /^(ev|entry|d|verb|by|wait|changed|at)=/) print $i }')"
     [ -n "$t" ] || { die "REFUSED — no put of $(clean "$3") holds its parts, so it cannot be put again; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh ${DC_FORM/"<D<n>|next>"/$3}"; exit 1; }
     [ "$(decisions_rounds "$2" | awk -F'\t' -v d="$3" '$1 == d { print $3 }')" = open ] || why="its ruling is undone"
     # A plan's change adopted already is no option's to adopt.
