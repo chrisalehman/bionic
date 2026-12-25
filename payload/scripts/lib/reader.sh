@@ -1203,9 +1203,9 @@ _reader_facts2() {  # <plan> <spec>
 # A base that is a release holds nothing past it; `release_base` would name the release before.
 _reader_lead() {  # <plan> -> the work on its base since the last release
   local r b t d say="not known"
-  r="$(plan_read_root "$1")"; r="${r:-/}"
+  r="$(plan_read_root "$1")"
   if bionic_need worktree.sh release_base && bionic_need proof.sh proof_plan_base \
-     && b="$(git -C "$r" rev-parse --verify -q "$(proof_plan_base "$1")^{commit}" 2>/dev/null)"; then
+     && b="$(git -C "${r:-/}" rev-parse --verify -q "$(proof_plan_base "$1")^{commit}" 2>/dev/null)"; then
     t="$(git -C "$r" tag --points-at "$b")"; say="nothing since tag ${t%%$'\n'*}"
     if [ -z "$t" ]; then
       say="no release before it"; ! release_base "$1" "$r" "$b" || t="$(git -C "$r" tag --points-at "$RB_RELEASE")"
@@ -1221,8 +1221,8 @@ _reader_room() {  # <plan> <peak width>
   fill_facts_load "$1"; echo "room for $(fill_gate_width 0 0 "$2") now"
 }
 _reader_facts3() {  # <plan>
-  local p="$1" rows cells ceil k v id kind say marks rule
-  rows="$(units_rows "$1" 2>/dev/null)"; cells="$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $4 }')"
+  local p="$1" rows ceil k v id kind say marks rule
+  rows="$(units_rows "$1" 2>/dev/null)"
   _reader_settings "$p" "$_READER_BRANCHES"; _reader_lead "$p"
   echo 'group: Tasks'
   # A cell's marks start at its first ` · <word>`, alone or before a colon; the waits are read in the document.
@@ -1244,7 +1244,7 @@ _reader_facts3() {  # <plan>
   while read -r k _ rule _; do
     case "$rule" in [-?]) rule='no rule for going over it' ;; *) rule="over by up to $rule lands, listed" ;; esac
     [ "$k" != comment ] || { printf 'size comment: net 0 · %s\n' "$rule"; continue; }
-    v="$k-"; set -- $(printf '%s\n' "$cells" | plan_size_sum "${v#code-}")
+    v="$k-"; set -- $(_plan_task_cells "$p" | plan_size_sum "${v#code-}")
     printf 'size %s: adds %s · removes %s · net %s · %s of %s rows state a size · %s\n' "$k" "$1" "$2" "$(( $1 - $2 ))" "$3" "$4" "$rule"
   done <<< "$(plan_budgets "$p")"
   v="$(plan_size_room "$p")"; printf 'size room: %s\n' "${v%% *}"
