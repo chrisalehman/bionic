@@ -101,8 +101,9 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed 
 }
 
 # run_counts <plan> <project root> [<instant> [<calls> [<units_growth lines>]]] -> the counts over the facts written by <instant>, else now:
-# `run: tasks=<n> landed=<n>[ dropped=<n>] planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n> · calls=<n>` and
-# each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand, added those `units_growth` reads
+# `run: tasks=<n> landed=<n>[ dropped=<n>] planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n>[ yours=<n>
+# yours-met=<n> yours-waived=<n>] · calls=<n>` and each sort's `<sort>=<n>`, in name order. A criterion only the person can
+# approve (tier T4) counts under yours alone. The tasks are the plan's rows as they stand, added those `units_growth` reads
 # added; a full run is a `follow` event with a result; a waived or a refuted criterion is never met; the calls are run_calls's at
 # <instant>, which a caller holding them passes, as it passes the growth it read. 2 unread.
 run_counts() {
@@ -118,7 +119,7 @@ run_counts() {
     BEGIN {
       n = split(ENVIRON["UNITS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 10) { t++; row[f[1]] = 1 }
       n = split(ENVIRON["ROWS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); if (f[2] == "added") ad++ }
-      n = split(ENVIRON["CELLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\037") >= 3) { nc++; if (f[3] == "waiver") w++; else if (f[2] == "discharged") m++ }
+      n = split(ENVIRON["CELLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\037") >= 4) { y = (f[4] == "T4"); nc[y]++; if (f[3] == "waiver") w[y]++; else if (f[2] == "discharged") m[y]++ }
       n = split(ENVIRON["CALLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 2 && f[1] == "call") { k++; if (!(f[2] in s)) o[++ns] = f[2]; s[f[2]]++ }
     }
     (e = line_kv("ev")) == "published" && ((r = line_kv("row")) in row) && !(r in ld) { ld[r] = 1; nl++ }
@@ -126,7 +127,8 @@ run_counts() {
     END {
       for (i = 2; i <= ns; i++) { x = o[i]; for (j = i - 1; j >= 1 && o[j] > x; j--) o[j + 1] = o[j]; o[j + 1] = x }
       for (r in row) if (dropped(r)) nd++
-      printf "run: tasks=%d landed=%d%s planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d · calls=%d", t, nl, (nd ? " dropped=" nd : ""), t - ad, ad, fr, nc, m, w, k
+      printf "run: tasks=%d landed=%d%s planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d%s · calls=%d", t, nl, (nd ? " dropped=" nd : ""), t - ad, ad, fr, nc[0], m[0], w[0],
+        (nc[1] ? sprintf(" yours=%d yours-met=%d yours-waived=%d", nc[1], m[1], w[1]) : ""), k
       for (i = 1; i <= ns; i++) printf " %s=%d", o[i], s[o[i]]
       printf "\n" }'
 }
@@ -1999,6 +2001,7 @@ RR_MATRIX
     [ -z "$RR_EARLY" ] || rr_fact early "${RR_EARLY#"$RELEASE_EARLY_LINE" }"
     [ "$RR_PREVIEW" != yes ] || rr_fact preview "nothing is recorded or asked"
     rr_fact criteria "$(english_plural "$RR_ACT" criterion criteria) in the matrix" "$RR_ACW waived by you"
+    [ "${RR_ACT[1]}" -eq 0 ] || rr_fact criteria "yours, counted apart: $(english_plural "${RR_ACT[1]}" criterion criteria) in the matrix" "${RR_ACW[1]} waived by you"
     for l in $RR_MISS; do rr_fact miss "$l"; done
     [ -z "${RR_MEASURES:-}" ] || printf '%s\n' "$RR_MEASURES"
     for l in $RR_FAILED; do rr_fact failed "$l"; done
@@ -2165,10 +2168,11 @@ RR_MATRIX
     RR_HH="$(run_calls "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_GROWTH")" || poker_fold_unread "$RR_AGAIN"
     # The tasks and criteria are the run's counts at the page's instant, the ones the entry and the pull request print.
     RR_COUNTS="$(run_counts "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_HH" "$RR_GROWTH")" || poker_fold_unread "$RR_AGAIN"
-    RR_TOTAL=0; RR_LANDED=0; RR_DROPPED=""; RR_ACT=0; RR_ACW=0
+    RR_TOTAL=0; RR_LANDED=0; RR_DROPPED=""; RR_ACT=(0 0); RR_ACW=(0 0)
     for line in ${RR_COUNTS%% · calls=*}; do
       case "$line" in tasks=*) RR_TOTAL="${line#*=}" ;; landed=*) RR_LANDED="${line#*=}" ;; dropped=*) RR_DROPPED="${line#*=}" ;;
-        criteria=*) RR_ACT="${line#*=}" ;; waived=*) RR_ACW="${line#*=}" ;; esac
+        criteria=*) RR_ACT[0]="${line#*=}" ;; waived=*) RR_ACW[0]="${line#*=}" ;;
+        yours=*) RR_ACT[1]="${line#*=}" ;; yours-waived=*) RR_ACW[1]="${line#*=}" ;; esac
     done
     RR_CALLF=""
     case "$RR_HH" in *$'\n'*) RR_CALLF="${RR_HH#*$'\n'}"; RR_HH="${RR_HH%%$'\n'*}" ;; esac
@@ -2212,7 +2216,8 @@ RR_WAIVES
 
     # Rows, as `rr_rows` rules them: proved when discharged and ruled, waived when ruled waived. Every other row is a
     # decision: a discharged `awaits` row the user's to confirm or waive, any other waived or run.
-    RR_ACP=0; RR_ACY=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
+    # Each count is held twice: 0 the run's criteria, 1 the person's own.
+    RR_ACP=(0 0); RR_ACY=(0 0); RR_ACU=(0 0); RR_ACA=(0 0); RR_ACR=(0 0); RR_ACC=(0 0); RR_ACL=(0 0); RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
     RR_REFS="$(proof_refutes "$PV_PLAN")" && RR_EVS="$(reader_events "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}")"; then
@@ -2223,29 +2228,30 @@ RR_WAIVES
     fi
     while IFS=$'\037' read -r ac tier st au ruled person reason; do
       [ -n "$ac" ] || continue
+      g=0; [ "$tier" != T4 ] || g=1
       if [ "$ruled" = 1 ] && [ "$st" = discharged ]; then
-        RR_ACP=$((RR_ACP + 1))
-        [ "$person" != confirmed ] || RR_ACY=$((RR_ACY + 1))
+        RR_ACP[g]=$((RR_ACP[g] + 1))
+        [ "$person" != confirmed ] || RR_ACY[g]=$((RR_ACY[g] + 1))
         continue
       fi
       [ "$ruled" != 1 ] || [ "$st" != waived ] || continue
       # A row owed at a later step is no decision; the bottom line names it, so it never says every criterion is
       # proved while one is pending.
       case "$ruled" in
-        owed:9) RR_ACC=$((RR_ACC + 1)); RR_OWED="${RR_OWED:+$RR_OWED }$ac:close"; continue ;;
-        owed:*) RR_ACL=$((RR_ACL + 1)); RR_OWED="${RR_OWED:+$RR_OWED }$ac:later"; continue ;;
+        owed:9) RR_ACC[g]=$((RR_ACC[g] + 1)); RR_OWED="${RR_OWED:+$RR_OWED }$ac:close"; continue ;;
+        owed:*) RR_ACL[g]=$((RR_ACL[g] + 1)); RR_OWED="${RR_OWED:+$RR_OWED }$ac:later"; continue ;;
       esac
       RR_MISS="${RR_MISS:+$RR_MISS }$ac"
       # A refuted row the gate owes no ruling on is no decision, and no proof either.
-      if [ "$ruled" = 1 ] && [ "$st" = refuted ]; then RR_ACU=$((RR_ACU + 1)); continue; fi
+      if [ "$ruled" = 1 ] && [ "$st" = refuted ]; then RR_ACU[g]=$((RR_ACU[g] + 1)); continue; fi
       if [ "$person" = awaits ] && [ "$st" = discharged ]; then
-        RR_ACA=$((RR_ACA + 1))
+        RR_ACA[g]=$((RR_ACA[g] + 1))
         rr_add row "row:$ac" "approve $ac" "waive $ac" "a T4 criterion, the user's own check" \
           "$(rr_criterion_says "$ac" "your own check, not confirmed yet")" confirm waive \
           "$ac is confirmed on your word, and counts as proved" "$ac is waived on your word, and the release goes without it"
         continue
       fi
-      if [ "$st" != pending ]; then RR_ACU=$((RR_ACU + 1)); else RR_ACR=$((RR_ACR + 1)); fi
+      if [ "$st" != pending ]; then RR_ACU[g]=$((RR_ACU[g] + 1)); else RR_ACR[g]=$((RR_ACR[g] + 1)); fi
       why="$reason"
       if [ -z "$why" ]; then
         if [ "$au" = REFUTED ]; then why="refuted by the auditor"
@@ -2265,23 +2271,29 @@ RR_WAIVES
     done <<RR_ROWS_EOF
 $RR_ROWS
 RR_ROWS_EOF
-    if [ "$RR_ACT" -eq 0 ]; then
+    if [ "$((RR_ACT[0] + RR_ACT[1]))" -eq 0 ]; then
       RR_TACC="❔ acceptance — the matrix holds no criterion"
     else
-      line=""
-      [ "$RR_ACY" -eq 0 ] || line="$RR_ACY confirmed by you"
-      [ "$RR_ACW" -eq 0 ] || line="${line:+$line, }$RR_ACW waived by you"
-      [ "$RR_ACU" -eq 0 ] || line="${line:+$line, }$RR_ACU not confirmed by the auditor"
-      [ "$RR_ACA" -eq 0 ] || line="${line:+$line, }$RR_ACA awaiting your confirmation"
-      [ "$RR_ACR" -eq 0 ] || line="${line:+$line, }$RR_ACR not run"
-      [ "$RR_ACC" -eq 0 ] || line="${line:+$line, }$RR_ACC owed by the close"
-      [ "$RR_ACL" -eq 0 ] || line="${line:+$line, }$RR_ACL owed at a later step"
+      x=""
+      for g in 0 1; do
+        [ "${RR_ACT[g]}" -gt 0 ] || continue
+        line=""
+        [ "${RR_ACY[g]}" -eq 0 ] || line="${RR_ACY[g]} confirmed by you"
+        [ "${RR_ACW[g]}" -eq 0 ] || line="${line:+$line, }${RR_ACW[g]} waived by you"
+        [ "${RR_ACU[g]}" -eq 0 ] || line="${line:+$line, }${RR_ACU[g]} not confirmed by the auditor"
+        [ "${RR_ACA[g]}" -eq 0 ] || line="${line:+$line, }${RR_ACA[g]} awaiting your confirmation"
+        [ "${RR_ACR[g]}" -eq 0 ] || line="${line:+$line, }${RR_ACR[g]} not run"
+        [ "${RR_ACC[g]}" -eq 0 ] || line="${line:+$line, }${RR_ACC[g]} owed by the close"
+        [ "${RR_ACL[g]}" -eq 0 ] || line="${line:+$line, }${RR_ACL[g]} owed at a later step"
+        [ "$g" = 0 ] || x="${x:+$x; }yours, counted apart: "
+        x="$x${RR_ACP[g]} of $(english_plural "${RR_ACT[g]}" criterion criteria) proved${line:+; $line}"
+      done
       # An early page holds only the settles the gate gave before it stopped, so its rows are not the gate's whole answer.
       if [ -n "$RR_EARLY" ]; then RR_TACC="❔"; elif [ -z "$RR_MISS" ]; then RR_TACC="✅"; else RR_TACC="✖️"; fi
-      RR_TACC="$RR_TACC acceptance — $RR_ACP of $(english_plural "$RR_ACT" criterion criteria) proved${line:+; $line}"
+      RR_TACC="$RR_TACC acceptance — $x"
     fi
 
-    # Findings: one fact each, a decision only when one awaits the person; one with no sentence is counted by its title.
+    # Findings: one fact each, a decision only when one awaits the person; one that owes a sentence and has none is counted by its title.
     RR_FLINES=""; RR_FIDS=""; RR_CARRY=""; RR_FKEYS=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_findings
     RR_RFIND="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'
@@ -2302,7 +2314,8 @@ RR_ROWS_EOF
       state="$(rr_field "$line" state)"; rows="$(rr_field "$line" row)"; ev="$(rr_field "$line" record)"
       stated="$(rr_field "$line" stated)"; [ "$stated" != - ] || stated=""
       sent="${stated:-$(rr_field "$line" sentence)}"; sent="${sent%.}"; ftl="$(rr_field "$line" title)"
-      fk=""; [ -n "$sent" ] || { fk=finding-unstated; sent="${ftl%.}"; }
+      fk=""; [ -n "$sent" ] || { sent="${ftl%.}"
+        case "$(proof_finding_sentence "$PV_PLAN" "$fid" 2>/dev/null)" in never$'\t'*) ;; *) fk=finding-unstated ;; esac; }
       IFS='	' read -r _ to <<< "$(printf '%s\n' "$RR_RFIND" | awk -F'\t' -v f="$fid" '$1 == f { l = $0 } END { print l }')"
       q="$(printf '%s\n' "$RR_QOF" | awk -F'\t' -v e="$ev" '$1 == e { q = $2 } END { print q }')"; num="${fid##*#}"
       RR_FIDS="${RR_FIDS}finding:$fid"$'\n'

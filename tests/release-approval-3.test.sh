@@ -99,9 +99,9 @@ fc_plan "$FC_GOOD"; fc_page
 FC_SDEC="$(fc_sdec)"
 expect_eq "SENT-7 AC-15.3 the finding for your decision prints the reviewer's sentence, with no file and line" "0|yes|0" \
   "$FC_RC|$(fc_has "$FC_SDEC" "$FC_SAID (decision")|$(printf '%s\n' "$FC_SDEC" | gc -E '[a-z./-]+\.(sh|md):[0-9]+')"
-expect_eq "SENT-7b AC-10.2 …a finding that states no sentence is printed by its title, and no line says it states no sentence" \
-  "1|yes|0" \
-  "$(fc_facts finding-unstated | gc .)|$(fc_has "$(fc_facts finding-unstated)" "a message could be clearer · record/wave-x/adversarial.md#1")|$(fc_out gc 'states no sentence')"
+expect_eq "SENT-7b AC-10.2 …a finding that states no sentence is printed by its title; one that takes none is not counted as lacking one, and no line says it states none" \
+  "0|yes|0" \
+  "$(fc_facts finding-unstated | gc .)|$(fc_has "$(fc_under Findings)" "a message could be clearer · record/wave-x/adversarial.md#1")|$(fc_out gc 'states no sentence')"
 fc_aw
 
 section "§STATED: a carried finding is drawn on the release approval in its stated sentence, word for word, and a sentence no page would show is refused when stated (AC-15.1)"
@@ -348,6 +348,48 @@ expect_eq "DC-1 AC-3.1 T3 pending, dropped, dropped and born again, and T1 lande
   "0|0 1|1 1|1 0|0 1|1" "$(dc_n '') $(dc_n "$DC_3") $(dc_n "$DC_3
 $(dc_l 'born|row=T3|reason=again' 3)") $(dc_n "$DC_1") $(dc_n "$DC_3
 $DC_1")"
+
+section "§YOURS-APART: every print of the count of criteria states the person's own apart from the rest (AC-21.2)"
+# fails-when: a criterion of the person's is added to the total, the met or the waived of the rest, in any one print; or a plan
+# holding none of theirs prints a count of them.
+ya_plan() {  # <page> -> the page at task scale, with two criteria of the person's own
+  fc_inplace "$1" sed -e 's/^scale: wave$/scale: task/' -e '/^| — | AC-1\.2 |/{p
+s/AC-1\.2 | T1 \(.*\)| 9 |/AC-1.3 | human \1| — |/p
+s/AC-1\.3/AC-1.4/
+}'
+}
+YA_EVS="$FC_GOOD
+run/v1|ev=proof|ac=AC-1.3|evidence=record/generic-evidence.md|auditor=CONFIRMED|at=2026-10-12T10:50:00Z
+run/v1|ev=waiver|ac=AC-1.4|by=Pat|said=I waive AC-1.4|at=2026-10-12T10:51:00Z"
+ya_run() { rn_counts 2026-10-15T00:00:00Z | sed 's/.*full-runs=[0-9]* · \(.*\) · calls.*/\1/'; }
+ya_pr() { fc_in "$POKER" pr-facts 2>&1 | /usr/bin/grep 'criteri.* met'; }
+ya_goal() { fc_facts goal | /usr/bin/grep -o '[^·]*criteria discharged.*' | sed 's/^ //; s/ — .*//; s/ · .*//'; }
+fc_plan "$YA_EVS" "" ya_plan; fc_page --preview
+expect_eq "YA-1 the release's facts: one of the other two proved, and of the person's two one waits for them and one is waived" \
+  "0|✖️ acceptance — 1 of 2 criteria proved; 1 owed by the close; yours, counted apart: 0 of 2 criteria proved; 1 waived by you, 1 awaiting your confirmation|2 criteria in the matrix · 0 waived by you/yours, counted apart: 2 criteria in the matrix · 1 waived by you" \
+  "$FC_RC|$(fc_facts acceptance)|$(fc_facts criteria | paste -sd/ -)"
+expect_eq "YA-2 the release note" "criteria=2 met=1 waived=0 yours=2 yours-met=1 yours-waived=1" "$(ya_run)"
+expect_eq "YA-3 the pull request" "- 1 of 2 criteria met, 0 waived.|- The person's own criteria: 1 of 2 met, 1 waived." "$(ya_pr | paste -sd'|' -)"
+expect_eq "YA-4 the theme" "1 of 2 criteria discharged; yours, counted apart: 1 of 2 criteria discharged, 1 waived" "$(ya_goal)"
+ya_all() { ya_plan "$1" && fc_inplace "$1" sed 's/^\(| — | AC-1\.[12] | \)T1 /\1human /'; }
+fc_plan "$YA_EVS" "" ya_all; fc_page --preview
+expect_eq "YA-6 a plan holding only the person's: no print makes a count of the rest" \
+  "✖️ acceptance — yours, counted apart: 0 of 4 criteria proved|- The person's own criteria: 2 of 4 met, 1 waived.|yours, counted apart: 2 of 4 criteria discharged, 1 waived" \
+  "$(fc_facts acceptance | sed 's/ proved;.*/ proved/')|$(ya_pr)|$(ya_goal)"
+fc_plan "$FC_GOOD"; fc_page --preview
+expect_eq "YA-5 a plan holding none of the person's: no print names theirs" "criteria=2 met=1 waived=0|- 1 of 2 criteria met, 0 waived.|1|0" \
+  "$(ya_run)|$(ya_pr)|$(fc_facts criteria | gc .)|$(fc_facts acceptance | gc yours)"
+
+section "§SENTENCE-OWED: the count of findings that need a sentence leaves out those that take none (AC-21.5)"
+# fails-when: the count holds a finding whose sentence finding-move stated refuses, or loses one it takes.
+fc_record adversarial adversarial piece $'finding: 1 S1 on lib/x.sh:1 a write is lost\nshown: 1 cat lib/x.sh'
+fc_aw $'finding: 1 S2 on lib/x.sh:1 a path could break\nshown: 1 cat lib/x.sh'
+fc_plan "$FC_GOOD"; fc_page --preview
+SO_N="$(fc_facts finding-unstated)"; SO_F="$(fc_facts finding)"
+so_takes() { poke "$RFC" finding-move "$1" stated 'It goes wrong for you.'; printf '%s' "$RC"; }
+expect_eq "SO-1 the S2 the verb takes a sentence for is counted; the first-severity one it refuses is not, and is still printed" "0|1|yes|yes|0 1" \
+  "$FC_RC|$(printf '%s\n' "$SO_N" | gc .)|$(fc_has "$SO_N" 'a path could break')|$(fc_has "$SO_F" 'a write is lost')|$(so_takes record/wave-x/adversarial-whole.md#1) $(so_takes record/wave-x/adversarial.md#1)"
+fc_record adversarial adversarial piece "$FC_S3"; fc_aw; fc_reset; fc_unpage
 
 section "§AMENDMENTS: each amendment of the approved plan is printed among the calls, with the person's words and what it adopted"
 # fails-when: an amendment is not printed, or printed without its words, what it adopted or its rows' minutes, or
@@ -891,7 +933,7 @@ expect_eq "EARLY-0 precondition: the kept run is asked early, its structure revi
   "$(gc -x 'early: structure unregistered at 37a5cc9b' "$EARLY_OUT")"
 expect_eq "EARLY-1 the acceptance fact counts AC-12.1 and AC-33.3 not confirmed by the auditor and none confirmed by the person, and both are named missing" \
   "1|0|AC-12.1 AC-33.3" \
-  "$(gc -x 'acceptance: ❔ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor' "$EARLY_OUT")|$(gc 'confirmed by you' "$EARLY_OUT")|$(sed -n 's/^miss: //p' "$EARLY_OUT" | paste -sd' ' -)"
+  "$(gc -x 'acceptance: ❔ acceptance — 81 of 84 criteria proved; 3 waived by you; yours, counted apart: 0 of 2 criteria proved; 2 not confirmed by the auditor' "$EARLY_OUT")|$(gc 'confirmed by you' "$EARLY_OUT")|$(sed -n 's/^miss: //p' "$EARLY_OUT" | paste -sd' ' -)"
 
 section "§CELL: a Criterion cell holds criterion ids joined by commas; the design's parse refuses any other words, naming the cell"
 # fails-when: the design's parse reads a spec whose Criterion cell holds words that are no criterion, so the cell is skipped
