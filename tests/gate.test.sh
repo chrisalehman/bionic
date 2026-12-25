@@ -1725,7 +1725,6 @@ ll_round() {  # <seconds> [<rc>] — a.test.sh, b.test.sh and c.test.sh run side
 }
 ll_load() { world_machine 8 8192 30 "$1"; busy "$1"; }
 ll_line() { ll_in _gate_line; }
-ll_up() { sed -n '1s/ .*//p' "$BIONIC_GATE_DIR/line" 2>/dev/null; }
 ll_near() { ll_load "$(ll_line | awk '{ print $1 - 0.4 }')"; }   # the load that leaves less than a step
 ll_world() {  # <name> — one test that runs on (90), a wait for five cores that no row here lets in, and each file's record, 60 s
   fresh "$1"; sleep 1800 & LL_PID=$!; BG="$BG $(own_pid "$LL_PID")"; ll_load 6.0; mkdir -p "$D/tests"; for i in a b c; do echo "$i" > "$D/tests/$i.test.sh"; done
