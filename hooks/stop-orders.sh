@@ -12,11 +12,10 @@
 # payload says nothing of who asked. An order is current for ORDER_TTL_SECONDS, so it cannot open
 # the wall for a later dispatch that reuses the name.
 #
-# STOPPED closes a stopped agent's row through the sweeper's `ack --by human` and ends its own test
-# runs, after the agent is gone: its stop is on record, or a fresh panel does not list it. MET, WAIVED,
-# FOLLOW-UP and a reader UNMET for want of its message alone (`unsaid=`) close `landed`, other UNMET and
-# a STILL-LIVE row whose agent is gone `abandoned`; else, an unknown name and a stale panel are refused.
-# A landing's mark closes `landed`.
+# STOPPED closes a stopped agent's row through the sweeper's `ack --by human` and ends its test
+# runs, once its stop is on record or a fresh panel does not list it. MET, WAIVED, FOLLOW-UP and a
+# reader UNMET for want of its message alone (`unsaid=`) close `landed`, other UNMET and a STILL-LIVE
+# row `abandoned`; any other is refused. A landing's mark closes `landed`.
 #
 # UNROSTERED records the orchestrator's word that a listed agent is one no roster of the project
 # holds: `stop-unrostered/v1|…|by=orchestrator|why=…|target=<name>`. The guard honours it once
@@ -282,15 +281,15 @@ read_panel() {  # -> sets _live (the fresh answer less the stops since, one agen
   if _live=$(live_agents_now "$own_tr" 2>/dev/null); then _live_ok=1; else _live=""; fi
   return 0
 }
-# stop_recorded <name> -> 0 when the transcript holds its stop since its launch, which no list's age undoes. No ledger
-# is read: an acked name may still have its row to take back.
+# stop_recorded <name> -> 0 when the transcript holds its stop since its launch. No ledger is read:
+# an acked name may still have its row to take back.
 stop_recorded() {
   case $'\n'"$(roster_slot_holders "$ROSTER_FILE" "" "$SESSION_ID" "" "$(live_stops "$(own_transcript)" 2>/dev/null)")" in
     *$'\n'"$1"$'\tstopped\t'*) return 0 ;;
   esac
   return 1
 }
-# stopped_verdict <name> -> _line, _state and _detail, the sweeper's verdict of its row; _line empty with none.
+# stopped_verdict <name> -> _line, the sweeper's verdict of its row, _state and _detail
 stopped_verdict() {
   _line=$( { cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" bash "$SWEEPER" verdict 2>/dev/null; } \
     | awk -F'|' -v want="name=$1" 'index($0, "landing-verdict/v1|") { for (i = 1; i <= NF; i++) if ($i == want) { print; exit } }')
@@ -459,8 +458,7 @@ EOF
     fi
     ( cd "$REPO_REAL" && CLAUDE_CODE_SESSION_ID="$SESSION_ID" bash "$HOOK_DIR/session-poker.sh" stop-run "$_target" --machine stopped --why 'its agent stopped' ) \
       || die "WARN — a test run of $_target could not be ended; the tick names it with its command."
-    # A claimed process still matching is a fact the panel cannot speak to, so it stays refused; the agent's own run,
-    # ended above, may have been it.
+    # A claimed process still matching is a fact the panel cannot speak to; the runs just ended may have been it.
     if [ "$_still_live" -eq 1 ] && grep -q 'claimed process pattern' <<< "$_detail"; then
       stopped_verdict "$_target"
       if grep -q 'claimed process pattern' <<< "$_detail"; then
