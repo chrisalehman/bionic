@@ -97,7 +97,7 @@ Write it for a reader new to the work: ideas, not mechanisms, so no file, functi
 
 ## The put
 
-During a run, a decision is put with one command, and you show what it prints from the heading to the reply line: `bash <plugin-root>/hooks/session-poker.sh decisions put <D<n>|next> '<what is decided>' <row>… --easy|--costly|--never '<why>' --principle '<line>' --fact '<line>'… --measure '<name>'… --option '<idea>' --answer '<words>'… --recommends <k> --why '<line>'`. Each part is required:
+During a run, a decision is put with one command, and you show what it prints from the heading to the reply line: `bash <plugin-root>/hooks/session-poker.sh decisions put <D<n>|next> '<what is decided>' <row>… --easy|--costly|--never '<why>' --principle '<line>' --fact '<line>'… --measure '<name>'… --option '<idea>' --answer '<answer>'… --recommends <k> --why '<line>'`. Each part is required:
 
 - the rows it holds, or `--holds none`; `next` is the next free number; up to three `--fact`, or `--facts none`;
 - two to four `--measure`; two or more `--option`, `--patch` for one that patches, each with an `--answer` per measure, in order;
