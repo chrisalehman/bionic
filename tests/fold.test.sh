@@ -846,8 +846,7 @@ section "RAISE: a raise of spending is recorded by the call that asked, and by n
 # the screen off changes who may (r9, r11, r12); a third verb asks (r10).
 . "${0%/*}/lib/plan-fixture.sh"
 AK_HOME="$(mktemp -d)"; AK_R="$(cd "$(mktemp -d)" && pwd -P)"; AK_SID="a5k0wall-1111-2222-3333-444444444444"
-git -C "$AK_R" init -q -b main 2>/dev/null && git -C "$AK_R" config user.name 'Pat Person' && git -C "$AK_R" config user.email pat@example.invalid \
-  && git -C "$AK_R" commit -q --allow-empty -m seed && git -C "$AK_R" checkout -q -b wave/01-fixture 2>/dev/null
+git -C "$AK_R" init -q -b main 2>/dev/null && git -C "$AK_R" commit -q --allow-empty -m seed && git -C "$AK_R" checkout -q -b wave/01-fixture 2>/dev/null
 mkdir -p "$AK_R/.bionic/tmp"
 RS_P="$AK_R/.bionic/docs/plans/epic-01/wave-01-fixture.plan.md"
 plan_fixture "$RS_P" wave >/dev/null; sed "s/^fix-forecast: .*/&"$'\\\n'"live-spend: 40"$'\\\n'"release: 1.2.0/" "$RS_P" > "$AK_HOME/p" && cat "$AK_HOME/p" > "$RS_P"
