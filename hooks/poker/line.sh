@@ -617,6 +617,8 @@ release_approve() {  # <head> <version>
     || poker_unwritten "the release approval in the run's log of $PV_PLAN; nothing was pushed" release
   proof_owed close approve:release release
 }
+# The gate refuses a merge that names no commit, so the command printed names the head released.
+release_merge_say() { say "To merge it, which asks the person: gh pr merge $1 --merge --match-head-commit $2"; }  # <address> <head>
 poker_verb_release() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver q rq
   plan_verb_open release
@@ -682,6 +684,7 @@ poker_verb_release() {
   if [ -n "$pr_url" ] && [ "$pr_commit" = "$head" ]; then
     out=""; [ -n "$ah" ] || { release_approve "$head" "$ver"; out=", and $ver is approved at ${head:0:12}"; }
     say "release — the pull request $pr_url already carries $wb at ${head:0:12} against $base; nothing was pushed or opened$out."
+    release_merge_say "$pr_url" "$head"
     exit 0
   fi
   git -C "$PV_REPO" remote get-url origin >/dev/null 2>&1 \
@@ -728,6 +731,7 @@ poker_verb_release() {
   else
     say "release — $ver approved at ${head:0:12}; $wb pushed to origin; pull request $url opened against $base."
   fi
+  release_merge_say "$url" "$head"
   exit 0
 }
 

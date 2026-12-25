@@ -172,7 +172,8 @@ expect_eq "UC-3 the person's waiver of the question passes it: publish exits 0, 
 section "§OPEN: with the approval at the head, publish pushes, opens one request and records it, once a head"
 # fails-when: the remote lacks the working head, the stand-in holds no create or two, the create names another base or
 # head, the run's log holds no published event of part pr with its address, branch, head and base, the local main moves,
-# a second publish at one head pushes or opens anything, or a new approved head opens a second request.
+# a second publish at one head pushes or opens anything, a new approved head opens a second request, or the merge
+# printed names no commit or another.
 prr_case open
 OP_H="$(prr_head)"; OP_MAIN="$(git -C "$R" rev-parse --verify -q refs/heads/main)"; prr_approve "$OP_H"
 expect_eq "OP-0 precondition: the log of the run publish is asked of is one file in the home" one "$(prr_copy)"
@@ -195,6 +196,11 @@ expect_eq "OP-6 at the same head again publish exits 0 and says nothing was made
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'nothing was pushed or opened' && echo yes)"
 expect_eq "OP-6b …no second create, no second event" "1|1" \
   "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')|$(prr_pr_events)"
+op_held() {  # -> the commit the gate reads the printed merge as held to
+  bash -c '. "$1/loader.sh" && . "$1/acts.sh"; acts_ask "$2"; printf "%s|%s" "$?" "${ACTS_ASKS##*"$ACTS_TAB"}"' _ "$PRR_LIB" \
+    "$(printf '%s\n' "$DOOR_OUT" | sed -n 's/^poker: To merge it.*: \(gh pr merge .*\)/\1/p')"
+}
+OP_HELD="$(op_held)"
 git -C "$R" remote set-url origin "$B"
 prr_code; OP_H2="$(prr_head)"; prr_approve "$OP_H2"
 prr_publish
@@ -202,6 +208,7 @@ expect_eq "OP-7 at a new approved head publish exits 0, the remote holds the new
   "0|$OP_H2|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')"
 expect_contains "OP-7b …and the run's log holds the request at the new head, the same address" \
   "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|at=" "$(tail -1 "$L" | log_untag)"
+expect_eq "OP-7c …and each print gives the merge of the head released, in the form the gate reads as naming it" "0|$OP_H 0|$OP_H2" "$OP_HELD $(op_held)"
 
 # fails-when: publish opens a second request beside one that is open, adopts a closed one, or pushes and records none.
 # FIXTURE FIDELITY: §OPEN's case with the person's requests made through the stand-in first: one closed, then one open, each

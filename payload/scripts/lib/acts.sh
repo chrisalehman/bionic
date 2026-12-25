@@ -360,25 +360,40 @@ _acts_git() {
   _acts_placed
 }
 
-# _acts_merge -> _ACTS_OBJECT, the pull request GRANT_GH_ARGS merges, and how.
+# _acts_merge -> of the merge in GIT_ARGV_REST: _ACTS_OBJECT, the pull request, its head and how; _ACTS_PR, the words that
+# name it; _ACTS_COMMIT, the whole commit the host holds it to; _ACTS_MERGE, the command without one. The host holds a
+# merge that waits (--auto) to no commit, so it names none.
+_ACTS_PR=""; _ACTS_COMMIT=""; _ACTS_MERGE=""
 _acts_merge() {
-  local a n="" m=""
+  local a q n="" m="" c="" i=0 auto="" val=""
+  _ACTS_MERGE=""
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-  set -- $GRANT_GH_ARGS
+  set -- $GIT_ARGV_REST
   git_argv_split_off
-  for a in "$@"; do
-    case "$a" in
-      -s|--squash) m=", squashed" ;; -r|--rebase) m=", rebased" ;;
-      -d|--delete-branch) m="$m, its branch deleted" ;;
-      --auto) m="$m, once its checks pass" ;;
-      -*) ;;
-      *) [ -n "$n" ] || n="$a" ;;
-    esac
+  while [ $# -gt 0 ]; do
+    a="$1"; shift
+    if [ -n "$val" ]; then val=""; else
+      case "$a" in
+        --match-head-commit) c="${1-}"; [ $# -eq 0 ] || shift; continue ;;
+        --match-head-commit=*) c="${a#*=}"; continue ;;
+        --auto|--auto=*) auto=1; continue ;;
+        --disable-auto) _ACTS_NAME="gh pr" ;;
+        -s|--squash) m=", squashed" ;; -r|--rebase) m=", rebased" ;;
+        -d|--delete-branch) m="$m, its branch deleted" ;;
+        --body|--body-file|--subject|--author-email|--repo) val=1 ;;
+        -*) [[ ! $a =~ ^-[dmrs]*[AbFtR]$ ]] || val=1 ;;
+        *) i=$((i + 1)); [ "$i" != 4 ] || n="$a" ;;
+      esac
+    fi
+    case "$a" in *[\$\`]*) q="\"$a\"" ;; *) printf -v q %q "$a" ;; esac
+    _ACTS_MERGE="$_ACTS_MERGE$q "
   done
+  _ACTS_COMMIT=""; [ -n "$auto" ] || [[ ! $c =~ ^[0-9a-f]{40}$ ]] || _ACTS_COMMIT="$c"
   [ -n "$n" ] || _acts_branch
+  _ACTS_PR="${n:-$ACTS_BRANCH}"
   [ -n "$n" ] && n="pull request $n" || n="the pull request of ${ACTS_BRANCH:-the current branch}"
-  _ACTS_OBJECT="$n$m"
+  _ACTS_OBJECT="$n${_ACTS_COMMIT:+ at ${_ACTS_COMMIT:0:12}}$m"
 }
 
 # _acts_host <segment-line>: a host change by lib/grant.sh, 0 or 2; 1 else. One no arm places asks.
@@ -389,6 +404,11 @@ _acts_host() {
   _ACTS_NAME="leaves the machine"; _ACTS_OBJECT="${GIT_ARGV_REST:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//"$u"/ }"
   case "$GRANT_GH_SUB:$GRANT_GH_VERB:$u$GIT_ARGV_REST$u" in
     pr:merge:*) _ACTS_NAME="gh pr merge"; _acts_merge ;;
+    api:*/pulls/*/merge*|api:*mergePullRequest*|api:*enablePullRequestAutoMerge*)
+      # The host's own interface is never read for a commit: the merge is written as the row's command.
+      _ACTS_NAME="gh pr merge"; _ACTS_COMMIT=""; _ACTS_PR=""
+      [[ ! $GIT_ARGV_REST =~ /pulls/([0-9]+)/merge ]] || _ACTS_PR="${BASH_REMATCH[1]}"
+      _ACTS_MERGE="gh pr merge ${_ACTS_PR:-<number>} --merge " ;;
     issue:delete:*|pr:close:*"$u-d"*|pr:close:*"$u--d"*) _ACTS_NAME="rewrites or deletes" ;;
     pr:*|issue:*) case " create new edit ready comment close reopen lock unlock pin unpin transfer develop " in *" $GRANT_GH_VERB "*) _ACTS_NAME="gh $GRANT_GH_SUB" ;; esac ;;
     *:delete*|*:*-delete:*|*"${u}delete$u"*|api:*DELETE*|::*"${u}unpublish$u"*|::*"${u}yank$u"*) _ACTS_NAME="rewrites or deletes" ;;
@@ -568,13 +588,14 @@ _acts_text() {
   return 1
 }
 
-# acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>` lines) and ACTS_SAY, the prompt; 1 none.
+# acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>[ TAB <commit>]` lines) and ACTS_SAY, the
+# prompt; 1 none. ACTS_UNNAMED is the first merge that names no commit, `<request> TAB <the command without one>`.
 # Whatever else asks, ACTS_UNKNOWN is the first `<file> <verb>` with no row, ACTS_LEAD a lead's act and ACTS_UNREAD
 # what the first text not read whole names.
 _ACTS_CMD=""
 acts_ask() {
   local line segs="${2-}" say="" have=" "
-  ACTS_ASKS=""; ACTS_SAY=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_BRANCH=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
+  ACTS_ASKS=""; ACTS_SAY=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_BRANCH=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do
@@ -593,11 +614,13 @@ acts_ask() {
 # _acts_add: acts_ask's record of the act _acts_arms found, in its ACTS_ASKS, say and have, once per act and object.
 _acts_add() {
   acts_row "$_ACTS_NAME" || { ACTS_UNREAD="${ACTS_UNREAD:-$_ACTS_OBJECT}"; return 0; }
+  if [ "$_ACTS_NAME" != "gh pr merge" ]; then _ACTS_COMMIT=""
+  elif [ -z "$_ACTS_COMMIT" ]; then ACTS_UNNAMED="${ACTS_UNNAMED:-$_ACTS_PR$ACTS_TAB$_ACTS_MERGE}"; fi
   _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//$'\035'/ }"
   case "$have" in *" $_ACTS_NAME|$_ACTS_OBJECT "*) return 0 ;; esac
   have="$have$_ACTS_NAME|$_ACTS_OBJECT "
   ACTS_ASKS="${ACTS_ASKS:+$ACTS_ASKS
-}$_ACTS_NAME$ACTS_TAB$_ACTS_OBJECT"
+}$_ACTS_NAME$ACTS_TAB$_ACTS_OBJECT${_ACTS_COMMIT:+$ACTS_TAB$_ACTS_COMMIT}"
   say="${say:+$say }$ACTS_QUESTION${_ACTS_OBJECT:+ ($_ACTS_OBJECT)}"
 }
 
@@ -610,15 +633,15 @@ acts_asked_open() { _acts_asked_file && [ -s "$_ACTS_AF" ]; }
 
 # acts_record_asked <tool_use_id> <asker> <command>: for OWED_ROOT and OWED_SID; rc 1 when nothing was written.
 acts_record_asked() {
-  local use="${1:-}" by="${2:-lead}" cmd="${3:-}" name obj sum rc=0
+  local use="${1:-}" by="${2:-lead}" cmd="${3:-}" name obj at sum rc=0
   [ -n "$ACTS_ASKS" ] && bionic_need owed.sh owed_open && bionic_need log.sh log_append && _owed_at || return 1
   cmd="$(_owed_clean "${cmd:0:300}")"; by="$(_owed_clean "$by")"
   sum="$(printf '%s' "$cmd" | cksum 2>/dev/null)"; sum="${sum%% *}"
-  while IFS="$ACTS_TAB" read -r name obj; do
+  while IFS="$ACTS_TAB" read -r name obj at; do
     [ -n "$name" ] || continue
     acts_key "$name"; acts_row "$name" || :
     RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" "object=$(_owed_clean "$obj")" "use=${use:--}" \
-      "by=$by" "command=$cmd" >/dev/null 2>&1 || rc=1
+      "by=$by" ${at:+"commit=$at"} "command=$cmd" >/dev/null 2>&1 || rc=1
     owed_open --answers - "$ACTS_KEY" "$ACTS_QUESTION${obj:+ ($obj)}" \
       "asked by Claude Code's prompt and not yet run: $cmd" "$sum" >/dev/null 2>&1 || rc=1
     _acts_asked_file && printf '%s\t%s\t%s\n' "$by" "${use:--}" "$ACTS_KEY" >> "$_ACTS_AF" 2>/dev/null || rc=1

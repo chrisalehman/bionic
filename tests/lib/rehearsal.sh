@@ -356,7 +356,8 @@ rh_remote() {
 #                                           the requests matching, newest first (open alone by default), as pr view's
 #                                           fields in one JSON array, --jq through jq -r
 #   pr view <n|address|head> [--json <f,...>] [--jq <expr>]   the request's JSON
-#   pr merge <sel> --merge | --squash       merges <h> into <b> on the remote by a merge commit | one commit
+#   pr merge <sel> --merge | --squash [--match-head-commit <c>]   merges <h> into <b> on the remote by a merge commit |
+#                                           one commit; refused when <h> is not at <c>
 #   pr ready <sel>                          the draft marked ready for review
 #   pr close <sel>                          CLOSED, the remote unchanged
 #   issue view <n> [--json <f,...>] [--jq <expr>]   issue <n>'s number and state from <dir>/bin/gh.issues, one
@@ -413,7 +414,7 @@ case "$verb" in
     if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; elif [ -n "$f" ]; then printf '%s\n' "$o"; else printf '%s\t%s\n' "$s" "$u"; fi ;;
   "pr merge")
     l="$(want "${1:-}")" || { echo "no pull requests found for ${1:-}" >&2; exit 1; }; shift
-    how=""; for a in "$@"; do case "$a" in --merge|--squash) how="${a#--}" ;; esac; done
+    how=""; at=""; while [ $# -gt 0 ]; do case "$1" in --merge|--squash) how="${1#--}" ;; --match-head-commit) at="$2"; shift ;; esac; shift; done
     [ -n "$how" ] || { echo "stand-in: pr merge takes --merge or --squash" >&2; exit 1; }
     IFS='|' read -r n s b h u m d <<< "$l"
     [ "$s" = OPEN ] || { echo "stand-in: pull request #$n is $s" >&2; exit 1; }
@@ -422,6 +423,8 @@ case "$verb" in
     w="$(mktemp -d "${TMPDIR:-/tmp}/gh-merge.XXXXXX")" || exit 1
     g() { git -C "$w" -c commit.gpgsign=false "$@"; }
     git clone --quiet --branch "$b" "$r" "$w" && g fetch --quiet origin "refs/heads/$h" || { rm -rf "$w"; exit 1; }
+    [ "${at:-$(g rev-parse FETCH_HEAD)}" = "$(g rev-parse FETCH_HEAD)" ] \
+      || { echo "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)" >&2; rm -rf "$w"; exit 1; }
     case "$how" in
       merge) g merge --quiet --no-ff -m "Merge pull request #$n from $h" FETCH_HEAD ;;
       squash) g merge --quiet --squash FETCH_HEAD >/dev/null && g commit --quiet -m "$h (#$n)" ;;
