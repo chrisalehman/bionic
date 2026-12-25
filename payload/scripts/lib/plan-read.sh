@@ -803,7 +803,7 @@ BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
   next
 }
 sec == "goal" { next }
-# The approach, the risks and the architecture are kept whole, an entry a paragraph or a list item with the indented lines under it.
+# These three are kept whole, an entry a paragraph or a list item with the indented lines under it.
 sub2 == "approach" || sub2 == "risk" || sub2 == "architecture" {
   if (trim($0) == "") { gap = 1; next }
   if (/^([-*+]|[0-9]+[.)])[ \t]/ || (gap && !/^[ \t]/)) flush_say()
@@ -939,7 +939,7 @@ plan_read_doc() {  # <verb> <artifact> — sets the PLAN_DOC_* globals, or PLAN_
       TSEC) tsec="${tsec}${rest}"$'\n' ;;
     esac
   done < <(printf '%s\n' "$out")
-  # A design that states no architecture of its own has the one of the file its `design:` names.
+  # With none of its own, a design has the architecture of the file it points to.
   if [ "$1" = step2 ]; then case $'\n'"$out" in *$'\nSAY\tarchitecture\t'*) ;; *)
     rest="$(plan_design_pointed "$2")"
     [ ! -f "$rest" ] || while IFS= read -r line; do PLAN_DOC_SAY[${#PLAN_DOC_SAY[@]}]="${line#SAY"$T"}"
@@ -1061,7 +1061,7 @@ _plan_faults() {
   for f in "$@"; do [ -z "$f" ] || o="$o${f%$'\n'}"$'\n'; done
   [ -n "$o" ] && printf '%s' "$o"
 }
-_plan_doc_fault() {  # <step0-3> <document> [<plan>] -> the parse's refusal, else the parts a design owes by its plan's header
+_plan_doc_fault() {  # <step0-3> <document> [<plan>] -> the parse's refusal, else the parts the design owes
   ( plan_read_doc "$1" "$2" >/dev/null 2>&1 && { [ "$1" = step2 ] && plan_architecture_faults "${3:-}"; exit; }; printf '%s\n' "${PLAN_DOC_ERR:-$2 could not be parsed}" )
 }
 
@@ -1144,18 +1144,17 @@ plan_design_pointed() {  # <spec> -> the file its `design:` names, or nothing; 2
   root="$(plan_read_root "$1")"
   resolve_design_path "$at" "$(docs_root "$root")" "$root"
 }
-# ── The architecture: the header says whether one is owed, and why; the design states its parts, each a list item or paragraph
-# opening on the part's name.
+# ── The architecture: the header says whether one is owed, and why; each part opens on its name.
 PLAN_ARCHITECTURE_PARTS="Parts Changes Connections Surfaces Data"
 plan_owed_word() { case "${1:-}" in required|exempt) ;; *) return 1 ;; esac; }
-# A run past its configuration was judged at its approval, so a header with no line does not stop it.
+# A run past its configuration was judged at its approval.
 plan_call_faults() {  # <plan> -> the call or the reason its header lacks
   local o=""
   plan_owed_word "$(plan_frontmatter_get "$1" architecture)" || o="add the header line architecture: required, for work complex enough to state its architecture in the design, or architecture: exempt"$'\n'
   [ -n "$(plan_frontmatter_get "$1" architecture-reason)" ] || o="${o}add the header line architecture-reason: <why>, the reason for that call"$'\n'
   [ -n "$o" ] && ! plan_step_past 0 "$1" && printf '%s' "$o"
 }
-plan_architecture_faults() {  # <plan>, its design read by plan_read_doc -> each part the design owes and does not state
+plan_architecture_faults() {  # <plan>, its design read -> each part owed and not stated
   [ "$(plan_frontmatter_get "$1" architecture)" = required ] || return 1
   printf '%s\n' ${PLAN_DOC_SAY[@]+"${PLAN_DOC_SAY[@]}"} | awk -F'\t' -v parts="$PLAN_ARCHITECTURE_PARTS" '
     BEGIN { n = split(parts, p, " "); gsub(/ /, "|", parts) }

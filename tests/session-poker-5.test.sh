@@ -1381,9 +1381,8 @@ ca_put 3
 unbound
 
 section "§ARCHITECTURE: the configuration says whether an architecture is owed and why, and a design that owes one is put only with its five parts stated, which its facts print"
-# fails-when: a missing line reads as exempt at step 0's put, or a word that is neither passes (AR-1, AR-2); the section's presence,
-# an empty part or a bare none passes, or a model is asked first (AR-4); a header with no line stops a design (AR-5); the design is
-# read in one place alone (AR-6).
+# fails-when: a missing line reads as exempt at step 0's put (AR-1); the section's presence, an empty part or a bare none
+# passes, or a model is asked first (AR-4); a header with no line stops a design (AR-5); one home alone is read (AR-6).
 bound 180
 # The run of the section above, with none of its steps approved.
 /usr/bin/grep -v 'ev=approval' "$LCA" > "$LCA.t" && mv "$LCA.t" "$LCA"; seal_fixture "$PCA" "$LCA"; ca_at 0
@@ -1404,8 +1403,8 @@ architecture: Changes — It is new.
 architecture: Connections — A page calls it, once.
 architecture: Surfaces — One command.
 architecture: Data — none: nothing is kept.'
-# ar_in <file> [<edit>] -> the file gains a design stating the five parts, edited
-ar_in() { printf '\n## Design\n\n### Architecture\n\n%s\n' "$(sed -E 's/^architecture: ([A-Z][a-z]+)/- **\1**/; s/, once/,\n\n  once/' <<< "$AR_ALL" | sed -E "${2:-}")" >> "$1"; }
+ar_in() { # <file> [<edit>]
+  printf '\n## Design\n\n### Architecture\n\n%s\n' "$(sed -E 's/^architecture: ([A-Z][a-z]+)/- **\1**/; s/, once/,\n\n  once/' <<< "$AR_ALL" | sed -E "${2:-}")" >> "$1"; }
 ar_put() { op_reply '{\"ok\": true}'; poke "$RCA" put step2; }
 AR=""; for e in /Parts/d /Changes/d /Connections/d /Surfaces/d /Data/d 's/(Data.*—).*/\1/' 's/none:.*/none/' 's/none:.*/None./'; do
   ar_in "$CA_SPEC" "$e"; ar_put; AR="$AR$RC$(op_count)$(sed -n 's/.*does not state \([A-Z][a-z]*\):.*/\1/p' <<< "$OUT") "; cp "$CA_SPEC.good" "$CA_SPEC"; done
