@@ -2022,6 +2022,8 @@ RR_MATRIX
     printf '%s\n' "${RR_CALLF:-}" | awk -F'\t' 'NF && $1 != "call" && $1 != "waiver"'
     printf '%s\n' "$RR_GROWTH" | units_growth_said | awk 'NR == 1 { print "tasks\t" $0; next } NF { print "own\t" $0 }'
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
+    awk -F'|' "$_READER_AWK"'ev() == "asked" && line_kv("permit") != "" {
+      print "permitted\t" line_kv("act") " on " line_kv("object") "\t" line_kv("permit") ", " line_kv("said") "\t" substr(line_kv("at"), 1, 10) }' <<< "$RR_EVS"
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"
     [ -z "${RR_TR:-}" ] || rr_fact ratio "$RR_TR"
@@ -2211,7 +2213,7 @@ RR_WAIVES
     # decision: a discharged `awaits` row the user's to confirm or waive, any other waived or run.
     RR_ACP=0; RR_ACY=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
-    RR_REFS="$(proof_refutes "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
+    RR_REFS="$(proof_refutes "$PV_PLAN")" && RR_EVS="$(reader_events "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}")"; then
       poker_unread "each matrix row's ruling (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi

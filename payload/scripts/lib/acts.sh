@@ -16,6 +16,7 @@ pushes a tag	public	-	a tag=gate:* approve:tag	Put this tag on the host, where e
 publishes	public	-	-	Publish this release or package?
 changes protection	protection	-	-	Change who can see or reach this on the host, or its secrets or settings?
 changes the screen	protection	-	-	Change this screen?
+session-poker.sh standing permit	protection	session-poker.sh standing lift <n>	-	Give this permission?
 git push	lead	-	-
 git tag	lead	-	-
 gh pr	lead	-	-
@@ -85,6 +86,7 @@ spawn-worktree.sh help	free	-	-'
 
 ACTS_TAB=$'\t'
 ACTS_FILES="session-poker.sh close-out.sh spawn-worktree.sh"
+ACTS_PERMIT=""; ACTS_REFUSED=""
 
 # acts_row <name> -> 0 with ACTS_KIND, ACTS_UNDO, ACTS_KEEPS, ACTS_QUESTION; 1 no row.
 acts_row() {
@@ -308,7 +310,7 @@ acts_call() {
 
 # _acts_bionic: the row of an acts_call, the longest name first; no row sets ACTS_UNKNOWN, `<file> <verb>`.
 _acts_bionic() {
-  local n u="$GIT_ARGV_US" w="${ACTS_ARGS:0:300}" one two
+  local n u="$GIT_ARGV_US" w="${ACTS_ARGS:0:400}" one two
   _ACTS_NAME=""; _ACTS_OBJECT=""
   [ -n "$ACTS_VERB" ] || return 1
   case "$ACTS_VERB" in -h|--help) ACTS_VERB=help ;; esac
@@ -320,7 +322,33 @@ _acts_bionic() {
   _ACTS_NAME="$ACTS_SCRIPT $ACTS_VERB${n:+ $n}"
   w="${w#"$n"}"; _ACTS_OBJECT="${w# }"
   case "$ACTS_KIND" in free) return 1 ;; esac
+  if [ "$_ACTS_NAME" = "$ACTS_PERMIT_ROW" ]; then
+    git_argv_split_on
+    # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
+    set -- $ACTS_ARGS
+    git_argv_split_off
+    # One the verb refuses is not asked.
+    if acts_permit "${@:2}"; then _ACTS_OBJECT="$ACTS_P_SAYS"; else _ACTS_NAME="$ACTS_SCRIPT $ACTS_VERB"; fi
+  fi
   _acts_placed || return 1
+}
+
+ACTS_PERMIT_ROW="session-poker.sh standing permit"
+acts_scope() { printf 'act %s on %s' "$1" "$2"; }  # <act> <thing> -> what a permission covers, as the log keeps it
+# acts_permit <words> --act <act> --on <thing> -> 0 with ACTS_P_SAID, ACTS_P_ACT, ACTS_P_SCOPE and ACTS_P_SAYS, what the
+# screen shows; 1 with ACTS_P_WHY. A thing the shell fills in is no one thing, and one the screen cuts is not shown.
+acts_permit() {
+  ACTS_P_WHY="standing permit takes <words> --act <act> --on <thing>, each one quoted word, on one line"
+  [ "$#:${2:-}:${4:-}" = 5:--act:--on ] && [ -n "${1// /}" ] && [ -n "${5// /}" ] || return 1
+  case "$1$3$5" in *[$'\t\r\n']*) return 1 ;; esac
+  ACTS_P_SAID="$1"; ACTS_P_ACT="$3"; ACTS_P_SCOPE="$(acts_scope "$3" "$5")"; ACTS_P_SAYS="$3 on $5, in your words: $1"
+  if ! acts_row "$3" || [ -z "$ACTS_QUESTION" ] || [ "$ACTS_KIND" = '!' ] || [ "$3" = "$ACTS_PERMIT_ROW" ]; then
+    ACTS_P_WHY="'$3' is no act a permission covers; these are: $(acts_names ask | /usr/bin/grep -vxF "$ACTS_PERMIT_ROW" | paste -sd, -)"; return 1
+  fi
+  ACTS_P_WHY="'$5' holds a variable or a pattern, so it names no one thing"
+  case "$5" in *[\$\`*?[]*) return 1 ;; esac
+  ACTS_P_WHY="the screen would cut it: ${#ACTS_P_SAYS} characters, past 299"
+  [ "${#ACTS_P_SAYS}" -lt 300 ]
 }
 
 # acts_lead -> 0 when the last acts_call's row is the lead's alone.
@@ -429,7 +457,7 @@ _acts_merge() {
         --match-head-commit=*) c="$c ${a#*=}"; continue ;;
         --auto*) c="$c $a"; continue ;;
         --disable-auto) _ACTS_NAME="gh pr" ;;
-        -s|--squash) m=", squashed" ;; -r|--rebase) m=", rebased" ;;
+        -s|--squash) m=", squashed$m" ;; -r|--rebase) m=", rebased$m" ;;
         -d|--delete-branch) m="$m, its branch deleted" ;;
         --body|--body-file|--subject|--author-email|--repo) val=1 ;;
         -*) [[ ! $a =~ ^-[dmrs]*[AbFtR]$ ]] || val=1 ;;
@@ -669,13 +697,14 @@ _acts_text() {
 }
 
 # acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>[ TAB <commit>]` lines) and ACTS_SAY, the
-# prompt after its number; 1 none. ACTS_UNNAMED is the first merge that names no commit: `<request> TAB <command>`.
+# prompt after its number; 1 none, or a standing permission its text names covers it (ACTS_PERMIT; ACTS_REFUSED, why one
+# does not). ACTS_UNNAMED is the first merge that names no commit: `<request> TAB <command>`.
 # Whatever else asks, ACTS_UNKNOWN is the first `<file> <verb>` with no row, ACTS_LEAD a lead's act and ACTS_UNREAD
 # what the first text not read whole names.
 _ACTS_CMD=""
 acts_ask() {
   local line segs="${2-}" say="" have=" "
-  ACTS_ASKS=""; ACTS_SAY=""; ACTS_BAD=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_BRANCH=""; _ACTS_SET=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
+  ACTS_ASKS=""; ACTS_SAY=""; ACTS_BAD=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_BRANCH=""; _ACTS_SET=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do
@@ -689,7 +718,41 @@ acts_ask() {
   ! _acts_settings || _acts_add
   [ -n "$ACTS_ASKS" ] || return 1
   ACTS_SAY="$say Yes runs it once; No leaves it not run."
+  case "$_ACTS_CMD" in *BIONIC_RULING=*) ! _acts_cited || return 1 ;; esac
   return 0
+}
+
+# _acts_cited -> 0 with ACTS_PERMIT and ACTS_SAID, its words, when `BIONIC_RULING=standing.<n>` opens the command and
+# that permission covers its act; 1 else. The act stands alone at the project's root, each option shown in its thing: a
+# folder, an assignment, a wrapper or an option would change it with nothing said. The environment is never read.
+_acts_cited() {
+  local l lead="" at n=0 name obj v="" u="$GIT_ARGV_US" got w
+  [ -z "$ACTS_UNKNOWN$ACTS_UNREAD$ACTS_UNNAMED$ACTS_BAD" ] || return 1
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    n=$((n + 1)); _git_argv_skip "$l"
+    [ -n "$GIT_ARGV_REST" ] || continue
+    l="$u${l%"$GIT_ARGV_REST"}"
+    case "$l" in *"${u}BIONIC_RULING="*) lead="$l"; v="${l#*"${u}BIONIC_RULING="}"; v="${v%%"$u"*}" ;; esac
+  done <<< "$segs"
+  [ -n "$lead" ] || return 1
+  ACTS_REFUSED="a permission covers one act alone, run from the project's root folder"
+  [ "$n$lead" = "1${u}BIONIC_RULING=$v$u" ] && [ "${_BIONIC_JQ_CWD:-${BIONIC_CWD:-}}" -ef "${BIONIC_ROOT:-}" ] || return 1
+  ACTS_REFUSED="$v is no permission that stands in this run"
+  l="$(session_run "$BIONIC_ROOT" "${BIONIC_SID:-}")"
+  case "$l" in 'bound-open '*) ;; *) return 1 ;; esac
+  git_argv_words && bionic_need owed.sh owed_permit && got="$(owed_permit "$v" "${l#bound-open }")" || return 1
+  while IFS="$ACTS_TAB" read -r name obj at; do
+    ACTS_REFUSED="$v covers ${got%%"$ACTS_TAB"*}, and this is $(acts_scope "$name" "$obj")"
+    case "$at" in *[!0-9a-f]*) return 1 ;; esac
+    for w in "${GIT_ARGV_WORDS[@]}"; do
+      case "$w" in -*) ;; *) continue ;; esac
+      case "$name:$w" in "gh pr merge:"--match-head-commit*|"gh pr merge:"--squash|"gh pr merge:"--rebase|"gh pr merge:"--merge|"gh pr merge:"--delete-branch) continue ;; esac
+      case " $obj " in *" $w "*) ;; *) ACTS_REFUSED="$w is no part of the thing $v covers"; return 1 ;; esac
+    done
+    case "$got" in "$(log_text "$(acts_scope "$name" "$obj")")$ACTS_TAB$(log_text "$name")$ACTS_TAB"*) ;; *) return 1 ;; esac
+  done <<< "$ACTS_ASKS"
+  ACTS_REFUSED=""; ACTS_PERMIT="$v"; ACTS_SAID="${got##*"$ACTS_TAB"}"
 }
 
 # _acts_settings -> 0 with _ACTS_NAME when the command writes or deletes the settings file, empty when a part not read
@@ -798,7 +861,8 @@ acts_record_asked() {
     [ -n "$name" ] || continue
     acts_key "$name"; acts_row "$name" || :
     RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" ${num:+"d=$num"} "question=$(_owed_clean "$ACTS_QUESTION")" "object=$(_owed_clean "$obj")" "use=${use:--}" \
-      "by=$by" ${at:+"commit=$at"} "command=$cmd" >/dev/null 2>&1 || rc=1
+      "by=$by" ${at:+"commit=$at"} ${ACTS_PERMIT:+"permit=$ACTS_PERMIT" "said=$ACTS_SAID"} "command=$cmd" >/dev/null 2>&1 || rc=1
+    [ -z "$ACTS_PERMIT" ] || continue
     owed_open --answers - "$ACTS_KEY" "$ACTS_QUESTION${obj:+ ($obj)}" \
       "${num:+$num · }asked by Claude Code's prompt and not yet run: $cmd" "$sum" >/dev/null 2>&1 || rc=1
     _acts_asked_file && printf '%s\t%s\t%s\n' "$by" "${use:--}" "$ACTS_KEY" >> "$_ACTS_AF" 2>/dev/null || rc=1
@@ -841,6 +905,16 @@ acts_put() {
   acts_asker
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
     acts_record_asked "$ACTS_USE" "$ACTS_BY" "$1" || :
+}
+# acts_permitted: folded last, so a command a wall blocks leaves no use; an act whose use cannot be kept does not run.
+acts_permitted() {
+  [ -n "$ACTS_PERMIT" ] && [ "$BIONIC_FOLD_BLOCKS" = 0 ] || return 0
+  case "$BIONIC_SID" in planverb-*) return 0 ;; esac
+  acts_asker
+  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
+    acts_record_asked "$ACTS_USE" "$ACTS_BY" "$COMMAND" && return 0
+  fold_block exit2 ask "the use of $ACTS_PERMIT could not be recorded" "make the run's log writable" "It did not run."
+  return 2
 }
 # acts_past <reply> — this call is past its asker's prompt: their asks for other calls close, and once it ran its own.
 acts_past() {

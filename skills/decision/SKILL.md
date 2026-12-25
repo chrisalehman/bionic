@@ -21,7 +21,7 @@ A call is the person's when it is hard to undo, changes what the release contain
 - **A question from the person is never a ruling.** The orchestrator answers it and changes nothing.
 - **An unattended run grants nothing new.** The orchestrator never waits on a call that is its own. When it meets one that is the person's, the run does not stop: it starts everything that is ready first, then runs the command that asks, finishes everything around that call, carries on with whatever else is open, and brings the person each waiting call once.
 - **Allowances.** No count of fixes holds a fix: the run states its added tasks by their cause. Room for size and for a budget's overrun is raised only by the person. The limit on program starts is never raised mid-run.
-- **Always the person's:** a command asks by Claude Code's own prompt when the person could not undo its damage from their own seat. With `permission-screen: off` in `.bionic/config.yaml` no prompt opens, and the lead runs one only on the person's word in chat. A command that cannot be read whole, or a verb of a bionic command file with no row in the table of acts (`payload/scripts/lib/acts.sh`), is refused, never asked. These are the table's commands that ask:
+- **Always the person's:** a command whose harm they cannot undo from their seat asks by Claude Code's prompt. `permission-screen: off` in `.bionic/config.yaml` opens none; the lead runs it only on their word in chat. One not read whole, or a bionic verb with no row in `lib/acts.sh`, is refused unasked. Its rows that ask:
   - `gh pr merge`: Merge this pull request?
   - `pushes to the integration branch`: Push straight to the integration branch?
   - `rewrites or deletes`: Rewrite or delete this on the host, where nothing here brings it back?
@@ -31,7 +31,8 @@ A call is the person's when it is hard to undo, changes what the release contain
   - `publishes`: Publish this release or package?
   - `changes protection`: Change who can see or reach this on the host, or its secrets or settings?
   - `changes the screen`: Change this screen?
-  A change to the git identity or the person's home configuration, and anything touching secrets, billing or production, is the person's too. Every other command runs at once and prints its undo. A command answered No stays unrun until they say so.
+  - `session-poker.sh standing permit`: Give this permission?
+  A standing permission covers its one act on one thing, nothing else: one opening on `BIONIC_RULING=standing.<n>` runs unasked until `standing lift <n>` ends it. Git identity, their home configuration, secrets, billing and production are theirs too. Any other act runs at once, printing its undo. A No holds until they say so.
 
 Which of the orchestrator's own calls is right is decided by **The clean design first** on the `canonical-sdlc` skill's page. The cases this page settles, and the verb that records each:
 
