@@ -13,6 +13,7 @@
 #            roster row; a read-only dispatch that binds no row needs no file.
 #   §NO-SUITE a task whose files name no shell suite renders with no slot, is admitted by the dispatch check as
 #            rendered, and is named by the tick's FILL line; a doc page and a delete-only task go the same way.
+#   §REUSE   a writing row names its search for code to reuse, or is refused.
 #   §NO-LANDS a brief names no landing: a `Lands-on:` line typed in one is read as nothing, and a dispatch's roster
 #            row carries no `lands_on=`.
 #   §PROSE   with one brief file, prose in the prompt naming other suites changes neither the verdict nor
@@ -765,5 +766,47 @@ expect_contains "FR-4b …and the publish goes past the record: it is refused fo
 expect_absent "FR-4c …never this one" "reason=fix-class" "$FR_OUT"
 rm -f "$FR_DIR/T1.md"
 expect_eq "FR-5 a row born of no finding lacks nothing, with no record at all (FR-1 read the same check)" "" "$(fr_lacks T1)"
+
+section "§REUSE: a writing row names its search for code to reuse, or its put, birth and dispatch are refused (AC-9.1, AC-9.2)"
+# fails-when: a bare none or an unfilled form is an answer, a check is dropped, or a refusal leaves out either form.
+RU_F="reuse: searched '<pattern>' in <paths> ·"; RU_G=""; RU_NO=""
+while IFS=/ read -r i n k l; do
+  ta_put "$NP" "| $i | $n | $k | Row $i. A case. | — | 30 | REQ-1 | lib/$i.sh, record/wave-01-fixture/$i.md | record/wave-01-fixture/$i.md |"
+  printf '\n## %s — a row\n\n%s\n' "$i" "$l" >> "$NP"
+done <<EOF
+U1/4/build/Rulings: none.
+U2/4/test/reuse: none
+U3/8/correction/reuse: none fits: nothing does it
+U4/4/build/$RU_F reused <site>
+U5/4/build/reuse: searched 'a' in lib · reused none
+U6/4/build/reuse: searched '' in lib · reused f
+G1/4/build/reuse: searched 'a (b|<c>)' in lib hooks · reused lib/a.sh:1, f
+G2/4/test/reuse: searched 'a' in lib · none fits: each reads another file
+D1/4/doc/Rulings: none.
+R1/6/review/Rulings: none.
+EOF
+sed -i.b "s/Row R1. A case./& · questions: evidence/; s/^scale: wave/&\\nbase-sha: $(git -C "$NR" rev-parse HEAD)/" "$NP"
+RU_PUT="$(bash -c '. "$1/run.sh"; . "$1/plan-read.sh"; plan_step_faults 3 "$2"' _ "${S46_LIB%/*}" "$NP" 2>&1)"
+for i in U1 U2 U3 U4 U5 U6 G1 G2 D1 R1; do
+  poke "$NR" brief $i w01-$i; k=implementor; [ $i != R1 ] || k=critic
+  wall w01-$i bionic:$k "$(ns_brief $i)"
+  case "$WR" in *"names no search"*) RU_NO="$RU_NO$i " ;; esac
+  case $i in U1) RU_WR="$WR" ;; G[12]|[DR]1) RU_G="$RU_G$(verdict_as allow) " ;; esac
+done
+ru_ids() { sed -n 's/^\([A-Z][0-9]*\): .* names no search.*/\1/p' | tr '\n' ' '; }
+expect_eq "RU-1 the put refuses each writing row that names no search, and no other" \
+  "U1 U2 U3 U4 U5 U6 " "$(ru_ids <<< "$RU_PUT")"
+expect_eq "RU-2 …the dispatch check refuses the same, and admits a whole line, a doc and a review" "U1 U2 U3 U4 U5 U6 |allow allow allow allow " "$RU_NO|$RU_G"
+for i in "$(grep '^U1: ' <<< "$RU_PUT")" "$RU_WR"; do
+  expect_contains "RU-3 AC-9.2 the refusal shows the line ending in the code reused" "$RU_F reused <site>" "$i"
+  expect_contains "RU-3b …and ending in none fits and why" "$RU_F none fits: <why>" "$i"
+done
+i="$(grep -v '^| T[23] |' "$FCP")"; printf '%s\n' "$i" > "$FCP"
+i="$(run_log "$FCP")"; k="$(grep -v 'ev=born' "$i")"; printf '%s\n' "$k" > "$i"
+poke "$FC" task-add --findings "$FC_EV"; RU_G="$(grep -cFx "$RU_F reused <site>" <<< "$OUT")"
+ta_put "$FCP" "$(grep '^| T' <<< "$OUT")"; awk '/^## T/ { f = 1 } /^poker:/ { f = 0 } f' <<< "$OUT" >> "$FCP"
+poke "$FC" task-add --findings "$FC_EV"
+expect_eq "RU-4 each finding's section prints the line to fill, and unfilled its birth is refused" "2|1|T5 |0" \
+  "$RU_G|$RC|$(ru_ids <<< "$OUT")|$(grep -c 'ev=born' "$i")"
 
 finish

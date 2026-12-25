@@ -38,7 +38,7 @@ plan_fixture_reuse() {
     /^#+[ \t]/ { h = $0; sub(/^#+[ \t]+/, "", h); sub(/[ \t].*$/, "", h); sub(/[:.,]+$/, "", h)
       table = ($0 ~ /^## [Tt]asks[ \t]*$/); if (table && !at) at = NR; sec = ""; if (!(h in last)) { sec = h; last[h] = NR }; next }
     { note() }
-    sec != "" && /^reuse:/ { held[sec] = 1 }
+    sec != "" && /^reuse:/ { held[sec] = 1; if (/<site>/) L[NR] = ENVIRON["PFR_LINE"] }
     table && /^\|/ { n = split($0, c, "|"); for (i = 2; i < n; i++) gsub(/^[ \t]+|[ \t]+$/, "", c[i])
       if (c[2] == "id") { for (i = 2; i < n; i++) if (c[i] == "kind") k = i; next }
       if (k && c[k] ~ /^(build|test|correction)$/ && (only == "  " || index(only, " " c[2] " "))) row[++m] = c[2] }
