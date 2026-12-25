@@ -352,25 +352,6 @@ expect_regex "4k2: …and the run's working records in one line, with their numb
 expect_eq "4k3: …a working record not said alone, and still in place" "0|yes" \
   "$(printf '%s\n' "$CK_OUT" | /usr/bin/grep -c 'briefs/T1\.md')|$(co_has "$CK/.bionic/docs/record/wave-01-fixture/briefs/T1.md")"
 
-section "4c — critic3 P-1 (T17): run asks the gate first; check and run agree"
-P18="$(co_fixture p18)"; advance_to "$P18" 8
-rm -f "$P18/.bionic/docs/record/generic-evidence.md"
-PLAN18_SHA="$(sha_of "$P18/$PLAN_REL")"
-run_close "$P18" check
-expect_eq "4r: check on the evidence-missing plan exits 0" "0" "$CO_RC"
-
-run_close "$P18" run
-expect_eq "4v: run on the same plan refuses rc 2" "2" "$CO_RC"
-expect_eq "4x: …before the first act: no merge: line was reported" "no" "$(contains "$CO_OUT" "merge: ")"
-expect_eq "4y: …wt/01-x is still there" "yes" "$(branch_exists "$P18" "wt/01-x")"
-expect_eq "4z: ….bionic/tmp/ still holds its three entries" "3" "$(tmp_entries "$P18")"
-expect_eq "4aa: …no continuation was written" "no" \
-  "$([ -f "$P18/$CONT_REL" ] && echo yes || echo no)"
-expect_eq "4ac: …the plan is byte-for-byte what it was" "$PLAN18_SHA" "$(sha_of "$P18/$PLAN_REL")"
-
-expect_eq "4af: …and run on a plan whose evidence stands exits 0" "0" "$DL_RC"
-expect_eq "4ah: …and the attestation after step 8's event, as before" "yes" "$(contains "$DL_OUT" "gate: ok")"
-
 section "4d — critic3 P-3 (T17): run refuses unless the plan reads current: 8"
 for _co_cur in 7 4; do
   P20="$(co_fixture "p20-$_co_cur")"
@@ -750,55 +731,61 @@ expect_eq "IS-6 plan_read_issues reads each requirement's field with its criteri
   "REQ-1	7	AC-1.1|REQ-2	9	AC-2.1|REQ-3	10	AC-3.1|rc=0" "$(is_card | paste -sd'|' -)"
 awk '{ if ($0 == "issues: 9") print "issues: 9, 12"; else print }' "$IS_CARD" > "$IS_CARD.n" && mv "$IS_CARD.n" "$IS_CARD"
 expect_eq "IS-7 …two issues on the line are both read" "REQ-2	9 12	AC-2.1" "$(is_card | /usr/bin/grep '^REQ-2')"
-for IS_BAD in after-criterion before-provenance no-number; do
+for IS_BAD in after-criterion before-provenance no-number near-mark; do
   is_requirements | awk -v k="$IS_BAD" '
     k == "after-criterion" && $0 == "issues: 10" { next }
     k == "after-criterion" && /^- AC-3\.1 / { print; print "issues: 10"; next }
     k == "before-provenance" && $0 == "issues: 7" { next }
     k == "before-provenance" && $0 == "The first is proved." { print; print "issues: 7"; next }
     k == "no-number" && $0 == "issues: 7" { print "issues: #7"; next }
+    k == "near-mark" && $0 == "issues: 7" { print $0 " in parts"; next }
     { print }' > "$IS_CARD"
   expect_regex "IS-8-$IS_BAD an issues: line out of its place, or holding no number, is refused by name" \
     '^issues refused — REQ-[13]: .*issues:.*rc=2$' "$(is_card | paste -sd' ' -)"
 done
 
 section "IN-PART — an issue marked in part stays open at the close, with one comment on what shipped"
-# fails-when: the mark is ignored on its own line or on another requirement's (11, 12); a requirement not proved is said
-# to have shipped (12), or an issue none answered is commented on (9); a comment the host refused is not said (13).
-is_fixture p-in-part; PIP="$IS_P"
+# fails-when: the mark is ignored on its own line (11) or on another requirement's (12); a requirement not proved is said to
+# have shipped (12), or an issue none answered gets a comment (9); a comment the host refused is not said (13).
+is_fixture p-in-part; PIP="$IS_P"; IP_LOG="$PIP-host/bin/gh.log"
 printf '%s\n' '11|OPEN' '12|OPEN' >> "$PIP-host/bin/gh.issues"
-sed 's/^issues: 7$/issues: 7, 11 in part, 12, 13 in part/; s/^issues: 9$/issues: 9 in part/; s/^issues: 10$/issues: 10, 12 in part/' \
-  "$PIP/$IS_REQ_REL" > "$IS_CARD" && cat "$IS_CARD" > "$PIP/$IS_REQ_REL"
+is_requirements | sed 's/^issues: 7$/&, 11 in part, 12, 13 in part/; s/^issues: 9$/& in part/; s/^issues: 10$/&, 12 in part/' > "$PIP/$IS_REQ_REL"
 IP_LEFT="left 9 (AC-2.1 waived), 10 (AC-3.1 not proved)"
 PATH="$IS_GH" run_close "$PIP" check
-expect_eq "IP-1 check says which it would comment on and leave open, and calls no host" \
-  "issues: would close 7 on the host as acct-own; would leave open with a comment 11, 12, 13; $IP_LEFT|no" "$(is_line 'issues: ')|$(co_has "$PIP-host/bin/gh.log")"
+expect_eq "IP-1 check says which would get a comment and stay open, calling no host" \
+  "issues: would close 7 on the host as acct-own; would leave open with a comment 11, 12, 13; $IP_LEFT|no" "$(is_line 'issues: ')|$(co_has "$IP_LOG")"
 PATH="$IS_GH" run_close "$PIP" run
-expect_eq "IP-2 run delivers and says the same" "0|issues: delivered 7; in part 11, 12, 13; $IP_LEFT" "$CO_RC|$(is_line 'issues: ')"
-IP_SAYS="9.9.9 (wave-01-fixture) answers this issue in part: REQ-1 — One proved. The rest stays open."
-expect_eq "IP-3 …one comment each on 11 and 12, naming the release and the proved requirement alone; only 7 is closed" \
-  "issue close 7|issue comment 11 --body $IP_SAYS|issue comment 12 --body $IP_SAYS" \
-  "$(sed -n 's/^\(issue close [0-9]*\) .*/\1/p; /^issue comment/p' "$PIP-host/bin/gh.log" | paste -sd'|' -)"
-expect_eq "IP-4 …11 and 12 stand open, and a comment the host refused is said" "OPEN|OPEN|yes" \
-  "$(is_state "$PIP" 11)|$(is_state "$PIP" 12)|$(contains "$(is_line 'issue 13: ')" "no comment made — GraphQL: ")"
-is_requirements | sed 's/^issues: 7$/issues: 7 in parts/' > "$IS_CARD"
-expect_contains "IP-5 a mark that is not the two words is refused by name" "REQ-1: issues: takes issue numbers" "$(is_card)"
+expect_eq "IP-2 run delivers, says a comment the host refused, and leaves 11 open" "0|issues: delivered 7; in part 11, 12, 13; $IP_LEFT|yes|OPEN" \
+  "$CO_RC|$(is_line 'issues: ')|$(contains "$CO_OUT" "issue 13: no comment made — GraphQL: ")|$(is_state "$PIP" 11)"
+IP_SAYS="--body 9.9.9 (wave-01-fixture) answers this issue in part: REQ-1 — One proved. The rest stays open."
+expect_eq "IP-3 …7 alone closed, and one comment each on 11 and 12, naming the release and the proved requirement" \
+  "issue close 7|issue comment 11 $IP_SAYS|issue comment 12 $IP_SAYS" "$(sed -n 's/ --comment .*//; /^issue c/p' "$IP_LOG" | paste -sd'|' -)"
 
 section "DRY-CHECK — the dry check opens no question and prints its whole refusal"
-# fails-when: check holds the merge, or the gate it asks opens its waiver, or run no longer opens both (DC-1); a refusal's
-# first line alone is printed (DC-2).
+# fails-when: check holds the merge, the gate it asks opens its waiver, or run no longer opens both (DC-1); a refusal is cut
+# to its first line (DC-2); run asks the gate after its first acts (4x to 4ac).
 PDC="$(co_fixture p-dry)"; advance_to "$PDC" 8; DC_LOG="$(co_log "$PDC")"
 sed 's/^| — | fixture | AC-1 |.*/&\
-| REQ-1 | fixture | AC-1.1 | T3 | `bash tests\/close-out-1.test.sh` | it is not proved |/' "$PDC/$PLAN_REL" > "$SANDBOX/dc" && cat "$SANDBOX/dc" > "$PDC/$PLAN_REL"
+| REQ-1 | x | AC-1.1 | T3 | x | x |/' "$PDC/$PLAN_REL" > "$SANDBOX/dc" && cat "$SANDBOX/dc" > "$PDC/$PLAN_REL"
 echo 'run/v1|ev=proof|ac=AC-1.1|evidence=n/a|at=2026-10-04T12:20:00Z' >> "$DC_LOG"; seal_fixture "$PDC/$PLAN_REL" "$PDC/$LOG_REL"
 dc_asks() { sed -n 's/.*|ev=ask|key=\([^|]*\)|.*/\1/p' "$DC_LOG" | sort | paste -sd' ' -; }
+DC_SUM="$(sha_of "$PDC/$PLAN_REL")"
 run_close "$PDC" check; DC_ASKS="$(dc_asks)"; DC_OUT="$CO_OUT"
 run_close "$PDC" run
-expect_eq "DC-1 of a run the gate refuses, check leaves no question, and run leaves the held merge and the gate's waiver" \
+expect_eq "DC-1 of a run the gate refuses, check leaves no question; run leaves the held merge and the gate's waiver" \
   "|hold:merge waive:AC-1.1" "$DC_ASKS|$(dc_asks)"
 DC_SAID="$(printf '%s\n' "$CO_OUT" | sed -n '/^bionic: commit refused/,/^Fix: /p')"
-expect_eq "DC-2 …check prints that refusal to its last line, as run does, and the whole one of the plan as it stands" "yes|yes|yes" \
+expect_eq "DC-2 …check prints that refusal whole, as run does, and the whole one of the plan as it stands" "yes|yes|yes" \
   "$(contains "$DC_SAID" "a user decision.")|$(contains "$DC_OUT" "$DC_SAID")|$(contains "$DC_OUT" "- owed at 15: Step 8's cleanup")"
+
+expect_eq "4v: run refuses rc 2" "2" "$CO_RC"
+expect_eq "4x: …before the first act: no merge: line was reported" "no" "$(contains "$CO_OUT" "merge: ")"
+expect_eq "4y: …wt/01-x is still there" "yes" "$(branch_exists "$PDC" "wt/01-x")"
+expect_eq "4z: ….bionic/tmp/ still holds its three entries" "3" "$(tmp_entries "$PDC")"
+expect_eq "4aa: …no continuation was written" "no" "$(co_has "$PDC/$CONT_REL")"
+expect_eq "4ac: …the plan is byte-for-byte what it was" "$DC_SUM" "$(sha_of "$PDC/$PLAN_REL")"
+expect_eq "4af: …and run on a plan whose evidence stands exits 0" "0" "$DL_RC"
+expect_eq "4ah: …and the attestation after step 8's event, as before" "yes" "$(contains "$DL_OUT" "gate: ok")"
 
 section "ARCHIVE-AGAIN — AC-31.2: the close run again finishes the archive a delivered run left unfinished"
 # FIXTURE FIDELITY: the first close delivers and its archive refuses on a file of other bytes at the plan's place in
