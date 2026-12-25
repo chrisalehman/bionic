@@ -1200,23 +1200,62 @@ _reader_facts2() {  # <plan> <spec>
     esac
   done
 }
+# A base that is a release holds nothing past it; `release_base` would name the release before.
+_reader_lead() {  # <plan> -> the work on its base since the last release
+  local r b t d say="not known"
+  r="$(plan_read_root "$1")"
+  if bionic_need worktree.sh release_base && bionic_need proof.sh proof_plan_base \
+     && b="$(git -C "${r:-/}" rev-parse --verify -q "$(proof_plan_base "$1")^{commit}" 2>/dev/null)"; then
+    t="$(git -C "$r" tag --points-at "$b")"; say="nothing since tag ${t%%$'\n'*}"
+    if [ -z "$t" ]; then
+      say="no release before it"; ! release_base "$1" "$r" "$b" || t="$(git -C "$r" tag --points-at "$RB_RELEASE")"
+      d="$(git -C "$r" diff --shortstat "$RB_RELEASE" "$b" 2>/dev/null)"
+      [ -z "$t" ] || say="tag ${t%%$'\n'*} · commits $(git -C "$r" rev-list --count "$RB_RELEASE..$b")${d:+ ·$d}"
+    fi
+  fi
+  printf 'already on the base: %s\n' "$say"
+}
+# `fill_gate_width` answers one for a gate it cannot ask, so the gate is asked first.
+_reader_room() {  # <plan> <peak>
+  bionic_need fill.sh fill_gate_width && [ -n "$(gate_room --plan "$1" 2>/dev/null)" ] || { echo 'room not measured'; return; }
+  fill_facts_load "$1"; echo "room for $(fill_gate_width 0 0 "$2") now"
+}
 _reader_facts3() {  # <plan>
-  local p="$1" rows ceil k v
+  local p="$1" rows ceil k v id kind say marks rule
   rows="$(units_rows "$1" 2>/dev/null)"
-  printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 ": " $4 " · step " $2 " · kind " $3 " · waits on " $6 " · size " $7 " · serves " $8 }'
+  _reader_settings "$p" "$_READER_BRANCHES"; _reader_lead "$p"
+  echo 'group: Tasks'
+  # A cell's marks start at its first ` · <word>`, alone or before a colon; the waits are read in the document.
+  while IFS=$'\037' read -r id kind say marks && [ -n "$id" ]; do
+    v="$(units_kind_role "$kind" "$marks" "$p")"; plan_cut "$say"
+    printf '%s: %s\n%s says: %s\n%s done by: %s\n%s marks: %s\n' "$id" "$(plan_task_title "$say")" "$id" "${PLAN_CUT_REST:-nothing stated}" \
+      "$id" "${v:-$(units_kind_offer "$kind")}" "$id" "$marks"
+  done <<< "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { t = $4; m = ""
+    if (match(t, / · [a-z][a-z-]*(: | · |$)/)) { n = split(substr(t, RSTART), w, " · "); t = substr(t, 1, RSTART - 1)
+      for (i = 2; i <= n; i++) { if (w[i] ~ /^[a-z][a-z-]*(: |$)/) off = w[i] ~ /^waits-row: /; if (!off) m = m " · " w[i] } }
+    printf "%s\037%s\037%s\037step %s · kind %s · %s min · serves %s%s\n", $1, $3, t, $2, $3, $7, $8, m }')"
+  echo 'group: Order'
   ceil="$PLAN_DOC_WRITERS"; case "$ceil" in ''|*[!0-9]*|0) ceil="$(printf '%s\n' "$rows" | /usr/bin/grep -c .)" ;; esac
   v="$(units_plan_chain "$1" "$ceil" "$rows" "$(units_edges "$1" 2>/dev/null)")" || printf 'longest chain: not computed: %s\n' "${v#units_width: }"
-  printf '%s\n' "$v" | awk -F'\t' '$1 == "chain" { c = $2; gsub(/,/, ", ", c); print "longest chain: " (c == "" ? "no open task" : c " · " $3 " min") }
-    $1 == "total" { print "work in all: " $2 " min" } $1 == "width" { print "peak width: " $2 } $1 == "mean" { print "mean width: " $2 }'
-  for k in code: tests:tests- tools:tools-; do
-    set -- $(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $4 }' | plan_size_sum "${k#*:}")
-    printf 'size %s: adds %s · removes %s · net %s · %s of %s rows state a size\n' "${k%:*}" "$1" "$2" "$(( $1 - $2 ))" "$3" "$4"
-  done
+  k="$(sed -n 's/^width.//p' <<< "$v")"
+  printf '%s\n' "$v" | awk -F'\t' -v room="${k:+$(_reader_room "$p" "$k")}" '$1 == "chain" { c = $2; gsub(/,/, ", ", c); print "longest chain: " (c == "" ? "no open task" : c " · " $3 " min") }
+    $1 == "total" { print "work in all: " $2 " min" } $1 == "width" { print "peak width: " $2 " · " room } $1 == "mean" { print "mean width: " $2 }'
+  echo 'group: Size'
+  while read -r k _ rule _; do
+    case "$rule" in [-?]) rule='no rule for going over it' ;; *) rule="over by up to $rule lands, listed" ;; esac
+    [ "$k" != comment ] || { printf 'size comment: net 0 · %s\n' "$rule"; continue; }
+    v="$k-"; set -- $(_plan_task_cells "$p" | plan_size_sum "${v#code-}")
+    printf 'size %s: adds %s · removes %s · net %s · %s of %s rows state a size · %s\n' "$k" "$1" "$2" "$(( $1 - $2 ))" "$3" "$4" "$rule"
+  done <<< "$(plan_budgets "$p")"
   v="$(plan_size_room "$p")"; printf 'size room: %s\n' "${v%% *}"
+  plan_growth "$p"; v="${PLAN_GROWTH_FASTER:+ · tests grow faster: ${PLAN_GROWTH_WHY:-no reason stated}}"
+  printf 'tests growth: tests net %s · program net %s%s\n' "$(_plan_signed "$PLAN_GROWTH_TESTS")" "$(_plan_signed "$PLAN_GROWTH_CODE")" "$v"
+  echo 'group: Verification'
   v="$(plan_regression_at "$p")"; plan_regression_declared "$p" || v="$v · not declared"
   printf 'matrix rows: %s\nregression: %s\nwalk: %s\n' "$PLAN_DOC_MROWS" "$v" "${PLAN_DOC_WALK:-not declared}"
   rigor_print "$PLAN_DOC_RIGOR" 2>/dev/null || printf 'review rigor: %s\n' "${PLAN_DOC_RIGOR:-not declared}"
   printf 'fix-forecast: %s\n' "$(units_fix_forecast "$p" || echo not stated)"
+  _reader_settings "$p" 'Files: spec'
 }
 
 # reader_cells <plan> -> per criterion, in order:
