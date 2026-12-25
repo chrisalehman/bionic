@@ -1030,9 +1030,9 @@ expect_eq "t10: an event that cannot be kept stops no command at the gate; the v
 ak_wall "$ty_w unread"; ty_mark; chmod 000 "$RS_LOG"; pm_run "$ty_w unread"; chmod 600 "$RS_LOG"
 expect_eq "t10b: …and with the run's log unread it refuses, saying so" "1 1 0" "$AK_RC $(ty_no "the run's log could not be read") $(ty_n)"
 TY_R="$AK_R"; AK_R="$(cd "$(mktemp -d)" && pwd -P)"; git -C "$AK_R" init -q; AK_SID="d$AK_SID"; TY_L="$AK_R/.bionic/docs/record/orders.log"
-ty_put "$FC_SP order 'by a script'"; pm_run "$TY_S"; TY_GOT="$AK_RC $(cat "$TY_L" 2>/dev/null | /usr/bin/grep -c .)"
-pm_say "$FC_SP order 'hold it'"
-expect_eq "t8: with no run and no session of bionic's, the person's order too is taken from the lead's typed command alone" "1 0 0 1" \
+ty_put "$FC_SP order 'by a script'"; pm_run "$TY_S"; TY_GOT="$AK_RC"; TY_S="$FC_SP order 'by an agent'"; ak_wall "$TY_S" agent-a5k; pm_run "$TY_S"
+TY_GOT="$TY_GOT $AK_RC $(cat "$TY_L" 2>/dev/null | /usr/bin/grep -c .)"; pm_say "$FC_SP order 'hold it'"
+expect_eq "t8: with no run and no session of bionic's, the person's order too is taken from the lead's typed command alone" "1 1 0 0 1" \
   "$TY_GOT $AK_RC $(/usr/bin/grep -c '^order: given .*"hold it"$' "$TY_L")"
 rm -rf "$AK_R"; AK_R="$TY_R"
 rm -rf "$AK_HOME" "$AK_R"
