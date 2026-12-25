@@ -756,8 +756,9 @@ pm_run() { AK_OUT="$(cd "$AK_R" && env HOME="$AK_HOME" CLAUDE_CONFIG_DIR="$AK_HO
 pm_n() { /usr/bin/grep -c "|ev=approval|key=standing\..*|scope=act " "$AK_OWED"; }
 pm_got() { ak_wall "$1" "${2:-}"; printf '%s|%s' "$AK_RC" "$(ask_of | /usr/bin/grep -c .)"; }
 pm_ran() { ak_hook execution-recorder.sh PostToolUse "$1" "${2:-toolu_ak$AK_N}" "${3:-}"; }
-pm_yes() { ak_wall "$1"; pm_run "$1"; pm_ran "$1"; }
-require_helpers pm_run pm_n pm_got pm_ran pm_yes
+pm_say() { ak_wall "$1"; pm_run "$1"; }  # <command> -> as the lead types it: the gate, then the command
+pm_yes() { pm_say "$1"; pm_ran "$1"; }
+require_helpers pm_run pm_n pm_got pm_ran pm_say pm_yes
 PM_C="$FC_SP standing permit 'ship it when green' --act 'publishes' --on 'npm publish'"; PM_R=BIONIC_RULING=standing.1
 pm_run "$PM_C"; pm_ran "$PM_C" toolu_none; expect_eq "p1: run where no screen opened, it records nothing" "0|0" "$AK_RC|$(pm_n)"
 pm_run "$FC_SP standing permit"; expect_contains "p1b: with no words it says what it takes" "standing permit takes <words>" "$AK_OUT"
@@ -811,7 +812,7 @@ export $PM_R; npm publish
 npm publish $PM_R
 PMROWS
 unset BIONIC_RULING
-pm_run "$FC_SP standing rule 'publish at will'"
+pm_say "$FC_SP standing rule 'publish at will'"
 for pm_c in standing.4 standing.9 '$N' yes; do expect_eq "c2: naming $pm_c is refused" "2|0" "$(pm_got "BIONIC_RULING=$pm_c npm publish")"; done
 pm_got "$PM_R npm publish" >/dev/null
 expect_eq "c3: each use is recorded with the permission it names, and a refused one is not" "2" "$(/usr/bin/grep -c '|ev=asked|.*|permit=standing.1|' "$AK_OWED")"
@@ -828,7 +829,7 @@ unset BIONIC_RULING
 bash -c '. "$1/loader.sh"; . "$1/log.sh"; . "$1/seal.sh"; _seal_place "$2" && chmod a-w "$_SEAL_FILE"' _ "$LIB" "$AK_P"; chmod a-w "$AK_OWED"
 expect_eq "c3c: a use that cannot be recorded does not run" "2|0" "$(pm_got "$PM_R npm publish")"; chmod u+w "$AK_OWED" "$(bash -c '. "$1/loader.sh"; . "$1/seal.sh"; _seal_place "$2"; printf %s "$_SEAL_FILE"' _ "$LIB" "$AK_P")"
 mv "$AK_OWED" "$AK_HOME/log"; mkdir "$AK_OWED"; expect_eq "c6d: …nor any while the run's log cannot be read" "0|" "$(pm_pa "$PM_R npm publish")"; rmdir "$AK_OWED"; mv "$AK_HOME/log" "$AK_OWED"
-pm_run "$FC_SP standing lift 1"; pm_run "$FC_SP approve standing.1"; expect_eq "c4: lifted, it is refused, and Claude Code's question is the person's" "0 2|0 0|" "$AK_RC $(pm_got "$PM_R npm publish") $(pm_pa "$PM_R npm publish")"
+pm_run "$FC_SP standing lift 1"; pm_say "$FC_SP approve standing.1"; expect_eq "c4: lifted, it is refused, and Claude Code's question is the person's" "0 2|0 0|" "$AK_RC $(pm_got "$PM_R npm publish") $(pm_pa "$PM_R npm publish")"
 yc_head five; ak_wall "$YC_C"; pm_c="$(sed -n 's/.*|object=\(pull request 1 [^|]*\)|.*/\1/p' "$AK_OWED" | tail -1)"
 pm_c="$FC_SP standing permit 'merge it' --act 'gh pr merge' --on '$pm_c'"; pm_yes "$pm_c"
 expect_eq "c7: the run's merge on a permission is a yes for its tag, once it is used" "1 0|0 0" "$(yk_yes "$YC_H" v1.2.0) $(pm_got "${PM_R/1/5} $YC_C") $(yk_yes "$YC_H" v1.2.0)"
@@ -891,9 +892,9 @@ ak_wall "BIONIC_RULING=standing.1 $(rs_cmd 600)"; RS_GOT="$AK_RC|$(ask_of)"; RS_
 pm_ran "BIONIC_RULING=standing.1 $(rs_cmd 600)" "$RS_U"
 expect_eq "r7: a raise a standing permission covers runs unasked, and its report records it" "0||2|1" \
   "$RS_GOT|$(rs_n)|$(/usr/bin/grep -c "|ev=raise|allowance=live-spend|from=500|to=600|.*|use=$RS_U|via=standing.1|" "$RS_LOG")"
-pm_run "$FC_SP approve raise passes --to 3 --adds 60"
+pm_say "$FC_SP approve raise passes --to 3 --adds 60"
 expect_eq "r8: another allowance opens no screen, and its verb records it itself" "0|1|1" \
-  "$AK_RC|$(rs_n passes)|$(/usr/bin/grep -c "|ev=raise|allowance=passes|from=0|to=3|by=$RS_WHO|said=approve raise passes --to 3|adds=60|at=" "$RS_LOG")"
+  "$AK_RC|$(rs_n passes)|$(/usr/bin/grep -c "|ev=raise|allowance=passes|from=0|to=3|by=$RS_WHO|said=approve raise passes --to 3|adds=60|use=toolu_ak$AK_N|at=" "$RS_LOG")"
 echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"
 RS_C="$(rs_cmd 900)"; echo "$RS_C" > "${RS_S#* }"
 ak_wall "$RS_S" agent-a5k; rs_run "$RS_S"; pm_ran "$RS_S" "toolu_ak$AK_N" agent-a5k; RS_GOT="$RS_RC|$(rs_n)"
@@ -924,12 +925,116 @@ expect_eq "r12: with the screen off a permission so given, and its use, are no y
   "$(/usr/bin/grep -c '|ev=approval|key=standing.3|.*|screen=off|' "$RS_LOG")|$(/usr/bin/grep -c '|ev=asked|key=act:gh-pr-merge|.*|permit=standing.3|' "$RS_LOG")|$(rs_yes)"
 rm "$AK_R/.bionic/config.yaml"; rs_given; ak_wall "BIONIC_RULING=standing.4 $RS_M"
 expect_eq "r12b: …where one given at the prompt is, so the same reader sees a yes" "0||0" "$AK_RC|$(ask_of)|$(rs_yes)"
-chmod 000 "$RS_LOG"; rs_run "$FC_SP approve raise overrun-code --to 9 --adds 0"; chmod 600 "$RS_LOG"
+chmod 000 "$RS_LOG"; rs_run "$(rs_cmd 960)"; chmod 600 "$RS_LOG"
 expect_eq "r13: an allowance that cannot be read refuses the raise, saying so" "1|1" \
   "$RS_RC|$(printf '%s' "$RS_OUT" | /usr/bin/grep -c 'no allowance is read')"
 expect_eq "r10: the verbs of the tool that ask are these two, each recorded by the call that asked" \
   "session-poker.sh approve raise live-spend|session-poker.sh standing permit" \
   "$(fc_do 'acts_names ask' | /usr/bin/grep -E '^[a-z-]+\.sh ' | LC_ALL=C sort | paste -sd'|' -)"
+
+section "TYPED: the person's word is recorded by a command the lead typed, and by no script"
+# fails-when: an agent's, another session's or the lead's own script records one, or a file made by hand, another
+# command's event or one closed lets it (t1, t4 to t7); the typed command records none, two, or without its call's
+# id (t2, t3, t8, t9); the gate, unable to write, stops a command that needs no event (t10).
+ty_lib() { env HOME="$AK_HOME" bash -c '. "$1/loader.sh"; for l in run roots log proof line owed plan-read; do . "$1/$l.sh"; done; plan="$2"; export OWED_ROOT="$3" OWED_PLAN="$2" OWED_SID="$4"; shift 4; "$@"' _ "$LIB" "$RS_P" "$AK_R" "$AK_SID" "$@"; }
+ty_mark() { TY_B="$(/usr/bin/grep -c . "$RS_LOG")"; }
+ty_n() { tail -n +"$((TY_B + 1))" "$RS_LOG" | /usr/bin/grep -vE '\|ev=(asked|opinion)\|' | /usr/bin/grep -c -- "${1:-.}" || :; }  # [<pattern>] -> records since the mark
+ty_type() { ty_mark; ak_wall "$1"; TY_U="toolu_ak$AK_N"; TY_G="$AK_RC"; pm_run "$1"; }  # <command> -> the lead types it, and it runs
+ty_put() { TY_S="bash $AK_HOME/session-poker-word.sh"; printf '%s\n' "$1" > "${TY_S#* }"; }  # <text> -> TY_S, the command that runs it as a script
+ty_no() { printf '%s\n' "$AK_OUT" | /usr/bin/grep -c "$1"; }
+require_helpers ty_lib ty_mark ty_n ty_type ty_put ty_no
+TY_NOT="REFUSED.*only a command the lead typed"; TY_PAST="typed before, but it ran already or another command came first: type it again"
+rm -f "$AK_R/.bionic/config.yaml"
+awk '{ print } /^\| id \| step \|/ { t = 1 } t && /^\|---/ { t = 0; for (i = 1; i <= 4; i++) printf "| T%d | 4 | build | The build %d. It lands. | %s | 30 | REQ-1 | lib/%d.sh | — |\n", i, i, (i == 1 ? "approval:deploy" : i == 2 ? "approval:size-room" : i == 3 ? "approval:D11" : "approval:go"), i }' "$RS_P" > "$AK_HOME/p" && cat "$AK_HOME/p" > "$RS_P"
+ty_lib owed_approved_keep "$RS_P"
+. "${0%/*}/lib/roster-row.sh"
+{ echo '# roster'; roster_row_fixture "session=$AK_SID" name=dw-T1 agent_id=agent-1 subagent_type=bionic:implementor "plan=$RS_P" row=T1; } > "$AK_R/.bionic/tmp/roster-$AK_SID.state"
+TY_H="$(git -C "$AK_R" rev-parse HEAD)"; TY_REC="$AK_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$TY_REC"
+printf 'reviewed: %.10s..%.10s\nquestion: adversarial\nresult: fail\nscope: whole\n\nfindings: 2\nfinding: 1 S2 on lib/1.sh:1 a real fault\nshown: 1 cat lib/1.sh\nsentence: 1 A known limit.\nfinding: 2 S3 on lib/2.sh:1 another\nshown: 2 cat lib/2.sh\n' "$TY_H" "$TY_H" > "$TY_REC/critic.md"
+ty_lib proof_event "$RS_P" kind=review "head=$TY_H" evidence=record/wave-01-fixture/critic.md question=adversarial reader=r result=fail scope=whole
+for ty_a in 'approved|approve:deploy|approval: deploy' 'size-room <n>|approve:size-room|the room' 'waive|waive:evidence|waiver: evidence'; do
+  IFS='|' read -r ty_a ty_k ty_t <<< "$ty_a"; ty_lib owed_open --answers "$ty_a" "$ty_k" "$ty_t" "$ty_t?" >/dev/null
+done
+for ty_d in D11 "D12 --grants 1=go:go" D13; do pm_run "$FC_SP decisions put ${ty_d%% *} 'the way' --holds none $(ty_o="${ty_d#* }"; [ "$ty_o" = "$ty_d" ] || printf '%s ' "$ty_o"; printf '%q ' "${PUT_PARTS[@]}")"; [ "$AK_RC" = 0 ] || echo "setup: $AK_OUT"; done
+pm_run "$FC_SP standing give approval:deploy"; TY_GIVEN="$(printf '%s' "$AK_OUT" | sed -n 's/.*\(standing\.[0-9]*\).*/\1/p' | head -n 1)"
+ty_lib line_ready_event "$RS_P" row=T3 name=dw-T3 "commit=$TY_H" branch=wt/t3 tree=/nowhere debt=- carrier=-
+# `<operands>#<what its record holds>`; one with no record there is refused from a script here, and typed in its own suite.
+TY_ROWS="approve raise passes --to 9 --adds 60#ev=raise.allowance=passes.*to=9.
+approve deploy#ev=approval.key=deploy.
+approve size-room --to 50000#ev=approval.key=size-room.
+approve $TY_GIVEN#ev=approval.key=$TY_GIVEN.
+approve D11 --option 2#verb=ruled.
+decisions rule D12 --option 1#verb=ruled.
+decisions rule --all D13.1=2#verb=ruled.
+waive adversarial --why 'it is \"theirs\" & said \$5 a|b'#ev=waiver.question=adversarial.
+waive AC-1.1 --why \"the person\\'s \\\"yes\\\"\"#ev=waiver.ac=AC-1.1.
+override rigor single#ev=override.
+check-from#ev=approval.key=judge.
+order 'hold the suites'#ev=order.act=given.
+order lift#ev=order.act=lifted.
+standing rule 'never ask about copies'#ev=approval.key=standing.*scope=ruling.
+instruct 'keep replies short' --starter person#ev=instruct.act=given.
+rule dw-T1 'use tabs' --cause c --belongs b --adds 0 --starter person#ev=ruling.
+finding-move record/wave-01-fixture/critic.md@1 defer --why 'the person carries it' 'A known limit.'#ev=finding.*to=defer.
+finding-move record/wave-01-fixture/critic.md@2 fix#ev=finding.*to=fix.
+asks close waive:evidence --why 'done'#ev=ask.*key=waive:evidence.
+withdraw T3#ev=[a-z]*.*row=T3.
+task-add T3 --drop --why 'not wanted'#ev=drop.
+approve plan --undo#ev=cancel.*key=step3.
+correction#
+release 1.2.0#"
+TY_C=""; TY_ALL=0
+while IFS= read -r ty_r; do ty_r="${ty_r%#*}"; TY_ALL=$((TY_ALL + 1)); TY_C="$TY_C$FC_SP ${ty_r/@/#}"$'\n'; done <<< "$TY_ROWS"
+ty_put "$TY_C"
+for ty_w in "an agent's|$AK_SID|agent-a5k" "a second session's, bound to the same run,|b$AK_SID|" "the lead's own|$AK_SID|"; do
+  IFS='|' read -r ty_w ty_s ty_a <<< "$ty_w"; ty_mark
+  expect_eq "t1: $ty_w script runs every verb of the list: each is refused, saying who may, and nothing is recorded" "0 $TY_ALL 0" \
+    "$(AK_SID="$ty_s"; ak_wall "$TY_S" "$ty_a"; printf '%s ' "$AK_RC"; pm_run "$TY_S"; ty_no "$TY_NOT") $(ty_n)"
+done
+echo 'One more line.' >> "$RS_P"
+ty_type "$FC_SP plan-amend && $FC_SP approve plan && $FC_SP current 4"
+expect_eq "t3: a change put, its approval and the step in one typed line: the approval is recorded, as its own part" "0 0 1" \
+  "$TY_G $AK_RC $(ty_n "ev=approval.key=step3.*use=$TY_U|")"
+while IFS= read -r ty_r; do
+  ty_v="${ty_r%#*}"; ty_v="${ty_v/@/#}"; ty_r="${ty_r##*#}"; [ -n "$ty_r" ] || continue
+  ty_type "$FC_SP $ty_v"
+  expect_eq "t2: ${ty_v:0:60}, typed: it records once, and each record holds its call's id" "0 0 1 0" \
+    "$TY_G $AK_RC $(ty_n "$ty_r.*use=$TY_U|") $(($(ty_n) - $(ty_n "|use=$TY_U|")))"
+  [ "$AK_RC" = 0 ] || printf "%s\n" "$AK_OUT" | head -n 1
+done <<< "$TY_ROWS"
+ty_w="$FC_SP waive adversarial --why"
+ty_type "$FC_SP approve raise passes --to 11 --adds 1 && $FC_SP approve raise passes --to 12 --adds 1"
+expect_eq "t3b: two that record, joined: each finds its own" "0 0 2" "$TY_G $AK_RC $(ty_n "ev=raise.*use=$TY_U|")"
+ty_mark; ty_put "$ty_w forged && $FC_SP approve raise passes --to 20 --adds 1 && $FC_SP release 1.2.0"; pm_run "$TY_S"
+expect_eq "t4: a waiver, a raise and the release from one script: refused at the first" "1 0" "$(ty_no "$TY_NOT") $(ty_n)"
+ty_left() { ls "$AK_R/.bionic/tmp/typed-$AK_SID".* 2>/dev/null | /usr/bin/grep -c .; }
+ty_put "$ty_w late"; ak_wall "$ty_w late"; TY_GOT="$(ty_left)"; ak_wall ls agent-a5k; TY_GOT="$TY_GOT $(ty_left)"; ak_wall ls; ty_mark; pm_run "$TY_S"
+expect_eq "t5: typed and never run: an agent's command leaves its event, the lead's next ends it, and a script then records nothing" "1 1 0|1 0" \
+  "$TY_GOT $(ty_left)|$(ty_no "$TY_PAST") $(ty_n)"
+ty_type "$ty_w once"; ty_put "$ty_w once"; pm_run "$TY_S"
+expect_eq "t5b: …and one typed and run is spent: a script of the same words records nothing more" "1 1" "$(ty_no "$TY_PAST") $(ty_n)"
+echo "session-poker.sh waive adversarial --why made" > "$AK_R/.bionic/tmp/typed-$AK_SID.toolu_made-1.state"; ty_put "LOG_USE=toolu_made ACTS_WORDS= $ty_w made"; ty_mark; pm_run "$TY_S"
+expect_eq "t6: a file made by hand, with no event of the gate's, and settings of the script's own let nothing through" "1 0" "$(ty_no "$TY_NOT") $(ty_n)"
+ak_wall "$ty_w one"; ty_put "$ty_w two"; ty_mark; pm_run "$TY_S"; TY_GOT="$(ty_no "$TY_NOT") $(ty_n)"; pm_run "$ty_w one"
+expect_eq "t7: an event lets through its own words alone" "1 0 0 1" "$TY_GOT $AK_RC $(ty_n)"
+ty_mark; ak_wall "$ty_w agent" agent-a5k; ty_put "$ty_w agent"; TY_GOT="$AK_RC $(ty_left)"; pm_run "$TY_S"
+expect_eq "t7b: an agent that types it is refused, and leaves no event" "2 0 1 0" "$TY_GOT $(ty_no "$TY_NOT") $(ty_n)"
+expect_eq "t7c: the lead of a session not bound to the run records nothing in it, and one bound to it does" "0 1" \
+  "$(AK_SID="c$AK_SID"; ty_type "$ty_w other"; ty_n) $(AK_SID="b$AK_SID"; ty_type "$ty_w other"; ty_n "use=$TY_U|")"
+echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"; ty_type "$ty_w off"; ty_put "$ty_w off2"; TY_GOT="$(ty_n "use=$TY_U|")"; ty_mark; pm_run "$TY_S"
+expect_eq "t9: with the screen off the lead's typed command records, and a script does not" "1 0" "$TY_GOT $(ty_n)"
+rm "$AK_R/.bionic/config.yaml"
+chmod a-w "$RS_LOG" "$AK_R/.bionic/tmp"; ty_mark; ak_wall 'git status'; TY_GOT="$AK_RC"; ak_wall "$FC_SP sitrep"; TY_GOT="$TY_GOT $AK_RC"; ak_wall "$ty_w unkept"; TY_GOT="$TY_GOT $AK_RC"; pm_run "$ty_w unkept"
+chmod u+w "$RS_LOG" "$AK_R/.bionic/tmp"
+expect_eq "t10: an event that cannot be kept stops no command at the gate; the verb it was for refuses" "0 0 0 1 0" "$TY_GOT $AK_RC $(ty_n)"
+ak_wall "$ty_w unread"; ty_mark; chmod 000 "$RS_LOG"; pm_run "$ty_w unread"; chmod 600 "$RS_LOG"
+expect_eq "t10b: …and with the run's log unread it refuses, saying so" "1 1 0" "$AK_RC $(ty_no "the run's log could not be read") $(ty_n)"
+TY_R="$AK_R"; AK_R="$(cd "$(mktemp -d)" && pwd -P)"; git -C "$AK_R" init -q; AK_SID="d$AK_SID"; TY_L="$AK_R/.bionic/docs/record/orders.log"
+ty_put "$FC_SP order 'by a script'"; pm_run "$TY_S"; TY_GOT="$AK_RC $(cat "$TY_L" 2>/dev/null | /usr/bin/grep -c .)"
+pm_say "$FC_SP order 'hold it'"
+expect_eq "t8: with no run and no session of bionic's, the person's order too is taken from the lead's typed command alone" "1 0 0 1" \
+  "$TY_GOT $AK_RC $(/usr/bin/grep -c '^order: given .*"hold it"$' "$TY_L")"
+rm -rf "$AK_R"; AK_R="$TY_R"
 rm -rf "$AK_HOME" "$AK_R"
 
 finish
