@@ -768,9 +768,9 @@ PMROWS
 mkdir -p "$AK_R/web"; AK_AT="$AK_R/web"; expect_eq "p7a: …and so is one from another folder" "2|0" "$(pm_got "$PM_R npm publish")"; AK_AT=""
 PM_T="${PM_C/publishes/gh pr merge}"; PM_T="${PM_T/npm publish/pull request 5}"
 for pm_c in "${PM_T/request 5/request 5 at ${AK_M:34:12}}" "$PM_T"; do ak_wall "$pm_c"; pm_run "$pm_c"; done
-expect_eq "p8: a merge it covers runs; one with an option its thing leaves out, or that names no commit, is refused" "0|0 2|0 2|0" \
+expect_eq "p8: a merge it covers runs; with an option its thing leaves out, or no commit, it is refused" "0|0 2|0 2|0" \
   "$(pm_got "${PM_R/1/2} $AK_M") $(pm_got "${PM_R/1/2} $AK_M --admin") $(pm_got "${PM_R/1/3} gh pr merge 5")"
-ak_wall "$AK_M -d -r"; expect_contains "p8b: …and the screen shows each option of a merge, in either order" "${AK_M:34:12}, rebased, its branch deleted)" "$(ask_of)"
+ak_wall "$AK_M -d -r"; expect_contains "p8b: the screen shows each option of a merge, in either order" "${AK_M:34:12}, rebased, its branch deleted)" "$(ask_of)"
 expect_eq "p7c: the refusal writes out the one way" "1" "$(ak_wall "$PM_R npm publish x"; /usr/bin/grep -cF "BIONIC_RULING=standing.<n> <the act>, alone, from $AK_R" "$AK_HOME/err")"
 expect_eq "p7b: …and an agent's" "2|0" "$(pm_got "$PM_R npm publish" agent-a5k)"
 
@@ -793,7 +793,7 @@ pm_got "$PM_R npm publish" >/dev/null
 expect_eq "c3: each use is recorded with the permission it names, and a refused one is not" "2" "$(/usr/bin/grep -c '|ev=asked|.*|permit=standing.1|' "$AK_OWED")"
 pm_pa() { ow_file permission-answer.sh PermissionRequest auto "${2:-}" Bash "{command:$(jq -n --arg c "$1" '$c')}"; printf '%s|%s' "$AK_RC" "$(printf '%s' "$FOLD_OUT" | jq -r .hookSpecificOutput.decision.behavior)"; }
 pm_own() { sed -n 's/.*|allow|\(standing[^|]*\)|.*/\1/p' "$(HOME="$AK_HOME" bash -c '. "$1/loader.sh"; . "$1/root.sh"; answers_path "$2"' _ "$LIB" "$AK_R")"; }
-expect_eq "c6: in auto mode Claude Code's own question about that act is answered, and logged by permission, act and thing" \
+expect_eq "c6: in auto mode Claude Code's own question about that act is answered, and logged" \
   "0|allow standing.1 covers publishes on npm publish" "$(pm_pa "$PM_R npm publish") $(pm_own)"
 expect_eq "c6b: …an agent's is not" "0|" "$(pm_pa "$PM_R npm publish" agent-a5k)"
 export BIONIC_RULING=standing.1
