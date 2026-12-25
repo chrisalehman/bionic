@@ -480,7 +480,7 @@ ak_wall 'git status'
 expect_eq "a4: a command that acts on nothing the table asks about passes unasked, nothing recorded" "0||0" \
   "$AK_RC|$(ask_of)|$( [ -f "$AK_OWED" ] && /usr/bin/grep -c . "$AK_OWED" || echo 0)"
 ak_wall "$AK_M"
-expect_eq "a5: a merge asks, its question naming the pull request, and with no run says so for a number" \
+expect_eq "a5: a merge asks, its question naming the pull request, and says there is no run" \
   "0|No run, so no number · Merge this pull request? (pull request 5 at 0123456789ab)" "$AK_RC|$(ask_of | sed -n 's/ Yes runs it once.*//p')"
 expect_contains "a5b: …and the command to run by hand when nobody is there to answer" \
   "to run it yourself: $AK_M" "$(ask_of)"
@@ -670,12 +670,12 @@ expect_eq "w2: …kept open under that number, and with the commit" "open||D42|1
 ak_hook execution-recorder.sh PostToolUse "$YC_C" "toolu_ak$AK_N"; expect_eq "w2b: …its Yes too, once it ran" "closed|ran" "$(ak_state act:gh-pr-merge)"
 sw_ask 'git push origin v1 && npm publish'; expect_eq "w3: two acts of one command are one screen, under one number" \
   "D43 · $(fc_q 'pushes a tag') (v1 to origin) $(fc_q publishes) (npm publish)" "$SW"
-sw_ask "$SW_9"; expect_eq "w5: a request the run did not open names no tag and no issue" "D44 · $SW_Q (pull request 9 at ${YC_H:0:12})" "$SW"
-expect_eq "w4: …and what did not run by the next call is closed" "closed|answered D43" "$(ak_state act:publishes) $(sw_kept act:publishes)"
+sw_ask "$SW_9"; expect_eq "w5: another request names no tag and no issue" "D44 · $SW_Q (pull request 9 at ${YC_H:0:12})" "$SW"
+expect_eq "w4: …and what did not run is closed" "closed|answered D43" "$(ak_state act:publishes) $(sw_kept act:publishes)"
 cp "$AK_R/.bionic/tmp/engaged-$AK_SID.state" "$AK_R/.bionic/tmp/engaged-b$AK_SID.state"
 expect_eq "w6: another session of the run asks the same: its own number, kept" "D45 D45" "$(AK_SID="b$AK_SID"; sw_ask "$SW_9"; echo "${SW%% *}") $(sw_kept act:gh-pr-merge)"
 chmod 000 "$AK_OWED"; sw_ask "$SW_9"; chmod 600 "$AK_OWED"
-expect_eq "w7: a log that cannot be read is said, and the act still asks" "The run's log is unread, so no number · $SW_Q (pull request 9 at ${YC_H:0:12})" "$SW"
+expect_eq "w7: an unread log is said, and the act still asks" "The run's log is unread, so no number · $SW_Q (pull request 9 at ${YC_H:0:12})" "$SW"
 
 section "OWN-LIST: a project's own commands go to the screen, and so does a change of that list or of the switch"
 # fails-when: a listed command runs with no screen, or another opens it (o1, o2); a faulty row passes unnamed (o3); the
