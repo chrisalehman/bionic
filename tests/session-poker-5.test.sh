@@ -1510,7 +1510,7 @@ add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; add_row "$RSR" name=T5 r
 expect_eq "SR-6 idle, with two writers that have asked for no run yet: what they are promised is held for them, and both refuse a third" \
   "1 room|room" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
 rm -f "$BIONIC_GATE_DIR/cost/landed"
-# A running test is in the load, so it comes off what its writer is still held: a store of its own holds one admitted run.
+# A running test is in the load, so it comes off what its writer is still held.
 export BIONIC_PROBE_BUSY_CORES=3.0 BIONIC_PROBE_BUSY_CORES_5M=3.0 BIONIC_GATE_DIR="$TMPROOT/gate-start-run"
 new_roster "$RSR"; so_landed 2; add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; mkdir -p "$BIONIC_GATE_DIR/requests"
 expect_eq "SR-7 3 of 8 cores busy, a writer open that has asked for no run: its whole promise is held, and the tick, the start and the wall refuse a second" \
