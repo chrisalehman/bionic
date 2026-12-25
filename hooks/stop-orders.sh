@@ -12,10 +12,11 @@
 # payload says nothing of who asked. An order is current for ORDER_TTL_SECONDS, so it cannot open
 # the wall for a later dispatch that reuses the name.
 #
-# STOPPED closes a stopped agent's row through the sweeper's `ack --by human`, after the agent is
-# gone: a fresh panel must not list it. MET, WAIVED, FOLLOW-UP and a reader UNMET for want of its
-# message alone (`unsaid=`) close `landed`, other UNMET and a STILL-LIVE row whose agent is gone
-# `abandoned`; else, an unknown name and a stale panel are refused. A landing's mark closes `landed`.
+# STOPPED closes a stopped agent's row through the sweeper's `ack --by human` and ends its own test
+# runs, after the agent is gone: its stop is on record, or a fresh panel does not list it. MET, WAIVED,
+# FOLLOW-UP and a reader UNMET for want of its message alone (`unsaid=`) close `landed`, other UNMET and
+# a STILL-LIVE row whose agent is gone `abandoned`; else, an unknown name and a stale panel are refused.
+# A landing's mark closes `landed`.
 #
 # UNROSTERED records the orchestrator's word that a listed agent is one no roster of the project
 # holds: `stop-unrostered/v1|…|by=orchestrator|why=…|target=<name>`. The guard honours it once
@@ -281,6 +282,21 @@ read_panel() {  # -> sets _live (the fresh answer less the stops since, one agen
   if _live=$(live_agents_now "$own_tr" 2>/dev/null); then _live_ok=1; else _live=""; fi
   return 0
 }
+# stop_recorded <name> -> 0 when the transcript holds its stop since its launch, which no list's age undoes. No ledger
+# is read: an acked name may still have its row to take back.
+stop_recorded() {
+  case $'\n'"$(roster_slot_holders "$ROSTER_FILE" "" "$SESSION_ID" "" "$(live_stops "$(own_transcript)" 2>/dev/null)")" in
+    *$'\n'"$1"$'\tstopped\t'*) return 0 ;;
+  esac
+  return 1
+}
+# stopped_verdict <name> -> _line, _state and _detail, the sweeper's verdict of its row; _line empty with none.
+stopped_verdict() {
+  _line=$( { cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" bash "$SWEEPER" verdict 2>/dev/null; } \
+    | awk -F'|' -v want="name=$1" 'index($0, "landing-verdict/v1|") { for (i = 1; i <= NF; i++) if ($i == want) { print; exit } }')
+  _state=$(line_field "$_line" state)
+  _detail=$(line_field "$_line" detail)
+}
 _is_live() {  # <name> -> 0 iff the fresh answer names it; never 0 on a stale read
   [ "$_live_ok" -eq 1 ] || return 1
   printf '%s\n' "$_live" \
@@ -382,11 +398,7 @@ EOF
       die "REFUSED — the sweeper is not beside this script ($SWEEPER); nothing was acked."
       exit 2
     fi
-    _v=$( cd "$REPO_REAL" 2>/dev/null || exit 9
-          CLAUDE_CODE_SESSION_ID="$SESSION_ID" bash "$SWEEPER" verdict 2>/dev/null )
-    _line=$(printf '%s\n' "$_v" | grep -F 'landing-verdict/v1|' \
-      | awk -v want="$_target" '{ n = split($0, f, "|"); for (i = 1; i <= n; i++)
-          if (f[i] == "name=" want) { print; exit } }')
+    stopped_verdict "$_target"
     if [ -z "$_line" ]; then
       die "REFUSED — no contract row named $_target on this session's roster; nothing was acked."
       exit 2
@@ -419,8 +431,6 @@ EOF
     fi
     # The reason follows the verdict. STILL-LIVE is deferred to the panel: a fresh panel that does
     # not list the name outweighs a progress file. FOLLOW-UP's reply cannot come once its agent is gone.
-    _state=$(line_field "$_line" state)
-    _detail=$(line_field "$_line" detail)
     _still_live=0
     case "$_state" in
       MET|WAIVED|FOLLOW-UP) _reason=landed ;;
@@ -438,27 +448,31 @@ EOF
     # The landing's mark closes `landed` whatever the deliverable says, and the landing finished the
     # work, so no panel is read for it.
     [ -z "$_mark" ] || { _reason=landed; _still_live=0; }
-    _live_ok=1; _live=""
-    [ -n "$_mark" ] || read_panel
-    if [ "$_live_ok" -ne 1 ] || _is_live "$_target"; then
-      if [ "$_still_live" -eq 1 ]; then
-        die "REFUSED — $_target's contract is STILL-LIVE; retry after the cadence elapses, or when a fresh panel no longer lists it."
-      elif [ "$_live_ok" -ne 1 ]; then
-        die "REFUSED — no fresh panel reading; a verb that cannot see does not ack $_target ($_state)."
-      else
-        die "REFUSED — $_target ($_state) is still on the panel (live); stop it, then stopped closes its row."
-      fi
+    _live_ok=1; _live=""; _gone=panel-gone; _again="bash ${HOOK_DIR}/stop-orders.sh stopped $_target"
+    if [ -n "$_mark" ]; then :; elif stop_recorded "$_target"; then _gone="its recorded stop"; else read_panel; fi
+    if [ "$_live_ok" -ne 1 ]; then
+      die "REFUSED — no fresh panel reading and no recorded stop of $_target ($_state): TaskStop it if it runs, else call ListAgents; then: $_again"
+      exit 2
+    elif _is_live "$_target"; then
+      die "REFUSED — $_target ($_state) is still on the panel (live): TaskStop it, then: $_again"
       exit 2
     fi
-    # A claimed process still matching is a fact the panel cannot speak to, so it stays refused.
+    ( cd "$REPO_REAL" && CLAUDE_CODE_SESSION_ID="$SESSION_ID" bash "$HOOK_DIR/session-poker.sh" stop-run "$_target" --machine stopped --why 'its agent stopped' ) \
+      || die "WARN — a test run of $_target could not be ended; the tick names it with its command."
+    # A claimed process still matching is a fact the panel cannot speak to, so it stays refused; the agent's own run,
+    # ended above, may have been it.
     if [ "$_still_live" -eq 1 ] && grep -q 'claimed process pattern' <<< "$_detail"; then
-      die "REFUSED — $_target's contract is STILL-LIVE (a claimed process pattern still matches a live process); the panel showing it gone does not close this on its own."
-      exit 2
+      stopped_verdict "$_target"
+      if grep -q 'claimed process pattern' <<< "$_detail"; then
+        die "REFUSED — $_target's contract is STILL-LIVE: $_detail, with its agent gone; end that process, then: $_again"
+        exit 2
+      fi
+      [ "$_state" = STILL-LIVE ] || _still_live=0
     fi
     if [ "$_still_live" -eq 1 ]; then
       _age=$(printf '%s' "$_detail" | grep -oE 'last changed [0-9]+s ago' | grep -oE '[0-9]+')
       _cad=$(printf '%s' "$_detail" | grep -oE '\([0-9]+s\)' | tr -d '()s')
-      say "panel-gone overrides STILL-LIVE (progress ${_age:-?}s old, cadence ${_cad:-?}s)"
+      say "$_gone overrides STILL-LIVE (progress ${_age:-?}s old, cadence ${_cad:-?}s)"
     fi
     if [ "$_back_only" -eq 1 ]; then
       stopped_row_back "$_target" || exit 2
@@ -530,7 +544,7 @@ EOF
     fi
     read_panel
     if [ "$_live_ok" -ne 1 ]; then
-      die "REFUSED — no fresh panel reading; a verb that cannot see does not record a stop for $_target."
+      die "REFUSED — no fresh panel reading; a verb that cannot see does not record a stop for $_target: call ListAgents, then run this again."
       exit 2
     fi
     if ! _is_live "$_target"; then

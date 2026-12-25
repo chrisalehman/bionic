@@ -758,10 +758,10 @@ ql_rows() { printf '%s\n' "$OUT" | sed -n 's/^.*|rows=\([^|]*\).*$/\1/p' | head 
 # arm's own call of it tested.
 ql_live() {
   bash -c 'say() { :; }; . "$1/loader.sh" && bionic_need fields.sh line_field && bionic_need gate.sh gate_asked \
-      && bionic_need worktree.sh _wt_proofs_path && . "$2" || exit 9
+      && bionic_need worktree.sh _wt_proofs_path && . "$2/roster.sh" && . "$2/tick.sh" || exit 9
     REPO_REAL="$3"; POKER_RUN_PLAN="$4"; SESSION_ID="$5"; TICK_CARRIERS=""; TICK_CARRIERS_READ=no
     if row_live_run "$6"; then echo live; else echo none; fi' \
-    _ "$QL_LIB" "$BIONIC_HOOKS_DIR/poker/tick.sh" "$(cd "$RQL" && pwd -P)" "$QL_PLAN" "$SID" \
+    _ "$QL_LIB" "$BIONIC_HOOKS_DIR/poker" "$(cd "$RQL" && pwd -P)" "$QL_PLAN" "$SID" \
     "$(/usr/bin/grep -F "|name=$1|" "$(roster_of "$RQL")" | tail -1)" 2>&1
 }
 

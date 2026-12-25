@@ -6,8 +6,38 @@
 # `.log.rc` and `.log.progress.tsv` under `.bionic/tmp/runs`, and `run_*=` fields on the row --agent names. It is
 # FINISHED (`run_rc`, or `<log>.rc`), RUNNING (the pid is still booked.sh with `--run-log <log>`) or LOST.
 
-# run_find <project root> <name | run id | log path> -> RUN_* for that run; 1 when none. A name is looked up on
-# every roster, the newest start winning; a run id or a log path is read off the runs directory.
+# agent_sids <roster-state row> -> the sessions the row's agent books its runs under, one a line: this one, and for an
+# adopted row the one that launched it. Another session's agent may bear the same name.
+agent_sids() {
+  local s
+  for s in "$SESSION_ID" "$(line_field "$1" session)" "$(line_field "$1" adopted_from)"; do
+    [ -z "$s" ] || printf '%s\n' "$s"
+  done
+}
+agent_row() { grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=$1|" | tail -1; }   # <name>
+
+# agent_runs <names, one a line> -> AGENT_RUNS, `<request id> <name> <key>` for each open test run one of them holds, by
+# session and name as the gate spells them (lib/gate.sh `_gate_marker`). Only `work` is an agent's own to lose: a landing
+# is the line's, a whole run the follower's.
+agent_runs() {
+  local r n s
+  AGENT_RUNS=""
+  declare -F _gate_pass >/dev/null 2>&1 && [ -n "${1//$'\n'/}" ] || return 0
+  _gate_pass "$(gate_dir)"/requests/[0-9]*
+  while IFS= read -r r; do
+    _gate_take "$r" && [ "$_R_kind" = work ] && [ -z "$_R_ended" ] || continue
+    while IFS= read -r n; do
+      [ -n "$n" ] && [ "${n//[!A-Za-z0-9._+-]/_}" = "${_R_who#*:}" ] || continue
+      s="$(agent_sids "$(agent_row "$n")")"
+      case $'\n'"$s"$'\n' in *$'\n'"${_R_who%%:*}"$'\n'*) ;; *) continue ;; esac
+      _gate_open && AGENT_RUNS="$AGENT_RUNS${_G_FILE##*/} $n $_R_key"$'\n'
+      break
+    done <<< "$1"
+  done <<< "$_G_ROWS"
+}
+
+# run_find <project root> <name | run id | log path> -> RUN_* for that run; 1 when none. A name is looked up on the
+# rosters of its agent's sessions, the newest start winning; a run id or a log path is read off the runs directory.
 run_find() {
   local repo="$1" arg="$2" rf row best="" bestrf="" s bs=""
   RUN_OUT=""; RUN_PID=""; RUN_NAME=""; RUN_ROSTER=""; RUN_ROW_RC=""; RUN_STARTED=""
@@ -17,12 +47,13 @@ run_find() {
       [ -f "$arg" ] || return 1
       RUN_OUT="$arg"; RUN_NAME="$(basename "$arg" .log)" ;;
     *)
-      for rf in "$repo/.bionic/tmp"/roster-*.state; do
+      while IFS= read -r s; do
+        rf="$(roster_path "$repo" "$s")"
         row="$(run_row_of "$rf" "$arg")" || continue
         [ -n "$row" ] || continue
         s="$(line_field "$row" run_started_at)"
         if [ -z "$best" ] || [ "$s" \> "$bs" ]; then best="$row"; bestrf="$rf"; bs="$s"; fi
-      done
+      done <<< "$(agent_sids "$(agent_row "$arg")")"
       if [ -n "$best" ]; then
         run_load_row "$best" "$bestrf" || return 1
       else
@@ -49,28 +80,13 @@ run_groups() {
     }'
 }
 
-# stop_run_request <operand> -> SR_REQ and rc 0 when the operand names a gate request: a number is its id, a
-# name the one open request it holds. rc 1 none; rc 2, the ids in SR_REQS, when a name holds several.
-stop_run_request() {
-  local arg="$1" gd f
-  SR_REQ=""; SR_REQS=""
-  declare -F _gate_read >/dev/null 2>&1 && declare -F gate_dir >/dev/null 2>&1 || return 1
-  gd="$(gate_dir)"
-  case "$arg" in
-    ''|*[!0-9]*) : ;;
-    *) [ -f "$gd/requests/$arg" ] || return 1; SR_REQ="$arg"; return 0 ;;
-  esac
-  for f in "$gd"/requests/[0-9]*; do
-    [ -f "$f" ] && [ ! -L "$f" ] || continue
-    _gate_read "$f" 2>/dev/null || continue
-    [ "${_R_who#*:}" = "$arg" ] || continue
-    _gate_open || continue
-    SR_REQS="$SR_REQS ${f##*/}"
+# kill_groups <run_groups lines> -> KILL to each, never the caller's own: whoever runs the verb is not the run.
+kill_groups() {
+  local g self
+  self="$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')"
+  for g in $(printf '%s\n' "$1" | sort -u); do
+    case "$g" in ''|0|1|"$self"|*[!0-9]*) ;; *) kill -KILL -- "-$g" 2>/dev/null ;; esac
   done
-  SR_REQS="$(printf '%s\n' $SR_REQS | sort -n | tr '\n' ' ')"; SR_REQS="${SR_REQS% }"
-  case "$SR_REQS" in '') return 1 ;; *' '*) return 2 ;; esac
-  SR_REQ="$SR_REQS"
-  return 0
 }
 
 # poker_hand <what> <why> [<key=value>...] -> one hand event in the bound open run's log; rc 1 with no such run,
@@ -88,12 +104,12 @@ poker_hand() {
 # or 2 when the end could not be written. The end goes first, so the TERMed shim finds it ended. SR_MACHINE: no hand
 # event.
 stop_run_gate() {
-  local id="$1" gd f sid who kind key state hp hs pg self what i rec="" ge
+  local id="$1" gd f sid who kind key state hp hs pg self what i rec="" ge groups
   gd="$(gate_dir)"; f="$gd/requests/$id"
   _gate_read "$f" 2>/dev/null || { die "stop-run — gate request $id cannot be read"; return 2; }
   who="${_R_who#*:}"; kind="$_R_kind"; key="${_R_key//|/ }"
   if [ -n "$_R_ended" ]; then
-    say "stop-run request $id ${who:--} $kind $key — ended rc=${_R_rc:--}; nothing to stop"
+    [ -n "${SR_MACHINE:-}" ] || say "stop-run request $id ${who:--} $kind $key — ended rc=${_R_rc:--}; nothing to stop"
     return 0
   fi
   _R_state=""; _gate_open 2>/dev/null || :
@@ -117,13 +133,14 @@ stop_run_gate() {
     pg="$(ps -o pgid= -p "$hp" 2>/dev/null | tr -d ' ')"
     case "$pg" in ''|0|1|*[!0-9]*) pg="" ;; esac
     [ "$pg" != "$self" ] || pg=""
+    groups="$(run_groups "$hp")"
     if [ -n "$pg" ]; then kill -TERM -- "-$pg" 2>/dev/null || kill -TERM "$hp" 2>/dev/null
     else kill -TERM "$hp" 2>/dev/null; fi
     what="TERM"
     i=0
     while [ "$i" -lt 50 ] && _slots_live "$hp" "$hs"; do sleep 0.1; i=$((i + 1)); done
     if _slots_live "$hp" "$hs"; then
-      if [ -n "$pg" ]; then kill -KILL -- "-$pg" 2>/dev/null; fi
+      kill_groups "$groups"
       kill -KILL "$hp" 2>/dev/null
       what="TERM, then KILL"
     fi
@@ -1255,47 +1272,44 @@ EOF
   # `stop-run` stops a detached run, which no TaskStop reaches: TERM to its group (the shim traps end it at the
   # gate and write its end), then after 5 s KILL to every group at or below its pid. A run that wrote no end
   # gets `rc=137` on its log, `<log>.rc` and its row, so it reads FINISHED, not LOST. A run already ended or
-  # LOST is left alone; `--report-only` sends nothing.
+  # LOST is left alone; `--report-only` sends nothing. The operand is a run, a gate request by its id, or an agent, whose
+  # every test run is stopped. A tool's own caller (--machine) hears only of a run stopped, or one that could not be.
   poker_verb_stop_run() {
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
-    SR_FOUND=no
-    if run_find "$REPO_REAL" "$SR_ARG"; then run_read; SR_FOUND=yes; fi
-    # With no running detached run, the operand may name a gate request: its id, or its holder.
-    if [ "$SR_FOUND" = no ] || [ "$RUN_STATE" != RUNNING ]; then
-      stop_run_request "$SR_ARG"; _sr_rc=$?
-      if [ "$_sr_rc" -eq 2 ]; then
-        die "stop-run — $SR_ARG holds more than one open gate request ($SR_REQS); name the one to stop by its id"
-        exit 2
-      fi
-      if [ "$_sr_rc" -eq 0 ]; then stop_run_gate "$SR_REQ"; exit $?; fi
-    fi
-    if [ "$SR_FOUND" = no ]; then
-      die "stop-run — no run named $SR_ARG: no roster row of this project carries a run for it, there is no $REPO_REAL/.bionic/tmp/runs/$SR_ARG.log, and no gate request is $SR_ARG or held by it"
-      exit 2
-    fi
-    case "$RUN_STATE" in
-      FINISHED) say "stop-run $RUN_NAME run=$RUN_ID — FINISHED rc=$RUN_RC; nothing to stop"; exit 0 ;;
-      LOST)     say "stop-run $RUN_NAME run=$RUN_ID — LOST last-written=$RUN_LAST_WRITTEN; no process of it is left to stop"; exit 0 ;;
+    SESSION_ID="$(session_id)" || SESSION_ID=""
+    ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
+    RUN_STATE=""; SR_REQS=""
+    if run_find "$REPO_REAL" "$SR_ARG"; then run_read; fi
+    [ "$RUN_STATE" != RUNNING ] || stop_run_detached
+    case "$SR_ARG" in
+      *[!0-9]*) agent_runs "$SR_ARG"; SR_REQS="$(printf '%s' "$AGENT_RUNS" | cut -d' ' -f1)" ;;
+      *) [ ! -f "$(gate_dir)/requests/$SR_ARG" ] || SR_REQS="$SR_ARG" ;;
     esac
+    SR_RC=0
+    for _sr_r in $SR_REQS; do stop_run_gate "$_sr_r" || SR_RC=2; done
+    [ -z "$SR_REQS$SR_MACHINE" ] || exit "$SR_RC"
+    case "$RUN_STATE" in
+      RUNNING) ;;
+      FINISHED) say "stop-run $RUN_NAME run=$RUN_ID — FINISHED rc=$RUN_RC; nothing to stop" ;;
+      LOST)     say "stop-run $RUN_NAME run=$RUN_ID — LOST last-written=$RUN_LAST_WRITTEN; no process of it is left to stop" ;;
+      *) die "stop-run — no run named $SR_ARG: no roster row of this session carries a run for it, there is no $REPO_REAL/.bionic/tmp/runs/$SR_ARG.log, and no gate request is $SR_ARG or held by it"
+         exit 2 ;;
+    esac
+    exit 0
+  }
+  stop_run_detached() {  # the run run_read found RUNNING
     if [ "$SR_REPORT_ONLY" = yes ]; then
       say "stop-run $RUN_NAME run=$RUN_ID pid=$RUN_PID — RUNNING; would TERM its process group, then KILL every group below it still alive after 5 s (report-only: nothing was sent)"
-      exit 0
+      return 0
     fi
-    # Never the caller group: whoever runs the verb is not the run.
-    SR_SELF="$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')"
     SR_GROUPS="$(run_groups "$RUN_PID")"
     kill -TERM -- "-$RUN_PID" 2>/dev/null || kill -TERM "$RUN_PID" 2>/dev/null
     _sr_i=0
     while [ "$_sr_i" -lt 50 ] && alive_shim "$RUN_PID" "$RUN_OUT"; do sleep 0.1; _sr_i=$((_sr_i + 1)); done
     SR_HOW="TERM"
     if alive_shim "$RUN_PID" "$RUN_OUT"; then
-      SR_GROUPS="$SR_GROUPS
+      kill_groups "$SR_GROUPS
 $(run_groups "$RUN_PID")"
-      for _sr_g in $(printf '%s\n' "$SR_GROUPS" | sort -u); do
-        case "$_sr_g" in ''|0|1|*[!0-9]*) continue ;; esac
-        [ "$_sr_g" != "$SR_SELF" ] || continue
-        kill -KILL -- "-$_sr_g" 2>/dev/null
-      done
       kill -KILL "$RUN_PID" 2>/dev/null
       SR_HOW="TERM, then KILL"
     fi
@@ -1315,5 +1329,4 @@ $(run_groups "$RUN_PID")"
         say "stop-run $RUN_NAME run=$RUN_ID pid=$RUN_PID — stopped ($SR_HOW); the run wrote its own end, rc=$SR_RC" ;;
     esac
     [ -n "${SR_MACHINE:-}" ] || poker_hand stop-run "$SR_WHY" "run=$RUN_ID" "name=$RUN_NAME" 2>/dev/null || :
-    exit 0
   }
