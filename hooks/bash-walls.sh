@@ -211,7 +211,8 @@ bionic_fold "$EVENT" \
   wall_memory_store \
   wall_stash \
   wall_ruling_unread \
-  wall_commit_unjudged
+  wall_commit_unjudged \
+  acts_permitted
 _bw_rc=$?
 # The admit hooks/execution-recorder.sh reads.
 if [ "$_bw_rc" = 0 ]; then
