@@ -910,6 +910,18 @@ expect_eq "(h9 meta) both amends exit 0 and the log holds one grant for each, el
 expect_eq "(h9) the hands read are none: a widening is no hand act" "0" "$(bash "$READER" "$H9P" hands | /usr/bin/grep -c '^run/v1|ev=hand|')"
 expect_contains "(h9) each grant names what its amend added and why" "|files=lib/b.sh|by=grant|text=granted: files lib/b.sh; why: the brief missed a file|" "$H9G"
 
+section "STOP-NAME"
+# fails-when: a stop by an agent's name ends the detached run of another session's agent of that name.
+for n in w-far w-a1; do   # each on the predecessor's roster, and only w-a1 adopted from it
+  SN_L="$HR/.bionic/tmp/runs/$n-k.log"; : > "$SN_L"; bash "$TMPROOT/hshim/booked.sh" --run-log "$SN_L" & SN_P="${SN_P:-}$! "
+  roster_row_fixture status=identified session="$HPRED" name="$n" run_pid="$!" run_log="$SN_L" >> "$(roster_of "$HR" "$HPRED")"
+done
+for n in w-far w-a1; do
+  poke "$HR" stop-run "$n" --why 'a fixture stop'; SN_O="${SN_O:-}$RC$(for p in $SN_P; do kill -0 "$p" 2>/dev/null && printf u || printf -- -; done) "
+done
+expect_eq "another session's agent's run is not found by name (exit 2) and goes on; an adopted agent's ends" "2uu 0u- " "$SN_O"
+kill $SN_P 2>/dev/null; wait $SN_P 2>/dev/null
+
 section "SESSION"
 # fails-when: a later bind counts a session again or replaces its first act.
 E=1793606400; ut() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ; }

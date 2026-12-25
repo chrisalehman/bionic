@@ -711,20 +711,16 @@ landing_carrier_names() {  # <plan> -> the names of the entries the line holds p
   [ -z "$TICK_CARRIERS" ] || printf '%s\n' "$TICK_CARRIERS" | awk -F'\t' '$2 != "" { print $2 }'
 }
 row_live_run() {  # <roster-state row> -> 0 when the row's agent has a live landing carrier or an open gate request
-  local row="$1" name who s names=""
-  name="$(line_field "$row" name)"
+  local name names
+  name="$(line_field "$1" name)"
   [ -n "$name" ] || return 1
   if [ -n "${POKER_RUN_PLAN:-}" ] && [ -f "$POKER_RUN_PLAN" ]; then
     landing_carrier_names "$POKER_RUN_PLAN" | /usr/bin/grep -qxF -- "$name" && return 0
   fi
   declare -F gate_asked >/dev/null 2>&1 || return 1
-  # The gate spells the agent as booked.sh does (lib/gate.sh `_gate_marker`).
-  who="${name//[!A-Za-z0-9._+-]/_}"
-  for s in "$SESSION_ID" "$(line_field "$row" session)" "$(line_field "$row" adopted_from)"; do
-    [ -n "$s" ] && names="${names}${s}:${who}
-"
-  done
-  [ -n "$names" ] && printf '%s' "$names" | gate_asked >/dev/null 2>&1
+  names="$(agent_sids "$1")"; name=":${name//[!A-Za-z0-9._+-]/_}"
+  names=${names//$'\n'/$name$'\n'}$name
+  gate_asked <<< "$names" >/dev/null 2>&1
 }
 
 tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end since its last (re)start, read once a tick
@@ -1454,8 +1450,7 @@ EOF
       tick_turn_ended "$RNAME" && continue
 
       # Duration is an advisory second read, of the last roster-state/v1 line: a swept marker names the row too.
-      ROW_LINE="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
-        | grep -F "|name=${RNAME}|" | tail -1)"
+      ROW_LINE="$(agent_row "$RNAME")"
       [ -n "$ROW_LINE" ] || continue
 
       row_live_run "$ROW_LINE" && continue
@@ -1796,8 +1791,7 @@ EOF
             SD_CLOSED="${SD_CLOSED}${SD_NAME}|"; SD_PANELLED=" ${SD_PANELLED} "; SD_PANELLED="${SD_PANELLED/ ${SD_NAME} / }"
             case "$TICK_ACKED_NAMES" in *"|${SD_NAME}|"*) continue ;; esac
             SD_REASON=moot-and-gone
-            SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
-              | grep -F "|name=${SD_NAME}|" | tail -1)"
+            SD_ROW="$(agent_row "$SD_NAME")"
             [ -n "$(line_field "$SD_ROW" deliverable)" ] && SD_REASON=landed
             SD_OUT=$( cd "$REPO_REAL" 2>/dev/null || exit 9
                       CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
@@ -1806,8 +1800,7 @@ EOF
             ;;
           *)
             case "$SD_KEPT" in *"|${SD_NAME}|"*) continue ;; esac
-            SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
-              | grep -F "|name=${SD_NAME}|" | tail -1)"
+            SD_ROW="$(agent_row "$SD_NAME")"
             if ! role_is_readonly "$(line_field "$SD_ROW" subagent_type)" \
               && ! roster_landed "$ROSTER_FILE" "$SD_NAME" >/dev/null 2>&1; then
               continue
@@ -1883,6 +1876,16 @@ EOF
       fi
     fi
     tick_write_orders
+
+    # A run outlives its agent, and a tick ends none: each left by an agent stopped, or closed, is named to be ended.
+    TICK_ENDED_NAMES="$TICK_ACKED_NAMES$SD_CLOSED"; TICK_ENDED_NAMES=${TICK_ENDED_NAMES//|/$'\n'}
+    while IFS=$'\t' read -r SD_NAME SD_ST _; do
+      [ "$SD_ST" != stopped ] || TICK_ENDED_NAMES="$TICK_ENDED_NAMES$SD_NAME"$'\n'
+    done <<< "${TICK_HOLDERS:-}"
+    agent_runs "$TICK_ENDED_NAMES"
+    while read -r TL_ID SD_NAME TL_KEY; do
+      [ -z "$TL_ID" ] || tick_owe NOTIFY "$SD_NAME" "end the run it left with session-poker.sh stop-run" "NOTIFY $SD_NAME — stopped or closed, and its run $TL_KEY goes on; end it: bash ${POKER_WORD} stop-run $TL_ID --why 'its agent stopped'" "$TL_ID"
+    done <<< "$AGENT_RUNS"
 
     # The fill's occupancy: the writers that hold a slot, as the owner counts them after this tick's acks and orders.
     TICK_OCC_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$TICK_ACKS" "$SESSION_ID" "$TICK_ORDERS" "${SD_STOPS:-}")"

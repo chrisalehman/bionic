@@ -11,4 +11,4 @@ hooks/poker/tick.sh 5 # counted at the first sweep, 2026-10-25
 hooks/preflight-probe.sh 10 # counted at the first sweep, 2026-10-25
 hooks/session-poker.sh 3 # lowered when task-add took one operand
 hooks/session-sweeper.sh 5 # lowered when the linked state directory took one refusal
-hooks/stop-orders.sh 19 # lowered when the linked state directory and the panel took one refusal each
+hooks/stop-orders.sh 18 # lowered when each refusal of a stop took its own exit

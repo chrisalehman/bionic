@@ -20,7 +20,11 @@ ORDERS="$HERE/stop-orders.sh"
 SWEEPER="$HERE/session-sweeper.sh"
 
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/stop-orders-test.XXXXXX")" && pwd)"
-trap 'rm -rf "$SANDBOX"' EXIT
+RU_ALL=""; trap 'kill $RU_ALL 2>/dev/null; rm -rf "$SANDBOX"' EXIT
+# The machine is pinned and the store of test runs is the sandbox's: the tick and `stopped` read both.
+export BIONIC_GATE_DIR="$SANDBOX/gate" BIONIC_GATE_POLL=0.1 BIONIC_PRESSURE_RING="$SANDBOX/ring" BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 \
+  BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
+mkdir -p "$BIONIC_GATE_DIR/requests"
 
 # The name a transcript is filed under is detect.sh `project_slug`'s over the PHYSICAL path: the sandbox is a logical
 # path (macOS /var is /private/var), and a copy of the rule over it would name a directory own_transcript does not ask first.
@@ -489,17 +493,6 @@ expect_absent "…and lists the abandoned row nowhere: closed, and nobody left t
 echo landed > "$R9/.bionic/docs/record/met-live.md"
 so_roster_row "$R9" "met-live" ".bionic/docs/record/met-live.md" "" "met-live@session-6c85684c" "" "" "" \
   "$(so_said "$R9" met-live)"
-plant_live "$R9TR" fresh "met-live"
-run_orders_cfg "$R9" stopped met-live
-expect_status "stopped on a row the fresh panel still lists is refused, exit 2 (C4)" 2 "$ST"
-expect_contains "…naming it as live" "met-live" "$OUT$ERR"
-expect_absent "…and acks nothing" "|name=met-live|" "$(s9_ledger)"
-
-plant_live "$R9TR" stale
-run_orders_cfg "$R9" stopped met-live
-expect_status "stopped under a stale panel is refused, exit 2 (C4)" 2 "$ST"
-expect_absent "…and acks nothing" "|name=met-live|" "$(s9_ledger)"
-
 plant_live "$R9TR" fresh
 run_orders_cfg "$R9" stopped met-live
 expect_status "stopped on a MET row the fresh panel shows gone acks it, exit 0" 0 "$ST"
@@ -637,16 +630,6 @@ mkdir -p "$(dirname "$R13PROG")"
 echo working > "$R13PROG"
 so_roster_row "$R13" "still-live-gone" ".bionic/docs/record/never-slg.md" "" \
   "still-live-gone@session-6c85684c" "" "$R13PROG" "10 minutes"
-
-plant_live "$R13TR" fresh "still-live-gone"
-run_orders_cfg "$R13" stopped still-live-gone
-expect_status "STILL-LIVE and still on a fresh panel is refused, exit 2" 2 "$ST"
-expect_absent "…and acks nothing" "|name=still-live-gone|" "$(s13_ledger)"
-
-plant_live "$R13TR" stale
-run_orders_cfg "$R13" stopped still-live-gone
-expect_status "STILL-LIVE under a stale panel is refused, exit 2" 2 "$ST"
-expect_absent "…and acks nothing" "|name=still-live-gone|" "$(s13_ledger)"
 
 plant_live "$R13TR" fresh
 run_orders_cfg "$R13" stopped still-live-gone
@@ -792,7 +775,6 @@ eval "$(/usr/bin/grep -m1 '^TURN_END_SCHEMA=' "$BIONIC_SWEPT_SOURCE")"
 eval "$(sed -n '/^turn_end_write()/,/^}/p' "$BIONIC_SWEPT_SOURCE")"
 require_helpers turn_end_write
 QD_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
-mkdir -p "$SANDBOX/queued-gate/requests"
 QD_ROW='| %s | 4 | build | row %s | %s | %s | — | 30 | REQ-1 | %s.sh | — | — | %s |'
 qd_world() {  # <label> <row spec "id name deps state turn-end">... -> the repo; each row active, its writer on the line
   local repo spec id nm dp st te p rows=() d
@@ -812,10 +794,7 @@ qd_world() {  # <label> <row spec "id name deps state turn-end">... -> the repo;
   printf '%s' "$repo"
 }
 qd_tick() {  # <repo> -> OUT, the tick's lines; the owed acts in <repo>/owed, `qd_owed` those naming an agent
-  OUT=$( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$1-cfg" BIONIC_GATE_DIR="$SANDBOX/queued-gate" \
-    BIONIC_PRESSURE_RING="$SANDBOX/queued-ring" BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 \
-    BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 \
-    BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_WATCH_OWED="$1/owed" bash "$HERE/session-poker.sh" tick 2>&1 )
+  OUT=$( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$1-cfg" BIONIC_WATCH_OWED="$1/owed" bash "$HERE/session-poker.sh" tick 2>&1 )
 }
 qd_panel() { mkdir -p "$1-cfg/projects/$(so_slug "$1")" && plant_live "$1-cfg/projects/$(so_slug "$1")/$SID.jsonl" fresh "$2"; }  # <repo> <listed name>
 qd_orders() { awk -F'|' '/\|by=patrol\|/ { sub(/^target=/, "", $NF); printf "%s%s", s, $NF; s = " " }' "$1/.bionic/tmp/stop-orders-$SID.state" 2>/dev/null; }
@@ -928,6 +907,48 @@ RS_BEFORE="$(cat "$RS/.bionic/tmp/sweeper-$SID.state" "$RS/.bionic/tmp/roster-$S
 run_orders_cfg "$RS" stopped w-stopped
 expect_eq "(tw1) the closed record closed again under a stale list: already done (exit 0), the state files unchanged" "0|1|yes" \
   "$ST|$(printf '%s' "$OUT" | /usr/bin/grep -c 'w-stopped — already done')|$([ "$RS_BEFORE" = "$(cat "$RS/.bionic/tmp/sweeper-$SID.state" "$RS/.bionic/tmp/roster-$SID.state" 2>/dev/null)" ] && echo yes)"
+
+section "§STOPPED-RUNS: a recorded stop ends the agent's own test runs and no other; until then the tick names each with its command"
+# Each run is the real shim; the landing, the follower and the unbooked process are sleeps. All end by the id kept at the start.
+# fails-when: a name is matched without its session; a landing or the follower is ended; a run is left.
+RU="$(make_repo stopped-runs)"; so_bind_plan "$RU" wave/fixture >/dev/null; qd_panel "$RU" w-own; R8CFG="$RU-cfg"
+RUTR="$RU-cfg/projects/$(so_slug "$RU")/$SID.jsonl"; RU_ACKS="$RU/.bionic/tmp/sweeper-$SID.state"
+ru_run() {  # <session> <agent> <suite>
+  ( cd "$RU" && CLAUDE_CODE_SESSION_ID="$1" exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' \
+    bash "$HERE/../payload/scripts/booked.sh" --agent "$2" --suites "$3" -- 'sleep 600' ) >/dev/null 2>&1 & RU_ALL="$RU_ALL $!"
+  local i=0; until /usr/bin/grep -qs "^key=$3" "$BIONIC_GATE_DIR"/requests/* || [ $((i += 1)) -gt 99 ]; do sleep 0.1; done
+}
+ru_up() { local p; for p in $RU_ALL; do kill -0 "$p" 2>/dev/null && printf u || printf -- -; done; }   # -> one mark a process, u up
+ru_named() { qd_tick "$RU"; printf '%s' "$OUT" | sed -n 's/^poker: NOTIFY \([^ ]*\) .* its run \([^ ]*\) .*stop-run [0-9]* --why.*/\1:\2/p; s/.*|decision=.*/decided/p' | sort | paste -sd' ' -; }
+for n in w-own w-busy; do so_roster_row "$RU" "$n" ".bionic/docs/record/never-$n.md"; done
+ru_run "$SID" w-own a.test.sh; ru_run "$SID" w-own b.test.sh; ru_run "$SID" w-busy c.test.sh; ru_run "${SID%f}0" w-own d.test.sh
+for n in landing follow -; do
+  sleep 600 & RU_ALL="$RU_ALL $!"; [ "$n" = - ] || printf 'kind=%s\nwho=%s:w-own\nholder=%s:\n' "$n" "$SID" "$!" > "$BIONIC_GATE_DIR/requests/${#RU_ALL}"
+done
+plant_live "$RUTR" stale w-own w-busy
+expect_eq "(sr1) with no agent stopped the tick names no run" "decided" "$(ru_named)"
+so_call 2026-09-05T00:54:00.000Z toolu_ru1 TaskStop '{"task_id":"w-own"}' >> "$RUTR"
+expect_eq "(sr2) w-own stopped, the tick names its two runs and no other, and ends none" \
+  "decided w-own:a.test.sh w-own:b.test.sh uuuuuuu" "$(ru_named) $(ru_up)"
+run_orders_cfg "$RU" stopped w-own
+expect_eq "(sr3) stopped ends both, never another agent's, another session's w-own's, the landing, the follower or an unbooked process" \
+  "0 --uuuuu decided" "$ST $(ru_up) $(ru_named)"
+
+section "§STOPPED-CLOSES: a recorded stop closes the entry on an old list; with none recorded the refusal names the next command"
+# fails-when: a recorded stop is refused for an old list; the refusal names no command.
+expect_eq "(sc1) w-own closed on the old list" "1" "$(/usr/bin/grep -c 'name=w-own|by=human|reason=abandoned' "$RU_ACKS")"
+so_call 2026-08-04T00:00:00.000Z toolu_ru2 TaskStop '{"task_id":"w-busy"}' >> "$RUTR"
+run_orders_cfg "$RU" stopped w-busy
+expect_eq "(sc2) a stop before the launch is none: refused with the next command" "2 yes --uuuuu" \
+  "$ST $(case "$ERR" in (*TaskStop*ListAgents*"bash $HERE/stop-orders.sh stopped w-busy") echo yes ;; esac) $(ru_up)"
+( cd "$RU" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" ack w-busy ) >/dev/null 2>&1
+expect_eq "(sc3) a closed row's run is named" "decided w-busy:c.test.sh" "$(ru_named)"
+so_roster_row "$RU" w-claim ".bionic/docs/record/never-c.md" "" "" "claim-$$.test.sh"; ru_run "$SID" w-claim "claim-$$.test.sh"
+so_call 2026-09-05T00:55:00.000Z toolu_ru3 TaskStop '{"task_id":"w-claim"}' >> "$RUTR"
+run_orders_cfg "$RU" stopped w-claim
+expect_eq "(sc4) a claimed process that was its own run ends with it, and the entry closes" "0 --uuuuu- 1" \
+  "$ST $(ru_up) $(/usr/bin/grep -c 'name=w-claim|' "$RU_ACKS")"
+kill $RU_ALL 2>/dev/null; wait $RU_ALL 2>/dev/null
 
 section "§LANDED: stopped on a landed row needs no panel reading (AC-15.2)"
 # FIXTURE FIDELITY: the mark by the roster's one marker (`so_mark`); a metadata root of its own holds no transcript, so
