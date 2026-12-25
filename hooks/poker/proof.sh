@@ -761,7 +761,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     fi
     if [ "$SG_ACT" = permit ]; then
       BIONIC_ROOT="$PV_REPO"; bionic_need acts.sh acts_permit; acts_screen "" || :
-      acts_permit ${SG_OPS[@]+"${SG_OPS[@]}"} || { die "REFUSED — $ACTS_P_WHY. Nothing was recorded."; exit 1; }
+      acts_permit ${SG_OPS[@]+"${SG_OPS[@]}"} || { die "REFUSED — $ACTS_P_WHY. Nothing was recorded. Fix: session-poker.sh standing permit with that mended."; exit 1; }
       acts_row "$ACTS_PERMIT_ROW"; acts_key "$ACTS_PERMIT_ROW"
       bionic_need owed.sh owed_titled && owed_titled "$ACTS_KEY" "$ACTS_QUESTION ($ACTS_P_SAYS)" "$PV_PLAN" "$PV_REPO" \
         || { die "REFUSED — no yes at Claude Code's prompt stands for these words, this act and this thing; nothing was recorded. Fix: run it as a plain command, each word written out; with permission-screen: off every act runs unasked and needs none."; exit 1; }
