@@ -828,7 +828,7 @@ cg_names() {  # <root> <path>... -> each file whose code names the script, comme
 CG_T="$SANDBOX/card-gone"; mkdir -p "$CG_T/tests"
 printf 'bash "$S/payload/scripts/%s" release\n' "$CG_NAME" > "$CG_T/tests/x.test.sh"; printf '# %s\n' "/$CG_NAME" > "$CG_T/tests/y.test.sh"
 expect_eq "(cg1) a planted test that runs the script is named, one whose comment names it is not" "tests/x.test.sh" "$(cg_names "$CG_T" tests)"
-expect_eq "(cg2) no file of the tree is the script, and no code names it but the size check, which restores it from the tag" "|tests/release-check.test.sh" \
+expect_eq "(cg2) no file of the tree is the script, and no code names it" "|" \
   "$(cd "$REPO" && find hooks payload tests -name "$CG_NAME")|$(cg_names "$REPO" hooks payload tests)"
 
 finish
