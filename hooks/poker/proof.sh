@@ -615,9 +615,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     say "approve — undo: bash ${HOOK_DIR}/session-poker.sh approve $AP_NAME"
     exit 0
   }
-  # A raise is the person's, so its number is theirs. An overrun's raise closes its budget's ask, `budget:<b>`. One of
-  # live-spend is written by the hook after the call that asked it (lib/acts.sh `acts_ran`), never here: this verb
-  # cannot tell that call from a script's run of it.
+  # A raise is the person's, so its number is theirs. An overrun's raise closes its budget's ask, `budget:<b>`. A
+  # script runs this verb too, so live-spend is written after the asking call alone (lib/acts.sh `acts_ran`).
   raise_lines() {
     local adds=" --adds <minutes>" rc=0
     [ "$AP_RAISE" != live-spend ] || adds=""
@@ -631,7 +630,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       exit 1 ;; esac
     approval_who
     if [ "$AP_RAISE" = live-spend ]; then
-      say "approve raise — live-spend: $ALLOWANCE_N to $AP_NUM stands once this call returns, if its own command names that figure, as a script's does not; this verb wrote nothing."
+      say "approve raise — live-spend: $ALLOWANCE_N to $AP_NUM stands once this call returns, if its command names that figure; this verb wrote nothing."
       exit 0
     fi
     allowance_raise "$PV_PLAN" "$AP_RAISE" "$ALLOWANCE_N" "$AP_NUM" "$AP_ADDS" "$AP_WHO" "approve raise $AP_RAISE --to $AP_NUM" \
@@ -765,7 +764,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     if [ "$SG_ACT" = permit ]; then
       BIONIC_ROOT="$PV_REPO"; bionic_need acts.sh acts_permit; acts_screen "" || :
       acts_permit ${SG_OPS[@]+"${SG_OPS[@]}"} || { die "REFUSED — $ACTS_P_WHY. Nothing was recorded. Fix: session-poker.sh standing permit with that mended."; exit 1; }
-      say "standing — recorded once this call returns, if this command is its own, as a script's run is not: session-poker.sh standing lists its <n>, and BIONIC_RULING=standing.<n> before that act alone, from $PV_REPO, runs it with no prompt."
+      say "standing — recorded once this call returns, unless a script ran it: session-poker.sh standing lists its <n>, and BIONIC_RULING=standing.<n> before that act alone, from $PV_REPO, runs it with no prompt."
       exit 0
     fi
     if [ "$SG_ACT" = rule ]; then

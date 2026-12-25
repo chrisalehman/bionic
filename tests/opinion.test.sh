@@ -247,20 +247,17 @@ planned() {
 # exam <stub> [<n> [<cases>]]: one run over the stand-in; RC, OUT, and ASKED, the asks it made.
 exam() { : > "$STUB_DIR/pids"; OUT="$(STUB="$1" bash "$EX/run.sh" "$PL" "${@:2}" 2>&1)"; RC=$?; ASKED="$(/usr/bin/grep -c . "$STUB_DIR/pids")"; }
 approve() { OUT="$(cd "$T" && bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$@" 2>&1)"; RC=$?; }
-# spend <n>: a raise of the live-spend to <n> as a real call makes it: the gate asks the person, the verb runs, and the
-# hook after a call that ran records it.
+# spend <n>: a raise of the live-spend to <n> as a real call makes it: the gate, the verb, the hook after a call that ran.
 SPENT=0
 spend() {
-  local c="bash $BIONIC_HOOKS_DIR/session-poker.sh approve raise live-spend --to $1" u
-  SPENT=$((SPENT + 1)); u="toolu_spend$SPENT"
-  spend_hook bash-walls.sh PreToolUse "$c" "$u"
-  approve raise live-spend --to "$1"
-  [ "$RC" != 0 ] || spend_hook execution-recorder.sh PostToolUse "$c" "$u"
+  SPENT=$((SPENT + 1)); spend_hook bash-walls.sh "$1"; approve raise live-spend --to "$1"
+  [ "$RC" != 0 ] || spend_hook execution-recorder.sh "$1"
 }
-spend_hook() {  # <hook> <event> <command> <tool_use_id>
-  jq -n --arg s "$CLAUDE_CODE_SESSION_ID" --arg d "$T" --arg e "$2" --arg c "$3" --arg u "$4" \
-    '{session_id:$s, cwd:$d, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$c}, tool_use_id:$u, tool_response:{stdout:"", stderr:""}}' \
-    | (cd "$T" && env CLAUDE_CONFIG_DIR="$HOME/.claude" BIONIC_PLUGINS_DIR="$TMP/plugins" CLAUDE_PROJECT_DIR="$T" bash "$BIONIC_HOOKS_DIR/$1") >/dev/null 2>&1
+spend_hook() {  # <hook> <n>
+  jq -n --arg s "$CLAUDE_CODE_SESSION_ID" --arg d "$T" --arg c "bash $BIONIC_HOOKS_DIR/session-poker.sh approve raise live-spend --to $2" --arg u "toolu_spend$SPENT" \
+    --arg e "$([ "$1" = bash-walls.sh ] && echo PreToolUse || echo PostToolUse)" \
+    '{session_id:$s, cwd:$d, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$c}, tool_use_id:$u}' \
+    | (cd "$T" && CLAUDE_CONFIG_DIR="$HOME/.claude" CLAUDE_PROJECT_DIR="$T" bash "$BIONIC_HOOKS_DIR/$1") >/dev/null 2>&1
 }
 # rows <field>…: those fields of each row of the record, a row a line. 2 the plan, 8 the counts, 10 the dollars, 12 the allowance.
 rows() { awk -F' *[|] *' -v f="$*" '$2 ~ /^[0-9]/ { n = split(f, c, " "); for (i = 1; i <= n; i++) printf "%s%s", $(c[i] + 1), (i < n ? "|" : "\n") }' "$EX/RECORD.md"; }
