@@ -1999,6 +1999,8 @@ RR_MATRIX
         print "call\t" $2 "\t" e }'
     printf '%s\n' "$RR_GROWTH" | units_growth_said | awk 'NR == 1 { print "tasks\t" $0; next } NF { print "own\t" $0 }'
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
+    reader_events "$PV_PLAN" | awk -F'|' "$_READER_AWK"'ev() == "asked" && line_kv("permit") != "" {
+      print "permitted\t" line_kv("act") " on " line_kv("object") "\t" line_kv("permit") ", " line_kv("said") "\t" substr(line_kv("at"), 1, 10) }'
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"
     [ -z "${RR_TR:-}" ] || rr_fact ratio "$RR_TR"

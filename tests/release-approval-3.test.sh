@@ -459,6 +459,15 @@ expect_eq "SU-1 a standing approval and one use: two facts, the approval with it
   "$(fc_facts standing | gc .)|$(fc_has "$(fc_facts standing)" 'standing: standing.1 approval:deploy-web — deploys are yours')|$(fc_has "$(fc_facts standing)" 'standing.1 covered deploy-web · 2026-10-13')"
 expect_eq "SU-2 a log with no standing approval: the page prints and names none" "0|0|0" "$SU_NONE"
 
+section "§RULING-CITED: the facts show each act let through on a standing permission, with the permission it names (REQ-12 AC-12.2)"
+# fails-when: only the first use is kept, or a use is printed without its permission; one is lost once lifted; an act the screen answered is listed.
+rc_use() { printf '\nrun/v1|ev=asked|key=act:publishes|act=publishes|object=npm publish|use=%s|by=lead%s|command=npm publish|at=2026-10-13T10:3%s:00Z' "$@"; }
+fc_plan "$FC_GOOD
+run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=act publishes on npm publish|covers=publishes|said=ship when green|at=2026-10-12T10:30:00Z$(rc_use a '|permit=standing.1|said=ship when green' 1; rc_use b '|permit=standing.1|said=ship when green' 2; rc_use c '' 3)
+run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|lifted=1|at=2026-10-13T10:40:00Z"; fc_page
+expect_eq "RC-1 AC-12.2 two acts on one permission are two facts, each naming it and its words" "0|2|2" \
+  "$FC_RC|$(fc_facts permitted | gc .)|$(fc_facts permitted | gc 'publishes on npm publish · standing.1, ship when green · 2026-10-13')"
+
 section "§STANDING-RED: a standing red is named by the tick, the sitrep and the page, each with its suite and head, until its suite next runs green"
 # fails-when: one of the three omits an open standing red, the page's fact is not emitted, or one still names it after
 # a later green verdict of its suite.

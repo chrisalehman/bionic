@@ -744,7 +744,9 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
 
   # An early yes names each approval and the rows that wait on it, each at the sum of its text, and covers those
   # alone: a pattern would cover a name added later, and a budget no ask at all, so both are refused. A ruling is the
-  # person's words and covers nothing by itself, so it asks nothing. No number is used twice, since an act names one.
+  # person's words and covers nothing by itself, so it asks nothing. A permission is written only while their yes at the
+  # prompt stands for the same words: a script can hide the command from the gate. No number is used twice, since an act
+  # names one.
   poker_verb_standing() {
     local n="$SG_ARG" scope="" names covers="" asked="" title k rows t w act
     plan_verb_open standing
@@ -757,11 +759,20 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       t="$(reader_events "$PV_PLAN")" || poker_unread "the run's log" "standing $SG_ACT with the same words"
       n="$(printf '%s\n' "$t" | awk -F'|' "$_READER_AWK"'{ k = line_kv("key") } sub(/^(approve:)?standing[.]/, "", k) && k + 0 > m { m = k + 0 } END { print m + 1 }')"
     fi
-    if [ "$SG_ACT" = rule ]; then
+    if [ "$SG_ACT" = permit ]; then
+      BIONIC_ROOT="$PV_REPO"; bionic_need acts.sh acts_permit; acts_screen "" || :
+      acts_permit ${SG_OPS[@]+"${SG_OPS[@]}"} || { die "REFUSED — $ACTS_P_WHY. Nothing was recorded."; exit 1; }
+      acts_row "$ACTS_PERMIT_ROW"; acts_key "$ACTS_PERMIT_ROW"
+      bionic_need owed.sh owed_titled && owed_titled "$ACTS_KEY" "$ACTS_QUESTION ($ACTS_P_SAYS)" "$PV_PLAN" "$PV_REPO" \
+        || { die "REFUSED — no yes at Claude Code's prompt stands for these words, this act and this thing; nothing was recorded. Fix: run it as a plain command, each word written out; with permission-screen: off every act runs unasked and needs none."; exit 1; }
+      scope="$(log_text "$ACTS_P_SCOPE")"; covers="$(log_text "$ACTS_P_ACT")"; SG_ARG="$ACTS_P_SAID"
+      asked="recorded: BIONIC_RULING=standing.$n before that act alone, from $PV_REPO, runs it with no prompt"
+    fi
+    if [ "$SG_ACT" = rule ] || [ "$SG_ACT" = permit ]; then
       person_name "$PV_REPO" || { die "$PERSON_SAID"; exit 1; }
-      bionic_need proof.sh proof_approval_event && proof_approval_event "$PV_PLAN" "standing.$n" "by=$PERSON_NAME" scope=ruling "said=$(log_text "$SG_ARG")" \
-        || poker_unwritten "the ruling in the run's log" "standing rule with the same words"
-      say "standing — standing.$n recorded, given by $PERSON_NAME; it stands until lifted or the run ends."
+      bionic_need proof.sh proof_approval_event && proof_approval_event "$PV_PLAN" "standing.$n" "by=$PERSON_NAME" "scope=${scope:-ruling}" ${covers:+"covers=$covers"} "said=$(log_text "$SG_ARG")" \
+        || poker_unwritten "the words in the run's log" "standing $SG_ACT with the same words"
+      say "standing — standing.$n ${asked:-recorded}, given by $PERSON_NAME; it stands until lifted or the run ends."
       poker_undo "session-poker.sh standing" "<n>=$n"
       exit 0
     fi

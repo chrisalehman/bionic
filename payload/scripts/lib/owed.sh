@@ -453,7 +453,7 @@ _owed_covered() {
   case "$1" in approve:standing.*|approve:*[!A-Za-z0-9._-]*) return 1 ;; approve:?*) ;; *) return 1 ;; esac
   [ -f "$_OWED_P" ] && ! owed_never_covered "$1" >/dev/null && bionic_need log.sh log_append || return 1
   while IFS=$'\037' read -r n g a w u c _; do
-    case ",$c" in *",$k:"*) ;; *) continue ;; esac
+    case "$g|,$c" in approval:*",$k:"*) ;; *) continue ;; esac
     [ -n "$now" ] || now="$(owed_waiting "$_OWED_P" | awk -F'\t' -v k="$k" '$1 == k { print $1 ":" $2 ":" $3 }')" || return 1
     [ -n "$now" ] || return 1
     for e in $now; do case ",$c," in *",$e,"*) ;; *) continue 2 ;; esac; done
@@ -469,7 +469,19 @@ owed_standing_asked() {
   owed_lines "$2" "$3" | awk -F'|' -v key="approve:standing.$1" "$_READER_AWK"'
     line_kv("key") == key { st = line_kv("state"); t = line_kv("title") }
     END { n = split(t, w, " "); if (st != "open") exit 1
-      if (w[1] == "lift" && n == 3) print "lifted=1"; else if (w[1] == "give" && n == 4) print "scope=" w[3] " covers=" w[4]; else exit 1 }'
+      if (w[1] == "lift" && n > 2) print "lifted=1"; else if (w[1] == "give" && n == 4) print "scope=" w[3] " covers=" w[4]; else exit 1 }'
+}
+
+# owed_permit <standing.n> <plan> -> `<scope> TAB <act> TAB <words>` of the permission standing under it; 1 none.
+owed_permit() {
+  case "${1#standing.}" in "$1"|''|0*|*[!0-9]*) return 1 ;; esac
+  owed_standing "$2" | awk -F'\t' -v k="$1" '$1 == k && $2 ~ /^act / { print $2 "\t" $6 "\t" $4; f = 1 } END { exit !f }'
+}
+
+# owed_titled <key> <title> <plan> <root> -> 0 when the key's open round asks <title>.
+owed_titled() {
+  owed_lines "$3" "$4" | OWED_T="$(_owed_clean "$2")" awk -F'|' -v k="$1" "$_READER_AWK$_OWED_OPEN_AWK"'{ ask_open(k) }
+    END { $0 = OPEN; exit !(OPEN != "" && line_kv("title") == ENVIRON["OWED_T"]) }'
 }
 
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.

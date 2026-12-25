@@ -161,7 +161,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh order <words>   record the user's order, its words: an order event in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift   end the open order: an order: lifted line with the time"
   die "  bash ${HOOK_DIR}/session-poker.sh instruct <words> | lift I<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file [--starter person]   a standing instruction of the run, its words, signed by the orchestrator, or by the person with --starter person, as a lift and a file home are: every agent started after it is handed it, and the close holds while one has no home"
-  die "  bash ${HOOK_DIR}/session-poker.sh standing [rule <words> | give approval:<name>[,<name>…] | lift <n>]   alone, list what stands; rule records a ruling of the person's for this run in their words, asking nothing; give asks an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
+  die "  bash ${HOOK_DIR}/session-poker.sh standing [rule <words> | permit '<words>' --act '<act>' --on '<thing>' | give approval:<name>[,<name>…] | lift <n>]   alone, list what stands; rule records a ruling of the person's for this run in their words, asking nothing; permit records, on their yes at Claude Code's prompt, that BIONIC_RULING=standing.<n> before that act on that thing runs it unasked; give asks an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, and closes its ask; approve <name> --undo cancels it; approve D<n> --option <k> rules the decision on the person's option and approves it; approve raise <allowance> --to <n> --adds <minutes> (the whole minutes the raise adds) raises it to n, and asks by Claude Code's prompt; approve size-room --to <n> records the room"
   die "  bash ${HOOK_DIR}/session-poker.sh put step0|step1|step2|plan   run every check the step's approval needs, print its facts and open its ask at its document's sum; approve <name> checks again; step2 asks a fresh model about the design first, and its objection holds both until the design changes or is kept: put step2 --kept '<why the design it names does not fit>'"
   die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> | <setting> --undo   record the person's choice of a setting on the lead's word: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
@@ -586,9 +586,9 @@ case "$VERB" in
     case "$IN_REF$IN_WORDS" in *$'\n'*|*$'\r'*) usage "instruct takes one line." ;; esac
     ;;
   standing)
-    SG_ACT="${1:-list}"; SG_ARG="${*:2}"
-    case "$#:$SG_ACT:$SG_ARG" in *$'\n'*|*$'\r'*) false ;; 0:*|2:give:*|2:lift:*|*:rule:*[![:space:]]*) ;; *) false ;; esac \
-      || usage "standing takes rule <words> on one line, give <scope>, lift <n>, or nothing: the list."
+    SG_ACT="${1:-list}"; SG_ARG="${*:2}"; SG_OPS=("${@:2}")
+    case "$#:$SG_ACT:$SG_ARG" in *$'\n'*|*$'\r'*) false ;; 0:*|2:give:*|2:lift:*|*:rule:*[![:space:]]*|*:permit:*) ;; *) false ;; esac \
+      || usage "standing takes rule <words> on one line, permit '<words>' --act '<act>' --on '<thing>', give <scope>, lift <n>, or nothing: the list."
     ;;
   order)
     OR_LIFT=""; OR_WORDS="$*"

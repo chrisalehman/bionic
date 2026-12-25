@@ -2642,7 +2642,7 @@ _wall_expand() {
 # wall_ask: a command whose row in lib/acts.sh asks is the person's; a verb with no row is blocked. An agent's is
 # refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the project
 # sets `permission-screen: off`. A command not read whole is refused there: nobody asked could tell what they allow. So
-# is a merge that names no commit: a yes covers one.
+# is a merge that names no commit: a yes covers one. An act the permission its command names covers runs unasked.
 BIONIC_WALL_ASKS=""
 wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
@@ -2650,7 +2650,7 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   _wall_expand "$COMMAND"
   local ACTS_CWD="" by _EG_CWD _EG_CWD_SRC _EG_MOVING
   case "$_WALL_EXPANDED" in *push*) _eg_git_cwd push; ACTS_CWD="$_EG_CWD" ;; esac
-  acts_ask "$COMMAND" "$_WALL_EXPANDED" || [ -n "$ACTS_UNKNOWN$ACTS_LEAD$ACTS_UNREAD" ] || return 0
+  acts_ask "$COMMAND" "$_WALL_EXPANDED" || [ -n "$ACTS_UNKNOWN$ACTS_LEAD$ACTS_UNREAD$ACTS_PERMIT" ] || return 0
   if [ -n "$ACTS_UNKNOWN" ]; then
     fold_block exit2 unknown-verb "${ACTS_UNKNOWN#* } is no command of ${ACTS_UNKNOWN%% *}; it did not run" "call it bare to list verbs" ""
     return 2
@@ -2683,7 +2683,12 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
 $_n"
     return 2
   fi
-  [ -n "$ACTS_ASKS" ] || return 0
+  if [ -n "$ACTS_REFUSED" ]; then
+    fold_block exit2 ask "the permission named does not let it run" "write it as below" \
+      "It did not run: $ACTS_REFUSED. The one way to write it: BIONIC_RULING=standing.<n> <the act>, alone, from $BIONIC_ROOT. With no prefix it goes to the person."
+    return 2
+  fi
+  [ -n "$ACTS_ASKS" ] && [ -z "$ACTS_PERMIT" ] || return 0
   ACTS_SAY="$ACTS_SAY With nobody here to answer, it does not run; to run it yourself: ${COMMAND:0:300}"
   fold_ask "$ACTS_SAY"
   BIONIC_WALL_ASKS="$ACTS_ASKS"
