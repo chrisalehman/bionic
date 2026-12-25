@@ -398,7 +398,7 @@ wat_owed() { /usr/bin/grep -c '^restart	hooks/hooks.json	' "${PROJ}/.bionic/tmp/
 wat_why() { sed -n 's/^why=//p' "${PROJ}/.bionic/tmp/watch-${SID_LIVE}.state"; }
 fresh; printf '{"hooks":{"x":1}}' > "$TREE/hooks/hooks.json"; agent_works
 run_watch BIONIC_WATCH_DEADLINE=3
-expect_eq "WAT-1 an agent out, the watcher ends its span at rest, waking nobody" "0||renew" "$WRC|$WOUT$WERR|$(wat_why)"
+expect_match "WAT-1 an agent out, the watcher ends its span waking once, to renew" "2|woke|bionic watch: RENEW - *" "$WRC|$(wat_why)|$WERR"
 expect_eq "WAT-1a AC-12.1 …and its last pass owes no restart while the agent works" "0" "$(wat_owed)"
 rm -f "$RF" "${PROJ}/.bionic/tmp/watch-${SID_LIVE}.state"
 run_watch BIONIC_WATCH_DEADLINE=3

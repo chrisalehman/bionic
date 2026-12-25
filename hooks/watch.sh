@@ -17,8 +17,8 @@
 # rests the record `killed`; a watcher the record no longer names never wakes.
 # A restart is the pass's to owe, like any act. No wake is under 2 s: the platform caps quick wakes.
 # BIONIC_WATCH_LOOK keeps a pass's look at a run waiting on its request alone.
-# Before the platform's timeout it ends: the request open (BIONIC_WATCH_PR) wakes once; else it rests, `renew` with
-# an agent out. BIONIC_WATCH_DEADLINE: that span (s).
+# Before the platform's timeout it ends: an agent out, since a hung one ends no turn, or the request open
+# (BIONIC_WATCH_PR) wakes once; else it rests. BIONIC_WATCH_DEADLINE: that span (s).
 #
 # By hand: printf '{"session_id":"<sid>","cwd":"<project>","hook_event_name":"SessionStart"}' \
 #   | bash <plugin-root>/hooks/watch.sh
@@ -170,10 +170,9 @@ while :; do
   watch_wait "$W_ROOT" "$W_SID" "$$" "$W_WAIT" >/dev/null 2>&1
 
   if [ $(( $(date +%s) - W_BORN + W_IV )) -ge "$W_SPAN" ]; then
-    if [ -z "$W_PR" ] || [ ! -s "$W_PR" ]; then
-      W_OPEN="$(roster_open_names "$(roster_path "$W_ROOT" "$W_SID")" "$W_ROOT/.bionic/tmp/sweeper-$W_SID.state" "$W_SID")"
-      w_rest "$([ -n "$W_OPEN" ] && echo renew || echo limit)"
-    fi
+    W_OPEN="$(roster_open_names "$(roster_path "$W_ROOT" "$W_SID")" "$W_ROOT/.bionic/tmp/sweeper-$W_SID.state" "$W_SID")"
+    [ -n "$W_OPEN" ] && w_wake "bionic watch: RENEW - the watch has run its day with an agent still out: end this turn; its end starts a new watch"
+    [ -n "$W_PR" ] && [ -s "$W_PR" ] || w_rest limit
     w_wake "bionic watch: RENEW - the watch has run its day with the pull request open: end this turn; its end starts a new watch"
   fi
   W_REST="$W_IV"; [ "$W_RC" = 124 ] || [ "$W_TOOK" -le "$W_REST" ] || W_REST="$W_TOOK"
