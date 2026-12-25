@@ -1200,23 +1200,23 @@ _reader_facts2() {  # <plan> <spec>
     esac
   done
 }
-# A base that is a release holds nothing past it, and `release_base` would name the release before.
-_reader_lead() {  # <plan> -> the work on the plan's base since the last release
-  local r b t="" say="not known"
-  r="$(plan_read_root "$1")"
-  if [ -n "$r" ] && bionic_need worktree.sh release_base && bionic_need proof.sh proof_plan_base && b="$(proof_plan_base "$1")" \
-     && proof_base_id "$b" && b="$(git -C "$r" rev-parse --verify -q "$b^{commit}" 2>/dev/null)"; then
+# A base that is a release holds nothing past it; `release_base` would name the release before.
+_reader_lead() {  # <plan> -> the work on its base since the last release
+  local r b t d say="not known"
+  r="$(plan_read_root "$1")"; r="${r:-/}"
+  if bionic_need worktree.sh release_base && bionic_need proof.sh proof_plan_base \
+     && b="$(git -C "$r" rev-parse --verify -q "$(proof_plan_base "$1")^{commit}" 2>/dev/null)"; then
     t="$(git -C "$r" tag --points-at "$b")"; say="nothing since tag ${t%%$'\n'*}"
     if [ -z "$t" ]; then
-      ! release_base "$1" "$r" "$b" || t="$(git -C "$r" tag --points-at "$RB_RELEASE")"
-      say="no release before it"
-      [ -z "$t" ] || say="tag ${t%%$'\n'*} · commits $(git -C "$r" rev-list --count "$RB_RELEASE..$b") ·$(git -C "$r" diff --shortstat "$RB_RELEASE" "$b" | /usr/bin/grep . || echo ' no change in code')"
+      say="no release before it"; ! release_base "$1" "$r" "$b" || t="$(git -C "$r" tag --points-at "$RB_RELEASE")"
+      d="$(git -C "$r" diff --shortstat "$RB_RELEASE" "$b" 2>/dev/null)"
+      [ -z "$t" ] || say="tag ${t%%$'\n'*} · commits $(git -C "$r" rev-list --count "$RB_RELEASE..$b")${d:+ ·$d}"
     fi
   fi
   printf 'already on the base: %s\n' "$say"
 }
 # `fill_gate_width` answers one for a gate it cannot ask, so the gate is asked first.
-_reader_room() {  # <plan> <peak width> -> what the machine has room for now
+_reader_room() {  # <plan> <peak width>
   bionic_need fill.sh fill_gate_width && [ -n "$(gate_room --plan "$1" 2>/dev/null)" ] || { echo 'room not measured'; return; }
   fill_facts_load "$1"; echo "room for $(fill_gate_width 0 0 "$2") now"
 }
@@ -1225,10 +1225,9 @@ _reader_facts3() {  # <plan>
   rows="$(units_rows "$1" 2>/dev/null)"; cells="$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $4 }')"
   _reader_settings "$p" "$_READER_BRANCHES"; _reader_lead "$p"
   echo 'group: Tasks'
-  # A cell's marks start at its first ` · <word>`, alone or before a colon. What a task waits on is read in the document, its reason too.
-  while IFS=$'\037' read -r id kind say marks; do
-    [ -n "$id" ] || continue
-    v="$(units_kind_role "$kind" "$marks" "$p")"; plan_cut "$say" || :
+  # A cell's marks start at its first ` · <word>`, alone or before a colon; the waits are read in the document.
+  while IFS=$'\037' read -r id kind say marks && [ -n "$id" ]; do
+    v="$(units_kind_role "$kind" "$marks" "$p")"; plan_cut "$say"
     printf '%s: %s\n%s says: %s\n%s done by: %s\n%s marks: %s\n' "$id" "$(plan_task_title "$say")" "$id" "${PLAN_CUT_REST:-nothing stated}" \
       "$id" "${v:-$(units_kind_offer "$kind")}" "$id" "$marks"
   done <<< "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { t = $4; m = ""
@@ -1238,12 +1237,12 @@ _reader_facts3() {  # <plan>
   echo 'group: Order'
   ceil="$PLAN_DOC_WRITERS"; case "$ceil" in ''|*[!0-9]*|0) ceil="$(printf '%s\n' "$rows" | /usr/bin/grep -c .)" ;; esac
   v="$(units_plan_chain "$1" "$ceil" "$rows" "$(units_edges "$1" 2>/dev/null)")" || printf 'longest chain: not computed: %s\n' "${v#units_width: }"
-  k="$(printf '%s\n' "$v" | awk -F'\t' '$1 == "width" { print $2 }')"
+  k="$(sed -n 's/^width.//p' <<< "$v")"
   printf '%s\n' "$v" | awk -F'\t' -v room="${k:+$(_reader_room "$p" "$k")}" '$1 == "chain" { c = $2; gsub(/,/, ", ", c); print "longest chain: " (c == "" ? "no open task" : c " · " $3 " min") }
     $1 == "total" { print "work in all: " $2 " min" } $1 == "width" { print "peak width: " $2 " · " room } $1 == "mean" { print "mean width: " $2 }'
   echo 'group: Size'
   while read -r k _ rule _; do
-    case "$rule" in -) rule='no rule for going over it' ;; \?) rule='its rule is no whole number' ;; *) rule="over by up to $rule lands, listed" ;; esac
+    case "$rule" in [-?]) rule='no rule for going over it' ;; *) rule="over by up to $rule lands, listed" ;; esac
     [ "$k" != comment ] || { printf 'size comment: net 0 · %s\n' "$rule"; continue; }
     v="$k-"; set -- $(printf '%s\n' "$cells" | plan_size_sum "${v#code-}")
     printf 'size %s: adds %s · removes %s · net %s · %s of %s rows state a size · %s\n' "$k" "$1" "$2" "$(( $1 - $2 ))" "$3" "$4" "$rule"

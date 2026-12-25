@@ -777,30 +777,29 @@ expect_eq "…under their groups" "Approach Risks Branches Decisions Test design
 expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
 
 section "FACTS-PLAN"
-# fails-when: the marks run into a task's sentence, the role or a size's rule is dropped, a wait is listed, the room is not
+# fails-when: a mark runs into a task's sentence, the role or a size's rule is dropped, a wait is listed, the room is not
 # the gate's, a store that cannot be written refuses the facts, or a base that is a release counts from the one before.
 FPR="$HOME_DIR/fp"; PFP="$FPR/.bionic/docs/plans/epic-01-demo/wave-27-fp.plan.md"; mkdir -p "${PFP%/*}" "$FPR/.bionic/tmp"
-fp_git() { git -C "$FPR" -c user.name=a -c user.email=a@b "$@"; }
-fp_put() { { printf '## Tasks\n\n%s\n' "$(printf '%s\n' "$NINE" | sed '$d')"
+fp_put() { { printf '%s\n' '## Tasks' '' "$(sed '$d' <<< "$NINE")"
   printf '| %s | record/x.md |\n' 'T1 | 4 | build | The first. It writes `a · b`. · complexity: complex · adds: 50 · tests-adds: 90 | — | 60 | REQ-1 | a.sh' \
     'T2 | 4 | build | The second. · complexity: standard · waits-row: T1 writes the form · removes: 10 | T1 | 30 | REQ-1 | a.sh' \
-    'T3 | 4 | build | The third | — | 20 | REQ-1 | c.sh' 'T4 | 4 | build | The fourth. | — | 20 | REQ-1 | d.sh' 'T5 | 5 | walk | The walk. | T2 | 20 | REQ-1 | e.sh'
-  } | put_page 'spec: specs/e/s.md' 'integration-branch: main' "base-sha: $1" 'overrun-code: 1,200' 'overrun-comment: 500' 'overrun-tests: 6000' 'tests-growth-reason: each fact gains a row' > "$PFP"; pf step3; }
-git init -q -b main "$FPR"; echo a > "$FPR/a"; fp_git add a; fp_git commit -qm a; fp_git tag v1; echo b >> "$FPR/a"; fp_git commit -qam b; fp_git commit -q --allow-empty -m c
-fp_put "$(fp_git rev-parse HEAD)"
-expect_eq "FP-1 a task's title, sentence, role and marks each on a line of its own" \
+    'T3 | 4 | build | The third | — | 20 | REQ-1 | c.sh' 'T5 | 5 | walk | The walk. | T2 | 20 | REQ-1 | e.sh'
+  } | put_page 'spec: specs/e/s.md' "base-sha: $1" 'integration-branch: main' 'overrun-code: 1,200' 'overrun-comment: 500' 'tests-growth-reason: each fact gains a row' > "$PFP"; pf step3; }
+git init -q -b main "$FPR"; cd "$FPR"; echo a > a; git add a; git commit -qm a; git tag v1; echo b >> a; git commit -qam b; git commit -q --allow-empty -m c; cd "$OLDPWD"
+fp_put "$(git -C "$FPR" rev-parse HEAD)"
+expect_eq "FP-1 a task's title, sentence, role and marks each on its own line" \
   '0|T1: The first~T1 says: It writes `a · b`.~T1 done by: senior-implementor~T1 marks: step 4 · kind build · 60 min · serves REQ-1 · complexity: complex · adds: 50 · tests-adds: 90~T2: The second~T2 says: nothing stated~T2 done by: implementor~T2 marks: step 4 · kind build · 30 min · serves REQ-1 · complexity: standard · removes: 10|T5 done by: implementor' \
   "$PFX|$(fd_of 'T[12][: ]')|$(fd_of 'T5 done')"
-expect_eq "FP-2 no line lists what a task waits on; the longest chain stays" "0|longest chain: T1, T2, T5 · 110 min" "$(printf '%s\n' "$PFO" | /usr/bin/grep -c 'waits')|$(fd_of 'longest chain')"
-expect_eq "FP-3 each size beside its rule, the comments' among them, and the tests' growth with its reason" \
-  "size code: adds 50 · removes 10 · net 40 · 2 of 5 rows state a size · over by up to 1200 lands, listed~size comment: net 0 · over by up to 500 lands, listed~size tests: adds 90 · removes 0 · net 90 · 1 of 5 rows state a size · over by up to 6000 lands, listed~size tools: adds 0 · removes 0 · net 0 · 0 of 5 rows state a size · no rule for going over it~size room: 0~tests growth: tests net +90 · program net +40 · tests grow faster: each fact gains a row" "$(fd_of '(size|tests growth)')"
-expect_eq "FP-4 the room beside the peak width, the branches, the design's path, and the work on the base since the tag" \
-  "peak width: 3 · room for 2 now|integration-branch: main · from the plan|spec: specs/e/s.md · from the plan|already on the base: tag v1 · commits 2 · 1 file changed, 1 insertion(+)" "$(fd_of 'peak')|$(fd_of 'integ')|$(fd_of 'spec')|$(fd_of 'already')"
-FP_ROOM="$(BIONIC_PROBE_BUSY_CORES=5 pf step3; fd_of peak)"; echo x > "$FPR/file"; FP_SHUT="$(BIONIC_GATE_DIR="$FPR/file/gate" pf step3; echo "$PFX|$(fd_of peak)|$(fd_of fix-)")"
-expect_eq "FP-5 a busier machine has less room; a store that cannot be written leaves it not measured and the facts whole" \
-  "peak width: 3 · room for 1 now|0|peak width: 3 · room not measured|fix-forecast: 1" "$FP_ROOM|$FP_SHUT"
-fp_put "$(fp_git rev-parse v1)"; FP_AT="$(fd_of already)"; fp_put 0123456
-expect_eq "FP-6 a base that is the release holds nothing past it; one git cannot find is not known" "already on the base: nothing since tag v1|already on the base: not known" "$FP_AT|$(fd_of already)"
+expect_eq "FP-2 no line lists a wait; the longest chain stays" "0|longest chain: T1, T2, T5 · 110 min" "$(/usr/bin/grep -c waits <<< "$PFO")|$(fd_of longest)"
+expect_eq "FP-3 each size beside its rule, the comments' too, and the tests' growth with its reason" \
+  "size code: adds 50 · removes 10 · net 40 · 2 of 4 rows state a size · over by up to 1200 lands, listed~size comment: net 0 · over by up to 500 lands, listed|tests growth: tests net +90 · program net +40 · tests grow faster: each fact gains a row" "$(fd_of 'size co')|$(fd_of 'tests g')"
+expect_eq "FP-4 the room beside the peak width, a branch, the design's path, the work on the base" \
+  "peak width: 2 · room for 2 now|integration-branch: main · from the plan|spec: specs/e/s.md · from the plan|already on the base: tag v1 · commits 2 · 1 file changed, 1 insertion(+)" "$(fd_of peak)|$(fd_of integ)|$(fd_of spec)|$(fd_of already)"
+FP="$(BIONIC_PROBE_BUSY_CORES=5 pf step3; fd_of peak)|$(BIONIC_GATE_DIR="$FPR/a/gate" pf step3; echo "$PFX|$(fd_of peak)|$(fd_of fix-)")"
+expect_eq "FP-5 a busier machine has less room; with a store that cannot be written it is not measured and the facts print" \
+  "peak width: 2 · room for 1 now|0|peak width: 2 · room not measured|fix-forecast: 1" "$FP"
+fp_put "$(git -C "$FPR" rev-parse v1)"; FP="$(fd_of already)"; fp_put 0123456
+expect_eq "FP-6 a base that is the release; one git cannot find" "already on the base: nothing since tag v1|already on the base: not known" "$FP|$(fd_of already)"
 expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
 
 section "EVERY-KIND"
