@@ -309,8 +309,9 @@ SWEEPER="${_STOP_HOOK_DIR_ABS}/session-sweeper.sh"
 # <files>, `close` for an open row whose agent ended met (`roster_ended`), `closing` for one just judged.
 CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEMA}|" -v sid="$BIONIC_SID" \
                  -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" "$_ROSTER_OPEN_AWK"'
+  # A closed agent is listed under no kind: nothing it answers can matter now.
+  function closed(nm) { return (nm in ACK) && _roster_discharged(born[nm], ACK[nm]) }
   function close_line(nm, k) {
-    if ((nm in ACK) && _roster_discharged(born[nm], ACK[nm])) return
     printf "%s\t%s\t%s\t%s\n", ((nm in agent) ? agent[nm] : "-"), nm, k, row[nm]
   }
   BEGIN { _roster_acks(ENVIRON["LG_ACKS"], ACK) }
@@ -346,7 +347,8 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
     if (aid != "") agent[name] = aid
     if (tid != "") tm[name] = tid
     dl[name] = deliv; row[name] = $0; gsub(/\t/, " ", row[name])
-    if (_roster_occupied_at($0) "" > born[name] "") born[name] = _roster_occupied_at($0)
+    # A launch refused, or still at the wall, started nothing and so reopens nothing.
+    if (_roster_live(_roster_kv($0, "status")) && _roster_occupied_at($0) "" > born[name] "") born[name] = _roster_occupied_at($0)
     gsub(/\t/, " ", fls)
     fl[name] = fls
   }
@@ -362,7 +364,7 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
       # By name second, over teammate rows only.
       if (nm == "" && atype != "" && (atype in seen) && tm[atype] != "") nm = atype
       # A stop on no row of ours, as the harness sends for its own agents, is not ours to answer.
-      if (nm == "") exit
+      if (nm == "" || closed(nm)) exit
       a = ((nm in agent) && agent[nm] != "") ? agent[nm] : pid
       # Both keys: the marker may carry the row id or the payload id.
       k = (reentry || (a in swept) || (pid in swept)) ? "end" : "verdict"
@@ -374,6 +376,7 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
 
     for (i = 1; i <= n; i++) {
       nm = order[i]
+      if (closed(nm)) continue
       if (ENDED[nm] ~ /^(MET|NONE)$/) close_line(nm, "close")
       # Teammates are the SubagentStop arm; the sweep only supersedes a latest UNMET whose deliverable is now found.
       if (tm[nm] != "") {

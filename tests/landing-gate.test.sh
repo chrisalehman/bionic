@@ -577,6 +577,37 @@ run_gate "$GATE" "$(stop_payload "$R9B" "$SID" false)"
 expect_eq "9b: once acked, the same sweep passes" "pass" "$(lg_verdict)"
 expect_empty "9c: …silently — the orchestrator already accounted for it" "$OUT_STDERR"
 
+# The sibling logs each start of the judging program, then runs it: a count, which the machine's load cannot move.
+CNT="$(plant_tree hooks-counting)"
+printf '#!/bin/bash\necho "$*" >>"%s"\nexec bash "%s" "$@"\n' "$CNT/asked" "$SWEEPER_BIN" >"$CNT/hooks/session-sweeper.sh"
+asked() { sed -n 's/^verdict //p' "$CNT/asked" | xargs; }
+turn() { : >"$CNT/asked"; run_gate "$CNT/hooks/stop.sh" "$(stop_payload "$R9S" "$SID" false)"; }
+row() { add_row "$1" name="$2" agent_id="a-$2" deliverable=.bionic/docs/record/never.md launched_at="$(iso_ago 600)" "${@:3}"; }
+failed() { swept_marker_write "$(roster_of "$1")" "$(iso_ago 500)" "$SID" "$2" "a-$2" UNMET; }
+shut() {  # <repo> <name>: closed by the person, stamped early enough for a later launch to follow
+  local l="$1/.bionic/tmp/sweeper-$SID.state"
+  ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER_BIN" ack "$2" --by human ) >/dev/null 2>&1
+  sed "s/|at=[^|]*/|at=$(iso_ago 300)/" "$l" >"$l.t" && mv "$l.t" "$l"
+}
+
+R9S="$(make_wave_repo r9s)"
+row "$R9S" gone teammate_id=t; failed "$R9S" gone; row "$R9S" mute; shut "$R9S" mute
+turn; S1="$(asked)"; shut "$R9S" gone; turn; S2="$(asked)"
+for s in launching refused; do row "$R9S" gone status=$s agent_id= launched_at="$(iso_ago 60)"; done
+turn; S3="$(asked)"; row "$R9S" gone teammate_id=t launched_at="$(iso_ago 30)"; turn
+expect_eq "9d: judged while open; not once closed, nor after a refused launch; again once launched" \
+  "gone|||gone" "$S1|$S2|$S3|$(asked)"
+
+R9L="$(make_wave_repo r9l)"
+for n in new again open; do row "$R9L" $n teammate_id=t; done
+row "$R9L" idle teammate_id=t deliverable=
+failed "$R9L" again; failed "$R9L" open
+for n in new again idle; do shut "$R9L" $n; done
+: >"$CNT/asked"
+for n in new again idle open; do run_gate "$CNT/hooks/stop.sh" "$(substop_payload "$R9L" "$SID" "a-$n" $n false)"; done
+expect_eq "9e: at its own stop a closed agent is neither judged nor marked ended" \
+  "open|open" "$(asked)|$(te_lines "$R9L" | sed 's/.*|name=\([^|]*\)|.*/\1/' | xargs)"
+
 section "Section 11: the payload session key is shape-checked before it becomes a path"
 
 # `roster-${SID}.state` interpolates the payload's session id into a path the sweep WRITES to, so a key carrying path
