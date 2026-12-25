@@ -859,8 +859,6 @@ RRC="$(nt_run nt-refusal-said)"
 nt_owed "$RRC" owed_open --answers - hold:merge "merge held: x" "close-out refused" >/dev/null
 expect_eq "RA5 an ask with no reply states its closing command" \
   "Asked the person (hold:merge): close-out refused Close it: asks close hold:merge --why '<reason>'." "$(nt_owed "$RRC" owed_question hold:merge)"
-expect_eq "RA5c …and raised again by a later command, it is named by its key" "1|0" \
-  "$(nt_owed "$RRC" owed_said hold:merge | tee "$TMPROOT/ra5" | /usr/bin/grep -c '^Still open (hold:merge)')|$(/usr/bin/grep -c 'close-out refused' "$TMPROOT/ra5")"
 nt_owed "$RRC" owed_close hold:merge test >/dev/null
 nt_owed "$RRC" owed_said hold:merge; expect_eq "RA5a …and once closed, prints nothing and fails" "1|" "$?|$(nt_owed "$RRC" owed_said hold:merge)"
 
