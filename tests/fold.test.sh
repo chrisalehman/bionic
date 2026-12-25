@@ -743,7 +743,7 @@ pm_got() { ak_wall "$1" "${2:-}"; printf '%s|%s' "$AK_RC" "$(ask_of | /usr/bin/g
 require_helpers pm_run pm_n pm_got
 PM_C="$FC_SP standing permit 'ship it when green' --act 'publishes' --on 'npm publish'"; PM_R=BIONIC_RULING=standing.1
 pm_run "$PM_C"; expect_eq "p1: run where no screen opened, it records nothing" "1|0" "$AK_RC|$(pm_n)"
-pm_run "$FC_SP standing permit"; expect_contains "p1b: with no words it says what it takes" "standing permit takes '<words>'" "$AK_OUT"
+pm_run "$FC_SP standing permit"; expect_contains "p1b: with no words it says what it takes" "standing permit takes <words>" "$AK_OUT"
 ak_wall "$PM_C"; expect_contains "p2: it goes to the screen with the act, the thing and the words" \
   "Give this permission? (publishes on npm publish, in your words: ship it when green)" "$(ask_of)"
 pm_run "${PM_C/npm publish/npm publish x}"; expect_eq "p3: that yes records no other" "1|0" "$AK_RC|$(pm_n)"

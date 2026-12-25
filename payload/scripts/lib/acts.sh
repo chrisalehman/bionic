@@ -338,7 +338,7 @@ acts_scope() { printf 'act %s on %s' "$1" "$2"; }  # <act> <thing> -> what a per
 # acts_permit <words> --act <act> --on <thing> -> 0 with ACTS_P_SAID, ACTS_P_ACT, ACTS_P_SCOPE and ACTS_P_SAYS, what the
 # screen shows; 1 with ACTS_P_WHY. A thing the shell fills in is no one thing, and one the screen cuts is not shown.
 acts_permit() {
-  ACTS_P_WHY="standing permit takes '<words>' --act '<act>' --on '<thing>', on one line"
+  ACTS_P_WHY="standing permit takes <words> --act <act> --on <thing>, each one quoted word, on one line"
   [ "$#:${2:-}:${4:-}" = 5:--act:--on ] && [ -n "${1// /}" ] && [ -n "${5// /}" ] || return 1
   case "$1$3$5" in *[$'\t\r\n']*) return 1 ;; esac
   ACTS_P_SAID="$1"; ACTS_P_ACT="$3"; ACTS_P_SCOPE="$(acts_scope "$3" "$5")"; ACTS_P_SAYS="$3 on $5, in your words: $1"

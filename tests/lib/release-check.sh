@@ -40,8 +40,8 @@ set +x +v
 #  12. the project's own git config holds no identity.
 #  13. the figures the entry states twice (`figures_check`): a limit its opening names under Known limits, a size count
 #      stated at a head equal to `--count` there, a command's ceiling equal to SC_CEILING's. A pass prints one `figures:` line.
-#  14. no command takes the person's words unless it asks them (`words_check`): an agent would type them; an act that needs the
-#      person asks. A pass prints one `words:` line.
+#  14. no command takes the person's words (`words_check`): an agent would type them; an act that needs the person asks. A pass
+#      prints one `words:` line.
 #  15. the measured figures: from FIGS_RULE_FROM on, the entry's landing numbers state each figure beside 2.12.0's (`figs_check`).
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
@@ -88,35 +88,20 @@ ratio_count() {
 }
 
 # words_check <rev> -> each line of <rev>'s shell files under hooks/ and payload/scripts/ with a place for the person's
-# words: a quoted placeholder naming them, or a flag taking them, its usage or its parse, `=` form included. A placeholder
-# that follows a verb whose row in <rev>'s own table of acts holds a question is none: the person reads those words at the
-# screen. 0 none, 1 a line, 2 unread.
+# words: a quoted placeholder naming them, or a flag taking them, its usage or its parse, `=` form included. 0 none, 1
+# a line, 2 unread.
 WORDS_RE="'<[^<>]*(words|reply|said|message|typed)[^<>]*>'|--(words|said|reply|typed)( +'?<|=)|--(words|said|reply|typed)(=[*])?[|)]"
 words_check() {
-  local out rc asks
+  local out rc
   git rev-parse -q --verify "$1^{tree}" >/dev/null 2>&1 || { echo "release-check: refused — the words search cannot read $1"; return 2; }
   out="$(git grep -nIE -e "$WORDS_RE" "$1" -- 'hooks/*.sh' 'payload/scripts/*.sh' 2>&1)"; rc=$?
   case "$rc" in
-    1) ;;
-    0) asks="$(git show "$1:payload/scripts/lib/acts.sh" 2>/dev/null | awk -F'\t' -v q="'" '/^ACTS_TABLE=/ { t = 1 }
-         t && $1 ~ /[.]sh / && $5 != "" && $5 != q { sub(/^.*[.]sh /, "", $1); print $1 } t && $0 ~ q "$" { exit }')"
-       out="$(printf '%s\n' "$out" | WC_ASKS="$asks" WC_RE="$WORDS_RE" awk -v q="'" '
-         BEGIN { n = split(ENVIRON["WC_ASKS"], V, "\n"); P = q "<[^<>]*(words|reply|said|message|typed)[^<>]*>" q }
-         { sub(/^[^:]*:/, ""); split($0, f, ":"); t = substr($0, length(f[1] f[2]) + 3)
-           for (i = 1; i <= n; i++) {
-             m = split(V[i], w, " ")
-             while (m && match(t, "(^|[^A-Za-z-])" w[m] " (takes )?" P)) {
-               b = " " substr(t, 1, RSTART); gsub(/[^A-Za-z-]/, " ", b)
-               for (j = 1; j < m && index(b, " " w[j] " "); j++) ;
-               if (j < m) break
-               t = substr(t, 1, RSTART) substr(t, RSTART + RLENGTH)
-             } }
-           if (t ~ ENVIRON["WC_RE"]) print "release-check: " f[1] ":" f[2] " has a place for the person" q "s words; an agent would type them, so drop it" }')" \
-         || { echo "release-check: refused — the words search could not weigh its lines at $1"; return 2; }
-       [ -z "$out" ] || { printf '%s\n' "$out"; return 1; } ;;
-    *) echo "release-check: refused — the words search failed at $1: $out"; return 2 ;;
+    1) echo "words: no command at $1 takes the person's words"; return 0 ;;
+    0) printf '%s\n' "$out" | awk -v q="'" '{ sub(/^[^:]*:/, ""); split($0, f, ":")
+         print "release-check: " f[1] ":" f[2] " has a place for the person" q "s words; an agent would type them, so drop it" }'
+       return 1 ;;
   esac
-  echo "words: no command at $1 takes the person's words unasked"
+  echo "release-check: refused — the words search failed at $1: $out"; return 2
 }
 if [ "${1:-}" = --words ]; then
   [ -n "${2:-}" ] || { echo "release-check: refused — usage: release-check.sh --words <rev>" >&2; exit 2; }

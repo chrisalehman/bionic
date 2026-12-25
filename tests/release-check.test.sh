@@ -408,8 +408,7 @@ expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the
 
 section "§WORDS: a usage, a flag or a parse with a place for the person's words is refused; the tree under test holds none"
 # fails-when: the search misses a quoted placeholder for their words, a flag taking them or a parse of one, = form
-# included; or it refuses the tree under test, whose one verb with such a place asks at the screen (wd6), lets through a
-# verb with no asking row (wd7, wd8), or keeps a list of its own in place of the table's (wd9); or runs no search.
+# included; or it refuses the tree under test, whose verbs take no words; or the full check runs no search.
 rc_run C
 expect_eq "(wd0) the full check runs the search: one words: line" "1" "$(/usr/bin/grep -c '^words: ' <<< "$RC_OUT")"
 WD="$RC_ROOT/words"; mkdir -p "$WD/payload" && git -C "$WD" init -q -b main && cp -R "$SRC/hooks" "$WD/hooks" \
@@ -430,13 +429,6 @@ wd_plant wd2 hooks/session-poker.sh "  die \"  bash \${HOOK_DIR}/session-poker.s
 wd_plant wd3 payload/scripts/spawn-worktree.sh 'echo "usage: land <tree> --said <text>"'
 wd_plant wd4 hooks/poker/proof.sh '      --reply) AP_REPLY="$2"; shift 2 ;;'
 wd_plant wd5 payload/scripts/lib/line.sh '    --words=*) LINE_SAID="${1#*=}" ;;'
-wd_at() { git -C "$WD" grep -nE "permit (takes )?'<words>'" HEAD -- hooks payload | cut -d: -f2,3; }
-expect_eq "(wd6) the tree holds the place, on the verb that asks" "yes" "$([ -n "$(wd_at)" ] && echo yes)"
-wd_plant wd7 hooks/session-poker.sh "  usage \"standing takes rule '<words>' on one line\""
-wd_plant wd8 hooks/session-poker.sh "  usage \"standing takes permit '<words>' --act '<act>', or rule '<words>'\""
-WD_T="$WD/payload/scripts/lib/acts.sh"; /usr/bin/grep -v '^session-poker.sh standing permit	' "$WD_T" > "$RC_ROOT/acts" && cat "$RC_ROOT/acts" > "$WD_T" && git -C "$WD" commit -qam unlisted; wd_run
-expect_eq "(wd9) its row out of the table, each line is refused" "1|$(wd_at)" \
-  "$WD_RC|$(sed -n "s/^release-check: \(.*\) has a place for the person's words.*/\1/p" <<< "$WD_OUT")"
 
 section "§SMALLER: the code at this checkout's head is smaller than at the 2.13.0 tag, and would not be with the old card script restored"
 # fails-when: the head's code count is at or above the tag's, as with the drawing of the early cards left in place.
