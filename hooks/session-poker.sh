@@ -520,7 +520,7 @@ case "$VERB" in
     elif [ $# -ne 1 ] || [ -z "$1" ]; then
       usage "approve takes the approval's name alone, or with --undo to take it back, or a decision D<n> with --option <k>."
     fi
-    [ "$1" != release ] || usage "approve release is no verb: release <version> approves it, pushes the branch and opens its pull request under one prompt."
+    [ "$1" != release ] || usage "approve release is no verb: release <version> approves it, pushes the branch and opens its pull request in one act."
     case "$1" in
       copy:????????????) case "${1#copy:}" in *[!0123456789abcdef]*) false ;; esac ;;
       [ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789]*)
