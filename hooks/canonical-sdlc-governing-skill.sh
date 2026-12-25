@@ -679,15 +679,6 @@ case "$BASENAME" in
   *.spec.md)
     if [ "$TOOL" = "Write" ] && { [ "$SCALE" = "wave" ] || [ "$SCALE" = "epic" ]; }; then
 
-      # Absolute stands; a docs-root leader is docs-root-relative; else project-relative.
-      resolve_design_path() {  # $1 = raw design: value
-        case "$1" in
-          /*) printf '%s\n' "$1" ;;
-          specs/*|plans/*|adrs/*|incidents/*|record/*) printf '%s/%s\n' "$DOCS_ROOT" "$1" ;;
-          *)  printf '%s/%s\n' "$PROJECT_ROOT_FROM_PATH" "$1" ;;
-        esac
-      }
-
       block_design() { _gs_refuse design "$SCALE" "$1"; }  # $1 = what went wrong
 
       # A section as `plan_read_heading` reads one: flush left, whole word, not fenced.
@@ -708,7 +699,7 @@ case "$BASENAME" in
         if grep -qE '(^|/)\.\.(/|$)' <<< "$DESIGN_POINTER"; then
           block_design "design: '$DESIGN_POINTER' climbs out with a '..' component and is refused."
         fi
-        DESIGN_ABS=$(resolve_design_path "$DESIGN_POINTER")
+        DESIGN_ABS=$(resolve_design_path "$DESIGN_POINTER" "$DOCS_ROOT" "$PROJECT_ROOT_FROM_PATH")
         if [ ! -f "$DESIGN_ABS" ]; then
           block_design "design: '$DESIGN_POINTER' names no file (resolved to $DESIGN_ABS)."
         fi
@@ -735,7 +726,7 @@ case "$BASENAME" in
                 if grep -qE '(^|/)\.\.(/|$)' <<< "$ADR_ONE"; then
                   _gs_refuse adrs-climb "$ADRS_STEP" "$ADR_ONE"
                 fi
-                ADR_ABS=$(resolve_design_path "$ADR_ONE")
+                ADR_ABS=$(resolve_design_path "$ADR_ONE" "$DOCS_ROOT" "$PROJECT_ROOT_FROM_PATH")
                 if [ ! -f "$ADR_ABS" ]; then
                   _gs_refuse adrs-missing "$ADRS_STEP" "$ADR_ONE" "$ADR_ABS"
                 fi

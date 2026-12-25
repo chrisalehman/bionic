@@ -99,10 +99,17 @@ TD='## Test design
 |---|---|---|---|---|---|
 | REQ-1 | a run | AC-1.1 | hermetic | `tests/a.test.sh` | the run is wrong |'
 put_page() { { cat; printf '\n%s\n' "$TD"; } | page 15 'fix-forecast: 1' "$@"; }
+# pp_checked <plan>: a fresh model's pass of the design as it stands, through the functions the put asks by.
+pp_checked() {
+  ( cd "${PP_IN:-$R}" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash -c '. "$1/run.sh" && . "$1/plan.sh" && . "$1/plan-read.sh" || exit 1
+    pass() { printf "pass\t\t0\tstand-in\n"; }
+    plan_design_check "$2" "$(plan_step_document "$2" 2)"; opinion_held "$2" "$DESIGN_SUM" "" pass "${DESIGN_ASK[@]}"' _ "$PP_LIB" "$1" ) >/dev/null 2>&1
+}
 # pp_step <step> <plan> -> each fault the step's put refuses on as `REFUSED — <fault>`, rc 1; else its facts, rc 0. Run in
 # PP_IN, else the project.
 pp_step() {
   plan_fixture_reuse "$2"
+  [ "$1" != 2 ] || pp_checked "$2"
   local f; f="$(cd "${PP_IN:-$R}" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash -c '. "$1/run.sh" && . "$1/plan.sh" && . "$1/plan-read.sh" && plan_step_faults "$2" "$3"' _ "$PP_LIB" "$@" 2>&1)"
   [ -z "$f" ] || { printf '%s\n' "$f" | sed 's/^/REFUSED — /'; return 1; }
   cd "${PP_IN:-$R}" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "${PP_LIB%/lib}/reader.sh" "$2" facts "step$1" 2>&1

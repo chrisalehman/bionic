@@ -759,9 +759,8 @@ _wt_dirty_paths() {  # <porcelain lines>
     END { printf "%s", out; if (n > 5) printf ",+%d more", n - 5 }'
 }
 
-# Landing trees: detached checkouts the tool owns at `<root>/.bionic/tmp/landing/<n>`, outside `.worktrees/`, held
-# while `<tree>.held` names a live `<pid>:<start>` (lib/slots.sh), a dead hold cleared under the reap lock. Reused,
-# never removed per landing; no agent writes in one.
+# Landing trees: the tool's own detached checkouts, outside `.worktrees/`, each held while `<tree>.held` names a live
+# `<pid>:<start>` (lib/slots.sh), a dead hold cleared under the reap lock. Reused; no agent writes in one.
 _wt_landing_dir() { printf '%s/.bionic/tmp/landing' "${1%/}"; }   # <root>
 _wt_hold_alive() {  # <hold file> -> 0 while its `<pid>:<start>` lives
   local h="" p now
@@ -809,6 +808,13 @@ landing_tree_point() {  # <tree> <commit> -> 0 once the tree is detached at <com
   git -C "$t" reset -q --hard >/dev/null 2>&1
   git -C "$t" clean -qfd >/dev/null 2>&1
   git -C "$t" checkout -q --detach "$c" >/dev/null 2>&1
+}
+# Without `.bionic`, which a project may track: an independent reader sees no notes of the run.
+landing_tree_code() {  # <root> <commit> -> a held tree
+  local t
+  t="$(landing_tree_take "$1")" || return 1
+  landing_tree_point "$t" "$2" && rm -rf "$t/.bionic" || { landing_tree_free "$t"; return 1; }
+  printf '%s' "$t"
 }
 landing_tree_free() { rm -f "${1:-/nonexistent}.held"; }   # <tree> — the hold removed
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ITEM, §PARTS,
+# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §DESIGN-CHECKED, §ITEM, §PARTS,
 # §START, §START-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
@@ -1339,6 +1339,84 @@ ca_grow 'overrun-tests: 0'
 ca_row 3 3-GROWTH 'the tests grow faster than the program (net +100 against 0)'
 sed '/^fix-forecast:/d' "$PCA.good" > "$PCA"; ca_row 3 3-FORECAST 'states no fix-forecast'
 ca_put 3
+unbound
+
+section "§DESIGN-CHECKED: put step2 asks a fresh model about the design as it stands, an objection holds the put and the approval unless the design is kept with a reason, and the facts say what the check found"
+# fails-when: the ask of the person opens before the answer is read, or approve reads no answer (DC-1, DC-2, DC-7); the checker's
+# folder holds `.bionic`, or code that is not the working head's, or is not given back (DC-4b); the answer is looked up without the
+# spec, the design it points to or the requirements (DC-5, DC-6); --kept is taken with no objection, asks again or loses its
+# reason (DC-3, DC-3b); the line or the search is dropped from the facts (DC-3, DC-4, DC-5, DC-8); a call's short wait bounds it, or the page's
+# timeout ends the put before it (DC-9).
+bound 180
+RCA="$(made_repo design-checked)"; git -C "$RCA" checkout -q -b wave/01-fixture; mkdir -p "$RCA/lib"
+echo 'the head' > "$RCA/lib/x.sh"; echo "the designer's notes" > "$RCA/.bionic/notes.md"
+( cd "$RCA" && git add -f lib .bionic/notes.md && git commit -qm code ) >/dev/null 2>&1; echo 'not committed' > "$RCA/lib/x.sh"
+PCA="$(plan_fixture --current 2 "$RCA/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
+LCA="$(plan_fixture_log "$PCA")"; /usr/bin/grep -v 'ev=approval' "$LCA" > "$LCA.t" && mv "$LCA.t" "$LCA"; seal_fixture "$PCA" "$LCA"; bound_marker "$RCA" "$SID" "$PCA"
+CA_REQ="${PCA%/plans/*}/specs/epic-99-fixture/wave-01-fixture.requirements.md"; CA_SPEC="${CA_REQ%.requirements.md}.spec.md"; ab_docs "$PCA"
+# This section's stand-in keeps what it was asked, where, and what stood there; DC_SLOW makes it outlast a call's wait.
+DC_BIN="$TMPROOT/dc-bin"; mkdir -p "$DC_BIN"
+printf '#!/bin/sh\necho ask >> "%s/count"; cat > "%s/asked"; pwd -P > "%s/at"; ls -A > "%s/holds"; cat lib/x.sh > "%s/code" 2>/dev/null; [ -z "$DC_SLOW" ] || sleep 3; cat "%s/reply"\n' \
+  "$OP_DIR" "$DC_BIN" "$DC_BIN" "$DC_BIN" "$DC_BIN" "$OP_DIR" > "$DC_BIN/claude"; chmod +x "$DC_BIN/claude"
+DC_PATH="$PATH"; PATH="$DC_BIN:$PATH"
+DC_SEEN='\"searched\": [{\"for\": \"one reader\", \"nearest\": \"lib/x.sh:1\", \"same\": true}]'
+DC_NO="{\\\"ok\\\": false, \\\"reason\\\": \\\"a reader exists\\\", $DC_SEEN}"; DC_YES="{\\\"ok\\\": true, $DC_SEEN}"
+dc_put() { op_reply "$1"; poke "$RCA" put step2 "${@:2}"; DC="$RC|$(op_count)|$(ca_open 2)"; }   # -> DC: exit|asks|the approval's open asks
+dc_fact() { printf '%s\n' "$OUT" | sed -n "s/^design check${1-}: //p"; }   # [<which line>] -> the facts' words
+dc_ow() { ca_ow 2 owed_open --answers approved approve:step2 t q "$(cksum < "$CA_SPEC")"; }
+
+dc_put "$DC_NO"
+expect_eq "DC-1 AC-8.1 an objection holds the put (exit 1): asked once, no approval opened" "1|1|0" "$DC"
+expect_eq "DC-1b …the objection and both ways on are said" "yes|yes|yes" \
+  "$(ca_said "$OUT" 'a reader exists')|$(ca_said "$OUT" 'Change the design')|$(ca_said "$OUT" "session-poker.sh put step2 --kept '<why")"
+dc_put "$DC_YES"; expect_eq "DC-1c …and put again unchanged it holds still, asking nothing" "1|0|0" "$DC"
+dc_ow; poke "$RCA" approve step2
+expect_eq "DC-2 AC-8.1 an ask opened over it all the same is not approved (exit 1), the objection named, nothing appended" "1|yes|0" "$RC|$(ca_said "$OUT" 'a reader exists')|$(ca_n 2)"
+ca_ow 2 owed_close approve:step2 fixture
+dc_put "$DC_YES" --kept ' '; expect_eq "DC-3c --kept with no reason is a usage error (exit 2)" "2|0|0" "$DC"
+poke "$RCA" put step1 --kept 'why'; expect_eq "DC-3d …as it is on a step no model is asked about" "2" "$RC"
+dc_put "$DC_YES" --kept 'that reader is another'
+expect_eq "DC-3 AC-8.1 kept with a reason the put goes on (exit 0): nothing asked again, the approval open" "0|0|1" "$DC"
+expect_eq "DC-3a AC-8.3 …the facts' line holds the objection and the reason" "kept over its objection: a reader exists · why: that reader is another" "$(dc_fact)"
+dc_put "$DC_YES"; expect_eq "DC-3b …and put again it is kept still, by the same words" "0|0|1|kept over its objection: a reader exists · why: that reader is another" "$DC|$(dc_fact)"
+
+printf '\nA design note.\n' >> "$CA_SPEC"; dc_put "$DC_NO"; ca_ow 2 owed_close approve:step2 fixture
+printf '\nIt reads by that reader.\n' >> "$CA_SPEC"; dc_put "$DC_YES"
+expect_eq "DC-4 AC-8.3 a design changed after an objection passes: one line says it changed and over what, the search is shown, and no pass is called a proof" \
+  "0|1|1|changed; it passes as it stands · objected before: a reader exists|one reader: lib/x.sh:1" "$DC|$(dc_fact)|$(dc_fact ' searched for')"
+expect_eq "DC-4b the checker reads the code of the working head, in a landing tree with no .bionic in it, given back after" "$(cd "$RCA" && pwd -P)/.bionic/tmp/landing/1|the head|no|no" \
+  "$(cat "$DC_BIN/at")|$(cat "$DC_BIN/code")|$(/usr/bin/grep -qx .bionic "$DC_BIN/holds" && echo yes || echo no)|$([ -e "$RCA/.bionic/tmp/landing/1.held" ] && echo yes || echo no)"
+expect_contains "DC-4c …and is handed the design as text, whole" "$(cat "$CA_SPEC")" "$(cat "$DC_BIN/asked")"
+expect_contains "DC-4d …and the requirements" "$(cat "$CA_REQ")" "$(cat "$DC_BIN/asked")"
+
+printf '\nAnother design note.\n' >> "$CA_SPEC"; dc_put "$DC_YES"
+expect_eq "DC-5 AC-8.2 a design changed after a pass is asked about again" "0|1|1" "$DC"
+dc_put "$DC_YES"; expect_eq "DC-5b …and, unchanged, is not" "0|0|1" "$DC"
+printf '# epic\n\n## Design\n\nThe epic design.\n' > "$RCA/.bionic/docs/specs/epic.spec.md"
+{ printf -- '---\ndesign: specs/epic.spec.md\n---\n'; cat "$CA_SPEC"; } > "$CA_SPEC.t" && mv "$CA_SPEC.t" "$CA_SPEC"; dc_put "$DC_YES"
+expect_contains "DC-6 a design the spec points to is handed with it" "The epic design." "$(cat "$DC_BIN/asked")"
+expect_eq "DC-6a …found as the write wall finds it: an absolute path as written, a docs folder's under the docs root, any other under the project" "/a/d.md /d/specs/d.md /p/x/d.md" \
+  "$(. "$SP_SCR/lib/plan-read.sh"; for f in /a/d.md specs/d.md x/d.md; do resolve_design_path "$f" /d /p; done | paste -sd' ' -)"
+for DC_F in "$RCA/.bionic/docs/specs/epic.spec.md" "$CA_REQ"; do
+  printf '\nA later line.\n' >> "$DC_F"; poke "$RCA" approve step2; DC_A="$RC|$(ca_said "$OUT" 'has not been checked')|$(ca_n 2)"; dc_put "$DC_YES"
+  expect_eq "DC-6b AC-8.2 ${DC_F##*/} changed after the pass, the spec not: the approval is refused (exit 1) until the put asks again" "1|yes|0|0|1|1" "$DC_A|$DC"
+done
+poke "$RCA" approve step2; expect_eq "DC-6c …and then it is approved (exit 0), once" "0|1" "$RC|$(ca_n 2)"
+dc_put "$DC_NO"; expect_eq "DC-6d a design approved as it stands is asked about no more" "0|0|yes" "${DC%|*}|$(ca_said "$OUT" 'settled')"
+
+printf '\nA third design note.\n' >> "$CA_SPEC"; dc_ow; poke "$RCA" approve step2
+expect_eq "DC-7 AC-8.2 an ask opened with no check held is not approved (exit 1), the put named" "1|yes|1" "$RC|$(ca_said "$OUT" 'session-poker.sh put step2')|$(ca_n 2)"
+dc_put 'no JSON'; expect_eq "DC-8 no answer holds nothing: the approval opens and the facts say so" "0|1|1|no answer: unreadable reply · objected before: a reader exists" "$DC|$(dc_fact)"
+dc_put "$DC_YES" --kept 'why'; expect_eq "DC-3e --kept with no objection held is refused (exit 1), nothing asked" "1|0|yes" "${DC%|*}|$(ca_said "$OUT" '--kept needs an objection')"
+dc_put "$DC_YES"
+expect_eq "DC-8b no answer is asked for again" "0|1|1|changed; it passes as it stands · objected before: a reader exists" "$DC|$(dc_fact)"
+DC_W="$(. "$SP_SCR/lib/opinion.sh"; printf '%s|' "$OPINION_WAIT_DESIGN"; OPINION_WAIT=1 OPINION_WAIT_DESIGN=60; export DC_SLOW=1
+  opinion_ask --design "$RCA" d r | cut -f1; opinion_ask c d b | cut -f1)"
+expect_eq "DC-9 a design has a wait of its own: an answer too late for a call is in time for it" $'pass\nnone' "${DC_W#*|}"
+DC_T="$(sed -n 's/.*put step2` with a Bash `timeout` of \([0-9]*\).*/\1/p' "${BIONIC_HOOKS_DIR}/../skills/canonical-sdlc/steps/2.md")"
+expect_true "DC-9b …and the timeout the Step 2 page gives the put (${DC_T:-none} ms) outlasts it by a minute at least" test "${DC_T:-0}" -ge "$(( (${DC_W%%|*} + 60) * 1000 ))"
+PATH="$DC_PATH"
 unbound
 
 section "§ITEM: a release card's item approved directly is recorded on the command, its ask closed, with no message read"

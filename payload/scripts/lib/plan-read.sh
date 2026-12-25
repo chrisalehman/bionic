@@ -1101,9 +1101,55 @@ plan_forecast_faults() {
   printf 'the plan states no fix-forecast: a whole number, the fix rows it expects, in its header (fix-forecast: 3)\n'
 }
 
+# resolve_design_path <a path as a spec's header writes it> <docs root> <project root>: an absolute one stands; a docs-root
+# leader is under the docs root; any other is under the project.
+resolve_design_path() {
+  case "$1" in
+    /*) printf '%s\n' "$1" ;;
+    specs/*|plans/*|adrs/*|incidents/*|record/*) printf '%s/%s\n' "$2" "$1" ;;
+    *)  printf '%s/%s\n' "$3" "$1" ;;
+  esac
+}
+# ── The design's check: a fresh model's answer, held in the run's log at the sum of all it was handed, so nothing watches the files.
+# plan_design_check <plan> <spec> -> DESIGN_ASK (the question's arguments: the spec whole with the design it points to, and the
+# requirements), DESIGN_SUM and HELD_*, the answer held (lib/roster.sh `opinion_read`). It asks nothing. 1 none held, 2 unread.
+plan_design_check() {
+  local text at root needs='They stand in the design below.'
+  DESIGN_ASK=() DESIGN_SUM="" HELD_ID="" HELD_ANSWER="" HELD_KEPT=""
+  bionic_need roots.sh docs_root && bionic_need opinion.sh opinion_sum && bionic_need roster.sh opinion_read || return 2
+  text="$(cat "$2" 2>/dev/null)" || return 2
+  at="$(plan_frontmatter_get "$2" design)"
+  if [ -n "$at" ]; then
+    root="$(plan_read_root "$1")"
+    at="$(cat "$(resolve_design_path "$at" "$(docs_root "$root")" "$root")" 2>/dev/null)" || return 2
+    text="$text"$'\n\n'"$at"
+  fi
+  at="$(plan_requirements_file "$1")"
+  if [ -n "$at" ]; then needs="$(cat "$at" 2>/dev/null)" || return 2; fi
+  DESIGN_ASK=(--design "$text" "$needs"); DESIGN_SUM="$(opinion_sum "${DESIGN_ASK[@]}")"
+  opinion_read "$1" "$DESIGN_SUM" || return 2
+  [ -n "$HELD_ID" ]
+}
+# A design approved as it stands, or behind the run, was judged at its approval and is not judged again.
+plan_design_faults() {  # <plan> <spec> -> what holds the design's approval: an objection not kept, or no check of it as it stands
+  local rc=0
+  ! plan_step_past 2 "$1" || return 1
+  plan_design_check "$1" "$2" || rc=$?
+  case "$rc:$HELD_ANSWER:$HELD_KEPT" in
+    0:object:) printf "the design's check objects (%s). Change the design, or keep it: session-poker.sh put step2 --kept '<why the design it names does not fit>'\n" "$HELD_REASON" ;;
+    0:*) return 1 ;;
+    1:*) printf 'the design as it stands has not been checked by a fresh model: session-poker.sh put step2 asks one\n' ;;
+    *) printf '%s\n' "$(bionic_unread "the design, what it points to or the answer held on it")" ;;
+  esac
+}
+
 plan_step0_faults() { _plan_faults "$(_plan_doc_fault step0 "$1")" "$(plan_override_faults "$1")"; }
 plan_step1_faults() { _plan_faults "$(_plan_doc_fault step1 "$1")" "$(plan_inherit_faults "$1")"; }
-plan_step2_faults() { _plan_faults "$(_plan_doc_fault step2 "$1")"; }
+plan_step2_faults() {  # <spec> <plan>
+  local f
+  f="$(_plan_doc_fault step2 "$1")"
+  _plan_faults "${f:-$(plan_design_faults "$2" "$1")}"
+}
 plan_step3_faults() {
   bionic_need units.sh units_runnable || { printf '%s\n' "$(bionic_unloaded lib/units.sh), so whether the plan can run is not known"; return 0; }
   _plan_faults "$(_plan_doc_fault step3 "$1")" "$(units_runnable "$1")" "$(plan_budget_faults "$1")" "$(plan_growth_faults "$1")" \
@@ -1111,7 +1157,7 @@ plan_step3_faults() {
 }
 plan_step_faults() {  # <step 0-3> <plan> -> the faults of the document its approval sums
   bionic_need plan.sh plan_step_document || { printf '%s\n' "$(bionic_unloaded lib/plan.sh), so the step's document is not found"; return 0; }
-  case "$1" in 0|1|2|3) "plan_step$1_faults" "$(plan_step_document "$2" "$1")" ;; *) return 1 ;; esac
+  case "$1" in 0|1|2|3) "plan_step$1_faults" "$(plan_step_document "$2" "$1")" "$2" ;; *) return 1 ;; esac
 }
 
 # ── A step's ask opens at its document's sum (lib/plan.sh `plan_step_document`): the words approve those bytes.
@@ -1131,8 +1177,8 @@ _plan_writer() {
   local gitdir
   bionic_need root.sh git_linked_dir && gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
 }
-plan_step_settled() {  # <step> <plan> -> 0 when approved over its document as is, past, or a writer
-  _plan_writer && return 0
+plan_step_settled() { _plan_writer || plan_step_past "$@"; }  # <step> <plan> -> 0 when past, or in a writer's tree
+plan_step_past() {  # <step> <plan> -> 0 when approved over its document as is, or behind the run
   bionic_need proof.sh proof_facts_at && bionic_need plan.sh plan_step_changed && _proof_reader_load || return 1
   [ "$1" = 3 ] || ! plan_step_changed "$2" "$1" || return 1
   proof_facts_at "$2" || return 2

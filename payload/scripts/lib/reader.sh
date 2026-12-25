@@ -1149,9 +1149,32 @@ _reader_facts1() {  # <plan> <requirements>
     END { printf "inherited: %d\ninherited adopted: %d\ninherited again: %d\ninherited closed: %d\n%s", n, a, c, k, u; if (d) print "debt lines dropped: " d }'
   [ -z "$cont" ] || printf 'inherited from: %s\n' "${cont#"$(plan_read_root "$2")"/}"
 }
+# What the design's check found, each fact a line: a pass is never called a proof that nothing is built twice.
+_reader_design_check() {  # <plan> <spec>
+  local rc=0 was="" say
+  plan_design_check "$1" "$2" || rc=$?
+  [ "$rc" -eq 2 ] || was="$(reader_events "$1" | awk -F'|' -v s="$DESIGN_SUM" "$_READER_AWK"'
+    ev() != "opinion" || line_kv("form") != "design" || line_kv("sum") == s { next }
+    line_kv("answer") == "object" { id = line_kv("id"); r[id] = line_kv("reason"); ord[++n] = id }
+    line_kv("answer") == "kept" { delete r[line_kv("over")] }
+    END { for (i = 1; i <= n; i++) if (ord[i] in r) { printf "%s%s", (m++ ? " · " : ""), r[ord[i]] } }')"
+  case "$rc:$HELD_ANSWER" in
+    0:pass) say='passed; it changed nothing'; [ -z "$was" ] || say='changed; it passes as it stands' ;;
+    0:object) say="objects: $HELD_REASON"; [ -z "$HELD_KEPT" ] || say="kept over its objection: $HELD_REASON · why: $HELD_KEPT" ;;
+    0:*) say="no answer: $HELD_REASON" ;;
+    1:*) say='not asked of the design as it stands' ;;
+    *) say='not read' ;;
+  esac
+  printf 'design check: %s%s\n' "$say" "${was:+ · objected before: $was}"
+  [ "$rc" -eq 0 ] || return 0
+  [ -z "$HELD_BUILT" ] || printf 'design check says exists: %s\n' "$HELD_BUILT"
+  [ -z "$HELD_SEARCHED" ] || printf 'design check searched for: %s\n' "$HELD_SEARCHED"
+  printf 'design check took: %s s%s\n' "${HELD_SECS:-0}" "${HELD_COST:+ · \$$HELD_COST}"
+}
 _reader_facts2() {  # <plan> <spec>
   local k v
   [ -z "$PLAN_DOC_DESIGN" ] || printf 'design: %s\n' "$PLAN_DOC_DESIGN"
+  _reader_design_check "$1" "$2"
   printf '%s\n' ${PLAN_DOC_SAY[@]+"${PLAN_DOC_SAY[@]}"} | awk -F'\t' 'NF { if ($1 != g) print "group: " ($1 == "risk" ? "Risks" : "Approach"); g = $1; print g ": " $2 }'
   _reader_settings "$1" "$_READER_BRANCHES"
   echo 'group: Decisions'
