@@ -84,6 +84,8 @@ spawn-worktree.sh check	free	-	-
 spawn-worktree.sh help	free	-	-'
 
 ACTS_TAB=$'\t'
+# Said on the screen and in its record, and looked for by acts_yes.
+ACTS_TAG_SAYS="pushes tag "; ACTS_ASKED_SAYS="asked by Claude Code's prompt and not yet run: "
 ACTS_FILES="session-poker.sh close-out.sh spawn-worktree.sh"
 
 # acts_row <name> -> 0 with ACTS_KIND, ACTS_UNDO, ACTS_KEEPS, ACTS_QUESTION; 1 no row.
@@ -464,11 +466,25 @@ acts_published() {
 _acts_rides() {
   local t i
   bionic_need run.sh plan_frontmatter_get && bionic_need plan.sh plan_requirements_file && bionic_need plan-read.sh plan_read_issues || return 0
-  t="$(plan_frontmatter_get "$BIONIC_BOUND_PLAN" release)"; t="${t:+pushes tag v${t#v}}"
+  t="$(plan_frontmatter_get "$BIONIC_BOUND_PLAN" release)"; t="${t:+${ACTS_TAG_SAYS}v${t#v}}"
   i="$(plan_read_issues "$(plan_requirements_file "$BIONIC_BOUND_PLAN")" 2>/dev/null \
     | awk -F'\t' '{ n = split($2, a, " "); for (i = 1; i <= n; i++) if (!s[a[i]]++) printf "%s%s", (c++ ? ", " : ""), a[i] }')"
   i="${i:+closes those it delivered of issues $i}"
   [ -z "$t$i" ] || _ACTS_OBJECT="$_ACTS_OBJECT; the close then $t${t:+${i:+ and }}$i"
+}
+
+# acts_yes <plan> <commit> <tag> -> 0 when the log holds the person's yes to merge <commit> and push <tag>: a question that
+# named both and closed `ran`, or a standing permission the merge named.
+acts_yes() {
+  local l
+  [[ ${2:-} =~ ^[0-9a-f]{40}$ ]] && [ -n "${3:-}" ] && bionic_need reader.sh reader_events && l="$(reader_events "$1")" || return 1
+  awk -F'|' -v c="$2" -v t="$ACTS_TAG_SAYS$3 " -v s=" · $ACTS_ASKED_SAYS" "$_READER_AWK"'
+    ev() == "ask" && line_kv("key") == "act:gh-pr-merge" {
+      r = line_kv("round"); if ((p = line_kv("prompt")) != "") put[r] = p
+      if (line_kv("reply") == "ran") ran[put[r]] = 1 }
+    ev() == "asked" && line_kv("act") == "gh pr merge" && line_kv("commit") == c && index(line_kv("object") " ", t) {
+      if (line_kv("permit") != "") yes = 1; else asked[line_kv("d") s line_kv("command")] = 1 }
+    END { for (a in asked) if (a in ran) yes = 1; exit !yes }' <<< "$l"
 }
 
 # _acts_host <segment-line>: a host change by lib/grant.sh, 0 or 2; 1 else. One no arm places asks.
@@ -800,23 +816,26 @@ acts_record_asked() {
     RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" ${num:+"d=$num"} "question=$(_owed_clean "$ACTS_QUESTION")" "object=$(_owed_clean "$obj")" "use=${use:--}" \
       "by=$by" ${at:+"commit=$at"} "command=$cmd" >/dev/null 2>&1 || rc=1
     owed_open --answers - "$ACTS_KEY" "$ACTS_QUESTION${obj:+ ($obj)}" \
-      "${num:+$num · }asked by Claude Code's prompt and not yet run: $cmd" "$sum" >/dev/null 2>&1 || rc=1
+      "${num:+$num · }$ACTS_ASKED_SAYS$cmd" "$sum" >/dev/null 2>&1 || rc=1
     _acts_asked_file && printf '%s\t%s\t%s\n' "$by" "${use:--}" "$ACTS_KEY" >> "$_ACTS_AF" 2>/dev/null || rc=1
   done <<< "$ACTS_ASKS"
   return "$rc"
 }
 
-# acts_record_past <asker> <tool_use_id kept open, or empty> <reply>: closes each other question the asker opened.
+# acts_record_past <asker> <this call's tool_use_id> <ran|answered>: the asker's other questions close `answered`, for one may
+# have had a No; this call's own closes `ran` once it ran.
 acts_record_past() {
   local a u k keep="" close=""
   acts_asked_open || return 0
   while IFS="$ACTS_TAB" read -r a u k; do
     [ -n "$k" ] || continue
-    if [ "$a" = "${1:-lead}" ] && [ "$u" != "${2:-}" ]; then close="$close $k"; else keep="$keep$a$ACTS_TAB$u$ACTS_TAB$k"$'\n'; fi
+    if [ "$a" != "${1:-lead}" ] || [ "$u|$3" = "${2:-}|answered" ]; then keep="$keep$a$ACTS_TAB$u$ACTS_TAB$k"$'\n'
+    elif [ "$u" = "${2:-}" ]; then close="ran $k"$'\n'"$close"
+    else close="${close}answered $k"$'\n'; fi
   done < "$_ACTS_AF"
   [ -n "$close" ] || return 0
   bionic_need owed.sh owed_close || return 1
-  for k in $close; do owed_close "$k" "${3:-answered}" >/dev/null 2>&1; done
+  while read -r a k; do [ -z "$k" ] || owed_close "$k" "$a" </dev/null >/dev/null 2>&1; done <<< "$close"
   printf '%s' "$keep" > "$_ACTS_AF"
 }
 
@@ -842,11 +861,10 @@ acts_put() {
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
     acts_record_asked "$ACTS_USE" "$ACTS_BY" "$1" || :
 }
-# acts_past <reply> — this call is past its asker's prompt: their asks for other calls close, and once it ran its own.
+# acts_past <ran|answered> — acts_record_past for this call.
 acts_past() {
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open || return 0
   acts_asker
-  [ "$1" != ran ] || ACTS_USE=""
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
     acts_record_past "$ACTS_BY" "$ACTS_USE" "$1" || :
 }

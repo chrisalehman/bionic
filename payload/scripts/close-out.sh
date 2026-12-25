@@ -402,10 +402,11 @@ act_merge() {
 }
 
 # co_tag_merge <run|check> -> TAG_LINE: the release tagged at the merge commit and pushed, as lib/line.sh
-# `line_tag_merge` decides, before any row lands. A tag not made is said; one that cannot be pushed holds the close.
+# `line_tag_merge` decides, before any row lands. A tag not made is said; one that cannot be pushed, or that no yes
+# covers, holds the close: a push after it, the session no longer engaged, would open no screen.
 TAG_LINE=""; TAG_RC=0
 co_tag_merge() {
-  local out rc c why flag=""
+  local out rc c t why flag=""
   [ "${1:-run}" != check ] || flag=--check
   [ -n "$CO_MERGE_COMMIT" ] || { TAG_LINE="none — no merge was read, so there is no commit to tag"; return 0; }
   if ! bionic_need line.sh line_tag_merge; then
@@ -413,14 +414,30 @@ co_tag_merge() {
   fi
   why="the release tag was not pushed"
   if c="$(line_tag_commit "$PLAN" "$ROOT" "$CO_MERGE_COMMIT")"; then
-    out="$(line_tag_merge "$PLAN" "$ROOT" "$c" $flag)"; rc=$?
+    out="$(line_tag_merge "$PLAN" "$ROOT" "$c" --check)"; rc=$?
+    t="$(printf '%s' "$out" | cut -f2)"
+    case "$out" in
+      would*) if ! co_tag_yes "$t"; then
+          rc=2; why="the release tag waits for the person's yes"
+          out="held	$t	no yes at the permission screen covers this merge and $t; run this push, which asks the person, and once the tag is on the host the next close or tick finishes: git push origin $c:$(printf '%q' "refs/tags/$t")"
+        elif [ -z "$flag" ]; then out="$(line_tag_merge "$PLAN" "$ROOT" "$c")"; rc=$?; fi ;;
+    esac
   else
     out="held	-	$c"; rc=2; why="the release's last pull request is not merged, or its state is not read"
   fi
   TAG_LINE="$(printf '%s' "$out" | cut -f3-)"
   TAG_RC="$rc"
-  [ "$rc" -ne 2 ] || [ -n "$flag" ] || _co_held "$why" "$TAG_LINE — nothing was moved"
+  [ "$rc" -ne 2 ] || [ -n "$flag" ] || _co_held "$why" "nothing was moved: $TAG_LINE"
   return 0
+}
+# co_tag_yes <tag> -> 0 when a yes covers its push, or there is no origin. The host says which commit was merged: a merge
+# that failed inside a longer command leaves a yes too.
+co_tag_yes() {
+  local l h
+  git -C "$ROOT" remote get-url origin >/dev/null 2>&1 || return 0
+  l="$(_proof_ask "$PLAN" reader_q_pr "$PLAN" 2>/dev/null)" || return 1
+  h="$(cd "$ROOT" && _line_gh pr view "$(printf '%s\n' "$l" | sed -n 's/^url=//p')" --json headRefOid --jq .headRefOid < /dev/null 2>/dev/null)" \
+    && bionic_need acts.sh acts_yes && acts_yes "$PLAN" "$h" "$1"
 }
 
 # ─── Act 1b: the rows the merge lands
