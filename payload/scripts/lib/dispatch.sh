@@ -378,6 +378,13 @@ Or waive it — the reason is recorded on the session roster either way:
     Deliverable-waiver: <why this dispatch produces nothing durable>
 
 Then retry the dispatch." ;;
+    no-reuse)  # <row> <the line's forms>
+      _dispatch_words "row $(bionic_trunc "${1-}" 11)'s brief names no search for reuse" "add its reuse: line" \
+"Fix: write one of these lines in the plan's section ## ${1-}, then render the brief again.
+An approved plan takes the edit through session-poker.sh plan-amend.
+${2-}
+
+Then retry the dispatch." ;;
     duration)
       _dispatch_words "this brief states no time the tool can read" "add Expected duration:" \
 "Expected duration: ${1:-absent} — the tick names an agent past its time by this line; write a time

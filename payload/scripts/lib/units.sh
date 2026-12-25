@@ -546,6 +546,20 @@ units_kind_offer() {
   case "$o" in ''|tag) printf 'implementor' ;; *) printf '%s' "$o" ;; esac
 }
 
+# The two forms of a writing task's reuse line, for each site that prints them.
+UNITS_REUSE_FORMS="reuse: searched '<pattern>' in <paths> · reused <site>
+reuse: searched '<pattern>' in <paths> · none fits: <why>"
+
+# units_reuse_ok <kind> <the reuse: value> -> rc 0 when the kind is not a `tag` one, or the value is one of those forms
+# filled. It starts no program: the dispatch check asks it.
+units_reuse_ok() {
+  local re=$'\n'"$1 [a-z]+ tag"$'\n' x='(.*[[:alnum:]].*)'
+  [[ $'\n'"$UNITS_KINDS"$'\n' =~ $re ]] || return 0
+  case "$2" in *'<pattern>'*|*'<paths>'*|*'<site>'*|*'<why>'*) return 1 ;; esac
+  re="^searched '$x' in $x · (reused|none fits:) $x\$"
+  [[ "$2" =~ $re ]] && case "${BASH_REMATCH[4]}" in none|none.) return 1 ;; esac
+}
+
 _units_kind_word() { printf '%s\n' "$UNITS_KINDS" | awk -v k="${1:-}" '$1 == k { print $3; exit }'; }
 
 # units_orchestrator_rows <plan> [<kind>] -> `<id> TAB <kind> TAB <files>` per pending record row no agent was
@@ -1788,6 +1802,9 @@ UNITS_WAITS
       v="$(brief_contract "Files: $files" | sed -n 's/^files=//p' | tr ',' '\n' | /usr/bin/grep -c .)"
       [ "$v" -ge "$n" ] || out="$out"$'\n'"$id: its Files cell \"$files\" holds an entry that is no path: write each entry as a path a start carries" ;;
     esac
+    units_reuse_ok "$kind" "" \
+      || units_reuse_ok "$kind" "$(brief_contract "$(plan_read_section "$plan" "$id")" | sed -n 's/^reuse=//p')" \
+      || out="$out"$'\n'"$id: its section names no search for code to reuse: write one line in ## $id, ${UNITS_REUSE_FORMS/$'\n'/ or }"
     case "$kind" in verify|walk|test|review) ;; *) continue ;; esac
     first="$(printf '%s' "$files" | tr ',' '\n' | awk '{ gsub(/`/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
       index($0, "record/") && /\.md$/ && !/\.progress\.md$/ && !/(^|\/)assumptions\.md$/ && !s[$0]++')"

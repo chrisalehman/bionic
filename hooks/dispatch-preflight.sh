@@ -832,8 +832,14 @@ if [ -z "$DP_PROTOTYPE" ] && { [ -n "$DP_BRIEF_PATH" ] || [ -n "$DP_BOUND_REC" ]
         fi ;;
     esac
   fi
-  [ -z "$_bf_key" ] || dispatch_finding "$_bf_key" "$DP_ROW_NAME" "$DP_BOUND_ROW" "$DP_BRIEF_PATH" "$HOOK_DIR" \
-    "${BRIEF_FILE_ROW:-}" "${BRIEF_FILE_NAME:-}"
+  if [ -n "$_bf_key" ]; then
+    dispatch_finding "$_bf_key" "$DP_ROW_NAME" "$DP_BOUND_ROW" "$DP_BRIEF_PATH" "$HOOK_DIR" \
+      "${BRIEF_FILE_ROW:-}" "${BRIEF_FILE_NAME:-}"
+  else
+    units_field_v _bf_kind "$DP_BOUND_REC" kind
+    _bf_re=$'\nreuse=([^\n]*)'; [[ $'\n'"$DP_CONTRACT" =~ $_bf_re ]]
+    units_reuse_ok "$_bf_kind" "${BASH_REMATCH[1]-}" || dispatch_finding no-reuse "$DP_BOUND_ROW" "$UNITS_REUSE_FORMS"
+  fi
 fi
 
 # == THE ONE REFUSAL, FOR EVERY FAULT
