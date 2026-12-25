@@ -2641,7 +2641,8 @@ _wall_expand() {
 
 # wall_ask: a command whose row in lib/acts.sh asks is the person's; a verb with no row is blocked. An agent's is
 # refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the project
-# sets `permission-screen: off`. A command not read whole is refused there: nobody asked could tell what they allow.
+# sets `permission-screen: off`. A command not read whole is refused there: nobody asked could tell what they allow. So
+# is a merge that names no commit: a yes covers one.
 BIONIC_WALL_ASKS=""
 wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
@@ -2668,6 +2669,18 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
     [ -n "$_s" ] && _s="it asks: ${_s%% Yes runs it once*}" || _s="$ACTS_LEAD is the lead's alone."
     fold_block exit2 ask "an agent's command never goes to the person" "send it to your lead" \
       "It did not run; $_s If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
+    return 2
+  fi
+  if [ -n "$ACTS_UNNAMED" ]; then
+    # The host is not asked for the head: a hook that outlasts its time lets the act run.
+    local _pr="${ACTS_UNNAMED%%"$ACTS_TAB"*}" _c="" _n="The commit is the head this run published."
+    ! bionic_need proof.sh _proof_ask || _c="$(_proof_ask "${BIONIC_BOUND_PLAN:-}" reader_q_pr "${BIONIC_BOUND_PLAN:-}" 2>/dev/null \
+      | awk -F= -v s="$_pr" '{ v[$1] = substr($0, length($1) + 2) }
+        END { n = v["url"]; sub(/.*\//, "", n); if (s == n || s == v["url"] || s == v["branch"]) print v["commit"] }')"
+    [ -n "$_c" ] || _n="Read the commit with: gh pr view ${_pr:-<number>} --json headRefOid --jq .headRefOid"
+    fold_block exit2 ask "this merge is held to no commit" "name the commit it merges" \
+      "It did not run: a yes covers one commit, and a merge that waits (--auto) may take a later one. Write: ${ACTS_UNNAMED#*"$ACTS_TAB"}--match-head-commit ${_c:-<commit>}
+$_n"
     return 2
   fi
   [ -n "$ACTS_ASKS" ] || return 0

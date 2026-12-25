@@ -459,7 +459,7 @@ git -C "$AK_R" init -q -b main 2>/dev/null && git -C "$AK_R" commit -q --allow-e
   && git -C "$AK_R" checkout -q -b wave/fx 2>/dev/null
 mkdir -p "$AK_R/.bionic/tmp"; : > "$AK_R/.bionic/tmp/engaged-$AK_SID.state"
 AK_OWED="$AK_R/.bionic/tmp/owed-$AK_SID.state"
-AK_N=0
+AK_N=0; AK_M="gh pr merge 5 --match-head-commit 0123456789abcdef0123456789abcdef01234567"
 ak_hook() {  # <hook> <event> <command> <tool_use_id> [<agent_id>] -> AK_OUT, AK_RC
   jq -n --arg s "$AK_SID" --arg c "$AK_R" --arg e "$2" --arg x "$3" --arg u "$4" --arg a "${5:-}" \
     '{session_id:$s, cwd:$c, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$x}, tool_use_id:$u,
@@ -479,17 +479,17 @@ require_helpers ak_hook ak_wall ak_state
 ak_wall 'git status'
 expect_eq "a4: a command that acts on nothing the table asks about passes unasked, nothing recorded" "0||0" \
   "$AK_RC|$(ask_of)|$( [ -f "$AK_OWED" ] && /usr/bin/grep -c . "$AK_OWED" || echo 0)"
-ak_wall 'gh pr merge 5'
+ak_wall "$AK_M"
 expect_eq "a5: a merge asks, its question naming the pull request" \
-  "0|Merge this pull request? (pull request 5)" "$AK_RC|$(ask_of | sed -n 's/^bionic asks before this command runs. \(.*\) Yes runs it once.*/\1/p')"
+  "0|Merge this pull request? (pull request 5 at 0123456789ab)" "$AK_RC|$(ask_of | sed -n 's/^bionic asks before this command runs. \(.*\) Yes runs it once.*/\1/p')"
 expect_contains "a5b: …and the command to run by hand when nobody is there to answer" \
-  "to run it yourself: gh pr merge 5" "$(ask_of)"
+  "to run it yourself: $AK_M" "$(ask_of)"
 expect_eq "a10: the ask is recorded with its call and its command, and its question waits on the person, open" \
-  "toolu_ak2|gh pr merge 5|open|" \
+  "toolu_ak2|$AK_M|open|" \
   "$(/usr/bin/grep -m1 '|ev=asked|key=act:gh-pr-merge|' "$AK_OWED" | sed -n 's/.*|use=\([^|]*\)|.*|command=\([^|]*\)|.*/\1|\2/p')|$(ak_state act:gh-pr-merge)"
 AK_LIST="$(cd "$AK_R" && OWED_ROOT="$AK_R" OWED_SID="$AK_SID" bash -c '. "$1/owed.sh"; owed_list; ask_waits_on act:gh-pr-merge' _ "$LIB" 2>/dev/null)"
 expect_contains "a11: the person's list shows it with what it does, and its command" \
-  "act:gh-pr-merge	-	Merge this pull request? (pull request 5)	asked by Claude Code's prompt and not yet run: gh pr merge 5" "$AK_LIST"
+  "act:gh-pr-merge	-	Merge this pull request? (pull request 5 at 0123456789ab)	asked by Claude Code's prompt and not yet run: $AK_M" "$AK_LIST"
 expect_eq "a11b: …waiting on the person" "user" "$(printf '%s\n' "$AK_LIST" | tail -n 1)"
 ak_wall 'ls' agent-a5k
 expect_eq "a12: an agent's call in the same session leaves the lead's question open: the lead may still be at its prompt" \
@@ -499,10 +499,10 @@ expect_eq "a12: an agent's call in the same session leaves the lead's question o
 ak_wall 'ls'
 expect_eq "a13: the merge ran and failed, which no hook hears; the session's next call closes its question" \
   "closed|answered" "$(ak_state act:gh-pr-merge)"
-ak_wall "bash -c 'gh pr merge 5'"
-expect_contains "a6: a merge through a nested shell asks the same" "Merge this pull request? (pull request 5)" "$(ask_of)"
+ak_wall "bash -c '$AK_M'"
+expect_contains "a6: a merge through a nested shell asks the same" "Merge this pull request? (pull request 5 at 0123456789ab)" "$(ask_of)"
 expect_eq "a6b: …and its question is open while the person is at the prompt" "open|" "$(ak_state act:gh-pr-merge)"
-ak_hook execution-recorder.sh PostToolUse "bash -c 'gh pr merge 5'" "toolu_ak$AK_N"
+ak_hook execution-recorder.sh PostToolUse "bash -c '$AK_M'" "toolu_ak$AK_N"
 expect_eq "a13r: the person said Yes and the merge ran: its question is closed when the call returns" \
   "closed|ran" "$(ak_state act:gh-pr-merge)"
 ak_wall 'git push origin tag v9.9.9'
@@ -520,10 +520,10 @@ expect_eq "a15: a push to main beside the ask is blocked, and nothing is asked o
   "$AK_RC|$(ask_of)|$(/usr/bin/grep -c . "$AK_OWED")"
 AK_H="$AK_HOME/.claude"; mkdir -p "$AK_H/bionic"; echo topic-from=e:T > "$AK_H/bionic/notify"; echo T=a > "$AK_H/e"
 printf '#!/bin/sh\necho "$*" >>%s/s\n' "$AK_H" > "$AK_H/curl"; chmod +x "$AK_H/curl"; PATH="$AK_H:$PATH"
-ak_wall 'gh pr merge 5' agent-a5k
+ak_wall "$AK_M" agent-a5k
 expect_eq "a16: an agent's ask is refused, saying what and to whom, unasked" \
-  "2||1" "$AK_RC|$(ask_of)|$(/usr/bin/grep -c 'pull request 5.*lead' "$AK_HOME/err")"
-ak_wall 'git status'; ak_wall 'gh pr merge 5'
+  "2||1" "$AK_RC|$(ask_of)|$(/usr/bin/grep -c 'pull request 5 at 0123456789ab.*lead' "$AK_HOME/err")"
+ak_wall 'git status'; ak_wall "$AK_M"
 wait_for 5 test -s "$AK_H/s"
 expect_eq "a17: the lead's ask alone alerts, once, by its kind" \
   "Merge this pull request? https://ntfy.sh/a" "$(sed 's/.*runs: //' "$AK_H/s")"
@@ -553,7 +553,7 @@ while IFS='|' read -r fc_r fc_c; do
   [ "$fc_r" != "${fc_was-}" ] || continue
   fc_was="$fc_r"; ak_wall "$fc_c" agent-a5k; expect_eq "f2: …and an agent's is refused, unasked" "2|" "$AK_RC|$(ask_of)"
 done <<'FCROWS'
-gh pr merge|gh pr merge 5 --squash
+gh pr merge|gh pr merge 5 --squash --match-head-commit 0123456789abcdef0123456789abcdef01234567
 pushes to the integration branch|git push origin HEAD:develop
 pushes to the integration branch|git push --all origin
 rewrites or deletes|git push origin --delete old
@@ -576,6 +576,7 @@ session-poker.sh approve raise live-spend|SP approve raise live-spend --to 500
 |git push
 |git tag v2
 |gh pr create --fill
+|gh pr merge 5 --disable-auto
 |gh issue close 5
 |SP approve step2
 |SP release 1.0.0
@@ -590,6 +591,53 @@ done
 ak_wall 'git push -uf origin wave/fx' ; fc_got="$(ask_of)"; ak_wall 'git push --force origin wave/fx'
 expect_eq "f5: a forced push is one that rewrites; where the push wall reads it, it is refused outright" "1|2|" \
   "$(printf '%s' "$fc_got" | /usr/bin/grep -cF "$(fc_q 'rewrites or deletes') (")|$AK_RC|$(ask_of)"
+
+section "YES-COMMIT: a merge names the commit it merges, and a yes covers that commit alone"
+# fails-when: a merge held to no commit reaches the screen, or its refusal lacks the command (y1-y3); the record drops the
+# commit (y4); a yes for another commit merges, or the new head goes unasked (y5, y6); a commit is made up (y7).
+YC_GH="$(. "${0%/*}/lib/rehearsal.sh" >/dev/null && rh_remote "$AK_R" "$AK_HOME/bare" main && rh_host "$AK_HOME/host" && printf %s "$RH_GHPATH")"
+yc_gh() { (cd "$AK_R" && PATH="$YC_GH" bash -c "$1" 2>&1); }
+yc_head() {  # a new head on the host, published by the run -> YC_H, and YC_C, the merge that names it
+  echo "$1" > "$AK_R/yc"; git -C "$AK_R" add yc && git -C "$AK_R" commit -q -m "$1" && git -C "$AK_R" push -q origin wave/fx; YC_H="$(git -C "$AK_R" rev-parse HEAD)"
+  YC_C="gh pr merge 1 --squash --match-head-commit $YC_H"
+  bash -c '. "$1/loader.sh"; . "$1/line.sh"; line_published_event "$2" part=pr url=https://example.invalid/pull/1 branch=wave/fx commit="$3" base=develop by=publish' _ "$LIB" "$AK_P" "$YC_H"
+}
+yc_said() { /usr/bin/grep -cF -- "$1" "$AK_HOME/err"; }
+yc_main() { git -C "$AK_HOME/bare" rev-list --count main; }
+require_helpers yc_gh yc_head yc_said yc_main
+yc_head one; YC_ONE="$YC_C"; YC_H1="$YC_H"; yc_gh 'gh pr create --base main --head wave/fx' >/dev/null
+for yc_c in 1 wave/fx https://example.invalid/pull/1 ''; do
+  ak_wall "gh pr merge $yc_c --squash"; expect_eq "y1: a merge of '$yc_c' naming no commit is refused, with the command that names the head" \
+    "2||1" "$AK_RC|$(ask_of)|$(yc_said "gh pr merge ${yc_c:+$yc_c }--squash --match-head-commit $YC_H")"
+done
+while IFS= read -r yc_c; do
+  ak_wall "$yc_c"; expect_eq "y3: ${yc_c//$YC_H/<head>} is refused, with one to write" "2||1" \
+    "$AK_RC|$(ask_of)|$(yc_said "--match-head-commit $YC_H")"
+done <<YCROWS
+gh pr merge 1 --match-head-commit ${YC_H:0:12}
+gh pr merge 1 --match-head-commit \$H
+gh pr merge 1 --body --match-head-commit=$YC_H
+gh pr merge 1 -st --match-head-commit=$YC_H
+$YC_C --auto
+bash -c 'gh pr merge 1'
+$YC_C && gh pr merge 1
+gh api -X PUT repos/o/r/pulls/1/merge
+YCROWS
+ak_wall "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'"
+expect_eq "y3b: …and one whose request is not read" "2||1" "$AK_RC|$(ask_of)|$(yc_said 'gh pr merge <number>')"
+ak_wall "$YC_C"
+expect_contains "y4: the command given goes to the screen, naming the commit" "(pull request 1 at ${YC_H:0:12}, squashed)" "$(ask_of)"
+expect_eq "y4b: …and the record keeps the whole commit with the question" "1" \
+  "$(/usr/bin/grep -c "|ev=asked|key=act:gh-pr-merge|.*|commit=$YC_H|" "$(. "${0%/*}/lib/run-log.sh"; run_log "$AK_P")")"
+yc_head two; YC_N="$(yc_main)"
+expect_eq "y5: the head moved after the yes: the host refuses that merge" "1|$YC_N" \
+  "$(yc_gh "$YC_ONE" | /usr/bin/grep -c 'Head branch was modified')|$(yc_main)"
+ak_wall 'gh pr merge 1 --squash'; expect_eq "y6: the next merge is given the new head, not the old" "2|1|0" "$AK_RC|$(yc_said "$YC_C")|$(yc_said "$YC_H1")"
+ak_wall "$YC_C"; expect_contains "y6b: …and goes to the screen again, for the new head" "(pull request 1 at ${YC_H:0:12}, squashed)" "$(ask_of)"
+yc_gh "$YC_C" >/dev/null; expect_eq "y6c: …whose yes merges it" "$((YC_N + 1))" "$(yc_main)"
+ak_wall 'gh pr merge 9 --squash'
+expect_eq "y7: a request the run did not open: the command that reads its commit" "2||1|1|0" \
+  "$AK_RC|$(ask_of)|$(yc_said 'gh pr merge 9 --squash --match-head-commit <commit>')|$(yc_said 'gh pr view 9 --json headRefOid')|$(yc_said "$YC_H")"
 
 section "UNREAD: a command that cannot be read whole is refused with how to write it, never put to the person"
 # fails-when: such a command opens the screen, or runs with the screen on (u1, u2); a readable one is refused (u0); an
