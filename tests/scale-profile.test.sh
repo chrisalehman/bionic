@@ -8,6 +8,7 @@
 #           no page of the method, names a merge as a route
 #   §ONE-TEST  the skill's page states the one test, and three pages cite it
 #   §WHOSE-CALL  the decision page states whose call an act is, once; the pages that stated it point there
+#   §REGRET  the decision page states the regret test, once, and no other page states a test
 #   §ONE-QUESTION  the question is opinion.sh's constant: each template takes its token, each page states it
 #
 # fails-when: two readers dealt unflagged, a branch refused, a fourth writer admitted with no
@@ -276,28 +277,17 @@ SP_WHOSE="$(sp_section "$SP_REPO/$SP_DECIDE")"
 expect_eq "W.0 precondition: the section reads, and splits into sentences" "1" \
   "$(printf '%s\n' "$SP_WHOSE" | sp_sentences | awk 'END { print (NR >= 8) }')"
 
-sp_kinds() { sp_held "$1" "is the person's when"; }
-expect_eq "W.1 AC-33.1 one heading; one sentence on the page says whose a call is, inside the section, naming the four kinds" "1|1|1" \
-  "$(/usr/bin/grep -cx '## Whose call it is' "$SP_REPO/$SP_DECIDE")|$(sp_kinds "$(cat "$SP_REPO/$SP_DECIDE")")|$(sp_held "$SP_WHOSE" \
-    "is the person's when" "hard to undo" "changes what the release contains" "leaves this machine" "spends money")"
-awk '{ print } $0 == "## When it applies" { print ""; print "A call is the person'"'"'s when it is hard to undo, changes what the release contains, leaves this machine, or touches the network." }' \
-  "$SP_REPO/$SP_DECIDE" > "$SANDBOX/decide-two.md"
-expect_eq "W.1p …with a second copy planted under another heading and changed by one kind, the page reads two" "2" \
-  "$(sp_kinds "$(cat "$SANDBOX/decide-two.md")")"
-
 SP_FIX=("fix to a review finding" "working branch" "orchestrator's")
 expect_eq "W.2 AC-34.1 a sentence of the section makes a fix to a review finding on the working branch the orchestrator's" "1" \
   "$(sp_held "$SP_WHOSE" "${SP_FIX[@]}")"
 awk -v k="fix to a review finding" '/^## /{ s = ($0 == "## Whose call it is") } s && index($0, k) { m = $0; next }
-  { print } $0 == "## The short form" { print ""; print m }' "$SP_REPO/$SP_DECIDE" > "$SANDBOX/decide-moved.md"
+  { print } $0 == "## The frame" { print ""; print m }' "$SP_REPO/$SP_DECIDE" > "$SANDBOX/decide-moved.md"
 expect_eq "W.2p …with that sentence moved under another heading, the section holds none and the page still holds it" "0|1" \
   "$(sp_held "$(sp_section "$SANDBOX/decide-moved.md")" "${SP_FIX[@]}")|$(sp_held "$(cat "$SANDBOX/decide-moved.md")" "${SP_FIX[@]}")"
-expect_eq "W.3 AC-34.2 hard to undo is judged from the person's seat, and an act hard only for the tool is not the person's on that ground" "1|1" \
-  "$(sp_held "$SP_WHOSE" "to undo" "person's seat")|$(sp_held "$SP_WHOSE" "only the tool" "to undo" "not the person's")"
 expect_eq "W.4 AC-34.3 a question from the person is never a ruling" "1" \
   "$(sp_held "$SP_WHOSE" "question from the person" "never" "ruling")"
 expect_eq "W.5 AC-34.4 an unattended run grants nothing new; the run does not stop at the person's call and carries on" "1|1" \
-  "$(sp_held "$SP_WHOSE" "unattended run" "grants")|$(sp_held "$SP_WHOSE" "does not stop" "carries on with whatever else is open")"
+  "$(sp_held "$SP_WHOSE" "unattended run" "grants")|$(sp_held "$SP_WHOSE" "does not stop" "carries on with whatever the question does not hold")"
 
 # The allowances are the raise function's own list, so one it gains and the page lacks is named here.
 sp_allow_lacks() {  # <root> -> each allowance the root's raise function moves, and the starts limit, that the root's section does not name
@@ -316,23 +306,21 @@ sed 's/^PLAN_BUDGETS="code /PLAN_BUDGETS="docs code /' "$SP_AL/payload/scripts/l
 expect_eq "W.5c …and with an allowance added to the function and the page unchanged, the lack is named" "overrun-docs " "$(sp_allow_lacks "$SP_AL")"
 
 # One home: a sentence of the section, or a known paraphrase of an older statement, found on any page under skills,
-# agents or payload/context but the decision page is a second statement. The working principles are the general
-# rule for a session with no run, so they are left out by name.
+# agents, payload/context or payload/commands but the decision page is a second statement. One paragraph is left out:
+# the working principles' "Ask first", which names what no table of commands can list.
 SP_PARA=("is the person's when" "Stop and wake" "do not proceed past it" "only the person can settle" "bring to the person" "waits for the user"
-  "the user's decision only when" "a call that is yours you decide" "Ask first" "If a wrong call can be reverted")
+  "the user's decision only when" "a call that is yours you decide" "Ask first" "wrong call can be reverted" "is the user's to decide" "reasonable user")
 sp_rule_said() {  # <root> -> the pages holding a sentence of the section or a known paraphrase, space-joined
   local nd="$SANDBOX/needles"
   { sp_section "$1/$SP_DECIDE" | sp_sentences | awk '{ sub(/\.$/, "") } length($0) >= 30'; printf '%s\n' "${SP_PARA[@]}"; } > "$nd"
-  (cd "$1" && find skills agents payload/context -name '*.md' ! -path payload/context/working-principles.md | sort |
+  (cd "$1" && find skills agents payload/context payload/commands -name '*.md' | sort |
     while read -r f; do
-      awk -v f="$f" 'NR == FNR { n[++k] = $0; next } { gsub(/\*\*/, ""); sub(/^[[:space:]]*(- |> ?)/, ""); t = t " " $0 }
+      awk -v f="$f" 'NR == FNR { n[++k] = $0; next } f ~ /working-principles/ && /^\*\*Ask first\*\*/ { next } { gsub(/\*\*/, ""); sub(/^[[:space:]]*(- |> ?)/, ""); t = t " " $0 }
         END { gsub(/[[:space:]]+/, " ", t); for (i = 1; i <= k; i++) if (index(t, n[i])) { print f; exit } }' "$nd" "$f"
     done) | paste -sd' ' -
 }
-expect_eq "W.6 AC-33.2 no page but the decision page holds a sentence of the section or a known paraphrase" \
-  "$SP_DECIDE" "$(sp_rule_said "$SP_REPO")"
-SP_POINTED="$SP_SKILL_REL skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/steps/3.md skills/canonical-sdlc/steps/6.md payload/context/severity.md skills/canonical-sdlc/operational-rules.md"
-expect_eq "W.7 AC-33.2 each of the six pages that stated the rule points to the section by its heading" "" \
+SP_POINTED="$SP_SKILL_REL skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/steps/3.md skills/canonical-sdlc/steps/6.md payload/context/severity.md skills/canonical-sdlc/operational-rules.md payload/context/working-principles.md"
+expect_eq "W.7 AC-33.2 each of the seven pages that stated the rule points to the section by its heading" "" \
   "$(for p in $SP_POINTED; do /usr/bin/grep -qF '"Whose call it is"' "$SP_REPO/$p" || printf '%s ' "$p"; done)"
 expect_eq "W.7b …and the run's page says to read it before Step 4" "1" \
   "$(sp_held "$(cat "$SP_REPO/$SP_SKILL_REL")" "Before Step 4" '"Whose call it is"')"
@@ -344,6 +332,27 @@ SP_PLRC="$(cd "$SP_PL" && bash agents-src/render.sh >/dev/null 2>&1; echo $?)"
 expect_eq "W.8 precondition: a rule sentence planted in a step's template renders onto its page (exit 0)" "0|1" \
   "$SP_PLRC|$(/usr/bin/grep -cxF "$SP_PLANTED" "$SP_PL/skills/canonical-sdlc/steps/5.md")"
 expect_eq "W.8b …and the search names the planted page" "skills/canonical-sdlc/steps/5.md $SP_DECIDE" "$(sp_rule_said "$SP_PL")"
+
+section "§REGRET — the decision page states the test of whose call a choice is, the regret test, once, and no other page states one"
+# fails-when: the page names no regret test, states it twice or keeps the four conditions beside it (G.1, G.1p); the
+# working principles, or another page, state a test again (G.2, G.2p).
+sp_regret() {  # <page> -> its sentences stating the test on the page, those in the section, those naming an old condition
+  printf '%s|%s|%s' "$(sp_held "$(cat "$1")" "is the person's when")" \
+    "$(sp_held "$(sp_section "$1")" "is the person's when" "reasonable user" "looking back" "reverse")" "$(sp_held "$(cat "$1")" "changes what the release contains")"
+}
+expect_eq "G.1 AC-11.1 one sentence of the page says whose a call is, the regret test, in the section, and no old condition is left" "1|1|0" "$(sp_regret "$SP_REPO/$SP_DECIDE")"
+expect_eq "G.1b …and how hard a call is to undo is the weight inside it, from the person's seat" "1" "$(sp_held "$SP_WHOSE" "to undo" "person's seat" "weight")"
+awk '{ print } $0 == "## When it applies" { print ""; print "A call is the person'"'"'s when it is hard to undo or changes what the release contains." }' \
+  "$SP_REPO/$SP_DECIDE" > "$SANDBOX/decide-two.md"
+expect_eq "G.1p …with the old conditions planted under another heading, the page reads two" "2|1|1" "$(sp_regret "$SANDBOX/decide-two.md")"
+expect_eq "G.2 AC-11.1 no page but the decision page holds a sentence of the section or states a test" "$SP_DECIDE" "$(sp_rule_said "$SP_REPO")"
+SP_GR="$(sp_copy regret)"; SP_GT="$SP_GR/agents-src/templates"
+printf '\nIf a wrong call can be reverted, make it and move on.\n' >> "$SP_GT/context/working-principles.md.tmpl"
+printf "\nWhat it does is the user's to decide.\n" >> "$SP_GT/skills/canonical-sdlc/steps/5.md.tmpl"
+printf '\nAsk when a reasonable user would want it reversed.\n' >> "$SP_GT/commands/help.md.tmpl"
+( cd "$SP_GR" && bash agents-src/render.sh > /dev/null 2>&1 )
+expect_eq "G.2p …with an old test planted in the working principles, a step's page and the help page, the search names each" \
+  "payload/commands/help.md payload/context/working-principles.md skills/canonical-sdlc/steps/5.md $SP_DECIDE" "$(sp_rule_said "$SP_GR")"
 
 section "§ONE-QUESTION — the question is opinion.sh's constant: each template takes its token, and each page states it word for word"
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 7, the second part of shard 5: §STANDING, §ACT-USAGE, §AGAIN-ASK,
-# §STANDING-APPROVAL, §RULING-LISTED, §INSTRUCT-SIGNED, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §PACE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §PAGES-PRESENT, §QUEUE-STATUS, §DIAGNOSE,
+# §STANDING-APPROVAL, §RULING-LISTED, §INSTRUCT-SIGNED, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §PACE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §PAGES-FRAME, §PAGES-PRESENT, §QUEUE-STATUS, §DIAGNOSE,
 # §LOOP-STOP. Its setup is tests/session-poker-5.prelude.sh, shared with session-poker-5.test.sh.
 
 set -uo pipefail
@@ -380,6 +380,39 @@ expect_eq "PG-3b with a cap refusal planted in a copy of task-add, the same sear
   "$(printf '%s\n' "$PG_PLANTED" | /usr/bin/grep -c 'function raise_of(')|$(printf '%s\n' "$PG_PLANTED" | /usr/bin/grep -v 'function raise_of(' | /usr/bin/grep -c 'set fix-cap=3')"
 bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
 expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
+
+section "§PAGES-FRAME: the decision page shows one frame, the one the put prints, and holds each rule of asking"
+# fails-when: a second form's heading is put back (PF-1); the page's frame and the printer's differ (PF-2); one of its rules is cut (PF-3).
+PF_PG="$PG_ROOT/skills/decision/SKILL.md"
+expect_eq "PF-1 AC-15.1 the page's headings are the rule, the frame, when it applies and the put, and no other form" \
+  "Whose call it is,The frame,When it applies,The put" "$(sed -n 's/^##* //p' "$PF_PG" | sed 1d | paste -sd, -)"
+# The page's example, put by its own parts, must print as the page shows it.
+PF_SHOWN="$(awk '/^```/ { f = 0 } f || /^━━━ DECISION/ { f = 1; print }' "$PF_PG")"
+PF_ARGS=(); PF_T=""
+while IFS= read -r l; do
+  case "$l" in
+    ''|'━━━'*|'Would change'*|'Reply '*) ;;
+    'Principle: '*) PF_ARGS+=(--principle "${l#*: }") ;;
+    '- '*) PF_ARGS+=(--fact "${l#- }") ;;
+    [1-9]'. '*' (a patch)') l="${l#*. }"; PF_ARGS+=(--patch "${l% (a patch)}") ;;
+    [1-9]'. '*) PF_ARGS+=(--option "${l#*. }") ;;
+    'To undo: '*) PF_ARGS+=(--undo "${l#*: }") ;;
+    'Recommended: option '*) l="${l#Recommended: option }"; PF_ARGS+=(--recommends "${l%%.*}" --why "${l#*Why: }") ;;
+    *) PF_T="$l" ;;
+  esac
+done <<< "$PF_SHOWN"
+poke "$CY" decisions put D7 "$PF_T" --holds none ${PF_ARGS[@]+"${PF_ARGS[@]}"}
+expect_eq "PF-2 AC-15.1 the frame the page shows is the frame the put prints for its parts, line for line" "0|$PF_SHOWN" "$RC|$(printf '%s\n' "$OUT" | sed -n '/DECISION/,$p')"
+PF=""
+while IFS='~' read -r a b c; do PF="$PF$(/usr/bin/grep -F "$a" "$PF_PG" | /usr/bin/grep -F "$b" | /usr/bin/grep -cF "$c") "; done <<'PF_RULES'
+does not fit~two decisions~split it
+One question per message~every open decision~only when the person asks
+A review the decision holds waits for it~no repeat review~while the decision is open
+/bionic:decision --open`~session-poker.sh decisions open`~every open decision
+/bionic:decision --all`~session-poker.sh decisions`~every decision of the run
+Show either print whole~in one fenced block~put no decision
+PF_RULES
+expect_eq "PF-3 AC-15.3 AC-16.4 AC-13.3 AC-16.5 the page says each once: the split, one question a message and the list on request, the held review, --open, --all, and either shown whole with no decision put" "1 1 1 1 1 1 " "$PF"
 
 section "§PAGES-PRESENT: the step pages tell the agent to say what is approved, what could change the person's mind and where the full text is, and no page or template tells it to show a card whole or unaltered (REQ-29 AC-29.1)"
 # fails-when: an early step's page or template keeps its drawn card or the command that drew it, or loses its put
