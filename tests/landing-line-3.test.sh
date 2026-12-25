@@ -1430,6 +1430,107 @@ expect_eq "(CF2) in form: lands" "0 T1:queue" "$LL_RC $(own_rows "$RCF")"
 cf_land T2 "$CFL"
 expect_eq "(CF3) no test changed: lands" "0 T1:queue T2:queue" "$LL_RC $(own_rows "$RCF")"
 
+section "§CHANGE-ASKED: before a row that writes code lands, a fresh model is asked about its change with the code it leaves (AC-8.4)"
+# fails-when: a code change lands with no answer logged and no line saying so (CA1, CA4); the ask lacks the change, its message or
+# the code after it, or can read .bionic (CA1); a candidate built again asks again, or a new commit does not (CA2, CA3); prose is
+# asked about (CA5); the door fixture's commands find a claude other than the silent one (CA6).
+CA_DIR="$WORLD_ROOT/model"; mkdir -p "$CA_DIR"
+# The stand-in model keeps the ask, the last line of the row's suite where it runs, and whether .bionic is there.
+cat > "$CA_DIR/claude" <<'CAM'
+#!/bin/sh
+d="${0%/*}"; echo ask >> "$d/count"; cat > "$d/last"
+{ tail -1 tests/a.test.sh; [ ! -e .bionic ] || echo "holds .bionic"; } > "$d/code"; cat "$d/reply"
+CAM
+chmod +x "$CA_DIR/claude"; PATH="$CA_DIR:$PATH"; export PATH
+ca_model() { jq -cn --arg r "$1" '{result: $r, total_cost_usd: 0.5}' > "$CA_DIR/reply"; : > "$CA_DIR/count"; }   # <the answer every ask from here gets>
+ca_said() { ll_field "$(ll_ev "$1" opinion | grep '|form=change')" answer; }
+ca_field() { ll_field "$(ll_ev "$1" published | tail -1)" asked; }
+CA_LINE='# touched by the landing fixture'
+
+ca_model '{"ok": true}'; RC1="$(ll_rworld)"
+echo note > "$RC1/.bionic/note"; git -C "$RC1" add -f .bionic/note && git -C "$RC1" commit -qm "a project that tracks a note"; ll_verb "$RC1" T1
+expect_eq "(CA1) T1 lands, its change asked about once, the answer logged and nothing to note" "0 T1:queue 1 pass|" \
+  "$LL_RC $(own_rows "$RC1") $(ll_lines "$CA_DIR/count") $(ca_said "$RC1")|$(ca_field "$RC1")"
+expect_contains "(CA1) …the ask holds the change" $'\n'"+$CA_LINE" "$(< "$CA_DIR/last")"
+expect_contains "(CA1) …and its commit's message" "T1: touches the suites it lands on" "$(< "$CA_DIR/last")"
+expect_eq "(CA1) …and is put in the code as the change leaves it, with no .bionic" "$CA_LINE" "$(< "$CA_DIR/code")"
+
+ca_model '{"ok": true}'; RC2="$(ll_rworld)"; printf 'landing-command: false\n' >> "$RC2/.bionic/config.yaml"
+ll_verb "$RC2" T1; CA2="$LL_RC $(ll_lines "$CA_DIR/count")"
+git -C "$RC2" commit -q --allow-empty -m "the head moves"; ll_verb "$RC2" T1
+expect_eq "(CA2) returned by the project's command and sent again at one commit, on a moved head, it is not asked about again" \
+  "1 1|1 1" "$CA2|$LL_RC $(ll_lines "$CA_DIR/count")"
+git -C "$RC2/.worktrees/T1" commit -q --allow-empty -m "T1: again"; ll_verb "$RC2" T1
+expect_eq "(CA3) …and at a new commit it is" "1 2" "$LL_RC $(ll_lines "$CA_DIR/count")"
+
+ca_model 'no answer here'; RC4="$(ll_rworld)"; ll_verb "$RC4" T1
+expect_eq "(CA4) with no answer T1 lands, and its landing says so" "0 T1:queue none|gave no answer, so it stands unchecked: unreadable reply" \
+  "$LL_RC $(own_rows "$RC4") $(ca_said "$RC4")|$(ca_field "$RC4")"
+ca_model x; ( cd "$RC4" && . "$LINE" && _line_load_proof && _LINE_LT="$(landing_tree_take "$RC4")" && for i in 1 2; do line_change_asked "$(ll_plan "$RC4")" "$RC4" T1 "$(ll_head "$RC4")^" "$(ll_head "$RC4")"; done; landing_tree_free "$_LINE_LT" )
+expect_eq "(CA4) …one check asks once of a commit, however often its candidate is built" 1 "$(ll_lines "$CA_DIR/count")"
+
+ca_model '{"ok": true}'; RC5="$(ll_world)"; git -C "$RC5/.worktrees/T1" reset -q --hard wave/x; echo prose > "$RC5/.worktrees/T1/README.md"
+git -C "$RC5/.worktrees/T1" add README.md && git -C "$RC5/.worktrees/T1" commit -qm "T1: prose"; ll_launch "$RC5" T1 ""; ll_verb "$RC5" T1
+expect_eq "(CA5) a change of prose alone lands unasked" "0 T1:queue 0 |" "$LL_RC $(own_rows "$RC5") $(ll_lines "$CA_DIR/count") $(ca_said "$RC5")|$(ca_field "$RC5")"
+
+# ca_client <PATH before the door's library loads> [<folder put on PATH after>] -> what a door_run command finds as claude, and
+# one on the pull request's PATH: silent, or its folder's name. Its world and temporary folder are its own; what is found is
+# never run.
+CA_W="$WORLD_ROOT/ca6"; CA_STUB="$REPO/tests/lib/stub-bin"; CA_P="${PATH#"$CA_DIR:"}"; CA_BARE="$CA_W-live:${CA_P//"$CA_STUB:"/}"
+mkdir -p "$CA_W/h" "$CA_W/kit" "$CA_W-tmp/own" "$CA_W-live"
+for i in "$CA_W/kit" "$CA_W-tmp/own" "$CA_W-live"; do : > "$i/claude"; chmod +x "$i/claude"; done
+ca_client() ( WORLD_ROOT="$CA_W"; export TMPDIR="$CA_W-tmp"; PATH="$1"; . "$REPO/tests/lib/rehearsal.sh" || exit 1; PATH="${2:+$2:}$PATH"; rh_host "$CA_W/h"
+  door_run "$CA_W/h" bash -c 'command -v claude'; a="$DOOR_OUT"; door_run "$CA_W/h" env PATH="$RH_GHPATH" bash -c 'command -v claude'
+  for i in "$a" "$DOOR_OUT"; do cmp -s "$i" "$CA_STUB/claude" && printf 'silent ' || { i="${i%/claude}"; printf '%s ' "${i##*/}"; }; done )
+expect_eq "(CA6) a command of the door fixture never finds the live claude, in a suite or outside one" "silent silent | silent silent " \
+  "$(ca_client "$CA_P:$CA_W-live")| $(ca_client "$CA_BARE")"
+expect_eq "(CA6) …a suite's own is found, put on PATH before the library loads or after, and so is a kit's, the tree's silent one ahead of it or not" \
+  "own own | own own | kit kit | kit kit " "$(ca_client "$CA_W-tmp/own:$CA_P")| $(ca_client "$CA_P" "$CA_W-tmp/own")| $(ca_client "$CA_STUB:$CA_W/kit:$CA_BARE")| $(ca_client "$CA_W/kit:$CA_BARE")"
+
+section "§CHANGE-NOTED: only an objection naming existing code returns the row, and only with the rule on; any other lands and is noted (AC-8.5)"
+# fails-when: an objection of another kind, or any with the rule off, holds the landing (CN1); the note is dropped or told twice
+# (CN1, CN2); a landing by hand is not asked, or is sent back to the queue (CN3); the rule is on over no measured row (CN4).
+cn_lib() { mkdir -p "$1" && cp -R "$REPO/payload/scripts" "$1/" && sed -i.was "s/^OPINION_RETURNS=.*/OPINION_RETURNS=$2/" "$1/scripts/lib/opinion.sh"; }   # <dir> <on|off>
+cn_lib "$WORLD_ROOT/cn-on" on; cn_lib "$WORLD_ROOT/cn-off" off
+CN_B='"searched": [{"for": "the total", "nearest": "lib/sum.sh:3", "same": true}]'
+while IFS='~' read -r CN_W CN_SET CN_A CN_WANT; do
+  ca_model "$CN_A"; RN1="$(ll_rworld)"
+  LL_LIB="$WORLD_ROOT/cn-$CN_SET/scripts/lib" ll_drive "$RN1" T1 "$WORLD_ROOT/cn.out"; CN_BG=$!
+  ll_wait_file "$WORLD_ROOT/cn.out.rc" 1200 || ll_kill_bg "$CN_BG" "$RN1"
+  expect_eq "(CN1) $CN_W" "$CN_WANT" "$(own_rows "$RN1")|$(ll_field "$(ll_ev "$RN1" returned)" why)|$(ca_field "$RN1")|$(grep -c '^BUILT T1 lib/sum.sh:3' "$WORLD_ROOT/cn.out")"
+  rm -f "$WORLD_ROOT"/cn.out*
+done <<CNT
+with the rule on, one naming existing code returns the row, naming it~on~{"ok": false, "reason": "Twice.", $CN_B}~|built||1
+with it off, the same one lands and is noted~off~{"ok": false, "reason": "Twice.", $CN_B}~T1:queue||objects: Twice. · already built: lib/sum.sh:3|0
+with it on, one naming no existing code lands and is noted~on~{"ok": false, "reason": "A symptom."}~T1:queue||objects: A symptom.|0
+CNT
+ca_model '{"ok": false, "reason": "A symptom."}'; RN2="$(ll_rworld)"
+cn_tick() { ( cd "$RN2" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick 2>&1 ) | grep -E "^poker: (NOTE|${1:-NOTE}) "; }
+cn_tick >/dev/null; ll_verb "$RN2" T1; CN2="$(cn_tick)"
+expect_eq "(CN2) the next tick notes it, once" "poker: NOTE T1 $(ll_head "$RN2") — a fresh model asked about its change objects: A symptom.|" "$CN2|$(cn_tick)"
+( . "$LINE" && line_published_event "$(ll_plan "$RN2")" row=T1 "commit=$(ll_head "$RN2")" kind=hand by=x why=again "asked=objects: Again." suites=none ) >/dev/null
+expect_match "(CN2) …and a tick with nothing else to tell notes one too" "poker: NOTE T1 * objects: Again.
+poker: unchanged since *" "$(cn_tick unchanged)"
+
+ca_model "{\"ok\": false, \"reason\": \"Twice.\", $CN_B}"; RN3="$(ll_rworld)"; HN3="$(ll_head "$RN3")"
+LL_OUT="$( cd "$RN3" && bash "$WORLD_ROOT/cn-on/scripts/spawn-worktree.sh" land "$RN3/.worktrees/T1" --by-hand --reason 'by hand' 2>&1 )"; LL_RC=$?
+expect_eq "(CN3) a landing by hand is asked too: returned, nothing published, and not sent to the queue" "2 $HN3 1 1 0" \
+  "$LL_RC $(ll_head "$RN3") $(grep -c '^BUILT T1 ' <<< "$LL_OUT") $(grep -c 'REFUSED reason=returned ' <<< "$LL_OUT") $(grep -c '^run: ' <<< "$LL_OUT")"
+
+# cn_rule <on|off> <RECORD.md> -> 0 while the rule may stand so: on only over a row of this model and question whose every case
+# of a change, the cases that name a commit, reached the row's mark.
+cn_rule() {
+  [ "$1" = on ] || return 0
+  awk -F' *[|] *' -v m="$CN_M" -v q="$CN_Q" -v want="$(jq -r 'to_entries[] | select(.value.commit) | .key' "$REPO/tests/opinion-exam/cases.json" | paste -sd' ' -)" '
+    $4 == m && $5 == q { ok = split(want, w, " "); for (i in w) { n = 0; if (match($9, "(^|, )" w[i] " [a-z]+ [0-9]+")) { n = substr($9, RSTART, RLENGTH); sub(/.* /, "", n) } if (n + 0 < $8 + 0) ok = 0 } }
+    END { exit !ok }' "$2"
+}
+CN_M="$(sed -n "s/^OPINION_MODEL='\(.*\)'/\1/p" "$REPO/payload/scripts/lib/opinion.sh")"; CN_Q="$(bash "$REPO/tests/opinion-exam/score.sh" --question)"
+cn_row() { printf '| r | p | %s | %s | 1 | 50 | 41 | I objected 41/50, J objected 50/50, K passed %s/50 | met | 1 | 1 | 1 |\n' "$CN_M" "$1" "$2" > "$WORLD_ROOT/cn-record"; cn_rule on "$WORLD_ROOT/cn-record"; echo $?; }
+expect_eq "(CN4) the rule may be on over a row of this question with its three cases at the mark, not with one at 40 or of another question" "0 1 1" \
+  "$(cn_row "$CN_Q" 41) $(cn_row "$CN_Q" 40) $(cn_row 0 41)"
+expect_true "(CN4) …and as it stands it may" cn_rule "$(sed -n 's/^OPINION_RETURNS=//p' "$REPO/payload/scripts/lib/opinion.sh")" "$REPO/tests/opinion-exam/RECORD.md"
+
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"

@@ -571,7 +571,7 @@ tick_start_acked() {
   done
   return 1
 }
-_TICK_PUB_AWK='function pub() { print "run/v1|ev=published|row=" line_kv("row") "|commit=" line_kv("commit") "|kind=" line_kv("kind") "|at=" line_kv("at") (line_kv("numbers") == "" ? "" : "|numbers=" line_kv("numbers")) (line_kv("suites") == "" ? "" : "|suites=" line_kv("suites")) }
+_TICK_PUB_AWK='function pub() { print "run/v1|ev=published|row=" line_kv("row") "|commit=" line_kv("commit") "|kind=" line_kv("kind") "|at=" line_kv("at") (line_kv("numbers") == "" ? "" : "|numbers=" line_kv("numbers")) (line_kv("suites") == "" ? "" : "|suites=" line_kv("suites")) (line_kv("asked") == "" ? "" : "|asked=" line_kv("asked")) }
   function pk() { return "P" line_kv("row") "|" line_kv("commit") "|" line_kv("kind") "|" line_kv("at") "|" line_kv("numbers") }'
 tick_published_of() {
   reader_kept_read "$POKER_RUN_PLAN" state -v r="$1" "$_TICK_PUB_AWK"'$1 == "pub" && line_kv("row") == r { pub() }'
@@ -1107,8 +1107,8 @@ tick_watch_facts() {  # <file>
       [ -z "${TICK_DECIDED:-}" ] || tick_slow_lines
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # Nothing changed since this session's last print but a landing or a delivery, each marked once in its told file.
-        /usr/bin/grep -E '^poker: (LANDED|DELIVERED) ' "$TICK_BUF" 2>/dev/null
+        # Nothing changed since this session's last print but a landing, its note or a delivery, each told once.
+        /usr/bin/grep -E '^poker: (LANDED|NOTE|DELIVERED) ' "$TICK_BUF" 2>/dev/null
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # The landing line prints above the buffer; it never makes a tick changed.
@@ -1369,7 +1369,8 @@ tick_watch_facts() {  # <file>
           returned) TICK_RETURNS="$TICK_RETURNS$LT_EV"$'\n'; continue ;;
           check) say "WAITING $(lt_f row) — on the publish, held by request $(lt_f req); it goes on when that ends" ;;
           *) LT_ON=""; [ "$(lt_f suites)" != none ] || [ -n "$(lt_f command)" ] || { [ -n "$LT_QW" ] || LT_QW="$(line_quick_words "$POKER_RUN_PLAN")"; LT_ON=" — $LT_QW"; }
-             case "$(lt_f kind)" in queue|record) [ -n "$LT_SEED" ] || tick_owe LANDED "$(lt_f row)" "mark its task completed: TaskUpdate, then TaskList" "LANDED $(lt_f row) $(lt_f commit)${LT_ON}" "$(lt_f commit)" ;; esac ;;
+             case "$(lt_f kind)" in queue|record) [ -n "$LT_SEED" ] || tick_owe LANDED "$(lt_f row)" "mark its task completed: TaskUpdate, then TaskList" "LANDED $(lt_f row) $(lt_f commit)${LT_ON}" "$(lt_f commit)" ;; esac
+             [ -n "$LT_SEED" ] || [ -z "$(lt_f asked)" ] || say "NOTE $(lt_f row) $(lt_f commit) — a fresh model asked about its change $(lt_f asked)" ;;
         esac
         tick_told "$LT_EV"
       done <<EOF
