@@ -30,7 +30,8 @@ A call is the person's when it is hard to undo, changes what the release contain
   - `pushes a tag`: Put this tag on the host, where everyone sees it?
   - `publishes`: Publish this release or package?
   - `changes protection`: Change who can see or reach this on the host, or its secrets or settings?
-  A change to the git identity or the person's home configuration, and anything touching secrets, billing or production, is the person's too. Every other command runs at once and prints its undo. A No leaves a command that asks unrun, waiting on the person, and it is run again when they say so.
+  - `changes the screen`: Change this screen?
+  A change to the git identity or the person's home configuration, and anything touching secrets, billing or production, is the person's too. Every other command runs at once and prints its undo. A command answered No stays unrun until they say so.
 
 Which of the orchestrator's own calls is right is decided by **The clean design first** on the `canonical-sdlc` skill's page. The cases this page settles, and the verb that records each:
 

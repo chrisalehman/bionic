@@ -101,6 +101,10 @@ if [ "$PA_TOOL" = Bash ]; then
   [ -z "$PA_ASKED" ] || ! { acts_ask "$PA_ASKED" || [ -n "$ACTS_LEAD$ACTS_UNREAD" ]; } || exit 0
 fi
 
+case "$PA_TOOL" in Write|Edit)
+  bionic_need acts.sh acts_ask_write && acts_ask_write "$PA_TOOL" "$(_pa_field .tool_input.file_path)" && exit 0 ;;
+esac
+
 # _pa_clean <text> [<max chars>] -> the text cut to <max> (default 2000), with `|`, CR and LF as spaces. The cut
 # comes first: bash 3.2's `${v//x/y}` is quadratic, and a long command would outlast the 10 s timeout.
 _pa_clean() {

@@ -162,6 +162,18 @@ if [ "$EVENT" != "PostToolUse" ] && [ "$BIONIC_ENGAGED" = 1 ]; then
   esac
 fi
 
+# The Write/Edit half of lib/acts.sh's `changes the screen`.
+if [ "$BIONIC_ENGAGED" = 1 ] && write_gate_settings "$BIONIC_ROOT" "$FILE_PATH"; then
+  bionic_need acts.sh acts_wall_write && bionic_need fold.sh bionic_fold || loader_fail_closed canonical-sdlc-governing-skill
+  if [ "$EVENT" = PostToolUse ]; then acts_past ran
+  else
+    bionic_fold "$EVENT" acts_wall_write acts_whole; GS_RC=$?
+    bionic_deadline_disarm
+    [ "$BIONIC_FOLD_ASKED" != 1 ] || acts_put "$TOOL $FILE_PATH"
+    [ "$GS_RC$BIONIC_FOLD_ASKED" = 00 ] || exit "$GS_RC"
+  fi
+fi
+
 # ---------- THE SEAL'S HOME ----------
 #
 # The Write/Edit half of hooks/bash-walls.sh's refusal: `<common git dir>/bionic-seal/`
@@ -392,33 +404,9 @@ if [ "$UNDER_DOCS_ROOT" -eq 1 ] && { [ "$IN_SCOPE" -eq 0 ] || [ "$ENFORCE" -eq 0
 fi
 
 # The content that will exist after the tool runs: a Write's `content`; an Edit applied to
-# the file (`_gs_edit_project`). An Edit the hook cannot apply leaves the file's content and
+# the file (`write_gate_edit`). An Edit the hook cannot apply leaves the file's content and
 # `EDIT_APPLIED=0`: the tool will fail on it, and the wall judges only what it observes.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-#
-# One literal jq split and join over the file read whole: no replacement syntax to quote,
-# and no shell substitution whose cost on a large plan passes the 10 s timeout. Parts: 1
-# absent, 2 unique. The applied flag is the output's last byte.
-# [WALL: tests/canonical-sdlc-governing-skill.test.sh §SPLICE]
-# [WALL: tests/hook-timeout.test.sh]
-_gs_edit_project() {  # <file> -> sets CONTENT and EDIT_APPLIED
-  local _gs_out
-  _gs_out=$(printf '%s' "$BIONIC_INPUT" | jq -j --rawfile c "$1" '
-    (.tool_input.old_string // "") as $o
-    | (.tool_input.new_string // "") as $n
-    | ((.tool_input.replace_all // false) | tostring) as $all
-    | (if $o == "" then [$c] else ($c | split($o)) end) as $p
-    | if ($p | length) > 1 and ($all == "true" or ($p | length) == 2)
-      then ($p | join($n)) + "1"
-      else $c + "0"
-      end' 2>/dev/null) || _gs_out=""
-  case "$_gs_out" in
-    *1) EDIT_APPLIED=1 ;;
-    *)  EDIT_APPLIED=0 ;;
-  esac
-  CONTENT="${_gs_out%?}"
-}
-
 CONTENT=""
 EDIT_APPLIED=0
 if [ "$TOOL" = "Write" ]; then
@@ -427,7 +415,7 @@ else
   if [ -f "$FILE_PATH" ]; then
     if [ "$IN_SCOPE" -eq 1 ]; then
       if [ "$TOOL" = "Edit" ]; then
-        _gs_edit_project "$FILE_PATH"
+        write_gate_edit "$FILE_PATH"
       else
         CONTENT=$(cat "$FILE_PATH")
       fi

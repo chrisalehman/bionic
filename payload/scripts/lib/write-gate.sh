@@ -297,6 +297,35 @@ write_gate_in_seal_home() {
   return 1
 }
 
+# write_gate_settings <root> <path> — rc 0 when the path, by any link, is the project's settings file or its folder.
+write_gate_settings() {
+  local d="$1/.bionic"
+  [ "$2" -ef "$d/config.yaml" ] || [ "$2" -ef "$d" ] || { [ "${2##*/}" = config.yaml ] && [ "${2%/*}" -ef "$d" ]; }
+}
+
+# One literal jq split and join over the file read whole: no replacement syntax to quote,
+# and no shell substitution whose cost on a large plan passes the 10 s timeout. Parts: 1
+# absent, 2 unique. The applied flag is the output's last byte.
+# [WALL: tests/canonical-sdlc-governing-skill.test.sh §SPLICE]
+# [WALL: tests/hook-timeout.test.sh]
+write_gate_edit() {  # <file> -> CONTENT, the file as BIONIC_INPUT's Edit leaves it, and EDIT_APPLIED
+  local _gs_out
+  _gs_out=$(printf '%s' "$BIONIC_INPUT" | jq -j --rawfile c "$1" '
+    (.tool_input.old_string // "") as $o
+    | (.tool_input.new_string // "") as $n
+    | ((.tool_input.replace_all // false) | tostring) as $all
+    | (if $o == "" then [$c] else ($c | split($o)) end) as $p
+    | if ($p | length) > 1 and ($all == "true" or ($p | length) == 2)
+      then ($p | join($n)) + "1"
+      else $c + "0"
+      end' 2>/dev/null) || _gs_out=""
+  case "$_gs_out" in
+    *1) EDIT_APPLIED=1 ;;
+    *)  EDIT_APPLIED=0 ;;
+  esac
+  CONTENT="${_gs_out%?}"
+}
+
 write_gate_refuse() {
   write_gate_say "$@" || { WG_FACT="this write breaks the rule ${1:-?}"; WG_FIX="repair each line named"
     WG_DETAIL="canonical-sdlc '${2-}' breaks the rule '${1:-?}', which has no words of its own:"$'\n'"${*:4}"$'\n'"Path: ${3-}"; }
