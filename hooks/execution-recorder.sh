@@ -1,7 +1,7 @@
 #!/bin/bash
 # hooks/execution-recorder.sh — records what actually ran. One script, three registrations:
 #   PostToolUse|Bash  — a commit no wall admitted is named in the run's log, and a call that ran closes its asker's
-#                       questions and records a permission it asked (lib/acts.sh).
+#                       questions and records a permission or a raise of spending it asked (lib/acts.sh).
 #   PostToolUse|Agent — ARM 2, the roster: a spawned dispatch's `intended` row is appended again as `confirmed`.
 #   SubagentStart     — ARM 3, the identification: the agent's transcript-form id is joined onto its row as
 #                       `identified`, and the dispatch terms and a reader's checks are pushed to it.
@@ -106,7 +106,7 @@ bionic_context 2>/dev/null || exit 0
 if [ -z "$IS_START" ] && [ "$TOOL_NAME" = "Bash" ]; then
   _re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'; _a="$BIONIC_ROOT/.bionic/tmp/admit-$BIONIC_SID.state"
   [[ $BIONIC_INPUT =~ $_re ]] && _id="${BASH_REMATCH[1]}" && [ ! -L "$BIONIC_ROOT/.bionic" ] && [ ! -L "${_a%/*}" ] || exit 0
-  [ -z "$REC_ASKED" ] || acts_permit_ran >/dev/null 2>&1
+  [ -z "$REC_ASKED" ] || acts_ran >/dev/null 2>&1
   if [ -n "$REC_ASKED" ] && OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open; then
     _by="$(_jq '.agent_id')"
     OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_record_past "${_by:+agent $_by}" "$_id" ran >/dev/null 2>&1 || :

@@ -840,4 +840,102 @@ pm_run "$FC_SP end"
 expect_eq "c5: one given again ends with the run" "0|0 0 2|0" "$pm_c $AK_RC $(pm_got "${PM_R/1/6} npm publish")"
 rm -rf "$AK_HOME" "$AK_R"
 
+section "RAISE: a raise of spending is recorded by the call that asked, and by no other run of the verb"
+# fails-when: an agent's, another session's or the lead's own script records one (r2, r3); one stands with no report of the
+# asking call, as after a No (r4); that call records none, two or another figure (r5); a command that exits 0 past the
+# verb's refusal records one (r6); a permission that covers one records none (r7); another allowance waits on a report
+# (r8); with the screen off a script records one, or the lead's typed command none (r9); a third verb of the tool asks,
+# tied to no call (r10); a permission is lost with the screen off (r11), or one so given is a yes for the close (r12).
+. "${0%/*}/lib/plan-fixture.sh"
+AK_HOME="$(mktemp -d)"; AK_R="$(cd "$(mktemp -d)" && pwd -P)"; AK_SID="a5k0wall-1111-2222-3333-444444444444"
+git -C "$AK_R" init -q -b main 2>/dev/null && git -C "$AK_R" config user.name 'Pat Person' && git -C "$AK_R" config user.email pat@example.invalid \
+  && git -C "$AK_R" commit -q --allow-empty -m seed && git -C "$AK_R" checkout -q -b wave/01-fixture 2>/dev/null
+mkdir -p "$AK_R/.bionic/tmp"
+RS_P="$AK_R/.bionic/docs/plans/epic-01/wave-01-fixture.plan.md"
+plan_fixture "$RS_P" wave >/dev/null; sed "s/^fix-forecast: .*/&"$'\\\n'"live-spend: 40"$'\\\n'"release: 1.2.0/" "$RS_P" > "$AK_HOME/p" && cat "$AK_HOME/p" > "$RS_P"
+bash -c '. "$1/loader.sh"; . "$1/owed.sh"; owed_approved_keep "$2"' _ "$LIB" "$RS_P"
+printf 'plan=%s\n' "$RS_P" > "$AK_R/.bionic/tmp/engaged-$AK_SID.state"
+cp "$AK_R/.bionic/tmp/engaged-$AK_SID.state" "$AK_R/.bionic/tmp/engaged-b$AK_SID.state"
+RS_LOG="$(. "${0%/*}/lib/run-log.sh"; run_log "$RS_P")"; AK_OWED="$RS_LOG"
+rs_n() { /usr/bin/grep -c "|ev=raise|allowance=${1:-live-spend}|" "$RS_LOG" || :; }
+rs_cmd() { printf '%s approve raise live-spend --to %s' "$FC_SP" "$1"; }
+rs_run() { pm_run "$1"; RS_RC="$AK_RC"; RS_OUT="$AK_OUT"; }  # <command> -> run; RS_RC, RS_OUT, which a hook's report overwrites
+rs_call() { ak_wall "$1"; RS_U="toolu_ak$AK_N"; rs_run "$1"; pm_ran "$1" "$RS_U"; }  # <command> -> as a yes runs it
+RS_WHO="$(git -C "$AK_R" config user.name)"
+require_helpers rs_n rs_cmd rs_run rs_call
+RS_C="$(rs_cmd 500)"; ak_wall "$RS_C"; RS_U="toolu_ak$AK_N"; RS_ASK="$(ask_of)"
+expect_contains "r1: the lead's raise goes to the screen, naming the new figure" "in dollars? (--to 500)" "$RS_ASK"
+expect_eq "r1b: …its record keeping the allowance and the figure as fields of their own, and no raise stands" "1|open||0" \
+  "$(/usr/bin/grep -c "|ev=asked|.*|use=$RS_U|by=lead|allowance=live-spend|to=500|adds=0|" "$RS_LOG")|$(ak_state act:session-poker-approve-raise-live-spend)|$(rs_n)"
+# The script's name holds the words the hook after a call reads, so that hook judges the report and does not skip it.
+RS_S="bash $AK_HOME/session-poker-live-spend.sh"; echo "$RS_C" > "${RS_S#* }"
+ak_wall "$RS_S" agent-a5k; RS_GOT="$AK_RC|$(ask_of)"; rs_run "$RS_S"; pm_ran "$RS_S" "toolu_ak$AK_N" agent-a5k
+expect_eq "r2: with the question open, an agent's script runs the verb, which says it wrote nothing: no raise stands" "0||0|1|0" \
+  "$RS_GOT|$RS_RC|$(printf '%s' "$RS_OUT" | /usr/bin/grep -c 'stands once this call returns.*wrote nothing')|$(rs_n)"
+rs_other() { local AK_SID="b$AK_SID"; ak_wall "$RS_S"; pm_run "$RS_S"; pm_ran "$RS_S" toolu_other; }
+rs_other
+expect_eq "r2b: …nor after another session's script" "0|0" "$AK_RC|$(rs_n)"
+pm_run "$RS_S"; pm_ran "$RS_S" toolu_bg
+expect_eq "r3: …nor the lead's own script, already running, under another call's id" "0|0" "$AK_RC|$(rs_n)"
+pm_ran "$RS_C" "$RS_U" agent-a5k
+expect_eq "r3b: …nor an agent's report under the lead's id" 0 "$(rs_n)"
+ak_wall ls; pm_ran ls
+expect_eq "r4: a No: no report of the asking call comes, the next call closes its question, and no raise stands" "closed|answered|0" \
+  "$(ak_state act:session-poker-approve-raise-live-spend)|$(rs_n)"
+ak_wall "$RS_C"; RS_U="toolu_ak$AK_N"; rs_run "$RS_C"; RS_GOT="$RS_RC|$(rs_n)"; pm_ran "$RS_C" "$RS_U"
+expect_eq "r5: the lead's own call: the verb writes nothing, and its report records one raise, that figure, by the person" "0|0|1" \
+  "$RS_GOT|$(/usr/bin/grep -c "|ev=raise|allowance=live-spend|from=40|to=500|by=$RS_WHO|said=approve raise live-spend --to 500|use=$RS_U|via=prompt|adds=0|at=" "$RS_LOG")"
+pm_ran "$RS_C" "$RS_U"
+expect_eq "r5b: …once, though the report comes twice" 1 "$(rs_n)"
+rs_call "$(rs_cmd 10); true"
+expect_eq "r6: a figure the verb refuses, in a command that exits 0, records nothing" "0|1|1" \
+  "$RS_RC|$(printf '%s' "$RS_OUT" | /usr/bin/grep -c '10 is not above the value of live-spend, 500')|$(rs_n)"
+rs_run "$(rs_cmd 500)"
+expect_eq "r6b: …and run alone it is refused" 1 "$RS_RC"
+rs_call "$FC_SP standing permit 'spend up to 600' --act 'session-poker.sh approve raise live-spend' --on '--to 600'"
+ak_wall "BIONIC_RULING=standing.1 $(rs_cmd 600)"; RS_GOT="$AK_RC|$(ask_of)"; RS_U="toolu_ak$AK_N"; pm_run "BIONIC_RULING=standing.1 $(rs_cmd 600)"
+pm_ran "BIONIC_RULING=standing.1 $(rs_cmd 600)" "$RS_U"
+expect_eq "r7: a raise a standing permission covers runs unasked, and its report records it" "0||2|1" \
+  "$RS_GOT|$(rs_n)|$(/usr/bin/grep -c "|ev=raise|allowance=live-spend|from=500|to=600|.*|use=$RS_U|via=standing.1|" "$RS_LOG")"
+pm_run "$FC_SP approve raise passes --to 3 --adds 60"
+expect_eq "r8: another allowance opens no screen, and its verb records it itself" "0|1|1" \
+  "$AK_RC|$(rs_n passes)|$(/usr/bin/grep -c "|ev=raise|allowance=passes|from=0|to=3|by=$RS_WHO|said=approve raise passes --to 3|adds=60|at=" "$RS_LOG")"
+rs_call "$FC_SP approve raise passes --to 4 --adds 1 && $(rs_cmd 700) --adds 5"
+expect_eq "r8b: …and one beside a raise of spending leaves that one to the report" "0|2|3|1" \
+  "$RS_RC|$(rs_n passes)|$(rs_n)|$(/usr/bin/grep -c "|ev=raise|allowance=live-spend|from=600|to=700|.*|use=$RS_U|via=prompt|adds=5|at=" "$RS_LOG")"
+echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"
+RS_C="$(rs_cmd 900)"; echo "$RS_C" > "${RS_S#* }"
+ak_wall "$RS_S" agent-a5k; rs_run "$RS_S"; pm_ran "$RS_S" "toolu_ak$AK_N" agent-a5k; RS_GOT="$RS_RC|$(rs_n)"
+ak_wall "$RS_S"; rs_run "$RS_S"; pm_ran "$RS_S"
+expect_eq "r9: with the screen off too, an agent's script and the lead's own each run the verb, and no raise stands" "0|3|0|3" \
+  "$RS_GOT|$RS_RC|$(rs_n)"
+ak_wall "$RS_C"; RS_GOT="$AK_RC|$(ask_of)"; RS_U="toolu_ak$AK_N"; rs_run "$RS_C"; pm_ran "$RS_C" "$RS_U"; pm_ran "$RS_C" "$RS_U"
+expect_eq "r9b: …and the lead's typed command, passed by the gate unasked, raises once, saying it was on their word" "0||4|1" \
+  "$RS_GOT|$(rs_n)|$(/usr/bin/grep -c "|ev=raise|allowance=live-spend|from=700|to=900|.*|use=$RS_U|via=screen-off|" "$RS_LOG")"
+expect_eq "r9c: …from an event marked so, which opens no question" "1|0|1" \
+  "$(/usr/bin/grep -c "|ev=asked|.*|use=$RS_U|by=lead|allowance=live-spend|to=900|adds=0|screen=off|" "$RS_LOG")|$(/usr/bin/grep -c "|ev=ask|.*approve raise live-spend --to 900" "$RS_LOG")|$(/usr/bin/grep -c "|ev=ask|.*approve raise live-spend --to 500" "$RS_LOG" | /usr/bin/grep -c '^[1-9]')"
+RS_N="$(/usr/bin/grep -c '|ev=asked|' "$RS_LOG")"; ak_wall "$(rs_cmd 950) && git push origin main"
+expect_eq "r9d: …and one the gate blocks leaves no event" "2|$RS_N" "$AK_RC|$(/usr/bin/grep -c '|ev=asked|' "$RS_LOG")"
+rs_call "$FC_SP standing permit 'publish when green' --act publishes --on 'npm publish'"
+expect_eq "r11: with the screen off a standing permission is recorded by the call that gave it, marked so" "0|1" \
+  "$RS_RC|$(/usr/bin/grep -c '|ev=approval|key=standing.2|.*|scope=act publishes on npm publish|.*|screen=off|' "$RS_LOG")"
+# The close's yes: a merge and its tag on a permission, given at the prompt and given with the screen off.
+RS_H=0123456789abcdef0123456789abcdef01234567; RS_M="gh pr merge 1 --squash --match-head-commit $RS_H"
+bash -c '. "$1/loader.sh"; . "$1/line.sh"; line_published_event "$2" part=pr url=https://example.invalid/pull/1 branch=wave/01-fixture commit="$3" base=develop by=publish' _ "$LIB" "$RS_P" "$RS_H"
+rm "$AK_R/.bionic/config.yaml"; ak_wall "$RS_M"
+RS_T="$(sed -n 's/.*|object=\(pull request 1 [^|]*\)|.*/\1/p' "$RS_LOG" | tail -n 1)"; ak_wall ls
+rs_yes() { bash -c '. "$1/loader.sh"; . "$1/acts.sh"; acts_yes "$2" "$3" v1.2.0; echo "$?"' _ "$LIB" "$RS_P" "$RS_H"; }
+rs_given() { rs_call "$FC_SP standing permit 'merge it' --act 'gh pr merge' --on '$RS_T'"; }
+require_helpers rs_yes rs_given
+echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"
+rs_given; rs_call "BIONIC_RULING=standing.3 $RS_M"; rs_call "$(rs_cmd 950)"
+expect_eq "r12: with the screen off a permission so given, and its use, are no yes for the close" "1|1|1" \
+  "$(/usr/bin/grep -c '|ev=approval|key=standing.3|.*|screen=off|' "$RS_LOG")|$(/usr/bin/grep -c '|ev=asked|key=act:gh-pr-merge|.*|permit=standing.3|' "$RS_LOG")|$(rs_yes)"
+rm "$AK_R/.bionic/config.yaml"; rs_given; ak_wall "BIONIC_RULING=standing.4 $RS_M"
+expect_eq "r12b: …where one given at the prompt is, so the same reader sees a yes" "0||0" "$AK_RC|$(ask_of)|$(rs_yes)"
+expect_eq "r10: the verbs of the tool that ask are these two, each recorded by the call that asked" \
+  "session-poker.sh approve raise live-spend|session-poker.sh standing permit" \
+  "$(fc_do 'acts_names ask' | /usr/bin/grep -E '^[a-z-]+\.sh ' | LC_ALL=C sort | paste -sd'|' -)"
+rm -rf "$AK_HOME" "$AK_R"
+
 finish

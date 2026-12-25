@@ -604,16 +604,27 @@ allowance_amended() {
     END { for (i = 1; i <= n; i++) if (!(o[i] in P)) print "moved\tstarts-raise " o[i] "\t" K[o[i]] "\tnone" }'
 }
 
-# allowance_raise <plan> <allowance> <from> <to> <adds> <by> <said> [<row> [<why>]] -> one raise event; 2 refused. <adds>
-# is the minutes the raise adds, a whole number every raise carries; <said> is the person's words, none for the
-# orchestrator's own raise; <why> is the reason an orchestrator's raise carries.
+# allowance_over <plan> <name> <to> -> 0 with ALLOWANCE_N, the value a raise to <to> moves; 1 the approved plan states
+# none, 2 unread, 3 <to> is not above it.
+allowance_over() {
+  local was
+  was="$(allowance_value "$1" "$2")" || { [ $? -ne 2 ] || return 2; return 1; }
+  case "${was#* }" in raised|approved|rule) ;; *) return 1 ;; esac
+  ALLOWANCE_N="${was%% *}"
+  [ "$3" -gt "$ALLOWANCE_N" ] || return 3
+}
+
+# allowance_raise <plan> <allowance> <from> <to> <adds> <by> <said> [<row> [<why> [<use> [<via>]]]] -> one raise event;
+# 2 refused. <adds> is the minutes the raise adds, a whole number every raise carries; <said> is the person's words, none
+# for the orchestrator's own raise; <why> is the reason an orchestrator's raise carries; <use> is the id of the call that
+# asked, and <via> how it was allowed: prompt, screen-off, or the permission standing.<n>.
 allowance_raise() {
   local log
   case "${3:-}${4:-x}" in *[!0-9]*) return 2 ;; esac
   case "${5:-x}" in *[!0-9]*) return 2 ;; esac
   [ "${6:-}" = orchestrator ] || [ -n "${7:-}" ] || return 2
   bionic_need reader.sh reader_log && bionic_need log.sh log_append && log="$(reader_log "$1")" || return 2
-  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$6" ${7:+"said=$7"} ${8:+"row=$8"} ${9:+"why=$9"} "adds=$5" || return 2
+  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$6" ${7:+"said=$7"} ${8:+"row=$8"} ${9:+"why=$9"} ${10:+"use=${10}"} ${11:+"via=${11}"} "adds=$5" || return 2
 }
 
 _plan_task_cells() {  # <plan or its text> -> each row's task cell
