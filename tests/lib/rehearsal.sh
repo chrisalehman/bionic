@@ -408,7 +408,8 @@ case "$verb" in
     while [ $# -gt 0 ]; do case "$1" in --json) f="$2"; shift ;; --jq|-q) q="$2"; shift ;; esac; shift; done
     IFS='|' read -r n s b h u m d <<< "$l"
     o="$(jq -cn --argjson n "$n" --arg s "$s" --arg b "$b" --arg h "$h" --arg u "$u" --arg m "$m" --arg d "$d" \
-      '{number: $n, state: $s, url: $u, baseRefName: $b, headRefName: $h, mergeCommit: (if $m == "-" then null else {oid: $m} end),
+      --arg o "$(git ls-remote origin "refs/heads/$h" 2>/dev/null | cut -f1)" \
+      '{number: $n, state: $s, url: $u, baseRefName: $b, headRefName: $h, headRefOid: $o, mergeCommit: (if $m == "-" then null else {oid: $m} end),
         isDraft: ($d == "1")}')"
     [ -z "$f" ] || o="$(printf '%s' "$o" | jq -c --arg f "$f" '. as $o | [$f | split(",")[] | {(.): $o[.]}] | add')"
     if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; elif [ -n "$f" ]; then printf '%s\n' "$o"; else printf '%s\t%s\n' "$s" "$u"; fi ;;
@@ -470,6 +471,18 @@ GH
   done
 }
 
+# rh_yes <project> <session> <request> <commit> -> the merge of <request> at <commit> put to the person, who says yes: the
+# record is the one the gate's hook, and the hook after a command that ran, make of it.
+rh_yes() {
+  local h
+  for h in PreToolUse/bash-walls PostToolUse/execution-recorder; do
+    jq -n --arg c "$1" --arg s "$2" --arg e "${h%/*}" --arg x "gh pr merge $3 --merge --match-head-commit $4" \
+      '{session_id:$s, cwd:$c, hook_event_name:$e, tool_name:"Bash", tool_use_id:"toolu_yes", tool_input:{command:$x}}' \
+      | (cd "$1" && HOME="$1.home" CLAUDE_CONFIG_DIR="$1.home/.claude" CLAUDE_CODE_SESSION_ID="$2" CLAUDE_PROJECT_DIR="$1" \
+          bash "$BIONIC_HOOKS_DIR/${h#*/}.sh") >/dev/null 2>&1
+  done
+}
+
 _rh_replay() {
   local dir="$1" t f h b
   printf '# replay: from failed-review, through the verbs to delivered:\n' >> "$RH_LOG"
@@ -515,6 +528,7 @@ _rh_replay() {
   h="$DOOR_OUT"
   printf '# T4: the pull request\n\n    session-poker.sh release %s\n\n%s\n' "$DOOR_VERSION" "$h" > "$RH_REC/T4-pr.md" || return 1
   _rh_hand record "T4's report record/wave-x/T4-pr.md: the release verb's command and what it printed"
+  rh_yes "$RH_ROOT" "$WORLD_SID" "$DOOR_BRANCH" "$(_rh_head)"
   _rh_do "the person merges the pull request" env PATH="$RH_GHPATH" gh pr merge "$DOOR_BRANCH" --merge || return 1
   _rh_do "close-out, the tail" env HOME="$dir/home" BIONIC_CLAUDE_HOME="$dir/home/.claude" PATH="$RH_GHPATH" \
     bash "$RH_PLUGIN/scripts/close-out.sh" "$RH_PLAN" run || return 1

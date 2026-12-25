@@ -53,7 +53,10 @@ prr_publish() { door_run "$R" env PATH="$RH_GHPATH" bash "$DOOR_POKER" release "
 prr_remote_heads() { git -C "$B" for-each-ref --format='%(refname:short)' refs/heads | paste -sd' ' -; }
 prr_gh_log() { cat "$HD/bin/gh.log" 2>/dev/null; }
 prr_pr_events() { /usr/bin/grep -c '|ev=published|part=pr|' "$L" 2>/dev/null | tr -d ' '; }
-prr_gh() { door_run "$R" env PATH="$RH_GHPATH" gh "$@"; }
+prr_gh() {  # <gh's words> -> its answer; a merge is on the person's yes
+  [ "$1 $2" != "pr merge" ] || rh_yes "$R" "$WORLD_SID" "$3" "$(git -C "$B" rev-parse "refs/heads/$DOOR_BRANCH")"
+  door_run "$R" env PATH="$RH_GHPATH" gh "$@"
+}
 prr_seen() {
   door_run "$R" env PATH="$RH_GHPATH" bash -c '. "$1/line.sh" && line_merge_seen "$2" "$3" ${4:-}' _ "$PRR_LIB" "$P" "$R" "${1:-}"
 }
