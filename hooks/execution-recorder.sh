@@ -108,7 +108,7 @@ if [ -z "$IS_START" ] && [ "$TOOL_NAME" = "Bash" ]; then
   [[ $BIONIC_INPUT =~ $_re ]] && _id="${BASH_REMATCH[1]}" && [ ! -L "$BIONIC_ROOT/.bionic" ] && [ ! -L "${_a%/*}" ] || exit 0
   if [ -n "$REC_ASKED" ] && OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open; then
     _by="$(_jq '.agent_id')"
-    OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_record_past "${_by:+agent $_by}" "" ran >/dev/null 2>&1 || :
+    OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_record_past "${_by:+agent $_by}" "$_id" ran >/dev/null 2>&1 || :
   fi
   case "$BIONIC_INPUT" in *commit*) : ;; *) exit 0 ;; esac
   if [ -f "$_a" ]; then while IFS= read -r _l; do [ "$_l" != "$_id" ] || exit 0; done < "$_a"; fi

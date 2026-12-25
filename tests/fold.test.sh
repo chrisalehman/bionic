@@ -665,9 +665,9 @@ require_helpers sw_ask sw_kept
 SW_Q="Merge this pull request?"; SW_9="gh pr merge 9 --match-head-commit $YC_H"
 sw_ask "$YC_C"; expect_eq "w1: the run's merge: the next number, the question, the request, the tag and the issues" \
   "D42 · $SW_Q (pull request 1 at ${YC_H:0:12}, squashed; the close then pushes tag v1.2.0 and closes those it delivered of issues 7, 5)" "$SW"
-ak_wall ls agent-a5k
+SW_U="toolu_ak$AK_N"; ak_wall ls agent-a5k
 expect_eq "w2: …kept open under that number, and with the commit" "open||D42|1" "$(ak_state act:gh-pr-merge)|$(sw_kept act:gh-pr-merge)|$(/usr/bin/grep -c "|ev=asked|key=act:gh-pr-merge|.*|d=D42|question=$SW_Q|.*|commit=$YC_H|" "$AK_OWED")"
-ak_hook execution-recorder.sh PostToolUse "$YC_C" "toolu_ak$AK_N"; expect_eq "w2b: …its Yes too, once it ran" "closed|ran" "$(ak_state act:gh-pr-merge)"
+ak_hook execution-recorder.sh PostToolUse "$YC_C" "$SW_U"; expect_eq "w2b: …its Yes too, once it ran" "closed|ran" "$(ak_state act:gh-pr-merge)"
 sw_ask 'git push origin v1 && npm publish'; expect_eq "w3: two acts of one command are one screen, under one number" \
   "D43 · $(fc_q 'pushes a tag') (v1 to origin) $(fc_q publishes) (npm publish)" "$SW"
 sw_ask "$SW_9"; expect_eq "w5: another request names no tag and no issue" "D44 · $SW_Q (pull request 9 at ${YC_H:0:12})" "$SW"
@@ -676,6 +676,20 @@ cp "$AK_R/.bionic/tmp/engaged-$AK_SID.state" "$AK_R/.bionic/tmp/engaged-b$AK_SID
 expect_eq "w6: another session of the run asks the same: its own number, kept" "D45 D45" "$(AK_SID="b$AK_SID"; sw_ask "$SW_9"; echo "${SW%% *}") $(sw_kept act:gh-pr-merge)"
 chmod 000 "$AK_OWED"; sw_ask "$SW_9"; chmod 600 "$AK_OWED"
 expect_eq "w7: an unread log is said, and the act still asks" "The run's log is unread, so no number · $SW_Q (pull request 9 at ${YC_H:0:12})" "$SW"
+
+section "YES-KEPT: a yes is kept for the call that ran, and covers the merge and the tag its question named"
+# fails-when: a merge that failed (k1), or a No beside another call that ran (k2), is kept as a yes; the yes is lost, or
+# taken for another tag or commit (k3) or for a tag it did not name (k4).
+yk_yes() { bash -c '. "$1/loader.sh"; . "$1/acts.sh"; acts_yes "$2" "$3" "$4"; echo "$?"' _ "$LIB" "$AK_P" "$1" "$2"; }
+require_helpers yk_yes
+yc_head three; ak_wall "$YC_C"; yc_gh "$YC_C" >/dev/null; YK_RC=$?; ak_wall ls
+expect_eq "k1: a merge the host refused, which the client tells no hook of, leaves no yes" "1|answered|1" "$YK_RC|$(ak_state act:gh-pr-merge | cut -d'|' -f2)|$(yk_yes "$YC_H" v1.2.0)"
+ak_wall "$YC_C"; ak_hook execution-recorder.sh PostToolUse 'git push origin wave/fx' toolu_other
+expect_eq "k2: a No is no yes when another call of the lead ran before the next check closed it" "closed|answered|1" "$(ak_state act:gh-pr-merge)|$(yk_yes "$YC_H" v1.2.0)"
+ak_wall "$YC_C"; ak_hook execution-recorder.sh PostToolUse "$YC_C" "toolu_ak$AK_N"
+expect_eq "k3: one that ran is: for its commit and tag, and for no other" "0|1|1" "$(yk_yes "$YC_H" v1.2.0)|$(yk_yes "$YC_H" v1.2)|$(yk_yes "$YC_H1" v1.2.0)"
+yc_head four; ak_wall "gh pr merge 9 --match-head-commit $YC_H"; ak_hook execution-recorder.sh PostToolUse "gh pr merge 9" "toolu_ak$AK_N"
+expect_eq "k4: a yes whose question named no tag covers none" "ran|1" "$(ak_state act:gh-pr-merge | cut -d'|' -f2)|$(yk_yes "$YC_H" v1.2.0)"
 
 section "OWN-LIST: a project's own commands go to the screen, and so does a change of that list or of the switch"
 # fails-when: a listed command runs with no screen, or another opens it (o1, o2); a faulty row passes unnamed (o3); the
@@ -713,6 +727,7 @@ for ow_m in default acceptEdits plan auto bypassPermissions dontAsk; do
 done
 expect_eq "o5b: …recorded, and open" "open|" "$(ak_state act:changes-the-screen)"
 ow_file canonical-sdlc-governing-skill.sh PostToolUse default "" Write "$(ow_text x)"; expect_eq "o5c: …and closed once written" "closed|ran" "$(ak_state act:changes-the-screen)"
+ak_wall "$YC_C"; ow_file canonical-sdlc-governing-skill.sh PostToolUse default "" Write "$(ow_text x)"; expect_eq "o5i: …which answers no other question" "closed|answered" "$(ak_state act:gh-pr-merge)"
 ow_tool Edit '{file_path:$f,old_string:"paid",new_string:"public"}'; expect_eq "o5d: an Edit of the list goes too" "0|1" "$(ow_got)"
 expect_regex "o5h: …under its number" '^D[0-9]+ · Change' "$(ask_of)"
 ow_tool Edit '{file_path:$f,old_string:"20m",new_string:"30m"}'; expect_eq "o5e: another setting opens none" "0|" "$AK_RC|$(ask_of)"
@@ -776,7 +791,7 @@ expect_eq "p7b: …and an agent's" "2|0" "$(pm_got "$PM_R npm publish" agent-a5k
 
 section "CITED: an act goes to the screen unless its command names a permission that stands"
 # fails-when: a permission answers an act that does not name it, or one named outside the command (c1); a ruling, one
-# never given, a lifted one or an ended run's is honoured (c2, c4, c5); a use is not recorded with its permission (c3).
+# never given, a lifted one or an ended run's is honoured (c2, c4, c5); a use is not recorded with its permission (c3), or is no yes for the merge's tag (c7).
 export BIONIC_RULING=standing.1
 while IFS= read -r pm_c; do
   expect_eq "c1: $pm_c names none and goes to the screen" "0|1" "$(pm_got "$pm_c")"
@@ -805,8 +820,11 @@ bash -c '. "$1/loader.sh"; . "$1/log.sh"; . "$1/seal.sh"; _seal_place "$2" && ch
 expect_eq "c3c: a use that cannot be recorded does not run" "2|0" "$(pm_got "$PM_R npm publish")"; chmod u+w "$AK_OWED" "$(bash -c '. "$1/loader.sh"; . "$1/seal.sh"; _seal_place "$2"; printf %s "$_SEAL_FILE"' _ "$LIB" "$AK_P")"
 mv "$AK_OWED" "$AK_HOME/log"; mkdir "$AK_OWED"; expect_eq "c6d: …nor any while the run's log cannot be read" "0|" "$(pm_pa "$PM_R npm publish")"; rmdir "$AK_OWED"; mv "$AK_HOME/log" "$AK_OWED"
 pm_run "$FC_SP standing lift 1"; pm_run "$FC_SP approve standing.1"; expect_eq "c4: lifted, it is refused, and Claude Code's question is the person's" "0 2|0 0|" "$AK_RC $(pm_got "$PM_R npm publish") $(pm_pa "$PM_R npm publish")"
-ak_wall "$PM_C"; pm_run "$PM_C"; pm_c="$(pm_got "${PM_R/1/5} npm publish")"; pm_run "$FC_SP end"
-expect_eq "c5: one given again ends with the run" "0|0 0 2|0" "$pm_c $AK_RC $(pm_got "${PM_R/1/5} npm publish")"
+yc_head five; ak_wall "$YC_C"; pm_c="$(sed -n 's/.*|object=\(pull request 1 [^|]*\)|.*/\1/p' "$AK_OWED" | tail -1)"
+pm_c="$FC_SP standing permit 'merge it' --act 'gh pr merge' --on '$pm_c'"; ak_wall "$pm_c"; pm_run "$pm_c"
+expect_eq "c7: the run's merge on a permission is a yes for its tag, once it is used" "1 0|0 0" "$(yk_yes "$YC_H" v1.2.0) $(pm_got "${PM_R/1/5} $YC_C") $(yk_yes "$YC_H" v1.2.0)"
+ak_wall "$PM_C"; pm_run "$PM_C"; pm_c="$(pm_got "${PM_R/1/6} npm publish")"; pm_run "$FC_SP end"
+expect_eq "c5: one given again ends with the run" "0|0 0 2|0" "$pm_c $AK_RC $(pm_got "${PM_R/1/6} npm publish")"
 rm -rf "$AK_HOME" "$AK_R"
 
 finish
