@@ -8,7 +8,7 @@
 #           no page of the method, names a merge as a route
 #   §ONE-TEST  the skill's page states the one test, and three pages cite it
 #   §WHOSE-CALL  the decision page states whose call an act is, once; the pages that stated it point there
-#   §REGRET  the decision page states the regret test, once, and no other page states a test of its own
+#   §REGRET  the decision page states the regret test, once, and no other page states a test
 #   §ONE-QUESTION  the question is opinion.sh's constant: each template takes its token, each page states it
 #
 # fails-when: two readers dealt unflagged, a branch refused, a fourth writer admitted with no
@@ -333,7 +333,7 @@ expect_eq "W.8 precondition: a rule sentence planted in a step's template render
   "$SP_PLRC|$(/usr/bin/grep -cxF "$SP_PLANTED" "$SP_PL/skills/canonical-sdlc/steps/5.md")"
 expect_eq "W.8b …and the search names the planted page" "skills/canonical-sdlc/steps/5.md $SP_DECIDE" "$(sp_rule_said "$SP_PL")"
 
-section "§REGRET — the decision page states the regret test as the test of whose call a choice is, once, and no other page states a test of its own"
+section "§REGRET — the decision page states the test of whose call a choice is, the regret test, once, and no other page states one"
 # fails-when: the page names no regret test, states it twice or keeps the four conditions beside it (G.1, G.1p); the
 # working principles, or another page, state a test again (G.2, G.2p).
 sp_regret() {  # <page> -> its sentences stating the test on the page, those in the section, those naming an old condition

@@ -381,7 +381,7 @@ expect_eq "PG-3b with a cap refusal planted in a copy of task-add, the same sear
 bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
 expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
 
-section "§PAGES-FRAME: the decision page shows one frame, the one the put prints, splits a decision that does not fit it, puts one question a message, holds a review its decision holds, and shows the two lists on the person's request"
+section "§PAGES-FRAME: the decision page shows one frame, the one the put prints, and holds each rule of asking"
 # fails-when: a second form's heading is put back (PF-1); the page's frame and the printer's differ (PF-2); one of its rules is cut (PF-3).
 PF_PG="$PG_ROOT/skills/decision/SKILL.md"
 expect_eq "PF-1 AC-15.1 the page's headings are the rule, the frame, when it applies and the put, and no other form" \
@@ -401,9 +401,7 @@ while IFS= read -r l; do
     *) PF_T="$l" ;;
   esac
 done <<< "$PF_SHOWN"
-PF_R="$(made_repo pages-frame)"; git -C "$PF_R" branch -M main
-vc_15 "$PF_R" "$(vc_plan "$PF_R" "| T1 | 4 | build | the one | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |")"; new_roster "$PF_R"
-poke "$PF_R" decisions put D7 "$PF_T" --holds none ${PF_ARGS[@]+"${PF_ARGS[@]}"}
+poke "$CY" decisions put D7 "$PF_T" --holds none ${PF_ARGS[@]+"${PF_ARGS[@]}"}
 expect_eq "PF-2 AC-15.1 the frame the page shows is the frame the put prints for its parts, line for line" "0|$PF_SHOWN" "$RC|$(printf '%s\n' "$OUT" | sed -n '/DECISION/,$p')"
 PF=""
 while IFS='~' read -r a b c; do PF="$PF$(/usr/bin/grep -F "$a" "$PF_PG" | /usr/bin/grep -F "$b" | /usr/bin/grep -cF "$c") "; done <<'PF_RULES'
