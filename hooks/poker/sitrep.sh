@@ -2369,10 +2369,10 @@ sitrep_tick_line() {
     [ "$asks" != - ] || { say "no question waits on you"; return 0; }
     while IFS=$'\t' read -r k t; do
       case "$k" in
-        decide:D*) k="${k#*:}"; decision_frame "$3" "$k" || owed_said "decide:$k" "$1" "$2" || echo "$t"
+        decide:D*) k="${k#*:}"; decision_frame "$3" "$k" || owed_question "decide:$k" "$1" "$2" || echo "$t"
           all="$all $k.$(decisions_rounds "$3" | awk -F'\t' -v d="$k" '$1 == d { print $2 }')=<k>"; echo ;;
         -) [ -z "$all" ] || printf 'To answer all: bash %s/session-poker.sh decisions rule --all%s\n\n' "$HOOK_DIR" "$all" ;;
-        *) owed_said "$k" "$1" "$2" ;;
+        *) owed_question "$k" "$1" "$2" ;;
       esac
     done <<< "$asks"
   }

@@ -1201,6 +1201,7 @@ EOF
       "$q failed again at $UNITS_DIAG_REC, the review's passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP). Diagnoses: ${ds:-none}. Open findings: ${fs:-none}. More passes for every question of the review, or waive $q?" >/dev/null 2>&1
     said="$(OWED_ROOT="$2" OWED_PLAN="$1" owed_said budget:passes)" || said=""
     POKER_LOOP_SAID="The review's passes are spent: $UNITS_DIAG_REC failed past the cap of $UNITS_LOOP_CAP.${said:+ $said} The grant: bash ${HOOK_DIR}/session-poker.sh approve raise passes --to <n> --adds <minutes>; or the waiver: bash ${HOOK_DIR}/session-poker.sh waive $q --why '<reason>'."
+    [ -n "${3:-}" ] || say "$POKER_LOOP_SAID"
   }
 
   # poker_finding_lines <plan> <docs root> <record> [<fixes>] [<numbers>] -> `finding <record>#<n>: <S> <reach> <where> <title>`
@@ -1973,7 +1974,7 @@ RR_MATRIX
   rr_facts() {  # -> the RR_* facts the verb gathered, one tagged line a fact, its fields tab-separated, in the print's order
     local i l x o k m lab mark all
     local -a aw=()
-    rr_fact show "the whole print to the person in one fenced block, every line as printed, before the decision and any other words"
+    rr_fact show "the whole print to the person in one fenced block, every line as printed, before the decision and any other words, which restate no number from it"
     rr_verdict
     rr_fact title "$RR_PROJ" "$RR_REL" "$(sitrep_date "$(sitrep_now)" '%A %-I:%M %p')" "head $RR_H8" \
       "$([ "$RR_TOTAL" -eq 0 ] || printf '%d of %d tasks landed' "$RR_LANDED" "$RR_TOTAL")${RR_DROPPED:+, $RR_DROPPED dropped}"

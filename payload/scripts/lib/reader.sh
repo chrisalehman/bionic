@@ -1061,7 +1061,8 @@ reader_q_cell() {  # <plan> <criterion> -> state=, and by= what discharges it; 1
 }
 
 # A step's facts, one `key: value` a line in the document's own words: no column padded, no line folded or cut. The
-# document is the one the step's approval sums (lib/plan.sh `plan_step_document`); a setting says where it comes from.
+# document is the one the step's approval sums (lib/plan.sh `plan_step_document`), named last because the approval ends on
+# handing it over; a setting says where it comes from.
 reader_question facts list reader_q_facts
 reader_q_facts() {  # <plan> <step0|step1|step2|step3> -> the facts; 2 a usage, or a document its parse refuses
   local n="${2#step}" doc
@@ -1069,8 +1070,8 @@ reader_q_facts() {  # <plan> <step0|step1|step2|step3> -> the facts; 2 a usage, 
   bionic_need run.sh rigor_print && bionic_need plan.sh plan_step_document && bionic_need units.sh units_rows && bionic_need roots.sh archive_root || return 2
   doc="$(plan_step_document "$1" "$n")"
   [ "$n" = 0 ] || plan_read_doc "$2" "$doc" || { printf 'reader: facts %s refused — %s: %s\n' "$2" "$doc" "$PLAN_DOC_ERR" >&2; return 2; }
-  printf 'document: %s\ngoal: %s\n' "$doc" "$(plan_goal_paragraph "$doc")"
-  "_reader_facts$n" "$1" "$doc"
+  printf 'goal: %s\n' "$(plan_goal_paragraph "$doc")"
+  "_reader_facts$n" "$1" "$doc" && printf 'group: Document\ndocument: %s\n' "$doc"
 }
 # The settings a step's facts print: a `<Name>:` word opens a group, each other word is a setting. `marks` stands for the
 # header's lines that are no setting, and the recorded overrides.

@@ -779,8 +779,9 @@ expect_eq "PV-12 …a green timed run at it: release is not refused on the versi
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
 fc_reset; fc_unpage
 
-section "§NUMBERS-AS-PRINTED: the release's numbers are printed by release-approval and the step-8 page says to show them as printed (REQ-29 AC-29.2)"
-# fails-when: the page lets the agent retype the print, names a number it lacks, or a standing waiver goes unsaid in it.
+section "§NUMBERS-AS-PRINTED: the release's numbers are printed by release-approval and the print's first line says to show them as printed (REQ-29 AC-29.2)"
+# fails-when: the print does not open on how it is shown, or a page states it too; the page names a number the print lacks; a
+# standing waiver goes unsaid in it.
 NA_PAGES="skills/canonical-sdlc/steps/8.md agents-src/templates/skills/canonical-sdlc/steps/8.md.tmpl"
 na_said() {  # <page> -> the page's paragraph that names release-approval, one line
   awk 'index($0, "`session-poker.sh release-approval`") { print; exit }' "$BIONIC_HOOKS_DIR/../$1" 2>/dev/null
@@ -799,14 +800,14 @@ fc_plan "$FC_GOOD"; fc_page --preview; NA_OUT="$FC_OUT"
 NA_WANT="tasks landed:yes:1 criteria proved:yes:1 findings:yes:1 "
 for pg in $NA_PAGES; do
   NA_SAID="$(na_said "$pg")"
-  expect_eq "NA-1 $pg: the print whole in one fenced block, words after" "yes|yes" \
-    "$(fc_has "$NA_SAID" 'whole print in one fenced code block, every line as printed')|$(fc_has "$NA_SAID" 'after the block, never inside it or in its place')"
+  expect_eq "NA-1 $pg says where the way to show the print is read, and does not state it" "yes||" \
+    "$(fc_has "$NA_SAID" 'Its first line says how to show it')|$(fc_has "$NA_SAID" 'whole print')|$(fc_has "$NA_SAID" 'fenced')"
   expect_eq "NA-2 …each number it names, release-approval prints over a run" "0|$NA_WANT" "$FC_RC|$(na_numbers "$NA_SAID" "$NA_OUT")"
 done
-NA_HOW='the whole print to the person in one fenced block, every line as printed, before the decision'
+NA_HOW='the whole print to the person in one fenced block, every line as printed, before the decision and any other words, which restate no number from it'
 NA_SAID="$(/usr/bin/grep -F '`release-approval` prints' "$BIONIC_HOOKS_DIR/../skills/decision/SKILL.md")"
-expect_eq "NA-7 the preview, the real print and the decision page open on one rule" "yes|yes|yes" \
-  "$(fc_has "${NA_OUT%%$'\n'*}" "show: $NA_HOW")|$(fc_has "${FC_GOOD_OUT%%$'\n'*}" "show: $NA_HOW")|$(fc_has "$NA_SAID" "show $NA_HOW's heading")"
+expect_eq "NA-7 the preview and the real print open on the whole rule, and the decision page points at it and states none of it" "yes|yes|yes||" \
+  "$(fc_has "${NA_OUT%%$'\n'*}" "show: $NA_HOW")|$(fc_has "${FC_GOOD_OUT%%$'\n'*}" "show: $NA_HOW")|$(fc_has "$NA_SAID" 'its first line says how to show them')|$(fc_has "$NA_SAID" 'whole print')|$(fc_has "$NA_SAID" 'fenced')"
 NA_M="$TMPROOT/na-mut"; fc_copy "$NA_M"
 sed "s/printf '%d of %d tasks landed'/printf ''/" "$BIONIC_HOOKS_DIR/poker/plan.sh" > "$NA_M/hooks/poker/plan.sh"
 NA_MOUT="$( ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$NA_M/hooks/session-poker.sh" release-approval --preview "$PFC" ) 2>/dev/null)"

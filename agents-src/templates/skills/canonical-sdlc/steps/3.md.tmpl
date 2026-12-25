@@ -2,13 +2,13 @@
 
 ### Step 3 — Plan shape
 
-A plan holds only what a person wrote: its header, `## Goal`, `## Tasks`, and one `## T<n> — <title>` section per row for what a person has to say about it (its research and rulings; the brief renders it). It holds no state, matrix or handoff section, and its rows are the nine cells `operational-rules.md` gives; the write hook refuses either, and a header key the log now holds. The step, each row's state and the delivery are in the run's log: `bash <plugin-root>/scripts/reader.sh <plan> step`, or `status <id>`. Advance with `session-poker.sh current <N>`: judged as a commit at `<N>` would be, then one step event.
+A plan holds only what a person wrote: its header, `## Goal`, `## Tasks`, and one `## T<n> — <title>` section per row for its research and rulings, which the brief renders. It holds no state, matrix or handoff section, and its rows are the nine cells `operational-rules.md` gives; the write hook refuses either, and a header key the log now holds. The step, each row's state and the delivery are in the run's log: `bash <plugin-root>/scripts/reader.sh <plan> step`, or `status <id>`. Advance with `session-poker.sh current <N>`: judged as a commit at `<N>` would be.
 
 Its criteria are read in the spec, unless it holds its own table; a row's `serves` names those it proves.
 
 <!-- INJECT: plan-edit -->
 
-**Task-scale variant.** Requirements go under `## Requirements`, each a `### REQ-<n> — <title>` heading with a `provenance:` line (`put step1` prints them). The register is the one `## Tasks` table; the reviews its rigor deals (review proofs, or a waiver) are owed from Step 6. Its frontmatter names `base-sha:` (`git rev-parse HEAD` at the start), without which the first review is refused, and `working-branch:`, without which `proof-add`, `waive` and `current 8` refuse.
+**Task-scale variant.** Requirements go under `## Requirements`, each a `### REQ-<n> — <title>` heading with a `provenance:` line. The register is the one `## Tasks` table; the reviews its rigor deals (review proofs, or a waiver) are owed from Step 6. Its frontmatter names `base-sha:` (`git rev-parse HEAD` at the start), without which the first review is refused, and `working-branch:`, without which `proof-add`, `waive` and `current 8` refuse.
 
 **A `## Tasks` cell opens on its title,** then a period and the detail.
 
@@ -27,22 +27,22 @@ Tag every Step-4 task `complexity: standard | complex`; when uncertain, `complex
 No row is planned for a whole run: the follower runs it (`dispatch.md`).
 **A walk is a `walk` row;** at `walk: required` the put refuses a plan with none.
 
-**Step 3 approves the plan and the matrix only.** Run `session-poker.sh put plan` and read the facts it prints:
-each task, the longest chain, the sizes and the verification. Tell the person what is being approved (the tasks and
-their order), what could change their mind (the chain's length, the sizes against their rules, the fix forecast, a task they
-expected and do not see) and where the full text is (the plan, its rows' sections), and end on the question it prints.
+**Step 3 approves the plan and the matrix only.** Run `session-poker.sh put plan`.
 
-**The gate is the person's approval alone**: on their yes, `session-poker.sh approve plan` records it.
+<!-- INJECT: approval-facts -->
 
-Until then no commit at Step 4 or later and no writer dispatch is admitted.
+What could change their mind: the chain's length, a size past its rule, the fix forecast, a task they do
+not see.
+
+**The gate is the person's approval alone**: on their yes, `session-poker.sh approve plan` records it; until then no commit at Step 4 or later and no writer dispatch is admitted.
 
 **An approved plan is amended**: `session-poker.sh plan-amend` asks an edit, `approve plan` keeps it; who
 raises an allowance, the `decision` skill's "Whose call it is" says. An own task is reported, not amended
 in, drawing on each `overrun-<budget>:`, sized for `fix-forecast:`.
 
-On approval, before the first dispatch, build the task list: one `<step>/<n>: <title>` entry per `## Tasks` row, then one `<step>: <desc>` per remaining step. Mark a row's entry in progress in the turn it is dispatched.
+Before the first dispatch, build the task list: one `<step>/<n>: <title>` entry per `## Tasks` row, then one `<step>: <desc>` per remaining step.
 
-The put refuses a plan whose header states no `fix-forecast: <n>`, and one whose tests' net is above both 0 and the program's with no header line `tests-growth-reason: <why>`. The size tags are `operational-rules.md`'s. The code's net is set against the room the release check adds to its ceiling: `approve size-room --to <n>` for a row waiting on `approval:size-room`.
+The put refuses a plan whose header states no `fix-forecast: <n>`, and one whose tests' net is above both 0 and the program's with no header line `tests-growth-reason: <why>`. The code's net is set against the room the release check adds to its ceiling: `approve size-room --to <n>` for a row waiting on `approval:size-room`.
 
 **Wave shape locks at approval, and changes only by re-plan**, on a finding, a red test, an approved scope change, a task overrunning its size, a report naming follow-up work. A row is changed by an edit, and added by one: every cell its header carries, a review row's task cell ending ` · questions: <q>[,<q>]` when it owes fewer than its rigor deals, its deps the rows it follows, a born row's ` · born: review` or ` · born: regression`; then `session-poker.sh task-add <id>` records its birth (`--born <record>#<n>`, `--born regression:<name>`, the test's name as written); a row added after the approval, or born of anything but a regression, first states a `cause:` line in its section, and a fix row `changes:`, the shared functions whose meaning it changes or `none`, and `follows: <row>` when it answers an earlier fix. A pending row no longer owed is dropped by `session-poker.sh task-add <id> --drop`; neither writes the plan. A refused birth leaves the row unborn, the person's to remove. Any other discovery is a W+1 candidate; one that makes the wave impossible surfaces a Wake Note and halts.
 

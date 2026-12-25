@@ -667,7 +667,7 @@ fg_plan "$PFP" "$(fg_all)
 model_plan: orchestrator=a-model; researcher = b-high; retired-role=c
 odd-key: kept"
 pf step0
-expect_eq "FG-1 the configuration's facts print under the six groups, in order" "0|Run Branches Paths Shape Gates Models" \
+expect_eq "FG-1 the configuration's facts print under the six groups, in order, then the document" "0|Run Branches Paths Shape Gates Models Document" \
   "$PFX|$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
 expect_eq "FG-2 every setting a plan holds prints once, with its value and source" "" "$(fg_lost '[^ ].* · from the plan')"
 expect_eq "…each in its group, a key that is no setting with the run's" "Run Run Branches Paths Paths Shape Gates Gates Gates Models" \
@@ -703,7 +703,7 @@ REQ-1 criteria: 1
 REQ-2: Print plain lines
 REQ-2 says: nothing stated
 REQ-2 criteria: 1" "$PFX|$(printf '%s\n' "$PFO" | /usr/bin/grep '^REQ-')"
-expect_eq "FR-2 the facts print under their groups" "Requirements Not doing Inherited" "$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
+expect_eq "FR-2 the facts print under their groups" "Requirements Not doing Inherited Document" "$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
 
 section "FACTS-DESIGN"
 # fails-when: the parse passes over the Approach or the Risks, cuts a risk at its first line or paragraph, or drops a
@@ -769,7 +769,7 @@ expect_eq "FD-3 how each requirement is tested, in the design's words, each once
 expect_eq "FD-4 the branches, and each file of the design once: the requirements, the records of both homes, the ledger" \
   "working-branch: wave/25 · from the plan~base-sha: not declared~integration-branch: not declared~Step 8 merges into: not declared|1|requirements: specs/e/r.md~decision record: adrs/e/adr-1-a.md~decision record: adrs/e/adr-2-b.md~decision record: adrs/e/adr-3-c.md~design-ledger: record/l.md" \
   "$(fd_of '(working-branch|base-sha|integration-branch|Step 8 merges into): ')|$(pf_has "document: $PFS")|$(fd_of '(requirements|decision record|design-ledger): ')"
-expect_eq "…under their groups" "Approach Risks Branches Decisions Test design Files" "$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
+expect_eq "…under their groups" "Approach Risks Branches Decisions Test design Files Document" "$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
 expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
 
 section "EVERY-KIND"

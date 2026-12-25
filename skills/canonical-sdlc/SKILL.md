@@ -49,7 +49,7 @@ Governs non-trivial engineering work. Every run declares a triple — `<intent> 
 
 ## Load-time announcement
 
-First user-facing action: say the line `bash <plugin-root>/scripts/version.sh` prints first, then the triple in one sentence, as much of it as you know ("a build at double rigor, at wave scale").
+First user-facing action: say the triple in one sentence, as much of it as you know ("a build at double rigor, at wave scale").
 
 Triple not yet declared → say so and list the axes. Invoked as `help` → render the axis tables and stop.
 
