@@ -64,7 +64,7 @@ pah_poke() {
   local p="$1" sid="$2"; shift 2
   ( in_fixture "$p" || exit 9
     HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_CLAUDE_HOME="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$sid" \
-      bash "$PAH_POKER" "$@" ) > "$SANDBOX/pah-poker" 2>&1
+      bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$PAH_POKER" "$@" ) > "$SANDBOX/pah-poker" 2>&1
   PAH_RC=$?; PAH_OUT="$(cat "$SANDBOX/pah-poker")"
 }
 

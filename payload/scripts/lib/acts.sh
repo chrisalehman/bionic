@@ -895,6 +895,7 @@ _acts_asked_file() { _ACTS_AF="$OWED_ROOT/.bionic/tmp/asked-$OWED_SID.state"; [ 
 # acts_asked_open -> 0 when the session holds an open ask; reads one file's size, nothing more.
 acts_asked_open() { _acts_asked_file && [ -s "$_ACTS_AF" ]; }
 
+_acts_event() { RUN_LOG="$_OWED_F" log_append asked "$@" >/dev/null 2>&1; }  # <k=v>...: the one writer of the gate's event
 # acts_record_asked <tool_use_id> <asker> <command>: for OWED_ROOT and OWED_SID, under ACTS_NUM, which its sum holds, so
 # each screen is a round of its own; rc 1 when nothing was written.
 acts_record_asked() {
@@ -911,8 +912,8 @@ acts_record_asked() {
     # With the screen off the hook's two acts alone leave an event. A figure the shell fills in was shown to nobody.
     [ -z "$ACTS_OFF" ] || [ "$name" = "$ACTS_RAISE_ROW" ] || [ "$name" = "$ACTS_PERMIT_ROW" ] || continue
     [ "$name" != "$ACTS_RAISE_ROW" ] || [[ ! $obj =~ $raise ]] || own=("allowance=${name##* }" "to=${BASH_REMATCH[1]}" "adds=${BASH_REMATCH[3]:-0}")
-    RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" ${num:+"d=$num"} "question=$(_owed_clean "$ACTS_QUESTION")" "object=$(_owed_clean "$obj")" "use=${use:--}" \
-      "by=$by" ${own[@]+"${own[@]}"} ${ACTS_PERMIT:+"permit=$ACTS_PERMIT" "said=$ACTS_SAID"} ${ACTS_OFF:+screen=off} "command=$cmd" >/dev/null 2>&1 || rc=1
+    _acts_event "key=$ACTS_KEY" "act=$name" ${num:+"d=$num"} "question=$(_owed_clean "$ACTS_QUESTION")" "object=$(_owed_clean "$obj")" "use=${use:--}" \
+      "by=$by" ${own[@]+"${own[@]}"} ${ACTS_PERMIT:+"permit=$ACTS_PERMIT" "said=$ACTS_SAID"} ${ACTS_OFF:+screen=off} "command=$cmd" || rc=1
     [ -z "$ACTS_PERMIT$ACTS_OFF" ] || continue
     owed_open --answers - "$ACTS_KEY" "$ACTS_QUESTION${obj:+ ($obj)}" \
       "${num:+$num · }$ACTS_ASKED_SAYS$cmd" "$sum" >/dev/null 2>&1 || rc=1
@@ -1055,7 +1056,7 @@ acts_typed() {
     [ -d "$BIONIC_ROOT/.bionic" ] || { mkdir "$BIONIC_ROOT/.bionic" && printf '*\n' > "$BIONIC_ROOT/.bionic/.gitignore"; }
     _acts_typed_at "$BIONIC_ROOT" "$BIONIC_SID"; f="$_ACTS_TF.$ACTS_USE-$n.state"
     OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" _owed_at && mkdir -p "${f%/*}" \
-      && RUN_LOG="$_OWED_F" log_append asked "act=$ACTS_SCRIPT $ACTS_VERB" "object=$_ACTS_T" "use=$ACTS_USE" by=lead \
+      && _acts_event "act=$ACTS_SCRIPT $ACTS_VERB" "object=$_ACTS_T" "use=$ACTS_USE" by=lead \
       && [ ! -L "$f" ] && printf '%s\n' "$_ACTS_T" > "$f"
   done <<< "$_WALL_EXPANDED" 2>/dev/null
   return 0

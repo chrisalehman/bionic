@@ -108,7 +108,7 @@ expect_eq "CN-9 release opens no prompt and is the lead's alone, and the merge i
   "$(CN_ASK "bash $DOOR_POKER release $DOOR_VERSION");$(CN_ASK 'gh pr merge 5')"
 expect_eq "CN-0 precondition: the bare remote holds main alone, the plan names the integration branch, no approval stands" \
   "main|main|1" "$(prr_remote_heads)|$(bash "$PRR_READER" "$P" header integration-branch | sed 's/^integration-branch=//')|$(bash "$PRR_READER" "$P" approved release; echo $?)"
-door_run "$R" env PATH="$RH_GHPATH" bash "$DOOR_POKER" release 9.9.9
+door_run "$R" env PATH="$RH_GHPATH" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DOOR_POKER" release 9.9.9
 expect_eq "CN-1 release of a version the plan does not name exits 1, refused, naming the plan's" "1|yes" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "release: is $DOOR_VERSION" && echo yes)"
 expect_eq "CN-2 …the bare remote holds main and no working branch, the stand-in's log is empty, the run's log holds no request and no approval" \
@@ -187,7 +187,7 @@ expect_eq "OP-3 the stand-in's log holds one create, against main from the worki
   "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')|$(prr_gh_log | /usr/bin/grep -c "^pr create --base main --head $DOOR_BRANCH " | tr -d ' ')"
 expect_eq "OP-3b …and with no account named, no token asked of it" "0" "$(prr_gh_log | /usr/bin/grep -c '^auth token' | tr -d ' ')"
 expect_contains "OP-4 the run's log holds the request as a published event of its own part" \
-  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H|base=main|by=publish|at=" "$(log_untag < "$L")"
+  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H|base=main|by=publish|use=toolu_typed" "$(log_untag < "$L")"
 expect_eq "OP-5 the local integration branch points where it did before the route" "$OP_MAIN" \
   "$(git -C "$R" rev-parse --verify -q refs/heads/main)"
 git -C "$R" remote set-url origin "$WORLD_ROOT/nowhere.git"
@@ -207,7 +207,7 @@ prr_publish
 expect_eq "OP-7 at a new approved head publish exits 0, the remote holds the new head, the request is kept: no second create" \
   "0|$OP_H2|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')"
 expect_contains "OP-7b …and the run's log holds the request at the new head, the same address" \
-  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|at=" "$(tail -1 "$L" | log_untag)"
+  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|use=toolu_typed" "$(tail -1 "$L" | log_untag)"
 expect_eq "OP-7c …and each print gives the merge of the head released, in the form the gate reads as naming it" "0|$OP_H 0|$OP_H2" "$OP_HELD $(op_held)"
 
 # fails-when: publish opens a second request beside one that is open, adopts a closed one, or pushes and records none.
@@ -230,7 +230,7 @@ expect_eq "OP-ADOPT-2 …it opens none: the stand-in holds the person's two crea
 expect_eq "OP-ADOPT-3 the bare remote holds the working branch at the working head" "$AD_H" \
   "$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
 expect_contains "OP-ADOPT-4 the run's log holds the adopted request as its published event" \
-  "|ev=published|part=pr|url=$AD_URL|branch=$DOOR_BRANCH|commit=$AD_H|base=main|by=publish|at=" "$(log_untag < "$L")"
+  "|ev=published|part=pr|url=$AD_URL|branch=$DOOR_BRANCH|commit=$AD_H|base=main|by=publish|use=toolu_typed" "$(log_untag < "$L")"
 
 section "§FOLLOW-UP: a request the host says merged takes no later head, so publish opens a new one (AC-16.2)"
 # fails-when: publish carries a later head on the merged request's address, asks the host nothing, records no new
@@ -246,7 +246,7 @@ expect_eq "FU-1 AC-16.2 the request merged, publish at a new approved head exits
 expect_eq "FU-1b …having asked the host the state of the recorded request" "1" \
   "$(prr_gh_log | /usr/bin/grep -c "^pr view $PRR_URL1 --json state" | tr -d ' ')"
 expect_contains "FU-2 …the run's log holds the new request at the new head" \
-  "|ev=published|part=pr|url=$FU_URL2|branch=$DOOR_BRANCH|commit=$FU_H|base=main|by=publish|at=" "$(tail -1 "$L" | log_untag)"
+  "|ev=published|part=pr|url=$FU_URL2|branch=$DOOR_BRANCH|commit=$FU_H|base=main|by=publish|use=toolu_typed" "$(tail -1 "$L" | log_untag)"
 expect_eq "FU-2b …the remote holds the new head, and the reader's request is the new one" "$FU_H|$FU_URL2" \
   "$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
 prr_code; FU_H2="$(prr_head)"; prr_approve "$FU_H2"
@@ -473,7 +473,7 @@ Rules: no history.
 TPL
 printf '# One idea\n\n**The fixture answers.**\n\n## Problem\n\nThe fixture broke.\n\n## Solution\n\nenglish.sh answers.\n\n## Not here\n\n- The host.\n' > "$TP_S"
 TP_F="$(tp_facts)"
-door_run "$R" env PATH="$RH_GHPATH" HOME="$TP_HOME" BIONIC_CLAUDE_HOME="$TP_HOME/.claude" bash "$DOOR_POKER" release "$DOOR_VERSION"
+door_run "$R" env PATH="$RH_GHPATH" HOME="$TP_HOME" BIONIC_CLAUDE_HOME="$TP_HOME/.claude" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DOOR_POKER" release "$DOOR_VERSION"
 expect_eq "TP-11 a guide whose own heading stands outside its fenced template, named from the person's home: exit 0, the fenced headings in order, an unwritten one left out" \
   "0|Problem|Solution|Not here|Proof" "$DOOR_RC|$(tp_heads)"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
@@ -656,7 +656,7 @@ cr_edit() {  # <path> <filter> [args] -> one commit on the working branch of the
   local f="$R/$1"; shift
   "$@" < "$f" > "$f.n" && mv "$f.n" "$f" && git -C "$R" commit --quiet -am "an edit"
 }
-cr_correct() { door_run "$R" bash "$DOOR_POKER" correction; }
+cr_correct() { door_run "$R" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DOOR_POKER" correction; }
 cr_events() { /usr/bin/grep -c '|ev=correction|' "$L" | tr -d ' '; }
 cr_asked() { /usr/bin/grep -cE '^run/v1\|ev=(ask|approval)\|' "$L" | tr -d ' '; }
 cr_remote() { git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }

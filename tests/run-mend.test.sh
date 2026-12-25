@@ -186,7 +186,7 @@ expect_status "control: a session bound to the decoy at step 4 has its commit ad
 gated "to a decoy plan at step 4" "$OWED" "$DECOY"'; printf "plan=%s\n" "$DP" > "$GM"'
 
 ROW='| T1 | 4 | build | the first build | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |'
-pk() { PKO="$(cd "$G" && HOME="$SB/home" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" 2>&1)"; PKRC=$?; }
+pk() { PKO="$(cd "$G" && HOME="$SB/home" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" 2>&1)"; PKRC=$?; }
 asks() { printf '%s|%s' "$(/usr/bin/grep -c '|ev=step|' "$GL")" "$(/usr/bin/grep -c '|ev=ask|' "$GL")"; }
 dup() { awk '{ print } /^\| T1 \|/ { print }' "$GP" > "$GP.t" && cat "$GP.t" > "$GP" && rm "$GP.t"; }
 undup() { awk '!(/^\| T1 \|/ && n++)' "$GP" > "$GP.t" && cat "$GP.t" > "$GP" && rm "$GP.t"; }
@@ -291,7 +291,7 @@ shut unengaged
 # asked <n>: step n's card ask, at 10:00.
 asked() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" BIONIC_NOW_EPOCH=1767261600 owed_open --answers approved "approve:step$4" t q' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$G" "$GP" "$1" >/dev/null 2>&1; }
 poke() { PRC=0; (cd "$G" && HOME="$SB/home" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
-  bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@") > "$SB/poke.out" 2>&1 || PRC=$?; }
+  bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" "$@") > "$SB/poke.out" 2>&1 || PRC=$?; }
 section "HAND-LINE"
 # fails-when: a reader opens the record's address while the home holds the run's log, so an approval written there by
 # hand is read as the run's.

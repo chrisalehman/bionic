@@ -458,7 +458,7 @@ expect_eq "RA-6 the person's numbers raise each of the two kinds (exit 0 each)" 
 expect_eq "RA-7 AC-10.1 budget_rule tests prints 12000 approved+raise and the code room 50000: each reader reads the raise" \
   "0 12000 raised|50000 $GIT_AUTHOR_NAME" "$(ra_lib budget_rule "$PFC" tests)|$(ra_lib plan_size_room "$PFC")"
 expect_eq "RA-8 AC-9.2 the raise names the person beside the command they gave, and the allowance before and after" "1" \
-  "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 12000|adds=10|at=" "$FC_LOG")"
+  "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 12000|adds=10|use=toolu_typed[0-9]*|at=" "$FC_LOG")"
 RA_N="$(ra_said)"; RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 10 "$GIT_AUTHOR_NAME" '' >/dev/null; echo $?)"
 expect_eq "RA-9 AC-9.2 the one writer refuses a raise naming the person with no words (exit 2), nothing appended" "2|2|2" "$RA_N|$RA_W|$(ra_said)"
 RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 '' orchestrator '' >/dev/null; echo $?)"
@@ -472,7 +472,7 @@ expect_eq "RA-11 AC-8.2 before the raise both budgets' asks are the person's dec
 fc_on_log owed_open --answers "raise tests to 15000;raise tests to <n>" --proposes budget:tests "budget: tests of T3" "raise tests to 15000 lets T3 in" >/dev/null
 ra_poke --to 15000 --adds 5
 expect_eq "RA-12 a budget's ask that proposes a number: the raise to it (exit 0) is recorded and closes the ask" \
-  "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 15000|adds=5|at=" "$FC_LOG")|$(ra_open budget:tests)"
+  "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 15000|adds=5|use=toolu_typed[0-9]*|at=" "$FC_LOG")|$(ra_open budget:tests)"
 rm -f "$(fc_on_log owed_approved "$PFC")"
 
 section "§STANDING-USES: the print holds each standing approval and each use with its date, and none when the log holds none"

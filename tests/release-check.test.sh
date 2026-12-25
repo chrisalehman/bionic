@@ -383,7 +383,7 @@ cp_run() { CP_O="$(cd "$P" && env -u CLAUDE_CODE_SESSION_ID BIONIC_CHECK_PROJECT
 CP_N=; cp_run; mkdir -p "$P/.bionic/tmp" && echo "plan=$RC_PLAN" > "$P/.bionic/tmp/engaged-s.state"; cp_run CLAUDE_CODE_SESSION_ID=s
 expect_eq "(cp1) unbound or bound, the refusal (rc 1) names the command and opens no ask" "|1|0|1|1|0|1" "$CP_N"
 CP_ID="$(sed -n 's/.*(\(copy:[0-9a-f]*\)).*/\1/p' <<< "$CP_O" | head -1)"
-CP_A="$(cd "$P" && CLAUDE_CODE_SESSION_ID=s bash "$SRC/hooks/session-poker.sh" approve "$CP_ID" 2>&1)"; CP_RC=$?
+CP_A="$(cd "$P" && CLAUDE_CODE_SESSION_ID=s bash "$SRC/tests/lib/typed.sh" "$SRC/hooks/session-poker.sh" approve "$CP_ID" 2>&1)"; CP_RC=$?
 expect_eq "(cp2) the command it names, with no ask open, asks it (exit 0) and opens approve:$CP_ID, the extractor cp1 read" "0|1|1" \
   "$CP_RC|$(/usr/bin/grep -c "asked: nothing is recorded. Asked the person (approve:$CP_ID): " <<< "$CP_A")|$(cp_asks)"
 [ "$CP_RC" = 0 ] || printf '      approve said: %s\n' "$CP_A"

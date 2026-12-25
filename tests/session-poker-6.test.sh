@@ -1073,7 +1073,7 @@ expect_eq "RU-2 three passes of the watch open no new round of the answered D1, 
 expect_eq "RU-1b …and start takes T1 (exit 0)" "0|0" "$(ru_start T1)"
 poke "$RU" approve D2 --option 1
 expect_eq "RU-1c approve D2 --option 1 frees T2 the same (exit 0), its question closed" "0|T1 T2|0" "$RC|$(ru_ready)|$(ru_owes D2)"
-expect_eq "RU-1d …each command wrote one approval, of the same fields, which the dispatch wall's reader finds" "key by head said v at|key by head said v at|0|0" \
+expect_eq "RU-1d …each command wrote one approval, of the same fields, which the dispatch wall's reader finds" "key by head said v use at|key by head said v use at|0|0" \
   "$(ru_wrote D1)|$(ru_wrote D2)|$(ru_stands D1)|$(ru_stands D2)"
 
 ru_world ruled-own
@@ -1110,7 +1110,7 @@ sed -e 's/| T1, T2 | 30/| T1, T2, approval:web | 30/' "$FRP" > "$FRP.t"; mv "$FR
 FR_R="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 fr_n() { /usr/bin/grep -c -- "$1" "$FRL" || :; }
 # fr_back: the way back the verb printed, run as printed; FR_U holds it.
-fr_back() { FR_U="$(printf '%s\n' "$OUT" | sed -n 's/^poker: [a-z-]* — undo: //p')"; [ -n "$FR_U" ] && ( cd "$FR" && export CLAUDE_CODE_SESSION_ID="$SID" && eval "$FR_U" ) >/dev/null 2>&1; }
+fr_back() { FR_U="$(printf '%s\n' "$OUT" | sed -n 's/^poker: [a-z-]* — undo: //p')"; [ -n "$FR_U" ] && ( cd "$FR" && export CLAUDE_CODE_SESSION_ID="$SID" && eval "${FR_U/#bash /bash \"\$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh\" }" ) >/dev/null 2>&1; }
 fr_open() { bash "$FR_R" "$FRP" asks | /usr/bin/grep -c "key=$1|" || :; }
 bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open --answers approved approve:web "approval: web" "Approve web?"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$FR" "$FRP" >/dev/null 2>&1
 poke "$FR" approve web; FR_A="$RC|$(fr_n '|ev=approval|key=web|')|$(bash "$FR_R" "$FRP" approved web; echo $?)"; fr_back

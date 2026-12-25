@@ -653,7 +653,7 @@ db_poke "$DB_POKER" "$NC_R" T6 a.sh own
 expect_eq "NC-3 a row on the orchestrator's own call past fix-cap: 1 registers (exit 0), its own line naming no count" \
   "0|1|1|0" "$DB_RC|$(nc_born "$NC_R" T6)|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c "for the person: own task T6")|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'counted')"
 NC_OUT="$(cd "$NC_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
-  BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$DB_POKER" approve raise fix-cap --to 3 --adds 0 2>&1)"; NC_RC=$?
+  BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DB_POKER" approve raise fix-cap --to 3 --adds 0 2>&1)"; NC_RC=$?
 expect_eq "NC-4 approve raise fix-cap is the usage error (exit 2): the allowances it names hold size-room and no fix-cap, and no raise is written" \
   "2|1|0|0" "$NC_RC|$(printf '%s\n' "$NC_OUT" | /usr/bin/grep -c 'approve raise takes an allowance the raise verb moves, size-room')|$(printf '%s\n' "$NC_OUT" | /usr/bin/grep -c 'fix-cap')|$(nc_raises "$NC_R")"
 NC_R="$(db_repo nc-lots)"
@@ -1088,7 +1088,7 @@ UB_WORDS='the person no longer wants that fix'
 ub_drop() {  # -> UB_OUT, UB_RC: task-add T6 --drop --why UB_WORDS
   UB_RC=0
   UB_OUT="$(cd "$UB_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
-    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$DB_POKER" task-add T6 --drop --why "$UB_WORDS" 2>&1)" || UB_RC=$?
+    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DB_POKER" task-add T6 --drop --why "$UB_WORDS" 2>&1)" || UB_RC=$?
 }
 ub_drops() { /usr/bin/grep -c '|ev=drop|row=T6|' "$(db_log "$UB_R")" || :; }
 ub_unb() { db_lib units_unborn "$UB_P" | cut -f1 | paste -sd' ' -; }

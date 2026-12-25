@@ -477,8 +477,8 @@ expect_eq "57v0 waive with no why is the usage error (exit 2) and writes no waiv
 poke "$R57" waive adversarial --why 'the fix is one line'
 expect_eq "57v §WAIVE waive writes the waiver with its why, the person's (exit 0)" "0" "$RC"
 expect_eq "57v2 …as one waiver event in the run's log naming the why, the plan unchanged" \
-  "run/v1|ev=waiver|question=adversarial|head=${S57_C4}|by=$GIT_AUTHOR_NAME|why=the fix is one line|same" \
-  "$(/usr/bin/grep -F '|ev=waiver|' "$L57" 2>/dev/null | log_untag | sed 's/|at=.*//')|$(cmp -s "$TMPROOT/s42-before" "$P57" && echo same)"
+  "run/v1|ev=waiver|question=adversarial|head=${S57_C4}|by=$GIT_AUTHOR_NAME|why=the fix is one line|use=toolu_typed|same" \
+  "$(/usr/bin/grep -F '|ev=waiver|' "$L57" 2>/dev/null | log_untag | sed 's/[0-9]*|at=.*//')|$(cmp -s "$TMPROOT/s42-before" "$P57" && echo same)"
 expect_contains "57v4 …and the success line names it" "question=adversarial head=${S57_C4}" "$OUT"
 s57_state "$P57" "$S57_C4"
 expect_eq "57v5 …which the judge reads: adversarial covered at the working head" "covered" "$(s57_of "$S57_AD")"
@@ -1034,12 +1034,15 @@ WL_LOG="$(run_log "$WL_PLAN")"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:0
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$WL_PLAN" > "$WL/.bionic/tmp/engaged-$SID.state"
 wl_land() {  # <n> <env…> -- <land args…> -> OUT, RC
   local n="$1" e=(); shift; while [ "$1" != -- ]; do e+=("$1"); shift; done; shift
-  OUT="$( cd "$WL" && env "${e[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash "$WL_SPAWN" land "${WL_T[$n]}" --by-hand --reason "hand $n" "$@" 2>&1 )"; RC=$?
+  OUT="$( cd "$WL" && env "${e[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash ${WL_TYPED-"$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh"} "$WL_SPAWN" land "${WL_T[$n]}" --by-hand --reason "hand $n" "$@" 2>&1 )"; RC=$?
 }
 wl_rows() { log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=published|' | tr '|' '\n' | sed -n 's/^branch=wt\/22-//p' | paste -sd' ' -; }
 wl_land 1 CLAUDECODE=1 --
 expect_eq "WHO-10 a hand landing under Claude Code with no words is the orchestrator's, by orchestrator session=<id> (exit 0)" \
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T1|')"
+WL_TYPED= wl_land 2 CLAUDECODE=1 -- --starter person
+expect_eq "WHO-11a …with --starter person from a script: refused (exit 2), saying who types it, and nothing lands" "2|1|T1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'reason=not-typed — only a command the lead typed records')|$(wl_rows)"
 wl_land 2 CLAUDECODE=1 -- --starter person
 expect_eq "WHO-11 AC-5.7 …with --starter person: landed as the person's with no question (exit 0), with the way back" \
   "0|0|by=$GIT_AUTHOR_NAME|1" \
