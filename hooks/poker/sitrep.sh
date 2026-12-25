@@ -2338,7 +2338,7 @@ sitrep_tick_line() {
       && allowance_value "$1" "$a" >/dev/null
   }
   # decisions_grant <plan> <root> <D<n>> <who> <reply> <grants> -> each grant performed: an approval written
-  # by <D<n>> and its ask closed; the plan's change adopted by `approve plan`; a raise, which asks, named
+  # by <D<n>> and its ask closed; the plan's change adopted by `approve plan`; a raise named
   # as its command. DG_SAID the lines saying so. 1 refused.
   decisions_grant() {
     local g n a

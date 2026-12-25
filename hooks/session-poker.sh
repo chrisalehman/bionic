@@ -162,7 +162,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh order lift   end the open order: an order: lifted line with the time"
   die "  bash ${HOOK_DIR}/session-poker.sh instruct <words> | lift I<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file [--starter person]   a standing instruction of the run, its words, signed by the orchestrator, or by the person with --starter person, as a lift and a file home are: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing [rule <words> | give approval:<name>[,<name>…] | lift <n>]   alone, list what stands; rule records a ruling of the person's for this run in their words, asking nothing; give asks an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
-  die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, and closes its ask; approve <name> --undo cancels it; approve D<n> --option <k> rules the decision on the person's option and approves it; approve raise <allowance> --to <n> --adds <minutes> (the whole minutes the raise adds) raises it to n, and asks by Claude Code's prompt; approve size-room --to <n> records the room"
+  die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, and closes its ask; approve <name> --undo cancels it; approve D<n> --option <k> rules the decision on the person's option and approves it; approve raise <allowance> --to <n> --adds <minutes> (the whole minutes the raise adds) raises it to n; live-spend alone asks by prompt; approve size-room --to <n> records the room"
   die "  bash ${HOOK_DIR}/session-poker.sh put step0|step1|step2|plan   run every check the step's approval needs, print its facts and open its ask at its document's sum; approve <name> checks again; step2 asks a fresh model about the design first, and its objection holds both until the design changes or is kept: put step2 --kept '<why the design it names does not fit>'"
   die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> | <setting> --undo   record the person's choice of a setting on the lead's word: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
@@ -170,10 +170,10 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh end   end the bound run: one abandon event, which asks nothing, since reopen undoes it"
   die "  bash ${HOOK_DIR}/session-poker.sh reopen   open this session's ended run again: each end cancelled, so it reads as before"
   die "  bash ${HOOK_DIR}/session-poker.sh withdraw <row>   take the row's landing off the line, with who took it off; it does not land"
-  die "  bash ${HOOK_DIR}/session-poker.sh check-from [<commit>]   the commit, the working head unless named, judges every landing and release check after it: one approval of key judge in the run's log naming the git user; it asks by the prompt"
+  die "  bash ${HOOK_DIR}/session-poker.sh check-from [<commit>]   the commit, the working head unless named, judges every landing and release check after it: one approval of key judge in the run's log naming the git user, on the person's word"
   die "  bash ${HOOK_DIR}/session-poker.sh reviews-part <id>   the integrate row's render, before its push and pull request: the release entry's ### The reviews from the plan's review and waiver lines, committed on the working branch and named in the landing record (never pushed)"
-  die "  bash ${HOOK_DIR}/session-poker.sh release <version>   the bound run's release, one prompt: the release approved at the working head, the working branch pushed to origin and the request opened against the integration branch through gh, recorded as a published event of part pr; refused for a version the plan does not name, an unproven version, a failing review or an unread change; at a head already published it does nothing; a failed push or request exits 4 with the cause and opens an ask for the user"
-  die "  bash ${HOOK_DIR}/session-poker.sh correction   a change past the release approval keeps it: lines of this release's entry in CHANGELOG.md alone, with prose elsewhere; one correction event naming both heads and the file; it asks by the prompt, and release carries it with no new approval; code, a test, configuration or a line of another entry is refused by its path"
+  die "  bash ${HOOK_DIR}/session-poker.sh release <version>   the bound run's release, one act: the release approved at the working head, the working branch pushed to origin and the request opened against the integration branch through gh, recorded as a published event of part pr; refused for a version the plan does not name, an unproven version, a failing review or an unread change; at a head already published it does nothing; a failed push or request exits 4 with the cause and opens an ask for the user"
+  die "  bash ${HOOK_DIR}/session-poker.sh correction   a change past the release approval keeps it: lines of this release's entry in CHANGELOG.md alone, with prose elsewhere; one correction event naming both heads and the file; release carries it with no new approval; code, a test, configuration or a line of another entry is refused by its path"
   die "  bash ${HOOK_DIR}/session-poker.sh pr-facts   the bound run's pull request facts, printed from the reader and never typed: ## Testing, ## Review, ## Known limits and ## Decision records, the four sections publish puts after the orchestrator's ## Summary, ## What changed and ## Upgrade notes from record/<wave>/pr-summary.md (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh known-limits-part <id>   the entry row's render (doc or integrate): the release entry's ### Known limits from the plan's deferrals, each its stated sentence, committed on the working branch and named in the landing record (never pushed)"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add <regression|review|task|walk> <evidence>   record a proof in the run's log, naming the head its evidence read; proof-add regression <log> [<log>…] takes one log or several, each opening head=<40-hex> dirty=0 and ending rc=0"
@@ -181,8 +181,8 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add review <record> --question <evidence|adversarial|structure> --reader <roster name>   record a review: the review proof with the question, reviewer, result and scope"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add walk <record>   register the walk: its | AC | verdict | why | table and one verdict: line, read as the critic's; one walk proof and one proof naming each CONFIRMED criterion go to the run's log, the plan unwritten; a record that leaves out a criterion the standing walk confirms is refused; one ev=walk line goes to the landing record"
   die "  bash ${HOOK_DIR}/session-poker.sh record-check <record> [<evidence|adversarial|structure>]   hold a review, walk or verdict record to the form proof-add holds it to, or a cuts record (record/<wave>/cuts.md) to its cut and rewrite lines' forms and red logs, and write nothing: a path, or one under the docs root (record/<wave>/<file>.md); the question defaults to the record's own question: line; a review's reader, head and calls, and a walk's criteria, are held only at registration"
-  die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all> --why '<reason>'   waive that question, or all three, at the working head, one waiver event each in the run's log; it asks by Claude Code's prompt"
-  die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> --why '<reason>'   waive that criterion: one waiver event naming it in the run's log, which discharges it; it asks by Claude Code's prompt"
+  die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all> --why '<reason>'   waive that question, or all three, at the working head, one waiver event each in the run's log; it goes on the person's word"
+  die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> --why '<reason>'   waive that criterion: one waiver event naming it in the run's log, which discharges it; it goes on the person's word"
   die "  bash ${HOOK_DIR}/session-poker.sh release-check   run .bionic/config.yaml's release-check: command from the last release to the working head; record its log and a kind=check proof line, result=fail on a non-zero exit"
   die "  bash ${HOOK_DIR}/session-poker.sh regression-run   the follower's state: the newest version, the newest proven one and the follower that runs the project's whole run (the whole suite, or its regression-command) when regression: says; it starts nothing (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <defer --why '<why>' ['<changelog sentence>']|fix [--why '<why>']>   move a finding across the line, the person's choice, a deferral with its one changelog sentence, as a finding event in the run's log; it prints the move back"
@@ -439,7 +439,7 @@ case "$VERB" in
     [ $# -eq 1 ] && [ -n "$1" ] || usage "reviews-part takes one argument: the integrate row's id."
     PV_ID="$1"
     ;;
-  # THE RELEASE: the version the prompt names, which must be the plan's; the branch, its head and the base are the plan's.
+  # THE RELEASE: the version named, which must be the plan's; the branch, its head and the base are the plan's.
   release)
     [ $# -eq 1 ] && case "$1" in ''|*[!0-9A-Za-z.+-]*) false ;; esac || usage "release takes the version, as the plan's release: names it."
     RL_VER="$1"
@@ -448,7 +448,7 @@ case "$VERB" in
     [ $# -eq 0 ] || usage "pr-facts takes no argument: it prints the bound run's facts."
     ;;
   correction)
-    [ $# -eq 0 ] || usage "correction takes no argument: the prompt that asks it is the user's word."
+    [ $# -eq 0 ] || usage "correction takes no argument: it goes on the user's word."
     ;;
   # THE ENTRY ROW'S RENDER OF THE KNOWN LIMITS: the row id alone; the head is the working branch's.
   known-limits-part)
@@ -624,7 +624,7 @@ $1"; shift ;;
       case "${PF_EVID##*/}" in ''|*[!A-Za-z0-9._-]*) usage "$PF_USAGE" ;; esac
     fi
     ;;
-  # waive <question|AC-id> --why '<reason>': the act asks by Claude Code's prompt, so the reason is the person's.
+  # waive <question|AC-id> --why '<reason>': it goes on the person's word, so the reason is theirs.
   waive)
     [ $# -eq 3 ] && [ "$2" = --why ] && [ -n "${3//[[:space:]]/}" ] && case "$1" in ''|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) false ;; esac \
       || usage "waive takes the question (evidence, adversarial, structure or all) or a criterion, then --why '<reason>'."
