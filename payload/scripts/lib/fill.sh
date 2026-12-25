@@ -235,7 +235,7 @@ fill_start_free() {
   if [ -n "$2" ] && follow_places "$1" && [ "$FOLLOW_FREE" -eq 0 ]; then FILL_WHY=batch FILL_SAID="$(follow_places_said)"; return 1; fi
   [ -n "$FOLLOW_WORK" ] || return 0
   owed="$(roster_slot_writers "$3" "$d/sweeper-$4.state" "$4" "$d/stop-orders-$4.state" \
-    "$(bionic_need agents.sh live_stops && live_stops "$5")" | fill_gate_owed "$3" "$4")"
+    "$(bionic_need agents.sh live_stops && live_stops "$5")" | fill_gate_owed "$1" "$3" "$4")"
   n="$(gate_room --plan "$1" --owed "$owed" 2>/dev/null)" && return 0
   owed="${n#* load=}" n="${n// /|}" FILL_WHY=room
   FILL_SAID="no room for one more writer: load ${owed%% *} of $(line_field "$n" cores) cores, $(line_field "$n" promised) promised to what is open, and the share is $(gate_share)%; tests in line have waited $(line_field "$n" waited) s, those running have run $(line_field "$n" ran) s, and none starts while the wait is the longer; at work: $FOLLOW_WORK"
@@ -294,8 +294,8 @@ fill_cap() {
 
 fill_gate_owed() {
   local nm who=()
-  while IFS= read -r nm; do who+=("$2:$nm"); done < <(fill_writers_open "$1")
-  gate_owed "$_FILL_ORDER_PLAN" ${who[@]+"${who[@]}"}
+  while IFS= read -r nm; do who+=("$3:$nm"); done < <(fill_writers_open "$2")
+  gate_owed "$1" ${who[@]+"${who[@]}"}
 }
 
 # fill_ready_tagged <plan> [all] -> every ready id as `<id><TAB>w`, `r` or `o` (the orchestrator's), for the stop wall; the

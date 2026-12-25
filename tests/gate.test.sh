@@ -1657,7 +1657,7 @@ hd_lib() { ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; "$@" 2>&1 )
 hd_landed() { hd_lib gate_landed "$1" "$WORLD_SID:$2"; }
 hd_owed() {  # <plan> <name>... -> the promises those open writers still hold, by their roster
   local p="$1"; shift
-  ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; _FILL_ORDER_PLAN="$p"; printf '%s\n' "$@" | fill_gate_owed "$D/roster" "$WORLD_SID" 2>&1 )
+  ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; printf '%s\n' "$@" | fill_gate_owed "$p" "$D/roster" "$WORLD_SID" 2>&1 )
 }
 hd_room() { room --plan "$1" --owed "$(hd_owed "$@")"; }   # <plan> <name>...
 hd_roster() { local n; for n in "$@"; do ( . "$REPO_ROOT/payload/scripts/lib/roster.sh"; roster_row_fixture session="$WORLD_SID" name="$n" launched_at=2026-09-02T00:00:00Z status=intended ); done > "$D/roster"; }
@@ -1794,7 +1794,7 @@ expect_eq "RQ.1 one test has run 150 s and two have waited 50 s in all: a second
   "room=yes waiting=2 waited=50 ran=150|room=yes waiting=2 waited=170 ran=210|room=no waiting=2 waited=410 ran=330" "$RQ_0|$RQ_1|$(world_tick 120; rq_room)"
 rq_fill() { ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; . "$REPO_ROOT/payload/scripts/lib/follow.sh" 2>/dev/null
   RQ_WORK="$1"; shift; follow_rows() { FOLLOW_WORK="$RQ_WORK"; }; follow_places() { return 1; }; fill_ledger_live() { :; }; roster_slot_writers() { printf '%s' "$RQ_WORK"; }
-  _FILL_ORDER_PLAN="$RQ_PLAN"; "$@" ); }
+  [ "$1" != fill_gate_width ] || fill_facts_load "$RQ_PLAN"; "$@" ); }  # the width's callers load the run's facts first
 rq_start() { if fill_start_free "$RQ_PLAN" T2 "$D/roster" "$WORLD_SID" "$D/none"; then echo starts; else echo "$FILL_WHY: $FILL_SAID"; fi; }
 expect_eq "RQ.2 the same queue: with no agent at work the first writer is offered and starts; beside one, neither (offered|starts)" "1|starts 1|room" \
   "$(rq_fill '' fill_gate_width 0 0 1)|$(rq_fill '' rq_start) $(rq_fill T1 fill_gate_width 1 1 1)|$(rq_fill T1 rq_start | sed 's/:.*//')"

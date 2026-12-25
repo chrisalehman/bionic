@@ -917,7 +917,7 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
 $ready
 ST_WANT
   cap="$_ST_CEILING"
-  owed="$(printf '%s' "$writers" | fill_gate_owed "$_ST_ROSTER" "$BIONIC_SID")"
+  owed="$(printf '%s' "$writers" | fill_gate_owed "$_ST_PLAN" "$_ST_ROSTER" "$BIONIC_SID")"
   _ST_WIDTH="$(fill_gate_width "$_ST_OPEN" "$owed" "$want" "$cap")"
   case "$_ST_WIDTH" in ''|*[!0-9]*) _ST_WIDTH="$_ST_OPEN" ;; esac
   _ST_FREE=$(( _ST_WIDTH - _ST_OPEN ))

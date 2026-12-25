@@ -156,7 +156,7 @@ GATE_WIDTHS
 # What the open writers are still promised.
 sched_owed() {
   if ! declare -F fill_gate_owed >/dev/null 2>&1; then printf '0'; return 0; fi
-  printf '%s' "${TICK_OCC_NAMES:-}" | fill_gate_owed "${ROSTER_FILE:-}" "${SESSION_ID:-}"
+  printf '%s' "${TICK_OCC_NAMES:-}" | fill_gate_owed "${SCHED_PLAN:-}" "${ROSTER_FILE:-}" "${SESSION_ID:-}"
 }
 
 # --- the plan report
