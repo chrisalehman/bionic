@@ -385,7 +385,7 @@ expect_eq "FK-2e four options are a list" "0|0|4|1" "$RC|$(fl_line '^|')|$(fl_li
 FL_U=(--recommends 2 --why w --measure Work --measure Risk "${FL_O[@]}")
 fl_put D6 t "${FL_U[@]}" --facts none --easy 'one command' --principle 'never printed here' --changed "$FR_60"
 expect_eq "FK-3 AC-15.4 a later round, an easy choice" \
-  "0|Easy to undo: one command · round 6: $FR_60|| | 1. Ask first | 2. Retry for three days ||0|0" "$RC|$(fl_frame | sed -n '3,5p' | paste -sd'|' -)|$(fl_line 'never printed here')|$(fl_line 'The answer changes')"
+  "0|Easy to undo: one command · round 6: $FR_60||| | 1. Ask first | 2. Retry for three days ||0|0" "$RC|$(fl_frame | sed -n '3,5p' | paste -sd'|' -)|$(fl_line 'never printed here')|$(fl_line 'The answer changes')"
 fl_put D6 t "${FL_U[@]}" --never 'the old files are gone' --principle 'keep what cannot be made again' --changed c --fact 'a copy exists.' --fact 'no one reads them'
 expect_eq "FK-3c never undone: principle and facts" \
   "Cannot be undone: the old files are gone · round 7: c|keep what cannot be made again||| | 1. Ask first | 2. Retry for three days ||The answer changes if a copy exists.|The answer changes if no one reads them." "$(fl_frame | sed -n '3p;5,7p' | paste -sd'|' -)|$(fl_frame | /usr/bin/grep '^The answer' | paste -sd'|' -)"
