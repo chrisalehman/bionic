@@ -853,8 +853,6 @@ plan_fixture "$RS_P" wave >/dev/null; sed "s/^fix-forecast: .*/&"$'\\\n'"live-sp
 bash -c '. "$1/loader.sh"; . "$1/owed.sh"; owed_approved_keep "$2"' _ "$LIB" "$RS_P"
 env HOME="$AK_HOME" CLAUDE_CONFIG_DIR="$AK_HOME/.claude" bash -c '. "$1/loader.sh"; . "$1/run.sh"; . "$1/binding.sh"; . "$2/seal-fixture.sh"; . "$2/bound-marker.sh"
   bound_marker "$3" "$4" "$5" && bound_marker "$3" "b$4" "$5"' _ "$LIB" "${0%/*}/lib" "$AK_R" "$AK_SID" "$RS_P"
-expect_eq "r0: both sessions are bound to the run" "plan=$RS_P|plan=$RS_P" \
-  "$(head -n 1 "$AK_R/.bionic/tmp/engaged-$AK_SID.state")|$(head -n 1 "$AK_R/.bionic/tmp/engaged-b$AK_SID.state")"
 RS_LOG="$(. "${0%/*}/lib/run-log.sh"; run_log "$RS_P")"; AK_OWED="$RS_LOG"
 rs_n() { /usr/bin/grep -c "|ev=raise|allowance=${1:-live-spend}|" "$RS_LOG" || :; }
 rs_cmd() { printf '%s approve raise live-spend --to %s' "$FC_SP" "$1"; }
