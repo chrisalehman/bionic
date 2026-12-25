@@ -656,7 +656,7 @@ section "SCREEN-WORDS: the screen opens on its number and its question, says wha
 # fails-when: the number is left out or is not the next (w1, w3 to w7); the question or the object is left out (w1); the
 # run's merge names no tag or issue, or another's does (w1, w5); the register loses one of them, or the answer (w2 to w6).
 AK_OWED="$(. "${0%/*}/lib/run-log.sh"; run_log "$AK_P")"; mkdir -p "$AK_R/.bionic/specs/plans"
-printf '## Goal\nx\n\n## Requirements\n\n### REQ-1 — x\n\nprovenance: x\nissues: 7, 5\n\n- AC-1.1 x\n\n### REQ-2 — x\n\nprovenance: x\nissues: 5\n\n- AC-2.1 x\n' > "$AK_R/.bionic/specs/plans/fx.requirements.md"
+printf '## Goal\nx\n\n## Requirements\n\n### REQ-1 — x\n\nprovenance: x\nissues: 7, 5, 3\n\n- AC-1.1 x\n\n### REQ-2 — x\n\nprovenance: x\nissues: 5, 3 in part\n\n- AC-2.1 x\n' > "$AK_R/.bionic/specs/plans/fx.requirements.md"
 sed 's/^integration-branch:.*/&\nrelease: 1.2.0/' "$AK_P" > "$AK_HOME/p" && cat "$AK_HOME/p" > "$AK_P"
 bash -c '. "$1/log.sh"; RUN_LOG="$2" log_append decision verb=put d=D41' _ "$LIB" "$AK_OWED"
 sw_ask() { ak_wall "$1"; SW="$(ask_of | sed 's/ Yes runs.*//')"; }
@@ -664,7 +664,7 @@ sw_kept() { /usr/bin/grep "|ev=ask|key=$1|.*|prompt=" "$AK_OWED" | tail -n 1 | s
 require_helpers sw_ask sw_kept
 SW_Q="Merge this pull request?"; SW_9="gh pr merge 9 --match-head-commit $YC_H"
 sw_ask "$YC_C"; expect_eq "w1: the run's merge: the next number, the question, the request, the tag and the issues" \
-  "D42 · $SW_Q (pull request 1 at ${YC_H:0:12}, squashed; the close then pushes tag v1.2.0 and closes those it delivered of issues 7, 5)" "$SW"
+  "D42 · $SW_Q (pull request 1 at ${YC_H:0:12}, squashed; the close then pushes tag v1.2.0 and closes those it delivered of issues 7, 5 and comments on 3, left open)" "$SW"
 SW_U="toolu_ak$AK_N"; ak_wall ls agent-a5k
 expect_eq "w2: …kept open under that number, and with the commit" "open||D42|1" "$(ak_state act:gh-pr-merge)|$(sw_kept act:gh-pr-merge)|$(/usr/bin/grep -c "|ev=asked|key=act:gh-pr-merge|.*|d=D42|question=$SW_Q|.*|commit=$YC_H|" "$AK_OWED")"
 ak_hook execution-recorder.sh PostToolUse "$YC_C" "$SW_U"; expect_eq "w2b: …its Yes too, once it ran" "closed|ran" "$(ak_state act:gh-pr-merge)"

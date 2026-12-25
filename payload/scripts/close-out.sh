@@ -88,10 +88,9 @@ _co_held() {
 }
 
 # A refusal at Step 8 holds the run's merge: one `hold:merge` ask on the plan's register (lib/owed.sh), titled in a
-# person's few words, its reply the printed line; a new refusal replaces it, the delivery closes it. `check` holds for
-# its first refusal; a refusal inside a command substitution is a preview and opens nothing.
+# person's few words, its reply the printed line; a new refusal replaces it, the delivery closes it. `check` holds
+# nothing; a refusal inside a command substitution is a preview and opens nothing.
 CO_HOLD=no
-CO_HOLD_WHY=""
 CO_HOLD_SAYS=""
 # co_hold_sid -> CO_HOLD_SID: this script's session, else one stand-in a process; rc 1 when none can be made.
 CO_HOLD_SID=""
@@ -126,11 +125,6 @@ co_hold_release() {
   declare -F owed_close >/dev/null 2>&1 && co_hold_sid || return 0
   OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_close hold:merge "close-out delivered" >/dev/null 2>&1
   return 0
-}
-# co_would <line> [<what holds the merge>] -> the line said; the first one `check` reports is the refusal it holds for
-co_would() {
-  say "$1"
-  [ -n "$CO_HOLD_WHY" ] || { CO_HOLD_WHY="$1"; CO_HOLD_SAYS="${2:-}"; }
 }
 
 usage() {
@@ -264,7 +258,9 @@ CO_STEP="$(co_ask reader_q_step)" || _co_refuse "$CO_UNREAD"
 CURRENT="$(printf '%s\n' "$CO_STEP" | sed -n 's/^n=//p')"
 CO_STATE="$(printf '%s\n' "$CO_STEP" | sed -n 's/^state=//p')"
 STEP_REFUSAL="the run is at Step ${CURRENT:-<none>} — advance it to Step 8 first"
-[ "$CURRENT" != 8 ] || [ "$VERB" = closed-form ] || CO_HOLD=yes
+# `run` alone puts questions to the person; for `check` the gate is given `-`, no register to open one on.
+CO_ASKS=-
+if [ "$VERB" = run ]; then CO_ASKS="$PLAN"; [ "$CURRENT" != 8 ] || CO_HOLD=yes; fi
 
 # A parked run (lib/run.sh `plan_parked_why`) is closed without the merge act; its records say parked, where and why.
 PARKED_WHY=""
@@ -996,14 +992,14 @@ co_requirements() {  # -> the run's requirements file, or the path naming none
 # ─── The issues
 # The issues a requirement names on its `issues:` line (lib/plan-read.sh `plan_read_issues`) are delivered when every criterion of every
 # requirement naming them is met by a passing proof or the person's approval: the criteria the requirement lists and
-# those the Test design serves it with. Else each is left, with each criterion that is not and why. A delivered run
-# closes its delivered issues on the host after its delivery is recorded, so a host that fails leaves the run delivered,
-# undoes nothing, opens no ask and names the issue still open.
-CO_ISS_DONE=""; CO_ISS_LEFT=""; CO_ISS_WHY=""
-co_issues() {  # -> 0 with CO_ISS_DONE (space-joined) and CO_ISS_LEFT (`<n> (<why>)`, comma-joined); 1 when no requirement
-  # names an issue; 2 when they could not be read, CO_ISS_WHY saying why
+# those the Test design serves it with. Else each is left, with each criterion that is not and why. One marked in part
+# stays open, with one comment naming each requirement so met. A delivered run acts on its issues on the host after its
+# delivery is recorded, so a host that fails leaves the run delivered, undoes nothing, opens no ask and names the issue.
+CO_ISS_DONE=""; CO_ISS_PART=""; CO_ISS_LEFT=""; CO_ISS_WHY=""
+co_issues() {  # -> 0 with CO_ISS_DONE (space-joined), CO_ISS_PART (`<n> TAB <what shipped>` lines) and CO_ISS_LEFT (`<n> (<why>)`,
+  # comma-joined); 1 when no requirement names an issue; 2 when they could not be read, CO_ISS_WHY saying why
   local req named cells rc out
-  CO_ISS_DONE=""; CO_ISS_LEFT=""; CO_ISS_WHY=""
+  CO_ISS_DONE=""; CO_ISS_PART=""; CO_ISS_LEFT=""; CO_ISS_WHY=""
   req="$(co_requirements)"
   # A file with no field pays no parse.
   [ -f "$req" ] && /usr/bin/grep -q '^issues:' "$req" 2>/dev/null || return 1
@@ -1013,7 +1009,7 @@ co_issues() {  # -> 0 with CO_ISS_DONE (space-joined) and CO_ISS_LEFT (`<n> (<wh
   [ "$rc" -le 1 ] || { CO_ISS_WHY="$(bionic_unread "the run's criteria")"; return 2; }
   out="$(printf 'N\n%s\nC\n%s\n' "$named" "$cells" | awk -F'\t' '
     $0 == "N" || $0 == "C" { part = $0; next }
-    part == "N" && NF >= 2 { r[++nr] = $1; iss[$1] = $2; crit[$1] = $3; next }
+    part == "N" && NF >= 2 { r[++nr] = $1; iss[$1] = $2 " " $4; crit[$1] = $3; say[$1] = $5; n = split($4, a, " "); for (i = 1; i <= n; i++) inpart[a[i]] = 1; next }
     part == "C" && $0 != "" { split($0, f, "\037"); by[f[1]] = f[3]
       n = split(f[8], sv, /[^A-Za-z0-9.-]+/); for (i = 1; i <= n; i++) if (sv[i] != "") serves[sv[i]] = serves[sv[i]] " " f[1] }
     END {
@@ -1029,48 +1025,50 @@ co_issues() {  # -> 0 with CO_ISS_DONE (space-joined) and CO_ISS_LEFT (`<n> (<wh
         for (j = 1; j <= k; j++) {
           x = is[j]; if (!(x in at)) { at[x] = ++ni; num[ni] = x }
           if (why != "") left[x] = left[x] (left[x] == "" ? "" : ", ") why
+          else if (x in inpart) did[x] = did[x] (did[x] == "" ? "" : "; ") q " — " say[q]
         }
       }
-      for (j = 1; j <= ni; j++) { x = num[j]; if (left[x] == "") print "D\t" x; else print "L\t" x "\t" left[x] }
+      for (j = 1; j <= ni; j++) { x = num[j]; if (x in did) print "P\t" x "\t" did[x]; else if (left[x] == "") print "D\t" x; else print "L\t" x "\t" left[x] }
     }')"
   CO_ISS_DONE="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "D" { printf "%s%s", (n++ ? " " : ""), $2 }')"
+  CO_ISS_PART="$(printf '%s\n' "$out" | sed -n $'s/^P\t//p')"
   CO_ISS_LEFT="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "L" { printf "%s%s (%s)", (n++ ? ", " : ""), $2, $3 }')"
   return 0
 }
 # co_issues_line <run|check> -> the issues line, or nothing when no requirement names one
 co_issues_line() {
-  local as
+  local as part
   co_issues; case $? in 1) return 0 ;; 2) say "issues: not read — $CO_ISS_WHY; none was closed"; return 0 ;; esac
+  part="$(cut -f1 <<< "$CO_ISS_PART" | paste -sd, - | sed 's/,/, /g')"
   if [ "$1" = check ]; then
     as="$(config_value "$ROOT" host-account "" 2>/dev/null)"; [ -n "$as" ] || as="the login gh holds"
-    say "issues: would close ${CO_ISS_DONE:-none}${CO_ISS_DONE:+ on the host as $as}; left ${CO_ISS_LEFT:-none}"
+    say "issues: would close ${CO_ISS_DONE:-none}${CO_ISS_DONE:+ on the host as $as}${part:+; would leave open with a comment $part}; left ${CO_ISS_LEFT:-none}"
   else
-    say "issues: delivered ${CO_ISS_DONE:-none}; left ${CO_ISS_LEFT:-none}"
+    say "issues: delivered ${CO_ISS_DONE:-none}${part:+; in part $part}; left ${CO_ISS_LEFT:-none}"
   fi
 }
-# co_issues_close -> each delivered issue closed on the host as the project's account (lib/host.sh), with a comment
-# naming the release, one line each: closed, already closed there, or still open and why
+# co_issues_close -> each delivered issue closed on the host as the project's account (lib/host.sh), and each delivered in
+# part commented on, the words naming the release; one line each: done, closed there already, or not done and why
 co_issues_close() {
-  local n st out why="" comment
-  [ -n "$CO_ISS_DONE" ] || return 0
+  local n part st why="" ship="${RELEASE:-$WAVE_SLUG}${RELEASE:+ ($WAVE_SLUG)}" did owes act
+  [ -n "$CO_ISS_DONE$CO_ISS_PART" ] || return 0
   if ! bionic_need host.sh host_account; then why="$(bionic_unloaded lib/host.sh)"
   elif ! command -v gh >/dev/null 2>&1; then why="gh, the host's command line tool, is not on the PATH"
   elif ! host_account "$ROOT"; then why="gh gave no token for host-account: $HOST_ACCOUNT: $HOST_WHY"
   fi
-  comment="Delivered in ${RELEASE:-$WAVE_SLUG}${RELEASE:+ ($WAVE_SLUG)}, closed by its close-out."
-  for n in $CO_ISS_DONE; do
-    if [ -z "$why" ]; then
-      if st="$(cd "$ROOT" && host_gh issue view "$n" --json state --jq .state 2>&1 < /dev/null)"; then
-        if [ "$st" = CLOSED ]; then say "issue $n: already closed on the host"; continue; fi
-        st="$(cd "$ROOT" && host_gh issue close "$n" --comment "$comment" 2>&1 < /dev/null)" \
-          && { say "issue $n: closed on the host${HOST_ACCOUNT:+ as $HOST_ACCOUNT}"; continue; }
-      fi
-      out="$(printf '%s' "$st" | tr '\n\r\t' '   ' | sed -E 's/ +/ /g; s/^ //; s/ $//')"
-      say "issue $n: still open — ${out:-the host gave no cause}; close it by hand once the host answers"
-    else
-      say "issue $n: still open — $why"
+  while IFS=$'\t' read -r n part; do
+    [ -n "$n" ] || continue
+    if [ -z "$part" ]; then did="closed on the host"; owes="still open|close it"; act=(close "$n" --comment "Delivered in $ship, closed by its close-out.")
+    else did="left open, commented on"; owes="no comment made|comment on it"; act=(comment "$n" --body "$ship answers this issue in part: $part. The rest stays open."); fi
+    [ -z "$why" ] || { say "issue $n: ${owes%|*} — $why"; continue; }
+    if st="$(cd "$ROOT" && host_gh issue view "$n" --json state --jq .state 2>&1 < /dev/null)"; then
+      if [ "$st" = CLOSED ]; then say "issue $n: already closed on the host"; continue; fi
+      st="$(cd "$ROOT" && host_gh issue "${act[@]}" 2>&1 < /dev/null)" \
+        && { say "issue $n: $did${HOST_ACCOUNT:+ as $HOST_ACCOUNT}"; continue; }
     fi
-  done
+    st="$(printf '%s' "$st" | tr '\n\r\t' '   ' | sed -E 's/ +/ /g; s/^ //; s/ $//')"
+    say "issue $n: ${owes%|*} — ${st:-the host gave no cause}; ${owes#*|} by hand once the host answers"
+  done <<< "$(tr ' ' '\n' <<< "$CO_ISS_DONE")"$'\n'"$CO_ISS_PART"
 }
 
 # co_inherited -> CO_REQ and CO_INHERITED, read once; its refusal's words are the person's to read
@@ -1781,9 +1779,9 @@ co_close_handoff() {
 
 # ─── The gate
 
-# gate_ask <plan-file> <sid> [<pending facts, for a dry session only>] -> GATE_RC, GATE_ERR (all of stderr), GATE_LINE
-# (its refusal line) for a `git commit` judged against <plan-file>; 9 with GATE_LINE saying why when there is no gate.
-# The marker binds the plan: an unbound session's verdict is exit 0. OWED_PLAN puts its waivers on this run's register.
+# gate_ask <plan-file> <sid> [<pending facts, for a dry session only>] -> GATE_RC and GATE_ERR (all of stderr)
+# for a `git commit` judged against <plan-file>; 9 with GATE_LINE saying why when there is no gate.
+# The marker binds the plan: an unbound session's verdict is exit 0. OWED_PLAN, CO_ASKS, names the register its waivers go on.
 GATE_RC=0
 GATE_ERR=""
 GATE_LINE=""
@@ -1803,11 +1801,9 @@ gate_ask() {
       tool_name: "Bash",
       tool_input: {command: "git commit -m close-out"},
       tool_use_id: "toolu_closeout"}')"
-  GATE_ERR="$(BIONIC_DRY_STEP="$step" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$sid" OWED_PLAN="$PLAN" bash "$hook" <<< "$input" 2>&1 >/dev/null)"
+  GATE_ERR="$(BIONIC_DRY_STEP="$step" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$sid" OWED_PLAN="$CO_ASKS" bash "$hook" <<< "$input" 2>&1 >/dev/null)"
   GATE_RC=$?
   rm -f "$marker" "${marker%/*}/admit-$sid.state"
-  GATE_LINE="$(grep -m1 '^bionic: ' <<< "$GATE_ERR")"
-  [ -n "$GATE_LINE" ] || GATE_LINE="$(grep -m1 '[^[:space:]]' <<< "$GATE_ERR")"
   return 0
 }
 
@@ -1825,7 +1821,7 @@ gate_dry_run() {
 
 # ─── The pre-flight: the gate's question, asked before the first act
 #
-# PREFLIGHT_RC: GATE_RC, or 9 with no gate; PREFLIGHT_LINE its line, PREFLIGHT_ERR its whole answer.
+# PREFLIGHT_RC: GATE_RC, or 9 with no gate; PREFLIGHT_LINE why; PREFLIGHT_ERR the gate's whole answer.
 PREFLIGHT_RC=0
 PREFLIGHT_LINE=""
 PREFLIGHT_ERR=""
@@ -1956,7 +1952,7 @@ gate_preflight() {
   { bionic_need root.sh bionic_id && bionic_id; } || { PREFLIGHT_LINE="no id could be made for the pre-flight's session"; return 0; }
   gate_ask "$PLAN" "closeout-preflight-${BIONIC_ID//./-}" "$(co_close_facts)"
   [ "$GATE_RC" -eq 9 ] && { PREFLIGHT_LINE="$GATE_LINE"; return 0; }
-  PREFLIGHT_RC="$GATE_RC"; PREFLIGHT_LINE="$GATE_LINE"; PREFLIGHT_ERR="$GATE_ERR"
+  PREFLIGHT_RC="$GATE_RC"; PREFLIGHT_ERR="$GATE_ERR"
   return 0
 }
 
@@ -1981,7 +1977,7 @@ act_archive() {
 # co_archive_preview -> archive_list's lines, the list the act reads, as the close would take them once the plan is closed
 co_archive_preview() {
   local out
-  out="$(archive_list "$PLAN")" || { co_would "archived: WOULD REFUSE — ${out#bionic: archive refused — }" "the archive would refuse"; return 0; }
+  out="$(archive_list "$PLAN")" || { say "archived: WOULD REFUSE — ${out#bionic: archive refused — }"; return 0; }
   printf '%s\n' "$out" | archive_said "$DROOT" "archived: would move" "archived: would keep"
 }
 
@@ -2023,25 +2019,25 @@ do_check() {
   if [ "$CURRENT" = 8 ]; then
     say "step: current: 8"
   else
-    co_would "step: WOULD REFUSE — $STEP_REFUSAL"
+    say "step: WOULD REFUSE — $STEP_REFUSAL"
   fi
   co_deploy_judge
-  if [ -n "$CO_DEPLOY_WHY" ]; then co_would "deploy: WOULD REFUSE — $CO_DEPLOY_WHY" "$CO_DEPLOY_SAYS"
+  if [ -n "$CO_DEPLOY_WHY" ]; then say "deploy: WOULD REFUSE — $CO_DEPLOY_WHY"
   elif [ "$CO_DEPLOY_NAMED" = yes ]; then say "deploy: deployed, verified and monitored given for $CO_TARGET; run writes them on the delivery's step"
   else say "deploy: none owed — the plan names no deploy target"; fi
   MISSING="$(presence_missing)"
-  [ -z "$MISSING" ] || co_would "presence: WOULD REFUSE — $MISSING" "$(bionic_unwritten "the epic plan's row")"
+  [ -z "$MISSING" ] || say "presence: WOULD REFUSE — $MISSING"
   co_owed_other
   if [ -z "$CO_OWED_WHY" ]; then say "owed: no criterion owed at step 9 is left unproved"
-  else co_would "owed: WOULD REFUSE — $CO_OWED_WHY" "a criterion owed at step 9 is unproved"; fi
+  else say "owed: WOULD REFUSE — $CO_OWED_WHY"; fi
   co_instructions
   if [ -z "$CO_INSTRUCT_WHY" ]; then say "instructions: none stands with no home"
-  else co_would "instructions: WOULD REFUSE — $CO_INSTRUCT_WHY" "a standing instruction has no home"; fi
+  else say "instructions: WOULD REFUSE — $CO_INSTRUCT_WHY"; fi
   facts_judge
   if [ "$FACTS_RC" -eq 0 ]; then
     say "facts: every fact the run owes holds at $FACTS_HEAD"
   else
-    co_would "facts: WOULD REFUSE — $FACTS_WHY" "$FACTS_SAYS"
+    say "facts: WOULD REFUSE — $FACTS_WHY"
     [ -z "$FACTS_LINES" ] || printf '%s\n' "$FACTS_LINES" | sed 's/^/  /'
   fi
   if [ "$PARKED" = yes ]; then
@@ -2050,12 +2046,12 @@ do_check() {
     co_merge_read
     verdict="$(co_merge_verdict)"
   fi
-  case "$verdict" in "WOULD REFUSE"*) co_would "merge: $verdict" "$(co_merge_holds)" ;; *) say "merge: $verdict" ;; esac
+  say "merge: $verdict"
   is="$(git -C "$ROOT" rev-parse --short "$CO_MERGE_COMMIT" 2>/dev/null)"
   if [ "$PARKED" = yes ]; then say "tag: none — parked, no merge is tagged"
   else
     co_tag_merge check
-    if [ "$TAG_RC" -eq 2 ]; then co_would "tag: WOULD REFUSE — $TAG_LINE" "the release tag cannot be made"; else say "tag: $TAG_LINE"; fi
+    if [ "$TAG_RC" -eq 2 ]; then say "tag: WOULD REFUSE — $TAG_LINE"; else say "tag: $TAG_LINE"; fi
   fi
   CO_LANDS="$(co_lands_rows)"
   if [ "$PARKED" = yes ]; then
@@ -2063,7 +2059,7 @@ do_check() {
   elif [ -z "$CO_LANDS" ]; then
     say "rows-landed: none — no open integrate or close row"
   elif [ -n "$(co_lands_refusal "$CO_LANDS")" ]; then
-    co_would "rows-landed: WOULD REFUSE — $(co_lands_refusal "$CO_LANDS")" "this session is not bound to the run"
+    say "rows-landed: WOULD REFUSE — $(co_lands_refusal "$CO_LANDS")"
   elif [ -z "$CO_MERGE_COMMIT" ]; then
     say "rows-landed: none — run lands $CO_LANDS only once the merge is seen"
   else
@@ -2120,7 +2116,7 @@ do_check() {
     say "continuation: $CONT_REL would be written from the close-out template"
   fi
   if [ -f "$EPIC_PLAN" ] && [ -n "$(epic_row_missing)" ]; then
-    co_would "shipped-row: WOULD REFUSE — $(epic_row_missing)" "$(bionic_unwritten "the epic plan's row")"
+    say "shipped-row: WOULD REFUSE — $(epic_row_missing)"
   else
     co_epic_print
   fi
@@ -2141,7 +2137,7 @@ do_check() {
   if [ "$GATE_RC" -eq 0 ]; then
     say "gate: ok against the plan as it stands"
   else
-    say "gate: would refuse the plan as it stands (rc=$GATE_RC): $GATE_LINE"
+    say "gate: would refuse the plan as it stands (rc=$GATE_RC): $GATE_ERR"
   fi
   if [ "$CURRENT" != 8 ]; then
     say "gate: not asked for the plan run would write — run stops at the step line above first"
@@ -2151,9 +2147,9 @@ do_check() {
   if [ "$PREFLIGHT_RC" -eq 0 ]; then
     say "gate: ok against the plan run would write"
   elif [ "$PREFLIGHT_RC" -eq 9 ]; then
-    co_would "gate: WOULD REFUSE before the gate is asked — $PREFLIGHT_LINE" "the commit gate would refuse the closed plan"
+    say "gate: WOULD REFUSE before the gate is asked — $PREFLIGHT_LINE"
   else
-    co_would "gate: WOULD REFUSE the plan run would write (rc=$PREFLIGHT_RC): $PREFLIGHT_LINE" "the commit gate would refuse the closed plan"
+    say "gate: WOULD REFUSE the plan run would write (rc=$PREFLIGHT_RC): $PREFLIGHT_ERR"
   fi
   return 0
 }
@@ -2296,6 +2292,6 @@ co_deliver_notice() {
 
 case "$VERB" in
   run)   case "$CO_STATE" in delivered) co_archive_finish ;; abandoned) co_archive_tail ;; *) do_run ;; esac ;;
-  check) do_check; [ -z "$CO_HOLD_WHY" ] || co_hold "${CO_HOLD_SAYS:-close-out stopped}" "close-out check: $CO_HOLD_WHY" ;;
+  check) do_check ;;
 esac
 exit 0

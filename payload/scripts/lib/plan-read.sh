@@ -718,7 +718,7 @@ function flush_req() {
   if (rid == "") return
   if (rprov == "") { err("REQ-" rid " has no provenance: line"); rid = ""; return }
   print "RROW" OFS "REQ-" rid OFS rtext OFS racs OFS plain(rsay)
-  if (riss != "") print "RISS" OFS "REQ-" rid OFS riss OFS racids
+  if (riss != "") { ireq[++inum] = "REQ-" rid; iss[inum] = riss; iacs[inum] = racids; isay[inum] = rtext }
   rid = ""; rtext = ""; rprov = ""; racs = 0; riss = ""; racids = ""; rlast = ""; rsay = ""
 }
 # The (D<n>; REQ-...) group is lifted out and the text on both sides read as one; a leading bold span is the title, else
@@ -821,7 +821,7 @@ sec == "nd" {
   else if (trim($0) == "") flush_nd()
   next
 }
-# The issues a requirement delivers are `issues: <n>[, <n>]` on the line directly after `provenance:`: lower, the line
+# The issues a requirement delivers are `issues: <n>[ in part][, <n>…]` on the line directly after `provenance:`: lower, the line
 # would read as the text of the last criterion, so any other place, or a value that is not issue numbers, is refused.
 # An issue named in the provenance text is none.
 sec == "reqs" && rid != "" {
@@ -829,8 +829,11 @@ sec == "reqs" && rid != "" {
   if (/^issues:/) {
     v = trim(substr($0, 8))
     if (was != "provenance") err("REQ-" rid ": its issues: line is not directly after its provenance: line")
-    else if (v !~ /^[0-9]+([ \t]*,[ \t]*[0-9]+)*$/) err("REQ-" rid ": issues: takes issue numbers joined by commas, not " v)
-    else { gsub(/[ \t]*,[ \t]*/, " ", v); riss = v }
+    else if (v !~ /^[0-9]+( in part)?([ \t]*,[ \t]*[0-9]+( in part)?)*$/) err("REQ-" rid ": issues: takes issue numbers joined by commas, each alone or as `<n> in part`, not " v)
+    else {
+      gsub(/[ \t]*,[ \t]*/, " ", v); riss = v; gsub(/ in part/, "", riss)
+      while (match(v, /[0-9]+ in part/)) { inpart[substr(v, RSTART, RLENGTH - 8)] = 1; v = substr(v, RSTART + RLENGTH) }
+    }
   }
   else if (/^provenance:/) { rprov = clean(substr($0, 12)); rlast = "provenance" }
   else if (/^- AC-/) { racs++; split(clean(substr($0, 3)), w, /[ \t]+/); racids = racids (racids == "" ? "" : " ") w[1] }
@@ -880,6 +883,12 @@ END {
   if (verb == "step3" && !sawtasks) err("the plan has no ## Tasks ledger")
   if (verb == "step2" && !sawtest && scale != "task") err("the spec has no ## Test design table")
   if (ERRMSG != "") { print "ERR" OFS ERRMSG; exit 0 }
+  # An issue marked in part by one requirement is in part for every one that names it.
+  for (i = 1; i <= inum; i++) {
+    n = split(iss[i], w, " "); v = ""; k = ""
+    for (j = 1; j <= n; j++) if (w[j] in inpart) k = k (k == "" ? "" : " ") w[j]; else v = v (v == "" ? "" : " ") w[j]
+    print "RISS" OFS ireq[i] OFS v OFS iacs[i] (k == "" ? "" : OFS k OFS isay[i])
+  }
   print "META" OFS "design" OFS DESIGN
   for (i = 1; i <= enum; i++) {
     r = eord[i]
@@ -1023,8 +1032,8 @@ plan_read_inherited() {
     END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
 }
 
-# What close-out reads of a requirements file: `<REQ-n> TAB <issues> TAB <criteria>` per requirement naming an issue,
-# and the inherited lines it carries. Each refusal is 2, its words on stderr.
+# What close-out reads of a requirements file: `<REQ-n> TAB <issues to close> TAB <criteria>[ TAB <issues in part> TAB <title>]`
+# per requirement naming an issue, and the inherited lines it carries. Each refusal is 2, its words on stderr.
 plan_read_issues() {  # <requirements file>
   plan_read_doc step1 "$1" || { printf 'issues refused — %s\n' "$PLAN_DOC_ERR" >&2; return 2; }
   [ "${#PLAN_DOC_RISS[@]}" -eq 0 ] || printf '%s\n' "${PLAN_DOC_RISS[@]}"

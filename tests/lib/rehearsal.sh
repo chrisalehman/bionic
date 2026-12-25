@@ -363,6 +363,7 @@ rh_remote() {
 #   issue view <n> [--json <f,...>] [--jq <expr>]   issue <n>'s number and state from <dir>/bin/gh.issues, one
 #                                           `<n>|<OPEN|CLOSED>` line each; an issue it holds no line for exits 1
 #   issue close <n> [--comment <text>]      issue <n> CLOSED
+#   issue comment <n> --body <text>         the comment's address, issue <n> as it was
 #   auth token --user <u>                   the token of <u>'s `<u> <token>` line in <dir>/bin/gh.accounts, else exit 1
 # Each call's GH_TOKEN (`-` when none) and verb are appended to <dir>/bin/gh.token.
 # A merge sets MERGED and the new tip as the merge commit, made in a scratch clone of the calling repository's `origin`;
@@ -450,9 +451,10 @@ case "$verb" in
     o="$(jq -cn --arg n "$1" --arg s "$s" '{number: ($n | tonumber), state: $s}')"; shift; q=""
     while [ $# -gt 0 ]; do case "$1" in --jq|-q) q="$2"; shift ;; esac; shift; done
     if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; else printf '%s\n' "$o"; fi ;;
-  "issue close")
+  "issue close"|"issue comment")
     n="${1:-}"; [ -n "$(awk -F'|' -v n="$n" '$1 == n' "$me/gh.issues" 2>/dev/null)" ] \
       || { echo "GraphQL: Could not resolve to an issue or pull request with the number of $n." >&2; exit 1; }
+    [ "$verb" = "issue close" ] || { echo "https://example.invalid/issues/$n#issuecomment-1"; exit 0; }
     awk -F'|' -v OFS='|' -v n="$n" '$1 == n { $2 = "CLOSED" } { print }' "$me/gh.issues" > "$me/gh.issues.n" && mv "$me/gh.issues.n" "$me/gh.issues"
     echo "Closed issue #$n" ;;
   "auth token")
