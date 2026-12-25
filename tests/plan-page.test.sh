@@ -28,7 +28,7 @@
 #   §CHAIN     a task waiting on another it shares a file with carries `· waits-row:` saying what it needs, or the
 #              Step-3 put refuses naming the wait (lib/units.sh `units_runnable`); a wait sharing only the census, or a
 #              wait by its kind's default alone, is not asked; the facts print the longest chain and the minutes in all.
-#   §UNAPPROVED a plan at Step 3 whose kept text is Step 2's: its facts give each row's wait and the chain.
+#   §UNAPPROVED a plan at Step 3 whose kept text is Step 2's: its facts give each row and the chain.
 #   §RULE      every budget the plan states carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
 #              a plan stating a budget and no rule, or a rule that is no number, is refused at the put naming it;
 #              budget_rule and plan_size_net read the text the plan's approval kept, so an edit after it moves neither.
@@ -53,6 +53,8 @@
 #   §FACTS-REQUIREMENTS each requirement's title is followed by its own sentence.
 #   §FACTS-DESIGN the design's facts hold the approach, each risk whole, each decision's sentence and record, how each
 #              requirement is tested in words, the branches and the design's files.
+#   §FACTS-PLAN the plan's facts hold each task's title, sentence, role and marks apart, each size with its rule, the tests'
+#              growth, the room beside the peak width, the work already on the base, and no line of what a task waits on.
 #   §EVERY-KIND every kind of test the design names is counted, and the kinds add up to the criteria.
 #   §OVERRIDE  a line recording the person's choice of a setting (the whole suite, the rigor, the design interview, a
 #              waived design in the spec) is refused at the write with no override event of the same value behind it;
@@ -74,6 +76,8 @@ PP_LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"; PLAN_READ="$PP_LIB/plan-read.s
 SID="7c1e5b2a-9d40-4f6e-8a31-2b0c9e4d7f15"
 R="$(cd "$(mktemp -d)" && pwd -P)"; HOME_DIR="$(mktemp -d)"
 trap 'rm -rf "$R" "$HOME_DIR"' EXIT
+# The plan's facts ask the gate for room: a pinned machine and a store of the suite's own.
+export BIONIC_GATE_DIR="$HOME_DIR/gate" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 git -C "$R" init -q .
 PD="$R/.bionic/docs/plans/epic-01-demo" PSD="$R/.bionic/docs/specs/epic-01-demo"; mkdir -p "$PD" "$R/.bionic/tmp"
 PP_ENG="$R/.bionic/tmp/engaged-$SID.state"; : > "$PP_ENG"
@@ -451,7 +455,7 @@ page 15 'fix-forecast: 1' < /dev/null > "$UAP"
 wdt > "$UAP"
 UAC="$(pp_step 3 "$UAP")"
 expect_contains "a plan at Step 3 whose kept text is Step 2's: the facts give the chain through its rows" "longest chain: T1, T2, T3 · 180 min" "$UAC"
-expect_contains "…and T3's wait on T2" "T3: The third. It reads. · step 4 · kind build · waits on T2 · size 60 · serves REQ-1" "$UAC"
+expect_contains "…and the last of them" "T3 says: It reads." "$UAC"
 
 section "RULE"
 RLP="$PD/wave-11-rl.plan.md"; RLL="$(run_log "$RLP")"; mkdir -p "${RLL%/*}"
@@ -606,8 +610,8 @@ crc "$CR_B" 'regression: yes'
 expect_eq "NW-1 AC-4.4 a plan at regression: yes whose only row is a build row passes (exit 0)" "0|" \
   "$CRX|$(/usr/bin/grep 'REFUSED' <<< "$CRC" || :)"
 crc "$CR_B"$'\n''| T2 | 6 | test | The run. It proves. · point | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |' 'regression: yes'
-expect_eq "NW-3 a test row at step 6 whose cell carries ' · point' is an ordinary test row: it passes (exit 0), its row in the facts" "0|1" \
-  "$CRX|$(/usr/bin/grep -c '^T2: The run. It proves. · point · step 6 · kind test ' <<< "$CRC")"
+expect_eq "NW-3 a test row at step 6 whose cell carries ' · point' is an ordinary test row: it passes (exit 0), its row in the facts" "0|1|1" \
+  "$CRX|$(/usr/bin/grep -cx 'T2 says: It proves.' <<< "$CRC")|$(/usr/bin/grep -c '^T2 marks: step 6 · kind test .* · point$' <<< "$CRC")"
 
 section "PLAIN-FACTS"
 # fails-when: a printer takes a fact from an argument or from another document than its step's, cuts or cleans the
@@ -640,7 +644,7 @@ expect_eq "PF-2 the design's facts, from the spec: its goal and paragraph, each 
 expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
 pf step3
 expect_eq "PF-3 the plan's facts: each task in its own words, backtick kept, the longest chain, the sizes and the verification line" "0|1|1|1|1|1|1|1|1" \
-  "$PFX|$(pf_has 'T1: The first. It builds. · adds: 50 · step 4 · kind build · waits on — · size 60 · serves REQ-1')|$(pf_has 'T2: The second. It reads `a`. · step 4 · kind build · waits on T1 · size 60 · serves REQ-1')|$(pf_has 'longest chain: T1, T2 · 120 min')|$(pf_has 'work in all: 120 min')|$(pf_has 'size code: adds 50 · removes 0 · net 50 · 1 of 2 rows state a size')|$(pf_has 'size tests: adds 0 · removes 0 · net 0 · 0 of 2 rows state a size')|$(pf_has 'matrix rows: 1')|$(pf_has 'fix-forecast: 1')"
+  "$PFX|$(pf_has 'T1 says: It builds.')|$(pf_has 'T2 says: It reads `a`.')|$(pf_has 'longest chain: T1, T2 · 120 min')|$(pf_has 'work in all: 120 min')|$(pf_has 'size code: adds 50 · removes 0 · net 50 · 1 of 2 rows state a size · no rule for going over it')|$(pf_has 'size tests: adds 0 · removes 0 · net 0 · 0 of 2 rows state a size · no rule for going over it')|$(pf_has 'matrix rows: 1')|$(pf_has 'fix-forecast: 1')"
 expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
 pf step1 'A goal typed by the agent'
 expect_eq "PF-4 a fact offered as an argument is refused, the usage named (exit 2)" "2|1" "$PFX|$(/usr/bin/grep -c 'facts step0|step1|step2|step3' <<< "$PFO")"
@@ -770,6 +774,33 @@ expect_eq "FD-4 the branches, and each file of the design once: the requirements
   "working-branch: wave/25 · from the plan~base-sha: not declared~integration-branch: not declared~Step 8 merges into: not declared|1|requirements: specs/e/r.md~decision record: adrs/e/adr-1-a.md~decision record: adrs/e/adr-2-b.md~decision record: adrs/e/adr-3-c.md~design-ledger: record/l.md" \
   "$(fd_of '(working-branch|base-sha|integration-branch|Step 8 merges into): ')|$(pf_has "document: $PFS")|$(fd_of '(requirements|decision record|design-ledger): ')"
 expect_eq "…under their groups" "Approach Risks Branches Decisions Test design Files Document" "$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
+expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
+
+section "FACTS-PLAN"
+# fails-when: the marks run into a task's sentence, the role or a size's rule is dropped, a wait is listed, the room is not
+# the gate's, a store that cannot be written refuses the facts, or a base that is a release counts from the one before.
+FPR="$HOME_DIR/fp"; PFP="$FPR/.bionic/docs/plans/epic-01-demo/wave-27-fp.plan.md"; mkdir -p "${PFP%/*}" "$FPR/.bionic/tmp"
+fp_git() { git -C "$FPR" -c user.name=a -c user.email=a@b "$@"; }
+fp_put() { { printf '## Tasks\n\n%s\n' "$(printf '%s\n' "$NINE" | sed '$d')"
+  printf '| %s | record/x.md |\n' 'T1 | 4 | build | The first. It writes `a · b`. · complexity: complex · adds: 50 · tests-adds: 90 | — | 60 | REQ-1 | a.sh' \
+    'T2 | 4 | build | The second. · complexity: standard · waits-row: T1 writes the form · removes: 10 | T1 | 30 | REQ-1 | a.sh' \
+    'T3 | 4 | build | The third | — | 20 | REQ-1 | c.sh' 'T4 | 4 | build | The fourth. | — | 20 | REQ-1 | d.sh' 'T5 | 5 | walk | The walk. | T2 | 20 | REQ-1 | e.sh'
+  } | put_page 'spec: specs/e/s.md' 'integration-branch: main' "base-sha: $1" 'overrun-code: 1,200' 'overrun-comment: 500' 'overrun-tests: 6000' 'tests-growth-reason: each fact gains a row' > "$PFP"; pf step3; }
+git init -q -b main "$FPR"; echo a > "$FPR/a"; fp_git add a; fp_git commit -qm a; fp_git tag v1; echo b >> "$FPR/a"; fp_git commit -qam b; fp_git commit -q --allow-empty -m c
+fp_put "$(fp_git rev-parse HEAD)"
+expect_eq "FP-1 a task's title, sentence, role and marks each on a line of its own" \
+  '0|T1: The first~T1 says: It writes `a · b`.~T1 done by: senior-implementor~T1 marks: step 4 · kind build · 60 min · serves REQ-1 · complexity: complex · adds: 50 · tests-adds: 90~T2: The second~T2 says: nothing stated~T2 done by: implementor~T2 marks: step 4 · kind build · 30 min · serves REQ-1 · complexity: standard · removes: 10|T5 done by: implementor' \
+  "$PFX|$(fd_of 'T[12][: ]')|$(fd_of 'T5 done')"
+expect_eq "FP-2 no line lists what a task waits on; the longest chain stays" "0|longest chain: T1, T2, T5 · 110 min" "$(printf '%s\n' "$PFO" | /usr/bin/grep -c 'waits')|$(fd_of 'longest chain')"
+expect_eq "FP-3 each size beside its rule, the comments' among them, and the tests' growth with its reason" \
+  "size code: adds 50 · removes 10 · net 40 · 2 of 5 rows state a size · over by up to 1200 lands, listed~size comment: net 0 · over by up to 500 lands, listed~size tests: adds 90 · removes 0 · net 90 · 1 of 5 rows state a size · over by up to 6000 lands, listed~size tools: adds 0 · removes 0 · net 0 · 0 of 5 rows state a size · no rule for going over it~size room: 0~tests growth: tests net +90 · program net +40 · tests grow faster: each fact gains a row" "$(fd_of '(size|tests growth)')"
+expect_eq "FP-4 the room beside the peak width, the branches, the design's path, and the work on the base since the tag" \
+  "peak width: 3 · room for 2 now|integration-branch: main · from the plan|spec: specs/e/s.md · from the plan|already on the base: tag v1 · commits 2 · 1 file changed, 1 insertion(+)" "$(fd_of 'peak')|$(fd_of 'integ')|$(fd_of 'spec')|$(fd_of 'already')"
+FP_ROOM="$(BIONIC_PROBE_BUSY_CORES=5 pf step3; fd_of peak)"; echo x > "$FPR/file"; FP_SHUT="$(BIONIC_GATE_DIR="$FPR/file/gate" pf step3; echo "$PFX|$(fd_of peak)|$(fd_of fix-)")"
+expect_eq "FP-5 a busier machine has less room; a store that cannot be written leaves it not measured and the facts whole" \
+  "peak width: 3 · room for 1 now|0|peak width: 3 · room not measured|fix-forecast: 1" "$FP_ROOM|$FP_SHUT"
+fp_put "$(fp_git rev-parse v1)"; FP_AT="$(fd_of already)"; fp_put 0123456
+expect_eq "FP-6 a base that is the release holds nothing past it; one git cannot find is not known" "already on the base: nothing since tag v1|already on the base: not known" "$FP_AT|$(fd_of already)"
 expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
 
 section "EVERY-KIND"
