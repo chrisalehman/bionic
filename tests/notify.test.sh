@@ -834,8 +834,8 @@ expect_contains "RA1a AC-9.1 the commit wall's refusal names the key, the questi
   'Asked the person (waive:structure): commit refused — structure: the newest review is result=fail' "$CW_ERR"
 expect_contains "RA1b …the reply the register holds" 'Reply "waive".' "$CW_ERR"
 cw_fire "$RRA"
-expect_eq "RA1d AC-20.2 refused again, the question is named by its key and not restated" "1|0" \
-  "$(/usr/bin/grep -c 'Still open (waive:structure)' <<< "$CW_ERR")|$(/usr/bin/grep -c 'Asked the person' <<< "$CW_ERR")"
+expect_eq "RA1d AC-20.2 refused again: what failed, and the question by its key" "1|1|0" \
+  "$(/usr/bin/grep -c -- '- structure: the newest review is result=fail' <<< "$CW_ERR")|$(/usr/bin/grep -c 'Still open (waive:structure)' <<< "$CW_ERR")|$(/usr/bin/grep -c 'Asked the person' <<< "$CW_ERR")"
 expect_absent "RA1c …and the waiver's fix text no longer says it asks" "which asks the person" "$CW_ERR"
 ra_commit nt-refusal-commit-link link
 expect_eq "RA2 AC-9.2 with the store a link, the store refuses an open (1), the same refusal stands (exit 2) and the log holds no ask" "1|2|0" \

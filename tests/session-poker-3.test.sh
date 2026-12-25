@@ -963,7 +963,7 @@ for d in D1 D2 D3; do who_act 00:00 put "$d" "the decision $d" "${PUT_PARTS[@]}"
 who_act 01:00 rule D1 --option 1; who_act 01:00 rule D2 --option 3; who_act 01:00 rule D3 --option 1
 who_act 22:00 put D6 'the sixth' "${PUT_PARTS[@]}"; who_act 22:01 rule D6 --option 3; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "D6's ask states no option 3")"
 who_act 23:00 put D7 'the seventh' "${PUT_PARTS[@]}"; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --adds 0
-poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
+poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]+ · "/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
 expect_eq "WHO-1 AC-27.2 each decision is ruled on the option the person gave on the command, as the person's" \
   "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D[4-9]=.*/ /')"
 expect_eq "WHO-3 AC-5.2 an option its ask does not state is refused (exit 1), naming it" "1|1" "$WHO_D6"
@@ -975,7 +975,7 @@ who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$(run_log "$PWHO")"; }
 who_act 30:00 put D8 'the eighth' "${PUT_PARTS[@]}"
 LOG_AT=2026-11-20T10:30:30Z poke "$RWHO" approve D8
 WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'approve D8 --option <k>')|$(who_appr)"
-poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | grep -c '^D8 · ')"
+poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | grep -c '^D8 · "')"
 expect_eq "WHO-5 D55 approve D8 with no option is refused (exit 1), naming --option: no approval and no ruling, one act" "1|1|0|0" "$WHO_D8"
 LOG_AT=2026-11-20T10:31:30Z poke "$RWHO" approve D8 --option 1; WHO_D8="$RC|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$1 == "D8" { w = $3; sub(/ [0-9-]+$/, "", w); print w }')"
