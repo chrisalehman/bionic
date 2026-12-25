@@ -2028,6 +2028,15 @@ RR_MATRIX
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
     awk -F'|' "$_READER_AWK"'ev() == "asked" && line_kv("permit") != "" {
       print "permitted\t" line_kv("act") " on " line_kv("object") "\t" line_kv("permit") ", " line_kv("said") "\t" substr(line_kv("at"), 1, 10) }' <<< "$RR_EVS"
+    # Each record in the person's name with the call the lead typed, by the gate's own event, and each that has none.
+    person_name "$PV_REPO" || PERSON_NAME=-
+    W="$PERSON_NAME" awk -F'|' "$_READER_AWK"'{ t = ev(); b = line_kv("by"); u = line_kv("use") }
+      t == "asked" { if (b == "lead") S[u]; next }
+      b != ENVIRON["W"] && (t !~ /^(approval|waiver|override|correction|order)$/ || b ~ /^(standing[.]|orchestrator)/) { next }
+      { n = split("key question ac setting allowance ref d id row act", k, " "); for (i = 1; i <= n; i++) if ((v = line_kv(k[i])) != "") break
+        if (u in S) y = y ", " t (v == "" ? "" : " " v) " in " u; else x = x ", " t (v == "" ? "" : " " v) }
+      END { if (y != "") print "word\tyours, typed by the lead\t" substr(y, 3)
+        if (x != "") print "word\tin your name with no event from the gate\t" substr(x, 3) }' <<< "$RR_EVS"
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"
     [ -z "${RR_TR:-}" ] || rr_fact ratio "$RR_TR"
