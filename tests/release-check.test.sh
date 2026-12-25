@@ -11,6 +11,7 @@
 #   §FIGURES
 #   §ENTRY-FIGURES
 #   §COPIES
+#   §LIMITS
 #   §BASE
 #   §WORDS
 #   §SMALLER
@@ -62,7 +63,7 @@ rc_lib() { ( cd "$P" && LC_ALL=C bash -c '. "$1/run.sh" && . "$1/proof.sh" || ex
 rc_run() {
   local loc="$1"; shift
   RC_OUT="$(cd "$P" && env LC_ALL="$loc" BIONIC_CHECK_PROJECT="$P" BIONIC_CHECK_HEAD=HEAD "$@" \
-    bash "$J/tests/lib/release-check.sh" "$RC_LIST" 2>&1)"; RC_RC=$?
+    bash "$J/tests/lib/release-check.sh" "$RC_LIST" ${RC_WORD:+"$RC_WORD"} 2>&1)"; RC_RC=$?
 }
 # rc_rec <record> <finding line>… -> a rated adversarial pass in the readers' grammar, holding those findings
 rc_rec() {
@@ -387,6 +388,29 @@ CP_A="$(cd "$P" && CLAUDE_CODE_SESSION_ID=s bash "$SRC/hooks/session-poker.sh" a
 expect_eq "(cp2) the command it names, with no ask open, asks it (exit 0) and opens approve:$CP_ID, the extractor cp1 read" "0|1|1" \
   "$CP_RC|$(/usr/bin/grep -c "asked: nothing is recorded. Asked the person (approve:$CP_ID): " <<< "$CP_A")|$(cp_asks)"
 [ "$CP_RC" = 0 ] || printf '      approve said: %s\n' "$CP_A"
+
+section "§LIMITS: asked for its limits, the check holds sizes, start ceilings and the lists of allowed copies, and makes no reading"
+# fails-when: --limits skips a limit (lm2), makes a reading (lm1), or passes a head whose lists it cannot read (lm3).
+LM_J="$J" LM_P="$P" LM_F=payload/scripts/one-reader-check.sh; cp -R "$J" "$RC_ROOT/judge-2"; cp -R "$P" "$RC_ROOT/project-7"
+J="$RC_ROOT/judge-2" P="$RC_ROOT/project-7"; mkdir -p "$P/tools" "$P/payload/scripts/lib"
+cp "$SRC/$LM_F" "$J/$LM_F"; cp "$SRC/$LM_F" "$P/$LM_F"; echo 'echo w' > "$P/tools/w.sh"
+LM_C="$P/payload/scripts/lib/ceilings.sh"; echo 'SC_CEILING="close=5"' > "$LM_C"
+lm_commit() { git -C "$P" add -A && git -C "$P" commit -qm "$1"; }
+lm_run() { RC_WORD=--limits rc_run C BIONIC_CHECK_BASE="$LM_R" BIONIC_CHECK_RELEASE="$LM_R"; }
+lm_commit release; LM_R="$(git -C "$P" rev-parse HEAD)"; lm_run
+expect_eq "(lm1) the release passes its own limits, rc 0, one line each and no other" "0|test-size|tools-size|size|starts|kept-copies" \
+  "$RC_RC|$(cut -d: -f1 <<< "$RC_OUT" | paste -sd'|' -)"
+LM_X="# $(printf ':%.0s' {1..40000})"
+for f in tests/a.sh tools/w.sh bin/tool.sh; do printf '%s\n' "$LM_X" "${LM_X#??}" >> "$P/$f"; done
+echo 'SC_CEILING="close=6"' > "$LM_C"
+sed 's|^KEPT_COPIES="|&hooks/a.sh:_new |; s|^READER_FILES="|&hooks/b.sh |' "$SRC/$LM_F" > "$P/$LM_F"; lm_commit grown; lm_run
+expect_eq "(lm2) a head past every limit is refused, rc 1, each named" \
+  "1|test-size:|tools-size:|size: executable|size: comment|payload/scripts/lib/ceilings.sh states|$LM_F admits hooks/b.sh|$LM_F admits hooks/a.sh:_new" \
+  "$RC_RC|$(sed -nE 's/^release-check: (t[a-z]+-size:|size: [a-z]+|[^ ]+ states|[^ ]+ admits [^ ]+).*/\1/p' <<< "$RC_OUT" | paste -sd'|' -)"
+git -C "$P" reset -q --hard "$LM_R"; sed 's|^KEPT_COPIES="p|KEPT_COPIES+="|' "$SRC/$LM_F" > "$P/$LM_F"; lm_commit added; lm_run
+expect_eq "(lm3) a list put together by += is unreadable: rc 2, one line refused" "2|1" \
+  "$RC_RC|$(/usr/bin/grep -c "^release-check: refused — $LM_F, " <<< "$RC_OUT")"
+J="$LM_J" P="$LM_P"
 
 section "§BASE: the release base is the nearest tag merged into the branch"
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.

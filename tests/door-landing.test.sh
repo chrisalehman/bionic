@@ -9,6 +9,8 @@
 #            name. The door refuses the piece and the release-check verb refuses the person's merge of it: each run is
 #            the judge's copy in a landing tree, never the target's or the head's, and each names the judge. With the
 #            runner pointed at the head, the piece publishes; both call one runner, which alone runs the declared release check.
+#   §OWN-READING, §OLD-LIMIT with `release-limits:` declared, the verb reads the head with its own copy and holds it to the
+#            last release's limits, by that release's copy; a landing is judged by the last release's copy alone.
 #   §DECLARED the check's files are `release-check-files:`: a piece changing a declared file the check never loads
 #            lands, and its line and the release approval name the file; a piece changing an undeclared file
 #            lands named by neither. Of the closure's functions only the intersection is named in the tree.
@@ -149,6 +151,45 @@ expect_eq "(c7b) MUTANT a second function that execs it, spelled another way, is
 for DL_F in hooks/poker/proof.sh payload/scripts/lib/worktree.sh; do
   expect_true "(c7c) $DL_F calls the runner" /usr/bin/grep -q 'worktree_check_run ' "$BIONIC_SCRIPTS_DIR/$DL_F"
 done
+
+section "§OWN-READING: with release-limits: declared the release is read by the head's own check, a landing by the last release's"
+
+# dl_split <tree> <reading> <limit> -> its check made a stand-in: the lines of notes.txt held to <limit>, then, unless it is
+# asked for its limits, a reading that exits <reading>.
+dl_split() {
+  local c="$1/tests/lib/release-check.sh"
+  _door_inside "$1" && { sed -n 1,2p "$DW/tests/lib/release-check.sh"; printf '%s\n' 'n=$(($(git show "$BIONIC_CHECK_HEAD:notes.txt" | wc -l)))' \
+    "echo notes \$n/$3; [ \$n -le $3 ] || exit 1; [ \"\$2\" != --limits ] || exit 0; echo reading $2; exit $2"; } > "$c.new" && mv "$c.new" "$c"
+}
+# dl_verb -> the release-check verb over DO: DO_SAID, its exit, then its log's head, judges and lines of the stand-in.
+dl_verb() {
+  door_run "$DO" bash "$DOOR_POKER" release-check
+  DO_SAID="$DOOR_RC $(ls -t "$DO"/.bionic/docs/record/wave-x/release-check-*.log | head -n 1 | xargs cat \
+    | sed -nE 's/^head=[^ ]+ //p; /^(judged-by=|notes |reading )/p' | paste -sd'|' -)"
+}
+read -r DO DO_B <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/own")
+EOF
+DO_CK="bash tests/lib/release-check.sh $DL_LIST"; echo "release-limits: $DO_CK --limits" >> "$DO/.bionic/config.yaml"
+echo 1 > "$DO/notes.txt" && dl_split "$DO" 1 3 && dl_commit "$DO" "a wrong reading" && dl_judge_at "$DO"; DO_B="$(dl_head "$DO")"
+DL_PO="$(door_piece "$DO" T1)" && dl_split "$DL_PO" 0 3 && dl_commit "$DL_PO" "the reading mended"
+: > "$DOOR_SEEN"; door_land "$DO" "$DL_PO"
+expect_eq "(ow1) the landing of the mend is refused (exit 2) by one run, the last release's copy, on its reading; nothing moves" \
+  "2 $DO_B 1 1 1" "$DOOR_RC $(dl_head "$DO") $(dl_seen_judge "$DO") $(/usr/bin/grep -cx 'reading 1' <<< "$DOOR_OUT")"
+git -C "$DO" merge --no-ff -q -m "by hand" wt/T1 >/dev/null 2>&1; dl_verb
+expect_eq "(ow2) the release passes (exit 0): the last release's copy for its limits, then the head's own whole" \
+  "0 rc=0|judged-by=$DO_B (base-sha $DO_B) rc=0|judged-by=$(dl_head "$DO") (the head's own copy) rc=0|notes 1/3|notes 1/3|reading 0" "$DO_SAID"
+dl_split "$DO" 4 3 && dl_commit "$DO" "a reading the head refuses"; dl_verb
+expect_contains "(ow3) a reading the head's own copy refuses is refused, though the limits hold" \
+  "REFUSED — the declared release-check ($DO_CK), judged-by=$(dl_head "$DO" | cut -c1-12), exited 4 over " "$DOOR_OUT"
+
+section "§OLD-LIMIT: a head that raises its own limit is refused at the last release's value"
+
+seq 5 > "$DO/notes.txt" && dl_split "$DO" 0 9 && dl_commit "$DO" "the limit raised, and passed"; dl_verb
+expect_eq "(ol1) its own copy passes it, and the last release's refuses the release" \
+  "1 rc=1|judged-by=$DO_B (base-sha $DO_B) rc=1|judged-by=$(dl_head "$DO") (the head's own copy) rc=0|notes 5/3|notes 5/9|reading 0" "$DO_SAID"
+expect_contains "(ol2) …naming the limits and whose they are" \
+  "REFUSED — the declared release-limits ($DO_CK --limits), judged-by=${DO_B:0:12}, exited 1 over " "$DOOR_OUT"
 
 section "§DECLARED: the check's files are the declared list; a landing names the ones it changes, and no other"
 

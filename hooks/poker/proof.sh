@@ -1649,10 +1649,11 @@ DSP_READINGS
 
   # release-check: runs the `release-check:` command of `.bionic/config.yaml` as the last release holds it
   # (`worktree_check_run`), BIONIC_CHECK_BASE the last release and BIONIC_CHECK_HEAD the working branch's head.
+  # With `release-limits:` declared, the last release's copy runs that command and the head's own runs `release-check:`.
   # The last release is the nearest tag reachable from `integration-branch:` that is a proper ancestor of the working
   # head, else the plan's `base-sha:`. An empty range is refused.
   # Every run keeps its log, `release-check-<head>[-<n>].log` in the run's record: a `check-changed: <path>` line per
-  # tracked path the command names and the range changes, then `head=<40-hex> rc=<exit>`. Exit 0 writes the
+  # tracked path the command names and the range changes, `head=<40-hex> rc=<exit>`, then each run's judge. Exit 0 writes the
   # `kind=check` proof; any other prints the output and writes it with ` result=fail`. With no key it does nothing.
   poker_verb_release_check() {
     RC_CMD="$(config_value "$(project_root "$PWD")" release-check "" 2>/dev/null)"
@@ -1699,15 +1700,23 @@ DSP_READINGS
         git --literal-pathspecs -C "$RC_CO" diff --quiet "$RC_BASE" "$RC_HEAD" -- "$RC_P" >/dev/null 2>&1 \
           || printf 'check-changed: %s\n' "$RC_P"
       done | awk '!seen[$0]++')"
-    # THE JUDGE IS THE RELEASE BASE (lib/worktree.sh `worktree_check_run`): the command runs as the range's start
-    # holds it, never as the head being judged holds it, so a head cannot pass by rewriting its own check.
-    worktree_check_run "$PV_REPO" "$PV_PLAN" "$RC_BASE" "$RC_BASE" "$RC_HEAD" "$RC_CO"; RC_RUN=$?
-    [ "$RC_RUN" -ne 1 ] || exit 0
-    if [ "$RC_RUN" -ne 0 ]; then
-      die "REFUSED — the declared release-check ($(clean "$RC_CMD")) cannot be run as the release base ${RC_BASE:0:12} ($RC_FROM) holds it: $(clean "$WT_CHECK_OUT"). Nothing was run and the plan is unchanged."
-      exit 1
-    fi
-    RC_OUT="$WT_CHECK_OUT"; RC_RC="$WT_CHECK_RC"; RC_JUDGED="judged-by=${WT_CHECK_JUDGE:0:12}"
+    # The last release's copy judges, so a head cannot pass by rewriting its check. Where the project declares the
+    # limits apart, that copy holds those alone, and first, so the log's first figure is its own; the head's judges the rest,
+    # for a reading the head mended would refuse it in the old copy.
+    RC_LIM="$(config_value "$PV_REPO" release-limits "" 2>/dev/null)"; RC_OUT=""; RC_RC=0; RC_BYS=""; RC_BAD=""
+    for RC_KEY in ${RC_LIM:+release-limits} release-check; do
+      RC_BY="$RC_BASE"; RC_WHO="$RC_FROM"
+      case "$RC_KEY$RC_LIM" in release-check?*) RC_BY="$RC_HEAD"; RC_WHO="the head's own copy" ;; esac
+      if ! worktree_check_run "$PV_REPO" "$PV_PLAN" "$RC_BY" "$RC_BASE" "$RC_HEAD" "$RC_CO" "" "$RC_KEY"; then
+        die "REFUSED — the declared $RC_KEY ($(clean "$WT_CHECK_CMD")) cannot be run as ${RC_BY:0:12} ($RC_WHO) holds it: $(clean "$WT_CHECK_OUT"). No proof was written and the plan is unchanged."
+        exit 1
+      fi
+      RC_OUT="${RC_OUT:+$RC_OUT$'\n'}$WT_CHECK_OUT"
+      RC_BYS="${RC_BYS}judged-by=$WT_CHECK_JUDGE ($RC_WHO) rc=$WT_CHECK_RC"$'\n'"command: $WT_CHECK_CMD"$'\n'
+      [ "$WT_CHECK_RC" -ne 0 ] || continue
+      [ "$RC_RC" -ne 0 ] || RC_RC="$WT_CHECK_RC"
+      RC_BAD="${RC_BAD:+$RC_BAD, and }the declared $RC_KEY ($(clean "$WT_CHECK_CMD")), judged-by=${WT_CHECK_JUDGE:0:12}, exited $WT_CHECK_RC"
+    done
     # What the check left (`_wt_check_left`): the checkout's HEAD where it was and no tracked file changed, or it is
     # refused as a failing check, with its log and a result=fail fact.
     git -C "$RC_CO" update-index -q --refresh >/dev/null 2>&1
@@ -1726,7 +1735,7 @@ DSP_READINGS
     fi
     if ! mkdir -p "${RC_LOG%/*}" 2>/dev/null \
        || ! { [ -z "$RC_CHG" ] || printf '%s\n' "$RC_CHG"
-              printf 'head=%s rc=%s\nbase=%s (%s)\njudged-by=%s (%s)\ncommand: %s\n' "$RC_HEAD" "$RC_RC" "$RC_BASE" "$RC_FROM" "$WT_CHECK_JUDGE" "$RC_FROM" "$RC_CMD"
+              printf 'head=%s rc=%s\nbase=%s (%s)\n%s' "$RC_HEAD" "$RC_RC" "$RC_BASE" "$RC_FROM" "$RC_BYS"
               [ -z "$RC_LEFT" ] || printf 'check-dirtied: the check %s\n' "$RC_LEFT"
               printf '\n'
               [ -z "$RC_OUT" ] || printf '%s\n' "$RC_OUT"; } > "$RC_LOG" 2>/dev/null; then
@@ -1741,7 +1750,7 @@ DSP_READINGS
         die "REFUSED — check-dirtied: the declared release-check ($(clean "$RC_CMD")) $RC_LEFT, as land refuses a check that does; its log $RC_REL and a result=fail check fact at ${RC_HEAD:0:12} were written. Put back what it changed, make the check change nothing, and run release-check again.$RC_SAID"
         exit 1
       fi
-      die "REFUSED — the declared release-check ($(clean "$RC_CMD")), $RC_JUDGED, exited $RC_RC over ${RC_BASE:0:12}..${RC_HEAD:0:12} ($RC_FROM); its log $RC_REL and a result=fail check fact at that head were written. Fix what it names, commit, and run release-check again.$RC_SAID"
+      die "REFUSED — $RC_BAD over ${RC_BASE:0:12}..${RC_HEAD:0:12} ($RC_FROM); its log $RC_REL and a result=fail check fact at that head were written. Fix what it names, commit, and run release-check again.$RC_SAID"
       exit 1
     fi
     if ! RC_AT="$(proof_attested check "$RC_LOG" "$RC_CO")"; then
