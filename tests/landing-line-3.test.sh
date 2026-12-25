@@ -1447,7 +1447,8 @@ ca_said() { ll_field "$(ll_ev "$1" opinion | grep '|form=change')" answer; }
 ca_field() { ll_field "$(ll_ev "$1" published | tail -1)" asked; }
 CA_LINE='# touched by the landing fixture'
 
-ca_model '{"ok": true}'; RC1="$(ll_rworld)"; ll_verb "$RC1" T1
+ca_model '{"ok": true}'; RC1="$(ll_rworld)"
+echo note > "$RC1/.bionic/note"; git -C "$RC1" add -f .bionic/note && git -C "$RC1" commit -qm "a project that tracks a note"; ll_verb "$RC1" T1
 expect_eq "(CA1) T1 lands, its change asked about once, the answer logged and nothing to note" "0 T1:queue 1 pass|" \
   "$LL_RC $(own_rows "$RC1") $(ll_lines "$CA_DIR/count") $(ca_said "$RC1")|$(ca_field "$RC1")"
 expect_contains "(CA1) …the ask holds the change" $'\n'"+$CA_LINE" "$(< "$CA_DIR/last")"
@@ -1504,9 +1505,12 @@ with it off, the same one lands and is noted~off~{"ok": false, "reason": "Twice.
 with it on, one naming no existing code lands and is noted~on~{"ok": false, "reason": "A symptom."}~T1:queue||objects: A symptom.|0
 CNT
 ca_model '{"ok": false, "reason": "A symptom."}'; RN2="$(ll_rworld)"
-cn_tick() { ( cd "$RN2" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick 2>&1 ) | grep '^poker: NOTE '; }
+cn_tick() { ( cd "$RN2" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick 2>&1 ) | grep -E "^poker: (NOTE|${1:-NOTE}) "; }
 cn_tick >/dev/null; ll_verb "$RN2" T1; CN2="$(cn_tick)"
 expect_eq "(CN2) the next tick notes it, once" "poker: NOTE T1 $(ll_head "$RN2") — a fresh model asked about its change objects: A symptom.|" "$CN2|$(cn_tick)"
+( . "$LINE" && line_published_event "$(ll_plan "$RN2")" row=T1 "commit=$(ll_head "$RN2")" kind=hand by=x why=again "asked=objects: Again." suites=none ) >/dev/null
+expect_match "(CN2) …and a tick with nothing else to tell notes one too" "poker: NOTE T1 * objects: Again.
+poker: unchanged since *" "$(cn_tick unchanged)"
 
 ca_model "{\"ok\": false, \"reason\": \"Twice.\", $CN_B}"; RN3="$(ll_rworld)"; HN3="$(ll_head "$RN3")"
 LL_OUT="$( cd "$RN3" && bash "$WORLD_ROOT/cn-on/scripts/spawn-worktree.sh" land "$RN3/.worktrees/T1" --by-hand --reason 'by hand' 2>&1 )"; LL_RC=$?
