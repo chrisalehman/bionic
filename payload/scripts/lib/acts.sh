@@ -327,7 +327,7 @@ _acts_bionic() {
     # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
     set -- $ACTS_ARGS
     git_argv_split_off
-    # One the verb refuses is not put to the person.
+    # One the verb refuses is not asked.
     if acts_permit "${@:2}"; then _ACTS_OBJECT="$ACTS_P_SAYS"; else _ACTS_NAME="$ACTS_SCRIPT $ACTS_VERB"; fi
   fi
   _acts_placed || return 1
@@ -724,8 +724,7 @@ acts_ask() {
 
 # _acts_cited -> 0 with ACTS_PERMIT and ACTS_SAID, its words, when `BIONIC_RULING=standing.<n>` opens the command and
 # that permission covers its act; 1 else. The act stands alone at the project's root, each option shown in its thing: a
-# folder, a second assignment, a wrapper, git -C or gh pr merge --admin would change it with nothing said. The words are
-# those acts_ask read, never the environment.
+# folder, an assignment, a wrapper or an option would change it with nothing said. The environment is never read.
 _acts_cited() {
   local l lead="" at n=0 name obj v="" u="$GIT_ARGV_US" got w
   [ -z "$ACTS_UNKNOWN$ACTS_UNREAD$ACTS_UNNAMED$ACTS_BAD" ] || return 1

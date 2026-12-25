@@ -5,8 +5,7 @@
 #
 # Silent (exit 0, the stock dialog shows) when: not engaged, `permission-answers: false` (only that literal), the tool
 # asks the human (AskUserQuestion, ExitPlanMode), a parsed question's `permission_mode` is not exactly
-# `bypassPermissions` or `auto`, or lib/acts.sh reads an act that asks, a lead's or unread text. The lead's one act that
-# a standing permission it names covers is allowed.
+# `bypassPermissions` or `auto`, or lib/acts.sh reads an act that asks and no permission covers, a lead's or unread text.
 # A failure before engagement is known is silent too: bionic claims no authority it
 # cannot establish, and the loader's exit 2 is not honoured on this event, so the dialog shows.
 # After that, a trap makes every exit an answer: a failure is a denial that names it, never an allow, never empty
@@ -131,7 +130,7 @@ _pa_log() {
   log_answer "$BIONIC_ROOT" "$(iso_now)|$(_pa_clean "$BIONIC_SID")|$(_pa_clean "$PA_ASKER")|$(_pa_clean "${PA_TOOL:-unknown}")|$1|$(_pa_clean "$2")|$(_pa_clean "$PA_HEAD" 120)"
 }
 
-# The permission is the person's own yes, read by the gate's own reader. Whatever fails here is silent: they are asked.
+# The permission is the person's own yes. Whatever fails here is silent: they are asked.
 if [ -n "${ACTS_PERMIT:-}" ]; then
   PA_ASKER=lead; PA_HEAD="$PA_ASKED"
   [ "$(printf '%s' "$BIONIC_INPUT" | jq -r '(.agent_id // "") == ""' 2>/dev/null)" = true ] \

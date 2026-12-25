@@ -28,7 +28,7 @@ poker_say_notes() {
 # run_calls <plan> <project root> <until> [<units_growth lines>] -> the hand-holds line over the window from the plan's approval
 # to <until>, then the calls the release approval prints: a `call` fact per call, amendment and raise of the person's, with its
 # minutes (its event's, else its row's size, else "-"), an amendment's words those its ask's close holds; then an
-# `overrun`, `instruction` or `repeat` line per overrun, standing instruction and repeat of the person's. A fact written after <until> is not read; 2 when the run's facts cannot be read.
+# `overrun`, `waiver`, `instruction` or `repeat` line per overrun, waiver, standing instruction and repeat of the person's. A fact written after <until> is not read; 2 when the run's facts cannot be read.
 run_calls() {
   local plan="$1" root="$2" until="$3" since hh calls="" callp="" ruled a growth
   bionic_need proof.sh _proof_ask && bionic_need worktree.sh _wt_proofs_path && bionic_need units.sh units_growth \
@@ -55,6 +55,8 @@ run_calls() {
     ev() == "born" && line_kv("reason") == "own" { ANY[line_kv("row")] = 1 }
     (t = line_kv("at")) != "" && t > u { next }
     ev() == "overrun" { r = row_of(line_kv("row")); printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), (r == "" ? "no row" : "row " r) }
+    ev() == "waiver" { r = line_kv("ac"); if (r == "") r = "the " line_kv("question") " review at " substr(line_kv("head"), 1, 8)
+      printf "waiver\t%s\t%s: %s%s\n", r, line_kv("by"), line_kv("why"), line_kv("said") }
     ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
     ev() == "raise" { w = raise_of() " " line_kv("from") " to " line_kv("to"); r = row_of(line_kv("row"))
       if (line_kv("by") == "orchestrator") call("raise", (r == "" ? "no row" : r), w, line_kv("why"), "-", mins(line_kv("adds")))
@@ -92,7 +94,7 @@ run_calls() {
 }
 _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed closes, then the amendments
   _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
-  _reader_of "$1" raise,repeat,born,ruling
+  _reader_of "$1" waiver,raise,repeat,born,ruling
   # One read of the log: the amendments are held to the end, so each follows any close that holds its words.
   reader_kinds "$(reader_log "$1")" ask,approval 'line_kv("ev") == "ask" { if (line_kv("typed") != "") print; next }
     line_kv("key") == "step3" && line_kv("via") == "amend" { A[++n] = $0 } END { for (i = 1; i <= n; i++) print A[i] }'
@@ -1198,7 +1200,7 @@ EOF
     OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers "passes <n>" budget:passes "passes of the review loop" \
       "$q failed again at $UNITS_DIAG_REC, the review's passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP). Diagnoses: ${ds:-none}. Open findings: ${fs:-none}. More passes for every question of the review, or waive $q?" >/dev/null 2>&1
     said="$(OWED_ROOT="$2" OWED_PLAN="$1" owed_said budget:passes)" || said=""
-    POKER_LOOP_SAID="The review's passes are spent: $UNITS_DIAG_REC failed past the cap of $UNITS_LOOP_CAP.${said:+ $said} The grant: bash ${HOOK_DIR}/session-poker.sh approve raise passes --to <n> --adds <minutes>, which asks; or the waiver: bash ${HOOK_DIR}/session-poker.sh waive $q --why '<reason>'."
+    POKER_LOOP_SAID="The review's passes are spent: $UNITS_DIAG_REC failed past the cap of $UNITS_LOOP_CAP.${said:+ $said} The grant: bash ${HOOK_DIR}/session-poker.sh approve raise passes --to <n> --adds <minutes>; or the waiver: bash ${HOOK_DIR}/session-poker.sh waive $q --why '<reason>'."
   }
 
   # poker_finding_lines <plan> <docs root> <record> [<fixes>] [<numbers>] -> `finding <record>#<n>: <S> <reach> <where> <title>`
@@ -1885,9 +1887,9 @@ RR_MATRIX
   # An ask's answers by its kind, `<answer>\t<what it does>` a line; a budget's is the raise of its allowance.
   rr_ask_answers() {  # <key>
     case "$1" in
-      budget:passes) printf 'raise\tapprove raise passes --to <n> --adds <minutes> grants every question n more passes, by its prompt, and this ask closes\n' ;;
+      budget:passes) printf 'raise\tapprove raise passes --to <n> --adds <minutes> grants every question n more passes, and this ask closes\n' ;;
       budget:?*)
-        printf 'raise\tapprove raise overrun-%s --to <n> --adds <minutes> raises it, by its prompt, and this ask closes\n' "${1#budget:}"
+        printf 'raise\tapprove raise overrun-%s --to <n> --adds <minutes> raises it, and this ask closes\n' "${1#budget:}"
         printf 'keep\tthe rule stands, and the row past it lands only once its change fits under it\n' ;;
       approve:size-room) printf 'state the room\tapprove size-room --to <n> records it\n' ;;
       *) printf 'answer\tsay what to do; the orchestrator acts on your words, and the ask closes once that is done\n' ;;
@@ -1951,12 +1953,37 @@ RR_MATRIX
     done
   }
 
+  # rr_verdict -> the verdict in one sentence, then the number of decisions owed; RR_STANDS is what stands in the way.
+  rr_verdict() {
+    local i k="" w="${RR_EARLY#"$RELEASE_EARLY_LINE" }"
+    for ((i = 0; i < RR_N; i++)); do
+      case "${RR_KEY[$i]}:$RR_FAILED " in approve:*|waive:*" ${RR_KEY[$i]#waive:} "*) ;; *) k="$k ${RR_KEY[$i]#row:}" ;; esac
+    done
+    # shellcheck disable=SC2086  # one word a decision
+    w="$w${RR_UNP:+; $RR_UNP}${RR_FAILED:+; failing review:$RR_FAILED}${k:+; not decided yet: $(english_list 6 $k)}"
+    w="$w$(printf '%s\n' "$RR_BEFORE" | awk -F'\t' 'NF && $3 !~ /^rc=0 / { printf "; %s: %s", $2, $3 }')"
+    RR_STANDS="${w#; }"
+    if [ -n "$RR_STANDS" ]; then rr_fact verdict "Not ready: $RR_STANDS"
+    else rr_fact verdict "Ready: every check holds at $RR_H8, and every criterion due is proved or waived"; fi
+    # A release not asked, its version unproven, is no decision of the person's.
+    i="$(printf '%s' "$RR_ASIDE" | awk -F'\t' '$2 != "" && $1 != "approve:release" { n++ } END { print n + 0 }')"
+    rr_fact you-owe "$(english_plural $((RR_N + i)) decision decisions)"
+  }
+
   rr_facts() {  # -> the RR_* facts the verb gathered, one tagged line a fact, its fields tab-separated, in the print's order
-    local i l x o k m lab mark
+    local i l x o k m lab mark all
     local -a aw=()
     rr_fact show "the whole print to the person in one fenced block, every line as printed, before the decision and any other words"
+    rr_verdict
     rr_fact title "$RR_PROJ" "$RR_REL" "$(sitrep_date "$(sitrep_now)" '%A %-I:%M %p')" "head $RR_H8" \
       "$([ "$RR_TOTAL" -eq 0 ] || printf '%d of %d tasks landed' "$RR_LANDED" "$RR_TOTAL")${RR_DROPPED:+, $RR_DROPPED dropped}"
+    # What a yes stands for: each waiver, each raised limit, then each other call with its reason and the minutes it adds.
+    all="$(printf '%s\n' "${RR_CALLF:-}" | awk -F'\t' '$1 == "waiver" { print; next } $1 != "call" { next }
+      { e = $3 (($4 != "" && $4 != "-") ? ": " $4 : "") (($5 != "" && $5 != "-") ? " — because " $5 : " — no reason recorded")
+        e = e (($6 != "" && $6 != "-") ? " · " $6 : "") (($7 ~ /^[0-9]+$/) ? " · adds " $7 " min" : " · adds not recorded")
+        e = "call\t" $2 "\t" e "\n"; if ($2 ~ /raise$/) r = r e; else c = c e }
+      END { printf "%s%s", r, c }')"
+    [ -z "$all" ] || printf '%s\n' "$all"
     for ((i = 0; i < RR_N; i++)); do
       if [ "${RR_PICK[$i]}" = default ]; then lab="recommended, default"; mark=""; else lab="default"; mark=" (recommended)"; fi
       x=""; [ "${RR_KEY[$i]}" != approve:release ] || x="${RR_D:-}"
@@ -1992,11 +2019,7 @@ RR_MATRIX
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
-    # Each call with its reason and the minutes it adds, or that none is recorded.
-    [ -z "${RR_CALLF:-}" ] || printf '%s\n' "$RR_CALLF" | awk -F'\t' '$1 != "call" { if (NF) print; next }
-      { e = $3 (($4 != "" && $4 != "-") ? ": " $4 : "") (($5 != "" && $5 != "-") ? " — because " $5 : " — no reason recorded")
-        e = e (($6 != "" && $6 != "-") ? " · " $6 : "") (($7 ~ /^[0-9]+$/) ? " · adds " $7 " min" : " · adds not recorded")
-        print "call\t" $2 "\t" e }'
+    printf '%s\n' "${RR_CALLF:-}" | awk -F'\t' 'NF && $1 != "call" && $1 != "waiver"'
     printf '%s\n' "$RR_GROWTH" | units_growth_said | awk 'NR == 1 { print "tasks\t" $0; next } NF { print "own\t" $0 }'
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
     reader_events "$PV_PLAN" | awk -F'|' "$_READER_AWK"'ev() == "asked" && line_kv("permit") != "" {
@@ -2019,6 +2042,9 @@ RR_MATRIX
       rr_fact "$k" "$l" "$x" "$o" "$m" "$i"
     done
     rr_fact findings "$(printf '%s' "$RR_FLINES" | /usr/bin/grep -c .)"
+    m="asks you at Claude Code's permission screen"
+    [ "$(config_value "$PV_REPO" permission-screen on)" != off ] || m="runs unasked, by permission-screen: off"
+    rr_fact yes "${RR_STANDS:+what the verdict names is settled first; then }release ${RR_REL:-<version>} approves $RR_H8, pushes the working branch and opens its pull request against $RR_INTO, with no screen; the merge then $m${all:+. It stands for each waiver, raised limit and call listed first}"
   }
 
   # rr_unrun <path or suite> -> `not run again: <it> — ` the landings since the last whole run whose suites, or those
@@ -2608,7 +2634,7 @@ RR_AGAINST_EOF
   }
 
   # check-from [<commit>] names the commit whose release check judges every landing and the release
-  # check after it, in place of the release base (`release_base`). It loosens a protection, so it asks by the prompt; one
+  # check after it, in place of the release base (`release_base`). It loosens a protection, so it goes on the person's word; one
   # approval of key `judge`, read by the reader's `judge`: `head=` (the working head unless given) and `by=`. A commit
   # the working head does not hold is refused.
   poker_verb_check_from() {

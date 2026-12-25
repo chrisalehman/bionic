@@ -169,7 +169,7 @@ expect_eq "WW-2 stated (exit 0), the page renders (exit 0): the waiver's decisio
 expect_eq "WW-3 …its heading names no criterion and no file" "0" "$(printf '%s\n' "${WW_D%%$'\n'*}" | gc -E 'AC-[0-9]|[a-z]+\.(sh|md)')"
 poke "$RFC" finding-move "$WW_ID" defer --why 'the person carries it'; WW_RC="$RC"; fc_page
 expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the page (exit 0) lists the limit carried and waived, and puts neither again, by number or as an open ask" \
-  "0|1|0|1|yes|0" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -F "S2 · $WW_SAID · ")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out gc -F 'AC-1.2')"
+  "0|1|0|1|yes|11" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -F "S2 · $WW_SAID · ")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out gc -F 'AC-1.2')$(fc_facts waiver | gc '^AC-1.2 ')"
 fc_record evidence evidence piece; fc_unpage
 
 section "§RUNS: the scorecard counts the narrow minutes from the room events"
@@ -290,8 +290,6 @@ expect_eq "CA-2 each call is printed with what was decided and its reason" "1" \
 
 ca_sorts() { fc_facts call | awk -F' · ' '{ print $1 }' | LC_ALL=C sort | uniq -c | awk '{ printf "%s%s=%d", (NR > 1 ? " " : ""), $2, $1 }'; }  # -> each sort printed, by name, with its number of calls
 fc_plan "$CA_EVS"; fc_page
-expect_eq "CA-4 AC-19.1 AC-35.1 the print holds the fourth fix, the raise and the repeat, each in its sort, the two tasks added, and the person's raise as theirs" \
-  "0|born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" "$FC_RC|$(ca_sorts)"
 expect_eq "CA-5 AC-19.1 AC-35.1 the print lists the three with their reasons and the minutes each adds" "1|1|1" \
   "$(fc_calls fourth-fix | gc -x 'T7: split the reader — because three rows fix lib/x.sh · opinion pass · adds 20 min')|$(fc_calls raise | gc -x 'T7: fix-cap 2 to 3 — because the fourth fix is owed past the cap · adds 30 min')|$(fc_calls repeat | gc -x "at ${FC_R:0:8}: a full run again, past ${FC_C:0:8} — because code landed past the full run · adds 45 min")"
 expect_eq "CA-6 AC-35.1 a task born on its own call and one born of a finding the policy leaves out are listed with their reasons and minutes, the second naming no row of the plan; a review-born one is not" "1|1|0" \
@@ -577,7 +575,7 @@ expect_eq "PLAIN-1 AC-8.1 the criterion's decision is said in its Test design ro
 expect_eq "PLAIN-2 AC-8.1 the finding's decision is its stated sentence, and each of its two answers says what follows" \
   "yes|yes|yes|2|2" "$(fc_has "$(printf '%s' "$PL_FIND" | fc_flat)" "$PL_SAID")|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^fix now, one row (recommended, default): a row is added to fix it' && echo yes)|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^carry: it ships as a known limit' && echo yes)|$(pl_plain "$PL_FIND" | cut -d'|' -f2-)"
 expect_eq "PLAIN-3 AC-8.1 the ask is drawn in its own text, asked of you, and each of its two answers says what follows" \
-  "yes|yes|yes|2|2" "$(printf '%s\n' "$PL_ASK" | head -1 | /usr/bin/grep -q '^Asked of you: tests 9000/0 at the landing of T1' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -qF 'raise: approve raise overrun-tests --to <n> --adds <minutes> raises it, by its prompt, and this ask closes' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^keep: the rule stands, and the row past it lands only once its change fits under it' && echo yes)|$(pl_plain "$PL_ASK" | cut -d'|' -f2-)"
+  "yes|yes|yes|2|2" "$(printf '%s\n' "$PL_ASK" | head -1 | /usr/bin/grep -q '^Asked of you: tests 9000/0 at the landing of T1' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -qF 'raise: approve raise overrun-tests --to <n> --adds <minutes> raises it, and this ask closes' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^keep: the rule stands, and the row past it lands only once its change fits under it' && echo yes)|$(pl_plain "$PL_ASK" | cut -d'|' -f2-)"
 expect_eq "PLAIN-4 AC-8.1 no decision is an id and a status word alone: each heading holds more than six words" "yes|yes|yes" \
   "$([ "$(pl_plain "$PL_ROW" | cut -d'|' -f1)" -gt 6 ] && echo yes)|$([ "$(pl_plain "$PL_FIND" | cut -d'|' -f1)" -gt 6 ] && echo yes)|$([ "$(pl_plain "$PL_ASK" | cut -d'|' -f1)" -gt 6 ] && echo yes)"
 fc_aw
@@ -829,6 +827,55 @@ $(fc_line review "$FC_C" 2026-10-12T12:10:00Z record/wave-x/evidence.md evidence
 expect_eq "NA-5 a waived failed reading says both; a waiver a reading follows is not said" "1|1" \
   "$(fc_facts review | gc "evidence — .* fail, .*, $NA_W\$")|$(fc_facts review | gc 'waived')"
 fc_reset; fc_unpage
+
+section "§VERDICT-SAID: the print opens on the verdict and the decisions owed, and ends on what a yes does (AC-18.8)"
+# fails-when: the verdict or the end is left to the reader of the lines.
+vs_page() {  # -> the verdict's word, whether the number owed is the decisions printed, the end's first words
+  fc_out awk -v n="$(fc_decisions | gc -v 'is not asked: ')" 'NR == 2 && /^verdict: / { v = $2 } NR == 3 && /^you-owe: / { v = v "|" ($2 == n) }
+    { l = $1 " " $2 " " $3 } END { print v "|" l }'
+}
+vs_not() {  # <id> <what stands in the way>
+  expect_eq "$1 not ready: the verdict names '$2'" "Not|1|yes: what the|yes" "$(vs_page)|$(fc_has "$(fc_facts verdict)" "$2")"
+}
+fc_good
+expect_eq "VS-1 ready, and all a yes does" "Ready:|1|yes: release 1.0.0|1" \
+  "$(vs_page)|$(fc_facts yes | gc "approves $FC_H8, pushes .* pull request against main.* merge then asks you at .*permission screen")"
+fc_plan "$FC_GOOD" "" fc_owed_now; fc_ask budget:tests 'tests over'; fc_page --preview; vs_not VS-2 'not decided yet: AC-1.2'
+fc_plan "$FC_GOOD
+$(fc_spent evidence)
+$(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)"; fc_page --preview; vs_not VS-3 'failing review: evidence'
+fc_plan "$(fc_floor "$FC_B")
+$(fc_reads "$FC_C")"; fc_page --preview; vs_not VS-4 'is not proven'
+fc_plan "$(fc_floor "$FC_R")"; fc_page --preview; vs_not VS-5 "$(fc_facts early)"
+
+section "§ONE-SCREEN: a run from its approvals to its merge opens one screen, and the print lists each waiver, raise and call first (AC-31.3)"
+# fails-when: an act before the merge opens a screen, the merge opens none, or the print leaves a waiver, raise or call out.
+OS_GH="$(trap - EXIT; WORLD_ROOT="$TMPROOT/w"; . "$RA_HERE/lib/rehearsal.sh" >/dev/null && rh_remote "$RFC" "$TMPROOT/os.git" main && rh_host "$TMPROOT/os" && printf %s "$RH_GHPATH")"
+os_gate() {  # <command> -> what the gate says of it, nothing when it runs unasked
+  jq -n --arg s "$SID" --arg c "$RFC" --arg x "$1" '{session_id: $s, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: $x}}' \
+    | ( cd "$RFC" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/bash-walls.sh" 2>&1 ) \
+    | jq -Rrs '(fromjson? | .hookSpecificOutput.permissionDecisionReason) // .'
+}
+os_do() {  # <command> -> put to the gate, then run
+  local g; g="$(os_gate "$1")"; OS_ASKED="$OS_ASKED${g:+[$g]}"
+  FC_OUT="$(cd "$RFC" && PATH="$OS_GH" CLAUDE_CODE_SESSION_ID="$SID" bash -c "$1" 2>&1)"; OS_RCS="$OS_RCS$?"
+}
+OS_P="bash $POKER"; OS_ASKED=""; OS_RCS=""
+fc_plan "$CA_EVS" 's/^| Requirement |/& Surface |/;s/^| — | AC/| — | — | AC/;s/| T1 | — |/| T1 | tests\/x.test.sh new § X |/;s/^## Tasks$/## Goal\n\nShip x.\n\n&/' ra_rule; fc_on_log owed_approved_keep "$PFC"
+for c in step1 step2; do fc_on_log owed_open --answers approved "approve:$c" "approve: $c" r >/dev/null; done
+printf '# The fixture ships\n\n## Summary\n\nOne.\n\n## What changed\n\n- One.\n\n## Upgrade notes\n\nNone.\n' > "$FC_REC/pr-summary.md"
+for c in 'approve step1' 'approve step2' 'approve plan' "waive AC-1.2 --why 'no host'" "waive structure --why 'read by hand'" \
+  'approve raise overrun-tests --to 13000 --adds 10' release-approval; do os_do "$OS_P $c"; done
+OS_PAGE="$FC_OUT"; os_do "$OS_P release 1.0.0"; OS_REL="$OS_ASKED"
+os_do "$(printf '%s\n' "$FC_OUT" | sed -n 's/.*\(gh pr merge .*\)/\1/p')"
+expect_eq "OS-1 every command went through, the last a merge" "000000000|1" \
+  "$OS_RCS|$(git -C "$TMPROOT/os.git" rev-list --count --merges main)"
+expect_eq "OS-2 the merge alone opened a screen, and a raise in dollars opens one" "|yes|yes" \
+  "$OS_REL|$(fc_has "$OS_ASKED" 'Merge this pull request?')|$(fc_has "$(os_gate "$OS_P approve raise live-spend --to 500")" 'in dollars?')"
+FC_OUT="$OS_PAGE"
+expect_eq "OS-3 the waivers, the raises, then each other call, all before the first decision, and the yes stands for them" \
+  "waiver no host,waiver read by hand,raise 2 to 3,person-raise 10000 to 12000,person-raise 12000 to 13000,repeat,fourth-fix,born,born,decision|1" \
+  "$(fc_out sed -nE 's/^(waiver): .*: /\1 /p; s/^call: ([a-z-]*raise) .* ([0-9]+ to [0-9]+).*/\1 \2/p; s/^call: ([a-z-]+) .*/\1/p; s/^(decision): .*/\1/p' | awk '{ print } $1 == "decision" { exit }' | paste -sd, -)|$(fc_facts yes | gc 'stands for each waiver, raised limit and call')"
 
 # A real run, frozen at the instant its release was asked: the 2.9.0 run, which owes one structure review past its last fix.
 . "$(dirname "$0")/lib/frozen-run.sh"
