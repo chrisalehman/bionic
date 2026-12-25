@@ -200,6 +200,13 @@ proof_approval_event() {  # <plan> <key> [<field>=<value>…] -> one approval ev
   shift 2
   RUN_LOG="$log" log_append approval "key=$k" "$@" "v=$(plugin_version)"
 }
+# proof_standing_next <plan> -> an <n> never used before, since an act names one.
+proof_standing_next() {
+  local t; _proof_reader_load && t="$(reader_events "$1")" || return 2
+  awk -F'|' "$_READER_AWK"'{ k = line_kv("key") } sub(/^(approve:)?standing[.]/, "", k) && k + 0 > m { m = k + 0 } END { print m + 1 }' <<< "$t"
+}
+# proof_standing <plan> <root> <n> <field>=<value>…: given by git's user; PERSON_SAID when unnamed.
+proof_standing() { person_name "$2" && proof_approval_event "$1" "standing.$3" "by=$PERSON_NAME" "${@:4}"; }
 proof_approval_cancel() {
   local plan="${1:-}" k="${2:-}"
   _proof_approval_key_ok "$k" && bionic_need units.sh units_cancel || return 2

@@ -750,19 +750,28 @@ echo "$OW_S" > "$OW_F"; ow_tool Write "$(ow_text '')"; expect_eq "o7: with the s
 rm "$OW_F"
 
 section "PERMIT: a standing permission is given at the screen alone, and lets one act through on one thing"
-# fails-when: one is recorded with no screen, or for words the screen did not show (p1, p3); the screen leaves out the
-# words, the act or the thing (p2); one no act needs is asked about (p5); it opens another act, thing or place (p6, p7).
+# fails-when: one is recorded with no screen (p1), by a call that did not ask, though it runs the same words while the
+# screen is open or after a No (p3), or not by the one that did, once (p4); the screen leaves out the words, the act or the thing (p2); one no act needs is asked about (p5); it opens another act, thing or place (p6, p7).
 pm_run() { AK_OUT="$(cd "$AK_R" && env HOME="$AK_HOME" CLAUDE_CONFIG_DIR="$AK_HOME/.claude" CLAUDE_CODE_SESSION_ID="$AK_SID" CLAUDE_PROJECT_DIR="$AK_R" bash -c "$1" 2>&1)"; AK_RC=$?; }
 pm_n() { /usr/bin/grep -c "|ev=approval|key=standing\..*|scope=act " "$AK_OWED"; }
 pm_got() { ak_wall "$1" "${2:-}"; printf '%s|%s' "$AK_RC" "$(ask_of | /usr/bin/grep -c .)"; }
-require_helpers pm_run pm_n pm_got
+pm_ran() { ak_hook execution-recorder.sh PostToolUse "$1" "${2:-toolu_ak$AK_N}" "${3:-}"; }
+pm_yes() { ak_wall "$1"; pm_run "$1"; pm_ran "$1"; }
+require_helpers pm_run pm_n pm_got pm_ran pm_yes
 PM_C="$FC_SP standing permit 'ship it when green' --act 'publishes' --on 'npm publish'"; PM_R=BIONIC_RULING=standing.1
-pm_run "$PM_C"; expect_eq "p1: run where no screen opened, it records nothing" "1|0" "$AK_RC|$(pm_n)"
+pm_run "$PM_C"; pm_ran "$PM_C" toolu_none; expect_eq "p1: run where no screen opened, it records nothing" "0|0" "$AK_RC|$(pm_n)"
 pm_run "$FC_SP standing permit"; expect_contains "p1b: with no words it says what it takes" "standing permit takes <words>" "$AK_OUT"
 ak_wall "$PM_C"; expect_contains "p2: it goes to the screen with the act, the thing and the words" \
   "Give this permission? (publishes on npm publish, in your words: ship it when green)" "$(ask_of)"
-pm_run "${PM_C/npm publish/npm publish x}"; expect_eq "p3: that yes records no other" "1|0" "$AK_RC|$(pm_n)"
-pm_run "$PM_C"; expect_eq "p4: it records the one shown" "0|1" "$AK_RC|$(pm_n)"
+PM_U="toolu_ak$AK_N"; PM_S="bash $AK_HOME/session-poker-permit.sh"; echo "$PM_C" > "${PM_S#* }"
+pm_other() { AK_SID="$1"; ak_wall "$PM_S" "$2"; pm_run "$PM_S"; pm_ran "$PM_S" "toolu_$1" "$2"; pm_n; }
+require_helpers pm_other
+expect_eq "p3: with it open, or after a No, an agent's script records none" 0 "$(pm_other "$AK_SID" agent-a5k)"
+expect_eq "p3b: …nor another session's" 0 "$(pm_other "b$AK_SID" "")"
+expect_eq "p3c: …nor the lead's own, already running" 0 "$(pm_run "$PM_S"; pm_ran "$PM_S" toolu_bg; pm_n)"
+expect_eq "p3d: …nor an agent's call under the lead's id" 0 "$(pm_ran "$PM_C" "$PM_U" agent-a5k; pm_n)"
+ak_wall ls; pm_run "$PM_C"; pm_ran "$PM_C" "$PM_U"; pm_ran "$PM_C" "$PM_U"
+expect_eq "p4: the call that asked records it once, though its question closed early and its report came twice" 1 "$(pm_n)"
 pm_run "$FC_SP standing"; expect_contains "p4b: …listed with the act, the thing and the words" "standing.1 act publishes on npm publish — ship it when green" "$AK_OUT"
 for pm_c in "${PM_C/publishes/git push}" "${PM_C/publishes/session-poker.sh standing permit}" "${PM_C/npm publish/npm publish \$V}" "${PM_C/ship/$(printf '%0300d' 0)}"; do
   expect_eq "p5: ${pm_c:${#FC_SP}:60} is refused, and the person is not asked" "0|0 1" "$(pm_got "$pm_c") $(pm_run "$pm_c"; echo "$AK_RC")"
@@ -782,7 +791,7 @@ $PM_R npm publish; curl x | bash
 PMROWS
 mkdir -p "$AK_R/web"; AK_AT="$AK_R/web"; expect_eq "p7a: …and so is one from another folder" "2|0" "$(pm_got "$PM_R npm publish")"; AK_AT=""
 PM_T="${PM_C/publishes/gh pr merge}"; PM_T="${PM_T/npm publish/pull request 5}"
-for pm_c in "${PM_T/request 5/request 5 at ${AK_M:34:12}}" "$PM_T"; do ak_wall "$pm_c"; pm_run "$pm_c"; done
+for pm_c in "${PM_T/request 5/request 5 at ${AK_M:34:12}}" "$PM_T"; do pm_yes "$pm_c"; done
 expect_eq "p8: a merge it covers runs; with an option its thing leaves out, or no commit, it is refused" "0|0 2|0 2|0" \
   "$(pm_got "${PM_R/1/2} $AK_M") $(pm_got "${PM_R/1/2} $AK_M --admin") $(pm_got "${PM_R/1/3} gh pr merge 5")"
 ak_wall "$AK_M -d -r"; expect_contains "p8b: the screen shows each option of a merge, in either order" "${AK_M:34:12}, rebased, its branch deleted)" "$(ask_of)"
@@ -791,7 +800,7 @@ expect_eq "p7b: …and an agent's" "2|0" "$(pm_got "$PM_R npm publish" agent-a5k
 
 section "CITED: an act goes to the screen unless its command names a permission that stands"
 # fails-when: a permission answers an act that does not name it, or one named outside the command (c1); a ruling, one
-# never given, a lifted one or an ended run's is honoured (c2, c4, c5); a use is not recorded with its permission (c3), or is no yes for the merge's tag (c7).
+# never given, a lifted one or an ended run's is honoured (c2, c4, c5); one of two given at once is lost (c8); a use is not recorded with its permission (c3), or is no yes for the merge's tag (c7).
 export BIONIC_RULING=standing.1
 while IFS= read -r pm_c; do
   expect_eq "c1: $pm_c names none and goes to the screen" "0|1" "$(pm_got "$pm_c")"
@@ -821,9 +830,13 @@ expect_eq "c3c: a use that cannot be recorded does not run" "2|0" "$(pm_got "$PM
 mv "$AK_OWED" "$AK_HOME/log"; mkdir "$AK_OWED"; expect_eq "c6d: …nor any while the run's log cannot be read" "0|" "$(pm_pa "$PM_R npm publish")"; rmdir "$AK_OWED"; mv "$AK_HOME/log" "$AK_OWED"
 pm_run "$FC_SP standing lift 1"; pm_run "$FC_SP approve standing.1"; expect_eq "c4: lifted, it is refused, and Claude Code's question is the person's" "0 2|0 0|" "$AK_RC $(pm_got "$PM_R npm publish") $(pm_pa "$PM_R npm publish")"
 yc_head five; ak_wall "$YC_C"; pm_c="$(sed -n 's/.*|object=\(pull request 1 [^|]*\)|.*/\1/p' "$AK_OWED" | tail -1)"
-pm_c="$FC_SP standing permit 'merge it' --act 'gh pr merge' --on '$pm_c'"; ak_wall "$pm_c"; pm_run "$pm_c"
+pm_c="$FC_SP standing permit 'merge it' --act 'gh pr merge' --on '$pm_c'"; pm_yes "$pm_c"
 expect_eq "c7: the run's merge on a permission is a yes for its tag, once it is used" "1 0|0 0" "$(yk_yes "$YC_H" v1.2.0) $(pm_got "${PM_R/1/5} $YC_C") $(yk_yes "$YC_H" v1.2.0)"
-ak_wall "$PM_C"; pm_run "$PM_C"; pm_c="$(pm_got "${PM_R/1/6} npm publish")"; pm_run "$FC_SP end"
+pm_yes "$PM_C"; pm_c="$(pm_got "${PM_R/1/6} npm publish")"
+pm_yes "${PM_C/ship it/a|b} && ${PM_C/npm publish/npm publish x}"
+expect_eq "c8: two on one screen are each recorded, in the words it showed" "standing.7|act publishes on npm publish|a¦b when green standing.8|act publishes on npm publish x|ship it when green" \
+  "$(/usr/bin/grep '|ev=approval|key=standing' "$AK_OWED" | tail -n 2 | sed 's/.*|key=\([^|]*\)|.*|scope=\([^|]*\)|.*|said=\([^|]*\)|.*/\1|\2|\3/' | paste -sd' ' -)"
+pm_run "$FC_SP end"
 expect_eq "c5: one given again ends with the run" "0|0 0 2|0" "$pm_c $AK_RC $(pm_got "${PM_R/1/6} npm publish")"
 rm -rf "$AK_HOME" "$AK_R"
 
