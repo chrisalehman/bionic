@@ -2339,42 +2339,39 @@ sitrep_tick_line() {
   # decisions_rule_all <plan> <root> <ledger> <D<n>.<round>=<option>>… -> each ruled as it names, once all are judged; 1
   # refused, nothing written, unless those named are the open ones, each once at its round.
   decisions_rule_all() {
-    local plan="$1" root="$2" open named p k once=" " done="" led reply who opt g
+    local plan="$1" root="$2" open named p all="" led reply who opt g
     open="$(decisions_state "$1" "$3" | awk -F'\t' '$3 == "open" { print $1 "." $2 }' | sort)"; shift 3
     named="$(printf '%s\n' "${@%=*}" | sort)"
     if [ "$open" != "$named" ]; then
       open="${open//$'\n'/, }"
-      die "REFUSED — open now: ${open:-none}; answered: ${named//$'\n'/, }. A reply in a row answers each open decision once, at its round; nothing is written. Fix: session-poker.sh decisions open, and answer what it prints"
+      die "REFUSED — open now: ${open:-none}; answered: ${named//$'\n'/, }. Answer each; nothing is written. Fix: session-poker.sh decisions open"
       return 1
     fi
     for p in "$@"; do
-      decisions_judge "$plan" "$root" "${p%%.*}" "${p#*=}" || { die "The reply is recorded whole or not at all: nothing is written."; return 1; }
-      # The first of two such grants written would refuse the second.
-      for k in size-room plan; do
-        case $'\n'"$g" in *$'\n'"$k:"*) ;; *) continue ;; esac
-        case "$once" in *" $k "*) die "REFUSED — two of these answers grant $k, which one alone can; nothing is written. Fix: name another option for ${p%%.*}, or rule one of them first"; return 1 ;; esac
-        once="$once$k "
-      done
+      decisions_judge "$plan" "$root" "${p%%.*}" "${p#*=}" || { die "Nothing is written."; return 1; }
+      all="$all$g"$'\n'
     done
-    for p in "$@"; do
-      decisions_rule "$plan" "$root" "${p%%.*}" "${p#*=}" || { die "Written before it:${done:- none}."; return 1; }
-      done="$done ${p%%.*}"
-    done
+    # The first of two such grants written would refuse the second.
+    if g="$(cut -d: -f1 <<< "$all" | sort | uniq -d | /usr/bin/grep -xE 'size-room|plan')"; then
+      die "REFUSED — two answers grant $g, which one can; nothing is written. Fix: answer one otherwise"
+      return 1
+    fi
+    for p in "$@"; do decisions_rule "$plan" "$root" "${p%%.*}" "${p#*=}" || return; done
   }
   # decisions_open <plan> <root> <ledger>: each open decision's frame, those that hold work first, the command that answers
   # them, then a line for each other ask that waits on the person. It keeps no list, so a reply names each round.
   decisions_open() {
     local asks k t all=""
-    owed_lines "$1" "$2" >/dev/null || poker_unread "the run's open questions" "decisions open" 1
-    asks="$(sitrep_asks "$1" "$2" "$(units_rows "$1" 2>/dev/null)" "" "$(sitrep_now)" | awk -F'\t' '
-      $1 ~ /^decide:D[0-9]+$/ { if ($2 != "nothing") a = a $1 FS $3 "\n"; else b = b $1 FS $3 "\n"; next }
-      $5 == "user" { c = c $1 "\n" } END { printf "%s%s\n%s", a, b, c }')"
-    [ -n "${asks//$'\n'/}" ] || { say "no question waits on you"; return 0; }
+    owed_lines "$1" "$2" >/dev/null || poker_unread "the run's questions" "decisions open" 1
+    asks="$(sitrep_asks "$1" "$2" "" "" "$(sitrep_now)" | awk -F'\t' '{ l = $1 FS $3 "\n" }
+      $1 ~ /^decide:D/ { if ($2 == "nothing") b = b l; else a = a l; next }
+      $5 == "user" { c = c l } END { print a b "-\n" c }')"
+    [ "$asks" != - ] || { say "no question waits on you"; return 0; }
     while IFS=$'\t' read -r k t; do
       case "$k" in
-        decide:D[0-9]*) k="${k#decide:}"; decision_frame "$3" "$k" || owed_said "decide:$k" "$1" "$2" || printf '%s\n' "$t"
+        decide:D*) k="${k#*:}"; decision_frame "$3" "$k" || owed_said "decide:$k" "$1" "$2" || echo "$t"
           all="$all $k.$(decisions_rounds "$3" | awk -F'\t' -v d="$k" '$1 == d { print $2 }')=<k>"; echo ;;
-        '') [ -z "$all" ] || printf 'To answer them in one reply: bash %s/session-poker.sh decisions rule --all%s\n\n' "$HOOK_DIR" "$all" ;;
+        -) [ -z "$all" ] || printf 'To answer all: bash %s/session-poker.sh decisions rule --all%s\n\n' "$HOOK_DIR" "$all" ;;
         *) owed_said "$k" "$1" "$2" ;;
       esac
     done <<< "$asks"
@@ -2453,8 +2450,7 @@ sitrep_tick_line() {
     decisions_settle "$DC_PLAN" "$DC_LEDGER"
     [ "${DC_TITLE:-}" != again ] || decisions_again "$DC_PLAN" "$DC_LEDGER" "$DC_PUT"
     [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}" "${DC_REC:-}" ${DC_PARTS[@]+"${DC_PARTS[@]}"}
-    [ "$DC_ALL" != open ] || { decisions_open "$DC_PLAN" "$REPO_REAL" "$DC_LEDGER"; exit; }
-    if [ -n "$DC_ROW" ]; then decisions_rule_all "$DC_PLAN" "$REPO_REAL" "$DC_LEDGER" $DC_ROW; exit; fi
+    case "$DC_ALL" in open|rule_all) "decisions_$DC_ALL" "$DC_PLAN" "$REPO_REAL" "$DC_LEDGER" ${DC_PARTS[@]+"${DC_PARTS[@]}"}; exit ;; esac
     if [ -n "${DC_RULE:-}" ]; then
       decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
       [ $? -eq 2 ] && exit 2; exit 1
