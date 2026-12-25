@@ -247,6 +247,18 @@ planned() {
 # exam <stub> [<n> [<cases>]]: one run over the stand-in; RC, OUT, and ASKED, the asks it made.
 exam() { : > "$STUB_DIR/pids"; OUT="$(STUB="$1" bash "$EX/run.sh" "$PL" "${@:2}" 2>&1)"; RC=$?; ASKED="$(/usr/bin/grep -c . "$STUB_DIR/pids")"; }
 approve() { OUT="$(cd "$T" && bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$@" 2>&1)"; RC=$?; }
+# spend <n>: a raise of the live-spend to <n> as a real call makes it: the gate, the verb, the hook after a call that ran.
+SPENT=0
+spend() {
+  SPENT=$((SPENT + 1)); spend_hook bash-walls.sh "$1"; approve raise live-spend --to "$1"
+  [ "$RC" != 0 ] || spend_hook execution-recorder.sh "$1"
+}
+spend_hook() {  # <hook> <n>
+  jq -n --arg s "$CLAUDE_CODE_SESSION_ID" --arg d "$T" --arg c "bash $BIONIC_HOOKS_DIR/session-poker.sh approve raise live-spend --to $2" --arg u "toolu_spend$SPENT" \
+    --arg e "$([ "$1" = bash-walls.sh ] && echo PreToolUse || echo PostToolUse)" \
+    '{session_id:$s, cwd:$d, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$c}, tool_use_id:$u}' \
+    | (cd "$T" && CLAUDE_CONFIG_DIR="$HOME/.claude" CLAUDE_PROJECT_DIR="$T" bash "$BIONIC_HOOKS_DIR/$1") >/dev/null 2>&1
+}
 # rows <field>…: those fields of each row of the record, a row a line. 2 the plan, 8 the counts, 10 the dollars, 12 the allowance.
 rows() { awk -F' *[|] *' -v f="$*" '$2 ~ /^[0-9]/ { n = split(f, c, " "); for (i = 1; i <= n; i++) printf "%s%s", $(c[i] + 1), (i < n ? "|" : "\n") }' "$EX/RECORD.md"; }
 planned 'live-spend: 40'; exam pass 1
@@ -293,8 +305,8 @@ exam quarter 3; AGAIN="$RC|$ASKED"; sed 's/^live-spend: 1$/live-spend: 9/' "$PL"
 expect_eq "O-16: precondition: the header now reads nine" 1 "$(/usr/bin/grep -c '^live-spend: 9$' "$PL")"
 exam quarter 3
 expect_eq "O-16: another run starts from what the record holds and asks nothing, nor does an edit of the header after the approval" "1|0 1|0" "$AGAIN $RC|$ASKED"
-approve raise live-spend --to 1; LOW="$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'above it>$')"; approve raise overrun-code --to 9; LOW="$LOW|$RC"
-approve raise live-spend --to 2
+spend 1; LOW="$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'above it>$')"; approve raise overrun-code --to 9; LOW="$LOW|$RC"
+spend 2
 expect_eq "O-16: the raise is in dollars and asks for no minutes, where any other does; one not above the value is refused, its way back naming none" "0|1|1|2" "$RC|$LOW"
 exam quarter 3
 expect_eq "O-16: raised to two by the person, four more are asked and it stops there" "1|4|1.0000|1 approved 1.0000|2 raised" "$RC|$ASKED|$(rows 10 12 | paste -sd' ' -)"
