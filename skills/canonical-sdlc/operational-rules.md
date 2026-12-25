@@ -61,14 +61,14 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 
 ### The view menu
 
-A design is several *views* of one change, and a design goes wrong less by a wrong answer than by a view nobody looked at:
+A design is several *views* of one change, and goes wrong less by a wrong answer than by a view nobody looked at. The first five are the parts of `### Architecture`, all owed under `architecture: required`:
 
-- **logical domain model** — the entities and relationships the change reasons about;
-- **entity / data design** — the concrete shape of those entities: fields, types, identity;
-- **persistence** — schema, mutability, transactions, migration;
-- **application / component design** — modules, boundaries, control flow, who calls whom;
-- **integration surfaces** — the contracts crossed: APIs, hooks, CLIs, file formats, events;
-- **deployment / runtime architecture** — where it runs, in what process, under what lifecycle.
+- **Parts** — the modules, and what each owns;
+- **Changes** — what is new, changed or deleted;
+- **Connections** — boundaries, control flow, who calls whom;
+- **Surfaces** — what a person or another tool meets: screens, APIs, hooks, CLIs, file formats, events;
+- **Data** — the entities, their fields, types and identity; schema, transactions, migration;
+- **runtime** — where it runs, in what process, under what lifecycle.
 
 **The design names which views the change touches, and includes those.** A view excluded costs one clause — "no persistence: nothing is stored". **Silent omission is the failure the menu exists to prevent**: a view in neither list is itself the finding.
 

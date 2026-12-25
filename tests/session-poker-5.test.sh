@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §DESIGN-CHECKED, §ITEM, §PARTS,
+# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §ITEM, §PARTS,
 # §START, §START-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
@@ -1378,6 +1378,47 @@ ca_grow 'overrun-tests: 0'
 ca_row 3 3-GROWTH 'the tests grow faster than the program (net +100 against 0)'
 sed '/^fix-forecast:/d' "$PCA.good" > "$PCA"; ca_row 3 3-FORECAST 'states no fix-forecast'
 ca_put 3
+unbound
+
+section "§ARCHITECTURE: the configuration says whether an architecture is owed and why, and a design that owes one is put only with its five parts stated, which its facts print"
+# fails-when: a missing line reads as exempt at step 0's put, or a word that is neither passes (AR-1, AR-2); the section's presence,
+# an empty part or a bare none passes, or a model is asked first (AR-4); a header with no line stops a design (AR-5); the design is
+# read in one place alone (AR-6).
+bound 180
+# The run of the section above, with none of its steps approved.
+/usr/bin/grep -v 'ev=approval' "$LCA" > "$LCA.t" && mv "$LCA.t" "$LCA"; seal_fixture "$PCA" "$LCA"; ca_at 0
+ar_head() { AR_H="$1" awk '/^architecture/ { next } { print } /^walk: / { print ENVIRON["AR_H"] }' "$PCA" > "$PCA.good"; cp "$PCA.good" "$PCA"; }
+ar_facts() { sed -n "/^group: $1\$/,/^group: /s/^architecture/&/p" <<< "$OUT"; }
+AR_REQ=$'architecture: required\narchitecture-reason: parts meet'
+for h in '' 'architecture-reason: w' $'architecture: maybe\narchitecture-reason: w'; do ar_head "$h"; ca_row 0 "AR-1 '${h%%$'\n'*}'" 'add the header line architecture: required'; done
+ar_write() { jq -n --arg p "$PCA" --arg c "$(sed "s/^walk: .*/&\narchitecture: $1/" "$PCA")" --arg s "$SID" '{session_id: $s, tool_name: "Write", tool_input: {file_path: $p, content: $c}}' |
+  ( cd "$RCA" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WALL_VERBOSE=1 bash "$BIONIC_HOOKS_DIR/canonical-sdlc-governing-skill.sh" 2>&1 ) | /usr/bin/grep -c 'invalid architecture: .* — allowed: required|exempt'; }
+expect_eq "AR-2 the write of a plan refuses a word that is neither, and takes both" "1 0 0" "$(ar_write maybe) $(ar_write required) $(ar_write exempt)"
+ar_head $'architecture: required\narchitecture-reason:'; ca_row 0 AR-1d 'add the header line architecture-reason: <why>'
+ar_head "$AR_REQ"; poke "$RCA" put step0
+expect_eq "AR-3 AC-18.10 with both the put goes on (exit 0), and its facts show the call and the reason" \
+  "0|${AR_REQ//$'\n'/ · from the plan$'\n'} · from the plan" "$RC|$(ar_facts Gates)"
+ca_at 2; ca_row 2 AR-4a 'the design has no ### Architecture'
+AR_ALL='architecture: Parts — A reader.
+architecture: Changes — It is new.
+architecture: Connections — A page calls it, once.
+architecture: Surfaces — One command.
+architecture: Data — none: nothing is kept.'
+# ar_in <file> [<edit>] -> the file gains a design stating the five parts, edited
+ar_in() { printf '\n## Design\n\n### Architecture\n\n%s\n' "$(sed -E 's/^architecture: ([A-Z][a-z]+)/- **\1**/; s/, once/,\n\n  once/' <<< "$AR_ALL" | sed -E "${2:-}")" >> "$1"; }
+ar_put() { op_reply '{\"ok\": true}'; poke "$RCA" put step2; }
+AR=""; for e in /Parts/d /Changes/d /Connections/d /Surfaces/d /Data/d 's/(Data.*—).*/\1/' 's/none:.*/none/' 's/none:.*/None./'; do
+  ar_in "$CA_SPEC" "$e"; ar_put; AR="$AR$RC$(op_count)$(sed -n 's/.*does not state \([A-Z][a-z]*\):.*/\1/p' <<< "$OUT") "; cp "$CA_SPEC.good" "$CA_SPEC"; done
+expect_eq "AR-4b AC-18.11 one with a part left out, empty or a bare none is refused (exit 1), that part named alone, no model asked" \
+  "10Parts 10Changes 10Connections 10Surfaces 10Data 10Data 10Data 10Data " "$AR"
+ar_in "$CA_SPEC"; ar_put; expect_eq "AR-4c …and a whole one is put (exit 0), its facts printing each part whole" "0|$AR_ALL" "$RC|$(ar_facts Architecture)"
+cp "$CA_SPEC.good" "$CA_SPEC"; AR=""; for h in $'architecture: exempt\narchitecture-reason: w' ''; do ar_head "$h"; ar_put; AR="$AR$RC$(ar_facts Architecture)"; done
+expect_eq "AR-5 none is owed under exempt, nor by a header with no line" "00" "$AR"
+ar_head "$AR_REQ"; ar_in "$RCA/d.md"; { printf -- '---\ndesign: d.md\n---\n'; cat "$CA_SPEC.good"; } > "$CA_SPEC"; ar_put; AR="$RC$(ar_facts Architecture)"
+rm "$CA_SPEC"; sed 's/`tests.a.test.sh`/& new § PIN/' "$PCA.good" > "$PCA"; ar_in "$PCA"; ar_put
+expect_eq "AR-6 it is read where the design is: the file its design: names, or the plan of a run with no spec" "0$AR_ALL|0$AR_ALL" "$AR|$RC$(ar_facts Architecture)"
+expect_eq "AR-7 the parts the Step 2 page names are the ones asked for" "$(. "$SP_SCR/lib/plan-read.sh"; echo "$PLAN_ARCHITECTURE_PARTS")" \
+  "$(/usr/bin/grep '^\*\*Architecture\.\*\*' "$BIONIC_HOOKS_DIR/../skills/canonical-sdlc/steps/2.md" | /usr/bin/grep -oE '`[A-Z][a-z]+`' | tr -d '`' | paste -sd' ' -)"
 unbound
 
 section "§DESIGN-CHECKED: put step2 asks a fresh model about the design as it stands, an objection holds the put and the approval unless the design is kept with a reason, and the facts say what the check found"

@@ -798,12 +798,13 @@ BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
   else if (h ~ /ADR pointers/) sub2 = "adr"
   else if (h ~ /^Approach[ \t]*$/) sub2 = "approach"
   else if (h ~ /^(Risks|Worth your eye)[ \t]*$/) sub2 = "risk"
+  else if (h ~ /^Architecture[ \t]*$/) sub2 = "architecture"
   else sub2 = ""
   next
 }
 sec == "goal" { next }
-# The approach and the risks are kept whole, an entry a paragraph or a list item with the indented lines under it.
-sub2 == "approach" || sub2 == "risk" {
+# The approach, the risks and the architecture are kept whole, an entry a paragraph or a list item with the indented lines under it.
+sub2 == "approach" || sub2 == "risk" || sub2 == "architecture" {
   if (trim($0) == "") { gap = 1; next }
   if (/^([-*+]|[0-9]+[.)])[ \t]/ || (gap && !/^[ \t]/)) flush_say()
   gap = 0; sub(/^[-*+][ \t]+/, ""); say = say (say == "" ? "" : " ") trim($0)
@@ -938,6 +939,12 @@ plan_read_doc() {  # <verb> <artifact> — sets the PLAN_DOC_* globals, or PLAN_
       TSEC) tsec="${tsec}${rest}"$'\n' ;;
     esac
   done < <(printf '%s\n' "$out")
+  # A design that states no architecture of its own has the one of the file its `design:` names.
+  if [ "$1" = step2 ]; then case $'\n'"$out" in *$'\nSAY\tarchitecture\t'*) ;; *)
+    rest="$(plan_design_pointed "$2")"
+    [ ! -f "$rest" ] || while IFS= read -r line; do PLAN_DOC_SAY[${#PLAN_DOC_SAY[@]}]="${line#SAY"$T"}"
+    done < <(awk "$_PLAN_READ_DOC_AWK" "$rest" | /usr/bin/grep "^SAY${T}architecture$T") ;;
+  esac; fi
   [ -z "$tsec" ] || _plan_read_sections_held "$2" "$tsec" || return 1
   if [ "$1" = step3 ]; then
     PLAN_DOC_MROWS="$(_proof_ask "$2" reader_cells "$2")"; rc=$?
@@ -1054,8 +1061,8 @@ _plan_faults() {
   for f in "$@"; do [ -z "$f" ] || o="$o${f%$'\n'}"$'\n'; done
   [ -n "$o" ] && printf '%s' "$o"
 }
-_plan_doc_fault() {  # <step0-3> <document> -> the parse's refusal
-  ( plan_read_doc "$1" "$2" >/dev/null 2>&1 && exit 1; printf '%s\n' "${PLAN_DOC_ERR:-$2 could not be parsed}" )
+_plan_doc_fault() {  # <step0-3> <document> [<plan>] -> the parse's refusal, else the parts a design owes by its plan's header
+  ( plan_read_doc "$1" "$2" >/dev/null 2>&1 && { [ "$1" = step2 ] && plan_architecture_faults "${3:-}"; exit; }; printf '%s\n' "${PLAN_DOC_ERR:-$2 could not be parsed}" )
 }
 
 # A deferral whose `from=` is not the predecessor's run was carried once already: it is carried again only by an
@@ -1129,18 +1136,49 @@ resolve_design_path() {
     *)  printf '%s/%s\n' "$3" "$1" ;;
   esac
 }
+plan_design_pointed() {  # <spec> -> the file its `design:` names, or nothing; 2 unread
+  local at root
+  at="$(plan_frontmatter_get "$1" design)"
+  [ -n "$at" ] || return 0
+  bionic_need roots.sh docs_root || return 2
+  root="$(plan_read_root "$1")"
+  resolve_design_path "$at" "$(docs_root "$root")" "$root"
+}
+# ── The architecture: the header says whether one is owed, and why; the design states its parts, each a list item or paragraph
+# opening on the part's name.
+PLAN_ARCHITECTURE_PARTS="Parts Changes Connections Surfaces Data"
+plan_owed_word() { case "${1:-}" in required|exempt) ;; *) return 1 ;; esac; }
+# A run past its configuration was judged at its approval, so a header with no line does not stop it.
+plan_call_faults() {  # <plan> -> the call or the reason its header lacks
+  local o=""
+  plan_owed_word "$(plan_frontmatter_get "$1" architecture)" || o="add the header line architecture: required, for work complex enough to state its architecture in the design, or architecture: exempt"$'\n'
+  [ -n "$(plan_frontmatter_get "$1" architecture-reason)" ] || o="${o}add the header line architecture-reason: <why>, the reason for that call"$'\n'
+  [ -n "$o" ] && ! plan_step_past 0 "$1" && printf '%s' "$o"
+}
+plan_architecture_faults() {  # <plan>, its design read by plan_read_doc -> each part the design owes and does not state
+  [ "$(plan_frontmatter_get "$1" architecture)" = required ] || return 1
+  printf '%s\n' ${PLAN_DOC_SAY[@]+"${PLAN_DOC_SAY[@]}"} | awk -F'\t' -v parts="$PLAN_ARCHITECTURE_PARTS" '
+    BEGIN { n = split(parts, p, " "); gsub(/ /, "|", parts) }
+    $1 != "architecture" { next }
+    { any = 1; s = $2 }
+    match(s, "^(" parts ")[ \t]*(—|--?|:|[.])") { at = s; sub(/[^A-Za-z].*/, "", at); s = substr(s, RSTART + RLENGTH) }
+    { said[at] = said[at] s }
+    END {
+      if (!any) print "the plan reads architecture: required, and the design has no ### Architecture under its ## Design: state there " parts
+      else for (i = 1; i <= n; i++) { s = said[p[i]]; gsub(/[ \t.]/, "", s)
+        if (s == "" || tolower(s) == "none") print "the ### Architecture does not state " p[i] ": write - **" p[i] "** — <what it is>, or none: <why>" } }'
+}
 # ── The design's check: a fresh model's answer, held in the run's log at the sum of all it was handed, so nothing watches the files.
 # plan_design_check <plan> <spec> -> DESIGN_ASK (the question's arguments: the spec whole with the design it points to, and the
 # requirements), DESIGN_SUM and HELD_*, the answer held (lib/roster.sh `opinion_read`). It asks nothing. 1 none held, 2 unread.
 plan_design_check() {
-  local text at root needs='They stand in the design below.'
+  local text at needs='They stand in the design below.'
   DESIGN_ASK=() DESIGN_SUM="" HELD_ID="" HELD_ANSWER="" HELD_KEPT=""
-  bionic_need roots.sh docs_root && bionic_need opinion.sh opinion_sum && bionic_need roster.sh opinion_read || return 2
+  bionic_need opinion.sh opinion_sum && bionic_need roster.sh opinion_read || return 2
   text="$(cat "$2" 2>/dev/null)" || return 2
-  at="$(plan_frontmatter_get "$2" design)"
+  at="$(plan_design_pointed "$2")" || return 2
   if [ -n "$at" ]; then
-    root="$(plan_read_root "$1")"
-    at="$(cat "$(resolve_design_path "$at" "$(docs_root "$root")" "$root")" 2>/dev/null)" || return 2
+    at="$(cat "$at" 2>/dev/null)" || return 2
     text="$text"$'\n\n'"$at"
   fi
   at="$(plan_requirements_file "$1")"
@@ -1162,11 +1200,11 @@ plan_design_faults() {  # <plan> <spec> -> what holds the design's approval: an 
   esac
 }
 
-plan_step0_faults() { _plan_faults "$(_plan_doc_fault step0 "$1")" "$(plan_override_faults "$1")"; }
+plan_step0_faults() { _plan_faults "$(_plan_doc_fault step0 "$1")" "$(plan_override_faults "$1")" "$(plan_call_faults "$1")"; }
 plan_step1_faults() { _plan_faults "$(_plan_doc_fault step1 "$1")" "$(plan_inherit_faults "$1")"; }
 plan_step2_faults() {  # <spec> <plan>
   local f
-  f="$(_plan_doc_fault step2 "$1")"
+  f="$(_plan_doc_fault step2 "$1" "$2")"
   _plan_faults "${f:-$(plan_design_faults "$2" "$1")}"
 }
 plan_step3_faults() {

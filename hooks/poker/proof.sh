@@ -377,7 +377,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   put_design_asked() {
     local doc rc=0
     doc="$(plan_step_document "$PV_PLAN" 2)"
-    ! plan_step_past 2 "$PV_PLAN" && [ -z "$(_plan_doc_fault step2 "$doc")" ] || return 0
+    ! plan_step_past 2 "$PV_PLAN" && [ -z "$(_plan_doc_fault step2 "$doc" "$PV_PLAN")" ] || return 0
     plan_design_check "$PV_PLAN" "$doc" || rc=$?
     [ "$rc" -ne 2 ] || return 0
     rc=0; opinion_held "$PV_PLAN" "$DESIGN_SUM" "$PUT_KEPT" put_design_ask "${DESIGN_ASK[@]}" || rc=$?

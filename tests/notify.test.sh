@@ -99,6 +99,8 @@ governing-skill: superpowers:writing-plans
 canonical_sdlc_version: 15
 sdlc-step: 3
 walk: exempt
+architecture: exempt
+architecture-reason: one small change
 rigor: double
 fix-forecast: 3
 parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user
