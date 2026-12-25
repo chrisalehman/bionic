@@ -497,8 +497,9 @@ _acts_rides() {
   bionic_need run.sh plan_frontmatter_get && bionic_need plan.sh plan_requirements_file && bionic_need plan-read.sh plan_read_issues || return 0
   t="$(plan_frontmatter_get "$BIONIC_BOUND_PLAN" release)"; t="${t:+${ACTS_TAG_SAYS}v${t#v}}"
   i="$(plan_read_issues "$(plan_requirements_file "$BIONIC_BOUND_PLAN")" 2>/dev/null \
-    | awk -F'\t' '{ n = split($2, a, " "); for (i = 1; i <= n; i++) if (!s[a[i]]++) printf "%s%s", (c++ ? ", " : ""), a[i] }')"
-  i="${i:+closes those it delivered of issues $i}"
+    | awk -F'\t' '{ for (k = 2; k < 5; k += 2) { n = split($k, a, " "); for (i = 1; i <= n; i++) if (!s[a[i]]++) l[k] = l[k] (l[k] == "" ? "" : ", ") a[i] } }
+      END { if (l[2] != "") print "closes those it delivered of issues " l[2]; if (l[4] != "") print "comments on " l[4] ", left open" }')"
+  i="${i//$'\n'/ and }"
   [ -z "$t$i" ] || _ACTS_OBJECT="$_ACTS_OBJECT; the close then $t${t:+${i:+ and }}$i"
 }
 

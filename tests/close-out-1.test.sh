@@ -762,6 +762,44 @@ for IS_BAD in after-criterion before-provenance no-number; do
     '^issues refused — REQ-[13]: .*issues:.*rc=2$' "$(is_card | paste -sd' ' -)"
 done
 
+section "IN-PART — an issue marked in part stays open at the close, with one comment on what shipped"
+# fails-when: the mark is ignored on its own line or on another requirement's (11, 12); a requirement not proved is said
+# to have shipped (12), or an issue none answered is commented on (9); a comment the host refused is not said (13).
+is_fixture p-in-part; PIP="$IS_P"
+printf '%s\n' '11|OPEN' '12|OPEN' >> "$PIP-host/bin/gh.issues"
+sed 's/^issues: 7$/issues: 7, 11 in part, 12, 13 in part/; s/^issues: 9$/issues: 9 in part/; s/^issues: 10$/issues: 10, 12 in part/' \
+  "$PIP/$IS_REQ_REL" > "$IS_CARD" && cat "$IS_CARD" > "$PIP/$IS_REQ_REL"
+IP_LEFT="left 9 (AC-2.1 waived), 10 (AC-3.1 not proved)"
+PATH="$IS_GH" run_close "$PIP" check
+expect_eq "IP-1 check says which it would comment on and leave open, and calls no host" \
+  "issues: would close 7 on the host as acct-own; would leave open with a comment 11, 12, 13; $IP_LEFT|no" "$(is_line 'issues: ')|$(co_has "$PIP-host/bin/gh.log")"
+PATH="$IS_GH" run_close "$PIP" run
+expect_eq "IP-2 run delivers and says the same" "0|issues: delivered 7; in part 11, 12, 13; $IP_LEFT" "$CO_RC|$(is_line 'issues: ')"
+IP_SAYS="9.9.9 (wave-01-fixture) answers this issue in part: REQ-1 — One proved. The rest stays open."
+expect_eq "IP-3 …one comment each on 11 and 12, naming the release and the proved requirement alone; only 7 is closed" \
+  "issue close 7|issue comment 11 --body $IP_SAYS|issue comment 12 --body $IP_SAYS" \
+  "$(sed -n 's/^\(issue close [0-9]*\) .*/\1/p; /^issue comment/p' "$PIP-host/bin/gh.log" | paste -sd'|' -)"
+expect_eq "IP-4 …11 and 12 stand open, and a comment the host refused is said" "OPEN|OPEN|yes" \
+  "$(is_state "$PIP" 11)|$(is_state "$PIP" 12)|$(contains "$(is_line 'issue 13: ')" "no comment made — GraphQL: ")"
+is_requirements | sed 's/^issues: 7$/issues: 7 in parts/' > "$IS_CARD"
+expect_contains "IP-5 a mark that is not the two words is refused by name" "REQ-1: issues: takes issue numbers" "$(is_card)"
+
+section "DRY-CHECK — the dry check opens no question and prints its whole refusal"
+# fails-when: check holds the merge, or the gate it asks opens its waiver, or run no longer opens both (DC-1); a refusal's
+# first line alone is printed (DC-2).
+PDC="$(co_fixture p-dry)"; advance_to "$PDC" 8; DC_LOG="$(co_log "$PDC")"
+sed 's/^| — | fixture | AC-1 |.*/&\
+| REQ-1 | fixture | AC-1.1 | T3 | `bash tests\/close-out-1.test.sh` | it is not proved |/' "$PDC/$PLAN_REL" > "$SANDBOX/dc" && cat "$SANDBOX/dc" > "$PDC/$PLAN_REL"
+echo 'run/v1|ev=proof|ac=AC-1.1|evidence=n/a|at=2026-10-04T12:20:00Z' >> "$DC_LOG"; seal_fixture "$PDC/$PLAN_REL" "$PDC/$LOG_REL"
+dc_asks() { sed -n 's/.*|ev=ask|key=\([^|]*\)|.*/\1/p' "$DC_LOG" | sort | paste -sd' ' -; }
+run_close "$PDC" check; DC_ASKS="$(dc_asks)"; DC_OUT="$CO_OUT"
+run_close "$PDC" run
+expect_eq "DC-1 of a run the gate refuses, check leaves no question, and run leaves the held merge and the gate's waiver" \
+  "|hold:merge waive:AC-1.1" "$DC_ASKS|$(dc_asks)"
+DC_SAID="$(printf '%s\n' "$CO_OUT" | sed -n '/^bionic: commit refused/,/^Fix: /p')"
+expect_eq "DC-2 …check prints that refusal to its last line, as run does, and the whole one of the plan as it stands" "yes|yes|yes" \
+  "$(contains "$DC_SAID" "a user decision.")|$(contains "$DC_OUT" "$DC_SAID")|$(contains "$DC_OUT" "- owed at 15: Step 8's cleanup")"
+
 section "ARCHIVE-AGAIN — AC-31.2: the close run again finishes the archive a delivered run left unfinished"
 # FIXTURE FIDELITY: the first close delivers and its archive refuses on a file of other bytes at the plan's place in
 # the archive, the state a real refusal leaves: step 9 standing with no archived= and the plan still under plans/.
