@@ -2166,7 +2166,7 @@ sitrep_tick_line() {
   }
   # THE PUT: one round, by orchestrator, with its parts, the rows it holds (a sealed plan cannot gain an approval
   # read, so the put names them), its wait line and grants, then an ask on the register; prints the frame last.
-  # REFUSED (1), nothing written: a bad part, a number an approval holds, a row the plan lacks, a bad grant.
+  # REFUSED (1), nothing written: a bad part, grant or number, a row the plan lacks, none named beside a live writer.
   decisions_put() {  # <plan> <ledger> <D<n>|next> <title> <rows, space-separated> <grants, a line each> <option recommended> [<part>=<words>]…
     local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" gs="${6:-}" rec="${7:-}" round g wait r ids=" " h rows live none="" cmd ans="" i gl=""
     [ "$d" != next ] || d="$(decision_next "$plan" "$REPO_REAL")" || poker_unread "the numbers the run's log holds" "decisions with the same arguments" 1
@@ -2261,14 +2261,11 @@ sitrep_tick_line() {
         print "\nRecommended: option " line_kv("rec") ". Why: " line_kv("why") "\n\nReply " a "." }'
   }
 
-  # THE RULING (`decisions rule`): one ruled round titled as the newest put, the register settled (`decide:D<n>`), a
-  # double quote made single. With nothing after it <reply> is the person's option, one its ask states; `own` is a call
-  # (lib/roster.sh `ruling_call`) and grants nothing. The person's option writes the approval of <D<n>> a task may wait
-  # on, here alone, for `decisions rule` and `approve` both, and grants the put's approval, the put's text its `grant=`,
-  # never theirs. A ruled decision whose ask still states the option is the person's to rule yet: the orchestrator's own
-  # ruling did not answer it. 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
-  decisions_rule() {  # <plan> <root> <D<n>> <option> | <rule> own <k=v>…
-    local plan="$1" root="$2" d="$3" reply="${4:-}" led who=orchestrator title st sq g="" gn opt="" asks="" head
+  # decisions_judge <plan> <root> <D<n>> <option> | <rule> own -> 0 with its caller's led, reply, who, opt and g set, or
+  # decisions_rule's refusal: whatever would refuse the ruling is found here, before anything is written.
+  decisions_judge() {
+    local plan="$1" root="$2" d="$3" st sq gn asks=""
+    reply="${4:-}" who=orchestrator g="" opt=""
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
@@ -2292,18 +2289,12 @@ sitrep_tick_line() {
       person_name "$root" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
       opt="${reply#"$d": }"; case "$opt" in ''|*[!0-9]*) opt="" ;; esac
     fi
-    title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
-      t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
     # Each grant the ruled option carries, `<name>:<words> TAB <number>`, as the newest put of <d> records it.
     [ -z "$opt" ] || g="$(_sitrep_ledger_facts "$led" | O="$opt" LC_ALL=C awk -F'|' -v d="$d" "$_READER_AWK$_SITREP_NUM_AWK"'
       index($0, "|d=" d "|") && index($0, "|verb=put|") { n = split(line_kv("grants"), G, ";") }
       END { for (i = 1; i <= n; i++) { v = G[i]; if (ENVIRON["O"] + 0 != substr(v, 1, index(v, "=") - 1) + 0) continue
         v = substr(v, index(v, "=") + 1); w = substr(v, index(v, ":") + 1); if (index(v, "raise:") == 1) w = substr(w, index(w, ":") + 1)
         print v "\t" sitrep_num(w) } }')"
-    if [ "${5:-}" = own ]; then
-      RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
-      ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
-    fi
     # A grant the writer would refuse is refused before the ruling is written, so no ruling stands without its grant.
     while IFS=$'\t' read -r gn _; do
       [ -n "$gn" ] || continue
@@ -2314,6 +2305,22 @@ sitrep_tick_line() {
       die "${PROOF_ROOM_WORDS:-REFUSED — the size room of the run could not be read.} $d is not ruled. Fix: rule another option, session-poker.sh decisions rule $d --option <k>"
       return 1
     done <<< "$g"
+  }
+  # THE RULING (`decisions rule`): one ruled round titled as the newest put, the register settled (`decide:D<n>`), a
+  # double quote made single. With nothing after it <reply> is the person's option, one its ask states; `own` is a call
+  # (lib/roster.sh `ruling_call`) and grants nothing. The person's option writes the approval of <D<n>> a task may wait
+  # on, here alone, for `decisions rule` and `approve` both, and grants the put's approval, the put's text its `grant=`,
+  # never theirs. A ruled decision whose ask still states the option is the person's to rule yet: the orchestrator's own
+  # ruling did not answer it. 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
+  decisions_rule() {  # <plan> <root> <D<n>> <option> | <rule> own <k=v>…
+    local plan="$1" root="$2" d="$3" reply led who title sq g opt head
+    decisions_judge "${@:1:5}" || return
+    title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
+      t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
+    if [ "${5:-}" = own ]; then
+      RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
+      ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
+    fi
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
     if [ "${5:-}" != own ]; then
       head="$(proof_branch_head "$plan" "$root" 2>/dev/null)" || head=""; case "$head" in *[!0-9a-f]*) head="" ;; esac
@@ -2328,6 +2335,49 @@ sitrep_tick_line() {
     [ -z "$DG_SAID" ] || printf '%s\n' "$DG_SAID"
     poker_undo "session-poker.sh decisions" "<D>=$d"
     return 0
+  }
+  # decisions_rule_all <plan> <root> <ledger> <D<n>.<round>=<option>>… -> each ruled as it names, once all are judged; 1
+  # refused, nothing written, unless those named are the open ones, each once at its round.
+  decisions_rule_all() {
+    local plan="$1" root="$2" open named p k once=" " done="" led reply who opt g
+    open="$(decisions_state "$1" "$3" | awk -F'\t' '$3 == "open" { print $1 "." $2 }' | sort)"; shift 3
+    named="$(printf '%s\n' "${@%=*}" | sort)"
+    if [ "$open" != "$named" ]; then
+      open="${open//$'\n'/, }"
+      die "REFUSED — open now: ${open:-none}; answered: ${named//$'\n'/, }. A reply in a row answers each open decision once, at its round; nothing is written. Fix: session-poker.sh decisions open, and answer what it prints"
+      return 1
+    fi
+    for p in "$@"; do
+      decisions_judge "$plan" "$root" "${p%%.*}" "${p#*=}" || { die "The reply is recorded whole or not at all: nothing is written."; return 1; }
+      # The first of two such grants written would refuse the second.
+      for k in size-room plan; do
+        case $'\n'"$g" in *$'\n'"$k:"*) ;; *) continue ;; esac
+        case "$once" in *" $k "*) die "REFUSED — two of these answers grant $k, which one alone can; nothing is written. Fix: name another option for ${p%%.*}, or rule one of them first"; return 1 ;; esac
+        once="$once$k "
+      done
+    done
+    for p in "$@"; do
+      decisions_rule "$plan" "$root" "${p%%.*}" "${p#*=}" || { die "Written before it:${done:- none}."; return 1; }
+      done="$done ${p%%.*}"
+    done
+  }
+  # decisions_open <plan> <root> <ledger>: each open decision's frame, those that hold work first, the command that answers
+  # them, then a line for each other ask that waits on the person. It keeps no list, so a reply names each round.
+  decisions_open() {
+    local asks k t all=""
+    owed_lines "$1" "$2" >/dev/null || poker_unread "the run's open questions" "decisions open" 1
+    asks="$(sitrep_asks "$1" "$2" "$(units_rows "$1" 2>/dev/null)" "" "$(sitrep_now)" | awk -F'\t' '
+      $1 ~ /^decide:D[0-9]+$/ { if ($2 != "nothing") a = a $1 FS $3 "\n"; else b = b $1 FS $3 "\n"; next }
+      $5 == "user" { c = c $1 "\n" } END { printf "%s%s\n%s", a, b, c }')"
+    [ -n "${asks//$'\n'/}" ] || { say "no question waits on you"; return 0; }
+    while IFS=$'\t' read -r k t; do
+      case "$k" in
+        decide:D[0-9]*) k="${k#decide:}"; decision_frame "$3" "$k" || owed_said "decide:$k" "$1" "$2" || printf '%s\n' "$t"
+          all="$all $k.$(decisions_rounds "$3" | awk -F'\t' -v d="$k" '$1 == d { print $2 }')=<k>"; echo ;;
+        '') [ -z "$all" ] || printf 'To answer them in one reply: bash %s/session-poker.sh decisions rule --all%s\n\n' "$HOOK_DIR" "$all" ;;
+        *) owed_said "$k" "$1" "$2" ;;
+      esac
+    done <<< "$asks"
   }
   # decisions_raise_ok <plan> <allowance>:<number> -> 0 when the plan states the allowance, which a raise moves, and the
   # number is one.
@@ -2379,7 +2429,7 @@ sitrep_tick_line() {
     decisions_put "$1" "$2" "$3" "$t" "${h:---holds none}" "$g" "$r" "${a[@]}" "changed=$why"
   }
   # `decisions` lists the bound run's rounds (`decisions_list`); `--all` every run's with the ADRs. 1 naming the
-  # log when the run has no round; 2 with no run. `decisions put` and `decisions rule` write.
+  # log when the run has no round; 2 with no run. `open` lists what is open; `put` and `rule` write.
   poker_verb_decisions() {
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     DC_DOCS="$(docs_root "$REPO_REAL")"
@@ -2403,6 +2453,8 @@ sitrep_tick_line() {
     decisions_settle "$DC_PLAN" "$DC_LEDGER"
     [ "${DC_TITLE:-}" != again ] || decisions_again "$DC_PLAN" "$DC_LEDGER" "$DC_PUT"
     [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}" "${DC_REC:-}" ${DC_PARTS[@]+"${DC_PARTS[@]}"}
+    [ "$DC_ALL" != open ] || { decisions_open "$DC_PLAN" "$REPO_REAL" "$DC_LEDGER"; exit; }
+    if [ -n "$DC_ROW" ]; then decisions_rule_all "$DC_PLAN" "$REPO_REAL" "$DC_LEDGER" $DC_ROW; exit; fi
     if [ -n "${DC_RULE:-}" ]; then
       decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
       [ $? -eq 2 ] && exit 2; exit 1

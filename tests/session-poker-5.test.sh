@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
+# Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §DESIGN-CHECKED, §ITEM, §PARTS,
 # §START, §START-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
@@ -370,6 +370,8 @@ expect_eq "ON-4 AC-15.7 a change shown after the decision was put is not adopted
 poke "$RO" decisions put "$OR_D" again; OR="$RC"; poke "$RO" decisions rule "$OR_D" --option 1; OR="$OR|$RC|$(or_state)"
 poke "$RO" decisions put "$OR_D" again; poke "$RO" approve "$OR_D" --option 2
 expect_eq "ON-5 …put again it is: option 1 adopts nothing, and option 2, ruled by approve, adopts it" "0|0|unadopted 1 1|0|adopted 0 2" "$OR|$RC|$(or_state)"
+echo last >> "$PO"; poke "$RO" plan-amend; or_put D88; or_put D89; poke "$RO" decisions rule --all D88.1=2 D89.1=2
+expect_eq "ON-7 AC-16.3 two answers in one reply that each adopt the shown change are refused, neither recorded" "1|unadopted 1 2|0" "$RC|$(or_state)|$(grep -cE '\|d=D8[89]\|verb=ruled' "$LO")"
 for f in release step2; do or_put D90 "1=$f"; OR_P="$RC"; or_put D90 "1=$f:go"; expect_eq "ON-6 $f stays no option's to grant" "1|1|0" "$OR_P|$RC|$(grep -c '|d=D90|' "$LO")"; done
 
 section "§HELD-REVIEW: a decision that holds a review whose question failed names it as waiting, though the review landed"
@@ -481,6 +483,36 @@ for g in '--recommends 3' '--recommends x' '--grants 1=raise:overrun-tools:5' '-
   RC_SUM="$(cksum < "$LR")"; case "$g" in --recommends*) rc_put D4 $g ;; *) rc_put D4 --recommends 1 $g ;; esac
   expect_eq "REC-5 a recommendation no option is, or a raise of no allowance or number ($g), is refused, the log unchanged" "1|$RC_SUM" "$RC|$(cksum < "$LR")"
 done
+
+section "§OPEN-LIST: one command prints every open decision, those that hold work first, then a line for each other question that waits on the person; a reply in a row names each decision and round, and is recorded whole or not at all"
+# fails-when: the list runs in order of number, keeps a ruled decision, or leaves out an older put or another question; an answer is
+# matched by its place; one is written before all are judged, so a bad option, or a room only one may set, leaves the others ruled.
+RN="$(make_repo open-list)"; PN="$(s34_plan "$RN" 4)"; LN="$(run_log "$PN")"
+sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PN" > "$PN.t"; mv "$PN.t" "$PN"
+ol_put() { poke "$RN" decisions put "$1" "about $1" "${@:2}" "${PUT_PARTS[@]}"; }
+ol_open() { poke "$RN" decisions open; OL="$RC|$(outg -oE '^━━━ DECISION D[0-9]+ · round [0-9]+|^Asked the person \([^)]*\)|--all .*' | sed 's/^━━━ DECISION //; s/^Asked the person //' | paste -sd'|' -)"; }
+ol_rule() { local was; was="$(cksum < "$LN")"; poke "$RN" decisions rule --all "$@"; OL="$RC|$([ "$was" = "$(cksum < "$LN")" ] && echo same || echo written)"; }
+ol_ruled() { grep -oE '\|d=D[0-9]+\|verb=ruled\|said=[0-9]+' "$LN" | sed 's/|d=//; s/|.*=/=/' | paste -sd' ' -; }
+ol_open; expect_eq "OL-0 with none open it says so" "0||1" "$OL|$(outg -c 'no question waits on you')"
+ol_put D1 --holds none; ol_put D2 --holds none; ol_put D3 T5; gr_asked "$RN" "$PN"; poke "$RN" decisions rule D2 --option 1; ol_open
+expect_eq "OL-1 AC-16.1 the one that holds work is first, the ruled one is gone, the answer's command names each with its round, and the other question follows" \
+  "0|D3 · round 1|D1 · round 1|--all D3.1=<k> D1.1=<k>|(approve:size-room)" "$OL"
+expect_eq "OL-1b …each frame whole, to its reply line, and the other question with its reply" "2|1" "$(outg -c '^Reply 1 or 2\.$')|$(outg -c 'Reply "size-room <n>"')"
+for f in 'D1.1=2' 'D1.1=2 D3.1=1 D9.1=1' 'D1.1=2 D1.1=2 D3.1=1' 'D1.1=2 D3.1=9' 'D1.1=2 D3.2=1'; do
+  ol_rule $f; expect_eq "OL-3 AC-16.3 a reply one short, one over, one twice, of no option or of another round ($f) is refused in words, the log unchanged" "1|same|1" "$OL|$(outg -c 'REFUSED')"
+done
+for f in '' 'D1=2 D3=1' 'D1.1=2 D3.1='; do ol_rule $f; expect_eq "OL-3b …and one that names no round or no answer ($f) is the usage error" "2|same" "$OL"; done
+poke "$RN" decisions rule D1 --option 1; ol_put D4 --holds none; ol_rule D3.1=1 D1.1=2
+expect_eq "OL-2 AC-16.2 one closed and another opened since the print: nothing is recorded, and the refusal names those open" "1|same|1" "$OL|$(outg -c 'open now: D3.1, D4.1;')"
+ol_rule D4.1=2 D3.1=1; expect_eq "OL-2b AC-16.2 answers that differ, in another order than printed, each reach the decision they name" "0|written|D2=1 D1=1 D4=2 D3=1" "$OL|$(ol_ruled)"
+ol_put D5 --holds none --grants 1=size-room:9; ol_put D6 --holds none --grants 1=size-room:8; ol_rule D5.1=1 D6.1=1
+expect_eq "OL-4 AC-16.3 two answers that each set the one room are refused before either is written" "1|same" "$OL"
+ol_rule D5.1=2 D6.1=1; expect_eq "OL-4b …one of them alone sets it" "0|written|1" "$OL|$(grep -c '|key=size-room|.*|via=D6|' "$LN")"
+ol_put D7 --holds none; ol_put D8 --holds none --grants 1=size-room:7; ol_rule D7.1=1 D8.1=1
+expect_eq "OL-4c …and a room that stands refuses the answer that sets another before the first is written" "1|same|1" "$OL|$(outg -c 'already holds a size room')"
+printf '%s\n' 'run/v1|ev=decision|entry=Δ90|d=D90|verb=put|by=orchestrator|title=an old one|wait=w|options=2|rec=1|at=2026-10-05T10:02:00Z' \
+  'run/v1|ev=ask|key=decide:D90|sent=-|title=reply to D90|prompt=D90 · an old one|answers=1;2|at=2026-10-05T10:02:00Z' >> "$LN"; seal_fixture "$PN" "$LN"
+ol_open; expect_contains "OL-5 an open decision put with no parts is listed by its question" "(decide:D90)" "$OL"
 
 section "§NO-ASK: an act easy to undo is done at once: it opens no ask, and its event holds who took it and how to undo it"
 # fails-when: an act easy to undo asks, or is refused for want of a wording; its event names no one, or no way back;

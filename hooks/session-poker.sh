@@ -201,6 +201,8 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh decisions [--all]   the bound run's rulings, D<n> · \"<reply>\" · <who> <date> · <title>, from record/<wave>/design-ledger.md and the run's log as one list; --all: every run's, keyed by wave, with the ADRs (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh ${DC_FORM}   during a run, append the decision's put to the run's log by its parts, each a line no longer than decision-line: in .bionic/config.yaml, 160 characters where none is set: the principle, up to three facts that would change the answer, two options or more, --patch one that patches, how hard the choice is to undo, the recommendation and its reason, and from the second round what changed; next takes the next free number; ask it with its option numbers as the answers, the recommended first; ruling option k performs every grant it carries, a raise by printing its command, which asks, and plan by adopting the change plan-amend showed; print its wait line, what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain, then the frame to show the person"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions rule D<n> --option <k>   during a run, append the ruling of the person's option k, one its ask states, who gave it and their approval of D<n>, to the run's log and close the ask; a release approval's reply rules through the same writer; a decision already ruled is refused; decisions put D<n> again puts its newest put again, which undoes the ruling"
+  die "  bash ${HOOK_DIR}/session-poker.sh decisions open   every open decision of the bound run in its frame, those that hold work first, then one line for each other question that waits on the person, with its reply (read-only)"
+  die "  bash ${HOOK_DIR}/session-poker.sh decisions rule --all D<n>.<round>=<k>…   rule every open decision by one reply, each named with its round and the person's option; all are judged before one is written, so it is recorded whole or not at all"
   die "  bash ${HOOK_DIR}/session-poker.sh brief <row> [<name>]   render the dispatch brief of that plan row into record/<wave>/briefs/<name>.md (<name> the agent's, else the fill's for the row): the scaffold from the row, the judgment from the task's own section of the plan, the review range, Questions and Lands-red from the reader; it never rewrites a brief it did not render, and never changes the plan"
   exit 2
 }
@@ -796,8 +798,12 @@ $1"; shift ;;
     ;;
   # THE REGISTER. At most one flag, --all.
   decisions)
-    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN="" DC_GRANT="" DC_REC="" DC_PARTS=()
+    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN="" DC_GRANT="" DC_REC="" DC_ROW="" DC_PARTS=()
     if [ $# -eq 1 ] && [ "$1" = --all ]; then DC_ALL=yes
+    elif [ $# -eq 1 ] && [ "$1" = open ]; then DC_ALL=open
+    elif [ $# -ge 2 ] && [ "$1 $2" = "rule --all" ]; then
+      shift 2; DC_ROW="$*"
+      for p in "${@:-}"; do [[ "$p" =~ ^D[1-9][0-9]*[.][1-9][0-9]*=[1-9][0-9]*$ ]] || usage "decisions rule --all takes each open decision, its round and the person's option, as in: decisions rule --all D4.1=1 D5.2=3."; done
     elif [ $# -eq 3 ] && [ "$1" = put ] && [ "$3" = again ]; then DC_PUT="$2"; DC_TITLE=again
     elif [ $# -ge 1 ] && [ "$1" = put ]; then
       [ $# -ge 3 ] || usage "the put is $DC_FORM."
@@ -825,7 +831,7 @@ $1"; shift ;;
       if [ -n "$DC_OWN" ]; then [ $# -eq 3 ]; else [ $# -eq 4 ] && [ "$3" = --option ] && case "$4" in ''|0*|*[!0-9]*) false ;; esac; fi \
         || usage "decisions rule takes the decision's number and the person's option, as in: decisions rule D7 --option 2; or --own and the rule the orchestrator applied, as in: decisions rule D7 --own 'the stop rule names it' --cause c --belongs b --adds 0, --adds the whole minutes it adds."
       DC_RULE="$2"; DC_REPLY="${4:-$3}"
-    elif [ $# -ne 0 ]; then usage "decisions takes --all, put with the decision's parts, put D<n> again, rule D<n> --option <k>, or rule D<n> --own '<the rule applied>'."; fi
+    elif [ $# -ne 0 ]; then usage "decisions takes --all, open, rule --all with each answer, put with the decision's parts, put D<n> again, rule D<n> --option <k>, or rule D<n> --own '<the rule applied>'."; fi
     ;;
   # brief <row> [<name>]: the shapes, and whether the plan has the row, are the verb's refusal (1).
   brief)
