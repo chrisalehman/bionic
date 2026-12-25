@@ -10,8 +10,7 @@
 # Each builder seals the plan and the log (tests/lib/seal-fixture.sh); a test that writes more by hand calls `seal_fixture` itself.
 plan_fixture_head() { [ -z "${1:-}" ] || echo; printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'; }
 # The parts of a decision's put, two options with the first recommended, the recommendation its first two words so a
-# test naming its own takes the rest (`"${PUT_PARTS[@]:2}"`), the options last so a test may add one with its two
-# answers; PUT_AGAIN, a round after the first, says what changed.
+# test naming its own takes the rest (`"${PUT_PARTS[@]:2}"`), the options last, so a test may add one; PUT_AGAIN, a round after the first, says what changed.
 PUT_PARTS=(--recommends 1 --principle 'one rule decides it' --facts none --costly 'one command' --why 'it holds'
   --measure 'Work' --measure 'Main risk' --option 'the first way' --answer 'a day' --answer 'none'
   --option 'the second way' --answer 'two days' --answer 'some')

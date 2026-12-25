@@ -394,7 +394,7 @@ expect_eq "FK-4 put again" "0|Cannot be undone: the old files are gone · round 
   "$RC|$(fl_frame | sed -n '3p;7p' | paste -sd'|' -)"
 FL_L="$(fl_frame | tail -1)"; fl_put D7 'the other' "${PUT_PARTS[@]}"
 expect_eq "FK-5 the reply line" "Reply **1** or **2**|0|Reply **D7: 1** or **D7: 2**" "$FL_L|$RC|$(fl_frame | tail -1)"
-expect_eq "FL-4 AC-15.4 the decision page ends any other message on a line naming each decision still open" "1" \
+expect_eq "FL-4 AC-15.4 the page's still-open line" "1" \
   "$(/usr/bin/grep -c 'End every other message with one line naming each decision still open' "$BIONIC_SCRIPTS_DIR/skills/decision/SKILL.md")"
 # Puts of the form before, from the log.
 printf '%s\n' 'run/v1|ev=decision|entry=Δ90|d=D30|verb=put|by=orchestrator|title=an older one|wait=w|rec=1|principle=one home|fact1=a second reader comes|opt1=keep it|opt2=copy it|patch=2|undo=a day of edits|why=nothing reads it|at=2026-10-05T10:02:00Z' \

@@ -1097,7 +1097,7 @@ poke "$RC5" decisions put D1 'the split, by file' T1 "${PUT_AGAIN[@]}"; nt_owed 
 expect_eq "CH5.b put again with a new title (exit 0): a new round, sent at once" "0|2|2" "$RC|$(nt_owed "$RC5" owed_rounds decide:D1 | /usr/bin/grep -c .)|$(nt_calls)"
 expect_contains "CH5.c …naming the new title" "the split, by file" "$(nt_last)"
 CH5_SAID="$(nt_last | sed 's/.*|title=//; s/|prio=.*//; s/|body=/ /')"
-expect_eq "CH5.d the decision's notice is plain text: it says how to reply and carries no mark formatted text would draw" "1|0" \
+expect_eq "CH5.d the notice is plain text" "1|0" \
   "$(printf '%s\n' "$CH5_SAID" | /usr/bin/grep -cF 'Reply "1"')|$(printf '%s\n' "$CH5_SAID" | /usr/bin/grep -cE '\*|#|\||`|_')"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 

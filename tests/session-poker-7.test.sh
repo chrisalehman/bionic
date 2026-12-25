@@ -422,7 +422,7 @@ It and a list of frames~shown as formatted text~never in a fenced block
 The only mark is bold~on the path through the decision~each thing is said once
 about the cause~never a symptom~**The decision**
 PF_RULES
-expect_eq "PF-3 AC-15.3 AC-16.4 AC-13.3 AC-16.5 the page says each once: the split, one question a message and the list on request, the held review, --open, --all, how each list and a frame are shown, the rule of the look, and a decision put about the cause" "1 1 1 1 1 1 1 1 1 " "$PF"
+expect_eq "PF-3 AC-15.3 AC-16.4 AC-13.3 AC-16.5 the page says each rule once" "1 1 1 1 1 1 1 1 1 " "$PF"
 
 section "§PAGES-FACTS: at an approval the step pages have every fact shown, then what could change the person's mind, then the question, and no page lets a summary or a card stand in for them"
 # fails-when: the shared block leaves a page, or its parts change order; a page tells the person anything beside the block.
