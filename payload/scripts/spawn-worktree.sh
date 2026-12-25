@@ -379,7 +379,7 @@ cmd_remove() {
 # A person's landing (lib/line.sh `line_land_by_hand`); the session names the bound plan and its working branch.
 # Only the main thread may run it.
 cmd_land() {
-  local target="" by_hand=0 why="" person="" suites="" at="" log="" sid root rc
+  local target="" by_hand=0 why="" person="" suites="" at="" log="" sid root rc typed=(land "$@")
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --by-hand) by_hand=1; shift ;;
@@ -402,6 +402,8 @@ cmd_land() {
     exit 2
   fi
   line_libs
+  [ -z "$person" ] || { bionic_need acts.sh acts_word && acts_word spawn-worktree.sh "${typed[@]}"; } \
+    || { contract "REFUSED reason=not-typed — ${ACTS_WORD_SAID:-lib/acts.sh does not load}"; exit 2; }
   sid="$(session_id 2>/dev/null)" || sid=""
   root="$(worktree_root "${target:-.}" 2>/dev/null)" || root="$(worktree_root 2>/dev/null)" || root=""
   WORKTREE_CONTRACT_PROG="$PROG" line_land_by_hand "$target" "$root" "$sid" "$why" "$suites" "$at" "$log" "$person"

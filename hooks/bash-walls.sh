@@ -111,7 +111,9 @@ if [ -n "$BIONIC_SEAL_HIT" ]; then
 fi
 
 # THE ENGAGEMENT GUARD, once for all walls: the unreadable reads as not engaged.
-bionic_judged || exit 0
+# Outside it, the person's order alone needs its event: it is kept with no run.
+acts_typed_past
+bionic_judged || { case "$COMMAND" in *session-poker*order*) acts_typed "$COMMAND" ;; esac; exit 0; }
 BIONIC_ENGAGED=1
 
 # No event reads as this hook's own.
