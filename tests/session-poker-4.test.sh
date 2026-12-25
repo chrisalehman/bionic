@@ -421,7 +421,7 @@ ST_N2="$(s57_commit "$ST_WT" lib/a.sh N2)"; add_row "$RST" name=res-1 agent_id=a
 mkdir -p "$ST_DIR/briefs"; : > "$ST_DIR/briefs/T90.md"
 st_start() {  # -> rc, refusal, what it made
   poke "$RST" start T9 --role bionic:implementor
-  echo "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \([^:]*\).*/\1/p') $( { git -C "$RST" worktree list --porcelain | /usr/bin/grep '/99-01-T9$'; ls "$ST_DIR/briefs/T9.md"; /usr/bin/grep '|ev=born|row=T9|' "$(st_rec)"; } 2>/dev/null | /usr/bin/grep -c .)"
+  echo "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \([^:]*\).*/\1/p') $( { git -C "$RST" worktree list --porcelain | /usr/bin/grep '^worktree .*/99-01-T9$'; ls "$ST_DIR/briefs/T9.md"; /usr/bin/grep '|ev=born|row=T9|' "$(st_rec)"; } 2>/dev/null | /usr/bin/grep -c .)"
 }
 expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the agent open, and starts none; start refuses" \
   "a whole run is due: 2 merges stand unproven; it starts once these agents have ended: res-1; no new task starts until it has a result||no|1 a whole run is due 0" \
