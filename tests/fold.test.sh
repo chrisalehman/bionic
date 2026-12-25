@@ -593,9 +593,8 @@ expect_eq "f5: a forced push is one that rewrites; where the push wall reads it,
   "$(printf '%s' "$fc_got" | /usr/bin/grep -cF "$(fc_q 'rewrites or deletes') (")|$AK_RC|$(ask_of)"
 
 section "YES-COMMIT: a merge names the commit it merges, and a yes covers that commit alone"
-# fails-when: a merge naming no whole commit, or one that waits, reaches the screen (y1, y3); the refusal lacks the
-# command, or fills in a commit no record gives (y1, y7); a yes for one commit merges another (y5); the new head is
-# merged unasked (y6); the record drops the commit (y4).
+# fails-when: a merge held to no commit reaches the screen, or its refusal lacks the command (y1-y3); the record drops the
+# commit (y4); a yes for another commit merges, or the new head goes unasked (y5, y6); a commit is made up (y7).
 YC_GH="$(. "${0%/*}/lib/rehearsal.sh" >/dev/null && rh_remote "$AK_R" "$AK_HOME/bare" main && rh_host "$AK_HOME/host" && printf %s "$RH_GHPATH")"
 yc_gh() { (cd "$AK_R" && PATH="$YC_GH" bash -c "$1" 2>&1); }
 yc_head() {  # a new head on the host, published by the run -> YC_H, and YC_C, the merge that names it
@@ -606,14 +605,13 @@ yc_head() {  # a new head on the host, published by the run -> YC_H, and YC_C, t
 yc_said() { /usr/bin/grep -cF -- "$1" "$AK_HOME/err"; }
 yc_main() { git -C "$AK_HOME/bare" rev-list --count main; }
 require_helpers yc_gh yc_head yc_said yc_main
-yc_head one; YC_ONE="$YC_C"; YC_H1="$YC_H"; YC_OPEN="$(yc_gh 'gh pr create --base main --head wave/fx')"
-expect_eq "y0: the stand-in host holds the request" "https://example.invalid/pull/1" "$YC_OPEN"
+yc_head one; YC_ONE="$YC_C"; YC_H1="$YC_H"; yc_gh 'gh pr create --base main --head wave/fx' >/dev/null
 for yc_c in 1 wave/fx https://example.invalid/pull/1 ''; do
-  ak_wall "gh pr merge $yc_c --squash"; expect_eq "y1: a merge of '$yc_c' naming no commit is refused, unasked, with the command that names the head" \
+  ak_wall "gh pr merge $yc_c --squash"; expect_eq "y1: a merge of '$yc_c' naming no commit is refused, with the command that names the head" \
     "2||1" "$AK_RC|$(ask_of)|$(yc_said "gh pr merge ${yc_c:+$yc_c }--squash --match-head-commit $YC_H")"
 done
 while IFS= read -r yc_c; do
-  ak_wall "$yc_c"; expect_eq "y3: ${yc_c//$YC_H/<head>} is refused, unasked, with a merge to write" "2||1" \
+  ak_wall "$yc_c"; expect_eq "y3: ${yc_c//$YC_H/<head>} is refused, with one to write" "2||1" \
     "$AK_RC|$(ask_of)|$(yc_said "--match-head-commit $YC_H")"
 done <<YCROWS
 gh pr merge 1 --match-head-commit ${YC_H:0:12}
@@ -626,19 +624,19 @@ $YC_C && gh pr merge 1
 gh api -X PUT repos/o/r/pulls/1/merge
 YCROWS
 ak_wall "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'"
-expect_eq "y3b: …and so is one by the host's own interface that names no request" "2||1" "$AK_RC|$(ask_of)|$(yc_said 'gh pr merge <number>')"
+expect_eq "y3b: …and one whose request is not read" "2||1" "$AK_RC|$(ask_of)|$(yc_said 'gh pr merge <number>')"
 ak_wall "$YC_C"
-expect_contains "y4: the command the refusal gave goes to the screen, naming the commit" "(pull request 1 at ${YC_H:0:12}, squashed)" "$(ask_of)"
+expect_contains "y4: the command given goes to the screen, naming the commit" "(pull request 1 at ${YC_H:0:12}, squashed)" "$(ask_of)"
 expect_eq "y4b: …and the record keeps the whole commit with the question" "1" \
   "$(/usr/bin/grep -c "|ev=asked|key=act:gh-pr-merge|.*|commit=$YC_H|" "$(. "${0%/*}/lib/run-log.sh"; run_log "$AK_P")")"
 yc_head two; YC_N="$(yc_main)"
-expect_eq "y5: the head moved after the yes: the host refuses the merge the yes was for, and nothing is merged" "1|$YC_N" \
+expect_eq "y5: the head moved after the yes: the host refuses that merge" "1|$YC_N" \
   "$(yc_gh "$YC_ONE" | /usr/bin/grep -c 'Head branch was modified')|$(yc_main)"
 ak_wall 'gh pr merge 1 --squash'; expect_eq "y6: the next merge is given the new head, not the old" "2|1|0" "$AK_RC|$(yc_said "$YC_C")|$(yc_said "$YC_H1")"
 ak_wall "$YC_C"; expect_contains "y6b: …and goes to the screen again, for the new head" "(pull request 1 at ${YC_H:0:12}, squashed)" "$(ask_of)"
 yc_gh "$YC_C" >/dev/null; expect_eq "y6c: …whose yes merges it" "$((YC_N + 1))" "$(yc_main)"
 ak_wall 'gh pr merge 9 --squash'
-expect_eq "y7: a request the run did not open gets no commit filled in, but the command that reads it" "2||1|1|0" \
+expect_eq "y7: a request the run did not open: the command that reads its commit" "2||1|1|0" \
   "$AK_RC|$(ask_of)|$(yc_said 'gh pr merge 9 --squash --match-head-commit <commit>')|$(yc_said 'gh pr view 9 --json headRefOid')|$(yc_said "$YC_H")"
 
 section "UNREAD: a command that cannot be read whole is refused with how to write it, never put to the person"

@@ -2642,7 +2642,7 @@ _wall_expand() {
 # wall_ask: a command whose row in lib/acts.sh asks is the person's; a verb with no row is blocked. An agent's is
 # refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the project
 # sets `permission-screen: off`. A command not read whole is refused there: nobody asked could tell what they allow. So
-# is a merge that names no commit, with the command to write: a yes covers one commit, and the host holds the merge to it.
+# is a merge that names no commit: a yes covers one.
 BIONIC_WALL_ASKS=""
 wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
@@ -2672,11 +2672,11 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
     return 2
   fi
   if [ -n "$ACTS_UNNAMED" ]; then
-    # The head is the one the run published, never asked of the host: a hook that waits past its time lets the act run.
+    # The host is not asked for the head: a hook that outlasts its time lets the act run.
     local _pr="${ACTS_UNNAMED%%"$ACTS_TAB"*}" _c="" _n="The commit is the head this run published."
-    [ -z "${BIONIC_BOUND_PLAN:-}" ] || ! bionic_need proof.sh _proof_ask || _c="$(_proof_ask "$BIONIC_BOUND_PLAN" reader_q_pr "$BIONIC_BOUND_PLAN" 2>/dev/null \
-      | awk -v s="$_pr" '{ k = $0; sub(/=.*/, "", k); sub(/^[^=]*=/, ""); v[k] = $0 }
-        END { n = v["url"]; sub(/.*\//, "", n); if (s != "" && (s == n "" || s == v["url"] || s == v["branch"])) print v["commit"] }')"
+    ! bionic_need proof.sh _proof_ask || _c="$(_proof_ask "${BIONIC_BOUND_PLAN:-}" reader_q_pr "${BIONIC_BOUND_PLAN:-}" 2>/dev/null \
+      | awk -F= -v s="$_pr" '{ v[$1] = substr($0, length($1) + 2) }
+        END { n = v["url"]; sub(/.*\//, "", n); if (s == n || s == v["url"] || s == v["branch"]) print v["commit"] }')"
     [ -n "$_c" ] || _n="Read the commit with: gh pr view ${_pr:-<number>} --json headRefOid --jq .headRefOid"
     fold_block exit2 ask "this merge is held to no commit" "name the commit it merges" \
       "It did not run: a yes covers one commit, and a merge that waits (--auto) may take a later one. Write: ${ACTS_UNNAMED#*"$ACTS_TAB"}--match-head-commit ${_c:-<commit>}

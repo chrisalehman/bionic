@@ -360,12 +360,10 @@ _acts_git() {
   _acts_placed
 }
 
-# _acts_merge -> of the merge in GIT_ARGV_REST: _ACTS_OBJECT, the pull request, its head and how; _ACTS_PR, the words that
-# name it; _ACTS_COMMIT, the whole commit the host holds it to; _ACTS_MERGE, the command without one. The host holds a
-# merge that waits (--auto) to no commit, so it names none.
-_ACTS_PR=""; _ACTS_COMMIT=""; _ACTS_MERGE=""
+# _acts_merge -> of the merge in GIT_ARGV_REST: _ACTS_OBJECT; _ACTS_PR, its request; _ACTS_COMMIT, the whole commit it is
+# held to, none when it waits (--auto), as the host then takes a later one; _ACTS_MERGE, the command without it.
 _acts_merge() {
-  local a q n="" m="" c="" i=0 auto="" val=""
+  local a q n="" m="" c="" i=0 val=""
   _ACTS_MERGE=""
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
@@ -373,11 +371,12 @@ _acts_merge() {
   git_argv_split_off
   while [ $# -gt 0 ]; do
     a="$1"; shift
-    if [ -n "$val" ]; then val=""; else
+    if [ -n "$val" ]; then val=""
+    else
       case "$a" in
-        --match-head-commit) c="${1-}"; [ $# -eq 0 ] || shift; continue ;;
-        --match-head-commit=*) c="${a#*=}"; continue ;;
-        --auto|--auto=*) auto=1; continue ;;
+        --match-head-commit) c="$c ${1-}"; [ $# -eq 0 ] || shift; continue ;;
+        --match-head-commit=*) c="$c ${a#*=}"; continue ;;
+        --auto*) c="$c $a"; continue ;;
         --disable-auto) _ACTS_NAME="gh pr" ;;
         -s|--squash) m=", squashed" ;; -r|--rebase) m=", rebased" ;;
         -d|--delete-branch) m="$m, its branch deleted" ;;
@@ -389,7 +388,7 @@ _acts_merge() {
     case "$a" in *[\$\`]*) q="\"$a\"" ;; *) printf -v q %q "$a" ;; esac
     _ACTS_MERGE="$_ACTS_MERGE$q "
   done
-  _ACTS_COMMIT=""; [ -n "$auto" ] || [[ ! $c =~ ^[0-9a-f]{40}$ ]] || _ACTS_COMMIT="$c"
+  _ACTS_COMMIT=""; [[ ! $c =~ ^\ [0-9a-f]{40}$ ]] || _ACTS_COMMIT="${c# }"
   [ -n "$n" ] || _acts_branch
   _ACTS_PR="${n:-$ACTS_BRANCH}"
   [ -n "$n" ] && n="pull request $n" || n="the pull request of ${ACTS_BRANCH:-the current branch}"
@@ -405,7 +404,6 @@ _acts_host() {
   case "$GRANT_GH_SUB:$GRANT_GH_VERB:$u$GIT_ARGV_REST$u" in
     pr:merge:*) _ACTS_NAME="gh pr merge"; _acts_merge ;;
     api:*/pulls/*/merge*|api:*mergePullRequest*|api:*enablePullRequestAutoMerge*)
-      # The host's own interface is never read for a commit: the merge is written as the row's command.
       _ACTS_NAME="gh pr merge"; _ACTS_COMMIT=""; _ACTS_PR=""
       [[ ! $GIT_ARGV_REST =~ /pulls/([0-9]+)/merge ]] || _ACTS_PR="${BASH_REMATCH[1]}"
       _ACTS_MERGE="gh pr merge ${_ACTS_PR:-<number>} --merge " ;;
@@ -589,7 +587,7 @@ _acts_text() {
 }
 
 # acts_ask <command> [<segments>] -> 0 with ACTS_ASKS (`<name> TAB <object>[ TAB <commit>]` lines) and ACTS_SAY, the
-# prompt; 1 none. ACTS_UNNAMED is the first merge that names no commit, `<request> TAB <the command without one>`.
+# prompt; 1 none. ACTS_UNNAMED is the first merge that names no commit: `<request> TAB <command>`.
 # Whatever else asks, ACTS_UNKNOWN is the first `<file> <verb>` with no row, ACTS_LEAD a lead's act and ACTS_UNREAD
 # what the first text not read whole names.
 _ACTS_CMD=""

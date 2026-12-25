@@ -617,8 +617,7 @@ release_approve() {  # <head> <version>
     || poker_unwritten "the release approval in the run's log of $PV_PLAN; nothing was pushed" release
   proof_owed close approve:release release
 }
-# The gate refuses a merge that names no commit, so the command printed names the head released.
-release_merge_say() { say "To merge it, which asks the person: gh pr merge $1 --merge --match-head-commit $2"; }  # <address> <head>
+release_merge_say() { say "To merge it, which asks the person: gh pr merge $1 --merge --match-head-commit $2"; }
 poker_verb_release() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver q rq
   plan_verb_open release
