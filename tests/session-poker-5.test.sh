@@ -1464,7 +1464,11 @@ so_call() {
   case "$out" in *'no room for one more writer'*) printf room ;; *"places are taken"*) printf batch ;; *) printf -- - ;; esac
   printf '%s' "$out" > "$TMPROOT/so-said"
 }
-so_made() { { ls "$1/.bionic/docs/record/wave-01-fixture/briefs" "$1/.worktrees"; /usr/bin/grep '|ev=born|' "$SR_LOG"; } 2>/dev/null | /usr/bin/grep -c "$2"; }
+# Counted by the row's own whole names: a folder's path may hold the id by chance.
+so_made() {  # <repo> <row> -> how many of the row's briefs, trees and born lines stand
+  { ls "$1/.bionic/docs/record/wave-01-fixture/briefs" | /usr/bin/grep -xE "$2(-r[0-9]+)?\.md"
+    ls "$1/.worktrees" | /usr/bin/grep -xE ".*-$2"; /usr/bin/grep "|ev=born|row=$2|" "$SR_LOG"; } 2>/dev/null | /usr/bin/grep -c .
+}
 so_start() {  # <repo> <row> [<role>] -> the start's rc and what refused it, its words in $TMPROOT/so-out; `made` if a refusal made anything
   local w=- m
   m="$(so_made "$1" "$2")"; poke "$1" start "$2" ${3:+--role "$3"}; printf '%s' "$OUT" > "$TMPROOT/so-out"
@@ -1480,6 +1484,11 @@ section "§START-ROOM: a writer starts beside another agent only where the machi
 # refuses a writer that would work alone, or a reader; the tick offers what they refuse, or offers none where they start it.
 bound 240
 sr_world start-room; new_roster "$RSR"; so_landed 2
+SR_M="$TMPROOT/holds-T7"; mkdir -p "$SR_M/.bionic/docs/record/wave-01-fixture/briefs/" "$SR_M/.worktrees/99-01-T70"
+: > "$SR_M/.bionic/docs/record/wave-01-fixture/briefs/T70.md"; SR_M0="$(so_made "$SR_M" T7)"
+mkdir "$SR_M/.worktrees/99-01-T7"; : > "$SR_M/.bionic/docs/record/wave-01-fixture/briefs/T7.md"
+expect_eq "SR-0 what a start made is counted by the row's own names, in a folder whose path holds the id (another row's|its own)" \
+  "0|2" "$SR_M0|$(so_made "$SR_M" T7)"
 export BIONIC_PROBE_BUSY_CORES=5.0 BIONIC_PROBE_BUSY_CORES_5M=5.0
 add_row "$RSR" name=res-1 agent_id=ares1 subagent_type=bionic:researcher plan="$PSR"
 expect_eq "SR-1 5 of 8 cores busy, a task costing 2, the share 80% less one core: with a researcher at work a writer's start is refused and makes nothing (rc|why)" \
@@ -1501,6 +1510,24 @@ add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; add_row "$RSR" name=T5 r
 expect_eq "SR-6 idle, with two writers that have asked for no run yet: what they are promised is held for them, and both refuse a third" \
   "1 room|room" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
 rm -f "$BIONIC_GATE_DIR/cost/landed"
+# A running test is in the load, so it comes off what its writer is still held.
+export BIONIC_PROBE_BUSY_CORES=3.0 BIONIC_PROBE_BUSY_CORES_5M=3.0 BIONIC_GATE_DIR="$TMPROOT/gate-start-run"
+new_roster "$RSR"; so_landed 2; add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; mkdir -p "$BIONIC_GATE_DIR/requests"
+expect_eq "SR-7 3 of 8 cores busy, a writer open that has asked for no run: its whole promise is held, and the tick, the start and the wall refuse a second" \
+  "|the gate gives no room (its line above); 1 writer row(s) wait.|1 room|room" \
+  "$(so_fill)|$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+s31_carry "$RSR"
+expect_absent "SR-7b …and the turn end asks for no start (SR-8c reads the same words here)" "ready with room: T7" "$(s31_reason)"
+SR_AT=$(( $(date +%s) - 120 ))
+printf 'key=k\nkind=work\nwho=%s:T1\ntree=%s\nasked=%s\nholder=%s:%s\nadmitted=%s\npromise=0:2:60\n' "$SID" "$RSR" "$SR_AT" \
+  "$$" "$(bash -c '. "$1/slots.sh"; _slots_since "$2"' _ "$SP_SCR/lib" "$$")" "$SR_AT" > "$BIONIC_GATE_DIR/requests/1"
+expect_contains "SR-8 precondition: the store holds that run, admitted and running" "admitted=1 " \
+  "$(bash -c '. "$1/gate.sh"; gate_state' _ "$SP_SCR/lib" 2>&1) "
+expect_eq "SR-8b the same load, that writer's 2-core run admitted two minutes ago: the tick offers a second, and the start and the wall let it in" \
+  "T7-r2||-|0 -" "$(so_fill)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)|$(so_start "$RSR" T7)"
+s31_carry "$RSR"
+expect_contains "SR-8c …and the turn end asks for that start" "ready with room: T7" "$(s31_reason)"
+export BIONIC_GATE_DIR="$SP_GATE_DIR"
 unbound
 
 section "§START-BATCH: a task that starts takes a place in the batch, beside the versions that stand unproven, and has it back at a whole run's result (AC-28.5)"
