@@ -309,7 +309,7 @@ SWEEPER="${_STOP_HOOK_DIR_ABS}/session-sweeper.sh"
 # <files>, `close` for an open row whose agent ended met (`roster_ended`), `closing` for one just judged.
 CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEMA}|" -v sid="$BIONIC_SID" \
                  -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" "$_ROSTER_OPEN_AWK"'
-  # A closed agent is listed under no kind: nothing it answers can matter now.
+  # A closed agent is under no kind: its answer can change nothing.
   function closed(nm) { return (nm in ACK) && _roster_discharged(born[nm], ACK[nm]) }
   function close_line(nm, k) {
     printf "%s\t%s\t%s\t%s\n", ((nm in agent) ? agent[nm] : "-"), nm, k, row[nm]
@@ -347,7 +347,7 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
     if (aid != "") agent[name] = aid
     if (tid != "") tm[name] = tid
     dl[name] = deliv; row[name] = $0; gsub(/\t/, " ", row[name])
-    # Only a launch that started reopens a name.
+    # Only a started launch reopens a name.
     if (_roster_live(_roster_kv($0, "status")) && _roster_occupied_at($0) "" > born[name] "") born[name] = _roster_occupied_at($0)
     gsub(/\t/, " ", fls)
     fl[name] = fls
@@ -361,7 +361,6 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
         if (tm[k] == "") continue
         if ((k in agent) && agent[k] != "" && agent[k] == pid) nm = k
       }
-      # By name second, over teammate rows only.
       if (nm == "" && atype != "" && (atype in seen) && tm[atype] != "") nm = atype
       # A stop on no row of ours, as the harness sends for its own agents, is not ours to answer.
       if (nm == "" || closed(nm)) exit
@@ -392,8 +391,8 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
         continue
       }
       if (!(nm in agent)) continue          # never confirmed: cannot be placed
-      if (dl[nm] == "") continue            # declares nothing; MET vacuously either way
-      if (agent[nm] in swept) continue      # already answered for, once and for all
+      if (dl[nm] == "") continue
+      if (agent[nm] in swept) continue
       printf "%s\t%s\t%s\t%s\n", agent[nm], nm, "verdict", fl[nm]
       close_line(nm, "closing")
     }
