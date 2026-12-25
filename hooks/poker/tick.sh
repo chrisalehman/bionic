@@ -1109,9 +1109,6 @@ tick_watch_facts() {  # <file>
         [ -z "$TICK_MARKS" ] || restart_write "$TICK_RESTART_ROOT" "$SESSION_ID" raised 0 "$TICK_RESTART_FILES" "$TICK_RESTART_KEY" \
           || die "WARN — the restart record could not be written; the next tick raises it again."
       fi
-      if _watch_read "$(watch_record_path "$TICK_RUN_ROOT" "$SESSION_ID")" && [ "$_WR_STATE|$_WR_WHY" = "resting|renew" ]; then
-        tick_owe RENEW "" "end this turn; its end starts a new watch" "RENEW — the watch ran its day; the end of this turn starts a new watch"
-      fi
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${TICK_DECIDED:-}" ] || tick_standing_lines
       [ -z "${TICK_DECIDED:-}" ] || tick_slow_lines
