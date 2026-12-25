@@ -1508,7 +1508,7 @@ EOF
     tick_gate_report() {
       local k st a c h
       [ -n "$TICK_GATE_NEW" ] || return 0
-      say "gate act — ${TICK_GATE_FIELD%%:*} reserved request(s) bionic denied, each a GATE line below that this tick asks of the person: do not perform it."
+      say "gate act — ${TICK_GATE_FIELD%%:*} reserved request(s) bionic denied, each a GATE line below, asked of the person by this tick: do not perform it."
       while IFS="$(printf '\t')" read -r k st a c h; do
         [ -n "$k" ] || continue
         tick_owe GATE "$c" "put it to the person as a gate act; never perform it" "GATE ${a} — ${c}: ${h}" "$k"

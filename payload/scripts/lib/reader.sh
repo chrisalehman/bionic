@@ -1061,8 +1061,8 @@ reader_q_cell() {  # <plan> <criterion> -> state=, and by= what discharges it; 1
 }
 
 # A step's facts, one `key: value` a line in the document's own words: no column padded, no line folded or cut. The
-# document is the one the step's approval sums (lib/plan.sh `plan_step_document`), named last because the approval ends on
-# handing it over; a setting says where it comes from.
+# document is the one the step's approval sums (lib/plan.sh `plan_step_document`), named last, as the approval ends on
+# sending it; a setting says where it comes from.
 reader_question facts list reader_q_facts
 reader_q_facts() {  # <plan> <step0|step1|step2|step3> -> the facts; 2 a usage, or a document its parse refuses
   local n="${2#step}" doc

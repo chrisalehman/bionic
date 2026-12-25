@@ -116,7 +116,7 @@ _owed_last() {
 }
 
 # _OWED_OPENED: the store and key of the ask OWED_PROMPT and OWED_ANSWERS hold; any act on an ask empties it.
-# _OWED_NEW: `<store> <key>|` of each round this process opened, which `owed_said` prints whole.
+# _OWED_NEW: `<store> <key>|` of each round this process opened.
 _OWED_OPENED="" _OWED_NEW=""
 # _owed_act <store> <ISO-UTC or -> <key> <round> <field>... -> one ask event appended; rc 1, nothing written, else.
 _owed_act() {
@@ -247,15 +247,15 @@ owed_question() {
   printf 'Asked the person (%s): %s\n' "$key" "$q"
 }
 
-# owed_said <key> [<plan> <root>] -> owed_question for a round this process opened; a round open before is named by its key
-# alone and where it is read whole, so no refusal restates a question already asked.
+# owed_said <key> [<plan> <root>] -> owed_question, but a round another process opened, asked already, is its key alone.
 owed_said() {
   local s k
   s="$(owed_question "$@")" || return 1
-  case "$s" in 'Asked the person ('*)
-    k="${s#*\(}"; k="${k%%)*}"
-    _owed_store_for "${2:-}" "${3:-}"
-    case "|$_OWED_NEW" in *"|$_OWED_F $k|"*) ;; *) s="Still open ($k): session-poker.sh decisions open shows it whole." ;; esac ;;
+  k="${s#Asked the person (}"; k="${k%%)*}"
+  _owed_store_for "${2:-}" "${3:-}"
+  case "$s|$_OWED_NEW" in
+    *"|$_OWED_F $k|"*) ;;
+    Asked*) s="Still open ($k): session-poker.sh decisions open shows it whole." ;;
   esac
   printf '%s\n' "$s"
 }
