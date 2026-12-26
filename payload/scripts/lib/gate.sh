@@ -354,13 +354,13 @@ _gate_class_heavy() {
 }
 
 # _gate_cores_for <kind> [<class>] [<key> <project>] [<busy> <faded>] — the promise: the key's kept cores (no key,
-# their middle; none, the suite cost) × k; whole, or a heavy class unmeasured, the room.
+# their middle; none, the suite cost) × k; whole, or an unmeasured class that fills it, the room.
 _gate_cores_for() {
   local c='' b f k=1 m='' s=''
   { read -r k m s < "$_GD/factor"; } 2>/dev/null
   if [ "${1:-work}" != whole ]; then
     if [ -n "${3:-}" ]; then c="$(_gate_cost_cores "$3" "$4" "$k")"; m="$s"; fi
-    if [ -n "$c" ] || ! _gate_class_heavy "${2:-}"; then
+    if [ -n "$c" ] || ! _gate_class_heavy "${2:-}" || ! cmd_class_fills "$2"; then
       printf '%s\n' "${c:-${m:-$(_res_suite_cores)}}"
       return
     fi
