@@ -299,7 +299,7 @@ tick_person_owes() {
   [ -n "$TICK_MARKS" ] && [ "${SCHED_STEP%[ab]}" -ge 5 ] 2>/dev/null || return 0
   while IFS=$'\t' read -r ac owes; do
     k="owes/v1|$ac|$owes"
-    [ -n "$ac" ] && ! /usr/bin/grep -qxF "$k" "$LT_TOLD" 2>/dev/null || continue
+    ! /usr/bin/grep -qxF "$k" "$LT_TOLD" 2>/dev/null || continue
     say "NOTE $ac — every other criterion is settled, and it still owes $owes"
     tick_told "$k"
   done < <(DOCS_ROOT="$(docs_root "$REPO_REAL")"; bionic_need walls.sh matrix_person_owes && matrix_person_owes "$SCHED_PLAN")

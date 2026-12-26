@@ -1059,14 +1059,15 @@ matrix_row_person_owes() {
 }
 
 # matrix_person_owes <plan> -> `<AC> TAB <what it owes>` per such criterion, once every other one the release owes is
-# settled · 2 facts unread. A plan that types no criterion so is read no further.
+# settled · 2 facts unread. The criteria are parsed once, and a plan that types none so is read no further.
 matrix_person_owes() (
-  [[ "$(plan_read_criteria "$1" 2>/dev/null)" =~ test-type=[[:blank:]]*([Hh][Uu][Mm][Aa][Nn]|[Tt]4) ]] || return 0
-  RIGOR="$(plan_frontmatter_get "$1" rigor)"; PLAN="$1"; out=""
+  crit="$(plan_read_criteria "$1" 2>/dev/null)"; [[ "$crit" =~ test-type=[[:blank:]]*([Hh][Uu][Mm][Aa][Nn]|[Tt]4) ]] || return 0
+  plan_read_criteria() { printf '%s\n' "$crit"; }
+  RIGOR="$(plan_frontmatter_get "$1" rigor)"; out=""
   matrix_load "$1" || return 2
   while IFS=$'\037' read -r ac tier status ev aud conf waiver; do
     if [ "$tier" = T4 ]; then owes="$(matrix_row_person_owes "$tier" "$status" "$aud" "$conf" "$waiver")" || continue
-    elif [ "$status" = waived ] || { [ "$status" = discharged ] && { ! matrix_auditor_required || matrix_row_ruled "$tier" "$status" "$aud" "$conf" "$waiver" "$ev"; }; }; then continue; fi
+    elif [[ "$status" =~ ^(waived|discharged)$ ]] && { ! matrix_auditor_required || matrix_row_ruled "$tier" "$status" "$aud" "$conf" "$waiver" "$ev"; }; then continue; fi
     _matrix_owing "$1" "$ac"
     ! matrix_row_deferred "$1" "$_MO_STEP" 8 "$status" "$_MO_OPEN" || continue
     [ "$tier" = T4 ] || return 0
