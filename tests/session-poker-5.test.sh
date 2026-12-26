@@ -869,8 +869,8 @@ po "$(po_proof AC-1.1)" "$(po_word AC-1.1 UNVERIFIABLE)"; po_page
 expect_eq "PO-3 a part met is dropped, a verdict that does not confirm is named, and the release's facts say the same" \
   "AC-1.1: the auditor's word on its proof (now UNVERIFIABLE), the person's confirmation|1" "$PO|$(outg -cF "AC-1.1 (fixture), which still owes ${PO#*: }")"
 sed 's/^rigor: double/rigor: single/; /^adrs: /d' "$PCK" > "$PCK.t" && mv "$PCK.t" "$PCK"; po; po_page
-expect_eq "PO-4 at single rigor it owes no auditor's word, and facts asked early count it as awaiting, not proved" "AC-1.1: the person's confirmation|1|1" \
-  "$PO|$(outg -c 'RELEASE-EARLY')|$(outg -c 'yours, counted apart: 0 of 1 criterion proved; 1 awaiting your confirmation')"
+expect_eq "PO-4 at single rigor it owes no auditor's word, and facts asked early count it as awaiting, not proved" "AC-1.1: the person's confirmation|1" \
+  "$PO|$(outg -c '❔ acceptance — .*yours, counted apart: 0 of 1 criterion proved; 1 awaiting your confirmation')"
 rm -f "$RCK/.bionic/tmp/line-told-$SID.state"; po 'ev=approval|key=AC-1.1|by=Pat|said=looks right'; po_page
 expect_eq "PO-5 confirmed, it owes nothing" "|1" "$PO|$(outg -c 'yours, counted apart: 1 of 1 criterion proved; 1 confirmed by you')"
 unbound
