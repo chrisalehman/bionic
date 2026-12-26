@@ -675,7 +675,7 @@ EOF
   # Only a pending row past Step-3 approval: a landed row is done, a row in flight has a writer to stand down first,
   # and before approval a row is removed by an edit.
   poker_verb_task_drop() {
-    local st
+    local st who tree
     [ -z "$TA_BORN$TA_BORN_IDS$TA_BORN_SUITE" ] || { die "task-add: --drop and --born are two acts; name one."; exit 2; }
     plan_verb_open task-add
     TA_PLAN="$PV_PLAN"; TA_CUR="${PV_CUR%[ab]}"
@@ -687,7 +687,6 @@ EOF
       || { die "REFUSED — $TA_PLAN holds no row $TA_ID in its ## Tasks table. Nothing is dropped; name a row it holds: task-add <id> --drop."; exit 1; }
     # Its state is the fill's (`units_rows`), so in flight is what holds a slot, not an agent cell.
     st="$(units_rows "$TA_PLAN" 2>/dev/null)" || poker_fold_unread "task-add $TA_ID --drop"
-    local who tree
     IFS=$'\037' read -r st who tree <<< "$(printf '%s\n' "$st" | awk -F'\t' -v r="$TA_ID" '$1 == r { print $10 "\037" $5 "\037" $11; exit }')"
     case "$st" in
       pending|dropped) ;;
