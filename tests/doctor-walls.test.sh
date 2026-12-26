@@ -294,7 +294,7 @@ expect_regex "SC-11 an unplanted run prints a measured cost in tenths of a milli
 
 section "§HIDDEN-ACT: an act written after a \$'…' word is judged as its plain form"
 # fails-when: lib/git-argv.sh ends a $'…' word at its \' (HA-1), reads its text undecoded (HA-2) or a heredoc's $'…' tag
-# with the $ (HA-3) or takes $$ and a quote for one (HA-4).
+# with the $ (HA-3), takes $$ and a quote for one (HA-4); or lib/cmd-class.sh reads a comment as code (HA-5).
 ha_h="$(cd "$TMP" && pwd -P)/ha"; ha_r="$ha_h/r"; mkdir -p "$ha_h/bin" "$ha_r/.bionic/tmp"; : > "$ha_r/.bionic/tmp/engaged-ha.state"
 for p in gh curl; do printf '#!/bin/sh\nexit 1\n' > "$ha_h/bin/$p"; chmod +x "$ha_h/bin/$p"; done
 for p in "$ha_r" "$ha_h/o"; do git init -q -b main "$p"; git -C "$p" -c user.name=x -c user.email=x@x commit -q --allow-empty -m x; git -C "$p" checkout -qb w; done
@@ -320,5 +320,8 @@ ha_same "HA-2 a \$'…' word is its text" "$ha_p" "git \$'pu\\163h' origin \$'\\
 ha_same "HA-2 …and so is a \$\"…\" one" "$ha_p" 'git $"push" origin main'
 ha_same "HA-3 after a heredoc whose tag is a \$'…' word" "$ha_p" $'cat <<$\'E\'\nx\nE\n'"$ha_p"
 ha_same "HA-4 after \$\$ and a quote" "$ha_p" "echo \$\$'a\\' && $ha_p; echo 'b'"
+git -C "$ha_r" checkout -q main
+expect_match "HA-5 a bare push on main is refused" "2 *runs on a protected branch*" "$(ha 'git push')"
+ha_same "HA-5 …and after a comment that holds a cd" 'git push' "true # ; cd $ha_h/o"$'\n'"git push"
 
 finish

@@ -258,35 +258,43 @@ _cmd_class_awk() {  # <mode> ; command on stdin
     }
 
     # ---------- 1. heredocs ----------
-    # The tag opened by this line, or "" — quote-aware, so a `<<` inside a string is text.
-    function heredoc_tag(s,   i, c, q, L, j, t, ch) {
-      q = ""; L = length(s)
+    # 1 when the # at i opens a word, so a comment: before it, any backslash and newline skipped, is a blank or an operator.
+    function comment_at(s, i,   k, c) {
+      while (i > 1) {
+        c = substr(s, --i, 1)
+        for (k = i; k > 1 && substr(s, k - 1, 1) == "\\"; k--) ;
+        if ((i - k) % 2 == 0) return index(" \t\r\n;&|(<>)", c) > 0
+        if (c != "\n") return 0
+        i--
+      }
+      return 1
+    }
+    # The tags one line opens, onto HT. What it leaves open, a quote or a last backslash, is HC, put before the next line.
+    function heredoc_tags(s,   i, c, L, e) {
+      s = HC s; HC = ""; L = length(s)
       for (i = 1; i <= L; i++) {
         c = substr(s, i, 1)
-        if (q != "") {
-          if (c == q) q = ""
-          else if (c == "\\" && q == "\"") i++
-          continue
-        }
-        if (c == "'"'"'" || c == "\"") { q = c; continue }
-        if (c == "\\") { i++; continue }
-        if (c == "<" && substr(s, i + 1, 1) == "<") {
-          if (substr(s, i + 2, 1) == "<") { i += 2; continue }   # here-STRING: no body
-          j = i + 2
-          if (substr(s, j, 1) == "-") j++
-          while (substr(s, j, 1) == " " || substr(s, j, 1) == "\t") j++
-          ch = substr(s, j, 1)
-          if (ch == "'"'"'" || ch == "\"") j++
-          t = ""
-          while (j <= L) {
-            c = substr(s, j, 1)
-            if (c ~ /[A-Za-z0-9_]/) { t = t c; j++ } else break
-          }
-          if (t != "") return t
-          i = j - 1
+        if (c == "\047" || c == "\"") { e = cmdnorm_qend(s, i, c, 1); if (e > L) HC = (ANSI ? "$" : "") c; i = e }
+        else if (c == "\\") { if (i == L) HC = (comment_at(s, i) ? " " : "_"); i++ }
+        else if (c == "#" && comment_at(s, i)) return
+        else if (c == "(" && substr(s, i + 1, 1) == c && (e = index(substr(s, i), "))"))) i += e
+        else if (c == "<" && substr(s, i + 1, 1) == c) {
+          if (substr(s, i + 2, 1) == c) { i += 2; continue }
+          e = (substr(s, i + 2, 1) == "-"); i = hd_tag(s, i + 2 + e) - 1
+          if (HDT != "" || HDQ) { HT[++HN] = HDT; HQ[HN] = HDQ; HD[HN] = e; HL[HN] = s }
         }
       }
-      return ""
+    }
+    # The n lines less their heredoc bodies. A body starts after a line that leaves nothing open.
+    function heredocs_out(n, ln,   i, h, o) {
+      HC = ""; HN = 0; h = 1; o = ""
+      for (i = 1; i <= n; i++) {
+        if (h > HN || HC != "") { o = o ln[i] "\n"; heredoc_tags(ln[i]) }
+        else if (hd_ends(ln[i], HT[h], HD[h])) h++
+        # mode=effects: a body under an unquoted tag runs its command substitutions.
+        else if (!HQ[h] && FX_HDSEG == "" && (index(ln[i], "$(") || index(ln[i], "`"))) FX_HDSEG = HL[h]
+      }
+      return o
     }
 
     # ---------- 2. segmentation ----------
@@ -307,18 +315,17 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return x == ""
     }
     # One case pattern from j: the index past its closing paren, or of the esac ending the case (SEG_ESAC set).
-    function case_pattern(s, j,   L, c, q, d) {
+    function case_pattern(s, j,   L, c, d) {
       L = length(s)
-      while (j <= L && substr(s, j, 1) ~ /[ \t\r\n]/) j++
+      while (j <= L && substr(s, j, 1) ~ /[ \t\r\n#]/) if (substr(s, j++, 1) == "#") while (j <= L && substr(s, j, 1) != "\n") j++
       if (substr(s, j, 4) == "esac" && (j + 4 > L || substr(s, j + 4, 1) ~ /[ \t\r\n;&|)<>]/)) {
         SEG_CASE--; SEG_ESAC = 1; return j
       }
       if (substr(s, j, 1) == "(") j++
-      q = ""; d = 0
+      d = 0
       for (; j <= L; j++) {
         c = substr(s, j, 1)
-        if (q != "") { if (c == q) q = ""; else if (c == "\\" && q == "\"") j++; continue }
-        if (c == "\047" || c == "\"") { q = c; continue }
+        if (c == "\047" || c == "\"") { j = cmdnorm_qend(s, j, c, 1); continue }
         if (c == "\\") { j++; continue }
         if (c == "(") { d++; continue }
         if (c == ")") { if (d == 0) { SEG_ARM = 1; return j + 1 }; d--; continue }
@@ -332,6 +339,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         c = substr(s, i, 1)
         if (c == "'"'"'" || c == "\"") { e = cmdnorm_qend(s, i, c, 1); cur = cur substr(s, i, e - i + 1); i = e; continue }
         if (c == "\\") { cur = cur c; i++; cur = cur substr(s, i, 1); continue }
+        if (c == "#" && comment_at(s, i)) { e = index(substr(s, i), "\n"); i = (e ? i + e - 2 : L); continue }
         if (c == "c" && cmdpos(cur) && match(substr(s, i), /^case[ \t]+[^ \t\r\n;&|()<>]+[ \t\r\n]+in([ \t\r\n]|$)/)) {
           hdr = cur substr(s, i, RLENGTH); sub(/[ \t\r\n]+$/, "", hdr)
           j = i + RLENGTH
@@ -398,10 +406,10 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return j
     }
-    function sw_part(s, j,   c, k) {
+    function sw_part(s, j,   c) {
       c = substr(s, j, 1)
       if (c == "\\") return j + 2
-      if (c == "\047") { k = index(substr(s, j + 1), "\047"); return (k ? j + k + 1 : length(s) + 1) }
+      if (c == "\047") return cmdnorm_qend(s, j, c, 1) + 1
       if (c == "\"") return sw_dq(s, j + 1)
       if (c == "`") return sw_bq(s, j + 1)
       if (c == "$" && substr(s, j + 1, 1) == "(") return sw_close(s, j + 2, ")")
@@ -636,28 +644,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return wt_norm(p)
     }
-    # A script text as a command: heredoc bodies and comments out; the quote state runs across lines.
-    function script_hd_strip(txt,   n, L, i, o, intag, tag, q, j, c, pc, ln) {
-      n = split(txt, L, "\n"); o = ""; intag = 0; q = ""
-      for (i = 1; i <= n; i++) {
-        if (intag) { if (trim(L[i]) == tag) intag = 0; continue }
-        ln = L[i]
-        for (j = 1; j <= length(ln); j++) {
-          c = substr(ln, j, 1)
-          if (q == "") {
-            if (c == "\\") { j++; continue }
-            if (c == "\047" || c == "\"") { q = c; continue }
-            pc = (j > 1 ? substr(ln, j - 1, 1) : " ")
-            if (c == "#" && pc ~ /[ \t;&|()]/) { ln = substr(ln, 1, j - 1); break }
-          } else if (c == q) q = ""
-          else if (q == "\"" && c == "\\") j++
-        }
-        o = o ln "\n"
-        tag = (q == "" ? heredoc_tag(ln) : "")
-        if (tag != "") intag = 1
-      }
-      return o
-    }
     # What a script claiming no suite run answers: kind `script` at the top level, nothing nested.
     function script_start(p) { return (SCRIPT_LVL == 0 ? script_claim("script", p) : "none") }
     # Each suite line of a script gets the claim it would get typed inline, into SR_RECS
@@ -683,7 +669,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       run0 = LAST_RUN
       top = (SCRIPT_LVL == 0)
       if (top) { SR_RECS = ""; SR_N = 0; split("", SR_SEEN) }
-      k = segments(script_hd_strip(txt), ss)
+      k = split(txt, ss, "\n"); txt = heredocs_out(k, ss); split("", ss); k = segments(txt, ss)
       for (j = 1; j <= k; j++) {
         if (trim(ss[j]) == "") continue
         SCRIPT_LVL++
@@ -962,14 +948,13 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return 0
     }
     # s with each `$V` / `${V}` outside single quotes and escapes replaced by w.
-    function subst(s, V, w,   L, lv, i, c, q, out) {
+    function subst(s, V, w,   L, lv, i, e, c, q, out) {
       L = length(s); lv = length(V); q = ""; out = ""
       for (i = 1; i <= L; i++) {
         c = substr(s, i, 1)
-        if (q == "\047") { out = out c; if (c == q) q = ""; continue }
         if (c == "\\") { out = out c substr(s, i + 1, 1); i++; continue }
         if (c == "\"") { q = (q == "" ? c : ""); out = out c; continue }
-        if (c == "\047" && q == "") { q = c; out = out c; continue }
+        if (c == "\047" && q == "") { e = cmdnorm_qend(s, i, c, 1); out = out substr(s, i, e - i + 1); i = e; continue }
         if (c == "$") {
           if (substr(s, i + 1, lv + 2) == "{" V "}") { out = out w; i += lv + 2; continue }
           if (substr(s, i + 1, lv) == V && substr(s, i + 1 + lv, 1) !~ /[A-Za-z0-9_]/) { out = out w; i += lv; continue }
@@ -1099,27 +1084,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
 
     { line[++nl] = $0 }
     END {
-      out = ""; intag = 0; tag = ""
-      for (i = 1; i <= nl; i++) {
-        if (intag) {
-          if (trim(line[i]) == tag) intag = 0
-          # mode=effects: a body under an UNQUOTED tag runs its command substitutions.
-          else if (hdx && FX_HDSEG == "" && (index(line[i], "$(") || index(line[i], "`"))) FX_HDSEG = hdl
-          continue
-        }
-        out = out line[i] "\n"
-        tag = heredoc_tag(line[i])
-        if (tag != "") {
-          intag = 1; hdx = 0; hdl = line[i]
-          # mode=effects: a delimiter more than one word, or an opener in a comment or quote, misplaces the body.
-          if (mode == "effects") {
-            hdx = !match(line[i], "<<-?[ \t]*[\047\"\\\\]" tag)
-            if (FX_HDODD == "" && (!match(line[i], "<<-?[ \t]*(" tag "|\047" tag "\047|\"" tag "\"|\\\\" tag ")([ \t;&|<>)]|$)") \
-                || index(substr(line[i], 1, index(line[i], "<<")), "#") \
-                || fx_open_quote(substr(out, 1, length(out) - length(line[i]) - 1)))) FX_HDODD = line[i]
-          }
-        }
-      }
+      out = heredocs_out(nl, line)
       if (mode == "heredoc") { printf "%s", out; exit }
       # mode=head: the command reduced to what classify_argv reads, for the farm-out tier-2 matcher.
       if (mode == "head") {
@@ -1167,7 +1132,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         FX = 1; fx_init(); FXR = (ENVIRON["_CMD_FX_READS"] == "reads")
         WT_BASE = ENVIRON["_CMD_WT_CWD"]; split("", WT_SEEN)
         if (FX_HDSEG != "") fx_unk("a heredoc body runs a command substitution", FX_HDSEG)
-        if (FX_HDODD != "") fx_unk("a heredoc the reader does not place", FX_HDODD)
         wt_run(out, "", 0)
         fx_flush()
         exit
@@ -1298,9 +1262,11 @@ _CMD_WRITES_AWK='
         if (c == "\047" || c == "\"") {
           e = cmdnorm_qend(s, i, c, 1); r = substr(s, i + 1, e - i - 1)
           if (c == "\"" && index(r, "\\") > 0) r = wt_unesc(r)
+          if (ANSI) r = ansi(r)
           cur = cur r; st = 1; i = e; continue
         }
-        if (c == "\\") { i++; cur = cur substr(s, i, 1); st = 1; continue }
+        if (c == "$" && substr(s, i + 1, 1) ~ /[\047"]/) continue
+        if (c == "\\") { c = substr(s, ++i, 1); if (c != "\n") { cur = cur c; st = 1 }; continue }
         if (c == " " || c == "\t" || c == "\r" || c == "\n") {
           if (cur != "" || st) { W[++n] = cur; K[n] = "W" }
           cur = ""; st = 0; continue
@@ -1492,23 +1458,6 @@ _CMD_EFFECTS_AWK='
     # wt_expand, until the text assigns a variable it reads from the environment; after that a
     # `~` or `$` word stays as typed, and fx_emit reads it as unknown.
     function fx_expand(w) { return (FX_NOEXP ? w : wt_expand(w)) }
-    function fx_open_quote(s,   L, i, t, a, b, d, j, c) {
-      L = length(s); i = 1
-      while (i <= L) {
-        t = substr(s, i); a = index(t, "\047"); b = index(t, "\""); d = index(t, "\\")
-        j = 0
-        if (a && (!j || a < j)) j = a
-        if (b && (!j || b < j)) j = b
-        if (d && (!j || d < j)) j = d
-        if (!j) return 0
-        i += j - 1; c = substr(s, i, 1)
-        if (c == "\\") { i += 2; continue }
-        i = cmdnorm_qend(s, i, c, 1)
-        if (i > L) return 1
-        i++
-      }
-      return 0
-    }
     # Text the segmenter may misplace; when it answers, nothing at that depth is read.
     function fx_text(s, depth, k,   r, j) {
       r = ""
@@ -1806,9 +1755,6 @@ _CMD_EFFECTS_AWK='
         fx_unk("a command substitution runs a command the reader does not read", t)
         return FX_LOST
       }
-      # A comment line runs nothing. One holding a quote or an escape is not read as one: the
-      # segmenter may have carried the next line into it.
-      if (substr(t, 1, 1) == "#" && t !~ /[\047"\\\n]/) return cwd
       if (index(t, "\n") && t ~ /(^|[ \t\n])#/) { fx_unk("a comment inside a segment that spans lines", t); return FX_LOST }
       sv = FX_SEG; svi = FXSI; FX_SEG = t; FXSG[++FXSN] = t; FXSI = FXSN; neg = 0; FX_ROPA = 0
       n = wt_tok(t, W, K); m = 0
@@ -1905,7 +1851,6 @@ _CMD_EFFECTS_AWK='
 # The names the shared walk calls when FX is set, for every mode that never sets it.
 _CMD_EFFECTS_STUBS='
     function fx_init() { }
-    function fx_open_quote(s) { return 0 }
     function fx_unk(r, s) { }
     function fx_emit(tag, w, cwd) { }
     function fx_text(s, depth, k) { return 0 }
@@ -1933,14 +1878,25 @@ _CMD_PLACE_AWK='
       if (h ~ /^(pushd|popd)([ \t]|$)/) return 2
       return 0
     }
+    # The words of t, redirections off.
+    function pl_words(t, A,   W, K, n, j, m) {
+      n = wt_tok(t, W, K); m = 0
+      for (j = 1; j <= n; j++) {
+        if (K[j] == "R" || K[j] == "I") j++
+        else if (K[j] == "W") A[++m] = W[j]
+      }
+      return m
+    }
+    # 1 when the program is a mover, however its name is quoted.
+    function pl_moves(t,   A) { pl_words(t, A); return A[1 + (A[1] == "builtin")] ~ /^(cd|pushd|popd)$/ }
     # 1 when a cd hides behind a prefix, an opener or an sh -c string: a lost place.
     function pl_wrapped(t,   u0, u, m, S, x) {
       u0 = strip_leading(t)
-      if (u0 ~ /^(builtin[ \t]+)?(cd|pushd|popd)([ \t]|$)/) return 1
+      if (pl_moves(u0)) return 1
       u = unwrap_runner(u0)
       if (u == u0) return 0
       m = segments(u, S)
-      for (x = 1; x <= m; x++) if (strip_leading(S[x]) ~ /^(builtin[ \t]+)?(cd|pushd|popd)([ \t]|$)/) return 1
+      for (x = 1; x <= m; x++) if (pl_moves(strip_leading(S[x]))) return 1
       return 0
     }
     # Is the reach of the direct cd at j sure for the target at ti (group tg, instance tc)? In an enclosing group
@@ -1975,15 +1931,10 @@ _CMD_PLACE_AWK='
     # The directory a direct cd names, folded, or "" when it is not a literal: bare, quoted
     # with nothing to expand, ~ or ~/ from HOME, bare cd for HOME, -- allowed; never an
     # option, a second operand, an expansion, a backslash or a glob. PL_REL says it was relative.
-    function pl_cd_dir(t, cwd,   W, K, n, j, m, A, d, h) {
+    function pl_cd_dir(t, cwd,   j, m, A, d, h) {
       PL_REL = 0
       if (index(t, "$") || index(t, "`") || index(t, "\\")) return ""
-      n = wt_tok(t, W, K); m = 0
-      for (j = 1; j <= n; j++) {
-        if (K[j] == "R" || K[j] == "I") { j++; continue }
-        if (K[j] == "W") A[++m] = W[j]
-      }
-      j = 1
+      m = pl_words(t, A); j = 1
       while (j <= m && A[j] == "{") j++
       if (A[j] != "cd") return ""
       j++

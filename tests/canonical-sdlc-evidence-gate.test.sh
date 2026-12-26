@@ -275,6 +275,18 @@ oc "OC-3 the refusal's command, its file filled, passes" 0 "$oc_in" "$oc_f"
 oc "OC-4 …and for an agent whose role never commits" 0 "$oc_in" "$oc_f" areader
 oc "OC-5 that agent's commit here is refused" 2 "never commits" "git commit -F /tmp/m" areader
 oc "OC-6 …and its git -C there, naming the form" 2 "cd <absolute dir> && git commit -F <message file>" "$oc_c a" areader
+git init -q "${oc_o%/*}"; nl=$'\n'
+while IFS= read -r c; do
+  c="${c//@U/cd ${oc_o%/*}}"; c="${c//@C/cd $oc_h}"; c="${c//|/$nl}${nl}git commit -m x"
+  oc "OC-7 judged here: $c" 2 "a fact this step owes" "$c"
+  oc "OC-7 …and for that agent" 2 "never commits" "$c" areader
+done <<'QL'
+@U|true "|<<true "|@C|true
+@U; true 'a|b <<true c'|@C|true
+@U; true 'a|true <<true c'|@C|true
+true # ; @U
+true $'\'; @U; true ' \'
+QL
 
 section "§UNJUDGED: a commit no wall admitted is named, and ready and the wall refuse while it stands"
 # fails-when: the recorder writes no record (UJ-1); the wall writes no admit, so a judged commit is named (UJ-1); ready
