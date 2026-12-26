@@ -35,6 +35,22 @@ CMD_RUN_NORM_AWK='
         return (k == 0 ? length(s) + 1 : j + k - 1)
       }
     }
+    # s with each shell character inside quotes made `_`. Double quotes holding $ or a backtick can run a command, so
+    # they stay raw; so does all text from a place where quotes may pair otherwise: one left open, $ and a quote, $[, #, <<.
+    function cmdnorm_quiet(s,   o, c, e, t) {
+      while (match(s, /[\\\047"#$<]/)) {
+        o = o substr(s, 1, RSTART - 1); s = substr(s, RSTART); c = substr(s, 1, 1); e = 1
+        if (c == "\\") e = 2
+        else if (c == "#" || s ~ /^(<<|[$][\047"[])/) break
+        else if (c != "$" && c != "<") {
+          e = cmdnorm_qend(s, 1, c, 1); t = substr(s, 1, e)
+          if (e > length(s) || (c == "\"" && index(t, "$["))) break
+          if (c == "\047" || t !~ /[$`]/) { gsub(/[^A-Za-z0-9.\/\047"]/, "_", t); o = o t; s = substr(s, e + 1); continue }
+        }
+        o = o substr(s, 1, e); s = substr(s, e + 1)
+      }
+      return o s
+    }
     function cmdnorm_run(s,   L, i, c, e, n, T, K, P, cur, cs, st, nx, k, cut, hit) {
       L = length(s); n = 0; cur = ""; cs = 0
       for (i = 1; i <= L; i++) {
