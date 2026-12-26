@@ -391,10 +391,20 @@ An approved plan takes the edit through session-poker.sh plan-amend.
 ${2-}
 
 Then retry the dispatch." ;;
-    duration)
-      _dispatch_words "this brief states no time the tool can read" "add Expected duration:" \
+    duration)  # <the line's value, empty when the brief has none>
+      a="this brief states no time the tool can read"; b="add Expected duration:"
+      [ -z "${1-}" ] || { a="duration cannot be read: '$(bionic_trunc "$1" 24)'"; b="write e.g. 1h 30m"; }
+      _dispatch_words "$a" "$b" \
 "Expected duration: ${1:-absent} — the tick names an agent past its time by this line; write a time
-parse_seconds reads (90s, 30m, 1h).
+parse_seconds reads (90s, 30m, 1h, 1h 30m, 30-40 minutes, 90 to 150 minutes).
+
+Then retry the dispatch." ;;
+    files-unread)  # <the entries that are no path, empty when the line holds nothing>
+      _dispatch_words "Files: no path in '$(bionic_trunc "${1-}" 30)'" "comma-separate paths" \
+"    Files: ${1-}
+  is no path, so the agent's row would not carry it.
+
+Fix: list each path on the Files: line, separated by commas, or write none.
 
 Then retry the dispatch." ;;
     row-unknown)  # <row> <plan>
